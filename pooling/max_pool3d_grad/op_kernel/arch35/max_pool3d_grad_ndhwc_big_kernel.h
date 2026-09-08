@@ -247,6 +247,11 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         const int64_t wholeTileBytes = tilingData_.base.dOutput * tilingData_.base.hOutput * tilingData_.base.wOutput *
                                        cAlignedC * sizeof(T);
         isWholeTileResident_ = (tilingData_.base.inputBufferSize == wholeTileBytes) ? 1 : 0;
+        // [DBG-BISECT] P0-25 定位实验：纯 kernel 侧否决驻留（tiling 包不动）。
+        // 全部走重构后的逐窗路径（inputBufferSize 仍为整图字节，逐窗窗口恒小于它，
+        // maxCount_ 门恒走 NoSplit，逻辑自洽）。_1 过 → bug 在 ForwardWholeTile；
+        // 仍挂 → bug 在共享重构（调用点 DeQue/池账目）。
+        isWholeTileResident_ = 0;
     }
     // P0-25: 驻留路径也必须双缓冲——单缓冲跨 n 复用同一 slot 时，下一轮 MTE 拷贝与
     // 在途 VEC 扫描赛跑（PipeBarrier<PIPE_ALL> 实测不兜 VEC 读完成，N>1 每 n 换位
