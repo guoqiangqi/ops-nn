@@ -105,12 +105,11 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         auto desc = context->GetInputDesc(idx);
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
         ge::DataType dt = desc->GetDataType();
-        OP_CHECK_IF(
-            supportedDtype.count(dt) == 0,
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), inputNames[idx],
-                                                  Ops::Base::ToString(dt).c_str(),
-                                                  "The dtype must be one of DT_FLOAT16, DT_FLOAT or DT_BF16"),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(supportedDtype.count(dt) == 0,
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), inputNames[idx],
+                                                          Ops::Base::ToString(dt).c_str(),
+                                                          "The dtype must be one of DT_FLOAT16, DT_FLOAT or DT_BF16"),
+                    return ge::GRAPH_FAILED);
     }
 
     return ge::GRAPH_SUCCESS;
