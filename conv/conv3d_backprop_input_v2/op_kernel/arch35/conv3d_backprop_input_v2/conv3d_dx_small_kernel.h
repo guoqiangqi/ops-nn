@@ -1020,23 +1020,21 @@ private:
             uint64_t nextBasicIdx = basicIdx + usedCoreNum_;
             if (hasNext) {
                 CalSmallBlockIdx(nextBasicIdx, nextBatchIdx, nextMIdx, nextNIdx);
-            }
-            bool switchN = hasNext && nextNIdx != nIdx;
-            bool releaseResidentB0 = residentB0_ && switchN;
-            const uint32_t nextA1Buf = curA1Buf ^ 1U;
-            CalSmallBlockCore(batchIdx, mIdx, nIdx, curA1Buf, needReuseA1, switchN, releaseResidentB0, hasNext);
-            if (hasNext) {
-                // 首块 L0 就绪后，MTE2 与首个 Mmad 同时获准：前者搬下一 A1，后者消费当前 L0。
-                WaitFlag<HardEvent::MTE1_MTE2>(LOCAL_EVT_PREFETCH);
+                const uint32_t nextA1Buf = curA1Buf ^ 1U;
                 event_t nextA1EventId = GetA1EventId(nextA1Buf);
                 WaitFlag<HardEvent::MTE1_MTE2>(nextA1EventId);
                 PreloadSmallBlockA1(nextBatchIdx, nextMIdx, nextA1Buf);
+                SetFlag<HardEvent::MTE2_MTE1>(nextA1EventId);
+            }
+            bool switchN = hasNext && nextNIdx != nIdx;
+            bool releaseResidentB0 = residentB0_ && switchN;
+            CalSmallBlockCore(batchIdx, mIdx, nIdx, curA1Buf, needReuseA1, switchN, releaseResidentB0, hasNext);
+            if (hasNext) {
                 if (switchN) {
                     // A1 bank 独立，可先搬；B1 只能在当前任务最后一次 B1->B0 完成后换窗。
                     WaitFlag<HardEvent::MTE1_MTE2>(LOCAL_EVT_AUX);
                     InitStaticL1(nextNIdx);
                 }
-                SetFlag<HardEvent::MTE2_MTE1>(nextA1EventId);
                 basicIdx = nextBasicIdx;
                 batchIdx = nextBatchIdx;
                 mIdx = nextMIdx;
