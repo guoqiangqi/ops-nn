@@ -53,6 +53,42 @@ END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(RepeatInterleave_201, RepeatInterleaveTilingKernelDataSmall)
 REGISTER_TILING_DATA_CLASS(RepeatInterleave_202, RepeatInterleaveTilingKernelDataSmall)
 
+BEGIN_TILING_DATA_DEF(RepeatInterleaveCumSumTilingData)
+TILING_DATA_FIELD_DEF(int64_t, cumSumCoreNum);  // cumSum使用核数
+TILING_DATA_FIELD_DEF(int64_t, cumSumNormalCoreRepeatsCount);  // cumSum阶段正常核处理的repeats个数
+TILING_DATA_FIELD_DEF(int64_t, cumSumTailCoreRepeatsCount);  // cumSum阶段尾核处理的repeats个数
+TILING_DATA_FIELD_DEF(int64_t, cumSumNormalCoreLoops);  // cumSum阶段正常核循环次数
+TILING_DATA_FIELD_DEF(int64_t, cumSumTailCoreLoops);  // cumSum阶段尾核循环次数
+TILING_DATA_FIELD_DEF(int64_t, cumSumNormalUbFactors);  // cumSum阶段正常循环处理repeats个数
+TILING_DATA_FIELD_DEF(int64_t, cumSumNormalCoreTailUbFactors);  // cumSum阶段正常核尾循环处理repeats个数
+TILING_DATA_FIELD_DEF(int64_t, cumSumTailCoreTailUbFactors);  // cumSum阶段尾核尾循环处理repeats个数
+
+TILING_DATA_FIELD_DEF(int64_t, eachCoreBatchCount);
+TILING_DATA_FIELD_DEF(int64_t, tailCoreBatchCount);
+// TILING_DATA_FIELD_DEF(int64_t, averageRepeatTime);
+TILING_DATA_FIELD_DEF(int64_t, threadNumX);
+TILING_DATA_FIELD_DEF(int64_t, threadNumY);
+TILING_DATA_FIELD_DEF(int64_t, threadNumZ);
+TILING_DATA_FIELD_DEF(int64_t, totalRepeatSum);
+
+TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);   // 第二阶段repeat时使用的核数
+TILING_DATA_FIELD_DEF(int64_t, batchCoreNum);  // batch轴开核数
+TILING_DATA_FIELD_DEF(int64_t, cpCoreNum);  // cp轴开核数
+TILING_DATA_FIELD_DEF(int64_t, repeatsCoreNum); // repeats轴开核数
+TILING_DATA_FIELD_DEF(int64_t, normalCoreOutputRepeats); // 正常repeat核处理的sumRepeat个数
+TILING_DATA_FIELD_DEF(int64_t, tailCoreOutputRepeats); // 尾repeat核处理的sumRepeat个数
+// TILING_DATA_FIELD_DEF(int64_t, ubFactor);
+// TILING_DATA_FIELD_DEF(int64_t, averageRepeatTime);
+TILING_DATA_FIELD_DEF_ARR(int64_t, REPEAT_INTERLEAVE_MERGED_DIM_LENGTH, mergedDims);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(RepeatInterleave_4000, RepeatInterleaveCumSumTilingData)
+REGISTER_TILING_DATA_CLASS(RepeatInterleave_4100, RepeatInterleaveCumSumTilingData)
+REGISTER_TILING_DATA_CLASS(RepeatInterleave_4001, RepeatInterleaveCumSumTilingData)
+REGISTER_TILING_DATA_CLASS(RepeatInterleave_4101, RepeatInterleaveCumSumTilingData)
+REGISTER_TILING_DATA_CLASS(RepeatInterleave_3000, RepeatInterleaveCumSumTilingData)
+REGISTER_TILING_DATA_CLASS(RepeatInterleave_3001, RepeatInterleaveCumSumTilingData)
+
 class RepeatInterleaveTilingKernelNorm : public RepeatInterleaveBaseTiling {
 public:
     explicit RepeatInterleaveTilingKernelNorm(gert::TilingContext* context) : RepeatInterleaveBaseTiling(context) {}
@@ -63,12 +99,27 @@ protected:
     int64_t tailCoreBatchCount_{0};
     int64_t normalCP_{0};
     int64_t tailCP_{0};
-    int64_t cpSlice_{0};
+    int64_t cpSlice_{0};  // cpCoreNum
     int64_t ubFactor_{0};
     int64_t repeatsCount_{-1};
     int64_t isSplitCP_{0};
     int64_t totalRepeatSum_{0};
     bool isSplitShape_{false};
+    bool isSplitRepeatCumSum_{false};
+    bool isCumSumCast_{false};
+    bool isSimt_{false};
+    bool isSimtCumSum_{false};
+    int64_t cumSumCoreNum_{0};
+    int64_t threadNumX_{0};
+    int64_t threadNumY_{0};
+    int64_t threadNumZ_{0};
+    int64_t cumSumNormalCoreRepeatsCount_{0};
+    int64_t cumSumTailCoreRepeatsCount_{0};
+    int64_t cumSumNormalCoreLoops_{0};
+    int64_t cumSumNormalUbFactors_{0};
+    int64_t cumSumNormalCoreTailUbFactors_{0};
+    int64_t cumSumTailCoreLoops_{0};
+    int64_t cumSumTailCoreTailUbFactors_{0};
     int64_t normalRepeatsCount_{0};
     int64_t tailRepeatsCount_{0};
     int64_t repeatsSlice_{0};
@@ -77,6 +128,7 @@ protected:
     int64_t isUseInt64_{0};
     RepeatInterleaveTilingKernelDataNorm kernelTilingData_;
     RepeatInterleaveTilingKernelDataSmall kernelTilingDataSmall_;
+    RepeatInterleaveCumSumTilingData cumSumTilingData_;
 
 protected:
     bool IsCapable() override;
@@ -84,10 +136,18 @@ protected:
     uint64_t GetTilingKey() const override;
     ge::graphStatus PostTiling() override;
     void DumpTilingInfo() override;
+    ge::graphStatus GetWorkspaceSize() override;
     void SplitCP();
     void GetUbFactor();
     void UseInt64();
     void SplitRepeatsShape();
+    void CalcSimtAddr();
+    void CumSumTiling();
+    void setCumSumTilingData();
+    bool needSplitRepeatSum();
+    ge::graphStatus SplitRepeatWithCumSumTiling();
+    bool isSimtCumSum();
+    ge::graphStatus SimtCumSumTiling();
 };
 } // namespace optiling
 #endif
