@@ -166,6 +166,24 @@ public:
         // 单独报出来。
         this->Attr("quant_scale1").AttrType(OPTIONAL).Float(1.0f);
         this->Attr("quant_scale2").AttrType(OPTIONAL).Float(1.0f);
+        // ---- 卷积超参 ---------------------------------------------------------
+        // 形状本身从张量维度读得出来，这三样读不出来：filter 是 FRACTAL_Z，摊平之后
+        // 只能反推 kh*kw 的乘积，分不出 kh 和 kw；stride 和 pad 更是完全不在 shape
+        // 里。所以它们是属性，和 CANN 自己的 conv2d / conv2d_v2 一致。
+        //
+        // 三个都是长度 2 的 list_int，**缺省值就是这个算子上一版写死的那一套**，
+        // 所以不传属性的老调用方行为完全不变：
+        //   kernel_size = [kh, kw]              缺省 [3, 3]
+        //   strides     = [stride1, stride2]    缺省 [1, 2]   两个卷积各一个
+        //   pads        = [p1, p2] 或 [padH1, padW1, padH2, padW2]   缺省 [1, 1]
+        //                 长度 2 时 H 和 W 同值；非方核（1x3、3x1……）必须用长度 4 的
+        //                 那种 —— 1x3 要 padH = 0 而 padW = 1，一个标量表达不了。
+        //
+        // **追加只能加在末尾。** ACL 是按属性值匹配 .om 的，中间插一个会让所有现存
+        // 的 .om 匹配不上，报出来是「算子没找到」（100024），极难定位。
+        this->Attr("kernel_size").AttrType(OPTIONAL).ListInt({3, 3});
+        this->Attr("strides").AttrType(OPTIONAL).ListInt({1, 2});
+        this->Attr("pads").AttrType(OPTIONAL).ListInt({1, 1});
 
         this->Output("y")
             .ParamType(REQUIRED)

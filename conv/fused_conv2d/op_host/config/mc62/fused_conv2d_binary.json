@@ -99,6 +99,30 @@
           "name": "quant_scale2",
           "dtype": "float",
           "value": 1.0
+        },
+        {
+          "name": "kernel_size",
+          "dtype": "list_int",
+          "value": [
+            3,
+            3
+          ]
+        },
+        {
+          "name": "strides",
+          "dtype": "list_int",
+          "value": [
+            1,
+            2
+          ]
+        },
+        {
+          "name": "pads",
+          "dtype": "list_int",
+          "value": [
+            1,
+            1
+          ]
         }
       ]
     },
@@ -198,6 +222,30 @@
           "name": "quant_scale2",
           "dtype": "float",
           "value": 1.0
+        },
+        {
+          "name": "kernel_size",
+          "dtype": "list_int",
+          "value": [
+            3,
+            3
+          ]
+        },
+        {
+          "name": "strides",
+          "dtype": "list_int",
+          "value": [
+            1,
+            2
+          ]
+        },
+        {
+          "name": "pads",
+          "dtype": "list_int",
+          "value": [
+            1,
+            1
+          ]
         }
       ]
     }
