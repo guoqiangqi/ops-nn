@@ -46,8 +46,8 @@ extern "C" {
  */
 ACLNN_API aclnnStatus aclnnSituMxQuantGetWorkspaceSize(const aclTensor* x, double beta, double linearBeta,
                                                        bool activateLeft, int64_t axis, int64_t dstType,
-                                                       char* roundModeOptional, const aclTensor* yOut,
-                                                       const aclTensor* yScaleOut, uint64_t* workspaceSize,
+                                                       char* roundModeOptional, aclTensor* yOut,
+                                                       aclTensor* yScaleOut, uint64_t* workspaceSize,
                                                        aclOpExecutor** executor);
 
 /**

@@ -182,16 +182,14 @@ static aclnnStatus CheckParams(const aclTensor* x, double beta, int64_t axis, in
 
 aclnnStatus aclnnSituMxQuantGetWorkspaceSize(const aclTensor* x, double beta, double linearBeta, bool activateLeft,
                                              int64_t axis, int64_t dstType, char* roundModeOptional,
-                                             const aclTensor* yOut, const aclTensor* yScaleOut, uint64_t* workspaceSize,
+                                             aclTensor* yOut, aclTensor* yScaleOut, uint64_t* workspaceSize,
                                              aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
     auto ret = CheckParams(x, beta, axis, dstType, roundModeOptional, yOut, yScaleOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    auto yOutX = const_cast<aclTensor*>(yOut);
-    auto yScaleOutX = const_cast<aclTensor*>(yScaleOut);
     return aclnnInnerSituMxQuantGetWorkspaceSize(x, beta, linearBeta, activateLeft, axis, dstType, roundModeOptional,
-                                                 yOutX, yScaleOutX, workspaceSize, executor);
+                                                 yOut, yScaleOut, workspaceSize, executor);
 }
 
 aclnnStatus aclnnSituMxQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
