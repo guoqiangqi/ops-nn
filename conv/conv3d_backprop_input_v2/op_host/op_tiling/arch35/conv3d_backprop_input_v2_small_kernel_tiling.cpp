@@ -229,7 +229,8 @@ uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelCandidateM(uint64_t hwI, ui
     uint64_t candidate = Ops::Base::CeilAlign(Ops::Base::CeilDiv(hwI, mCnt), m0);
     candidate = std::min({candidate, hwI, static_cast<uint64_t>(MAX_BASE_MN), maxMByBuffer});
     uint64_t alignedWi = std::max(candidate / runInfo_.dedx_w, ONE_U64) * runInfo_.dedx_w;
-    if (Ops::Base::CeilDiv(hwI, alignedWi) == Ops::Base::CeilDiv(hwI, candidate)) {
+    // wi 对齐不得低于 m0 下限，否则 FloorAlign 会归零导致下游除零。
+    if (alignedWi >= m0 && Ops::Base::CeilDiv(hwI, alignedWi) == Ops::Base::CeilDiv(hwI, candidate)) {
         candidate = alignedWi;
     }
     return Ops::Base::FloorAlign(std::min(candidate, maxMByBuffer), m0);
@@ -465,7 +466,12 @@ bool Conv3DDXV2SmallKernelTiling::Has1CoreKernelSplitAlternative() const
 
 bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
 {
-    if (!IsSocVersionFuse(context_) || IsDirectFz()) {
+    // A16W8 Direct FZ：前置 TransData 已完成组内转置，GM 布局与 fuse FZ 一致，
+    // 复用 small kernel 的 FZ 直搬路径（LoadWeightL1/LoadBL0 均为 NO_TRANSPOSE）。
+    // A16W16/A8W8 新布局（[Gopt*C1*DHW, N1, N0, C0]）暂不支持 small kernel。
+    const bool isA16W8 = static_cast<int32_t>(dtypeByteL0a_) == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
+                         static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_INT8);
+    if (!IsSocVersionFuse(context_) || (IsDirectFz() && !isA16W8)) {
         return false;
     }
     // 维度要求: D=1, group=1
