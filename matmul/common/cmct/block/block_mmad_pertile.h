@@ -23,6 +23,7 @@
 #include "block_scheduler_utils.h"
 #include "lib/matmul/matmul.h"
 #include "lib/matmul/tiling.h"
+#include "c_api/asc_simd.h"
 
 namespace Cmct {
 namespace Gemm {
@@ -385,6 +386,11 @@ __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAM
         }
         AscendC::Fixpipe<CType, CType, AscendC::Impl::CFG_ROW_MAJOR_UB>(
             crossPingPongID_ == 0 ? *mmResPing_ : *mmResPong_, l0PingPongID_ == 0 ? cL0Ping_ : cL0Pong_, fixpipeParams);
+        if ASCEND_IS_AIC {
+            auto dummyCycles = 700;
+            auto start_clock = asc_get_system_cycle();
+            while (asc_get_system_cycle() - start_clock < dummyCycles) {}
+        }
         NotifyVector(crossPingPongID_);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0PingPongID_);
         needAicWait_ = needAicWait_ || crossPingPongID_ == 1;
