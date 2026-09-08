@@ -20,8 +20,6 @@ namespace optiling {
 static constexpr uint32_t INDEX_X_INPUT = 0;
 static constexpr uint32_t INDEX_REPEATS_INPUT = 1;
 static constexpr uint32_t AXIS_DEFAULT_VALUE = 1000;
-static constexpr uint32_t CACHELINE_SIZE = 128;
-static constexpr uint32_t SYS_WORKSPACE_SIZE = 16 * 1024 * 1024;
 static const std::set<ge::DataType> SUPPORTED_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_UINT8, ge::DT_INT8,
                                                        ge::DT_BOOL,  ge::DT_BF16,    ge::DT_INT16, ge::DT_UINT16,
                                                        ge::DT_INT32, ge::DT_UINT32,  ge::DT_INT64, ge::DT_UINT64};
@@ -181,11 +179,6 @@ uint64_t RepeatInterleaveBaseTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus RepeatInterleaveBaseTiling::GetWorkspaceSize()
 {
-    auto sysWorkspace = SYS_WORKSPACE_SIZE;
-    sysWorkspace += totalCoreNum_ * CACHELINE_SIZE;
-    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = sysWorkspace;
     return ge::GRAPH_SUCCESS;
 }
 
