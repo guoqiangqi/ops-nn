@@ -1,5 +1,5 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2023. All rights reserved.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,6 +15,7 @@
  */
 #include "file_utils.h"
 
+#include <cerrno>
 #include <climits>
 #include <fcntl.h>
 
@@ -28,17 +29,21 @@ Status FileUtils::OpenWithSafePermission(T& filestream, const std::string& filen
 {
     RTKB_CHECK(filename.empty() || filename.size() >= PATH_MAX, CANNKB_LOGE("Invalid filename"), return FAILED);
     char resolved_path[PATH_MAX] = {0x00};
-    if (realpath(filename.c_str(), resolved_path) == nullptr) {
-        CANNKB_LOGD("Real path file failed: %s", filename.c_str());
+    std::string open_path = filename;
+    if (realpath(filename.c_str(), resolved_path) != nullptr) {
+        open_path = resolved_path;
+    } else if (errno != ENOENT) {
+        CANNKB_LOGE("Real path file failed: %s", filename.c_str());
+        return FAILED;
     }
-    int fd = open(resolved_path, O_RDWR | O_CREAT, kSafePermission);
+    int fd = open(open_path.c_str(), O_RDWR | O_CREAT, kSafePermission);
     if (fd < 0) {
         CANNKB_LOGE("Open file: %s failed", filename.c_str());
         return FAILED;
     }
     close(fd);
 
-    filestream.open(resolved_path, mode);
+    filestream.open(open_path, mode);
 
     if (!filestream.good()) {
         CANNKB_LOGW("Open file: %s failed", filename.c_str());
