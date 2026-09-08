@@ -87,6 +87,10 @@ private:
                                                int64_t curKW, int64_t curKH, int64_t curKD, int64_t curOriginIndex,
                                                int64_t argmaxOffset);
     __aicore__ inline void ForwardWholeTile();
+    __aicore__ inline void ComputeMultiWindowArgmax(__ubuf__ T* xTileAddr, int64_t tileElemBase, int64_t flatBase,
+                                                    Reg::RegTensor<int32_t>& gatherPat,
+                                                    Reg::RegTensor<int32_t>& flatPat, int64_t curKW, int64_t curKH,
+                                                    int64_t curKD, int64_t groupW, int64_t argmaxStoreBase);
     __aicore__ inline void InitMergeBuffer(int64_t argmaxOffset, int64_t initIndex);
     __aicore__ inline void CopyInMultiRows_3D(int64_t offset, int64_t blockLen, int64_t blockCount, int64_t loopD);
     __aicore__ inline void CopyInSingleRow_3D(int64_t offset, int64_t blockLen);
@@ -538,6 +542,32 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     const int64_t planeStride = tilingData_.base.hOutput * rowStride;
     const int64_t inHw = tilingData_.base.hOutput * tilingData_.base.wOutput;
 
+    // A3 多窗口打包门控：VALID（组内窗口同尺寸，无右缘裁剪）+ wFactor≥2（C < vlT/2）
+    constexpr int64_t vlT = platform::GetVRegSize() / sizeof(T);
+    const int64_t wFactorRaw = vlT / cDim_;
+    const bool a3On = false && (!isPad_) && (wFactorRaw >= 2) && (wArgmaxActual_ >= 2); // [BISECT-CRASH]
+    const int64_t wFactor = a3On ? wFactorRaw : 1;
+    Reg::RegTensor<int32_t> gatherPat;
+    Reg::RegTensor<int32_t> flatPat;
+    if (a3On) {
+        // 基址模式寄存器（每核一次，int32 域——Arange 不支持 u32）：lane = seg*cDim_ + c
+        //   gatherPat = seg*wStride*cAlignedC + c（tile 内元素偏移，gather 时重解释为 u32）
+        //   flatPat   = seg*wStride（绝对 flat-DHW 索引的窗口分量）
+        __VEC_SCOPE__
+        {
+            Reg::MaskReg allI32 = Reg::CreateMask<int32_t, Reg::MaskPattern::ALL>();
+            Reg::RegTensor<int32_t> laneIdx, segReg, segInc, cLane, cCntReg;
+            Reg::Arange(laneIdx, 0);
+            Reg::Duplicate(cCntReg, static_cast<int32_t>(cDim_), allI32);
+            Reg::Div(segReg, laneIdx, cCntReg, allI32);
+            Reg::Muls(segInc, segReg, static_cast<int32_t>(cDim_), allI32);
+            Reg::Sub(cLane, laneIdx, segInc, allI32);
+            Reg::Muls(gatherPat, segReg, static_cast<int32_t>(tilingData_.base.wStride * cAlignedC), allI32);
+            Reg::Add(gatherPat, gatherPat, cLane, allI32);
+            Reg::Muls(flatPat, segReg, static_cast<int32_t>(tilingData_.base.wStride), allI32);
+        }
+    }
+
     for (int64_t nIdx = 0; nIdx < nOutputActual_; nIdx++) {
         const int64_t nOffset = (nAxisIndex_ * nOutputActual_ + nIdx) * inHw;
         const int64_t tileInOffset = nOffset * cDim_ + cAxisGradOffset_;
@@ -548,6 +578,26 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         __local_mem__ T* xTileAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
         for (int64_t dIdx = 0; dIdx < dArgmaxActual_; dIdx++) {
             for (int64_t hIdx = 0; hIdx < hArgmaxActual_; hIdx++) {
+                if (a3On) {
+                    for (int64_t wBase = 0; wBase < wArgmaxActual_; wBase += wFactor) {
+                        const int64_t groupW = wArgmaxActual_ - wBase < wFactor ? wArgmaxActual_ - wBase : wFactor;
+                        int64_t curKD = 0;
+                        int64_t curKH = 0;
+                        int64_t curKW = 0;
+                        int64_t curInOffset = 0;
+                        int64_t curOriginIndex = 0;
+                        CalcKernelSize(nIdx, dIdx, hIdx, wBase, curKD, curKH, curKW, curInOffset, curOriginIndex);
+                        if (curKD <= 0 || curKH <= 0 || curKW <= 0) {
+                            continue;
+                        }
+                        const int64_t storeBase = ((nIdx * dArgmaxActual_ + dIdx) * hArgmaxActual_ + hIdx) *
+                                                      wArgmaxActual_ +
+                                                  wBase;
+                        ComputeMultiWindowArgmax((__ubuf__ T*)xTileAddr, curOriginIndex * cAlignedC, curOriginIndex,
+                                                 gatherPat, flatPat, curKW, curKH, curKD, groupW, storeBase * cDim_);
+                    }
+                    continue;
+                }
                 for (int64_t wIdx = 0; wIdx < wArgmaxActual_; wIdx++) {
                     int64_t curKD = 0;
                     int64_t curKH = 0;
@@ -570,6 +620,83 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         inputQue_.template FreeTensor<T>(xLocal);
         PipeBarrier<PIPE_ALL>();
     }
+}
+
+// ==================== ComputeMultiWindowArgmax ====================
+// A3 多窗口打包（库内参照 max_pool_with_argmax_v3_nhwc_small_c.h GatherImpl）：
+// lanes = [groupW 个相邻输出 w 窗][C]，一次 kD×kH×kW 扫描同时算 groupW 个窗口的
+// argmax。基址模式寄存器（gatherPat/flatPat）在 ForwardWholeTile 生成一次，扫描内
+// 每元素仅 Adds(标量)；argmax 按 (H,W) 分离跟踪（零 Div），组末一次 StoreUnAlign
+// （组内 [seg][c] 与 argmax 缓存 [w][c] 布局天然一致）。
+// 仅 VALID（无右缘裁剪 → 组内窗口同尺寸）+ 驻留路径调用。
+
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::ComputeMultiWindowArgmax(
+    __ubuf__ T* xTileAddr, int64_t tileElemBase, int64_t flatBase, Reg::RegTensor<int32_t>& gatherPat,
+    Reg::RegTensor<int32_t>& flatPat, int64_t curKW, int64_t curKH, int64_t curKD, int64_t groupW,
+    int64_t argmaxStoreBase)
+{
+    LocalTensor<INDEX_T> argmaxLocal = argmaxBuff_.template Get<INDEX_T>();
+    __local_mem__ INDEX_T* argmaxAddr = (__local_mem__ INDEX_T*)argmaxLocal.GetPhyAddr();
+    const int64_t inHw = tilingData_.base.hOutput * tilingData_.base.wOutput;
+    const int64_t inW = tilingData_.base.wOutput;
+    const int64_t ubBlockElems = platform::GetUbBlockSize() / sizeof(T);
+    const int64_t cAlignedC = (cDim_ + ubBlockElems - 1) / ubBlockElems * ubBlockElems;
+    const int64_t rowStride = inW * cAlignedC;
+    const int64_t planeStride = tilingData_.base.hOutput * rowStride;
+    const uint32_t count = static_cast<uint32_t>(groupW * cDim_);
+    __VEC_SCOPE__
+    {
+        uint32_t maskCount = count;
+        Reg::MaskReg computeT = Reg::UpdateMask<T>(maskCount);
+        Reg::MaskReg maskU32 = Reg::UpdateMask<uint32_t>(maskCount);
+        Reg::MaskReg maskI32 = Reg::UpdateMask<int32_t>(maskCount);
+        Reg::RegTensor<T> xReg, maxReg;
+        Reg::RegTensor<uint32_t> gatherIdx;
+        Reg::RegTensor<uint16_t> gatherIdxU16;
+        Reg::RegTensor<int32_t> idxReg, candIdx;
+        Reg::RegTensor<int32_t> patLocal, flatLocal;
+        Reg::MaskReg gtMask, nanMask, updMask;
+        PoolUtils::Compute::DuplicateNegInfReg<T>(maxReg);
+        Reg::Move(patLocal, gatherPat, maskI32);
+        Reg::Move(flatLocal, flatPat, maskI32);
+        Reg::Adds(idxReg, flatLocal, static_cast<int32_t>(flatBase), maskI32);
+        for (uint16_t d = 0; d < static_cast<uint16_t>(curKD); d++) {
+            for (uint16_t h = 0; h < static_cast<uint16_t>(curKH); h++) {
+                for (uint16_t w = 0; w < static_cast<uint16_t>(curKW); w++) {
+                    const int64_t elemOff = d * planeStride + h * rowStride + w * cAlignedC;
+                    Reg::Adds(gatherIdx, (Reg::RegTensor<uint32_t>&)patLocal,
+                              static_cast<uint32_t>(tileElemBase + elemOff), maskU32);
+                    if constexpr (std::negation<std::is_same<T, float>>::value) {
+                        // u16 gather 三件套（坑账：index 寄存器算完立即消费，不得跨语句存活）
+                        AscendC::Reg::Cast<uint16_t, uint32_t, castTraitU32U16>(gatherIdxU16, gatherIdx, maskU32);
+                        AscendC::Reg::Pack(gatherIdxU16, (AscendC::Reg::RegTensor<uint32_t>&)gatherIdxU16);
+                        AscendC::Reg::Gather(xReg, xTileAddr, gatherIdxU16, computeT);
+                    } else {
+                        AscendC::Reg::Gather(xReg, xTileAddr, gatherIdx, computeT);
+                    }
+                    Reg::Compare<T, CMPMODE::NE>(nanMask, xReg, xReg, computeT);
+                    Reg::Compare<T, CMPMODE::GT>(gtMask, xReg, maxReg, computeT);
+                    Reg::MaskXor(updMask, gtMask, nanMask, computeT);
+                    Reg::Select(maxReg, xReg, maxReg, updMask);
+                    Reg::Adds(candIdx, flatLocal, static_cast<int32_t>(flatBase + d * inHw + h * inW + w), maskI32);
+                    if constexpr (sizeof(int32_t) / sizeof(T) == 2) {
+                        Reg::MaskReg updMaskB32;
+                        Reg::UnPack(updMaskB32, updMask);
+                        Reg::Select(idxReg, candIdx, idxReg, updMaskB32);
+                    } else {
+                        Reg::Select(idxReg, candIdx, idxReg, updMask);
+                    }
+                }
+            }
+        }
+        Reg::UnalignRegForStore u0;
+        Reg::RegTensor<uint32_t>& idxStoreU32 = (Reg::RegTensor<uint32_t>&)idxReg;
+        __ubuf__ uint32_t* idxDst = (__ubuf__ uint32_t*)(argmaxAddr + argmaxStoreBase);
+        Reg::StoreUnAlign<uint32_t>(idxDst, idxStoreU32, u0, count);
+        Reg::StoreUnAlignPost<uint32_t>(idxDst, u0, 0);
+    }
+    PipeBarrier<PIPE_ALL>();
 }
 
 // ==================== CalcKernelSize ====================
@@ -806,9 +933,14 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     __local_mem__ T* maxValAddr = (__local_mem__ T*)maxValBufBigKernel_.template Get<T>().GetPhyAddr();
     const int64_t ubBlockElems = platform::GetUbBlockSize() / sizeof(T);
     const int64_t cAlignedC = (cDim_ + ubBlockElems - 1) / ubBlockElems * ubBlockElems;
+    // P0-27: 索引路径（int32 idxReg + MaskUnPack 谓词）lane 上限 = vRegSize/4 = 64，
+    // b16 数据域 c0 分块步长须取 min(vlT, vlIdx)——C=128 fp16 单轮 128 lane 会丢
+    // 通道 64..127 的索引（case 11/27/28/41 回归指纹，fp32 天然 vlT=64 不受影响）
     constexpr int64_t vlT = platform::GetVRegSize() / sizeof(T);
-    for (int64_t c0 = 0; c0 < cDim_; c0 += vlT) {
-        int64_t vc = cDim_ - c0 < vlT ? cDim_ - c0 : vlT;
+    constexpr int64_t vlIdx = platform::GetVRegSize() / sizeof(int32_t);
+    constexpr int64_t vlStep = vlT < vlIdx ? vlT : vlIdx;
+    for (int64_t c0 = 0; c0 < cDim_; c0 += vlStep) {
+        int64_t vc = cDim_ - c0 < vlStep ? cDim_ - c0 : vlStep;
         __VEC_SCOPE__
         {
             Reg::MaskReg maskAll = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
