@@ -13,8 +13,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <limits>
 #include <string>
 
@@ -91,12 +91,6 @@ void ComputeBranch0Tiling(const SigmoidFocalLossBranch0TilingInputs& inputs, Sig
     output.blockTail = static_cast<int64_t>(blockTail);
     output.elewiseTile = static_cast<int64_t>(elewiseTile);
     output.powerTmpBufferSize = static_cast<int64_t>(ubPlan.powerTmpBufferSize);
-    output.ubLoopOfFormerBlock = static_cast<int64_t>(ceilDiv(blockFormer, elewiseTile));
-    output.ubTailOfFormerBlock = static_cast<int64_t>(
-        blockFormer - (static_cast<uint64_t>(output.ubLoopOfFormerBlock) - 1U) * elewiseTile);
-    output.ubLoopOfTailBlock = static_cast<int64_t>(ceilDiv(blockTail, elewiseTile));
-    output.ubTailOfTailBlock = static_cast<int64_t>(blockTail - (static_cast<uint64_t>(output.ubLoopOfTailBlock) - 1U) *
-                                                                    elewiseTile);
     blockDim = output.usedCoreNum;
 }
 
@@ -112,136 +106,6 @@ void ComputeBranch1Tiling(const SigmoidFocalLossBranch1TilingInputs& inputs, Sig
     tilingKey = TILING_KEY_EMPTY_ELEWISE;
     blockDim = 1;
     userWorkspaceBytes = 0;
-}
-
-void ComputeBranch2Tiling(const SigmoidFocalLossBranch2TilingInputs& inputs, SigmoidFocalLossTilingData& output,
-                          uint64_t& tilingKey, uint32_t& blockDim, uint64_t& userWorkspaceBytes)
-{
-    output = {};
-    tilingKey = TILING_KEY_REDUCE_NORMAL;
-    blockDim = 0;
-    userWorkspaceBytes = 0;
-    if (inputs.totalElements <= 0 || inputs.availableCoreNum == 0 || inputs.blockSize == 0 ||
-        (inputs.dtypeBytes != sizeof(uint16_t) && inputs.dtypeBytes != sizeof(float)) ||
-        inputs.blockSize % inputs.dtypeBytes != 0 ||
-        (inputs.reductionMode != REDUCTION_SUM && inputs.reductionMode != REDUCTION_MEAN) ||
-        (inputs.hasWeight != 0 && inputs.hasWeight != 1) || !std::isfinite(inputs.gamma) || inputs.gamma < 0.0F ||
-        inputs.gamma > 5.0F || !std::isfinite(inputs.alpha) || inputs.alpha < 0.0F || inputs.alpha > 1.0F) {
-        OP_LOGE("SigmoidFocalLoss",
-                "invalid Branch2 inputs: total=%ld cores=%u ub=%lu block=%lu dtypeBytes=%lu mode=%d weight=%d "
-                "gamma=%f alpha=%f",
-                inputs.totalElements, inputs.availableCoreNum, inputs.ubSize, inputs.blockSize, inputs.dtypeBytes,
-                inputs.reductionMode, inputs.hasWeight, inputs.gamma, inputs.alpha);
-        return;
-    }
-
-    const auto ceilDiv = [](uint64_t value, uint64_t divisor) {
-        return value / divisor + (value % divisor != 0 ? 1U : 0U);
-    };
-    const auto ceilAlign = [&ceilDiv](uint64_t value, uint64_t alignment) {
-        return ceilDiv(value, alignment) * alignment;
-    };
-    const auto floorAlign = [](uint64_t value, uint64_t alignment) { return value / alignment * alignment; };
-
-    const uint64_t preElementBytes = std::max<uint64_t>(inputs.dtypeBytes, sizeof(int32_t));
-    const uint64_t bytesPerRElement = 3U * preElementBytes + 2U * sizeof(float);
-    const uint64_t postBytes = ceilAlign(inputs.dtypeBytes, inputs.blockSize);
-    if (inputs.ubSize <= REDUCTION_CACHE_BYTES + postBytes) {
-        OP_LOGE("SigmoidFocalLoss", "Branch2 UB is insufficient: ub=%lu cache=%lu post=%lu", inputs.ubSize,
-                REDUCTION_CACHE_BYTES, postBytes);
-        return;
-    }
-    const uint64_t rMax = (inputs.ubSize - REDUCTION_CACHE_BYTES - inputs.dtypeBytes) / bytesPerRElement;
-    const uint64_t blockElements = inputs.blockSize / inputs.dtypeBytes;
-    const uint64_t total = static_cast<uint64_t>(inputs.totalElements);
-    uint64_t rFactor = std::min(total, rMax);
-    if (rFactor < total) {
-        rFactor = floorAlign(rFactor, blockElements);
-    }
-    if (rFactor == 0) {
-        OP_LOGE("SigmoidFocalLoss",
-                "Branch2 rFactor is zero after block alignment: total=%lu rMax=%lu blockElements=%lu ub=%lu", total,
-                rMax, blockElements, inputs.ubSize);
-        return;
-    }
-    uint64_t rFactorAlign = ceilAlign(rFactor, blockElements);
-    if (bytesPerRElement * rFactorAlign + REDUCTION_CACHE_BYTES + postBytes > inputs.ubSize) {
-        const uint64_t alignedMax = (inputs.ubSize - REDUCTION_CACHE_BYTES - postBytes) / bytesPerRElement;
-        rFactor = floorAlign(alignedMax, blockElements);
-        rFactorAlign = rFactor;
-    }
-    if (rFactor == 0) {
-        OP_LOGE("SigmoidFocalLoss",
-                "Branch2 rFactor is zero after UB budget adjustment: ub=%lu cache=%lu post=%lu bytesPerR=%lu "
-                "blockElements=%lu",
-                inputs.ubSize, REDUCTION_CACHE_BYTES, postBytes, bytesPerRElement, blockElements);
-        return;
-    }
-    const uint64_t rLoopCnt = ceilDiv(total, rFactor);
-
-    // A=1 has one normal loop. A second R chunk is reserved for the Group route
-    // whenever at least two cores are available.
-    const bool shouldUseGroup = inputs.availableCoreNum >= 2U &&
-                                1 <= static_cast<int64_t>(inputs.availableCoreNum / 2U) && rLoopCnt >= 2U;
-    if (shouldUseGroup) {
-        OP_LOGI("SigmoidFocalLoss", "Branch2 delegates to Group route: cores=%u rLoops=%lu", inputs.availableCoreNum,
-                rLoopCnt);
-        return;
-    }
-
-    const uint64_t preBytes = ceilAlign(rFactorAlign * preElementBytes, inputs.blockSize);
-    const uint64_t tmpBytes = ceilAlign(rFactorAlign * sizeof(float), inputs.blockSize);
-    const uint64_t ubTotal = 3U * preBytes + 2U * tmpBytes + postBytes + REDUCTION_CACHE_BYTES;
-    if (ubTotal > inputs.ubSize) {
-        OP_LOGE("SigmoidFocalLoss",
-                "Branch2 UB budget exceeded: used=%lu available=%lu pre=%lu tmp=%lu post=%lu cache=%lu", ubTotal,
-                inputs.ubSize, preBytes, tmpBytes, postBytes, REDUCTION_CACHE_BYTES);
-        return;
-    }
-    uint64_t cacheCount = 1;
-    for (uint64_t loops = rLoopCnt; loops > 1U; loops >>= 1U) {
-        ++cacheCount;
-    }
-    if (cacheCount * sizeof(float) > REDUCTION_CACHE_BYTES) {
-        OP_LOGE("SigmoidFocalLoss", "Branch2 cache is insufficient: count=%lu required=%lu available=%lu rLoops=%lu",
-                cacheCount, cacheCount * sizeof(float), REDUCTION_CACHE_BYTES, rLoopCnt);
-        return;
-    }
-
-    output.totalElements = inputs.totalElements;
-    output.reductionMode = inputs.reductionMode;
-    output.hasWeight = inputs.hasWeight;
-    output.gamma = inputs.gamma;
-    output.alpha = inputs.alpha;
-    output.invRTotal = ComputeReductionScale(inputs.totalElements, inputs.reductionMode);
-    output.usedCoreNum = 1;
-    output.axisNum = MAX_PATTERN_RANK;
-    output.axisShape[0] = 1;
-    output.axisShape[1] = inputs.totalElements;
-    output.axisStride[0] = inputs.totalElements;
-    output.axisStride[1] = 1;
-    output.aLoopCntTotal = 1;
-    output.aSplitChunkCnt = 1;
-    output.aBigCoreLoopCnt = 1;
-    output.aSmallCoreLoopCnt = 0;
-    output.aBigCoreCnt = 1;
-    output.aSplitAxisIdx = 0;
-    output.rSplitAxisIdx = 1;
-    output.aUbFactor = 1;
-    output.aUbFactorAlign = 1;
-    output.rUbFactor = static_cast<int64_t>(rFactor);
-    output.rUbFactorAlign = static_cast<int64_t>(rFactorAlign);
-    output.innerAProd = 1;
-    output.innerAProdAlign = 1;
-    output.innerRProd = 1;
-    output.innerRProdAlign = 1;
-    output.rLoopCntTotal = static_cast<int64_t>(rLoopCnt);
-    output.preReduceUbSize = static_cast<int64_t>(preBytes);
-    output.postReduceUbSize = static_cast<int64_t>(postBytes);
-    output.tmpBufUbSize = static_cast<int64_t>(tmpBytes);
-    output.cacheBufUbSize = static_cast<int64_t>(REDUCTION_CACHE_BYTES);
-    output.rGroupCnt = 0;
-    blockDim = 1;
 }
 
 void ComputeBranch3Tiling(const SigmoidFocalLossBranch3TilingInputs& inputs, SigmoidFocalLossTilingData& output,
@@ -271,13 +135,6 @@ void ComputeBranch3Tiling(const SigmoidFocalLossBranch3TilingInputs& inputs, Sig
     output.alpha = inputs.alpha;
     output.invRTotal = 0.0F;
     output.usedCoreNum = 1;
-    output.axisNum = MAX_PATTERN_RANK;
-    output.axisShape[0] = 1;
-    output.axisShape[1] = 0;
-    output.axisStride[0] = 0;
-    output.axisStride[1] = 1;
-    output.aUbFactor = 1;
-    output.aUbFactorAlign = 1;
     const auto ceilAlign = [](uint64_t value, uint64_t alignment) {
         return (value / alignment + (value % alignment != 0 ? 1U : 0U)) * alignment;
     };
@@ -372,26 +229,8 @@ void ComputeBranch4Tiling(const SigmoidFocalLossBranch4TilingInputs& inputs, Sig
     output.alpha = inputs.alpha;
     output.invRTotal = ComputeReductionScale(inputs.totalElements, inputs.reductionMode);
     output.usedCoreNum = 1;
-    output.axisNum = MAX_PATTERN_RANK;
-    output.axisShape[0] = 1;
-    output.axisShape[1] = inputs.totalElements;
-    output.axisStride[0] = inputs.totalElements;
-    output.axisStride[1] = 1;
-    output.aLoopCntTotal = 1;
-    output.aSplitChunkCnt = 1;
-    output.aBigCoreLoopCnt = 1;
-    output.aSmallCoreLoopCnt = 0;
-    output.aBigCoreCnt = 1;
-    output.aSplitAxisIdx = 0;
-    output.rSplitAxisIdx = 1;
-    output.aUbFactor = 1;
-    output.aUbFactorAlign = 1;
     output.rUbFactor = static_cast<int64_t>(rFactor);
     output.rUbFactorAlign = static_cast<int64_t>(rFactorAlign);
-    output.innerAProd = 1;
-    output.innerAProdAlign = 1;
-    output.innerRProd = 1;
-    output.innerRProdAlign = 1;
     output.rLoopCntTotal = static_cast<int64_t>(rLoopCnt);
     output.preReduceUbSize = static_cast<int64_t>(preBytes);
     output.postReduceUbSize = static_cast<int64_t>(postBytes);
@@ -399,8 +238,11 @@ void ComputeBranch4Tiling(const SigmoidFocalLossBranch4TilingInputs& inputs, Sig
     output.cacheBufUbSize = static_cast<int64_t>(REDUCTION_CACHE_BYTES);
     blockDim = 1;
 
-    const uint64_t aOuter = static_cast<uint64_t>(output.aLoopCntTotal);
-    if (inputs.availableCoreNum < 2U || aOuter > inputs.availableCoreNum / 2U || rLoopCnt < 2U) {
+    // 单轴归约设计：A 侧恒为 1 组（aOuter=1），Group 路由按核数对半预留粒度判定
+    constexpr uint64_t aOuter = 1;
+    constexpr uint32_t GROUP_ROUTE_CORE_RESERVE = 2U;
+    if (inputs.availableCoreNum < GROUP_ROUTE_CORE_RESERVE ||
+        aOuter > inputs.availableCoreNum / GROUP_ROUTE_CORE_RESERVE || rLoopCnt < 2U) {
         OP_LOGI("SigmoidFocalLoss", "Branch4 keeps Normal route: cores=%u aOuter=%lu rLoops=%lu",
                 inputs.availableCoreNum, aOuter, rLoopCnt);
         return;
@@ -448,9 +290,9 @@ void ComputeBranch4Tiling(const SigmoidFocalLossBranch4TilingInputs& inputs, Sig
                 localCacheBytes, REDUCTION_CACHE_BYTES, localRCount, localRootLevel);
         return;
     }
-    if (rGroupCnt > (std::numeric_limits<uint64_t>::max() - inputs.systemWorkspaceSize) / sizeof(float)) {
-        OP_LOGE("SigmoidFocalLoss", "Branch4 workspace overflows uint64: system=%lu groups=%lu elementBytes=%zu",
-                inputs.systemWorkspaceSize, rGroupCnt, sizeof(float));
+    if (rGroupCnt > (std::numeric_limits<uint64_t>::max() - inputs.systemWorkspaceSize) / DATA_COPY_BLOCK_BYTES) {
+        OP_LOGE("SigmoidFocalLoss", "Branch4 workspace overflows uint64: system=%lu groups=%lu slotBytes=%u",
+                inputs.systemWorkspaceSize, rGroupCnt, DATA_COPY_BLOCK_BYTES);
         return;
     }
 
@@ -458,7 +300,8 @@ void ComputeBranch4Tiling(const SigmoidFocalLossBranch4TilingInputs& inputs, Sig
     output.rGroupCnt = static_cast<int64_t>(rGroupCnt);
     tilingKey = TILING_KEY_REDUCE_GROUP;
     blockDim = static_cast<uint32_t>(numBlocks);
-    workspaceBytes = inputs.systemWorkspaceSize + rGroupCnt * sizeof(float);
+    // 每组占一个 32B 对齐槽（DataCopyPad GM 侧基地址须 32B 对齐）
+    workspaceBytes = inputs.systemWorkspaceSize + rGroupCnt * DATA_COPY_BLOCK_BYTES;
     scheduleMode = SCHEDULE_MODE_GROUP;
 }
 
@@ -473,7 +316,7 @@ struct SemanticInfo {
     uint64_t dtypeBytes = 0;
 };
 
-ge::graphStatus GetPlatformInfo(gert::TilingContext* context, SigmoidFocalLossCompileInfo& info)
+ge::graphStatus GetPlatformInfo(const gert::TilingContext* context, SigmoidFocalLossCompileInfo& info)
 {
     if (context == nullptr || context->GetPlatformInfo() == nullptr) {
         OP_LOGE("SigmoidFocalLoss", "tiling context or platform info is null");
@@ -519,7 +362,7 @@ bool HasNonNegativeDims(const gert::Shape& shape)
     return true;
 }
 
-ge::graphStatus ValidateInputs(gert::TilingContext* context, SemanticInfo& semanticInfo)
+ge::graphStatus ValidateInputs(const gert::TilingContext* context, SemanticInfo& semanticInfo)
 {
     const auto* predDesc = context->GetInputDesc(0);
     const auto* targetDesc = context->GetInputDesc(1);
@@ -589,9 +432,9 @@ ge::graphStatus ValidateInputs(gert::TilingContext* context, SemanticInfo& seman
     const float* gamma = attrs->GetFloat(0);
     const float* alpha = attrs->GetFloat(1);
     const char* reduction = attrs->GetStr(2);
-    semanticInfo.gamma = gamma == nullptr ? 2.0F : *gamma;
-    semanticInfo.alpha = alpha == nullptr ? 0.25F : *alpha;
-    const std::string reductionValue = reduction == nullptr ? "mean" : reduction;
+    semanticInfo.gamma = gamma == nullptr ? GAMMA_DEFAULT_VALUE : *gamma;
+    semanticInfo.alpha = alpha == nullptr ? ALPHA_DEFAULT_VALUE : *alpha;
+    const std::string reductionValue = reduction == nullptr ? REDUCTION_DEFAULT_VALUE : reduction;
     if (!std::isfinite(semanticInfo.gamma) || semanticInfo.gamma < 0.0F || semanticInfo.gamma > 5.0F ||
         !std::isfinite(semanticInfo.alpha) || semanticInfo.alpha < 0.0F || semanticInfo.alpha > 1.0F) {
         OP_LOGE(context->GetNodeName(), "attribute out of range: gamma=%f alpha=%f", semanticInfo.gamma,
@@ -661,10 +504,6 @@ ge::graphStatus FillElewise(const SemanticInfo& semanticInfo, const SigmoidFocal
     tilingData.blockTail = split.blockTail;
     tilingData.elewiseTile = split.elewiseTile;
     tilingData.powerTmpBufferSize = split.powerTmpBufferSize;
-    tilingData.ubLoopOfFormerBlock = split.ubLoopOfFormerBlock;
-    tilingData.ubTailOfFormerBlock = split.ubTailOfFormerBlock;
-    tilingData.ubLoopOfTailBlock = split.ubLoopOfTailBlock;
-    tilingData.ubTailOfTailBlock = split.ubTailOfTailBlock;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -706,7 +545,9 @@ ge::graphStatus ValidateFinalTiling(const SemanticInfo& semanticInfo, const Sigm
             return ge::GRAPH_FAILED;
         }
         const uint64_t fixedBytes = static_cast<uint64_t>(tilingData.elewiseTile) *
-                                    (3U * semanticInfo.dtypeBytes + sizeof(int32_t) + 4U * sizeof(float));
+                                    (ELEWISE_QUEUE_DEPTH *
+                                         (ELEWISE_DTYPE_QUEUE_COUNT * semanticInfo.dtypeBytes + sizeof(int32_t)) +
+                                     ELEWISE_SCRATCH_SLOT_COUNT * sizeof(float));
         if (static_cast<uint64_t>(tilingData.powerTmpBufferSize) > info.ubSize ||
             fixedBytes > info.ubSize - static_cast<uint64_t>(tilingData.powerTmpBufferSize)) {
             OP_LOGE("SigmoidFocalLoss", "EleWise UB budget exceeded: fixed=%lu powerTmp=%ld available=%lu", fixedBytes,
@@ -741,20 +582,13 @@ void LogTilingData(const char* nodeName, uint64_t key, const SigmoidFocalLossTil
     OP_LOGI(nodeName, "key=%lu total=%ld mode=%d weight=%d gamma=%f alpha=%f invR=%f cores=%d", key,
             tilingData.totalElements, tilingData.reductionMode, tilingData.hasWeight, tilingData.gamma,
             tilingData.alpha, tilingData.invRTotal, tilingData.usedCoreNum);
-    OP_LOGI(nodeName, "ew blockFormer=%ld blockNum=%ld blockTail=%ld tile=%ld powerTmp=%ld loops=%ld/%ld tails=%ld/%ld",
+    OP_LOGI(nodeName,
+            "ew blockFormer=%ld blockNum=%ld blockTail=%ld tile=%ld powerTmp=%ld | reduce rFactor=%ld/%ld "
+            "rLoops=%ld buffers pre=%ld post=%ld tmp=%ld cache=%ld group=%ld",
             tilingData.blockFormer, tilingData.blockNum, tilingData.blockTail, tilingData.elewiseTile,
-            tilingData.powerTmpBufferSize, tilingData.ubLoopOfFormerBlock, tilingData.ubLoopOfTailBlock,
-            tilingData.ubTailOfFormerBlock, tilingData.ubTailOfTailBlock);
-    OP_LOGI(nodeName, "axes num=%d shape=%ld,%ld stride=%ld,%ld aLoops=%ld chunks=%ld big=%ld small=%ld bigCores=%d",
-            tilingData.axisNum, tilingData.axisShape[0], tilingData.axisShape[1], tilingData.axisStride[0],
-            tilingData.axisStride[1], tilingData.aLoopCntTotal, tilingData.aSplitChunkCnt, tilingData.aBigCoreLoopCnt,
-            tilingData.aSmallCoreLoopCnt, tilingData.aBigCoreCnt);
-    OP_LOGI(nodeName, "split idx=%d,%d a=%ld/%ld r=%ld/%ld innerA=%ld/%ld innerR=%ld/%ld rLoops=%ld",
-            tilingData.aSplitAxisIdx, tilingData.rSplitAxisIdx, tilingData.aUbFactor, tilingData.aUbFactorAlign,
-            tilingData.rUbFactor, tilingData.rUbFactorAlign, tilingData.innerAProd, tilingData.innerAProdAlign,
-            tilingData.innerRProd, tilingData.innerRProdAlign, tilingData.rLoopCntTotal);
-    OP_LOGI(nodeName, "buffers pre=%ld post=%ld tmp=%ld cache=%ld group=%ld", tilingData.preReduceUbSize,
-            tilingData.postReduceUbSize, tilingData.tmpBufUbSize, tilingData.cacheBufUbSize, tilingData.rGroupCnt);
+            tilingData.powerTmpBufferSize, tilingData.rUbFactor, tilingData.rUbFactorAlign, tilingData.rLoopCntTotal,
+            tilingData.preReduceUbSize, tilingData.postReduceUbSize, tilingData.tmpBufUbSize, tilingData.cacheBufUbSize,
+            tilingData.rGroupCnt);
 }
 
 ge::graphStatus Serialize(const SigmoidFocalLossTilingData& tilingData, gert::TilingContext* context)
@@ -782,13 +616,14 @@ ge::graphStatus SetWorkspaceSize(gert::TilingContext* context, bool isGroup, int
     }
     uint64_t userBytes = 0;
     if (isGroup) {
-        if (rGroupCnt <= 0 ||
-            static_cast<uint64_t>(rGroupCnt) > (std::numeric_limits<uint64_t>::max() - systemBytes) / sizeof(float)) {
+        if (rGroupCnt <= 0 || static_cast<uint64_t>(rGroupCnt) >
+                                  (std::numeric_limits<uint64_t>::max() - systemBytes) / DATA_COPY_BLOCK_BYTES) {
             OP_LOGE(context->GetNodeName(), "invalid Group workspace count=%ld systemBytes=%lu", rGroupCnt,
                     systemBytes);
             return ge::GRAPH_FAILED;
         }
-        userBytes = static_cast<uint64_t>(rGroupCnt) * sizeof(float);
+        // 每组一个 32B 对齐槽，保证 DataCopyPad GM 侧散写基地址满足 32B 对齐
+        userBytes = static_cast<uint64_t>(rGroupCnt) * DATA_COPY_BLOCK_BYTES;
     }
     if (systemBytes + userBytes > std::numeric_limits<size_t>::max()) {
         OP_LOGE(context->GetNodeName(), "workspace size overflows size_t: system=%lu user=%lu", systemBytes, userBytes);
@@ -912,8 +747,6 @@ static ge::graphStatus TilingPrepareForSigmoidFocalLoss(gert::TilingParseContext
     return ge::GRAPH_SUCCESS;
 }
 
-// [REF_SAMPLE] The sample tiling implemented broadcast normalization, rank
-// dispatch, multicore splitting and shape/stride population for scale+bias.
 IMPL_OP_OPTILING(SigmoidFocalLoss)
     .Tiling(TilingFuncSigmoidFocalLoss)
     .TilingParse<SigmoidFocalLossCompileInfo>(TilingPrepareForSigmoidFocalLoss);
