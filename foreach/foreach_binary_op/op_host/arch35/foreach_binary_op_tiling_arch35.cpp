@@ -112,10 +112,13 @@ static ge::graphStatus GetTensorNum(gert::TilingContext* context, uint64_t& tens
     OP_CHECK_NULL_WITH_CONTEXT(context, x1InstanceInfoPtr);
     tensorNum = x1InstanceInfoPtr->GetInstanceNum();
 
-    OP_CHECK_IF(
-        (static_cast<int32_t>(tensorNum) > MAX_TENSOR_NUM_FOREACH_BINARY_OP),
-        OP_LOGE(context, "tensorNum %lu exceeds MAX_TENSOR_NUM %d", tensorNum, MAX_TENSOR_NUM_FOREACH_BINARY_OP),
-        return ge::GRAPH_FAILED);
+    if (tensorNum > MAX_TENSOR_NUM_FOREACH_BINARY_OP) {
+        OP_LOGE_FOR_INVALID_TENSORNUM(
+            context->GetNodeName(), "x", static_cast<int64_t>(tensorNum),
+
+            ("less than or equal to " + std::to_string(MAX_TENSOR_NUM_FOREACH_BINARY_OP)).c_str());
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 

@@ -109,7 +109,9 @@ static ge::graphStatus ForeachPowListTilingFunc(gert::TilingContext* context)
     } else if (dataType == ge::DT_INT32) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_POW_LIST_TPL_SCH_MODE_INT32);
     } else {
-        OP_LOGE(context, "unsupported dtype for foreach_pow_list");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
+                                              std::to_string(static_cast<int32_t>(dataType)).c_str(),
+                                              "The dtype of x is not supported");
         return ge::GRAPH_FAILED;
     }
     context->SetTilingKey(tilingKey);

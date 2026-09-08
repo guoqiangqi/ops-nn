@@ -46,8 +46,7 @@ enum class ForeachMulListSchMode : int32_t {
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ForeachMulListSimtFp32(int64_t count, __gm__ float* x1,
                                                                                    __gm__ float* x2, __gm__ float* y)
 {
-    for (int64_t idx = static_cast<int64_t>(Simt::GetThreadIdx()); idx < count;
-         idx += static_cast<int64_t>(Simt::GetThreadNum())) {
+    for (int64_t idx = static_cast<int64_t>(threadIdx.x); idx < count; idx += static_cast<int64_t>(blockDim.x)) {
         y[idx] = x1[idx] * x2[idx];
     }
 }
@@ -56,8 +55,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ForeachMulListSimtFp
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ForeachMulListSimtFp16(int64_t count, __gm__ half* x1,
                                                                                    __gm__ half* x2, __gm__ half* y)
 {
-    for (int64_t idx = static_cast<int64_t>(Simt::GetThreadIdx()); idx < count;
-         idx += static_cast<int64_t>(Simt::GetThreadNum())) {
+    for (int64_t idx = static_cast<int64_t>(threadIdx.x); idx < count; idx += static_cast<int64_t>(blockDim.x)) {
         float val1 = __half2float(x1[idx]);
         float val2 = __half2float(x2[idx]);
         y[idx] = __float2half(val1 * val2);
@@ -69,8 +67,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ForeachMulListSimtBf
                                                                                    __gm__ bfloat16_t* x2,
                                                                                    __gm__ bfloat16_t* y)
 {
-    for (int64_t idx = static_cast<int64_t>(Simt::GetThreadIdx()); idx < count;
-         idx += static_cast<int64_t>(Simt::GetThreadNum())) {
+    for (int64_t idx = static_cast<int64_t>(threadIdx.x); idx < count; idx += static_cast<int64_t>(blockDim.x)) {
         float val1 = __bfloat162float(x1[idx]);
         float val2 = __bfloat162float(x2[idx]);
         y[idx] = __float2bfloat16(val1 * val2);
@@ -82,8 +79,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ForeachMulListSimtIn
                                                                                     __gm__ int32_t* x2,
                                                                                     __gm__ int32_t* y)
 {
-    for (int64_t idx = static_cast<int64_t>(Simt::GetThreadIdx()); idx < count;
-         idx += static_cast<int64_t>(Simt::GetThreadNum())) {
+    for (int64_t idx = static_cast<int64_t>(threadIdx.x); idx < count; idx += static_cast<int64_t>(blockDim.x)) {
         y[idx] = x1[idx] * x2[idx];
     }
 }
@@ -93,8 +89,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ForeachMulListSimtIn
                                                                                     __gm__ int16_t* x2,
                                                                                     __gm__ int16_t* y)
 {
-    for (int64_t idx = static_cast<int64_t>(Simt::GetThreadIdx()); idx < count;
-         idx += static_cast<int64_t>(Simt::GetThreadNum())) {
+    for (int64_t idx = static_cast<int64_t>(threadIdx.x); idx < count; idx += static_cast<int64_t>(blockDim.x)) {
         int32_t product = static_cast<int32_t>(x1[idx]) * static_cast<int32_t>(x2[idx]);
         uint32_t lowHalf = static_cast<uint32_t>(product) & 0xFFFFU;
         int32_t wrappedValue = (lowHalf >= 0x8000U) ? static_cast<int32_t>(lowHalf) - 0x10000 :
@@ -107,8 +102,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ForeachMulListSimtIn
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ForeachMulListSimtInt8(int64_t count, __gm__ int8_t* x1,
                                                                                    __gm__ int8_t* x2, __gm__ int8_t* y)
 {
-    for (int64_t idx = static_cast<int64_t>(Simt::GetThreadIdx()); idx < count;
-         idx += static_cast<int64_t>(Simt::GetThreadNum())) {
+    for (int64_t idx = static_cast<int64_t>(threadIdx.x); idx < count; idx += static_cast<int64_t>(blockDim.x)) {
         int32_t product = static_cast<int32_t>(x1[idx]) * static_cast<int32_t>(x2[idx]);
         uint32_t lowByte = static_cast<uint32_t>(product) & 0xFFU;
         int32_t wrappedValue = (lowByte >= 0x80U) ? static_cast<int32_t>(lowByte) - 0x100 :
@@ -122,8 +116,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ForeachMulListSimtUi
                                                                                     __gm__ uint8_t* x2,
                                                                                     __gm__ uint8_t* y)
 {
-    for (int64_t idx = static_cast<int64_t>(Simt::GetThreadIdx()); idx < count;
-         idx += static_cast<int64_t>(Simt::GetThreadNum())) {
+    for (int64_t idx = static_cast<int64_t>(threadIdx.x); idx < count; idx += static_cast<int64_t>(blockDim.x)) {
         y[idx] = static_cast<uint8_t>(x1[idx] * x2[idx]);
     }
 }
@@ -136,9 +129,8 @@ struct ForeachMulListSimtCaller<FOREACH_MUL_LIST_TPL_SCH_MODE_FLOAT> {
     template <typename T>
     __aicore__ static inline void Call(int64_t cnt, __gm__ T* x1P, __gm__ T* x2P, __gm__ T* yP)
     {
-        Simt::VF_CALL<ForeachMulListSimtFp32>(Simt::Dim3(THREAD_NUM), cnt, reinterpret_cast<__gm__ float*>(x1P),
-                                              reinterpret_cast<__gm__ float*>(x2P),
-                                              reinterpret_cast<__gm__ float*>(yP));
+        asc_vf_call<ForeachMulListSimtFp32>(dim3(THREAD_NUM), cnt, reinterpret_cast<__gm__ float*>(x1P),
+                                            reinterpret_cast<__gm__ float*>(x2P), reinterpret_cast<__gm__ float*>(yP));
     }
 };
 
@@ -147,8 +139,8 @@ struct ForeachMulListSimtCaller<FOREACH_MUL_LIST_TPL_SCH_MODE_FLOAT16> {
     template <typename T>
     __aicore__ static inline void Call(int64_t cnt, __gm__ T* x1P, __gm__ T* x2P, __gm__ T* yP)
     {
-        Simt::VF_CALL<ForeachMulListSimtFp16>(Simt::Dim3(THREAD_NUM), cnt, reinterpret_cast<__gm__ half*>(x1P),
-                                              reinterpret_cast<__gm__ half*>(x2P), reinterpret_cast<__gm__ half*>(yP));
+        asc_vf_call<ForeachMulListSimtFp16>(dim3(THREAD_NUM), cnt, reinterpret_cast<__gm__ half*>(x1P),
+                                            reinterpret_cast<__gm__ half*>(x2P), reinterpret_cast<__gm__ half*>(yP));
     }
 };
 
@@ -157,9 +149,9 @@ struct ForeachMulListSimtCaller<FOREACH_MUL_LIST_TPL_SCH_MODE_BF16> {
     template <typename T>
     __aicore__ static inline void Call(int64_t cnt, __gm__ T* x1P, __gm__ T* x2P, __gm__ T* yP)
     {
-        Simt::VF_CALL<ForeachMulListSimtBf16>(Simt::Dim3(THREAD_NUM), cnt, reinterpret_cast<__gm__ bfloat16_t*>(x1P),
-                                              reinterpret_cast<__gm__ bfloat16_t*>(x2P),
-                                              reinterpret_cast<__gm__ bfloat16_t*>(yP));
+        asc_vf_call<ForeachMulListSimtBf16>(dim3(THREAD_NUM), cnt, reinterpret_cast<__gm__ bfloat16_t*>(x1P),
+                                            reinterpret_cast<__gm__ bfloat16_t*>(x2P),
+                                            reinterpret_cast<__gm__ bfloat16_t*>(yP));
     }
 };
 
@@ -168,9 +160,9 @@ struct ForeachMulListSimtCaller<FOREACH_MUL_LIST_TPL_SCH_MODE_INT32> {
     template <typename T>
     __aicore__ static inline void Call(int64_t cnt, __gm__ T* x1P, __gm__ T* x2P, __gm__ T* yP)
     {
-        Simt::VF_CALL<ForeachMulListSimtInt32>(Simt::Dim3(THREAD_NUM), cnt, reinterpret_cast<__gm__ int32_t*>(x1P),
-                                               reinterpret_cast<__gm__ int32_t*>(x2P),
-                                               reinterpret_cast<__gm__ int32_t*>(yP));
+        asc_vf_call<ForeachMulListSimtInt32>(dim3(THREAD_NUM), cnt, reinterpret_cast<__gm__ int32_t*>(x1P),
+                                             reinterpret_cast<__gm__ int32_t*>(x2P),
+                                             reinterpret_cast<__gm__ int32_t*>(yP));
     }
 };
 
@@ -179,9 +171,9 @@ struct ForeachMulListSimtCaller<FOREACH_MUL_LIST_TPL_SCH_MODE_INT16> {
     template <typename T>
     __aicore__ static inline void Call(int64_t cnt, __gm__ T* x1P, __gm__ T* x2P, __gm__ T* yP)
     {
-        Simt::VF_CALL<ForeachMulListSimtInt16>(Simt::Dim3(THREAD_NUM), cnt, reinterpret_cast<__gm__ int16_t*>(x1P),
-                                               reinterpret_cast<__gm__ int16_t*>(x2P),
-                                               reinterpret_cast<__gm__ int16_t*>(yP));
+        asc_vf_call<ForeachMulListSimtInt16>(dim3(THREAD_NUM), cnt, reinterpret_cast<__gm__ int16_t*>(x1P),
+                                             reinterpret_cast<__gm__ int16_t*>(x2P),
+                                             reinterpret_cast<__gm__ int16_t*>(yP));
     }
 };
 
@@ -190,9 +182,9 @@ struct ForeachMulListSimtCaller<FOREACH_MUL_LIST_TPL_SCH_MODE_INT8> {
     template <typename T>
     __aicore__ static inline void Call(int64_t cnt, __gm__ T* x1P, __gm__ T* x2P, __gm__ T* yP)
     {
-        Simt::VF_CALL<ForeachMulListSimtInt8>(Simt::Dim3(THREAD_NUM), cnt, reinterpret_cast<__gm__ int8_t*>(x1P),
-                                              reinterpret_cast<__gm__ int8_t*>(x2P),
-                                              reinterpret_cast<__gm__ int8_t*>(yP));
+        asc_vf_call<ForeachMulListSimtInt8>(dim3(THREAD_NUM), cnt, reinterpret_cast<__gm__ int8_t*>(x1P),
+                                            reinterpret_cast<__gm__ int8_t*>(x2P),
+                                            reinterpret_cast<__gm__ int8_t*>(yP));
     }
 };
 
@@ -201,9 +193,9 @@ struct ForeachMulListSimtCaller<FOREACH_MUL_LIST_TPL_SCH_MODE_UINT8> {
     template <typename T>
     __aicore__ static inline void Call(int64_t cnt, __gm__ T* x1P, __gm__ T* x2P, __gm__ T* yP)
     {
-        Simt::VF_CALL<ForeachMulListSimtUint8>(Simt::Dim3(THREAD_NUM), cnt, reinterpret_cast<__gm__ uint8_t*>(x1P),
-                                               reinterpret_cast<__gm__ uint8_t*>(x2P),
-                                               reinterpret_cast<__gm__ uint8_t*>(yP));
+        asc_vf_call<ForeachMulListSimtUint8>(dim3(THREAD_NUM), cnt, reinterpret_cast<__gm__ uint8_t*>(x1P),
+                                             reinterpret_cast<__gm__ uint8_t*>(x2P),
+                                             reinterpret_cast<__gm__ uint8_t*>(yP));
     }
 };
 

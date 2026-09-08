@@ -15,6 +15,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "simt_api/asc_simt.h"
 #include "foreach_lerp_list_tiling_data.h"
 #include "foreach_lerp_list_tiling_key.h"
 
@@ -75,10 +76,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachL
 {
     using CalcT = typename ForeachLerpCalcType<T>::type;
 
-    for (IDX_T flatIdx = static_cast<IDX_T>(AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
-                                            AscendC::Simt::GetThreadIdx());
-         flatIdx < totalElements;
-         flatIdx += static_cast<IDX_T>(AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum())) {
+    for (IDX_T flatIdx = static_cast<IDX_T>(blockIdx.x * blockDim.x + threadIdx.x); flatIdx < totalElements;
+         flatIdx += static_cast<IDX_T>(blockDim.x * gridDim.x)) {
         int32_t tensorId = tensorCount - 1;
         IDX_T prevCumSum = 0;
         for (int32_t t = 0; t < tensorCount; t++) {
@@ -121,13 +120,12 @@ __aicore__ inline void Process(GM_ADDR x1, GM_ADDR x2, GM_ADDR weight, GM_ADDR y
 
     if (totalElements <= static_cast<int64_t>(INT32_MAX)) {
         using IDX_T = int32_t;
-        AscendC::Simt::VF_CALL<OpForeachLerpListSimtKernel<T, IDX_T>>(AscendC::Simt::Dim3(THREAD_NUM_VF<IDX_T>),
-                                                                      static_cast<IDX_T>(totalElements), tensorCount,
-                                                                      cumOffsets, x1, x2, weight, y);
+        asc_vf_call<OpForeachLerpListSimtKernel<T, IDX_T>>(
+            dim3(THREAD_NUM_VF<IDX_T>), static_cast<IDX_T>(totalElements), tensorCount, cumOffsets, x1, x2, weight, y);
     } else {
         using IDX_T = int64_t;
-        AscendC::Simt::VF_CALL<OpForeachLerpListSimtKernel<T, IDX_T>>(
-            AscendC::Simt::Dim3(THREAD_NUM_VF<IDX_T>), totalElements, tensorCount, cumOffsets, x1, x2, weight, y);
+        asc_vf_call<OpForeachLerpListSimtKernel<T, IDX_T>>(dim3(THREAD_NUM_VF<IDX_T>), totalElements, tensorCount,
+                                                           cumOffsets, x1, x2, weight, y);
     }
 }
 

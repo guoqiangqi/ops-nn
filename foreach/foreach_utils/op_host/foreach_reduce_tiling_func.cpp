@@ -255,17 +255,18 @@ private:
 
         // check tensorlist size
         size_t xSize = anchorInstanceInfo->GetInstanceNum();
-        OP_CHECK_IF(
-            xSize > MAX_TENSOR_CONT,
+        if (xSize > MAX_TENSOR_CONT) {
             OP_LOGE_FOR_INVALID_TENSORNUM(tilingContext->GetNodeName(), "x", static_cast<int64_t>(xSize),
-                                          ("within the range [0," + std::to_string(MAX_TENSOR_CONT) + "]").c_str()),
-            return ge::GRAPH_FAILED);
+                                          ("within the range [0," + std::to_string(MAX_TENSOR_CONT) + "]").c_str());
+            return ge::GRAPH_FAILED;
+        }
 
-        OP_CHECK_IF(CheckInputTensorlistShape(static_cast<size_t>(inputTensorsNum)) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(tilingContext->GetNodeName(), "CheckInputTensorlistShape failed."),
-                    return ge::GRAPH_FAILED);
-        OP_CHECK_IF(CheckOutputShapeAndDtype() != ge::GRAPH_SUCCESS,
-                    OP_LOGE(tilingContext->GetNodeName(), "CheckOutputShapeAndDtype failed."), return ge::GRAPH_FAILED);
+        if (CheckInputTensorlistShape(static_cast<size_t>(inputTensorsNum)) != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
+        if (CheckOutputShapeAndDtype() != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
         return ge::GRAPH_SUCCESS;
     }
 
@@ -326,20 +327,22 @@ private:
             OP_CHECK_IF(tempDesc == nullptr, OP_LOGE(tilingContext->GetNodeName(), "The output %u desc is null.", i),
                         return ge::GRAPH_FAILED);
             auto dstDtype = tempDesc->GetDataType();
-            OP_CHECK_IF(dstDtype != dataType,
-                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "y",
-                                                              ge::TypeUtils::DataTypeToSerialString(dstDtype).c_str(),
-                                                              "The dtype of y must be the same as x"),
-                        return ge::GRAPH_FAILED);
+            if (dstDtype != dataType) {
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "y",
+                                                      ge::TypeUtils::DataTypeToSerialString(dstDtype).c_str(),
+                                                      "The dtype of y must be the same as x");
+                return ge::GRAPH_FAILED;
+            }
             auto dstShape = tilingContext->GetOutputShape(i);
             OP_CHECK_IF(dstShape == nullptr, OP_LOGE(tilingContext->GetNodeName(), "The output %u shape is null.", i),
                         return ge::GRAPH_FAILED);
-            OP_CHECK_IF(dstShape->GetStorageShape().GetShapeSize() != 1,
-                        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                            tilingContext->GetNodeName(), "y",
-                            std::to_string(dstShape->GetStorageShape().GetShapeSize()).c_str(),
-                            ("The shape size of " + std::to_string(i) + "th tensor in tensorlist y must be 1").c_str()),
-                        return ge::GRAPH_FAILED);
+            if (dstShape->GetStorageShape().GetShapeSize() != 1) {
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                    tilingContext->GetNodeName(), "y",
+                    std::to_string(dstShape->GetStorageShape().GetShapeSize()).c_str(),
+                    ("The shape size of " + std::to_string(i) + "th tensor in tensorlist y must be 1").c_str());
+                return ge::GRAPH_FAILED;
+            }
         }
         return ge::GRAPH_SUCCESS;
     }

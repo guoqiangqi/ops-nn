@@ -40,10 +40,18 @@ static ge::graphStatus CheckAddcPointwiseListExactShape(gert::TilingContext* con
     uint32_t tensorCount = context->GetComputeNodeInfo()->GetInputInstanceInfo(0)->GetInstanceNum();
     for (uint32_t i = 0; i < tensorCount; i++) {
         const auto& shapeX1 = context->GetDynamicInputShape(0, i)->GetStorageShape();
-        OP_CHECK_IF(shapeX1 != context->GetDynamicInputShape(1, i)->GetStorageShape() ||
-                        shapeX1 != context->GetDynamicInputShape(2, i)->GetStorageShape(),
-                    OP_LOGE(context, "The shapes of the %u-th tensor in x1, x2 and x3 must be the same.", i),
-                    return ge::GRAPH_FAILED);
+        const auto& shapeX2 = context->GetDynamicInputShape(1, i)->GetStorageShape();
+        const auto& shapeX3 = context->GetDynamicInputShape(2, i)->GetStorageShape();
+        if (shapeX1 != shapeX2 || shapeX1 != shapeX3) {
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                context->GetNodeName(), "x1, x2 and x3",
+                (Ops::Base::ToString(shapeX1) + ", " + Ops::Base::ToString(shapeX2) + " and " +
+                 Ops::Base::ToString(shapeX3))
+                    .c_str(),
+                ("The shapes of the " + std::to_string(i) + "th tensor in tensor lists x1, x2 and x3 must be the same")
+                    .c_str());
+            return ge::GRAPH_FAILED;
+        }
     }
     return ge::GRAPH_SUCCESS;
 }

@@ -22,6 +22,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "simt_api/asc_simt.h"
 #include "foreach_addcmul_scalar_list_tiling_data.h"
 #include "foreach_addcmul_scalar_list_tiling_key.h"
 
@@ -69,10 +70,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachAddcmulScal
 {
     // Cast scalar from original dtype T to CalcT inside VF (bf16 cast not supported in __aicore__)
     CalcT scalarVal = static_cast<CalcT>(scalarValRaw);
-    for (uint64_t index = static_cast<uint64_t>(AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
-                                                AscendC::Simt::GetThreadIdx());
-         index < static_cast<uint64_t>(tensorElemCount);
-         index += static_cast<uint64_t>(AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum())) {
+    for (uint64_t index = static_cast<uint64_t>(blockIdx.x * blockDim.x + threadIdx.x);
+         index < static_cast<uint64_t>(tensorElemCount); index += static_cast<uint64_t>(blockDim.x * gridDim.x)) {
         CalcT cx1 = static_cast<CalcT>(x1Ptr[index]);
         CalcT cx2 = static_cast<CalcT>(x2Ptr[index]);
         CalcT cx3 = static_cast<CalcT>(x3Ptr[index]);
@@ -110,8 +109,8 @@ __aicore__ inline void Process(GM_ADDR x1, GM_ADDR x2, GM_ADDR x3, GM_ADDR scala
         T scalarValRaw = scalarsGm[i];
 
         // Launch SIMT computation for this tensor
-        AscendC::Simt::VF_CALL<OpForeachAddcmulScalarListSimt<T, CalcT>>(AscendC::Simt::Dim3(THREAD_NUM), elemCount,
-                                                                         x1Ptr, x2Ptr, x3Ptr, scalarValRaw, yPtr);
+        asc_vf_call<OpForeachAddcmulScalarListSimt<T, CalcT>>(dim3(THREAD_NUM), elemCount, x1Ptr, x2Ptr, x3Ptr,
+                                                              scalarValRaw, yPtr);
     }
 }
 
