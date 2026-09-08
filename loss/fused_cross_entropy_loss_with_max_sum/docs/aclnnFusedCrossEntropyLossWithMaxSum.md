@@ -403,11 +403,7 @@ int main() {
   ret = CreateAclTensor(predictedLogitsHostData, predictedLogitsShape, &predictedLogitsDeviceAddr, aclDataType::ACL_FLOAT, &predictedLogits);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  ret = CreateAclTensor(inputHostData, inputShape, &inputDeviceAddr, aclDataType::ACL_FLOAT, &input);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
-
-  ret = CreateAclTensor(weightHostData, weightShape, &weightDeviceAddr, aclDataType::ACL_FLOAT, &weight);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  // input和weight当前仅支持空指针（nullptr），不创建Tensor
 
   ret = CreateAclTensor(vocabParallelLogitsOptionalHostData, vocabParallelLogitsOptionalShape, &vocabParallelLogitsOptionalDeviceAddr, aclDataType::ACL_FLOAT, &vocabParallelLogitsOptional);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -462,8 +458,6 @@ int main() {
   aclDestroyTensor(logitsMax);
   aclDestroyTensor(sumExpLogits);
   aclDestroyTensor(predictedLogits);
-  aclDestroyTensor(input);
-  aclDestroyTensor(weight);
   aclDestroyTensor(vocabParallelLogitsOptional);
   aclDestroyTensor(lossOut);
   aclDestroyTensor(softMaxOutOptional);
