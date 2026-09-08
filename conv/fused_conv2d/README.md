@@ -102,16 +102,62 @@ y        [N, Cout2, Ho2, Wo2]                   float16 / int8   ND（字节序�
 
 ## 实现要点
 
-### host 和 device 只有一份几何
+### 几何只有一份，而且算在 host 上
 
 `op_kernel/fused_conv2d_shape.h` 是**唯一**的几何出处：`DeriveWithHb()` 从形状推出
-L1 地址表、两张 M 分块表、K 切分、L0B 折几段、每个 band 的四个 pad。
-host 的 tiling 调 `PickHb()` 选 band 高度，把 `Params + hb` 下发；kernel 调**同一个**
-`DeriveWithHb()` 复原。
+L1 地址表、两张 M 分块表、K 切分、L0B 折几段。**只有 host 的 tiling 调它**，
+算完用 `Flatten()` 摊成 `FlatGeom` 逐字段下发；kernel 把每个字段读成 `const` 局部量
+直接用，一次除法都不做。
 
-这不是风格问题。上一版 host 和 kernel 各写一份 `HB`，改 kernel 时漏了 host 那份，
+这不是风格问题。更早的一版 host 和 kernel 各写一份 `HB`，改 kernel 时漏了 host 那份，
 tiling 发下「一共 8 个 chunk」而 kernel 按自己的 24 个分带 —— 每个核只算了 1/3，
 输出正好写了 1/3，上板才发现；而 tiling UT 里断言的还是错的那个 8，全绿放过。
+
+**为什么不让 kernel 自己再推一遍。** 上一版就是那样的（两边同一个 `DeriveWithHb()`，
+功能上完全等价），上板量出来 **scalar 时间 3.8us -> 18.9us**：
+
+| 上一版每次 launch 在 device 上做的 | 现在 |
+| :-- | :-- |
+| 两轮 `PickTileK`，各试几十个候选、每个候选四五个整数除法 | host 做完，发一个 `tileK` |
+| 两轮 `PickL0bChunks` | 同上 |
+| 逐 band 跑一遍合法性校验 | host 做完 |
+| 每个 chunk 现搭两张 129 个 int 的分块表，按值返回 516 字节 | 三个标量 + 两次乘法（`TileSpec` / `TileRows` / `TileRow0`） |
+| 一次 launch 五百多个标量除法 | 每个 chunk 三个（`MakeTileSpec`），加起来个位数 |
+
+留在 device 上现算的只有逐 band 的窗口算术（四个 pad、行数、conv1 的 M 分块）——
+它随 chunk 变，本来就不是常量，而且只有加减乘。见 `MakeBandLite()`。
+
+字段清单只有一张：共用头里的 `FC2D_FLAT_FIELDS`。tiling 的下发、kernel 的解包、
+kernel UT 那份手抄的 tiling 结构体、tiling UT 的解码镜像，四处都由它展开 ——
+漏一个字段或写错一个名字都编不过，不会变成「读到相邻字段的值、不报错只算错」。
+
+### img2col：一次性上下文 + 每条指令只改三个字段
+
+第二笔 scalar 开销在热路径上。上一版每条 `img2col` 前面都要重做：
+
+* `SetFmatrix`（l1H / l1W / 四个 pad 打成一个 64 位寄存器）
+* `SetLoadDataPaddingValue`
+* `SetLoadDataRepeat`
+* 填满一个 `LoadData3DParamsV2`（二十多个字段）
+* 然后 `LoadData` 内部**又**发一遍 `SetFmatrix` 和 `SetPadding`
+  （`defaultConfig = {true, true}`，见 `kernel_operator_mm_base_impl.h:175`）
+
+形状写死的时候这些全是立即数，编译器折成两三条 `set_*`；形状变成运行期参数之后，
+每条指令前面就多出五组寄存器打包，而一个核一个 band 要发一百多条 `img2col`。
+
+现在拆成 `IMG2COL_BEGIN`（每个相位一次：一个 band 的 conv1、一个 band 的 conv2）和
+`IMG2COL_RUN`（每条指令只改 `mExtension` / `mStartPt` / `kStartPt` 三个 16 位字段），
+走 5102 的 bitmode 入口 `LoadData<A2, A1, T>(dst, src, Load3DBitModeParam)` ——
+那条入口不碰 fmatrix / padding，正是为这种用法准备的，CANN 自己的 arch35 conv
+就是这么写的（`conv/common/op_kernel/arch35/conv_instr_m_mode_impl.h:110`）。
+
+安全性：整个 CANN 9.2.0 的 m510 分支里写 `set_fmatrix` / `set_padding` /
+`set_l3d_rpt` 的只有三个函数，L0B 的 load2d、DataCopy、Fixpipe 都不碰它们；而每个
+`IMG2COL_BEGIN` 前面要么是 `PipeBarrier<PIPE_ALL>`（chunk 边界），要么是
+`midReady.wait()` —— 改这三个寄存器时上一个相位的 img2col 一条都没有在飞。
+
+两项合起来，device 侧的静态指令数 **5096 -> 2271**（fp16；int8 5051 -> 2223）。
+静态指令数不等于 scalar 耗时 —— 真正的数字要上板量。
 
 ### 融合点的布局恒等式
 
@@ -153,8 +199,9 @@ strip 划分下的地址。
 | `int8_all_shapes_bitexact` | 28 个形状，整条链逐位相等 |
 | `fp16_all_shapes_plumbing` | 同样 28 个形状，输出无漏写 |
 | `real_entry_abi` | 走出包用的那个入口，钉住 tiling 结构体的解包代码 |
-| `geometry_is_single_sourced` | host 和 device 推出来的几何逐字段相等，逐 band 校验覆盖/对齐 |
+| `geometry_is_single_sourced` | 摊平那条路（`Flatten` + `MakeBandLite` + `TileRows`）和展开那条路（`Geometry` + `MakeBand` + `MakeTiles`）逐字段相等，逐 band 校验覆盖/对齐 |
 | `FusedConv2dMovement.*` | 8 个搬运探针（Dn2Nz / img2col K 序 / 权重路径 / fixpipe / L0C→GM / mmad 参数 / int8 语义 / REQ8） |
-| `FusedConv2dTiling.*` | 13 个：28 形状 × 2 dtype 全部接受且几何一致，外加 9 类拒绝 |
+| `FusedConv2dTiling.*` | 14 个：28 形状 × 2 dtype 全部接受且几何一致，外加 9 类拒绝 |
+| `FusedConv2dTiling.flat_geometry_round_trips` | 下发的 56 个几何字段逐个回读，钉住 host 那张手写的 `TILING_DATA_FIELD_DEF` 清单和 `FC2D_FLAT_FIELDS` 一致 |
 
 形状清单在 `tests/ut/op_kernel/fused_conv2d_cases.h`，kernel UT 和 tiling UT 共用同一份。

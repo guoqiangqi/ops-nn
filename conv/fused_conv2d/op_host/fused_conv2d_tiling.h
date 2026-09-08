@@ -11,6 +11,22 @@
 /*!
  * \file fused_conv2d_tiling.h
  * \brief tiling data for the fused conv1+conv2 operator
+ *
+ * ---------------------------------------------------------------------------
+ * 这里下发的是**算好的几何**，不是算几何的原料
+ * ---------------------------------------------------------------------------
+ * 上一版只发 Params + hb，kernel 自己调 DeriveWithHb() 复原。功能上没问题（host
+ * 和 device 调的是同一个函数），但上板量出来代价很硬：DeriveWithHb 里有两轮
+ * PickTileK（各几十次试探、每次四五个整数除法）、两轮 PickL0bChunks、一遍逐 band
+ * 校验，还有按值返回的 129 个 int 的分块表 —— scalar 时间从 3.8us 涨到 18.9us，
+ * 而这些数对一次 launch 而言**全是常量**。
+ *
+ * 所以现在照 conv2d_v2 的做法：tiling 在 host 侧把几何算完，逐字段下发，kernel
+ * 把每个字段读成 const 局部量直接用。
+ *
+ * 字段顺序和 FusedConv2dShape::FlatGeom **必须**一一对应 —— 对不上不会报错，
+ * kernel 只是读到相邻字段的值然后算出一堆错数。tiling UT 里有一条
+ * flat_geom_field_order 钉住这件事。
  */
 
 #ifndef FUSED_CONV2D_TILING_H
@@ -19,16 +35,8 @@
 #include "register/tilingdata_base.h"
 
 namespace optiling {
-// 下发的东西刻意只有两类：
-//   1. FusedConv2dShape::Params 的每一个字段（形状 + 卷积超参 + 元素宽度）
-//   2. tiling 自己做的**唯一一个决定** —— band 高度 hb，以及由它派生的分核区间
-//
-// 别的一切（L1 地址表、两张 M 分块表、K 切分、L0B 折几段、每个 band 的四个 pad）
-// kernel 自己用 DeriveWithHb() + MakeBand() 从这些字段推，**和 host 调的是同一个
-// 函数**。所以这里不再有「host 算一份、kernel 算一份」的空间 —— 那正是上一次
-// 「host 说 8 个 chunk、kernel 按 24 个分带、输出只写了 1/3」的成因。
 BEGIN_TILING_DATA_DEF(FusedConv2dTilingData)
-// ---- FusedConv2dShape::Params ----
+// ---- 形状。img2col / Dn2Nz 直接要这些，不是用来再推导的 ----
 TILING_DATA_FIELD_DEF(uint32_t, batch);
 TILING_DATA_FIELD_DEF(uint32_t, cin);
 TILING_DATA_FIELD_DEF(uint32_t, hin);
@@ -47,12 +55,56 @@ TILING_DATA_FIELD_DEF(uint32_t, padW2);
 // 对不上说明 binary.json 的 dtype 组合选错了，L1 地址表会按错误的 C0 排。
 TILING_DATA_FIELD_DEF(uint32_t, elemBytes);
 
-// ---- tiling 的决定 ----
+// ---- 派生几何 ----
+TILING_DATA_FIELD_DEF(uint32_t, c0);
+TILING_DATA_FIELD_DEF(uint32_t, ho1);
+TILING_DATA_FIELD_DEF(uint32_t, wo1);
+TILING_DATA_FIELD_DEF(uint32_t, ho2);
+TILING_DATA_FIELD_DEF(uint32_t, wo2);
+TILING_DATA_FIELD_DEF(uint32_t, k1);
+TILING_DATA_FIELD_DEF(uint32_t, k2);
 // 一个 band 出多少行 conv2 输出。它同时决定 L1 占用、chunk 数和两张分块表，
 // 由 PickHb() 在「L1 装得下」的候选里按「轮数 x 每 band 的 conv1 行数」最小选出。
 TILING_DATA_FIELD_DEF(uint32_t, hb);
-TILING_DATA_FIELD_DEF(uint32_t, chunkTotal);    // batch * (ho2 / hb)
+TILING_DATA_FIELD_DEF(uint32_t, nchunk);        // ho2 / hb
+TILING_DATA_FIELD_DEF(uint32_t, chunkTotal);    // batch * nchunk
 TILING_DATA_FIELD_DEF(uint32_t, chunksPerCore); // ceil(chunkTotal / blockDim)
+TILING_DATA_FIELD_DEF(uint32_t, midRows);       // 一个 band 的窗口跨度（含补零）
+TILING_DATA_FIELD_DEF(uint32_t, gran1);
+TILING_DATA_FIELD_DEF(uint32_t, rowsMax1);
+TILING_DATA_FIELD_DEF(uint32_t, tileK1);
+TILING_DATA_FIELD_DEF(uint32_t, tileK2);
+TILING_DATA_FIELD_DEF(uint32_t, l0bChunks1);
+TILING_DATA_FIELD_DEF(uint32_t, l0bChunkK1);
+TILING_DATA_FIELD_DEF(uint32_t, tilesPerChunk1);
+TILING_DATA_FIELD_DEF(uint32_t, l0bChunks2);
+TILING_DATA_FIELD_DEF(uint32_t, l0bChunkK2);
+TILING_DATA_FIELD_DEF(uint32_t, tilesPerChunk2);
+TILING_DATA_FIELD_DEF(uint32_t, l0bElems);
+TILING_DATA_FIELD_DEF(uint32_t, l0cElems);
+// L1 常驻段，字节地址（每段 512 对齐）
+TILING_DATA_FIELD_DEF(uint32_t, fmAddr);
+TILING_DATA_FIELD_DEF(uint32_t, fmElems);
+TILING_DATA_FIELD_DEF(uint32_t, midAddr);
+TILING_DATA_FIELD_DEF(uint32_t, midElems);
+TILING_DATA_FIELD_DEF(uint32_t, w1Addr);
+TILING_DATA_FIELD_DEF(uint32_t, w1Elems);
+TILING_DATA_FIELD_DEF(uint32_t, w2Addr);
+TILING_DATA_FIELD_DEF(uint32_t, w2Elems);
+TILING_DATA_FIELD_DEF(uint32_t, b1Addr);
+TILING_DATA_FIELD_DEF(uint32_t, b2Addr);
+// GM 侧一张图的元素数 + 一张输出图的位置数
+TILING_DATA_FIELD_DEF(uint32_t, xPlane);
+TILING_DATA_FIELD_DEF(uint32_t, yPlane);
+TILING_DATA_FIELD_DEF(uint32_t, yPlaneM);
+// conv2 的 M 分块表：每个 band 都一样，所以直接下发展开好的三个标量。
+// 第 i 块 rows = (t2base + (i < t2extra)) * gran2，起点 = (t2base*i + min(i,t2extra)) * gran2。
+TILING_DATA_FIELD_DEF(uint32_t, t2n);
+TILING_DATA_FIELD_DEF(uint32_t, t2base);
+TILING_DATA_FIELD_DEF(uint32_t, t2extra);
+TILING_DATA_FIELD_DEF(uint32_t, gran2);
+
+// ---- 分核 ----
 TILING_DATA_FIELD_DEF(uint32_t, blockDim);
 
 // ---- 逐层的量化配置（和形状无关）----

@@ -12,9 +12,10 @@
  * \file fused_conv2d_tiling_def.h
  * \brief hand-built mirror of optiling::FusedConv2dTilingData for the kernel UT
  *
- * HAND-BUILT MIRROR。这不是生成的：它逐字段、按声明顺序复制
- * conv/fused_conv2d/op_host/fused_conv2d_tiling.h 里的 BEGIN_TILING_DATA_DEF。
- * **那边加、删、挪、改类型，这边必须同步。**
+ * MIRROR of optiling::FusedConv2dTilingData。几何那 56 个字段**不是手抄的**：
+ * 它们和 op_host/fused_conv2d_tiling.h、和 tiling 的下发、和 kernel 的解包，
+ * 四处都由共用头里的 FC2D_FLAT_FIELDS 展开，漏一个或错一个名字都编不过。
+ * 剩下的 9 个（blockDim 和量化配置）仍然是手抄的，那边加删挪要同步。
  *
  * 为什么手写而不是生成：cmake/ut.cmake 的 AddOpTestCase 在
  * ${UT_DIR}/${opName}_tiling_def.h 存在时强制包含它，不存在才去用刚编出来的
@@ -29,30 +30,17 @@
 #include "securec.h"
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+// 几何字段的唯一清单。
+#include "../../../op_kernel/fused_conv2d_shape.h"
 
 #pragma pack(1)
 
 struct FusedConv2dTilingData {
-    // ---- FusedConv2dShape::Params ----
-    uint32_t batch = 0;
-    uint32_t cin = 0;
-    uint32_t hin = 0;
-    uint32_t win = 0;
-    uint32_t cout1 = 0;
-    uint32_t cout2 = 0;
-    uint32_t kh = 0;
-    uint32_t kw = 0;
-    uint32_t stride1 = 0;
-    uint32_t stride2 = 0;
-    uint32_t padH1 = 0;
-    uint32_t padW1 = 0;
-    uint32_t padH2 = 0;
-    uint32_t padW2 = 0;
-    uint32_t elemBytes = 0; // 2 = fp16 定点，1 = int8 量化
-    // ---- tiling 的决定 ----
-    uint32_t hb = 0;            // 一个 band 出多少行 conv2 输出
-    uint32_t chunkTotal = 0;    // batch * (ho2 / hb)
-    uint32_t chunksPerCore = 0; // ceil(chunkTotal / blockDim)
+    // ---- host 算好的几何。顺序由 FC2D_FLAT_FIELDS 定，和 tiling 结构体一致 ----
+#define FC2D_DECL_FIELD(member, name) uint32_t name = 0;
+    FC2D_FLAT_FIELDS(FC2D_DECL_FIELD)
+#undef FC2D_DECL_FIELD
+    // ---- 分核 ----
     uint32_t blockDim = 0;
     // ---- 逐层的量化配置 ----
     uint32_t fixedShift1 = 0; // 定点定标：mmad 用原值，fixpipe/BT 用 58-它

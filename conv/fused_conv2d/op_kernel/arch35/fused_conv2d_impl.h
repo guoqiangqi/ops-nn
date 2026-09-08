@@ -21,13 +21,24 @@
  * 意义。整个算子是纯 cube 的：NCHW->NC1HWC0 由 MTE2 的 Dn2Nz 在 GM->L1 的路上做，
  * 两次量化和两次 ReLU 由 fixpipe 随路做，一条向量指令都没有。
  *
- * 形状是运行期的
- * -------------
- * 这一版所有形状（通道数 / 高宽 / kernel / stride / pad / band 高度）都来自
- * tiling，由 FusedConv2dShape::DeriveWithHb() 在 kernel 开头一次性推成 Geometry。
- * **host 的 tiling 调的是同一个函数**，所以两边不可能算出不同的 L1 地址表或
- * 不同的分带 —— 上一次 host 说 8 个 chunk、kernel 按 24 个分带、输出只写了 1/3
- * 的那类事故，在结构上不再可能发生。
+ * 形状是运行期的，几何是 host 算好的
+ * --------------------------------
+ * 上一版 kernel 开头调 FusedConv2dShape::DeriveWithHb() 自己把整套几何推一遍，
+ * 每个 chunk 再调 MakeBand() 现搭两张 129 个 int 的分块表。功能上是对的（host 的
+ * tiling 调的是同一个函数），但上板量出来这条路很贵 —— **scalar 时间 3.8us -> 18.9us**：
+ *
+ *   * DeriveWithHb 里两轮 PickTileK 各要试几十个候选、每个候选四五个整数除法，
+ *     加上两轮 PickL0bChunks 和一遍逐 band 校验，一次 launch 五百多个标量除法；
+ *   * MakeTiles 每次清 128 个 int 再按值返回 516 字节，MakeBand 返回的结构体
+ *     一千多字节，每个 chunk 两遍；
+ *   * 这些数**对一次 launch 而言全是常量**。
+ *
+ * 现在照 conv2d_v2 的做法：几何由 host 的 tiling 算完（还是那个 DeriveWithHb），
+ * 逐字段下发成 S::FlatGeom，kernel 开头把每个字段读成 const 局部量直接用。
+ * 「host 和 device 只有一份几何」这条纪律因此更紧了 —— kernel 连重算的机会都没有。
+ *
+ * 留在 device 上现算的只有逐 band 的窗口算术（四个 pad、行数、conv1 的 M 分块），
+ * 它随 chunk 变，本来就不是常量；而且只有加减乘和三次除法，见 MakeBandLite。
  *
  * 分带
  * ----
@@ -66,14 +77,11 @@ __aicore__ inline void MmadBarrier()
 #endif
 }
 
-// tiling 下发给 kernel 的全部东西。形状部分喂给 DeriveWithHb()，其余是逐层的
-// 量化配置。用一个结构体而不是二十个形参，是为了让 kernel 入口和 UT 的手搭
-// tiling 只有一处需要对齐。
+// tiling 下发给 kernel 的全部东西：一份算好的几何 + 逐层的量化配置。
+// 用一个结构体而不是六十个形参，是为了让 kernel 入口和 UT 的手搭 tiling 只有
+// 一处需要对齐 —— 而那一处的字段清单又由共用头的 FC2D_FLAT_FIELDS 生成。
 struct KernelArgs {
-    S::Params shape;
-    int hb;
-    int chunksPerCore;
-    int chunkTotal;
+    S::FlatGeom g;
     uint8_t fixedShift1, fixedShift2;
     bool hasBias1, hasBias2;
     bool relu1, relu2;
@@ -100,36 +108,52 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     TPipe pipe;
     (void)pipe; // 不再需要 UB，留着只是因为框架要求 kernel 里有一个
 
-    // ---- 运行期几何 ----------------------------------------------------------
-    // host 的 tiling 调的是同一个 DeriveWithHb()，并且已经用平台报的 L1 大小把这
-    // 组参数放行过了，所以这里传 0（不再查 L1 预算）——重复查一次只会在 kernel
-    // 和 host 对 L1 大小的认知不同时制造一个更难查的分歧。
-    S::Geometry g;
-    const int rc = S::DeriveWithHb(args.shape, args.hb, 0, g);
-    if (rc != S::RJ_OK) {
-#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
-        printf("[fused-conv2d] kernel 侧几何推导失败(%d): %s —— tiling 放行了一个 kernel 服务不了的形状\n",
-               rc, S::RejectText(rc));
-#endif
-        return;
-    }
-    // dtype 必须和这个编译单元一致。对不上说明 binary.json 的组合选错了，此时
-    // L1 地址表按错误的 C0 排 —— 与其算出一堆错数，不如什么都不做。
-    if (args.shape.elemBytes != ELEM_BYTES) {
-#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
-        printf("[fused-conv2d] tiling 说 elemBytes=%d，本二进制编的是 %d\n", args.shape.elemBytes, ELEM_BYTES);
-#endif
-        return;
-    }
+    // ---- tiling 值全部落成 const 局部量 --------------------------------------
+    // 一处读、处处用。热路径上引用 args.g.xxx 会让编译器每次重新取那个字段（它是
+    // 个引用参数，别名分析救不了），而这些值在整个 kernel 里都不会变。
+    const S::FlatGeom& g = args.g;
 
     const int c0 = g.c0;
+    const int ci = g.ci;
+    const int hi = g.hi;
+    const int wi = g.wi;
     const int wo1 = g.wo1;
     const int wo2 = g.wo2;
-    const int cout1 = args.shape.cout1;
-    const int cout2 = args.shape.cout2;
-    const int kh = args.shape.kh;
-    const int kw = args.shape.kw;
-    const int yPlaneM = g.ho2 * g.wo2;
+    const int cout1 = g.cout1;
+    const int cout2 = g.cout2;
+    const int kh = g.kh;
+    const int kw = g.kw;
+    const int stride1 = g.stride1;
+    const int stride2 = g.stride2;
+    const int padW1 = g.padW1;
+    const int padW2 = g.padW2;
+    const int k1 = g.k1;
+    const int nchunk = g.nchunk;
+    const int tileK1 = g.tileK1;
+    const int tileK2 = g.tileK2;
+    const int l0bChunks1 = g.l0bChunks1;
+    const int l0bChunkK1 = g.l0bChunkK1;
+    const int tilesPerChunk1 = g.tilesPerChunk1;
+    const int l0bChunks2 = g.l0bChunks2;
+    const int l0bChunkK2 = g.l0bChunkK2;
+    const int tilesPerChunk2 = g.tilesPerChunk2;
+    const int xPlane = g.xPlane;
+    const int yPlane = g.yPlane;
+    const int yPlaneM = g.yPlaneM;
+    // conv2 的 M 分块表：每个 band 都一样，host 直接把展开好的三个标量发下来。
+    const S::TileSpec t2 = {g.t2n, g.t2base, g.t2extra, g.gran2};
+
+    // dtype 必须和这个编译单元一致。对不上说明 binary.json 的组合选错了，此时
+    // L1 地址表按错误的 C0 排 —— 与其算出一堆错数，不如什么都不做。
+    // 这是 kernel 侧唯一剩下的几何校验：别的每一条都在 host 的 tiling 里查过了，
+    // 在这里重查一遍只会在两边对 L1 大小的认知不同时制造一个更难查的分歧。
+    if (g.elemBytes != ELEM_BYTES || t2.n == 0) {
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+        printf("[fused-conv2d] tiling 说 elemBytes=%d / t2.n=%d，本二进制编的是 %d —— tiling 和 kernel 对不上\n",
+               g.elemBytes, t2.n, ELEM_BYTES);
+#endif
+        return;
+    }
 
     // ---- L1 / L0 侧的事件 ----
     SEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_L1FREE0> l1Free0;
@@ -173,8 +197,8 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     const uint8_t fixShiftOut1 = (uint8_t)(FIX_SHIFT_LEN_A16W16 - (int)args.fixedShift1);
     const uint8_t fixShiftOut2 = (uint8_t)(FIX_SHIFT_LEN_A16W16 - (int)args.fixedShift2);
 
-    // 全部按运行期字节地址直接构造，零次 TPipe::InitBuffer。地址表由共用头排，
-    // 「不重叠 / 不越界 / 对齐」由 DeriveWithHb 保证（host 那边已经放行过）。
+    // 全部按运行期字节地址直接构造，零次 TPipe::InitBuffer。地址表由 host 的
+    // tiling 排好下发，「不重叠 / 不越界 / 对齐」由 DeriveWithHb 保证。
     LocalTensor<FmT> fm = TensorAt<TPosition::A1, FmT>(g.fmAddr, g.fmElems);
     LocalTensor<MidT> mid = TensorAt<TPosition::A1, MidT>(g.midAddr, g.midElems);
     LocalTensor<WtT> w1l1 = TensorAt<TPosition::A1, WtT>(g.w1Addr, g.w1Elems);
@@ -235,10 +259,14 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     PipeBarrier<PIPE_ALL>();
 
     // 分带范围。**听 tiling 的** —— 上一版有个 FC2D_KERNEL_OWNS_CHUNKS 开关让
-    // kernel 自己按编译期的 NCHUNK 推，那是形状写死时期的穿刺手段；现在 hb 本来
+    // kernel 自己按编译期的 NCHUNK 推，那是形状写死时期的穿刺手段；现在几何本来
     // 就来自 tiling，kernel 没有第二份真相可以用。
-    const int cLo = args.chunksPerCore * (int)GetBlockIdx();
-    const int cHi = Min(args.chunkTotal, args.chunksPerCore * ((int)GetBlockIdx() + 1));
+    const int cLo = g.chunksPerCore * (int)GetBlockIdx();
+    const int cHi = Min(g.chunkTotal, g.chunksPerCore * ((int)GetBlockIdx() + 1));
+    // chunk -> (图, 图内第几个 band)。整个 kernel 只在这里除一次，之后靠自增走 ——
+    // 每个 chunk 一次 chunk/nchunk + chunk%nchunk 是白花的标量除法。
+    int img = (nchunk > 0) ? (cLo / nchunk) : 0;
+    int band = cLo - img * nchunk;
 
     // L0A 双缓冲槽，每次 l0Free1.wait() 推进一格。用运行计数而不是 tile 下标，
     // 是为了让「wait 用的 flag」和「wait 拿到的 buffer」按构造对齐 —— 一个 chunk
@@ -250,17 +278,20 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             PipeBarrier<PIPE_ALL>();
         }
 
-        const S::Band bd = S::MakeBand(g, chunk);
-        if (bd.t1.n == 0 || bd.t2.n == 0) {
-            // DeriveWithHb 已经逐 band 校验过，走到这里说明 host 和 device 的
-            // 几何真的分家了。宁可不写也别写错数。
+        // 逐 band 的窗口。加减乘 + MakeTileSpec 里的三次除法，没有数组也没有
+        // 大结构体拷贝 —— 上一版这里是两张 129 个 int 的表加一千多字节的返回值。
+        S::BandLite bd;
+        S::MakeBandLite(g, band, bd);
+        if (bd.t1.n == 0) {
+            // host 的 tiling 已经逐 band 校验过（DeriveWithHb 里那个循环），
+            // 走到这里说明 host 和 device 的几何真的分家了。宁可不写也别写错数。
 #if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
-            printf("[fused-conv2d] chunk %d 的分块表是空的 —— host/device 几何不一致\n", chunk);
+            printf("[fused-conv2d] chunk %d 的 conv1 分块表是空的 —— host/device 几何不一致\n", chunk);
 #endif
             break;
         }
-        const int xImgBase = bd.img * g.xPlane;
-        const int yImgBase = bd.img * g.yPlane;
+        const int xImgBase = img * xPlane;
+        const int yImgBase = img * yPlane;
         // 融合点：conv1 按这个 M 写 mid 的 NZ，conv2 按同一个数把它当 midReal 行
         // 的图读。两者必须是同一个量 —— 见 geometry.h 顶部那段布局恒等式。
         const int midM = bd.m1;
@@ -270,8 +301,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // 是一整个通道平面 hi*wi。dstNzC0Stride 由包装内部取 = positions，正好让
         // 两条 C1 strip 相距 xRows*wi*C0 —— 和下面 img2col 传 l1H = xRows 自洽。
         l1Free1.wait();
-        GM2L1_DN2NZ(fm, x[xImgBase + bd.xRow0 * args.shape.wi], args.shape.ci, bd.xRows * args.shape.wi,
-                    args.shape.hi * args.shape.wi);
+        GM2L1_DN2NZ(fm, x[xImgBase + bd.xRow0 * wi], ci, bd.xRows * wi, hi * wi);
         l1Ready1.set();
         l1Ready1.wait();
 
@@ -282,13 +312,22 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         bool l0bFirst = true;
 
         // ---- conv1 ----
+        // img2col 的一次性配置：fmatrix（l1H / l1W / 四个 pad）、pad 值、重复次数，
+        // 外加两个 64 位的指令配置字。整个 conv1 相位它们都不变，所以发一次。
+        //
+        // 位置是刻意的：上面刚做过 PipeBarrier<PIPE_ALL>（chunk 边界或前缀），
+        // 也就是说这三个寄存器被改写时，上一个相位的 img2col 一条都没有在飞。
+        Img2ColCtx<FmT> ix1;
+        IMG2COL_BEGIN<FmT>(ix1, bd.xRows, wi, ci, kh, kw, padW1, padW1, bd.padT1, bd.padB1,
+                           stride1, stride1, 1, 1);
+
         // 整套 w1 装得进 L0B 时提到 M 循环外面灌一次；装不下（按 K 折成多段）时
         // 只能放在里面，每个 M 子块把每一段各灌一遍。
-        const bool w1Resident = (g.l0bChunks1 == 1);
+        const bool w1Resident = (l0bChunks1 == 1);
         if (w1Resident) {
             l0bFree.wait();
             l0bFirst = false;
-            L0NZ2NZ(l0b, w1l1, cout1, g.k1, cout1, g.k1);
+            L0NZ2NZ(l0b, w1l1, cout1, k1, cout1, k1);
             l0bReady.set();
             l0bReady.wait();
         }
@@ -296,11 +335,11 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         bool l0aFirst = true;
         for (int rep1 = 0; rep1 < REP1; ++rep1) { // FC2D_PROBE==1 时跑两遍
         for (int ct = 0; ct < bd.t1.n; ++ct) {
-            const int rowsCt = bd.t1.rows[ct];
-            const int mCt = rowsCt * wo1;
-            const int m0_1 = bd.t1.row0[ct] * wo1;
+            const int row0Ct = S::TileRow0(bd.t1, ct);
+            const int mCt = S::TileRows(bd.t1, ct) * wo1;
+            const int m0_1 = row0Ct * wo1;
 
-            for (int hc = 0; hc < g.l0bChunks1; ++hc) {
+            for (int hc = 0; hc < l0bChunks1; ++hc) {
                 if (!w1Resident) {
                     if (l0bFirst) {
                         l0bFree.wait();
@@ -309,13 +348,13 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                         l0bFree.set();
                         l0bFree.wait();
                     }
-                    L0NZ2NZ(l0b, w1l1[hc * g.l0bChunkK1 * cout1], cout1, g.l0bChunkK1, cout1, g.l0bChunkK1);
+                    L0NZ2NZ(l0b, w1l1[hc * l0bChunkK1 * cout1], cout1, l0bChunkK1, cout1, l0bChunkK1);
                     l0bReady.set();
                     l0bReady.wait();
                 }
-                for (int t = 0; t < g.tilesPerChunk1; ++t) {
-                    const int kLocal = t * g.tileK1;                      // L0B 里的偏移（本段之内）
-                    const int k0 = hc * g.l0bChunkK1 + kLocal;            // 全局 K 偏移，给 img2col
+                for (int t = 0; t < tilesPerChunk1; ++t) {
+                    const int kLocal = t * tileK1;                  // L0B 里的偏移（本段之内）
+                    const int k0 = hc * l0bChunkK1 + kLocal;        // 全局 K 偏移，给 img2col
                     // 「除了本 chunk 的第一次」才 set。写成「除了 t == 0」的话每进
                     // 一个 ct 就欠一个信用，很快把 preset 的 2 个耗尽，MTE1 流水永久
                     // 挂死 —— 8 个核整齐地停在同一条指令上，表现为 aicore timeout 而
@@ -326,11 +365,9 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                     l0aFirst = false;
                     l0Free1.wait();
                     const int sl = l0Slot++;
-                    // l1H 传 bd.xRows（本 band 实际灌进来的行数），上下缺的由
-                    // padT1 / padB1 补。左右是整宽灌进来的，所以横向 pad 就是 pad1。
-                    L12L0A_IMG2COL(l0a.get(sl), fm, bd.xRows, args.shape.wi, args.shape.ci, kh, kw,
-                                   args.shape.padW1, args.shape.padW1, bd.padT1, bd.padB1,
-                                   args.shape.stride1, args.shape.stride1, 1, 1, k0, m0_1, g.tileK1, mCt);
+                    // l1H 是 bd.xRows（本 band 实际灌进来的行数），上下缺的由
+                    // padT1 / padB1 补，左右是整宽灌进来的 —— 全在 ix1 里。
+                    IMG2COL_RUN<FmT>(ix1, l0a.get(sl), fm, k0, m0_1, tileK1, mCt);
                     l0Ready1.set();
                     l0Ready1.wait();
                     if (hc == 0 && t == 0) {
@@ -342,14 +379,14 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                         // 整个 K 只能初始化一次，所以条件是 hc == 0 && t == 0，不是 t == 0。
                         fixFree.wait();
                         if (args.hasBias1) {
-                            MMAD_BIAS(l0c, l0a.get(sl), l0b[kLocal * cout1], bt.get(0), mCt, g.tileK1, cout1,
+                            MMAD_BIAS(l0c, l0a.get(sl), l0b[kLocal * cout1], bt.get(0), mCt, tileK1, cout1,
                                       fixShiftIn1);
                         } else {
-                            MMAD(l0c, l0a.get(sl), l0b[kLocal * cout1], mCt, g.tileK1, cout1,
+                            MMAD(l0c, l0a.get(sl), l0b[kLocal * cout1], mCt, tileK1, cout1,
                                  /*cmatrixInitVal*/ true, fixShiftIn1);
                         }
                     } else {
-                        MMAD(l0c, l0a.get(sl), l0b[kLocal * cout1], mCt, g.tileK1, cout1, false, fixShiftIn1);
+                        MMAD(l0c, l0a.get(sl), l0b[kLocal * cout1], mCt, tileK1, cout1, false, fixShiftIn1);
                     }
                     MmadBarrier();
                 }
@@ -363,11 +400,9 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             fixReady.set();
             fixReady.wait();
             if constexpr (IS_FP16) {
-                L0C2L1_DEQF16(mid[bd.t1.row0[ct] * wo1 * c0], l0c, mCt, cout1, midM, mCt, fixShiftOut1,
-                              args.relu1);
+                L0C2L1_DEQF16(mid[row0Ct * wo1 * c0], l0c, mCt, cout1, midM, mCt, fixShiftOut1, args.relu1);
             } else {
-                L0C2L1_REQ8(mid[bd.t1.row0[ct] * wo1 * c0], l0c, mCt, cout1, midM, mCt, args.quantScale1,
-                            args.relu1);
+                L0C2L1_REQ8(mid[row0Ct * wo1 * c0], l0c, mCt, cout1, midM, mCt, args.quantScale1, args.relu1);
             }
             fixFree.set();
         }
@@ -377,14 +412,21 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         midReady.wait();
 
         // ---- conv2 + 收尾 ----
+        // 换相位：mid 是另一张图（midReal 行、宽 wo1、通道 cout1），pad 和 stride
+        // 也都是第二层的。midReady.wait() 保证 conv1 的 img2col 全部落地了 ——
+        // 它们的结果已经过了 mmad 和 fixpipe，所以改 fmatrix 不会打到在飞的指令。
+        Img2ColCtx<MidT> ix2;
+        IMG2COL_BEGIN<MidT>(ix2, bd.midReal, wo1, cout1, kh, kw, padW2, padW2, bd.padT2, bd.padB2,
+                            stride2, stride2, 1, 1);
+
         for (int rep2 = 0; rep2 < REP2; ++rep2) { // FC2D_PROBE==2 时跑两遍
-        for (int q = 0; q < bd.t2.n; ++q) {
-            const int rowsQ = bd.t2.rows[q];
-            const int mQ = rowsQ * wo2;
-            const int mOff = bd.t2.row0[q] * wo2;
+        for (int q = 0; q < t2.n; ++q) {
+            const int row0Q = S::TileRow0(t2, q);
+            const int mQ = S::TileRows(t2, q) * wo2;
+            const int mOff = row0Q * wo2;
             // w2 装不进 L0B 时按 K 折，每个 M 子块把每一段各灌一遍。要省掉重灌得让
             // hc 循环在 q 外面，那样每个 q 都要留一块 L0C，多数形状放不下。
-            for (int hc = 0; hc < g.l0bChunks2; ++hc) {
+            for (int hc = 0; hc < l0bChunks2; ++hc) {
                 // conv2 每次都必须换 L0B（conv1 刚用它装过 w1），所以这里没有
                 // 「常驻」那一支 —— l0bChunks2 只决定折不折，不决定灌不灌。
                 if (l0bFirst) {
@@ -394,37 +436,34 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                     l0bFree.set();
                     l0bFree.wait();
                 }
-                L0NZ2NZ(l0b, w2l1[hc * g.l0bChunkK2 * cout2], cout2, g.l0bChunkK2, cout2, g.l0bChunkK2);
+                L0NZ2NZ(l0b, w2l1[hc * l0bChunkK2 * cout2], cout2, l0bChunkK2, cout2, l0bChunkK2);
                 l0bReady.set();
                 l0bReady.wait();
-                for (int t = 0; t < g.tilesPerChunk2; ++t) {
-                    const int kLocal = t * g.tileK2;
-                    const int k0 = hc * g.l0bChunkK2 + kLocal;
+                for (int t = 0; t < tilesPerChunk2; ++t) {
+                    const int kLocal = t * tileK2;
+                    const int k0 = hc * l0bChunkK2 + kLocal;
                     if (!l0aFirst) {
                         l0Free1.set();
                     }
                     l0aFirst = false;
                     l0Free1.wait();
                     const int sl = l0Slot++;
-                    // mid 这张图有 bd.midReal 行、宽 wo1，上下用 padT2 / padB2 补回
-                    // 整个窗口跨度。mStartPt 就是 mOff：这个 band 的第一行 conv2 输出
-                    // 总是落在这张虚拟图像的第 0 行。
-                    L12L0A_IMG2COL(l0a.get(sl), mid, bd.midReal, wo1, cout1, kh, kw,
-                                   args.shape.padW2, args.shape.padW2, bd.padT2, bd.padB2,
-                                   args.shape.stride2, args.shape.stride2, 1, 1, k0, mOff, g.tileK2, mQ);
+                    // mStartPt 就是 mOff：这个 band 的第一行 conv2 输出总是落在
+                    // 那张虚拟图像的第 0 行。
+                    IMG2COL_RUN<MidT>(ix2, l0a.get(sl), mid, k0, mOff, tileK2, mQ);
                     l0Ready1.set();
                     l0Ready1.wait();
                     if (hc == 0 && t == 0) {
                         fixFree.wait();
                         if (args.hasBias2) {
-                            MMAD_BIAS(l0c, l0a.get(sl), l0b[kLocal * cout2], bt.get(1), mQ, g.tileK2, cout2,
+                            MMAD_BIAS(l0c, l0a.get(sl), l0b[kLocal * cout2], bt.get(1), mQ, tileK2, cout2,
                                       fixShiftIn2);
                         } else {
-                            MMAD(l0c, l0a.get(sl), l0b[kLocal * cout2], mQ, g.tileK2, cout2,
+                            MMAD(l0c, l0a.get(sl), l0b[kLocal * cout2], mQ, tileK2, cout2,
                                  /*cmatrixInitVal*/ true, fixShiftIn2);
                         }
                     } else {
-                        MMAD(l0c, l0a.get(sl), l0b[kLocal * cout2], mQ, g.tileK2, cout2, false, fixShiftIn2);
+                        MMAD(l0c, l0a.get(sl), l0b[kLocal * cout2], mQ, tileK2, cout2, false, fixShiftIn2);
                     }
                     MmadBarrier();
                 }
@@ -436,7 +475,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             // 变的话，调用方迟早踩坑。
             fixReady.set();
             fixReady.wait();
-            const int yOff = yImgBase + (bd.outRow0 + bd.t2.row0[q]) * wo2;
+            const int yOff = yImgBase + (bd.outRow0 + row0Q) * wo2;
             if constexpr (IS_FP16) {
                 L0C2GM_NZ2DN_DEQF16(y[yOff], l0c, mQ, cout2, yPlaneM, mQ, fixShiftOut2, args.relu2);
             } else {
@@ -450,6 +489,11 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         l1Free1.set();
         l0Free1.set();
         l0bFree.set();
+
+        if (++band == nchunk) {
+            band = 0;
+            ++img;
+        }
     }
 
     l1Free0.set();

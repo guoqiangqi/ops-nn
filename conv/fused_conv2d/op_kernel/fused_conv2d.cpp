@@ -23,9 +23,11 @@
  *
  * C0 = 32 / sizeof(元素)，也就是 fp16 16、int8 32。C1 = Ci / C0。
  *
- * 形状是**运行期**的：这个入口把 tiling 里的形状字段原样打包成
- * FusedConv2dShape::Params，kernel 用 DeriveWithHb() 推出整套几何。host 的 tiling
- * 调的是同一个函数，两边不可能分家。
+ * 形状是**运行期**的，但**几何是 host 算好的**：tiling 里存的就是
+ * FusedConv2dShape::FlatGeom 的每一个字段，这个入口原样抄过来，kernel 直接用。
+ * 算几何的地方仍然只有共用头的 DeriveWithHb() 一处（host 侧的 tiling 调它），
+ * kernel 连重算的机会都没有 —— 上一版 kernel 也跑一遍 DeriveWithHb()，功能等价，
+ * 但那五百多个整数除法把 scalar 时间从 3.8us 抬到了 18.9us。
  *
  * 纯 cube：整个算子一条向量指令都没有 —— NCHW->NC1HWC0 由 MTE2 的 Dn2Nz 做，
  * 两次量化和两次 relu 由 fixpipe 随路做。所以核类型是 AIC_ONLY。
@@ -54,24 +56,12 @@ extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filter1, G
     GET_TILING_DATA(tilingData, tiling);
 
     FusedConv2d::KernelArgs a;
-    a.shape.n = (int)tilingData.batch;
-    a.shape.ci = (int)tilingData.cin;
-    a.shape.hi = (int)tilingData.hin;
-    a.shape.wi = (int)tilingData.win;
-    a.shape.cout1 = (int)tilingData.cout1;
-    a.shape.cout2 = (int)tilingData.cout2;
-    a.shape.kh = (int)tilingData.kh;
-    a.shape.kw = (int)tilingData.kw;
-    a.shape.stride1 = (int)tilingData.stride1;
-    a.shape.stride2 = (int)tilingData.stride2;
-    a.shape.padH1 = (int)tilingData.padH1;
-    a.shape.padW1 = (int)tilingData.padW1;
-    a.shape.padH2 = (int)tilingData.padH2;
-    a.shape.padW2 = (int)tilingData.padW2;
-    a.shape.elemBytes = (int)tilingData.elemBytes;
-    a.hb = (int)tilingData.hb;
-    a.chunksPerCore = (int)tilingData.chunksPerCore;
-    a.chunkTotal = (int)tilingData.chunkTotal;
+    // 几何逐字段抄进来。清单在共用头的 FC2D_FLAT_FIELDS 里 —— tiling 那边下发用的
+    // 是同一张清单，所以这里不可能少读一个字段，也不可能把两个字段读串。
+#define FC2D_GET_FIELD(member, name) a.g.member = (int)tilingData.name;
+    FC2D_FLAT_FIELDS(FC2D_GET_FIELD)
+#undef FC2D_GET_FIELD
+
     a.fixedShift1 = (uint8_t)tilingData.fixedShift1;
     a.fixedShift2 = (uint8_t)tilingData.fixedShift2;
     a.hasBias1 = tilingData.hasBias1 != 0;
