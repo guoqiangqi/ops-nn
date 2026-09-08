@@ -26,8 +26,9 @@ class ScatterElements {
 public:
     __aicore__ inline ScatterElements() {}
 
-    __aicore__ inline void Init(GlobalTensor<T>& x, GlobalTensor<U>& indices,
-                                GlobalTensor<T>& updates, LocalTensor<uint8_t>& allUbLocal, GM_ADDR workspace) {
+    __aicore__ inline void Init(GlobalTensor<T>& x, GlobalTensor<U>& indices, GlobalTensor<T>& updates,
+                                LocalTensor<uint8_t>& allUbLocal, GM_ADDR workspace)
+    {
         this->xGm = x;
         this->indicesGm = indices;
         this->updatesGm = updates;
@@ -35,21 +36,22 @@ public:
         this->workspace = workspace;
     }
 
-    __aicore__ inline void SetXInfo(uint64_t xDim0, uint64_t xDim1) {
+    __aicore__ inline void SetXInfo(uint64_t xDim0, uint64_t xDim1)
+    {
         this->xDim0 = xDim0;
         this->xDim1 = xDim1;
     }
 
-    __aicore__ inline void SetCoreNums(int32_t coreNums) {
-        this->coreNums = coreNums;
-    }
+    __aicore__ inline void SetCoreNums(int32_t coreNums) { this->coreNums = coreNums; }
 
-    __aicore__ inline void SetIndicesInfo(uint64_t indicesDim0, uint64_t indicesDim1) {
+    __aicore__ inline void SetIndicesInfo(uint64_t indicesDim0, uint64_t indicesDim1)
+    {
         this->indicesDim0 = indicesDim0;
         this->indicesDim1 = indicesDim1;
     }
 
-    __aicore__ inline void SetUpdatesInfo(uint64_t updatesDim0, uint64_t updatesDim1) {
+    __aicore__ inline void SetUpdatesInfo(uint64_t updatesDim0, uint64_t updatesDim1)
+    {
         this->updatesDim0 = updatesDim0;
         this->updatesDim1 = updatesDim1;
     }

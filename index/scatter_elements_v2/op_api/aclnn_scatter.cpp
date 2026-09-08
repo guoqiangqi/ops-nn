@@ -43,14 +43,13 @@
 #include "runtime/context.h"
 #include "acl/acl_rt.h"
 
-
 using namespace op;
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-static constexpr size_t MIN_INDICES_FOR_SORTED = 32;
-static constexpr size_t MIN_UPDATES_FOR_SORTED = 512;
+static constexpr int64_t MIN_INDICES_FOR_SORTED = 32;
+static constexpr int64_t MIN_UPDATES_FOR_SORTED = 512;
 
 static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_UINT8,  op::DataType::DT_INT8,      op::DataType::DT_INT16,     op::DataType::DT_INT32,
@@ -73,15 +72,15 @@ static const std::initializer_list<op::DataType> AICORE_910B_DTYPE_SUPPORT_LIST 
 static const std::initializer_list<op::DataType> AICORE_910B_DTYPE_FLOAT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_INDICES = {
-    op::DataType::DT_INT64, op::DataType::DT_INT32};
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_INDICES = {op::DataType::DT_INT64,
+                                                                               op::DataType::DT_INT32};
 
 static const std::initializer_list<op::DataType> SCATTER_ADD_AICORE_REGBASE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16,
     op::DataType::DT_INT32, op::DataType::DT_INT8,    op::DataType::DT_UINT8};
 
 static const std::initializer_list<op::DataType> SCATTER_ADD_WITH_SORTED_950_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16,  op::DataType::DT_BF16};
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
 static bool IsUseScatterAddWithSorted(const aclTensor* varRef, const aclTensor* indices, const aclTensor* updates)
 {
@@ -163,8 +162,8 @@ static bool CompareTensorShape(const aclTensor* a, const aclTensor* b, int64_t d
     return true;
 }
 
-static inline bool CheckNotNull(
-    const aclTensor* self, const aclTensor* index, const aclTensor* src, const aclTensor* out)
+static inline bool CheckNotNull(const aclTensor* self, const aclTensor* index, const aclTensor* src,
+                                const aclTensor* out)
 {
     OP_CHECK_NULL(self, return false);
     OP_CHECK_NULL(index, return false);
@@ -194,7 +193,8 @@ static bool CheckTensorDim(const aclTensor* self, const aclTensor* index, const 
     auto indexDimSize = index->GetViewShape().GetDimNum();
     auto srcDimSize = src->GetViewShape().GetDimNum();
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    OP_LOGD("aclnnScatter CheckTensorDim curArch =%u, selfDimSize:%ld, indexDimSize:%ld, srcDimSize:%ld.", curArch, selfDimSize, indexDimSize, srcDimSize);
+    OP_LOGD("aclnnScatter CheckTensorDim curArch =%u, selfDimSize:%ld, indexDimSize:%ld, srcDimSize:%ld.", curArch,
+            selfDimSize, indexDimSize, srcDimSize);
     if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         if (selfDimSize == 0) {
             selfDimSize = 1;
@@ -205,9 +205,10 @@ static bool CheckTensorDim(const aclTensor* self, const aclTensor* index, const 
         if (srcDimSize == 0) {
             srcDimSize = 1;
         }
-        OP_LOGD("aclnnScatter CheckTensorDim selfDimSize:%ld, indexDimSize:%ld, srcDimSize:%ld.", selfDimSize, indexDimSize, srcDimSize);
+        OP_LOGD("aclnnScatter CheckTensorDim selfDimSize:%ld, indexDimSize:%ld, srcDimSize:%ld.", selfDimSize,
+                indexDimSize, srcDimSize);
     }
-    
+
     if (selfDimSize != indexDimSize || selfDimSize != srcDimSize) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expect self, index, src have same number of dimensions.");
         return false;
@@ -228,9 +229,8 @@ static inline int64_t GetFinalDim(int64_t dim, int64_t dimSize)
     return dimFinal;
 }
 
-static bool CheckUseAicpu(
-    const aclTensor* data, const aclTensor* indices, const aclTensor* updates, int64_t axis,
-    const std::string& reduction)
+static bool CheckUseAicpu(const aclTensor* data, const aclTensor* indices, const aclTensor* updates, int64_t axis,
+                          const std::string& reduction)
 {
     auto dataDimSize = static_cast<int64_t>(data->GetViewShape().GetDimNum());
     axis = axis >= 0 ? axis : axis + dataDimSize; // axis保证为非负数
@@ -238,8 +238,8 @@ static bool CheckUseAicpu(
            (!l0op::UseScatterElements(data, indices, updates, axis, reduction));
 }
 
-static bool CheckShape(
-    const aclTensor* self, const aclTensor* index, const aclTensor* src, const aclTensor* out, int64_t dim)
+static bool CheckShape(const aclTensor* self, const aclTensor* index, const aclTensor* src, const aclTensor* out,
+                       int64_t dim)
 {
     // 检查 self 与 out的 shape是否相同
     if (out->GetViewShape().GetDimNum() != 0) {
@@ -251,18 +251,16 @@ static bool CheckShape(
 
     // index.shape <= src.shape
     if (!CompareTensorShape(index, src)) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Expect index shape %s should be smaller than src shape %s in each dimension.",
-            op::ToString(index->GetViewShape()).GetString(), op::ToString(src->GetViewShape()).GetString());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expect index shape %s should be smaller than src shape %s in each dimension.",
+                op::ToString(index->GetViewShape()).GetString(), op::ToString(src->GetViewShape()).GetString());
         return false;
     }
 
     // index除dim的维度长 <= self.shape
     if (!CompareTensorShape(index, self, finalDim)) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Apart from dimension %ld, index shape %s should be smaller than self shape %s in each dimension.", dim,
-            op::ToString(index->GetViewShape()).GetString(), op::ToString(self->GetViewShape()).GetString());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Apart from dimension %ld, index shape %s should be smaller than self shape %s in each dimension.", dim,
+                op::ToString(index->GetViewShape()).GetString(), op::ToString(self->GetViewShape()).GetString());
         return false;
     }
 
@@ -284,8 +282,8 @@ static bool CheckDimRange(const aclTensor* self, int64_t dim)
     return true;
 }
 
-static aclnnStatus CheckParams(
-    const aclTensor* self, const aclTensor* index, const aclTensor* src, const aclTensor* out)
+static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* index, const aclTensor* src,
+                               const aclTensor* out)
 {
     // 1. 检查参数是否为空指针
     CHECK_COND(CheckNotNull(self, index, src, out), ACLNN_ERR_PARAM_NULLPTR, "CheckNotNull failed!");
@@ -302,8 +300,8 @@ static aclnnStatus CheckParams(
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus CheckParams2(
-    const aclTensor* self, const aclTensor* index, const aclTensor* src, const aclTensor* out, int64_t dim)
+static aclnnStatus CheckParams2(const aclTensor* self, const aclTensor* index, const aclTensor* src,
+                                const aclTensor* out, int64_t dim)
 {
     // 3. self/index/src的维度数应该一致
     CHECK_COND(CheckTensorDim(self, index, src), ACLNN_ERR_PARAM_INVALID, "CheckTensorDim failed!");
@@ -418,9 +416,9 @@ static const aclTensor* DoSliceIndex(const aclTensor* index, aclOpExecutor* exec
     return indexReshape;
 }
 
-static const aclTensor* DoScatterAddWithSorted(
-    const aclTensor* self, const aclTensor* index, const aclTensor* src, aclTensor* out, const std::string& reduction,
-    int64_t dim, aclOpExecutor* executor)
+static const aclTensor* DoScatterAddWithSorted(const aclTensor* self, const aclTensor* index, const aclTensor* src,
+                                               aclTensor* out, const std::string& reduction, int64_t dim,
+                                               aclOpExecutor* executor)
 {
     // slice index
     auto indexSlice = DoSliceIndex(index, executor);
@@ -438,14 +436,13 @@ static const aclTensor* DoScatterAddWithSorted(
         scatterRes = l0op::ScatterAddWithSorted(self, src, indexLinear, nullptr, reduction, executor);
     } else if (linearSize == 1) {
         // sort在元素个数为1时会走到aicpu算子，性能大幅劣化，跳过sort
-        const aclTensor* posTensor =
-            executor->ConvertToTensor(executor->AllocScalar(0), op::DataType::DT_INT32);
+        const aclTensor* posTensor = executor->ConvertToTensor(executor->AllocScalar(0), op::DataType::DT_INT32);
         CHECK_RET(posTensor != nullptr, nullptr);
         scatterRes = l0op::ScatterAddWithSorted(self, src, indexLinear, posTensor, reduction, executor);
     } else {
         // sort index
-        const aclTensor* indiceViewFloat =
-            executor->CreateView(indexLinear, {linearSize}, indexLinear->GetViewOffset());
+        const aclTensor* indiceViewFloat = executor->CreateView(indexLinear, {linearSize},
+                                                                indexLinear->GetViewOffset());
         ViewDataType(indiceViewFloat, op::DataType::DT_FLOAT);
         auto sortResult = l0op::Sort(indiceViewFloat, -1, false, true, op::DataType::DT_INT32, executor);
         auto sortIdxOut = std::get<0>(sortResult);
@@ -508,17 +505,19 @@ static const aclTensor* DoScatterElements(
     return scatterRes;
 }
 
-static bool IsMeetUpdateShape(const op::Shape &selfShape, const op::Shape &indexShape, const op::Shape &updatesShape, size_t boardCastIdx)
+static bool IsMeetUpdateShape(const op::Shape& selfShape, const op::Shape& indexShape, const op::Shape& updatesShape,
+                              size_t boardCastIdx)
 {
     int64_t varDimNum = static_cast<int64_t>(selfShape.GetDimNum());
     // scatterElement要求输入3个shape维度相等，scatterUpdate要求update.shape = indicesShape + varShape[1:]
-    if ((static_cast<int64_t>(boardCastIdx) != 0) || (static_cast<int64_t>(updatesShape.GetDim(0)) != static_cast<int64_t>(indexShape.GetDim(0)))) {
+    if ((static_cast<int64_t>(boardCastIdx) != 0) ||
+        (static_cast<int64_t>(updatesShape.GetDim(0)) != static_cast<int64_t>(indexShape.GetDim(0)))) {
         return false;
     }
 
     for (int64_t i = 1; i < varDimNum; i++) {
         if (static_cast<int64_t>(updatesShape.GetDim(i)) != static_cast<int64_t>(selfShape.GetDim(i)) ||
-        static_cast<int64_t>(updatesShape.GetDim(i)) != static_cast<int64_t>(indexShape.GetDim(i))) {
+            static_cast<int64_t>(updatesShape.GetDim(i)) != static_cast<int64_t>(indexShape.GetDim(i))) {
             return false;
         }
     }
@@ -526,7 +525,8 @@ static bool IsMeetUpdateShape(const op::Shape &selfShape, const op::Shape &index
 }
 
 // 只有broadcast场景路由到update
-static bool IsRouteToUpdate(const aclTensor *x, const op::Shape &selfShape, const op::Shape &updatesShape, size_t &boardCastIdx)
+static bool IsRouteToUpdate(const aclTensor* x, const op::Shape& selfShape, const op::Shape& updatesShape,
+                            size_t& boardCastIdx)
 {
     // update和elements shape约束限制了除第一维之外的viewStride维度都为0才brc
     auto viewShape = x->GetViewShape();
@@ -549,7 +549,8 @@ static bool IsRouteToUpdate(const aclTensor *x, const op::Shape &selfShape, cons
     return true;
 }
 
-static bool IsMeetScatterAddShape(const op::Shape &selfShape, const op::Shape &indexShape, const op::Shape &updatesShape, int64_t dim)
+static bool IsMeetScatterAddShape(const op::Shape& selfShape, const op::Shape& indexShape,
+                                  const op::Shape& updatesShape, int64_t dim)
 {
     int64_t varDimNums = static_cast<int64_t>(selfShape.GetDimNum());
     // scatterElement要求输入3个shape维度相等，scatterAdd要求update.shape = indicesShape + varShape[1:]
@@ -641,8 +642,8 @@ static aclnnStatus ExecScatterBase(
             srcContiguous = l0op::Cast(srcContiguous, op::DataType::DT_INT32, executor);
             CHECK_COND(srcContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "cast src failed!");
         }
-        auto scatterRes =
-            DoScatterAddWithSorted(selfContiguous, index, srcContiguous, out, reduction, dimFinal, executor);
+        auto scatterRes = DoScatterAddWithSorted(selfContiguous, index, srcContiguous, out, reduction, dimFinal,
+                                                 executor);
         CHECK_COND(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR, "DoScatterAddWithSorted failed!");
         return ACLNN_SUCCESS;
     }
@@ -669,14 +670,14 @@ static aclnnStatus ExecScatterBase(
                 auto sortIdxOut = std::get<0>(sortResult);
                 auto posIdx = std::get<1>(sortResult);
                 CHECK_RET(sortIdxOut != nullptr && posIdx != nullptr, ACLNN_ERR_INNER_NULLPTR);
-                scatterRes =
-                    l0op::ScatterAddWithSorted(selfContiguous, srcContiguous, sortIdxOut, posIdx, "add", executor);
+                scatterRes = l0op::ScatterAddWithSorted(selfContiguous, srcContiguous, sortIdxOut, posIdx, "add",
+                                                        executor);
             } else {
-                const aclTensor* posTensor =
-                    executor->ConvertToTensor(executor->AllocScalar(0), op::DataType::DT_INT32);
+                const aclTensor* posTensor = executor->ConvertToTensor(executor->AllocScalar(0),
+                                                                       op::DataType::DT_INT32);
                 CHECK_RET(posTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
-                scatterRes =
-                    l0op::ScatterAddWithSorted(selfContiguous, srcContiguous, indexTmp, posTensor, "add", executor);
+                scatterRes = l0op::ScatterAddWithSorted(selfContiguous, srcContiguous, indexTmp, posTensor, "add",
+                                                        executor);
             }
         } else {
             scatterRes = l0op::ScatterAdd(selfContiguous, indexTmp, srcContiguous, false, executor);
@@ -698,15 +699,17 @@ static aclnnStatus ExecScatterBase(
 
     bool idxNeedBoardCast = false;
     size_t boardCastIdx = strides.size() - 1;
-    idxNeedBoardCast = IsRouteToUpdate(index, selfContiguous->GetViewShape(), srcContiguous->GetViewShape(), boardCastIdx);
-    if (idxNeedBoardCast && aicoreSupport && Ops::NN::AclnnUtil::IsRegbase(curArch) && dim == 0 && reduction == REDUCTION_NONE) {
+    idxNeedBoardCast = IsRouteToUpdate(index, selfContiguous->GetViewShape(), srcContiguous->GetViewShape(),
+                                       boardCastIdx);
+    if (idxNeedBoardCast && aicoreSupport && Ops::NN::AclnnUtil::IsRegbase(curArch) && dim == 0 &&
+        reduction == REDUCTION_NONE) {
         op::Shape newViewShape;
         newViewShape.SetDimNum(boardCastIdx + 1);
         newViewShape[0] = indexShape[0];
         auto indexTmp = executor->CreateView(index, newViewShape, index->GetViewOffset());
         indexTmp->SetDataType(index->GetDataType());
 
-        const aclTensor *scatterRes = l0op::ScatterUpdate(selfContiguous, indexTmp, srcContiguous, executor, false);
+        const aclTensor* scatterRes = l0op::ScatterUpdate(selfContiguous, indexTmp, srcContiguous, executor, false);
         CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         scatterRes = needUnsqueeze ? l0op::SqueezeNd(scatterRes, squeezeDim, executor) : scatterRes;
@@ -797,6 +800,7 @@ static aclnnStatus ExecScatterGetWorkspaceSize(
     } else {
         ret = ExecScatterBase(self, dim, index, src, reduce, out, uniqueExecutor.get());
     }
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
     return ret;
@@ -809,21 +813,19 @@ static void CheckFormat(const aclTensor* self) {
     }
 }
 
-static aclnnStatus ExecScatterValueGetWorkspaceSize(
-    const aclTensor* self, int64_t dim, const aclTensor* index, const aclScalar* value, int64_t reduce, aclTensor* out,
-    uint64_t* workspaceSize, aclOpExecutor** executor)
+static aclnnStatus ExecScatterValueGetWorkspaceSize(const aclTensor* self, int64_t dim, const aclTensor* index,
+                                                    const aclScalar* value, int64_t reduce, aclTensor* out,
+                                                    uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_COND(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR, "CREATE_EXECUTOR failed!");
 
     // index为nullptr直接报错返回
-    CHECK_COND(
-        ((self != nullptr) && (index != nullptr) && (value != nullptr) && (out != nullptr)), ACLNN_ERR_PARAM_NULLPTR,
-        "self, index, value, out cannot be nullptr!");
+    CHECK_COND(((self != nullptr) && (index != nullptr) && (value != nullptr) && (out != nullptr)),
+               ACLNN_ERR_PARAM_NULLPTR, "self, index, value, out cannot be nullptr!");
 
-    CHECK_COND(
-        isTensorComplex(self) || !isScalarComplex(value), ACLNN_ERR_PARAM_INVALID,
-        "When value is COMPLEX, the data type of self must be COMPLEX.");
+    CHECK_COND(isTensorComplex(self) || !isScalarComplex(value), ACLNN_ERR_PARAM_INVALID,
+               "When value is COMPLEX, the data type of self must be COMPLEX.");
 
     // 检查格式
     CheckFormat(self);
@@ -831,7 +833,7 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(
     if (index->IsEmpty()) {
         auto selfContiguous = InitializeTensor(self, uniqueExecutor.get());
         CHECK_COND(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "InitializeTensor self failed!");
-        
+
         auto viewCopyResult = l0op::ViewCopy(selfContiguous, out, uniqueExecutor.get());
         CHECK_COND(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR, "viewCopy self failed!");
 
@@ -861,9 +863,9 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(
 }
 
 // 非inplace
-aclnnStatus aclnnScatterGetWorkspaceSize(
-    const aclTensor* self, int64_t dim, const aclTensor* index, const aclTensor* src, int64_t reduce, aclTensor* out,
-    uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnScatterGetWorkspaceSize(const aclTensor* self, int64_t dim, const aclTensor* index,
+                                         const aclTensor* src, int64_t reduce, aclTensor* out, uint64_t* workspaceSize,
+                                         aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
@@ -871,9 +873,9 @@ aclnnStatus aclnnScatterGetWorkspaceSize(
     return ExecScatterGetWorkspaceSize(self, dim, index, src, reduce, out, workspaceSize, executor);
 }
 
-aclnnStatus aclnnScatterValueGetWorkspaceSize(
-    const aclTensor* self, int64_t dim, const aclTensor* index, const aclScalar* value, int64_t reduce, aclTensor* out,
-    uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnScatterValueGetWorkspaceSize(const aclTensor* self, int64_t dim, const aclTensor* index,
+                                              const aclScalar* value, int64_t reduce, aclTensor* out,
+                                              uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
@@ -897,8 +899,8 @@ aclnnStatus aclnnScatter(void* workspace, uint64_t workspaceSize, aclOpExecutor*
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 
-aclnnStatus aclnnScatterValue(
-    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)
+aclnnStatus aclnnScatterValue(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                              const aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnScatterValue);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
@@ -912,9 +914,9 @@ aclnnStatus aclnnScatterAdd(void* workspace, uint64_t workspaceSize, aclOpExecut
 }
 
 // inplace
-aclnnStatus aclnnInplaceScatterGetWorkspaceSize(
-    aclTensor* selfRef, int64_t dim, const aclTensor* index, const aclTensor* src, int64_t reduce,
-    uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnInplaceScatterGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const aclTensor* index,
+                                                const aclTensor* src, int64_t reduce, uint64_t* workspaceSize,
+                                                aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
@@ -940,8 +942,8 @@ aclnnStatus aclnnInplaceScatter(void* workspace, uint64_t workspaceSize, aclOpEx
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 
-aclnnStatus aclnnInplaceScatterValue(
-    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+aclnnStatus aclnnInplaceScatterValue(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                     aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnInplaceScatterValue);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);

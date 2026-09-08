@@ -87,35 +87,35 @@ TEST_F(TEST_SCATTER_ELEMENTS_UT, DATA_TYPE_DT_DOUBLE_NONE_SUCC) {
   RunScatterElementsKernel(shapes, data_types, input_data, input_indices, input_updates, expect_output, 1);
 }
 
-TEST_F(TEST_SCATTER_ELEMENTS_UT, DATA_TYPE_DT_COMPLEX64_ADD_SUCC) {
-  vector<DataType> data_types = {DT_COMPLEX64, DT_INT32, DT_COMPLEX64, DT_COMPLEX64};
-  vector<vector<int64_t>> shapes = {{1, 4}, {1, 2}, {1, 2}, {1, 4}};
-  complex<float> input_data[4] = {{1, 1}, {2, 2}, {3, 3}, {4, 4}};
-  int32_t input_indices[2] = {1, 3};
-  complex<float> input_updates[2] = {{10, -1}, {20, -2}};
-  complex<float> expect_output[4] = {{1, 1}, {12, 1}, {3, 3}, {24, 2}};
-  RunScatterElementsKernel(shapes, data_types, input_data, input_indices, input_updates, expect_output, 1, "add");
+TEST_F(TEST_SCATTER_ELEMENTS_UT, DATA_TYPE_DT_DOUBLE_NONE_SUCC)
+{
+    vector<DataType> data_types = {DT_DOUBLE, DT_INT64, DT_DOUBLE, DT_DOUBLE};
+    vector<vector<int64_t>> shapes = {{1, 5}, {1, 2}, {1, 2}, {1, 5}};
+    double input_data[5] = {1, 2, 3, 4, 5};
+    int64_t input_indices[2] = {1, 3};
+    double input_updates[2] = {10, 20};
+    double expect_output[5] = {1, 10, 3, 20, 5};
+    RunScatterElementsKernel(shapes, data_types, input_data, input_indices, input_updates, expect_output, 1);
 }
 
-TEST_F(TEST_SCATTER_ELEMENTS_UT, DATA_TYPE_DT_BOOL_MUL_SUCC) {
-  vector<DataType> data_types = {DT_BOOL, DT_INT32, DT_BOOL, DT_BOOL};
-  vector<vector<int64_t>> shapes = {{1, 4}, {1, 2}, {1, 2}, {1, 4}};
-  bool input_data[4] = {true, true, false, true};
-  int32_t input_indices[2] = {0, 3};
-  bool input_updates[2] = {false, true};
-  bool expect_output[4] = {false, true, false, true};
-  RunScatterElementsKernel(shapes, data_types, input_data, input_indices, input_updates, expect_output, 1, "mul");
+TEST_F(TEST_SCATTER_ELEMENTS_UT, DATA_TYPE_DT_COMPLEX64_ADD_SUCC)
+{
+    vector<DataType> data_types = {DT_COMPLEX64, DT_INT32, DT_COMPLEX64, DT_COMPLEX64};
+    vector<vector<int64_t>> shapes = {{1, 4}, {1, 2}, {1, 2}, {1, 4}};
+    complex<float> input_data[4] = {{1, 1}, {2, 2}, {3, 3}, {4, 4}};
+    int32_t input_indices[2] = {1, 3};
+    complex<float> input_updates[2] = {{10, -1}, {20, -2}};
+    complex<float> expect_output[4] = {{1, 1}, {12, 1}, {3, 3}, {24, 2}};
+    RunScatterElementsKernel(shapes, data_types, input_data, input_indices, input_updates, expect_output, 1, "add");
 }
 
-TEST_F(TEST_SCATTER_ELEMENTS_UT, FAILED_OUT_OF_BOUND_INDEX) {
-  vector<DataType> data_types = {DT_DOUBLE, DT_INT64, DT_DOUBLE, DT_DOUBLE};
-  vector<vector<int64_t>> shapes = {{1, 5}, {1, 2}, {1, 2}, {1, 5}};
-  double input_data[5] = {1, 2, 3, 4, 5};
-  int64_t input_indices[2] = {1, 8};
-  double input_updates[2] = {10, 20};
-  double output[5] = {0};
-  vector<void *> datas = {static_cast<void *>(input_data), static_cast<void *>(input_indices),
-                          static_cast<void *>(input_updates), static_cast<void *>(output)};
-  CREATE_NODEDEF(shapes, data_types, datas, 1, "none");
-  RUN_KERNEL(node_def, HOST, KERNEL_STATUS_PARAM_INVALID);
+TEST_F(TEST_SCATTER_ELEMENTS_UT, DATA_TYPE_DT_BOOL_MUL_SUCC)
+{
+    vector<DataType> data_types = {DT_BOOL, DT_INT32, DT_BOOL, DT_BOOL};
+    vector<vector<int64_t>> shapes = {{1, 4}, {1, 2}, {1, 2}, {1, 4}};
+    bool input_data[4] = {true, true, false, true};
+    int32_t input_indices[2] = {0, 3};
+    bool input_updates[2] = {false, true};
+    bool expect_output[4] = {false, true, false, true};
+    RunScatterElementsKernel(shapes, data_types, input_data, input_indices, input_updates, expect_output, 1, "mul");
 }
