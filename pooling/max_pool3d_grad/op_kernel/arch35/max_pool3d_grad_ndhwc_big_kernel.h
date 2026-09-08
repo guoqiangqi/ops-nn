@@ -246,7 +246,14 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         const int64_t cAlignedC = (cDim_ + ubBlockElems - 1) / ubBlockElems * ubBlockElems;
         const int64_t wholeTileBytes = tilingData_.base.dOutput * tilingData_.base.hOutput * tilingData_.base.wOutput *
                                        cAlignedC * sizeof(T);
-        isWholeTileResident_ = (tilingData_.base.inputBufferSize == wholeTileBytes) ? 1 : 0;
+        // P0-26 安全门：整图驻留仅在 N=1 且单 n/核时启用（实测安全区）。
+        // N>1 + 驻留在单/双缓冲下均复现精度错（_1/_24/_25，指纹：首 n 对后续 n 错、
+        // tile 前部 100 换位；根因未闭环，见 review §13.6）——N>1 一律走已验证逐窗路径。
+        isWholeTileResident_ = (tilingData_.base.inputBufferSize == wholeTileBytes) &&
+                                       (tilingData_.base.highAxisOuter == 1) &&
+                                       (tilingData_.base.normalCoreProcessNum == 1) ?
+                                   1 :
+                                   0;
     }
     // P0-25: 驻留路径也必须双缓冲——单缓冲跨 n 复用同一 slot 时，下一轮 MTE 拷贝与
     // 在途 VEC 扫描赛跑（PipeBarrier<PIPE_ALL> 实测不兜 VEC 读完成，N>1 每 n 换位
