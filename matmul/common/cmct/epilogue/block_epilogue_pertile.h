@@ -107,6 +107,9 @@ public:
 
     using YType = DataTypeOut_;
     using CType = DataTypeIn_;
+    using FixpipeType = AscendC::Std::conditional_t<
+        QBMM_PERTILE_BF16_TRANSPORT && AscendC::IsSameType<CType, float>::value, bfloat16_t, CType>;
+    static constexpr uint32_t FIXPIPE_UB_ELEM_RATIO = sizeof(CType) / sizeof(FixpipeType);
     using BiasType = DataTypeBias_;
     using X2ScaleType = DataTypeX2Scale_;
     using X1ScaleType = DataTypeX1Scale_;
@@ -145,11 +148,11 @@ private:
     template <class T>
     __aicore__ inline __ubuf__ T* GetX1ScaleUbAddrPerGroup(int64_t x1ScaleOffset, uint64_t kOffset, uint64_t kElem);
     template <bool isFirstKLoop, uint32_t ndNum>
-    __aicore__ inline void AivPerTensor(__ubuf__ CalcType* dst, __ubuf__ CType* l0cOut, __ubuf__ X1ScaleType* x1Scale,
+    __aicore__ inline void AivPerTensor(__ubuf__ CalcType* dst, __ubuf__ FixpipeType* l0cOut, __ubuf__ X1ScaleType* x1Scale,
                                         uint16_t mSize, uint32_t nSize0, uint32_t nSize1, uint16_t kSize,
                                         X2ScaleType x2Scale0, X2ScaleType x2Scale1, uint64_t x1ScaleKIdxInCache);
     template <bool isFirstKLoop, uint32_t ndNum>
-    __aicore__ inline void AivPerTensor(__ubuf__ CType* dst, __ubuf__ CType* l0cOut, X1ScaleType x1Scale,
+    __aicore__ inline void AivPerTensor(__ubuf__ CType* dst, __ubuf__ FixpipeType* l0cOut, X1ScaleType x1Scale,
                                         uint16_t mSize, uint32_t nSize0, uint32_t nSize1, X2ScaleType x2Scale0,
                                         X2ScaleType x2Scale1);
     template <uint32_t ndNum>
@@ -175,8 +178,8 @@ private:
     AscendC::GlobalTensor<X1ScaleType> x1ScaleGlobal_;
     __gm__ X1ScaleType* x1ScaleGlobalPerblock_;
     __gm__ X2ScaleType* x2ScaleGlobal_;
-    AscendC::LocalTensor<CType> mmResPing_;
-    AscendC::LocalTensor<CType> mmResPong_;
+    AscendC::LocalTensor<FixpipeType> mmResPing_;
+    AscendC::LocalTensor<FixpipeType> mmResPong_;
     AscendC::LocalTensor<YType> ubResPing_;
     AscendC::LocalTensor<YType> ubResPong_;
     AscendC::LocalTensor<CalcType> mmAddUb_;
@@ -253,7 +256,8 @@ QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 __aicore__ inline auto BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::GetL0c2UbPingTensor()
 {
     constexpr uint32_t elems = UB_TWO_BANK_ELEMS_B32 * PER_BLOCK_SIZE;
-    mmResPing_ = AscendC::LocalTensor<CType>(AscendC::TPosition::VECCALC, 0, elems * UB_SUB_BANK_NUM);
+    mmResPing_ = AscendC::LocalTensor<FixpipeType>(AscendC::TPosition::VECCALC, 0,
+                                                  elems * UB_SUB_BANK_NUM * FIXPIPE_UB_ELEM_RATIO);
     return mmResPing_;
 }
 
@@ -261,8 +265,10 @@ QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 __aicore__ inline auto BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::GetL0c2UbPongTensor()
 {
     constexpr uint32_t elems = UB_TWO_BANK_ELEMS_B32 * PER_BLOCK_SIZE;
-    mmResPong_ = AscendC::LocalTensor<CType>(AscendC::TPosition::VECCALC, UB_SUB_BANK_ELEMS_B32 * sizeof(CType),
-                                             elems * UB_SUB_BANK_NUM - UB_SUB_BANK_ELEMS_B32); // 64 stride for fp32 DB
+    // Preserve the 256-byte ping/pong displacement even when the payload is BF16.
+    mmResPong_ = AscendC::LocalTensor<FixpipeType>(AscendC::TPosition::VECCALC,
+        UB_SUB_BANK_ELEMS_B32 * sizeof(CType),
+        (elems * UB_SUB_BANK_NUM - UB_SUB_BANK_ELEMS_B32) * FIXPIPE_UB_ELEM_RATIO);
     return mmResPong_;
 }
 
@@ -520,21 +526,21 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
                                                      reinterpret_cast<uint64_t>(mmResPong_.GetPhyAddr());
         if (kb == 0) {
             if (ubParams_.ndNum == 1) {
-                AivPerTensor<true, 1U>((__ubuf__ CalcType*)mmAddUbAddr, (__ubuf__ CType*)mmUbInputAddr, x1ScaleUbAddr,
+                AivPerTensor<true, 1U>((__ubuf__ CalcType*)mmAddUbAddr, (__ubuf__ FixpipeType*)mmUbInputAddr, x1ScaleUbAddr,
                                        ubParams_.validM, ubParams_.validN[0], ubParams_.validN[1], kElem, x2Scale[0],
                                        x2Scale[1], x1ScaleKRem);
             } else {
-                AivPerTensor<true, 2U>((__ubuf__ CalcType*)mmAddUbAddr, (__ubuf__ CType*)mmUbInputAddr, x1ScaleUbAddr,
+                AivPerTensor<true, 2U>((__ubuf__ CalcType*)mmAddUbAddr, (__ubuf__ FixpipeType*)mmUbInputAddr, x1ScaleUbAddr,
                                        ubParams_.validM, ubParams_.validN[0], ubParams_.validN[1], kElem, x2Scale[0],
                                        x2Scale[1], x1ScaleKRem);
             }
         } else {
             if (ubParams_.ndNum == 1) {
-                AivPerTensor<false, 1U>((__ubuf__ CalcType*)mmAddUbAddr, (__ubuf__ CType*)mmUbInputAddr, x1ScaleUbAddr,
+                AivPerTensor<false, 1U>((__ubuf__ CalcType*)mmAddUbAddr, (__ubuf__ FixpipeType*)mmUbInputAddr, x1ScaleUbAddr,
                                         ubParams_.validM, ubParams_.validN[0], ubParams_.validN[1], kElem, x2Scale[0],
                                         x2Scale[1], x1ScaleKRem);
             } else {
-                AivPerTensor<false, 2U>((__ubuf__ CalcType*)mmAddUbAddr, (__ubuf__ CType*)mmUbInputAddr, x1ScaleUbAddr,
+                AivPerTensor<false, 2U>((__ubuf__ CalcType*)mmAddUbAddr, (__ubuf__ FixpipeType*)mmUbInputAddr, x1ScaleUbAddr,
                                         ubParams_.validM, ubParams_.validN[0], ubParams_.validN[1], kElem, x2Scale[0],
                                         x2Scale[1], x1ScaleKRem);
             }
@@ -567,21 +573,21 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
                                                      reinterpret_cast<uint64_t>(mmResPong_.GetPhyAddr());
         if (kb == 0) {
             if (ubParams_.ndNum == 1) {
-                AivPerTensor<true, 1U>((__ubuf__ CType*)mmAddUbAddr, (__ubuf__ CType*)mmUbInputAddr, x1Scale,
+                AivPerTensor<true, 1U>((__ubuf__ CType*)mmAddUbAddr, (__ubuf__ FixpipeType*)mmUbInputAddr, x1Scale,
                                        ubParams_.validM, ubParams_.validN[0], ubParams_.validN[1], x2Scale[0],
                                        x2Scale[1]);
             } else {
-                AivPerTensor<true, 2U>((__ubuf__ CType*)mmAddUbAddr, (__ubuf__ CType*)mmUbInputAddr, x1Scale,
+                AivPerTensor<true, 2U>((__ubuf__ CType*)mmAddUbAddr, (__ubuf__ FixpipeType*)mmUbInputAddr, x1Scale,
                                        ubParams_.validM, ubParams_.validN[0], ubParams_.validN[1], x2Scale[0],
                                        x2Scale[1]);
             }
         } else {
             if (ubParams_.ndNum == 1) {
-                AivPerTensor<false, 1U>((__ubuf__ CType*)mmAddUbAddr, (__ubuf__ CType*)mmUbInputAddr, x1Scale,
+                AivPerTensor<false, 1U>((__ubuf__ CType*)mmAddUbAddr, (__ubuf__ FixpipeType*)mmUbInputAddr, x1Scale,
                                         ubParams_.validM, ubParams_.validN[0], ubParams_.validN[1], x2Scale[0],
                                         x2Scale[1]);
             } else {
-                AivPerTensor<false, 2U>((__ubuf__ CType*)mmAddUbAddr, (__ubuf__ CType*)mmUbInputAddr, x1Scale,
+                AivPerTensor<false, 2U>((__ubuf__ CType*)mmAddUbAddr, (__ubuf__ FixpipeType*)mmUbInputAddr, x1Scale,
                                         ubParams_.validM, ubParams_.validN[0], ubParams_.validN[1], x2Scale[0],
                                         x2Scale[1]);
             }
@@ -595,7 +601,7 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 template <bool isFirstKLoop, uint32_t ndNum>
 __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::AivPerTensor(
-    __ubuf__ CalcType* dst, __ubuf__ CType* l0cOut, __ubuf__ X1ScaleType* x1Scale, uint16_t mSize, uint32_t nSize0,
+    __ubuf__ CalcType* dst, __ubuf__ FixpipeType* l0cOut, __ubuf__ X1ScaleType* x1Scale, uint16_t mSize, uint32_t nSize0,
     uint32_t nSize1, uint16_t kSize, X2ScaleType x2Scale0, X2ScaleType x2Scale1, uint64_t x1ScaleKIdxInCache)
 {
     uint16_t alignM = Align(mSize, QBMM_UB_ALIGN_SIZE / sizeof(X1ScaleType));
@@ -620,7 +626,17 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
             // copy input from ub to register, addr of ub should align to 32B
             uint32_t offset = mIdx * UB_TWO_BANK_ELEMS_B32;
             uint32_t l0cOutOffset = offset;
-            AscendC::Reg::DataCopy(l0cOutReg, l0cOut + offset);
+            if constexpr (AscendC::IsSameType<FixpipeType, bfloat16_t>::value) {
+                AscendC::Reg::RegTensor<FixpipeType> transportReg;
+                AscendC::Reg::DataCopy<FixpipeType, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                    transportReg, l0cOut + offset * FIXPIPE_UB_ELEM_RATIO);
+                constexpr static AscendC::Reg::CastTrait castBf16ToFp32 = {
+                    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+                AscendC::Reg::Cast<CType, FixpipeType, castBf16ToFp32>(l0cOutReg, transportReg, maskN);
+            } else {
+                AscendC::Reg::DataCopy(l0cOutReg, l0cOut + offset);
+            }
             // l0c_out * scale
             AscendC::Reg::Muls(muledScaleReg, x1ScaleReg, x2Scale0, maskN);
             if constexpr (AscendC::IsSameType<CType, int32_t>::value) {
@@ -652,7 +668,17 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
             maskN = AscendC::Reg::UpdateMask<CType>(elementNum);
             // copy input from ub to register, addr of ub should align to 32B
             l0cOutOffset = offset + UB_TWO_BANK_ELEMS_B32 * PER_BLOCK_SIZE; // + distance of 2 NDs
-            AscendC::Reg::DataCopy(l0cOutReg, l0cOut + l0cOutOffset);
+            if constexpr (AscendC::IsSameType<FixpipeType, bfloat16_t>::value) {
+                AscendC::Reg::RegTensor<FixpipeType> transportReg;
+                AscendC::Reg::DataCopy<FixpipeType, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                    transportReg, l0cOut + l0cOutOffset * FIXPIPE_UB_ELEM_RATIO);
+                constexpr static AscendC::Reg::CastTrait castBf16ToFp32 = {
+                    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+                AscendC::Reg::Cast<CType, FixpipeType, castBf16ToFp32>(l0cOutReg, transportReg, maskN);
+            } else {
+                AscendC::Reg::DataCopy(l0cOutReg, l0cOut + l0cOutOffset);
+            }
             // l0c_out * scale
             AscendC::Reg::Muls(muledScaleReg, x1ScaleReg, x2Scale1, maskN);
             if constexpr (AscendC::IsSameType<CType, int32_t>::value) {
@@ -683,7 +709,7 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 template <bool isFirstKLoop, uint32_t ndNum>
 __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::AivPerTensor(
-    __ubuf__ CType* dst, __ubuf__ CType* l0cOut, X1ScaleType x1Scale, uint16_t mSize, uint32_t nSize0, uint32_t nSize1,
+    __ubuf__ CType* dst, __ubuf__ FixpipeType* l0cOut, X1ScaleType x1Scale, uint16_t mSize, uint32_t nSize0, uint32_t nSize1,
     X2ScaleType x2Scale0, X2ScaleType x2Scale1)
 {
     __VEC_SCOPE__
@@ -699,7 +725,17 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
             // copy input from ub to register, addr of ub should align to 32B
             uint32_t offset = mIdx * UB_TWO_BANK_ELEMS_B32;
             uint32_t l0cOutOffset = offset;
-            AscendC::Reg::DataCopy(l0cOutReg, l0cOut + offset);
+            if constexpr (AscendC::IsSameType<FixpipeType, bfloat16_t>::value) {
+                AscendC::Reg::RegTensor<FixpipeType> transportReg;
+                AscendC::Reg::DataCopy<FixpipeType, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                    transportReg, l0cOut + offset * FIXPIPE_UB_ELEM_RATIO);
+                constexpr static AscendC::Reg::CastTrait castBf16ToFp32 = {
+                    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+                AscendC::Reg::Cast<CType, FixpipeType, castBf16ToFp32>(l0cOutReg, transportReg, maskN);
+            } else {
+                AscendC::Reg::DataCopy(l0cOutReg, l0cOut + offset);
+            }
             // l0c_out * scale
             AscendC::Reg::Muls(mulScaleOutReg, l0cOutReg, scaleMul, maskN);
             uint32_t dstUbOffset = offset;
@@ -721,7 +757,17 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
             maskN = AscendC::Reg::UpdateMask<CType>(elementNum);
             // copy input from ub to register, addr of ub should align to 32B
             l0cOutOffset = offset + UB_TWO_BANK_ELEMS_B32 * PER_BLOCK_SIZE; // + distance of 2 NDs
-            AscendC::Reg::DataCopy(l0cOutReg, l0cOut + l0cOutOffset);
+            if constexpr (AscendC::IsSameType<FixpipeType, bfloat16_t>::value) {
+                AscendC::Reg::RegTensor<FixpipeType> transportReg;
+                AscendC::Reg::DataCopy<FixpipeType, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                    transportReg, l0cOut + l0cOutOffset * FIXPIPE_UB_ELEM_RATIO);
+                constexpr static AscendC::Reg::CastTrait castBf16ToFp32 = {
+                    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+                AscendC::Reg::Cast<CType, FixpipeType, castBf16ToFp32>(l0cOutReg, transportReg, maskN);
+            } else {
+                AscendC::Reg::DataCopy(l0cOutReg, l0cOut + l0cOutOffset);
+            }
             // l0c_out * scale
             AscendC::Reg::Muls(mulScaleOutReg, l0cOutReg, scaleMul, maskN);
             dstUbOffset = offset + nSize0;
