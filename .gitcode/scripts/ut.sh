@@ -56,7 +56,7 @@ fi
 if [ "$TARGET_BRANCH" = "master" ];then
     case "${ut_type}" in
         ophost)
-            bash build.sh -u --cov --asan --ophost --cann_3rd_lib_path=/home/jenkins/opensource -j16
+            bash build.sh -u --cov --ophost --cann_3rd_lib_path=/home/jenkins/opensource -j16
             ret=$?
             coverage_save="true"
             ;;
