@@ -12,25 +12,15 @@
  * \file fused_conv2d_tiling_def.h
  * \brief hand-built mirror of optiling::FusedConv2dTilingData for the kernel UT
  *
- * HAND-BUILT MIRROR. This is not generated; it duplicates, field for field and
- * in declaration order, the BEGIN_TILING_DATA_DEF block in
- * conv/fused_conv2d/op_host/fused_conv2d_tiling.h:
+ * HAND-BUILT MIRROR。这不是生成的：它逐字段、按声明顺序复制
+ * conv/fused_conv2d/op_host/fused_conv2d_tiling.h 里的 BEGIN_TILING_DATA_DEF。
+ * **那边加、删、挪、改类型，这边必须同步。**
  *
- *     cin, hin, win, cout1, cout2, ho2, wo2, chunkTotal, chunksPerCore, blockDim
- *
- * all uint32_t. If a field is added, moved or retyped there, mirror it here.
- *
- * Why hand-written rather than generated: cmake/ut.cmake's AddOpTestCase force-
- * includes ${UT_DIR}/${opName}_tiling_def.h when it exists and only otherwise
- * falls back to generating a header out of the freshly built tiling .so. The
- * hand-written form is what conv2d_v2's kernel UT does, and it makes this test
- * hermetic: the SAME struct definition is used to fill the blob in the test and
- * to decode it in the kernel, so the two cannot disagree about layout, and the
- * test does not depend on the host tiling UT (or the tiling codegen script)
- * having run first.
- *
- * The kernel only reads chunksPerCore and chunkTotal; the rest is carried so
- * the byte layout matches the real tiling data.
+ * 为什么手写而不是生成：cmake/ut.cmake 的 AddOpTestCase 在
+ * ${UT_DIR}/${opName}_tiling_def.h 存在时强制包含它，不存在才去用刚编出来的
+ * tiling .so 生成一份。手写这条是 conv2d_v2 的 kernel UT 的做法，好处是自洽 ——
+ * 填 blob 和解 blob 用的是同一个结构体定义，两边不可能对布局有分歧，而且这个
+ * 测试不依赖 host tiling UT（或 tiling 代码生成脚本）先跑过。
  */
 
 #ifndef _GE_FUSED_CONV2D_TILING_H_
@@ -43,16 +33,28 @@
 #pragma pack(1)
 
 struct FusedConv2dTilingData {
+    // ---- FusedConv2dShape::Params ----
+    uint32_t batch = 0;
     uint32_t cin = 0;
     uint32_t hin = 0;
     uint32_t win = 0;
     uint32_t cout1 = 0;
     uint32_t cout2 = 0;
-    uint32_t ho2 = 0;
-    uint32_t wo2 = 0;
-    uint32_t chunkTotal = 0;    // number of output row-chunks
+    uint32_t kh = 0;
+    uint32_t kw = 0;
+    uint32_t stride1 = 0;
+    uint32_t stride2 = 0;
+    uint32_t padH1 = 0;
+    uint32_t padW1 = 0;
+    uint32_t padH2 = 0;
+    uint32_t padW2 = 0;
+    uint32_t elemBytes = 0; // 2 = fp16 定点，1 = int8 量化
+    // ---- tiling 的决定 ----
+    uint32_t hb = 0;            // 一个 band 出多少行 conv2 输出
+    uint32_t chunkTotal = 0;    // batch * (ho2 / hb)
     uint32_t chunksPerCore = 0; // ceil(chunkTotal / blockDim)
     uint32_t blockDim = 0;
+    // ---- 逐层的量化配置 ----
     uint32_t fixedShift1 = 0; // 定点定标：mmad 用原值，fixpipe/BT 用 58-它
     uint32_t fixedShift2 = 0;
     uint32_t hasBias1 = 0; // bias 可选：0 = 不带，首条 mmad 用 cmatrixInitVal 清零
