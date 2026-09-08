@@ -19,7 +19,8 @@
 #include "lib/matmul_intf.h"
 
 // A5 fp32 的 cube L0C 累加噪声大，改用向量单元 Kahan 补偿累加(误差 ~1ulp)；
-// 默认仅输入 GEMM(x@Wih) 开启，隐藏 GEMM(h@Whh) 曾引入回归故关闭（实验性死代码，启用前须复核 hiaccBuf 布局并全量验证）。
+// 默认仅输入 GEMM(x@Wih) 开启，隐藏 GEMM(h@Whh) 曾引入回归故关闭（实验性死代码，启用前须复核 hiaccBuf
+// 布局并全量验证）。
 #if defined(__NPU_ARCH__) && \
     (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 5102 || __NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113)
 #define DYNAMIC_RNN_HIACC_GEMM_INPUT 1
@@ -288,10 +289,10 @@ public:
     int64_t calcM;
     int64_t calcN;
     int64_t coreCalcM;
-    int64_t hiaccCch; // 高精度输入GEMM 单次列分块宽度(对齐后 fp32 元素数)
-    int64_t hiaccKAl; // 输入 K(inputSize) 对齐后的长度(fp32 元素数)
+    int64_t hiaccCch;  // 高精度输入GEMM 单次列分块宽度(对齐后 fp32 元素数)
+    int64_t hiaccKAl;  // 输入 K(inputSize) 对齐后的长度(fp32 元素数)
     int64_t hiaccRows; // 输入 GEMM 行批处理行数(同一核驻留的 (s,b) 行数)
-    int64_t hiaccKB;  // 每次预取的 W 行数(K 方向分块)
+    int64_t hiaccKB;   // 每次预取的 W 行数(K 方向分块)
 };
 
 template <typename T>
