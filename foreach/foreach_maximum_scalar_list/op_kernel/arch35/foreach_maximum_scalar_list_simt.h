@@ -18,6 +18,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "simt_api/asc_simt.h"
 #include "simt_api/math_functions.h"
 #include "foreach_maximum_scalar_list_tiling_data.h"
 #include "foreach_maximum_scalar_list_tiling_key.h"
@@ -96,9 +97,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachMaximumScal
         __gm__ S* scalarsGm = reinterpret_cast<__gm__ S*>(scalars);
         S scalarVal = scalarsGm[t];
 
-        uint64_t tid = static_cast<uint64_t>(AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
-                                             AscendC::Simt::GetThreadIdx());
-        uint64_t stride = static_cast<uint64_t>(AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum());
+        uint64_t tid = static_cast<uint64_t>(blockIdx.x * blockDim.x +
+                                             threadIdx.x);
+        uint64_t stride = static_cast<uint64_t>(blockDim.x * gridDim.x);
 
         for (uint64_t idx = tid; idx < static_cast<uint64_t>(count); idx += stride) {
             C xVal = static_cast<C>(xData[idx]);
@@ -119,7 +120,7 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR scalars, GM_ADDR y,
 
     int32_t tensorCount = tilingGm->tensorCount;
 
-    AscendC::Simt::VF_CALL<OpForeachMaximumScalarListSimt<T, S>>(AscendC::Simt::Dim3(THREAD_NUM), tensorCount,
+    asc_vf_call<OpForeachMaximumScalarListSimt<T, S>>(dim3(THREAD_NUM), tensorCount,
                                                                  elemCounts, x, scalars, y);
 }
 

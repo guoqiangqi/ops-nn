@@ -15,6 +15,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "simt_api/asc_simt.h"
 #include "foreach_abs_tiling_data.h"
 #include "foreach_abs_tiling_key.h"
 
@@ -57,10 +58,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachAbsSimtKern
                                                                                    __gm__ const int64_t* cumOffsets,
                                                                                    GM_ADDR xList, GM_ADDR yList)
 {
-    for (IDX_T flatIdx = static_cast<IDX_T>(AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
-                                            AscendC::Simt::GetThreadIdx());
+    for (IDX_T flatIdx = static_cast<IDX_T>(blockIdx.x * blockDim.x +
+                                            threadIdx.x);
          flatIdx < totalElements;
-         flatIdx += static_cast<IDX_T>(AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum())) {
+         flatIdx += static_cast<IDX_T>(blockDim.x * gridDim.x)) {
         int32_t tensorId = tensorCount - 1;
         IDX_T prevCumSum = 0;
         for (int32_t t = 0; t < tensorCount; t++) {
@@ -91,11 +92,11 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR 
 
     if (totalElements <= static_cast<int64_t>(INT32_MAX)) {
         using IDX_T = int32_t;
-        AscendC::Simt::VF_CALL<OpForeachAbsSimtKernel<T, IDX_T>>(
-            AscendC::Simt::Dim3(THREAD_NUM), static_cast<IDX_T>(totalElements), tensorCount, cumOffsets, x, y);
+        asc_vf_call<OpForeachAbsSimtKernel<T, IDX_T>>(
+            dim3(THREAD_NUM), static_cast<IDX_T>(totalElements), tensorCount, cumOffsets, x, y);
     } else {
         using IDX_T = int64_t;
-        AscendC::Simt::VF_CALL<OpForeachAbsSimtKernel<T, IDX_T>>(AscendC::Simt::Dim3(THREAD_NUM), totalElements,
+        asc_vf_call<OpForeachAbsSimtKernel<T, IDX_T>>(dim3(THREAD_NUM), totalElements,
                                                                  tensorCount, cumOffsets, x, y);
     }
 }
