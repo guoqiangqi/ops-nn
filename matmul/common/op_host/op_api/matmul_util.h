@@ -193,7 +193,7 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
                                      const aclTensor* out, const int8_t cubeMathType, MmOpInfo& mmOpInfo,
                                      aclOpExecutor* executor, bool transposeX2, bool isFusion = false);
 
-bool IsCapableForMultiMul(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType);
+bool IsCapableForMultiMul(const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, int8_t cubeMathType);
 
 bool MultiMulTranspose(const aclTensor*& self, const aclTensor*& mat2, int8_t cubeMathType, bool& transposeX2,
                        aclOpExecutor* executor);

@@ -1450,7 +1450,7 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
   */
 
     // 2D高精度模式下转置为false true
-    if (!(self->IsEmpty() || mat2->IsEmpty()) && IsCapableForMultiMul(self, mat2, cubeMathType)) {
+    if (!(self->IsEmpty() || mat2->IsEmpty()) && IsCapableForMultiMul(self, mat2, bias, cubeMathType)) {
         CHECK_RET(MultiMulTranspose(self, mat2, cubeMathType, transposeX2, executor), nullptr);
     }
 
@@ -1588,10 +1588,13 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
     return mmTransdataOut;
 }
 
-bool IsCapableForMultiMul(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType)
+bool IsCapableForMultiMul(const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, int8_t cubeMathType)
 {
     bool enableForceGrpAccForFp32 = cubeMathType == USE_FP32_ADD && IsNpuArch3510Series();
     if (!enableForceGrpAccForFp32) {
+        return false;
+    }
+    if (bias != nullptr) {
         return false;
     }
     if (self->GetViewShape().GetDimNum() != 2 || mat2->GetViewShape().GetDimNum() != 2) {
