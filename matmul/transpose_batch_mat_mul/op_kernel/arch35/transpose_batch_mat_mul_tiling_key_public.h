@@ -42,7 +42,7 @@ enum class TBMMApiLevel : std::uint8_t {
 enum class TBMMModel : std::uint8_t {
     TBMM_BASIC = TRANSPOSE_BATCH_MAT_MUL_BASIC,
     TBMM_BASIC_SPLIT_K = TRANSPOSE_BATCH_MAT_MUL_BASIC_SPLIT_K,
-}
+};
 
 enum class TBMMPermX1 : std::uint8_t {
     PERM_X1_0_1_2 = TRANSPOSE_BATCH_MAT_MUL_PERM_X1_0_1_2,

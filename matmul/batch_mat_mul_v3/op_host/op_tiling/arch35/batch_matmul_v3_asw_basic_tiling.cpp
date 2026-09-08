@@ -97,6 +97,7 @@ void BatchMatMulV3AswBasicTiling::CheckApiLevelAndModel()
     // 连续且非全载场景才支持切K
     if (!isNonContiguous && isFp32 && !args_.isHf32 && isNdFormat && args_.kValue > fp32SplitKThreshold &&
         fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD && apiLevel_ == MatMulV3ApiLevel::TENSOR_LEVEL) {
+        runInfo_.splitKBase = MatMulV3TilingHelper::SelectSplitKBase(args_.kValue);
         model_ = MatMulV3Model::BASIC_SPLIT_K;
     }
     // 1952当前只支持基础API
