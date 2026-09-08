@@ -15,7 +15,7 @@
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ < 220
 #include "scatter_elements_v2_310p.h"
 #else
-#include "scatter_elements_v2.h"
+#include "scatter_elements_v2_multi.h"
 #include "scatter_elements_v2_low_memory/exec_transpose_and_scatter_elements.h"
 
 __aicore__ inline bool IsCacheOpTiling(const ScatterElementsV2TilingData* tiling_data)
