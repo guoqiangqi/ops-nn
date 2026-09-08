@@ -483,10 +483,10 @@ aclnnStatus aclnnAvgPool3dBackwardGetWorkspaceSize(const aclTensor* gradOutput, 
     
     // 添加日志：打印传递给 tiling 的参数
     OP_LOGI("aclnnAvgPool3dBackward", "Before calling l0op::AvgPool3DGrad:");
-    auto selfShape = selfContiguous->GetViewShape();
-    OP_LOGI("aclnnAvgPool3dBackward", "  selfContiguous shape: dimNum=%zu", selfShape.GetDimNum());
-    for (size_t i = 0; i < selfShape.GetDimNum(); ++i) {
-        OP_LOGI("aclnnAvgPool3dBackward", "    selfContiguous[%zu] = %ld", i, selfShape.GetDim(i));
+    auto selfContiguousShape = selfContiguous->GetViewShape();
+    OP_LOGI("aclnnAvgPool3dBackward", "  selfContiguous shape: dimNum=%zu", selfContiguousShape.GetDimNum());
+    for (size_t i = 0; i < selfContiguousShape.GetDimNum(); ++i) {
+        OP_LOGI("aclnnAvgPool3dBackward", "    selfContiguous[%zu] = %ld", i, selfContiguousShape.GetDim(i));
     }
     
     auto gradTransShape = gradTrans->GetViewShape();
