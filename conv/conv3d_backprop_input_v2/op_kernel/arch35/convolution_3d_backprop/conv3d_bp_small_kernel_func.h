@@ -18,6 +18,7 @@
 
 #include "../../../inc/macro.h"
 
+// ==================== 公共 / 共享（含 CLS2 复用 helper） ====================
 template <typename srcType>
 __aicore__ inline void InitL1ZeroValue(const LocalTensor<srcType>& tensor, bool useOffsetX = false)
 {
@@ -67,61 +68,6 @@ __aicore__ inline void CalcLocalA1Params(uint32_t mStart, uint32_t curM, uint32_
     localPadUp = receptiveStart < 0 ? static_cast<uint32_t>(-receptiveStart) : 0;
 }
 
-__aicore__ inline void LoadDedyL1(const LocalTensor<dedyType>& a1, uint32_t batchIdx, uint32_t localHoStart,
-                                  uint32_t localHoSize)
-{
-    InitL1ZeroDedy(a1);
-    uint32_t srcHoStart = DivCeil(localHoStart, tiling_->strideH);
-    uint32_t srcHoEnd = DivCeil(localHoStart + localHoSize, tiling_->strideH);
-    srcHoStart = srcHoStart > tiling_->ho ? tiling_->ho : srcHoStart;
-    srcHoEnd = srcHoEnd > tiling_->ho ? tiling_->ho : srcHoEnd;
-    if (srcHoStart >= srcHoEnd) {
-        return;
-    }
-
-    Dn2NzParams params;
-    params.dnNum = srcHoEnd - srcHoStart;
-    params.nValue = tiling_->wo;
-    params.dValue = tiling_->cout;
-    params.srcDnMatrixStride = tiling_->wo;
-    params.srcDValue = static_cast<uint32_t>(doHoWo_);
-    params.dstNzC0Stride = localHoSize * static_cast<uint32_t>(woExpand_);
-    params.dstNzNStride = tiling_->strideW;
-    params.dstNzMatrixStride = static_cast<uint32_t>(tiling_->strideH * woExpand_) << tiling_->c0BitsA;
-    uint64_t srcOffset = static_cast<uint64_t>(batchIdx) * tiling_->cout * doHoWo_ +
-                         static_cast<uint64_t>(srcHoStart) * tiling_->wo;
-    uint32_t dstHoStart = srcHoStart * tiling_->strideH - localHoStart;
-    uint64_t dstOffset = (static_cast<uint64_t>(dstHoStart) * woExpand_) << tiling_->c0BitsA;
-    DataCopy(a1[dstOffset], dedyGm_[srcOffset], params);
-}
-
-__aicore__ inline void LoadDedyL1Group(const LocalTensor<dedyType>& a1, uint32_t batchIdx, uint32_t groupIdx,
-                                       uint32_t localHoStart, uint32_t localHoSize)
-{
-    InitL1ZeroDedy(a1);
-    uint32_t srcHoStart = min(DivCeil(localHoStart, tiling_->strideH), tiling_->ho);
-    uint32_t srcHoEnd = min(DivCeil(localHoStart + localHoSize, tiling_->strideH), tiling_->ho);
-    if (srcHoStart >= srcHoEnd) {
-        return;
-    }
-    uint32_t coutStart = groupIdx * tiling_->coutG;
-    uint32_t validCout = min(tiling_->coutG, tiling_->cout - coutStart);
-    Dn2NzParams params;
-    params.dnNum = srcHoEnd - srcHoStart;
-    params.nValue = tiling_->wo;
-    params.dValue = validCout;
-    params.srcDnMatrixStride = tiling_->wo;
-    params.srcDValue = static_cast<uint32_t>(doHoWo_);
-    params.dstNzC0Stride = localHoSize * static_cast<uint32_t>(woExpand_);
-    params.dstNzNStride = tiling_->strideW;
-    params.dstNzMatrixStride = static_cast<uint32_t>(tiling_->strideH * woExpand_) << tiling_->c0BitsA;
-    uint64_t srcOffset = static_cast<uint64_t>(batchIdx) * tiling_->cout * doHoWo_ +
-                         static_cast<uint64_t>(coutStart) * doHoWo_ + static_cast<uint64_t>(srcHoStart) * tiling_->wo;
-    uint32_t dstHoStart = srcHoStart * tiling_->strideH - localHoStart;
-    uint64_t dstOffset = (static_cast<uint64_t>(dstHoStart) * woExpand_) << tiling_->c0BitsA;
-    DataCopy(a1[dstOffset], dedyGm_[srcOffset], params);
-}
-
 __aicore__ inline void LoadWeightL1(const LocalTensor<filterType>& b1, uint32_t nStart, uint32_t curN,
                                     uint32_t computeN, bool withZeroInit = true)
 {
@@ -149,25 +95,6 @@ __aicore__ inline void LoadWeightL1(const LocalTensor<filterType>& b1, uint32_t 
         params.dstNzNStride = 1;
         DataCopy(b1, filterGm_[srcOffset], params);
     }
-}
-
-__aicore__ inline void LoadWeightL1Group(const LocalTensor<filterType>& b1, uint32_t groupIdx)
-{
-    InitL1ZeroFilter(b1);
-    uint32_t cinPerGroup = tiling_->cin / tiling_->oriGroup;
-    uint32_t coutPerGroup = tiling_->cout / tiling_->oriGroup;
-    uint32_t computeN = tiling_->baseN;
-    Dn2NzParams params;
-    params.dnNum = static_cast<uint32_t>(hkWk_);
-    params.nValue = cinPerGroup;
-    params.dValue = coutPerGroup;
-    params.srcDnMatrixStride = cinPerGroup;
-    params.srcDValue = static_cast<uint32_t>(hkWk_) * cinPerGroup;
-    params.dstNzMatrixStride = computeN << tiling_->c0BitsB;
-    params.dstNzC0Stride = static_cast<uint32_t>(hkWk_) * computeN;
-    params.dstNzNStride = 1;
-    uint64_t srcOffset = static_cast<uint64_t>(groupIdx) * coutPerGroup * hkWk_ * cinPerGroup;
-    DataCopy(b1, filterGm_[srcOffset], params);
 }
 
 template <typename channelWiseType>
@@ -357,6 +284,35 @@ __aicore__ inline void SetFixpipeQuant(FixpipeParamsArch3510<CO2Layout::COLUMN_M
     }
 }
 
+// ==================== group = 1 ====================
+__aicore__ inline void LoadDedyL1(const LocalTensor<dedyType>& a1, uint32_t batchIdx, uint32_t localHoStart,
+                                  uint32_t localHoSize)
+{
+    InitL1ZeroDedy(a1);
+    uint32_t srcHoStart = DivCeil(localHoStart, tiling_->strideH);
+    uint32_t srcHoEnd = DivCeil(localHoStart + localHoSize, tiling_->strideH);
+    srcHoStart = srcHoStart > tiling_->ho ? tiling_->ho : srcHoStart;
+    srcHoEnd = srcHoEnd > tiling_->ho ? tiling_->ho : srcHoEnd;
+    if (srcHoStart >= srcHoEnd) {
+        return;
+    }
+
+    Dn2NzParams params;
+    params.dnNum = srcHoEnd - srcHoStart;
+    params.nValue = tiling_->wo;
+    params.dValue = tiling_->cout;
+    params.srcDnMatrixStride = tiling_->wo;
+    params.srcDValue = static_cast<uint32_t>(doHoWo_);
+    params.dstNzC0Stride = localHoSize * static_cast<uint32_t>(woExpand_);
+    params.dstNzNStride = tiling_->strideW;
+    params.dstNzMatrixStride = static_cast<uint32_t>(tiling_->strideH * woExpand_) << tiling_->c0BitsA;
+    uint64_t srcOffset = static_cast<uint64_t>(batchIdx) * tiling_->cout * doHoWo_ +
+                         static_cast<uint64_t>(srcHoStart) * tiling_->wo;
+    uint32_t dstHoStart = srcHoStart * tiling_->strideH - localHoStart;
+    uint64_t dstOffset = (static_cast<uint64_t>(dstHoStart) * woExpand_) << tiling_->c0BitsA;
+    DataCopy(a1[dstOffset], dedyGm_[srcOffset], params);
+}
+
 __aicore__ inline void CopyOut(const LocalTensor<L0cT>& c0, uint32_t batchIdx, uint32_t mStart, uint32_t nStart,
                                uint32_t curM, uint32_t computeM, uint32_t curN)
 {
@@ -399,6 +355,53 @@ __aicore__ inline void CopyOut(const LocalTensor<L0cT>& c0, uint32_t batchIdx, u
             Fixpipe<y1Type, L0cT, CFG_COLUMN_MAJOR>(y1Gm_[dstOffset], c0, params1);
         }
     }
+}
+
+// ==================== group > 1 ====================
+__aicore__ inline void LoadDedyL1Group(const LocalTensor<dedyType>& a1, uint32_t batchIdx, uint32_t groupIdx,
+                                       uint32_t localHoStart, uint32_t localHoSize)
+{
+    InitL1ZeroDedy(a1);
+    uint32_t srcHoStart = min(DivCeil(localHoStart, tiling_->strideH), tiling_->ho);
+    uint32_t srcHoEnd = min(DivCeil(localHoStart + localHoSize, tiling_->strideH), tiling_->ho);
+    if (srcHoStart >= srcHoEnd) {
+        return;
+    }
+    uint32_t coutStart = groupIdx * tiling_->coutG;
+    uint32_t validCout = min(tiling_->coutG, tiling_->cout - coutStart);
+    Dn2NzParams params;
+    params.dnNum = srcHoEnd - srcHoStart;
+    params.nValue = tiling_->wo;
+    params.dValue = validCout;
+    params.srcDnMatrixStride = tiling_->wo;
+    params.srcDValue = static_cast<uint32_t>(doHoWo_);
+    params.dstNzC0Stride = localHoSize * static_cast<uint32_t>(woExpand_);
+    params.dstNzNStride = tiling_->strideW;
+    params.dstNzMatrixStride = static_cast<uint32_t>(tiling_->strideH * woExpand_) << tiling_->c0BitsA;
+    uint64_t srcOffset = static_cast<uint64_t>(batchIdx) * tiling_->cout * doHoWo_ +
+                         static_cast<uint64_t>(coutStart) * doHoWo_ + static_cast<uint64_t>(srcHoStart) * tiling_->wo;
+    uint32_t dstHoStart = srcHoStart * tiling_->strideH - localHoStart;
+    uint64_t dstOffset = (static_cast<uint64_t>(dstHoStart) * woExpand_) << tiling_->c0BitsA;
+    DataCopy(a1[dstOffset], dedyGm_[srcOffset], params);
+}
+
+__aicore__ inline void LoadWeightL1Group(const LocalTensor<filterType>& b1, uint32_t groupIdx)
+{
+    InitL1ZeroFilter(b1);
+    uint32_t cinPerGroup = tiling_->cin / tiling_->oriGroup;
+    uint32_t coutPerGroup = tiling_->cout / tiling_->oriGroup;
+    uint32_t computeN = tiling_->baseN;
+    Dn2NzParams params;
+    params.dnNum = static_cast<uint32_t>(hkWk_);
+    params.nValue = cinPerGroup;
+    params.dValue = coutPerGroup;
+    params.srcDnMatrixStride = cinPerGroup;
+    params.srcDValue = static_cast<uint32_t>(hkWk_) * cinPerGroup;
+    params.dstNzMatrixStride = computeN << tiling_->c0BitsB;
+    params.dstNzC0Stride = static_cast<uint32_t>(hkWk_) * computeN;
+    params.dstNzNStride = 1;
+    uint64_t srcOffset = static_cast<uint64_t>(groupIdx) * coutPerGroup * hkWk_ * cinPerGroup;
+    DataCopy(b1, filterGm_[srcOffset], params);
 }
 
 __aicore__ inline void CopyOutGroup(const LocalTensor<L0cT>& c0, uint32_t batchIdx, uint32_t groupIdx, uint32_t mStart,
