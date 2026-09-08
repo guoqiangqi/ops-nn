@@ -161,7 +161,7 @@ public:
     // 处理1轮任务
     {
         ProcessAlloc();
-        if constexpr (Std::is_same<dtype, half>::value) {
+        if constexpr (Std::is_same<dtype, half>::value || Std::is_same<dtype, bfloat16_t>::value) {
             ProcessCopyInHalf();
             ProcessCastIn();
         } else {
@@ -170,7 +170,7 @@ public:
 
         ProcessCompute();
 
-        if constexpr (Std::is_same<dtype, half>::value) {
+        if constexpr (Std::is_same<dtype, half>::value || Std::is_same<dtype, bfloat16_t>::value) {
             ProcessCopyOutHalf();
         } else {
             ProcessCopyOut();
@@ -182,7 +182,7 @@ public:
         ubTotal = que.AllocTensor<float>();
         for (uint32_t i = 0; i < bufCnt; i++) {
             ubs[i] = ubTotal[ubOffsets[i]];
-            ubsHalf[i] = ubs[i].ReinterpretCast<half>();
+            ubsHalf[i] = ubs[i].ReinterpretCast<dtype>();
         }
     }
 
@@ -247,7 +247,7 @@ public:
 
     __aicore__ inline void ProcessCastIn()
     {
-        // fp16 -> fp32
+        // fp16/bf16 -> fp32
         for (uint32_t i = 0; i < bufCnt; i++) {
             Cast(ubs[i], ubsHalf[i][tilingData.taskSize], RoundMode::CAST_NONE, info.x);
         }
@@ -276,7 +276,7 @@ public:
         PipeBarrier<PIPE_V>();
         Sigmoid(ubs[BUF3], ubs[BUF1], info.x);
         PipeBarrier<PIPE_V>();
-        if constexpr (Std::is_same<dtype, half>::value) {
+        if constexpr (Std::is_same<dtype, half>::value || Std::is_same<dtype, bfloat16_t>::value) {
             Cast(ubsHalf[BUF2], ubs[BUF3], RoundMode::CAST_RINT, info.x);
             PipeBarrier<PIPE_V>();
         }
@@ -294,7 +294,7 @@ public:
         PipeBarrier<PIPE_V>();
         TanhPartialHighPrecision(ubs[BUF5], ubs[BUF6], ubs[BUF7], ubs[BUF8], info.x);
         PipeBarrier<PIPE_V>();
-        if constexpr (Std::is_same<dtype, half>::value) {
+        if constexpr (Std::is_same<dtype, half>::value || Std::is_same<dtype, bfloat16_t>::value) {
             Cast(ubsHalf[BUF7], ubs[BUF6], RoundMode::CAST_RINT, info.x);
             PipeBarrier<PIPE_V>();
         }
@@ -310,7 +310,7 @@ public:
         PipeBarrier<PIPE_V>();
         Sigmoid(ubs[BUF11], ubs[BUF9], info.x);
         PipeBarrier<PIPE_V>();
-        if constexpr (Std::is_same<dtype, half>::value) {
+        if constexpr (Std::is_same<dtype, half>::value || Std::is_same<dtype, bfloat16_t>::value) {
             Cast(ubsHalf[BUF10], ubs[BUF11], RoundMode::CAST_RINT, info.x);
             PipeBarrier<PIPE_V>();
         }
@@ -326,7 +326,7 @@ public:
         PipeBarrier<PIPE_V>();
         Sigmoid(ubs[BUF15], ubs[BUF13], info.x);
         PipeBarrier<PIPE_V>();
-        if constexpr (Std::is_same<dtype, half>::value) {
+        if constexpr (Std::is_same<dtype, half>::value || Std::is_same<dtype, bfloat16_t>::value) {
             Cast(ubsHalf[BUF14], ubs[BUF15], RoundMode::CAST_RINT, info.x);
             PipeBarrier<PIPE_V>();
         }
@@ -338,9 +338,9 @@ public:
         PipeBarrier<PIPE_V>();
         Mul(ubs[BUF4], ubs[BUF3], ubs[BUF6], info.x);
         PipeBarrier<PIPE_V>();
-        Add(ubs[BUF1], ubs[BUF3], ubs[BUF4], info.x);
+        Add(ubs[BUF1], ubs[BUF1], ubs[BUF4], info.x);
         PipeBarrier<PIPE_V>();
-        if constexpr (Std::is_same<dtype, half>::value) {
+        if constexpr (Std::is_same<dtype, half>::value || Std::is_same<dtype, bfloat16_t>::value) {
             Cast(ubsHalf[BUF17], ubs[BUF1], RoundMode::CAST_RINT, info.x);
             PipeBarrier<PIPE_V>();
         }
@@ -356,8 +356,8 @@ public:
 
     __aicore__ inline void ProcessHy()
     {
-        Mul(ubs[BUF13], ubs[BUF14], ubs[BUF4], info.x);
-        if constexpr (Std::is_same<dtype, half>::value) {
+        Mul(ubs[BUF13], ubs[BUF15], ubs[BUF4], info.x);
+        if constexpr (Std::is_same<dtype, half>::value || Std::is_same<dtype, bfloat16_t>::value) {
             PipeBarrier<PIPE_V>();
             Cast(ubsHalf[BUF16], ubs[BUF13], RoundMode::CAST_RINT, info.x);
         }
@@ -422,9 +422,9 @@ public:
     GlobalTensor<dtype> storageGM; // [B, 4H]
     // Local Mem
     TQueBind<TPosition::VECIN, TPosition::VECOUT, BUFFER_NUM> que;
-    LocalTensor<float> ubTotal;        // taskSize(64B aligned) * bufCnt
-    LocalTensor<float> ubs[bufCnt];    // many taskSize
-    LocalTensor<half> ubsHalf[bufCnt]; // same buf addr as ubs
+    LocalTensor<float> ubTotal;         // taskSize(64B aligned) * bufCnt
+    LocalTensor<float> ubs[bufCnt];     // many taskSize
+    LocalTensor<dtype> ubsHalf[bufCnt]; // same buf addr as ubs (fp16/bf16)
     // api params
     TEventID evtIDVToMTE2; // 搬入等计算
     TEventID evtIDMTE3ToV; // 计算等搬出
