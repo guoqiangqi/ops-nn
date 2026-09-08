@@ -16,6 +16,7 @@
 #include "arch35/repeat_interleave.h"
 #include "arch35/repeat_interleave_small.h"
 #include "arch35/repeat_interleave_scalar.h"
+#include "arch35/cum_sum.h"
 
 using namespace RepeatInterleave;
 
@@ -23,6 +24,10 @@ using namespace RepeatInterleave;
 #define BATCH_TILING_REPEAT_TENSOR 102
 #define BATCH_TILING_SPLIT_REPEATS_SHAPE_INT32 201
 #define BATCH_TILING_SPLIT_REPEATS_SHAPE_INT64 202
+#define CUMSUM_TILING_SIMT_ADDR_INT64_CAST 4101
+#define CUMSUM_TILING_SIMT_ADDR_INT32_CAST 4001
+#define CUMSUM_TILING_SIMT_ADDR_INT64 4100
+#define CUMSUM_TILING_SIMT_ADDR_INT32 4000
 
 extern "C" __global__ __aicore__ void repeat_interleave(GM_ADDR x, GM_ADDR repeats, GM_ADDR y, GM_ADDR workspace,
                                                         GM_ADDR tiling)
@@ -59,6 +64,12 @@ extern "C" __global__ __aicore__ void repeat_interleave(GM_ADDR x, GM_ADDR repea
         GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveTilingKernelDataNorm, tilingData, tiling);
         const RepeatInterleaveTilingKernelDataNorm& tilingInfo = tilingData;
         RepeatInterleave::RepeatInterleaveImpl<DTYPE_X, DTYPE_REPEATS> op(tilingInfo, pipe);
+        op.Init(x, repeats, y, userWs);
+        op.Process();
+    } else if (TILING_KEY_IS(CUMSUM_TILING_SIMT_ADDR_INT32)) {
+        GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveCumSumTilingData, tilingData, tiling);
+        const RepeatInterleaveCumSumTilingData& tilingInfo = tilingData;
+        RepeatInterleave::CumSumImpl<DTYPE_X, DTYPE_REPEATS, DTYPE_REPEATS> op(tilingInfo, pipe);
         op.Init(x, repeats, y, userWs);
         op.Process();
     }
