@@ -17,6 +17,7 @@
 
 #include "conv3d_dx_block_base.h"
 #include "../../../inc/macro.h"
+#include "conv3d_dx_inner_product_w_tile_contract.h"
 
 namespace AscendC {
 constexpr uint8_t LOOP_DNM = 1;
@@ -25,6 +26,8 @@ constexpr uint8_t LOOP_MDN = 3;
 static constexpr uint8_t SYNC_MODE2 = 2;
 static constexpr uint16_t SYNC_AIV_AIC_DET_FLAG = 6;
 constexpr int BLOCK_CUBE_ALIGN_BITS = 4;
+static_assert(Conv3DInnerProductWTileContract::kOneDimRowCLoadB1 == TPL_GM_TO_L1,
+              "1D W tile 必须归一化为普通 RowC load-B1 路径");
 
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
           typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
@@ -33,8 +36,17 @@ template <typename filterType, int filterFormat, typename dedyType, int dedyForm
           int scale1Format = scale0Format>
 class Conv3dDxOswBlock
     : public Conv3dDxBase<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat, biasType, biasFormat,
-                          b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag, scale0Type, scale0Format,
-                          y1Type, scale1Type, scale1Format> {
+                          b2Condition, kernelSplitMode, groupMode,
+                          Conv3DInnerProductWTileContract::NormalizeRowCLoadB1(
+                              b2Condition, kernelSplitMode, groupMode, true, b1Condition),
+                          enableC04Flag, scale0Type, scale0Format, y1Type, scale1Type, scale1Format,
+                          Conv3DInnerProductWTileContract::IsOneDimSelectorTuple(
+                              b2Condition, kernelSplitMode, groupMode, true, b1Condition)> {
+private:
+    static constexpr uint8_t kEffectiveB1Condition =
+        Conv3DInnerProductWTileContract::NormalizeRowCLoadB1(
+            b2Condition, kernelSplitMode, groupMode, true, b1Condition);
+
 public:
     __aicore__ inline Conv3dDxOswBlock(){};
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
@@ -57,26 +69,26 @@ public:
             this->filterGm_.SetGlobalBuffer((__gm__ filterType*)filter);
         } else {
             this->filterGm_.SetGlobalBuffer((__gm__ filterType*)workSpace);
-            // 开启前置transpose同时使用累加轴特性需要分段使用
+            // 前置转置与累加轴共用 workspace 时分段存放。
             if (this->useUbAccumForSplitK_) {
                 workSpace += static_cast<uint64_t>(this->tiling_->coutG) * this->tiling_->dk * this->tiling_->hk *
                              this->tiling_->wk *
                              (((this->tiling_->cinG + BLOCK_CUBE - 1) >> BLOCK_CUBE_ALIGN_BITS)
                               << BLOCK_CUBE_ALIGN_BITS) *
-                             sizeof(filterType); // 4 : 2的4次方
+                             sizeof(filterType);
             }
         }
         this->dedyGm_.SetGlobalBuffer((__gm__ dedyType*)dedy);
         this->yGm_.SetGlobalBuffer((__gm__ yType*)y);
+        if constexpr (GetScaleFormat(scale0Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+            this->scale0Gm_.SetGlobalBuffer((__gm__ scale0Type*)scale0);
+        }
 #ifdef DTYPE_Y1
         if (tilingData.dualOutput != 0 && y1 != nullptr) {
             this->y1Gm_.SetGlobalBuffer((__gm__ y1Type*)y1);
             this->hasSecondOutput_ = true;
         }
 #endif
-        if constexpr (GetScaleFormat(scale0Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            this->scale0Gm_.SetGlobalBuffer((__gm__ scale0Type*)scale0);
-        }
 #ifdef DTYPE_Y1
         if constexpr (GetScaleFormat(scale1Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             if (scale1 != nullptr) {
@@ -174,9 +186,9 @@ protected:
         this->nGroupCoreTail_ = tailN % this->singleShapeN_;
 
         uint64_t k = static_cast<uint64_t>(tiling->cout) * tiling->hk * tiling->wk;
-        if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
+        if constexpr (kEffectiveB1Condition == TPL_GM_TO_L1_NO_HK) {
             k = static_cast<uint64_t>(tiling->cout) * tiling->wk;
-        } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+        } else if constexpr (kEffectiveB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
             k = static_cast<uint64_t>(tiling->cout);
         }
         // enlarge场景，cout可能无法被group整除，因此需要计算最后一组实际参与计算的k
@@ -278,29 +290,29 @@ protected:
         const auto* tiling = this->tiling_;
         this->singleShapeM_ = tiling->singleCoreM;
         if (unlikely(tiling->group > 1)) {
-            if constexpr (b1Condition == TPL_GM_TO_L1) {
+            if constexpr (kEffectiveB1Condition == TPL_GM_TO_L1) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->coutG) * tiling->hk * tiling->wk;
-            } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
+            } else if constexpr (kEffectiveB1Condition == TPL_GM_TO_L1_NO_HK) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->coutG) * tiling->wk;
-            } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+            } else if constexpr (kEffectiveB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->coutG);
             }
         } else {
-            if constexpr (b1Condition == TPL_GM_TO_L1) {
+            if constexpr (kEffectiveB1Condition == TPL_GM_TO_L1) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->cout) * tiling->hk * tiling->wk;
-            } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
+            } else if constexpr (kEffectiveB1Condition == TPL_GM_TO_L1_NO_HK) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->cout) * tiling->wk;
-            } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+            } else if constexpr (kEffectiveB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->cout);
             }
         }
         // 开启 split cout 同时 split Hk 或 split HkWk 时 Cout 置为 1
         if (tiling->enableSplitK) {
-            if constexpr (b1Condition == TPL_GM_TO_L1) {
+            if constexpr (kEffectiveB1Condition == TPL_GM_TO_L1) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->kSegment) * tiling->hk * tiling->wk;
-            } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
+            } else if constexpr (kEffectiveB1Condition == TPL_GM_TO_L1_NO_HK) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->kSegment) * tiling->wk;
-            } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+            } else if constexpr (kEffectiveB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->kSegment);
             }
         }

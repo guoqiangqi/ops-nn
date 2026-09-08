@@ -30,6 +30,10 @@ namespace Conv {
 
 bool Conv3DDXV2KernelSplitFullLoadTiling::IsCapable()
 {
+    // 精确命中 1D 时让给 priority-101，其余保持原路由。
+    if (Conv3DDXV2InnerProductTiling::ShouldDeferToOneDimWTile()) {
+        return false;
+    }
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510 &&
         !IsSocVersionFuse(context_)) {
         return false;

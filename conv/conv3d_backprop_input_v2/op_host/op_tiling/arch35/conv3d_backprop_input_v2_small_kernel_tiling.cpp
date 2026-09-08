@@ -39,6 +39,10 @@ namespace Conv {
 
 bool Conv3DDXV2SmallKernelTiling::IsCapable()
 {
+    // 规范 1D 计划可生成时让给优先级 101。
+    if (Conv3DDXV2InnerProductTiling::ShouldDeferToOneDimWTile()) {
+        return false;
+    }
     if (!CheckSmallKernelEnable()) {
         return false;
     }

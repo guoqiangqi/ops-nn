@@ -75,6 +75,10 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::GetShapeAttrsInfo()
 
 bool Conv3DDXV2KernelSplitTiling::IsCapable()
 {
+    // 规范 1D 计划可生成时让给优先级 101。
+    if (Conv3DDXV2InnerProductTiling::ShouldDeferToOneDimWTile()) {
+        return false;
+    }
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510 &&
         !IsSocVersionFuse(context_)) {
         return false;
@@ -511,7 +515,12 @@ void Conv3DDXV2KernelSplitTiling::SetTilingData(const CoreTilingParams& corePara
         uint64_t cntCoutCin1 = static_cast<uint64_t>(runInfo_.dedy_cout_g) *
                                Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_cin_g),
                                                   static_cast<uint64_t>(tilingRunInfo_.n0));
-        uint64_t tmpCnt = Ops::Base::CeilDiv(cntCoutCin1, GetCVRation()); // v100, v120 C:V=1:2
+        const uint64_t cvRatio = GetCVRation();
+        if (cvRatio == 0U) {
+            tilingData_.set_coreNum(0U);
+            return;
+        }
+        uint64_t tmpCnt = Ops::Base::CeilDiv(cntCoutCin1, cvRatio);
         totalCnt = std::max(totalCnt, tmpCnt); // vector需要的aiCoreNum和cube需要的aiCoreNum不一定一样，取大值
     }
     tilingData_.set_coreNum(std::min(totalCnt, static_cast<uint64_t>(coreNum_)));
@@ -575,9 +584,11 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::DoLibApiTiling()
 ge::graphStatus Conv3DDXV2KernelSplitTiling::GetWorkspaceSize()
 {
     size_t* workspaces = context_->GetWorkspaceSizes(1);
+    auto* platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    // 框架预留16M
-    workspaces[0] = static_cast<size_t>(WORKSIZE);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    const platform_ascendc::PlatformAscendC platform(platformInfo);
+    workspaces[0] = static_cast<size_t>(platform.GetLibApiWorkSpaceSize());
 
     if (isGetTilingFromRepo) {
         workspaces[0] += usrSpaceSizeForKernelSplit_;

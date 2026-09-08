@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -21,6 +21,7 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 
+REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2PolyphaseTiling, 94);
 REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2SmallKernelTiling, 96);
 REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2KernelSplitFullLoadTiling, 97);
 REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2KernelSplitTiling, 98);
@@ -28,6 +29,17 @@ REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2SmallShapeTiling,
 REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2FullLoadTiling, 100);
 REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2InnerProductTiling, 101);
 REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2TilingArch35, 102);
+
+uint64_t Conv3DTransposeV2InnerProductTiling::GetTilingKey() const
+{
+    switch (GetSelectedInnerProductPath()) {
+        case InnerProductPath::ONE_DIM_W:
+            return GET_TPL_TILING_KEY(2, 0, 0, true, 5);
+        case InnerProductPath::NORMAL:
+        default:
+            return Conv3DDXV2InnerProductTiling::GetTilingKey();
+    }
+}
 
 } // namespace Conv
 } // namespace NN

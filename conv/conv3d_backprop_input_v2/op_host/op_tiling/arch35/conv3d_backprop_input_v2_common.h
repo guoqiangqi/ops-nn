@@ -15,15 +15,24 @@
 #ifndef CONV3D_BACKPROP_INPUT_V2_COMMON_H
 #define CONV3D_BACKPROP_INPUT_V2_COMMON_H
 
+#include <cstdint>
+#include <limits>
+
 namespace Ops {
 namespace NN {
 namespace Conv {
 
+inline bool TryNormalizeSystemWorkspaceBytes(uint32_t rawBytes, uint64_t& workspaceBytes)
+{
+    if (rawBytes == std::numeric_limits<uint32_t>::max()) {
+        return false;
+    }
+    workspaceBytes = static_cast<uint64_t>(rawBytes);
+    return true;
+}
+
 constexpr uint32_t HIF8_DATA_SIZE = 1;
 constexpr uint32_t C04_COUT_SIZE = 4;
-constexpr int32_t VECTOR_REG_WIDTH = 256;
-constexpr int32_t ONE_BLOCK_SIZE = 32;
-constexpr uint32_t BYTE_BLOCK = 32;
 constexpr uint64_t TWO = 2;
 constexpr uint32_t TWO_U32 = 2;
 constexpr uint32_t FOUR_U32 = 4;
@@ -97,9 +106,14 @@ struct TilingRunInfo {
 
 struct PlatformInfo {
     uint64_t l0_ab_size = 0;
+    uint64_t l0_a_size = 0;
+    uint64_t l0_b_size = 0;
     uint64_t l0_c_size = 0;
     uint64_t l1_size = 0;
     uint64_t ub_size = 0;
+    uint64_t bt_size = 0;
+    uint32_t data_block_size = 0;
+    uint32_t vector_reg_size = 0;
 };
 
 } // namespace Conv

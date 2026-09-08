@@ -15,6 +15,8 @@
 #ifndef CONV3D_BACKPROP_INPUT_V2_INNER_PRODUCT_TILING_H
 #define CONV3D_BACKPROP_INPUT_V2_INNER_PRODUCT_TILING_H
 
+#include <cstdint>
+
 #include <register/tilingdata_base.h>
 #include <tiling/tiling_api.h>
 #include "op_host/tiling_base.h"
@@ -31,8 +33,6 @@ using namespace Ops::NN::Optiling;
 
 constexpr uint8_t TILING_GROUP_MODE_ORIGIN = 0;
 constexpr uint8_t TILING_GROUP_MODE_ENLARGE = 1;
-
-constexpr int64_t WORKSIZE = static_cast<int64_t>(16 * 1024 * 1024);
 
 const int32_t PAD_DIM_LOW = 0;
 const int32_t PAD_DIM_UP = 255;
@@ -80,6 +80,73 @@ constexpr uint32_t MAX_K_VALUE_SPLIT_K = 32768;
 constexpr uint32_t MAX_K_VALUE_TILING_KERNEL = 8192;
 constexpr uint32_t MAX_K_VALUE_FP32_DN = 2048;
 
+enum class InnerProductOneDimMode : uint8_t { NONE, LEGACY, DENSE_FULL_K };
+
+struct InnerProductOneDimPlan {
+    uint64_t baseM = 0;
+    uint64_t baseN = 0;
+    uint64_t baseK = 0;
+    uint64_t singleCoreM = 0;
+    uint64_t coreNum = 0;
+    InnerProductOneDimMode mode = InnerProductOneDimMode::NONE;
+    uint8_t a1Pbuffer = 1;
+};
+
+struct OneDimShapeSnapshot {
+    uint32_t rank = 0U;
+    int64_t dims[5] = {};
+};
+
+struct OneDimNormalizedInput {
+    optiling::OpTypeV2 opType = optiling::OpTypeV2::kConv3DBackpropInputV2;
+    Conv3dBpInputV2RunInfo runInfo{};
+    ge::DataType xDtype = ge::DT_UNDEFINED;
+    ge::DataType filterDtype = ge::DT_UNDEFINED;
+    ge::DataType yDtype = ge::DT_UNDEFINED;
+    ge::DataType biasDtype = ge::DT_UNDEFINED;
+    ge::Format xStorageFormat = ge::FORMAT_RESERVED;
+    ge::Format filterStorageFormat = ge::FORMAT_RESERVED;
+    ge::Format yStorageFormat = ge::FORMAT_RESERVED;
+    ge::Format xOriginFormat = ge::FORMAT_RESERVED;
+    ge::Format filterOriginFormat = ge::FORMAT_RESERVED;
+    ge::Format yOriginFormat = ge::FORMAT_RESERVED;
+    OneDimShapeSnapshot xStorageShape{};
+    OneDimShapeSnapshot filterStorageShape{};
+    OneDimShapeSnapshot yStorageShape{};
+    OneDimShapeSnapshot xOriginShape{};
+    OneDimShapeSnapshot filterOriginShape{};
+    OneDimShapeSnapshot yOriginShape{};
+    uint64_t biasElements = 0U;
+    uint32_t blockElements = 0U;
+    uint32_t l0AElementBytes = 0U;
+    uint32_t l0BElementBytes = 0U;
+    uint8_t groupMode = TILING_GROUP_MODE_ORIGIN;
+    bool hasBias = false;
+};
+
+struct OneDimPlatformSnapshot {
+    NpuArch npuArch = static_cast<NpuArch>(0U);
+    uint32_t compileAicNum = 0U;
+    uint32_t aicNum = 0U;
+    uint32_t aivNum = 0U;
+    uint64_t l1Bytes = 0U;
+    uint64_t l0ABytes = 0U;
+    uint64_t l0BBytes = 0U;
+    uint64_t l0CBytes = 0U;
+    uint64_t ubBytes = 0U;
+    uint64_t btBytes = 0U;
+    uint64_t dataBlockBytes = 0U;
+    uint64_t vectorRegBytes = 0U;
+    uint64_t workspaceBytes = 0U;
+};
+
+bool TryBuildOneDimPlan(const OneDimNormalizedInput& input,
+                        const OneDimPlatformSnapshot& platform,
+                        InnerProductOneDimPlan& plan);
+
+bool ShouldDeferToOneDimWTile(const OneDimNormalizedInput& input,
+                              const OneDimPlatformSnapshot& platform);
+
 class Conv3DDXV2InnerProductTiling : public TilingBaseClass {
 public:
     explicit Conv3DDXV2InnerProductTiling(gert::TilingContext* context) : TilingBaseClass(context) { Reset(); }
@@ -91,6 +158,11 @@ public:
     }
 
 protected:
+    enum class InnerProductPath : uint8_t { NORMAL, ONE_DIM_W };
+    InnerProductPath GetSelectedInnerProductPath() const { return selectedPath_; }
+
+    bool ShouldDeferToOneDimWTile();
+
     bool IsCapable() override;
     // 1、获取平台信息比如CoreNum、UB/L1/L0C资源大小
     ge::graphStatus GetPlatformInfo() override;
@@ -185,14 +257,14 @@ protected:
     uint8_t loadB1Condition_ = 0;
     uint8_t kernelSplitMode_ = 0;
     uint8_t groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
-    int32_t coreNum_ = 1;
+    int32_t coreNum_ = 0;
     int32_t isBiasFullLoad_ = 0;
     uint32_t singleIterateDk_ = 1;
 
-    int32_t blockSize_ = 16;
-    uint32_t dtypeByteL0a_ = 2;
-    uint32_t dtypeByteL0b_ = 2;
-    uint32_t dtypeByteL0c_ = 4;
+    int32_t blockSize_ = 0;
+    uint32_t dtypeByteL0a_ = 0;
+    uint32_t dtypeByteL0b_ = 0;
+    uint32_t dtypeByteL0c_ = 0;
     const char* opName_ = "";
     optiling::OpTypeV2 opType_ = optiling::OpTypeV2::kConv3DBackpropInputV2;
     optiling::Conv3DBackpropInputArch35TilingData tilingData_ = {};
@@ -201,6 +273,18 @@ protected:
     TilingRunInfo tilingRunInfo_;
 
 private:
+    bool NormalizeOneDimSnapshots();
+    bool IsOneDimCapable();
+    ge::graphStatus DoOneDimLibApiTiling();
+    ge::graphStatus SetLegacyTiling(const InnerProductOneDimPlan& plan);
+    ge::graphStatus SetDenseFullKTiling(const InnerProductOneDimPlan& plan);
+
+    InnerProductPath selectedPath_ = InnerProductPath::NORMAL;
+    InnerProductOneDimPlan cachedOneDimPlan_{};
+    OneDimNormalizedInput oneDimInput_{};
+    OneDimPlatformSnapshot oneDimPlatform_{};
+    bool oneDimSnapshotValid_ = false;
+
     bool CheckC04Enable();
     bool CheckBasicSplitKCondition();
 

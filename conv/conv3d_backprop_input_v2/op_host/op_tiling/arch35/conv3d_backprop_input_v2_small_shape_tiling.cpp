@@ -30,6 +30,10 @@ namespace Conv {
 
 bool Conv3DDXV2SmallShapeTiling::IsCapable()
 {
+    // 1D 合同成功时让给 priority-101。
+    if (Conv3DDXV2InnerProductTiling::ShouldDeferToOneDimWTile()) {
+        return false;
+    }
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510 &&
         !IsSocVersionFuse(context_)) {
         return false;

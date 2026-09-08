@@ -31,6 +31,10 @@ namespace Conv {
 
 bool Conv3DDXV2FullLoadTiling::IsCapable()
 {
+    // 规范 1D 计划可生成时让给优先级 101。
+    if (Conv3DDXV2InnerProductTiling::ShouldDeferToOneDimWTile()) {
+        return false;
+    }
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510 &&
         !IsSocVersionFuse(context_)) {
         return false;
