@@ -77,6 +77,11 @@ struct Conv3DTransposeV2TilingTestParam {
     uint64_t tiling_key;
     std::string tiling_data;
     std::string tiling_data_in_repo;
+    ge::DataType data_dtype = ge::DT_BF16;
+    int32_t expected_enable_split_k = -1;
+    int32_t expected_base_m = -1;
+    int32_t expected_base_k = -1;
+    uint32_t platform_cube_core_num = 0;
 };
 
 const string COMPILE_INFO_STR_950 = R"({
@@ -215,6 +220,15 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
     return result;
 }
 
+template <typename T>
+static T ReadTilingDataField(const gert::TilingData* tilingData, size_t offset)
+{
+    T value{};
+    const auto* data = reinterpret_cast<const uint8_t*>(tilingData->GetData());
+    EXPECT_EQ(memcpy_s(&value, sizeof(value), data + offset, sizeof(value)), EOK);
+    return value;
+}
+
 static void TestOneParamCase(const Conv3DTransposeV2TilingTestParam& param)
 {
     std::cout << "run case " << param.case_name << std::endl;
@@ -236,6 +250,18 @@ static void TestOneParamCase(const Conv3DTransposeV2TilingTestParam& param)
 
     if (param.soc_version.compare("3510") == 0) {
         compileInfoPtr = COMPILE_INFO_STR_950;
+    }
+    if (param.platform_cube_core_num > 0) {
+        const auto replaceCoreNum = [&compileInfoPtr](const std::string& key, uint32_t oldCoreNum, uint32_t coreNum) {
+            const std::string oldValue = key + std::to_string(oldCoreNum);
+            const auto pos = compileInfoPtr.find(oldValue);
+            if (pos != std::string::npos) {
+                compileInfoPtr.replace(pos, oldValue.size(), key + std::to_string(coreNum));
+            }
+        };
+        replaceCoreNum("\"CORE_NUM\": ", 32, param.platform_cube_core_num);
+        replaceCoreNum("\"cube_core_cnt\": ", 32, param.platform_cube_core_num);
+        replaceCoreNum("\"vector_core_cnt\": ", 64, param.platform_cube_core_num * 2);
     }
     GetPlatFormInfos(compileInfoPtr.c_str(), soc_infos, aicore_spec, intrinsics);
     aicore_spec["cube_freq"] = "1800";
@@ -312,9 +338,9 @@ static void TestOneParamCase(const Conv3DTransposeV2TilingTestParam& param)
                                   {"offset", Ops::NN::AnyValue::CreateFrom<int64_t>(param.offset)},
                                   {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(param.padding)}})
                       .NodeInputTd(0, input_size_dtype_val, param.input_size_format, param.input_size_format)
-                      .NodeInputTd(1, ge::DT_BF16, param.x_ori_format, param.x_format)
-                      .NodeInputTd(2, ge::DT_BF16, param.filter_ori_format, param.filter_format)
-                      .NodeOutputTd(0, ge::DT_BF16, param.y_ori_format, param.y_format)
+                      .NodeInputTd(1, param.data_dtype, param.x_ori_format, param.x_format)
+                      .NodeInputTd(2, param.data_dtype, param.filter_ori_format, param.filter_format)
+                      .NodeOutputTd(0, param.data_dtype, param.y_ori_format, param.y_format)
                       .CompileInfo(&compile_info)
                       .Workspace(workspace)
                       .TilingData(tiling_data.get())
@@ -334,10 +360,115 @@ static void TestOneParamCase(const Conv3DTransposeV2TilingTestParam& param)
     std::cout << "transpose>>>>>>>>>>>>>>>>>>" << tiling_data_result << std::endl;
     ASSERT_EQ(*tiling_key, param.tiling_key);
     ASSERT_EQ(*block_dim, param.block_dim);
-    ASSERT_EQ(tiling_data_result, param.tiling_data);
+    if (param.expected_enable_split_k < 0) {
+        ASSERT_EQ(tiling_data_result, param.tiling_data);
+    }
+    if (param.expected_enable_split_k >= 0) {
+        // These offsets follow Conv3DBackpropInputArch35TilingData's registered ABI. Host-side getters cannot be
+        // used to deserialize an existing raw buffer because they only return the object's cached field members.
+        constexpr size_t AL0_PBUFFER_OFFSET = 32;
+        constexpr size_t BL0_PBUFFER_OFFSET = 33;
+        constexpr size_t BASE_M_OFFSET = 212;
+        constexpr size_t BASE_K_OFFSET = 216;
+        constexpr size_t BASE_N_OFFSET = 220;
+        constexpr size_t ENABLE_SPLIT_K_OFFSET = 288;
+        const auto* rawTiling = tiling_context->GetRawTilingData();
+        const uint32_t baseM = ReadTilingDataField<uint32_t>(rawTiling, BASE_M_OFFSET);
+        const uint32_t baseK = ReadTilingDataField<uint32_t>(rawTiling, BASE_K_OFFSET);
+        const uint32_t baseN = ReadTilingDataField<uint32_t>(rawTiling, BASE_N_OFFSET);
+        const uint8_t al0Pbuffer = ReadTilingDataField<uint8_t>(rawTiling, AL0_PBUFFER_OFFSET);
+        const uint8_t bl0Pbuffer = ReadTilingDataField<uint8_t>(rawTiling, BL0_PBUFFER_OFFSET);
+        const bool enableSplitK = ReadTilingDataField<bool>(rawTiling, ENABLE_SPLIT_K_OFFSET);
+        ASSERT_EQ(static_cast<int32_t>(enableSplitK), param.expected_enable_split_k);
+        if (param.expected_base_m >= 0) {
+            ASSERT_EQ(static_cast<int32_t>(baseM), param.expected_base_m);
+        }
+        if (param.expected_base_k >= 0) {
+            ASSERT_EQ(static_cast<int32_t>(baseK), param.expected_base_k);
+        }
+        const uint64_t data_type_size = ge::GetSizeByDataType(param.data_dtype);
+        ASSERT_LE(static_cast<uint64_t>(baseM) * baseK * data_type_size * al0Pbuffer,
+                  65536U);
+        ASSERT_LE(static_cast<uint64_t>(baseN) * baseK * data_type_size * bl0Pbuffer,
+                  65536U);
+    }
 }
 
 Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
+    {"conv3d_transpose_fp32_ncdhw_split_k_case54",
+     "3510",
+     "3510",
+     "int64",
+     {50, 1, 104, 4, 5},
+     {50, 482, 83, 1, 1},
+     {50, 482, 83, 1, 1},
+     {482, 1, 22, 4, 5},
+     {482, 1, 22, 4, 5},
+     {50, 1, 104, 4, 5},
+     {50, 1, 104, 4, 5},
+     ge::FORMAT_ND,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     {1, 1, 1, 1, 1},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     {0, 0, 0, 0, 0},
+     0,
+     "",
+     true,
+     true,
+     36,
+     16777218,
+     "",
+     "",
+     ge::DT_FLOAT,
+     1,
+     16,
+     320,
+     36},
+    {"conv3d_transpose_fp32_ncdhw_split_k_floor_base_k",
+     "3510",
+     "3510",
+     "int64",
+     {1, 1, 104, 4, 3},
+     {1, 480, 83, 1, 1},
+     {1, 480, 83, 1, 1},
+     {480, 1, 22, 4, 3},
+     {480, 1, 22, 4, 3},
+     {1, 1, 104, 4, 3},
+     {1, 1, 104, 4, 3},
+     ge::FORMAT_ND,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     {1, 1, 1, 1, 1},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     {0, 0, 0, 0, 0},
+     0,
+     "",
+     true,
+     true,
+     36,
+     16777218,
+     "",
+     "",
+     ge::DT_FLOAT,
+     1,
+     16,
+     480,
+     36},
     {"conv3d_transpose_1",
      "3510",
      "3510",
