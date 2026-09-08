@@ -13,7 +13,6 @@
 
 #include <cstdint>
 
-constexpr int32_t MAX_PATTERN_RANK = 2;
 constexpr int32_t REDUCTION_NONE = 0;
 constexpr int32_t REDUCTION_SUM = 1;
 constexpr int32_t REDUCTION_MEAN = 2;
@@ -24,8 +23,11 @@ constexpr uint64_t TILING_KEY_EMPTY_REDUCTION = 3;
 constexpr uint64_t TILING_KEY_REDUCE_GROUP = 4;
 constexpr uint32_t SCHEDULE_MODE_NORMAL = 0;
 constexpr uint32_t SCHEDULE_MODE_GROUP = 1;
+// [RegBase-native] 归约 cache 树缓冲预算（DAV_3510 UB 规划派生值）
 constexpr uint64_t REDUCTION_CACHE_BYTES = 16U * 1024U;
+// [RegBase-native] ReduceSum 硬件槽宽 8 元素（fp32 32B），槽偏移与 {N,8} 归约形状依赖此值
 constexpr uint32_t REDUCTION_SLOT_ELEMENTS = 8U;
+// [general] MTE 32B 突发粒度（DataCopyPad 基址对齐单位）
 constexpr uint32_t DATA_COPY_BLOCK_BYTES = 32U;
 
 struct SigmoidFocalLossTilingData {
@@ -44,34 +46,10 @@ struct SigmoidFocalLossTilingData {
     int64_t blockTail = 0;
     int64_t elewiseTile = 0;
     int64_t powerTmpBufferSize = 0;
-    int64_t ubLoopOfFormerBlock = 0;
-    int64_t ubTailOfFormerBlock = 0;
-    int64_t ubLoopOfTailBlock = 0;
-    int64_t ubTailOfTailBlock = 0;
-
-    // Reduction pattern fields.
-    int32_t axisNum = 0;
-    int64_t axisShape[MAX_PATTERN_RANK] = {0};
-    int64_t axisStride[MAX_PATTERN_RANK] = {0};
 
     // Reduction multicore split fields.
-    int64_t aLoopCntTotal = 0;
-    int64_t aSplitChunkCnt = 0;
-    int64_t aBigCoreLoopCnt = 0;
-    int64_t aSmallCoreLoopCnt = 0;
-    int32_t aBigCoreCnt = 0;
-
-    // Reduction UB split fields. Valid and padded values remain separate.
-    int32_t aSplitAxisIdx = 0;
-    int32_t rSplitAxisIdx = 0;
-    int64_t aUbFactor = 0;
-    int64_t aUbFactorAlign = 0;
     int64_t rUbFactor = 0;
     int64_t rUbFactorAlign = 0;
-    int64_t innerAProd = 0;
-    int64_t innerAProdAlign = 0;
-    int64_t innerRProd = 0;
-    int64_t innerRProdAlign = 0;
     int64_t rLoopCntTotal = 0;
 
     // Reduction UB buffer sizes in bytes.
