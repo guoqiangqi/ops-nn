@@ -143,6 +143,9 @@ __aicore__ inline void LstmMmSplitNDNDFP32<T>::ProcessInputMMHighAcc()
 
             // 3) K 方向分块流式累加：双缓冲预取 W 行块
             if (kEnd > 0) {
+                // 双缓冲同步依赖 hiaccWQue(深度=2) 的 TQue 语义：EnQue/DeQue 在 MTE2 预取与
+                // Vector 消费之间自动插入同步事件(TQueBind)；配合下方 PIPE_V(覆写槽位前)/PIPE_ALL
+                // (批间收尾) barrier 保证 MTE2 与向量计算顺序，队列深度与 barrier 均不可删减。
                 // 预取第 0 块
                 {
                     LocalTensor<float> w0 = this->hiaccWQue.template AllocTensor<float>();
@@ -257,6 +260,10 @@ __aicore__ inline void LstmMmSplitNDNDFP32<T>::ProcessHiddenMM(int64_t tIdx)
 #if DYNAMIC_RNN_HIACC_GEMM
 // 高精度隐藏 GEMM：workspace[t] += h[t-1] @ Whh 在向量单元按 Kahan 补偿累加，
 // 完成后与 input GEMM 已写入的 workspace 值单次舍入合并。
+// 注意：实验性死代码——DYNAMIC_RNN_HIACC_GEMM_HIDDEN 恒为 0 时不参与实例化，不构成对外可用能力；
+// 若将来打开该开关，须先复核 hiaccBuf 布局：本函数按连续 5*cch 元素使用 hiaccBuf(acc/corr/wl/t2/tmp)，
+// 而 InitQue 按输入 GEMM 路径的 rowBatch*(3*cch+kAl)+2*cch 分配，两段口径不一致，
+// 需按新布局重新核算，并对全量精度与性能重新验证。
 template <typename T>
 __aicore__ inline void LstmMmSplitNDNDFP32<T>::ProcessHiddenMMHighAcc(int64_t tIdx)
 {

@@ -20,6 +20,8 @@
 
 // A5(3510/5102/3003/3113) 系 fp32 路径的 cube L0C 累加噪声大，改用向量单元 Kahan 补偿累加；
 // 默认仅输入 GEMM(x@Wih) 走高精度路径（修复 502 类精度失败），隐藏 GEMM(h@Whh) 高精度曾引入回归，保持关闭。
+// 注意：DYNAMIC_RNN_HIACC_GEMM_HIDDEN 恒为 0 时为实验性死代码、不参与实例化，不可作为对外可用能力承诺；
+// 如将来打开该开关，须先按 ProcessHiddenMMHighAcc 实现处的说明复核 hiaccBuf 布局，并重新做全量精度与性能验证。
 #if defined(__NPU_ARCH__) && \
     (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 5102 || __NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113)
 #define DYNAMIC_RNN_HIACC_GEMM_INPUT 1
@@ -46,9 +48,12 @@
 #endif
 
 constexpr int64_t HIACC_MM_CHUNK = 1024; // 高精度GEMM 单次列分块大小(fp32元素)
-// 高精度输入 GEMM 向量路径的 UB 预算(字节)：行批处理(A/B/corr/x/scratch) + W 行分块双缓冲。
-// 预算内自适应收缩批处理行数 hiaccRows 与 W 分块 hiaccKB，避免撑爆 UB；仅 A5 fp32 高精度内核使用。
-constexpr int64_t HIACC_UB_BUDGET = 64 * 1024;
+// A5 fp32 高精度输入 GEMM 路径的 UB 总预算(字节)，口径为“新路径自身分配 + 同核既有向量队列占用”：
+// InitQue 中既有向量队列固定占用 qidVecIn + calcBuf + qidVecOut = 24*baseVector 字节（见 InitQue 顶部），
+// 新路径(hiaccWQue 的 W 行分块双缓冲 + hiaccBuf 的行批处理 A/B/corr/x/scratch)预算由该总额扣除
+// 24*baseVector 得出，并在此预算内自适应收缩 hiaccRows/hiaccKB，避免撑爆 UB。
+// 取值 192KB：低于 A5 实际单核 UB(253952B)，为 TPipe/框架等其他占用预留余量；仅 A5 fp32 高精度内核使用。
+constexpr int64_t HIACC_UB_BUDGET = 192 * 1024;
 constexpr int64_t HIACC_ROWS_MAX = 16; // 同一核驻留的输入行数上限((s,b) 行)
 constexpr int64_t HIACC_WBLK_MAX = 8;  // 单次预取 W 行数上限(K 方向分块)
 
@@ -229,7 +234,10 @@ public:
     AscendC::TQue<AscendC::QuePosition::VECIN, 1> qidVecIn;
     AscendC::TQue<AscendC::QuePosition::VECIN, 1> qidVecIn2;
     AscendC::TQue<AscendC::QuePosition::VECOUT, 1> qidVecOut;
-    AscendC::TQue<AscendC::QuePosition::VECIN, 2> hiaccWQue; // 高精度输入GEMM: W 行分块双缓冲
+    // 高精度输入GEMM: W 行分块双缓冲。正确性依赖 TQue 深度=2 的同步语义：EnQue/DeQue 在 MTE2
+    // (DataCopyPad 预取)与 Vector(消费)之间自动插入同步事件(TQueBind)，配合 ProcessInputMMHighAcc
+    // 中的 PIPE_V/PIPE_ALL barrier 保证覆写安全；请勿改回单缓冲或删减 barrier，否则会引入竞争。
+    AscendC::TQue<AscendC::QuePosition::VECIN, 2> hiaccWQue;
     AscendC::TBuf<AscendC::TPosition::VECCALC> calcBuf;
     AscendC::TBuf<AscendC::TPosition::VECCALC> hiaccBuf;
 
@@ -484,8 +492,10 @@ __aicore__ inline void LstmMmSplitNDNDBase<T>::InitQue()
             hiaccKAlTmp = this->calBlockSize;
         }
         this->hiaccKAl = hiaccKAlTmp;
-        // 高精度输入 GEMM 需要的 UB 总预算(fp32 元素数)：W 双缓冲 + 行批处理(A/B/corr/x) + 两行 scratch
-        const int64_t hiaccBudgetF = HIACC_UB_BUDGET / sizeof(float);
+        // 新路径可分配 UB 预算(fp32 元素数) = HIACC_UB_BUDGET 扣除本函数顶部既有向量队列占用
+        // (qidVecIn + calcBuf + qidVecOut = 24*baseVector 字节) 后换算；剩余额度用于 hiaccWQue 的
+        // W 双缓冲 + hiaccBuf 的行批处理(A/B/corr/x) + 两行 scratch，下方据此收缩 hiaccKB/hiaccRows。
+        const int64_t hiaccBudgetF = (HIACC_UB_BUDGET - 24 * this->baseVector) / sizeof(float);
         int64_t hiaccKBTmp = HIACC_WBLK_MAX;
         const int64_t hiaccKEnd = this->tiling->inputSize;
         if (hiaccKBTmp > hiaccKEnd) {
