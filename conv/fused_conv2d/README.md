@@ -1,5 +1,8 @@
 # FusedConv2d
 
+两个背靠背的卷积在片上融合：conv1 的输出留在 L1，conv2 直接从那块 L1 上 img2col，
+**中间结果不落 GM**。这就是这个算子存在的全部意义，也是它对形状范围的唯一实质约束。
+
 ## 产品支持情况
 
 | 产品 | 是否支持 |
@@ -12,119 +15,146 @@
 | <term>Atlas 推理系列产品</term> | × |
 | <term>Atlas 训练系列产品</term> | × |
 
-本算子为 **fp16 输入 → 片上量化 → int8 计算 → fp16 输出**。int8 × int8 → int32 的
-mad 形态只有 5102 的 cube 提供，且量化那一步要在同一个核里用向量单元完成
-（MC62CM12AA.ini 的 `cube_vector_combine=fuse`），故仅注册 MC62CM12AA。
-host tiling 与 kernel 头文件均对此作校验。
+**只有 5102，而且这不是移植工作量的问题，是累加器不对称。** dav-510r2 的 `mad()`
+只存在 int32 L0C 目的地这一种形态 —— 没有浮点累加器；Ascend950 的 dav-c310-cube
+恰好是镜像，只有浮点、没有 int32。同一个融合思路在两颗芯片上必然是两个算子。
+编译期（`op_kernel/arch35/*.h` 的 `#error`）和运行期（tiling 查 `NpuArch`）各有一道门禁。
 
 ## 功能说明
 
-- 算子功能：一层输入量化 + 两个背靠背的 3x3 卷积，全部在片上融合，中间结果不落 GM。
-
-  ```
-  x fp16 NCHW --量化--> int8 --conv1 3x3 s1 p1 +bias1 +relu--> mid int8（留在 L1）
-              --conv2 3x3 s2 p1 +bias2--> int32 --反量化 +relu--> y fp16 NCHW
-  ```
-
-  量化是唯一用到向量单元和 UB 的一步（GM→UB、16x16 vnchwconv 做 NCHW→NHWC、
-  乘 scale、取整成 int8、UB→L1）。**两个卷积都是纯 cube**：两个 bias 都经 BT（C2）表
-  进 L0C 当累加初值，两次 relu 都由 Fixpipe 的 `reluEn` 随路做掉，NCHW 的输出排布
-  由 Fixpipe 的 `CO2Layout::COLUMN_MAJOR` 直接写出，输出侧一条向量指令都没有。
-
-- 计算公式（$\star$ 表示 2D 卷积，$c_o$ 为输出通道）：
-
-  $$
-    q          = \text{sat}_{\text{i8}}\big(\text{rne}(\text{fp16}(x \cdot \text{scale\_x}))\big) \\
-    \text{acc}_1 = \text{bias1} + \text{filter1} \star q \\
-    \text{mid}  = \text{relu}\Big(\text{sat}_{\text{i8}}\big(\text{rne}(\text{acc}_1 \cdot \text{scale1}[c_o])\big)\Big) \\
-    \text{acc}_2 = \text{bias2} + \text{filter2} \star \text{mid} \\
-    y          = \text{relu}\big(\text{fp16}(\text{acc}_2 \cdot \text{scale2}[c_o])\big)
-  $$
-
-- 数值语义：两次累加都在 int32 上完成且不会溢出（$K \le 576$，$576 \times 127 \times 127 \ll 2^{31}$），
-  卷积内部没有舍入。全算子的舍入只有三处：
-
-  - **量化**：$x \cdot \text{scale\_x}$ 先舍到 **fp16**（`Muls<half>`），再以
-    **round-half-to-even** 取整并饱和到 [−128, 127]（`Cast<int8_t>(CAST_RINT)`）。
-    `scale_x` 是 fp32 输入，kernel 会先窄化成 half 再乘 —— 主机端算 golden 时必须
-    做同样的窄化，否则两边乘的不是同一个数。
-  - **conv1 → mid**：**VREQ8**（int32 → int8 重量化）。$\text{acc}\cdot\text{scale}$ 先舍到 fp32，
-    再 round-half-to-even 取整，最后有符号饱和。relu 由 `reluEn` 做在量化之后
-    （scale1 > 0，和先 relu 后量化逐位相同）。
-  - **conv2 → y**：**VDEQF16**（int32 → half 逐通道反量化）。$|\text{acc}_2| < 2^{24}$，
-    所以 int32 → fp32 那一步是精确的。
-
-- **relu 输出的是 −0。** Fixpipe 的 relu 是「保符号置零」：负数出来的位模式是
-  `0x8000` 而不是 `0x0000`。数值上 −0 == +0，下游不受影响，但**逐位比对必须照这个
-  建模**。这是 golden 里唯一一处照实测行为写、而不是从定义推出来的。
-
-## 参数说明
-
-| 参数名 | 输入/输出 | 描述 | 数据类型 | 数据格式 |
-| :--- | :--- | :--- | :--- | :--- |
-| x | 输入 | 特征图，`[1, Cin, Hi, Wi]`，**NCHW 字节序** | FLOAT16 | ND |
-| scale_x | 输入 | per-tensor 量化乘数，`[1]`。`q = round_half_even(fp16(x · scale_x))` | FLOAT32 | ND |
-| filter1 | 输入 | conv1 权重，`[Cin1*kh*kw, Cout1/16, 16, C0]`，即 `[64,32,3,3]` 的 **FRACTAL_Z** | INT8 | ND |
-| bias1 | 输入 | conv1 偏置，`[Cout1]`，经 BT（C2）表送入 L0C 作为累加初值 | INT32 | ND |
-| scale1 | 输入 | conv1 → mid 的 per-channel 重量化表，`[Cout1]`，已打包 | UINT64 | ND |
-| filter2 | 输入 | conv2 权重，`[Cout1/C0*kh*kw, Cout2/16, 16, C0]`，即 `[96,64,3,3]` 的 **FRACTAL_Z** | INT8 | ND |
-| bias2 | 输入 | conv2 偏置，`[Cout2]`，同样经 BT 表 | INT32 | ND |
-| scale2 | 输入 | conv2 → y 的 per-channel 反量化表，`[Cout2]`，已打包 | UINT64 | ND |
-| y | 输出 | `[1, Cout2, Ho2, Wo2]`，**NCHW 字节序** | FLOAT16 | ND |
-
-**FRACTAL_Z 不是额外的负担，是化简。** 它展平之后是
-`kf*align16(Cout)*C0 + cout*C0 + cin0`，和 kernel 装进 L0B 的 NZ 块逐字节相同，
-所以权重的 GM→L1 是一条连续拷贝，全程没有格式转换。两个 filter 的四个维度都不同
-（`[9,4,16,32]` vs `[18,6,16,32]`），互换会被 tiling 拒掉。
-
-所有张量声明为 **ND** 且 kernel 直接读裸缓冲。这不是偷懒:x / y 的字节序就是 NCHW
-（4 维 ND 行主序 == NCHW），filter 的字节序就是 FRACTAL_Z（把它的 4 个维度摊开）。
-声明成 `FORMAT_NCHW` / `FORMAT_FRACTAL_Z` 会给框架插入布局变换的机会，而 kernel
-依赖的正是这个确切排布 —— 变换一插进来就全错。
-
-x 是 NCHW（通道在外），而 img2col 要 NC1HWC0（通道在内），所以量化那一步顺带做
-NCHW→NHWC 的转置。Cin = 32 正好是 int8 的一个 C0，NHWC 就是 C1 = 1 的 NC1HWC0。
-
-### scale1 / scale2 的表项格式
-
-每个输出通道一条 uint64，由**调用方打包**传入；kernel 只把它们原样搬进 L1，既不
-计算也不修改。位域：
-
-| 位域 | 含义 |
-| :--- | :--- |
-| [31:13] | scale 的 fp32 位模式，低 13 位尾数被丢弃，即等效值 = `bitcast<float>(u32 & 0xFFFFE000)`；符号位有效 |
-| [45:37] | 有符号 9 位补码 offset，加在取整之后的整数上 |
-| [46] | 1 = 有符号饱和到 [−128, 127]；0 = 无符号饱和到 [0, 255] |
-| 其余 | 0 |
-
-上表是 **scale1**（VREQ8）的格式。**scale2** 走 VDEQF16，只用低 32 位的 fp32 位模式，
-没有 offset 也没有饱和位，高 32 位必须为 0。
-
-两点约束：bit[46] 不会从输出 dtype 推断，int8 输出（即 scale1）必须自行置 1；
-[31:13] 只有 19 位有效（1 符号 + 8 指数 + 10 尾数），主机端算出的 fp32 scale 在进
-硬件前会被截断——两种模式都是如此。
-
-## 约束说明
-
-当前版本只服务单一 shape，host tiling 会校验并拒绝其他输入：
-
-- x `[1, 32, 288, 112]` fp16 NCHW，scale_x `[1]` fp32
-- conv1 3x3 / stride 1 / pad 1，filter1 是 `[64,32,3,3]` 的 FRACTAL_Z `[9,4,16,32]`
-- mid `[1, 64, 288, 112]` int8，不落 GM
-- conv2 3x3 / stride 2 / pad 1，filter2 是 `[96,64,3,3]` 的 FRACTAL_Z `[18,6,16,32]`
-- y `[1, 96, 144, 56]` fp16 NCHW
-- bias1 int32 `[64]`、scale1 uint64 `[64]`；bias2 int32 `[96]`、scale2 uint64 `[96]`
-
-片上驻留（conv1 整块输出留在 L1）只在这一族几何下成立。几何常量集中在
-`op_kernel/arch35/fused_conv2d_geometry.h` 且彼此耦合，不可单独改动。四张 `[Cout]` 表（bias1/scale1 长 64、bias2/scale2 长 96）同样在 tiling 里校验：表短了是唯一不会
-自行暴露的 shape 错误，因为 kernel 无论如何都搬固定的 Cout·8 B。
-
-## 调用说明
-
-生成的 aclnn 接口为 `aclnnFusedConv2d`，头文件 `aclnnop/aclnn_fused_conv2d.h`：
-
-```c
-aclnnFusedConv2dGetWorkspaceSize(x, filter1, bias1, scale1, filter2, bias2, scale2, out,
-                                 &workspaceSize, &executor);
-aclnnFusedConv2d(workspace, workspaceSize, executor, stream);
 ```
+x --conv1--> int32 --量化/反量化 + 可选 ReLU--> mid（全程留在 L1）
+  --conv2--> int32 --量化/反量化 + 可选 ReLU--> y（NCHW，直接到 GM）
+```
+
+**两条通路，由 x 的 dtype 选：**
+
+| | x / filter / y | bias | 缩放由谁完成 |
+| :-- | :-- | :-- | :-- |
+| fp16 定点 | float16 | float16（可选） | `fixed_shift1/2`，累加器 = 真值 × 2^(58−S) |
+| int8 量化 | int8 | int32（可选） | `quant_scale1/2`，per-tensor 标量重量化 |
+
+两个 bias 都经 BT（C2）表在第一条 mmad 之前进 L0C，也就是加在**累加器的量纲**上，
+落在量化和 ReLU 之前 —— 正好是 conv + bias → quant → relu。两次 ReLU 由 Fixpipe 的
+`reluEn` 随路做，NCHW 的输出排布由 Fixpipe 的 `CO2Layout::COLUMN_MAJOR` 直接写出。
+
+**整个算子是纯 cube 的**：NCHW→NC1HWC0 由 MTE2 的 Dn2Nz 在 GM→L1 的路上做掉，
+一条向量指令都没有，核类型是 `KERNEL_TYPE_AIC_ONLY`。
+
+### 一个必须记牢的方向
+
+fp16 通路的定标语义是 **累加器 = 真值 × 2^(58 − S)**，S 就是属性 `fixed_shift`。
+**S 越大，定标越小** —— 和「shift 越大精度越高」的直觉正好相反。写反了不报任何错，
+只是累加器溢出、结果的符号退化成掷硬币。依据是 DEQF16 模式下 fixpipe 把 `deqScalar`
+整个丢掉、只按 shift 现搭一个指数为 127−(58−S) 的 float
+（`dav_m510/kernel_operator_fixpipe_impl.h:77 SetDeqScalarDepOnMode`）。
+
+缺省 42（即 F = 16）是厂商在 5102 上的工作点，有三处独立佐证，见
+`op_host/fused_conv2d_def.cpp` 里 `fixed_shift1` 那段注释。
+
+## 支持的形状范围
+
+形状是**运行期**的：一个二进制服务所有形状，由 tiling 现算几何。
+
+必须同时满足（不满足的 tiling 会拒绝并在 `OP_LOGE` 里说明是哪一条）：
+
+| 约束 | 说明 |
+| :-- | :-- |
+| **L1 装得下** | `fm + mid + w1 + w2 + bias` 全部常驻 L1。这是「中间结果不落 GM」的代价，也是形状范围的主约束。 |
+| `Ci % C0 == 0`，`Cout1 % C0 == 0` | C0 = 32/元素宽度，即 fp16 16、int8 32。 |
+| `Cout1 % 16 == 0`，`Cout2 % 16 == 0` | fixpipe 写 NZ 时 `nSize` 要 16 对齐。 |
+| `Cout1 <= 512`，`Cout2 <= 512` | 一个 BT 槽 512 个 entry。 |
+| **M 的 16 对齐** | conv2 的每个 M 子块要求 `rows × Wo2` 是 16 的整数倍，而 band 高度又要整除 Ho2。`Ho2 = Wo2 = 14` 这类形状无解，会被明确拒掉。conv1 侧同理（`rows × Wo1`）。 |
+| 16 位字段 | `midRows × Wo1` 和 `xRows × Wi` 都要 ≤ 65535（img2col 的 `mStartPt` / Dn2Nz 的 `nValue`）。 |
+
+在这个范围内，下面这些都随便变：batch、Ci/Cout1/Cout2、Hi/Wi（方的非方的都行）、
+kernel（1x1 / 2x2 / 3x3 / 5x5 / 7x7 / 1x3 / 3x1 / 3x5……）、两个卷积各自的 stride、
+H 和 W 各自的 pad。
+
+**怎么快速知道某个形状行不行**：harness 里的 `fc2d_geom` 直接回答，它调的就是算子
+共用的那个 `PickHb()`。
+
+## 算子原型
+
+```
+x        [N, Ci, Hi, Wi]                        float16 / int8   ND（字节序就是 NCHW）
+filter1  [Ci/C0*kh*kw, Cout1/16, 16, C0]        float16 / int8   ND（字节序就是 FRACTAL_Z）
+bias1    [Cout1]                     可选        float16 / int32
+filter2  [Cout1/C0*kh*kw, Cout2/16, 16, C0]     float16 / int8   ND
+bias2    [Cout2]                     可选        float16 / int32
+   ->
+y        [N, Cout2, Ho2, Wo2]                   float16 / int8   ND（字节序就是 NCHW）
+```
+
+所有张量声明成 `FORMAT_ND` 是**刻意的**：kernel 依赖的正是这个确切的字节排布，
+声明成 `FORMAT_NCHW` / `FORMAT_FRACTAL_Z` 会给框架插入布局变换的机会，一插就全错。
+
+属性（全部 OPTIONAL，缺省值就是这个算子上一版写死的那套，老调用方不用改）：
+
+| 属性 | 类型 | 缺省 | 说明 |
+| :-- | :-- | :-- | :-- |
+| `fixed_shift1` / `fixed_shift2` | int | 42 | fp16 定点通路的定标 S，范围 [0, 58] |
+| `relu1` / `relu2` | bool | true | 每层的 ReLU 开关 |
+| `quant_scale1` / `quant_scale2` | float | 1.0 | int8 通路的 per-tensor 重量化系数。**1.0 是不安全的缺省**：累加器量级在 1e6~1e7，用 1.0 会让输出整片贴在 ±127 上。调用方必须按自己数据的动态范围标定。 |
+| `kernel_size` | list_int | [3, 3] | [kh, kw]，两层共用 |
+| `strides` | list_int | [1, 2] | [stride1, stride2] |
+| `pads` | list_int | [1, 1] | [p1, p2]，或 [padH1, padW1, padH2, padW2]。非方核必须用长度 4 的那种。 |
+
+## 实现要点
+
+### host 和 device 只有一份几何
+
+`op_kernel/fused_conv2d_shape.h` 是**唯一**的几何出处：`DeriveWithHb()` 从形状推出
+L1 地址表、两张 M 分块表、K 切分、L0B 折几段、每个 band 的四个 pad。
+host 的 tiling 调 `PickHb()` 选 band 高度，把 `Params + hb` 下发；kernel 调**同一个**
+`DeriveWithHb()` 复原。
+
+这不是风格问题。上一版 host 和 kernel 各写一份 `HB`，改 kernel 时漏了 host 那份，
+tiling 发下「一共 8 个 chunk」而 kernel 按自己的 24 个分带 —— 每个核只算了 1/3，
+输出正好写了 1/3，上板才发现；而 tiling UT 里断言的还是错的那个 8，全绿放过。
+
+### 融合点的布局恒等式
+
+conv1 的 fixpipe 把 mid 写成 NZ，conv2 的 img2col 把它当一张平铺的 NC1HWC0 图读。
+两者是同一批字节，当且仅当 **`midReal × Wo1` 是 16 的整数倍**。共用头里的 `gran1`
+就是为这条存在的，每个 band 都会校验。
+
+### band 的 pad 都是运行期的
+
+`padB2` 不恒为 0。上一版按固定形状证明过「最后一个 band 正好贴着 conv1 输出的底边」，
+那只在 `pad2 <= (Ho1 + 2*pad2 - kh) % stride2` 时成立 —— `stride2 = 1` 就永远不成立。
+所以四个 pad 全部现算。
+
+## 验证
+
+```bash
+bash build.sh -u --ophost   --ops=fused_conv2d --soc=mc62 --ut_mode=fast -j8
+bash build.sh -u --opkernel --ops=fused_conv2d --soc=mc62 --ut_mode=fast --ut_timeout=1800 -j8
+bash build.sh          --ops=fused_conv2d --soc=mc62 -j8     # 出包（设备侧编译）
+```
+
+**两条通路在 CPU 仿真里的地位完全不同，这一点必须先说清楚：**
+
+- **int8 通路数值可验，而且是逐位可验。** `s8×s8→s32` 的 mad 和 `int32→int8` 的
+  fixpipe(REQ8) 在 CANN 的 CPU 模型里都有实现，整条链能跑完并和 golden 逐字节比。
+  `int8_all_shapes_bitexact` 在 28 个泛化形状上做这件事。
+- **fp16 通路数值验不了。** f162s32 在这个 CANN 里根本没有 CPU 模型 —— 翻遍所有
+  `libcpudebug.so`，int32 目的的 mad 只配 int8 源。符号能链上（stubreg 里有同名追踪桩），
+  但注册表槽为空时**静默跳过**。所以 `MMAD` 在仿真下遇到 half 操作数时显式跳过并计数，
+  而不是假装算。`fp16_all_shapes_plumbing` 因此只验「输出一个都不漏写」。
+  **fp16 的数值必须上板验**（harness 的 `fc2d.py`）。
+
+两条通路共用同一套搬运、同一张 L1 地址表、同一个分带，只有 C0 和 fixpipe 的量化模式
+不同。所以 int8 逐位相等 = 这些形状的**寻址**被验过了；fp16 再跑一遍覆盖的是另一套
+strip 划分下的地址。
+
+| 测试 | 覆盖 |
+| :-- | :-- |
+| `int8_all_shapes_bitexact` | 28 个形状，整条链逐位相等 |
+| `fp16_all_shapes_plumbing` | 同样 28 个形状，输出无漏写 |
+| `real_entry_abi` | 走出包用的那个入口，钉住 tiling 结构体的解包代码 |
+| `geometry_is_single_sourced` | host 和 device 推出来的几何逐字段相等，逐 band 校验覆盖/对齐 |
+| `FusedConv2dMovement.*` | 8 个搬运探针（Dn2Nz / img2col K 序 / 权重路径 / fixpipe / L0C→GM / mmad 参数 / int8 语义 / REQ8） |
+| `FusedConv2dTiling.*` | 13 个：28 形状 × 2 dtype 全部接受且几何一致，外加 9 类拒绝 |
+
+形状清单在 `tests/ut/op_kernel/fused_conv2d_cases.h`，kernel UT 和 tiling UT 共用同一份。
