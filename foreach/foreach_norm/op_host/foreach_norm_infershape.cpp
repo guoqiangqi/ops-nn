@@ -29,10 +29,13 @@ static ge::graphStatus InferShape4ForeachNorm(gert::InferShapeContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    std::string errMsg = optiling::ConcatString("num of dynamic input0 ", inputInfo->GetInstanceNum(),
-                                                "not equal num of dynamic output0 ", outputNum);
-    OP_CHECK_IF(inputInfo->GetInstanceNum() != outputNum, OP_LOGE(context->GetNodeName(), "%s", errMsg.c_str()),
-                return ge::GRAPH_FAILED);
+    if (inputInfo->GetInstanceNum() != outputNum) {
+        OP_LOGE_FOR_INVALID_TENSORNUMS_WITH_REASON(
+            context->GetNodeName(), "x and y",
+            (std::to_string(inputInfo->GetInstanceNum()) + " and " + std::to_string(outputNum)).c_str(),
+            "The tensor nums of dynamic input x and output y must be the same");
+        return ge::GRAPH_FAILED;
+    }
 
     for (uint32_t i = 0; i < inputInfo->GetInstanceNum(); i++) {
         auto xShape = context->GetDynamicInputShape(0, i);
@@ -54,10 +57,13 @@ static ge::graphStatus InferDataType4ForeachNorm(gert::InferDataTypeContext* con
         return ge::GRAPH_FAILED;
     }
 
-    std::string errMsg = optiling::ConcatString("num of dynamic input0 ", inputInfo->GetInstanceNum(),
-                                                "not equal num of dynamic output0 ", outputNum);
-    OP_CHECK_IF(inputInfo->GetInstanceNum() != outputNum, OP_LOGE(context->GetNodeName(), "%s", errMsg.c_str()),
-                return ge::GRAPH_FAILED);
+    if (inputInfo->GetInstanceNum() != outputNum) {
+        OP_LOGE_FOR_INVALID_TENSORNUMS_WITH_REASON(
+            context->GetNodeName(), "x and y",
+            (std::to_string(inputInfo->GetInstanceNum()) + " and " + std::to_string(outputNum)).c_str(),
+            "The tensor nums of dynamic input x and output y must be the same");
+        return ge::GRAPH_FAILED;
+    }
 
     for (uint32_t i = 0; i < inputInfo->GetInstanceNum(); i++) {
         auto xDtype = context->GetDynamicInputDataType(0, i);

@@ -15,6 +15,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "simt_api/asc_simt.h"
 #include "foreach_lerp_list_tiling_data.h"
 #include "foreach_lerp_list_tiling_key.h"
 
@@ -78,10 +79,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachL
     __gm__ T* x2Ptr = SimtGetTensorAddr<T>(x2List, tensorId);
     __gm__ T* weightPtr = SimtGetTensorAddr<T>(weightList, tensorId);
     __gm__ T* yPtr = SimtGetTensorAddr<T>(yList, tensorId);
-    for (IDX_T localIdx = static_cast<IDX_T>(AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
-                                             AscendC::Simt::GetThreadIdx());
-         localIdx < elementCount;
-         localIdx += static_cast<IDX_T>(AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum())) {
+    for (IDX_T localIdx = static_cast<IDX_T>(blockIdx.x * blockDim.x + threadIdx.x); localIdx < elementCount;
+         localIdx += static_cast<IDX_T>(blockDim.x * gridDim.x)) {
         CalcT x1Val = static_cast<CalcT>(x1Ptr[localIdx]);
         CalcT x2Val = static_cast<CalcT>(x2Ptr[localIdx]);
         CalcT weightVal = static_cast<CalcT>(weightPtr[localIdx]);
@@ -105,12 +104,11 @@ __aicore__ inline void Process(GM_ADDR x1, GM_ADDR x2, GM_ADDR weight, GM_ADDR y
             continue;
         }
         if (elementCount <= static_cast<int64_t>(INT32_MAX)) {
-            AscendC::Simt::VF_CALL<OpForeachLerpListSimtKernel<T, int32_t>>(AscendC::Simt::Dim3(THREAD_NUM_VF<int32_t>),
-                                                                            static_cast<int32_t>(elementCount),
-                                                                            tensorId, x1, x2, weight, y);
+            asc_vf_call<OpForeachLerpListSimtKernel<T, int32_t>>(
+                dim3(THREAD_NUM_VF<int32_t>), static_cast<int32_t>(elementCount), tensorId, x1, x2, weight, y);
         } else {
-            AscendC::Simt::VF_CALL<OpForeachLerpListSimtKernel<T, int64_t>>(AscendC::Simt::Dim3(THREAD_NUM_VF<int64_t>),
-                                                                            elementCount, tensorId, x1, x2, weight, y);
+            asc_vf_call<OpForeachLerpListSimtKernel<T, int64_t>>(dim3(THREAD_NUM_VF<int64_t>), elementCount, tensorId,
+                                                                 x1, x2, weight, y);
         }
     }
 }

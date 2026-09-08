@@ -18,6 +18,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "simt_api/asc_simt.h"
 #include "foreach_erf_tiling_data.h"
 #include "foreach_erf_tiling_key.h"
 
@@ -140,9 +141,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachErfSimt(int
 {
     __gm__ T* xData = SimtGetTensorAddr<T>(xList, tensorId);
     __gm__ T* yData = SimtGetTensorAddr<T>(yList, tensorId);
-    uint64_t tid = static_cast<uint64_t>(AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
-                                         AscendC::Simt::GetThreadIdx());
-    uint64_t stride = static_cast<uint64_t>(AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum());
+    uint64_t tid = static_cast<uint64_t>(blockIdx.x * blockDim.x + threadIdx.x);
+    uint64_t stride = static_cast<uint64_t>(blockDim.x * gridDim.x);
     for (uint64_t idx = tid; idx < static_cast<uint64_t>(count); idx += stride) {
         T xVal = xData[idx];
         T yVal = ComputeErf<T>(xVal);
@@ -161,7 +161,7 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR y, const ForeachErfTilingData*
         if (count <= 0) {
             continue;
         }
-        AscendC::Simt::VF_CALL<OpForeachErfSimt<T>>(AscendC::Simt::Dim3(THREAD_NUM), tensorId, count, x, y);
+        asc_vf_call<OpForeachErfSimt<T>>(dim3(THREAD_NUM), tensorId, count, x, y);
     }
 }
 

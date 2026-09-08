@@ -20,6 +20,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "simt_api/asc_simt.h"
 #include "simt_api/math_functions.h"
 #include "foreach_maximum_scalar_tiling_data.h"
 #include "foreach_maximum_scalar_tiling_key.h"
@@ -99,9 +100,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachMaximumScal
     using C = typename ComputeType<T>::type;
     __gm__ T* xData = SimtGetTensorAddr<T>(xList, tensorId);
     __gm__ T* yData = SimtGetTensorAddr<T>(yList, tensorId);
-    uint64_t tid = static_cast<uint64_t>(AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
-                                         AscendC::Simt::GetThreadIdx());
-    uint64_t stride = static_cast<uint64_t>(AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum());
+    uint64_t tid = static_cast<uint64_t>(blockIdx.x * blockDim.x + threadIdx.x);
+    uint64_t stride = static_cast<uint64_t>(blockDim.x * gridDim.x);
     for (uint64_t idx = tid; idx < static_cast<uint64_t>(count); idx += stride) {
         C xVal = static_cast<C>(xData[idx]);
         C sVal = static_cast<C>(scalarVal);
@@ -123,8 +123,7 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR scalar, GM_ADDR y, const Forea
         if (count <= 0) {
             continue;
         }
-        AscendC::Simt::VF_CALL<OpForeachMaximumScalarSimt<T, S>>(AscendC::Simt::Dim3(THREAD_NUM), tensorId, count, x, y,
-                                                                 scalarVal);
+        asc_vf_call<OpForeachMaximumScalarSimt<T, S>>(dim3(THREAD_NUM), tensorId, count, x, y, scalarVal);
     }
 }
 

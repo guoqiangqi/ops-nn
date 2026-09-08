@@ -25,6 +25,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "simt_api/asc_simt.h"
 #include "simt_api/math_functions.h"
 #include "simt_api/asc_fp16.h"
 #include "simt_api/asc_bf16.h"
@@ -261,8 +262,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ForeachPowListSimtKe
                                                                                      GM_ADDR x1List, GM_ADDR x2List,
                                                                                      GM_ADDR yList)
 {
-    uint64_t tid = static_cast<uint64_t>(AscendC::Simt::GetThreadIdx());
-    uint64_t stride = static_cast<uint64_t>(AscendC::Simt::GetThreadNum());
+    uint64_t tid = static_cast<uint64_t>(threadIdx.x);
+    uint64_t stride = static_cast<uint64_t>(blockDim.x);
 
     __gm__ T* x1 = SimtGetTensorAddr<T>(x1List, tensorId);
     __gm__ T* x2 = SimtGetTensorAddr<T>(x2List, tensorId);
@@ -290,9 +291,8 @@ __aicore__ inline void Process(GM_ADDR x1, GM_ADDR x2, GM_ADDR y, GM_ADDR worksp
         int64_t overlapStart = (tensorStart > coreStart) ? tensorStart : coreStart;
         int64_t overlapEnd = (tensorEnd < coreEnd) ? tensorEnd : coreEnd;
         if (overlapStart < overlapEnd) {
-            AscendC::Simt::VF_CALL<ForeachPowListSimtKernel<T>>(AscendC::Simt::Dim3(THREAD_NUM),
-                                                                overlapStart - tensorStart, overlapEnd - tensorStart,
-                                                                tensorId, x1, x2, y);
+            asc_vf_call<ForeachPowListSimtKernel<T>>(dim3(THREAD_NUM), overlapStart - tensorStart,
+                                                     overlapEnd - tensorStart, tensorId, x1, x2, y);
         }
         tensorStart = tensorEnd;
     }
