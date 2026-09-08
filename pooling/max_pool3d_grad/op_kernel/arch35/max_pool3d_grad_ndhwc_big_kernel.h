@@ -248,7 +248,10 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                                        cAlignedC * sizeof(T);
         isWholeTileResident_ = (tilingData_.base.inputBufferSize == wholeTileBytes) ? 1 : 0;
     }
-    int64_t forwardBufNum = isWholeTileResident_ ? 1 : BUFFER_NUM;
+    // P0-25: 驻留路径也必须双缓冲——单缓冲跨 n 复用同一 slot 时，下一轮 MTE 拷贝与
+    // 在途 VEC 扫描赛跑（PipeBarrier<PIPE_ALL> 实测不兜 VEC 读完成，N>1 每 n 换位
+    // 指纹：首 n 全对、后续 n tile 前部 argmax 错）。双缓冲轮换是 baseline 已验证语义。
+    int64_t forwardBufNum = BUFFER_NUM;
     int64_t mergeFloats = cDim_ > MERGE_BUF_MIN_FLOATS ? cDim_ : MERGE_BUF_MIN_FLOATS;
     // forward 阶段实际占用 = 输入缓冲 + merge 缓冲（两者都从池里分，须计入池容量）
     int64_t forwardSize = tilingData_.base.inputBufferSize * forwardBufNum + mergeFloats * sizeof(float);
@@ -389,8 +392,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::InitForwardStageBuffers()
 {
-    forwardBufPool_.InitBuffer(inputQue_, isWholeTileResident_ ? 1 : BUFFER_NUM,
-                               static_cast<uint32_t>(tilingData_.base.inputBufferSize));
+    forwardBufPool_.InitBuffer(inputQue_, BUFFER_NUM, static_cast<uint32_t>(tilingData_.base.inputBufferSize));
     int64_t mergeFloats = cDim_ > MERGE_BUF_MIN_FLOATS ? cDim_ : MERGE_BUF_MIN_FLOATS;
     forwardBufPool_.InitBuffer(maxValBufBigKernel_, static_cast<uint32_t>(mergeFloats * sizeof(float)));
 }
