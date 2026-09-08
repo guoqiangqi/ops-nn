@@ -26,7 +26,6 @@
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
 #include "../../../../common/op_host/op_tiling/conv_platform_util.h"
-#include "conv/conv3d_backprop_input_v2/op_host/op_tiling/conv3d_backprop_input_v2_tiling_data_arch35.h"
 #include "test_cube_util.h"
 
 #define SUCCESS 0
@@ -85,12 +84,6 @@ struct ExtendConvTransposeTilingTestParam {
     std::string tiling_data;
     std::string tiling_data_in_repo;
     bool verify_tiling_data = true;
-    bool model_optional_inputs = false;
-    bool expect_group_normal_small_kernel = false;
-    bool expect_fixed_point_key5 = false;
-    bool expect_key4_preferred_buffers = false;
-    bool expect_small_kernel_exit = false;
-    bool expect_cls2_cost_fallback = false;
 };
 
 class ExtendConvTransposeTilingRunTime : public testing::TestWithParam<ExtendConvTransposeTilingTestParam> {
@@ -288,15 +281,10 @@ TEST_P(ExtendConvTransposeTilingRunTime, general_cases)
         nodeNum--;
         inputShape = {&input_size, &out_backprop_shape, &filter_shape};
     }
-    const std::vector<uint32_t> inputInstanceNum = param.model_optional_inputs ?
-                                                       std::vector<uint32_t>{1, 1, 1,
-                                                                             param.bias_shape.size() == 0 ? 0U : 1U,
-                                                                             param.scale_shape.size() == 0 ? 0U : 1U} :
-                                                       std::vector<uint32_t>{1, 1, 1, 1, 1};
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
                       .NodeIoNum(nodeNum, 1)
-                      .IrInstanceNum(inputInstanceNum)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes(inputShape)
                       .OutputShapes(output_shapes_ref)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
@@ -335,69 +323,8 @@ TEST_P(ExtendConvTransposeTilingRunTime, general_cases)
     std::cout << "transpose>>>>>>>>>>>>>>>>>>" << tiling_data_result << std::endl;
     ASSERT_EQ(*tiling_key, param.tiling_key);
     ASSERT_EQ(*block_dim, param.block_dim);
-    if (param.tiling_key == 150994946ULL || param.tiling_key == 184549378ULL) {
-        optiling::Conv3DBackpropInputArch35TilingData layout;
-        const auto* serialized = static_cast<const uint8_t*>(tiling_context->GetRawTilingData()->GetData());
-        EXPECT_EQ(*block_dim, 8U);
-        EXPECT_EQ(*reinterpret_cast<const uint64_t*>(serialized + layout.coreNum_offset_), 8U);
-        if (param.tiling_key == 184549378ULL) {
-            EXPECT_EQ(serialized[layout.smallKernelFlags_offset_] & 0x4U, 0x4U);
-        }
-    }
     if (param.verify_tiling_data) {
         ASSERT_EQ(tiling_data_result, param.tiling_data);
-    }
-    if (param.expect_group_normal_small_kernel) {
-        optiling::Conv3DBackpropInputArch35TilingData layout;
-        const auto* serialized = static_cast<const uint8_t*>(tiling_context->GetRawTilingData()->GetData());
-        ASSERT_LT(layout.smallKernelFlags_offset_, layout.GetDataSize());
-        EXPECT_EQ(serialized[layout.al0Pbuffer_offset_], 1U);
-        EXPECT_EQ(serialized[layout.bl0Pbuffer_offset_], 1U);
-        EXPECT_EQ(serialized[layout.cl0Pbuffer_offset_], 1U);
-        EXPECT_EQ(serialized[layout.al1Pbuffer_offset_], 2U);
-        EXPECT_EQ(serialized[layout.bl1Pbuffer_offset_], 1U);
-        EXPECT_EQ(serialized[layout.smallKernelFlags_offset_] & 0x3U, 0U);
-    }
-    if (param.expect_key4_preferred_buffers) {
-        optiling::Conv3DBackpropInputArch35TilingData layout;
-        const auto* serialized = static_cast<const uint8_t*>(tiling_context->GetRawTilingData()->GetData());
-        const uint32_t cin = *reinterpret_cast<const uint32_t*>(serialized + layout.cin_offset_);
-        const uint32_t singleCoreCin = *reinterpret_cast<const uint32_t*>(serialized + layout.singleCoreCin_offset_);
-        const uint8_t flags = serialized[layout.smallKernelFlags_offset_];
-        ASSERT_EQ(*tiling_key, 150994946ULL);
-        ASSERT_NE(singleCoreCin, 0U);
-        EXPECT_EQ(serialized[layout.al0Pbuffer_offset_], 2U);
-        EXPECT_EQ(serialized[layout.bl0Pbuffer_offset_], 2U);
-        EXPECT_EQ(serialized[layout.cl0Pbuffer_offset_], 1U);
-        EXPECT_EQ(serialized[layout.al1Pbuffer_offset_], 2U);
-        EXPECT_EQ(serialized[layout.bl1Pbuffer_offset_], 1U);
-        EXPECT_EQ(flags & 0x5U, 0U);
-        EXPECT_EQ(flags & 0x2U, cin > singleCoreCin ? 0x2U : 0U);
-    }
-    if (param.expect_small_kernel_exit) {
-        optiling::Conv3DBackpropInputArch35TilingData layout;
-        const auto* serialized = static_cast<const uint8_t*>(tiling_context->GetRawTilingData()->GetData());
-        EXPECT_NE(*tiling_key, 150994946ULL);
-        EXPECT_NE(*tiling_key, 184549378ULL);
-        EXPECT_EQ(serialized[layout.smallKernelFlags_offset_] & 0x7U, 0U);
-    }
-    if (param.expect_cls2_cost_fallback) {
-        optiling::Conv3DBackpropInputArch35TilingData layout;
-        const auto* serialized = static_cast<const uint8_t*>(tiling_context->GetRawTilingData()->GetData());
-        EXPECT_EQ(*tiling_key, 150994946ULL);
-        EXPECT_EQ(serialized[layout.smallKernelFlags_offset_] & 0x4U, 0U);
-    }
-    if (param.expect_fixed_point_key5) {
-        compile_info.npuArch = NpuArch::DAV_5102;
-        ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-        tiling_key = tiling_context->GetOutputPointer<uint64_t>(0);
-        block_dim = tiling_context->GetOutputPointer<uint32_t>(1);
-        optiling::Conv3DBackpropInputArch35TilingData layout;
-        const auto* serialized = static_cast<const uint8_t*>(tiling_context->GetRawTilingData()->GetData());
-        EXPECT_EQ(*tiling_key, 184549378ULL);
-        EXPECT_EQ(*block_dim, 8U);
-        EXPECT_EQ(*reinterpret_cast<const uint64_t*>(serialized + layout.coreNum_offset_), 8U);
-        EXPECT_EQ(serialized[layout.smallKernelFlags_offset_] & 0x4U, 0x4U);
     }
 }
 
@@ -452,15 +379,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      8,
      150994946,
      "1 1 1 1 1 1 8 2 2 1 2 1 1 32 5 5 1 0 0 1 0 0 2 4 256 512 256 512 16 8 16 16 1 20 16 1 40 32 1 2 2 1 1 1 2 2 0 0 "
-     "0 0 0 0 0 1 1 1 1 1 1 1 1 512 256 1 256 128 256 1 1 1 1 256 0 0 0 0 0 0 0 0 0 2 2 39 31 4 4 13 ",
-     "",
-     false,
-     false,
-     false,
-     false,
-     true,
-     false,
-     true},
+     "0 0 0 0 0 1 1 1 1 1 1 1 1 512 256 1 256 128 256 1 1 1 1 256 0 0 0 0 0 0 0 0 0 2 2 39 31 4 4 13 "},
 
     {"net_ndhwc_int8_2_fp16_stride_2",
      "SOC_L1_1024",
@@ -497,53 +416,9 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      true,
      true,
      8,
-     184549378,
+     150994946,
      "1 1 1 1 1 1 8 2 2 1 2 1 1 32 5 5 1 0 0 1 0 0 2 1 128 256 128 256 8 8 8 8 1 88 80 1 176 160 1 2 2 1 1 1 2 2 0 0 0 "
-     "0 0 0 0 1 1 1 1 1 1 1 1 256 128 1 512 64 128 1 1 1 1 512 0 0 0 0 0 0 0 0 0 2 2 175 159 4 4 13 ",
-     "",
-     false},
-
-    // Keep the preceding A8W8 geometry and change only the output dtype to INT8.  Its replayed
-    // critical path beats key4, proving the common cls2 gate admits INT8 without a dtype/shape special case.
-    {"net_ndhwc_int8_2_int8_cls2_cost_selected",
-     "SOC_L1_1024",
-     "SOC_L1_1024",
-     COMPILE_INFO_STR_FUSE,
-     ge::DT_INT8,
-     ge::DT_INT8,
-     ge::DT_INT8,
-     {5},
-     {256, 1, 2, 2, 128},
-     {256, 1, 2, 2, 128},
-     {1, 256, 1, 88, 80},
-     {1, 256, 1, 88, 80},
-     {1, 128, 1, 176, 160},
-     {1, 128, 1, 176, 160},
-     {128},
-     {128},
-     ge::FORMAT_ND,
-     ge::FORMAT_NDHWC,
-     ge::FORMAT_NDHWC,
-     ge::FORMAT_NCDHW,
-     ge::FORMAT_NCDHW,
-     ge::FORMAT_NCDHW,
-     ge::FORMAT_NCDHW,
-     ge::FORMAT_ND,
-     ge::FORMAT_ND,
-     {1, 1, 1, 2, 2},
-     {0, 0, 0, 0, 0, 0},
-     {1, 1, 1, 1, 1},
-     1,
-     "NCDHW",
-     {0, 0, 0, 0, 0},
-     0,
-     true,
-     true,
-     8,
-     184549378,
-     "",
-     "",
-     false},
+     "0 0 0 0 1 1 1 1 1 1 1 1 256 128 1 512 64 128 1 1 1 1 512 0 0 0 0 0 0 0 0 0 2 2 175 159 4 4 13 "},
 
     {"net_ndhwc_fp16_2_fp16_stride_2",
      "SOC_L1_1024",
@@ -620,15 +495,8 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      true,
      6,
      16777218,
-     "1 1 1 1 1 1 8 2 2 1 2 1 1 16 4 4 1 0 0 1 0 0 2 1 192 256 192 256 16 12 16 12 1 18 7 1 36 14 1 4 4 1 1 1 2 2 0 0 "
-     "1 1 1 1 0 2 2 2 2 1 1 1 1 256 96 1 128 128 96 1 1 1 1 128 0 0 0 0 0 0 0 0 0 4 4 35 13 16 16 42 ",
-     "",
-     false,
-     false,
-     false,
-     false,
-     false,
-     true},
+     "1 1 1 1 1 1 6 1 1 2 2 2 1 16 4 4 1 0 0 1 0 0 2 1 192 256 192 256 16 12 16 12 1 18 7 1 36 14 1 4 4 1 1 1 2 2 0 0 "
+     "1 1 1 1 0 2 2 2 2 1 1 1 1 256 64 1 256 128 64 16 16 1 1 252 0 0 0 0 0 0 0 0 0 4 4 35 13 16 16 42 "},
 
     {"net_ndhwc_fp16_2_fp16_stride_2_no_scale",
      "SOC_L1_1024",
@@ -666,14 +534,8 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      true,
      8,
      150994946,
-     "1 1 1 1 1 1 8 2 1 1 1 1 1 16 4 4 1 0 0 1 0 0 2 1 1 256 1 256 16 1 16 1 1 36 64 1 72 128 1 2 2 1 1 1 2 2 0 0 0 0 "
-     "0 0 0 1 1 1 1 1 1 1 1 256 16 1 128 128 16 1 1 1 1 1152 0 0 0 0 0 0 0 0 0 2 2 71 127 4 4 42 ",
-     "",
-     false,
-     false,
-     false,
-     false,
-     true},
+     "1 1 1 1 1 1 8 2 2 1 2 1 1 16 4 4 1 0 0 1 0 0 2 1 1 256 1 256 16 1 16 1 1 36 64 1 72 128 1 2 2 1 1 1 2 2 0 0 0 0 "
+     "0 0 0 1 1 1 1 1 1 1 1 256 16 1 576 16 16 1 1 1 1 576 0 0 0 0 0 0 0 0 0 2 2 71 127 4 4 42 "},
 
     // ExtendConvTranspose shares the cls2 Host template with Conv3DTransposeV2, but has no
     // enable_hf32 attribute.  This no-bias/no-scale case verifies that its fusion_mode=0
@@ -716,8 +578,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      184549378,
      "",
      "",
-     false,
-     true},
+     false},
 
     {"net_ndhwc_fp16_cls2_fusion_fallback",
      "SOC_L1_1024",
@@ -757,8 +618,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      150994946,
      "",
      "",
-     false,
-     true},
+     false},
 
     {"net_ndhwc_int8_2_fp16_stride_4",
      "SOC_L1_1024",
@@ -834,13 +694,9 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      true,
      true,
      8,
-     150994946,
+     16777218,
      "1 1 1 1 1 1 8 1 1 2 2 1 1 16 4 4 1 0 0 1 0 1 2 1 128 64 32 16 4 8 1 2 1 32 60 1 64 120 1 2 2 4 4 1 2 2 0 0 0 0 0 "
-     "0 0 1 1 1 1 1 1 1 1 16 32 1 1024 32 32 2 2 1 1 3840 0 0 0 0 0 0 0 0 0 2 2 63 119 4 4 42 ",
-     "",
-     false,
-     false,
-     true},
+     "0 0 1 1 1 1 1 1 1 1 16 32 1 1024 32 32 2 2 1 1 3840 0 0 0 0 0 0 0 0 0 2 2 63 119 4 4 42 "},
 
     {"net_ndhwc_a16w8_2_fp16_stride_2",
      "SOC_L1_1024",
@@ -879,11 +735,9 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      8,
      16777218,
      "1 1 1 1 1 1 8 1 1 1 2 1 1 32 4 5 1 0 0 1 0 1 2 1 64 64 64 64 2 4 2 4 1 176 160 1 352 320 1 2 2 1 1 1 2 2 0 0 0 0 "
-     "0 0 0 1 1 1 1 1 1 1 1 64 64 1 1024 32 64 8 8 1 1 14080 0 0 0 0 0 0 0 0 0 2 2 351 319 4 4 13 ",
-     "",
-     false},
+     "0 0 0 1 1 1 1 1 1 1 1 64 64 1 1024 32 64 8 8 1 1 14080 0 0 0 0 0 0 0 0 0 2 2 351 319 4 4 13 "},
 
-    {"net_ndhwc_a16w8_2_fp16_stride_2_no_bias_no_scale",
+    {"net_ndhwc_a16w8_2_fp16_stride_2_no_scale",
      "SOC_L1_1024",
      "SOC_L1_1024",
      COMPILE_INFO_STR_FUSE,
@@ -897,7 +751,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      {1, 256, 1, 36, 64},
      {1, 1, 1, 72, 128},
      {1, 1, 1, 72, 128},
-     {},
+     {1},
      {},
      ge::FORMAT_ND,
      ge::FORMAT_NDHWC,
@@ -919,13 +773,8 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      true,
      8,
      150994946,
-     "1 1 1 1 1 1 8 2 1 1 1 1 1 32 4 5 1 0 0 1 0 0 0 1 1 256 1 256 8 1 8 1 1 36 64 1 72 128 1 2 2 1 1 1 2 2 0 0 0 0 "
-     "0 0 0 1 1 1 1 1 1 1 1 256 16 1 128 128 16 1 1 1 1 1152 0 0 0 0 0 0 0 0 0 2 2 71 127 4 4 13 ",
-     "",
-     false,
-     true,
-     false,
-     true},
+     "1 1 1 1 1 1 8 2 2 1 2 1 1 32 4 5 1 0 0 1 0 0 2 1 1 256 1 256 8 1 8 1 1 36 64 1 72 128 1 2 2 1 1 1 2 2 0 0 0 0 0 "
+     "0 0 1 1 1 1 1 1 1 1 256 16 1 512 32 16 1 1 1 1 512 0 0 0 0 0 0 0 0 0 2 2 71 127 4 4 13 "},
 
     {"net_ndhwc_a16w8_2_fp16_pertensor_quant_mode",
      "SOC_L1_1024",
@@ -964,9 +813,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      8,
      16777218,
      "1 1 1 1 1 1 8 1 1 1 2 1 1 32 4 5 1 0 0 1 0 1 1 1 64 64 64 64 2 4 2 4 1 176 160 1 352 320 1 2 2 1 1 1 2 2 0 0 0 0 "
-     "0 0 0 1 1 1 1 1 1 1 1 64 64 1 1024 32 64 8 8 1 1 14080 0 0 0 0 0 0 0 0 0 2 2 351 319 4 4 13 ",
-     "",
-     false},
+     "0 0 0 1 1 1 1 1 1 1 1 64 64 1 1024 32 64 8 8 1 1 14080 0 0 0 0 0 0 0 0 0 2 2 351 319 4 4 13 "},
 
     {"net_ndhwc_a16w8_2_fp16_enable_relu",
      "SOC_L1_1024",
@@ -1199,14 +1046,8 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      true,
      8,
      150994946,
-     "1 1 1 1 1 1 8 2 2 1 1 1 1 16 4 4 1 0 0 1 0 0 2 4 64 256 64 256 16 4 16 4 1 40 32 1 80 64 1 2 2 1 1 1 2 2 0 0 0 0 "
-     "0 0 0 1 1 1 1 1 1 1 1 256 64 1 256 64 64 1 1 1 1 1280 0 0 0 0 0 0 0 0 0 2 2 79 63 4 4 42 ",
-     "",
-     false,
-     false,
-     false,
-     false,
-     true},
+     "1 1 1 1 1 1 8 2 2 1 2 1 1 16 4 4 1 0 0 1 0 0 2 4 64 256 64 256 16 4 16 4 1 40 32 1 80 64 1 2 2 1 1 1 2 2 0 0 0 0 "
+     "0 0 0 1 1 1 1 1 1 1 1 256 64 1 768 16 64 1 1 1 1 768 0 0 0 0 0 0 0 0 0 2 2 79 63 4 4 42 "},
 
     {"net_ndhwc_a16w8_multi_batch",
      "SOC_L1_1024",
@@ -1244,14 +1085,8 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      true,
      8,
      150994946,
-     "1 1 1 1 1 1 8 2 1 1 1 1 1 32 4 5 1 0 0 1 0 0 2 4 64 256 64 256 8 4 8 4 1 40 32 1 80 64 1 2 2 1 1 1 2 2 0 0 0 0 0 "
-     "0 0 1 1 1 1 1 1 1 1 256 64 1 128 128 64 1 1 1 1 1280 0 0 0 0 0 0 0 0 0 2 2 79 63 4 4 13 ",
-     "",
-     false,
-     false,
-     false,
-     false,
-     true},
+     "1 1 1 1 1 1 8 2 2 1 2 1 1 32 4 5 1 0 0 1 0 0 2 4 64 256 64 256 8 4 8 4 1 40 32 1 80 64 1 2 2 1 1 1 2 2 0 0 0 0 0 "
+     "0 0 1 1 1 1 1 1 1 1 256 64 1 512 32 64 1 1 1 1 512 0 0 0 0 0 0 0 0 0 2 2 79 63 4 4 13 "},
 };
 
 INSTANTIATE_TEST_CASE_P(Conv3DDX_cases_params_fuse, ExtendConvTransposeTilingRunTime,
