@@ -293,12 +293,33 @@ __aicore__ inline void VFWelfordParallelUpdateCommon(__ubuf__ X1_TYPE* x1Local, 
   3.2 welford整块大于等于二分累加整块，那么welford整块处理逻辑就需要体现在二分累加整尾块折叠逻辑中
 */
 
+// Recover the rounding residual of the reciprocal multiplication before computing delta.
+__aicore__ inline void CorrectWelfordMean(RegTensor<float>& mean, float correction, float divisor, MaskReg& mask)
+{
+    RegTensor<float> quotient;
+    RegTensor<float> negativeDivisor;
+    RegTensor<float> reciprocal;
+    RegTensor<float> quotientAbs;
+    RegTensor<float> correctedMean;
+    MaskReg quotientIsInf;
+    constexpr float positiveInfinity = 3.40282366920938E+38;
+    Muls(quotient, mean, correction, mask);
+    Duplicate(negativeDivisor, -divisor, mask);
+    Duplicate(reciprocal, correction, mask);
+    Mula(mean, quotient, negativeDivisor, mask);
+    Muls(correctedMean, quotient, 1.0f, mask);
+    Mula(correctedMean, mean, reciprocal, mask);
+    Abs(quotientAbs, quotient, mask);
+    CompareScalar(quotientIsInf, quotientAbs, positiveInfinity, mask);
+    Select(mean, quotient, correctedMean, quotientIsInf);
+}
+
 // welford整块大于等于二分累加整块
 __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation1(
     __ubuf__ float* meanLocal, __ubuf__ float* rstdLocal, __ubuf__ float* tmpMeanLocal, __ubuf__ float* tmpVarLocal,
     __ubuf__ float* dichotomyAddLocal, uint32_t reduceCount, uint32_t dichotomyAddPower, uint32_t dichotomyAddK,
     uint32_t dichotomyAddLastNum, uint32_t offset, uint32_t tailSize, float reduceScale, float reduceScaleCorrection,
-    float cnt, float eps)
+    float reduceScaleDivisor, float cnt, float eps)
 {
     float tailCnt = cnt + float(1.0);
     float coeff = tailCnt / cnt;
@@ -395,7 +416,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation1(
                 dichotomyAddLocal + dichotomyAddReminderRealLoopCount + i, mean, pregMerge);
         }
         NormCommon::DichotomyAdd(mean, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
-        Muls(mean, mean, reduceScaleCorrection, pregMerge);
+        CorrectWelfordMean(mean, reduceScaleCorrection, reduceScaleDivisor, pregMerge);
         StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(meanLocal + offset, mean, pregMerge);
 
         // 计算rstd
@@ -501,7 +522,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation2(
     __ubuf__ float* meanLocal, __ubuf__ float* rstdLocal, __ubuf__ float* tmpMeanLocal, __ubuf__ float* tmpVarLocal,
     __ubuf__ float* dichotomyAddLocal, uint32_t reduceCount, uint32_t dichotomyAddPower, uint32_t dichotomyAddK,
     uint32_t dichotomyAddLastNum, uint32_t offset, uint32_t tailSize, float reduceScale, float reduceScaleCorrection,
-    float cnt, float eps)
+    float reduceScaleDivisor, float cnt, float eps)
 {
     float countScale = cnt * reduceScale;
     float tailCnt = cnt + float(1.0);
@@ -599,7 +620,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation2(
                 dichotomyAddLocal + dichotomyAddReminderRealLoopCount + i, meanReg, pregMerge);
         }
         NormCommon::DichotomyAdd(meanReg, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
-        Muls(meanReg, meanReg, reduceScaleCorrection, pregMerge);
+        CorrectWelfordMean(meanReg, reduceScaleCorrection, reduceScaleDivisor, pregMerge);
         StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(meanLocal + offset, meanReg, pregMerge);
 
         // 计算rstd
@@ -707,7 +728,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation3(
     __ubuf__ float* meanLocal, __ubuf__ float* rstdLocal, __ubuf__ float* tmpMeanLocal, __ubuf__ float* tmpVarLocal,
     __ubuf__ float* dichotomyAddLocal, uint32_t reduceCount, uint32_t dichotomyAddPower, uint32_t dichotomyAddK,
     uint32_t dichotomyAddLastNum, uint32_t offset, uint32_t tailSize, float reduceScale, float reduceScaleCorrection,
-    float cnt, float eps)
+    float reduceScaleDivisor, float cnt, float eps)
 {
     float tailCnt = cnt + float(1.0);
     float countScale = cnt * reduceScale;
@@ -798,7 +819,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation3(
         }
 
         NormCommon::DichotomyAdd(meanReg, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
-        Muls(meanReg, meanReg, reduceScaleCorrection, pregMerge);
+        CorrectWelfordMean(meanReg, reduceScaleCorrection, reduceScaleDivisor, pregMerge);
         StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(meanLocal + offset, meanReg, pregMerge);
 
         // 计算rstd
@@ -890,7 +911,8 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlign(__ubuf__ float* meanLoc
                                                          uint32_t dichotomyAddPower, uint32_t dichotomyAddK,
                                                          uint32_t dichotomyAddLastNum, uint32_t offset,
                                                          uint32_t tailSize, float reduceScale,
-                                                         float reduceScaleCorrection, float cnt, float eps)
+                                                         float reduceScaleCorrection, float reduceScaleDivisor,
+                                                         float cnt, float eps)
 {
     // 非对齐Welford finalize阶段由于自身存在整尾块，二分折叠存在整尾块，会出现多种不同的场景，每个场景都有独立的VF
     uint32_t dichotomyAddReminder = reduceCount - dichotomyAddPower;
@@ -898,18 +920,21 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlign(__ubuf__ float* meanLoc
     if (tailSize >= dichotomyAddPower) {
         VFWelfordParallelFinalizeNonAlignSituation1(meanLocal, rstdLocal, tmpMeanLocal, tmpVarLocal, dichotomyAddLocal,
                                                     reduceCount, dichotomyAddPower, dichotomyAddK, dichotomyAddLastNum,
-                                                    offset, tailSize, reduceScale, reduceScaleCorrection, cnt, eps);
+                                                    offset, tailSize, reduceScale, reduceScaleCorrection,
+                                                reduceScaleDivisor, cnt, eps);
         return;
     }
     if (tailSize <= dichotomyAddReminderRoundUp) {
         VFWelfordParallelFinalizeNonAlignSituation2(meanLocal, rstdLocal, tmpMeanLocal, tmpVarLocal, dichotomyAddLocal,
                                                     reduceCount, dichotomyAddPower, dichotomyAddK, dichotomyAddLastNum,
-                                                    offset, tailSize, reduceScale, reduceScaleCorrection, cnt, eps);
+                                                    offset, tailSize, reduceScale, reduceScaleCorrection,
+                                                reduceScaleDivisor, cnt, eps);
         return;
     }
     VFWelfordParallelFinalizeNonAlignSituation3(meanLocal, rstdLocal, tmpMeanLocal, tmpVarLocal, dichotomyAddLocal,
                                                 reduceCount, dichotomyAddPower, dichotomyAddK, dichotomyAddLastNum,
-                                                offset, tailSize, reduceScale, reduceScaleCorrection, cnt, eps);
+                                                offset, tailSize, reduceScale, reduceScaleCorrection,
+                                                reduceScaleDivisor, cnt, eps);
 }
 
 } // namespace AddLayerNorm

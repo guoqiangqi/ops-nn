@@ -64,6 +64,7 @@ public:
         }
         reduceScale_ = 1.0f / static_cast<float>(reducePowerOfTwo);
         reduceScaleCorrection_ = static_cast<float>(reducePowerOfTwo) / static_cast<float>(cols_);
+        reduceScaleDivisor_ = static_cast<float>(cols_) * reduceScale_;
 
         uint64_t gmOffset;
         uint64_t meanOffset;
@@ -251,6 +252,7 @@ public:
         uint32_t tmpReduceCount = dichotomyAddPower / VL_FP32;
         uint16_t dichotomyAddPowerLoopCount = dichotomyAddPower / VL_FP32;
         uint16_t innerLoopCountOrigin = tmpReduceCount / VL_FP32;
+        float scaleDivisor = static_cast<float>(reduceCount) * scale;
         __VEC_SCOPE__
         {
             RegTensor<float> dichotomyAddMeanL;
@@ -294,24 +296,7 @@ public:
             }
 
             NormCommon::DichotomyAdd(mean, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
-            // Correct the reciprocal rounding too: q += (sum - q * divisor) / divisor.
-            // Both residual operations use FMA, before delta is squared below.
-            RegTensor<float> quotient;
-            RegTensor<float> negativeDivisor;
-            RegTensor<float> reciprocal;
-            RegTensor<float> quotientAbs;
-            RegTensor<float> correctedMean;
-            MaskReg quotientIsInf;
-            constexpr float positiveInfinity = 3.40282366920938E+38;
-            Muls(quotient, mean, scaleCorrection, pregMerge);
-            Duplicate(negativeDivisor, -static_cast<float>(reduceCount) * scale, pregMerge);
-            Duplicate(reciprocal, scaleCorrection, pregMerge);
-            Mula(mean, quotient, negativeDivisor, pregMerge);
-            Muls(correctedMean, quotient, 1.0f, pregMerge);
-            Mula(correctedMean, mean, reciprocal, pregMerge);
-            Abs(quotientAbs, quotient, pregMerge);
-            CompareScalar(quotientIsInf, quotientAbs, positiveInfinity, pregMerge);
-            Select(mean, quotient, correctedMean, quotientIsInf);
+            CorrectWelfordMean(mean, scaleCorrection, scaleDivisor, pregMerge);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(meanLocal + offset, mean, pregMerge);
 
             Duplicate(one, float(1.0), pregMain);
@@ -508,7 +493,8 @@ public:
             if (colsTail_ != colsPerLoop_) {
                 VFWelfordParallelFinalizeNonAlign(meanAddr, rstdAddr, tmpMeanAddr, tmpVarAddr, binaryAddAddr,
                                                   colsPerLoop_, binaryAddNum_, binaryAddK_, binaryAddLastNum_, 0,
-                                                  colsTail_, reduceScale_, reduceScaleCorrection_, count - 1, eps_);
+                                                  colsTail_, reduceScale_, reduceScaleCorrection_, reduceScaleDivisor_,
+                                                  count - 1, eps_);
             } else {
                 float scale = 1.0f / static_cast<float>(powerOfTwo_);
                 float scaleCorrection = static_cast<float>(powerOfTwo_) / static_cast<float>(colsPerLoop_);
@@ -657,6 +643,7 @@ private:
     int64_t powerOfTwo_;
     float reduceScale_;
     float reduceScaleCorrection_;
+    float reduceScaleDivisor_;
     int64_t binaryAddLastNum_;
     int64_t binaryAddK_;
     int64_t binaryAddNum_;
