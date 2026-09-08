@@ -73,19 +73,46 @@ aclnnLSTM
 
 ## 验证状态
 
-已执行（CANN 9.1.0-beta.3，x86 主机，无 NPU）：
+### 主机侧 UT（CANN 9.1.0，x86 主机）
+
+```sh
+bash build.sh -u --ophost --ops=single_layer_lstm --soc=ascend950
+```
+
+**`--soc=ascend950` 不能省。** 不带它时 CMake 传 `-UASCEND_COMPUTE_UNIT`，本目录
+`CMakeLists.txt` 里 `SUPPORT_COMPUTE_UNIT "ascend950"` 匹配不上，于是
+`op_host/arch35/single_layer_lstm_tiling.cpp` 根本不参与编译，`IMPL_OP_OPTILING` 没有注册，
+`ExecuteTiling` 拿到一个空函数指针后段错误。那不是算子的缺陷，是编译配置没选中 arch35。
 
 | 项 | 结果 |
 | :-- | :-- |
-| 主机侧 tiling：1 个接受形状 + 1 个可选输入形状 + 6 个拒绝形状 | 通过 |
-| 主机侧 InferShape：输出形状 + 秩拒绝 | 通过 |
-| 片上预算与拒绝（`tests/ut/op_host/test_single_layer_lstm_budget_tiling.cpp`，覆盖本算子与 `lstm_grad`） | 通过，483 项断言 |
+| 主机侧 tiling：2 个接受形状 + 6 个拒绝形状 | 通过，8 个用例 |
+| 主机侧 InferShape：输出形状 + 秩拒绝 | 通过，2 个用例 |
+| 片上预算与拒绝（`tests/ut/op_host/test_single_layer_lstm_budget_tiling.cpp`） | 通过，3 个用例 |
 | kernel 相 A（输入投影）对双精度参考，H=64 与 H=8 两个形状 | 通过，最差 8.7e-08 |
+
+合计 **13/13**。
+
+### 真机（`Ascend950PR_9579`，28 AICORE，CANN 9.1.0）
+
+全部经由 `aclnnLSTM` 调用，即本算子实际被使用的那条路径。
+
+| 项 | 结果 |
+| :-- | :-- |
+| 分派：`T=64 B=32 I=64 H=64` | 走 `SingleLayerLstm`（msprof `op_statistic`，MIX_AIC 1 次 362.410 us） |
+| 回落：`H=256`（超出 L0B 上界） | 静默回落 `DynamicRNN`，**不是报错** |
+| 精度：8 个形状，`I` 16--1024、`H` 32--256、`T` 2--32 | 0.4x--1.2x（对主机顺序 fp32 累加），跨分派边界无台阶 |
+| `train=0` 与 `train=1` | 结果逐位相同，都走 `SingleLayerLstm` |
+
+对 `DynamicRNN` 的性能对照（沿 `T` 1.37--1.42x、沿 `H` 1.18--1.41x）测于本算子接入
+`aclnnLSTM` 之前，用的是同一份 kernel 与同机编译的 `DynamicRNN`；接入后 aclnn 侧更省一点
+（复用 `PrepareWeightTrans`，`ConcatD` 从 3 次降到 1 次），但那组比值没有在新路径上重测。
 
 未执行：
 
-- **kernel 相 B 与相 C（持久递推与散射）的数值验证。** CPU 仿真器在执行分段 tanh 的 `Compares` / `Select` 对时，在其自身的谓词寄存器模型（`AscendC::PregCompute` → `PemRvecTop::SimdPvStep`）内发生段错误。两个接口都没有报告契约违规，且该对是承载数值正确性的（devkit 默认 tanh 在近零区有约 1.67e7 ULP 的抵消误差），因此不会为迁就工具而改写 kernel。对应用例以 `DISABLED_` 保留在 `tests/ut/op_kernel/test_single_layer_lstm.cpp` 中，并写明了在真机上启用的两步操作。ops-nn 自身的 MIX cube 算子 UT（`conv/conv2d_v2`）同样只运行 kernel 而不断言任何输出值。
-- **真机（Ascend 950PR）数值与性能验证。** 本目录内无任何来自真机的实测数字。kernel 的算术骨架移植自一份在真机上验证过的实现，但**这次移植本身没有在真机上跑过**。
+- **CPU 仿真器上的 kernel 相 B 与相 C 用例。** 仿真器在执行分段 tanh 的 `Compares` / `Select` 对时，在其自身的谓词寄存器模型（`AscendC::PregCompute` → `PemRvecTop::SimdPvStep`）内发生段错误。两个接口都没有报告契约违规，且该对是承载数值正确性的（devkit 默认 tanh 在近零区有约 1.67e7 ULP 的抵消误差），因此不会为迁就工具而改写 kernel。对应用例以 `DISABLED_` 保留在 `tests/ut/op_kernel/test_single_layer_lstm.cpp` 中。相 B / 相 C 的数值正确性目前由上面那组真机精度结果承担，而不是由仿真器承担。
+- **多层（`numLayers > 1`）与 `batchFirst` 的真机验证。** 探针只跑了单层、`batchFirst=false`。这两条走的是 `aclnnLSTM` 自己的层循环与转置，不经过本算子，但没有实测过。
+- **性能对照在接入 `aclnnLSTM` 之后的重测**，见上。
 
 ### op_api 层用例的缺口
 
