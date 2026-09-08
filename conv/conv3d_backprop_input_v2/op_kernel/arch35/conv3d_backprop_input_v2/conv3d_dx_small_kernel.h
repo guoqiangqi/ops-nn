@@ -219,7 +219,6 @@ private:
     bool classSplit2_ = false;
     uint32_t cs2Wo_ = 0;
     uint32_t cs2MTotal_ = 0;
-    uint32_t cs2MStride_ = 0;
     uint32_t cs2Rows_ = 0;
     uint32_t cs2Scm_ = 0;
     uint32_t cs2MCnt_ = 0;
@@ -348,39 +347,24 @@ private:
 
         classSplit2_ = false;
         if constexpr (CLS2_TMPL) {
-            constexpr bool fp16 = IsSameType<dedyType, half>::value && IsSameType<filterType, half>::value &&
-                                  IsSameType<yType, half>::value;
-            constexpr bool a16w8Fp16 = IsSameType<dedyType, half>::value && IsSameType<filterType, int8_t>::value &&
-                                       IsSameType<yType, half>::value;
-            constexpr bool a8w8Fp16 = IsSameType<dedyType, int8_t>::value && IsSameType<filterType, int8_t>::value &&
-                                      IsSameType<yType, half>::value;
-            constexpr bool a8w8Int8 = IsSameType<dedyType, int8_t>::value && IsSameType<filterType, int8_t>::value &&
-                                      IsSameType<yType, int8_t>::value;
-            constexpr bool typeAndFormatSupported = (fp16 || a16w8Fp16 || a8w8Fp16 || a8w8Int8) &&
-                                                    filterFormat == FORMAT_NDHWC && dedyFormat == FORMAT_NCDHW &&
-                                                    yFormat == FORMAT_NCDHW;
-            constexpr uint8_t expectedC0BitsA = sizeof(dedyType) == 1 ? 5 : 4;
-            constexpr uint8_t expectedC0BitsB = sizeof(filterType) == 1 ? 5 : 4;
-            constexpr uint32_t expectedC0A = 1U << expectedC0BitsA;
-            constexpr uint32_t expectedC0 = 1U << expectedC0BitsB;
-            constexpr bool biasTypeSupported = IsSameType<dedyType, int8_t>::value ?
-                                                   IsSameType<biasType, int32_t>::value :
-                                                   IsSameType<biasType, float>::value;
+            constexpr bool typeAndFormatSupported = IsSameType<filterType, half>::value &&
+                                                    IsSameType<dedyType, half>::value &&
+                                                    IsSameType<yType, half>::value && filterFormat == FORMAT_NDHWC &&
+                                                    dedyFormat == FORMAT_NCDHW && yFormat == FORMAT_NCDHW;
             const uint64_t mTotal = static_cast<uint64_t>(tiling_->ho) * tiling_->wo;
-            const uint64_t cinAlign = DivCeil(static_cast<uint64_t>(tiling_->cin), BLOCK_CUBE) * BLOCK_CUBE;
+            const uint64_t cinAlign = DivCeil(static_cast<uint64_t>(tiling_->cin), 16ULL) * 16ULL;
             const uint64_t rows = tiling_->wo == 0 ? 0 : tiling_->singleCoreM / tiling_->wo;
             const bool hostFieldsValid = tiling_->wo != 0 && tiling_->coreNum != 0 && tiling_->singleCoreM != 0 &&
                                          tiling_->singleCoreM % tiling_->wo == 0 && tiling_->singleCoreM <= 16384 &&
                                          rows >= 1 && rows <= 4095 &&
-                                         static_cast<uint64_t>(tiling_->wo) * expectedC0A <= 16384 &&
-                                         tiling_->baseM >= 16 && tiling_->baseM <= 256 && tiling_->baseM % 16 == 0 &&
-                                         tiling_->baseN >= 16 && tiling_->baseN <= 4095 && tiling_->baseN % 16 == 0 &&
-                                         tiling_->singleCoreCin == tiling_->baseN && tiling_->c0 == expectedC0 &&
-                                         tiling_->c0BitsA == expectedC0BitsA && tiling_->c0BitsB == expectedC0BitsB &&
-                                         tiling_->al0Pbuffer == 2 && tiling_->bl0Pbuffer == 2 &&
-                                         tiling_->cl0Pbuffer == 1 && tiling_->al1Pbuffer == 1 &&
-                                         tiling_->bl1Pbuffer == 1 && mTotal != 0 && mTotal <= UINT32_MAX &&
-                                         cinAlign != 0 && cinAlign <= UINT32_MAX;
+                                         static_cast<uint64_t>(tiling_->wo) * 16ULL <= 16384 && tiling_->baseM >= 16 &&
+                                         tiling_->baseM <= 256 && tiling_->baseM % 16 == 0 && tiling_->baseN >= 16 &&
+                                         tiling_->baseN <= 4095 && tiling_->baseN % 16 == 0 &&
+                                         tiling_->singleCoreCin == tiling_->baseN && tiling_->c0 == 16 &&
+                                         tiling_->c0BitsA == 4 && tiling_->c0BitsB == 4 && tiling_->al0Pbuffer == 2 &&
+                                         tiling_->bl0Pbuffer == 2 && tiling_->cl0Pbuffer == 1 &&
+                                         tiling_->al1Pbuffer == 1 && tiling_->bl1Pbuffer == 1 && mTotal != 0 &&
+                                         mTotal <= UINT32_MAX && cinAlign != 0 && cinAlign <= UINT32_MAX;
             const bool exactGeometry = tiling_->oriGroup == 1 && tiling_->di == 1 && tiling_->dout == 1 &&
                                        tiling_->dk == 1 && tiling_->strideD == 1 && tiling_->strideH == 2 &&
                                        tiling_->strideW == 2 && tiling_->hk == 2 && tiling_->wk == 2 &&
@@ -390,11 +374,10 @@ private:
                                        static_cast<uint64_t>(tiling_->hi) == 2ULL * tiling_->ho &&
                                        static_cast<uint64_t>(tiling_->wi) == 2ULL * tiling_->wo &&
                                        tiling_->wo % 16 == 0;
-            const bool quantSupported = (fp16 ? tiling_->quantMode0 == 0 : tiling_->quantMode0 <= 2) &&
-                                        tiling_->quantMode1 == 0 && (tiling_->quantMode0 != 2 || IsVectorQuantPath());
-            classSplit2_ = typeAndFormatSupported && (!hasBias_ || biasTypeSupported) &&
+            classSplit2_ = typeAndFormatSupported && (!hasBias_ || IsSameType<biasType, float>::value) &&
                            (tiling_->smallKernelFlags & SMALL_KERNEL_CLS2_MASK) != 0 && exactGeometry &&
-                           hostFieldsValid && tiling_->enableVecTrans == 0 && tiling_->hf32Flag == 0 && quantSupported;
+                           hostFieldsValid && tiling_->enableVecTrans == 0 && tiling_->hf32Flag == 0 &&
+                           tiling_->quantMode0 == 0 && tiling_->quantMode1 == 0 && !IsVectorQuantPath();
             if (classSplit2_) {
                 const uint32_t hostRows = static_cast<uint32_t>(rows);
                 const uint64_t slotElems = static_cast<uint64_t>(tiling_->baseM) * tiling_->baseN;
@@ -409,9 +392,6 @@ private:
                     b1FullLoad_ = false;
                     cs2Wo_ = tiling_->wo;
                     cs2MTotal_ = static_cast<uint32_t>(mTotal);
-                    cs2MStride_ = static_cast<uint32_t>(
-                        DivCeil(mTotal * sizeof(yType), static_cast<uint64_t>(ONE_BLK_SIZE)) * ONE_BLK_SIZE /
-                        sizeof(yType));
                     cs2Rows_ = hostRows;
                     cs2Scm_ = static_cast<uint32_t>(tiling_->singleCoreM);
                     cs2MCnt_ = static_cast<uint32_t>(DivCeil(mTotal, tiling_->singleCoreM));
@@ -617,22 +597,15 @@ private:
             params.mSize = validM;
             params.nSize = computeN;
             params.srcStride = computeM;
-            params.dstStride = cs2MStride_;
+            params.dstStride = cs2MTotal_;
             SetFixpipeQuant<yType>(params);
             static constexpr uint32_t CS2_WS_SKIP_ELEMS = 128;
             uint64_t dstOffset = CS2_WS_SKIP_ELEMS +
                                  (((static_cast<uint64_t>(slot) * tiling_->batch + batchIdx) * cs2CinAlign_ + nStart) *
-                                  cs2MStride_) +
+                                  cs2MTotal_) +
                                  m0;
-            if (GetScaleFormat(scale0Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
-                tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-                LocalTensor<scale0Type> scale0L1(TPosition::A1, GetScale0L1OffBytes(), tiling_->baseN);
-                Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(cs2WsGm_[dstOffset], c0All[(slot * slotBytes) / sizeof(L0cT)],
-                                                       scale0L1, params);
-            } else {
-                Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(cs2WsGm_[dstOffset], c0All[(slot * slotBytes) / sizeof(L0cT)],
-                                                       params);
-            }
+            Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(cs2WsGm_[dstOffset], c0All[(slot * slotBytes) / sizeof(L0cT)],
+                                                   params);
         }
     }
 
@@ -666,10 +639,6 @@ private:
             SetFlag<HardEvent::M_MTE1>(LOCAL_EVT_SLOT0);
             SetFlag<HardEvent::M_MTE1>(LOCAL_EVT_SLOT1);
             WaitFlag<HardEvent::MTE2_MTE1>(LOCAL_EVT_SLOT0);
-            if (IsVectorQuantPath()) {
-                SetFlag<HardEvent::MTE2_FIX>(LOCAL_EVT_SLOT0);
-                WaitFlag<HardEvent::MTE2_FIX>(LOCAL_EVT_SLOT0);
-            }
             // bias→C2 BT 装载（P1e PrepareSmallBlockChannelWise 同款：FIX_M_BIAS 自握手）。
             // 任务级一次（BT 被 Mmad 只读消费，跨 blk 复用）。
             if (hasBias_) {
@@ -734,11 +703,6 @@ private:
                         mmCommand.m = computeM;
                         mmCommand.n = computeN;
                         mmCommand.k = tiling_->c0;
-#if __FIXED_POINT_ONLY_CUBE_TO_L0C__
-                        if constexpr (std::is_same<dedyType, half>::value) {
-                            mmCommand.fixShiftVal = tiling_->fixedShiftVal;
-                        }
-#endif
                         // bias 混入：cblk==0 的每 slot 首个 Mmad 以 C2 的 BT 为 C 初值
                         // （P1e 先例：cmatrixSource=true + isBias + LoadBiasToBT/FIX_M_BIAS 握手），
                         // L0C = bias + A·B → fixpipe F322F16 直出即 golden 前置
@@ -825,7 +789,7 @@ private:
         if constexpr (CLS2_TMPL) {
             const uint32_t wo = cs2Wo_;
             const uint32_t wi = tiling_->wi;
-            const uint32_t mt = cs2MStride_;
+            const uint32_t mt = cs2MTotal_;
             const uint32_t vfLen = platform::GetVRegSize() / sizeof(yType);
             const uint32_t batchL = hRows * wo;
             const uint32_t streamL = nCount * batchL;
