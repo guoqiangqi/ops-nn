@@ -284,6 +284,15 @@ private:
     uint32_t l0cBankBytes_ = 0;
     bool l0cBankFirstUse_[2];
 
+    struct SmallBlockNextA1 {
+        bool enabled;
+        bool switchN;
+        uint32_t batchIdx;
+        uint32_t mIdx;
+        uint32_t nIdx;
+        uint32_t bufIdx;
+    };
+
     __aicore__ inline void ComputeScalarTiling()
     {
         hiWi_ = static_cast<uint64_t>(tiling_->hi) * tiling_->wi;
@@ -968,11 +977,21 @@ private:
         LoadDedyL1(a1, batchIdx, localHoStart, localHoSize);
     }
 
+    __aicore__ inline void PreloadNextSmallBlockA1(const SmallBlockNextA1& nextA1)
+    {
+        WaitFlag<HardEvent::MTE1_MTE2>(GetA1EventId(nextA1.bufIdx));
+        PreloadSmallBlockA1(nextA1.batchIdx, nextA1.mIdx, nextA1.bufIdx);
+        if (!nextA1.switchN) {
+            SetFlag<HardEvent::MTE2_MTE1>(GetA1EventId(nextA1.bufIdx));
+        }
+    }
+
     // ==================== 调度层（group=1） ====================
     __aicore__ inline void CalSmallBlockSingleBuffer(uint64_t curRound, uint64_t basicIdx, uint32_t batchIdx,
                                                      uint32_t mIdx, uint32_t nIdx)
     {
         uint32_t loadedNIdx = nIdx;
+        SmallBlockNextA1 nextA1 = {};
         for (uint64_t roundIdx = 0; roundIdx < curRound; ++roundIdx) {
             bool hasNext = roundIdx + 1 < curRound;
             uint64_t nextBasicIdx = basicIdx + usedCoreNum_;
@@ -991,7 +1010,7 @@ private:
             }
             PreloadSmallBlockA1(batchIdx, mIdx, 0);
             SetFlag<HardEvent::MTE2_MTE1>(GetA1EventId(0));
-            CalSmallBlockCore(batchIdx, mIdx, nIdx, 0, hasNext, false, releaseResidentB0);
+            CalSmallBlockCore(batchIdx, mIdx, nIdx, 0, hasNext, false, releaseResidentB0, nextA1);
             if (hasNext) {
                 basicIdx = nextBasicIdx;
                 batchIdx = nextBatchIdx;
@@ -1018,19 +1037,13 @@ private:
             if (hasNext) {
                 CalSmallBlockIdx(nextBasicIdx, nextBatchIdx, nextMIdx, nextNIdx);
             }
-            bool releaseResidentB0 = residentB0_ && hasNext && nextNIdx != nIdx;
-            CalSmallBlockCore(batchIdx, mIdx, nIdx, curA1Buf, needReuseA1, hasNext, releaseResidentB0);
+            bool switchN = hasNext && nextNIdx != nIdx;
+            bool releaseResidentB0 = residentB0_ && switchN;
+            const uint32_t nextA1Buf = curA1Buf ^ 1U;
+            SmallBlockNextA1 nextA1 = {hasNext, switchN, nextBatchIdx, nextMIdx, nextNIdx, nextA1Buf};
+            CalSmallBlockCore(batchIdx, mIdx, nIdx, curA1Buf, needReuseA1, switchN, releaseResidentB0, nextA1);
             if (hasNext) {
-                // serial：最后一个 K 块的 Mmad 已读净 B1，MTE2 才能覆盖 B1 装载新 N 块权重。
-                WaitFlag<HardEvent::MTE1_MTE2>(LOCAL_EVT_AUX);
                 basicIdx = nextBasicIdx;
-                const uint32_t nextA1Buf = curA1Buf ^ 1U;
-                WaitFlag<HardEvent::MTE1_MTE2>(GetA1EventId(nextA1Buf));
-                if (nextNIdx != nIdx) {
-                    InitStaticL1(nextNIdx);
-                }
-                PreloadSmallBlockA1(nextBatchIdx, nextMIdx, nextA1Buf);
-                SetFlag<HardEvent::MTE2_MTE1>(GetA1EventId(nextA1Buf));
                 batchIdx = nextBatchIdx;
                 mIdx = nextMIdx;
                 nIdx = nextNIdx;
@@ -1223,7 +1236,8 @@ private:
                                                      uint32_t localHoSize, uint32_t localPadUp, uint32_t localMStart,
                                                      uint32_t validM, uint32_t computeM, uint32_t computeN,
                                                      event_t a1FreeEventId, bool needReuseA1, bool syncMte1ToMte2,
-                                                     bool releaseResidentB0)
+                                                     bool releaseResidentB0, const SmallBlockNextA1& nextA1,
+                                                     bool issueNextA1)
     {
         MmadParams mmCommand;
         mmCommand.m = computeM;
@@ -1262,6 +1276,9 @@ private:
                 mmCommand.isBias = false;
                 Mmad(c0, a0, b0, mmCommand);
             }
+            if (firstMmad && issueNextA1) {
+                PreloadNextSmallBlockA1(nextA1);
+            }
             if (computeM * computeN < SMALL_KERNEL_MN_PIPE_BARRIER_THRESHOLD) {
                 PipeBarrier<PIPE_M>();
             }
@@ -1278,11 +1295,13 @@ private:
                                              LocalTensor<L0cT>& c0, uint32_t localHoSize, uint32_t localPadUp,
                                              uint32_t localMStart, uint32_t validM, uint32_t computeM,
                                              uint32_t computeN, event_t a1FreeEventId, bool needReuseA1,
-                                             bool syncMte1ToMte2, bool releaseResidentB0)
+                                             bool syncMte1ToMte2, bool releaseResidentB0,
+                                             const SmallBlockNextA1& nextA1, bool issueNextA1)
     {
         if (residentB0_) {
             CalResidentSmallBlockMmad(a1, c0, localHoSize, localPadUp, localMStart, validM, computeM, computeN,
-                                      a1FreeEventId, needReuseA1, syncMte1ToMte2, releaseResidentB0);
+                                      a1FreeEventId, needReuseA1, syncMte1ToMte2, releaseResidentB0, nextA1,
+                                      issueNextA1);
             return;
         }
         MmadParams mmCommand;
@@ -1328,6 +1347,9 @@ private:
                 mmCommand.isBias = false;
                 Mmad(c0, a0, b0, mmCommand);
             }
+            if (firstMmad && issueNextA1) {
+                PreloadNextSmallBlockA1(nextA1);
+            }
             if (computeM * computeN < SMALL_KERNEL_MN_PIPE_BARRIER_THRESHOLD) {
                 PipeBarrier<PIPE_M>();
             }
@@ -1338,7 +1360,8 @@ private:
 
     // ==================== 子块主流程：pack 循环 + L0C bank 流水 ====================
     __aicore__ inline void CalSmallBlockCore(uint32_t batchIdx, uint32_t mIdx, uint32_t nIdx, uint32_t a1Buf,
-                                             bool needReuseA1, bool syncMte1ToMte2, bool releaseResidentB0)
+                                             bool needReuseA1, bool syncMte1ToMte2, bool releaseResidentB0,
+                                             const SmallBlockNextA1& nextA1)
     {
         uint32_t packStart = 0;
         uint32_t nStart = 0;
@@ -1360,10 +1383,9 @@ private:
         uint32_t packLocalMStart = 0;
         CalcLocalA1Params(packStart, curPackM, packLocalHoStart, packLocalHoSize, packLocalPadUp, packLocalMStart);
 
-        // 首个子块沿用既有令牌发射顺序；后续子块只能在前一子块 drain 后补发。
+        // 先发出 L0 free token，再消费当前 A1 ready，避免 next A1 的 MTE2 搬运阻塞首个 L0/Mmad 发射。
         SetSmallBlockL0FreeTokens();
-        // producer ready 属于整个 A1 pack，只在第一个 baseM 子块前消费一次。
-        WaitFlag<HardEvent::MTE2_MTE1>(GetA1EventId(a1Buf));
+        WaitFlag<HardEvent::MTE2_MTE1>(a1FreeEventId);
         PrepareResidentB0(b1, nIdx);
         uint32_t mL0Cnt = static_cast<uint32_t>(
             DivCeil(static_cast<uint64_t>(curPackM), static_cast<uint64_t>(tiling_->baseM)));
@@ -1407,7 +1429,7 @@ private:
             }
             CalSmallBlockMmad(a1PackBase, b1, c0, packLocalHoSize, packLocalPadUp, mStartPt, curM, computeM, computeN,
                               a1FreeEventId, isLastSub && needReuseA1, isLastSub && syncMte1ToMte2,
-                              isLastSub && releaseResidentB0);
+                              isLastSub && releaseResidentB0, nextA1, subIdx == 0 && nextA1.enabled);
 
             DrainSmallBlockL0FreeTokens();
             // 双 bank：Mmad 完成即归还，FIX 异步消费；单 bank：FIX 消费完成才能被下一子块覆盖。
@@ -1431,6 +1453,12 @@ private:
                     l0cBankFirstUse_[b] = true;
                 }
             }
+        }
+        if (nextA1.enabled && nextA1.switchN) {
+            // 跨 N 时等待当前 B1 consumer 结束，再更新 B1/channel-wise，最后发布下一 A1 ready。
+            WaitFlag<HardEvent::MTE1_MTE2>(LOCAL_EVT_AUX);
+            InitStaticL1(nextA1.nIdx);
+            SetFlag<HardEvent::MTE2_MTE1>(GetA1EventId(nextA1.bufIdx));
         }
     }
 
@@ -1508,6 +1536,7 @@ private:
         uint32_t remainingM = curPackM;
         uint32_t subStart = packStart;
         uint32_t mStartPt = packLocalMStart;
+        SmallBlockNextA1 nextA1 = {};
         for (uint32_t subIdx = 0; subIdx < mL0Cnt; ++subIdx) {
             bool isLastSub = subIdx + 1 == mL0Cnt;
             uint32_t curM = baseM;
@@ -1535,7 +1564,8 @@ private:
                 PrepareSmallBlockChannelWise();
             }
             CalSmallBlockMmad(a1PackBase, b1, c0, packLocalHoSize, packLocalPadUp, mStartPt, curM, computeM, computeN,
-                              a1FreeEventId, isLastSub && needReuseA1, isLastSub && syncMte1ToMte2, false);
+                              a1FreeEventId, isLastSub && needReuseA1, isLastSub && syncMte1ToMte2, false, nextA1,
+                              false);
             WaitFlag<HardEvent::M_MTE1>(LOCAL_EVT_SLOT0);
             WaitFlag<HardEvent::M_MTE1>(LOCAL_EVT_SLOT1);
             // 双 bank：Mmad 完成即归还，FIX 异步消费；单 bank：FIX 消费完成才能被下一子块覆盖。
