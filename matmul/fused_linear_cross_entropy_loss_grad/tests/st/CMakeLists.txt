@@ -129,9 +129,10 @@ if(NOT USE_MOCK)
 
     target_link_libraries(test_aclnn_fused_linear_cross_entropy_loss_grad
         ${ASCENDCL_LIBRARIES}
+        cust_opapi
         ${CANN_LIBRARIES}
         ${CANN_ROOT}/lib64/libnnopbase.so
-        cust_opapi
+        ${CANN_ROOT}/lib64/libopapi_transformer.so
         opapi_math
     )
 endif()
