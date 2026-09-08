@@ -86,6 +86,11 @@ public:
         //   targetBuf 被 VF1 LoadAlign 无 mask 按 256B 读，offset/mask 被 StoreAlign 带 mask 写 curN 个，
         //   均需 256B 对齐容量防越界读写相邻 UB buffer。
         int64_t alignRowFp32 = AlignUp32<float>(rowBlockMax_) * sizeof(float);
+        if constexpr (MODE == CE_SCH_MODE_FUSED) {
+            // Kahan VF 化（P0）：KahanAccumVF 的 LoadAlign 无 mask 按 256B 读 acc/comp/tileSum，
+            //   三 buffer 需 AlignUp256 容量防越界读相邻 UB（对齐增量由 tiling FUSED 预留覆盖）
+            alignRowFp32 = AlignUp256<float>(rowBlockMax_) * sizeof(float);
+        }
         int64_t vecRowI32 = AlignUp256<int32_t>(rowBlockMax_) * sizeof(int32_t);
         if constexpr (std::is_same<T, bfloat16_t>::value) {
             pipe_.InitBuffer(globalMaxInBuf_, AlignUp32<bfloat16_t>(rowBlockMax_) * sizeof(bfloat16_t));
@@ -96,9 +101,12 @@ public:
         pipe_.InitBuffer(maskBuf_, vecRowI32);
         pipe_.InitBuffer(sumExpAccBuf_, alignRowFp32);
         pipe_.InitBuffer(sumExpCompBuf_, alignRowFp32);
-        pipe_.InitBuffer(kahanYBuf_, alignRowFp32);
         pipe_.InitBuffer(tileSumBuf_, alignRowFp32);
         pipe_.InitBuffer(predictedBuf_, alignRowFp32);
+        if constexpr (MODE != CE_SCH_MODE_FUSED) {
+            // FUSED：Kahan 整链在 KahanAccumVF 寄存器内完成，kahanY 中间量不再落 UB
+            pipe_.InitBuffer(kahanYBuf_, alignRowFp32);
+        }
         if constexpr (MODE == CE_SCH_MODE_FUSED) {
             // FUSED：规约首级在 VF 寄存器内完成，partialSum [rowBlockMax, 64] FP32 落盘（无块算 tmp）；
             //   laneSel [1,0×7]×8 常量由 S 侧构造一次，供 VF 行尾 Mul 屏蔽 ReduceDataBlock 非 lane0 未定义位
@@ -256,7 +264,6 @@ private:
     {
         LocalTensor<float> acc = sumExpAccBuf_.template Get<float>();
         LocalTensor<float> comp = sumExpCompBuf_.template Get<float>();
-        LocalTensor<float> kahanY = kahanYBuf_.template Get<float>();
         LocalTensor<float> tileSum = tileSumBuf_.template Get<float>();
         Duplicate(acc, static_cast<float>(0.0f), AlignUp32<float>(rowBlockMax_));
         Duplicate(comp, static_cast<float>(0.0f), AlignUp32<float>(rowBlockMax_)); // Kahan 补偿项清零
@@ -333,15 +340,26 @@ private:
 
             // Kahan 补偿求和（跨 tile 累加抵消"大数吃小数"，vLoopNum 个 tile 顺序累加时误差累积）：
             //   y = tileSum - comp;  t = acc + y;  comp = (t - acc) - y;  acc = t
-            Sub(kahanY, tileSum, comp, curN); // y = tileSum - comp（找回上轮丢失的低位）
-            PipeBarrier<PIPE_V>();
-            Add(tileSum, acc, kahanY, curN); // t = acc + y（借 tileSum 存 t，后续不再用 tileSum）
-            PipeBarrier<PIPE_V>();
-            Sub(comp, tileSum, acc, curN); // comp = t - acc（本轮实际吸收的高位）
-            PipeBarrier<PIPE_V>();
-            Sub(comp, comp, kahanY, curN); // comp = (t - acc) - y（新的丢失低位，下轮补偿）
-            Adds(acc, tileSum, static_cast<float>(0.0f), curN); // acc = t
-            PipeBarrier<PIPE_V>();
+            if constexpr (MODE == CE_SCH_MODE_FUSED) {
+                // P0 Kahan VF 化：整链进 KahanAccumVF 寄存器（3 Load + 5 步 reg 依赖 + 2 Store），
+                //   消 4 次 PipeBarrier 流水排空与 kahanY/tileSum 的 UB 中转；数值与原链逐步等价
+                uint16_t kahanRt = static_cast<uint16_t>(CeilDiv(curN, static_cast<uint32_t>(REPEAT_SIZE /
+                                                                                             sizeof(float))));
+                asc_vf_call<KahanAccumVF>((__ubuf__ float*)(acc.GetPhyAddr()), (__ubuf__ float*)(comp.GetPhyAddr()),
+                                          (__ubuf__ float*)(tileSum.GetPhyAddr()), static_cast<uint32_t>(curN),
+                                          kahanRt);
+            } else {
+                LocalTensor<float> kahanY = kahanYBuf_.template Get<float>();
+                Sub(kahanY, tileSum, comp, curN); // y = tileSum - comp（找回上轮丢失的低位）
+                PipeBarrier<PIPE_V>();
+                Add(tileSum, acc, kahanY, curN); // t = acc + y（借 tileSum 存 t，后续不再用 tileSum）
+                PipeBarrier<PIPE_V>();
+                Sub(comp, tileSum, acc, curN); // comp = t - acc（本轮实际吸收的高位）
+                PipeBarrier<PIPE_V>();
+                Sub(comp, comp, kahanY, curN); // comp = (t - acc) - y（新的丢失低位，下轮补偿）
+                Adds(acc, tileSum, static_cast<float>(0.0f), curN); // acc = t
+                PipeBarrier<PIPE_V>();
+            }
         }
 
         // CopyOut sum_exp_logits[curN]

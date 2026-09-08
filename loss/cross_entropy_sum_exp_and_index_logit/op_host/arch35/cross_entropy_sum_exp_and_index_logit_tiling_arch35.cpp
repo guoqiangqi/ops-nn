@@ -72,6 +72,9 @@ constexpr int64_t SMALL_BUF_UB_A5 = 3 * 1024; // A5 纯标量/中间缓存预留
 //   块算三级降维中间 tmp（blkTmp = r*(vTile/8)*4）不再需要，reduceTmp 仅保留 fallback ReduceSum(AR) 值。
 constexpr int64_t PARTIAL_SUM_LANE = 64;          // ReduceDataBlock 输出 64 lane（8 datablock，每 block lane0 有效）
 constexpr int64_t PARTIAL_SUM_ROW_BYTES = PARTIAL_SUM_LANE * FP32_SIZE; // 256B/行
+// FUSED 迭代2 额外小 buffer 预留：laneSel(256B 常量) + KahanAccumVF 读的 acc/comp/tileSum 三 buffer
+//   由 AlignUp32 升 AlignUp256 的对齐增量（≤3×96B，扣除 kahanY 不再分配的节省）取整余量
+constexpr int64_t FUSED_EXTRA_UB = 512;
 // 默认下发调度模式：DEFAULT（bit 与历史版本一致）。验证期通过环境变量 ASCEND_CE_FUSED_ENABLE=1
 //   切 FUSED（上板 bit 对比/性能验证），验证通过后将默认值改为 CE_SCH_MODE_FUSED。
 constexpr uint32_t CE_DEFAULT_SCH_MODE = CE_SCH_MODE_DEFAULT;
@@ -386,11 +389,11 @@ bool CrossEntropySumExpAndIndexLogitTiling::CoreSplit()
         if (schMode_ == CE_SCH_MODE_FUSED) {
             // FUSED：规约首级在 VF 寄存器内完成（Reg::ReduceDataBlock），partialSum 恒 [r, 64]
             //   FP32、每行一条 WholeReduceSum(64) 收尾，无 curV 相关约束 → 无 fallback、无 tmp；
-            //   新增 partialSum 落盘 [r, 64]（256B/行）。
+            //   新增 partialSum 落盘 [r, 64]（256B/行）+ 迭代2 小 buffer 预留（laneSel + Kahan 对齐增量）。
             (void)redTmp;
             (void)blkTmp;
             reduceTmpBytes_ = 0;
-            if (perRow * r + r * PARTIAL_SUM_ROW_BYTES <= avail) {
+            if (perRow * r + r * PARTIAL_SUM_ROW_BYTES + FUSED_EXTRA_UB <= avail) {
                 rowBlockMax_ = r;
                 break;
             }
