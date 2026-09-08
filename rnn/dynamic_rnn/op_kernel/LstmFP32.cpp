@@ -19,6 +19,12 @@ using namespace AscendC;
 template <typename T>
 __aicore__ inline void LstmMmSplitNDNDFP32<T>::ProcessInputMM()
 {
+#if DYNAMIC_RNN_HIACC_GEMM_INPUT
+    if constexpr (std::is_same<T, float>::value) {
+        this->ProcessInputMMHighAcc();
+        return;
+    }
+#endif
     if (GetBlockIdx() < this->inputMMTiling.usedCoreNum) {
         this->inputMM.SetTensorA(this->inputGm.xGm[this->inputOffsets.AOffset]);
         this->inputMM.SetTensorB(this->inputGm.weightInputGm[this->inputOffsets.BOffset]);
@@ -38,9 +44,190 @@ __aicore__ inline void LstmMmSplitNDNDFP32<T>::ProcessInputMM()
     }
 }
 
+#if DYNAMIC_RNN_HIACC_GEMM
+// 高精度输入 GEMM：x@Wih(+bias) 由向量单元 Kahan 补偿累加(误差 ~1ulp)，输出布局与 cube 路径一致；
+// 运算序列/舍入与旧实现一致、仅改调度，故数值逐位一致。
+template <typename T>
+__aicore__ inline void LstmMmSplitNDNDFP32<T>::ProcessInputMMHighAcc()
+{
+    const int64_t coreIdx = GetBlockIdx();
+    const int64_t batch = this->tiling->batch;
+    const int64_t timeStep = this->tiling->timeStep;
+    const int64_t inputSize = this->tiling->inputSize;
+    const int64_t hidden4 = this->tiling->hiddenSize * LSTM_GATE_SIZE;
+    const int64_t cch = this->hiaccCch;
+    const int64_t calAlign = this->calBlockSize;
+    const int64_t kEnd = inputSize;
+    const int64_t kAl = this->hiaccKAl;
+    const int64_t kBlk = this->hiaccKB;
+    const int64_t rowBatch = this->hiaccRows;
+    // 输入 GEMM 覆盖全部 (s,b) 行并按全部核(GetBlockNum())切分；写 workspace 后各阶段由 SyncAll 隔离，
+    // 与向量/隐藏阶段按 batch 的划分无关，任意核写任意行均安全。
+    const int64_t totalRows = timeStep * batch;
+    const int64_t coresHi = (GetBlockNum() > 0) ? GetBlockNum() : 1;
+    const int64_t rowsPer = this->Ceil(totalRows, coresHi);
+    const int64_t rowBeg = coreIdx * rowsPer;
+    const int64_t rowCntAll = ((totalRows - rowBeg) < rowsPer) ? (totalRows - rowBeg) : rowsPer;
+    if (rowCntAll <= 0 || kBlk < 1 || rowBatch < 1 || totalRows <= 0) {
+        return;
+    }
+    const int64_t nKBlk = (kEnd + kBlk - 1) / kBlk;
+
+    // hiaccBuf 布局：A/B/corr 各 rowBatch*cch，x 共 rowBatch*kAl，scratch 两行 cch（乘积 pBuf/偏置 biasBuf）
+    LocalTensor<float> hiaccLocal = this->hiaccBuf.template Get<float>(0);
+    LocalTensor<float> accA = hiaccLocal;
+    LocalTensor<float> accB = hiaccLocal[rowBatch * cch];
+    LocalTensor<float> corrBuf = hiaccLocal[2 * rowBatch * cch];
+    LocalTensor<float> xBuf = hiaccLocal[3 * rowBatch * cch];
+    LocalTensor<float> pBuf = xBuf[rowBatch * kAl];
+    LocalTensor<float> biasBuf = pBuf[cch];
+
+    DataCopyParams cpCol;
+    cpCol.blockCount = 1;
+    cpCol.blockLen = 0; // 每列分块按实际 cnt 设置
+    cpCol.srcStride = 0;
+    cpCol.dstStride = 0;
+    DataCopyPadParams ppCol;
+    ppCol.isPad = false;
+    ppCol.leftPadding = 0;
+    ppCol.rightPadding = 0;
+    ppCol.paddingValue = 0.0f;
+
+    DataCopyParams cpX;
+    cpX.blockCount = 1;
+    cpX.blockLen = inputSize * sizeof(float);
+    cpX.srcStride = 0;
+    cpX.dstStride = 0;
+    DataCopyPadParams ppX;
+    ppX.isPad = false;
+    ppX.leftPadding = 0;
+    ppX.rightPadding = kAl - inputSize;
+    ppX.paddingValue = 0.0f;
+
+    constexpr int32_t revK = DYNAMIC_RNN_HIACC_REVK_INPUT;
+    for (int64_t c0 = 0; c0 < hidden4; c0 += cch) {
+        const int64_t cnt = (hidden4 - c0 < cch) ? (hidden4 - c0) : cch;
+        const int64_t cntAl = this->Ceil(cnt, calAlign) * calAlign;
+        const int64_t padRight = cntAl - cnt;
+        cpCol.blockLen = cnt * sizeof(float);
+        ppCol.rightPadding = padRight;
+
+        for (int64_t g0 = 0; g0 < rowCntAll; g0 += rowBatch) {
+            const int64_t gRows = (rowCntAll - g0 < rowBatch) ? (rowCntAll - g0) : rowBatch;
+            // 1) x 行（及偏置）载入；xBuf 覆写前已由上一批的收尾 barrier 保证向量读结束
+            if (inputSize > 0) {
+                for (int64_t i = 0; i < gRows; ++i) {
+                    const int64_t gi = rowBeg + g0 + i;
+                    const int64_t s = gi / batch;
+                    const int64_t b = gi % batch;
+                    DataCopyPad(xBuf[i * kAl], this->inputGm.xGm[gi * inputSize], cpX, ppX);
+                }
+            }
+            if (this->tiling->isBias == 1) {
+                DataCopyPad(biasBuf, this->inputGm.biasGm[c0], cpCol, ppCol);
+            }
+            PipeBarrier<PIPE_ALL>(); // x/偏置数据就绪
+
+            // 2) A/B/corr 清零（行步长 cntAl）
+            for (int64_t i = 0; i < gRows; ++i) {
+                Duplicate(accA[i * cntAl], (float)0.0f, cntAl);
+                Duplicate(accB[i * cntAl], (float)0.0f, cntAl);
+                Duplicate(corrBuf[i * cntAl], (float)0.0f, cntAl);
+            }
+
+            // 3) K 方向分块流式累加：双缓冲预取 W 行块
+            if (kEnd > 0) {
+                // W 双缓冲同步靠 hiaccWQue(深度=2) 的 EnQue/DeQue 事件与 PIPE_V/PIPE_ALL barrier，均不可删减。
+                // 预取第 0 块
+                {
+                    LocalTensor<float> w0 = this->hiaccWQue.template AllocTensor<float>();
+                    const int64_t kb0 = (kBlk < kEnd) ? kBlk : kEnd;
+                    for (int64_t jj = 0; jj < kb0; ++jj) {
+                        const int64_t k = revK ? (kEnd - 1 - jj) : jj;
+                        DataCopyPad(w0[jj * cntAl], this->inputGm.weightInputGm[k * hidden4 + c0], cpCol, ppCol);
+                    }
+                    this->hiaccWQue.EnQue(w0);
+                }
+                bool useB = false;
+                for (int64_t bi = 0; bi < nKBlk; ++bi) {
+                    if (bi + 1 < nKBlk) {
+                        // 覆写 (bi-1)%2 槽位前，先确保上一块向量计算已结束
+                        PipeBarrier<PIPE_V>();
+                        LocalTensor<float> wn = this->hiaccWQue.template AllocTensor<float>();
+                        const int64_t kbN = (kEnd - (bi + 1) * kBlk < kBlk) ? (kEnd - (bi + 1) * kBlk) : kBlk;
+                        for (int64_t jj = 0; jj < kbN; ++jj) {
+                            const int64_t kk = (bi + 1) * kBlk + jj;
+                            const int64_t k = revK ? (kEnd - 1 - kk) : kk;
+                            DataCopyPad(wn[jj * cntAl], this->inputGm.weightInputGm[k * hidden4 + c0], cpCol, ppCol);
+                        }
+                        this->hiaccWQue.EnQue(wn);
+                    }
+                    LocalTensor<float> wRow = this->hiaccWQue.template DeQue<float>();
+                    const int64_t kb = (kEnd - bi * kBlk < kBlk) ? (kEnd - bi * kBlk) : kBlk;
+                    for (int64_t jj = 0; jj < kb; ++jj) {
+                        const int64_t kk = bi * kBlk + jj;
+                        const int64_t k = revK ? (kEnd - 1 - kk) : kk;
+                        LocalTensor<float> wCur = wRow[jj * cntAl];
+                        for (int64_t i = 0; i < gRows; ++i) {
+                            const float xVal = xBuf.GetValue(i * kAl + k);
+                            LocalTensor<float> aRow = accA[i * cntAl];
+                            LocalTensor<float> bRow = accB[i * cntAl];
+                            LocalTensor<float> cRow = corrBuf[i * cntAl];
+                            Muls(pBuf, wCur, xVal, cntAl);
+#if DYNAMIC_RNN_HIACC_PLAIN
+                            if (!useB) {
+                                Add(bRow, aRow, pBuf, cntAl);
+                            } else {
+                                Add(aRow, bRow, pBuf, cntAl);
+                            }
+#else
+                            // Kahan 补偿累加：p=x*w; y=p-corr; s2=s1+y; corr=(s2-s1)-y；s1/s2 ping-pong
+                            Sub(pBuf, pBuf, cRow, cntAl);
+                            if (!useB) {
+                                Add(bRow, aRow, pBuf, cntAl);
+                                Sub(cRow, bRow, aRow, cntAl);
+                            } else {
+                                Add(aRow, bRow, pBuf, cntAl);
+                                Sub(cRow, aRow, bRow, cntAl);
+                            }
+                            Sub(cRow, cRow, pBuf, cntAl);
+#endif
+                        }
+                        useB = !useB;
+                    }
+                    this->hiaccWQue.FreeTensor(wRow);
+                }
+            }
+
+            // 4) 加偏置并写回 workspace 行（与 cube C 输出布局一致），收尾 barrier 供下批覆写 xBuf
+            const bool useBFinal = ((kEnd & 1) != 0);
+            if (this->tiling->isBias == 1) {
+                for (int64_t i = 0; i < gRows; ++i) {
+                    LocalTensor<float> fRow = useBFinal ? accB[i * cntAl] : accA[i * cntAl];
+                    Add(fRow, fRow, biasBuf, cntAl);
+                }
+            }
+            PipeBarrier<PIPE_ALL>();
+            for (int64_t i = 0; i < gRows; ++i) {
+                const int64_t gi = rowBeg + g0 + i;
+                LocalTensor<float> fRow = useBFinal ? accB[i * cntAl] : accA[i * cntAl];
+                DataCopyPad(this->outputGm.workspace[gi * hidden4 + c0], fRow, cpCol);
+            }
+            PipeBarrier<PIPE_ALL>();
+        }
+    }
+}
+#endif
+
 template <typename T>
 __aicore__ inline void LstmMmSplitNDNDFP32<T>::ProcessHiddenMM(int64_t tIdx)
 {
+#if DYNAMIC_RNN_HIACC_GEMM_HIDDEN
+    if constexpr (std::is_same<T, float>::value) {
+        this->ProcessHiddenMMHighAcc(tIdx);
+        return;
+    }
+#endif
     if (GetBlockIdx() < this->hiddenMMTiling.usedCoreNum) {
         if (this->tiling->direction == 1) {
             this->hiddenOffsets.COffset = this->oriHiddenOffsets.COffset +
@@ -61,6 +248,93 @@ __aicore__ inline void LstmMmSplitNDNDFP32<T>::ProcessHiddenMM(int64_t tIdx)
         hiddenMM.IterateAll(this->outputGm.workspace[this->hiddenOffsets.COffset], true);
     }
 }
+
+#if DYNAMIC_RNN_HIACC_GEMM
+// 高精度隐藏 GEMM：h[t-1]@Whh 向量单元 Kahan 累加后与 input GEMM 结果单次舍入合并。
+// 默认关闭(DYNAMIC_RNN_HIACC_GEMM_HIDDEN=0)，属实验性死代码；启用前须复核 hiaccBuf 布局
+// (本函数按连续 5*cch，InitQue 按输入路径 rowBatch*(3*cch+kAl)+2*cch 分配)并做全量精度/性能验证。
+template <typename T>
+__aicore__ inline void LstmMmSplitNDNDFP32<T>::ProcessHiddenMMHighAcc(int64_t tIdx)
+{
+    int64_t coreIdx = GetBlockIdx();
+    if (coreIdx >= this->vectorCoreNum) {
+        return;
+    }
+    const int64_t batch = this->tiling->batch;
+    const int64_t hiddenSize = this->tiling->hiddenSize;
+    const int64_t hidden4 = hiddenSize * LSTM_GATE_SIZE;
+    const int64_t cch = this->hiaccCch;
+    const int64_t calAlign = this->calBlockSize;
+
+    const int64_t rowStart = coreIdx * this->vectorCoreM;
+    const int64_t rowNum = (coreIdx == this->vectorCoreNum - 1) ? this->vectorTailM : this->vectorCoreM;
+    const int64_t timeBase = (this->tiling->direction == 1) ? (this->tiling->timeStep - 1 - tIdx) * this->allCellSize :
+                                                              tIdx * this->allCellSize;
+
+    LocalTensor<float> hiaccLocal = this->hiaccBuf.template Get<float>(0);
+    LocalTensor<float> accBuf = hiaccLocal;
+    LocalTensor<float> corrBuf = hiaccLocal[this->hiaccCch];
+    LocalTensor<float> wlBuf = hiaccLocal[2 * this->hiaccCch];
+    LocalTensor<float> t2Buf = hiaccLocal[3 * this->hiaccCch];
+    LocalTensor<float> tmpBuf = hiaccLocal[4 * this->hiaccCch];
+
+    DataCopyParams copyParams;
+    copyParams.blockCount = 1;
+    copyParams.blockLen = 0;
+    copyParams.srcStride = 0;
+    copyParams.dstStride = 0;
+    DataCopyPadParams padParams;
+    padParams.isPad = false;
+    padParams.leftPadding = 0;
+    padParams.rightPadding = 0;
+    padParams.paddingValue = 0.0f;
+
+    for (int64_t c0 = 0; c0 < hidden4; c0 += cch) {
+        int64_t cnt = hidden4 - c0;
+        if (cnt > cch) {
+            cnt = cch;
+        }
+        const int64_t cntAl = this->Ceil(cnt, calAlign) * calAlign;
+        const int64_t padRight = cntAl - cnt;
+        copyParams.blockLen = cnt * sizeof(float);
+        padParams.rightPadding = padRight;
+
+        for (int64_t r = 0; r < rowNum; ++r) {
+            const int64_t b = rowStart + r;
+            const int64_t cOff = timeBase + b * hidden4 + c0;
+            Duplicate(accBuf, (float)0.0f, cntAl);
+            Duplicate(corrBuf, (float)0.0f, cntAl);
+            for (int64_t kk = 0; kk < hiddenSize; ++kk) {
+                const int64_t k = DYNAMIC_RNN_HIACC_REVK_HIDDEN ? (hiddenSize - 1 - kk) : kk;
+                const float hVal = this->inputGm.initHGm.GetValue(b * hiddenSize + k);
+                // Whh 已按 [hiddenSize x 4H] 存储：第 k 行、[c0, c0+cnt) 列
+                DataCopyPad(wlBuf, this->inputGm.weightHiddenGm[k * hidden4 + c0], copyParams, padParams);
+                PipeBarrier<PIPE_ALL>();
+                Muls(wlBuf, wlBuf, hVal, cntAl);
+#if DYNAMIC_RNN_HIACC_PLAIN
+                Add(tmpBuf, accBuf, wlBuf, cntAl);
+                Adds(accBuf, tmpBuf, (float)0.0f, cntAl);
+#else
+                // Kahan 补偿累加：y = wl - corr; t = acc + y; corr = (t - acc) - y; acc = t
+                Sub(tmpBuf, wlBuf, corrBuf, cntAl);
+                Add(t2Buf, accBuf, tmpBuf, cntAl);
+                Sub(corrBuf, t2Buf, accBuf, cntAl);
+                Sub(corrBuf, corrBuf, tmpBuf, cntAl);
+                Adds(accBuf, t2Buf, (float)0.0f, cntAl);
+#endif
+                PipeBarrier<PIPE_ALL>();
+            }
+            // 读回 input GEMM 已写入的 workspace 值（该时间步的 x@Wih+bias），单次舍入合并
+            DataCopyPad(tmpBuf, this->outputGm.workspace[cOff], copyParams, padParams);
+            PipeBarrier<PIPE_ALL>();
+            Add(accBuf, accBuf, tmpBuf, cntAl);
+            PipeBarrier<PIPE_ALL>();
+            DataCopyPad(this->outputGm.workspace[cOff], accBuf, copyParams);
+            PipeBarrier<PIPE_ALL>();
+        }
+    }
+}
+#endif
 
 template <typename T>
 __aicore__ inline void LstmMmSplitNDNDFP32<T>::CopyGate(LocalTensor<T>& ub, GlobalTensor<T>& gm, int64_t mIdx,
