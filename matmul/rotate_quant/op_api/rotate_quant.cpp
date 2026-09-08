@@ -51,7 +51,7 @@ const std::tuple<aclTensor*, aclTensor*> RotateQuant(const aclTensor* x, const a
         int64_t M = x->GetViewShape().GetDim(0);
         auto scaleAlloc = executor->AllocTensor(op::Shape({M}), op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
         if (yAlloc == nullptr || scaleAlloc == nullptr) {
-            OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "AllocTensor failed for yOut or scaleOut.");
+            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocTensor failed for yOut or scaleOut.");
             return std::tuple(nullptr, nullptr);
         }
         yOut = yAlloc;
