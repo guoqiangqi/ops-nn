@@ -396,12 +396,13 @@ aclnnStatus aclnnAddLayerNormQuantGetWorkspaceSize(
                            zeroPoints2Optional, y1Out, y2Out, xOut, outScales1Out, outScales2Out, quantMode);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 支持空tensor
+    bool isDynQuant = IsDynamicQuant(quantMode);
+    bool regbaseEmptySkip = (isDynQuant && outScales1Out->IsEmpty()) || ((!isDynQuant) && x1->IsEmpty());
     bool hasEmptyTensor = x1->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty() || outScales1Out->IsEmpty() ||
                           outScales2Out->IsEmpty();
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if ((hasEmptyTensor && (!Ops::NN::AclnnUtil::IsRegbase(curArch))) ||
-        (outScales1Out->IsEmpty() && Ops::NN::AclnnUtil::IsRegbase(curArch))) {
+        (regbaseEmptySkip && Ops::NN::AclnnUtil::IsRegbase(curArch))) {
         OP_LOGW("Got empty tensor in aclnnAddLayerNormQuant!");
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
@@ -425,7 +426,9 @@ aclnnStatus aclnnAddLayerNormQuantGetWorkspaceSize(
     auto z1Cont = GetOptTensorContiguous(zeroPoints1Optional, uniqueExecutor.get());
     auto z2Cont = GetOptTensorContiguous(zeroPoints2Optional, uniqueExecutor.get());
 
-    if (hasEmptyTensor) {
+    // 到达此处的空tensor场景仅剩 dynamic + Regbase + 有效输入为空（即归一化轴为空，os1 非空需拷贝）；
+    // static（或乱传空有效输出的）场景一律走正常计算，避免误入 EmptyInput 导致输出未写回
+    if (isDynQuant && x1->IsEmpty()) {
         ret = ComputeAddLayerNormQuantEmptyInput(x1Cont, x2Cont, gammaCont, betaCont, biasCont, s1Cont, s2Cont, z1Cont,
                                                  z2Cont, quantMode, epsilon, additionalOutput, divMode, outScales1Out,
                                                  outScales2Out, uniqueExecutor.get());
