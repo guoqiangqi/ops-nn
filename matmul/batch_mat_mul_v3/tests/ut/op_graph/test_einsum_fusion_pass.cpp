@@ -289,9 +289,7 @@ TEST_F(EinsumPassTest, staticShapeAbcCde2AbdeSuccess)
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
-    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "BatchMatMulV2") + CountNodes(graph, "BatchMatMul") +
-                  CountNodes(graph, "MatMul"),
-              1);
+    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "BatchMatMulV2") + CountNodes(graph, "BatchMatMul"), 1);
 }
 
 TEST_F(EinsumPassTest, staticShapeAbcdCde2AbeSuccess)
@@ -348,7 +346,7 @@ TEST_F(EinsumPassTest, staticShapeAxB2ABSuccess)
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
-    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "BatchMatMul") + CountNodes(graph, "MatMul"), 1);
+    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "BatchMatMul"), 1);
 }
 
 TEST_F(EinsumPassTest, staticShapeBTNHBFNH2BNFTSuccess)
@@ -795,9 +793,9 @@ TEST_F(EinsumPassTest, verifyAbcdAecd2AcebTopology)
     ASSERT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
     EXPECT_EQ(CountNodes(graph, "TransposeD") + CountNodes(graph, "Transpose"), 2);
-    EXPECT_EQ(CountNodes(graph, "BatchMatMul"), 1);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMulV2"), 1);
     GNode bmmNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMul", bmmNode));
+    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMulV2", bmmNode));
     EXPECT_TRUE(CheckMatMulAdj(bmmNode, false, true));
     EXPECT_TRUE(CheckNodeOutputShape(bmmNode, {10, 30, 50, 20}));
     GNode finalNode;
@@ -816,9 +814,9 @@ TEST_F(EinsumPassTest, verifyAbcdAdbe2AcbeTopology)
     ASSERT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
     EXPECT_EQ(CountNodes(graph, "TransposeD") + CountNodes(graph, "Transpose"), 2);
-    EXPECT_EQ(CountNodes(graph, "BatchMatMul"), 1);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMulV2"), 1);
     GNode bmmNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMul", bmmNode));
+    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMulV2", bmmNode));
     EXPECT_TRUE(CheckMatMulAdj(bmmNode, false, false));
     EXPECT_TRUE(CheckNodeOutputShape(bmmNode, {10, 20, 30, 50}));
     bool foundOutputTrans = false;
@@ -849,9 +847,9 @@ TEST_F(EinsumPassTest, verifyAbcCd2AbdTopology)
     Status status = pass.Run(graph, passContext);
     ASSERT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
-    EXPECT_GE(CountNodes(graph, "BatchMatMul"), 1);
+    EXPECT_GE(CountNodes(graph, "BatchMatMulV2"), 1);
     GNode bmmNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMul", bmmNode));
+    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMulV2", bmmNode));
     EXPECT_TRUE(CheckMatMulAdj(bmmNode, false, false));
     EXPECT_TRUE(CheckNodeOutputShape(bmmNode, {10, 20, 40}));
     GNode finalNode;
@@ -870,9 +868,9 @@ TEST_F(EinsumPassTest, verifyAbcdCde2AbeTopology)
     ASSERT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
     EXPECT_GE(CountNodes(graph, "Reshape"), 2);
-    EXPECT_GE(CountNodes(graph, "BatchMatMul"), 1);
+    EXPECT_GE(CountNodes(graph, "BatchMatMulV2"), 1);
     GNode bmmNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMul", bmmNode));
+    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMulV2", bmmNode));
     EXPECT_TRUE(CheckMatMulAdj(bmmNode, false, false));
     EXPECT_TRUE(CheckNodeOutputShape(bmmNode, {10, 20, 50}));
     GNode finalNode;
@@ -891,9 +889,9 @@ TEST_F(EinsumPassTest, verifyAbcAbd2DcTopology)
     ASSERT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
     EXPECT_GE(CountNodes(graph, "Reshape"), 2);
-    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "MatMul"), 1);
+    EXPECT_GE(CountNodes(graph, "MatMulV2"), 1);
     GNode mmNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode) || FindFirstNodeByType(graph, "MatMul", mmNode));
+    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode));
     EXPECT_TRUE(CheckMatMulAdj(mmNode, true, false));
     EXPECT_TRUE(CheckNodeOutputShape(mmNode, {40, 30}));
     GNode finalNode;
@@ -930,9 +928,9 @@ TEST_F(EinsumPassTest, verifyDynamicAbcCde2AbdeTopology)
     ASSERT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
     EXPECT_GE(CountNodes(graph, "GatherShapes"), 1);
-    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "MatMul"), 1);
+    EXPECT_GE(CountNodes(graph, "MatMulV2"), 1);
     GNode mmNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode) || FindFirstNodeByType(graph, "MatMul", mmNode));
+    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode));
     EXPECT_TRUE(CheckMatMulAdj(mmNode, false, false));
     GNode finalNode;
     ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
@@ -952,9 +950,9 @@ TEST_F(EinsumPassTest, verifyDynamicAbcdEb2AecdTopology)
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
     EXPECT_GE(CountNodes(graph, "TransposeD") + CountNodes(graph, "Transpose"), 1);
     EXPECT_GE(CountNodes(graph, "GatherShapes"), 1);
-    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "MatMul"), 1);
+    EXPECT_GE(CountNodes(graph, "MatMulV2"), 1);
     GNode mmNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode) || FindFirstNodeByType(graph, "MatMul", mmNode));
+    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode));
     EXPECT_TRUE(CheckMatMulAdj(mmNode, false, false));
     GNode finalNode;
     ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
@@ -1161,9 +1159,9 @@ TEST_F(EinsumPassTest, verifyDynamicAbcdAecd2EbTopology)
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
     EXPECT_GE(CountNodes(graph, "TransposeD") + CountNodes(graph, "Transpose"), 2);
     EXPECT_GE(CountNodes(graph, "Reshape") + CountNodes(graph, "FlattenV2"), 2);
-    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "MatMul"), 1);
+    EXPECT_GE(CountNodes(graph, "MatMulV2"), 1);
     GNode mmNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode) || FindFirstNodeByType(graph, "MatMul", mmNode));
+    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode));
     EXPECT_TRUE(CheckMatMulAdj(mmNode, false, true));
     GNode finalNode;
     ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
@@ -1182,9 +1180,9 @@ TEST_F(EinsumPassTest, verifyDynamicAbcDec2AbdeTopology)
     ASSERT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
     EXPECT_GE(CountNodes(graph, "GatherShapes"), 1);
-    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "MatMul"), 1);
+    EXPECT_GE(CountNodes(graph, "MatMulV2"), 1);
     GNode mmNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode) || FindFirstNodeByType(graph, "MatMul", mmNode));
+    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode));
     EXPECT_TRUE(CheckMatMulAdj(mmNode, false, true));
     GNode finalNode;
     ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
@@ -1203,9 +1201,9 @@ TEST_F(EinsumPassTest, verifyDynamicAbcAbde2DecTopology)
     ASSERT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
     EXPECT_GE(CountNodes(graph, "GatherShapes"), 1);
-    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "MatMul"), 1);
+    EXPECT_GE(CountNodes(graph, "MatMulV2"), 1);
     GNode mmNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode) || FindFirstNodeByType(graph, "MatMul", mmNode));
+    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode));
     EXPECT_TRUE(CheckMatMulAdj(mmNode, true, false));
     GNode finalNode;
     ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
@@ -1224,9 +1222,9 @@ TEST_F(EinsumPassTest, verifyDynamicAbcdAbe2EcdTopology)
     ASSERT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
     EXPECT_GE(CountNodes(graph, "GatherShapes"), 1);
-    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "MatMul"), 1);
+    EXPECT_GE(CountNodes(graph, "MatMulV2"), 1);
     GNode mmNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode) || FindFirstNodeByType(graph, "MatMul", mmNode));
+    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode));
     EXPECT_TRUE(CheckMatMulAdj(mmNode, true, false));
     GNode finalNode;
     ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
@@ -1247,10 +1245,10 @@ TEST_F(EinsumPassTest, verifyDynamicAbcdEb2AecdDeepTopology)
     int transCount = CountNodes(graph, "TransposeD") + CountNodes(graph, "Transpose");
     EXPECT_GE(transCount, 2);
     EXPECT_GE(CountNodes(graph, "GatherShapes"), 1);
-    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "MatMul"), 1);
+    EXPECT_GE(CountNodes(graph, "MatMulV2"), 1);
     EXPECT_GE(CountNodes(graph, "Reshape") + CountNodes(graph, "FlattenV2"), 2);
     GNode mmNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode) || FindFirstNodeByType(graph, "MatMul", mmNode));
+    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode));
     EXPECT_TRUE(CheckMatMulAdj(mmNode, false, false));
     auto [in0Ptr, in0Port] = mmNode.GetInDataNodesAndPortIndexs(0);
     auto [in1Ptr, in1Port] = mmNode.GetInDataNodesAndPortIndexs(1);
@@ -1284,9 +1282,9 @@ TEST_F(EinsumPassTest, verifyStaticBtnhBfnh2BnftTopology)
     ASSERT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
     EXPECT_GE(CountNodes(graph, "TransposeD") + CountNodes(graph, "Transpose"), 2);
-    EXPECT_GE(CountNodes(graph, "BatchMatMul"), 1);
+    EXPECT_GE(CountNodes(graph, "BatchMatMulV2"), 1);
     GNode bmmNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMul", bmmNode));
+    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMulV2", bmmNode));
     EXPECT_TRUE(CheckMatMulAdj(bmmNode, false, true));
     EXPECT_TRUE(CheckNodeOutputShape(bmmNode, {10, 30, 50, 20}));
     GNode finalNode;
@@ -1501,4 +1499,181 @@ TEST_F(EinsumPassTest, unsupported3InputsFail)
     EinsumPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+}
+
+// === Negative cases: equation attribute validation (C-02) ===
+
+TEST_F(EinsumPassTest, emptyEquationFail)
+{
+    auto graph = BuildEinsumGraph("empty_equation", "", 2, {{10, 20}, {20, 30}}, {10, 30}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 1);
+}
+
+TEST_F(EinsumPassTest, noArrowEquationFail)
+{
+    auto graph = BuildEinsumGraph("no_arrow", "abc,cde", 2, {{10, 20, 30}, {30, 40, 50}}, {10, 20, 40, 50}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 1);
+}
+
+TEST_F(EinsumPassTest, missingEquationAttrFail)
+{
+    auto graphBuilder = EsGraphBuilder("missing_equation");
+    auto* rawGraph = graphBuilder.GetCGraphBuilder()->GetGraph();
+    auto desc0 = MakeTensorDesc({10, 20}, DT_FLOAT16);
+    auto desc1 = MakeTensorDesc({20, 30}, DT_FLOAT16);
+    auto input0 = graphBuilder.CreateInput(0, "x0", DT_FLOAT16, FORMAT_ND, {10, 20});
+    auto input1 = graphBuilder.CreateInput(1, "x1", DT_FLOAT16, FORMAT_ND, {20, 30});
+    input0.GetProducer()->UpdateOutputDesc(0, desc0);
+    input1.GetProducer()->UpdateOutputDesc(0, desc1);
+
+    CompliantNodeBuilder builder(rawGraph);
+    builder.OpType("Einsum").Name("missing_equation");
+    builder.IrDefInputs(
+        {{"x1", CompliantNodeBuilder::kEsIrInputRequired, ""}, {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""}});
+    builder.IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .IrDefAttrs({
+            {"N", CompliantNodeBuilder::kEsAttrRequired, "Int", CreateFrom(static_cast<int64_t>(2))},
+        });
+    auto einsumNode = builder.Build();
+    AddEdgeAndUpdatePeerDesc(*rawGraph, *input0.GetProducer(), 0, einsumNode, 0);
+    AddEdgeAndUpdatePeerDesc(*rawGraph, *input1.GetProducer(), 0, einsumNode, 1);
+    einsumNode.UpdateInputDesc(0, desc0);
+    einsumNode.UpdateInputDesc(1, desc1);
+    einsumNode.UpdateOutputDesc(0, MakeTensorDesc({10, 30}, DT_FLOAT16));
+    auto output = EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(einsumNode, 0));
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({output});
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 1);
+}
+
+// === Negative cases: label count must match input dim num (C-04) ===
+
+TEST_F(EinsumPassTest, labelDimMismatchFail)
+{
+    // equation "ab,cd->abd" but x0 is 3D: label count 2 != dim num 3
+    auto graph = BuildEinsumGraph("label_dim_mismatch", "ab,cd->abd", 2, {{10, 20, 30}, {30, 40}}, {10, 20, 40},
+                                  DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 1);
+}
+
+TEST_F(EinsumPassTest, ellipsisLabelDimMismatchFail)
+{
+    // "...ab" with 1D input: label count 2 (a,b) > dim num 1 after ellipsis expansion
+    auto graph = BuildEinsumGraph("ellipsis_mismatch", "...ab,bc->ac", 2, {{10}, {20, 30}}, {10, 30}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 1);
+}
+
+TEST_F(EinsumPassTest, outputLabelDimMismatchFail)
+{
+    // output equation "abcd" has 4 labels but output tensor is 3D
+    auto graph = BuildEinsumGraph("out_label_mismatch", "abc->abcd", 1, {{10, 20, 30}}, {10, 20, 30}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 1);
+}
+
+// === Negative case: input shape product overflow (C-05) ===
+
+TEST_F(EinsumPassTest, shapeOverflowFail)
+{
+    // 3037000500 * 3037000500 overflows int64
+    auto graph = BuildEinsumGraph("shape_overflow", "ab,cb->ac", 2, {{3037000500, 3037000500}, {10, 3037000500}},
+                                  {3037000500, 10}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 1);
+}
+
+// === Negative case: inflated output is not supported (C-06) ===
+
+TEST_F(EinsumPassTest, inflatedOutputFail)
+{
+    // output label 'a' repeats in "abc->aa"
+    auto graph = BuildEinsumGraph("inflated_output", "abc->aa", 1, {{10, 20, 30}}, {10, 10}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 1);
+}
+
+// === Negative case: dynamic fuzz path requires same dtype for both inputs (C-09) ===
+
+TEST_F(EinsumPassTest, dtypeMismatchDynamicFuzzFail)
+{
+    // dynamic shape + equation not in 28 patterns + x0 FP16 / x1 FP32
+    auto graphBuilder = EsGraphBuilder("dtype_mismatch_dyn");
+    auto* rawGraph = graphBuilder.GetCGraphBuilder()->GetGraph();
+    std::vector<DataType> inputDtypes = {DT_FLOAT16, DT_FLOAT};
+    std::vector<std::vector<int64_t>> inputDims = {{-1, 20}, {20, -1}};
+    std::vector<std::vector<std::pair<int64_t, int64_t>>> inputRanges = {{{1, 10}, {20, 20}}, {{20, 20}, {1, 10}}};
+
+    std::vector<EsTensorHolder> inputs;
+    for (size_t i = 0; i < 2; ++i) {
+        auto desc = MakeTensorDesc(inputDims[i], inputDtypes[i]);
+        desc.SetShapeRange(inputRanges[i]);
+        auto input = graphBuilder.CreateInput(static_cast<int64_t>(i), ("x" + std::to_string(i)).c_str(),
+                                              inputDtypes[i], FORMAT_ND, inputDims[i]);
+        input.GetProducer()->UpdateOutputDesc(0, desc);
+        inputs.push_back(input);
+    }
+
+    CompliantNodeBuilder builder(rawGraph);
+    builder.OpType("Einsum").Name("dtype_mismatch_dyn");
+    builder.IrDefInputs(
+        {{"x1", CompliantNodeBuilder::kEsIrInputRequired, ""}, {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""}});
+    builder.IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .IrDefAttrs({
+            {"equation", CompliantNodeBuilder::kEsAttrRequired, "String", CreateFrom(AscendString("ab,bc->ac"))},
+            {"N", CompliantNodeBuilder::kEsAttrRequired, "Int", CreateFrom(static_cast<int64_t>(2))},
+        });
+    auto einsumNode = builder.Build();
+    for (size_t i = 0; i < 2; ++i) {
+        AddEdgeAndUpdatePeerDesc(*rawGraph, *inputs[i].GetProducer(), 0, einsumNode, static_cast<int32_t>(i));
+        auto desc = MakeTensorDesc(inputDims[i], inputDtypes[i]);
+        desc.SetShapeRange(inputRanges[i]);
+        einsumNode.UpdateInputDesc(static_cast<int32_t>(i), desc);
+    }
+    einsumNode.UpdateOutputDesc(0, MakeTensorDesc({-1, -1}, DT_FLOAT16));
+    auto output = EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(einsumNode, 0));
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({output});
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 1);
 }
