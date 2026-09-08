@@ -26,7 +26,7 @@ import torch
 #    计算，输出[5] 为原生 matmul 结果，供 cross_check（NPU误差/三方误差）判定。
 #    e2e 属性为 snake_case，output_logits 取 vocab_parallel_logits_out_flag 或
 #    return_logits 之或。
-# Spec.tolerance 按 dtype 路由：output[5] 是唯一 fp16/bf16 输出 -> cross_check L1；
+# Spec.tolerance 按 dtype 路由：output[5] 是唯一 fp16/bf16 输出 -> cross_check L2；
 # float32 -> stat_rel_err(0.001)；int/uint -> binary_equal。远端 XPU 不可用时
 # output[5] GOLDEN_FAILURE。
 
@@ -154,8 +154,8 @@ class E2EFusedLinearOnlineMaxSumSpec:
 
     tolerance = {
         "float32": {"standard": "stat_rel_err", "threshold": 0.001},
-        "float16": {"standard": "cross_check", "level": "L1"},
-        "bfloat16": {"standard": "cross_check", "level": "L1"},
+        "float16": {"standard": "cross_check", "level": "L2"},
+        "bfloat16": {"standard": "cross_check", "level": "L2"},
         "uint8": {"standard": "binary_equal"},
         "int32": {"standard": "binary_equal"},
         "int64": {"standard": "binary_equal"},

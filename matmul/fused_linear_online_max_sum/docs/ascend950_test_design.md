@@ -52,14 +52,17 @@
 
 | 编号 | BT | H | V | dtype | target dtype | vocabStart | vocabEnd | flag | 验证点 |
 |------|------|------|--------|-------|-------------|------------|----------|------|--------|
-| L2_001 | 8192 | 4096 | 19936 | fp16 | int32 | 0 | 19936 | true | 典型LLM训练shape |
-| L2_002 | 8192 | 4096 | 19936 | bf16 | int32 | 0 | 19936 | true | bf16典型LLM |
-| L2_003 | 8192 | 4096 | 19936 | fp16 | int64 | 0 | 19936 | false | flag=false，低内存模式 |
-| L2_004 | 8192 | 4096 | 19936 | bf16 | int64 | 0 | 19936 | false | bf16+int64+flag=false |
-| L2_005 | 16384 | 4096 | 19936 | fp16 | int32 | 0 | 19936 | true | 更大batch |
-| L2_006 | 4096 | 8192 | 32000 | fp16 | int32 | 0 | 32000 | true | 大K+大V |
-| L2_007 | 8192 | 4096 | 19936 | fp16 | int32 | 5000 | 15000 | true | vocab部分命中大shape |
-| L2_008 | 8192 | 4096 | 512 | bf16 | int32 | 0 | 512 | true | 小V大batch |
+| L2_001 | 8192 | 4096 | 19936 | fp16 | int32 | 0 | 19936 | true | 典型LLM训练shape（尾N=224） |
+| L2_002 | 8192 | 4096 | 19392 | bf16 | int32 | 0 | 19392 | true | bf16典型LLM（尾N=192） |
+| L2_003 | 8192 | 5120 | 19392 | bf16 | int32 | 0 | 19392 | true | 大K（H=5120） |
+| L2_004 | 16384 | 4096 | 19392 | bf16 | int32 | 0 | 19392 | true | 更大batch（2x） |
+| L2_005 | 16384 | 5120 | 19392 | bf16 | int32 | 0 | 19392 | true | 更大batch+大K |
+| L2_006 | 32768 | 4096 | 19392 | bf16 | int32 | 0 | 19392 | true | 超大batch（4x） |
+| L2_007 | 32768 | 5120 | 19392 | bf16 | int32 | 0 | 19392 | true | 超大batch+大K |
+| L2_008 | 65536 | 4096 | 19392 | bf16 | int32 | 0 | 19392 | true | 最大batch（8x） |
+| L2_009 | 65536 | 5120 | 19392 | bf16 | int32 | 0 | 19392 | true | 最大batch+大K |
+
+L2 族说明：BT 按 8192→65536（8x）扫描验证多核负载均衡与 AllReduce 轮次；V=19392 覆盖尾 N=192 的非对齐尾块；H=4096/5120 双档验证大 K；vocab 窗口全部为全命中（vocabStart=0、vocabEnd=V），部分命中/不命中/flag=false 由 L0/L1/B 族覆盖。
 
 ### Boundary 边界用例
 
@@ -86,7 +89,7 @@
 | target_mask | uint8 | 0（精确匹配） | 0 | 0 |
 | masked_target | int32/int64 | 0（精确匹配） | 0 | 0 |
 | vocab_parallel_logits_out（ST脚本） | fp16/bf16 | allclose：\|diff\| ≤ atol + rtol·\|golden\| | 0.01 | 0.01 |
-| vocab_parallel_logits_out（TTK资产） | fp16/bf16 | cross_check L1（三方交叉校验，需 GPU third_party） | - | - |
+| vocab_parallel_logits_out（TTK资产） | fp16/bf16 | cross_check L2（三方交叉校验，需 GPU third_party） | - | - |
 
 ### 精度标准修订说明
 

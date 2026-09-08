@@ -22,6 +22,7 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_infos_def.h"
 #include "fused_linear_online_max_sum_tiling.h"
+#include "../op_kernel/arch35/fused_linear_online_max_sum_tiling_key.h"
 
 using namespace ge;
 using namespace std;
@@ -176,7 +177,7 @@ void FusedLinearOnlineMaxSumTiling::InitWorkspaceTiling()
 
 void FusedLinearOnlineMaxSumTiling::SetTilingKey()
 {
-    tilingKey_ = vocabParallelLogitsOutFlag_;
+    tilingKey_ = GET_TPL_TILING_KEY(vocabParallelLogitsOutFlag_);
     tilingContext_->SetTilingKey(tilingKey_);
 }
 
