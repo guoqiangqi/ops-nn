@@ -25,6 +25,7 @@
  *   accum.shape = input accum.shape
  */
 
+#include <string>
 #include "util/shape_util.h"
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
@@ -46,11 +47,12 @@ static ge::graphStatus InferShape4InplaceApplyAdagradV2(gert::InferShapeContext*
         const auto* inputTensor = context->GetInputTensor(i);
         if (inputTensor != nullptr) {
             auto format = inputTensor->GetStorageFormat();
-            OP_CHECK_IF(
-                format != ge::FORMAT_ND,
-                OP_LOGE(context, "InplaceApplyAdagradV2: unsupported format on input %u: %d, only ND is supported", i,
-                        static_cast<int>(format)),
-                return ge::GRAPH_FAILED);
+            if (format != ge::FORMAT_ND) {
+                const std::string inputName = "input[" + std::to_string(i) + "]";
+                OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), inputName.c_str(), Ops::Base::ToString(format),
+                                           "ND");
+                return ge::GRAPH_FAILED;
+            }
         }
     }
 

@@ -19,10 +19,12 @@
  *   fp32:      9 T-queues (4B) + 7 FP32 queues (4B) = 36+28 = 64 B/elem
  *              (FP32 queues are allocated but unused for fp32 path; simplifies kernel code)
  */
+#include <string>
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
+#include "util/shape_util.h"
 #include "exe_graph/runtime/tiling_context.h"
 #include "exe_graph/runtime/tensor.h"
 #include "../../op_kernel/arch35/apply_centered_rms_prop_tiling_data.h"
@@ -69,6 +71,7 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* u
 
 static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* totalIdx, ge::DataType* dataType)
 {
+    const char* inputNames[] = {"var", "mg", "ms", "mom", "lr", "rho", "momentum", "epsilon", "grad"};
     // Get var shape (input 0)
     auto inputVar = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputVar);
@@ -79,10 +82,13 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         auto inputShape = context->GetInputShape(idx);
         OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
         auto shape = EnsureNotScalar(inputShape->GetStorageShape());
-        OP_CHECK_IF(varShape.GetShapeSize() != shape.GetShapeSize(),
-                    OP_LOGE(context, "ApplyCenteredRMSProp: shape mismatch: var=%ld, input[%d]=%ld",
-                            varShape.GetShapeSize(), idx, shape.GetShapeSize()),
-                    return ge::GRAPH_FAILED);
+        if (varShape.GetShapeSize() != shape.GetShapeSize()) {
+            const std::string paramName = std::string("var and ") + inputNames[idx];
+            const std::string shapeMsg = Ops::Base::ToString(varShape) + ", " + Ops::Base::ToString(shape);
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), paramName.c_str(), shapeMsg.c_str(),
+                                                   "The shape size must be the same");
+            return ge::GRAPH_FAILED;
+        }
     }
 
     *totalIdx = varShape.GetShapeSize();
@@ -101,8 +107,9 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         ge::DataType dt = desc->GetDataType();
         OP_CHECK_IF(
             supportedDtype.count(dt) == 0,
-            OP_LOGE(context, "ApplyCenteredRMSProp: unsupported dtype %d at input[%d], only FP16/FP32/BF16 allowed",
-                    static_cast<int>(dt), idx),
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), inputNames[idx],
+                                                  Ops::Base::ToString(dt).c_str(),
+                                                  "The dtype must be one of DT_FLOAT16, DT_FLOAT or DT_BF16"),
             return ge::GRAPH_FAILED);
     }
 
