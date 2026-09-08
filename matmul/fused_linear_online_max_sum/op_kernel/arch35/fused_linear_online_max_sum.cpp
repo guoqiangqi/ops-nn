@@ -13,16 +13,17 @@
  * \brief
  */
 
-#include "fused_linear_online_max_sum_tiling_data.h"
+#include "fused_linear_online_max_sum_tiling_key.h"
 #include "../fused_linear_online_max_sum.h"
 
 using namespace FusedLinearOnlineMaxSum;
 
-extern "C" __global__ __aicore__ void fused_linear_online_max_sum(GM_ADDR input, GM_ADDR weight, GM_ADDR target,
-                                                                   GM_ADDR logitsMaxLocal, GM_ADDR sumExpLogitsLocal,
-                                                                   GM_ADDR predictedLogitsLocal, GM_ADDR targetMask,
-                                                                   GM_ADDR maskedTarget, GM_ADDR vocabParallelLogitsOut,
-                                                                   GM_ADDR workspace, GM_ADDR tiling)
+template <uint64_t MM_OUT_FLAG>
+__global__ __aicore__ void fused_linear_online_max_sum(GM_ADDR input, GM_ADDR weight, GM_ADDR target,
+                                                       GM_ADDR logitsMaxLocal, GM_ADDR sumExpLogitsLocal,
+                                                       GM_ADDR predictedLogitsLocal, GM_ADDR targetMask,
+                                                       GM_ADDR maskedTarget, GM_ADDR vocabParallelLogitsOut,
+                                                       GM_ADDR workspace, GM_ADDR tiling)
 {
     AscendC::InitSocState();
     REGISTER_TILING_DEFAULT(FusedLinearOnlineMaxSum::FusedLinearOnlineMaxSumTilingData);
@@ -40,11 +41,11 @@ extern "C" __global__ __aicore__ void fused_linear_online_max_sum(GM_ADDR input,
     op.Process()
 
 #if (defined(DTYPE_INPUT) && defined(DTYPE_TARGET))
-    if (TILING_KEY_IS(0)) {
-        FusedLinearOnlineMaxSum::FusedLinearOnlineMaxSumOp<DTYPE_INPUT, DTYPE_TARGET, float, 0> op;
-        INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(1)) {
+    if constexpr (MM_OUT_FLAG == FUSED_LINEAR_ONLINE_MAX_SUM_MM_OUT_FLAG_HP) {
         FusedLinearOnlineMaxSum::FusedLinearOnlineMaxSumOp<DTYPE_INPUT, DTYPE_TARGET, float, 1> op;
+        INIT_AND_PROCESS;
+    } else {
+        FusedLinearOnlineMaxSum::FusedLinearOnlineMaxSumOp<DTYPE_INPUT, DTYPE_TARGET, float, 0> op;
         INIT_AND_PROCESS;
     }
     return;

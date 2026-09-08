@@ -9,6 +9,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 import ctypes
+import json
 import os
 import sys
 import time
@@ -31,7 +32,7 @@ ACL_MEM_MALLOC_HUGE_FIRST = 0
 ACL_MEMCPY_HOST_TO_DEVICE = 1
 ACL_MEMCPY_DEVICE_TO_HOST = 2
 
-SYNC_TIMEOUT_MS = 10000
+SYNC_TIMEOUT_MS = int(os.environ.get("SYNC_TIMEOUT_MS", "10000"))
 KERNEL_HANG_ERR = 507046
 INVALID_HANDLE_ERR = 107017
 RUNTIME_ERR = 361001
@@ -56,6 +57,20 @@ test_cases = [
     ("L2_001", 8192, 4096, 19936, "fp16", "int32", 0, 19936, True, False),
     ("L0_005", 128, 64, 256, "fp16", "int64", 0, 128, True, False),
 ]
+
+# 支持从 gen json 加载泛化用例：python3 run_ascend950_test.py <gen200.json>
+if len(sys.argv) > 1:
+    if os.environ.get("ST_SKIP_BUILTIN") == "1":
+        test_cases = []
+    _gen = json.load(open(sys.argv[1]))
+    for _c in _gen:
+        _i = _c["inputs"]
+        _bt, _h = _i[0]["shape"]
+        _v = _i[1]["shape"][0]
+        test_cases.append((f"GEN_{_c['id']:03d}", _bt, _h, _v, _i[0]["dtype"], _i[2]["dtype"],
+                           _i[3]["range_values"], _i[4]["range_values"],
+                           bool(_i[5]["range_values"]), _c["is_boundary"]))
+    print(f"Loaded {len(_gen)} generalization cases from {sys.argv[1]}")
 
 PRECISION = {
     "logits_max_local": (0.001, 0.001, False),
@@ -388,6 +403,15 @@ def run_case(case):
             checks["vocab_parallel_logits_out"] = check_precision(vpl_out, golden_vpl, *PRECISION["vocab_parallel_logits_out"])
 
         all_pass = all(c[0] for c in checks.values())
+        _dump_dir = os.environ.get("ST_DUMP_DIR")
+        if _dump_dir:
+            os.makedirs(_dump_dir, exist_ok=True)
+            np.save(f"{_dump_dir}/{name}_target.npy", target_t.numpy())
+            np.save(f"{_dump_dir}/{name}_npu_mask.npy", tm_out)
+            np.save(f"{_dump_dir}/{name}_golden_mask.npy", golden["target_mask"])
+            np.save(f"{_dump_dir}/{name}_npu_mtarget.npy", mt_out)
+            np.save(f"{_dump_dir}/{name}_golden_mtarget.npy", golden["masked_target"].numpy() if hasattr(golden["masked_target"], "numpy") else np.asarray(golden["masked_target"]))
+            np.save(f"{_dump_dir}/{name}_meta.npy", np.array([vs, ve, v], dtype=np.int64))
         detail = {}
         for k, (p, ma, mr) in checks.items():
             detail[k] = (p, ma, mr)

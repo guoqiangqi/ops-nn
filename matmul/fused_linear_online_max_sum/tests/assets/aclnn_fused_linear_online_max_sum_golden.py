@@ -19,7 +19,7 @@ import torch
 #    计算，输出[5] 为原生 matmul 结果，供 cross_check（NPU误差/三方误差）判定。
 #    aclnn 属性为 camelCase（vocabStartIndex/vocabEndIndex），且拿不到 optional
 #    输出槽位信息，恒产出 output[5]（flag=False 用例该输出不参与比对，无副作用）。
-# Spec.tolerance 按 dtype 路由：output[5] 是唯一 fp16/bf16 输出 -> cross_check L1；
+# Spec.tolerance 按 dtype 路由：output[5] 是唯一 fp16/bf16 输出 -> cross_check L2；
 # float32 -> stat_rel_err(0.001)；int/uint -> binary_equal。远端 XPU 不可用时
 # output[5] GOLDEN_FAILURE。
 
@@ -144,8 +144,8 @@ class FusedLinearOnlineMaxSumSpec:
 
     tolerance = {
         "float32": {"standard": "stat_rel_err", "threshold": 0.001},
-        "float16": {"standard": "cross_check", "level": "L1"},
-        "bfloat16": {"standard": "cross_check", "level": "L1"},
+        "float16": {"standard": "cross_check", "level": "L2"},
+        "bfloat16": {"standard": "cross_check", "level": "L2"},
         "uint8": {"standard": "binary_equal"},
         "int32": {"standard": "binary_equal"},
         "int64": {"standard": "binary_equal"},
