@@ -32,8 +32,10 @@
  *
  * Tiling contract (enforced by GemmSyrkAswBasicTiling): nL1 <= baseN
  * (single N-chunk per tile), mTailCnt == nTailCnt == 1, and
- * baseM * baseN * sizeof(float) <= L0C_SIZE / 2 so the single (i, j)
- * accumulator fits in one L0C slot (slot granularity is L0C / 2).
+ * baseM * baseN * sizeof(float) <= L0C_SIZE / 4 so each of the two fp32
+ * accumulator images fixpiped out of the single L0C slot -- the (i, j) ND
+ * image and the (j, i) DN-transposed image -- fits half of UB alongside
+ * both AIVs' staging.
  */
 
 #pragma once
@@ -73,12 +75,12 @@ __aicore__ inline void GemmSyrkBlazeKernel(GM_ADDR aGm, GM_ADDR cInGm, GM_ADDR c
     KernelParams params = {
         {matmulTiling.m, matmulTiling.n, matmulTiling.k, batchTiling.batchDimAll},
         // bGmAddr == aGmAddr: the kernel slices both row blocks out of A itself.
-        // splitM must stay disabled: the transposed mirrored store reads the
-        // whole (i, j) tile after the epilogue, so the two AIV sub-blocks
-        // cannot split the epilogue row range without a cross-sub handshake
-        // (the sub AIV that loses the race reads the other's not-yet-stored
-        // rows and the JI tile keeps stale C data).
-        {aGm, aGm, nullptr, nullptr, nullptr, workspaceGm, matmulTiling.k, matmulTiling.mL1, matmulTiling.nL1,
+        // splitM stays disabled: the two AIV sub-blocks split work by
+        // accumulator layout instead -- sub 0 runs the (i, j) epilogue on the
+        // ND fixpipe image, sub 1 the (j, i) epilogue on the DN-transposed
+        // (nz2dn) image, reading the genuine beta * C[j, i] rows. Neither sub
+        // touches the other's GM range, so no cross-sub race exists.
+        {aGm, aGm, nullptr, nullptr, workspaceGm, matmulTiling.k, matmulTiling.mL1, matmulTiling.nL1,
          matmulTiling.kL1, matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK, matmulTiling.l1BufferNum,
          matmulTiling.l0cDB, 0U, singleUbBuffer},
         // x3 == output == C: in-place read of beta * C and overwrite with the result.
