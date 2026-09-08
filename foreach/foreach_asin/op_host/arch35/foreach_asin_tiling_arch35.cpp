@@ -121,7 +121,9 @@ static ge::graphStatus ForeachAsinTilingFunc(gert::TilingContext* context)
     } else if (dtype == ge::DT_BF16) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_ASIN_TPL_DTYPE_BF16);
     } else {
-        OP_LOGE(context, "Unsupported dtype: %d", static_cast<int>(dtype));
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
+                                              std::to_string(static_cast<int32_t>(dtype)).c_str(),
+                                              "The dtype of x is not supported");
         return ge::GRAPH_FAILED;
     }
     context->SetTilingKey(tilingKey);

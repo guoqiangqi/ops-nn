@@ -89,7 +89,6 @@ private:
 ge::graphStatus ForeachNonFiniteCheckAndUnscaleRegbaseTiling::DoOpTiling()
 {
     if (RunBigKernelTiling() != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context_->GetNodeName(), "Run big kernel tiling return failed.");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -101,11 +100,11 @@ ge::graphStatus ForeachNonFiniteCheckAndUnscaleRegbaseTiling::GetShapeAttrsInfo(
     blockSize_ = Ops::Base::GetUbBlockSize(context_);
     int16_t allTensorCount = int16_t(context_->GetComputeNodeInputNum());
     totalTensorCount_ = allTensorCount - NON_DYN_CNT;
-    OP_CHECK_IF(
-        totalTensorCount_ > MAX_TENSOR_COUNT || totalTensorCount_ <= 0,
+    if (totalTensorCount_ > MAX_TENSOR_COUNT || totalTensorCount_ <= 0) {
         OP_LOGE_FOR_INVALID_TENSORNUM(nodeName_.c_str(), "scaled_grads", totalTensorCount_,
-                                      ("within the range (0, " + std::to_string(MAX_TENSOR_COUNT) + "]").c_str()),
-        return ge::GRAPH_FAILED);
+                                      ("within the range (0, " + std::to_string(MAX_TENSOR_COUNT) + "]").c_str());
+        return ge::GRAPH_FAILED;
+    }
 
     // Get shape, dtype information, and the total number of data.
     totalDataCount_ = 0;
@@ -118,11 +117,12 @@ ge::graphStatus ForeachNonFiniteCheckAndUnscaleRegbaseTiling::GetShapeAttrsInfo(
         if (i == 0) {
             dataType_ = tempDtype;
             dataTypeSize_ = ge::GetSizeByDataType(dataType_);
-            OP_CHECK_IF(dataTypeSize_ <= 0,
-                        OP_LOGE_FOR_INVALID_DTYPE(nodeName_.c_str(), "scaled_grads",
-                                                  ge::TypeUtils::DataTypeToSerialString(dataType_).c_str(),
-                                                  "The dtype size of scaled_grads must be greater than 0"),
-                        return ge::GRAPH_FAILED);
+            if (dataTypeSize_ <= 0) {
+                OP_LOGE_FOR_INVALID_DTYPE(nodeName_.c_str(), "scaled_grads",
+                                          ge::TypeUtils::DataTypeToSerialString(dataType_).c_str(),
+                                          "The dtype size of scaled_grads must be greater than 0");
+                return ge::GRAPH_FAILED;
+            }
             elementsPerBlock_ = blockSize_ / dataTypeSize_;
         } else if (tempDtype != dataType_) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
@@ -214,23 +214,25 @@ ge::graphStatus ForeachNonFiniteCheckAndUnscaleRegbaseTiling::CheckParams() cons
 {
     OP_LOGD(nodeName_, "dataType:%d, totalTensorCount:%hd, totalDataCountAligned:%ld.", static_cast<int32_t>(dataType_),
             totalTensorCount_, totalDataCountAligned_);
-    OP_CHECK_IF(dataType_ != ge::DT_FLOAT16 && dataType_ != ge::DT_BF16 && dataType_ != ge::DT_FLOAT,
-                OP_LOGE_FOR_INVALID_DTYPE(nodeName_.c_str(), "scaled_grads",
-                                          ge::TypeUtils::DataTypeToSerialString(dataType_).c_str(),
-                                          "float16, bfloat16 or float"),
-                return ge::GRAPH_FAILED);
+    if (dataType_ != ge::DT_FLOAT16 && dataType_ != ge::DT_BF16 && dataType_ != ge::DT_FLOAT) {
+        OP_LOGE_FOR_INVALID_DTYPE(nodeName_.c_str(), "scaled_grads",
+                                  ge::TypeUtils::DataTypeToSerialString(dataType_).c_str(),
+                                  "float16, bfloat16 or float");
+        return ge::GRAPH_FAILED;
+    }
     auto flagDescPtr = context_->GetInputDesc(totalTensorCount_);
     OP_CHECK_NULL_WITH_CONTEXT(context_, flagDescPtr);
     auto scaleDescPtr = context_->GetInputDesc(totalTensorCount_ + INV_SCALE_INDEX_OFFSET);
     OP_CHECK_NULL_WITH_CONTEXT(context_, scaleDescPtr);
-    OP_CHECK_IF(flagDescPtr->GetDataType() != ge::DT_FLOAT || scaleDescPtr->GetDataType() != ge::DT_FLOAT,
-                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                    nodeName_.c_str(), "found_inf and inv_scale",
-                    (ge::TypeUtils::DataTypeToSerialString(flagDescPtr->GetDataType()) + " and " +
-                     ge::TypeUtils::DataTypeToSerialString(scaleDescPtr->GetDataType()))
-                        .c_str(),
-                    "The dtypes of found_inf and inv_scale must be float"),
-                return ge::GRAPH_FAILED);
+    if (flagDescPtr->GetDataType() != ge::DT_FLOAT || scaleDescPtr->GetDataType() != ge::DT_FLOAT) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            nodeName_.c_str(), "found_inf and inv_scale",
+            (ge::TypeUtils::DataTypeToSerialString(flagDescPtr->GetDataType()) + " and " +
+             ge::TypeUtils::DataTypeToSerialString(scaleDescPtr->GetDataType()))
+                .c_str(),
+            "The dtypes of found_inf and inv_scale must be float");
+        return ge::GRAPH_FAILED;
+    }
 
     return ge::GRAPH_SUCCESS;
 }

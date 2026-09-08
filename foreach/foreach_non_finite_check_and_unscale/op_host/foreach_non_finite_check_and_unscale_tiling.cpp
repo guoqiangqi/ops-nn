@@ -85,10 +85,11 @@ ge::graphStatus ForeachNonFiniteCheckAndUnscaleTiling::Init()
 {
     InitTilingDataItems();
     totalTensorCount = int16_t(tilingContext->GetComputeNodeInputNum() - NON_DYN_CNT);
-    OP_CHECK_IF(totalTensorCount > MAX_TENSOR_COUNT || totalTensorCount <= 0,
-                OP_LOGE_FOR_INVALID_TENSORNUM(nodeName.c_str(), "scaled_grads", totalTensorCount,
-                                              std::to_string(MAX_TENSOR_COUNT).c_str()),
-                return ge::GRAPH_FAILED);
+    if (totalTensorCount > MAX_TENSOR_COUNT || totalTensorCount <= 0) {
+        OP_LOGE_FOR_INVALID_TENSORNUM(nodeName.c_str(), "scaled_grads", totalTensorCount,
+                                      std::to_string(MAX_TENSOR_COUNT).c_str());
+        return ge::GRAPH_FAILED;
+    }
     // Get shape, dtype information, and the total number of data.
     for (int16_t i = 0; i < totalTensorCount; i++) {
         auto descPtr = tilingContext->GetDynamicInputDesc(SCALE_GRADS_INDEX, i);
@@ -98,11 +99,12 @@ ge::graphStatus ForeachNonFiniteCheckAndUnscaleTiling::Init()
         if (i == 0) {
             dataType = tempDtype;
             dataTypeSize = ge::GetSizeByDataType(dataType);
-            OP_CHECK_IF(dataTypeSize <= 0,
-                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeName.c_str(), "scaled_grads",
-                                                              ge::TypeUtils::DataTypeToSerialString(dataType).c_str(),
-                                                              "The dtype size of scaled_grads must be greater than 0"),
-                        return ge::GRAPH_FAILED);
+            if (dataTypeSize <= 0) {
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeName.c_str(), "scaled_grads",
+                                                      ge::TypeUtils::DataTypeToSerialString(dataType).c_str(),
+                                                      "The dtype size of scaled_grads must be greater than 0");
+                return ge::GRAPH_FAILED;
+            }
             elementsPerBlock = BYTE_BLOCK / dataTypeSize;
         } else if (tempDtype != dataType) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
@@ -116,11 +118,12 @@ ge::graphStatus ForeachNonFiniteCheckAndUnscaleTiling::Init()
         auto shapePtr = tilingContext->GetDynamicInputShape(SCALE_GRADS_INDEX, i);
         OP_CHECK_NULL_WITH_CONTEXT(tilingContext, shapePtr);
         tensorDataCountList[i] = shapePtr->GetStorageShape().GetShapeSize();
-        OP_CHECK_IF(tensorDataCountList[i] == 0,
-                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(nodeName.c_str(),
-                                                              ("scaled_grads[" + std::to_string(i) + "]").c_str(), "0",
-                                                              "The shape size of scaled_grads must be greater than 0"),
-                    return ge::GRAPH_FAILED);
+        if (tensorDataCountList[i] == 0) {
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(nodeName.c_str(),
+                                                      ("scaled_grads[" + std::to_string(i) + "]").c_str(), "0",
+                                                      "The shape size of scaled_grads must be greater than 0");
+            return ge::GRAPH_FAILED;
+        }
         // Make a 32-byte alignment for each Tensor
         tensorDataCountAlignedList[i] = CeilDiv(tensorDataCountList[i], elementsPerBlock) * elementsPerBlock;
         totalDataCountAligned += tensorDataCountAlignedList[i];
@@ -166,23 +169,25 @@ ge::graphStatus ForeachNonFiniteCheckAndUnscaleTiling::CheckParams() const
 {
     OP_LOGD(nodeName, "dataType:%d, totalTensorCount:%hd, totalDataCountAligned:%ld.", static_cast<int32_t>(dataType),
             totalTensorCount, totalDataCountAligned);
-    OP_CHECK_IF(dataType != ge::DT_FLOAT16 && dataType != ge::DT_BF16 && dataType != ge::DT_FLOAT,
-                OP_LOGE_FOR_INVALID_DTYPE(nodeName.c_str(), "scaled_grads",
-                                          ge::TypeUtils::DataTypeToSerialString(dataType).c_str(),
-                                          "float16, bfloat16 or float"),
-                return ge::GRAPH_FAILED);
+    if (dataType != ge::DT_FLOAT16 && dataType != ge::DT_BF16 && dataType != ge::DT_FLOAT) {
+        OP_LOGE_FOR_INVALID_DTYPE(nodeName.c_str(), "scaled_grads",
+                                  ge::TypeUtils::DataTypeToSerialString(dataType).c_str(),
+                                  "float16, bfloat16 or float");
+        return ge::GRAPH_FAILED;
+    }
     auto flagDescPtr = tilingContext->GetInputDesc(totalTensorCount);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, flagDescPtr);
     auto scaleDescPtr = tilingContext->GetInputDesc(totalTensorCount + INV_SCALE_INDEX_OFFSET);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, scaleDescPtr);
-    OP_CHECK_IF(flagDescPtr->GetDataType() != ge::DT_FLOAT || scaleDescPtr->GetDataType() != ge::DT_FLOAT,
-                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                    nodeName.c_str(), "found_inf and inv_scale",
-                    (ge::TypeUtils::DataTypeToSerialString(flagDescPtr->GetDataType()) + " and " +
-                     ge::TypeUtils::DataTypeToSerialString(scaleDescPtr->GetDataType()))
-                        .c_str(),
-                    "The dtypes of found_inf and inv_scale must be float"),
-                return ge::GRAPH_FAILED);
+    if (flagDescPtr->GetDataType() != ge::DT_FLOAT || scaleDescPtr->GetDataType() != ge::DT_FLOAT) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            nodeName.c_str(), "found_inf and inv_scale",
+            (ge::TypeUtils::DataTypeToSerialString(flagDescPtr->GetDataType()) + " and " +
+             ge::TypeUtils::DataTypeToSerialString(scaleDescPtr->GetDataType()))
+                .c_str(),
+            "The dtypes of found_inf and inv_scale must be float");
+        return ge::GRAPH_FAILED;
+    }
 
     return ge::GRAPH_SUCCESS;
 }
@@ -342,11 +347,9 @@ protected:
     {
         ForeachNonFiniteCheckAndUnscaleTiling tilingObject(context_);
         if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
-            OP_LOGE(context_->GetNodeName(), "Init tiling object returned failed.");
             return ge::GRAPH_FAILED;
         }
         if (tilingObject.RunBigKernelTiling() != ge::GRAPH_SUCCESS) {
-            OP_LOGE(context_->GetNodeName(), "Run big kernel tiling returned failed.");
             return ge::GRAPH_FAILED;
         }
 

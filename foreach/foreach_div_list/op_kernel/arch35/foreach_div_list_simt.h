@@ -13,7 +13,7 @@
 /*!
  * \file foreach_div_list_simt.h
  * \brief SIMT kernel implementation for foreach_div_list operator.
- *        Sequential traversal of tensor pairs with per-pair VF_CALL.
+ *        Sequential traversal of tensor pairs with per-pair asc_vf_call.
  *        Workspace stores tensor metadata (addresses/element counts).
  *        bfloat16 path uses float32 intermediate computation via Simt API.
  */
@@ -81,10 +81,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ForeachDivListComput
                                                                                       __gm__ T* x1, __gm__ T* x2,
                                                                                       __gm__ T* y)
 {
-    for (uint64_t index =
-             static_cast<uint64_t>(AscendC::Simt::GetBlockIdx() * THREAD_NUM + AscendC::Simt::GetThreadIdx());
-         index < static_cast<uint64_t>(elementCount);
-         index += static_cast<uint64_t>(THREAD_NUM * AscendC::Simt::GetBlockNum())) {
+    for (uint64_t index = static_cast<uint64_t>(blockIdx.x * THREAD_NUM + threadIdx.x);
+         index < static_cast<uint64_t>(elementCount); index += static_cast<uint64_t>(THREAD_NUM * gridDim.x)) {
         // IEEE 754: 0/0=NaN, non-zero/0=Inf, NaN propagation
         y[index] = x1[index] / x2[index];
     }
@@ -97,10 +95,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ForeachDivListBf16Co
                                                                                           __gm__ bfloat16_t* x2,
                                                                                           __gm__ bfloat16_t* y)
 {
-    for (uint64_t index =
-             static_cast<uint64_t>(AscendC::Simt::GetBlockIdx() * THREAD_NUM + AscendC::Simt::GetThreadIdx());
-         index < static_cast<uint64_t>(elementCount);
-         index += static_cast<uint64_t>(THREAD_NUM * AscendC::Simt::GetBlockNum())) {
+    for (uint64_t index = static_cast<uint64_t>(blockIdx.x * THREAD_NUM + threadIdx.x);
+         index < static_cast<uint64_t>(elementCount); index += static_cast<uint64_t>(THREAD_NUM * gridDim.x)) {
         bfloat16_t x1_val = x1[index];
         bfloat16_t x2_val = x2[index];
         // bfloat16 -> float32, compute division, float32 -> bfloat16
@@ -135,8 +131,7 @@ __aicore__ inline void ProcessDiv(GM_ADDR workspace, const ForeachDivListTilingD
         __gm__ T* x2_gm = reinterpret_cast<__gm__ T*>(x2Addrs[i]);
         __gm__ T* y_gm = reinterpret_cast<__gm__ T*>(yAddrs[i]);
 
-        AscendC::Simt::VF_CALL<ForeachDivListComputeSimt<T>>(AscendC::Simt::Dim3(THREAD_NUM), elemCount, x1_gm, x2_gm,
-                                                             y_gm);
+        asc_vf_call<ForeachDivListComputeSimt<T>>(dim3(THREAD_NUM), elemCount, x1_gm, x2_gm, y_gm);
     }
 }
 
@@ -162,8 +157,7 @@ __aicore__ inline void ProcessDivBf16(GM_ADDR workspace, const ForeachDivListTil
         __gm__ bfloat16_t* x2_gm = reinterpret_cast<__gm__ bfloat16_t*>(x2Addrs[i]);
         __gm__ bfloat16_t* y_gm = reinterpret_cast<__gm__ bfloat16_t*>(yAddrs[i]);
 
-        AscendC::Simt::VF_CALL<ForeachDivListBf16ComputeSimt>(AscendC::Simt::Dim3(THREAD_NUM), elemCount, x1_gm, x2_gm,
-                                                              y_gm);
+        asc_vf_call<ForeachDivListBf16ComputeSimt>(dim3(THREAD_NUM), elemCount, x1_gm, x2_gm, y_gm);
     }
 }
 

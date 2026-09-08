@@ -67,8 +67,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS<INDEX_T>) inline void ForeachAddcdiv
         scalarVal = static_cast<float>(scalarPtr[0]);
     }
 
-    INDEX_T idx = static_cast<INDEX_T>(Simt::GetThreadIdx());
-    INDEX_T step = static_cast<INDEX_T>(Simt::GetThreadNum());
+    INDEX_T idx = static_cast<INDEX_T>(threadIdx.x);
+    INDEX_T step = static_cast<INDEX_T>(blockDim.x);
 
     for (INDEX_T i = idx; i < dataCount; i += step) {
         if constexpr (std::is_same_v<T, float>) {
@@ -129,11 +129,11 @@ __aicore__ inline void Process(GM_ADDR x1, GM_ADDR x2, GM_ADDR x3, GM_ADDR scala
         __gm__ T* y_gm = GetTensorAddrFromList<T>(y, static_cast<int64_t>(i)) + cursorStart;
 
         if (dataCount <= static_cast<int64_t>(INT32_MAX)) {
-            Simt::VF_CALL<ForeachAddcdivScalarSimtKernel<T, uint32_t>>(
-                Simt::Dim3(THREADS<uint32_t>), static_cast<uint32_t>(dataCount), scalar, x1_gm, x2_gm, x3_gm, y_gm);
+            asc_vf_call<ForeachAddcdivScalarSimtKernel<T, uint32_t>>(
+                dim3(THREADS<uint32_t>), static_cast<uint32_t>(dataCount), scalar, x1_gm, x2_gm, x3_gm, y_gm);
         } else {
-            Simt::VF_CALL<ForeachAddcdivScalarSimtKernel<T, int64_t>>(Simt::Dim3(THREADS<int64_t>), dataCount, scalar,
-                                                                      x1_gm, x2_gm, x3_gm, y_gm);
+            asc_vf_call<ForeachAddcdivScalarSimtKernel<T, int64_t>>(dim3(THREADS<int64_t>), dataCount, scalar, x1_gm,
+                                                                    x2_gm, x3_gm, y_gm);
         }
     }
 }

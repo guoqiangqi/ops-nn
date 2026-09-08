@@ -106,7 +106,9 @@ static ge::graphStatus ForeachTanhTilingFunc(gert::TilingContext* context)
     } else if (dataType == ge::DT_BF16) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_TANH_SCH_MODE_BF16);
     } else {
-        OP_LOGE(context, "unsupported dtype");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
+                                              std::to_string(static_cast<int32_t>(dataType)).c_str(),
+                                              "The dtype of x is not supported");
         return ge::GRAPH_FAILED;
     }
     context->SetTilingKey(tilingKey);
@@ -114,8 +116,9 @@ static ge::graphStatus ForeachTanhTilingFunc(gert::TilingContext* context)
     context->SetBlockDim(needCoreNum);
     context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE));
 
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
-                return ge::GRAPH_FAILED);
+    if (GetWorkspaceSize(context) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
     return ge::GRAPH_SUCCESS;
 }

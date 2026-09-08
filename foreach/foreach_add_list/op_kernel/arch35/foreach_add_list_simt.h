@@ -58,8 +58,7 @@ template <typename T, typename IDX_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachAddListDirectSimt(
     IDX_T count, __gm__ T* x1, __gm__ T* x2, T alphaVal, __gm__ T* y)
 {
-    for (IDX_T index = static_cast<IDX_T>(Simt::GetThreadIdx()); index < count;
-         index += static_cast<IDX_T>(Simt::GetThreadNum())) {
+    for (IDX_T index = static_cast<IDX_T>(threadIdx.x); index < count; index += static_cast<IDX_T>(blockDim.x)) {
         y[index] = x1[index] + x2[index] * alphaVal;
     }
 }
@@ -70,8 +69,7 @@ template <typename IDX_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachAddListFp16CastSimt(
     IDX_T count, __gm__ half* x1, __gm__ half* x2, float alphaVal, __gm__ half* y)
 {
-    for (IDX_T index = static_cast<IDX_T>(Simt::GetThreadIdx()); index < count;
-         index += static_cast<IDX_T>(Simt::GetThreadNum())) {
+    for (IDX_T index = static_cast<IDX_T>(threadIdx.x); index < count; index += static_cast<IDX_T>(blockDim.x)) {
         float x1_val = __half2float(x1[index]);
         float x2_val = __half2float(x2[index]);
         float result = x1_val + x2_val * alphaVal;
@@ -85,8 +83,7 @@ template <typename IDX_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachAddListBf16CastSimt(
     IDX_T count, __gm__ bfloat16_t* x1, __gm__ bfloat16_t* x2, float alphaVal, __gm__ bfloat16_t* y)
 {
-    for (IDX_T index = static_cast<IDX_T>(Simt::GetThreadIdx()); index < count;
-         index += static_cast<IDX_T>(Simt::GetThreadNum())) {
+    for (IDX_T index = static_cast<IDX_T>(threadIdx.x); index < count; index += static_cast<IDX_T>(blockDim.x)) {
         float x1_val = CastBf16ToFloat(x1[index]);
         float x2_val = CastBf16ToFloat(x2[index]);
         float result = x1_val + x2_val * alphaVal;
@@ -126,14 +123,14 @@ __aicore__ inline void ForeachAddListProcessFp16(float alphaVal, GM_ADDR x1, GM_
         if (localCount > 0) {
             if (localCount <= static_cast<int64_t>(INT32_MAX)) {
                 // 32-bit fast path: 1024 threads
-                Simt::VF_CALL<OpForeachAddListFp16CastSimt<int32_t>>(
-                    Simt::Dim3(THREAD_NUM_VF<int32_t>), static_cast<int32_t>(localCount), x1_t + localStart,
-                    x2_t + localStart, alphaVal, y_t + localStart);
+                asc_vf_call<OpForeachAddListFp16CastSimt<int32_t>>(dim3(THREAD_NUM_VF<int32_t>),
+                                                                   static_cast<int32_t>(localCount), x1_t + localStart,
+                                                                   x2_t + localStart, alphaVal, y_t + localStart);
             } else {
                 // 64-bit path: 512 threads (for very large tensors)
-                Simt::VF_CALL<OpForeachAddListFp16CastSimt<int64_t>>(Simt::Dim3(THREAD_NUM_VF<int64_t>), localCount,
-                                                                     x1_t + localStart, x2_t + localStart, alphaVal,
-                                                                     y_t + localStart);
+                asc_vf_call<OpForeachAddListFp16CastSimt<int64_t>>(dim3(THREAD_NUM_VF<int64_t>), localCount,
+                                                                   x1_t + localStart, x2_t + localStart, alphaVal,
+                                                                   y_t + localStart);
             }
         }
     }
@@ -168,14 +165,14 @@ __aicore__ inline void ForeachAddListProcessFp32(float alphaVal, GM_ADDR x1, GM_
         if (localCount > 0) {
             if (localCount <= static_cast<int64_t>(INT32_MAX)) {
                 // 32-bit fast path: 1024 threads
-                Simt::VF_CALL<OpForeachAddListDirectSimt<float, int32_t>>(
-                    Simt::Dim3(THREAD_NUM_VF<int32_t>), static_cast<int32_t>(localCount), x1_t + localStart,
+                asc_vf_call<OpForeachAddListDirectSimt<float, int32_t>>(
+                    dim3(THREAD_NUM_VF<int32_t>), static_cast<int32_t>(localCount), x1_t + localStart,
                     x2_t + localStart, alphaVal, y_t + localStart);
             } else {
                 // 64-bit path: 512 threads
-                Simt::VF_CALL<OpForeachAddListDirectSimt<float, int64_t>>(
-                    Simt::Dim3(THREAD_NUM_VF<int64_t>), localCount, x1_t + localStart, x2_t + localStart, alphaVal,
-                    y_t + localStart);
+                asc_vf_call<OpForeachAddListDirectSimt<float, int64_t>>(dim3(THREAD_NUM_VF<int64_t>), localCount,
+                                                                        x1_t + localStart, x2_t + localStart, alphaVal,
+                                                                        y_t + localStart);
             }
         }
     }
@@ -210,14 +207,14 @@ __aicore__ inline void ForeachAddListProcessInt32(int32_t alphaVal, GM_ADDR x1, 
         if (localCount > 0) {
             if (localCount <= static_cast<int64_t>(INT32_MAX)) {
                 // 32-bit fast path: 1024 threads
-                Simt::VF_CALL<OpForeachAddListDirectSimt<int32_t, int32_t>>(
-                    Simt::Dim3(THREAD_NUM_VF<int32_t>), static_cast<int32_t>(localCount), x1_t + localStart,
+                asc_vf_call<OpForeachAddListDirectSimt<int32_t, int32_t>>(
+                    dim3(THREAD_NUM_VF<int32_t>), static_cast<int32_t>(localCount), x1_t + localStart,
                     x2_t + localStart, alphaVal, y_t + localStart);
             } else {
                 // 64-bit path: 512 threads
-                Simt::VF_CALL<OpForeachAddListDirectSimt<int32_t, int64_t>>(
-                    Simt::Dim3(THREAD_NUM_VF<int64_t>), localCount, x1_t + localStart, x2_t + localStart, alphaVal,
-                    y_t + localStart);
+                asc_vf_call<OpForeachAddListDirectSimt<int32_t, int64_t>>(dim3(THREAD_NUM_VF<int64_t>), localCount,
+                                                                          x1_t + localStart, x2_t + localStart,
+                                                                          alphaVal, y_t + localStart);
             }
         }
     }
@@ -252,14 +249,14 @@ __aicore__ inline void ForeachAddListProcessBf16(float alphaVal, GM_ADDR x1, GM_
         if (localCount > 0) {
             if (localCount <= static_cast<int64_t>(INT32_MAX)) {
                 // 32-bit fast path: 1024 threads
-                Simt::VF_CALL<OpForeachAddListBf16CastSimt<int32_t>>(
-                    Simt::Dim3(THREAD_NUM_VF<int32_t>), static_cast<int32_t>(localCount), x1_t + localStart,
-                    x2_t + localStart, alphaVal, y_t + localStart);
+                asc_vf_call<OpForeachAddListBf16CastSimt<int32_t>>(dim3(THREAD_NUM_VF<int32_t>),
+                                                                   static_cast<int32_t>(localCount), x1_t + localStart,
+                                                                   x2_t + localStart, alphaVal, y_t + localStart);
             } else {
                 // 64-bit path: 512 threads
-                Simt::VF_CALL<OpForeachAddListBf16CastSimt<int64_t>>(Simt::Dim3(THREAD_NUM_VF<int64_t>), localCount,
-                                                                     x1_t + localStart, x2_t + localStart, alphaVal,
-                                                                     y_t + localStart);
+                asc_vf_call<OpForeachAddListBf16CastSimt<int64_t>>(dim3(THREAD_NUM_VF<int64_t>), localCount,
+                                                                   x1_t + localStart, x2_t + localStart, alphaVal,
+                                                                   y_t + localStart);
             }
         }
     }
