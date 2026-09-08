@@ -270,8 +270,24 @@ ge::graphStatus AvgPool3DGradTilingBase::SetInputParams()
     auto shapeDim = shapeTensor->GetOriginShape().GetShapeSize();
     const bool is5d = (shapeDim == NCDHW_DIMS_);
 
+    // 打印 orig_input_shape 信息
+    OP_LOGI(context_->GetNodeName(), "orig_input_shape: shapeDim=%zu, is5d=%d", shapeDim, is5d);
+    for (size_t i = 0; i < shapeDim; ++i) {
+        OP_LOGI(context_->GetNodeName(), "  orig_input_shape[%zu] = %d", i, shapeValue[i]);
+    }
+
     auto gradShape = context_->GetInputShape(GRAD_INDEX)->GetStorageShape();
     auto outShape = context_->GetOutputShape(OUTPUT_INDEX)->GetStorageShape();
+    
+    // 打印 storage shape 信息
+    OP_LOGI(context_->GetNodeName(), "gradShape (storage): dimNum=%zu", gradShape.GetDimNum());
+    for (size_t i = 0; i < gradShape.GetDimNum(); ++i) {
+        OP_LOGI(context_->GetNodeName(), "  gradShape[%zu] = %ld", i, gradShape.GetDim(i));
+    }
+    OP_LOGI(context_->GetNodeName(), "outShape (storage): dimNum=%zu", outShape.GetDimNum());
+    for (size_t i = 0; i < outShape.GetDimNum(); ++i) {
+        OP_LOGI(context_->GetNodeName(), "  outShape[%zu] = %ld", i, outShape.GetDim(i));
+    }
 
     const AvgPool3DCommon origDims = ResolveOrigDims(inputData.inputFormat, shapeValue, shapeDim, gradShape);
 
@@ -279,12 +295,19 @@ ge::graphStatus AvgPool3DGradTilingBase::SetInputParams()
     // have a different rank than the size list (e.g. 4D input vs 5D NDHWC transposed grads).
     AvgPool3DCommon gradDims;
     SetGradDims(inputData.inputFormat, gradShape.GetDimNum(), gradDims);
+    
+    OP_LOGI(context_->GetNodeName(), "gradDims: nDim=%d, cDim=%d, dDim=%d, hDim=%d, wDim=%d",
+            gradDims.nDim, gradDims.cDim, gradDims.dDim, gradDims.hDim, gradDims.wDim);
 
     // The output may be declared in the runtime layout or with N*C merged into a single
     // trailing channel; accept whichever mapping reproduces orig_input_shape.
     AvgPool3DCommon outDimsFmt;
     SetGradDims(inputData.inputFormat, outShape.GetDimNum(), outDimsFmt);
     AvgPool3DCommon outDims = outDimsFmt;
+    
+    OP_LOGI(context_->GetNodeName(), "outDimsFmt: nDim=%d, cDim=%d, dDim=%d, hDim=%d, wDim=%d",
+            outDimsFmt.nDim, outDimsFmt.cDim, outDimsFmt.dDim, outDimsFmt.hDim, outDimsFmt.wDim);
+    
     if (!OutShapeMatches(shapeValue, origDims, is5d, outShape, outDimsFmt) &&
         !OutShapeMergedMatches(shapeValue, origDims, is5d, outShape, outDimsFmt, gradShape)) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "orig_input_shape and output", "shape mismatch",
@@ -298,6 +321,14 @@ ge::graphStatus AvgPool3DGradTilingBase::SetInputParams()
     inputData.gradShape = {gradShape.GetDim(gradDims.dDim), gradShape.GetDim(gradDims.hDim),
                            gradShape.GetDim(gradDims.wDim)};
     inputData.outShape = {outShape.GetDim(outDims.dDim), outShape.GetDim(outDims.hDim), outShape.GetDim(outDims.wDim)};
+    
+    OP_LOGI(context_->GetNodeName(), "inputData.inputShape: [%ld, %ld, %ld]",
+            inputData.inputShape[D_DIM], inputData.inputShape[H_DIM], inputData.inputShape[W_DIM]);
+    OP_LOGI(context_->GetNodeName(), "inputData.gradShape: [%ld, %ld, %ld]",
+            inputData.gradShape[D_DIM], inputData.gradShape[H_DIM], inputData.gradShape[W_DIM]);
+    OP_LOGI(context_->GetNodeName(), "inputData.outShape: [%ld, %ld, %ld]",
+            inputData.outShape[D_DIM], inputData.outShape[H_DIM], inputData.outShape[W_DIM]);
+    
     return ge::GRAPH_SUCCESS;
 }
 
@@ -442,6 +473,16 @@ bool AvgPool3DGradTilingBase::IsPadValid() const
 
 void AvgPool3DGradTilingBase::ComputeExpectedShape(int64_t& expectedD, int64_t& expectedH, int64_t& expectedW) const
 {
+    OP_LOGI(context_->GetNodeName(), "ComputeExpectedShape: inputShape=[%ld, %ld, %ld], kernelSize=[%ld, %ld, %ld], "
+            "stride=[%ld, %ld, %ld], pad=[%ld, %ld, %ld, %ld, %ld, %ld], ceilMode=%d",
+            inputData.inputShape[D_DIM], inputData.inputShape[H_DIM], inputData.inputShape[W_DIM],
+            inputData.kernelSize[D_DIM], inputData.kernelSize[H_DIM], inputData.kernelSize[W_DIM],
+            inputData.stride[D_DIM], inputData.stride[H_DIM], inputData.stride[W_DIM],
+            inputData.pad[FRONT_PAD_INDEX], inputData.pad[BACKEND_PAD_INDEX],
+            inputData.pad[TOP_PAD_INDEX], inputData.pad[BOTTOM_PAD_INDEX],
+            inputData.pad[LEFT_PAD_INDEX], inputData.pad[RIGHT_PAD_INDEX],
+            inputData.ceilMode);
+    
     // ceil_mode adds (stride - 1) to the numerator before the floor division.
     expectedD = (inputData.inputShape[D_DIM] - inputData.kernelSize[D_DIM] + inputData.pad[FRONT_PAD_INDEX] +
                  inputData.pad[BACKEND_PAD_INDEX] + (inputData.ceilMode ? inputData.stride[D_DIM] - 1 : 0)) /
@@ -455,19 +496,32 @@ void AvgPool3DGradTilingBase::ComputeExpectedShape(int64_t& expectedD, int64_t& 
                  inputData.pad[RIGHT_PAD_INDEX] + (inputData.ceilMode ? inputData.stride[W_DIM] - 1 : 0)) /
                     inputData.stride[W_DIM] +
                 1;
+    
+    OP_LOGI(context_->GetNodeName(), "ComputeExpectedShape: before ceil check: expected=[%ld, %ld, %ld]",
+            expectedD, expectedH, expectedW);
+    
     if (!inputData.ceilMode) {
         return;
     }
     // Drop a trailing window that starts beyond the padded input extent (torch ceil rule).
     if ((expectedD - 1) * inputData.stride[D_DIM] >= inputData.inputShape[D_DIM] + inputData.pad[FRONT_PAD_INDEX]) {
+        OP_LOGI(context_->GetNodeName(), "ComputeExpectedShape: drop D window, (%ld-1)*%ld >= %ld+%ld",
+                expectedD, inputData.stride[D_DIM], inputData.inputShape[D_DIM], inputData.pad[FRONT_PAD_INDEX]);
         --expectedD;
     }
     if ((expectedH - 1) * inputData.stride[H_DIM] >= inputData.inputShape[H_DIM] + inputData.pad[TOP_PAD_INDEX]) {
+        OP_LOGI(context_->GetNodeName(), "ComputeExpectedShape: drop H window, (%ld-1)*%ld >= %ld+%ld",
+                expectedH, inputData.stride[H_DIM], inputData.inputShape[H_DIM], inputData.pad[TOP_PAD_INDEX]);
         --expectedH;
     }
     if ((expectedW - 1) * inputData.stride[W_DIM] >= inputData.inputShape[W_DIM] + inputData.pad[LEFT_PAD_INDEX]) {
+        OP_LOGI(context_->GetNodeName(), "ComputeExpectedShape: drop W window, (%ld-1)*%ld >= %ld+%ld",
+                expectedW, inputData.stride[W_DIM], inputData.inputShape[W_DIM], inputData.pad[LEFT_PAD_INDEX]);
         --expectedW;
     }
+    
+    OP_LOGI(context_->GetNodeName(), "ComputeExpectedShape: after ceil check: expected=[%ld, %ld, %ld]",
+            expectedD, expectedH, expectedW);
 }
 
 ge::graphStatus AvgPool3DGradTilingBase::CheckGradValid()
