@@ -167,7 +167,11 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::CalcStartAdd
         CalcStartAddrOriGroupHWC(doIdxStart, diIdxStart);
     } else {
         fmapOneGroupSize = convOps->ciPerGroup * dhwIn;
-        weightOneCoSize = convOps->ciPerGroup * kd * convTilingData->kh * convTilingData->kw;
+        if constexpr (CONV::B_FORMAT == ConvFormat::DHWCN) {
+            weightOneCoSize = 1; // DHWCN: Co 最内, group/co 方向偏移步长为 1
+        } else {
+            weightOneCoSize = convOps->ciPerGroup * kd * convTilingData->kh * convTilingData->kw;
+        }
         weightOneGroupSize = convOps->coPerGroup * weightOneCoSize;
         outputOneGroupSize = convOps->coPerGroup * dhwOut;
         CalcStartAddrOriGroupCHW(doIdxStart, diIdxStart);
@@ -331,6 +335,9 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::CalcStartAdd
         weightOneGroupSize = convTilingData->coutOpt * convTilingData->cinOpt * kd * convTilingData->kh *
                              convTilingData->kw;
         weightStartAddr = convOps->groupIdxStart * weightOneGroupSize + convOps->nIdxStart * convOps->k0;
+    } else if constexpr (CONV::B_FORMAT == ConvFormat::DHWCN) {
+        weightOneGroupSize = convTilingData->coutOpt;
+        weightStartAddr = convOps->groupIdxStart * weightOneGroupSize;
     } else {
         weightOneGroupSize = convTilingData->coutOpt * convOps->ciPerGroup * kd * convTilingData->kh *
                              convTilingData->kw;

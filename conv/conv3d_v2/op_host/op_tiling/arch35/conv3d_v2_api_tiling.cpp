@@ -120,6 +120,16 @@ bool Conv3dTiling::CheckInputFormat()
         return false;
     }
 
+    // (NCDHW, DHWCN) 组合的 group conv(OptGroup 搬运路径)尚未支持, 先明确拒绝避免静默错误输出
+    if (attrInfo.groups != 1 && descInfo.fMapType.format == ConvFormat::NCDHW &&
+        descInfo.weightType.format == ConvFormat::DHWCN) {
+        OP_LOGE(nodeType,
+                "unSupported: fmap NCDHW + weight DHWCN with groups(%u) != 1, group conv of this combo is "
+                "not supported yet.",
+                attrInfo.groups);
+        return false;
+    }
+
     return true;
 }
 
