@@ -107,8 +107,3 @@ Atlas A3 训练系列产品/Atlas A3 推理系列产品
 <!-- npu="950" id3 -->
 Ascend 950PR/Ascend 950DT
 <!-- end id3 -->
-
-## 实现与验证参考
-
-- [融合规则实现](../op_graph/fusion_pass/quant_batch_matmul_v3_transpose_fusion_pass.cpp)：包含输入检查、转置与scale识别、属性取反、边重连及无数据使用者节点清理。
-- [单元测试](../tests/ut/op_graph/test_quant_batch_matmul_v3_transpose_fusion_pass.cpp)及[测试数据](../tests/ut/op_graph/test_quant_batch_matmul_v3_transpose_fusion_pass.csv)：覆盖单路/双路转置、Bitcast、动态Reshape、MX scale及维度受限补充规则，检查融合状态、节点数量和转置属性。

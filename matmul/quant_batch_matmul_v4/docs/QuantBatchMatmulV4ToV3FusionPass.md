@@ -60,8 +60,3 @@ Atlas A3 训练系列产品/Atlas A3 推理系列产品
 <!-- npu="950" id3 -->
 Ascend 950PR/Ascend 950DT
 <!-- end id3 -->
-
-## 实现与验证参考
-
-- [融合规则实现](../op_graph/fusion_pass/quant_batch_matmul_v4_to_v3_fusion_pass.cpp)：Patterns构造匹配图，MeetRequirements判断保留V4的场景，Replacement完成输入映射、属性迁移和节点替换。
-- [单元测试](../tests/ut/op_graph/test_quant_batch_matmul_v4_to_v3_fusion_pass.cpp)及[测试数据](../tests/ut/op_graph/test_quant_batch_matmul_v4_to_v3_fusion_pass.csv)：覆盖输入映射、两类不融合场景、group_size由-1变为0及非默认值保留，检查节点类型、输入输出数据类型及属性。
