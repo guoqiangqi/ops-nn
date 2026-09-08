@@ -106,7 +106,7 @@ bool CheckNotNull(const aclTensor* x, const aclTensor* x2, const aclTensor* bias
     OP_CHECK_NULL(x, return false);
     OP_CHECK_NULL(x2, return false);
     if (bias != nullptr && !IsInSupportedOpTypes(fusedOpType, kSupportedBiasOpTypes)) {
-        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "bias is not supported right now");
+        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "bias is not supported for the current fusedOpType");
         return false;
     }
     if (IsInSupportedOpTypes(fusedOpType, kSupportedX3OpTypes)) {
@@ -122,32 +122,32 @@ static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, i
     bool mat2Float = mat2->GetDataType() == DataType::DT_FLOAT;
     auto promoteType = selfFloat || mat2Float ? DataType::DT_FLOAT : self->GetDataType();
     if (cubeMathType != USE_HF32 && promoteType == DataType::DT_FLOAT) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fusedmatmul is only supported bf16/fp16/hf32, does not support fp32.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fusedmatmul only supports bf16/fp16/hf32, does not support fp32.");
         return false;
     }
     return CheckCubeMathTypeForMm(promoteType, cubeMathType);
 }
 
-// 校验是否不为NZ格式
+// 校验是否包含不支持的FRACTAL_NZ格式
 static bool CheckFormat(const aclTensor* x, const aclTensor* x2, const aclTensor* bias, const aclTensor* x3,
                         const aclTensor* y)
 {
     if (x->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ || x2->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ ||
         y->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format does not support NZ");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1, x2 and y do not support FRACTAL_NZ format");
         return false;
     }
 
     if (bias != nullptr) {
         if (bias->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format does not support NZ");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias does not support FRACTAL_NZ format");
             return false;
         }
     }
 
     if (x3 != nullptr) {
         if (x3->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format does not support NZ");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x3 does not support FRACTAL_NZ format");
             return false;
         }
     }
@@ -267,7 +267,7 @@ static bool CheckBiasShape(const aclTensor* bias)
     }
     size_t biasDimNum = bias->GetViewShape().GetDimNum();
     if (biasDimNum != 1 && biasDimNum != DIM_LEN_MIN) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input dim of bias cannot be larger than 2");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input dimension of bias cannot be larger than 2");
         return false;
     }
     return true;
@@ -316,6 +316,18 @@ static inline bool CheckShape(const aclTensor* x, const aclTensor* x2, const acl
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "x dimension and y dimension should be the same, but x dimension is %d, y dimension is %d.",
                 x->GetViewShape().GetDimNum(), y->GetViewShape().GetDimNum());
+        return false;
+    }
+
+    const auto& xShape = x->GetViewShape();
+    const auto& x2Shape = x2->GetViewShape();
+    const int64_t xDimNum = xShape.GetDimNum();
+    const int64_t x2DimNum = x2Shape.GetDimNum();
+    const int64_t xKDim = xShape[xDimNum - 1];
+    const int64_t x2KDim = x2Shape[x2DimNum - DIM_LEN_MIN];
+    if (xKDim != x2KDim) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis of the two inputs are different, x1 Kdim[%ld], x2 Kdim[%ld].",
+                xKDim, x2KDim);
         return false;
     }
 
@@ -402,7 +414,8 @@ static bool CheckFmmWithScaleAddScenario(const aclTensor* x, const aclTensor* x2
     bool positiveShape = xShape[0] > 0 && xShape[1] > 0 && xShape[2] > 0 && x2Shape[2] > 0;
     if (!batchMatched || !matmulMatched || !outputMatched || !positiveShape) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The scale_add scenario requires x[B,M,K] * x2[B,K,N] + x3[B,M,N] -> y[B,M,N].");
+                "The scale_add scenario requires x[B,M,K] * x2[B,K,N] + x3[B,M,N] -> y[B,M,N], and B, M, N "
+                "and K must be greater than 0.");
         return false;
     }
     return true;
@@ -640,7 +653,7 @@ static const aclTensor* BuildFusedMatMulGraph(const aclTensor* x, const aclTenso
     // 空tensor 处理，对于非16Cast32放开空tensor
     bool allowEmptyTensor = IsInSupportedOpTypes(fusedOpType, kSupportedEmptyTensorOpTypes);
     if (!allowEmptyTensor && (x->IsEmpty() || x2->IsEmpty())) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "fused matmul is not supported empty tensor handle");
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "FusedMatmul does not support empty tensor for this fusedOpType");
         return nullptr;
     }
     // 解析当前规格matmulop支持的dtype、format能力
@@ -684,6 +697,7 @@ aclnnStatus aclnnFusedMatmulGetWorkspaceSize(const aclTensor* x1, const aclTenso
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
     // 固定写法，参数检查
     auto ret = CheckParams(x1, x2, bias, x3, nullptr, nullptr, fusedOpType, cubeMathType, y);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);

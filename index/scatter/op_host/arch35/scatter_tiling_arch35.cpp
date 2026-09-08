@@ -189,8 +189,11 @@ ge::graphStatus ScatterTiling::GetShapeAttrsInfo()
 
     const int64_t* axisPtr = attrs->GetAttrPointer<int64_t>(AXIS_INDEX);
     axis = (axisPtr == nullptr) ? 0 : *axisPtr;
-    if (axis == 0) {
-        OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "axis", "0", "non-zero");
+    int32_t inputDims = Ops::Base::EnsureNotScalar(context_->GetInputShape(INPUT_INDEX)->GetOriginShape()).GetDimNum();
+    axis = axis < 0 ? inputDims + axis : axis;
+    if (axis <= 0 || axis >= inputDims) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "axis", std::to_string(axis).c_str(),
+                                              "The value of axis must be non-zero and less than input dims");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -271,16 +274,7 @@ ge::graphStatus ScatterTiling::CheckNullTensor()
 
 ge::graphStatus ScatterTiling::MergeDims()
 {
-    int32_t oldDims = inputOriginShape.GetDimNum();
-    int32_t tmpAbsAxis = axis < 0 ? oldDims + axis : axis;
-
-    if (tmpAbsAxis < 0 || tmpAbsAxis >= oldDims) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "axis", std::to_string(tmpAbsAxis).c_str(),
-                                              "The value of axis must less than the shape dims of x");
-        return ge::GRAPH_FAILED;
-    }
-
-    size_t absAxis = size_t(tmpAbsAxis);
+    size_t absAxis = size_t(axis);
     inputNewShape.SetDimNum(0);
     updatesNewShape.SetDimNum(0);
 
@@ -539,7 +533,9 @@ ge::graphStatus ScatterTiling::DoOpTiling()
         return ge::GRAPH_FAILED;
     }
 
+    bool isPcieThrough = ops::IsPcieThrough(context_);
     if (isDeterministic_) {
+        // 确定性场景走 ScatterDeterministic（纯 DataCopyPad，PCIe安全）
         if (DoDeterministicTiling() != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
@@ -547,8 +543,9 @@ ge::graphStatus ScatterTiling::DoOpTiling()
         return ge::GRAPH_SUCCESS;
     }
 
+    // 非确定性场景：PCIe through 时强制走 ScatterSimd（纯 SIMD，PCIe安全）
     int64_t srcStride = updatesNewShape[DIM2] * updatesNewShape[DIM3];
-    if (srcStride * dtypeSize > MIN_FACTOR) {
+    if (isPcieThrough || srcStride * dtypeSize > MIN_FACTOR) {
         indicesUbSize = INDICES_SIZE;
         int64_t ubBlockSize = Ops::Base::GetUbBlockSize(context_);
         int64_t maxUpdatesUbSize = Ops::Base::FloorAlign((ubSize - SIMD_RESERVED_SIZE - INDICES_SIZE) / DB_BUFFER,
@@ -556,7 +553,8 @@ ge::graphStatus ScatterTiling::DoOpTiling()
         loopLength = maxUpdatesUbSize / dtypeSize;
         simdTemp = SIMD_TEMP;
         int64_t boNum = updatesNewShape[DIM0] * updatesNewShape[DIM1];
-        if (boNum < aivCoreNum && srcStride > loopLength && updatesNewShape[DIM3] * dtypeSize > SIMD_PERF_SIZE) {
+        if (!isPcieThrough && boNum < aivCoreNum && srcStride > loopLength &&
+            updatesNewShape[DIM3] * dtypeSize > SIMD_PERF_SIZE) {
             simdTemp = SIMD_PERF_TEMP;
         }
     }

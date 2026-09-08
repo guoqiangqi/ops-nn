@@ -27,7 +27,7 @@
 - 计算公式：
 
   $$
-  out = input * vec
+  out = input @ vec
   $$
 
   其中$input$为n*m的二维张量，$vec$为长度为m的一维张量，$out$为长度为n的一维张量。
@@ -359,7 +359,7 @@ int main() {
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnMv第一段接口

@@ -39,9 +39,13 @@ def __golden_scatter_mul(*input_arrays, **kwargs):
     var, indices, updates = input_arrays[0], input_arrays[1], input_arrays[2]
 
     out_dtype = var.dtype
-    # accumulate in a wider type to match the kernel's internal fp32/int32 precision
+    # 浮点跟随 TTK 下发的 dtype: 判据是 cross_check 时 TTK 走 golden_mode=Promote 抬一档
+    # (fp32->fp64) 下发, 让 golden 成为精度标准 §4.5「双标杆」要求的更高精度真值。此处若
+    # 无条件降回 fp32, golden 会与三方腿(fp32 GPU, 同一 torch 算子)逐位相等 -> GPU 误差恒 0
+    # -> 三比值分母全部夹到 §4.5.1 的 err -> 有量纲的 RMSE 比值随输出量级爆表。
+    # 非 Promote 档下发的仍是原 dtype, 行为与改动前一致。整型仍用 int64 中间量防溢出。
     if np.issubdtype(out_dtype, np.floating):
-        acc_dtype = np.float32
+        acc_dtype = np.float64 if var.dtype == np.float64 else np.float32
     else:
         acc_dtype = np.int64
 
@@ -72,3 +76,245 @@ def __golden_scatter_mul(*input_arrays, **kwargs):
 
 
 __golden__ = {"kernel": {"scatter_mul": "__golden_scatter_mul"}}
+
+# ----------------------------------------------------------------------------
+# TTK 新版 spec 注册（kernel 通路）: 保留原 golden，补三方标杆与自定义输入。
+# third_party 用 torch 竞品算子在设备侧跑，供 cross_check 比对；
+# customize_inputs 即原 input.py 的合法索引重采样（原文件保留，不影响旧机制）。
+# ----------------------------------------------------------------------------
+_TOL_KERNEL = {
+    "float32": {"standard": "cross_check", "level": "L1"},
+    "float16": {"standard": "cross_check", "level": "L1"},
+    "bfloat16": {"standard": "cross_check", "level": "L1"},
+    "int32": {"standard": "binary_equal"},
+    "int64": {"standard": "binary_equal"},
+}
+
+
+def _scatter_numel(t):
+    """张量元素数; 对 torch / numpy / tf 的 eager 张量都成立(只读 shape)。"""
+    shape = getattr(t, "shape", None)
+    if shape is None:
+        return None
+    n = 1
+    for d in tuple(shape):
+        n *= int(d)
+    return n
+
+
+def _scatter_noop(var, updates):
+    """空张量短路判据: var 或 updates 无元素时 scatter 是 no-op, 原样返回 var。
+
+    必须在 updates 展平之前判。展平写的是 reshape((-1,) + var.shape[1:]), 当 var 的
+    **非首维含 0**(切片宽度为 0)时, 0 个元素铺进 [-1, 0] 的 -1 无法唯一推断, torch 抛
+    "cannot reshape tensor of 0 elements into shape [-1, 0] ... is ambiguous", tf 同理。
+    合法入参下 updates 为空 <=> indices 为空(shape 约束 updates = indices + var[1:],
+    且此时 var[1:] 全非 0), 两种情形都是 no-op, 故本判据既充分也不会误伤。
+
+    kernel 通路那份 golden 早有这道短路(sliceSize==0 直接返回原 var), 是 aclnn spec
+    与三方腿新增时漏带。算子侧同样是 no-op: scatter_reduce_common_tiling.cpp 对空张量
+    按结构合法放行, scatter_reduce_common_simt.h 的 Init/Process 在 tiling_.sliceSize == 0
+    时直接 return。
+    """
+    nv = _scatter_numel(var)
+    nu = _scatter_numel(updates)
+    return nv == 0 or nu == 0
+
+
+def _tp_t(x):
+    """third_party 入参: kernel 通路由框架把 numpy 转成 torch 并置于目标设备(GPU)。
+    这里只做载体还原/拷贝, 精度由 _tp_widen/_tp_narrow 按内核算法统一处理。"""
+    if isinstance(x, torch.Tensor):
+        return x.clone()
+    return torch.as_tensor(np.asarray(x)).clone()  # 仅本地自测兜底: 框架侧不会走到
+
+
+def _tp_widen(t):
+    """加宽到**内核的累加类型**, 复刻 scatter_reduce_common_simt.h 的 LoadWiden
+    (该文件注释: "ACC: float for fp16, native for fp32/int32, int32 for int8/uint8",
+    "load srcGm into accUb, widening subword/fp16 to the ACC type")。
+
+    本算子对重复索引是链式规约, 内核**整条链都在 fp32 accUb 上做**, 只在 NarrowStore
+    时窄一次。三方若在 fp16 上逐步截断, 就不是同一个算法: 实测 A100 上中间量会溢出成
+    inf(链长 257 的用例 13 个位置), 而内核算得出有限值。整型保持整型(内核也是 int32 原生)。
+    """
+    return t.float() if t.dtype in (torch.float16, torch.bfloat16) else t
+
+
+def _tp_narrow(outs, dt):
+    """复刻 NarrowStore: 算完窄回算子输出 dtype。**必须与 _tp_widen 成对**——
+    少了它三方停在 fp32, 与走 Promote(fp16->fp32) 的 golden 逐位相等, 双标杆塌成单标杆,
+    三比值分母夹到 §4.5.1 的 err, 有量纲的 RMSE 比值随输出量级放大而假红
+    (真机实测: 不窄回 rmse 比值 2348.6, 窄回后 1.0000)。"""
+    return [o.to(dt) if o.is_floating_point() else o for o in outs]
+
+
+def scatter_mul_input(var, indices, updates, **kwargs):
+    """
+    Input function for scatter_mul.
+    All the parameters (names and order) follow scatter_mul_def.cpp without outputs.
+    All the input Tensors are numpy.ndarray.
+
+    Default random indices may fall out of [0, var.shape[0]); resample them into
+    the legal first-dim range so var[indices[i]] is always addressable (kernel
+    silently skips out-of-range indices, but golden/kernel agree only on legal ones).
+
+    Args:
+        **kwargs: input_dtypes, full_soc_version, short_soc_version, testcase_name
+
+    Returns:
+        Input tensors
+    """
+    shape_indices, dtype_indices, size_indices = (
+        indices.shape,
+        indices.dtype,
+        indices.size,
+    )
+    max_indices = var.shape[0]
+
+    if var.size * indices.size * updates.size == 0:
+        return [var, indices, updates]
+
+    replace = size_indices > max_indices
+    indices = np.random.choice(max_indices, size_indices, replace=replace).astype(
+        dtype_indices
+    )
+    indices = np.reshape(indices, shape_indices)
+    return [var, indices, updates]
+
+
+class _ScatterMulCompose:
+    def __call__(self, var, indices, updates, **kwargs):
+        work0 = _tp_t(var)
+        if _scatter_noop(work0, updates):
+            return [work0]
+        _dt = work0.dtype
+        work = _tp_widen(work0)
+        upd = _tp_widen(_tp_t(updates)).reshape((-1,) + tuple(work.shape[1:]))
+        it = (
+            indices
+            if isinstance(indices, torch.Tensor)
+            else torch.as_tensor(np.asarray(indices))
+        )
+        idx = it.reshape(-1).to(torch.int64)
+        valid = (idx >= 0) & (idx < work.shape[0])
+        idx = idx[valid]
+        if idx.numel() > 0:
+            work = work.index_reduce(0, idx, upd[valid], "prod", include_self=True)
+        return _tp_narrow([work], _dt)
+
+
+class _ScatterMulTfCompose:
+    """tf 腿适配类。TF 侧对标算子是 ScatterMul(tf_plugin 的 OriginOpType), 但它是
+    **ref-variable 语义**: tf.raw_ops.ScatterMul 首参名叫 ref 且必须是可变引用, 与 def.cpp
+    的 var 既不同名、也不能直接喂 eager tensor, 故不能用 API 直调形式(那种写法只适用于
+    参数名与 def.cpp 一致的普通算子), 要在这里把 var 包成 tf.Variable 再调。
+
+    与 torch 腿的两处一致性(不一致就会系统性假红):
+    1) 非法下标(越界/负)按算子语义静默跳过——TF 自己会抛 InvalidArgumentError;
+    2) **不升精度**: 一律用算子自身 dtype 计算, 与 torch 腿同口径。
+    """
+
+    def __call__(self, var, indices, updates, **kwargs):
+        import tensorflow as tf
+
+        work = tf.convert_to_tensor(var)
+        if _scatter_noop(work, updates):
+            return [work]
+        upd = tf.reshape(
+            tf.convert_to_tensor(updates), tf.concat([[-1], tf.shape(work)[1:]], axis=0)
+        )
+        idx = tf.reshape(tf.cast(tf.convert_to_tensor(indices), tf.int64), [-1])
+        keep = tf.logical_and(idx >= 0, idx < tf.cast(tf.shape(work)[0], tf.int64))
+        idx, upd = tf.boolean_mask(idx, keep), tf.boolean_mask(upd, keep)
+        ref = tf.Variable(work)
+        if tf.size(idx) > 0:
+            tf.compat.v1.scatter_mul(
+                ref, tf.cast(idx, tf.int32), tf.cast(upd, ref.dtype)
+            )
+        return [tf.convert_to_tensor(ref)]
+
+
+_GOLDEN_FN = __golden_scatter_mul
+
+
+class ScatterMulKernelSpec:
+    golden = _GOLDEN_FN
+    third_party = {"torch": _ScatterMulCompose, "tf": _ScatterMulTfCompose}
+    customize_inputs = scatter_mul_input
+    tolerance = _TOL_KERNEL
+
+
+__spec__ = {
+    "scatter_mul": "ScatterMulKernelSpec",
+    "aclnnScatterMul": "ScatterMulAclnnSpec",
+}
+
+
+def _tp_one(t):
+    """aclnn 通路三方腿入参: **不替 torch 决定精度**, 原样交给它。
+
+    三方腿的输入 dtype 与 NPU 一致, torch 算完自然就是同一 dtype, 无需人为抬档或回 cast;
+    是否在内部抬到 fp32 由 torch 的算子实现自行决定。此前无条件把 fp16/bf16 抬到 fp32,
+    会让三方与走 Promote(fp32) 的 golden 逐位相等 —— 双标杆塌成单标杆, 三比值分母夹到
+    §4.5.1 的 err, 有量纲的 RMSE 比值随输出量级线性放大而假红。
+
+    【预留】TTK 的 aclnn 通路当前不取用 third_party(仅 kernel/GEIR 取用), 此处写法不生效
+    也无副作用; 待该通路支持三方后自动接上, 口径与 kernel/GEIR 腿保持一致。
+    """
+    return t if isinstance(t, torch.Tensor) else torch.as_tensor(t)
+
+
+def _keep_dtype(res, ref):
+    """golden 输出 dtype 必须与算子输出一致: 比对按 dtype 判定, fp16/bf16 提到 fp32
+    算完必须还原, 否则 binary_equal 直接判 "dtype 不可比"(实测 GOLD 0%)。
+    golden_mode=Promote 时入参本身已是 fp32, 此处是恒等操作。"""
+    refs = ref if isinstance(ref, (list, tuple)) else [ref] * len(res)
+    return [
+        t.to(r.dtype)
+        if isinstance(t, torch.Tensor) and isinstance(r, torch.Tensor)
+        else t
+        for t, r in zip(res, refs)
+    ]
+
+
+class ScatterMulAclnnSpec:
+    """aclnn 通路 spec。golden 由 TTK 按 aclnn 头文件形参**位置**下发
+    (AclnnParamPlan.build_args), 故签名逐项对齐 aclnnScatterMulGetWorkspaceSize 的
+    形参 varRef/indices/updates/useLocking;
+    third_party 走按名绑定(pool 的 key 取自头文件形参名), 用适配类把头文件的
+    varRef 接到 kernel 通路竞品类的 def 注册名 var 上。"""
+
+    @staticmethod
+    def golden(varRef, indices, updates, useLocking=None, **kwargs):
+        work = _tp_one(varRef).clone()
+        if _scatter_noop(work, updates):
+            return _keep_dtype([work], varRef)
+        upd = _tp_one(updates).reshape((-1,) + tuple(work.shape[1:]))
+        it = indices if isinstance(indices, torch.Tensor) else torch.as_tensor(indices)
+        idx = it.reshape(-1).to(torch.int64)
+        valid = (idx >= 0) & (idx < work.shape[0])
+        idx = idx[valid]
+        if idx.numel() > 0:
+            work = work.index_reduce(0, idx, upd[valid], "prod", include_self=True)
+        return _keep_dtype([work], varRef)
+
+    class _Compose:
+        def __call__(self, varRef, indices, updates, **kwargs):
+            return _ScatterMulCompose()(varRef, indices, updates, **kwargs)
+
+    third_party = {"torch": _Compose}
+    tolerance = _TOL_KERNEL
+
+
+# 通路交付情况
+# 已注册: kernel + GEIR(复用 kernel spec) + aclnn
+# 未在 __spec__ 中注册:
+# TensorFlow: 算子目录下有 framework 的 tf_plugin(OriginOpType "ScatterMul")。
+#   三方标杆(精度/性能)已补: third_party["tf"] = _ScatterMulTfCompose, 跑 --provider tf。
+#   通路连通(ⓐ)未注册: TTK 的 tf 通路是 e2e 前端(api_name 写 TF API), NPU 侧需要
+#   Ascend TF adapter(npu_device/tfplugin)才能把 TF 图下沉到本算子; 当前环境
+#   (cann-9.2.0)未装该组件, 装不上就跑不出 invoke_path 证据, 故不注册空壳键
+#   (规范: __spec__ 注册集合必须等于 01 §3.3 的 ✅ 集合与 invoke_path 的通路取值)。
+#   该组件到位前, tf 通路连通性仍按预生成 .pb + aclgrphParseTensorFlow 验证。
+# e2e / ONNX / 融合 pass: 均未交付。

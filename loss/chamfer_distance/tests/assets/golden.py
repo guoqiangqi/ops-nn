@@ -35,11 +35,14 @@ __spec__ = {
     "chamfer_distance": "ChamferDistanceKernelSpec",
 }
 
-# dist 是浮点输出走 cross_check; idx 是整数输出, TTK 自动路由到逐位相等
+# Spec.tolerance 只认官方四标准：stat_rel_err / binary_equal / cross_check / quant
+# （close、requant 是 CLI 专用别名，写进 Spec 会 InvalidSpecError）。
 _TOL = {
     "float32": {"standard": "cross_check", "level": "L1"},
     "float16": {"standard": "cross_check", "level": "L1"},
     "bfloat16": {"standard": "cross_check", "level": "L1"},
+    # idx1/idx2 是最近点下标, 差 1 就是另一个点, 不套容差
+    "int32": {"standard": "binary_equal"},
 }
 
 # (B, N, N) 的全对比矩阵在大 N 上会撑爆内存, 按查询点分块算
