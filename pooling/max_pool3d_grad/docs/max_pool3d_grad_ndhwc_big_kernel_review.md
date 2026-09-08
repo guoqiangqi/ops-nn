@@ -297,8 +297,8 @@ xShape={64,4,4,4,32}, yShape={64,1,1,1,32}, 同上 attr   // 64 块 → 32 核, 
 | 环节 | 库内参照（已上线，可直接打开核对） | 本 kernel 位置 |
 |---|---|---|
 | 前向窗口扫描读连续通道 | `max_pool_v3_nhwc_big_kernel.h:419-420`（srcAddr+CreateAddrReg+LoadAlign） | ComputeSingleArgmax |
-| 前向逐元素取max | v3 用 `Reg::Max(res, vd0, res, p0)`；带 argmax 的 fill-vl 归约用 `pool_big_kernel_utils.h ReduceMaxWithIndex` | Compare/Select 链（真机已验证，如再出问题改抄 ReduceMaxWithIndex） |
-| fp16→fp32 域转换 | `ReduceMaxWithIndex` 全程 fp32 域；Cast 用 allMaskU32（`base_common.h:126`） | 同款 ✓ |
+| 前向逐元素取max | v3 用 `Reg::Max(res, vd0, res, p0)`；带 argmax 的 fill-vl 归约用 `pool_big_kernel_utils.h ReduceMaxWithIndex` | Compare/Select 链已改 computeType 域（P0-23，§12.3），真机 ST PASS ✓ |
+| fp16→fp32 域转换 | `ReduceMaxWithIndex` 全程 fp32 域；Cast 用 allMaskU32（`base_common.h:126`） | 同款 ✓（P0-23 起：DataCopy+UnPack+Cast 链，backward 同款） |
 | argmax 写回 UB | `utils.h CalcRealIndex/DuplicateNegInf` 的 StoreUnAlign+Post 两段式 | 同款 ✓ |
 | 反向 lane 分解 | `nhwc_kernel_common.h:193-207 GenInitial3DIndices`（Arange→Div→Muls→Sub） | 同款 ✓ |
 | 反向 gather argmax | `base_common.h:131-133 GetContinuousInput`（int32 dst + u32 index + UpdateMask<int32_t>） | 同款 ✓ |
@@ -309,3 +309,67 @@ xShape={64,4,4,4,32}, yShape={64,1,1,1,32}, 同上 attr   // 64 块 → 32 核, 
 | DataCopyPad 按位对齐暂存 | v3 `CopyInMultiRows`（blocks=C通道块+loop1=H+loop2=D，默认 Normal 模式） | 同款 ✓ |
 | 尾部整寄存器越界 | v3 `ubAvailable 扣 vRegSize`；本算子 UB_RESERVED_SIZE=5120B 覆盖 | 已核 ✓ |
 | dump/调试 | DumpTensor（`kernel_operator_dump_tensor_intf.h`），不可置于循环内（hoist 限制） | 探针 101/102/103/107 |
+
+## 12. 第七~十一轮（2026-09-07/08）——真机排错闭环 P0-14→P0-23：前向 argmax 根因终获 ST PASS
+
+### 12.1 轮次总览（细节见 git log，此处只留结论）
+
+| 轮 | 项 | 结论 |
+|---|---|---|
+| 7 | P0-14 循环不变 gather 基址 | 反向简化提速 |
+| 8 | P0-16 backward 按 `avg_pool3_d_grad_ndhwc_kernel.h` 逐行重写 | GetConCurrentInput/ComputeOutDHWIndex/GradientAcc 式内联 scatter；散射数学两次真机验证 100% |
+| 9 | P0-19 VEC_ERROR 根因 | `LocalMemBar` 必须在 `__VEC_SCOPE__` 内、scatter 前 |
+| 10 | P0-20/21/22 三连 | Cast<half,float> 偶 lane 抽取→回退 fp16 比较；mask 统一 int32；LoadAlign 弃 AddrReg 改指针折叠（AddrReg 的 stride 是 lane 间距） |
+| 11 | **P0-23（§12.2）** | **前向比较链 lane 粒度失配 → 全链改 computeType 域 → ST PASS** |
+
+### 12.2 P0-23 根因（决定性证据：am[c] = am[c-8] − 1）
+
+主 case（x=(4,8,8,8,16), ksize=8³, stride=7, VALID, fp16，单窗口全覆盖）P0-22 后 dump 102：
+
+```
+am = [13, 8, 2, 3, 4, 10, 1, 1, 12, 7, 1, 2, 3, 9, 0, 0]
+```
+
+对 c=8..15 逐 lane 验证：**am[c] = am[c-8] − 1 八 lane 全中**（13→12, 8→7, 2→1, 3→2, 4→3, 10→9, 1→0, 1→0）。巧合概率 ≈ 16⁻⁸。
+
+机理（唯一同时解释该指纹与 P0-21 期 ours[c]=golden[2c] 的模型）：
+
+1. `Compare<half>` 的结果谓词按**半密度**打包：bit i = 每个 32 位 lane 的低半 = 偶元素 2i 的比较结果（与 P0-20 Cast 偶 lane 抽取同源）；
+2. `Select<int32_t>` 按 bit-per-32 位 lane 消费同一谓词 → **lane c 的索引被 channel 2c 的比较驱动**（c=0..7：am[c]=golden[2c]）；
+3. c=8..15 的谓词 bit 对应 xReg 元素 16..31 = **下一 w 位置的 channel 0..15** → am[c] = 相应 argmax − 1，指纹全中；
+4. 由指纹反推的 golden 预言：golden[0,2,4,...,14] = [13,8,2,3,4,10,1,1]（ST PASS 隐式证实）。
+
+结论：b16 域比较结果谓词与 b32 域 Select 存在固有 2× lane 偏斜，**b16 域比较链永远丢奇数通道**，必须升 b32 域。P0-21 的 mask 修复是真红鲱鱼——偏斜在 Compare 输出打包，与 mask 无关。
+
+### 12.3 修复（逐条对照库内/本文件已上线写法）
+
+`ComputeSingleArgmax` 全链改 computeType(float) 域：
+
+- 读入展宽：逐字抄 backward 已真机验证链 `Reg::DataCopy → Reg::UnPack(u32,u16) → Reg::Cast<computeType,T,ndhwcCastTraitValueToFloat>`（backward :861-864 同款；库内同型：`pool_big_kernel_utils.h LoadOneTensor` 的 DIST_UNPACK_B16+Cast）；
+- 比较/选择：`Compare<computeType,NE/GT>` + `MaskXor`（shipped NCDHW ComputeSingleArgmax :298-302 同款）+ max/idx 双 `Select` —— 谓词与 Select 同为 b32 bit-per-lane，**偏斜在构造上不可能**；
+- mask 全部 `CreateMask<computeType,ALL>`（shipped NCDHW 同款）；c0 步进改 64 float lane；
+- MERGE 分支同步 float 域：maxVal 缓冲改 `Get<float>`，`InitMergeBuffer` 改写 float −inf；lastIdx 改 `LoadUnAlign(vc)`（顺带修复旧"只装 lane0"缺陷）；
+- 删除 w0/w1 xReg 探针（使命完成：两参 LoadAlign=顺序 vlds 已由指纹本身证明）。
+
+**ST 结果：主 case 精度 PASS（2026-09-08）。**
+
+### 12.4 dav_3510 向量原语实证坑账（真机+源码双证，长期资产）
+
+| # | 原语行为 | 证据 | 规避 |
+|---|---|---|---|
+| 1 | `Cast<float,half>` 单寄存器 = 偶 lane 抽取 | P0-20 真机 | 展宽必须先 UnPack（或 LoadDist::DIST_UNPACK_B16 装载） |
+| 2 | `Compare<half>` 结果谓词半密度打包（bit i=偶元素 2i） | P0-23 指纹 am[c]=am[c-8]−1 | 比较链全程 b32 域 |
+| 3 | `UpdateMask<half>(16)` 仅激活寄存器一半 | P0-21 真机 | per-lane 掩码一律 `UpdateMask<int32_t/float>` |
+| 4 | `CreateAddrReg(idx,stride)` 丢弃 idx；stride=lane 间距 | P0-22 真机+源码 | 位置偏移折叠进指针，用两参 LoadAlign |
+| 5 | 两参 `LoadAlign(dst,src)` = `vlds NORM` 顺序读 | P0-23 指纹反推 | lane i = src[i] ✓ |
+| 6 | `LocalMemBar` 在 `__VEC_SCOPE__` 外 → VEC_ERROR | P0-19 真机 | 移入 scope 内 scatter 前 |
+| 7 | DumpTensor 改原子/ctrl 态且不可入标量循环 | P0-11 期 | hoist 出循环 |
+
+### 12.5 待办更新
+
+| 项 | 状态 |
+|---|---|
+| 主 case ST PASS | ✓ 2026-09-08 |
+| 广谱 case（st_guide CSV：C=40/pad/stride2/fp32/N=64/SAME） | ☐（fp32 直读分支与 MERGE 分支为本轮新代码，真机未验证；失败先查它们） |
+| 探针 101/102/103/105/107 清理 | ☐（广谱跑完统一清） |
+| review 文档终稿 | ☐ |
