@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -35,6 +35,8 @@ constexpr int IDX_INT8 = 2;
 constexpr int IDX_HIFLOAT8 = 34;
 constexpr int IDX_FLOAT8_E5M2 = 35;
 constexpr int IDX_FLOAT8_E4M3FN = 36;
+constexpr size_t MIN_X_DIM_NUM = 2;
+constexpr size_t MAX_X_DIM_NUM = 8;
 static std::map<op::DataType, int> dstTypeMap = {{op::DataType::DT_INT8, IDX_INT8},
                                                  {op::DataType::DT_HIFLOAT8, IDX_HIFLOAT8},
                                                  {op::DataType::DT_FLOAT8_E5M2, IDX_FLOAT8_E5M2},
@@ -49,6 +51,7 @@ constexpr int IDX_4 = 4;
 
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE = {op::DataType::DT_FLOAT16,
                                                                                           op::DataType::DT_BF16};
+static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST_Y = {op::DataType::DT_INT8};
 static const std::initializer_list<op::DataType> REGBASE_DTYPE_SUPPORT_LIST_Y = {
     op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_HIFLOAT8, op::DataType::DT_INT8};
 static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, aclTensor* y1Out,
@@ -77,15 +80,25 @@ static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2, const aclT
 
     if (nullptr != smoothScale1Optional) {
         OP_CHECK_DTYPE_NOT_SUPPORT(smoothScale1Optional, ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+        OP_CHECK_DTYPE_NOT_SAME(x1, smoothScale1Optional, return false);
     }
     if (nullptr != smoothScale2Optional) {
         OP_CHECK_DTYPE_NOT_SUPPORT(smoothScale2Optional, ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+        OP_CHECK_DTYPE_NOT_SAME(x1, smoothScale2Optional, return false);
     }
 
-    OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, REGBASE_DTYPE_SUPPORT_LIST_Y, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, REGBASE_DTYPE_SUPPORT_LIST_Y, return false); // Mandatory output
+    OP_CHECK_DTYPE_NOT_SAME(x1, x2, return false);
+    OP_CHECK_DTYPE_NOT_SAME(x1, gamma, return false);
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, REGBASE_DTYPE_SUPPORT_LIST_Y, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, REGBASE_DTYPE_SUPPORT_LIST_Y, return false);
+    } else {
+        OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, ASCEND910B_DTYPE_SUPPORT_LIST_Y, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, ASCEND910B_DTYPE_SUPPORT_LIST_Y, return false);
+    }
     OP_CHECK_DTYPE_NOT_SAME(y1Out, y2Out, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(xOut, ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    OP_CHECK_DTYPE_NOT_SAME(x1, xOut, return false);
 
     OP_CHECK_DTYPE_NOT_MATCH(scale1Out, op::DataType::DT_FLOAT, return false);
     OP_CHECK_DTYPE_NOT_MATCH(scale2Out, op::DataType::DT_FLOAT, return false);
@@ -96,25 +109,30 @@ static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2, const aclT
 static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
                             const aclTensor* smoothScale1Optional, const aclTensor* smoothScale2Optional)
 {
+    OP_CHECK_MIN_DIM(x1, MIN_X_DIM_NUM, return false);
+    OP_CHECK_MIN_DIM(x2, MIN_X_DIM_NUM, return false);
+    OP_CHECK_MAX_DIM(x1, MAX_X_DIM_NUM, return false);
+    OP_CHECK_MAX_DIM(x2, MAX_X_DIM_NUM, return false);
+
     // 检查 x1 和 x2 shape 是否一致
     auto x1Shape = x1->GetViewShape();
     auto x2Shape = x2->GetViewShape();
     if (x1Shape != x2Shape) {
-        OP_LOGE(ACLNN_ERR_INNER_TILING_ERROR, "x1 and x2 shape mismatch.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1 and x2 shape mismatch.");
         return false;
     }
 
     // 检查 gamma shape 是否为1维
     auto gammaShape = gamma->GetViewShape();
     if (gammaShape.GetDimNum() != 1) {
-        OP_LOGE(ACLNN_ERR_INNER_TILING_ERROR, "gamma shape dim num should be 1.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gamma shape dim num should be 1.");
         return false;
     }
 
     // 检查 gammaShape 是否与 x1 最后一维一致
     auto x1DimNum = x1Shape.GetDimNum();
     if (x1Shape.GetDim(x1DimNum - 1) != gammaShape.GetDim(0)) {
-        OP_LOGE(ACLNN_ERR_INNER_TILING_ERROR, "gammaShape isn't consistent with the last dimension of x1.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gammaShape isn't consistent with the last dimension of x1.");
         return false;
     }
 
@@ -122,14 +140,14 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclT
     if (smoothScale1Optional != nullptr) {
         auto smooth1Shape = smoothScale1Optional->GetViewShape();
         if (smooth1Shape != gammaShape) {
-            OP_LOGE(ACLNN_ERR_INNER_TILING_ERROR, "smoothScale1 shape mismatch with gamma.");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "smoothScale1 shape mismatch with gamma.");
             return false;
         }
     }
     if (smoothScale2Optional != nullptr) {
         auto smooth2Shape = smoothScale2Optional->GetViewShape();
         if (smooth2Shape != gammaShape) {
-            OP_LOGE(ACLNN_ERR_INNER_TILING_ERROR, "smoothScale2 shape mismatch with gamma.");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "smoothScale2 shape mismatch with gamma.");
             return false;
         }
     }
@@ -145,13 +163,18 @@ static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const a
     // 1. 检查必选输入/输出是否为空指针
     CHECK_RET(CheckNotNull(x1, x2, gamma, y1Out, y2Out, xOut, scale1Out, scale2Out), ACLNN_ERR_PARAM_NULLPTR);
 
-    // 2. 检查输入/输出的数据类型是否合法
+    // 2. 检查可选输入之间的依赖关系
+    OP_CHECK(!(smoothScale1Optional == nullptr && smoothScale2Optional != nullptr),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "smoothScale2Optional requires smoothScale1Optional."),
+             return ACLNN_ERR_PARAM_INVALID);
+
+    // 3. 检查输入/输出的数据类型是否合法
     CHECK_RET(CheckDtypeValid(x1, x2, gamma, smoothScale1Optional, smoothScale2Optional, y1Out, y2Out, xOut, scale1Out,
                               scale2Out),
               ACLNN_ERR_PARAM_INVALID);
 
-    // 3. 检查输入 shape 是否合法
-    CHECK_RET(CheckShapeValid(x1, x2, gamma, smoothScale1Optional, smoothScale2Optional), ACLNN_ERR_INNER_TILING_ERROR);
+    // 4. 检查输入 shape 是否合法
+    CHECK_RET(CheckShapeValid(x1, x2, gamma, smoothScale1Optional, smoothScale2Optional), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
