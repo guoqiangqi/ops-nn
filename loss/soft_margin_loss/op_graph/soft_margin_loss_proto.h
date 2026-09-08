@@ -23,22 +23,15 @@
 namespace ge {
 
 /**
- *@brief SoftMarginLoss: loss = -log(sigmoid(self * target)) * reduction.
- *@par Inputs:
- * @li self: predicted x, float16/float32/bfloat16, ND.
- * @li target: label y, float16/float32/bfloat16, ND.
- *@par Attributes:
- * reduction: "none"/"mean"/"sum".
- *@par Outputs:
- * loss: same dtype as self.
+ * @brief SoftMarginLoss.
  */
 #ifndef OPS_PROTO_DEF_SOFTMARGINLOSS
 #define OPS_PROTO_DEF_SOFTMARGINLOSS
 REG_OP(SoftMarginLoss)
-    .INPUT(self, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .INPUT(target, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OUTPUT(loss, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .INPUT(input_x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .INPUT(input_y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .ATTR(reduction, String, "mean")
+    .OUTPUT(output_z, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .OP_END_FACTORY_REG(SoftMarginLoss)
 #endif // OPS_PROTO_DEF_SOFTMARGINLOSS
 
