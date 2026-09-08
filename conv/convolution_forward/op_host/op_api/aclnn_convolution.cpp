@@ -4763,7 +4763,15 @@ public:
                 op::ToString(opInfo.biasDtype).GetString(), useHf32);
         // 调用静态函数PreProcess
         bool needChangeFormat = op::IsSupportND() ? false : !isPointWiseKernelFlag;
-        return CommonPreProcess(input, weight, bias, groups, transposed, opInfo, needChangeFormat, true, executor);
+        auto ret = CommonPreProcess(input, weight, bias, groups, transposed, opInfo, needChangeFormat, true, executor);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+        // A5(weight NCDHW时Dn2Nz源离散读, MTE2受限): 转成DHWCN排布走新binary, 实测同shape 3105us->1934us
+        if (NeedTransposeWeightToDHWCN()) {
+            ret = TransposeWeightToDHWCN();
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        }
+        return ACLNN_SUCCESS;
     };
 
     aclnnStatus Impl() override
@@ -4790,6 +4798,59 @@ public:
     ~Conv3dImpl() override = default;
 
 private:
+    // weight NCDHW -> DHWCN 转置条件:
+    // 1. 仅 DAV_3510(A5): 新 binary(NCDHW fmap + DHWCN weight + NCDHW out)只在 950 编译
+    // 2. 仅 fp16/bf16: def/binary 表当前只扩展了这两种 dtype 组合
+    // 3. fmap/weight/out 均 NCDHW: 与新 binary 的 format 组合一致
+    // 4. groups==1 且非 transposed: group conv / 转置卷积的 DHWCN 路径未验证
+    // 5. 非 pointwise 且 kD*kH*kW > 1: 1x1x1 kernel 无 Dn2Nz 源离散读问题, 转置无收益
+    // 6. weight 规模阈值: 过小的 weight conv 耗时本就低, ~19us 的转置开销得不偿失
+    bool NeedTransposeWeightToDHWCN() const
+    {
+        constexpr int64_t minWeightNumel = 32768; // 64KB fp16
+        if (!op::IsSupportND() || transposed || groups != 1 || isPointWiseKernelFlag) {
+            return false;
+        }
+        if (opInfo.inputDtype != op::DataType::DT_FLOAT16 && opInfo.inputDtype != op::DataType::DT_BF16) {
+            return false;
+        }
+        if (opInfo.weightDtype != opInfo.inputDtype) {
+            return false;
+        }
+        if (opInfo.inputFormat != Format::FORMAT_NCDHW || opInfo.outputFormat != Format::FORMAT_NCDHW) {
+            return false;
+        }
+        if (op::GetPrimaryFormat(weight->GetStorageFormat()) != Format::FORMAT_NCDHW) {
+            return false;
+        }
+        auto weightShape = weight->GetViewShape();
+        if (weightShape.GetDimNum() != CONV3D_SHAPE_SIZE) {
+            return false;
+        }
+        const int64_t kernelSize = weightShape.GetDim(2) * weightShape.GetDim(3) * weightShape.GetDim(4);
+        if (kernelSize == 1 || weight->Numel() < minWeightNumel) {
+            return false;
+        }
+        return true;
+    }
+
+    // NCDHW (Co, Cin, kD, kH, kW) -> DHWCN (kD, kH, kW, Cin, Co), perm = (2, 3, 4, 1, 0)
+    aclnnStatus TransposeWeightToDHWCN()
+    {
+        int64_t permArr[CONV3D_SHAPE_SIZE] = {2, 3, 4, 1, 0};
+        auto perm = executor->AllocIntArray(permArr, CONV3D_SHAPE_SIZE);
+        CHECK_RET(perm != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto transposedWeight = l0op::Transpose(weight, perm, executor);
+        CHECK_RET(transposedWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        const_cast<aclTensor*>(transposedWeight)->SetViewFormat(Format::FORMAT_DHWCN);
+        const_cast<aclTensor*>(transposedWeight)->SetStorageFormat(Format::FORMAT_DHWCN);
+        const_cast<aclTensor*>(transposedWeight)->SetOriginalFormat(Format::FORMAT_DHWCN);
+        weight = transposedWeight;
+        opInfo.weightFormat = Format::FORMAT_DHWCN;
+        OP_LOGD("Conv3d weight transposed NCDHW->DHWCN for A5 MTE2 throughput.");
+        return ACLNN_SUCCESS;
+    }
+
     bool isPointWiseKernelFlag = false;
 };
 
