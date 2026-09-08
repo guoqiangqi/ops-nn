@@ -417,22 +417,32 @@ static ge::graphStatus BuildTilingData(gert::TilingContext* context, const gert:
     tiling->reduceCount = 1;
     totalCount = 1;
 
+    bool isEmpty = false;
+    for (int64_t i = 0; i < rank; ++i) {
+        tiling->dims[i] = shape.GetDim(i);
+        if (ValidateRuntimeDim(context, tiling->dims[i]) != GRAPH_SUCCESS) {
+            return GRAPH_FAILED;
+        }
+        isEmpty = isEmpty || tiling->dims[i] == 0;
+    }
+    if (isEmpty) {
+        totalCount = 0;
+        tiling->totalCount = 0;
+        return GRAPH_SUCCESS;
+    }
+
     int64_t originalStrides[kMaxRank] = {};
     int64_t stride = 1;
     for (int64_t i = rank - 1; i >= 0; --i) {
         originalStrides[i] = stride;
-        const int64_t dim = shape.GetDim(i);
-        if (ValidateRuntimeDim(context, dim) != GRAPH_SUCCESS ||
-            CheckedProductAppend(context, "original stride", dim, stride) != GRAPH_SUCCESS) {
+        if (CheckedProductAppend(context, "original stride", tiling->dims[i], stride) != GRAPH_SUCCESS) {
             return GRAPH_FAILED;
         }
     }
     int64_t keepIndex = 0;
     int64_t reduceIndex = 0;
     for (int64_t i = 0; i < rank; ++i) {
-        tiling->dims[i] = shape.GetDim(i);
-        if (ValidateRuntimeDim(context, tiling->dims[i]) != GRAPH_SUCCESS ||
-            CheckedProductAppend(context, "total element count", tiling->dims[i], totalCount) != GRAPH_SUCCESS) {
+        if (CheckedProductAppend(context, "total element count", tiling->dims[i], totalCount) != GRAPH_SUCCESS) {
             return GRAPH_FAILED;
         }
         if (isReduce[static_cast<size_t>(i)]) {
