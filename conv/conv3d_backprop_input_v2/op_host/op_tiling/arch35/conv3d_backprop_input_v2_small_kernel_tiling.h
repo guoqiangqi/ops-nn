@@ -61,8 +61,11 @@ private:
         uint64_t mPackCnt = 0;
         uint64_t activeCoreNum = 0;
         uint64_t maxCoreL0TileCount = 0;
+        uint64_t maxCoreMmadStages = 0;
         uint64_t maxCoreA1Bytes = 0;
+        uint64_t maxCoreTransferBytes = 0;
         uint64_t totalA1Bytes = 0;
+        uint64_t totalTransferBytes = 0;
         uint64_t packTaskCount = 0;
         uint64_t l1Used = 0;
         bool valid = false;
@@ -80,7 +83,6 @@ private:
         uint64_t nCnt = 0;
         uint64_t b1FullBytes = 0;
         uint64_t a1PackBytes = 0;
-        bool a1Degraded = false;
         bool eligible = false;
     };
 
@@ -92,6 +94,10 @@ private:
         uint64_t singleCoreM = 0;
         uint64_t coreNum = 0;
         uint64_t workspaceBytes = 0;
+        uint64_t taskCount = 0;
+        uint64_t activeCoreNum = 0;
+        uint64_t maxCoreMmadStages = 0;
+        uint64_t maxCoreTransferBytes = 0;
         uint32_t baseM = 0;
         uint32_t baseN = 0;
         uint32_t singleCoreCin = 0;
@@ -132,18 +138,20 @@ private:
     // 单核场景预判 kernel_split(98) 是否能接手: 复现 kernel_split 硬准入(不含 L1 软约束),
     // 命中则让 small_kernel 退出, 避免抢占 kernel_split 适用算子导致劣化。
     bool Has1CoreKernelSplitAlternative() const;
-    bool HasSmallKernelGroupUbBudget() const;    // for small kernel optimize
+    bool HasSmallKernelGroupUbBudget() const; // for small kernel optimize
     uint64_t CalSmallKernelLocalHo(uint64_t maxM, uint64_t wi, uint64_t hk, uint64_t dilationH, uint64_t hoExpand);
     uint64_t CalcSmallKernelA1Size(uint64_t baseM) const;
     uint64_t CalcSmallKernelL1FixedSize(uint64_t singleCoreCin) const;
     uint64_t CalcMaxSingleCoreMByL1(uint64_t maxM, uint32_t a1Pbuffer, uint64_t singleCoreCin) const;
+    bool CalcSmallKernelPreferredL1Bytes(uint64_t singleCoreM, uint64_t singleCoreCin, uint64_t& usedBytes) const;
+    uint64_t CalcMaxSingleCoreMByPreferredL1(uint64_t maxM, uint64_t singleCoreCin) const;
     bool ApplySmallKernelMpackPostTiling(SmallKernelMpackOrigin origin);
     bool ValidateSmallKernelMpackSource(SmallKernelMpackOrigin origin, const char*& reason);
     bool EvaluateSmallKernelMpackCandidate(uint64_t q, SmallKernelMpackScore& score, const char*& reason);
     bool CalcSmallKernelPackLocalParams(uint64_t mStart, uint64_t curM, uint64_t& localHoStart, uint64_t& localHoSize,
                                         uint64_t& localPadUp, uint64_t& localMStart);
     bool CalcSmallKernelMpackFixedL1Bytes(uint64_t& fixedBytes);
-    bool IsBetterSmallKernelMpackScore(const SmallKernelMpackScore& lhs, const SmallKernelMpackScore& rhs) const;
+    bool IsBetterSmallKernelMpackScore(const SmallKernelMpackScore& lhs, const SmallKernelMpackScore& rhs);
     bool EvaluateSmallKernelResidentB0(const SmallKernelMpackScore& mpackScore,
                                        SmallKernelResidentB0Score& residentScore, const char*& reason);
     bool EvaluateSmallKernelB1Resident(const SmallKernelMpackScore& mpackScore,
@@ -154,11 +162,13 @@ private:
     bool CheckSmallKernelClassSplit2Enable() const;
     bool CheckCls2OutputPadding() const;
     bool BuildCls2TilingCandidate(Cls2TilingCandidate& candidate, const char*& reason);
+    bool IsCls2CostBetterThanKey4(const Cls2TilingCandidate& candidate, const SmallKernelMpackScore& key4Score,
+                                  bool& preferGeneral) const;
     bool CheckCls2PostTilingContract(const Cls2TilingCandidate& candidate, const char*& reason);
     static bool CalcCls2L0cSlotLayout(uint64_t baseM, uint64_t baseN, uint64_t l0cBytes, uint32_t& slotElems,
                                       uint32_t& slotBytes);
-    static bool CalcCls2WorkspaceBytesForShape(uint64_t batch, uint64_t cin, uint64_t ho, uint64_t wo, uint64_t c0,
-                                               size_t& workspaceBytes);
+    static bool CalcCls2WorkspaceBytesForShape(uint64_t batch, uint64_t cin, uint64_t ho, uint64_t wo, uint64_t n0,
+                                               uint64_t elemBytes, size_t& workspaceBytes);
     bool CalcCls2WorkspaceBytes(size_t& workspaceBytes);
     void SaveCls2FallbackTiling();
     void RestoreCls2FallbackTiling();
