@@ -39,7 +39,7 @@ static __aicore__ inline void FreeTensorC1Buf(Intf* self, LocalTensor<typename I
 template <class Intf>
 static __aicore__ inline event_t L0CDeQue(Intf* self, LocalTensor<typename Intf::L0cT>& useC1Buf)
 {
-    event_t l0cEventId = GetL0cEventIdByFlag<Intf>(self, self->ctx.l0cPingPongFlag_);
+    event_t l0cEventId = GetL0cEventIdByFlag(self->ctx.l0cPingPongFlag_);
     if ASCEND_IS_AIV_SHOULD_RETURN {
         return l0cEventId;
     }

@@ -330,7 +330,7 @@ struct FreeB1Tensor {
                 self->ctx.isLoadB1_ = true;
                 self->ctx.isFreeB1_ = false;
                 if ASCEND_IS_AIC_SCALAR {
-                    SetFlag<HardEvent::MTE1_MTE2>(GetB1EventIdByFlag<Intf>(self, self->ctx.b1PingPongFlag_));
+                    SetFlag<HardEvent::MTE1_MTE2>(GetB1EventIdByFlag(self->ctx.b1PingPongFlag_));
                 }
             }
         } else if (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
@@ -340,7 +340,7 @@ struct FreeB1Tensor {
                 self->ctx.isLoadB1_ = true;
                 self->ctx.isFreeB1_ = false;
                 if ASCEND_IS_AIC_SCALAR {
-                    SetFlag<HardEvent::MTE1_MTE2>(GetB1EventIdByFlag<Intf>(self, self->ctx.b1PingPongFlag_));
+                    SetFlag<HardEvent::MTE1_MTE2>(GetB1EventIdByFlag(self->ctx.b1PingPongFlag_));
                 }
             }
         }

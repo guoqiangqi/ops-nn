@@ -594,12 +594,12 @@ static __aicore__ inline void FreeFullLoadL1Tensor(Intf* self)
     if ASCEND_IS_AIC_SCALAR {
         // 全载场景，如果Tensor已经被载入了，进行释放
         if (self->ctx.isB1FullLoadFlag_ && self->ctx.isFreeB1_ && !self->ctx.isLoadB1_) {
-            SetFlag<HardEvent::MTE1_MTE2>(GetB1EventIdByFlag<Intf>(self, self->ctx.b1PingPongFlag_));
+            SetFlag<HardEvent::MTE1_MTE2>(GetB1EventIdByFlag(self->ctx.b1PingPongFlag_));
             self->ctx.isLoadB1_ = true;
         }
 
         if (self->ctx.isA1FullLoadFlag_ && self->ctx.isFreeA1_ && !self->ctx.isLoadA1_) {
-            SetFlag<HardEvent::MTE1_MTE2>(GetA1EventIdByFlag<Intf>(self, self->ctx.a1PingPongFlag_));
+            SetFlag<HardEvent::MTE1_MTE2>(GetA1EventIdByFlag(self->ctx.a1PingPongFlag_));
             self->ctx.isLoadA1_ = true;
         }
     }
@@ -645,7 +645,7 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
 template <class Intf>
 static __aicore__ inline event_t ComputeStart(Intf* self, LocalTensor<typename Intf::L0cT>& l0c)
 {
-    event_t l0cEventId = GetL0cEventIdByFlag<Intf>(self, self->ctx.l0cPingPongFlag_);
+    event_t l0cEventId = GetL0cEventIdByFlag(self->ctx.l0cPingPongFlag_);
     if ASCEND_IS_AIC_SCALAR {
         InitMmadParams<Intf>(self);
         UpdateLoadToA2ParamsM<Intf>(self);
