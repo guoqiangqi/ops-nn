@@ -83,8 +83,10 @@ private:
     __aicore__ inline void SplitKernelProcess(int64_t curKD, int64_t curKH, int64_t curKW, int64_t curInOffset,
                                               int64_t curOriginIndex, int64_t argmaxOffset);
     template <bool MERGE>
-    __aicore__ inline void ComputeSingleArgmax(int64_t curKW, int64_t curKH, int64_t curKD, int64_t curOriginIndex,
+    __aicore__ inline void ComputeSingleArgmax(__local_mem__ T* xSrcBase, int64_t rowStride, int64_t planeStride,
+                                               int64_t curKW, int64_t curKH, int64_t curKD, int64_t curOriginIndex,
                                                int64_t argmaxOffset);
+    __aicore__ inline void ForwardWholeTile();
     __aicore__ inline void InitMergeBuffer(int64_t argmaxOffset, int64_t initIndex);
     __aicore__ inline void CopyInMultiRows_3D(int64_t offset, int64_t blockLen, int64_t blockCount, int64_t loopD);
     __aicore__ inline void CopyInSingleRow_3D(int64_t offset, int64_t blockLen);
@@ -171,6 +173,9 @@ private:
     // 大 kernel 专属
     int64_t isBigKernel_ = 0;
     int64_t maxCount_ = 0;
+    // A1 整图驻留：tiling 将 inputBufferSize 覆写为整图字节数时启用，
+    // 前向每 n 只做一次整图 DMA，窗口直接在驻留 tile 上寻址
+    int64_t isWholeTileResident_ = 0;
 
     // 正向阶段偏移
     int64_t highInputOffset_ = 0;
@@ -235,7 +240,16 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     pipe_.InitBuffer(helpBuf_, HELP_BUFFER);
 
     // 2. TBufPool alias: forward/backward 分时复用同一块 UB
-    int64_t forwardSize = tilingData_.base.inputBufferSize * BUFFER_NUM;
+    if (isBigKernel_) {
+        maxCount_ = tilingData_.base.inputBufferSize / sizeof(T);
+        const int64_t ubBlockElems = platform::GetUbBlockSize() / sizeof(T);
+        const int64_t cAlignedC = (cDim_ + ubBlockElems - 1) / ubBlockElems * ubBlockElems;
+        const int64_t wholeTileBytes = tilingData_.base.dOutput * tilingData_.base.hOutput * tilingData_.base.wOutput *
+                                       cAlignedC * sizeof(T);
+        isWholeTileResident_ = (tilingData_.base.inputBufferSize == wholeTileBytes) ? 1 : 0;
+    }
+    int64_t forwardBufNum = isWholeTileResident_ ? 1 : BUFFER_NUM;
+    int64_t forwardSize = tilingData_.base.inputBufferSize * forwardBufNum;
     int64_t backwardSize = tilingData_.base.gradBufferSize * BUFFER_NUM +
                            tilingData_.base.outputBufferSize * BUFFER_NUM;
     totalStageBufferSize_ = (forwardSize > backwardSize) ? forwardSize : backwardSize;
@@ -373,7 +387,8 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::InitForwardStageBuffers()
 {
-    forwardBufPool_.InitBuffer(inputQue_, BUFFER_NUM, static_cast<uint32_t>(tilingData_.base.inputBufferSize));
+    forwardBufPool_.InitBuffer(inputQue_, isWholeTileResident_ ? 1 : BUFFER_NUM,
+                               static_cast<uint32_t>(tilingData_.base.inputBufferSize));
     int64_t mergeFloats = cDim_ > MERGE_BUF_MIN_FLOATS ? cDim_ : MERGE_BUF_MIN_FLOATS;
     forwardBufPool_.InitBuffer(maxValBufBigKernel_, static_cast<uint32_t>(mergeFloats * sizeof(float)));
 }
@@ -464,6 +479,11 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                        static_cast<uint32_t>(argmaxBufferSize_ / sizeof(INDEX_T)));
     PipeBarrier<PIPE_ALL>();
 
+    if (isWholeTileResident_) {
+        ForwardWholeTile();
+        return;
+    }
+
     for (int64_t nIdx = 0; nIdx < nOutputActual_; nIdx++) {
         for (int64_t dIdx = 0; dIdx < dArgmaxActual_; dIdx++) {
             for (int64_t hIdx = 0; hIdx < hArgmaxActual_; hIdx++) {
@@ -489,6 +509,55 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                 }
             }
         }
+    }
+}
+
+// ==================== ForwardWholeTile ====================
+// A1/A2 整图驻留：每个 n 只做一次整图 DMA（[D][H][W][cAligned] 布局，逐行 C 对齐
+// padding），窗口扫描直接在驻留 tile 上寻址 —— 砍掉逐窗搬运（overlap 因子冗余）
+// 与逐窗 PipeBarrier。窗口必为 tile 子集（CalcKernelSize 已按输入裁剪），恒走
+// NoSplit 语义（MERGE=false）。
+
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::ForwardWholeTile()
+{
+    const int64_t ubBlockElems = platform::GetUbBlockSize() / sizeof(T);
+    const int64_t cAlignedC = (cDim_ + ubBlockElems - 1) / ubBlockElems * ubBlockElems;
+    const int64_t rowStride = tilingData_.base.wOutput * cAlignedC;
+    const int64_t planeStride = tilingData_.base.hOutput * rowStride;
+    const int64_t inHw = tilingData_.base.hOutput * tilingData_.base.wOutput;
+
+    for (int64_t nIdx = 0; nIdx < nOutputActual_; nIdx++) {
+        const int64_t nOffset = (nAxisIndex_ * nOutputActual_ + nIdx) * inHw;
+        const int64_t tileInOffset = nOffset * cDim_ + cAxisGradOffset_;
+        // 整 tile 当作一个"全尺寸窗口"走已验证的 LoopMode DMA（字节精确行距，
+        // 兼容 C 非 32B 块对齐；CopyInMultiRows_3D 的 dst 行距 = blockLen*cAlignedC）
+        CopyInMultiRows_3D(tileInOffset, tilingData_.base.wOutput, tilingData_.base.hOutput, tilingData_.base.dOutput);
+        LocalTensor<T> xLocal = inputQue_.template DeQue<T>();
+        __local_mem__ T* xTileAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
+        for (int64_t dIdx = 0; dIdx < dArgmaxActual_; dIdx++) {
+            for (int64_t hIdx = 0; hIdx < hArgmaxActual_; hIdx++) {
+                for (int64_t wIdx = 0; wIdx < wArgmaxActual_; wIdx++) {
+                    int64_t curKD = 0;
+                    int64_t curKH = 0;
+                    int64_t curKW = 0;
+                    int64_t curInOffset = 0;
+                    int64_t curOriginIndex = 0;
+                    CalcKernelSize(nIdx, dIdx, hIdx, wIdx, curKD, curKH, curKW, curInOffset, curOriginIndex);
+                    if (curKD <= 0 || curKH <= 0 || curKW <= 0) {
+                        continue;
+                    }
+                    int64_t bufferOffset = ((nIdx * dArgmaxActual_ + dIdx) * hArgmaxActual_ + hIdx) * wArgmaxActual_ +
+                                           wIdx;
+                    bufferOffset = bufferOffset * cDim_;
+                    __local_mem__ T* winBase = xTileAddr + curOriginIndex * cAlignedC;
+                    ComputeSingleArgmax<false>(winBase, rowStride, planeStride, curKW, curKH, curKD, curOriginIndex,
+                                               bufferOffset);
+                }
+            }
+        }
+        inputQue_.template FreeTensor<T>(xLocal);
+        PipeBarrier<PIPE_ALL>();
     }
 }
 
@@ -599,7 +668,14 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     int64_t curKD, int64_t curKH, int64_t curKW, int64_t curInOffset, int64_t curOriginIndex, int64_t argmaxOffset)
 {
     CopyInMultiRows_3D(curInOffset, curKW, curKH, curKD);
-    ComputeSingleArgmax<false>(curKW, curKH, curKD, curOriginIndex, argmaxOffset);
+    LocalTensor<T> xLocal = inputQue_.template DeQue<T>();
+    __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
+    const int64_t ubBlockElems = platform::GetUbBlockSize() / sizeof(T);
+    const int64_t cAlignedC = (cDim_ + ubBlockElems - 1) / ubBlockElems * ubBlockElems;
+    const int64_t rowStride = curKW * cAlignedC;
+    ComputeSingleArgmax<false>(xLocalAddr, rowStride, curKH * rowStride, curKW, curKH, curKD, curOriginIndex,
+                               argmaxOffset);
+    inputQue_.template FreeTensor<T>(xLocal);
 }
 
 // ==================== SplitKernelProcess ====================
@@ -613,6 +689,8 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         return;
     }
     const int64_t planeDhw = tilingData_.base.hOutput * tilingData_.base.wOutput;
+    const int64_t ubBlockElems = platform::GetUbBlockSize() / sizeof(T);
+    const int64_t cAlignedC = (cDim_ + ubBlockElems - 1) / ubBlockElems * ubBlockElems;
     if (curKH * curKW * cDim_ <= maxCount_) {
         const int64_t dFactor = maxCount_ / (curKH * curKW * cDim_);
         const int64_t dLoops = (curKD + dFactor - 1) / dFactor;
@@ -622,7 +700,12 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         for (int64_t dLoop = 0; dLoop < dLoops; ++dLoop) {
             const int64_t curdFactor = (dLoop == dLoops - 1) ? dTail : dFactor;
             CopyInMultiRows_3D(inputOffset, curKW, curKH, curdFactor);
-            ComputeSingleArgmax<true>(curKW, curKH, curdFactor, kernelOffset, argmaxOffset);
+            LocalTensor<T> xLocal = inputQue_.template DeQue<T>();
+            __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
+            const int64_t rowStride = curKW * cAlignedC;
+            ComputeSingleArgmax<true>(xLocalAddr, rowStride, curKH * rowStride, curKW, curKH, curdFactor, kernelOffset,
+                                      argmaxOffset);
+            inputQue_.template FreeTensor<T>(xLocal);
             PipeBarrier<PIPE_ALL>();
             inputOffset += curdFactor * planeDhw * cDim_;
             kernelOffset += curdFactor * planeDhw;
@@ -636,7 +719,12 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         for (int64_t hLoop = 0; hLoop < hLoops; ++hLoop) {
             const int64_t curhFactor = (hLoop == hLoops - 1) ? hTail : hFactor;
             CopyInMultiRows_3D(inputOffset, curKW, curhFactor, 1);
-            ComputeSingleArgmax<true>(curKW, curhFactor, 1, kernelOffset, argmaxOffset);
+            LocalTensor<T> xLocal = inputQue_.template DeQue<T>();
+            __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
+            const int64_t rowStride = curKW * cAlignedC;
+            ComputeSingleArgmax<true>(xLocalAddr, rowStride, curhFactor * rowStride, curKW, curhFactor, 1, kernelOffset,
+                                      argmaxOffset);
+            inputQue_.template FreeTensor<T>(xLocal);
             PipeBarrier<PIPE_ALL>();
             inputOffset += curhFactor * tilingData_.base.wOutput * cDim_;
             kernelOffset += curhFactor * tilingData_.base.wOutput;
@@ -651,7 +739,11 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
             for (int64_t wLoop = 0; wLoop < wLoops; ++wLoop) {
                 const int64_t curFactor = (wLoop == wLoops - 1) ? wTail : wFactor;
                 CopyInSingleRow_3D(inputOffset, curFactor);
-                ComputeSingleArgmax<true>(curFactor, 1, 1, kernelOffset, argmaxOffset);
+                LocalTensor<T> xLocal = inputQue_.template DeQue<T>();
+                __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
+                ComputeSingleArgmax<true>(xLocalAddr, curFactor * cAlignedC, 0, curFactor, 1, 1, kernelOffset,
+                                          argmaxOffset);
+                inputQue_.template FreeTensor<T>(xLocal);
                 PipeBarrier<PIPE_ALL>();
                 inputOffset += curFactor * cDim_;
                 kernelOffset += curFactor;
@@ -698,10 +790,9 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 template <bool MERGE>
 __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::ComputeSingleArgmax(
-    int64_t curKW, int64_t curKH, int64_t curKD, int64_t curOriginIndex, int64_t argmaxOffset)
+    __local_mem__ T* xSrcBase, int64_t rowStride, int64_t planeStride, int64_t curKW, int64_t curKH, int64_t curKD,
+    int64_t curOriginIndex, int64_t argmaxOffset)
 {
-    LocalTensor<T> xLocal = inputQue_.template DeQue<T>();
-    __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
     LocalTensor<INDEX_T> argmaxLocal = argmaxBuff_.template Get<INDEX_T>();
     __local_mem__ INDEX_T* argmaxAddr = (__local_mem__ INDEX_T*)argmaxLocal.GetPhyAddr();
     LocalTensor<float> maxValLocal = maxValBufBigKernel_.template Get<float>();
@@ -709,8 +800,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     const float negInf = AscendC::NumericLimits<float>::NegativeInfinity();
     const int64_t ubBlockElems = platform::GetUbBlockSize() / sizeof(T);
     const int64_t cAlignedC = (cDim_ + ubBlockElems - 1) / ubBlockElems * ubBlockElems;
-    int64_t rowStride = curKW * cAlignedC;
-    const int64_t planeStride = curKH * rowStride;
     constexpr int64_t vlF = platform::GetVRegSize() / sizeof(float);
     for (int64_t c0 = 0; c0 < cDim_; c0 += vlF) {
         int64_t vc = cDim_ - c0 < vlF ? cDim_ - c0 : vlF;
@@ -725,7 +814,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
             for (uint16_t d = 0; d < static_cast<uint16_t>(curKD); d++) {
                 for (uint16_t h = 0; h < static_cast<uint16_t>(curKH); h++) {
                     for (uint16_t w = 0; w < static_cast<uint16_t>(curKW); w++) {
-                        auto srcAddr = xLocalAddr + d * planeStride + h * rowStride + w * cAlignedC + c0;
+                        auto srcAddr = xSrcBase + d * planeStride + h * rowStride + w * cAlignedC + c0;
                         if constexpr (std::negation<std::is_same<T, float>>::value) {
                             Reg::RegTensor<T> xNarrow;
                             Reg::DataCopy(xNarrow, srcAddr);
@@ -769,7 +858,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         }
     }
     PipeBarrier<PIPE_ALL>();
-    inputQue_.template FreeTensor<T>(xLocal);
 }
 
 } // namespace MaxPool3DGradNDHWCNameSpace
