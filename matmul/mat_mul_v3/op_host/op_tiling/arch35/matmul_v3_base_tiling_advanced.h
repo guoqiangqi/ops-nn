@@ -380,6 +380,7 @@ protected:
         tilingData.cBatchDim3 = batchInfo_->batchC3;
         tilingData.iterBatch = runInfo_.bmmRunInfo.iterBatch;
         tilingData.batchOutNum = runInfo_.bmmRunInfo.batchOutNum;
+        tilingData.splitSingleCoreKBase = runInfo_.splitKBase;
         tilingData.mL1 = static_cast<uint32_t>(
             std::min(ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16), runInfo_.baseM * runInfo_.stepM));
         tilingData.nL1 = static_cast<uint32_t>(
