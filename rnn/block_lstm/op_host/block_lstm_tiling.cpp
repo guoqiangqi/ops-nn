@@ -230,9 +230,27 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
      * The dtype therefore travels in TilingData::isFp16, and the kernel entry
      * dispatches the template instantiation from it. */
 
-    const uint32_t mBlk = fwd::PickRowsPerBlock(B, blv2::MAX_CLUSTERS);
+    uint32_t mBlk = fwd::PickRowsPerBlock(B, blv2::MAX_CLUSTERS);
     if (mBlk == 0 || B % mBlk != 0) {
         BLSTM_REFUSE("no rows-per-cluster that divides B exactly");
+    }
+    /* ⚠ RESIDENT 32-BLOCK HANG (OQ-4, rnn-paradigm skill): 32-block MIX
+     * configs hang intermittently on real 950 silicon -- cross-kernel,
+     * undetermined, workaround "cap the core count at ~16". Measured here:
+     * (T=2,B=64,I=96,H=32) resident, blockDim=32, fp16 AND fp32, peep on/off,
+     * all 5 variants stall (task never completes, 1800s proc-timeout);
+     * blockDim<=13 all clean; the SLAB path at 32 blocks is validated
+     * (B=16384, H>=256, 2026-09-05), so only the resident pick is capped:
+     * prefer a <=16-block split whenever it keeps the resident loop, else
+     * keep the original pick (wave/slab rides the proven 32-block configs). */
+    {
+        uint32_t tChunk16 = 0, kChunk16 = 0;
+        const uint32_t mBlk16 = fwd::PickRowsPerBlock(B, 16);
+        if (mBlk16 >= 2 && B % mBlk16 == 0 &&
+            blv2::RecurrenceFits(B, padH, T, mBlk16, dtypeSize) &&
+            blv2::PickProjTiling(mBlk16, padI, padH, T, &tChunk16, &kChunk16, dtypeSize)) {
+            mBlk = mBlk16;
+        }
     }
     /* v1.1 wave tiling. Preference order:
      *  1. The v1.0 resident pickers -- keep the PROVEN loops for every shape they
