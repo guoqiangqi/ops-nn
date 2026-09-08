@@ -74,12 +74,10 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, tailN_);
         DEFINE_STUCT_FIELD(uint32_t, tailK_);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l1TBuf_, TPosition::B1);
-        DEFINE_STUCT_FIELD(LocalTensor<typename Intf::SrcAT>, a1Ping_);
-        DEFINE_STUCT_FIELD(LocalTensor<typename Intf::SrcAT>, a1Pong_);
-        DEFINE_STUCT_FIELD(LocalTensor<typename Intf::SrcBT>, b1Ping_);
-        DEFINE_STUCT_FIELD(LocalTensor<typename Intf::SrcBT>, b1Pong_);
-        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0cPing_, TPosition::CO1);
-        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0cPong_, TPosition::CO1);
+        // 下标 == ping/pong flag == 事件ID：[1]=ping [0]=pong
+        LocalTensor<typename Intf::SrcAT> a1Tbuf_[2];
+        LocalTensor<typename Intf::SrcBT> b1Tbuf_[2];
+        TBuf<TPosition::CO1> l0cTbuf_[2];
         DEFINE_STUCT_FIELD(uint8_t, l0cPingPongFlag_);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, biasBTTBuf_, TPosition::C2);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0aBuf_, TPosition::A2);
@@ -168,8 +166,6 @@ public:
         DEFINE_STUCT_FIELD(LoadData3DParamsV2SrcT, load3d_);
         using srcLocalTensorA = LocalTensor<typename Intf::SrcAT>;
         using srcLocalTensorB = LocalTensor<typename Intf::SrcBT>;
-        DEFINE_STUCT_FIELD(srcLocalTensorA, cacheA1Buf_);
-        DEFINE_STUCT_FIELD(srcLocalTensorB, cacheB1Buf_);
         using GlobalTnesorA = GlobalTensor<typename Intf::SrcAT>;
         using GlobalTnesorB = GlobalTensor<typename Intf::SrcBT>;
         DEFINE_STUCT_FIELD(GlobalTnesorA, outBackPropGlobal_);

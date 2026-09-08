@@ -496,9 +496,9 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
     self->ctx.pipe_.InitBuffer(self->ctx.l1TBuf_, totalL1Need);
 
     uint32_t curOffset = 0;
-    self->ctx.a1Ping_ = self->ctx.l1TBuf_.template Get<typename Intf::SrcAT>()[0];
+    self->ctx.a1Tbuf_[1] = self->ctx.l1TBuf_.template Get<typename Intf::SrcAT>()[0];
     curOffset += aAligned;
-    self->ctx.b1Ping_ = self->ctx.l1TBuf_
+    self->ctx.b1Tbuf_[1] = self->ctx.l1TBuf_
                             .template Get<typename Intf::SrcBT>()[DivDtypeByte<typename Intf::SrcBT>(curOffset)];
     curOffset += bAligned;
     if (bothDoubleBuf) {
@@ -506,21 +506,21 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
             InitBiasTque(self, curOffset);
         }
         InitScaleTque(self, curOffset);
-        self->ctx.a1Pong_ = self->ctx.l1TBuf_
+        self->ctx.a1Tbuf_[0] = self->ctx.l1TBuf_
                                 .template Get<typename Intf::SrcAT>()[DivDtypeByte<typename Intf::SrcAT>(pongBase)];
         uint32_t bPongOffset = pongBase + aAligned;
-        self->ctx.b1Pong_ = self->ctx.l1TBuf_
+        self->ctx.b1Tbuf_[0] = self->ctx.l1TBuf_
                                 .template Get<typename Intf::SrcBT>()[DivDtypeByte<typename Intf::SrcBT>(bPongOffset)];
     } else {
         if (a1DoubleBuf) {
             self->ctx
-                .a1Pong_ = self->ctx.l1TBuf_
+                .a1Tbuf_[0] = self->ctx.l1TBuf_
                                .template Get<typename Intf::SrcAT>()[DivDtypeByte<typename Intf::SrcAT>(curOffset)];
             curOffset += aAligned;
         }
         if (b1DoubleBuf) {
             self->ctx
-                .b1Pong_ = self->ctx.l1TBuf_
+                .b1Tbuf_[0] = self->ctx.l1TBuf_
                                .template Get<typename Intf::SrcBT>()[DivDtypeByte<typename Intf::SrcBT>(curOffset)];
             curOffset += bAligned;
         }
@@ -551,10 +551,10 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
 
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
             uint32_t l0cSize = TOTAL_L0C_SIZE >> 1;
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, l0cSize);
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPong_, l0cSize);
+            self->ctx.pipe_.InitBuffer(self->ctx.l0cTbuf_[1], l0cSize);
+            self->ctx.pipe_.InitBuffer(self->ctx.l0cTbuf_[0], l0cSize);
         } else {
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, TOTAL_L0C_SIZE);
+            self->ctx.pipe_.InitBuffer(self->ctx.l0cTbuf_[1], TOTAL_L0C_SIZE);
         }
         self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
@@ -651,8 +651,7 @@ static __aicore__ inline event_t ComputeStart(Intf* self, LocalTensor<typename I
         UpdateLoadToA2ParamsM<Intf>(self);
         UpdateLoadToB2ParamsN<Intf>(self);
         WaitFlag<HardEvent::FIX_M>(l0cEventId);
-        l0c = (self->ctx.l0cPingPongFlag_ == 0) ? self->ctx.l0cPong_.template Get<typename Intf::L0cT>()
-                                                 : self->ctx.l0cPing_.template Get<typename Intf::L0cT>();
+        l0c = self->ctx.l0cTbuf_[self->ctx.l0cPingPongFlag_ & 0x1].template Get<typename Intf::L0cT>();
     }
 
     CrossCoreSetHead<Intf>(self);
