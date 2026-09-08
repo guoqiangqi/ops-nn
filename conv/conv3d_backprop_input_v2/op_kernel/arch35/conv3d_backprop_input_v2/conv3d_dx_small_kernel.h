@@ -1373,14 +1373,20 @@ private:
             PrepareSmallBlockChannelWise();
             channelWiseHoisted = true;
         }
+        const uint32_t baseM = tiling_->baseM;
+        uint32_t remainingM = curPackM;
+        uint32_t subStart = packStart;
+        uint32_t mStartPt = packLocalMStart;
         for (uint32_t subIdx = 0; subIdx < mL0Cnt; ++subIdx) {
-            uint32_t subOffset = subIdx * tiling_->baseM;
-            uint32_t subStart = packStart + subOffset;
-            uint32_t curM = min(tiling_->baseM, curPackM - subOffset);
-            uint32_t computeM = Convolution3DBackpropFunc::AlignUp16(curM);
+            bool isLastSub = subIdx + 1 == mL0Cnt;
+            uint32_t curM = baseM;
+            uint32_t computeM = baseM;
+            if (isLastSub && remainingM < baseM) {
+                curM = remainingM;
+                computeM = Convolution3DBackpropFunc::AlignUp16(curM);
+            }
             // A1 始终使用 pack 基址和 pack 高度/padding。sub 只通过 pack 坐标中的 mStartPt 前进；
             // 物理 H-row 偏移会破坏 [C1,H,W,C0] 的 C1 pitch，因此绝不能切 LocalTensor。
-            uint32_t mStartPt = packLocalMStart + subOffset;
 
             // sub H 窗口包含关系及 logicalRowOffsetElems 已由 Host 对每个 8 核任务逐一校验；
             // Kernel 不重复计算不可观测的审计量，更不能把它用于 LocalTensor 物理偏移。
@@ -1399,7 +1405,6 @@ private:
             if (!channelWiseHoisted) {
                 PrepareSmallBlockChannelWise();
             }
-            bool isLastSub = subIdx + 1 == mL0Cnt;
             CalSmallBlockMmad(a1PackBase, b1, c0, packLocalHoSize, packLocalPadUp, mStartPt, curM, computeM, computeN,
                               a1FreeEventId, isLastSub && needReuseA1, isLastSub && syncMte1ToMte2,
                               isLastSub && releaseResidentB0);
@@ -1413,6 +1418,9 @@ private:
             if (!l0cDb_) {
                 WaitFlag<HardEvent::FIX_M>(GetBankFixMId(bank));
             }
+            subStart += baseM;
+            mStartPt += baseM;
+            remainingM -= curM;
         }
         // 任务边界等待两个 bank 的 FIX 归还（每个使用过的 bank 恰有一个未消费 token），
         // 消费后复位 first-use，保证跨任务 token 收支平衡。
@@ -1496,12 +1504,18 @@ private:
 
         uint32_t mL0Cnt = static_cast<uint32_t>(
             DivCeil(static_cast<uint64_t>(curPackM), static_cast<uint64_t>(tiling_->baseM)));
+        const uint32_t baseM = tiling_->baseM;
+        uint32_t remainingM = curPackM;
+        uint32_t subStart = packStart;
+        uint32_t mStartPt = packLocalMStart;
         for (uint32_t subIdx = 0; subIdx < mL0Cnt; ++subIdx) {
-            uint32_t subOffset = subIdx * tiling_->baseM;
-            uint32_t subStart = packStart + subOffset;
-            uint32_t curM = min(tiling_->baseM, curPackM - subOffset);
-            uint32_t computeM = Convolution3DBackpropFunc::AlignUp16(curM);
-            uint32_t mStartPt = packLocalMStart + subOffset;
+            bool isLastSub = subIdx + 1 == mL0Cnt;
+            uint32_t curM = baseM;
+            uint32_t computeM = baseM;
+            if (isLastSub && remainingM < baseM) {
+                curM = remainingM;
+                computeM = Convolution3DBackpropFunc::AlignUp16(curM);
+            }
 
             // group 路径复用同一 Host 审计合同，Kernel 同样只使用 pack 基址与 mStartPt。
 
@@ -1520,7 +1534,6 @@ private:
             if (!channelWiseHoisted) {
                 PrepareSmallBlockChannelWise();
             }
-            bool isLastSub = subIdx + 1 == mL0Cnt;
             CalSmallBlockMmad(a1PackBase, b1, c0, packLocalHoSize, packLocalPadUp, mStartPt, curM, computeM, computeN,
                               a1FreeEventId, isLastSub && needReuseA1, isLastSub && syncMte1ToMte2, false);
             WaitFlag<HardEvent::M_MTE1>(LOCAL_EVT_SLOT0);
@@ -1533,6 +1546,9 @@ private:
             if (!l0cDb_) {
                 WaitFlag<HardEvent::FIX_M>(GetBankFixMId(bank));
             }
+            subStart += baseM;
+            mStartPt += baseM;
+            remainingM -= curM;
         }
         // 任务边界等待两个 bank 的 FIX 归还并复位 first-use（token 收支平衡）。
         if (l0cDb_) {
