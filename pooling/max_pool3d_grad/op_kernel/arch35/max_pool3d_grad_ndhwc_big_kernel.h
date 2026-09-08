@@ -411,7 +411,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     DataCopyPad<T>(gLocal, gradGm_[gmOff], extParams, padExtParams);
     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
     PipeBarrier<PIPE_ALL>();
-    DumpTensor<T>(gLocal, 103, 16);
     gradQue_.template EnQue<T>(gLocal);
 }
 
@@ -795,8 +794,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 
     BackwardCompute(yAddr, gradAddr, argmaxAddr);
 
-    DumpTensor<float>(yLocal, 107, 64);
-    DumpTensor<T>(helpBuf_.Get<T>(), 105, 256);
     PipeBarrier<PIPE_ALL>();
     if constexpr (std::negation<std::is_same<T, float>>::value) {
         Cast(yLocal.ReinterpretCast<T>(), yLocal, RoundMode::CAST_RINT, calCount);

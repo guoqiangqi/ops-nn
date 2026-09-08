@@ -365,14 +365,14 @@ am = [13, 8, 2, 3, 4, 10, 1, 1, 12, 7, 1, 2, 3, 9, 0, 0]
 | 6 | `LocalMemBar` 在 `__VEC_SCOPE__` 外 → VEC_ERROR | P0-19 真机 | 移入 scope 内 scatter 前 |
 | 7 | DumpTensor 改原子/ctrl 态且不可入标量循环 | P0-11 期 | hoist 出循环 |
 
-### 12.5 待办更新
+### 12.5 待办更新（2026-09-08 广谱全过后更新）
 
 | 项 | 状态 |
 |---|---|
 | 主 case ST PASS | ✓ 2026-09-08 |
-| 广谱 case（st_guide CSV：C=40/pad/stride2/fp32/N=64/SAME） | ☐（fp32 直读分支与 MERGE 分支为本轮新代码，真机未验证；失败先查它们） |
-| 探针 101/102/103/105/107 清理 | ☐（广谱跑完统一清） |
-| review 文档终稿 | ☐ |
+| 广谱 case（v1 + v2_extra 全矩阵） | ✓ 2026-09-08 全 pass（P0-24 后含 C=100/128；覆盖 C=8~128 / fp16/fp32/bf16 / N=1~64 / VALID/SAME/CALCULATED/纯back-pad / 非方核 / kv≤4096 / 多窗口≤1331） |
+| 探针 101/102/103/105/107 清理 | ✓ 全部移除（[DBG] host 日志按约定保留） |
+| review 文档终稿 | 收尾中（§12/§13 已闭环，剩最终校对） |
 
 ## 13. 第十二轮（2026-09-08）——广谱 ST 结果：fp16 grads gather 的 64-lane 上限（C−64 定律）
 
@@ -426,12 +426,19 @@ for (int32_t cBase = 0; cBase < cCnt; cBase += cCap) {   // cCap = 64/concW
 - 非重叠 `concW>1`（phase-2 不可达）：cCap=64/concW 兜底，但 conc>1 的 grads 跨窗连续读本身有对齐前提，留 TODO
 - 修后回归：case 27/28 diff 应归零；**case 25/26 因 compare 段比的是 _24，需单独重跑**
 
-### 13.4 待办更新
+### 13.4 待办更新（2026-09-08 收尾）
 
 | 项 | 状态 |
 |---|---|
-| 13.3 分块修复 | ☐ |
-| case 27/28 重跑归零 | ☐ |
-| 补 fp32 C=128 用例（验证 u32 gather 128-lane） | ☐ |
-| case 35 Precision 行缺失确认 | ☐ |
-| 坑账 #8 补录 + 微归因探针（可选） | ☐ |
+| 13.3 分块修复 | ✓ 557a6732f（fp16/fp32 同走 cBase 分块；C≤64 单块行为不变） |
+| case 27/28 重跑归零 | ✓ 全 pass（含重跑核实的 _25/_26/_35） |
+| 补 fp32 C=128 用例 | ☐ 可选（fp32 已同构分块，逻辑上与 fp16 同证；留待 case 集扩充） |
+| 坑账 #8 补录 | ✓ §13.2（修正版：上限在 b32 域/UnPack，非 u16 gather） |
+
+### 13.5 遗留清单（phase-2，不阻塞交付）
+
+1. **CopyInGrad 潜在缺陷**：`dstStride=(cOutputAligned_-cDim_)*sizeof(T)/32B` 只在 (cAligned−cDim_)·sizeof(T) 为 32B 整数倍时可表达；**多窗口 + C 非 16 对齐**（如 C=33/40）时暂存行距与 backward 的 cOutputAligned 步进不符——当前 case 集未覆盖该组合（非对齐 C 均单窗口），扩 case 前须修
+2. Split/MERGE 路径（SplitKernelProcess）：phase-1 gate 保证窗口整装（NoSplit 恒真），MERGE 分支为死代码，保持与 NCDHW 参照同构待 phase-2 激活
+3. 非重叠 concW>1 backward（P0-5 关闭）：分块后 cCap=64/concW 已兜底对齐前提，激活时按 §11 表抄 u16 gather 三件套
+4. helpBuf_（5120B）：探针全清后仅余分配（兼作读越界缓冲垫），phase-2 性能优化时一并处置
+5. 性能优化整体移交同事（本版 correctness-first）
