@@ -828,6 +828,8 @@ inline bool ConvolutionBackwardChecker::CheckNotNull()
 
     if ((*params_.outputMask)[2]) {
         OP_CHECK_NULL(outputTensor_.gradBias, return false);
+        // 需要计算gradBias时，biasSizes不能为nullptr，空tensor场景会解引用biasSizes构造bias梯度shape
+        OP_CHECK_NULL(params_.biasSizes, return false);
     }
 
     return true;

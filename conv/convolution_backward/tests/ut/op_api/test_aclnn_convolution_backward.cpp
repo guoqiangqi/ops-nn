@@ -2252,7 +2252,8 @@ TEST_F(convolution_backward_test, ascend910B2_test_empty_tensor_biasSizes_nullpt
         delete executor;
     }
 
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    // biasSizes空指针统一在CheckNotNull中前置拦截，返回ACLNN_ERR_PARAM_NULLPTR
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
 }
 
 TEST_F(convolution_backward_test, ascend910B2_test_gradOutput_empty_tensor_error)
