@@ -1260,8 +1260,11 @@ bool CheckTransposeN2HEnable(const aclTensor* input, const aclTensor* weight, ac
     if (!CheckN2HTransposeNativeAttrAvailable(input, weight)) {
         return false;
     }
-    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510 ||
-        !CheckN2HTransposeDtypeAvailable(input, weight)) {
+    // 非950分支保持原有方案
+    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
+        return true;
+    }
+    if (!CheckN2HTransposeDtypeAvailable(input, weight)) {
         return false;
     }
     // 提前计算HkWk模板准入条件，防止性能劣化
