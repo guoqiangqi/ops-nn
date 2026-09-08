@@ -86,9 +86,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachExpm1Simt(i
         __gm__ T* xData = SimtGetTensorAddr<T>(xList, t);
         __gm__ T* yData = SimtGetTensorAddr<T>(yList, t);
 
-        uint64_t tid = static_cast<uint64_t>(AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
-                                             AscendC::Simt::GetThreadIdx());
-        uint64_t stride = static_cast<uint64_t>(AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum());
+        uint64_t tid = static_cast<uint64_t>(blockIdx.x * blockDim.x +
+                                             threadIdx.x);
+        uint64_t stride = static_cast<uint64_t>(blockDim.x * gridDim.x);
 
         for (uint64_t idx = tid; idx < static_cast<uint64_t>(count); idx += stride) {
             yData[idx] = ComputeExpm1<T>(xData[idx]);
@@ -109,7 +109,7 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR y, const __gm__ ForeachExpm1Ti
 
     int32_t tensorCount = tilingGm->tensorCount;
 
-    AscendC::Simt::VF_CALL<OpForeachExpm1Simt<T>>(AscendC::Simt::Dim3(THREAD_NUM), tensorCount, elemCounts, x, y);
+    asc_vf_call<OpForeachExpm1Simt<T>>(dim3(THREAD_NUM), tensorCount, elemCounts, x, y);
 }
 
 } // namespace NsForeachExpm1

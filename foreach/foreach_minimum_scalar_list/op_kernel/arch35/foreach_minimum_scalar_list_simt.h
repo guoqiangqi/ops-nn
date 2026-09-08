@@ -79,9 +79,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachMinimumScal
 {
     using C = typename ComputeType<T>::type;
 
-    uint64_t tid = static_cast<uint64_t>(AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
-                                         AscendC::Simt::GetThreadIdx());
-    uint64_t stride = static_cast<uint64_t>(AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum());
+    uint64_t tid = static_cast<uint64_t>(blockIdx.x * blockDim.x +
+                                         threadIdx.x);
+    uint64_t stride = static_cast<uint64_t>(blockDim.x * gridDim.x);
 
     C scalarComputeVal = static_cast<C>(scalarVal);
 
@@ -109,7 +109,7 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR scalars, GM_ADDR y,
         __gm__ T* yData = GetTensorAddr<T>(y, t);
         S scalarVal = scalarsGm.GetValue(t);
 
-        AscendC::Simt::VF_CALL<OpForeachMinimumScalarListSimt<T, S>>(AscendC::Simt::Dim3(THREAD_NUM), count, xData,
+        asc_vf_call<OpForeachMinimumScalarListSimt<T, S>>(dim3(THREAD_NUM), count, xData,
                                                                      scalarVal, yData);
     }
 }

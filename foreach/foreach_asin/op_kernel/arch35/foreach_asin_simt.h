@@ -19,6 +19,7 @@
 #include "kernel_operator.h"
 #include "kernel_operator_list_tensor_intf.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "simt_api/asc_simt.h"
 #include "foreach_asin_tiling_data.h"
 #include "foreach_asin_tiling_key.h"
 #include "simt_api/math_functions.h"
@@ -63,8 +64,8 @@ template <typename T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ForeachAsinSimtKernel(int64_t localStart, int64_t localEnd,
                                                                                   __gm__ T* xAddr, __gm__ T* yAddr)
 {
-    for (int64_t i = localStart + static_cast<int64_t>(Simt::GetThreadIdx()); i < localEnd;
-         i += static_cast<int64_t>(Simt::GetThreadNum())) {
+    for (int64_t i = localStart + static_cast<int64_t>(threadIdx.x); i < localEnd;
+         i += static_cast<int64_t>(blockDim.x)) {
         T val = xAddr[i];
         yAddr[i] = ComputeAsin<T>(val);
     }
@@ -80,8 +81,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ForeachAsinSimtKerne
 template <typename T>
 __aicore__ inline void Process(GM_ADDR x, GM_ADDR y, const ForeachAsinTilingData* tilingData)
 {
-    int64_t blockIdx = static_cast<int64_t>(GetBlockIdx());
-    int64_t coreStart = blockIdx * tilingData->perCoreElements;
+    int64_t block_idx = static_cast<int64_t>(GetBlockIdx());
+    int64_t coreStart = block_idx * tilingData->perCoreElements;
     int64_t coreEnd = coreStart + tilingData->perCoreElements;
 
     if (coreEnd > tilingData->totalElements) {
@@ -118,7 +119,7 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR y, const ForeachAsinTilingData
         __gm__ T* yAddr = yList.GetDataPtr<T>(t);
 
         // 启动 SIMT VF 计算该段
-        Simt::VF_CALL<ForeachAsinSimtKernel<T>>(Simt::Dim3(THREAD_NUM), localStart, localEnd, xAddr, yAddr);
+        asc_vf_call<ForeachAsinSimtKernel<T>>(dim3(THREAD_NUM), localStart, localEnd, xAddr, yAddr);
     }
 }
 

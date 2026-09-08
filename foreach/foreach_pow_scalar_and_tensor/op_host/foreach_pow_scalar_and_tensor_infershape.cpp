@@ -30,10 +30,13 @@ static ge::graphStatus InferShape4ForeachPowScalarAndTensor(gert::InferShapeCont
         return ge::GRAPH_FAILED;
     }
 
-    std::string errMsg = optiling::ConcatString("num of dynamic input1 ", inputInfo->GetInstanceNum(),
-                                                "not equal num of dynamic output0 ", outputNum);
-    OP_CHECK_IF(inputInfo->GetInstanceNum() != outputNum, OP_LOGE(context->GetNodeName(), "%s", errMsg.c_str()),
-                return ge::GRAPH_FAILED);
+    if (inputInfo->GetInstanceNum() != outputNum) {
+        OP_LOGE_FOR_INVALID_TENSORNUMS_WITH_REASON(
+            context->GetNodeName(), "x and y",
+            (std::to_string(inputInfo->GetInstanceNum()) + " and " + std::to_string(outputNum)).c_str(),
+            "The tensor nums of dynamic input x and output y must be the same");
+        return ge::GRAPH_FAILED;
+    }
 
     for (uint32_t i = 0; i < inputInfo->GetInstanceNum(); i++) {
         auto xShape = context->GetDynamicInputShape(1, i);
@@ -54,10 +57,13 @@ static ge::graphStatus InferDataType4ForeachPowScalarAndTensor(gert::InferDataTy
         return ge::GRAPH_FAILED;
     }
 
-    std::string errMsg = optiling::ConcatString("num of dynamic input1 ", inputInfomation->GetInstanceNum(),
-                                                "not equal num of dynamic output0 ", outputNumber);
-    OP_CHECK_IF(inputInfomation->GetInstanceNum() != outputNumber,
-                OP_LOGE(context->GetNodeName(), "%s", errMsg.c_str()), return ge::GRAPH_FAILED);
+    if (inputInfomation->GetInstanceNum() != outputNumber) {
+        OP_LOGE_FOR_INVALID_TENSORNUMS_WITH_REASON(
+            context->GetNodeName(), "x and y",
+            (std::to_string(inputInfomation->GetInstanceNum()) + " and " + std::to_string(outputNumber)).c_str(),
+            "The tensor nums of dynamic input x and output y must be the same");
+        return ge::GRAPH_FAILED;
+    }
 
     for (uint32_t i = 0; i < inputInfomation->GetInstanceNum(); i++) {
         auto xDtype = context->GetDynamicInputDataType(1, i);

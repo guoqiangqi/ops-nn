@@ -48,7 +48,9 @@ static ge::graphStatus GetTilingKeyByDtype(gert::TilingContext* context, ge::Dat
             tilingKey = 2;
             return ge::GRAPH_SUCCESS;
         default:
-            OP_LOGE(context, "unsupported dtype: %d", static_cast<int32_t>(dtype));
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
+                                                  std::to_string(static_cast<int32_t>(dtype)).c_str(),
+                                                  "The dtype of x is not supported");
             return ge::GRAPH_FAILED;
     }
 }
@@ -106,10 +108,13 @@ static ge::graphStatus ForeachDivListTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
     uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
 
-    OP_CHECK_IF((static_cast<int32_t>(tensorNum) > MAX_TENSOR_NUM_FOREACH_DIV_LIST),
-                OP_LOGE(context, "tensorNum %lu exceeds MAX_TENSOR_NUM_FOREACH_DIV_LIST %d", tensorNum,
-                        MAX_TENSOR_NUM_FOREACH_DIV_LIST),
-                return ge::GRAPH_FAILED);
+    if (tensorNum > MAX_TENSOR_NUM_FOREACH_DIV_LIST) {
+        OP_LOGE_FOR_INVALID_TENSORNUM(
+            context->GetNodeName(), "x", static_cast<int64_t>(tensorNum),
+
+            ("less than or equal to " + std::to_string(MAX_TENSOR_NUM_FOREACH_DIV_LIST)).c_str());
+        return ge::GRAPH_FAILED;
+    }
 
     // 3. Compute per-tensor element counts, totalElements, maxTensorElements
     int64_t totalElements = 0;
