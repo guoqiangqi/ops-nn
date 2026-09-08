@@ -991,6 +991,7 @@ private:
             }
             PreloadSmallBlockA1(batchIdx, mIdx, 0);
             SetFlag<HardEvent::MTE2_MTE1>(GetA1EventId(0));
+            WaitFlag<HardEvent::MTE2_MTE1>(GetA1EventId(0));
             CalSmallBlockCore(batchIdx, mIdx, nIdx, 0, hasNext, false, releaseResidentB0);
             if (hasNext) {
                 basicIdx = nextBasicIdx;
@@ -1018,19 +1019,29 @@ private:
             if (hasNext) {
                 CalSmallBlockIdx(nextBasicIdx, nextBatchIdx, nextMIdx, nextNIdx);
             }
-            bool releaseResidentB0 = residentB0_ && hasNext && nextNIdx != nIdx;
-            CalSmallBlockCore(batchIdx, mIdx, nIdx, curA1Buf, needReuseA1, hasNext, releaseResidentB0);
+            bool switchN = hasNext && nextNIdx != nIdx;
+            bool releaseResidentB0 = residentB0_ && switchN;
+            const uint32_t nextA1Buf = curA1Buf ^ 1U;
+            // 当前 A1 的依赖先发往 MTE1，再用 MTE2 预取下一 bank，避免预取反压当前计算的发射。
+            WaitFlag<HardEvent::MTE2_MTE1>(GetA1EventId(curA1Buf));
             if (hasNext) {
-                // serial：最后一个 K 块的 Mmad 已读净 B1，MTE2 才能覆盖 B1 装载新 N 块权重。
-                WaitFlag<HardEvent::MTE1_MTE2>(LOCAL_EVT_AUX);
-                basicIdx = nextBasicIdx;
-                const uint32_t nextA1Buf = curA1Buf ^ 1U;
+                // pong 在当前 pack 计算前发射，使下一份 A1 的 MTE2 搬运与当前 MTE1/M/FIX 重叠。
+                // A1 bank 与 B1/channel-wise 区域不混叠，因此不依赖 B1 serial。
                 WaitFlag<HardEvent::MTE1_MTE2>(GetA1EventId(nextA1Buf));
-                if (nextNIdx != nIdx) {
-                    InitStaticL1(nextNIdx);
-                }
                 PreloadSmallBlockA1(nextBatchIdx, nextMIdx, nextA1Buf);
-                SetFlag<HardEvent::MTE2_MTE1>(GetA1EventId(nextA1Buf));
+                if (!switchN) {
+                    SetFlag<HardEvent::MTE2_MTE1>(GetA1EventId(nextA1Buf));
+                }
+            }
+            CalSmallBlockCore(batchIdx, mIdx, nIdx, curA1Buf, needReuseA1, switchN, releaseResidentB0);
+            if (hasNext) {
+                if (switchN) {
+                    // B1/channel-wise 仅在 N 窗口切换时更新；A1 已提前搬入，最终 ready 同时兜住三者。
+                    WaitFlag<HardEvent::MTE1_MTE2>(LOCAL_EVT_AUX);
+                    InitStaticL1(nextNIdx);
+                    SetFlag<HardEvent::MTE2_MTE1>(GetA1EventId(nextA1Buf));
+                }
+                basicIdx = nextBasicIdx;
                 batchIdx = nextBatchIdx;
                 mIdx = nextMIdx;
                 nIdx = nextNIdx;
@@ -1360,10 +1371,8 @@ private:
         uint32_t packLocalMStart = 0;
         CalcLocalA1Params(packStart, curPackM, packLocalHoStart, packLocalHoSize, packLocalPadUp, packLocalMStart);
 
-        // 首个子块沿用既有令牌发射顺序；后续子块只能在前一子块 drain 后补发。
+        // A1 ready 已由调度层消费。首个子块沿用既有 L0 令牌发射顺序；后续子块只能在前一子块 drain 后补发。
         SetSmallBlockL0FreeTokens();
-        // producer ready 属于整个 A1 pack，只在第一个 baseM 子块前消费一次。
-        WaitFlag<HardEvent::MTE2_MTE1>(GetA1EventId(a1Buf));
         PrepareResidentB0(b1, nIdx);
         uint32_t mL0Cnt = static_cast<uint32_t>(
             DivCeil(static_cast<uint64_t>(curPackM), static_cast<uint64_t>(tiling_->baseM)));
