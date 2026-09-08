@@ -13,7 +13,7 @@
 #include <vector>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_quant_matmul.h"
-#include "aclnnop/aclnn_trans_quant_param.h"
+#include "aclnnop/aclnn_trans_quant_param_v3.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \
@@ -133,24 +133,48 @@ int aclnnQuantMatmulV2Test(int32_t deviceId, aclrtStream& stream)
     bool adjX2 = false;
 
     // 将scale数据从float类型转换为硬件需要的uint64_t类型，并创建对应的tensor，作为入参deqScale
-    float scaleArray[3] = {1.0, 1.0, 1.0};
-    uint64_t scaleSize = 3;
-    float* offsetArray = nullptr;
-    uint64_t offsetSize = 0;
-    uint64_t* deqScaleArray = nullptr;
-    uint64_t deqScaleSize = 0;
-    ret = aclnnTransQuantParam(scaleArray, scaleSize, offsetArray, offsetSize, &deqScaleArray, &deqScaleSize);
-    std::unique_ptr<uint64_t> deqScaleArrayPtr(deqScaleArray);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransQuantParam failed. ERROR: %d\n", ret); return ret);
-
-    std::vector<uint64_t> deqScaleVector(deqScaleArray, deqScaleArray + deqScaleSize);
-    std::vector<int64_t> deqScaleShape = {deqScaleSize};
+    // aclnnQuantMatmulV2要求deqScale shape为1维（t,），t = align(n, 16)，n=3时补0对齐到16
+    float scaleArray[16] = {1.0, 1.0, 1.0};
+    uint64_t scaleSize = 16;
+    std::vector<uint64_t> deqScaleVector(scaleSize, 0);
+    std::vector<int64_t> deqScaleShape = {scaleSize};
     void* deqScaleDeviceAddr = nullptr;
     aclTensor* deqScale = nullptr;
     ret = CreateAclTensor(deqScaleVector, deqScaleShape, &deqScaleDeviceAddr, aclDataType::ACL_UINT64, &deqScale);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> deqScaleTensorPtr(deqScale, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> deqScaleDeviceAddrPtr(deqScaleDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    // 创建scale aclTensor（FLOAT32），用于aclnnTransQuantParamV3输入
+    std::vector<float> scaleVector(scaleArray, scaleArray + scaleSize);
+    std::vector<int64_t> scaleShape = {scaleSize};
+    void* scaleDeviceAddr = nullptr;
+    aclTensor* scale = nullptr;
+    ret = CreateAclTensor(scaleVector, scaleShape, &scaleDeviceAddr, aclDataType::ACL_FLOAT, &scale);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> scaleTensorPtr(scale, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> scaleDeviceAddrPtr(scaleDeviceAddr, aclrtFree);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    // 调用aclnnTransQuantParamV3生成deqScale
+    int64_t roundMode = 0; // 0：兼容V2模式
+    uint64_t transWorkspaceSize = 0;
+    aclOpExecutor* transExecutor = nullptr;
+    ret = aclnnTransQuantParamV3GetWorkspaceSize(scale, nullptr, roundMode, deqScale, &transWorkspaceSize,
+                                                 &transExecutor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransQuantParamV3GetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
+    void* transWorkspaceAddr = nullptr;
+    if (transWorkspaceSize > 0) {
+        ret = aclrtMalloc(&transWorkspaceAddr, transWorkspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+    }
+    ret = aclnnTransQuantParamV3(transWorkspaceAddr, transWorkspaceSize, transExecutor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransQuantParamV3 failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtSynchronizeStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+    if (transWorkspaceAddr != nullptr) {
+        aclrtFree(transWorkspaceAddr);
+    }
 
     // 3. 调用CANN算子库API，需要修改为具体的Api名称
     uint64_t workspaceSize = 0;

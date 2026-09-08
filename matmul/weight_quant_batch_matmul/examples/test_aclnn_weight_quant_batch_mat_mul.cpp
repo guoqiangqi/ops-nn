@@ -13,7 +13,7 @@
 #include <vector>
 #include <cmath>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_trans_quant_param.h"
+#include "aclnnop/aclnn_trans_quant_param_v3.h"
 #include "aclnnop/aclnn_cast.h"
 #include "aclnnop/aclnn_weight_quant_batch_matmul.h"
 
@@ -177,15 +177,11 @@ int main()
     }
     std::vector<int32_t> deqOffsetHostData(deqOffsetData, deqOffsetData + deqOffsetSize);
 
-    // Get deqScale
-    uint64_t deqScaleSize = mulScaleSize;
-    uint64_t* deqScaleData = (uint64_t*)calloc(deqScaleSize, sizeof(uint64_t));
-    for (int64_t i = 0; i < deqScaleSize; i++) {
-        mulScaleDate[i] = mulScaleDate[i] * antiquantScale;
-    }
-    std::vector<uint64_t> deqScaleHostData(deqScaleData, deqScaleData + deqScaleSize);
+    // Get deqScale：通过aclnnTransQuantParamV3将FLOAT32的mulScale/addOffset转换为UINT64的deqScale
+    // （在下方创建对应aclTensor后以两段式接口调用，见"调用aclnnTransQuantParamV3生成deqScale"部分）
+    std::vector<uint64_t> deqScaleHostData(mulScaleSize, 0);
 
-    // creat aclTensor
+    // create aclTensor
     aclTensor* x1 = nullptr;
     aclTensor* x2 = nullptr;
     aclTensor* addOffset = nullptr;
@@ -254,6 +250,27 @@ int main()
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> deqScaleTensorPtr(deqScale, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> deqScaleDeviceAddrPtr(deqScaleDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    // 调用aclnnTransQuantParamV3生成deqScale
+    int64_t roundMode = 0; // 0：兼容V2模式
+    uint64_t transWorkspaceSize = 0;
+    aclOpExecutor* transExecutor = nullptr;
+    ret = aclnnTransQuantParamV3GetWorkspaceSize(mulScale, addOffset, roundMode, deqScale, &transWorkspaceSize,
+                                                 &transExecutor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransQuantParamV3GetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
+    void* transWorkspaceAddr = nullptr;
+    if (transWorkspaceSize > 0) {
+        ret = aclrtMalloc(&transWorkspaceAddr, transWorkspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+    }
+    ret = aclnnTransQuantParamV3(transWorkspaceAddr, transWorkspaceSize, transExecutor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransQuantParamV3 failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtSynchronizeStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+    if (transWorkspaceAddr != nullptr) {
+        aclrtFree(transWorkspaceAddr);
+    }
     // 创建out aclTensor
     ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> outTensorPtr(out, aclDestroyTensor);
@@ -369,10 +386,6 @@ int main()
     }
     if (deqOffsetData != nullptr) {
         free(deqOffsetData);
-        diagonalMatrixData = nullptr;
-    }
-    if (deqScaleData != nullptr) {
-        free(deqScaleData);
         diagonalMatrixData = nullptr;
     }
     return 0;
