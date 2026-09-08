@@ -1,38 +1,41 @@
 /*
- * fused_conv2d 的 kernel UT —— **管道自检，不验数值**。
+ * fused_conv2d 的 kernel UT —— **28 个泛化 shape，两条通路各跑一遍**。
  *
  * ===========================================================================
- * 先说这个 UT 能证明什么、不能证明什么。
+ * 先说清楚每条通路验的是什么、验不了什么
  * ===========================================================================
  *
- * 算子改成定点（f162s32：fp16 x fp16 -> int32，靠 fixShiftVal 定标）之后，CPU
- * 仿真**算不了 cube**：
+ * **int8 量化通路：数值逐位可验。**
+ *   s8xs8->s32 的 mad 和 int32->int8 的 fixpipe(REQ8) 在 CANN 的 CPU 模型里都有
+ *   实现（5102 专有的那两条重载由 tensorutils.h 的 FC_CPUSIM_BACKFILL 用数学等价
+ *   的 3510 重载补上）。所以整条链能跑完，和 CPU golden **逐字节**比。
+ *   泛化 shape 的正确性主要就靠这一条。
  *
- *   * CANN 9.2.0 的 tools/cpudebug/lib64 下没有 MC62/5102 的目录（只有
- *     310B / 310P / 910 / 950PR / Kirin）；
- *   * 把这些 libcpudebug.so 全翻一遍：int32 目的的 mad 只配 signed char* /
- *     unsigned char* 源（只有 int8），half 源的 mad 只有 half / float 目的。
- *     mad(int*, half*, half*, ...) 一份都没有。
+ * **fp16 定点通路：数值验不了，只验搬运。**
+ *   f162s32（fp16 x fp16 -> int32，靠 fixShiftVal 定标）在这个 CANN 里没有 CPU
+ *   模型 —— 翻遍所有 libcpudebug.so，int32 目的的 mad 只配 int8 源。符号能链上
+ *   （stubreg 里有同名追踪桩），但注册表槽为空时**静默跳过**。所以
+ *   tensorutils.h 的 MMAD 在仿真下遇到 half 操作数时显式跳过并计数，而不是假装算。
+ *   fp16 这边能验的是：跑得完、不越界、**输出一个都不漏写**。
+ *   数值必须上板（harness 的 build_case.sh + run_fused_conv2d.py）。
  *
- * 符号能链上（stubreg 里有同名追踪桩），但注册表槽为空时**静默跳过**。所以
- * tensorutils.h 的 MMAD/MMAD_BIAS 在 CPU 仿真下遇到 half 操作数时显式跳过并
- * 计数，而不是假装算 —— 与其写一份未经硬件验证的 cube 模型让 UT「通过」，不如
- * 让它如实报告自己没验数值。
+ * 为什么两条都要跑：它们共用同一套搬运、同一张 L1 地址表、同一个分带，但
+ * **C0 不同**（int8 32 / fp16 16），于是 C1、strip 划分、FRACTAL_Z 的维度、L1
+ * 占用全不一样。int8 验数值等于把这些 shape 的寻址验了；fp16 再跑一遍，覆盖的
+ * 是另一套 strip 划分下「地址算得对不对」。
  *
- * 于是这个 UT 验的是：
- *   [能验] kernel 跑完不崩、不越界；
- *   [能验] Dn2Nz 把 NCHW 排成 NC1HWC0 排对了（GM->L1 是有 CPU 模型的）；
- *   [能验] 输出一个都不漏写（fixpipe 的地址算对了）；
- *   [能验] L1/L0 地址表没有踩踏（geometry.h 的 static_assert + 跑得起来）。
- *   [验不了] 任何一个定点数值。
- *
- * **数值必须上板验**：tmp/a5102_st/ 下的 build_case.sh + run_fused_conv2d.py，
- * 那条链带两个 golden（定点模型 + 纯 fp32 参考）。
+ * ===========================================================================
+ * host / device 的几何一致性
+ * ===========================================================================
+ * 每个 case 都先调 host 那份 PickHb() 选 band 高度，再把 Params + hb 填进 tiling
+ * 结构体交给 kernel —— 和真机上 tiling 做的事一模一样。kernel 自己再调
+ * DeriveWithHb() 复原。这正是「两边只有一份几何」的端到端验证。
  */
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <iostream>
+#include <string>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -40,53 +43,146 @@
 #include "kernel_operator.h"
 
 #include "fused_conv2d_tiling_def.h"
-#include "arch35/fused_conv2d_geometry.h"
-#include "fused_conv2d_golden.h"
+#include "arch35/fused_conv2d_impl.h"
+#include "fused_conv2d_cases.h"
 
-namespace K = FusedConv2d;
+namespace S = FusedConv2dShape;
 namespace G = fc2d_golden;
 
+// 出包用的那个入口。它按构建给的 DTYPE_X / DTYPE_Y 实例化（UT 构建不传，落到
+// 缺省的 fp16），下面 real_entry_abi 那个用例专门走它，确保 ABI 和 tiling 结构体
+// 的字段顺序没有漂。
 extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1, GM_ADDR filter2,
                                                    GM_ADDR bias2, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
 
+// UT 自己的两个入口：kernel 本体是模板，两条通路各实例化一次，于是**一个进程
+// 就能把 int8 的数值和 fp16 的搬运都跑完**，不需要为此编两个二进制。
+// 两个入口除了 Cfg 完全一样，所以真正的搬运写在一个模板里，入口只是壳。
+namespace {
+template <typename CFG>
+__aicore__ inline void UtRun(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1, GM_ADDR filter2, GM_ADDR bias2,
+                             GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+{
+    if (workspace == nullptr) {
+        return;
+    }
+    AscendC::SetSysWorkspace(workspace);
+    GET_TILING_DATA(td, tiling);
+    FusedConv2d::KernelArgs a;
+    a.shape.n = (int)td.batch;
+    a.shape.ci = (int)td.cin;
+    a.shape.hi = (int)td.hin;
+    a.shape.wi = (int)td.win;
+    a.shape.cout1 = (int)td.cout1;
+    a.shape.cout2 = (int)td.cout2;
+    a.shape.kh = (int)td.kh;
+    a.shape.kw = (int)td.kw;
+    a.shape.stride1 = (int)td.stride1;
+    a.shape.stride2 = (int)td.stride2;
+    a.shape.padH1 = (int)td.padH1;
+    a.shape.padW1 = (int)td.padW1;
+    a.shape.padH2 = (int)td.padH2;
+    a.shape.padW2 = (int)td.padW2;
+    a.shape.elemBytes = (int)td.elemBytes;
+    a.hb = (int)td.hb;
+    a.chunksPerCore = (int)td.chunksPerCore;
+    a.chunkTotal = (int)td.chunkTotal;
+    a.fixedShift1 = (uint8_t)td.fixedShift1;
+    a.fixedShift2 = (uint8_t)td.fixedShift2;
+    a.hasBias1 = td.hasBias1 != 0;
+    a.hasBias2 = td.hasBias2 != 0;
+    a.relu1 = td.relu1 != 0;
+    a.relu2 = td.relu2 != 0;
+    a.quantScale1 = (uint64_t)td.quantScale1;
+    a.quantScale2 = (uint64_t)td.quantScale2;
+    FusedConv2d::FusedConv2dKernel<CFG>(x, filter1, bias1, filter2, bias2, y, a);
+}
+} // namespace
+
+extern "C" __global__ __aicore__ void fc2d_ut_int8(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1,
+                                                   GM_ADDR filter2, GM_ADDR bias2, GM_ADDR y,
+                                                   GM_ADDR workspace, GM_ADDR tiling)
+{
+    UtRun<FusedConv2d::CfgS8>(x, filter1, bias1, filter2, bias2, y, workspace, tiling);
+}
+
+extern "C" __global__ __aicore__ void fc2d_ut_fp16(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1,
+                                                   GM_ADDR filter2, GM_ADDR bias2, GM_ADDR y,
+                                                   GM_ADDR workspace, GM_ADDR tiling)
+{
+    UtRun<FusedConv2d::CfgF16>(x, filter1, bias1, filter2, bias2, y, workspace, tiling);
+}
+
 namespace {
 
-constexpr uint32_t BLOCK_DIM = 8;
 constexpr size_t WORKSPACE_BYTES = 1024 * 1024;
-// 0x7F7F 是 fp16 的 NaN（阶码全 1、尾数非零）。kernel 无论算出什么都不会是它，
-// 所以「读回来还是哨兵」= 这个位置一个字节都没被写过。
+// CPU 仿真把 L1 截在 512 KB（kernel_utils_mode_cpu.h:283），比真机的 1 MB 紧一倍。
+// tiling 在真机上是向平台查 L1 大小的；UT 这里必须按仿真的上限选 band 高度，
+// 否则 mid 那个 LocalTensor 直接建不出来（CreateTensor abort）。
+constexpr int L1_BUDGET_SIM = 512 * 1024;
+// 0x7F7F 是 fp16 的 NaN（阶码全 1、尾数非零），int8 下是 127 —— 但 golden 里
+// 127 是可能出现的合法值，所以 int8 那边不靠哨兵判漏写，靠逐位比对。
 constexpr uint8_t Y_SENTINEL_BYTE = 0x7F;
-constexpr uint16_t Y_SENTINEL = 0x7F7F;
 
-// golden 和 kernel 的几何必须一致，drift 变成编译错误而不是神秘的数值失败。
-static_assert(K::CI == G::CI && K::HI == G::HI && K::WI == G::WI, "x 的形状对不上");
-static_assert(K::COUT1 == G::COUT1 && K::COUT2 == G::COUT2, "输出通道数对不上");
-static_assert(K::HO2 == G::HO2 && K::WO2 == G::WO2, "y 的形状对不上");
-static_assert(K::C0 == G::C0, "C0 对不上 —— FRACTAL_Z 的排布会整个错位");
-static_assert(std::is_same<K::FmT, half>::value && std::is_same<K::WtT, half>::value,
-              "这一版是全 fp16 定点，不该再有 int8 张量");
-
-void FillTiling(FusedConv2dTilingData* td, uint32_t shift1, uint32_t shift2, bool hasBias = false,
-                bool relu = true)
+// host 的 tiling 会做的事，原样复制到 tiling 结构体里。
+// **不在这里另算任何几何** —— hb 之外的一切由 kernel 自己从这些字段推。
+void FillTiling(FusedConv2dTilingData* td, const S::Params& p, const S::Geometry& g, uint32_t blockDim,
+                const G::Case& c, uint32_t qs1Bits, uint32_t qs2Bits)
 {
-    td->cin = K::CI;
-    td->hin = K::HI;
-    td->win = K::WI;
-    td->cout1 = K::COUT1;
-    td->cout2 = K::COUT2;
-    td->ho2 = K::HO2;
-    td->wo2 = K::WO2;
-    td->chunkTotal = static_cast<uint32_t>(K::NCHUNK);
-    td->chunksPerCore = (static_cast<uint32_t>(K::NCHUNK) + BLOCK_DIM - 1U) / BLOCK_DIM;
-    td->blockDim = BLOCK_DIM;
-    td->fixedShift1 = shift1;
-    td->fixedShift2 = shift2;
-    // FP16 通路默认**不带 bias**：首条 mmad 用 cmatrixInitVal 清零 L0C。
-    td->hasBias1 = hasBias ? 1U : 0U;
-    td->hasBias2 = hasBias ? 1U : 0U;
-    td->relu1 = relu ? 1U : 0U;
-    td->relu2 = relu ? 1U : 0U;
+    td->batch = (uint32_t)p.n;
+    td->cin = (uint32_t)p.ci;
+    td->hin = (uint32_t)p.hi;
+    td->win = (uint32_t)p.wi;
+    td->cout1 = (uint32_t)p.cout1;
+    td->cout2 = (uint32_t)p.cout2;
+    td->kh = (uint32_t)p.kh;
+    td->kw = (uint32_t)p.kw;
+    td->stride1 = (uint32_t)p.stride1;
+    td->stride2 = (uint32_t)p.stride2;
+    td->padH1 = (uint32_t)p.padH1;
+    td->padW1 = (uint32_t)p.padW1;
+    td->padH2 = (uint32_t)p.padH2;
+    td->padW2 = (uint32_t)p.padW2;
+    td->elemBytes = (uint32_t)p.elemBytes;
+    td->hb = (uint32_t)g.hb;
+    td->chunkTotal = (uint32_t)g.chunkTotal;
+    td->chunksPerCore = ((uint32_t)g.chunkTotal + blockDim - 1U) / blockDim;
+    td->blockDim = blockDim;
+    td->fixedShift1 = 42U; // fp16 通路的厂商工作点；int8 通路根本不看它
+    td->fixedShift2 = 42U;
+    td->hasBias1 = c.bias ? 1U : 0U;
+    td->hasBias2 = c.bias ? 1U : 0U;
+    td->relu1 = c.relu ? 1U : 0U;
+    td->relu2 = c.relu ? 1U : 0U;
+    td->quantScale1 = qs1Bits;
+    td->quantScale2 = qs2Bits;
 }
+
+uint32_t FloatBits(float f)
+{
+    uint32_t b = 0;
+    std::memcpy(&b, &f, sizeof(b));
+    return b;
+}
+
+struct Bufs {
+    std::vector<uint8_t*> owned;
+    uint8_t* New(size_t bytes, int fillByte = 0)
+    {
+        uint8_t* p = static_cast<uint8_t*>(AscendC::GmAlloc(bytes == 0 ? 32 : bytes));
+        if (p != nullptr) {
+            std::memset(p, fillByte, bytes == 0 ? 32 : bytes);
+            owned.push_back(p);
+        }
+        return p;
+    }
+    ~Bufs()
+    {
+        for (uint8_t* p : owned) {
+            AscendC::GmFree(p);
+        }
+    }
+};
 
 } // namespace
 
@@ -96,124 +192,270 @@ protected:
     static void TearDownTestCase() { std::cout << "FusedConv2dKernelTest TearDown." << std::endl; }
 };
 
-// 一个进程一个 KernelMode。AscendC::SetKernelMode 配的是进程级全局量，同一个
-// 进程里第二次 ICPU_RUN_KF 换模式会继承第一次的状态，表现得像 kernel bug。
-//
-// AIC_MODE 而不是 AIV_MODE / MIX_AIC_1_1：fused_conv2d.cpp 声明的是
-// KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY)，AIC_MODE 与之匹配 —— 模型
-// 起 blockDim 个 cube 进程，GetBlockIdx() 跑 0..7。上一版因为要做片上量化
-// （向量 + UB）才被迫用 AIV_MODE，这一版没有向量了。
-TEST_F(FusedConv2dKernelTest, fused_conv2d_5102_fixedpoint_plumbing)
+// 一个进程一个 KernelMode。AscendC::SetKernelMode 配的是进程级全局量，同一个进程
+// 里第二次 ICPU_RUN_KF 换模式会继承第一次的状态，表现得像 kernel bug。
+// AIC_MODE 与 fused_conv2d.cpp 的 KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY)
+// 匹配 —— 模型起 blockDim 个 cube 进程，GetBlockIdx() 跑 0..blockDim-1。
+
+// ===========================================================================
+// int8 量化通路：**逐位比对**。泛化 shape 的数值正确性就在这一条。
+// ===========================================================================
+TEST_F(FusedConv2dKernelTest, int8_all_shapes_bitexact)
 {
-    G::Inputs in = G::GenerateInputs();
-    G::Golden gold = G::BuildGolden(in);
-    ASSERT_GT(gold.yNonZero, 0) << "golden 全是 0，这组数据什么都验不出";
-    ASSERT_EQ(gold.sat, 0) << "golden 的定点累加溢出了 int32 —— 定标 F 挑大了（属性 S 挑小了）";
-
-    const size_t xBytes = in.xNchw.size() * sizeof(uint16_t);
-    const size_t w1Bytes = in.w1Dev.size() * sizeof(uint16_t);
-    const size_t w2Bytes = in.w2Dev.size() * sizeof(uint16_t);
-    const size_t b1Bytes = in.b1.size() * sizeof(uint16_t);
-    const size_t b2Bytes = in.b2.size() * sizeof(uint16_t);
-    const size_t yElems = static_cast<size_t>(K::COUT2) * K::HO2 * K::WO2;
-    const size_t yBytes = yElems * sizeof(uint16_t);
-    const size_t tilingBytes = sizeof(FusedConv2dTilingData) + 64;
-
-    // 缓冲区大小必须和 kernel 的编译期常量一致 —— 对不上就是 golden 和几何脱节。
-    ASSERT_EQ(w1Bytes, static_cast<size_t>(K::W1_L1_ELEMS) * sizeof(K::WtT));
-    ASSERT_EQ(w2Bytes, static_cast<size_t>(K::W2_L1_ELEMS) * sizeof(K::WtT));
-
-    std::cout << "[fused-conv2d-5102] GM 字节: x=" << xBytes << " w1=" << w1Bytes << " b1=" << b1Bytes
-              << " w2=" << w2Bytes << " b2=" << b2Bytes << " y=" << yBytes
-              << "   属性 S " << gold.shift1 << "/" << gold.shift2
-              << "  即定标 2^" << gold.deqExp1 << " / 2^" << gold.deqExp2 << std::endl;
-
-    // GmAlloc 而不是 new/malloc：RunKernelFunctionOnCpu 会给每个 block fork 一个
-    // 进程，kernel 的写只有走共享内存才看得见。
-    uint8_t* xBuf = static_cast<uint8_t*>(AscendC::GmAlloc(xBytes));
-    uint8_t* w1Buf = static_cast<uint8_t*>(AscendC::GmAlloc(w1Bytes));
-    uint8_t* b1Buf = static_cast<uint8_t*>(AscendC::GmAlloc(b1Bytes));
-    uint8_t* w2Buf = static_cast<uint8_t*>(AscendC::GmAlloc(w2Bytes));
-    uint8_t* b2Buf = static_cast<uint8_t*>(AscendC::GmAlloc(b2Bytes));
-    uint8_t* yBuf = static_cast<uint8_t*>(AscendC::GmAlloc(yBytes));
-    uint8_t* wsBuf = static_cast<uint8_t*>(AscendC::GmAlloc(WORKSPACE_BYTES));
-    uint8_t* tilingBuf = static_cast<uint8_t*>(AscendC::GmAlloc(tilingBytes));
-    ASSERT_NE(xBuf, nullptr);
-    ASSERT_NE(w1Buf, nullptr);
-    ASSERT_NE(b1Buf, nullptr);
-    ASSERT_NE(w2Buf, nullptr);
-    ASSERT_NE(b2Buf, nullptr);
-    ASSERT_NE(yBuf, nullptr);
-    ASSERT_NE(wsBuf, nullptr);
-    ASSERT_NE(tilingBuf, nullptr);
-
-    memcpy(xBuf, in.xNchw.data(), xBytes);
-    memcpy(w1Buf, in.w1Dev.data(), w1Bytes);   // FRACTAL_Z fp16
-    memcpy(w2Buf, in.w2Dev.data(), w2Bytes);
-    memcpy(b1Buf, in.b1.data(), b1Bytes);
-    memcpy(b2Buf, in.b2.data(), b2Bytes);
-    memset(wsBuf, 0, WORKSPACE_BYTES);
-    memset(tilingBuf, 0, tilingBytes);
-    memset(yBuf, static_cast<int>(Y_SENTINEL_BYTE), yBytes);
-
-    FusedConv2dTilingData* td = reinterpret_cast<FusedConv2dTilingData*>(tilingBuf);
-    FillTiling(td, static_cast<uint32_t>(gold.shift1), static_cast<uint32_t>(gold.shift2));
-    // 覆盖自检：kernel 给第 i 个核的 chunk 区间是
-    // [chunksPerCore*i, min(chunkTotal, chunksPerCore*(i+1)))，全覆盖需要
-    // chunksPerCore * blockDim >= chunkTotal。不满足的话下面「漏写」的检查会
-    // 误报成 kernel bug，其实是 tiling bug。
-    ASSERT_EQ(td->chunkTotal, static_cast<uint32_t>(K::NCHUNK));
-    ASSERT_GE(td->chunksPerCore * BLOCK_DIM, static_cast<uint32_t>(K::NCHUNK));
-
-#if FC2D_KERNEL_OWNS_CHUNKS
-    // 上面那两条覆盖性断言先校验 FillTiling 填的是对的；到这里再**故意**把
-    // chunkTotal / chunksPerCore 改成按旧 HB=18 算出来的
-    // 8 / 1 —— 也就是上板那次真实拿到的、和 kernel 对不上的值。下面的
-    // unwritten == 0 因此直接证明「kernel 不依赖 tiling 的这两个字段」。
-    //
-    // 交付时把 FC2D_KERNEL_OWNS_CHUNKS 置 0，这一段自动消失，UT 回到用
-    // FillTiling 填的正确值。
-    td->chunkTotal = 8U;
-    td->chunksPerCore = 1U;
-    std::cout << "[UT] 故意喂旧 tiling: chunkTotal=8 chunksPerCore=1（kernel 的 NCHUNK="
-              << K::NCHUNK << "）—— 下面的 unwritten 必须是 0" << std::endl;
-#endif
-
     AscendC::SetKernelMode(KernelMode::AIC_MODE);
-    ICPU_RUN_KF(fused_conv2d, BLOCK_DIM, xBuf, w1Buf, b1Buf, w2Buf, b2Buf, yBuf, wsBuf, tilingBuf);
+    int ran = 0;
+    for (const G::Case& c : G::AllCases()) {
+        S::Params p{c.n, c.ci,      c.hi,      c.wi,    c.cout1, c.cout2, c.kh, c.kw,
+                    c.stride1, c.stride2, c.padH1, c.padW1, c.padH2, c.padW2, /*elemBytes*/ 1};
+        S::Geometry g;
+        const int rc = S::PickHb(p, 8, L1_BUDGET_SIM, g);
+        ASSERT_EQ(rc, S::RJ_OK) << c.Text() << " —— 用例表里的形状必须都成立: " << S::RejectText(rc);
 
-    // ---- 只统计管道层面的事实 ----------------------------------------------
+        G::int8path::Inputs in = G::int8path::Generate(c);
+        G::int8path::Golden gold = G::int8path::Build(c, in);
+        ASSERT_GT(gold.yNonZero, 0) << c.Text() << " golden 全是 0，这组数据什么都验不出";
+
+        const size_t yElems = (size_t)c.n * c.cout2 * c.Ho2() * c.Wo2();
+        Bufs b;
+        uint8_t* xBuf = b.New(in.xNchw.size());
+        uint8_t* w1Buf = b.New(in.w1Dev.size());
+        uint8_t* b1Buf = b.New(in.b1.size() * 4);
+        uint8_t* w2Buf = b.New(in.w2Dev.size());
+        uint8_t* b2Buf = b.New(in.b2.size() * 4);
+        uint8_t* yBuf = b.New(yElems, Y_SENTINEL_BYTE);
+        uint8_t* wsBuf = b.New(WORKSPACE_BYTES);
+        uint8_t* tilingBuf = b.New(sizeof(FusedConv2dTilingData) + 64);
+        ASSERT_NE(xBuf, nullptr);
+        ASSERT_NE(tilingBuf, nullptr);
+        std::memcpy(xBuf, in.xNchw.data(), in.xNchw.size());
+        std::memcpy(w1Buf, in.w1Dev.data(), in.w1Dev.size());
+        std::memcpy(w2Buf, in.w2Dev.data(), in.w2Dev.size());
+        std::memcpy(b1Buf, in.b1.data(), in.b1.size() * 4);
+        std::memcpy(b2Buf, in.b2.data(), in.b2.size() * 4);
+
+        const uint32_t blockDim = (uint32_t)(g.chunkTotal < 8 ? g.chunkTotal : 8);
+        FillTiling(reinterpret_cast<FusedConv2dTilingData*>(tilingBuf), p, g, blockDim, c,
+                   FloatBits(gold.scale1), FloatBits(gold.scale2));
+
+        ICPU_RUN_KF(fc2d_ut_int8, blockDim, xBuf, w1Buf, b1Buf, w2Buf, b2Buf, yBuf, wsBuf, tilingBuf);
+
+        const int8_t* got = reinterpret_cast<const int8_t*>(yBuf);
+        size_t mism = 0;
+        size_t firstBad = 0;
+        for (size_t i = 0; i < yElems; ++i) {
+            if (got[i] != gold.y[i]) {
+                if (mism == 0) {
+                    firstBad = i;
+                }
+                ++mism;
+            }
+        }
+        EXPECT_EQ(mism, 0U) << c.Text() << "\n  hb=" << g.hb << " chunkTotal=" << g.chunkTotal
+                            << " blockDim=" << blockDim << " L1=" << g.l1Used << "\n  " << mism << "/"
+                            << yElems << " 个不一致，第一个在 " << firstBad << ": got "
+                            << (int)got[firstBad] << " want " << (int)gold.y[firstBad];
+        if (mism == 0) {
+            std::cout << "  [OK] " << c.Text() << "  hb=" << g.hb << " ck=" << g.chunkTotal
+                      << " L1=" << g.l1Used << " nonzero=" << gold.yNonZero << "/" << yElems
+                      << " sat=" << gold.satCount << std::endl;
+        }
+        ++ran;
+    }
+    EXPECT_GE(ran, 20) << "题面要求至少 20 个泛化 shape";
+    std::cout << "int8 通路：" << ran << " 个 shape 全部逐位相等" << std::endl;
+}
+
+// ===========================================================================
+// fp16 定点通路：只验搬运。**这一条不验任何数值** —— 见文件头。
+// ===========================================================================
+TEST_F(FusedConv2dKernelTest, fp16_all_shapes_plumbing)
+{
+    AscendC::SetKernelMode(KernelMode::AIC_MODE);
+    std::cout << "\n=====================================================================\n"
+              << " 下面这一轮**没有验证任何定点数值**。f162s32 在这个 CANN 的 CPU 模型里\n"
+              << " 不存在，所有带 half 操作数的 mmad 都被显式跳过了 —— L0C 保持未初始化，\n"
+              << " 输出的数值没有意义。这里只检查「有没有写」，不检查「写得对不对」。\n"
+              << " 数值请用 harness 的上板链验。\n"
+              << "=====================================================================" << std::endl;
+    int ran = 0;
+    for (const G::Case& c : G::AllCases()) {
+        S::Params p{c.n, c.ci,      c.hi,      c.wi,    c.cout1, c.cout2, c.kh, c.kw,
+                    c.stride1, c.stride2, c.padH1, c.padW1, c.padH2, c.padW2, /*elemBytes*/ 2};
+        S::Geometry g;
+        const int rc = S::PickHb(p, 8, L1_BUDGET_SIM, g);
+        ASSERT_EQ(rc, S::RJ_OK) << c.Text() << " —— 用例表里的形状必须都成立: " << S::RejectText(rc);
+
+        G::f16path::Inputs in = G::f16path::Generate(c);
+        const size_t yElems = (size_t)c.n * c.cout2 * c.Ho2() * c.Wo2();
+        Bufs b;
+        uint8_t* xBuf = b.New(in.xNchw.size() * 2);
+        uint8_t* w1Buf = b.New(in.w1Dev.size() * 2);
+        uint8_t* b1Buf = b.New(in.b1.size() * 2);
+        uint8_t* w2Buf = b.New(in.w2Dev.size() * 2);
+        uint8_t* b2Buf = b.New(in.b2.size() * 2);
+        uint8_t* yBuf = b.New(yElems * 2, Y_SENTINEL_BYTE);
+        uint8_t* wsBuf = b.New(WORKSPACE_BYTES);
+        uint8_t* tilingBuf = b.New(sizeof(FusedConv2dTilingData) + 64);
+        ASSERT_NE(xBuf, nullptr);
+        ASSERT_NE(tilingBuf, nullptr);
+        std::memcpy(xBuf, in.xNchw.data(), in.xNchw.size() * 2);
+        std::memcpy(w1Buf, in.w1Dev.data(), in.w1Dev.size() * 2);
+        std::memcpy(w2Buf, in.w2Dev.data(), in.w2Dev.size() * 2);
+        std::memcpy(b1Buf, in.b1.data(), in.b1.size() * 2);
+        std::memcpy(b2Buf, in.b2.data(), in.b2.size() * 2);
+
+        const uint32_t blockDim = (uint32_t)(g.chunkTotal < 8 ? g.chunkTotal : 8);
+        FillTiling(reinterpret_cast<FusedConv2dTilingData*>(tilingBuf), p, g, blockDim, c, FloatBits(1.0f),
+                   FloatBits(1.0f));
+
+        ICPU_RUN_KF(fc2d_ut_fp16, blockDim, xBuf, w1Buf, b1Buf, w2Buf, b2Buf, yBuf, wsBuf, tilingBuf);
+
+        // 唯一的硬判据：一个输出都不能漏写。它证明的是 fixpipe 的 COLUMN_MAJOR
+        // 地址、每个核的 chunk 区间、以及整条同步链都通了 —— 这些恰好是历史上
+        // 吃掉最多时间的那类 bug。
+        const uint16_t* got = reinterpret_cast<const uint16_t*>(yBuf);
+        size_t unwritten = 0;
+        for (size_t i = 0; i < yElems; ++i) {
+            if (got[i] == 0x7F7Fu) {
+                ++unwritten;
+            }
+        }
+        EXPECT_EQ(unwritten, 0U) << c.Text() << "\n  hb=" << g.hb << " chunkTotal=" << g.chunkTotal
+                                 << " blockDim=" << blockDim << " L1=" << g.l1Used << "\n  " << yElems
+                                 << " 个输出里有 " << unwritten << " 个从来没被写过";
+        if (unwritten == 0) {
+            std::cout << "  [OK] " << c.Text() << "  hb=" << g.hb << " ck=" << g.chunkTotal
+                      << " L1=" << g.l1Used << " out=" << yElems << " 全部写过" << std::endl;
+        }
+        ++ran;
+    }
+    EXPECT_GE(ran, 20) << "题面要求至少 20 个泛化 shape";
+    std::cout << "fp16 通路：" << ran << " 个 shape 的输出全部写满（数值未验，见上）" << std::endl;
+}
+
+// ===========================================================================
+// 走**出包用的那个入口** fused_conv2d()，不走 UT 自己的壳。
+//
+// 为什么单独来一发：上面两个用例用的是 UT 里的 UtRun 模板，它自己解 tiling
+// 结构体。真正上板的是 op_kernel/fused_conv2d.cpp 里那份解包代码 —— 字段顺序、
+// 类型转换、KernelArgs 的装配全是另一份。两份长歪过一次（tiling 加了字段而
+// 入口忘了取），表现是 kernel 拿到一堆偏移一格的形状，直接算出乱七八糟的地址。
+// 这个用例就是把那份解包代码也走一遍。
+//
+// UT 构建不传 DTYPE_* 宏，所以 fused_conv2d() 编的是缺省的 fp16 —— 因此这里
+// 只能验搬运（f162s32 在 CPU 仿真里没有模型，见文件头）。
+// ===========================================================================
+TEST_F(FusedConv2dKernelTest, real_entry_abi)
+{
+    AscendC::SetKernelMode(KernelMode::AIC_MODE);
+    const G::Case& c = G::AllCases()[2]; // 3x3 基准 s1/2
+    S::Params p{c.n,       c.ci,      c.hi,    c.wi,    c.cout1, c.cout2, c.kh, c.kw,
+                c.stride1, c.stride2, c.padH1, c.padW1, c.padH2, c.padW2, /*elemBytes*/ 2};
+    S::Geometry g;
+    ASSERT_EQ(S::PickHb(p, 8, L1_BUDGET_SIM, g), S::RJ_OK);
+
+    G::f16path::Inputs in = G::f16path::Generate(c);
+    const size_t yElems = (size_t)c.n * c.cout2 * c.Ho2() * c.Wo2();
+    Bufs b;
+    uint8_t* xBuf = b.New(in.xNchw.size() * 2);
+    uint8_t* w1Buf = b.New(in.w1Dev.size() * 2);
+    uint8_t* b1Buf = b.New(in.b1.size() * 2);
+    uint8_t* w2Buf = b.New(in.w2Dev.size() * 2);
+    uint8_t* b2Buf = b.New(in.b2.size() * 2);
+    uint8_t* yBuf = b.New(yElems * 2, Y_SENTINEL_BYTE);
+    uint8_t* wsBuf = b.New(WORKSPACE_BYTES);
+    uint8_t* tilingBuf = b.New(sizeof(FusedConv2dTilingData) + 64);
+    ASSERT_NE(tilingBuf, nullptr);
+    std::memcpy(xBuf, in.xNchw.data(), in.xNchw.size() * 2);
+    std::memcpy(w1Buf, in.w1Dev.data(), in.w1Dev.size() * 2);
+    std::memcpy(w2Buf, in.w2Dev.data(), in.w2Dev.size() * 2);
+    std::memcpy(b1Buf, in.b1.data(), in.b1.size() * 2);
+    std::memcpy(b2Buf, in.b2.data(), in.b2.size() * 2);
+
+    const uint32_t blockDim = (uint32_t)(g.chunkTotal < 8 ? g.chunkTotal : 8);
+    FillTiling(reinterpret_cast<FusedConv2dTilingData*>(tilingBuf), p, g, blockDim, c, FloatBits(1.0f),
+               FloatBits(1.0f));
+
+    ICPU_RUN_KF(fused_conv2d, blockDim, xBuf, w1Buf, b1Buf, w2Buf, b2Buf, yBuf, wsBuf, tilingBuf);
+
     const uint16_t* got = reinterpret_cast<const uint16_t*>(yBuf);
     size_t unwritten = 0;
     for (size_t i = 0; i < yElems; ++i) {
-        if (got[i] == Y_SENTINEL) {
+        if (got[i] == 0x7F7Fu) {
             ++unwritten;
         }
     }
+    EXPECT_EQ(unwritten, 0U) << "出包入口解 tiling 的那份代码和 tiling 结构体对不上了";
+}
 
-    std::cout << "\n"
-              << "=====================================================================\n"
-              << " 本次运行**没有验证任何定点数值**。\n"
-              << " f162s32 在这个 CANN 的 CPU 模型里不存在（见本文件顶部），所有带\n"
-              << " half 操作数的 mmad 都被显式跳过了。L0C 因此保持未初始化状态，\n"
-              << " 输出的数值没有意义 —— 这里只检查「有没有写」，不检查「写得对不对」。\n"
-              << " 数值请用 tmp/a5102_st/ 的上板链验。\n"
-              << "=====================================================================" << std::endl;
-    std::cout << "[fused-conv2d-5102] blockDim=" << BLOCK_DIM << " chunkTotal=" << K::NCHUNK
-              << " out_elems=" << yElems << " unwritten=" << unwritten << std::endl;
+// ===========================================================================
+// host 和 device 只有一份几何 —— 这是**结构性**的，不是靠约定。
+//
+// 上一次事故：host 说 chunkTotal = 8，kernel 按自己的 NCHUNK = 24 分带，每个核
+// 只算了 1/3，UT 里断言的还是错误的 8，全绿放过。现在两边调的是同一个
+// DeriveWithHb()，这个用例把「同一组 Params + 同一个 hb 一定推出同一份几何」
+// 直接钉住 —— 顺便也覆盖了每个 band 的 pad 和分块表。
+// ===========================================================================
+TEST_F(FusedConv2dKernelTest, geometry_is_single_sourced)
+{
+    for (const G::Case& c : G::AllCases()) {
+        for (int eb = 1; eb <= 2; ++eb) {
+            S::Params p{c.n,       c.ci,      c.hi,    c.wi,    c.cout1, c.cout2, c.kh, c.kw,
+                        c.stride1, c.stride2, c.padH1, c.padW1, c.padH2, c.padW2, eb};
+            S::Geometry host;
+            ASSERT_EQ(S::PickHb(p, 8, L1_BUDGET_SIM, host), S::RJ_OK) << c.Text() << " eb=" << eb;
+            // kernel 侧只拿到 Params + hb，别的自己推。
+            S::Geometry dev;
+            ASSERT_EQ(S::DeriveWithHb(p, host.hb, 0, dev), S::RJ_OK) << c.Text() << " eb=" << eb;
+            EXPECT_EQ(host.chunkTotal, dev.chunkTotal) << c.Text();
+            EXPECT_EQ(host.l1Used, dev.l1Used) << c.Text();
+            EXPECT_EQ(host.midAddr, dev.midAddr) << c.Text();
+            EXPECT_EQ(host.w1Addr, dev.w1Addr) << c.Text();
+            EXPECT_EQ(host.w2Addr, dev.w2Addr) << c.Text();
+            EXPECT_EQ(host.b2Addr, dev.b2Addr) << c.Text();
+            EXPECT_EQ(host.tileK1, dev.tileK1) << c.Text();
+            EXPECT_EQ(host.tileK2, dev.tileK2) << c.Text();
 
-    // 唯一的硬判据：一个输出都不能漏写。它证明的是 fixpipe 的 COLUMN_MAJOR 地址、
-    // 每个核的 chunk 区间、以及整条同步链都通了 —— 这些恰好是历史上吃掉最多时间
-    // 的那类 bug。
-    EXPECT_EQ(unwritten, 0U) << yElems << " 个输出里有 " << unwritten
-                             << " 个从来没被写过 —— kernel 没跑完，或只跑了一部分核";
-
-    AscendC::GmFree(xBuf);
-    AscendC::GmFree(w1Buf);
-    AscendC::GmFree(b1Buf);
-    AscendC::GmFree(w2Buf);
-    AscendC::GmFree(b2Buf);
-    AscendC::GmFree(yBuf);
-    AscendC::GmFree(wsBuf);
-    AscendC::GmFree(tilingBuf);
+            // 每个 band：pad 加起来必须正好是窗口跨度，mid 行不能越过 ho1，
+            // 每个 M 子块的 M 必须 16 对齐，两张分块表必须铺满。
+            std::vector<char> covered(host.ho2, 0);
+            for (int ch = 0; ch < host.chunkTotal; ++ch) {
+                const S::Band bd = S::MakeBand(host, ch);
+                ASSERT_GT(bd.t1.n, 0) << c.Text() << " chunk " << ch;
+                ASSERT_GT(bd.t2.n, 0) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(bd.padT2 + bd.midReal + bd.padB2, host.midRows) << c.Text() << " chunk " << ch;
+                EXPECT_LE(bd.aMid + bd.midReal, host.ho1) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(bd.m1 % 16, 0) << c.Text() << " chunk " << ch << " mid 的 M 不是 16 对齐";
+                EXPECT_LE(bd.m1, host.m1Max) << c.Text() << " chunk " << ch;
+                EXPECT_LE(bd.xRow0 + bd.xRows, p.hi) << c.Text() << " chunk " << ch;
+                EXPECT_LE(bd.xRows, host.xRows) << c.Text() << " chunk " << ch;
+                int acc = 0;
+                for (int i = 0; i < bd.t1.n; ++i) {
+                    EXPECT_EQ(bd.t1.row0[i], acc);
+                    EXPECT_EQ((bd.t1.rows[i] * host.wo1) % 16, 0) << c.Text() << " conv1 子块 M 不 16 对齐";
+                    acc += bd.t1.rows[i];
+                }
+                EXPECT_EQ(acc, bd.midReal) << c.Text() << " conv1 分块表没铺满";
+                acc = 0;
+                for (int i = 0; i < bd.t2.n; ++i) {
+                    EXPECT_EQ(bd.t2.row0[i], acc);
+                    EXPECT_EQ((bd.t2.rows[i] * host.wo2) % 16, 0) << c.Text() << " conv2 子块 M 不 16 对齐";
+                    acc += bd.t2.rows[i];
+                }
+                EXPECT_EQ(acc, host.hb) << c.Text() << " conv2 分块表没铺满";
+                // 覆盖：只看第 0 张图，batch 的其余部分是同一套 band 平移。
+                if (bd.img == 0) {
+                    for (int r = 0; r < host.hb; ++r) {
+                        const int gr = bd.outRow0 + r;
+                        ASSERT_LT(gr, host.ho2);
+                        EXPECT_EQ(covered[gr], 0) << c.Text() << " 输出行 " << gr << " 被算了两遍";
+                        covered[gr] = 1;
+                    }
+                }
+            }
+            for (int r = 0; r < host.ho2; ++r) {
+                EXPECT_EQ(covered[r], 1) << c.Text() << " 输出行 " << r << " 没人算";
+            }
+        }
+    }
 }
