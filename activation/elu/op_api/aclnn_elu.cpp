@@ -24,7 +24,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/op_log.h"
 
-using namespace op;
+using namespace op;   
 #ifdef __cplusplus
 extern "C" {
 #endif
