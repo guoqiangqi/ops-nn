@@ -722,6 +722,12 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                     for (uint16_t w = 0; w < static_cast<uint16_t>(curKW); w++) {
                         auto srcAddr = xLocalAddr + d * planeStride + h * rowStride + w * cAlignedC + c0;
                         Reg::LoadAlign(xReg, srcAddr);
+                        if (d == 0 && h == 0 && (w == 0 || w == 1)) {
+                            __ubuf__ T* probeAddr = (__ubuf__ T*)helpBuf_.Get<T>().GetPhyAddr();
+                            uint32_t allCount = 128;
+                            Reg::MaskReg allMaskProbe = Reg::UpdateMask<T>(allCount);
+                            Reg::StoreAlign<T>(probeAddr + (w == 0 ? 0 : 128), xReg, allMaskProbe);
+                        }
                         Reg::Compare<T, CMPMODE::GT>(gtMask, xReg, maxReg, maskI32Fwd);
                         Reg::Compare<T, CMPMODE::NE>(neMask, xReg, xReg, maskI32Fwd);
                         Reg::MaskOr(updMask, gtMask, neMask, maskI32Fwd);
@@ -783,6 +789,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     BackwardCompute(yAddr, gradAddr, argmaxAddr);
 
     DumpTensor<float>(yLocal, 107, 64);
+    DumpTensor<T>(helpBuf_.Get<T>(), 105, 256);
     PipeBarrier<PIPE_ALL>();
     if constexpr (std::negation<std::is_same<T, float>>::value) {
         Cast(yLocal.ReinterpretCast<T>(), yLocal, RoundMode::CAST_RINT, calCount);
