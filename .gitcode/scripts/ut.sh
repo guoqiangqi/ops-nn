@@ -16,6 +16,19 @@ else
     sudo update-alternatives --set gcc /usr/bin/gcc-14
 fi
 
+real_asan=$(readlink -f "$(gcc -print-file-name=libasan.so)")
+if [ ! -f "${real_asan}" ]; then
+    echo "libasan runtime not found: gcc -print-file-name=libasan.so -> ${real_asan}"
+    exit 1
+fi
+sudo ln -sf "${real_asan}" /usr/lib/x86_64-linux-gnu/libasan.so.4
+preload_err=$(LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libasan.so.4:/usr/lib/x86_64-linux-gnu/libstdc++.so.6 true 2>&1)
+if [ -n "${preload_err}" ]; then
+    echo "libasan preload check failed: ${preload_err}"
+    exit 1
+fi
+echo "libasan preload ok: /usr/lib/x86_64-linux-gnu/libasan.so.4 -> ${real_asan}"
+
 if gcc --version | head -n1 | grep -q "15\."; then
     rm -rf /home/jenkins/opensource/lib_cache
     if [ -d  /home/jenkins/opensource/gcc15 ];then
@@ -43,17 +56,17 @@ fi
 if [ "$TARGET_BRANCH" = "master" ];then
     case "${ut_type}" in
         ophost)
-            bash build.sh -u --cov --asan --ophost --cann_3rd_lib_path=/home/jenkins/opensource -j16
+            bash build.sh -u --cov --asan --ophost --cann_3rd_lib_path=/home/jenkins/opensource -f "pr_filelist.txt" -j16
             ret=$?
             coverage_save="true"
             ;;
         opapi)
-            bash build.sh -u --cov --asan --opapi --cann_3rd_lib_path=/home/jenkins/opensource -j16
+            bash build.sh -u --cov --asan --opapi --cann_3rd_lib_path=/home/jenkins/opensource -f "pr_filelist.txt" -j16
             ret=$?
             coverage_save="true"
             ;;
         opgraph)
-            bash build.sh -u --opgraph --asan --cov --cann_3rd_lib_path=/home/jenkins/opensource -j16
+            bash build.sh -u --opgraph --asan --cov --cann_3rd_lib_path=/home/jenkins/opensource -f "pr_filelist.txt" -j16
             ret=$?
             coverage_save="true"
             ;;
