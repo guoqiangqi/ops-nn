@@ -54,6 +54,15 @@ static const std::initializer_list<op::DataType> REGBASE_DTYPE_SUPPORT_LIST_ZERO
 static const std::initializer_list<op::DataType> REGBASE_DTYPE_SUPPORT_LIST_Y = {
     op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_HIFLOAT8, op::DataType::DT_INT8};
 
+static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST_X = {op::DataType::DT_FLOAT16,
+                                                                                    op::DataType::DT_BF16};
+
+static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST_SCALE = {op::DataType::DT_FLOAT,
+                                                                                        op::DataType::DT_BF16};
+
+static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST_ZEROPOINT = {op::DataType::DT_INT32,
+                                                                                            op::DataType::DT_BF16};
+
 static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* scales1,
                          aclTensor* y1Out, aclTensor* y2Out, const aclTensor* xOut)
 {
@@ -67,30 +76,149 @@ static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const aclTens
     return true;
 }
 
+static bool IsSocVersion910BC(op::SocVersion socVersion)
+{
+    return socVersion == op::SocVersion::ASCEND910B || socVersion == op::SocVersion::ASCEND910_93;
+}
+
+static bool IsSocVersion310PFamily(op::SocVersion socVersion)
+{
+    return socVersion == op::SocVersion::ASCEND310P || socVersion == op::SocVersion::KIRINX90 ||
+           socVersion == op::SocVersion::KIRIN9030;
+}
+
+static bool CheckCommonDtypeRelation(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
+                                     const aclTensor* scales1, const aclTensor* scales2Optional,
+                                     const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional,
+                                     const aclTensor* y1Out, const aclTensor* y2Out, const aclTensor* xOut)
+{
+    OP_CHECK_DTYPE_NOT_SAME(x1, x2, return false);
+    OP_CHECK_DTYPE_NOT_SAME(x1, gamma, return false);
+    OP_CHECK_DTYPE_NOT_SAME(x1, xOut, return false);
+    OP_CHECK_DTYPE_NOT_SAME(y1Out, y2Out, return false);
+    if (scales2Optional != nullptr) {
+        OP_CHECK_DTYPE_NOT_SAME(scales1, scales2Optional, return false);
+    }
+    if (zeroPoints1Optional != nullptr && zeroPoints2Optional != nullptr) {
+        OP_CHECK_DTYPE_NOT_SAME(zeroPoints1Optional, zeroPoints2Optional, return false);
+    }
+    return true;
+}
+
+static bool CheckRegbaseDtypeCombination(const aclTensor* x1, const aclTensor* scales1,
+                                         const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional)
+{
+    const op::DataType xDtype = x1->GetDataType();
+    const op::DataType scalesDtype = scales1->GetDataType();
+    const aclTensor* zeroPoints = zeroPoints1Optional != nullptr ? zeroPoints1Optional : zeroPoints2Optional;
+
+    if (xDtype == op::DataType::DT_FLOAT) {
+        OP_CHECK_DTYPE_NOT_MATCH(scales1, op::DataType::DT_FLOAT, return false);
+        if (zeroPoints != nullptr) {
+            OP_CHECK_DTYPE_NOT_MATCH(zeroPoints, op::DataType::DT_FLOAT, return false);
+        }
+        return true;
+    }
+
+    OP_CHECK(scalesDtype == xDtype || scalesDtype == op::DataType::DT_FLOAT,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                     "When x1 is FLOAT16 or BFLOAT16, scales1 must have the same dtype as x1 or be FLOAT32."),
+             return false);
+    if (zeroPoints == nullptr) {
+        return true;
+    }
+    if (scalesDtype == op::DataType::DT_FLOAT) {
+        const op::DataType zeroPointsDtype = zeroPoints->GetDataType();
+        OP_CHECK(zeroPointsDtype == op::DataType::DT_FLOAT || zeroPointsDtype == op::DataType::DT_INT32,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                         "When scales1 is FLOAT32, zeroPoints must be FLOAT32 or INT32 on Ascend 950."),
+                 return false);
+    } else {
+        OP_CHECK_DTYPE_NOT_MATCH(zeroPoints, xDtype, return false);
+    }
+    return true;
+}
+
+static bool CheckLegacyDtypeCombination(op::SocVersion socVersion, const aclTensor* x1, const aclTensor* scales1,
+                                        const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional)
+{
+    const op::DataType xDtype = x1->GetDataType();
+    const op::DataType scalesDtype = scales1->GetDataType();
+    const aclTensor* zeroPoints = zeroPoints1Optional != nullptr ? zeroPoints1Optional : zeroPoints2Optional;
+
+    if (IsSocVersion310PFamily(socVersion) || xDtype == op::DataType::DT_FLOAT16) {
+        OP_CHECK_DTYPE_NOT_MATCH(x1, op::DataType::DT_FLOAT16, return false);
+        OP_CHECK_DTYPE_NOT_MATCH(scales1, op::DataType::DT_FLOAT, return false);
+        if (zeroPoints != nullptr) {
+            OP_CHECK_DTYPE_NOT_MATCH(zeroPoints, op::DataType::DT_INT32, return false);
+        }
+        return true;
+    }
+
+    OP_CHECK(xDtype == op::DataType::DT_BF16,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1 must be FLOAT16 or BFLOAT16 on Ascend 910B/910_93."), return false);
+    OP_CHECK(scalesDtype == op::DataType::DT_BF16 || scalesDtype == op::DataType::DT_FLOAT,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When x1 is BFLOAT16, scales1 must be BFLOAT16 or FLOAT32."),
+             return false);
+    if (zeroPoints != nullptr) {
+        const op::DataType expectedDtype = scalesDtype == op::DataType::DT_BF16 ? op::DataType::DT_BF16 :
+                                                                                  op::DataType::DT_INT32;
+        OP_CHECK_DTYPE_NOT_MATCH(zeroPoints, expectedDtype, return false);
+    }
+    return true;
+}
+
 static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* scales1,
                             const aclTensor* scales2Optional, const aclTensor* zeroPoints1Optional,
                             const aclTensor* zeroPoints2Optional, const aclTensor* y1Out, const aclTensor* y2Out,
                             const aclTensor* xOut)
 {
-    OP_CHECK_DTYPE_NOT_SUPPORT(x1, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(x2, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(gamma, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(scales1, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-    if (nullptr != scales2Optional) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(scales2Optional, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-    }
-    if (nullptr != zeroPoints1Optional) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(zeroPoints1Optional, REGBASE_DTYPE_SUPPORT_LIST_ZEROPOINT, return false);
-    }
-    if (nullptr != zeroPoints2Optional) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(zeroPoints2Optional, REGBASE_DTYPE_SUPPORT_LIST_ZEROPOINT, return false);
+    const op::SocVersion socVersion = op::GetCurrentPlatformInfo().GetSocVersion();
+    const bool isRegbase = Ops::NN::AclnnUtil::IsRegbase();
+    OP_CHECK(isRegbase || IsSocVersion910BC(socVersion) || IsSocVersion310PFamily(socVersion),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "AddRmsNormQuant does not support the current SoC."), return false);
+
+    if (isRegbase) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(x1, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(x2, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(gamma, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(scales1, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+        if (scales2Optional != nullptr) {
+            OP_CHECK_DTYPE_NOT_SUPPORT(scales2Optional, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+        }
+        if (zeroPoints1Optional != nullptr) {
+            OP_CHECK_DTYPE_NOT_SUPPORT(zeroPoints1Optional, REGBASE_DTYPE_SUPPORT_LIST_ZEROPOINT, return false);
+        }
+        if (zeroPoints2Optional != nullptr) {
+            OP_CHECK_DTYPE_NOT_SUPPORT(zeroPoints2Optional, REGBASE_DTYPE_SUPPORT_LIST_ZEROPOINT, return false);
+        }
+        OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, REGBASE_DTYPE_SUPPORT_LIST_Y, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, REGBASE_DTYPE_SUPPORT_LIST_Y, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(xOut, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    } else {
+        OP_CHECK_DTYPE_NOT_SUPPORT(x1, ASCEND910B_DTYPE_SUPPORT_LIST_X, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(x2, ASCEND910B_DTYPE_SUPPORT_LIST_X, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(gamma, ASCEND910B_DTYPE_SUPPORT_LIST_X, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(scales1, ASCEND910B_DTYPE_SUPPORT_LIST_SCALE, return false);
+        if (scales2Optional != nullptr) {
+            OP_CHECK_DTYPE_NOT_SUPPORT(scales2Optional, ASCEND910B_DTYPE_SUPPORT_LIST_SCALE, return false);
+        }
+        if (zeroPoints1Optional != nullptr) {
+            OP_CHECK_DTYPE_NOT_SUPPORT(zeroPoints1Optional, ASCEND910B_DTYPE_SUPPORT_LIST_ZEROPOINT, return false);
+        }
+        if (zeroPoints2Optional != nullptr) {
+            OP_CHECK_DTYPE_NOT_SUPPORT(zeroPoints2Optional, ASCEND910B_DTYPE_SUPPORT_LIST_ZEROPOINT, return false);
+        }
+        OP_CHECK_DTYPE_NOT_MATCH(y1Out, op::DataType::DT_INT8, return false);
+        OP_CHECK_DTYPE_NOT_MATCH(y2Out, op::DataType::DT_INT8, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(xOut, ASCEND910B_DTYPE_SUPPORT_LIST_X, return false);
     }
 
-    OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, REGBASE_DTYPE_SUPPORT_LIST_Y, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, REGBASE_DTYPE_SUPPORT_LIST_Y, return false); // Mandatory output
-    OP_CHECK_DTYPE_NOT_SAME(y1Out, y2Out, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(xOut, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-    return true;
+    CHECK_RET(CheckCommonDtypeRelation(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional,
+                                       zeroPoints2Optional, y1Out, y2Out, xOut),
+              false);
+    return isRegbase ? CheckRegbaseDtypeCombination(x1, scales1, zeroPoints1Optional, zeroPoints2Optional) :
+                       CheckLegacyDtypeCombination(socVersion, x1, scales1, zeroPoints1Optional, zeroPoints2Optional);
 }
 
 static bool CheckShapeDim(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* scales1,
