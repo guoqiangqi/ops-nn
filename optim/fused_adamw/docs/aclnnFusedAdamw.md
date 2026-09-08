@@ -547,7 +547,7 @@ int main()
     aclTensorList* paramsRefList = aclCreateTensorList(paramsRefListData.data(), paramsRefListData.size());
     aclTensorList* gradsList = aclCreateTensorList(gradsListData.data(), gradsListData.size());
     aclTensorList* expavgsList = aclCreateTensorList(expavgsListData.data(), expavgsListData.size());
-    aclTensorList* expavgsqsListList = aclCreateTensorList(expavgsqsListData.data(), expavgsqsListData.size());
+    aclTensorList* expavgsqsList = aclCreateTensorList(expavgsqsListData.data(), expavgsqsListData.size());
     aclTensorList* maxexpavgsqsList = aclCreateTensorList(maxexpavgsqsData.data(), maxexpavgsqsData.size());
     aclTensorList* stepsList = aclCreateTensorList(stepsListData.data(), stepsListData.size());
 
@@ -562,7 +562,7 @@ int main()
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
 
-    ret = aclnnFusedAdamwGetWorkspaceSize(paramsRefList, gradsList, expavgsList, expavgsqsListList, maxexpavgsqsList,
+    ret = aclnnFusedAdamwGetWorkspaceSize(paramsRefList, gradsList, expavgsList, expavgsqsList, maxexpavgsqsList,
                                         stepsList, gradScaleOptional, foundInfOptional, lr, beta1, beta2, weightDecay,
                                         eps, amsgrad, maximize, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFusedAdamwGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
@@ -600,7 +600,7 @@ int main()
     aclDestroyTensorList(paramsRefList);
     aclDestroyTensorList(gradsList);
     aclDestroyTensorList(expavgsList);
-    aclDestroyTensorList(expavgsqsListList);
+    aclDestroyTensorList(expavgsqsList);
     aclDestroyTensorList(maxexpavgsqsList);
     aclDestroyTensorList(stepsList);
     aclDestroyTensor(gradScaleOptional);
