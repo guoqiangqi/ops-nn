@@ -145,7 +145,8 @@ ge::graphStatus MaxPool3DGradNDHWCBigKernelTiling::DoOpTiling()
                                  baseData.inputBytes;
         int64_t mergeFloats = cAligned > BIG_MERGE_MIN_FLOATS ? cAligned : BIG_MERGE_MIN_FLOATS;
         int64_t backwardSize = split.gradBufferSize * BIG_DOUBLE_BUFFER + split.outputBufferSize * BIG_DOUBLE_BUFFER;
-        int64_t wholeForwardSize = wholeTileBytes + mergeFloats * BIG_FLOAT32_SIZE;
+        // P0-25: 驻留路径同样双缓冲（单缓冲跨 n 复用有 MTE/VEC 赛跑，实测 N>1 每 n 换位错误）
+        int64_t wholeForwardSize = wholeTileBytes * BIG_DOUBLE_BUFFER + mergeFloats * BIG_FLOAT32_SIZE;
         int64_t wholeTotalSize = split.argmaxBufferSize +
                                  (wholeForwardSize > backwardSize ? wholeForwardSize : backwardSize);
         if (wholeTotalSize <= baseData.availableUb) {
