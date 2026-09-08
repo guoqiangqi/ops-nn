@@ -113,6 +113,7 @@ struct Pool3DGradNCDHWSplitInfo {
     int64_t gradBufferSize{0};
     int64_t argmaxBufferSize{0};
     int64_t totalBufferSize{0};
+    int64_t isBigKernel{0};
 };
 
 struct Tiling4Pool3DGradCompileInfo {

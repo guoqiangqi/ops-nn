@@ -111,6 +111,7 @@ bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
 
     // 判断大小 kernel
     base->isBigKernel = (kv >= KSIZE_THRESHOLD_BIG) ? 1 : 0;
+    base->GetSplitData().isBigKernel = base->isBigKernel;
 
     // ub is not enough
     base->GetSplitData().highAxisInner = 1;
