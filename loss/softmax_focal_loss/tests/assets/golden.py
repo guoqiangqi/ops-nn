@@ -28,11 +28,15 @@ __spec__ = {
     "softmax_focal_loss": "SoftmaxFocalLossKernelSpec",
 }
 
-# 判据: 浮点输出配 cross_check 才会去取三方数据; L1 见 verification.md §5.2
+# Spec.tolerance 只认官方四标准：stat_rel_err / binary_equal / cross_check / quant
+# （close、requant 是 CLI 专用别名，写进 Spec 会 InvalidSpecError）。
+# 输出 dtype 取自 op_host/softmax_focal_loss_def.cpp: {fp16, fp32}
 _TOL = {
     "float32": {"standard": "cross_check", "level": "L1"},
     "float16": {"standard": "cross_check", "level": "L1"},
 }
+
+# 判据: 浮点输出配 cross_check 才会去取三方数据; L1 见 verification.md §5.2
 
 
 def _attr(kwargs, name, default):
@@ -106,7 +110,6 @@ class _Compose:
     def __init__(self, gamma=2.0, alpha=0.25, reduction="mean", **kwargs):
         self.gamma = float(gamma)
         self.alpha = float(alpha)
-        self.reduction = str(reduction)
 
     def __call__(self, pred, target, weight=None, **kwargs):
         out_dtype = pred.dtype

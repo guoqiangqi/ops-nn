@@ -223,6 +223,7 @@ aclnnStatus aclnnScatterMin(
 
 - varRef与updates的数据类型需一致。
 - 需满足shape约束：updates.shape = indices.shape + varRef.shape[1:]。
+- varRef的首维大小不超过INT32_MAX。
 - 确定性计算：
   - aclnnScatterMin默认确定性实现。
 
@@ -322,7 +323,7 @@ int main() {
   ret = CreateAclTensor(updatesHostData, updatesShape, &updatesDeviceAddr, aclDataType::ACL_FLOAT, &updates);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnScatterMin第一段接口

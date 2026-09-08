@@ -110,7 +110,7 @@ const aclTensor* Threshold(const aclTensor* self, const aclScalar* threshold, co
     return self;
 }
 const aclTensor* ZerosLike(const aclTensor* self, aclOpExecutor* /*executor*/) { return self; }
-const aclTensor* InplaceZerosLike(const aclTensor* self, aclOpExecutor* /*executor*/) { return self; }
+
 const aclTensor* Maximum(const aclTensor* self, const aclTensor* /*other*/, aclOpExecutor* /*executor*/)
 {
     return self;
@@ -361,6 +361,13 @@ const aclTensor* RealDiv(const aclTensor* self, const aclTensor* /*other*/, aclO
 }
 std::tuple<aclTensor*, aclTensor*> Topk(const aclTensor* self, int64_t /*k*/, int64_t /*dim*/, bool /*largest*/,
                                         bool /*sorted*/, op::DataType /*indicesDType*/, aclOpExecutor* /*executor*/)
+{
+    return std::make_tuple(const_cast<aclTensor*>(self), // 移除 const，转为 aclTensor*
+                           const_cast<aclTensor*>(self));
+}
+std::tuple<aclTensor*, aclTensor*> Topk(const aclTensor* self, int64_t /*k*/, int64_t /*dim*/, bool /*largest*/,
+                                        bool /*sorted*/, op::DataType /*indicesDType*/, int64_t /*sortPolicy*/,
+                                        aclOpExecutor* /*executor*/)
 {
     return std::make_tuple(const_cast<aclTensor*>(self), // 移除 const，转为 aclTensor*
                            const_cast<aclTensor*>(self));

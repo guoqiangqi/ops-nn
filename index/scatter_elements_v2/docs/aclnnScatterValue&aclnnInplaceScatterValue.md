@@ -607,12 +607,12 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建value aclScalar
   value = aclCreateScalar(&Value, aclDataType::ACL_FLOAT);
-  CHECK_RET(value != nullptr, return ret);
+  CHECK_RET(value != nullptr, return ACL_ERROR_INTERNAL_ERROR);
   // 创建out aclTensor
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnScatterValue第一段接口
@@ -754,9 +754,9 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建value aclScalar
   value = aclCreateScalar(&Value, aclDataType::ACL_FLOAT);
-  CHECK_RET(value != nullptr, return ret);
+  CHECK_RET(value != nullptr, return ACL_ERROR_INTERNAL_ERROR);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnInplaceScatterValue第一段接口

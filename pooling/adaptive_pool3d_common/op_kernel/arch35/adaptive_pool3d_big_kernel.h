@@ -21,6 +21,7 @@
 #include "adaptive_pool3d_tiling_struct.h"
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
+#include "pool_utils/arch35/data_move/adaptive_pool_big_kernel_data_move.h"
 
 namespace AdaptivePool3d {
 using namespace AscendC;
@@ -46,12 +47,12 @@ constexpr uint16_t MIN_BFLOAT16 = 0xFF80;    // bfloat16's -inf
 constexpr int32_t HALF_OVERFLOW_MODE_CTRL = 48;
 constexpr int32_t ALIGNBLOCK = 32;
 
-constexpr MicroAPI::CastTrait CASTB4TOB2 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::NO_SAT,
-                                            MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
-constexpr MicroAPI::CastTrait CASTB2TOB4 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
-                                            MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-constexpr MicroAPI::CastTrait CASTB4TOB8 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
-                                            MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+constexpr Reg::CastTrait CASTB4TOB2 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING,
+                                       RoundMode::CAST_RINT};
+constexpr Reg::CastTrait CASTB2TOB4 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
+                                       RoundMode::UNKNOWN};
+constexpr Reg::CastTrait CASTB4TOB8 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
+                                       RoundMode::UNKNOWN};
 
 template <typename T>
 class AdaptivePool3dBigKernel {
@@ -63,7 +64,6 @@ public:
     __aicore__ inline void CopyIn(int64_t offset, int64_t blockLen, int64_t blockCount, int64_t loopCount,
                                   T padValue = static_cast<T>(0));
     __aicore__ inline void CalcWindowSize(int64_t curIdx);
-    __aicore__ inline void CopyOut(int64_t copyCount, int64_t offset);
     __aicore__ inline void CalcBatchWindowSize(int64_t startOutIdx, int64_t endOutIdx);
     template <typename U>
     __aicore__ inline U GetDtypeMinValue();
@@ -151,21 +151,6 @@ __aicore__ inline void AdaptivePool3dBigKernel<T>::CopyIn(int64_t offset, int64_
 
     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
     inputQue_.EnQue(xLocal);
-}
-
-template <typename T>
-__aicore__ inline void AdaptivePool3dBigKernel<T>::CopyOut(int64_t copyCount, int64_t offset)
-{
-    event_t eventIdVtoMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-    SetFlag<HardEvent::V_MTE3>(eventIdVtoMTE3);
-    WaitFlag<HardEvent::V_MTE3>(eventIdVtoMTE3);
-    LocalTensor<T> outputLocal = outputUB_.Get<T>();
-    DataCopyExtParams extParams;
-    extParams.blockCount = DIGHT1;
-    extParams.blockLen = copyCount * sizeof(T);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPad(yGm_[offset], outputLocal, extParams);
 }
 
 template <typename T>
