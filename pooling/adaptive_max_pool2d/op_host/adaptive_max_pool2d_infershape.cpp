@@ -41,6 +41,7 @@ constexpr const char* kOpName = "AdaptiveMaxPool2d";
 namespace ops {
 static ge::graphStatus InferShape4AdaptiveMaxPool2d(gert::InferShapeContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "runtime2.0 AdaptiveMaxPool2d infershape running");
     if (context == nullptr) {
         return ge::GRAPH_FAILED;
     }
@@ -96,6 +97,7 @@ static ge::graphStatus InferShape4AdaptiveMaxPool2d(gert::InferShapeContext* con
 
 static ge::graphStatus InferDtype4AdaptiveMaxPool2d(gert::InferDataTypeContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "AdaptiveMaxPool2dInferDtype enter");
     if (context == nullptr) {
         return ge::GRAPH_FAILED;
     }
@@ -109,6 +111,7 @@ static ge::graphStatus InferDtype4AdaptiveMaxPool2d(gert::InferDataTypeContext* 
                         (platform_info.str_info.short_soc_version == "Ascend950");
     if (!is_ascend950) {
         context->SetOutputDataType(INDEX_OUT_ARGMAX, ge::DT_INT64);
+        OP_LOGD(context->GetNodeName(), "AdaptiveMaxPool2dInferDtype end");
         return ge::GRAPH_SUCCESS;
     }
 
@@ -119,6 +122,7 @@ static ge::graphStatus InferDtype4AdaptiveMaxPool2d(gert::InferDataTypeContext* 
     OP_CHECK_NULL_WITH_CONTEXT(context, argmax_dtype);
     ge::DataType out1_dtype = (*argmax_dtype == INT32_DTYPE) ? ge::DT_INT32 : ge::DT_INT64;
     context->SetOutputDataType(INDEX_OUT_ARGMAX, out1_dtype);
+    OP_LOGD(context->GetNodeName(), "AdaptiveMaxPool2dInferDtype end");
     return ge::GRAPH_SUCCESS;
 }
 
