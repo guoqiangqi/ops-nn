@@ -75,9 +75,12 @@ public:
             inputLocal.SetValue(kIndex, updatesLocal.GetValue(k));
             return;
         }
-        int hitCount = countLocal.GetValue(kIndex);
-        countLocal.SetValue(kIndex, hitCount + 1);
-        bool useUpdateOnly = includeSelf == 0 && hitCount == 0;
+        bool useUpdateOnly = false;
+        if (NeedHitCount()) {
+            int hitCount = countLocal.GetValue(kIndex);
+            countLocal.SetValue(kIndex, hitCount + 1);
+            useUpdateOnly = includeSelf == 0 && hitCount == 0;
+        }
         if constexpr (IsCastFloatType()) {
             if (IsCastFloat()) {
                 float inputValue = inputTemp.GetValue(kIndex);
@@ -402,8 +405,18 @@ private:
 
     __aicore__ inline bool NeedHitCount() const
     {
-        return mode >= ScatterElementsV2NS::SCATTER_MODE_REDUCTION_BEGIN &&
-               mode <= ScatterElementsV2NS::SCATTER_MODE_REDUCTION_END;
+        bool isReduceMode = mode >= ScatterElementsV2NS::SCATTER_MODE_REDUCTION_BEGIN &&
+                            mode <= ScatterElementsV2NS::SCATTER_MODE_REDUCTION_END;
+        if (!isReduceMode) {
+            return false;
+        }
+        // Hit count is only required for include_self=false first-hit semantics and mean
+        // division. fp16/bf16 reduce modes additionally need this path for fp32 accumulation
+        // before casting back. Other reductions with include_self=true can combine directly
+        // over the already-loaded self value, so skip the per-chunk count bookkeeping that
+        // dominated wide-row performance.
+        return includeSelf == 0 || mode == ScatterElementsV2NS::SCATTER_MODE_MEAN ||
+               IsCastFloatType();
     }
 
     __aicore__ inline bool IsCastFloat() const { return IsCastFloatType() && NeedHitCount(); }
