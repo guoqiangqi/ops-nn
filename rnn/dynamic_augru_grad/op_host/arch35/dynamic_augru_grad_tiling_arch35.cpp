@@ -323,8 +323,18 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
                              (hTile >= hSize);
     // db归约内联：UB余量（扣15个向量缓冲与dw_att行累加）装得下两个[3HPad]fp32
     // 累加器时启用；大H放不下则kernel退回收尾全量重读路径
+    // db内联累加器UB占用须显式扣除全部辅助缓冲（AUX_BUF_BYTES=rowAcc/rowSum/
+    // rowAccHalf/reduceTmp共21504B）+fp16 staging双队列(2*ubLength*2B)。原条件
+    // 只扣15个向量缓冲，在UB=256KB档H∈(4160,5104)区间会高估可用余量~24KB导致
+    // InitBuffer越界（现有点位恰在区间外，属未触发的鲁棒性缺陷）。收紧后ON/OFF
+    // 边界从hPad≈5112前移到≈4260（fp16≈3920），现有302例无一翻转（hPad点位
+    // 4096之后直接是6144，均为OFF侧不变）
     int64_t dbInlineBytes = 2 * GATE_NUM * hPad * FP32_BYTES;
-    int64_t dbRemainBytes = ubBudget - NUM_VEC_BUFFERS * ubLength * FP32_BYTES - bTile * (FP32_BYTES + 2);
+    int64_t dbRemainBytes = ubBudget - NUM_VEC_BUFFERS * ubLength * FP32_BYTES - bTile * (FP32_BYTES + 2) -
+                            AUX_BUF_BYTES;
+    if (dataType == ge::DT_FLOAT16) {
+        dbRemainBytes -= 2 * ubLength * static_cast<int64_t>(sizeof(uint16_t));
+    }
     tiling->enableDbInline = (dbRemainBytes >= dbInlineBytes) ? 1 : 0;
 
     // bias归约切分：对[TS, 3H]沿TS求和得[3H]，按列切核
