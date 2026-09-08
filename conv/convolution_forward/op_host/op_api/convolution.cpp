@@ -1260,6 +1260,7 @@ bool CheckTransposeN2HEnable(const aclTensor* input, const aclTensor* weight, ac
     if (!CheckN2HTransposeNativeAttrAvailable(input, weight)) {
         return false;
     }
+    // check dtype
     if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510 ||
         !CheckN2HTransposeDtypeAvailable(input, weight)) {
         return false;
