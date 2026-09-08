@@ -4,7 +4,7 @@
 
 该融合将QuantBatchMatmulV3算子x1和/或x2输入前的Transpose/TransposeD节点旁路，并对相应的transpose_x1/transpose_x2属性取反，将显式转置合入矩阵乘计算。属性原值为false时改为true，原值为true时改为false。
 
-以下各图均将x1、x2及两路scale分别画出。为便于区分，图中x1_scale表示算子输入pertoken_scale（IR索引5），x2_scale表示算子输入scale（IR索引2），并非新增的算子参数。t1、t2分别表示融合前的transpose_x1、transpose_x2属性值，!表示取反。bias和offset不参与该融合，图中省略。
+以下各图均将x1、x2及两路scale分别画出。为便于区分，图中x1_scale表示算子输入pertoken_scale（IR索引5），x2_scale表示算子输入scale（IR索引2），并非新增的算子参数。t1、t2分别表示融合前的transpose_x1、transpose_x2属性值，!表示取反。图中的源张量在融合前后为同一张量；各图均以满足使用约束为前提，仅展示相关数据支路，省略bias、offset、Transpose的perm输入和Reshape的shape输入。
 
 ### 仅融合x1侧转置
 
@@ -42,7 +42,7 @@ x1、x2输入前为Transpose/TransposeD，两路scale输入前为等价转置的
 
 ![四路输入的转置分别融合并各自保留Bitcast](../../../docs/zh/figures/quant_bmm_v3_transpose_fusion_6.png)
 
-各路输入不要求同时存在Bitcast，可以分别为直接输入或Bitcast输入。scale在Bitcast之前为满足条件的Reshape时，也按照对应的scale识别条件处理。平台的Bitcast限制见使用约束。
+各路输入不要求同时存在Bitcast，可以分别为直接输入或Bitcast输入。识别到Bitcast模式后，各路最多向前越过一个Bitcast查找候选节点；scale在Bitcast之前为满足条件的Reshape时，也按照对应的scale识别条件处理。平台限制和动态Reshape的适用边界见使用约束。
 
 ### 动态scale的Reshape融合
 
@@ -61,19 +61,20 @@ x1或x2存在未知维度时，按动态场景处理。以x2侧为例，融合�
 - 支持动态shape；x1或x2的shape存在未知维度时，按动态场景处理。
 - 数据转置应表达矩阵最后两维的交换，scale转换应与该路量化布局对应。当前实现按节点类型识别Transpose/TransposeD，没有额外校验perm，不能据此认为任意维度置换均可等价融合。
 - pertoken_scale是可选输入，未连接时不处理该路scale。
-- 平台的Intrinsic_mmad支持s8s4时，不执行包含Bitcast的转置融合。
+- 平台的Intrinsic_mmad支持s8s4，且四路输入中识别到Bitcast前接Transpose/TransposeD或符合识别条件的scale Reshape时，跳过整个QuantBatchMatmulV3节点的本次融合。仅存在与这些模式无关的Bitcast不会触发该限制。
+- 当前实现先识别Bitcast模式，再更新当前QuantBatchMatmulV3的动态标志。因此，仅scale支路为动态Reshape接Bitcast、且没有其他支路触发Bitcast模式识别时，不能保证该Reshape被融合；图中的动态Reshape示例不包含Bitcast。
 
 ### scale的Reshape要求
 
-scale输入前的Reshape按以下条件识别。
+scale输入前的Reshape按以下条件识别。静态场景还要求能够读取Reshape的输入、输出描述，以及对应QuantBatchMatmulV3输入shape至少为2维。
 
 | 场景 | 识别条件 |
 | ---- | ---- |
-| 静态普通scale | 对应QuantBatchMatmulV3输入shape至少为2维，且最后两维至少一维为1 |
-| 静态MX scale | 数据类型为FLOAT8_E8M0，Reshape输入、输出均为3维，前两维互换且其中至少一维为1，例如(1, N, 2)变为(N, 1, 2) |
+| 静态通用条件 | 对应QuantBatchMatmulV3输入shape的最后两维至少一维为1，此判断不限制scale的数据类型 |
+| 静态MX附加条件 | 数据类型为FLOAT8_E8M0，Reshape输入、输出均为3维，前两维互换且其中至少一维为1，例如(1, N, 2)变为(N, 1, 2) |
 | 动态shape | 实现将对应scale输入前的Reshape作为候选，不执行上述静态shape条件检查 |
 
-上述条件是当前实现的识别逻辑，输入图仍需保证Reshape与量化scale的转置语义一致。该规则不单独匹配或删除Shape、Gather、Pack等动态shape计算链。
+静态场景满足通用条件或MX附加条件之一即可；MX附加条件未命中时仍会检查通用条件。图中MX示例的末维2来自量化布局，当前Reshape识别分支本身不额外校验末维为2。上述条件是候选识别逻辑，输入图仍需保证Reshape与量化scale的转置语义一致。该规则不单独匹配或删除Shape、Gather、Pack等动态shape计算链。
 
 ### 维度与平台限制
 
@@ -84,7 +85,7 @@ scale输入前的Reshape按以下条件识别。
 | x1 | outer ≤ 65535；平台的Intrinsic_data_move_l12bt支持bf16 |
 | x2 | outer ≤ 65535；平台的Intrinsic_data_move_l12bt支持bf16；x2格式为FRACTAL_NZ |
 
-同一实现还注册QuantBatchMatmulV3TransposeLimitFusionPass，作为维度受限场景下不可关闭的补充规则。平台不支持上述l12bt bf16能力，且某一路满足0 < outer ≤ 65535、inner > 65535时，该补充规则处理该路转置。平台支持该能力时，补充规则不进行融合。它与本节的普通规则使用相同的数据类型、转置及scale检查。
+同一实现还注册QuantBatchMatmulV3TransposeLimitFusionPass，作为维度受限场景的补充规则。平台不支持上述l12bt bf16能力，且某一路满足0 < outer ≤ 65535、inner > 65535时，该补充规则处理该路转置。平台支持该能力时，补充规则不进行融合。它与本节的普通规则使用相同的数据类型、转置及scale检查。
 
 ### 版本要求
 

@@ -6,7 +6,7 @@
 
 ![QuantBatchMatmulV4转换为QuantBatchMatmulV3](../../../docs/zh/figures/quant_bmm_v4_to_v3_fusion.png)
 
-图中展示参与映射的输入，可选输入未连接时保持缺省。输入映射如下，索引为算子IR定义中的索引。
+图中展示参与映射的输入，V3的可选输入未连接时保持缺省。x2_scale虽然在V4中为可选输入，但映射到V3的必选输入scale，因此可转换的输入图需要提供合法的x2_scale。输入映射如下，索引为算子IR定义中的索引。
 
 | QuantBatchMatmulV4输入 | V4索引 | QuantBatchMatmulV3输入 | V3索引 |
 | ---- | ---- | ---- | ---- |
@@ -17,7 +17,7 @@
 | x2_scale | 4 | scale | 2 |
 | x2_offset | 7 | offset | 3 |
 
-转换时保留各映射输入的TensorDesc以及输出y的TensorDesc，属性处理如下。
+转换时保留各映射输入的TensorDesc以及输出y的TensorDesc，不插入Cast或其他数据转换节点；映射输入的数据类型必须同时满足V3对应端口的要求。属性处理如下。
 
 | 属性 | 转换规则 |
 | ---- | ---- |
@@ -31,7 +31,7 @@ V4特有的compute_type属性不传递给V3。
 ## 使用约束
 
 - 该规则在kCompatibleInherited阶段执行，匹配QuantBatchMatmulV4节点。
-- 实现为不同可选输入数量构造9种pattern；替换图只创建能够读取到输入描述的映射输入。
+- 实现构造9种pattern，依次将V4从IR索引2开始的0至8个可选输入置空；不能据此推断覆盖任意可选输入组合。替换图只创建能够读取到输入描述的映射输入。
 - x1、x2的输入描述及y的输出描述必须能够读取，否则不触发融合。
 - 输入图应属于QuantBatchMatmulV3能够承接的量化场景，并满足其数据类型、shape和格式约束，参见[QuantBatchMatmulV3算子说明](../../quant_batch_matmul_v3/README.md)。
 - V4的y_scale、x1_offset、y_offset和x2_table不在输入映射表中，当前替换逻辑不迁移这些输入，也没有对它们统一进行缺省检查。因此不能将本规则理解为任意V4输入组合都可以等价转换为V3。
