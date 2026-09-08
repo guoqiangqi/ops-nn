@@ -20,7 +20,7 @@ namespace {
 constexpr size_t FIRST_DIM = 0;
 constexpr size_t SECOND_DIM = 1;
 constexpr size_t SHAPE_SIZE = 2UL;
-constexpr int64_t UNKNOWN_DIM_NUM = -2;
+constexpr int64_t UNKNOWN_DIM_NUM = -2 ;
 const char* NODE_NAME = "DualLevelQuantBatchMatmul";
 
 bool CheckIsUnknownDimNum(const gert::Shape& shape)
