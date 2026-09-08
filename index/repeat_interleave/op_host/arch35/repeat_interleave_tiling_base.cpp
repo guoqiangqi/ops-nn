@@ -181,11 +181,6 @@ uint64_t RepeatInterleaveBaseTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus RepeatInterleaveBaseTiling::GetWorkspaceSize()
 {
-    auto sysWorkspace = SYS_WORKSPACE_SIZE;
-    sysWorkspace += totalCoreNum_ * CACHELINE_SIZE;
-    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = sysWorkspace;
     return ge::GRAPH_SUCCESS;
 }
 

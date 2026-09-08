@@ -18,8 +18,11 @@
 namespace optiling {
 static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t ALIGN_COUNT = 32;
-static constexpr int64_t MIN_CP_THRESHOLD = 128;
+// static constexpr int64_t MIN_CP_THRESHOLD = 128;
+static constexpr int64_t MIN_CP_THRESHOLD = 2048;
 static constexpr int64_t MIN_SHAPE_THRESHOLD = 64;
+static constexpr int64_t MIN_SUM_REPEATS = 256;
+static constexpr int64_t SIMT_CP_THRESHOLD = 128;
 static constexpr int64_t BATCH_TILING_REPEAT_SCALAR = 101;
 static constexpr int64_t BATCH_TILING_REPEAT_TENSOR = 102;
 static constexpr int64_t BATCH_TILING_SPLIT_REPEATS_SHAPE_INT32 = 201;
@@ -27,6 +30,9 @@ static constexpr int64_t BATCH_TILING_SPLIT_REPEATS_SHAPE_INT64 = 202;
 static constexpr int64_t MIN_TOTAL_REPEATS_SUM = 1024;
 static constexpr int64_t REDUCE_SUM_BUFFER = 32;
 static constexpr int64_t INT32_MAX_LIM = 2147483647;
+constexpr int32_t DCACHE_SIZE = 128 * 1024;
+const static uint32_t SIMT_BASE_KEY = 1000U;
+const static uint32_t SIMT_ADDR_KEY = 100U;
 
 template <typename T1, typename T2>
 inline T1 CeilDiv(T1 a, T2 b)
@@ -118,8 +124,100 @@ void RepeatInterleaveTilingKernelNorm::UseInt64()
     }
     return;
 }
+
+bool RepeatInterleaveTilingKernelNorm::needCumSum() {
+    // repeats为scalar返回false
+    if (repeatShape_.GetDimNum() == 0 || repeatShape_.GetDim(0) == 1) {
+        return false;
+    }
+
+    MergDim();
+
+    int64_t batchNum = mergedDim_[0];
+    eachCoreBatchCount_ = CeilDiv(batchNum, totalCoreNum_);
+    usedCoreNum_ = CeilDiv(batchNum, eachCoreBatchCount_);
+    usedCoreNumBefore_ = usedCoreNum_; // batchCoreNum
+    tailCoreBatchCount_ = batchNum - eachCoreBatchCount_ * (usedCoreNum_ - 1);
+    totalRepeatSum_ = yShape_.GetDim(axis_);
+    // 核数不满一半，继续切分CP轴
+    int64_t cpAxis = 2;
+    if ((usedCoreNum_ < totalCoreNum_ / DOUBLE) &&
+        (mergedDim_[cpAxis] * ge::GetSizeByDataType(inputDtype_) > MIN_CP_THRESHOLD)) {
+        SplitCP();
+    }
+    // CP轴切分后，核数还是不满，则切分sum repeats
+    if ((usedCoreNum_ < totalCoreNum_ / DOUBLE) && (totalRepeatSum_ > MIN_SUM_REPEATS)) {
+        // SplitRepeatsShape();
+        return true;
+    }
+    return false;
+}
+
+void RepeatInterleaveTilingKernelNorm::CalcSimtAddr() {
+    uint64_t yShapeNum = 1;
+    for (int i = 0; i < yShape_.GetDimNum(); i++) {
+        yShapeNum *= yShape_.GetDim(i);
+    }
+    uint64_t xShapeNum = 1;
+    for (int i = 0; i < inputShape_.GetDimNum(); i++) {
+        xShapeNum *= inputShape_.GetDim(i);
+    }
+
+    // simt地址偏移用int64
+    if (xShapeNum > INT32_MAX_LIM || yShapeNum > INT32_MAX_LIM) {
+        isUseInt64_ = 1;
+    }
+}
+
+ge::graphStatus RepeatInterleaveTilingKernelNorm::CumSumTiling() {
+    isCumSum_ = true;
+    if (repeatDtype_ == ge::DT_INT32 && totalRepeatSum_ > INT32_MAX_LIM) {
+        isCumSumCast_ = true;
+    }
+
+    // 尾轴小于128B用simt
+    int64_t cpAxis = 2;
+    if (mergedDim_[cpAxis] * ge::GetSizeByDataType(inputDtype_) < SIMT_CP_THRESHOLD) {
+        isSimt_ = true;
+        CalcSimtAddr();
+    }
+
+    int64_t repeatsShape = repeatShape_.GetDim(0);
+    cumSumNormalCoreRepeatsCount_ = CeilDiv(repeatsShape, totalCoreNum_);
+    cumSumCoreNum_ = CeilDiv(repeatsShape, cumSumNormalCoreRepeatsCount_);
+    cumSumTailCoreRepeatsCount_ = repeatsShape - cumSumNormalCoreRepeatsCount_ * (cumSumCoreNum_ - 1);
+    
+    ubSize_ -= DCACHE_SIZE;
+
+    auto ubBlock = Ops::Base::GetUbBlockSize(context_);
+    if (isCumSumCast_) {
+        ubFactor_ = (ubSize_ - DOUBLE * ubBlock - ubBlock - ubBlock) / (DOUBLE * ge::GetSizeByDataType(repeatDtype_) + sizeof(int64_t) + sizeof(int64_t));
+    } else {
+        ubFactor_ = (ubSize_ - DOUBLE * ubBlock - ubBlock) / ((DOUBLE + 1) * ge::GetSizeByDataType(repeatDtype_));
+    }
+    cumSumNormalCoreLoops_ = CeilDiv(cumSumNormalCoreRepeatsCount_, ubFactor_);
+    cumSumNormalUbFactors_ = CeilDiv(cumSumNormalCoreRepeatsCount_, cumSumNormalCoreLoops_);
+    cumSumNormalCoreTailUbFactors_ = cumSumNormalCoreRepeatsCount_ - cumSumNormalUbFactors_ * (cumSumNormalCoreLoops_ - 1);
+
+    cumSumTailCoreLoops_ = CeilDiv(cumSumTailCoreRepeatsCount_, cumSumNormalUbFactors_);
+    cumSumTailCoreTailUbFactors_ = cumSumTailCoreRepeatsCount_ - cumSumNormalUbFactors_ * (cumSumTailCoreLoops_ - 1);
+
+
+    // 剩余分不满的核按 totalRepeatSum_ 分核
+    int64_t ratio = totalCoreNum_ / usedCoreNum_;
+    normalRepeatsCount_ = CeilDiv(totalRepeatSum_, ratio);
+    repeatsSlice_ = CeilDiv(totalRepeatSum_, normalRepeatsCount_); // repeatsCoreNum
+    usedCoreNum_ = usedCoreNum_ * repeatsSlice_;
+    tailRepeatsCount_ = totalRepeatSum_ - normalRepeatsCount_ * (repeatsSlice_ - 1);
+
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus RepeatInterleaveTilingKernelNorm::DoOpTiling()
 {
+    if (needCumSum()) {
+        return CumSumTiling();
+    }
     MergDim();
     UseInt64();
     GetUbFactor();
@@ -128,6 +226,17 @@ ge::graphStatus RepeatInterleaveTilingKernelNorm::DoOpTiling()
 
 uint64_t RepeatInterleaveTilingKernelNorm::GetTilingKey() const
 {
+    if (isCumSum_) {
+        uint64_t tilingKey = 3000UL;
+        if (isSimt_) {
+            tilingKey += SIMT_BASE_KEY;
+            if (isUseInt64_ == 1) {
+                tilingKey += SIMT_ADDR_KEY;
+            }
+        }
+        tilingKey += isCumSumCast_ ? 1 : 0;
+        return tilingKey;
+    }
     if (isSplitShape_ && isUseInt64_ == 0) {
         return BATCH_TILING_SPLIT_REPEATS_SHAPE_INT32;
     } else if (isSplitShape_) {
@@ -139,8 +248,39 @@ uint64_t RepeatInterleaveTilingKernelNorm::GetTilingKey() const
     return BATCH_TILING_REPEAT_TENSOR;
 }
 
+void RepeatInterleaveTilingKernelNorm::setCumSumTilingData() {
+    cumSumTilingData_.set_cumSumCoreNum(cumSumCoreNum_);
+    cumSumTilingData_.set_cumSumNormalCoreRepeatsCount(cumSumNormalCoreRepeatsCount_);
+    cumSumTilingData_.set_cumSumTailCoreRepeatsCount(cumSumTailCoreRepeatsCount_);
+    cumSumTilingData_.set_cumSumNormalCoreLoops(cumSumNormalCoreLoops_);
+    cumSumTilingData_.set_cumSumTailCoreLoops(cumSumTailCoreLoops_);
+    cumSumTilingData_.set_cumSumNormalUbFactors(cumSumNormalUbFactors_);
+    cumSumTilingData_.set_cumSumNormalCoreTailUbFactors(cumSumNormalCoreTailUbFactors_);
+    cumSumTilingData_.set_cumSumTailCoreTailUbFactors(cumSumTailCoreTailUbFactors_);
+
+    cumSumTilingData_.set_usedCoreNum(usedCoreNum_);
+    cumSumTilingData_.set_batchCoreNum(usedCoreNumBefore_);
+    cumSumTilingData_.set_cpCoreNum(cpSlice_);
+    cumSumTilingData_.set_repeatsCoreNum(repeatsSlice_);
+    cumSumTilingData_.set_normalCoreOutputRepeats(normalRepeatsCount_);
+    cumSumTilingData_.set_tailCoreOutputRepeats(tailRepeatsCount_);
+    cumSumTilingData_.set_mergedDims(mergedDim_);
+
+    cumSumTilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(),
+                                   context_->GetRawTilingData()->GetCapacity());
+    context_->GetRawTilingData()->SetDataSize(cumSumTilingData_.GetDataSize());
+}
+
 ge::graphStatus RepeatInterleaveTilingKernelNorm::PostTiling()
 {
+    if (isCumSum_) {
+        int64_t coreNum = std::max(usedCoreNum_, cumSumCoreNum_);
+        context_->SetBlockDim(coreNum);
+        context_->SetScheduleMode(1);
+        context_->SetLocalMemorySize(ubSize_);
+        setCumSumTilingData();
+        return ge::GRAPH_SUCCESS;
+    }
     context_->SetBlockDim(usedCoreNum_);
     context_->SetScheduleMode(1);
     context_->SetLocalMemorySize(ubSize_);
@@ -202,4 +342,22 @@ void RepeatInterleaveTilingKernelNorm::DumpTilingInfo()
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
     return;
 }
+
+ge::graphStatus RepeatInterleaveTilingKernelNorm::GetWorkspaceSize()
+{
+    auto sysWorkspace = SYS_WORKSPACE_SIZE;
+    if (isCumSum_) {
+        int64_t repeatsShape = repeatShape_.GetDim(0);
+        int64_t cumSumDataTypeSize = isCumSumCast_ ? static_cast<int64_t>(sizeof(int64_t)) :
+                                              static_cast<int64_t>(ge::GetSizeByDataType(repeatDtype_));
+        sysWorkspace += repeatsShape * cumSumDataTypeSize;
+    } else {
+        sysWorkspace += totalCoreNum_ * CACHELINE_SIZE;
+    }
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    currentWorkspace[0] = sysWorkspace;
+    return ge::GRAPH_SUCCESS;
+}
+
 } // namespace optiling
