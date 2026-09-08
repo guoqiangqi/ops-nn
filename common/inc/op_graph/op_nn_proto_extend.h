@@ -510,22 +510,22 @@ REG_OP(AdaptiveMaxPool2d)
 
 /**
  *@brief GroupNorm and Reul operator \n
-    *  calculating: x, gamma, beta \n
-    *  y = relu(gamma*((x - mean) / np.sqrt(variance + 0.001)) + beta)
-    * @par Inputs:
-    * Three inputs, including:
-    * @li x: A Tensor. Must be one of the following types: float16, float32.
-    * @li gamma: A Tensor. Must be one of the following types: float16, float32.
-    * @li beta: A Tensor. Must be one of the following types: float16, float32 . \n
-    * @par Attributes:
-    * @li num_groups: A require attribute, the type is int32.
-    * @li eps: A optional attribute, the type is float32. Defaults to 0.00001. \n
-    * @par Outputs:
-    * One outputs, including:
-    * @li y: A Tensor. Must be one of the following types: float16, float32.
-    * @par Restrictions:
-    * Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use/
-    */
+ *  calculating: x, gamma, beta \n
+ *  y = relu(gamma*((x - mean) / np.sqrt(variance + 0.001)) + beta)
+ * @par Inputs:
+ * Three inputs, including:
+ * @li x: A Tensor. Must be one of the following types: float16, float32.
+ * @li gamma: A Tensor. Must be one of the following types: float16, float32.
+ * @li beta: A Tensor. Must be one of the following types: float16, float32 . \n
+ * @par Attributes:
+ * @li num_groups: A require attribute, the type is int32.
+ * @li eps: A optional attribute, the type is float32. Defaults to 0.00001. \n
+ * @par Outputs:
+ * One outputs, including:
+ * @li y: A Tensor. Must be one of the following types: float16, float32.
+ * @par Restrictions:
+ * Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use/
+ */
 #ifndef OPS_PROTO_DEF_GROUPNORMRELU
 #define OPS_PROTO_DEF_GROUPNORMRELU
         REG_OP(GroupNormRelu)
