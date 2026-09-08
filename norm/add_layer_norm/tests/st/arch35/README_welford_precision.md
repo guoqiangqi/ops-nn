@@ -3,8 +3,8 @@
 `ttk_welford_precision.csv` covers the extreme constant input reported in
 PR #8736, positive and negative constants, random inputs, mixed FP32/BF16,
 FP16, BF16, and the shared InplaceAddLayerNorm implementation.
-The aligned negative extreme also checks reciprocal-rounding compensation
-after the power-of-two reduction. Mixed-input and inplace random cases use
+The aligned negative extreme records a known remaining precision failure
+with the BatchNormV3-style scaling alone. Mixed-input and inplace random cases use
 positive addends in [0.1, 1] to isolate normalization from cancellation in
 the optional addition output; the FP64 reference and precision thresholds
 remain unchanged.
