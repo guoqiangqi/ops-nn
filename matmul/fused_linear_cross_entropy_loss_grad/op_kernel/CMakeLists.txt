@@ -16,7 +16,7 @@ add_kernel_sources(
 
 add_kernel_sources(
     KERNEL_SRC fused_linear_cross_entropy_loss_grad.cpp
-    COMPUTE_UNITS ascend950 ascend350
+    COMPUTE_UNITS ascend950
     SIMPLIFIED_KEY None
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true" "-DDEBUG_DUMP"
