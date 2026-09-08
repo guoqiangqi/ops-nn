@@ -43,9 +43,13 @@
 #include "sync_helper.h"
 #include "single_layer_lstm_layout.h"
 
-namespace proj {
+/* 命名空间一律带 sll (SingleLayerLstm) 前缀。这些头是算子内部的, 但 ch / fwd / sh /
+ * proj / vh 这种名字在顶层是抢地盘的 -- 同名的 fwd::Layout 在另一个 RNN 算子里也存在过,
+ * 两者一旦被同一次编译收进来就是重定义。同族的 SingleLayerLstmGrad 用 lgrad / lgradtiling,
+ * 这里照同一个办法。 */
+namespace sllproj {
 
-/* On-chip layout for one projection chunk. Same discipline as fwd::Layout: both cores build it from
+/* On-chip layout for one projection chunk. Same discipline as sllfwd::Layout: both cores build it from
  * the same scalars, which is how they agree on every address without exchanging any. */
 struct Layout {
     uint32_t mBlk, tChunk, kChunk, inSize, hid, batch, steps;
@@ -60,23 +64,23 @@ struct Layout {
                              uint32_t tIn)
         : mBlk(mBlkIn), tChunk(tcIn), kChunk(kcIn), inSize(iIn), hid(hIn), batch(bIn), steps(tIn), m(tcIn * mBlkIn)
     {
-        const uint32_t c0 = fwd::C0F;
-        a1Elems = ch::CeilDiv(inSize, c0) * ch::CeilAlign(m, ch::CUBE_BLOCK) * c0;  // [m, I]
-        bElems = ch::CeilDiv(hid, c0) * ch::CeilAlign(kChunk, ch::CUBE_BLOCK) * c0; // [kChunk, H]
-        cElems = ch::CeilAlign(m, ch::CUBE_BLOCK) * ch::CeilAlign(hid, ch::CUBE_BLOCK);
-        rowsMax = ch::DrainRowsMax(m, fwd::SPLIT);
+        const uint32_t c0 = sllfwd::C0F;
+        a1Elems = sllch::CeilDiv(inSize, c0) * sllch::CeilAlign(m, sllch::CUBE_BLOCK) * c0;  // [m, I]
+        bElems = sllch::CeilDiv(hid, c0) * sllch::CeilAlign(kChunk, sllch::CUBE_BLOCK) * c0; // [kChunk, H]
+        cElems = sllch::CeilAlign(m, sllch::CUBE_BLOCK) * sllch::CeilAlign(hid, sllch::CUBE_BLOCK);
+        rowsMax = sllch::DrainRowsMax(m, sllfwd::SPLIT);
         plane = rowsMax * hid;
 
-        ch::Bump l1;
+        sllch::Bump l1;
         l1.TakeT<float>(a1Elems); // A tile at offset 0
         bOff = l1.TakeT<float>(bElems);
-        biasL1Off = l1.TakeT<float>(ch::BtElems(hid));
+        biasL1Off = l1.TakeT<float>(sllch::BtElems(hid));
         l1Bytes = l1.cur;
 
-        ch::Bump bt;
-        btOff = bt.TakeT<float>(ch::BtElems(hid));
+        sllch::Bump bt;
+        btOff = bt.TakeT<float>(sllch::BtElems(hid));
 
-        ch::Bump ub;
+        sllch::Bump ub;
         cubOff = ub.TakeT<float>(plane);
         ubBytes = ub.cur;
     }
@@ -89,16 +93,16 @@ __aicore__ inline void CubeProject(AscendC::GlobalTensor<float> xGM, AscendC::Gl
 {
     AscendC::LocalTensor<float> a1(AscendC::TPosition::A1, 0, L.a1Elems);
     AscendC::LocalTensor<float> b1(AscendC::TPosition::B1, L.bOff, L.bElems);
-    AscendC::LocalTensor<float> bl1(AscendC::TPosition::B1, L.biasL1Off, ch::BtElems(L.hid));
+    AscendC::LocalTensor<float> bl1(AscendC::TPosition::B1, L.biasL1Off, sllch::BtElems(L.hid));
     AscendC::LocalTensor<float> a2(AscendC::TPosition::A2, 0, L.a1Elems);
     AscendC::LocalTensor<float> b2(AscendC::TPosition::B2, 0, L.bElems);
     AscendC::LocalTensor<float> c(AscendC::TPosition::CO1, 0, L.cElems);
-    AscendC::LocalTensor<float> bt(AscendC::TPosition::C2, L.btOff, ch::BtElems(L.hid));
+    AscendC::LocalTensor<float> bt(AscendC::TPosition::C2, L.btOff, sllch::BtElems(L.hid));
     AscendC::LocalTensor<float> cub(AscendC::TPosition::VECOUT, L.cubOff, L.plane);
 
-    const uint32_t nChunk = ch::CeilDiv(L.steps, L.tChunk);
+    const uint32_t nChunk = sllch::CeilDiv(L.steps, L.tChunk);
     const uint32_t kBlocks = L.inSize / L.kChunk;
-    const uint32_t gw = fwd::GATES * L.hid; // row stride of w, in elements
+    const uint32_t gw = sllfwd::GATES * L.hid; // row stride of w, in elements
 
     for (uint32_t ci = 0; ci < nChunk; ++ci) {
         const uint32_t t0 = ci * L.tChunk;
@@ -109,17 +113,17 @@ __aicore__ inline void CubeProject(AscendC::GlobalTensor<float> xGM, AscendC::Gl
          * NZ row offset r*tChunk. Consecutive timesteps of one row are B*I apart in x. */
         for (uint32_t r = 0; r < L.mBlk; ++r) {
             /* THE OFFSET IS IN ELEMENTS, AND ONE NZ ROW IS c0 OF THEM. Inside a C0 block, row i
-             * sits at i*c0 -- which is why ch::NzLayout::ColBlock multiplies by c0 as well. Writing
+             * sits at i*c0 -- which is why sllch::NzLayout::ColBlock multiplies by c0 as well. Writing
              * r*tChunk here (a ROW count used as an ELEMENT offset) overlaps every batch row onto
              * the first 1/c0 of its slot: it builds fine, runs fine, and the projection comes out
              * wrong by O(1). */
-            ch::CopyInNd2Nz<float>(a1[r * L.tChunk * fwd::C0F], xGM[(t0 * L.batch + blockBase + r) * L.inSize], tc,
+            sllch::CopyInNd2Nz<float>(a1[r * L.tChunk * sllfwd::C0F], xGM[(t0 * L.batch + blockBase + r) * L.inSize], tc,
                                    L.inSize, L.batch * L.inSize, L.m);
         }
-        sh::WaitMte2ToMte1();
+        sllsh::WaitMte2ToMte1();
 
-        for (uint32_t g = 0; g < fwd::GATES; ++g) {
-            /* EXACTLY L.hid ELEMENTS FROM GM, NOT ch::BtElems(L.hid). The bias-table burst is
+        for (uint32_t g = 0; g < sllfwd::GATES; ++g) {
+            /* EXACTLY L.hid ELEMENTS FROM GM, NOT sllch::BtElems(L.hid). The bias-table burst is
              * 64-byte granular, so the L1 tile and the BT slot are both allocated at BtElems(H) --
              * but the SOURCE is `b[4H]`, where gate g owns only H floats. Using the padded count as
              * the read length walks off the end of `b` for every gate whenever H*4 < 64, i.e. H < 16:
@@ -130,41 +134,41 @@ __aicore__ inline void CubeProject(AscendC::GlobalTensor<float> xGM, AscendC::Gl
              * oversight: Mmad's n is CeilAlign(H, 16) to match the L0C footprint, so the pad columns
              * are computed but the drain is given the REAL H and never reads them -- the same
              * arrangement as the M pad row that MmadM's floor of 2 produces. */
-            ch::CopyInFlat<float>(bl1, bGM[g * L.hid], L.hid);
-            sh::WaitMte2ToMte1();
-            ch::LoadBiasToBT(bt, bl1, L.hid);
+            sllch::CopyInFlat<float>(bl1, bGM[g * L.hid], L.hid);
+            sllsh::WaitMte2ToMte1();
+            sllch::LoadBiasToBT(bt, bl1, L.hid);
 
             for (uint32_t kb = 0; kb < kBlocks; ++kb) {
                 /* w rows [kb*kChunk, +kChunk), columns [g*H, +H). A row range of an [I+H, 4H]
                  * matrix -- contiguous rows, stride 4H. */
-                ch::CopyInNd2Nz<float>(b1, wGM[(kb * L.kChunk) * gw + g * L.hid], L.kChunk, L.hid, gw, L.kChunk);
-                sh::WaitMte2ToMte1();
+                sllch::CopyInNd2Nz<float>(b1, wGM[(kb * L.kChunk) * gw + g * L.hid], L.kChunk, L.hid, gw, L.kChunk);
+                sllsh::WaitMte2ToMte1();
                 /* L.m, not mNow: SplitA derives its srcStride from the `m` it is given, and that
                  * stride belongs to the PARENT L1 tile, which is always allocated for L.m rows.
                  * Handing it a smaller m makes it stride by the wrong amount and read the wrong
                  * rows -- silently. Mmad below is the one that gets the real extent. */
-                ch::SplitA<float>(a2, a1[ch::CeilAlign(L.m, ch::CUBE_BLOCK) * kb * L.kChunk], L.m, L.kChunk);
-                ch::SplitB<float>(b2, b1, L.kChunk, L.hid);
-                sh::WaitMte1ToM();
+                sllch::SplitA<float>(a2, a1[sllch::CeilAlign(L.m, sllch::CUBE_BLOCK) * kb * L.kChunk], L.m, L.kChunk);
+                sllch::SplitB<float>(b2, b1, L.kChunk, L.hid);
+                sllsh::WaitMte1ToM();
                 if (kb == 0) {
-                    ch::MmadBias(c, a2, b2, bt, mNow, L.hid, L.kChunk); // bias seeds L0C
+                    sllch::MmadBias(c, a2, b2, bt, mNow, L.hid, L.kChunk); // bias seeds L0C
                 } else {
-                    ch::MmadAccum(c, a2, b2, mNow, L.hid, L.kChunk);
+                    sllch::MmadAccum(c, a2, b2, mNow, L.hid, L.kChunk);
                 }
                 /* The next k block reuses L0A/L0B, so its MTE1 loads must not overtake this Mmad's
                  * reads. Without this the last block silently wins parts of the earlier ones. */
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
-            sh::WaitMToFix();
+            sllsh::WaitMToFix();
             /* Not before the FIRST drain of all: nothing has been handed to the AIVs yet, so there
              * is no round to wait for. Every later drain must wait, or it overwrites a UB tile the
              * AIVs are still reading -- the V2C round is a write-after-read barrier as much as a
              * data-ready signal. */
             if (!(ci == 0 && g == 0)) {
-                sh::CubeWaitVec();
+                sllsh::CubeWaitVec();
             }
-            ch::DrainToUB(cub, c, mNow, L.hid, fwd::SPLIT);
-            sh::CubeSignalVec();
+            sllch::DrainToUB(cub, c, mNow, L.hid, sllfwd::SPLIT);
+            sllsh::CubeSignalVec();
         }
     }
 }
@@ -174,17 +178,17 @@ __aicore__ inline void VectorProject(AscendC::GlobalTensor<float> igGM, uint32_t
 {
     AscendC::LocalTensor<float> cub(AscendC::TPosition::VECOUT, L.cubOff, L.plane);
 
-    const uint32_t nChunk = ch::CeilDiv(L.steps, L.tChunk);
-    const uint32_t gw = fwd::GATES * L.hid;
+    const uint32_t nChunk = sllch::CeilDiv(L.steps, L.tChunk);
+    const uint32_t gw = sllfwd::GATES * L.hid;
 
     for (uint32_t ci = 0; ci < nChunk; ++ci) {
         const uint32_t t0 = ci * L.tChunk;
         const uint32_t tc = (t0 + L.tChunk <= L.steps) ? L.tChunk : (L.steps - t0);
         const uint32_t mNow = tc * L.mBlk;
-        const ch::RowStripe stripe = ch::DrainStripe(mNow, fwd::SPLIT, AscendC::GetSubBlockIdx());
+        const sllch::RowStripe stripe = sllch::DrainStripe(mNow, sllfwd::SPLIT, AscendC::GetSubBlockIdx());
 
-        for (uint32_t g = 0; g < fwd::GATES; ++g) {
-            sh::VecWaitCube();
+        for (uint32_t g = 0; g < sllfwd::GATES; ++g) {
+            sllsh::VecWaitCube();
             AscendC::PipeBarrier<PIPE_ALL>();
             /* A subcore owning no rows still rides EVERY round: the V2C flag is a barrier and needs
              * both subcores, or the cube waits forever. */
@@ -198,8 +202,8 @@ __aicore__ inline void VectorProject(AscendC::GlobalTensor<float> igGM, uint32_t
                 AscendC::DataCopy(igGM[((t0 + t) * L.batch + blockBase + r) * gw + g * L.hid], cub[i * L.hid], L.hid);
             }
             AscendC::PipeBarrier<PIPE_ALL>();
-            if (!(ci == nChunk - 1 && g == fwd::GATES - 1)) {
-                sh::VecSignalCube();
+            if (!(ci == nChunk - 1 && g == sllfwd::GATES - 1)) {
+                sllsh::VecSignalCube();
             }
         }
     }
@@ -214,17 +218,17 @@ __aicore__ inline void VectorProject(AscendC::GlobalTensor<float> igGM, uint32_t
  * because phase A splits M by (r, t) while phase B splits by r, and at mBlk == 1 those differ. */
 __aicore__ inline void CubeBoundary()
 {
-    sh::CubeWaitVec();
-    sh::CubeSignalVec();
+    sllsh::CubeWaitVec();
+    sllsh::CubeSignalVec();
 }
 
 __aicore__ inline void VectorBoundary()
 {
-    sh::VecSignalCube();
-    sh::VecWaitCube();
+    sllsh::VecSignalCube();
+    sllsh::VecWaitCube();
     AscendC::PipeBarrier<PIPE_ALL>();
 }
 
-} // namespace proj
+} // namespace sllproj
 
 #endif // OPS_RNN_SINGLE_LAYER_LSTM_PROJ_IMPL_H

@@ -22,7 +22,11 @@
 #include "kernel_operator.h"
 #include "cube_helper.h" // NzLayout, RowStripe, CUBE_BLOCK, C0<T>()
 
-namespace vh {
+/* 命名空间一律带 sll (SingleLayerLstm) 前缀。这些头是算子内部的, 但 ch / fwd / sh /
+ * proj / vh 这种名字在顶层是抢地盘的 -- 同名的 fwd::Layout 在另一个 RNN 算子里也存在过,
+ * 两者一旦被同一次编译收进来就是重定义。同族的 SingleLayerLstmGrad 用 lgrad / lgradtiling,
+ * 这里照同一个办法。 */
+namespace sllvh {
 
 /* Elements of fp32 in one vector repeat. `Compare` / `Compares` / `CompareScalar` are the only level-2
  * vector APIs whose contract requires `count * sizeof(T)` to be a whole number of repeats
@@ -99,7 +103,7 @@ __aicore__ inline void SigmoidVec(const AscendC::LocalTensor<float>& dst, const 
  *
  * ALL SIX TENSORS MUST BE ALLOCATED TO AT LEAST CeilAlign(n, CMP_REPEAT_ELEMS) ELEMENTS. Only the
  * Compares call needs the rounded length, but it reads `t1` and writes `msk` over it, so the
- * allocation bound is on the caller. fwd::Layout pads every plane for exactly this reason. */
+ * allocation bound is on the caller. sllfwd::Layout pads every plane for exactly this reason. */
 __aicore__ inline void TanhVec(const AscendC::LocalTensor<float>& dst, const AscendC::LocalTensor<float>& src,
                                const AscendC::LocalTensor<float>& t1, const AscendC::LocalTensor<float>& t2,
                                const AscendC::LocalTensor<float>& t3, const AscendC::LocalTensor<uint8_t>& msk,
@@ -131,7 +135,7 @@ __aicore__ inline void TanhVec(const AscendC::LocalTensor<float>& dst, const Asc
      * first. Leaving them at whatever the plane last held would feed the comparator denormals or
      * NaNs from an unrelated step -- the mask bits produced there are read by nobody (Select runs at
      * the real `n`), but the vector engine still has to execute over them. */
-    const uint32_t cmpCount = ch::CeilAlign(n, CMP_REPEAT_ELEMS);
+    const uint32_t cmpCount = sllch::CeilAlign(n, CMP_REPEAT_ELEMS);
     if (cmpCount > n) {
         AscendC::Duplicate(t1[n], static_cast<float>(0.0), cmpCount - n);
     }
@@ -227,7 +231,7 @@ __aicore__ inline void SingleLayerLstmGates(const AscendC::LocalTensor<float>& g
  *   srcCols       width of the SOURCE plane in UB -- NOT dstTile.cols
  *   dstColBlock0  first destination NZ column block to write
  *   stripe        the row range THIS core owns, and it must be the SAME stripe the drain handed it
- *                 (ch::DrainStripe). L1 has no write arbitration, so that identity is the only
+ *                 (sllch::DrainStripe). L1 has no write arbitration, so that identity is the only
  *                 thing keeping the two AIVs off each other's bytes.
  *
  * `src` is [stripe.count, srcCols] row-major in UB.
@@ -244,8 +248,8 @@ __aicore__ inline void SingleLayerLstmGates(const AscendC::LocalTensor<float>& g
  * ------------------------------------------------------------------------------------------- */
 template <typename T>
 __aicore__ inline void FeedbackToL1(const AscendC::LocalTensor<T>& l1, const AscendC::LocalTensor<T>& src,
-                                    const ch::NzLayout& dstTile, uint32_t srcCols, uint32_t dstColBlock0,
-                                    const ch::RowStripe& stripe)
+                                    const sllch::NzLayout& dstTile, uint32_t srcCols, uint32_t dstColBlock0,
+                                    const sllch::RowStripe& stripe)
 {
     const uint32_t c0 = dstTile.c0;
     const uint32_t srcBlocks = srcCols / c0;
@@ -259,6 +263,6 @@ __aicore__ inline void FeedbackToL1(const AscendC::LocalTensor<T>& l1, const Asc
     }
 }
 
-} // namespace vh
+} // namespace sllvh
 
 #endif // OPS_RNN_SINGLE_LAYER_LSTM_VEC_HELPER_H
