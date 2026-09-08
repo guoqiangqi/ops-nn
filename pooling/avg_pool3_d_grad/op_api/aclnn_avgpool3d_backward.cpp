@@ -377,52 +377,52 @@ aclnnStatus aclnnAvgPool3dBackwardGetWorkspaceSize(const aclTensor* gradOutput, 
                    DFX_OUT(output));
     
     // 打印 ACLNN 层收到的所有参数
-    OP_LOGI("aclnnAvgPool3dBackward", "=== ACLNN Layer Input Parameters ===");
+    OP_LOGI("[AvgPool3DGrad] === ACLNN Layer Input Parameters ===");
     
     // gradOutput shape
     auto gradOutputShape = gradOutput->GetViewShape();
-    OP_LOGI("aclnnAvgPool3dBackward", "gradOutput shape: dimNum=%zu", gradOutputShape.GetDimNum());
+    OP_LOGI("[AvgPool3DGrad] gradOutput shape: dimNum=%zu", gradOutputShape.GetDimNum());
     for (size_t i = 0; i < gradOutputShape.GetDimNum(); ++i) {
-        OP_LOGI("aclnnAvgPool3dBackward", "  gradOutput[%zu] = %ld", i, gradOutputShape.GetDim(i));
+        OP_LOGI("[AvgPool3DGrad]   gradOutput[%zu] = %ld", i, gradOutputShape.GetDim(i));
     }
     
     // self shape
     auto selfShape = self->GetViewShape();
-    OP_LOGI("aclnnAvgPool3dBackward", "self shape: dimNum=%zu", selfShape.GetDimNum());
+    OP_LOGI("[AvgPool3DGrad] self shape: dimNum=%zu", selfShape.GetDimNum());
     for (size_t i = 0; i < selfShape.GetDimNum(); ++i) {
-        OP_LOGI("aclnnAvgPool3dBackward", "  self[%zu] = %ld", i, selfShape.GetDim(i));
+        OP_LOGI("[AvgPool3DGrad]   self[%zu] = %ld", i, selfShape.GetDim(i));
     }
     
     // output shape
     auto outputShape = output->GetViewShape();
-    OP_LOGI("aclnnAvgPool3dBackward", "output shape: dimNum=%zu", outputShape.GetDimNum());
+    OP_LOGI("[AvgPool3DGrad] output shape: dimNum=%zu", outputShape.GetDimNum());
     for (size_t i = 0; i < outputShape.GetDimNum(); ++i) {
-        OP_LOGI("aclnnAvgPool3dBackward", "  output[%zu] = %ld", i, outputShape.GetDim(i));
+        OP_LOGI("[AvgPool3DGrad]   output[%zu] = %ld", i, outputShape.GetDim(i));
     }
     
     // kernelSize
-    OP_LOGI("aclnnAvgPool3dBackward", "kernelSize: size=%zu", kernelSize->Size());
+    OP_LOGI("[AvgPool3DGrad] kernelSize: size=%zu", kernelSize->Size());
     for (size_t i = 0; i < kernelSize->Size(); ++i) {
-        OP_LOGI("aclnnAvgPool3dBackward", "  kernelSize[%zu] = %ld", i, (*kernelSize)[i]);
+        OP_LOGI("[AvgPool3DGrad]   kernelSize[%zu] = %ld", i, (*kernelSize)[i]);
     }
     
     // stride
-    OP_LOGI("aclnnAvgPool3dBackward", "stride: size=%zu", stride->Size());
+    OP_LOGI("[AvgPool3DGrad] stride: size=%zu", stride->Size());
     for (size_t i = 0; i < stride->Size(); ++i) {
-        OP_LOGI("aclnnAvgPool3dBackward", "  stride[%zu] = %ld", i, (*stride)[i]);
+        OP_LOGI("[AvgPool3DGrad]   stride[%zu] = %ld", i, (*stride)[i]);
     }
     
     // padding
-    OP_LOGI("aclnnAvgPool3dBackward", "padding: size=%zu", padding->Size());
+    OP_LOGI("[AvgPool3DGrad] padding: size=%zu", padding->Size());
     for (size_t i = 0; i < padding->Size(); ++i) {
-        OP_LOGI("aclnnAvgPool3dBackward", "  padding[%zu] = %ld", i, (*padding)[i]);
+        OP_LOGI("[AvgPool3DGrad]   padding[%zu] = %ld", i, (*padding)[i]);
     }
     
     // scalar parameters
-    OP_LOGI("aclnnAvgPool3dBackward", "ceilMode: %d", ceilMode);
-    OP_LOGI("aclnnAvgPool3dBackward", "countIncludePad: %d", countIncludePad);
-    OP_LOGI("aclnnAvgPool3dBackward", "divisorOverride: %ld", divisorOverride);
-    OP_LOGI("aclnnAvgPool3dBackward", "===================================");
+    OP_LOGI("[AvgPool3DGrad] ceilMode: %d", ceilMode);
+    OP_LOGI("[AvgPool3DGrad] countIncludePad: %d", countIncludePad);
+    OP_LOGI("[AvgPool3DGrad] divisorOverride: %ld", divisorOverride);
+    OP_LOGI("[AvgPool3DGrad] ===================================");
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
@@ -464,6 +464,13 @@ aclnnStatus aclnnAvgPool3dBackwardGetWorkspaceSize(const aclTensor* gradOutput, 
     bool isOnlyT = ((*ksizeFill)[1] == (*stridesFill)[1] && (*ksizeFill)[1] == 1) &&
                    ((*ksizeFill)[2] == (*stridesFill)[2] && (*ksizeFill)[2] == 1);
     bool enableBlock = CheckEnableBlock(gradOutput);
+    OP_LOGI("[AvgPool3DGrad]   isOnlyT: %d, enableBlock: %d", isOnlyT, enableBlock);
+
+    auto gradCDHWShape = gradCDHW->GetViewShape();
+    OP_LOGI("[AvgPool3DGrad]   gradCDHW shape (before transpose): dimNum=%zu", gradCDHWShape.GetDimNum());
+    for (size_t i = 0; i < gradCDHWShape.GetDimNum(); ++i) {
+        OP_LOGI("[AvgPool3DGrad]     gradCDHW[%zu] = %ld", i, gradCDHWShape.GetDim(i));
+    }
 
     const aclTensor* gradTrans = gradCDHW;
     if (!isOnlyT && !enableBlock) {
@@ -478,32 +485,47 @@ aclnnStatus aclnnAvgPool3dBackwardGetWorkspaceSize(const aclTensor* gradOutput, 
     const aclTensor* shapeOrigInput = CopyShape2OneDim(selfContiguous, uniqueExecutor.get());
     CHECK_RET(shapeOrigInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
     
+    // 打印 shapeOrigInput 的值（这是传给 tiling 的 orig_input_shape）
+    auto shapeOrigInputShape = shapeOrigInput->GetViewShape();
+    OP_LOGI("[AvgPool3DGrad]   shapeOrigInput: dimNum=%zu", shapeOrigInputShape.GetDimNum());
+    // shapeOrigInput 是 1D tensor，值存在 data 中
+    auto* shapeData = static_cast<const int32_t*>(shapeOrigInput->GetData());
+    if (shapeData != nullptr) {
+        std::string shapeStr = "[";
+        for (size_t i = 0; i < shapeOrigInputShape.GetShapeSize(); ++i) {
+            if (i > 0) shapeStr += ", ";
+            shapeStr += std::to_string(shapeData[i]);
+        }
+        shapeStr += "]";
+        OP_LOGI("[AvgPool3DGrad]   shapeOrigInput values: %s", shapeStr.c_str());
+    }
+    
     // 调用l0op
     std::string dataFormat = (isOnlyT || enableBlock) ? NCDHW_FORMAT : NDHWC_FORMAT;
     
     // 添加日志：打印传递给 tiling 的参数
-    OP_LOGI("aclnnAvgPool3dBackward", "Before calling l0op::AvgPool3DGrad:");
+    OP_LOGI("[AvgPool3DGrad] Before calling l0op::AvgPool3DGrad:");
     auto selfContiguousShape = selfContiguous->GetViewShape();
-    OP_LOGI("aclnnAvgPool3dBackward", "  selfContiguous shape: dimNum=%zu", selfContiguousShape.GetDimNum());
+    OP_LOGI("[AvgPool3DGrad]   selfContiguous shape: dimNum=%zu", selfContiguousShape.GetDimNum());
     for (size_t i = 0; i < selfContiguousShape.GetDimNum(); ++i) {
-        OP_LOGI("aclnnAvgPool3dBackward", "    selfContiguous[%zu] = %ld", i, selfContiguousShape.GetDim(i));
+        OP_LOGI("[AvgPool3DGrad]     selfContiguous[%zu] = %ld", i, selfContiguousShape.GetDim(i));
     }
     
     auto gradTransShape = gradTrans->GetViewShape();
-    OP_LOGI("aclnnAvgPool3dBackward", "  gradTrans shape: dimNum=%zu", gradTransShape.GetDimNum());
+    OP_LOGI("[AvgPool3DGrad]   gradTrans shape: dimNum=%zu", gradTransShape.GetDimNum());
     for (size_t i = 0; i < gradTransShape.GetDimNum(); ++i) {
-        OP_LOGI("aclnnAvgPool3dBackward", "    gradTrans[%zu] = %ld", i, gradTransShape.GetDim(i));
+        OP_LOGI("[AvgPool3DGrad]     gradTrans[%zu] = %ld", i, gradTransShape.GetDim(i));
     }
     
-    OP_LOGI("aclnnAvgPool3dBackward", "  ksizeFill: [%ld, %ld, %ld]", 
+    OP_LOGI("[AvgPool3DGrad]   ksizeFill: [%ld, %ld, %ld]", 
             (*ksizeFill)[0], (*ksizeFill)[1], (*ksizeFill)[2]);
-    OP_LOGI("aclnnAvgPool3dBackward", "  stridesFill: [%ld, %ld, %ld]", 
+    OP_LOGI("[AvgPool3DGrad]   stridesFill: [%ld, %ld, %ld]", 
             (*stridesFill)[0], (*stridesFill)[1], (*stridesFill)[2]);
-    OP_LOGI("aclnnAvgPool3dBackward", "  padsFill: [%ld, %ld, %ld]", 
+    OP_LOGI("[AvgPool3DGrad]   padsFill: [%ld, %ld, %ld]", 
             (*padsFill)[0], (*padsFill)[1], (*padsFill)[2]);
-    OP_LOGI("aclnnAvgPool3dBackward", "  ceilMode: %d, countIncludePad: %d, divisorOverride: %ld", 
+    OP_LOGI("[AvgPool3DGrad]   ceilMode: %d, countIncludePad: %d, divisorOverride: %ld", 
             ceilMode, countIncludePad, divisorOverride);
-    OP_LOGI("aclnnAvgPool3dBackward", "  dataFormat: %s", dataFormat.c_str());
+    OP_LOGI("[AvgPool3DGrad]   dataFormat: %s", dataFormat.c_str());
     
     auto avgPool3dBackwardResult = l0op::AvgPool3DGrad(selfContiguous, shapeOrigInput, gradTrans, ksizeFill,
                                                        stridesFill, padsFill, ceilMode, countIncludePad,
@@ -512,10 +534,10 @@ aclnnStatus aclnnAvgPool3dBackwardGetWorkspaceSize(const aclTensor* gradOutput, 
     
     // 添加日志：打印从 tiling 返回的结果
     auto resultShape = avgPool3dBackwardResult->GetViewShape();
-    OP_LOGI("aclnnAvgPool3dBackward", "After calling l0op::AvgPool3DGrad:");
-    OP_LOGI("aclnnAvgPool3dBackward", "  result shape: dimNum=%zu", resultShape.GetDimNum());
+    OP_LOGI("[AvgPool3DGrad] After calling l0op::AvgPool3DGrad:");
+    OP_LOGI("[AvgPool3DGrad]   result shape: dimNum=%zu", resultShape.GetDimNum());
     for (size_t i = 0; i < resultShape.GetDimNum(); ++i) {
-        OP_LOGI("aclnnAvgPool3dBackward", "    result[%zu] = %ld", i, resultShape.GetDim(i));
+        OP_LOGI("[AvgPool3DGrad]     result[%zu] = %ld", i, resultShape.GetDim(i));
     }
     if (!isOnlyT && !enableBlock) {
         // transdata to ncdhw
