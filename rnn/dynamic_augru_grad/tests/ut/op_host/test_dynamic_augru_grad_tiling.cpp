@@ -57,7 +57,8 @@ struct AugruTilingResult {
 };
 
 static void RunTilingCase(int64_t t, int64_t b, int64_t iSize, int64_t hSize, ge::DataType dtype, bool withSeqLen,
-                          const std::string& gateOrder, ge::graphStatus expectRet, AugruTilingResult* result = nullptr)
+                          const std::string& gateOrder, ge::graphStatus expectRet, AugruTilingResult* result = nullptr,
+                          bool resetAfter = true)
 {
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
@@ -157,7 +158,7 @@ static void RunTilingCase(int64_t t, int64_t b, int64_t iSize, int64_t hSize, ge
                                   {"num_proj", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
                                   {"time_major", Ops::NN::AnyValue::CreateFrom<bool>(true)},
                                   {"gate_order", Ops::NN::AnyValue::CreateFrom<std::string>(gateOrder)},
-                                  {"reset_after", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                                  {"reset_after", Ops::NN::AnyValue::CreateFrom<bool>(resetAfter)}})
                       .TilingData(param.get())
                       .Workspace(wsSize)
                       .Build();
@@ -224,6 +225,12 @@ TEST_F(DynamicAUGRUGradTilingTest, tiling_gate_order_rzh)
 TEST_F(DynamicAUGRUGradTilingTest, tiling_bad_gate_order_failed)
 {
     RunTilingCase(4, 8, 32, 64, ge::DT_FLOAT, true, "xxx", ge::GRAPH_FAILED);
+}
+
+// reset_after=False：数学硬编码reset_after语义，失败
+TEST_F(DynamicAUGRUGradTilingTest, tiling_bad_reset_after_failed)
+{
+    RunTilingCase(4, 8, 32, 64, ge::DT_FLOAT, true, "zrh", ge::GRAPH_FAILED, nullptr, false);
 }
 
 // x维度为2：失败

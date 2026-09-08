@@ -255,6 +255,11 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
     const bool* timeMajorPtr = attrs->GetAttrPointer<bool>(5);
     OP_CHECK_NULL_WITH_CONTEXT(context, timeMajorPtr);
     OP_CHECK_IF(*timeMajorPtr != true, OP_LOGE(context, "time_major should be true."), return ge::GRAPH_FAILED);
+    // 数学硬编码reset_after语义（dr公式按reset后门梯度推导），False走reset_before
+    // 公式应得不同结果——静默接受会产生错误数值，与time_major同为显式拒绝项
+    const bool* resetAfterPtr = attrs->GetAttrPointer<bool>(7);
+    OP_CHECK_NULL_WITH_CONTEXT(context, resetAfterPtr);
+    OP_CHECK_IF(*resetAfterPtr != true, OP_LOGE(context, "reset_after should be true."), return ge::GRAPH_FAILED);
 
     // seq_length可选输入：非空（dimNum>0）时使能融合掩码生成
     int64_t isSeqLength = 0;
