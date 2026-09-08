@@ -88,9 +88,8 @@ private:
                                                int64_t argmaxOffset);
     __aicore__ inline void ForwardWholeTile();
     __aicore__ inline void ComputeMultiWindowArgmax(__ubuf__ T* xTileAddr, int64_t tileElemBase, int64_t flatBase,
-                                                    Reg::RegTensor<int32_t>& gatherPat,
-                                                    Reg::RegTensor<int32_t>& flatPat, int64_t curKW, int64_t curKH,
-                                                    int64_t curKD, int64_t groupW, int64_t argmaxStoreBase);
+                                                    int64_t curKW, int64_t curKH, int64_t curKD, int64_t groupW,
+                                                    int64_t argmaxStoreBase);
     __aicore__ inline void InitMergeBuffer(int64_t argmaxOffset, int64_t initIndex);
     __aicore__ inline void CopyInMultiRows_3D(int64_t offset, int64_t blockLen, int64_t blockCount, int64_t loopD);
     __aicore__ inline void CopyInSingleRow_3D(int64_t offset, int64_t blockLen);
@@ -543,30 +542,12 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     const int64_t inHw = tilingData_.base.hOutput * tilingData_.base.wOutput;
 
     // A3 多窗口打包门控：VALID（组内窗口同尺寸，无右缘裁剪）+ wFactor≥2（C < vlT/2）
+    // P0-28：模式寄存器已改为 ComputeMultiWindowArgmax 内部生成（跨函数传 RegTensor&
+    // 引用触发 bisheng 前端 SEGV，坑账 #10）
     constexpr int64_t vlT = platform::GetVRegSize() / sizeof(T);
     const int64_t wFactorRaw = vlT / cDim_;
-    const bool a3On = false && (!isPad_) && (wFactorRaw >= 2) && (wArgmaxActual_ >= 2); // [BISECT-CRASH]
+    const bool a3On = (!isPad_) && (wFactorRaw >= 2) && (wArgmaxActual_ >= 2);
     const int64_t wFactor = a3On ? wFactorRaw : 1;
-    Reg::RegTensor<int32_t> gatherPat;
-    Reg::RegTensor<int32_t> flatPat;
-    if (a3On) {
-        // 基址模式寄存器（每核一次，int32 域——Arange 不支持 u32）：lane = seg*cDim_ + c
-        //   gatherPat = seg*wStride*cAlignedC + c（tile 内元素偏移，gather 时重解释为 u32）
-        //   flatPat   = seg*wStride（绝对 flat-DHW 索引的窗口分量）
-        __VEC_SCOPE__
-        {
-            Reg::MaskReg allI32 = Reg::CreateMask<int32_t, Reg::MaskPattern::ALL>();
-            Reg::RegTensor<int32_t> laneIdx, segReg, segInc, cLane, cCntReg;
-            Reg::Arange(laneIdx, 0);
-            Reg::Duplicate(cCntReg, static_cast<int32_t>(cDim_), allI32);
-            Reg::Div(segReg, laneIdx, cCntReg, allI32);
-            Reg::Muls(segInc, segReg, static_cast<int32_t>(cDim_), allI32);
-            Reg::Sub(cLane, laneIdx, segInc, allI32);
-            Reg::Muls(gatherPat, segReg, static_cast<int32_t>(tilingData_.base.wStride * cAlignedC), allI32);
-            Reg::Add(gatherPat, gatherPat, cLane, allI32);
-            Reg::Muls(flatPat, segReg, static_cast<int32_t>(tilingData_.base.wStride), allI32);
-        }
-    }
 
     for (int64_t nIdx = 0; nIdx < nOutputActual_; nIdx++) {
         const int64_t nOffset = (nAxisIndex_ * nOutputActual_ + nIdx) * inHw;
@@ -594,7 +575,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                                                       wArgmaxActual_ +
                                                   wBase;
                         ComputeMultiWindowArgmax((__ubuf__ T*)xTileAddr, curOriginIndex * cAlignedC, curOriginIndex,
-                                                 gatherPat, flatPat, curKW, curKH, curKD, groupW, storeBase * cDim_);
+                                                 curKW, curKH, curKD, groupW, storeBase * cDim_);
                     }
                     continue;
                 }
@@ -625,16 +606,16 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 // ==================== ComputeMultiWindowArgmax ====================
 // A3 多窗口打包（库内参照 max_pool_with_argmax_v3_nhwc_small_c.h GatherImpl）：
 // lanes = [groupW 个相邻输出 w 窗][C]，一次 kD×kH×kW 扫描同时算 groupW 个窗口的
-// argmax。基址模式寄存器（gatherPat/flatPat）在 ForwardWholeTile 生成一次，扫描内
-// 每元素仅 Adds(标量)；argmax 按 (H,W) 分离跟踪（零 Div），组末一次 StoreUnAlign
+// argmax。基址模式寄存器（gatherPat/flatPat）在本函数内生成（P0-28：跨函数传
+// RegTensor& 引用触发 bisheng 前端 SEGV，必须同函数生成+消费）；扫描内每元素仅
+// Adds(标量)；argmax 按 (H,W) 分离跟踪（零 Div），组末一次 StoreUnAlign
 // （组内 [seg][c] 与 argmax 缓存 [w][c] 布局天然一致）。
 // 仅 VALID（无右缘裁剪 → 组内窗口同尺寸）+ 驻留路径调用。
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::ComputeMultiWindowArgmax(
-    __ubuf__ T* xTileAddr, int64_t tileElemBase, int64_t flatBase, Reg::RegTensor<int32_t>& gatherPat,
-    Reg::RegTensor<int32_t>& flatPat, int64_t curKW, int64_t curKH, int64_t curKD, int64_t groupW,
-    int64_t argmaxStoreBase)
+    __ubuf__ T* xTileAddr, int64_t tileElemBase, int64_t flatBase, int64_t curKW, int64_t curKH, int64_t curKD,
+    int64_t groupW, int64_t argmaxStoreBase)
 {
     LocalTensor<INDEX_T> argmaxLocal = argmaxBuff_.template Get<INDEX_T>();
     __local_mem__ INDEX_T* argmaxAddr = (__local_mem__ INDEX_T*)argmaxLocal.GetPhyAddr();
@@ -658,8 +639,19 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         Reg::RegTensor<int32_t> patLocal, flatLocal;
         Reg::MaskReg gtMask, nanMask, updMask;
         PoolUtils::Compute::DuplicateNegInfReg<T>(maxReg);
-        Reg::Move(patLocal, gatherPat, maskI32);
-        Reg::Move(flatLocal, flatPat, maskI32);
+        // 模式寄存器就地生成（P0-28：不得作为引用参数跨函数）：
+        //   lane = seg*cDim_ + c；patLocal = seg*wStride*cAlignedC + c；flatLocal = seg*wStride
+        {
+            Reg::RegTensor<int32_t> laneIdx, segReg, segInc, cLane, cCntReg;
+            Reg::Arange(laneIdx, 0);
+            Reg::Duplicate(cCntReg, static_cast<int32_t>(cDim_), maskI32);
+            Reg::Div(segReg, laneIdx, cCntReg, maskI32);
+            Reg::Muls(segInc, segReg, static_cast<int32_t>(cDim_), maskI32);
+            Reg::Sub(cLane, laneIdx, segInc, maskI32);
+            Reg::Muls(patLocal, segReg, static_cast<int32_t>(tilingData_.base.wStride * cAlignedC), maskI32);
+            Reg::Add(patLocal, patLocal, cLane, maskI32);
+            Reg::Muls(flatLocal, segReg, static_cast<int32_t>(tilingData_.base.wStride), maskI32);
+        }
         Reg::Adds(idxReg, flatLocal, static_cast<int32_t>(flatBase), maskI32);
         for (uint16_t d = 0; d < static_cast<uint16_t>(curKD); d++) {
             for (uint16_t h = 0; h < static_cast<uint16_t>(curKH); h++) {
