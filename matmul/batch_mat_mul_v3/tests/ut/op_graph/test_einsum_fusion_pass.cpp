@@ -289,9 +289,7 @@ TEST_F(EinsumPassTest, staticShapeAbcCde2AbdeSuccess)
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
-    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "BatchMatMulV2") + CountNodes(graph, "BatchMatMul") +
-                  CountNodes(graph, "MatMul"),
-              1);
+    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "BatchMatMulV2") + CountNodes(graph, "BatchMatMul"), 1);
 }
 
 TEST_F(EinsumPassTest, staticShapeAbcdCde2AbeSuccess)
@@ -348,7 +346,7 @@ TEST_F(EinsumPassTest, staticShapeAxB2ABSuccess)
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
-    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "BatchMatMul") + CountNodes(graph, "MatMul"), 1);
+    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "BatchMatMul"), 1);
 }
 
 TEST_F(EinsumPassTest, staticShapeBTNHBFNH2BNFTSuccess)
@@ -795,9 +793,9 @@ TEST_F(EinsumPassTest, verifyAbcdAecd2AcebTopology)
     ASSERT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
     EXPECT_EQ(CountNodes(graph, "TransposeD") + CountNodes(graph, "Transpose"), 2);
-    EXPECT_EQ(CountNodes(graph, "BatchMatMul"), 1);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMulV2"), 1);
     GNode bmmNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMul", bmmNode));
+    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMulV2", bmmNode));
     EXPECT_TRUE(CheckMatMulAdj(bmmNode, false, true));
     EXPECT_TRUE(CheckNodeOutputShape(bmmNode, {10, 30, 50, 20}));
     GNode finalNode;
@@ -816,9 +814,9 @@ TEST_F(EinsumPassTest, verifyAbcdAdbe2AcbeTopology)
     ASSERT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
     EXPECT_EQ(CountNodes(graph, "TransposeD") + CountNodes(graph, "Transpose"), 2);
-    EXPECT_EQ(CountNodes(graph, "BatchMatMul"), 1);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMulV2"), 1);
     GNode bmmNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMul", bmmNode));
+    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMulV2", bmmNode));
     EXPECT_TRUE(CheckMatMulAdj(bmmNode, false, false));
     EXPECT_TRUE(CheckNodeOutputShape(bmmNode, {10, 20, 30, 50}));
     bool foundOutputTrans = false;
@@ -849,9 +847,9 @@ TEST_F(EinsumPassTest, verifyAbcCd2AbdTopology)
     Status status = pass.Run(graph, passContext);
     ASSERT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
-    EXPECT_GE(CountNodes(graph, "BatchMatMul"), 1);
+    EXPECT_GE(CountNodes(graph, "BatchMatMulV2"), 1);
     GNode bmmNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMul", bmmNode));
+    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMulV2", bmmNode));
     EXPECT_TRUE(CheckMatMulAdj(bmmNode, false, false));
     EXPECT_TRUE(CheckNodeOutputShape(bmmNode, {10, 20, 40}));
     GNode finalNode;
@@ -870,9 +868,9 @@ TEST_F(EinsumPassTest, verifyAbcdCde2AbeTopology)
     ASSERT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
     EXPECT_GE(CountNodes(graph, "Reshape"), 2);
-    EXPECT_GE(CountNodes(graph, "BatchMatMul"), 1);
+    EXPECT_GE(CountNodes(graph, "BatchMatMulV2"), 1);
     GNode bmmNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMul", bmmNode));
+    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMulV2", bmmNode));
     EXPECT_TRUE(CheckMatMulAdj(bmmNode, false, false));
     EXPECT_TRUE(CheckNodeOutputShape(bmmNode, {10, 20, 50}));
     GNode finalNode;
@@ -891,9 +889,9 @@ TEST_F(EinsumPassTest, verifyAbcAbd2DcTopology)
     ASSERT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
     EXPECT_GE(CountNodes(graph, "Reshape"), 2);
-    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "MatMul"), 1);
+    EXPECT_GE(CountNodes(graph, "MatMulV2"), 1);
     GNode mmNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode) || FindFirstNodeByType(graph, "MatMul", mmNode));
+    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode));
     EXPECT_TRUE(CheckMatMulAdj(mmNode, true, false));
     EXPECT_TRUE(CheckNodeOutputShape(mmNode, {40, 30}));
     GNode finalNode;
@@ -930,9 +928,9 @@ TEST_F(EinsumPassTest, verifyDynamicAbcCde2AbdeTopology)
     ASSERT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
     EXPECT_GE(CountNodes(graph, "GatherShapes"), 1);
-    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "MatMul"), 1);
+    EXPECT_GE(CountNodes(graph, "MatMulV2"), 1);
     GNode mmNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode) || FindFirstNodeByType(graph, "MatMul", mmNode));
+    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode));
     EXPECT_TRUE(CheckMatMulAdj(mmNode, false, false));
     GNode finalNode;
     ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
@@ -952,9 +950,9 @@ TEST_F(EinsumPassTest, verifyDynamicAbcdEb2AecdTopology)
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
     EXPECT_GE(CountNodes(graph, "TransposeD") + CountNodes(graph, "Transpose"), 1);
     EXPECT_GE(CountNodes(graph, "GatherShapes"), 1);
-    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "MatMul"), 1);
+    EXPECT_GE(CountNodes(graph, "MatMulV2"), 1);
     GNode mmNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode) || FindFirstNodeByType(graph, "MatMul", mmNode));
+    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode));
     EXPECT_TRUE(CheckMatMulAdj(mmNode, false, false));
     GNode finalNode;
     ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
@@ -1161,9 +1159,9 @@ TEST_F(EinsumPassTest, verifyDynamicAbcdAecd2EbTopology)
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
     EXPECT_GE(CountNodes(graph, "TransposeD") + CountNodes(graph, "Transpose"), 2);
     EXPECT_GE(CountNodes(graph, "Reshape") + CountNodes(graph, "FlattenV2"), 2);
-    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "MatMul"), 1);
+    EXPECT_GE(CountNodes(graph, "MatMulV2"), 1);
     GNode mmNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode) || FindFirstNodeByType(graph, "MatMul", mmNode));
+    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode));
     EXPECT_TRUE(CheckMatMulAdj(mmNode, false, true));
     GNode finalNode;
     ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
@@ -1182,9 +1180,9 @@ TEST_F(EinsumPassTest, verifyDynamicAbcDec2AbdeTopology)
     ASSERT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
     EXPECT_GE(CountNodes(graph, "GatherShapes"), 1);
-    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "MatMul"), 1);
+    EXPECT_GE(CountNodes(graph, "MatMulV2"), 1);
     GNode mmNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode) || FindFirstNodeByType(graph, "MatMul", mmNode));
+    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode));
     EXPECT_TRUE(CheckMatMulAdj(mmNode, false, true));
     GNode finalNode;
     ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
@@ -1203,9 +1201,9 @@ TEST_F(EinsumPassTest, verifyDynamicAbcAbde2DecTopology)
     ASSERT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
     EXPECT_GE(CountNodes(graph, "GatherShapes"), 1);
-    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "MatMul"), 1);
+    EXPECT_GE(CountNodes(graph, "MatMulV2"), 1);
     GNode mmNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode) || FindFirstNodeByType(graph, "MatMul", mmNode));
+    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode));
     EXPECT_TRUE(CheckMatMulAdj(mmNode, true, false));
     GNode finalNode;
     ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
@@ -1224,9 +1222,9 @@ TEST_F(EinsumPassTest, verifyDynamicAbcdAbe2EcdTopology)
     ASSERT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
     EXPECT_GE(CountNodes(graph, "GatherShapes"), 1);
-    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "MatMul"), 1);
+    EXPECT_GE(CountNodes(graph, "MatMulV2"), 1);
     GNode mmNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode) || FindFirstNodeByType(graph, "MatMul", mmNode));
+    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode));
     EXPECT_TRUE(CheckMatMulAdj(mmNode, true, false));
     GNode finalNode;
     ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
@@ -1247,10 +1245,10 @@ TEST_F(EinsumPassTest, verifyDynamicAbcdEb2AecdDeepTopology)
     int transCount = CountNodes(graph, "TransposeD") + CountNodes(graph, "Transpose");
     EXPECT_GE(transCount, 2);
     EXPECT_GE(CountNodes(graph, "GatherShapes"), 1);
-    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "MatMul"), 1);
+    EXPECT_GE(CountNodes(graph, "MatMulV2"), 1);
     EXPECT_GE(CountNodes(graph, "Reshape") + CountNodes(graph, "FlattenV2"), 2);
     GNode mmNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode) || FindFirstNodeByType(graph, "MatMul", mmNode));
+    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode));
     EXPECT_TRUE(CheckMatMulAdj(mmNode, false, false));
     auto [in0Ptr, in0Port] = mmNode.GetInDataNodesAndPortIndexs(0);
     auto [in1Ptr, in1Port] = mmNode.GetInDataNodesAndPortIndexs(1);
@@ -1284,9 +1282,9 @@ TEST_F(EinsumPassTest, verifyStaticBtnhBfnh2BnftTopology)
     ASSERT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
     EXPECT_GE(CountNodes(graph, "TransposeD") + CountNodes(graph, "Transpose"), 2);
-    EXPECT_GE(CountNodes(graph, "BatchMatMul"), 1);
+    EXPECT_GE(CountNodes(graph, "BatchMatMulV2"), 1);
     GNode bmmNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMul", bmmNode));
+    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMulV2", bmmNode));
     EXPECT_TRUE(CheckMatMulAdj(bmmNode, false, true));
     EXPECT_TRUE(CheckNodeOutputShape(bmmNode, {10, 30, 50, 20}));
     GNode finalNode;

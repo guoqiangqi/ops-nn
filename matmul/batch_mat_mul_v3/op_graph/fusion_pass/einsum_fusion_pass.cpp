@@ -413,6 +413,8 @@ EsTensorHolder CreateMatMulNode(EsGraphBuilder& builder, const std::string& opTy
 {
     auto* graph = builder.GetCGraphBuilder()->GetGraph();
     bool isBatch = (opType == kBatchMatMul || opType == kBatchMatMulV2);
+    // MatMulV2 / BatchMatMulV2 carry optional bias/offset_w inputs and offset_x attr per IR definition
+    bool withQuantInputs = (!isBatch || opType == kBatchMatMulV2);
     const char* transAttr1 = isBatch ? "adj_x1" : "transpose_x1";
     const char* transAttr2 = isBatch ? "adj_x2" : "transpose_x2";
 
@@ -424,7 +426,7 @@ EsTensorHolder CreateMatMulNode(EsGraphBuilder& builder, const std::string& opTy
         {transAttr1, CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(adjX1)},
         {transAttr2, CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(adjX2)},
     };
-    if (!isBatch) {
+    if (withQuantInputs) {
         irInputs.push_back({"bias", CompliantNodeBuilder::kEsIrInputOptional, ""});
         irInputs.push_back({"offset_w", CompliantNodeBuilder::kEsIrInputOptional, ""});
         irAttrs.push_back(
@@ -2790,11 +2792,11 @@ Status EinsumPass::DoBatchMatmul(const std::vector<std::string>& inEquations, co
     if (swapBmmInputs_) {
         adjX1 = !(inputFreeContractOrders_[1]);
         adjX2 = inputFreeContractOrders_[0];
-        const std::string& opType = useMatmul ? kMatMul : kBatchMatMul;
+        const std::string& opType = useMatmul ? kMatMul : kBatchMatMulV2;
         auto bmmOutput = CreateMatMulNode(*builder_, opType, x2Holder, x1Holder, adjX1, adjX2);
         batchmatmulNode_ = *bmmOutput.GetProducer();
     } else {
-        const std::string& opType = useMatmul ? kMatMul : kBatchMatMul;
+        const std::string& opType = useMatmul ? kMatMul : kBatchMatMulV2;
         auto bmmOutput = CreateMatMulNode(*builder_, opType, x1Holder, x2Holder, adjX1, adjX2);
         batchmatmulNode_ = *bmmOutput.GetProducer();
     }
