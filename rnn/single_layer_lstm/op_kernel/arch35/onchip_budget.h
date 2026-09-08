@@ -33,7 +33,11 @@
 
 #include <cstdint>
 
-namespace ch {
+/* 命名空间一律带 sll (SingleLayerLstm) 前缀。这些头是算子内部的, 但 ch / fwd / sh /
+ * proj / vh 这种名字在顶层是抢地盘的 -- 同名的 fwd::Layout 在另一个 RNN 算子里也存在过,
+ * 两者一旦被同一次编译收进来就是重定义。同族的 SingleLayerLstmGrad 用 lgrad / lgradtiling,
+ * 这里照同一个办法。 */
+namespace sllch {
 
 /* HOW ONE PIECE OF ARITHMETIC SERVES BOTH THE KERNEL AND THE HOST.
  *
@@ -107,6 +111,6 @@ struct Bump {
     }
 };
 
-} // namespace ch
+} // namespace sllch
 
 #endif // OPS_RNN_SINGLE_LAYER_LSTM_ONCHIP_BUDGET_H

@@ -24,7 +24,7 @@
 
 #include "../../op_kernel/arch35/single_layer_lstm_layout.h"
 
-namespace singlelayerlstmtiling {
+namespace slltiling {
 
 constexpr uint32_t GATES = 4;
 
@@ -63,7 +63,7 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
                            uint32_t* kChunk)
 {
     constexpr uint32_t FSZ = static_cast<uint32_t>(sizeof(float));
-    const uint32_t c0 = fwd::C0F;
+    const uint32_t c0 = sllfwd::C0F;
     *tChunk = 0;
     *kChunk = 0;
     if (mBlk == 0 || inSize == 0 || hid == 0 || steps == 0) {
@@ -82,8 +82,8 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
         if (inSize % k != 0) {
             continue;
         }
-        const uint32_t bElems = ch::CeilDiv(hid, c0) * ch::CeilAlign(k, ch::CUBE_BLOCK) * c0;
-        if (bElems * FSZ <= ch::CAP_L0B) {
+        const uint32_t bElems = sllch::CeilDiv(hid, c0) * sllch::CeilAlign(k, sllch::CUBE_BLOCK) * c0;
+        if (bElems * FSZ <= sllch::CAP_L0B) {
             kb = k;
             break;
         }
@@ -91,10 +91,10 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
     if (kb == 0) {
         return false;
     }
-    const uint32_t bElems = ch::CeilDiv(hid, c0) * ch::CeilAlign(kb, ch::CUBE_BLOCK) * c0;
-    const uint32_t bBytes = ch::CeilAlign(bElems * FSZ, ch::C0_BYTES);
+    const uint32_t bElems = sllch::CeilDiv(hid, c0) * sllch::CeilAlign(kb, sllch::CUBE_BLOCK) * c0;
+    const uint32_t bBytes = sllch::CeilAlign(bElems * FSZ, sllch::C0_BYTES);
 
-    const uint32_t rows = fwd::SPLIT ? ch::CeilDiv(mBlk, 2) : mBlk; // rows one AIV drains
+    const uint32_t rows = sllfwd::SPLIT ? sllch::CeilDiv(mBlk, 2) : mBlk; // rows one AIV drains
     /* tChunk must DIVIDE T exactly. The A tile lays row r's timesteps at NZ rows
      * [r*tChunk, r*tChunk + tc), so a short last chunk leaves GAPS between the batch rows -- the M
      * extent stops being tc*mBlk and the Fixpipe split stops matching. Restricting to divisors
@@ -105,14 +105,14 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
         }
         const uint32_t m = tc * mBlk;
         // A: the whole [m, I] stays in L1 for the chunk; only [m, kChunk] goes to L0A per k block.
-        const uint32_t a1Elems = ch::CeilDiv(inSize, c0) * ch::CeilAlign(m, ch::CUBE_BLOCK) * c0;
-        const uint32_t a2Elems = ch::CeilDiv(kb, c0) * ch::CeilAlign(m, ch::CUBE_BLOCK) * c0;
-        const uint32_t cElems = ch::CeilAlign(m, ch::CUBE_BLOCK) * ch::CeilAlign(hid, ch::CUBE_BLOCK);
-        const uint32_t l1Bytes = ch::CeilAlign(a1Elems * FSZ, ch::C0_BYTES) + bBytes;
-        const uint32_t ubBytes = ch::CeilAlign(tc * rows * hid * FSZ, ch::C0_BYTES) // drained plane
-                                 + ch::CeilAlign(GATES * hid * FSZ, ch::C0_BYTES);  // the bias row
-        if (a2Elems * FSZ <= ch::CAP_L0A && cElems * FSZ <= ch::CAP_L0C && l1Bytes <= ch::CAP_L1 &&
-            ubBytes <= ch::CAP_UB) {
+        const uint32_t a1Elems = sllch::CeilDiv(inSize, c0) * sllch::CeilAlign(m, sllch::CUBE_BLOCK) * c0;
+        const uint32_t a2Elems = sllch::CeilDiv(kb, c0) * sllch::CeilAlign(m, sllch::CUBE_BLOCK) * c0;
+        const uint32_t cElems = sllch::CeilAlign(m, sllch::CUBE_BLOCK) * sllch::CeilAlign(hid, sllch::CUBE_BLOCK);
+        const uint32_t l1Bytes = sllch::CeilAlign(a1Elems * FSZ, sllch::C0_BYTES) + bBytes;
+        const uint32_t ubBytes = sllch::CeilAlign(tc * rows * hid * FSZ, sllch::C0_BYTES) // drained plane
+                                 + sllch::CeilAlign(GATES * hid * FSZ, sllch::C0_BYTES);  // the bias row
+        if (a2Elems * FSZ <= sllch::CAP_L0A && cElems * FSZ <= sllch::CAP_L0C && l1Bytes <= sllch::CAP_L1 &&
+            ubBytes <= sllch::CAP_UB) {
             *tChunk = tc;
             *kChunk = kb;
             return true;
@@ -124,18 +124,18 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
     return false;
 }
 
-/* Phase B: does the persistent recurrence itself fit? Reads fwd::Layout -- the very object the
+/* Phase B: does the persistent recurrence itself fit? Reads sllfwd::Layout -- the very object the
  * kernel builds -- rather than re-deriving its extents. */
 inline bool RecurrenceFits(uint32_t batch, uint32_t hid, uint32_t steps, uint32_t mBlk)
 {
-    if (hid == 0 || hid % fwd::C0F != 0 || mBlk == 0 || batch % mBlk != 0) {
+    if (hid == 0 || hid % sllfwd::C0F != 0 || mBlk == 0 || batch % mBlk != 0) {
         return false;
     }
-    const fwd::Layout L(batch, hid, steps, mBlk);
-    return L.aElems * sizeof(float) <= ch::CAP_L0A && L.bElems * sizeof(float) <= ch::CAP_L0B &&
-           L.cElems * sizeof(float) <= ch::CAP_L0C && L.l1Bytes <= ch::CAP_L1 && L.ubBytes <= ch::CAP_UB;
+    const sllfwd::Layout L(batch, hid, steps, mBlk);
+    return L.aElems * sizeof(float) <= sllch::CAP_L0A && L.bElems * sizeof(float) <= sllch::CAP_L0B &&
+           L.cElems * sizeof(float) <= sllch::CAP_L0C && L.l1Bytes <= sllch::CAP_L1 && L.ubBytes <= sllch::CAP_UB;
 }
 
-} // namespace singlelayerlstmtiling
+} // namespace slltiling
 
 #endif // OPS_RNN_SINGLE_LAYER_LSTM_BUDGET_H

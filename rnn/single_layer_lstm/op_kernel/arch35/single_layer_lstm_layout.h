@@ -26,7 +26,11 @@
 
 #include "onchip_budget.h"
 
-namespace fwd {
+/* 命名空间一律带 sll (SingleLayerLstm) 前缀。这些头是算子内部的, 但 ch / fwd / sh /
+ * proj / vh 这种名字在顶层是抢地盘的 -- 同名的 fwd::Layout 在另一个 RNN 算子里也存在过,
+ * 两者一旦被同一次编译收进来就是重定义。同族的 SingleLayerLstmGrad 用 lgrad / lgradtiling,
+ * 这里照同一个办法。 */
+namespace sllfwd {
 
 /* The Fixpipe M split is always on: the kernel entry declares KERNEL_TYPE_MIX_AIC_1_2 and the
  * kernel CMake asserts AIC:AIV == 2, so both AIVs of a cluster must receive a half. Turning this
@@ -34,10 +38,10 @@ namespace fwd {
  * mismatch, which shows up as "the fusion bought nothing" rather than as an error. */
 constexpr bool SPLIT = true;
 constexpr uint32_t GATES = 4;
-constexpr uint32_t C0F = ch::C0_BYTES / sizeof(float); // 8 for fp32
+constexpr uint32_t C0F = sllch::C0_BYTES / sizeof(float); // 8 for fp32
 
 /* Elements of fp32 in one vector repeat. Every UB plane below is padded to this granularity, not to
- * C0F, because vh::TanhVec's Compares call is contractually a whole number of repeats and it reads
+ * C0F, because sllvh::TanhVec's Compares call is contractually a whole number of repeats and it reads
  * and writes over the rounded length. Padding costs 16 planes x at most 63 floats. */
 constexpr uint32_t VEC_REPEAT_ELEMS = 256U / sizeof(float);
 
@@ -92,18 +96,18 @@ struct Layout {
           m(mBlk),
           k(hIn),
           n(hIn),
-          rowsMax(SPLIT ? ch::CeilDiv(mBlk, 2) : mBlk),
+          rowsMax(SPLIT ? sllch::CeilDiv(mBlk, 2) : mBlk),
           /* The ALLOCATION width of one UB plane, padded to a vector repeat. The logical width the
            * kernel actually computes over is `stripe.count * hid`, which is at most
            * `rowsMax * hid` -- `plane` is only ever a size, never a stride, so padding it is free of
            * addressing consequences. */
-          plane(ch::CeilAlign((SPLIT ? ch::CeilDiv(mBlk, 2) : mBlk) * hIn, VEC_REPEAT_ELEMS))
+          plane(sllch::CeilAlign((SPLIT ? sllch::CeilDiv(mBlk, 2) : mBlk) * hIn, VEC_REPEAT_ELEMS))
     {
-        aElems = ch::CeilDiv(hid, C0F) * ch::CeilAlign(m, ch::CUBE_BLOCK) * C0F; // [m, H]
-        bElems = ch::CeilDiv(n, C0F) * ch::CeilAlign(hid, ch::CUBE_BLOCK) * C0F; // [H, H] per gate
-        cElems = ch::CeilAlign(m, ch::CUBE_BLOCK) * ch::CeilAlign(n, ch::CUBE_BLOCK);
+        aElems = sllch::CeilDiv(hid, C0F) * sllch::CeilAlign(m, sllch::CUBE_BLOCK) * C0F; // [m, H]
+        bElems = sllch::CeilDiv(n, C0F) * sllch::CeilAlign(hid, sllch::CUBE_BLOCK) * C0F; // [H, H] per gate
+        cElems = sllch::CeilAlign(m, sllch::CUBE_BLOCK) * sllch::CeilAlign(n, sllch::CUBE_BLOCK);
 
-        ch::Bump l1;
+        sllch::Bump l1;
         l1.TakeT<float>(aElems); // the shared A tile, h_{t-1}, at offset 0
         for (uint32_t g = 0; g < GATES; ++g) {
             bOff[g] = l1.TakeT<float>(bElems); // W_hh^T, gate by gate, resident
@@ -113,12 +117,12 @@ struct Layout {
         /* Four L0C tiles rather than one [m, 4H]: writing gate g at a column offset inside a single
          * NZ accumulator would depend on L0C's internal blocking, and four separate tiles have the
          * SAME shape as the call lstm_grad already uses. */
-        ch::Bump l0c;
+        sllch::Bump l0c;
         for (uint32_t g = 0; g < GATES; ++g) {
             cOff[g] = l0c.TakeT<float>(cElems);
         }
 
-        ch::Bump ub;
+        sllch::Bump ub;
         for (uint32_t g = 0; g < GATES; ++g) {
             cub[g] = ub.TakeT<float>(plane); // drain destinations, one per gate
         }
@@ -137,12 +141,12 @@ struct Layout {
         t4 = ub.TakeT<float>(plane);
         /* `Compares` writes one BIT per element, i.e. ceil(plane/8) bytes, so rounding the element
          * count up to a 32-byte block is pure headroom rather than a change of meaning. */
-        mskElems = ch::CeilAlign(plane, ch::C0_BYTES);
+        mskElems = sllch::CeilAlign(plane, sllch::C0_BYTES);
         msk = ub.TakeT<uint8_t>(mskElems);
         ubBytes = ub.cur;
     }
 };
 
-} // namespace fwd
+} // namespace sllfwd
 
 #endif // OPS_RNN_SINGLE_LAYER_LSTM_LAYOUT_H

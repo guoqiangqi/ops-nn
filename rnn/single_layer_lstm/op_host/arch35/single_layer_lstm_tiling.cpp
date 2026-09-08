@@ -13,7 +13,7 @@
  * \brief SingleLayerLstm tiling (arch35 / dav_3510).
  *
  * EVERY CAPACITY DECISION IS MADE HERE, over the same layout objects the kernel constructs
- * (fwd::Layout via single_layer_lstm_budget.h). The kernel performs no capacity test at all. A kernel that tests
+ * (sllfwd::Layout via single_layer_lstm_budget.h). The kernel performs no capacity test at all. A kernel that tests
  * on device and returns when a shape does not fit leaves the caller's output buffers at whatever
  * they already held -- a result indistinguishable from a precision bug. A host refusal costs one
  * error code and cannot be mistaken for anything else.
@@ -100,7 +100,7 @@ ge::graphStatus CheckAttrs(gert::TilingContext* context)
 ge::graphStatus CheckDtypes(gert::TilingContext* context)
 {
     /* fp32 only. The gate arithmetic is fp32 throughout and the fractal parameters in
-     * ch::SplitB differ between 2-byte and 4-byte operands, so a half path is a separate
+     * sllch::SplitB differ between 2-byte and 4-byte operands, so a half path is a separate
      * implementation rather than a dtype switch. Refused, not silently promoted. */
     const size_t inputs[] = {IDX_IN_X, IDX_IN_W, IDX_IN_B, IDX_IN_INIT_H, IDX_IN_INIT_C};
     const char* names[] = {"x", "w", "b", "init_h", "init_c"};
@@ -210,7 +210,7 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
     const uint32_t batch = static_cast<uint32_t>(bDim);
     const uint32_t inputSize = static_cast<uint32_t>(iDim);
     const uint32_t hidden = static_cast<uint32_t>(hDim);
-    const int64_t gates4H = static_cast<int64_t>(singlelayerlstmtiling::GATES) * hDim;
+    const int64_t gates4H = static_cast<int64_t>(slltiling::GATES) * hDim;
 
     /* w is the FUSED weight [I+H, 4H], with rows [0, I) the input weight and rows [I, I+H) the
      * hidden weight already TRANSPOSED -- which is exactly the operand the recurrence's cube wants,
@@ -238,24 +238,24 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
      * 32-BYTE BLOCKS and C0F elements is exactly one block, so a pitch that is not a whole number
      * of blocks is not expressible -- row 0 comes out right and the rest is garbage. BATCH carries
      * no such constraint and is handled exactly in-kernel; see the tail contract in cube_helper.h. */
-    if (inputSize % fwd::C0F != 0 || hidden % fwd::C0F != 0) {
+    if (inputSize % sllfwd::C0F != 0 || hidden % sllfwd::C0F != 0) {
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
                                "input_size and hidden_size must be multiples of %u on this SoC; got %u and %u. "
                                "Pad the weights and slice the output instead.",
-                               fwd::C0F, inputSize, hidden);
+                               sllfwd::C0F, inputSize, hidden);
         return ge::GRAPH_FAILED;
     }
 
     /* Batch rows are the ONLY axis the recurrence can be partitioned on -- the only one with no
      * cross-cluster dependency. mBlk must divide B exactly: a ragged tail would make SplitA's
      * srcStride differ between the full blocks and the last one. */
-    const uint32_t rowsPerBlock = fwd::PickRowsPerBlock(batch, singlelayerlstmtiling::MAX_CLUSTERS);
+    const uint32_t rowsPerBlock = sllfwd::PickRowsPerBlock(batch, slltiling::MAX_CLUSTERS);
     if (rowsPerBlock == 0 || batch % rowsPerBlock != 0) {
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "no rows-per-cluster divides batch %u exactly", batch);
         return ge::GRAPH_FAILED;
     }
 
-    if (!singlelayerlstmtiling::RecurrenceFits(batch, hidden, timeStep, rowsPerBlock)) {
+    if (!slltiling::RecurrenceFits(batch, hidden, timeStep, rowsPerBlock)) {
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
                                "the persistent recurrence does not fit on chip at hidden_size %u. One gate's "
                                "[H, H] fp32 tile must fit L0B (64 KB), so hidden_size is bounded near 128.",
@@ -264,7 +264,7 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
     }
     uint32_t tChunk = 0;
     uint32_t kChunk = 0;
-    if (!singlelayerlstmtiling::PickProjTiling(rowsPerBlock, inputSize, hidden, timeStep, &tChunk, &kChunk)) {
+    if (!slltiling::PickProjTiling(rowsPerBlock, inputSize, hidden, timeStep, &tChunk, &kChunk)) {
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
                                "the input projection does not fit on chip at (T=%u, B=%u, I=%u, H=%u)", timeStep, batch,
                                inputSize, hidden);
@@ -286,13 +286,13 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
      * [1:] without a copy. */
     uint32_t offset = 0;
     tilingData->offIgates = offset;
-    offset += timeStep * batch * singlelayerlstmtiling::GATES * hidden;
+    offset += timeStep * batch * slltiling::GATES * hidden;
     tilingData->offHAll = offset;
     offset += (timeStep + 1) * batch * hidden;
     tilingData->offCAll = offset;
     offset += (timeStep + 1) * batch * hidden;
     tilingData->offStore = offset;
-    offset += timeStep * batch * singlelayerlstmtiling::GATES * hidden;
+    offset += timeStep * batch * slltiling::GATES * hidden;
 
     context->SetBlockDim(tilingData->blockDim);
     context->SetTilingKey(0);

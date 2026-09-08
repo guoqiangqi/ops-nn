@@ -17,7 +17,7 @@
  *   phase B   the whole T-step recurrence        single_layer_lstm_loop_impl.h
  *   phase C   scatter into the eight outputs
  *
- * NO REGIST_MATMUL_OBJ. Every matmul here is hand-driven through the `ch::` chain. A kernel that
+ * NO REGIST_MATMUL_OBJ. Every matmul here is hand-driven through the `sllch::` chain. A kernel that
  * carries the KFC framework deadlocks (RC=124) if it also drives a MatmulImpl by hand -- the cube
  * cannot be parked in a dispatch loop and executing a straight-line program at once -- and the
  * fused L0C->UB drain this whole design rests on requires the hand-driven form.
@@ -55,13 +55,13 @@ namespace {
  * Each AIV reads back only rows IT wrote in phase B, so there is no cross-core read here and no
  * handshake is needed. That is a property of the row split, not an accident.
  */
-__aicore__ inline void ScatterPlanes(const ch::RowStripe& stripe, uint32_t blockBase,
+__aicore__ inline void ScatterPlanes(const sllch::RowStripe& stripe, uint32_t blockBase,
                                      AscendC::GlobalTensor<float> hAllGM, AscendC::GlobalTensor<float> cAllGM,
                                      AscendC::GlobalTensor<float> storeGM, AscendC::GlobalTensor<float> outY,
                                      AscendC::GlobalTensor<float> outH, AscendC::GlobalTensor<float> outC,
                                      AscendC::GlobalTensor<float> outI, AscendC::GlobalTensor<float> outJ,
                                      AscendC::GlobalTensor<float> outF, AscendC::GlobalTensor<float> outO,
-                                     const fwd::Layout& L, uint32_t seqLenMax)
+                                     const sllfwd::Layout& L, uint32_t seqLenMax)
 {
     if (stripe.count == 0) {
         return;
@@ -75,19 +75,19 @@ __aicore__ inline void ScatterPlanes(const ch::RowStripe& stripe, uint32_t block
     AscendC::PipeBarrier<PIPE_ALL>();
 
     // store slot -> output tensor. Slot order is i, f, j, o; output order is i, j, f, o.
-    AscendC::GlobalTensor<float> gate[fwd::GATES] = {outI, outF, outJ, outO};
+    AscendC::GlobalTensor<float> gate[sllfwd::GATES] = {outI, outF, outJ, outO};
 
     for (uint32_t t = 0; t < L.steps; ++t) {
         const uint32_t off = (t * L.mAll + gRow) * L.hid;
-        const uint32_t sOff = (t * L.mAll + gRow) * fwd::GATES * L.hid;
+        const uint32_t sOff = (t * L.mAll + gRow) * sllfwd::GATES * L.hid;
         /* Every plane is zero past seq_length. An output that is merely "not meaningful" there
          * still has to be WRITTEN: the caller allocates the outputs and nothing zeroes them, so an
          * untouched tail returns whatever was in that memory. */
         const bool live = (t < seqLenMax);
 
-        for (uint32_t g = 0; g < fwd::GATES; ++g) {
+        for (uint32_t g = 0; g < sllfwd::GATES; ++g) {
             if (live) {
-                fwd::LoadGatePlane(buf, storeGM[sOff], stripe.count, L.hid, g);
+                sllfwd::LoadGatePlane(buf, storeGM[sOff], stripe.count, L.hid, g);
                 AscendC::PipeBarrier<PIPE_ALL>();
                 AscendC::DataCopy(gate[g][off], buf, work);
             } else {
@@ -120,8 +120,8 @@ __aicore__ inline void ScatterPlanes(const ch::RowStripe& stripe, uint32_t block
 }
 
 /* `tanhc` is written straight into its output by phase B, so only its tail needs clearing. */
-__aicore__ inline void ClearTanhcTail(const ch::RowStripe& stripe, uint32_t blockBase,
-                                      AscendC::GlobalTensor<float> outTanhc, const fwd::Layout& L, uint32_t seqLenMax)
+__aicore__ inline void ClearTanhcTail(const sllch::RowStripe& stripe, uint32_t blockBase,
+                                      AscendC::GlobalTensor<float> outTanhc, const sllfwd::Layout& L, uint32_t seqLenMax)
 {
     if (stripe.count == 0 || seqLenMax >= L.steps) {
         return;
@@ -213,29 +213,29 @@ extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM
     oO.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(out_o));
     oTanhc.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(out_tanhc));
 
-    const proj::Layout PL(mBlk, tilingData.tChunk, tilingData.kChunk, I, H, B, T);
-    const fwd::Layout L(B, H, T, mBlk);
+    const sllproj::Layout PL(mBlk, tilingData.tChunk, tilingData.kChunk, I, H, B, T);
+    const sllfwd::Layout L(B, H, T, mBlk);
 
     if ASCEND_IS_AIC {
-        proj::CubeProject(xGM, wGM, bGM, blockBase, PL);
-        proj::CubeBoundary();
+        sllproj::CubeProject(xGM, wGM, bGM, blockBase, PL);
+        sllproj::CubeBoundary();
 #ifndef SINGLE_LAYER_LSTM_ONLY_PHASE_A
         /* w[I:] is [H, 4H] -- exactly W_hh TRANSPOSED, which is what the recurrence's cube wants,
          * and it is a contiguous row range of the fused weight. A caller holding a PyTorch-style
          * weight_hh has to materialise that transpose once; here it is a pointer offset. */
         AscendC::GlobalTensor<float> wHhT;
-        wHhT.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(w) + static_cast<size_t>(I) * fwd::GATES * H);
-        fwd::CubeLoop(wHhT, L);
+        wHhT.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(w) + static_cast<size_t>(I) * sllfwd::GATES * H);
+        sllfwd::CubeLoop(wHhT, L);
 #endif
     }
     if ASCEND_IS_AIV {
-        proj::VectorProject(igGM, blockBase, PL);
-        proj::VectorBoundary();
+        sllproj::VectorProject(igGM, blockBase, PL);
+        sllproj::VectorBoundary();
 #ifndef SINGLE_LAYER_LSTM_ONLY_PHASE_A
-        const ch::RowStripe stripe = ch::DrainStripe(L.m, fwd::SPLIT, AscendC::GetSubBlockIdx());
+        const sllch::RowStripe stripe = sllch::DrainStripe(L.m, sllfwd::SPLIT, AscendC::GetSubBlockIdx());
         /* wantCo is 1 unconditionally: `tanhc` is a declared output, and an output nobody writes
          * returns whatever was in the caller's buffer. */
-        fwd::VectorLoop(stripe, blockBase, igGM, h0GM, c0GM, hAllGM, cAllGM, storeGM, oTanhc, 1, L);
+        sllfwd::VectorLoop(stripe, blockBase, igGM, h0GM, c0GM, hAllGM, cAllGM, storeGM, oTanhc, 1, L);
         AscendC::PipeBarrier<PIPE_ALL>();
         ScatterPlanes(stripe, blockBase, hAllGM, cAllGM, storeGM, oY, oH, oC, oI, oJ, oF, oO, L, tilingData.seqLenMax);
         ClearTanhcTail(stripe, blockBase, oTanhc, L, tilingData.seqLenMax);

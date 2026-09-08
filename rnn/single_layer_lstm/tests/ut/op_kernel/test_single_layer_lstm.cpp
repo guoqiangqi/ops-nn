@@ -185,13 +185,13 @@ void ExpectPlaneNear(const char* name, const float* actual, const std::vector<do
 
 void RunShape(const Shape& s, bool fullOutputs)
 {
-    const uint32_t mBlk = fwd::PickRowsPerBlock(s.b, singlelayerlstmtiling::MAX_CLUSTERS);
+    const uint32_t mBlk = sllfwd::PickRowsPerBlock(s.b, slltiling::MAX_CLUSTERS);
     ASSERT_GT(mBlk, 0U);
     ASSERT_EQ(s.b % mBlk, 0U);
-    ASSERT_TRUE(singlelayerlstmtiling::RecurrenceFits(s.b, s.h, s.t, mBlk));
+    ASSERT_TRUE(slltiling::RecurrenceFits(s.b, s.h, s.t, mBlk));
     uint32_t tChunk = 0;
     uint32_t kChunk = 0;
-    ASSERT_TRUE(singlelayerlstmtiling::PickProjTiling(mBlk, s.i, s.h, s.t, &tChunk, &kChunk));
+    ASSERT_TRUE(slltiling::PickProjTiling(mBlk, s.i, s.h, s.t, &tChunk, &kChunk));
 
     const size_t seqBytes = static_cast<size_t>(s.t) * s.b * s.h * sizeof(float);
     GmBuffer x = AllocGm(static_cast<size_t>(s.t) * s.b * s.i * sizeof(float));
