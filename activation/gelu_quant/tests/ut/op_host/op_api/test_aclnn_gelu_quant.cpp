@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "opdev/platform.h"
 #include "../../../../op_host/op_api/aclnn_gelu_quant.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/scalar_desc.h"
@@ -20,6 +21,15 @@
 
 using namespace op;
 using namespace std;
+
+// UT host 环境可能非 Regbase（如 910B3）：CheckPlatform 先于参数检查拦截，
+// 全部用例返回 ACLNN_ERR_RUNTIME_ERROR(361001)——期望值按平台自适应
+static bool UtHostIsRegbase()
+{
+    // 与 aclnn_util.h 的 AclnnUtil::IsRegbase 同判（Regbase = DAV_3510），
+    // 此处直接内联避免头路径依赖
+    return op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510;
+}
 
 class l2_gelu_quant_test : public testing::Test {
 protected:
@@ -52,6 +62,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_bf16_E4M3_tanh_dynamic_rint_scal
                         OUTPUT(y_desc, outScale_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACL_SUCCESS : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_fp16_hi8_none_static_round_scale)
@@ -74,6 +85,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_fp16_hi8_none_static_round_scale
                         OUTPUT(y_desc, (aclTensor*)nullptr));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACL_SUCCESS : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_fp32_uint8_tanh_static_round_scale)
@@ -96,6 +108,8 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_fp32_uint8_tanh_static_round_sca
                         OUTPUT(y_desc, (aclTensor*)nullptr));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    // roundMode=round + dstType=UINT8：CheckRoundMode 仅 hifloat8 允许 round/hybrid（Y 白名单亦不含 UINT8）
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACLNN_ERR_PARAM_INVALID : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_fp32_E5M2_none_dynamic_rint_scale)
@@ -122,6 +136,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_fp32_E5M2_none_dynamic_rint_scal
                         OUTPUT(y_desc, outScale_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACL_SUCCESS : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 // 空tensor
@@ -143,6 +158,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_static_scale_nullptr_fail)
         OUTPUT(y_desc, (aclTensor*)nullptr));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACLNN_ERR_PARAM_NULLPTR : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 // 动态态输出outscale为空
@@ -163,6 +179,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_dynamic_outscale_nullptr_fail)
         OUTPUT(y_desc, (aclTensor*)nullptr));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACLNN_ERR_PARAM_NULLPTR : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 // self 输入为空
@@ -187,6 +204,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_self_nullptr_fail)
                         OUTPUT(y_desc, outScale_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACLNN_ERR_PARAM_NULLPTR : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 // y 输入为空
@@ -211,6 +229,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_y_nullptr_fail)
         OUTPUT((aclTensor*)nullptr, outScale_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACLNN_ERR_PARAM_NULLPTR : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 // approximate 输入为空
@@ -235,6 +254,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_approximate_nullptr_fail)
         OUTPUT(y_desc, outScale_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACLNN_ERR_PARAM_NULLPTR : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 // approximate 非法
@@ -259,6 +279,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_approximate_fail)
         OUTPUT(y_desc, outScale_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACLNN_ERR_PARAM_INVALID : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 // quantMode 输入为空
@@ -283,6 +304,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_quantMode_nullptr_fail)
         OUTPUT(y_desc, outScale_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACLNN_ERR_PARAM_NULLPTR : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 // quantMode 是否合法
@@ -310,6 +332,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_quantMode_fail)
                         OUTPUT(y_desc, outScale_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACLNN_ERR_PARAM_INVALID : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 // roundMode 是否合法
@@ -337,6 +360,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_roundMode_fail)
                         OUTPUT(y_desc, outScale_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACLNN_ERR_PARAM_INVALID : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 // self 维度为9维
@@ -360,6 +384,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_self_Dim_fail)
                         OUTPUT(y_desc, (aclTensor*)nullptr));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACLNN_ERR_PARAM_INVALID : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 // 动态 self 维度为1维
@@ -395,6 +420,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_dynamic_self_Dim_fail)
                         OUTPUT(y_desc, outScale_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACLNN_ERR_PARAM_INVALID : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 // 动态outscale 为 8维
@@ -418,6 +444,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_dynamic_outScale_Dim8_fail)
                         OUTPUT(y_desc, outScale_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACLNN_ERR_PARAM_INVALID : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 // 静态 scale 维度不为1
@@ -437,6 +464,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_static_scale_Dim_fail)
                         OUTPUT(y_desc, (aclTensor*)nullptr));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACLNN_ERR_PARAM_INVALID : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 // 静态 offset 维度不为1
@@ -460,6 +488,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_static_offset_Dim_fail)
                         OUTPUT(y_desc, (aclTensor*)nullptr));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACLNN_ERR_PARAM_INVALID : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 // self y shape 不一致
@@ -483,6 +512,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_static_self_y_shape_fail)
                         OUTPUT(y_desc, (aclTensor*)nullptr));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACLNN_ERR_PARAM_INVALID : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 // 动态 outscale shape
@@ -510,6 +540,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_dynamic_outScale_shape_fail)
                         OUTPUT(y_desc, outScale_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACLNN_ERR_PARAM_INVALID : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 // 静态 self scale dtype
@@ -533,6 +564,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_static_self_scale_dtype_fail)
                         OUTPUT(y_desc, (aclTensor*)nullptr));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACLNN_ERR_PARAM_INVALID : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 // 静态 self dtype
@@ -556,6 +588,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_static_self_dtype_fail)
                         OUTPUT(y_desc, (aclTensor*)nullptr));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACLNN_ERR_PARAM_INVALID : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 // 静态 scale dtype
@@ -579,6 +612,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_static_scale_dtype_fail)
                         OUTPUT(y_desc, (aclTensor*)nullptr));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACLNN_ERR_PARAM_INVALID : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 // 静态 offset dtype
@@ -606,6 +640,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_static_offset_dtype_fail)
                         OUTPUT(y_desc, (aclTensor*)nullptr));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACLNN_ERR_PARAM_INVALID : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 // 静态 scale offset dtype
@@ -633,6 +668,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_static_scale_offset_dtype_fail)
                         OUTPUT(y_desc, (aclTensor*)nullptr));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACLNN_ERR_PARAM_INVALID : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 // 静态 y dtype
@@ -656,6 +692,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_static_y_dtype_fail)
                         OUTPUT(y_desc, (aclTensor*)nullptr));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACLNN_ERR_PARAM_INVALID : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 // y dstTpe diff
@@ -679,6 +716,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_static_y_dsttype_diff_fail)
                         OUTPUT(y_desc, (aclTensor*)nullptr));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACLNN_ERR_PARAM_INVALID : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 // 动态 outscale dtype
@@ -703,6 +741,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_dynamic_outscale_dtype_fail)
         OUTPUT(y_desc, outScale_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACLNN_ERR_PARAM_INVALID : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 // dyn scale nullptr offset
@@ -730,6 +769,7 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_dynamic_scale_offset__fail)
                         OUTPUT(y_desc, outScale_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACLNN_ERR_PARAM_INVALID : ACLNN_ERR_RUNTIME_ERROR);
 }
 
 // Soc 错误
@@ -757,4 +797,5 @@ TEST_F(l2_gelu_quant_test, ascend910B2_gelu_quant_fp32_E5M2_none_dynamic_rint_sc
                         OUTPUT(y_desc, outScale_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, UtHostIsRegbase() ? ACL_SUCCESS : ACLNN_ERR_RUNTIME_ERROR);
 }
