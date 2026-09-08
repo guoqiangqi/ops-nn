@@ -492,15 +492,17 @@ function(add_tiling_sources source_dir tiling_dir disable_in_opp)
   endif()
 endfunction()
 
-# usage: add_modules_sources(DIR OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR DISABLE_IN_OPP) ACLNNTYPE 支持类型aclnn/aclnn_inner/aclnn_exclude OPTYPE 和 ACLNNTYPE
+# usage: add_modules_sources(DIR OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR DISABLE_IN_OPP ALLOW_HF32) ACLNNTYPE 支持类型aclnn/aclnn_inner/aclnn_exclude OPTYPE 和 ACLNNTYPE
 # DEPENDENCIES 算子依赖
 # COMPUTE_UNIT 设置支持芯片版本号，必须与TILING_DIR一一对应，示例：ascend910b ascend950
 # TILING_DIR 设置所支持芯片类型对应的tiling文件目录，必须与COMPUTE_UNIT一一对应，示例：arch22 arch35
 # DISABLE_IN_OPP 设置是否在opp包中编译tiling文件，布尔类型：TRUE，FALSE
+# ALLOW_HF32 配置算子允许HF32执行，取值：enable_hi_float_32_execution / enable_float_32_execution，
+#            配置后记录OPTYPE对应的算子并按OPTYPE去重，用于生成ops_allow_hf32_nn.ini
 # 需一一对应
 function(add_modules_sources)
   set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR DIR)
-  set(oneValueArgs DISABLE_IN_OPP)
+  set(oneValueArgs DISABLE_IN_OPP ALLOW_HF32)
 
   cmake_parse_arguments(MODULE "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
   if(MODULE_DIR)
@@ -593,6 +595,9 @@ function(add_modules_sources)
          OR ${AclnnType} STREQUAL "aclnn_inner"
          OR ${AclnnType} STREQUAL "aclnn_exclude"
         )
+        if(MODULE_ALLOW_HF32)
+          record_allow_hf32_ops("${OpType}" "${MODULE_ALLOW_HF32}")
+        endif()
         file(GLOB OPDEF_SRCS ${SOURCE_DIR}/${OpType}_def*.cpp)
         if(NOT ${MODULE_EXT} STREQUAL "")
             file(GLOB OPDEF_EXT_SRCS ${MODULE_EXT}/${op_category}/${OP_NAME}/op_host/${OpType}*_def*.cpp)
@@ -618,6 +623,53 @@ function(add_modules_sources)
         )
     endif()
   endif()
+endfunction()
+
+# 记录配置了ALLOW_HF32的算子，以OPTYPE为键去重，用于生成ops_allow_hf32_nn.ini
+# usage: record_allow_hf32_ops(op_type allow_hf32_value) op_type 为算子类型名，allow_hf32_value 取值见ALLOW_HF32参数说明
+function(record_allow_hf32_ops op_type allow_hf32_value)
+  if(NOT allow_hf32_value MATCHES "^enable_(hi_)?float_32_execution$")
+    message(FATAL_ERROR "ALLOW_HF32 only supports enable_hi_float_32_execution or enable_float_32_execution, but got: ${allow_hf32_value}")
+  endif()
+  set(recorded FALSE)
+  foreach(entry ${ALLOW_HF32_NN_OPS})
+    if(entry MATCHES "^${op_type}=")
+      set(recorded TRUE)
+      break()
+    endif()
+  endforeach()
+  if(NOT recorded)
+    list(APPEND ALLOW_HF32_NN_OPS "${op_type}=${allow_hf32_value}")
+    set(ALLOW_HF32_NN_OPS "${ALLOW_HF32_NN_OPS}" CACHE INTERNAL "ops which allow hf32" FORCE)
+  endif()
+endfunction()
+
+# 安装待迁移的legacy impl_mode ini文件（scripts/package/legacy）到ops/built-in/tbe/impl_mode，与生成的ops_allow_hf32_nn.ini同目录
+function(install_allow_hf32_legacy_ini)
+  if(ENABLE_CUSTOM)
+    return()
+  endif()
+  install(DIRECTORY "${CMAKE_SOURCE_DIR}/scripts/package/legacy/"
+      DESTINATION ops/built-in/tbe/impl_mode
+  )
+endfunction()
+
+# 汇总ALLOW_HF32配置，生成ops_allow_hf32_nn.ini并安装到ops/built-in/tbe/impl_mode，在顶层CMakeLists的add_category_subdirectory之后调用
+function(gen_allow_hf32_ini)
+  if(ENABLE_CUSTOM)
+    return()
+  endif()
+  if(NOT ALLOW_HF32_NN_OPS)
+    return()
+  endif()
+  set(allow_hf32_ops ${ALLOW_HF32_NN_OPS})
+  list(REMOVE_DUPLICATES allow_hf32_ops)
+  list(SORT allow_hf32_ops)
+  string(JOIN "\n" allow_hf32_content ${allow_hf32_ops})
+  file(WRITE "${ASCEND_KERNEL_CONF_DST}/ops_allow_hf32_nn.ini" "${allow_hf32_content}\n")
+  install(FILES "${ASCEND_KERNEL_CONF_DST}/ops_allow_hf32_nn.ini"
+      DESTINATION ops/built-in/tbe/impl_mode
+  )
 endfunction()
 
 # ######################################################################################################################
@@ -1286,8 +1338,9 @@ endmacro()
 # [COMPUTE_UNIT ascendxx...]    支持的芯片版本号，必须与TILING_DIR一一对应，缺省为配置所有的soc
 # [TILING_DIR archxx...]        每种芯片类型对应的tiling文件目录，必须与COMPUTE_UNIT一一对应，缺省为空
 # [DISABLE_IN_OPP TRUE/FALSE]   是否在opp包中编译tiling文件，缺省为FALSE
+# [ALLOW_HF32 xxx]              配置算子允许HF32执行，取值：enable_hi_float_32_execution / enable_float_32_execution
 macro(add_all_modules_sources)
-  set(oneValueArgs DISABLE_IN_OPP)
+  set(oneValueArgs DISABLE_IN_OPP ALLOW_HF32)
   set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR)
 
   cmake_parse_arguments(MODULE "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
@@ -1308,7 +1361,8 @@ macro(add_all_modules_sources)
 
   add_modules_sources(DIR ${_HOST_DIR} OPTYPE ${MODULE_OPTYPE} ACLNNTYPE ${MODULE_ACLNNTYPE}
       DEPENDENCIES ${MODULE_DEPENDENCIES} COMPUTE_UNIT ${MODULE_COMPUTE_UNIT}
-      TILING_DIR ${MODULE_TILING_DIR} DISABLE_IN_OPP ${MODULE_DISABLE_IN_OPP})
+      TILING_DIR ${MODULE_TILING_DIR} DISABLE_IN_OPP ${MODULE_DISABLE_IN_OPP}
+      ALLOW_HF32 ${MODULE_ALLOW_HF32})
 
   add_all_ut_sources(OP_NAME ${_OP_NAME})
   unset(_HOST_DIR)
