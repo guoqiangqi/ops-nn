@@ -98,9 +98,9 @@ static __aicore__ inline void CalcCurCoutSizeA1(Intf* self, const uint64_t kIdx,
     // 考虑到Preload的场景，L1的载入量要根据传入的KIdx确定，不能使用全局变量
     uint32_t kaL1Size = 0;
     if (unlikely(kIdx >= self->ctx.kIterStepKaTail)) {
-        kaL1Size = (self->ctx.stepKaTail - 1) * self->ctx.tiling_->baseK + self->ctx.tailK_;
+        kaL1Size = (self->ctx.stepKaTail - 1) * self->ctx.tilingBaseK_ + self->ctx.tailK_;
     } else {
-        kaL1Size = self->ctx.curStepKa_ * self->ctx.tiling_->baseK;
+        kaL1Size = self->ctx.curStepKa_ * self->ctx.tilingBaseK_;
     }
     if constexpr (Intf::conv3dConfig.enableC04Flag) {
         curCoutSize = C04_COUT_SIZE;
@@ -190,7 +190,7 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams4KernelSplit(Intf* self, ui
         CalcRealWo4KernelSplit(self, realWo);
     }
 
-    uint32_t curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
+    uint32_t curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tilingBaseK_);
     uint32_t curCoutSize = 0;
     CalcCurCoutSizeA1<Intf, ksCoutFullLoad>(self, kIdx, curCoutIdx, curCoutSize);
     CalcCurHoSize4KernelSplit(self, curDoutIdx, curOriHoIdx, woOffset, realWo, curHoSize);
@@ -395,6 +395,45 @@ static __aicore__ inline void CalcLoadToA1Nd2NzParams(Intf* self, Nd2NzParams& n
     CalcSetFmatrixParams(self, curHoSize, woExpand);
 }
 
+// A1装载参数缓存命中判定: 所有影响kIdx无关部分的ctx状态一致时直接复用缓存
+template <class Intf>
+static __aicore__ inline bool IsA1NzCacheHit(Intf* self, uint32_t curDoutIdx)
+{
+    auto& c = self->ctx.a1NzLoadCache_;
+    if (c.valid == 0 || c.sigCurHoIdx != self->ctx.curHoIdx_ || c.sigCurHoStartIdx != self->ctx.curHoStartIdx_ ||
+        c.sigCurHoSize != self->ctx.curHoSize_ || c.sigRealWoSize != self->ctx.realWoSize_ ||
+        c.sigWoLeftIdx != self->ctx.curWoLeftIdx_ || c.sigWoRightIdx != self->ctx.curWoRightIdx_ ||
+        c.sigDoutIdx != curDoutIdx) {
+        return false;
+    }
+    if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
+        if (c.sigSplitHIdx != self->ctx.splitHIndex_ || c.sigSplitWIdx != self->ctx.splitWIndex_ ||
+            c.sigSplitIdx != self->ctx.splitIndex_ || c.sigBatchCoreIdx != self->ctx.curBatchCoreIdx_) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// 缓存签名刷新: 必须在全量计算完成后调用(计算过程可能更新realWoSize_等状态)
+template <class Intf>
+static __aicore__ inline void UpdateA1NzCacheSig(Intf* self, uint32_t curDoutIdx)
+{
+    auto& c = self->ctx.a1NzLoadCache_;
+    c.sigCurHoIdx = self->ctx.curHoIdx_;
+    c.sigCurHoStartIdx = self->ctx.curHoStartIdx_;
+    c.sigCurHoSize = self->ctx.curHoSize_;
+    c.sigRealWoSize = self->ctx.realWoSize_;
+    c.sigWoLeftIdx = self->ctx.curWoLeftIdx_;
+    c.sigWoRightIdx = self->ctx.curWoRightIdx_;
+    c.sigSplitHIdx = self->ctx.splitHIndex_;
+    c.sigSplitWIdx = self->ctx.splitWIndex_;
+    c.sigSplitIdx = self->ctx.splitIndex_;
+    c.sigBatchCoreIdx = self->ctx.curBatchCoreIdx_;
+    c.sigDoutIdx = curDoutIdx;
+    c.valid = 1;
+}
+
 template <class Intf, class src0_T, bool ksCoutFullLoad>
 __aicore__ inline void LoadToA1ForDn2Nz(Intf* self, LocalTensor<typename Intf::SrcAT>& useA1Buf, uint32_t kIdx,
                                         uint32_t curDoutIdx)
@@ -411,13 +450,32 @@ __aicore__ inline void LoadToA1ForDn2Nz(Intf* self, LocalTensor<typename Intf::S
     int64_t curOriHoIdx = curHoIdx;
     uint32_t curCoutIdx = 0;
     if constexpr (!Intf::conv3dConfig.enableC04Flag) {
-        curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
+        curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tilingBaseK_);
         curCoutIdx += self->ctx.enableSplitK_ ? self->ctx.curCoutStartIdx_ : 0;
     }
     coOffset = curCoutIdx * self->ctx.doHoWo_;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-        CalcLoadToA1Dn2NzParams4KernelSplit<Intf, ksCoutFullLoad>(self, kIdx, dn2NzParams, curDoutIdx, curOriHoIdx,
-                                                                  woOffset);
+        if (likely(IsA1NzCacheHit(self, curDoutIdx))) {
+            auto& c = self->ctx.a1NzLoadCache_;
+            dn2NzParams = c.dn2Nz;
+            out2A1DstAddrOffset = c.out2A1DstAddrOffset;
+            curOriHoIdx = c.oriHoIdx;
+            woOffset = c.woOffset;
+            // 仅重算随kIdx变化的dValue
+            uint32_t innerCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tilingBaseK_);
+            uint32_t curCoutSize = 0;
+            CalcCurCoutSizeA1<Intf, ksCoutFullLoad>(self, kIdx, innerCoutIdx, curCoutSize);
+            dn2NzParams.dValue = curCoutSize;
+        } else {
+            CalcLoadToA1Dn2NzParams4KernelSplit<Intf, ksCoutFullLoad>(self, kIdx, dn2NzParams, curDoutIdx, curOriHoIdx,
+                                                                      woOffset);
+            auto& c = self->ctx.a1NzLoadCache_;
+            c.dn2Nz = dn2NzParams;
+            c.out2A1DstAddrOffset = out2A1DstAddrOffset;
+            c.oriHoIdx = curOriHoIdx;
+            c.woOffset = woOffset;
+            UpdateA1NzCacheSig(self, curDoutIdx);
+        }
     } else {
         uint32_t strideH = self->ctx.tiling_->strideH;
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
@@ -426,7 +484,22 @@ __aicore__ inline void LoadToA1ForDn2Nz(Intf* self, LocalTensor<typename Intf::S
         if (unlikely(self->ctx.tiling_->strideW * strideH > 1)) {
             InitZeroValue<Intf, typename Intf::SrcAT>(self, useA1Buf, true);
         }
-        CalcLoadToA1Dn2NzParams<Intf, typename Intf::SrcAT>(self, dn2NzParams, out2A1DstAddrOffset, curCoutIdx, kIdx);
+        if (likely(IsA1NzCacheHit(self, curDoutIdx))) {
+            auto& c = self->ctx.a1NzLoadCache_;
+            dn2NzParams = c.dn2Nz;
+            out2A1DstAddrOffset = c.out2A1DstAddrOffset;
+            // 仅重算随kIdx变化的dValue
+            uint32_t curCoutSize = 0;
+            CalcCurCoutSizeA1<Intf, false>(self, kIdx, curCoutIdx, curCoutSize);
+            dn2NzParams.dValue = curCoutSize;
+        } else {
+            CalcLoadToA1Dn2NzParams<Intf, typename Intf::SrcAT>(self, dn2NzParams, out2A1DstAddrOffset, curCoutIdx,
+                                                                kIdx);
+            auto& c = self->ctx.a1NzLoadCache_;
+            c.dn2Nz = dn2NzParams;
+            c.out2A1DstAddrOffset = out2A1DstAddrOffset;
+            UpdateA1NzCacheSig(self, curDoutIdx);
+        }
         if (strideH > 1) {
             curHoIdx = self->ctx.curHoIdx_ < 0 ? 0 : self->ctx.curHoIdx_;
             // 换算回放大前的相对Ho坐标（以单核HoStartIdx为原点, 用当前Ho的坐标（均是放大前的坐标）,
@@ -469,7 +542,17 @@ __aicore__ inline void LoadToA1ForNd2Nz(Intf* self, LocalTensor<typename Intf::S
     // 换算回放大前的相对Ho坐标（以单核HoStartIdx为原点）
     int64_t curOriHoIdx = curHoIdx;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-        CalcLoadToA1Nd2NzParams4KernelSplit(self, nd2NzParams);
+        if (likely(IsA1NzCacheHit(self, curDoutIdx))) {
+            auto& c = self->ctx.a1NzLoadCache_;
+            nd2NzParams = c.nd2Nz; // dValue为channelSize_, 随kIdx不变, 无需重算
+            out2A1DstAddrOffset = c.out2A1DstAddrOffset;
+        } else {
+            CalcLoadToA1Nd2NzParams4KernelSplit(self, nd2NzParams);
+            auto& c = self->ctx.a1NzLoadCache_;
+            c.nd2Nz = nd2NzParams;
+            c.out2A1DstAddrOffset = out2A1DstAddrOffset;
+            UpdateA1NzCacheSig(self, curDoutIdx);
+        }
     } else {
         uint32_t strideH = self->ctx.tiling_->strideH;
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
@@ -480,10 +563,25 @@ __aicore__ inline void LoadToA1ForNd2Nz(Intf* self, LocalTensor<typename Intf::S
         }
         uint32_t curCoutIdx = 0;
         if constexpr (!Intf::conv3dConfig.enableC04Flag) {
-            curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
+            curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tilingBaseK_);
             curCoutIdx += self->ctx.enableSplitK_ ? self->ctx.curCoutStartIdx_ : 0;
         }
-        CalcLoadToA1Nd2NzParams<Intf, typename Intf::SrcAT>(self, nd2NzParams, out2A1DstAddrOffset, curCoutIdx, kIdx);
+        if (likely(IsA1NzCacheHit(self, curDoutIdx))) {
+            auto& c = self->ctx.a1NzLoadCache_;
+            nd2NzParams = c.nd2Nz;
+            out2A1DstAddrOffset = c.out2A1DstAddrOffset;
+            // 仅重算随kIdx变化的dValue
+            uint32_t curCoutSize = 0;
+            CalcCurCoutSizeA1<Intf, false>(self, kIdx, curCoutIdx, curCoutSize);
+            nd2NzParams.dValue = curCoutSize;
+        } else {
+            CalcLoadToA1Nd2NzParams<Intf, typename Intf::SrcAT>(self, nd2NzParams, out2A1DstAddrOffset, curCoutIdx,
+                                                                kIdx);
+            auto& c = self->ctx.a1NzLoadCache_;
+            c.nd2Nz = nd2NzParams;
+            c.out2A1DstAddrOffset = out2A1DstAddrOffset;
+            UpdateA1NzCacheSig(self, curDoutIdx);
+        }
         coOffset = curCoutIdx;
         if (strideH > 1) {
             curHoIdx = self->ctx.curHoIdx_ < 0 ? 0 : self->ctx.curHoIdx_;

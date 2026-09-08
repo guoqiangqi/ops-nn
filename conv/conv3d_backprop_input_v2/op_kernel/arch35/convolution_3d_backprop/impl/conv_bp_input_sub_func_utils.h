@@ -21,8 +21,10 @@
 #include "../../../../inc/macro.h"
 
 using AscendC::DivCeil;
+using AscendC::Dn2NzParams;
 using AscendC::GlobalTensor;
 using AscendC::LocalTensor;
+using AscendC::Nd2NzParams;
 using AscendC::NdDmaConfig;
 
 namespace Convolution3DBackpropFunc {
@@ -68,24 +70,69 @@ static __aicore__ inline uint32_t AlignUpByDtype(uint32_t a, uint32_t dtypeBit)
 template <class Intf>
 static __aicore__ inline uint32_t DivCeilC0(Intf* self, const uint32_t a)
 {
-    return (a + self->ctx.tiling_->c0 - 1) >> self->ctx.tiling_->c0BitsB;
+    return (a + self->ctx.tilingC0_ - 1) >> self->ctx.tilingC0BitsB_;
 }
 
 template <class Intf>
 static __aicore__ inline uint32_t AlignUpC0(Intf* self, const uint32_t a)
 {
-    return ((a + self->ctx.tiling_->c0 - 1) >> self->ctx.tiling_->c0BitsB) << self->ctx.tiling_->c0BitsB;
+    return ((a + self->ctx.tilingC0_ - 1) >> self->ctx.tilingC0BitsB_) << self->ctx.tilingC0BitsB_;
+}
+
+// 常用卷积核(hk=wk=1/2/4/8)的hkWk为2的幂, 用移位替代除法指令, 规避标量侧DIV长延迟
+static __aicore__ inline uint32_t DivPow2OrDiv(uint32_t a, uint32_t d)
+{
+    switch (d) {
+        case 1:
+            return a;
+        case 2:
+            return a >> 1;
+        case 4:
+            return a >> 2;
+        case 8:
+            return a >> 3;
+        case 16:
+            return a >> 4;
+        case 32:
+            return a >> 5;
+        case 64:
+            return a >> 6;
+        default:
+            return a / d;
+    }
+}
+
+static __aicore__ inline uint32_t DivCeilPow2OrDiv(uint32_t a, uint32_t d)
+{
+    switch (d) {
+        case 1:
+            return a;
+        case 2:
+            return (a + 1) >> 1;
+        case 4:
+            return (a + 3) >> 2;
+        case 8:
+            return (a + 7) >> 3;
+        case 16:
+            return (a + 15) >> 4;
+        case 32:
+            return (a + 31) >> 5;
+        case 64:
+            return (a + 63) >> 6;
+        default:
+            return (a + d - 1) / d;
+    }
 }
 
 template <class Intf>
 static __aicore__ inline uint32_t DivHkWk(Intf* self, uint32_t a)
 {
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
-        return self->ctx.splitHkWkList_[self->ctx.splitIndex_] > 1 ?
-                   a / self->ctx.splitHkWkList_[self->ctx.splitIndex_] :
-                   a;
+        const uint32_t d = self->ctx.splitHkWkList_[self->ctx.splitIndex_];
+        return d <= 1 ? a : DivPow2OrDiv(a, d);
     } else {
-        return self->ctx.singleShapeHWk_ > 1 ? a / self->ctx.singleShapeHWk_ : a;
+        const uint32_t d = self->ctx.singleShapeHWk_;
+        return d <= 1 ? a : DivPow2OrDiv(a, d);
     }
 }
 
@@ -93,12 +140,11 @@ template <class Intf>
 static __aicore__ inline uint32_t DivCeilHkWk(Intf* self, uint32_t a)
 {
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
-        return self->ctx.splitHkWkList_[self->ctx.splitIndex_] > 1 ?
-                   (a + self->ctx.splitHkWkList_[self->ctx.splitIndex_] - 1) /
-                       self->ctx.splitHkWkList_[self->ctx.splitIndex_] :
-                   a;
+        const uint32_t d = self->ctx.splitHkWkList_[self->ctx.splitIndex_];
+        return d <= 1 ? a : DivCeilPow2OrDiv(a, d);
     } else {
-        return self->ctx.singleShapeHWk_ > 1 ? (a + self->ctx.singleShapeHWk_ - 1) / self->ctx.singleShapeHWk_ : a;
+        const uint32_t d = self->ctx.singleShapeHWk_;
+        return d <= 1 ? a : DivCeilPow2OrDiv(a, d);
     }
 }
 
@@ -144,8 +190,8 @@ template <class Intf>
 __aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1Tbuf(Intf* self, const uint64_t kIdx)
 {
     bool b1PingPongFlag = true;
-    if (self->ctx.tiling_->bl1Pbuffer > 1) {
-        b1PingPongFlag = (1 + kIdx / self->ctx.tiling_->stepKb) & 1;
+    if (self->ctx.tilingBl1Pbuffer_ > 1) {
+        b1PingPongFlag = (1 + DivPow2OrDiv(static_cast<uint32_t>(kIdx), self->ctx.tiling_->stepKb)) & 1;
     }
     LocalTensor<typename Intf::SrcBT> useB1Tbuf;
     if (b1PingPongFlag) {
@@ -155,6 +201,29 @@ __aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1Tbuf(Intf* self, const 
     }
     return useB1Tbuf;
 }
+
+// A1装载(GM->L1)参数缓存: LoadToA1的DN2NZ/ND2NZ参数大部分只依赖ho方向状态(不随kIdx变化),
+// k循环内重复计算是标量侧的主要开销之一。此结构缓存kIdx无关部分, 以ho状态签名为命中条件。
+struct A1NzLoadCacheData {
+    Dn2NzParams dn2Nz; // Dn2Nz路径不变参数(dValue随kIdx由调用方覆写)
+    Nd2NzParams nd2Nz; // Nd2Nz路径不变参数(非split场景dValue随kIdx由调用方覆写)
+    uint64_t out2A1DstAddrOffset = 0;
+    int64_t oriHoIdx = 0;  // split路径经Calc调整后的curOriHoIdx
+    uint64_t woOffset = 0; // split路径经Calc调整后的woOffset
+    // 命中签名: 覆盖所有影响不变部分的ctx状态
+    int32_t sigCurHoIdx = -1;
+    int32_t sigCurHoStartIdx = -1;
+    uint32_t sigCurHoSize = 0;
+    uint32_t sigRealWoSize = 0;
+    int32_t sigWoLeftIdx = 0;
+    int32_t sigWoRightIdx = 0;
+    uint32_t sigSplitHIdx = 0;
+    uint32_t sigSplitWIdx = 0;
+    uint32_t sigSplitIdx = 0;
+    uint32_t sigBatchCoreIdx = 0;
+    uint32_t sigDoutIdx = 0;
+    uint8_t valid = 0;
+};
 
 } // namespace Convolution3DBackpropFunc
 

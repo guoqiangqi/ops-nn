@@ -50,7 +50,7 @@ static __aicore__ inline void InitMmadParams(Intf* self)
         // 4用来替换除法运算
         self->ctx.mmad_.m = ((self->ctx.baseUseM_ + BLOCK_CUBE - 1) >> 4) << 4;
     }
-    self->ctx.mmad_.k = self->ctx.tiling_->baseK;
+    self->ctx.mmad_.k = self->ctx.tilingBaseK_;
     self->ctx.mmad_.n = self->ctx.baseUseN_;
     self->ctx.mmad_.unitFlag = 0;
     self->ctx.mmad_.kDirectionAlign = 0;
@@ -100,7 +100,7 @@ static __aicore__ inline void UpdateL1KParams(Intf* self, const uint64_t kIdx, u
         self->ctx.baseUseK_ = self->ctx.tailK_;
         self->ctx.load3d_.kExtension = self->ctx.tailK_;
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
-            self->ctx.mmad_.k = AlignUp(self->ctx.tailK_, self->ctx.tiling_->c0);
+            self->ctx.mmad_.k = AlignUp(self->ctx.tailK_, self->ctx.tilingC0_);
         } else {
             self->ctx.mmad_.k = self->ctx.tailK_;
         }
@@ -111,17 +111,17 @@ static __aicore__ inline void UpdateL1KParams(Intf* self, const uint64_t kIdx, u
     }
 
     if (unlikely(kIdx == 0)) {
-        self->ctx.curLoadKbl1_ = self->ctx.curStepKb_ * self->ctx.tiling_->baseK;
-        self->ctx.baseUseK_ = self->ctx.tiling_->baseK;
-        self->ctx.load3d_.kExtension = self->ctx.tiling_->baseK;
-        self->ctx.mmad_.k = self->ctx.tiling_->baseK;
+        self->ctx.curLoadKbl1_ = self->ctx.curStepKb_ * self->ctx.tilingBaseK_;
+        self->ctx.baseUseK_ = self->ctx.tilingBaseK_;
+        self->ctx.load3d_.kExtension = self->ctx.tilingBaseK_;
+        self->ctx.mmad_.k = self->ctx.tilingBaseK_;
     }
 
     if (unlikely(kIdx + 1 == self->ctx.kIter_)) {
         self->ctx.baseUseK_ = self->ctx.tailK_;
         self->ctx.load3d_.kExtension = self->ctx.tailK_;
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
-            self->ctx.mmad_.k = AlignUp(self->ctx.tailK_, self->ctx.tiling_->c0); // C04场景尾块不一定对齐到c0
+            self->ctx.mmad_.k = AlignUp(self->ctx.tailK_, self->ctx.tilingC0_); // C04场景尾块不一定对齐到c0
         } else {
             self->ctx.mmad_.k = self->ctx.tailK_;
         }
@@ -133,7 +133,7 @@ static __aicore__ inline void UpdateL1KParams(Intf* self, const uint64_t kIdx, u
 
     if (unlikely(kIdx == self->ctx.kIterStepKbTail)) {
         curStepKb = self->ctx.stepKbTail;
-        self->ctx.curLoadKbl1_ = (curStepKb - 1) * self->ctx.tiling_->baseK + self->ctx.tailK_;
+        self->ctx.curLoadKbl1_ = (curStepKb - 1) * self->ctx.tilingBaseK_ + self->ctx.tailK_;
     }
 }
 

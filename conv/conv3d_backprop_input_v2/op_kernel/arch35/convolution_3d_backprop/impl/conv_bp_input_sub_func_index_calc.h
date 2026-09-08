@@ -43,15 +43,15 @@ __aicore__ inline void CalcCoutIndexAndSizeB1(Intf* self, uint64_t kIdx, uint32_
     // 考虑到Preload的场景，L1的载入量要根据传入的KIdx确定，不能使用全局变量
     uint32_t kbL1Size = 0;
     if (unlikely(kIdx >= self->ctx.kIterStepKbTail)) {
-        kbL1Size = (self->ctx.stepKbTail - 1) * self->ctx.tiling_->baseK + self->ctx.tailK_;
+        kbL1Size = (self->ctx.stepKbTail - 1) * self->ctx.tilingBaseK_ + self->ctx.tailK_;
     } else {
-        kbL1Size = self->ctx.curStepKb_ * self->ctx.tiling_->baseK;
+        kbL1Size = self->ctx.curStepKb_ * self->ctx.tilingBaseK_;
     }
 
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
-        curCoutIdx = kIdx * self->ctx.tiling_->baseK / self->ctx.splitHkWkList_[self->ctx.splitIndex_];
+        curCoutIdx = kIdx * self->ctx.tilingBaseK_ / self->ctx.splitHkWkList_[self->ctx.splitIndex_];
     } else {
-        curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
+        curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tilingBaseK_);
     }
     curCoutSize = DivHkWk<Intf>(self, kbL1Size);
 

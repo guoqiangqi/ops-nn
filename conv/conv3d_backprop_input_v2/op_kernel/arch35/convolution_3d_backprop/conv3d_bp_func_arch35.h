@@ -305,6 +305,12 @@ __aicore__ inline void InitParams(Intf* self)
     self->ctx.isFirstIter_ = true;
     self->ctx.curStepKa_ = self->ctx.tiling_->stepKa;
     self->ctx.curStepKb_ = self->ctx.tiling_->stepKb;
+    // k循环热路径tiling常量镜像
+    self->ctx.tilingBaseK_ = self->ctx.tiling_->baseK;
+    self->ctx.tilingC0_ = self->ctx.tiling_->c0;
+    self->ctx.tilingC0BitsB_ = self->ctx.tiling_->c0BitsB;
+    self->ctx.tilingAl1Pbuffer_ = self->ctx.tiling_->al1Pbuffer;
+    self->ctx.tilingBl1Pbuffer_ = self->ctx.tiling_->bl1Pbuffer;
     InitParamsForSplitDkSplit<Intf>(self);
     self->ctx.enableSplitK_ = self->ctx.tiling_->enableSplitK;
     self->ctx.useUbAccumForSplitK_ = self->ctx.tiling_->useUbAccumForSplitK;
