@@ -32,12 +32,15 @@ namespace ge {
  *@par Outputs:
  * loss: same dtype as self.
  */
+#ifndef OPS_PROTO_DEF_SOFTMARGINLOSS
+#define OPS_PROTO_DEF_SOFTMARGINLOSS
 REG_OP(SoftMarginLoss)
     .INPUT(self, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(target, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .OUTPUT(loss, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .ATTR(reduction, String, "mean")
     .OP_END_FACTORY_REG(SoftMarginLoss)
+#endif // OPS_PROTO_DEF_SOFTMARGINLOSS
 
 } // namespace ge
 
