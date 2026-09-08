@@ -10,14 +10,15 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import numpy as np
 
-__golden__ = {"kernel": {"inplace_index_add": "inplace_index_add_golden"},
-              "aclnn": {"aclnnIndexAdd": "aclnnIndexAdd_golden"}}
+__golden__ = {
+    "kernel": {"inplace_index_add": "inplace_index_add_golden"},
+    "aclnn": {"aclnnIndexAdd": "aclnnIndexAdd_golden"},
+}
 
 
 def inplace_index_add_golden(x, index, src, alpha=None, *, axis=0, **kwargs):
-    '''
+    """
     Golden function for inplace_index_add.
     All the parameters (names and order) follow @inplace_index_add_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -28,7 +29,7 @@ def inplace_index_add_golden(x, index, src, alpha=None, *, axis=0, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     import torch
 
     tensor_x = torch.from_numpy(x).clone()
@@ -41,8 +42,9 @@ def inplace_index_add_golden(x, index, src, alpha=None, *, axis=0, **kwargs):
     tensor_x.index_add_(axis, tensor_index, tensor_src, alpha=alpha_value)
     return tensor_x.numpy()
 
+
 def aclnnIndexAdd_golden(selfT, dim, index, source, alphaTensor, out, **kwargs):
-    '''
+    """
     Golden function for aclnnIndexAdd.
     All the parameters (names and order) follow function 'aclnnIndexAddGetWorkSpace' in \
         @aclnn_index_add.h.
@@ -54,10 +56,8 @@ def aclnnIndexAdd_golden(selfT, dim, index, source, alphaTensor, out, **kwargs):
 
     Returns:
         Output tensor
-    '''
-    import torch
+    """
 
     alpha_value = alphaTensor.item()
     selfT.index_add_(dim, index, source, alpha=alpha_value)
     return selfT
-    
