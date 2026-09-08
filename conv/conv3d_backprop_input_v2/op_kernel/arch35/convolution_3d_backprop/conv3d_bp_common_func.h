@@ -78,7 +78,7 @@ static __aicore__ inline void ComputeL1A(Intf* self, uint64_t kIdx, int64_t curD
         return;
     }
     bool loadFlag = false;
-    if (self->ctx.tiling_->al1Pbuffer > 1) {
+    if (self->ctx.tilingAl1Pbuffer_ > 1) {
         loadFlag = (kIdx == 0);
     } else {
         loadFlag = (l0aKIdx == 0);
@@ -90,7 +90,7 @@ template <class Intf, bool ksCoutFullLoad>
 static __aicore__ inline void ComputeL1B(Intf* self, uint64_t kIdx, int64_t curKdIdx, uint32_t l0bKIdx)
 {
     bool loadFlag = false;
-    if (self->ctx.tiling_->bl1Pbuffer > 1) {
+    if (self->ctx.tilingBl1Pbuffer_ > 1) {
         loadFlag = (kIdx == 0);
     } else {
         loadFlag = (l0bKIdx == 0);
@@ -104,7 +104,7 @@ static __aicore__ inline void ComputeL1APreLoad(Intf* self, uint64_t kIdx, int64
     if ASCEND_IS_AIV_SHOULD_RETURN {
         return;
     }
-    if (self->ctx.tiling_->al1Pbuffer <= 1) {
+    if (self->ctx.tilingAl1Pbuffer_ <= 1) {
         return;
     }
     Convolution3DBackpropFunc::LoadToA1<Intf, typename Intf::SrcAT, ksCoutFullLoad>(self, self->ctx.curStepKa_ + kIdx,
@@ -114,7 +114,7 @@ static __aicore__ inline void ComputeL1APreLoad(Intf* self, uint64_t kIdx, int64
 template <class Intf, bool ksCoutFullLoad>
 static __aicore__ inline void ComputeL1BPreLoad(Intf* self, uint64_t kIdx, int64_t curKdIdx, uint32_t l0bKIdx)
 {
-    if (self->ctx.tiling_->bl1Pbuffer <= 1) {
+    if (self->ctx.tilingBl1Pbuffer_ <= 1) {
         return;
     }
     Convolution3DBackpropFunc::LoadToB1<Intf, typename Intf::SrcBT, ksCoutFullLoad>(self, self->ctx.curStepKb_ + kIdx,
@@ -309,7 +309,7 @@ static __aicore__ inline void ComputeForBias(Intf* self, LocalTensor<typename In
         CalcParamsMmad<Intf>(self, 0, isFirstDk);
         self->ctx.mmad_.k = GetDataBlockSizeInBytes() / sizeof(typename Intf::SrcBT);
         MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
-        self->ctx.mmad_.k = self->ctx.tiling_->baseK;
+        self->ctx.mmad_.k = self->ctx.tilingBaseK_;
         SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
         l0PingPongFlag ^= self->ctx.enableL0PingPong_;
     }

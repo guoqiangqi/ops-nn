@@ -66,6 +66,12 @@ public:
         __aicore__ inline ContextData(){};
         DEFINE_STUCT_FIELD(TPipe, pipe_);
         DEFINE_STUCT_FIELD(const Conv3DBackpropInputArch35TilingData*, tiling_);
+        // k循环高频tiling常量的ctx镜像(InitParams一次性赋值), 消除标量侧self->ctx.tiling_->xx双重间接寻址
+        DEFINE_STUCT_FIELD(uint32_t, tilingBaseK_);
+        DEFINE_STUCT_FIELD(uint32_t, tilingC0_);
+        DEFINE_STUCT_FIELD(uint32_t, tilingC0BitsB_);
+        DEFINE_STUCT_FIELD(uint32_t, tilingAl1Pbuffer_);
+        DEFINE_STUCT_FIELD(uint32_t, tilingBl1Pbuffer_);
         DEFINE_STUCT_FIELD(uint8_t, curEnableFullLoad_);
         DEFINE_STUCT_FIELD(uint64_t, mIter_);
         DEFINE_STUCT_FIELD(uint32_t, nIter_);
@@ -159,6 +165,7 @@ public:
         DEFINE_STUCT_FIELD(uint8_t, enableL0PingPong_);
         DEFINE_STUCT_FIELD(MmadParams, mmad_);
         DEFINE_STUCT_FIELD(LoadData2DParams, load2d_);
+        DEFINE_STUCT_FIELD(Convolution3DBackpropFunc::A1NzLoadCacheData, a1NzLoadCache_);
         using NDDMACopyParams = NdDmaParams<typename Intf::SrcBT, GROUP_NDDMA_DIM_NUM>;
         DEFINE_STUCT_FIELD(NDDMACopyParams, groupCopyParams_);
 

@@ -27,7 +27,7 @@ static __aicore__ inline void InitLoadToA2Params(Intf* self)
     // load3dStepM
     self->ctx.load3d_.mExtension = self->ctx.tiling_->baseM;
     // load3dStepK
-    self->ctx.load3d_.kExtension = self->ctx.tiling_->baseK;
+    self->ctx.load3d_.kExtension = self->ctx.tilingBaseK_;
     // posM
     self->ctx.load3d_.mStartPt = 0;
     // posK
@@ -92,7 +92,7 @@ template <class Intf>
 static __aicore__ inline void UpdateLoadToA2ParamsK(Intf* self, uint32_t kPos)
 {
     // posK
-    self->ctx.load3d_.kStartPt = kPos * self->ctx.tiling_->baseK;
+    self->ctx.load3d_.kStartPt = kPos * self->ctx.tilingBaseK_;
 }
 
 // 计算B2参数
@@ -114,7 +114,7 @@ template <class Intf>
 static __aicore__ inline void UpdateLoadToB2ParamsN(Intf* self)
 {
     self->ctx.blockBaseN_ = DivCeil16(self->ctx.baseUseN_);
-    uint32_t blockSize = self->ctx.tiling_->c0 << 4;
+    uint32_t blockSize = self->ctx.tilingC0_ << 4;
     if constexpr (Intf::conv3dConfig.loadB2Condition != TPL_REVERSE_ONLY) {
         self->ctx.load2dv2_.kStep = self->ctx.blockBaseN_;
         self->ctx.baseB1Offset_ = 0;
@@ -146,14 +146,14 @@ template <class Intf>
 static __aicore__ inline void UpdateLoadToB2ParamsK(Intf* self, uint32_t kPos)
 {
     if constexpr (Intf::conv3dConfig.loadB2Condition != TPL_REVERSE_ONLY) {
-        self->ctx.load2dv2_.srcStride = self->ctx.curLoadKbl1_ >> self->ctx.tiling_->c0BitsB;
+        self->ctx.load2dv2_.srcStride = self->ctx.curLoadKbl1_ >> self->ctx.tilingC0BitsB_;
     }
 }
 
 template <class Intf>
 static __aicore__ inline void UpdateLoadToB2ParamsKForKernelSplit(Intf* self, uint32_t kPos)
 {
-    uint32_t kRepeat = self->ctx.tiling_->baseK / self->ctx.splitHkWkC0List_[self->ctx.splitIndex_]; // cout1
+    uint32_t kRepeat = self->ctx.tilingBaseK_ / self->ctx.splitHkWkC0List_[self->ctx.splitIndex_]; // cout1
     self->ctx.startAddrOffset_ = self->ctx.tiling_->hkWk * kPos * kRepeat; // 跳过多少个cout
     self->ctx.load2dv2_.kStep = self->ctx.splitWkList_[self->ctx.splitIndex_]; // 当前kernel拆分场景只可以为1或者2
     self->ctx.load2dv2_.mStartPosition = ((self->ctx.splitHkList_[self->ctx.splitIndex_] - 1) *
@@ -174,7 +174,7 @@ static __aicore__ inline void LoadToB2NoTransposeNoReverse(Intf* self,
     self->ctx.load2dv2_.kStartPosition = 0;
     self->ctx.load2dv2_.kStep = 1;
     self->ctx.load2dv2_.mStep = self->ctx.blockBaseN_ * DivCeilC0<Intf>(self, self->ctx.baseUseK_);
-    srcB1Offset = kPos * AlignUp16(self->ctx.baseUseN_) * self->ctx.tiling_->baseK;
+    srcB1Offset = kPos * AlignUp16(self->ctx.baseUseN_) * self->ctx.tilingBaseK_;
     LoadData(l0b, l1B1Matrix[srcB1Offset], self->ctx.load2dv2_);
 }
 
@@ -191,8 +191,8 @@ static __aicore__ inline void LoadToB2ReverseOnlyCommon(Intf* self, const LocalT
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         curHkWkSize = self->ctx.splitHkWkList_[self->ctx.splitIndex_];
     }
-    uint32_t kStartPos = kPos * (self->ctx.tiling_->baseK >> self->ctx.tiling_->c0BitsB);
-    uint32_t kEndPos = kStartPos + ((self->ctx.baseUseK_ + self->ctx.tiling_->c0 - 1) >> self->ctx.tiling_->c0BitsB);
+    uint32_t kStartPos = kPos * (self->ctx.tilingBaseK_ >> self->ctx.tilingC0BitsB_);
+    uint32_t kEndPos = kStartPos + ((self->ctx.baseUseK_ + self->ctx.tilingC0_ - 1) >> self->ctx.tilingC0BitsB_);
     uint32_t hwKStartIdx = DivHkWk<Intf>(self, kStartPos);
     uint32_t hwKEndIdx = DivCeilHkWk<Intf>(self, kEndPos);
     uint32_t curKRepeat = hwKEndIdx - hwKStartIdx;
@@ -217,7 +217,7 @@ static __aicore__ inline void LoadToB2ForKernelSplitB1FullLoad(Intf* self,
                                                                LocalTensor<typename Intf::SrcBT>& l0b)
 {
     if (self->ctx.tiling_->strideH == self->ctx.tiling_->hk) {
-        uint32_t kRepeat = self->ctx.baseUseK_ >> self->ctx.tiling_->c0BitsB;
+        uint32_t kRepeat = self->ctx.baseUseK_ >> self->ctx.tilingC0BitsB_;
         for (uint32_t i = 0; i < kRepeat; i++) {
             self->ctx.load2dv2_.kStartPosition = self->ctx.startAddrOffset_ + i * self->ctx.tiling_->hkWk;
             LoadData(l0b[dstB2Offset], l1B1Matrix[srcB1Offset], self->ctx.load2dv2_);
@@ -270,12 +270,12 @@ template <class Intf, bool ksCoutFullLoad>
 static __aicore__ inline void LoadToB2(Intf* self, const LocalTensor<typename Intf::SrcBT>& l1B1Matrix, uint32_t kPos,
                                        LocalTensor<typename Intf::SrcBT>& l0b)
 {
-    uint32_t blockSize = self->ctx.tiling_->c0 << 4;
+    uint32_t blockSize = self->ctx.tilingC0_ << 4;
     uint32_t srcB1Offset = 0;
     uint32_t dstB2Offset = 0;
     if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_TRANSPOSE_ONLY) {
-        uint32_t kBlockC0Num = kPos * self->ctx.tiling_->baseK >> self->ctx.tiling_->c0BitsB; // 转置逆序
-        uint32_t curKRepeat = self->ctx.baseUseK_ >> self->ctx.tiling_->c0BitsB;
+        uint32_t kBlockC0Num = kPos * self->ctx.tilingBaseK_ >> self->ctx.tilingC0BitsB_; // 转置逆序
+        uint32_t curKRepeat = self->ctx.baseUseK_ >> self->ctx.tilingC0BitsB_;
         for (uint32_t i = 0; i < curKRepeat; i++) {
             uint32_t idxC1out = kBlockC0Num + i;
             dstB2Offset = i * self->ctx.blockBaseN_ * blockSize;
@@ -287,9 +287,9 @@ static __aicore__ inline void LoadToB2(Intf* self, const LocalTensor<typename In
     } else if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_NO_TRANSPOSE_NO_REVERSE) {
         LoadToB2NoTransposeNoReverse(self, l1B1Matrix, srcB1Offset, kPos, l0b);
     } else {
-        uint32_t kBlockC0Num = kPos * self->ctx.tiling_->baseK >> self->ctx.tiling_->c0BitsB;
-        uint32_t curL1Cout = DivHkWk<Intf>(self, self->ctx.curLoadKbl1_) << self->ctx.tiling_->c0BitsB;
-        uint32_t curKRepeat = self->ctx.baseUseK_ >> self->ctx.tiling_->c0BitsB;
+        uint32_t kBlockC0Num = kPos * self->ctx.tilingBaseK_ >> self->ctx.tilingC0BitsB_;
+        uint32_t curL1Cout = DivHkWk<Intf>(self, self->ctx.curLoadKbl1_) << self->ctx.tilingC0BitsB_;
+        uint32_t curKRepeat = self->ctx.baseUseK_ >> self->ctx.tilingC0BitsB_;
         for (uint32_t i = 0; i < curKRepeat; i++) {
             uint32_t iRev = kBlockC0Num + i;
             uint32_t idxC1out = DivHkWk<Intf>(self, iRev);
