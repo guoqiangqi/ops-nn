@@ -238,7 +238,7 @@ aclnnStatus aclnnFusedQuantMatmulWeightNz(
         <td>groupSizeOptional</td>
         <td>输入</td>
         <td>用于输入m、n、k方向上的量化分组大小。</td>
-        <td>预留参数，当前版本不支持，需要传入nullptr。</td>
+        <td>预留参数，当前版本不支持，建议传入0。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -526,7 +526,7 @@ x1为INT8，x2为INT8，x1Scale为FLOAT32，x2Scale为FLOAT32。
 
       // 调用aclCreateTensor接口创建aclTensor
       *tensor = aclCreateTensor(
-          shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, storageShape.data(),
+          shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_FRACTAL_NZ, storageShape.data(),
           storageShape.size(), *deviceAddr);
       return 0;
   }
@@ -590,21 +590,6 @@ x1为INT8，x2为INT8，x1Scale为FLOAT32，x2Scale为FLOAT32。
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
       void* workspaceAddr = nullptr;
-
-      // 调用aclnnTransMatmulWeight第一段接口
-      ret = aclnnTransMatmulWeightGetWorkspaceSize(x2, &workspaceSize, &executor);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransMatmulWeightGetWorkspaceSize failed. ERROR: %d\n", ret);
-                return ret);
-      // 根据第一段接口计算出的workspaceSize申请device内存
-      std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtrTrans(nullptr, aclrtFree);
-      if (workspaceSize > 0) {
-          ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-          CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
-          workspaceAddrPtrTrans.reset(workspaceAddr);
-      }
-      // 调用aclnnTransMatmulWeight第二段接口
-      ret = aclnnTransMatmulWeight(workspaceAddr, workspaceSize, executor, stream);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransMatmulWeight failed. ERROR: %d\n", ret); return ret);
 
       // 调用aclnnFusedQuantMatmulWeightNz第一段接口
       workspaceSize = 0;

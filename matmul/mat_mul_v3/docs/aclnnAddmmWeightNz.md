@@ -92,7 +92,7 @@ aclnnStatus aclnnAddmmWeightNz(
       <td>输入</td>
       <td>表示bias矩阵，公式中的self。</td>
       <td><ul><li>数据类型需要与mat1@mat2满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
-      <li>需要与mat1@mat2满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</li> <li>self支持shape为（n）、（1，n）、（m，1）、（1，1）或（m，n）。</li> </ul></td>
+      <li>需要与mat1@mat2满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</li> <li>self支持shape为[n]、[1, n]、[m, 1]、[1, 1]或[m, n]。</li> </ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>1-2</td>
@@ -103,7 +103,7 @@ aclnnStatus aclnnAddmmWeightNz(
       <td>输入</td>
       <td>表示矩阵乘的第一个矩阵，公式中的mat1。</td>
       <td><ul><li>数据类型需要与mat2满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
-      <li>需要与self、mat2满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</li> <li> 在mat1不转置的情况下各个维度表示：（m，k）。</li><li>在mat1转置的情况下各个维度表示：（k，m）。</li></ul></td>
+      <li>需要与self、mat2满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</li> <li> 在mat1不转置的情况下各个维度表示：[m, k]。</li><li>在mat1转置的情况下各个维度表示：[k, m]。</li></ul></td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -114,8 +114,8 @@ aclnnStatus aclnnAddmmWeightNz(
       <td>输入</td>
       <td>表示矩阵乘的第二个矩阵，公式中的mat2。</td>
       <td><ul><li>数据类型需要与mat1满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>mat2的Reduce维度需要与mat1的Reduce维度大小相等。</li><li>需要与self、mat1满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</li>
-      <li>当mat2矩阵不转置时，NZ格式各个维度表示：（n1，k1，k0，n0），其中k0 = 16， n0为16。mat1 shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1， mat2 shape中的n1与out的n满足以下关系：ceil(n， n0) = n1。</li>
-     <li>当mat2矩阵转置时，NZ格式各个维度表示：（k1，n1，n0，k0），其中n0 = 16， k0 = 16。mat1 shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1， mat2 shape中的n1与out的n满足以下关系：ceil(n， n0) = n1。</li> </ul>
+      <li>当mat2矩阵不转置时，NZ格式各个维度表示：[n1, k1, k0, n0]，其中k0 = 16， n0为16。mat1 shape中的k和mat2 shape中的k1需要满足以下关系：ceil(k, k0) = k1， mat2 shape中的n1与out的n满足以下关系：ceil(n, n0) = n1。</li>
+     <li>当mat2矩阵转置时，NZ格式各个维度表示：[k1, n1, n0, k0]，其中n0 = 16， k0 = 16。mat1 shape中的k和mat2 shape中的k1需要满足以下关系：ceil(k, k0) = k1， mat2 shape中的n1与out的n满足以下关系：ceil(n, n0) = n1。</li> </ul>
       </td>
       <td>BFLOAT16、FLOAT16</td>
       <td>NZ</td>
@@ -456,7 +456,7 @@ aclnnStatus aclnnAddmmWeightNz(
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     std::vector<int64_t> selfShape = {16};
     std::vector<int64_t> mat1Shape = {16, 32};
-    std::vector<int64_t> mat2Shape = {32, 16};
+    std::vector<int64_t> mat2Shape = {1, 2, 16, 16}; // mat2为NZ格式，各维表示[n1, k1, k0, n0]
     std::vector<int64_t> outShape = {16, 16};
     void* selfDeviceAddr = nullptr;
     void* mat1DeviceAddr = nullptr;
@@ -498,23 +498,7 @@ aclnnStatus aclnnAddmmWeightNz(
 
     // 3. 调用CANN算子库API，需要修改为具体的API名
     int8_t cubeMathType = 1;
-    uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
-    // 调用TransWeight
-    ret = aclnnTransMatmulWeightGetWorkspaceSize(mat2, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransMatmulWeightGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-
-    // 根据第一段接口计算出的workspaceSize申请device内存
-    void* workspaceAddr = nullptr;
-    if (workspaceSize > 0) {
-      ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
-    }
-
-    // 调用aclnnTransMatmulWeight第二段接口
-    ret = aclnnTransMatmulWeight(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransMatmulWeight failed. ERROR: %d\n", ret); return ret);
-
     // 调用aclnnAddmmWeightNz第一段接口
     uint64_t workspaceSizeMm = 0;
     ret = aclnnAddmmWeightNzGetWorkspaceSize(self, mat1, mat2, beta, alpha, out, cubeMathType, &workspaceSizeMm, &executor);
@@ -560,9 +544,6 @@ aclnnStatus aclnnAddmmWeightNz(
     aclrtFree(mat2DeviceAddr);
     aclrtFree(outDeviceAddr);
 
-    if (workspaceSize > 0) {
-      aclrtFree(workspaceAddr);
-    }
     if (workspaceSizeMm > 0) {
       aclrtFree(workspaceAddrMm);
     }

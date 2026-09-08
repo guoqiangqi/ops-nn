@@ -14,7 +14,7 @@
 #include <cmath>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_batch_matmul.h"
-#include "aclnnop/aclnn_trans_matmul_weight.h"
+#include "aclnnop/aclnn_npu_format_cast.h"
 #include "aclnnop/aclnn_cast.h"
 
 #define CHECK_RET(cond, return_expr) \
@@ -132,6 +132,30 @@ int CreateAclTensorWeight(const std::vector<T>& hostData, const std::vector<int6
     return 0;
 }
 
+template <typename T>
+int CreateAclTensorWithFormat(const std::vector<T>& hostData, const std::vector<int64_t>& shape, int64_t** storageShape,
+                              uint64_t* storageShapeSize, void** deviceAddr, aclDataType dataType, aclTensor** tensor,
+                              aclFormat format)
+{
+    auto size = hostData.size() * sizeof(T);
+    // 调用aclrtMalloc申请device侧内存
+    auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+    // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
+    ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+
+    // 计算连续tensor的strides
+    std::vector<int64_t> strides(shape.size(), 1);
+    for (int64_t i = shape.size() - 2; i >= 0; i--) {
+        strides[i] = shape[i + 1] * strides[i + 1];
+    }
+
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, format, *storageShape,
+                              *storageShapeSize, *deviceAddr);
+    return 0;
+}
+
 int main()
 {
     // 1. （固定写法）device/stream初始化，参考acl API手册
@@ -148,9 +172,11 @@ int main()
     void* selfDeviceAddr = nullptr;
     void* mat2DeviceAddr = nullptr;
     void* outDeviceAddr = nullptr;
+    void* dstDeviceAddr = nullptr;
     aclTensor* self = nullptr;
     aclTensor* mat2 = nullptr;
     aclTensor* out = nullptr;
+    aclTensor* mat2NZ = nullptr;
     std::vector<uint16_t> selfHostData(1024, 0x3C00); // float16_t 用0x3C00表示int_16的1
     std::vector<uint16_t> mat2HostData(1024, 0x3C00); // float16_t 用0x3C00表示int_16的1
     std::vector<uint16_t> outHostData(512, 0);
@@ -171,13 +197,30 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 3. 调用CANN算子库API，需要修改为具体的Api名称
+    // weight tensor ND转NZ，调用npu_format_cast接口
+    aclDataType additionalDtype = aclDataType::ACL_FLOAT16;
+    aclDataType srcDtype = aclDataType::ACL_FLOAT16;
+    int64_t* dstShape = nullptr;
+    uint64_t dstShapeSize = 0;
+    int actualFormat;
     int8_t cubeMathType = 0;
-    uint64_t workspaceSize = 0;
-    aclOpExecutor* executor;
+    aclOpExecutor* executor = nullptr;
     std::unique_ptr<void, aclError (*)(void*)> executorAddrPtr(nullptr, aclrtFree);
-    // 调用TransWeight
-    ret = aclnnTransMatmulWeightGetWorkspaceSize(mat2, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransMatmulWeightGetWorkspaceSize failed. ERROR: %d\n", ret);
+    uint64_t workspaceSize = 0;
+    // 计算目标tensor的shape和format
+    ret = aclnnNpuFormatCastCalculateSizeAndFormat(mat2, 29, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastCalculateSizeAndFormat failed. ERROR: %d\n", ret);
+              return ret);
+
+    ret = CreateAclTensorWithFormat(mat2HostData, mat2Shape, &dstShape, &dstShapeSize, &dstDeviceAddr, srcDtype,
+                                    &mat2NZ, static_cast<aclFormat>(actualFormat));
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> mat2NZTensorPtr(mat2NZ, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> dstDeviceAddrPtr(dstDeviceAddr, aclrtFree);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("CreateAclTensorWithFormat failed. ERROR: %d\n", ret); return ret);
+
+    // 调用aclnnNpuFormatCastGetWorkspaceSize第一段接口
+    ret = aclnnNpuFormatCastGetWorkspaceSize(mat2, mat2NZ, &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
 
     // 根据第一段接口计算出的workspaceSize申请device内存
@@ -188,14 +231,18 @@ int main()
         executorAddrPtr.reset(workspaceAddr);
     }
 
-    // 调用aclnnTransMatmulWeight第二段接口
-    ret = aclnnTransMatmulWeight(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransMatmulWeight failed. ERROR: %d\n", ret); return ret);
+    // 调用aclnnNpuFormatCast第二段接口
+    ret = aclnnNpuFormatCast(workspaceAddr, workspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCast failed. ERROR: %d\n", ret); return ret);
+
+    // 4. 同步等待任务执行结束
+    ret = aclrtSynchronizeStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
     // 调用aclnnBatchMatMulWeightNz第一段接口
     uint64_t workspaceSizeMm = 0;
     std::unique_ptr<void, aclError (*)(void*)> workspaceAddrMmPtr(nullptr, aclrtFree);
-    ret = aclnnBatchMatMulWeightNzGetWorkspaceSize(self, mat2, out, cubeMathType, &workspaceSizeMm, &executor);
+    ret = aclnnBatchMatMulWeightNzGetWorkspaceSize(self, mat2NZ, out, cubeMathType, &workspaceSizeMm, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBatchMatMulWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
 
@@ -210,11 +257,11 @@ int main()
     ret = aclnnBatchMatMulWeightNz(workspaceAddrMm, workspaceSizeMm, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBatchMatMulWeightNZ failed. ERROR: %d\n", ret); return ret);
 
-    // 4. （固定写法）同步等待任务执行结束
+    // 5. （固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-    // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+    // 6. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
     auto size = GetShapeSize(outShape);
     std::vector<uint16_t> resultData(size, 0);
     ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
@@ -226,7 +273,7 @@ int main()
         LOG_PRINT("result[%ld] is: %f\n", i, fp16Float);
     }
 
-    // 6. 释放Device资源，需要根据具体API的接口定义修改
+    // 7. 释放Device资源，需要根据具体API的接口定义修改
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();

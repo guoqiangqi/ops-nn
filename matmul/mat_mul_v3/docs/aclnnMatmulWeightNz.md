@@ -415,18 +415,18 @@ aclnnStatus aclnnMatmulWeightNz(
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
     // 2. 构造输入与输出，需要根据API的接口自定义构造
-    std::vector<int64_t> selfShape = {16, 32};
-    std::vector<int64_t> mat2Shape = {32, 16};
-    std::vector<int64_t> outShape = {16, 16};
+    std::vector<int64_t> selfShape = {16, 512};
+    std::vector<int64_t> mat2Shape = {16, 32, 16, 16}; // mat2为NZ格式，各维表示[n1, k1, k0, n0]
+    std::vector<int64_t> outShape = {16, 256};
     void* selfDeviceAddr = nullptr;
     void* mat2DeviceAddr = nullptr;
     void* outDeviceAddr = nullptr;
     aclTensor* self = nullptr;
     aclTensor* mat2 = nullptr;
     aclTensor* out = nullptr;
-    std::vector<uint16_t> selfHostData(512, 0x3C00); // float16_t 用0x3C00表示int_16的1
-    std::vector<uint16_t> mat2HostData(512, 0x3C00); // float16_t 用0x3C00表示int_16的1
-    std::vector<uint16_t> outHostData(256, 0);
+    std::vector<uint16_t> selfHostData(8192, 0x3C00); // float16 的 1.0 用 0x3C00 表示
+    std::vector<uint16_t> mat2HostData(131072, 0x3C00); // float16 的 1.0 用 0x3C00 表示
+    std::vector<uint16_t> outHostData(4096, 0);
     // 创建self aclTensor
     ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT16, &self);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -889,7 +889,7 @@ aclnnStatus aclnnMatmulWeightNz(
       CHECK_RET(ret == ACL_SUCCESS, return ret);
 
       // 3. 调用CANN算子库API，需要修改为具体的API名称
-      int8_t cubeMathType = 1;
+      int8_t cubeMathType = 0; // Ascend 950PR/950DT不支持cubeMathType为1（ALLOW_FP32_DOWN_PRECISION）、3（USE_HF32）、4（USE_FP32_ADD）的选项
       aclOpExecutor* executor = nullptr;
 
       // weight tensor ND转NZ，调用npu_format_cast接口
@@ -902,8 +902,8 @@ aclnnStatus aclnnMatmulWeightNz(
       uint64_t workspaceSizeMm = 0;
       void* workspaceAddrMm = nullptr;
 
-      // 计算目标tensor的shape和format
-      ret = aclnnNpuFormatCastCalculateSizeAndFormat(mat2, 29, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
+      // 计算目标tensor的shape和format，目标format为NZ
+      ret = aclnnNpuFormatCastCalculateSizeAndFormat(mat2, ACL_FORMAT_FRACTAL_NZ, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastCalculateSizeAndFormat failed. ERROR: %d\n", ret); return ret);
 
       ret = CreateAclTensorWithFormat(dstTensorHostData, mat2Shape, &dstShape, &dstShapeSize, &dstDeviceAddr, srcDtype, &mat2NZ, static_cast<aclFormat>(actualFormat));
