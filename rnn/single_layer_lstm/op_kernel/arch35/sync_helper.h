@@ -32,11 +32,12 @@
 
 #include "kernel_operator.h"
 
-/* 命名空间一律带 sll (SingleLayerLstm) 前缀。这些头是算子内部的, 但 ch / fwd / sh /
- * proj / vh 这种名字在顶层是抢地盘的 -- 同名的 fwd::Layout 在另一个 RNN 算子里也存在过,
- * 两者一旦被同一次编译收进来就是重定义。同族的 SingleLayerLstmGrad 用 lgrad / lgradtiling,
- * 这里照同一个办法。 */
-namespace sllsh {
+/* 命名空间用算子全名。它们原先叫 ch / vh / sh (cube / vector / sync helper)、fwd、proj --
+ * 按范式取的短名, 读起来顺, 但摆在顶层是抢地盘: 同名的 fwd::Layout 在另一份 RNN 实现里也
+ * 存在过, 两者一旦被同一次编译收进来就是 struct 重定义, 而报错只会说 "redefinition of
+ * struct fwd::Layout", 不会告诉你是哪两个算子撞了。仓内的同类都用全名 (LstmGradRegbase、
+ * ThnnFusedLstmCellNS), 这里照办。 */
+namespace SingleLayerLstmSync {
 
 /* ---------------------------------------------------------------------------------------------
  * Intra-core: order one pipe against another, within a single core.
@@ -113,6 +114,6 @@ __aicore__ inline void CubeWaitVec()
     AscendC::PipeBarrier<PIPE_ALL>();
 }
 
-} // namespace sllsh
+} // namespace SingleLayerLstmSync
 
 #endif // OPS_RNN_SINGLE_LAYER_LSTM_SYNC_HELPER_H

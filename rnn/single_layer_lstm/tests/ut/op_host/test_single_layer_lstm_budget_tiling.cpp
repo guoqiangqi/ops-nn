@@ -12,7 +12,7 @@
  * \file test_single_layer_lstm_budget_tiling.cpp
  * \brief Host-side on-chip budget tests for rnn/single_layer_lstm.
  *
- * Runs the SAME functions op_host calls -- slltiling::PickProjTiling / RecurrenceFits --
+ * Runs the SAME functions op_host calls -- SingleLayerLstmBudget::PickProjTiling / RecurrenceFits --
  * and checks two things the compiler cannot:
  *   1. every chunk pair the pickers return actually fits the dav_3510 capacities, and
  *   2. the shapes that MUST be refused are refused, rather than clamped to something that overflows.
@@ -48,16 +48,16 @@ void CheckForward()
 {
     for (const Shape& s : SHAPES) {
         char label[128];
-        const uint32_t mBlk = sllfwd::PickRowsPerBlock(s.b, slltiling::MAX_CLUSTERS);
+        const uint32_t mBlk = SingleLayerLstmFwd::PickRowsPerBlock(s.b, SingleLayerLstmBudget::MAX_CLUSTERS);
         std::snprintf(label, sizeof(label), "fwd T=%u B=%u I=%u H=%u mBlk=%u", s.t, s.b, s.i, s.h, mBlk);
 
         Expect(mBlk >= 1 && s.b % mBlk == 0, label);
-        Expect(s.b / mBlk <= slltiling::MAX_CLUSTERS, label);
-        Expect(slltiling::RecurrenceFits(s.b, s.h, s.t, mBlk), label);
+        Expect(s.b / mBlk <= SingleLayerLstmBudget::MAX_CLUSTERS, label);
+        Expect(SingleLayerLstmBudget::RecurrenceFits(s.b, s.h, s.t, mBlk), label);
 
         uint32_t tChunk = 0;
         uint32_t kChunk = 0;
-        const bool ok = slltiling::PickProjTiling(mBlk, s.i, s.h, s.t, &tChunk, &kChunk);
+        const bool ok = SingleLayerLstmBudget::PickProjTiling(mBlk, s.i, s.h, s.t, &tChunk, &kChunk);
         Expect(ok, label);
         if (!ok) {
             continue;
@@ -70,29 +70,29 @@ void CheckForward()
 
         /* Re-derive phase A's footprints independently of the picker and check them against the
          * capacities, so a picker that returns a too-large chunk is caught here rather than on chip. */
-        const uint32_t c0 = sllfwd::C0F;
+        const uint32_t c0 = SingleLayerLstmFwd::C0F;
         const uint32_t m = tChunk * mBlk;
-        const uint32_t rows = sllch::CeilDiv(mBlk, 2);
-        const uint32_t a1 = sllch::CeilDiv(s.i, c0) * sllch::CeilAlign(m, sllch::CUBE_BLOCK) * c0;
-        const uint32_t a2 = sllch::CeilDiv(kChunk, c0) * sllch::CeilAlign(m, sllch::CUBE_BLOCK) * c0;
-        const uint32_t bt = sllch::CeilDiv(s.h, c0) * sllch::CeilAlign(kChunk, sllch::CUBE_BLOCK) * c0;
-        const uint32_t cc = sllch::CeilAlign(m, sllch::CUBE_BLOCK) * sllch::CeilAlign(s.h, sllch::CUBE_BLOCK);
-        const uint32_t l1 = sllch::CeilAlign(a1 * 4U, sllch::C0_BYTES) + sllch::CeilAlign(bt * 4U, sllch::C0_BYTES);
-        const uint32_t ub = sllch::CeilAlign(tChunk * rows * s.h * 4U, sllch::C0_BYTES) +
-                            sllch::CeilAlign(slltiling::GATES * s.h * 4U, sllch::C0_BYTES);
-        Expect(a2 * 4U <= sllch::CAP_L0A, label);
-        Expect(bt * 4U <= sllch::CAP_L0B, label);
-        Expect(cc * 4U <= sllch::CAP_L0C, label);
-        Expect(l1 <= sllch::CAP_L1, label);
-        Expect(ub <= sllch::CAP_UB, label);
+        const uint32_t rows = SingleLayerLstmCube::CeilDiv(mBlk, 2);
+        const uint32_t a1 = SingleLayerLstmCube::CeilDiv(s.i, c0) * SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * c0;
+        const uint32_t a2 = SingleLayerLstmCube::CeilDiv(kChunk, c0) * SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * c0;
+        const uint32_t bt = SingleLayerLstmCube::CeilDiv(s.h, c0) * SingleLayerLstmCube::CeilAlign(kChunk, SingleLayerLstmCube::CUBE_BLOCK) * c0;
+        const uint32_t cc = SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * SingleLayerLstmCube::CeilAlign(s.h, SingleLayerLstmCube::CUBE_BLOCK);
+        const uint32_t l1 = SingleLayerLstmCube::CeilAlign(a1 * 4U, SingleLayerLstmCube::C0_BYTES) + SingleLayerLstmCube::CeilAlign(bt * 4U, SingleLayerLstmCube::C0_BYTES);
+        const uint32_t ub = SingleLayerLstmCube::CeilAlign(tChunk * rows * s.h * 4U, SingleLayerLstmCube::C0_BYTES) +
+                            SingleLayerLstmCube::CeilAlign(SingleLayerLstmBudget::GATES * s.h * 4U, SingleLayerLstmCube::C0_BYTES);
+        Expect(a2 * 4U <= SingleLayerLstmCube::CAP_L0A, label);
+        Expect(bt * 4U <= SingleLayerLstmCube::CAP_L0B, label);
+        Expect(cc * 4U <= SingleLayerLstmCube::CAP_L0C, label);
+        Expect(l1 <= SingleLayerLstmCube::CAP_L1, label);
+        Expect(ub <= SingleLayerLstmCube::CAP_UB, label);
 
         // Phase B, read off the layout object the kernel itself builds.
-        const sllfwd::Layout L(s.b, s.h, s.t, mBlk);
-        Expect(L.aElems * 4U <= sllch::CAP_L0A, label);
-        Expect(L.bElems * 4U <= sllch::CAP_L0B, label);
-        Expect(L.cElems * 4U <= sllch::CAP_L0C, label);
-        Expect(L.l1Bytes <= sllch::CAP_L1, label);
-        Expect(L.ubBytes <= sllch::CAP_UB, label);
+        const SingleLayerLstmFwd::Layout L(s.b, s.h, s.t, mBlk);
+        Expect(L.aElems * 4U <= SingleLayerLstmCube::CAP_L0A, label);
+        Expect(L.bElems * 4U <= SingleLayerLstmCube::CAP_L0B, label);
+        Expect(L.cElems * 4U <= SingleLayerLstmCube::CAP_L0C, label);
+        Expect(L.l1Bytes <= SingleLayerLstmCube::CAP_L1, label);
+        Expect(L.ubBytes <= SingleLayerLstmCube::CAP_UB, label);
     }
 }
 
@@ -105,17 +105,17 @@ void CheckRefusals()
 
     // I not a multiple of the fp32 fractal width: every strided UB copy's row pitch becomes
     // inexpressible in 32-byte blocks.
-    Expect(!slltiling::PickProjTiling(8, 12, 64, 8, &a, &b), "refuse I=12 (not a multiple of C0F)");
+    Expect(!SingleLayerLstmBudget::PickProjTiling(8, 12, 64, 8, &a, &b), "refuse I=12 (not a multiple of C0F)");
     // H likewise.
-    Expect(!slltiling::PickProjTiling(8, 32, 12, 8, &a, &b), "refuse H=12 (not a multiple of C0F)");
-    Expect(!slltiling::RecurrenceFits(64, 12, 8, 8), "refuse H=12 in the recurrence");
+    Expect(!SingleLayerLstmBudget::PickProjTiling(8, 32, 12, 8, &a, &b), "refuse H=12 (not a multiple of C0F)");
+    Expect(!SingleLayerLstmBudget::RecurrenceFits(64, 12, 8, 8), "refuse H=12 in the recurrence");
     // mBlk must divide the batch exactly, or SplitA's srcStride differs on the last block.
-    Expect(!slltiling::RecurrenceFits(65, 64, 8, 8), "refuse mBlk that does not divide B");
+    Expect(!SingleLayerLstmBudget::RecurrenceFits(65, 64, 8, 8), "refuse mBlk that does not divide B");
     // A hidden size whose per-gate [H, H] fp32 tile exceeds L0B's 64 KB.
-    Expect(!slltiling::RecurrenceFits(16, 1024, 8, 16), "refuse H=1024 (one gate's tile exceeds L0B)");
+    Expect(!SingleLayerLstmBudget::RecurrenceFits(16, 1024, 8, 16), "refuse H=1024 (one gate's tile exceeds L0B)");
     // Zero extents.
-    Expect(!slltiling::PickProjTiling(0, 32, 64, 8, &a, &b), "refuse mBlk=0");
-    Expect(!slltiling::PickProjTiling(8, 32, 64, 0, &a, &b), "refuse T=0");
+    Expect(!SingleLayerLstmBudget::PickProjTiling(0, 32, 64, 8, &a, &b), "refuse mBlk=0");
+    Expect(!SingleLayerLstmBudget::PickProjTiling(8, 32, 64, 0, &a, &b), "refuse T=0");
 }
 
 /* The row split has to be total: for EVERY batch in range the picker must return an mBlk that divides
@@ -125,28 +125,28 @@ void CheckRefusals()
 void CheckRowSplit()
 {
     for (uint32_t batch = 1; batch <= 256; ++batch) {
-        const uint32_t mBlk = sllfwd::PickRowsPerBlock(batch, slltiling::MAX_CLUSTERS);
+        const uint32_t mBlk = SingleLayerLstmFwd::PickRowsPerBlock(batch, SingleLayerLstmBudget::MAX_CLUSTERS);
         char label[80];
         std::snprintf(label, sizeof(label), "row split at B=%u", batch);
         Expect(mBlk != 0 && batch % mBlk == 0, label);
         if (mBlk == 0 || batch % mBlk != 0) {
             continue;
         }
-        Expect(batch / mBlk <= slltiling::MAX_CLUSTERS, label);
+        Expect(batch / mBlk <= SingleLayerLstmBudget::MAX_CLUSTERS, label);
     }
 }
 
 } // namespace
 
-class SingleLayerLstmBudget : public testing::Test {
+class SingleLayerLstmBudgetTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "SingleLayerLstmBudget SetUp" << std::endl; }
+    static void SetUpTestCase() { std::cout << "SingleLayerLstmBudgetTest SetUp" << std::endl; }
 
-    static void TearDownTestCase() { std::cout << "SingleLayerLstmBudget TearDown" << std::endl; }
+    static void TearDownTestCase() { std::cout << "SingleLayerLstmBudgetTest TearDown" << std::endl; }
 };
 
-TEST_F(SingleLayerLstmBudget, forward_pickers_return_tilings_that_fit) { CheckForward(); }
+TEST_F(SingleLayerLstmBudgetTest, forward_pickers_return_tilings_that_fit) { CheckForward(); }
 
-TEST_F(SingleLayerLstmBudget, unsupported_shapes_are_refused_not_clamped) { CheckRefusals(); }
+TEST_F(SingleLayerLstmBudgetTest, unsupported_shapes_are_refused_not_clamped) { CheckRefusals(); }
 
-TEST_F(SingleLayerLstmBudget, every_batch_in_range_has_a_row_split) { CheckRowSplit(); }
+TEST_F(SingleLayerLstmBudgetTest, every_batch_in_range_has_a_row_split) { CheckRowSplit(); }

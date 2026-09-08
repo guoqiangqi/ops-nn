@@ -11,7 +11,7 @@
 | <term>Atlas 推理系列产品</term>                          |    ×     |
 | <term>Atlas 训练系列产品</term>                          |    ×     |
 
-仅注册 `ascend950`。kernel 中的向量运算链依赖 dav_3510 的同管线硬件互锁，在 A2/A3 上需要在每两个链式向量运算之间插入 `PipeBarrier<PIPE_V>`，否则会得到错误数值；`sllch::SplitB` 的 L1 到 L0B 分形参数在 2 字节与 4 字节操作数下也不是同一套。因此向后移植是另一份实现，而不是增加一个芯片配置项。
+仅注册 `ascend950`。kernel 中的向量运算链依赖 dav_3510 的同管线硬件互锁，在 A2/A3 上需要在每两个链式向量运算之间插入 `PipeBarrier<PIPE_V>`，否则会得到错误数值；`SingleLayerLstmCube::SplitB` 的 L1 到 L0B 分形参数在 2 字节与 4 字节操作数下也不是同一套。因此向后移植是另一份实现，而不是增加一个芯片配置项。
 
 ## 功能说明
 

@@ -68,7 +68,7 @@
 /* Its own namespace. lstm_grad_impl.h defines its own Layout / cube / vector entry points with
  * different bodies; unqualified names would let the linker silently pick one.
  * SPLIT / GATES / C0F / PickRowsPerBlock / Layout are in single_layer_lstm_layout.h -- op_host needs them. */
-namespace sllfwd {
+namespace SingleLayerLstmFwd {
 
 /* One [rows, H] plane of a gate-minor [rows, GATES*H] block in GM, and its inverse. Strided rather
  * than "load the whole [rows, 4H] then gather": the interleaved staging buffer would cost four extra
@@ -97,7 +97,7 @@ __aicore__ inline void StoreGatePlane(const AscendC::GlobalTensor<float>& gm, co
 
 /* The L1 A-tile, [mBlk, H] NZ, compact -- so `rowsAligned` is its own aligned row count.
  * H must be a multiple of C0F or the feedback's column blocks do not line up. */
-__aicore__ inline sllch::NzLayout ATileLayout(const Layout& L) { return sllch::NzLayout(L.m, L.hid, C0F, L.m); }
+__aicore__ inline SingleLayerLstmCube::NzLayout ATileLayout(const Layout& L) { return SingleLayerLstmCube::NzLayout(L.m, L.hid, C0F, L.m); }
 
 /* ---------------------------------------------------------------------------------------------
  * Cube half
@@ -113,34 +113,34 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<float> wtGM, const Layout&
      * [H, 4H], so each tile is a compact [k=H, n=H] load carrying the parent's row stride. */
     for (uint32_t g = 0; g < GATES; ++g) {
         AscendC::LocalTensor<float> b1(AscendC::TPosition::B1, L.bOff[g], L.bElems);
-        sllch::CopyInNd2Nz<float>(b1, wtGM[g * L.hid], L.hid, L.n, GATES * L.hid, L.hid);
+        SingleLayerLstmCube::CopyInNd2Nz<float>(b1, wtGM[g * L.hid], L.hid, L.n, GATES * L.hid, L.hid);
     }
-    sllsh::WaitMte2ToMte1();
+    SingleLayerLstmSync::WaitMte2ToMte1();
 
     for (uint32_t s = 0; s < L.steps; ++s) {
-        sllsh::CubeWaitVec(); // h_{t-1} has landed in L1 (and the AIVs are done reading the drain)
+        SingleLayerLstmSync::CubeWaitVec(); // h_{t-1} has landed in L1 (and the AIVs are done reading the drain)
 
         /* ONCE, not per gate: all four gates share the same A. */
-        sllch::SplitA<float>(a2, a1, L.m, L.hid);
+        SingleLayerLstmCube::SplitA<float>(a2, a1, L.m, L.hid);
 
         for (uint32_t g = 0; g < GATES; ++g) {
             AscendC::LocalTensor<float> b1(AscendC::TPosition::B1, L.bOff[g], L.bElems);
             AscendC::LocalTensor<float> c(AscendC::TPosition::CO1, L.cOff[g], L.cElems);
-            sllch::SplitB<float>(b2, b1, L.hid, L.n);
-            sllsh::WaitMte1ToM();
-            sllch::MmadPlain(c, a2, b2, L.m, L.n, L.hid);
+            SingleLayerLstmCube::SplitB<float>(b2, b1, L.hid, L.n);
+            SingleLayerLstmSync::WaitMte1ToM();
+            SingleLayerLstmCube::MmadPlain(c, a2, b2, L.m, L.n, L.hid);
             /* The next gate reuses L0B, so its MTE1 load must not overtake this Mmad's reads.
              * Without this the last gate silently wins parts of the earlier ones. */
             AscendC::PipeBarrier<PIPE_ALL>();
         }
 
-        sllsh::WaitMToFix();
+        SingleLayerLstmSync::WaitMToFix();
         for (uint32_t g = 0; g < GATES; ++g) {
             AscendC::LocalTensor<float> c(AscendC::TPosition::CO1, L.cOff[g], L.cElems);
             AscendC::LocalTensor<float> cUB(AscendC::TPosition::VECOUT, L.cub[g], L.plane);
-            sllch::DrainToUB(cUB, c, L.m, L.n, SPLIT);
+            SingleLayerLstmCube::DrainToUB(cUB, c, L.m, L.n, SPLIT);
         }
-        sllsh::CubeSignalVec();
+        SingleLayerLstmSync::CubeSignalVec();
     }
 }
 
@@ -148,7 +148,7 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<float> wtGM, const Layout&
  * Vector half. Gate order is i, f, j, o (ops-nn `gate_order` "ifjo"); `store` holds them
  * POST-activation, which is exactly what lstm_grad reads back.
  * ------------------------------------------------------------------------------------------- */
-__aicore__ inline void VectorLoop(const sllch::RowStripe& stripe, uint32_t blockBase, AscendC::GlobalTensor<float> igGM,
+__aicore__ inline void VectorLoop(const SingleLayerLstmCube::RowStripe& stripe, uint32_t blockBase, AscendC::GlobalTensor<float> igGM,
                                   AscendC::GlobalTensor<float> h0GM, AscendC::GlobalTensor<float> c0GM,
                                   AscendC::GlobalTensor<float> hAllGM, AscendC::GlobalTensor<float> cAllGM,
                                   AscendC::GlobalTensor<float> storeGM, AscendC::GlobalTensor<float> coGM,
@@ -171,14 +171,14 @@ __aicore__ inline void VectorLoop(const sllch::RowStripe& stripe, uint32_t block
     const uint32_t work = stripe.count * L.hid;
     const uint32_t gRow = blockBase + stripe.base; // GLOBAL row this AIV starts at
     const uint32_t rowOff = gRow * L.hid;
-    const sllch::NzLayout aLay = ATileLayout(L);
+    const SingleLayerLstmCube::NzLayout aLay = ATileLayout(L);
 
     /* A subcore that owns no rows still has to ride EVERY round: the V2C flag is a barrier and needs
      * both subcores, or the cube waits forever. */
     if (stripe.count == 0) {
         for (uint32_t s = 0; s < L.steps; ++s) {
-            sllsh::VecSignalCube();
-            sllsh::VecWaitCube();
+            SingleLayerLstmSync::VecSignalCube();
+            SingleLayerLstmSync::VecWaitCube();
         }
         return;
     }
@@ -193,13 +193,13 @@ __aicore__ inline void VectorLoop(const sllch::RowStripe& stripe, uint32_t block
     AscendC::DataCopy(hAllGM[rowOff], hh, work);
     AscendC::DataCopy(cAllGM[rowOff], cc, work);
     /* The SAME stripe the drain will hand back -- L1 has no write arbitration, so that identity is
-     * the only thing keeping the two AIVs off each other's bytes (sllch::RowStripe). */
-    sllvh::FeedbackToL1<float>(a1, hh, aLay, L.hid, 0, stripe);
+     * the only thing keeping the two AIVs off each other's bytes (SingleLayerLstmCube::RowStripe). */
+    SingleLayerLstmVec::FeedbackToL1<float>(a1, hh, aLay, L.hid, 0, stripe);
     AscendC::PipeBarrier<PIPE_ALL>();
 
     for (uint32_t t = 0; t < L.steps; ++t) {
-        sllsh::VecSignalCube();
-        sllsh::VecWaitCube();
+        SingleLayerLstmSync::VecSignalCube();
+        SingleLayerLstmSync::VecWaitCube();
         AscendC::PipeBarrier<PIPE_ALL>();
 
         const uint32_t sOff = (t * L.mAll + gRow) * GATES * L.hid; // igates / store, step t
@@ -229,7 +229,7 @@ __aicore__ inline void VectorLoop(const sllch::RowStripe& stripe, uint32_t block
         AscendC::PipeBarrier<PIPE_ALL>();
 
         // c <- f*c + i*j, h <- o*tanhc, tanhc <- tanh(c); c and h stay in UB across the whole sweep
-        sllvh::SingleLayerLstmGates(gi, gf, gg, go, cc, hh, co, t1, t2, t3, msk, work);
+        SingleLayerLstmVec::SingleLayerLstmGates(gi, gf, gg, go, cc, hh, co, t1, t2, t3, msk, work);
         AscendC::PipeBarrier<PIPE_ALL>();
 
         AscendC::DataCopy(hAllGM[oOff], hh, work);
@@ -247,10 +247,10 @@ __aicore__ inline void VectorLoop(const sllch::RowStripe& stripe, uint32_t block
 
         /* h_t for the NEXT round's cube. On the last round nobody consumes it, which is harmless.
          * It rides the same MTE3 pipe as VecSignalCube, so program order is the ordering. */
-        sllvh::FeedbackToL1<float>(a1, hh, aLay, L.hid, 0, stripe);
+        SingleLayerLstmVec::FeedbackToL1<float>(a1, hh, aLay, L.hid, 0, stripe);
     }
 }
 
-} // namespace sllfwd
+} // namespace SingleLayerLstmFwd
 
 #endif // OPS_RNN_SINGLE_LAYER_LSTM_LOOP_IMPL_H
