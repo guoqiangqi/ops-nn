@@ -28,32 +28,19 @@ struct MVNV2TilingData {
     int64_t axisShape[MAX_PATTERN_RANK] = {0};
     int64_t axisStride[MAX_PATTERN_RANK] = {0};
 
-    int64_t aLoopCntTotal = 0;
-    int64_t aSplitChunkCnt = 0;
-    int64_t aBigCoreLoopCnt = 0;
-    int64_t aSmallCoreLoopCnt = 0;
-    int32_t aBigCoreCnt = 0;
     int32_t usedCoreNum = 0;
 
     int32_t aSplitAxisIdx = 0;
     int32_t rSplitAxisIdx = 0;
-    int64_t aUbFactor = 0;
-    int64_t aUbFactorAlign = 0;
     int64_t rUbFactor = 0;
-    int64_t rUbFactorAlign = 0;
-    int64_t innerAProd = 0;
-    int64_t innerAProdAlign = 0;
     int64_t innerRProd = 0;
-    int64_t innerRProdAlign = 0;
 
     int64_t rLoopCntTotal = 0;
 
     int64_t preReduceUbSize = 0;
-    int64_t postReduceUbSize = 0;
     int64_t tmpBufUbSize = 0;
     int64_t cacheBufUbSize = 0;
 
-    int64_t rGroupCnt = 0;
     float invRTotal = 0.0f;
     float eps = 0.0f;
 };

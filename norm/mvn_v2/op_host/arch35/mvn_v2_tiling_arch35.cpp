@@ -15,15 +15,13 @@
  * \brief
  */
 
-#include "register/op_def_registry.h"
+#include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "op_common/op_host/util/math_util.h"
-#include "op_host/tiling_util.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "graph/types.h"
 #include "graph/utils/type_utils.h"
-#include "exe_graph/runtime/extended_kernel_context.h"
 #include "../../op_kernel/arch35/mvn_v2_tiling_data.h"
 #include "../../op_kernel/arch35/mvn_v2_struct.h"
 #include "mvn_v2_tiling_arch35.h"
@@ -42,7 +40,6 @@ constexpr size_t ATTR_EPS_INDEX = 0;
 constexpr size_t ATTR_AXES_INDEX = 1;
 constexpr int32_t MIN_INPUT_RANK = 1;
 constexpr double DEFAULT_EPS = 1.0e-9;
-constexpr int64_t VECTOR_SIZE = 256;
 
 namespace mvn_v2_host {
 
@@ -54,11 +51,10 @@ inline bool HasOuterA(int32_t idx) { return idx >= 2; }
 inline bool HasOuterR(int32_t idx) { return idx >= 3; }
 
 constexpr int64_t CACHE_BUF_UB = 16 * 1024;
-constexpr int32_t DB = 2;
-constexpr int32_t N_PRE_REUSE = 1;
-constexpr int32_t N_PRE_PARALLEL = 0;
-constexpr int32_t N_OUT = 1;
-constexpr int32_t N_POST_EXTRA = 0;
+// UB 预算模型与 kernel 实际布局一致：preBuf 单缓冲（D_T）+ tmpBuf0/tmpBuf1（F32），
+// 输出复用 preBuf，无独立 post buffer 预留
+constexpr int32_t N_PRE_BUF = 1;
+constexpr int32_t N_TMP_BUF = 2;
 
 void FuseAxisFourSteps(const int64_t* shape, int32_t rank, const int64_t* axes, int32_t axesCount, FuseResult& out)
 {
@@ -147,7 +143,7 @@ void ComputeUbSplit(const FuseResult& pat, ge::DataType dtype, int32_t coreNum, 
     const int64_t bsElem = blockSize / eb;
     const int64_t maxInnerA = cacheLineSize / eb;
     const int64_t ubAvailable = ubSize - CACHE_BUF_UB;
-    const int64_t bytesPerRElem = (DB * N_PRE_REUSE + N_PRE_PARALLEL) * eb + 2 * static_cast<int64_t>(sizeof(float));
+    const int64_t bytesPerRElem = N_PRE_BUF * eb + N_TMP_BUF * static_cast<int64_t>(sizeof(float));
 
     int32_t aLast = LastAIdx(pat.axisNum);
     int64_t totalA = 1;
@@ -164,27 +160,47 @@ void ComputeUbSplit(const FuseResult& pat, ge::DataType dtype, int32_t coreNum, 
         atmp = 1;
     ComputeASplit(pat, aLast, atmp, bsElem, out);
 
-    int64_t aUnit = out.aUbFactorAlign * out.innerAProdAlign;
-    int64_t aOnlyBytes = (N_OUT + N_POST_EXTRA) * aUnit * eb;
-    int64_t rImax = (ubAvailable - aOnlyBytes) / (aUnit * bytesPerRElem);
+    const int64_t aUnit = out.aUbFactorAlign * out.innerAProdAlign;
+    const int64_t rImax = ubAvailable / (aUnit * bytesPerRElem);
 
     int32_t rLast = LastRIdx(pat.axisNum);
     int64_t innerRProd = 1, innerRProdAlign = 1;
     int32_t rSplit = rLast;
-    while (rSplit == pat.axisNum - 1 && pat.axisShape[rSplit] * innerRProdAlign <= rImax && HasOuterR(rSplit)) {
-        if (rSplit == rLast && pat.isTailR) {
-            innerRProdAlign *= CeilAlign(pat.axisShape[rSplit], bsElem);
-        } else {
-            innerRProdAlign *= pat.axisShape[rSplit];
+    // 尾轴吸收以「对齐后乘积」判断：吸收进 innerRProdAlign 的值在尾 R 场景为 CeilAlign 后的尺寸，
+    // 若按未对齐尺寸判断，尾轴落在 (FloorAlign(rImax,bsElem), rImax] 窗口时吸收会越过 rImax，
+    // 导致 rUbFactor 整除为 0、缓冲区长度退化为 0 的越界风险
+    while (rSplit == pat.axisNum - 1 && HasOuterR(rSplit)) {
+        const int64_t nextProdAlign = (rSplit == rLast && pat.isTailR) ?
+                                          innerRProdAlign * CeilAlign(pat.axisShape[rSplit], bsElem) :
+                                          innerRProdAlign * pat.axisShape[rSplit];
+        if (nextProdAlign > rImax) {
+            break;
         }
+        innerRProdAlign = nextProdAlign;
         innerRProd *= pat.axisShape[rSplit];
         rSplit -= 2;
     }
     int64_t rUbFactor = std::min(rImax / innerRProdAlign, pat.axisShape[rSplit]);
+    if (rUbFactor < 1) {
+        // 防御：极端 UB 预算下保底单元素，禁止 0 长度因子
+        rUbFactor = 1;
+    }
     if (pat.isTailR && rSplit == rLast && rUbFactor < pat.axisShape[rSplit]) {
         rUbFactor = FloorAlign(rUbFactor, bsElem);
+        if (rUbFactor < 1) {
+            rUbFactor = 1;
+        }
     }
     int64_t rUbFactorAlign = (pat.isTailR && rSplit == rLast) ? CeilAlign(rUbFactor, bsElem) : rUbFactor;
+    if (rUbFactorAlign * innerRProdAlign > rImax && rUbFactor > bsElem) {
+        // 预算约束：整轴非对齐尺寸全吸收时 CeilAlign 可越过 rImax，回退为按对齐粒度切分，
+        // 保证 preBuf/tmpBuf0/tmpBuf1 总量不超过 UB 预算
+        rUbFactor = FloorAlign(rUbFactor, bsElem);
+        if (rUbFactor < 1) {
+            rUbFactor = 1;
+        }
+        rUbFactorAlign = rUbFactor;
+    }
     out.rSplitAxisIdx = rSplit;
     out.rUbFactor = rUbFactor;
     out.rUbFactorAlign = rUbFactorAlign;
@@ -192,7 +208,7 @@ void ComputeUbSplit(const FuseResult& pat, ge::DataType dtype, int32_t coreNum, 
     out.innerRProdAlign = innerRProdAlign;
 
     if (rUbFactor == pat.axisShape[rSplit] && !HasOuterR(rSplit)) {
-        int64_t coeff = rUbFactorAlign * innerRProdAlign * bytesPerRElem + (N_OUT + N_POST_EXTRA) * eb;
+        const int64_t coeff = rUbFactorAlign * innerRProdAlign * bytesPerRElem;
         int64_t atmpNew = ubAvailable / coeff;
         atmpNew = std::min(atmpNew, CACHE_BUF_UB / static_cast<int64_t>(sizeof(float)));
         if (atmpNew > atmp)
@@ -202,38 +218,11 @@ void ComputeUbSplit(const FuseResult& pat, ge::DataType dtype, int32_t coreNum, 
 
 void ComputeMulticore(const FuseResult& pat, const UbSplitResult& split, int32_t coreNum, MulticoreResult& out)
 {
-    int64_t aSplitChunkCnt = CeilDiv(pat.axisShape[split.aSplitAxisIdx], split.aUbFactor);
-    int64_t outerAProd = 1;
-    for (int k = 0; k < split.aSplitAxisIdx; k += 2)
-        outerAProd *= pat.axisShape[k];
-    int64_t aLoopCntTotal = outerAProd * aSplitChunkCnt;
-
-    int64_t aSmall = aLoopCntTotal / coreNum;
-    int64_t aBigCnt = aLoopCntTotal % coreNum;
-    int64_t aBigLoop = aSmall + (aBigCnt > 0 ? 1 : 0);
-    int32_t usedCoreNum = (aSmall > 0) ? coreNum : static_cast<int32_t>(aBigCnt);
-
+    (void)coreNum;
     int64_t outerRProd = 1;
     for (int k = 1; k < split.rSplitAxisIdx; k += 2)
         outerRProd *= pat.axisShape[k];
-    int64_t rLoopCntTotal = outerRProd * CeilDiv(pat.axisShape[split.rSplitAxisIdx], split.rUbFactor);
-
-    out.aLoopCntTotal = aLoopCntTotal;
-    out.aSplitChunkCnt = aSplitChunkCnt;
-    out.aBigCoreLoopCnt = aBigLoop;
-    out.aSmallCoreLoopCnt = aSmall;
-    out.aBigCoreCnt = static_cast<int32_t>(aBigCnt);
-    out.usedCoreNum = usedCoreNum;
-    out.rLoopCntTotal = rLoopCntTotal;
-}
-
-int32_t ShouldUseGroup(int64_t aOuter, int64_t rOuter, int32_t coreNum)
-{
-    if (aOuter > coreNum / 2)
-        return 0;
-    if (rOuter <= 1)
-        return 0;
-    return 1;
+    out.rLoopCntTotal = outerRProd * CeilDiv(pat.axisShape[split.rSplitAxisIdx], split.rUbFactor);
 }
 
 float ComputeInvRTotal(const FuseResult& pat)
@@ -246,22 +235,13 @@ float ComputeInvRTotal(const FuseResult& pat)
     return 1.0f / static_cast<float>(rTotal);
 }
 
-int32_t ComputeBranch0Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
+int32_t ComputeMvnv2Tiling(const Mvnv2TilingInputs& in, const FuseResult& pat, const UbSplitResult& sp,
+                           const MulticoreResult& mc, MVNV2TilingData& out)
 {
-    FuseResult pat;
-    FuseAxisFourSteps(in.shape, in.rank, in.axes, in.axesCount, pat);
-
-    UbSplitResult sp;
-    ComputeUbSplit(pat, in.dtype, in.coreNum, in.ubSize, in.blockSize, in.cacheLineSize, sp);
-
-    MulticoreResult mc;
-    ComputeMulticore(pat, sp, in.coreNum, mc);
-
     const int64_t eb = ElemBytes(in.dtype);
     const int64_t unit = sp.aUbFactorAlign * sp.innerAProdAlign * sp.rUbFactorAlign * sp.innerRProdAlign;
     const int64_t preReduceUbSize = CeilAlign(unit * eb, in.blockSize);
     const int64_t tmpBufUbSize = CeilAlign(unit * static_cast<int64_t>(sizeof(float)), in.blockSize);
-    const int64_t postReduceUbSize = CeilAlign(sp.aUbFactorAlign * sp.innerAProdAlign * eb, in.blockSize);
 
     int64_t stride[MAX_PATTERN_RANK];
     for (int i = 0; i < MAX_PATTERN_RANK; ++i)
@@ -280,262 +260,15 @@ int32_t ComputeBranch0Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
         out.axisShape[i] = pat.axisShape[i];
         out.axisStride[i] = stride[i];
     }
-    out.aLoopCntTotal = mc.aLoopCntTotal;
-    out.aSplitChunkCnt = mc.aSplitChunkCnt;
-    out.aBigCoreLoopCnt = mc.aBigCoreLoopCnt;
-    out.aSmallCoreLoopCnt = mc.aSmallCoreLoopCnt;
-    out.aBigCoreCnt = mc.aBigCoreCnt;
-    out.usedCoreNum = mc.usedCoreNum;
+    out.usedCoreNum = 1;
     out.aSplitAxisIdx = sp.aSplitAxisIdx;
     out.rSplitAxisIdx = sp.rSplitAxisIdx;
-    out.aUbFactor = sp.aUbFactor;
-    out.aUbFactorAlign = sp.aUbFactorAlign;
     out.rUbFactor = sp.rUbFactor;
-    out.rUbFactorAlign = sp.rUbFactorAlign;
-    out.innerAProd = sp.innerAProd;
-    out.innerAProdAlign = sp.innerAProdAlign;
     out.innerRProd = sp.innerRProd;
-    out.innerRProdAlign = sp.innerRProdAlign;
     out.rLoopCntTotal = mc.rLoopCntTotal;
     out.preReduceUbSize = preReduceUbSize;
-    out.postReduceUbSize = postReduceUbSize;
     out.tmpBufUbSize = tmpBufUbSize;
     out.cacheBufUbSize = CACHE_BUF_UB;
-    out.rGroupCnt = 0;
-    out.invRTotal = invRTotal;
-    out.eps = static_cast<float>(in.eps);
-
-    return 0;
-}
-
-int32_t ComputeBranch1Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
-{
-    FuseResult pat;
-    FuseAxisFourSteps(in.shape, in.rank, in.axes, in.axesCount, pat);
-
-    UbSplitResult sp;
-    ComputeUbSplit(pat, in.dtype, in.coreNum, in.ubSize, in.blockSize, in.cacheLineSize, sp);
-
-    MulticoreResult mc;
-    ComputeMulticore(pat, sp, in.coreNum, mc);
-
-    const int64_t eb = ElemBytes(in.dtype);
-    const int64_t unit = sp.aUbFactorAlign * sp.innerAProdAlign * sp.rUbFactorAlign * sp.innerRProdAlign;
-    const int64_t preReduceUbSize = CeilAlign(unit * eb, in.blockSize);
-    const int64_t tmpBufUbSize = CeilAlign(unit * static_cast<int64_t>(sizeof(float)), in.blockSize);
-    const int64_t postReduceUbSize = CeilAlign(sp.aUbFactorAlign * sp.innerAProdAlign * eb, in.blockSize);
-
-    int64_t stride[MAX_PATTERN_RANK];
-    for (int i = 0; i < MAX_PATTERN_RANK; ++i)
-        stride[i] = 0;
-    if (pat.axisNum > 0) {
-        stride[pat.axisNum - 1] = 1;
-        for (int i = pat.axisNum - 2; i >= 0; --i) {
-            stride[i] = stride[i + 1] * pat.axisShape[i + 1];
-        }
-    }
-
-    const float invRTotal = ComputeInvRTotal(pat);
-
-    out.axisNum = pat.axisNum;
-    for (int i = 0; i < MAX_PATTERN_RANK; ++i) {
-        out.axisShape[i] = pat.axisShape[i];
-        out.axisStride[i] = stride[i];
-    }
-    out.aLoopCntTotal = mc.aLoopCntTotal;
-    out.aSplitChunkCnt = mc.aSplitChunkCnt;
-    out.aBigCoreLoopCnt = mc.aBigCoreLoopCnt;
-    out.aSmallCoreLoopCnt = mc.aSmallCoreLoopCnt;
-    out.aBigCoreCnt = mc.aBigCoreCnt;
-    out.usedCoreNum = mc.usedCoreNum;
-    out.aSplitAxisIdx = sp.aSplitAxisIdx;
-    out.rSplitAxisIdx = sp.rSplitAxisIdx;
-    out.aUbFactor = sp.aUbFactor;
-    out.aUbFactorAlign = sp.aUbFactorAlign;
-    out.rUbFactor = sp.rUbFactor;
-    out.rUbFactorAlign = sp.rUbFactorAlign;
-    out.innerAProd = sp.innerAProd;
-    out.innerAProdAlign = sp.innerAProdAlign;
-    out.innerRProd = sp.innerRProd;
-    out.innerRProdAlign = sp.innerRProdAlign;
-    out.rLoopCntTotal = mc.rLoopCntTotal;
-    out.preReduceUbSize = preReduceUbSize;
-    out.postReduceUbSize = postReduceUbSize;
-    out.tmpBufUbSize = tmpBufUbSize;
-    out.cacheBufUbSize = CACHE_BUF_UB;
-    out.rGroupCnt = 0;
-    out.invRTotal = invRTotal;
-    out.eps = static_cast<float>(in.eps);
-
-    return 0;
-}
-
-int32_t ComputeBranch3Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
-{
-    FuseResult pat;
-    FuseAxisFourSteps(in.shape, in.rank, in.axes, in.axesCount, pat);
-
-    UbSplitResult sp;
-    ComputeUbSplit(pat, in.dtype, in.coreNum, in.ubSize, in.blockSize, in.cacheLineSize, sp);
-
-    MulticoreResult mc;
-    ComputeMulticore(pat, sp, in.coreNum, mc);
-
-    const int64_t totalOuter = mc.aLoopCntTotal * mc.rLoopCntTotal;
-    int64_t perCoreNum = CeilDiv(totalOuter, static_cast<int64_t>(in.coreNum));
-    if (perCoreNum < 1)
-        perCoreNum = 1;
-    int64_t numBlocks = CeilDiv(totalOuter, perCoreNum);
-    int64_t ceilAligned = CeilAlign(numBlocks, mc.aLoopCntTotal);
-    int64_t floorAligned = FloorAlign(numBlocks, mc.aLoopCntTotal);
-    if (ceilAligned <= in.coreNum) {
-        numBlocks = ceilAligned;
-    } else {
-        numBlocks = floorAligned;
-    }
-    if (numBlocks < mc.aLoopCntTotal)
-        numBlocks = mc.aLoopCntTotal;
-    if (numBlocks > in.coreNum) {
-        numBlocks = (numBlocks / mc.aLoopCntTotal) * mc.aLoopCntTotal;
-    }
-    if (numBlocks < mc.aLoopCntTotal)
-        numBlocks = mc.aLoopCntTotal;
-    const int64_t rGroupCnt = numBlocks / mc.aLoopCntTotal;
-    const int64_t aBigCoreLoopCntGrp = 1;
-    const int64_t aSmallCoreLoopCntGrp = 1;
-    const int32_t aBigCoreCntGrp = 0;
-
-    const int64_t eb = ElemBytes(in.dtype);
-    const int64_t unit = sp.aUbFactorAlign * sp.innerAProdAlign * sp.rUbFactorAlign * sp.innerRProdAlign;
-    const int64_t preReduceUbSize = CeilAlign(unit * eb, in.blockSize);
-    const int64_t tmpBufUbSize = CeilAlign(unit * static_cast<int64_t>(sizeof(float)), in.blockSize);
-    const int64_t postReduceUbSize = CeilAlign(sp.aUbFactorAlign * sp.innerAProdAlign * eb, in.blockSize);
-
-    int64_t stride[MAX_PATTERN_RANK];
-    for (int i = 0; i < MAX_PATTERN_RANK; ++i)
-        stride[i] = 0;
-    if (pat.axisNum > 0) {
-        stride[pat.axisNum - 1] = 1;
-        for (int i = pat.axisNum - 2; i >= 0; --i) {
-            stride[i] = stride[i + 1] * pat.axisShape[i + 1];
-        }
-    }
-
-    const float invRTotal = ComputeInvRTotal(pat);
-
-    out.axisNum = pat.axisNum;
-    for (int i = 0; i < MAX_PATTERN_RANK; ++i) {
-        out.axisShape[i] = pat.axisShape[i];
-        out.axisStride[i] = stride[i];
-    }
-    out.aLoopCntTotal = mc.aLoopCntTotal;
-    out.aSplitChunkCnt = mc.aSplitChunkCnt;
-    out.aBigCoreLoopCnt = aBigCoreLoopCntGrp;
-    out.aSmallCoreLoopCnt = aSmallCoreLoopCntGrp;
-    out.aBigCoreCnt = aBigCoreCntGrp;
-    out.usedCoreNum = static_cast<int32_t>(numBlocks);
-    out.aSplitAxisIdx = sp.aSplitAxisIdx;
-    out.rSplitAxisIdx = sp.rSplitAxisIdx;
-    out.aUbFactor = sp.aUbFactor;
-    out.aUbFactorAlign = sp.aUbFactorAlign;
-    out.rUbFactor = sp.rUbFactor;
-    out.rUbFactorAlign = sp.rUbFactorAlign;
-    out.innerAProd = sp.innerAProd;
-    out.innerAProdAlign = sp.innerAProdAlign;
-    out.innerRProd = sp.innerRProd;
-    out.innerRProdAlign = sp.innerRProdAlign;
-    out.rLoopCntTotal = mc.rLoopCntTotal;
-    out.preReduceUbSize = preReduceUbSize;
-    out.postReduceUbSize = postReduceUbSize;
-    out.tmpBufUbSize = tmpBufUbSize;
-    out.cacheBufUbSize = CACHE_BUF_UB;
-    out.rGroupCnt = rGroupCnt;
-    out.invRTotal = invRTotal;
-    out.eps = static_cast<float>(in.eps);
-
-    return 0;
-}
-
-int32_t ComputeBranch4Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
-{
-    FuseResult pat;
-    FuseAxisFourSteps(in.shape, in.rank, in.axes, in.axesCount, pat);
-
-    UbSplitResult sp;
-    ComputeUbSplit(pat, in.dtype, in.coreNum, in.ubSize, in.blockSize, in.cacheLineSize, sp);
-
-    MulticoreResult mc;
-    ComputeMulticore(pat, sp, in.coreNum, mc);
-
-    const int64_t totalOuter = mc.aLoopCntTotal * mc.rLoopCntTotal;
-    int64_t perCoreNum = CeilDiv(totalOuter, static_cast<int64_t>(in.coreNum));
-    if (perCoreNum < 1)
-        perCoreNum = 1;
-    int64_t numBlocks = CeilDiv(totalOuter, perCoreNum);
-    int64_t ceilAligned = CeilAlign(numBlocks, mc.aLoopCntTotal);
-    int64_t floorAligned = FloorAlign(numBlocks, mc.aLoopCntTotal);
-    if (ceilAligned <= in.coreNum) {
-        numBlocks = ceilAligned;
-    } else {
-        numBlocks = floorAligned;
-    }
-    if (numBlocks < mc.aLoopCntTotal)
-        numBlocks = mc.aLoopCntTotal;
-    if (numBlocks > in.coreNum) {
-        numBlocks = (numBlocks / mc.aLoopCntTotal) * mc.aLoopCntTotal;
-    }
-    if (numBlocks < mc.aLoopCntTotal)
-        numBlocks = mc.aLoopCntTotal;
-    const int64_t rGroupCnt = numBlocks / mc.aLoopCntTotal;
-    const int64_t aBigCoreLoopCntGrp = 1;
-    const int64_t aSmallCoreLoopCntGrp = 1;
-    const int32_t aBigCoreCntGrp = 0;
-
-    const int64_t eb = ElemBytes(in.dtype);
-    const int64_t unit = sp.aUbFactorAlign * sp.innerAProdAlign * sp.rUbFactorAlign * sp.innerRProdAlign;
-    const int64_t preReduceUbSize = CeilAlign(unit * eb, in.blockSize);
-    const int64_t tmpBufUbSize = CeilAlign(unit * static_cast<int64_t>(sizeof(float)), in.blockSize);
-    const int64_t postReduceUbSize = CeilAlign(sp.aUbFactorAlign * sp.innerAProdAlign * eb, in.blockSize);
-
-    int64_t stride[MAX_PATTERN_RANK];
-    for (int i = 0; i < MAX_PATTERN_RANK; ++i)
-        stride[i] = 0;
-    if (pat.axisNum > 0) {
-        stride[pat.axisNum - 1] = 1;
-        for (int i = pat.axisNum - 2; i >= 0; --i) {
-            stride[i] = stride[i + 1] * pat.axisShape[i + 1];
-        }
-    }
-
-    const float invRTotal = ComputeInvRTotal(pat);
-
-    out.axisNum = pat.axisNum;
-    for (int i = 0; i < MAX_PATTERN_RANK; ++i) {
-        out.axisShape[i] = pat.axisShape[i];
-        out.axisStride[i] = stride[i];
-    }
-    out.aLoopCntTotal = mc.aLoopCntTotal;
-    out.aSplitChunkCnt = mc.aSplitChunkCnt;
-    out.aBigCoreLoopCnt = aBigCoreLoopCntGrp;
-    out.aSmallCoreLoopCnt = aSmallCoreLoopCntGrp;
-    out.aBigCoreCnt = aBigCoreCntGrp;
-    out.usedCoreNum = static_cast<int32_t>(numBlocks);
-    out.aSplitAxisIdx = sp.aSplitAxisIdx;
-    out.rSplitAxisIdx = sp.rSplitAxisIdx;
-    out.aUbFactor = sp.aUbFactor;
-    out.aUbFactorAlign = sp.aUbFactorAlign;
-    out.rUbFactor = sp.rUbFactor;
-    out.rUbFactorAlign = sp.rUbFactorAlign;
-    out.innerAProd = sp.innerAProd;
-    out.innerAProdAlign = sp.innerAProdAlign;
-    out.innerRProd = sp.innerRProd;
-    out.innerRProdAlign = sp.innerRProdAlign;
-    out.rLoopCntTotal = mc.rLoopCntTotal;
-    out.preReduceUbSize = preReduceUbSize;
-    out.postReduceUbSize = postReduceUbSize;
-    out.tmpBufUbSize = tmpBufUbSize;
-    out.cacheBufUbSize = CACHE_BUF_UB;
-    out.rGroupCnt = rGroupCnt;
     out.invRTotal = invRTotal;
     out.eps = static_cast<float>(in.eps);
 
@@ -671,6 +404,18 @@ ge::graphStatus MVNV2Tiling::Run()
         return ge::GRAPH_SUCCESS;
     }
 
+    auto* td = context->GetTilingData<MVNV2TilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, td);
+
+    mvn_v2_host::FuseResult fuse;
+    mvn_v2_host::FuseAxisFourSteps(shape, rank, axesVec.data(), static_cast<int32_t>(axesVec.size()), fuse);
+
+    mvn_v2_host::UbSplitResult sp;
+    mvn_v2_host::ComputeUbSplit(fuse, dtype, coreNum, static_cast<int64_t>(ubSize), blockSize, cacheLineSize, sp);
+
+    mvn_v2_host::MulticoreResult mc;
+    mvn_v2_host::ComputeMulticore(fuse, sp, coreNum, mc);
+
     mvn_v2_host::Mvnv2TilingInputs in{};
     for (int32_t i = 0; i < rank; ++i)
         in.shape[i] = shape[i];
@@ -682,34 +427,12 @@ ge::graphStatus MVNV2Tiling::Run()
     in.ubSize = static_cast<int64_t>(ubSize);
     in.blockSize = blockSize;
     in.cacheLineSize = cacheLineSize;
-    in.vectorSize = VECTOR_SIZE;
     in.eps = eps;
 
-    auto* td = context->GetTilingData<MVNV2TilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, td);
-
-    mvn_v2_host::FuseResult fuse;
-    mvn_v2_host::FuseAxisFourSteps(shape, rank, axesVec.data(), static_cast<int32_t>(axesVec.size()), fuse);
-
-    mvn_v2_host::UbSplitResult sp;
-    mvn_v2_host::ComputeUbSplit(fuse, dtype, coreNum, static_cast<int64_t>(ubSize), blockSize, cacheLineSize, sp);
-    mvn_v2_host::MulticoreResult mc;
-    mvn_v2_host::ComputeMulticore(fuse, sp, coreNum, mc);
-    bool useGroup = (mvn_v2_host::ShouldUseGroup(mc.aLoopCntTotal, mc.rLoopCntTotal, coreNum) == 1);
-
-    int32_t tilingRet;
-    if (useGroup && fuse.isTailR) {
-        tilingRet = mvn_v2_host::ComputeBranch3Tiling(in, *td);
-    } else if (useGroup && !fuse.isTailR) {
-        tilingRet = mvn_v2_host::ComputeBranch4Tiling(in, *td);
-    } else if (fuse.isTailR) {
-        tilingRet = mvn_v2_host::ComputeBranch0Tiling(in, *td);
-    } else {
-        tilingRet = mvn_v2_host::ComputeBranch1Tiling(in, *td);
-    }
+    // 切分结果直接传入填充函数，避免分支内部重复执行三步切分计算
+    int32_t tilingRet = mvn_v2_host::ComputeMvnv2Tiling(in, fuse, sp, mc, *td);
     if (tilingRet != 0) {
-        OP_LOGE(context->GetNodeName(), "ComputeBranchTiling failed (isTailR=%d useGroup=%d ret=%d)", fuse.isTailR,
-                useGroup, tilingRet);
+        OP_LOGE(context->GetNodeName(), "ComputeMvnv2Tiling failed (ret=%d)", tilingRet);
         return ge::GRAPH_FAILED;
     }
 
@@ -719,40 +442,23 @@ ge::graphStatus MVNV2Tiling::Run()
         context->SetTilingKey(GET_TPL_TILING_KEY(MVN_V2_RANK_8));
     }
 
+    int64_t realGroups = 1;
+    for (int i = 0; i < td->axisNum; i += 2)
+        realGroups *= td->axisShape[i];
+    int32_t grpCores = (realGroups < coreNum) ? static_cast<int32_t>(realGroups) : coreNum;
+    if (grpCores < 1)
+        grpCores = 1;
+    td->usedCoreNum = grpCores;
+    context->SetBlockDim(static_cast<uint32_t>(td->usedCoreNum));
+
     size_t* ws = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, ws);
-    if (useGroup) {
-        context->SetScheduleMode(1);
-        context->SetBlockDim(static_cast<uint32_t>(td->usedCoreNum));
-        int64_t aTotal = 1;
-        for (int i = 0; i < td->axisNum; i += 2)
-            aTotal *= td->axisShape[i];
-        size_t sysWs = static_cast<size_t>(ap.GetLibApiWorkSpaceSize());
-        size_t usrWs = static_cast<size_t>(td->rGroupCnt) * static_cast<size_t>(aTotal) * sizeof(float);
-        ws[0] = sysWs + usrWs;
-        OP_LOGI(context->GetNodeName(),
-                "MVNV2 tiling(group-tail-%c): rank=%d axes=%zu dtype=%d eps=%g "
-                "coreNum=%d axisNum=%d aLoopCnt=%ld rLoopCnt=%ld rGroupCnt=%ld aTotal=%ld "
-                "usedCoreNum=%d usrWs=%zu",
-                fuse.isTailR ? 'R' : 'A', rank, axesVec.size(), static_cast<int>(dtype), eps, coreNum, td->axisNum,
-                td->aLoopCntTotal, td->rLoopCntTotal, td->rGroupCnt, aTotal, td->usedCoreNum, usrWs);
-    } else {
-        int64_t realGroups = 1;
-        for (int i = 0; i < td->axisNum; i += 2)
-            realGroups *= td->axisShape[i];
-        int32_t grpCores = (realGroups < coreNum) ? static_cast<int32_t>(realGroups) : coreNum;
-        if (grpCores < 1)
-            grpCores = 1;
-        td->usedCoreNum = grpCores;
-        context->SetBlockDim(static_cast<uint32_t>(td->usedCoreNum));
-        ws[0] = static_cast<size_t>(ap.GetLibApiWorkSpaceSize());
-        OP_LOGI(context->GetNodeName(),
-                "MVNV2 tiling: rank=%d axes=%zu dtype=%d eps=%g coreNum=%d "
-                "axisNum=%d realGroups=%ld usedCoreNum=%d rUbFactor=%ld rLoopCnt=%ld",
-                rank, axesVec.size(), static_cast<int>(dtype), eps, coreNum, td->axisNum, realGroups, td->usedCoreNum,
-                td->rUbFactor,
-                (td->rUbFactor > 0) ? (td->axisShape[td->axisNum - 1] + td->rUbFactor - 1) / td->rUbFactor : 0);
-    }
+    ws[0] = static_cast<size_t>(ap.GetLibApiWorkSpaceSize());
+    OP_LOGI(context->GetNodeName(),
+            "MVNV2 tiling: rank=%d axes=%zu dtype=%d eps=%g coreNum=%d axisNum=%d realGroups=%ld usedCoreNum=%d "
+            "rUbFactor=%ld rLoopCnt=%ld",
+            rank, axesVec.size(), static_cast<int>(dtype), eps, coreNum, td->axisNum, realGroups, td->usedCoreNum,
+            td->rUbFactor, td->rLoopCntTotal);
 
     return ge::GRAPH_SUCCESS;
 }
