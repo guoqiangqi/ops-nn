@@ -87,7 +87,8 @@ static int CreateBf16AclTensor(const std::vector<T>& hostFloatData, const std::v
         bf16Data[i] = FloatToBf16(static_cast<float>(hostFloatData[i]));
     }
     ret = aclrtMemcpy(*deviceAddr, size, bf16Data.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS,
+              LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); aclrtFree(*deviceAddr); *deviceAddr = nullptr; return ret);
 
     std::vector<int64_t> strides(shape.size(), 1);
     for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; --i) {
@@ -95,7 +96,29 @@ static int CreateBf16AclTensor(const std::vector<T>& hostFloatData, const std::v
     }
     *tensor = aclCreateTensor(shape.data(), shape.size(), aclDataType::ACL_BF16, strides.data(), 0,
                               aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(), *deviceAddr);
+    if (*tensor == nullptr) {
+        LOG_PRINT("aclCreateTensor failed\n");
+        aclrtFree(*deviceAddr);
+        *deviceAddr = nullptr;
+        return -1;
+    }
     return 0;
+}
+
+static void DestroyTensor(aclTensor*& tensor)
+{
+    if (tensor != nullptr) {
+        aclDestroyTensor(tensor);
+        tensor = nullptr;
+    }
+}
+
+static void FreeDevice(void*& addr)
+{
+    if (addr != nullptr) {
+        aclrtFree(addr);
+        addr = nullptr;
+    }
 }
 
 // CPU golden: RMSNorm + pre-gate + hasZ + no-bias
@@ -172,21 +195,41 @@ int main()
         void* wDev = nullptr;
         void* zDev = nullptr;
         void* yDev = nullptr;
+        void* workspace = nullptr;
         aclTensor* xT = nullptr;
         aclTensor* wT = nullptr;
         aclTensor* zT = nullptr;
         aclTensor* yT = nullptr;
+        auto cleanup = [&]() {
+            if (workspace != nullptr) { aclrtFree(workspace); workspace = nullptr; }
+            DestroyTensor(xT);
+            DestroyTensor(wT);
+            DestroyTensor(zT);
+            DestroyTensor(yT);
+            FreeDevice(xDev);
+            FreeDevice(wDev);
+            FreeDevice(zDev);
+            FreeDevice(yDev);
+        };
 
-        CHECK_RET(CreateBf16AclTensor(xF, xShape, &xDev, &xT) == 0, LOG_PRINT("create x failed\n"); continue);
-        CHECK_RET(CreateBf16AclTensor(wF, wShape, &wDev, &wT) == 0, LOG_PRINT("create w failed\n"); continue);
-        CHECK_RET(CreateBf16AclTensor(zF, xShape, &zDev, &zT) == 0, LOG_PRINT("create z failed\n"); continue);
+        CHECK_RET(CreateBf16AclTensor(xF, xShape, &xDev, &xT) == 0,
+                  LOG_PRINT("create x failed\n"); cleanup(); continue);
+        CHECK_RET(CreateBf16AclTensor(wF, wShape, &wDev, &wT) == 0,
+                  LOG_PRINT("create w failed\n"); cleanup(); continue);
+        CHECK_RET(CreateBf16AclTensor(zF, xShape, &zDev, &zT) == 0,
+                  LOG_PRINT("create z failed\n"); cleanup(); continue);
         // y output placeholder (device memory)
         auto yBytes = static_cast<int64_t>(M * N * sizeof(uint16_t));
         CHECK_RET(aclrtMalloc(&yDev, yBytes, ACL_MEM_MALLOC_HUGE_FIRST) == ACL_SUCCESS,
-                  LOG_PRINT("malloc y failed\n"); continue);
+                  LOG_PRINT("malloc y failed\n"); cleanup(); continue);
         std::vector<int64_t> yStrides = {N, 1};
         yT = aclCreateTensor(yShape.data(), yShape.size(), aclDataType::ACL_BF16, yStrides.data(), 0,
                              aclFormat::ACL_FORMAT_ND, yShape.data(), yShape.size(), yDev);
+        if (yT == nullptr) {
+            LOG_PRINT("[%s] aclCreateTensor y failed\n", tc.tag);
+            cleanup();
+            continue;
+        }
 
         uint64_t workspaceSize = 0;
         aclOpExecutor* executor = nullptr;
@@ -195,26 +238,33 @@ int main()
                                                &workspaceSize, &executor);
         if (ret != ACL_SUCCESS) {
             LOG_PRINT("[%s] aclnnL2normGatedGetWorkspaceSize failed. ERROR: %d\n", tc.tag, ret);
+            cleanup();
             continue;
         }
 
-        void* workspace = nullptr;
         if (workspaceSize > 0) {
-            aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+            ret = aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+            if (ret != ACL_SUCCESS) {
+                LOG_PRINT("[%s] workspace malloc failed. ERROR: %d\n", tc.tag, ret);
+                cleanup();
+                continue;
+            }
         }
         ret = aclnnL2normGated(workspace, workspaceSize, executor, stream);
         if (ret != ACL_SUCCESS) {
             LOG_PRINT("[%s] aclnnL2normGated failed. ERROR: %d\n", tc.tag, ret);
-            if (workspace) { aclrtFree(workspace); }
+            cleanup();
             continue;
         }
         ret = aclrtSynchronizeStream(stream);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("[%s] sync failed. ERROR: %d\n", tc.tag, ret); continue);
+        CHECK_RET(ret == ACL_SUCCESS,
+                  LOG_PRINT("[%s] sync failed. ERROR: %d\n", tc.tag, ret); cleanup(); continue);
 
         // Copy back y
         std::vector<uint16_t> yBf16(M * N);
         ret = aclrtMemcpy(yBf16.data(), yBytes, yDev, yBytes, ACL_MEMCPY_DEVICE_TO_HOST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("[%s] memcpy y failed\n", tc.tag); continue);
+        CHECK_RET(ret == ACL_SUCCESS,
+                  LOG_PRINT("[%s] memcpy y failed\n", tc.tag); cleanup(); continue);
 
         // Compare
         float maxAbs = 0.0f;
@@ -230,15 +280,7 @@ int main()
         LOG_PRINT("[%s] max_abs=%.4e  %s\n", tc.tag, maxAbs, ok ? "PASS" : "FAIL");
         if (ok) { ++nPass; }
 
-        if (workspace) { aclrtFree(workspace); }
-        aclrtFree(xDev);
-        aclrtFree(wDev);
-        aclrtFree(zDev);
-        aclrtFree(yDev);
-        aclDestroyTensor(xT);
-        aclDestroyTensor(wT);
-        aclDestroyTensor(zT);
-        aclDestroyTensor(yT);
+        cleanup();
     }
 
     LOG_PRINT("\nSummary: %d/%zu passed, worst max_abs=%.4e\n", nPass, cases.size(), worstAbs);

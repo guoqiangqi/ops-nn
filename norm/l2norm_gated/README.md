@@ -4,9 +4,8 @@ Migrates the Triton operator `vllm_ascend/ops/triton/layernorm_gated.py`'s `laye
 to an AscendC single-operator implementation, referencing `x_ops/src/attention/x_chunk_gated_delta_rule/op_kernel/
 x_chunk_gated_delta_rule_l2norm.h` for the GM→UB→GM pipeline and multi-core row-wise tiling approach.
 
-> The `l2norm_gated/` directory is **newly added**; no reference operator source code was modified
-> (only the schema/import lines for this operator were **appended** to the shared
-> `torch_ops_extension` registration files).
+> The `l2norm_gated/` directory is **newly added**; no existing operator source was modified.
+> Torch bindings for this operator live under `torch_extension/cann_ops_nn/`.
 
 ## Semantics (aligned with Triton)
 
@@ -31,9 +30,11 @@ y = x_hat * weight (+ bias)
 ```
 l2norm_gated/
 ├── CMakeLists.txt
+├── examples/
+│   └── test_aclnn_l2norm_gated.cpp # ACLNN example + CPU golden
 ├── op_host/
 │   ├── l2norm_gated_def.cpp        # OpDef + OP_ADD
-│   ├── l2norm_gated_proto.cpp      # InferShape/DataType (y same as x)
+│   ├── l2norm_gated_infershape.cpp # InferShape/DataType (y same as x)
 │   ├── l2norm_gated_tiling.h
 │   └── l2norm_gated_tiling.cpp     # Row-tiling tileRows derivation, SetBlockDim, memcpy_s
 ├── op_kernel/
@@ -42,22 +43,21 @@ l2norm_gated/
 │   ├── l2norm_gated.h              # L2normGated<lowType> class (core pipeline)
 │   └── l2norm_gated.cpp            # extern "C" __global__ __aicore__ entry (AIV_ONLY)
 └── tests/
-    ├── test_functional.py
-    ├── verify_accuracy.py            # Triton layer_norm_fwd_npu as golden
-    └── run_verify.sh
+    ├── test_functional.py          # Functional verification
+    └── test_torch.py               # Torch extension accuracy / API tests
 ```
 
-Torch bindings (appended to shared files, not in this directory):
-- `torch_ops_extension/xops/csrc/ops_def_registration.cpp`: added `m.def(...)`
-- `torch_ops_extension/xops/csrc/npu_l2norm_gated.cpp`: `EXEC_NPU_CMD_V1(aclnnL2normGated, ...)`
-- `torch_ops_extension/xops/converter/npu_l2norm_gated.py`: `torchair.ge.custom_op("L2normGated", ...)`
-- `torch_ops_extension/xops/__init__.py`: added import
+Torch bindings (not in this directory):
+- `torch_extension/cann_ops_nn/csrc/norm/l2norm_gated.cpp`
+- `torch_extension/cann_ops_nn/ops/norm/l2norm_gated/l2norm_gated.py`
+- `torch_extension/cann_ops_nn/ops/norm/l2norm_gated/graph_convert_l2norm_gated.py`
+- `torch_extension/cann_ops_nn/ops/norm/l2norm_gated/__init__.py`
 
 ## Key AscendC Usage (aligned with codebase kernels)
 
 - In-row reduction: `ReduceSum<float, Pattern::Reduce::AR, true>(rstd, xSq, {numRows, groupSize}, true)`
-- rstd/mean broadcast back to 2D across columns: `BroadCast<float, BROADCAST_AXIS=2, 1>(dst, src, {R,W}, {R,1})` (expand last dim)
-- weight broadcast across rows: `BroadCast<float, BROADCAST_AXIS=2, 0>(dst, src, {R,W}, {1,W})` (expand first dim)
+- rstd/mean broadcast back to 2D across columns: `BroadCast<float, DIM_NUM=2, 1>(dst, src, {R,W}, {R,1})` (expand last dim)
+- weight broadcast across rows: `BroadCast<float, DIM_NUM=2, 0>(dst, src, {R,W}, {1,W})` (expand first dim)
 - rsqrt: `Rsqrt` + `Mul` (optimization plan 3: replaced `Sqrt`+`Div` with `Rsqrt`+`Mul`, multiplication is faster than division)
 - Gate: `Silu` single-instruction fusion (optimization plan 3: replaced `Sigmoid`+`Mul` with `Silu` API, reducing VEC instruction count)
 - Cast: bf16/fp16→fp32 uses `CAST_NONE`; fp32→bf16 uses `CAST_RINT`; fp32→fp16 uses `CAST_NONE`
@@ -74,14 +74,10 @@ Torch bindings (appended to shared files, not in this directory):
 Prerequisites: CANN `setenv.bash` sourced, `torch` / `torch_npu` installed, NPU visible.
 
 ```bash
-cd <x_ops_root>
+cd <ops-nn-root>
 bash build.sh -n l2norm_gated -c ascend910b           # Build CANN operator library (produces kernel .o + REG_INFO)
-bash build/xops_aarch64.run --quiet --install-path=/usr/local/Ascend/cann-9.1.0/opp
-source /usr/local/Ascend/cann-9.1.0/opp/vendors/xops/bin/set_env.bash
-bash torch_ops_extension/build_and_install.sh           # Build and install torch extension
-cd src/norm/l2norm_gated/tests
-python3 test_functional.py                               # Functional verification
-python3 verify_accuracy.py --tolerance 2e-2              # Accuracy verification (PyTorch reference golden, bf16 realistic threshold)
-python3 verify_accuracy.py --tolerance 1e-3 --triton-golden   # Cross-check with Triton golden for small shapes
-# Or one-liner: bash run_verify.sh
+bash build.sh --torch_extension --ops=l2norm_gated    # Build torch extension wheel
+cd norm/l2norm_gated/tests
+python3 test_functional.py                            # Functional verification
+python3 test_torch.py                                 # Torch extension tests
 ```

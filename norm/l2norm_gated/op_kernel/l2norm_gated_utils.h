@@ -28,8 +28,7 @@ namespace L2normGated {
 
 using namespace AscendC;
 
-// Tensor rank (2D: [rows, groupSize]). The 2nd template parameter of BroadCast is the tensor rank, always 2 for 2D.
-constexpr uint64_t BROADCAST_AXIS = 2;
+// Tensor rank (2D: [rows, groupSize]). BroadCast's 2nd template parameter is rank, not the axis being expanded.
 constexpr uint32_t DIM_NUM = 2;
 
 // Alignment constants (consistent with reference implementation l2norm.h).
@@ -39,7 +38,7 @@ constexpr uint32_t BLOCK_FLOAT_NUM = 8;   // 32B / sizeof(float)
 constexpr uint32_t BLOCK_BF16_NUM = 16;   // 32B / sizeof(bf16)
 
 // Default epsilon (actual value is delivered by tiling; this is only a fallback).
-constexpr float EPISILON = 1e-6f;
+constexpr float EPSILON = 1e-6f;
 
 }  // namespace L2normGated
 #endif  // L2NORM_GATED_UTILS_H

@@ -43,23 +43,21 @@ constexpr int64_t TILE_ROWS_MAX = 32768;
 // Zone reuse padding (bytes) to avoid bank group conflicts on 2201
 constexpr int64_t ZONE_REUSE_PADDING_BYTES = 256;
 
-void L2normGatedTiling::InitCompileInfo()
+ge::graphStatus L2normGatedTiling::GetPlatformInfo()
 {
     auto platformInfoPtr = context_->GetPlatformInfo();
     if (platformInfoPtr == nullptr) {
         OPS_LOG_E(context_->GetNodeName(), "platformInfoPtr is null");
-        return;
+        return ge::GRAPH_FAILED;
     }
     const auto &ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo_.ubSize);
     compileInfo_.aivNum = ascendcPlatform.GetCoreNumAiv();
-    if (compileInfo_.aivNum == 0) {
-        OPS_LOG_E(context_->GetNodeName(), "aivNum == 0");
+    if (compileInfo_.aivNum == 0 || compileInfo_.ubSize == 0) {
+        OPS_LOG_E(context_->GetNodeName(), "invalid compileInfo aivNum=%lu ubSize=%lu",
+                  compileInfo_.aivNum, compileInfo_.ubSize);
+        return ge::GRAPH_FAILED;
     }
-}
-
-ge::graphStatus L2normGatedTiling::GetPlatformInfo()
-{
     return ge::GRAPH_SUCCESS;
 }
 
@@ -249,8 +247,7 @@ ge::graphStatus L2normGatedTiling::PostTiling()
 {
     int64_t aivNum = static_cast<int64_t>(compileInfo_.aivNum);
     constexpr int64_t MIN_ROWS_PER_CORE = 32;   // Empirical crossover point, adjustable via sweep
-    // int64_t blkNum = std::ceil(tilingData_.M/tilingData_.tileRows);
-    int64_t blkNum = std::ceil(tilingData_.M/MIN_ROWS_PER_CORE);
+    int64_t blkNum = (tilingData_.M + MIN_ROWS_PER_CORE - 1) / MIN_ROWS_PER_CORE;
     blkNum = std::min(blkNum, aivNum);
     blkNum = std::max(blkNum, int64_t(1));
     context_->SetBlockDim(static_cast<uint32_t>(blkNum));

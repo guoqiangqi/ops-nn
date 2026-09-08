@@ -292,7 +292,7 @@ private:
             Adds(rstd, rstd, eps_, numRows);
             Rsqrt<float>(rstd, rstd, numRows);
             PipeBarrier<PIPE_V>();
-            BroadCast<float, BROADCAST_AXIS, 1>(floatB, rstd, dataShape, rowShape);
+            BroadCast<float, DIM_NUM, 1>(floatB, rstd, dataShape, rowShape);
             PipeBarrier<PIPE_V>();
             Mul(floatC, floatA, floatB, elem);
             PipeBarrier<PIPE_V>();
@@ -302,7 +302,7 @@ private:
             PipeBarrier<PIPE_V>();
             Muls(rstd, rstd, invGroupSize_, numRows);
             PipeBarrier<PIPE_V>();
-            BroadCast<float, BROADCAST_AXIS, 1>(floatB, rstd, dataShape, rowShape);
+            BroadCast<float, DIM_NUM, 1>(floatB, rstd, dataShape, rowShape);
             PipeBarrier<PIPE_V>();
             Sub(floatC, floatA, floatB, elem);
             PipeBarrier<PIPE_V>();
@@ -314,21 +314,21 @@ private:
             Adds(rstd, rstd, eps_, numRows);
             Rsqrt<float>(rstd, rstd, numRows);
             PipeBarrier<PIPE_V>();
-            BroadCast<float, BROADCAST_AXIS, 1>(floatA, rstd, dataShape, rowShape);
+            BroadCast<float, DIM_NUM, 1>(floatA, rstd, dataShape, rowShape);
             PipeBarrier<PIPE_V>();
             Mul(floatC, floatC, floatA, elem);
             PipeBarrier<PIPE_V>();
         }
 
         auto wFp = weightFpBuf_.template Get<float>();
-        BroadCast<float, BROADCAST_AXIS, 0>(floatA, wFp, dataShape, colShape);
+        BroadCast<float, DIM_NUM, 0>(floatA, wFp, dataShape, colShape);
         PipeBarrier<PIPE_V>();
         Mul(floatC, floatC, floatA, elem);
         PipeBarrier<PIPE_V>();
 
         if constexpr (HAS_BIAS) {
             auto bFp = biasFpBuf_.template Get<float>();
-            BroadCast<float, BROADCAST_AXIS, 0>(floatA, bFp, dataShape, colShape);
+            BroadCast<float, DIM_NUM, 0>(floatA, bFp, dataShape, colShape);
             PipeBarrier<PIPE_V>();
             Add(floatC, floatC, floatA, elem);
             PipeBarrier<PIPE_V>();
@@ -401,7 +401,7 @@ private:
             PipeBarrier<PIPE_V>();
             Rsqrt<float>(rstd, rstd, numRows);
             PipeBarrier<PIPE_V>();
-            BroadCast<float, BROADCAST_AXIS, 1>(floatB, rstd, dataShape, rowShape);
+            BroadCast<float, DIM_NUM, 1>(floatB, rstd, dataShape, rowShape);
             PipeBarrier<PIPE_V>();
             // Zone reuse: floatC aliases floatB → in-place Mul requires barrier
             Mul(floatC, floatA, floatB, elem);
@@ -412,7 +412,7 @@ private:
             PipeBarrier<PIPE_V>();
             Muls(rstd, rstd, invGroupSize_, numRows);
             PipeBarrier<PIPE_V>();
-            BroadCast<float, BROADCAST_AXIS, 1>(floatB, rstd, dataShape, rowShape);
+            BroadCast<float, DIM_NUM, 1>(floatB, rstd, dataShape, rowShape);
             PipeBarrier<PIPE_V>();
             Sub(floatC, floatA, floatB, elem);
             PipeBarrier<PIPE_V>();
@@ -426,21 +426,21 @@ private:
             PipeBarrier<PIPE_V>();
             Rsqrt<float>(rstd, rstd, numRows);
             PipeBarrier<PIPE_V>();
-            BroadCast<float, BROADCAST_AXIS, 1>(floatA, rstd, dataShape, rowShape);
+            BroadCast<float, DIM_NUM, 1>(floatA, rstd, dataShape, rowShape);
             PipeBarrier<PIPE_V>();
             Mul(floatC, floatC, floatA, elem);
             PipeBarrier<PIPE_V>();
         }
 
         auto wFp = weightFpBuf_.template Get<float>();
-        BroadCast<float, BROADCAST_AXIS, 0>(floatA, wFp, dataShape, colShape);
+        BroadCast<float, DIM_NUM, 0>(floatA, wFp, dataShape, colShape);
         PipeBarrier<PIPE_V>();
         Mul(floatC, floatC, floatA, elem);
         PipeBarrier<PIPE_V>();
 
         if (hasBias_) {
             auto bFp = biasFpBuf_.template Get<float>();
-            BroadCast<float, BROADCAST_AXIS, 0>(floatA, bFp, dataShape, colShape);
+            BroadCast<float, DIM_NUM, 0>(floatA, bFp, dataShape, colShape);
             PipeBarrier<PIPE_V>();
             Add(floatC, floatC, floatA, elem);
             PipeBarrier<PIPE_V>();
@@ -457,7 +457,9 @@ private:
     __aicore__ inline void StoreCast(const LocalTensor<float>& src, uint32_t elem)
     {
         auto outLocal = outQueue_.template AllocTensor<lowType>();
-        Cast(outLocal, src, RoundMode::CAST_RINT, elem);
+        constexpr RoundMode storeRound = std::is_same<lowType, half>::value ?
+                                         RoundMode::CAST_NONE : RoundMode::CAST_RINT;
+        Cast(outLocal, src, storeRound, elem);
         outQueue_.EnQue(outLocal);
     }
 

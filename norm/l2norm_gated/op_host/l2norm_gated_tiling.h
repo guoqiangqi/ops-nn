@@ -36,10 +36,7 @@ struct L2normGatedInfo {
 class L2normGatedTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
     explicit L2normGatedTiling(gert::TilingContext *context)
-        : Ops::NN::Optiling::TilingBaseClass(context)
-    {
-        InitCompileInfo();
-    }
+        : Ops::NN::Optiling::TilingBaseClass(context) {}
     ~L2normGatedTiling() override = default;
 
 protected:
@@ -68,7 +65,6 @@ protected:
     ge::graphStatus PostTiling() override;
 
 protected:
-    void InitCompileInfo();
     ge::graphStatus CheckContext();
     ge::graphStatus AnalyzeShapesAndAttrs();
 
