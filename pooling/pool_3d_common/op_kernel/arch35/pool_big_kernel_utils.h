@@ -80,7 +80,7 @@ __aicore__ inline void LoadOneTensor(const __ubuf__ void* input, Reg::RegTensor<
 {
     if constexpr (IsSameType<T, half>::value) {
         Reg::RegTensor<half> xFp16;
-        LoadAlign<half, Reg::LoadDist::DIST_UNPACK_B16>(xFp16, (__ubuf__ half*)(input), offset);
+        Reg::LoadAlign<half, Reg::LoadDist::DIST_UNPACK_B16>(xFp16, (__ubuf__ half*)(input), offset);
         Cast<float, half, castTraitB162B32>(dst, xFp16, preg);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         Reg::RegTensor<bfloat16_t> xBf16;

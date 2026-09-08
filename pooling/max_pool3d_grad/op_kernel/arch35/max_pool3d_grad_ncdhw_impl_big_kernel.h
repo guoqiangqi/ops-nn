@@ -343,7 +343,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
         }
     }
 
-    PipeBarrier<PIPE_ALL>();
+    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
     inputQue_.FreeTensor(xLocal);
 }
 
