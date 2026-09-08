@@ -16,6 +16,9 @@
 #include "arch35/repeat_interleave.h"
 #include "arch35/repeat_interleave_small.h"
 #include "arch35/repeat_interleave_scalar.h"
+#include "arch35/cum_sum.h"
+#include "arch35/cum_sum_split_batch_simt.h"
+#include "arch35/after_cum_sum_simt.h"
 
 using namespace RepeatInterleave;
 
@@ -23,6 +26,13 @@ using namespace RepeatInterleave;
 #define BATCH_TILING_REPEAT_TENSOR 102
 #define BATCH_TILING_SPLIT_REPEATS_SHAPE_INT32 201
 #define BATCH_TILING_SPLIT_REPEATS_SHAPE_INT64 202
+#define CUMSUM_TILING_SIMT_ADDR_INT64_CAST 4101
+#define CUMSUM_TILING_SIMT_ADDR_INT64 4100
+#define CUMSUM_TILING_SIMT_ADDR_INT32 4000
+
+#define SIMT_CUMSUM_ADDR_INT64_CAST 5101
+#define SIMT_CUMSUM_ADDR_INT64 5100
+#define SIMT_CUMSUM_ADDR_INT32 5000
 
 extern "C" __global__ __aicore__ void repeat_interleave(GM_ADDR x, GM_ADDR repeats, GM_ADDR y, GM_ADDR workspace,
                                                         GM_ADDR tiling)
@@ -61,6 +71,35 @@ extern "C" __global__ __aicore__ void repeat_interleave(GM_ADDR x, GM_ADDR repea
         RepeatInterleave::RepeatInterleaveImpl<DTYPE_X, DTYPE_REPEATS> op(tilingInfo, pipe);
         op.Init(x, repeats, y, userWs);
         op.Process();
+    } else if (TILING_KEY_IS(SIMT_CUMSUM_ADDR_INT32)) {
+        GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveCumSumTilingData, tilingData, tiling);
+        const RepeatInterleaveCumSumTilingData& tilingInfo = tilingData;
+        RepeatInterleave::CumSumImpl<DTYPE_X, DTYPE_REPEATS, DTYPE_REPEATS> op(tilingInfo, pipe);
+        op.Init(x, repeats, y, userWs);
+        op.Process();
+        SyncAll();
+        // pipe.Reset();
+        RepeatInterleave::SplitBatchSimt<DTYPE_X, DTYPE_REPEATS, DTYPE_REPEATS, int32_t> simtSplitBatchOp(tilingInfo);
+        simtSplitBatchOp.Init(x, repeats, y, userWs);
+        simtSplitBatchOp.Process();
+    } else if (TILING_KEY_IS(CUMSUM_TILING_SIMT_ADDR_INT32)) {
+        GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveCumSumTilingData, tilingData, tiling);
+        const RepeatInterleaveCumSumTilingData& tilingInfo = tilingData;
+        RepeatInterleave::CumSumImpl<DTYPE_X, DTYPE_REPEATS, DTYPE_REPEATS> op(tilingInfo, pipe);
+        op.Init(x, repeats, y, userWs);
+        op.Process();
+        SyncAll();
+        pipe.Reset();
+        RepeatInterleave::SimtImpl<DTYPE_X, DTYPE_REPEATS, DTYPE_REPEATS, int32_t> simtOp(tilingInfo, pipe);
+        simtOp.Init(x, repeats, y, userWs);
+        simtOp.Process();
+    } else if (TILING_KEY_IS(CUMSUM_TILING_SIMT_ADDR_INT64_CAST)) {
+        GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveCumSumTilingData, tilingData, tiling);
+        const RepeatInterleaveCumSumTilingData& tilingInfo = tilingData;
+        RepeatInterleave::CumSumImpl<DTYPE_X, DTYPE_REPEATS, int64_t> op(tilingInfo, pipe);
+        op.Init(x, repeats, y, userWs);
+        op.Process();
+
     }
     return;
 }
