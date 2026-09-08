@@ -12,7 +12,8 @@
 
 import numpy as np
 
-__golden__ = {"kernel": {"inplace_index_add": "inplace_index_add_golden"}}
+__golden__ = {"kernel": {"inplace_index_add": "inplace_index_add_golden"},
+              "aclnn": {"aclnnIndexAdd": "aclnnIndexAdd_golden"}}
 
 
 def inplace_index_add_golden(x, index, src, alpha=None, *, axis=0, **kwargs):
@@ -39,3 +40,11 @@ def inplace_index_add_golden(x, index, src, alpha=None, *, axis=0, **kwargs):
         alpha_value = tensor_alpha.item()
     tensor_x.index_add_(axis, tensor_index, tensor_src, alpha=alpha_value)
     return tensor_x.numpy()
+
+def aclnnIndexAdd_golden(selfT, dim, index, source, alphaTensor, out, **kwargs):
+    import torch
+
+    alpha_value = alphaTensor.item()
+    selfT.index_add_(dim, index, source, alpha=alpha_value)
+    return selfT
+    
