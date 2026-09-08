@@ -46,7 +46,11 @@
 #endif
 
 constexpr int64_t HIACC_MM_CHUNK = 1024; // 高精度GEMM 单次列分块大小(fp32元素)
-constexpr int64_t HIACC_MM_BUF_NUM = 5;  // acc/corr/wl/t2/tmp 共5块缓冲
+// 高精度输入 GEMM 向量路径的 UB 预算(字节)：行批处理(A/B/corr/x/scratch) + W 行分块双缓冲。
+// 预算内自适应收缩批处理行数 hiaccRows 与 W 分块 hiaccKB，避免撑爆 UB；仅 A5 fp32 高精度内核使用。
+constexpr int64_t HIACC_UB_BUDGET = 64 * 1024;
+constexpr int64_t HIACC_ROWS_MAX = 16; // 同一核驻留的输入行数上限((s,b) 行)
+constexpr int64_t HIACC_WBLK_MAX = 8;  // 单次预取 W 行数上限(K 方向分块)
 
 constexpr int64_t LSTM_GATE_SIZE = 4;
 constexpr int64_t DEFAULT_QUEUE_BUFFE_SIZE = 2;
@@ -225,6 +229,7 @@ public:
     AscendC::TQue<AscendC::QuePosition::VECIN, 1> qidVecIn;
     AscendC::TQue<AscendC::QuePosition::VECIN, 1> qidVecIn2;
     AscendC::TQue<AscendC::QuePosition::VECOUT, 1> qidVecOut;
+    AscendC::TQue<AscendC::QuePosition::VECIN, 2> hiaccWQue; // 高精度输入GEMM: W 行分块双缓冲
     AscendC::TBuf<AscendC::TPosition::VECCALC> calcBuf;
     AscendC::TBuf<AscendC::TPosition::VECCALC> hiaccBuf;
 
@@ -282,7 +287,10 @@ public:
     int64_t calcM;
     int64_t calcN;
     int64_t coreCalcM;
-    int64_t hiaccCch;
+    int64_t hiaccCch; // 高精度输入GEMM 单次列分块宽度(对齐后 fp32 元素数)
+    int64_t hiaccKAl; // 输入 K(inputSize) 对齐后的长度(fp32 元素数)
+    int64_t hiaccRows; // 输入 GEMM 行批处理行数(同一核驻留的 (s,b) 行数)
+    int64_t hiaccKB;  // 每次预取的 W 行数(K 方向分块)
 };
 
 template <typename T>
@@ -467,8 +475,49 @@ __aicore__ inline void LstmMmSplitNDNDBase<T>::InitQue()
         if (hiaccCchTmp > HIACC_MM_CHUNK) {
             hiaccCchTmp = HIACC_MM_CHUNK;
         }
+        if (hiaccCchTmp < this->calBlockSize) {
+            hiaccCchTmp = this->calBlockSize;
+        }
         this->hiaccCch = hiaccCchTmp;
-        this->pipe.InitBuffer(this->hiaccBuf, HIACC_MM_BUF_NUM * hiaccCchTmp * sizeof(float));
+        int64_t hiaccKAlTmp = this->Ceil(this->tiling->inputSize, this->calBlockSize) * this->calBlockSize;
+        if (hiaccKAlTmp < this->calBlockSize) {
+            hiaccKAlTmp = this->calBlockSize;
+        }
+        this->hiaccKAl = hiaccKAlTmp;
+        // 高精度输入 GEMM 需要的 UB 总预算(fp32 元素数)：W 双缓冲 + 行批处理(A/B/corr/x) + 两行 scratch
+        const int64_t hiaccBudgetF = HIACC_UB_BUDGET / sizeof(float);
+        int64_t hiaccKBTmp = HIACC_WBLK_MAX;
+        const int64_t hiaccKEnd = this->tiling->inputSize;
+        if (hiaccKBTmp > hiaccKEnd) {
+            hiaccKBTmp = hiaccKEnd;
+        }
+        if (hiaccKBTmp < 1) {
+            hiaccKBTmp = 1;
+        }
+        // W 双缓冲与 scratch 若超出预算，先收缩 K 分块
+        while (hiaccKBTmp > 1 && 2 * hiaccKBTmp * hiaccCchTmp + 2 * hiaccCchTmp > hiaccBudgetF) {
+            hiaccKBTmp = hiaccKBTmp / 2;
+        }
+        const int64_t hiaccPerRowF = 3 * hiaccCchTmp + hiaccKAlTmp;
+        int64_t hiaccRowsTmp = (hiaccBudgetF - 2 * hiaccKBTmp * hiaccCchTmp - 2 * hiaccCchTmp) / hiaccPerRowF;
+        if (hiaccRowsTmp < 1) {
+            hiaccRowsTmp = 1;
+        }
+        if (hiaccRowsTmp > HIACC_ROWS_MAX) {
+            hiaccRowsTmp = HIACC_ROWS_MAX;
+        }
+        // 输入 GEMM 的行空间覆盖全部 (s,b) 行：按启动核数切分后单核最多负责的行数。
+        // （向量/隐藏阶段仍按 batch 行划分，输入阶段复用全部核，行空间更大可并行化）
+        const int64_t hiaccCores = (GetBlockNum() > 0) ? GetBlockNum() : 1;
+        const int64_t hiaccMaxRowsCore = this->Ceil(this->tiling->timeStep * this->tiling->batch, hiaccCores);
+        if (hiaccRowsTmp > hiaccMaxRowsCore) {
+            hiaccRowsTmp = hiaccMaxRowsCore;
+        }
+        this->hiaccKB = hiaccKBTmp;
+        this->hiaccRows = hiaccRowsTmp;
+        const int64_t hiaccBufFloats = hiaccRowsTmp * hiaccPerRowF + 2 * hiaccCchTmp;
+        this->pipe.InitBuffer(this->hiaccWQue, 2, hiaccKBTmp * hiaccCchTmp * sizeof(float));
+        this->pipe.InitBuffer(this->hiaccBuf, hiaccBufFloats * sizeof(float));
 #endif
     }
     if constexpr (!std::is_same<T, float>::value) {
