@@ -76,11 +76,11 @@ bool SingleLayerLstmSupports(const aclTensor* x, const aclTensor* initH, const c
     }
 
     const uint32_t rowsPerBlock =
-        sllfwd::PickRowsPerBlock(static_cast<uint32_t>(batch), slltiling::MAX_CLUSTERS);
+        SingleLayerLstmFwd::PickRowsPerBlock(static_cast<uint32_t>(batch), SingleLayerLstmBudget::MAX_CLUSTERS);
     if (rowsPerBlock == 0) {
         return false;
     }
-    return slltiling::RecurrenceFits(static_cast<uint32_t>(batch), static_cast<uint32_t>(hidden),
+    return SingleLayerLstmBudget::RecurrenceFits(static_cast<uint32_t>(batch), static_cast<uint32_t>(hidden),
                                                  static_cast<uint32_t>(steps), rowsPerBlock);
 }
 
