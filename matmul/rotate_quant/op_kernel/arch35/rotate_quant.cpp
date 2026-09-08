@@ -15,9 +15,11 @@
 
 #include "kernel_operator.h"
 #include "rotate_quant_tiling_data.h"
-#include "blaze/rotate_quant.h"
 
 using namespace AscendC;
+
+#include "blaze/rotate_quant.h"
+
 using namespace RotateQuantNS;
 using RotateQuantAptOpt::RotateQuantAptTilingData;
 
@@ -34,6 +36,6 @@ extern "C" __global__ __aicore__ void rotate_quant(GM_ADDR x, GM_ADDR rot, GM_AD
         return;
     }
 
-    RotateQuantBlazeKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, layout::RowMajor>(x, rot, alpha, y, scale, userWorkspace,
-                                                                            tilingData);
+    RotateQuantBlazeKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, RotateQuantNS::RowMajor>(x, rot, alpha, y, scale,
+                                                                                   userWorkspace, tilingData);
 }

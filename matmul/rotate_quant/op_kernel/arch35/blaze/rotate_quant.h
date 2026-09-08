@@ -22,8 +22,11 @@
 #include "blaze/epilogue/block/block_epilogue_rotate_quant.h"
 #include "blaze/epilogue/fusion/default_fusion_op.h"
 #include "tensor_api/tensor.h"
+#include "adv_api/matmul/matmul.h"
 
 namespace RotateQuantNS {
+
+struct RowMajor {};
 
 template <class X_TYPE, class Y_TYPE, class SCALE_TYPE, class C_LAYOUT>
 __aicore__ inline void RotateQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADDR alphaGM, GM_ADDR yGM, GM_ADDR scaleGM,
