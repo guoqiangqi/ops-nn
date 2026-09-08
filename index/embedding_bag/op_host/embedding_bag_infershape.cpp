@@ -17,6 +17,7 @@
 #include "util/shape_util.h"
 #include "platform/platform_infos_def.h"
 #include "platform/platform_info.h"
+#include "platform/soc_spec.h"
 
 namespace {
 const char* ATTR_MODE_MAX = "max";
@@ -358,8 +359,9 @@ static ge::graphStatus InferShapeForEmbeddingBag(gert::InferShapeContext* contex
     OP_CHECK_IF((fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) !=
                  ge::GRAPH_SUCCESS),
                 OP_LOGE(context, "Cannot get platform info!"), return ge::GRAPH_FAILED);
-    OP_LOGD(context, "soc version is %s", platform_info.str_info.short_soc_version.c_str());
-    if (platform_info.str_info.short_soc_version == "Ascend950") {
+    OP_LOGD(context, "soc version is %s, npu arch is %d", platform_info.str_info.short_soc_version.c_str(),
+            platform_info.soc_info.arch_type);
+    if (platform_info.soc_info.arch_type == static_cast<int32_t>(NpuArch::DAV_3510)) {
         return InferShapeForEmbeddingBagSupport(context);
     }
 
@@ -428,8 +430,9 @@ graphStatus InferDtypeForEmbeddingBag(gert::InferDataTypeContext* context)
     OP_CHECK_IF((fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) !=
                  ge::GRAPH_SUCCESS),
                 OP_LOGE(context, "Cannot get platform info!"), return ge::GRAPH_FAILED);
-    OP_LOGD(context, "soc version is %s", platform_info.str_info.short_soc_version.c_str());
-    if (platform_info.str_info.short_soc_version == "Ascend950") {
+    OP_LOGD(context, "soc version is %s, npu arch is %d", platform_info.str_info.short_soc_version.c_str(),
+            platform_info.soc_info.arch_type);
+    if (platform_info.soc_info.arch_type == static_cast<int32_t>(NpuArch::DAV_3510)) {
         OP_LOGD(context, "Begin to do InferDtypeForEmbeddingBag offset");
         auto offsets_dtype = context->GetInputDataType(OFFSETS_IDX);
         if (offsets_dtype == ge::DT_INT64) {
