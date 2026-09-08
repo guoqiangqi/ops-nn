@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
@@ -40,22 +40,16 @@ using namespace AscendC;
 
 // Compare API 要求 256 字节对齐
 // 256 字节 = 64 个 FP32 元素（256 / 4 = 64），所以对齐粒度是 64
-constexpr int64_t COMPARE_ALIGN_FP32 = 64;  // 256 / sizeof(float) = 64
+constexpr int64_t COMPARE_ALIGN_FP32 = 64; // 256 / sizeof(float) = 64
 
 // 计算 p = 0 场景的范数（非零元素计数，0-范数）
 // 遍历子张量的所有连续段，统计非零元素个数
 template <typename D_T_X>
-__aicore__ inline float ComputeNormPZero(
-    LocalTensor<float>& workBuf,
-    LocalTensor<D_T_X>& dataBuf,
-    LocalTensor<uint8_t>& maskBuf,
-    LocalTensor<float>& zerosBuf,
-    LocalTensor<float>& onesBuf,
-    LocalTensor<uint8_t>& reduceBuf,
-    GlobalTensor<D_T_X>& inputGM,
-    int64_t sliceIdx,
-    int64_t blockSize, int64_t numBlocks, int64_t sliceCount,
-    int64_t tileLength)
+__aicore__ inline float ComputeNormPZero(LocalTensor<float>& workBuf, LocalTensor<D_T_X>& dataBuf,
+                                         LocalTensor<uint8_t>& maskBuf, LocalTensor<float>& zerosBuf,
+                                         LocalTensor<float>& onesBuf, LocalTensor<uint8_t>& reduceBuf,
+                                         GlobalTensor<D_T_X>& inputGM, int64_t sliceIdx, int64_t blockSize,
+                                         int64_t numBlocks, int64_t sliceCount, int64_t tileLength)
 {
     float count = 0.0f;
     LocalTensor<float> reduceLocal = reduceBuf.ReinterpretCast<float>();
@@ -69,15 +63,12 @@ __aicore__ inline float ComputeNormPZero(
             int64_t chunkLen = (remaining > tileLength) ? tileLength : remaining;
 
             // 加载数据并 Cast 到 FP32
-            int64_t alignedLen8 = LoadChunkAndCastToFP32(workBuf, dataBuf, inputGM,
-                gmOffset + chunkStart, chunkLen);
+            int64_t alignedLen8 = LoadChunkAndCastToFP32(workBuf, dataBuf, inputGM, gmOffset + chunkStart, chunkLen);
 
             // Padding 到 256 字节对齐（Compare API 要求）
-            int64_t alignedLen64 = (alignedLen8 + COMPARE_ALIGN_FP32 - 1) /
-                COMPARE_ALIGN_FP32 * COMPARE_ALIGN_FP32;
+            int64_t alignedLen64 = (alignedLen8 + COMPARE_ALIGN_FP32 - 1) / COMPARE_ALIGN_FP32 * COMPARE_ALIGN_FP32;
             if (alignedLen64 > alignedLen8) {
-                Duplicate(workBuf[alignedLen8], 0.0f,
-                    static_cast<int32_t>(alignedLen64 - alignedLen8));
+                Duplicate(workBuf[alignedLen8], 0.0f, static_cast<int32_t>(alignedLen64 - alignedLen8));
                 PipeBarrier<PIPE_V>();
             }
 
@@ -89,22 +80,19 @@ __aicore__ inline float ComputeNormPZero(
             // 步骤1：Compare(workBuf != zerosBuf) → mask (uint8_t: 1=非零, 0=零)
             // CMPMODE::NE 表示 Not-Equal（不等于）：x != 0 时 mask=1，x == 0 时 mask=0
             // maskBuf 是 uint8_t 类型的 LocalTensor，每个元素 1 字节表示一个 bool 结果
-            Compare(maskBuf, workBuf, zerosBuf, CMPMODE::NE,
-                static_cast<int32_t>(alignedLen64));
+            Compare(maskBuf, workBuf, zerosBuf, CMPMODE::NE, static_cast<int32_t>(alignedLen64));
             PipeBarrier<PIPE_V>();
 
             // 步骤2：Select: mask ? ones(1.0f) : zeros(0.0f)
             // 将 mask（0/1 bool）转成 FP32 的 0.0/1.0 数组，这样后续才能用 ReduceSum 求和计数。
             // mask=1(非零) → 选 onesBuf(1.0f)；mask=0(零) → 选 zerosBuf(0.0f)
             // 为什么需要这一步：ReduceSum 只能对数值求和，不能直接对 uint8 mask 求和。
-            Select(workBuf, maskBuf, onesBuf, zerosBuf,
-                SELMODE::VSEL_TENSOR_TENSOR_MODE,
-                static_cast<int32_t>(alignedLen64));
+            Select(workBuf, maskBuf, onesBuf, zerosBuf, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                   static_cast<int32_t>(alignedLen64));
             PipeBarrier<PIPE_V>();
 
             // ReduceSum → 非零计数
-            ReduceSum<float>(reduceLocal, workBuf, workBuf,
-                static_cast<uint32_t>(alignedLen64));
+            ReduceSum<float>(reduceLocal, workBuf, workBuf, static_cast<uint32_t>(alignedLen64));
             {
                 TEventID eventID = GetTPipePtr()->FetchEventID(HardEvent::V_S);
                 SetFlag<HardEvent::V_S>(eventID);

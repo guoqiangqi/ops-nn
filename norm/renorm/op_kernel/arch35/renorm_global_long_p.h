@@ -1,3 +1,13 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 #ifndef _RENORM_GLOBAL_LONG_P_H_
 #define _RENORM_GLOBAL_LONG_P_H_
 
@@ -15,8 +25,8 @@ using namespace AscendC;
 template <typename D_T_X>
 class RenormGlobalLongP {
 public:
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
-        const RenormTilingData* tilingData, TPipe* pipeIn);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const RenormTilingData* tilingData,
+                                TPipe* pipeIn);
     __aicore__ inline void Process();
 
 private:
@@ -38,8 +48,8 @@ private:
 };
 
 template <typename D_T_X>
-__aicore__ inline void RenormGlobalLongP<D_T_X>::Init(GM_ADDR x, GM_ADDR y,
-    GM_ADDR workspace, const RenormTilingData* tilingData, TPipe* pipeIn)
+__aicore__ inline void RenormGlobalLongP<D_T_X>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
+                                                      const RenormTilingData* tilingData, TPipe* pipeIn)
 {
     pipe_ = pipeIn;
     totalElements_ = tilingData->totalElements;
@@ -53,8 +63,7 @@ __aicore__ inline void RenormGlobalLongP<D_T_X>::Init(GM_ADDR x, GM_ADDR y,
     outputGM_.SetGlobalBuffer((__gm__ D_T_X*)y, totalElements_);
     SetSysWorkspace(workspace);
     GM_ADDR userWorkspace = GetUserWorkspace(workspace);
-    workspaceGM_.SetGlobalBuffer((__gm__ float*)userWorkspace,
-        tilingData->workspaceSize / sizeof(float));
+    workspaceGM_.SetGlobalBuffer((__gm__ float*)userWorkspace, tilingData->workspaceSize / sizeof(float));
 
     int64_t alignElems = 32 / sizeof(D_T_X);
     int64_t alignedTile = (tileLength_ + alignElems - 1) / alignElems * alignElems;
@@ -68,12 +77,18 @@ __aicore__ inline void RenormGlobalLongP<D_T_X>::Init(GM_ADDR x, GM_ADDR y,
 template <typename D_T_X>
 __aicore__ inline void RenormGlobalLongP<D_T_X>::Process()
 {
-    if (totalElements_ <= 0 || perCore_ <= 0 || tileLength_ <= 0) { return; }
+    if (totalElements_ <= 0 || perCore_ <= 0 || tileLength_ <= 0) {
+        return;
+    }
 
     int64_t coreStart = blockIdx_ * perCore_;
     int64_t coreEnd = coreStart + perCore_;
-    if (coreEnd > totalElements_) { coreEnd = totalElements_; }
-    if (coreStart >= coreEnd) { return; }
+    if (coreEnd > totalElements_) {
+        coreEnd = totalElements_;
+    }
+    if (coreStart >= coreEnd) {
+        return;
+    }
 
     LocalTensor<D_T_X> dataLocal = dataBuf_.Get<D_T_X>();
     LocalTensor<float> squareLocal = squareBuf_.Get<float>();
@@ -99,8 +114,7 @@ __aicore__ inline void RenormGlobalLongP<D_T_X>::Process()
     // AtomicAdd writes the reduction slot through GM; invalidate the local
     // cache before the owner core reads it back. Without this, A5 can observe
     // the initial zero and incorrectly keep scale=1 for the whole tensor.
-    DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE,
-        DcciDst::CACHELINE_OUT>(workspaceGM_[0]);
+    DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE, DcciDst::CACHELINE_OUT>(workspaceGM_[0]);
     PipeBarrier<PIPE_ALL>();
 
     float localSum = 0.0f;
@@ -112,8 +126,7 @@ __aicore__ inline void RenormGlobalLongP<D_T_X>::Process()
         copyParams.blockLen = static_cast<uint32_t>(cur * typeSize);
         copyParams.srcStride = 0;
         copyParams.dstStride = 0;
-        DataCopyPadExtParams<D_T_X> padParams = {
-            true, 0, static_cast<uint8_t>(alignedLen - cur), 0};
+        DataCopyPadExtParams<D_T_X> padParams = {true, 0, static_cast<uint8_t>(alignedLen - cur), 0};
         DataCopyPad(dataLocal, inputGM_[off], copyParams, padParams);
         TEventID loadDone = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
         SetFlag<HardEvent::MTE2_V>(loadDone);
@@ -132,8 +145,7 @@ __aicore__ inline void RenormGlobalLongP<D_T_X>::Process()
         PipeBarrier<PIPE_V>();
 
         uint32_t shape[2] = {1, static_cast<uint32_t>(alignedLen)};
-        ReduceSum<float, Pattern::Reduce::AR, false>(
-            reduceLocal, dataLocal, patternTmpLocal, shape, false);
+        ReduceSum<float, Pattern::Reduce::AR, false>(reduceLocal, dataLocal, patternTmpLocal, shape, false);
         PipeBarrier<PIPE_V>();
         TEventID toScalar = GetTPipePtr()->FetchEventID(HardEvent::V_S);
         SetFlag<HardEvent::V_S>(toScalar);
@@ -185,8 +197,7 @@ __aicore__ inline void RenormGlobalLongP<D_T_X>::Process()
     }
     PipeBarrier<PIPE_ALL>();
     SyncAll();
-    DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE,
-        DcciDst::CACHELINE_OUT>(workspaceGM_[16]);
+    DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE, DcciDst::CACHELINE_OUT>(workspaceGM_[16]);
     PipeBarrier<PIPE_ALL>();
 
     DataCopy(scalarLocal, workspaceGM_[16], 8);
@@ -209,8 +220,7 @@ __aicore__ inline void RenormGlobalLongP<D_T_X>::Process()
         copyParams.blockLen = static_cast<uint32_t>(cur * typeSize);
         copyParams.srcStride = 0;
         copyParams.dstStride = 0;
-        DataCopyPadExtParams<D_T_X> padParams = {
-            true, 0, static_cast<uint8_t>(alignedLen - cur), 0};
+        DataCopyPadExtParams<D_T_X> padParams = {true, 0, static_cast<uint8_t>(alignedLen - cur), 0};
         DataCopyPad(dataLocal, inputGM_[off], copyParams, padParams);
         TEventID loadDone = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
         SetFlag<HardEvent::MTE2_V>(loadDone);

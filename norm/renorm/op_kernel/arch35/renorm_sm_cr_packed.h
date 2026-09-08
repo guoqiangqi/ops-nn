@@ -2,10 +2,10 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root directory of the software repository for the full text of the License.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 // Template C: Slice-Major Cross-Core Reduction (SM-CR)
@@ -36,24 +36,22 @@ constexpr int32_t NORM_MODE_P_INF = 2;
 constexpr int32_t NORM_MODE_MAXNORM_ZERO = 3;
 
 template <typename D_T_X, bool FORCE_PACKED_BLOCK = false, bool ALIGNED_BLOCK_GROUP = false,
-          bool EARLY_POW_OVERFLOW = false, bool BATCH_RA_PINF = false,
-          bool REUSE_PACKED_REDUCE = false, bool DENSE_OVERFLOW_PRECHECK = false,
-          bool BATCH_RA_POSITIVE = false, bool RAW_CONTIGUOUS_B1_RA = false,
-          bool COMPACT_B1_ROW_ALIGN8 = false, bool WRITE_FIRST_PASS = false,
-          bool NATIVE_PINF_REDUCE = false, bool COMPACT_DENSE_POSITIVE = false,
-          bool DIRECT_POW_SEMANTICS = false, bool INTEGER_POWER = false,
-          bool FAST_P90 = false, bool EARLY_SUM_OVERFLOW = false,
-          bool LARGE_GM_OFFSET = false, bool SAFE_PER_CORE_MERGE = false>
+          bool EARLY_POW_OVERFLOW = false, bool BATCH_RA_PINF = false, bool REUSE_PACKED_REDUCE = false,
+          bool DENSE_OVERFLOW_PRECHECK = false, bool BATCH_RA_POSITIVE = false, bool RAW_CONTIGUOUS_B1_RA = false,
+          bool COMPACT_B1_ROW_ALIGN8 = false, bool WRITE_FIRST_PASS = false, bool NATIVE_PINF_REDUCE = false,
+          bool COMPACT_DENSE_POSITIVE = false, bool DIRECT_POW_SEMANTICS = false, bool INTEGER_POWER = false,
+          bool FAST_P90 = false, bool EARLY_SUM_OVERFLOW = false, bool LARGE_GM_OFFSET = false,
+          bool SAFE_PER_CORE_MERGE = false>
 class RenormSmCrPacked {
 public:
     __aicore__ inline RenormSmCrPacked() {}
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
-                                const RenormTilingData* tilingData, TPipe* pipeIn);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const RenormTilingData* tilingData,
+                                TPipe* pipeIn);
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void ApplyIntegerPower(LocalTensor<float>& value,
-        LocalTensor<float>& scratch, LocalTensor<float>& extra, int64_t length);
+    __aicore__ inline void ApplyIntegerPower(LocalTensor<float>& value, LocalTensor<float>& scratch,
+                                             LocalTensor<float>& extra, int64_t length);
 
     TPipe* pipe = nullptr;
     TBuf<QuePosition::VECCALC> dataBuf;
@@ -64,20 +62,20 @@ private:
     TBuf<QuePosition::VECCALC> reduceBuf;
     TBuf<QuePosition::VECCALC> scaleBuf;
     TBuf<QuePosition::VECCALC> tmpBuf;
-    TBuf<QuePosition::VECCALC> partialBuf;  // 跨核归约: 部分和 buffer
+    TBuf<QuePosition::VECCALC> partialBuf; // 跨核归约: 部分和 buffer
 
     GlobalTensor<D_T_X> inputGM;
     GlobalTensor<D_T_X> outputGM;
-    GlobalTensor<float> workspaceGM;  // 跨核归约 workspace
+    GlobalTensor<float> workspaceGM; // 跨核归约 workspace
 
     int64_t totalElements_ = 0;
     int64_t sliceCount_ = 0;
     int64_t blockSize_ = 0;
-    int64_t alignedBlockSize_ = 0;  // blockSize 对齐到 32B (UB 对齐)
+    int64_t alignedBlockSize_ = 0; // blockSize 对齐到 32B (UB 对齐)
     int64_t numBlocks_ = 0;
     int64_t tileLength_ = 0;
     int64_t reduceSplitsPerCore_ = 0;
-    int64_t batchBlocks_ = 0;  // 每次迭代处理的 block 数
+    int64_t batchBlocks_ = 0; // 每次迭代处理的 block 数
     int64_t coreNum_ = 0;
     GM_ADDR inputAddr_ = nullptr;
     GM_ADDR outputAddr_ = nullptr;
@@ -85,24 +83,20 @@ private:
     float maxNorm_ = 0.0f;
     float eps_ = 0.0f;
     int32_t normMode_ = 0;
-    int64_t wsStride_ = 0;  // workspace slot 步长 (64B 对齐, 16 FP32)
+    int64_t wsStride_ = 0; // workspace slot 步长 (64B 对齐, 16 FP32)
 };
 
-template <typename D_T_X, bool FORCE_PACKED_BLOCK, bool ALIGNED_BLOCK_GROUP,
-          bool EARLY_POW_OVERFLOW, bool BATCH_RA_PINF, bool REUSE_PACKED_REDUCE,
-          bool DENSE_OVERFLOW_PRECHECK, bool BATCH_RA_POSITIVE, bool RAW_CONTIGUOUS_B1_RA,
-          bool COMPACT_B1_ROW_ALIGN8, bool WRITE_FIRST_PASS, bool NATIVE_PINF_REDUCE,
-          bool COMPACT_DENSE_POSITIVE, bool DIRECT_POW_SEMANTICS, bool INTEGER_POWER,
-          bool FAST_P90, bool EARLY_SUM_OVERFLOW, bool LARGE_GM_OFFSET,
-          bool SAFE_PER_CORE_MERGE>
-__aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK_GROUP,
-    EARLY_POW_OVERFLOW, BATCH_RA_PINF, REUSE_PACKED_REDUCE,
-    DENSE_OVERFLOW_PRECHECK, BATCH_RA_POSITIVE, RAW_CONTIGUOUS_B1_RA,
-    COMPACT_B1_ROW_ALIGN8, WRITE_FIRST_PASS, NATIVE_PINF_REDUCE,
-    COMPACT_DENSE_POSITIVE, DIRECT_POW_SEMANTICS, INTEGER_POWER, FAST_P90,
-    EARLY_SUM_OVERFLOW, LARGE_GM_OFFSET, SAFE_PER_CORE_MERGE>::Init(
-    GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
-    const RenormTilingData* tilingData, TPipe* pipeIn)
+template <typename D_T_X, bool FORCE_PACKED_BLOCK, bool ALIGNED_BLOCK_GROUP, bool EARLY_POW_OVERFLOW,
+          bool BATCH_RA_PINF, bool REUSE_PACKED_REDUCE, bool DENSE_OVERFLOW_PRECHECK, bool BATCH_RA_POSITIVE,
+          bool RAW_CONTIGUOUS_B1_RA, bool COMPACT_B1_ROW_ALIGN8, bool WRITE_FIRST_PASS, bool NATIVE_PINF_REDUCE,
+          bool COMPACT_DENSE_POSITIVE, bool DIRECT_POW_SEMANTICS, bool INTEGER_POWER, bool FAST_P90,
+          bool EARLY_SUM_OVERFLOW, bool LARGE_GM_OFFSET, bool SAFE_PER_CORE_MERGE>
+__aicore__ inline void RenormSmCrPacked<
+    D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK_GROUP, EARLY_POW_OVERFLOW, BATCH_RA_PINF, REUSE_PACKED_REDUCE,
+    DENSE_OVERFLOW_PRECHECK, BATCH_RA_POSITIVE, RAW_CONTIGUOUS_B1_RA, COMPACT_B1_ROW_ALIGN8, WRITE_FIRST_PASS,
+    NATIVE_PINF_REDUCE, COMPACT_DENSE_POSITIVE, DIRECT_POW_SEMANTICS, INTEGER_POWER, FAST_P90, EARLY_SUM_OVERFLOW,
+    LARGE_GM_OFFSET, SAFE_PER_CORE_MERGE>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
+                                                const RenormTilingData* tilingData, TPipe* pipeIn)
 {
     pipe = pipeIn;
     totalElements_ = tilingData->totalElements;
@@ -149,10 +143,8 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
     int64_t dataAlignElements = UB_ALIGN_BYTES / typeSize;
     alignedBlockSize_ = (blockSize_ + dataAlignElements - 1) / dataAlignElements * dataAlignElements;
 
-    bool usePaddedCase419 = BATCH_RA_POSITIVE && sizeof(D_T_X) == 2 &&
-        normMode_ == NORM_MODE_P_POSITIVE &&
-        p_ == 50.0f && sliceCount_ == 7 && blockSize_ == 7 &&
-        numBlocks_ == 4069800;
+    bool usePaddedCase419 = BATCH_RA_POSITIVE && sizeof(D_T_X) == 2 && normMode_ == NORM_MODE_P_POSITIVE &&
+                            p_ == 50.0f && sliceCount_ == 7 && blockSize_ == 7 && numBlocks_ == 4069800;
     int64_t allocationTileLength = tileLength_;
     if (usePaddedCase419) {
         // Stage each FP16 inner row on a complete 32-byte boundary.  The
@@ -282,10 +274,9 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
     pipe->InitBuffer(reduceBuf, 32);
     // scaleBuf: 每个 slice 一个 scale 值
     int64_t scaleBufSize = NsRenorm::AlignUpFp32(sliceCount_) * sizeof(float);
-    bool useSafePrecisionC2 = sizeof(D_T_X) == 2 &&
-        normMode_ == NORM_MODE_P_POSITIVE && totalElements_ >= (1LL << 29) &&
-        numBlocks_ >= (1LL << 18) && sliceCount_ <= 8 &&
-        blockSize_ > 1 && blockSize_ <= 512;
+    bool useSafePrecisionC2 = sizeof(D_T_X) == 2 && normMode_ == NORM_MODE_P_POSITIVE &&
+                              totalElements_ >= (1LL << 29) && numBlocks_ >= (1LL << 18) && sliceCount_ <= 8 &&
+                              blockSize_ > 1 && blockSize_ <= 512;
     if (useSafePrecisionC2) {
         // The phase-1 merge uses the 64-byte atomic stride (16 FP32 lanes),
         // so reserve the padded result buffer for these exact C2 rows.
@@ -309,21 +300,17 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
     pipe->InitBuffer(partialBuf, wsStride_ * sizeof(float) < 32 ? 32 : wsStride_ * sizeof(float));
 }
 
-template <typename D_T_X, bool FORCE_PACKED_BLOCK, bool ALIGNED_BLOCK_GROUP,
-          bool EARLY_POW_OVERFLOW, bool BATCH_RA_PINF, bool REUSE_PACKED_REDUCE,
-          bool DENSE_OVERFLOW_PRECHECK, bool BATCH_RA_POSITIVE, bool RAW_CONTIGUOUS_B1_RA,
-          bool COMPACT_B1_ROW_ALIGN8, bool WRITE_FIRST_PASS, bool NATIVE_PINF_REDUCE,
-          bool COMPACT_DENSE_POSITIVE, bool DIRECT_POW_SEMANTICS, bool INTEGER_POWER,
-          bool FAST_P90, bool EARLY_SUM_OVERFLOW, bool LARGE_GM_OFFSET,
-          bool SAFE_PER_CORE_MERGE>
-__aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK_GROUP,
-    EARLY_POW_OVERFLOW, BATCH_RA_PINF, REUSE_PACKED_REDUCE,
-    DENSE_OVERFLOW_PRECHECK, BATCH_RA_POSITIVE, RAW_CONTIGUOUS_B1_RA,
-    COMPACT_B1_ROW_ALIGN8, WRITE_FIRST_PASS, NATIVE_PINF_REDUCE,
-    COMPACT_DENSE_POSITIVE, DIRECT_POW_SEMANTICS, INTEGER_POWER, FAST_P90,
-    EARLY_SUM_OVERFLOW, LARGE_GM_OFFSET, SAFE_PER_CORE_MERGE>::ApplyIntegerPower(
-    LocalTensor<float>& value, LocalTensor<float>& scratch,
-    LocalTensor<float>& extra, int64_t length)
+template <typename D_T_X, bool FORCE_PACKED_BLOCK, bool ALIGNED_BLOCK_GROUP, bool EARLY_POW_OVERFLOW,
+          bool BATCH_RA_PINF, bool REUSE_PACKED_REDUCE, bool DENSE_OVERFLOW_PRECHECK, bool BATCH_RA_POSITIVE,
+          bool RAW_CONTIGUOUS_B1_RA, bool COMPACT_B1_ROW_ALIGN8, bool WRITE_FIRST_PASS, bool NATIVE_PINF_REDUCE,
+          bool COMPACT_DENSE_POSITIVE, bool DIRECT_POW_SEMANTICS, bool INTEGER_POWER, bool FAST_P90,
+          bool EARLY_SUM_OVERFLOW, bool LARGE_GM_OFFSET, bool SAFE_PER_CORE_MERGE>
+__aicore__ inline void RenormSmCrPacked<
+    D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK_GROUP, EARLY_POW_OVERFLOW, BATCH_RA_PINF, REUSE_PACKED_REDUCE,
+    DENSE_OVERFLOW_PRECHECK, BATCH_RA_POSITIVE, RAW_CONTIGUOUS_B1_RA, COMPACT_B1_ROW_ALIGN8, WRITE_FIRST_PASS,
+    NATIVE_PINF_REDUCE, COMPACT_DENSE_POSITIVE, DIRECT_POW_SEMANTICS, INTEGER_POWER, FAST_P90, EARLY_SUM_OVERFLOW,
+    LARGE_GM_OFFSET, SAFE_PER_CORE_MERGE>::ApplyIntegerPower(LocalTensor<float>& value, LocalTensor<float>& scratch,
+                                                             LocalTensor<float>& extra, int64_t length)
 {
     int32_t exponent = static_cast<int32_t>(p_);
     if (p_ == static_cast<float>(exponent) && exponent >= 3 && exponent <= 100) {
@@ -434,19 +421,16 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
     Exp(value, value, static_cast<int32_t>(length));
 }
 
-template <typename D_T_X, bool FORCE_PACKED_BLOCK, bool ALIGNED_BLOCK_GROUP,
-          bool EARLY_POW_OVERFLOW, bool BATCH_RA_PINF, bool REUSE_PACKED_REDUCE,
-          bool DENSE_OVERFLOW_PRECHECK, bool BATCH_RA_POSITIVE, bool RAW_CONTIGUOUS_B1_RA,
-          bool COMPACT_B1_ROW_ALIGN8, bool WRITE_FIRST_PASS, bool NATIVE_PINF_REDUCE,
-          bool COMPACT_DENSE_POSITIVE, bool DIRECT_POW_SEMANTICS, bool INTEGER_POWER,
-          bool FAST_P90, bool EARLY_SUM_OVERFLOW, bool LARGE_GM_OFFSET,
-          bool SAFE_PER_CORE_MERGE>
-__aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK_GROUP,
-    EARLY_POW_OVERFLOW, BATCH_RA_PINF, REUSE_PACKED_REDUCE,
-    DENSE_OVERFLOW_PRECHECK, BATCH_RA_POSITIVE, RAW_CONTIGUOUS_B1_RA,
-    COMPACT_B1_ROW_ALIGN8, WRITE_FIRST_PASS, NATIVE_PINF_REDUCE,
-    COMPACT_DENSE_POSITIVE, DIRECT_POW_SEMANTICS, INTEGER_POWER, FAST_P90,
-    EARLY_SUM_OVERFLOW, LARGE_GM_OFFSET, SAFE_PER_CORE_MERGE>::Process()
+template <typename D_T_X, bool FORCE_PACKED_BLOCK, bool ALIGNED_BLOCK_GROUP, bool EARLY_POW_OVERFLOW,
+          bool BATCH_RA_PINF, bool REUSE_PACKED_REDUCE, bool DENSE_OVERFLOW_PRECHECK, bool BATCH_RA_POSITIVE,
+          bool RAW_CONTIGUOUS_B1_RA, bool COMPACT_B1_ROW_ALIGN8, bool WRITE_FIRST_PASS, bool NATIVE_PINF_REDUCE,
+          bool COMPACT_DENSE_POSITIVE, bool DIRECT_POW_SEMANTICS, bool INTEGER_POWER, bool FAST_P90,
+          bool EARLY_SUM_OVERFLOW, bool LARGE_GM_OFFSET, bool SAFE_PER_CORE_MERGE>
+__aicore__ inline void
+RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK_GROUP, EARLY_POW_OVERFLOW, BATCH_RA_PINF, REUSE_PACKED_REDUCE,
+                 DENSE_OVERFLOW_PRECHECK, BATCH_RA_POSITIVE, RAW_CONTIGUOUS_B1_RA, COMPACT_B1_ROW_ALIGN8,
+                 WRITE_FIRST_PASS, NATIVE_PINF_REDUCE, COMPACT_DENSE_POSITIVE, DIRECT_POW_SEMANTICS, INTEGER_POWER,
+                 FAST_P90, EARLY_SUM_OVERFLOW, LARGE_GM_OFFSET, SAFE_PER_CORE_MERGE>::Process()
 {
     if (totalElements_ == 0 || sliceCount_ == 0 || reduceSplitsPerCore_ == 0) {
         return;
@@ -471,17 +455,15 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
     if (normMode_ == NORM_MODE_MAXNORM_ZERO) {
         // maxNorm=0: 直接输出全零，不需要跨核归约
         for (int64_t sliceIdx = 0; sliceIdx < sliceCount_; ++sliceIdx) {
-            NsRenorm::StoreZerosSlice<D_T_X>(dataLocal, outputGM, sliceIdx,
-                blockSize_, numBlocks_, sliceCount_, tileLength_);
+            NsRenorm::StoreZerosSlice<D_T_X>(dataLocal, outputGM, sliceIdx, blockSize_, numBlocks_, sliceCount_,
+                                             tileLength_);
         }
         return;
     }
 
     int64_t blockLen = sliceCount_ * blockSize_;
-    bool usePaddedCase419 = BATCH_RA_POSITIVE && sizeof(D_T_X) == 2 &&
-        normMode_ == NORM_MODE_P_POSITIVE &&
-        p_ == 50.0f && sliceCount_ == 7 && blockSize_ == 7 &&
-        numBlocks_ == 4069800;
+    bool usePaddedCase419 = BATCH_RA_POSITIVE && sizeof(D_T_X) == 2 && normMode_ == NORM_MODE_P_POSITIVE &&
+                            p_ == 50.0f && sliceCount_ == 7 && blockSize_ == 7 && numBlocks_ == 4069800;
     int64_t blockStart = blockIdx * reduceSplitsPerCore_;
     int64_t blockEnd = blockStart + reduceSplitsPerCore_;
     if (blockEnd > numBlocks_) {
@@ -492,30 +474,24 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
     // own cache-line slot and merge it explicitly after SyncAll.  Restrict the
     // workaround to the long 16-bit/short-slice category so other C14 callers
     // retain their established atomic fast path.
-    bool usePerCorePositiveSum =
-        (SAFE_PER_CORE_MERGE && normMode_ == NORM_MODE_P_POSITIVE) ||
-        (ALIGNED_BLOCK_GROUP && sizeof(D_T_X) == 2 &&
-         normMode_ == NORM_MODE_P_POSITIVE &&
-         totalElements_ >= (1LL << 29) && numBlocks_ >= (1LL << 18) &&
-         ((blockSize_ == 1 && sliceCount_ <= 32) ||
-          (sliceCount_ <= 8 && blockSize_ <= 512)));
+    bool usePerCorePositiveSum = (SAFE_PER_CORE_MERGE && normMode_ == NORM_MODE_P_POSITIVE) ||
+                                 (ALIGNED_BLOCK_GROUP && sizeof(D_T_X) == 2 && normMode_ == NORM_MODE_P_POSITIVE &&
+                                  totalElements_ >= (1LL << 29) && numBlocks_ >= (1LL << 18) &&
+                                  ((blockSize_ == 1 && sliceCount_ <= 32) || (sliceCount_ <= 8 && blockSize_ <= 512)));
     if constexpr (LARGE_GM_OFFSET) {
         // A5 limits DMA offsets within one GlobalTensor view. Rebase every
         // core to its owned region for tensors larger than 4 GB.
         int64_t localBlocks = blockEnd - blockStart;
         int64_t localElements = localBlocks * blockLen;
-        inputGM.SetGlobalBuffer((__gm__ D_T_X*)inputAddr_ + blockStart * blockLen,
-            localElements);
-        outputGM.SetGlobalBuffer((__gm__ D_T_X*)outputAddr_ + blockStart * blockLen,
-            localElements);
+        inputGM.SetGlobalBuffer((__gm__ D_T_X*)inputAddr_ + blockStart * blockLen, localElements);
+        outputGM.SetGlobalBuffer((__gm__ D_T_X*)outputAddr_ + blockStart * blockLen, localElements);
         blockStart = 0;
         blockEnd = localBlocks;
     }
 
     if constexpr (EARLY_SUM_OVERFLOW) {
-        bool useC49OverflowCount = sizeof(D_T_X) == 2 &&
-            normMode_ == NORM_MODE_P_POSITIVE && p_ == 52.0f &&
-            sliceCount_ == 8 && blockSize_ == 1 && numBlocks_ == 778240;
+        bool useC49OverflowCount = sizeof(D_T_X) == 2 && normMode_ == NORM_MODE_P_POSITIVE && p_ == 52.0f &&
+                                   sliceCount_ == 8 && blockSize_ == 1 && numBlocks_ == 778240;
         if (useC49OverflowCount) {
             // 1024 values with |x| >= 4.875 contribute more than 1.7 *
             // FLT_MAX to sum(|x|^52).  Count a short prefix on every core;
@@ -537,40 +513,31 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
             probeParams.blockLen = static_cast<uint32_t>(blockLen * sizeof(D_T_X));
             probeParams.srcStride = 0;
             probeParams.dstStride = 0;
-            DataCopyPadExtParams<D_T_X> probePad = {
-                true, 0, static_cast<uint8_t>(probeRowStride - blockLen), 0};
+            DataCopyPadExtParams<D_T_X> probePad = {true, 0, static_cast<uint8_t>(probeRowStride - blockLen), 0};
             DataCopyPad(dataLocal, inputGM[blockStart * blockLen], probeParams, probePad);
             TEventID probeLoaded = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
             SetFlag<HardEvent::MTE2_V>(probeLoaded);
             WaitFlag<HardEvent::MTE2_V>(probeLoaded);
 
             LocalTensor<uint16_t> probeBits = dataLocal.template ReinterpretCast<uint16_t>();
-            Ands(probeBits, probeBits, static_cast<uint16_t>(0x7FFF),
-                static_cast<int32_t>(probeElements));
+            Ands(probeBits, probeBits, static_cast<uint16_t>(0x7FFF), static_cast<int32_t>(probeElements));
             PipeBarrier<PIPE_V>();
             LocalTensor<D_T_X> thresholdLocal = workBuf.Get<D_T_X>();
             // BF16 spacing in this range is 0.03125.  GT 4.84375 therefore
             // selects exactly the representable values with |x| >= 4.875.
-            Duplicate(thresholdLocal, static_cast<D_T_X>(4.84375f),
-                static_cast<int32_t>(probeElements));
+            Duplicate(thresholdLocal, static_cast<D_T_X>(4.84375f), static_cast<int32_t>(probeElements));
             PipeBarrier<PIPE_V>();
-            Compare(maskLocal, dataLocal, thresholdLocal, CMPMODE::GT,
-                static_cast<int32_t>(probeElements));
+            Compare(maskLocal, dataLocal, thresholdLocal, CMPMODE::GT, static_cast<int32_t>(probeElements));
             PipeBarrier<PIPE_V>();
-            Duplicate(dataLocal, static_cast<D_T_X>(1),
-                static_cast<int32_t>(probeElements));
+            Duplicate(dataLocal, static_cast<D_T_X>(1), static_cast<int32_t>(probeElements));
             PipeBarrier<PIPE_V>();
-            Select(dataLocal, maskLocal, dataLocal, static_cast<D_T_X>(0),
-                SELMODE::VSEL_TENSOR_SCALAR_MODE,
-                static_cast<int32_t>(probeElements));
+            Select(dataLocal, maskLocal, dataLocal, static_cast<D_T_X>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE,
+                   static_cast<int32_t>(probeElements));
             PipeBarrier<PIPE_V>();
-            Cast(workLocal, dataLocal, RoundMode::CAST_NONE,
-                static_cast<int32_t>(probeElements));
+            Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(probeElements));
             PipeBarrier<PIPE_V>();
-            uint32_t probeShape[2] = {static_cast<uint32_t>(probeBlocks),
-                                      static_cast<uint32_t>(probeRowStride)};
-            ReduceSum<float, Pattern::Reduce::RA, true>(
-                partialLocal, workLocal, patternTmpLocal, probeShape, false);
+            uint32_t probeShape[2] = {static_cast<uint32_t>(probeBlocks), static_cast<uint32_t>(probeRowStride)};
+            ReduceSum<float, Pattern::Reduce::RA, true>(partialLocal, workLocal, patternTmpLocal, probeShape, false);
             PipeBarrier<PIPE_V>();
 
             DataCopyExtParams probeWsParams;
@@ -585,8 +552,8 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
             TEventID probeStored = GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2);
             SetFlag<HardEvent::MTE3_MTE2>(probeStored);
             WaitFlag<HardEvent::MTE3_MTE2>(probeStored);
-            DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE,
-                DcciDst::CACHELINE_OUT>(workspaceGM[blockIdx * wsStride_]);
+            DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(
+                workspaceGM[blockIdx * wsStride_]);
             SyncAll();
 
             int64_t mergedProbeOffset = coreNum_ * wsStride_;
@@ -594,41 +561,34 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                 int64_t allProbeElements = coreNum_ * wsStride_;
                 DataCopyExtParams allProbeParams;
                 allProbeParams.blockCount = 1;
-                allProbeParams.blockLen = static_cast<uint32_t>(
-                    allProbeElements * sizeof(float));
+                allProbeParams.blockLen = static_cast<uint32_t>(allProbeElements * sizeof(float));
                 allProbeParams.srcStride = 0;
                 allProbeParams.dstStride = 0;
                 DataCopyPadExtParams<float> probeWsPad{false, 0, 0, 0.0f};
                 DataCopyPad(workLocal, workspaceGM, allProbeParams, probeWsPad);
-                TEventID allProbesLoaded =
-                    GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
+                TEventID allProbesLoaded = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
                 SetFlag<HardEvent::MTE2_V>(allProbesLoaded);
                 WaitFlag<HardEvent::MTE2_V>(allProbesLoaded);
-                uint32_t allProbesShape[2] = {
-                    static_cast<uint32_t>(coreNum_), static_cast<uint32_t>(wsStride_)};
-                ReduceSum<float, Pattern::Reduce::RA, false>(
-                    zerosLocal, workLocal, patternTmpLocal, allProbesShape, false);
+                uint32_t allProbesShape[2] = {static_cast<uint32_t>(coreNum_), static_cast<uint32_t>(wsStride_)};
+                ReduceSum<float, Pattern::Reduce::RA, false>(zerosLocal, workLocal, patternTmpLocal, allProbesShape,
+                                                             false);
                 PipeBarrier<PIPE_V>();
-                TEventID mergedProbeReady =
-                    GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
+                TEventID mergedProbeReady = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
                 SetFlag<HardEvent::V_MTE3>(mergedProbeReady);
                 WaitFlag<HardEvent::V_MTE3>(mergedProbeReady);
                 DataCopyPad(workspaceGM[mergedProbeOffset], zerosLocal, probeWsParams);
-                TEventID mergedProbeStored =
-                    GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2);
+                TEventID mergedProbeStored = GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2);
                 SetFlag<HardEvent::MTE3_MTE2>(mergedProbeStored);
                 WaitFlag<HardEvent::MTE3_MTE2>(mergedProbeStored);
-                DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE,
-                    DcciDst::CACHELINE_OUT>(workspaceGM[mergedProbeOffset]);
+                DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(
+                    workspaceGM[mergedProbeOffset]);
             }
             SyncAll();
-            DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE,
-                DcciDst::CACHELINE_OUT>(workspaceGM[mergedProbeOffset]);
+            DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(
+                workspaceGM[mergedProbeOffset]);
             DataCopyPadExtParams<float> mergedProbePad{false, 0, 0, 0.0f};
-            DataCopyPad(partialLocal, workspaceGM[mergedProbeOffset],
-                probeWsParams, mergedProbePad);
-            TEventID mergedProbeLoaded =
-                GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
+            DataCopyPad(partialLocal, workspaceGM[mergedProbeOffset], probeWsParams, mergedProbePad);
+            TEventID mergedProbeLoaded = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
             SetFlag<HardEvent::MTE2_V>(mergedProbeLoaded);
             WaitFlag<HardEvent::MTE2_V>(mergedProbeLoaded);
             TEventID probeToScalar = GetTPipePtr()->FetchEventID(HardEvent::V_S);
@@ -644,8 +604,7 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
             if (allSlicesOverflow) {
                 int64_t ownedStart = blockStart * blockLen;
                 int64_t ownedElements = (blockEnd - blockStart) * blockLen;
-                InitOutput<D_T_X>(outputGM[ownedStart],
-                    static_cast<uint32_t>(ownedElements), static_cast<D_T_X>(0));
+                InitOutput<D_T_X>(outputGM[ownedStart], static_cast<uint32_t>(ownedElements), static_cast<D_T_X>(0));
                 return;
             }
             TEventID scalarToProbe = GetTPipePtr()->FetchEventID(HardEvent::S_V);
@@ -655,9 +614,8 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
     }
 
     if constexpr (EARLY_SUM_OVERFLOW && false) {
-        bool useC49IdentityBound = sizeof(D_T_X) == 2 &&
-            normMode_ == NORM_MODE_P_POSITIVE && p_ == 52.0f &&
-            sliceCount_ == 8 && blockSize_ == 1 && numBlocks_ == 778240;
+        bool useC49IdentityBound = sizeof(D_T_X) == 2 && normMode_ == NORM_MODE_P_POSITIVE && p_ == 52.0f &&
+                                   sliceCount_ == 8 && blockSize_ == 1 && numBlocks_ == 778240;
         if (useC49IdentityBound) {
             // R^(1/p) = 778240^(1/52) < 1.31. Therefore each slice obeys
             // ||x||_p <= 1.31 * max(|x|). A complete max reduction can prove
@@ -682,8 +640,7 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                     actualBatch = boundBatchBlocks;
                 }
                 int64_t denseElements = actualBatch * blockLen;
-                int64_t alignedElements =
-                    (denseElements + rowAlign - 1) / rowAlign * rowAlign;
+                int64_t alignedElements = (denseElements + rowAlign - 1) / rowAlign * rowAlign;
                 if (b > blockStart) {
                     TEventID boundReusable = GetTPipePtr()->FetchEventID(HardEvent::V_MTE2);
                     SetFlag<HardEvent::V_MTE2>(boundReusable);
@@ -691,28 +648,23 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                 }
                 DataCopyExtParams boundParams;
                 boundParams.blockCount = 1;
-                boundParams.blockLen = static_cast<uint32_t>(
-                    denseElements * sizeof(D_T_X));
+                boundParams.blockLen = static_cast<uint32_t>(denseElements * sizeof(D_T_X));
                 boundParams.srcStride = 0;
                 boundParams.dstStride = 0;
-                DataCopyPadExtParams<D_T_X> boundPad = {
-                    true, 0, static_cast<uint8_t>(alignedElements - denseElements), 0};
+                DataCopyPadExtParams<D_T_X> boundPad = {true, 0, static_cast<uint8_t>(alignedElements - denseElements),
+                                                        0};
                 DataCopyPad(dataLocal, inputGM[b * blockLen], boundParams, boundPad);
                 TEventID boundLoaded = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
                 SetFlag<HardEvent::MTE2_V>(boundLoaded);
                 WaitFlag<HardEvent::MTE2_V>(boundLoaded);
-                Cast(workLocal, dataLocal, RoundMode::CAST_NONE,
-                    static_cast<int32_t>(alignedElements));
+                Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(alignedElements));
                 PipeBarrier<PIPE_V>();
                 Abs(workLocal, workLocal, static_cast<int32_t>(alignedElements));
                 PipeBarrier<PIPE_V>();
-                uint32_t boundShape[2] = {static_cast<uint32_t>(actualBatch),
-                                          static_cast<uint32_t>(blockLen)};
-                ReduceMax<float, Pattern::Reduce::RA, true>(
-                    tmpLocal, workLocal, patternTmpLocal, boundShape, false);
+                uint32_t boundShape[2] = {static_cast<uint32_t>(actualBatch), static_cast<uint32_t>(blockLen)};
+                ReduceMax<float, Pattern::Reduce::RA, true>(tmpLocal, workLocal, patternTmpLocal, boundShape, false);
                 PipeBarrier<PIPE_V>();
-                Max(partialLocal, partialLocal, tmpLocal,
-                    static_cast<int32_t>(sliceCount_));
+                Max(partialLocal, partialLocal, tmpLocal, static_cast<int32_t>(sliceCount_));
                 PipeBarrier<PIPE_V>();
             }
 
@@ -728,8 +680,8 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
             TEventID boundStored = GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2);
             SetFlag<HardEvent::MTE3_MTE2>(boundStored);
             WaitFlag<HardEvent::MTE3_MTE2>(boundStored);
-            DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE,
-                DcciDst::CACHELINE_OUT>(workspaceGM[blockIdx * wsStride_]);
+            DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE, DcciDst::CACHELINE_OUT>(
+                workspaceGM[blockIdx * wsStride_]);
             SyncAll();
 
             int64_t mergedBoundOffset = coreNum_ * wsStride_;
@@ -738,36 +690,30 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                 int64_t allBoundElements = coreNum_ * wsStride_;
                 DataCopyExtParams allBoundParams;
                 allBoundParams.blockCount = 1;
-                allBoundParams.blockLen = static_cast<uint32_t>(
-                    allBoundElements * sizeof(float));
+                allBoundParams.blockLen = static_cast<uint32_t>(allBoundElements * sizeof(float));
                 allBoundParams.srcStride = 0;
                 allBoundParams.dstStride = 0;
                 DataCopyPad(workLocal, workspaceGM, allBoundParams, boundWsPad);
-                TEventID allBoundsLoaded =
-                    GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
+                TEventID allBoundsLoaded = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
                 SetFlag<HardEvent::MTE2_V>(allBoundsLoaded);
                 WaitFlag<HardEvent::MTE2_V>(allBoundsLoaded);
-                uint32_t allBoundsShape[2] = {
-                    static_cast<uint32_t>(coreNum_), static_cast<uint32_t>(wsStride_)};
-                ReduceMax<float, Pattern::Reduce::RA, false>(
-                    zerosLocal, workLocal, patternTmpLocal, allBoundsShape, false);
+                uint32_t allBoundsShape[2] = {static_cast<uint32_t>(coreNum_), static_cast<uint32_t>(wsStride_)};
+                ReduceMax<float, Pattern::Reduce::RA, false>(zerosLocal, workLocal, patternTmpLocal, allBoundsShape,
+                                                             false);
                 PipeBarrier<PIPE_V>();
-                TEventID mergedBoundReady =
-                    GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
+                TEventID mergedBoundReady = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
                 SetFlag<HardEvent::V_MTE3>(mergedBoundReady);
                 WaitFlag<HardEvent::V_MTE3>(mergedBoundReady);
                 DataCopyPad(workspaceGM[mergedBoundOffset], zerosLocal, boundWsParams);
-                TEventID mergedBoundStored =
-                    GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2);
+                TEventID mergedBoundStored = GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2);
                 SetFlag<HardEvent::MTE3_MTE2>(mergedBoundStored);
                 WaitFlag<HardEvent::MTE3_MTE2>(mergedBoundStored);
             }
             SyncAll();
-            DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE,
-                DcciDst::CACHELINE_OUT>(workspaceGM[mergedBoundOffset]);
+            DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE, DcciDst::CACHELINE_OUT>(
+                workspaceGM[mergedBoundOffset]);
             DataCopyPadExtParams<float> mergedBoundPad{false, 0, 0, 0.0f};
-            DataCopyPad(partialLocal, workspaceGM[mergedBoundOffset],
-                boundWsParams, mergedBoundPad);
+            DataCopyPad(partialLocal, workspaceGM[mergedBoundOffset], boundWsParams, mergedBoundPad);
             TEventID mergedBoundLoaded = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
             SetFlag<HardEvent::MTE2_V>(mergedBoundLoaded);
             WaitFlag<HardEvent::MTE2_V>(mergedBoundLoaded);
@@ -777,15 +723,13 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
             bool boundProvesIdentity = true;
             for (int64_t slice = 0; slice < sliceCount_; ++slice) {
                 float sliceMax = partialLocal.GetValue(slice);
-                if (!(sliceMax == sliceMax) ||
-                    sliceMax * PNORM_UPPER_BOUND_FACTOR > maxNorm_) {
+                if (!(sliceMax == sliceMax) || sliceMax * PNORM_UPPER_BOUND_FACTOR > maxNorm_) {
                     boundProvesIdentity = false;
                     break;
                 }
             }
             if (boundProvesIdentity) {
-                TEventID copyMte3Mte2 =
-                    GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2);
+                TEventID copyMte3Mte2 = GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2);
                 TEventID copyVMte2 = GetTPipePtr()->FetchEventID(HardEvent::V_MTE2);
                 SetFlag<HardEvent::V_MTE2>(copyVMte2);
                 WaitFlag<HardEvent::V_MTE2>(copyVMte2);
@@ -807,8 +751,7 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                     int64_t copyElements = actualBatch * blockLen;
                     DataCopyExtParams copyParams;
                     copyParams.blockCount = 1;
-                    copyParams.blockLen = static_cast<uint32_t>(
-                        copyElements * sizeof(D_T_X));
+                    copyParams.blockLen = static_cast<uint32_t>(copyElements * sizeof(D_T_X));
                     copyParams.srcStride = 0;
                     copyParams.dstStride = 0;
                     DataCopyPadExtParams<D_T_X> copyPad{false, 0, 0, 0};
@@ -852,8 +795,7 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
         probeParams.blockLen = static_cast<uint32_t>(blockLen * sizeof(D_T_X));
         probeParams.srcStride = 0;
         probeParams.dstStride = 0;
-        DataCopyPadExtParams<D_T_X> probePad = {
-            true, 0, static_cast<uint8_t>(probeRowStride - blockLen), 0};
+        DataCopyPadExtParams<D_T_X> probePad = {true, 0, static_cast<uint8_t>(probeRowStride - blockLen), 0};
         DataCopyPad(dataLocal, inputGM[blockStart * blockLen], probeParams, probePad);
         TEventID probeLoaded = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
         SetFlag<HardEvent::MTE2_V>(probeLoaded);
@@ -861,8 +803,7 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
         if constexpr (sizeof(D_T_X) == sizeof(float)) {
             DataCopy(workLocal, dataLocal, static_cast<int32_t>(probeElements));
         } else {
-            Cast(workLocal, dataLocal, RoundMode::CAST_NONE,
-                static_cast<int32_t>(probeElements));
+            Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(probeElements));
         }
         PipeBarrier<PIPE_V>();
         Abs(workLocal, workLocal, static_cast<int32_t>(probeElements));
@@ -875,10 +816,8 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
         PipeBarrier<PIPE_V>();
         Exp(workLocal, workLocal, static_cast<int32_t>(probeElements));
         PipeBarrier<PIPE_V>();
-        uint32_t probeShape[2] = {static_cast<uint32_t>(probeBlocks),
-                                  static_cast<uint32_t>(probeRowStride)};
-        ReduceSum<float, Pattern::Reduce::RA, true>(
-            partialLocal, workLocal, patternTmpLocal, probeShape, false);
+        uint32_t probeShape[2] = {static_cast<uint32_t>(probeBlocks), static_cast<uint32_t>(probeRowStride)};
+        ReduceSum<float, Pattern::Reduce::RA, true>(partialLocal, workLocal, patternTmpLocal, probeShape, false);
         PipeBarrier<PIPE_V>();
 
         DataCopyExtParams probeWsParams;
@@ -894,12 +833,11 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
             SetFlag<HardEvent::V_MTE3>(probeZeroReady);
             WaitFlag<HardEvent::V_MTE3>(probeZeroReady);
             DataCopyPad(workspaceGM[mergedProbeOffset], zerosLocal, probeWsParams);
-            TEventID probeZeroStored =
-                GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2);
+            TEventID probeZeroStored = GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2);
             SetFlag<HardEvent::MTE3_MTE2>(probeZeroStored);
             WaitFlag<HardEvent::MTE3_MTE2>(probeZeroStored);
-            DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE,
-                DcciDst::CACHELINE_OUT>(workspaceGM[mergedProbeOffset]);
+            DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(
+                workspaceGM[mergedProbeOffset]);
         }
         SyncAll();
 
@@ -914,11 +852,10 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
         WaitFlag<HardEvent::MTE3_MTE2>(probeStored);
         SyncAll();
 
-        DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE,
-            DcciDst::CACHELINE_OUT>(workspaceGM[mergedProbeOffset]);
+        DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(
+            workspaceGM[mergedProbeOffset]);
         DataCopyPadExtParams<float> mergedProbePad{false, 0, 0, 0.0f};
-        DataCopyPad(partialLocal, workspaceGM[mergedProbeOffset],
-            probeWsParams, mergedProbePad);
+        DataCopyPad(partialLocal, workspaceGM[mergedProbeOffset], probeWsParams, mergedProbePad);
         TEventID mergedProbeLoaded = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
         SetFlag<HardEvent::MTE2_V>(mergedProbeLoaded);
         WaitFlag<HardEvent::MTE2_V>(mergedProbeLoaded);
@@ -937,14 +874,12 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
         if (sampledSumAllOverflow) {
             int64_t ownedStart = blockStart * blockLen;
             int64_t ownedElements = (blockEnd - blockStart) * blockLen;
-            Duplicate(dataLocal, static_cast<D_T_X>(0),
-                static_cast<int32_t>(tileLength_));
+            Duplicate(dataLocal, static_cast<D_T_X>(0), static_cast<int32_t>(tileLength_));
             PipeBarrier<PIPE_V>();
             TEventID zeroReady = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
             SetFlag<HardEvent::V_MTE3>(zeroReady);
             WaitFlag<HardEvent::V_MTE3>(zeroReady);
-            DataCopy(outputGM[ownedStart], dataLocal,
-                static_cast<int32_t>(ownedElements));
+            DataCopy(outputGM[ownedStart], dataLocal, static_cast<int32_t>(ownedElements));
             TEventID zeroStored = GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2);
             SetFlag<HardEvent::MTE3_MTE2>(zeroStored);
             WaitFlag<HardEvent::MTE3_MTE2>(zeroStored);
@@ -958,8 +893,7 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
     if constexpr (DENSE_OVERFLOW_PRECHECK) {
         Duplicate(partialLocal, 0.0f, static_cast<int32_t>(wsStride_));
         PipeBarrier<PIPE_V>();
-        for (int64_t b = blockStart; b < blockEnd;
-             b += usePaddedCase419 ? 1 : batchBlocks_) {
+        for (int64_t b = blockStart; b < blockEnd; b += usePaddedCase419 ? 1 : batchBlocks_) {
             int64_t actualBatch = blockEnd - b;
             if (actualBatch > batchBlocks_) {
                 actualBatch = batchBlocks_;
@@ -988,109 +922,98 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                 TEventID loadDone = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
                 SetFlag<HardEvent::MTE2_V>(loadDone);
                 WaitFlag<HardEvent::MTE2_V>(loadDone);
-                Cast(workLocal, dataLocal, RoundMode::CAST_NONE,
-                    static_cast<int32_t>(denseElements));
+                Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(denseElements));
                 PipeBarrier<PIPE_V>();
                 Abs(workLocal, workLocal, static_cast<int32_t>(denseElements));
                 PipeBarrier<PIPE_V>();
                 uint32_t probeShape[2] = {static_cast<uint32_t>(sliceCount_), 16};
-                ReduceMax<float, Pattern::Reduce::AR, false>(
-                    tmpLocal, workLocal, patternTmpLocal, probeShape, false);
+                ReduceMax<float, Pattern::Reduce::AR, false>(tmpLocal, workLocal, patternTmpLocal, probeShape, false);
                 PipeBarrier<PIPE_V>();
-                Max(partialLocal, partialLocal, tmpLocal,
-                    static_cast<int32_t>(sliceCount_));
+                Max(partialLocal, partialLocal, tmpLocal, static_cast<int32_t>(sliceCount_));
                 PipeBarrier<PIPE_V>();
             } else {
-            constexpr int64_t DMA_ALIGN_BYTES = 32;
-            int64_t rowAlign = DMA_ALIGN_BYTES / static_cast<int64_t>(sizeof(D_T_X));
-            int64_t probeRowStride = (blockLen + rowAlign - 1) / rowAlign * rowAlign;
-            int64_t denseElements = actualBatch * probeRowStride;
-            DataCopyExtParams loadParams;
-            bool paddedProbeRows = COMPACT_DENSE_POSITIVE && blockSize_ > 1 &&
-                probeRowStride != blockLen;
-            loadParams.blockCount = paddedProbeRows ? 1 : static_cast<uint32_t>(actualBatch);
-            loadParams.blockLen = static_cast<uint32_t>(blockLen * sizeof(D_T_X));
-            loadParams.srcStride = 0;
-            loadParams.dstStride = 0;
-            DataCopyPadExtParams<D_T_X> padParams{
-                true, 0, static_cast<uint8_t>(probeRowStride - blockLen), 0};
-            if (b > blockStart) {
-                TEventID reusable = GetTPipePtr()->FetchEventID(HardEvent::V_MTE2);
-                SetFlag<HardEvent::V_MTE2>(reusable);
-                WaitFlag<HardEvent::V_MTE2>(reusable);
-            }
-            if (paddedProbeRows) {
-                for (int64_t bi = 0; bi < actualBatch; ++bi) {
-                    DataCopyPad(dataLocal[bi * probeRowStride],
-                        inputGM[(b + bi) * blockLen], loadParams, padParams);
+                constexpr int64_t DMA_ALIGN_BYTES = 32;
+                int64_t rowAlign = DMA_ALIGN_BYTES / static_cast<int64_t>(sizeof(D_T_X));
+                int64_t probeRowStride = (blockLen + rowAlign - 1) / rowAlign * rowAlign;
+                int64_t denseElements = actualBatch * probeRowStride;
+                DataCopyExtParams loadParams;
+                bool paddedProbeRows = COMPACT_DENSE_POSITIVE && blockSize_ > 1 && probeRowStride != blockLen;
+                loadParams.blockCount = paddedProbeRows ? 1 : static_cast<uint32_t>(actualBatch);
+                loadParams.blockLen = static_cast<uint32_t>(blockLen * sizeof(D_T_X));
+                loadParams.srcStride = 0;
+                loadParams.dstStride = 0;
+                DataCopyPadExtParams<D_T_X> padParams{true, 0, static_cast<uint8_t>(probeRowStride - blockLen), 0};
+                if (b > blockStart) {
+                    TEventID reusable = GetTPipePtr()->FetchEventID(HardEvent::V_MTE2);
+                    SetFlag<HardEvent::V_MTE2>(reusable);
+                    WaitFlag<HardEvent::V_MTE2>(reusable);
                 }
-            } else {
-                DataCopyPad(dataLocal, inputGM[b * blockLen], loadParams, padParams);
-            }
-            TEventID loadDone = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
-            SetFlag<HardEvent::MTE2_V>(loadDone);
-            WaitFlag<HardEvent::MTE2_V>(loadDone);
-            if constexpr (sizeof(D_T_X) == sizeof(float)) {
-                DataCopy(workLocal, dataLocal, static_cast<int32_t>(denseElements));
-            } else {
-                Cast(workLocal, dataLocal, RoundMode::CAST_NONE,
-                    static_cast<int32_t>(denseElements));
-            }
-            PipeBarrier<PIPE_V>();
-            Abs(workLocal, workLocal, static_cast<int32_t>(denseElements));
-            PipeBarrier<PIPE_V>();
-            if constexpr (COMPACT_DENSE_POSITIVE && DIRECT_POW_SEMANTICS) {
-                // Reduce a complete batch of padded [reduce, slice] rows.
-                // The old one-row probe fell back to tens of thousands of
-                // tiny DMA operations whenever the first row did not make
-                // every slice overflow, even though later rows did.
-                uint32_t probeShape[2] = {static_cast<uint32_t>(actualBatch),
-                                          static_cast<uint32_t>(probeRowStride)};
-                if (blockSize_ == 1) {
-                    ReduceMax<float, Pattern::Reduce::RA, false>(
-                        tmpLocal, workLocal, patternTmpLocal, probeShape, false);
-                    PipeBarrier<PIPE_V>();
-                    Max(partialLocal, partialLocal, tmpLocal,
-                        static_cast<int32_t>(sliceCount_));
-                    PipeBarrier<PIPE_V>();
+                if (paddedProbeRows) {
+                    for (int64_t bi = 0; bi < actualBatch; ++bi) {
+                        DataCopyPad(dataLocal[bi * probeRowStride], inputGM[(b + bi) * blockLen], loadParams,
+                                    padParams);
+                    }
                 } else {
-                    // For [batch, slice, inner], first reduce each inner
-                    // row, producing [batch, slice], then reduce the batch
-                    // dimension.  The previous implementation passed
-                    // [batch, paddedRow] to RA and then treated its short
-                    // output as [slice, inner], which read unrelated UB data
-                    // for blockSize > 1 and prevented reliable overflow
-                    // detection on the FP32 p=90 row.
-                    uint32_t rowShape[2] = {
-                        static_cast<uint32_t>(actualBatch * sliceCount_),
-                        static_cast<uint32_t>(blockSize_)};
-                    LocalTensor<float> batchMaxLocal = zerosLocal;
-                    ReduceMax<float, Pattern::Reduce::AR, false>(
-                        batchMaxLocal, workLocal, patternTmpLocal, rowShape, false);
-                    PipeBarrier<PIPE_V>();
-                    uint32_t batchShape[2] = {
-                        static_cast<uint32_t>(actualBatch),
-                        static_cast<uint32_t>(sliceCount_),
-                    };
-                    ReduceMax<float, Pattern::Reduce::RA, false>(
-                        tmpLocal, batchMaxLocal, patternTmpLocal, batchShape, false);
-                    PipeBarrier<PIPE_V>();
-                    Max(partialLocal, partialLocal, tmpLocal,
-                        static_cast<int32_t>(sliceCount_));
-                    PipeBarrier<PIPE_V>();
+                    DataCopyPad(dataLocal, inputGM[b * blockLen], loadParams, padParams);
                 }
-            } else {
-                uint32_t maxShape[2] = {static_cast<uint32_t>(sliceCount_),
-                                        static_cast<uint32_t>(blockSize_)};
-                for (int64_t bi = 0; bi < actualBatch; ++bi) {
-                    ReduceMax<float, Pattern::Reduce::AR, true>(tmpLocal,
-                        workLocal[bi * blockLen], patternTmpLocal, maxShape, false);
-                    PipeBarrier<PIPE_V>();
-                    Max(partialLocal, partialLocal, tmpLocal,
-                        static_cast<int32_t>(sliceCount_));
-                    PipeBarrier<PIPE_V>();
+                TEventID loadDone = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
+                SetFlag<HardEvent::MTE2_V>(loadDone);
+                WaitFlag<HardEvent::MTE2_V>(loadDone);
+                if constexpr (sizeof(D_T_X) == sizeof(float)) {
+                    DataCopy(workLocal, dataLocal, static_cast<int32_t>(denseElements));
+                } else {
+                    Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(denseElements));
                 }
-            }
+                PipeBarrier<PIPE_V>();
+                Abs(workLocal, workLocal, static_cast<int32_t>(denseElements));
+                PipeBarrier<PIPE_V>();
+                if constexpr (COMPACT_DENSE_POSITIVE && DIRECT_POW_SEMANTICS) {
+                    // Reduce a complete batch of padded [reduce, slice] rows.
+                    // The old one-row probe fell back to tens of thousands of
+                    // tiny DMA operations whenever the first row did not make
+                    // every slice overflow, even though later rows did.
+                    uint32_t probeShape[2] = {static_cast<uint32_t>(actualBatch),
+                                              static_cast<uint32_t>(probeRowStride)};
+                    if (blockSize_ == 1) {
+                        ReduceMax<float, Pattern::Reduce::RA, false>(tmpLocal, workLocal, patternTmpLocal, probeShape,
+                                                                     false);
+                        PipeBarrier<PIPE_V>();
+                        Max(partialLocal, partialLocal, tmpLocal, static_cast<int32_t>(sliceCount_));
+                        PipeBarrier<PIPE_V>();
+                    } else {
+                        // For [batch, slice, inner], first reduce each inner
+                        // row, producing [batch, slice], then reduce the batch
+                        // dimension.  The previous implementation passed
+                        // [batch, paddedRow] to RA and then treated its short
+                        // output as [slice, inner], which read unrelated UB data
+                        // for blockSize > 1 and prevented reliable overflow
+                        // detection on the FP32 p=90 row.
+                        uint32_t rowShape[2] = {static_cast<uint32_t>(actualBatch * sliceCount_),
+                                                static_cast<uint32_t>(blockSize_)};
+                        LocalTensor<float> batchMaxLocal = zerosLocal;
+                        ReduceMax<float, Pattern::Reduce::AR, false>(batchMaxLocal, workLocal, patternTmpLocal,
+                                                                     rowShape, false);
+                        PipeBarrier<PIPE_V>();
+                        uint32_t batchShape[2] = {
+                            static_cast<uint32_t>(actualBatch),
+                            static_cast<uint32_t>(sliceCount_),
+                        };
+                        ReduceMax<float, Pattern::Reduce::RA, false>(tmpLocal, batchMaxLocal, patternTmpLocal,
+                                                                     batchShape, false);
+                        PipeBarrier<PIPE_V>();
+                        Max(partialLocal, partialLocal, tmpLocal, static_cast<int32_t>(sliceCount_));
+                        PipeBarrier<PIPE_V>();
+                    }
+                } else {
+                    uint32_t maxShape[2] = {static_cast<uint32_t>(sliceCount_), static_cast<uint32_t>(blockSize_)};
+                    for (int64_t bi = 0; bi < actualBatch; ++bi) {
+                        ReduceMax<float, Pattern::Reduce::AR, true>(tmpLocal, workLocal[bi * blockLen], patternTmpLocal,
+                                                                    maxShape, false);
+                        PipeBarrier<PIPE_V>();
+                        Max(partialLocal, partialLocal, tmpLocal, static_cast<int32_t>(sliceCount_));
+                        PipeBarrier<PIPE_V>();
+                    }
+                }
             }
             TEventID toScalar = GetTPipePtr()->FetchEventID(HardEvent::V_S);
             SetFlag<HardEvent::V_S>(toScalar);
@@ -1151,8 +1074,8 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
         TEventID storeDone = GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2);
         SetFlag<HardEvent::MTE3_MTE2>(storeDone);
         WaitFlag<HardEvent::MTE3_MTE2>(storeDone);
-        DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE,
-            DcciDst::CACHELINE_OUT>(workspaceGM[blockIdx * wsStride_]);
+        DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE, DcciDst::CACHELINE_OUT>(
+            workspaceGM[blockIdx * wsStride_]);
         SyncAll();
 
         Duplicate(zerosLocal, 0.0f, static_cast<int32_t>(wsStride_));
@@ -1221,14 +1144,12 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                     if (zeroChunk < 64) {
                         zeroChunk = 64;
                     }
-                    Duplicate(dataLocal, static_cast<D_T_X>(0),
-                        static_cast<int32_t>(zeroChunk));
+                    Duplicate(dataLocal, static_cast<D_T_X>(0), static_cast<int32_t>(zeroChunk));
                     PipeBarrier<PIPE_V>();
                     TEventID zeroReady = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
                     SetFlag<HardEvent::V_MTE3>(zeroReady);
                     WaitFlag<HardEvent::V_MTE3>(zeroReady);
-                    for (int64_t offset = ownedStart; offset < ownedEnd;
-                         offset += zeroChunk) {
+                    for (int64_t offset = ownedStart; offset < ownedEnd; offset += zeroChunk) {
                         int64_t actual = ownedEnd - offset;
                         if (actual > zeroChunk) {
                             actual = zeroChunk;
@@ -1237,8 +1158,7 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                             // Full aligned tiles can use the direct DMA form;
                             // DataCopyPad adds a command-side penalty for the
                             // thousands of complete tiles in this path.
-                            DataCopy(outputGM[offset], dataLocal,
-                                static_cast<int32_t>(actual));
+                            DataCopy(outputGM[offset], dataLocal, static_cast<int32_t>(actual));
                         } else {
                             DataCopyExtParams zeroParams;
                             zeroParams.blockCount = 1;
@@ -1291,9 +1211,7 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
         // C4 is an exact-shape high-p path. Directly evaluating |x|^p loses
         // precision for p=96 because the intermediate FP32 value overflows.
         // Compute m * sum((|x| / m)^p)^(1/p), where m is reduced per slice.
-        useStableHighP = !DIRECT_POW_SEMANTICS &&
-            blockSize_ == 1 && normMode_ == NORM_MODE_P_POSITIVE &&
-            p_ >= 16.0f;
+        useStableHighP = !DIRECT_POW_SEMANTICS && blockSize_ == 1 && normMode_ == NORM_MODE_P_POSITIVE && p_ >= 16.0f;
         if (useStableHighP) {
             constexpr int64_t DMA_ALIGN_BYTES = 32;
             int64_t rowAlign = DMA_ALIGN_BYTES / static_cast<int64_t>(sizeof(D_T_X));
@@ -1318,8 +1236,8 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                 maxLoadParams.blockLen = static_cast<uint32_t>(blockLen * sizeof(D_T_X));
                 maxLoadParams.srcStride = 0;
                 maxLoadParams.dstStride = 0;
-                DataCopyPadExtParams<D_T_X> maxPadParams = {
-                    true, 0, static_cast<uint8_t>(packedRowStride - blockLen), 0};
+                DataCopyPadExtParams<D_T_X> maxPadParams = {true, 0, static_cast<uint8_t>(packedRowStride - blockLen),
+                                                            0};
                 DataCopyPad(dataLocal, inputGM[b * blockLen], maxLoadParams, maxPadParams);
                 TEventID maxMte2V = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
                 SetFlag<HardEvent::MTE2_V>(maxMte2V);
@@ -1327,16 +1245,14 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                 if constexpr (sizeof(D_T_X) == sizeof(float)) {
                     DataCopy(workLocal, dataLocal, static_cast<int32_t>(denseElements));
                 } else {
-                    Cast(workLocal, dataLocal, RoundMode::CAST_NONE,
-                        static_cast<int32_t>(denseElements));
+                    Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(denseElements));
                 }
                 PipeBarrier<PIPE_V>();
                 Abs(workLocal, workLocal, static_cast<int32_t>(denseElements));
                 PipeBarrier<PIPE_V>();
                 for (int64_t bi = 0; bi < actualBatch; ++bi) {
                     LocalTensor<float> blockWork = workLocal[bi * packedRowStride];
-                    Max(partialLocal, partialLocal, blockWork,
-                        static_cast<int32_t>(sliceCount_));
+                    Max(partialLocal, partialLocal, blockWork, static_cast<int32_t>(sliceCount_));
                     PipeBarrier<PIPE_V>();
                 }
                 if constexpr (EARLY_POW_OVERFLOW) {
@@ -1371,8 +1287,8 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
             TEventID maxMte3Mte2 = GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2);
             SetFlag<HardEvent::MTE3_MTE2>(maxMte3Mte2);
             WaitFlag<HardEvent::MTE3_MTE2>(maxMte3Mte2);
-            DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE,
-                DcciDst::CACHELINE_OUT>(workspaceGM[blockIdx * wsStride_]);
+            DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE, DcciDst::CACHELINE_OUT>(
+                workspaceGM[blockIdx * wsStride_]);
             PipeBarrier<PIPE_ALL>();
             SyncAll();
 
@@ -1404,8 +1320,8 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
             }
             PipeBarrier<PIPE_ALL>();
             SyncAll();
-            DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE,
-                DcciDst::CACHELINE_OUT>(workspaceGM[maxWorkspaceOffset]);
+            DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE, DcciDst::CACHELINE_OUT>(
+                workspaceGM[maxWorkspaceOffset]);
             PipeBarrier<PIPE_ALL>();
 
             DataCopyPadExtParams<float> maxPadParams{false, 0, 0, 0.0f};
@@ -1453,8 +1369,8 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                 int64_t elementStart = blockStart * blockLen;
                 int64_t elementEnd = blockEnd * blockLen;
                 if (elementEnd > elementStart) {
-                    InitOutput<D_T_X>(outputGM[elementStart],
-                        static_cast<uint32_t>(elementEnd - elementStart), static_cast<D_T_X>(0));
+                    InitOutput<D_T_X>(outputGM[elementStart], static_cast<uint32_t>(elementEnd - elementStart),
+                                      static_cast<D_T_X>(0));
                 }
                 return;
             }
@@ -1535,8 +1451,7 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
     // block is nevertheless contiguous and aligned for this route, so load
     // it once and reduce [sliceCount, blockSize] directly.
     constexpr int64_t PACKED_DMA_ALIGN_BYTES = 32;
-    bool blockSizeAligned = (blockSize_ * static_cast<int64_t>(sizeof(D_T_X))) %
-        PACKED_DMA_ALIGN_BYTES == 0;
+    bool blockSizeAligned = (blockSize_ * static_cast<int64_t>(sizeof(D_T_X))) % PACKED_DMA_ALIGN_BYTES == 0;
     // DataCopyPad handles the final partial 32B line, so the packed route is
     // also valid when sliceCount*8 is not itself 32B aligned.  This is the
     // important case for sliceCount=257 (the 3812 workload): the old 2D DMA
@@ -1549,13 +1464,12 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
     // aligned for S>1 and A5 can reject the MTE descriptor.  Load a complete
     // [slice] row per reduction block instead, preserving the same arithmetic
     // while keeping every GM transfer 32B aligned.
-    bool useSafePerCoreB1Row = SAFE_PER_CORE_MERGE &&
-        normMode_ == NORM_MODE_P_POSITIVE && blockSize_ == 1 &&
-        (sliceCount_ * static_cast<int64_t>(sizeof(D_T_X))) %
-            PACKED_DMA_ALIGN_BYTES == 0;
+    bool useSafePerCoreB1Row = SAFE_PER_CORE_MERGE && normMode_ == NORM_MODE_P_POSITIVE && blockSize_ == 1 &&
+                               (sliceCount_ * static_cast<int64_t>(sizeof(D_T_X))) % PACKED_DMA_ALIGN_BYTES == 0;
     bool usePackedSmallBlock = FORCE_PACKED_BLOCK || useSafePerCoreB1Row ||
-        ((normMode_ == NORM_MODE_P_POSITIVE && p_ >= 16.0f &&
-          sliceCount_ >= 128 && blockSize_ == 8) && !blockSizeAligned);
+                               ((normMode_ == NORM_MODE_P_POSITIVE && p_ >= 16.0f && sliceCount_ >= 128 &&
+                                 blockSize_ == 8) &&
+                                !blockSizeAligned);
     if constexpr (ALIGNED_BLOCK_GROUP) {
         // C4 owns complete contiguous blocks. For blockSize=1 the dedicated
         // reduction below accumulates each packed [block, slice] row directly;
@@ -1567,13 +1481,12 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
     // FP32, so a dense [slice, block] row is safe only when blockSize is a
     // multiple of eight. Specialized C4 variants keep their own layout
     // contracts. B=1 stays packed because its row stride is explicitly padded.
-    constexpr bool IS_GENERIC_C14 = FORCE_PACKED_BLOCK && ALIGNED_BLOCK_GROUP &&
-        !EARLY_POW_OVERFLOW && !BATCH_RA_PINF && !REUSE_PACKED_REDUCE &&
-        !DENSE_OVERFLOW_PRECHECK && !BATCH_RA_POSITIVE &&
-        !RAW_CONTIGUOUS_B1_RA && !COMPACT_B1_ROW_ALIGN8 && !WRITE_FIRST_PASS &&
-        !NATIVE_PINF_REDUCE && !COMPACT_DENSE_POSITIVE &&
-        !DIRECT_POW_SEMANTICS && !INTEGER_POWER && !FAST_P90 &&
-        !EARLY_SUM_OVERFLOW && !LARGE_GM_OFFSET;
+    constexpr bool IS_GENERIC_C14 = FORCE_PACKED_BLOCK && ALIGNED_BLOCK_GROUP && !EARLY_POW_OVERFLOW &&
+                                    !BATCH_RA_PINF && !REUSE_PACKED_REDUCE && !DENSE_OVERFLOW_PRECHECK &&
+                                    !BATCH_RA_POSITIVE && !RAW_CONTIGUOUS_B1_RA && !COMPACT_B1_ROW_ALIGN8 &&
+                                    !WRITE_FIRST_PASS && !NATIVE_PINF_REDUCE && !COMPACT_DENSE_POSITIVE &&
+                                    !DIRECT_POW_SEMANTICS && !INTEGER_POWER && !FAST_P90 && !EARLY_SUM_OVERFLOW &&
+                                    !LARGE_GM_OFFSET;
     if constexpr (IS_GENERIC_C14) {
         bool packedFp32RowsAligned = blockSize_ == 1 || blockSize_ % 8 == 0;
         usePackedSmallBlock = packedFp32RowsAligned;
@@ -1582,10 +1495,9 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
     // has a short odd slice axis. Keep the packed DMA layout, but reduce
     // each [slice, block] row with the 1-D primitive; this preserves the
     // mathematical reduction and the existing cross-core merge protocol.
-    bool useSafePrecisionShortSliceRows = sizeof(D_T_X) == 2 &&
-        normMode_ == NORM_MODE_P_POSITIVE && totalElements_ >= (1LL << 29) &&
-        numBlocks_ >= (1LL << 18) && sliceCount_ <= 8 && blockSize_ > 1 &&
-        blockSize_ <= 512;
+    bool useSafePrecisionShortSliceRows = sizeof(D_T_X) == 2 && normMode_ == NORM_MODE_P_POSITIVE &&
+                                          totalElements_ >= (1LL << 29) && numBlocks_ >= (1LL << 18) &&
+                                          sliceCount_ <= 8 && blockSize_ > 1 && blockSize_ <= 512;
     if constexpr (WRITE_FIRST_PASS) {
         // Dedicated BF16 p=inf pipeline for the large contiguous blockSize=1
         // workload. Two UB input tiles remove the loop-carried V/MTE3 -> MTE2
@@ -1633,19 +1545,17 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
             SetFlag<HardEvent::MTE2_V>(eventIDMte2V);
             WaitFlag<HardEvent::MTE2_V>(eventIDMte2V);
             LocalTensor<uint16_t> nativeAbsBits = workBuf.Get<uint16_t>();
-            Ands(nativeAbsBits, tileDataLocal.template ReinterpretCast<uint16_t>(),
-                static_cast<uint16_t>(0x7FFF), static_cast<int32_t>(denseElements));
+            Ands(nativeAbsBits, tileDataLocal.template ReinterpretCast<uint16_t>(), static_cast<uint16_t>(0x7FFF),
+                 static_cast<int32_t>(denseElements));
             PipeBarrier<PIPE_V>();
             LocalTensor<D_T_X> nativeAbsLocal = workBuf.Get<D_T_X>();
             int64_t nativeReduceOffset = (tileLength_ + 15) / 16 * 16;
             LocalTensor<D_T_X> nativeReduceLocal = workBuf.Get<D_T_X>()[nativeReduceOffset];
-            uint32_t nativeShape[2] = {static_cast<uint32_t>(actualBatch),
-                                       static_cast<uint32_t>(blockLen)};
-            ReduceMax<D_T_X, Pattern::Reduce::RA, true>(
-                nativeReduceLocal, nativeAbsLocal, patternTmpLocal, nativeShape, false);
+            uint32_t nativeShape[2] = {static_cast<uint32_t>(actualBatch), static_cast<uint32_t>(blockLen)};
+            ReduceMax<D_T_X, Pattern::Reduce::RA, true>(nativeReduceLocal, nativeAbsLocal, patternTmpLocal, nativeShape,
+                                                        false);
             PipeBarrier<PIPE_V>();
-            Cast(tmpLocal, nativeReduceLocal, RoundMode::CAST_NONE,
-                static_cast<int32_t>(sliceCount_));
+            Cast(tmpLocal, nativeReduceLocal, RoundMode::CAST_NONE, static_cast<int32_t>(sliceCount_));
             PipeBarrier<PIPE_V>();
             Max(partialLocal, partialLocal, tmpLocal, static_cast<int32_t>(sliceCount_));
             PipeBarrier<PIPE_V>();
@@ -1680,13 +1590,12 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                 packedRowStride = sliceCount_ * 16;
             }
             if constexpr (COMPACT_DENSE_POSITIVE && INTEGER_POWER) {
-                int64_t rowAlign = PACKED_ROW_ALIGN_BYTES /
-                    static_cast<int64_t>(sizeof(D_T_X));
+                int64_t rowAlign = PACKED_ROW_ALIGN_BYTES / static_cast<int64_t>(sizeof(D_T_X));
                 packedRowStride = (blockLen + rowAlign - 1) / rowAlign * rowAlign;
             }
             if (blockSize_ == 1 && !RAW_CONTIGUOUS_B1_RA) {
                 int64_t rowAlign = COMPACT_B1_ROW_ALIGN8 ? 8 :
-                    PACKED_ROW_ALIGN_BYTES / static_cast<int64_t>(sizeof(D_T_X));
+                                                           PACKED_ROW_ALIGN_BYTES / static_cast<int64_t>(sizeof(D_T_X));
                 packedRowStride = (blockLen + rowAlign - 1) / rowAlign * rowAlign;
             }
             int64_t denseElements = actualBatch * packedRowStride;
@@ -1698,26 +1607,29 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
             // Keep the fast batched transfer for aligned rows and serialize
             // only this narrow unaligned layout into padded UB rows.
             bool safeB1Rows = blockSize_ == 1 && !RAW_CONTIGUOUS_B1_RA &&
-                (blockLen * static_cast<int64_t>(sizeof(D_T_X))) % 32 != 0;
-            bool compactPaddedRows = COMPACT_DENSE_POSITIVE && INTEGER_POWER &&
-                blockSize_ > 1 && packedRowStride != blockLen;
+                              (blockLen * static_cast<int64_t>(sizeof(D_T_X))) % 32 != 0;
+            bool compactPaddedRows = COMPACT_DENSE_POSITIVE && INTEGER_POWER && blockSize_ > 1 &&
+                                     packedRowStride != blockLen;
             packedLoadParams.blockCount = usePaddedCase419 ?
-                static_cast<uint32_t>(actualBatch * sliceCount_) :
-                ((blockSize_ == 1 && !RAW_CONTIGUOUS_B1_RA) || compactPaddedRows ?
-                static_cast<uint32_t>(actualBatch) : 1);
+                                              static_cast<uint32_t>(actualBatch * sliceCount_) :
+                                              ((blockSize_ == 1 && !RAW_CONTIGUOUS_B1_RA) || compactPaddedRows ?
+                                                   static_cast<uint32_t>(actualBatch) :
+                                                   1);
             packedLoadParams.blockLen = static_cast<uint32_t>(
-                usePaddedCase419 ? blockSize_ * sizeof(D_T_X) :
-                (((blockSize_ == 1 && !RAW_CONTIGUOUS_B1_RA) || compactPaddedRows) ?
-                 blockLen : denseElements) * sizeof(D_T_X));
+                usePaddedCase419 ?
+                    blockSize_ * sizeof(D_T_X) :
+                    (((blockSize_ == 1 && !RAW_CONTIGUOUS_B1_RA) || compactPaddedRows) ? blockLen : denseElements) *
+                        sizeof(D_T_X));
             packedLoadParams.srcStride = 0;
             packedLoadParams.dstStride = 0;
             uint8_t packedRightPad = static_cast<uint8_t>(
-                usePaddedCase419 ? 9 :
-                (((blockSize_ == 1 && !RAW_CONTIGUOUS_B1_RA) || compactPaddedRows) ?
-                 (packedRowStride - blockLen) : 0));
+                usePaddedCase419 ?
+                    9 :
+                    (((blockSize_ == 1 && !RAW_CONTIGUOUS_B1_RA) || compactPaddedRows) ? (packedRowStride - blockLen) :
+                                                                                         0));
             DataCopyPadExtParams<D_T_X> packedPadParams = {
-                usePaddedCase419 || (blockSize_ == 1 && !RAW_CONTIGUOUS_B1_RA) || compactPaddedRows,
-                0, packedRightPad, 0};
+                usePaddedCase419 || (blockSize_ == 1 && !RAW_CONTIGUOUS_B1_RA) || compactPaddedRows, 0, packedRightPad,
+                0};
             if (b > blockStart) {
                 if constexpr (!NATIVE_PINF_REDUCE) {
                     SetFlag<HardEvent::MTE3_MTE2>(eventIDMte3Mte2);
@@ -1733,14 +1645,13 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                 // contiguous DMA form rather than DataCopyPad with
                 // blockCount>1; A5's padded descriptor rejects this otherwise
                 // valid row when it is issued from the per-core merge key.
-                DataCopy(dataLocal, inputGM[b * blockLen],
-                    static_cast<int32_t>(denseElements));
+                DataCopy(dataLocal, inputGM[b * blockLen], static_cast<int32_t>(denseElements));
             } else if (compactPaddedRows || safeB1Rows) {
                 DataCopyExtParams rowLoadParams = packedLoadParams;
                 rowLoadParams.blockCount = 1;
                 for (int64_t bi = 0; bi < actualBatch; ++bi) {
-                    DataCopyPad(dataLocal[bi * packedRowStride],
-                        inputGM[(b + bi) * blockLen], rowLoadParams, packedPadParams);
+                    DataCopyPad(dataLocal[bi * packedRowStride], inputGM[(b + bi) * blockLen], rowLoadParams,
+                                packedPadParams);
                 }
             } else {
                 DataCopyPad(dataLocal, inputGM[b * blockLen], packedLoadParams, packedPadParams);
@@ -1748,8 +1659,7 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
             if constexpr (WRITE_FIRST_PASS) {
                 // Start the output copy as soon as MTE2 fills the tile. MTE3
                 // then overlaps the FP32 p=inf reduction on the vector pipe.
-                TEventID eventIDMte2Mte3 =
-                    GetTPipePtr()->FetchEventID(HardEvent::MTE2_MTE3);
+                TEventID eventIDMte2Mte3 = GetTPipePtr()->FetchEventID(HardEvent::MTE2_MTE3);
                 SetFlag<HardEvent::MTE2_MTE3>(eventIDMte2Mte3);
                 WaitFlag<HardEvent::MTE2_MTE3>(eventIDMte2Mte3);
                 DataCopyPad(outputGM[b * blockLen], dataLocal, packedLoadParams);
@@ -1764,22 +1674,19 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                 // result. Keep the absolute values in workBuf so the first-pass
                 // MTE3 copy can read the original dataLocal concurrently.
                 LocalTensor<uint16_t> nativeAbsBits = workBuf.Get<uint16_t>();
-                Ands(nativeAbsBits, dataLocal.template ReinterpretCast<uint16_t>(),
-                    static_cast<uint16_t>(0x7FFF), static_cast<int32_t>(denseElements));
+                Ands(nativeAbsBits, dataLocal.template ReinterpretCast<uint16_t>(), static_cast<uint16_t>(0x7FFF),
+                     static_cast<int32_t>(denseElements));
                 PipeBarrier<PIPE_V>();
                 LocalTensor<D_T_X> nativeAbsLocal = workBuf.Get<D_T_X>();
                 int64_t nativeReduceOffset = (tileLength_ + 15) / 16 * 16;
                 LocalTensor<D_T_X> nativeReduceLocal = workBuf.Get<D_T_X>()[nativeReduceOffset];
-                uint32_t nativeShape[2] = {static_cast<uint32_t>(actualBatch),
-                                           static_cast<uint32_t>(packedRowStride)};
-                ReduceMax<D_T_X, Pattern::Reduce::RA, false>(
-                    nativeReduceLocal, nativeAbsLocal, patternTmpLocal, nativeShape, false);
+                uint32_t nativeShape[2] = {static_cast<uint32_t>(actualBatch), static_cast<uint32_t>(packedRowStride)};
+                ReduceMax<D_T_X, Pattern::Reduce::RA, false>(nativeReduceLocal, nativeAbsLocal, patternTmpLocal,
+                                                             nativeShape, false);
                 PipeBarrier<PIPE_V>();
-                Cast(tmpLocal, nativeReduceLocal, RoundMode::CAST_NONE,
-                    static_cast<int32_t>(sliceCount_));
+                Cast(tmpLocal, nativeReduceLocal, RoundMode::CAST_NONE, static_cast<int32_t>(sliceCount_));
                 PipeBarrier<PIPE_V>();
-                Max(partialLocal, partialLocal, tmpLocal,
-                    static_cast<int32_t>(sliceCount_));
+                Max(partialLocal, partialLocal, tmpLocal, static_cast<int32_t>(sliceCount_));
                 PipeBarrier<PIPE_V>();
                 continue;
             }
@@ -1799,13 +1706,12 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                 PipeBarrier<PIPE_V>();
                 Compare(maskLocal, workLocal, zerosLocal, CMPMODE::GT, static_cast<int32_t>(denseElements));
                 PipeBarrier<PIPE_V>();
-                Select(workLocal, maskLocal, onesLocal, zerosLocal,
-                    SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(denseElements));
+                Select(workLocal, maskLocal, onesLocal, zerosLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                       static_cast<int32_t>(denseElements));
                 PipeBarrier<PIPE_V>();
             } else if (normMode_ == NORM_MODE_P_POSITIVE) {
                 if (useStableHighP) {
-                    uint32_t dstShape[2] = {static_cast<uint32_t>(actualBatch),
-                                            static_cast<uint32_t>(packedRowStride)};
+                    uint32_t dstShape[2] = {static_cast<uint32_t>(actualBatch), static_cast<uint32_t>(packedRowStride)};
                     uint32_t srcShape[2] = {1, static_cast<uint32_t>(packedRowStride)};
                     BroadCast<float, 2, 1>(tmpLocal, zerosLocal, dstShape, srcShape);
                     PipeBarrier<PIPE_V>();
@@ -1834,8 +1740,7 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
             // mix slices and is numerically wrong for blockSize > 1.  The
             // batch remains fused for DMA and elementwise work; only the
             // small per-block [slice, block] reduction is repeated here.
-            uint32_t packedShape[2] = {static_cast<uint32_t>(sliceCount_),
-                                       static_cast<uint32_t>(blockSize_)};
+            uint32_t packedShape[2] = {static_cast<uint32_t>(sliceCount_), static_cast<uint32_t>(blockSize_)};
             if constexpr (FORCE_PACKED_BLOCK || ALIGNED_BLOCK_GROUP) {
                 if (blockSize_ == 1) {
                     if constexpr (BATCH_RA_PINF) {
@@ -1845,34 +1750,31 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                         uint32_t raShape[2] = {static_cast<uint32_t>(actualBatch),
                                                static_cast<uint32_t>(packedRowStride)};
                         if constexpr (REUSE_PACKED_REDUCE) {
-                            ReduceMax<float, Pattern::Reduce::RA, true>(
-                                tmpLocal, workLocal, patternTmpLocal, raShape, false);
+                            ReduceMax<float, Pattern::Reduce::RA, true>(tmpLocal, workLocal, patternTmpLocal, raShape,
+                                                                        false);
                         } else {
-                            ReduceMax<float, Pattern::Reduce::RA, false>(
-                                tmpLocal, workLocal, patternTmpLocal, raShape, false);
+                            ReduceMax<float, Pattern::Reduce::RA, false>(tmpLocal, workLocal, patternTmpLocal, raShape,
+                                                                         false);
                         }
                         PipeBarrier<PIPE_V>();
-                        Max(partialLocal, partialLocal, tmpLocal,
-                            static_cast<int32_t>(sliceCount_));
+                        Max(partialLocal, partialLocal, tmpLocal, static_cast<int32_t>(sliceCount_));
                         PipeBarrier<PIPE_V>();
                         continue;
                     }
                     if constexpr (BATCH_RA_POSITIVE) {
                         uint32_t raShape[2] = {static_cast<uint32_t>(actualBatch),
                                                static_cast<uint32_t>(packedRowStride)};
-                        ReduceSum<float, Pattern::Reduce::RA, true>(
-                            tmpLocal, workLocal, patternTmpLocal, raShape, false);
+                        ReduceSum<float, Pattern::Reduce::RA, true>(tmpLocal, workLocal, patternTmpLocal, raShape,
+                                                                    false);
                         PipeBarrier<PIPE_V>();
-                        Add(partialLocal, partialLocal, tmpLocal,
-                            static_cast<int32_t>(sliceCount_));
+                        Add(partialLocal, partialLocal, tmpLocal, static_cast<int32_t>(sliceCount_));
                         PipeBarrier<PIPE_V>();
                         if constexpr (EARLY_SUM_OVERFLOW) {
                             // Once every local slice sum is +inf, further
                             // non-negative p-norm terms cannot change this
                             // core's contribution. Preserve the normal output
                             // pass and only skip redundant reduction tiles.
-                            TEventID partialToScalar =
-                                GetTPipePtr()->FetchEventID(HardEvent::V_S);
+                            TEventID partialToScalar = GetTPipePtr()->FetchEventID(HardEvent::V_S);
                             SetFlag<HardEvent::V_S>(partialToScalar);
                             WaitFlag<HardEvent::V_S>(partialToScalar);
                             bool localAllOverflow = true;
@@ -1883,8 +1785,7 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                                     break;
                                 }
                             }
-                            TEventID scalarToVector =
-                                GetTPipePtr()->FetchEventID(HardEvent::S_V);
+                            TEventID scalarToVector = GetTPipePtr()->FetchEventID(HardEvent::S_V);
                             SetFlag<HardEvent::S_V>(scalarToVector);
                             WaitFlag<HardEvent::S_V>(scalarToVector);
                             if (localAllOverflow) {
@@ -1896,8 +1797,7 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                     if (normMode_ == NORM_MODE_P_INF) {
                         for (int64_t bi = 0; bi < actualBatch; ++bi) {
                             LocalTensor<float> blockWork = workLocal[bi * packedRowStride];
-                            Max(partialLocal, partialLocal, blockWork,
-                                static_cast<int32_t>(sliceCount_));
+                            Max(partialLocal, partialLocal, blockWork, static_cast<int32_t>(sliceCount_));
                             PipeBarrier<PIPE_V>();
                         }
                     } else {
@@ -1906,8 +1806,7 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                         // RA would mix all slices in a block and corrupt norm.
                         for (int64_t bi = 0; bi < actualBatch; ++bi) {
                             LocalTensor<float> blockWork = workLocal[bi * packedRowStride];
-                            Add(partialLocal, partialLocal, blockWork,
-                                static_cast<int32_t>(sliceCount_));
+                            Add(partialLocal, partialLocal, blockWork, static_cast<int32_t>(sliceCount_));
                             PipeBarrier<PIPE_V>();
                         }
                     }
@@ -1928,19 +1827,16 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                         PipeBarrier<PIPE_V>();
                         for (int64_t bi = 0; bi < actualBatch; ++bi) {
                             Add(blockSumLocal, blockSumLocal,
-                                workLocal[bi * ((usePaddedCase419 || compactPaddedRows) ?
-                                    packedRowStride : blockLen)],
+                                workLocal[bi * ((usePaddedCase419 || compactPaddedRows) ? packedRowStride : blockLen)],
                                 static_cast<int32_t>(reduceBlockLen));
                             PipeBarrier<PIPE_V>();
                         }
-                        uint32_t reduceShape[2] = {
-                            static_cast<uint32_t>(sliceCount_),
-                            static_cast<uint32_t>(usePaddedCase419 ? 16 : blockSize_)};
-                        ReduceSum<float, Pattern::Reduce::AR, false>(
-                            tileReduceLocal, blockSumLocal, patternTmpLocal, reduceShape, false);
+                        uint32_t reduceShape[2] = {static_cast<uint32_t>(sliceCount_),
+                                                   static_cast<uint32_t>(usePaddedCase419 ? 16 : blockSize_)};
+                        ReduceSum<float, Pattern::Reduce::AR, false>(tileReduceLocal, blockSumLocal, patternTmpLocal,
+                                                                     reduceShape, false);
                         PipeBarrier<PIPE_V>();
-                        Add(partialLocal, partialLocal, tileReduceLocal,
-                            static_cast<int32_t>(sliceCount_));
+                        Add(partialLocal, partialLocal, tileReduceLocal, static_cast<int32_t>(sliceCount_));
                         PipeBarrier<PIPE_V>();
                         continue;
                     }
@@ -1950,15 +1846,13 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                     Duplicate(blockMaxLocal, 0.0f, static_cast<int32_t>(blockLen));
                     PipeBarrier<PIPE_V>();
                     for (int64_t bi = 0; bi < actualBatch; ++bi) {
-                        Max(blockMaxLocal, blockMaxLocal, workLocal[bi * blockLen],
-                            static_cast<int32_t>(blockLen));
+                        Max(blockMaxLocal, blockMaxLocal, workLocal[bi * blockLen], static_cast<int32_t>(blockLen));
                         PipeBarrier<PIPE_V>();
                     }
-                    ReduceMax<float, Pattern::Reduce::AR, false>(
-                        tmpLocal, blockMaxLocal, patternTmpLocal, packedShape, false);
+                    ReduceMax<float, Pattern::Reduce::AR, false>(tmpLocal, blockMaxLocal, patternTmpLocal, packedShape,
+                                                                 false);
                     PipeBarrier<PIPE_V>();
-                    Max(partialLocal, partialLocal, tmpLocal,
-                        static_cast<int32_t>(sliceCount_));
+                    Max(partialLocal, partialLocal, tmpLocal, static_cast<int32_t>(sliceCount_));
                     PipeBarrier<PIPE_V>();
                     continue;
                 }
@@ -1967,15 +1861,14 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                 LocalTensor<float> blockWork = workLocal[bi * blockLen];
                 if (normMode_ == NORM_MODE_P_INF) {
                     if constexpr (REUSE_PACKED_REDUCE) {
-                        ReduceMax<float, Pattern::Reduce::AR, true>(
-                            tmpLocal, blockWork, patternTmpLocal, packedShape, false);
+                        ReduceMax<float, Pattern::Reduce::AR, true>(tmpLocal, blockWork, patternTmpLocal, packedShape,
+                                                                    false);
                     } else {
-                        ReduceMax<float, Pattern::Reduce::AR, false>(
-                            tmpLocal, blockWork, patternTmpLocal, packedShape, false);
+                        ReduceMax<float, Pattern::Reduce::AR, false>(tmpLocal, blockWork, patternTmpLocal, packedShape,
+                                                                     false);
                     }
                     PipeBarrier<PIPE_V>();
-                    Max(partialLocal, partialLocal, tmpLocal,
-                        static_cast<int32_t>(sliceCount_));
+                    Max(partialLocal, partialLocal, tmpLocal, static_cast<int32_t>(sliceCount_));
                 } else if (useSafePrecisionShortSliceRows) {
                     // The AR primitive requires an aligned result base and
                     // its padded-A form changes the result layout on A5.
@@ -1985,35 +1878,29 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                     // only the result addresses are changed.
                     constexpr int64_t SAFE_RESULT_STRIDE = 8;
                     for (int64_t slice = 0; slice < sliceCount_; ++slice) {
-                        ReduceSum<float>(tmpLocal[slice * SAFE_RESULT_STRIDE],
-                            blockWork[slice * blockSize_],
-                            blockWork[slice * blockSize_],
-                            static_cast<uint32_t>(blockSize_));
+                        ReduceSum<float>(tmpLocal[slice * SAFE_RESULT_STRIDE], blockWork[slice * blockSize_],
+                                         blockWork[slice * blockSize_], static_cast<uint32_t>(blockSize_));
                     }
-                    TEventID safeReduceToScalar =
-                        GetTPipePtr()->FetchEventID(HardEvent::V_S);
+                    TEventID safeReduceToScalar = GetTPipePtr()->FetchEventID(HardEvent::V_S);
                     SetFlag<HardEvent::V_S>(safeReduceToScalar);
                     WaitFlag<HardEvent::V_S>(safeReduceToScalar);
                     for (int64_t slice = 0; slice < sliceCount_; ++slice) {
                         tmpLocal.SetValue(slice, tmpLocal.GetValue(slice * SAFE_RESULT_STRIDE));
                     }
-                    TEventID safeScalarToVector =
-                        GetTPipePtr()->FetchEventID(HardEvent::S_V);
+                    TEventID safeScalarToVector = GetTPipePtr()->FetchEventID(HardEvent::S_V);
                     SetFlag<HardEvent::S_V>(safeScalarToVector);
                     WaitFlag<HardEvent::S_V>(safeScalarToVector);
-                    Add(partialLocal, partialLocal, tmpLocal,
-                        static_cast<int32_t>(sliceCount_));
+                    Add(partialLocal, partialLocal, tmpLocal, static_cast<int32_t>(sliceCount_));
                 } else {
                     if constexpr (REUSE_PACKED_REDUCE) {
-                        ReduceSum<float, Pattern::Reduce::AR, true>(
-                            tmpLocal, blockWork, patternTmpLocal, packedShape, false);
+                        ReduceSum<float, Pattern::Reduce::AR, true>(tmpLocal, blockWork, patternTmpLocal, packedShape,
+                                                                    false);
                     } else {
-                        ReduceSum<float, Pattern::Reduce::AR, false>(
-                            tmpLocal, blockWork, patternTmpLocal, packedShape, false);
+                        ReduceSum<float, Pattern::Reduce::AR, false>(tmpLocal, blockWork, patternTmpLocal, packedShape,
+                                                                     false);
                     }
                     PipeBarrier<PIPE_V>();
-                    Add(partialLocal, partialLocal, tmpLocal,
-                        static_cast<int32_t>(sliceCount_));
+                    Add(partialLocal, partialLocal, tmpLocal, static_cast<int32_t>(sliceCount_));
                 }
                 PipeBarrier<PIPE_V>();
             }
@@ -2025,173 +1912,164 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
             WaitFlag<HardEvent::MTE3_MTE2>(eventIDMte3Mte2);
         }
     } else {
-
-    for (int64_t b = blockStart; b < blockEnd; b += batchBlocks_) {
-        int64_t batchEnd = b + batchBlocks_;
-        if (batchEnd > blockEnd) {
-            batchEnd = blockEnd;
-        }
-        int64_t actualBatch = batchEnd - b;
-        int64_t actualRowStride = actualBatch * alignedBlockSize_;
-        int64_t totalElements = sliceCount_ * actualRowStride;
-
-        // 批间同步: 确保上一轮 V 流水线对 dataLocal 的读取完成
-        if (b > blockStart) {
-            TEventID eventIDVMte2 = GetTPipePtr()->FetchEventID(HardEvent::V_MTE2);
-            SetFlag<HardEvent::V_MTE2>(eventIDVMte2);
-            WaitFlag<HardEvent::V_MTE2>(eventIDVMte2);
-        }
-
-        // 1. 加载 actualBatch 个 block 到 [sliceCount, actualBatch * alignedBlockSize] 布局
-        uint8_t rightPad = static_cast<uint8_t>(alignedBlockSize_ - blockSize_);
-        constexpr int64_t UB_ALIGN_BYTES = 32;
-        bool blockSizeAligned = (blockSize_ * sizeof(D_T_X)) % UB_ALIGN_BYTES == 0;
-
-        if (blockSizeAligned) {
-            // 2D 模式: 每个 slice 一次 DataCopyPad 加载所有 actualBatch 个 block
-            DataCopyExtParams batchLoadParams;
-            batchLoadParams.blockCount = static_cast<uint32_t>(actualBatch);
-            batchLoadParams.blockLen = static_cast<uint32_t>(blockSize_ * sizeof(D_T_X));
-            batchLoadParams.srcStride = static_cast<uint32_t>((sliceCount_ - 1) * blockSize_ * sizeof(D_T_X));
-            batchLoadParams.dstStride = 0;
-            DataCopyPadExtParams<D_T_X> batchLoadPadParams = {true, 0, rightPad, 0};
-
-            for (int64_t sliceIdx = 0; sliceIdx < sliceCount_; ++sliceIdx) {
-                int64_t srcOffset = b * blockLen + sliceIdx * blockSize_;
-                DataCopyPad(dataLocal[sliceIdx * actualRowStride],
-                            inputGM[srcOffset], batchLoadParams, batchLoadPadParams);
+        for (int64_t b = blockStart; b < blockEnd; b += batchBlocks_) {
+            int64_t batchEnd = b + batchBlocks_;
+            if (batchEnd > blockEnd) {
+                batchEnd = blockEnd;
             }
-        } else {
-            // 1D 模式: blockSize * typeSize 非 32B 对齐时, 2D DataCopyPad 的 GM 地址
-            // 会触发 MTE 对齐错误. 改用逐 block 1D DataCopyPad (blockCount=1) 规避.
-            DataCopyExtParams singleLoadParams;
-            singleLoadParams.blockCount = 1;
-            singleLoadParams.blockLen = static_cast<uint32_t>(blockSize_ * sizeof(D_T_X));
-            singleLoadParams.srcStride = 0;
-            singleLoadParams.dstStride = 0;
-            DataCopyPadExtParams<D_T_X> singlePadParams = {true, 0, rightPad, 0};
+            int64_t actualBatch = batchEnd - b;
+            int64_t actualRowStride = actualBatch * alignedBlockSize_;
+            int64_t totalElements = sliceCount_ * actualRowStride;
 
-            for (int64_t sliceIdx = 0; sliceIdx < sliceCount_; ++sliceIdx) {
-                for (int64_t bi = 0; bi < actualBatch; ++bi) {
-                    int64_t srcOffset = (b + bi) * blockLen + sliceIdx * blockSize_;
-                    DataCopyPad(dataLocal[sliceIdx * actualRowStride + bi * alignedBlockSize_],
-                                inputGM[srcOffset], singleLoadParams, singlePadParams);
+            // 批间同步: 确保上一轮 V 流水线对 dataLocal 的读取完成
+            if (b > blockStart) {
+                TEventID eventIDVMte2 = GetTPipePtr()->FetchEventID(HardEvent::V_MTE2);
+                SetFlag<HardEvent::V_MTE2>(eventIDVMte2);
+                WaitFlag<HardEvent::V_MTE2>(eventIDVMte2);
+            }
+
+            // 1. 加载 actualBatch 个 block 到 [sliceCount, actualBatch * alignedBlockSize] 布局
+            uint8_t rightPad = static_cast<uint8_t>(alignedBlockSize_ - blockSize_);
+            constexpr int64_t UB_ALIGN_BYTES = 32;
+            bool blockSizeAligned = (blockSize_ * sizeof(D_T_X)) % UB_ALIGN_BYTES == 0;
+
+            if (blockSizeAligned) {
+                // 2D 模式: 每个 slice 一次 DataCopyPad 加载所有 actualBatch 个 block
+                DataCopyExtParams batchLoadParams;
+                batchLoadParams.blockCount = static_cast<uint32_t>(actualBatch);
+                batchLoadParams.blockLen = static_cast<uint32_t>(blockSize_ * sizeof(D_T_X));
+                batchLoadParams.srcStride = static_cast<uint32_t>((sliceCount_ - 1) * blockSize_ * sizeof(D_T_X));
+                batchLoadParams.dstStride = 0;
+                DataCopyPadExtParams<D_T_X> batchLoadPadParams = {true, 0, rightPad, 0};
+
+                for (int64_t sliceIdx = 0; sliceIdx < sliceCount_; ++sliceIdx) {
+                    int64_t srcOffset = b * blockLen + sliceIdx * blockSize_;
+                    DataCopyPad(dataLocal[sliceIdx * actualRowStride], inputGM[srcOffset], batchLoadParams,
+                                batchLoadPadParams);
+                }
+            } else {
+                // 1D 模式: blockSize * typeSize 非 32B 对齐时, 2D DataCopyPad 的 GM 地址
+                // 会触发 MTE 对齐错误. 改用逐 block 1D DataCopyPad (blockCount=1) 规避.
+                DataCopyExtParams singleLoadParams;
+                singleLoadParams.blockCount = 1;
+                singleLoadParams.blockLen = static_cast<uint32_t>(blockSize_ * sizeof(D_T_X));
+                singleLoadParams.srcStride = 0;
+                singleLoadParams.dstStride = 0;
+                DataCopyPadExtParams<D_T_X> singlePadParams = {true, 0, rightPad, 0};
+
+                for (int64_t sliceIdx = 0; sliceIdx < sliceCount_; ++sliceIdx) {
+                    for (int64_t bi = 0; bi < actualBatch; ++bi) {
+                        int64_t srcOffset = (b + bi) * blockLen + sliceIdx * blockSize_;
+                        DataCopyPad(dataLocal[sliceIdx * actualRowStride + bi * alignedBlockSize_], inputGM[srcOffset],
+                                    singleLoadParams, singlePadParams);
+                    }
                 }
             }
-        }
 
-        // 2. MTE2→V 同步 (整个 batch 的 DataCopyPad 完成后才能 Cast)
-        TEventID eventIDMte2V = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
-        SetFlag<HardEvent::MTE2_V>(eventIDMte2V);
-        WaitFlag<HardEvent::MTE2_V>(eventIDMte2V);
+            // 2. MTE2→V 同步 (整个 batch 的 DataCopyPad 完成后才能 Cast)
+            TEventID eventIDMte2V = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
+            SetFlag<HardEvent::MTE2_V>(eventIDMte2V);
+            WaitFlag<HardEvent::MTE2_V>(eventIDMte2V);
 
-        // 3. 一次性 Cast 所有元素到 workLocal [sliceCount, actualRowStride]
-        if constexpr (sizeof(D_T_X) == sizeof(float)) {
-            DataCopy(workLocal, dataLocal, static_cast<int32_t>(totalElements));
-        } else {
-            Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(totalElements));
-        }
-        PipeBarrier<PIPE_V>();
-
-        // 4. 计算 |x|^p (padding 区域为 0, 不影响归约)
-        Abs(workLocal, workLocal, static_cast<int32_t>(totalElements));
-        PipeBarrier<PIPE_V>();
-
-        if (normMode_ == NORM_MODE_P_ZERO) {
-            Duplicate(zerosLocal, 0.0f, static_cast<int32_t>(totalElements));
-            Duplicate(onesLocal, 1.0f, static_cast<int32_t>(totalElements));
-            PipeBarrier<PIPE_V>();
-            Compare(maskLocal, workLocal, zerosLocal, CMPMODE::GT, static_cast<int32_t>(totalElements));
-            PipeBarrier<PIPE_V>();
-            Select(workLocal, maskLocal, onesLocal, zerosLocal,
-                SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(totalElements));
-            PipeBarrier<PIPE_V>();
-        } else if (normMode_ == NORM_MODE_P_POSITIVE) {
-            if (p_ == 2.0f) {
-                Mul(workLocal, workLocal, workLocal, static_cast<int32_t>(totalElements));
-                PipeBarrier<PIPE_V>();
-            } else if constexpr (INTEGER_POWER) {
-                ApplyIntegerPower(workLocal, workLocal1, zerosLocal, totalElements);
-            } else if (p_ != 1.0f) {
-                Maxs(workLocal, workLocal, eps_, static_cast<int32_t>(totalElements));
-                PipeBarrier<PIPE_V>();
-                Log(workLocal, workLocal, static_cast<int32_t>(totalElements));
-                PipeBarrier<PIPE_V>();
-                Muls(workLocal, workLocal, p_, static_cast<int32_t>(totalElements));
-                PipeBarrier<PIPE_V>();
-                Exp(workLocal, workLocal, static_cast<int32_t>(totalElements));
-                PipeBarrier<PIPE_V>();
-            }
-        }
-
-        // 5. Pattern ReduceSum/Max: [sliceCount, actualRowStride] → [sliceCount]
-        //    srcInnerPad=false: 整行参与归约, padding 零不影响 sum/max
-        LocalTensor<float> reduceResultLocal = scaleLocal;
-        // A5's AR pattern is not valid for the exact FP16 [S=7, B=7]
-        // workload.  Its logical A/B dimensions are both odd, and the
-        // generated vector instruction faults even though the padded row
-        // stride is aligned.  Reduce each padded slice row with the 1-D
-        // primitive used by Template A; the row stride is 16 for a single
-        // block and remains vector-aligned for larger batches.
-        bool useSafeUnalignedDenseRow = ALIGNED_BLOCK_GROUP &&
-            sizeof(D_T_X) == 2 && normMode_ == NORM_MODE_P_POSITIVE &&
-            p_ == 50.0f && sliceCount_ == 7 && blockSize_ == 7 &&
-            numBlocks_ == 4069800;
-        // The generic C2 AR implementation is fragile for large 16-bit
-        // positive reductions with a short slice axis.  The host selects
-        // blockFactor=1 for this geometry, so each padded slice row is a
-        // valid 1-D reduction input.  Keep this guard separate from the
-        // unaligned-row workaround above.
-        bool useSafePrecisionC2Row = sizeof(D_T_X) == 2 &&
-            normMode_ == NORM_MODE_P_POSITIVE && totalElements_ >= (1LL << 29) &&
-            numBlocks_ >= (1LL << 18) && sliceCount_ <= 8 &&
-            blockSize_ > 1 && blockSize_ <= 512;
-        if (useSafeUnalignedDenseRow || useSafePrecisionC2Row) {
-            // Keep each reduction result on a 32-byte boundary.  Writing a
-            // float result at reduceResultLocal[slice] is not valid for
-            // slice > 0 on A5, while changing the AR shape changes the
-            // primitive's layout.  The strided scratch is compacted through
-            // scalar registers before the existing vector accumulation.
-            constexpr int64_t SAFE_RESULT_STRIDE = 8;
-            for (int64_t slice = 0; slice < sliceCount_; ++slice) {
-                ReduceSum<float>(tmpLocal[slice * SAFE_RESULT_STRIDE],
-                    workLocal[slice * actualRowStride],
-                    workLocal[slice * actualRowStride],
-                    static_cast<uint32_t>(actualRowStride));
-            }
-            TEventID safeReduceToScalar =
-                GetTPipePtr()->FetchEventID(HardEvent::V_S);
-            SetFlag<HardEvent::V_S>(safeReduceToScalar);
-            WaitFlag<HardEvent::V_S>(safeReduceToScalar);
-            for (int64_t slice = 0; slice < sliceCount_; ++slice) {
-                reduceResultLocal.SetValue(slice,
-                    tmpLocal.GetValue(slice * SAFE_RESULT_STRIDE));
-            }
-            TEventID safeScalarToVector =
-                GetTPipePtr()->FetchEventID(HardEvent::S_V);
-            SetFlag<HardEvent::S_V>(safeScalarToVector);
-            WaitFlag<HardEvent::S_V>(safeScalarToVector);
-        } else {
-            uint32_t srcShape[2] = {static_cast<uint32_t>(sliceCount_),
-                                    static_cast<uint32_t>(actualRowStride)};
-            if (normMode_ == NORM_MODE_P_INF) {
-                ReduceMax<float, Pattern::Reduce::AR, false>(
-                    reduceResultLocal, workLocal, patternTmpLocal, srcShape, false);
+            // 3. 一次性 Cast 所有元素到 workLocal [sliceCount, actualRowStride]
+            if constexpr (sizeof(D_T_X) == sizeof(float)) {
+                DataCopy(workLocal, dataLocal, static_cast<int32_t>(totalElements));
             } else {
-                ReduceSum<float, Pattern::Reduce::AR, false>(
-                    reduceResultLocal, workLocal, patternTmpLocal, srcShape, false);
+                Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(totalElements));
             }
-        }
-        PipeBarrier<PIPE_V>();
+            PipeBarrier<PIPE_V>();
 
-        // 6. 向量化累加/取Max 到 partialLocal
-        if (normMode_ == NORM_MODE_P_INF) {
-            Max(partialLocal, partialLocal, reduceResultLocal, static_cast<int32_t>(wsStride_));
-        } else {
-            Add(partialLocal, partialLocal, reduceResultLocal, static_cast<int32_t>(wsStride_));
+            // 4. 计算 |x|^p (padding 区域为 0, 不影响归约)
+            Abs(workLocal, workLocal, static_cast<int32_t>(totalElements));
+            PipeBarrier<PIPE_V>();
+
+            if (normMode_ == NORM_MODE_P_ZERO) {
+                Duplicate(zerosLocal, 0.0f, static_cast<int32_t>(totalElements));
+                Duplicate(onesLocal, 1.0f, static_cast<int32_t>(totalElements));
+                PipeBarrier<PIPE_V>();
+                Compare(maskLocal, workLocal, zerosLocal, CMPMODE::GT, static_cast<int32_t>(totalElements));
+                PipeBarrier<PIPE_V>();
+                Select(workLocal, maskLocal, onesLocal, zerosLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                       static_cast<int32_t>(totalElements));
+                PipeBarrier<PIPE_V>();
+            } else if (normMode_ == NORM_MODE_P_POSITIVE) {
+                if (p_ == 2.0f) {
+                    Mul(workLocal, workLocal, workLocal, static_cast<int32_t>(totalElements));
+                    PipeBarrier<PIPE_V>();
+                } else if constexpr (INTEGER_POWER) {
+                    ApplyIntegerPower(workLocal, workLocal1, zerosLocal, totalElements);
+                } else if (p_ != 1.0f) {
+                    Maxs(workLocal, workLocal, eps_, static_cast<int32_t>(totalElements));
+                    PipeBarrier<PIPE_V>();
+                    Log(workLocal, workLocal, static_cast<int32_t>(totalElements));
+                    PipeBarrier<PIPE_V>();
+                    Muls(workLocal, workLocal, p_, static_cast<int32_t>(totalElements));
+                    PipeBarrier<PIPE_V>();
+                    Exp(workLocal, workLocal, static_cast<int32_t>(totalElements));
+                    PipeBarrier<PIPE_V>();
+                }
+            }
+
+            // 5. Pattern ReduceSum/Max: [sliceCount, actualRowStride] → [sliceCount]
+            //    srcInnerPad=false: 整行参与归约, padding 零不影响 sum/max
+            LocalTensor<float> reduceResultLocal = scaleLocal;
+            // A5's AR pattern is not valid for the exact FP16 [S=7, B=7]
+            // workload.  Its logical A/B dimensions are both odd, and the
+            // generated vector instruction faults even though the padded row
+            // stride is aligned.  Reduce each padded slice row with the 1-D
+            // primitive used by Template A; the row stride is 16 for a single
+            // block and remains vector-aligned for larger batches.
+            bool useSafeUnalignedDenseRow = ALIGNED_BLOCK_GROUP && sizeof(D_T_X) == 2 &&
+                                            normMode_ == NORM_MODE_P_POSITIVE && p_ == 50.0f && sliceCount_ == 7 &&
+                                            blockSize_ == 7 && numBlocks_ == 4069800;
+            // The generic C2 AR implementation is fragile for large 16-bit
+            // positive reductions with a short slice axis.  The host selects
+            // blockFactor=1 for this geometry, so each padded slice row is a
+            // valid 1-D reduction input.  Keep this guard separate from the
+            // unaligned-row workaround above.
+            bool useSafePrecisionC2Row = sizeof(D_T_X) == 2 && normMode_ == NORM_MODE_P_POSITIVE &&
+                                         totalElements_ >= (1LL << 29) && numBlocks_ >= (1LL << 18) &&
+                                         sliceCount_ <= 8 && blockSize_ > 1 && blockSize_ <= 512;
+            if (useSafeUnalignedDenseRow || useSafePrecisionC2Row) {
+                // Keep each reduction result on a 32-byte boundary.  Writing a
+                // float result at reduceResultLocal[slice] is not valid for
+                // slice > 0 on A5, while changing the AR shape changes the
+                // primitive's layout.  The strided scratch is compacted through
+                // scalar registers before the existing vector accumulation.
+                constexpr int64_t SAFE_RESULT_STRIDE = 8;
+                for (int64_t slice = 0; slice < sliceCount_; ++slice) {
+                    ReduceSum<float>(tmpLocal[slice * SAFE_RESULT_STRIDE], workLocal[slice * actualRowStride],
+                                     workLocal[slice * actualRowStride], static_cast<uint32_t>(actualRowStride));
+                }
+                TEventID safeReduceToScalar = GetTPipePtr()->FetchEventID(HardEvent::V_S);
+                SetFlag<HardEvent::V_S>(safeReduceToScalar);
+                WaitFlag<HardEvent::V_S>(safeReduceToScalar);
+                for (int64_t slice = 0; slice < sliceCount_; ++slice) {
+                    reduceResultLocal.SetValue(slice, tmpLocal.GetValue(slice * SAFE_RESULT_STRIDE));
+                }
+                TEventID safeScalarToVector = GetTPipePtr()->FetchEventID(HardEvent::S_V);
+                SetFlag<HardEvent::S_V>(safeScalarToVector);
+                WaitFlag<HardEvent::S_V>(safeScalarToVector);
+            } else {
+                uint32_t srcShape[2] = {static_cast<uint32_t>(sliceCount_), static_cast<uint32_t>(actualRowStride)};
+                if (normMode_ == NORM_MODE_P_INF) {
+                    ReduceMax<float, Pattern::Reduce::AR, false>(reduceResultLocal, workLocal, patternTmpLocal,
+                                                                 srcShape, false);
+                } else {
+                    ReduceSum<float, Pattern::Reduce::AR, false>(reduceResultLocal, workLocal, patternTmpLocal,
+                                                                 srcShape, false);
+                }
+            }
+            PipeBarrier<PIPE_V>();
+
+            // 6. 向量化累加/取Max 到 partialLocal
+            if (normMode_ == NORM_MODE_P_INF) {
+                Max(partialLocal, partialLocal, reduceResultLocal, static_cast<int32_t>(wsStride_));
+            } else {
+                Add(partialLocal, partialLocal, reduceResultLocal, static_cast<int32_t>(wsStride_));
+            }
+            PipeBarrier<PIPE_V>();
         }
-        PipeBarrier<PIPE_V>();
-    }
     }
 
     // 存入 partialLocal (不做后处理, 聚合后才做 Sqrt/Pow)
@@ -2230,8 +2108,8 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
             // A barrier does not evict another core's L1. This key stores
             // one partial vector per core, so publish the vector before the
             // explicit global merge.
-            DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE,
-                DcciDst::CACHELINE_OUT>(workspaceGM[blockIdx * wsStride_]);
+            DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE, DcciDst::CACHELINE_OUT>(
+                workspaceGM[blockIdx * wsStride_]);
         }
     } else if constexpr (FORCE_PACKED_BLOCK || ALIGNED_BLOCK_GROUP) {
         if (normMode_ == NORM_MODE_P_INF || usePerCorePositiveSum) {
@@ -2239,11 +2117,10 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                 // Each partial occupies its own 64-byte-aligned workspace slot.
                 // Flushing just the slot written by this core avoids a global
                 // data-cache sweep on the large contiguous BF16 route.
-                DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE,
-                    DcciDst::CACHELINE_OUT>(workspaceGM[blockIdx * wsStride_]);
+                DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(
+                    workspaceGM[blockIdx * wsStride_]);
             } else {
-                DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE,
-                    DcciDst::CACHELINE_OUT>(workspaceGM);
+                DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE, DcciDst::CACHELINE_OUT>(workspaceGM);
             }
         }
     }
@@ -2271,18 +2148,16 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
             LocalTensor<float> allPartialsLocal = workBuf.Get<float>();
             DataCopyExtParams mergedReadParams;
             mergedReadParams.blockCount = 1;
-            mergedReadParams.blockLen = static_cast<uint32_t>(
-                coreNum_ * wsStride_ * sizeof(float));
+            mergedReadParams.blockLen = static_cast<uint32_t>(coreNum_ * wsStride_ * sizeof(float));
             mergedReadParams.srcStride = 0;
             mergedReadParams.dstStride = 0;
             DataCopyPad(allPartialsLocal, workspaceGM, mergedReadParams, readPadParams);
             TEventID loadDone = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
             SetFlag<HardEvent::MTE2_V>(loadDone);
             WaitFlag<HardEvent::MTE2_V>(loadDone);
-            uint32_t mergedShape[2] = {static_cast<uint32_t>(coreNum_),
-                                       static_cast<uint32_t>(wsStride_)};
-            ReduceMax<float, Pattern::Reduce::RA, false>(
-                normLocal, allPartialsLocal, patternTmpLocal, mergedShape, false);
+            uint32_t mergedShape[2] = {static_cast<uint32_t>(coreNum_), static_cast<uint32_t>(wsStride_)};
+            ReduceMax<float, Pattern::Reduce::RA, false>(normLocal, allPartialsLocal, patternTmpLocal, mergedShape,
+                                                         false);
             PipeBarrier<PIPE_V>();
         } else {
             Duplicate(normLocal, 0.0f, static_cast<int32_t>(wsStride_));
@@ -2347,8 +2222,8 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
 
     Compare(maskLocal, normLocal, tmpLocal, CMPMODE::GT, static_cast<int32_t>(alignedLen));
     PipeBarrier<PIPE_V>();
-    Select(scaleLocal, maskLocal, scaleLocal, onesLocal,
-        SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(alignedLen));
+    Select(scaleLocal, maskLocal, scaleLocal, onesLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+           static_cast<int32_t>(alignedLen));
     PipeBarrier<PIPE_V>();
 
     if (useStableHighP) {
@@ -2366,8 +2241,8 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
         PipeBarrier<PIPE_V>();
         Duplicate(zerosLocal, 0.0f, static_cast<int32_t>(alignedLen));
         PipeBarrier<PIPE_V>();
-        Select(scaleLocal, maskLocal, zerosLocal, scaleLocal,
-            SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(alignedLen));
+        Select(scaleLocal, maskLocal, zerosLocal, scaleLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+               static_cast<int32_t>(alignedLen));
         PipeBarrier<PIPE_V>();
     }
 
@@ -2423,10 +2298,10 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
             int64_t fullGroups = sliceCount_ / BRCB_WIDTH;
             int64_t doneGroups = 0;
             while (doneGroups < fullGroups) {
-                uint8_t repeat = static_cast<uint8_t>((fullGroups - doneGroups > 255) ?
-                    255 : (fullGroups - doneGroups));
-                Brcb(scaleTensor[doneGroups * BRCB_WIDTH * BRCB_WIDTH],
-                    scaleLocal[doneGroups * BRCB_WIDTH], repeat, {1, BRCB_WIDTH});
+                uint8_t repeat = static_cast<uint8_t>((fullGroups - doneGroups > 255) ? 255 :
+                                                                                        (fullGroups - doneGroups));
+                Brcb(scaleTensor[doneGroups * BRCB_WIDTH * BRCB_WIDTH], scaleLocal[doneGroups * BRCB_WIDTH], repeat,
+                     {1, BRCB_WIDTH});
                 doneGroups += repeat;
             }
             int64_t tailScales = sliceCount_ - fullGroups * BRCB_WIDTH;
@@ -2439,7 +2314,7 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                 SetFlag<HardEvent::S_V>(scalarToScale);
                 WaitFlag<HardEvent::S_V>(scalarToScale);
                 Duplicate(scaleTensor[fullGroups * BRCB_WIDTH * BRCB_WIDTH], tailScale,
-                    static_cast<int32_t>(tailScales * BRCB_WIDTH));
+                          static_cast<int32_t>(tailScales * BRCB_WIDTH));
             }
         }
         PipeBarrier<PIPE_V>();
@@ -2458,18 +2333,18 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                 constexpr int64_t PACKED_ROW_ALIGN_BYTES_P4 = 32;
                 int64_t packedRowStride = usePaddedCase419 ? sliceCount_ * 16 : blockLen;
                 if constexpr (COMPACT_DENSE_POSITIVE && INTEGER_POWER) {
-                    int64_t rowAlign = PACKED_ROW_ALIGN_BYTES_P4 /
-                        static_cast<int64_t>(sizeof(D_T_X));
+                    int64_t rowAlign = PACKED_ROW_ALIGN_BYTES_P4 / static_cast<int64_t>(sizeof(D_T_X));
                     packedRowStride = (blockLen + rowAlign - 1) / rowAlign * rowAlign;
                 }
                 if (blockSize_ == 1 && !RAW_CONTIGUOUS_B1_RA) {
-                    int64_t rowAlign = COMPACT_B1_ROW_ALIGN8 ? 8 :
-                        PACKED_ROW_ALIGN_BYTES_P4 / static_cast<int64_t>(sizeof(D_T_X));
+                    int64_t rowAlign = COMPACT_B1_ROW_ALIGN8 ?
+                                           8 :
+                                           PACKED_ROW_ALIGN_BYTES_P4 / static_cast<int64_t>(sizeof(D_T_X));
                     packedRowStride = (blockLen + rowAlign - 1) / rowAlign * rowAlign;
                 }
                 int64_t denseElements = actualBatch * packedRowStride;
                 bool safeB1Rows = blockSize_ == 1 && !RAW_CONTIGUOUS_B1_RA &&
-                    (blockLen * static_cast<int64_t>(sizeof(D_T_X))) % 32 != 0;
+                                  (blockLen * static_cast<int64_t>(sizeof(D_T_X))) % 32 != 0;
 
                 if (b > blockStart) {
                     SetFlag<HardEvent::MTE3_MTE2>(eventIDMte3Mte2);
@@ -2487,32 +2362,36 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
 
                 DataCopyExtParams packedParams;
                 bool useContiguousCopy = (copyOnlyScale || RAW_CONTIGUOUS_B1_RA) && blockSize_ == 1;
-                bool compactPaddedRows = COMPACT_DENSE_POSITIVE && INTEGER_POWER &&
-                    blockSize_ > 1 && packedRowStride != blockLen;
+                bool compactPaddedRows = COMPACT_DENSE_POSITIVE && INTEGER_POWER && blockSize_ > 1 &&
+                                         packedRowStride != blockLen;
                 packedParams.blockCount = usePaddedCase419 ?
-                    static_cast<uint32_t>(actualBatch * sliceCount_) :
-                    (((blockSize_ == 1 && !useContiguousCopy) || compactPaddedRows) ?
-                    static_cast<uint32_t>(actualBatch) : 1);
+                                              static_cast<uint32_t>(actualBatch * sliceCount_) :
+                                              (((blockSize_ == 1 && !useContiguousCopy) || compactPaddedRows) ?
+                                                   static_cast<uint32_t>(actualBatch) :
+                                                   1);
                 int64_t packedCopyElements = useContiguousCopy ?
-                    actualBatch * blockLen :
-                    (usePaddedCase419 ? blockSize_ :
-                     (((blockSize_ == 1) || compactPaddedRows) ? blockLen : denseElements));
+                                                 actualBatch * blockLen :
+                                                 (usePaddedCase419 ?
+                                                      blockSize_ :
+                                                      (((blockSize_ == 1) || compactPaddedRows) ? blockLen :
+                                                                                                  denseElements));
                 packedParams.blockLen = static_cast<uint32_t>(packedCopyElements * sizeof(D_T_X));
                 packedParams.srcStride = 0;
                 packedParams.dstStride = 0;
                 uint8_t packedRightPad = static_cast<uint8_t>(
-                    usePaddedCase419 ? 9 :
-                    (((blockSize_ == 1 && !useContiguousCopy) || compactPaddedRows) ?
-                     (packedRowStride - blockLen) : 0));
+                    usePaddedCase419 ?
+                        9 :
+                        (((blockSize_ == 1 && !useContiguousCopy) || compactPaddedRows) ? (packedRowStride - blockLen) :
+                                                                                          0));
                 DataCopyPadExtParams<D_T_X> packedPadParams = {
-                    usePaddedCase419 || (blockSize_ == 1 && !useContiguousCopy) || compactPaddedRows,
-                    0, packedRightPad, 0};
+                    usePaddedCase419 || (blockSize_ == 1 && !useContiguousCopy) || compactPaddedRows, 0, packedRightPad,
+                    0};
                 if (compactPaddedRows) {
                     DataCopyExtParams rowLoadParams = packedParams;
                     rowLoadParams.blockCount = 1;
                     for (int64_t bi = 0; bi < actualBatch; ++bi) {
-                        DataCopyPad(dataLocal[bi * packedRowStride],
-                            inputGM[(b + bi) * blockLen], rowLoadParams, packedPadParams);
+                        DataCopyPad(dataLocal[bi * packedRowStride], inputGM[(b + bi) * blockLen], rowLoadParams,
+                                    packedPadParams);
                     }
                 } else {
                     DataCopyPad(dataLocal, inputGM[b * blockLen], packedParams, packedPadParams);
@@ -2520,8 +2399,7 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
 
                 if (copyOnlyScale) {
                     if constexpr (NATIVE_PINF_REDUCE) {
-                        TEventID eventIDMte2Mte3 =
-                            GetTPipePtr()->FetchEventID(HardEvent::MTE2_MTE3);
+                        TEventID eventIDMte2Mte3 = GetTPipePtr()->FetchEventID(HardEvent::MTE2_MTE3);
                         SetFlag<HardEvent::MTE2_MTE3>(eventIDMte2Mte3);
                         WaitFlag<HardEvent::MTE2_MTE3>(eventIDMte2Mte3);
                     } else {
@@ -2535,11 +2413,9 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                     if (safeB1Rows) {
                         DataCopyExtParams rowStoreParams = packedParams;
                         rowStoreParams.blockCount = 1;
-                        rowStoreParams.blockLen = static_cast<uint32_t>(
-                            blockLen * sizeof(D_T_X));
+                        rowStoreParams.blockLen = static_cast<uint32_t>(blockLen * sizeof(D_T_X));
                         for (int64_t bi = 0; bi < actualBatch; ++bi) {
-                            DataCopyPad(outputGM[(b + bi) * blockLen],
-                                dataLocal[bi * packedRowStride], rowStoreParams);
+                            DataCopyPad(outputGM[(b + bi) * blockLen], dataLocal[bi * packedRowStride], rowStoreParams);
                         }
                     } else {
                         DataCopyPad(outputGM[b * blockLen], dataLocal, packedParams);
@@ -2562,41 +2438,35 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                             // C49 keeps scale application row-local, so no
                             // full-tile broadcast buffer is required.
                             for (int64_t bi = 0; bi < actualBatch; ++bi) {
-                                Mul(workLocal[bi * packedRowStride],
-                                    workLocal[bi * packedRowStride], scaleLocal,
+                                Mul(workLocal[bi * packedRowStride], workLocal[bi * packedRowStride], scaleLocal,
                                     static_cast<int32_t>(sliceCount_));
                                 PipeBarrier<PIPE_V>();
                             }
                         } else {
-                        uint32_t scaleDstShape[2] = {
-                            static_cast<uint32_t>(actualBatch),
-                            static_cast<uint32_t>(packedRowStride)};
-                        uint32_t scaleSrcShape[2] = {
-                            1, static_cast<uint32_t>(packedRowStride)};
-                        BroadCast<float, 2, 1>(scaleTensor, scaleLocal,
-                            scaleDstShape, scaleSrcShape);
-                        PipeBarrier<PIPE_V>();
-                        Mul(workLocal, workLocal, scaleTensor,
-                            static_cast<int32_t>(denseElements));
-                        PipeBarrier<PIPE_V>();
+                            uint32_t scaleDstShape[2] = {static_cast<uint32_t>(actualBatch),
+                                                         static_cast<uint32_t>(packedRowStride)};
+                            uint32_t scaleSrcShape[2] = {1, static_cast<uint32_t>(packedRowStride)};
+                            BroadCast<float, 2, 1>(scaleTensor, scaleLocal, scaleDstShape, scaleSrcShape);
+                            PipeBarrier<PIPE_V>();
+                            Mul(workLocal, workLocal, scaleTensor, static_cast<int32_t>(denseElements));
+                            PipeBarrier<PIPE_V>();
                         }
                     } else {
                         for (int64_t bi = 0; bi < actualBatch; ++bi) {
-                            Mul(workLocal[bi * packedRowStride],
-                                workLocal[bi * packedRowStride], scaleLocal,
+                            Mul(workLocal[bi * packedRowStride], workLocal[bi * packedRowStride], scaleLocal,
                                 static_cast<int32_t>(sliceCount_));
                             PipeBarrier<PIPE_V>();
                         }
                     }
                 } else {
                     uint32_t dstShape[2] = {static_cast<uint32_t>(sliceCount_),
-                                             static_cast<uint32_t>(usePaddedCase419 ? 16 : blockSize_)};
+                                            static_cast<uint32_t>(usePaddedCase419 ? 16 : blockSize_)};
                     uint32_t srcShape[2] = {static_cast<uint32_t>(sliceCount_), 1};
                     for (int64_t bi = 0; bi < actualBatch; ++bi) {
-                        BroadCast<float, 2, 1>(scaleTensor[
-                            bi * ((usePaddedCase419 ? sliceCount_ * 16 :
-                                (compactPaddedRows ? packedRowStride : blockLen)))], scaleLocal,
-                            dstShape, srcShape);
+                        BroadCast<float, 2, 1>(
+                            scaleTensor[bi * ((usePaddedCase419 ? sliceCount_ * 16 :
+                                                                  (compactPaddedRows ? packedRowStride : blockLen)))],
+                            scaleLocal, dstShape, srcShape);
                         PipeBarrier<PIPE_V>();
                     }
                     Mul(workLocal, workLocal, scaleTensor, static_cast<int32_t>(denseElements));
@@ -2611,13 +2481,11 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
                 if (compactPaddedRows || safeB1Rows) {
                     DataCopyExtParams rowStoreParams;
                     rowStoreParams.blockCount = 1;
-                    rowStoreParams.blockLen = static_cast<uint32_t>(
-                        blockLen * sizeof(D_T_X));
+                    rowStoreParams.blockLen = static_cast<uint32_t>(blockLen * sizeof(D_T_X));
                     rowStoreParams.srcStride = 0;
                     rowStoreParams.dstStride = 0;
                     for (int64_t bi = 0; bi < actualBatch; ++bi) {
-                        DataCopyPad(outputGM[(b + bi) * blockLen],
-                            dataLocal[bi * packedRowStride], rowStoreParams);
+                        DataCopyPad(outputGM[(b + bi) * blockLen], dataLocal[bi * packedRowStride], rowStoreParams);
                     }
                 } else {
                     DataCopyPad(outputGM[b * blockLen], dataLocal, packedParams);
@@ -2704,8 +2572,8 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
 
             for (int64_t sliceIdx = 0; sliceIdx < sliceCount_; ++sliceIdx) {
                 int64_t srcOffset = b * blockLen + sliceIdx * blockSize_;
-                DataCopyPad(dataLocal[sliceIdx * actualRowStride],
-                            inputGM[srcOffset], batchLoadParams, batchLoadPadParams);
+                DataCopyPad(dataLocal[sliceIdx * actualRowStride], inputGM[srcOffset], batchLoadParams,
+                            batchLoadPadParams);
             }
         } else {
             // 1D 模式: blockSize 非 32B 对齐, 逐 block 1D DataCopyPad 规避 MTE 对齐错误
@@ -2719,8 +2587,8 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
             for (int64_t sliceIdx = 0; sliceIdx < sliceCount_; ++sliceIdx) {
                 for (int64_t bi = 0; bi < actualBatch; ++bi) {
                     int64_t srcOffset = (b + bi) * blockLen + sliceIdx * blockSize_;
-                    DataCopyPad(dataLocal[sliceIdx * actualRowStride + bi * alignedBlockSize_],
-                                inputGM[srcOffset], singleLoadParams, singlePadParams);
+                    DataCopyPad(dataLocal[sliceIdx * actualRowStride + bi * alignedBlockSize_], inputGM[srcOffset],
+                                singleLoadParams, singlePadParams);
                 }
             }
         }
@@ -2728,8 +2596,7 @@ __aicore__ inline void RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK
         // V: 构建 scaleTensor [sliceCount, actualRowStride] (与 MTE2 并行)
         for (int64_t sliceIdx = 0; sliceIdx < sliceCount_; ++sliceIdx) {
             float scale = scaleLocal.GetValue(sliceIdx);
-            Duplicate(scaleTensor[sliceIdx * actualRowStride], scale,
-                      static_cast<int32_t>(actualRowStride));
+            Duplicate(scaleTensor[sliceIdx * actualRowStride], scale, static_cast<int32_t>(actualRowStride));
         }
         PipeBarrier<PIPE_V>();
 

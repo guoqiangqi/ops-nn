@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not this compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
@@ -64,10 +64,7 @@ using namespace AscendC;
 constexpr int64_t FP32_ALIGN = 8;
 
 // 将 chunkLen 向上对齐到 FP32_ALIGN
-__aicore__ inline int64_t AlignUpFp32(int64_t count)
-{
-    return (count + FP32_ALIGN - 1) / FP32_ALIGN * FP32_ALIGN;
-}
+__aicore__ inline int64_t AlignUpFp32(int64_t count) { return (count + FP32_ALIGN - 1) / FP32_ALIGN * FP32_ALIGN; }
 
 // 从 GM 加载 chunk 到 dataBuf，并 Cast 到 FP32 workBuf
 // dataBuf: 输入 dtype 的 LocalTensor
@@ -77,12 +74,8 @@ __aicore__ inline int64_t AlignUpFp32(int64_t count)
 // 【数据流】GM --(MTE2: DataCopyPad)--> dataBuf(原始dtype) --(V: Cast/DataCopy)--> workBuf(FP32)
 // 本函数在范数计算阶段和应用缩放阶段都会被循环调用，每次处理一个 chunk（连续段）。
 template <typename D_T_X>
-__aicore__ inline int64_t LoadChunkAndCastToFP32(
-    LocalTensor<float>& workBuf,
-    LocalTensor<D_T_X>& dataBuf,
-    GlobalTensor<D_T_X>& inputGM,
-    int64_t gmOffset,
-    int64_t chunkLen)
+__aicore__ inline int64_t LoadChunkAndCastToFP32(LocalTensor<float>& workBuf, LocalTensor<D_T_X>& dataBuf,
+                                                 GlobalTensor<D_T_X>& inputGM, int64_t gmOffset, int64_t chunkLen)
 {
     // V→MTE2 同步（确保上一次 V 读 dataBuf 完成，防止循环间数据覆盖）
     // 为什么需要：本函数在循环中被反复调用，上一轮 V 流水线可能还在读 dataBuf，
@@ -151,10 +144,7 @@ __aicore__ inline float ComputeScale(float norm, float maxNorm, float eps)
 // 非 FP32 dtype 使用 Cast + CAST_RINT 舍入模式：CAST_RINT = 四舍五入到最近偶数(round to nearest even)，
 // 这是 FP32→低精度(如FP16/BF16)时最精确的舍入方式，能最小化精度损失。
 template <typename D_T_X>
-__aicore__ inline void CastBackToDtype(
-    LocalTensor<D_T_X>& dataBuf,
-    LocalTensor<float>& workBuf,
-    int64_t alignedLen)
+__aicore__ inline void CastBackToDtype(LocalTensor<D_T_X>& dataBuf, LocalTensor<float>& workBuf, int64_t alignedLen)
 {
     // FP32→FP32 时 Cast 会被编译器优化掉，需用 DataCopy
     if constexpr (sizeof(D_T_X) == sizeof(float)) {
@@ -177,15 +167,10 @@ __aicore__ inline void CastBackToDtype(
 //   内层 while 循环将 blockSize 大小的连续段切分为多个 tileLength 大小的 chunk 逐个处理，
 //   因为 UB 容量有限，无法一次装下整个连续段。chunkStart 记录当前 chunk 在段内的偏移。
 template <typename D_T_X>
-__aicore__ inline void ScaleAndStoreSlice(
-    LocalTensor<float>& workBuf,
-    LocalTensor<D_T_X>& dataBuf,
-    GlobalTensor<D_T_X>& inputGM,
-    GlobalTensor<D_T_X>& outputGM,
-    int64_t sliceIdx,
-    int64_t blockSize, int64_t numBlocks, int64_t sliceCount,
-    int64_t tileLength,
-    float scale)
+__aicore__ inline void ScaleAndStoreSlice(LocalTensor<float>& workBuf, LocalTensor<D_T_X>& dataBuf,
+                                          GlobalTensor<D_T_X>& inputGM, GlobalTensor<D_T_X>& outputGM, int64_t sliceIdx,
+                                          int64_t blockSize, int64_t numBlocks, int64_t sliceCount, int64_t tileLength,
+                                          float scale)
 {
     for (int64_t b = 0; b < numBlocks; ++b) {
         int64_t gmOffset = b * sliceCount * blockSize + sliceIdx * blockSize;
@@ -195,8 +180,7 @@ __aicore__ inline void ScaleAndStoreSlice(
             int64_t chunkLen = (remaining > tileLength) ? tileLength : remaining;
 
             // 加载输入并 Cast 到 FP32
-            int64_t alignedLen = LoadChunkAndCastToFP32(workBuf, dataBuf, inputGM,
-                gmOffset + chunkStart, chunkLen);
+            int64_t alignedLen = LoadChunkAndCastToFP32(workBuf, dataBuf, inputGM, gmOffset + chunkStart, chunkLen);
 
             // 乘以 scale
             Muls(workBuf, workBuf, scale, static_cast<int32_t>(alignedLen));
@@ -240,12 +224,8 @@ __aicore__ inline void ScaleAndStoreSlice(
 //   所以子张量每个元素乘以 0 后全部变为 0。此时无需计算范数，直接填零即可。
 // 数据流：Duplicate(在UB中填零) --(MTE3: DataCopyPad)--> GM(outputGM)
 template <typename D_T_X>
-__aicore__ inline void StoreZerosSlice(
-    LocalTensor<D_T_X>& dataBuf,
-    GlobalTensor<D_T_X>& outputGM,
-    int64_t sliceIdx,
-    int64_t blockSize, int64_t numBlocks, int64_t sliceCount,
-    int64_t tileLength)
+__aicore__ inline void StoreZerosSlice(LocalTensor<D_T_X>& dataBuf, GlobalTensor<D_T_X>& outputGM, int64_t sliceIdx,
+                                       int64_t blockSize, int64_t numBlocks, int64_t sliceCount, int64_t tileLength)
 {
     for (int64_t b = 0; b < numBlocks; ++b) {
         int64_t gmOffset = b * sliceCount * blockSize + sliceIdx * blockSize;

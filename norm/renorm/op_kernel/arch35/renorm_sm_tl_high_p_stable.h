@@ -1,3 +1,13 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 #ifndef _RENORM_SM_TL_HIGH_P_STABLE_H_
 #define _RENORM_SM_TL_HIGH_P_STABLE_H_
 
@@ -14,8 +24,8 @@ constexpr int64_t ATOMIC_ALIGN = 16;
 template <typename D_T_X>
 class RenormSmTlHighPStable {
 public:
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
-        const RenormTilingData* tilingData, TPipe* pipeIn);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const RenormTilingData* tilingData,
+                                TPipe* pipeIn);
     __aicore__ inline void Process();
 
 private:
@@ -25,12 +35,10 @@ private:
         return (length + align - 1) / align * align;
     }
 
-    __aicore__ inline void LoadToFloat(LocalTensor<float> workLocal,
-        LocalTensor<D_T_X> dataLocal, int64_t gmOffset,
-        int64_t currentTile, int64_t alignedLen);
-    __aicore__ inline void StoreFromFloat(LocalTensor<float> workLocal,
-        LocalTensor<D_T_X> dataLocal, int64_t gmOffset,
-        int64_t currentTile, int64_t alignedLen);
+    __aicore__ inline void LoadToFloat(LocalTensor<float> workLocal, LocalTensor<D_T_X> dataLocal, int64_t gmOffset,
+                                       int64_t currentTile, int64_t alignedLen);
+    __aicore__ inline void StoreFromFloat(LocalTensor<float> workLocal, LocalTensor<D_T_X> dataLocal, int64_t gmOffset,
+                                          int64_t currentTile, int64_t alignedLen);
 
     TPipe* pipe_ = nullptr;
     TBuf<QuePosition::VECCALC> dataBuf_;
@@ -66,9 +74,8 @@ private:
 };
 
 template <typename D_T_X>
-__aicore__ inline void RenormSmTlHighPStable<D_T_X>::Init(
-    GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
-    const RenormTilingData* tilingData, TPipe* pipeIn)
+__aicore__ inline void RenormSmTlHighPStable<D_T_X>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
+                                                          const RenormTilingData* tilingData, TPipe* pipeIn)
 {
     pipe_ = pipeIn;
     totalElements_ = tilingData->totalElements;
@@ -80,8 +87,7 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::Init(
     maxNorm_ = tilingData->maxNorm;
     eps_ = tilingData->eps;
 
-    if (totalElements_ == 0 || sliceCount_ == 0 || numBlocks_ == 0 ||
-        sliceTileLength_ == 0 || blocksPerCore_ == 0) {
+    if (totalElements_ == 0 || sliceCount_ == 0 || numBlocks_ == 0 || sliceTileLength_ == 0 || blocksPerCore_ == 0) {
         return;
     }
 
@@ -90,8 +96,7 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::Init(
     SetSysWorkspace(workspace);
     GM_ADDR userWorkspace = GetUserWorkspace(workspace);
     if (userWorkspace != nullptr) {
-        workspaceGM_.SetGlobalBuffer((__gm__ float*)userWorkspace,
-            tilingData->workspaceSize / sizeof(float));
+        workspaceGM_.SetGlobalBuffer((__gm__ float*)userWorkspace, tilingData->workspaceSize / sizeof(float));
     }
 
     blockIdx_ = GetBlockIdx();
@@ -100,14 +105,11 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::Init(
     if (blockEnd_ > numBlocks_) {
         blockEnd_ = numBlocks_;
     }
-    wsStride_ = (sliceCount_ + ATOMIC_ALIGN - 1) /
-        ATOMIC_ALIGN * ATOMIC_ALIGN;
+    wsStride_ = (sliceCount_ + ATOMIC_ALIGN - 1) / ATOMIC_ALIGN * ATOMIC_ALIGN;
 
-    int64_t actualTile = sliceTileLength_ < sliceCount_ ?
-        sliceTileLength_ : sliceCount_;
+    int64_t actualTile = sliceTileLength_ < sliceCount_ ? sliceTileLength_ : sliceCount_;
     int64_t alignedTile = AlignData(actualTile);
-    int64_t atomicTile = (actualTile + ATOMIC_ALIGN - 1) /
-        ATOMIC_ALIGN * ATOMIC_ALIGN;
+    int64_t atomicTile = (actualTile + ATOMIC_ALIGN - 1) / ATOMIC_ALIGN * ATOMIC_ALIGN;
     pipe_->InitBuffer(dataBuf_, alignedTile * sizeof(D_T_X));
     pipe_->InitBuffer(workBuf_, alignedTile * sizeof(float));
     pipe_->InitBuffer(powerBuf_, alignedTile * sizeof(float));
@@ -120,17 +122,16 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::Init(
 }
 
 template <typename D_T_X>
-__aicore__ inline void RenormSmTlHighPStable<D_T_X>::LoadToFloat(
-    LocalTensor<float> workLocal, LocalTensor<D_T_X> dataLocal,
-    int64_t gmOffset, int64_t currentTile, int64_t alignedLen)
+__aicore__ inline void RenormSmTlHighPStable<D_T_X>::LoadToFloat(LocalTensor<float> workLocal,
+                                                                 LocalTensor<D_T_X> dataLocal, int64_t gmOffset,
+                                                                 int64_t currentTile, int64_t alignedLen)
 {
     DataCopyExtParams copyParams;
     copyParams.blockCount = 1;
     copyParams.blockLen = static_cast<uint32_t>(currentTile * sizeof(D_T_X));
     copyParams.srcStride = 0;
     copyParams.dstStride = 0;
-    DataCopyPadExtParams<D_T_X> padParams = {
-        true, 0, static_cast<uint8_t>(alignedLen - currentTile), 0};
+    DataCopyPadExtParams<D_T_X> padParams = {true, 0, static_cast<uint8_t>(alignedLen - currentTile), 0};
     DataCopyPad(dataLocal, inputGM_[gmOffset], copyParams, padParams);
     TEventID loadDone = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
     SetFlag<HardEvent::MTE2_V>(loadDone);
@@ -138,22 +139,20 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::LoadToFloat(
     if constexpr (sizeof(D_T_X) == sizeof(float)) {
         DataCopy(workLocal, dataLocal, static_cast<int32_t>(alignedLen));
     } else {
-        Cast(workLocal, dataLocal, RoundMode::CAST_NONE,
-            static_cast<int32_t>(alignedLen));
+        Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(alignedLen));
     }
     PipeBarrier<PIPE_V>();
 }
 
 template <typename D_T_X>
-__aicore__ inline void RenormSmTlHighPStable<D_T_X>::StoreFromFloat(
-    LocalTensor<float> workLocal, LocalTensor<D_T_X> dataLocal,
-    int64_t gmOffset, int64_t currentTile, int64_t alignedLen)
+__aicore__ inline void RenormSmTlHighPStable<D_T_X>::StoreFromFloat(LocalTensor<float> workLocal,
+                                                                    LocalTensor<D_T_X> dataLocal, int64_t gmOffset,
+                                                                    int64_t currentTile, int64_t alignedLen)
 {
     if constexpr (sizeof(D_T_X) == sizeof(float)) {
         DataCopy(dataLocal, workLocal, static_cast<int32_t>(alignedLen));
     } else {
-        Cast(dataLocal, workLocal, RoundMode::CAST_RINT,
-            static_cast<int32_t>(alignedLen));
+        Cast(dataLocal, workLocal, RoundMode::CAST_RINT, static_cast<int32_t>(alignedLen));
     }
     TEventID storeReady = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
     SetFlag<HardEvent::V_MTE3>(storeReady);
@@ -182,8 +181,7 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::ProcessDirectP23Stable()
     LocalTensor<float> onesLocal = onesBuf_.Get<float>();
     LocalTensor<uint8_t> maskLocal = maskBuf_.Get<uint8_t>();
 
-    const int64_t tileLen = sliceTileLength_ < sliceCount_ ?
-        sliceTileLength_ : sliceCount_;
+    const int64_t tileLen = sliceTileLength_ < sliceCount_ ? sliceTileLength_ : sliceCount_;
     const int64_t alignedTile = AlignData(tileLen);
     Duplicate(onesLocal, 1.0f, static_cast<int32_t>(alignedTile));
     PipeBarrier<PIPE_V>();
@@ -195,17 +193,14 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::ProcessDirectP23Stable()
     // vector log/exp reconstruction rounds a finite sum at the boundary.
     constexpr float LOG_FLOAT_MAX = 88.722835f;
     for (int64_t tile = 0; tile < sliceCount_; tile += sliceTileLength_) {
-        int64_t currentTile = sliceTileLength_ < sliceCount_ - tile ?
-            sliceTileLength_ : sliceCount_ - tile;
+        int64_t currentTile = sliceTileLength_ < sliceCount_ - tile ? sliceTileLength_ : sliceCount_ - tile;
         int64_t alignedLen = AlignData(currentTile);
-        int64_t atomicLen = (currentTile + ATOMIC_ALIGN - 1) /
-            ATOMIC_ALIGN * ATOMIC_ALIGN;
+        int64_t atomicLen = (currentTile + ATOMIC_ALIGN - 1) / ATOMIC_ALIGN * ATOMIC_ALIGN;
 
         Duplicate(maxLocal, 0.0f, static_cast<int32_t>(atomicLen));
         PipeBarrier<PIPE_V>();
         for (int64_t block = blockStart_; block < blockEnd_; ++block) {
-            LoadToFloat(workLocal, dataLocal, block * sliceCount_ + tile,
-                currentTile, alignedLen);
+            LoadToFloat(workLocal, dataLocal, block * sliceCount_ + tile, currentTile, alignedLen);
             Abs(workLocal, workLocal, static_cast<int32_t>(alignedLen));
             Max(maxLocal, maxLocal, workLocal, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
@@ -218,8 +213,7 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::ProcessDirectP23Stable()
         Duplicate(sumLocal, 0.0f, static_cast<int32_t>(atomicLen));
         PipeBarrier<PIPE_V>();
         for (int64_t block = blockStart_; block < blockEnd_; ++block) {
-            LoadToFloat(workLocal, dataLocal, block * sliceCount_ + tile,
-                currentTile, alignedLen);
+            LoadToFloat(workLocal, dataLocal, block * sliceCount_ + tile, currentTile, alignedLen);
             Abs(workLocal, workLocal, static_cast<int32_t>(alignedLen));
             Mul(workLocal, workLocal, auxLocal, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
@@ -265,32 +259,28 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::ProcessDirectP23Stable()
 
         Duplicate(powerLocal, maxNorm_, static_cast<int32_t>(alignedLen));
         PipeBarrier<PIPE_V>();
-        Compare(maskLocal, sumLocal, powerLocal, CMPMODE::GT,
-            static_cast<int32_t>(alignedLen));
+        Compare(maskLocal, sumLocal, powerLocal, CMPMODE::GT, static_cast<int32_t>(alignedLen));
         PipeBarrier<PIPE_V>();
-        Select(scaleLocal, maskLocal, scaleLocal, onesLocal,
-            SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(alignedLen));
+        Select(scaleLocal, maskLocal, scaleLocal, onesLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+               static_cast<int32_t>(alignedLen));
         PipeBarrier<PIPE_V>();
 
         Duplicate(powerLocal, LOG_FLOAT_MAX, static_cast<int32_t>(alignedLen));
         PipeBarrier<PIPE_V>();
-        Compare(maskLocal, auxLocal, powerLocal, CMPMODE::GT,
-            static_cast<int32_t>(alignedLen));
+        Compare(maskLocal, auxLocal, powerLocal, CMPMODE::GT, static_cast<int32_t>(alignedLen));
         PipeBarrier<PIPE_V>();
         Duplicate(powerLocal, 0.0f, static_cast<int32_t>(alignedLen));
         PipeBarrier<PIPE_V>();
-        Select(scaleLocal, maskLocal, powerLocal, scaleLocal,
-            SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(alignedLen));
+        Select(scaleLocal, maskLocal, powerLocal, scaleLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+               static_cast<int32_t>(alignedLen));
         PipeBarrier<PIPE_V>();
 
         for (int64_t block = blockStart_; block < blockEnd_; ++block) {
             int64_t gmOffset = block * sliceCount_ + tile;
             LoadToFloat(workLocal, dataLocal, gmOffset, currentTile, alignedLen);
-            Mul(workLocal, workLocal, scaleLocal,
-                static_cast<int32_t>(alignedLen));
+            Mul(workLocal, workLocal, scaleLocal, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
-            StoreFromFloat(workLocal, dataLocal, gmOffset,
-                currentTile, alignedLen);
+            StoreFromFloat(workLocal, dataLocal, gmOffset, currentTile, alignedLen);
         }
     }
 }
@@ -308,8 +298,7 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::ProcessDirectP23()
     LocalTensor<float> onesLocal = onesBuf_.Get<float>();
     LocalTensor<uint8_t> maskLocal = maskBuf_.Get<uint8_t>();
 
-    const int64_t tileLen = sliceTileLength_ < sliceCount_ ?
-        sliceTileLength_ : sliceCount_;
+    const int64_t tileLen = sliceTileLength_ < sliceCount_ ? sliceTileLength_ : sliceCount_;
     const int64_t alignedTile = AlignData(tileLen);
     Duplicate(onesLocal, 1.0f, static_cast<int32_t>(alignedTile));
     PipeBarrier<PIPE_V>();
@@ -319,16 +308,13 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::ProcessDirectP23()
     // The direct FP32 sum intentionally preserves +inf on overflow, matching
     // torch.renorm's reference behavior for this high-p input.
     for (int64_t tile = 0; tile < sliceCount_; tile += sliceTileLength_) {
-        int64_t currentTile = sliceTileLength_ < sliceCount_ - tile ?
-            sliceTileLength_ : sliceCount_ - tile;
+        int64_t currentTile = sliceTileLength_ < sliceCount_ - tile ? sliceTileLength_ : sliceCount_ - tile;
         int64_t alignedLen = AlignData(currentTile);
-        int64_t atomicLen = (currentTile + ATOMIC_ALIGN - 1) /
-            ATOMIC_ALIGN * ATOMIC_ALIGN;
+        int64_t atomicLen = (currentTile + ATOMIC_ALIGN - 1) / ATOMIC_ALIGN * ATOMIC_ALIGN;
         Duplicate(partialLocal, 0.0f, static_cast<int32_t>(atomicLen));
         PipeBarrier<PIPE_V>();
         for (int64_t block = blockStart_; block < blockEnd_; ++block) {
-            LoadToFloat(workLocal, dataLocal, block * sliceCount_ + tile,
-                currentTile, alignedLen);
+            LoadToFloat(workLocal, dataLocal, block * sliceCount_ + tile, currentTile, alignedLen);
             Abs(workLocal, workLocal, static_cast<int32_t>(alignedLen));
             // Evaluate |x|^23 through the hardware Log/Exp path.  Unlike a
             // long in-place multiply chain this keeps finite FP32 powers
@@ -342,8 +328,7 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::ProcessDirectP23()
             PipeBarrier<PIPE_V>();
             Exp(workLocal, workLocal, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
-            Add(partialLocal, partialLocal, workLocal,
-                static_cast<int32_t>(alignedLen));
+            Add(partialLocal, partialLocal, workLocal, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
         }
 
@@ -351,8 +336,7 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::ProcessDirectP23()
         PipeBarrier<PIPE_V>();
         Log(partialLocal, partialLocal, static_cast<int32_t>(alignedLen));
         PipeBarrier<PIPE_V>();
-        Muls(partialLocal, partialLocal, 1.0f / p_,
-            static_cast<int32_t>(alignedLen));
+        Muls(partialLocal, partialLocal, 1.0f / p_, static_cast<int32_t>(alignedLen));
         PipeBarrier<PIPE_V>();
         Exp(partialLocal, partialLocal, static_cast<int32_t>(alignedLen));
         PipeBarrier<PIPE_V>();
@@ -364,21 +348,18 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::ProcessDirectP23()
         PipeBarrier<PIPE_V>();
         Duplicate(maxNormLocal, maxNorm_, static_cast<int32_t>(alignedLen));
         PipeBarrier<PIPE_V>();
-        Compare(maskLocal, partialLocal, maxNormLocal, CMPMODE::GT,
-            static_cast<int32_t>(alignedLen));
+        Compare(maskLocal, partialLocal, maxNormLocal, CMPMODE::GT, static_cast<int32_t>(alignedLen));
         PipeBarrier<PIPE_V>();
-        Select(scaleLocal, maskLocal, scaleLocal, onesLocal,
-            SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(alignedLen));
+        Select(scaleLocal, maskLocal, scaleLocal, onesLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+               static_cast<int32_t>(alignedLen));
         PipeBarrier<PIPE_V>();
 
         for (int64_t block = blockStart_; block < blockEnd_; ++block) {
             int64_t gmOffset = block * sliceCount_ + tile;
             LoadToFloat(workLocal, dataLocal, gmOffset, currentTile, alignedLen);
-            Mul(workLocal, workLocal, scaleLocal,
-                static_cast<int32_t>(alignedLen));
+            Mul(workLocal, workLocal, scaleLocal, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
-            StoreFromFloat(workLocal, dataLocal, gmOffset,
-                currentTile, alignedLen);
+            StoreFromFloat(workLocal, dataLocal, gmOffset, currentTile, alignedLen);
         }
     }
 }
@@ -397,8 +378,7 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::ProcessDirectP23Legacy()
     LocalTensor<float> onesLocal = onesBuf_.Get<float>();
     LocalTensor<uint8_t> maskLocal = maskBuf_.Get<uint8_t>();
 
-    const int64_t tileLen = sliceTileLength_ < sliceCount_ ?
-        sliceTileLength_ : sliceCount_;
+    const int64_t tileLen = sliceTileLength_ < sliceCount_ ? sliceTileLength_ : sliceCount_;
     const int64_t coreCount = GetBlockNum();
     const int64_t privateSumOffset = 0;
     const int64_t mergedSumOffset = coreCount * wsStride_;
@@ -410,48 +390,42 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::ProcessDirectP23Legacy()
     // Pass 1: match the reference's direct FP32 |x|^23 accumulation. Values
     // above the FP32 range intentionally become +inf and later produce scale 0.
     for (int64_t tile = 0; tile < sliceCount_; tile += sliceTileLength_) {
-        int64_t currentTile = sliceTileLength_ < sliceCount_ - tile ?
-            sliceTileLength_ : sliceCount_ - tile;
+        int64_t currentTile = sliceTileLength_ < sliceCount_ - tile ? sliceTileLength_ : sliceCount_ - tile;
         int64_t alignedLen = AlignData(currentTile);
-        int64_t atomicLen = (currentTile + ATOMIC_ALIGN - 1) /
-            ATOMIC_ALIGN * ATOMIC_ALIGN;
+        int64_t atomicLen = (currentTile + ATOMIC_ALIGN - 1) / ATOMIC_ALIGN * ATOMIC_ALIGN;
         Duplicate(partialLocal, 0.0f, static_cast<int32_t>(atomicLen));
         PipeBarrier<PIPE_V>();
         for (int64_t block = blockStart_; block < blockEnd_; ++block) {
-            LoadToFloat(workLocal, dataLocal, block * sliceCount_ + tile,
-                currentTile, alignedLen);
+            LoadToFloat(workLocal, dataLocal, block * sliceCount_ + tile, currentTile, alignedLen);
             Abs(workLocal, workLocal, static_cast<int32_t>(alignedLen));
             Duplicate(powerLocal, 1.0f, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
             int32_t exponent = 23;
             while (exponent > 0) {
                 if ((exponent & 1) != 0) {
-                    Mul(powerLocal, powerLocal, workLocal,
-                        static_cast<int32_t>(alignedLen));
+                    Mul(powerLocal, powerLocal, workLocal, static_cast<int32_t>(alignedLen));
                     PipeBarrier<PIPE_V>();
                 }
                 exponent >>= 1;
                 if (exponent > 0) {
-                    Mul(workLocal, workLocal, workLocal,
-                        static_cast<int32_t>(alignedLen));
+                    Mul(workLocal, workLocal, workLocal, static_cast<int32_t>(alignedLen));
                     PipeBarrier<PIPE_V>();
                 }
             }
-            Add(partialLocal, partialLocal, powerLocal,
-                static_cast<int32_t>(alignedLen));
+            Add(partialLocal, partialLocal, powerLocal, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
         }
         TEventID ready = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
         SetFlag<HardEvent::V_MTE3>(ready);
         WaitFlag<HardEvent::V_MTE3>(ready);
-        DataCopy(workspaceGM_[privateSumOffset + blockIdx_ * wsStride_ + tile],
-            partialLocal, static_cast<int32_t>(atomicLen));
+        DataCopy(workspaceGM_[privateSumOffset + blockIdx_ * wsStride_ + tile], partialLocal,
+                 static_cast<int32_t>(atomicLen));
         TEventID done = GetTPipePtr()->FetchEventID(HardEvent::MTE3_V);
         SetFlag<HardEvent::MTE3_V>(done);
         WaitFlag<HardEvent::MTE3_V>(done);
     }
-    DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE,
-        DcciDst::CACHELINE_OUT>(workspaceGM_[blockIdx_ * wsStride_]);
+    DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE, DcciDst::CACHELINE_OUT>(
+        workspaceGM_[blockIdx_ * wsStride_]);
     PipeBarrier<PIPE_ALL>();
     SyncAll();
     PipeBarrier<PIPE_ALL>();
@@ -460,34 +434,29 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::ProcessDirectP23Legacy()
     // the full barrier, so no AtomicAdd visibility is required here.
     if (blockIdx_ == 0) {
         for (int64_t tile = 0; tile < sliceCount_; tile += sliceTileLength_) {
-            int64_t currentTile = sliceTileLength_ < sliceCount_ - tile ?
-                sliceTileLength_ : sliceCount_ - tile;
+            int64_t currentTile = sliceTileLength_ < sliceCount_ - tile ? sliceTileLength_ : sliceCount_ - tile;
             int64_t alignedLen = AlignData(currentTile);
-            int64_t atomicLen = (currentTile + ATOMIC_ALIGN - 1) /
-                ATOMIC_ALIGN * ATOMIC_ALIGN;
+            int64_t atomicLen = (currentTile + ATOMIC_ALIGN - 1) / ATOMIC_ALIGN * ATOMIC_ALIGN;
             Duplicate(mergedLocal, 0.0f, static_cast<int32_t>(atomicLen));
             PipeBarrier<PIPE_V>();
             for (int64_t core = 0; core < coreCount; ++core) {
-                DataCopy(auxLocal, workspaceGM_[core * wsStride_ + tile],
-                    static_cast<int32_t>(atomicLen));
+                DataCopy(auxLocal, workspaceGM_[core * wsStride_ + tile], static_cast<int32_t>(atomicLen));
                 TEventID loaded = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
                 SetFlag<HardEvent::MTE2_V>(loaded);
                 WaitFlag<HardEvent::MTE2_V>(loaded);
-                Add(mergedLocal, mergedLocal, auxLocal,
-                    static_cast<int32_t>(alignedLen));
+                Add(mergedLocal, mergedLocal, auxLocal, static_cast<int32_t>(alignedLen));
                 PipeBarrier<PIPE_V>();
             }
             TEventID ready = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
             SetFlag<HardEvent::V_MTE3>(ready);
             WaitFlag<HardEvent::V_MTE3>(ready);
-            DataCopy(workspaceGM_[mergedSumOffset + tile], mergedLocal,
-                static_cast<int32_t>(atomicLen));
+            DataCopy(workspaceGM_[mergedSumOffset + tile], mergedLocal, static_cast<int32_t>(atomicLen));
             TEventID done = GetTPipePtr()->FetchEventID(HardEvent::MTE3_V);
             SetFlag<HardEvent::MTE3_V>(done);
             WaitFlag<HardEvent::MTE3_V>(done);
         }
-        DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE,
-            DcciDst::CACHELINE_OUT>(workspaceGM_[mergedSumOffset]);
+        DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE, DcciDst::CACHELINE_OUT>(
+            workspaceGM_[mergedSumOffset]);
     }
     PipeBarrier<PIPE_ALL>();
     SyncAll();
@@ -497,13 +466,10 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::ProcessDirectP23Legacy()
     // +inf, and the comparison then selects zero through the reciprocal path.
     if (blockIdx_ == 0) {
         for (int64_t tile = 0; tile < sliceCount_; tile += sliceTileLength_) {
-            int64_t currentTile = sliceTileLength_ < sliceCount_ - tile ?
-                sliceTileLength_ : sliceCount_ - tile;
+            int64_t currentTile = sliceTileLength_ < sliceCount_ - tile ? sliceTileLength_ : sliceCount_ - tile;
             int64_t alignedLen = AlignData(currentTile);
-            int64_t atomicLen = (currentTile + ATOMIC_ALIGN - 1) /
-                ATOMIC_ALIGN * ATOMIC_ALIGN;
-            DataCopy(mergedLocal, workspaceGM_[mergedSumOffset + tile],
-                static_cast<int32_t>(atomicLen));
+            int64_t atomicLen = (currentTile + ATOMIC_ALIGN - 1) / ATOMIC_ALIGN * ATOMIC_ALIGN;
+            DataCopy(mergedLocal, workspaceGM_[mergedSumOffset + tile], static_cast<int32_t>(atomicLen));
             TEventID loaded = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
             SetFlag<HardEvent::MTE2_V>(loaded);
             WaitFlag<HardEvent::MTE2_V>(loaded);
@@ -511,8 +477,7 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::ProcessDirectP23Legacy()
             PipeBarrier<PIPE_V>();
             Log(mergedLocal, mergedLocal, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
-            Muls(mergedLocal, mergedLocal, 1.0f / p_,
-                static_cast<int32_t>(alignedLen));
+            Muls(mergedLocal, mergedLocal, 1.0f / p_, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
             Exp(mergedLocal, mergedLocal, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
@@ -524,24 +489,21 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::ProcessDirectP23Legacy()
             PipeBarrier<PIPE_V>();
             Duplicate(maxNormLocal, maxNorm_, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
-            Compare(maskLocal, mergedLocal, maxNormLocal, CMPMODE::GT,
-                static_cast<int32_t>(alignedLen));
+            Compare(maskLocal, mergedLocal, maxNormLocal, CMPMODE::GT, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
-            Select(scaleLocal, maskLocal, scaleLocal, onesLocal,
-                SELMODE::VSEL_TENSOR_TENSOR_MODE,
-                static_cast<int32_t>(alignedLen));
+            Select(scaleLocal, maskLocal, scaleLocal, onesLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                   static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
             TEventID ready = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
             SetFlag<HardEvent::V_MTE3>(ready);
             WaitFlag<HardEvent::V_MTE3>(ready);
-            DataCopy(workspaceGM_[scaleOffset + tile], scaleLocal,
-                static_cast<int32_t>(atomicLen));
+            DataCopy(workspaceGM_[scaleOffset + tile], scaleLocal, static_cast<int32_t>(atomicLen));
             TEventID done = GetTPipePtr()->FetchEventID(HardEvent::MTE3_V);
             SetFlag<HardEvent::MTE3_V>(done);
             WaitFlag<HardEvent::MTE3_V>(done);
         }
-        DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE,
-            DcciDst::CACHELINE_OUT>(workspaceGM_[scaleOffset]);
+        DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE, DcciDst::CACHELINE_OUT>(
+            workspaceGM_[scaleOffset]);
     }
     PipeBarrier<PIPE_ALL>();
     SyncAll();
@@ -549,24 +511,19 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::ProcessDirectP23Legacy()
 
     // Apply one scale per slice position to the rows owned by this core.
     for (int64_t tile = 0; tile < sliceCount_; tile += sliceTileLength_) {
-        int64_t currentTile = sliceTileLength_ < sliceCount_ - tile ?
-            sliceTileLength_ : sliceCount_ - tile;
+        int64_t currentTile = sliceTileLength_ < sliceCount_ - tile ? sliceTileLength_ : sliceCount_ - tile;
         int64_t alignedLen = AlignData(currentTile);
-        int64_t atomicLen = (currentTile + ATOMIC_ALIGN - 1) /
-            ATOMIC_ALIGN * ATOMIC_ALIGN;
-        DataCopy(scaleLocal, workspaceGM_[scaleOffset + tile],
-            static_cast<int32_t>(atomicLen));
+        int64_t atomicLen = (currentTile + ATOMIC_ALIGN - 1) / ATOMIC_ALIGN * ATOMIC_ALIGN;
+        DataCopy(scaleLocal, workspaceGM_[scaleOffset + tile], static_cast<int32_t>(atomicLen));
         TEventID loaded = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
         SetFlag<HardEvent::MTE2_V>(loaded);
         WaitFlag<HardEvent::MTE2_V>(loaded);
         for (int64_t block = blockStart_; block < blockEnd_; ++block) {
             int64_t gmOffset = block * sliceCount_ + tile;
             LoadToFloat(workLocal, dataLocal, gmOffset, currentTile, alignedLen);
-            Mul(workLocal, workLocal, scaleLocal,
-                static_cast<int32_t>(alignedLen));
+            Mul(workLocal, workLocal, scaleLocal, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
-            StoreFromFloat(workLocal, dataLocal, gmOffset,
-                currentTile, alignedLen);
+            StoreFromFloat(workLocal, dataLocal, gmOffset, currentTile, alignedLen);
         }
     }
 }
@@ -574,8 +531,7 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::ProcessDirectP23Legacy()
 template <typename D_T_X>
 __aicore__ inline void RenormSmTlHighPStable<D_T_X>::Process()
 {
-    if (totalElements_ == 0 || sliceCount_ == 0 || numBlocks_ == 0 ||
-        sliceTileLength_ == 0 || blocksPerCore_ == 0) {
+    if (totalElements_ == 0 || sliceCount_ == 0 || numBlocks_ == 0 || sliceTileLength_ == 0 || blocksPerCore_ == 0) {
         return;
     }
 
@@ -592,8 +548,7 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::Process()
     LocalTensor<float> onesLocal = onesBuf_.Get<float>();
     LocalTensor<uint8_t> maskLocal = maskBuf_.Get<uint8_t>();
 
-    int64_t actualTile = sliceTileLength_ < sliceCount_ ?
-        sliceTileLength_ : sliceCount_;
+    int64_t actualTile = sliceTileLength_ < sliceCount_ ? sliceTileLength_ : sliceCount_;
     int64_t alignedTile = AlignData(actualTile);
     Duplicate(onesLocal, 1.0f, static_cast<int32_t>(alignedTile));
     Duplicate(maxNormLocal, maxNorm_, static_cast<int32_t>(alignedTile));
@@ -608,16 +563,13 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::Process()
 
     // Pass 1: publish one local column maximum per core.
     for (int64_t tile = 0; tile < sliceCount_; tile += sliceTileLength_) {
-        int64_t currentTile = sliceTileLength_ < sliceCount_ - tile ?
-            sliceTileLength_ : sliceCount_ - tile;
+        int64_t currentTile = sliceTileLength_ < sliceCount_ - tile ? sliceTileLength_ : sliceCount_ - tile;
         int64_t alignedLen = AlignData(currentTile);
-        int64_t atomicLen = (currentTile + ATOMIC_ALIGN - 1) /
-            ATOMIC_ALIGN * ATOMIC_ALIGN;
+        int64_t atomicLen = (currentTile + ATOMIC_ALIGN - 1) / ATOMIC_ALIGN * ATOMIC_ALIGN;
         Duplicate(maxLocal, 0.0f, static_cast<int32_t>(atomicLen));
         PipeBarrier<PIPE_V>();
         for (int64_t block = blockStart_; block < blockEnd_; ++block) {
-            LoadToFloat(workLocal, dataLocal, block * sliceCount_ + tile,
-                currentTile, alignedLen);
+            LoadToFloat(workLocal, dataLocal, block * sliceCount_ + tile, currentTile, alignedLen);
             Abs(workLocal, workLocal, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
             Max(maxLocal, maxLocal, workLocal, static_cast<int32_t>(alignedLen));
@@ -629,14 +581,13 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::Process()
         TEventID maxReady = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
         SetFlag<HardEvent::V_MTE3>(maxReady);
         WaitFlag<HardEvent::V_MTE3>(maxReady);
-        DataCopy(workspaceGM_[blockIdx_ * wsStride_ + tile], maxLocal,
-            static_cast<int32_t>(atomicLen));
+        DataCopy(workspaceGM_[blockIdx_ * wsStride_ + tile], maxLocal, static_cast<int32_t>(atomicLen));
         TEventID maxDone = GetTPipePtr()->FetchEventID(HardEvent::MTE3_V);
         SetFlag<HardEvent::MTE3_V>(maxDone);
         WaitFlag<HardEvent::MTE3_V>(maxDone);
     }
-    DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE,
-        DcciDst::CACHELINE_OUT>(workspaceGM_[blockIdx_ * wsStride_]);
+    DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE, DcciDst::CACHELINE_OUT>(
+        workspaceGM_[blockIdx_ * wsStride_]);
     PipeBarrier<PIPE_ALL>();
     SyncAll();
     PipeBarrier<PIPE_ALL>();
@@ -644,15 +595,12 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::Process()
     // Core 0 merges the private maxima and publishes one shared vector.
     if (blockIdx_ == 0) {
         for (int64_t tile = 0; tile < sliceCount_; tile += sliceTileLength_) {
-            int64_t currentTile = sliceTileLength_ < sliceCount_ - tile ?
-                sliceTileLength_ : sliceCount_ - tile;
-            int64_t atomicLen = (currentTile + ATOMIC_ALIGN - 1) /
-                ATOMIC_ALIGN * ATOMIC_ALIGN;
+            int64_t currentTile = sliceTileLength_ < sliceCount_ - tile ? sliceTileLength_ : sliceCount_ - tile;
+            int64_t atomicLen = (currentTile + ATOMIC_ALIGN - 1) / ATOMIC_ALIGN * ATOMIC_ALIGN;
             Duplicate(maxLocal, 0.0f, static_cast<int32_t>(atomicLen));
             PipeBarrier<PIPE_V>();
             for (int64_t core = 0; core < coreCount; ++core) {
-                DataCopy(auxLocal, workspaceGM_[core * wsStride_ + tile],
-                    static_cast<int32_t>(atomicLen));
+                DataCopy(auxLocal, workspaceGM_[core * wsStride_ + tile], static_cast<int32_t>(atomicLen));
                 TEventID partialLoaded = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
                 SetFlag<HardEvent::MTE2_V>(partialLoaded);
                 WaitFlag<HardEvent::MTE2_V>(partialLoaded);
@@ -665,14 +613,13 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::Process()
             TEventID mergedReady = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
             SetFlag<HardEvent::V_MTE3>(mergedReady);
             WaitFlag<HardEvent::V_MTE3>(mergedReady);
-            DataCopy(workspaceGM_[sharedMaxOffset + tile], maxLocal,
-                static_cast<int32_t>(atomicLen));
+            DataCopy(workspaceGM_[sharedMaxOffset + tile], maxLocal, static_cast<int32_t>(atomicLen));
             TEventID mergedDone = GetTPipePtr()->FetchEventID(HardEvent::MTE3_V);
             SetFlag<HardEvent::MTE3_V>(mergedDone);
             WaitFlag<HardEvent::MTE3_V>(mergedDone);
         }
-        DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE,
-            DcciDst::CACHELINE_OUT>(workspaceGM_[sharedMaxOffset]);
+        DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE, DcciDst::CACHELINE_OUT>(
+            workspaceGM_[sharedMaxOffset]);
     }
     PipeBarrier<PIPE_ALL>();
     SyncAll();
@@ -681,13 +628,10 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::Process()
     // Pass 2: accumulate (abs(x) / columnMax)^p. The base is in [0, 1],
     // so p=23 cannot overflow FP32.
     for (int64_t tile = 0; tile < sliceCount_; tile += sliceTileLength_) {
-        int64_t currentTile = sliceTileLength_ < sliceCount_ - tile ?
-            sliceTileLength_ : sliceCount_ - tile;
+        int64_t currentTile = sliceTileLength_ < sliceCount_ - tile ? sliceTileLength_ : sliceCount_ - tile;
         int64_t alignedLen = AlignData(currentTile);
-        int64_t atomicLen = (currentTile + ATOMIC_ALIGN - 1) /
-            ATOMIC_ALIGN * ATOMIC_ALIGN;
-        DataCopy(maxLocal, workspaceGM_[sharedMaxOffset + tile],
-            static_cast<int32_t>(atomicLen));
+        int64_t atomicLen = (currentTile + ATOMIC_ALIGN - 1) / ATOMIC_ALIGN * ATOMIC_ALIGN;
+        DataCopy(maxLocal, workspaceGM_[sharedMaxOffset + tile], static_cast<int32_t>(atomicLen));
         TEventID maxLoaded = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
         SetFlag<HardEvent::MTE2_V>(maxLoaded);
         WaitFlag<HardEvent::MTE2_V>(maxLoaded);
@@ -698,8 +642,7 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::Process()
         PipeBarrier<PIPE_V>();
 
         for (int64_t block = blockStart_; block < blockEnd_; ++block) {
-            LoadToFloat(workLocal, dataLocal, block * sliceCount_ + tile,
-                currentTile, alignedLen);
+            LoadToFloat(workLocal, dataLocal, block * sliceCount_ + tile, currentTile, alignedLen);
             Abs(workLocal, workLocal, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
             Mul(workLocal, workLocal, maxLocal, static_cast<int32_t>(alignedLen));
@@ -708,19 +651,16 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::Process()
             int32_t exponent = static_cast<int32_t>(p_);
             while (exponent > 0) {
                 if ((exponent & 1) != 0) {
-                    Mul(powerLocal, powerLocal, workLocal,
-                        static_cast<int32_t>(alignedLen));
+                    Mul(powerLocal, powerLocal, workLocal, static_cast<int32_t>(alignedLen));
                     PipeBarrier<PIPE_V>();
                 }
                 exponent >>= 1;
                 if (exponent > 0) {
-                    Mul(workLocal, workLocal, workLocal,
-                        static_cast<int32_t>(alignedLen));
+                    Mul(workLocal, workLocal, workLocal, static_cast<int32_t>(alignedLen));
                     PipeBarrier<PIPE_V>();
                 }
             }
-            Add(sumLocal, sumLocal, powerLocal,
-                static_cast<int32_t>(alignedLen));
+            Add(sumLocal, sumLocal, powerLocal, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
             TEventID vectorDone = GetTPipePtr()->FetchEventID(HardEvent::V_MTE2);
             SetFlag<HardEvent::V_MTE2>(vectorDone);
@@ -731,14 +671,13 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::Process()
         SetFlag<HardEvent::V_MTE3>(sumReady);
         WaitFlag<HardEvent::V_MTE3>(sumReady);
         DataCopy(workspaceGM_[sumSlotsOffset + blockIdx_ * wsStride_ + tile], sumLocal,
-            static_cast<int32_t>(atomicLen));
+                 static_cast<int32_t>(atomicLen));
         TEventID sumDone = GetTPipePtr()->FetchEventID(HardEvent::MTE3_V);
         SetFlag<HardEvent::MTE3_V>(sumDone);
         WaitFlag<HardEvent::MTE3_V>(sumDone);
     }
-    DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE,
-        DcciDst::CACHELINE_OUT>(
-            workspaceGM_[sumSlotsOffset + blockIdx_ * wsStride_]);
+    DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE, DcciDst::CACHELINE_OUT>(
+        workspaceGM_[sumSlotsOffset + blockIdx_ * wsStride_]);
     PipeBarrier<PIPE_ALL>();
     SyncAll();
     PipeBarrier<PIPE_ALL>();
@@ -746,22 +685,18 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::Process()
     // Pass 3: reconstruct norm = max * sum^(1/p) and publish the scale.
     if (blockIdx_ == 0) {
         for (int64_t tile = 0; tile < sliceCount_; tile += sliceTileLength_) {
-            int64_t currentTile = sliceTileLength_ < sliceCount_ - tile ?
-                sliceTileLength_ : sliceCount_ - tile;
+            int64_t currentTile = sliceTileLength_ < sliceCount_ - tile ? sliceTileLength_ : sliceCount_ - tile;
             int64_t alignedLen = AlignData(currentTile);
-            int64_t atomicLen = (currentTile + ATOMIC_ALIGN - 1) /
-                ATOMIC_ALIGN * ATOMIC_ALIGN;
-            DataCopy(maxLocal, workspaceGM_[sharedMaxOffset + tile],
-                static_cast<int32_t>(atomicLen));
+            int64_t atomicLen = (currentTile + ATOMIC_ALIGN - 1) / ATOMIC_ALIGN * ATOMIC_ALIGN;
+            DataCopy(maxLocal, workspaceGM_[sharedMaxOffset + tile], static_cast<int32_t>(atomicLen));
             TEventID maxLoaded = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
             SetFlag<HardEvent::MTE2_V>(maxLoaded);
             WaitFlag<HardEvent::MTE2_V>(maxLoaded);
             Duplicate(sumLocal, 0.0f, static_cast<int32_t>(atomicLen));
             PipeBarrier<PIPE_V>();
             for (int64_t core = 0; core < coreCount; ++core) {
-                DataCopy(auxLocal,
-                    workspaceGM_[sumSlotsOffset + core * wsStride_ + tile],
-                    static_cast<int32_t>(atomicLen));
+                DataCopy(auxLocal, workspaceGM_[sumSlotsOffset + core * wsStride_ + tile],
+                         static_cast<int32_t>(atomicLen));
                 TEventID partialLoaded = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
                 SetFlag<HardEvent::MTE2_V>(partialLoaded);
                 WaitFlag<HardEvent::MTE2_V>(partialLoaded);
@@ -787,24 +722,21 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::Process()
             PipeBarrier<PIPE_V>();
             Muls(powerLocal, auxLocal, maxNorm_, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
-            Compare(maskLocal, maxLocal, maxNormLocal, CMPMODE::GT,
-                static_cast<int32_t>(alignedLen));
+            Compare(maskLocal, maxLocal, maxNormLocal, CMPMODE::GT, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
-            Select(powerLocal, maskLocal, powerLocal, onesLocal,
-                SELMODE::VSEL_TENSOR_TENSOR_MODE,
-                static_cast<int32_t>(alignedLen));
+            Select(powerLocal, maskLocal, powerLocal, onesLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                   static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
             TEventID scaleReady = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
             SetFlag<HardEvent::V_MTE3>(scaleReady);
             WaitFlag<HardEvent::V_MTE3>(scaleReady);
-            DataCopy(workspaceGM_[scaleOffset + tile], powerLocal,
-                static_cast<int32_t>(atomicLen));
+            DataCopy(workspaceGM_[scaleOffset + tile], powerLocal, static_cast<int32_t>(atomicLen));
             TEventID scaleDone = GetTPipePtr()->FetchEventID(HardEvent::MTE3_V);
             SetFlag<HardEvent::MTE3_V>(scaleDone);
             WaitFlag<HardEvent::MTE3_V>(scaleDone);
         }
-        DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE,
-            DcciDst::CACHELINE_OUT>(workspaceGM_[scaleOffset]);
+        DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE, DcciDst::CACHELINE_OUT>(
+            workspaceGM_[scaleOffset]);
     }
     PipeBarrier<PIPE_ALL>();
     SyncAll();
@@ -812,13 +744,10 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::Process()
 
     // Pass 4: apply one scale per column to this core's rows.
     for (int64_t tile = 0; tile < sliceCount_; tile += sliceTileLength_) {
-        int64_t currentTile = sliceTileLength_ < sliceCount_ - tile ?
-            sliceTileLength_ : sliceCount_ - tile;
+        int64_t currentTile = sliceTileLength_ < sliceCount_ - tile ? sliceTileLength_ : sliceCount_ - tile;
         int64_t alignedLen = AlignData(currentTile);
-        int64_t atomicLen = (currentTile + ATOMIC_ALIGN - 1) /
-            ATOMIC_ALIGN * ATOMIC_ALIGN;
-            DataCopy(sumLocal, workspaceGM_[scaleOffset + tile],
-                static_cast<int32_t>(atomicLen));
+        int64_t atomicLen = (currentTile + ATOMIC_ALIGN - 1) / ATOMIC_ALIGN * ATOMIC_ALIGN;
+        DataCopy(sumLocal, workspaceGM_[scaleOffset + tile], static_cast<int32_t>(atomicLen));
         TEventID scaleLoaded = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
         SetFlag<HardEvent::MTE2_V>(scaleLoaded);
         WaitFlag<HardEvent::MTE2_V>(scaleLoaded);
@@ -827,8 +756,7 @@ __aicore__ inline void RenormSmTlHighPStable<D_T_X>::Process()
             LoadToFloat(workLocal, dataLocal, gmOffset, currentTile, alignedLen);
             Mul(workLocal, workLocal, sumLocal, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
-            StoreFromFloat(workLocal, dataLocal, gmOffset,
-                currentTile, alignedLen);
+            StoreFromFloat(workLocal, dataLocal, gmOffset, currentTile, alignedLen);
         }
     }
 }

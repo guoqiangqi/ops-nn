@@ -2,10 +2,10 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root directory of the software repository for the full text of the License.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -179,15 +179,13 @@ __global__ __aicore__ void renorm(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_AD
     } else if constexpr (TEMPLATE == 20) {
         KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
         AscendC::TPipe pipe;
-        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true,
-            false, false, false, true> op;
+        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true, false, false, false, true> op;
         op.Init(x, y, workspace, &tilingData, &pipe);
         op.Process();
     } else if constexpr (TEMPLATE == 21) {
         KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
         AscendC::TPipe pipe;
-        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true,
-            false, false, false, false, true> op;
+        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true, false, false, false, false, true> op;
         op.Init(x, y, workspace, &tilingData, &pipe);
         op.Process();
     } else if constexpr (TEMPLATE == 22) {
@@ -203,15 +201,13 @@ __global__ __aicore__ void renorm(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_AD
     } else if constexpr (TEMPLATE == 24) {
         KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
         AscendC::TPipe pipe;
-        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true,
-            false, true, false, false, false, true> op;
+        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true, false, true, false, false, false, true> op;
         op.Init(x, y, workspace, &tilingData, &pipe);
         op.Process();
     } else if constexpr (TEMPLATE == 25) {
         KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
         AscendC::TPipe pipe;
-        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true,
-            false, true, false, false, false, false, true> op;
+        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true, false, true, false, false, false, false, true> op;
         op.Init(x, y, workspace, &tilingData, &pipe);
         op.Process();
     } else if constexpr (TEMPLATE == 26) {
@@ -227,8 +223,8 @@ __global__ __aicore__ void renorm(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_AD
     } else if constexpr (TEMPLATE == 28) {
         KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
         AscendC::TPipe pipe;
-        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true,
-            false, true, false, false, false, true, false, false> op;
+        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true, false, true, false, false, false, true, false, false>
+            op;
         op.Init(x, y, workspace, &tilingData, &pipe);
         op.Process();
     } else if constexpr (TEMPLATE == 30) {
@@ -252,8 +248,9 @@ __global__ __aicore__ void renorm(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_AD
     } else if constexpr (TEMPLATE == 33) {
         KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
         AscendC::TPipe pipe;
-        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true,
-            false, true, true, false, false, true, false, true, true> op;
+        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true, false, true, true, false, false, true, false, true,
+                                             true>
+            op;
         op.Init(x, y, workspace, &tilingData, &pipe);
         op.Process();
     } else if constexpr (TEMPLATE == 34) {
@@ -265,8 +262,7 @@ __global__ __aicore__ void renorm(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_AD
     } else if constexpr (TEMPLATE == 35) {
         KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
         AscendC::TPipe pipe;
-        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true,
-            false, false, false, false, true> op;
+        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true, false, false, false, false, true> op;
         op.Init(x, y, workspace, &tilingData, &pipe);
         op.Process();
     } else if constexpr (TEMPLATE == 36) {
@@ -274,8 +270,9 @@ __global__ __aicore__ void renorm(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_AD
         AscendC::TPipe pipe;
         // Keep the original per-block AR reduction for the unaligned dense
         // row, but use the compact UB allocation selected by host tiling.
-        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true,
-            false, false, true, false, false, false, false, false, false, true> op;
+        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true, false, false, true, false, false, false, false, false,
+                                             false, true>
+            op;
         op.Init(x, y, workspace, &tilingData, &pipe);
         op.Process();
     } else if constexpr (TEMPLATE == 37) {
@@ -295,8 +292,9 @@ __global__ __aicore__ void renorm(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_AD
         KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
         AscendC::TPipe pipe;
         // Batch RA reduction with the reference's direct FP32 pow semantics.
-        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true,
-            false, false, false, false, true, false, false, false, false, true, true> op;
+        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true, false, false, false, false, true, false, false, false,
+                                             false, true, true>
+            op;
         op.Init(x, y, workspace, &tilingData, &pipe);
         op.Process();
     } else if constexpr (TEMPLATE == 40) {
@@ -304,8 +302,9 @@ __global__ __aicore__ void renorm(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_AD
         AscendC::TPipe pipe;
         // C19 uses C18's arithmetic but verifies an inevitable direct-pow
         // overflow before touching the full reduction stream.
-        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true,
-            false, false, false, true, true, false, false, false, false, true, true> op;
+        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true, false, false, false, true, true, false, false, false,
+                                             false, true, true>
+            op;
         op.Init(x, y, workspace, &tilingData, &pipe);
         op.Process();
     } else if constexpr (TEMPLATE == 41) {
@@ -335,9 +334,9 @@ __global__ __aicore__ void renorm(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_AD
         // vectorized exponentiation-by-squaring sequence.  It is isolated
         // from the established C16/C17 keys and only selected for exact
         // integer p values by host tiling.
-        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true,
-            false, false, false, false, true, false, false, false, false,
-            false, false, true> op;
+        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true, false, false, false, false, true, false, false, false,
+                                             false, false, false, true>
+            op;
         op.Init(x, y, workspace, &tilingData, &pipe);
         op.Process();
     } else if constexpr (TEMPLATE == 45) {
@@ -345,9 +344,9 @@ __global__ __aicore__ void renorm(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_AD
         AscendC::TPipe pipe;
         // C18 packed B=1 layout with integer-p arithmetic. Keep the direct
         // packed-row reduction and only replace the expensive Log/Exp pair.
-        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true,
-            false, false, false, false, true, false, false, false, false,
-            false, true, true> op;
+        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true, false, false, false, false, true, false, false, false,
+                                             false, false, true, true>
+            op;
         op.Init(x, y, workspace, &tilingData, &pipe);
         op.Process();
     } else if constexpr (TEMPLATE == 46) {
@@ -355,9 +354,9 @@ __global__ __aicore__ void renorm(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_AD
         AscendC::TPipe pipe;
         // Compact C21 layout for exact dense integer-p rows. p=90 also uses
         // the shorter addition chain; other C21 routes remain unchanged.
-        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true,
-            false, false, false, false, true, false, false, false, false,
-            true, false, true, true> op;
+        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true, false, false, false, false, true, false, false, false,
+                                             false, true, false, true, true>
+            op;
         op.Init(x, y, workspace, &tilingData, &pipe);
         op.Process();
     } else if constexpr (TEMPLATE == 47) {
@@ -365,9 +364,9 @@ __global__ __aicore__ void renorm(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_AD
         AscendC::TPipe pipe;
         // C22 arithmetic with contiguous short rows. RAW_CONTIGUOUS_B1_RA
         // removes padding from both reduction and scale-application passes.
-        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true,
-            false, false, false, false, true, true, false, false, false, false,
-            true, true> op;
+        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true, false, false, false, false, true, true, false, false,
+                                             false, false, true, true>
+            op;
         op.Init(x, y, workspace, &tilingData, &pipe);
         op.Process();
     } else if constexpr (TEMPLATE == 48) {
@@ -387,9 +386,9 @@ __global__ __aicore__ void renorm(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_AD
         AscendC::TPipe pipe;
         // C49 retains C18 direct-pow arithmetic but stops local reduction
         // once each p-norm accumulator has reached positive infinity.
-        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true,
-            false, false, false, false, true, false, false, false, false,
-            false, true, false, false, true> op;
+        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true, false, false, false, false, true, false, false, false,
+                                             false, false, true, false, false, true>
+            op;
         op.Init(x, y, workspace, &tilingData, &pipe);
         op.Process();
     } else if constexpr (TEMPLATE == 50) {
@@ -406,9 +405,9 @@ __global__ __aicore__ void renorm(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_AD
         // C51 is C18's direct-pow packed reduction with a per-core rebased
         // GM view. The host selects it only for the >4GB BF16 row, where a
         // single GlobalTensor offset exceeds A5's DMA addressable range.
-        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true,
-            false, false, false, false, true, true, false, false, false,
-            true, true, false, false, false, true> op;
+        NsRenormSmCrPacked::RenormSmCrPacked<D_T_X, true, true, false, false, false, false, true, true, false, false,
+                                             false, true, true, false, false, false, true>
+            op;
         op.Init(x, y, workspace, &tilingData, &pipe);
         op.Process();
     } else if constexpr (TEMPLATE == 52) {
@@ -422,8 +421,7 @@ __global__ __aicore__ void renorm(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_AD
     } else if constexpr (TEMPLATE == 55) {
         KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
         AscendC::TPipe pipe;
-        NsRenormInnerSplit::RenormInnerSplit<D_T_X,
-            false, false, false, true, true> op;
+        NsRenormInnerSplit::RenormInnerSplit<D_T_X, false, false, false, true, true> op;
         op.Init(x, y, workspace, &tilingData, &pipe);
         op.Process();
     } else if constexpr (TEMPLATE == 58) {

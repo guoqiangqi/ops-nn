@@ -2,10 +2,10 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root directory of the software repository for the full text of the License.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 // Template E: Block-Major Vector Direct (BM-VD)
@@ -65,16 +65,16 @@ public:
 
 private:
     TPipe pipe;
-    TBuf<QuePosition::VECCALC> dataBuf0;     // 输入数据加载 (双缓冲 0)
-    TBuf<QuePosition::VECCALC> dataBuf1;     // 输入数据加载 (双缓冲 1)
-    TBuf<QuePosition::VECCALC> workBuf;      // FP32 工作空间
-    TBuf<QuePosition::VECCALC> normBuf;      // 范数累加器 (向量)
-    TBuf<QuePosition::VECCALC> scaleBuf;     // 缩放因子 (向量)
-    TBuf<QuePosition::VECCALC> maskBuf;      // Compare mask
-    TBuf<QuePosition::VECCALC> zerosBuf;     // 零常量
-    TBuf<QuePosition::VECCALC> onesBuf;      // 一常量
-    TBuf<QuePosition::VECCALC> maxNormBuf;   // maxNorm 广播
-    TBuf<QuePosition::VECCALC> tmpBuf;       // Reciprocal 临时
+    TBuf<QuePosition::VECCALC> dataBuf0;   // 输入数据加载 (双缓冲 0)
+    TBuf<QuePosition::VECCALC> dataBuf1;   // 输入数据加载 (双缓冲 1)
+    TBuf<QuePosition::VECCALC> workBuf;    // FP32 工作空间
+    TBuf<QuePosition::VECCALC> normBuf;    // 范数累加器 (向量)
+    TBuf<QuePosition::VECCALC> scaleBuf;   // 缩放因子 (向量)
+    TBuf<QuePosition::VECCALC> maskBuf;    // Compare mask
+    TBuf<QuePosition::VECCALC> zerosBuf;   // 零常量
+    TBuf<QuePosition::VECCALC> onesBuf;    // 一常量
+    TBuf<QuePosition::VECCALC> maxNormBuf; // maxNorm 广播
+    TBuf<QuePosition::VECCALC> tmpBuf;     // Reciprocal 临时
 
     GlobalTensor<D_T_X> inputGM;
     GlobalTensor<D_T_X> outputGM;
@@ -82,8 +82,8 @@ private:
     // Tiling 参数
     int64_t totalElements_ = 0;
     int64_t sliceCount_ = 0;
-    int64_t numBlocks_ = 0;          // blockSize = 1
-    int64_t sliceTileLength_ = 0;    // sliceCount 方向的 tile 大小
+    int64_t numBlocks_ = 0;       // blockSize = 1
+    int64_t sliceTileLength_ = 0; // sliceCount 方向的 tile 大小
     int64_t slicesPerCore_ = 0;
     float p_ = 0.0f;
     float maxNorm_ = 0.0f;
@@ -125,7 +125,7 @@ __aicore__ inline void RenormBmVd<D_T_X>::Init(GM_ADDR x, GM_ADDR y, const Renor
     pipe.InitBuffer(workBuf, alignedTile * sizeof(float));
     pipe.InitBuffer(normBuf, alignedTile * sizeof(float));
     pipe.InitBuffer(scaleBuf, alignedTile * sizeof(float));
-    pipe.InitBuffer(maskBuf, alignedTile);  // uint8_t, 1 byte per element
+    pipe.InitBuffer(maskBuf, alignedTile); // uint8_t, 1 byte per element
     pipe.InitBuffer(zerosBuf, alignedTile * sizeof(float));
     pipe.InitBuffer(onesBuf, alignedTile * sizeof(float));
     pipe.InitBuffer(maxNormBuf, alignedTile * sizeof(float));
@@ -167,7 +167,8 @@ __aicore__ inline void RenormBmVd<D_T_X>::Process()
     // maxNorm=0: 直接输出全零
     if (normMode_ == NORM_MODE_MAXNORM_ZERO) {
         for (int64_t sliceTile = startSlice; sliceTile < endSlice; sliceTile += sliceTileLength_) {
-            int64_t currentTile = (sliceTileLength_ < (endSlice - sliceTile)) ? sliceTileLength_ : (endSlice - sliceTile);
+            int64_t currentTile = (sliceTileLength_ < (endSlice - sliceTile)) ? sliceTileLength_ :
+                                                                                (endSlice - sliceTile);
             int64_t alignedLen = (currentTile + CMP_ALIGN - 1) / CMP_ALIGN * CMP_ALIGN;
 
             Duplicate(dataLocal0, static_cast<D_T_X>(0), static_cast<int32_t>(alignedLen));
@@ -194,7 +195,8 @@ __aicore__ inline void RenormBmVd<D_T_X>::Process()
 
     // 按 sliceTile 迭代处理
     for (int64_t sliceTile = startSlice; sliceTile < endSlice; sliceTile += sliceTileLength_) {
-        int64_t currentSliceTile = (sliceTileLength_ < (endSlice - sliceTile)) ? sliceTileLength_ : (endSlice - sliceTile);
+        int64_t currentSliceTile = (sliceTileLength_ < (endSlice - sliceTile)) ? sliceTileLength_ :
+                                                                                 (endSlice - sliceTile);
         int64_t alignedLen = (currentSliceTile + CMP_ALIGN - 1) / CMP_ALIGN * CMP_ALIGN;
 
         // === Pass 1: 向量累加范数 (双缓冲) ===
@@ -263,7 +265,8 @@ __aicore__ inline void RenormBmVd<D_T_X>::Process()
                 Compare(maskLocal, workLocal, zerosLocal, CMPMODE::GT, static_cast<int32_t>(alignedLen));
                 PipeBarrier<PIPE_V>();
                 // Select: 1.0 where > 0, else 0.0
-                Select(workLocal, maskLocal, onesLocal, zerosLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(alignedLen));
+                Select(workLocal, maskLocal, onesLocal, zerosLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                       static_cast<int32_t>(alignedLen));
                 PipeBarrier<PIPE_V>();
             } else if (normMode_ == NORM_MODE_P_INF) {
                 // P_INF (p=∞): 范数 = 最大绝对值。
@@ -290,8 +293,7 @@ __aicore__ inline void RenormBmVd<D_T_X>::Process()
                 } else if (p_ == 2.0f) {
                     Mul(workLocal, workLocal, workLocal, static_cast<int32_t>(alignedLen));
                     PipeBarrier<PIPE_V>();
-                } else if (p_ >= 16.0f && p_ <= 32.0f &&
-                           p_ == static_cast<float>(static_cast<int32_t>(p_))) {
+                } else if (p_ >= 16.0f && p_ <= 32.0f && p_ == static_cast<float>(static_cast<int32_t>(p_))) {
                     // Integer high-order powers are evaluated by vector
                     // multiplication instead of Log/Exp. This preserves the
                     // reference FP32 overflow boundary while leaving the
@@ -302,14 +304,12 @@ __aicore__ inline void RenormBmVd<D_T_X>::Process()
                     int32_t power = static_cast<int32_t>(p_);
                     while (power > 0) {
                         if ((power & 1) != 0) {
-                            Mul(workLocal, workLocal, tmpLocal,
-                                static_cast<int32_t>(alignedLen));
+                            Mul(workLocal, workLocal, tmpLocal, static_cast<int32_t>(alignedLen));
                             PipeBarrier<PIPE_V>();
                         }
                         power >>= 1;
                         if (power > 0) {
-                            Mul(tmpLocal, tmpLocal, tmpLocal,
-                                static_cast<int32_t>(alignedLen));
+                            Mul(tmpLocal, tmpLocal, tmpLocal, static_cast<int32_t>(alignedLen));
                             PipeBarrier<PIPE_V>();
                         }
                     }
@@ -377,7 +377,8 @@ __aicore__ inline void RenormBmVd<D_T_X>::Process()
         PipeBarrier<PIPE_V>();
 
         // Select: mask ? scale : 1.0
-        Select(scaleLocal, maskLocal, scaleLocal, onesLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(alignedLen));
+        Select(scaleLocal, maskLocal, scaleLocal, onesLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+               static_cast<int32_t>(alignedLen));
         PipeBarrier<PIPE_V>();
 
         // === Pass 2: 向量化应用 scale (双缓冲) ===

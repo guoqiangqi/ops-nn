@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
@@ -45,16 +45,11 @@ using namespace AscendC;
 // chunks this loses low bits and can change the final renorm scale.  Keep the
 // reduction granularity and replace only the numerically fragile accumulation.
 template <typename D_T_X>
-__aicore__ inline float ComputeNormPPositiveCompensated(
-    LocalTensor<float>& workBuf,
-    LocalTensor<D_T_X>& dataBuf,
-    LocalTensor<uint8_t>& reduceBuf,
-    LocalTensor<float>& tmpBuf,
-    GlobalTensor<D_T_X>& inputGM,
-    int64_t sliceIdx,
-    int64_t blockSize, int64_t numBlocks, int64_t sliceCount,
-    int64_t tileLength,
-    int32_t exponent, float eps)
+__aicore__ inline float ComputeNormPPositiveCompensated(LocalTensor<float>& workBuf, LocalTensor<D_T_X>& dataBuf,
+                                                        LocalTensor<uint8_t>& reduceBuf, LocalTensor<float>& tmpBuf,
+                                                        GlobalTensor<D_T_X>& inputGM, int64_t sliceIdx,
+                                                        int64_t blockSize, int64_t numBlocks, int64_t sliceCount,
+                                                        int64_t tileLength, int32_t exponent, float eps)
 {
     LocalTensor<float> reduceLocal = reduceBuf.ReinterpretCast<float>();
     float sum = 0.0f;
@@ -65,8 +60,7 @@ __aicore__ inline float ComputeNormPPositiveCompensated(
         int64_t chunkStart = 0;
         while (remaining > 0) {
             int64_t chunkLen = (remaining > tileLength) ? tileLength : remaining;
-            int64_t alignedLen = LoadChunkAndCastToFP32(workBuf, dataBuf, inputGM,
-                gmOffset + chunkStart, chunkLen);
+            int64_t alignedLen = LoadChunkAndCastToFP32(workBuf, dataBuf, inputGM, gmOffset + chunkStart, chunkLen);
             Abs(workBuf, workBuf, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
             if (exponent == 2) {
@@ -82,20 +76,17 @@ __aicore__ inline float ComputeNormPPositiveCompensated(
                 int32_t power = exponent;
                 while (power > 0) {
                     if ((power & 1) != 0) {
-                        Mul(workBuf, workBuf, tmpBuf,
-                            static_cast<int32_t>(alignedLen));
+                        Mul(workBuf, workBuf, tmpBuf, static_cast<int32_t>(alignedLen));
                         PipeBarrier<PIPE_V>();
                     }
                     power >>= 1;
                     if (power > 0) {
-                        Mul(tmpBuf, tmpBuf, tmpBuf,
-                            static_cast<int32_t>(alignedLen));
+                        Mul(tmpBuf, tmpBuf, tmpBuf, static_cast<int32_t>(alignedLen));
                         PipeBarrier<PIPE_V>();
                     }
                 }
             }
-            ReduceSum<float>(reduceLocal, workBuf, workBuf,
-                static_cast<uint32_t>(alignedLen));
+            ReduceSum<float>(reduceLocal, workBuf, workBuf, static_cast<uint32_t>(alignedLen));
             TEventID eventID = GetTPipePtr()->FetchEventID(HardEvent::V_S);
             SetFlag<HardEvent::V_S>(eventID);
             WaitFlag<HardEvent::V_S>(eventID);
@@ -120,8 +111,7 @@ __aicore__ inline float ComputeNormPPositiveCompensated(
             for (int32_t i = 1; i < exponent; ++i) {
                 rootPow *= root;
             }
-            root = (static_cast<float>(exponent - 1) * root + sum / rootPow) /
-                static_cast<float>(exponent);
+            root = (static_cast<float>(exponent - 1) * root + sum / rootPow) / static_cast<float>(exponent);
         }
     }
     return root;
@@ -134,16 +124,11 @@ __aicore__ inline float ComputeNormPPositiveCompensated(
 // before the final p-th root is evaluated. Compute the same p-norm in a
 // max-normalized domain.
 template <typename D_T_X>
-__aicore__ inline float ComputeNormPPositiveStable(
-    LocalTensor<float>& workBuf,
-    LocalTensor<D_T_X>& dataBuf,
-    LocalTensor<uint8_t>& reduceBuf,
-    LocalTensor<float>& tmpBuf,
-    GlobalTensor<D_T_X>& inputGM,
-    int64_t sliceIdx,
-    int64_t blockSize, int64_t numBlocks, int64_t sliceCount,
-    int64_t tileLength,
-    float p, float eps)
+__aicore__ inline float ComputeNormPPositiveStable(LocalTensor<float>& workBuf, LocalTensor<D_T_X>& dataBuf,
+                                                   LocalTensor<uint8_t>& reduceBuf, LocalTensor<float>& tmpBuf,
+                                                   GlobalTensor<D_T_X>& inputGM, int64_t sliceIdx, int64_t blockSize,
+                                                   int64_t numBlocks, int64_t sliceCount, int64_t tileLength, float p,
+                                                   float eps)
 {
     LocalTensor<float> reduceLocal = reduceBuf.ReinterpretCast<float>();
     float maxValue = 0.0f;
@@ -154,12 +139,10 @@ __aicore__ inline float ComputeNormPPositiveStable(
         int64_t chunkStart = 0;
         while (remaining > 0) {
             int64_t chunkLen = (remaining > tileLength) ? tileLength : remaining;
-            int64_t alignedLen = LoadChunkAndCastToFP32(workBuf, dataBuf, inputGM,
-                gmOffset + chunkStart, chunkLen);
+            int64_t alignedLen = LoadChunkAndCastToFP32(workBuf, dataBuf, inputGM, gmOffset + chunkStart, chunkLen);
             Abs(workBuf, workBuf, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
-            ReduceMax<float>(reduceLocal, workBuf, workBuf,
-                static_cast<uint32_t>(alignedLen));
+            ReduceMax<float>(reduceLocal, workBuf, workBuf, static_cast<uint32_t>(alignedLen));
             TEventID eventID = GetTPipePtr()->FetchEventID(HardEvent::V_S);
             SetFlag<HardEvent::V_S>(eventID);
             WaitFlag<HardEvent::V_S>(eventID);
@@ -185,8 +168,7 @@ __aicore__ inline float ComputeNormPPositiveStable(
         int64_t chunkStart = 0;
         while (remaining > 0) {
             int64_t chunkLen = (remaining > tileLength) ? tileLength : remaining;
-            int64_t alignedLen = LoadChunkAndCastToFP32(workBuf, dataBuf, inputGM,
-                gmOffset + chunkStart, chunkLen);
+            int64_t alignedLen = LoadChunkAndCastToFP32(workBuf, dataBuf, inputGM, gmOffset + chunkStart, chunkLen);
             Abs(workBuf, workBuf, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
             Muls(workBuf, workBuf, invMax, static_cast<int32_t>(alignedLen));
@@ -199,8 +181,7 @@ __aicore__ inline float ComputeNormPPositiveStable(
             PipeBarrier<PIPE_V>();
             Exp(workBuf, workBuf, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
-            ReduceSum<float>(reduceLocal, workBuf, workBuf,
-                static_cast<uint32_t>(alignedLen));
+            ReduceSum<float>(reduceLocal, workBuf, workBuf, static_cast<uint32_t>(alignedLen));
             TEventID eventID = GetTPipePtr()->FetchEventID(HardEvent::V_S);
             SetFlag<HardEvent::V_S>(eventID);
             WaitFlag<HardEvent::V_S>(eventID);
@@ -218,16 +199,11 @@ __aicore__ inline float ComputeNormPPositiveStable(
 }
 
 template <typename D_T_X>
-__aicore__ inline float ComputeNormPPositive(
-    LocalTensor<float>& workBuf,
-    LocalTensor<D_T_X>& dataBuf,
-    LocalTensor<uint8_t>& reduceBuf,
-    LocalTensor<float>& tmpBuf,
-    GlobalTensor<D_T_X>& inputGM,
-    int64_t sliceIdx,
-    int64_t blockSize, int64_t numBlocks, int64_t sliceCount,
-    int64_t tileLength,
-    float p, float eps)
+__aicore__ inline float ComputeNormPPositive(LocalTensor<float>& workBuf, LocalTensor<D_T_X>& dataBuf,
+                                             LocalTensor<uint8_t>& reduceBuf, LocalTensor<float>& tmpBuf,
+                                             GlobalTensor<D_T_X>& inputGM, int64_t sliceIdx, int64_t blockSize,
+                                             int64_t numBlocks, int64_t sliceCount, int64_t tileLength, float p,
+                                             float eps)
 {
     LocalTensor<float> reduceLocal = reduceBuf.ReinterpretCast<float>();
 
@@ -254,8 +230,7 @@ __aicore__ inline float ComputeNormPPositive(
             int64_t chunkStart = 0;
             while (remaining > 0) {
                 int64_t chunkLen = (remaining > tileLength) ? tileLength : remaining;
-                int64_t alignedLen = LoadChunkAndCastToFP32(workBuf, dataBuf, inputGM,
-                    gmOffset + chunkStart, chunkLen);
+                int64_t alignedLen = LoadChunkAndCastToFP32(workBuf, dataBuf, inputGM, gmOffset + chunkStart, chunkLen);
                 Abs(workBuf, workBuf, static_cast<int32_t>(alignedLen));
                 PipeBarrier<PIPE_V>();
                 if (p == 2.0f) {
@@ -298,8 +273,7 @@ __aicore__ inline float ComputeNormPPositive(
         int64_t chunkStart = 0;
         while (remaining > 0) {
             int64_t chunkLen = (remaining > tileLength) ? tileLength : remaining;
-            int64_t alignedLen = LoadChunkAndCastToFP32(workBuf, dataBuf, inputGM,
-                gmOffset + chunkStart, chunkLen);
+            int64_t alignedLen = LoadChunkAndCastToFP32(workBuf, dataBuf, inputGM, gmOffset + chunkStart, chunkLen);
             Abs(workBuf, workBuf, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
             Maxs(workBuf, workBuf, eps, static_cast<int32_t>(alignedLen));

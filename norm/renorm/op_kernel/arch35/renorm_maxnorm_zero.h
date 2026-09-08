@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
@@ -40,10 +40,7 @@ using namespace AscendC;
 //   scaleBuf 是一个 FP32 的 LocalTensor，每个元素对应一个子张量的缩放因子。
 //   Duplicate 用 0.0f 填充，长度对齐到 FP32_ALIGN(8) 以满足 Vector API 对齐要求。
 template <typename D_T_X>
-__aicore__ inline void FillScalesZero(
-    LocalTensor<float>& scaleBuf,
-    int64_t startSlice,
-    int64_t slicesThisCore)
+__aicore__ inline void FillScalesZero(LocalTensor<float>& scaleBuf, int64_t startSlice, int64_t slicesThisCore)
 {
     // 将 scaleBuf 中 [0, slicesThisCore) 范围置零
     Duplicate(scaleBuf, 0.0f, static_cast<int32_t>(AlignUpFp32(slicesThisCore)));

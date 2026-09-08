@@ -2,10 +2,10 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root directory of the software repository for the full text of the License.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 // Template C: Slice-Major Cross-Core Reduction (SM-CR)
@@ -39,8 +39,8 @@ template <typename D_T_X>
 class RenormSmCr {
 public:
     __aicore__ inline RenormSmCr() {}
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
-                                const RenormTilingData* tilingData, TPipe* pipeIn);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const RenormTilingData* tilingData,
+                                TPipe* pipeIn);
     __aicore__ inline void Process();
 
 private:
@@ -53,31 +53,31 @@ private:
     TBuf<QuePosition::VECCALC> reduceBuf;
     TBuf<QuePosition::VECCALC> scaleBuf;
     TBuf<QuePosition::VECCALC> tmpBuf;
-    TBuf<QuePosition::VECCALC> partialBuf;  // 跨核归约: 部分和 buffer
+    TBuf<QuePosition::VECCALC> partialBuf; // 跨核归约: 部分和 buffer
 
     GlobalTensor<D_T_X> inputGM;
     GlobalTensor<D_T_X> outputGM;
-    GlobalTensor<float> workspaceGM;  // 跨核归约 workspace
+    GlobalTensor<float> workspaceGM; // 跨核归约 workspace
 
     int64_t totalElements_ = 0;
     int64_t sliceCount_ = 0;
     int64_t blockSize_ = 0;
-    int64_t alignedBlockSize_ = 0;  // blockSize 对齐到 32B (UB 对齐)
+    int64_t alignedBlockSize_ = 0; // blockSize 对齐到 32B (UB 对齐)
     int64_t numBlocks_ = 0;
     int64_t tileLength_ = 0;
     int64_t reduceSplitsPerCore_ = 0;
-    int64_t batchBlocks_ = 0;  // 每次迭代处理的 block 数
+    int64_t batchBlocks_ = 0; // 每次迭代处理的 block 数
     int64_t coreNum_ = 0;
     float p_ = 0.0f;
     float maxNorm_ = 0.0f;
     float eps_ = 0.0f;
     int32_t normMode_ = 0;
-    int64_t wsStride_ = 0;  // workspace slot 步长 (64B 对齐, 16 FP32)
+    int64_t wsStride_ = 0; // workspace slot 步长 (64B 对齐, 16 FP32)
 };
 
 template <typename D_T_X>
 __aicore__ inline void RenormSmCr<D_T_X>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
-    const RenormTilingData* tilingData, TPipe* pipeIn)
+                                               const RenormTilingData* tilingData, TPipe* pipeIn)
 {
     pipe = pipeIn;
     totalElements_ = tilingData->totalElements;
@@ -169,8 +169,8 @@ __aicore__ inline void RenormSmCr<D_T_X>::Process()
     if (normMode_ == NORM_MODE_MAXNORM_ZERO) {
         // maxNorm=0: 直接输出全零，不需要跨核归约
         for (int64_t sliceIdx = 0; sliceIdx < sliceCount_; ++sliceIdx) {
-            NsRenorm::StoreZerosSlice<D_T_X>(dataLocal, outputGM, sliceIdx,
-                blockSize_, numBlocks_, sliceCount_, tileLength_);
+            NsRenorm::StoreZerosSlice<D_T_X>(dataLocal, outputGM, sliceIdx, blockSize_, numBlocks_, sliceCount_,
+                                             tileLength_);
         }
         return;
     }
@@ -213,7 +213,7 @@ __aicore__ inline void RenormSmCr<D_T_X>::Process()
     Duplicate(partialLocal, 0.0f, static_cast<int32_t>(wsStride_));
     PipeBarrier<PIPE_V>();
 
-    int64_t blockLen = sliceCount_ * blockSize_;  // 一个 block 的总元素数 (GM 连续)
+    int64_t blockLen = sliceCount_ * blockSize_; // 一个 block 的总元素数 (GM 连续)
     LocalTensor<uint8_t> patternTmpLocal = tmpBuf.Get<uint8_t>();
 
     for (int64_t b = blockStart; b < blockEnd; b += batchBlocks_) {
@@ -248,8 +248,8 @@ __aicore__ inline void RenormSmCr<D_T_X>::Process()
 
             for (int64_t sliceIdx = 0; sliceIdx < sliceCount_; ++sliceIdx) {
                 int64_t srcOffset = b * blockLen + sliceIdx * blockSize_;
-                DataCopyPad(dataLocal[sliceIdx * actualRowStride],
-                            inputGM[srcOffset], batchLoadParams, batchLoadPadParams);
+                DataCopyPad(dataLocal[sliceIdx * actualRowStride], inputGM[srcOffset], batchLoadParams,
+                            batchLoadPadParams);
             }
         } else {
             // 1D 模式: blockSize * typeSize 非 32B 对齐时, 2D DataCopyPad 的 GM 地址
@@ -264,8 +264,8 @@ __aicore__ inline void RenormSmCr<D_T_X>::Process()
             for (int64_t sliceIdx = 0; sliceIdx < sliceCount_; ++sliceIdx) {
                 for (int64_t bi = 0; bi < actualBatch; ++bi) {
                     int64_t srcOffset = (b + bi) * blockLen + sliceIdx * blockSize_;
-                    DataCopyPad(dataLocal[sliceIdx * actualRowStride + bi * alignedBlockSize_],
-                                inputGM[srcOffset], singleLoadParams, singlePadParams);
+                    DataCopyPad(dataLocal[sliceIdx * actualRowStride + bi * alignedBlockSize_], inputGM[srcOffset],
+                                singleLoadParams, singlePadParams);
                 }
             }
         }
@@ -293,8 +293,8 @@ __aicore__ inline void RenormSmCr<D_T_X>::Process()
             PipeBarrier<PIPE_V>();
             Compare(maskLocal, workLocal, zerosLocal, CMPMODE::GT, static_cast<int32_t>(totalElements));
             PipeBarrier<PIPE_V>();
-            Select(workLocal, maskLocal, onesLocal, zerosLocal,
-                SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(totalElements));
+            Select(workLocal, maskLocal, onesLocal, zerosLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                   static_cast<int32_t>(totalElements));
             PipeBarrier<PIPE_V>();
         } else if (normMode_ == NORM_MODE_P_POSITIVE) {
             if (p_ == 2.0f) {
@@ -315,14 +315,13 @@ __aicore__ inline void RenormSmCr<D_T_X>::Process()
         // 5. Pattern ReduceSum/Max: [sliceCount, actualRowStride] → [sliceCount]
         //    srcInnerPad=false: 整行参与归约, padding 零不影响 sum/max
         LocalTensor<float> reduceResultLocal = scaleLocal;
-        uint32_t srcShape[2] = {static_cast<uint32_t>(sliceCount_),
-                                static_cast<uint32_t>(actualRowStride)};
+        uint32_t srcShape[2] = {static_cast<uint32_t>(sliceCount_), static_cast<uint32_t>(actualRowStride)};
         if (normMode_ == NORM_MODE_P_INF) {
-            ReduceMax<float, Pattern::Reduce::AR, false>(
-                reduceResultLocal, workLocal, patternTmpLocal, srcShape, false);
+            ReduceMax<float, Pattern::Reduce::AR, false>(reduceResultLocal, workLocal, patternTmpLocal, srcShape,
+                                                         false);
         } else {
-            ReduceSum<float, Pattern::Reduce::AR, false>(
-                reduceResultLocal, workLocal, patternTmpLocal, srcShape, false);
+            ReduceSum<float, Pattern::Reduce::AR, false>(reduceResultLocal, workLocal, patternTmpLocal, srcShape,
+                                                         false);
         }
         PipeBarrier<PIPE_V>();
 
@@ -412,8 +411,8 @@ __aicore__ inline void RenormSmCr<D_T_X>::Process()
 
     Compare(maskLocal, normLocal, tmpLocal, CMPMODE::GT, static_cast<int32_t>(alignedLen));
     PipeBarrier<PIPE_V>();
-    Select(scaleLocal, maskLocal, scaleLocal, onesLocal,
-        SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(alignedLen));
+    Select(scaleLocal, maskLocal, scaleLocal, onesLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+           static_cast<int32_t>(alignedLen));
     PipeBarrier<PIPE_V>();
 
     // V→S 同步: 确保 scaleLocal 可读
@@ -457,8 +456,8 @@ __aicore__ inline void RenormSmCr<D_T_X>::Process()
 
             for (int64_t sliceIdx = 0; sliceIdx < sliceCount_; ++sliceIdx) {
                 int64_t srcOffset = b * blockLen + sliceIdx * blockSize_;
-                DataCopyPad(dataLocal[sliceIdx * actualRowStride],
-                            inputGM[srcOffset], batchLoadParams, batchLoadPadParams);
+                DataCopyPad(dataLocal[sliceIdx * actualRowStride], inputGM[srcOffset], batchLoadParams,
+                            batchLoadPadParams);
             }
         } else {
             // 1D 模式: blockSize 非 32B 对齐, 逐 block 1D DataCopyPad 规避 MTE 对齐错误
@@ -472,8 +471,8 @@ __aicore__ inline void RenormSmCr<D_T_X>::Process()
             for (int64_t sliceIdx = 0; sliceIdx < sliceCount_; ++sliceIdx) {
                 for (int64_t bi = 0; bi < actualBatch; ++bi) {
                     int64_t srcOffset = (b + bi) * blockLen + sliceIdx * blockSize_;
-                    DataCopyPad(dataLocal[sliceIdx * actualRowStride + bi * alignedBlockSize_],
-                                inputGM[srcOffset], singleLoadParams, singlePadParams);
+                    DataCopyPad(dataLocal[sliceIdx * actualRowStride + bi * alignedBlockSize_], inputGM[srcOffset],
+                                singleLoadParams, singlePadParams);
                 }
             }
         }
@@ -481,8 +480,7 @@ __aicore__ inline void RenormSmCr<D_T_X>::Process()
         // V: 构建 scaleTensor [sliceCount, actualRowStride] (与 MTE2 并行)
         for (int64_t sliceIdx = 0; sliceIdx < sliceCount_; ++sliceIdx) {
             float scale = scaleLocal.GetValue(sliceIdx);
-            Duplicate(scaleTensor[sliceIdx * actualRowStride], scale,
-                      static_cast<int32_t>(actualRowStride));
+            Duplicate(scaleTensor[sliceIdx * actualRowStride], scale, static_cast<int32_t>(actualRowStride));
         }
         PipeBarrier<PIPE_V>();
 

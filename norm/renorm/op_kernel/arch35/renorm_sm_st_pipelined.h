@@ -2,10 +2,10 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root directory of the software repository for the full text of the License.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #ifndef _RENORM_SM_ST_PIPELINED_H_
@@ -51,8 +51,7 @@ private:
     float eps_ = 0.0f;
 };
 
-__aicore__ inline void RenormSmStPipelined::Init(
-    GM_ADDR x, GM_ADDR y, const RenormTilingData* tilingData)
+__aicore__ inline void RenormSmStPipelined::Init(GM_ADDR x, GM_ADDR y, const RenormTilingData* tilingData)
 {
     totalElements_ = tilingData->totalElements;
     sliceCount_ = tilingData->sliceCount;
@@ -102,8 +101,7 @@ __aicore__ inline void RenormSmStPipelined::Process()
     LocalTensor<float> tmpLocal = tmpBuf.Get<float>();
 
     for (int64_t sliceTile = startSlice; sliceTile < endSlice; sliceTile += sliceTileLength_) {
-        int64_t currentTile = (sliceTileLength_ < endSlice - sliceTile) ?
-            sliceTileLength_ : endSlice - sliceTile;
+        int64_t currentTile = (sliceTileLength_ < endSlice - sliceTile) ? sliceTileLength_ : endSlice - sliceTile;
         int64_t alignedLen = (currentTile + CMP_ALIGN - 1) / CMP_ALIGN * CMP_ALIGN;
         int64_t padLen = alignedLen - currentTile;
         DataCopyExtParams copyParams;
@@ -119,12 +117,10 @@ __aicore__ inline void RenormSmStPipelined::Process()
         Duplicate(maxNormLocal, maxNorm_, static_cast<int32_t>(alignedLen));
         PipeBarrier<PIPE_V>();
 
-        TEventID loadReady[2] = {
-            GetTPipePtr()->FetchEventID(HardEvent::MTE2_V),
-            GetTPipePtr()->FetchEventID(HardEvent::MTE2_V)};
-        TEventID dataFree[2] = {
-            GetTPipePtr()->FetchEventID(HardEvent::V_MTE2),
-            GetTPipePtr()->FetchEventID(HardEvent::V_MTE2)};
+        TEventID loadReady[2] = {GetTPipePtr()->FetchEventID(HardEvent::MTE2_V),
+                                 GetTPipePtr()->FetchEventID(HardEvent::MTE2_V)};
+        TEventID dataFree[2] = {GetTPipePtr()->FetchEventID(HardEvent::V_MTE2),
+                                GetTPipePtr()->FetchEventID(HardEvent::V_MTE2)};
         DataCopyPad(dataLocal0, inputGM[sliceTile], copyParams, padParams);
         SetFlag<HardEvent::MTE2_V>(loadReady[0]);
 
@@ -188,16 +184,14 @@ __aicore__ inline void RenormSmStPipelined::Process()
         PipeBarrier<PIPE_V>();
         Compare(maskLocal, normLocal, maxNormLocal, CMPMODE::GT, static_cast<int32_t>(alignedLen));
         PipeBarrier<PIPE_V>();
-        Select(scaleLocal, maskLocal, scaleLocal, onesLocal,
-            SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(alignedLen));
+        Select(scaleLocal, maskLocal, scaleLocal, onesLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+               static_cast<int32_t>(alignedLen));
         PipeBarrier<PIPE_V>();
 
-        TEventID outputReady[2] = {
-            GetTPipePtr()->FetchEventID(HardEvent::V_MTE3),
-            GetTPipePtr()->FetchEventID(HardEvent::V_MTE3)};
-        TEventID storeDone[2] = {
-            GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2),
-            GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2)};
+        TEventID outputReady[2] = {GetTPipePtr()->FetchEventID(HardEvent::V_MTE3),
+                                   GetTPipePtr()->FetchEventID(HardEvent::V_MTE3)};
+        TEventID storeDone[2] = {GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2),
+                                 GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2)};
         DataCopyPad(dataLocal0, inputGM[sliceTile], copyParams, padParams);
         SetFlag<HardEvent::MTE2_V>(loadReady[0]);
 

@@ -1,7 +1,11 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License"). Please refer to the License for details.
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #ifndef _RENORM_INNER_SPLIT_H_
@@ -23,20 +27,18 @@ constexpr int32_t NORM_MODE_MAXNORM_ZERO = 3;
 constexpr int64_t FP32_ALIGN = 8;
 constexpr int64_t ATOMIC_ALIGN = 16;
 
-template <typename D_T_X, bool COPY_IF_UNSCALED = false,
-          bool NATIVE_PINF_REDUCE = false, bool SHORT_CIRCUIT_OVERFLOW = false,
-          bool COMPACT_POSITIVE = false, bool INTEGER_POWER = false>
+template <typename D_T_X, bool COPY_IF_UNSCALED = false, bool NATIVE_PINF_REDUCE = false,
+          bool SHORT_CIRCUIT_OVERFLOW = false, bool COMPACT_POSITIVE = false, bool INTEGER_POWER = false>
 class RenormInnerSplit {
 public:
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
-        const RenormTilingData* tilingData, TPipe* pipeIn);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const RenormTilingData* tilingData,
+                                TPipe* pipeIn);
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void TransformForNorm(LocalTensor<float>& workLocal,
-        LocalTensor<uint8_t>& maskLocal, LocalTensor<float>& zerosLocal,
-        LocalTensor<float>& onesLocal, LocalTensor<float>& tmpLocal,
-        int64_t alignedLen);
+    __aicore__ inline void TransformForNorm(LocalTensor<float>& workLocal, LocalTensor<uint8_t>& maskLocal,
+                                            LocalTensor<float>& zerosLocal, LocalTensor<float>& onesLocal,
+                                            LocalTensor<float>& tmpLocal, int64_t alignedLen);
 
     TPipe* pipe = nullptr;
     TBuf<QuePosition::VECCALC> dataBuf;
@@ -72,13 +74,12 @@ private:
     int32_t normMode_ = 0;
 };
 
-template <typename D_T_X, bool COPY_IF_UNSCALED, bool NATIVE_PINF_REDUCE,
-          bool SHORT_CIRCUIT_OVERFLOW, bool COMPACT_POSITIVE, bool INTEGER_POWER>
-__aicore__ inline void RenormInnerSplit<D_T_X, COPY_IF_UNSCALED,
-    NATIVE_PINF_REDUCE, SHORT_CIRCUIT_OVERFLOW, COMPACT_POSITIVE,
-    INTEGER_POWER>::Init(
-    GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
-    const RenormTilingData* tilingData, TPipe* pipeIn)
+template <typename D_T_X, bool COPY_IF_UNSCALED, bool NATIVE_PINF_REDUCE, bool SHORT_CIRCUIT_OVERFLOW,
+          bool COMPACT_POSITIVE, bool INTEGER_POWER>
+__aicore__ inline void RenormInnerSplit<D_T_X, COPY_IF_UNSCALED, NATIVE_PINF_REDUCE, SHORT_CIRCUIT_OVERFLOW,
+                                        COMPACT_POSITIVE, INTEGER_POWER>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
+                                                                               const RenormTilingData* tilingData,
+                                                                               TPipe* pipeIn)
 {
     pipe = pipeIn;
     totalElements_ = tilingData->totalElements;
@@ -140,52 +141,49 @@ __aicore__ inline void RenormInnerSplit<D_T_X, COPY_IF_UNSCALED,
         pipe->InitBuffer(partialBuf, smallVectorBytes);
         pipe->InitBuffer(scaleBuf, smallVectorBytes);
     } else {
-    pipe->InitBuffer(dataBuf, alignedTile * typeSize);
-    if constexpr (NATIVE_PINF_REDUCE) {
-        // The native p=inf path only needs the full tile for input and the
-        // optional scale pass. Keep scalar/reduction helpers at slice width so
-        // the isolated key can use a much larger GM tile.
-        pipe->InitBuffer(nativeReduceBuf, 32);
-        pipe->InitBuffer(workBuf, alignedTile * sizeof(float));
-        pipe->InitBuffer(maskBuf, wsStride_ < 32 ? 32 : wsStride_);
-        // Native p=inf can batch several slices into one RA reduction.  The
-        // pattern helper then needs byte scratch proportional to the tile.
-        pipe->InitBuffer(patternBuf, alignedTile);
-        pipe->InitBuffer(zerosBuf, wsStride_ * sizeof(float));
-        pipe->InitBuffer(onesBuf, wsStride_ * sizeof(float));
-    } else {
-        pipe->InitBuffer(workBuf, alignedTile * sizeof(float));
-        pipe->InitBuffer(maskBuf, alignedTile);
-        pipe->InitBuffer(patternBuf, alignedTile * sizeof(float));
-        pipe->InitBuffer(zerosBuf, alignedTile * sizeof(float));
-        pipe->InitBuffer(onesBuf, alignedTile * sizeof(float));
-    }
-    pipe->InitBuffer(reduceBuf, 32);
-    int64_t tmpElements = NATIVE_PINF_REDUCE ? wsStride_ :
-        (alignedTile > wsStride_ ? alignedTile : wsStride_);
-    pipe->InitBuffer(tmpBuf, tmpElements * sizeof(float));
-    pipe->InitBuffer(partialBuf, wsStride_ * sizeof(float));
-    pipe->InitBuffer(scaleBuf, wsStride_ * sizeof(float));
+        pipe->InitBuffer(dataBuf, alignedTile * typeSize);
+        if constexpr (NATIVE_PINF_REDUCE) {
+            // The native p=inf path only needs the full tile for input and the
+            // optional scale pass. Keep scalar/reduction helpers at slice width so
+            // the isolated key can use a much larger GM tile.
+            pipe->InitBuffer(nativeReduceBuf, 32);
+            pipe->InitBuffer(workBuf, alignedTile * sizeof(float));
+            pipe->InitBuffer(maskBuf, wsStride_ < 32 ? 32 : wsStride_);
+            // Native p=inf can batch several slices into one RA reduction.  The
+            // pattern helper then needs byte scratch proportional to the tile.
+            pipe->InitBuffer(patternBuf, alignedTile);
+            pipe->InitBuffer(zerosBuf, wsStride_ * sizeof(float));
+            pipe->InitBuffer(onesBuf, wsStride_ * sizeof(float));
+        } else {
+            pipe->InitBuffer(workBuf, alignedTile * sizeof(float));
+            pipe->InitBuffer(maskBuf, alignedTile);
+            pipe->InitBuffer(patternBuf, alignedTile * sizeof(float));
+            pipe->InitBuffer(zerosBuf, alignedTile * sizeof(float));
+            pipe->InitBuffer(onesBuf, alignedTile * sizeof(float));
+        }
+        pipe->InitBuffer(reduceBuf, 32);
+        int64_t tmpElements = NATIVE_PINF_REDUCE ? wsStride_ : (alignedTile > wsStride_ ? alignedTile : wsStride_);
+        pipe->InitBuffer(tmpBuf, tmpElements * sizeof(float));
+        pipe->InitBuffer(partialBuf, wsStride_ * sizeof(float));
+        pipe->InitBuffer(scaleBuf, wsStride_ * sizeof(float));
     }
 }
 
-template <typename D_T_X, bool COPY_IF_UNSCALED, bool NATIVE_PINF_REDUCE,
-          bool SHORT_CIRCUIT_OVERFLOW, bool COMPACT_POSITIVE, bool INTEGER_POWER>
-__aicore__ inline void RenormInnerSplit<D_T_X, COPY_IF_UNSCALED,
-    NATIVE_PINF_REDUCE, SHORT_CIRCUIT_OVERFLOW, COMPACT_POSITIVE,
-    INTEGER_POWER>::TransformForNorm(
-    LocalTensor<float>& workLocal,
-    LocalTensor<uint8_t>& maskLocal, LocalTensor<float>& zerosLocal,
-    LocalTensor<float>& onesLocal, LocalTensor<float>& tmpLocal,
-    int64_t alignedLen)
+template <typename D_T_X, bool COPY_IF_UNSCALED, bool NATIVE_PINF_REDUCE, bool SHORT_CIRCUIT_OVERFLOW,
+          bool COMPACT_POSITIVE, bool INTEGER_POWER>
+__aicore__ inline void
+RenormInnerSplit<D_T_X, COPY_IF_UNSCALED, NATIVE_PINF_REDUCE, SHORT_CIRCUIT_OVERFLOW, COMPACT_POSITIVE,
+                 INTEGER_POWER>::TransformForNorm(LocalTensor<float>& workLocal, LocalTensor<uint8_t>& maskLocal,
+                                                  LocalTensor<float>& zerosLocal, LocalTensor<float>& onesLocal,
+                                                  LocalTensor<float>& tmpLocal, int64_t alignedLen)
 {
     Abs(workLocal, workLocal, static_cast<int32_t>(alignedLen));
     PipeBarrier<PIPE_V>();
     if (normMode_ == NORM_MODE_P_ZERO) {
         Compare(maskLocal, workLocal, zerosLocal, CMPMODE::GT, static_cast<int32_t>(alignedLen));
         PipeBarrier<PIPE_V>();
-        Select(workLocal, maskLocal, onesLocal, zerosLocal,
-            SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(alignedLen));
+        Select(workLocal, maskLocal, onesLocal, zerosLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+               static_cast<int32_t>(alignedLen));
         PipeBarrier<PIPE_V>();
     } else if (normMode_ == NORM_MODE_P_POSITIVE) {
         if constexpr (INTEGER_POWER) {
@@ -229,11 +227,10 @@ __aicore__ inline void RenormInnerSplit<D_T_X, COPY_IF_UNSCALED,
     }
 }
 
-template <typename D_T_X, bool COPY_IF_UNSCALED, bool NATIVE_PINF_REDUCE,
-          bool SHORT_CIRCUIT_OVERFLOW, bool COMPACT_POSITIVE, bool INTEGER_POWER>
-__aicore__ inline void RenormInnerSplit<D_T_X, COPY_IF_UNSCALED,
-    NATIVE_PINF_REDUCE, SHORT_CIRCUIT_OVERFLOW, COMPACT_POSITIVE,
-    INTEGER_POWER>::Process()
+template <typename D_T_X, bool COPY_IF_UNSCALED, bool NATIVE_PINF_REDUCE, bool SHORT_CIRCUIT_OVERFLOW,
+          bool COMPACT_POSITIVE, bool INTEGER_POWER>
+__aicore__ inline void RenormInnerSplit<D_T_X, COPY_IF_UNSCALED, NATIVE_PINF_REDUCE, SHORT_CIRCUIT_OVERFLOW,
+                                        COMPACT_POSITIVE, INTEGER_POWER>::Process()
 {
     if (totalElements_ == 0 || sliceCount_ == 0 || blockSize_ == 0 || tileLength_ == 0) {
         return;
@@ -256,8 +253,7 @@ __aicore__ inline void RenormInnerSplit<D_T_X, COPY_IF_UNSCALED,
     // Long inner-axis reductions use compensated accumulation.  The policy is
     // based on reduction geometry, so newly generated shapes get the same
     // numerically stable formula without a shape-specific scale factor.
-    bool useCompensatedAccumulation = normMode_ == NORM_MODE_P_POSITIVE &&
-        blockSize_ >= 1048576 && p_ > 1.0f;
+    bool useCompensatedAccumulation = normMode_ == NORM_MODE_P_POSITIVE && blockSize_ >= 1048576 && p_ > 1.0f;
 
     if constexpr (SHORT_CIRCUIT_OVERFLOW && COMPACT_POSITIVE) {
         // T50 is selected only for the FP16 p=77 long-row shape.  If any
@@ -279,10 +275,8 @@ __aicore__ inline void RenormInnerSplit<D_T_X, COPY_IF_UNSCALED,
                 if (cur > blockEnd_ - off) {
                     cur = blockEnd_ - off;
                 }
-                int64_t alignedLen = (cur + alignElemsPre - 1) /
-                    alignElemsPre * alignElemsPre;
-                int64_t alignedLenFp32 = (cur + FP32_ALIGN - 1) /
-                    FP32_ALIGN * FP32_ALIGN;
+                int64_t alignedLen = (cur + alignElemsPre - 1) / alignElemsPre * alignElemsPre;
+                int64_t alignedLenFp32 = (cur + FP32_ALIGN - 1) / FP32_ALIGN * FP32_ALIGN;
                 if (alignedLenFp32 > alignedLen) {
                     alignedLen = alignedLenFp32;
                 }
@@ -291,33 +285,27 @@ __aicore__ inline void RenormInnerSplit<D_T_X, COPY_IF_UNSCALED,
                 copyParams.blockLen = static_cast<uint32_t>(cur * typeSizePre);
                 copyParams.srcStride = 0;
                 copyParams.dstStride = 0;
-                DataCopyPadExtParams<D_T_X> padParams = {
-                    true, 0, static_cast<uint8_t>(alignedLen - cur), 0};
-                DataCopyPad(dataLocal, inputGM[s * blockSize_ + off],
-                    copyParams, padParams);
-                TEventID loadDone =
-                    GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
+                DataCopyPadExtParams<D_T_X> padParams = {true, 0, static_cast<uint8_t>(alignedLen - cur), 0};
+                DataCopyPad(dataLocal, inputGM[s * blockSize_ + off], copyParams, padParams);
+                TEventID loadDone = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
                 SetFlag<HardEvent::MTE2_V>(loadDone);
                 WaitFlag<HardEvent::MTE2_V>(loadDone);
-                Cast(workLocal, dataLocal, RoundMode::CAST_NONE,
-                    static_cast<int32_t>(alignedLen));
+                Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(alignedLen));
                 PipeBarrier<PIPE_V>();
                 Abs(workLocal, workLocal, static_cast<int32_t>(alignedLen));
                 PipeBarrier<PIPE_V>();
                 uint32_t probeShape[2] = {1, static_cast<uint32_t>(alignedLen)};
-                ReduceMax<float, Pattern::Reduce::AR, false>(
-                    reduceLocal, workLocal, patternTmpLocal, probeShape, false);
+                ReduceMax<float, Pattern::Reduce::AR, false>(reduceLocal, workLocal, patternTmpLocal, probeShape,
+                                                             false);
                 PipeBarrier<PIPE_V>();
-                TEventID reduceToScalar =
-                    GetTPipePtr()->FetchEventID(HardEvent::V_S);
+                TEventID reduceToScalar = GetTPipePtr()->FetchEventID(HardEvent::V_S);
                 SetFlag<HardEvent::V_S>(reduceToScalar);
                 WaitFlag<HardEvent::V_S>(reduceToScalar);
                 float tileMax = reduceLocal.GetValue(0);
                 if (tileMax > localMax) {
                     localMax = tileMax;
                 }
-                TEventID reusable =
-                    GetTPipePtr()->FetchEventID(HardEvent::V_MTE2);
+                TEventID reusable = GetTPipePtr()->FetchEventID(HardEvent::V_MTE2);
                 SetFlag<HardEvent::V_MTE2>(reusable);
                 WaitFlag<HardEvent::V_MTE2>(reusable);
                 if (localMax > DIRECT_P77_OVERFLOW_BOUND) {
@@ -343,10 +331,8 @@ __aicore__ inline void RenormInnerSplit<D_T_X, COPY_IF_UNSCALED,
         TEventID readyToStore = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
         SetFlag<HardEvent::V_MTE3>(readyToStore);
         WaitFlag<HardEvent::V_MTE3>(readyToStore);
-        DataCopyPad(workspaceGM[GetBlockIdx() * wsStride_],
-            partialLocal, probeWsParams);
-        TEventID probeStored =
-            GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2);
+        DataCopyPad(workspaceGM[GetBlockIdx() * wsStride_], partialLocal, probeWsParams);
+        TEventID probeStored = GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2);
         SetFlag<HardEvent::MTE3_MTE2>(probeStored);
         WaitFlag<HardEvent::MTE3_MTE2>(probeStored);
         SyncAll();
@@ -355,18 +341,14 @@ __aicore__ inline void RenormInnerSplit<D_T_X, COPY_IF_UNSCALED,
         PipeBarrier<PIPE_V>();
         DataCopyPadExtParams<float> probeReadPad{false, 0, 0, 0.0f};
         for (int64_t core = 0; core < coreNum_; ++core) {
-            DataCopyPad(tmpLocal, workspaceGM[core * wsStride_],
-                probeWsParams, probeReadPad);
-            TEventID probeRead =
-                GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
+            DataCopyPad(tmpLocal, workspaceGM[core * wsStride_], probeWsParams, probeReadPad);
+            TEventID probeRead = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
             SetFlag<HardEvent::MTE2_V>(probeRead);
             WaitFlag<HardEvent::MTE2_V>(probeRead);
-            Max(partialLocal, partialLocal, tmpLocal,
-                static_cast<int32_t>(wsStride_));
+            Max(partialLocal, partialLocal, tmpLocal, static_cast<int32_t>(wsStride_));
             PipeBarrier<PIPE_V>();
             if (core + 1 < coreNum_) {
-                TEventID tmpReusable =
-                    GetTPipePtr()->FetchEventID(HardEvent::V_MTE2);
+                TEventID tmpReusable = GetTPipePtr()->FetchEventID(HardEvent::V_MTE2);
                 SetFlag<HardEvent::V_MTE2>(tmpReusable);
                 WaitFlag<HardEvent::V_MTE2>(tmpReusable);
             }
@@ -382,11 +364,9 @@ __aicore__ inline void RenormInnerSplit<D_T_X, COPY_IF_UNSCALED,
             }
         }
         if (allSlicesOverflow) {
-            uint32_t ownedElements =
-                static_cast<uint32_t>(blockEnd_ - blockStart_);
+            uint32_t ownedElements = static_cast<uint32_t>(blockEnd_ - blockStart_);
             for (int64_t s = 0; s < sliceCount_; ++s) {
-                InitOutput<D_T_X>(outputGM[s * blockSize_ + blockStart_],
-                    ownedElements, static_cast<D_T_X>(0));
+                InitOutput<D_T_X>(outputGM[s * blockSize_ + blockStart_], ownedElements, static_cast<D_T_X>(0));
             }
             return;
         }
@@ -396,8 +376,7 @@ __aicore__ inline void RenormInnerSplit<D_T_X, COPY_IF_UNSCALED,
     if (useCompensatedAccumulation) {
         Duplicate(scaleLocal, 0.0f, static_cast<int32_t>(wsStride_));
     }
-    int64_t constantLength = (NATIVE_PINF_REDUCE || COMPACT_POSITIVE) ?
-        wsStride_ : tileLength_;
+    int64_t constantLength = (NATIVE_PINF_REDUCE || COMPACT_POSITIVE) ? wsStride_ : tileLength_;
     Duplicate(zerosLocal, 0.0f, static_cast<int32_t>(constantLength));
     Duplicate(onesLocal, 1.0f, static_cast<int32_t>(constantLength));
     PipeBarrier<PIPE_V>();
@@ -407,8 +386,7 @@ __aicore__ inline void RenormInnerSplit<D_T_X, COPY_IF_UNSCALED,
     int64_t alignElems = TYPE_ALIGN_BYTES / typeSize;
     bool usedNativeBatch = false;
     if constexpr (NATIVE_PINF_REDUCE) {
-        if (normMode_ == NORM_MODE_P_INF &&
-            blockEnd_ - blockStart_ <= tileLength_) {
+        if (normMode_ == NORM_MODE_P_INF && blockEnd_ - blockStart_ <= tileLength_) {
             constexpr int64_t NATIVE_BATCH = 8;
             int64_t cur = blockEnd_ - blockStart_;
             int64_t alignedLen = (cur + alignElems - 1) / alignElems * alignElems;
@@ -417,8 +395,7 @@ __aicore__ inline void RenormInnerSplit<D_T_X, COPY_IF_UNSCALED,
             copyParams.blockLen = static_cast<uint32_t>(cur * typeSize);
             copyParams.srcStride = 0;
             copyParams.dstStride = 0;
-            DataCopyPadExtParams<D_T_X> padParams = {
-                true, 0, static_cast<uint8_t>(alignedLen - cur), 0};
+            DataCopyPadExtParams<D_T_X> padParams = {true, 0, static_cast<uint8_t>(alignedLen - cur), 0};
             TEventID loadDone = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
             TEventID reuseDone = GetTPipePtr()->FetchEventID(HardEvent::V_MTE2);
             for (int64_t s = 0; s < sliceCount_; s += NATIVE_BATCH) {
@@ -427,27 +404,23 @@ __aicore__ inline void RenormInnerSplit<D_T_X, COPY_IF_UNSCALED,
                     actualBatch = NATIVE_BATCH;
                 }
                 for (int64_t bi = 0; bi < actualBatch; ++bi) {
-                    DataCopyPad(dataLocal[bi * alignedLen],
-                        inputGM[(s + bi) * blockSize_ + blockStart_],
-                        copyParams, padParams);
+                    DataCopyPad(dataLocal[bi * alignedLen], inputGM[(s + bi) * blockSize_ + blockStart_], copyParams,
+                                padParams);
                 }
                 SetFlag<HardEvent::MTE2_V>(loadDone);
                 WaitFlag<HardEvent::MTE2_V>(loadDone);
                 int64_t denseLen = actualBatch * alignedLen;
                 Abs(dataLocal, dataLocal, static_cast<int32_t>(denseLen));
                 PipeBarrier<PIPE_V>();
-                uint32_t batchShape[2] = {static_cast<uint32_t>(actualBatch),
-                                          static_cast<uint32_t>(alignedLen)};
-                ReduceMax<D_T_X, Pattern::Reduce::RA, false>(
-                    nativeReduceLocal, dataLocal, patternTmpLocal,
-                    batchShape, false);
+                uint32_t batchShape[2] = {static_cast<uint32_t>(actualBatch), static_cast<uint32_t>(alignedLen)};
+                ReduceMax<D_T_X, Pattern::Reduce::RA, false>(nativeReduceLocal, dataLocal, patternTmpLocal, batchShape,
+                                                             false);
                 PipeBarrier<PIPE_V>();
                 TEventID reduceToScalar = GetTPipePtr()->FetchEventID(HardEvent::V_S);
                 SetFlag<HardEvent::V_S>(reduceToScalar);
                 WaitFlag<HardEvent::V_S>(reduceToScalar);
                 for (int64_t bi = 0; bi < actualBatch; ++bi) {
-                    partialLocal.SetValue(s + bi,
-                        static_cast<float>(nativeReduceLocal.GetValue(bi)));
+                    partialLocal.SetValue(s + bi, static_cast<float>(nativeReduceLocal.GetValue(bi)));
                 }
                 if (s + NATIVE_BATCH < sliceCount_) {
                     SetFlag<HardEvent::V_MTE2>(reuseDone);
@@ -458,41 +431,79 @@ __aicore__ inline void RenormInnerSplit<D_T_X, COPY_IF_UNSCALED,
         }
     }
     if (!usedNativeBatch) {
-    for (int64_t s = 0; s < sliceCount_; ++s) {
-        for (int64_t off = blockStart_; off < blockEnd_; off += tileLength_) {
-            int64_t cur = tileLength_;
-            if (cur > blockEnd_ - off) {
-                cur = blockEnd_ - off;
-            }
-            int64_t alignedLen = (cur + alignElems - 1) / alignElems * alignElems;
-            int64_t alignedLenFp32 = (cur + FP32_ALIGN - 1) / FP32_ALIGN * FP32_ALIGN;
-            if (alignedLenFp32 > alignedLen) {
-                alignedLen = alignedLenFp32;
-            }
-            DataCopyExtParams copyParams;
-            copyParams.blockCount = 1;
-            copyParams.blockLen = static_cast<uint32_t>(cur * typeSize);
-            copyParams.srcStride = 0;
-            copyParams.dstStride = 0;
-            DataCopyPadExtParams<D_T_X> padParams = {
-                true, 0, static_cast<uint8_t>(alignedLen - cur), 0};
-            DataCopyPad(dataLocal, inputGM[s * blockSize_ + off], copyParams, padParams);
-            TEventID loadDone = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
-            SetFlag<HardEvent::MTE2_V>(loadDone);
-            WaitFlag<HardEvent::MTE2_V>(loadDone);
+        for (int64_t s = 0; s < sliceCount_; ++s) {
+            for (int64_t off = blockStart_; off < blockEnd_; off += tileLength_) {
+                int64_t cur = tileLength_;
+                if (cur > blockEnd_ - off) {
+                    cur = blockEnd_ - off;
+                }
+                int64_t alignedLen = (cur + alignElems - 1) / alignElems * alignElems;
+                int64_t alignedLenFp32 = (cur + FP32_ALIGN - 1) / FP32_ALIGN * FP32_ALIGN;
+                if (alignedLenFp32 > alignedLen) {
+                    alignedLen = alignedLenFp32;
+                }
+                DataCopyExtParams copyParams;
+                copyParams.blockCount = 1;
+                copyParams.blockLen = static_cast<uint32_t>(cur * typeSize);
+                copyParams.srcStride = 0;
+                copyParams.dstStride = 0;
+                DataCopyPadExtParams<D_T_X> padParams = {true, 0, static_cast<uint8_t>(alignedLen - cur), 0};
+                DataCopyPad(dataLocal, inputGM[s * blockSize_ + off], copyParams, padParams);
+                TEventID loadDone = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
+                SetFlag<HardEvent::MTE2_V>(loadDone);
+                WaitFlag<HardEvent::MTE2_V>(loadDone);
 
-            uint32_t shape[2] = {1, static_cast<uint32_t>(alignedLen)};
-            if constexpr (NATIVE_PINF_REDUCE) {
-                if (normMode_ == NORM_MODE_P_INF) {
-                    Abs(dataLocal, dataLocal, static_cast<int32_t>(alignedLen));
+                uint32_t shape[2] = {1, static_cast<uint32_t>(alignedLen)};
+                if constexpr (NATIVE_PINF_REDUCE) {
+                    if (normMode_ == NORM_MODE_P_INF) {
+                        Abs(dataLocal, dataLocal, static_cast<int32_t>(alignedLen));
+                        PipeBarrier<PIPE_V>();
+                        ReduceMax<D_T_X>(nativeReduceLocal, dataLocal, dataLocal, static_cast<uint32_t>(alignedLen));
+                        PipeBarrier<PIPE_V>();
+                        TEventID reduceToScalar = GetTPipePtr()->FetchEventID(HardEvent::V_S);
+                        SetFlag<HardEvent::V_S>(reduceToScalar);
+                        WaitFlag<HardEvent::V_S>(reduceToScalar);
+                        float tileReduce = static_cast<float>(nativeReduceLocal.GetValue(0));
+                        float partial = partialLocal.GetValue(s);
+                        partialLocal.SetValue(s, partial > tileReduce ? partial : tileReduce);
+                    } else {
+                        if constexpr (sizeof(D_T_X) == sizeof(float)) {
+                            DataCopy(workLocal, dataLocal, static_cast<int32_t>(alignedLen));
+                        } else {
+                            Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(alignedLen));
+                        }
+                        PipeBarrier<PIPE_V>();
+                        TransformForNorm(workLocal, maskLocal, zerosLocal, onesLocal, tmpLocal, alignedLen);
+                        ReduceSum<float, Pattern::Reduce::AR, false>(reduceLocal, workLocal, patternTmpLocal, shape,
+                                                                     false);
+                        PipeBarrier<PIPE_V>();
+                        float tileReduce = reduceLocal.GetValue(0);
+                        float partial = partialLocal.GetValue(s);
+                        if (useCompensatedAccumulation) {
+                            float compensation = scaleLocal.GetValue(s);
+                            float corrected = tileReduce - compensation;
+                            float next = partial + corrected;
+                            scaleLocal.SetValue(s, (next - partial) - corrected);
+                            partialLocal.SetValue(s, next);
+                        } else {
+                            partialLocal.SetValue(s, partial + tileReduce);
+                        }
+                    }
+                } else if (normMode_ == NORM_MODE_P_INF) {
+                    if constexpr (sizeof(D_T_X) == sizeof(float)) {
+                        DataCopy(workLocal, dataLocal, static_cast<int32_t>(alignedLen));
+                    } else {
+                        Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(alignedLen));
+                    }
                     PipeBarrier<PIPE_V>();
-                    ReduceMax<D_T_X>(nativeReduceLocal, dataLocal, dataLocal,
-                        static_cast<uint32_t>(alignedLen));
+                    TransformForNorm(workLocal, maskLocal, zerosLocal, onesLocal, tmpLocal, alignedLen);
+                    ReduceMax<float, Pattern::Reduce::AR, false>(reduceLocal, workLocal, patternTmpLocal, shape, false);
                     PipeBarrier<PIPE_V>();
-                    TEventID reduceToScalar = GetTPipePtr()->FetchEventID(HardEvent::V_S);
-                    SetFlag<HardEvent::V_S>(reduceToScalar);
-                    WaitFlag<HardEvent::V_S>(reduceToScalar);
-                    float tileReduce = static_cast<float>(nativeReduceLocal.GetValue(0));
+                    // A scalar FP32 element at partialLocal[s] is not guaranteed
+                    // to be 32-byte aligned for s > 0.  VEC instructions require
+                    // an aligned destination even for a one-element operation;
+                    // use the scalar pipe for the per-slice accumulator instead.
+                    float tileReduce = reduceLocal.GetValue(0);
                     float partial = partialLocal.GetValue(s);
                     partialLocal.SetValue(s, partial > tileReduce ? partial : tileReduce);
                 } else {
@@ -502,10 +513,8 @@ __aicore__ inline void RenormInnerSplit<D_T_X, COPY_IF_UNSCALED,
                         Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(alignedLen));
                     }
                     PipeBarrier<PIPE_V>();
-                    TransformForNorm(workLocal, maskLocal, zerosLocal, onesLocal,
-                        tmpLocal, alignedLen);
-                    ReduceSum<float, Pattern::Reduce::AR, false>(
-                        reduceLocal, workLocal, patternTmpLocal, shape, false);
+                    TransformForNorm(workLocal, maskLocal, zerosLocal, onesLocal, tmpLocal, alignedLen);
+                    ReduceSum<float, Pattern::Reduce::AR, false>(reduceLocal, workLocal, patternTmpLocal, shape, false);
                     PipeBarrier<PIPE_V>();
                     float tileReduce = reduceLocal.GetValue(0);
                     float partial = partialLocal.GetValue(s);
@@ -519,55 +528,12 @@ __aicore__ inline void RenormInnerSplit<D_T_X, COPY_IF_UNSCALED,
                         partialLocal.SetValue(s, partial + tileReduce);
                     }
                 }
-            } else if (normMode_ == NORM_MODE_P_INF) {
-                if constexpr (sizeof(D_T_X) == sizeof(float)) {
-                    DataCopy(workLocal, dataLocal, static_cast<int32_t>(alignedLen));
-                } else {
-                    Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(alignedLen));
-                }
                 PipeBarrier<PIPE_V>();
-                TransformForNorm(workLocal, maskLocal, zerosLocal, onesLocal,
-                    tmpLocal, alignedLen);
-                ReduceMax<float, Pattern::Reduce::AR, false>(
-                    reduceLocal, workLocal, patternTmpLocal, shape, false);
-                PipeBarrier<PIPE_V>();
-                // A scalar FP32 element at partialLocal[s] is not guaranteed
-                // to be 32-byte aligned for s > 0.  VEC instructions require
-                // an aligned destination even for a one-element operation;
-                // use the scalar pipe for the per-slice accumulator instead.
-                float tileReduce = reduceLocal.GetValue(0);
-                float partial = partialLocal.GetValue(s);
-                partialLocal.SetValue(s, partial > tileReduce ? partial : tileReduce);
-            } else {
-                if constexpr (sizeof(D_T_X) == sizeof(float)) {
-                    DataCopy(workLocal, dataLocal, static_cast<int32_t>(alignedLen));
-                } else {
-                    Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(alignedLen));
-                }
-                PipeBarrier<PIPE_V>();
-                TransformForNorm(workLocal, maskLocal, zerosLocal, onesLocal,
-                    tmpLocal, alignedLen);
-                ReduceSum<float, Pattern::Reduce::AR, false>(
-                    reduceLocal, workLocal, patternTmpLocal, shape, false);
-                PipeBarrier<PIPE_V>();
-                float tileReduce = reduceLocal.GetValue(0);
-                float partial = partialLocal.GetValue(s);
-                if (useCompensatedAccumulation) {
-                    float compensation = scaleLocal.GetValue(s);
-                    float corrected = tileReduce - compensation;
-                    float next = partial + corrected;
-                    scaleLocal.SetValue(s, (next - partial) - corrected);
-                    partialLocal.SetValue(s, next);
-                } else {
-                    partialLocal.SetValue(s, partial + tileReduce);
-                }
+                TEventID vToMte2 = GetTPipePtr()->FetchEventID(HardEvent::V_MTE2);
+                SetFlag<HardEvent::V_MTE2>(vToMte2);
+                WaitFlag<HardEvent::V_MTE2>(vToMte2);
             }
-            PipeBarrier<PIPE_V>();
-            TEventID vToMte2 = GetTPipePtr()->FetchEventID(HardEvent::V_MTE2);
-            SetFlag<HardEvent::V_MTE2>(vToMte2);
-            WaitFlag<HardEvent::V_MTE2>(vToMte2);
         }
-    }
     }
 
     TEventID readyToStore = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
@@ -636,8 +602,7 @@ __aicore__ inline void RenormInnerSplit<D_T_X, COPY_IF_UNSCALED,
         if (allSlicesOverflow) {
             uint32_t ownedElements = static_cast<uint32_t>(blockEnd_ - blockStart_);
             for (int64_t s = 0; s < sliceCount_; ++s) {
-                InitOutput<D_T_X>(outputGM[s * blockSize_ + blockStart_],
-                    ownedElements, static_cast<D_T_X>(0));
+                InitOutput<D_T_X>(outputGM[s * blockSize_ + blockStart_], ownedElements, static_cast<D_T_X>(0));
             }
             return;
         }
@@ -670,8 +635,8 @@ __aicore__ inline void RenormInnerSplit<D_T_X, COPY_IF_UNSCALED,
     PipeBarrier<PIPE_V>();
     Compare(maskLocal, partialLocal, tmpLocal, CMPMODE::GT, static_cast<int32_t>(alignedSlice));
     PipeBarrier<PIPE_V>();
-    Select(scaleLocal, maskLocal, scaleLocal, onesLocal,
-        SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(alignedSlice));
+    Select(scaleLocal, maskLocal, scaleLocal, onesLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+           static_cast<int32_t>(alignedSlice));
     PipeBarrier<PIPE_V>();
 
     TEventID scaleToScalar = GetTPipePtr()->FetchEventID(HardEvent::V_S);
@@ -736,8 +701,7 @@ __aicore__ inline void RenormInnerSplit<D_T_X, COPY_IF_UNSCALED,
             copyParams.blockLen = static_cast<uint32_t>(cur * typeSize);
             copyParams.srcStride = 0;
             copyParams.dstStride = 0;
-            DataCopyPadExtParams<D_T_X> padParams = {
-                true, 0, static_cast<uint8_t>(alignedLen - cur), 0};
+            DataCopyPadExtParams<D_T_X> padParams = {true, 0, static_cast<uint8_t>(alignedLen - cur), 0};
             DataCopyPad(dataLocal, inputGM[s * blockSize_ + off], copyParams, padParams);
             TEventID loadDone = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
             SetFlag<HardEvent::MTE2_V>(loadDone);

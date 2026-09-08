@@ -2,10 +2,10 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root directory of the software repository for the full text of the License.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 // Template F: Block-Major Vector Grouped (BM-VG)
@@ -34,8 +34,7 @@ constexpr int32_t NORM_MODE_MAXNORM_ZERO = 3;
 // Compare/Select 对齐要求: 32 字节 = 8 个 FP32
 constexpr int64_t CMP_ALIGN = 8;
 
-template <typename D_T_X, bool PACKED_ROWS = false, bool EARLY_POW_OVERFLOW = false,
-          bool NATIVE_PINF_REDUCE = false>
+template <typename D_T_X, bool PACKED_ROWS = false, bool EARLY_POW_OVERFLOW = false, bool NATIVE_PINF_REDUCE = false>
 class RenormBmVg {
 public:
     __aicore__ inline RenormBmVg() {}
@@ -44,16 +43,16 @@ public:
 
 private:
     TPipe pipe;
-    TBuf<QuePosition::VECCALC> dataBuf;         // 输入数据加载
-    TBuf<QuePosition::VECCALC> workBuf;         // FP32 工作空间 [sliceTile, alignedBlockSize]
-    TBuf<QuePosition::VECCALC> normBuf;         // 范数累加器 (向量) [sliceTile]
-    TBuf<QuePosition::VECCALC> scaleBuf;        // 缩放因子 (向量) [sliceTile]
-    TBuf<QuePosition::VECCALC> scaleTensorBuf;  // 广播缩放因子 [sliceTile, alignedBlockSize]
-    TBuf<QuePosition::VECCALC> maskBuf;         // Compare mask
-    TBuf<QuePosition::VECCALC> zerosBuf;        // 零常量
-    TBuf<QuePosition::VECCALC> onesBuf;         // 一常量
-    TBuf<QuePosition::VECCALC> maxNormBuf;      // maxNorm 广播 [sliceTile]
-    TBuf<QuePosition::VECCALC> tmpBuf;          // Pattern Reduce 临时 + 标量计算
+    TBuf<QuePosition::VECCALC> dataBuf;        // 输入数据加载
+    TBuf<QuePosition::VECCALC> workBuf;        // FP32 工作空间 [sliceTile, alignedBlockSize]
+    TBuf<QuePosition::VECCALC> normBuf;        // 范数累加器 (向量) [sliceTile]
+    TBuf<QuePosition::VECCALC> scaleBuf;       // 缩放因子 (向量) [sliceTile]
+    TBuf<QuePosition::VECCALC> scaleTensorBuf; // 广播缩放因子 [sliceTile, alignedBlockSize]
+    TBuf<QuePosition::VECCALC> maskBuf;        // Compare mask
+    TBuf<QuePosition::VECCALC> zerosBuf;       // 零常量
+    TBuf<QuePosition::VECCALC> onesBuf;        // 一常量
+    TBuf<QuePosition::VECCALC> maxNormBuf;     // maxNorm 广播 [sliceTile]
+    TBuf<QuePosition::VECCALC> tmpBuf;         // Pattern Reduce 临时 + 标量计算
 
     GlobalTensor<D_T_X> inputGM;
     GlobalTensor<D_T_X> outputGM;
@@ -61,9 +60,9 @@ private:
     int64_t totalElements_ = 0;
     int64_t sliceCount_ = 0;
     int64_t blockSize_ = 0;
-    int64_t alignedBlockSize_ = 0;   // blockSize 对齐到 CMP_ALIGN
+    int64_t alignedBlockSize_ = 0; // blockSize 对齐到 CMP_ALIGN
     int64_t numBlocks_ = 0;
-    int64_t sliceTileLength_ = 0;    // sliceCount 方向的 tile 大小
+    int64_t sliceTileLength_ = 0; // sliceCount 方向的 tile 大小
     int64_t slicesPerCore_ = 0;
     float p_ = 0.0f;
     float maxNorm_ = 0.0f;
@@ -72,8 +71,8 @@ private:
 };
 
 template <typename D_T_X, bool PACKED_ROWS, bool EARLY_POW_OVERFLOW, bool NATIVE_PINF_REDUCE>
-__aicore__ inline void RenormBmVg<D_T_X, PACKED_ROWS, EARLY_POW_OVERFLOW, NATIVE_PINF_REDUCE>::Init(GM_ADDR x, GM_ADDR y,
-    const RenormTilingData* tilingData)
+__aicore__ inline void RenormBmVg<D_T_X, PACKED_ROWS, EARLY_POW_OVERFLOW, NATIVE_PINF_REDUCE>::Init(
+    GM_ADDR x, GM_ADDR y, const RenormTilingData* tilingData)
 {
     totalElements_ = tilingData->totalElements;
     sliceCount_ = tilingData->sliceCount;
@@ -98,8 +97,7 @@ __aicore__ inline void RenormBmVg<D_T_X, PACKED_ROWS, EARLY_POW_OVERFLOW, NATIVE
     // blockSize 对齐到 8 (FP32 对齐), 确保向量操作地址对齐
     int64_t alignedBlockBytes = (blockSize_ * static_cast<int64_t>(sizeof(D_T_X)) + 31) / 32 * 32;
     alignedBlockSize_ = alignedBlockBytes / static_cast<int64_t>(sizeof(D_T_X));
-    int64_t dataTileElements = PACKED_ROWS ? sliceTileLength_ * blockSize_ :
-        alignedTile * alignedBlockSize_;
+    int64_t dataTileElements = PACKED_ROWS ? sliceTileLength_ * blockSize_ : alignedTile * alignedBlockSize_;
 
     // Buffer 规划: 每元素开销 = typeSize + 4(work) + 4(scaleTensor) + 1(mask) + 4(zeros) + 4(ones) = typeSize + 17
     // 加上 norm/scale/maxNorm/tmp 各 4 bytes per slice element
@@ -108,7 +106,7 @@ __aicore__ inline void RenormBmVg<D_T_X, PACKED_ROWS, EARLY_POW_OVERFLOW, NATIVE
     pipe.InitBuffer(scaleTensorBuf, dataTileElements * sizeof(float));
     pipe.InitBuffer(normBuf, alignedTile * sizeof(float));
     pipe.InitBuffer(scaleBuf, alignedTile * sizeof(float));
-    pipe.InitBuffer(maskBuf, dataTileElements);  // uint8_t, 1 byte per element
+    pipe.InitBuffer(maskBuf, dataTileElements); // uint8_t, 1 byte per element
     int64_t constantElements = NATIVE_PINF_REDUCE ? alignedTile : dataTileElements;
     pipe.InitBuffer(zerosBuf, constantElements * sizeof(float));
     pipe.InitBuffer(onesBuf, constantElements * sizeof(float));
@@ -140,13 +138,12 @@ __aicore__ inline void RenormBmVg<D_T_X, PACKED_ROWS, EARLY_POW_OVERFLOW, NATIVE
     LocalTensor<float> onesLocal = onesBuf.Get<float>();
     LocalTensor<float> maxNormLocal = maxNormBuf.Get<float>();
     LocalTensor<float> tmpLocal = tmpBuf.Get<float>();
-    LocalTensor<uint8_t> patternTmpLocal = maskLocal;  // 复用 maskBuf 作为 pattern reduce 临时空间
+    LocalTensor<uint8_t> patternTmpLocal = maskLocal; // 复用 maskBuf 作为 pattern reduce 临时空间
 
     int64_t alignedTile = (sliceTileLength_ + CMP_ALIGN - 1) / CMP_ALIGN * CMP_ALIGN;
 
     // 预初始化常量 buffer (全尺寸)
-    int64_t totalTileElements = PACKED_ROWS ? sliceTileLength_ * blockSize_ :
-        alignedTile * alignedBlockSize_;
+    int64_t totalTileElements = PACKED_ROWS ? sliceTileLength_ * blockSize_ : alignedTile * alignedBlockSize_;
     int64_t constantElements = NATIVE_PINF_REDUCE ? alignedTile : totalTileElements;
     Duplicate(zerosLocal, 0.0f, static_cast<int32_t>(constantElements));
     Duplicate(onesLocal, 1.0f, static_cast<int32_t>(constantElements));
@@ -161,7 +158,8 @@ __aicore__ inline void RenormBmVg<D_T_X, PACKED_ROWS, EARLY_POW_OVERFLOW, NATIVE
     // maxNorm=0: 直接输出全零
     if (normMode_ == NORM_MODE_MAXNORM_ZERO) {
         for (int64_t sliceTile = startSlice; sliceTile < endSlice; sliceTile += sliceTileLength_) {
-            int64_t currentTile = (sliceTileLength_ < (endSlice - sliceTile)) ? sliceTileLength_ : (endSlice - sliceTile);
+            int64_t currentTile = (sliceTileLength_ < (endSlice - sliceTile)) ? sliceTileLength_ :
+                                                                                (endSlice - sliceTile);
             int64_t currentBytes = currentTile * blockSize_ * sizeof(D_T_X);
 
             Duplicate(dataLocal, static_cast<D_T_X>(0), static_cast<int32_t>(totalTileElements));
@@ -220,10 +218,8 @@ __aicore__ inline void RenormBmVg<D_T_X, PACKED_ROWS, EARLY_POW_OVERFLOW, NATIVE
             PipeBarrier<PIPE_V>();
             Abs(workLocal, workLocal, static_cast<int32_t>(totalElements));
             PipeBarrier<PIPE_V>();
-            uint32_t overflowShape[2] = {static_cast<uint32_t>(currentTile),
-                                         static_cast<uint32_t>(blockSize_)};
-            ReduceMax<float, Pattern::Reduce::AR, false>(
-                normLocal, workLocal, patternTmpLocal, overflowShape, false);
+            uint32_t overflowShape[2] = {static_cast<uint32_t>(currentTile), static_cast<uint32_t>(blockSize_)};
+            ReduceMax<float, Pattern::Reduce::AR, false>(normLocal, workLocal, patternTmpLocal, overflowShape, false);
             PipeBarrier<PIPE_V>();
             TEventID overflowReadEvent = GetTPipePtr()->FetchEventID(HardEvent::V_S);
             SetFlag<HardEvent::V_S>(overflowReadEvent);
@@ -264,8 +260,7 @@ __aicore__ inline void RenormBmVg<D_T_X, PACKED_ROWS, EARLY_POW_OVERFLOW, NATIVE
             Duplicate(normLocal, 0.0f, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
             LocalTensor<D_T_X> nativeNormLocal = workBuf.Get<D_T_X>();
-            uint32_t nativeShape[2] = {static_cast<uint32_t>(currentTile),
-                                       static_cast<uint32_t>(blockSize_)};
+            uint32_t nativeShape[2] = {static_cast<uint32_t>(currentTile), static_cast<uint32_t>(blockSize_)};
             for (int64_t b = 0; b < numBlocks_; ++b) {
                 int64_t gmOffset = b * sliceCount_ * blockSize_ + sliceTile * blockSize_;
                 if (b > 0) {
@@ -275,8 +270,7 @@ __aicore__ inline void RenormBmVg<D_T_X, PACKED_ROWS, EARLY_POW_OVERFLOW, NATIVE
                 }
                 DataCopyExtParams packedParams;
                 packedParams.blockCount = 1;
-                packedParams.blockLen = static_cast<uint32_t>(
-                    currentTile * blockSize_ * sizeof(D_T_X));
+                packedParams.blockLen = static_cast<uint32_t>(currentTile * blockSize_ * sizeof(D_T_X));
                 packedParams.srcStride = 0;
                 packedParams.dstStride = 0;
                 DataCopyPadExtParams<D_T_X> packedPad = {false, 0, 0, 0};
@@ -286,11 +280,10 @@ __aicore__ inline void RenormBmVg<D_T_X, PACKED_ROWS, EARLY_POW_OVERFLOW, NATIVE
                 WaitFlag<HardEvent::MTE2_V>(loadDone);
                 Abs(dataLocal, dataLocal, static_cast<int32_t>(totalElements));
                 PipeBarrier<PIPE_V>();
-                ReduceMax<D_T_X, Pattern::Reduce::AR, false>(
-                    nativeNormLocal, dataLocal, patternTmpLocal, nativeShape, false);
+                ReduceMax<D_T_X, Pattern::Reduce::AR, false>(nativeNormLocal, dataLocal, patternTmpLocal, nativeShape,
+                                                             false);
                 PipeBarrier<PIPE_V>();
-                Cast(tmpLocal, nativeNormLocal, RoundMode::CAST_NONE,
-                    static_cast<int32_t>(currentTile));
+                Cast(tmpLocal, nativeNormLocal, RoundMode::CAST_NONE, static_cast<int32_t>(currentTile));
                 PipeBarrier<PIPE_V>();
                 Max(normLocal, normLocal, tmpLocal, static_cast<int32_t>(currentTile));
                 PipeBarrier<PIPE_V>();
@@ -301,105 +294,101 @@ __aicore__ inline void RenormBmVg<D_T_X, PACKED_ROWS, EARLY_POW_OVERFLOW, NATIVE
             PipeBarrier<PIPE_V>();
 
             for (int64_t b = 0; b < numBlocks_; ++b) {
-            int64_t gmOffset = b * sliceCount_ * blockSize_ + sliceTile * blockSize_;
+                int64_t gmOffset = b * sliceCount_ * blockSize_ + sliceTile * blockSize_;
 
-            // V→MTE2 同步 (确保上一轮 V 读 dataLocal 完成)
-            TEventID eventIDV = GetTPipePtr()->FetchEventID(HardEvent::V_MTE2);
-            SetFlag<HardEvent::V_MTE2>(eventIDV);
-            WaitFlag<HardEvent::V_MTE2>(eventIDV);
+                // V→MTE2 同步 (确保上一轮 V 读 dataLocal 完成)
+                TEventID eventIDV = GetTPipePtr()->FetchEventID(HardEvent::V_MTE2);
+                SetFlag<HardEvent::V_MTE2>(eventIDV);
+                WaitFlag<HardEvent::V_MTE2>(eventIDV);
 
-            // 加载 [currentTile, blockSize] 数据, 每行 pad 到 alignedBlockSize
-            if constexpr (PACKED_ROWS) {
-                DataCopyExtParams packedParams;
-                packedParams.blockCount = 1;
-                packedParams.blockLen = static_cast<uint32_t>(currentTile * blockSize_ * sizeof(D_T_X));
-                packedParams.srcStride = 0;
-                packedParams.dstStride = 0;
-                DataCopyPadExtParams<D_T_X> packedPad = {false, 0, 0, 0};
-                DataCopyPad(dataLocal, inputGM[gmOffset], packedParams, packedPad);
-            } else if (blockSizeAligned) {
-                DataCopyExtParams copyParams;
-                copyParams.blockCount = blockCount;
-                copyParams.blockLen = blockLenBytes;
-                copyParams.srcStride = 0;
-                copyParams.dstStride = 0;
-                DataCopyPadExtParams<D_T_X> padParams = {true, 0, rightPad, 0};
-                DataCopyPad(dataLocal, inputGM[gmOffset], copyParams, padParams);
-            } else {
-                DataCopyExtParams singleParams;
-                singleParams.blockCount = 1;
-                singleParams.blockLen = blockLenBytes;
-                singleParams.srcStride = 0;
-                singleParams.dstStride = 0;
-                DataCopyPadExtParams<D_T_X> singlePadParams = {true, 0, rightPad, 0};
-                for (int64_t s = 0; s < currentTile; ++s) {
-                    DataCopyPad(dataLocal[s * alignedBlockSize_],
-                                inputGM[gmOffset + s * blockSize_], singleParams, singlePadParams);
+                // 加载 [currentTile, blockSize] 数据, 每行 pad 到 alignedBlockSize
+                if constexpr (PACKED_ROWS) {
+                    DataCopyExtParams packedParams;
+                    packedParams.blockCount = 1;
+                    packedParams.blockLen = static_cast<uint32_t>(currentTile * blockSize_ * sizeof(D_T_X));
+                    packedParams.srcStride = 0;
+                    packedParams.dstStride = 0;
+                    DataCopyPadExtParams<D_T_X> packedPad = {false, 0, 0, 0};
+                    DataCopyPad(dataLocal, inputGM[gmOffset], packedParams, packedPad);
+                } else if (blockSizeAligned) {
+                    DataCopyExtParams copyParams;
+                    copyParams.blockCount = blockCount;
+                    copyParams.blockLen = blockLenBytes;
+                    copyParams.srcStride = 0;
+                    copyParams.dstStride = 0;
+                    DataCopyPadExtParams<D_T_X> padParams = {true, 0, rightPad, 0};
+                    DataCopyPad(dataLocal, inputGM[gmOffset], copyParams, padParams);
+                } else {
+                    DataCopyExtParams singleParams;
+                    singleParams.blockCount = 1;
+                    singleParams.blockLen = blockLenBytes;
+                    singleParams.srcStride = 0;
+                    singleParams.dstStride = 0;
+                    DataCopyPadExtParams<D_T_X> singlePadParams = {true, 0, rightPad, 0};
+                    for (int64_t s = 0; s < currentTile; ++s) {
+                        DataCopyPad(dataLocal[s * alignedBlockSize_], inputGM[gmOffset + s * blockSize_], singleParams,
+                                    singlePadParams);
+                    }
                 }
-            }
 
-            // MTE2→V 同步
-            TEventID eventID0 = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
-            SetFlag<HardEvent::MTE2_V>(eventID0);
-            WaitFlag<HardEvent::MTE2_V>(eventID0);
+                // MTE2→V 同步
+                TEventID eventID0 = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
+                SetFlag<HardEvent::MTE2_V>(eventID0);
+                WaitFlag<HardEvent::MTE2_V>(eventID0);
 
-            // Cast 到 FP32
-            if constexpr (sizeof(D_T_X) == sizeof(float)) {
-                DataCopy(workLocal, dataLocal, static_cast<int32_t>(totalElements));
-            } else {
-                Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(totalElements));
-            }
-            PipeBarrier<PIPE_V>();
-
-            // 计算变换
-            Abs(workLocal, workLocal, static_cast<int32_t>(totalElements));
-            PipeBarrier<PIPE_V>();
-
-            if (normMode_ == NORM_MODE_P_ZERO) {
-                // P_ZERO: 非零计数
-                Compare(maskLocal, workLocal, zerosLocal, CMPMODE::GT,
-                    static_cast<int32_t>(totalElements));
-                PipeBarrier<PIPE_V>();
-                Select(workLocal, maskLocal, onesLocal, zerosLocal,
-                    SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(totalElements));
-                PipeBarrier<PIPE_V>();
-            } else if (normMode_ == NORM_MODE_P_INF) {
-                // P_INF: 无需额外变换, 直接取 Max
-            } else {
-                // P_POSITIVE
-                if (p_ == 2.0f) {
-                    Mul(workLocal, workLocal, workLocal, static_cast<int32_t>(totalElements));
-                    PipeBarrier<PIPE_V>();
-                } else if (p_ != 1.0f) {
-                    Maxs(workLocal, workLocal, eps_, static_cast<int32_t>(totalElements));
-                    PipeBarrier<PIPE_V>();
-                    Log(workLocal, workLocal, static_cast<int32_t>(totalElements));
-                    PipeBarrier<PIPE_V>();
-                    Muls(workLocal, workLocal, p_, static_cast<int32_t>(totalElements));
-                    PipeBarrier<PIPE_V>();
-                    Exp(workLocal, workLocal, static_cast<int32_t>(totalElements));
-                    PipeBarrier<PIPE_V>();
+                // Cast 到 FP32
+                if constexpr (sizeof(D_T_X) == sizeof(float)) {
+                    DataCopy(workLocal, dataLocal, static_cast<int32_t>(totalElements));
+                } else {
+                    Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(totalElements));
                 }
-            }
+                PipeBarrier<PIPE_V>();
 
-            // 2D 累加到 scaleTensor (替代每次循环 ReduceSum + Add)
-            if (normMode_ == NORM_MODE_P_INF) {
-                Max(scaleTensor, scaleTensor, workLocal, static_cast<int32_t>(totalElements));
-            } else {
-                Add(scaleTensor, scaleTensor, workLocal, static_cast<int32_t>(totalElements));
-            }
-            PipeBarrier<PIPE_V>();
+                // 计算变换
+                Abs(workLocal, workLocal, static_cast<int32_t>(totalElements));
+                PipeBarrier<PIPE_V>();
+
+                if (normMode_ == NORM_MODE_P_ZERO) {
+                    // P_ZERO: 非零计数
+                    Compare(maskLocal, workLocal, zerosLocal, CMPMODE::GT, static_cast<int32_t>(totalElements));
+                    PipeBarrier<PIPE_V>();
+                    Select(workLocal, maskLocal, onesLocal, zerosLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                           static_cast<int32_t>(totalElements));
+                    PipeBarrier<PIPE_V>();
+                } else if (normMode_ == NORM_MODE_P_INF) {
+                    // P_INF: 无需额外变换, 直接取 Max
+                } else {
+                    // P_POSITIVE
+                    if (p_ == 2.0f) {
+                        Mul(workLocal, workLocal, workLocal, static_cast<int32_t>(totalElements));
+                        PipeBarrier<PIPE_V>();
+                    } else if (p_ != 1.0f) {
+                        Maxs(workLocal, workLocal, eps_, static_cast<int32_t>(totalElements));
+                        PipeBarrier<PIPE_V>();
+                        Log(workLocal, workLocal, static_cast<int32_t>(totalElements));
+                        PipeBarrier<PIPE_V>();
+                        Muls(workLocal, workLocal, p_, static_cast<int32_t>(totalElements));
+                        PipeBarrier<PIPE_V>();
+                        Exp(workLocal, workLocal, static_cast<int32_t>(totalElements));
+                        PipeBarrier<PIPE_V>();
+                    }
+                }
+
+                // 2D 累加到 scaleTensor (替代每次循环 ReduceSum + Add)
+                if (normMode_ == NORM_MODE_P_INF) {
+                    Max(scaleTensor, scaleTensor, workLocal, static_cast<int32_t>(totalElements));
+                } else {
+                    Add(scaleTensor, scaleTensor, workLocal, static_cast<int32_t>(totalElements));
+                }
+                PipeBarrier<PIPE_V>();
             }
 
             // Reduce [alignedLen, alignedBlockSize] to one norm per row.
-            uint32_t srcShape[2] = {static_cast<uint32_t>(vectorSliceLen),
-                                    static_cast<uint32_t>(vectorBlockLen)};
+            uint32_t srcShape[2] = {static_cast<uint32_t>(vectorSliceLen), static_cast<uint32_t>(vectorBlockLen)};
             if (normMode_ == NORM_MODE_P_INF) {
-                ReduceMax<float, Pattern::Reduce::AR, false>(
-                    normLocal, scaleTensor, patternTmpLocal, srcShape, false);
+                ReduceMax<float, Pattern::Reduce::AR, false>(normLocal, scaleTensor, patternTmpLocal, srcShape, false);
             } else {
-                ReduceSum<float, Pattern::Reduce::AR, false>(
-                    normLocal, scaleTensor, patternTmpLocal, srcShape, false);
+                ReduceSum<float, Pattern::Reduce::AR, false>(normLocal, scaleTensor, patternTmpLocal, srcShape, false);
             }
             PipeBarrier<PIPE_V>();
         }
@@ -435,32 +424,29 @@ __aicore__ inline void RenormBmVg<D_T_X, PACKED_ROWS, EARLY_POW_OVERFLOW, NATIVE
         PipeBarrier<PIPE_V>();
 
         // Select: mask ? scale : 1.0
-        Select(scaleLocal, maskLocal, scaleLocal, onesLocal,
-            SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(vectorSliceLen));
+        Select(scaleLocal, maskLocal, scaleLocal, onesLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+               static_cast<int32_t>(vectorSliceLen));
         PipeBarrier<PIPE_V>();
 
         // === 构建 scaleTensor: 广播 scale 到 [alignedLen, alignedBlockSize_] ===
         // scaleTensor[s * alignedBlockSize + e] = scaleLocal[s] for all e
         if constexpr (PACKED_ROWS) {
-            uint32_t dstShape[2] = {static_cast<uint32_t>(currentTile),
-                                    static_cast<uint32_t>(blockSize_)};
+            uint32_t dstShape[2] = {static_cast<uint32_t>(currentTile), static_cast<uint32_t>(blockSize_)};
             uint32_t srcShapeScale[2] = {static_cast<uint32_t>(currentTile), 1};
-            BroadCast<float, 2, 1>(scaleTensor, scaleLocal,
-                dstShape, srcShapeScale);
+            BroadCast<float, 2, 1>(scaleTensor, scaleLocal, dstShape, srcShapeScale);
             PipeBarrier<PIPE_V>();
         } else if (alignedBlockSize_ == CMP_ALIGN) {
             // 快速路径: Brcb 硬件广播, 每次 read 8 个连续 FP32, 各广播到 8 份
             // 替代标量 GetValue + Duplicate 循环, 消除 V→S 同步开销
             constexpr int32_t BRCB_MAX_REPEAT = 255;
-            int64_t totalRepeats = alignedLen / CMP_ALIGN;  // alignedLen 已对齐到 8
+            int64_t totalRepeats = alignedLen / CMP_ALIGN; // alignedLen 已对齐到 8
             int64_t doneRepeats = 0;
             while (doneRepeats < totalRepeats) {
                 int32_t batchRep = static_cast<int32_t>(
                     (totalRepeats - doneRepeats > BRCB_MAX_REPEAT) ? BRCB_MAX_REPEAT : (totalRepeats - doneRepeats));
                 int64_t srcOffset = doneRepeats * CMP_ALIGN;
                 int64_t dstOffset = doneRepeats * CMP_ALIGN * CMP_ALIGN;
-                Brcb(scaleTensor[dstOffset], scaleLocal[srcOffset],
-                     static_cast<uint8_t>(batchRep),
+                Brcb(scaleTensor[dstOffset], scaleLocal[srcOffset], static_cast<uint8_t>(batchRep),
                      {1, static_cast<uint16_t>(CMP_ALIGN)});
                 doneRepeats += batchRep;
             }
@@ -473,8 +459,7 @@ __aicore__ inline void RenormBmVg<D_T_X, PACKED_ROWS, EARLY_POW_OVERFLOW, NATIVE
 
             for (int64_t s = 0; s < alignedLen; ++s) {
                 float scale = scaleLocal.GetValue(s);
-                Duplicate(scaleTensor[s * alignedBlockSize_], scale,
-                    static_cast<int32_t>(alignedBlockSize_));
+                Duplicate(scaleTensor[s * alignedBlockSize_], scale, static_cast<int32_t>(alignedBlockSize_));
             }
             PipeBarrier<PIPE_V>();
         }
@@ -513,8 +498,8 @@ __aicore__ inline void RenormBmVg<D_T_X, PACKED_ROWS, EARLY_POW_OVERFLOW, NATIVE
                 singleParams.dstStride = 0;
                 DataCopyPadExtParams<D_T_X> singlePadParams = {true, 0, rightPad, 0};
                 for (int64_t s = 0; s < currentTile; ++s) {
-                    DataCopyPad(dataLocal[s * alignedBlockSize_],
-                                inputGM[gmOffset + s * blockSize_], singleParams, singlePadParams);
+                    DataCopyPad(dataLocal[s * alignedBlockSize_], inputGM[gmOffset + s * blockSize_], singleParams,
+                                singlePadParams);
                 }
             }
 
@@ -559,8 +544,8 @@ __aicore__ inline void RenormBmVg<D_T_X, PACKED_ROWS, EARLY_POW_OVERFLOW, NATIVE
                 DataCopyExtParams storeParams;
                 storeParams.blockCount = blockCount;
                 storeParams.blockLen = blockLenBytes;
-                storeParams.srcStride = 0;  // UB: 硬件自动跳过 padding
-                storeParams.dstStride = 0;  // GM: 行间连续
+                storeParams.srcStride = 0; // UB: 硬件自动跳过 padding
+                storeParams.dstStride = 0; // GM: 行间连续
                 DataCopyPad(outputGM[gmOffset], dataLocal, storeParams);
             } else {
                 // 1D 模式: 逐 slice 写回, 规避 GM 地址非 32B 对齐
@@ -570,8 +555,8 @@ __aicore__ inline void RenormBmVg<D_T_X, PACKED_ROWS, EARLY_POW_OVERFLOW, NATIVE
                 singleStoreParams.srcStride = 0;
                 singleStoreParams.dstStride = 0;
                 for (int64_t s = 0; s < currentTile; ++s) {
-                    DataCopyPad(outputGM[gmOffset + s * blockSize_],
-                                dataLocal[s * alignedBlockSize_], singleStoreParams);
+                    DataCopyPad(outputGM[gmOffset + s * blockSize_], dataLocal[s * alignedBlockSize_],
+                                singleStoreParams);
                 }
             }
 

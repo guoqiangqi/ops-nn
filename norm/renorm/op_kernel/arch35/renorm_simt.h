@@ -2,10 +2,10 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root directory of the software repository for the full text of the License.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #ifndef _RENORM_SIMT_H_
@@ -57,13 +57,9 @@ template <typename T>
 // __simt_vf__: 声明这是一个 SIMT "向量函数(Vector Function)"，会被 512 个线程并行执行，
 //             函数内的标量代码在每个线程上各跑一份，threadIdx.x 用来区分线程身份。
 // LAUNCH_BOUND(SIMT_THREAD_NUM): 告诉编译器本函数最大启动 512 个线程，用于寄存器分配优化。
-__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM)
-inline void RenormSimtProcess(
-    __gm__ T* inputGm,
-    __gm__ T* outputGm,
-    int64_t sliceCount, int64_t blockSize, int64_t numBlocks,
-    int64_t startSlice, int64_t slicesThisCore,
-    float p, float maxNorm, float eps, int32_t normMode)
+__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void RenormSimtProcess(
+    __gm__ T* inputGm, __gm__ T* outputGm, int64_t sliceCount, int64_t blockSize, int64_t numBlocks, int64_t startSlice,
+    int64_t slicesThisCore, float p, float maxNorm, float eps, int32_t normMode)
 {
     // tid = 当前线程编号(0..511)。所有线程执行同一份代码，但用 tid 区分各自处理的数据。
     uint32_t tid = threadIdx.x;
@@ -190,8 +186,8 @@ private:
 };
 
 template <typename D_T_X>
-__aicore__ inline void RenormSimt<D_T_X>::Init(
-    GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const RenormTilingData* tilingData)
+__aicore__ inline void RenormSimt<D_T_X>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
+                                               const RenormTilingData* tilingData)
 {
     totalElements_ = tilingData->totalElements;
     sliceCount_ = tilingData->sliceCount;
@@ -229,12 +225,8 @@ __aicore__ inline void RenormSimt<D_T_X>::Process()
         return;
     }
 
-    Simt::VF_CALL<RenormSimtProcess<D_T_X>>(
-        Simt::Dim3(SIMT_THREAD_NUM),
-        inputGm_, outputGm_,
-        sliceCount_, blockSize_, numBlocks_,
-        startSlice_, slicesThisCore_,
-        p_, maxNorm_, eps_, normMode_);
+    Simt::VF_CALL<RenormSimtProcess<D_T_X>>(Simt::Dim3(SIMT_THREAD_NUM), inputGm_, outputGm_, sliceCount_, blockSize_,
+                                            numBlocks_, startSlice_, slicesThisCore_, p_, maxNorm_, eps_, normMode_);
 }
 
 } // namespace NsRenorm

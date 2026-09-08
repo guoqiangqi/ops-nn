@@ -1,7 +1,11 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License"). Please refer to the License for details.
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #ifndef _RENORM_BM_CR_TILED_H_
@@ -26,8 +30,8 @@ constexpr int64_t ATOMIC_ALIGN = 16;
 template <typename D_T_X, bool GENERIC_POSITIVE = false>
 class RenormBmCrTiled {
 public:
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
-        const RenormTilingData* tilingData, TPipe* pipeIn);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const RenormTilingData* tilingData,
+                                TPipe* pipeIn);
     __aicore__ inline void Process();
 
 private:
@@ -59,7 +63,7 @@ private:
 
 template <typename D_T_X, bool GENERIC_POSITIVE>
 __aicore__ inline void RenormBmCrTiled<D_T_X, GENERIC_POSITIVE>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
-    const RenormTilingData* tilingData, TPipe* pipeIn)
+                                                                      const RenormTilingData* tilingData, TPipe* pipeIn)
 {
     pipe = pipeIn;
     totalElements_ = tilingData->totalElements;
@@ -74,8 +78,8 @@ __aicore__ inline void RenormBmCrTiled<D_T_X, GENERIC_POSITIVE>::Init(GM_ADDR x,
     normMode_ = tilingData->normMode;
     coreNum_ = GetBlockNum();
 
-    if (totalElements_ == 0 || sliceCount_ == 0 || blockSize_ == 0 ||
-        numBlocks_ == 0 || sliceTile_ == 0 || tileElements_ == 0) {
+    if (totalElements_ == 0 || sliceCount_ == 0 || blockSize_ == 0 || numBlocks_ == 0 || sliceTile_ == 0 ||
+        tileElements_ == 0) {
         return;
     }
 
@@ -86,8 +90,7 @@ __aicore__ inline void RenormBmCrTiled<D_T_X, GENERIC_POSITIVE>::Init(GM_ADDR x,
     if (userWs == nullptr) {
         return;
     }
-    workspaceGM.SetGlobalBuffer((__gm__ float*)userWs,
-        tilingData->workspaceSize / sizeof(float));
+    workspaceGM.SetGlobalBuffer((__gm__ float*)userWs, tilingData->workspaceSize / sizeof(float));
 
     wsStride_ = (sliceCount_ + ATOMIC_ALIGN - 1) / ATOMIC_ALIGN * ATOMIC_ALIGN;
     int64_t alignedTile = (tileElements_ + 63) / 64 * 64;
@@ -102,9 +105,8 @@ __aicore__ inline void RenormBmCrTiled<D_T_X, GENERIC_POSITIVE>::Init(GM_ADDR x,
 template <typename D_T_X, bool GENERIC_POSITIVE>
 __aicore__ inline void RenormBmCrTiled<D_T_X, GENERIC_POSITIVE>::Process()
 {
-    if (totalElements_ == 0 || sliceCount_ == 0 || blockSize_ == 0 ||
-        numBlocks_ == 0 || sliceTile_ == 0 || tileElements_ == 0 ||
-        normMode_ != NORM_MODE_P_POSITIVE) {
+    if (totalElements_ == 0 || sliceCount_ == 0 || blockSize_ == 0 || numBlocks_ == 0 || sliceTile_ == 0 ||
+        tileElements_ == 0 || normMode_ != NORM_MODE_P_POSITIVE) {
         return;
     }
 
@@ -134,8 +136,7 @@ __aicore__ inline void RenormBmCrTiled<D_T_X, GENERIC_POSITIVE>::Process()
         TEventID clearDone = GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2);
         SetFlag<HardEvent::MTE3_MTE2>(clearDone);
         WaitFlag<HardEvent::MTE3_MTE2>(clearDone);
-        DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE,
-            DcciDst::CACHELINE_OUT>(workspaceGM);
+        DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE, DcciDst::CACHELINE_OUT>(workspaceGM);
     }
     SyncAll();
 
@@ -166,20 +167,17 @@ __aicore__ inline void RenormBmCrTiled<D_T_X, GENERIC_POSITIVE>::Process()
             if constexpr (sizeof(D_T_X) == sizeof(float)) {
                 DataCopy(workLocal, dataLocal, static_cast<int32_t>(currentElements));
             } else {
-                Cast(workLocal, dataLocal, RoundMode::CAST_NONE,
-                    static_cast<int32_t>(currentElements));
+                Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(currentElements));
             }
             PipeBarrier<PIPE_V>();
             if constexpr (GENERIC_POSITIVE) {
                 Abs(workLocal, workLocal, static_cast<int32_t>(currentElements));
                 PipeBarrier<PIPE_V>();
                 if (p_ == 2.0f) {
-                    Mul(workLocal, workLocal, workLocal,
-                        static_cast<int32_t>(currentElements));
+                    Mul(workLocal, workLocal, workLocal, static_cast<int32_t>(currentElements));
                     PipeBarrier<PIPE_V>();
                 } else if (p_ != 1.0f) {
-                    Maxs(workLocal, workLocal, eps_,
-                        static_cast<int32_t>(currentElements));
+                    Maxs(workLocal, workLocal, eps_, static_cast<int32_t>(currentElements));
                     PipeBarrier<PIPE_V>();
                     Log(workLocal, workLocal, static_cast<int32_t>(currentElements));
                     PipeBarrier<PIPE_V>();
@@ -193,11 +191,9 @@ __aicore__ inline void RenormBmCrTiled<D_T_X, GENERIC_POSITIVE>::Process()
                 PipeBarrier<PIPE_V>();
             }
 
-            uint32_t reduceShape[2] = {static_cast<uint32_t>(currentSlices),
-                                       static_cast<uint32_t>(blockSize_)};
+            uint32_t reduceShape[2] = {static_cast<uint32_t>(currentSlices), static_cast<uint32_t>(blockSize_)};
             LocalTensor<float> tileReduceLocal = GENERIC_POSITIVE ? scaleLocal : partialLocal;
-            ReduceSum<float, Pattern::Reduce::AR, false>(
-                tileReduceLocal, workLocal, patternLocal, reduceShape, false);
+            ReduceSum<float, Pattern::Reduce::AR, false>(tileReduceLocal, workLocal, patternLocal, reduceShape, false);
             PipeBarrier<PIPE_V>();
 
             if constexpr (GENERIC_POSITIVE) {
@@ -254,8 +250,7 @@ __aicore__ inline void RenormBmCrTiled<D_T_X, GENERIC_POSITIVE>::Process()
             PipeBarrier<PIPE_V>();
             Log(partialLocal, partialLocal, static_cast<int32_t>(alignedSlices));
             PipeBarrier<PIPE_V>();
-            Muls(partialLocal, partialLocal, 1.0f / p_,
-                static_cast<int32_t>(alignedSlices));
+            Muls(partialLocal, partialLocal, 1.0f / p_, static_cast<int32_t>(alignedSlices));
             PipeBarrier<PIPE_V>();
             Exp(partialLocal, partialLocal, static_cast<int32_t>(alignedSlices));
             PipeBarrier<PIPE_V>();
@@ -273,11 +268,10 @@ __aicore__ inline void RenormBmCrTiled<D_T_X, GENERIC_POSITIVE>::Process()
     PipeBarrier<PIPE_V>();
     Muls(scaleLocal, scaleLocal, maxNorm_, static_cast<int32_t>(alignedSlices));
     PipeBarrier<PIPE_V>();
-    Compare(maskLocal, partialLocal, scaleTensor, CMPMODE::GT,
-        static_cast<int32_t>(alignedSlices));
+    Compare(maskLocal, partialLocal, scaleTensor, CMPMODE::GT, static_cast<int32_t>(alignedSlices));
     PipeBarrier<PIPE_V>();
-    Select(scaleLocal, maskLocal, scaleLocal, workLocal,
-        SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(alignedSlices));
+    Select(scaleLocal, maskLocal, scaleLocal, workLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+           static_cast<int32_t>(alignedSlices));
     PipeBarrier<PIPE_V>();
 
     for (int64_t b = blockIdx; b < numBlocks_; b += coreNum_) {
@@ -287,8 +281,7 @@ __aicore__ inline void RenormBmCrTiled<D_T_X, GENERIC_POSITIVE>::Process()
                 currentSlices = sliceCount_ - sliceStart;
             }
             int64_t currentElements = currentSlices * blockSize_;
-            uint32_t dstShape[2] = {static_cast<uint32_t>(currentSlices),
-                                    static_cast<uint32_t>(blockSize_)};
+            uint32_t dstShape[2] = {static_cast<uint32_t>(currentSlices), static_cast<uint32_t>(blockSize_)};
             uint32_t srcShape[2] = {static_cast<uint32_t>(currentSlices), 1};
             BroadCast<float, 2, 1>(scaleTensor, scaleLocal[sliceStart], dstShape, srcShape);
             PipeBarrier<PIPE_V>();
@@ -307,8 +300,7 @@ __aicore__ inline void RenormBmCrTiled<D_T_X, GENERIC_POSITIVE>::Process()
             if constexpr (sizeof(D_T_X) == sizeof(float)) {
                 DataCopy(workLocal, dataLocal, static_cast<int32_t>(currentElements));
             } else {
-                Cast(workLocal, dataLocal, RoundMode::CAST_NONE,
-                    static_cast<int32_t>(currentElements));
+                Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(currentElements));
             }
             PipeBarrier<PIPE_V>();
             Mul(workLocal, workLocal, scaleTensor, static_cast<int32_t>(currentElements));

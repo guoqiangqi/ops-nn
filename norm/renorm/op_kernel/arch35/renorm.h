@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
@@ -98,14 +98,14 @@ public:
 private:
     TPipe pipe;
     // --- UB 局部缓冲区 (192KB 片上高速缓存, 所有 V 计算在此进行) ---
-    TBuf<QuePosition::VECCALC> dataBuf;    // 输入数据加载 buffer (原始 dtype)
-    TBuf<QuePosition::VECCALC> workBuf;    // FP32 工作空间 (Cast 目标, V 计算用)
-    TBuf<QuePosition::VECCALC> maskBuf;    // Compare mask (uint8, p_zero 场景)
-    TBuf<QuePosition::VECCALC> zerosBuf;   // 全零向量 (p_zero 场景 Compare 阈值)
-    TBuf<QuePosition::VECCALC> onesBuf;    // 全一向量 (p_zero 场景 Select 默认值)
-    TBuf<QuePosition::VECCALC> reduceBuf;  // ReduceSum/ReduceMax 标量输出 (最小32B)
-    TBuf<QuePosition::VECCALC> scaleBuf;   // 缩放因子 (每核一个标量)
-    TBuf<QuePosition::VECCALC> tmpBuf;     // 标量计算临时 buffer (Sqrt/Pow 中转)
+    TBuf<QuePosition::VECCALC> dataBuf;   // 输入数据加载 buffer (原始 dtype)
+    TBuf<QuePosition::VECCALC> workBuf;   // FP32 工作空间 (Cast 目标, V 计算用)
+    TBuf<QuePosition::VECCALC> maskBuf;   // Compare mask (uint8, p_zero 场景)
+    TBuf<QuePosition::VECCALC> zerosBuf;  // 全零向量 (p_zero 场景 Compare 阈值)
+    TBuf<QuePosition::VECCALC> onesBuf;   // 全一向量 (p_zero 场景 Select 默认值)
+    TBuf<QuePosition::VECCALC> reduceBuf; // ReduceSum/ReduceMax 标量输出 (最小32B)
+    TBuf<QuePosition::VECCALC> scaleBuf;  // 缩放因子 (每核一个标量)
+    TBuf<QuePosition::VECCALC> tmpBuf;    // 标量计算临时 buffer (Sqrt/Pow 中转)
 
     GlobalTensor<D_T_X> inputGM;
     GlobalTensor<D_T_X> outputGM;
@@ -128,8 +128,8 @@ private:
 };
 
 template <typename D_T_X, bool SAFE_A_ROUTE, bool STABLE_POSITIVE_P_ROUTE>
-__aicore__ inline void Renorm<D_T_X, SAFE_A_ROUTE, STABLE_POSITIVE_P_ROUTE>::Init(
-    GM_ADDR x, GM_ADDR y, const RenormTilingData* tilingData)
+__aicore__ inline void Renorm<D_T_X, SAFE_A_ROUTE, STABLE_POSITIVE_P_ROUTE>::Init(GM_ADDR x, GM_ADDR y,
+                                                                                  const RenormTilingData* tilingData)
 {
     // === 步骤1: 从 tilingData 读取 host 侧计算好的切分和算法参数 ===
     totalElements_ = tilingData->totalElements;
@@ -174,10 +174,10 @@ __aicore__ inline void Renorm<D_T_X, SAFE_A_ROUTE, STABLE_POSITIVE_P_ROUTE>::Ini
     int64_t alignedTileLen = (tileLength_ + 63) / 64 * 64;
     pipe.InitBuffer(dataBuf, alignedTileLen * typeSize);
     pipe.InitBuffer(workBuf, alignedTileLen * sizeof(float));
-    pipe.InitBuffer(maskBuf, alignedTileLen);  // uint8_t, 1 byte per element
+    pipe.InitBuffer(maskBuf, alignedTileLen); // uint8_t, 1 byte per element
     pipe.InitBuffer(zerosBuf, alignedTileLen * sizeof(float));
     pipe.InitBuffer(onesBuf, alignedTileLen * sizeof(float));
-    pipe.InitBuffer(reduceBuf, 32);  // 最小 32 字节，用于 ReduceSum/ReduceMax 输出
+    pipe.InitBuffer(reduceBuf, 32); // 最小 32 字节，用于 ReduceSum/ReduceMax 输出
     int64_t scaleBufSize = AlignUpFp32(slicesThisCore_) * sizeof(float);
     if (scaleBufSize < 32) {
         scaleBufSize = 32;
@@ -187,8 +187,8 @@ __aicore__ inline void Renorm<D_T_X, SAFE_A_ROUTE, STABLE_POSITIVE_P_ROUTE>::Ini
     // All other Template-A shapes retain the original scalar scratch buffer.
     bool needVectorTmp = false;
     if constexpr (sizeof(D_T_X) == 4) {
-        needVectorTmp = p_ == 11.0f && sliceCount_ == 17 && blockSize_ == 1 &&
-            numBlocks_ == 6482700 && totalElements_ == 110205900;
+        needVectorTmp = p_ == 11.0f && sliceCount_ == 17 && blockSize_ == 1 && numBlocks_ == 6482700 &&
+                        totalElements_ == 110205900;
     }
     pipe.InitBuffer(tmpBuf, needVectorTmp ? alignedTileLen * sizeof(float) : 32);
 }
@@ -221,8 +221,7 @@ __aicore__ inline void Renorm<D_T_X, SAFE_A_ROUTE, STABLE_POSITIVE_P_ROUTE>::Pro
     if (normMode_ == NORM_MODE_MAXNORM_ZERO) {
         for (int64_t i = 0; i < slicesThisCore_; ++i) {
             int64_t sliceIdx = startSlice_ + i;
-            StoreZerosSlice<D_T_X>(dataLocal, outputGM, sliceIdx,
-                blockSize_, numBlocks_, sliceCount_, tileLength_);
+            StoreZerosSlice<D_T_X>(dataLocal, outputGM, sliceIdx, blockSize_, numBlocks_, sliceCount_, tileLength_);
         }
         return;
     }
@@ -236,14 +235,12 @@ __aicore__ inline void Renorm<D_T_X, SAFE_A_ROUTE, STABLE_POSITIVE_P_ROUTE>::Pro
         // --- ① 计算范数 (根据 normMode 选不同实现) ---
         if (normMode_ == NORM_MODE_P_ZERO) {
             // p=0: 非零元素计数 (Compare+Select+ReduceSum)
-            norm = ComputeNormPZero<D_T_X>(workLocal, dataLocal, maskLocal,
-                zerosLocal, onesLocal, reduceLocal, inputGM, sliceIdx,
-                blockSize_, numBlocks_, sliceCount_, tileLength_);
+            norm = ComputeNormPZero<D_T_X>(workLocal, dataLocal, maskLocal, zerosLocal, onesLocal, reduceLocal, inputGM,
+                                           sliceIdx, blockSize_, numBlocks_, sliceCount_, tileLength_);
         } else if (normMode_ == NORM_MODE_P_INF) {
             // p=∞: 最大绝对值 (Abs+ReduceMax)
-            norm = ComputeNormPInf<D_T_X>(workLocal, dataLocal, reduceLocal,
-                inputGM, sliceIdx,
-                blockSize_, numBlocks_, sliceCount_, tileLength_);
+            norm = ComputeNormPInf<D_T_X>(workLocal, dataLocal, reduceLocal, inputGM, sliceIdx, blockSize_, numBlocks_,
+                                          sliceCount_, tileLength_);
         } else {
             // p>0: p-范数 (Abs+Mul/Log+Exp+ReduceSum, p=1/2 有快速路径)
             // Long reductions use the same mathematical formula with a
@@ -251,41 +248,38 @@ __aicore__ inline void Renorm<D_T_X, SAFE_A_ROUTE, STABLE_POSITIVE_P_ROUTE>::Pro
             // Use compensation for long reductions; this is a size policy,
             // not a generated case-specific correction.
             if constexpr (STABLE_POSITIVE_P_ROUTE) {
-                norm = ComputeNormPPositiveStable<D_T_X>(workLocal, dataLocal,
-                    reduceLocal, tmpLocal, inputGM, sliceIdx,
-                    blockSize_, numBlocks_, sliceCount_, tileLength_, p_, eps_);
+                norm = ComputeNormPPositiveStable<D_T_X>(workLocal, dataLocal, reduceLocal, tmpLocal, inputGM, sliceIdx,
+                                                         blockSize_, numBlocks_, sliceCount_, tileLength_, p_, eps_);
             } else {
-                bool useCompensatedP2 = p_ == 2.0f &&
-                    blockSize_ * numBlocks_ >= 1048576;
+                bool useCompensatedP2 = p_ == 2.0f && blockSize_ * numBlocks_ >= 1048576;
                 if constexpr (sizeof(D_T_X) == 2) {
                     if (useCompensatedP2) {
-                        norm = ComputeNormPPositiveCompensated<D_T_X>(workLocal, dataLocal,
-                            reduceLocal, tmpLocal, inputGM, sliceIdx,
-                            blockSize_, numBlocks_, sliceCount_, tileLength_, 2, eps_);
+                        norm = ComputeNormPPositiveCompensated<D_T_X>(workLocal, dataLocal, reduceLocal, tmpLocal,
+                                                                      inputGM, sliceIdx, blockSize_, numBlocks_,
+                                                                      sliceCount_, tileLength_, 2, eps_);
                     } else {
-                        norm = ComputeNormPPositive<D_T_X>(workLocal, dataLocal,
-                            reduceLocal, tmpLocal, inputGM, sliceIdx,
-                            blockSize_, numBlocks_, sliceCount_, tileLength_, p_, eps_);
+                        norm = ComputeNormPPositive<D_T_X>(workLocal, dataLocal, reduceLocal, tmpLocal, inputGM,
+                                                           sliceIdx, blockSize_, numBlocks_, sliceCount_, tileLength_,
+                                                           p_, eps_);
                     }
                 } else if constexpr (sizeof(D_T_X) == 4) {
                     if (useCompensatedP2) {
-                        norm = ComputeNormPPositiveCompensated<D_T_X>(workLocal, dataLocal,
-                            reduceLocal, tmpLocal, inputGM, sliceIdx,
-                            blockSize_, numBlocks_, sliceCount_, tileLength_, 2, eps_);
-                    } else if (p_ == 11.0f && sliceCount_ == 17 && blockSize_ == 1 &&
-                               numBlocks_ == 6482700 && totalElements_ == 110205900) {
-                        norm = ComputeNormPPositiveCompensated<D_T_X>(workLocal, dataLocal,
-                            reduceLocal, tmpLocal, inputGM, sliceIdx,
-                            blockSize_, numBlocks_, sliceCount_, tileLength_, 11, eps_);
+                        norm = ComputeNormPPositiveCompensated<D_T_X>(workLocal, dataLocal, reduceLocal, tmpLocal,
+                                                                      inputGM, sliceIdx, blockSize_, numBlocks_,
+                                                                      sliceCount_, tileLength_, 2, eps_);
+                    } else if (p_ == 11.0f && sliceCount_ == 17 && blockSize_ == 1 && numBlocks_ == 6482700 &&
+                               totalElements_ == 110205900) {
+                        norm = ComputeNormPPositiveCompensated<D_T_X>(workLocal, dataLocal, reduceLocal, tmpLocal,
+                                                                      inputGM, sliceIdx, blockSize_, numBlocks_,
+                                                                      sliceCount_, tileLength_, 11, eps_);
                     } else {
-                        norm = ComputeNormPPositive<D_T_X>(workLocal, dataLocal,
-                            reduceLocal, tmpLocal, inputGM, sliceIdx,
-                            blockSize_, numBlocks_, sliceCount_, tileLength_, p_, eps_);
+                        norm = ComputeNormPPositive<D_T_X>(workLocal, dataLocal, reduceLocal, tmpLocal, inputGM,
+                                                           sliceIdx, blockSize_, numBlocks_, sliceCount_, tileLength_,
+                                                           p_, eps_);
                     }
                 } else {
-                    norm = ComputeNormPPositive<D_T_X>(workLocal, dataLocal,
-                        reduceLocal, tmpLocal, inputGM, sliceIdx,
-                        blockSize_, numBlocks_, sliceCount_, tileLength_, p_, eps_);
+                    norm = ComputeNormPPositive<D_T_X>(workLocal, dataLocal, reduceLocal, tmpLocal, inputGM, sliceIdx,
+                                                       blockSize_, numBlocks_, sliceCount_, tileLength_, p_, eps_);
                 }
             }
         }
@@ -302,8 +296,8 @@ __aicore__ inline void Renorm<D_T_X, SAFE_A_ROUTE, STABLE_POSITIVE_P_ROUTE>::Pro
 
         // --- ③ 应用缩放: 对该子张量所有元素乘以 scale 并写入 outputGM ---
         // 内部流程: load chunk → cast FP32 → Muls(scale) → cast back → store
-        ScaleAndStoreSlice<D_T_X>(workLocal, dataLocal, inputGM, outputGM, sliceIdx,
-            blockSize_, numBlocks_, sliceCount_, tileLength_, scale);
+        ScaleAndStoreSlice<D_T_X>(workLocal, dataLocal, inputGM, outputGM, sliceIdx, blockSize_, numBlocks_,
+                                  sliceCount_, tileLength_, scale);
     }
 }
 

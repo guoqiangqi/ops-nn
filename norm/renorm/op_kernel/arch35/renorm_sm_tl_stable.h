@@ -3,9 +3,9 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS PROGRAM IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root directory of the software repository for the full text of the License.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 // ============================================================================
@@ -104,9 +104,8 @@ __aicore__ inline int64_t AlignDataElements(int64_t length)
     return (length + DATA_ALIGN - 1) / DATA_ALIGN * DATA_ALIGN;
 }
 
-__aicore__ inline void TreeReduceBatchRows(
-    LocalTensor<float> data, LocalTensor<float> accumulator,
-    int64_t rowCount, int64_t rowLength)
+__aicore__ inline void TreeReduceBatchRows(LocalTensor<float> data, LocalTensor<float> accumulator, int64_t rowCount,
+                                           int64_t rowLength)
 {
     // Keep the active rows contiguous at the front of data. For an odd row
     // count, the middle row is retained for the next level.
@@ -115,24 +114,21 @@ __aicore__ inline void TreeReduceBatchRows(
         int64_t pairRows = activeRows / 2;
         int64_t upperStart = activeRows - pairRows;
         int64_t addElements = pairRows * rowLength;
-        Add(data, data, data[static_cast<int32_t>(upperStart * rowLength)],
-            static_cast<int32_t>(addElements));
+        Add(data, data, data[static_cast<int32_t>(upperStart * rowLength)], static_cast<int32_t>(addElements));
         PipeBarrier<PIPE_V>();
         activeRows = upperStart;
     }
     Add(accumulator, accumulator, data, static_cast<int32_t>(rowLength));
 }
 
-__aicore__ inline void TreeReduceBatchRowsMax(
-    LocalTensor<float> data, LocalTensor<float> accumulator,
-    int64_t rowCount, int64_t rowLength)
+__aicore__ inline void TreeReduceBatchRowsMax(LocalTensor<float> data, LocalTensor<float> accumulator, int64_t rowCount,
+                                              int64_t rowLength)
 {
     int64_t activeRows = rowCount;
     while (activeRows > 1) {
         int64_t pairRows = activeRows / 2;
         int64_t upperStart = activeRows - pairRows;
-        Max(data, data, data[static_cast<int32_t>(upperStart * rowLength)],
-            static_cast<int32_t>(pairRows * rowLength));
+        Max(data, data, data[static_cast<int32_t>(upperStart * rowLength)], static_cast<int32_t>(pairRows * rowLength));
         PipeBarrier<PIPE_V>();
         activeRows = upperStart;
     }
@@ -146,9 +142,9 @@ __aicore__ inline void TreeReduceBatchRowsMax(
 constexpr uint8_t SYNC_MODE0 = 0;
 // 三个同步点的 flag ID (必须唯一，范围 0-15)
 // 注: 当前实现使用 SyncAll() 全局屏障，这些 flag 常量保留供未来优化使用
-constexpr uint16_t FLAG_PRE_PASS1_DONE = 6;  // Pre-Pass1 完成: workspace 已清零
-constexpr uint16_t FLAG_PASS1_DONE = 7;      // Pass1 完成: 所有核已写入 norm slot
-constexpr uint16_t FLAG_PASS2_DONE = 8;      // Pass2 完成: scale 已写入 scaleGM
+constexpr uint16_t FLAG_PRE_PASS1_DONE = 6; // Pre-Pass1 完成: workspace 已清零
+constexpr uint16_t FLAG_PASS1_DONE = 7;     // Pass1 完成: 所有核已写入 norm slot
+constexpr uint16_t FLAG_PASS2_DONE = 8;     // Pass2 完成: scale 已写入 scaleGM
 
 template <typename D_T_X>
 class RenormSmTlStable {
@@ -156,49 +152,49 @@ public:
     __aicore__ inline RenormSmTlStable() {}
     // TPipe 外置: 由调用方传入 TPipe 指针，触发 Scalar 常量折叠/传播编译优化
     // (TPipe 在类内会阻止编译器对类成员变量做常量传播，导致 Scalar 指令增多)
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
-                                const RenormTilingData* tilingData, TPipe* pipeIn);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const RenormTilingData* tilingData,
+                                TPipe* pipeIn);
     __aicore__ inline void Process();
 
 private:
-    TPipe* pipe = nullptr;  // 外部传入的 TPipe 指针 (不在类内构造)
+    TPipe* pipe = nullptr; // 外部传入的 TPipe 指针 (不在类内构造)
 
     // --- UB (Unified Buffer) 局部内存 ---
     // UB 是片上高速缓存 (192KB)，所有 Vector 计算都在 UB 上进行。
     // 数据流: GM →(MTE2)→ UB →(V 计算)→ UB →(MTE3)→ GM
 
     // [数据搬运缓冲区] — 用于 GM ↔ UB 之间的数据搬运
-    TBuf<QuePosition::VECCALC> dataBuf0;     // 输入数据加载 (批量模式主缓冲区, batchSize_ * alignedTile)
-    TBuf<QuePosition::VECCALC> dataBuf1;     // 输入数据加载 (双缓冲后备, 1 block)
-    TBuf<QuePosition::VECCALC> workBuf;      // FP32 工作缓冲区 (FP16 Cast 目标; FP32 批量模式不用)
-    TBuf<QuePosition::VECCALC> workBuf1;     // FP32 工作缓冲区 (双缓冲后备, 1 block)
+    TBuf<QuePosition::VECCALC> dataBuf0; // 输入数据加载 (批量模式主缓冲区, batchSize_ * alignedTile)
+    TBuf<QuePosition::VECCALC> dataBuf1; // 输入数据加载 (双缓冲后备, 1 block)
+    TBuf<QuePosition::VECCALC> workBuf;  // FP32 工作缓冲区 (FP16 Cast 目标; FP32 批量模式不用)
+    TBuf<QuePosition::VECCALC> workBuf1; // FP32 工作缓冲区 (双缓冲后备, 1 block)
 
     // [计算缓冲区] — 用于归约和 scale 计算
-    TBuf<QuePosition::VECCALC> normBuf;      // norm 累加器 (Pass1: 累加 |x|^p; Pass2: 聚合多核 norm)
-    TBuf<QuePosition::VECCALC> scaleBuf;     // scale 因子 (Pass2 计算结果, Pass3 使用)
-    TBuf<QuePosition::VECCALC> maskBuf;      // Compare 掩码 (uint8_t, 用于 Select 条件选择)
-    TBuf<QuePosition::VECCALC> tmpBuf;       // 临时缓冲区 (Pass2 批量读取 + Reciprocal 等)
+    TBuf<QuePosition::VECCALC> normBuf;  // norm 累加器 (Pass1: 累加 |x|^p; Pass2: 聚合多核 norm)
+    TBuf<QuePosition::VECCALC> scaleBuf; // scale 因子 (Pass2 计算结果, Pass3 使用)
+    TBuf<QuePosition::VECCALC> maskBuf;  // Compare 掩码 (uint8_t, 用于 Select 条件选择)
+    TBuf<QuePosition::VECCALC> tmpBuf;   // 临时缓冲区 (Pass2 批量读取 + Reciprocal 等)
 
     // [常量缓冲区] — 预填充的常量值，用于向量化条件判断
-    TBuf<QuePosition::VECCALC> zerosBuf;     // 全零向量 (用于 Compare 阈值)
-    TBuf<QuePosition::VECCALC> onesBuf;      // 全一向量 (用于 Select 默认值)
-    TBuf<QuePosition::VECCALC> maxNormBuf;   // maxNorm 广播向量 (用于 Compare: norm > maxNorm?)
+    TBuf<QuePosition::VECCALC> zerosBuf;   // 全零向量 (用于 Compare 阈值)
+    TBuf<QuePosition::VECCALC> onesBuf;    // 全一向量 (用于 Select 默认值)
+    TBuf<QuePosition::VECCALC> maxNormBuf; // maxNorm 广播向量 (用于 Compare: norm > maxNorm?)
 
     // --- GM (Global Memory) 全局内存 ---
-    GlobalTensor<D_T_X> inputGM;    // 输入张量 x
-    GlobalTensor<D_T_X> outputGM;   // 输出张量 y
+    GlobalTensor<D_T_X> inputGM;     // 输入张量 x
+    GlobalTensor<D_T_X> outputGM;    // 输出张量 y
     GlobalTensor<float> workspaceGM; // 用户 workspace: norm slot (SetAtomicAdd) + scale factors
 
     // --- Tiling 参数 (由 host 侧 tiling 计算传入) ---
-    int64_t totalElements_ = 0;    // 总元素数 = numBlocks * sliceCount
-    int64_t sliceCount_ = 0;       // 归一化维度 (A 轴) 长度
-    int64_t numBlocks_ = 0;        // 归约块数 (R 轴) = prod(shape[:dim])
-    int64_t sliceTileLength_ = 0;  // sliceCount 方向的 tile 大小 (UB 切分)
-    int64_t blocksPerCore_ = 0;    // 每核负责的 block 数 = ceil(numBlocks / coreNum)
-    float p_ = 0.0f;               // 范数阶数 (1, 2, 或任意正数)
-    float maxNorm_ = 0.0f;         // 最大范数阈值
-    float eps_ = 0.0f;             // 数值稳定小量 (防止除零)
-    int32_t normMode_ = 0;         // 归一化模式 (见 NORM_MODE_* 常量)
+    int64_t totalElements_ = 0;   // 总元素数 = numBlocks * sliceCount
+    int64_t sliceCount_ = 0;      // 归一化维度 (A 轴) 长度
+    int64_t numBlocks_ = 0;       // 归约块数 (R 轴) = prod(shape[:dim])
+    int64_t sliceTileLength_ = 0; // sliceCount 方向的 tile 大小 (UB 切分)
+    int64_t blocksPerCore_ = 0;   // 每核负责的 block 数 = ceil(numBlocks / coreNum)
+    float p_ = 0.0f;              // 范数阶数 (1, 2, 或任意正数)
+    float maxNorm_ = 0.0f;        // 最大范数阈值
+    float eps_ = 0.0f;            // 数值稳定小量 (防止除零)
+    int32_t normMode_ = 0;        // 归一化模式 (见 NORM_MODE_* 常量)
 
     // --- 运行时派生参数 ---
     int64_t coreNum_ = 0;       // GetBlockNum() (= SetBlockDim)
@@ -223,7 +219,7 @@ private:
 // ============================================================================
 template <typename D_T_X>
 __aicore__ inline void RenormSmTlStable<D_T_X>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
-    const RenormTilingData* tilingData, TPipe* pipeIn)
+                                                     const RenormTilingData* tilingData, TPipe* pipeIn)
 {
     pipe = pipeIn;
     // --- 步骤1: 读取 tiling 参数 ---
@@ -263,7 +259,7 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Init(GM_ADDR x, GM_ADDR y, GM_AD
     blockStart_ = blockIdx_ * blocksPerCore_;
     blockEnd_ = blockStart_ + blocksPerCore_;
     if (blockEnd_ > numBlocks_) {
-        blockEnd_ = numBlocks_;  // 最后一核可能不满
+        blockEnd_ = numBlocks_; // 最后一核可能不满
     }
     // usedCoreNum: 实际有数据的核数 (空核不参与计算，但 SyncAll 需要全部核参与)
     usedCoreNum_ = (numBlocks_ + blocksPerCore_ - 1) / blocksPerCore_;
@@ -282,7 +278,7 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Init(GM_ADDR x, GM_ADDR y, GM_AD
     // SetAtomicAdd 的原子写直接到达 GM/L2，跨 cluster 可见性由硬件保证。
     // (之前 per-core slot 方案的普通 DataCopy 写经过 L1 DCache，
     //  DataCacheCleanAndInvalid 无法保证跨 cluster L2 cache 可见性)
-    scaleGmOffset_ = wsStride_;  // scale 区域起始偏移
+    scaleGmOffset_ = wsStride_; // scale 区域起始偏移
 
     // --- 步骤6: UB Buffer 规划 ---
     // UB 总容量 192KB，需要容纳所有局部 buffer。
@@ -308,17 +304,17 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Init(GM_ADDR x, GM_ADDR y, GM_AD
     int64_t fixedBytes = 0;
     if constexpr (sizeof(D_T_X) == sizeof(float)) {
         // FP32: workBuf 和 workBuf1 仅用于单 block 路径，固定大小
-        fixedBytes += alignedTile * sizeof(float);   // workBuf
-        fixedBytes += alignedTile * sizeof(float);   // workBuf1
+        fixedBytes += alignedTile * sizeof(float); // workBuf
+        fixedBytes += alignedTile * sizeof(float); // workBuf1
     }
     // FP16: workBuf 和 workBuf1 随 batchSize_ 变化，在 perBatchBytes 中计算
-    fixedBytes += atomicTile * sizeof(float);   // normBuf (需 atomicLen 做 workspace 读写)
-    fixedBytes += atomicTile * sizeof(float);   // scaleBuf (需 atomicLen 做 workspace 读写)
-    fixedBytes += alignedTile;                    // maskBuf (uint8_t, 1 byte/element)
-    fixedBytes += alignedTile * sizeof(float);   // zerosBuf
-    fixedBytes += alignedTile * sizeof(float);   // onesBuf
-    fixedBytes += alignedTile * sizeof(float);   // maxNormBuf
-    fixedBytes += PASS2_MAX_BATCH * atomicTile * sizeof(float);  // tmpBuf (Pass2 批量读取, 需 atomicLen)
+    fixedBytes += atomicTile * sizeof(float);                   // normBuf (需 atomicLen 做 workspace 读写)
+    fixedBytes += atomicTile * sizeof(float);                   // scaleBuf (需 atomicLen 做 workspace 读写)
+    fixedBytes += alignedTile;                                  // maskBuf (uint8_t, 1 byte/element)
+    fixedBytes += alignedTile * sizeof(float);                  // zerosBuf
+    fixedBytes += alignedTile * sizeof(float);                  // onesBuf
+    fixedBytes += alignedTile * sizeof(float);                  // maxNormBuf
+    fixedBytes += PASS2_MAX_BATCH * atomicTile * sizeof(float); // tmpBuf (Pass2 批量读取, 需 atomicLen)
 
     // 动态计算 batchSize_ — Pass3 双缓冲需要 2 个等大的 data buffer
     // 批量双缓冲: 交替使用 dataBuf0/dataBuf1，让下一批 MTE2 load 与当前批 MTE3 store 重叠
@@ -330,13 +326,17 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Init(GM_ADDR x, GM_ADDR y, GM_AD
     int64_t availableUb = UB_SIZE_BYTES - RESERVED_UB_BYTES - fixedBytes;
     int64_t perBatchBytes;
     if constexpr (sizeof(D_T_X) == sizeof(float)) {
-        perBatchBytes = 2 * alignedTile * typeSize;  // FP32: dataBuf0 + dataBuf1
+        perBatchBytes = 2 * alignedTile * typeSize; // FP32: dataBuf0 + dataBuf1
     } else {
         perBatchBytes = 2 * alignedTile * (typeSize + static_cast<int64_t>(sizeof(float)));
     }
     batchSize_ = availableUb / perBatchBytes;
-    if (batchSize_ > 1024) { batchSize_ = 1024; }  // 上限保护
-    if (batchSize_ < 1) { batchSize_ = 1; }
+    if (batchSize_ > 1024) {
+        batchSize_ = 1024;
+    } // 上限保护
+    if (batchSize_ < 1) {
+        batchSize_ = 1;
+    }
     // DataCopyPad encodes a strided source distance in 32-byte units. A
     // non-32-byte logical row cannot use blockCount > 1 without truncating
     // the row gap; keep this stable path on its bounds-safe single-row route.
@@ -362,7 +362,7 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Init(GM_ADDR x, GM_ADDR y, GM_AD
     }
     pipe->InitBuffer(normBuf, atomicTile * sizeof(float));
     pipe->InitBuffer(scaleBuf, atomicTile * sizeof(float));
-    pipe->InitBuffer(maskBuf, alignedTile);  // uint8_t, 1 byte per element
+    pipe->InitBuffer(maskBuf, alignedTile); // uint8_t, 1 byte per element
     pipe->InitBuffer(zerosBuf, alignedTile * sizeof(float));
     pipe->InitBuffer(onesBuf, alignedTile * sizeof(float));
     pipe->InitBuffer(maxNormBuf, alignedTile * sizeof(float));
@@ -383,11 +383,9 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Init(GM_ADDR x, GM_ADDR y, GM_AD
 //            否则用 Cast (FP16→FP32，RoundMode::CAST_NONE 不做舍入)
 // ============================================================================
 template <typename D_T_X>
-__aicore__ inline void LoadAndCast(
-    LocalTensor<float>& workLocal,
-    LocalTensor<D_T_X>& dataLocal,
-    GlobalTensor<D_T_X>& inputGM,
-    int64_t gmOffset, int64_t currentTile, int64_t alignedLen)
+__aicore__ inline void LoadAndCast(LocalTensor<float>& workLocal, LocalTensor<D_T_X>& dataLocal,
+                                   GlobalTensor<D_T_X>& inputGM, int64_t gmOffset, int64_t currentTile,
+                                   int64_t alignedLen)
 {
     // MTE2: 从 GM 搬运数据到 UB (DataCopyPad 支持非 32B 对齐的数据)
     DataCopyExtParams copyParams;
@@ -424,11 +422,9 @@ __aicore__ inline void LoadAndCast(
 //      (确保 UB 中的 dataLocal 不会被下一次加载覆盖)
 // ============================================================================
 template <typename D_T_X>
-__aicore__ inline void CastBackAndStore(
-    LocalTensor<float>& workLocal,
-    LocalTensor<D_T_X>& dataLocal,
-    GlobalTensor<D_T_X>& outputGM,
-    int64_t gmOffset, int64_t currentTile, int64_t alignedLen)
+__aicore__ inline void CastBackAndStore(LocalTensor<float>& workLocal, LocalTensor<D_T_X>& dataLocal,
+                                        GlobalTensor<D_T_X>& outputGM, int64_t gmOffset, int64_t currentTile,
+                                        int64_t alignedLen)
 {
     // V: FP32 → D_T_X (FP32 直接 DataCopy，FP16 用 Cast+RINT 四舍五入)
     if constexpr (sizeof(D_T_X) == sizeof(float)) {
@@ -510,8 +506,8 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
     if (normMode_ == NORM_MODE_MAXNORM_ZERO) {
         for (int64_t b = blockStart_; b < blockEnd_; ++b) {
             for (int64_t sliceTile = 0; sliceTile < sliceCount_; sliceTile += sliceTileLength_) {
-                int64_t currentTile = (sliceTileLength_ < (sliceCount_ - sliceTile)) ?
-                    sliceTileLength_ : (sliceCount_ - sliceTile);
+                int64_t currentTile = (sliceTileLength_ < (sliceCount_ - sliceTile)) ? sliceTileLength_ :
+                                                                                       (sliceCount_ - sliceTile);
                 int64_t alignedLen = AlignDataElements<D_T_X>(currentTile);
 
                 // V: 生成全零 → MTE3: 存储到 GM
@@ -551,8 +547,7 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
         SetFlag<HardEvent::V_MTE3>(eventIDVMte3);
         WaitFlag<HardEvent::V_MTE3>(eventIDVMte3);
         // MTE3: 写零到 norm slot (workspaceGM[0])
-        DataCopy(workspaceGM[0], normLocal,
-            static_cast<int32_t>(wsStride_));
+        DataCopy(workspaceGM[0], normLocal, static_cast<int32_t>(wsStride_));
         // MTE3 → V 同步 (确保 MTE3 完成后 normLocal 可重用)
         TEventID eventIDMte3V = GetTPipePtr()->FetchEventID(HardEvent::MTE3_V);
         SetFlag<HardEvent::MTE3_V>(eventIDMte3V);
@@ -576,8 +571,8 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
         // currentTile: 当前 tile 的实际元素数 (最后一个 tile 可能不满)
         // alignedLen:  按 8 元素对齐 (CMP_ALIGN)，保证 Compare/Select 正常工作
         // atomicLen:   按 16 元素对齐 (ATOMIC_ALIGN)，保证 workspace cache line 安全
-        int64_t currentTile = (sliceTileLength_ < (sliceCount_ - sliceTile)) ?
-            sliceTileLength_ : (sliceCount_ - sliceTile);
+        int64_t currentTile = (sliceTileLength_ < (sliceCount_ - sliceTile)) ? sliceTileLength_ :
+                                                                               (sliceCount_ - sliceTile);
         int64_t alignedLen = AlignDataElements<D_T_X>(currentTile);
         int64_t atomicLen = (currentTile + ATOMIC_ALIGN - 1) / ATOMIC_ALIGN * ATOMIC_ALIGN;
 
@@ -590,56 +585,55 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
             numBlocksThisCore = 0;
         }
 
-        // --- 批量 Add 到 normLocal (借鉴 CCE repeatTimes 优化) ---
-        // 用一条带 repeatTimes 的 V Add 指令，将 src 中 batchCount 个 block 逐个累加到 normLocal
-        // 替代原来的 for 循环 (batchCount 次单条 Add + 每次 PipeBarrier)
-        // 注意: repeatTimes ≤ 255, 超过需分批
-        // BinaryRepeatParams 构造: (dstBlkStride=1, src0BlkStride=1, src1BlkStride=1,
-        //   dstRepStride=0, src0RepStride=0, src1RepStride=alignedLen/8)
-        //   dstRepStride=0: dst(normLocal) 不移动 (in-place 累加)
-        //   src0RepStride=0: src0(normLocal) 不移动 (in-place 累加)
-        //   src1RepStride=alignedLen/8: src1 每次移到下一个 block (8 FP32 = 32B = 1 block)
+// --- 批量 Add 到 normLocal (借鉴 CCE repeatTimes 优化) ---
+// 用一条带 repeatTimes 的 V Add 指令，将 src 中 batchCount 个 block 逐个累加到 normLocal
+// 替代原来的 for 循环 (batchCount 次单条 Add + 每次 PipeBarrier)
+// 注意: repeatTimes ≤ 255, 超过需分批
+// BinaryRepeatParams 构造: (dstBlkStride=1, src0BlkStride=1, src1BlkStride=1,
+//   dstRepStride=0, src0RepStride=0, src1RepStride=alignedLen/8)
+//   dstRepStride=0: dst(normLocal) 不移动 (in-place 累加)
+//   src0RepStride=0: src0(normLocal) 不移动 (in-place 累加)
+//   src1RepStride=alignedLen/8: src1 每次移到下一个 block (8 FP32 = 32B = 1 block)
 
-        // --- RENORM_P1_REDUCE 宏: 对单个 block 执行 |x|^p 并累加到 normLocal ---
-        // 根据 normMode 分三种计算路径:
-        //   P_INF:  norm = max(|x_i|)              → Abs + Max
-        //   P_ZERO: norm = count(x_i != 0)         → Abs + Compare + Select + Add
-        //   P_POS:  norm = sum(|x_i|^p)            → Abs + (Mul/Log+Muls+Exp) + Add
-        //
-        // PipeBarrier 策略:
-        //   - 同一 buffer 上连续 V 指令: 不加 PipeBarrier (硬件自动处理依赖)
-        //   - 跨 buffer 操作 (Add/Max 到 normLocal): 保留 PipeBarrier
-        #define RENORM_P1_REDUCE(wBuf) \
-            do { \
-                if (normMode_ == NORM_MODE_P_INF) { \
-                    Abs(wBuf, wBuf, static_cast<int32_t>(alignedLen)); \
-                    PipeBarrier<PIPE_V>(); \
-                    Max(normLocal, normLocal, wBuf, static_cast<int32_t>(alignedLen)); \
-                } else if (normMode_ == NORM_MODE_P_ZERO) { \
-                    Abs(wBuf, wBuf, static_cast<int32_t>(alignedLen)); \
-                    PipeBarrier<PIPE_V>(); \
-                    Compare(maskLocal, wBuf, zerosLocal, CMPMODE::GT, \
-                        static_cast<int32_t>(alignedLen)); \
-                    PipeBarrier<PIPE_V>(); \
-                    Select(wBuf, maskLocal, onesLocal, zerosLocal, \
-                        SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(alignedLen)); \
-                    PipeBarrier<PIPE_V>(); \
-                    Add(normLocal, normLocal, wBuf, static_cast<int32_t>(alignedLen)); \
-                } else { \
-                    Abs(wBuf, wBuf, static_cast<int32_t>(alignedLen)); \
-                    if (p_ == 1.0f) { \
-                    } else if (p_ == 2.0f) { \
-                        Mul(wBuf, wBuf, wBuf, static_cast<int32_t>(alignedLen)); \
-                    } else { \
-                        Maxs(wBuf, wBuf, eps_, static_cast<int32_t>(alignedLen)); \
-                        Log(wBuf, wBuf, static_cast<int32_t>(alignedLen)); \
-                        Muls(wBuf, wBuf, p_, static_cast<int32_t>(alignedLen)); \
-                        Exp(wBuf, wBuf, static_cast<int32_t>(alignedLen)); \
-                    } \
-                    PipeBarrier<PIPE_V>(); \
-                    Add(normLocal, normLocal, wBuf, static_cast<int32_t>(alignedLen)); \
-                } \
-            } while(0)
+// --- RENORM_P1_REDUCE 宏: 对单个 block 执行 |x|^p 并累加到 normLocal ---
+// 根据 normMode 分三种计算路径:
+//   P_INF:  norm = max(|x_i|)              → Abs + Max
+//   P_ZERO: norm = count(x_i != 0)         → Abs + Compare + Select + Add
+//   P_POS:  norm = sum(|x_i|^p)            → Abs + (Mul/Log+Muls+Exp) + Add
+//
+// PipeBarrier 策略:
+//   - 同一 buffer 上连续 V 指令: 不加 PipeBarrier (硬件自动处理依赖)
+//   - 跨 buffer 操作 (Add/Max 到 normLocal): 保留 PipeBarrier
+#define RENORM_P1_REDUCE(wBuf)                                                                   \
+    do {                                                                                         \
+        if (normMode_ == NORM_MODE_P_INF) {                                                      \
+            Abs(wBuf, wBuf, static_cast<int32_t>(alignedLen));                                   \
+            PipeBarrier<PIPE_V>();                                                               \
+            Max(normLocal, normLocal, wBuf, static_cast<int32_t>(alignedLen));                   \
+        } else if (normMode_ == NORM_MODE_P_ZERO) {                                              \
+            Abs(wBuf, wBuf, static_cast<int32_t>(alignedLen));                                   \
+            PipeBarrier<PIPE_V>();                                                               \
+            Compare(maskLocal, wBuf, zerosLocal, CMPMODE::GT, static_cast<int32_t>(alignedLen)); \
+            PipeBarrier<PIPE_V>();                                                               \
+            Select(wBuf, maskLocal, onesLocal, zerosLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,     \
+                   static_cast<int32_t>(alignedLen));                                            \
+            PipeBarrier<PIPE_V>();                                                               \
+            Add(normLocal, normLocal, wBuf, static_cast<int32_t>(alignedLen));                   \
+        } else {                                                                                 \
+            Abs(wBuf, wBuf, static_cast<int32_t>(alignedLen));                                   \
+            if (p_ == 1.0f) {                                                                    \
+            } else if (p_ == 2.0f) {                                                             \
+                Mul(wBuf, wBuf, wBuf, static_cast<int32_t>(alignedLen));                         \
+            } else {                                                                             \
+                Maxs(wBuf, wBuf, eps_, static_cast<int32_t>(alignedLen));                        \
+                Log(wBuf, wBuf, static_cast<int32_t>(alignedLen));                               \
+                Muls(wBuf, wBuf, p_, static_cast<int32_t>(alignedLen));                          \
+                Exp(wBuf, wBuf, static_cast<int32_t>(alignedLen));                               \
+            }                                                                                    \
+            PipeBarrier<PIPE_V>();                                                               \
+            Add(normLocal, normLocal, wBuf, static_cast<int32_t>(alignedLen));                   \
+        }                                                                                        \
+    } while (0)
 
         if (numBlocksThisCore == 1) {
             // --- 单 block 路径: 无需批量处理 ---
@@ -677,8 +671,8 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
 
             // 按 batchSize_ 分批处理所有 blocks
             for (int64_t batchStart = 0; batchStart < numBlocksThisCore; batchStart += batchSize_) {
-                int64_t batchEnd = (batchStart + batchSize_ < numBlocksThisCore) ?
-                    (batchStart + batchSize_) : numBlocksThisCore;
+                int64_t batchEnd = (batchStart + batchSize_ < numBlocksThisCore) ? (batchStart + batchSize_) :
+                                                                                   numBlocksThisCore;
                 int64_t batchCount = batchEnd - batchStart;
 
                 // MTE2: 一次搬运 batchCount 个连续 block 到 dataLocal0
@@ -697,11 +691,9 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
                 if constexpr (sizeof(D_T_X) == sizeof(float)) {
                     // FP32: 直接在 dataLocal0 上计算，无需 Cast
                     if (normMode_ == NORM_MODE_P_INF) {
-                        Abs(dataLocal0, dataLocal0,
-                            static_cast<int32_t>(batchTotalElements));
+                        Abs(dataLocal0, dataLocal0, static_cast<int32_t>(batchTotalElements));
                         PipeBarrier<PIPE_V>();
-                        TreeReduceBatchRowsMax(
-                            dataLocal0, normLocal, batchCount, alignedLen);
+                        TreeReduceBatchRowsMax(dataLocal0, normLocal, batchCount, alignedLen);
                         PipeBarrier<PIPE_V>();
                     } else if (normMode_ == NORM_MODE_P_POSITIVE) {
                         // |x|^p 向量化计算
@@ -710,30 +702,23 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
                             // p=1: |x|^1 = |x|, 无需额外操作
                         } else if (p_ == 2.0f) {
                             // p=2: |x|^2 = |x| * |x|
-                            Mul(dataLocal0, dataLocal0, dataLocal0,
-                                static_cast<int32_t>(batchTotalElements));
+                            Mul(dataLocal0, dataLocal0, dataLocal0, static_cast<int32_t>(batchTotalElements));
                         } else {
                             // p=其他: |x|^p = exp(p * log(max(|x|, eps)))
                             // Maxs 防止 log(0)=-inf
-                            Maxs(dataLocal0, dataLocal0, eps_,
-                                static_cast<int32_t>(batchTotalElements));
-                            Log(dataLocal0, dataLocal0,
-                                static_cast<int32_t>(batchTotalElements));
-                            Muls(dataLocal0, dataLocal0, p_,
-                                static_cast<int32_t>(batchTotalElements));
-                            Exp(dataLocal0, dataLocal0,
-                                static_cast<int32_t>(batchTotalElements));
+                            Maxs(dataLocal0, dataLocal0, eps_, static_cast<int32_t>(batchTotalElements));
+                            Log(dataLocal0, dataLocal0, static_cast<int32_t>(batchTotalElements));
+                            Muls(dataLocal0, dataLocal0, p_, static_cast<int32_t>(batchTotalElements));
+                            Exp(dataLocal0, dataLocal0, static_cast<int32_t>(batchTotalElements));
                         }
                         PipeBarrier<PIPE_V>();
                         // UB 内按行做二叉树归约，避免 repeat Add 对同一目的地址的
                         // 跨 repeat 读写依赖。奇数行在每层保留到下一轮。
                         if (alignedLen <= 128) {
-                            TreeReduceBatchRows(
-                                dataLocal0, normLocal, batchCount, alignedLen);
+                            TreeReduceBatchRows(dataLocal0, normLocal, batchCount, alignedLen);
                         } else {
                             for (int64_t bi = 0; bi < batchCount; ++bi) {
-                                Add(normLocal, normLocal,
-                                    dataLocal0[static_cast<int32_t>(bi * alignedLen)],
+                                Add(normLocal, normLocal, dataLocal0[static_cast<int32_t>(bi * alignedLen)],
                                     static_cast<int32_t>(alignedLen));
                             }
                         }
@@ -747,41 +732,31 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
                     }
                 } else {
                     // FP16: 先 Cast 到 FP32 workLocal，再在 workLocal 上计算
-                    Cast(workLocal, dataLocal0, RoundMode::CAST_NONE,
-                        static_cast<int32_t>(batchTotalElements));
+                    Cast(workLocal, dataLocal0, RoundMode::CAST_NONE, static_cast<int32_t>(batchTotalElements));
                     PipeBarrier<PIPE_V>();
                     if (normMode_ == NORM_MODE_P_INF) {
-                        Abs(workLocal, workLocal,
-                            static_cast<int32_t>(batchTotalElements));
+                        Abs(workLocal, workLocal, static_cast<int32_t>(batchTotalElements));
                         PipeBarrier<PIPE_V>();
-                        TreeReduceBatchRowsMax(
-                            workLocal, normLocal, batchCount, alignedLen);
+                        TreeReduceBatchRowsMax(workLocal, normLocal, batchCount, alignedLen);
                         PipeBarrier<PIPE_V>();
                     } else if (normMode_ == NORM_MODE_P_POSITIVE) {
                         Abs(workLocal, workLocal, static_cast<int32_t>(batchTotalElements));
                         if (p_ == 1.0f) {
                         } else if (p_ == 2.0f) {
-                            Mul(workLocal, workLocal, workLocal,
-                                static_cast<int32_t>(batchTotalElements));
+                            Mul(workLocal, workLocal, workLocal, static_cast<int32_t>(batchTotalElements));
                         } else {
-                            Maxs(workLocal, workLocal, eps_,
-                                static_cast<int32_t>(batchTotalElements));
-                            Log(workLocal, workLocal,
-                                static_cast<int32_t>(batchTotalElements));
-                            Muls(workLocal, workLocal, p_,
-                                static_cast<int32_t>(batchTotalElements));
-                            Exp(workLocal, workLocal,
-                                static_cast<int32_t>(batchTotalElements));
+                            Maxs(workLocal, workLocal, eps_, static_cast<int32_t>(batchTotalElements));
+                            Log(workLocal, workLocal, static_cast<int32_t>(batchTotalElements));
+                            Muls(workLocal, workLocal, p_, static_cast<int32_t>(batchTotalElements));
+                            Exp(workLocal, workLocal, static_cast<int32_t>(batchTotalElements));
                         }
                         PipeBarrier<PIPE_V>();
                         // 与 FP32 路径相同，使用无跨 repeat 写依赖的树形归约。
                         if (alignedLen <= 128) {
-                            TreeReduceBatchRows(
-                                workLocal, normLocal, batchCount, alignedLen);
+                            TreeReduceBatchRows(workLocal, normLocal, batchCount, alignedLen);
                         } else {
                             for (int64_t bi = 0; bi < batchCount; ++bi) {
-                                Add(normLocal, normLocal,
-                                    workLocal[static_cast<int32_t>(bi * alignedLen)],
+                                Add(normLocal, normLocal, workLocal[static_cast<int32_t>(bi * alignedLen)],
                                     static_cast<int32_t>(alignedLen));
                             }
                         }
@@ -801,7 +776,7 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
                 WaitFlag<HardEvent::V_MTE2>(eVMte2);
             }
         }
-        #undef RENORM_P1_REDUCE
+#undef RENORM_P1_REDUCE
 
         // --- 将本核的 partial norm 原子累加到 workspace norm slot ---
         // SetAtomicAdd/Max 方案 (参考 lp_norm_v3):
@@ -822,8 +797,7 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
 
         // MTE3: 原子累加到 workspaceGM[sliceTile] (所有核写同一个 slot)
         // 使用 atomicLen (64B 对齐) 保证 cache line 安全
-        DataCopy(workspaceGM[sliceTile], normLocal,
-            static_cast<int32_t>(atomicLen));
+        DataCopy(workspaceGM[sliceTile], normLocal, static_cast<int32_t>(atomicLen));
 
         SetAtomicNone();
 
@@ -856,15 +830,14 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
     // ========================================================================
     if (blockIdx_ == 0) {
         for (int64_t sliceTile = 0; sliceTile < sliceCount_; sliceTile += sliceTileLength_) {
-            int64_t currentTile = (sliceTileLength_ < (sliceCount_ - sliceTile)) ?
-                sliceTileLength_ : (sliceCount_ - sliceTile);
+            int64_t currentTile = (sliceTileLength_ < (sliceCount_ - sliceTile)) ? sliceTileLength_ :
+                                                                                   (sliceCount_ - sliceTile);
             int64_t alignedLen = AlignDataElements<D_T_X>(currentTile);
             int64_t atomicLen = (currentTile + ATOMIC_ALIGN - 1) / ATOMIC_ALIGN * ATOMIC_ALIGN;
 
             // 步骤1: 读取聚合 norm slot 到 normLocal
             // SetAtomicAdd 已保证所有核的写入对 core 0 可见
-            DataCopy(normLocal, workspaceGM[sliceTile],
-                static_cast<int32_t>(atomicLen));
+            DataCopy(normLocal, workspaceGM[sliceTile], static_cast<int32_t>(atomicLen));
             TEventID eventID0 = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
             SetFlag<HardEvent::MTE2_V>(eventID0);
             WaitFlag<HardEvent::MTE2_V>(eventID0);
@@ -883,11 +856,10 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
                 PipeBarrier<PIPE_V>();
 
                 // mask = (norm > maxNorm) → 选择 scale 或 1.0
-                Compare(maskLocal, normLocal, maxNormLocal, CMPMODE::GT,
-                    static_cast<int32_t>(alignedLen));
+                Compare(maskLocal, normLocal, maxNormLocal, CMPMODE::GT, static_cast<int32_t>(alignedLen));
                 PipeBarrier<PIPE_V>();
-                Select(scaleLocal, maskLocal, scaleLocal, onesLocal,
-                    SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(alignedLen));
+                Select(scaleLocal, maskLocal, scaleLocal, onesLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                       static_cast<int32_t>(alignedLen));
                 PipeBarrier<PIPE_V>();
             } else {
                 // P_POSITIVE: 需要计算 norm_root = norm^(1/p)
@@ -918,11 +890,10 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
                 PipeBarrier<PIPE_V>();
 
                 // mask = (norm_root > maxNorm) → 选择 scale 或 1.0
-                Compare(maskLocal, normLocal, maxNormLocal, CMPMODE::GT,
-                    static_cast<int32_t>(alignedLen));
+                Compare(maskLocal, normLocal, maxNormLocal, CMPMODE::GT, static_cast<int32_t>(alignedLen));
                 PipeBarrier<PIPE_V>();
-                Select(scaleLocal, maskLocal, scaleLocal, onesLocal,
-                    SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(alignedLen));
+                Select(scaleLocal, maskLocal, scaleLocal, onesLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                       static_cast<int32_t>(alignedLen));
                 PipeBarrier<PIPE_V>();
             }
 
@@ -935,8 +906,7 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
             WaitFlag<HardEvent::V_MTE3>(eventIDVMte3);
 
             // MTE3: 写入 scale 到 workspaceGM[scaleGmOffset_ + sliceTile]
-            DataCopy(workspaceGM[scaleGmOffset_ + sliceTile], scaleLocal,
-                static_cast<int32_t>(atomicLen));
+            DataCopy(workspaceGM[scaleGmOffset_ + sliceTile], scaleLocal, static_cast<int32_t>(atomicLen));
 
             // MTE3 → V 同步
             TEventID eventIDMte3V = GetTPipePtr()->FetchEventID(HardEvent::MTE3_V);
@@ -950,8 +920,7 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
     // 所有核执行 (参考 lp_norm_v3: 核0写后 flush + SyncAll)。
     PipeBarrier<PIPE_ALL>();
     SyncAll();
-    DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE, DcciDst::CACHELINE_OUT>(
-        workspaceGM[0]);
+    DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE, DcciDst::CACHELINE_OUT>(workspaceGM[0]);
     PipeBarrier<PIPE_ALL>();
 
     // ========================================================================
@@ -967,14 +936,13 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
     // 批量优化: 一次加载多个 block，减少 MTE2→V 和 V→MTE3 同步次数
     // ========================================================================
     for (int64_t sliceTile = 0; sliceTile < sliceCount_; sliceTile += sliceTileLength_) {
-        int64_t currentTile = (sliceTileLength_ < (sliceCount_ - sliceTile)) ?
-            sliceTileLength_ : (sliceCount_ - sliceTile);
+        int64_t currentTile = (sliceTileLength_ < (sliceCount_ - sliceTile)) ? sliceTileLength_ :
+                                                                               (sliceCount_ - sliceTile);
         int64_t alignedLen = AlignDataElements<D_T_X>(currentTile);
         int64_t atomicLen = (currentTile + ATOMIC_ALIGN - 1) / ATOMIC_ALIGN * ATOMIC_ALIGN;
 
         // 步骤1: 从 scaleGM 读取 scale 因子 (使用 atomicLen 保证 cache line 一致性)
-        DataCopy(scaleLocal, workspaceGM[scaleGmOffset_ + sliceTile],
-            static_cast<int32_t>(atomicLen));
+        DataCopy(scaleLocal, workspaceGM[scaleGmOffset_ + sliceTile], static_cast<int32_t>(atomicLen));
         // MTE2 → V 同步
         TEventID eventID0 = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
         SetFlag<HardEvent::MTE2_V>(eventID0);
@@ -1003,16 +971,15 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
             DataCopyPadExtParams<D_T_X> identityPadParams = {false, 0, 0, 0};
 
             for (int64_t copied = 0; copied < copyElements; copied += maxCopyElements) {
-                int64_t currentCopy = (maxCopyElements < copyElements - copied) ?
-                    maxCopyElements : copyElements - copied;
+                int64_t currentCopy = (maxCopyElements < copyElements - copied) ? maxCopyElements :
+                                                                                  copyElements - copied;
                 DataCopyExtParams identityCopyParams;
                 identityCopyParams.blockCount = 1;
                 identityCopyParams.blockLen = static_cast<uint32_t>(currentCopy * sizeof(D_T_X));
                 identityCopyParams.srcStride = 0;
                 identityCopyParams.dstStride = 0;
 
-                DataCopyPad(dataLocal0, inputGM[copyStart + copied],
-                    identityCopyParams, identityPadParams);
+                DataCopyPad(dataLocal0, inputGM[copyStart + copied], identityCopyParams, identityPadParams);
                 TEventID identityMte2V = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
                 SetFlag<HardEvent::MTE2_V>(identityMte2V);
                 WaitFlag<HardEvent::MTE2_V>(identityMte2V);
@@ -1029,7 +996,7 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
 
         int64_t numBlocksThisCore = blockEnd_ - blockStart_;
         if (numBlocksThisCore <= 0) {
-            continue;  // 空核跳过
+            continue; // 空核跳过
         }
 
         // 准备 DataCopyPad 参数 (单 block 路径和后备路径使用)
@@ -1053,7 +1020,7 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
             // 批量 store 不可行: UB 中 block 间的填充区域 (alignedLen-currentTile) 可能
             // 不是 32B 对齐，无法用 DataCopyPad 的 srcStride 参数批量搬运。
             int64_t srcStrideBytes = (sliceCount_ - currentTile) * static_cast<int64_t>(sizeof(D_T_X));
-            bool canBatchLoad = (srcStrideBytes % 32 == 0);  // GM gap 必须 32B 对齐
+            bool canBatchLoad = (srcStrideBytes % 32 == 0); // GM gap 必须 32B 对齐
 
             if (canBatchLoad) {
                 // --- 批量加载路径 (GM gap 32B 对齐) — 双缓冲优化 ---
@@ -1076,26 +1043,20 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
                 storeParams.dstStride = 0;
 
                 // 双缓冲事件 ID — 每个 buffer 独立的同步事件
-                TEventID eMte2V[2] = {
-                    GetTPipePtr()->FetchEventID(HardEvent::MTE2_V),
-                    GetTPipePtr()->FetchEventID(HardEvent::MTE2_V)
-                };
-                TEventID eVMte3[2] = {
-                    GetTPipePtr()->FetchEventID(HardEvent::V_MTE3),
-                    GetTPipePtr()->FetchEventID(HardEvent::V_MTE3)
-                };
-                TEventID eMte3Mte2[2] = {
-                    GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2),
-                    GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2)
-                };
+                TEventID eMte2V[2] = {GetTPipePtr()->FetchEventID(HardEvent::MTE2_V),
+                                      GetTPipePtr()->FetchEventID(HardEvent::MTE2_V)};
+                TEventID eVMte3[2] = {GetTPipePtr()->FetchEventID(HardEvent::V_MTE3),
+                                      GetTPipePtr()->FetchEventID(HardEvent::V_MTE3)};
+                TEventID eMte3Mte2[2] = {GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2),
+                                         GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2)};
 
                 // 计算总批次数
                 int64_t totalBatches = (numBlocksThisCore + batchSize_ - 1) / batchSize_;
 
                 // 预加载第 0 批到 buf0
                 int64_t batchStart0 = 0;
-                int64_t batchEnd0 = (batchStart0 + batchSize_ < numBlocksThisCore) ?
-                    (batchStart0 + batchSize_) : numBlocksThisCore;
+                int64_t batchEnd0 = (batchStart0 + batchSize_ < numBlocksThisCore) ? (batchStart0 + batchSize_) :
+                                                                                     numBlocksThisCore;
                 int64_t batchCount0 = batchEnd0 - batchStart0;
                 int64_t gmOffset0 = (blockStart_ + batchStart0) * sliceCount_ + sliceTile;
                 batchCopyParams.blockCount = static_cast<uint32_t>(batchCount0);
@@ -1104,16 +1065,16 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
 
                 // 双缓冲循环
                 for (int64_t batchIdx = 0; batchIdx < totalBatches; ++batchIdx) {
-                    int64_t curBuf = batchIdx % 2;       // 当前批使用的 buffer 索引
-                    int64_t nxtBuf = 1 - curBuf;          // 下一批使用的 buffer 索引
+                    int64_t curBuf = batchIdx % 2; // 当前批使用的 buffer 索引
+                    int64_t nxtBuf = 1 - curBuf;   // 下一批使用的 buffer 索引
                     auto& curData = (curBuf == 0) ? dataLocal0 : dataLocal1;
                     auto& nxtData = (nxtBuf == 0) ? dataLocal0 : dataLocal1;
                     auto& curWork = (curBuf == 0) ? workLocal : workLocal1;
                     auto& nxtWork = (nxtBuf == 0) ? workLocal : workLocal1;
 
                     int64_t batchStart = batchIdx * batchSize_;
-                    int64_t batchEnd = (batchStart + batchSize_ < numBlocksThisCore) ?
-                        (batchStart + batchSize_) : numBlocksThisCore;
+                    int64_t batchEnd = (batchStart + batchSize_ < numBlocksThisCore) ? (batchStart + batchSize_) :
+                                                                                       numBlocksThisCore;
                     int64_t batchCount = batchEnd - batchStart;
                     int64_t batchTotalElements = batchCount * alignedLen;
 
@@ -1124,8 +1085,8 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
                             WaitFlag<HardEvent::MTE3_MTE2>(eMte3Mte2[nxtBuf]);
                         }
                         int64_t nxtStart = (batchIdx + 1) * batchSize_;
-                        int64_t nxtEnd = (nxtStart + batchSize_ < numBlocksThisCore) ?
-                            (nxtStart + batchSize_) : numBlocksThisCore;
+                        int64_t nxtEnd = (nxtStart + batchSize_ < numBlocksThisCore) ? (nxtStart + batchSize_) :
+                                                                                       numBlocksThisCore;
                         int64_t nxtCount = nxtEnd - nxtStart;
                         int64_t nxtGmOffset = (blockStart_ + nxtStart) * sliceCount_ + sliceTile;
                         batchCopyParams.blockCount = static_cast<uint32_t>(nxtCount);
@@ -1140,11 +1101,10 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
                     if constexpr (sizeof(D_T_X) == sizeof(float)) {
                         // FP32: 直接在 curData 上 Mul
                         if (alignedLen <= 128) {
-                            uint64_t maskLo = (alignedLen >= 64) ? FULL_MASK :
-                                ((1UL << alignedLen) - 1);
-                            uint64_t maskHi = (alignedLen <= 64) ? 0 :
-                                ((alignedLen >= 128) ? FULL_MASK :
-                                ((1UL << (alignedLen - 64)) - 1));
+                            uint64_t maskLo = (alignedLen >= 64) ? FULL_MASK : ((1UL << alignedLen) - 1);
+                            uint64_t maskHi = (alignedLen <= 64) ?
+                                                  0 :
+                                                  ((alignedLen >= 128) ? FULL_MASK : ((1UL << (alignedLen - 64)) - 1));
                             SetVectorMask<float>(maskHi, maskLo);
                             BinaryRepeatParams mulParams;
                             mulParams.dstBlkStride = 1;
@@ -1156,13 +1116,10 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
                             int64_t remaining = batchCount;
                             int64_t off = 0;
                             while (remaining > 0) {
-                                uint8_t repTimes = static_cast<uint8_t>(
-                                    remaining > 255 ? 255 : remaining);
-                                Mul<float, false>(
-                                    curData[static_cast<int32_t>(off * alignedLen)],
-                                    curData[static_cast<int32_t>(off * alignedLen)],
-                                    scaleLocal,
-                                    MASK_PLACEHOLDER, repTimes, mulParams);
+                                uint8_t repTimes = static_cast<uint8_t>(remaining > 255 ? 255 : remaining);
+                                Mul<float, false>(curData[static_cast<int32_t>(off * alignedLen)],
+                                                  curData[static_cast<int32_t>(off * alignedLen)], scaleLocal,
+                                                  MASK_PLACEHOLDER, repTimes, mulParams);
                                 off += repTimes;
                                 remaining -= repTimes;
                             }
@@ -1176,15 +1133,13 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
                         PipeBarrier<PIPE_V>();
                     } else {
                         // FP16: Cast → Mul → Cast back
-                        Cast(curWork, curData, RoundMode::CAST_NONE,
-                            static_cast<int32_t>(batchTotalElements));
+                        Cast(curWork, curData, RoundMode::CAST_NONE, static_cast<int32_t>(batchTotalElements));
                         PipeBarrier<PIPE_V>();
                         if (alignedLen <= 128) {
-                            uint64_t maskLo = (alignedLen >= 64) ? FULL_MASK :
-                                ((1UL << alignedLen) - 1);
-                            uint64_t maskHi = (alignedLen <= 64) ? 0 :
-                                ((alignedLen >= 128) ? FULL_MASK :
-                                ((1UL << (alignedLen - 64)) - 1));
+                            uint64_t maskLo = (alignedLen >= 64) ? FULL_MASK : ((1UL << alignedLen) - 1);
+                            uint64_t maskHi = (alignedLen <= 64) ?
+                                                  0 :
+                                                  ((alignedLen >= 128) ? FULL_MASK : ((1UL << (alignedLen - 64)) - 1));
                             SetVectorMask<float>(maskHi, maskLo);
                             BinaryRepeatParams mulParams;
                             mulParams.dstBlkStride = 1;
@@ -1196,13 +1151,10 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
                             int64_t remaining = batchCount;
                             int64_t off = 0;
                             while (remaining > 0) {
-                                uint8_t repTimes = static_cast<uint8_t>(
-                                    remaining > 255 ? 255 : remaining);
-                                Mul<float, false>(
-                                    curWork[static_cast<int32_t>(off * alignedLen)],
-                                    curWork[static_cast<int32_t>(off * alignedLen)],
-                                    scaleLocal,
-                                    MASK_PLACEHOLDER, repTimes, mulParams);
+                                uint8_t repTimes = static_cast<uint8_t>(remaining > 255 ? 255 : remaining);
+                                Mul<float, false>(curWork[static_cast<int32_t>(off * alignedLen)],
+                                                  curWork[static_cast<int32_t>(off * alignedLen)], scaleLocal,
+                                                  MASK_PLACEHOLDER, repTimes, mulParams);
                                 off += repTimes;
                                 remaining -= repTimes;
                             }
@@ -1214,8 +1166,7 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
                             }
                         }
                         PipeBarrier<PIPE_V>();
-                        Cast(curData, curWork, RoundMode::CAST_RINT,
-                            static_cast<int32_t>(batchTotalElements));
+                        Cast(curData, curWork, RoundMode::CAST_RINT, static_cast<int32_t>(batchTotalElements));
                         PipeBarrier<PIPE_V>();
                     }
 
@@ -1226,8 +1177,7 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
                     // MTE3: 逐 block 存储
                     for (int64_t bi = 0; bi < batchCount; ++bi) {
                         int64_t b = blockStart_ + batchStart + bi;
-                        DataCopyPad(outputGM[b * sliceCount_ + sliceTile],
-                            curData[bi * alignedLen], storeParams);
+                        DataCopyPad(outputGM[b * sliceCount_ + sliceTile], curData[bi * alignedLen], storeParams);
                     }
 
                     // MTE3 → MTE2 同步 (标记当前 buffer 的 MTE3 已完成)
@@ -1253,7 +1203,7 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
 
                 for (int64_t idx = 0; idx < numBlocksThisCore; ++idx) {
                     int64_t b = blockStart_ + idx;
-                    int64_t curIdx = idx % 2;      // 0 或 1，交替使用双缓冲
+                    int64_t curIdx = idx % 2; // 0 或 1，交替使用双缓冲
                     int64_t nxtIdx = 1 - curIdx;
                     auto& curData = (curIdx == 0) ? dataLocal0 : dataLocal1;
                     auto& curWork = (curIdx == 0) ? workLocal : workLocal1;
@@ -1286,7 +1236,6 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
             }
         }
     }
-
 }
 
 } // namespace NsRenormSmTlStable

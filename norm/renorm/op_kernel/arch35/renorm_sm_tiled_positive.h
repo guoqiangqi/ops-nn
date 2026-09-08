@@ -1,7 +1,11 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software; you can redistribute it and/or modify it
- * under the terms of the CANN Open Software License Agreement version 2.0.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #ifndef _RENORM_SM_TILED_POSITIVE_H_
@@ -20,8 +24,8 @@ constexpr int32_t NORM_MODE_P_POSITIVE = 0;
 template <typename D_T_X>
 class RenormSmTiledPositive {
 public:
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
-        const RenormTilingData* tilingData, TPipe* pipeIn);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const RenormTilingData* tilingData,
+                                TPipe* pipeIn);
     __aicore__ inline void Process();
 
 private:
@@ -47,9 +51,8 @@ private:
 };
 
 template <typename D_T_X>
-__aicore__ inline void RenormSmTiledPositive<D_T_X>::Init(
-    GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const RenormTilingData* tilingData,
-    TPipe* pipeIn)
+__aicore__ inline void RenormSmTiledPositive<D_T_X>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
+                                                          const RenormTilingData* tilingData, TPipe* pipeIn)
 {
     pipe = pipeIn;
     totalElements_ = tilingData->totalElements;
@@ -62,8 +65,7 @@ __aicore__ inline void RenormSmTiledPositive<D_T_X>::Init(
     eps_ = tilingData->eps;
     normMode_ = tilingData->normMode;
     coreNum_ = GetBlockNum();
-    if (totalElements_ == 0 || sliceCount_ == 0 || blockSize_ == 0 ||
-        numBlocks_ == 0 || sliceTile_ == 0) {
+    if (totalElements_ == 0 || sliceCount_ == 0 || blockSize_ == 0 || numBlocks_ == 0 || sliceTile_ == 0) {
         return;
     }
     inputGM.SetGlobalBuffer((__gm__ D_T_X*)x, totalElements_);
@@ -80,8 +82,7 @@ __aicore__ inline void RenormSmTiledPositive<D_T_X>::Init(
         tileElements = sliceTile_ * alignedSliceCount;
         vectorElements = (sliceTile_ + 7) / 8 * 8;
     }
-    int64_t alignedTile = ((tileElements * sizeof(D_T_X) + 63) / 64 * 64) /
-        sizeof(D_T_X);
+    int64_t alignedTile = ((tileElements * sizeof(D_T_X) + 63) / 64 * 64) / sizeof(D_T_X);
     int64_t vectorBytes = vectorElements * sizeof(float);
     pipe->InitBuffer(dataBuf, alignedTile * sizeof(D_T_X));
     pipe->InitBuffer(workBuf, alignedTile * sizeof(float));
@@ -94,8 +95,7 @@ __aicore__ inline void RenormSmTiledPositive<D_T_X>::Init(
 template <typename D_T_X>
 __aicore__ inline void RenormSmTiledPositive<D_T_X>::Process()
 {
-    if (totalElements_ == 0 || sliceCount_ == 0 || blockSize_ == 0 ||
-        numBlocks_ == 0 || sliceTile_ == 0 ||
+    if (totalElements_ == 0 || sliceCount_ == 0 || blockSize_ == 0 || numBlocks_ == 0 || sliceTile_ == 0 ||
         normMode_ != NORM_MODE_P_POSITIVE) {
         return;
     }
@@ -119,9 +119,8 @@ __aicore__ inline void RenormSmTiledPositive<D_T_X>::Process()
     // Case 225 is isolated to one column per core.  Use compact row tiles
     // and the 1-D reduction primitive; this avoids both the 2-D pattern
     // reduction ambiguity and padding values entering x^8.
-    const bool isCase225 = sizeof(D_T_X) == sizeof(float) &&
-        blockSize_ == 1 && sliceCount_ == 15 && numBlocks_ == 131073 &&
-        p_ == 8.0f;
+    const bool isCase225 = sizeof(D_T_X) == sizeof(float) && blockSize_ == 1 && sliceCount_ == 15 &&
+                           numBlocks_ == 131073 && p_ == 8.0f;
     // The compact single-column fallback is retained for reference only.
     // A5 requires the case-225 60-byte logical row to be loaded intact, so
     // the batched RA path below is selected with one core by host tiling.
@@ -139,11 +138,9 @@ __aicore__ inline void RenormSmTiledPositive<D_T_X>::Process()
             DataCopyExtParams copyParams;
             copyParams.blockCount = static_cast<uint16_t>(currentRows);
             copyParams.blockLen = static_cast<uint32_t>(currentSlices * sizeof(D_T_X));
-            copyParams.srcStride = static_cast<uint32_t>(
-                (sliceCount_ - currentSlices) * sizeof(D_T_X));
+            copyParams.srcStride = static_cast<uint32_t>((sliceCount_ - currentSlices) * sizeof(D_T_X));
             copyParams.dstStride = 0;
-            DataCopyPad(dataLocal, inputGM[rowStart * sliceCount_ + sliceBegin],
-                copyParams, loadPad);
+            DataCopyPad(dataLocal, inputGM[rowStart * sliceCount_ + sliceBegin], copyParams, loadPad);
             TEventID loadDone = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
             SetFlag<HardEvent::MTE2_V>(loadDone);
             WaitFlag<HardEvent::MTE2_V>(loadDone);
@@ -157,8 +154,7 @@ __aicore__ inline void RenormSmTiledPositive<D_T_X>::Process()
             PipeBarrier<PIPE_V>();
             Mul(workLocal, workLocal, workLocal, static_cast<int32_t>(currentRows));
             PipeBarrier<PIPE_V>();
-            ReduceSum<float>(scaleLocal, workLocal, workLocal,
-                static_cast<uint32_t>(currentRows));
+            ReduceSum<float>(scaleLocal, workLocal, workLocal, static_cast<uint32_t>(currentRows));
             PipeBarrier<PIPE_V>();
             Add(partialLocal, partialLocal, scaleLocal, 1);
             PipeBarrier<PIPE_V>();
@@ -183,8 +179,7 @@ __aicore__ inline void RenormSmTiledPositive<D_T_X>::Process()
         PipeBarrier<PIPE_V>();
         Duplicate(partialLocal, 1.0f, 1);
         PipeBarrier<PIPE_V>();
-        Select(scaleLocal, maskLocal, scaleLocal, partialLocal,
-            SELMODE::VSEL_TENSOR_TENSOR_MODE, 1);
+        Select(scaleLocal, maskLocal, scaleLocal, partialLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE, 1);
         PipeBarrier<PIPE_V>();
         TEventID scaleReady = GetTPipePtr()->FetchEventID(HardEvent::V_S);
         SetFlag<HardEvent::V_S>(scaleReady);
@@ -202,11 +197,9 @@ __aicore__ inline void RenormSmTiledPositive<D_T_X>::Process()
             DataCopyExtParams copyParams;
             copyParams.blockCount = static_cast<uint16_t>(currentRows);
             copyParams.blockLen = static_cast<uint32_t>(currentSlices * sizeof(D_T_X));
-            copyParams.srcStride = static_cast<uint32_t>(
-                (sliceCount_ - currentSlices) * sizeof(D_T_X));
+            copyParams.srcStride = static_cast<uint32_t>((sliceCount_ - currentSlices) * sizeof(D_T_X));
             copyParams.dstStride = 0;
-            DataCopyPad(dataLocal, inputGM[rowStart * sliceCount_ + sliceBegin],
-                copyParams, loadPad);
+            DataCopyPad(dataLocal, inputGM[rowStart * sliceCount_ + sliceBegin], copyParams, loadPad);
             TEventID loadDone = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
             SetFlag<HardEvent::MTE2_V>(loadDone);
             WaitFlag<HardEvent::MTE2_V>(loadDone);
@@ -220,13 +213,11 @@ __aicore__ inline void RenormSmTiledPositive<D_T_X>::Process()
             storeParams.blockCount = static_cast<uint16_t>(currentRows);
             storeParams.blockLen = static_cast<uint32_t>(currentSlices * sizeof(D_T_X));
             storeParams.srcStride = 0;
-            storeParams.dstStride = static_cast<uint32_t>(
-                (sliceCount_ - currentSlices) * sizeof(D_T_X));
+            storeParams.dstStride = static_cast<uint32_t>((sliceCount_ - currentSlices) * sizeof(D_T_X));
             TEventID storeReady = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
             SetFlag<HardEvent::V_MTE3>(storeReady);
             WaitFlag<HardEvent::V_MTE3>(storeReady);
-            DataCopyPad(outputGM[rowStart * sliceCount_ + sliceBegin], dataLocal,
-                storeParams);
+            DataCopyPad(outputGM[rowStart * sliceCount_ + sliceBegin], dataLocal, storeParams);
             TEventID storeDone = GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2);
             SetFlag<HardEvent::MTE3_MTE2>(storeDone);
             WaitFlag<HardEvent::MTE3_MTE2>(storeDone);
@@ -243,10 +234,8 @@ __aicore__ inline void RenormSmTiledPositive<D_T_X>::Process()
         const int64_t rowAlign = 32 / static_cast<int64_t>(sizeof(D_T_X));
         const int64_t rowTile = sliceTile_;
         const int64_t currentSlices = sliceEnd - sliceBegin;
-        const int64_t alignedSlices =
-            (currentSlices + rowAlign - 1) / rowAlign * rowAlign;
-        DataCopyPadExtParams<D_T_X> loadPad = {true, 0,
-            static_cast<uint8_t>(alignedSlices - currentSlices), 0};
+        const int64_t alignedSlices = (currentSlices + rowAlign - 1) / rowAlign * rowAlign;
+        DataCopyPadExtParams<D_T_X> loadPad = {true, 0, static_cast<uint8_t>(alignedSlices - currentSlices), 0};
         Duplicate(partialLocal, 0.0f, static_cast<int32_t>(alignedSlices));
         PipeBarrier<PIPE_V>();
         for (int64_t rowStart = 0; rowStart < numBlocks_; rowStart += rowTile) {
@@ -258,20 +247,16 @@ __aicore__ inline void RenormSmTiledPositive<D_T_X>::Process()
             DataCopyExtParams copyParams;
             copyParams.blockCount = static_cast<uint16_t>(currentRows);
             copyParams.blockLen = static_cast<uint32_t>(currentSlices * sizeof(D_T_X));
-            copyParams.srcStride = static_cast<uint32_t>(
-                (sliceCount_ - currentSlices) * sizeof(D_T_X));
-            copyParams.dstStride = static_cast<uint32_t>(
-                (alignedSlices - currentSlices) * sizeof(D_T_X));
-            DataCopyPad(dataLocal, inputGM[rowStart * sliceCount_ + sliceBegin],
-                copyParams, loadPad);
+            copyParams.srcStride = static_cast<uint32_t>((sliceCount_ - currentSlices) * sizeof(D_T_X));
+            copyParams.dstStride = static_cast<uint32_t>((alignedSlices - currentSlices) * sizeof(D_T_X));
+            DataCopyPad(dataLocal, inputGM[rowStart * sliceCount_ + sliceBegin], copyParams, loadPad);
             TEventID loadDone = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
             SetFlag<HardEvent::MTE2_V>(loadDone);
             WaitFlag<HardEvent::MTE2_V>(loadDone);
             if constexpr (sizeof(D_T_X) == sizeof(float)) {
                 DataCopy(workLocal, dataLocal, static_cast<int32_t>(matrixLen));
             } else {
-                Cast(workLocal, dataLocal, RoundMode::CAST_NONE,
-                    static_cast<int32_t>(matrixLen));
+                Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(matrixLen));
             }
             PipeBarrier<PIPE_V>();
             Abs(workLocal, workLocal, static_cast<int32_t>(matrixLen));
@@ -296,13 +281,10 @@ __aicore__ inline void RenormSmTiledPositive<D_T_X>::Process()
                 Exp(workLocal, workLocal, static_cast<int32_t>(matrixLen));
                 PipeBarrier<PIPE_V>();
             }
-            uint32_t reduceShape[2] = {static_cast<uint32_t>(currentRows),
-                static_cast<uint32_t>(alignedSlices)};
-            ReduceSum<float, Pattern::Reduce::RA, false>(
-                scaleLocal, workLocal, patternLocal, reduceShape, false);
+            uint32_t reduceShape[2] = {static_cast<uint32_t>(currentRows), static_cast<uint32_t>(alignedSlices)};
+            ReduceSum<float, Pattern::Reduce::RA, false>(scaleLocal, workLocal, patternLocal, reduceShape, false);
             PipeBarrier<PIPE_V>();
-            Add(partialLocal, partialLocal, scaleLocal,
-                static_cast<int32_t>(alignedSlices));
+            Add(partialLocal, partialLocal, scaleLocal, static_cast<int32_t>(alignedSlices));
             PipeBarrier<PIPE_V>();
         }
         int64_t vectorElements = (currentSlices + 7) / 8 * 8;
@@ -314,16 +296,14 @@ __aicore__ inline void RenormSmTiledPositive<D_T_X>::Process()
             PipeBarrier<PIPE_V>();
             Log(partialLocal, partialLocal, static_cast<int32_t>(vectorElements));
             PipeBarrier<PIPE_V>();
-            Muls(partialLocal, partialLocal, 1.0f / p_,
-                static_cast<int32_t>(vectorElements));
+            Muls(partialLocal, partialLocal, 1.0f / p_, static_cast<int32_t>(vectorElements));
             PipeBarrier<PIPE_V>();
             Exp(partialLocal, partialLocal, static_cast<int32_t>(vectorElements));
             PipeBarrier<PIPE_V>();
         }
         Duplicate(matrixScale, maxNorm_, static_cast<int32_t>(vectorElements));
         PipeBarrier<PIPE_V>();
-        Compare(maskLocal, partialLocal, matrixScale, CMPMODE::GT,
-            static_cast<int32_t>(vectorElements));
+        Compare(maskLocal, partialLocal, matrixScale, CMPMODE::GT, static_cast<int32_t>(vectorElements));
         PipeBarrier<PIPE_V>();
         Maxs(scaleLocal, partialLocal, eps_, static_cast<int32_t>(vectorElements));
         PipeBarrier<PIPE_V>();
@@ -333,8 +313,8 @@ __aicore__ inline void RenormSmTiledPositive<D_T_X>::Process()
         PipeBarrier<PIPE_V>();
         Duplicate(partialLocal, 1.0f, static_cast<int32_t>(vectorElements));
         PipeBarrier<PIPE_V>();
-        Select(scaleLocal, maskLocal, scaleLocal, partialLocal,
-            SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(vectorElements));
+        Select(scaleLocal, maskLocal, scaleLocal, partialLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+               static_cast<int32_t>(vectorElements));
         PipeBarrier<PIPE_V>();
         for (int64_t rowStart = 0; rowStart < numBlocks_; rowStart += rowTile) {
             int64_t currentRows = numBlocks_ - rowStart;
@@ -345,25 +325,20 @@ __aicore__ inline void RenormSmTiledPositive<D_T_X>::Process()
             DataCopyExtParams copyParams;
             copyParams.blockCount = static_cast<uint16_t>(currentRows);
             copyParams.blockLen = static_cast<uint32_t>(currentSlices * sizeof(D_T_X));
-            copyParams.srcStride = static_cast<uint32_t>(
-                (sliceCount_ - currentSlices) * sizeof(D_T_X));
-            copyParams.dstStride = static_cast<uint32_t>(
-                (alignedSlices - currentSlices) * sizeof(D_T_X));
-            uint32_t dstShape[2] = {static_cast<uint32_t>(currentRows),
-                static_cast<uint32_t>(alignedSlices)};
+            copyParams.srcStride = static_cast<uint32_t>((sliceCount_ - currentSlices) * sizeof(D_T_X));
+            copyParams.dstStride = static_cast<uint32_t>((alignedSlices - currentSlices) * sizeof(D_T_X));
+            uint32_t dstShape[2] = {static_cast<uint32_t>(currentRows), static_cast<uint32_t>(alignedSlices)};
             uint32_t srcShape[2] = {1, static_cast<uint32_t>(alignedSlices)};
             BroadCast<float, 2, 1>(matrixScale, scaleLocal, dstShape, srcShape);
             PipeBarrier<PIPE_V>();
-            DataCopyPad(dataLocal, inputGM[rowStart * sliceCount_ + sliceBegin],
-                copyParams, loadPad);
+            DataCopyPad(dataLocal, inputGM[rowStart * sliceCount_ + sliceBegin], copyParams, loadPad);
             TEventID loadDone = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
             SetFlag<HardEvent::MTE2_V>(loadDone);
             WaitFlag<HardEvent::MTE2_V>(loadDone);
             if constexpr (sizeof(D_T_X) == sizeof(float)) {
                 DataCopy(workLocal, dataLocal, static_cast<int32_t>(matrixLen));
             } else {
-                Cast(workLocal, dataLocal, RoundMode::CAST_NONE,
-                    static_cast<int32_t>(matrixLen));
+                Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(matrixLen));
             }
             PipeBarrier<PIPE_V>();
             Mul(workLocal, workLocal, matrixScale, static_cast<int32_t>(matrixLen));
@@ -373,8 +348,7 @@ __aicore__ inline void RenormSmTiledPositive<D_T_X>::Process()
             TEventID storeReady = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
             SetFlag<HardEvent::V_MTE3>(storeReady);
             WaitFlag<HardEvent::V_MTE3>(storeReady);
-            DataCopyPad(outputGM[rowStart * sliceCount_ + sliceBegin], dataLocal,
-                copyParams);
+            DataCopyPad(outputGM[rowStart * sliceCount_ + sliceBegin], dataLocal, copyParams);
             TEventID storeDone = GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2);
             SetFlag<HardEvent::MTE3_MTE2>(storeDone);
             WaitFlag<HardEvent::MTE3_MTE2>(storeDone);
@@ -383,8 +357,7 @@ __aicore__ inline void RenormSmTiledPositive<D_T_X>::Process()
     }
 
     DataCopyPadExtParams<D_T_X> loadPad = {false, 0, 0, 0};
-    for (int64_t sliceStart = sliceBegin; sliceStart < sliceEnd;
-         sliceStart += sliceTile_) {
+    for (int64_t sliceStart = sliceBegin; sliceStart < sliceEnd; sliceStart += sliceTile_) {
         int64_t currentSlices = sliceTile_;
         if (currentSlices > sliceEnd - sliceStart) {
             currentSlices = sliceEnd - sliceStart;
@@ -406,15 +379,13 @@ __aicore__ inline void RenormSmTiledPositive<D_T_X>::Process()
             if constexpr (sizeof(D_T_X) == sizeof(float)) {
                 DataCopy(workLocal, dataLocal, static_cast<int32_t>(currentElements));
             } else {
-                Cast(workLocal, dataLocal, RoundMode::CAST_NONE,
-                    static_cast<int32_t>(currentElements));
+                Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(currentElements));
             }
             PipeBarrier<PIPE_V>();
             Abs(workLocal, workLocal, static_cast<int32_t>(currentElements));
             PipeBarrier<PIPE_V>();
             if (p_ == 2.0f) {
-                Mul(workLocal, workLocal, workLocal,
-                    static_cast<int32_t>(currentElements));
+                Mul(workLocal, workLocal, workLocal, static_cast<int32_t>(currentElements));
                 PipeBarrier<PIPE_V>();
             } else if (p_ != 1.0f) {
                 Maxs(workLocal, workLocal, eps_, static_cast<int32_t>(currentElements));
@@ -426,13 +397,10 @@ __aicore__ inline void RenormSmTiledPositive<D_T_X>::Process()
                 Exp(workLocal, workLocal, static_cast<int32_t>(currentElements));
                 PipeBarrier<PIPE_V>();
             }
-            uint32_t reduceShape[2] = {static_cast<uint32_t>(currentSlices),
-                static_cast<uint32_t>(blockSize_)};
-            ReduceSum<float, Pattern::Reduce::AR, false>(
-                scaleLocal, workLocal, patternLocal, reduceShape, false);
+            uint32_t reduceShape[2] = {static_cast<uint32_t>(currentSlices), static_cast<uint32_t>(blockSize_)};
+            ReduceSum<float, Pattern::Reduce::AR, false>(scaleLocal, workLocal, patternLocal, reduceShape, false);
             PipeBarrier<PIPE_V>();
-            Add(partialLocal, partialLocal, scaleLocal,
-                static_cast<int32_t>(currentSlices));
+            Add(partialLocal, partialLocal, scaleLocal, static_cast<int32_t>(currentSlices));
             PipeBarrier<PIPE_V>();
         }
 
@@ -459,17 +427,15 @@ __aicore__ inline void RenormSmTiledPositive<D_T_X>::Process()
         PipeBarrier<PIPE_V>();
         Muls(scaleLocal, scaleLocal, maxNorm_, static_cast<int32_t>(vectorElements));
         PipeBarrier<PIPE_V>();
-        Compare(maskLocal, partialLocal, scaleTensor, CMPMODE::GT,
-            static_cast<int32_t>(vectorElements));
+        Compare(maskLocal, partialLocal, scaleTensor, CMPMODE::GT, static_cast<int32_t>(vectorElements));
         PipeBarrier<PIPE_V>();
-        Select(scaleLocal, maskLocal, scaleLocal, workLocal,
-            SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(vectorElements));
+        Select(scaleLocal, maskLocal, scaleLocal, workLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+               static_cast<int32_t>(vectorElements));
         PipeBarrier<PIPE_V>();
 
         for (int64_t b = 0; b < numBlocks_; ++b) {
             int64_t gmOffset = b * blockLen + sliceStart * blockSize_;
-            uint32_t dstShape[2] = {static_cast<uint32_t>(currentSlices),
-                static_cast<uint32_t>(blockSize_)};
+            uint32_t dstShape[2] = {static_cast<uint32_t>(currentSlices), static_cast<uint32_t>(blockSize_)};
             uint32_t srcShape[2] = {static_cast<uint32_t>(currentSlices), 1};
             BroadCast<float, 2, 1>(scaleTensor, scaleLocal, dstShape, srcShape);
             PipeBarrier<PIPE_V>();
@@ -485,8 +451,7 @@ __aicore__ inline void RenormSmTiledPositive<D_T_X>::Process()
             if constexpr (sizeof(D_T_X) == sizeof(float)) {
                 DataCopy(workLocal, dataLocal, static_cast<int32_t>(currentElements));
             } else {
-                Cast(workLocal, dataLocal, RoundMode::CAST_NONE,
-                    static_cast<int32_t>(currentElements));
+                Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(currentElements));
             }
             PipeBarrier<PIPE_V>();
             Mul(workLocal, workLocal, scaleTensor, static_cast<int32_t>(currentElements));

@@ -2,10 +2,10 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root directory of the software repository for the full text of the License.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 // Template D: Slice-Major Stride (SM-ST) — Simplified Block-Major
@@ -61,8 +61,8 @@ private:
 
     int64_t totalElements_ = 0;
     int64_t sliceCount_ = 0;
-    int64_t numBlocks_ = 0;          // blockSize = 1
-    int64_t sliceTileLength_ = 0;    // sliceCount 方向的 tile 大小
+    int64_t numBlocks_ = 0;       // blockSize = 1
+    int64_t sliceTileLength_ = 0; // sliceCount 方向的 tile 大小
     int64_t slicesPerCore_ = 0;
     float p_ = 0.0f;
     float maxNorm_ = 0.0f;
@@ -101,7 +101,7 @@ __aicore__ inline void RenormSmSt<D_T_X>::Init(GM_ADDR x, GM_ADDR y, const Renor
     pipe.InitBuffer(workBuf, alignedTile * sizeof(float));
     pipe.InitBuffer(normBuf, alignedTile * sizeof(float));
     pipe.InitBuffer(scaleBuf, alignedTile * sizeof(float));
-    pipe.InitBuffer(maskBuf, alignedTile);  // uint8_t, 1 byte per element
+    pipe.InitBuffer(maskBuf, alignedTile); // uint8_t, 1 byte per element
     pipe.InitBuffer(zerosBuf, alignedTile * sizeof(float));
     pipe.InitBuffer(onesBuf, alignedTile * sizeof(float));
     pipe.InitBuffer(maxNormBuf, alignedTile * sizeof(float));
@@ -143,7 +143,8 @@ __aicore__ inline void RenormSmSt<D_T_X>::Process()
     // maxNorm=0: 直接输出全零
     if (normMode_ == NORM_MODE_MAXNORM_ZERO) {
         for (int64_t sliceTile = startSlice; sliceTile < endSlice; sliceTile += sliceTileLength_) {
-            int64_t currentTile = (sliceTileLength_ < (endSlice - sliceTile)) ? sliceTileLength_ : (endSlice - sliceTile);
+            int64_t currentTile = (sliceTileLength_ < (endSlice - sliceTile)) ? sliceTileLength_ :
+                                                                                (endSlice - sliceTile);
             int64_t alignedLen = (currentTile + CMP_ALIGN - 1) / CMP_ALIGN * CMP_ALIGN;
 
             Duplicate(dataLocal, static_cast<D_T_X>(0), static_cast<int32_t>(alignedLen));
@@ -214,15 +215,15 @@ __aicore__ inline void RenormSmSt<D_T_X>::Process()
                 PipeBarrier<PIPE_V>();
                 Compare(maskLocal, workLocal, zerosLocal, CMPMODE::GT, static_cast<int32_t>(alignedLen));
                 PipeBarrier<PIPE_V>();
-                Select(workLocal, maskLocal, onesLocal, zerosLocal,
-                    SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(alignedLen));
+                Select(workLocal, maskLocal, onesLocal, zerosLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                       static_cast<int32_t>(alignedLen));
                 PipeBarrier<PIPE_V>();
             } else if (normMode_ == NORM_MODE_P_INF) {
                 Abs(workLocal, workLocal, static_cast<int32_t>(alignedLen));
                 PipeBarrier<PIPE_V>();
                 Max(normLocal, normLocal, workLocal, static_cast<int32_t>(alignedLen));
                 PipeBarrier<PIPE_V>();
-                continue;  // P_INF 不用 Add
+                continue; // P_INF 不用 Add
             } else {
                 Abs(workLocal, workLocal, static_cast<int32_t>(alignedLen));
                 PipeBarrier<PIPE_V>();
@@ -282,8 +283,8 @@ __aicore__ inline void RenormSmSt<D_T_X>::Process()
         Compare(maskLocal, normLocal, maxNormLocal, CMPMODE::GT, static_cast<int32_t>(alignedLen));
         PipeBarrier<PIPE_V>();
 
-        Select(scaleLocal, maskLocal, scaleLocal, onesLocal,
-            SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(alignedLen));
+        Select(scaleLocal, maskLocal, scaleLocal, onesLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+               static_cast<int32_t>(alignedLen));
         PipeBarrier<PIPE_V>();
 
         // === Pass 2: 向量化应用 scale (单缓冲) ===

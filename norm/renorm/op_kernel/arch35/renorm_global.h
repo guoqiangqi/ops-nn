@@ -1,3 +1,13 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 #ifndef _RENORM_GLOBAL_H_
 #define _RENORM_GLOBAL_H_
 #include "kernel_operator.h"
@@ -13,15 +23,15 @@ constexpr int32_t NORM_MODE_P_INF = 2;
 constexpr int32_t NORM_MODE_MAXNORM_ZERO = 3;
 constexpr int64_t CMP_ALIGN = 8;
 constexpr int64_t ATOMIC_ALIGN_ELEMENTS = 16;
-template <typename D_T_X, bool OPTIMIZED_SINGLE_SLICE = false,
-          bool SAFE_PER_CORE_MAX = false>
+template <typename D_T_X, bool OPTIMIZED_SINGLE_SLICE = false, bool SAFE_PER_CORE_MAX = false>
 class RenormGlobal {
 public:
     __aicore__ inline RenormGlobal() {}
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
-        const RenormTilingData* tilingData, TPipe* pipeIn);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const RenormTilingData* tilingData,
+                                TPipe* pipeIn);
     __aicore__ inline void Process();
     __aicore__ inline void ProcessMultiCoreInf();
+
 private:
     TPipe* pipe_ = nullptr;
     TBuf<QuePosition::VECCALC> dataBuf0;
@@ -51,8 +61,8 @@ private:
     bool multiCore_ = false;
 };
 template <typename D_T_X, bool OPTIMIZED_SINGLE_SLICE, bool SAFE_PER_CORE_MAX>
-__aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE_MAX>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
-    const RenormTilingData* tilingData, TPipe* pipeIn)
+__aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE_MAX>::Init(
+    GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const RenormTilingData* tilingData, TPipe* pipeIn)
 {
     pipe_ = pipeIn;
     totalElements_ = tilingData->totalElements;
@@ -63,24 +73,31 @@ __aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE
     eps_ = tilingData->eps;
     normMode_ = tilingData->normMode;
     multiCore_ = GetBlockNum() > 1;
-    if (totalElements_ == 0 || perCore_ == 0 || tileLength_ == 0) { return; }
+    if (totalElements_ == 0 || perCore_ == 0 || tileLength_ == 0) {
+        return;
+    }
     inputGM.SetGlobalBuffer((__gm__ D_T_X*)x, totalElements_);
     outputGM.SetGlobalBuffer((__gm__ D_T_X*)y, totalElements_);
     if (multiCore_) {
         SetSysWorkspace(workspace);
         GM_ADDR userWorkspace = GetUserWorkspace(workspace);
-        if (userWorkspace == nullptr) { return; }
-        workspaceGM.SetGlobalBuffer((__gm__ float*)userWorkspace,
-            tilingData->workspaceSize / sizeof(float));
+        if (userWorkspace == nullptr) {
+            return;
+        }
+        workspaceGM.SetGlobalBuffer((__gm__ float*)userWorkspace, tilingData->workspaceSize / sizeof(float));
     }
     blockIdx_ = GetBlockIdx();
     coreStart_ = blockIdx_ * perCore_;
     coreEnd_ = coreStart_ + perCore_;
-    if (coreEnd_ > totalElements_) { coreEnd_ = totalElements_; }
+    if (coreEnd_ > totalElements_) {
+        coreEnd_ = totalElements_;
+    }
     int64_t typeSize = sizeof(D_T_X);
     int64_t alignElems = 32 / typeSize;
     int64_t alignedTile = (tileLength_ + alignElems - 1) / alignElems * alignElems;
-    if (alignedTile < CMP_ALIGN) { alignedTile = CMP_ALIGN; }
+    if (alignedTile < CMP_ALIGN) {
+        alignedTile = CMP_ALIGN;
+    }
     if (multiCore_) {
         // Multi-core p=inf only needs one input tile, one FP32 tile, a
         // reduction scratch tile, and two 32B scalar workspace buffers.
@@ -124,11 +141,17 @@ __aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE
     int64_t typeSize = sizeof(D_T_X);
     int64_t alignElems = 32 / typeSize;
     int64_t alignedTile = (tileLength_ + alignElems - 1) / alignElems * alignElems;
-    if (alignedTile < CMP_ALIGN) { alignedTile = CMP_ALIGN; }
+    if (alignedTile < CMP_ALIGN) {
+        alignedTile = CMP_ALIGN;
+    }
     int64_t coreStart = blockIdx_ * perCore_;
     int64_t coreEnd = coreStart + perCore_;
-    if (coreEnd > totalElements_) { coreEnd = totalElements_; }
-    if (coreStart >= coreEnd) { return; }
+    if (coreEnd > totalElements_) {
+        coreEnd = totalElements_;
+    }
+    if (coreStart >= coreEnd) {
+        return;
+    }
 
     if constexpr (!SAFE_PER_CORE_MAX) {
         // Initialize the atomic max slot before any core starts its local scan.
@@ -139,8 +162,7 @@ __aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE
             SetFlag<HardEvent::V_MTE3>(initReady);
             WaitFlag<HardEvent::V_MTE3>(initReady);
             DataCopy(workspaceGM[0], reduceLocal, 8);
-            DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE,
-                DcciDst::CACHELINE_OUT>(workspaceGM[0]);
+            DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE, DcciDst::CACHELINE_OUT>(workspaceGM[0]);
             TEventID initDone = GetTPipePtr()->FetchEventID(HardEvent::MTE3_V);
             SetFlag<HardEvent::MTE3_V>(initDone);
             WaitFlag<HardEvent::MTE3_V>(initDone);
@@ -160,8 +182,7 @@ __aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE
         copyParams.blockLen = static_cast<uint32_t>(cur * typeSize);
         copyParams.srcStride = 0;
         copyParams.dstStride = 0;
-        DataCopyPadExtParams<D_T_X> padParams = {
-            true, 0, static_cast<uint8_t>(al - cur), 0};
+        DataCopyPadExtParams<D_T_X> padParams = {true, 0, static_cast<uint8_t>(al - cur), 0};
         if constexpr (OPTIMIZED_SINGLE_SLICE) {
             if (al == cur && (cur * typeSize) % 32 == 0) {
                 DataCopy(dataLocal, inputGM[off], static_cast<int32_t>(al));
@@ -177,8 +198,7 @@ __aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE
         if constexpr (OPTIMIZED_SINGLE_SLICE) {
             Abs(dataLocal, dataLocal, static_cast<int32_t>(al));
             PipeBarrier<PIPE_V>();
-            ReduceMax<D_T_X>(reduceTypeLocal, dataLocal, dataLocal,
-                static_cast<uint32_t>(al));
+            ReduceMax<D_T_X>(reduceTypeLocal, dataLocal, dataLocal, static_cast<uint32_t>(al));
             PipeBarrier<PIPE_V>();
             TEventID reduceToScalar = GetTPipePtr()->FetchEventID(HardEvent::V_S);
             SetFlag<HardEvent::V_S>(reduceToScalar);
@@ -187,7 +207,9 @@ __aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE
             TEventID scalarToVector = GetTPipePtr()->FetchEventID(HardEvent::S_V);
             SetFlag<HardEvent::S_V>(scalarToVector);
             WaitFlag<HardEvent::S_V>(scalarToVector);
-            if (tileMax > localMax) { localMax = tileMax; }
+            if (tileMax > localMax) {
+                localMax = tileMax;
+            }
         } else if constexpr (SAFE_PER_CORE_MAX) {
             // The pattern AR reduction is fast, but its scalar result loses
             // the tail maximum on the affected A5 p=inf layouts. This
@@ -197,8 +219,7 @@ __aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE
             PipeBarrier<PIPE_V>();
             Abs(workLocal, workLocal, static_cast<int32_t>(al));
             PipeBarrier<PIPE_V>();
-            ReduceMax<float>(reduceLocal, workLocal, workLocal,
-                static_cast<uint32_t>(al));
+            ReduceMax<float>(reduceLocal, workLocal, workLocal, static_cast<uint32_t>(al));
             PipeBarrier<PIPE_V>();
             TEventID reduceToScalar = GetTPipePtr()->FetchEventID(HardEvent::V_S);
             SetFlag<HardEvent::V_S>(reduceToScalar);
@@ -207,14 +228,15 @@ __aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE
             TEventID scalarToVector = GetTPipePtr()->FetchEventID(HardEvent::S_V);
             SetFlag<HardEvent::S_V>(scalarToVector);
             WaitFlag<HardEvent::S_V>(scalarToVector);
-            if (tileMax > localMax) { localMax = tileMax; }
+            if (tileMax > localMax) {
+                localMax = tileMax;
+            }
         } else {
             Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(al));
             PipeBarrier<PIPE_V>();
             Abs(workLocal, workLocal, static_cast<int32_t>(al));
             PipeBarrier<PIPE_V>();
-            ReduceMax<float, Pattern::Reduce::AR, false>(
-                reduceLocal, workLocal, patternTmpLocal, shape, false);
+            ReduceMax<float, Pattern::Reduce::AR, false>(reduceLocal, workLocal, patternTmpLocal, shape, false);
             PipeBarrier<PIPE_V>();
             TEventID reduceToScalar = GetTPipePtr()->FetchEventID(HardEvent::V_S);
             SetFlag<HardEvent::V_S>(reduceToScalar);
@@ -223,7 +245,9 @@ __aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE
             TEventID scalarToVector = GetTPipePtr()->FetchEventID(HardEvent::S_V);
             SetFlag<HardEvent::S_V>(scalarToVector);
             WaitFlag<HardEvent::S_V>(scalarToVector);
-            if (tileMax > localMax) { localMax = tileMax; }
+            if (tileMax > localMax) {
+                localMax = tileMax;
+            }
         }
     }
 
@@ -246,8 +270,8 @@ __aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE
         // SyncAll orders cores but does not write back another core's L1.
         // Each partial occupies one 64B slot, so clean the exact line before
         // the cross-core merge reads it from GM.
-        DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE,
-            DcciDst::CACHELINE_OUT>(workspaceGM[localWorkspaceOffset]);
+        DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(
+            workspaceGM[localWorkspaceOffset]);
         PipeBarrier<PIPE_ALL>();
         SyncAll();
         PipeBarrier<PIPE_ALL>();
@@ -272,7 +296,9 @@ __aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE
                 TEventID scalarDone = GetTPipePtr()->FetchEventID(HardEvent::S_V);
                 SetFlag<HardEvent::S_V>(scalarDone);
                 WaitFlag<HardEvent::S_V>(scalarDone);
-                if (partialMax > globalMax) { globalMax = partialMax; }
+                if (partialMax > globalMax) {
+                    globalMax = partialMax;
+                }
                 if (coreIdx + 1 < GetBlockNum()) {
                     TEventID reduceReusable = GetTPipePtr()->FetchEventID(HardEvent::V_MTE2);
                     SetFlag<HardEvent::V_MTE2>(reduceReusable);
@@ -289,8 +315,8 @@ __aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE
             TEventID scaleStored = GetTPipePtr()->FetchEventID(HardEvent::MTE3_V);
             SetFlag<HardEvent::MTE3_V>(scaleStored);
             WaitFlag<HardEvent::MTE3_V>(scaleStored);
-            DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE,
-                DcciDst::CACHELINE_OUT>(workspaceGM[scaleWorkspaceOffset]);
+            DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(
+                workspaceGM[scaleWorkspaceOffset]);
         }
         PipeBarrier<PIPE_ALL>();
         SyncAll();
@@ -307,56 +333,55 @@ __aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE
         SetFlag<HardEvent::S_V>(scaleScalarDone);
         WaitFlag<HardEvent::S_V>(scaleScalarDone);
     } else {
-    Duplicate(reduceLocal, localMax, 8);
-    PipeBarrier<PIPE_V>();
-    TEventID atomicReady = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
-    SetFlag<HardEvent::V_MTE3>(atomicReady);
-    WaitFlag<HardEvent::V_MTE3>(atomicReady);
-    SetAtomicMax<float>();
-    DataCopy(workspaceGM[0], reduceLocal, 8);
-    SetAtomicNone();
-    TEventID atomicDone = GetTPipePtr()->FetchEventID(HardEvent::MTE3_V);
-    SetFlag<HardEvent::MTE3_V>(atomicDone);
-    WaitFlag<HardEvent::MTE3_V>(atomicDone);
-    PipeBarrier<PIPE_ALL>();
-    SyncAll();
-    PipeBarrier<PIPE_ALL>();
-    // The core which initialized the slot can retain the old zero cache line
-    // after other cores update it atomically. Invalidate before core 0 reads
-    // the global max; this only affects the multi-core global path.
-    DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE,
-        DcciDst::CACHELINE_OUT>(workspaceGM[0]);
-    PipeBarrier<PIPE_ALL>();
-
-    if (blockIdx_ == 0) {
-        DataCopy(scaleLocal, workspaceGM[0], 8);
-        TEventID normReady = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
-        SetFlag<HardEvent::MTE2_V>(normReady);
-        WaitFlag<HardEvent::MTE2_V>(normReady);
-        TEventID normToScalar = GetTPipePtr()->FetchEventID(HardEvent::V_S);
-        SetFlag<HardEvent::V_S>(normToScalar);
-        WaitFlag<HardEvent::V_S>(normToScalar);
-        float globalMax = scaleLocal.GetValue(0);
-        TEventID scalarDone = GetTPipePtr()->FetchEventID(HardEvent::S_V);
-        SetFlag<HardEvent::S_V>(scalarDone);
-        WaitFlag<HardEvent::S_V>(scalarDone);
-        float scaleValue = NsRenorm::ComputeScale(globalMax, maxNorm_, eps_);
-        Duplicate(scaleLocal, scaleValue, 8);
+        Duplicate(reduceLocal, localMax, 8);
         PipeBarrier<PIPE_V>();
-        TEventID scaleReady = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
-        SetFlag<HardEvent::V_MTE3>(scaleReady);
-        WaitFlag<HardEvent::V_MTE3>(scaleReady);
-        DataCopy(workspaceGM[16], scaleLocal, 8);
-        TEventID scaleDone = GetTPipePtr()->FetchEventID(HardEvent::MTE3_V);
-        SetFlag<HardEvent::MTE3_V>(scaleDone);
-        WaitFlag<HardEvent::MTE3_V>(scaleDone);
-    }
-    PipeBarrier<PIPE_ALL>();
-    SyncAll();
+        TEventID atomicReady = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
+        SetFlag<HardEvent::V_MTE3>(atomicReady);
+        WaitFlag<HardEvent::V_MTE3>(atomicReady);
+        SetAtomicMax<float>();
+        DataCopy(workspaceGM[0], reduceLocal, 8);
+        SetAtomicNone();
+        TEventID atomicDone = GetTPipePtr()->FetchEventID(HardEvent::MTE3_V);
+        SetFlag<HardEvent::MTE3_V>(atomicDone);
+        WaitFlag<HardEvent::MTE3_V>(atomicDone);
+        PipeBarrier<PIPE_ALL>();
+        SyncAll();
+        PipeBarrier<PIPE_ALL>();
+        // The core which initialized the slot can retain the old zero cache line
+        // after other cores update it atomically. Invalidate before core 0 reads
+        // the global max; this only affects the multi-core global path.
+        DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE, DcciDst::CACHELINE_OUT>(workspaceGM[0]);
+        PipeBarrier<PIPE_ALL>();
+
+        if (blockIdx_ == 0) {
+            DataCopy(scaleLocal, workspaceGM[0], 8);
+            TEventID normReady = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
+            SetFlag<HardEvent::MTE2_V>(normReady);
+            WaitFlag<HardEvent::MTE2_V>(normReady);
+            TEventID normToScalar = GetTPipePtr()->FetchEventID(HardEvent::V_S);
+            SetFlag<HardEvent::V_S>(normToScalar);
+            WaitFlag<HardEvent::V_S>(normToScalar);
+            float globalMax = scaleLocal.GetValue(0);
+            TEventID scalarDone = GetTPipePtr()->FetchEventID(HardEvent::S_V);
+            SetFlag<HardEvent::S_V>(scalarDone);
+            WaitFlag<HardEvent::S_V>(scalarDone);
+            float scaleValue = NsRenorm::ComputeScale(globalMax, maxNorm_, eps_);
+            Duplicate(scaleLocal, scaleValue, 8);
+            PipeBarrier<PIPE_V>();
+            TEventID scaleReady = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
+            SetFlag<HardEvent::V_MTE3>(scaleReady);
+            WaitFlag<HardEvent::V_MTE3>(scaleReady);
+            DataCopy(workspaceGM[16], scaleLocal, 8);
+            TEventID scaleDone = GetTPipePtr()->FetchEventID(HardEvent::MTE3_V);
+            SetFlag<HardEvent::MTE3_V>(scaleDone);
+            WaitFlag<HardEvent::MTE3_V>(scaleDone);
+        }
+        PipeBarrier<PIPE_ALL>();
+        SyncAll();
     }
     if constexpr (!SAFE_PER_CORE_MAX) {
-        DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE,
-            DcciDst::CACHELINE_OUT>(workspaceGM[scaleWorkspaceOffset]);
+        DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE, DcciDst::CACHELINE_OUT>(
+            workspaceGM[scaleWorkspaceOffset]);
         PipeBarrier<PIPE_ALL>();
 
         DataCopy(scaleLocal, workspaceGM[scaleWorkspaceOffset], 8);
@@ -380,8 +405,7 @@ __aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE
         copyParams.blockLen = static_cast<uint32_t>(cur * typeSize);
         copyParams.srcStride = 0;
         copyParams.dstStride = 0;
-        DataCopyPadExtParams<D_T_X> padParams = {
-            true, 0, static_cast<uint8_t>(al - cur), 0};
+        DataCopyPadExtParams<D_T_X> padParams = {true, 0, static_cast<uint8_t>(al - cur), 0};
         if constexpr (OPTIMIZED_SINGLE_SLICE) {
             if (al == cur && (cur * typeSize) % 32 == 0) {
                 DataCopy(dataLocal, inputGM[off], static_cast<int32_t>(al));
@@ -431,12 +455,18 @@ __aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE
 template <typename D_T_X, bool OPTIMIZED_SINGLE_SLICE, bool SAFE_PER_CORE_MAX>
 __aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE_MAX>::Process()
 {
-    if (totalElements_ == 0 || perCore_ == 0 || tileLength_ == 0) { return; }
+    if (totalElements_ == 0 || perCore_ == 0 || tileLength_ == 0) {
+        return;
+    }
     if (normMode_ == NORM_MODE_MAXNORM_ZERO) {
-        if (coreStart_ >= coreEnd_) { return; }
+        if (coreStart_ >= coreEnd_) {
+            return;
+        }
         int64_t alignElems = 32 / sizeof(D_T_X);
         int64_t zeroChunk = (tileLength_ / alignElems) * alignElems;
-        if (zeroChunk < alignElems) { zeroChunk = alignElems; }
+        if (zeroChunk < alignElems) {
+            zeroChunk = alignElems;
+        }
         LocalTensor<D_T_X> dataLocal = dataBuf0.Get<D_T_X>();
         Duplicate(dataLocal, static_cast<D_T_X>(0), static_cast<int32_t>(zeroChunk));
         PipeBarrier<PIPE_V>();
@@ -450,7 +480,7 @@ __aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE
             copyParams.blockLen = static_cast<uint32_t>(cur * sizeof(D_T_X));
             copyParams.srcStride = 0;
             copyParams.dstStride = 0;
-            
+
             DataCopyPad(outputGM[off], dataLocal, copyParams);
         }
         TEventID zeroStored = GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2);
@@ -462,7 +492,9 @@ __aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE
         ProcessMultiCoreInf();
         return;
     }
-    if (coreStart_ >= totalElements_) { return; }
+    if (coreStart_ >= totalElements_) {
+        return;
+    }
     LocalTensor<float> workLocal = workBuf.Get<float>();
     LocalTensor<float> normLocal = normBuf.Get<float>();
     LocalTensor<float> zerosLocal = zerosBuf.Get<float>();
@@ -473,7 +505,9 @@ __aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE
     int64_t typeSize = sizeof(D_T_X);
     int64_t alignElems = 32 / typeSize;
     int64_t alignedTile = (tileLength_ + alignElems - 1) / alignElems * alignElems;
-    if (alignedTile < CMP_ALIGN) { alignedTile = CMP_ALIGN; }
+    if (alignedTile < CMP_ALIGN) {
+        alignedTile = CMP_ALIGN;
+    }
     Duplicate(zerosLocal, 0.0f, static_cast<int32_t>(alignedTile));
     Duplicate(onesLocal, 1.0f, static_cast<int32_t>(alignedTile));
     PipeBarrier<PIPE_V>();
@@ -487,19 +521,31 @@ __aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE
         int64_t al = (cur + alignElems - 1) / alignElems * alignElems;
         uint8_t rightPad = static_cast<uint8_t>(al - cur);
         LocalTensor<D_T_X> dataLocal = (toggle == 0) ? dataBuf0.Get<D_T_X>() : dataBuf1.Get<D_T_X>();
-        DataCopyExtParams cp; cp.blockCount = 1; cp.blockLen = static_cast<uint32_t>(cur * typeSize); cp.srcStride = 0; cp.dstStride = 0;
+        DataCopyExtParams cp;
+        cp.blockCount = 1;
+        cp.blockLen = static_cast<uint32_t>(cur * typeSize);
+        cp.srcStride = 0;
+        cp.dstStride = 0;
         DataCopyPadExtParams<D_T_X> pp = {true, 0, rightPad, 0};
         DataCopyPad(dataLocal, inputGM[off], cp, pp);
-        { TEventID e = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V); SetFlag<HardEvent::MTE2_V>(e); WaitFlag<HardEvent::MTE2_V>(e); }
-        if constexpr (sizeof(D_T_X) == sizeof(float)) { DataCopy(workLocal, dataLocal, static_cast<int32_t>(al)); }
-        else { Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(al)); }
+        {
+            TEventID e = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
+            SetFlag<HardEvent::MTE2_V>(e);
+            WaitFlag<HardEvent::MTE2_V>(e);
+        }
+        if constexpr (sizeof(D_T_X) == sizeof(float)) {
+            DataCopy(workLocal, dataLocal, static_cast<int32_t>(al));
+        } else {
+            Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(al));
+        }
         PipeBarrier<PIPE_V>();
         Abs(workLocal, workLocal, static_cast<int32_t>(al));
         PipeBarrier<PIPE_V>();
         if (normMode_ == NORM_MODE_P_ZERO) {
             Compare(maskLocal, workLocal, zerosLocal, CMPMODE::GT, static_cast<int32_t>(al));
             PipeBarrier<PIPE_V>();
-            Select(workLocal, maskLocal, onesLocal, zerosLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(al));
+            Select(workLocal, maskLocal, onesLocal, zerosLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                   static_cast<int32_t>(al));
             PipeBarrier<PIPE_V>();
         } else if (normMode_ == NORM_MODE_P_POSITIVE) {
             if (totalElements_ == 1) {
@@ -524,8 +570,7 @@ __aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE
             if constexpr (SAFE_PER_CORE_MAX) {
                 // Pattern ReduceMax drops the tail maximum for the isolated
                 // unaligned FP32 row. Keep this exact-template path scalar.
-                ReduceMax<float>(reduceLocal, workLocal, workLocal,
-                    static_cast<uint32_t>(al));
+                ReduceMax<float>(reduceLocal, workLocal, workLocal, static_cast<uint32_t>(al));
                 PipeBarrier<PIPE_V>();
                 TEventID reduceReady = GetTPipePtr()->FetchEventID(HardEvent::V_S);
                 SetFlag<HardEvent::V_S>(reduceReady);
@@ -534,7 +579,9 @@ __aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE
                 TEventID scalarDone = GetTPipePtr()->FetchEventID(HardEvent::S_V);
                 SetFlag<HardEvent::S_V>(scalarDone);
                 WaitFlag<HardEvent::S_V>(scalarDone);
-                if (tileMax > scalarMax) { scalarMax = tileMax; }
+                if (tileMax > scalarMax) {
+                    scalarMax = tileMax;
+                }
             } else {
                 Max(normLocal, normLocal, workLocal, static_cast<int32_t>(al));
             }
@@ -542,7 +589,11 @@ __aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE
             Add(normLocal, normLocal, workLocal, static_cast<int32_t>(al));
         }
         PipeBarrier<PIPE_V>();
-        { TEventID e = GetTPipePtr()->FetchEventID(HardEvent::V_MTE2); SetFlag<HardEvent::V_MTE2>(e); WaitFlag<HardEvent::V_MTE2>(e); }
+        {
+            TEventID e = GetTPipePtr()->FetchEventID(HardEvent::V_MTE2);
+            SetFlag<HardEvent::V_MTE2>(e);
+            WaitFlag<HardEvent::V_MTE2>(e);
+        }
         toggle = 1 - toggle;
     }
     float partial = scalarMax;
@@ -554,16 +605,32 @@ __aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE
             ReduceSum<float, Pattern::Reduce::AR, false>(reduceLocal, normLocal, patternTmpLocal, srcShape, false);
         }
         PipeBarrier<PIPE_V>();
-        { TEventID e = GetTPipePtr()->FetchEventID(HardEvent::V_S); SetFlag<HardEvent::V_S>(e); WaitFlag<HardEvent::V_S>(e); }
+        {
+            TEventID e = GetTPipePtr()->FetchEventID(HardEvent::V_S);
+            SetFlag<HardEvent::V_S>(e);
+            WaitFlag<HardEvent::V_S>(e);
+        }
         partial = reduceLocal.GetValue(0);
-        { TEventID e = GetTPipePtr()->FetchEventID(HardEvent::S_V); SetFlag<HardEvent::S_V>(e); WaitFlag<HardEvent::S_V>(e); }
+        {
+            TEventID e = GetTPipePtr()->FetchEventID(HardEvent::S_V);
+            SetFlag<HardEvent::S_V>(e);
+            WaitFlag<HardEvent::S_V>(e);
+        }
     } else if (normMode_ != NORM_MODE_P_INF) {
         srcShape[1] = static_cast<uint32_t>(alignedTile);
         ReduceSum<float, Pattern::Reduce::AR, false>(reduceLocal, normLocal, patternTmpLocal, srcShape, false);
         PipeBarrier<PIPE_V>();
-        { TEventID e = GetTPipePtr()->FetchEventID(HardEvent::V_S); SetFlag<HardEvent::V_S>(e); WaitFlag<HardEvent::V_S>(e); }
+        {
+            TEventID e = GetTPipePtr()->FetchEventID(HardEvent::V_S);
+            SetFlag<HardEvent::V_S>(e);
+            WaitFlag<HardEvent::V_S>(e);
+        }
         partial = reduceLocal.GetValue(0);
-        { TEventID e = GetTPipePtr()->FetchEventID(HardEvent::S_V); SetFlag<HardEvent::S_V>(e); WaitFlag<HardEvent::S_V>(e); }
+        {
+            TEventID e = GetTPipePtr()->FetchEventID(HardEvent::S_V);
+            SetFlag<HardEvent::S_V>(e);
+            WaitFlag<HardEvent::S_V>(e);
+        }
     }
     float normRoot = partial;
     if (normMode_ == NORM_MODE_P_POSITIVE) {
@@ -585,28 +652,42 @@ __aicore__ inline void RenormGlobal<D_T_X, OPTIMIZED_SINGLE_SLICE, SAFE_PER_CORE
         int64_t al = (cur + alignElems - 1) / alignElems * alignElems;
         uint8_t rightPad = static_cast<uint8_t>(al - cur);
         LocalTensor<D_T_X> dataLocal = (toggle2 == 0) ? dataBuf0.Get<D_T_X>() : dataBuf1.Get<D_T_X>();
-        DataCopyExtParams cp; cp.blockCount = 1; cp.blockLen = static_cast<uint32_t>(cur * typeSize); cp.srcStride = 0; cp.dstStride = 0;
+        DataCopyExtParams cp;
+        cp.blockCount = 1;
+        cp.blockLen = static_cast<uint32_t>(cur * typeSize);
+        cp.srcStride = 0;
+        cp.dstStride = 0;
         DataCopyPadExtParams<D_T_X> pp = {true, 0, rightPad, 0};
         DataCopyPad(dataLocal, inputGM[off], cp, pp);
-        { TEventID e = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V); SetFlag<HardEvent::MTE2_V>(e); WaitFlag<HardEvent::MTE2_V>(e); }
-        if constexpr (sizeof(D_T_X) == sizeof(float)) { 
-            DataCopy(workLocal, dataLocal, static_cast<int32_t>(al)); 
-        } else { 
-            Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(al)); 
+        {
+            TEventID e = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
+            SetFlag<HardEvent::MTE2_V>(e);
+            WaitFlag<HardEvent::MTE2_V>(e);
+        }
+        if constexpr (sizeof(D_T_X) == sizeof(float)) {
+            DataCopy(workLocal, dataLocal, static_cast<int32_t>(al));
+        } else {
+            Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(al));
         }
         PipeBarrier<PIPE_V>();
         Muls(workLocal, workLocal, scaleVal, static_cast<int32_t>(al));
         PipeBarrier<PIPE_V>();
-        if constexpr (sizeof(D_T_X) == sizeof(float)) { 
-            DataCopy(dataLocal, workLocal, static_cast<int32_t>(al)); 
-        } else { 
-            Cast(dataLocal, workLocal, RoundMode::CAST_RINT, static_cast<int32_t>(al)); 
+        if constexpr (sizeof(D_T_X) == sizeof(float)) {
+            DataCopy(dataLocal, workLocal, static_cast<int32_t>(al));
+        } else {
+            Cast(dataLocal, workLocal, RoundMode::CAST_RINT, static_cast<int32_t>(al));
         }
         PipeBarrier<PIPE_V>();
-        SetFlag<HardEvent::V_MTE3>(vm3Id); WaitFlag<HardEvent::V_MTE3>(vm3Id);
-        DataCopyExtParams sp; sp.blockCount = 1; sp.blockLen = static_cast<uint32_t>(cur * typeSize); sp.srcStride = 0; sp.dstStride = 0;
+        SetFlag<HardEvent::V_MTE3>(vm3Id);
+        WaitFlag<HardEvent::V_MTE3>(vm3Id);
+        DataCopyExtParams sp;
+        sp.blockCount = 1;
+        sp.blockLen = static_cast<uint32_t>(cur * typeSize);
+        sp.srcStride = 0;
+        sp.dstStride = 0;
         DataCopyPad(outputGM[off], dataLocal, sp);
-        SetFlag<HardEvent::MTE3_MTE2>(m3m2Id); WaitFlag<HardEvent::MTE3_MTE2>(m3m2Id);
+        SetFlag<HardEvent::MTE3_MTE2>(m3m2Id);
+        WaitFlag<HardEvent::MTE3_MTE2>(m3m2Id);
         toggle2 = 1 - toggle2;
     }
 }
