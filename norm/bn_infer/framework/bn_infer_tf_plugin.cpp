@@ -19,6 +19,6 @@ namespace domi {
 REGISTER_CUSTOM_OP("BNInfer")
     .FrameworkType(TENSORFLOW)
     .OriginOpType("BNInfer")
-    .ParseParamsByOperatorFn(AutoMappingByOpFn)
+    .ParseParamsFn(AutoMappingFn)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
