@@ -131,6 +131,31 @@ ge::graphStatus MaxPool3DGradNDHWCBigKernelTiling::DoOpTiling()
     split.nOutputOuter = inputData.nX;
     split.isCheckRange = 0;
     ndhwcBase->DoBufferCalculate();
+    // A1 整图驻留：整图单缓冲 + merge 缓冲装得下才启用，覆写逐窗语义的 buffer 尺寸；
+    // 否则保持 DoBufferCalculate 的逐窗双缓冲结果（大输入 shape 不受影响）。
+    // kernel 侧以 inputBufferSize == wholeTileBytes 等值判定驻留（无歧义：若
+    // windowBytes == wholeTileBytes 且逐窗方案可行，则整图方案必然可行、已被本分支选中）。
+    {
+        constexpr int64_t BIG_DOUBLE_BUFFER = 2;
+        constexpr int64_t BIG_FLOAT32_SIZE = 4;
+        constexpr int64_t BIG_MERGE_MIN_FLOATS = 64;
+        const auto& baseData = ndhwcBase->GetBaseData();
+        int64_t cAligned = Ops::Base::CeilAlign(split.cOutputInner, baseData.maxDataNumInOneBlock);
+        int64_t wholeTileBytes = split.dOutputInner * split.hOutputInner * split.wOutputInner * cAligned *
+                                 baseData.inputBytes;
+        int64_t mergeFloats = cAligned > BIG_MERGE_MIN_FLOATS ? cAligned : BIG_MERGE_MIN_FLOATS;
+        int64_t backwardSize = split.gradBufferSize * BIG_DOUBLE_BUFFER + split.outputBufferSize * BIG_DOUBLE_BUFFER;
+        int64_t wholeForwardSize = wholeTileBytes + mergeFloats * BIG_FLOAT32_SIZE;
+        int64_t wholeTotalSize = split.argmaxBufferSize +
+                                 (wholeForwardSize > backwardSize ? wholeForwardSize : backwardSize);
+        if (wholeTotalSize <= baseData.availableUb) {
+            split.inputBufferSize = wholeTileBytes;
+            split.totalBufferSize = wholeTotalSize;
+        }
+        std::printf("[DBG] big whole-tile: wholeBytes=%ld resident=%ld total=%ld ub=%ld\n", wholeTileBytes,
+                    (wholeTotalSize <= baseData.availableUb) ? 1 : 0, split.totalBufferSize, baseData.availableUb);
+        std::fflush(stdout);
+    }
     int64_t totalBlocks = inputData.nX;
     split.normalCoreProcessNum = (totalBlocks + coreNum_ - 1) / coreNum_;
     split.usedCoreNum = (totalBlocks + split.normalCoreProcessNum - 1) / split.normalCoreProcessNum;
