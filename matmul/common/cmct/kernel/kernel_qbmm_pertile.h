@@ -29,6 +29,7 @@
 #include "../utils/tuple_utils.h"
 #include "../utils/coord_utils.h"
 #include "../utils/tensor_utils.h"
+#include "c_api/asc_simd.h"
 
 namespace Cmct {
 namespace Gemm {
@@ -138,6 +139,9 @@ public:
     __aicore__ inline void operator()(const Params& params) { Run(params); }
 
 private:
+    __aicore__ inline bool UseMnRegionThrottle(const Params& params) const;
+    __aicore__ inline void ProcessMnRegions(const Params& params);
+    __aicore__ inline void PauseBetweenMnRegions();
     __aicore__ inline void ProcessWithoutBatch(const Params& params, BlockSchedulerOp& bs, uint64_t restBatch,
                                                bool isTailRound);
     __aicore__ inline void ProcessWithBatch(const Params& params, BlockSchedulerOp& bs);
@@ -149,6 +153,17 @@ private:
                                        uint32_t weightMustHitL2);
 
 private:
+    // Experimental 16K workload: 4 x 4 output regions, each computing (M,K,N) = (4096,16384,4096).
+    // Disable to restore the original scheduler; set pause ticks to 0 to test region scheduling alone.
+    static constexpr bool ENABLE_MN_REGION_THROTTLE = true;
+    static constexpr int64_t MN_REGION_TARGET_SIZE = 16384;
+    static constexpr int64_t MN_REGION_SIZE = 4096;
+    // Additional idle time AFTER local pipeline completion, not a start-to-start period.
+    // 5000 system timer ticks correspond to 5 us on Ascend 950PR/950DT.
+    static constexpr uint64_t MN_REGION_PAUSE_TICKS = 5000;
+    static_assert(MN_REGION_SIZE > 0 && MN_REGION_TARGET_SIZE % MN_REGION_SIZE == 0,
+                  "The target shape must contain whole M/N regions");
+
     BlockMmad mmadOp_;
     BlockEpilogue epilogueOp_;
     TupleShape problemShape_{};
@@ -173,6 +188,11 @@ __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::
     AscendC::LocalTensor<CType> mmResPing = epilogueOp_.GetL0c2UbPingTensor();
     AscendC::LocalTensor<CType> mmResPong = epilogueOp_.GetL0c2UbPongTensor();
     Init(params, mmResPing, mmResPong);
+    if (UseMnRegionThrottle(params)) {
+        ProcessMnRegions(params);
+        End();
+        return;
+    }
     BlockSchedulerOp bs(params.problemShape, params.schParams);
 
     if (params.problemShape.b == 1UL) {
@@ -183,6 +203,73 @@ __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::
 
     ProcessWithBatch(params, bs);
     End();
+}
+
+QBMM_PERTILE_KERNEL_CLASS_TEM_PARAMS
+__aicore__ inline bool QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::UseMnRegionThrottle(
+    const Params& params) const
+{
+    // Whole basic tiles avoid changing the existing tail-split and load-balancing rules.
+    return ENABLE_MN_REGION_THROTTLE && params.problemShape.b == 1UL &&
+           params.problemShape.m == MN_REGION_TARGET_SIZE && params.problemShape.n == MN_REGION_TARGET_SIZE &&
+           params.problemShape.k == MN_REGION_TARGET_SIZE && params.epilogueParams.baseM > 0 &&
+           params.epilogueParams.baseN > 0 && MN_REGION_SIZE % params.epilogueParams.baseM == 0 &&
+           MN_REGION_SIZE % params.epilogueParams.baseN == 0;
+}
+
+QBMM_PERTILE_KERNEL_CLASS_TEM_PARAMS
+__aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::ProcessMnRegions(const Params& params)
+{
+    UpdateMMGlobalAddr();
+    // Only the scheduler sees a smaller M/N shape. Copies, scales and output retain full-matrix strides.
+    ProblemShape regionShape = params.problemShape;
+    regionShape.m = MN_REGION_SIZE;
+    regionShape.n = MN_REGION_SIZE;
+    BlockSchedulerParams regionParams{params.epilogueParams.baseM, params.epilogueParams.baseN,
+                                      1, 1, 1, 1, params.epilogueParams.baseM, params.epilogueParams.baseN};
+    BlockSchedulerOp regionScheduler(regionShape, regionParams);
+    CoordClass coord(Get<MNK_M>(problemShape_), Get<MNK_N>(problemShape_), Get<MNK_K>(problemShape_),
+                     params.epilogueParams.baseM, params.epilogueParams.baseN, params.epilogueParams.baseK);
+    SetBL2Cache(params.epilogueParams.baseM, params.epilogueParams.baseN, params.qbmmParams.weightMustHitL2);
+
+    for (int64_t mStart = 0; mStart < MN_REGION_TARGET_SIZE; mStart += MN_REGION_SIZE) {
+        for (int64_t nStart = 0; nStart < MN_REGION_TARGET_SIZE; nStart += MN_REGION_SIZE) {
+            BlockCoord tileIdx;
+            bool hasLocalWork = false;
+            while (regionScheduler.GetTileIdx(tileIdx)) {
+                const int64_t mTileIdx = mStart / params.epilogueParams.baseM + Get<MNK_M>(tileIdx);
+                const int64_t nTileIdx = nStart / params.epilogueParams.baseN + Get<MNK_N>(tileIdx);
+                if (isPertile_) {
+                    blockOffset_ = coord.template GetQuantOffset<QuantBatchMatmul::QuantMode::PERGROUP_MODE, AType>(
+                        mTileIdx, nTileIdx);
+                } else {
+                    blockOffset_ = coord.template GetQuantOffset<QuantBatchMatmul::QuantMode::PERBLOCK_MODE, AType>(
+                        mTileIdx, nTileIdx);
+                }
+                Iterate(params.epilogueParams.baseM, params.epilogueParams.baseN);
+                hasLocalWork = true;
+            }
+            // Rotate the starting core between regions to distribute incomplete scheduling rounds.
+            regionScheduler.UpdateNextBatchBlockRoundParams();
+            const bool isLastRegion = mStart + MN_REGION_SIZE == MN_REGION_TARGET_SIZE &&
+                                      nStart + MN_REGION_SIZE == MN_REGION_TARGET_SIZE;
+            if (hasLocalWork && !isLastRegion) {
+                PauseBetweenMnRegions();
+            }
+        }
+    }
+}
+
+QBMM_PERTILE_KERNEL_CLASS_TEM_PARAMS
+__aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::PauseBetweenMnRegions()
+{
+    if constexpr (MN_REGION_PAUSE_TICKS > 0) {
+        // AIC and AIV drain and pause independently; no all-core barrier or consumption of buffer flags.
+        AscendC::PipeBarrier<PIPE_ALL>();
+        const uint64_t startTicks = static_cast<uint64_t>(asc_get_system_cycle());
+        while (static_cast<uint64_t>(asc_get_system_cycle()) - startTicks < MN_REGION_PAUSE_TICKS) {
+        }
+    }
 }
 
 QBMM_PERTILE_KERNEL_CLASS_TEM_PARAMS
