@@ -201,8 +201,8 @@ __aicore__ inline void LoadBiasScaleL1(uint32_t nStart, uint32_t curN)
     }
     if (needFixToMte2Sync) {
         // MTE2搬运前必须等待上一轮Fixpipe读取完成
-        SetFlag<HardEvent::FIX_MTE2>(EVENT_ID_CHANNEL_WISE);
-        WaitFlag<HardEvent::FIX_MTE2>(EVENT_ID_CHANNEL_WISE);
+        SetFlag<HardEvent::FIX_MTE2>(LOCAL_EVT_SLOT0);
+        WaitFlag<HardEvent::FIX_MTE2>(LOCAL_EVT_SLOT0);
     }
     if (hasBias_) {
         LocalTensor<biasType> biasL1(TPosition::A1, GetBiasL1OffBytes(), GetBiasL1ElemCount());
