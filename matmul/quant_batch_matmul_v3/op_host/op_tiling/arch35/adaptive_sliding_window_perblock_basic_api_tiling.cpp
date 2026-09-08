@@ -21,6 +21,7 @@
 #include "base_block_calculator.h"
 #include "l1_tiling_data_calculator.h"
 #include "quant_batch_matmul_v3_tiling_strategy.h"
+#include "../../../../common/cmct/utils/quant_batch_matmul_constant.h"
 
 namespace {
 
@@ -153,6 +154,24 @@ void AdaptiveSlidingWindowPerblockBasicAPITiling::AnalyseFullLoadInfo()
 }
 
 void AdaptiveSlidingWindowPerblockBasicAPITiling::CalcTailRoundBasicBlockSplit() { CalcTailBasicBlock(); }
+
+ge::graphStatus AdaptiveSlidingWindowPerblockBasicAPITiling::GetWorkspaceSize()
+{
+    workspaceSize_ = inputParams_.libApiWorkSpaceSize;
+    if constexpr (Cmct::Gemm::QuantBatchMatmul::QBMM_PERTILE_GM_STAGING) {
+        // FP8 pertile/perblock accumulates in FP32. Match the kernel's selected transport type.
+        constexpr uint64_t elementBytes = Cmct::Gemm::QuantBatchMatmul::QBMM_PERTILE_BF16_TRANSPORT ? 2UL : 4UL;
+        constexpr uint64_t rowAlign = 16;
+        const uint64_t rowStride = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN), rowAlign);
+        const uint64_t slotBytes = ops::CeilAlign(
+            static_cast<uint64_t>(basicTiling_.baseM) * rowStride * elementBytes,
+            Cmct::Gemm::QuantBatchMatmul::QBMM_PERTILE_WORKSPACE_ALIGN);
+        // Reserve for every physical Cube; slots are reused across tiles and batches.
+        workspaceSize_ += static_cast<uint64_t>(compileInfo_.aicNum) *
+                          Cmct::Gemm::QuantBatchMatmul::QBMM_BUFFER_NUM * slotBytes;
+    }
+    return ge::GRAPH_SUCCESS;
+}
 
 ge::graphStatus AdaptiveSlidingWindowPerblockBasicAPITiling::DoLibApiTiling()
 {

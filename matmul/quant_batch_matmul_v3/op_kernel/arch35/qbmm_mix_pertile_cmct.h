@@ -74,7 +74,7 @@ __aicore__ inline void QbmmCmctPertileKernel(GM_ADDR x, GM_ADDR weight, GM_ADDR 
          dataParams.groupSizeM, dataParams.groupSizeN, dataParams.groupSizeK, matmulTiling.isBias},
         {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile, slidingWindowParams.nTailTile,
          slidingWindowParams.mBaseTailSplitCnt, 1, slidingWindowParams.mTailMain, matmulTiling.isBias},
-        qbmmParams};
+        qbmmParams, workSpace}; // Already the user workspace returned by GetUserWorkspace in the entry kernel.
     QbmmKernel qbmm;
     qbmm(params);
 }

@@ -29,6 +29,7 @@
 #include "../utils/tuple_utils.h"
 #include "../utils/coord_utils.h"
 #include "../utils/tensor_utils.h"
+#include "c_api/asc_simd.h"
 
 namespace Cmct {
 namespace Gemm {
@@ -63,6 +64,7 @@ public:
     using BlockSchedulerParams = typename BlockSchedulerOp::Params;
     using BType = typename BlockMmad::BType;
     using CType = typename BlockMmad::CType;
+    using FixpipeType = typename BlockMmad::FixpipeType;
     using BiasType = typename BlockMmad::BiasType;
     using YType = typename BlockEpilogue::YType;
     using LayoutB = typename BlockMmad::LayoutB;
@@ -128,16 +130,20 @@ public:
         BlockEpilogueParams epilogueParams;
         BlockSchedulerParams schParams;
         QBMMTiling qbmmParams;
+        GM_ADDR workspaceGmAddr{nullptr};
         Params() = default;
     };
 
 public:
-    __aicore__ inline void Init(const Params& params, AscendC::LocalTensor<CType>& mmResPing,
-                                AscendC::LocalTensor<CType>& mmResPong);
+    __aicore__ inline void Init(const Params& params, AscendC::LocalTensor<FixpipeType>& mmResPing,
+                                AscendC::LocalTensor<FixpipeType>& mmResPong);
     __aicore__ inline void Run(const Params& params);
     __aicore__ inline void operator()(const Params& params) { Run(params); }
 
 private:
+    __aicore__ inline bool UseMnRegionThrottle(const Params& params) const;
+    __aicore__ inline void ProcessMnRegions(const Params& params);
+    __aicore__ inline void PauseBetweenMnRegions();
     __aicore__ inline void ProcessWithoutBatch(const Params& params, BlockSchedulerOp& bs, uint64_t restBatch,
                                                bool isTailRound);
     __aicore__ inline void ProcessWithBatch(const Params& params, BlockSchedulerOp& bs);
@@ -149,6 +155,17 @@ private:
                                        uint32_t weightMustHitL2);
 
 private:
+    // Experimental 16K workload: 4 x 4 output regions, each computing (M,K,N) = (4096,16384,4096).
+    // Disable to restore the original scheduler; set pause ticks to 0 to test region scheduling alone.
+    static constexpr bool ENABLE_MN_REGION_THROTTLE = false;
+    static constexpr int64_t MN_REGION_TARGET_SIZE = 16384;
+    static constexpr int64_t MN_REGION_SIZE = 4096;
+    // Additional idle time AFTER all participating AIC/AIV cores finish the region.
+    // 5000 system timer ticks correspond to 5 us on Ascend 950PR/950DT.
+    static constexpr uint64_t MN_REGION_PAUSE_TICKS = 0;
+    static_assert(MN_REGION_SIZE > 0 && MN_REGION_TARGET_SIZE % MN_REGION_SIZE == 0,
+                  "The target shape must contain whole M/N regions");
+
     BlockMmad mmadOp_;
     BlockEpilogue epilogueOp_;
     TupleShape problemShape_{};
@@ -170,9 +187,14 @@ private:
 QBMM_PERTILE_KERNEL_CLASS_TEM_PARAMS
 __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::Run(const Params& params)
 {
-    AscendC::LocalTensor<CType> mmResPing = epilogueOp_.GetL0c2UbPingTensor();
-    AscendC::LocalTensor<CType> mmResPong = epilogueOp_.GetL0c2UbPongTensor();
+    AscendC::LocalTensor<FixpipeType> mmResPing = epilogueOp_.GetL0c2UbPingTensor();
+    AscendC::LocalTensor<FixpipeType> mmResPong = epilogueOp_.GetL0c2UbPongTensor();
     Init(params, mmResPing, mmResPong);
+    if (UseMnRegionThrottle(params)) {
+        ProcessMnRegions(params);
+        End();
+        return;
+    }
     BlockSchedulerOp bs(params.problemShape, params.schParams);
 
     if (params.problemShape.b == 1UL) {
@@ -186,8 +208,78 @@ __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::
 }
 
 QBMM_PERTILE_KERNEL_CLASS_TEM_PARAMS
+__aicore__ inline bool QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::UseMnRegionThrottle(
+    const Params& params) const
+{
+    // Whole basic tiles avoid changing the existing tail-split and load-balancing rules.
+    return ENABLE_MN_REGION_THROTTLE && params.problemShape.b == 1UL &&
+           params.problemShape.m == MN_REGION_TARGET_SIZE && params.problemShape.n == MN_REGION_TARGET_SIZE &&
+           params.problemShape.k == MN_REGION_TARGET_SIZE && params.epilogueParams.baseM > 0 &&
+           params.epilogueParams.baseN > 0 && MN_REGION_SIZE % params.epilogueParams.baseM == 0 &&
+           MN_REGION_SIZE % params.epilogueParams.baseN == 0;
+}
+
+QBMM_PERTILE_KERNEL_CLASS_TEM_PARAMS
+__aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::ProcessMnRegions(const Params& params)
+{
+    UpdateMMGlobalAddr();
+    // Only the scheduler sees a smaller M/N shape. Copies, scales and output retain full-matrix strides.
+    ProblemShape regionShape = params.problemShape;
+    regionShape.m = MN_REGION_SIZE;
+    regionShape.n = MN_REGION_SIZE;
+    BlockSchedulerParams regionParams{params.epilogueParams.baseM, params.epilogueParams.baseN,
+                                      1, 1, 1, 1, params.epilogueParams.baseM, params.epilogueParams.baseN};
+    BlockSchedulerOp regionScheduler(regionShape, regionParams);
+    CoordClass coord(Get<MNK_M>(problemShape_), Get<MNK_N>(problemShape_), Get<MNK_K>(problemShape_),
+                     params.epilogueParams.baseM, params.epilogueParams.baseN, params.epilogueParams.baseK);
+    SetBL2Cache(params.epilogueParams.baseM, params.epilogueParams.baseN, params.qbmmParams.weightMustHitL2);
+
+    for (int64_t mStart = 0; mStart < MN_REGION_TARGET_SIZE; mStart += MN_REGION_SIZE) {
+        for (int64_t nStart = 0; nStart < MN_REGION_TARGET_SIZE; nStart += MN_REGION_SIZE) {
+            BlockCoord tileIdx;
+            while (regionScheduler.GetTileIdx(tileIdx)) {
+                const int64_t mTileIdx = mStart / params.epilogueParams.baseM + Get<MNK_M>(tileIdx);
+                const int64_t nTileIdx = nStart / params.epilogueParams.baseN + Get<MNK_N>(tileIdx);
+                if (isPertile_) {
+                    blockOffset_ = coord.template GetQuantOffset<QuantBatchMatmul::QuantMode::PERGROUP_MODE, AType>(
+                        mTileIdx, nTileIdx);
+                } else {
+                    blockOffset_ = coord.template GetQuantOffset<QuantBatchMatmul::QuantMode::PERBLOCK_MODE, AType>(
+                        mTileIdx, nTileIdx);
+                }
+                Iterate(params.epilogueParams.baseM, params.epilogueParams.baseN);
+            }
+            // Rotate the starting core between regions to distribute incomplete scheduling rounds.
+            regionScheduler.UpdateNextBatchBlockRoundParams();
+            const bool isLastRegion = mStart + MN_REGION_SIZE == MN_REGION_TARGET_SIZE &&
+                                      nStart + MN_REGION_SIZE == MN_REGION_TARGET_SIZE;
+            // Even cores with no tiles in this region must reach both all-core barriers.
+            if (!isLastRegion) {
+                PauseBetweenMnRegions();
+            }
+        }
+    }
+}
+
+QBMM_PERTILE_KERNEL_CLASS_TEM_PARAMS
+__aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::PauseBetweenMnRegions()
+{
+    if constexpr (MN_REGION_PAUSE_TICKS > 0) {
+        // Drain local work before synchronizing all AIC and AIV cores (including idle cores).
+        // On 3510, SyncAll<false> uses flags 11/12/13/28/29, separate from the QBMM buffer flags.
+        AscendC::PipeBarrier<PIPE_ALL>();
+        AscendC::SyncAll<false>();
+        const uint64_t startTicks = static_cast<uint64_t>(asc_get_system_cycle());
+        while (static_cast<uint64_t>(asc_get_system_cycle()) - startTicks < MN_REGION_PAUSE_TICKS) {
+        }
+        // Do not start the next region until every core has completed its pause.
+        AscendC::SyncAll<false>();
+    }
+}
+
+QBMM_PERTILE_KERNEL_CLASS_TEM_PARAMS
 __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::Init(
-    const Params& params, AscendC::LocalTensor<CType>& mmResPing, AscendC::LocalTensor<CType>& mmResPong)
+    const Params& params, AscendC::LocalTensor<FixpipeType>& mmResPing, AscendC::LocalTensor<FixpipeType>& mmResPong)
 {
     xTensorPtr_ = params.mmadParams.aGmAddr;
     wTensorPtr_ = params.mmadParams.bGmAddr;
@@ -201,6 +293,22 @@ __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::
                    static_cast<int64_t>(params.qbmmParams.kbL1)},
         &mmResPing, &mmResPong, params.qbmmParams.nBufferNum);
     epilogueOp_.Init(&params.epilogueParams);
+    if constexpr (QuantBatchMatmul::QBMM_PERTILE_GM_STAGING) {
+        const uint64_t rowStride = Align(static_cast<uint64_t>(params.epilogueParams.baseN),
+                                         static_cast<uint64_t>(AscendC::BLOCK_CUBE));
+        const uint64_t slotBytes = Align(
+            static_cast<uint64_t>(params.epilogueParams.baseM) * rowStride * sizeof(FixpipeType),
+            QuantBatchMatmul::QBMM_PERTILE_WORKSPACE_ALIGN);
+        // AIC and its two AIVs resolve to the same logical Cube index in the existing 1:2 launch.
+        const uint64_t cubeIdx = AscendC::GetBlockIdx() / AscendC::GetTaskRation();
+        GM_ADDR coreWorkspace = params.workspaceGmAddr + cubeIdx * QuantBatchMatmul::QBMM_BUFFER_NUM * slotBytes;
+        if ASCEND_IS_AIC {
+            mmadOp_.InitWorkspace(coreWorkspace, rowStride, slotBytes / sizeof(FixpipeType));
+        }
+        if ASCEND_IS_AIV {
+            epilogueOp_.InitWorkspace(coreWorkspace, rowStride, slotBytes / sizeof(FixpipeType));
+        }
+    }
 
     Get<MNK_M>(problemShape_) = params.problemShape.m;
     Get<MNK_N>(problemShape_) = params.problemShape.n;
