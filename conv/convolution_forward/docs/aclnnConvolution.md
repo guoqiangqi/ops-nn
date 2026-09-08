@@ -125,7 +125,7 @@ aclnnStatus aclnnConvolution(
   <td>bias（aclTensor*）</td>
   <td>输入</td>
   <td>公式中的bias，表示卷积偏置。</td>
-  <td><ul><li>无bias场景，可传入nullptr。</li><li>当transposed=false时为一维且数值与weight第一维相等；当transposed=true时为一维且数值与weight.shape[1] * groups相等，format仅支持ND格式。</li></ul></td>
+  <td><ul><li>无bias场景，可传入nullptr。</li><li>当transposed=false时为一维且数值与weight第一维相等；当transposed=true时为一维且数值与weight.shape[1] * groups相等。</li></ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16</td>
   <td>ND、NCL、NCHW、NCDHW</td>
   <td>1-5</td>
@@ -145,7 +145,7 @@ aclnnStatus aclnnConvolution(
   <td>padding（aclIntArray*）</td>
   <td>输入</td>
   <td>对input的填充。</td>
-  <td>数组长度：conv1d非转置为1或2；conv1d转置为1；conv2d为2或4；conv3d为3。值应该大于等于0。</td>
+  <td>当input的维度为3且transposed=false时，padding数组长度需等于1或2。当input的维度为3且transposed=true时，padding数组长度需等于1。当input的维度为4时，padding数组长度需等于2或4。当input的维度为5时，padding数组长度需等于3。padding值应大于等于0。</td>
   <td>INT64</td>
   <td>-</td>
   <td>-</td>
@@ -176,7 +176,7 @@ aclnnStatus aclnnConvolution(
   <td>输入</td>
   <td>转置卷积情况下，对输出所有边的填充。</td>
   <td>非转置卷积情况下忽略该配置。数组长度需等于input的维度减2。值应大于等于0，且小于stride或dilation对应维度的值。</td>
-  <td>INT32</td>
+  <td>INT64</td>
   <td>-</td>
   <td>-</td>
   <td style="text-align:center">-</td>
@@ -272,8 +272,8 @@ aclnnStatus aclnnConvolution(
   <tr><td align="left">output的shape不满足infershape结果。</td></tr>
   <tr><td align="left">outputPadding值不满足要求。</td></tr>
   <tr><td align="left">input、weight、bias、output传入的空Tensor中部分维度为零的不满足要求。</td></tr>
-  <tr><td align="left">input空间尺度在padding操作后小于weight（经过dilation扩张（如存在dilation>1的情况））的空间尺度（非transpose模式下）。</td></tr>
-  <tr><td align="left">transpose模式下bias的shape不为1。</td></tr>
+  <tr><td align="left">transposed=false时，input空间尺度在padding操作后小于weight（经过dilation扩张（如存在dilation>1的情况））的空间尺度。</td></tr>
+  <tr><td align="left">transposed=true时，bias的shape不为1。</td></tr>
   <tr><td align="left">stride、dilation小于0情况下不满足要求。</td></tr>
   <tr><td align="left">当前处理器不支持卷积。</td></tr>
   <tr>
@@ -491,7 +491,7 @@ aclnnStatus aclnnConvolution(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <memory>
 #include <vector>
@@ -593,10 +593,10 @@ int aclnnConvolutionTest(int32_t deviceId, aclrtStream& stream)
   std::vector<float> inputData(GetShapeSize(shapeInput), 1);
   std::vector<float> weightData(GetShapeSize(shapeWeight), 1);
   std::vector<float> outputData(GetShapeSize(shapeResult), 1);
-  convStrides = {1, 1, 1, 1};
-  convPads = {0, 0, 0, 0};
-  convOutPads = {0, 0, 0, 0};
-  convDilations = {1, 1, 1, 1};
+  convStrides = {1, 1};
+  convPads = {0, 0};
+  convOutPads = {0, 0};
+  convDilations = {1, 1};
 
   // 创建input aclTensor
   ret = CreateAclTensor(inputData, shapeInput, &deviceDataA, aclDataType::ACL_FLOAT, &input);

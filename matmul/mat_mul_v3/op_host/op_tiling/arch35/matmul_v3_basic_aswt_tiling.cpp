@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -15,7 +15,7 @@
 #include "matmul_v3_basic_aswt_tiling.h"
 #include "matmul_v3_tiling_strategy.h"
 #include "./matmul_tiling_registry.h"
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 
 using Ops::NN::MathUtil;
 
@@ -44,6 +44,10 @@ void MatMulV3BasicAswtTiling::ResetFullLoadLoadBalance()
 
 bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
 {
+    // 非连续slice不支持全载
+    if (isSlice_) {
+        return false;
+    }
     // 不支持Fixpipe优化
     if (l0C2Out_ != MatMulV3L0C2Out::ON_THE_FLY) {
         return false;
@@ -56,7 +60,9 @@ bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
     // 不支持搬运量无减少
     uint64_t mCnt = MathUtil::CeilDivision(args_.mValue, runInfo_.singleCoreM);
     uint64_t nCnt = MathUtil::CeilDivision(args_.nValue, runInfo_.singleCoreN);
-    if (nCnt <= compileInfo_.aicNum) {
+    bool isKInner = !args_.isATrans && args_.isBTrans;
+    bool isKAligned = isKInner && (args_.kValue * args_.aDtypeSize % BASIC_BLOCK_K_512_BYTE == 0);
+    if (nCnt < compileInfo_.aicNum || (!isKAligned && nCnt == compileInfo_.aicNum)) {
         return false;
     }
     // 不支持Fixp Bound多轮场景
@@ -78,6 +84,10 @@ bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
 
 bool MatMulV3BasicAswtTiling::CheckBL1FullLoad() const
 {
+    // 非连续slice不支持全载
+    if (isSlice_) {
+        return false;
+    }
     // 不支持CubeBound
     if (runInfo_.cubeBoundParam <= runInfo_.cubeBoundEdge) {
         OP_LOGD(args_.opName, "The shape already cubebound, no need do al1 full load.");
@@ -86,7 +96,9 @@ bool MatMulV3BasicAswtTiling::CheckBL1FullLoad() const
     // 不支持搬运量无减少
     uint64_t mCnt = MathUtil::CeilDivision(args_.mValue, runInfo_.singleCoreM);
     uint64_t nCnt = MathUtil::CeilDivision(args_.nValue, runInfo_.singleCoreN);
-    if (mCnt <= compileInfo_.aicNum) {
+    bool isKInner = !args_.isATrans && args_.isBTrans;
+    bool isKAligned = isKInner && (args_.kValue * args_.aDtypeSize % BASIC_BLOCK_K_512_BYTE == 0);
+    if (mCnt < compileInfo_.aicNum || (!isKAligned && mCnt == compileInfo_.aicNum)) {
         return false;
     }
     // 不超L1 Buffer
@@ -299,7 +311,7 @@ void MatMulV3BasicAswtTiling::CheckApiLevelAndModel()
     apiLevel_ = (isMatmul && !args_.isAvoidTensorApi) ? MatMulV3ApiLevel::TENSOR_LEVEL : MatMulV3ApiLevel::BASIC_LEVEL;
     // 非连续3D M轴slice单独设置model=slice, 2D slice走BASIC由kernel运行时判断
     auto selfDimNum = context_->GetInputShape(0)->GetOriginShape().GetDimNum();
-    if (isSlice_ && selfDimNum == THREE_DIM_NUM) {
+    if (isSlice_ && selfDimNum == NUM_THREE) {
         model_ = MatMulV3Model::SLICE;
     }
 
@@ -316,10 +328,10 @@ ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
     // Slice标记需要在全载和Fixpipe分支选择前统一初始化，避免分支遗漏拦截
     isSlice_ = MatMulV3TilingHelper::IsSelfNonContiguous(context_);
     l0C2Out_ = MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo_);
-    if (!isSlice_ && CheckAL1FullLoad()) {
+    if (CheckAL1FullLoad()) {
         DoAL1FullLoad();
         CheckApiLevelAndModel();
-    } else if (!isSlice_ && CheckBL1FullLoad()) {
+    } else if (CheckBL1FullLoad()) {
         DoBL1FullLoad();
         CheckApiLevelAndModel();
     } else if (l0C2Out_ == MatMulV3L0C2Out::ON_THE_FLY) {
