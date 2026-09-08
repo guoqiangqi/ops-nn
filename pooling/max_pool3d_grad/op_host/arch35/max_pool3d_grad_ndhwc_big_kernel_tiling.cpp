@@ -131,7 +131,10 @@ ge::graphStatus MaxPool3DGradNDHWCBigKernelTiling::DoOpTiling()
     split.nOutputOuter = inputData.nX;
     split.isCheckRange = 0;
     ndhwcBase->DoBufferCalculate();
-    // A1 整图驻留：整图单缓冲 + merge 缓冲装得下才启用，覆写逐窗语义的 buffer 尺寸；
+    // [DBG-BISECT] P0-25 定位实验：临时关闭整图驻留，全部走重构后的逐窗路径。
+    // _1 过 → bug 在 ForwardWholeTile 管线；仍挂 → bug 在共享重构（调用点 DeQue/池账目）。
+    constexpr bool ENABLE_WHOLE_TILE_RESIDENT = false;
+    // A1 整图驻留：整图双缓冲 + merge 缓冲装得下才启用，覆写逐窗语义的 buffer 尺寸；
     // 否则保持 DoBufferCalculate 的逐窗双缓冲结果（大输入 shape 不受影响）。
     // kernel 侧以 inputBufferSize == wholeTileBytes 等值判定驻留（无歧义：若
     // windowBytes == wholeTileBytes 且逐窗方案可行，则整图方案必然可行、已被本分支选中）。
@@ -149,7 +152,7 @@ ge::graphStatus MaxPool3DGradNDHWCBigKernelTiling::DoOpTiling()
         int64_t wholeForwardSize = wholeTileBytes * BIG_DOUBLE_BUFFER + mergeFloats * BIG_FLOAT32_SIZE;
         int64_t wholeTotalSize = split.argmaxBufferSize +
                                  (wholeForwardSize > backwardSize ? wholeForwardSize : backwardSize);
-        if (wholeTotalSize <= baseData.availableUb) {
+        if (ENABLE_WHOLE_TILE_RESIDENT && wholeTotalSize <= baseData.availableUb) {
             split.inputBufferSize = wholeTileBytes;
             split.totalBufferSize = wholeTotalSize;
         }
