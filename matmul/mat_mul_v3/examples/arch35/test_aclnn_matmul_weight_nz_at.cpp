@@ -78,7 +78,7 @@ float bf16_to_float(uint16_t bf16)
     uint16_t exp = (bf16 >> 7) & 0xFF; // 8 位指数
     uint16_t mant = bf16 & 0x7F;
 
-    //特殊值处理
+    // 特殊值处理
     if (exp == 0) {
         if (mant == 0) {
             return sign ? -0.0f : 0.0f;
@@ -87,14 +87,14 @@ float bf16_to_float(uint16_t bf16)
             return (sign ? -1.0f : 1.0f) * (float)mant * (1.0f / (1 << 7) / std::ldexp(1.0, 126));
         }
     } else if (exp == 255) {
-        //无穷大或 NaN
+        // 无穷大或 NaN
         if (mant == 0) {
             return sign ? -std::numeric_limits<float>::infinity() : std::numeric_limits<float>::infinity();
         } else {
             return std::numeric_limits<float>::quiet_NaN();
         }
     } else {
-        //规格化数
+        // 规格化数
         float f_exp = (float)(exp - 127);      // 偏移 127
         float f_mant = (float)mant / (1 << 7); // 7 位小数
         float f = (sign ? -1.0f : 1.0f) * (1.0f + f_mant) * (1 << (int)f_exp);
@@ -184,18 +184,18 @@ int AclnnMatmulWeightNZTest(int32_t deviceId, aclrtStream& stream)
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
     // 2. 构造输入与输出，需要根据API的接口自定义构造
-    std::vector<int64_t> selfShape = {16, 32};
-    std::vector<int64_t> mat2Shape = {32, 16};
-    std::vector<int64_t> outShape = {16, 16};
+    std::vector<int64_t> selfShape = {16, 512};
+    std::vector<int64_t> mat2Shape = {512, 256}; // mat2为2维[k, n]，后续通过aclnnTransMatmulWeight转换为NZ格式
+    std::vector<int64_t> outShape = {16, 256};
     void* selfDeviceAddr = nullptr;
     void* mat2DeviceAddr = nullptr;
     void* outDeviceAddr = nullptr;
     aclTensor* self = nullptr;
     aclTensor* mat2 = nullptr;
     aclTensor* out = nullptr;
-    std::vector<uint16_t> selfHostData(512, 0b0011111110000000); // float16_t 用0x3C00表示int_16的1
-    std::vector<uint16_t> mat2HostData(512, 0b0011111110000000); // float16_t 用0x3C00表示int_16的1
-    std::vector<uint16_t> outHostData(256, 0);
+    std::vector<uint16_t> selfHostData(8192, 0b0011111110000000);   // float16 的 1.0 用 0x3C00 表示
+    std::vector<uint16_t> mat2HostData(131072, 0b0011111110000000); // float16 的 1.0 用 0x3C00 表示
+    std::vector<uint16_t> outHostData(4096, 0);
     // 创建self aclTensor
     ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_BF16, &self);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> selfTensorPtr(self, aclDestroyTensor);
