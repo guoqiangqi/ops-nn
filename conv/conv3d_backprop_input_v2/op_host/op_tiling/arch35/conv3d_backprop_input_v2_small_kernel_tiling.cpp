@@ -441,12 +441,13 @@ bool Conv3DDXV2SmallKernelTiling::Has1CoreKernelSplitAlternative() const
 
     // TryKernelSplitHW 硬准入 + CheckKernelSplitHWEnable 硬子集(不含 IsBaseShapeFitKernelSplitHW L1)
     if (runInfo_.outBackpropFormat == ge::FORMAT_NCDHW && runInfo_.yFormat == ge::FORMAT_NCDHW &&
-        runInfo_.stride_h == 2 && runInfo_.stride_w == 2 && runInfo_.kernel_w == runInfo_.kernel_h &&
-        (runInfo_.kernel_w == 1 || runInfo_.kernel_w == 2 || runInfo_.kernel_w == 3 || runInfo_.kernel_w == 4)) {
-        if (runInfo_.dedx_cin_g == 1 && runInfo_.dedy_cout_g == 1 && runInfo_.kernel_w == 2) {
+        runInfo_.stride_h == TWO && runInfo_.stride_w == TWO && runInfo_.kernel_w == runInfo_.kernel_h &&
+        (runInfo_.kernel_w == 1 || runInfo_.kernel_w == TWO || runInfo_.kernel_w == 3 ||
+         runInfo_.kernel_w == FOUR_U32)) {
+        if (runInfo_.dedx_cin_g == 1 && runInfo_.dedy_cout_g == 1 && runInfo_.kernel_w == TWO) {
             return false;
         }
-        if (runInfo_.dedx_w % 2 != 0 && runInfo_.dedx_w > static_cast<int32_t>(BASIC_BLOCK_SIZE_512)) {
+        if (runInfo_.dedx_w % TWO != 0 && runInfo_.dedx_w > static_cast<int32_t>(BASIC_BLOCK_SIZE_512)) {
             return false;
         }
         return true;
@@ -454,8 +455,8 @@ bool Conv3DDXV2SmallKernelTiling::Has1CoreKernelSplitAlternative() const
 
     // TryKernelSplitH 硬准入 + CheckKernelSplitHEnable 硬子集(不含 IsBaseShapeFitKernelSplitH L1)
     // TryKernelSplitH: stride_h>=2 && kernel_h>=2; CheckKernelSplitHEnable: cin>=16 && cout>=16 && dedx_w>=32,
-    if (runInfo_.stride_h >= 2 && runInfo_.kernel_h >= 2 && runInfo_.dedx_cin_g >= BLOCK_CUBE &&
-        runInfo_.dedy_cout_g >= BLOCK_CUBE && runInfo_.dedx_w >= 32 && runInfo_.kernel_h >= runInfo_.stride_h &&
+    if (runInfo_.stride_h >= TWO && runInfo_.kernel_h >= TWO && runInfo_.dedx_cin_g >= BLOCK_CUBE &&
+        runInfo_.dedy_cout_g >= BLOCK_CUBE && runInfo_.dedx_w >= BYTE_BLOCK && runInfo_.kernel_h >= runInfo_.stride_h &&
         runInfo_.kernel_h <= BLOCK_CUBE) {
         return true;
     }
