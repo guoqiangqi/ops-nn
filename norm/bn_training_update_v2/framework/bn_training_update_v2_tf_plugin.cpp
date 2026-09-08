@@ -20,12 +20,6 @@ namespace domi {
 REGISTER_CUSTOM_OP("BNTrainingUpdateV2")
     .FrameworkType(TENSORFLOW)
     .OriginOpType("BNTrainingUpdateV2")
-    .ParseParamsByOperatorFn(AutoMappingByOpFn)
-    .ImplyType(ImplyType::TVM);
-
-REGISTER_CUSTOM_OP("BNTrainingUpdate")
-    .FrameworkType(TENSORFLOW)
-    .OriginOpType("BNTrainingUpdate")
-    .ParseParamsByOperatorFn(AutoMappingByOpFn)
+    .ParseParamsFn(AutoMappingFn)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

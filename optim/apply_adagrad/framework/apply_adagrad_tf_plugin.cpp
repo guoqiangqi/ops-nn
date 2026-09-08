@@ -17,7 +17,7 @@
 namespace domi {
 REGISTER_CUSTOM_OP("ApplyAdagrad")
     .FrameworkType(TENSORFLOW)
-    .OriginOpType(std::vector<ge::AscendString>{"ApplyAdagrad", "ResourceApplyAdagrad"})
-    .ParseParamsByOperatorFn(AutoMappingByOpFn)
+    .OriginOpType({"ApplyAdagrad", "ResourceApplyAdagrad"})
+    .ParseParamsFn(AutoMappingFn)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
