@@ -771,19 +771,17 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 {
     (void)argmaxOffset;
     (void)initIndex;
-    LocalTensor<float> maxValLocal = maxValBufBigKernel_.template Get<float>();
-    __local_mem__ float* maxValAddr = (__local_mem__ float*)maxValLocal.GetPhyAddr();
-    const float negInf = AscendC::NumericLimits<float>::NegativeInfinity();
-    constexpr int64_t vlF = platform::GetVRegSize() / sizeof(float);
-    for (int64_t c0 = 0; c0 < cDim_; c0 += vlF) {
-        int64_t vc = cDim_ - c0 < vlF ? cDim_ - c0 : vlF;
+    __local_mem__ T* maxValAddr = (__local_mem__ T*)maxValBufBigKernel_.template Get<T>().GetPhyAddr();
+    constexpr int64_t vlT = platform::GetVRegSize() / sizeof(T);
+    for (int64_t c0 = 0; c0 < cDim_; c0 += vlT) {
+        int64_t vc = cDim_ - c0 < vlT ? cDim_ - c0 : vlT;
         __VEC_SCOPE__
         {
             uint32_t maskCount = static_cast<uint32_t>(vc);
-            Reg::MaskReg pregV = Reg::UpdateMask<float>(maskCount);
-            Reg::RegTensor<float> negInfVal;
-            Reg::Duplicate(negInfVal, negInf, pregV);
-            Reg::StoreAlign<float>(maxValAddr + c0, negInfVal, pregV);
+            Reg::MaskReg pregV = Reg::UpdateMask<T>(maskCount);
+            Reg::RegTensor<T> negInfVal;
+            PoolUtils::Compute::DuplicateNegInfReg<T>(negInfVal);
+            Reg::StoreAlign<T>(maxValAddr + c0, negInfVal, pregV);
         }
     }
     PipeBarrier<PIPE_ALL>();
@@ -792,11 +790,10 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 // ==================== ComputeSingleArgmax ====================
 // NDHWC: lanes = C channels of one window element; kernel loop walks (d, h, w)
 // with a strided load over the staged window (row stride = curKW * C).
-// P0-23: GT/NaN/Xor/Select tracking runs in computeType(float) domain; b16
-// operands are widened via the backward's DataCopy+UnPack+Cast chain so the
-// compare predicate, max Select and int32 index Select all share 32-bit lane
-// granularity (a half-domain Compare emits its predicate at half density and
-// skews the int32 index Select by 2x lanes: lane c tracks channel 2c).
+// P0-23: 比较结果谓词与 int32 Select 必须同 lane 粒度（b16 域 Compare 谓词为半密度，
+// 直接喂 b32 Select 会 2x lane 偏斜）。
+// A4: 数据全程留 T 域（免每元素 UnPack+Cast 展宽，库内参照 GatherImpl:99-119 同款），
+// 仅在索引 Select 前对谓词做一次 MaskUnPack 升到 b32 密度（b16 dtype）。
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 template <bool MERGE>
@@ -806,36 +803,27 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 {
     LocalTensor<INDEX_T> argmaxLocal = argmaxBuff_.template Get<INDEX_T>();
     __local_mem__ INDEX_T* argmaxAddr = (__local_mem__ INDEX_T*)argmaxLocal.GetPhyAddr();
-    LocalTensor<float> maxValLocal = maxValBufBigKernel_.template Get<float>();
-    __local_mem__ float* maxValAddr = (__local_mem__ float*)maxValLocal.GetPhyAddr();
-    const float negInf = AscendC::NumericLimits<float>::NegativeInfinity();
+    __local_mem__ T* maxValAddr = (__local_mem__ T*)maxValBufBigKernel_.template Get<T>().GetPhyAddr();
     const int64_t ubBlockElems = platform::GetUbBlockSize() / sizeof(T);
     const int64_t cAlignedC = (cDim_ + ubBlockElems - 1) / ubBlockElems * ubBlockElems;
-    constexpr int64_t vlF = platform::GetVRegSize() / sizeof(float);
-    for (int64_t c0 = 0; c0 < cDim_; c0 += vlF) {
-        int64_t vc = cDim_ - c0 < vlF ? cDim_ - c0 : vlF;
+    constexpr int64_t vlT = platform::GetVRegSize() / sizeof(T);
+    for (int64_t c0 = 0; c0 < cDim_; c0 += vlT) {
+        int64_t vc = cDim_ - c0 < vlT ? cDim_ - c0 : vlT;
         __VEC_SCOPE__
         {
-            Reg::MaskReg maskAll = Reg::CreateMask<computeType, Reg::MaskPattern::ALL>();
-            Reg::RegTensor<computeType> xReg, maxReg;
+            Reg::MaskReg maskAll = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
+            Reg::RegTensor<T> xReg, maxReg;
             Reg::RegTensor<int32_t> idxReg, candReg;
             Reg::MaskReg gtMask, nanMask, updMask;
-            Reg::Duplicate(maxReg, negInf, maskAll);
+            PoolUtils::Compute::DuplicateNegInfReg<T>(maxReg);
             Reg::Duplicate(idxReg, static_cast<int32_t>(curOriginIndex), maskAll);
             for (uint16_t d = 0; d < static_cast<uint16_t>(curKD); d++) {
                 for (uint16_t h = 0; h < static_cast<uint16_t>(curKH); h++) {
                     for (uint16_t w = 0; w < static_cast<uint16_t>(curKW); w++) {
                         auto srcAddr = xSrcBase + d * planeStride + h * rowStride + w * cAlignedC + c0;
-                        if constexpr (std::negation<std::is_same<T, float>>::value) {
-                            Reg::RegTensor<T> xNarrow;
-                            Reg::DataCopy(xNarrow, srcAddr);
-                            Reg::UnPack((Reg::RegTensor<uint32_t>&)xNarrow, (Reg::RegTensor<uint16_t>&)xNarrow);
-                            Reg::Cast<computeType, T, ndhwcCastTraitValueToFloat>(xReg, xNarrow, maskAll);
-                        } else {
-                            Reg::DataCopy(xReg, srcAddr);
-                        }
-                        Reg::Compare<computeType, CMPMODE::NE>(nanMask, xReg, xReg, maskAll);
-                        Reg::Compare<computeType, CMPMODE::GT>(gtMask, xReg, maxReg, maskAll);
+                        Reg::DataCopy(xReg, srcAddr);
+                        Reg::Compare<T, CMPMODE::NE>(nanMask, xReg, xReg, maskAll);
+                        Reg::Compare<T, CMPMODE::GT>(gtMask, xReg, maxReg, maskAll);
                         Reg::MaskXor(updMask, gtMask, nanMask, maskAll);
                         Reg::Select(maxReg, xReg, maxReg, updMask);
                         Reg::Duplicate(candReg,
@@ -843,7 +831,14 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                                                             d * tilingData_.base.hOutput * tilingData_.base.wOutput +
                                                             h * tilingData_.base.wOutput + w),
                                        maskAll);
-                        Reg::Select(idxReg, candReg, idxReg, updMask);
+                        if constexpr (sizeof(int32_t) / sizeof(T) == 2) {
+                            // b16：谓词半密度 → MaskUnPack 升到 b32 密度再喂 int32 Select
+                            Reg::MaskReg updMaskB32;
+                            Reg::UnPack(updMaskB32, updMask);
+                            Reg::Select(idxReg, candReg, idxReg, updMaskB32);
+                        } else {
+                            Reg::Select(idxReg, candReg, idxReg, updMask);
+                        }
                     }
                 }
             }
@@ -855,13 +850,19 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                 __ubuf__ int32_t* lastIdxSrc = (__ubuf__ int32_t*)(argmaxAddr + argmaxOffset + c0);
                 Reg::LoadUnAlignPre(ul0, lastIdxSrc);
                 Reg::LoadUnAlign(lastIdxReg, ul0, lastIdxSrc, static_cast<uint32_t>(vc));
-                Reg::RegTensor<computeType> lastValReg;
-                Reg::LoadAlign(lastValReg, (__ubuf__ computeType*)maxValAddr + c0);
+                Reg::RegTensor<T> lastValReg;
+                Reg::LoadAlign(lastValReg, (__ubuf__ T*)maxValAddr + c0);
                 Reg::MaskReg selReg;
-                Reg::Compare<computeType, CMPMODE::GT>(selReg, maxReg, lastValReg, maskAll);
-                Reg::Select(idxReg, idxReg, lastIdxReg, selReg);
+                Reg::Compare<T, CMPMODE::GT>(selReg, maxReg, lastValReg, maskAll);
+                if constexpr (sizeof(int32_t) / sizeof(T) == 2) {
+                    Reg::MaskReg selMaskB32;
+                    Reg::UnPack(selMaskB32, selReg);
+                    Reg::Select(idxReg, idxReg, lastIdxReg, selMaskB32);
+                } else {
+                    Reg::Select(idxReg, idxReg, lastIdxReg, selReg);
+                }
                 Reg::Select(maxReg, maxReg, lastValReg, selReg);
-                Reg::StoreAlign((__ubuf__ computeType*)maxValAddr + c0, maxReg, maskAll);
+                Reg::StoreAlign((__ubuf__ T*)maxValAddr + c0, maxReg, maskAll);
             }
             __ubuf__ uint32_t* idxDst = (__ubuf__ uint32_t*)(argmaxAddr + argmaxOffset + c0);
             Reg::StoreUnAlign<uint32_t>(idxDst, idxStoreU32, u0, static_cast<uint32_t>(vc));
