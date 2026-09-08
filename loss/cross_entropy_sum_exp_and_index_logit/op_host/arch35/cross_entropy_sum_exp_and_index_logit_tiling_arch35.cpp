@@ -14,6 +14,7 @@
  */
 
 #include <algorithm>
+#include <cstdlib>
 #include "log/log.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "tiling/tiling_api.h"
@@ -67,6 +68,13 @@ constexpr int64_t ALIGN_FP32 = 8;             // FP32 32B = 8 elem
 constexpr int64_t ROW_BLOCK_MIN = 4;          // rowBlock 下界
 constexpr int64_t ROW_BLOCK_MAX = 40;         // rowBlock 上界（与 kernel MAX_ROW_BLOCK 一致）
 constexpr int64_t SMALL_BUF_UB_A5 = 3 * 1024; // A5 纯标量/中间缓存预留（含 10 个 TBuf 小 buffer）
+// FUSED 模式常量：规约首级融进 VF 后，partialSum 落盘 [r, 64] FP32（每行 256B），
+//   块算三级降维中间 tmp（blkTmp = r*(vTile/8)*4）不再需要，reduceTmp 仅保留 fallback ReduceSum(AR) 值。
+constexpr int64_t PARTIAL_SUM_LANE = 64;          // ReduceDataBlock 输出 64 lane（8 datablock，每 block lane0 有效）
+constexpr int64_t PARTIAL_SUM_ROW_BYTES = PARTIAL_SUM_LANE * FP32_SIZE; // 256B/行
+// 默认下发调度模式：DEFAULT（bit 与历史版本一致）。验证期通过环境变量 ASCEND_CE_FUSED_ENABLE=1
+//   切 FUSED（上板 bit 对比/性能验证），验证通过后将默认值改为 CE_SCH_MODE_FUSED。
+constexpr uint32_t CE_DEFAULT_SCH_MODE = CE_SCH_MODE_DEFAULT;
 
 // workspace 预留（本算子无 workspace，占位）
 constexpr int64_t DEFAULT_WORKSPACE_SIZE = 16 * 1024 * 1024;
@@ -125,6 +133,7 @@ private:
     int64_t vTile_ = 0;
     int64_t vLoopNum_ = 0;
     int64_t lastVTile_ = 0;
+    uint32_t schMode_ = CE_DEFAULT_SCH_MODE; // 调度模式：DEFAULT(bit 一致) / FUSED(VF 融合)
 };
 
 bool CrossEntropySumExpAndIndexLogitTiling::CheckParam()
@@ -341,6 +350,12 @@ ge::graphStatus CrossEntropySumExpAndIndexLogitTiling::Init()
     }
     workspaceSize = DEFAULT_WORKSPACE_SIZE;
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, tilingContext->GetWorkspaceSizes(1));
+    // 验证期开关：环境变量 ASCEND_CE_FUSED_ENABLE=1 时下发 FUSED 模式（不影响默认 DEFAULT）
+    const char* fusedEnv = getenv("ASCEND_CE_FUSED_ENABLE");
+    if (fusedEnv != nullptr && fusedEnv[0] == '1' && fusedEnv[1] == '\0') {
+        schMode_ = CE_SCH_MODE_FUSED;
+        OP_LOGI(tilingContext, "VF fused mode enabled by ASCEND_CE_FUSED_ENABLE.");
+    }
     if (!CheckParam()) {
         return ge::GRAPH_FAILED;
     }
@@ -368,6 +383,19 @@ bool CrossEntropySumExpAndIndexLogitTiling::CoreSplit()
         int64_t blkTmp = r * (vTileForTmp / FP32_PER_BLOCK) * FP32_SIZE;
         int64_t redTmp = QueryReduceSumTmpBytes(r, vTileForTmp);
         int64_t tmpBytes = std::max(blkTmp, redTmp);
+        if (schMode_ == CE_SCH_MODE_FUSED) {
+            // FUSED：规约首级在 VF 寄存器内完成（Reg::ReduceDataBlock），partialSum 恒 [r, 64]
+            //   FP32、每行一条 WholeReduceSum(64) 收尾，无 curV 相关约束 → 无 fallback、无 tmp；
+            //   新增 partialSum 落盘 [r, 64]（256B/行）。
+            (void)redTmp;
+            (void)blkTmp;
+            reduceTmpBytes_ = 0;
+            if (perRow * r + r * PARTIAL_SUM_ROW_BYTES <= avail) {
+                rowBlockMax_ = r;
+                break;
+            }
+            continue;
+        }
         if (perRow * r + tmpBytes <= avail) {
             rowBlockMax_ = r;
             reduceTmpBytes_ = tmpBytes;
@@ -445,13 +473,14 @@ void CrossEntropySumExpAndIndexLogitTiling::TilingDataSet()
     TilingDataPrint();
 
     tilingContext->SetBlockDim(static_cast<uint32_t>(usedCores_));
-    tilingContext->SetTilingKey(GET_TPL_TILING_KEY(CE_SCH_MODE_DEFAULT));
+    tilingContext->SetTilingKey(GET_TPL_TILING_KEY(schMode_));
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
     currentWorkspace[0] = workspaceSize;
 }
 
 void CrossEntropySumExpAndIndexLogitTiling::TilingDataPrint() const
 {
+    OP_LOGI(tilingContext, "schMode: %u.", schMode_);
     OP_LOGI(tilingContext, "N: %u.", tilingData_->N);
     OP_LOGI(tilingContext, "vLocal: %u.", tilingData_->vLocal);
     OP_LOGI(tilingContext, "usedCores: %u.", tilingData_->usedCores);

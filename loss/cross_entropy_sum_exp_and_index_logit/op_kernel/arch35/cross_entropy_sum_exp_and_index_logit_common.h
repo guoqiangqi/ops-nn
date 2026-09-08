@@ -28,6 +28,7 @@ constexpr int32_t MAX_REPEAT = 255;      // 基础归约指令 repeatTime 上限
 constexpr int32_t FP32_REPEAT_ELEM = 64; // FP32 单 repeat 归约元素上限（8 datablock）
 constexpr int64_t BUFFER_NUM = 2;        // 双缓冲
 constexpr int64_t REPEAT_SIZE = 256;     // 矢量单次迭代 256B（VF LoadAlign/StoreAlign repeat 步进）
+constexpr int64_t FP32_PARTIAL_LANE = 64; // FUSED 模式 partialSum 每行 lane 数（ReduceDataBlock 8 datablock 输出）
 
 // BF16→FP32 Cast trait（高位零扩展，mask 外清零；与 common/inc/op_kernel/load_store_utils.h castTraitB162B32 一致）
 constexpr AscendC::Reg::CastTrait castTraitBf16ToFp32 = {

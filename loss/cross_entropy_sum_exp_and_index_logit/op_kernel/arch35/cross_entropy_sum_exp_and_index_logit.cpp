@@ -10,7 +10,7 @@
 
 /*!
  * \file cross_entropy_sum_exp_and_index_logit.cpp
- * \brief A5 (ascend950) kernel entry — 模板参数派发（单默认调度模式 CE_SCH_MODE_DEFAULT）
+ * \brief A5 (ascend950) kernel entry — 模板参数派发（双调度模式：DEFAULT / FUSED）
  *        输入 dtype 由编译框架按 OpDef 输入名生成 DTYPE_VOCAB_PARALLEL_LOGITS 宏实例化。
  */
 #include "kernel_operator.h"
@@ -30,10 +30,10 @@ __global__ __aicore__ void cross_entropy_sum_exp_and_index_logit(GM_ADDR vocab_p
 {
     REGISTER_NONE_TILING;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
-    // 单默认调度模式 CE_SCH_MODE_DEFAULT，dtype 差异由 DTYPE 宏编译期实例化
-    if constexpr (MODE == CE_SCH_MODE_DEFAULT) {
+    // 双调度模式：DEFAULT（原路径，bit 一致）+ FUSED（VF 融合），dtype 差异由 DTYPE 宏编译期实例化
+    if constexpr (MODE == CE_SCH_MODE_DEFAULT || MODE == CE_SCH_MODE_FUSED) {
         GET_TILING_DATA_WITH_STRUCT(CrossEntropySumExpAndIndexLogitRegBaseTilingData, tilingData, tiling);
-        KernelCrossEntropyRegbase<DTYPE_VOCAB_PARALLEL_LOGITS> op;
+        KernelCrossEntropyRegbase<DTYPE_VOCAB_PARALLEL_LOGITS, MODE> op;
         op.Init(vocab_parallel_logits, target, global_logits_max, predicted_logits, sum_exp_logits, exp_logits,
                 target_offset, target_mask, &tilingData);
         op.Process();

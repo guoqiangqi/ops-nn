@@ -94,6 +94,84 @@ __simd_vf__ inline void ExpSumTileVF(__ubuf__ T* inAddr, __ubuf__ float* expOutA
     }
 }
 
+// FUSED 行体：exp 主链 + 规约首级融合（gmaxReg 为 FP32 广播行值；RegTensor 按引用复用减寄存器压力）
+template <typename T>
+__simd_vf__ inline void ComputeExpSumRowFused(__ubuf__ T* rowInAddr, __ubuf__ float* rowOutAddr,
+                                              AscendC::Reg::RegTensor<float>& gmaxReg,
+                                              AscendC::Reg::RegTensor<float>& calcReg,
+                                              AscendC::Reg::RegTensor<float>& partReg,
+                                              AscendC::Reg::RegTensor<float>& rowAccReg,
+                                              AscendC::Reg::MaskReg& mask, AscendC::Reg::MaskReg& allMask,
+                                              uint32_t& curVLeft, uint16_t repeatTimes, uint32_t fp32Lane)
+{
+    for (uint16_t i = 0; i < repeatTimes; ++i) {
+        mask = AscendC::Reg::UpdateMask<float>(curVLeft);
+        if constexpr (std::is_same<T, float>::value) {
+            AscendC::Reg::RegTensor<float> inReg;
+            AscendC::Reg::LoadAlign(inReg, rowInAddr + i * fp32Lane);
+            AscendC::Reg::Sub(calcReg, inReg, gmaxReg, mask);
+        } else {
+            AscendC::Reg::RegTensor<bfloat16_t> inRegB;
+            AscendC::Reg::DataCopy<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(inRegB,
+                                                                                        rowInAddr + i * fp32Lane);
+            AscendC::Reg::Cast<float, bfloat16_t, castTraitBf16ToFp32>(calcReg, inRegB, mask);
+            AscendC::Reg::Sub(calcReg, calcReg, gmaxReg, mask);
+        }
+        AscendC::Reg::Exp(calcReg, calcReg, mask);
+        AscendC::Reg::StoreAlign(rowOutAddr + i * fp32Lane, calcReg, mask);
+        AscendC::Reg::ReduceDataBlock<AscendC::Reg::ReduceType::SUM>(partReg, calcReg, mask);
+        AscendC::Reg::Add(rowAccReg, rowAccReg, partReg, allMask);
+    }
+}
+
+// ===== VF3-FUSED：整块 [curN, curV] 一次调用，P1+P2 融合形态（CE_SCH_MODE_FUSED 专用）=====
+// P2 消逐行标量同步：gmax 从 UB 向量广播读（FP32：DIST_BRC_B32；BF16：DIST_BRC_B16 + VF 内 Cast），
+//   Sub 向量减替代 Adds 标量减（数值 bit 等价），行循环收进 VF 内（两层 uint16 Hardware Loop）。
+// P1 规约首级融合：Exp 后 Reg::ReduceDataBlock<SUM>（每 32B datablock 内 8 元素求和，结果在各 block lane0）
+//   + Add 跨 repeat lane 对齐累加，行尾 Mul laneSel（[1,0×7]×8 常量：x*1 精确保持、垃圾位*0 清零，
+//   规避 ReduceDataBlock 非 lane0 未定义位）后 StoreAlign 落 partialSum[row, 64]，
+//   kernel 侧一条 WholeReduceSum(64) 收尾 —— 替代原三级 BlockReduceSum 链与 xout 全量 UB 读回。
+// 注意：部分和加法树与 DEFAULT 路径不同（分组变化），sum_exp 不保证与 DEFAULT bit 一致（确定性保持）。
+template <typename T>
+__simd_vf__ inline void ExpSumTileFusedVF(__ubuf__ T* inAddr, __ubuf__ float* expOutAddr,
+                                          __ubuf__ float* partialSumAddr, __ubuf__ T* gmaxAddr,
+                                          __ubuf__ float* laneSelAddr, uint32_t curN, uint32_t curV,
+                                          uint16_t repeatTimes)
+{
+    AscendC::Reg::RegTensor<float> calcReg;
+    AscendC::Reg::RegTensor<float> rowAccReg;
+    AscendC::Reg::RegTensor<float> partReg;
+    AscendC::Reg::RegTensor<float> laneSelReg;
+    AscendC::Reg::MaskReg mask;
+    AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+    uint32_t fp32Lane = REPEAT_SIZE / sizeof(float);
+
+    AscendC::Reg::LoadAlign(laneSelReg, laneSelAddr); // [1,0,...,0]×8（FP32 常量，行尾屏蔽用）
+    AscendC::Reg::Duplicate(rowAccReg, static_cast<float>(0.0f));
+
+    for (uint16_t row = 0; row < static_cast<uint16_t>(curN); ++row) {
+        uint32_t curVLeft = curV; // UpdateMask 引用递减，行首重置（尾 repeat 仅余数 lane 有效）
+        // P2：gmax 行值广播成整寄存器（LoadDist：单元素广播，对齐约束 4B/2B）
+        if constexpr (std::is_same<T, float>::value) {
+            AscendC::Reg::RegTensor<float> gmaxReg;
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(gmaxReg, gmaxAddr + row);
+            ComputeExpSumRowFused<T>(inAddr + row * curV, expOutAddr + row * curV, gmaxReg, calcReg, partReg,
+                                     rowAccReg, mask, allMask, curVLeft, repeatTimes, fp32Lane);
+        } else {
+            AscendC::Reg::RegTensor<bfloat16_t> gmaxRegB;
+            AscendC::Reg::RegTensor<float> gmaxReg;
+            AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_BRC_B16>(gmaxRegB, gmaxAddr + row);
+            AscendC::Reg::Cast<float, bfloat16_t, castTraitBf16ToFp32>(gmaxReg, gmaxRegB, allMask);
+            ComputeExpSumRowFused<T>(inAddr + row * curV, expOutAddr + row * curV, gmaxReg, calcReg, partReg,
+                                     rowAccReg, mask, allMask, curVLeft, repeatTimes, fp32Lane);
+        }
+        // P1 行尾：Mul 屏蔽非 lane0 未定义位（x*1 精确、垃圾*0 清零）后落 partialSum[row, 64]
+        AscendC::Reg::Mul(rowAccReg, rowAccReg, laneSelReg, allMask);
+        AscendC::Reg::StoreAlign(partialSumAddr + row * fp32Lane, rowAccReg, allMask);
+        AscendC::Reg::Duplicate(rowAccReg, static_cast<float>(0.0f));
+    }
+}
+
 } // namespace CrossEntropySumExpAndIndexLogit
 
 #endif // CROSS_ENTROPY_SUM_EXP_AND_INDEX_LOGIT_ARCH35_VF_COMPUTE_H_

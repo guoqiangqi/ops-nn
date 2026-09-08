@@ -34,7 +34,7 @@ struct CrossEntropySumExpAndIndexLogitRegBaseTilingData {
     uint32_t vTile;             // 核内 V_local tile 长度
     uint32_t vLoopNum;          // ceil(vLocal / vTile)
     uint32_t lastVTile;         // vLocal - vTile*(vLoopNum-1)
-    uint32_t reduceTmpBytes;    // ReduceSum(AR) sharedTmpBuffer 字节（host 官方接口算好）
+    uint32_t reduceTmpBytes;    // ReduceSum(AR) sharedTmpBuffer 字节（DEFAULT：host 官方接口算好；FUSED：0，无 tmp）
     int64_t vocabStart;         // vocab_start_index
     int64_t vocabEnd;           // vocab_end_index
 };
