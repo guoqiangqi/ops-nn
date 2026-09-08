@@ -944,7 +944,7 @@ int main(int argc, char** argv)
     }
     std::vector<CaseDef> cases;
     if (!LoadCases(manifest, cases)) {
-        return 2;
+        return kExitError;
     }
     return RunSelected(cases, selected, printSummary);
 }
