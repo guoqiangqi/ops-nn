@@ -15,14 +15,11 @@
 
 #include "arch35/dynamic_augru_grad.h"
 
-extern "C" __global__ __aicore__ void dynamic_augru_grad(GM_ADDR x, GM_ADDR weightInput, GM_ADDR weightHidden,
-                                                         GM_ADDR weightAtt, GM_ADDR y, GM_ADDR initH, GM_ADDR h,
-                                                         GM_ADDR dy, GM_ADDR dh, GM_ADDR update, GM_ADDR updateAtt,
-                                                         GM_ADDR reset, GM_ADDR newGate, GM_ADDR hiddenNew,
-                                                         GM_ADDR seqLength, GM_ADDR mask, GM_ADDR dwInput,
-                                                         GM_ADDR dwHidden, GM_ADDR dbInput, GM_ADDR dbHidden,
-                                                         GM_ADDR dx, GM_ADDR dhPrev, GM_ADDR dwAtt, GM_ADDR workspace,
-                                                         GM_ADDR tiling)
+extern "C" __global__ __aicore__ void dynamic_augru_grad(
+    GM_ADDR x, GM_ADDR weightInput, GM_ADDR weightHidden, GM_ADDR weightAtt, GM_ADDR y, GM_ADDR initH, GM_ADDR h,
+    GM_ADDR dy, GM_ADDR dh, GM_ADDR update, GM_ADDR updateAtt, GM_ADDR reset, GM_ADDR newGate, GM_ADDR hiddenNew,
+    GM_ADDR seqLength, GM_ADDR mask, GM_ADDR dwInput, GM_ADDR dwHidden, GM_ADDR dbInput, GM_ADDR dbHidden, GM_ADDR dx,
+    GM_ADDR dhPrev, GM_ADDR dwAtt, GM_ADDR workspace, GM_ADDR tiling)
 {
 #ifndef __CCE_KT_TEST__
     REGISTER_TILING_DEFAULT(DynamicAUGRUGradTilingData);
@@ -32,8 +29,7 @@ extern "C" __global__ __aicore__ void dynamic_augru_grad(GM_ADDR x, GM_ADDR weig
     REGIST_MATMUL_OBJ(&op.pipe, GetSysWorkSpacePtr(), op.dgateMM, &tilingData.dgateMMParam, op.dwInputMM,
                       &tilingData.dwInputMMParam, op.dwHiddenMM, &tilingData.dwHiddenMMParam, op.dxMM,
                       &tilingData.dxMMParam);
-    op.Init(x, weightInput, weightHidden, weightAtt, y, initH, h, dy, dh, update, updateAtt, reset, newGate,
-            hiddenNew, seqLength, mask, dwInput, dwHidden, dbInput, dbHidden, dx, dhPrev, dwAtt, workspace,
-            &tilingData);
+    op.Init(x, weightInput, weightHidden, weightAtt, y, initH, h, dy, dh, update, updateAtt, reset, newGate, hiddenNew,
+            seqLength, mask, dwInput, dwHidden, dbInput, dbHidden, dx, dhPrev, dwAtt, workspace, &tilingData);
     op.Process();
 }

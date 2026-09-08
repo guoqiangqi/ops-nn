@@ -36,31 +36,34 @@ protected:
     static void SetUpTestCase() { std::cout << "DynamicAUGRUGradInferShapeTest SetUp" << std::endl; }
     static void TearDownTestCase() { std::cout << "DynamicAUGRUGradInferShapeTest TearDown" << std::endl; }
 
-    // 构造14个输入shape（x/w_i/w_h/att/init_h/h/dy/dh/update/update_att/reset/new/hidden_new/seq_length）
+    // 构造16个输入shape（x/w_i/w_h/att/y/init_h/h/dy/dh/update/update_att/reset/new/hidden_new/seq_length/mask）
     static void BuildShapes(std::vector<gert::StorageShape>& inputs, std::vector<gert::StorageShape>& outputs,
-                            int64_t hDim1Override = -1, bool badXDim = false)
+                            int64_t hDim1Override = -1, bool badXDim = false, bool badSeqLen = false,
+                            bool badDy = false)
     {
         inputs.clear();
         outputs.clear();
         gert::StorageShape xShape = badXDim ? gert::StorageShape{{T, B}, {T, B}} :
                                               gert::StorageShape{{T, B, I}, {T, B, I}};
-        inputs.push_back(xShape);                                                  // x
-        inputs.push_back(gert::StorageShape{{I, THREE_H}, {I, THREE_H}});          // weight_input
-        inputs.push_back(gert::StorageShape{{H, THREE_H}, {H, THREE_H}});          // weight_hidden
-        inputs.push_back(gert::StorageShape{{T, B, H}, {T, B, H}});                // weight_att
-        inputs.push_back(gert::StorageShape{{T, B, H}, {T, B, H}});                // y（前向输出占位）
-        inputs.push_back(gert::StorageShape{{B, H}, {B, H}});                      // init_h
+        inputs.push_back(xShape);                                         // x
+        inputs.push_back(gert::StorageShape{{I, THREE_H}, {I, THREE_H}}); // weight_input
+        inputs.push_back(gert::StorageShape{{H, THREE_H}, {H, THREE_H}}); // weight_hidden
+        inputs.push_back(gert::StorageShape{{T, B, H}, {T, B, H}});       // weight_att
+        inputs.push_back(gert::StorageShape{{T, B, H}, {T, B, H}});       // y（前向输出占位）
+        inputs.push_back(gert::StorageShape{{B, H}, {B, H}});             // init_h
         int64_t hT = (hDim1Override >= 0) ? hDim1Override : T;
-        inputs.push_back(gert::StorageShape{{hT, B, H}, {hT, B, H}});              // h
-        inputs.push_back(gert::StorageShape{{T, B, H}, {T, B, H}});                // dy
-        inputs.push_back(gert::StorageShape{{B, H}, {B, H}});                      // dh
-        inputs.push_back(gert::StorageShape{{T, B, H}, {T, B, H}});                // update
-        inputs.push_back(gert::StorageShape{{T, B, H}, {T, B, H}});                // update_att
-        inputs.push_back(gert::StorageShape{{T, B, H}, {T, B, H}});                // reset
-        inputs.push_back(gert::StorageShape{{T, B, H}, {T, B, H}});                // new
-        inputs.push_back(gert::StorageShape{{T, B, H}, {T, B, H}});                // hidden_new
-        inputs.push_back(gert::StorageShape{{B}, {B}});                            // seq_length
-        inputs.push_back(gert::StorageShape{{T, B}, {T, B}});                      // mask（占位）
+        inputs.push_back(gert::StorageShape{{hT, B, H}, {hT, B, H}}); // h
+        int64_t dyT = badDy ? (T + 1) : T;
+        inputs.push_back(gert::StorageShape{{dyT, B, H}, {dyT, B, H}}); // dy
+        inputs.push_back(gert::StorageShape{{B, H}, {B, H}});           // dh
+        inputs.push_back(gert::StorageShape{{T, B, H}, {T, B, H}});     // update
+        inputs.push_back(gert::StorageShape{{T, B, H}, {T, B, H}});     // update_att
+        inputs.push_back(gert::StorageShape{{T, B, H}, {T, B, H}});     // reset
+        inputs.push_back(gert::StorageShape{{T, B, H}, {T, B, H}});     // new
+        inputs.push_back(gert::StorageShape{{T, B, H}, {T, B, H}});     // hidden_new
+        int64_t seq0 = badSeqLen ? (B + 1) : B;
+        inputs.push_back(gert::StorageShape{{seq0}, {seq0}}); // seq_length
+        inputs.push_back(gert::StorageShape{{T, B}, {T, B}}); // mask（占位）
 
         for (int i = 0; i < 7; i++) {
             outputs.push_back(gert::StorageShape{{}, {}});
@@ -90,7 +93,7 @@ TEST_F(DynamicAUGRUGradInferShapeTest, infer_shape_normal)
     auto outputRefs = ToRefVec(outputs);
 
     auto holder = gert::InferShapeContextFaker()
-                      .IrInstanceNum({16}, {7})
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1})
                       .InputShapes(inputRefs)
                       .OutputShapes(outputRefs)
                       .Build();
@@ -98,7 +101,6 @@ TEST_F(DynamicAUGRUGradInferShapeTest, infer_shape_normal)
     ASSERT_NE(context, nullptr);
     ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
 
-    EXPECT_EQ(Ops::Base::ToString(*context->GetOutputShape(0)), Ops::Base::ToString(*context->GetOutputShape(0)));
     // dw_input [I, 3H]
     std::vector<int64_t> expect0 = {I, THREE_H};
     auto* out0 = context->GetOutputShape(0);
@@ -148,7 +150,7 @@ TEST_F(DynamicAUGRUGradInferShapeTest, infer_shape_h_mismatch_failed)
     auto outputRefs = ToRefVec(outputs);
 
     auto holder = gert::InferShapeContextFaker()
-                      .IrInstanceNum({16}, {7})
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1})
                       .InputShapes(inputRefs)
                       .OutputShapes(outputRefs)
                       .Build();
@@ -170,7 +172,51 @@ TEST_F(DynamicAUGRUGradInferShapeTest, infer_shape_x_2dim_failed)
     auto outputRefs = ToRefVec(outputs);
 
     auto holder = gert::InferShapeContextFaker()
-                      .IrInstanceNum({16}, {7})
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes(inputRefs)
+                      .OutputShapes(outputRefs)
+                      .Build();
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_FAILED);
+}
+
+// seq_length长度非[B]：失败
+TEST_F(DynamicAUGRUGradInferShapeTest, infer_shape_seq_len_mismatch_failed)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("DynamicAUGRUGrad")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    std::vector<gert::StorageShape> inputs;
+    std::vector<gert::StorageShape> outputs;
+    BuildShapes(inputs, outputs, -1, false, true);
+    auto inputRefs = ToRefVec(inputs);
+    auto outputRefs = ToRefVec(outputs);
+
+    auto holder = gert::InferShapeContextFaker()
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes(inputRefs)
+                      .OutputShapes(outputRefs)
+                      .Build();
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_FAILED);
+}
+
+// dy的T维不一致：失败
+TEST_F(DynamicAUGRUGradInferShapeTest, infer_shape_dy_mismatch_failed)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("DynamicAUGRUGrad")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    std::vector<gert::StorageShape> inputs;
+    std::vector<gert::StorageShape> outputs;
+    BuildShapes(inputs, outputs, -1, false, false, true);
+    auto inputRefs = ToRefVec(inputs);
+    auto outputRefs = ToRefVec(outputs);
+
+    auto holder = gert::InferShapeContextFaker()
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1})
                       .InputShapes(inputRefs)
                       .OutputShapes(outputRefs)
                       .Build();
@@ -188,7 +234,7 @@ TEST_F(DynamicAUGRUGradInferShapeTest, infer_dtype_follow_x)
     ge::DataType xDtype = ge::DT_FLOAT16;
     std::vector<ge::DataType> inDtypes(16, ge::DT_FLOAT16);
     inDtypes[14] = ge::DT_INT32; // seq_length
-    inDtypes[15] = ge::DT_UINT8;  // mask
+    inDtypes[15] = ge::DT_UINT8; // mask
     std::vector<ge::DataType> outDtypes(7, ge::DT_UNDEFINED);
 
     std::vector<void*> inRefs(inDtypes.size());
@@ -201,7 +247,7 @@ TEST_F(DynamicAUGRUGradInferShapeTest, infer_dtype_follow_x)
     }
 
     auto holder = gert::InferDataTypeContextFaker()
-                      .IrInstanceNum({16}, {7})
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1})
                       .InputDataTypes(inRefs)
                       .OutputDataTypes(outRefs)
                       .Build();

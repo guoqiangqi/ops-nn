@@ -28,7 +28,7 @@
 #endif
 
 #include "data_utils.h"
-#include "../../../op_kernel/arch35/dynamic_augru_grad_tiling_data.h"
+#include "../../../op_kernel/arch35/dynamic_augru_grad.h"
 
 using namespace std;
 
@@ -46,14 +46,27 @@ static vector<T> GenRandomVector(size_t count, T low, T high)
     return data;
 }
 
-extern "C" __global__ __aicore__ void dynamic_augru_grad(GM_ADDR x, GM_ADDR weightInput, GM_ADDR weightHidden,
-                                                         GM_ADDR weightAtt, GM_ADDR y, GM_ADDR initH, GM_ADDR h,
-                                                         GM_ADDR dy, GM_ADDR dh, GM_ADDR update, GM_ADDR updateAtt,
-                                                         GM_ADDR reset, GM_ADDR newGate, GM_ADDR hiddenNew,
-                                                         GM_ADDR seqLength, GM_ADDR mask, GM_ADDR dwInput,
-                                                         GM_ADDR dwHidden, GM_ADDR dbInput, GM_ADDR dbHidden,
-                                                         GM_ADDR dx, GM_ADDR dhPrev, GM_ADDR dwAtt, GM_ADDR workspace,
-                                                         GM_ADDR tiling);
+// 按dtype实例化的kernel入口（与真实入口dynamic_augru_grad一致，供fp32/fp16用例分别实例化）
+template <typename T>
+__global__ __aicore__ void augru_grad_ut_entry(GM_ADDR x, GM_ADDR weightInput, GM_ADDR weightHidden, GM_ADDR weightAtt,
+                                               GM_ADDR y, GM_ADDR initH, GM_ADDR h, GM_ADDR dy, GM_ADDR dh,
+                                               GM_ADDR update, GM_ADDR updateAtt, GM_ADDR reset, GM_ADDR newGate,
+                                               GM_ADDR hiddenNew, GM_ADDR seqLength, GM_ADDR mask, GM_ADDR dwInput,
+                                               GM_ADDR dwHidden, GM_ADDR dbInput, GM_ADDR dbHidden, GM_ADDR dx,
+                                               GM_ADDR dhPrev, GM_ADDR dwAtt, GM_ADDR workspace, GM_ADDR tiling)
+{
+#ifndef __CCE_KT_TEST__
+    REGISTER_TILING_DEFAULT(DynamicAUGRUGradTilingData);
+#endif
+    GET_TILING_DATA_WITH_STRUCT(DynamicAUGRUGradTilingData, tilingData, tiling);
+    NsDynamicAUGRUGrad::DynamicAUGRUGradKernel<T> op;
+    REGIST_MATMUL_OBJ(&op.pipe, GetSysWorkSpacePtr(), op.dgateMM, &tilingData.dgateMMParam, op.dwInputMM,
+                      &tilingData.dwInputMMParam, op.dwHiddenMM, &tilingData.dwHiddenMMParam, op.dxMM,
+                      &tilingData.dxMMParam);
+    op.Init(x, weightInput, weightHidden, weightAtt, y, initH, h, dy, dh, update, updateAtt, reset, newGate, hiddenNew,
+            seqLength, mask, dwInput, dwHidden, dbInput, dbHidden, dx, dhPrev, dwAtt, workspace, &tilingData);
+    op.Process();
+}
 
 class DynamicAUGRUGradKernelTest : public testing::Test {
 protected:
@@ -154,25 +167,24 @@ static void InitTiling(uint8_t* tilingBuf, int64_t t, int64_t b, int64_t iSize, 
     int64_t blocks = (threeH + 7) / 8;
     tiling->nReduceCnt = blocks;
     tiling->singleCoreReduceN = 8;
-    tiling->singleCoreReduceNTail = threeH - (blocks - 1) * 8;
 }
 
 // CPU golden：完整AUGRU反向BPTT
 struct GoldenInputs {
-    vector<float> x;        // [T,B,I]
-    vector<float> wInput;   // [I,3H]
-    vector<float> wHidden;  // [H,3H]
-    vector<float> att;      // [T,B,H]
-    vector<float> initH;    // [B,H]
-    vector<float> h;        // [T,B,H]
-    vector<float> dy;       // [T,B,H]
-    vector<float> dh;       // [B,H]
-    vector<float> update;   // [T,B,H]
-    vector<float> updateAtt;// [T,B,H]
-    vector<float> reset;    // [T,B,H]
-    vector<float> newGate;  // [T,B,H]
-    vector<float> hiddenNew;// [T,B,H]
-    vector<int32_t> seqLen; // [B]
+    vector<float> x;         // [T,B,I]
+    vector<float> wInput;    // [I,3H]
+    vector<float> wHidden;   // [H,3H]
+    vector<float> att;       // [T,B,H]
+    vector<float> initH;     // [B,H]
+    vector<float> h;         // [T,B,H]
+    vector<float> dy;        // [T,B,H]
+    vector<float> dh;        // [B,H]
+    vector<float> update;    // [T,B,H]
+    vector<float> updateAtt; // [T,B,H]
+    vector<float> reset;     // [T,B,H]
+    vector<float> newGate;   // [T,B,H]
+    vector<float> hiddenNew; // [T,B,H]
+    vector<int32_t> seqLen;  // [B]
 };
 
 struct GoldenOutputs {
@@ -185,8 +197,8 @@ struct GoldenOutputs {
     vector<float> dwAtt;    // [T,B]
 };
 
-static GoldenOutputs ComputeGolden(const GoldenInputs& in, int64_t T, int64_t B, int64_t I, int64_t H,
-                                   int64_t isSeqLen, int64_t gateOrder)
+static GoldenOutputs ComputeGolden(const GoldenInputs& in, int64_t T, int64_t B, int64_t I, int64_t H, int64_t isSeqLen,
+                                   int64_t gateOrder)
 {
     int64_t threeH = GATE_NUM * H;
     GoldenOutputs out;
@@ -231,7 +243,7 @@ static GoldenOutputs ComputeGolden(const GoldenInputs& in, int64_t T, int64_t B,
                 float hn = in.hiddenNew[tbh];
                 float hp = (t == 0) ? in.initH[bh] : in.h[((t - 1) * B + b) * H + hh];
 
-                float ghn = gradH * (hp - n);          // dz公用项
+                float ghn = gradH * (hp - n); // dz公用项
                 float dnt = gradH * (1 - u) * (1 - n * n);
                 float dr = dnt * r * (1 - r) * hn;
                 float dz = ghn * (1 - a) * z * (1 - z);
@@ -331,10 +343,7 @@ static float ToFloat(DT v)
     return static_cast<float>(v);
 }
 
-static float ToFloat(half v)
-{
-    return static_cast<float>(v);
-}
+static float ToFloat(half v) { return static_cast<float>(v); }
 
 template <typename DT>
 static std::vector<DT> ToHalfVec(const std::vector<float>& in)
@@ -374,6 +383,27 @@ static void RunKernelCase(int64_t T, int64_t B, int64_t I, int64_t H, bool withS
         for (int64_t b = 0; b < B; b++) {
             in.seqLen[b] = static_cast<int32_t>((b * 3 + 1) % (T + 1)); // 覆盖0与T
         }
+    }
+    // fp16：输入先量化round-trip（golden与kernel所见输入一致，仅比对累加序差异）
+    if constexpr (sizeof(DT) == 2) {
+        auto roundTrip = [](vector<float>& v) {
+            for (size_t i = 0; i < v.size(); i++) {
+                v[i] = static_cast<float>(static_cast<half>(v[i]));
+            }
+        };
+        roundTrip(in.x);
+        roundTrip(in.wInput);
+        roundTrip(in.wHidden);
+        roundTrip(in.att);
+        roundTrip(in.initH);
+        roundTrip(in.h);
+        roundTrip(in.dy);
+        roundTrip(in.dh);
+        roundTrip(in.update);
+        roundTrip(in.updateAtt);
+        roundTrip(in.reset);
+        roundTrip(in.newGate);
+        roundTrip(in.hiddenNew);
     }
     GoldenOutputs golden = ComputeGolden(in, T, B, I, H, withSeqLen ? 1 : 0, gateOrder);
 
@@ -424,12 +454,12 @@ static void RunKernelCase(int64_t T, int64_t B, int64_t I, int64_t H, bool withS
     //   dhFromH[B,H] + (needCopy)权重padded副本[HPad/I,3HPad] + 输出中转
     int64_t wsFloats = 2 * tbPadT * threeHPadT + tbPadT * hPadT + B * hPadT + B * H;
     if (sizeof(DT) == 2 || hPadT != H) {
-        wsFloats += hPadT * threeHPadT + I * threeHPadT;  // 权重padded副本(wHidden含尾行)
+        wsFloats += hPadT * threeHPadT + I * threeHPadT; // 权重padded副本(wHidden含尾行)
     }
     if (sizeof(DT) == 2) {
         wsFloats += tb * I + I * threeHPadT + hPadT * threeHPadT + tb * I; // x/dwIn/dwHid/dx中转
     } else if (hPadT != H) {
-        wsFloats += I * threeHPadT + hPadT * threeHPadT;  // dw系列padded中转
+        wsFloats += I * threeHPadT + hPadT * threeHPadT; // dw系列padded中转
     }
     size_t wsElems = wsFloats;
     uint8_t* wsBuf = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(wsElems * sizeof(float)));
@@ -458,7 +488,7 @@ static void RunKernelCase(int64_t T, int64_t B, int64_t I, int64_t H, bool withS
 
     InitTiling(tilingBuf, T, B, I, H, withSeqLen ? 1 : 0, gateOrder);
 
-    ICPU_RUN_KF(dynamic_augru_grad, blockDim, xBuf, wInputBuf, wHiddenBuf, attBuf, yBuf, initHBuf, hBuf, dyBuf,
+    ICPU_RUN_KF(augru_grad_ut_entry<DT>, blockDim, xBuf, wInputBuf, wHiddenBuf, attBuf, yBuf, initHBuf, hBuf, dyBuf,
                 dhBuf, updateBuf, uAttBuf, resetBuf, newBuf, hnBuf, seqLenBuf, maskBuf, dwInputBuf, dwHiddenBuf,
                 dbInputBuf, dbHiddenBuf, dxBuf, dhPrevBuf, dwAttBuf, wsBuf, tilingBuf);
 
@@ -540,21 +570,33 @@ TEST_F(DynamicAUGRUGradKernelTest, test_bptt_gate_order_rzh)
 }
 
 // 较大H（H=40，8对齐）
-TEST_F(DynamicAUGRUGradKernelTest, test_large_hidden)
-{
-    RunKernelCase<float>(4, 4, 16, 48, true, 0, 1, 2e-2, 2e-2);
-}
+TEST_F(DynamicAUGRUGradKernelTest, test_large_hidden) { RunKernelCase<float>(4, 4, 16, 48, true, 0, 1, 2e-2, 2e-2); }
 
 // 多核blockDim（向量阶段按核切batch）
-TEST_F(DynamicAUGRUGradKernelTest, test_multi_block)
-{
-    RunKernelCase<float>(4, 8, 16, 16, true, 0, 4, 2e-2, 2e-2);
-}
+TEST_F(DynamicAUGRUGradKernelTest, test_multi_block) { RunKernelCase<float>(4, 8, 16, 16, true, 0, 4, 2e-2, 2e-2); }
 
 // 复现NPU条件：blockDim=32全核（db疑似丢写）
 TEST_F(DynamicAUGRUGradKernelTest, test_npu_repro_block32)
 {
     RunKernelCase<float>(6, 4, 16, 32, true, 0, 32, 2e-2, 2e-2);
+}
+
+// fp16：staging队列转换路径（BPTT+seq）
+TEST_F(DynamicAUGRUGradKernelTest, test_fp16_bptt_with_seq_len)
+{
+    RunKernelCase<half>(5, 4, 16, 32, true, 0, 1, 2e-2, 2e-2);
+}
+
+// fp16：无seq_length
+TEST_F(DynamicAUGRUGradKernelTest, test_fp16_bptt_without_seq_len)
+{
+    RunKernelCase<half>(4, 4, 16, 32, false, 0, 1, 2e-2, 2e-2);
+}
+
+// fp16：较大H与多核blockDim
+TEST_F(DynamicAUGRUGradKernelTest, test_fp16_large_hidden_multiblock)
+{
+    RunKernelCase<half>(4, 8, 16, 48, true, 0, 4, 2e-2, 2e-2);
 }
 
 // H非16对齐：padded布局路径

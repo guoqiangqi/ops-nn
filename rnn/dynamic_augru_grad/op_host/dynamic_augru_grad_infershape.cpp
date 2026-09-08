@@ -35,8 +35,8 @@ static constexpr int64_t IDX_12 = 12; // new
 static constexpr int64_t IDX_13 = 13; // hidden_new
 static constexpr int64_t IDX_14 = 14; // seq_length（可选）
 static constexpr int64_t IDX_15 = 15; // mask（可选，占位）
-static constexpr size_t DIM_TBH = 3; // h/dy/update/update_att/reset/new/hidden_new/weight_att维度数
-static constexpr size_t DIM_BH = 2;  // init_h/dh维度数
+static constexpr size_t DIM_TBH = 3;  // h/dy/update/update_att/reset/new/hidden_new/weight_att维度数
+static constexpr size_t DIM_BH = 2;   // init_h/dh维度数
 
 static ge::graphStatus CheckTbhShape(gert::InferShapeContext* context, int64_t idx, const char* name, int64_t t,
                                      int64_t b, int64_t h)
@@ -95,17 +95,17 @@ static ge::graphStatus InferShapeDynamicAUGRUGrad(gert::InferShapeContext* conte
     OP_CHECK_NULL_WITH_CONTEXT(context, initHShape);
     const gert::Shape* dhShape = context->GetInputShape(IDX_8);
     OP_CHECK_NULL_WITH_CONTEXT(context, dhShape);
-    OP_CHECK_IF(initHShape->GetDimNum() != DIM_BH || initHShape->GetDim(IDX_0) != b ||
-                    initHShape->GetDim(IDX_1) != hSize,
-                OP_LOGE(context, "The shape of init_h should be [%lld, %lld].", b, hSize), return GRAPH_FAILED);
+    OP_CHECK_IF(
+        initHShape->GetDimNum() != DIM_BH || initHShape->GetDim(IDX_0) != b || initHShape->GetDim(IDX_1) != hSize,
+        OP_LOGE(context, "The shape of init_h should be [%lld, %lld].", b, hSize), return GRAPH_FAILED);
     OP_CHECK_IF(dhShape->GetDimNum() != DIM_BH || dhShape->GetDim(IDX_0) != b || dhShape->GetDim(IDX_1) != hSize,
                 OP_LOGE(context, "The shape of dh should be [%lld, %lld].", b, hSize), return GRAPH_FAILED);
 
     // [T, B, H]门控输入与weight_att/y检查
+    static const char* kTbhNames[] = {"weight_att", "y",     "h",   "dy",        "update",
+                                      "update_att", "reset", "new", "hidden_new"};
     for (size_t idx : {IDX_3, IDX_4, IDX_6, IDX_7, IDX_9, IDX_10, IDX_11, IDX_12, IDX_13}) {
-        const char* name = (idx == IDX_3) ? "weight_att" : ((idx == IDX_4) ? "y" : ((idx == IDX_6) ? "h" : (
-            (idx == IDX_7) ? "dy" : ((idx == IDX_9) ? "update" : ((idx == IDX_10) ? "update_att" : (
-                (idx == IDX_11) ? "reset" : ((idx == IDX_12) ? "new" : "hidden_new")))))));
+        const char* name = kTbhNames[idx - IDX_3];
         OP_CHECK_IF(CheckTbhShape(context, static_cast<int64_t>(idx), name, t, b, hSize) != GRAPH_SUCCESS,
                     OP_LOGE(context, "The shape of %s is invalid.", name), return GRAPH_FAILED);
     }
@@ -175,5 +175,7 @@ static ge::graphStatus InferDataTypeDynamicAUGRUGrad(gert::InferDataTypeContext*
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(DynamicAUGRUGrad).InferShape(InferShapeDynamicAUGRUGrad).InferDataType(InferDataTypeDynamicAUGRUGrad);
+IMPL_OP_INFERSHAPE(DynamicAUGRUGrad)
+    .InferShape(InferShapeDynamicAUGRUGrad)
+    .InferDataType(InferDataTypeDynamicAUGRUGrad);
 } // namespace ops

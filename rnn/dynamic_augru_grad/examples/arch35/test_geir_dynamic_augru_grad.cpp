@@ -42,10 +42,7 @@ using std::vector;
 
 static constexpr int64_t GATE_NUM = 3;
 
-static uint32_t GetDataTypeSize(DataType dt)
-{
-    return (dt == ge::DT_FLOAT || dt == ge::DT_INT32) ? 4U : 2U;
-}
+static uint32_t GetDataTypeSize(DataType dt) { return (dt == ge::DT_FLOAT || dt == ge::DT_INT32) ? 4U : 2U; }
 
 // float<->half位模式转换（host侧无__fp16支持，按IEEE754半精度手工转换）
 static uint16_t FloatToHalfBits(float f)
@@ -118,21 +115,22 @@ static vector<T> GenRandom(size_t count, T low, T high, uint32_t seed)
 
 // CPU golden：完整AUGRU反向BPTT（与kernel公式一致）
 struct GoldenResult {
-    vector<float> dwInput;   // [I,3H]
-    vector<float> dwHidden;  // [H,3H]
-    vector<float> dbInput;   // [3H]
-    vector<float> dbHidden;  // [3H]
-    vector<float> dx;        // [T,B,I]
-    vector<float> dhPrev;    // [B,H]
-    vector<float> dwAtt;     // [T,B]
+    vector<float> dwInput;  // [I,3H]
+    vector<float> dwHidden; // [H,3H]
+    vector<float> dbInput;  // [3H]
+    vector<float> dbHidden; // [3H]
+    vector<float> dx;       // [T,B,I]
+    vector<float> dhPrev;   // [B,H]
+    vector<float> dwAtt;    // [T,B]
 };
 
 static GoldenResult ComputeGolden(const vector<float>& x, const vector<float>& wInput, const vector<float>& wHidden,
                                   const vector<float>& att, const vector<float>& initH, const vector<float>& h,
                                   const vector<float>& dy, const vector<float>& dh, const vector<float>& update,
-                                  const vector<float>& updateAtt, const vector<float>& reset, const vector<float>& newGate,
-                                  const vector<float>& hiddenNew, const vector<int32_t>& seqLen, int64_t T, int64_t B,
-                                  int64_t I, int64_t H, int64_t isSeqLen)
+                                  const vector<float>& updateAtt, const vector<float>& reset,
+                                  const vector<float>& newGate, const vector<float>& hiddenNew,
+                                  const vector<int32_t>& seqLen, int64_t T, int64_t B, int64_t I, int64_t H,
+                                  int64_t isSeqLen)
 {
     int64_t threeH = GATE_NUM * H;
     int64_t tb = T * B;
@@ -414,8 +412,8 @@ static int32_t RunCase(const CaseParams& p, double rtol, double atol)
     op1.set_attr_gate_order(p.gateOrder);
     op1.set_attr_reset_after(true);
 
-    vector<op::Data> inNodes = {xNode, wiNode, whNode, attNode, yNode, initHNode, hNode, dyNode, dhNode,
-                                uNode, uattNode, rNode, nNode, hnNode};
+    vector<op::Data> inNodes = {xNode,  wiNode, whNode, attNode,  yNode, initHNode, hNode,
+                                dyNode, dhNode, uNode,  uattNode, rNode, nNode,     hnNode};
     if (p.withSeqLen) {
         inNodes.push_back(dataNodes.back());
     }
@@ -454,7 +452,7 @@ static int32_t RunCase(const CaseParams& p, double rtol, double atol)
     int64_t totalDiff = 0;
     const char* outNames[7] = {"dw_input", "dw_hidden", "db_input", "db_hidden", "dx", "dh_prev", "dw_att"};
     const vector<float>* goldens[7] = {&golden.dwInput, &golden.dwHidden, &golden.dbInput, &golden.dbHidden,
-                                       &golden.dx, &golden.dhPrev, &golden.dwAtt};
+                                       &golden.dx,      &golden.dhPrev,   &golden.dwAtt};
     for (int i = 0; i < 7; i++) {
         int64_t d = CompareOut(outNames[i], outputs[i].GetData(), p.dtype, *goldens[i], rtol, atol);
         totalDiff += d;

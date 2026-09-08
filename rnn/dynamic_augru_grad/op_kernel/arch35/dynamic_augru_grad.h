@@ -34,11 +34,11 @@ using namespace AscendC;
 
 constexpr int64_t GATE_NUM = 3;
 constexpr int64_t FP32_BYTES = 4;
-constexpr int64_t B32_BYTES = 32;       // MTE搬运32B对齐粒度（多块blockLen须为其倍数）
-constexpr int64_t FP32_ALIGN = 8;       // fp32向量32B块对齐元素数
+constexpr int64_t B32_BYTES = 32;        // MTE搬运32B对齐粒度（多块blockLen须为其倍数）
+constexpr int64_t FP32_ALIGN = 8;        // fp32向量32B块对齐元素数
 constexpr int64_t B32_REPEAT_ELEMS = 64; // 一个向量repeat的fp32元素数(256B)
 constexpr int64_t MAX_REDUCE_REPEAT = 248;
-constexpr int64_t MAX_ROW_ACC = 512;     // bTile上限
+constexpr int64_t MAX_ROW_ACC = 512; // bTile上限
 constexpr int64_t REDUCE_TMP_ROWS = 64;
 
 struct MMOffsets {
@@ -79,15 +79,14 @@ public:
     matmul::Matmul<MMAtypeTrans, MMAtype, MMAtype, MMBiasType> dwHiddenMM;
 
     // MM4: dx = dgate_x @ w_input^T, A=dGi[TB,3H]不转置, B=wInput[I,3H]转置
-    matmul::Matmul<MMAtype, matmul::MatmulType<TPosition::GM, CubeFormat::ND, float, true>, MMAtype, MMBiasType>
-        dxMM;
+    matmul::Matmul<MMAtype, matmul::MatmulType<TPosition::GM, CubeFormat::ND, float, true>, MMAtype, MMBiasType> dxMM;
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR weightInput, GM_ADDR weightHidden, GM_ADDR weightAtt,
-                                GM_ADDR y, GM_ADDR initH, GM_ADDR h, GM_ADDR dy, GM_ADDR dh, GM_ADDR update,
-                                GM_ADDR updateAtt, GM_ADDR reset, GM_ADDR newGate, GM_ADDR hiddenNew,
-                                GM_ADDR seqLength, GM_ADDR mask, GM_ADDR dwInput, GM_ADDR dwHidden,
-                                GM_ADDR dbInput, GM_ADDR dbHidden, GM_ADDR dx, GM_ADDR dhPrev, GM_ADDR dwAtt,
-                                GM_ADDR workspace, const DynamicAUGRUGradTilingData* tilingData)
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR weightInput, GM_ADDR weightHidden, GM_ADDR weightAtt, GM_ADDR y,
+                                GM_ADDR initH, GM_ADDR h, GM_ADDR dy, GM_ADDR dh, GM_ADDR update, GM_ADDR updateAtt,
+                                GM_ADDR reset, GM_ADDR newGate, GM_ADDR hiddenNew, GM_ADDR seqLength, GM_ADDR mask,
+                                GM_ADDR dwInput, GM_ADDR dwHidden, GM_ADDR dbInput, GM_ADDR dbHidden, GM_ADDR dx,
+                                GM_ADDR dhPrev, GM_ADDR dwAtt, GM_ADDR workspace,
+                                const DynamicAUGRUGradTilingData* tilingData)
     {
         (void)y;
         (void)mask;
@@ -141,7 +140,7 @@ public:
         // workspace布局（fp32）：dGh/dGi[tbPad,3HPad] hPrev[tbPad,HPad] dhPrevWs[B,HPad]
         // dhFromH[B,H] + (fp16/padH)权重padded副本 + (fp16)x副本 + 输出padded中转区
         constexpr bool isHalfType = (sizeof(DTYPE) == 2);
-        needWsCopy_ = isHalfType || padH_;          // 权重需pad/cast副本
+        needWsCopy_ = isHalfType || padH_; // 权重需pad/cast副本
         // K维防越界pad：dGh/dGi/hPrev按tbPad=Ceil(tb,16)行分配（pad行清零）
         tbPad_ = Ceil(tb_, static_cast<int64_t>(16)) * 16;
         __gm__ float* ws = reinterpret_cast<__gm__ float*>(GetUserWorkspace(workspace));
@@ -333,8 +332,8 @@ public:
         ProcessDwHiddenMM();
         ProcessDxMM();
 
-         SyncAll();
-         WriteBackOutputs();
+        SyncAll();
+        WriteBackOutputs();
         // 结尾排空MTE3：fp16队列路径的写出无逐次完成等待，退出前须等全部落盘
         SyncM3toV();
         PipeBarrier<PIPE_ALL>();
@@ -380,8 +379,8 @@ private:
     // ---- GM(DTYPE, 可为fp16) [rows,len] -> UB fp32 ----
     // 注：950 MTE多块搬运在blockLen非32B对齐时异常（载入丢块/写出错位，真机实测），
     // 故多块非对齐时逐行拆分为单块拷贝
-    __aicore__ inline void CopyInTile(GlobalTensor<DTYPE>& gm, LocalTensor<float>& ub, int64_t gmOffset,
-                                      int64_t rows, int64_t len, int64_t gmRowStride, int64_t ubRowStride)
+    __aicore__ inline void CopyInTile(GlobalTensor<DTYPE>& gm, LocalTensor<float>& ub, int64_t gmOffset, int64_t rows,
+                                      int64_t len, int64_t gmRowStride, int64_t ubRowStride)
     {
         if constexpr (sizeof(DTYPE) == 2) {
             if (rows > 1 && (len * sizeof(DTYPE)) % B32_BYTES != 0) {
@@ -395,8 +394,7 @@ private:
                     DataCopyPad(staging, gm[gmOffset + r * gmRowStride], cp, pp);
                     stagingInQueue_.EnQue(staging);
                     LocalTensor<DTYPE> stagingReady = stagingInQueue_.template DeQue<DTYPE>();
-                    Cast(ub[r * ubRowStride], stagingReady, RoundMode::CAST_NONE,
-                         static_cast<int32_t>(ubRowStride));
+                    Cast(ub[r * ubRowStride], stagingReady, RoundMode::CAST_NONE, static_cast<int32_t>(ubRowStride));
                     PipeBarrier<PIPE_V>();
                     stagingInQueue_.FreeTensor(stagingReady);
                 }
@@ -459,8 +457,8 @@ private:
     }
 
     // ---- GM fp32 [rows,len] -> UB fp32 ----
-    __aicore__ inline void CopyInTileF(GlobalTensor<float>& gm, LocalTensor<float>& ub, int64_t gmOffset,
-                                       int64_t rows, int64_t len, int64_t gmRowStride, int64_t ubRowStride)
+    __aicore__ inline void CopyInTileF(GlobalTensor<float>& gm, LocalTensor<float>& ub, int64_t gmOffset, int64_t rows,
+                                       int64_t len, int64_t gmRowStride, int64_t ubRowStride)
     {
         SyncVtoM2Wait();
         CopyInTileFRaw(gm, ub, gmOffset, rows, len, gmRowStride, ubRowStride);
@@ -499,8 +497,8 @@ private:
     {
         if (rows > 1 && (len * sizeof(DTYPE)) % B32_BYTES != 0) {
             DataCopyExtParams cp(1, static_cast<uint32_t>(len * sizeof(DTYPE)),
-                                  static_cast<uint32_t>((gmRowStride - len) * sizeof(DTYPE)),
-                                  static_cast<uint32_t>((ubRowStride - len) * sizeof(DTYPE)), 0);
+                                 static_cast<uint32_t>((gmRowStride - len) * sizeof(DTYPE)),
+                                 static_cast<uint32_t>((ubRowStride - len) * sizeof(DTYPE)), 0);
             DataCopyPadExtParams<DTYPE> pp(true, 0, 0, 0);
             for (int64_t r = 0; r < rows; r++) {
                 if constexpr (sizeof(DTYPE) == 2) {
@@ -509,8 +507,7 @@ private:
                     DataCopyPad(staging, gm[gmOffset + r * gmRowStride], cp, pp);
                     stagingInQueue_.EnQue(staging);
                     LocalTensor<DTYPE> stagingReady = stagingInQueue_.template DeQue<DTYPE>();
-                    Cast(ub[ubOffset + r * ubRowStride], stagingReady, RoundMode::CAST_NONE,
-                         static_cast<int32_t>(len));
+                    Cast(ub[ubOffset + r * ubRowStride], stagingReady, RoundMode::CAST_NONE, static_cast<int32_t>(len));
                     PipeBarrier<PIPE_V>();
                     stagingInQueue_.FreeTensor(stagingReady);
                 } else {
@@ -546,8 +543,8 @@ private:
     }
 
     // ---- UB fp32 -> GM(DTYPE, 可为fp16) [rows,len] ----
-    __aicore__ inline void CopyOutTile(GlobalTensor<DTYPE>& gm, LocalTensor<float>& ub, int64_t gmOffset,
-                                       int64_t rows, int64_t len, int64_t gmRowStride, int64_t ubRowStride)
+    __aicore__ inline void CopyOutTile(GlobalTensor<DTYPE>& gm, LocalTensor<float>& ub, int64_t gmOffset, int64_t rows,
+                                       int64_t len, int64_t gmRowStride, int64_t ubRowStride)
     {
         if (rows > 1 && (len * sizeof(DTYPE)) % B32_BYTES != 0) {
             DataCopyExtParams cp(1, static_cast<uint32_t>(len * sizeof(DTYPE)),
@@ -556,8 +553,7 @@ private:
             for (int64_t r = 0; r < rows; r++) {
                 if constexpr (sizeof(DTYPE) == 2) {
                     LocalTensor<DTYPE> staging = stagingOutQueue_.template AllocTensor<DTYPE>();
-                    Cast(staging, ub[r * ubRowStride], RoundMode::CAST_RINT,
-                         static_cast<int32_t>(ubRowStride));
+                    Cast(staging, ub[r * ubRowStride], RoundMode::CAST_RINT, static_cast<int32_t>(ubRowStride));
                     PipeBarrier<PIPE_V>();
                     stagingOutQueue_.EnQue(staging);
                     LocalTensor<DTYPE> stagingReady = stagingOutQueue_.template DeQue<DTYPE>();
@@ -598,8 +594,8 @@ private:
     {
         if (rows > 1 && (len * FP32_BYTES) % B32_BYTES != 0) {
             DataCopyExtParams cp(1, static_cast<uint32_t>(len * FP32_BYTES),
-                                  static_cast<uint32_t>((ubRowStride - len) * FP32_BYTES),
-                                  static_cast<uint32_t>((gmRowStride - len) * FP32_BYTES), 0);
+                                 static_cast<uint32_t>((ubRowStride - len) * FP32_BYTES),
+                                 static_cast<uint32_t>((gmRowStride - len) * FP32_BYTES), 0);
             for (int64_t r = 0; r < rows; r++) {
                 DataCopyPad(gm[gmOffset + r * gmRowStride], ub[r * ubRowStride], cp);
             }
@@ -612,8 +608,8 @@ private:
     }
 
     // ---- UB fp32 -> GM fp32 [rows,len] ----
-    __aicore__ inline void CopyOutTileF(GlobalTensor<float>& gm, LocalTensor<float>& ub, int64_t gmOffset,
-                                        int64_t rows, int64_t len, int64_t gmRowStride, int64_t ubRowStride)
+    __aicore__ inline void CopyOutTileF(GlobalTensor<float>& gm, LocalTensor<float>& ub, int64_t gmOffset, int64_t rows,
+                                        int64_t len, int64_t gmRowStride, int64_t ubRowStride)
     {
         SyncVtoM3();
         CopyOutTileFRaw(gm, ub, gmOffset, rows, len, gmRowStride, ubRowStride);
@@ -628,8 +624,8 @@ private:
         SyncVtoM3();
         if (rows > 1 && (len * FP32_BYTES) % B32_BYTES != 0) {
             DataCopyExtParams cp(1, static_cast<uint32_t>(len * FP32_BYTES),
-                                  static_cast<uint32_t>((ubRowStride - len) * FP32_BYTES),
-                                  static_cast<uint32_t>((gmRowStride - len) * FP32_BYTES), 0);
+                                 static_cast<uint32_t>((ubRowStride - len) * FP32_BYTES),
+                                 static_cast<uint32_t>((gmRowStride - len) * FP32_BYTES), 0);
             for (int64_t r = 0; r < rows; r++) {
                 DataCopyPad(gm[gmOffset + r * gmRowStride], ub[ubOffset + r * ubRowStride], cp);
             }
@@ -659,8 +655,7 @@ private:
     }
 
     // 行归约: src[rows, colAlign] -> dst[rows]
-    __aicore__ inline void ReduceRows(LocalTensor<float>& dst, LocalTensor<float>& src, int64_t rows,
-                                      int64_t colAlign)
+    __aicore__ inline void ReduceRows(LocalTensor<float>& dst, LocalTensor<float>& src, int64_t rows, int64_t colAlign)
     {
         PipeBarrier<PIPE_V>();
         if (colAlign <= B32_REPEAT_ELEMS) {
@@ -674,8 +669,7 @@ private:
             }
             if (rem != 0) {
                 WholeReduceSum(dst[loops * MAX_REDUCE_REPEAT], src[loops * MAX_REDUCE_REPEAT * colAlign],
-                               static_cast<int32_t>(colAlign), static_cast<int32_t>(rem), 1, 1,
-                               colBlkStride);
+                               static_cast<int32_t>(colAlign), static_cast<int32_t>(rem), 1, 1, colBlkStride);
             }
         } else {
             DataCopyParams copyParams;
@@ -695,13 +689,13 @@ private:
             int64_t colLoops = colAlign / B32_REPEAT_ELEMS;
             int64_t remCol = colAlign - colLoops * B32_REPEAT_ELEMS;
             for (int64_t i = 1; i < colLoops; i++) {
-                Add(ubReduceTmp_, ubReduceTmp_, src[i * B32_REPEAT_ELEMS], B32_REPEAT_ELEMS,
-                    static_cast<int32_t>(rows), addParams);
+                Add(ubReduceTmp_, ubReduceTmp_, src[i * B32_REPEAT_ELEMS], B32_REPEAT_ELEMS, static_cast<int32_t>(rows),
+                    addParams);
                 PipeBarrier<PIPE_V>();
             }
             if (remCol != 0) {
-                Add(ubReduceTmp_, ubReduceTmp_, src[colLoops * B32_REPEAT_ELEMS], remCol,
-                    static_cast<int32_t>(rows), addParams);
+                Add(ubReduceTmp_, ubReduceTmp_, src[colLoops * B32_REPEAT_ELEMS], remCol, static_cast<int32_t>(rows),
+                    addParams);
                 PipeBarrier<PIPE_V>();
             }
             WholeReduceSum(dst, ubReduceTmp_, B32_REPEAT_ELEMS, static_cast<int32_t>(rows), 1, 1,
@@ -723,18 +717,6 @@ private:
 
     template <typename MMT>
     __aicore__ inline void ApplyMMTail(MMT& mm, TCubeTiling& param, MMTail& t)
-    {
-        if (t.nIdx == t.nLoop - 1 && t.mIdx == t.mLoop - 1) {
-            mm.SetTail(t.tailM, t.tailN);
-        } else if (t.nIdx == t.nLoop - 1) {
-            mm.SetTail(param.singleCoreM, t.tailN);
-        } else if (t.mIdx == t.mLoop - 1) {
-            mm.SetTail(t.tailM, param.singleCoreN);
-        }
-    }
-
-    __aicore__ inline void ApplyMMTailTransA(matmul::Matmul<MMAtypeTrans, MMAtype, MMAtype, MMBiasType>& mm,
-                                             TCubeTiling& param, MMTail& t)
     {
         if (t.nIdx == t.nLoop - 1 && t.mIdx == t.mLoop - 1) {
             mm.SetTail(t.tailM, t.tailN);
@@ -781,7 +763,7 @@ private:
     // 权重padded副本：[rows,3H] -> [rowsPad,3HPad]，分槽分块拷入（支持任意H），
     // 槽尾与尾行pad区清零（matmul的N/K维pad区恒0无贡献）
     __aicore__ inline void CastWeightPadded(GlobalTensor<DTYPE>& src, GlobalTensor<float>& dst, int64_t dstRows,
-                                             int64_t padRows)
+                                            int64_t padRows)
     {
         int64_t hTail = hPad_ - H_;
         int64_t blockNum = GetBlockNum();
@@ -887,8 +869,8 @@ private:
     __aicore__ inline void WriteBackOutputs()
     {
         if (needWsCopy_) {
-            WriteBackRows(dwInputGm_, dwInputFp32Gm_, I_, I_);       // C按M=I分配，全行有效
-            WriteBackRows(dwHiddenGm_, dwHiddenFp32Gm_, hPad_, H_);  // C按M=HPad分配，尾行垃圾
+            WriteBackRows(dwInputGm_, dwInputFp32Gm_, I_, I_);      // C按M=I分配，全行有效
+            WriteBackRows(dwHiddenGm_, dwHiddenFp32Gm_, hPad_, H_); // C按M=HPad分配，尾行垃圾
         }
         if constexpr (sizeof(DTYPE) == 2) {
             int64_t total = tb_ * I_;
@@ -928,10 +910,10 @@ private:
         }
     }
 
-    // db内联：partial表[2*blockDim,3H]按核分片清零（无行核的partial恒0）
+    // db内联：两张partial表各自按核分片清零（无行核的partial恒0）
     __aicore__ inline void ZeroDbPartials()
     {
-        int64_t total = 2 * static_cast<int64_t>(GetBlockNum()) * threeH_;
+        int64_t total = static_cast<int64_t>(GetBlockNum()) * threeH_;
         int64_t blockNum = GetBlockNum();
         for (int64_t start = static_cast<int64_t>(GetBlockIdx()) * ubLength_; start < total;
              start += blockNum * ubLength_) {
@@ -940,12 +922,13 @@ private:
             Duplicate(ubTmp2_, 0.0f, static_cast<int32_t>(cntAligned));
             PipeBarrier<PIPE_V>();
             CopyOutTileF(dbPartialGiGm_, ubTmp2_, start, 1, cnt, cnt, cntAligned);
+            CopyOutTileF(dbPartialGhGm_, ubTmp2_, start, 1, cnt, cnt, cntAligned);
         }
     }
 
     // db内联：src块[rows,len]逐行列入累加器（列和；V内按序执行，无冒险）
-    __aicore__ inline void DbAccumulate(LocalTensor<float>& acc, LocalTensor<float>& src, int64_t accOff,
-                                        int64_t rows, int64_t len)
+    __aicore__ inline void DbAccumulate(LocalTensor<float>& acc, LocalTensor<float>& src, int64_t accOff, int64_t rows,
+                                        int64_t len)
     {
         for (int64_t r = 0; r < rows; r++) {
             Add(acc[accOff], acc[accOff], src[r * len], static_cast<int32_t>(len));
@@ -1020,10 +1003,10 @@ private:
             Duplicate(ubTmp2_, 0.0f, static_cast<int32_t>(cnt * tailAligned));
             PipeBarrier<PIPE_V>();
             for (int64_t slot = 0; slot < GATE_NUM; slot++) {
-                CopyOutTileF(dGiGm_, ubTmp2_, (rowStart + r0) * threeHPad_ + slot * hPad_ + H_, cnt, hTail,
-                             threeHPad_, tailAligned);
-                CopyOutTileF(dGhGm_, ubTmp2_, (rowStart + r0) * threeHPad_ + slot * hPad_ + H_, cnt, hTail,
-                             threeHPad_, tailAligned);
+                CopyOutTileF(dGiGm_, ubTmp2_, (rowStart + r0) * threeHPad_ + slot * hPad_ + H_, cnt, hTail, threeHPad_,
+                             tailAligned);
+                CopyOutTileF(dGhGm_, ubTmp2_, (rowStart + r0) * threeHPad_ + slot * hPad_ + H_, cnt, hTail, threeHPad_,
+                             tailAligned);
             }
             CopyOutTileF(hPrevGm_, ubTmp2_, (rowStart + r0) * hPad_ + H_, cnt, hTail, hPad_, tailAligned);
         }
@@ -1153,7 +1136,7 @@ private:
 
         int64_t tbhOff = t * B_ * H_ + bStart * H_ + hOff;
         int64_t giRowOff = (t * B_ + bStart) * threeHPad_ + hOff; // dGi/dGh行距3HPad
-        int64_t giSlotStride = hPad_;                              // 槽位偏移HPad
+        int64_t giSlotStride = hPad_;                             // 槽位偏移HPad
         int64_t bhOff = bStart * H_ + hOff;
         // dhFromH折叠：t<T-1时装载上一步的dhFromH并与dhPrevWs相加，
         // 省去每步一段独立的GM读写与同步
@@ -1364,7 +1347,7 @@ private:
         }
         dwInputMM.SetTensorA(xFp32Gm_[dwInputOff_.aOffset], true);
         dwInputMM.SetTensorB(dGiGm_[dwInputOff_.bOffset], false);
-        ApplyMMTailTransA(dwInputMM, dwInputMMTiling_, dwInputTail_);
+        ApplyMMTail(dwInputMM, dwInputMMTiling_, dwInputTail_);
         dwInputMM.IterateAll(dwInputFp32Gm_[dwInputOff_.cOffset], false);
     }
 
@@ -1376,7 +1359,7 @@ private:
         }
         dwHiddenMM.SetTensorA(hPrevGm_[dwHiddenOff_.aOffset], true);
         dwHiddenMM.SetTensorB(dGhGm_[dwHiddenOff_.bOffset], false);
-        ApplyMMTailTransA(dwHiddenMM, dwHiddenMMTiling_, dwHiddenTail_);
+        ApplyMMTail(dwHiddenMM, dwHiddenMMTiling_, dwHiddenTail_);
         dwHiddenMM.IterateAll(dwHiddenFp32Gm_[dwHiddenOff_.cOffset], false);
     }
 

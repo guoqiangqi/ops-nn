@@ -37,7 +37,7 @@ constexpr int64_t FP32_BYTES = 4;
 constexpr int64_t FP32_ALIGN = 8; // fp32向量32B块对齐元素数
 /* 向量阶段fp32 UB缓冲个数（VF操作数9 + VF结果6），合计15 */
 constexpr int64_t NUM_VEC_BUFFERS = 15;
-constexpr int64_t UB_RESERVE_BYTES = 16384;  // TPipe元数据与matmul预留UB
+constexpr int64_t UB_RESERVE_BYTES = 16384; // TPipe元数据与matmul预留UB
 /* 辅助缓冲字节：rowAcc(512*4)+rowSum(512*4)+rowAccHalf(512*2)+reduceTmp(64*64*4) */
 constexpr int64_t AUX_BUF_BYTES = 21504;
 constexpr int64_t MAX_UB_LENGTH = 2048;      // 单缓冲元素上限
@@ -77,9 +77,8 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus GetMatmulTilings(gert::TilingContext* context, DynamicAUGRUGradTilingData* tiling,
-                                        int64_t tSize, int64_t bSize, int64_t hSize, int64_t iSize,
-                                        int64_t aicCoreNum)
+static ge::graphStatus GetMatmulTilings(gert::TilingContext* context, DynamicAUGRUGradTilingData* tiling, int64_t tSize,
+                                        int64_t bSize, int64_t hSize, int64_t iSize, int64_t aicCoreNum)
 {
     // cube路径统一fp32（fp16在kernel边界做Cast），matmul tiling恒按DT_FLOAT，
     // 使用padded维：K=3*HPad、dw_hidden的A列距=HPad、C行距=3*HPad
@@ -97,8 +96,7 @@ static ge::graphStatus GetMatmulTilings(gert::TilingContext* context, DynamicAUG
         OP_CHECK_IF(mm.SetDim(aicCoreNum) == -1, OP_LOGE(context, "matmul SetDim fail."), return ge::GRAPH_FAILED);
         OP_CHECK_IF(mm.SetOrgShape(m, n, k) == -1, OP_LOGE(context, "matmul SetOrgShape fail."),
                     return ge::GRAPH_FAILED);
-        OP_CHECK_IF(mm.SetShape(m, n, k) == -1, OP_LOGE(context, "matmul SetShape fail."),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(mm.SetShape(m, n, k) == -1, OP_LOGE(context, "matmul SetShape fail."), return ge::GRAPH_FAILED);
         OP_CHECK_IF(mm.SetBufferSpace(MM_L1_SIZE, DEFAULT_BUFFER_SPACE, DEFAULT_BUFFER_SPACE) == -1,
                     OP_LOGE(context, "matmul SetBufferSpace fail."), return ge::GRAPH_FAILED);
         return ge::GRAPH_SUCCESS;
@@ -113,13 +111,13 @@ static ge::graphStatus GetMatmulTilings(gert::TilingContext* context, DynamicAUG
                     OP_LOGE(context, "dgateMM SetBType fail."), return ge::GRAPH_FAILED);
         OP_CHECK_IF(mm.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType) == -1,
                     OP_LOGE(context, "dgateMM SetCType fail."), return ge::GRAPH_FAILED);
-        OP_CHECK_IF(setCommon(mm, bSize, hPad, threeH) != ge::GRAPH_SUCCESS, OP_LOGE(context, "dgateMM common tiling fail."),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(setCommon(mm, bSize, hPad, threeH) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context, "dgateMM common tiling fail."), return ge::GRAPH_FAILED);
         OP_CHECK_IF(mm.GetTiling(tiling->dgateMMParam) == -1, OP_LOGE(context, "dgateMM GetTiling fail."),
                     return ge::GRAPH_FAILED);
     }
-    // MM2: dw_input = x^T @ dgate_x, M=I, N=3HPad, K=tbPad（A转置；K按16对齐
-    // 规避mmlib选baseK>K的装载异常，pad行恒0无贡献）
+    // MM2: dw_input = x^T @ dgate_x, M=I, N=3HPad, K=tb（A转置。mmlib可能选
+    // baseK>K，dGi按tbPad=Ceil(tb,16)行分配且pad行清零，规避越界读）
     {
         matmul_tiling::MultiCoreMatmulTiling mm;
         OP_CHECK_IF(mm.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType, true) == -1,
@@ -183,24 +181,24 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
     const gert::Shape& hShape = hShapePtr->GetStorageShape();
     const gert::Shape& wHiddenShape = wHiddenShapePtr->GetStorageShape();
 
-    OP_CHECK_IF(xShape.GetDimNum() != 3, OP_LOGE(context, "The dim num of x should be 3, but %zu was obtained.",
-                                                 xShape.GetDimNum()),
+    OP_CHECK_IF(xShape.GetDimNum() != 3,
+                OP_LOGE(context, "The dim num of x should be 3, but %zu was obtained.", xShape.GetDimNum()),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(hShape.GetDimNum() != 3, OP_LOGE(context, "The dim num of h should be 3, but %zu was obtained.",
-                                                 hShape.GetDimNum()),
+    OP_CHECK_IF(hShape.GetDimNum() != 3,
+                OP_LOGE(context, "The dim num of h should be 3, but %zu was obtained.", hShape.GetDimNum()),
                 return ge::GRAPH_FAILED);
     int64_t tSize = xShape.GetDim(0);
     int64_t bSize = xShape.GetDim(1);
     int64_t iSize = xShape.GetDim(2);
     int64_t hSize = hShape.GetDim(2);
     OP_CHECK_IF(tSize <= 0 || bSize <= 0 || iSize <= 0 || hSize <= 0,
-                OP_LOGE(context, "T/B/I/H should be positive, but T=%lld, B=%lld, I=%lld, H=%lld were obtained.",
-                        tSize, bSize, iSize, hSize),
+                OP_LOGE(context, "T/B/I/H should be positive, but T=%lld, B=%lld, I=%lld, H=%lld were obtained.", tSize,
+                        bSize, iSize, hSize),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(wHiddenShape.GetDimNum() != 2 || wHiddenShape.GetDim(0) != hSize ||
-                    wHiddenShape.GetDim(1) != GATE_NUM * hSize,
-                OP_LOGE(context, "The shape of weight_hidden should be [%lld, %lld].", hSize, GATE_NUM * hSize),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        wHiddenShape.GetDimNum() != 2 || wHiddenShape.GetDim(0) != hSize || wHiddenShape.GetDim(1) != GATE_NUM * hSize,
+        OP_LOGE(context, "The shape of weight_hidden should be [%lld, %lld].", hSize, GATE_NUM * hSize),
+        return ge::GRAPH_FAILED);
 
     auto inputDesc = context->GetInputDesc(IDX_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
@@ -215,7 +213,8 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
         auto desc = context->GetInputDesc(idx);
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
         OP_CHECK_IF(desc->GetDataType() != dataType,
-                    OP_LOGE(context, "The dtype of input(%lld) should be the same as x.", idx), return ge::GRAPH_FAILED);
+                    OP_LOGE(context, "The dtype of input(%lld) should be the same as x.", idx),
+                    return ge::GRAPH_FAILED);
     }
 
     auto attrs = context->GetAttrs();
@@ -260,9 +259,9 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
     auto seqLenShapePtr = context->GetOptionalInputShape(IDX_SEQ_LEN);
     auto seqLenDescPtr = context->GetOptionalInputDesc(IDX_SEQ_LEN);
     if (seqLenShapePtr != nullptr && seqLenDescPtr != nullptr && seqLenShapePtr->GetStorageShape().GetDimNum() != 0) {
-        OP_CHECK_IF(seqLenShapePtr->GetStorageShape().GetDimNum() != 1 ||
-                        seqLenShapePtr->GetStorageShape().GetDim(0) != bSize,
-                    OP_LOGE(context, "The shape of seq_length should be [%lld].", bSize), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            seqLenShapePtr->GetStorageShape().GetDimNum() != 1 || seqLenShapePtr->GetStorageShape().GetDim(0) != bSize,
+            OP_LOGE(context, "The shape of seq_length should be [%lld].", bSize), return ge::GRAPH_FAILED);
         OP_CHECK_IF(seqLenDescPtr->GetDataType() != ge::DT_INT32,
                     OP_LOGE(context, "The dtype of seq_length should be int32."), return ge::GRAPH_FAILED);
         isSeqLength = 1;
@@ -312,8 +311,7 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
     tiling->ubLength = ubLength;
     // 单tile流水：fp32且每核batch行数装满单bTile、H装满单hTile时启用
     // （多tile循环与预取缓冲生命周期冲突，保持同步路径）
-    tiling->enablePipeline = (dataType == ge::DT_FLOAT) && (bTile >= CeilDiv(bSize, aicCoreNum)) &&
-                             (hTile >= hSize);
+    tiling->enablePipeline = (dataType == ge::DT_FLOAT) && (bTile >= CeilDiv(bSize, aicCoreNum)) && (hTile >= hSize);
     // db归约内联：UB余量（扣15个向量缓冲、dw_att行累加、辅助缓冲与fp16暂存队列）
     // 装得下两个[3HPad]fp32累加器时启用；大H放不下则退回收尾全量重读路径
     int64_t dbInlineBytes = 2 * GATE_NUM * hPad * FP32_BYTES;
@@ -334,7 +332,6 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
     nReduceCnt = CeilDiv(blockNum, perCore);
     tiling->nReduceCnt = nReduceCnt;
     tiling->singleCoreReduceN = perCore * baseReduceN;
-    tiling->singleCoreReduceNTail = threeH - (nReduceCnt - 1) * tiling->singleCoreReduceN;
 
     // workspace(fp32, padded布局，与kernel侧Init的分区严格一致)：dGh/dGi[tbPad,3HPad]
     // hPrev[tbPad,HPad] dhPrevWs[B,HPad] dhFromH[B,H]

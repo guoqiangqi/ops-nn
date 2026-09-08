@@ -58,7 +58,9 @@ struct AugruTilingResult {
 
 static void RunTilingCase(int64_t t, int64_t b, int64_t iSize, int64_t hSize, ge::DataType dtype, bool withSeqLen,
                           const std::string& gateOrder, ge::graphStatus expectRet, AugruTilingResult* result = nullptr,
-                          bool resetAfter = true)
+                          bool resetAfter = true, const std::string& direction = "UNIDIRECTIONAL",
+                          int64_t cellDepth = 1, int64_t numProj = 0, bool timeMajor = true,
+                          ge::DataType seqDtype = ge::DT_INT32, int64_t seqLenDim = -1)
 {
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
@@ -89,7 +91,7 @@ static void RunTilingCase(int64_t t, int64_t b, int64_t iSize, int64_t hSize, ge
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
+                                                                                           intrinsics);
     ASSERT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     gert::StorageShape xShape = {{t, b, iSize}, {t, b, iSize}};
@@ -98,7 +100,7 @@ static void RunTilingCase(int64_t t, int64_t b, int64_t iSize, int64_t hSize, ge
     gert::StorageShape attShape = {{t, b, hSize}, {t, b, hSize}};
     gert::StorageShape bhShape = {{b, hSize}, {b, hSize}};
     gert::StorageShape hShape = {{t, b, hSize}, {t, b, hSize}};
-    gert::StorageShape seqLenShape = {{b}, {b}};
+    gert::StorageShape seqLenShape = {{seqLenDim < 0 ? b : seqLenDim}, {seqLenDim < 0 ? b : seqLenDim}};
     gert::StorageShape dwInputShape = {{iSize, 3 * hSize}, {iSize, 3 * hSize}};
     gert::StorageShape dwHiddenShape = {{hSize, 3 * hSize}, {hSize, 3 * hSize}};
     gert::StorageShape dbShape = {{3 * hSize}, {3 * hSize}};
@@ -112,9 +114,8 @@ static void RunTilingCase(int64_t t, int64_t b, int64_t iSize, int64_t hSize, ge
 
     // 16输入：x/wi/wh/att/y/init_h/h/dy/dh/update/update_att/reset/new/hidden_new/seq_length(可选)/mask(可选占位)
     // 可选输入缺省时：InputShapes仅传前14项且跳过其NodeInputTd（对0实例索引会越界）
-    std::vector<void*> inputShapeRefs = {&xShape, &wInputShape, &wHiddenShape, &attShape, &hShape,
-                                         &bhShape, &hShape,      &hShape,      &bhShape, &hShape,
-                                         &hShape, &hShape,      &hShape,      &hShape};
+    std::vector<void*> inputShapeRefs = {&xShape, &wInputShape, &wHiddenShape, &attShape, &hShape, &bhShape, &hShape,
+                                         &hShape, &bhShape,     &hShape,       &hShape,   &hShape, &hShape,  &hShape};
     if (withSeqLen) {
         inputShapeRefs.push_back(&seqLenShape);
     }
@@ -123,8 +124,8 @@ static void RunTilingCase(int64_t t, int64_t b, int64_t iSize, int64_t hSize, ge
                       .NodeIoNum(16, 7)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, withSeqLen ? 1 : 0, 0})
                       .InputShapes(inputShapeRefs)
-                      .OutputShapes({&dwInputShape, &dwHiddenShape, &dbShape, &dbShape, &dxShape, &bhShape,
-                                     &dwAttShape})
+                      .OutputShapes(
+                          {&dwInputShape, &dwHiddenShape, &dbShape, &dbShape, &dxShape, &bhShape, &dwAttShape})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                       .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -142,7 +143,7 @@ static void RunTilingCase(int64_t t, int64_t b, int64_t iSize, int64_t hSize, ge
                       .NodeInputTd(12, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(13, dtype, ge::FORMAT_ND, ge::FORMAT_ND);
     if (withSeqLen) {
-        chain.NodeInputTd(14, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND);
+        chain.NodeInputTd(14, seqDtype, ge::FORMAT_ND, ge::FORMAT_ND);
     }
     auto holder = chain.NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -151,12 +152,12 @@ static void RunTilingCase(int64_t t, int64_t b, int64_t iSize, int64_t hSize, ge
                       .NodeOutputTd(4, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(5, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(6, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"direction", Ops::NN::AnyValue::CreateFrom<std::string>("UNIDIRECTIONAL")},
-                                  {"cell_depth", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                      .NodeAttrs({{"direction", Ops::NN::AnyValue::CreateFrom<std::string>(direction)},
+                                  {"cell_depth", Ops::NN::AnyValue::CreateFrom<int64_t>(cellDepth)},
                                   {"keep_prob", Ops::NN::AnyValue::CreateFrom<float>(-1.0f)},
                                   {"cell_clip", Ops::NN::AnyValue::CreateFrom<float>(-1.0f)},
-                                  {"num_proj", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-                                  {"time_major", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"num_proj", Ops::NN::AnyValue::CreateFrom<int64_t>(numProj)},
+                                  {"time_major", Ops::NN::AnyValue::CreateFrom<bool>(timeMajor)},
                                   {"gate_order", Ops::NN::AnyValue::CreateFrom<std::string>(gateOrder)},
                                   {"reset_after", Ops::NN::AnyValue::CreateFrom<bool>(resetAfter)}})
                       .TilingData(param.get())
@@ -169,8 +170,7 @@ static void RunTilingCase(int64_t t, int64_t b, int64_t iSize, int64_t hSize, ge
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                 intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     ASSERT_EQ(tilingFunc(tilingContext), expectRet);
     if (expectRet != ge::GRAPH_SUCCESS || result == nullptr) {
@@ -178,7 +178,8 @@ static void RunTilingCase(int64_t t, int64_t b, int64_t iSize, int64_t hSize, ge
     }
     result->blockDim = tilingContext->GetBlockDim();
     result->workspaceSize = *(tilingContext->GetWorkspaceSizes(1));
-    auto* tilingData = reinterpret_cast<const DynamicAUGRUGradTilingData*>(tilingContext->GetRawTilingData()->GetData());
+    auto* tilingData = reinterpret_cast<const DynamicAUGRUGradTilingData*>(
+        tilingContext->GetRawTilingData()->GetData());
     result->tilingData = *tilingData;
 }
 
@@ -266,4 +267,59 @@ TEST_F(DynamicAUGRUGradTilingTest, tiling_large_hidden_split)
     EXPECT_LE(ret.tilingData.hTile, ret.tilingData.ubLength);
     EXPECT_EQ(ret.tilingData.hTile % 8, 0);
     EXPECT_GE(ret.tilingData.hTile, 8);
+}
+
+// 属性拒绝：direction非UNIDIRECTIONAL / cell_depth=2 / num_proj=1 / time_major=false
+TEST_F(DynamicAUGRUGradTilingTest, tiling_bad_direction_failed)
+{
+    RunTilingCase(4, 4, 16, 32, ge::DT_FLOAT, true, "zrh", ge::GRAPH_FAILED, nullptr, true, "BIDIRECTIONAL");
+}
+
+TEST_F(DynamicAUGRUGradTilingTest, tiling_bad_cell_depth_failed)
+{
+    RunTilingCase(4, 4, 16, 32, ge::DT_FLOAT, true, "zrh", ge::GRAPH_FAILED, nullptr, true, "UNIDIRECTIONAL", 2);
+}
+
+TEST_F(DynamicAUGRUGradTilingTest, tiling_bad_num_proj_failed)
+{
+    RunTilingCase(4, 4, 16, 32, ge::DT_FLOAT, true, "zrh", ge::GRAPH_FAILED, nullptr, true, "UNIDIRECTIONAL", 1, 64);
+}
+
+TEST_F(DynamicAUGRUGradTilingTest, tiling_bad_time_major_failed)
+{
+    RunTilingCase(4, 4, 16, 32, ge::DT_FLOAT, true, "zrh", ge::GRAPH_FAILED, nullptr, true, "UNIDIRECTIONAL", 1, 0,
+                  false);
+}
+
+// seq_length违例：dtype非INT32 / 长度非[B]
+TEST_F(DynamicAUGRUGradTilingTest, tiling_bad_seq_len_dtype_failed)
+{
+    RunTilingCase(4, 4, 16, 32, ge::DT_FLOAT, true, "zrh", ge::GRAPH_FAILED, nullptr, true, "UNIDIRECTIONAL", 1, 0,
+                  true, ge::DT_FLOAT);
+}
+
+TEST_F(DynamicAUGRUGradTilingTest, tiling_bad_seq_len_shape_failed)
+{
+    RunTilingCase(4, 4, 16, 32, ge::DT_FLOAT, true, "zrh", ge::GRAPH_FAILED, nullptr, true, "UNIDIRECTIONAL", 1, 0,
+                  true, ge::DT_INT32, 5);
+}
+
+// db内联开关边界：小H（UB装得下累加器）开启，大H关闭
+TEST_F(DynamicAUGRUGradTilingTest, tiling_db_inline_boundary)
+{
+    AugruTilingResult ret;
+    RunTilingCase(4, 4, 16, 1024, ge::DT_FLOAT, true, "zrh", ge::GRAPH_SUCCESS, &ret);
+    EXPECT_EQ(ret.tilingData.enableDbInline, 1);
+    RunTilingCase(4, 4, 16, 6144, ge::DT_FLOAT, true, "zrh", ge::GRAPH_SUCCESS, &ret);
+    EXPECT_EQ(ret.tilingData.enableDbInline, 0);
+}
+
+// 单tile流水开关：fp32且单tile时开启，fp16恒关闭
+TEST_F(DynamicAUGRUGradTilingTest, tiling_pipeline_switch)
+{
+    AugruTilingResult ret;
+    RunTilingCase(8, 4, 16, 32, ge::DT_FLOAT, true, "zrh", ge::GRAPH_SUCCESS, &ret);
+    EXPECT_EQ(ret.tilingData.enablePipeline, 1);
+    RunTilingCase(8, 4, 16, 32, ge::DT_FLOAT16, true, "zrh", ge::GRAPH_SUCCESS, &ret);
+    EXPECT_EQ(ret.tilingData.enablePipeline, 0);
 }

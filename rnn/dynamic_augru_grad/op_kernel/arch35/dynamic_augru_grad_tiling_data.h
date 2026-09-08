@@ -36,10 +36,10 @@ struct DynamicAUGRUGradTilingData {
     /* dx = dgate_x @ w_input^T：M=TB, N=I, K=3H（B转置） */
     TCubeTiling dxMMParam;
 
-    int64_t timeStep = 0;   // T
-    int64_t batchSize = 0;  // B
-    int64_t hiddenSize = 0; // H
-    int64_t inputSize = 0;  // I
+    int64_t timeStep = 0;    // T
+    int64_t batchSize = 0;   // B
+    int64_t hiddenSize = 0;  // H
+    int64_t inputSize = 0;   // I
     int64_t isSeqLength = 0; // 1表示传入seq_length，kernel内在线生成掩码
     int64_t gateOrder = 0;   // 0=zrh 1=rzh
 
@@ -59,7 +59,6 @@ struct DynamicAUGRUGradTilingData {
     /* db_input/db_hidden按列归约的切分 */
     int64_t nReduceCnt = 0;
     int64_t singleCoreReduceN = 0;
-    int64_t singleCoreReduceNTail = 0;
 };
 
 #endif // __DYNAMIC_AUGRU_GRAD_TILING_DATA_H__
