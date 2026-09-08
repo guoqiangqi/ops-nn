@@ -26,6 +26,8 @@ namespace {
 
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::PERBLOCK_BASIC_API_ASW;
+// Match the experimental all-core region pause in kernel_qbmm_pertile.h.
+constexpr uint64_t MN_REGION_THROTTLE_TARGET_SIZE = 16384;
 } // namespace
 
 namespace optiling {
@@ -166,6 +168,13 @@ ge::graphStatus AdaptiveSlidingWindowPerblockBasicAPITiling::DoLibApiTiling()
     tilingData_.matmulTiling.isBias = inputParams_.hasBias ? 1UL : 0UL;
     tilingData_.matmulTiling.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
     CalculateNBufferNum4Perblock();
+    if (context_ != nullptr && inputParams_.batchC == 1UL &&
+        inputParams_.mSize == MN_REGION_THROTTLE_TARGET_SIZE &&
+        inputParams_.nSize == MN_REGION_THROTTLE_TARGET_SIZE &&
+        inputParams_.kSize == MN_REGION_THROTTLE_TARGET_SIZE) {
+        // Region pauses use SyncAll<false>; batch scheduling avoids cross-stream resource deadlocks.
+        context_->SetScheduleMode(1);
+    }
     return ge::GRAPH_SUCCESS;
 }
 
