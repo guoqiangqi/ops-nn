@@ -373,3 +373,65 @@ am = [13, 8, 2, 3, 4, 10, 1, 1, 12, 7, 1, 2, 3, 9, 0, 0]
 | 广谱 case（st_guide CSV：C=40/pad/stride2/fp32/N=64/SAME） | ☐（fp32 直读分支与 MERGE 分支为本轮新代码，真机未验证；失败先查它们） |
 | 探针 101/102/103/105/107 清理 | ☐（广谱跑完统一清） |
 | review 文档终稿 | ☐ |
+
+## 13. 第十二轮（2026-09-08）——广谱 ST 结果：fp16 grads gather 的 64-lane 上限（C−64 定律）
+
+### 13.1 广谱 ST 结果总览（v2_extra 16 条 + v1）
+
+- **PASS（14/16）**：24(N=40)/25(N=41 尾核)/26(C=64)/29(kv=128)/30(kv=1331)/31(fp32 大窗)/32(非对称 k+s 多输出)/33(s=k−1)/35(back-pad only)/36(fp32 C=12)/37(bf16)/38(SAME s=2)/39(N=64)——大 kernel 的多核/尾核/非对齐 C/重 pad/back-pad/大窗口/bf16/SAME 全链路 ✓
+- **FAIL（2/16）**：
+  - case 27（C=100，k=(6,6,4)）：36 diff
+  - case 28（C=128，k=(5,5,6)）：64 diff
+- ⚠️ case 35 的 compare log **缺 Precision 行**（其余用例均有）——需确认是 pass 还是比较环节异常
+- ⚠️ **case 25/26 的 compare 段实际比较的是 `dyn_op_max_pool3d_grad_24`**（框架 kernel 名缓存/冲突）——_25（N=41 尾核）与 _26（C=64 边界）**从未被真正比较过**，"26 卡边界 0 diff"不能作为 C−64 定律的边界证据，需重跑核实
+
+### 13.2 根因定律：diff 数 = max(0, C − 64)，缺失通道恰为 channel ≥ 64
+
+对 27/28 的 diff RealIndex 逐个做 `c = idx mod C, am = idx div C` 反解：
+
+| 用例 | C | diff 数 | 缺失通道集合 |
+|---|---|---|---|
+| 27 | 100 | 36 | **恰好 64~99** |
+| 28 | 128 | 64 | **恰好 64~127**（一个不多、一个不少） |
+| 26 | 64 | 0 | —（正好卡在边界） |
+
+且 27/28 的所有 diff 均为 `Expected=100 / Actual=0`——**零 extra**。三个特征合起来的唯一自洽解释：
+
+1. **前向 argmax 正确**（若有错会出现写错位置的 extra，实测零 extra；结构性原因：前向 c0 循环 P0-23 起已按 64 float lane 分块，C>64 天然正确）
+2. **argmax gather（u32 偏移）、rebase、DataCopyScatter（u32/maskF32）对全部 lane 正常**
+3. **反向单批 `mk = C` lanes 超出 b32 域 64-lane 物理上限**：grad 读是连续 `DataCopy(128 halves) + UnPack(u32←u16) + Cast`（P0-16 链，**不是 u16 gather**——u16 gather 链 P0-13 已删）；`UnPack` 只能把 256B 寄存器**低 64 个 half** 展宽成 64 个 b32 lane，且 `UpdateMask<int32_t>(>64)`/gather/scatter 都只有 64 条物理 lane → channel ≥64 的 grads "无声消失"（与"零 extra、纯缺失、缺失恰为 [64,C)"的指纹完全吻合）
+
+铁证 = **前向/反向不对称**：同一套 64-lane 原语，前向分块（对）、反向不分块（丢 c≥64）。与 §12.4 坑账 #3（`UpdateMask<half>` 仅激活半寄存器）同族：**dav_3510 上 b32 域单批有效 lane 上限为 64（一个 256B 寄存器）**。
+
+坑账 #8：**b32 域单批 per-lane 操作（UnPack 展宽/掩码/gather/scatter）有效 lane ≤ 64；C>64 的通道维必须分块**（fp16 与 fp32 同构受限——fp32 连续 `DataCopy` 一次也只装 64 个 float，**fp32 C>64 同样需要分块**，现有 fp32 用例最大 C=16 故未暴露）。
+
+### 13.3 修复：fp16/bf16 路径按 64 lane 分块（concW==1，overlap-only）
+
+```cpp
+// BackwardCompute 内层（concW==1 时 seg 恒 0）:  557a6732f 已实现
+constexpr int32_t BATCH_LANE_CAP = 64;   // b32 域单批 lane 上限（实测+构造性）
+for (int32_t cBase = 0; cBase < cCnt; cBase += cCap) {   // cCap = 64/concW
+    cChunk = min(cCnt - cBase, cCap);
+    mk = conc * cChunk;                                    // ≤ 64 ✓
+    __VEC_SCOPE__ {
+        // seg 分解模数改 cChunk；cLane = lane%cChunk + cBase（全局通道号）
+        // grads：连续 DataCopy(gradAddr + gradBase + cBase)（fp16 走 UnPack+Cast，**不是 u16 gather**）
+        // argmax 槽位 = seg*cCnt + cLane + amBase；散射偏移用全局 cLane ✓
+    }
+}
+```
+
+- C ≤ 64 时单块（cChunk=cCnt），行为与修复前**完全一致**（0-7/24-39 已过用例零回归风险）
+- fp32 同样分块（fp32 连续 load 单寄存器也只有 64 lane）；fp32 C=128 用例可作回归补充
+- 非重叠 `concW>1`（phase-2 不可达）：cCap=64/concW 兜底，但 conc>1 的 grads 跨窗连续读本身有对齐前提，留 TODO
+- 修后回归：case 27/28 diff 应归零；**case 25/26 因 compare 段比的是 _24，需单独重跑**
+
+### 13.4 待办更新
+
+| 项 | 状态 |
+|---|---|
+| 13.3 分块修复 | ☐ |
+| case 27/28 重跑归零 | ☐ |
+| 补 fp32 C=128 用例（验证 u32 gather 128-lane） | ☐ |
+| case 35 Precision 行缺失确认 | ☐ |
+| 坑账 #8 补录 + 微归因探针（可选） | ☐ |
