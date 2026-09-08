@@ -571,7 +571,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     DataCopyPad<T>(xLocal, xGm_[offset], extParams, padExtParams);
     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
     PipeBarrier<PIPE_ALL>();
-    DumpTensor<T>(xLocal, 101, 8192);
     inputQue_.template EnQue<T>(xLocal);
 }
 
@@ -770,7 +769,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
             Reg::StoreUnAlignPost<uint32_t>(idxDst, u0, 0);
         }
     }
-    DumpTensor<INDEX_T>(argmaxLocal[static_cast<uint32_t>(argmaxOffset)], 102, 16);
     PipeBarrier<PIPE_ALL>();
     inputQue_.template FreeTensor<T>(xLocal);
 }
