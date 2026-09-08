@@ -193,8 +193,8 @@ int AclnnMatmulWeightNZTest(int32_t deviceId, aclrtStream& stream)
     aclTensor* self = nullptr;
     aclTensor* mat2 = nullptr;
     aclTensor* out = nullptr;
-    std::vector<uint16_t> selfHostData(512, 0b0011111110000000); // float16_t 用0x3C00表示int_16的1
-    std::vector<uint16_t> mat2HostData(512, 0b0011111110000000); // float16_t 用0x3C00表示int_16的1
+    std::vector<uint16_t> selfHostData(512, 0b0011111110000000); // float16 的 1.0 用 0x3C00 表示
+    std::vector<uint16_t> mat2HostData(512, 0b0011111110000000); // float16 的 1.0 用 0x3C00 表示
     std::vector<uint16_t> outHostData(256, 0);
     // 创建self aclTensor
     ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_BF16, &self);
