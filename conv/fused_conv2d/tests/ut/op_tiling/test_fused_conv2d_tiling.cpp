@@ -104,18 +104,21 @@ gert::StorageShape MakeShape(const std::vector<int64_t>& dims)
 // kernel UT 可能悄悄开始测错东西的唯一途径。sizeof 在下面和 GetDataSize() 对。
 #pragma pack(1)
 struct TilingBlob {
-    uint32_t batch, cin, hin, win, cout1, cout2;
-    uint32_t kh, kw, stride1, stride2;
-    uint32_t padH1, padW1, padH2, padW2;
-    uint32_t elemBytes;
-    uint32_t hb, chunkTotal, chunksPerCore, blockDim;
+    // 几何那 56 个字段和 kernel 侧的解包用的是同一张清单（共用头的
+    // FC2D_FLAT_FIELDS），所以两边不可能长歪；这里真正在验的是 host 那张
+    // TILING_DATA_FIELD_DEF 手写清单和它一致 —— 顺序或名字错了，
+    // flat_geometry_round_trips 会指着具体哪个字段失败。
+#define FC2D_DECL_FIELD(member, name) uint32_t name;
+    FC2D_FLAT_FIELDS(FC2D_DECL_FIELD)
+#undef FC2D_DECL_FIELD
+    uint32_t blockDim;
     uint32_t fixedShift1, fixedShift2;
     uint32_t hasBias1, hasBias2;
     uint32_t relu1, relu2;
     uint32_t quantScale1, quantScale2;
 };
 #pragma pack()
-static_assert(sizeof(TilingBlob) == 27 * sizeof(uint32_t), "TilingBlob must be packed");
+static_assert(sizeof(TilingBlob) == 65 * sizeof(uint32_t), "TilingBlob must be packed");
 
 struct TilingResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
@@ -349,6 +352,35 @@ TEST_F(FusedConv2dTiling, accepts_every_generalised_shape)
     }
     EXPECT_GE(n, 40) << "28 个形状 x 2 条通路";
     std::cout << "tiling 接受了 " << n << " 组（形状 x dtype）" << std::endl;
+}
+
+// tiling 发下去的**整套几何**必须和共用头算出来的逐字段相等。
+//
+// 这一条查的是 op_host/fused_conv2d_tiling.h 里那张手写的 TILING_DATA_FIELD_DEF
+// 清单：它是唯一还需要人和 FC2D_FLAT_FIELDS 对齐的地方。少一个字段、多一个字段、
+// 或者把两个同类型的字段调了个位置，序列化出来的字节序就错位了，kernel 会读到
+// 相邻字段的值 —— 不报错，只是算出一堆错数。这里让它当场失败并指出是哪个字段。
+TEST_F(FusedConv2dTiling, flat_geometry_round_trips)
+{
+    for (const G::Case& c : G::AllCases()) {
+        for (int eb = 1; eb <= 2; ++eb) {
+            const Invocation iv = FromCase(c, eb);
+            const TilingResult r = RunTiling(iv);
+            ASSERT_EQ(r.status, ge::GRAPH_SUCCESS) << c.Text() << " eb=" << eb;
+
+            S::Params p{c.n,       c.ci,      c.hi,    c.wi,    c.cout1, c.cout2, c.kh, c.kw,
+                        c.stride1, c.stride2, c.padH1, c.padW1, c.padH2, c.padW2, eb};
+            S::Geometry g;
+            ASSERT_EQ(S::PickHb(p, AIC_NUM_5102, L1_BUDGET_BOARD, g), S::RJ_OK) << c.Text();
+            S::FlatGeom flat;
+            S::Flatten(g, (int)r.data.chunksPerCore, flat);
+
+#define FC2D_CHECK_FIELD(member, name) \
+    EXPECT_EQ(r.data.name, (uint32_t)flat.member) << c.Text() << " eb=" << eb << " 字段 " #name;
+            FC2D_FLAT_FIELDS(FC2D_CHECK_FIELD)
+#undef FC2D_CHECK_FIELD
+        }
+    }
 }
 
 // bias 是可选输入：不传时 tiling 必须照样成功，并把 hasBias 置 0。

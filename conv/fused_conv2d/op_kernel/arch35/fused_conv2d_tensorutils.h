@@ -435,88 +435,114 @@ __aicore__ inline void GM2L1PAD(LocalTensor<T> dst, GlobalTensor<T> src, int nBu
 // load3d img2col window: L1 NC1HWC0 fmap -> L0A native hardware layout.
 // Board validated. Args follow the documented Img2colView semantics in doc/conv2d.md: k/m
 // start+extent on the virtual [M, K]; padValue fixed 0.
+// ---------------------------------------------------------------------------
+// img2col：一次性上下文 + 每条指令只改三个字段
+// ---------------------------------------------------------------------------
+// 上一版是一个大函数，每调一次就重新做一遍
+//     SetFmatrix / SetLoadDataPaddingValue / SetLoadDataRepeat
+//   + 填满一个 LoadData3DParamsV2（二十多个字段）
+//   + LoadData 内部**又**发一遍 SetFmatrix 和 SetPadding
+//       （defaultConfig = IS_RESER_LOAD3D_DEFAULT_CONFIG = {true, true}，见
+//        kernel_operator_mm_base_impl.h:175）
+// 形状写死的时候这些全是立即数，编译器折成两三条 set_*；形状变成运行期参数之后，
+// 每条 img2col 前面就多出五组寄存器打包。一个核一个 band 要发一百多条 img2col，
+// 这一项本身就值好几个微秒。
+//
+// 现在拆成两半：
+//   IMG2COL_BEGIN  每个「相位」（一个 band 的 conv1 / conv2）调一次。fmatrix、
+//                  padding value、repeat 这三个寄存器在相位内是不变的，发一次就够；
+//                  同时把 img2col 的两个 64 位配置字打包好放进上下文。
+//   IMG2COL_RUN    每条指令调一次，只改 mExtension / mStartPt / kStartPt 三个
+//                  16 位字段，然后走 5102 的 bitmode 入口
+//                  LoadData<A2, A1, T>(dst, src, Load3DBitModeParam)。
+//                  那条入口**不碰 fmatrix / padding**（base_impl.h:355），正是
+//                  为这种用法准备的 —— CANN 自己的 arch35 conv 就是这么写的
+//                  （conv/common/op_kernel/arch35/conv_instr_m_mode_impl.h:110）。
+//
+// 三个寄存器的所有者只有这里：整个 CANN 9.2.0 的 m510 分支里写 set_fmatrix /
+// set_padding / set_l3d_rpt 的只有 Load3DSetFMatrixCal / Load3DSetPaddingCal /
+// SetLoadDataRepeat*Cal 三处，L0B 的 load2d、DataCopy、Fixpipe 都不碰它们。
+// 所以在一个相位里发一次、中间穿插 L0B 重灌和 mmad，是安全的。
+//
+// 这里仍然保留 A5/C310 那三条注释指出的事实：l1H / l1W / padList 只存在于 FMATRIX
+// 寄存器里，pad 值只存在于 PADDING 寄存器里，重复次数只存在于 g_rptConfig 里 ——
+// 它们都不随指令下发。区别只是现在**由我们显式地、每个相位发一次**，而不是靠
+// LoadData 每条指令替我们重发一遍。
 template <typename T>
-__aicore__ inline void L12L0A_IMG2COL(LocalTensor<T> dst, LocalTensor<T> src,
+struct Img2ColCtx {
+    Load3DBitModeParam bp;
+};
+
+template <typename T>
+__aicore__ inline void IMG2COL_BEGIN(Img2ColCtx<T>& ctx,
     int h, int w, int c, int kh, int kw,
     int padL, int padR, int padT, int padB,
-    int strideH, int strideW, int dilationH, int dilationW,
-    int k0, int m0, int kExt, int mExt){
-    // A5/C310 needs three registers programmed that LoadData does not touch, and
-    // getting any of them wrong is silent. Reading the CANN implementation for
-    // this arch (dav_c310/kernel_operator_mm_impl.h::LoadData3DV2L12L0ACal) makes
-    // the contract explicit: it forwards only the per-instruction operands to
-    // img2colv2_cbuf_to_ca and derives dstStride, nothing else.
-    //
-    //  * l1H, l1W and padList never reach the intrinsic. They exist only in the
-    //    FMATRIX register, which LoadData does not write here despite
-    //    IS_RESER_LOAD3D_DEFAULT_CONFIG being {true, true}. CANN's own arch35
-    //    conv declares {false, false} and calls SetFmatrix itself.
-    //  * The pad value likewise lives in a register, set by
-    //    SetLoadDataPaddingValue.
-    //  * The repeat count comes from Internal::g_rptConfig, a __BLOCK_LOCAL__ in
-    //    kernel_utils.h that nothing initialises until SetLoadDataRepeat runs.
-    //    Left alone it holds whatever the block last had, so the instruction
-    //    emits an arbitrary number of fractals -- in practice one, which is why
-    //    this used to appear to work while quietly depending on stale state.
-    //
-    // Without these, load3d on 950PR returns data unrelated to `src`: a probe
-    // that filled L1 with a constant and read L0A back through an identity mmad
-    // matched 0 of 256 cells, and 256 of 256 once they were issued.
-    //
-    // The K loop stays one C0 fractal per call, advancing the L0A dst by one
-    // K-fractal (align16(mExt)*C0 elements) and kStartPt by C0; a following
-    // mmad(K=kExt) then reads the whole NZ L0A. Board validated on Ascend950PR
-    // across multi-K-chunk, multi-M-fractal, padding and stride; the earlier
-    // form without these three calls was validated on Ascend950, where the stale
-    // register state happened to be benign.
-    //
-    // MC62 (5102) takes the same body. dav_m510/kernel_operator_mm_impl.h:597
-    // LoadData3DV2L12L0ACal forwards the identical 17 operands to
-    // img2colv2_cbuf_to_ca as the 3510 one, and SetFmatrix /
-    // SetLoadDataPaddingValue / SetLoadDataRepeat all exist there
-    // (dav_m510/kernel_operator_mm_impl.h:501 / :540 / :571 -> set_fmatrix /
-    // set_padding / set_l3d_rpt). Two 5102-specific notes:
-    //   * dav_m510's Load3DSetFMatrixCal is NOT wrapped in 'if ASCEND_IS_AIC'
-    //     (5102 is a single fused core), so LoadData would write FMATRIX itself;
-    //     issuing SetFmatrix first is redundant, not harmful, and keeps the two
-    //     arches on one code path.
-    //   * the k/m alignment ASSERTs in kernel_operator_mm_base_impl.h are under
-    //     '#elif __NPU_ARCH__ == 3510' and do not fire on 5102; the loop below
-    //     satisfies them anyway (kStartPt advances by C0, mExtension/mStartPt are
-    //     the caller's 16-aligned values).
+    int strideH, int strideW, int dilationH, int dilationW)
+{
     uint8_t padArr[4] = {(uint8_t)padL, (uint8_t)padR, (uint8_t)padT, (uint8_t)padB};
     SetFmatrix((uint16_t)h, (uint16_t)w, padArr, FmatrixMode::FMATRIX_LEFT);
     SetLoadDataPaddingValue<T>((T)0);
     // Field assignment, not brace init: LoadDataRepeatParam has a three-field and
     // a four-field constructor depending on the header this build picks up, so an
-    // initializer list compiles on one A5 box and not the other. dstStride, where
-    // the struct has it, is overwritten by SetLoadDataRepeatStride inside
-    // LoadData anyway.
+    // initializer list compiles on one A5 box and not the other.
     LoadDataRepeatParam rptParam;
     rptParam.repeatStride = (uint16_t)0;
     rptParam.repeatTime = (uint8_t)1;
     rptParam.repeatMode = (uint8_t)0;
     SetLoadDataRepeat(rptParam);
-    int C0 = 32 / sizeof(T);
-    int dstKFracStride = ((mExt + 15) / 16 * 16) * C0;
-    int nChunk = (kExt + C0 - 1) / C0;
+
+    // 先填一个完整的 LoadData3DParamsV2，再让 Load3DBitModeParam 的构造函数把它
+    // 打包成两个配置字。**不手写位域**：conv_util.h 里那份 BitFieldXtData 和 CANN
+    // 的 Load3DBitModeConfig1 是两份平行的位定义，抄错一位不报错、只是算错，而
+    // 构造函数用的就是硬件那一份。
     LoadData3DParamsV2<T> p;
     p.padList[0] = (uint8_t)padL; p.padList[1] = (uint8_t)padR;
     p.padList[2] = (uint8_t)padT; p.padList[3] = (uint8_t)padB;
     p.l1H = (uint16_t)h; p.l1W = (uint16_t)w;
     p.channelSize = (uint16_t)c;
-    p.kExtension = (uint16_t)C0; p.mExtension = (uint16_t)mExt;
-    p.mStartPt = (uint16_t)m0;
+    // 每条指令只灌一个 C0 分形。一次 IMG2COL_RUN 要灌的 K 长度（tileK）由 RUN
+    // 自己按 kExt/C0 折成几条，所以这里是个不变量。
+    p.kExtension = (uint16_t)(32 / sizeof(T));
+    p.mExtension = 0; p.kStartPt = 0; p.mStartPt = 0;   // 逐条现改
     p.strideW = (uint8_t)strideW; p.strideH = (uint8_t)strideH;
     p.filterW = (uint8_t)kw; p.filterH = (uint8_t)kh;
     p.dilationFilterW = (uint8_t)dilationW; p.dilationFilterH = (uint8_t)dilationH;
     p.enTranspose = false; p.enSmallK = false;
     p.padValue = (T)0;
     p.filterSizeW = false; p.filterSizeH = false; p.fMatrixCtrl = false;
+    ctx.bp = Load3DBitModeParam(p);
+}
+
+// kExt 是这一条要灌的 K 长度（tileK），mExt / m0 是这一块的 M。
+// dst 每灌完一个 C0 分形前进 align16(mExt)*C0 个元素，随后的 mmad(K=kExt) 就能把
+// 整片 NZ 的 L0A 一次读掉。
+template <typename T>
+__aicore__ inline void IMG2COL_RUN(Img2ColCtx<T>& ctx, LocalTensor<T> dst, LocalTensor<T> src,
+                                   int k0, int m0, int kExt, int mExt)
+{
+    constexpr int C0 = 32 / sizeof(T);            // 编译期常量：这里的除法不落到标量单元
+    const int dstKFracStride = ((mExt + 15) / 16 * 16) * C0;
+    const int nChunk = (kExt + C0 - 1) / C0;
+    ctx.bp.SetMExtension((uint16_t)mExt);
+    ctx.bp.SetMStartPt((uint16_t)m0);
     for (int i = 0; i < nChunk; i++) {
-        p.kStartPt = (uint16_t)(k0 + i * C0);
-        LoadData(dst[i * dstKFracStride], src, p);
+        ctx.bp.SetKStartPt((uint16_t)(k0 + i * C0));
+        LoadData<TPosition::A2, TPosition::A1, T>(dst[i * dstKFracStride], src, ctx.bp);
     }
+}
+
+// 一次性的形式，BEGIN + 一条 RUN。**只给探针和 UT 用** —— 热路径上每条指令重发
+// 三个寄存器正是上面要去掉的东西。
+template<typename T>
+__aicore__ inline void L12L0A_IMG2COL(LocalTensor<T> dst, LocalTensor<T> src,
+    int h, int w, int c, int kh, int kw,
+    int padL, int padR, int padT, int padB,
+    int strideH, int strideW, int dilationH, int dilationW,
+    int k0, int m0, int kExt, int mExt){
+    Img2ColCtx<T> ctx;
+    IMG2COL_BEGIN<T>(ctx, h, w, c, kh, kw, padL, padR, padT, padB, strideH, strideW,
+                     dilationH, dilationW);
+    IMG2COL_RUN<T>(ctx, dst, src, k0, m0, kExt, mExt);
 }
 
 

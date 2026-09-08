@@ -27,9 +27,9 @@
  * ===========================================================================
  * host / device 的几何一致性
  * ===========================================================================
- * 每个 case 都先调 host 那份 PickHb() 选 band 高度，再把 Params + hb 填进 tiling
- * 结构体交给 kernel —— 和真机上 tiling 做的事一模一样。kernel 自己再调
- * DeriveWithHb() 复原。这正是「两边只有一份几何」的端到端验证。
+ * 每个 case 都先调 host 那份 PickHb() 选 band 高度，再用 Flatten() 把整套几何摊平
+ * 填进 tiling 结构体交给 kernel —— 和真机上 tiling 做的事一模一样。kernel 直接读，
+ * 不再自己推。这正是「几何只有一份、而且算在 host 上」的端到端验证。
  */
 #include <cstdint>
 #include <cstdio>
@@ -69,24 +69,10 @@ __aicore__ inline void UtRun(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1, GM_ADDR 
     AscendC::SetSysWorkspace(workspace);
     GET_TILING_DATA(td, tiling);
     FusedConv2d::KernelArgs a;
-    a.shape.n = (int)td.batch;
-    a.shape.ci = (int)td.cin;
-    a.shape.hi = (int)td.hin;
-    a.shape.wi = (int)td.win;
-    a.shape.cout1 = (int)td.cout1;
-    a.shape.cout2 = (int)td.cout2;
-    a.shape.kh = (int)td.kh;
-    a.shape.kw = (int)td.kw;
-    a.shape.stride1 = (int)td.stride1;
-    a.shape.stride2 = (int)td.stride2;
-    a.shape.padH1 = (int)td.padH1;
-    a.shape.padW1 = (int)td.padW1;
-    a.shape.padH2 = (int)td.padH2;
-    a.shape.padW2 = (int)td.padW2;
-    a.shape.elemBytes = (int)td.elemBytes;
-    a.hb = (int)td.hb;
-    a.chunksPerCore = (int)td.chunksPerCore;
-    a.chunkTotal = (int)td.chunkTotal;
+    // 和出包入口 fused_conv2d.cpp 用的是同一张清单。
+#define FC2D_GET_FIELD(member, name) a.g.member = (int)td.name;
+    FC2D_FLAT_FIELDS(FC2D_GET_FIELD)
+#undef FC2D_GET_FIELD
     a.fixedShift1 = (uint8_t)td.fixedShift1;
     a.fixedShift2 = (uint8_t)td.fixedShift2;
     a.hasBias1 = td.hasBias1 != 0;
@@ -125,28 +111,16 @@ constexpr int L1_BUDGET_SIM = 512 * 1024;
 constexpr uint8_t Y_SENTINEL_BYTE = 0x7F;
 
 // host 的 tiling 会做的事，原样复制到 tiling 结构体里。
-// **不在这里另算任何几何** —— hb 之外的一切由 kernel 自己从这些字段推。
-void FillTiling(FusedConv2dTilingData* td, const S::Params& p, const S::Geometry& g, uint32_t blockDim,
-                const G::Case& c, uint32_t qs1Bits, uint32_t qs2Bits)
+// **不在这里另算任何几何** —— 全部来自 Flatten()，也就是 tiling 用的那一份。
+void FillTiling(FusedConv2dTilingData* td, const S::Geometry& g, uint32_t blockDim, const G::Case& c,
+                uint32_t qs1Bits, uint32_t qs2Bits)
 {
-    td->batch = (uint32_t)p.n;
-    td->cin = (uint32_t)p.ci;
-    td->hin = (uint32_t)p.hi;
-    td->win = (uint32_t)p.wi;
-    td->cout1 = (uint32_t)p.cout1;
-    td->cout2 = (uint32_t)p.cout2;
-    td->kh = (uint32_t)p.kh;
-    td->kw = (uint32_t)p.kw;
-    td->stride1 = (uint32_t)p.stride1;
-    td->stride2 = (uint32_t)p.stride2;
-    td->padH1 = (uint32_t)p.padH1;
-    td->padW1 = (uint32_t)p.padW1;
-    td->padH2 = (uint32_t)p.padH2;
-    td->padW2 = (uint32_t)p.padW2;
-    td->elemBytes = (uint32_t)p.elemBytes;
-    td->hb = (uint32_t)g.hb;
-    td->chunkTotal = (uint32_t)g.chunkTotal;
-    td->chunksPerCore = ((uint32_t)g.chunkTotal + blockDim - 1U) / blockDim;
+    const uint32_t chunksPerCore = ((uint32_t)g.chunkTotal + blockDim - 1U) / blockDim;
+    S::FlatGeom flat;
+    S::Flatten(g, (int)chunksPerCore, flat);
+#define FC2D_SET_FIELD(member, name) td->name = (uint32_t)flat.member;
+    FC2D_FLAT_FIELDS(FC2D_SET_FIELD)
+#undef FC2D_SET_FIELD
     td->blockDim = blockDim;
     td->fixedShift1 = 42U; // fp16 通路的厂商工作点；int8 通路根本不看它
     td->fixedShift2 = 42U;
@@ -234,7 +208,7 @@ TEST_F(FusedConv2dKernelTest, int8_all_shapes_bitexact)
         std::memcpy(b2Buf, in.b2.data(), in.b2.size() * 4);
 
         const uint32_t blockDim = (uint32_t)(g.chunkTotal < 8 ? g.chunkTotal : 8);
-        FillTiling(reinterpret_cast<FusedConv2dTilingData*>(tilingBuf), p, g, blockDim, c,
+        FillTiling(reinterpret_cast<FusedConv2dTilingData*>(tilingBuf), g, blockDim, c,
                    FloatBits(gold.scale1), FloatBits(gold.scale2));
 
         ICPU_RUN_KF(fc2d_ut_int8, blockDim, xBuf, w1Buf, b1Buf, w2Buf, b2Buf, yBuf, wsBuf, tilingBuf);
@@ -305,7 +279,7 @@ TEST_F(FusedConv2dKernelTest, fp16_all_shapes_plumbing)
         std::memcpy(b2Buf, in.b2.data(), in.b2.size() * 2);
 
         const uint32_t blockDim = (uint32_t)(g.chunkTotal < 8 ? g.chunkTotal : 8);
-        FillTiling(reinterpret_cast<FusedConv2dTilingData*>(tilingBuf), p, g, blockDim, c, FloatBits(1.0f),
+        FillTiling(reinterpret_cast<FusedConv2dTilingData*>(tilingBuf), g, blockDim, c, FloatBits(1.0f),
                    FloatBits(1.0f));
 
         ICPU_RUN_KF(fc2d_ut_fp16, blockDim, xBuf, w1Buf, b1Buf, w2Buf, b2Buf, yBuf, wsBuf, tilingBuf);
@@ -373,7 +347,7 @@ TEST_F(FusedConv2dKernelTest, real_entry_abi)
     std::memcpy(b2Buf, in.b2.data(), in.b2.size() * 2);
 
     const uint32_t blockDim = (uint32_t)(g.chunkTotal < 8 ? g.chunkTotal : 8);
-    FillTiling(reinterpret_cast<FusedConv2dTilingData*>(tilingBuf), p, g, blockDim, c, FloatBits(1.0f),
+    FillTiling(reinterpret_cast<FusedConv2dTilingData*>(tilingBuf), g, blockDim, c, FloatBits(1.0f),
                FloatBits(1.0f));
 
     ICPU_RUN_KF(fused_conv2d, blockDim, xBuf, w1Buf, b1Buf, w2Buf, b2Buf, yBuf, wsBuf, tilingBuf);
@@ -393,8 +367,12 @@ TEST_F(FusedConv2dKernelTest, real_entry_abi)
 //
 // 上一次事故：host 说 chunkTotal = 8，kernel 按自己的 NCHUNK = 24 分带，每个核
 // 只算了 1/3，UT 里断言的还是错误的 8，全绿放过。现在两边调的是同一个
-// DeriveWithHb()，这个用例把「同一组 Params + 同一个 hb 一定推出同一份几何」
-// 直接钉住 —— 顺便也覆盖了每个 band 的 pad 和分块表。
+// DeriveWithHb()。现在 kernel 连推的机会都没有了 —— 它读的是 host 用 Flatten()
+// 摊平下发的那一份。所以这个用例钉的是**摊平这条路和展开这条路等价**：
+//   Flatten(Geometry) 抄的字段和 Geometry 一致；
+//   MakeBandLite(FlatGeom) 和 MakeBand(Geometry) 逐字段相等；
+//   TileRows/TileRow0（device 走的那两条公式）和 MakeTiles 展开的表逐项相等。
+// 顺带还是覆盖每个 band 的 pad、分块表铺满、输出行不重不漏。
 // ===========================================================================
 TEST_F(FusedConv2dKernelTest, geometry_is_single_sourced)
 {
@@ -404,7 +382,7 @@ TEST_F(FusedConv2dKernelTest, geometry_is_single_sourced)
                         c.stride1, c.stride2, c.padH1, c.padW1, c.padH2, c.padW2, eb};
             S::Geometry host;
             ASSERT_EQ(S::PickHb(p, 8, L1_BUDGET_SIM, host), S::RJ_OK) << c.Text() << " eb=" << eb;
-            // kernel 侧只拿到 Params + hb，别的自己推。
+            // 同一组 Params + 同一个 hb 必须推出同一份几何。
             S::Geometry dev;
             ASSERT_EQ(S::DeriveWithHb(p, host.hb, 0, dev), S::RJ_OK) << c.Text() << " eb=" << eb;
             EXPECT_EQ(host.chunkTotal, dev.chunkTotal) << c.Text();
@@ -416,12 +394,49 @@ TEST_F(FusedConv2dKernelTest, geometry_is_single_sourced)
             EXPECT_EQ(host.tileK1, dev.tileK1) << c.Text();
             EXPECT_EQ(host.tileK2, dev.tileK2) << c.Text();
 
+            // kernel 实际拿到的是这个。
+            S::FlatGeom flat;
+            S::Flatten(host, 1, flat);
+            EXPECT_EQ(flat.hb, host.hb) << c.Text();
+            EXPECT_EQ(flat.nchunk, host.nchunk) << c.Text();
+            EXPECT_EQ(flat.chunkTotal, host.chunkTotal) << c.Text();
+            EXPECT_EQ(flat.midAddr, host.midAddr) << c.Text();
+            EXPECT_EQ(flat.w2Addr, host.w2Addr) << c.Text();
+            EXPECT_EQ(flat.l0cElems, host.l0cElems) << c.Text();
+            EXPECT_EQ(flat.yPlaneM, host.ho2 * host.wo2) << c.Text();
+            // conv2 的分块表：下发的三个标量必须复原出 MakeTiles 展开的那张表。
+            const S::TileSpec t2 = {flat.t2n, flat.t2base, flat.t2extra, flat.gran2};
+            const S::TileTable t2ref = S::MakeTiles(host.hb, host.rowsMax2, host.gran2);
+            ASSERT_EQ(t2.n, t2ref.n) << c.Text();
+            for (int i = 0; i < t2.n; ++i) {
+                EXPECT_EQ(S::TileRows(t2, i), t2ref.rows[i]) << c.Text() << " conv2 第 " << i << " 块";
+                EXPECT_EQ(S::TileRow0(t2, i), t2ref.row0[i]) << c.Text() << " conv2 第 " << i << " 块";
+            }
+
             // 每个 band：pad 加起来必须正好是窗口跨度，mid 行不能越过 ho1，
             // 每个 M 子块的 M 必须 16 对齐，两张分块表必须铺满。
             std::vector<char> covered(host.ho2, 0);
             for (int ch = 0; ch < host.chunkTotal; ++ch) {
                 const S::Band bd = S::MakeBand(host, ch);
                 ASSERT_GT(bd.t1.n, 0) << c.Text() << " chunk " << ch;
+                // device 走的是这条：只有 FlatGeom 和 band 序号。
+                S::BandLite lb;
+                S::MakeBandLite(flat, ch % host.nchunk, lb);
+                EXPECT_EQ(lb.aMid, bd.aMid) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.midReal, bd.midReal) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.padT2, bd.padT2) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.padB2, bd.padB2) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.xRow0, bd.xRow0) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.xRows, bd.xRows) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.padT1, bd.padT1) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.padB1, bd.padB1) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.outRow0, bd.outRow0) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.m1, bd.m1) << c.Text() << " chunk " << ch;
+                ASSERT_EQ(lb.t1.n, bd.t1.n) << c.Text() << " chunk " << ch;
+                for (int i = 0; i < lb.t1.n; ++i) {
+                    EXPECT_EQ(S::TileRows(lb.t1, i), bd.t1.rows[i]) << c.Text() << " chunk " << ch;
+                    EXPECT_EQ(S::TileRow0(lb.t1, i), bd.t1.row0[i]) << c.Text() << " chunk " << ch;
+                }
                 ASSERT_GT(bd.t2.n, 0) << c.Text() << " chunk " << ch;
                 EXPECT_EQ(bd.padT2 + bd.midReal + bd.padB2, host.midRows) << c.Text() << " chunk " << ch;
                 EXPECT_LE(bd.aMid + bd.midReal, host.ho1) << c.Text() << " chunk " << ch;

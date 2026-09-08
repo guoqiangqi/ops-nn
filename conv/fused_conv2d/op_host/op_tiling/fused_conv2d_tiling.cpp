@@ -13,10 +13,17 @@
  * \brief tiling + shape inference for the fused conv1+conv2 operator
  *
  * tiling 在这个算子里只做**一个**决定：band 高度 hb。别的一切（L1 地址表、两张 M
- * 分块表、K 切分、L0B 折几段、每个 band 的 pad）都由共用头的 DeriveWithHb() 推，
- * kernel 拿到 hb 之后调**同一个函数**再推一遍。所以这里绝不再写第二份几何 ——
+ * 分块表、K 切分、L0B 折几段）都由共用头的 DeriveWithHb() 从 hb 推出来，**在这里
+ * 推完、逐字段下发**，kernel 直接读，一次除法都不做。所以这里绝不再写第二份几何 ——
  * 上一次各写一份的结果是 host 说 8 个 chunk、kernel 按 24 个分带，输出只写了 1/3，
  * 上板才发现。
+ *
+ * 为什么把几何全算在这边：上一版只发 Params + hb，kernel 自己再跑一遍
+ * DeriveWithHb()。功能上等价（两边同一个函数），但那一趟有两轮 PickTileK（各几十次
+ * 试探、每次四五个整数除法）、两轮 PickL0bChunks、一遍逐 band 校验，还有按值返回的
+ * 129 个 int 的分块表 —— 上板 scalar 时间从 3.8us 涨到 18.9us。逐 band 那点窗口
+ * 算术（四个 pad、行数、conv1 的分块）留在 kernel 里现算，它随 chunk 变，本来就不是
+ * 一个常量。
  *
  * 支持的形状范围就是 DeriveWithHb() 能返回 RJ_OK 的那些，核心是「conv1 的一个
  * band 连同两套权重全部装得进 L1」—— 中间结果不落 GM 是这个融合的全部意义。
@@ -291,25 +298,22 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     // 把 ceil() 之后无事可做的核裁掉。
     blockDim = (total + chunksPerCore - 1) / chunksPerCore;
 
+    // ---- 下发**算好的几何**，不是算几何的原料 -------------------------------
+    // kernel 侧不再调 DeriveWithHb()：那一趟有两轮 PickTileK、两轮 PickL0bChunks、
+    // 一遍逐 band 校验，五百多个整数除法，上板量出来 scalar 从 3.8us 涨到 18.9us。
+    // 这些数对一次 launch 而言全是常量，算一次就够，算的地方就是这里。
+    //
+    // 「host 和 device 只有一份几何」这条纪律没有松：算它的仍然只有 DeriveWithHb()
+    // 这一处，kernel 现在连重算的机会都没有。
+    S::FlatGeom flat;
+    S::Flatten(g, static_cast<int>(chunksPerCore), flat);
+
     FusedConv2dTilingData tilingData;
-    tilingData.set_batch(static_cast<uint32_t>(p.n));
-    tilingData.set_cin(static_cast<uint32_t>(p.ci));
-    tilingData.set_hin(static_cast<uint32_t>(p.hi));
-    tilingData.set_win(static_cast<uint32_t>(p.wi));
-    tilingData.set_cout1(static_cast<uint32_t>(p.cout1));
-    tilingData.set_cout2(static_cast<uint32_t>(p.cout2));
-    tilingData.set_kh(static_cast<uint32_t>(p.kh));
-    tilingData.set_kw(static_cast<uint32_t>(p.kw));
-    tilingData.set_stride1(static_cast<uint32_t>(p.stride1));
-    tilingData.set_stride2(static_cast<uint32_t>(p.stride2));
-    tilingData.set_padH1(static_cast<uint32_t>(p.padH1));
-    tilingData.set_padW1(static_cast<uint32_t>(p.padW1));
-    tilingData.set_padH2(static_cast<uint32_t>(p.padH2));
-    tilingData.set_padW2(static_cast<uint32_t>(p.padW2));
-    tilingData.set_elemBytes(static_cast<uint32_t>(p.elemBytes));
-    tilingData.set_hb(static_cast<uint32_t>(g.hb));
-    tilingData.set_chunkTotal(total);
-    tilingData.set_chunksPerCore(chunksPerCore);
+    // 逐字段抄。清单在共用头的 FC2D_FLAT_FIELDS 里，漏一个字段编不过。
+#define FC2D_SET_FIELD(member, name) tilingData.set_##name(static_cast<uint32_t>(flat.member));
+    FC2D_FLAT_FIELDS(FC2D_SET_FIELD)
+#undef FC2D_SET_FIELD
+
     tilingData.set_blockDim(blockDim);
     tilingData.set_fixedShift1(static_cast<uint32_t>(fs1v));
     tilingData.set_fixedShift2(static_cast<uint32_t>(fs2v));
