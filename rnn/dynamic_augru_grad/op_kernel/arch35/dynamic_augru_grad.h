@@ -40,6 +40,7 @@ constexpr int64_t B32_REPEAT_ELEMS = 64; // 一个向量repeat的fp32元素数(2
 constexpr int64_t MAX_REDUCE_REPEAT = 248;
 constexpr int64_t MAX_ROW_ACC = 512; // bTile上限
 constexpr int64_t REDUCE_TMP_ROWS = 64;
+constexpr int64_t MAX_UB_SEQ_BYTES = 65536; // seq_length本核分片UB上限（超限回退GM直读）
 
 struct MMOffsets {
     int64_t aOffset = 0;
@@ -103,6 +104,7 @@ public:
         threeHPad_ = GATE_NUM * hPad_;
         tb_ = T_ * B_;
         padH_ = (hPad_ != H_);
+        tbPad_ = Ceil(tb_, static_cast<int64_t>(16)) * 16; // K维防越界pad行数
         zSlot_ = (tilingData->gateOrder == DYNAMIC_AUGRU_GRAD_GATE_ZRH) ? 0 : 1;
         rSlot_ = 1 - zSlot_;
         // BPTT循环内不变量：H分块数与核内batch行划分，一次性预计算
@@ -111,6 +113,8 @@ public:
         // 单tile流水：kernel侧复核（全局量保证各核判定一致）
         pipeline_ = (tilingData->enablePipeline == 1) && (hTiles_ == 1) &&
                     (bTile_ >= Ceil(B_, static_cast<int64_t>(GetBlockNum())));
+        // dhFromH单tile保留：非流水且单tile时VF结果驻留UB，免循环内GM往返
+        fromHInUb_ = !pipeline_ && (hTiles_ == 1) && (coreMCnt_ <= bTile_);
 
         xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(x), tb_ * I_);
         wInputGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(weightInput), I_ * threeH_);
@@ -141,8 +145,6 @@ public:
         // dhFromH[B,H] + (fp16/padH)权重padded副本 + (fp16)x副本 + 输出padded中转区
         constexpr bool isHalfType = (sizeof(DTYPE) == 2);
         needWsCopy_ = isHalfType || padH_; // 权重需pad/cast副本
-        // K维防越界pad：dGh/dGi/hPrev按tbPad=Ceil(tb,16)行分配（pad行清零）
-        tbPad_ = Ceil(tb_, static_cast<int64_t>(16)) * 16;
         __gm__ float* ws = reinterpret_cast<__gm__ float*>(GetUserWorkspace(workspace));
         int64_t off = 0;
         dGhGm_.SetGlobalBuffer(ws + off, tbPad_ * threeHPad_);
@@ -232,6 +234,17 @@ public:
             pipe.InitBuffer(stagingInQueue_, 1, ubLength_ * static_cast<int64_t>(sizeof(DTYPE)));
             pipe.InitBuffer(stagingOutQueue_, 1, ubLength_ * static_cast<int64_t>(sizeof(DTYPE)));
         }
+        // seq_length本核batch分片入UB（免循环内逐行GM标量读）；分片超限时回退GM直读
+        useUbSeq_ = false;
+        if (tiling_->isSeqLength == 1 && coreValid_) {
+            int64_t bPerCore = Ceil(B_, static_cast<int64_t>(GetBlockNum()));
+            if (bPerCore * static_cast<int64_t>(sizeof(int32_t)) <= MAX_UB_SEQ_BYTES) {
+                pipe.InitBuffer(vbSeq_,
+                                Ceil(bPerCore, FP32_ALIGN) * FP32_ALIGN * static_cast<int64_t>(sizeof(int32_t)));
+                ubSeq_ = vbSeq_.Get<int32_t>();
+                useUbSeq_ = true;
+            }
+        }
 
         ubGradH_ = vbGradH_.Get<float>();
         ubHPrev_ = vbHPrev_.Get<float>();
@@ -281,8 +294,21 @@ public:
         }
     }
 
+    // seq_length本核batch分片GM->UB（一次性），后续按行UB标量读（替代GM标量读）
+    __aicore__ inline void LoadSeqToUb()
+    {
+        if (!useUbSeq_) {
+            return;
+        }
+        DataCopyExtParams cp(1, static_cast<uint32_t>(coreMCnt_ * static_cast<int64_t>(sizeof(int32_t))), 0, 0, 0);
+        DataCopyPadExtParams<int32_t> pp(true, 0, 0, 0);
+        DataCopyPad(ubSeq_, seqLenGm_[coreMStart_], cp, pp);
+        PipeBarrier<PIPE_ALL>(); // 标量读可见性：等MTE2落UB
+    }
+
     __aicore__ inline void Process()
     {
+        LoadSeqToUb();
         ZeroKPadRows();
         ZeroSlotPadColumns();
         if (dbInline_) {
@@ -296,7 +322,6 @@ public:
             CastInputToFp32();
             SyncAll();
         }
-
         // 尾MM的SetTensor必须在BPTT写出dGi/dGh之后（写入前SetTensor会读到陈旧数据）
         if (GetBlockIdx() < dgateMMTiling_.usedCoreNum) {
             dgateMM.SetTensorB(wHiddenFp32Gm_[dgateOff_.bOffset], true);
@@ -1151,7 +1176,7 @@ private:
         } else if constexpr (sizeof(DTYPE) == 2) {
             CopyInTile(dyGm_, ubGradH_, tbhOff, bRows, hLen, H_, hAligned);
             CopyInTileF(dhPrevWsGm_, ubTmp_, bStart * hPad_ + hOff, bRows, hLen, hPad_, hAligned);
-            if (loadFromH) {
+            if (loadFromH && !fromHInUb_) {
                 CopyInTileF(dhFromHGm_, ubFromH_, bhOff, bRows, hLen, H_, hAligned);
             }
             CopyInTile(updateGm_, ubUpdate_, tbhOff, bRows, hLen, H_, hAligned);
@@ -1170,7 +1195,7 @@ private:
             SyncVtoM2Wait();
             CopyInTileFRaw(dyGm_, ubGradH_, tbhOff, bRows, hLen, H_, hAligned);
             CopyInTileFRaw(dhPrevWsGm_, ubTmp_, bStart * hPad_ + hOff, bRows, hLen, hPad_, hAligned);
-            if (loadFromH) {
+            if (loadFromH && !fromHInUb_) {
                 CopyInTileFRaw(dhFromHGm_, ubFromH_, bhOff, bRows, hLen, H_, hAligned);
             }
             CopyInTileFRaw(updateGm_, ubUpdate_, tbhOff, bRows, hLen, H_, hAligned);
@@ -1197,7 +1222,10 @@ private:
         if (tiling_->isSeqLength == 1) {
             for (int64_t r = 0; r < bRows; r++) {
                 int64_t b = bStart + r;
-                float mask = (t < static_cast<int64_t>(seqLenGm_.GetValue(b))) ? 1.0f : 0.0f;
+                int64_t seqV = useUbSeq_ ?
+                                   static_cast<int64_t>(ubSeq_.GetValue(static_cast<int32_t>(b - coreMStart_))) :
+                                   static_cast<int64_t>(seqLenGm_.GetValue(b));
+                float mask = (t < seqV) ? 1.0f : 0.0f;
                 if (mask != 1.0f) {
                     int64_t rowOff = r * hAligned;
                     Muls(ubTmp_[rowOff], ubTmp_[rowOff], mask, static_cast<int32_t>(hAligned));
@@ -1209,9 +1237,11 @@ private:
         // 3. VF计算体：gradH起点的门梯度全链寄存器驻留
         ComputeGateGradsVf(blkAligned);
 
-        // 4. 结果批量写出（V全排空桥接含VF存储；dhFromH/hPrev/dGi/dGh全为fp32 GM）
+        // 4. 结果批量写出（V全排空桥接含VF存储；dhFromH单tile保留时免写出）
         SyncVtoM3();
-        CopyOutTileFRaw(dhFromHGm_, ubFromH_, bhOff, bRows, hLen, H_, hAligned);
+        if (!fromHInUb_) {
+            CopyOutTileFRaw(dhFromHGm_, ubFromH_, bhOff, bRows, hLen, H_, hAligned);
+        }
         CopyOutTileFRaw(hPrevGm_, ubHPrev_, (t * B_ + bStart) * hPad_ + hOff, bRows, hLen, hPad_, hAligned);
         CopyOutTileFRaw(dGiGm_, ubDNT_, giRowOff + 2 * giSlotStride, bRows, hLen, threeHPad_, hAligned);
         CopyOutTileFRaw(dGhGm_, ubTmp2_, giRowOff + 2 * giSlotStride, bRows, hLen, threeHPad_, hAligned);
@@ -1332,8 +1362,13 @@ private:
                 int64_t off = (mStart + bOff) * hPad_ + hOff;
                 int64_t offH = (mStart + bOff) * H_ + hOff;
                 CopyInTileF(dhPrevWsGm_, ubTmp_, off, bRows, hLen, hPad_, hAligned);
-                CopyInTileF(dhFromHGm_, ubTmp2_, offH, bRows, hLen, H_, hAligned);
-                Add(ubTmp3_, ubTmp_, ubTmp2_, static_cast<int32_t>(bRows * hAligned));
+                if (fromHInUb_) {
+                    // 单tile：ubFromH_仍驻留dhFromH[0]，免GM读回
+                    Add(ubTmp3_, ubTmp_, ubFromH_, static_cast<int32_t>(bRows * hAligned));
+                } else {
+                    CopyInTileF(dhFromHGm_, ubTmp2_, offH, bRows, hLen, H_, hAligned);
+                    Add(ubTmp3_, ubTmp_, ubTmp2_, static_cast<int32_t>(bRows * hAligned));
+                }
                 CopyOutTile(dhPrevGm_, ubTmp3_, offH, bRows, hLen, H_, hAligned);
             }
         }
@@ -1404,12 +1439,8 @@ private:
                 int64_t maxRows = ubLength_ / cAligned;
                 for (int64_t r0 = 0; r0 < rows; r0 += maxRows) {
                     int64_t rCnt = Min(maxRows, rows - r0);
-                    // 逐行搬入该槽该列段（源行距3HPad、槽距hPad）
-                    for (int64_t rr = 0; rr < rCnt; rr++) {
-                        int64_t row = r0 + rr;
-                        CopyInTileFOff(srcGm, ubTmp2_, rr * cAligned, row * threeHPad_ + srcCol, 1, cCnt, cCnt,
-                                       cAligned);
-                    }
+                    // 2D批量搬入该槽该列段（源行距3HPad、槽距hPad，对齐拆分由helper内部处理）
+                    CopyInTileFOff(srcGm, ubTmp2_, 0, r0 * threeHPad_ + srcCol, rCnt, cCnt, threeHPad_, cAligned);
                     for (int64_t rr = 0; rr < rCnt; rr++) {
                         Add(ubTmp_, ubTmp_, ubTmp2_[rr * cAligned], static_cast<int32_t>(cAligned));
                     }
@@ -1565,6 +1596,10 @@ private:
     int64_t hTiles_ = 0;
     bool pipeline_ = false;
     bool dbInline_ = false;
+    bool fromHInUb_ = false;
+    bool useUbSeq_ = false;
+    TBuf<TPosition::VECCALC> vbSeq_;
+    LocalTensor<int32_t> ubSeq_;
 
     TCubeTiling dgateMMTiling_;
     TCubeTiling dwInputMMTiling_;
