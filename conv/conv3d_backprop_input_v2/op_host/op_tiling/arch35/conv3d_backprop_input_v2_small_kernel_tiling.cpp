@@ -43,7 +43,7 @@ bool Conv3DDXV2SmallKernelTiling::IsCapable()
         return false;
     }
 
-    uint64_t cinAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
+    uint64_t cinAlign = Ops::Base::CeilAlign(GetSmallKernelCin(),
                                              static_cast<uint64_t>(tilingRunInfo_.n0));
     if (cinAlign > MAX_BASE_MN) {
         return false;
@@ -126,13 +126,33 @@ void Conv3DDXV2SmallKernelTiling::InitBaseMNK(L0TilingParams& l0Params)
     }
 }
 
+bool Conv3DDXV2SmallKernelTiling::IsDirectFzA16W8() const
+{
+    const bool isA16W8 = static_cast<int32_t>(dtypeByteL0a_) == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
+                         static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_INT8);
+    return isA16W8 && IsDirectFz();
+}
+
+uint64_t Conv3DDXV2SmallKernelTiling::GetSmallKernelCin() const
+{
+    // A16W8 Direct FZ：FZG 为组对角块 + 0 填充，B1 整块直搬需按全量 Cin 展开（kernel 侧 nCnt 恒 1）。
+    return IsDirectFzA16W8() ? static_cast<uint64_t>(runInfo_.dedx_cin)
+                             : static_cast<uint64_t>(runInfo_.dedx_cin_g);
+}
+
+uint64_t Conv3DDXV2SmallKernelTiling::GetSmallKernelCout() const
+{
+    return IsDirectFzA16W8() ? static_cast<uint64_t>(runInfo_.dedy_cout)
+                             : static_cast<uint64_t>(runInfo_.dedy_cout_g);
+}
+
 void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreParams, L0TilingParams& l0Params)
 {
     enableA1Db_ = false;
     coreParams.singleCoreDin = ONE_U32;
-    coreParams.singleCoreCout = static_cast<uint32_t>(runInfo_.dedy_cout_g);
+    coreParams.singleCoreCout = static_cast<uint32_t>(GetSmallKernelCout());
 
-    uint64_t cinAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
+    uint64_t cinAlign = Ops::Base::CeilAlign(GetSmallKernelCin(),
                                              static_cast<uint64_t>(tilingRunInfo_.n0));
     if (cinAlign == 0) {
         coreParams.singleCoreM = 0;
@@ -302,7 +322,7 @@ uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelA1Size(uint64_t baseM) cons
 {
     uint64_t hoExpand = (static_cast<uint64_t>(runInfo_.dedy_h) - 1) * runInfo_.stride_h + 1;
     uint64_t woExpand = (static_cast<uint64_t>(runInfo_.dedy_w) - 1) * runInfo_.stride_w + 1;
-    uint64_t coutAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedy_cout_g),
+    uint64_t coutAlign = Ops::Base::CeilAlign(GetSmallKernelCout(),
                                               static_cast<uint64_t>(tilingRunInfo_.k0));
     uint64_t localHo = Ops::Base::CeilDiv(baseM + runInfo_.dedx_w - 1, static_cast<uint64_t>(runInfo_.dedx_w)) +
                        (runInfo_.kernel_h - 1) * runInfo_.dilation_h;
@@ -312,9 +332,9 @@ uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelA1Size(uint64_t baseM) cons
 
 uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelL1FixedSize() const
 {
-    uint64_t coutAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedy_cout_g),
+    uint64_t coutAlign = Ops::Base::CeilAlign(GetSmallKernelCout(),
                                               static_cast<uint64_t>(tilingRunInfo_.k0));
-    uint64_t cinAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
+    uint64_t cinAlign = Ops::Base::CeilAlign(GetSmallKernelCin(),
                                              static_cast<uint64_t>(tilingRunInfo_.n0));
     uint64_t b1Size = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w * coutAlign * cinAlign *
                       dtypeByteL0b_;
@@ -360,7 +380,18 @@ uint64_t Conv3DDXV2SmallKernelTiling::CalcMaxSingleCoreMByL1(uint64_t maxM, uint
 
 bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelDimensions() const
 {
-    return runInfo_.kernel_d == 1 && runInfo_.dedx_d == 1 && runInfo_.dedy_d == 1 && runInfo_.groups == 1;
+    if (runInfo_.kernel_d != 1 || runInfo_.dedx_d != 1 || runInfo_.dedy_d != 1) {
+        return false;
+    }
+    if (runInfo_.groups == 1) {
+        return true;
+    }
+    // A16W8 Direct FZ 多组：FZG 为组对角块 + 0 填充，整块直搬后 mmad 全量乘法天然支持分组。
+    // 需 FZG 单物理段（enlarge == groups，即 Gopt=1）且组内通道无对齐 padding（物理序 = 逻辑序），
+    // 不满足时由主路径（InnerProduct）兜底。
+    return IsDirectFzA16W8() && runInfo_.enlarge == runInfo_.groups &&
+           runInfo_.dedx_cin_g % BLOCK_CUBE == 0 &&
+           (static_cast<uint64_t>(runInfo_.enlarge) * runInfo_.dedy_cout_g) % tilingRunInfo_.k0 == 0;
 }
 
 bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelFormats() const
@@ -379,8 +410,9 @@ bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelPadding() const
 
 bool Conv3DDXV2SmallKernelTiling::HasSmallKernelComputationBudget() const
 {
+    // A16W8 Direct FZ 多组场景按全量 K*N 计算预算（mmad 不跳过对角 0 块）。
     uint64_t computation = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w * runInfo_.kernel_h *
-                           runInfo_.kernel_w * runInfo_.dedy_cout_g * runInfo_.dedx_cin_g;
+                           runInfo_.kernel_w * GetSmallKernelCout() * GetSmallKernelCin();
     bool isFp16Fp16 = static_cast<int32_t>(dtypeByteL0a_) == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
                       static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_FLOAT16);
     if (isFp16Fp16) {
@@ -399,7 +431,7 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
     if (tilingRunInfo_.n0 == 0 || tilingRunInfo_.m0 == 0) {
         return false;
     }
-    uint64_t cinAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
+    uint64_t cinAlign = Ops::Base::CeilAlign(GetSmallKernelCin(),
                                              static_cast<uint64_t>(tilingRunInfo_.n0));
     uint64_t maxMByL0C = CalcSmallKernelMaxMByL0C(cinAlign, DB_OFF);
     uint64_t maxMByL0A = CalcSmallKernelMaxMByL0A(DB_OFF);
