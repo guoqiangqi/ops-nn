@@ -127,7 +127,7 @@ aclnnStatus aclnnScatterList(
       <td>-</td>
       <td>UINT8</td>
       <td>ND</td>
-      <td>0-8</td>
+      <td>1</td>
       <td>√</td>
     </tr>
     <tr>
