@@ -230,8 +230,11 @@ __aicore__ inline void LogitND<T>::ComputeStepTwo(int64_t dataCount)
                                                                                    static_cast<float>(-1.0), preg0);
             AscendC::Reg::Adds<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(regTmp, regTmp,
                                                                                    static_cast<float>(1.0), preg0);
-            AscendC::Reg::Div<float, AscendC::Reg::MaskMergeMode::ZEROING>(regX, regX, regTmp, preg0);
-            AscendC::Reg::Log(regX, regX, preg0);
+            static constexpr AscendC::Reg::LogSpecificMode logNoFtz = {AscendC::Reg::MaskMergeMode::ZEROING,
+                                                                       AscendC::LogAlgo::PRECISION_1ULP_FTZ_FALSE};
+            AscendC::Reg::Log<float, &logNoFtz>(regTmp, regTmp, preg0);
+            AscendC::Reg::Log<float, &logNoFtz>(regX, regX, preg0);
+            AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(regX, regX, regTmp, preg0);
             AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(x1Addr + i * vfLen, regX, preg0);
         }
     }
