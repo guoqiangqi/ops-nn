@@ -23,6 +23,7 @@
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
 #include "aclnn_kernels/transpose.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 
@@ -1261,7 +1262,7 @@ bool CheckTransposeN2HEnable(const aclTensor* input, const aclTensor* weight, ac
         return false;
     }
     // 非950分支保持原有方案
-    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
         return true;
     }
     if (!CheckN2HTransposeDtypeAvailable(input, weight)) {
