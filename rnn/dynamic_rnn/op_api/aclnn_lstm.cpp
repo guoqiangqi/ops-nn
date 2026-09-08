@@ -10,6 +10,9 @@
 
 #include "aclnn_lstm.h"
 #include "dynamic_rnn.h"
+/* ascend950's implementation of the single-layer, single-direction case. It adds no interface of its
+ * own; it is reached only from LstmSingleLayerDirec below. */
+#include "../../single_layer_lstm/op_api/single_layer_lstm.h"
 #include "level0/zero_op.h"
 #include "level0/add.h"
 #include "level0/arange.h"
@@ -209,9 +212,43 @@ LstmSingleLayerDirec(const aclTensor* input, const aclTensorList* params, const 
     if (!PrepareInitHC(hx, direction, bidirectional, num_layers, executor, initH, initC)) {
         return nullptrInner;
     }
-    auto layerResult = l0op::DynamicRNN(input, weightTrans, bias, initH, initC, nullptr, direction, train, yOutDirec,
-                                        iOutDirec, jOutDirec, fOutDirec, oOutDirec, hOutDirec, cOutDirec, tanhCOutDirec,
-                                        executor);
+    /* ascend950 has a narrower, faster implementation of exactly this node. Everything else keeps
+     * going to DynamicRNN, unchanged.
+     *
+     * The choice is made HERE rather than at the entry point because this function is already called
+     * once per (layer, direction): a bidirectional or multi-layer call reaches it one leg at a time,
+     * and each leg is judged on its own shape.
+     *
+     * SingleLayerLstmSupports() is the gate, and it has to be at least as strict as the tiling it
+     * fronts -- the node is chosen while the executor is being built, so a tiling refusal after this
+     * point kills the whole aclnnLSTM call instead of falling back here. */
+    std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*,
+               const aclTensor*, const aclTensor*, const aclTensor*>
+        layerResult;
+    if (l0op::SingleLayerLstmSupports(input, initH, direction)) {
+        /* The two operators disagree on the state rank: DynamicRNN takes [1, B, H], SingleLayerLstm
+         * takes [B, H]. */
+        const op::Shape stateShape = {initH->GetViewShape().GetDim(1), initH->GetViewShape().GetDim(2)};
+        auto initH2d = l0op::Reshape(initH, stateShape, executor);
+        OP_CHECK_NULL(initH2d, return nullptrInner);
+        auto initC2d = l0op::Reshape(initC, stateShape, executor);
+        OP_CHECK_NULL(initC2d, return nullptrInner);
+
+        auto slResult = l0op::SingleLayerLstm(input, weightTrans, bias, initH2d, initC2d, nullptr, direction, "ifjo",
+                                              yOutDirec, hOutDirec, cOutDirec, iOutDirec, jOutDirec, fOutDirec,
+                                              oOutDirec, tanhCOutDirec, executor);
+        /* They also disagree on the OUTPUT ORDER. SingleLayerLstm hands back the OpDef order
+         * (y, output_h, output_c, i, j, f, o, tanhc); l0op::DynamicRNN's wrapper hands back
+         * (y, i, j, f, o, h, c, tanhc). Re-seat the tuple so everything downstream of this function
+         * sees one order regardless of which node ran. */
+        layerResult = std::make_tuple(std::get<0>(slResult), std::get<3>(slResult), std::get<4>(slResult),
+                                      std::get<5>(slResult), std::get<6>(slResult), std::get<1>(slResult),
+                                      std::get<2>(slResult), std::get<7>(slResult));
+    } else {
+        layerResult = l0op::DynamicRNN(input, weightTrans, bias, initH, initC, nullptr, direction, train, yOutDirec,
+                                       iOutDirec, jOutDirec, fOutDirec, oOutDirec, hOutDirec, cOutDirec, tanhCOutDirec,
+                                       executor);
+    }
 
     OP_CHECK_NULL(std::get<0>(layerResult), return nullptrInner);
     OP_CHECK_NULL(std::get<1>(layerResult), return nullptrInner);
