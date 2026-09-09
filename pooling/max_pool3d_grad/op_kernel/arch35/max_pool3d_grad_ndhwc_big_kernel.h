@@ -547,9 +547,13 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     // 超 64 会丢 lane 32..63 之后窗的 int32 索引（_32 指纹：count=128）
     constexpr int64_t vlIdxA3 = platform::GetVRegSize() / sizeof(int32_t);
     const int64_t wFactorRaw = vlIdxA3 / cDim_;
-    // P0-31: 仅满组（count == wFactor*C == 索引域满寄存器 64）才启用打包——C=12 等
-    // 不能整除出 64 的 C 一律走单窗路径
-    const bool a3On = (!isPad_) && (wFactorRaw >= 2) && (wFactorRaw * cDim_ == vlIdxA3) && (wArgmaxActual_ >= 2);
+    // P0-31/P0-32: 仅满组（count == wFactor*C == 64）且 wFactor<=2 才启用打包。
+    // 实证矩阵：_9(C=32,wF=2 满组) PASS；_32(C=16,wF=4 满组) FAIL——64 窗全塌缩
+    // f=0（6400=64×100），数学逐项验证无误，属 Cast/Pack/gather 三件套在 4 窗
+    // 打包下的硬件 lane 语义问题（根因待探针闭环，坑账 #11）；_4/_33(count<64)
+    // 部分激活谓词同理未证。C=16 一律走已验证单窗路径。
+    const bool a3On = (!isPad_) && (wFactorRaw >= 2) && (wFactorRaw <= 2) && (wFactorRaw * cDim_ == vlIdxA3) &&
+                      (wArgmaxActual_ >= 2);
     const int64_t wFactor = a3On ? wFactorRaw : 1;
 
     for (int64_t nIdx = 0; nIdx < nOutputActual_; nIdx++) {
