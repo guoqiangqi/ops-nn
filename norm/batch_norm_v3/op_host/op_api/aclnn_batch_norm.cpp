@@ -603,9 +603,8 @@ aclTensor* BNFillScalar(int64_t dim, int value, aclOpExecutor* executor, op::Dat
     return const_cast<aclTensor*>(fillTensor);
 }
 
-aclnnStatus BatchNorm(const aclTensor* input, const aclTensor* weight, const aclTensor* bias, aclTensor* runningMean,
-                      aclTensor* runningVar, bool training, float momentum, float eps, aclTensor** output,
-                      aclTensor* saveMean, aclTensor* saveInvstd, aclOpExecutor* executor)
+static aclnnStatus PrepareDefaultParams(const aclTensor* input, const aclTensor*& weight, const aclTensor*& bias,
+                                        aclTensor*& runningMean, aclTensor*& runningVar, aclOpExecutor* executor)
 {
     size_t dimC = GetBatchNormDimC(input);
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
@@ -631,6 +630,15 @@ aclnnStatus BatchNorm(const aclTensor* input, const aclTensor* weight, const acl
         CHECK_RET(bias != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
+    return ACLNN_SUCCESS;
+}
+
+aclnnStatus BatchNorm(const aclTensor* input, const aclTensor* weight, const aclTensor* bias, aclTensor* runningMean,
+                      aclTensor* runningVar, bool training, float momentum, float eps, aclTensor** output,
+                      aclTensor* saveMean, aclTensor* saveInvstd, aclOpExecutor* executor)
+{
+    auto prepRet = PrepareDefaultParams(input, weight, bias, runningMean, runningVar, executor);
+    CHECK_RET(prepRet == ACLNN_SUCCESS, prepRet);
     size_t dimNum = input->GetViewShape().GetDimNum();
     auto inputPre = input;
     if (dimNum < BN2D_INPUT_DIMS) {
@@ -669,7 +677,6 @@ aclnnStatus BatchNorm(const aclTensor* input, const aclTensor* weight, const acl
     }
     return ACLNN_SUCCESS;
 }
-
 aclnnStatus aclnnBatchNorm(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnBatchNorm);
