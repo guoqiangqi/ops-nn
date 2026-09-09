@@ -1,0 +1,513 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You should not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
+# ============================================================
+# fused_linear_online_max_sum — L0 数学约束 spec
+# 覆盖范式: Contraction, Reduction, NumericalStable, IndexGather, MaskPredicate, FusedComposite
+# 由 ops/ops-spec-gen/scripts/generate_spec.py 生成骨架后填充
+#
+# 真值来源:
+#   - matmul/fused_linear_online_max_sum/README.md（公式 1-8 / 参数表）
+#   - matmul/fused_linear_online_max_sum/docs/REQUIREMENTS.md（§4.2/4.3/4.4/5.2/5.3）
+#   - matmul/fused_linear_online_max_sum/docs/aclnnFusedLinearOnlineMaxSum.md
+#
+# 注: attributes 的 default 值为 spec 级测试默认（真实 ACLNN 接口中
+#     vocab_start_index / vocab_end_index 为必填属性）；stage 8 formula 以默认值跑通。
+# ============================================================
+schema_version: 1
+
+op:
+  name: fused_linear_online_max_sum
+  version: "1.0"
+  description: "Fused linear matmul + online row max / sum(exp) + vocab-parallel target mask & gather; front half of Megatron vocab-parallel cross entropy"
+  category: FusedComposite
+  paradigms: [Contraction, Reduction, NumericalStable, IndexGather, MaskPredicate, FusedComposite]
+  lifecycle: stable
+  error_codes:
+    - null_input
+    - dtype_not_supported
+    - shape_mismatch
+    - attribute_value_out_of_range
+  platform_constraints:
+    # A3 (ascend910_93) 与 A2 同属 Ascend910B 条目（chip_registry 受控词表）；
+    # A5 = Ascend950PR/950DT（DAV_3510）
+    supported_chips: [Ascend910B, Ascend950PR, Ascend950DT]
+    requires_hccl: false
+  paradigm_groups:
+    # 纵向融合：gemm → 行归约(max/sum) → 掩码 → gather，全链单 kernel 串行执行；
+    # NumericalStable / FusedComposite 为修饰符范式，不参与分组
+    - kind: fusion
+      paradigms: [Contraction, Reduction, IndexGather, MaskPredicate]
+
+inputs:
+  - name: x
+    description: "matmul 左矩阵 [m, k]；k ≤ 65534（对应 ACLNN 参数 input；'input' 为 spec 沙箱禁用标识符，spec 内命名 x）"
+    role: tensor
+    dtype_set: [float16, bfloat16]
+    rank_range: [2, 2]
+    layout: ND
+    contiguous: optional
+    shape:
+      symbolic: ["M", "K"]
+  - name: weight
+    description: "matmul 右矩阵 [n, k]（词表按卡切分，n 为本卡词表大小）；计算 input @ weight^T"
+    role: tensor
+    dtype_set: [float16, bfloat16]
+    rank_range: [2, 2]
+    layout: ND
+    contiguous: optional
+    shape:
+      symbolic: ["N", "K"]
+  - name: target
+    description: "目标词索引 [m]（int 索引张量，按行与 input 对齐）"
+    role: tensor
+    dtype_set: [int32, int64]
+    rank_range: [1, 1]
+    layout: ND
+    contiguous: optional
+    shape:
+      symbolic: ["M"]
+
+attributes:
+  - name: vocab_start_index
+    type: int64
+    default: 0
+    semantics: "本卡词表起始索引（词表按卡切分偏移）；spec 级 default 0 仅作测试默认，真实接口为必填"
+    machine_constraint: {kind: int_in_range, lower_inclusive: 0, upper_inclusive: 9223372036854775807}
+  - name: vocab_end_index
+    type: int64
+    default: 2
+    semantics: "本卡词表结束索引；需 ≥ vocab_start_index 且 ≤ vocab_start_index + weight.size(0) - 1"
+    machine_constraint: {kind: int_in_range, lower_inclusive: 0, upper_inclusive: 9223372036854775807}
+  - name: vocab_parallel_logits_out_flag
+    type: bool
+    default: false
+    semantics: "是否物化输出 vocab_parallel_logits_out（true=hp 物化 [m,n]；false=lm 低内存，输出 shape 为 [0]）"
+    machine_constraint: {kind: bool}
+
+outputs:
+  - name: logits_max_local
+    description: "logits = input @ weight^T 的行最大值 [m]"
+    shape_rule_kind: numpy_expr
+    shape_rule: |
+      logits_max_local.shape = x.shape[:1]
+    dtype_rule_kind: numpy_expr
+    dtype_rule: |
+      logits_max_local.dtype = np.float32
+    layout: ND
+    aliasing: none
+  - name: sum_exp_logits_local
+    description: "Σ_n exp(logits[b,n] - logits_max_local[b]) [m]"
+    shape_rule_kind: numpy_expr
+    shape_rule: |
+      sum_exp_logits_local.shape = x.shape[:1]
+    dtype_rule_kind: numpy_expr
+    dtype_rule: |
+      sum_exp_logits_local.dtype = np.float32
+    layout: ND
+    aliasing: none
+  - name: predicted_logits_local
+    description: "目标位置 logit 与行最大值之差（越界掩码为 0）[m]"
+    shape_rule_kind: numpy_expr
+    shape_rule: |
+      predicted_logits_local.shape = x.shape[:1]
+    dtype_rule_kind: numpy_expr
+    dtype_rule: |
+      predicted_logits_local.dtype = np.float32
+    layout: ND
+    aliasing: none
+  - name: target_mask
+    description: "target 越界掩码按 bit 打包为 uint8，每 8 行一字节，padding 位补 1；shape [ceil(m/8)]"
+    shape_rule_kind: numpy_expr
+    shape_rule: |
+      target_mask.shape = ((x.shape[0] + 7) // 8,)
+    dtype_rule_kind: numpy_expr
+    dtype_rule: |
+      target_mask.dtype = np.uint8
+    layout: ND
+    aliasing: none
+  - name: masked_target
+    description: "越界置 0，否则 target - vocab_start_index [m]；dtype 随 target"
+    shape_rule_kind: numpy_expr
+    shape_rule: |
+      masked_target.shape = target.shape
+    dtype_rule_kind: numpy_expr
+    dtype_rule: |
+      masked_target.dtype = target.dtype
+    layout: ND
+    aliasing: none
+  - name: vocab_parallel_logits_out
+    description: "matmul 结果 [m, n]（flag=true 时物化；false 时 shape 为 [0]）；dtype 随 input"
+    optional: true
+    shape_rule_kind: numpy_expr
+    shape_rule: |
+      vocab_parallel_logits_out.shape = (x.shape[0], weight.shape[0])
+    dtype_rule_kind: numpy_expr
+    dtype_rule: |
+      vocab_parallel_logits_out.dtype = x.dtype
+    layout: ND
+    aliasing: none
+
+reduction:
+  # 归约轴硬编码：沿内部 logits [M, N] 的词表维 N（最后一轴）做行 max / sum(exp)
+  axis_source: fixed
+  fixed_value: -1
+
+shape_constraints:
+  symbols:
+    M: {kind: dim, range: [0, 9223372036854775807]}   # m=0 合法（空输出直接返回）
+    K: {kind: dim, range: [0, 65534]}                 # k=0 合法（空内积分支）；k ≤ 65534
+    N: {kind: dim, range: [1, 9223372036854775807]}   # weight.size(0) > 0
+  global_constraints:
+    - "rank(input) == 2"
+    - "rank(weight) == 2"
+    - "rank(target) == 1"
+    - "weight.shape[1] == input.shape[1]"
+    - "target.shape[0] == input.shape[0]"
+  notes:
+    - "K 维不匹配（weight.size(1) != input.size(1)）报错；K 超过 65534 报错"
+    - "vocab_end_index 需满足 vocab_start_index <= vocab_end_index <= vocab_start_index + N - 1"
+    - "m=0 直接返回空输出（不报错）；k=0 走空内积分支，输出 max=0 / sum=n / predicted=0"
+
+dtype_policy:
+  promotion: fixed
+  supported_combinations:
+    - {inputs: {x: float16, weight: float16, target: int32},
+       outputs: {logits_max_local: float32, sum_exp_logits_local: float32, predicted_logits_local: float32,
+                 target_mask: uint8, masked_target: int32, vocab_parallel_logits_out: float16}}
+    - {inputs: {x: float16, weight: float16, target: int64},
+       outputs: {logits_max_local: float32, sum_exp_logits_local: float32, predicted_logits_local: float32,
+                 target_mask: uint8, masked_target: int64, vocab_parallel_logits_out: float16}}
+    - {inputs: {x: bfloat16, weight: bfloat16, target: int32},
+       outputs: {logits_max_local: float32, sum_exp_logits_local: float32, predicted_logits_local: float32,
+                 target_mask: uint8, masked_target: int32, vocab_parallel_logits_out: bfloat16}}
+    - {inputs: {x: bfloat16, weight: bfloat16, target: int64},
+       outputs: {logits_max_local: float32, sum_exp_logits_local: float32, predicted_logits_local: float32,
+                 target_mask: uint8, masked_target: int64, vocab_parallel_logits_out: bfloat16}}
+  accumulator_dtype: float32
+
+# 输入间无数据广播：input/weight 为收缩维配对（K 匹配不广播），target 为逐行索引；
+# 行 max 广播仅存在于 composition 内部（broadcast 原语 p3）
+broadcast:
+  kind: none
+
+math_semantics:
+  formula_kind: numpy_expr
+  formula: |
+    logits_f32 = np.matmul(x.astype(np.float32), weight.astype(np.float32).T)
+    vocab_parallel_logits_out = logits_f32.astype(x.dtype)
+    logits_max_local = logits_f32.max(axis=1).astype(np.float32)
+    sub_res = logits_f32 - logits_max_local[:, None]
+    sum_exp_logits_local = np.exp(sub_res).sum(axis=1).astype(np.float32)
+    tmask = np.logical_or(target < vocab_start_index, target > vocab_end_index)
+    masked_target = np.where(tmask, 0, target - vocab_start_index).astype(target.dtype)
+    gathered = logits_f32[np.arange(x.shape[0]), masked_target]
+    predicted_logits_local = np.where(tmask, 0.0, gathered - logits_max_local).astype(np.float32)
+    align_num = (target.shape[0] + 7) // 8 * 8
+    mask_bits = np.ones(align_num, dtype=np.uint8)
+    mask_bits[:target.shape[0]] = tmask.astype(np.uint8)
+    target_mask = np.packbits(mask_bits, axis=0).astype(np.uint8)
+
+  # 无单一 torch API 等价（Megatron 融合算子）→ DAG composition 模式；
+  # 终点选 predicted_logits_local，其余输出为同链中间/旁路节点。
+  # 注：args 不允许整数字面量（schema oneOf 歧义），整数参数一律走 kwargs；
+  #     vocab_parallel_logits_out 的 B16 cast 与 target_mask 的 bit 打包无 torch 原语，不在 DAG 内
+  reference_oracle:
+    framework: torch
+    composition:
+      - id: weight_t
+        api: torch.t
+        args: [weight]
+      - id: logits                      # B16 输入经 torch 内部 fp32 累加
+        api: torch.matmul
+        args: [x, weight_t]
+      - id: logits_max_local
+        api: torch.amax
+        args: [logits]
+        kwargs: {dim: -1}
+      - id: row_max_col                 # [m] -> [m, 1]
+        api: torch.unsqueeze
+        args: [logits_max_local]
+        kwargs: {dim: -1}
+      - id: sub_res
+        api: torch.sub
+        args: [logits, row_max_col]
+      - id: exp_res
+        api: torch.exp
+        args: [sub_res]
+      - id: sum_exp_logits_local
+        api: torch.sum
+        args: [exp_res]
+        kwargs: {dim: -1}
+      - id: target_lt
+        api: torch.lt
+        args: [target, "${attr.vocab_start_index}"]
+      - id: target_gt
+        api: torch.gt
+        args: [target, "${attr.vocab_end_index}"]
+      - id: tmask
+        api: torch.logical_or
+        args: [target_lt, target_gt]
+      - id: shifted
+        api: torch.sub
+        args: [target, "${attr.vocab_start_index}"]
+      - id: zeros_shifted
+        api: torch.zeros_like
+        args: [shifted]
+      - id: masked_target
+        api: torch.where
+        args: [tmask, zeros_shifted, shifted]
+      - id: mt_col                      # [m] -> [m, 1]
+        api: torch.unsqueeze
+        args: [masked_target]
+        kwargs: {dim: 1}
+      - id: gathered_col                # 按行取目标列
+        api: torch.take_along_dim
+        args: [logits, mt_col]
+        kwargs: {dim: 1}
+      - id: gathered                    # [m, 1] -> [m]
+        api: torch.squeeze
+        args: [gathered_col]
+        kwargs: {dim: 1}
+      - id: pred_shift
+        api: torch.sub
+        args: [gathered, logits_max_local]
+      - id: zeros_pred
+        api: torch.zeros_like
+        args: [pred_shift]
+      - id: predicted_logits_local
+        api: torch.where
+        args: [tmask, zeros_pred, pred_shift]
+    output: predicted_logits_local
+    available_for_dtype: [float16, bfloat16, int32, int64]
+    absent: false
+
+  invariants:
+    # value 组：行内含 exp(max-max)=1 项，sum ≥ 1（k=0 时 sum=n ≥ 1 同样成立）
+    - name: sum_exp_ge_one
+      kind: elementwise_ge
+      value: 1.0
+      tolerance_inherit: true
+    # value 组：predicted = gathered - row_max ≤ 0；掩码位为 0
+    - name: predicted_le_zero
+      kind: elementwise_le
+      value: 0.0
+      tolerance_inherit: true
+    # structural 组：composition 中间 tensor 不外漏
+    - name: no_leak
+      kind: no_leak_intermediates
+      tolerance_inherit: false
+
+  # FusedComposite 白盒原语分解（标量 attr 按惯例折入 elementwise_unary）：
+  # AIC gemm ↔ AIV online 归约跨核流水，整链单 kernel 融合
+  composition:
+    primitives:
+      - id: p1
+        op: gemm                    # input @ weight^T，fp32 累加输出
+        inputs: [x, weight]
+        outputs: [logits_f32]
+      - id: p2
+        op: reduce                  # 行 max（online 递推的黑盒等价）
+        inputs: [logits_f32]
+        outputs: [logits_max_local]
+      - id: p3
+        op: broadcast               # [m] → [m, n] 列广播
+        inputs: [logits_max_local]
+        outputs: [row_max_b]
+      - id: p4
+        op: elementwise_binary      # x - max
+        inputs: [logits_f32, row_max_b]
+        outputs: [sub_res]
+      - id: p5
+        op: elementwise_unary       # exp
+        inputs: [sub_res]
+        outputs: [exp_res]
+      - id: p6
+        op: reduce                  # 行 sum
+        inputs: [exp_res]
+        outputs: [sum_exp_logits_local]
+      - id: p7
+        op: elementwise_unary       # (target<start)|(target>end) 掩码 + bit 打包；vocab_start/end 折入标量参数
+        inputs: [target]
+        outputs: [target_mask]
+      - id: p8
+        op: elementwise_unary       # mask ? 0 : target - start；vocab_start 折入标量参数
+        inputs: [target]
+        outputs: [masked_target]
+      - id: p9
+        op: elementwise_binary      # 按行 gather 目标列（data × index 二值建模）
+        inputs: [logits_f32, masked_target]
+        outputs: [gathered]
+      - id: p10
+        op: elementwise_binary      # gathered - row_max
+        inputs: [gathered, logits_max_local]
+        outputs: [pred_shift]
+      - id: p11
+        op: elementwise_binary      # mask ? 0 : pred_shift（select 语义）
+        inputs: [pred_shift, target_mask]
+        outputs: [predicted_logits_local]
+      - id: p12
+        op: cast                    # fp32 → fp16/bf16 输出
+        inputs: [logits_f32]
+        outputs: [vocab_parallel_logits_out]
+    dataflow:
+      intermediates: [logits_f32, row_max_b, sub_res, exp_res, gathered, pred_shift]
+      no_leak: true
+      fusable_groups:
+        - [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12]
+
+numerical_stability:
+  required: true
+  techniques:
+    - name: online_max_subtraction
+      applies_to: "exp 前减去行最大值；跨 N 分块 online 递推 max = max(preMax, rowMax)，sum = preSum*exp(preMax-max) + Σexp(x-max)"
+      rationale: "避免 exp 上溢（fp16 上限 65504）；大词表分块场景下递推保持精度且无需物化整行"
+      anti_pattern_id: AP-004
+    - name: fp32_accumulation
+      applies_to: "B16 输入 matmul 后的 max/sum/exp 归约管线全程 fp32（950 上 mmOut 固定 FP32，A2/A3 上 B16 Cast 到 FP32）"
+      rationale: "B16 域累加存在量化误差与溢出风险；CE loss 分母对精度敏感"
+      anti_pattern_id: AP-007
+  affects_invariants: false
+
+numerical_tolerance:
+  # REQUIREMENTS §4.4：fp32 输出双万分之一；fp16/bf16 输出双千分之一；
+  # 仓内 ST 基线为混合容差 (0.01, 0.01)、绝对容差 1e-08
+  source: "matmul/fused_linear_online_max_sum/docs/REQUIREMENTS.md §4.4"
+  per_dtype:
+    float32:  {rtol: 1.0e-4, atol: 1.0e-4, metric: max_relative}
+    float16:  {rtol: 1.0e-3, atol: 1.0e-3, metric: max_relative}
+    bfloat16: {rtol: 1.0e-3, atol: 1.0e-3, metric: max_relative}
+    uint8:    {rtol: 0, atol: 0, metric: bitwise_equal}
+    int32:    {rtol: 0, atol: 0, metric: bitwise_equal}
+    int64:    {rtol: 0, atol: 0, metric: bitwise_equal}
+
+boundary_conditions:
+  # ---- Reduction 最低集 ----
+  - case: "reduce 轴长度为 1（n=1 单列词表，行归约退化为常数）"
+    tags: [reduce_axis_size_1]
+    synthesize: {x.shape: "[4, 8]", weight.shape: "[1, 8]", target.shape: "[4]",
+                 attr.vocab_start_index: 0, attr.vocab_end_index: 0}
+    machine_check: {kind: matches_oracle}
+  - case: "rank=0 标量输入 → 报错（input 必须为 2 维）"
+    tags: [rank_zero_scalar]
+    synthesize: {x.shape: "[]"}
+    machine_check: {kind: raises_error, error_type: shape_mismatch}
+  - case: "空 Tensor（m=0，直接返回空输出，workspace 为 0）"
+    tags: [empty_tensor]
+    synthesize: {x.shape: "[0, 8]", weight.shape: "[16, 8]", target.shape: "[0]"}
+    machine_check: {kind: returns_empty}
+  # ---- Contraction 最低集 ----
+  - case: "K == 0（空内积，合法分支：输出 max=0 / sum=n / predicted=0）"
+    tags: [k_zero_empty_inner_product]
+    synthesize: {x.shape: "[4, 0]", weight.shape: "[16, 0]", target.shape: "[4]",
+                 attr.vocab_start_index: 0, attr.vocab_end_index: 15}
+    machine_check: {kind: matches_oracle}
+  - case: "K 维不匹配（weight.size(1) != input.size(1)）→ 报错"
+    tags: [k_mismatch_raises]
+    synthesize: {x.shape: "[4, 8]", weight.shape: "[16, 7]", target.shape: "[4]"}
+    machine_check: {kind: raises_error, error_type: shape_mismatch}
+  # ---- IndexGather 最低集 ----
+  - case: "索引越界（target 超出 [vocab_start, vocab_end]）→ 被掩码置 0 而非报错"
+    tags: [index_out_of_bounds]
+    synthesize: {x.shape: "[4, 8]", weight.shape: "[16, 8]", target.shape: "[4]",
+                 attr.vocab_start_index: 0, attr.vocab_end_index: 15}
+    machine_check: {kind: matches_oracle}
+  # ---- 常规/结构 ----
+  - case: "标准 rank=2 形状（m/n/k 均为常规规模）"
+    synthesize: {x.shape: "[5, 12]", weight.shape: "[20, 12]", target.shape: "[5]",
+                 attr.vocab_start_index: 4, attr.vocab_end_index: 23}
+    machine_check: {kind: matches_oracle}
+  - case: "m 非 8 的倍数（target_mask padding 位补 1）"
+    synthesize: {x.shape: "[13, 8]", weight.shape: "[16, 8]", target.shape: "[13]",
+                 attr.vocab_start_index: 0, attr.vocab_end_index: 15}
+    machine_check: {kind: matches_oracle}
+  - case: "rank=3 输入 → 报错（仅支持 2 维）"
+    synthesize: {x.shape: "[2, 3, 4]"}
+    machine_check: {kind: raises_error, error_type: shape_mismatch}
+  - case: "target 与 input 行数不匹配 → 报错"
+    synthesize: {x.shape: "[4, 8]", weight.shape: "[16, 8]", target.shape: "[3]"}
+    machine_check: {kind: raises_error, error_type: shape_mismatch}
+  - case: "K 超过 65534 → 报错"
+    synthesize: {x.shape: "[2, 65535]", weight.shape: "[16, 65535]", target.shape: "[2]"}
+    machine_check: {kind: raises_error, error_type: shape_mismatch}
+  - case: "vocab_start_index 为负 → 报错"
+    synthesize: {x.shape: "[4, 8]", weight.shape: "[16, 8]", target.shape: "[4]",
+                 attr.vocab_start_index: -1, attr.vocab_end_index: 15}
+    machine_check: {kind: raises_error, error_type: attribute_value_out_of_range}
+  - case: "vocab_end_index < vocab_start_index → 报错"
+    synthesize: {x.shape: "[4, 8]", weight.shape: "[16, 8]", target.shape: "[4]",
+                 attr.vocab_start_index: 8, attr.vocab_end_index: 3}
+    machine_check: {kind: raises_error, error_type: attribute_value_out_of_range}
+
+extreme_inputs:
+  # ---- MaskPredicate 最低集 ----
+  - case: "全 True mask（所有 target 均越界 → masked_target 与 predicted 全 0）"
+    tags: [all_true_mask]
+    synthesize:
+      shapes: {x: "[4, 8]", weight: "[16, 8]", target: "[4]"}
+      patterns:
+        - {pattern: "all_same(-1)", target: target}
+      attrs: {vocab_start_index: 0, vocab_end_index: 15}
+    machine_check: {kind: equals, value: 0.0}
+  - case: "全 False mask（所有 target 均在本卡词表内）"
+    tags: [all_false_mask]
+    synthesize:
+      shapes: {x: "[4, 8]", weight: "[16, 8]", target: "[4]"}
+      patterns:
+        - {pattern: "all_same(0)", target: target}
+      attrs: {vocab_start_index: 0, vocab_end_index: 15}
+    machine_check: {kind: matches_oracle}
+  # ---- IndexGather 最低集 ----
+  - case: "全相同索引（所有 target 指向同一列，Gather 访存模式退化）"
+    tags: [all_same_index]
+    synthesize:
+      shapes: {x: "[4, 8]", weight: "[16, 8]", target: "[4]"}
+      patterns:
+        - {pattern: "all_same(3)", target: target}
+      attrs: {vocab_start_index: 0, vocab_end_index: 15}
+    machine_check: {kind: matches_oracle}
+  # ---- NumericalStable 最低集 ----
+  - case: "fp16 上溢边界（logits 量级 60000×K≈4.8e5，验证 online max-shift：exp(x-max)≤1 不上溢）"
+    tags: [fp16_overflow_boundary]
+    synthesize:
+      shapes: {x: "[2, 8]", weight: "[4, 8]"}
+      patterns:
+        - {pattern: "all_same(60000.0)", target: x}
+        - {pattern: "all_same(1.0)", target: weight}
+      attrs: {vocab_start_index: 0, vocab_end_index: 3}
+      dtype: float16
+    machine_check: {kind: matches_invariant, name: sum_exp_ge_one}
+  # ---- 异常值 ----
+  - case: "input 含单个 NaN（该行 max/sum/predicted 为 NaN，行间不传播）"
+    synthesize:
+      shapes: {x: "[4, 8]", weight: "[16, 8]", target: "[4]"}
+      patterns:
+        - {pattern: inject_nan_one_element, target: x}
+      attrs: {vocab_start_index: 0, vocab_end_index: 15}
+    machine_check: {kind: produces_nan, scope: "含 NaN 的行"}
+  - case: "input 全 -inf（x - max = -inf-(-inf) = NaN → 行级 NaN）"
+    synthesize:
+      shapes: {x: "[2, 8]", weight: "[4, 8]"}
+      patterns:
+        - {pattern: all_neg_inf, target: x}
+      attrs: {vocab_start_index: 0, vocab_end_index: 3}
+    machine_check: {kind: produces_nan, scope: "整行"}
+  - case: "input/weight 全零（logits 全 0 → max=0 / sum=n / predicted=0）"
+    synthesize:
+      shapes: {x: "[4, 8]", weight: "[16, 8]", target: "[4]"}
+      patterns:
+        - {pattern: all_zero, target: x}
+        - {pattern: all_zero, target: weight}
+      attrs: {vocab_start_index: 0, vocab_end_index: 15}
+    machine_check: {kind: matches_oracle}
+
+determinism:
+  required: true
+  accumulation_order: tree
+  partition_constraint: "N 维多核切分后以固定 Gather 索引 + 固定归约树（ORDER_ONLY_VALUE）合并跨 Cube 核 max/sum；predicted 的原子加只累加单点非零贡献与 0（x+0=x 保序），结果与写序无关"
+  bitwise_reproducible: true
