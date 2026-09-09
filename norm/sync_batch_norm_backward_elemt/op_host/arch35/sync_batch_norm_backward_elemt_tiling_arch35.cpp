@@ -54,22 +54,20 @@ ge::graphStatus SyncBatchNormBackwardElemtTiling::SetTilingData()
 }
 
 static ge::graphStatus CheckInputDtypeConsistency(const gert::TilingContext* tilingContext,
-                                                       ge::DataType gradOutputDtype, ge::DataType saveInputDtype,
-                                                       ge::DataType meanDtype, ge::DataType invstdDtype,
-                                                       ge::DataType weightDtype, ge::DataType meanDyDtype,
-                                                       ge::DataType meanDyXmuDtype)
+                                                  ge::DataType gradOutputDtype, ge::DataType saveInputDtype,
+                                                  ge::DataType meanDtype, ge::DataType invstdDtype,
+                                                  ge::DataType weightDtype, ge::DataType meanDyDtype,
+                                                  ge::DataType meanDyXmuDtype)
 {
     // Validate dtype consistency
     auto AllSame = [](ge::DataType ref, std::initializer_list<ge::DataType> dtypes) {
         return std::all_of(dtypes.begin(), dtypes.end(), [ref](ge::DataType d) { return d == ref; });
     };
     bool isFloat16FloatCase = (gradOutputDtype == ge::DT_FLOAT16 && meanDtype == ge::DT_FLOAT);
-    bool valid = isFloat16FloatCase ?
-                     (gradOutputDtype == saveInputDtype &&
-                      AllSame(meanDtype,
-                              {invstdDtype, weightDtype, meanDyDtype, meanDyXmuDtype})) :
-                     AllSame(gradOutputDtype, {saveInputDtype, meanDtype, invstdDtype,
-                                                     weightDtype, meanDyDtype, meanDyXmuDtype});
+    bool valid = isFloat16FloatCase ? (gradOutputDtype == saveInputDtype &&
+                                       AllSame(meanDtype, {invstdDtype, weightDtype, meanDyDtype, meanDyXmuDtype})) :
+                                      AllSame(gradOutputDtype, {saveInputDtype, meanDtype, invstdDtype, weightDtype,
+                                                                meanDyDtype, meanDyXmuDtype});
     if (!valid) {
         std::string reasonMsg = isFloat16FloatCase ?
                                     "The dtype of save_input must be float16 and the dtypes of remaining tensors "
@@ -97,7 +95,6 @@ static ge::graphStatus CheckInputDtypeConsistency(const gert::TilingContext* til
 
 ge::graphStatus SyncBatchNormBackwardElemtTiling::CalcInputDtype()
 {
-
     auto gradOutputDesc = tilingContext->GetInputDesc(GRAD_OUTPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, gradOutputDesc);
     this->gradOutputDtype = gradOutputDesc->GetDataType();
@@ -132,10 +129,10 @@ ge::graphStatus SyncBatchNormBackwardElemtTiling::CalcInputDtype()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, meanDyXmuDesc);
     this->meanDyXmuDtype = meanDyXmuDesc->GetDataType();
 
-    return CheckInputDtypeConsistency(tilingContext, this->gradOutputDtype, this->saveInputDtype,
-                                           this->meanDtype, this->invstdDtype, this->weightDtype,
-                                           this->meanDyDtype, this->meanDyXmuDtype);
-}ge::graphStatus SyncBatchNormBackwardElemtTiling::CalcOutputDtype()
+    return CheckInputDtypeConsistency(tilingContext, this->gradOutputDtype, this->saveInputDtype, this->meanDtype,
+                                      this->invstdDtype, this->weightDtype, this->meanDyDtype, this->meanDyXmuDtype);
+}
+ge::graphStatus SyncBatchNormBackwardElemtTiling::CalcOutputDtype()
 {
     auto outputDesc = tilingContext->GetOutputDesc(GRAD_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, outputDesc);

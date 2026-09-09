@@ -55,9 +55,9 @@ ge::graphStatus SyncBatchNormBackwardReduceTiling::SetTilingData()
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus CheckInputDtypesSame(const gert::TilingContext* tilingContext,
-                                             ge::DataType inputSumDyDtype, ge::DataType inputSumDyDxPadDtype,
-                                             ge::DataType inputMeanDtype, ge::DataType inputInvertStdDtype)
+static ge::graphStatus CheckInputDtypesSame(const gert::TilingContext* tilingContext, ge::DataType inputSumDyDtype,
+                                            ge::DataType inputSumDyDxPadDtype, ge::DataType inputMeanDtype,
+                                            ge::DataType inputInvertStdDtype)
 {
     // 检查输入之间的dtype是否相同
     if (inputSumDyDtype != inputSumDyDxPadDtype) {
@@ -86,8 +86,8 @@ static ge::graphStatus CheckInputDtypesSame(const gert::TilingContext* tilingCon
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus CheckOutputDtypesSame(const gert::TilingContext* tilingContext,
-                                              ge::DataType outputSumDyXmuDtype, ge::DataType outputYDtype)
+static ge::graphStatus CheckOutputDtypesSame(const gert::TilingContext* tilingContext, ge::DataType outputSumDyXmuDtype,
+                                             ge::DataType outputYDtype)
 {
     if (outputSumDyXmuDtype != outputYDtype) {
         std::string dtypeMsg = ge::TypeUtils::DataTypeToSerialString(outputSumDyXmuDtype) + " and " +
@@ -101,7 +101,6 @@ static ge::graphStatus CheckOutputDtypesSame(const gert::TilingContext* tilingCo
 
 ge::graphStatus SyncBatchNormBackwardReduceTiling::CalcOutputDtype()
 {
-
     auto inputSumDyDesc = tilingContext->GetInputDesc(INPUT_IDX_SUM_DY);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, inputSumDyDesc);
     ge::DataType inputSumDyDtype = inputSumDyDesc->GetDataType();
@@ -126,7 +125,7 @@ ge::graphStatus SyncBatchNormBackwardReduceTiling::CalcOutputDtype()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, outputYDesc);
     ge::DataType outputYDtype = outputYDesc->GetDataType();
     if (CheckInputDtypesSame(tilingContext, inputSumDyDtype, inputSumDyDxPadDtype, inputMeanDtype,
-                                      inputInvertStdDtype) != ge::GRAPH_SUCCESS) {
+                             inputInvertStdDtype) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     if (CheckOutputDtypesSame(tilingContext, outputSumDyXmuDtype, outputYDtype) != ge::GRAPH_SUCCESS) {
@@ -142,7 +141,8 @@ ge::graphStatus SyncBatchNormBackwardReduceTiling::CalcOutputDtype()
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
-}ge::graphStatus SyncBatchNormBackwardReduceTiling::RunTiling()
+}
+ge::graphStatus SyncBatchNormBackwardReduceTiling::RunTiling()
 {
     ElewiseBaseTiling elewiseBaseTiling(tilingContext);
     OP_CHECK_IF(CalcOutputDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "get output dtype failed"),
