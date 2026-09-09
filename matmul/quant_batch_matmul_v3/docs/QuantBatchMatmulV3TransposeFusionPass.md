@@ -85,27 +85,16 @@
 
 ### 维度与平台限制
 
-令`outer`为融合前`QuantBatchMatmulV3`对应数据输入原始`shape`的倒数第二维，`inner`为最后一维。普通规则分别判断`x1`和`x2`，可只融合其中一路。
+`QuantBatchMatmulV3TransposeFusionPass` 是普通转置融合规则，`QuantBatchMatmulV3TransposeLimitFusionPass` 是针对特定维度场景的补充规则。两者分别注册，均将符合条件的显式转置合入矩阵乘计算，通过调整输入连接并取反 `QuantBatchMatmulV3` 的相应转置属性实现融合，区别在于适用的产品和维度条件。Limit 规则用于在普通规则被关闭时，仍为符合其条件的支路提供转置融合处理。
 
-| 输入 | 允许融合转置的条件，满足任一项即可 |
-| ---- | ---- |
-| `x1` | `outer` ≤ 65535；平台的`Intrinsic_data_move_l12bt`支持 `BF16` |
-| `x2` | `outer` ≤ 65535；平台的`Intrinsic_data_move_l12bt`支持 `BF16`；`x2`格式为`FRACTAL_NZ` |
-
-`QuantBatchMatmulV3TransposeFusionPass` 是普通转置融合规则，`QuantBatchMatmulV3TransposeLimitFusionPass` 是针对特定维度场景的补充规则。两者分别注册，共用转置节点识别、`scale` 检查、输入连接调整和属性取反逻辑，但采用不同的维度与平台准入条件。Limit 规则的作用是：在普通规则被关闭时，仍为符合其准入条件的支路提供转置融合处理；它不是所有转置融合都必须经过的额外步骤。
-
-在本文列出的产品范围内，两个规则的处理关系如下。表中条件仅描述维度与平台准入，实际融合还须满足前文的输入、转置节点及 `scale` 等使用约束。
+令 `outer` 为融合前 `QuantBatchMatmulV3` 对应数据输入原始 `shape` 的倒数第二维，`inner` 为最后一维。两个规则均分别检查 `x1`、`x2`，可只融合满足条件的一侧。本文所列产品的处理条件如下，实际融合还须满足前文的输入、转置节点及 `scale` 等使用约束。
 
 | 产品 | 普通规则 | Limit 补充规则 |
 | ---- | ---- | ---- |
-| Ascend 950PR/Ascend 950DT | 平台支持上述 `BF16` 能力，`x1`、`x2` 均通过上表的维度与平台检查，满足其他使用约束时执行转置融合 | 跳过本补充规则，转置融合由普通规则处理 |
+| Ascend 950PR/Ascend 950DT | `x1`、`x2` 均不受本节 65535 维度阈值限制，满足其他使用约束时执行转置融合 | 跳过本补充规则，转置融合由普通规则处理 |
 | Atlas A2 训练系列产品/Atlas A2 推理系列产品、Atlas A3 训练系列产品/Atlas A3 推理系列产品 | `x1` 要求 `outer` ≤ 65535；`x2` 要求 `outer` ≤ 65535 或格式为 `FRACTAL_NZ` | 分别检查 `x1`、`x2`；仅处理满足 0 < `outer` ≤ 65535 且 `inner` > 65535 的支路 |
 
-Ascend 950PR/Ascend 950DT 跳过 Limit 补充规则，不表示该产品不执行转置融合。普通规则会将符合条件的显式转置合入矩阵乘计算，旁路对应转置节点并取反 `QuantBatchMatmulV3` 的相应转置属性。
-
-Limit 规则没有普通规则中 `x2` 为 `FRACTAL_NZ` 时的放行条件，仍须满足其维度要求。参与判断的 `outer` 或 `inner` 为未知值 `-1` 时，该支路不满足 Limit 规则的维度条件。
-
-实现通过 `Intrinsic_data_move_l12bt` 是否支持 `BF16` 区分上述平台，实际执行以平台能力配置为准；配置中的数据类型字符串为 `bf16`。该能力并非芯片型号判断，也不限定仅用于上述产品。
+Limit 规则的维度条件同样适用于 `FRACTAL_NZ` 格式，不因格式而放宽。参与判断的 `outer` 或 `inner` 为未知值 `-1` 时，该支路不满足 Limit 规则的维度条件。
 
 ### 版本要求
 
