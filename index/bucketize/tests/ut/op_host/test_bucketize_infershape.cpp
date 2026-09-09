@@ -15,24 +15,12 @@
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
 #include "ut_op_common.h"
-#include "platform/platform_info.h"
 
 namespace {
 constexpr int kAiCoreCnt = 64;
 constexpr const char* kSocVersion = "Ascend950";
 
 using AnyValue = Ops::NN::AnyValue;
-
-void SetUpPlatformInfo()
-{
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optionalInfo;
-    platformInfo.soc_info.ai_core_cnt = kAiCoreCnt;
-    platformInfo.str_info.short_soc_version = kSocVersion;
-    optionalInfo.soc_version = kSocVersion;
-    fe::PlatformInfoManager::Instance().platform_info_map_[kSocVersion] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
-}
 
 auto BuildShapeContext(gert::Shape* inputShape, gert::Shape* outputShape)
 {
@@ -109,7 +97,7 @@ void RunInferDataTypeRejectCase(int64_t outputDtype)
     EXPECT_EQ(opImpl->infer_datatype(context), ge::GRAPH_FAILED);
 }
 
-} // namespace
+}
 
 class BucketizeInfershapeTest : public testing::Test {
 protected:
