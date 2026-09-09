@@ -12,13 +12,13 @@
 // gru_block_cell_package/op_kernel/arch35/gru_block_cell_tiling_struct.h
 // =============================================================================
 //
-// ROLE: TilingData 汇总结构体（DESIGN.md §7 登记原文落地，Task 22）。
+// ROLE: TilingData 汇总结构体（DESIGN.md §7 登记原文落地）。
 //   GRU 单步 cell（无时间循环字段）：host 侧 TilingFunc
 //   （op_host/arch35/gru_block_cell_tiling_arch35.cpp）填写，device 侧 kernel
 //   （op_kernel/arch35/gru_block_cell.cpp 经 GET_TILING_DATA_WITH_STRUCT）读取，两侧同一布局。
 //
 //   本结构体为全局唯一 TilingData（fp32-only 单分支 tilingKey=0，
-//   Branch-0 直接使用，见 develop/design/DESIGN-BRANCH-0.md §1）。
+//   Branch-0 直接使用，见 DESIGN-BRANCH-0.md §1）。
 //
 // 字段量纲（与 host impl 注释一致）：
 //   - batchSize/inputSize/hiddenSize、GemmPassTiling.m/n/k/validN/singleCoreM/mTail、
@@ -27,8 +27,8 @@
 //   - usedCoreNum / coreNumUsed —— 「核数」
 //   - tilingKey —— 分支 key（恒 0）
 //
-// 字段与 docs/gru_block_cell/DESIGN.md §7「TilingData 汇总结构体」逐字段一致，
-// 不增不删；逐字段对照表见 docs/gru_block_cell/develop/tiling_data_fields_check.md。
+// 字段与 DESIGN.md §7「TilingData 汇总结构体」逐字段一致，不增不删
+// （含 kernel 侧不消费的登记性字段——设计契约 ABI，勿增删）。
 //
 // OPERATOR NAME VARIANTS:
 //   PascalCase   : GruBlockCell   — 结构体名前缀
@@ -40,7 +40,15 @@
 
 #include <cstdint>
 
-constexpr int64_t kMaxGemmPasses = 2; // GEMM①(门控) + GEMM②(候选)，步内串行
+constexpr int64_t MAX_GEMM_PASSES = 2; // GEMM①(门控) + GEMM②(候选)，步内串行
+
+// 维度上界（无符号回绕防线，host TilingFunc 与 kernel 入口双侧共用）：
+//   kernel Layout 以 uint32_t 承载 B/I/H（int64_t→uint32_t 窄化在 ≥2^32 时按
+//   mod 2^32 回绕，产生静默数值错误——I 回绕使 split-K 切片区间全错，B 回绕使
+//   多数核 blockBase 早退、输出行不写）。取 INT32_MAX（= DESIGN.md §2.4 声明的
+//   B 上界 2^31−1；I/H 声明域 [1,65535] 亦被覆盖），同时保证 K=I+H 的
+//   uint32_t 加法不溢出。超界输入由 host gate 干净拒绝（GRAPH_FAILED）。
+constexpr int64_t GRU_BLOCK_CELL_MAX_DIM = 2147483647LL;
 
 struct GemmPassTiling {
     int64_t m;           // 本核 batch 行 tile（行块 M）
@@ -61,7 +69,7 @@ struct GruBlockCellTilingData {
     int64_t hiddenSize = 0; // H
 
     // 两次 GEMM（步内串行：pass1 依赖 pass0 输出 r）
-    GemmPassTiling gemm[kMaxGemmPasses];
+    GemmPassTiling gemm[MAX_GEMM_PASSES];
 
     // 多核切分（batch 行切，块间无依赖 → 无跨核栅栏）
     int64_t rowsPerCore = 0; // 每核主行数（对齐到 16 的 M 分形）

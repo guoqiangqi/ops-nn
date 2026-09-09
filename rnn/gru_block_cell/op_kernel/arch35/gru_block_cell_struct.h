@@ -12,8 +12,8 @@
 // gru_block_cell_package/op_kernel/arch35/gru_block_cell_struct.h
 // =============================================================================
 //
-// ROLE: GruBlockCell 的 TilingKey 模板参数（TPL）声明（DESIGN.md §6，Task 22 起
-//   由样例的 RANK {4,8} 双档重构为 fp32-only 单档 key=0）。
+// ROLE: GruBlockCell 的 TilingKey 模板参数（TPL）声明（DESIGN.md §6，
+//   fp32-only 单档 key=0）。
 //
 //   ASCENDC_TPL 体系：ASCENDC_TPL_ARGS_DECL 声明编译期模板参数，
 //   ASCENDC_TPL_SEL 生成模板特化分发表——每个 TPL_SEL 组合各编译一份 kernel

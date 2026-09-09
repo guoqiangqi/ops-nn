@@ -39,12 +39,14 @@
 //
 // =============================================================================
 
-#ifndef OPS_MATH_SCALE_OP_HOST_ARCH35_GRU_BLOCK_CELL_TILING_ARCH35_H
-#define OPS_MATH_SCALE_OP_HOST_ARCH35_GRU_BLOCK_CELL_TILING_ARCH35_H
+#ifndef OPS_RNN_GRU_BLOCK_CELL_TILING_ARCH35_H
+#define OPS_RNN_GRU_BLOCK_CELL_TILING_ARCH35_H
 
-// Include the tiling data struct definition — this is shared between
-// host-side tiling and device-side kernel (same struct, different compilation).
-#include "../../op_kernel/arch35/gru_block_cell_tiling_struct.h"
+// 注：GruBlockCellTilingData 结构体定义于
+//   op_kernel/arch35/gru_block_cell_tiling_struct.h（host tiling 与 device
+//   kernel 共享同一 POD 布局），由唯一包含者 gru_block_cell_tiling_arch35.cpp
+//   直接包含——本头文件正文仅定义 GruBlockCellCompileInfo，不引用该结构体，
+//   不引入对 op_kernel 内部结构的编译依赖。
 
 namespace optiling {
 

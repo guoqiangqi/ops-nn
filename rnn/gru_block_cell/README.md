@@ -51,8 +51,8 @@ $$
 |hPrev|输入|上一步隐状态，即公式中`h_prev`，shape [B, H]，dim0与x一致|FLOAT|ND|
 |wRu|输入|r/u门合并权重，即公式中`w_ru`，shape [I+H, 2H]（行：x块+h块；列：r块\|u块）|FLOAT|ND|
 |wC|输入|候选合并权重，即公式中`w_c`，shape [I+H, H]|FLOAT|ND|
-|bRu|输入|r/u门合并偏置，即公式中`b_ru`，shape [2H]（亦接受[1, 2H] size-1广播视图）|FLOAT|ND|
-|bC|输入|候选偏置，即公式中`b_c`，shape [H]（亦接受[1, H] size-1广播视图）|FLOAT|ND|
+|bRu|输入|r/u门合并偏置，即公式中`b_ru`，shape [2H]（须为rank-1；[1, 2H] size-1广播视图暂不支持，见约束说明）|FLOAT|ND|
+|bC|输入|候选偏置，即公式中`b_c`，shape [H]（须为rank-1；[1, H] size-1广播视图暂不支持，见约束说明）|FLOAT|ND|
 |r|输出|重置门激活（训练中间量），shape [B, H]|FLOAT|ND|
 |u|输出|更新门激活（训练中间量），shape [B, H]|FLOAT|ND|
 |c|输出|候选状态（训练中间量），shape [B, H]|FLOAT|ND|
@@ -62,7 +62,8 @@ $$
 
 - **数据类型**：仅float32（6输入与4输出dtype必须一致，无fp16/bf16路径）。
 - **数据格式**：仅ND。
-- **shape范围**：B∈[1, 2³¹−1]，I∈[1, 65535]，H∈[1, 65535]；x/hPrev/wRu/wC为rank-2，bRu/bC为rank-1（或dim0==1的rank-2广播视图）。
+- **shape范围**：B∈[1, 2³¹−1]，I∈[1, 65535]，H∈[1, 65535]；x/hPrev/wRu/wC为rank-2，bRu/bC为rank-1。
+- **偏置广播视图限制**：[1, 2H]/[1, H] size-1广播视图当前被tiling阶段拒绝（GRAPH_FAILED）。依据（实测登记）：GEIR在线图路对rank-2 size-1视图输入的投递存在框架层缺陷——放行后pass1（c/h）输出数值损坏而pass0（r/u）正常，且与偏置取值无关（零偏置仍错、wC=0恢复），仅改输入声明形状即可复现/消失，原版kernel同样复现（非本实现引入）；放行会把干净报错变成静默错数，故维持rank-1要求，待框架侧修复后放开（届时kernel按ND连续存储平表读取，无需改动）。
 - **片上容量约束**：隐状态维实际支持域为**H≤6896**（按8对齐后Hp≤6896）；H超限在host tiling阶段即被拒绝（GRAPH_FAILED），不下发设备执行。
 - **权重布局校验前移**：x/hPrev rank-2、x.shape[0]==hPrev.shape[0]、wRu [I+H, 2H]、wC [I+H, H]、bRu/bC元素数2H/H等约束在InferShape阶段校验（优于TF的kernel运行时校验），违规报`shape_mismatch`。
 - **空tensor**：不支持（B/I/H≥1）。
