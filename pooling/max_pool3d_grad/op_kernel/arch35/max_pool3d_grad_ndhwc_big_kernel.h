@@ -545,7 +545,11 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     // 的 gather 三件套形态未实证（坑账 #11），保持关闭走已验证单窗路径
     constexpr int64_t vlIdxA3 = platform::GetVRegSize() / sizeof(int32_t);
     const int64_t wFactorRaw = vlIdxA3 / cDim_;
-    const bool a3On = std::is_same<T, half>::value && (!isPad_) && (wFactorRaw == 2) && (wArgmaxActual_ >= 2);
+    // P0-36 扩展档 1：+bf16（P0-33 失败发生在坏掩码 UpdateMask 时代，CreateMask 后
+    // 复测）。仍限 VALID + 满组（wFactor*C==64，即 C=32 wF=2）。fp32（u32 gather
+    // 直连分支）与 C=16(wF=4) 待后续档。
+    const bool a3On = (std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value) && (!isPad_) &&
+                      (wFactorRaw == 2) && (wArgmaxActual_ >= 2);
     const int64_t wFactor = a3On ? wFactorRaw : 1;
 
     for (int64_t nIdx = 0; nIdx < nOutputActual_; nIdx++) {
