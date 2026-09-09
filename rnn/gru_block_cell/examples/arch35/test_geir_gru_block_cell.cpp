@@ -22,7 +22,6 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <cstring>
 #include <map>
 #include <string>
 #include <vector>
@@ -51,12 +50,12 @@ namespace {
         }                                                                  \
     } while (0)
 
-constexpr int64_t kB = 4; // batch
-constexpr int64_t kI = 8; // inputSize
-constexpr int64_t kH = 8; // hiddenSize
-constexpr int64_t kK = kI + kH;
-constexpr double kRtol = 1e-5;
-constexpr double kAtol = 1e-6;
+constexpr int64_t BATCH = 4;       // batch
+constexpr int64_t INPUT_SIZE = 8;  // inputSize
+constexpr int64_t HIDDEN_SIZE = 8; // hiddenSize
+constexpr int64_t K_DIM = INPUT_SIZE + HIDDEN_SIZE;
+constexpr double RTOL = 1e-5;
+constexpr double ATOL = 1e-6;
 
 // ---------------------------------------------------------------------------
 // Deterministic inputs (same hash-based generators as the operator test suite;
@@ -109,28 +108,34 @@ struct GruInputs {
 
 void BuildInputs(GruInputs& in)
 {
-    in.x.assign(static_cast<size_t>(kB * kI), 0.0f);
-    in.hPrev.assign(static_cast<size_t>(kB * kH), 0.0f);
-    in.wRu.assign(static_cast<size_t>(kK * 2 * kH), 0.0f);
-    in.wC.assign(static_cast<size_t>(kK * kH), 0.0f);
-    in.bRu.assign(static_cast<size_t>(2 * kH), 0.0f);
-    in.bC.assign(static_cast<size_t>(kH), 0.0f);
-    for (int64_t b = 0; b < kB; ++b) {
-        for (int64_t i = 0; i < kI; ++i)
-            in.x[static_cast<size_t>(b * kI + i)] = GenX(b, i);
-        for (int64_t j = 0; j < kH; ++j)
-            in.hPrev[static_cast<size_t>(b * kH + j)] = GenH(b, j);
+    in.x.assign(static_cast<size_t>(BATCH * INPUT_SIZE), 0.0f);
+    in.hPrev.assign(static_cast<size_t>(BATCH * HIDDEN_SIZE), 0.0f);
+    in.wRu.assign(static_cast<size_t>(K_DIM * 2 * HIDDEN_SIZE), 0.0f);
+    in.wC.assign(static_cast<size_t>(K_DIM * HIDDEN_SIZE), 0.0f);
+    in.bRu.assign(static_cast<size_t>(2 * HIDDEN_SIZE), 0.0f);
+    in.bC.assign(static_cast<size_t>(HIDDEN_SIZE), 0.0f);
+    for (int64_t b = 0; b < BATCH; ++b) {
+        for (int64_t i = 0; i < INPUT_SIZE; ++i) {
+            in.x[static_cast<size_t>(b * INPUT_SIZE + i)] = GenX(b, i);
+        }
+        for (int64_t j = 0; j < HIDDEN_SIZE; ++j) {
+            in.hPrev[static_cast<size_t>(b * HIDDEN_SIZE + j)] = GenH(b, j);
+        }
     }
-    for (int64_t k = 0; k < kK; ++k) {
-        for (int64_t n = 0; n < 2 * kH; ++n)
-            in.wRu[static_cast<size_t>(k * 2 * kH + n)] = GenW(k, n, 3);
-        for (int64_t j = 0; j < kH; ++j)
-            in.wC[static_cast<size_t>(k * kH + j)] = GenW(k, j, 4);
+    for (int64_t k = 0; k < K_DIM; ++k) {
+        for (int64_t n = 0; n < 2 * HIDDEN_SIZE; ++n) {
+            in.wRu[static_cast<size_t>(k * 2 * HIDDEN_SIZE + n)] = GenW(k, n, 3);
+        }
+        for (int64_t j = 0; j < HIDDEN_SIZE; ++j) {
+            in.wC[static_cast<size_t>(k * HIDDEN_SIZE + j)] = GenW(k, j, 4);
+        }
     }
-    for (int64_t n = 0; n < 2 * kH; ++n)
+    for (int64_t n = 0; n < 2 * HIDDEN_SIZE; ++n) {
         in.bRu[static_cast<size_t>(n)] = GenBias(n, 5);
-    for (int64_t j = 0; j < kH; ++j)
+    }
+    for (int64_t j = 0; j < HIDDEN_SIZE; ++j) {
         in.bC[static_cast<size_t>(j)] = GenBias(j, 6);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -144,51 +149,58 @@ struct GruGolden {
 
 void CpuGruGolden(const GruInputs& in, GruGolden& g)
 {
-    const int64_t n2 = 2 * kH;
-    const size_t bh = static_cast<size_t>(kB * kH);
-    std::vector<double> ruBar(static_cast<size_t>(kB * n2), 0.0);
-    for (int64_t b = 0; b < kB; ++b) {
+    const int64_t n2 = 2 * HIDDEN_SIZE;
+    const size_t bh = static_cast<size_t>(BATCH * HIDDEN_SIZE);
+    std::vector<double> ruBar(static_cast<size_t>(BATCH * n2), 0.0);
+    for (int64_t b = 0; b < BATCH; ++b) {
         double* ru = &ruBar[static_cast<size_t>(b * n2)];
-        for (int64_t k = 0; k < kK; ++k) {
-            const double a = (k < kI) ? static_cast<double>(in.x[static_cast<size_t>(b * kI + k)]) :
-                                        static_cast<double>(in.hPrev[static_cast<size_t>(b * kH + (k - kI))]);
+        for (int64_t k = 0; k < K_DIM; ++k) {
+            const double a = (k < INPUT_SIZE) ?
+                                 static_cast<double>(in.x[static_cast<size_t>(b * INPUT_SIZE + k)]) :
+                                 static_cast<double>(in.hPrev[static_cast<size_t>(b * HIDDEN_SIZE + (k - INPUT_SIZE))]);
             const float* wrow = &in.wRu[static_cast<size_t>(k * n2)];
-            for (int64_t n = 0; n < n2; ++n)
+            for (int64_t n = 0; n < n2; ++n) {
                 ru[n] += a * static_cast<double>(wrow[n]);
+            }
         }
-        for (int64_t n = 0; n < n2; ++n)
+        for (int64_t n = 0; n < n2; ++n) {
             ru[n] += static_cast<double>(in.bRu[static_cast<size_t>(n)]);
+        }
     }
-    std::vector<double> rD(bh, 0.0), uD(bh, 0.0);
-    for (int64_t b = 0; b < kB; ++b) {
-        for (int64_t j = 0; j < kH; ++j) {
+    std::vector<double> rD(bh, 0.0);
+    std::vector<double> uD(bh, 0.0);
+    for (int64_t b = 0; b < BATCH; ++b) {
+        for (int64_t j = 0; j < HIDDEN_SIZE; ++j) {
             const double rb = ruBar[static_cast<size_t>(b * n2 + j)];
-            const double ub = ruBar[static_cast<size_t>(b * n2 + kH + j)];
-            rD[static_cast<size_t>(b * kH + j)] = 1.0 / (1.0 + std::exp(-rb));
-            uD[static_cast<size_t>(b * kH + j)] = 1.0 / (1.0 + std::exp(-ub));
+            const double ub = ruBar[static_cast<size_t>(b * n2 + HIDDEN_SIZE + j)];
+            rD[static_cast<size_t>(b * HIDDEN_SIZE + j)] = 1.0 / (1.0 + std::exp(-rb));
+            uD[static_cast<size_t>(b * HIDDEN_SIZE + j)] = 1.0 / (1.0 + std::exp(-ub));
         }
     }
     std::vector<double> cBar(bh, 0.0);
-    for (int64_t b = 0; b < kB; ++b) {
-        double* cb = &cBar[static_cast<size_t>(b * kH)];
-        for (int64_t k = 0; k < kK; ++k) {
-            const double a = (k < kI) ? static_cast<double>(in.x[static_cast<size_t>(b * kI + k)]) :
-                                        static_cast<double>(in.hPrev[static_cast<size_t>(b * kH + (k - kI))]) *
-                                            rD[static_cast<size_t>(b * kH + (k - kI))];
-            const float* wrow = &in.wC[static_cast<size_t>(k * kH)];
-            for (int64_t j = 0; j < kH; ++j)
+    for (int64_t b = 0; b < BATCH; ++b) {
+        double* cb = &cBar[static_cast<size_t>(b * HIDDEN_SIZE)];
+        for (int64_t k = 0; k < K_DIM; ++k) {
+            const double a = (k < INPUT_SIZE) ? static_cast<double>(in.x[static_cast<size_t>(b * INPUT_SIZE + k)]) :
+                                                static_cast<double>(
+                                                    in.hPrev[static_cast<size_t>(b * HIDDEN_SIZE + (k - INPUT_SIZE))]) *
+                                                    rD[static_cast<size_t>(b * HIDDEN_SIZE + (k - INPUT_SIZE))];
+            const float* wrow = &in.wC[static_cast<size_t>(k * HIDDEN_SIZE)];
+            for (int64_t j = 0; j < HIDDEN_SIZE; ++j) {
                 cb[j] += a * static_cast<double>(wrow[j]);
+            }
         }
-        for (int64_t j = 0; j < kH; ++j)
+        for (int64_t j = 0; j < HIDDEN_SIZE; ++j) {
             cb[j] += static_cast<double>(in.bC[static_cast<size_t>(j)]);
+        }
     }
     g.r.assign(bh, 0.0f);
     g.u.assign(bh, 0.0f);
     g.c.assign(bh, 0.0f);
     g.h.assign(bh, 0.0f);
-    for (int64_t b = 0; b < kB; ++b) {
-        for (int64_t j = 0; j < kH; ++j) {
-            const size_t idx = static_cast<size_t>(b * kH + j);
+    for (int64_t b = 0; b < BATCH; ++b) {
+        for (int64_t j = 0; j < HIDDEN_SIZE; ++j) {
+            const size_t idx = static_cast<size_t>(b * HIDDEN_SIZE + j);
             const double hp = static_cast<double>(in.hPrev[idx]);
             const double cD = std::tanh(cBar[idx]);
             const double hD = uD[idx] * (hp - cD) + cD;
@@ -205,7 +217,7 @@ bool CompareOutput(const float* actual, const float* golden, int64_t n, const ch
     int64_t badCount = 0;
     for (int64_t i = 0; i < n; ++i) {
         const double diff = std::fabs(static_cast<double>(actual[i]) - static_cast<double>(golden[i]));
-        const double tol = kAtol + kRtol * std::fabs(static_cast<double>(golden[i]));
+        const double tol = ATOL + RTOL * std::fabs(static_cast<double>(golden[i]));
         if (diff > tol) {
             if (badCount < 5) {
                 printf("  [%s][%ld] golden=%.7f actual=%.7f diff=%.3e tol=%.3e\n", name, static_cast<long>(i),
@@ -236,7 +248,8 @@ int CreateStaticGraph(std::vector<ge::Tensor>& feeds, std::vector<ge::Operator>&
     auto gruCellOp = op::GruBlockCell("gru_block_cell");
 
     const std::pair<const char*, std::vector<int64_t>> descs[6] = {
-        {"x", {kB, kI}}, {"hPrev", {kB, kH}}, {"wRu", {kK, 2 * kH}}, {"wC", {kK, kH}}, {"bRu", {2 * kH}}, {"bC", {kH}}};
+        {"x", {BATCH, INPUT_SIZE}},   {"hPrev", {BATCH, HIDDEN_SIZE}}, {"wRu", {K_DIM, 2 * HIDDEN_SIZE}},
+        {"wC", {K_DIM, HIDDEN_SIZE}}, {"bRu", {2 * HIDDEN_SIZE}},      {"bC", {HIDDEN_SIZE}}};
     const std::vector<float>* bufs[6] = {&in.x, &in.hPrev, &in.wRu, &in.wC, &in.bRu, &in.bC};
 
     for (int i = 0; i < 6; ++i) {
@@ -257,7 +270,7 @@ int CreateStaticGraph(std::vector<ge::Tensor>& feeds, std::vector<ge::Operator>&
     gruCellOp.set_input_bRu(inputs[4]);
     gruCellOp.set_input_bC(inputs[5]);
 
-    ge::TensorDesc outDesc(ge::Shape({kB, kH}), ge::FORMAT_ND, ge::DT_FLOAT);
+    ge::TensorDesc outDesc(ge::Shape({BATCH, HIDDEN_SIZE}), ge::FORMAT_ND, ge::DT_FLOAT);
     outDesc.SetRealDimCnt(2);
     gruCellOp.update_output_desc_r(outDesc);
     gruCellOp.update_output_desc_u(outDesc);
@@ -272,8 +285,8 @@ int CreateStaticGraph(std::vector<ge::Tensor>& feeds, std::vector<ge::Operator>&
 
 int main()
 {
-    printf("==== test_geir_gru_block_cell: B=%ld I=%ld H=%ld fp32 (reset_before) ====\n", static_cast<long>(kB),
-           static_cast<long>(kI), static_cast<long>(kH));
+    printf("==== test_geir_gru_block_cell: B=%ld I=%ld H=%ld fp32 (reset_before) ====\n", static_cast<long>(BATCH),
+           static_cast<long>(INPUT_SIZE), static_cast<long>(HIDDEN_SIZE));
 
     std::map<AscendString, AscendString> globalOptions = {{"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
     Status ret = ge::GEInitialize(globalOptions);
@@ -318,7 +331,7 @@ int main()
     CHECK_RET(output.size() == 4, "expect 4 outputs (r,u,c,h)");
     static const char* kNames[4] = {"r", "u", "c", "h"};
     const std::vector<float>* want[4] = {&golden.r, &golden.u, &golden.c, &golden.h};
-    const int64_t n = kB * kH;
+    const int64_t n = BATCH * HIDDEN_SIZE;
     for (int k = 0; k < 4; ++k) {
         const ge::Tensor& t = output[k];
         if (t.GetTensorDesc().GetDataType() != ge::DT_FLOAT) {
