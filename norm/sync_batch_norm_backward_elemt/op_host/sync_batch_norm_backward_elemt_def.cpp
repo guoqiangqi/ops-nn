@@ -20,6 +20,13 @@ class SyncBatchNormBackwardElemt : public OpDef {
 public:
     explicit SyncBatchNormBackwardElemt(const char* name) : OpDef(name)
     {
+        AddInputs();
+        AddOutputAndConfig();
+    }
+
+private:
+    void AddInputs()
+    {
         this->Input("grad_output")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT16})
@@ -62,6 +69,10 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
+    }
+
+    void AddOutputAndConfig()
+    {
         this->Output("grad_input")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT16})
