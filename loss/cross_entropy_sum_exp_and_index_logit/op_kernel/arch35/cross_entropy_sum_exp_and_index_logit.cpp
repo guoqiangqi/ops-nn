@@ -27,7 +27,7 @@ extern "C" __global__ __aicore__ void cross_entropy_sum_exp_and_index_logit(GM_A
                                                                             GM_ADDR target_offset, GM_ADDR target_mask,
                                                                             GM_ADDR workspace, GM_ADDR tiling)
 {
-    REGISTER_NONE_TILING;
+    REGISTER_TILING_DEFAULT(CrossEntropySumExpAndIndexLogitRegBaseTilingData);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     // VF 融合唯一路径，dtype 差异由 DTYPE 宏编译期实例化（参考 cosine_embedding_loss arch35 形态）
     GET_TILING_DATA_WITH_STRUCT(CrossEntropySumExpAndIndexLogitRegBaseTilingData, tilingData, tiling);
