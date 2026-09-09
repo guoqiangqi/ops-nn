@@ -466,23 +466,21 @@ aclnnStatus BatchNormV3Proc(const aclTensor* input, const aclTensor* weight, con
     auto runningVarCast = l0op::Cast(runningVarContiguous, DataType::DT_FLOAT, executor);
     CHECK_RET(runningVarCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto runningMeanOut = const_cast<aclTensor*>(runningMeanCast);
-    auto runningVarOut = const_cast<aclTensor*>(runningVarCast);
-    std::array<aclTensor*, UPDATE_RESULT_CNT> outTensor = l0op::BatchNormV3(input, weightCast, biasCast, runningMeanOut,
-                                                                            runningVarOut, momentum, eps, executor);
+    std::array<aclTensor*, UPDATE_RESULT_CNT> outTensor = l0op::BatchNormV3(
+        input, weightCast, biasCast, runningMeanCast, runningVarCast, momentum, eps, executor);
     *output = outTensor[0];
     CHECK_RET(outTensor[MEAN_INDEX] != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(outTensor[VAR_INDEX] != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     if (!runningMean->IsFromWorkspace()) {
-        auto runningMeanResCast = l0op::Cast(runningMeanOut, runningMean->GetDataType(), executor);
+        auto runningMeanResCast = l0op::Cast(runningMeanCast, runningMean->GetDataType(), executor);
         CHECK_RET(runningMeanResCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto runningMeanResViewCopy = l0op::ViewCopy(runningMeanResCast, runningMean, executor);
         CHECK_RET(runningMeanResViewCopy != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
     if (!runningVar->IsFromWorkspace()) {
-        auto runningVarResCast = l0op::Cast(runningVarOut, runningVar->GetDataType(), executor);
+        auto runningVarResCast = l0op::Cast(runningVarCast, runningVar->GetDataType(), executor);
         CHECK_RET(runningVarResCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto runningVarResViewCopy = l0op::ViewCopy(runningVarResCast, runningVar, executor);
         CHECK_RET(runningVarResViewCopy != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -501,10 +499,11 @@ aclnnStatus BatchNormV3Proc(const aclTensor* input, const aclTensor* weight, con
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus BatchNormProcRegbase(const aclTensor* input, const aclTensor* weight, const aclTensor* bias,
-                                 aclTensor* runningMean, aclTensor* runningVar, float momentum, float eps,
-                                 bool training, aclTensor** output, aclTensor* saveMean, aclTensor* saveInvstd,
-                                 aclOpExecutor* executor)
+static aclnnStatus PrepareRegbaseCasts(const aclTensor* input, const aclTensor* weight, const aclTensor* bias,
+                                       aclTensor* runningMean, aclTensor* runningVar, aclOpExecutor* executor,
+                                       const aclTensor*& weightCast, const aclTensor*& biasCast,
+                                       const aclTensor*& inputContiguous, const aclTensor*& runningMeanCast,
+                                       const aclTensor*& runningVarCast)
 {
     op::DataType weigthBiasPromoteDType = op::PromoteType(weight->GetDataType(), bias->GetDataType());
     CHECK_RET(weigthBiasPromoteDType != op::DataType::DT_UNDEFINED, ACLNN_ERR_PARAM_INVALID);
@@ -514,15 +513,15 @@ aclnnStatus BatchNormProcRegbase(const aclTensor* input, const aclTensor* weight
 
     auto weightContiguous = l0op::Contiguous(weight, executor);
     CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto weightCast = l0op::Cast(weightContiguous, weigthBiasPromoteDType, executor);
+    weightCast = l0op::Cast(weightContiguous, weigthBiasPromoteDType, executor);
     CHECK_RET(weightCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto biasContiguous = l0op::Contiguous(bias, executor);
     CHECK_RET(biasContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto biasCast = l0op::Cast(biasContiguous, weigthBiasPromoteDType, executor);
+    biasCast = l0op::Cast(biasContiguous, weigthBiasPromoteDType, executor);
     CHECK_RET(biasCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto inputContiguous = l0op::Contiguous(input, executor);
+    inputContiguous = l0op::Contiguous(input, executor);
     CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     op::DataType runningDtype = op::PromoteType(runningMean->GetDataType(), runningVar->GetDataType());
@@ -531,18 +530,32 @@ aclnnStatus BatchNormProcRegbase(const aclTensor* input, const aclTensor* weight
     }
     auto runningMeanContiguous = l0op::Contiguous(runningMean, executor);
     CHECK_RET(runningMeanContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto runningMeanCast = l0op::Cast(runningMeanContiguous, runningDtype, executor);
+    runningMeanCast = l0op::Cast(runningMeanContiguous, runningDtype, executor);
     CHECK_RET(runningMeanCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto runningVarContiguous = l0op::Contiguous(runningVar, executor);
     CHECK_RET(runningVarContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto runningVarCast = l0op::Cast(runningVarContiguous, runningDtype, executor);
+    runningVarCast = l0op::Cast(runningVarContiguous, runningDtype, executor);
     CHECK_RET(runningVarCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto runningMeanOut = const_cast<aclTensor*>(runningMeanCast);
-    auto runningVarOut = const_cast<aclTensor*>(runningVarCast);
+    return ACLNN_SUCCESS;
+}
+
+aclnnStatus BatchNormProcRegbase(const aclTensor* input, const aclTensor* weight, const aclTensor* bias,
+                                 aclTensor* runningMean, aclTensor* runningVar, float momentum, float eps,
+                                 bool training, aclTensor** output, aclTensor* saveMean, aclTensor* saveInvstd,
+                                 aclOpExecutor* executor)
+{
+    const aclTensor* weightCast = nullptr;
+    const aclTensor* biasCast = nullptr;
+    const aclTensor* inputContiguous = nullptr;
+    const aclTensor* runningMeanCast = nullptr;
+    const aclTensor* runningVarCast = nullptr;
+    auto prepRet = PrepareRegbaseCasts(input, weight, bias, runningMean, runningVar, executor, weightCast, biasCast,
+                                       inputContiguous, runningMeanCast, runningVarCast);
+    CHECK_RET(prepRet == ACLNN_SUCCESS, prepRet);
     std::array<aclTensor*, UPDATE_RESULT_CNT> outTensor = l0op::BatchNormV3(
-        inputContiguous, weightCast, biasCast, runningMeanOut, runningVarOut, momentum, eps, training, executor);
+        inputContiguous, weightCast, biasCast, runningMeanCast, runningVarCast, momentum, eps, training, executor);
 
     CHECK_RET(outTensor[0] != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(outTensor[MEAN_INDEX] != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -550,18 +563,20 @@ aclnnStatus BatchNormProcRegbase(const aclTensor* input, const aclTensor* weight
 
     auto outputCast = l0op::Cast(outTensor[0], input->GetDataType(), executor);
     CHECK_RET(outputCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    *output = const_cast<aclTensor*>(outputCast);
+    auto outputView = executor->CreateView(outputCast, outputCast->GetViewShape(), outputCast->GetViewOffset());
+    CHECK_RET(outputView != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    *output = outputView;
 
     if (training) {
         if (!runningMean->IsFromWorkspace()) {
-            auto bnRunningMeanCast = l0op::Cast(runningMeanOut, runningMean->GetDataType(), executor);
+            auto bnRunningMeanCast = l0op::Cast(runningMeanCast, runningMean->GetDataType(), executor);
             CHECK_RET(bnRunningMeanCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
             auto bnRunningMeanViewCopy = l0op::ViewCopy(bnRunningMeanCast, runningMean, executor);
             CHECK_RET(bnRunningMeanViewCopy != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
 
         if (!runningVar->IsFromWorkspace()) {
-            auto bnRunningVarCast = l0op::Cast(runningVarOut, runningVar->GetDataType(), executor);
+            auto bnRunningVarCast = l0op::Cast(runningVarCast, runningVar->GetDataType(), executor);
             CHECK_RET(bnRunningVarCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
             auto bnRunningVarViewCopy = l0op::ViewCopy(bnRunningVarCast, runningVar, executor);
             CHECK_RET(bnRunningVarViewCopy != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -587,7 +602,6 @@ aclnnStatus BatchNormProcRegbase(const aclTensor* input, const aclTensor* weight
     }
     return ACLNN_SUCCESS;
 }
-
 aclTensor* BNFillScalar(int64_t dim, int value, aclOpExecutor* executor, op::DataType fillDtype)
 {
     const aclScalar* dimScalar = executor->AllocScalar(dim);
