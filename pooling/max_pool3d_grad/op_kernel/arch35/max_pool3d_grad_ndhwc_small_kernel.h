@@ -110,7 +110,19 @@ private:
         int32_t hInput, int32_t wInput,
         uint32_t dDilation, uint32_t hDilation, uint32_t wDilation);
     __aicore__ inline void BigCCompute(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr);
-
+    __aicore__ inline void MergeWCCompute(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr);
+    __aicore__ inline void MergeDHWCCompute(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr);
+    
+    // 反向阶段方法
+    __aicore__ inline void Backward();
+    __aicore__ inline void CopyInGrad();
+    __aicore__ inline void BackwardCompute();
+    __aicore__ inline void CopyOut();
+    
+    // 3 套反向 scatter 路径
+    __aicore__ inline void BigCBackwardCompute(__ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr);
+    __aicore__ inline void MergeWCBackwardCompute(__ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr);
+    __aicore__ inline void MergeDHWCBackwardCompute(__ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr);
     // 四级 Gather 策略（正向）
     __aicore__ inline void SingleRowGather(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr,
                                             int64_t nIdx, int64_t dIdx, int64_t hIdx, int64_t wIdx);
