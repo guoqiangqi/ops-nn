@@ -541,15 +541,11 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     // 全窗 argmax=0；C=16 wF=4、bf16 同指纹），此前的 pass 证据经复核全部为
     // SIMT/单窗路径，A3 从未在真机通过——整体关闭，多窗一律走已验证单窗路径。
     // 打包代码保留待三件套 lane 语义根因闭环后重新启用（见 review 文档）。
-    // 多窗打包门控：fp16 + VALID + 满组（wFactor*C == 64）。C=16(wF=4)/bf16/fp32
-    // 的 gather 三件套形态未实证（坑账 #11），保持关闭走已验证单窗路径
     constexpr int64_t vlIdxA3 = platform::GetVRegSize() / sizeof(int32_t);
     const int64_t wFactorRaw = vlIdxA3 / cDim_;
-    // P0-36 扩展档 1：+bf16（P0-33 失败发生在坏掩码 UpdateMask 时代，CreateMask 后
-    // 复测）。仍限 VALID + 满组（wFactor*C==64，即 C=32 wF=2）。fp32（u32 gather
-    // 直连分支）与 C=16(wF=4) 待后续档。
-    const bool a3On = (std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value) && (!isPad_) &&
-                      (wFactorRaw == 2) && (wArgmaxActual_ >= 2);
+    // P0-36 扩展档 2：+fp32（u32 gather 直连分支，无三件套，P0-33 未证系坏掩码
+    // 时代；bf16 档实测通过）。fp32 的 vlIdx=vReg/4=64 同满组语义。剩 C=16(wF=4) 档。
+    const bool a3On = (!isPad_) && (wFactorRaw == 2) && (wArgmaxActual_ >= 2);
     const int64_t wFactor = a3On ? wFactorRaw : 1;
 
     for (int64_t nIdx = 0; nIdx < nOutputActual_; nIdx++) {
