@@ -163,19 +163,19 @@ void RmsNormGradQuantRegbaseTiling::CalcRowsAndCols(gert::Shape& xShape, gert::S
     }
 }
 
-ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsShape()
+ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckDyAndXShapes(gert::Shape& dyShape)
 {
     // check dy
     auto inputShape = context_->GetInputShape(INPUT_INDEX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
-    auto storageShape0 = inputShape->GetStorageShape();
-    if (CheckShapeAllPositive(storageShape0) != ge::GRAPH_SUCCESS) {
+    dyShape = inputShape->GetStorageShape();
+    if (CheckShapeAllPositive(dyShape) != ge::GRAPH_SUCCESS) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            context_->GetNodeName(), "dy", ToString(storageShape0).c_str(),
+            context_->GetNodeName(), "dy", ToString(dyShape).c_str(),
             "The shape of input dy can not be an empty tensor or an invalid tensor with a negative dim");
         return ge::GRAPH_FAILED;
     }
-    if (CheckShapeDimNum(storageShape0, MIN_DIMS_DY_X_DX, MAX_DIMS_DY_X_DX, "dy") != ge::GRAPH_SUCCESS) {
+    if (CheckShapeDimNum(dyShape, MIN_DIMS_DY_X_DX, MAX_DIMS_DY_X_DX, "dy") != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
@@ -191,20 +191,25 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsShape()
     }
 
     // check shapes of input0 and input1 are equal
-    if (CheckShapesEqual(storageShape0, storageShape1) != ge::GRAPH_SUCCESS) {
-        std::string shapeMsg = ToString(storageShape0) + " and " + ToString(storageShape1);
+    if (CheckShapesEqual(dyShape, storageShape1) != ge::GRAPH_SUCCESS) {
+        std::string shapeMsg = ToString(dyShape) + " and " + ToString(storageShape1);
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "dy and x", shapeMsg.c_str(),
                                                "The shapes of input dy and input x should be the same");
         return ge::GRAPH_FAILED;
     }
+    return ge::GRAPH_SUCCESS;
+}
 
+ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckRstdGammaAndScalesShapes(gert::Shape& rstdShape,
+                                                                             gert::Shape& gammaShape)
+{
     // check rstd
     inputShape = context_->GetInputShape(INPUT_INDEX_2);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
-    auto storageShape2 = inputShape->GetStorageShape();
-    if (CheckShapeAllPositive(storageShape2) != ge::GRAPH_SUCCESS) {
+    rstdShape = inputShape->GetStorageShape();
+    if (CheckShapeAllPositive(rstdShape) != ge::GRAPH_SUCCESS) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            context_->GetNodeName(), "rstd", ToString(storageShape2).c_str(),
+            context_->GetNodeName(), "rstd", ToString(rstdShape).c_str(),
             "The shape of input rstd can not be an empty tensor or an invalid tensor with a negative dim");
         return ge::GRAPH_FAILED;
     }
@@ -212,10 +217,10 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsShape()
     // check gamma
     inputShape = context_->GetInputShape(INPUT_INDEX_3);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
-    auto storageShape3 = inputShape->GetStorageShape();
-    if (CheckShapeAllPositive(storageShape3) != ge::GRAPH_SUCCESS) {
+    gammaShape = inputShape->GetStorageShape();
+    if (CheckShapeAllPositive(gammaShape) != ge::GRAPH_SUCCESS) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            context_->GetNodeName(), "gamma", ToString(storageShape3).c_str(),
+            context_->GetNodeName(), "gamma", ToString(gammaShape).c_str(),
             "The shape of input gamma can not be an empty tensor or an invalid tensor with a negative dim");
         return ge::GRAPH_FAILED;
     }
@@ -245,26 +250,37 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsShape()
     } else {
         hasOffsetX_ = ComputeModeOffsetX::WITHOUT_OFFSET_X;
     }
+    return ge::GRAPH_SUCCESS;
+}
 
-    CalcRowsAndCols(storageShape0, storageShape3);
-    OP_CHECK_IF(storageShape0.GetDimNum() != storageShape2.GetDimNum() + storageShape3.GetDimNum(),
+ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckRelationShapes(const gert::Shape& dyShape,
+                                                                   const gert::Shape& rstdShape,
+                                                                   const gert::Shape& gammaShape)
+{
+    CalcRowsAndCols(dyShape, gammaShape);
+    OP_CHECK_IF(dyShape.GetDimNum() != rstdShape.GetDimNum() + gammaShape.GetDimNum(),
                 OP_LOGE(context_->GetNodeName(),
                         "The dimNum of x (%zu) should be equal to the sum of dimNum of rstd (%zu) and gamma (%zu).",
-                        storageShape0.GetDimNum(), storageShape2.GetDimNum(), storageShape3.GetDimNum()),
+                        dyShape.GetDimNum(), rstdShape.GetDimNum(), gammaShape.GetDimNum()),
                 return ge::GRAPH_FAILED);
-    if (CheckShapePrefixMatch(storageShape2, storageShape0, "rstd", "x") != ge::GRAPH_SUCCESS) {
+    if (CheckShapePrefixMatch(rstdShape, dyShape, "rstd", "x") != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    if (CheckShapeSuffixMatch(storageShape3, storageShape0, "gamma", "x") != ge::GRAPH_SUCCESS) {
+    if (CheckShapeSuffixMatch(gammaShape, dyShape, "gamma", "x") != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
+    return ge::GRAPH_SUCCESS;
+}
 
+ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckOutputShapes(const gert::Shape& dyShape,
+                                                                 const gert::Shape& gammaShape)
+{
     // check output dxOut shape equal to dy shape
     auto outputShape = context_->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputShape);
     auto storageShapeDxOut = outputShape->GetStorageShape();
-    if (CheckShapesEqual(storageShapeDxOut, storageShape0) != ge::GRAPH_SUCCESS) {
-        std::string shapeMsg = ToString(storageShapeDxOut) + " and " + ToString(storageShape0);
+    if (CheckShapesEqual(storageShapeDxOut, dyShape) != ge::GRAPH_SUCCESS) {
+        std::string shapeMsg = ToString(storageShapeDxOut) + " and " + ToString(dyShape);
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "dxOut and dy", shapeMsg.c_str(),
                                                "The shape of output dxOut should be the same as the shape of input dy");
         return ge::GRAPH_FAILED;
@@ -274,8 +290,8 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsShape()
     outputShape = context_->GetOutputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputShape);
     auto storageShapeDgammaOut = outputShape->GetStorageShape();
-    if (CheckShapesEqual(storageShapeDgammaOut, storageShape3) != ge::GRAPH_SUCCESS) {
-        std::string shapeMsg = ToString(storageShapeDgammaOut) + " and " + ToString(storageShape3);
+    if (CheckShapesEqual(storageShapeDgammaOut, gammaShape) != ge::GRAPH_SUCCESS) {
+        std::string shapeMsg = ToString(storageShapeDgammaOut) + " and " + ToString(gammaShape);
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             context_->GetNodeName(), "dgammaOut and gamma", shapeMsg.c_str(),
             "The shape of output dgammaOut should be the same as the shape of input gamma");
@@ -286,6 +302,24 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsShape()
                 return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsShape()
+{
+    gert::Shape dyShape;
+    gert::Shape rstdShape;
+    gert::Shape gammaShape;
+    if (CheckDyAndXShapes(dyShape) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckRstdGammaAndScalesShapes(rstdShape, gammaShape) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckRelationShapes(dyShape, rstdShape, gammaShape) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    return CheckOutputShapes(dyShape, gammaShape);
 }
 
 ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsDtype()
