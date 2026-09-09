@@ -30,6 +30,18 @@ using AscendC::Reg::UpdateMask;
 
 enum class AddcOp { MUL, DIV };
 
+// Div 缺省用 DivAlgo::INTRINSIC(见 DEFAULT_DIV_CONFIG), 在 dav-3510 上只保真到 1 ULP:
+// 实测 foreach_addcdiv_list fp32 用例 23489/524288(4.48%) 的元素与正确舍入结果差 1 ULP
+// (兄弟算子 foreach_div_list_inplace 同现象, 实测 8.3%)。竞品 fp32 除法是 0 ULP 正确舍入,
+// 在抵消点(x1 与 scalar*(x2/x3) 几乎相消)上这 1 ULP 会被放大成上千 ULP 的相对误差,
+// cross_check 的 mare 因此假红。显式选 0 ULP 档与竞品对齐。
+//
+// 取 FTZ_TRUE: 与 golden 的 _ftz() 语义一致(fp32 非规格数清零), 且 FTZ_FALSE 的非规格数
+// 完整处理代价极大(兄弟算子实测 --run 12 下 218.7us -> 2028.1us, 9.3x)。
+// 仓内 20/22 处显式 Div 配置都选 0ULP 档, 本文件此前漏配。
+constexpr AscendC::Reg::DivSpecificMode kAddcDivPrecise{AscendC::Reg::MaskMergeMode::ZEROING, false,
+                                                       AscendC::DivAlgo::PRECISION_0ULP_FTZ_TRUE};
+
 constexpr int32_t VL_SIZE = platform::GetVRegSize();
 
 template <typename T, typename ScalarT, typename Tiling, AddcOp OP>
@@ -66,7 +78,8 @@ public:
                 if constexpr (OP == AddcOp::MUL) {
                     Mul(tensorOneRegToFloat, tensorOneRegToFloat, tensorTwoRegToFloat, maskReg);
                 } else {
-                    Div(tensorOneRegToFloat, tensorOneRegToFloat, tensorTwoRegToFloat, maskReg);
+                    AscendC::Reg::Div<float, &kAddcDivPrecise>(tensorOneRegToFloat, tensorOneRegToFloat,
+                                                              tensorTwoRegToFloat, maskReg);
                 }
                 Axpy(inRegToFloat, tensorOneRegToFloat, scalarVal, maskReg);
                 ops::StoreOneTensorForDtypeT<T>(outUbAddr, inRegToFloat, maskReg, i * dataCountPerLoop);
