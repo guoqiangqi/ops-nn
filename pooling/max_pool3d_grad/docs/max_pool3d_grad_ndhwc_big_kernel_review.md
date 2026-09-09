@@ -496,3 +496,28 @@ for (int32_t cBase = 0; cBase < cCnt; cBase += cCap) {   // cCap = 64/concW
 - case 集：`max_pool3d_grad_st_cases_final.csv`（61 条，git 跟踪）
 - 基线分支：`feat/max-pool3d-grad-ndhwc-big-kernel-baseline`（全 pass 纯正确性版）
 - 优化分支：`feat/max-pool3d-grad-ndhwc-big-kernel-opt`（本版）
+
+### 14.7 大 shape 补充验证（2026-09-09 收官）
+
+**包络边界实证**：phase-1 整平面驻留设计（y tile = D·H·W·C·4B 驻 UB）限制输入 ~15 万元素；
+112×112/224×224 级视频 shape 全撞 totalBufferSize 门（y tile 16~200MB）掉 SIMT——属设计边界
+非缺陷，覆盖需 phase-2（HW 切分/多核）。
+
+**包络内最大化 6 case（63-68，全部 BIG + ST PASS）**：
+
+| case | shape | 最大化维度 | 窗口数 |
+|---|---|---|---|
+| 63 | (1,8,14,14,8) k=6³ s=1 | 矩形窗口数冠军 | 243 |
+| 64 | (1,11,11,11,16) k=6³ s=1 | C=16 立方 | 216 |
+| 65 | (1,24,8,8,16) k=(8,4,4) s=2 | D 维深时序 | 81 |
+| 66 | (8,10,10,10,16) k=6³ s=1 | N=8 批量 | 125/n |
+| 67 | (1,10,10,10,16) fp32 | fp32 大窗 | 125 |
+| 68 | (1,7,7,7,64) k=(5,5,6) | C=64 满 lane | 18 |
+
+**附带结论**：243 窗 case 验证了 maxCount 门内 SplitKernelProcess 仍为死代码（单窗口
+≤ maxCount），MERGE 分支零覆盖状态不变（§13.5-2 遗留）。
+
+### 14.8 最终交付状态（更新）
+
+- **67/67 case 全绿**（SIMT 边界 18 + 大 kernel 49：含 6 条包络内大 shape）
+- 提交：`d36184c5a`（case 集）← `ac79b1060`（§14 文档）← `1e5d37882`（A3 关闭）
