@@ -29,7 +29,7 @@ using namespace ut_util;
 
 namespace {
 struct RenormCompileInfo {};
-}
+} // namespace
 
 class RenormDavidTiling : public testing::Test {
 protected:
