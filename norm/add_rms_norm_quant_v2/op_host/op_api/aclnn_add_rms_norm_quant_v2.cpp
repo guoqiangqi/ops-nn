@@ -30,6 +30,13 @@
 
 using namespace op;
 #ifdef __cplusplus
+template <typename ExecutorPtr>
+static void SetWorkspaceAndRelease(ExecutorPtr& uniqueExecutor, uint64_t* workspaceSize, aclOpExecutor** executor)
+{
+    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+    uniqueExecutor.ReleaseTo(executor);
+}
+
 extern "C" {
 #endif
 
@@ -462,6 +469,11 @@ aclnnStatus ComputeAddRmsNormQuantV1(AddRmsNormQuantV2InputTensor& inputTensor,
     return ACLNN_SUCCESS;
 }
 
+static bool CheckDtypeValidV2For950(AddRmsNormQuantV2InputTensor& inputTensor,
+                                    AddRmsNormQuantV2OutputTensor& outputTensor);
+static bool CheckDtypeValidV2For910BAnd310P(AddRmsNormQuantV2InputTensor& inputTensor,
+                                            AddRmsNormQuantV2OutputTensor& outputTensor);
+
 static bool CheckDtypeValidV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNormQuantV2OutputTensor& outputTensor)
 {
     if (IsSocVersion950()) {
@@ -748,13 +760,6 @@ void SpecialTransform(AddRmsNormQuantV2InputTensor& inputTensor, aclOpExecutor* 
     }
 }
 } // namespace AddRmsNormQuantV2ACLNN
-
-template <typename ExecutorPtr>
-static void SetWorkspaceAndRelease(ExecutorPtr& uniqueExecutor, uint64_t* workspaceSize, aclOpExecutor** executor)
-{
-    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
-    uniqueExecutor.ReleaseTo(executor);
-}
 
 static bool HandleEmptyTensorV2(bool anyEmptyTensor, uint64_t* workspaceSize)
 {
