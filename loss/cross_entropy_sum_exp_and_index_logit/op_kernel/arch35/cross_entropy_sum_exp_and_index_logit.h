@@ -17,9 +17,11 @@
  *     target_offset[i] = mask ? 0 : target[i] - vocabStart
  *     predicted[i]     = mask ? 0 : logits[i, offset[i]] - global_max[i]
  *     exp_logits[i,j]  = exp(logits[i,j] - global_max[i])
- *     sum_exp[i]       = sum_j exp_logits[i,j]（块算多级降维 + 跨 tile Kahan，确定性）
+ *     sum_exp[i]       = sum_j exp_logits[i,j]（VF 规约首级 + WholeReduceSum 收尾 + 跨 tile Kahan，确定性）
  *
- *   TilingKey 单默认调度模式（CE_SCH_MODE_DEFAULT），入口经 DTYPE 宏实例化 float / bfloat16_t（if constexpr 裁剪）。
+ *   VF 融合唯一路径（无调度模式分支），入口为非模板 __global__，经 DTYPE 宏实例化
+ *   float / bfloat16_t（if constexpr 裁剪）。注：sum_exp 加法树分组与历史 RegBase 版本存在
+ *   ULP 级差异（确定性保持），predicted/mask/offset/exp bit 不变。
  */
 #ifndef CROSS_ENTROPY_SUM_EXP_AND_INDEX_LOGIT_ARCH35_H_
 #define CROSS_ENTROPY_SUM_EXP_AND_INDEX_LOGIT_ARCH35_H_
@@ -28,16 +30,15 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "cross_entropy_sum_exp_and_index_logit_struct.h"
 #include "cross_entropy_sum_exp_and_index_logit_common.h"
-#include "cross_entropy_sum_exp_and_index_logit_tiling_key.h"
 #include "vf/compute.h"
 
 namespace CrossEntropySumExpAndIndexLogit {
 using namespace AscendC;
 
-// ===== Kernel 主类 =====
-// MODE = CE_SCH_MODE_DEFAULT：原 RegBase 路径（bit 与历史版本一致）
-// MODE = CE_SCH_MODE_FUSED  ：VF 融合路径（P1 规约首级进 VF + P2 消逐行 gmax 标量同步）
-template <typename T, uint32_t MODE>
+// ===== Kernel 主类（VF 融合唯一路径）=====
+// 规约首级融进 VF（Reg::ReduceDataBlock）+ 消逐行 gmax 标量同步（VF 内广播读）+
+// Kahan 补偿链 VF 化（KahanAccumVF）+ 行体三段循环双链 2 展开
+template <typename T>
 class KernelCrossEntropyRegbase {
 public:
     __aicore__ inline void Init(GM_ADDR vocabParallelLogits, GM_ADDR target, GM_ADDR globalLogitsMax,
@@ -51,7 +52,6 @@ public:
         vocabStart_ = t->vocabStart;
         vocabEnd_ = t->vocabEnd;
         rowBlockMax_ = t->rowBlockMax;
-        reduceTmpBytes_ = t->reduceTmpBytes;
 
         // 两级均衡切分：核间 floor+remainder 均分 token，每核独立内循环参数
         //   头核(blockIdx < headCoreNum): tokensPerCore, blockNum=headBlockNum
@@ -82,15 +82,10 @@ public:
         // 双缓冲 Queue：logitsIn(T) 搬入 + expOut(FP32) 搬出，均按 rowBlockMax 分配
         pipe_.InitBuffer(inQue_, BUFFER_NUM, rowBlockMax_ * vTile_ * sizeof(T));
         pipe_.InitBuffer(expOutQue_, BUFFER_NUM, rowBlockMax_ * vTile_ * sizeof(float));
-        // 常驻 buffer：标量 GetValue 用 AlignUp32；VF 读写按 AlignUp256 对齐分配，
-        //   targetBuf 被 VF1 LoadAlign 无 mask 按 256B 读，offset/mask 被 StoreAlign 带 mask 写 curN 个，
-        //   均需 256B 对齐容量防越界读写相邻 UB buffer。
-        int64_t alignRowFp32 = AlignUp32<float>(rowBlockMax_) * sizeof(float);
-        if constexpr (MODE == CE_SCH_MODE_FUSED) {
-            // Kahan VF 化（P0）：KahanAccumVF 的 LoadAlign 无 mask 按 256B 读 acc/comp/tileSum，
-            //   三 buffer 需 AlignUp256 容量防越界读相邻 UB（对齐增量由 tiling FUSED 预留覆盖）
-            alignRowFp32 = AlignUp256<float>(rowBlockMax_) * sizeof(float);
-        }
+        // 常驻 buffer：VF 读写按 AlignUp256 对齐分配 —— targetBuf 被 VF1 LoadAlign 无 mask 按 256B 读，
+        //   offset/mask 被 StoreAlign 带 mask 写 curN 个，acc/comp/tileSum 被 KahanAccumVF LoadAlign
+        //   无 mask 按 256B 读，均需 256B 对齐容量防越界读写相邻 UB buffer（对齐增量由 tiling 预留覆盖）。
+        int64_t alignRowFp32 = AlignUp256<float>(rowBlockMax_) * sizeof(float);
         int64_t vecRowI32 = AlignUp256<int32_t>(rowBlockMax_) * sizeof(int32_t);
         if constexpr (std::is_same<T, bfloat16_t>::value) {
             pipe_.InitBuffer(globalMaxInBuf_, AlignUp32<bfloat16_t>(rowBlockMax_) * sizeof(bfloat16_t));
@@ -103,24 +98,15 @@ public:
         pipe_.InitBuffer(sumExpCompBuf_, alignRowFp32);
         pipe_.InitBuffer(tileSumBuf_, alignRowFp32);
         pipe_.InitBuffer(predictedBuf_, alignRowFp32);
-        if constexpr (MODE != CE_SCH_MODE_FUSED) {
-            // FUSED：Kahan 整链在 KahanAccumVF 寄存器内完成，kahanY 中间量不再落 UB
-            pipe_.InitBuffer(kahanYBuf_, alignRowFp32);
+        // 规约首级在 VF 寄存器内完成，partialSum [rowBlockMax, 64] FP32 落盘（无块算 tmp）；
+        //   laneSel [1,0×7]×8 常量由 S 侧构造一次，供 VF 行尾 Mul 屏蔽 ReduceDataBlock 非 lane0 未定义位
+        pipe_.InitBuffer(partialSumBuf_, rowBlockMax_ * FP32_PARTIAL_LANE * sizeof(float));
+        pipe_.InitBuffer(laneSelBuf_, FP32_PARTIAL_LANE * sizeof(float));
+        LocalTensor<float> sel = laneSelBuf_.template Get<float>();
+        for (int64_t i = 0; i < FP32_PARTIAL_LANE; ++i) {
+            sel.SetValue(i, (i % FP32_PER_BLOCK == NUM_ZERO) ? static_cast<float>(1.0f) : static_cast<float>(0.0f));
         }
-        if constexpr (MODE == CE_SCH_MODE_FUSED) {
-            // FUSED：规约首级在 VF 寄存器内完成，partialSum [rowBlockMax, 64] FP32 落盘（无块算 tmp）；
-            //   laneSel [1,0×7]×8 常量由 S 侧构造一次，供 VF 行尾 Mul 屏蔽 ReduceDataBlock 非 lane0 未定义位
-            pipe_.InitBuffer(partialSumBuf_, rowBlockMax_ * FP32_PARTIAL_LANE * sizeof(float));
-            pipe_.InitBuffer(laneSelBuf_, FP32_PARTIAL_LANE * sizeof(float));
-            LocalTensor<float> sel = laneSelBuf_.template Get<float>();
-            for (int64_t i = 0; i < FP32_PARTIAL_LANE; ++i) {
-                sel.SetValue(i, (i % FP32_PER_BLOCK == NUM_ZERO) ? static_cast<float>(1.0f) : static_cast<float>(0.0f));
-            }
-            SetWaitFlag<HardEvent::S_V>(); // laneSel S 写 → VF 读可见
-        } else {
-            // ReduceSum(AR, float) sharedTmpBuffer / 块算多级降维中间结果：字节数由 host 下发
-            pipe_.InitBuffer(reduceTmpBuf_, reduceTmpBytes_);
-        }
+        SetWaitFlag<HardEvent::S_V>(); // laneSel S 写 → VF 读可见
     }
 
     __aicore__ inline void Process()
@@ -133,7 +119,7 @@ public:
             LoadBlockScalars(baseRow, curN);  // DataCopyPad: target/globalMax → UB
             ComputeMaskOffset(baseRow, curN); // VF1: int32 Compare + Select
             ComputePredicted(baseRow, curN);  // 标量 GM gather（无法向量化）
-            ComputeExpSum(baseRow, curN);     // VF3 exp + 块算多级降维 + 跨 tile Kahan
+            ComputeExpSum(baseRow, curN);     // VF3 exp+规约首级融合 + Kahan VF 化
             baseRow += curN;
         }
     }
@@ -238,28 +224,8 @@ private:
         SetWaitFlag<HardEvent::MTE3_V>();
     }
 
-    // 块算快路径安全判据：BlockReduceSum 整块紧凑路径 totalRep=curN*len/64 要求"降维链每级 len
-    //   都是 64 的倍数"直到 ≤64，否则跨行截断丢每行尾部（len%64 个元素）。
-    //   逐级 ÷8 模拟：curV → curV/8 → ... 检查每个 >64 的 len 是否 %64==0。
-    //   典型：2048(512×4)→256→32 全对齐✓；lastVTile 如 1408→176(176%64≠0)✗ 走 fallback。
-    __aicore__ inline bool IsBlockReduceSafe(int64_t curV)
-    {
-        // FP32_REPEAT_ELEM=64=2^6，取余判断用位与替代，避免 A5 标量取余指令
-        if ((curV & (FP32_REPEAT_ELEM - NUM_ONE)) != NUM_ZERO) {
-            return false;
-        } // 首级即非 64 倍数
-        int64_t len = curV;
-        while (len > FP32_REPEAT_ELEM) {
-            if ((len & (FP32_REPEAT_ELEM - NUM_ONE)) != NUM_ZERO) {
-                return false;
-            }
-            len /= FP32_PER_BLOCK;
-        }
-        return true;
-    }
-
-    // 核内：沿 vTile 循环，VF3 计算 exp 落 RegTensor→StoreAlign 回 expOutQue（xout），
-    //   规约在 UB 上块算多级降维，Kahan 跨 tile 累加。
+    // 核内：沿 vTile 循环，整块一次 VF 调用完成 exp + 规约首级（Reg::ReduceDataBlock 部分和
+    //   落 partialSum），WholeReduceSum 收尾得 tileSum，KahanAccumVF 跨 tile 补偿累加。
     __aicore__ inline void ComputeExpSum(int64_t baseRow, int64_t curN)
     {
         LocalTensor<float> acc = sumExpAccBuf_.template Get<float>();
@@ -286,45 +252,28 @@ private:
             xin = inQue_.template DeQue<T>();
 
             LocalTensor<float> xout = expOutQue_.template AllocTensor<float>();
-            uint16_t rt = static_cast<uint16_t>(CeilDiv(curV, static_cast<uint32_t>(REPEAT_SIZE / sizeof(float))));
-            if constexpr (MODE == CE_SCH_MODE_FUSED) {
-                // P2：整块 [curN, curV] 一次 VF 调用，gmax 由 VF 内 BRC 广播读（消逐行 S→V 同步对）；
-                // P1：Exp + ReduceDataBlock 行内部分和直接落 partialSum（省 xout 全量 UB 读回归约）
-                LocalTensor<float> partialSum = partialSumBuf_.template Get<float>();
-                LocalTensor<float> laneSel = laneSelBuf_.template Get<float>();
-                if constexpr (std::is_same<T, bfloat16_t>::value) {
-                    LocalTensor<T> gmaxT = globalMaxInBuf_.template Get<T>();
-                    asc_vf_call<ExpSumTileFusedVF<T>>(
-                        (__ubuf__ T*)(xin.GetPhyAddr()), (__ubuf__ float*)(xout.GetPhyAddr()),
-                        (__ubuf__ float*)(partialSum.GetPhyAddr()), (__ubuf__ T*)(gmaxT.GetPhyAddr()),
-                        (__ubuf__ float*)(laneSel.GetPhyAddr()), static_cast<uint32_t>(curN),
-                        static_cast<uint32_t>(curV), rt);
-                } else {
-                    asc_vf_call<ExpSumTileFusedVF<T>>(
-                        (__ubuf__ T*)(xin.GetPhyAddr()), (__ubuf__ float*)(xout.GetPhyAddr()),
-                        (__ubuf__ float*)(partialSum.GetPhyAddr()),
-                        (__ubuf__ T*)(globalMaxBuf_.template Get<float>().GetPhyAddr()),
-                        (__ubuf__ float*)(laneSel.GetPhyAddr()), static_cast<uint32_t>(curN),
-                        static_cast<uint32_t>(curV), rt);
-                }
-                // 行规约求和累加（固定顺序，确定性）：tileSum[curN] = sum partialSum[i, 0..63]
-                ReduceRowsFused(tileSum, partialSum, curN);
+            // 整块 [curN, curV] 一次 VF 调用：gmax 由 VF 内 BRC 广播读（消逐行 S→V 同步对）；
+            // Exp + ReduceDataBlock 行内部分和直接落 partialSum（省 xout 全量 UB 读回归约）
+            LocalTensor<float> partialSum = partialSumBuf_.template Get<float>();
+            LocalTensor<float> laneSel = laneSelBuf_.template Get<float>();
+            if constexpr (std::is_same<T, bfloat16_t>::value) {
+                LocalTensor<T> gmaxT = globalMaxInBuf_.template Get<T>();
+                asc_vf_call<ExpSumTileFusedVF<T>>((__ubuf__ T*)(xin.GetPhyAddr()),
+                                                  (__ubuf__ float*)(xout.GetPhyAddr()),
+                                                  (__ubuf__ float*)(partialSum.GetPhyAddr()),
+                                                  (__ubuf__ T*)(gmaxT.GetPhyAddr()),
+                                                  (__ubuf__ float*)(laneSel.GetPhyAddr()),
+                                                  static_cast<uint32_t>(curN), static_cast<uint32_t>(curV));
             } else {
-                // 逐行调用 VF3（每行独立减 global_max 标量），exp 结果 StoreAlign 到 xout
-                LocalTensor<uint8_t> redTmp = reduceTmpBuf_.template Get<uint8_t>();
-                LocalTensor<float> gmax = globalMaxBuf_.template Get<float>();
-                for (int64_t row = 0; row < curN; ++row) {
-                    float gmaxScalar = gmax.GetValue(row);
-                    SetWaitFlag<HardEvent::S_V>();
-                    asc_vf_call<ExpSumTileVF<T>>((__ubuf__ T*)(xin.GetPhyAddr() + row * curV * sizeof(T)),
-                                                 (__ubuf__ float*)(xout.GetPhyAddr() + row * curV * sizeof(float)),
-                                                 gmaxScalar, static_cast<uint32_t>(NUM_ONE),
-                                                 static_cast<uint32_t>(curV), rt);
-                }
-
-                // 行规约求和累加（固定顺序，确定性）：tileSum[curN] = sum_j xout[i, j]
-                ReduceRowsBlockwise(tileSum, xout, redTmp, curN, curV);
+                asc_vf_call<ExpSumTileFusedVF<T>>((__ubuf__ T*)(xin.GetPhyAddr()),
+                                                  (__ubuf__ float*)(xout.GetPhyAddr()),
+                                                  (__ubuf__ float*)(partialSum.GetPhyAddr()),
+                                                  (__ubuf__ T*)(globalMaxBuf_.template Get<float>().GetPhyAddr()),
+                                                  (__ubuf__ float*)(laneSel.GetPhyAddr()),
+                                                  static_cast<uint32_t>(curN), static_cast<uint32_t>(curV));
             }
+            // 行规约求和累加（固定顺序，确定性）：tileSum[curN] = sum partialSum[i, 0..63]
+            ReduceRows(tileSum, partialSum, curN);
 
             // 搬出 exp_logits：xout 已是 exp 结果，EnQue → CopyOut
             expOutQue_.EnQue(xout);
@@ -340,26 +289,12 @@ private:
 
             // Kahan 补偿求和（跨 tile 累加抵消"大数吃小数"，vLoopNum 个 tile 顺序累加时误差累积）：
             //   y = tileSum - comp;  t = acc + y;  comp = (t - acc) - y;  acc = t
-            if constexpr (MODE == CE_SCH_MODE_FUSED) {
-                // P0 Kahan VF 化：整链进 KahanAccumVF 寄存器（3 Load + 5 步 reg 依赖 + 2 Store），
-                //   消 4 次 PipeBarrier 流水排空与 kahanY/tileSum 的 UB 中转；数值与原链逐步等价
-                uint16_t kahanRt = static_cast<uint16_t>(CeilDiv(curN, static_cast<uint32_t>(REPEAT_SIZE /
-                                                                                             sizeof(float))));
-                asc_vf_call<KahanAccumVF>((__ubuf__ float*)(acc.GetPhyAddr()), (__ubuf__ float*)(comp.GetPhyAddr()),
-                                          (__ubuf__ float*)(tileSum.GetPhyAddr()), static_cast<uint32_t>(curN),
-                                          kahanRt);
-            } else {
-                LocalTensor<float> kahanY = kahanYBuf_.template Get<float>();
-                Sub(kahanY, tileSum, comp, curN); // y = tileSum - comp（找回上轮丢失的低位）
-                PipeBarrier<PIPE_V>();
-                Add(tileSum, acc, kahanY, curN); // t = acc + y（借 tileSum 存 t，后续不再用 tileSum）
-                PipeBarrier<PIPE_V>();
-                Sub(comp, tileSum, acc, curN); // comp = t - acc（本轮实际吸收的高位）
-                PipeBarrier<PIPE_V>();
-                Sub(comp, comp, kahanY, curN); // comp = (t - acc) - y（新的丢失低位，下轮补偿）
-                Adds(acc, tileSum, static_cast<float>(0.0f), curN); // acc = t
-                PipeBarrier<PIPE_V>();
-            }
+            // 整链进 KahanAccumVF 寄存器（3 Load + 5 步 reg 依赖 + 2 Store），消 4 次 PipeBarrier
+            //   流水排空与中间量的 UB 中转；数值与原 Tensor API 链逐步等价
+            uint16_t kahanRt =
+                static_cast<uint16_t>(CeilDiv(curN, static_cast<uint32_t>(REPEAT_SIZE / sizeof(float))));
+            asc_vf_call<KahanAccumVF>((__ubuf__ float*)(acc.GetPhyAddr()), (__ubuf__ float*)(comp.GetPhyAddr()),
+                                      (__ubuf__ float*)(tileSum.GetPhyAddr()), static_cast<uint32_t>(curN), kahanRt);
         }
 
         // CopyOut sum_exp_logits[curN]
@@ -373,52 +308,10 @@ private:
         SetWaitFlag<HardEvent::MTE3_V>();
     }
 
-    // 行规约 dst[curN] = sum_j src[i*curV+j]（与详设 ReduceRowsBlockwise 一致）
-    __aicore__ inline void ReduceRowsBlockwise(const LocalTensor<float>& dst, const LocalTensor<float>& src,
-                                               const LocalTensor<uint8_t>& tmp, int64_t curN, int64_t curV)
-    {
-        if (IsBlockReduceSafe(curV)) {
-            LocalTensor<float> reduceTmpF = tmp.template ReinterpretCast<float>();
-            int64_t len = curV;
-            LocalTensor<float> redSrc = src;                 // 首级源 = xout（只读）
-            int64_t srcRowStride = curV;                     // 首级行间步长 = curV
-            while (len > FP32_REPEAT_ELEM) {                 // len>64：BlockReduceSum 降维一级 len→len/8
-                int64_t dstRowStride = len / FP32_PER_BLOCK; // 本级输出行间步长（紧凑）
-                int64_t totalRep = curN * len / FP32_REPEAT_ELEM;
-                int64_t doneRep = 0;
-                int64_t sOff = 0;
-                int64_t dOff = 0;
-                while (doneRep < totalRep) {
-                    int32_t rep = static_cast<int32_t>((totalRep - doneRep) > MAX_REPEAT ? MAX_REPEAT :
-                                                                                           (totalRep - doneRep));
-                    // (dst, src, repeatTime, mask=64, dstRepStride=1, srcBlkStride=1, srcRepStride=8)
-                    BlockReduceSum<float>(reduceTmpF[dOff], redSrc[sOff], rep, FP32_REPEAT_ELEM, NUM_ONE, NUM_ONE,
-                                          FP32_PER_BLOCK);
-                    doneRep += rep;
-                    sOff += static_cast<int64_t>(rep) * FP32_REPEAT_ELEM;
-                    dOff += static_cast<int64_t>(rep) * FP32_PER_BLOCK;
-                }
-                PipeBarrier<PIPE_V>();
-                redSrc = reduceTmpF; // 后续级 tmp 内 in-place（紧凑）
-                srcRowStride = dstRowStride;
-                len = dstRowStride; // 内轴 /8
-            }
-            // len≤64：每行一个 repeat 归约成 1 → dst[curN]
-            WholeReduceSum<float>(dst, redSrc, static_cast<int32_t>(len), static_cast<int32_t>(curN), NUM_ONE, NUM_ONE,
-                                  static_cast<int32_t>(srcRowStride / FP32_PER_BLOCK));
-            PipeBarrier<PIPE_V>();
-        } else {
-            // fallback：不安全 curV（如非规整 lastVTile），高阶 ReduceSum<AR> 整块批量归约
-            uint32_t srcShape[2] = {static_cast<uint32_t>(curN), static_cast<uint32_t>(curV)};
-            ReduceSum<float, AscendC::Pattern::Reduce::AR>(dst, src, tmp, srcShape, true); // isReuseSource=false
-            PipeBarrier<PIPE_V>();
-        }
-    }
-
-    // FUSED 行规约：partialSum 恒 [curN, 64] FP32（Mul 屏蔽后每 datablock lane0 有效、其余恒 0），
+    // 行规约：partialSum 恒 [curN, 64] FP32（VF 行尾 Mul 屏蔽后每 datablock lane0 有效、其余恒 0），
     //   一条 WholeReduceSum(64) 按 lane 顺序收尾，无 curV 相关约束（无 fallback、无 tmp）
-    __aicore__ inline void ReduceRowsFused(const LocalTensor<float>& dst, const LocalTensor<float>& partialSum,
-                                           int64_t curN)
+    __aicore__ inline void ReduceRows(const LocalTensor<float>& dst, const LocalTensor<float>& partialSum,
+                                      int64_t curN)
     {
         WholeReduceSum<float>(dst, partialSum, static_cast<int32_t>(FP32_PARTIAL_LANE), static_cast<int32_t>(curN),
                               NUM_ONE, NUM_ONE, static_cast<int32_t>(FP32_PARTIAL_LANE / FP32_PER_BLOCK));
@@ -443,12 +336,10 @@ private:
     TBuf<TPosition::VECCALC> maskBuf_;        // target_mask，VF1 StoreAlign 写
     TBuf<TPosition::VECCALC> sumExpAccBuf_;   // sum_exp 累加器
     TBuf<TPosition::VECCALC> sumExpCompBuf_;  // Kahan 补偿项 c
-    TBuf<TPosition::VECCALC> kahanYBuf_;      // Kahan 临时 y
     TBuf<TPosition::VECCALC> tileSumBuf_;     // 每 tile 部分和（规约 dst）
     TBuf<TPosition::VECCALC> predictedBuf_;   // predicted
-    TBuf<TPosition::VECCALC> reduceTmpBuf_;   // 块算 tmp / ReduceSum(AR) sharedTmpBuffer（仅 DEFAULT）
-    TBuf<TPosition::VECCALC> partialSumBuf_;  // FUSED 规约首级落盘 [rowBlockMax, 64]（仅 FUSED）
-    TBuf<TPosition::VECCALC> laneSelBuf_;     // FUSED 行尾屏蔽常量 [1,0×7]×8（仅 FUSED）
+    TBuf<TPosition::VECCALC> partialSumBuf_;  // 规约首级落盘 [rowBlockMax, 64]
+    TBuf<TPosition::VECCALC> laneSelBuf_;     // 行尾屏蔽常量 [1,0×7]×8
 
     // Tiling 缓存
     int64_t vLocal_{0};
@@ -458,7 +349,6 @@ private:
     int64_t vocabStart_{0};
     int64_t vocabEnd_{0};
     int64_t rowBlockMax_{0};    // rowBlock 上限（InitBuffer 用）
-    int64_t reduceTmpBytes_{0}; // ReduceSum(AR) sharedTmpBuffer 字节（host 下发）
     int64_t blockNum_{0};       // 本核内循环块数
     int64_t blockBase_{0};      // 内循环基础块行数 = tokensThisCore/blockNum_
     int64_t blockRem_{0};       // 前 blockRem_ 块多 1 行 = tokensThisCore%blockNum_

@@ -10,11 +10,9 @@
 
 /*!
  * \file cross_entropy_sum_exp_and_index_logit_tiling_arch35.cpp
- * \brief A5 (ascend950) tiling logic — 核间 floor+remainder 均衡 + 每核独立内循环，单默认调度模式
+ * \brief A5 (ascend950) tiling logic — 核间 floor+remainder 均衡 + 每核独立内循环，VF 融合单调度模式
  */
 
-#include <algorithm>
-#include <cstdlib>
 #include "log/log.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "tiling/tiling_api.h"
@@ -22,7 +20,6 @@
 #include "platform/platform_infos_def.h"
 #include "op_common/atvoss/reduce/reduce_tiling.h"
 #include "cross_entropy_sum_exp_and_index_logit_tiling_arch35.h"
-#include "../../op_kernel/arch35/cross_entropy_sum_exp_and_index_logit_tiling_key.h"
 
 using namespace std;
 
@@ -58,7 +55,7 @@ constexpr int64_t V_LOCAL_UP_LIMIT = 200 * 1024; // V_local 上限 200K
 constexpr int64_t V_LOCAL_DOWN_LIMIT = 16;       // V_local 下限 16
 
 // 切分常量
-constexpr int64_t V_TILE = 2048; // 核内 V_local tile 长度，2048 = 32×64（三级块算 2048→256→32→1）
+constexpr int64_t V_TILE = 2048; // 核内 V_local tile 长度，2048 = 32×64
 constexpr int64_t FP32_SIZE = 4; // sizeof(float)
 constexpr int64_t FP32_PER_BLOCK = 8;         // FP32 每 32B datablock 元素数
 constexpr int64_t BF16_SIZE = 2;              // sizeof(bfloat16_t)
@@ -67,34 +64,15 @@ constexpr int64_t ALIGN_BF16 = 16;            // BF16 32B = 16 elem
 constexpr int64_t ALIGN_FP32 = 8;             // FP32 32B = 8 elem
 constexpr int64_t ROW_BLOCK_MIN = 4;          // rowBlock 下界
 constexpr int64_t ROW_BLOCK_MAX = 40;         // rowBlock 上界（与 kernel MAX_ROW_BLOCK 一致）
-constexpr int64_t SMALL_BUF_UB_A5 = 3 * 1024; // A5 纯标量/中间缓存预留（含 10 个 TBuf 小 buffer）
-// FUSED 模式常量：规约首级融进 VF 后，partialSum 落盘 [r, 64] FP32（每行 256B），
-//   块算三级降维中间 tmp（blkTmp = r*(vTile/8)*4）不再需要，reduceTmp 仅保留 fallback ReduceSum(AR) 值。
+constexpr int64_t SMALL_BUF_UB_A5 = 3 * 1024; // A5 纯标量/中间缓存预留（VF 读写 buffer 按 256B 对齐封顶）
+// 规约首级融进 VF 后，partialSum 落盘 [r, 64] FP32（每行 256B），块算三级降维中间 tmp 不再需要。
 constexpr int64_t PARTIAL_SUM_LANE = 64;          // ReduceDataBlock 输出 64 lane（8 datablock，每 block lane0 有效）
 constexpr int64_t PARTIAL_SUM_ROW_BYTES = PARTIAL_SUM_LANE * FP32_SIZE; // 256B/行
-// FUSED 迭代2 额外小 buffer 预留：laneSel(256B 常量) + KahanAccumVF 读的 acc/comp/tileSum 三 buffer
-//   由 AlignUp32 升 AlignUp256 的对齐增量（≤3×96B，扣除 kahanY 不再分配的节省）取整余量
+// 小 buffer 预留余量：laneSel(256B 常量) + acc/comp/tileSum 三 buffer 的 256B 对齐封顶增量
 constexpr int64_t FUSED_EXTRA_UB = 512;
-// 默认下发调度模式：DEFAULT（bit 与历史版本一致）。验证期通过环境变量 ASCEND_CE_FUSED_ENABLE=1
-//   切 FUSED（上板 bit 对比/性能验证），验证通过后将默认值改为 CE_SCH_MODE_FUSED。
-constexpr uint32_t CE_DEFAULT_SCH_MODE = CE_SCH_MODE_DEFAULT;
 
 // workspace 预留（本算子无 workspace，占位）
 constexpr int64_t DEFAULT_WORKSPACE_SIZE = 16 * 1024 * 1024;
-
-// 官方接口查询 ReduceSum(AR,float) 在 shape=[rows, vTile] 下所需 sharedTmpBuffer 最小字节。
-//   min==max（文档保证），完全以 GetReduceSumMaxMinTmpSize 为准，不依赖任何自推公式。
-int64_t QueryReduceSumTmpBytes(const int64_t rows, const int64_t vTile)
-{
-    ge::Shape srcShape({rows, vTile});
-    uint32_t maxValue = 0;
-    uint32_t minValue = 0;
-    AscendC::GetReduceSumMaxMinTmpSize(srcShape, ge::DataType::DT_FLOAT, AscendC::ReducePattern::AR,
-                                       true,  /* isSrcInnerPad= */
-                                       false, /* isReuseSource= */
-                                       maxValue, minValue);
-    return static_cast<int64_t>(minValue);
-}
 } // namespace
 
 namespace optiling {
@@ -132,11 +110,9 @@ private:
     int64_t headBlockNum_ = 0;
     int64_t tailBlockNum_ = 0;
     int64_t rowBlockMax_ = 0;
-    int64_t reduceTmpBytes_ = 0;
     int64_t vTile_ = 0;
     int64_t vLoopNum_ = 0;
     int64_t lastVTile_ = 0;
-    uint32_t schMode_ = CE_DEFAULT_SCH_MODE; // 调度模式：DEFAULT(bit 一致) / FUSED(VF 融合)
 };
 
 bool CrossEntropySumExpAndIndexLogitTiling::CheckParam()
@@ -353,12 +329,6 @@ ge::graphStatus CrossEntropySumExpAndIndexLogitTiling::Init()
     }
     workspaceSize = DEFAULT_WORKSPACE_SIZE;
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, tilingContext->GetWorkspaceSizes(1));
-    // 验证期开关：环境变量 ASCEND_CE_FUSED_ENABLE=1 时下发 FUSED 模式（不影响默认 DEFAULT）
-    const char* fusedEnv = getenv("ASCEND_CE_FUSED_ENABLE");
-    if (fusedEnv != nullptr && fusedEnv[0] == '1' && fusedEnv[1] == '\0') {
-        schMode_ = CE_SCH_MODE_FUSED;
-        OP_LOGI(tilingContext, "VF fused mode enabled by ASCEND_CE_FUSED_ENABLE.");
-    }
     if (!CheckParam()) {
         return ge::GRAPH_FAILED;
     }
@@ -373,35 +343,13 @@ bool CrossEntropySumExpAndIndexLogitTiling::CoreSplit()
     // perRow：logitsInQue(BUFFER_NUM×vTile×inT) + expOutQue(BUFFER_NUM×vTile×FP32)
     int64_t perRow = BUFFER_NUM * V_TILE * inTSize + BUFFER_NUM * V_TILE * FP32_SIZE;
     int64_t avail = static_cast<int64_t>(ubSize) - SMALL_BUF_UB_A5;
-    // ReduceSum(AR) 的 sharedTmpBuffer 随 rows 增大 → 存在 "rowBlock ↔ tmp" 循环依赖。
-    //   tmp 完全以官方 GetReduceSumMaxMinTmpSize 为准（QueryReduceSumTmpBytes）。
-    //   tmp 对 rows 单调不减 → 从 ROW_BLOCK_MAX 递减找第一个自洽 R：perRow×R + tmp(R) ≤ avail。
-    // 反推固定 vTile=2048（详设 CE_REGBASE）：blkTmp = r*(2048/8)*4 = 1024r。
-    int64_t vTileForTmp = V_TILE;
+    // 规约首级在 VF 寄存器内完成（Reg::ReduceDataBlock），partialSum 恒 [r, 64] FP32、
+    //   每行一条 WholeReduceSum(64) 收尾，无 curV 相关约束 → 无 fallback、无规约 tmp；
+    //   从 ROW_BLOCK_MAX 递减找第一个自洽 R：perRow×R + R×256B(partialSum) + 小 buffer 余量 ≤ avail。
     rowBlockMax_ = 0;
     for (int64_t r = ROW_BLOCK_MAX; r >= ROW_BLOCK_MIN; --r) {
-        // reduceTmp 需同时覆盖两条规约路径，取二者较大值：
-        //   ① 块算路径（vTile%64==0 时走）：中间结果 [r, vTile/8]，需 r*(vTile/8)*4 字节；
-        //   ② fallback 路径（vTile 非 64 倍数）：高阶 ReduceSum<AR> 官方 GetReduceSumMaxMinTmpSize。
-        int64_t blkTmp = r * (vTileForTmp / FP32_PER_BLOCK) * FP32_SIZE;
-        int64_t redTmp = QueryReduceSumTmpBytes(r, vTileForTmp);
-        int64_t tmpBytes = std::max(blkTmp, redTmp);
-        if (schMode_ == CE_SCH_MODE_FUSED) {
-            // FUSED：规约首级在 VF 寄存器内完成（Reg::ReduceDataBlock），partialSum 恒 [r, 64]
-            //   FP32、每行一条 WholeReduceSum(64) 收尾，无 curV 相关约束 → 无 fallback、无 tmp；
-            //   新增 partialSum 落盘 [r, 64]（256B/行）+ 迭代2 小 buffer 预留（laneSel + Kahan 对齐增量）。
-            (void)redTmp;
-            (void)blkTmp;
-            reduceTmpBytes_ = 0;
-            if (perRow * r + r * PARTIAL_SUM_ROW_BYTES + FUSED_EXTRA_UB <= avail) {
-                rowBlockMax_ = r;
-                break;
-            }
-            continue;
-        }
-        if (perRow * r + tmpBytes <= avail) {
+        if (perRow * r + r * PARTIAL_SUM_ROW_BYTES + FUSED_EXTRA_UB <= avail) {
             rowBlockMax_ = r;
-            reduceTmpBytes_ = tmpBytes;
             break;
         }
     }
@@ -469,21 +417,19 @@ void CrossEntropySumExpAndIndexLogitTiling::TilingDataSet()
     tilingData_->vTile = vTile_;
     tilingData_->vLoopNum = vLoopNum_;
     tilingData_->lastVTile = lastVTile_;
-    tilingData_->reduceTmpBytes = reduceTmpBytes_;
     tilingData_->vocabStart = vocabStart_;
     tilingData_->vocabEnd = vocabEnd_;
 
     TilingDataPrint();
 
     tilingContext->SetBlockDim(static_cast<uint32_t>(usedCores_));
-    tilingContext->SetTilingKey(GET_TPL_TILING_KEY(schMode_));
+    tilingContext->SetTilingKey(0); // 单一调度路径，键仅占位（参考 cosine_embedding_loss arch35 形态）
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
     currentWorkspace[0] = workspaceSize;
 }
 
 void CrossEntropySumExpAndIndexLogitTiling::TilingDataPrint() const
 {
-    OP_LOGI(tilingContext, "schMode: %u.", schMode_);
     OP_LOGI(tilingContext, "N: %u.", tilingData_->N);
     OP_LOGI(tilingContext, "vLocal: %u.", tilingData_->vLocal);
     OP_LOGI(tilingContext, "usedCores: %u.", tilingData_->usedCores);
@@ -493,7 +439,6 @@ void CrossEntropySumExpAndIndexLogitTiling::TilingDataPrint() const
     OP_LOGI(tilingContext, "headBlockNum: %u.", tilingData_->headBlockNum);
     OP_LOGI(tilingContext, "tailBlockNum: %u.", tilingData_->tailBlockNum);
     OP_LOGI(tilingContext, "rowBlockMax: %u.", tilingData_->rowBlockMax);
-    OP_LOGI(tilingContext, "reduceTmpBytes: %u.", tilingData_->reduceTmpBytes);
     OP_LOGI(tilingContext, "vTile: %u.", tilingData_->vTile);
     OP_LOGI(tilingContext, "vLoopNum: %u.", tilingData_->vLoopNum);
     OP_LOGI(tilingContext, "lastVTile: %u.", tilingData_->lastVTile);
