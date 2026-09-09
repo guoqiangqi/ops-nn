@@ -29,13 +29,13 @@ constexpr int CAST_RINT = 1;
 template <typename U, typename T>
 struct SyncBatchNormBackwardElemtDag {
     using OpCopyInGradOut = Bind<Vec::CopyIn<U>, Placeholder::In0<U>>;
+#if 0
     using OpCopyInInput = Bind<Vec::CopyIn<U>, Placeholder::In1<U>>;
     using OpCopyInMean = Bind<Vec::CopyIn<T>, Placeholder::In2<T>>;
     using OpCopyInInvstd = Bind<Vec::CopyIn<T>, Placeholder::In3<T>>;
     using OpCopyInWeight = Bind<Vec::CopyIn<T>, Placeholder::In4<T>>;
     using OpCopyInMeanDy = Bind<Vec::CopyIn<T>, Placeholder::In5<T>>;
     using OpCopyInMeanDyXmu = Bind<Vec::CopyIn<T>, Placeholder::In6<T>>;
-
     using OpCopyInGradOutCast = Bind<Vec::Cast<float, U, CAST_NONE>, OpCopyInGradOut>;
     using OpCopyInInputCast = Bind<Vec::Cast<float, U, CAST_NONE>, OpCopyInInput>;
     using OpCopyInMeanCast = Bind<Vec::Cast<float, T, CAST_NONE>, OpCopyInMean>;
@@ -55,8 +55,10 @@ struct SyncBatchNormBackwardElemtDag {
     using OpResultMulGradInput = Bind<Vec::Mul<float>, OpResultSub3, OpResultMulWeight>;
     using OpResultMulGradInputCast = Bind<Vec::Cast<U, float, CAST_RINT>, OpResultMulGradInput>;
     using OpCopyOutGradInput = Bind<Vec::CopyOut<U>, Placeholder::Out0<U>, OpResultMulGradInputCast>;
+    
     using Outputs = Elems<OpCopyOutGradInput>;
-
+#endif
+    using Outputs = Elems<OpCopyInGradOut>;
     using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
