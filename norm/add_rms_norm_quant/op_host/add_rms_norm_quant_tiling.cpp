@@ -112,8 +112,28 @@ static uint32_t CalcTilingKeyWithOptionalInput(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+static void CalcOptionalUbNum(const uint32_t hasScales2, const uint32_t hasBeta, const uint32_t hasZeroPoints1,
+                                     const uint32_t hasZeroPoints2)
+{
+    // 可选参数占用ubFactor的大小, 有beta和s2时，才是新增场景，否则不做改变
+    if (hasScales2 > INT_ZERO || hasBeta > INT_ZERO) {
+        optionalUbNum_0 = hasBeta * SIZE_HALF + hasZeroPoints1 * SIZE_FLOAT + SIZE_FLOAT;
+        optionalUbNum_1 = SIZE_FLOAT;
+        if (hasScales2 > INT_ZERO) {
+            optionalUbNum_0 += SIZE_FLOAT + SIZE_HALF;
+            optionalUbNum_1 += SIZE_FLOAT;
+            if (hasZeroPoints2 > INT_ZERO) {
+                optionalUbNum_0 += SIZE_FLOAT;
+                optionalUbNum_1 += SIZE_FLOAT;
+            }
+        }
+    }
+
+}
+
 ge::graphStatus GetOpDescInfo(gert::TilingContext* context, uint32_t& numCol, uint32_t& numRow)
 {
+
     const gert::StorageShape* scales2Shape = context->GetOptionalInputShape(INPUT_IDX_SCALES2);
     const gert::StorageShape* zeroPoints1Shape = context->GetOptionalInputShape(INPUT_IDX_ZERO_POINTS1);
     const gert::StorageShape* betaShape = context->GetOptionalInputShape(INPUT_IDX_BETA);
@@ -154,20 +174,7 @@ ge::graphStatus GetOpDescInfo(gert::TilingContext* context, uint32_t& numCol, ui
     numCol = static_cast<uint32_t>(numColTmp);
     numRow = static_cast<uint32_t>(numRowTmp);
     float avgFactor = (numCol == INT_ZERO) ? 0.0f : 1.0f / static_cast<float>(numCol);
-    // 可选参数占用ubFactor的大小, 有beta和s2时，才是新增场景，否则不做改变
-    if (hasScales2 > INT_ZERO || hasBeta > INT_ZERO) {
-        optionalUbNum_0 = hasBeta * SIZE_HALF + hasZeroPoints1 * SIZE_FLOAT + SIZE_FLOAT;
-        optionalUbNum_1 = SIZE_FLOAT;
-        if (hasScales2 > INT_ZERO) {
-            optionalUbNum_0 += SIZE_FLOAT + SIZE_HALF;
-            optionalUbNum_1 += SIZE_FLOAT;
-            if (hasZeroPoints2 > INT_ZERO) {
-                optionalUbNum_0 += SIZE_FLOAT;
-                optionalUbNum_1 += SIZE_FLOAT;
-            }
-        }
-    }
-
+    CalcOptionalUbNum(hasScales2, hasBeta, hasZeroPoints1, hasZeroPoints2);
     addRMSNormQuantTilingData.set_divMode(divMode ? INT_ONE : INT_ZERO);
     addRMSNormQuantTilingData.set_epsilon(epsilon);
     addRMSNormQuantTilingData.set_avgFactor(avgFactor);
@@ -191,9 +198,7 @@ static void GetSocVersionAndUbSize(gert::TilingContext* context, const AddRmsNor
         socVersion = ptrCompileInfo->curSocVersion;
     }
 
-}
-
-static void CalcModeAndUbFactor(gert::TilingContext* context, const AddRmsNormQuantCompileInfo* ptrCompileInfo,
+}static void CalcModeAndUbFactor(gert::TilingContext* context, const AddRmsNormQuantCompileInfo* ptrCompileInfo,
                                 uint32_t blockFactor, uint32_t numCol)
 {
 
