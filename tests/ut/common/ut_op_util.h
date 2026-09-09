@@ -31,13 +31,15 @@ using namespace ge;
     paras.set_input_##key(data##key);                                                             \
     paras.UpdateInputDesc(#key, tensor_desc_##key)
 
-#define TENSOR_INPUT_WITH_SHAPE_AND_CONST_VALUE(paras, key, shape, dtype, foramt, const_value) \
-    auto tensor_desc_##key = create_desc_shape_range(shape, dtype, foramt, shape, foramt, {}); \
-    Tensor tensor_const_##key(tensor_desc_##key);                                              \
-    tensor_desc_##key.SetName(#key);                                                           \
-    SetValueToConstTensor(tensor_const_##key, const_value);                                    \
-    auto const##key = op::Constant(#key).set_attr_value(tensor_const_##key);                   \
-    paras.set_input_##key(const##key);                                                         \
+#define TENSOR_INPUT_WITH_SHAPE_AND_CONST_VALUE(paras, key, shape, dtype, foramt, const_value)         \
+    auto tensor_desc_##key = create_desc_shape_range(shape, dtype, foramt, shape, foramt, {});         \
+    tensor_desc_##key.SetName(#key);                                                                   \
+    tensor_desc_##key.SetPlacement(ge::kPlacementHost);                                                \
+    tensor_desc_##key.SetRealDimCnt(shape.size());                                                     \
+    Tensor tensor_const_##key(tensor_desc_##key, reinterpret_cast<const uint8_t*>(const_value.data()), \
+                              const_value.size() * sizeof(const_value[0]));                            \
+    auto const##key = op::Const(#key).set_attr_value(tensor_const_##key);                              \
+    paras.set_input_##key(const##key);                                                                 \
     paras.UpdateInputDesc(#key, tensor_desc_##key)
 
 #define TENSOR_OUTPUT_WITH_SHAPE(paras, key, shape, dtype, foramt, range)                             \
