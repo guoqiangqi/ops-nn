@@ -279,8 +279,14 @@ ge::graphStatus Conv3DBackpropFilterV2WinogradTiling::GetWorkspaceSize()
     uint32_t c1c0Fmap = Ops::Base::CeilAlign(static_cast<uint32_t>(runInfo_.ci * runInfo_.a_dtype_bytes), c0Byte);
     uint32_t c1c0Dy = Ops::Base::CeilAlign(static_cast<uint32_t>(runInfo_.co * runInfo_.b_dtype_bytes), c0Byte);
 
-    // 全局驻留的空间
-    size_t userWorkSpaceSize = static_cast<size_t>(runInfo_.batch) * std::max(c1c0Fmap, c1c0Dy) * k0 * k1;
+    // 全局驻留的空间: dout折叠进k轴后staging需容纳整个dChunk的所有D切片
+    // 驻留侧为ci/co中较小的一侧, 与GetTilingKey的residentFlag选择一致;
+    // dChunk的L2预算策略与kernel侧ComputeDFoldChunkSize保持一致, 修改需两侧同步
+    constexpr uint64_t STAGING_L2_BUDGET_BYTES = 28ULL * 1024 * 1024;
+    uint64_t stagingPerDBytes = static_cast<uint64_t>(runInfo_.batch) * std::min(c1c0Fmap, c1c0Dy) * k0 * k1;
+    uint64_t dFoldChunk = stagingPerDBytes == 0 ? 1 : STAGING_L2_BUDGET_BYTES / stagingPerDBytes;
+    dFoldChunk = std::max<uint64_t>(1, std::min<uint64_t>(dFoldChunk, runInfo_.dout));
+    size_t userWorkSpaceSize = static_cast<size_t>(stagingPerDBytes * dFoldChunk);
 
     // nc1hwc0转换的空间，3D场景需乘以di/dout
     userWorkSpaceSize += static_cast<size_t>(runInfo_.batch) * c1c0Fmap * runInfo_.di * runInfo_.hi * runInfo_.wi;

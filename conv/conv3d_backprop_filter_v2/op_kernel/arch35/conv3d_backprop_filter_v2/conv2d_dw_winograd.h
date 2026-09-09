@@ -101,8 +101,12 @@ public:
         NK1C1K0C0::Shape<SrcT> nk1c1k0c0Shape = NK1C1K0C0::Shape<SrcT>::template Create<TilingT>(
             BlockConfig::ResidentTarget<TilingT>() == BlockConfig::InputTensor::FMAP ? cin_ : cout_, tileH, tileW);
 
-        __gm__ float* tailGm = reinterpret_cast<__gm__ float*>(nk1c1k0c0 + static_cast<uint64_t>(batch_) *
-                                                                               nk1c1k0c0Shape.c1 * nk1c1k0c0Shape.c0 *
+        // dout折叠进k轴后, 驻留staging需同时容纳整个dChunk的所有D切片, 按L2预算约束chunk内d数量
+        uint32_t dFoldChunk = ComputeDFoldChunkSize(nk1c1k0c0Shape);
+
+        __gm__ float* tailGm = reinterpret_cast<__gm__ float*>(nk1c1k0c0 + static_cast<uint64_t>(dFoldChunk) *
+                                                                               batch_ * nk1c1k0c0Shape.c1 *
+                                                                               nk1c1k0c0Shape.c0 *
                                                                                nk1c1k0c0Shape.k0 * nk1c1k0c0Shape.k1);
 
         WinoFmapFwdTransformer<SrcT, TilingT> fmapFwd(transX, fmapH_, fmapW_, cin_, padH_, padW_);
@@ -113,24 +117,51 @@ public:
 
         winograd.Init();
         for (uint32_t kdIdx = 0; kdIdx < kd_; kdIdx++) {
-            bool firstValidDout = true;
-            for (uint32_t d = 0; d < dout_; d++) {
-                int32_t dinIdx = static_cast<int32_t>(d + kdIdx) - static_cast<int32_t>(padF_);
-                if (dinIdx < 0 || dinIdx >= static_cast<int32_t>(di_)) {
-                    continue;
-                }
-                fmapFwd.UpdateGm(transX + static_cast<uint32_t>(dinIdx) * transXSliceSize);
-                dyFwd.UpdateGm(transDy + d * transDySliceSize);
-                winograd.SetKdInfo(kdIdx, kd_);
-                winograd.SetAccumulate(!firstValidDout);
+            // kdIdx切片的合法dout区间, 区间为空时该切片无任何计算写入, y保持预清零结果(见arch35入口)
+            int32_t dBegin = Std::max(0, static_cast<int32_t>(padF_) - static_cast<int32_t>(kdIdx));
+            int32_t dEnd = Std::min(static_cast<int32_t>(dout_) - 1,
+                                    static_cast<int32_t>(di_) - 1 + static_cast<int32_t>(padF_) -
+                                        static_cast<int32_t>(kdIdx));
+            if (dBegin > dEnd) {
+                continue;
+            }
+
+            WinoDChunkInfo<SrcT> dChunk;
+            dChunk.fmapBase = transX;
+            dChunk.dyBase = transDy;
+            dChunk.fmapSliceElems = transXSliceSize;
+            dChunk.dySliceElems = transDySliceSize;
+            winograd.SetKdInfo(kdIdx, kd_);
+
+            bool firstChunk = true;
+            for (uint32_t dStart = static_cast<uint32_t>(dBegin); dStart <= static_cast<uint32_t>(dEnd);
+                 dStart += dFoldChunk) {
+                dChunk.dyDBegin = dStart;
+                // dinIdx = d + kdIdx - padF, 区间内恒 >= 0
+                dChunk.fmapDBegin = dStart + kdIdx - padF_;
+                dChunk.dCount = Std::min(dFoldChunk, static_cast<uint32_t>(dEnd) - dStart + 1);
+                winograd.SetAccumulate(!firstChunk);
+                winograd.SetDChunk(dChunk);
                 winograd.IterateAll();
-                firstValidDout = false;
+                firstChunk = false;
             }
         }
         winograd.End();
     }
 
 private:
+    // 单次折叠的d数量上限: 驻留staging按chunk内d数量份数驻留GM, 过大时驻留数据超出L2,
+    // AIC的基本块轮次staging加载会由L2命中退化为GM miss
+    // 注意: 该L2预算策略需与host侧GetWorkspaceSize的staging空间计算保持一致, 修改需两侧同步
+    __aicore__ inline uint32_t ComputeDFoldChunkSize(const NK1C1K0C0::Shape<SrcT>& stagingShape) const
+    {
+        constexpr uint64_t STAGING_L2_BUDGET_BYTES = 28ULL * 1024 * 1024;
+        uint64_t perDBytes = static_cast<uint64_t>(batch_) * stagingShape.c1 * stagingShape.c0 * stagingShape.k0 *
+                             stagingShape.k1 * sizeof(SrcT);
+        uint64_t dChunk = perDBytes == 0 ? 1 : STAGING_L2_BUDGET_BYTES / perDBytes;
+        return static_cast<uint32_t>(Std::max(1ULL, Std::min(dChunk, static_cast<uint64_t>(dout_))));
+    }
+
     __aicore__ inline bool ShouldDisableTransDataL2() const
     {
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
