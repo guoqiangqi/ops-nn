@@ -15,6 +15,7 @@
 #include "gtest/gtest.h"
 
 #include "opdev/op_log.h"
+#include "opdev/platform.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
@@ -1259,4 +1260,62 @@ TEST_F(l2_avgpool2d_test, test_avgpool2d_illegal_pad_value2)
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// 950环境：HIFLOAT8不在AvgPool2d的dtype支持列表内（AvgPool2d非cube算子，不支持HIFLOAT8）
+TEST_F(l2_avgpool2d_test, ascend950_dtype_hifloat8_not_support)
+{
+    op::SocVersionManager socVersionManager(op::SocVersion::ASCEND950); // RAII切换950环境,析构自动恢复
+    int64_t divisor_override = 0;
+    bool count_include_pad = true;
+    bool ceil_mode = false;
+
+    vector<int64_t> self_dims = {1, 1, 16, 16};
+    vector<int64_t> kernel_dims = {4, 4};
+    vector<int64_t> stride_dims = {2, 2};
+    vector<int64_t> padding_dims = {1, 1};
+    vector<int64_t> out_dims = {1, 1, 8, 8};
+
+    auto self_desc = TensorDesc(self_dims, ACL_HIFLOAT8, ACL_FORMAT_NCHW);
+    auto kernel_desc = IntArrayDesc(kernel_dims);
+    auto stride_desc = IntArrayDesc(stride_dims);
+    auto padding_desc = IntArrayDesc(padding_dims);
+    auto out_desc = TensorDesc(out_dims, ACL_HIFLOAT8, ACL_FORMAT_NCHW);
+
+    auto ut = OP_API_UT(aclnnAvgPool2d,
+                        INPUT(self_desc, kernel_desc, stride_desc, padding_desc, ceil_mode, count_include_pad,
+                              divisor_override, cubeMathType),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// 950环境：BF16在AvgPool2d的dtype支持列表内（保护950的BF16能力不被误伤）
+TEST_F(l2_avgpool2d_test, ascend950_dtype_bf16_support)
+{
+    op::SocVersionManager socVersionManager(op::SocVersion::ASCEND950); // RAII切换950环境,析构自动恢复
+    int64_t divisor_override = 0;
+    bool count_include_pad = true;
+    bool ceil_mode = false;
+
+    vector<int64_t> self_dims = {1, 1, 16, 16};
+    vector<int64_t> kernel_dims = {4, 4};
+    vector<int64_t> stride_dims = {2, 2};
+    vector<int64_t> padding_dims = {1, 1};
+    vector<int64_t> out_dims = {1, 1, 8, 8};
+
+    auto self_desc = TensorDesc(self_dims, ACL_BF16, ACL_FORMAT_NCHW).ValueRange(-1.0, 1.0);
+    auto kernel_desc = IntArrayDesc(kernel_dims);
+    auto stride_desc = IntArrayDesc(stride_dims);
+    auto padding_desc = IntArrayDesc(padding_dims);
+    auto out_desc = TensorDesc(out_dims, ACL_BF16, ACL_FORMAT_NCHW);
+
+    auto ut = OP_API_UT(aclnnAvgPool2d,
+                        INPUT(self_desc, kernel_desc, stride_desc, padding_desc, ceil_mode, count_include_pad,
+                              divisor_override, cubeMathType),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_NE(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
