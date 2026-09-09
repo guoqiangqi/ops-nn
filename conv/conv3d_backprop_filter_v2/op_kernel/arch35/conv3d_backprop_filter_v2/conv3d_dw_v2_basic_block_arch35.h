@@ -272,6 +272,7 @@ protected:
 
         uint64_t hoStartIdx = this->kCoreIndx_ * this->tiling_->singleCoreHo;
 
+        uint8_t enAtomic = 0;
         for (uint64_t batchdout = 0; batchdout < batchdoutCurrentCore; batchdout += reduceSegmentsND) {
             uint64_t curbatchDoutIdx = batchDoutIdx + batchdout;
             uint64_t batchIdx = curbatchDoutIdx / this->tiling_->dout;
@@ -302,7 +303,8 @@ protected:
                 if (isComputeInner) {
                     this->dw_.Compute(out2L1Params);
                     // 1: enable atomic add; true: enable sequential write
-                    this->dw_.GetTensorC(this->workspaceGm_[this->offsetCubeWorkSpaceC_], 1, true);
+                    this->dw_.GetTensorC(this->workspaceGm_[this->offsetCubeWorkSpaceC_], enAtomic, true);
+                    enAtomic = 1;
                 }
                 // K方向循环时，L1不驻留，每次都要重新搬入，M,N位置均不变，直接开始计算
                 out2L1Params = out2L1ParamsFollow;
@@ -347,6 +349,7 @@ protected:
         uint64_t reduceSegmentsND = 0;
         CalcReduceSegments(totalBatchdout, this->tiling_->ho, this->tiling_->wo, reduceSegmentsH, reduceSegmentsND);
 
+        uint8_t enAtomic = 0;
         for (uint64_t batchDoutIdx = 0; batchDoutIdx < totalBatchdout; batchDoutIdx += reduceSegmentsND) {
             uint64_t batchIdx = batchDoutIdx / this->tiling_->dout;
             uint64_t doutIdx = batchDoutIdx - batchIdx * this->tiling_->dout;
@@ -385,7 +388,8 @@ protected:
                 this->dw_.SetSingleShape(mCoreUse, nCoreUse, singleShapeK, ciCoreUse, batchCoreUse);
                 this->dw_.SetStartIdx(batchDoutIdx, hoIdx, dkIdx);
                 this->dw_.SetFmap(this->xGm_[this->offsetB_]);
-                this->dw_.IterateAll(this->yGm_[this->offsetC_], 1);
+                this->dw_.IterateAll(this->yGm_[this->offsetC_], enAtomic);
+                enAtomic = 1;
             }
         }
     }
