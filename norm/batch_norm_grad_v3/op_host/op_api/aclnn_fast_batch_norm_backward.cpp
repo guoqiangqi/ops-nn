@@ -34,6 +34,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "norm/common/op_api/batch_norm_backward.h"
 #include "aclnn_fast_batch_norm_backward.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -108,8 +109,9 @@ static bool CheckMaskNotNull(const aclTensor* fastGradInput, const aclTensor* fa
 
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B ||
-        GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
+    if ((GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
+         GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) ||
+        Ops::NN::AclnnUtil::IsRegbase()) {
         return ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST;
     } else {
         return ASCEND910_DTYPE_DTYPE_SUPPORT_LIST;
