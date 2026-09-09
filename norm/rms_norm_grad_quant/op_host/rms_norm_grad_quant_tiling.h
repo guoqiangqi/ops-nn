@@ -165,6 +165,11 @@ protected:
                                           const char* fullName);
     ge::graphStatus CheckInputsShape();
     ge::graphStatus CheckInputsDtype();
+    ge::graphStatus CheckDyAndXShapes(gert::Shape& dyShape);
+    ge::graphStatus CheckRstdGammaAndScalesShapes(gert::Shape& rstdShape, gert::Shape& gammaShape);
+    ge::graphStatus CheckRelationShapes(const gert::Shape& dyShape, const gert::Shape& rstdShape,
+                                        const gert::Shape& gammaShape);
+    ge::graphStatus CheckOutputShapes(const gert::Shape& dyShape, const gert::Shape& gammaShape);
     ge::graphStatus CheckShapesEqual(gert::Shape& shape0, gert::Shape& shape1);
     void CalcRowsAndCols(gert::Shape& xShape, gert::Shape& gammaShape);
     void CalcUsedCoreNumGamma();
