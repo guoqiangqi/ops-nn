@@ -158,8 +158,8 @@ static bool CheckGammaDimByMode(const gert::TilingContext* context, size_t x1Dim
     return true;
 }
 
-static bool CheckOutputDimsByMode(const gert::TilingContext* context, size_t x1DimNum, size_t x2DimNum, size_t yDimNum, size_t rstdDimNum,
-                       size_t xDimNum)
+static bool CheckOutputDimsByMode(const gert::TilingContext* context, size_t x1DimNum, size_t x2DimNum, size_t yDimNum,
+                                  size_t rstdDimNum, size_t xDimNum)
 {
     OP_CHECK_IF(
         x1DimNum != yDimNum,
@@ -198,7 +198,6 @@ static bool CheckOutputDimsByMode(const gert::TilingContext* context, size_t x1D
 
 static bool CheckInputOutputDim(const gert::TilingContext* context)
 {
-
     const gert::StorageShape* x1_shape = context->GetInputShape(RMS_INPUT_X1_INDEX);
     const gert::StorageShape* x2_shape = context->GetInputShape(RMS_INPUT_X2_INDEX);
     const gert::StorageShape* gamma_shape = context->GetInputShape(RMS_INPUT_GAMMA_INDEX);
@@ -220,9 +219,10 @@ static bool CheckInputOutputDim(const gert::TilingContext* context)
         return false;
     }
     return true;
-}static bool CheckX1X2YShapeEqualLoop(const gert::TilingContext* context, const gert::StorageShape* x1_shape,
-                                        const gert::StorageShape* x2_shape, const gert::StorageShape* y_shape,
-                                        const gert::StorageShape* x_shape, size_t x1DimNum)
+}
+static bool CheckX1X2YShapeEqualLoop(const gert::TilingContext* context, const gert::StorageShape* x1_shape,
+                                     const gert::StorageShape* x2_shape, const gert::StorageShape* y_shape,
+                                     const gert::StorageShape* x_shape, size_t x1DimNum)
 {
     for (uint32_t i = 0; i < x1DimNum; i++) {
         OP_CHECK_IF(x1_shape->GetStorageShape().GetDim(i) == 0,
@@ -255,14 +255,14 @@ static bool CheckInputOutputDim(const gert::TilingContext* context)
                                                        "The shapes of x and x1 should be the same"),
                 return false);
         }
-    }    return true;
+    }
+    return true;
 }
 
 static bool CheckRstdGammaShapeByMode(const gert::TilingContext* context, const gert::StorageShape* x1_shape,
-                                        const gert::StorageShape* x2_shape, const gert::StorageShape* gamma_shape,
-                                        const gert::StorageShape* rstd_shape, size_t x1DimNum, size_t gammaDimNum)
+                                      const gert::StorageShape* x2_shape, const gert::StorageShape* gamma_shape,
+                                      const gert::StorageShape* rstd_shape, size_t x1DimNum, size_t gammaDimNum)
 {
-
     // rstd out shape check by mode
     if (norm_key == RMS_NORM_KEY) {
         for (uint32_t i = 0; i < x1DimNum - gammaDimNum; i++) {
@@ -312,7 +312,6 @@ static bool CheckRstdGammaShapeByMode(const gert::TilingContext* context, const 
 
 static bool CheckInputOutputShape(const gert::TilingContext* context)
 {
-
     OP_CHECK_IF(!CheckInputOutputDim(context), OP_LOGE(context, "Input Dim invalid."), return false);
     const gert::StorageShape* x1_shape = context->GetInputShape(RMS_INPUT_X1_INDEX);
     const gert::StorageShape* x2_shape = context->GetInputShape(RMS_INPUT_X2_INDEX);
@@ -331,7 +330,8 @@ static bool CheckInputOutputShape(const gert::TilingContext* context)
         return false;
     }
     return true;
-}static void GetCompileParameters(gert::TilingContext* context, uint32_t& numCore, uint64_t& ubSize)
+}
+static void GetCompileParameters(gert::TilingContext* context, uint32_t& numCore, uint64_t& ubSize)
 {
     auto ptrCompileInfo = reinterpret_cast<const AddRmsNormCompileInfo*>(context->GetCompileInfo());
     if (ptrCompileInfo == nullptr) {
