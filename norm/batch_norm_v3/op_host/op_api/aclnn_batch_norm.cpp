@@ -272,6 +272,23 @@ static bool isEvalAndNotSupportNcdhw(bool training, size_t dimNum)
 }
 }; // namespace
 
+static bool HandleBatchNormEmptyTensor(const aclTensor* input, aclTensor* saveMean,
+                                              aclTensor* saveInvstd, aclOpExecutor* executor)
+{
+    if (input->IsEmpty()) {
+        if (saveMean != nullptr) {
+            auto ret = op::ProcessEmptyTensorWithValue(saveMean, 0, executor);
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        }
+        if (saveInvstd != nullptr) {
+            auto ret = op::ProcessEmptyTensorWithValue(saveInvstd, std::numeric_limits<float>::quiet_NaN(),
+                                                       executor);
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        }
+    }
+    return true;
+}
+
 aclnnStatus aclnnBatchNormGetWorkspaceSize(const aclTensor* input, const aclTensor* weight, const aclTensor* bias,
                                            aclTensor* runningMean, aclTensor* runningVar, bool training,
                                            double momentum, double eps, aclTensor* output, aclTensor* saveMean,
@@ -285,16 +302,7 @@ aclnnStatus aclnnBatchNormGetWorkspaceSize(const aclTensor* input, const aclTens
 
     CHECK_RET(CheckNotNull(input, output, saveMean, saveInvstd, training), ACLNN_ERR_PARAM_NULLPTR);
 
-    if (input->IsEmpty()) {
-        if (saveMean != nullptr) {
-            auto ret = op::ProcessEmptyTensorWithValue(saveMean, 0, uniqueExecutor.get());
-            CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        }
-        if (saveInvstd != nullptr) {
-            auto ret = op::ProcessEmptyTensorWithValue(saveInvstd, std::numeric_limits<float>::quiet_NaN(),
-                                                       uniqueExecutor.get());
-            CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        }
+    if (HandleBatchNormEmptyTensor(input, saveMean, saveInvstd, uniqueExecutor.get())) {
         *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
