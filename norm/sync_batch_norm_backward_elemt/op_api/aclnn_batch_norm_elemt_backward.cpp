@@ -25,6 +25,7 @@
 #include "opdev/op_log.h"
 #include "opdev/tensor_view_utils.h"
 #include "norm/norm_common/op_host/op_api/norm_tensor_util.h"
+#include "activation/mish/op_api/mish.h"
 #include "batch_norm_elemt_backward.h"
 #include "aclnn_batch_norm_elemt_backward.h"
 
@@ -243,44 +244,6 @@ static op::DataType GetDivPromoteType(const aclTensor* self, const aclTensor* ot
                promoteType;
 }
 
-static aclnnStatus MeanByCounter(const aclTensor* sumDy, const aclTensor* sumDyXmu, const aclTensor* counter,
-                                 const aclTensor** meanDy, const aclTensor** meanDyXmu, aclOpExecutor* executor)
-{
-    // 调用l0算子ReduceSumOp进行求和
-    op::Shape shape = counter->GetViewShape();
-    size_t dimDum = shape.GetDimNum();
-    int64_t appendDim[dimDum];
-    for (uint64_t i = 0; i < dimDum; i++) {
-        appendDim[i] = i;
-    }
-    auto dim = executor->AllocIntArray(appendDim, dimDum);
-    auto counterCasted = l0op::Cast(counter, op::DataType::DT_FLOAT, executor);
-    auto reduceSumOut = l0op::ReduceSumOp(counterCasted, dim, false, executor);
-    CHECK_RET(reduceSumOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto promoteType = GetDivPromoteType(sumDy, reduceSumOut);
-
-    auto sumDyCasted = l0op::Cast(sumDy, promoteType, executor);
-    CHECK_RET(sumDyCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto sumDyXmuCasted = l0op::Cast(sumDyXmu, promoteType, executor);
-    CHECK_RET(sumDyXmuCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto reduceSumOutCasted = l0op::Cast(reduceSumOut, promoteType, executor);
-    CHECK_RET(reduceSumOutCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    // 调用l0算子RealDiv进行求均值
-    auto meanDyResult = l0op::RealDiv(sumDyCasted, reduceSumOutCasted, executor);
-    CHECK_RET(meanDyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    *meanDy = meanDyResult;
-
-    // 调用l0算子RealDiv进行求均值
-    auto meanDyXmuResult = l0op::RealDiv(sumDyXmuCasted, reduceSumOutCasted, executor);
-    CHECK_RET(meanDyXmuResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    *meanDyXmu = meanDyXmuResult;
-
-    return ACLNN_SUCCESS;
-}
 }; // namespace
 
 aclnnStatus aclnnBatchNormElemtBackwardGetWorkspaceSize(const aclTensor* gradOut, const aclTensor* input,
@@ -368,11 +331,36 @@ aclnnStatus aclnnBatchNormElemtBackwardGetWorkspaceSize(const aclTensor* gradOut
     CHECK_RET(sumDyXmuCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 对sumDy和sumDyXmu求均值
-    const aclTensor* meanDy;
-    const aclTensor* meanDyXmu;
-    auto meanResult = MeanByCounter(sumDyCast, sumDyXmuCast, counterContiguous, &meanDy, &meanDyXmu,
-                                    uniqueExecutor.get());
-    CHECK_RET(meanResult == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    // 调用l0算子ReduceSumOp进行求和
+    op::Shape shape = counterContiguous->GetViewShape();
+    size_t dimDum = shape.GetDimNum();
+    int64_t appendDim[dimDum];
+    for (uint64_t i = 0; i < dimDum; i++) {
+        appendDim[i] = i;
+    }
+    auto dim = uniqueExecutor->AllocIntArray(appendDim, dimDum);
+    auto counterCasted = l0op::Cast(counterContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
+    auto reduceSumOut = l0op::ReduceSumOp(counterCasted, dim, false, uniqueExecutor.get());
+    CHECK_RET(reduceSumOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto divPromoteType = GetDivPromoteType(sumDyCast, reduceSumOut);
+
+    auto sumDyCasted = l0op::Cast(sumDyCast, divPromoteType, uniqueExecutor.get());
+    CHECK_RET(sumDyCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto sumDyXmuCasted = l0op::Cast(sumDyXmuCast, divPromoteType, uniqueExecutor.get());
+    CHECK_RET(sumDyXmuCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto reduceSumOutCasted = l0op::Cast(reduceSumOut, divPromoteType, uniqueExecutor.get());
+    CHECK_RET(reduceSumOutCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 调用l0算子RealDiv进行求均值
+    const aclTensor* meanDy = l0op::RealDiv(sumDyCasted, reduceSumOutCasted, uniqueExecutor.get());
+    CHECK_RET(meanDy != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 调用l0算子RealDiv进行求均值
+    const aclTensor* meanDyXmu = l0op::RealDiv(sumDyXmuCasted, reduceSumOutCasted, uniqueExecutor.get());
+    CHECK_RET(meanDyXmu != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 对参数执行升维和广播
     auto meanReshape = Reshape(inputCast, meanCast, dimC, dimNum, uniqueExecutor.get());
@@ -395,18 +383,15 @@ aclnnStatus aclnnBatchNormElemtBackwardGetWorkspaceSize(const aclTensor* gradOut
 
     auto meanDyXmuCast = l0op::Cast(meanDyXmuReshape, promoteType, uniqueExecutor.get());
     CHECK_RET(meanDyXmuCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto output = l0op::SyncBatchNormBackwardElemt(gradOutCast, inputCast, meanReshape, invstdReshape, weightReshape,
-                                                   meanDyCast, meanDyXmuCast, uniqueExecutor.get());
-
+    //auto output = l0op::SyncBatchNormBackwardElemt(gradOutCast, inputCast, meanReshape, invstdReshape, weightReshape,
+    //                                               meanDyCast, meanDyXmuCast, uniqueExecutor.get());
+auto output = l0op::Mish(gradOutCast, uniqueExecutor.get());
     CHECK_RET(output != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
     auto outputCast = l0op::Cast(output, gradInput->GetDataType(), uniqueExecutor.get());
     CHECK_RET(outputCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto viewCopyResult = l0op::ViewCopy(outputCast, gradInput, uniqueExecutor.get());
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
     // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
