@@ -21,7 +21,6 @@ bool Conv2dBaseTiling::CheckSupportCacheTiling()
     if (paramInfo_.nodeType == "QuantConv2D") {
         return false;
     }
-
     return true;
 }
 

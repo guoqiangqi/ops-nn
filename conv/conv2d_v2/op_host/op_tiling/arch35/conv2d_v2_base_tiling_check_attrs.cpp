@@ -28,6 +28,7 @@ ge::graphStatus Conv2dBaseTiling::CheckStrideLegal()
                                      std::to_string(CONV2D_DIM_SIZE_LIMIT).c_str());
         return ge::GRAPH_FAILED;
     }
+
     oriShapeAttrInfo_.oriStrideN = stridePtr->GetData()[conv2dOriginFormatAixsPosInfo_.nIndex];
     oriShapeAttrInfo_.oriStrideC = stridePtr->GetData()[conv2dOriginFormatAixsPosInfo_.cIndex];
     oriShapeAttrInfo_.oriStrideH = stridePtr->GetData()[conv2dOriginFormatAixsPosInfo_.hIndex];
