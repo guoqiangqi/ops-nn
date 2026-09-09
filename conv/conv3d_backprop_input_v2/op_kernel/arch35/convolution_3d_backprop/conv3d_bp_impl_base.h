@@ -166,9 +166,6 @@ public:
         DEFINE_STUCT_FIELD(LoadData3DParamsV2SrcT, load3d_);
         using srcLocalTensorA = LocalTensor<typename Intf::SrcAT>;
         using srcLocalTensorB = LocalTensor<typename Intf::SrcBT>;
-        // 全载场景 cache 生命周期跨 ComputeForKIter 调用（B1/A1 加载一次多 dk 切片复用），必须放 ctx
-        DEFINE_STUCT_FIELD(srcLocalTensorA, cacheA1Buf_);
-        DEFINE_STUCT_FIELD(srcLocalTensorB, cacheB1Buf_);
         using GlobalTnesorA = GlobalTensor<typename Intf::SrcAT>;
         using GlobalTnesorB = GlobalTensor<typename Intf::SrcBT>;
         DEFINE_STUCT_FIELD(GlobalTnesorA, outBackPropGlobal_);
