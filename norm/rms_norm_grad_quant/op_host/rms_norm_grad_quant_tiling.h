@@ -156,13 +156,13 @@ protected:
     ge::DataType gammaDtype_{ge::DataType::DT_FLOAT};
     uint32_t tilingKey_{0};
     RmsNormGradQuantRegbaseTilingData tilingData_;
-    ge::graphStatus CheckShapeBeSameWithOne(gert::Shape& shape);
-    ge::graphStatus CheckShapeAllPositive(gert::Shape& shape);
-    ge::graphStatus CheckShapeDimNum(gert::Shape& shape, int64_t minDimNum, int64_t maxDimNum, const char* name);
-    ge::graphStatus CheckShapePrefixMatch(gert::Shape& prefixShape, gert::Shape& fullShape, const char* prefixName,
-                                          const char* fullName);
-    ge::graphStatus CheckShapeSuffixMatch(gert::Shape& suffixShape, gert::Shape& fullShape, const char* suffixName,
-                                          const char* fullName);
+    ge::graphStatus CheckShapeBeSameWithOne(const gert::Shape& shape);
+    ge::graphStatus CheckShapeAllPositive(const gert::Shape& shape);
+    ge::graphStatus CheckShapeDimNum(const gert::Shape& shape, int64_t minDimNum, int64_t maxDimNum, const char* name);
+    ge::graphStatus CheckShapePrefixMatch(const gert::Shape& prefixShape, const gert::Shape& fullShape,
+                                          const char* prefixName, const char* fullName);
+    ge::graphStatus CheckShapeSuffixMatch(const gert::Shape& suffixShape, const gert::Shape& fullShape,
+                                          const char* suffixName, const char* fullName);
     ge::graphStatus CheckInputsShape();
     ge::graphStatus CheckInputsDtype();
     ge::graphStatus CheckDyAndXShapes(gert::Shape& dyShape);
@@ -170,11 +170,11 @@ protected:
     ge::graphStatus CheckRelationShapes(const gert::Shape& dyShape, const gert::Shape& rstdShape,
                                         const gert::Shape& gammaShape);
     ge::graphStatus CheckOutputShapes(const gert::Shape& dyShape, const gert::Shape& gammaShape);
-    ge::graphStatus CheckShapesEqual(gert::Shape& shape0, gert::Shape& shape1);
+    ge::graphStatus CheckShapesEqual(const gert::Shape& shape0, const gert::Shape& shape1);
     ge::graphStatus CheckDyAndXDtype();
     ge::graphStatus CheckRstdGammaAndScaleXDtype();
     ge::graphStatus CheckOffsetAndOutputDtype();
-    void CalcRowsAndCols(gert::Shape& xShape, gert::Shape& gammaShape);
+    void CalcRowsAndCols(const gert::Shape& xShape, const gert::Shape& gammaShape);
     void CalcUsedCoreNumGamma();
     ge::graphStatus CalcUbBufferSizeDgamma();
     ge::graphStatus CalcTilingDataDgamma();
