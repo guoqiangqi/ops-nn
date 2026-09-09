@@ -17,7 +17,7 @@ __golden__ = {"kernel": {"inplace_add_rms_norm": "inplace_add_rms_norm_golden"}}
 
 
 def inplace_add_rms_norm_golden(x1, x2, gamma, epsilon=1e-6, **kwargs):
-    """Generate x1/rstd/x2 outputs for the Ascend 950 kernel ST."""
+    """Generate y/rstd/x outputs for the Ascend 950 kernel ST."""
     import torch
 
     del kwargs

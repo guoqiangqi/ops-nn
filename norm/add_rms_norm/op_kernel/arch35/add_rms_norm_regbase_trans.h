@@ -28,7 +28,10 @@ constexpr int32_t TRANS_B16_PER_B32 = sizeof(float) / sizeof(uint16_t);
 constexpr int32_t TRANS_ADDR_LIST_SIZE = NCHW_CONV_ADDR_LIST_SIZE;
 constexpr int32_t TRANS_FP32_ADDR_GROUP_SIZE = TRANS_ADDR_LIST_SIZE / TRANS_B16_PER_B32;
 
-// 小 R 场景将 [A,R] 转为 [R,A]，使向量 lane 并行处理多行，再转回原布局输出。
+/**
+ * 小 R 转置模板：将 [A,R] 搬成 UB [R,A] 后沿 A 向量化，计算完成再转回；
+ * 每核可循环多个 A tile，性能准入由 Host 决定。
+ */
 template <typename T>
 class KernelAddRmsNormRegBaseTrans {
     static constexpr int32_t BUFFER_NUM = 2;
@@ -42,14 +45,12 @@ public:
                                 const AddRMSNormRegbaseTransTilingData* tiling)
     {
         ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
+        // key=4000 保留原有 TilingData 布局，避免 Host/Kernel 混合版本解码错位。
         numRow = tiling->numRow;
         numCol = tiling->numCol;
         rAligned = tiling->rAligned;
         rTileBase = tiling->rTileBase;
         tileALen = tiling->tileALen;
-        tileATail = tiling->tileATail;
-        totalTiles = tiling->totalTiles;
-        tilesPerCore = tiling->tilesPerCore;
         epsilon = tiling->epsilon;
         avgFactor = tiling->avgFactor;
 
@@ -60,17 +61,16 @@ public:
         rstdGm.SetGlobalBuffer((__gm__ float*)rstd);
         xOutGm.SetGlobalBuffer((__gm__ T*)x);
 
-        // 输出转置时需同时持有 [R,A] 源和 [A,R] 目标，因此输出 queue 深度为 2。
+        // 二维 buffer 按最大 A tile 分配，输入与转置输出各使用两个物理槽位。
         uint64_t xShapeLen = tileALen * rAligned;
         pPipe->InitBuffer(x1Queue_, BUFFER_NUM, xShapeLen * sizeof(T));
         pPipe->InitBuffer(x2Queue_, BUFFER_NUM, xShapeLen * sizeof(T));
         pPipe->InitBuffer(yQueue_, BUFFER_NUM, xShapeLen * sizeof(T));
         pPipe->InitBuffer(xOutQueue_, BUFFER_NUM, xShapeLen * sizeof(T));
+        // gamma 每核只搬入并转 FP32 一次。
         pPipe->InitBuffer(gammaQueue_, 1, rAligned * sizeof(T));
-        pPipe->InitBuffer(xAddBuf_, xShapeLen * sizeof(float));
         pPipe->InitBuffer(tmpBuf_, rAligned * sizeof(float));
-        pPipe->InitBuffer(sumBuf_, tileALen * sizeof(float));
-        // rstd 跨 tile 复用时存在 V→MTE3 跨管线依赖，用双缓冲输出 queue 管理生命周期。
+        // rstdQueue_ 管理跨 tile 的 V→MTE3 生命周期。
         pPipe->InitBuffer(rstdQueue_, BUFFER_NUM, tileALen * sizeof(float));
     }
 
@@ -78,14 +78,14 @@ public:
     {
         int64_t blockIdx = GetBlockIdx();
         int64_t usedCoreNum = GetBlockNum();
-        // 按行均衡分核，避免大 A 时最后一核只处理少量尾行。
+        // 商余法把连续 A 行均衡分核。
         int64_t baseRowsPerCore = static_cast<int64_t>(numRow) / usedCoreNum;
         int64_t extraRowCoreNum = static_cast<int64_t>(numRow) % usedCoreNum;
         int64_t beginRow = blockIdx * baseRowsPerCore + (blockIdx < extraRowCoreNum ? blockIdx : extraRowCoreNum);
         int64_t coreRowNum = baseRowsPerCore + (blockIdx < extraRowCoreNum ? 1 : 0);
         int64_t endRow = beginRow + coreRowNum;
 
-        // gamma 对所有 A tile 相同，只搬入并转为 FP32 一次。
+        // gamma 在本核所有 A tile 间复用。
         CopyInGamma();
         LocalTensor<T> gammaLocal = gammaQueue_.DeQue<T>();
 
@@ -101,10 +101,13 @@ public:
             StoreAlign<float, StoreDist::DIST_NORM_B32>(gammaFp32InUb, gammaReg, gammaMask);
         }
 
+        // 首 tile 预取，后续迭代复用双缓冲队列。
         uint32_t curTileALen = static_cast<uint32_t>(
             coreRowNum < static_cast<int64_t>(tileALen) ? coreRowNum : static_cast<int64_t>(tileALen));
         int64_t curRow = beginRow;
         int64_t xOffset = curRow * numCol;
+        // NDDMA 首次访问 GM 前每核刷新一次 DataCache，后续 tile 无需重复刷新。
+        NdDmaDci();
         CopyInX(xOffset, curTileALen);
 
         while (curRow < endRow) {
@@ -128,6 +131,7 @@ public:
 private:
     __aicore__ inline void CopyInGamma()
     {
+        // DataCopyPad 仅搬真实 R，UB 对齐区不参与计算。
         LocalTensor<T> gammaLocal = gammaQueue_.AllocTensor<T>();
         DataCopyExtParams params;
         params.blockCount = 1;
@@ -140,7 +144,7 @@ private:
 
     __aicore__ inline void CopyInX(int64_t xGmOffset, uint32_t curTileALen)
     {
-        // NdDma 将 GM [A,R] 转为 UB [R,A]，让向量 lane 并行处理 A 行。
+        // NdDma 将 GM [A,R] 搬为 UB [R,tileALen]。
         static constexpr NdDmaConfig config = {false};
         NdDmaLoopInfo<TRANS_INPUT_NUM> copyLoopInfo;
         copyLoopInfo.loopSrcStride[0] = 1;
@@ -162,24 +166,26 @@ private:
 
     __aicore__ inline void Compute(uint32_t curTileALen, bool hasNextTile, int64_t nextXOffset, uint32_t nextTileALen)
     {
+        // 两遍读取 UB 输入：第一遍累加平方和，第二遍重算 FP32 加法并直接生成 x/y。
+        // sum/rstd 始终留在寄存器，避免通过 FP32 中间 buffer 往返 UB。
         LocalTensor<T> x1Local = x1Queue_.DeQue<T>();
         LocalTensor<T> x2Local = x2Queue_.DeQue<T>();
-        LocalTensor<float> xAdd = xAddBuf_.Get<float>();
-        LocalTensor<float> sumLocal = sumBuf_.Get<float>();
         LocalTensor<T> yLocal = yQueue_.AllocTensor<T>();
         LocalTensor<T> xOutLocal = xOutQueue_.AllocTensor<T>();
+        LocalTensor<float> rstdLocal = rstdQueue_.AllocTensor<float>();
+        LocalTensor<float> gammaFp32 = tmpBuf_.Get<float>();
 
         __ubuf__ T* x1InUb = (__ubuf__ T*)x1Local.GetPhyAddr();
         __ubuf__ T* x2InUb = (__ubuf__ T*)x2Local.GetPhyAddr();
         __ubuf__ T* xOutInUb = (__ubuf__ T*)xOutLocal.GetPhyAddr();
         __ubuf__ T* yInUb = (__ubuf__ T*)yLocal.GetPhyAddr();
-        __ubuf__ float* xAddTmp = (__ubuf__ float*)xAdd.GetPhyAddr();
-        __ubuf__ float* sumTmp = (__ubuf__ float*)sumLocal.GetPhyAddr();
+        __ubuf__ float* rstdTmp = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+        __ubuf__ float* gammaFp32Tmp = (__ubuf__ float*)gammaFp32.GetPhyAddr();
 
         uint32_t sreg = curTileALen;
         uint16_t aChunks = (sreg + VL_FP32 - 1) / VL_FP32;
         uint16_t numRows = static_cast<uint16_t>(numCol);
-        // UpdateMask 会原地扣减剩余元素，计数必须在循环外持久保存。
+        // UpdateMask 会递减 maskCount，必须跨 A chunk 持久保存。
         uint32_t maskCount = sreg;
 
         __VEC_SCOPE__
@@ -189,106 +195,58 @@ private:
             RegTensor<float> xSumReg;
             RegTensor<float> sqReg;
             RegTensor<float> sumReg;
+            RegTensor<float> gammaReg;
+            RegTensor<float> yReg;
+            RegTensor<float> rstdReg;
+            RegTensor<float> oneReg;
             MaskReg pregLoop;
             for (uint16_t a = 0; a < aChunks; ++a) {
                 uint32_t aOff = a * VL_FP32;
                 pregLoop = UpdateMask<float>(maskCount);
-                // 每个 lane 对应一行 A，内层遍历短 R 轴并累加平方和。
                 Duplicate(sumReg, float(0.0), pregLoop);
                 for (uint16_t r = 0; r < numRows; ++r) {
                     uint32_t rowOff = r * tileALen + aOff;
                     LoadRegForDtype<T>(x1InUb, x1Reg, pregLoop, rowOff);
                     LoadRegForDtype<T>(x2InUb, x2Reg, pregLoop, rowOff);
                     Add(xSumReg, x1Reg, x2Reg, pregLoop);
-                    StoreRegForDtype<T>(xOutInUb, xSumReg, pregLoop, rowOff);
-                    StoreAlign<float, StoreDist::DIST_NORM_B32>(xAddTmp + rowOff, xSumReg, pregLoop);
                     Mul(sqReg, xSumReg, xSumReg, pregLoop);
                     Add(sumReg, sumReg, sqReg, pregLoop);
                 }
-                StoreAlign<float, StoreDist::DIST_NORM_B32>(sumTmp + aOff, sumReg, pregLoop);
-            }
-        }
-
-        x1Queue_.FreeTensor(x1Local);
-        x2Queue_.FreeTensor(x2Local);
-        // 输入 queue 为双缓冲，当前 tile 进入 V 管线后预取下一 tile。
-        if (hasNextTile) {
-            CopyInX(nextXOffset, nextTileALen);
-        }
-
-        LocalTensor<float> rstdLocal = rstdQueue_.AllocTensor<float>();
-        ComputeRstd(sumLocal, rstdLocal, curTileALen);
-
-        LocalTensor<float> gammaFp32 = tmpBuf_.Get<float>();
-
-        __ubuf__ float* rstdTmp = (__ubuf__ float*)rstdLocal.GetPhyAddr();
-        __ubuf__ float* gammaFp32Tmp = (__ubuf__ float*)gammaFp32.GetPhyAddr();
-        // 输出阶段重新建立独立的 mask 计数。
-        uint32_t outputMaskCount = sreg;
-
-        __VEC_SCOPE__
-        {
-            RegTensor<float> xReg;
-            RegTensor<float> gammaReg;
-            RegTensor<float> yReg;
-            RegTensor<float> rstdReg;
-            MaskReg pregLoop;
-            for (uint16_t a = 0; a < aChunks; ++a) {
-                uint32_t aOff = a * VL_FP32;
-                pregLoop = UpdateMask<float>(outputMaskCount);
-                LoadAlign(rstdReg, rstdTmp + aOff);
-                for (uint16_t r = 0; r < numRows; ++r) {
-                    uint32_t rowOff = r * tileALen + aOff;
-                    LoadAlign(xReg, xAddTmp + rowOff);
-                    // gamma[r] 广播到当前 A chunk 的所有有效 lane。
-                    LoadAlign<float, LoadDist::DIST_BRC_B32>(gammaReg, gammaFp32Tmp + r);
-                    Mul(yReg, xReg, gammaReg, pregLoop);
-                    Mul(yReg, yReg, rstdReg, pregLoop);
-                    StoreRegForDtype<T>(yInUb, yReg, pregLoop, rowOff);
-                }
-            }
-        }
-
-        yQueue_.EnQue<T>(yLocal);
-        xOutQueue_.EnQue<T>(xOutLocal);
-        rstdQueue_.EnQue<float>(rstdLocal);
-    }
-
-    __aicore__ inline void ComputeRstd(const LocalTensor<float>& sumLocal, LocalTensor<float>& rstdLocal,
-                                       uint32_t curTileALen)
-    {
-        __ubuf__ float* sumTmp = (__ubuf__ float*)sumLocal.GetPhyAddr();
-        __ubuf__ float* rstdTmp = (__ubuf__ float*)rstdLocal.GetPhyAddr();
-
-        uint32_t sreg = curTileALen;
-        uint16_t loopCount = (sreg + VL_FP32 - 1) / VL_FP32;
-        uint32_t maskCount = sreg;
-
-        __VEC_SCOPE__
-        {
-            RegTensor<float> sumReg;
-            RegTensor<float> oneReg;
-            RegTensor<float> rstdReg;
-            MaskReg pregLoop;
-            for (uint16_t i = 0; i < loopCount; ++i) {
-                uint32_t offset = i * VL_FP32;
-                pregLoop = UpdateMask<float>(maskCount);
-                LoadAlign(sumReg, sumTmp + offset);
                 Muls(sumReg, sumReg, avgFactor, pregLoop);
                 Adds(sumReg, sumReg, epsilon, pregLoop);
                 Sqrt(sumReg, sumReg, pregLoop);
                 Duplicate(oneReg, float(1.0), pregLoop);
                 Div(rstdReg, oneReg, sumReg, pregLoop);
-                StoreAlign<float, StoreDist::DIST_NORM_B32>(rstdTmp + offset, rstdReg, pregLoop);
+                for (uint16_t r = 0; r < numRows; ++r) {
+                    uint32_t rowOff = r * tileALen + aOff;
+                    LoadRegForDtype<T>(x1InUb, x1Reg, pregLoop, rowOff);
+                    LoadRegForDtype<T>(x2InUb, x2Reg, pregLoop, rowOff);
+                    Add(xSumReg, x1Reg, x2Reg, pregLoop);
+                    LoadAlign<float, LoadDist::DIST_BRC_B32>(gammaReg, gammaFp32Tmp + r);
+                    Mul(yReg, xSumReg, gammaReg, pregLoop);
+                    Mul(yReg, yReg, rstdReg, pregLoop);
+                    StoreRegForDtype<T>(xOutInUb, xSumReg, pregLoop, rowOff);
+                    StoreRegForDtype<T>(yInUb, yReg, pregLoop, rowOff);
+                }
+                StoreAlign<float, StoreDist::DIST_NORM_B32>(rstdTmp + aOff, rstdReg, pregLoop);
             }
         }
+
+        x1Queue_.FreeTensor(x1Local);
+        x2Queue_.FreeTensor(x2Local);
+        // 输入槽位释放后预取下一 tile，与当前 tile 的转置和搬出重叠。
+        if (hasNextTile) {
+            CopyInX(nextXOffset, nextTileALen);
+        }
+        yQueue_.EnQue<T>(yLocal);
+        xOutQueue_.EnQue<T>(xOutLocal);
+        rstdQueue_.EnQue<float>(rstdLocal);
     }
 
     __aicore__ inline void CopyOutY(int64_t yGmOffset, uint32_t curTileALen)
     {
         LocalTensor<T> yLocal = yQueue_.DeQue<T>();
-        // yLocal 是 (R,A) 排布，转置为 (A,R) 后搬出
-        // 复用 yQueue_ 做转置输出，EnQue/DeQue 提供 V→MTE3 同步
+        // 将 y 从 [R,A] 转回 [A,R]，只搬真实 A/R。
         LocalTensor<T> yTrans = yQueue_.AllocTensor<T>();
         if constexpr (IsSameType<T, float>::value) {
             CalcTransposeFp32(yLocal, yTrans, curTileALen);
@@ -311,7 +269,7 @@ private:
     __aicore__ inline void CopyOutX(int64_t xGmOffset, uint32_t curTileALen)
     {
         LocalTensor<T> xOutLocal = xOutQueue_.DeQue<T>();
-        // xOutLocal 是 (R,A) 排布，转置为 (A,R) 后搬出
+        // x 与 y 使用相同的恢复转置过程。
         LocalTensor<T> xTrans = xOutQueue_.AllocTensor<T>();
         if constexpr (IsSameType<T, float>::value) {
             CalcTransposeFp32(xOutLocal, xTrans, curTileALen);
@@ -331,7 +289,7 @@ private:
         xOutQueue_.FreeTensor(xTransOut);
     }
 
-    // fp32 转置：TransDataTo5HD 每组处理一个 UB block 的 fp32 元素数。
+    // FP32 每个元素占两个 B16 地址槽。
     __aicore__ inline void CalcTransposeFp32(const LocalTensor<T>& src, LocalTensor<T>& dst, uint32_t curTileALen)
     {
         int rRepeatTimes = ops::CeilDiv(static_cast<int64_t>(rAligned),
@@ -362,6 +320,7 @@ private:
 
     __aicore__ inline void CalcTransposeFp16(const LocalTensor<T>& src, LocalTensor<T>& dst, uint32_t curTileALen)
     {
+        // FP16/BF16 每个元素占一个 B16 地址槽。
         int rRepeatTimes = ops::CeilDiv(static_cast<int64_t>(rAligned), static_cast<int64_t>(rTileBase));
         uint32_t aRepeatTimes = ops::CeilDiv(curTileALen, static_cast<uint32_t>(rTileBase));
         for (int i = 0; i < rRepeatTimes; i++) {
@@ -385,6 +344,7 @@ private:
 
     __aicore__ inline void CopyOutRstd(int64_t rstdOffset, uint32_t curTileALen)
     {
+        // rstd 已按 A 连续，直接搬真实行数。
         LocalTensor<float> rstdLocal = rstdQueue_.DeQue<float>();
         DataCopyExtParams params;
         params.blockCount = 1;
@@ -404,9 +364,7 @@ private:
     TQue<QuePosition::VECOUT, BUFFER_NUM> yQueue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> xOutQueue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> rstdQueue_;
-    TBuf<TPosition::VECCALC> xAddBuf_;
     TBuf<TPosition::VECCALC> tmpBuf_;
-    TBuf<TPosition::VECCALC> sumBuf_;
 
     GlobalTensor<T> xGm1;
     GlobalTensor<T> xGm2;
@@ -420,9 +378,6 @@ private:
     uint64_t rAligned;
     uint64_t rTileBase;
     uint64_t tileALen;
-    uint64_t tileATail;
-    uint64_t totalTiles;
-    uint64_t tilesPerCore;
     float epsilon;
     float avgFactor;
 };

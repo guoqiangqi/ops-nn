@@ -75,15 +75,17 @@ TILING_DATA_FIELD_DEF(uint64_t, numCol);
 TILING_DATA_FIELD_DEF(uint64_t, rBlockFactor);
 TILING_DATA_FIELD_DEF(uint64_t, rBlockNum);
 TILING_DATA_FIELD_DEF(uint64_t, tailR);
-TILING_DATA_FIELD_DEF(uint64_t, ubFactor);
 TILING_DATA_FIELD_DEF(uint64_t, binAddQuotient);
-TILING_DATA_FIELD_DEF(uint64_t, blockTailBinAddQuotient);
-TILING_DATA_FIELD_DEF(uint64_t, tailBinAddQuotient);
 TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(float, avgFactor);
+// 保留上述 key=3000 旧字段的顺序，新字段只能追加，避免改变旧 ABI 偏移。
+TILING_DATA_FIELD_DEF(uint64_t, ubFactor);
+TILING_DATA_FIELD_DEF(uint64_t, blockTailBinAddQuotient);
+TILING_DATA_FIELD_DEF(uint64_t, tailBinAddQuotient);
+TILING_DATA_FIELD_DEF(uint32_t, useDoubleBuffer);
 END_TILING_DATA_DEF;
 
-// key=4000：小 R 场景按 A 轴分块并在 UB 内转置。
+// key=4000：物理转置模板。保持原有字段名和布局，保证 Host/Kernel 的 Tiling ABI 兼容。
 BEGIN_TILING_DATA_DEF(AddRMSNormRegbaseTransTilingData)
 TILING_DATA_FIELD_DEF(uint64_t, numRow);
 TILING_DATA_FIELD_DEF(uint64_t, numCol);

@@ -39,10 +39,24 @@ struct SplitARTilingDataForTest {
     uint64_t rBlockFactor;
     uint64_t rBlockNum;
     uint64_t tailR;
-    uint64_t ubFactor;
     uint64_t binAddQuotient;
+    float epsilon;
+    float avgFactor;
+    uint64_t ubFactor;
     uint64_t blockTailBinAddQuotient;
     uint64_t tailBinAddQuotient;
+    uint32_t useDoubleBuffer;
+};
+
+struct TransTilingDataForTest {
+    uint64_t numRow;
+    uint64_t numCol;
+    uint64_t rAligned;
+    uint64_t rTileBase;
+    uint64_t totalTiles;
+    uint64_t tilesPerCore;
+    uint64_t tileALen;
+    uint64_t tileATail;
     float epsilon;
     float avgFactor;
 };
@@ -52,9 +66,11 @@ struct Arch35TilingResult {
     uint64_t tilingKey = 0;
     uint32_t blockDim = 0;
     SplitARTilingDataForTest splitAR{};
+    TransTilingDataForTest trans{};
 };
 
-Arch35TilingResult RunArch35Tiling(uint64_t numRow, uint64_t numCol, ge::DataType dataType)
+Arch35TilingResult RunArch35Tiling(uint64_t numRow, uint64_t numCol, ge::DataType dataType,
+                                   int32_t deterministicLevel = 0)
 {
     int64_t row = static_cast<int64_t>(numRow);
     int64_t col = static_cast<int64_t>(numCol);
@@ -130,6 +146,7 @@ Arch35TilingResult RunArch35Tiling(uint64_t numRow, uint64_t numCol, ge::DataTyp
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)}})
+                      .DeterministicLevelInfo(deterministicLevel)
                       .TilingData(param.get())
                       .Workspace(workspaceSize)
                       .Build();
@@ -149,6 +166,8 @@ Arch35TilingResult RunArch35Tiling(uint64_t numRow, uint64_t numCol, ge::DataTyp
     if (result.status == ge::GRAPH_SUCCESS && result.tilingKey == 3000) {
         result.splitAR = *reinterpret_cast<const SplitARTilingDataForTest*>(
             tilingContext->GetRawTilingData()->GetData());
+    } else if (result.status == ge::GRAPH_SUCCESS && result.tilingKey == 4000) {
+        result.trans = *reinterpret_cast<const TransTilingDataForTest*>(tilingContext->GetRawTilingData()->GetData());
     }
     return result;
 }
@@ -810,8 +829,8 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_004)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    // fp32 A=4/R=8192 不达 SplitAR 性能准入下界，回退 SplitD。
-    ASSERT_EQ(tiling_key, 2000);
+    // fp32 A=4/R=8192 已越过 RFullLoad 全载断点，且 A 未用满平台核数。
+    ASSERT_EQ(tiling_key, 3000);
     // dlog_setlevel(0, 3, 0);
 }
 
@@ -1491,7 +1510,8 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_transpose_001)
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_001)
 {
-    // 多核切 reduce：numRow=1 < numCore=64，R=18*binaryAddElementMaxLen+1 进入性能边界。
+    // 大 R 非整除回归：SplitAR 已无独立 R 下界。这里取 R=294913 制造非整除尾块，
+    // 校验动态核数、rBlockFactor、tailR 以及普通尾 tile/最后 block 尾 tile 的折叠点。
     gert::StorageShape input_shape_x1 = {{1, 294913}, {1, 294913}};
     gert::StorageShape input_shape_x2 = {{1, 294913}, {1, 294913}};
     gert::StorageShape gamma_shape = {{294913}, {294913}};
@@ -1578,12 +1598,14 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_001)
     const auto* splitARTiling = reinterpret_cast<const SplitARTilingDataForTest*>(
         tiling_context->GetRawTilingData()->GetData());
     ASSERT_NE(splitARTiling, nullptr);
-    EXPECT_EQ(splitARTiling->rBlockFactor, 18448);
-    EXPECT_EQ(splitARTiling->tailR, 18193);
-    EXPECT_EQ(splitARTiling->ubFactor, 8192);
+    EXPECT_EQ(tiling_context->GetBlockDim(), 64);
+    EXPECT_EQ(splitARTiling->rBlockFactor, 4624);
+    EXPECT_EQ(splitARTiling->tailR, 3601);
+    EXPECT_EQ(splitARTiling->ubFactor, 4624);
     EXPECT_EQ(splitARTiling->binAddQuotient, 4096);
-    EXPECT_EQ(splitARTiling->blockTailBinAddQuotient, 2048);
-    EXPECT_EQ(splitARTiling->tailBinAddQuotient, 1024);
+    EXPECT_EQ(splitARTiling->blockTailBinAddQuotient, 4096);
+    EXPECT_EQ(splitARTiling->tailBinAddQuotient, 2048);
+    EXPECT_EQ(splitARTiling->useDoubleBuffer, 0);
 }
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_transpose_batch_invariant)
@@ -1671,13 +1693,14 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_transpose_batch_invariant)
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    // batch一致性时R=16应不走转置(4000)，走R全载(1000)
-    ASSERT_NE(tiling_key, 4000);
+    // batch 一致性时禁用整个 Trans 家族，走 RFullLoad。
+    ASSERT_EQ(tiling_key, 1000);
 }
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_transpose_fp32)
 {
-    // FP32 每行不超过一个 UB block，R=8 走转置模板。
+    // Trans 的 R 性能边界按一行字节数不超过一个 UB block 表达。Ascend 950 block=32B，
+    // FP32 每元素 4B，因此 R=8 是正向边界；该 A 区间选择物理转置 key=4000。
     gert::StorageShape input_shape_x1 = {{64, 8}, {64, 8}};
     gert::StorageShape input_shape_x2 = {{64, 8}, {64, 8}};
     gert::StorageShape gamma_shape = {{8}, {8}};
@@ -1765,13 +1788,13 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_transpose_fp32)
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_batch_invariant)
 {
-    // batch一致性时numRow<numCore不走SplitAR: 期望 key!=3000
-    gert::StorageShape input_shape_x1 = {{1, 8192}, {1, 8192}};
-    gert::StorageShape input_shape_x2 = {{1, 8192}, {1, 8192}};
-    gert::StorageShape gamma_shape = {{8192}, {8192}};
-    gert::StorageShape out_shape_y = {{1, 8192}, {1, 8192}};
+    // R 已超过 RFullLoad 容量，验证 batch 一致性模式仍会禁用 key=3000。
+    gert::StorageShape input_shape_x1 = {{1, 294912}, {1, 294912}};
+    gert::StorageShape input_shape_x2 = {{1, 294912}, {1, 294912}};
+    gert::StorageShape gamma_shape = {{294912}, {294912}};
+    gert::StorageShape out_shape_y = {{1, 294912}, {1, 294912}};
     gert::StorageShape rstd_shape = {{1, 1}, {1, 1}};
-    gert::StorageShape out_shape_x = {{1, 8192}, {1, 8192}};
+    gert::StorageShape out_shape_x = {{1, 294912}, {1, 294912}};
 
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
@@ -1848,8 +1871,8 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_batch_invariant)
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    // batch一致性时numRow<numCore不走SplitAR(3000)
-    ASSERT_NE(tiling_key, 3000);
+    // batch 一致性时禁用 SplitAR，回退 SplitD。
+    ASSERT_EQ(tiling_key, 2000);
 }
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_transpose_bf16)
@@ -2028,7 +2051,7 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_transpose_small_r)
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_fp32)
 {
-    // fp32 A=4/R=8192 无法全载，但 SplitAR 比 SplitD 慢，期望回退 key=2000。
+    // fp32 A=4/R=8192 无法全载，SplitAR 从旧模板失配首点开始接管。
     gert::StorageShape input_shape_x1 = {{4, 8192}, {4, 8192}};
     gert::StorageShape input_shape_x2 = {{4, 8192}, {4, 8192}};
     gert::StorageShape gamma_shape = {{8192}, {8192}};
@@ -2110,12 +2133,12 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_fp32)
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 2000);
+    ASSERT_EQ(tiling_key, 3000);
 }
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_bf16)
 {
-    // SplitAR bf16: numRow=2 < numCore=64，R=18*binaryAddElementMaxLen，期望 key=3000。
+    // SplitAR bf16 大 R 回归：numRow=2，R=294912，期望 key=3000。
     gert::StorageShape input_shape_x1 = {{2, 294912}, {2, 294912}};
     gert::StorageShape input_shape_x2 = {{2, 294912}, {2, 294912}};
     gert::StorageShape gamma_shape = {{294912}, {294912}};
@@ -2292,38 +2315,59 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_performance_template_boundaries)
 {
     using BoundaryCase = std::tuple<const char*, ge::DataType, uint64_t, uint64_t, uint64_t>;
     const std::vector<BoundaryCase> cases = {
-        // Trans: 每行不超过一个 UB block；小 A 与大 A 收益区由核数/VL 缩放。
-        {"trans_fp16_a_below", ge::DT_FLOAT16, 15, 16, 1000},
-        {"trans_fp16_a_min", ge::DT_FLOAT16, 16, 16, 4000},
+        // Trans 只有物理转置性能模型命中时才用 key=4000，其余短 R 直接回退旧 key=1000。
+        {"trans_fp16_a_one", ge::DT_FLOAT16, 1, 16, 1000},
+        {"trans_fp16_physical_before", ge::DT_FLOAT16, 7, 16, 1000},
+        {"trans_fp16_physical_at", ge::DT_FLOAT16, 8, 16, 4000},
         {"trans_fp16_small_upper", ge::DT_FLOAT16, 168, 16, 4000},
         {"trans_fp16_middle_lower", ge::DT_FLOAT16, 169, 16, 1000},
+        {"trans_fp16_full_core_before", ge::DT_FLOAT16, 220, 16, 1000},
+        {"trans_fp16_removed_island_first", ge::DT_FLOAT16, 221, 16, 1000},
+        {"trans_fp16_removed_island_last", ge::DT_FLOAT16, 224, 16, 1000},
+        {"trans_fp16_full_core_after", ge::DT_FLOAT16, 225, 16, 1000},
+        {"trans_fp16_medium_old_margin", ge::DT_FLOAT16, 14336, 8, 1000},
+        {"trans_fp16_medium_before", ge::DT_FLOAT16, 17919, 8, 1000},
+        {"trans_fp16_medium_at", ge::DT_FLOAT16, 17920, 8, 4000},
+        {"trans_fp16_medium_r_out", ge::DT_FLOAT16, 17920, 16, 1000},
         {"trans_fp16_large_before", ge::DT_FLOAT16, 28671, 16, 1000},
         {"trans_fp16_large_at", ge::DT_FLOAT16, 28672, 16, 4000},
         {"trans_fp16_multi_tile", ge::DT_FLOAT16, 100000, 16, 4000},
+        {"trans_fp16_unbounded_a", ge::DT_FLOAT16, 10000000, 1, 4000},
         {"trans_fp16_r_out", ge::DT_FLOAT16, 168, 17, 1000},
         {"trans_bf16_multi_tile", ge::DT_BF16, 100000, 8, 4000},
-        {"trans_fp32_a_min", ge::DT_FLOAT, 16, 8, 4000},
+        {"trans_fp32_a_one", ge::DT_FLOAT, 1, 8, 1000},
+        {"trans_fp32_physical_before", ge::DT_FLOAT, 7, 8, 1000},
+        {"trans_fp32_physical_at", ge::DT_FLOAT, 8, 8, 4000},
         {"trans_fp32_small_upper", ge::DT_FLOAT, 168, 8, 4000},
         {"trans_fp32_middle_lower", ge::DT_FLOAT, 169, 8, 1000},
+        {"trans_fp32_medium_old_margin", ge::DT_FLOAT, 14336, 4, 1000},
+        {"trans_fp32_medium_before", ge::DT_FLOAT, 17919, 4, 1000},
+        {"trans_fp32_medium_at", ge::DT_FLOAT, 17920, 4, 4000},
+        {"trans_fp32_medium_r_out", ge::DT_FLOAT, 17920, 8, 1000},
         {"trans_fp32_r_out", ge::DT_FLOAT, 168, 9, 1000},
         {"trans_fp32_large_at", ge::DT_FLOAT, 28672, 8, 4000},
         {"trans_fp32_multi_tile", ge::DT_FLOAT, 100000, 8, 4000},
 
-        // SplitAR: 统一下界为 18*binaryAddElementMaxLen，A<=8；R 无固定上限。
-        {"split_fp16_r_out", ge::DT_FLOAT16, 1, 294911, 2000},
-        {"split_fp16_r_in_a1", ge::DT_FLOAT16, 1, 294912, 3000},
-        {"split_fp16_r_in_a5", ge::DT_FLOAT16, 5, 294912, 3000},
-        {"split_fp16_r_in_a8", ge::DT_FLOAT16, 8, 294912, 3000},
+        // SplitAR 只保留 A<=numCore/4 且实际为单 block 或至少 4 个 R block 的性能域。
+        {"split_fp16_full_last", ge::DT_FLOAT16, 1, 11424, 1000},
+        {"split_fp16_two_blocks_fallback", ge::DT_FLOAT16, 1, 11425, 2000},
+        {"split_fp16_first_a5", ge::DT_FLOAT16, 5, 11425, 3000},
+        {"split_fp16_last_a", ge::DT_FLOAT16, 14, 11425, 3000},
+        {"split_fp16_a_out", ge::DT_FLOAT16, 15, 11425, 2000},
         {"split_fp16_large_r", ge::DT_FLOAT16, 1, 1048577, 3000},
-        {"split_fp16_a_out", ge::DT_FLOAT16, 9, 294912, 2000},
-        {"split_bf16_r_out", ge::DT_BF16, 1, 294911, 2000},
-        {"split_bf16_r_in_a1", ge::DT_BF16, 1, 294912, 3000},
-        {"split_bf16_r_in_a8", ge::DT_BF16, 8, 294912, 3000},
+        {"split_bf16_full_last", ge::DT_BF16, 1, 11424, 1000},
+        {"split_bf16_two_blocks_fallback", ge::DT_BF16, 1, 11425, 2000},
+        {"split_bf16_last_a", ge::DT_BF16, 14, 11425, 3000},
         {"split_bf16_large_r", ge::DT_BF16, 3, 1048577, 3000},
-        {"split_fp32_r_out", ge::DT_FLOAT, 1, 294911, 2000},
-        {"split_fp32_r_in_a1", ge::DT_FLOAT, 1, 294912, 3000},
-        {"split_fp32_r_in_a8", ge::DT_FLOAT, 8, 294912, 3000},
+        {"split_bf16_a_out", ge::DT_BF16, 15, 11425, 2000},
+        {"split_fp32_full_last", ge::DT_FLOAT, 1, 6288, 1000},
+        {"split_fp32_first_a1", ge::DT_FLOAT, 1, 6289, 3000},
+        {"split_fp32_last_a", ge::DT_FLOAT, 14, 6289, 3000},
+        {"split_fp32_two_blocks_fallback", ge::DT_FLOAT, 1, 8192, 2000},
+        {"split_fp32_three_blocks_fallback", ge::DT_FLOAT, 1, 12288, 2000},
+        {"split_fp32_four_blocks_at", ge::DT_FLOAT, 1, 16384, 3000},
         {"split_fp32_large_r", ge::DT_FLOAT, 5, 1048577, 3000},
+        {"split_fp32_a_out", ge::DT_FLOAT, 15, 6289, 2000},
     };
 
     for (const auto& testCase : cases) {
@@ -2333,6 +2377,34 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_performance_template_boundaries)
         EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
         EXPECT_EQ(result.tilingKey, std::get<4>(testCase));
     }
+}
+
+TEST_F(AddRmsNormTiling, add_rms_norm_tiling_new_template_abi_layout)
+{
+    // key=4000 保留已有的字段名和顺序，key=3000 新字段只追加在旧字段之后。
+    Arch35TilingResult transResult = RunArch35Tiling(16, 16, ge::DT_FLOAT16);
+    ASSERT_EQ(transResult.status, ge::GRAPH_SUCCESS);
+    ASSERT_EQ(transResult.tilingKey, 4000);
+    EXPECT_EQ(transResult.trans.numRow, 16);
+    EXPECT_EQ(transResult.trans.numCol, 16);
+    EXPECT_EQ(transResult.trans.rAligned, 16);
+    EXPECT_EQ(transResult.trans.rTileBase, 16);
+    EXPECT_EQ(transResult.trans.totalTiles, 1);
+    EXPECT_EQ(transResult.trans.tilesPerCore, 1);
+    EXPECT_EQ(transResult.trans.tileALen, 16);
+    EXPECT_EQ(transResult.trans.tileATail, 16);
+    EXPECT_FLOAT_EQ(transResult.trans.epsilon, 0.01F);
+    EXPECT_FLOAT_EQ(transResult.trans.avgFactor, 1.0F / 16.0F);
+
+    Arch35TilingResult splitResult = RunArch35Tiling(2, 11425, ge::DT_FLOAT16);
+    ASSERT_EQ(splitResult.status, ge::GRAPH_SUCCESS);
+    ASSERT_EQ(splitResult.tilingKey, 3000);
+    EXPECT_EQ(splitResult.splitAR.numRow, 2);
+    EXPECT_EQ(splitResult.splitAR.numCol, 11425);
+    EXPECT_GT(splitResult.splitAR.binAddQuotient, 0);
+    EXPECT_FLOAT_EQ(splitResult.splitAR.epsilon, 0.01F);
+    EXPECT_FLOAT_EQ(splitResult.splitAR.avgFactor, 1.0F / 11425.0F);
+    EXPECT_GT(splitResult.splitAR.ubFactor, 0);
 }
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_int64_max)
@@ -2351,6 +2423,52 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_int64_max)
         EXPECT_EQ(result.blockDim, result.splitAR.rBlockNum);
         EXPECT_EQ((result.splitAR.rBlockNum - 1) * result.splitAR.rBlockFactor + result.splitAR.tailR, maxR);
         EXPECT_GT(result.splitAR.ubFactor, 0);
+        EXPECT_LE(result.splitAR.ubFactor, result.splitAR.rBlockFactor);
+    }
+}
+
+TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_d_rejects_unencodable_int64_max)
+{
+    // 确定性模式会跳过 SplitAR；旧 key=2000 的 uint32_t ABI 无法表示该 R，应快速失败而非截断或死循环。
+    uint64_t maxR = static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
+    Arch35TilingResult result = RunArch35Tiling(1, maxR, ge::DT_FLOAT, 3);
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+}
+
+TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_core_and_buffer_strategy)
+{
+    struct StrategyCase {
+        ge::DataType dataType;
+        uint64_t numRow;
+        uint64_t numCol;
+        uint32_t expectedBlockDim;
+        uint32_t expectedDoubleBuffer;
+    };
+    const std::vector<StrategyCase> cases = {
+        // A=2、R=单缓冲容量+1 保持每行一核，由 Kernel 复用极短第二 tile。
+        {ge::DT_FLOAT, 2, 8193, 2, 0},
+        // 连续核数模型在 2*R/UB 接近 64 时不再向下跳到 32 核。
+        {ge::DT_FLOAT, 14, 262143, 56, 1},
+        {ge::DT_FLOAT16, 14, 11425, 14, 1},
+        {ge::DT_FLOAT, 14, 6289, 14, 0},
+        {ge::DT_FLOAT16, 1, 294912, 56, 0},
+        {ge::DT_FLOAT, 1, 294912, 56, 0},
+        // 单缓冲后仍有至少一个 VL 的工作可重叠时启用 DB；FP16/FP32 同 shape 均满足。
+        {ge::DT_FLOAT16, 1, 524288, 56, 1},
+        {ge::DT_FLOAT, 1, 524288, 56, 1},
+        {ge::DT_FLOAT16, 2, 294912, 56, 1},
+        {ge::DT_FLOAT, 2, 294912, 56, 1},
+        {ge::DT_FLOAT16, 8, 294912, 56, 1},
+        {ge::DT_FLOAT16, 1, 1048577, 56, 1},
+    };
+
+    for (const auto& testCase : cases) {
+        SCOPED_TRACE(testCase.numRow);
+        Arch35TilingResult result = RunArch35Tiling(testCase.numRow, testCase.numCol, testCase.dataType);
+        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+        ASSERT_EQ(result.tilingKey, 3000);
+        EXPECT_EQ(result.blockDim, testCase.expectedBlockDim);
+        EXPECT_EQ(result.splitAR.useDoubleBuffer, testCase.expectedDoubleBuffer);
         EXPECT_LE(result.splitAR.ubFactor, result.splitAR.rBlockFactor);
     }
 }
