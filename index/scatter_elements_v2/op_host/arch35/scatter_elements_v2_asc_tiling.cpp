@@ -49,7 +49,7 @@ constexpr int64_t BASE_A_MIN_BYTES = 32;
 constexpr int64_t UB_MIN_FACTOR = 1024;
 constexpr int64_t SIMT_UB_RES_SIZE = 640;
 constexpr uint32_t MAX_SORT_SPACE = 10240;
-constexpr int64_t PHASE_THREAD_NUM = 1024; // Phase1/Phase3 每核 stride-loop 粒度（按索引总数切核）
+constexpr int64_t PHASE_THREAD_NUM = 1024;  // Phase1/Phase3 每核 stride-loop 粒度（按索引总数切核）
 constexpr int64_t SORT_ADMIT_MID_OUTER_RATIO = 50;
 constexpr int64_t SORT_ADMIT_HALF_CORE_RATIO = 2;
 constexpr int64_t STATIC_UB_ESTIMATE = 512; // WithSorted SIMT strides/参数缓冲（SortLib tiling 预算扣除）
@@ -162,9 +162,10 @@ ge::graphStatus ScatterElementsV2AscTiling::GetShapeAttrsInfo()
 
     // 全局排序模板 dtype/reduction 资格：none 支持所有合法 dtype，add 支持
     // FP16/FP32/BF16 + int8/int16/int32。实际选择仍由 DoOpTiling 中的生产准入决定。
-    bool isSortDetermDtype = (reduction_ == REDUCTION_NONE) ||
-                             (reduction_ == REDUCTION_ADD &&
-                              SCAT_ELE_SORT_DETERM_DTYPE.find(dtype_) != SCAT_ELE_SORT_DETERM_DTYPE.end());
+    bool isSortDetermDtype =
+        (reduction_ == REDUCTION_NONE) ||
+        (reduction_ == REDUCTION_ADD &&
+         SCAT_ELE_SORT_DETERM_DTYPE.find(dtype_) != SCAT_ELE_SORT_DETERM_DTYPE.end());
     if (context_->GetDeterministic() && isSortDetermDtype) {
         isSortDeterministic_ = 1;
     }
@@ -380,6 +381,15 @@ ge::graphStatus ScatterElementsV2AscTiling::CheckInputShape()
         return ge::GRAPH_FAILED;
     }
 
+    // Compare the original shapes before ComputeShape folds trailing axes.
+    indicesUpdatesSameShape_ = true;
+    for (int16_t i = 0; i < indicesDimNum; ++i) {
+        if (indicesShape.GetDim(i) != updatesShape.GetDim(i)) {
+            indicesUpdatesSameShape_ = false;
+            break;
+        }
+    }
+
     ComputeShape(dataShape, indicesShape, updatesShape);
     ComputeStride();
 
@@ -582,8 +592,8 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
                     tmpSize *= preAxis_;
                 }
             }
-            indicesNormBlockData_ = std::max(indicesNormBlockData_,
-                                             static_cast<int64_t>(UB_MIN_FACTOR / indicesTypeSize_ / tmpSize));
+            indicesNormBlockData_ = std::max(
+                indicesNormBlockData_, static_cast<int64_t>(UB_MIN_FACTOR / indicesTypeSize_ / tmpSize));
             indicesUsedCoreNum_ = Ops::Base::CeilDiv(aSplitDim, indicesNormBlockData_);
             indicesTailBlockData_ = aSplitDim - (indicesUsedCoreNum_ - 1) * indicesNormBlockData_;
             localADim = indicesUsedCoreNum_ == 1 ? indicesTailBlockData_ : indicesNormBlockData_;
@@ -603,9 +613,9 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
         isSortDeterm_ = true;
         const int64_t globalSortUbSize = platformUbSize_ - STATIC_UB_ESTIMATE;
         // SortLib 单核/多核自动切换：总元素数小且能塞下则 isSingleCore，否则多核 radix。
-        sortR_ = SortLib::SortTilingCompute(indicesTotalNum_, totalCoreNum_, static_cast<uint64_t>(globalSortUbSize),
-                                            static_cast<uint32_t>(keySize_), static_cast<uint32_t>(permSize_),
-                                            countMode_ == 0, keyDtype_);
+        sortR_ = SortLib::SortTilingCompute(
+            indicesTotalNum_, totalCoreNum_, static_cast<uint64_t>(globalSortUbSize),
+            static_cast<uint32_t>(keySize_), static_cast<uint32_t>(permSize_), countMode_ == 0, keyDtype_);
         if (sortR_.errCode != SortLib::SORT_TILING_OK) {
             // 库报错（UB 不足最小内核）时回落原确定性模板（1xxxxxx 前缀），
             // 避免无效核数/workspace 泄漏。
@@ -662,6 +672,7 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
     tilingData_.set_allAxis(allAxis_);
     tilingData_.set_dataAxis(dataAxis_);
     tilingData_.set_updatesAxis(updatesAxis_);
+    tilingData_.set_indicesUpdatesSameShape(indicesUpdatesSameShape_);
     tilingData_.set_dataStride(dataStride_);
     tilingData_.set_indicesStride(indicesStride_);
     tilingData_.set_updatesStride(updatesStride_);
@@ -751,7 +762,8 @@ ge::graphStatus ScatterElementsV2AscTiling::PostTiling()
     auto res = context_->SetLocalMemorySize(localMemorySize);
     if (res != ge::GRAPH_SUCCESS) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "localMemorySize",
-                                              std::to_string(localMemorySize).c_str(), "SetLocalMemorySize failed");
+                                              std::to_string(localMemorySize).c_str(),
+                                              "SetLocalMemorySize failed");
         return res;
     }
     // 仅排序模板启用时写入：sortTiling 只被 _WS 前缀内核读取，非排序案例保持默认全 0，
@@ -793,6 +805,7 @@ void ScatterElementsV2AscTiling::DumpTilingInfo()
     info << ", allAxis: " << tilingData_.get_allAxis();
     info << ", dataAxis: " << tilingData_.get_dataAxis();
     info << ", updatesAxis: " << tilingData_.get_updatesAxis();
+    info << ", indicesUpdatesSameShape: " << tilingData_.get_indicesUpdatesSameShape();
     info << ", preAxis: " << tilingData_.get_preAxis();
     info << ", midAxis: " << tilingData_.get_midAxis();
     info << ", afterAxis: " << tilingData_.get_afterAxis();

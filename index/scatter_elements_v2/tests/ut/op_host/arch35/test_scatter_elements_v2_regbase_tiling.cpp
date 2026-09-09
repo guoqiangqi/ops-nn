@@ -156,6 +156,15 @@ static void ExecuteTestCase(ge::DataType data_dtype, ge::DataType indices_dtype,
     auto raw_tiling_data = tiling_context->GetRawTilingData();
     auto tiling_data_result = to_string<int64_t>(raw_tiling_data->GetData(), raw_tiling_data->GetDataSize());
     ASSERT_EQ(tiling_key, tilingKeyValue);
+    // The new field is appended; preserve the existing expectations for all
+    // preceding fields, and check the shape flag independently.
+    const auto& indexStorageShape = indices_shape.GetStorageShape();
+    const auto& updateStorageShape = updates_shape.GetStorageShape();
+    bool sameShape = indexStorageShape.GetDimNum() == updateStorageShape.GetDimNum();
+    for (size_t i = 0; sameShape && i < indexStorageShape.GetDimNum(); ++i) {
+        sameShape = indexStorageShape.GetDim(i) == updateStorageShape.GetDim(i);
+    }
+    expectTilingData += sameShape ? "1 " : "0 ";
     EXPECT_EQ(tiling_data_result, expectTilingData);
 }
 
@@ -177,8 +186,7 @@ TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_int8_int64_dim1_determ)
     gert::StorageShape shape1 = {{10}, {10}};
     gert::StorageShape shape2 = {{10}, {10}};
     gert::StorageShape shape3 = {{10}, {10}};
-    string expectTilingData = "1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 212352 10 10 10 1 10 1 1 12 1 10 4 1 "
-                              "7421703487489 0 0 0 0 "
+    string expectTilingData = "1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 212352 10 10 10 1 10 1 1 12 1 10 4 1 7421703487489 0 0 0 0 "
                               "0 0 0 0 0 0 0 0 ";
     uint64_t tilingKeyValue = 1001001;
 

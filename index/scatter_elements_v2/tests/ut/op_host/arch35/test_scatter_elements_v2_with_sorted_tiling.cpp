@@ -50,6 +50,7 @@ struct WithSortedTilingResult {
     uint64_t indicesTotalNum = 0;
     int64_t baseS = 0;
     int64_t baseA = 0;
+    int64_t indicesUpdatesSameShape = -1;
     uint64_t keySize = 0;
     uint64_t permSize = 0;
     int32_t shapeMode = -1;
@@ -173,9 +174,12 @@ static void RunWithSortedTilingCase(ge::DataType inputDtype, ge::DataType indice
         // [39] dimNormalized(low32)|sortUsedCoreNum(high32)
         // [40] numTileData|tileCount, [41] activeCores|tmpUbSize, [42] isSingleCore|padding(4B)
         // [43] wsLinearIdxOff, [44] wsSortedOff, [45] wsPermOff, [46] wsSrcPosOff
+        // [47] indicesUpdatesSameShape (outside the nested sortTiling)
         // 注：int16/uint32 字段与共享 8 字节字的相邻字段按小端字节序打包，读取时以 8 字节槽为定位单位。
         result.baseS = p64[31];
         result.baseA = p64[32];
+        ASSERT_GE(raw->GetDataSize(), 48 * sizeof(int64_t));
+        result.indicesUpdatesSameShape = p64[47];
         result.indicesTotalNum = static_cast<uint64_t>(p64[35]);
         result.keySize = static_cast<uint64_t>(p64[36]);
         result.permSize = static_cast<uint64_t>(p64[37]);
@@ -199,6 +203,57 @@ static void RunWithSortedTilingCase(ge::DataType inputDtype, ge::DataType indice
         result.tmpUbSize = p32at40[3];
         result.isSingleCore = p32at40[4];
     }
+}
+
+TEST_F(ScatterElementsV2WithSortedTiling, test_indices_updates_same_shape)
+{
+    gert::StorageShape dataShape = {{3, 8, 17}, {3, 8, 17}};
+    gert::StorageShape indicesShape = {{2, 67, 13}, {2, 67, 13}};
+    gert::StorageShape updatesShape = {{2, 67, 13}, {2, 67, 13}};
+    for (const std::string reduction : {"add", "none"}) {
+        WithSortedTilingResult r;
+        RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, dataShape, indicesShape,
+                               updatesShape, 1, reduction, 1, r);
+        ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
+        EXPECT_EQ(r.indicesUpdatesSameShape, 1);
+    }
+}
+
+TEST_F(ScatterElementsV2WithSortedTiling, test_indices_updates_different_inner_shape)
+{
+    gert::StorageShape dataShape = {{3, 8, 17}, {3, 8, 17}};
+    gert::StorageShape indicesShape = {{2, 67, 13}, {2, 67, 13}};
+    gert::StorageShape updatesShape = {{2, 67, 15}, {2, 67, 15}};
+    WithSortedTilingResult r;
+    RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, dataShape, indicesShape,
+                           updatesShape, 1, "add", 1, r);
+    ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.indicesUpdatesSameShape, 0);
+}
+
+TEST_F(ScatterElementsV2WithSortedTiling, test_indices_updates_same_stride_different_shape)
+{
+    // Equal strides alone must not be reported as equal shapes.
+    gert::StorageShape dataShape = {{8, 17}, {8, 17}};
+    gert::StorageShape indicesShape = {{67, 13}, {67, 13}};
+    gert::StorageShape updatesShape = {{69, 13}, {69, 13}};
+    WithSortedTilingResult r;
+    RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, dataShape, indicesShape,
+                           updatesShape, 0, "add", 1, r);
+    ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.indicesUpdatesSameShape, 0);
+}
+
+TEST_F(ScatterElementsV2WithSortedTiling, test_indices_updates_same_shape_folded_axes)
+{
+    gert::StorageShape dataShape = {{8, 3, 5}, {8, 3, 5}};
+    gert::StorageShape indicesShape = {{67, 3, 5}, {67, 3, 5}};
+    gert::StorageShape updatesShape = {{67, 3, 5}, {67, 3, 5}};
+    WithSortedTilingResult r;
+    RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, dataShape, indicesShape,
+                           updatesShape, 0, "add", 1, r);
+    ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.indicesUpdatesSameShape, 1);
 }
 
 // ============================================================
@@ -315,9 +370,10 @@ TEST_F(ScatterElementsV2WithSortedTiling, test_with_sorted_uint8_dim8_none)
 TEST_F(ScatterElementsV2WithSortedTiling, test_with_sorted_none_all_legal_dtypes)
 {
     const std::vector<std::pair<ge::DataType, uint64_t>> cases = {
-        {ge::DT_FLOAT, 2000004UL},  {ge::DT_FLOAT16, 2000002UL}, {ge::DT_BF16, 2000002UL}, {ge::DT_INT64, 2000008UL},
-        {ge::DT_INT32, 2000004UL},  {ge::DT_INT16, 2000002UL},   {ge::DT_INT8, 2000001UL}, {ge::DT_UINT8, 2000001UL},
-        {ge::DT_DOUBLE, 2000008UL}, {ge::DT_BOOL, 2000001UL},
+        {ge::DT_FLOAT, 2000004UL},  {ge::DT_FLOAT16, 2000002UL}, {ge::DT_BF16, 2000002UL},
+        {ge::DT_INT64, 2000008UL},  {ge::DT_INT32, 2000004UL},   {ge::DT_INT16, 2000002UL},
+        {ge::DT_INT8, 2000001UL},   {ge::DT_UINT8, 2000001UL},   {ge::DT_DOUBLE, 2000008UL},
+        {ge::DT_BOOL, 2000001UL},
     };
     for (const auto& [dtype, expectedKey] : cases) {
         SCOPED_TRACE(static_cast<int32_t>(dtype));
@@ -338,8 +394,8 @@ TEST_F(ScatterElementsV2WithSortedTiling, test_local_deterministic_base_a_is_at_
     gert::StorageShape indicesShape = {{10}, {10}};
     gert::StorageShape updatesShape = {{10}, {10}};
     WithSortedTilingResult result;
-    RunWithSortedTilingCase(ge::DT_INT8, ge::DT_INT64, ge::DT_INT8, dataShape, indicesShape, updatesShape, 0, "none", 1,
-                            result);
+    RunWithSortedTilingCase(ge::DT_INT8, ge::DT_INT64, ge::DT_INT8, dataShape, indicesShape, updatesShape, 0, "none",
+                            1, result);
     EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(result.tilingKey, 1001001UL);
     EXPECT_EQ(result.baseS, 10);
@@ -354,8 +410,8 @@ TEST_F(ScatterElementsV2WithSortedTiling, test_keep_local_when_base_s_cannot_cov
     gert::StorageShape indicesShape = {{200, 8192}, {200, 8192}};
     gert::StorageShape updatesShape = {{200, 8192}, {200, 8192}};
     WithSortedTilingResult result;
-    RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, dataShape, indicesShape, updatesShape, 1, "none",
-                            1, result);
+    RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, dataShape, indicesShape, updatesShape, 1,
+                            "none", 1, result);
     EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(result.tilingKey, 1000004UL);
     EXPECT_LT(result.baseS, 8192);

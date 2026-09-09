@@ -20,6 +20,7 @@
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
 #include "scatter_elements_v2_multi.h"
+#include "simt_api/device_warp_functions.h"
 
 namespace ScatterElements {
 using namespace AscendC;
@@ -30,6 +31,12 @@ constexpr uint16_t PATTERN_SA = 0;
 constexpr uint16_t PATTERN_AS = 1;
 constexpr uint16_t PATTERN_ASA = 2;
 constexpr uint32_t USED_THREAD_DETERM = 256;
+constexpr uint32_t USED_THREAD_DETERM_WARP = 1024;
+constexpr uint32_t DETERM_WARP_SIZE = 32;
+// Initial dispatch heuristics; neither changes the host tile or core partition.
+constexpr uint32_t WARP_ADD_MIN_PROCESS_S = 32;
+constexpr uint64_t WARP_ADD_REPEAT_RATIO = 4;
+constexpr uint64_t WARP_ADD_MIN_A_BYTES = 32;
 constexpr uint32_t PARAM_NUM = 14;
 constexpr uint16_t ONE = 1;
 
@@ -73,6 +80,16 @@ public:
                                                COMP_T offset);
 
 private:
+    __aicore__ inline void InitWarpAdd();
+    template <const uint16_t RANK, const uint16_t DIM, const uint16_t PATTERN>
+    __aicore__ inline void LaunchSimtCompute(
+        LocalTensor<uint32_t> sortedIdxLocal, LocalTensor<IDX_T> sortedKeyLocal, uint32_t processA1,
+        uint32_t processS, uint32_t processA0, COMP_T offset);
+    template <const uint16_t RANK, const uint16_t DIM, const uint16_t PATTERN, const bool SAME_SHAPE>
+    __aicore__ inline void LaunchSimtComputeImpl(
+        LocalTensor<uint32_t> sortedIdxLocal, LocalTensor<IDX_T> sortedKeyLocal, uint32_t processA1,
+        uint32_t processS, uint32_t processA0, COMP_T offset);
+
     GlobalTensor<DATA_T> y_;
     GlobalTensor<DATA_T> x_;
     GlobalTensor<DATA_T> updates_;
@@ -92,26 +109,128 @@ private:
     int64_t curCoreAAxis_{0};
     int64_t midAxis_{1};
     int64_t afterAxis_{1};
+    bool warpAddEligible_{false};
+    uint32_t warpProcessS_{0};
+    uint32_t warpProcessA0_{0};
+    uint32_t warpMagicS_{1};
+    uint32_t warpShiftS_{0};
+    uint32_t warpMagicA0_{1};
+    uint32_t warpShiftA0_{0};
 };
 
-template <typename COMP_T, const uint16_t RANK, const uint16_t DIM>
+template <typename COMP_T, const uint16_t RANK, const uint16_t DIM, const bool SAME_SHAPE>
 __simt_callee__ __aicore__ inline void CalcOffset(COMP_T origIndicesOffset, COMP_T sValue, COMP_T& yOffset,
                                                   COMP_T& updatesOffset, __ubuf__ uint64_t* TilingUint64Ub,
                                                   __ubuf__ COMP_T* params);
 
 template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint16_t RANK,
-          const uint16_t DIM, const uint16_t PATTERN>
+          const uint16_t DIM, const uint16_t PATTERN, const bool SAME_SHAPE>
 __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_DETERM) inline void SimtCompute(
     __ubuf__ IDX_T* sortedKey, __ubuf__ uint32_t* sortedIdx, __gm__ DATA_T* updates, __gm__ DATA_T* y,
     __ubuf__ uint64_t* TilingUint64Ub, uint32_t processS, uint32_t processA0, COMP_T offset, __ubuf__ COMP_T* params,
     int64_t midAxis, int64_t afterAxis);
 
 template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint16_t RANK,
-          const uint16_t DIM>
+          const uint16_t DIM, const bool SAME_SHAPE>
 __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_DETERM) inline void SimtComputeASA(
     __ubuf__ IDX_T* sortedKey, __ubuf__ uint32_t* sortedIdx, __gm__ DATA_T* updates, __gm__ DATA_T* y,
     __ubuf__ uint64_t* TilingUint64Ub, uint32_t processA1, uint32_t processS, uint32_t processA0, COMP_T offset,
     __ubuf__ COMP_T* params, int64_t midAxis, int64_t afterAxis);
+
+template <typename DATA_T, typename IDX_T, typename COMP_T, const uint16_t RANK, const uint16_t DIM,
+          const uint16_t PATTERN, const bool SAME_SHAPE>
+__simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_DETERM_WARP) inline void SimtComputeWarpAdd(
+    __ubuf__ IDX_T* sortedKey, __ubuf__ uint32_t* sortedIdx, __gm__ DATA_T* updates, __gm__ DATA_T* y,
+    __ubuf__ uint64_t* tilingUint64Ub, uint32_t processA1, uint32_t processS, uint32_t processA0,
+    COMP_T offset, __ubuf__ COMP_T* params, int64_t midAxis, int64_t afterAxis,
+    uint32_t magicS, uint32_t shiftS, uint32_t magicA0, uint32_t shiftA0);
+
+template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2>
+__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2>::InitWarpAdd()
+{
+    if constexpr (REDU == REDU_ADD &&
+                  (IsSameType<DATA_T, float>::value || IsSameType<DATA_T, half>::value ||
+                   IsSameType<DATA_T, bfloat16_t>::value)) {
+        const int16_t dim = tilingData_->dim;
+        const uint64_t axisAndAfter = dim == 0 ? static_cast<uint64_t>(tilingData_->dataAxis) :
+                                                tilingData_->dataStride[dim - 1];
+        // The last-axis stride is implicit; the tiling arrays store rank - 1 strides.
+        const uint64_t axisStride = dim == tilingData_->rank - 1 ? 1 : tilingData_->dataStride[dim];
+        if (axisStride == 0 || axisAndAfter == 0 || midAxis_ <= 0) {
+            return;
+        }
+        const uint64_t selfAxisSize = axisAndAfter / axisStride;
+        if (selfAxisSize == 0) {
+            return;
+        }
+        constexpr uint64_t minBaseA = (WARP_ADD_MIN_A_BYTES + sizeof(IDX_T) - 1) / sizeof(IDX_T);
+        warpAddEligible_ = static_cast<uint64_t>(tilingData_->baseA) == minBaseA ||
+                           static_cast<uint64_t>(midAxis_) / selfAxisSize >= WARP_ADD_REPEAT_RATIO;
+    }
+}
+
+template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2>
+template <const uint16_t RANK, const uint16_t DIM, const uint16_t PATTERN>
+__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2>::LaunchSimtCompute(
+    LocalTensor<uint32_t> sortedIdxLocal, LocalTensor<IDX_T> sortedKeyLocal, uint32_t processA1,
+    uint32_t processS, uint32_t processA0, COMP_T offset)
+{
+    // Tiling compares the shapes once; each VF has a compile-time address path.
+    if (tilingData_->indicesUpdatesSameShape != 0) {
+        LaunchSimtComputeImpl<RANK, DIM, PATTERN, true>(
+            sortedIdxLocal, sortedKeyLocal, processA1, processS, processA0, offset);
+    } else {
+        LaunchSimtComputeImpl<RANK, DIM, PATTERN, false>(
+            sortedIdxLocal, sortedKeyLocal, processA1, processS, processA0, offset);
+    }
+}
+
+template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2>
+template <const uint16_t RANK, const uint16_t DIM, const uint16_t PATTERN, const bool SAME_SHAPE>
+__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2>::LaunchSimtComputeImpl(
+    LocalTensor<uint32_t> sortedIdxLocal, LocalTensor<IDX_T> sortedKeyLocal, uint32_t processA1,
+    uint32_t processS, uint32_t processA0, COMP_T offset)
+{
+    LocalTensor<uint64_t> tilingUint64Ub = tilingDataUint64Buf_.Get<uint64_t>();
+    LocalTensor<COMP_T> paramUb = paramBuf_.Get<COMP_T>();
+    if constexpr (REDU == REDU_ADD &&
+                  (IsSameType<DATA_T, float>::value || IsSameType<DATA_T, half>::value ||
+                   IsSameType<DATA_T, bfloat16_t>::value)) {
+        if (warpAddEligible_ && processS >= WARP_ADD_MIN_PROCESS_S) {
+            // Cache the current divisors, including S and A0 tails, outside the VF.
+            if (warpProcessS_ != processS) {
+                GetUintDivMagicAndShift(warpMagicS_, warpShiftS_, processS);
+                warpProcessS_ = processS;
+            }
+            if constexpr (PATTERN == PATTERN_ASA) {
+                if (warpProcessA0_ != processA0) {
+                    GetUintDivMagicAndShift(warpMagicA0_, warpShiftA0_, processA0);
+                    warpProcessA0_ = processA0;
+                }
+            }
+            asc_vf_call<SimtComputeWarpAdd<DATA_T, IDX_T, COMP_T, RANK, DIM, PATTERN, SAME_SHAPE>>(
+                dim3(USED_THREAD_DETERM_WARP), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
+                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
+                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(tilingUint64Ub.GetPhyAddr()),
+                processA1, processS, processA0, offset, (__ubuf__ COMP_T*)(paramUb.GetPhyAddr()),
+                midAxis_, afterAxis_, warpMagicS_, warpShiftS_, warpMagicA0_, warpShiftA0_);
+            return;
+        }
+    }
+    if constexpr (PATTERN == PATTERN_ASA) {
+        asc_vf_call<SimtComputeASA<DATA_T, IDX_T, COMP_T, REDU, RANK, DIM, SAME_SHAPE>>(
+            dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
+            (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
+            (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(tilingUint64Ub.GetPhyAddr()),
+            processA1, processS, processA0, offset, (__ubuf__ COMP_T*)(paramUb.GetPhyAddr()), midAxis_, afterAxis_);
+    } else {
+        asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, RANK, DIM, PATTERN, SAME_SHAPE>>(
+            dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
+            (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
+            (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(tilingUint64Ub.GetPhyAddr()),
+            processS, processA0, offset, (__ubuf__ COMP_T*)(paramUb.GetPhyAddr()), midAxis_, afterAxis_);
+    }
+}
 
 template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2>
 __aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2>::Init(GM_ADDR x,
@@ -131,6 +250,7 @@ __aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, 
                                                                          tilingData_->indicesTailBlockData;
     midAxis_ = tilingData_->midAxis;
     afterAxis_ = tilingData_->afterAxis;
+    InitWarpAdd();
 
     int64_t sortDim = tilingData_->baseS * tilingData_->baseA;
     if constexpr (TEMPLATE_V2 == 0) {
@@ -192,237 +312,127 @@ __aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, 
     LocalTensor<uint32_t> sortedIdxLocal, LocalTensor<IDX_T> sortedKeyLocal, uint32_t processS, uint32_t processA0,
     COMP_T offset)
 {
-    LocalTensor<uint64_t> TilingUint64Ub = tilingDataUint64Buf_.Get<uint64_t>();
-    LocalTensor<COMP_T> ParamUb = paramBuf_.Get<COMP_T>();
     if (tilingData_->rank == DIM_1) {
-        asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_1, 0, PATTERN>>(
-            dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-            (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-            (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS, processA0,
-            offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+        LaunchSimtCompute<DIM_1, 0, PATTERN>(
+            sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
     } else if (tilingData_->rank == DIM_2) {
         if (tilingData_->dim == 0) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_2, 0, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_2, 0, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_2, DIM_1, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_2, DIM_1, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         }
     } else if (tilingData_->rank == DIM_3) {
         if (tilingData_->dim == 0) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_3, 0, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_3, 0, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_2) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_3, DIM_2, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_3, DIM_2, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_3, DIM_1, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_3, DIM_1, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         }
     } else if (tilingData_->rank == DIM_4) {
         if (tilingData_->dim == 0) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_4, 0, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_4, 0, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_3) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_4, DIM_3, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_4, DIM_3, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_1) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_4, DIM_1, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_4, DIM_1, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_4, DIM_2, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_4, DIM_2, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         }
     } else if (tilingData_->rank == DIM_5) {
         if (tilingData_->dim == 0) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_5, 0, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_5, 0, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_4) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_5, DIM_4, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_5, DIM_4, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_1) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_5, DIM_1, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_5, DIM_1, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_2) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_5, DIM_2, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_5, DIM_2, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_5, DIM_3, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_5, DIM_3, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         }
     } else if (tilingData_->rank == DIM_6) {
         if (tilingData_->dim == 0) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_6, 0, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_6, 0, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_5) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_6, DIM_5, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_6, DIM_5, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_1) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_6, DIM_1, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_6, DIM_1, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_2) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_6, DIM_2, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_6, DIM_2, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_3) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_6, DIM_3, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_6, DIM_3, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_6, DIM_4, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_6, DIM_4, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         }
     } else if (tilingData_->rank == DIM_7) {
         if (tilingData_->dim == 0) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_7, 0, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_7, 0, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_6) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_7, DIM_6, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_7, DIM_6, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_1) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_7, DIM_1, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_7, DIM_1, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_2) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_7, DIM_2, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_7, DIM_2, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_3) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_7, DIM_3, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_7, DIM_3, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_4) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_7, DIM_4, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_7, DIM_4, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_7, DIM_5, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_7, DIM_5, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         }
     } else if (tilingData_->rank == DIM_8) {
         if (tilingData_->dim == 0) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_8, 0, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_8, 0, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_7) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_8, DIM_7, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_8, DIM_7, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_1) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_8, DIM_1, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_8, DIM_1, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_2) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_8, DIM_2, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_8, DIM_2, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_3) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_8, DIM_3, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_8, DIM_3, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_4) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_8, DIM_4, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_8, DIM_4, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_5) {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_8, DIM_5, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_8, DIM_5, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         } else {
-            asc_vf_call<SimtCompute<DATA_T, IDX_T, COMP_T, REDU, DIM_8, DIM_6, PATTERN>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processS,
-                processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_8, DIM_6, PATTERN>(
+                sortedIdxLocal, sortedKeyLocal, 1, processS, processA0, offset);
         }
     }
 }
@@ -533,143 +543,78 @@ __aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, 
     LocalTensor<uint32_t> sortedIdxLocal, LocalTensor<IDX_T> sortedKeyLocal, uint32_t processA1, uint32_t processS,
     uint32_t processA0, COMP_T offset)
 {
-    LocalTensor<uint64_t> TilingUint64Ub = tilingDataUint64Buf_.Get<uint64_t>();
-    LocalTensor<COMP_T> ParamUb = paramBuf_.Get<COMP_T>();
     if (tilingData_->rank == DIM_3) {
-        asc_vf_call<SimtComputeASA<DATA_T, IDX_T, COMP_T, REDU, DIM_3, DIM_1>>(
-            dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-            (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-            (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processA1, processS,
-            processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+        LaunchSimtCompute<DIM_3, DIM_1, PATTERN_ASA>(
+            sortedIdxLocal, sortedKeyLocal, processA1, processS, processA0, offset);
     } else if (tilingData_->rank == DIM_4) {
         if (tilingData_->dim == DIM_1) {
-            asc_vf_call<SimtComputeASA<DATA_T, IDX_T, COMP_T, REDU, DIM_4, DIM_1>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processA1,
-                processS, processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_4, DIM_1, PATTERN_ASA>(
+                sortedIdxLocal, sortedKeyLocal, processA1, processS, processA0, offset);
         } else {
-            asc_vf_call<SimtComputeASA<DATA_T, IDX_T, COMP_T, REDU, DIM_4, DIM_2>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processA1,
-                processS, processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_4, DIM_2, PATTERN_ASA>(
+                sortedIdxLocal, sortedKeyLocal, processA1, processS, processA0, offset);
         }
     } else if (tilingData_->rank == DIM_5) {
         if (tilingData_->dim == DIM_1) {
-            asc_vf_call<SimtComputeASA<DATA_T, IDX_T, COMP_T, REDU, DIM_5, DIM_1>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processA1,
-                processS, processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_5, DIM_1, PATTERN_ASA>(
+                sortedIdxLocal, sortedKeyLocal, processA1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_2) {
-            asc_vf_call<SimtComputeASA<DATA_T, IDX_T, COMP_T, REDU, DIM_5, DIM_2>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processA1,
-                processS, processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_5, DIM_2, PATTERN_ASA>(
+                sortedIdxLocal, sortedKeyLocal, processA1, processS, processA0, offset);
         } else {
-            asc_vf_call<SimtComputeASA<DATA_T, IDX_T, COMP_T, REDU, DIM_5, DIM_3>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processA1,
-                processS, processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_5, DIM_3, PATTERN_ASA>(
+                sortedIdxLocal, sortedKeyLocal, processA1, processS, processA0, offset);
         }
     } else if (tilingData_->rank == DIM_6) {
         if (tilingData_->dim == DIM_1) {
-            asc_vf_call<SimtComputeASA<DATA_T, IDX_T, COMP_T, REDU, DIM_6, DIM_1>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processA1,
-                processS, processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_6, DIM_1, PATTERN_ASA>(
+                sortedIdxLocal, sortedKeyLocal, processA1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_2) {
-            asc_vf_call<SimtComputeASA<DATA_T, IDX_T, COMP_T, REDU, DIM_6, DIM_2>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processA1,
-                processS, processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_6, DIM_2, PATTERN_ASA>(
+                sortedIdxLocal, sortedKeyLocal, processA1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_3) {
-            asc_vf_call<SimtComputeASA<DATA_T, IDX_T, COMP_T, REDU, DIM_6, DIM_3>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processA1,
-                processS, processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_6, DIM_3, PATTERN_ASA>(
+                sortedIdxLocal, sortedKeyLocal, processA1, processS, processA0, offset);
         } else {
-            asc_vf_call<SimtComputeASA<DATA_T, IDX_T, COMP_T, REDU, DIM_6, DIM_4>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processA1,
-                processS, processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_6, DIM_4, PATTERN_ASA>(
+                sortedIdxLocal, sortedKeyLocal, processA1, processS, processA0, offset);
         }
     } else if (tilingData_->rank == DIM_7) {
         if (tilingData_->dim == DIM_1) {
-            asc_vf_call<SimtComputeASA<DATA_T, IDX_T, COMP_T, REDU, DIM_7, DIM_1>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processA1,
-                processS, processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_7, DIM_1, PATTERN_ASA>(
+                sortedIdxLocal, sortedKeyLocal, processA1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_2) {
-            asc_vf_call<SimtComputeASA<DATA_T, IDX_T, COMP_T, REDU, DIM_7, DIM_2>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processA1,
-                processS, processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_7, DIM_2, PATTERN_ASA>(
+                sortedIdxLocal, sortedKeyLocal, processA1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_3) {
-            asc_vf_call<SimtComputeASA<DATA_T, IDX_T, COMP_T, REDU, DIM_7, DIM_3>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processA1,
-                processS, processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_7, DIM_3, PATTERN_ASA>(
+                sortedIdxLocal, sortedKeyLocal, processA1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_4) {
-            asc_vf_call<SimtComputeASA<DATA_T, IDX_T, COMP_T, REDU, DIM_7, DIM_4>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processA1,
-                processS, processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_7, DIM_4, PATTERN_ASA>(
+                sortedIdxLocal, sortedKeyLocal, processA1, processS, processA0, offset);
         } else {
-            asc_vf_call<SimtComputeASA<DATA_T, IDX_T, COMP_T, REDU, DIM_7, DIM_5>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processA1,
-                processS, processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_7, DIM_5, PATTERN_ASA>(
+                sortedIdxLocal, sortedKeyLocal, processA1, processS, processA0, offset);
         }
     } else if (tilingData_->rank == DIM_8) {
         if (tilingData_->dim == DIM_1) {
-            asc_vf_call<SimtComputeASA<DATA_T, IDX_T, COMP_T, REDU, DIM_8, DIM_1>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processA1,
-                processS, processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_8, DIM_1, PATTERN_ASA>(
+                sortedIdxLocal, sortedKeyLocal, processA1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_2) {
-            asc_vf_call<SimtComputeASA<DATA_T, IDX_T, COMP_T, REDU, DIM_8, DIM_2>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processA1,
-                processS, processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_8, DIM_2, PATTERN_ASA>(
+                sortedIdxLocal, sortedKeyLocal, processA1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_3) {
-            asc_vf_call<SimtComputeASA<DATA_T, IDX_T, COMP_T, REDU, DIM_8, DIM_3>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processA1,
-                processS, processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_8, DIM_3, PATTERN_ASA>(
+                sortedIdxLocal, sortedKeyLocal, processA1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_4) {
-            asc_vf_call<SimtComputeASA<DATA_T, IDX_T, COMP_T, REDU, DIM_8, DIM_4>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processA1,
-                processS, processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_8, DIM_4, PATTERN_ASA>(
+                sortedIdxLocal, sortedKeyLocal, processA1, processS, processA0, offset);
         } else if (tilingData_->dim == DIM_5) {
-            asc_vf_call<SimtComputeASA<DATA_T, IDX_T, COMP_T, REDU, DIM_8, DIM_5>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processA1,
-                processS, processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_8, DIM_5, PATTERN_ASA>(
+                sortedIdxLocal, sortedKeyLocal, processA1, processS, processA0, offset);
         } else {
-            asc_vf_call<SimtComputeASA<DATA_T, IDX_T, COMP_T, REDU, DIM_8, DIM_6>>(
-                dim3(USED_THREAD_DETERM), (__ubuf__ IDX_T*)(sortedKeyLocal.GetPhyAddr()),
-                (__ubuf__ uint32_t*)(sortedIdxLocal.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
-                (__gm__ DATA_T*)(y_.GetPhyAddr()), (__ubuf__ uint64_t*)(TilingUint64Ub.GetPhyAddr()), processA1,
-                processS, processA0, offset, (__ubuf__ COMP_T*)(ParamUb.GetPhyAddr()), midAxis_, afterAxis_);
+            LaunchSimtCompute<DIM_8, DIM_6, PATTERN_ASA>(
+                sortedIdxLocal, sortedKeyLocal, processA1, processS, processA0, offset);
         }
     }
 }
@@ -805,7 +750,7 @@ __aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, 
     }
 }
 
-template <typename COMP_T, const uint16_t RANK, const uint16_t DIM>
+template <typename COMP_T, const uint16_t RANK, const uint16_t DIM, const bool SAME_SHAPE>
 __simt_callee__ __aicore__ inline void CalcOffset(COMP_T origIndicesOffset, COMP_T sValue, COMP_T& yOffset,
                                                   COMP_T& updatesOffset, __ubuf__ uint64_t* TilingUint64Ub,
                                                   __ubuf__ COMP_T* params)
@@ -819,7 +764,9 @@ __simt_callee__ __aicore__ inline void CalcOffset(COMP_T origIndicesOffset, COMP
         } else if (i < TWO_TILING_ARRAY_LEN) {
             indicesStride[i - TILING_ARRAY_LEN] = TilingUint64Ub[i];
         } else if (i < THREE_TILING_ARRAY_LEN) {
-            updatesStride[i - TWO_TILING_ARRAY_LEN] = TilingUint64Ub[i];
+            if constexpr (!SAME_SHAPE) {
+                updatesStride[i - TWO_TILING_ARRAY_LEN] = TilingUint64Ub[i];
+            }
         }
     }
 
@@ -849,7 +796,9 @@ __simt_callee__ __aicore__ inline void CalcOffset(COMP_T origIndicesOffset, COMP
         } else {
             yOffset = dim0Idx * dataStride[0] + sValue;
         }
-        updatesOffset = dim0Idx * updatesStride[0] + dim1Idx;
+        if constexpr (!SAME_SHAPE) {
+            updatesOffset = dim0Idx * updatesStride[0] + dim1Idx;
+        }
     } else if constexpr (RANK == DIM_3) {
         COMP_T dim0Idx = Simt::UintDiv(origIndicesOffset, m0, shift0);
         COMP_T dim0Rem = origIndicesOffset - dim0Idx * indicesStride[0];
@@ -863,7 +812,9 @@ __simt_callee__ __aicore__ inline void CalcOffset(COMP_T origIndicesOffset, COMP
         } else {
             yOffset = dim0Idx * dataStride[0] + dim1Idx * dataStride[DIM_1] + sValue;
         }
-        updatesOffset = dim0Idx * updatesStride[0] + dim1Idx * updatesStride[DIM_1] + dim2Idx;
+        if constexpr (!SAME_SHAPE) {
+            updatesOffset = dim0Idx * updatesStride[0] + dim1Idx * updatesStride[DIM_1] + dim2Idx;
+        }
     } else if constexpr (RANK == DIM_4) {
         COMP_T dim0Idx = Simt::UintDiv(origIndicesOffset, m0, shift0);
         COMP_T dim0Rem = origIndicesOffset - dim0Idx * indicesStride[0];
@@ -882,8 +833,10 @@ __simt_callee__ __aicore__ inline void CalcOffset(COMP_T origIndicesOffset, COMP
         } else {
             yOffset = dim0Idx * dataStride[0] + dim1Idx * dataStride[DIM_1] + dim2Idx * dataStride[DIM_2] + sValue;
         }
-        updatesOffset = dim0Idx * updatesStride[0] + dim1Idx * updatesStride[DIM_1] + dim2Idx * updatesStride[DIM_2] +
-                        dim3Idx;
+        if constexpr (!SAME_SHAPE) {
+            updatesOffset = dim0Idx * updatesStride[0] + dim1Idx * updatesStride[DIM_1] + dim2Idx * updatesStride[DIM_2] +
+                            dim3Idx;
+        }
     } else if constexpr (RANK == DIM_5) {
         COMP_T dim0Idx = Simt::UintDiv(origIndicesOffset, m0, shift0);
         COMP_T dim0Rem = origIndicesOffset - dim0Idx * indicesStride[0];
@@ -912,8 +865,10 @@ __simt_callee__ __aicore__ inline void CalcOffset(COMP_T origIndicesOffset, COMP
             yOffset = dim0Idx * dataStride[0] + dim1Idx * dataStride[DIM_1] + dim2Idx * dataStride[DIM_2] +
                       dim3Idx * dataStride[DIM_3] + sValue;
         }
-        updatesOffset = dim0Idx * updatesStride[0] + dim1Idx * updatesStride[DIM_1] + dim2Idx * updatesStride[DIM_2] +
-                        dim3Idx * updatesStride[DIM_3] + dim4Idx;
+        if constexpr (!SAME_SHAPE) {
+            updatesOffset = dim0Idx * updatesStride[0] + dim1Idx * updatesStride[DIM_1] + dim2Idx * updatesStride[DIM_2] +
+                            dim3Idx * updatesStride[DIM_3] + dim4Idx;
+        }
     } else if constexpr (RANK == DIM_6) {
         COMP_T dim0Idx = Simt::UintDiv(origIndicesOffset, m0, shift0);
         COMP_T dim0Rem = origIndicesOffset - dim0Idx * indicesStride[0];
@@ -949,8 +904,10 @@ __simt_callee__ __aicore__ inline void CalcOffset(COMP_T origIndicesOffset, COMP
             yOffset = dim0Idx * dataStride[0] + dim1Idx * dataStride[DIM_1] + dim2Idx * dataStride[DIM_2] +
                       dim3Idx * dataStride[DIM_3] + dim4Idx * dataStride[DIM_4] + sValue;
         }
-        updatesOffset = dim0Idx * updatesStride[0] + dim1Idx * updatesStride[DIM_1] + dim2Idx * updatesStride[DIM_2] +
-                        dim3Idx * updatesStride[DIM_3] + dim4Idx * updatesStride[DIM_4] + dim5Idx;
+        if constexpr (!SAME_SHAPE) {
+            updatesOffset = dim0Idx * updatesStride[0] + dim1Idx * updatesStride[DIM_1] + dim2Idx * updatesStride[DIM_2] +
+                            dim3Idx * updatesStride[DIM_3] + dim4Idx * updatesStride[DIM_4] + dim5Idx;
+        }
     } else if constexpr (RANK == DIM_7) {
         COMP_T dim0Idx = Simt::UintDiv(origIndicesOffset, m0, shift0);
         COMP_T dim0Rem = origIndicesOffset - dim0Idx * indicesStride[0];
@@ -992,9 +949,11 @@ __simt_callee__ __aicore__ inline void CalcOffset(COMP_T origIndicesOffset, COMP
             yOffset = dim0Idx * dataStride[0] + dim1Idx * dataStride[DIM_1] + dim2Idx * dataStride[DIM_2] +
                       dim3Idx * dataStride[DIM_3] + dim4Idx * dataStride[DIM_4] + dim5Idx * dataStride[DIM_5] + sValue;
         }
-        updatesOffset = dim0Idx * updatesStride[0] + dim1Idx * updatesStride[DIM_1] + dim2Idx * updatesStride[DIM_2] +
-                        dim3Idx * updatesStride[DIM_3] + dim4Idx * updatesStride[DIM_4] +
-                        dim5Idx * updatesStride[DIM_5] + dim6Idx;
+        if constexpr (!SAME_SHAPE) {
+            updatesOffset = dim0Idx * updatesStride[0] + dim1Idx * updatesStride[DIM_1] + dim2Idx * updatesStride[DIM_2] +
+                            dim3Idx * updatesStride[DIM_3] + dim4Idx * updatesStride[DIM_4] +
+                            dim5Idx * updatesStride[DIM_5] + dim6Idx;
+        }
     } else if constexpr (RANK == DIM_8) {
         COMP_T dim0Idx = Simt::UintDiv(origIndicesOffset, m0, shift0);
         COMP_T dim0Rem = origIndicesOffset - dim0Idx * indicesStride[0];
@@ -1050,14 +1009,95 @@ __simt_callee__ __aicore__ inline void CalcOffset(COMP_T origIndicesOffset, COMP
                       dim3Idx * dataStride[DIM_3] + dim4Idx * dataStride[DIM_4] + dim5Idx * dataStride[DIM_5] +
                       dim6Idx * dataStride[DIM_6] + sValue;
         }
-        updatesOffset = dim0Idx * updatesStride[0] + dim1Idx * updatesStride[DIM_1] + dim2Idx * updatesStride[DIM_2] +
-                        dim3Idx * updatesStride[DIM_3] + dim4Idx * updatesStride[DIM_4] +
-                        dim5Idx * updatesStride[DIM_5] + dim6Idx * updatesStride[DIM_6] + dim7Idx;
+        if constexpr (!SAME_SHAPE) {
+            updatesOffset = dim0Idx * updatesStride[0] + dim1Idx * updatesStride[DIM_1] + dim2Idx * updatesStride[DIM_2] +
+                            dim3Idx * updatesStride[DIM_3] + dim4Idx * updatesStride[DIM_4] +
+                            dim5Idx * updatesStride[DIM_5] + dim6Idx * updatesStride[DIM_6] + dim7Idx;
+        }
+    }
+    if constexpr (SAME_SHAPE) {
+        updatesOffset = origIndicesOffset;
+    }
+}
+
+template <typename COMP_T, const uint16_t PATTERN>
+__simt_callee__ __aicore__ inline COMP_T WarpAddIndicesOffset(
+    uint32_t a, uint32_t s, uint32_t processA0, COMP_T offset, int64_t midAxis, int64_t afterAxis,
+    uint32_t magicA0, uint32_t shiftA0)
+{
+    if constexpr (PATTERN == PATTERN_SA) {
+        return offset + static_cast<COMP_T>(s) * afterAxis + a;
+    } else if constexpr (PATTERN == PATTERN_AS) {
+        return offset + static_cast<COMP_T>(a) * midAxis + s;
+    } else {
+        uint32_t a1 = Simt::UintDiv(a, magicA0, shiftA0);
+        uint32_t a0 = a - a1 * processA0;
+        return offset + static_cast<COMP_T>(a1) * midAxis * afterAxis +
+               static_cast<COMP_T>(s) * afterAxis + a0;
+    }
+}
+
+template <typename DATA_T, typename IDX_T, typename COMP_T, const uint16_t RANK, const uint16_t DIM,
+          const uint16_t PATTERN, const bool SAME_SHAPE>
+__simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_DETERM_WARP) inline void SimtComputeWarpAdd(
+    __ubuf__ IDX_T* sortedKey, __ubuf__ uint32_t* sortedIdx, __gm__ DATA_T* updates, __gm__ DATA_T* y,
+    __ubuf__ uint64_t* tilingUint64Ub, uint32_t processA1, uint32_t processS, uint32_t processA0,
+    COMP_T offset, __ubuf__ COMP_T* params, int64_t midAxis, int64_t afterAxis,
+    uint32_t magicS, uint32_t shiftS, uint32_t magicA0, uint32_t shiftA0)
+{
+    const uint32_t lane = threadIdx.x % DETERM_WARP_SIZE;
+    const uint32_t warp = threadIdx.x / DETERM_WARP_SIZE;
+    const uint32_t warpCount = blockDim.x / DETERM_WARP_SIZE;
+    const uint32_t ubProcess = processA1 * processS * processA0;
+    for (uint32_t i = warp; i < ubProcess; i += warpCount) {
+        const IDX_T sValue = sortedKey[i];
+        const uint32_t originalIdx = sortedIdx[i];
+        const uint32_t a = Simt::UintDiv(originalIdx, magicS, shiftS);
+        // Stable radix sort keeps each (key, flattened A) group contiguous.
+        // Every lane in this warp makes the same group-head decision.
+        if (i > 0 && sortedKey[i - 1] == sValue &&
+            Simt::UintDiv(sortedIdx[i - 1], magicS, shiftS) == a) {
+            continue;
+        }
+
+        float partial = 0.0f;
+        for (uint32_t idx = i + lane; idx < ubProcess; idx += DETERM_WARP_SIZE) {
+            const uint32_t updateIdx = sortedIdx[idx];
+            const uint32_t updateA = Simt::UintDiv(updateIdx, magicS, shiftS);
+            if (sortedKey[idx] != sValue || updateA != a) {
+                break;
+            }
+            const uint32_t s = updateIdx - updateA * processS;
+            const COMP_T origIndicesOffset = WarpAddIndicesOffset<COMP_T, PATTERN>(
+                updateA, s, processA0, offset, midAxis, afterAxis, magicA0, shiftA0);
+            // sortedIdx is tile-local; only the restored GM element offset can
+            // be shared by indices and updates when their shapes match.
+            COMP_T updatesOffset = origIndicesOffset;
+            if constexpr (!SAME_SHAPE) {
+                COMP_T yOffset = 0;
+                CalcOffset<COMP_T, RANK, DIM, SAME_SHAPE>(
+                    origIndicesOffset, static_cast<COMP_T>(sValue), yOffset, updatesOffset, tilingUint64Ub, params);
+            }
+            partial += static_cast<float>(updates[updatesOffset]);
+        }
+        // Lanes with no updates contribute zero and still take part in the collective.
+        const float groupSum = asc_reduce_add(partial);
+        if (lane == 0) {
+            const uint32_t s = originalIdx - a * processS;
+            const COMP_T origIndicesOffset = WarpAddIndicesOffset<COMP_T, PATTERN>(
+                a, s, processA0, offset, midAxis, afterAxis, magicA0, shiftA0);
+            COMP_T yOffset = 0;
+            COMP_T updatesOffset = 0;
+            CalcOffset<COMP_T, RANK, DIM, SAME_SHAPE>(
+                origIndicesOffset, static_cast<COMP_T>(sValue), yOffset, updatesOffset, tilingUint64Ub, params);
+            // One conversion/store per group in this S tile, never per-lane partial stores.
+            y[yOffset] = static_cast<DATA_T>(static_cast<float>(y[yOffset]) + groupSum);
+        }
     }
 }
 
 template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint16_t RANK,
-          const uint16_t DIM, const uint16_t PATTERN>
+          const uint16_t DIM, const uint16_t PATTERN, const bool SAME_SHAPE>
 __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_DETERM) inline void SimtCompute(
     __ubuf__ IDX_T* sortedKey, __ubuf__ uint32_t* sortedIdx, __gm__ DATA_T* updates, __gm__ DATA_T* y,
     __ubuf__ uint64_t* TilingUint64Ub, uint32_t processS, uint32_t processA0, COMP_T offset, __ubuf__ COMP_T* params,
@@ -1093,7 +1133,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_DETERM) inline void SimtCompute(
         } else {
             origIndicesOffset = offset + a0Idx * midAxis + sIdx;
         }
-        CalcOffset<COMP_T, RANK, DIM>(origIndicesOffset, static_cast<COMP_T>(sValue), yOffset, updatesOffset,
+        CalcOffset<COMP_T, RANK, DIM, SAME_SHAPE>(origIndicesOffset, static_cast<COMP_T>(sValue), yOffset, updatesOffset,
                                       TilingUint64Ub, params);
         float accumulatedValue;
         if constexpr (REDU == REDU_ADD) {
@@ -1111,8 +1151,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_DETERM) inline void SimtCompute(
                 } else {
                     origIndicesOffset = offset + a0LoopIdx * midAxis + sLoopIdx;
                 }
-                CalcOffset<COMP_T, RANK, DIM>(origIndicesOffset, static_cast<COMP_T>(sValue), yOffset, updatesOffset,
-                                              TilingUint64Ub, params);
+                if constexpr (SAME_SHAPE) {
+                    updatesOffset = origIndicesOffset;
+                } else {
+                    CalcOffset<COMP_T, RANK, DIM, SAME_SHAPE>(
+                        origIndicesOffset, static_cast<COMP_T>(sValue), yOffset, updatesOffset, TilingUint64Ub, params);
+                }
                 accumulatedValue += static_cast<float>(updates[updatesOffset]);
             } else {
                 break;
@@ -1123,7 +1167,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_DETERM) inline void SimtCompute(
 }
 
 template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint16_t RANK,
-          const uint16_t DIM>
+          const uint16_t DIM, const bool SAME_SHAPE>
 __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_DETERM) inline void SimtComputeASA(
     __ubuf__ IDX_T* sortedKey, __ubuf__ uint32_t* sortedIdx, __gm__ DATA_T* updates, __gm__ DATA_T* y,
     __ubuf__ uint64_t* TilingUint64Ub, uint32_t processA1, uint32_t processS, uint32_t processA0, COMP_T offset,
@@ -1160,7 +1204,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_DETERM) inline void SimtComputeA
         COMP_T updatesOffset = 0;
         uint32_t sIdx = a1Rem - a0Idx * processS;
         COMP_T origIndicesOffset = offset + a1Idx * midAxis * afterAxis + sIdx * afterAxis + a0Idx;
-        CalcOffset<COMP_T, RANK, DIM>(origIndicesOffset, static_cast<COMP_T>(sValue), yOffset, updatesOffset,
+        CalcOffset<COMP_T, RANK, DIM, SAME_SHAPE>(origIndicesOffset, static_cast<COMP_T>(sValue), yOffset, updatesOffset,
                                       TilingUint64Ub, params);
         float accumulatedValue;
         if constexpr (REDU == REDU_ADD) {
@@ -1176,8 +1220,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_DETERM) inline void SimtComputeA
             if (sortedKey[idx] == sValue && a0LoopIdx == a0Idx && a1LoopIdx == a1Idx) {
                 uint32_t sLoopIdx = a1Rem - a0LoopIdx * processS;
                 origIndicesOffset = offset + a1LoopIdx * midAxis * afterAxis + sLoopIdx * afterAxis + a0LoopIdx;
-                CalcOffset<COMP_T, RANK, DIM>(origIndicesOffset, static_cast<COMP_T>(sValue), yOffset, updatesOffset,
-                                              TilingUint64Ub, params);
+                if constexpr (SAME_SHAPE) {
+                    updatesOffset = origIndicesOffset;
+                } else {
+                    CalcOffset<COMP_T, RANK, DIM, SAME_SHAPE>(
+                        origIndicesOffset, static_cast<COMP_T>(sValue), yOffset, updatesOffset, TilingUint64Ub, params);
+                }
                 accumulatedValue += static_cast<float>(updates[updatesOffset]);
             } else {
                 break;
