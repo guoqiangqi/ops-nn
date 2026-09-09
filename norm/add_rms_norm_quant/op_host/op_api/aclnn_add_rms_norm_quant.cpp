@@ -87,6 +87,16 @@ static bool IsSocVersion310PFamily(op::SocVersion socVersion)
            socVersion == op::SocVersion::KIRIN9030;
 }
 
+static bool CheckOptionalParamRelation(op::SocVersion socVersion, const aclTensor* scales2Optional,
+                                       const aclTensor* zeroPoints2Optional)
+{
+    OP_CHECK(scales2Optional != nullptr || zeroPoints2Optional == nullptr || socVersion == op::SocVersion::ASCEND950,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                     "zeroPoints2Optional without scales2Optional is supported only on Ascend 950."),
+             return false);
+    return true;
+}
+
 static bool CheckCommonDtypeRelation(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
                                      const aclTensor* scales1, const aclTensor* scales2Optional,
                                      const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional,
@@ -277,6 +287,11 @@ static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const a
     // 1. 检查必选输入/输出是否为空指针
     CHECK_RET(CheckNotNull(x1, x2, gamma, scales1, y1Out, y2Out, xOut), ACLNN_ERR_PARAM_NULLPTR);
 
+    // 仅 Ascend 950 支持缺省 scales2 时通过 zeroPoints2 启用第二路量化，此时 scale 按 1 处理。
+    CHECK_RET(
+        CheckOptionalParamRelation(op::GetCurrentPlatformInfo().GetSocVersion(), scales2Optional, zeroPoints2Optional),
+        ACLNN_ERR_PARAM_INVALID);
+
     // 2. 检查输入/输出的数据类型是否合法
     CHECK_RET(CheckDtypeValid(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional, y1Out,
                               y2Out, xOut),
@@ -300,7 +315,8 @@ aclnnStatus ComputeAddRmsNormQuant(const aclTensor* x1, const aclTensor* x2, con
     aclTensor* y1ComputeOut = nullptr;
     aclTensor* y2ComputeOut = nullptr;
     aclTensor* xComputeOut = nullptr;
-    bool isDual = (nullptr != scales2Optional);
+    const bool isAscend950 = op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND950;
+    const bool isDual = (nullptr != scales2Optional) || (isAscend950 && nullptr != zeroPoints2Optional);
 
     int dstType = dstTypeMapQuant[y1Out->GetDataType()];
 
