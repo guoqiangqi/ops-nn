@@ -69,7 +69,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckShapeAllPositive(gert::Shape& shape)
+ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckShapeAllPositive(const gert::Shape& shape)
 {
     for (size_t i = 0; i < shape.GetDimNum(); i++) {
         OP_CHECK_IF(shape.GetDim(i) <= 0,
@@ -80,7 +80,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckShapeAllPositive(gert::Shape
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckShapeBeSameWithOne(gert::Shape& shape)
+ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckShapeBeSameWithOne(const gert::Shape& shape)
 {
     OP_CHECK_IF(shape.GetDimNum() != 1,
                 OP_LOGE(context_->GetNodeName(), "DimNum of shapes are not equal: %zu vs 1", shape.GetDimNum()),
@@ -91,7 +91,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckShapeBeSameWithOne(gert::Sha
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckShapeDimNum(gert::Shape& shape, int64_t minDimNum,
+ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckShapeDimNum(const gert::Shape& shape, int64_t minDimNum,
                                                                 int64_t maxDimNum, const char* name)
 {
     auto dimNum = static_cast<int64_t>(shape.GetDimNum());
@@ -102,7 +102,8 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckShapeDimNum(gert::Shape& sha
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckShapePrefixMatch(gert::Shape& prefixShape, gert::Shape& fullShape,
+ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckShapePrefixMatch(const gert::Shape& prefixShape,
+                                                                     const gert::Shape& fullShape,
                                                                      const char* prefixName, const char* fullName)
 {
     OP_CHECK_IF(prefixShape.GetDimNum() > fullShape.GetDimNum(),
@@ -118,7 +119,8 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckShapePrefixMatch(gert::Shape
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckShapeSuffixMatch(gert::Shape& suffixShape, gert::Shape& fullShape,
+ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckShapeSuffixMatch(const gert::Shape& suffixShape,
+                                                                     const gert::Shape& fullShape,
                                                                      const char* suffixName, const char* fullName)
 {
     OP_CHECK_IF(suffixShape.GetDimNum() > fullShape.GetDimNum(),
@@ -135,7 +137,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckShapeSuffixMatch(gert::Shape
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckShapesEqual(gert::Shape& shape0, gert::Shape& shape1)
+ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckShapesEqual(const gert::Shape& shape0, const gert::Shape& shape1)
 {
     OP_CHECK_IF(shape0.GetDimNum() != shape1.GetDimNum(),
                 OP_LOGE(context_->GetNodeName(), "DimNum of shapes are not equal: %zu vs %zu", shape0.GetDimNum(),
@@ -151,7 +153,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckShapesEqual(gert::Shape& sha
     return ge::GRAPH_SUCCESS;
 }
 
-void RmsNormGradQuantRegbaseTiling::CalcRowsAndCols(gert::Shape& xShape, gert::Shape& gammaShape)
+void RmsNormGradQuantRegbaseTiling::CalcRowsAndCols(const gert::Shape& xShape, const gert::Shape& gammaShape)
 {
     rows_ = 1;
     cols_ = 1;
@@ -204,7 +206,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckRstdGammaAndScalesShapes(ger
                                                                              gert::Shape& gammaShape)
 {
     // check rstd
-    inputShape = context_->GetInputShape(INPUT_INDEX_2);
+    auto inputShape = context_->GetInputShape(INPUT_INDEX_2);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
     rstdShape = inputShape->GetStorageShape();
     if (CheckShapeAllPositive(rstdShape) != ge::GRAPH_SUCCESS) {
