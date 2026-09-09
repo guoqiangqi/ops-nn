@@ -104,9 +104,10 @@ bool AdaptiveSlidingWindowMixBasicAPITiling::IsCapable()
     bool isScaleVecPostProcess = inputParams_.isPerChannel &&
                                  !(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64);
     bool isFp8OrHif8TTBiasMix = IsFp8OrHif8TTFloatBiasMix(inputParams_);
+    const bool existingNz = inputParams_.transA == 0 && IsMixTensorapi(inputParams_) &&
+                            inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ;
     bool capable = (isScaleVecPostProcess || inputParams_.isPertoken || isBf16Mix_ || isFp8OrHif8TTBiasMix) &&
-                   inputParams_.transA == 0 && IsMixTensorapi(inputParams_) &&
-                   inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && IsTensorapiCapable();
+                   (existingNz || IsNdMixTensorapi(inputParams_)) && IsTensorapiCapable();
     return capable;
 }
 
@@ -134,11 +135,14 @@ const void* AdaptiveSlidingWindowMixBasicAPITiling::GetTilingData() const
                                         static_cast<const void*>(&tilingData_);
 }
 
-uint64_t AdaptiveSlidingWindowMixBasicAPITiling::GetBaseMAlignSize() const { return CUBE_BLOCK; }
+uint64_t AdaptiveSlidingWindowMixBasicAPITiling::GetBaseMAlignSize() const
+{
+    return inputParams_.transA ? GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.aDtype) : CUBE_BLOCK;
+}
 
 bool AdaptiveSlidingWindowMixBasicAPITiling::InitBaseBlockOptimizeInfo(BaseBlockOptimizeInfo& info)
 {
-    info.baseMAlign = CUBE_BLOCK;
+    info.baseMAlign = GetBaseMAlignSize();
     info.baseNAlign = inputParams_.transB ? CUBE_BLOCK : GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.bDtype);
     info.baseKAlign = (inputParams_.transA && !inputParams_.transB) ?
                           GetShapeWithDataType(BASIC_BLOCK_SIZE_32, inputParams_.aDtype) :
@@ -279,6 +283,16 @@ bool AdaptiveSlidingWindowMixBasicAPITiling::CalcBasicBlock()
     adaptiveWin_.baseM = baseBlockRes.baseM;
     adaptiveWin_.baseN = baseBlockRes.baseN;
     adaptiveWin_.baseK = baseBlockRes.baseK;
+    if (inputParams_.bFormat == ge::FORMAT_ND && inputParams_.transA) {
+        // Transposed A occupies a C0-aligned M extent in L1/L0, even when logical M is smaller.
+        adaptiveWin_.baseM = ops::CeilAlign(adaptiveWin_.baseM, GetBaseMAlignSize());
+        const uint64_t maxK = GetShapeWithDataType(compileInfo_.l0aSize / DB_SIZE / adaptiveWin_.baseM,
+                                                  inputParams_.aDtype);
+        adaptiveWin_.baseK = std::min(adaptiveWin_.baseK, ops::FloorAlign(maxK, CUBE_REDUCE_BLOCK));
+        if (adaptiveWin_.baseK == 0UL) {
+            return false;
+        }
+    }
     OptimizeBaseBlock();
     adaptiveWin_.useTailWinLogic = baseBlockRes.useTailWinLogic;
     return true;
@@ -376,7 +390,16 @@ void AdaptiveSlidingWindowMixBasicAPITiling::CalculateNBufferNum4Mix()
 void AdaptiveSlidingWindowMixBasicAPITiling::UpdateAFullLoadStatus()
 {
     uint64_t realBaseMSize = adaptiveWin_.mBaseTailSplitCnt == 1UL ? adaptiveWin_.baseM : adaptiveWin_.mTailMain;
+    if (inputParams_.bFormat == ge::FORMAT_ND && inputParams_.transA) {
+        realBaseMSize = ops::CeilAlign(realBaseMSize, GetBaseMAlignSize());
+    }
     uint64_t singleCoreASize = GetSizeWithDataType(realBaseMSize * inputParams_.kSize, inputParams_.aDtype);
+    if (inputParams_.bFormat == ge::FORMAT_ND) {
+        const uint64_t alignedM = ops::CeilAlign(realBaseMSize, GetBaseMAlignSize());
+        const uint64_t alignedK = ops::CeilAlign(inputParams_.kSize, inputParams_.transA ? CUBE_BLOCK :
+            GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.aDtype));
+        singleCoreASize = GetSizeWithDataType(alignedM * alignedK, inputParams_.aDtype);
+    }
     isAFullLoad_ = singleCoreASize <= aicoreParams_.l1Size / AFULLLOAD_SINGLE_CORE_A_SCALER &&
                    adaptiveWin_.mBlockCnt < WINDOW_LEN && aicoreParams_.aicNum % adaptiveWin_.mBlockCnt == 0 &&
                    adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum && inputParams_.batchC == 1;
