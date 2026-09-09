@@ -16,4 +16,5 @@ add_kernel_sources(
     KERNEL_SRC arch35/foreach_pow_scalar_and_tensor.cpp
     COMPUTE_UNITS ascend950
     AUTO_SYNC false
+    OPTIONS "--cce-use-fast-math=false"
 )
