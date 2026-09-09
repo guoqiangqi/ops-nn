@@ -61,11 +61,22 @@
  * an output the kernel skipped would return whatever was already in that memory, which is not the
  * same thing as returning zero.
  *
- * fp32 ONLY, AND THE DECLARATION SAYS SO. The gate arithmetic runs in fp32 throughout and the
- * L1 -> L0B fractal parameters differ between 2-byte and 4-byte operands, so a half path is a
- * separate implementation rather than a dtype switch. Declaring DT_FLOAT16 here would move the
- * refusal from op-select time to tiling time and advertise a capability the kernel does not have --
- * the risk BlockLstm's own requirements register carries open as item 1.
+ * THREE DTYPES DECLARED, ONE IMPLEMENTED. The goal is to take over what aclnnLSTM does on ascend950,
+ * and aclnnLSTM's callers are not all fp32; half precision is part of the target, not a later phase.
+ * So fp32, fp16 and bf16 are all declared here, and tiling refuses the two that have no kernel yet
+ * with a message that names the gap. See single_layer_lstm_tiling.cpp.
+ *
+ * That declaration has a known cost: it moves the refusal from op-select time to tiling time, and it
+ * advertises in the generated ops-info what the kernel cannot yet do. That is the risk BlockLstm's
+ * requirements register carries open as item 1, and it is real. What makes it acceptable HERE, today,
+ * is that no caller can reach the refusal: there is no REG_OP so graph mode cannot select this node,
+ * acl_op::lstm names DynamicRNN and not us, and the aclnn path passes through
+ * SingleLayerLstmSupports() which still requires DT_FLOAT. The day op_graph/ is added, that argument
+ * expires and either the kernels exist or the declaration comes back out.
+ *
+ * The half path is a separate implementation rather than a dtype switch: the gate arithmetic stays in
+ * fp32 regardless, but the L1 -> L0B fractal width goes 8 -> 16, which moves the alignment rule, the
+ * L0B ceiling on H and the L0A ceiling on K all at once.
  */
 
 #include "register/op_def_registry.h"
@@ -79,14 +90,14 @@ public:
         auto input = [this](const char* n) -> OpParamDef& {
             return this->Input(n)
                 .ParamType(REQUIRED)
-                .DataType({ge::DT_FLOAT})
+                .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
                 .Format({ge::FORMAT_ND})
                 .UnknownShapeFormat({ge::FORMAT_ND});
         };
         auto output = [this](const char* n) -> OpParamDef& {
             return this->Output(n)
                 .ParamType(REQUIRED)
-                .DataType({ge::DT_FLOAT})
+                .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
                 .Format({ge::FORMAT_ND})
                 .UnknownShapeFormat({ge::FORMAT_ND});
         };

@@ -48,7 +48,7 @@
 
 ## 约束
 
-- 数据类型：仅 `float32`。
+- 数据类型：def 层声明 `float32` / `float16` / `bfloat16`，**kernel 只实现 `float32`**；另外两个由 tiling 点名拒绝，消息里写明“已在算子定义中声明但尚未实现”。声明它们是因为接管 `aclnnLSTM` 在本 SoC 上做的事包含半精度——把自己的缺口写成“下一阶段”会让它读起来像别人的能力。代价与失效条件见 `single_layer_lstm_def.cpp` 的头注释。
 - `input_size` 与 `hidden_size` 必须是 8 的整数倍。这是硬件约束：epilogue 中每一次跨步 UB 搬运都以 32 字节块表述行距，8 个 float 恰为一块，不足一块的行距无法表达——第 0 行正确、其后全错。`batch` 无此约束，由 kernel 内精确处理。
 - `hidden_size` 上限来自 L0B：单个门的 `[H, H]` fp32 分块必须装进 64 KB，因此上界在 128 附近。超出的形状由 tiling 在主机侧拒绝。
 - `direction` 仅支持 `UNIDIRECTIONAL`，`gate_order` 仅支持 `ifjo`。不支持的取值**被拒绝而非忽略**：被静默忽略的非默认值会训练出一个似是而非的错模型，而拒绝只需一条错误信息。
@@ -87,11 +87,12 @@ bash build.sh -u --ophost --ops=single_layer_lstm --soc=ascend950
 | 项 | 结果 |
 | :-- | :-- |
 | 主机侧 tiling：2 个接受形状 + 6 个拒绝形状 | 通过，8 个用例 |
+| 主机侧 tiling：fp16 / bf16 已声明未实现，各一条拒绝 | **未编译**，2 个用例 |
 | 主机侧 InferShape：输出形状 + 秩拒绝 | 通过，2 个用例 |
 | 片上预算与拒绝（`tests/ut/op_host/test_single_layer_lstm_budget_tiling.cpp`） | 通过，3 个用例 |
 | kernel 相 A（输入投影）对双精度参考，H=64 与 H=8 两个形状 | 通过，最差 8.7e-08 |
 
-合计 **13/13**。
+合计 **13/13 已跑通**；上表最后一行的 2 条是本次新增，**尚未编译**——开发环境根分区满，起不了构建。合入前必须补跑。
 
 ### 真机（`Ascend950PR_9579`，28 AICORE，CANN 9.1.0）
 
