@@ -38,7 +38,6 @@ extern "C" {
  * @param [in] dstTypeMax: 表示量化目标类型的最大值。
  * 在MX场景（mxfp4/float8_xx）中，当scaleAlg=0时dstTypeMax必须为0.0；
  * 当scaleAlg=2时dstTypeMax必须在[6.0, 12.0]范围内。
- * 在INT场景中不校验此参数。
  * @param [in] trans: 表示输出y是否转置。
  * 目前只支持false。
  * @param [out] yOut: 量化后的输出张量。
