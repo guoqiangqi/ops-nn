@@ -541,11 +541,12 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     const int64_t planeStride = tilingData_.base.hOutput * rowStride;
     const int64_t inHw = tilingData_.base.hOutput * tilingData_.base.wOutput;
 
-    // A3 多窗口打包门控：VALID（组内窗口同尺寸，无右缘裁剪）+ wFactor≥2（C < vlT/2）
-    // P0-28：模式寄存器已改为 ComputeMultiWindowArgmax 内部生成（跨函数传 RegTensor&
-    // 引用触发 bisheng 前端 SEGV，坑账 #10）
-    constexpr int64_t vlT = platform::GetVRegSize() / sizeof(T);
-    const int64_t wFactorRaw = vlT / cDim_;
+    // A3 多窗口打包门控：VALID（组内窗口同尺寸，无右缘裁剪）+ wFactor≥2。
+    // P0-27/P0-29：wFactor 必须按索引域 lane 容量算（vRegSize/4=64，v3 同款
+    // repeatElm=V_REG_SIZE/sizeof(int32)），不能按数据域 vlT——组 count=groupW*C
+    // 超 64 会丢 lane 32..63 之后窗的 int32 索引（_32 指纹：count=128）
+    constexpr int64_t vlIdxA3 = platform::GetVRegSize() / sizeof(int32_t);
+    const int64_t wFactorRaw = vlIdxA3 / cDim_;
     const bool a3On = (!isPad_) && (wFactorRaw >= 2) && (wArgmaxActual_ >= 2);
     const int64_t wFactor = a3On ? wFactorRaw : 1;
 
