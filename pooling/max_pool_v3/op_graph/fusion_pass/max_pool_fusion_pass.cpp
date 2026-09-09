@@ -59,12 +59,8 @@ inline static bool IsRegbasePlatform()
     OptionalInfo optInfo;
     OP_LOGE_IF(PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(info, optInfo) != SUCCESS, false,
                kPassName.c_str(), "Get platform_info failed.");
-    const std::string socVersion = info.str_info.short_soc_version;
-    const int32_t npuArch = info.soc_info.arch_type;
-    bool isRegbasePlatform = (npuArch == static_cast<int32_t>(NpuArch::DAV_3510) ||
-                              npuArch == static_cast<int32_t>(NpuArch::DAV_5102));
-    OPS_LOG_D(kPassName.c_str(), "Platform short soc: %s, npu arch: %d, is_regbase: %d", socVersion.c_str(), npuArch,
-              isRegbasePlatform);
+    bool isRegbasePlatform = (socVersion == "Ascend950" || socVersion == "MC62" || socVersion == "Ascend350");
+    OPS_LOG_D(kPassName.c_str(), "Platform short soc: %s, is_regbase: %d", socVersion.c_str(), isRegbasePlatform);
     return isRegbasePlatform;
 }
 
