@@ -26,10 +26,12 @@ def main():
     parser.add_argument("--mode", choices=("kernel", "aclnn"), required=True)
     parser.add_argument("--timeout", type=int, default=7200)
     parser.add_argument("--parallel-compile", type=int, default=4)
+    parser.add_argument("--devices", type=int, default=1)
+    parser.add_argument("--kernel-mode", choices=("jit", "binary"), default="jit")
     parser.add_argument("--filter", default="")
     args = parser.parse_args()
     suite = args.suite.resolve()
-    plugin = Path(__file__).resolve().parent
+    plugin = Path(__file__).resolve().parent / "assets/mix_nd_golden.py"
     if not (suite / "manifest.json").is_file():
         parser.error("Generate the suite and manifest first")
     cmd = [
@@ -44,6 +46,8 @@ def main():
         "--plugin",
         str(plugin),
         f"--pc={args.parallel_compile}",
+        f"--dev={args.devices}",
+        "--warmup=false",
         "--run",
         "1",
         "--compare",
@@ -52,7 +56,8 @@ def main():
         "true",
     ]
     if args.mode == "kernel":
-        cmd += ["-d=false", "-b=release"]
+        cmd += ["-d=false"]
+        cmd += ["-c=true"] if args.kernel_mode == "jit" else ["-b=release"]
     if args.filter:
         cmd += ["-t", args.filter]
     report = {

@@ -42,6 +42,14 @@ def generate(destination, seed):
         shapes[index] = value
         case["input_shapes"] = tuple(shapes)
 
+    def invalid_batch_bias(case, batch, middle):
+        # Use a valid 3-D output so the intended bias dimension check is reached.
+        for index in (0, 1):
+            shape_input(case, index, (1,) + tuple(case["input_shapes"][index]))
+        case["batch_a"] = case["batch_b"] = (1,)
+        case["output_shape"] = (1,) + tuple(case["output_shape"])
+        shape_input(case, 4, (batch, middle, case["mnk"][1]))
+
     reject(
         "A/B K mismatch", lambda c: shape_input(c, 1, (c["mnk"][2] + 1, c["mnk"][1]))
     )
@@ -54,11 +62,11 @@ def generate(destination, seed):
     reject("bias N mismatch", lambda c: shape_input(c, 4, (c["mnk"][1] + 1,)))
     reject(
         "bias middle dimension must be one",
-        lambda c: shape_input(c, 4, (1, 2, c["mnk"][1])),
+        lambda c: invalid_batch_bias(c, 1, 2),
     )
     reject(
         "bias batch must match output batch",
-        lambda c: shape_input(c, 4, (2, 1, c["mnk"][1])),
+        lambda c: invalid_batch_bias(c, 2, 1),
     )
     reject(
         "offset unsupported for ordinary Mix output",

@@ -21,7 +21,7 @@ from pathlib import Path
 import random
 import secrets
 
-VERSION = 1
+VERSION = 2
 F8 = tuple(itertools.product(("float8_e4m3fn", "float8_e5m2"), repeat=2))
 H8 = (("hifloat8", "hifloat8"),)
 OUT_CODES = {"float16": 1, "bfloat16": 27, "float32": 0}
@@ -92,8 +92,10 @@ def dimensions(rng, rule):
     elif rule == "RG04":
         k += rng.choice((-1, 1, 7))
     elif rule == "RG05":
-        m = rng.randint(8, 24) * 32
-        n = rng.randint(64, 128) * 32
+        # Keep fewer than four M blocks and enough N blocks to exceed core count.
+        # Actual AL1 selection must still be verified from compiler artifacts.
+        m = rng.randint(2, 8) * 32
+        n = rng.randint(384, 512) * 32
         k = rng.randint(1, 4) * 32
     elif rule == "RG06":
         m = rng.randint(8, 16) * 32
@@ -211,6 +213,8 @@ def row(case, api):
             tensor_view_shapes=repr(tuple(shapes[i] for i in order) + (output,)),
             tensor_dtypes=repr(tuple(dtypes[i] for i in order) + (case["out"],)),
             tensor_formats=repr(("ND",) * 7),
+            precision_tolerances=repr(((0.001, 0.001),) * 7),
+            absolute_precision=repr((0.001,) * 7),
             attributes=repr(
                 {"transposeX1": case["transpose_a"], "transposeX2": case["transpose_b"]}
             ),
