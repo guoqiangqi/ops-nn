@@ -21,6 +21,7 @@ public:
     explicit LayerNormQuant(const char* name) : OpDef(name)
     {
         AddInputsOutputs();
+        AddOutputs();
         AddAttrsAndCommonConfigs();
         Add310PConfig();
         Add950Config();

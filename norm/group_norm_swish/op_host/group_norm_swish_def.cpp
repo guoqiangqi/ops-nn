@@ -20,6 +20,7 @@ public:
     explicit GroupNormSwish(const char* name) : OpDef(name)
     {
         AddInputsOutputs();
+        AddOutputs();
         AddAttrs();
         AddKirinConfigs();
         Add910bConfigs();
