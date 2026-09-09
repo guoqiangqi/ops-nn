@@ -124,7 +124,7 @@ protected:
     int32_t dtypeByte_ = 2;
     Conv3DBackpropFilterV2TilingData tilingData_;
     Conv3dBpFilterV2RunInfo runInfo_;
-    Conv3dBackpropV2TBETilingData tbeTiling_;
+    optiling::Conv3dBackpropV2TBETilingData tbeTiling_;
 };
 
 } // namespace Conv

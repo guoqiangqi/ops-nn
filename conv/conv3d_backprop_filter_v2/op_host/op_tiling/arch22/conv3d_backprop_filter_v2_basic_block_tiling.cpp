@@ -77,7 +77,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTiling::GetShapeAttrsInfo()
         return ge::GRAPH_SUCCESS;
     }
     opName_ = context_->GetNodeName();
-    if (!GetTbeTiling(context_, tbeTiling_, OpTypeV2::kConv3DBackpropFilterV2)) {
+    if (!GetTbeTiling(context_, tbeTiling_, optiling::OpTypeV2::kConv3DBackpropFilterV2)) {
         OP_LOGE(context_->GetNodeName(), "GetTbeTiling failed");
         return ge::GRAPH_FAILED;
     }

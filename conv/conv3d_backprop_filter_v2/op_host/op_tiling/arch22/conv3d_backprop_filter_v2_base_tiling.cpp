@@ -150,7 +150,7 @@ ge::graphStatus Conv3DBackpropFilterV2Tiling::DoOpTiling()
         return ge::GRAPH_FAILED;
     }
 
-    if (!GetTbeTiling(context_, tbeTiling_, OpTypeV2::kConv3DBackpropFilterV2)) {
+    if (!GetTbeTiling(context_, tbeTiling_, optiling::OpTypeV2::kConv3DBackpropFilterV2)) {
         OP_LOGE(context_->GetNodeName(), "GetTbeTiling failed");
         return ge::GRAPH_FAILED;
     }
