@@ -24,22 +24,14 @@ extern "C" __global__ __aicore__ void sync_batch_norm_backward_elemt(GM_ADDR gra
                                                                      GM_ADDR grad_input, GM_ADDR workspace,
                                                                      GM_ADDR tiling);
 
-struct EleBaseTilingData {
+struct EleBaseTilingData16B {
     int64_t dim0;
     int32_t coreNum;
     int32_t ubFormer;
-    int64_t blockFormer;
-    int64_t blockNum;
-    int64_t ubLoopOfFormerBlock;
-    int64_t ubLoopOfTailBlock;
-    int64_t ubTailOfFormerBlock;
-    int64_t ubTailOfTailBlock;
-    int64_t elemNum;
-    uint64_t scheMode;
 };
 
 struct SyncBatchNormBackwardElemtTilingData {
-    EleBaseTilingData baseTiling;
+    EleBaseTilingData16B baseTiling;
 };
 
 class sync_batch_norm_backward_elemt_test : public testing::Test {
@@ -79,14 +71,6 @@ TEST_F(sync_batch_norm_backward_elemt_test, test_case_fp32_1)
     tilingDatafromBin->baseTiling.dim0 = 100;
     tilingDatafromBin->baseTiling.coreNum = 1;
     tilingDatafromBin->baseTiling.ubFormer = 512;
-    tilingDatafromBin->baseTiling.blockFormer = 100;
-    tilingDatafromBin->baseTiling.blockNum = 1;
-    tilingDatafromBin->baseTiling.ubLoopOfFormerBlock = 1;
-    tilingDatafromBin->baseTiling.ubLoopOfTailBlock = 1;
-    tilingDatafromBin->baseTiling.ubTailOfFormerBlock = 100;
-    tilingDatafromBin->baseTiling.ubTailOfTailBlock = 100;
-    tilingDatafromBin->baseTiling.elemNum = 100;
-    tilingDatafromBin->baseTiling.scheMode = 1;
 
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
