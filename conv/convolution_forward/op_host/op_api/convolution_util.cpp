@@ -366,6 +366,7 @@ bool CheckDisContinuousStride(const aclTensor* input, const std::vector<int64_t>
     uint32_t totalDims = std::min(viewStrides.size(), newStrides.size());
     if (dims > totalDims) {
         OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "Invalid dims");
+        return false;
     }
     for (size_t i = 0; i < dims; i++) {
         if (viewStrides[i] != newStrides[i]) {
@@ -405,7 +406,7 @@ void GetL1Size()
     OP_LOGD("GetL1Size returned: %lu", g_l1Size);
 }
 
-bool CheckDmaLimits(const struct ConvolutionOpInfo* opInfo, const aclTensor* input, const aclTensor* weight,
+bool CheckDmaLimits(const aclTensor* input, const aclTensor* weight,
                     const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation,
                     const aclTensor* bias)
 {
@@ -421,10 +422,9 @@ bool CheckDmaLimits(const struct ConvolutionOpInfo* opInfo, const aclTensor* inp
     int64_t padRight = (*padding)[SplitWInfo::RIGHT_INDEX_ATTR];
     int64_t m0 = SplitWInfo::BLK_M;
     int64_t n0 = SplitWInfo::BLK_N;
-    int64_t k0 = SplitWInfo::BLK_LEN / SplitWInfo::gDataTypeSizeTab[opInfo->weightDtype];
-    uint32_t inputDtypeSize = SplitWInfo::gDataTypeSizeTab[opInfo->inputDtype];
-    uint32_t weightDtypeSize = SplitWInfo::gDataTypeSizeTab[opInfo->weightDtype];
-    uint32_t biasDtypeSize = SplitWInfo::gDataTypeSizeTab[opInfo->biasDtype];
+    uint32_t weightDtypeSize = SplitWInfo::gDataTypeSizeTab[weight->GetDataType()];
+    uint32_t inputDtypeSize = SplitWInfo::gDataTypeSizeTab[input->GetDataType()];
+    int64_t k0 = SplitWInfo::BLK_LEN / weightDtypeSize;
     uint64_t nBL1min = n0;
 
     if (orgKh * orgKw * k0 > SplitWInfo::POSK_LIMIT) {
@@ -433,7 +433,7 @@ bool CheckDmaLimits(const struct ConvolutionOpInfo* opInfo, const aclTensor* inp
 
     uint64_t biasL1Size = 0;
     if (bias != nullptr) {
-        biasL1Size = ConvAlignB(nBL1min * biasDtypeSize, SplitWInfo::BLK_LEN);
+        biasL1Size = ConvAlignB(nBL1min * SplitWInfo::gDataTypeSizeTab[bias->GetDataType()], SplitWInfo::BLK_LEN);
     }
 
     uint64_t kBL1min = k0 * orgKh * orgKw;
