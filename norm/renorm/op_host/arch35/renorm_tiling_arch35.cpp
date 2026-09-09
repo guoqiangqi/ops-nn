@@ -2472,15 +2472,15 @@ struct RenormCompileInfo {};
 
 IMPL_OP_OPTILING(Renorm).Tiling(RenormTilingFunc).TilingParse<RenormCompileInfo>(TilingParseForRenorm);
 
-    OP_CHECK_IF(GetAndCheckReduceAxis() != ge::GRAPH_SUCCESS,
-                OP_LOGE("RenormTiling", "get and check reduce axis failed."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(GetAndCheckOtherAttrs(xDtype_) != ge::GRAPH_SUCCESS,
-                OP_LOGE("RenormTiling", "get and check attr failed."), return ge::GRAPH_FAILED);
+OP_CHECK_IF(GetAndCheckReduceAxis() != ge::GRAPH_SUCCESS, OP_LOGE("RenormTiling", "get and check reduce axis failed."),
+            return ge::GRAPH_FAILED);
+OP_CHECK_IF(GetAndCheckOtherAttrs(xDtype_) != ge::GRAPH_SUCCESS, OP_LOGE("RenormTiling", "get and check attr failed."),
+            return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(TilingReduce(compileInfo) != ge::GRAPH_SUCCESS,
-                OP_LOGE(tilingContext_->GetNodeName(), "do tilingData_ failed for reduce"), return ge::GRAPH_FAILED);
+OP_CHECK_IF(TilingReduce(compileInfo) != ge::GRAPH_SUCCESS,
+            OP_LOGE(tilingContext_->GetNodeName(), "do tilingData_ failed for reduce"), return ge::GRAPH_FAILED);
 
-    return SetTilingData();
+return SetTilingData();
 }
 
 ge::graphStatus Tiling4RenormFunc(gert::TilingContext* context)
