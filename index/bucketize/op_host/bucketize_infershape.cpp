@@ -22,14 +22,14 @@ static ge::graphStatus InferDataTypeForBucketize(gert::InferDataTypeContext* con
     }
     const auto* attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const int64_t* dtype = attrs->GetAttrPointer<int64_t>(1);
+    const ge::DataType* dtype = attrs->GetAttrPointer<ge::DataType>(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, dtype);
-    if (*dtype != static_cast<int64_t>(ge::DT_INT32) && *dtype != static_cast<int64_t>(ge::DT_INT64)) {
-        OP_LOGE(context->GetNodeName(), "Bucketize output dtype must be int32 or int64, got %ld", *dtype);
+    if (*dtype != ge::DT_INT32 && *dtype != ge::DT_INT64) {
+        OP_LOGE(context->GetNodeName(), "Bucketize output dtype must be int32 or int64, got %d",
+                static_cast<int>(*dtype));
         return GRAPH_FAILED;
     }
-    const auto outputDtype = static_cast<ge::DataType>(*dtype);
-    context->SetOutputDataType(0, outputDtype);
+    context->SetOutputDataType(0, *dtype);
     return GRAPH_SUCCESS;
 }
 
