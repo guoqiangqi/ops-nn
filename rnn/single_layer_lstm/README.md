@@ -87,12 +87,12 @@ bash build.sh -u --ophost --ops=single_layer_lstm --soc=ascend950
 | 项 | 结果 |
 | :-- | :-- |
 | 主机侧 tiling：2 个接受形状 + 6 个拒绝形状 | 通过，8 个用例 |
-| 主机侧 tiling：fp16 / bf16 已声明未实现，各一条拒绝 | **未编译**，2 个用例 |
+| 主机侧 tiling：fp16 / bf16 已声明未实现，各一条拒绝 | 通过，2 个用例 |
 | 主机侧 InferShape：输出形状 + 秩拒绝 | 通过，2 个用例 |
 | 片上预算与拒绝（`tests/ut/op_host/test_single_layer_lstm_budget_tiling.cpp`） | 通过，3 个用例 |
 | kernel 相 A（输入投影）对双精度参考，H=64 与 H=8 两个形状 | 通过，最差 8.7e-08 |
 
-合计 **13/13 已跑通**；上表最后一行的 2 条是本次新增，**尚未编译**——开发环境根分区满，起不了构建。合入前必须补跑。
+合计 **15/15**。
 
 ### 真机（`Ascend950PR_9579`，28 AICORE，CANN 9.1.0）
 
