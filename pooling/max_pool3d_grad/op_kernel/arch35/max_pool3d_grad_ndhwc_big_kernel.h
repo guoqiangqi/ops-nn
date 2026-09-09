@@ -38,6 +38,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "../pool_grad_common/arch35/pool3d_grad_struct_common.h"
 #include "../../pool_3d_common/arch35/pool_big_kernel_utils.h"
+#include "../../pool_3d_common/arch35/gather_index_impl.h"
 #include "pool_utils/arch35/index/max_pool_with_argmax_index.h"
 #include "pool_utils/arch35/compute/max_pool_negative_value.h"
 #include "max_pool3d_grad_small_kernel_scatter.h"
@@ -647,6 +648,18 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     const int64_t rowStride = inW * cAlignedC;
     const int64_t planeStride = tilingData_.base.hOutput * rowStride;
     const uint32_t count = static_cast<uint32_t>(groupW * cDim_);
+    // 模式生成走 shipped 路径（v3 small_c 同款）：tensor 级 GenGatherIndexTwoDim 写
+    // helpBuf，扫描 scope 内 LoadAlign 装载。寄存器域 Arange/Div 链在本上下文实测
+    // 产出全零（探针 111/112），弃用。
+    //   pat  = seg*wStride*cAlignedC + c  ← TwoDim(cDim_, wStride*cAlignedC, 1, 1)
+    //   flat = seg*wStride               ← TwoDim(cDim_, wStride, 1, 0)
+    LocalTensor<uint32_t> patTensor = helpBuf_.Get<uint32_t>()[0];
+    LocalTensor<uint32_t> flatTensor = helpBuf_.Get<uint32_t>()[64];
+    GatherIndexImpl::GenGatherIndexTwoDim<uint32_t>(
+        static_cast<uint32_t>(cDim_), static_cast<uint32_t>(tilingData_.base.wStride * cAlignedC), 1, 1, patTensor, 1);
+    GatherIndexImpl::GenGatherIndexTwoDim<uint32_t>(
+        static_cast<uint32_t>(cDim_), static_cast<uint32_t>(tilingData_.base.wStride), 1, 0, flatTensor, 1);
+    PipeBarrier<PIPE_ALL>();
     __VEC_SCOPE__
     {
         uint32_t maskCount = count;
@@ -657,36 +670,18 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         Reg::RegTensor<uint32_t> gatherIdx;
         Reg::RegTensor<uint16_t> gatherIdxU16;
         Reg::RegTensor<int32_t> idxReg, candIdx;
-        Reg::RegTensor<int32_t> patLocal, flatLocal;
+        Reg::RegTensor<uint32_t> patLocal, flatLocal;
         Reg::MaskReg gtMask, nanMask, updMask;
         PoolUtils::Compute::DuplicateNegInfReg<T>(maxReg);
-        // 模式寄存器就地生成（不得作为引用参数跨函数）：
-        //   lane = seg*cDim_ + c；patLocal = seg*wStride*cAlignedC + c；flatLocal = seg*wStride
-        {
-            Reg::RegTensor<int32_t> laneIdx, segReg, segInc, cLane, cCntReg;
-            Reg::Arange(laneIdx, 0);
-            Reg::Duplicate(cCntReg, static_cast<int32_t>(cDim_), maskI32);
-            Reg::Div(segReg, laneIdx, cCntReg, maskI32);
-            Reg::Muls(segInc, segReg, static_cast<int32_t>(cDim_), maskI32);
-            Reg::Sub(cLane, laneIdx, segInc, maskI32);
-            Reg::Muls(patLocal, segReg, static_cast<int32_t>(tilingData_.base.wStride * cAlignedC), maskI32);
-            Reg::Add(patLocal, patLocal, cLane, maskI32);
-            Reg::Muls(flatLocal, segReg, static_cast<int32_t>(tilingData_.base.wStride), maskI32);
-        }
-        Reg::Adds(idxReg, flatLocal, static_cast<int32_t>(flatBase), maskI32);
-        // [A3-PROBE] 首组（storeBase==0）四段转储：模式/首次 gather 索引/首次数据/扫描结果
+        Reg::LoadAlign(patLocal, (__ubuf__ uint32_t*)patTensor.GetPhyAddr());
+        Reg::LoadAlign(flatLocal, (__ubuf__ uint32_t*)flatTensor.GetPhyAddr());
+        Reg::Adds(idxReg, (Reg::RegTensor<int32_t>&)flatLocal, static_cast<int32_t>(flatBase), maskI32);
         const bool probeThis = (!a3ProbeDone_) && (argmaxStoreBase == 0);
-        if (probeThis) {
-            __ubuf__ int32_t* probeAddr = (__ubuf__ int32_t*)helpBuf_.Get<int32_t>().GetPhyAddr();
-            Reg::StoreAlign(probeAddr + 0, patLocal, maskI32);
-            Reg::StoreAlign(probeAddr + 64, flatLocal, maskI32);
-        }
         for (uint16_t d = 0; d < static_cast<uint16_t>(curKD); d++) {
             for (uint16_t h = 0; h < static_cast<uint16_t>(curKH); h++) {
                 for (uint16_t w = 0; w < static_cast<uint16_t>(curKW); w++) {
                     const int64_t elemOff = d * planeStride + h * rowStride + w * cAlignedC;
-                    Reg::Adds(gatherIdx, (Reg::RegTensor<uint32_t>&)patLocal,
-                              static_cast<uint32_t>(tileElemBase + elemOff), maskU32);
+                    Reg::Adds(gatherIdx, patLocal, static_cast<uint32_t>(tileElemBase + elemOff), maskU32);
                     if constexpr (std::negation<std::is_same<T, float>>::value) {
                         // u16 gather 三件套：index 寄存器算完立即消费，不得跨语句存活
                         AscendC::Reg::Cast<uint16_t, uint32_t, castTraitU32U16>(gatherIdxU16, gatherIdx, maskU32);
@@ -695,17 +690,13 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                     } else {
                         AscendC::Reg::Gather(xReg, xTileAddr, gatherIdx, computeT);
                     }
-                    if (probeThis && d == 0 && h == 0 && w == 0) {
-                        __ubuf__ int32_t* probeAddr = (__ubuf__ int32_t*)helpBuf_.Get<int32_t>().GetPhyAddr();
-                        Reg::StoreAlign(probeAddr + 128, (Reg::RegTensor<int32_t>&)gatherIdx, maskI32);
-                        Reg::StoreAlign(probeAddr + 192, (Reg::RegTensor<int32_t>&)xReg, computeT);
-                    }
                     Reg::Compare<T, CMPMODE::NE>(nanMask, xReg, xReg, computeT);
                     Reg::Compare<T, CMPMODE::GT>(gtMask, xReg, maxReg, computeT);
                     Reg::MaskXor(updMask, gtMask, nanMask, computeT);
                     // 值更新走 Reg::Max（v3 GatherImpl:119 同款，免谓词参与）
                     Reg::Max(maxReg, xReg, maxReg, computeT);
-                    Reg::Adds(candIdx, flatLocal, static_cast<int32_t>(flatBase + d * inHw + h * inW + w), maskI32);
+                    Reg::Adds(candIdx, (Reg::RegTensor<int32_t>&)flatLocal,
+                              static_cast<int32_t>(flatBase + d * inHw + h * inW + w), maskI32);
                     if constexpr (sizeof(int32_t) / sizeof(T) == 2) {
                         Reg::MaskReg updMaskB32;
                         Reg::UnPack(updMaskB32, updMask);
@@ -718,11 +709,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         }
         Reg::UnalignRegForStore u0;
         Reg::RegTensor<uint32_t>& idxStoreU32 = (Reg::RegTensor<uint32_t>&)idxReg;
-        if (probeThis) {
-            __ubuf__ int32_t* probeAddr = (__ubuf__ int32_t*)helpBuf_.Get<int32_t>().GetPhyAddr();
-            Reg::StoreAlign(probeAddr + 256, (Reg::RegTensor<int32_t>&)maxReg, computeT);
-            Reg::StoreAlign(probeAddr + 320, (Reg::RegTensor<int32_t>&)idxReg, maskI32);
-        }
         __ubuf__ uint32_t* idxDst = (__ubuf__ uint32_t*)(argmaxAddr + argmaxStoreBase);
         Reg::StoreUnAlign<uint32_t>(idxDst, idxStoreU32, u0, count);
         Reg::StoreUnAlignPost<uint32_t>(idxDst, u0, 0);
@@ -730,14 +716,9 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     PipeBarrier<PIPE_ALL>();
     if ((!a3ProbeDone_) && (argmaxStoreBase == 0)) {
         a3ProbeDone_ = true;
-        // [A3-PROBE] 转储：111=patLocal 112=flatLocal 113=gatherIdx(首元素)
-        // 114=xReg(首元素gather) 115=maxReg(扫描后) 116=idxReg(扫描后) 117=argmax落点
-        DumpTensor<int32_t>(helpBuf_.Get<int32_t>()[0], 111, 64);
-        DumpTensor<int32_t>(helpBuf_.Get<int32_t>()[64], 112, 64);
-        DumpTensor<int32_t>(helpBuf_.Get<int32_t>()[128], 113, 64);
-        DumpTensor<T>(helpBuf_.Get<T>()[96], 114, 64);
-        DumpTensor<T>(helpBuf_.Get<T>()[128], 115, 64);
-        DumpTensor<int32_t>(helpBuf_.Get<int32_t>()[320], 116, 64);
+        // [A3-PROBE v2] 仅可信三处：111=patTensor 112=flatTensor 117=落地argmax
+        DumpTensor<uint32_t>(patTensor[0], 111, 64);
+        DumpTensor<uint32_t>(flatTensor[0], 112, 64);
         DumpTensor<INDEX_T>(argmaxLocal[argmaxStoreBase], 117, 64);
         PipeBarrier<PIPE_ALL>();
     }
