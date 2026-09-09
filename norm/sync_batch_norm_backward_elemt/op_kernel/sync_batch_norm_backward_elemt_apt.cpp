@@ -32,6 +32,7 @@ extern "C" __global__ __aicore__ void sync_batch_norm_backward_elemt(GM_ADDR gra
                                                                      GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(SyncBatchNormBackwardElemtTilingData);
+#if 0
     GET_TILING_DATA_WITH_STRUCT(SyncBatchNormBackwardElemtTilingData, tilingData, tiling);
     TPipe pipe;
     if (TILING_KEY_IS(0)) {
@@ -40,4 +41,5 @@ extern "C" __global__ __aicore__ void sync_batch_norm_backward_elemt(GM_ADDR gra
         sch.Init(grad_output, save_input, mean, invstd, weight, mean_dy, mean_dy_xmu, grad_input);
         sch.Process();
     }
+#endif
 }
