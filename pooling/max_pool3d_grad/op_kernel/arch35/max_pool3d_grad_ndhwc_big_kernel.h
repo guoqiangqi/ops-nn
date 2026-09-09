@@ -176,8 +176,7 @@ private:
     // 大 kernel 专属
     int64_t isBigKernel_ = 0;
     int64_t maxCount_ = 0;
-    // A1 整图驻留：tiling 将 inputBufferSize 覆写为整图字节数时启用，
-    // 前向每 n 只做一次整图 DMA，窗口直接在驻留 tile 上寻址
+    // 整图驻留：前向每 n 一次整图 DMA，窗口直接在驻留 tile 上寻址
     int64_t isWholeTileResident_ = 0;
 
     // 正向阶段偏移
@@ -249,18 +248,14 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         const int64_t cAlignedC = (cDim_ + ubBlockElems - 1) / ubBlockElems * ubBlockElems;
         const int64_t wholeTileBytes = tilingData_.base.dOutput * tilingData_.base.hOutput * tilingData_.base.wOutput *
                                        cAlignedC * sizeof(T);
-        // P0-26 安全门：整图驻留仅在 N=1 且单 n/核时启用（实测安全区）。
-        // N>1 + 驻留在单/双缓冲下均复现精度错（_1/_24/_25，指纹：首 n 对后续 n 错、
-        // tile 前部 100 换位；根因未闭环，见 review §13.6）——N>1 一律走已验证逐窗路径。
+        // 整图驻留安全门：N==1 且单 n/核（N>1 驻留精度问题未闭环，走逐窗路径，
+        // 详见 review 文档 §13.6）
         isWholeTileResident_ = (tilingData_.base.inputBufferSize == wholeTileBytes) &&
                                        (tilingData_.base.highAxisOuter == 1) &&
                                        (tilingData_.base.normalCoreProcessNum == 1) ?
                                    1 :
                                    0;
     }
-    // P0-25: 驻留路径也必须双缓冲——单缓冲跨 n 复用同一 slot 时，下一轮 MTE 拷贝与
-    // 在途 VEC 扫描赛跑（PipeBarrier<PIPE_ALL> 实测不兜 VEC 读完成，N>1 每 n 换位
-    // 指纹：首 n 全对、后续 n tile 前部 argmax 错）。双缓冲轮换是 baseline 已验证语义。
     int64_t forwardBufNum = BUFFER_NUM;
     int64_t mergeFloats = cDim_ > MERGE_BUF_MIN_FLOATS ? cDim_ : MERGE_BUF_MIN_FLOATS;
     // forward 阶段实际占用 = 输入缓冲 + merge 缓冲（两者都从池里分，须计入池容量）
@@ -541,17 +536,12 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     const int64_t planeStride = tilingData_.base.hOutput * rowStride;
     const int64_t inHw = tilingData_.base.hOutput * tilingData_.base.wOutput;
 
-    // A3 多窗口打包门控：VALID（组内窗口同尺寸，无右缘裁剪）+ wFactor≥2。
-    // P0-27/P0-29：wFactor 必须按索引域 lane 容量算（vRegSize/4=64，v3 同款
-    // repeatElm=V_REG_SIZE/sizeof(int32)），不能按数据域 vlT——组 count=groupW*C
-    // 超 64 会丢 lane 32..63 之后窗的 int32 索引（_32 指纹：count=128）
+    // 多窗打包门控：VALID（组内窗口同尺寸）+ 满组（count == wFactor*C == 索引域
+    // lane 容量 64，v3 同款 repeatElm=V_REG_SIZE/sizeof(int32)）+ wFactor<=2（4 窗
+    // 打包的 gather 三件套 lane 语义未验证，详见 review 文档）。
+    // 其余情形（有 pad / C=16 / C 不能整除出 64 / 不满组尾窗）走已验证单窗路径。
     constexpr int64_t vlIdxA3 = platform::GetVRegSize() / sizeof(int32_t);
     const int64_t wFactorRaw = vlIdxA3 / cDim_;
-    // P0-31/P0-32: 仅满组（count == wFactor*C == 64）且 wFactor<=2 才启用打包。
-    // 实证矩阵：_9(C=32,wF=2 满组) PASS；_32(C=16,wF=4 满组) FAIL——64 窗全塌缩
-    // f=0（6400=64×100），数学逐项验证无误，属 Cast/Pack/gather 三件套在 4 窗
-    // 打包下的硬件 lane 语义问题（根因待探针闭环，坑账 #11）；_4/_33(count<64)
-    // 部分激活谓词同理未证。C=16 一律走已验证单窗路径。
     const bool a3On = (!isPad_) && (wFactorRaw >= 2) && (wFactorRaw <= 2) && (wFactorRaw * cDim_ == vlIdxA3) &&
                       (wArgmaxActual_ >= 2);
     const int64_t wFactor = a3On ? wFactorRaw : 1;
@@ -567,10 +557,8 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         for (int64_t dIdx = 0; dIdx < dArgmaxActual_; dIdx++) {
             for (int64_t hIdx = 0; hIdx < hArgmaxActual_; hIdx++) {
                 if (a3On) {
-                    // P0-31: 多窗打包仅跑满组（groupW==wFactor → count=wFactor*C=64，
-                    // _9 实证域）；不满组（count<64）部分激活谓词/掩码语义未证，实测
-                    // 组内 argmax 塌缩为零（_4/_33 指纹：全窗散射 f=0，Actual=800），
-                    // 尾组逐窗回退已验证单窗路径
+                    // 满组走多窗打包；不满组（count<64）部分激活谓词语义未验证，
+                    // 尾组逐窗回退单窗路径（见 review 文档）
                     for (int64_t wBase = 0; wBase < wArgmaxActual_; wBase += wFactor) {
                         if (wArgmaxActual_ - wBase >= wFactor) {
                             int64_t curKD = 0;
@@ -637,8 +625,8 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 // ==================== ComputeMultiWindowArgmax ====================
 // A3 多窗口打包（库内参照 max_pool_with_argmax_v3_nhwc_small_c.h GatherImpl）：
 // lanes = [groupW 个相邻输出 w 窗][C]，一次 kD×kH×kW 扫描同时算 groupW 个窗口的
-// argmax。基址模式寄存器（gatherPat/flatPat）在本函数内生成（P0-28：跨函数传
-// RegTensor& 引用触发 bisheng 前端 SEGV，必须同函数生成+消费）；扫描内每元素仅
+// argmax。基址模式寄存器（gatherPat/flatPat）在本函数内生成并消费（RegTensor&
+// 不得跨函数传参，bisheng 前端会 SEGV）；扫描内每元素仅
 // Adds(标量)；argmax 按 (H,W) 分离跟踪（零 Div），组末一次 StoreUnAlign
 // （组内 [seg][c] 与 argmax 缓存 [w][c] 布局天然一致）。
 // 仅 VALID（无右缘裁剪 → 组内窗口同尺寸）+ 驻留路径调用。
@@ -670,7 +658,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         Reg::RegTensor<int32_t> patLocal, flatLocal;
         Reg::MaskReg gtMask, nanMask, updMask;
         PoolUtils::Compute::DuplicateNegInfReg<T>(maxReg);
-        // 模式寄存器就地生成（P0-28：不得作为引用参数跨函数）：
+        // 模式寄存器就地生成（不得作为引用参数跨函数）：
         //   lane = seg*cDim_ + c；patLocal = seg*wStride*cAlignedC + c；flatLocal = seg*wStride
         {
             Reg::RegTensor<int32_t> laneIdx, segReg, segInc, cLane, cCntReg;
@@ -691,7 +679,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                     Reg::Adds(gatherIdx, (Reg::RegTensor<uint32_t>&)patLocal,
                               static_cast<uint32_t>(tileElemBase + elemOff), maskU32);
                     if constexpr (std::negation<std::is_same<T, float>>::value) {
-                        // u16 gather 三件套（坑账：index 寄存器算完立即消费，不得跨语句存活）
+                        // u16 gather 三件套：index 寄存器算完立即消费，不得跨语句存活
                         AscendC::Reg::Cast<uint16_t, uint32_t, castTraitU32U16>(gatherIdxU16, gatherIdx, maskU32);
                         AscendC::Reg::Pack(gatherIdxU16, (AscendC::Reg::RegTensor<uint32_t>&)gatherIdxU16);
                         AscendC::Reg::Gather(xReg, xTileAddr, gatherIdxU16, computeT);
@@ -701,7 +689,8 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                     Reg::Compare<T, CMPMODE::NE>(nanMask, xReg, xReg, computeT);
                     Reg::Compare<T, CMPMODE::GT>(gtMask, xReg, maxReg, computeT);
                     Reg::MaskXor(updMask, gtMask, nanMask, computeT);
-                    Reg::Select(maxReg, xReg, maxReg, updMask);
+                    // 值更新走 Reg::Max（v3 GatherImpl:119 同款，免谓词参与）
+                    Reg::Max(maxReg, xReg, maxReg, computeT);
                     Reg::Adds(candIdx, flatLocal, static_cast<int32_t>(flatBase + d * inHw + h * inW + w), maskI32);
                     if constexpr (sizeof(int32_t) / sizeof(T) == 2) {
                         Reg::MaskReg updMaskB32;
@@ -940,8 +929,8 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 // ==================== ComputeSingleArgmax ====================
 // NDHWC: lanes = C channels of one window element; kernel loop walks (d, h, w)
 // with a strided load over the staged window (row stride = curKW * C).
-// P0-23: 比较结果谓词与 int32 Select 必须同 lane 粒度（b16 域 Compare 谓词为半密度，
-// 直接喂 b32 Select 会 2x lane 偏斜）。
+// 谓词粒度约束：b16 域 Compare 谓词为半密度，直接喂 b32 Select 会 2x lane 偏斜，
+// 须 MaskUnPack 升密度（v3 GatherImpl 同款）
 // A4: 数据全程留 T 域（免每元素 UnPack+Cast 展宽，库内参照 GatherImpl:99-119 同款），
 // 仅在索引 Select 前对谓词做一次 MaskUnPack 升到 b32 密度（b16 dtype）。
 
@@ -956,9 +945,8 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     __local_mem__ T* maxValAddr = (__local_mem__ T*)maxValBufBigKernel_.template Get<T>().GetPhyAddr();
     const int64_t ubBlockElems = platform::GetUbBlockSize() / sizeof(T);
     const int64_t cAlignedC = (cDim_ + ubBlockElems - 1) / ubBlockElems * ubBlockElems;
-    // P0-27: 索引路径（int32 idxReg + MaskUnPack 谓词）lane 上限 = vRegSize/4 = 64，
-    // b16 数据域 c0 分块步长须取 min(vlT, vlIdx)——C=128 fp16 单轮 128 lane 会丢
-    // 通道 64..127 的索引（case 11/27/28/41 回归指纹，fp32 天然 vlT=64 不受影响）
+    // c0 分块步长取 min(vlT, vlIdx)：int32 索引路径 lane 上限 = vRegSize/4 = 64，
+    // b16 数据域 vlT=128 单轮会超限（C=128 fp16 丢通道 64..127 索引）
     constexpr int64_t vlT = platform::GetVRegSize() / sizeof(T);
     constexpr int64_t vlIdx = platform::GetVRegSize() / sizeof(int32_t);
     constexpr int64_t vlStep = vlT < vlIdx ? vlT : vlIdx;
@@ -968,31 +956,37 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         {
             Reg::MaskReg maskAll = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
             Reg::RegTensor<T> xReg, maxReg;
-            Reg::RegTensor<int32_t> idxReg, candReg;
+            Reg::RegTensor<int32_t> idxReg, candIdx;
             Reg::MaskReg gtMask, nanMask, updMask;
             PoolUtils::Compute::DuplicateNegInfReg<T>(maxReg);
             Reg::Duplicate(idxReg, static_cast<int32_t>(curOriginIndex), maskAll);
+            // (H,W) 分离跟踪（v3 GatherImpl 同款）：h 行基点 Duplicate 一次（h 循环级），
+            // 扫描内每元素仅 Adds(w 标量)，免逐元素 Duplicate 全平索引
+            const int32_t inW = static_cast<int32_t>(tilingData_.base.wOutput);
+            const int32_t inHw = static_cast<int32_t>(tilingData_.base.hOutput * tilingData_.base.wOutput);
+            Reg::RegTensor<int32_t> hFlatReg;
             for (uint16_t d = 0; d < static_cast<uint16_t>(curKD); d++) {
+                const int32_t dFlat = static_cast<int32_t>(curOriginIndex) + d * inHw;
                 for (uint16_t h = 0; h < static_cast<uint16_t>(curKH); h++) {
+                    const int32_t hFlat = dFlat + h * inW;
+                    Reg::Duplicate(hFlatReg, hFlat, maskAll);
                     for (uint16_t w = 0; w < static_cast<uint16_t>(curKW); w++) {
                         auto srcAddr = xSrcBase + d * planeStride + h * rowStride + w * cAlignedC + c0;
                         Reg::DataCopy(xReg, srcAddr);
                         Reg::Compare<T, CMPMODE::NE>(nanMask, xReg, xReg, maskAll);
                         Reg::Compare<T, CMPMODE::GT>(gtMask, xReg, maxReg, maskAll);
                         Reg::MaskXor(updMask, gtMask, nanMask, maskAll);
-                        Reg::Select(maxReg, xReg, maxReg, updMask);
-                        Reg::Duplicate(candReg,
-                                       static_cast<int32_t>(curOriginIndex +
-                                                            d * tilingData_.base.hOutput * tilingData_.base.wOutput +
-                                                            h * tilingData_.base.wOutput + w),
-                                       maskAll);
+                        // 值更新走 Reg::Max（v3 同款，免谓词参与，NaN 语义由 nanMask
+                        // 在 idx 更新侧单独保障）
+                        Reg::Max(maxReg, xReg, maxReg, maskAll);
+                        Reg::Adds(candIdx, hFlatReg, static_cast<int32_t>(w), maskAll);
                         if constexpr (sizeof(int32_t) / sizeof(T) == 2) {
                             // b16：谓词半密度 → MaskUnPack 升到 b32 密度再喂 int32 Select
                             Reg::MaskReg updMaskB32;
                             Reg::UnPack(updMaskB32, updMask);
-                            Reg::Select(idxReg, candReg, idxReg, updMaskB32);
+                            Reg::Select(idxReg, candIdx, idxReg, updMaskB32);
                         } else {
-                            Reg::Select(idxReg, candReg, idxReg, updMask);
+                            Reg::Select(idxReg, candIdx, idxReg, updMask);
                         }
                     }
                 }
@@ -1091,7 +1085,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                 for (int32_t wBase = 0; wBase < static_cast<int32_t>(wArgmaxActual_); wBase += concW) {
                     int32_t conc = static_cast<int32_t>(wArgmaxActual_ - wBase < concW ? wArgmaxActual_ - wBase :
                                                                                          concW);
-                    // P0-24: b32 域单批 per-lane 操作有效 lane 上限 64（256B 寄存器=64 个 b32 lane；
+                    // b32 域单批 per-lane 操作有效 lane 上限 64（256B 寄存器=64 个 b32 lane；
                     // UnPack(u32<-u16) 只展宽低 64 个 half；UpdateMask<int32_t>(>64)/gather/scatter
                     // 同受此限）。C>64 时反向必须按通道分块，否则 channel>=64 的 grads 静默丢失
                     // （case 27/28 指纹：diff 数=C-64，缺失通道恰为 [64,C)，零 extra）。
