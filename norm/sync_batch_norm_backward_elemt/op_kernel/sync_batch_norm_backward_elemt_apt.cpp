@@ -16,7 +16,7 @@
 #include "arch35/sync_batch_norm_backward_elemt_dag.h"
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "atvoss/elewise/elewise_sch.h"
+#include "atvoss/elewise/elewise_sch_16b.h"
 #include "atvoss/util/dfx.h"
 #include "../inc/platform.h"
 
@@ -32,12 +32,14 @@ extern "C" __global__ __aicore__ void sync_batch_norm_backward_elemt(GM_ADDR gra
                                                                      GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(SyncBatchNormBackwardElemtTilingData);
-    GET_TILING_DATA_WITH_STRUCT(SyncBatchNormBackwardElemtTilingData, tilingData, tiling);
-    TPipe pipe;
+#if 0
+    GET_TILING_DATA_PTR_WITH_STRUCT(SyncBatchNormBackwardElemtTilingData, tilingData, tiling);
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     if (TILING_KEY_IS(0)) {
-        ElementwiseSch<0UL, SyncBatchNormBackwardElemtDag<DTYPE_GRAD_OUTPUT, DTYPE_MEAN>::OpDag> sch(
-            &(tilingData.baseTiling), &pipe);
+        ElementwiseSch16B<0UL, SyncBatchNormBackwardElemtDag<DTYPE_GRAD_OUTPUT, DTYPE_MEAN>::OpDag> sch(
+            &(tilingData->baseTiling));
         sch.Init(grad_output, save_input, mean, invstd, weight, mean_dy, mean_dy_xmu, grad_input);
         sch.Process();
     }
+#endif
 }
