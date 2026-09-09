@@ -99,17 +99,36 @@ ge::graphStatus CheckAttrs(gert::TilingContext* context)
 
 ge::graphStatus CheckDtypes(gert::TilingContext* context)
 {
-    /* fp32 only. The gate arithmetic is fp32 throughout and the fractal parameters in
-     * SingleLayerLstmCube::SplitB differ between 2-byte and 4-byte operands, so a half path is a separate
-     * implementation rather than a dtype switch. Refused, not silently promoted. */
+    /* The def declares DT_FLOAT, DT_FLOAT16 and DT_BF16; only DT_FLOAT has a kernel. The two half
+     * types are refused HERE, by name, rather than left out of the declaration -- taking over what
+     * aclnnLSTM does on this SoC includes them, so they are a gap in this operator and not a
+     * capability someone else owns. Whoever removes one of these branches also has to:
+     *
+     *   1. widen the L1 -> L0B fractal from 8 to 16 in SingleLayerLstmCube::SplitB, which moves the
+     *      alignment rule (I % 8 -> I % 16), the L0B ceiling on H (128 -> 176) and the L0A ceiling
+     *      on K (1024 -> 2048) together;
+     *   2. keep the gate arithmetic in fp32 -- widen on the way out of L0C, narrow on the way to GM;
+     *   3. add the specialization to config/ascend950/single_layer_lstm_binary.json;
+     *   4. relax the dtype clause in SingleLayerLstmSupports(), or aclnn will keep routing half
+     *      precision to DynamicRNN no matter what this function says.
+     *
+     * single_layer_lstm_grad's arch35 path already ships fp16 and is the reference for (1) and (3). */
     const size_t inputs[] = {IDX_IN_X, IDX_IN_W, IDX_IN_B, IDX_IN_INIT_H, IDX_IN_INIT_C};
     const char* names[] = {"x", "w", "b", "init_h", "init_c"};
     for (size_t k = 0; k < sizeof(inputs) / sizeof(inputs[0]); ++k) {
         const auto* desc = context->GetInputDesc(inputs[k]);
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
-        if (desc->GetDataType() != ge::DT_FLOAT) {
+        const ge::DataType dt = desc->GetDataType();
+        if (dt == ge::DT_FLOAT16 || dt == ge::DT_BF16) {
+            OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                                   "input '%s' is %s: declared in the operator definition but not "
+                                   "implemented yet, and refused rather than promoted to DT_FLOAT",
+                                   names[k], dt == ge::DT_FLOAT16 ? "DT_FLOAT16" : "DT_BF16");
+            return ge::GRAPH_FAILED;
+        }
+        if (dt != ge::DT_FLOAT) {
             OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "input '%s' must be DT_FLOAT on this SoC; got dtype %d",
-                                   names[k], static_cast<int32_t>(desc->GetDataType()));
+                                   names[k], static_cast<int32_t>(dt));
             return ge::GRAPH_FAILED;
         }
     }

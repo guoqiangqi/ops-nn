@@ -51,16 +51,17 @@ constexpr uint64_t TILING_DATA_CAP = 4096;
 /* One SingleLayerLstm tiling context. `hidden` is separate from `H` so a case can make init_h disagree with w
  * without rebuilding the whole list. */
 gert::TilingContextPara MakePara(int64_t t, int64_t b, int64_t i, int64_t hidden, const char* direction,
-                                 const char* gateOrder, int64_t wRows = -1, bool withSeqLength = false)
+                                 const char* gateOrder, int64_t wRows = -1, bool withSeqLength = false,
+                                 ge::DataType dt = ge::DT_FLOAT)
 {
     const int64_t gates4H = 4 * hidden;
     const int64_t rows = (wRows < 0) ? (i + hidden) : wRows;
     std::vector<TensorDesc> inputs = {
-        {{{t, b, i}, {t, b, i}}, ge::DT_FLOAT, ge::FORMAT_ND},             // x
-        {{{rows, gates4H}, {rows, gates4H}}, ge::DT_FLOAT, ge::FORMAT_ND}, // w
-        {{{gates4H}, {gates4H}}, ge::DT_FLOAT, ge::FORMAT_ND},             // b
-        {{{b, hidden}, {b, hidden}}, ge::DT_FLOAT, ge::FORMAT_ND},         // init_h
-        {{{b, hidden}, {b, hidden}}, ge::DT_FLOAT, ge::FORMAT_ND},         // init_c
+        {{{t, b, i}, {t, b, i}}, dt, ge::FORMAT_ND},             // x
+        {{{rows, gates4H}, {rows, gates4H}}, dt, ge::FORMAT_ND}, // w
+        {{{gates4H}, {gates4H}}, dt, ge::FORMAT_ND},             // b
+        {{{b, hidden}, {b, hidden}}, dt, ge::FORMAT_ND},         // init_h
+        {{{b, hidden}, {b, hidden}}, dt, ge::FORMAT_ND},         // init_c
     };
     /* seq_length is the trailing OPTIONAL input, and both shapes of context matter: a graph that
      * omits it leaves the IR index uninstantiated, which is the case that must not be read with
@@ -176,5 +177,22 @@ TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_refuses_unsupported_direc
 TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_refuses_hidden_beyond_the_l0b_ceiling)
 {
     auto para = MakePara(T, B, I, 1024, "UNIDIRECTIONAL", "ifjo");
+    ExecuteTestCase(para, ge::GRAPH_FAILED);
+}
+
+/* The def declares DT_FLOAT16 and DT_BF16 so that half precision reads as a gap in this operator
+ * rather than as somebody else's capability. Neither has a kernel, so both have to be refused here --
+ * and these two cases are what stops a future dtype from being half-wired: declaring it in the def
+ * without a kernel now fails a test instead of silently producing whatever the fp32 path does with
+ * two-byte operands. */
+TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_refuses_declared_but_unimplemented_fp16)
+{
+    auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo", -1, false, ge::DT_FLOAT16);
+    ExecuteTestCase(para, ge::GRAPH_FAILED);
+}
+
+TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_refuses_declared_but_unimplemented_bf16)
+{
+    auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo", -1, false, ge::DT_BF16);
     ExecuteTestCase(para, ge::GRAPH_FAILED);
 }
