@@ -75,6 +75,7 @@ TILING_DATA_FIELD_DEF(int16_t, dim);
 TILING_DATA_FIELD_DEF(uint32_t, sortSharedBufSize);
 // === 排序模板 tilingdata（嵌套 struct，字段定义见 ScatterElementsV2SortTilingData）
 TILING_DATA_FIELD_DEF_STRUCT(ScatterElementsV2SortTilingData, sortTiling);
+TILING_DATA_FIELD_DEF(int64_t, indicesUpdatesSameShape);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2, ScatterElementsV2AscTilingData)
@@ -122,6 +123,7 @@ private:
     int64_t allAxis_ = 1;
     int64_t dataAxis_ = 1;
     int64_t updatesAxis_ = 1;
+    bool indicesUpdatesSameShape_ = false;
     int64_t castTypeSize_ = 0;
     int64_t isDeterministic_ = 0;     // 局部确定性模板准入（none，或 add 且为浮点类型）
     int64_t isSortDeterministic_ = 0; // 排序模板 dtype/reduction 资格
