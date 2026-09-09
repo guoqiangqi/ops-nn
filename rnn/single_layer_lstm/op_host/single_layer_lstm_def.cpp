@@ -87,19 +87,29 @@ class SingleLayerLstm : public OpDef {
 public:
     explicit SingleLayerLstm(const char* name) : OpDef(name)
     {
+        /* THESE LISTS ARE POSITIONAL, NOT SETS. Entry k of DataType/Format/UnknownShapeFormat on
+         * EVERY input and output together describe the k-th supported combination, so all of them
+         * must have the same length -- including inputs whose dtype does not vary. DynamicRNN spells
+         * this out by declaring its uint8 `mask` as {DT_UINT8, DT_UINT8} against its two float
+         * combinations.
+         *
+         * Get it wrong and the failure is in the PACKAGE build, not here: scripts/util/
+         * ascendc_bin_param_build.py takes the combination count from input 0 and then indexes every
+         * other input with it, so a short list is an IndexError halfway through gen_bin_scripts with
+         * no mention of which parameter was short. */
         auto input = [this](const char* n) -> OpParamDef& {
             return this->Input(n)
                 .ParamType(REQUIRED)
                 .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
-                .Format({ge::FORMAT_ND})
-                .UnknownShapeFormat({ge::FORMAT_ND});
+                .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+                .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         };
         auto output = [this](const char* n) -> OpParamDef& {
             return this->Output(n)
                 .ParamType(REQUIRED)
                 .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
-                .Format({ge::FORMAT_ND})
-                .UnknownShapeFormat({ge::FORMAT_ND});
+                .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+                .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         };
 
         input("x");      // [T, B, I]
@@ -119,11 +129,14 @@ public:
          * ValueDepend is an operator-TYPE level flag: setting it on a new type binds nobody, setting
          * it on DynamicRNN would change what 910b compiles. Tiling still guards the read and falls
          * back to T, because an absent optional input has no value to depend on. */
+        /* INT64 three times, not once: the lists are positional (see the note above the input
+         * lambda). seq_length's dtype does not vary with the others, but its list still has to be as
+         * long as theirs or the package build indexes past its end. */
         this->Input("seq_length")
             .ParamType(OPTIONAL)
-            .DataType({ge::DT_INT64})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND})
+            .DataType({ge::DT_INT64, ge::DT_INT64, ge::DT_INT64})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .ValueDepend(OPTIONAL);
 
         /* Eight outputs, same names and same order as DynamicRNN, so that the aclnnLSTM dispatch
