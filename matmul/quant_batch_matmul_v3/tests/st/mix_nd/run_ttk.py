@@ -28,6 +28,7 @@ def main():
     parser.add_argument("--parallel-compile", type=int, default=4)
     parser.add_argument("--devices", type=int, default=1)
     parser.add_argument("--kernel-mode", choices=("jit", "binary"), default="jit")
+    parser.add_argument("--task-prof", choices=("true", "false"), default="true")
     parser.add_argument("--filter", default="")
     args = parser.parse_args()
     suite = args.suite.resolve()
@@ -53,7 +54,7 @@ def main():
         "--compare",
         "close",
         "--task-prof",
-        "true",
+        args.task_prof,
     ]
     if args.mode == "kernel":
         cmd += ["-d=false"]
