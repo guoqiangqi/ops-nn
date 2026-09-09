@@ -13,6 +13,7 @@
  * \brief Non-continuous tiling implementation for Index/IndexPutV2 operators
  */
 
+#include <algorithm>
 #include <string>
 #include <string_view>
 #include "log/log.h"
@@ -62,7 +63,13 @@ bool IndexNonContinuousTiling::IsCapable()
 {
     if (indexShape_.GetDimNum() > MAX_SUPPORT_DIM_NUM || xShape_.GetDimNum() > MAX_SUPPORT_DIM_NUM) {
         return false;
-    } else {
+    }
+    // broadcast 场景（indices shape 不一致）：仅本模板的 per-index stride 表支持 stride=0 广播语义，
+    // 即使所有输入连续也由本模板承接，避免落入假设同 shape 的其他模板
+    if (isBroadcast_) {
+        return true;
+    }
+    {
         for (int64_t i = 0; i < tensorNum_ && i < MAX_SUPPORT_DIM_NUM; ++i) {
             if (!IsContinuous(indexShape_, indexstrideList[i])) {
                 return true;
@@ -165,6 +172,85 @@ void IndexNonContinuousTiling::GetIndexStrideInfo(gert::Shape& shape, gert::Stri
     } else {
         GetContinuousStrideInfo(shape, stride);
     }
+}
+
+bool IndexNonContinuousTiling::IsAllIndexShapeSame(int64_t shapeCount) const
+{
+    for (int64_t i = 1; i < shapeCount; ++i) {
+        const gert::Shape& curShape = indexShapeList_[i];
+        const gert::Shape& baseShape = indexShapeList_[0];
+        if (curShape.GetDimNum() != baseShape.GetDimNum()) {
+            return false;
+        }
+        for (size_t d = 0; d < baseShape.GetDimNum(); ++d) {
+            if (curShape.GetDim(d) != baseShape.GetDim(d)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+ge::graphStatus IndexNonContinuousTiling::BuildBroadcastStrides(int64_t shapeCount)
+{
+    // 计算公共形状 B（右对齐合并，广播维取非 1 的值）
+    size_t maxRank = 0;
+    for (int64_t i = 0; i < shapeCount; ++i) {
+        maxRank = std::max(maxRank, indexShapeList_[i].GetDimNum());
+    }
+    OP_CHECK_IF(maxRank > MAX_SUPPORT_DIM_NUM,
+                OP_LOGE(context_->GetNodeName(),
+                        "broadcast shape rank %zu exceeds max support dim num %u, not supported by Index",
+                        maxRank, MAX_SUPPORT_DIM_NUM),
+                return ge::GRAPH_FAILED);
+    std::vector<int64_t> broadcastDims(maxRank, 1);
+    for (size_t d = 0; d < maxRank; ++d) {
+        int64_t target = 1;
+        for (int64_t i = 0; i < shapeCount; ++i) {
+            int64_t rank = static_cast<int64_t>(indexShapeList_[i].GetDimNum());
+            int64_t alignedDim = static_cast<int64_t>(d) + rank - static_cast<int64_t>(maxRank);
+            int64_t dim = (alignedDim < 0) ? 1 : indexShapeList_[i].GetDim(alignedDim);
+            if (dim == 1) {
+                continue;
+            }
+            OP_CHECK_IF(target != 1 && dim != target,
+                        OP_LOGE(context_->GetNodeName(),
+                                "indices are not broadcastable at aligned dim %zu: %ld vs %ld", d, dim, target),
+                        return ge::GRAPH_FAILED);
+            target = dim;
+        }
+        broadcastDims[d] = target;
+    }
+    // indexShape_ 替换为公共形状 B，kernel 侧按 B 做坐标分解
+    indexShape_.SetDimNum(maxRank);
+    for (size_t d = 0; d < maxRank; ++d) {
+        indexShape_[d] = broadcastDims[d];
+    }
+    // 为每个 index 构造 broadcast stride 表（右对齐，缺失前导维与尺寸为 1 的维 stride=0）
+    gert::Stride* strideArr[MAX_SUPPORT_DIM_NUM] = {&indexStride1_, &indexStride2_, &indexStride3_, &indexStride4_};
+    for (int64_t i = 0; i < shapeCount; ++i) {
+        gert::Stride actualStride = *strideArr[i];
+        int64_t rank = static_cast<int64_t>(indexShapeList_[i].GetDimNum());
+        int64_t offset = static_cast<int64_t>(maxRank) - rank;
+        gert::Stride broadcastStride;
+        broadcastStride.SetDimNum(maxRank);
+        for (size_t d = 0; d < maxRank; ++d) {
+            int64_t alignedDim = static_cast<int64_t>(d) - offset;
+            int64_t strideVal = 0;
+            if (alignedDim >= 0 && indexShapeList_[i].GetDim(alignedDim) != 1) {
+                strideVal = actualStride[alignedDim];
+            }
+            broadcastStride.SetStride(d, strideVal);
+        }
+        *strideArr[i] = broadcastStride;
+    }
+    // 补齐未使用的 stride 表项，保持 indexstrideList 语义一致
+    for (int64_t i = shapeCount; i < static_cast<int64_t>(MAX_SUPPORT_DIM_NUM); ++i) {
+        *strideArr[i] = indexStride1_;
+    }
+    OP_LOGI(context_->GetNodeName(), "Index broadcast detected: broadcast rank %zu, index num %ld", maxRank,
+            shapeCount);
+    return ge::GRAPH_SUCCESS;
 }
 
 bool IndexNonContinuousTiling::IsAllIndexStrideEqual()
@@ -428,13 +514,30 @@ ge::graphStatus IndexNonContinuousTiling::GetShapeAttrsInfo()
     auto const indexedSizesShape = indexedSizes->GetShape();
     indexedSizesNum_ = indexedSizesShape.GetDim(0);
     OP_LOGI("IndexNonContinuous", "index Size Num: %ld", indexedSizesNum_);
-    auto const indexShape = context_->GetInputShape(paramIndicesIdx_);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, indexShape);
-    indexShape_ = indexShape->GetShape();
-    GetIndexStrideInfo(indexShape_, indexStride1_, paramIndicesIdx_, DIM_0);
-    GetIndexStrideInfo(indexShape_, indexStride2_, paramIndicesIdx_, DIM_1);
-    GetIndexStrideInfo(indexShape_, indexStride3_, paramIndicesIdx_, DIM_2);
-    GetIndexStrideInfo(indexShape_, indexStride4_, paramIndicesIdx_, DIM_3);
+    // 逐个收集 dynamic indices 的 shape（broadcast 场景各 index shape 可能不同），不足 4 项以首个补齐
+    indexShapeList_.clear();
+    int64_t shapeCount = std::min(tensorNum_, static_cast<int64_t>(MAX_SUPPORT_DIM_NUM));
+    for (int64_t i = 0; i < shapeCount; ++i) {
+        auto curIndexShape = context_->GetDynamicInputShape(paramIndicesIdx_, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, curIndexShape);
+        indexShapeList_.push_back(curIndexShape->GetShape());
+    }
+    OP_CHECK_IF(indexShapeList_.empty(),
+                OP_LOGE(context_->GetNodeName(), "no valid index input shape"), return ge::GRAPH_FAILED);
+    for (int64_t i = shapeCount; i < static_cast<int64_t>(MAX_SUPPORT_DIM_NUM); ++i) {
+        indexShapeList_.push_back(indexShapeList_[0]);
+    }
+    indexShape_ = indexShapeList_[DIM_0];
+    GetIndexStrideInfo(indexShapeList_[DIM_0], indexStride1_, paramIndicesIdx_, DIM_0);
+    GetIndexStrideInfo(indexShapeList_[DIM_1], indexStride2_, paramIndicesIdx_, DIM_1);
+    GetIndexStrideInfo(indexShapeList_[DIM_2], indexStride3_, paramIndicesIdx_, DIM_2);
+    GetIndexStrideInfo(indexShapeList_[DIM_3], indexStride4_, paramIndicesIdx_, DIM_3);
+    // broadcast 场景：计算公共形状 B 并构造各 index 的 broadcast stride 表（广播维 stride=0）
+    isBroadcast_ = !IsAllIndexShapeSame(shapeCount);
+    if (isBroadcast_) {
+        OP_CHECK_IF(BuildBroadcastStrides(shapeCount) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context_->GetNodeName(), "build broadcast strides failed"), return ge::GRAPH_FAILED);
+    }
     indexstrideList.push_back(indexStride1_);
     indexstrideList.push_back(indexStride2_);
     indexstrideList.push_back(indexStride3_);

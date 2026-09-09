@@ -59,9 +59,14 @@ private:
     void CoalesceIndex();
     void SetTilingData();
     void PrintTilingData();
+    // broadcast 支持（MDE §12 折中方案）：判断各 index shape 是否一致，不一致时计算公共形状 B
+    // 并为每个 index 构造 broadcast stride 表（右对齐，广播维 stride=0），复用本模板 per-index stride 能力
+    bool IsAllIndexShapeSame(int64_t shapeCount) const;
+    ge::graphStatus BuildBroadcastStrides(int64_t shapeCount);
 
 private:
     bool isCoalesced_ = false;
+    bool isBroadcast_ = false;
     uint64_t inputLength_ = 0;
     uint64_t outputLength_ = 0;
     int64_t tensorNum_ = 0;
@@ -86,6 +91,7 @@ private:
     gert::Stride yStride_;
     ge::DataType xDtype_ = ge::DT_FLOAT;
     std::vector<gert::Stride> indexstrideList = {};
+    std::vector<gert::Shape> indexShapeList_ = {};
     IndexNonContinuousTilingData* m_tilingData_;
 };
 } // namespace optiling

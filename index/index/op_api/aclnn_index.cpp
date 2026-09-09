@@ -243,6 +243,53 @@ static const inline std::initializer_list<DataType>& GetAicoreSupportDtypeList()
     return AICORE_DTYPE_SUPPORT_LIST;
 }
 
+// 判断所有 index 的 shape 是否完全一致
+static bool IndicesAllSameShape(const FVector<const aclTensor*, 8>& indices)
+{
+    for (size_t idx = 1; idx < indices.size(); idx++) {
+        if (indices[idx]->GetViewShape() != indices[idx - 1]->GetViewShape()) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// ascend950 broadcast 包络校验（MDE §12 折中方案）：
+// broadcast 场景仅路由到 nocon 模板（priority 0），受其物理限制：
+// x rank <= 4、index 个数 <= 4、公共形状 B（右对齐合并）rank <= 4 且各维可广播（相等或一方为 1）。
+// 不满足时返回 false，由调用处回落 AICPU。
+static bool IndicesBroadcastSupported(const aclTensor* self, const FVector<const aclTensor*, 8>& indices)
+{
+    if (self->GetViewShape().GetDimNum() > DIM_BOUND_NON_CONTIGUOUS ||
+        indices.size() > DIM_BOUND_NON_CONTIGUOUS) {
+        return false;
+    }
+    size_t maxRank = 0;
+    for (size_t idx = 0; idx < indices.size(); idx++) {
+        maxRank = std::max(maxRank, indices[idx]->GetViewShape().GetDimNum());
+    }
+    if (maxRank > DIM_BOUND_NON_CONTIGUOUS) {
+        return false;
+    }
+    for (size_t d = 0; d < maxRank; d++) {
+        int64_t target = -1;
+        for (size_t idx = 0; idx < indices.size(); idx++) {
+            int64_t rank = static_cast<int64_t>(indices[idx]->GetViewShape().GetDimNum());
+            int64_t alignedDim = static_cast<int64_t>(d) + rank - static_cast<int64_t>(maxRank);
+            int64_t dim = (alignedDim < 0) ? 1 : indices[idx]->GetViewShape().GetDim(alignedDim);
+            if (dim == 1) {
+                continue;
+            }
+            if (target == -1) {
+                target = dim;
+            } else if (dim != target) {
+                return false; // 不等且均不为 1，不可广播
+            }
+        }
+    }
+    return true;
+}
+
 bool check_index_aicore(const aclTensor* self, const FVector<const aclTensor*, 8>& indices,
                         const FVector<int64_t, 8>& masks)
 {
@@ -253,9 +300,14 @@ bool check_index_aicore(const aclTensor* self, const FVector<const aclTensor*, 8
         }
     }
 
-    // indices must have same shape
-    for (size_t idx = 1; idx < indices.size(); idx++) {
-        if (indices[idx]->GetViewShape() != indices[idx - 1]->GetViewShape()) {
+    // ascend950：同 shape 或在 nocon 包络内可广播均放行 AICore；不可广播回落 AICPU
+    // 其他芯片：维持同 shape 拦截
+    if (!IndicesAllSameShape(indices)) {
+        if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
+            if (!IndicesBroadcastSupported(self, indices)) {
+                return false;
+            }
+        } else {
             return false;
         }
     }
@@ -333,7 +385,12 @@ static bool IsUseNonContiguous(const aclTensor* self, const aclTensorList* indic
     bool selfIsNonContiguous = !IsContiguous(self);
     bool isContiguous = !selfIsNonContiguous && !existIndicesNonContiguous;
     if (isContiguous) {
-        return false;
+        // ascend950：indices shape 不一致但可广播时同样路由 nocon 模板（per-index stride 表，广播维 stride=0）
+        bool isBroadcast950 = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 &&
+                              !IndicesAllSameShape(allDefinedIndices);
+        if (!isBroadcast950) {
+            return false;
+        }
     }
     return check_index_aicore(self, allDefinedIndices, masks);
 }
@@ -364,8 +421,18 @@ IndicesInfo ProcessIndicesAndMasks(const aclTensorList* indices, aclOpExecutor* 
         indicesInfo.masksNum += 1;
     }
 
-    indicesInfo.indicesDim = indicesInfo.indicesNum > 0 ? indicesInfo.allDefinedIndices[0]->GetViewShape().GetDimNum() :
-                                                          0UL;
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
+        // broadcast 场景各 index rank 可能不同，outputDim 校验需使用公共形状 B 的 rank（即各 index 最大 rank）
+        indicesInfo.indicesDim = 0;
+        for (size_t i = 0; i < indicesInfo.allDefinedIndices.size(); i++) {
+            indicesInfo.indicesDim = std::max(indicesInfo.indicesDim,
+                                              indicesInfo.allDefinedIndices[i]->GetViewShape().GetDimNum());
+        }
+    } else {
+        indicesInfo.indicesDim = indicesInfo.indicesNum > 0 ?
+                                     indicesInfo.allDefinedIndices[0]->GetViewShape().GetDimNum() :
+                                     0UL;
+    }
     OP_LOGI("masksNum is %zu, indicesNum is %zu", indicesInfo.masksNum, indicesInfo.indicesNum);
     return indicesInfo;
 }
@@ -402,6 +469,11 @@ ChooseInfo CalculateOutputShapeAndTransposeFlag(const aclTensor* self, IndicesIn
     bool isRegbase = Ops::NN::AclnnUtil::IsRegbase();
     chooseInfo.isNeedTranspose = chooseInfo.isAicore && indicesInfo.masksNum > indicesInfo.indicesNum &&
                                  chooseInfo.tailSize < TAIL_SIZE_LIMIT && !isRegbase;
+    // ascend950：transpose 路径使用 indices[0] shape 推导输出 shape，不支持 broadcast，加同 shape 守卫（防御性兜底）
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
+        chooseInfo.isNeedTranspose = chooseInfo.isNeedTranspose &&
+                                     IndicesAllSameShape(indicesInfo.allDefinedIndices);
+    }
     if (chooseInfo.isNeedTranspose) {
         indicesInfo.masks.clear();
         for (int64_t i = 0; i < indicesInfo.indicesNum; i++) {
