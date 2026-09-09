@@ -1225,6 +1225,35 @@ DoMulCNhwc<T1, IS_CHECK_RANGE>(yAddr, gradAddr, parallelRegIndex, mask0, nOffset
                                divisorReg, wIndexReg, hIndexReg,
                                (AscendC::Reg::RegTensor<int32_t>&)tmplWRegIdx);
 }
+template <const Reg::RegTrait& Trait, typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
+__simd_vf__ void ConCMergeHWProcVF_simd_vf_1(uint16_t wProBatchSize, uint16_t hProBatchSize, uint16_t wGradActual, uint32_t wFullBatchCount, uint16_t cOutputActual, uint16_t cOutputAligned, __ubuf__ uint32_t *helpAddr, uint16_t vecElemCountU32, __ubuf__ T3 *helpAddrT3, uint16_t vecElemCountT3) {
+AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
+AscendC::Reg::RegTensor<uint32_t> initialRegIndexOne;
+AscendC::Reg::RegTensor<T3, Trait> initialHRegIdx;
+AscendC::Reg::RegTensor<T3, Trait> initialWRegIdx;
+AscendC::Reg::RegTensor<T3, Trait> initialHRegIdxOne;
+AscendC::Reg::RegTensor<T3, Trait> initialWRegIdxOne;
+
+AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+AscendC::Reg::MaskReg allMaskT3 = AscendC::Reg::CreateMask<T3, AscendC::Reg::MaskPattern::ALL, Trait>();
+
+GenInitial3DIndicesNhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize,
+                        wGradActual, wFullBatchCount, cOutputActual, cOutputAligned);
+Gen3DIndexOneNhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize, wGradActual,
+                  cOutputActual, cOutputAligned);
+GenRepeatIndicesWithLoop<T3, Trait>(initialWRegIdx, wFullBatchCount, cOutputActual, wProBatchSize);
+GenRepeatIndices<T3, Trait>(initialHRegIdx, hProBatchSize, wFullBatchCount * cOutputActual);
+GenRepeatIndicesWithLoop<T3, Trait>(initialWRegIdxOne, 1, cOutputActual, wProBatchSize);
+GenRepeatIndices<T3, Trait>(initialHRegIdxOne, hProBatchSize, cOutputActual);
+AscendC::Reg::StoreAlign(helpAddr, initialRegIndex, allMaskU32);
+AscendC::Reg::StoreAlign(helpAddr + vecElemCountU32, initialRegIndexOne, allMaskU32);
+AscendC::Reg::StoreAlign(helpAddrT3, initialHRegIdx, allMaskT3);
+AscendC::Reg::StoreAlign(helpAddrT3 + INDEX_TWO * vecElemCountT3, initialWRegIdx, allMaskT3);
+AscendC::Reg::StoreAlign(helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3, initialHRegIdxOne, allMaskT3);
+AscendC::Reg::StoreAlign(helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3, initialWRegIdxOne, allMaskT3);
+}
+
+
 
 
 
@@ -1292,33 +1321,7 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
     uint32_t mask4 = wFullBatchCount * cOutputActual;
     uint32_t mask5 = cOutputActual;
 
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
-        AscendC::Reg::RegTensor<uint32_t> initialRegIndexOne;
-        AscendC::Reg::RegTensor<T3, Trait> initialHRegIdx;
-        AscendC::Reg::RegTensor<T3, Trait> initialWRegIdx;
-        AscendC::Reg::RegTensor<T3, Trait> initialHRegIdxOne;
-        AscendC::Reg::RegTensor<T3, Trait> initialWRegIdxOne;
-
-        AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-        AscendC::Reg::MaskReg allMaskT3 = AscendC::Reg::CreateMask<T3, AscendC::Reg::MaskPattern::ALL, Trait>();
-
-        GenInitial3DIndicesNhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize,
-                                wGradActual, wFullBatchCount, cOutputActual, cOutputAligned);
-        Gen3DIndexOneNhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize, wGradActual,
-                          cOutputActual, cOutputAligned);
-        GenRepeatIndicesWithLoop<T3, Trait>(initialWRegIdx, wFullBatchCount, cOutputActual, wProBatchSize);
-        GenRepeatIndices<T3, Trait>(initialHRegIdx, hProBatchSize, wFullBatchCount * cOutputActual);
-        GenRepeatIndicesWithLoop<T3, Trait>(initialWRegIdxOne, 1, cOutputActual, wProBatchSize);
-        GenRepeatIndices<T3, Trait>(initialHRegIdxOne, hProBatchSize, cOutputActual);
-        AscendC::Reg::StoreAlign(helpAddr, initialRegIndex, allMaskU32);
-        AscendC::Reg::StoreAlign(helpAddr + vecElemCountU32, initialRegIndexOne, allMaskU32);
-        AscendC::Reg::StoreAlign(helpAddrT3, initialHRegIdx, allMaskT3);
-        AscendC::Reg::StoreAlign(helpAddrT3 + INDEX_TWO * vecElemCountT3, initialWRegIdx, allMaskT3);
-        AscendC::Reg::StoreAlign(helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3, initialHRegIdxOne, allMaskT3);
-        AscendC::Reg::StoreAlign(helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3, initialWRegIdxOne, allMaskT3);
-    }
+        ConCMergeHWProcVF_simd_vf_1<Trait, T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(wProBatchSize, hProBatchSize, wGradActual, wFullBatchCount, cOutputActual, cOutputAligned, helpAddr, vecElemCountU32, helpAddrT3, vecElemCountT3);
 
     for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
         uint32_t nOffset = nIdx * hOutputActual * wOutputActual * cOutputAligned;

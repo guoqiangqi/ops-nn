@@ -194,33 +194,35 @@ __simd_callee__ __aicore__ inline void Gen2DIndexOne(Reg::RegTensor<T>& indexReg
     AscendC::Reg::MaskReg preg = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::Muls(indexReg, indexReg, static_cast<T>(rowGenRate * colNumAligned), preg);
 }
+__simd_vf__ void GenIndicesToUb_simd_vf_1(int64_t wProBatchSize, int64_t hProBatchSize, int64_t wGradAligned, int64_t wFullBatchCount, int64_t hFullBatchCount, int64_t hGradActual, __ubuf__ uint32_t *helpAddr) {
+AscendC::Reg::RegTensor<uint32_t> initial3DRegIndex;
+AscendC::Reg::RegTensor<uint32_t> initial3DRegIndexOne;
+AscendC::Reg::RegTensor<uint32_t> initial2DRegIndex;
+AscendC::Reg::RegTensor<uint32_t> initial2DRegIndexOne;
+
+GenInitial3DIndicesNchw((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndex, wProBatchSize, hProBatchSize,
+                        wGradAligned, wFullBatchCount, hFullBatchCount, hGradActual);
+Gen3DIndexOneNchw((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndexOne, hProBatchSize, wGradAligned,
+                  hFullBatchCount, hGradActual);
+
+GenInitial2DIndices((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndex, wProBatchSize, hGradActual,
+                    wGradAligned, wFullBatchCount);
+Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndexOne, hGradActual, wGradAligned);
+
+AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+AscendC::Reg::StoreAlign(helpAddr, initial3DRegIndex, allMask);
+AscendC::Reg::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t), initial3DRegIndexOne, allMask);
+AscendC::Reg::StoreAlign(helpAddr + INDEX_TWO * V_REG_SIZE / sizeof(uint32_t), initial2DRegIndex, allMask);
+AscendC::Reg::StoreAlign(helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t), initial2DRegIndexOne, allMask);
+}
+
+
 
 __aicore__ inline void GenIndicesToUb(__ubuf__ uint32_t* helpAddr, int64_t wProBatchSize, int64_t hProBatchSize,
                                       int64_t wGradAligned, int64_t wFullBatchCount, int64_t hFullBatchCount,
                                       int64_t hGradActual)
 {
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<uint32_t> initial3DRegIndex;
-        AscendC::Reg::RegTensor<uint32_t> initial3DRegIndexOne;
-        AscendC::Reg::RegTensor<uint32_t> initial2DRegIndex;
-        AscendC::Reg::RegTensor<uint32_t> initial2DRegIndexOne;
-
-        GenInitial3DIndicesNchw((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndex, wProBatchSize, hProBatchSize,
-                                wGradAligned, wFullBatchCount, hFullBatchCount, hGradActual);
-        Gen3DIndexOneNchw((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndexOne, hProBatchSize, wGradAligned,
-                          hFullBatchCount, hGradActual);
-
-        GenInitial2DIndices((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndex, wProBatchSize, hGradActual,
-                            wGradAligned, wFullBatchCount);
-        Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndexOne, hGradActual, wGradAligned);
-
-        AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-        AscendC::Reg::StoreAlign(helpAddr, initial3DRegIndex, allMask);
-        AscendC::Reg::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t), initial3DRegIndexOne, allMask);
-        AscendC::Reg::StoreAlign(helpAddr + INDEX_TWO * V_REG_SIZE / sizeof(uint32_t), initial2DRegIndex, allMask);
-        AscendC::Reg::StoreAlign(helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t), initial2DRegIndexOne, allMask);
-    }
+        GenIndicesToUb_simd_vf_1(wProBatchSize, hProBatchSize, wGradAligned, wFullBatchCount, hFullBatchCount, hGradActual, helpAddr);
 }
 template <typename T3, const Reg::RegTrait& Trait = Reg::RegTraitNumOne>
 __simd_vf__ void GenIndicesToUbForT3_simd_vf_2(T3 whFullBatchCount, T3 wFullBatchCount, T3 wProBatchSize, T3 hProBatchSize, T3 hFullBatchCount, __ubuf__ T3 *helpAddrT3) {
