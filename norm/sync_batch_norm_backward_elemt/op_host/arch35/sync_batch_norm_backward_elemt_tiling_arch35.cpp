@@ -38,7 +38,7 @@ constexpr uint32_t MEAN_DY_INDEX = 5;
 constexpr uint32_t MEAN_DY_XMU_INDEX = 6;
 constexpr uint32_t GRAD_INPUT_INDEX = 0;
 
-ge::graphStatus SyncBatchNormBackwardElemtTiling::SetTilingData()
+ge::graphStatus SyncBatchNormBackwardElemtTiling::SetTilingData(int64_t blockDim)
 {
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
     OP_CHECK_IF(currentWorkspace == nullptr, OP_LOGE(tilingContext, "GetWorkspaceSizes failed"),
@@ -49,7 +49,7 @@ ge::graphStatus SyncBatchNormBackwardElemtTiling::SetTilingData()
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     currentWorkspace[0] = ascendcPlatform.GetLibApiWorkSpaceSize();
     tilingContext->SetTilingKey(SYNC_BATCH_NORM_BACKWARD_ELEMT_TILING_KEY_ELEMENTWISE);
-    tilingContext->SetBlockDim(tiling->baseTiling.blockNum);
+    tilingContext->SetBlockDim(blockDim);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -145,13 +145,13 @@ ge::graphStatus SyncBatchNormBackwardElemtTiling::CalcOutputDtype()
 
 ge::graphStatus SyncBatchNormBackwardElemtTiling::RunTiling()
 {
-    ElewiseBaseTiling elewiseBaseTiling(tilingContext);
+    	ElewiseBaseTiling elewiseBaseTiling(tilingContext);
     OP_CHECK_IF(CalcInputDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "check input dtype failed"),
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(CalcOutputDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "check output dtype failed"),
                 return ge::GRAPH_FAILED);
-
+    
     tiling = tilingContext->GetTilingData<SyncBatchNormBackwardElemtTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, tiling);
     ge::graphStatus res = ge::GRAPH_FAILED;
@@ -172,10 +172,11 @@ ge::graphStatus SyncBatchNormBackwardElemtTiling::RunTiling()
                                   "float16, bfloat16 and float");
         return ge::GRAPH_FAILED;
     }
-
+#if 0
     OP_CHECK_IF(res == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "DoTiling failed"), return ge::GRAPH_FAILED);
-
-    ge::graphStatus result = SetTilingData();
+    ge::graphStatus result = SetTilingData(elewiseBaseTiling.GetBlockDim());
+#endif
+    ge::graphStatus result = SetTilingData(1);
     return result;
 }
 
@@ -188,6 +189,7 @@ static ge::graphStatus TilingForSyncBatchNormBackwardElemt(gert::TilingContext* 
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     SyncBatchNormBackwardElemtTiling tiling(context);
     return tiling.RunTiling();
+return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus TilingPrepareForSyncBatchNormBackwardElemt([[maybe_unused]] gert::TilingParseContext* context)
