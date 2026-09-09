@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -51,7 +51,7 @@ inline uint32_t CEIL_DIV(uint32_t x, uint32_t y)
     return 0;
 }
 
-bool CheckUbLimit(uint64_t ubSize, int32_t numCol, int64_t axis, int32_t dtSize)
+bool CheckUbLimit(uint64_t ubSize, int32_t numCol, int64_t axis, int32_t dtSize, int32_t quantDtSize)
 {
     uint32_t ubRequired = 0;
     OP_CHECK_IF(dtSize == 0, OP_LOGE("QuantizeAddLayerNorm", "dtSize is zero."), return false);
@@ -62,8 +62,8 @@ bool CheckUbLimit(uint64_t ubSize, int32_t numCol, int64_t axis, int32_t dtSize)
         ubRequired = (TILING_MUL_MODE + 1) * numColAligned * dtSize + numColAligned * sizeof(int8_t) +
                      CONST_6 * numColAligned * sizeof(float);
     } else {
-        // 1 inQue, 1 outQue, 2 Tbuf + 2 gammabeta
-        ubRequired = (1 + 1) * numColAligned * dtSize + numColAligned * sizeof(int8_t) +
+        // rowOutQue stages quantization parameters; FP16 uses FP32 scales/offsets.
+        ubRequired = numColAligned * (dtSize + quantDtSize) + numColAligned * sizeof(int8_t) +
                      TILING_MUL_MODE * numColAligned * sizeof(float) + TILING_MUL_MODE * numColAligned * dtSize;
     }
     OP_LOGI("CheckUbLimit", "maxUB: %lu, ubRequired: %u", ubSize, ubRequired);
@@ -185,7 +185,8 @@ static ge::graphStatus Tiling4QuantizeAddLayerNormMembase(gert::TilingContext* c
 
     uint64_t ubSize = -1;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(!(CheckUbLimit(ubSize, numCol, axis, dataTypeSize)),
+    OP_CHECK_IF(!(CheckUbLimit(ubSize, numCol, axis, dataTypeSize,
+                                GetSizeByDataType(context->GetInputDesc(5)->GetDataType()))),
                 OP_LOGE("QuantizeAddLayerNorm", "CheckUbLimit Failed"), return ge::GRAPH_FAILED);
 
     auto firstdimPerCore = CEIL_DIV(numRow, maxCoreNum);
