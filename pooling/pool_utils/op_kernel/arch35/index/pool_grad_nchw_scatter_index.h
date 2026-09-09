@@ -28,7 +28,7 @@ namespace PoolUtils {
 namespace Index {
 
 template <typename T, const uint32_t IS_MUL_NC = 0>
-__aicore__ inline void IndexConvNchw(AscendC::Reg::RegTensor<T>& argmaxReg, AscendC::Reg::RegTensor<int32_t>& hIndexReg,
+__simd_callee__ __aicore__ inline void IndexConvNchw(AscendC::Reg::RegTensor<T>& argmaxReg, AscendC::Reg::RegTensor<int32_t>& hIndexReg,
                                      AscendC::Reg::RegTensor<int32_t>& wIndexReg,
                                      AscendC::Reg::RegTensor<T>& wOutputConstReg, int64_t curHIndex, int64_t curWIndex,
                                      int32_t wOutputAligned, int32_t highOutputOffset, int32_t highOutputPlaneActual,
@@ -79,7 +79,7 @@ __aicore__ inline void IndexConvNchw(AscendC::Reg::RegTensor<T>& argmaxReg, Asce
 }
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void DoSingleNCNchw(__local_mem__ PoolUtils::Compute::computeType* yAddr, __local_mem__ T1* gradAddr,
+__simd_callee__ __aicore__ inline void DoSingleNCNchw(__local_mem__ PoolUtils::Compute::computeType* yAddr, __local_mem__ T1* gradAddr,
                                       __local_mem__ T2* argmaxAddr, AscendC::Reg::RegTensor<uint32_t>& parallelRegIndex,
                                       AscendC::Reg::RegTensor<uint32_t>& parallelRegGrad, uint32_t argmaxMaskCount,
                                       AscendC::Reg::RegTensor<T3>& wOutputConstReg, int64_t curHIndex,
@@ -143,7 +143,7 @@ __aicore__ inline void DoMulNCNchw(__local_mem__ PoolUtils::Compute::computeType
 }
 
 template <typename T>
-__aicore__ inline void GenInitial3DIndicesNchw(AscendC::Reg::RegTensor<T>& indexReg, int64_t colGenRate,
+__simd_callee__ __aicore__ inline void GenInitial3DIndicesNchw(AscendC::Reg::RegTensor<T>& indexReg, int64_t colGenRate,
                                                int64_t rowGenRate, int64_t colNumAligned, int64_t fullBatchColNum,
                                                int64_t fullBatchRowNum, int64_t rowNumCount)
 {
@@ -175,7 +175,7 @@ __aicore__ inline void GenInitial3DIndicesNchw(AscendC::Reg::RegTensor<T>& index
 }
 
 template <typename T>
-__aicore__ inline void Gen3DIndexOneNchw(AscendC::Reg::RegTensor<T>& indexReg, int64_t rowGenRate,
+__simd_callee__ __aicore__ inline void Gen3DIndexOneNchw(AscendC::Reg::RegTensor<T>& indexReg, int64_t rowGenRate,
                                          int64_t colNumAligned, int64_t fullBatchRowNum, int64_t rowNumCount)
 {
     AscendC::Reg::Arange(indexReg, 0);
