@@ -36,6 +36,33 @@ END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(RepeatInterleave, RepeatInterleaveTilingKernelDataNorm)
 
+BEGIN_TILING_DATA_DEF(RepeatInterleaveTilingKernelRepeat)
+TILING_DATA_FIELD_DEF(int64_t, cumSumCoreNum);                 // cumSum使用核数
+TILING_DATA_FIELD_DEF(int64_t, cumSumNormalCoreRepeatsCount);  // cumSum阶段正常核处理的repeats个数
+TILING_DATA_FIELD_DEF(int64_t, cumSumTailCoreRepeatsCount);    // cumSum阶段尾核处理的repeats个数
+TILING_DATA_FIELD_DEF(int64_t, cumSumNormalCoreLoops);         // cumSum阶段正常核循环次数
+TILING_DATA_FIELD_DEF(int64_t, cumSumTailCoreLoops);           // cumSum阶段尾核循环次数
+TILING_DATA_FIELD_DEF(int64_t, cumSumNormalUbFactors);         // cumSum阶段正常循环处理repeats个数
+TILING_DATA_FIELD_DEF(int64_t, cumSumNormalCoreTailUbFactors); // cumSum阶段正常核尾循环处理repeats个数
+TILING_DATA_FIELD_DEF(int64_t, cumSumTailCoreTailUbFactors);   // cumSum阶段尾核尾循环处理repeats个数
+TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
+TILING_DATA_FIELD_DEF(int64_t, eachCoreCpCount);
+TILING_DATA_FIELD_DEF(int64_t, tailCoreCpCount);
+TILING_DATA_FIELD_DEF(int64_t, cpCountInUb);
+TILING_DATA_FIELD_DEF(int64_t, isSplitCP);
+TILING_DATA_FIELD_DEF(int64_t, cpSliceNum);
+TILING_DATA_FIELD_DEF(int64_t, cpSliceFactorAlign);
+TILING_DATA_FIELD_DEF(int64_t, cpSliceFactorTail);
+TILING_DATA_FIELD_DEF(int64_t, isSplitCPForKernel);
+TILING_DATA_FIELD_DEF(int64_t, cpSplitBlocks);
+TILING_DATA_FIELD_DEF(int64_t, totalRepeatSum);
+TILING_DATA_FIELD_DEF_ARR(int64_t, REPEAT_INTERLEAVE_MERGED_DIM_LENGTH, mergedDims);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(RepeatInterleave_301, RepeatInterleaveTilingKernelRepeat)
+REGISTER_TILING_DATA_CLASS(RepeatInterleave_311, RepeatInterleaveTilingKernelRepeat)
+REGISTER_TILING_DATA_CLASS(RepeatInterleave_302, RepeatInterleaveTilingKernelRepeat)
+
 BEGIN_TILING_DATA_DEF(RepeatInterleaveTilingKernelDataSmall)
 TILING_DATA_FIELD_DEF(int64_t, totalCoreNum);
 TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
@@ -74,7 +101,6 @@ protected:
     int64_t repeatsSlice_{0};
     int64_t usedCoreNumBefore_{0};
     int64_t averageRepeatTime_{0};
-    int64_t isUseInt64_{0};
     RepeatInterleaveTilingKernelDataNorm kernelTilingData_;
     RepeatInterleaveTilingKernelDataSmall kernelTilingDataSmall_;
 
@@ -82,11 +108,11 @@ protected:
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
     uint64_t GetTilingKey() const override;
+    ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
     void DumpTilingInfo() override;
     void SplitCP();
     void GetUbFactor();
-    void UseInt64();
     void SplitRepeatsShape();
 };
 } // namespace optiling
