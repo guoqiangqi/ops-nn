@@ -63,8 +63,6 @@ bool MaxPool3DGradNDHWCBigKernelTiling::IsCapable()
     ndhwcBase->InitializationVars(context_, ubSize_, coreNum_);
 
     int64_t kv = inputData.dKernel * inputData.hKernel * inputData.wKernel;
-    std::printf("[DBG] shape: cX=%ld vReg=%ld kv=%ld\n", inputData.cX, ndhwcBase->GetBaseData().vRegSize, kv);
-    std::fflush(stdout);
     bool bigKernelShape = inputData.cX <= ndhwcBase->GetBaseData().vRegSize / 2 && kv >= BIG_KERNEL_THRESHOLD;
     if (!bigKernelShape) {
         OP_LOGI("IsCapable", "not a big-kernel shape: cX=%ld, kv=%ld", inputData.cX, kv);
@@ -131,13 +129,9 @@ ge::graphStatus MaxPool3DGradNDHWCBigKernelTiling::DoOpTiling()
     split.nOutputOuter = inputData.nX;
     split.isCheckRange = 0;
     ndhwcBase->DoBufferCalculate();
-    // [DBG-BISECT] P0-25 定位实验：临时关闭整图驻留，全部走重构后的逐窗路径。
-    // _1 过 → bug 在 ForwardWholeTile 管线；仍挂 → bug 在共享重构（调用点 DeQue/池账目）。
-    constexpr bool ENABLE_WHOLE_TILE_RESIDENT = false;
-    // A1 整图驻留：整图双缓冲 + merge 缓冲装得下才启用，覆写逐窗语义的 buffer 尺寸；
-    // 否则保持 DoBufferCalculate 的逐窗双缓冲结果（大输入 shape 不受影响）。
-    // kernel 侧以 inputBufferSize == wholeTileBytes 等值判定驻留（无歧义：若
-    // windowBytes == wholeTileBytes 且逐窗方案可行，则整图方案必然可行、已被本分支选中）。
+    // 整图驻留（A1）：整图双缓冲 + merge 装得下 availableUb 时覆写逐窗语义的 buffer
+    // 尺寸（前向一次整图 DMA，省逐窗搬运与逐窗 barrier）；kernel 侧以
+    // inputBufferSize == wholeTileBytes 等值判定驻留并叠加 N==1 安全门（P0-26）。
     {
         constexpr int64_t BIG_DOUBLE_BUFFER = 2;
         constexpr int64_t BIG_FLOAT32_SIZE = 4;
@@ -148,25 +142,19 @@ ge::graphStatus MaxPool3DGradNDHWCBigKernelTiling::DoOpTiling()
                                  baseData.inputBytes;
         int64_t mergeFloats = cAligned > BIG_MERGE_MIN_FLOATS ? cAligned : BIG_MERGE_MIN_FLOATS;
         int64_t backwardSize = split.gradBufferSize * BIG_DOUBLE_BUFFER + split.outputBufferSize * BIG_DOUBLE_BUFFER;
-        // P0-25: 驻留路径同样双缓冲（单缓冲跨 n 复用有 MTE/VEC 赛跑，实测 N>1 每 n 换位错误）
         int64_t wholeForwardSize = wholeTileBytes * BIG_DOUBLE_BUFFER + mergeFloats * BIG_FLOAT32_SIZE;
         int64_t wholeTotalSize = split.argmaxBufferSize +
                                  (wholeForwardSize > backwardSize ? wholeForwardSize : backwardSize);
-        if (ENABLE_WHOLE_TILE_RESIDENT && wholeTotalSize <= baseData.availableUb) {
+        if (wholeTotalSize <= baseData.availableUb) {
             split.inputBufferSize = wholeTileBytes;
             split.totalBufferSize = wholeTotalSize;
         }
-        std::printf("[DBG] big whole-tile: wholeBytes=%ld resident=%ld total=%ld ub=%ld\n", wholeTileBytes,
-                    (wholeTotalSize <= baseData.availableUb) ? 1 : 0, split.totalBufferSize, baseData.availableUb);
-        std::fflush(stdout);
     }
     int64_t totalBlocks = inputData.nX;
     split.normalCoreProcessNum = (totalBlocks + coreNum_ - 1) / coreNum_;
     split.usedCoreNum = (totalBlocks + split.normalCoreProcessNum - 1) / split.normalCoreProcessNum;
     split.tailCoreProcessNum = totalBlocks - split.normalCoreProcessNum * (split.usedCoreNum - 1);
     ndhwcBase->SetTilingData(context_);
-    std::printf("[DBG] big DoOpTiling done: dInner=%ld hInner=%ld wInner=%ld\n", split.dOutputInner, split.hOutputInner,
-                split.wOutputInner);
     return ge::GRAPH_SUCCESS;
 }
 
