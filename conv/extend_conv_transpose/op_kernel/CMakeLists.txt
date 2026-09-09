@@ -12,5 +12,5 @@ add_kernel_sources(
     KERNEL_SRC extend_conv_transpose.cpp
     COMPUTE_UNITS ascend950 mc62
     AUTO_SYNC false
-    OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"
+    OPTIONS "-DFORCE_TILING_CONST_PROPAGATION" "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"
 )

@@ -255,7 +255,6 @@ ge::graphStatus Conv3DBackpropFilterV2WinogradTiling::DoOpTiling()
 
 ge::graphStatus Conv3DBackpropFilterV2WinogradTiling::GetWorkspaceSize()
 {
-    constexpr uint64_t WORKSPACE = 16777216; // 16777216 : 16 * 1024 * 1024 libapiworkspace
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
 
