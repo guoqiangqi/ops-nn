@@ -59,7 +59,7 @@ __aicore__ inline int64_t PEnd(int64_t index, int64_t pad, int64_t stride, int64
 }
 
 template <typename T2, typename T3>
-__aicore__ inline AscendC::Reg::MaskReg GenT2Mask(uint32_t& maskCount)
+__simd_callee__ __aicore__ inline AscendC::Reg::MaskReg GenT2Mask(uint32_t& maskCount)
 {
     AscendC::Reg::MaskReg reg;
     if constexpr (std::is_same<T3, int32_t>::value && std::is_same<T2, int64_t>::value) {
