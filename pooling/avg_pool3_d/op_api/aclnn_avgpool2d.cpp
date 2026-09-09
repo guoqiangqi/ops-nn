@@ -263,10 +263,17 @@ static bool CheckNotNullPtr(const aclTensor* self, const aclIntArray* kernel, co
     return true;
 }
 
+static const std::initializer_list<op::DataType> AVGPOOL2D_DTYPE_SUPPORT_LIST_950 = {
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
+
 static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out)
 {
     // 根据API定义，需要列出所能支持的所有dtype
     auto dtypeSupportList = GetDtypeSupportListBySocVersion();
+    // AvgPool2d不支持HIFLOAT8，950上不能复用cube的dtype支持列表，需去掉HIFLOAT8
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+        dtypeSupportList = AVGPOOL2D_DTYPE_SUPPORT_LIST_950;
+    }
     // 检查self的数据类型是否在支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(self, dtypeSupportList, return false);
 
