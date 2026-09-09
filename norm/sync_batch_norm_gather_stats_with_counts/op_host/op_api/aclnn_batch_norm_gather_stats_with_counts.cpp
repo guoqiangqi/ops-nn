@@ -419,10 +419,10 @@ static aclnnStatus GatherStatsWithCountsFused(const aclTensor* mean, const aclTe
 }
 
 static aclnnStatus ProcessBatchNormGatherStatsWithCounts(const aclTensor* mean, const aclTensor* invstd,
-                                                              const aclTensor* counts, aclTensor* runningMean,
-                                                              aclTensor* runningVar, const aclTensor* meanAll,
-                                                              const aclTensor* invstdAll, double momentum, double eps,
-                                                              aclOpExecutor* executor)
+                                                         const aclTensor* counts, aclTensor* runningMean,
+                                                         aclTensor* runningVar, const aclTensor* meanAll,
+                                                         const aclTensor* invstdAll, double momentum, double eps,
+                                                         aclOpExecutor* executor)
 {
     std::array<const aclTensor*, OUTPUT_TENSOR_NUM> gatherResult;
     const aclTensor *runningMeanMid = nullptr, *runningVarMid = nullptr;
@@ -468,7 +468,6 @@ aclnnStatus aclnnBatchNormGatherStatsWithCountsGetWorkspaceSize(const aclTensor*
                                                                 aclTensor* invstdAll, uint64_t* workspaceSize,
                                                                 aclOpExecutor** executor)
 {
-
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
     L2_DFX_PHASE_1(aclnnBatchNormGatherStatsWithCounts,
                    DFX_IN(input, mean, invstd, runningMean, runningVar, momentum, eps, counts),
@@ -488,13 +487,14 @@ aclnnStatus aclnnBatchNormGatherStatsWithCountsGetWorkspaceSize(const aclTensor*
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
-    auto processRet = ProcessBatchNormGatherStatsWithCounts(
-        mean, invstd, counts, runningMean, runningVar, meanAll, invstdAll, momentum, eps, uniqueExecutor.get());
+    auto processRet = ProcessBatchNormGatherStatsWithCounts(mean, invstd, counts, runningMean, runningVar, meanAll,
+                                                            invstdAll, momentum, eps, uniqueExecutor.get());
     CHECK_RET(processRet == ACLNN_SUCCESS, processRet);
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;
-}aclnnStatus aclnnBatchNormGatherStatsWithCounts(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+}
+aclnnStatus aclnnBatchNormGatherStatsWithCounts(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
                                                 const aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnBatchNormGatherStatsWithCounts);

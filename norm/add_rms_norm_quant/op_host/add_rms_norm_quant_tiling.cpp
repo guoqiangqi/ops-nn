@@ -113,7 +113,7 @@ static uint32_t CalcTilingKeyWithOptionalInput(gert::TilingContext* context)
 }
 
 static void CalcOptionalUbNum(const uint32_t hasScales2, const uint32_t hasBeta, const uint32_t hasZeroPoints1,
-                                     const uint32_t hasZeroPoints2)
+                              const uint32_t hasZeroPoints2)
 {
     // 可选参数占用ubFactor的大小, 有beta和s2时，才是新增场景，否则不做改变
     if (hasScales2 > INT_ZERO || hasBeta > INT_ZERO) {
@@ -128,12 +128,10 @@ static void CalcOptionalUbNum(const uint32_t hasScales2, const uint32_t hasBeta,
             }
         }
     }
-
 }
 
 ge::graphStatus GetOpDescInfo(gert::TilingContext* context, uint32_t& numCol, uint32_t& numRow)
 {
-
     const gert::StorageShape* scales2Shape = context->GetOptionalInputShape(INPUT_IDX_SCALES2);
     const gert::StorageShape* zeroPoints1Shape = context->GetOptionalInputShape(INPUT_IDX_ZERO_POINTS1);
     const gert::StorageShape* betaShape = context->GetOptionalInputShape(INPUT_IDX_BETA);
@@ -187,7 +185,7 @@ ge::graphStatus GetOpDescInfo(gert::TilingContext* context, uint32_t& numCol, ui
 }
 
 static void GetSocVersionAndUbSize(gert::TilingContext* context, const AddRmsNormQuantCompileInfo* ptrCompileInfo,
-                                          platform_ascendc::SocVersion& socVersion, uint64_t& ubSize)
+                                   platform_ascendc::SocVersion& socVersion, uint64_t& ubSize)
 {
     if (nullptr == ptrCompileInfo) {
         auto ascendc_platform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
@@ -197,11 +195,10 @@ static void GetSocVersionAndUbSize(gert::TilingContext* context, const AddRmsNor
         ubSize = ptrCompileInfo->maxUbSize;
         socVersion = ptrCompileInfo->curSocVersion;
     }
-
-}static void CalcModeAndUbFactor(gert::TilingContext* context, const AddRmsNormQuantCompileInfo* ptrCompileInfo,
+}
+static void CalcModeAndUbFactor(gert::TilingContext* context, const AddRmsNormQuantCompileInfo* ptrCompileInfo,
                                 uint32_t blockFactor, uint32_t numCol)
 {
-
     platform_ascendc::SocVersion socVersion;
     uint64_t ubSize = 0;
     GetSocVersionAndUbSize(context, ptrCompileInfo, socVersion, ubSize);
@@ -252,7 +249,8 @@ static void GetSocVersionAndUbSize(gert::TilingContext* context, const AddRmsNor
     }
     context->SetTilingKey(modeKey);
     addRMSNormQuantTilingData.set_ubFactor(ubFactor);
-}static ge::graphStatus Tiling4AddRmsNormQuantNotRegbase(gert::TilingContext* context)
+}
+static ge::graphStatus Tiling4AddRmsNormQuantNotRegbase(gert::TilingContext* context)
 {
     OP_LOGD("Tiling4AddRmsNormQuantNotRegbase", "Enter Tiling4AddRmsNormQuantNotRegbase");
 
