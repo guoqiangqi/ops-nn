@@ -98,7 +98,7 @@
     <tr>
       <td>scales2</td>
       <td>可选输入</td>
-      <td>表示量化过程中得到y2的scales张量，对应公式中的`scales2`。当参数`div_mode`的值为True时，该参数的值不能为0。shape与`scales1`保持一致。</td>
+      <td>表示量化过程中得到y2的scales张量，对应公式中的`scales2`。当参数`div_mode`的值为True时，该参数的值不能为0。shape与`scales1`保持一致。在Ascend 950上，本参数为空且`zero_points2`非空时按1处理。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -112,7 +112,7 @@
     <tr>
       <td>zero_points2</td>
       <td>可选输入</td>
-      <td>表示量化过程中得到y2的offset张量，对应公式中的`zero_points2`。shape需要与`gamma`保持一致。</td>
+      <td>表示量化过程中得到y2的offset张量，对应公式中的`zero_points2`。shape需要与`gamma`保持一致。仅Ascend 950支持本参数非空且`scales2`为空的组合。</td>
       <td>INT32、FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -154,7 +154,7 @@
     <tr>
       <td>y2</td>
       <td>输出</td>
-      <td>表示量化输出Tensor，对应公式中的`y2`。shape需要与输入`x1`/`x2`一致。当`scales2`为空时，该输出的值无效。</td>
+      <td>表示量化输出Tensor，对应公式中的`y2`。shape需要与输入`x1`/`x2`一致。当`scales2`为空时，该输出通常无效；Ascend 950上`zero_points2`非空时仍为有效输出，此时`scales2`按1处理。</td>
       <td>INT8、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND</td>
     </tr>
@@ -177,6 +177,9 @@
   - <term>Atlas 推理系列产品</term>：参数`x1`、`x2`、`gamma`、`bias`、`scales1`、`scales2`、`zero_points1`、`zero_points2`、`x`的数据类型不支持BFLOAT16和FLOAT32。`resOut`不支持，需传入空指针。
 
 ## 约束说明
+
+- <term>Ascend 950PR/Ascend 950DT</term>：支持仅传入`zero_points2`而不传入`scales2`，此时第二路量化的scale按1处理，$y2=round(y+zero\_points2)$。
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas 推理系列产品</term>：不支持仅传入`zero_points2`而不传入`scales2`。
 
 - <term>Atlas 推理系列产品</term>：`x1`、`x2`需要Norm的维度数据个数不能小于32。`gamma`、`bias`、`scales1`、`scales2`、`zero_points1`、`zero_points2`的数据个数不能小于32。
 

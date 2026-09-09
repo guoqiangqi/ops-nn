@@ -142,17 +142,17 @@ static bool CheckFlag(const aclTensor* smoothScale1Optional, const aclTensor* sm
 
 static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, aclTensor* y1Out,
                          aclTensor* y2Out, const aclTensor* xOut, const aclTensor* scale1Out,
-                         const aclTensor* scale2Out, bool processOut1, bool processOut2, bool requireAllOutputs)
+                         const aclTensor* scale2Out, bool processOut1, bool processOut2)
 {
     OP_CHECK_NULL(x1, return false);
     OP_CHECK_NULL(x2, return false);
     OP_CHECK_NULL(gamma, return false);
     OP_CHECK_NULL(xOut, return false);
-    if (requireAllOutputs || processOut1) {
+    if (processOut1) {
         OP_CHECK_NULL(y1Out, return false);
         OP_CHECK_NULL(scale1Out, return false);
     }
-    if (requireAllOutputs || processOut2) {
+    if (processOut2) {
         OP_CHECK_NULL(y2Out, return false);
         OP_CHECK_NULL(scale2Out, return false);
     }
@@ -318,7 +318,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
     // Ascend 950 的五个输出均为必选指针，必须在 dtype 解引用前校验。
     if (isAscend950) {
         CHECK_RET(AddRmsNormDynamicQuantV2ACLNN::CheckNotNull(x1, x2, gamma, y1Out, y2Out, xOut, scale1Out,
-                                                              scale2Out, false, false, true),
+                                                              scale2Out, true, true),
                   ACLNN_ERR_PARAM_NULLPTR);
     } else {
         // 其他产品保持 master 的校验顺序和行为。
@@ -346,7 +346,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
                   ACLNN_ERR_PARAM_INVALID);
     } else {
         CHECK_RET(AddRmsNormDynamicQuantV2ACLNN::CheckNotNull(x1, x2, gamma, y1Out, y2Out, xOut, scale1Out,
-                                                              scale2Out, processOut1, processOut2, false),
+                                                              scale2Out, processOut1, processOut2),
                   ACLNN_ERR_PARAM_NULLPTR);
     }
 
