@@ -171,6 +171,9 @@ protected:
                                         const gert::Shape& gammaShape);
     ge::graphStatus CheckOutputShapes(const gert::Shape& dyShape, const gert::Shape& gammaShape);
     ge::graphStatus CheckShapesEqual(gert::Shape& shape0, gert::Shape& shape1);
+    ge::graphStatus CheckDyAndXDtype();
+    ge::graphStatus CheckRstdGammaAndScaleXDtype();
+    ge::graphStatus CheckOffsetAndOutputDtype();
     void CalcRowsAndCols(gert::Shape& xShape, gert::Shape& gammaShape);
     void CalcUsedCoreNumGamma();
     ge::graphStatus CalcUbBufferSizeDgamma();
