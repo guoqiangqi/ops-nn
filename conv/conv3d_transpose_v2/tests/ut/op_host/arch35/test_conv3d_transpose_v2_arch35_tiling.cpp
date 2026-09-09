@@ -28,7 +28,7 @@
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
 #include "../../../../../common/op_host/op_tiling/conv_platform_util.h"
-#include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_kernel_tiling.h"
+#include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_kernel_split_tiling.h"
 #include "test_cube_util.h"
 
 #define SUCCESS 0
@@ -584,18 +584,18 @@ TEST_F(Conv3DTransposeV2TilingRunTime3, cls2_api_boundary_and_checked_workspace_
     uint32_t slotElems = 0;
     uint32_t slotBytes = 0;
     // case82's baseM=256/baseN=64 is the exact 256-KiB four-slot limit.
-    EXPECT_TRUE(
-        Ops::NN::Conv::Conv3DDXV2SmallKernelTiling::CalcCls2L0cSlotLayout(256, 64, 256 * 1024, slotElems, slotBytes));
+    EXPECT_TRUE(Ops::NN::Conv::Conv3DDXV2SmallKernelSplitTiling::CalcCls2L0cSlotLayout(256, 64, 256 * 1024, slotElems,
+                                                                                       slotBytes));
     EXPECT_EQ(slotElems, 16384U);
     EXPECT_EQ(slotBytes, 65536U);
     // One more element and the first next 16-aligned N candidate must both be rejected.
-    EXPECT_FALSE(
-        Ops::NN::Conv::Conv3DDXV2SmallKernelTiling::CalcCls2L0cSlotLayout(1, 16385, 256 * 1024, slotElems, slotBytes));
+    EXPECT_FALSE(Ops::NN::Conv::Conv3DDXV2SmallKernelSplitTiling::CalcCls2L0cSlotLayout(1, 16385, 256 * 1024, slotElems,
+                                                                                        slotBytes));
     EXPECT_EQ(slotElems, 0U);
     EXPECT_EQ(slotBytes, 0U);
-    EXPECT_FALSE(
-        Ops::NN::Conv::Conv3DDXV2SmallKernelTiling::CalcCls2L0cSlotLayout(256, 80, 256 * 1024, slotElems, slotBytes));
-    EXPECT_FALSE(Ops::NN::Conv::Conv3DDXV2SmallKernelTiling::CalcCls2L0cSlotLayout(
+    EXPECT_FALSE(Ops::NN::Conv::Conv3DDXV2SmallKernelSplitTiling::CalcCls2L0cSlotLayout(256, 80, 256 * 1024, slotElems,
+                                                                                        slotBytes));
+    EXPECT_FALSE(Ops::NN::Conv::Conv3DDXV2SmallKernelSplitTiling::CalcCls2L0cSlotLayout(
         std::numeric_limits<uint64_t>::max(), 2, 256 * 1024, slotElems, slotBytes));
 
     Cls2HostContractTestParam wo1024;
@@ -625,7 +625,7 @@ TEST_F(Conv3DTransposeV2TilingRunTime3, cls2_api_boundary_and_checked_workspace_
     // Exercise the checked multiply/add path directly with values that cannot be represented by
     // either uint64_t or the workspace ABI; the pure helper does not require a fabricated Host context.
     size_t workspaceBytes = 0;
-    EXPECT_FALSE(Ops::NN::Conv::Conv3DDXV2SmallKernelTiling::CalcCls2WorkspaceBytesForShape(
+    EXPECT_FALSE(Ops::NN::Conv::Conv3DDXV2SmallKernelSplitTiling::CalcCls2WorkspaceBytesForShape(
         std::numeric_limits<uint64_t>::max(), std::numeric_limits<uint64_t>::max(),
         std::numeric_limits<uint64_t>::max(), std::numeric_limits<uint64_t>::max(), 16, workspaceBytes));
     EXPECT_EQ(workspaceBytes, 0);

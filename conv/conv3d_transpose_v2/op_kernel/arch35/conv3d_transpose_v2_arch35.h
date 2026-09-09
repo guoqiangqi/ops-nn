@@ -19,6 +19,7 @@
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_init_output_arch35.h"
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_vec_transpose.h"
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_dx_small_kernel.h"
+#include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_dx_small_kernel_split.h"
 
 using namespace AscendC;
 
@@ -72,8 +73,17 @@ __global__ __aicore__ void conv3d_transpose_v2_arch35(GM_ADDR input_size, GM_ADD
         }
     }
 
+    constexpr bool isSmallKernelSplit = kernelSplitMode == TPL_NO_SPLIT_KERNEL && isBasicBlockTiling == true &&
+                                        loadB1Condition == TPL_SMALL_KERNEL_CLS2;
+    if constexpr (isSmallKernelSplit) {
+        CONV3D_DX_TRANSPOSE_RUN_OP(
+            Conv3dDxSmallKernelSplit<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y, DTYPE_BIAS,
+                                     FORMAT_BIAS, loadB2Condition, kernelSplitMode, groupConvMode, loadB1Condition>);
+        return;
+    }
+
     constexpr bool isSmallKernel = kernelSplitMode == TPL_NO_SPLIT_KERNEL && isBasicBlockTiling == true &&
-                                   (loadB1Condition == TPL_SMALL_KERNEL || loadB1Condition == TPL_SMALL_KERNEL_CLS2);
+                                   loadB1Condition == TPL_SMALL_KERNEL;
     if constexpr (isSmallKernel) {
         // enlarge场景中API不支持8bit
         if constexpr (groupConvMode == TPL_GROUP_MODE_ENLARGE && !IsSameType<DTYPE_FILTER, half>::value &&
