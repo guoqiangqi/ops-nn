@@ -84,14 +84,17 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* target, cons
 
 static bool CheckReduction(int64_t reduction, const aclTensor* out)
 {
-    // 如果reduction != None，out的shape应为Scalar
-    if ((reduction != 0) && (out->GetViewShape().GetDimNum() != 0)) {
-        OP_LOGW("Reduction is %ld, out shape must be [1].", reduction);
-    }
-
     // 判断reduction取值是否合法
     if ((reduction < 0) || (reduction > REDUCTION_MAX_NUM)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Reduction only support [0, 1, 2].");
+        return false;
+    }
+
+    // reduction为Mean或Sum时，输出只能包含一个元素。提前拦截非法shape，
+    // 避免在ViewCopy中触发格式不规范且不易定位的shape报错。
+    if ((reduction != Reduction::None) && (out->GetViewShape().GetShapeSize() != 1)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Reduction is %ld, out must contain one element, but got shape %s.",
+                reduction, op::ToString(out->GetViewShape()).GetString());
         return false;
     }
 
