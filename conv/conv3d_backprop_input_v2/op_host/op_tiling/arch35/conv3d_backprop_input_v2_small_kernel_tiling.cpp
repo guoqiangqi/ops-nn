@@ -1073,7 +1073,7 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
 
 bool Conv3DDXV2SmallKernelTiling::Has1CoreKernelSplitAlternative() const
 {
-    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->core_num != 1) {
+    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->core_num != ONE_U32) {
         return false;
     }
 
@@ -1084,7 +1084,7 @@ bool Conv3DDXV2SmallKernelTiling::Has1CoreKernelSplitAlternative() const
     }
 
     // CheckBasicConstraints: dilation==1, filterFormat∈{NCDHW,NDHWC}, pad 上下左右对称
-    if (runInfo_.dilation_h != 1 || runInfo_.dilation_w != 1) {
+    if (runInfo_.dilation_h != ONE_U32 || runInfo_.dilation_w != ONE_U32) {
         return false;
     }
     if (runInfo_.pad_u != runInfo_.pad_d || runInfo_.pad_l != runInfo_.pad_r) {
@@ -1093,7 +1093,7 @@ bool Conv3DDXV2SmallKernelTiling::Has1CoreKernelSplitAlternative() const
 
     // CheckShapeValue: mValue<256 且 groups==1 时无收益(isA16W8GroupNoEnlarge 在 groups==1 下恒 false)
     uint64_t mValue = static_cast<uint64_t>(runInfo_.dedx_w) * runInfo_.dedx_h;
-    if (mValue < BASIC_BLOCK_SIZE_256 && runInfo_.groups == 1) {
+    if (mValue < BASIC_BLOCK_SIZE_256 && runInfo_.groups == ONE_U32) {
         return false;
     }
 
@@ -1103,12 +1103,13 @@ bool Conv3DDXV2SmallKernelTiling::Has1CoreKernelSplitAlternative() const
 
     // TryKernelSplitHW 硬准入 + CheckKernelSplitHWEnable 硬子集(不含 IsBaseShapeFitKernelSplitHW L1)
     if (runInfo_.outBackpropFormat == ge::FORMAT_NCDHW && runInfo_.yFormat == ge::FORMAT_NCDHW &&
-        runInfo_.stride_h == 2 && runInfo_.stride_w == 2 && runInfo_.kernel_w == runInfo_.kernel_h &&
-        (runInfo_.kernel_w == 1 || runInfo_.kernel_w == 2 || runInfo_.kernel_w == 3 || runInfo_.kernel_w == 4)) {
-        if (runInfo_.dedx_cin_g == 1 && runInfo_.dedy_cout_g == 1 && runInfo_.kernel_w == 2) {
+        runInfo_.stride_h == TWO_U32 && runInfo_.stride_w == TWO_U32 && runInfo_.kernel_w == runInfo_.kernel_h &&
+        (runInfo_.kernel_w == ONE_U32 || runInfo_.kernel_w == TWO_U32 || runInfo_.kernel_w == THREE_U32 ||
+         runInfo_.kernel_w == FOUR_U32)) {
+        if (runInfo_.dedx_cin_g == ONE_U32 && runInfo_.dedy_cout_g == ONE_U32 && runInfo_.kernel_w == TWO_U32) {
             return false;
         }
-        if (runInfo_.dedx_w % 2 != 0 && runInfo_.dedx_w > static_cast<int32_t>(BASIC_BLOCK_SIZE_512)) {
+        if (runInfo_.dedx_w % TWO_U32 != 0 && runInfo_.dedx_w > static_cast<int32_t>(BASIC_BLOCK_SIZE_512)) {
             return false;
         }
         return true;
@@ -1116,8 +1117,8 @@ bool Conv3DDXV2SmallKernelTiling::Has1CoreKernelSplitAlternative() const
 
     // TryKernelSplitH 硬准入 + CheckKernelSplitHEnable 硬子集(不含 IsBaseShapeFitKernelSplitH L1)
     // TryKernelSplitH: stride_h>=2 && kernel_h>=2; CheckKernelSplitHEnable: cin>=16 && cout>=16 && dedx_w>=32,
-    if (runInfo_.stride_h >= 2 && runInfo_.kernel_h >= 2 && runInfo_.dedx_cin_g >= BLOCK_CUBE &&
-        runInfo_.dedy_cout_g >= BLOCK_CUBE && runInfo_.dedx_w >= 32 && runInfo_.kernel_h >= runInfo_.stride_h &&
+    if (runInfo_.stride_h >= TWO_U32 && runInfo_.kernel_h >= TWO_U32 && runInfo_.dedx_cin_g >= BLOCK_CUBE &&
+        runInfo_.dedy_cout_g >= BLOCK_CUBE && runInfo_.dedx_w >= BYTE_BLOCK && runInfo_.kernel_h >= runInfo_.stride_h &&
         runInfo_.kernel_h <= BLOCK_CUBE) {
         return true;
     }
@@ -1764,436 +1765,6 @@ void Conv3DDXV2SmallKernelTiling::ApplyCls2TilingCandidate(const Cls2TilingCandi
     tilingData_.set_cl0Pbuffer(DB_OFF);
     tilingData_.set_al1Pbuffer(DB_OFF);
     tilingData_.set_bl1Pbuffer(DB_OFF);
-}
-
-void Conv3DDXV2SmallKernelTiling::SetSmallKernelB1ResidentFlag(bool enabled)
-{
-    // smallKernelFlags 的 bit1 描述本轮 B1 L1 驻留模式（叠加在 bit0 之上）。
-    uint8_t flags = tilingData_.get_smallKernelFlags();
-    flags = enabled ? static_cast<uint8_t>(flags | 0x2U) : static_cast<uint8_t>(flags & ~0x2U);
-    tilingData_.set_smallKernelFlags(flags);
-}
-
-bool Conv3DDXV2SmallKernelTiling::EvaluateSmallKernelB1Resident(const SmallKernelMpackScore& mpackScore,
-                                                                SmallKernelB1ResidentScore& b1ResidentScore,
-                                                                const char*& reason)
-{
-    b1ResidentScore = {};
-    if (tilingData_.get_oriGroup() != 1 || tilingData_.get_cin() <= tilingData_.get_singleCoreCin()) {
-        reason = "b1_resident_single_window";
-        return false;
-    }
-    const uint64_t singleCoreCin = tilingData_.get_singleCoreCin();
-    const uint64_t nCnt = Ops::Base::CeilDiv(static_cast<uint64_t>(tilingData_.get_cin()), singleCoreCin);
-    if (nCnt == 0 || nCnt > 32) {
-        // Kernel 侧驻留位图以 32 窗口为上界。
-        reason = "b1_resident_window_overflow";
-        return false;
-    }
-
-    // 单窗口 B1 大小与 A1 pack 大小复用 Mpack 候选的同一容量口径。
-    uint64_t fixedBytes = 0;
-    if (!CalcSmallKernelMpackFixedL1Bytes(fixedBytes)) {
-        reason = "b1_resident_fixed_l1";
-        return false;
-    }
-    const uint64_t c0 = tilingData_.get_c0();
-    const uint64_t smallCout = tilingData_.get_cout();
-    const uint64_t coutAlign = Ops::Base::CeilAlign(smallCout, c0);
-    const uint64_t b1FullBytes = tilingData_.get_hk() * tilingData_.get_wk() * coutAlign * tilingData_.get_baseN() *
-                                 dtypeByteL0b_ * nCnt;
-
-    // A1 pack 字节数：packPlane * coutAlign * dtype（与 Mpack 候选一致）。
-    const uint64_t wi = tilingData_.get_wi();
-    const uint64_t hk = tilingData_.get_hk();
-    const uint64_t dilationH = tilingData_.get_dilationH();
-    const uint64_t singleCoreM = tilingData_.get_singleCoreM();
-    const uint64_t strideH = tilingData_.get_strideH();
-    const uint64_t strideW = tilingData_.get_strideW();
-    if (wi == 0 || hk == 0 || dilationH == 0 || strideH == 0 || strideW == 0) {
-        reason = "b1_resident_field_zero";
-        return false;
-    }
-    const uint64_t hoExpand = (tilingData_.get_ho() - 1) * strideH + 1;
-    const uint64_t woExpand = (tilingData_.get_wo() - 1) * strideW + 1;
-    const uint64_t maxHiCount = Ops::Base::CeilDiv(singleCoreM + wi - 1, wi);
-    uint64_t maxPackLocalHo = maxHiCount + (hk - 1) * dilationH;
-    maxPackLocalHo = std::min(maxPackLocalHo, hoExpand);
-    const uint64_t a1PackBytes = maxPackLocalHo * woExpand * coutAlign * dtypeByteL0a_;
-
-    // 驻留布局（与 A1-DB/L0B-DB 独立评估）：B1 驻留在 L1 层，不占用 L0A/L0B
-    // （L0B DB 由 InitSmallKernelL0ABTiling 独立开启，bit1 不触碰 bl0Pbuffer）。
-    // L1 容量竞争时 A1-DB 优先（每轮 MTE2/M 重叠收益），放不下 2×A1 时退 1×A1
-    // 换 B1 驻留（nIdx 切换零重装收益），两者都放不下才不开。
-    // bias/scale 仍按窗口重装（计入 fixedBytes）。
-    b1ResidentScore.nCnt = nCnt;
-    b1ResidentScore.b1FullBytes = b1FullBytes;
-    b1ResidentScore.a1PackBytes = a1PackBytes;
-    const uint64_t a1Pbuffer = tilingData_.get_al1Pbuffer() == 0 ? DB_OFF : tilingData_.get_al1Pbuffer();
-    if (a1Pbuffer == DB_ON && DB_ON * a1PackBytes + b1FullBytes + fixedBytes <= platformInfo_.l1_size) {
-        b1ResidentScore.eligible = true;
-        return true;
-    }
-    if (a1PackBytes + b1FullBytes + fixedBytes <= platformInfo_.l1_size) {
-        b1ResidentScore.eligible = true;
-        b1ResidentScore.a1Degraded = true;
-        return true;
-    }
-    reason = "b1_resident_l1_capacity";
-    return false;
-}
-
-void Conv3DDXV2SmallKernelTiling::LogSmallKernelMpackResult(SmallKernelMpackOrigin origin, const char* status,
-                                                            const char* reason, const SmallKernelMpackScore& score,
-                                                            const SmallKernelResidentB0Score& residentScore)
-{
-    OP_LOGD(opName_,
-            "Small-kernel M-pack: tilingOrigin=%s, repoOriginalSingleCoreM=%lu, repoOriginalCoreNum=%lu, "
-            "repoPostpackStatus=%s, reason=%s, baseM=%u, baseN=%u, baseK=%u, singleCoreM=%lu, q=%lu, "
-            "mPackCnt=%lu, activeCore=%lu, maxCoreL0Tiles=%lu, maxCoreA1Bytes=%lu, totalA1Bytes=%lu, "
-            "packTaskCount=%lu, L1Used=%lu, residentB0=%u, fullB0Bytes=%lu, perCoreRunMinUsers=%lu, "
-            "maxCoreCurrentBLoads=%lu, maxCoreResidentBLoads=%lu, pA=%u, pB=%u, pC=%u.",
-            origin == SmallKernelMpackOrigin::REPO ? "repo" : "computed", repoOriginalSingleCoreM_,
-            repoOriginalCoreNum_, status, reason, tilingData_.get_baseM(), tilingData_.get_baseN(),
-            tilingData_.get_baseK(), score.singleCoreM, score.q, score.mPackCnt, score.activeCoreNum,
-            score.maxCoreL0TileCount, score.maxCoreA1Bytes, score.totalA1Bytes, score.packTaskCount, score.l1Used,
-            static_cast<uint32_t>(residentScore.eligible), residentScore.fullB0Bytes,
-            residentScore.perCoreRunMinUsers == UINT64_MAX ? 0 : residentScore.perCoreRunMinUsers,
-            residentScore.maxCoreCurrentBLoads, residentScore.maxCoreResidentBLoads,
-            static_cast<uint32_t>(tilingData_.get_al0Pbuffer()), static_cast<uint32_t>(tilingData_.get_bl0Pbuffer()),
-            static_cast<uint32_t>(tilingData_.get_cl0Pbuffer()));
-}
-
-bool Conv3DDXV2SmallKernelTiling::ApplySmallKernelMpackPostTiling(SmallKernelMpackOrigin origin)
-{
-    const char* reason = "none";
-    SmallKernelMpackScore emptyScore;
-    SmallKernelResidentB0Score emptyResidentScore;
-    if (!ValidateSmallKernelMpackSource(origin, reason)) {
-        LogSmallKernelMpackResult(origin, "blocked", reason, emptyScore, emptyResidentScore);
-        if (origin == SmallKernelMpackOrigin::REPO) {
-            OP_LOGW(opName_, "repo_postpack_block_reason=%s", reason);
-        }
-        return false;
-    }
-
-    // al1Pbuffer=0 是知识库 ABI 的单缓冲哨兵；归一化为 1 后，Kernel 与 computed 路径共享同一合同。
-    if (tilingData_.get_al1Pbuffer() == 0) {
-        tilingData_.set_al1Pbuffer(DB_OFF);
-    }
-    // 无论来源是 repo 还是 computed，都先清除本模式位；不满足自然谓词时完整保留来源 buffer。
-    SetSmallKernelResidentB0Flag(false);
-
-    SmallKernelMpackScore q1Score;
-    if (!EvaluateSmallKernelMpackCandidate(ONE_U64, q1Score, reason)) {
-        LogSmallKernelMpackResult(origin, "blocked", reason, q1Score, emptyResidentScore);
-        if (origin == SmallKernelMpackOrigin::REPO) {
-            OP_LOGW(opName_, "repo_postpack_block_reason=%s", reason);
-        }
-        return false;
-    }
-
-    SmallKernelMpackScore bestScore = q1Score;
-    const uint64_t hw = static_cast<uint64_t>(tilingData_.get_hi()) * tilingData_.get_wi();
-    const uint64_t qMaxByHw = Ops::Base::CeilDiv(hw, static_cast<uint64_t>(tilingData_.get_baseM()));
-    const uint64_t qMaxByKernelAbi = UINT32_MAX / static_cast<uint64_t>(tilingData_.get_baseM());
-    const uint64_t qMax = std::min(qMaxByHw, qMaxByKernelAbi);
-    for (uint64_t q = 2UL; q <= qMax; ++q) {
-        const char* candidateReason = "none";
-        SmallKernelMpackScore candidate;
-        if (!EvaluateSmallKernelMpackCandidate(q, candidate, candidateReason)) {
-            continue;
-        }
-        // q>1 必须同时减少全局 A1 字节与 pack 数，并且不能提高最忙核的 L0 tile 数。
-        if (candidate.totalA1Bytes >= q1Score.totalA1Bytes || candidate.packTaskCount >= q1Score.packTaskCount ||
-            candidate.maxCoreL0TileCount > q1Score.maxCoreL0TileCount) {
-            continue;
-        }
-        if (IsBetterSmallKernelMpackScore(candidate, bestScore)) {
-            bestScore = candidate;
-        }
-    }
-
-    tilingData_.set_singleCoreM(bestScore.singleCoreM);
-    tilingData_.set_coreNum(bestScore.activeCoreNum);
-    // M-pack 重打后按新 singleCoreM 统一重判 A1 双缓冲（repo/computed 汇合点，baseN 已落盘）：
-    // 容量放得下 2 份 A1 pack 即下发 DB_ON，放不下强制 DB_OFF（覆盖上游任何形态）。
-    // kernel 侧布局严格按 al1Pbuffer 展开（B1 起始 = 2×A1 pack 之后），两侧口径必须一致。
-    {
-        const uint64_t a1PackBytes = CalcSmallKernelA1Size(bestScore.singleCoreM);
-        uint64_t fixedL1Bytes = 0;
-        const bool a1DbEligible = a1PackBytes != 0 && CalcSmallKernelMpackFixedL1Bytes(fixedL1Bytes) &&
-                                  DB_ON * a1PackBytes + fixedL1Bytes <= platformInfo_.l1_size;
-        tilingData_.set_al1Pbuffer(a1DbEligible ? DB_ON : DB_OFF);
-        OP_LOGD(opName_, "A1-DB decide: scm=%lu a1Pack=%lu fixed=%lu l1=%lu sum2=%lu result=%u", bestScore.singleCoreM,
-                a1PackBytes, fixedL1Bytes, platformInfo_.l1_size, DB_ON * a1PackBytes + fixedL1Bytes,
-                tilingData_.get_al1Pbuffer());
-    }
-    SmallKernelResidentB0Score residentScore;
-    const char* residentReason = "none";
-    if (EvaluateSmallKernelResidentB0(bestScore, residentScore, residentReason)) {
-        SetSmallKernelResidentB0Flag(true);
-        // resident B0 独占一个完整 L0B bank；A0 仍保持两 bank，C0 保持原单缓冲串行合同。
-        tilingData_.set_al0Pbuffer(DB_ON);
-        tilingData_.set_bl0Pbuffer(DB_OFF);
-        tilingData_.set_cl0Pbuffer(DB_OFF);
-    }
-    // B1 L1 驻留决策（与 A1-DB/L0B-DB 独立）：窗口化布局 + 按需装载；A1-DB 放不下全窗口
-    // 时退 A1 单缓冲换驻留。kernel 侧只读 smallKernelFlags bit1 与下发后的 al1Pbuffer，
-    // L0B 双缓冲不受影响（驻留 B1 在 L1，B0 从窗口装载到 L0B 双 bank 照常）。
-    SmallKernelB1ResidentScore b1ResidentScore;
-    const char* b1ResidentReason = "none";
-    if (EvaluateSmallKernelB1Resident(bestScore, b1ResidentScore, b1ResidentReason)) {
-        SetSmallKernelB1ResidentFlag(true);
-        if (b1ResidentScore.a1Degraded) {
-            // 全量 B1 挤占了第二个 A1 buffer：A1 退化为单缓冲。
-            tilingData_.set_al1Pbuffer(DB_OFF);
-        }
-    }
-    LogSmallKernelMpackResult(origin, "accepted", residentReason, bestScore, residentScore);
-    // cls2 开关统一在 post-pack 汇合点落位（repo/computed 两条来源共用；形状谓词不满足时清除）。
-    // cls2 走独立 tiling key（loadB1Condition=TPL_SMALL_KERNEL_CLS2）：TBE 按新 key 编译含
-    // cls2 代码的 .o，非 cls2 key 的 .o 经 if constexpr 完全裁剪 cls2 代码——同 key 双路径
-    // 共存会触发 bisheng 编译布局敏感 bug（P1e case 17 死锁/全错三态）。
-    SetSmallKernelClassSplit2Flag(false);
-    loadB1Condition_ = ENABLE_SMALL_KERNEL;
-    bool cls2Enable = false;
-    const char* cls2Reason = "predicate";
-    if (CheckSmallKernelClassSplit2Enable()) {
-        Cls2TilingCandidate cls2Candidate;
-        if (BuildCls2TilingCandidate(cls2Candidate, cls2Reason) &&
-            CheckCls2PostTilingContract(cls2Candidate, cls2Reason)) {
-            // Save the fully legal generic/key4 state before applying any key5-only field.  This is
-            // also used by the final checked workspace addition, which executes before key generation.
-            SaveCls2FallbackTiling();
-            ApplyCls2TilingCandidate(cls2Candidate);
-            cls2Enable = true;
-        }
-    }
-    SetSmallKernelClassSplit2Flag(cls2Enable);
-    if (cls2Enable) {
-        loadB1Condition_ = ENABLE_SMALL_KERNEL_CLS2;
-        OP_LOGD(opName_, "cls2 post-tiling contract accepted: rows=%lu scm=%lu baseM=%u baseN=%u core=%lu",
-                static_cast<unsigned long>(tilingData_.get_singleCoreM() / tilingData_.get_wo()),
-                static_cast<unsigned long>(tilingData_.get_singleCoreM()), tilingData_.get_baseM(),
-                tilingData_.get_baseN(), static_cast<unsigned long>(tilingData_.get_coreNum()));
-    } else {
-        OP_LOGD(opName_, "cls2 post-tiling contract rejected: reason=%s; keep key4", cls2Reason);
-    }
-    return true;
-}
-
-bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelDimensions() const
-{
-    if (runInfo_.kernel_d != 1 || runInfo_.dedx_d != 1 || runInfo_.dedy_d != 1 || runInfo_.groups < 1) {
-        return false;
-    }
-    if (runInfo_.groups == 1) {
-        return true;
-    }
-    return runInfo_.stride_d == 1 && runInfo_.dilation_d == 1 && runInfo_.backprop_pad_h == 0 &&
-           runInfo_.backprop_pad_t == 0;
-}
-
-bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelFormats() const
-{
-    return runInfo_.outBackpropFormat == ge::FORMAT_NCDHW && runInfo_.yFormat == ge::FORMAT_NCDHW &&
-           (runInfo_.filterFormat == ge::FORMAT_NDHWC || runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z);
-}
-
-bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelGroupProfile() const
-{
-    if (runInfo_.groups == 1) {
-        return true;
-    }
-    if (runInfo_.filterFormat != ge::FORMAT_NDHWC) {
-        return false;
-    }
-
-    bool isFp16 = runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
-                  runInfo_.b_dtype_bytes == ge::GetSizeByDataType(ge::DT_FLOAT16);
-    if (isFp16) {
-        return true;
-    }
-
-    bool isA8W8 = runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8) &&
-                  runInfo_.b_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8);
-    bool isA16W8 = runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
-                   runInfo_.b_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8);
-    return runInfo_.enlarge == 1 && (isA8W8 || isA16W8);
-}
-
-bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelPadding() const
-{
-    const int64_t effectiveRightPad = static_cast<int64_t>(runInfo_.dedx_w) -
-                                      (static_cast<int64_t>(runInfo_.dedy_w - 1) * runInfo_.stride_w + 1) +
-                                      static_cast<int64_t>(runInfo_.kernel_w - 1) * runInfo_.dilation_w -
-                                      runInfo_.backprop_pad_l;
-    return runInfo_.backprop_pad_l >= 0 && effectiveRightPad >= 0 && runInfo_.backprop_pad_u >= 0 &&
-           runInfo_.backprop_pad_d >= 0 && runInfo_.backprop_pad_l <= PAD_DIM_UP && effectiveRightPad <= PAD_DIM_UP &&
-           runInfo_.backprop_pad_u <= PAD_DIM_UP && runInfo_.backprop_pad_d <= PAD_DIM_UP;
-}
-
-bool Conv3DDXV2SmallKernelTiling::HasSmallKernelComputationBudget() const
-{
-    uint64_t computation = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w * runInfo_.kernel_h *
-                           runInfo_.kernel_w * runInfo_.dedy_cout_g * runInfo_.dedx_cin_g;
-    bool isFp16Fp16 = static_cast<int32_t>(dtypeByteL0a_) == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
-                      static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_FLOAT16);
-    if (isFp16Fp16) {
-        return computation < SMALL_KERNEL_COMPUTE_THRESHOLD;
-    }
-    bool isA16W8 = static_cast<int32_t>(dtypeByteL0a_) == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
-                   static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_INT8);
-    if (isA16W8) {
-        return computation < SMALL_KERNEL_COMPUTE_THRESHOLD * TWO;
-    }
-    return true;
-}
-
-bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
-{
-    if (tilingRunInfo_.n0 == 0 || tilingRunInfo_.m0 == 0) {
-        return false;
-    }
-    uint64_t cinAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
-                                             static_cast<uint64_t>(tilingRunInfo_.n0));
-    uint64_t minSingleCoreCin = cinAlign;
-    if (runInfo_.groups == 1 && runInfo_.filterFormat != ge::FORMAT_FRACTAL_Z) {
-        uint64_t maxNDim = std::min(static_cast<uint64_t>(coreNum_),
-                                    cinAlign / static_cast<uint64_t>(tilingRunInfo_.n0));
-        if (maxNDim == 0) {
-            return false;
-        }
-        minSingleCoreCin = Ops::Base::CeilAlign(Ops::Base::CeilDiv(cinAlign, maxNDim),
-                                                static_cast<uint64_t>(tilingRunInfo_.n0));
-        uint64_t coutAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedy_cout_g),
-                                                  static_cast<uint64_t>(tilingRunInfo_.k0));
-        uint64_t kTotal = coutAlign * runInfo_.kernel_h * runInfo_.kernel_w;
-        // K 需要分段时，早期能力检查与最终 tiling 保持同一条件：L0A/L0B 的每个 DB bank
-        // 都要能容纳超过一个 k0 的基本块。不再以 N 宽度推导 full-K 容量。
-        if (kTotal > tilingRunInfo_.k0 &&
-            (dtypeByteL0a_ == 0 || dtypeByteL0b_ == 0 ||
-             platformInfo_.l0_ab_size / DB_ON / dtypeByteL0b_ / minSingleCoreCin <= tilingRunInfo_.k0 ||
-             platformInfo_.l0_ab_size / DB_ON / dtypeByteL0a_ / tilingRunInfo_.m0 <= tilingRunInfo_.k0)) {
-            return false;
-        }
-    }
-    uint64_t maxMByL0C = CalcSmallKernelMaxMByL0C(minSingleCoreCin, DB_OFF);
-    uint64_t maxMByL0A = CalcSmallKernelMaxMByL0A(DB_OFF);
-    uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
-    uint64_t maxSingleCoreM = CalcMaxSingleCoreMByL1(std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN)), DB_OFF,
-                                                     minSingleCoreCin);
-    uint64_t l1FixedSize = CalcSmallKernelL1FixedSize(minSingleCoreCin);
-    uint64_t a1Size = CalcSmallKernelA1Size(maxSingleCoreM);
-    uint64_t l1UsedSize = a1Size <= UINT64_MAX - l1FixedSize ? l1FixedSize + a1Size : UINT64_MAX;
-    return maxMByL0C >= tilingRunInfo_.m0 && maxMByL0A >= tilingRunInfo_.m0 && maxSingleCoreM >= tilingRunInfo_.m0 &&
-           l1UsedSize <= platformInfo_.l1_size && HasSmallKernelGroupUbBudget();
-}
-
-bool Conv3DDXV2SmallKernelTiling::HasSmallKernelGroupUbBudget() const
-{
-    if (runInfo_.groups == 1 || runInfo_.enlarge <= 1) {
-        return true;
-    }
-    const uint64_t cinAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
-                                                   static_cast<uint64_t>(tilingRunInfo_.n0));
-    const uint64_t coutAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedy_cout_g),
-                                                    static_cast<uint64_t>(tilingRunInfo_.k0));
-    const uint64_t hkwk = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
-    const uint64_t b1ElementCount = coutAlign * hkwk * cinAlign;
-    const uint64_t b1Bytes = b1ElementCount * ge::GetSizeByDataType(ge::DT_FLOAT16);
-    if (platformInfo_.ub_size <= static_cast<uint64_t>(VECTOR_REG_WIDTH)) {
-        return false;
-    }
-    const uint64_t halfUbSize = (platformInfo_.ub_size - VECTOR_REG_WIDTH) / TWO;
-
-    // Gather 偏移为 uint16，LoadData2D 的 m/k step 为 8 bit。
-    const bool apiRangeValid = cinAlign * hkwk * tilingRunInfo_.k0 < GATHER_OFFSET_LIMIT &&
-                               cinAlign / tilingRunInfo_.n0 <= LOAD2D_STEP_LIMIT && hkwk <= LOAD2D_STEP_LIMIT;
-
-    // 四维 NDDMA 直接读取 NDHWC group filter，须满足硬件范围，相关乘积同时受 UB 容量限制。
-    const uint64_t cinPerGroup = static_cast<uint64_t>(runInfo_.dedx_cin) / runInfo_.groups;
-    const uint64_t coutPerGroup = static_cast<uint64_t>(runInfo_.dedy_cout) / runInfo_.groups;
-    const bool nddmaRangeValid = cinPerGroup < NDDMA_LOOP_SIZE_LIMIT && coutPerGroup < NDDMA_LOOP_SIZE_LIMIT &&
-                                 hkwk < NDDMA_LOOP_SIZE_LIMIT && cinPerGroup * hkwk < NDDMA_SRC_STRIDE_LIMIT &&
-                                 cinPerGroup * hkwk * coutPerGroup < NDDMA_SRC_STRIDE_LIMIT;
-    return b1Bytes <= halfUbSize && b1Bytes * TWO + VECTOR_REG_WIDTH <= platformInfo_.ub_size && apiRangeValid &&
-           nddmaRangeValid;
-}
-
-bool Conv3DDXV2SmallKernelTiling::Has1CoreKernelSplitAlternative() const
-{
-    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->core_num != ONE_U32) {
-        return false;
-    }
-
-    bool isA16W8 = static_cast<int32_t>(dtypeByteL0a_) == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
-                   static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_INT8);
-    if (isA16W8) {
-        return false;
-    }
-
-    // CheckBasicConstraints: dilation==1, filterFormat∈{NCDHW,NDHWC}, pad 上下左右对称
-    if (runInfo_.dilation_h != ONE_U32 || runInfo_.dilation_w != ONE_U32) {
-        return false;
-    }
-    if (runInfo_.pad_u != runInfo_.pad_d || runInfo_.pad_l != runInfo_.pad_r) {
-        return false;
-    }
-
-    // CheckShapeValue: mValue<256 且 groups==1 时无收益(isA16W8GroupNoEnlarge 在 groups==1 下恒 false)
-    uint64_t mValue = static_cast<uint64_t>(runInfo_.dedx_w) * runInfo_.dedx_h;
-    if (mValue < BASIC_BLOCK_SIZE_256 && runInfo_.groups == ONE_U32) {
-        return false;
-    }
-
-    if (runInfo_.offsetX != 0) {
-        return false;
-    }
-
-    // TryKernelSplitHW 硬准入 + CheckKernelSplitHWEnable 硬子集(不含 IsBaseShapeFitKernelSplitHW L1)
-    if (runInfo_.outBackpropFormat == ge::FORMAT_NCDHW && runInfo_.yFormat == ge::FORMAT_NCDHW &&
-        runInfo_.stride_h == TWO_U32 && runInfo_.stride_w == TWO_U32 && runInfo_.kernel_w == runInfo_.kernel_h &&
-        (runInfo_.kernel_w == ONE_U32 || runInfo_.kernel_w == TWO_U32 || runInfo_.kernel_w == THREE_U32 ||
-         runInfo_.kernel_w == FOUR_U32)) {
-        if (runInfo_.dedx_cin_g == ONE_U32 && runInfo_.dedy_cout_g == ONE_U32 && runInfo_.kernel_w == TWO_U32) {
-            return false;
-        }
-        if (runInfo_.dedx_w % TWO_U32 != 0 && runInfo_.dedx_w > static_cast<int32_t>(BASIC_BLOCK_SIZE_512)) {
-            return false;
-        }
-        return true;
-    }
-
-    // TryKernelSplitH 硬准入 + CheckKernelSplitHEnable 硬子集(不含 IsBaseShapeFitKernelSplitH L1)
-    // TryKernelSplitH: stride_h>=2 && kernel_h>=2; CheckKernelSplitHEnable: cin>=16 && cout>=16 && dedx_w>=32,
-    if (runInfo_.stride_h >= TWO_U32 && runInfo_.kernel_h >= TWO_U32 && runInfo_.dedx_cin_g >= BLOCK_CUBE &&
-        runInfo_.dedy_cout_g >= BLOCK_CUBE && runInfo_.dedx_w >= BYTE_BLOCK && runInfo_.kernel_h >= runInfo_.stride_h &&
-        runInfo_.kernel_h <= BLOCK_CUBE) {
-        return true;
-    }
-
-    return false;
-}
-
-bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
-{
-    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510 &&
-        !IsSocVersionFuse(context_)) {
-        return false;
-    }
-    // group>1 按 FP16、A8W8、A16W8 profile 准入。
-    if (!HasSupportedSmallKernelDimensions() || !HasSupportedSmallKernelFormats() ||
-        !HasSupportedSmallKernelGroupProfile() || !HasSupportedSmallKernelPadding() ||
-        !HasSmallKernelComputationBudget()) {
-        return false;
-    }
-    // 单核场景优化: kernel_split 硬准入可接手时退出, 避免抢占 kernel_split 适用算子
-    if (Has1CoreKernelSplitAlternative()) {
-        return false;
-    }
-    return HasSmallKernelBufferBudget();
 }
 
 REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DDXV2SmallKernelTiling, 96);
