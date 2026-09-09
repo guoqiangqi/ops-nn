@@ -84,36 +84,6 @@ private:
         bool eligible = false;
     };
 
-    // cls2/key5 owns a stricter execution contract than the generic small-kernel path.  Keep the
-    // candidate separate until every API range and buffer interval has been checked, so a rejected
-    // candidate leaves the key4 tiling byte-for-byte intact.
-    struct Cls2TilingCandidate {
-        uint64_t rows = 0;
-        uint64_t singleCoreM = 0;
-        uint64_t coreNum = 0;
-        uint64_t workspaceBytes = 0;
-        uint32_t baseM = 0;
-        uint32_t baseN = 0;
-        uint32_t singleCoreCin = 0;
-        uint32_t vecRows = 0;
-    };
-
-    struct Cls2FallbackTiling {
-        uint64_t coreNum = 0;
-        uint64_t singleCoreM = 0;
-        uint32_t baseM = 0;
-        uint32_t baseN = 0;
-        uint32_t singleCoreCin = 0;
-        uint8_t al0Pbuffer = 0;
-        uint8_t bl0Pbuffer = 0;
-        uint8_t cl0Pbuffer = 0;
-        uint8_t al1Pbuffer = 0;
-        uint8_t bl1Pbuffer = 0;
-        uint8_t smallKernelFlags = 0;
-        uint8_t loadB1Condition = 0;
-        bool valid = false;
-    };
-
     void SetSmallKernelCoreInfo(CoreTilingParams& coreParams, L0TilingParams& l0Params);
     void InitSmallKernelL0ABTiling(L0TilingParams& l0Params, uint64_t kTotal) const;
     uint64_t CalcSmallKernelMaxMByL0C(uint64_t cinAlign, uint32_t cl0Pbuffer) const;
@@ -132,7 +102,7 @@ private:
     // 单核场景预判 kernel_split(98) 是否能接手: 复现 kernel_split 硬准入(不含 L1 软约束),
     // 命中则让 small_kernel 退出, 避免抢占 kernel_split 适用算子导致劣化。
     bool Has1CoreKernelSplitAlternative() const;
-    bool HasSmallKernelGroupUbBudget() const;    // for small kernel optimize
+    bool HasSmallKernelGroupUbBudget() const; // for small kernel optimize
     uint64_t CalSmallKernelLocalHo(uint64_t maxM, uint64_t wi, uint64_t hk, uint64_t dilationH, uint64_t hoExpand);
     uint64_t CalcSmallKernelA1Size(uint64_t baseM) const;
     uint64_t CalcSmallKernelL1FixedSize(uint64_t singleCoreCin) const;
@@ -150,19 +120,6 @@ private:
                                        SmallKernelB1ResidentScore& b1ResidentScore, const char*& reason);
     void SetSmallKernelResidentB0Flag(bool enabled);
     void SetSmallKernelB1ResidentFlag(bool enabled);
-    void SetSmallKernelClassSplit2Flag(bool enabled);
-    bool CheckSmallKernelClassSplit2Enable() const;
-    bool CheckCls2OutputPadding() const;
-    bool BuildCls2TilingCandidate(Cls2TilingCandidate& candidate, const char*& reason);
-    bool CheckCls2PostTilingContract(const Cls2TilingCandidate& candidate, const char*& reason);
-    static bool CalcCls2L0cSlotLayout(uint64_t baseM, uint64_t baseN, uint64_t l0cBytes, uint32_t& slotElems,
-                                      uint32_t& slotBytes);
-    static bool CalcCls2WorkspaceBytesForShape(uint64_t batch, uint64_t cin, uint64_t ho, uint64_t wo, uint64_t c0,
-                                               size_t& workspaceBytes);
-    bool CalcCls2WorkspaceBytes(size_t& workspaceBytes);
-    void SaveCls2FallbackTiling();
-    void RestoreCls2FallbackTiling();
-    void ApplyCls2TilingCandidate(const Cls2TilingCandidate& candidate);
     void LogSmallKernelMpackResult(SmallKernelMpackOrigin origin, const char* status, const char* reason,
                                    const SmallKernelMpackScore& score, const SmallKernelResidentB0Score& residentScore);
     bool CheckSmallKernelEnable();
@@ -172,7 +129,6 @@ private:
     // 需要从 SetSmallKernelCoreInfo 传递给 A1-DB 容量判定。
     uint64_t smallKernelSingleCoreM_ = 0;
     uint64_t repoOriginalCoreNum_ = 0;
-    Cls2FallbackTiling cls2FallbackTiling_;
 };
 
 } // namespace Conv

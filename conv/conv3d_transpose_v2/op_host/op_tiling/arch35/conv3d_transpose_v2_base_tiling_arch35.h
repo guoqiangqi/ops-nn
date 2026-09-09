@@ -19,6 +19,7 @@
 #include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.h"
 #include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.h"
 #include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.h"
+#include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_kernel_split_tiling.h"
 #include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_kernel_tiling.h"
 #include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_shape_tiling.h"
 #include "conv/conv3d_transpose_v2/op_kernel/conv3d_transpose_v2_arch35_tiling_key.h"
@@ -45,6 +46,17 @@ public:
         opType_ = optiling::OpTypeV2::kConv3DTransposeV2;
     }
     ~Conv3DTransposeV2SmallKernelTiling() override = default;
+};
+
+class Conv3DTransposeV2SmallKernelSplitTiling : public Conv3DDXV2SmallKernelSplitTiling {
+public:
+    explicit Conv3DTransposeV2SmallKernelSplitTiling(gert::TilingContext* context)
+        : Conv3DDXV2SmallKernelSplitTiling(context)
+    {
+        Reset();
+        opType_ = optiling::OpTypeV2::kConv3DTransposeV2;
+    }
+    ~Conv3DTransposeV2SmallKernelSplitTiling() override = default;
 };
 
 class Conv3DTransposeV2SmallShapeTiling : public Conv3DDXV2SmallShapeTiling {
