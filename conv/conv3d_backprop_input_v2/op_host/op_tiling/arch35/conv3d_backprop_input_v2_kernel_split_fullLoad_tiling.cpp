@@ -169,7 +169,14 @@ void Conv3DDXV2KernelSplitFullLoadTiling::AdjustBaseMNK(L0TilingParams& l0Params
         uint32_t maxBaseM = BASIC_BLOCK_SIZE_256;
         if (IsSocVersionFuse(context_) && runInfo_.dedx_cin_g <= BASIC_BLOCK_SIZE_64) {
             // 耦合架构下cin小，kernel拆分 scalar bound严重，理论建模失效，在负载均衡下尽可能减少计算轮次
-            uint64_t maxSingleCoreM = Base::CeilDiv(tilingRunInfo.mValue, static_cast<uint64_t>(coreNum_));
+            uint64_t actualCoreNum = static_cast<uint64_t>(coreNum_);
+            // 奇数核无法均分时，最多减少一个核；仅在相邻偶数核可以均分时换取更好的负载均衡
+            if (actualCoreNum > ONE_U64 && actualCoreNum % TWO != 0U &&
+                tilingRunInfo.mValue % actualCoreNum != 0U &&
+                tilingRunInfo.mValue % (actualCoreNum - ONE_U64) == 0U) {
+                actualCoreNum--;
+            }
+            uint64_t maxSingleCoreM = Base::CeilDiv(tilingRunInfo.mValue, actualCoreNum);
             maxSingleCoreM = Ops::Base::CeilAlign(maxSingleCoreM, static_cast<uint64_t>(tilingRunInfo_.m0));
             maxBaseM = std::min(static_cast<uint64_t>(kernelSplitPara_.isA16W8 ? MAX_BASE_MN_A16W8 : MAX_BASE_MN),
                                 maxSingleCoreM);
