@@ -24,6 +24,7 @@ const aclTensor* SyncBatchNormBackwardElemt(const aclTensor* gradOut, const aclT
                                             const aclTensor* invstd, const aclTensor* weight, const aclTensor* meadDy,
                                             const aclTensor* meadDyXmu, aclOpExecutor* executor)
 {
+#if 0
     L0_DFX(SyncBatchNormBackwardElemt, gradOut, input, mean, invstd, weight, meadDy, meadDyXmu);
 
     auto gradInput = executor->AllocTensor(input->GetViewShape(), input->GetDataType(), input->GetViewFormat());
@@ -35,5 +36,6 @@ const aclTensor* SyncBatchNormBackwardElemt(const aclTensor* gradOut, const aclT
              OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "SyncBatchNormBackwardElemtAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
              return nullptr);
     return gradInput;
+#endif
 }
 } // namespace l0op
