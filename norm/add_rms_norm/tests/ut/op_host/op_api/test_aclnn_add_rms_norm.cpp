@@ -14,6 +14,7 @@
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
+#include "opdev/platform.h"
 
 using namespace std;
 
@@ -34,6 +35,20 @@ public:
         auto xOut = TensorDesc(xShape, dtype, ACL_FORMAT_ND);
         uint64_t workspace_size = 0;
         auto ut = OP_API_UT(aclnnAddRmsNorm, INPUT(x1, x2, weight, 0.00001), OUTPUT(yOut, rstdOut, xOut));
+        aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+        EXPECT_EQ(aclRet, expectRet);
+    }
+
+    void PreModeTest(aclDataType dtype, aclnnStatus expectRet)
+    {
+        auto x1 = TensorDesc({2, 64}, dtype, ACL_FORMAT_ND);
+        auto x2 = TensorDesc({2, 64}, dtype, ACL_FORMAT_ND);
+        auto weight = TensorDesc({1, 64}, dtype, ACL_FORMAT_ND);
+        auto yOut = TensorDesc({2, 64}, dtype, ACL_FORMAT_ND);
+        auto xOut = TensorDesc({2, 64}, dtype, ACL_FORMAT_ND);
+        uint64_t workspace_size = 0;
+        auto ut = OP_API_UT(aclnnAddRmsNorm, INPUT(x1, x2, weight, 0.00001),
+                            OUTPUT(yOut, (aclTensor*)nullptr, xOut));
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
         EXPECT_EQ(aclRet, expectRet);
     }
@@ -61,4 +76,11 @@ TEST_F(l2_add_rms_norm_test, ascend910B2_param_invalid)
 {
     // invalid dtype
     CommonTest({4, 4, 128}, {128}, {4, 4, 1}, ACL_DOUBLE, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_add_rms_norm_test, ascend310P_pre_mode_dtype)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND310P);
+    PreModeTest(ACL_FLOAT16, ACLNN_SUCCESS);
+    PreModeTest(ACL_BF16, ACLNN_ERR_PARAM_INVALID);
 }
