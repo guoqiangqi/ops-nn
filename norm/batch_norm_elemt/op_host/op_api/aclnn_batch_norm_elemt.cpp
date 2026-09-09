@@ -214,6 +214,7 @@ aclnnStatus aclnnBatchNormElemtGetWorkspaceSize(const aclTensor* input, const ac
     auto prepRet = PrepareAndComputeBatchNorm(input, weight, bias, mean, invstd, eps, uniqueExecutor.get(), bnOutput);
     CHECK_RET(prepRet == ACLNN_SUCCESS, prepRet);
 
+    const size_t maxDims = 5;
     if (inputDims > maxDims) {
         int64_t originShapes[inputDims];
         for (size_t i = 0; i < inputDims; ++i) {

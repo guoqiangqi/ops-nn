@@ -28,6 +28,13 @@
 
 using namespace op;
 #ifdef __cplusplus
+template <typename ExecutorPtr>
+static void SetWorkspaceAndRelease(ExecutorPtr& uniqueExecutor, uint64_t* workspaceSize, aclOpExecutor** executor)
+{
+    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+    uniqueExecutor.ReleaseTo(executor);
+}
+
 extern "C" {
 #endif
 
@@ -231,13 +238,6 @@ static aclnnStatus ToContiguousInputs(const aclTensor* x1, const aclTensor* x2, 
     CHECK_RET(x2Cont != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(x1Cont != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
-}
-
-template <typename ExecutorPtr>
-static void SetWorkspaceAndRelease(ExecutorPtr& uniqueExecutor, uint64_t* workspaceSize, aclOpExecutor** executor)
-{
-    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
-    uniqueExecutor.ReleaseTo(executor);
 }
 
 aclnnStatus aclnnAddRmsNormDynamicQuantGetWorkspaceSize(const aclTensor* x1, const aclTensor* x2,
