@@ -16,11 +16,16 @@
 #include "arch35/repeat_interleave.h"
 #include "arch35/repeat_interleave_small.h"
 #include "arch35/repeat_interleave_scalar.h"
+#include "arch35/repeat_interleave_repeat.h"
+#include "arch35/cum_sum_exclusive.h"
 
 using namespace RepeatInterleave;
 
 #define BATCH_TILING_REPEAT_SCALAR 101
 #define BATCH_TILING_REPEAT_TENSOR 102
+#define BATCH_TILING_SPLIT_CAST_INT32_SHAPE_INT32 301
+#define BATCH_TILING_SPLIT_CAST_INT32_SHAPE_INT64 311
+#define BATCH_TILING_SPLIT_CAST_INT64_SHAPE_INT64 302
 #define BATCH_TILING_SPLIT_REPEATS_SHAPE_INT32 201
 #define BATCH_TILING_SPLIT_REPEATS_SHAPE_INT64 202
 
@@ -61,6 +66,39 @@ extern "C" __global__ __aicore__ void repeat_interleave(GM_ADDR x, GM_ADDR repea
         RepeatInterleave::RepeatInterleaveImpl<DTYPE_X, DTYPE_REPEATS> op(tilingInfo, pipe);
         op.Init(x, repeats, y, userWs);
         op.Process();
+    } else if (TILING_KEY_IS(BATCH_TILING_SPLIT_CAST_INT32_SHAPE_INT32)) {
+        GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveTilingKernelRepeat, tilingData, tiling);
+        const RepeatInterleaveTilingKernelRepeat& tilingInfo = tilingData;
+        CumSumExclusive<DTYPE_X, DTYPE_REPEATS, int32_t, RepeatInterleaveTilingKernelRepeat> op(tilingInfo, pipe);
+        op.Init(x, repeats, y, userWs);
+        op.Process();
+        SyncAll();
+        pipe.Reset();
+        RepeatInterleaveRepeatImpl<DTYPE_X, int32_t, DTYPE_REPEATS, int32_t> repeatOp(tilingInfo, pipe);
+        repeatOp.Init(x, repeats, y, userWs);
+        repeatOp.Process();
+    } else if (TILING_KEY_IS(BATCH_TILING_SPLIT_CAST_INT32_SHAPE_INT64)) {
+        GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveTilingKernelRepeat, tilingData, tiling);
+        const RepeatInterleaveTilingKernelRepeat& tilingInfo = tilingData;
+        CumSumExclusive<DTYPE_X, DTYPE_REPEATS, int32_t, RepeatInterleaveTilingKernelRepeat> op(tilingInfo, pipe);
+        op.Init(x, repeats, y, userWs);
+        op.Process();
+        SyncAll();
+        pipe.Reset();
+        RepeatInterleaveRepeatImpl<DTYPE_X, int64_t, DTYPE_REPEATS, int32_t> repeatOp(tilingInfo, pipe);
+        repeatOp.Init(x, repeats, y, userWs);
+        repeatOp.Process();
+    } else if (TILING_KEY_IS(BATCH_TILING_SPLIT_CAST_INT64_SHAPE_INT64)) {
+        GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveTilingKernelRepeat, tilingData, tiling);
+        const RepeatInterleaveTilingKernelRepeat& tilingInfo = tilingData;
+        CumSumExclusive<DTYPE_X, DTYPE_REPEATS, int64_t, RepeatInterleaveTilingKernelRepeat> op(tilingInfo, pipe);
+        op.Init(x, repeats, y, userWs);
+        op.Process();
+        SyncAll();
+        pipe.Reset();
+        RepeatInterleaveRepeatImpl<DTYPE_X, int64_t, DTYPE_REPEATS, int64_t> repeatOp(tilingInfo, pipe);
+        repeatOp.Init(x, repeats, y, userWs);
+        repeatOp.Process();
     }
     return;
 }
