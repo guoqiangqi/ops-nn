@@ -48,10 +48,7 @@ static const std::initializer_list<op::DataType> ASCEND950_DTYPE_SUPPORT_LIST_Y_
     op::DataType::DT_INT8,          op::DataType::DT_HIFLOAT8, op::DataType::DT_FLOAT8_E5M2,
     op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_INT4,     op::DataType::DT_INT32};
 
-static bool IsAscend950()
-{
-    return op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND950;
-}
+static bool IsAscend950() { return op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND950; }
 
 static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
                             const aclTensor* smoothScale1Optional, const aclTensor* smoothScale2Optional,
@@ -142,20 +139,16 @@ static bool CheckFlag(const aclTensor* smoothScale1Optional, const aclTensor* sm
 
 static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, aclTensor* y1Out,
                          aclTensor* y2Out, const aclTensor* xOut, const aclTensor* scale1Out,
-                         const aclTensor* scale2Out, bool processOut1, bool processOut2)
+                         const aclTensor* scale2Out)
 {
     OP_CHECK_NULL(x1, return false);
     OP_CHECK_NULL(x2, return false);
     OP_CHECK_NULL(gamma, return false);
+    OP_CHECK_NULL(y1Out, return false);
+    OP_CHECK_NULL(y2Out, return false);
     OP_CHECK_NULL(xOut, return false);
-    if (processOut1) {
-        OP_CHECK_NULL(y1Out, return false);
-        OP_CHECK_NULL(scale1Out, return false);
-    }
-    if (processOut2) {
-        OP_CHECK_NULL(y2Out, return false);
-        OP_CHECK_NULL(scale2Out, return false);
-    }
+    OP_CHECK_NULL(scale1Out, return false);
+    OP_CHECK_NULL(scale2Out, return false);
     return true;
 }
 
@@ -313,20 +306,15 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    const bool isAscend950 = AddRmsNormDynamicQuantV2ACLNN::IsAscend950();
+    // 必选 Tensor 指针必须在 dtype 和 shape 解引用前校验。outputMask 只标记输出是否有效，
+    // 不会将输出 Tensor 变为可选指针。
+    CHECK_RET(AddRmsNormDynamicQuantV2ACLNN::CheckNotNull(x1, x2, gamma, y1Out, y2Out, xOut, scale1Out, scale2Out),
+              ACLNN_ERR_PARAM_NULLPTR);
 
-    // Ascend 950 的五个输出均为必选指针，必须在 dtype 解引用前校验。
-    if (isAscend950) {
-        CHECK_RET(AddRmsNormDynamicQuantV2ACLNN::CheckNotNull(x1, x2, gamma, y1Out, y2Out, xOut, scale1Out,
-                                                              scale2Out, true, true),
-                  ACLNN_ERR_PARAM_NULLPTR);
-    } else {
-        // 其他产品保持 master 的校验顺序和行为。
-        CHECK_RET(AddRmsNormDynamicQuantV2ACLNN::CheckDtypeValid(
-                      x1, x2, gamma, smoothScale1Optional, smoothScale2Optional, betaOptional, y1Out, y2Out, xOut,
-                      scale1Out, scale2Out),
-                  ACLNN_ERR_PARAM_INVALID);
-    }
+    // CheckDtype: validate dtype
+    CHECK_RET(AddRmsNormDynamicQuantV2ACLNN::CheckDtypeValid(x1, x2, gamma, smoothScale1Optional, smoothScale2Optional,
+                                                             betaOptional, y1Out, y2Out, xOut, scale1Out, scale2Out),
+              ACLNN_ERR_PARAM_INVALID);
 
     // CheckFlag: validate outputMask parameter
     CHECK_RET(AddRmsNormDynamicQuantV2ACLNN::CheckFlag(smoothScale1Optional, smoothScale2Optional, outputMask),
@@ -337,18 +325,6 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
     const bool processOut2 = (outputMask == nullptr) ?
                                  (smoothScale1Optional != nullptr && smoothScale2Optional != nullptr) :
                                  (*outputMask)[1];
-
-    if (isAscend950) {
-        // Ascend 950 额外校验跨参数 dtype 关系。
-        CHECK_RET(AddRmsNormDynamicQuantV2ACLNN::CheckDtypeValid(
-                      x1, x2, gamma, smoothScale1Optional, smoothScale2Optional, betaOptional, y1Out, y2Out, xOut,
-                      scale1Out, scale2Out),
-                  ACLNN_ERR_PARAM_INVALID);
-    } else {
-        CHECK_RET(AddRmsNormDynamicQuantV2ACLNN::CheckNotNull(x1, x2, gamma, y1Out, y2Out, xOut, scale1Out,
-                                                              scale2Out, processOut1, processOut2),
-                  ACLNN_ERR_PARAM_NULLPTR);
-    }
 
     bool isRegbase = Ops::NN::AclnnUtil::IsRegbase();
     if (isRegbase && gamma->IsEmpty()) {
