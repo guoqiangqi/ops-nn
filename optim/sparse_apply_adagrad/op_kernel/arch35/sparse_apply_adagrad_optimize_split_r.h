@@ -122,7 +122,7 @@ private:
         lr = lrLocalTensor.GetValue(0);
     }
 
-    __aicore__ inline void CopyInGrad(int32_t gradOffset, int64_t ubBlockLength, int32_t idxLoopNum) {
+    __aicore__ inline void CopyInGrad(int64_t gradOffset, int64_t ubBlockLength, int32_t idxLoopNum) {
         LocalTensor<float> gradLocalTensor = gradInQueue_.AllocTensor<float>();
         DataCopyExtParams copyGradParamsBatch {1, static_cast<uint32_t>(ubBlockLength * sizeof(float)), 0, 0, 0};
         uint64_t gradInOffset = gradOffset + idxLoopNum * ubFormer;
@@ -303,7 +303,7 @@ private:
     int64_t indicesOffset;
     int64_t varLoopNum;
     int64_t vartailNum;
-    int32_t gradOffset;
+    int64_t gradOffset;
 
     DataCopyPadParams padParams {false, 0, 0, 0};
     DataCopyPadExtParams<float> padExtParams {false, 0, 0, 0};
