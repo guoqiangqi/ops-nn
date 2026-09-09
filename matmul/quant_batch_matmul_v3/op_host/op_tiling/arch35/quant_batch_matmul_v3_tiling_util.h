@@ -201,6 +201,26 @@ inline bool IsMixTensorapi(const QuantBatchMatmulInfo& inputParams)
            inputParams.cDtype != ge::DT_INT32;
 }
 
+// ND ordinary Mix only. Keep WeightNZ on its existing capability predicate.
+inline bool IsNdMixTensorapi(const QuantBatchMatmulInfo& inputParams)
+{
+    if (inputParams.bFormat != ge::FORMAT_ND || inputParams.isPerBlock || inputParams.isMxPerGroup) {
+        return false;
+    }
+    const bool floatingScale = inputParams.scaleDtype == ge::DT_FLOAT || inputParams.scaleDtype == ge::DT_BF16;
+    const bool int8Input = inputParams.aDtype == ge::DT_INT8 && inputParams.bDtype == ge::DT_INT8;
+    const bool int8Output = inputParams.cDtype == ge::DT_FLOAT16 || inputParams.cDtype == ge::DT_BF16;
+    const bool int8Bias = !inputParams.hasBias || inputParams.biasDtype == ge::DT_INT32 ||
+                          inputParams.biasDtype == ge::DT_FLOAT || inputParams.biasDtype == inputParams.cDtype;
+    const bool fp8A = inputParams.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams.aDtype == ge::DT_FLOAT8_E5M2;
+    const bool fp8B = inputParams.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams.bDtype == ge::DT_FLOAT8_E5M2;
+    const bool hif8 = inputParams.aDtype == ge::DT_HIFLOAT8 && inputParams.bDtype == ge::DT_HIFLOAT8;
+    const bool floatOutput = int8Output || inputParams.cDtype == ge::DT_FLOAT;
+    const bool floatBias = !inputParams.hasBias || inputParams.biasDtype == ge::DT_FLOAT;
+    return (int8Input && int8Output && int8Bias && floatingScale) ||
+           (((fp8A && fp8B) || hif8) && floatOutput && floatBias && inputParams.scaleDtype == ge::DT_FLOAT);
+}
+
 inline bool IsNonMxCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 {
     return IsCubeBasicApiCapable(inputParams) && !IsMxBasicApiCapable(inputParams) &&
