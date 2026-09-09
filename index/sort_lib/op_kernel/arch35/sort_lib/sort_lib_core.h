@@ -38,11 +38,11 @@ private:
     // === GM input / output ===
     AscendC::GlobalTensor<ValT> inputXGm_;
     AscendC::GlobalTensor<ValT> outValueGm_;
-    AscendC::GlobalTensor<IdxT> outIdxGm_;
+    AscendC::GlobalTensor<uint32_t> outIdxGm_;
 
     // === GM workspace buffers ===
     AscendC::GlobalTensor<ValT> outValueDbWK_;
-    AscendC::GlobalTensor<IdxT> outIdxDbWK_;
+    AscendC::GlobalTensor<uint32_t> outIdxDbWK_;
     AscendC::GlobalTensor<uint8_t> xB8GmWk_;
     AscendC::GlobalTensor<uint16_t> histTileGmWk_;
     AscendC::GlobalTensor<uint16_t> histCumsumTileGmWk_;
@@ -52,7 +52,7 @@ private:
 
     // === double buffers ===
     DoubleBufferSimd<ValT> inputXDbGm_;
-    DoubleBufferSimd<IdxT> idxDbGm_;
+    DoubleBufferSimd<uint32_t> idxDbGm_;
 
     // === UB queues ===
     AscendC::TQue<AscendC::QuePosition::VECIN, 1> inQueueX_;
@@ -106,19 +106,26 @@ private:
                                                   AscendC::LocalTensor<uint16_t> blockExclusiveUb,
                                                   AscendC::LocalTensor<uint16_t> blockHistUb, uint32_t tileId,
                                                   uint32_t curSize);
-    __aicore__ inline void CopyIndexDataIn(AscendC::GlobalTensor<IdxT> inputIndex, AscendC::LocalTensor<IdxT>& xLocal,
-                                           uint64_t tileOffset, uint32_t currTileSize);
+    __aicore__ inline void CopyIndexDataIn(AscendC::GlobalTensor<uint32_t> inputIndex,
+                                           AscendC::LocalTensor<uint32_t>& xLocal, uint64_t tileOffset,
+                                           uint32_t currTileSize);
     __aicore__ inline void ComputeOnePass(uint32_t round, AscendC::GlobalTensor<ValT> inputXGm);
     __aicore__ inline void ProcessRadix(AscendC::GlobalTensor<ValT> inputXGm);
     __aicore__ inline void ScatterSortedTile(
         AscendC::LocalTensor<ValT> xInputValueLocal, AscendC::LocalTensor<uint32_t> sortedIndexLocal,
-        AscendC::LocalTensor<IdxT> xInputIndexLocal, AscendC::LocalTensor<uint8_t> sortedValueLocal,
+        AscendC::LocalTensor<uint32_t> xInputIndexLocal, AscendC::LocalTensor<uint8_t> sortedValueLocal,
         AscendC::LocalTensor<uint16_t> blockExclusiveSum, AscendC::LocalTensor<CountT> blockDataInGlobalPos,
+        AscendC::LocalTensor<CountT> blockHistFlag, AscendC::LocalTensor<uint16_t> blockHist, uint32_t round,
+        CountT tileDataStart, uint32_t cureTileSize);
+    __aicore__ inline void ScatterPairUpcast(
+        AscendC::LocalTensor<ValT> xInputValueLocal, AscendC::LocalTensor<uint32_t> sortedIndexLocal,
+        AscendC::LocalTensor<uint32_t> xInputIndexLocal, AscendC::LocalTensor<uint8_t> sortedValueLocal,
+        AscendC::LocalTensor<uint16_t> blockExclusiveSum, AscendC::LocalTensor<uint32_t> blockDataInGlobalPos,
         AscendC::LocalTensor<CountT> blockHistFlag, AscendC::LocalTensor<uint16_t> blockHist, uint32_t round,
         CountT tileDataStart, uint32_t cureTileSize);
     __aicore__ inline void ScatterPair(
         AscendC::LocalTensor<ValT> xInputValueLocal, AscendC::LocalTensor<uint32_t> sortedIndexLocal,
-        AscendC::LocalTensor<IdxT> xInputIndexLocal, AscendC::LocalTensor<uint8_t> sortedValueLocal,
+        AscendC::LocalTensor<uint32_t> xInputIndexLocal, AscendC::LocalTensor<uint8_t> sortedValueLocal,
         AscendC::LocalTensor<uint16_t> blockExclusiveSum, AscendC::LocalTensor<CountT> blockDataInGlobalPos,
         AscendC::LocalTensor<CountT> blockHistFlag, AscendC::LocalTensor<uint16_t> blockHist, uint32_t round,
         CountT tileDataStart, uint32_t cureTileSize);
@@ -380,10 +387,10 @@ __aicore__ inline void SortRadixMoreCore<ValT, IdxT, CountT, isDescend>::LoadTil
 
 template <typename ValT, typename IdxT, typename CountT, bool isDescend>
 __aicore__ inline void SortRadixMoreCore<ValT, IdxT, CountT, isDescend>::CopyIndexDataIn(
-    AscendC::GlobalTensor<IdxT> inputIndex, AscendC::LocalTensor<IdxT>& xLocal, uint64_t tileOffset,
+    AscendC::GlobalTensor<uint32_t> inputIndex, AscendC::LocalTensor<uint32_t>& xLocal, uint64_t tileOffset,
     uint32_t currTileSize)
 {
-    CopyGmToUb(inputIndex, xLocal, tileOffset, currTileSize);
+    CopyGmToUb(inputIndex, xLocal, tileOffset, currTileSize * sizeof(CountT) / sizeof(uint32_t));
 }
 
 template <typename ValT, typename IdxT, typename CountT, bool isDescend>
@@ -442,12 +449,18 @@ __aicore__ inline void SortRadixMoreCore<ValT, IdxT, CountT, isDescend>::Compute
         if (tileId < (tileCount_ - 1)) {
             SetPrefixReadyMask(blockHistFlagUb, globalHistGmWk_, tileId, round);
         }
-        AscendC::LocalTensor<IdxT> xIndexLocal;
+        AscendC::LocalTensor<uint32_t> xIndexLocal;
         if (round != 0) {
-            xIndexLocal = inQueueIndex_.template AllocTensor<IdxT>();
-            CopyIndexDataIn(idxDbGm_.Current(), xIndexLocal, tileOffset, currTileSize);
+            xIndexLocal = inQueueIndex_.template AllocTensor<uint32_t>();
+            if constexpr (sizeof(CountT) > sizeof(IdxT)) {
+                CopyIndexDataIn(idxDbGm_.Current(), xIndexLocal, tileOffset * sizeof(IdxT) / sizeof(uint32_t),
+                                currTileSize);
+            } else {
+                CopyIndexDataIn(idxDbGm_.Current(), xIndexLocal, tileOffset * sizeof(CountT) / sizeof(uint32_t),
+                                currTileSize);
+            }
             inQueueIndex_.EnQue(xIndexLocal);
-            xIndexLocal = inQueueIndex_.template DeQue<IdxT>();
+            xIndexLocal = inQueueIndex_.template DeQue<uint32_t>();
         }
         sortedValueIndexLocal = outIdxQueue_.template DeQue<uint32_t>();
         sortedValueLocal = outValueQueue_.template DeQue<uint8_t>();
@@ -518,7 +531,7 @@ __aicore__ inline void SortRadixMoreCore<ValT, IdxT, CountT, isDescend>::Init(GM
 
     inputXGm_.SetGlobalBuffer((__gm__ ValT*)x);
     outValueGm_.SetGlobalBuffer((__gm__ ValT*)value);
-    outIdxGm_.SetGlobalBuffer((__gm__ IdxT*)sortIndex);
+    outIdxGm_.SetGlobalBuffer((__gm__ uint32_t*)sortIndex);
 
     // ⚠️ Workspace 布局契约：本六段 [0]~[5] 的 offset 计算，
     //    必须与 op_host/arch35/sort_lib_tiling.h 中 SortTilingCompute 的六段总大小计算逐段一致。
@@ -538,10 +551,10 @@ __aicore__ inline void SortRadixMoreCore<ValT, IdxT, CountT, isDescend>::Init(GM
     globalHistGmWk_.SetGlobalBuffer((__gm__ CountT*)(workspace + wkOffset));
     wkOffset += globalHistBytes;
 
-    // [2] outIdxDbWK_ — totalElements × sizeof(IdxT) 字节；CountT 仅用于计数/偏移。
-    uint64_t idxDbBytes = static_cast<uint64_t>(totalDataNum_) * sizeof(IdxT);
+    // [2] outIdxDbWK_ — totalElements × sizeof(CountT) 字节
+    uint64_t idxDbBytes = static_cast<uint64_t>(totalDataNum_) * sizeof(CountT);
     idxDbBytes = RoundUpAlign(idxDbBytes, UB_ALIGN_BYTES);
-    outIdxDbWK_.SetGlobalBuffer((__gm__ IdxT*)(workspace + wkOffset));
+    outIdxDbWK_.SetGlobalBuffer((__gm__ uint32_t*)(workspace + wkOffset));
     wkOffset += idxDbBytes;
 
     // [3] histTileGmWk_ + histCumsumTileGmWk_ — 各 tileCount × 256 × sizeof(uint16_t)
@@ -561,15 +574,8 @@ __aicore__ inline void SortRadixMoreCore<ValT, IdxT, CountT, isDescend>::Init(GM
     // [5] outValueDbWK_ — ValT 结尾段
     outValueDbWK_.SetGlobalBuffer((__gm__ ValT*)(workspace + wkOffset));
 
-    exclusiveBinsGmWkAsCount_ = exclusiveBinsGmWkAsU32_.template ReinterpretCast<CountT>();
-
-    // AscendC::Fill used by ClearWorkSpace allocates a temporary stack buffer from UB.
-    // Clear before reserving the persistent queues below, otherwise large tilings can
-    // leave too little UB for the temporary buffer and trigger an out-of-bounds access.
-    ClearWorkSpace();
-
     pipe_->InitBuffer(inQueueX_, 1, numTileData_ * sizeof(ValT));
-    pipe_->InitBuffer(inQueueIndex_, 1, numTileData_ * sizeof(IdxT));
+    pipe_->InitBuffer(inQueueIndex_, 1, numTileData_ * sizeof(CountT));
     pipe_->InitBuffer(inQueueGlobalHist_, 1, RADIX_SORT_NUM * sizeof(CountT));
     pipe_->InitBuffer(outValueQueue_, 1, numTileData_);
     pipe_->InitBuffer(blockExclusiveInQue_, 1, RADIX_SORT_NUM * sizeof(uint16_t));
@@ -579,6 +585,10 @@ __aicore__ inline void SortRadixMoreCore<ValT, IdxT, CountT, isDescend>::Init(GM
     pipe_->InitBuffer(outIdxQueue_, 1, numTileData_ * sizeof(uint32_t));
     pipe_->InitBuffer(tmpUb_, tmpUbSize_);
     pipe_->InitBuffer(blockHistFlagUbQue_, 1, RADIX_SORT_NUM * sizeof(CountT));
+
+    exclusiveBinsGmWkAsCount_ = exclusiveBinsGmWkAsU32_.template ReinterpretCast<CountT>();
+
+    ClearWorkSpace(); // MUST be before InitBuffer
 }
 
 template <typename ValT, typename IdxT, typename CountT, bool isDescend>
@@ -592,9 +602,52 @@ __aicore__ inline void SortRadixMoreCore<ValT, IdxT, CountT, isDescend>::ParserT
 }
 
 template <typename ValT, typename IdxT, typename CountT, bool isDescend>
+__aicore__ inline void SortRadixMoreCore<ValT, IdxT, CountT, isDescend>::ScatterPairUpcast(
+    AscendC::LocalTensor<ValT> xInputValueLocal, AscendC::LocalTensor<uint32_t> sortedIndexLocal,
+    AscendC::LocalTensor<uint32_t> xInputIndexLocal, AscendC::LocalTensor<uint8_t> sortedValueLocal,
+    AscendC::LocalTensor<uint16_t> blockExclusiveSum, AscendC::LocalTensor<uint32_t> blockDataInGlobalPos,
+    AscendC::LocalTensor<CountT> blockHistFlag, AscendC::LocalTensor<uint16_t> blockHist, uint32_t round,
+    CountT tileDataStart, uint32_t cureTileSize)
+{
+    uint64_t exclRoundOffset = round * RADIX_SORT_NUM;
+    if (round == 0) {
+        asc_vf_call<CopyOutGm<ValT, CountT, uint32_t, false>>(
+            dim3(THREAD_DIM_NUM), tileDataStart, cureTileSize, 0, exclRoundOffset,
+            (__ubuf__ uint16_t*)(blockExclusiveSum.GetPhyAddr()),
+            (__gm__ CountT*)(exclusiveBinsGmWkAsCount_.GetPhyAddr()),
+            (__ubuf__ CountT*)(blockDataInGlobalPos.GetPhyAddr()), (__ubuf__ uint32_t*)(sortedIndexLocal.GetPhyAddr()),
+            (__ubuf__ uint32_t*)(xInputIndexLocal.GetPhyAddr()), (__ubuf__ uint8_t*)(sortedValueLocal.GetPhyAddr()),
+            (__ubuf__ ValT*)(xInputValueLocal.GetPhyAddr()), (__ubuf__ CountT*)(blockHistFlag.GetPhyAddr()),
+            (__ubuf__ uint16_t*)(blockHist.GetPhyAddr()), (__gm__ uint32_t*)(idxDbGm_.Alternate().GetPhyAddr()),
+            (__gm__ ValT*)(inputXDbGm_.Alternate().GetPhyAddr()));
+    } else if (round < static_cast<uint32_t>(sizeof(ValT) - 1)) {
+        asc_vf_call<CopyOutGm<ValT, CountT, uint32_t, true>>(
+            dim3(THREAD_DIM_NUM), tileDataStart, cureTileSize, 0, exclRoundOffset,
+            (__ubuf__ uint16_t*)(blockExclusiveSum.GetPhyAddr()),
+            (__gm__ CountT*)(exclusiveBinsGmWkAsCount_.GetPhyAddr()),
+            (__ubuf__ CountT*)(blockDataInGlobalPos.GetPhyAddr()), (__ubuf__ uint32_t*)(sortedIndexLocal.GetPhyAddr()),
+            (__ubuf__ uint32_t*)(xInputIndexLocal.GetPhyAddr()), (__ubuf__ uint8_t*)(sortedValueLocal.GetPhyAddr()),
+            (__ubuf__ ValT*)(xInputValueLocal.GetPhyAddr()), (__ubuf__ CountT*)(blockHistFlag.GetPhyAddr()),
+            (__ubuf__ uint16_t*)(blockHist.GetPhyAddr()), (__gm__ uint32_t*)(idxDbGm_.Alternate().GetPhyAddr()),
+            (__gm__ ValT*)(inputXDbGm_.Alternate().GetPhyAddr()));
+    } else {
+        AscendC::GlobalTensor<IdxT> outIdxT2 = (idxDbGm_.Alternate()).template ReinterpretCast<IdxT>();
+        asc_vf_call<CopyOutGm<ValT, CountT, IdxT, true>>(
+            dim3(THREAD_DIM_NUM), tileDataStart, cureTileSize, 0, exclRoundOffset,
+            (__ubuf__ uint16_t*)(blockExclusiveSum.GetPhyAddr()),
+            (__gm__ CountT*)(exclusiveBinsGmWkAsCount_.GetPhyAddr()),
+            (__ubuf__ CountT*)(blockDataInGlobalPos.GetPhyAddr()), (__ubuf__ uint32_t*)(sortedIndexLocal.GetPhyAddr()),
+            (__ubuf__ uint32_t*)(xInputIndexLocal.GetPhyAddr()), (__ubuf__ uint8_t*)(sortedValueLocal.GetPhyAddr()),
+            (__ubuf__ ValT*)(xInputValueLocal.GetPhyAddr()), (__ubuf__ CountT*)(blockHistFlag.GetPhyAddr()),
+            (__ubuf__ uint16_t*)(blockHist.GetPhyAddr()), (__gm__ IdxT*)(outIdxT2.GetPhyAddr()),
+            (__gm__ ValT*)(inputXDbGm_.Alternate().GetPhyAddr()));
+    }
+}
+
+template <typename ValT, typename IdxT, typename CountT, bool isDescend>
 __aicore__ inline void SortRadixMoreCore<ValT, IdxT, CountT, isDescend>::ScatterPair(
     AscendC::LocalTensor<ValT> xInputValueLocal, AscendC::LocalTensor<uint32_t> sortedIndexLocal,
-    AscendC::LocalTensor<IdxT> xInputIndexLocal, AscendC::LocalTensor<uint8_t> sortedValueLocal,
+    AscendC::LocalTensor<uint32_t> xInputIndexLocal, AscendC::LocalTensor<uint8_t> sortedValueLocal,
     AscendC::LocalTensor<uint16_t> blockExclusiveSum, AscendC::LocalTensor<CountT> blockDataInGlobalPos,
     AscendC::LocalTensor<CountT> blockHistFlag, AscendC::LocalTensor<uint16_t> blockHist, uint32_t round,
     CountT tileDataStart, uint32_t cureTileSize)
@@ -607,7 +660,7 @@ __aicore__ inline void SortRadixMoreCore<ValT, IdxT, CountT, isDescend>::Scatter
             (__ubuf__ uint16_t*)(blockExclusiveSum.GetPhyAddr()),
             (__gm__ CountT*)(exclusiveBinsGmWkAsCount_.GetPhyAddr()),
             (__ubuf__ CountT*)(blockDataInGlobalPos.GetPhyAddr()), (__ubuf__ uint32_t*)(sortedIndexLocal.GetPhyAddr()),
-            (__ubuf__ IdxT*)(xInputIndexLocal.GetPhyAddr()), (__ubuf__ uint8_t*)(sortedValueLocal.GetPhyAddr()),
+            (__ubuf__ CountT*)(xInputIndexLocal.GetPhyAddr()), (__ubuf__ uint8_t*)(sortedValueLocal.GetPhyAddr()),
             (__ubuf__ ValT*)(xInputValueLocal.GetPhyAddr()), (__ubuf__ CountT*)(blockHistFlag.GetPhyAddr()),
             (__ubuf__ uint16_t*)(blockHist.GetPhyAddr()), (__gm__ IdxT*)(idxDbGm_.Alternate().GetPhyAddr()),
             (__gm__ ValT*)(inputXDbGm_.Alternate().GetPhyAddr()));
@@ -617,7 +670,7 @@ __aicore__ inline void SortRadixMoreCore<ValT, IdxT, CountT, isDescend>::Scatter
             (__ubuf__ uint16_t*)(blockExclusiveSum.GetPhyAddr()),
             (__gm__ CountT*)(exclusiveBinsGmWkAsCount_.GetPhyAddr()),
             (__ubuf__ CountT*)(blockDataInGlobalPos.GetPhyAddr()), (__ubuf__ uint32_t*)(sortedIndexLocal.GetPhyAddr()),
-            (__ubuf__ IdxT*)(xInputIndexLocal.GetPhyAddr()), (__ubuf__ uint8_t*)(sortedValueLocal.GetPhyAddr()),
+            (__ubuf__ CountT*)(xInputIndexLocal.GetPhyAddr()), (__ubuf__ uint8_t*)(sortedValueLocal.GetPhyAddr()),
             (__ubuf__ ValT*)(xInputValueLocal.GetPhyAddr()), (__ubuf__ CountT*)(blockHistFlag.GetPhyAddr()),
             (__ubuf__ uint16_t*)(blockHist.GetPhyAddr()), (__gm__ IdxT*)(idxDbGm_.Alternate().GetPhyAddr()),
             (__gm__ ValT*)(inputXDbGm_.Alternate().GetPhyAddr()));
@@ -627,7 +680,7 @@ __aicore__ inline void SortRadixMoreCore<ValT, IdxT, CountT, isDescend>::Scatter
 template <typename ValT, typename IdxT, typename CountT, bool isDescend>
 __aicore__ inline void SortRadixMoreCore<ValT, IdxT, CountT, isDescend>::ScatterSortedTile(
     AscendC::LocalTensor<ValT> xInputValueLocal, AscendC::LocalTensor<uint32_t> sortedIndexLocal,
-    AscendC::LocalTensor<IdxT> xInputIndexLocal, AscendC::LocalTensor<uint8_t> sortedValueLocal,
+    AscendC::LocalTensor<uint32_t> xInputIndexLocal, AscendC::LocalTensor<uint8_t> sortedValueLocal,
     AscendC::LocalTensor<uint16_t> blockExclusiveSum, AscendC::LocalTensor<CountT> blockDataInGlobalPos,
     AscendC::LocalTensor<CountT> blockHistFlag, AscendC::LocalTensor<uint16_t> blockHist, uint32_t round,
     CountT tileDataStart, uint32_t cureTileSize)
@@ -642,10 +695,13 @@ __aicore__ inline void SortRadixMoreCore<ValT, IdxT, CountT, isDescend>::Scatter
             (__ubuf__ uint16_t*)(blockExclusiveSum.GetPhyAddr()),
             (__gm__ CountT*)(exclusiveBinsGmWkAsCount_.GetPhyAddr()),
             (__ubuf__ CountT*)(blockDataInGlobalPos.GetPhyAddr()), (__ubuf__ uint32_t*)(sortedIndexLocal.GetPhyAddr()),
-            (__ubuf__ IdxT*)(xInputIndexLocal.GetPhyAddr()), (__ubuf__ uint8_t*)(sortedValueLocal.GetPhyAddr()),
+            (__ubuf__ CountT*)(xInputIndexLocal.GetPhyAddr()), (__ubuf__ uint8_t*)(sortedValueLocal.GetPhyAddr()),
             (__ubuf__ ValT*)(xInputValueLocal.GetPhyAddr()), (__ubuf__ CountT*)(blockHistFlag.GetPhyAddr()),
             (__ubuf__ uint16_t*)(blockHist.GetPhyAddr()), (__gm__ IdxT*)(outIdxT2.GetPhyAddr()),
             (__gm__ ValT*)(inputXDbGm_.Alternate().GetPhyAddr()));
+    } else if constexpr (AscendC::IsSameType<CountT, uint32_t>::value && sizeof(IdxT) == sizeof(int64_t)) {
+        ScatterPairUpcast(xInputValueLocal, sortedIndexLocal, xInputIndexLocal, sortedValueLocal, blockExclusiveSum,
+                          blockDataInGlobalPos, blockHistFlag, blockHist, round, tileDataStart, cureTileSize);
     } else {
         ScatterPair(xInputValueLocal, sortedIndexLocal, xInputIndexLocal, sortedValueLocal, blockExclusiveSum,
                     blockDataInGlobalPos, blockHistFlag, blockHist, round, tileDataStart, cureTileSize);
