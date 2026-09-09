@@ -547,7 +547,9 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     // 超 64 会丢 lane 32..63 之后窗的 int32 索引（_32 指纹：count=128）
     constexpr int64_t vlIdxA3 = platform::GetVRegSize() / sizeof(int32_t);
     const int64_t wFactorRaw = vlIdxA3 / cDim_;
-    const bool a3On = (!isPad_) && (wFactorRaw >= 2) && (wArgmaxActual_ >= 2);
+    // P0-31: 仅满组（count == wFactor*C == 索引域满寄存器 64）才启用打包——C=12 等
+    // 不能整除出 64 的 C 一律走单窗路径
+    const bool a3On = (!isPad_) && (wFactorRaw >= 2) && (wFactorRaw * cDim_ == vlIdxA3) && (wArgmaxActual_ >= 2);
     const int64_t wFactor = a3On ? wFactorRaw : 1;
 
     for (int64_t nIdx = 0; nIdx < nOutputActual_; nIdx++) {
@@ -561,22 +563,46 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         for (int64_t dIdx = 0; dIdx < dArgmaxActual_; dIdx++) {
             for (int64_t hIdx = 0; hIdx < hArgmaxActual_; hIdx++) {
                 if (a3On) {
+                    // P0-31: 多窗打包仅跑满组（groupW==wFactor → count=wFactor*C=64，
+                    // _9 实证域）；不满组（count<64）部分激活谓词/掩码语义未证，实测
+                    // 组内 argmax 塌缩为零（_4/_33 指纹：全窗散射 f=0，Actual=800），
+                    // 尾组逐窗回退已验证单窗路径
                     for (int64_t wBase = 0; wBase < wArgmaxActual_; wBase += wFactor) {
-                        const int64_t groupW = wArgmaxActual_ - wBase < wFactor ? wArgmaxActual_ - wBase : wFactor;
-                        int64_t curKD = 0;
-                        int64_t curKH = 0;
-                        int64_t curKW = 0;
-                        int64_t curInOffset = 0;
-                        int64_t curOriginIndex = 0;
-                        CalcKernelSize(nIdx, dIdx, hIdx, wBase, curKD, curKH, curKW, curInOffset, curOriginIndex);
-                        if (curKD <= 0 || curKH <= 0 || curKW <= 0) {
+                        if (wArgmaxActual_ - wBase >= wFactor) {
+                            int64_t curKD = 0;
+                            int64_t curKH = 0;
+                            int64_t curKW = 0;
+                            int64_t curInOffset = 0;
+                            int64_t curOriginIndex = 0;
+                            CalcKernelSize(nIdx, dIdx, hIdx, wBase, curKD, curKH, curKW, curInOffset, curOriginIndex);
+                            if (curKD <= 0 || curKH <= 0 || curKW <= 0) {
+                                continue;
+                            }
+                            const int64_t storeBase = ((nIdx * dArgmaxActual_ + dIdx) * hArgmaxActual_ + hIdx) *
+                                                          wArgmaxActual_ +
+                                                      wBase;
+                            ComputeMultiWindowArgmax((__ubuf__ T*)xTileAddr, curOriginIndex * cAlignedC, curOriginIndex,
+                                                     curKW, curKH, curKD, wFactor, storeBase * cDim_);
                             continue;
                         }
-                        const int64_t storeBase = ((nIdx * dArgmaxActual_ + dIdx) * hArgmaxActual_ + hIdx) *
-                                                      wArgmaxActual_ +
-                                                  wBase;
-                        ComputeMultiWindowArgmax((__ubuf__ T*)xTileAddr, curOriginIndex * cAlignedC, curOriginIndex,
-                                                 curKW, curKH, curKD, groupW, storeBase * cDim_);
+                        for (int64_t wIdx = wBase; wIdx < wArgmaxActual_; wIdx++) {
+                            int64_t curKD = 0;
+                            int64_t curKH = 0;
+                            int64_t curKW = 0;
+                            int64_t curInOffset = 0;
+                            int64_t curOriginIndex = 0;
+                            CalcKernelSize(nIdx, dIdx, hIdx, wIdx, curKD, curKH, curKW, curInOffset, curOriginIndex);
+                            if (curKD <= 0 || curKH <= 0 || curKW <= 0) {
+                                continue;
+                            }
+                            int64_t bufferOffset = ((nIdx * dArgmaxActual_ + dIdx) * hArgmaxActual_ + hIdx) *
+                                                       wArgmaxActual_ +
+                                                   wIdx;
+                            bufferOffset = bufferOffset * cDim_;
+                            __local_mem__ T* winBase = xTileAddr + curOriginIndex * cAlignedC;
+                            ComputeSingleArgmax<false>(winBase, rowStride, planeStride, curKW, curKH, curKD,
+                                                       curOriginIndex, bufferOffset);
+                        }
                     }
                     continue;
                 }
