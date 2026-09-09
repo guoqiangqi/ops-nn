@@ -5,6 +5,7 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 | <term>Ascend 950PR/Ascend 950DT</term>                     |    √     |
+| <term>Ascend 350PR/Ascend 350DT</term>                     |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    x     |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    x     |
 | <term>Atlas 200I/500 A2 推理产品</term>                     |    x     |
@@ -18,11 +19,11 @@
 
 - 计算公式：
   - output tensor中每个元素的计算公式，以NCHW为例：
-    
+
     $$
     y(N_i, C_j, h, w) = \max\limits_{{k\in[0,k_{H}-1],m\in[0,k_{W}-1]}}x(N_i,C_j,stride[2]\times h + k, stride[3]\times w + m)
     $$
-    
+
   - argmax输出最大值在池化窗口中的索引位置。
 
 ## 参数说明
