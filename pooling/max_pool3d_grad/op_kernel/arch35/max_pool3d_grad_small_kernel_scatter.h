@@ -554,10 +554,37 @@ __aicore__ inline void IndexConvNdhwcFastDiv(Reg::RegTensor<int32_t>& argmaxReg,
                                              int32_t hwOutput, int32_t baseOffset, int32_t cOutputAligned,
                                              Reg::RegTensor<int32_t>& cIncReg)
 {
-    // TODO: 实现
-    // 1. 使用 FastDiv 分解 argmax 为 (d, h, w)
-    // 2. 计算 NDHWC 偏移：((d * hOut + h) * wOut + w) * cAligned + cInc
-    // 3. 如果 IS_MUL_C == 1，cInc 需要模运算保证在 cOutputActual 范围内
+    // NDHWC: argmax 为 (d, h, w) 空间展平索引, C 由 cIncReg 提供
+    // 输出偏移 = (d * dhOutputActual + h * wOutputActual + w) * cOutputAligned + cInc + baseOffset
+    // 参考 IndexConvNcdhwFastDiv, 差异: NCDHW 的 C 在外层, NDHWC 的 C 在内层 (stride 乘 cOutputAligned)
+    Reg::MaskReg allMask = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+    Reg::RegTensor<uint32_t> remU32;
+
+    // d = argmax / hwOutput
+    PoolUtils::Compute::FastDivImpl(dTmpReg, (Reg::RegTensor<uint32_t>&)argmaxReg, magicHWReg, shiftHW, allMask);
+    // rem = argmax - d * hwOutput
+    Reg::Muls(remU32, dTmpReg, uint32_t(hwOutput), allMask);
+    Reg::Sub(remU32, (Reg::RegTensor<uint32_t>&)argmaxReg, remU32, allMask);
+    // h = rem / wOutput
+    PoolUtils::Compute::FastDivImpl(hTmpReg, remU32, magicWReg, shiftW, allMask);
+    // w = rem - h * wOutput
+    Reg::Muls(wTmpReg, hTmpReg, uint32_t(wOutput), allMask);
+    Reg::Sub(wTmpReg, remU32, wTmpReg, allMask);
+
+    // NDHWC 输出偏移: w * cStride + h * wOutputActual * cStride + d * dhOutputActual * cStride + cInc + baseOffset
+    Reg::Muls(argmaxReg, (Reg::RegTensor<int32_t>&)wTmpReg, int32_t(cOutputAligned), allMask);
+    Reg::RegTensor<int32_t> hhwTmpIndexReg;
+    Reg::Muls(hhwTmpIndexReg, (Reg::RegTensor<int32_t>&)hTmpReg, int32_t(wOutputActual * cOutputAligned), allMask);
+    Reg::Add(argmaxReg, argmaxReg, hhwTmpIndexReg, allMask);
+    Reg::RegTensor<int32_t> dhwTmpIndexReg;
+    Reg::Muls(dhwTmpIndexReg, (Reg::RegTensor<int32_t>&)dTmpReg, int32_t(dhOutputActual * cOutputAligned), allMask);
+    Reg::Add(argmaxReg, argmaxReg, dhwTmpIndexReg, allMask);
+    Reg::Add(argmaxReg, argmaxReg, cIncReg, allMask);
+    Reg::Adds(argmaxReg, argmaxReg, baseOffset, allMask);
+
+    if constexpr (IS_MUL_C == 1) {
+        // C 模运算由 DoMulNCNdhwcFastDiv 在调用前完成, 此处无需额外处理
+    }
 }
 
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
@@ -570,11 +597,37 @@ __aicore__ inline void DoSingleNCNdhwcFastDiv(
     Reg::RegTensor<int32_t>& dLowerReg, Reg::RegTensor<int32_t>& hLowerReg, Reg::RegTensor<int32_t>& wLowerReg,
     Reg::RegTensor<int32_t>& dUpperReg, Reg::RegTensor<int32_t>& hUpperReg, Reg::RegTensor<int32_t>& wUpperReg)
 {
-    // TODO: 实现
-    // 1. GetConCurrentInput 获取 grad 和 argmax
-    // 2. IndexConvNdhwcFastDiv<0> 转换索引
-    // 3. FilterMask3D 边界检查（如果 IS_CHECK_RANGE == 1）
-    // 4. GradientAcc 累加梯度
+    // 参考 DoSingleNCNchwFastDiv, 差异: 调用 IndexConvNdhwcFastDiv 处理 NDHWC 布局
+    AscendC::Reg::RegTensor<computeType> gradReg;
+    AscendC::Reg::RegTensor<int32_t> argmaxReg;
+    AscendC::Reg::RegTensor<uint32_t> dTmpReg;
+    AscendC::Reg::RegTensor<uint32_t> hTmpReg;
+    AscendC::Reg::RegTensor<uint32_t> wTmpReg;
+
+    uint32_t maskT1 = argmaxMaskCount;
+    uint32_t maskT2 = argmaxMaskCount;
+    AscendC::Reg::MaskReg pregT1 = AscendC::Reg::UpdateMask<T1>(maskT1);
+    AscendC::Reg::MaskReg pregT2 = GenT2Mask<T2>(maskT2);
+
+    GetConCurrentInput<T1, T2>(argmaxReg, gradReg, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, pregT1,
+                               pregT2);
+    IndexConvNdhwcFastDiv<0>(argmaxReg, dTmpReg, hTmpReg, wTmpReg, magicHWReg, shiftHW, magicWReg, shiftW,
+                             dhOutputActual, wOutputActual, wOutput, hwOutput, baseOffset, cOutputAligned, cIncReg);
+    if constexpr (std::is_same<T2, int32_t>::value) {
+        if constexpr (IS_CHECK_RANGE == 1) {
+            FilterMask3D(pregT2, dTmpReg, hTmpReg, wTmpReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg,
+                         wUpperReg);
+        }
+        GradientAcc<int32_t>(yAddr, gradReg, argmaxReg, pregT2);
+    } else {
+        uint32_t argmaxMask = argmaxMaskCount;
+        AscendC::Reg::MaskReg pregArgmax = AscendC::Reg::UpdateMask<int32_t>(argmaxMask);
+        if constexpr (IS_CHECK_RANGE == 1) {
+            FilterMask3D(pregArgmax, dTmpReg, hTmpReg, wTmpReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg,
+                         wUpperReg);
+        }
+        GradientAcc<int32_t>(yAddr, gradReg, argmaxReg, pregArgmax);
+    }
 }
 
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
@@ -587,11 +640,46 @@ __aicore__ inline void DoMulNCNdhwcFastDiv(
     Reg::RegTensor<int32_t>& dLowerReg, Reg::RegTensor<int32_t>& hLowerReg, Reg::RegTensor<int32_t>& wLowerReg,
     Reg::RegTensor<int32_t>& dUpperReg, Reg::RegTensor<int32_t>& hUpperReg, Reg::RegTensor<int32_t>& wUpperReg)
 {
-    // TODO: 实现
-    // 1. GetConCurrentInput 获取 grad 和 argmax
-    // 2. IndexConvNdhwcFastDiv<1> 转换索引（多 C 并发，cInc 模运算）
-    // 3. FilterMask3D 边界检查（如果 IS_CHECK_RANGE == 1）
-    // 4. GradientAcc 累加梯度
+    // 参考 DoMulNCNcdhwFastDiv, 差异: NDHWC 的 C 是最内层, 需对 cIncReg 取模 cOutputActual
+    AscendC::Reg::RegTensor<computeType> gradReg;
+    AscendC::Reg::RegTensor<int32_t> argmaxReg;
+    AscendC::Reg::RegTensor<uint32_t> dTmpReg;
+    AscendC::Reg::RegTensor<uint32_t> hTmpReg;
+    AscendC::Reg::RegTensor<uint32_t> wTmpReg;
+    uint32_t maskT1 = argmaxMaskCount;
+    uint32_t maskT2 = argmaxMaskCount;
+    AscendC::Reg::MaskReg pregT1 = AscendC::Reg::UpdateMask<T1>(maskT1);
+    AscendC::Reg::MaskReg pregT2 = GenT2Mask<T2>(maskT2);
+    GetConCurrentInput<T1, T2>(argmaxReg, gradReg, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, pregT1,
+                               pregT2);
+
+    // NDHWC: cIncReg = Arange(0), 需取模 cOutputActual 得到实际 C 索引
+    DivMagic divC = PrecomputeDiv(static_cast<uint32_t>(cOutputActual));
+    Reg::RegTensor<int32_t> cIdxReg;
+    Reg::RegTensor<int32_t> cIncModReg;
+    FastDivInt32(cIdxReg, cIncReg, divC);
+    Reg::MaskReg allMask = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+    Reg::Muls(cIncModReg, cIdxReg, cOutputActual, allMask);
+    Reg::Sub(cIncModReg, cIncReg, cIncModReg, allMask);
+
+    IndexConvNdhwcFastDiv<1>(argmaxReg, dTmpReg, hTmpReg, wTmpReg, magicHWReg, shiftHW, magicWReg, shiftW,
+                             dhOutputActual, wOutputActual, wOutput, hwOutput, baseOffset, cOutputAligned, cIncModReg);
+
+    if constexpr (std::is_same<T2, int32_t>::value) {
+        if constexpr (IS_CHECK_RANGE == 1) {
+            FilterMask3D(pregT2, dTmpReg, hTmpReg, wTmpReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg,
+                         wUpperReg);
+        }
+        GradientAcc<int32_t>(yAddr, gradReg, argmaxReg, pregT2);
+    } else {
+        uint32_t argmaxMask = argmaxMaskCount;
+        AscendC::Reg::MaskReg pregArgmax = AscendC::Reg::UpdateMask<int32_t>(argmaxMask);
+        if constexpr (IS_CHECK_RANGE == 1) {
+            FilterMask3D(pregArgmax, dTmpReg, hTmpReg, wTmpReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg,
+                         wUpperReg);
+        }
+        GradientAcc<int32_t>(yAddr, gradReg, argmaxReg, pregArgmax);
+    }
 }
 
 } // namespace MaxPool3DSmallKernelNameSpace

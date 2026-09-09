@@ -78,7 +78,6 @@ private:
     
     // 反向阶段方法
     __aicore__ inline void Backward();
-    __aicore__ inline void BackwardScatter();
     __aicore__ inline void CopyInGrad();
     __aicore__ inline void BackwardCompute();
     __aicore__ inline void CopyOut();
