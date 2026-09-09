@@ -970,14 +970,9 @@ static const aclTensor* IndexPutV2Process(const aclTensor* selfCast, const aclTe
         }
         auto ret = IndicesBroadcastUndeter(broadcastIndices, executor);
         CHECK_RET(ret, nullptr);
-        if (valuesCast->GetViewShape().IsScalar()) {
-            bool iscontiguousIdx = CheckIfContiguous(indices, definedIndices, allIndices, executor);
-            valueBroadcast = valuesToBroadcastArch3510(selfCast, broadcastIndices, valuesCast, masks, iscontiguousIdx,
-                                                       executor);
-        } else {
-            valueBroadcast = executor->CreateView(valuesCast, valuesCast->GetViewShape(), valuesCast->GetStorageShape(),
-                                                  valuesCast->GetViewStrides(), valuesCast->GetViewOffset());
-        }
+        bool iscontiguousIdx = CheckIfContiguous(indices, definedIndices, allIndices, executor);
+        valueBroadcast = valuesToBroadcastArch3510(selfCast, broadcastIndices, valuesCast, masks, iscontiguousIdx,
+                                                    executor);
         allIndicesTensorList = executor->AllocTensorList(broadcastIndices.data(), broadcastIndices.size());
         selfCast = executor->CreateView(tmp, tmp->GetViewShape(), tmp->GetStorageShape(), tmp->GetViewStrides(),
                                         tmp->GetViewOffset());
