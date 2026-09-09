@@ -179,8 +179,6 @@ private:
     int64_t maxCount_ = 0;
     // 整图驻留：前向每 n 一次整图 DMA，窗口直接在驻留 tile 上寻址
     int64_t isWholeTileResident_ = 0;
-    // [A3-PROBE] 首组探针只跑一次
-    bool a3ProbeDone_ = false;
 
     // 正向阶段偏移
     int64_t highInputOffset_ = 0;
@@ -543,7 +541,8 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     // 全窗 argmax=0；C=16 wF=4、bf16 同指纹），此前的 pass 证据经复核全部为
     // SIMT/单窗路径，A3 从未在真机通过——整体关闭，多窗一律走已验证单窗路径。
     // 打包代码保留待三件套 lane 语义根因闭环后重新启用（见 review 文档）。
-    // [A3-PROBE] 临时重开（fp16 C=32 满组）定位塌缩段；探针随 helpBuf 转储
+    // 多窗打包门控：fp16 + VALID + 满组（wFactor*C == 64）。C=16(wF=4)/bf16/fp32
+    // 的 gather 三件套形态未实证（坑账 #11），保持关闭走已验证单窗路径
     constexpr int64_t vlIdxA3 = platform::GetVRegSize() / sizeof(int32_t);
     const int64_t wFactorRaw = vlIdxA3 / cDim_;
     const bool a3On = std::is_same<T, half>::value && (!isPad_) && (wFactorRaw == 2) && (wArgmaxActual_ >= 2);
@@ -662,10 +661,12 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     PipeBarrier<PIPE_ALL>();
     __VEC_SCOPE__
     {
-        uint32_t maskCount = count;
-        Reg::MaskReg computeT = Reg::UpdateMask<T>(maskCount);
-        Reg::MaskReg maskU32 = Reg::UpdateMask<uint32_t>(maskCount);
-        Reg::MaskReg maskI32 = Reg::UpdateMask<int32_t>(maskCount);
+        // P0-35 根因：UpdateMask<T-b16>(count) 掩码语义在此路径失效（坑账 #3 第三次），
+        // 满组 count==64 时必须用 CreateMask<ALL>（与单窗已验证路径一致，实测 _58 由
+        // FAIL 转 PASS）
+        Reg::MaskReg computeT = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
+        Reg::MaskReg maskU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+        Reg::MaskReg maskI32 = Reg::CreateMask<int32_t, Reg::MaskPattern::ALL>();
         Reg::RegTensor<T> xReg, maxReg;
         Reg::RegTensor<uint32_t> gatherIdx;
         Reg::RegTensor<uint16_t> gatherIdxU16;
@@ -676,7 +677,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         Reg::LoadAlign(patLocal, (__ubuf__ uint32_t*)patTensor.GetPhyAddr());
         Reg::LoadAlign(flatLocal, (__ubuf__ uint32_t*)flatTensor.GetPhyAddr());
         Reg::Adds(idxReg, (Reg::RegTensor<int32_t>&)flatLocal, static_cast<int32_t>(flatBase), maskI32);
-        const bool probeThis = (!a3ProbeDone_) && (argmaxStoreBase == 0);
         for (uint16_t d = 0; d < static_cast<uint16_t>(curKD); d++) {
             for (uint16_t h = 0; h < static_cast<uint16_t>(curKH); h++) {
                 for (uint16_t w = 0; w < static_cast<uint16_t>(curKW); w++) {
@@ -714,14 +714,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         Reg::StoreUnAlignPost<uint32_t>(idxDst, u0, 0);
     }
     PipeBarrier<PIPE_ALL>();
-    if ((!a3ProbeDone_) && (argmaxStoreBase == 0)) {
-        a3ProbeDone_ = true;
-        // [A3-PROBE v2] 仅可信三处：111=patTensor 112=flatTensor 117=落地argmax
-        DumpTensor<uint32_t>(patTensor[0], 111, 64);
-        DumpTensor<uint32_t>(flatTensor[0], 112, 64);
-        DumpTensor<INDEX_T>(argmaxLocal[argmaxStoreBase], 117, 64);
-        PipeBarrier<PIPE_ALL>();
-    }
 }
 
 // ==================== CalcKernelSize ====================
