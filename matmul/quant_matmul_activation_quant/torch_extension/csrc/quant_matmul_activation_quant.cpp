@@ -117,6 +117,11 @@ std::tuple<at::Tensor, at::Tensor> quant_matmul_activation_quant(
         n = x2_b;
     }
 
+    if (activation_type == "swiglu") {
+        TORCH_CHECK(n % 2 == 0, "swiglu requires an even N");
+        n /= 2;
+    }
+
     c10::SmallVector<int64_t, op_infer::SIZE> output_size;
     auto x1_batch_num = x1_dim_num - 2;
     auto x2_batch_num = x2_dim_num - 2;

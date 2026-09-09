@@ -166,7 +166,7 @@ private:
         } else {
             ProcessBatches(params, scheduler);
         }
-        if ASCEND_IS_AIC && hasPreviousTile_ { WaitForAiv(); }
+        if ASCEND_IS_AIC { if (hasPreviousTile_) { WaitForAiv(); } }
     }
 
     __aicore__ inline void InitAddr(const Params& params)
@@ -275,11 +275,11 @@ private:
             hasPreviousTile_ = true;
             if ASCEND_IS_AIV {
                 WaitForAic();
-                epilogueOp_(EpilogueBlockShape{blockM, blockH, 0}, EpilogueOutputOffsets{mPos * h + hPos,
-                    mPos * (Blaze::Gemm::CeilDiv(h, static_cast<int64_t>(Blaze::Gemm::MXFP_DIVISOR_SIZE)) *
+                epilogueOp_(EpilogueBlockShape{blockM, blockH, 0, 0}, EpilogueOutputOffsets{mPos * h + hPos,
+                    static_cast<int64_t>(mPos * (Blaze::Gemm::CeilDiv(h, static_cast<int64_t>(Blaze::Gemm::MXFP_DIVISOR_SIZE)) *
                             Blaze::Gemm::MXFP_MULTI_BASE_SIZE) +
-                    Blaze::Gemm::CeilDiv(hPos, static_cast<int64_t>(Blaze::Gemm::MXFP_DIVISOR_SIZE)) *
-                            Blaze::Gemm::MXFP_MULTI_BASE_SIZE});
+                    (hPos / static_cast<int64_t>(Blaze::Gemm::MXFP_DIVISOR_SIZE)) *
+                            Blaze::Gemm::MXFP_MULTI_BASE_SIZE)});
                 SyncAivToAic();
             }
         }

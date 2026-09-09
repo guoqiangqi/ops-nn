@@ -203,12 +203,9 @@ def _mx_quantize(data_fp32, axis_pos, dst_type, block_size, round_mode, scale_al
     scale_shape.append(2)
     scale_out = np.zeros(scale_shape, dtype=np.float32)
 
-    if post_q == 1:
-        scale_out[:, :, 0, 0] = scale_flat[:, :, 0]
-        scale_out[:, :, 1, 0] = scale_flat[:, :, 0]
-    else:
-        for i in range(2):
-            scale_out[:, :, :, i] = scale_flat[:, :, :]
+    scale_values = scale_flat.reshape(shape[:axis_pos] + [n_blocks] + shape[axis_pos + 1:])
+    scale_out[..., 0] = scale_values
+    scale_out[..., 1] = scale_values
 
     return y_out, scale_out, dst_dtype
 
@@ -229,7 +226,7 @@ def __golden_swiglu_mx_quant(*input_arrays, **kwargs):
     dst_type = int(kwargs.get("dst_type", 40))
     round_mode = str(kwargs.get("round_mode", "rint"))
     scale_alg = int(kwargs.get("scale_alg", 0))
-    block_size = 32
+    block_size = int(kwargs.get("block_size", 32))
 
     output_dtypes = kwargs.get("output_dtypes")
     if output_dtypes is not None and len(output_dtypes) > 0:

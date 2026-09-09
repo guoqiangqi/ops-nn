@@ -40,7 +40,13 @@ __global__ __aicore__ void quant_matmul_activation_quant(GM_ADDR x1, GM_ADDR x2,
     using layoutB_ND = AscendC::Std::conditional_t<bTran, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn>;
     using layoutB = AscendC::Std::conditional_t<bIsNz, layoutB_NZ, layoutB_ND>;
 
-    if constexpr (!aTran && !bIsNz) {
+    // The CCE front end materializes dynamic FP8 DTYPE_* as builtin __fp8*
+    // types, rather than the fp8_* aliases used by Blaze::Gemm::IsFp8().
+    // Match the builtin types explicitly; retain the generic path for FP4.
+    constexpr bool isMxfp8 =
+        (std::is_same_v<DTYPE_X1, __fp8e4m3> || std::is_same_v<DTYPE_X1, __fp8e5m2>) &&
+        (std::is_same_v<DTYPE_X2, __fp8e4m3> || std::is_same_v<DTYPE_X2, __fp8e5m2>);
+    if constexpr (!aTran && !bIsNz && isMxfp8) {
         if (tilingData.activationType == QMMAQ::GeluAlg::SWIGLU) {
             QuantMatmulSwiGluMxKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, layoutA, layoutB, AscendC::Te::NDExtLayoutPtn,
                                       FULL_LOAD_MODE>(x1, x2, bias, x1_scale, x2_scale, y, y_scale, workspace,

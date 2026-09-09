@@ -89,6 +89,9 @@ class QuantMatmulActivationQuantOpBuilder(OpBuilder):
             x1_batch = list(x1.shape[:-2])
             x2_batch = list(x2.shape[:-2])
             batch_size = list(torch.broadcast_shapes(x1_batch, x2_batch))
+            if activation_type == "swiglu":
+                torch._check(n % 2 == 0, lambda: "swiglu requires an even N")
+                n //= 2
             output_size = batch_size + [m, n]
 
             # 3. 计算 scale_size (包含分块与对齐逻辑)
@@ -161,6 +164,9 @@ def quant_matmul_activation_quant(
     """
     NPU 上的 QuantMatmulActivationQuant — 融合量化矩阵乘法、激活函数与输出量化
     """
+    if x1_scale is None and quant_mode == "mx":
+        scale_shape = tuple(x1.shape[:-1]) + ((x1.shape[-1] + 63) // 64, 2)
+        x1_scale = torch.ones(scale_shape, dtype=torch.float32).to(torch.float8_e8m0fnu).to(x1.device)
     op_module_matmul = quant_matmul_activation_quant_builder.load()
     return op_module_matmul.quant_matmul_activation_quant(
         x1,
