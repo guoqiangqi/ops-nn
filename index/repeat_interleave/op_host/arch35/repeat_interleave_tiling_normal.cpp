@@ -14,6 +14,9 @@
  */
 
 #include "repeat_interleave_tiling_normal.h"
+#include "op_common/op_host/util/math_util.h"
+#include "op_common/op_host/util/platform_util.h"
+#include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
 static constexpr int64_t DOUBLE = 2;
@@ -26,16 +29,6 @@ static constexpr int64_t BATCH_TILING_SPLIT_REPEATS_SHAPE_INT32 = 201;
 static constexpr int64_t BATCH_TILING_SPLIT_REPEATS_SHAPE_INT64 = 202;
 static constexpr int64_t MIN_TOTAL_REPEATS_SUM = 1024;
 static constexpr int64_t REDUCE_SUM_BUFFER = 32;
-static constexpr int64_t INT32_MAX_LIM = 2147483647;
-
-template <typename T1, typename T2>
-inline T1 CeilDiv(T1 a, T2 b)
-{
-    if (b == 0) {
-        return 0;
-    }
-    return (a + b - 1) / b;
-};
 
 bool RepeatInterleaveTilingKernelNorm::IsCapable() { return true; }
 void RepeatInterleaveTilingKernelNorm::SplitRepeatsShape()
@@ -105,19 +98,6 @@ void RepeatInterleaveTilingKernelNorm::GetUbFactor()
     ubFactor_ = ubFactor / ALIGN_COUNT * ALIGN_COUNT;
     return;
 }
-
-void RepeatInterleaveTilingKernelNorm::UseInt64()
-{
-    uint64_t yShapeNum = 1;
-    for (int i = 0; i < yShape_.GetDimNum(); i++) {
-        yShapeNum *= yShape_.GetDim(i);
-    }
-
-    if (repeatDtype_ == ge::DataType::DT_INT64 || yShapeNum > INT32_MAX_LIM) {
-        isUseInt64_ = 1;
-    }
-    return;
-}
 ge::graphStatus RepeatInterleaveTilingKernelNorm::DoOpTiling()
 {
     MergDim();
@@ -143,7 +123,7 @@ ge::graphStatus RepeatInterleaveTilingKernelNorm::PostTiling()
 {
     context_->SetBlockDim(usedCoreNum_);
     context_->SetScheduleMode(1);
-    context_->SetLocalMemorySize(ubSize_);
+    // context_->SetLocalMemorySize(ubSize_);
     if (isSplitShape_) {
         kernelTilingDataSmall_.set_totalCoreNum(totalCoreNum_);
         kernelTilingDataSmall_.set_usedCoreNum(usedCoreNum_);
@@ -202,4 +182,6 @@ void RepeatInterleaveTilingKernelNorm::DumpTilingInfo()
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
     return;
 }
+
+REGISTER_TILING_TEMPLATE("RepeatInterleave", RepeatInterleaveTilingKernelNorm, 2);
 } // namespace optiling
