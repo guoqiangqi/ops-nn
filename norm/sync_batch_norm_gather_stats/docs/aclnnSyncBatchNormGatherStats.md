@@ -218,7 +218,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
     </table>
 
   <!-- npu="A3,910b" id7 -->
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：参数`totalSum`、`totalSquareSum`、`mean`、`variance`、`batchMean`、`batchInvstd`的数据类型不支持BFLOAT16。
+  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：参数`totalSum`、`totalSquareSum`、`sampleCount`、`mean`、`variance`、`batchMean`、`batchInvstd`的数据类型不支持BFLOAT16。
   <!-- end id7 -->
 
 - **返回值**
