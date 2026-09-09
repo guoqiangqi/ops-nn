@@ -665,6 +665,7 @@ aclnnStatus BatchNorm(const aclTensor* input, const aclTensor* weight, const acl
     }
     CHECK_RET(inputPre != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     aclTensor* result = nullptr;
     if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         CHECK_RET(BatchNormProcRegbase(inputPre, weight, bias, runningMean, runningVar, momentum, eps, training,
