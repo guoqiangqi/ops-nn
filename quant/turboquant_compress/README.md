@@ -2,136 +2,83 @@
 
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+| 产品 | 是否支持 |
+| --- | :---: |
+| <term>Ascend 950PR/Ascend 950DT</term> | × |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | √ |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | √ |
+| <term>Atlas 200I/500 A2 推理产品</term> | × |
+| <term>Atlas 推理系列产品</term> | × |
+| <term>Atlas 训练系列产品</term> | × |
 
 ## 功能说明
 
-- 算子功能：把MLA的KV latent按token压缩成TurboQuant 4bit slot。对每个token先求L2范数并做归一化，再把归一化后的每个元素量化到16个码本中心里最近的一个，得到的4bit索引按维度顺序两两打包进一个字节。`output_mode=0`时存储原始L2范数并保持原320字节布局；`output_mode=1`时存储码本范数修正后的scale并输出258字节紧凑布局。
+把MLA（Multi-head Latent Attention）的KV latent按token压缩为TurboQuant 4bit slot，减少KV cache存储占用。模式0保留原始范数，模式1存储码本范数修正后的scale。
 
-  输入`latent`要求是**已经完成量化基旋转（signed Hadamard）且未归一化**的张量。旋转矩阵本身正交，因此旋转前后的L2范数一致，算子内部重新计算范数不会引入额外误差。
+对每个token计算范数并归一化，使用16个升序码本中心的15个相邻中点边界得到4bit索引，再将相邻两个索引打包为一个字节。
 
-- 计算公式：
+$$
+norm_i = \sqrt{\sum_{d=0}^{511} latent_{i,d}^{2} + \epsilon}, \qquad
+u_{i,d} = latent_{i,d} \times \frac{1}{norm_i}, \qquad \epsilon = 10^{-16}
+$$
 
-  $$
-  norm_i = \sqrt{\sum_{d} latent_{i,d}^2 + \epsilon}, \quad \epsilon = 10^{-16}
-  $$
+$$
+nibble_{i,d} = \sum_{b=0}^{14}\left[u_{i,d} \ge \frac{centroids_b + centroids_{b+1}}{2}\right]
+$$
 
-  $$
-  u_{i,d} = latent_{i,d} \times \frac{1}{norm_i}
-  $$
+$$
+slot_{i,k} = nibble_{i,2k}\;|\;(nibble_{i,2k+1} \ll 4), \qquad 0 \le k < 256
+$$
 
-  $$
-  nibble_{i,d} = \sum_{b=0}^{14} \left[ u_{i,d} \ge \frac{centroids_b + centroids_{b+1}}{2} \right]
-  $$
+$$
+scale_i = \begin{cases}
+norm_i, & output\_mode = 0, \\
+\displaystyle\frac{norm_i}{\sqrt{\sum_{d=0}^{511} centroids_{nibble_{i,d}}^{2} + \epsilon}}, & output\_mode = 1.
+\end{cases}
+$$
 
-  $$
-  slot_{i,k} = nibble_{i,2k}\ |\ (nibble_{i,2k+1} \ll 4), \quad 0 \le k < headDim/2
-  $$
+其中，`i`为token索引，`d`为latent维度索引，`b`为码本边界索引，`k`为输出字节索引，方括号表示条件成立时取1、否则取0。平方和、归一化和scale修正使用FLOAT32计算，scale最终转换为FLOAT16存储。
 
-  `output_mode=1`额外计算：
-
-  $$
-  correctedScale_i = \frac{norm_i}
-  {\sqrt{\sum_d centroids_{nibble_{i,d}}^2 + \epsilon}}
-  $$
-
-  由于`centroids`升序排列，相邻中心的中点构成15个单调递增的边界，统计`u`超过了多少个边界即等价于取最近的码本中心下标。
+| 输出模式 | 每个slot的字节数 | 字节布局 |
+| --- | --- | --- |
+| 0 | 320 | `[0, 256)`存放索引，低4bit对应偶数维；`[256, 258)`存放小端FLOAT16 scale；`[258, 320)`填0。 |
+| 1 | 258 | `[0, 256)`存放同样的索引；`[256, 258)`存放小端FLOAT16修正scale，无填充。 |
 
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 1005px"><colgroup>
-  <col style="width: 170px">
-  <col style="width: 170px">
-  <col style="width: 352px">
-  <col style="width: 213px">
-  <col style="width: 100px">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>参数名</th>
-      <th>输入/输出/属性</th>
-      <th>描述</th>
-      <th>数据类型</th>
-      <th>数据格式</th>
-    </tr></thead>
-  <tbody>
-    <tr>
-      <td>latent</td>
-      <td>输入</td>
-      <td><ul><li>表示待压缩的KV latent，对应公式中的`latent`。shape为[numTokens, headDim]，仅支持2维。</li><li>要求已完成signed Hadamard旋转且未归一化。</li><li>`headDim`当前仅支持512。</li></ul></td>
-      <td>FLOAT32</td>
-      <td>ND</td>
-    </tr>
-    <tr>
-      <td>centroids</td>
-      <td>输入</td>
-      <td><ul><li>表示4bit量化码本，对应公式中的`centroids`。元素总数必须为16。</li><li>必须按升序排列，否则中点边界不单调，量化结果不可预期。</li></ul></td>
-      <td>FLOAT32</td>
-      <td>ND</td>
-    </tr>
-    <tr>
-      <td>output_mode</td>
-      <td>属性</td>
-      <td><ul><li>输出slot模式，支持0或1，默认值为0。</li><li>0：原320字节对齐布局，scale为latent的L2范数。</li><li>1：258字节紧凑布局，scale为latent范数除以所选码本向量范数。</li></ul></td>
-      <td>INT64</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>slot</td>
-      <td>输出</td>
-      <td><ul><li>表示压缩后的slot，对应公式中的`slot`。`output_mode=0`时shape为[numTokens, ceil((headDim / 2 + 2) / 64) * 64]，headDim为512时末维为320；`output_mode=1`时shape为[numTokens, headDim / 2 + 2]，headDim为512时末维为258。</li><li>[0, headDim/2)存放打包后的4bit索引，低位nibble对应偶数维；随后2字节存放float16 scale；模式0的其余字节为0填充。</li></ul></td>
-      <td>UINT8</td>
-      <td>ND</td>
-    </tr>
-  </tbody></table>
+| 参数名 | 输入/输出/属性 | 描述 | 数据类型 | 数据格式 |
+| --- | --- | --- | --- | --- |
+| latent | 输入 | 待压缩的KV latent，对应公式中的`latent`。shape为`[numTokens, 512]`，`numTokens`可为0。 | FLOAT32 | ND |
+| centroids | 输入 | 4bit码本，对应公式中的`centroids`。共16个元素，按展平顺序升序排列，推荐shape为`[16]`。 | FLOAT32 | ND |
+| slot | 输出 | 压缩结果，对应公式中的`slot`。模式0的shape为`[numTokens, 320]`，模式1为`[numTokens, 258]`，字节布局见功能说明。 | UINT8 | ND |
+| output_mode | 可选属性 | 输出模式，对应公式中的`output_mode`。取值为0或1，默认值为0。 | INT64 | - |
 
 ## 约束说明
 
-- `latent`的`headDim`当前仅支持512（MLA的kv_lora_rank）。slot布局的推导本身是按`headDim`泛化的，放开其他取值需要先补充硬件验证。
-- `centroids`元素总数必须为16：4bit索引与16个码本中心是一一对应关系，取值数量不可配置。
-- `centroids`必须升序排列，算子不对其做排序或校验。
-- `output_mode`仅支持0和1。默认值0保持既有调用及320字节slot布局不变；模式1须与读取258字节compact corrected slot的融合算子配套使用。
-- 归一化与Hadamard旋转的先后顺序不影响结果，但算子只接受旋转之后的张量；旋转矩阵与码本的生成不在本算子范围内。
-- 量化索引取"最近的码本中心"，平局（取值恰好落在两个中心的中点上）时取**较大**的索引。
-- 归一化后的取值超出码本首末中心的范围时按最近邻饱和到边界桶，不做截断报错。码本按`N(0, 1/headDim)`拟合，输入分布显著偏离时量化误差会增大，但行为是确定的。
-
-### 非有限输入与范数溢出
-
-算子不对非有限输入做特殊处理，其行为由归一化流程自然导出，且是确定的：
-
-| 输入情况 | `slot`中的量化索引 | 存储的float16范数 |
-| :--- | :--- | :--- |
-| 该token含NaN | 全部为0（NaN参与的比较恒为false） | NaN |
-| 该token含+INF或-INF | INF所在维度为0，其余维度为8 | +INF |
-| 全部有限，但`\|\|z\|\|`超出float16表示范围（>65504） | 正常量化 | **+INF，幅值不可恢复** |
-
-最后一行是使用时需要注意的：`slot`只用2字节float16存放范数，若输入张量的L2范数超过65504，读取侧无法还原幅值。MLA的KV latent经RMSNorm后范数在1附近，不会触及该边界。
-
-## 实现来源
-
-本算子基于 [TurboQuantCompressLatent](../../experimental/quant/turbo_quant_compress_latent/README.md)
-新增为正式目录下的独立算子，沿用其量化算法、两种输出布局及 A2/A3 支持范围。
-原 experimental 算子继续保留；新算子使用独立的注册名、Kernel 入口和 ACLNN/PyTorch 接口。
-原算子的历史性能数据不作为新接口的实测结果，验证步骤见 [测试指南](tests/TEST_GUIDE.md)。
+- 用于MLA推理的KV latent压缩。调用方负责signed Hadamard量化基旋转和码本生成，输入应为旋转后且未归一化的latent；算子不执行旋转。正交变换在实数运算下保持L2范数，浮点旋转、归约和归一化仍会产生舍入误差。
+- 码本按展平顺序升序排列，算子不执行排序，也不校验码本数值和有序性。调用方应提供有限码本，并保证中点及平方和计算不会溢出；码本拟合的目标分布由调用方决定。
+- 有限正常值按相邻中点边界选择最近码本中心，恰好落在中点时取较大索引；超出首末中心范围时取边界索引。浮点计算在边界附近可能影响索引选择。
+- 读取方必须使用相同码本、量化基和输出布局；模式1的scale包含码本向量范数修正，不能按模式0的范数语义解码。
+- FLOAT16 scale采用最近偶数舍入，最大有限值为65504。接近上界的值可能先舍入为65504，发生转换溢出时存为正无穷，无法恢复原幅值；模式1应检查修正后的scale。有限latent的FLOAT32平方和也可能溢出，不能仅凭输入有限保证输出有限。
+- 非有限latent不作特殊修复。在有限且计算不溢出的码本前提下，含NaN的token得到全0索引和NaN scale；含正负无穷且不含NaN的token中，无穷所在维度索引为0，其余有限维度的索引等于满足`0 >= (centroids[b] + centroids[b+1]) / 2`的边界数，scale为正无穷。该边界数取决于码本，不固定为8。
+- FLOAT32归约顺序可能与CPU参考实现不同，scale在FLOAT16舍入中点附近可能相差1ULP。跨后端按位一致性需单独验证，不能由同一设备上的重复运行一致性推断。
 
 ## 调用说明
 
-| 调用方式   | 样例代码           | 说明                                         |
-| ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_turboquant_compress](examples/test_aclnn_turboquant_compress.cpp) | 通过[aclnnTurboquantCompress](docs/aclnnTurboquantCompress.md)接口方式调用TurboquantCompress算子。 |
-| PyTorch接口 | [turboquant_compress](torch_extension/turboquant_compress.py) | 通过`torch.ops.cann_ops_nn.turboquant_compress`调用TurboquantCompress算子。 |
-| 图模式 | [graph_convert_turboquant_compress](torch_extension/graph_convert_turboquant_compress.py)  | 通过[算子IR](op_graph/turboquant_compress_proto.h)构图方式调用TurboquantCompress算子。         |
+| 调用方式 | 样例代码 | 说明 |
+| --- | --- | --- |
+| aclnn API | [test_aclnn_turboquant_compress](examples/test_aclnn_turboquant_compress.cpp) | 通过[aclnnTurboquantCompress](docs/aclnnTurboquantCompress.md)两段式接口调用。 |
+| PyTorch API | [调用示例](../../torch_extension/cann_ops_nn/docs/zh/turboquant_compress.md#调用示例) | 通过[turboquant_compress](../../torch_extension/cann_ops_nn/docs/zh/turboquant_compress.md)接口调用。 |
+| GE图模式 | [graph_convert_turboquant_compress](torch_extension/graph_convert_turboquant_compress.py) | 通过[算子IR](op_graph/turboquant_compress_proto.h)构图调用。 |
+
+## 参考资源
+
+- [TurboQuantCompressLatent](../../experimental/quant/turbo_quant_compress_latent/README.md)：实现来源。原experimental算子保留，新算子使用独立注册名、Kernel入口及ACLNN/PyTorch接口。
+- [测试指南](tests/test_guide.md)：编译、验证步骤及当前测试结果。原experimental算子的历史性能数据不作为新接口的实测结果。
 
 ## 贡献说明
 
 | 贡献者 | 贡献方 | 贡献算子 | 贡献时间 | 贡献内容 |
-| ---- | ---- | ---- | ---- | ---- |
-| chen-weipeng12 | 个人开发者 | TurboQuantCompressLatent | 2026/08/04 | TurboquantCompress算子AscendC实现，适配开源仓 |
-| chen-weipeng12 | 个人开发者 | TurboquantCompress | 2026/09/08 | 基于实验算子新增正式目录算子，接入独立接口与测试 |
+| --- | --- | --- | --- | --- |
+| chen-weipeng12 | 个人开发者 | TurboQuantCompressLatent | 2026/08/04 | 原实验算子的AscendC实现及开源仓适配。 |
+| chen-weipeng12 | 个人开发者 | TurboquantCompress | 2026/09/08 | 基于实验算子新增正式目录算子，接入独立接口与测试。 |

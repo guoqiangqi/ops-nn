@@ -1,253 +1,162 @@
 # aclnnTurboquantCompress
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/quant/turboquant_compress)
+[查看源码](../)
 
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+<!-- npu="950" id1 -->
+
+- <term>Ascend 950PR/Ascend 950DT</term>：不支持
+
+<!-- end id1 -->
+
+<!-- npu="A3" id2 -->
+
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+
+<!-- end id2 -->
+
+<!-- npu="910b" id3 -->
+
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+
+<!-- end id3 -->
+
+<!-- npu="310b" id4 -->
+
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+
+<!-- end id4 -->
+
+<!-- npu="310p" id5 -->
+
+- <term>Atlas 推理系列产品</term>：不支持
+
+<!-- end id5 -->
+
+<!-- npu="910" id6 -->
+
+- <term>Atlas 训练系列产品</term>：不支持
+
+<!-- end id6 -->
 
 ## 功能说明
 
-- 接口功能：把MLA（Multi-head Latent Attention）的KV latent按token压缩成TurboQuant 4bit slot，用于降低长序列推理的KV cache显存占用。
-- 计算公式：
-  - 对每个token求L2范数：
+将MLA推理的KV latent压缩为TurboQuant 4bit slot。`outputMode=0`输出320字节原始范数布局，`outputMode=1`输出258字节码本范数修正布局。
 
-    $$
-    norm_i = \sqrt{\sum_{d} latent_{i,d}^2 + \epsilon}, \quad \epsilon = 10^{-16}
-    $$
+对每个token计算范数并归一化，使用16个升序码本中心的15个相邻中点边界得到4bit索引，再将相邻两个索引打包为一个字节。
 
-  - 按范数归一化：
+$$
+norm_i = \sqrt{\sum_{d=0}^{511} latent_{i,d}^{2} + \epsilon}, \qquad
+u_{i,d} = latent_{i,d} \times \frac{1}{norm_i}, \qquad \epsilon = 10^{-16}
+$$
 
-    $$
-    u_{i,d} = latent_{i,d} \times \frac{1}{norm_i}
-    $$
+$$
+nibble_{i,d} = \sum_{b=0}^{14}\left[u_{i,d} \ge \frac{centroids_b + centroids_{b+1}}{2}\right]
+$$
 
-  - 量化到最近的码本中心，等价于数出该值越过了多少条相邻中心的中点边界：
+$$
+out_{i,k} = nibble_{i,2k}\;|\;(nibble_{i,2k+1} \ll 4), \qquad 0 \le k < 256
+$$
 
-    $$
-    nibble_{i,d} = \sum_{b=0}^{14} \left[ u_{i,d} \ge \frac{centroids_b + centroids_{b+1}}{2} \right]
-    $$
+$$
+scale_i = \begin{cases}
+norm_i, & outputMode = 0, \\
+\displaystyle\frac{norm_i}{\sqrt{\sum_{d=0}^{511} centroids_{nibble_{i,d}}^{2} + \epsilon}}, & outputMode = 1.
+\end{cases}
+$$
 
-  - 相邻两个维度的4bit索引打包进一个字节，低位对应偶数维：
+其中，`i`为token索引，`d`为latent维度索引，`b`为码本边界索引，`k`为输出字节索引，方括号表示条件成立时取1、否则取0。平方和、归一化和scale修正使用FLOAT32计算，scale最终转换为FLOAT16存储。
 
-    $$
-    out_{i,k} = nibble_{i,2k}\ |\ (nibble_{i,2k+1} \ll 4), \quad 0 \le k < headDim/2
-    $$
+| 输出模式 | 每个slot的字节数 | 字节布局 |
+| --- | --- | --- |
+| 0 | 320 | `[0, 256)`存放索引，低4bit对应偶数维；`[256, 258)`存放小端FLOAT16 scale；`[258, 320)`填0。 |
+| 1 | 258 | `[0, 256)`存放同样的索引；`[256, 258)`存放小端FLOAT16修正scale，无填充。 |
+
+公式中的`out`对应算子输出`slot`，由调用方预先分配。
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnTurboquantCompressGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnTurboquantCompress”接口执行计算。
+本算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnTurboquantCompressGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnTurboquantCompress”接口执行计算。
 
-```Cpp
+```cpp
 aclnnStatus aclnnTurboquantCompressGetWorkspaceSize(
-  const aclTensor* latent,
-  const aclTensor* centroids,
-  int64_t          outputMode,
-  const aclTensor* out,
-  uint64_t*        workspaceSize,
-  aclOpExecutor**  executor)
+    const aclTensor *latent,
+    const aclTensor *centroids,
+    int64_t outputMode,
+    const aclTensor *out,
+    uint64_t *workspaceSize,
+    aclOpExecutor **executor);
 ```
 
-```Cpp
+```cpp
 aclnnStatus aclnnTurboquantCompress(
-  void          *workspace,
-  uint64_t       workspaceSize,
-  aclOpExecutor *executor,
-  aclrtStream    stream)
+    void *workspace,
+    uint64_t workspaceSize,
+    aclOpExecutor *executor,
+    aclrtStream stream);
 ```
 
 ## aclnnTurboquantCompressGetWorkspaceSize
 
-- **参数说明：**
+**参数说明**
 
-  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
-  <col style="width: 170px">
-  <col style="width: 120px">
-  <col style="width: 271px">
-  <col style="width: 330px">
-  <col style="width: 223px">
-  <col style="width: 101px">
-  <col style="width: 190px">
-  <col style="width: 145px">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>参数名</th>
-      <th>输入/输出</th>
-      <th>描述</th>
-      <th>使用说明</th>
-      <th>数据类型</th>
-      <th>数据格式</th>
-      <th>维度(shape)</th>
-      <th>非连续Tensor</th>
-    </tr></thead>
-  <tbody>
-    <tr>
-      <td>latent（aclTensor*）</td>
-      <td>输入</td>
-      <td>表示待压缩的KV latent。对应公式中的latent。</td>
-      <td><ul><li>支持空Tensor，此时numTokens为0，算子不写出任何数据。</li><li>shape为[numTokens, headDim]。</li><li>要求已完成signed Hadamard旋转且未归一化。</li></ul></td>
-      <td>FLOAT32</td>
-      <td>ND</td>
-      <td>2</td>
-      <td>√</td>
-    </tr>
-    <tr>
-      <td>centroids（aclTensor*）</td>
-      <td>输入</td>
-      <td>表示4bit量化码本。对应公式中的centroids。</td>
-      <td><ul><li>不支持空Tensor。</li><li>元素总数必须为16。</li><li>必须按升序排列。</li></ul></td>
-      <td>FLOAT32</td>
-      <td>ND</td>
-      <td>1</td>
-      <td>√</td>
-    </tr>
-    <tr>
-      <td>outputMode（int64_t）</td>
-      <td>输入</td>
-      <td>表示输出slot模式。</td>
-      <td><ul><li>支持0或1，默认值为0。</li><li>0：320字节对齐布局，scale为latent的L2范数。</li><li>1：258字节紧凑布局，scale为latent范数除以所选码本向量范数。</li></ul></td>
-      <td>INT64</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>out（aclTensor*）</td>
-      <td>输出</td>
-      <td>表示压缩后的slot。对应公式中的out。</td>
-      <td><ul><li>支持空Tensor。</li><li>outputMode为0时，slotSize = ceil((headDim / 2 + 2) / 64) * 64；outputMode为1时，slotSize = headDim / 2 + 2。</li><li>headDim为512时slotSize分别为320和258。</li></ul></td>
-      <td>UINT8</td>
-      <td>ND</td>
-      <td>2</td>
-      <td>×</td>
-    </tr>
-    <tr>
-      <td>workspaceSize（uint64_t*）</td>
-      <td>输出</td>
-      <td>返回需要在Device侧申请的workspace大小。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>executor（aclOpExecutor**）</td>
-      <td>输出</td>
-      <td>返回op执行器，包含了算子计算流程。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-  </tbody>
-  </table>
+| 参数名 | 输入/输出 | 描述 | 使用说明 | 数据类型 | 数据格式 | 维度(shape) | 非连续Tensor |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| latent（const aclTensor*） | 输入 | 待压缩的KV latent，对应公式中的`latent`。 | 支持`numTokens=0`的空Tensor；末维固定为512，输入已旋转且未归一化。 | FLOAT32 | ND | [numTokens, 512] | √ |
+| centroids（const aclTensor*） | 输入 | 4bit量化码本，对应公式中的`centroids`。 | 不支持空Tensor；元素总数为16，按展平顺序升序排列。 | FLOAT32 | ND | 元素总数为16，推荐[16] | √ |
+| outputMode（int64_t） | 输入 | 输出模式，对应公式中的`outputMode`。 | 必须显式传入0或1；C接口没有默认实参。0存储原始范数，1存储修正scale。 | INT64 | - | - | - |
+| out（const aclTensor*） | 输出 | 压缩后的slot，对应公式中的`out`。 | 由调用方分配；`numTokens=0`时为空Tensor。`slotSize`在模式0为320、模式1为258。 | UINT8 | ND | [numTokens, slotSize] | × |
+| workspaceSize（uint64_t*） | 输出 | 返回Device侧所需workspace大小，单位为字节。 | 传入有效指针。 | - | - | - | - |
+| executor（aclOpExecutor**） | 输出 | 返回包含算子计算流程的执行器。 | 传入有效指针。 | - | - | - | - |
 
-- **返回值**
+**返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
-  第一段接口完成入参校验，出现以下场景时报错：
+第一段接口完成入参校验和执行流程准备。参数异常说明表见下文，调用方应同时读取`aclGetRecentErrMsg`获取原因。
 
-  <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
-  <col style="width: 268px">
-  <col style="width: 140px">
-  <col style="width: 762px">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>返回码</th>
-      <th>错误码</th>
-      <th>描述</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>ACLNN_ERR_PARAM_NULLPTR</td>
-      <td>161001</td>
-      <td>传入的latent、centroids、out是空指针。</td>
-    </tr>
-    <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
-      <td>latent、centroids、out的数据类型或数据格式不在支持的范围之内。</td>
-    </tr>
-    <tr>
-      <td>latent不是2维，或headDim不等于512。</td>
-    </tr>
-    <tr>
-      <td>centroids的元素总数不等于16。</td>
-    </tr>
-    <tr>
-      <td>outputMode不是0或1，或out的shape与outputMode不匹配。</td>
-    </tr>
-  </tbody></table>
+| 返回码 | 错误码 | 描述 |
+| --- | --- | --- |
+| ACLNN_ERR_PARAM_NULLPTR | 161001 | `latent`、`centroids`或`out`为空指针。 |
+| ACLNN_ERR_PARAM_INVALID | 161002 | 输入输出数据类型不在接口支持范围内。 |
+| ACLNN_ERR_INNER_TILING_ERROR | 561002 | `latent`不是2维、末维不为512、`centroids`元素总数不为16，或`outputMode`不为0或1，导致执行流程准备失败。 |
+
+以上异常已在CANN 9.1.0下直接调用第一段接口核对。输出shape匹配关系和码本有序性不能依赖接口校验，必须由调用方保证；不同CANN版本的详细诊断以实际返回码和错误信息为准。
 
 ## aclnnTurboquantCompress
 
-- **参数说明：**
+**参数说明**
 
-  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
-  <col style="width: 173px">
-  <col style="width: 112px">
-  <col style="width: 668px">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>参数名</th>
-      <th>输入/输出</th>
-      <th>描述</th>
-    </tr></thead>
-  <tbody>
-    <tr>
-      <td>workspace</td>
-      <td>输入</td>
-      <td>在Device侧申请的workspace内存地址。</td>
-    </tr>
-    <tr>
-      <td>workspaceSize</td>
-      <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnTurboquantCompressGetWorkspaceSize获取。</td>
-    </tr>
-    <tr>
-      <td>executor</td>
-      <td>输入</td>
-      <td>op执行器，包含了算子计算流程。</td>
-    </tr>
-    <tr>
-      <td>stream</td>
-      <td>输入</td>
-      <td>指定执行任务的Stream。</td>
-    </tr>
-  </tbody>
-  </table>
+| 参数名 | 输入/输出 | 描述 |
+| --- | --- | --- |
+| workspace | 输入 | Device侧workspace地址，大小为0时可传入空指针。 |
+| workspaceSize | 输入 | 第一段接口返回的workspace大小，单位为字节。 |
+| executor | 输入 | 第一段接口返回的执行器。 |
+| stream | 输入 | 执行任务的Stream。 |
 
-- **返回值**
+**返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
-- 确定性计算：
-  - aclnnTurboquantCompress默认确定性实现。
+- 确定性说明：aclnnTurboquantCompress默认确定性实现。同一平台、设备、软件版本和相同输入下重复计算结果一致，不保证跨后端按位一致。
+- 本接口用于推理场景；输入输出张量应位于同一设备，输出使用连续ND布局，并与所选模式的shape匹配。
 
-- headDim当前仅支持512（MLA的kv_lora_rank）。slot布局的推导本身是按headDim泛化的，放开其他取值需要先补充硬件验证。
-- centroids必须升序排列，算子不对其做排序或校验；乱序会导致中点边界不单调，量化结果不可预期。
-- outputMode默认值0保持原320字节slot布局；outputMode为1时输出258字节compact corrected slot，须与对应读取布局的融合算子配套使用。
-- 量化索引取最近的码本中心，平局时取较大的索引；归一化后超出码本范围的取值饱和到边界桶。
-- 非有限输入的行为由归一化流程自然导出且确定：该token含NaN时全部索引为0、范数存NaN；含±INF时INF所在维度索引为0、其余为8、范数存+INF。
-- slot只用2字节float16存放范数，若输入的L2范数超过65504，存储的范数为+INF，读取侧无法还原幅值。MLA的KV latent经RMSNorm后范数在1附近，不会触及该边界。
+- 用于MLA推理的KV latent压缩。调用方负责signed Hadamard量化基旋转和码本生成，输入应为旋转后且未归一化的latent；算子不执行旋转。正交变换在实数运算下保持L2范数，浮点旋转、归约和归一化仍会产生舍入误差。
+- 码本按展平顺序升序排列，算子不执行排序，也不校验码本数值和有序性。调用方应提供有限码本，并保证中点及平方和计算不会溢出；码本拟合的目标分布由调用方决定。
+- 有限正常值按相邻中点边界选择最近码本中心，恰好落在中点时取较大索引；超出首末中心范围时取边界索引。浮点计算在边界附近可能影响索引选择。
+- 读取方必须使用相同码本、量化基和输出布局；模式1的scale包含码本向量范数修正，不能按模式0的范数语义解码。
+- FLOAT16 scale采用最近偶数舍入，最大有限值为65504。接近上界的值可能先舍入为65504，发生转换溢出时存为正无穷，无法恢复原幅值；模式1应检查修正后的scale。有限latent的FLOAT32平方和也可能溢出，不能仅凭输入有限保证输出有限。
+- 非有限latent不作特殊修复。在有限且计算不溢出的码本前提下，含NaN的token得到全0索引和NaN scale；含正负无穷且不含NaN的token中，无穷所在维度索引为0，其余有限维度的索引等于满足`0 >= (centroids[b] + centroids[b+1]) / 2`的边界数，scale为正无穷。该边界数取决于码本，不固定为8。
+- FLOAT32归约顺序可能与CPU参考实现不同，scale在FLOAT16舍入中点附近可能相差1ULP。跨后端按位一致性需单独验证，不能由同一设备上的重复运行一致性推断。
 
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <cmath>
 #include <iostream>
 #include <vector>
@@ -268,9 +177,9 @@ aclnnStatus aclnnTurboquantCompress(
 
 constexpr int64_t NUM_TOKENS = 2;
 constexpr int64_t HEAD_DIM = 512;
-constexpr int64_t SLOT_SIZE = 320; // alignUp(HEAD_DIM / 2 + 2, 64)
 constexpr int64_t N_CENT = 16;
-constexpr int64_t OUTPUT_MODE = 0;
+constexpr int64_t OUTPUT_MODE = 0; // 改为1可验证紧凑布局
+constexpr int64_t SLOT_SIZE = OUTPUT_MODE == 0 ? 320 : 258;
 
 int64_t GetShapeSize(const std::vector<int64_t>& shape)
 {
