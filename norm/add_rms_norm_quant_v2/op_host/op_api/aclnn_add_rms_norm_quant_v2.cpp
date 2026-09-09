@@ -418,6 +418,64 @@ static bool SimpleCheckNotNull(AddRmsNormQuantV2InputTensor& inputTensor, AddRms
     return true;
 }
 
+static bool CheckCommonDtypeRelationV2(const AddRmsNormQuantV2InputTensor& inputTensor,
+                                       const AddRmsNormQuantV2OutputTensor& outputTensor)
+{
+    OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, inputTensor.x2, return false);
+    OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, inputTensor.gamma, return false);
+    OP_CHECK_DTYPE_NOT_SAME(outputTensor.y1Out, outputTensor.y2Out, return false);
+    if (inputTensor.betaOptional != nullptr) {
+        OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, inputTensor.betaOptional, return false);
+    }
+    if (inputTensor.scales2Optional != nullptr) {
+        OP_CHECK_DTYPE_NOT_SAME(inputTensor.scales1, inputTensor.scales2Optional, return false);
+    }
+    if (inputTensor.zeroPoints1Optional != nullptr && inputTensor.zeroPoints2Optional != nullptr) {
+        OP_CHECK_DTYPE_NOT_SAME(inputTensor.zeroPoints1Optional, inputTensor.zeroPoints2Optional, return false);
+    }
+    if (outputTensor.xOut != nullptr) {
+        OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, outputTensor.xOut, return false);
+    }
+    if (outputTensor.resOut != nullptr) {
+        OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, outputTensor.resOut, return false);
+    }
+    return true;
+}
+
+static bool CheckRegbaseDtypeCombinationV2(const aclTensor* x1, const aclTensor* scales1,
+                                           const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional)
+{
+    const op::DataType xDtype = x1->GetDataType();
+    const op::DataType scalesDtype = scales1->GetDataType();
+    const aclTensor* zeroPoints = zeroPoints1Optional != nullptr ? zeroPoints1Optional : zeroPoints2Optional;
+
+    if (xDtype == op::DataType::DT_FLOAT) {
+        OP_CHECK_DTYPE_NOT_MATCH(scales1, op::DataType::DT_FLOAT, return false);
+        if (zeroPoints != nullptr) {
+            OP_CHECK_DTYPE_NOT_MATCH(zeroPoints, op::DataType::DT_FLOAT, return false);
+        }
+        return true;
+    }
+
+    OP_CHECK(scalesDtype == xDtype || scalesDtype == op::DataType::DT_FLOAT,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                     "When x1 is FLOAT16 or BFLOAT16, scales1 must have the same dtype as x1 or be FLOAT32."),
+             return false);
+    if (zeroPoints == nullptr) {
+        return true;
+    }
+    if (scalesDtype == op::DataType::DT_FLOAT) {
+        const op::DataType zeroPointsDtype = zeroPoints->GetDataType();
+        OP_CHECK(zeroPointsDtype == op::DataType::DT_FLOAT || zeroPointsDtype == op::DataType::DT_INT32,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                         "When scales1 is FLOAT32, zeroPoints must be FLOAT32 or INT32 on Ascend 950."),
+                 return false);
+    } else {
+        OP_CHECK_DTYPE_NOT_MATCH(zeroPoints, xDtype, return false);
+    }
+    return true;
+}
+
 aclnnStatus ComputeAddRmsNormQuantV1(AddRmsNormQuantV2InputTensor& inputTensor,
                                      AddRmsNormQuantV2OutputTensor& outputTensor, ParamStruct& paramStruct,
                                      aclOpExecutor* executor)
@@ -483,8 +541,6 @@ static bool CheckDtypeValidV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsN
             OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.zeroPoints2Optional, ASCEND950_DTYPE_SUPPORT_LIST_ZEROPOINT,
                                        return false);
         }
-        OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, inputTensor.x2, return false);
-        OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, inputTensor.gamma, return false);
         OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.y1Out, ASCEND950_DTYPE_SUPPORT_LIST_Y, return false);
         OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.y2Out, ASCEND950_DTYPE_SUPPORT_LIST_Y, return false);
         if (nullptr != outputTensor.resOut) {
@@ -493,6 +549,10 @@ static bool CheckDtypeValidV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsN
         if (nullptr != outputTensor.xOut) {
             OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.xOut, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
         }
+        CHECK_RET(CheckCommonDtypeRelationV2(inputTensor, outputTensor), false);
+        CHECK_RET(CheckRegbaseDtypeCombinationV2(inputTensor.x1, inputTensor.scales1, inputTensor.zeroPoints1Optional,
+                                                 inputTensor.zeroPoints2Optional),
+                  false);
     } else {
         OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.x1, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
         OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.x2, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
