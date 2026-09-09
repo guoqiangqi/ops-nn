@@ -93,11 +93,11 @@ ge::graphStatus TilingForEvict(gert::TilingContext* context)
     }
     if (sampledValuesDesc != nullptr) {
         auto sampledValuesDtype = sampledValuesDesc->GetDataType();
-        OP_CHECK_IF(sampledValuesDtype != ge::DT_FLOAT,
-                    OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "sampled_values",
-                                              ge::TypeUtils::DataTypeToSerialString(sampledValuesDtype).c_str(),
-                                              "float"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            sampledValuesDtype != ge::DT_FLOAT,
+            OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "sampled_values",
+                                      ge::TypeUtils::DataTypeToSerialString(sampledValuesDtype).c_str(), "float"),
+            return ge::GRAPH_FAILED);
     }
     if (mode == INIT_MODE_RANDOM) {
         auto* sampledValuesShape = context->GetOptionalInputShape(INPUT_SAMPLED_VALUES_IDX);
@@ -149,7 +149,5 @@ static ge::graphStatus TilingPrepareForEvict(gert::TilingParseContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(EmbeddingHashTableEvict)
-    .Tiling(TilingForEvict)
-    .TilingParse<EvictCompileInfo>(TilingPrepareForEvict);
+IMPL_OP_OPTILING(EmbeddingHashTableEvict).Tiling(TilingForEvict).TilingParse<EvictCompileInfo>(TilingPrepareForEvict);
 } // namespace optiling

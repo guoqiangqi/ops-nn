@@ -46,7 +46,7 @@ constexpr int64_t INIT_MODE_RANDOM = 1;
 
 class KernelEvict {
 public:
-    __aicore__ inline KernelEvict() {};
+    __aicore__ inline KernelEvict(){};
 
     __aicore__ inline void Init(GM_ADDR tableHandle, GM_ADDR keys, GM_ADDR sampledValues,
                                 const EvictTilingData tilingData);
@@ -106,8 +106,8 @@ __aicore__ inline uint32_t KernelEvict::ROUND_UP8(const uint32_t x) const
 
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void EvictCompute(
     uint32_t blockId, uint32_t blockNum, int64_t tableCap, int64_t embeddingDim, int64_t initMode, float constVal,
-    uint32_t keyNum, uint32_t bucketSize, __gm__ int64_t* tableHandleAddr, __gm__ int8_t* table,
-    __gm__ int64_t* keys, __gm__ float* sampledValues)
+    uint32_t keyNum, uint32_t bucketSize, __gm__ int64_t* tableHandleAddr, __gm__ int8_t* table, __gm__ int64_t* keys,
+    __gm__ float* sampledValues)
 {
     for (auto i = blockId * blockDim.x + threadIdx.x; i < keyNum; i += blockNum * blockDim.x) {
         int64_t key = keys[i];
@@ -136,16 +136,16 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void EvictCo
             continue;
         }
 
-        *reinterpret_cast<__gm__ volatile int32_t*>(table + tableOffset + BUCKET_FLAG_OFFSET) =
-            bucketFlag ^ EVICTED_FLAG_MASK;
+        *reinterpret_cast<__gm__ volatile int32_t*>(table + tableOffset + BUCKET_FLAG_OFFSET) = bucketFlag ^
+                                                                                                EVICTED_FLAG_MASK;
         *reinterpret_cast<__gm__ volatile int64_t*>(table + tableOffset + BUCKET_COUNT_OFFSET) = 0;
 
         asc_atomic_sub(tableHandleAddr + HANDLE_SIZE_ALL_OFFSET, static_cast<int64_t>(1));
         asc_atomic_sub(tableHandleAddr + HANDLE_SIZE_ALL_NOEXPORT_OFFSET, static_cast<int64_t>(1));
 
         for (auto j = 0; j < embeddingDim; j++) {
-            auto valPtr =
-                reinterpret_cast<__gm__ volatile float*>(table + tableOffset + BUCKET_VALUE_OFFSET + j * FLOAT_TYPE_BYTES);
+            auto valPtr = reinterpret_cast<__gm__ volatile float*>(table + tableOffset + BUCKET_VALUE_OFFSET +
+                                                                   j * FLOAT_TYPE_BYTES);
             if (initMode == INIT_MODE_CONST) {
                 *valPtr = constVal;
             } else {
