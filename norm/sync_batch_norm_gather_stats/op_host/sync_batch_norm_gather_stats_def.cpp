@@ -56,10 +56,6 @@ private:
 
     void AddOutputs()
     {
-    }
-
-    void AddOutputs()
-    {
         this->Output("batch_mean")
             .ParamType(REQUIRED)
             .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
@@ -80,11 +76,6 @@ private:
             .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-
-    }
-
-    void AddConfigAndAttrs()
-    {
     }
 
     void AddConfigAndAttrs()
@@ -99,9 +90,8 @@ private:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "sync_batch_norm_gather_stats_apt");
-        this->AICore().AddConfig("ascend950", aicoreConfig);      }
-
-
+        this->AICore().AddConfig("ascend950", aicoreConfig);
+    }
 };
 
 OP_ADD(SyncBatchNormGatherStats);

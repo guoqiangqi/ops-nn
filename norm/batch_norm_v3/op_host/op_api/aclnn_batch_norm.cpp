@@ -272,8 +272,8 @@ static bool isEvalAndNotSupportNcdhw(bool training, size_t dimNum)
 }
 }; // namespace
 
-static bool HandleBatchNormEmptyTensor(const aclTensor* input, aclTensor* saveMean,
-                                              aclTensor* saveInvstd, aclOpExecutor* executor)
+static bool HandleBatchNormEmptyTensor(const aclTensor* input, aclTensor* saveMean, aclTensor* saveInvstd,
+                                       aclOpExecutor* executor)
 {
     if (input->IsEmpty()) {
         if (saveMean != nullptr) {
@@ -281,8 +281,7 @@ static bool HandleBatchNormEmptyTensor(const aclTensor* input, aclTensor* saveMe
             CHECK_RET(ret == ACLNN_SUCCESS, ret);
         }
         if (saveInvstd != nullptr) {
-            auto ret = op::ProcessEmptyTensorWithValue(saveInvstd, std::numeric_limits<float>::quiet_NaN(),
-                                                       executor);
+            auto ret = op::ProcessEmptyTensorWithValue(saveInvstd, std::numeric_limits<float>::quiet_NaN(), executor);
             CHECK_RET(ret == ACLNN_SUCCESS, ret);
         }
     }
