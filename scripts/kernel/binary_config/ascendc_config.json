@@ -378,7 +378,7 @@
     {"name":"GridSampler3DGrad", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : true},
     {"name":"PadV4Grad", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : true},
     {"name":"PadV3GradReplicate", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : true},
-    {"name":"LayerNormV4", "compute_units": ["ascend910b", "ascend910_93", "ascend310p", "ascend950", "kirinx90", "kirin9030", "mc62"], "auto_sync": false, "compile_options":{"ascend950":["--cce-no-dcache-flush", "--cce-simd-vf-fusion=false"], "mc62": ["--cce-no-dcache-flush"]}},
+    {"name":"LayerNormV4", "compute_units": ["ascend910b", "ascend910_93", "ascend310p", "ascend950", "ascend350", "kirinx90", "kirin9030", "mc62"], "auto_sync": false, "compile_options":{"ascend950":["--cce-no-dcache-flush", "--cce-simd-vf-fusion=false"], "ascend350": ["--cce-no-dcache-flush", "--cce-simd-vf-fusion=false"], "mc62": ["--cce-no-dcache-flush"]}},
     {"name":"LayerNormV3", "compute_units": ["ascend950", "ascend350", "mc62"], "auto_sync": false, "impl_mode": "", "compile_options":{"ascend950":["--cce-no-dcache-flush", "--cce-simd-vf-fusion=false"], "ascend350": ["--cce-no-dcache-flush", "--cce-simd-vf-fusion=false"], "mc62": ["--cce-no-dcache-flush"]}},
     {"name":"LayerNorm", "compute_units": ["ascend950", "ascend350", "mc62"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["--cce-no-dcache-flush", "--cce-simd-vf-fusion=false"], "ascend350": ["--cce-no-dcache-flush", "--cce-simd-vf-fusion=false"], "mc62": ["--cce-no-dcache-flush"]}},
     {"name":"AGLU", "compute_units": ["ascend310p"], "auto_sync": false},
