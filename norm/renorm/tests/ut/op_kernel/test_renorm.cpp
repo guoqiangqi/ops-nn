@@ -21,7 +21,7 @@
 #include "register/op_def_registry.h"
 #endif
 
-#include "../../../op_kernel/renorm.cpp"
+#include "../../../op_kernel/renorm_apt.cpp"
 
 namespace {
 
