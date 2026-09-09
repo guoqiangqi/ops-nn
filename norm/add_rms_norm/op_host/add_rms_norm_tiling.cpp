@@ -166,7 +166,10 @@ static bool CheckInputOutputDim(const gert::TilingContext* context)
     } else if (norm_key == PRE_RMS_NORM || norm_key == POST_RMS_NORM) {
         OP_CHECK_IF(
             gammaDimNum != 2,
-            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "gamma", std::to_string(gammaDimNum).c_str(), "2"),
+            OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                context->GetNodeName(), "gamma", std::to_string(gammaDimNum).c_str(),
+                "When rstdOut is nullptr, PreRmsNorm or PostRmsNorm mode is used, and gamma must be a 2D tensor "
+                "with shape [1, the last dimension of x1]"),
             return false);
     }
     OP_CHECK_IF(
