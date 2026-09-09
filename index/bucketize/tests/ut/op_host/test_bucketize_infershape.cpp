@@ -109,7 +109,7 @@ void RunInferDataTypeRejectCase(int64_t outputDtype)
     EXPECT_EQ(opImpl->infer_datatype(context), ge::GRAPH_FAILED);
 }
 
-}
+} // namespace
 
 class BucketizeInfershapeTest : public testing::Test {
 protected:
