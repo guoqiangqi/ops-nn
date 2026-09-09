@@ -39,6 +39,8 @@ python3 matmul/quant_batch_matmul_v3/tests/st/mix_nd/run_ttk.py /tmp/qbmm-mix-nd
 
 runner 开启 task profiler，保留默认内存检查。默认使用一张卡、关闭辅助 warmup，Kernel 层默认 JIT 在线编译；已有完整二进制包时可传 `--kernel-mode binary`。先以 `--filter` 小批冒烟再全量执行；带 filter 的报告不能作为全量完成。ACLNN 使用 aclnnQuantMatmulV4 入口，须安装包含本次新 tiling key 二进制的自定义包；仅 `--jit` 打包不能用于 ACLNN 验收。插件同时支持 TestSpec 与 TTK 3.0.0 函数注册。
 
+ACLNN 只做功能验证时可加 `--task-prof false` 关闭逐例性能采集，输入、golden、精度比较和默认内存检查仍执行；此模式不能产生性能验收结论。Kernel 的越界/路由证据仍按开启 profiler 的实测结果单独验收。
+
 相邻 Cube CSV 使用 `--plugin matmul/quant_batch_matmul_v3/tests/st/mix_nd/adjacent_cube_plugin.py`，该入口复用当前仓已有 Cube golden（包含双 scalar 合并 scale 后的 19-bit 截断）。Mix 使用 `--plugin matmul/quant_batch_matmul_v3/tests/st/mix_nd/assets/mix_nd_golden.py`，不要扫描整个 mix_nd 目录，以免两个 reference 互相覆盖。负向用例单独运行，必须在 host checker 日志中确认对应拒绝原因；Golden 异常、编译失败、缺库、设备故障不能冒充预期拒绝。
 
 ## 路由、网络与泛化闭环
@@ -63,4 +65,4 @@ NET01 使用 `--network network.json`，每项包含同样的场景与输入签�
 python3 -m unittest discover -s matmul/quant_batch_matmul_v3/tests/st/mix_nd -p 'test_*.py' -v
 ```
 
-2026-09-09 已在 114 服务器 guiruoyu2 容器完成 1009 条不同 Mix Kernel 用例，全部通过精度及越界检查；15 类场景均有实际 N0/N1/N2 证据。另有 16 条相邻 Cube 通过、9 条负向用例命中预期 host 拒绝、9 项 Python 自测通过。详见 [设备验证记录](VALIDATION_20260909.md)。ACLNN、迁移前基线差分、真实网络和性能验收不能由 Kernel 通过结果替代。
+2026-09-09 已在 114 服务器 guiruoyu2 容器完成 1009 条不同 Mix Kernel 用例及两条仓内网络标签回归，全部通过精度及越界检查；15 类场景均有实际 N0/N1/N2 证据。对应 1011 条 ACLNN 接口用例全部通过精度检查。另有 16 条相邻 Cube 通过、9 条负向用例命中预期 host 拒绝、9 项 Python 自测通过。详见 [设备验证记录](VALIDATION_20260909.md)。迁移前基线差分、完整模型和性能验收仍待补充。

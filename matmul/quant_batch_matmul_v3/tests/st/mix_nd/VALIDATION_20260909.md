@@ -50,8 +50,16 @@
 
 ## 验收边界
 
-Kernel 数值、越界与实际路径检查已完成。ACLNN 新离线包已构建并安装，17 条冒烟全部通过（results/aclnn_smoke_v3.csv），1011 条全量接口用例正在执行。初次 JIT-only 包缺少离线 key、旧版比较器 BF16 异常均保留原始失败日志，不纳入通过数。迁移前 CMCT 同输入差分、真实网络签名/端到端模型与性能对照尚未完成，`full_acceptance` 保持 false。
+Kernel 数值、越界与实际路径检查已完成。ACLNN 新离线包已构建并安装，17 条冒烟通过后，1011 条不同接口用例全部通过精度检查，与上述 1009 条矩阵用例及两条仓内网络标签回归逐例对应。合并结果为 `results/aclnn_combined.csv`，已校验无重复、无缺例。ACLNN 的结果不替代 Kernel 越界与路径证据。
+
+其中 253 条开启 task profiler；为避免逐例性能采集开销，保留该批完成结果并中止余下调度，再将剩余 758 条切换为 `--task-prof=false --run=1` 纯功能验证。两批 golden、容差和默认内存检查一致，758 条全部通过且进程退出码为 0，合并流程见 `logs/aclnn_resume.json`。纯功能批使用独立工作目录，避免误读前一批性能文件；不能据此给出性能验收结论。
+
+初次 JIT-only 包缺少离线 key、旧版比较器 BF16 异常均保留原始失败日志，不纳入通过数。迁移前 CMCT 同输入差分、真实网络签名/端到端模型与性能对照尚未完成，`full_acceptance` 保持 false。
 
 离线验证包只编译本轮所需的 18 个 ND dtype 配置及 APILEVEL=2、KERNELTYPE=2/3，安装于 V/custom_opp_bin。筛选仅用于独立验证，原 binary.json 已逐字节恢复并通过 git diff 检查，不作为产品配置提交。
 
+接口与网络补充证据包为 V/aclnn_network_evidence_20260909.tgz，包含 161 个文件；SHA256 为 `b443849bdfc56190eb0a93a8471647417ed5c21bcaef231ebfadba1908539d48`，已下载并核对一致。`results/final_acceptance.json` 汇总本轮实际完成项与剩余缺口。
+
 NN PR 的首轮 pre-commit 两处格式问题已修复；编译阶段因官方 ops-tensor 初始克隆无法检出尚未合入的依赖提交而失败。应先合入 Tensor PR，再确认最终提交并更新 NN 依赖（若 squash 改变 SHA）；本轮两仓联编不能替代官方 CI。
+
+测试修复提交为 6869f7ad1c；随后 ec0eae3e8b 合入当时最新 NN master，解决的唯一冲突是 Tensor 依赖 SHA，保留本轮配套版本。两处 C++ 变动经去除排版空白比较，内容与设备测试版本一致。Tensor PR 最新一轮 CI 17 项任务通过。
