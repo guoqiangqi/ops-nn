@@ -403,23 +403,29 @@ private:
         inQueueUpdates.FreeTensor(updatesLocal);
     }
 
-    __aicore__ inline bool NeedHitCount() const
+    __aicore__ inline bool IsReduceMode() const
     {
-        bool isReduceMode = mode >= ScatterElementsV2NS::SCATTER_MODE_REDUCTION_BEGIN &&
-                            mode <= ScatterElementsV2NS::SCATTER_MODE_REDUCTION_END;
-        if (!isReduceMode) {
-            return false;
-        }
-        // Hit count is only required for include_self=false first-hit semantics and mean
-        // division. fp16/bf16 reduce modes additionally need this path for fp32 accumulation
-        // before casting back. Other reductions with include_self=true can combine directly
-        // over the already-loaded self value, so skip the per-chunk count bookkeeping that
-        // dominated wide-row performance.
-        return includeSelf == 0 || mode == ScatterElementsV2NS::SCATTER_MODE_MEAN ||
-               IsCastFloatType();
+        return mode >= ScatterElementsV2NS::SCATTER_MODE_REDUCTION_BEGIN &&
+               mode <= ScatterElementsV2NS::SCATTER_MODE_REDUCTION_END;
     }
 
-    __aicore__ inline bool IsCastFloat() const { return IsCastFloatType() && NeedHitCount(); }
+    __aicore__ inline bool NeedHitCount() const
+    {
+        if (!IsReduceMode()) {
+            return false;
+        }
+        // Hit count is required only where the result depends on the number of hits:
+        // include_self=false (the first hit must replace the loaded self, later hits
+        // accumulate) and mean (division by hit count). include_self=true add/mul/min/max
+        // always combine over the already-loaded self, so skip the per-chunk count
+        // bookkeeping that dominated wide-row performance.
+        return includeSelf == 0 || mode == ScatterElementsV2NS::SCATTER_MODE_MEAN;
+    }
+
+    // fp16/bf16 reductions accumulate in fp32 and cast back once (CAST_RINT) for precision.
+    // This is independent of hit-count bookkeeping: include_self=true add/mul/min/max need
+    // no counts but still require the fp32 intermediate.
+    __aicore__ inline bool IsCastFloat() const { return IsCastFloatType() && IsReduceMode(); }
 
     __aicore__ static constexpr bool IsCastFloatType()
     {
