@@ -708,30 +708,33 @@ REG_OP(ApplyAdamWithAmsgradV2)
     .OP_END_FACTORY_REG(BatchMatMulV2)
 #endif
 
-    /**
-    * @brief Sum the alpha according to the offset and ksize,
-        and quadrature it with the sigmoid value of energy.
-    * @par Inputs:
-    * Three inputs, including:
-    * @li alpha: A Tensor. Must be one of the following types: float32, float16.
-    * @li energy: A Tensor. Must be one of the following types: float32, float16.
-    * @li offset: A Tensor of type int32. \n
-    * @par Outputs:
-    * y: A Tensor with same type as "alpha". \n
-    *
-    * @par Attributes:
-    * ksize: A int.
-    *
-    * @par Restrictions:
-    * Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
-    */
-    REG_OP(MovingSumWithSigmoid)
+/**
+* @brief Sum the alpha according to the offset and ksize,
+    and quadrature it with the sigmoid value of energy.
+* @par Inputs:
+* Three inputs, including:
+* @li alpha: A Tensor. Must be one of the following types: float32, float16.
+* @li energy: A Tensor. Must be one of the following types: float32, float16.
+* @li offset: A Tensor of type int32. \n
+* @par Outputs:
+* y: A Tensor with same type as "alpha". \n
+*
+* @par Attributes:
+* ksize: A int.
+*
+* @par Restrictions:
+* Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
+*/
+#ifndef OPS_PROTO_DEF_MOVINGSUMWITHSIGMOID
+#define OPS_PROTO_DEF_MOVINGSUMWITHSIGMOID
+        REG_OP(MovingSumWithSigmoid)
     .INPUT(alpha, TensorType::BasicType())
     .INPUT(energy, TensorType::BasicType())
     .INPUT(offset, TensorType({DT_INT32}))
     .OUTPUT(y, TensorType::BasicType())
     .REQUIRED_ATTR(ksize, Int)
     .OP_END_FACTORY_REG(MovingSumWithSigmoid)
+#endif
 
 /**
 *@brief Returns the size of a tensor, that is, an integer of the number of elements of the tensor. \n
@@ -754,46 +757,47 @@ int16、uint16、uint8、int32、int64、uint32、uint64、bool、double、strin
     .OP_END_FACTORY_REG(Size)
 #endif
 
-    /**
-    * @brief BasicLSTMInplaceFillWindowCache calculation.
-    * @par Inputs:
-    * eight inputs: \n
-    * @li x:Each time step is a 3D Tensor. Must be one of the following types: float16.
-    * @li w:Each direction is a 3D Tensor. Must be one of the following types: int8.
-    * @li r:Each direction is a 3D Tensor. Must be one of the following types: int8.
-    * @li h:Each direction is a 3D Tensor. Must be one of the following types: float16.
-    * @li c:Each direction is a 3D Tensor. Must be one of the following types: float16.
-    * @li b:An optional input. Each direction is a 2D Tensor. Must be one of the following types: int32.
-    * @li sequence_lens:An optional input. A 1D Tensor. Must be one of the following types: int32.
-    * @li clean_cache:An optional input. A 1D Tensor. Must be one of the following types: int32. clean_cache=None
-    behaves the same as clean_cache=2.
-    * @li deq_scale:A 1D Tensor. Must be one of the following types: uint64.
+/**
+* @brief BasicLSTMInplaceFillWindowCache calculation.
+* @par Inputs:
+* eight inputs: \n
+* @li x:Each time step is a 3D Tensor. Must be one of the following types: float16.
+* @li w:Each direction is a 3D Tensor. Must be one of the following types: int8.
+* @li r:Each direction is a 3D Tensor. Must be one of the following types: int8.
+* @li h:Each direction is a 3D Tensor. Must be one of the following types: float16.
+* @li c:Each direction is a 3D Tensor. Must be one of the following types: float16.
+* @li b:An optional input. Each direction is a 2D Tensor. Must be one of the following types: int32.
+* @li sequence_lens:An optional input. A 1D Tensor. Must be one of the following types: int32.
+* @li clean_cache:An optional input. A 1D Tensor. Must be one of the following types: int32. clean_cache=None
+behaves the same as clean_cache=2.
+* @li deq_scale:A 1D Tensor. Must be one of the following types: uint64.
 
-    * @par Attributes:
-    * @li hidden_size:Number of neurons in the hidden layer. Requied. Reserved.
-    * @li activation_alpha: Optional scaling values used by some activation functions. Empty is currently supported.
-    * @li activation_beta: Optional scaling values used by some activation functions. Empty is currently supported.
-    * @li activations: A list of strings of activation functions. Empty is currently supported.
-    * @li clip:An float identifying the cell clip in the op. Default to -1.
-    * @li direction: Specify if the RNN is forward, reverse, or bidirectional. Must be forward(default).
-    * @li input_forget:Couple the input and forget gates if 1. Reserved.
-    * @li quant_scale_x: A float identifying the quant_scale of x_tensor. Default to -0.0.
-    * @li quant_offset_x:A float identifying the quant_offset of x_tensor. Default to -0.0.
-    * @li quant_sqrt_mode_x:A sqrt_mode of x_tensor. Default to False.
-    * @li quant_scale_h:A float identifying the quant_scale of h_tensor. Default to -0.0.
-    * @li quant_offset_h:A float identifying the quant_offset of h_tensor. Default to -0.0.
-    * @li quant_sqrt_mode_h:A sqrt_mode of h_tensor. Default to False.
-    * @li quant_dtype:An Int number identifying the dtype of quant. Default to 2(DT_INT8).
+* @par Attributes:
+* @li hidden_size:Number of neurons in the hidden layer. Requied. Reserved.
+* @li activation_alpha: Optional scaling values used by some activation functions. Empty is currently supported.
+* @li activation_beta: Optional scaling values used by some activation functions. Empty is currently supported.
+* @li activations: A list of strings of activation functions. Empty is currently supported.
+* @li clip:An float identifying the cell clip in the op. Default to -1.
+* @li direction: Specify if the RNN is forward, reverse, or bidirectional. Must be forward(default).
+* @li input_forget:Couple the input and forget gates if 1. Reserved.
+* @li quant_scale_x: A float identifying the quant_scale of x_tensor. Default to -0.0.
+* @li quant_offset_x:A float identifying the quant_offset of x_tensor. Default to -0.0.
+* @li quant_sqrt_mode_x:A sqrt_mode of x_tensor. Default to False.
+* @li quant_scale_h:A float identifying the quant_scale of h_tensor. Default to -0.0.
+* @li quant_offset_h:A float identifying the quant_offset of h_tensor. Default to -0.0.
+* @li quant_sqrt_mode_h:A sqrt_mode of h_tensor. Default to False.
+* @li quant_dtype:An Int number identifying the dtype of quant. Default to 2(DT_INT8).
 
-    * @par Outputs:
-    * three outputs: \n
-    * @li y:First dimension is time step, second dimension is direction, others is a 4D Tensor. Must be one of the
-    following types: float16.
-    * @li y_h:Each direction is a 3D Tensor. Must be one of the following types: float16.
-    * @li y_c:Each direction is a 3D Tensor. Must be one of the following types: float16.
-    */
-
-    REG_OP(BasicLSTMInplaceFillWindowCache)
+* @par Outputs:
+* three outputs: \n
+* @li y:First dimension is time step, second dimension is direction, others is a 4D Tensor. Must be one of the
+following types: float16.
+* @li y_h:Each direction is a 3D Tensor. Must be one of the following types: float16.
+* @li y_c:Each direction is a 3D Tensor. Must be one of the following types: float16.
+*/
+#ifndef OPS_PROTO_DEF_BASICLSTMINPLACEFILLWINDOWCACHE
+#define OPS_PROTO_DEF_BASICLSTMINPLACEFILLWINDOWCACHE
+        REG_OP(BasicLSTMInplaceFillWindowCache)
     .INPUT(x, TensorType({DT_FLOAT16}))
     .INPUT(w, TensorType({DT_INT8}))
     .INPUT(r, TensorType({DT_INT8}))
@@ -821,45 +825,47 @@ int16、uint16、uint8、int32、int64、uint32、uint64、bool、double、strin
     .ATTR(quant_sqrt_mode_h, Bool, false)
     .ATTR(quant_dtype, Int, DT_INT8)
     .OP_END_FACTORY_REG(BasicLSTMInplaceFillWindowCache)
+#endif
 
-    /*
-    * @brief BasicGRUInplaceFillWindowCache calculation.
-    * @par Inputs:
-    * eight inputs: \n
-    * @li x:Each time step is a 3D Tensor. Must be one of the following types: float16.
-    * @li w:Each direction is a 3D Tensor. Must be one of the following types: int8.
-    * @li r:Each direction is a 3D Tensor. Must be one of the following types: int8.
-    * @li h:Each direction is a 3D Tensor. Must be one of the following types: float16.
-    * @li b:An optional input. Each direction is a 2D Tensor. Must be one of the following types: int32.
-    * @li sequence_lens:An optional input. A 1D Tensor. Must be one of the following types: int32.
-    * @li clean_cache:An optional input. A 1D Tensor. Must be one of the following types: int32.
-    * @li deq_scale:A 1D Tensor. Must be one of the following types: uint64.
+/*
+* @brief BasicGRUInplaceFillWindowCache calculation.
+* @par Inputs:
+* eight inputs: \n
+* @li x:Each time step is a 3D Tensor. Must be one of the following types: float16.
+* @li w:Each direction is a 3D Tensor. Must be one of the following types: int8.
+* @li r:Each direction is a 3D Tensor. Must be one of the following types: int8.
+* @li h:Each direction is a 3D Tensor. Must be one of the following types: float16.
+* @li b:An optional input. Each direction is a 2D Tensor. Must be one of the following types: int32.
+* @li sequence_lens:An optional input. A 1D Tensor. Must be one of the following types: int32.
+* @li clean_cache:An optional input. A 1D Tensor. Must be one of the following types: int32.
+* @li deq_scale:A 1D Tensor. Must be one of the following types: uint64.
 
-    * @par Attributes:
-    * @li hidden_size:Number of neurons in the hidden layer. Requied. Reserved.
-    * @li activation_alpha: Optional scaling values used by some activation functions. Empty is currently supported.
-    * @li activation_beta: Optional scaling values used by some activation functions. Empty is currently supported.
-    * @li activations: A list of strings of activation functions. Empty is currently supported.
-    * @li clip:An float identifying the cell clip in the op. Default to -1.
-    * @li direction: Specify if the RNN is forward, reverse, or bidirectional. Must be forward(default).
-    * @li linear_before_reset: Apply the linear transformation before multiplying by the output of the reset gate.
-    Default to 1(Int).
-    * @li quant_scale_x: A float identifying the quant_scale of x_tensor. Default to -0.0.
-    * @li quant_offset_x:A float identifying the quant_offset of x_tensor. Default to -0.0.
-    * @li quant_sqrt_mode_x:A sqrt_mode of x_tensor. Default to False.
-    * @li quant_scale_h:A float identifying the quant_scale of h_tensor. Default to -0.0.
-    * @li quant_offset_h:A float identifying the quant_offset of h_tensor. Default to -0.0.
-    * @li quant_sqrt_mode_h:A sqrt_mode of h_tensor. Default to False.
-    * @li quant_dtype:An Int number identifying the dtype of quant. Default to 2(DT_INT8).
+* @par Attributes:
+* @li hidden_size:Number of neurons in the hidden layer. Requied. Reserved.
+* @li activation_alpha: Optional scaling values used by some activation functions. Empty is currently supported.
+* @li activation_beta: Optional scaling values used by some activation functions. Empty is currently supported.
+* @li activations: A list of strings of activation functions. Empty is currently supported.
+* @li clip:An float identifying the cell clip in the op. Default to -1.
+* @li direction: Specify if the RNN is forward, reverse, or bidirectional. Must be forward(default).
+* @li linear_before_reset: Apply the linear transformation before multiplying by the output of the reset gate.
+Default to 1(Int).
+* @li quant_scale_x: A float identifying the quant_scale of x_tensor. Default to -0.0.
+* @li quant_offset_x:A float identifying the quant_offset of x_tensor. Default to -0.0.
+* @li quant_sqrt_mode_x:A sqrt_mode of x_tensor. Default to False.
+* @li quant_scale_h:A float identifying the quant_scale of h_tensor. Default to -0.0.
+* @li quant_offset_h:A float identifying the quant_offset of h_tensor. Default to -0.0.
+* @li quant_sqrt_mode_h:A sqrt_mode of h_tensor. Default to False.
+* @li quant_dtype:An Int number identifying the dtype of quant. Default to 2(DT_INT8).
 
-    * @par Outputs:
-    * two outputs: \n
-    * @li y:First dimension is time step, second dimension is direction, others is a 4D Tensor. Must be one of the
-    following types: float16.
-    * @li y_h:Each direction is a 3D Tensor. Must be one of the following types: float16.
-    */
-
-    REG_OP(BasicGRUInplaceFillWindowCache)
+* @par Outputs:
+* two outputs: \n
+* @li y:First dimension is time step, second dimension is direction, others is a 4D Tensor. Must be one of the
+following types: float16.
+* @li y_h:Each direction is a 3D Tensor. Must be one of the following types: float16.
+*/
+#ifndef OPS_PROTO_DEF_BASICGRUINPLACEFILLWINDOWCACHE
+#define OPS_PROTO_DEF_BASICGRUINPLACEFILLWINDOWCACHE
+        REG_OP(BasicGRUInplaceFillWindowCache)
     .INPUT(x, TensorType({DT_FLOAT16}))
     .INPUT(w, TensorType({DT_INT8}))
     .INPUT(r, TensorType({DT_INT8}))
@@ -885,71 +891,34 @@ int16、uint16、uint8、int32、int64、uint32、uint64、bool、double、strin
     .ATTR(quant_sqrt_mode_h, Bool, false)
     .ATTR(quant_dtype, Int, DT_INT8)
     .OP_END_FACTORY_REG(BasicGRUInplaceFillWindowCache)
+#endif
 
-    /**
-    * @brief Sum X1 and X2 according to the offset recorded in seq_len1 and seq_len2. \n
+/**
+* @brief Sum X1 and X2 according to the offset recorded in seq_len1 and seq_len2. \n
 
-    * @par Inputs:
-    * Four inputs, including:
-    * @li x1: A Tensor. Support BasicType.
-    * @li x2: A Tensor. Support BasicType.
-    * @li seq_len1: A Tensor. Support int32.
-    * @li seq_len2: A Tensor. Support int32. \n
+* @par Inputs:
+* Four inputs, including:
+* @li x1: A Tensor. Support BasicType.
+* @li x2: A Tensor. Support BasicType.
+* @li seq_len1: A Tensor. Support int32.
+* @li seq_len2: A Tensor. Support int32. \n
 
-    * @par Outputs:
-    * y: A Tensor with same type as "x1". \n
+* @par Outputs:
+* y: A Tensor with same type as "x1". \n
 
-    * @par Restrictions:
-    * Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
-    */
-    REG_OP(DynSeqOuter)
+* @par Restrictions:
+* Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
+*/
+#ifndef OPS_PROTO_DEF_DYNSEQOUTER
+#define OPS_PROTO_DEF_DYNSEQOUTER
+        REG_OP(DynSeqOuter)
     .INPUT(x1, TensorType::BasicType())
     .INPUT(x2, TensorType::BasicType())
     .INPUT(seq_len1, TensorType({DT_INT32}))
     .INPUT(seq_len2, TensorType({DT_INT32}))
     .OUTPUT(y, TensorType::BasicType())
     .OP_END_FACTORY_REG(DynSeqOuter)
-
-    /**
-    * @brief Finds values and indices of the "k" largest elements for the last
-    * dimension . \n
-
-    * @par Inputs:
-    * Two inputs, including:
-    * @li x: A 1D or higher tensor of type RealNumberType, with the last dimension
-    * at least "k".
-    * @li k: A 0D Tensor of type int32.
-    * Number of top elements to look for along the last dimension (along each row
-    * for matrices) . \n
-
-    * @par Attributes:
-    * @li sorted: An optional bool. Defaults to "True".
-    * If "True", the returned "k" elements are themselves sorted.
-    * If "False", the returned "k" elements are not sorted.
-    * @li largest: An optional bool, controls whether to return largest or smallest elements. Defaults to true.
-    * If "True", the "k" largest elements are returned in descending order.
-    * If "False", the "k" smallest elements are returned in ascending order.
-    * @li dim: An optional int. Default is -1. 0-D. Number of top elements to look for along the last dimension (along
-    each row for matrices). \n
-
-    * @par Outputs:
-    * @li values: A Tensor, specifying the sorted data. Has the same type as
-    * "x".
-    * @li indices: A Tensor of type int32, specifying the indices of sorted data . \n
-
-    * @see TopK()
-    * @par Third-party framework compatibility
-    * Compatible with the TensorFlow operator TopKV2.
-    */
-    REG_OP(TopK)
-    .INPUT(x, TensorType::RealNumberType())
-    .INPUT(k, TensorType({DT_INT32}))
-    .OUTPUT(values, TensorType::RealNumberType())
-    .OUTPUT(indices, TensorType({DT_INT32}))
-    .ATTR(sorted, Bool, true)
-    .ATTR(largest, Bool, true)
-    .ATTR(dim, Int, -1)
-    .OP_END_FACTORY_REG(TopK)
+#endif
 
 /**
 * @brief Computes a 2D convolution given 4D "x", "filter" and "bias" tensors.
@@ -1435,26 +1404,6 @@ Reserved.
 #endif
 
     /**
-    *@brief Computes reciprocal of square root of "x" element-wise: y = 1/sqrt{x}.
-
-    *
-    *@par Inputs:
-    * x: An ND or 5HD tensor. Must be one of the following types: bfloat16, float, double, float16,
-        * complex64, complex128.
-    *
-    *@par Outputs:
-    * y: An ND or 5HD tensor. Has the same dtype as "x".
-    *
-    *@par Third-party framework compatibility
-    *Compatible with the TensorFlow operator Rsqrt.
-    *
-    */
-    REG_OP(Rsqrt)
-    .INPUT(x, TensorType::UnaryDataType())
-    .OUTPUT(y, TensorType::UnaryDataType())
-    .OP_END_FACTORY_REG(Rsqrt)
-
-    /**
     * @brief Performs max pooling on the input .
 
     * @par Inputs:
@@ -1514,42 +1463,44 @@ Reserved.
     .ATTR(data_format, String, "NHWC")
     .OP_END_FACTORY_REG(MaxPool)
 
-    /**
-    * @brief DynamicGRUV2 calculation.
-    * @par Inputs:
-    * seven inputs:
-    * @li x:Must be one of the following types: float16.
-    * @li weight_input:Must be one of the following types: float16.
-    * @li weight_hidden:Must be one of the following types: float16.
-    * @li bias_input:Must be one of the following types: float16, float32. The format must be ND.
-    * @li bias_hidden:Must be one of the following types: float16, float32. The format must be ND.
-    * @li seq_length:Must be one of the following types: int32, float16 in ND.
-    * @li init_h:Must be one of the following types: float16, float32.
+/**
+* @brief DynamicGRUV2 calculation.
+* @par Inputs:
+* seven inputs:
+* @li x:Must be one of the following types: float16.
+* @li weight_input:Must be one of the following types: float16.
+* @li weight_hidden:Must be one of the following types: float16.
+* @li bias_input:Must be one of the following types: float16, float32. The format must be ND.
+* @li bias_hidden:Must be one of the following types: float16, float32. The format must be ND.
+* @li seq_length:Must be one of the following types: int32, float16 in ND.
+* @li init_h:Must be one of the following types: float16, float32.
 
-    * @par Attributes:
-    * @li direction:An string identifying the direction in the op. Default to "UNIDIRECTIONAL". Support "UNIDIRECTIONAL"
-    and "REDIRECTIONAL".
-    * @li cell_depth:An integer identifying the cell depth in the op. Default to 1.
-    * @li keep_prob:An float identifying the keep prob in the op. Default to 1.
-    * @li cell_clip:An float identifying the cell clip in the op. Default to -1.
-    * @li num_proj:An integer identifying the num projection in the op. Default to 0.
-    * @li time_major:An bool identifying the time major in the op. Default to true.
-    * @li activation:An string identifying the type of activation function in the op. Default to "tanh". Only tanh is
-    currently supported.
-    * @li gate_order:An string identifying the gate order in weight and bias. Default to "zrh". "rzh" is another option.
-    * @li reset_after:An bool identifying whether to apply reset gate after matrix multiplication. Default to true.
-    * @li is_training:An bool identifying is training in the op. Default to true.
+* @par Attributes:
+* @li direction:An string identifying the direction in the op. Default to "UNIDIRECTIONAL". Support "UNIDIRECTIONAL"
+and "REDIRECTIONAL".
+* @li cell_depth:An integer identifying the cell depth in the op. Default to 1.
+* @li keep_prob:An float identifying the keep prob in the op. Default to 1.
+* @li cell_clip:An float identifying the cell clip in the op. Default to -1.
+* @li num_proj:An integer identifying the num projection in the op. Default to 0.
+* @li time_major:An bool identifying the time major in the op. Default to true.
+* @li activation:An string identifying the type of activation function in the op. Default to "tanh". Only tanh is
+currently supported.
+* @li gate_order:An string identifying the gate order in weight and bias. Default to "zrh". "rzh" is another option.
+* @li reset_after:An bool identifying whether to apply reset gate after matrix multiplication. Default to true.
+* @li is_training:An bool identifying is training in the op. Default to true.
 
-    * @par Outputs:
-    * six outputs:
-    * @li y:Must be one of the following types: float16, float32.
-    * @li output_h:Must be one of the following types: float16, float32.
-    * @li update:Must be one of the following types: float16, float32.
-    * @li reset:Must be one of the following types: float16, float32.
-    * @li new:Must be one of the following types: float16, float32.
-    * @li hidden_new:Must be one of the following types: float16, float32.
-    */
-    REG_OP(DynamicGRUV2)
+* @par Outputs:
+* six outputs:
+* @li y:Must be one of the following types: float16, float32.
+* @li output_h:Must be one of the following types: float16, float32.
+* @li update:Must be one of the following types: float16, float32.
+* @li reset:Must be one of the following types: float16, float32.
+* @li new:Must be one of the following types: float16, float32.
+* @li hidden_new:Must be one of the following types: float16, float32.
+*/
+#ifndef OPS_PROTO_DEF_DYNAMICGRUV2
+#define OPS_PROTO_DEF_DYNAMICGRUV2
+        REG_OP(DynamicGRUV2)
     .INPUT(x, TensorType({DT_FLOAT16}))
     .INPUT(weight_input, TensorType({DT_FLOAT16}))
     .INPUT(weight_hidden, TensorType({DT_FLOAT16}))
@@ -1574,6 +1525,7 @@ Reserved.
     .ATTR(reset_after, Bool, true)
     .ATTR(is_training, Bool, true)
     .OP_END_FACTORY_REG(DynamicGRUV2)
+#endif
 
 /**
 * @brief Function axpy with softmax and dropoutdomask . \n
@@ -1941,39 +1893,6 @@ Reserved.
     .OP_END_FACTORY_REG(L2Normalize)
 
     /**
-    *@brief Performs the backpropagation of L2Normalize for training scenarios .
-
-    *@par Inputs:
-    * Three inputs, including:
-    *@li x: A ND Tensor(1D-8D) of type float16 or float32, specifying
-    * the eigenvalue of forward inputs.
-    *@li y: A ND Tensor(1D-8D) of type float16 or float32, specifying
-    * the normalization result of the forward output. the same shape with x.
-    *@li dy: A ND Tensor(1D-8D) of type float16 or float32, specifying
-    * the reverse input gradient. the same shape with x . \n
-
-    *@par Attributes:
-    *@li dim: A required attribute of type int, specifying the axis to be
-    * normalized.  Defaults to {}.
-    *@li eps: An optional attribute of type float, specifying the lower limit of
-    * normalization. Defaults to "1e-4" . \n
-
-    *@par Outputs:
-    *dx: A ND Tensor(1D-8D), Reverse gradient of eigenvalue "x". Has the same shape as "x" . \n
-
-    *@par Third-party framework compatibility
-    * Compatible with the L2 scenario of PyTorch operator NormalizeGrad.
-    */
-    REG_OP(L2NormalizeGrad)
-    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .INPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .INPUT(dy, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .OUTPUT(dx, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .ATTR(dim, ListInt, {})
-    .ATTR(eps, Float, 0.0001f)
-    .OP_END_FACTORY_REG(L2NormalizeGrad)
-
-    /**
     *@brief Performs the backpropagation of BatchNorm .
 
     *@par Inputs:
@@ -2280,28 +2199,6 @@ Reserved.
     .OP_END_FACTORY_REG(NextIteration)
 
     /**
-    * @brief Applies set operation along last dimension of 2 Tensor inputs. \n
-
-    * @par Inputs:
-    * @li xyz1: A Tensor. Must be one of the following types: float16, bfloat16, float32. Point set with shape (B, 2, N)
-    * @li xyz2: A Tensor. Must have the same type and shape as x1. \n
-
-    * @par Outputs:
-    * @li dist1: A Tensor. Must be one of the following types: float16, bfloat16, float32. with shape (B, N)
-    * @li dist2: A Tensor. Must have the same type and shape as dist1.
-    * @li idx1: A Tensor of type int32. with shape (B, N)
-    * @li idx2: A Tensor. Must have the same type and shape as idx1.
-    */
-    REG_OP(ChamferDistance)
-    .INPUT(xyz1, TensorType({DT_FLOAT, DT_BF16, DT_FLOAT16}))
-    .INPUT(xyz2, TensorType({DT_FLOAT, DT_BF16, DT_FLOAT16}))
-    .OUTPUT(dist1, TensorType({DT_FLOAT, DT_BF16, DT_FLOAT16}))
-    .OUTPUT(dist2, TensorType({DT_FLOAT, DT_BF16, DT_FLOAT16}))
-    .OUTPUT(idx1, TensorType({DT_INT32}))
-    .OUTPUT(idx2, TensorType({DT_INT32}))
-    .OP_END_FACTORY_REG(ChamferDistance)
-
-    /**
     * @brief Computes LpNormReduce.
 
     * @par Inputs:
@@ -2399,73 +2296,6 @@ Reserved.
     .ATTR(p, Float, 2.0)
     .ATTR(epsilon, Float, 1e-12f)
     .OP_END_FACTORY_REG(LpNormUpdateV2)
-
-    /**
-    *@brief Performs Region of Interest (ROI) Pooling . \n
-
-    *@par Inputs:
-    * Three inputs, including:
-    *@li x: A tensor of type float16 or float32, describing the feature
-    * map. The data of x must be greater than or equal to "0.0".
-    *@li rois: A tensor of type float16 or float32, with 3D shape
-    * [batch, 5, roi_max_num], describing the RIOs. Each ROI consists of five
-    * elements: "batch_id", "x1", "y1", "x2", and "y2", which "batch_id" indicates
-    * the index of the input feature map, "x1", "y1", "x2", or "y2" must be
-    * greater than or equal to "0.0".
-    * roi_max_num must be less than or equal to 6000 and must be divided by 16.
-    * The input data of the rois cannot exceed the width and height range of the x,
-    * otherwise, the accuracy of the output result may not be as expected.
-    *@li roi_actual_num: A  optional tensor of type int32, with shape [batch, 8], specifying
-    * the number of ROIs per batch . \n
-
-    *@par Attributes:
-    *@li pooled_h: A required int32, specifying the pooled H. Must be greater
-    * than 0.
-    *@li pooled_w: A required int32, specifying the pooled W. Must be greater
-    * than 0.
-    *@li spatial_scale_h: An required scaling factor for mapping the input
-    * coordinates of height to the ROI coordinates.
-    *@li spatial_scale_w: An required scaling factor for mapping the input
-    * coordinates of width to the ROI coordinates . \n
-
-    *@par Outputs:
-    *y: A tensor of type float16 or float32, describing the result
-    * feature map . \n
-
-    *@attention Constraints:
-    * For the feature map input:
-    *@li If pooled_h = pooled_w = 2, the feature map size must not exceed 50.
-    *@li If pooled_h = pooled_w = 3, the feature map size must not exceed 60.
-    *@li If pooled_h = pooled_w = 4, the feature map size must not exceed 70.
-    *@li If pooled_h = pooled_w = 5, the feature map size must not exceed 70.
-    *@li If pooled_h = pooled_w = 6, the feature map size must not exceed 80.
-    *@li If pooled_h = pooled_w = 7, the feature map size must not exceed 80.
-    *@li If pooled_h = pooled_w = 8, the feature map size must not exceed 80.
-    *@li If pooled_h = pooled_w = 9, the feature map size must not exceed 70.
-    *@li If pooled_h = pooled_w = 10, the feature map size must not exceed 70.
-    *@li If pooled_h = pooled_w = 11, the feature map size must not exceed 70.
-    *@li If pooled_h = pooled_w = 12, the feature map size must not exceed 70.
-    *@li If pooled_h = pooled_w = 13, the feature map size must not exceed 70.
-    *@li If pooled_h = pooled_w = 14, the feature map size must not exceed 70.
-    *@li If pooled_h = pooled_w = 15, the feature map size must not exceed 70.
-    *@li If pooled_h = pooled_w = 16, the feature map size must not exceed 70.
-    *@li If pooled_h = pooled_w = 17, the feature map size must not exceed 50.
-    *@li If pooled_h = pooled_w = 18, the feature map size must not exceed 40.
-    *@li If pooled_h = pooled_w = 19, the feature map size must not exceed 40.
-    *@li If pooled_h = pooled_w = 20, the feature map size must not exceed 40.
-    *@par Third-party framework compatibility
-    * It is a custom operator. It has no corresponding operator in Caffe.
-    */
-    REG_OP(ROIPooling)
-    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .INPUT(rois, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .OPTIONAL_INPUT(roi_actual_num, TensorType({DT_INT32}))
-    .REQUIRED_ATTR(pooled_h, Int)
-    .REQUIRED_ATTR(pooled_w, Int)
-    .REQUIRED_ATTR(spatial_scale_h, Float)
-    .REQUIRED_ATTR(spatial_scale_w, Float)
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .OP_END_FACTORY_REG(ROIPooling)
 
     /**
     * @brief Computes second-order gradients of the maxpooling function .
@@ -2756,45 +2586,6 @@ Reserved.
     .OP_END_FACTORY_REG(ApplyPowerSign)
 
     /**
-     *@brief Updates "var" according to the adagrad scheme.
-     *   accum += grad * grad
-     *   var -= lr * grad * (1 / sqrt(accum))
-     *
-     *@attention Constraints:
-     *@li The input and output tensors must have the same shape.
-     *
-     *@par Inputs:
-     *@li var: A mutable tensor. Should be from a Variable(). Support float16, bfloat16 and float32.
-     *@li accum: A mutable tensor. Has the same type as "var".
-     *     Should be from a Variable().
-     *@li lr: A scalar. Has the same type as "var".
-     *@li grad: A tensor for the gradient. Has the same type as "var".
-     *
-     *@par Attributes:
-     *@li update_slots: An optional bool. Defaults to "True". If "True", the accum tensor will be updated.
-     *@li use_locking: An optional bool. Defaults to "False".
-     *     If "True", updating of the "var", "ms", and "mom" tensors is protected
-     *     by a lock; otherwise the behavior is undefined, but may exhibit less
-     *     contention.
-     *
-     *@par Outputs:
-     * var: A mutable tensor. Has the same type as input "var".
-     *
-     *@par Third-party framework compatibility
-     *Compatible with the TensorFlow operator ApplyAdagrad.
-     *
-     */
-    REG_OP(ApplyAdagrad)
-    .INPUT(var, TensorType::NumberType())
-    .INPUT(accum, TensorType::NumberType())
-    .INPUT(lr, TensorType::NumberType())
-    .INPUT(grad, TensorType::NumberType())
-    .OUTPUT(var, TensorType::NumberType())
-    .ATTR(update_slots, Bool, true)
-    .ATTR(use_locking, Bool, false)
-    .OP_END_FACTORY_REG(ApplyAdagrad)
-
-    /**
      * @brief Updates "var" according to the adagradv2 scheme.
      *   accum += grad * grad
      *   var -= lr * grad * (1 / sqrt(accum) + epsilon)
@@ -2883,61 +2674,6 @@ Reserved.
     .OUTPUT(var, TensorType::NumberType())
     .ATTR(use_locking, Bool, false)
     .OP_END_FACTORY_REG(ApplyAdagradDA)
-
-    /**
-    * @brief Implements stochastic gradient descent (optionally with momentum).
-    * Nesterov momentum is based on the formula from
-    * On the importance of initialization and momentum in deep learning.
-
-    * @par Inputs:
-    * @li parameters: A mutable tensor of type float16, float32 or bfloat16.
-    * Support format: [NC1HWC0,NDC1HWC0,ND,FRACTAL_Z,FRACTAL_Z_3D].
-    * Specifies the iterable of parameters to optimize or dicts defining parameter
-    * groups.
-    * @li gradient: A tensor of type float16, float32 or bfloat16.
-    * Support format: [NC1HWC0,NDC1HWC0,ND,FRACTAL_Z,FRACTAL_Z_3D].
-    * Specifies the gradient of training step.
-    * @li learning_rate: A tensor of type float16, float32 or bfloat16.
-    * Support format: [ND].
-    * Specifies the learing_rate of training step.
-    * @li accum: A tensor of type float16, float32 or bfloat16.
-    * Support format: [NC1HWC0,NDC1HWC0,ND,FRACTAL_Z,FRACTAL_Z_3D].
-    * Specifies the velocity of training step.
-    * @li momentum: A tensor of type float16, float32 or bfloat16.
-    * Support format: [ND].
-    * Specifies the momentum factor.
-    * @li stat: A tensor of type float16, float32 or bfloat16.
-    * Support format: [NC1HWC0,NDC1HWC0,ND,FRACTAL_Z,FRACTAL_Z_3D].
-    * Specifies the status representing the first step or not . \n
-
-    * @par Attributes:
-    * @li dampening: An optional float, specifying the dampening for momentum.
-    * Defaults to "0.0".
-    * @li weight_decay: An optional float, specifying the L2 penalty. Defaults to
-    * "0.0".
-    * @li nesterov: An optional bool, specifying whether to enable Nesterov
-    * momentum. Defaults to "False" . \n
-
-    * @par Outputs:
-    * parameters: Tensor of the same type and format as input "parameters" . \n
-
-    * @see ApplyMomentum()
-
-    * @par Third-party framework compatibility
-    * @li Compatible with the PyTorch operator SGD.
-    */
-    REG_OP(SGD)
-    .INPUT(parameters, TensorType(DT_FLOAT, DT_FLOAT16, DT_BF16))
-    .INPUT(gradient, TensorType(DT_FLOAT, DT_FLOAT16, DT_BF16))
-    .INPUT(learning_rate, TensorType(DT_FLOAT, DT_FLOAT16, DT_BF16))
-    .INPUT(accum, TensorType(DT_FLOAT, DT_FLOAT16, DT_BF16))
-    .INPUT(momentum, TensorType(DT_FLOAT, DT_FLOAT16, DT_BF16))
-    .INPUT(stat, TensorType(DT_FLOAT, DT_FLOAT16, DT_BF16))
-    .OUTPUT(parameters, TensorType(DT_FLOAT, DT_FLOAT16, DT_BF16))
-    .ATTR(dampening, Float, 0.0)
-    .ATTR(weight_decay, Float, 0.0)
-    .ATTR(nesterov, Bool, false)
-    .OP_END_FACTORY_REG(SGD)
 
     /**
      *@brief Updates '*var' according to the momentum scheme.
@@ -3108,38 +2844,6 @@ Reserved.
     .OP_END_FACTORY_REG(GatherShapes)
 
     /**
-    *@brief Returns a tensor containing the indices of all non-zero elements of
-    *input.
-
-    *@par Inputs:
-    *x: A Tensor. Must be one of the following types: float16, float32, int32,
-    *int64, double, int8, uint8, int16, uint16, uint32, uint64, bool.
-    *Supported format "ND". \n
-
-    *@par Attributes:
-    *@li transpose: The output tensor will be transposed if true. Defaults to False.
-    *@li dtype: Must be one of the following types: int32. Defaults to `int32`. \n
-
-    *@par Outputs:
-    *@li value: A Tensor. Has the same type as "x" .
-    *@li index: A Tensor. The type is INT32, means index for input.
-    *@li count: A Scalar. The type is INT32, means count for non_zero ele in input. \n
-
-    *@par Third-party framework compatibility
-    *Compatible with the PyTorch operator NonZeroWithValue.
-    */
-    REG_OP(NonZeroWithValue)
-    .INPUT(x, TensorType({DT_DOUBLE, DT_FLOAT, DT_FLOAT16, DT_INT8, DT_UINT8, DT_INT16, DT_UINT16, DT_INT32, DT_UINT32,
-                          DT_INT64, DT_UINT64, DT_BOOL}))
-    .OUTPUT(value, TensorType({DT_DOUBLE, DT_FLOAT, DT_FLOAT16, DT_INT8, DT_UINT8, DT_INT16, DT_UINT16, DT_INT32,
-                               DT_UINT32, DT_INT64, DT_UINT64, DT_BOOL}))
-    .OUTPUT(index, TensorType({DT_INT32}))
-    .OUTPUT(count, TensorType({DT_INT32}))
-    .ATTR(transpose, Bool, false)
-    .ATTR(dtype, Type, DT_INT32)
-    .OP_END_FACTORY_REG(NonZeroWithValue)
-
-    /**
     *@brief Computes the inverse of one or more square invertible matrices or
     their adjoints (conjugate transposes) . \n
 
@@ -3167,34 +2871,6 @@ Reserved.
     .OUTPUT(y, TensorType({DT_FLOAT, DT_DOUBLE, DT_COMPLEX64, DT_COMPLEX128}))
     .ATTR(adjoint, Bool, false)
     .OP_END_FACTORY_REG(MatrixInverse)
-
-    /**
-    * @brief Performs reduced batch normalization .
-
-    * @par Inputs:
-    * x: A 5D tensor of type float16 or float32 or bfloat16, with format NDHWC or NCDHW.
-    * Represents the input tensor in batch normalization training.
-    * When the C axis is 0, other dimensions support empty tensors; when the C axis is not 0, other dimensions do not
-    support empty tensors.
-
-    * @par Outputs:
-    * @li sum: A 1D tensor of type float32 for SUM reduced "x". It represents the sum of the input tensor "x" on the C
-    axis.
-    * The shape of sum is consistent with the C axis of "x". Has the same format as "x".
-    * @li square_sum: A 1D tensor of type float32 for SUMSQ reduced "x". It represents the sum of squares of the input
-    tensor "x" on the C axis.
-    * The shape of sum is consistent with the C axis of "x". Has the same format as "x". \n
-
-    * @attention Constraints:
-    * This operator is a BatchNorm fusion operator for updating the moving
-    * averages for training.
-    * This operator is used in conjunction with BN3DTrainingReduce.
-    */
-    REG_OP(BN3DTrainingReduce)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OUTPUT(sum, TensorType({DT_FLOAT}))
-    .OUTPUT(square_sum, TensorType({DT_FLOAT}))
-    .OP_END_FACTORY_REG(BN3DTrainingReduce)
 
     /**
     * @brief Performs reduced batch normalization .
@@ -3296,62 +2972,6 @@ Reserved.
     .OP_END_FACTORY_REG(BN3DTrainingUpdateGrad)
 
     /**
-    *@brief Performs instance normalization for inference .
-
-    *@par Inputs:
-    * Five inputs, including:
-    *@li x: A Tensor of type float16 or float32.
-    *@li gamma: A optional Tensor of type float32, for the scaling gamma, with shape [N, C1, 1, 1, C0].
-    *@li beta: A optional Tensor of type float32, for the scaling beta, with the same shape of gamma.
-    *@li mean: A optional ensor of type float32, for the mean, with the same shape of gamma.
-    *@li variance: A optional Tensor of type float32, for the variance, with the same shape of gamma. \n
-
-    *@par Attributes:
-    *epsilon: An optional float32, specifying the small value added to variance to avoid dividing by zero.
-    Defaults to "0.00001" . \n
-
-    *@par Outputs:
-    *@li y: A Tensor of type float16 or float32 for the normalized "x".
-    *@li batch_mean: A Tensor of type float32 for the result mean.
-    *@li batch_variance: A Tensor of type float32 for the result variance . \n
-
-    *@attention Constraints:
-    *For Atlas 200/300/500 Inference Product, the result accuracy fails to reach 0.001 due to the square root
-    instruction.
-    */
-    REG_OP(INInferV2)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OPTIONAL_INPUT(gamma, TensorType({DT_FLOAT}))
-    .OPTIONAL_INPUT(beta, TensorType({DT_FLOAT}))
-    .OPTIONAL_INPUT(mean, TensorType({DT_FLOAT}))
-    .OPTIONAL_INPUT(variance, TensorType({DT_FLOAT}))
-    .ATTR(epsilon, Float, 0.00001)
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(batch_mean, TensorType({DT_FLOAT}))
-    .OUTPUT(batch_variance, TensorType({DT_FLOAT}))
-    .OP_END_FACTORY_REG(INInferV2)
-
-    /**
-    *@brief Performs reduce instance normalization.
-
-    *@par Inputs:
-    *x: A 4D tensor of type float16 or float32, format [NCHW, NHWC]\n
-
-    *@par Outputs:
-    *@li sum: A 4D tensor of type float32 for SUM reduced "x", format [NCHW, NHWC], and HW=1.
-    *@li square_sum: A 4D tensor of type float32 for SUMSQ reduced "x", format [NCHW, NHWC], and HW=1. \n
-
-    *@attention Constraints:
-    * This operator is a InstanceNorm fusion operator for updating the moving averages for training.
-    * This operator is used in conjunction with INTrainingUpdateV2.
-    */
-    REG_OP(INTrainingReduceV2)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(sum, TensorType({DT_FLOAT}))
-    .OUTPUT(square_sum, TensorType({DT_FLOAT}))
-    .OP_END_FACTORY_REG(INTrainingReduceV2)
-
-    /**
     *@brief Performs update instance normalization. \n
 
     *@par Inputs:
@@ -3394,30 +3014,6 @@ Reserved.
     .OUTPUT(batch_mean, TensorType({DT_FLOAT}))
     .OUTPUT(batch_variance, TensorType({DT_FLOAT}))
     .OP_END_FACTORY_REG(INTrainingUpdateV2)
-
-    /**
-    *@brief Performs the backpropagation of InstanceNorm. \n
-
-    *@par Inputs:
-    * Four inputs, including:
-    *@li dy: A 4D tensor of type float16 or float32, for the gradient, format [NCHW, NHWC].
-    *@li x: A 4Dtensor of type float16 or float32, format [NCHW, NHWC].
-    *@li variance: A 4D tensor of type float32, for the variance of "x", format [NCHW, NHWC] and HW=1.
-    *@li mean: A 4D tensor of type float32, for the mean of "x", format [NCHW, NHWC] and HW=1. \n
-
-    *@par Outputs:
-    *@li res_gamma: A 4D tensor of type float32, format [NCHW, NHWC] and HW=1.
-    *@li res_beta: A 4D tensor of type float32, format [NCHW, NHWC] and HW=1. \n
-
-    */
-    REG_OP(INTrainingUpdateGrad)
-    .INPUT(dy, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .INPUT(variance, TensorType({DT_FLOAT}))
-    .INPUT(mean, TensorType({DT_FLOAT}))
-    .OUTPUT(res_gamma, TensorType({DT_FLOAT}))
-    .OUTPUT(res_beta, TensorType({DT_FLOAT}))
-    .OP_END_FACTORY_REG(INTrainingUpdateGrad)
 
     /**
     *@brief Performs the backpropagation of InstanceNorm. \n
@@ -3656,70 +3252,6 @@ Reserved.
     .OP_END_FACTORY_REG(LRNGrad)
 
     /**
-    * @brief InstanceNormGrad operator interface implementation.
-
-    * @par Inputs:
-    * Five inputs, including:
-    * @li dy: Represents the input gradient tensor. Support dtype: float16, float32. Suppor shape 4D or 5D.
-    * Support format: [NCHW, NHWC, NDHWC, NCDHW]. Has the same dtype, format and shape as "x".
-    * @li x: Represents the input tensor. Support dtype: float16, float32. Suppor shape 4D or 5D.
-    * Support format: [NCHW, NHWC, NDHWC, NCDHW].
-    * @li variance: Represents the variance tensor. Support dtype: float16, float32. Suppor shape 4D or 5D.
-    * Support format: [NCHW, NHWC, NDHWC, NCDHW](DHW=1). Has the same dtype and format as "x".
-    * The shapes of "variance" and "mean" are consistent, and the N and C axes are consistent with those of "x", and the
-    other dimensions are 1.
-    * @li mean: Represents the mean tensor. Support dtype: float16, float32. Suppor shape 4D or 5D.
-    * Support format: [NCHW, NHWC, NDHWC, NCDHW](DHW=1). Has the same dtype and format as "x".
-    * The shapes of "variance" and "mean" are consistent, and the N and C axes are consistent with those of "x", and the
-    other dimensions are 1.
-    * @li gamma: Represents the optional weight parameter. Support dtype: float16, float32. Suppor shape 4D or 5D.
-    * Support format: [NCHW, NHWC, NDHWC, NCDHW].  Has the same dtype as "x".
-    * The C axis of "gamma" is consistent with that of "x", and the other dimensions are 1. \n
-
-    * @par Outputs:
-    * Three outputs, including:
-    * @li pd_x: Represents the gradient tensor of the input tensor. Support dtype: float16, float32. Suppor shape 4D or
-    5D.
-    * Support format: [NCHW, NHWC, NDHWC, NCDHW].  Has the same dtype, format and shape as "x".
-    * @li pd_gamma: Represents the gradient tensor of the weight parameter. Support dtype: float16, float32. Suppor
-    shape 4D or 5D.
-    * Support format: [NCHW, NHWC, NDHWC, NCDHW]. Has the same dtype and format as "x". Has the same shape as "gamma".
-    * @li pd_beta: Represents the gradient tensor of the bias parameter. Support dtype: float16, float32. Suppor shape
-    4D or 5D.
-    * Support format: [NCHW, NHWC, NDHWC, NCDHW]. Has the same dtype and format as "x". Has the same shape as "gamma".
-    */
-    REG_OP(InstanceNormGrad)
-    .INPUT(dy, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .INPUT(variance, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .INPUT(mean, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .INPUT(gamma, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .OUTPUT(pd_x, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .OUTPUT(pd_gamma, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .OUTPUT(pd_beta, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .OP_END_FACTORY_REG(InstanceNormGrad)
-
-    /**
-    * @brief Computes Centralization. result = x - mean(x, axes)
-
-    * @par Inputs:
-    *  x: An ND tensor of type float16, float32.
-    * @par Attributes:
-    * axes: The dimensions to reduce. Must be one of the following types: int, list, tuple, NoneType, default: -1.
-    * Must be in the range [-rank(x), rank(x)).
-    * @par Outputs:
-    * y: A Tensor. Has the same type as "x". \n
-
-    * @par Third-party framework compatibility
-    * custom operator \n
-    */
-    REG_OP(Centralization)
-    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .ATTR(axes, ListInt, {-1})
-    .OP_END_FACTORY_REG(Centralization)
-
-    /**
      * @brief Calculate the loss. Creates a criterion that optimizes a two-class classification
      * logistic loss between input_x and input_y (containing 1 or -1).
 
@@ -3746,68 +3278,6 @@ Reserved.
     .ATTR(reduction, String, "mean")
     .OUTPUT(output_z, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OP_END_FACTORY_REG(SoftMarginLoss)
-
-    /**
-     * @brief Calculate the PoissonNllLoss function.  \n
-     *        target follow distribution of Poisson(input)loss(input,target) = input - target * log(input) +
-     log(target!)
-
-     * @par Inputs:
-     * Two inputs, including:
-     * @li input_x: A tensor. Must be one of the following types: float16, float32.
-     * @li target: A tensor. Must be one of the following types: float16, float32. \n
-
-     * @par Attributes:
-     * four Attributes, including:
-     * @li log_input: An optional bool. Defaults to "True"
-     * @li full: An optional bool. Defaults to "False"
-     * @li eps: An optional float. Defaults to "1e-8"
-     * @li reduction: An optional string from "none", "mean",and "sum". Defaults to "mean" \n
-
-     * @par Outputs:
-     * loss: A Tensor has same element type as two inputs. \n
-
-     * @par Third-party framework compatibility
-     * Compatible with the Pytorch operator PoissonNllLoss. \n
-     */
-    REG_OP(PoissonNllLoss)
-    .INPUT(input_x, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .INPUT(target, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(loss, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .ATTR(log_input, Bool, true)
-    .ATTR(full, Bool, false)
-    .ATTR(eps, Float, 1e-8f)
-    .ATTR(reduction, String, "mean")
-    .OP_END_FACTORY_REG(PoissonNllLoss)
-
-    /**
-    * @brief Creates a criterion that optimizes a multi-class multi-classification hinge loss (margin-based loss)
-    *        between input x (a 2D mini-batch Tensor) and output y (which is a 2D Tensor of target class indices) \n
-
-    * @par Inputs:
-    * Two inputs, including:
-    * @li x: A tensor. Must be one of the following types:
-    *     float16, float32, bfloat16.
-    * @li target: A tensor. Must be the following types:
-    *     int32. \n
-
-    * @par Attributes:
-    * reduction: An optional string. Defaults to "mean" \n
-
-    * @par Outputs:
-    * @li y: A Tensor has same element type as input x. \n
-    * @li is_target: A Tensor has same element type as input target. \n
-
-    * @par Third-party framework compatibility
-    * Compatible with the Pytorch operator MultiLabelMarginLoss. \n
-    */
-    REG_OP(MultilabelMarginLoss)
-    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .INPUT(target, TensorType({DT_INT32}))
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .OUTPUT(is_target, TensorType({DT_INT32}))
-    .ATTR(reduction, String, "mean")
-    .OP_END_FACTORY_REG(MultilabelMarginLoss)
 
     /**
      * @brief Performs batch normalization . \n
@@ -3865,44 +3335,6 @@ Reserved.
     .OUTPUT(loss, TensorType({DT_DOUBLE, DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))
     .OUTPUT(log_prop, TensorType({DT_DOUBLE, DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))
     .OP_END_FACTORY_REG(SoftmaxCrossEntropyLoss)
-
-    /**
-    * @brief MMCV Function: softmax_focal_loss_grad.
-
-    * @par Inputs:
-    * Three inputs, including:
-    * @li pred: the predicted tensor. The type support float16 and float32.
-    * @li target: the target label Tensor. The type support Int32.
-    * @li dout: the grad of previous op grad, which has the sampe shape wth pred. The type support float16 and float32.
-    * @li weight: A optional input Tensor, default is None, which helps to calculate the loss by supplying sample
-    weights. The type support float16 and float32.
-    *     shape of pred should be (B, D), B means batch size, D means the number of labels.
-    *     shape of target should be (B, D).
-    *     shape of weight should be (D, ) \n
-
-    * @par Attributes:
-    * @li alpha: A attribute is used to reweight the sample. The type is float . Default is 0.25\n
-    * @li gamma: A attribute is used to calculate the power of the probability.
-    *     The type is float . Default is 2.0\n
-    * @li reduction: a type of the reduce method. default is 'mean', which means computing the average loss.
-                    'sum' means computing the sum of the loss, 'none' means no reducing. Default is 'mean' \n
-
-    * @par Outputs:
-    * grad: A mutable Tensor. Has the same type and shape as "pred". \n
-
-    * @par Third-party framework compatibility
-    * Compatible with the MMCV operator SoftmaxFocalLossGrad.
-    */
-    REG_OP(SoftmaxFocalLossGrad)
-    .INPUT(pred, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .INPUT(target, TensorType({DT_INT32}))
-    .INPUT(dout, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OPTIONAL_INPUT(weight, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(grad, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .ATTR(alpha, Float, 0.25)
-    .ATTR(gamma, Float, 2.0)
-    .ATTR(reduction, String, "mean")
-    .OP_END_FACTORY_REG(SoftmaxFocalLossGrad)
 
     /**
     * @brief Performs Matrix-to-matrix Multiply,

@@ -19,7 +19,21 @@ if(UT_TEST_ALL OR OP_HOST_UT OR OP_GRAPH_UT OR OP_API_UT)
     endforeach()
 
     if(EXISTS ${OPS_NN_DIR}/common/tests/ut/framework/CMakeLists.txt)
+        # 全量模式(ASCEND_OP_NAME 空)接入；--ops 模式仅当命中 common 框架插件算子时接入
+        set(_nn_include_common_fw OFF)
         if(NOT ASCEND_OP_NAME)
+            set(_nn_include_common_fw ON)
+        else()
+            file(GLOB _fw_plugins ${OPS_NN_DIR}/common/src/framework/*_onnx_plugin.cpp)
+            foreach(_p ${_fw_plugins})
+                get_filename_component(_n ${_p} NAME_WE)
+                string(REGEX REPLACE "_onnx_plugin$" "" _op "${_n}")
+                if(_op IN_LIST ASCEND_OP_NAME)
+                    set(_nn_include_common_fw ON)
+                endif()
+            endforeach()
+        endif()
+        if(_nn_include_common_fw)
             add_subdirectory(${OPS_NN_DIR}/common/tests/ut/framework
                             ${CMAKE_CURRENT_BINARY_DIR}/common_op_framework)
         endif()
@@ -73,6 +87,7 @@ if(UT_TEST_ALL OR OP_HOST_UT OR OP_GRAPH_UT OR OP_API_UT)
     )
 
     target_compile_definitions(${OP_HOST_UT_EXE} PRIVATE LOG_CPP)
+    target_include_directories(${OP_HOST_UT_EXE} PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/pkg_inc)
     target_compile_options(${OP_HOST_UT_EXE} PUBLIC -fPIE -fno-access-control)
     target_link_libraries(${OP_HOST_UT_EXE} PRIVATE
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
@@ -108,7 +123,7 @@ if(UT_TEST_ALL OR OP_HOST_UT OR OP_GRAPH_UT OR OP_API_UT)
             add_custom_command(
                 TARGET ${OP_HOST_UT_EXE} POST_BUILD
                 COMMAND BUILD_PATH=${BUILD_PATH}
-                LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libasan.so.4:/usr/lib/x86_64-linux-gnu/libstdc++.so.6 ASAN_OPTIONS=detect_leaks=0 && ./${OP_HOST_UT_EXE}
+                LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libasan.so.4:/usr/lib/x86_64-linux-gnu/libstdc++.so.6 ASAN_OPTIONS=detect_leaks=0 ./${OP_HOST_UT_EXE}
                 COMMENT "Run ops op_host utest with asan"
             )
         else()

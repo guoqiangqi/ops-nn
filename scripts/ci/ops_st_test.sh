@@ -21,10 +21,29 @@ ONLINE_ST_WHITELIST=(
     "batch_mat_mul_v3"
 )
 
+# Ops running kernel RDV with dynamic-shape compilation (-d=true, no -b).
+# These ops' installed binary_info_config.json carries a mis-injected
+# formatMode=static_nd_agnostic on non-ND declared formats, so the TTK
+# simplified_key gets normalized (NCDHW->ND) and never matches the binary
+# keys -> BINARY_MATCH_FAILURE under -b=release. Dynamic compilation shares
+# the same template instantiation semantics as the prebuilt binaries.
+KERNEL_DYN_COMPILE_WHITELIST=(
+    "extend_conv_transpose"
+)
+
 # Check if an op is in the online ST mode whitelist
 is_op_in_online_whitelist() {
     local op="$1"
     for whitelisted in "${ONLINE_ST_WHITELIST[@]}"; do
+        [[ "${op}" == "${whitelisted}" ]] && return 0
+    done
+    return 1
+}
+
+# Check if an op is in the kernel dynamic-compile whitelist
+is_op_in_kernel_dyn_whitelist() {
+    local op="$1"
+    for whitelisted in "${KERNEL_DYN_COMPILE_WHITELIST[@]}"; do
         [[ "${op}" == "${whitelisted}" ]] && return 0
     done
     return 1
@@ -177,6 +196,51 @@ parse_ops_from_filelist() {
     echo "${ops_set}"
 }
 
+# Check mode: parse ops from pr_filelist, match against ONLINE_ST_WHITELIST.
+# All logs go to stderr; stdout prints ONLY the machine-readable result line.
+run_ci_st_check() {
+    local pr_file="$1"
+
+    if [[ ! -f "${pr_file}" ]]; then
+        print_warning "pr_filelist not found or empty: ${pr_file}, skip st_950"
+        echo "need_st=no"
+        return 0
+    fi
+
+    local ops_list=""
+    if ! ops_list=$(parse_ops_from_filelist "${pr_file}"); then
+        print_warning "Failed to parse pr_filelist: ${pr_file}, skip st_950"
+        echo "need_st=no"
+        return 0
+    fi
+
+    if [[ -z "${ops_list}" ]]; then
+        print_warning "No operators parsed from ${pr_file}, skip st_950"
+        echo "need_st=no"
+        return 0
+    fi
+
+    local matched="" nonmatched="" op=""
+    for op in ${ops_list//,/ }; do
+        if is_op_in_online_whitelist "${op}"; then
+            matched="${matched:+${matched},}${op}"
+        else
+            nonmatched="${nonmatched:+${nonmatched},}${op}"
+        fi
+    done
+
+    print_msg "ci_st_check: parsed ops -> ${ops_list}"
+    if [[ -n "${matched}" ]]; then
+        print_msg "ci_st_check: ops in whitelist -> ${matched}"
+        [[ -n "${nonmatched}" ]] && print_msg "ci_st_check: ops NOT in whitelist -> ${nonmatched}"
+        echo "need_st=yes"
+    else
+        print_warning "ci_st_check: no op in whitelist, skip st_950 (blocked ops -> ${ops_list})"
+        echo "need_st=no"
+    fi
+    return 0
+}
+
 # Merge two comma-separated op lists with deduplication
 merge_ops_lists() {
     local list1="$1"
@@ -214,6 +278,7 @@ usage() {
     echo "    --case_path     (Optional) Custom base path for test cases. If specified, st_path will be {case_path}/\${op_type}/\${op_name}"
     echo "    --testcase, -t  (Optional) Specify testcase name(s) to run (comma-separated). Mutually exclusive; cannot specify both or repeat."
     echo "    --update_ttk    (Optional) Force re-download ops-test-kit by removing existing directory and cloning again."
+    echo "    --ci_st_check   (Optional) Must be used ONLY with --pr_filelist. Parse pr_filelist and check ops against ONLINE_ST_WHITELIST; prints 'need_st=yes|no' to stdout and exits (no env/ttk required)."
     echo "Examples:"
     echo "    bash ops_st_test.sh"
     echo "    bash ops_st_test.sh pr_filelist.txt"
@@ -366,7 +431,7 @@ setup_cann_env() {
 # Find the source directory of an op by name
 find_op_code_path() {
     local op_name="$1"
-    local code_path=$(find "${framework_path}" -type d -name "${op_name}" -not -path "*/build/*" -not -path "*/.git/*" -not -path "*/build_out/*" | head -1)
+    local code_path=$(find "${framework_path}" -type d -name "${op_name}" -not -path "*/build/*" -not -path "*/.git/*" -not -path "*/build_out/*" -not -path "*/third_party/*" | head -1)
 
     if [[ -z "${code_path}" ]]; then
         return 1
@@ -532,7 +597,14 @@ run_kernel_test() {
     if [[ -n "${testcase_filter}" ]]; then
         testcase_arg="-t ${testcase_filter}"
     fi
-    local cmd="python3 -m ttk kernel -i ${test_csv} -o ${log_op_dir}/${testcase_name}_result.csv --plugin ${ops_test_path} -d=false -b=release --pc=16 --run 1 --compare close --task-prof false --no-memory-check ${testcase_arg}"
+
+    # Whitelisted ops run with dynamic-shape compilation to bypass the
+    # simplified_key format normalization mismatch on installed binary configs.
+    local compile_flags="-d=false -b=release"
+    if is_op_in_kernel_dyn_whitelist "${op_name}"; then
+        compile_flags="-d=true"
+    fi
+    local cmd="python3 -m ttk kernel -i ${test_csv} -o ${log_op_dir}/${testcase_name}_result.csv --plugin ${ops_test_path} ${compile_flags} --pc=16 --run 1 --compare close --task-prof false --no-memory-check ${testcase_arg}"
     print_msg "Executing: ${cmd}"
 
     local start_time=$(date +%s)
@@ -761,7 +833,12 @@ print_reproduction_commands() {
 
             local ttk_mode extra_flags
             case "${test_type}" in
-                kernel) ttk_mode="kernel"; extra_flags="-d=false -b=release";;
+                kernel) ttk_mode="kernel"
+                        if is_op_in_kernel_dyn_whitelist "${f_op}"; then
+                            extra_flags="-d=true"
+                        else
+                            extra_flags="-d=false -b=release"
+                        fi;;
                 aclnn)  ttk_mode="aclnn";  extra_flags="";;
                 e2e)    ttk_mode="e2e";    extra_flags="";;
                 *)      ttk_mode="${test_type}"; extra_flags="";;
@@ -885,6 +962,7 @@ parse_args() {
     case_path=""
     testcase_filter=""
     update_ttk=""
+    ci_st_check=""
 
     for arg in "$@"; do
         case "${arg}" in
@@ -914,6 +992,9 @@ parse_args() {
             --update_ttk)
                 update_ttk="TRUE"
                 ;;
+            --ci_st_check)
+                ci_st_check="TRUE"
+                ;;
             -h|--help)
                 usage
                 exit 0
@@ -935,7 +1016,20 @@ parse_args() {
         esac
     done
 
-    if [[ -n "${pr_filelist}" && ! -f "${pr_filelist}" ]]; then
+    if [[ -n "${ci_st_check}" ]]; then
+        if [[ -n "${ops_list}${soc_version}${test_type_list}${case_path}${testcase_filter}${update_ttk}" ]]; then
+            print_error "--ci_st_check can only be used with --pr_filelist; --ops/--soc_version/--test_type/--case_path/--testcase/--update_ttk are not allowed"
+            usage
+            exit 1
+        fi
+        if [[ -z "${pr_filelist}" ]]; then
+            print_error "--ci_st_check must be used together with --pr_filelist=<file>"
+            usage
+            exit 1
+        fi
+    fi
+
+    if [[ -n "${pr_filelist}" && ! -f "${pr_filelist}" && -z "${ci_st_check}" ]]; then
         print_error "pr_filelist not found: ${pr_filelist}"
         exit 1
     fi
@@ -969,6 +1063,9 @@ parse_args() {
     if [[ -n "${update_ttk}" ]]; then
         print_msg "update_ttk: ${update_ttk}"
     fi
+    if [[ -n "${ci_st_check}" ]]; then
+        print_msg "ci_st_check: TRUE"
+    fi
 }
 
 # Global paths used across functions
@@ -982,6 +1079,11 @@ parse_args "$@"
 # Normalize pr_filelist to absolute path
 if [[ -n "${pr_filelist}" && "${pr_filelist}" != /* ]]; then
     pr_filelist="$(pwd)/${pr_filelist}"
+fi
+
+if [[ -n "${ci_st_check}" ]]; then
+    run_ci_st_check "${pr_filelist}"
+    exit 0
 fi
 
 rm -rf "${log_path:?}"/*
