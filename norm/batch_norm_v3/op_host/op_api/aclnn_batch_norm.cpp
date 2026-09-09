@@ -284,8 +284,9 @@ static bool HandleBatchNormEmptyTensor(const aclTensor* input, aclTensor* saveMe
             auto ret = op::ProcessEmptyTensorWithValue(saveInvstd, std::numeric_limits<float>::quiet_NaN(), executor);
             CHECK_RET(ret == ACLNN_SUCCESS, ret);
         }
+        return true;
     }
-    return true;
+    return false;
 }
 
 aclnnStatus aclnnBatchNormGetWorkspaceSize(const aclTensor* input, const aclTensor* weight, const aclTensor* bias,
