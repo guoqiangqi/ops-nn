@@ -24,7 +24,7 @@ optiling::QuantBatchMatmulInfo MakeNdMixInfo()
     info.biasDtype = ge::DT_INT32;
     return info;
 }
-}
+} // namespace
 
 TEST(QbmmMixNdCapability, Int8OutputsBiasAndTranspose)
 {

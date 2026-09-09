@@ -8,7 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 # ND Mix requires the companion ops-tensor change; merge it before this dependency bump.
-set(OPTENSOR_TAG_ID 8d883d2fd9d481c853d82f14132e763926336fc4)
+set(OPTENSOR_TAG_ID 448743a2081aea06f73312627fdadac08568b3e8)
 
 if(EXISTS "${PROJECT_SOURCE_DIR}/../ops-tensor")
   get_filename_component(OPTENSOR_SOURCE_PATH
