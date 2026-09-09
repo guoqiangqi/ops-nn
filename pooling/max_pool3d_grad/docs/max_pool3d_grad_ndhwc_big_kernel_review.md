@@ -442,3 +442,57 @@ for (int32_t cBase = 0; cBase < cCnt; cBase += cCap) {   // cCap = 64/concW
 3. 非重叠 concW>1 backward（P0-5 关闭）：分块后 cCap=64/concW 已兜底对齐前提，激活时按 §11 表抄 u16 gather 三件套
 4. helpBuf_（5120B）：探针全清后仅余分配（兼作读越界缓冲垫），phase-2 性能优化时一并处置
 5. 性能优化整体移交同事（本版 correctness-first）
+
+## 14. 阶段 A 性能优化实施记录（2026-09-08/09，分支 opt）
+
+### 14.1 已交付优化（全部真机验证）
+
+| # | 优化 | 提交 | 收益 |
+|---|---|---|---|
+| A1/A2 | 整图驻留：tiling 覆写 inputBufferSize 为整图字节（双缓冲+merge 装得下才启用），kernel 等值判定驻留，ForwardWholeTile 每 n 一次整图 DMA | 6729e6cbf/60e240fe4 | MTE 流量 ↓ (k/s)³（最高 27×）；逐窗 DataCopyPad+PipeBarrier 标量开销全消 |
+| A4 | 扫描比较链数据留 T 域 + 谓词 MaskUnPack 升 b32 密度 | d9f71374d | 每元素省 UnPack+Cast 两条（-22%），fp16 c0 单轮 |
+| 收尾 | 单窗路径 Reg::Max（v3 同款）+ H 行基点外提（免逐元素 Duplicate 全平索引）；删全部 [DBG] printf/P0 叙事注释；tiling 去 BISECT kill switch | dc7c7ba67 | -1 条/元素 + 交付卫生 |
+
+### 14.2 路径矩阵（交付形态）
+
+| 路径 | 触发 | 覆盖 case |
+|---|---|---|
+| 驻留单窗 | N==1 且单 n/核 且整图装得下 | _0~_6/_15/_26/_29~_38/_42~_62 大部分 |
+| 逐窗回退 | N>1（P0-26 门控）或整图超 UB | _1/_7/_24/_25/_39/_51、_10(16³) |
+| SIMT | C>vR/2、kv<128 或 ≥4096、非 overlap | 18 条 gate 边界 case |
+
+### 14.3 P0-26~34 排错指纹归档（全实证）
+
+| 项 | 指纹 | 根因/处置 |
+|---|---|---|
+| P0-25 单缓冲赛跑 | N>1 首 n 对后续错、tile 前部 100 换位 | 驻留路径必须双缓冲（PipeBarrier 不兜 VEC 读完成） |
+| P0-26 N>1 驻留 | 双缓冲仍挂（_1/_24/_25） | **根因未闭环**，安全门：N==1 才驻留 |
+| P0-27 A4 回归 | C>64 全挂（_11/27/28/41） | b16 域 c0 步长须 min(vlT,64)——int32 索引路径 lane 上限 64 |
+| P0-28 bisheng 崩溃 | exit 139 可复现，与指令无关 | RegTensor& 跨函数传参触发前端 SEGV——改为函数内生成消费 |
+| P0-29 A3 wFactor | _32 count=128 丢 lane | wFactor 按索引域 64 算（v3 同款 repeatElm） |
+| P0-31/32 | _4/_33(32)/_32(6400) 组内窗塌缩 | count<64 部分激活谓词 + 4 窗打包 lane 语义均未证——门控收紧 |
+| P0-33 bf16 | _49(800) 同塌缩 | bf16 过 u16 gather 三件套失败 |
+| P0-34 | _55(3200)/_58(8) fp16 C32 wF2 满组塌缩；尾组窗正确 | **A3 从未真机通过**（此前证据 _9=SIMT/_4=单窗系误读）——整体关闭，死代码保留 |
+
+### 14.4 坑账增补（#9~#11）
+
+| # | 原语行为 | 证据 |
+|---|---|---|
+| 9 | b16 数据域扫描的通道分块上限由 int32 索引 lane 数（64）决定，非 vlT(128) | P0-27（C=128 fp16 丢通道 64..127） |
+| 10 | RegTensor& 不得跨函数传参（bisheng 前端 SEGV，exit 139 可复现） | P0-28 四刀二分 |
+| 11 | u16 gather 三件套（Cast+Pack+Gather）多窗打包 lane 语义：fp16-2窗外全形态塌缩（4窗/bf16/2窗fp16均实证失败） | P0-31/32/33/34 |
+
+### 14.5 遗留（phase-2）
+
+1. **A3 多窗打包根因闭环**：探针方案——dump patLocal/idxReg 定位塌缩在模式生成段还是存储段；若 Gather<b16> 语义问题，改法现成（gather 后 UnPack+Cast，backward 同款）。收益：C≤32 多窗扫描 ÷2~4
+2. **P0-26（N>1 驻留）根因**：三个假设待验，需 N=2 最小复现 + probe
+3. 13.5 原有 5 项不变
+4. **perf 采数**：SIMT vs 驻留单窗 ms 对比（交付口径：不低于库内 3D 标杆 pool_3d_big_kernel_ndhwc + 整图 DMA 增量）
+
+### 14.6 交付状态
+
+- 61/61 case 全绿（含 7 条分支覆盖补齐 + 8 条边界覆盖补齐）
+- UT 29/29；binary build SUCCESS；探针/printf/P0 叙事注释全部清零
+- case 集：`max_pool3d_grad_st_cases_final.csv`（61 条，git 跟踪）
+- 基线分支：`feat/max-pool3d-grad-ndhwc-big-kernel-baseline`（全 pass 纯正确性版）
+- 优化分支：`feat/max-pool3d-grad-ndhwc-big-kernel-opt`（本版）
