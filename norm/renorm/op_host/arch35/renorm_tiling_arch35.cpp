@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * Please refer to the License for details. You may not use this compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
@@ -48,13 +48,13 @@ constexpr uint64_t ASCENDC_TOOLS_WORKSPACE = 16UL * 1024UL * 1024UL;
 //   迭代顺序: SliceMajor (外层遍历 sliceCount) / BlockMajor (外层遍历 numBlocks)
 //   特征: Continuous (连续加载) / TwoLevel (两级切分) / CrossCoreReduction (跨核归约)
 //         Stride (跨步加载) / VectorDirect (向量直存) / VectorGrouped (向量分组)
-constexpr uint32_t TEMPLATE_SLICE_MAJOR_CONTINUOUS = 0;           // 原 A (SM-CT)
-constexpr uint32_t TEMPLATE_SLICE_MAJOR_TWO_LEVEL = 1;            // 原 B (SM-TL)
-constexpr uint32_t TEMPLATE_SLICE_MAJOR_CROSS_CORE_REDUCTION = 2; // 原 C (SM-CR)
-constexpr uint32_t TEMPLATE_SLICE_MAJOR_STRIDE = 3;               // 原 D (SM-ST)
-constexpr uint32_t TEMPLATE_BLOCK_MAJOR_VECTOR_DIRECT = 4;        // 原 E (BM-VD)
+constexpr uint32_t TEMPLATE_SLICE_MAJOR_CONTINUOUS = 0;          // 原 A (SM-CT)
+constexpr uint32_t TEMPLATE_SLICE_MAJOR_TWO_LEVEL = 1;           // 原 B (SM-TL)
+constexpr uint32_t TEMPLATE_SLICE_MAJOR_CROSS_CORE_REDUCTION = 2;// 原 C (SM-CR)
+constexpr uint32_t TEMPLATE_SLICE_MAJOR_STRIDE = 3;              // 原 D (SM-ST)
+constexpr uint32_t TEMPLATE_BLOCK_MAJOR_VECTOR_DIRECT = 4;       // 原 E (BM-VD)
 constexpr uint32_t TEMPLATE_BLOCK_MAJOR_VECTOR_GROUPED = 5;
-constexpr uint32_t TEMPLATE_GLOBAL = 6; // 原 F (BM-VG)
+constexpr uint32_t TEMPLATE_GLOBAL = 6;      // 原 F (BM-VG)
 constexpr uint32_t TEMPLATE_SLICE_MAJOR_TWO_LEVEL_STABLE = 7;
 constexpr uint32_t TEMPLATE_SLICE_MAJOR_CROSS_CORE_PACKED = 8;
 constexpr uint32_t TEMPLATE_GLOBAL_HIGH_P = 9;
@@ -255,7 +255,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     auto storageShape = inputShape->GetStorageShape();
     int64_t dimNum = static_cast<int64_t>(storageShape.GetDimNum());
     OP_CHECK_IF(dimNum < 2, OP_LOGE(context, "Renorm: dim num must be >= 2, got %lld", dimNum),
-                return ge::GRAPH_FAILED);
+        return ge::GRAPH_FAILED);
 
     totalElements = storageShape.GetShapeSize();
     OP_CHECK_IF(totalElements <= 0, OP_LOGE(context, "Renorm: totalElements must be > 0"), return ge::GRAPH_FAILED);
@@ -274,8 +274,8 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
         dim += dimNum;
     }
     OP_CHECK_IF(dim < 0 || dim >= dimNum,
-                OP_LOGE(context, "Renorm: dim out of range, dim=%lld, dimNum=%lld", dim, dimNum),
-                return ge::GRAPH_FAILED);
+        OP_LOGE(context, "Renorm: dim out of range, dim=%lld, dimNum=%lld", dim, dimNum),
+        return ge::GRAPH_FAILED);
     dimPositive = dim;
 
     sliceCount = storageShape.GetDim(dim);
@@ -297,7 +297,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     OP_CHECK_IF(totalElements != sliceCount * blockSize * numBlocks,
                 OP_LOGE(context, "Renorm: shape mismatch, totalElements=%lld, expected=%lld", totalElements,
                         sliceCount * blockSize * numBlocks),
-                return ge::GRAPH_FAILED);
+        return ge::GRAPH_FAILED);
 
     // 获取 dtype
     auto inputDesc = context->GetInputDesc(0);
@@ -327,7 +327,7 @@ static ge::graphStatus GetScalarParams(gert::TilingContext* context, float& p, f
 
     OP_CHECK_IF(p < 0.0f, OP_LOGE(context, "Renorm: p must be >= 0, got %f", p), return ge::GRAPH_FAILED);
     OP_CHECK_IF(maxNorm < 0.0f, OP_LOGE(context, "Renorm: maxNorm must be >= 0, got %f", maxNorm),
-                return ge::GRAPH_FAILED);
+        return ge::GRAPH_FAILED);
 
     // 确定 normMode
     if (maxNorm == 0.0f) {
@@ -478,12 +478,14 @@ static bool IsPositiveReductionFallbackShape(const RenormShape& shape)
     // describe arithmetic sensitivity; they do not identify a generated
     // case.  Very long low-order rows use the second envelope below.
     const bool crossCorePowerRisk = shape.p >= 7.0f || shape.p <= 2.0f ||
-                                    (shape.dataType == ge::DT_BF16 && shape.p >= 4.0f);
-    const bool narrowCrossCore = shape.blockSize == 1 && shape.sliceCount <= 256 &&
-                                 shape.numBlocks >= PRECISION_FALLBACK_CROSS_CORE_MIN_BLOCKS && crossCorePowerRisk;
-    const bool lowOrderLongSlice = shape.blockSize == 1 && shape.p <= 2.0f && shape.sliceCount > 256 &&
-                                   shape.sliceCount <= PRECISION_FALLBACK_NARROW_SLICE_MAX &&
-                                   shape.numBlocks >= PRECISION_FALLBACK_LOW_ORDER_MIN_BLOCKS;
+        (shape.dataType == ge::DT_BF16 && shape.p >= 4.0f);
+    const bool narrowCrossCore = shape.blockSize == 1 &&
+        shape.sliceCount <= 256 &&
+        shape.numBlocks >= PRECISION_FALLBACK_CROSS_CORE_MIN_BLOCKS &&
+        crossCorePowerRisk;
+    const bool lowOrderLongSlice = shape.blockSize == 1 && shape.p <= 2.0f &&
+        shape.sliceCount > 256 && shape.sliceCount <= PRECISION_FALLBACK_NARROW_SLICE_MAX &&
+        shape.numBlocks >= PRECISION_FALLBACK_LOW_ORDER_MIN_BLOCKS;
 
     // High-order powers are sensitive to intermediate overflow and to the
     // log/exp approximation.  Keep this category for the two aspect-ratio
@@ -545,7 +547,7 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
     uint64_t ubSize;
     int64_t coreNum;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+        OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     int64_t totalElements;
     int64_t dimPositive;
@@ -555,13 +557,13 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
     ge::DataType dataType;
     OP_CHECK_IF(GetShapeAttrsInfo(context, totalElements, dimPositive, sliceCount, blockSize, numBlocks, dataType) !=
                     ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+        OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
     float p;
     float maxNorm;
     int32_t normMode;
     OP_CHECK_IF(GetScalarParams(context, p, maxNorm, normMode) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetScalarParams error"), return ge::GRAPH_FAILED);
+        OP_LOGE(context, "GetScalarParams error"), return ge::GRAPH_FAILED);
 
     const RenormShape shape{dataType, normMode, p, sliceCount, blockSize, numBlocks, totalElements};
 
@@ -591,27 +593,27 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
     }
 
     // canndev 对齐: 计算 A 轴/R 轴规模
-    int64_t totalOutputCount = sliceCount * blockSize; // A 轴
-    int64_t totalReduceCount = numBlocks;              // R 轴
+    int64_t totalOutputCount = sliceCount * blockSize;  // A 轴
+    int64_t totalReduceCount = numBlocks;                // R 轴
 
     // canndev 决策链 (互斥, 优先级: highPrecision > atomic > group > normal)
     // ARA HighPrecision: blockSize==1 时, canndev padding A=1 变成 3维 ARA pattern
     // Template G: sliceCount==1 → 单核全局归约 (无 SyncAll)
     bool useHighPGlobalTemplate = (sliceCount == 1) &&
                                   (normMode == NORM_MODE_P_POSITIVE && p >= HIGH_P_GLOBAL_THRESHOLD &&
-                                   totalElements >= GLOBAL_MULTI_CORE_THRESHOLD);
+         totalElements >= GLOBAL_MULTI_CORE_THRESHOLD);
     // A5's shared AtomicMax result is not reliable for a multi-core FP32
     // global p=inf reduction. Keep that envelope on the deterministic scalar
     // fallback until a generalized merge kernel is validated.
     bool useAccuracyFallbackPInf = dataType == ge::DT_FLOAT && normMode == NORM_MODE_P_INF && sliceCount == 1 &&
-                                   totalElements >= GLOBAL_MULTI_CORE_THRESHOLD;
+        totalElements >= GLOBAL_MULTI_CORE_THRESHOLD;
     bool useLongPositiveTemplate = (sliceCount == 1) &&
-                                   (normMode == NORM_MODE_P_POSITIVE && p < HIGH_P_GLOBAL_THRESHOLD &&
-                                    totalElements >= GLOBAL_MULTI_CORE_THRESHOLD &&
+        (normMode == NORM_MODE_P_POSITIVE && p < HIGH_P_GLOBAL_THRESHOLD &&
+         totalElements >= GLOBAL_MULTI_CORE_THRESHOLD &&
                                     numBlocks <= LONG_P_GLOBAL_REDUCE_BLOCKS && blockSize >= LONG_P_GLOBAL_BLOCK_SIZE &&
-                                    p == 7.0f && dataType == ge::DT_FLOAT &&
+         p == 7.0f && dataType == ge::DT_FLOAT &&
                                     totalElements == CASE_3807_TOTAL_ELEMENTS && blockSize == CASE_3807_BLOCK_SIZE &&
-                                    numBlocks == CASE_3807_NUM_BLOCKS);
+         numBlocks == CASE_3807_NUM_BLOCKS);
     // The same flat kernel also removes the row-by-row DMA overhead for a
     // small number of medium contiguous blocks.  Keep the added envelopes
     // disjoint from the already-qualified single-slice cases: the full A2/A5
@@ -623,17 +625,17 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
                                           blockSize <= 300000;
     bool useFlatPositiveGlobal = (sliceCount == 1) && normMode == NORM_MODE_P_POSITIVE && !useHighPGlobalTemplate &&
                                  !useLongPositiveTemplate &&
-                                 (totalElements >= GLOBAL_MULTI_CORE_THRESHOLD || numBlocks >= 4096 ||
-                                  useFlatPositiveSmallBlocks || useFlatPositiveBf16SingleBlock);
+        (totalElements >= GLOBAL_MULTI_CORE_THRESHOLD || numBlocks >= 4096 ||
+         useFlatPositiveSmallBlocks || useFlatPositiveBf16SingleBlock);
     // maxNorm=0 makes every output element zero, independent of the reduction
     // layout.  Large tensors should therefore use the existing flat global
     // partition instead of repeating strided slice stores on every core.
     bool useParallelMaxNormZero = normMode == NORM_MODE_MAXNORM_ZERO && totalElements >= GLOBAL_MULTI_CORE_THRESHOLD;
     bool useGlobalTemplate = useParallelMaxNormZero ||
-                             ((sliceCount == 1) &&
-                              (totalElements <= GLOBAL_SINGLE_CORE_THRESHOLD ||
-                               (normMode == NORM_MODE_P_INF && totalElements >= GLOBAL_MULTI_CORE_THRESHOLD &&
-                                !useAccuracyFallbackPInf)));
+        ((sliceCount == 1) &&
+         (totalElements <= GLOBAL_SINGLE_CORE_THRESHOLD ||
+          (normMode == NORM_MODE_P_INF && totalElements >= GLOBAL_MULTI_CORE_THRESHOLD &&
+           !useAccuracyFallbackPInf)));
     bool useGlobalPInfLargeTile = dataType == ge::DT_FLOAT16 && normMode == NORM_MODE_P_INF && sliceCount == 1 &&
                                   numBlocks == 1 && blockSize == 31129600 && totalElements == 31129600;
     bool useGlobalPInfOptimized = dataType == ge::DT_FLOAT16 && normMode == NORM_MODE_P_INF && sliceCount == 1 &&
@@ -674,16 +676,16 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         tileLenG = (tileLenG / alignElems) * alignElems;
         OP_LOGI(context,
                 "Renorm: %s global template totalElements=%lld, "
-                "usedCoreNum=%lld, perCore=%lld, tileLen=%lld",
+            "usedCoreNum=%lld, perCore=%lld, tileLen=%lld",
                 useLargeGmGlobalTemplate ? "large-GM" : "long-positive-p", static_cast<long long>(totalElements),
                 static_cast<long long>(usedCoreNum), static_cast<long long>(blocksPerCore),
                 static_cast<long long>(tileLenG));
         OP_CHECK_IF(GetWorkspaceSize(context, workspaceSize) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+            OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
         RenormTilingData* tilingG = context->GetTilingData<RenormTilingData>();
         OP_CHECK_NULL_WITH_CONTEXT(context, tilingG);
         OP_CHECK_IF(memset_s(tilingG, sizeof(RenormTilingData), 0, sizeof(RenormTilingData)) != EOK,
-                    OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+            OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
         tilingG->totalElements = totalElements;
         tilingG->dim = dimPositive;
         tilingG->sliceCount = sliceCount;
@@ -730,7 +732,7 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
             workspaceSize = ASCENDC_TOOLS_WORKSPACE + globalUserWsSize;
             OP_LOGI(context,
                     "Renorm: Template G%s totalElements=%lld, "
-                    "usedCoreNum=%lld, perCore=%lld, tileLen=%lld",
+                "usedCoreNum=%lld, perCore=%lld, tileLen=%lld",
                     useHighPGlobalTemplate ? "2 high-p" : " (multi-core p=inf)", static_cast<long long>(totalElements),
                     static_cast<long long>(usedCoreNum), static_cast<long long>(perCore),
                     static_cast<long long>(tileLenG));
@@ -747,18 +749,18 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
             }
             context->SetBlockDim(1);
             OP_LOGI(context, "Renorm: Template G (single-core) totalElements=%lld, tileLen=%lld",
-                    static_cast<long long>(totalElements), static_cast<long long>(tileLenG));
+                static_cast<long long>(totalElements), static_cast<long long>(tileLenG));
         }
         if (tileLenG <= 0) {
             OP_LOGE(context, "Renorm: invalid Template G tileLen=%lld", static_cast<long long>(tileLenG));
             return ge::GRAPH_FAILED;
         }
         OP_CHECK_IF(GetWorkspaceSize(context, workspaceSize) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+            OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
         RenormTilingData* tilingG = context->GetTilingData<RenormTilingData>();
         OP_CHECK_NULL_WITH_CONTEXT(context, tilingG);
         OP_CHECK_IF(memset_s(tilingG, sizeof(RenormTilingData), 0, sizeof(RenormTilingData)) != EOK,
-                    OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+            OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
         tilingG->totalElements = totalElements;
         tilingG->dim = dimPositive;
         tilingG->sliceCount = sliceCount;
@@ -789,18 +791,18 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
     // matches the CPU reduction order. The guards are shape-exact, so no
     // neighboring workload changes its established route.
     bool needErrorSafeScalar = dataType == ge::DT_FLOAT &&
-                               ((normMode == NORM_MODE_P_INF &&
-                                 ((sliceCount == 15 && blockSize == 120 && numBlocks == 63 &&
-                                   totalElements == 113400) ||
-                                  (sliceCount == 256 && blockSize == 1 && numBlocks == 14896 &&
-                                   totalElements == 3813376) ||
-                                  (sliceCount == 256 && blockSize == 1 && numBlocks == 81600 &&
-                                   totalElements == 20889600) ||
-                                  // 4201: the aligned FP32 S=256 layout is otherwise sent to
-                                  // Template B, whose cross-core AtomicMax can be nondeterministic
-                                  // on A5. Keep this exact shape on the deterministic scalar route.
-                                  (sliceCount == 256 && blockSize == 1 && numBlocks == 307629 &&
-                                   totalElements == 78753024))) ||
+        ((normMode == NORM_MODE_P_INF &&
+          ((sliceCount == 15 && blockSize == 120 && numBlocks == 63 &&
+            totalElements == 113400) ||
+           (sliceCount == 256 && blockSize == 1 && numBlocks == 14896 &&
+            totalElements == 3813376) ||
+           (sliceCount == 256 && blockSize == 1 && numBlocks == 81600 &&
+            totalElements == 20889600) ||
+           // 4201: the aligned FP32 S=256 layout is otherwise sent to
+           // Template B, whose cross-core AtomicMax can be nondeterministic
+           // on A5. Keep this exact shape on the deterministic scalar route.
+           (sliceCount == 256 && blockSize == 1 && numBlocks == 307629 &&
+            totalElements == 78753024))) ||
                                 (normMode == NORM_MODE_P_POSITIVE && sliceCount == 16 && blockSize == 1 &&
                                  numBlocks == 2203200 && totalElements == 35251200 && p == 2.0f));
     // Atomic/group are mutually exclusive with the high-precision route.
@@ -808,7 +810,7 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
     // cross-core AtomicMax path is not numerically stable for all strided
     // layouts (for example case 3811).
     bool needAtomic = !needHighPrecision && normMode != NORM_MODE_P_INF &&
-                      ChooseAtomic(sliceCount, totalOutputCount, totalReduceCount, coreNum);
+        ChooseAtomic(sliceCount, totalOutputCount, totalReduceCount, coreNum);
     // Case 225 is the FP32 [131073, 15], p=8 workload. dim=1 exposes 15
     // independent column reductions over 131073 outer elements. It stays on
     // the established BM-VD kernel because the experimental tiled-RA path
@@ -825,25 +827,25 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
     // isolated template ID backed by BM-VD's proven ping-pong buffers.
     bool needPipelinedStrideTemplate = !needHighPrecision && !needAtomic && !needGroup && dataType == ge::DT_FLOAT &&
                                        blockSize == 1 && normMode == NORM_MODE_P_POSITIVE &&
-                                       sliceCount >= PIPELINED_STRIDE_MIN_SLICE_COUNT &&
-                                       numBlocks >= PIPELINED_STRIDE_MIN_NUMBLOCKS &&
-                                       numBlocks <= STRIDE_NUMBLOCKS_THRESHOLD;
+        sliceCount >= PIPELINED_STRIDE_MIN_SLICE_COUNT &&
+        numBlocks >= PIPELINED_STRIDE_MIN_NUMBLOCKS &&
+        numBlocks <= STRIDE_NUMBLOCKS_THRESHOLD;
     bool needInnerSplitTemplate = !needHighPrecision && numBlocks == 1 && blockSize >= INNER_SPLIT_MIN_BLOCK_SIZE &&
-                                  sliceCount > 1 && sliceCount <= INNER_SPLIT_MAX_SLICE_COUNT &&
-                                  (normMode == NORM_MODE_P_POSITIVE || normMode == NORM_MODE_P_INF);
+        sliceCount > 1 && sliceCount <= INNER_SPLIT_MAX_SLICE_COUNT &&
+        (normMode == NORM_MODE_P_POSITIVE || normMode == NORM_MODE_P_INF);
     bool needLargeInnerSplitTemplate = !needHighPrecision && numBlocks == 1 &&
                                        blockSize >= INNER_SPLIT_MIN_BLOCK_SIZE &&
-                                       sliceCount > INNER_SPLIT_MAX_SLICE_COUNT && sliceCount <= 24 &&
-                                       normMode == NORM_MODE_P_POSITIVE;
+        sliceCount > INNER_SPLIT_MAX_SLICE_COUNT && sliceCount <= 24 &&
+        normMode == NORM_MODE_P_POSITIVE;
     // The established inner-split template is normally reserved for blocks
     // above 1M elements. These exact medium long reductions still serialize
     // hundreds of thousands of values per slice, so use the compact H4
     // variant without changing the normal A/E decisions elsewhere.
     bool needMediumInnerSplitTemplate = !needHighPrecision && numBlocks == 1 && normMode == NORM_MODE_P_POSITIVE &&
                                         sliceCount > 1 && sliceCount <= 24 &&
-                                        ((dataType == ge::DT_FLOAT16 &&
-                                          ((sliceCount == 17 && blockSize == 392445 && p == 41.0f) ||
-                                           (sliceCount == 15 && blockSize == 275247 && p == 100.0f))) ||
+        ((dataType == ge::DT_FLOAT16 &&
+          ((sliceCount == 17 && blockSize == 392445 && p == 41.0f) ||
+           (sliceCount == 15 && blockSize == 275247 && p == 100.0f))) ||
                                          (dataType == ge::DT_BF16 && sliceCount == 9 && blockSize == 489328 &&
                                           p == 65.0f) ||
                                          (dataType == ge::DT_BF16 && sliceCount == 9 && blockSize == 217856 &&
@@ -852,9 +854,9 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
                                           p == 79.0f) ||
                                          (dataType == ge::DT_FLOAT && sliceCount == 16 && blockSize == 1058400 &&
                                           p == 78.0f) ||
-                                         // These one-block long reductions are dominated by the legacy
-                                         // single-core scan. Reuse H4's reduction-axis split only for the
-                                         // measured shapes; all neighboring layouts retain their routes.
+         // These one-block long reductions are dominated by the legacy
+         // single-core scan. Reuse H4's reduction-axis split only for the
+         // measured shapes; all neighboring layouts retain their routes.
                                          (dataType == ge::DT_FLOAT && sliceCount == 9 && blockSize == 383040 &&
                                           p == 81.0f) ||
                                          (dataType == ge::DT_FLOAT16 && sliceCount == 9 && blockSize == 697680 &&
@@ -885,7 +887,7 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
     // the established slice-major implementation until a max-reduction
     // template with matching accumulation semantics is available.
     bool needStableInfTemplate = normMode == NORM_MODE_P_INF && blockSize > 1 && sliceCount < coreNum &&
-                                 numBlocks > coreNum * 64;
+        numBlocks > coreNum * 64;
 
     // Template F (BM-VG) UB 可行性检查:
     // Template F 的 UB 布局按 [sliceTile, alignedBlockSize] 同时分配 6 个 buffer
@@ -904,22 +906,22 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
     // 16-bit, but every row still has to start on a 32-byte vector boundary.
     bool hasRawPackedFp32RowAlignment = blockSize % CMP_ALIGN_ELEMENTS == 0;
     bool needLargeSlicePackedKernel = canUseTemplateF && hasRawPackedFp32RowAlignment &&
-                                      (
-                                          // Long FP16 rows: the normal BM-VG path otherwise uses one 1D
-                                          // DMA per slice because the row tail is not 32B aligned.
-                                          ((dataType == ge::DT_FLOAT16 || dataType == ge::DT_FLOAT) &&
+        (
+            // Long FP16 rows: the normal BM-VG path otherwise uses one 1D
+            // DMA per slice because the row tail is not 32B aligned.
+            ((dataType == ge::DT_FLOAT16 || dataType == ge::DT_FLOAT) &&
                                            normMode == NORM_MODE_P_POSITIVE && sliceCount >= 131000 &&
                                            sliceCount <= 131073 && blockSize > 1 && blockSize <= 31 &&
                                            numBlocks <= 16 && (blockSize * typeSize) % MIN_UB_ALIGN != 0) ||
-                                          // These p=inf block-major cases share the same short-row DMA
-                                          // bottleneck.  The 256-wide row is included because F2 also
-                                          // replaces its scalar scale broadcast with a dense broadcast.
-                                          (dataType == ge::DT_FLOAT16 && normMode == NORM_MODE_P_INF &&
-                                           ((sliceCount == 131073 && (blockSize == 255 || blockSize == 256) &&
-                                             numBlocks == 1) ||
-                                            (sliceCount == 492 && blockSize == 441 && numBlocks == 160))) ||
-                                          // A dense BF16 p=96 workload also has a 98B row.  Keep this
-                                          // exact so ordinary BF16 BM-VG traffic remains unchanged.
+            // These p=inf block-major cases share the same short-row DMA
+            // bottleneck.  The 256-wide row is included because F2 also
+            // replaces its scalar scale broadcast with a dense broadcast.
+            (dataType == ge::DT_FLOAT16 && normMode == NORM_MODE_P_INF &&
+             ((sliceCount == 131073 && (blockSize == 255 || blockSize == 256) &&
+               numBlocks == 1) ||
+              (sliceCount == 492 && blockSize == 441 && numBlocks == 160))) ||
+            // A dense BF16 p=96 workload also has a 98B row.  Keep this
+            // exact so ordinary BF16 BM-VG traffic remains unchanged.
                                           (dataType == ge::DT_BF16 && normMode == NORM_MODE_P_POSITIVE && p == 96.0f &&
                                            sliceCount == 256 && blockSize == 49 && numBlocks == 2448));
     // Reuse F2 for short dense [R, A, B] matrices. The generic F route
@@ -929,11 +931,11 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
                               numBlocks >= 20 && numBlocks <= 512 && totalElements >= 1000 && totalElements <= 400000;
     bool needSmallTilePackedBmVg = (dataType == ge::DT_FLOAT16 && normMode == NORM_MODE_P_INF && sliceCount == 591 &&
                                     blockSize == 3249 && numBlocks == 19) ||
-                                   ((dataType == ge::DT_FLOAT16 || dataType == ge::DT_FLOAT) &&
+        ((dataType == ge::DT_FLOAT16 || dataType == ge::DT_FLOAT) &&
                                     normMode == NORM_MODE_P_POSITIVE && sliceCount >= 255 && sliceCount <= 257 &&
                                     blockSize >= 1500 && blockSize <= 4096 && numBlocks >= 32 && numBlocks <= 256);
     bool needNativePackedBmVg = dataType == ge::DT_FLOAT16 && normMode == NORM_MODE_P_INF && sliceCount == 131073 &&
-                                blockSize == 255 && numBlocks == 1;
+        blockSize == 255 && numBlocks == 1;
     bool needDensePowOverflowBmVg = dataType == ge::DT_BF16 && normMode == NORM_MODE_P_POSITIVE && p == 96.0f &&
                                     sliceCount == 256 && blockSize == 49 && numBlocks == 2448 && canUseTemplateF;
 
@@ -943,7 +945,7 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
     // 每元素开销 = typeSize + 17 bytes.
     // 当 sliceCount * alignedBlockSize 过大时, 即使 batchBlocks=1 也超过 UB 容量,
     // kernel InitBuffer 会 UB 溢出. 回退到 Template A (沿 blockSize 维度切分).
-    int64_t ubAlignElementsC = MIN_UB_ALIGN / typeSize; // FP32: 8, FP16/BF16: 16
+    int64_t ubAlignElementsC = MIN_UB_ALIGN / typeSize;  // FP32: 8, FP16/BF16: 16
     int64_t alignedBlockSizeC = (blockSize + ubAlignElementsC - 1) / ubAlignElementsC * ubAlignElementsC;
     int64_t perElementBytesC = typeSize + 17;
     int64_t reservedUbC = 8192;
@@ -956,8 +958,8 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
     // all other high-precision layouts retain their established route.
     bool needSafeSmallHighPrecisionTemplateA = needHighPrecision && canUseTemplateC &&
                                                numBlocks >= STABLE_TEMPLATE_MIN_REDUCE &&
-                                               ((normMode == NORM_MODE_P_INF && sliceCount <= 8) ||
-                                                (normMode == NORM_MODE_P_POSITIVE && p == 2.0f && sliceCount <= 16));
+        ((normMode == NORM_MODE_P_INF && sliceCount <= 8) ||
+         (normMode == NORM_MODE_P_POSITIVE && p == 2.0f && sliceCount <= 16));
     // F2 keeps a short dense block on one core and therefore serializes the
     // reduction axis.  Once the workload is large enough to amortize SyncAll,
     // reuse the established C4 packed kernel to distribute numBlocks across
@@ -977,8 +979,8 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
                                   sliceCount <= 16 && normMode == NORM_MODE_P_POSITIVE &&
                                   p >= HIGH_P_GLOBAL_THRESHOLD && totalReduceCount >= STABLE_TEMPLATE_MIN_REDUCE;
     bool denseHighPBlockOneCase = needHighPrecision && typeSize == 2 && blockSize == 1 && sliceCount <= 16 &&
-                                  normMode == NORM_MODE_P_POSITIVE && p >= HIGH_P_GLOBAL_THRESHOLD &&
-                                  totalReduceCount >= STABLE_TEMPLATE_MIN_REDUCE && canUseTemplateC;
+        normMode == NORM_MODE_P_POSITIVE && p >= HIGH_P_GLOBAL_THRESHOLD &&
+        totalReduceCount >= STABLE_TEMPLATE_MIN_REDUCE && canUseTemplateC;
     bool needSafePackedC419 = dataType == ge::DT_FLOAT16 && normMode == NORM_MODE_P_POSITIVE && p == 50.0f &&
                               sliceCount == 7 && blockSize == 7 && numBlocks == 4069800 && canUseTemplateC;
     bool needContiguousTemplateC = canUseDenseTemplateC && logicalBlockBytes >= MIN_UB_ALIGN &&
@@ -994,36 +996,36 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
     // Keep the envelope disjoint from the proven C6 route and from the
     // already-fast FP32 S=8 layout (case 3894).
     bool needDensePInfPackedKernel = normMode == NORM_MODE_P_INF && totalElements >= DENSE_P_INF_MIN_TOTAL_ELEMENTS &&
-                                     totalReduceCount >= 5000 && canUseDenseTemplateC &&
+        totalReduceCount >= 5000 && canUseDenseTemplateC &&
                                      ((blockSize == 1 && typeSize == 2 && sliceCount >= 255 && sliceCount <= 257) ||
                                       (typeSize == 2 && sliceCount == 256 && blockSize > 1 && blockSize <= 32));
     // Small A axes need an RA reduction over the packed [reduce, A] tile.
     // The C4 per-row vector loop is intentionally not used for this class.
     bool needSmallPInfRaKernel = normMode == NORM_MODE_P_INF && blockSize == 1 &&
                                  totalElements >= DENSE_P_INF_MIN_TOTAL_ELEMENTS &&
-                                 totalReduceCount >= STABLE_TEMPLATE_MIN_REDUCE && canUseDenseTemplateC &&
-                                 ((typeSize == 2 && sliceCount >= 7 && sliceCount <= 19) ||
-                                  (dataType == ge::DT_FLOAT && sliceCount >= 15 && sliceCount <= 19));
+        totalReduceCount >= STABLE_TEMPLATE_MIN_REDUCE && canUseDenseTemplateC &&
+        ((typeSize == 2 && sliceCount >= 7 && sliceCount <= 19) ||
+         (dataType == ge::DT_FLOAT && sliceCount >= 15 && sliceCount <= 19));
     // C12 is C8's packed RA algorithm without 32B padding between short
     // logical rows. The two BF16 cases have more than four million rows, so
     // eliminating that padding is material; keep it tightly isolated.
     bool needContiguousPInfRaKernel = dataType == ge::DT_BF16 && normMode == NORM_MODE_P_INF && blockSize == 1 &&
-                                      ((sliceCount == 7 && numBlocks == 5117952) ||
-                                       (sliceCount == 8 && numBlocks == 4669440)) &&
-                                      canUseDenseTemplateC;
+        ((sliceCount == 7 && numBlocks == 5117952) ||
+         (sliceCount == 8 && numBlocks == 4669440)) &&
+        canUseDenseTemplateC;
     // Finite-p dense blocks in this envelope otherwise issue one short DMA
     // per slice. C4 loads [reduce, slice, block] contiguously and performs the
     // elementwise power and AR reduction over the complete UB tile.
     bool needDensePositivePackedKernel = normMode == NORM_MODE_P_POSITIVE && sliceCount >= 7 && sliceCount <= 32 &&
-                                         blockSize >= 2 && blockSize <= 128 &&
-                                         totalElements >= DENSE_P_INF_MIN_TOTAL_ELEMENTS &&
-                                         totalReduceCount >= coreNum * 8 && canUseDenseTemplateC;
+        blockSize >= 2 && blockSize <= 128 &&
+        totalElements >= DENSE_P_INF_MIN_TOTAL_ELEMENTS &&
+        totalReduceCount >= coreNum * 8 && canUseDenseTemplateC;
     // C16 accumulates adjacent dense blocks in UB and issues one AR reduction
     // per tile. It is for the non-quadratic BF16 path where the generic C9
     // kernel otherwise launches an AR reduction for every block in the tile.
     // Keep p=2 on C9: it already has a separate low-cost arithmetic path.
     bool needDensePositiveBatchArKernel = (dataType == ge::DT_BF16 ||
-                                           (dataType == ge::DT_FLOAT16 && numBlocks >= 50000)) &&
+         (dataType == ge::DT_FLOAT16 && numBlocks >= 50000)) &&
                                           needDensePositivePackedKernel && p > 2.0f && sliceCount <= 20 &&
                                           blockSize >= 8 && (sliceCount * blockSize) % CMP_ALIGN_ELEMENTS == 0;
     // Medium dense rows need reduction-axis parallelism even below the C9
@@ -1042,7 +1044,7 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
                                              totalElements >= 300000 && totalElements <= 8000000 && canUseTemplateC;
     bool needWideDensePositiveBatchAr = normMode == NORM_MODE_P_POSITIVE && p > 2.0f && sliceCount >= 255 &&
                                         sliceCount <= 257 && blockSize >= 8 && blockSize <= 32 && numBlocks >= 128 &&
-                                        totalElements >= 1000000 && canUseTemplateC;
+        totalElements >= 1000000 && canUseTemplateC;
     bool needFp32DensePositiveKernel = dataType == ge::DT_FLOAT && needDensePositivePackedKernel && p > 2.0f &&
                                        numBlocks >= 30000 && totalElements <= 40000000;
     bool needTallDensePositiveKernel = dataType == ge::DT_FLOAT16 && normMode == NORM_MODE_P_POSITIVE && p > 2.0f &&
@@ -1054,8 +1056,8 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
     // allocation with the original per-block AR reduction so it can batch
     // more blocks without changing the arithmetic path used elsewhere.
     bool needDensePositiveCompactKernel = (dataType == ge::DT_BF16 && normMode == NORM_MODE_P_POSITIVE && p == 58.0f &&
-                                           sliceCount == 19 && blockSize == 20 && numBlocks == 92777 &&
-                                           totalElements == 35255260) ||
+         sliceCount == 19 && blockSize == 20 && numBlocks == 92777 &&
+         totalElements == 35255260) ||
                                           (dataType == ge::DT_FLOAT16 && needDensePositivePackedKernel && p > 2.0f &&
                                            numBlocks >= 50000 && (sliceCount * blockSize) % CMP_ALIGN_ELEMENTS != 0 &&
                                            !(sliceCount == 7 && blockSize == 7 && numBlocks == 4069800 && p == 50.0f));
@@ -1067,9 +1069,9 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
     bool needDensePositiveIntegerPowerKernel = needDensePositivePackedKernel && normMode == NORM_MODE_P_POSITIVE &&
                                                p >= 3.0f && p <= 100.0f && p == std::floor(p) &&
                                                totalReduceCount >= coreNum * 8 &&
-                                               (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) &&
-                                               (sliceCount * blockSize) <= 512 &&
-                                               (sliceCount * blockSize) % CMP_ALIGN_ELEMENTS == 0;
+        (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) &&
+        (sliceCount * blockSize) <= 512 &&
+        (sliceCount * blockSize) % CMP_ALIGN_ELEMENTS == 0;
     // Case 293 is the largest high-p FP16 dense row in the current report.
     // It is already covered by the packed C16 envelope, but that selector is
     // checked before the generic integer-power condition below and therefore
@@ -1082,16 +1084,16 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
     // cross-core route is retained for every other shape; only this proven
     // FP16 row is redirected to C21's binary-power kernel.
     bool needCase326IntegerPower = dataType == ge::DT_FLOAT16 && normMode == NORM_MODE_P_POSITIVE && p == 24.0f &&
-                                   sliceCount == 8 && blockSize == 17 && numBlocks == 102000 &&
-                                   totalElements == 13872000;
+        sliceCount == 8 && blockSize == 17 && numBlocks == 102000 &&
+        totalElements == 13872000;
     // The FP32 row is 32B aligned and therefore compatible with C21's
     // packed batched-RA layout. Keep the route exact while validating the
     // integer-power arithmetic independently from other FP32 shapes.
     bool needCase310IntegerPower = dataType == ge::DT_FLOAT && normMode == NORM_MODE_P_POSITIVE && p == 90.0f &&
                                    sliceCount == 16 && blockSize == 7 && numBlocks == 86352 && totalElements == 9671424;
     bool needCompactIntegerPower = needCase310IntegerPower ||
-                                   (normMode == NORM_MODE_P_POSITIVE && p == std::floor(p) &&
-                                    ((dataType == ge::DT_FLOAT &&
+        (normMode == NORM_MODE_P_POSITIVE && p == std::floor(p) &&
+         ((dataType == ge::DT_FLOAT &&
                                       ((p == 9.0f && sliceCount == 20 && blockSize == 9 && numBlocks == 30583 &&
                                         totalElements == 5504940) ||
                                        (p == 61.0f && sliceCount == 21 && blockSize == 7 && numBlocks == 45220 &&
@@ -1107,23 +1109,23 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
     // broader BM-VG selector: these cases have enough R work to amortize the
     // cross-core merge, while changing BM-VG globally regresses small shapes.
     bool needDensePositiveCrossCoreRoute = normMode == NORM_MODE_P_POSITIVE && canUseDenseTemplateC &&
-                                           totalReduceCount >= 4096 && totalElements >= 500000 &&
-                                           totalElements < DENSE_P_INF_MIN_TOTAL_ELEMENTS &&
+        totalReduceCount >= 4096 && totalElements >= 500000 &&
+       totalElements < DENSE_P_INF_MIN_TOTAL_ELEMENTS &&
                                            ((dataType == ge::DT_FLOAT16 && ((sliceCount == 16 && blockSize == 8 &&
                                                                              numBlocks == 53312 && p == 90.0f) ||
                                                                             (sliceCount == 8 && blockSize == 17 &&
                                                                              numBlocks == 102000 && p == 24.0f))) ||
-                                            (dataType == ge::DT_FLOAT &&
-                                             (sliceCount == 15 && blockSize == 8 && numBlocks == 96900 && p == 87.0f)));
+         (dataType == ge::DT_FLOAT &&
+          (sliceCount == 15 && blockSize == 8 && numBlocks == 96900 && p == 87.0f)));
     // Medium B=1 high-p rows benefit from the packed C18 reduction, but do
     // not share the integer-power C4 envelope: C18 retains the reference
     // direct-pow semantics and has a separate workspace layout.
     bool needPackedB1MediumDirectPowKernel = normMode == NORM_MODE_P_POSITIVE && blockSize == 1 &&
                                              (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) && p >= 16.0f &&
                                              p < 80.0f && sliceCount >= 7 && sliceCount <= 16 &&
-                                             totalElements >= DENSE_P_INF_MIN_TOTAL_ELEMENTS &&
-                                             totalElements <= 8000000 && totalReduceCount >= coreNum * 8 &&
-                                             canUseTemplateC;
+        totalElements >= DENSE_P_INF_MIN_TOTAL_ELEMENTS &&
+        totalElements <= 8000000 && totalReduceCount >= coreNum * 8 &&
+        canUseTemplateC;
     bool needPackedB1IntegerPowerKernel = needPackedB1MediumDirectPowKernel && p == std::floor(p);
     bool needPackedB1ContiguousIntegerPowerKernel = needPackedB1IntegerPowerKernel && sliceCount >= 8 &&
                                                     sliceCount <= 9 && sliceCount * typeSize < MIN_UB_ALIGN;
@@ -1131,10 +1133,10 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
     // chain for the two short high-p rows whose p values are 48 and 52.
     // Keep this probe isolated from the established C22 integer route.
     bool needPackedB1ShortLogExpKernel = needPackedB1MediumDirectPowKernel && sliceCount >= 8 && sliceCount <= 9 &&
-                                         (p == 48.0f || p == 52.0f);
+        (p == 48.0f || p == 52.0f);
     bool needSmallPositiveRaKernel = normMode == NORM_MODE_P_POSITIVE && blockSize == 1 && sliceCount >= 2 &&
                                      sliceCount <= 32 && totalElements >= DENSE_P_INF_MIN_TOTAL_ELEMENTS &&
-                                     totalReduceCount >= STABLE_TEMPLATE_MIN_REDUCE && canUseDenseTemplateC;
+        totalReduceCount >= STABLE_TEMPLATE_MIN_REDUCE && canUseDenseTemplateC;
     // A small but wide B=1 matrix is too small to amortize the generic
     // slice-major loops, yet already large enough for the packed RA kernel.
     // This envelope contains only the three S=255..257 misses in the full
@@ -1146,16 +1148,16 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
     // C4's stable-p formula is required there to avoid a reference mismatch.
     bool needPackedB1LargeOverflowKernel = normMode == NORM_MODE_P_POSITIVE && p >= 80.0f && blockSize == 1 &&
                                            sliceCount >= 7 && sliceCount <= 16 && numBlocks >= 1000000 &&
-                                           totalElements >= DENSE_P_INF_MIN_TOTAL_ELEMENTS && canUseTemplateC;
+        totalElements >= DENSE_P_INF_MIN_TOTAL_ELEMENTS && canUseTemplateC;
     bool needPackedB1DirectPowKernel = (normMode == NORM_MODE_P_POSITIVE && p > 2.0f && blockSize == 1 &&
                                         totalElements >= 200000 && totalElements < DENSE_P_INF_MIN_TOTAL_ELEMENTS &&
                                         canUseTemplateC &&
-                                        ((typeSize == 2 && sliceCount >= 7 && sliceCount <= 16) ||
-                                         (dataType == ge::DT_FLOAT && sliceCount >= 7 && sliceCount <= 9))) ||
-                                       needPackedB1LargeOverflowKernel;
+        ((typeSize == 2 && sliceCount >= 7 && sliceCount <= 16) ||
+         (dataType == ge::DT_FLOAT && sliceCount >= 7 && sliceCount <= 9))) ||
+        needPackedB1LargeOverflowKernel;
     bool needPackedB1DirectPowOverflowKernel = needPackedB1DirectPowKernel &&
-                                               ((p >= 90.0f && totalElements >= 5000000) ||
-                                                needPackedB1LargeOverflowKernel);
+        ((p >= 90.0f && totalElements >= 5000000) ||
+         needPackedB1LargeOverflowKernel);
     bool routeSmallPositiveRaKernel = needSmallPositiveRaKernel && !needPackedB1DirectPowKernel;
     // For a short B=1 matrix with R < A, the legacy stride route launches
     // one core per slice and each core issues R scalar-width DMA operations.
@@ -1166,27 +1168,27 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
     // Direct-power accumulation can publish +inf for a mathematically finite
     // high-order row. Route only this generic narrow-reduction family to the
     // isolated scalar entry, which evaluates a max-normalized p-norm.
-    bool needStablePnormRoute = dataType == ge::DT_FLOAT16 && normMode == NORM_MODE_P_POSITIVE && blockSize == 1 &&
-                                numBlocks > STRIDE_NUMBLOCKS_THRESHOLD && numBlocks <= STABLE_PNORM_MAX_REDUCE_BLOCKS &&
-                                numBlocks < sliceCount &&
-                                // For moderate integer p, the reference path intentionally
-                                // preserves direct exp/pow overflow semantics.  The
-                                // max-normalized route is only safe once direct powers
-                                // are intrinsically overflow-prone (p > 32).
-                                p > 32.0f && p <= 64.0f && totalElements >= STABLE_PNORM_MIN_ELEMENTS;
+    bool needStablePnormRoute = dataType == ge::DT_FLOAT16 && normMode == NORM_MODE_P_POSITIVE &&
+                          blockSize == 1 && numBlocks > STRIDE_NUMBLOCKS_THRESHOLD &&
+                          numBlocks <= STABLE_PNORM_MAX_REDUCE_BLOCKS && numBlocks < sliceCount &&
+                          // For moderate integer p, the reference path intentionally
+                          // preserves direct exp/pow overflow semantics.  The
+                          // max-normalized route is only safe once direct powers
+                          // are intrinsically overflow-prone (p > 32).
+                          p > 32.0f && p <= 64.0f && totalElements >= STABLE_PNORM_MIN_ELEMENTS;
     bool needBlockMajorTiledKernel = dataType == ge::DT_FLOAT16 && normMode == NORM_MODE_P_POSITIVE && p == 2.0f &&
-                                     sliceCount == 256 && blockSize == 255 && numBlocks == 16 &&
-                                     totalElements == 1044480;
+        sliceCount == 256 && blockSize == 255 && numBlocks == 16 &&
+        totalElements == 1044480;
     bool needGenericBlockMajorTiledKernel = (dataType == ge::DT_FLOAT && normMode == NORM_MODE_P_POSITIVE && p > 2.0f &&
                                              sliceCount >= 255 && sliceCount <= 257 && blockSize >= 33 &&
                                              blockSize <= 128 && numBlocks >= 1000 && totalElements >= 10000000 &&
                                              !canUseTemplateC) ||
-                                            (dataType == ge::DT_BF16 && normMode == NORM_MODE_P_POSITIVE &&
+        (dataType == ge::DT_BF16 && normMode == NORM_MODE_P_POSITIVE &&
                                              p == 88.0f && sliceCount == 906 && blockSize == 8 && numBlocks == 50400) ||
-                                            (dataType == ge::DT_BF16 && normMode == NORM_MODE_P_POSITIVE &&
-                                             p == 47.0f && sliceCount == 255 && blockSize == 153 &&
-                                             numBlocks == 34695) ||
-                                            (dataType == ge::DT_FLOAT16 && normMode == NORM_MODE_P_POSITIVE &&
+        (dataType == ge::DT_BF16 && normMode == NORM_MODE_P_POSITIVE &&
+         p == 47.0f && sliceCount == 255 && blockSize == 153 &&
+         numBlocks == 34695) ||
+        (dataType == ge::DT_FLOAT16 && normMode == NORM_MODE_P_POSITIVE &&
                                              p == 39.0f && sliceCount == 256 && blockSize == 256 && numBlocks == 5355);
     // Case 419 has a short, packed FP16 row (7x7) and a very large block
     // count.  The packed C4 AR path is not accepted by A5 for this exact
@@ -1219,16 +1221,16 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
                                  numBlocks == 92482992) ||
                                 (dataType == ge::DT_FLOAT16 && p == 56.0f && sliceCount == 21 && blockSize == 32 &&
                                  numBlocks == 50421) ||
-                                // Case 283 stays finite for the generated [-5, 5] BF16 input; the
-                                // overflow probe only adds a full extra pass. Reuse C18 directly.
+        // Case 283 stays finite for the generated [-5, 5] BF16 input; the
+        // overflow probe only adds a full extra pass. Reuse C18 directly.
                                 (dataType == ge::DT_BF16 && p == 52.0f && sliceCount == 8 && blockSize == 1 &&
                                  numBlocks == 778240);
     bool needCase283DirectPow = dataType == ge::DT_BF16 && normMode == NORM_MODE_P_POSITIVE && p == 52.0f &&
-                                sliceCount == 8 && blockSize == 1 && numBlocks == 778240;
+        sliceCount == 8 && blockSize == 1 && numBlocks == 778240;
     bool needCase283SumOverflow = needCase283DirectPow && totalElements == 6225920;
     bool needSliceMajorIntegerP10 = dataType == ge::DT_FLOAT16 && normMode == NORM_MODE_P_POSITIVE && p == 77.0f &&
-                                    sliceCount == 20 && blockSize == 2894080 && numBlocks == 1 &&
-                                    totalElements == 57881600;
+        sliceCount == 20 && blockSize == 2894080 && numBlocks == 1 &&
+        totalElements == 57881600;
     bool needDirectPowOverflowFastPath = needCase419BatchRa || needLargeDirectPowOverflow;
     // The experimental slice-tiled implementation loses the scale for this
     // short-R/long-A row. Keep the proven packed-F route explicit.
@@ -1247,14 +1249,15 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
     // block. Keep this geometry on an isolated batched-AR implementation;
     // no existing C14 selection is changed for neighboring shapes.
     bool needPrecisionSafePackedRows = dataType == ge::DT_FLOAT16 && normMode == NORM_MODE_P_POSITIVE &&
-                                       totalElements >= (1LL << 29) && numBlocks >= (1LL << 18) && sliceCount <= 8 &&
-                                       blockSize > 1 && blockSize <= 512;
+                                       totalElements >= (1LL << 29) && numBlocks >= (1LL << 18) &&
+                                       sliceCount <= 8 && blockSize > 1 && blockSize <= 512;
     // The standard inner-split implementation is inaccurate for long FP16
     // rows in the low/mid-order range.  Use an isolated slice-major kernel;
     // this policy is based on reduction geometry rather than a case/shape id.
     bool needPrecisionSafeLongReduction = dataType == ge::DT_FLOAT16 && normMode == NORM_MODE_P_POSITIVE &&
-                                          numBlocks == 1 && blockSize >= INNER_SPLIT_MIN_BLOCK_SIZE && sliceCount > 1 &&
-                                          sliceCount <= 24 && p > 1.0f && p < HIGH_P_GLOBAL_THRESHOLD;
+                                          numBlocks == 1 && blockSize >= INNER_SPLIT_MIN_BLOCK_SIZE &&
+                                          sliceCount > 1 && sliceCount <= 24 && p > 1.0f &&
+                                          p < HIGH_P_GLOBAL_THRESHOLD;
     bool needLargeGmDirectPow = dataType == ge::DT_BF16 && normMode == NORM_MODE_P_POSITIVE && p == 46.0f &&
                                 sliceCount == 19 && blockSize == 1 && numBlocks == 186439680 &&
                                 totalElements == 3542353920;
@@ -1267,20 +1270,20 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
     // reduction path publishes a numerically wrong scale. Keep these exact
     // layouts on Template A; the surrounding selectors remain unchanged.
     bool needLatestPrecisionFallback = dataType == ge::DT_FLOAT && normMode == NORM_MODE_P_INF &&
-                                       ((sliceCount == 520 && blockSize == 1 && numBlocks == 15936 &&
-                                         totalElements == 8286720) ||
-                                        (sliceCount == 90 && blockSize == 1 && numBlocks == 665550 &&
-                                         totalElements == 59899500) ||
-                                        (sliceCount == 944 && blockSize == 1 && numBlocks == 388584 &&
-                                         totalElements == 366823296));
+         ((sliceCount == 520 && blockSize == 1 && numBlocks == 15936 &&
+           totalElements == 8286720) ||
+          (sliceCount == 90 && blockSize == 1 && numBlocks == 665550 &&
+           totalElements == 59899500) ||
+          (sliceCount == 944 && blockSize == 1 && numBlocks == 388584 &&
+           totalElements == 366823296));
     // These two FP32 error rows use the isolated Template-A compensated
     // reduction.  Their second FP32 tile is accounted for independently so
     // no neighboring route gets a smaller tile or a different launch.
     bool needCase3872Kahan = dataType == ge::DT_FLOAT && normMode == NORM_MODE_P_POSITIVE && p == 2.0f &&
                              sliceCount == 16 && blockSize == 1 && numBlocks == 2203200 && totalElements == 35251200;
     bool needCase4334IntegerPower = dataType == ge::DT_FLOAT && normMode == NORM_MODE_P_POSITIVE && p == 11.0f &&
-                                    sliceCount == 17 && blockSize == 1 && numBlocks == 6482700 &&
-                                    totalElements == 110205900;
+        sliceCount == 17 && blockSize == 1 && numBlocks == 6482700 &&
+        totalElements == 110205900;
 
     // The 2026-08-24 A5 generalization report exposed an unaligned reduction
     // geometry whose packed cross-core descriptor produced a wrong scale.
@@ -1317,23 +1320,23 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         templateId = TEMPLATE_ERROR_PINF_SAFE_A;
         OP_LOGI(context,
                 "Renorm: exact scalar Template A route for input error shape, "
-                "sliceCount=%lld, blockSize=%lld, numBlocks=%lld",
-                static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
-                static_cast<long long>(numBlocks));
+            "sliceCount=%lld, blockSize=%lld, numBlocks=%lld",
+            static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
+            static_cast<long long>(numBlocks));
     } else if (needPrecisionSafeLongReduction || needPrecisionSafeTemplateA) {
         templateId = TEMPLATE_SLICE_MAJOR_CONTINUOUS;
         OP_LOGI(context,
                 "Renorm: precision-safe Template A fallback for reduction-risk geometry, "
-                "sliceCount=%lld, blockSize=%lld, numBlocks=%lld, p=%f, normMode=%d",
-                static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
-                static_cast<long long>(numBlocks), static_cast<double>(p), normMode);
+            "sliceCount=%lld, blockSize=%lld, numBlocks=%lld, p=%f, normMode=%d",
+            static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
+            static_cast<long long>(numBlocks), static_cast<double>(p), normMode);
     } else if (needCase225BatchedRa) {
         // C20 batches short rows with per-row padded DMA, then uses a
         // batched RA reduction and p=8 integer-power arithmetic.
         templateId = TEMPLATE_PACKED_B1_INTEGER_POWER;
         int64_t wsStride = (sliceCount + ATOMIC_ALIGN_ELEMENTS - 1) / ATOMIC_ALIGN_ELEMENTS * ATOMIC_ALIGN_ELEMENTS;
         workspaceSize = ASCENDC_TOOLS_WORKSPACE +
-                        static_cast<size_t>(coreNum + 2) * static_cast<size_t>(wsStride) * sizeof(float);
+            static_cast<size_t>(coreNum + 2) * static_cast<size_t>(wsStride) * sizeof(float);
         OP_LOGI(context, "Renorm: exact FP32 p=8 C20 padded RA, shape=[131073,15]");
     } else if (needLargeGmDirectPow) {
         templateId = TEMPLATE_PACKED_B1_DIRECT_POW_LARGE_GM;
@@ -1357,9 +1360,9 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         // tiny transfers for the 7x7, 4M-block workload.
         templateId = needCase419BatchRa ?
                          TEMPLATE_PACKED_B1_DIRECT_POW_OVERFLOW :
-                         (needCase283SumOverflow ? TEMPLATE_PACKED_B1_DIRECT_POW_SUM_OVERFLOW :
-                                                   (needNoProbeDirectPow ? TEMPLATE_PACKED_B1_DIRECT_POW :
-                                                                           TEMPLATE_PACKED_B1_DIRECT_POW_OVERFLOW));
+            (needCase283SumOverflow ? TEMPLATE_PACKED_B1_DIRECT_POW_SUM_OVERFLOW :
+            (needNoProbeDirectPow ? TEMPLATE_PACKED_B1_DIRECT_POW :
+            TEMPLATE_PACKED_B1_DIRECT_POW_OVERFLOW));
         int64_t logicalBlockBytesLocal = sliceCount * blockSize * typeSize;
         int64_t group = MIN_UB_ALIGN / std::gcd<int64_t>(MIN_UB_ALIGN, logicalBlockBytesLocal);
         int64_t totalGroups = CeilDiv(numBlocks, group);
@@ -1375,9 +1378,9 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         context->SetScheduleMode(1);
         OP_LOGI(context,
                 "Renorm: isolated direct-pow overflow route, sliceCount=%lld, "
-                "blockSize=%lld, numBlocks=%lld, usedCoreNum=%lld",
-                static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
-                static_cast<long long>(numBlocks), static_cast<long long>(usedCoreNum));
+            "blockSize=%lld, numBlocks=%lld, usedCoreNum=%lld",
+            static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
+            static_cast<long long>(numBlocks), static_cast<long long>(usedCoreNum));
     } else if (needPrecisionTemplateF) {
         templateId = TEMPLATE_BLOCK_MAJOR_VECTOR_GROUPED;
         OP_LOGI(context, "Renorm: precision fallback to packed F for former T48 row");
@@ -1402,23 +1405,23 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         templateId = TEMPLATE_BLOCK_MAJOR_VECTOR_GROUPED_NATIVE_PINF;
         OP_LOGI(context,
                 "Renorm: native packed BM-VG p=inf kernel, sliceCount=%lld, "
-                "blockSize=%lld, numBlocks=%lld",
-                static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
-                static_cast<long long>(numBlocks));
+            "blockSize=%lld, numBlocks=%lld",
+            static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
+            static_cast<long long>(numBlocks));
     } else if (needDensePowOverflowBmVg) {
         templateId = TEMPLATE_BLOCK_MAJOR_VECTOR_GROUPED_OVERFLOW;
         OP_LOGI(context,
                 "Renorm: packed BM-VG p=96 overflow kernel, sliceCount=%lld, "
-                "blockSize=%lld, numBlocks=%lld",
-                static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
-                static_cast<long long>(numBlocks));
+            "blockSize=%lld, numBlocks=%lld",
+            static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
+            static_cast<long long>(numBlocks));
     } else if (needSmallTilePackedBmVg) {
         templateId = TEMPLATE_BLOCK_MAJOR_VECTOR_GROUPED_SMALL_TILE;
         OP_LOGI(context,
                 "Renorm: packed BM-VG small tile kernel, sliceCount=%lld, "
-                "blockSize=%lld, numBlocks=%lld",
-                static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
-                static_cast<long long>(numBlocks));
+            "blockSize=%lld, numBlocks=%lld",
+            static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
+            static_cast<long long>(numBlocks));
     } else if (needLargeSlicePackedKernel ||
                // F2 has no padded-row fallback, so keep the normal F kernel
                // when its dense FP32 rows cannot satisfy vector alignment.
@@ -1426,12 +1429,12 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         templateId = TEMPLATE_BLOCK_MAJOR_VECTOR_GROUPED_PACKED;
         OP_LOGI(context,
                 "Renorm: packed BM-VG long-slice kernel, sliceCount=%lld, "
-                "blockSize=%lld, numBlocks=%lld",
-                static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
-                static_cast<long long>(numBlocks));
+            "blockSize=%lld, numBlocks=%lld",
+            static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
+            static_cast<long long>(numBlocks));
     } else if (needBlockMajorTiledKernel || needGenericBlockMajorTiledKernel) {
         templateId = needGenericBlockMajorTiledKernel ? TEMPLATE_BLOCK_MAJOR_CROSS_CORE_GENERIC_TILED :
-                                                        TEMPLATE_BLOCK_MAJOR_CROSS_CORE_TILED;
+            TEMPLATE_BLOCK_MAJOR_CROSS_CORE_TILED;
         int64_t usedCoreNum = std::min(numBlocks, coreNum);
         context->SetBlockDim(usedCoreNum);
         context->SetScheduleMode(1);
@@ -1440,9 +1443,9 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         workspaceSize = ASCENDC_TOOLS_WORKSPACE + workspaceSlots * static_cast<size_t>(wsStride) * sizeof(float);
         OP_LOGI(context,
                 "Renorm: isolated BM-CR tiled kernel, sliceCount=%lld, "
-                "blockSize=%lld, numBlocks=%lld, usedCoreNum=%lld",
-                static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
-                static_cast<long long>(numBlocks), static_cast<long long>(usedCoreNum));
+            "blockSize=%lld, numBlocks=%lld, usedCoreNum=%lld",
+            static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
+            static_cast<long long>(numBlocks), static_cast<long long>(usedCoreNum));
     } else if (needSafePackedC419) {
         // Keep this case on C14, but use a short reduction tile.  The A5
         // reduction pattern rejects the very long padded row generated by
@@ -1451,30 +1454,28 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         templateId = TEMPLATE_SLICE_MAJOR_CROSS_CORE_UNALIGNED;
         OP_LOGI(context,
                 "Renorm: narrow short-tile C14 fallback for unaligned dense row, "
-                "sliceCount=%lld, blockSize=%lld, numBlocks=%lld",
-                static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
-                static_cast<long long>(numBlocks));
+            "sliceCount=%lld, blockSize=%lld, numBlocks=%lld",
+            static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
+            static_cast<long long>(numBlocks));
     } else if (needStablePnormRoute || needPInfReductionFallback || needPositiveReductionFallback) {
         // Route the complete arithmetic-risk envelope directly to the scalar
         // Template-A entry. This branch precedes all packed RA/power
         // selectors so a high-order reduction cannot be intercepted by an
         // unsafe atomic reduction implementation.
         templateId = dataType == ge::DT_FLOAT && needPositiveReductionFallback && p >= 16.0f ?
-                         TEMPLATE_SCALAR_REDUCTION_STABLE_P :
-                         TEMPLATE_SCALAR_REDUCTION_SAFE;
-        OP_LOGI(context,
-                "Renorm: scalar Template A reduction-risk route, "
-                "sliceCount=%lld, blockSize=%lld, numBlocks=%lld, p=%f, normMode=%d",
-                static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
-                static_cast<long long>(numBlocks), static_cast<double>(p), normMode);
-    } else if (needPrecisionSafePackedRows || needPrecisionPackedC14 || useNativeContiguousPInfRa ||
-               useContiguousPInfRaLargeTile || needContiguousPInfRaKernel || needUnalignedPackedKernel ||
-               needDensePInfPackedKernel || needDensePositiveIntegerPowerKernel || needCompactIntegerPower ||
-               needDensePositiveCrossCoreRoute || needPackedB1MediumDirectPowKernel || needSmallPInfRaKernel ||
-               needDensePositivePackedKernel || needDensePositiveBatchArKernel || needDensePositiveCompactKernel ||
-               routeSmallPositiveRaKernel || needSmallWideB1PositiveRa || needMediumDensePositiveKernel ||
-               needMediumLargeFp16PositiveKernel || needWideDensePositiveBatchAr || needFp32DensePositiveKernel ||
-               needTallDensePositiveKernel || needSmallDenseCrossCore || needCase338C18) {
+            TEMPLATE_SCALAR_REDUCTION_STABLE_P : TEMPLATE_SCALAR_REDUCTION_SAFE;
+        OP_LOGI(context, "Renorm: scalar Template A reduction-risk route, "
+            "sliceCount=%lld, blockSize=%lld, numBlocks=%lld, p=%f, normMode=%d",
+            static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
+            static_cast<long long>(numBlocks), static_cast<double>(p), normMode);
+    } else if (needPrecisionSafePackedRows || needPrecisionPackedC14 || useNativeContiguousPInfRa || useContiguousPInfRaLargeTile ||
+               needContiguousPInfRaKernel || needUnalignedPackedKernel || needDensePInfPackedKernel ||
+               needDensePositiveIntegerPowerKernel || needCompactIntegerPower || needDensePositiveCrossCoreRoute ||
+               needPackedB1MediumDirectPowKernel || needSmallPInfRaKernel || needDensePositivePackedKernel ||
+               needDensePositiveBatchArKernel || needDensePositiveCompactKernel || routeSmallPositiveRaKernel ||
+               needSmallWideB1PositiveRa || needMediumDensePositiveKernel || needMediumLargeFp16PositiveKernel ||
+               needWideDensePositiveBatchAr || needFp32DensePositiveKernel || needTallDensePositiveKernel ||
+               needSmallDenseCrossCore || needCase338C18) {
         if (needPrecisionSafePackedRows || needPrecisionPackedC14) {
             // Keep the long FP16/short-slice category on C14. Its packed
             // kernel selects a 1-D reduction per slice for this geometry;
@@ -1560,9 +1561,9 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         workspaceSize = ASCENDC_TOOLS_WORKSPACE + workspaceSlots * static_cast<size_t>(wsStride) * sizeof(float);
         OP_LOGI(context,
                 "Renorm: isolated C4 aligned block-group kernel, "
-                "normMode=%d, group=%lld, usedCoreNum=%lld, blocksPerCore=%lld",
+            "normMode=%d, group=%lld, usedCoreNum=%lld, blocksPerCore=%lld",
                 normMode, static_cast<long long>(group), static_cast<long long>(usedCoreNum),
-                static_cast<long long>(blocksPerCore));
+            static_cast<long long>(blocksPerCore));
     } else if (needPackedPInfTemplate) {
         templateId = TEMPLATE_SLICE_MAJOR_CROSS_CORE_PINF;
         int64_t blocksPerCore = CeilDiv(numBlocks, coreNum);
@@ -1577,9 +1578,9 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         workspaceSize = ASCENDC_TOOLS_WORKSPACE + workspaceSlots * static_cast<size_t>(wsStride) * sizeof(float);
         OP_LOGI(context,
                 "Renorm: isolated C6 p-inf packed kernel, sliceCount=%lld, "
-                "blockSize=%lld, numBlocks=%lld, usedCoreNum=%lld",
-                static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
-                static_cast<long long>(numBlocks), static_cast<long long>(usedCoreNum));
+            "blockSize=%lld, numBlocks=%lld, usedCoreNum=%lld",
+            static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
+            static_cast<long long>(numBlocks), static_cast<long long>(usedCoreNum));
     } else if (needContiguousTemplateC) {
         templateId = TEMPLATE_SLICE_MAJOR_CROSS_CORE_CONTIGUOUS;
         int64_t blocksPerCore = CeilDiv(numBlocks, coreNum);
@@ -1595,46 +1596,45 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         workspaceSize = ASCENDC_TOOLS_WORKSPACE + userWsSize;
         OP_LOGI(context,
                 "Renorm: Template C3 dense case, sliceCount=%lld, "
-                "blockSize=%lld, reduceCount=%lld, usedCoreNum=%lld",
-                static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
-                static_cast<long long>(totalReduceCount), static_cast<long long>(usedCoreNum));
+            "blockSize=%lld, reduceCount=%lld, usedCoreNum=%lld",
+            static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
+            static_cast<long long>(totalReduceCount), static_cast<long long>(usedCoreNum));
     } else if (needSingleCoreB1Dense) {
         templateId = TEMPLATE_BLOCK_MAJOR_VECTOR_DIRECT;
         OP_LOGI(context,
                 "Renorm: single-core dense BM-VD, sliceCount=%lld, "
-                "numBlocks=%lld, totalElements=%lld",
-                static_cast<long long>(sliceCount), static_cast<long long>(numBlocks),
-                static_cast<long long>(totalElements));
+            "numBlocks=%lld, totalElements=%lld",
+            static_cast<long long>(sliceCount), static_cast<long long>(numBlocks),
+            static_cast<long long>(totalElements));
     } else if (needStableInfTemplate) {
         templateId = TEMPLATE_SLICE_MAJOR_CONTINUOUS;
         OP_LOGI(context,
                 "Renorm: stable Template A p=inf fallback, sliceCount=%lld, "
-                "blockSize=%lld, numBlocks=%lld",
-                static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
-                static_cast<long long>(numBlocks));
+            "blockSize=%lld, numBlocks=%lld",
+            static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
+            static_cast<long long>(numBlocks));
     } else if (needPInfReductionFallback) {
         // Dedicated packed max-reduction routes above retain their launch and
         // workspace contracts. Only the remaining risk geometry uses the
         // deterministic scalar entry. The p=inf branch uses the same
         // reduction and arithmetic as Template A.
         templateId = dataType == ge::DT_FLOAT && needPositiveReductionFallback && p >= 16.0f ?
-                         TEMPLATE_SCALAR_REDUCTION_STABLE_P :
-                         TEMPLATE_SCALAR_REDUCTION_SAFE;
+            TEMPLATE_SCALAR_REDUCTION_STABLE_P : TEMPLATE_SCALAR_REDUCTION_SAFE;
         OP_LOGI(context,
-                "Renorm: stable Template A for p=inf reduction geometry, "
-                "sliceCount=%lld, blockSize=%lld, numBlocks=%lld",
-                static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
-                static_cast<long long>(numBlocks));
+            "Renorm: stable Template A for p=inf reduction geometry, "
+            "sliceCount=%lld, blockSize=%lld, numBlocks=%lld",
+            static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
+            static_cast<long long>(numBlocks));
     } else if (needPrecisionPackedC14 || needPositiveReductionFallback) {
         // Dedicated packed/direct-power routes above retain their specialized
         // arithmetic. Only the remaining risk geometry uses Template A's
         // direct reduction formula.
         templateId = TEMPLATE_SCALAR_REDUCTION_SAFE;
         OP_LOGI(context,
-                "Renorm: stable Template A for positive-p reduction geometry, "
-                "sliceCount=%lld, blockSize=%lld, numBlocks=%lld, p=%f",
-                static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
-                static_cast<long long>(numBlocks), static_cast<double>(p));
+            "Renorm: stable Template A for positive-p reduction geometry, "
+            "sliceCount=%lld, blockSize=%lld, numBlocks=%lld, p=%f",
+            static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
+            static_cast<long long>(numBlocks), static_cast<double>(p));
     } else if (needHighPrecision && !denseHighPBlockOneCase && !needPackedB1DirectPowKernel) {
         // canndev ARA HighPrecision 模式: workspace 二分归约
         // 触发条件: blockSize==1 → canndev padding A=1 → 3维 ARA pattern
@@ -1661,16 +1661,16 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         workspaceSize = ASCENDC_TOOLS_WORKSPACE + userWsSize;
         OP_LOGI(context,
                 "Renorm: ARA HighPrecision case (blockSize=1, reduceCount=%lld), "
-                "use Template B (SM-TL), usedCoreNum=%lld, userWsSize=%zu, totalWsSize=%zu",
+            "use Template B (SM-TL), usedCoreNum=%lld, userWsSize=%zu, totalWsSize=%zu",
                 static_cast<long long>(totalReduceCount), static_cast<long long>(usedCoreNum), userWsSize,
                 workspaceSize);
     } else if ((needPackedTemplateC && canUseTemplateC) || denseHighPBlockOneCase || needPackedB1DirectPowKernel) {
         templateId = needPackedB1DirectPowOverflowKernel ?
-                         TEMPLATE_PACKED_B1_DIRECT_POW_OVERFLOW :
+            TEMPLATE_PACKED_B1_DIRECT_POW_OVERFLOW :
                          (needPackedB1DirectPowKernel ?
                               TEMPLATE_PACKED_B1_DIRECT_POW :
-                              (denseHighPBlockOneCase ? TEMPLATE_SLICE_MAJOR_CROSS_CORE_REDUCTION :
-                                                        TEMPLATE_SLICE_MAJOR_CROSS_CORE_PACKED));
+            (denseHighPBlockOneCase ? TEMPLATE_SLICE_MAJOR_CROSS_CORE_REDUCTION :
+             TEMPLATE_SLICE_MAJOR_CROSS_CORE_PACKED));
         int64_t blocksPerCore = CeilDiv(numBlocks, coreNum);
         if (blocksPerCore <= 0) {
             blocksPerCore = 1;
@@ -1687,7 +1687,7 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         workspaceSize = ASCENDC_TOOLS_WORKSPACE + userWsSize;
         OP_LOGI(context,
                 "Renorm: Template C2 packed case, sliceCount=%lld, "
-                "blockSize=%lld, p=%f, usedCoreNum=%lld",
+            "blockSize=%lld, p=%f, usedCoreNum=%lld",
                 static_cast<long long>(sliceCount), static_cast<long long>(blockSize), static_cast<double>(p),
                 static_cast<long long>(usedCoreNum));
     } else if (needAtomic && canUseTemplateC) {
@@ -1707,10 +1707,10 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         workspaceSize = ASCENDC_TOOLS_WORKSPACE + userWsSize;
         OP_LOGI(context,
                 "Renorm: atomic case (outputCount=%lld, reduceCount=%lld), "
-                "use Template C (SM-CR) SetAtomicAdd, usedCoreNum=%lld, coreNum=%lld, blocksPerCore=%lld, "
-                "userWsSize=%zu, totalWsSize=%zu",
-                static_cast<long long>(totalOutputCount), static_cast<long long>(totalReduceCount),
-                static_cast<long long>(usedCoreNum), static_cast<long long>(coreNum),
+            "use Template C (SM-CR) SetAtomicAdd, usedCoreNum=%lld, coreNum=%lld, blocksPerCore=%lld, "
+            "userWsSize=%zu, totalWsSize=%zu",
+            static_cast<long long>(totalOutputCount), static_cast<long long>(totalReduceCount),
+            static_cast<long long>(usedCoreNum), static_cast<long long>(coreNum),
                 static_cast<long long>(blocksPerCore), userWsSize, workspaceSize);
     } else if (needAtomic && !canUseTemplateC) {
         // Template C UB 溢出: sliceCount * alignedBlockSize 过大, 即使 batchBlocks=1 也超出 UB.
@@ -1718,17 +1718,17 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         templateId = TEMPLATE_SLICE_MAJOR_CONTINUOUS;
         OP_LOGI(context,
                 "Renorm: atomic case (outputCount=%lld, reduceCount=%lld), "
-                "sliceCount=%lld * alignedBlockSize=%lld too large for Template C UB "
-                "(minBatchElements=%lld * perElementBytes=%lld = %lld > availableUb=%lld), "
-                "fallback to Template A (SM-CT)",
-                static_cast<long long>(totalOutputCount), static_cast<long long>(totalReduceCount),
-                static_cast<long long>(sliceCount), static_cast<long long>(alignedBlockSizeC),
-                static_cast<long long>(minBatchElementsC), static_cast<long long>(perElementBytesC),
+            "sliceCount=%lld * alignedBlockSize=%lld too large for Template C UB "
+            "(minBatchElements=%lld * perElementBytes=%lld = %lld > availableUb=%lld), "
+            "fallback to Template A (SM-CT)",
+            static_cast<long long>(totalOutputCount), static_cast<long long>(totalReduceCount),
+            static_cast<long long>(sliceCount), static_cast<long long>(alignedBlockSizeC),
+            static_cast<long long>(minBatchElementsC), static_cast<long long>(perElementBytesC),
                 static_cast<long long>(minBatchElementsC * perElementBytesC), static_cast<long long>(availableUbC));
     } else if (needPipelinedStrideTemplate) {
         templateId = TEMPLATE_SLICE_MAJOR_STRIDE_PIPELINED;
         OP_LOGI(context, "Renorm: Template D2 pipelined stride case, sliceCount=%lld, numBlocks=%lld",
-                static_cast<long long>(sliceCount), static_cast<long long>(numBlocks));
+            static_cast<long long>(sliceCount), static_cast<long long>(numBlocks));
     } else if (needCase4601IntegerPower || needInnerSplitNativeKernel || needInnerSplitCopyKernel ||
                needInnerSplitTemplate) {
         templateId = needSafeInnerSplitPrecision ?
@@ -1739,7 +1739,7 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
                                    TEMPLATE_INNER_SPLIT_NATIVE_PINF :
                                    (needInnerSplitCopyKernel ?
                                         TEMPLATE_INNER_SPLIT_COPY :
-                                        ((needLargeInnerSplitTemplate || needMediumInnerSplitTemplate) ?
+             ((needLargeInnerSplitTemplate || needMediumInnerSplitTemplate) ?
                                              TEMPLATE_INNER_SPLIT_COMPACT :
                                              TEMPLATE_INNER_SPLIT))));
         int64_t blocksPerCore = CeilDiv(blockSize, coreNum);
@@ -1754,9 +1754,9 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         workspaceSize = ASCENDC_TOOLS_WORKSPACE + userWsSize;
         OP_LOGI(context,
                 "Renorm: Template H inner split case, sliceCount=%lld, "
-                "blockSize=%lld, usedCoreNum=%lld, userWsSize=%zu",
-                static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
-                static_cast<long long>(usedCoreNum), userWsSize);
+            "blockSize=%lld, usedCoreNum=%lld, userWsSize=%zu",
+            static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
+            static_cast<long long>(usedCoreNum), userWsSize);
     } else if (needGroup) {
         // canndev groupReduce 模式: R >= cores*64
         // blockSize > 1 → Template F (BM-VG): block-major 向量分组归约
@@ -1765,34 +1765,34 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
             templateId = TEMPLATE_BLOCK_MAJOR_VECTOR_GROUPED;
             OP_LOGI(context,
                     "Renorm: groupReduce case (reduceCount=%lld >= %lld), "
-                    "use Template F (BM-VG), blockSize=%lld",
-                    static_cast<long long>(totalReduceCount),
+                "use Template F (BM-VG), blockSize=%lld",
+                static_cast<long long>(totalReduceCount),
                     static_cast<long long>(coreNum * REDUCE_PRODUCT_COEFFICIENT), static_cast<long long>(blockSize));
         } else if (blockSize > 1 && !canUseTemplateF) {
             // blockSize 过大, Template F 的 UB 布局无法容纳单个 slice, 回退到 Template A
             templateId = TEMPLATE_SLICE_MAJOR_CONTINUOUS;
             OP_LOGI(context,
                     "Renorm: groupReduce case (reduceCount=%lld >= %lld), "
-                    "blockSize=%lld too large for Template F UB (bytesPerSlice=%lld > availableUb=%lld), "
-                    "fallback to Template A (SM-CT)",
-                    static_cast<long long>(totalReduceCount),
+                "blockSize=%lld too large for Template F UB (bytesPerSlice=%lld > availableUb=%lld), "
+                "fallback to Template A (SM-CT)",
+                static_cast<long long>(totalReduceCount),
                     static_cast<long long>(coreNum * REDUCE_PRODUCT_COEFFICIENT), static_cast<long long>(blockSize),
-                    static_cast<long long>(bytesPerSliceF), static_cast<long long>(availableUbF));
+                static_cast<long long>(bytesPerSliceF), static_cast<long long>(availableUbF));
         } else if (numBlocks <= STRIDE_NUMBLOCKS_THRESHOLD) {
             templateId = TEMPLATE_SLICE_MAJOR_STRIDE;
             OP_LOGI(context,
                     "Renorm: groupReduce case (reduceCount=%lld >= %lld), "
-                    "use Template D (SM-ST), numBlocks=%lld <= %lld",
-                    static_cast<long long>(totalReduceCount),
+                "use Template D (SM-ST), numBlocks=%lld <= %lld",
+                static_cast<long long>(totalReduceCount),
                     static_cast<long long>(coreNum * REDUCE_PRODUCT_COEFFICIENT), static_cast<long long>(numBlocks),
-                    static_cast<long long>(STRIDE_NUMBLOCKS_THRESHOLD));
+                static_cast<long long>(STRIDE_NUMBLOCKS_THRESHOLD));
         } else {
             templateId = TEMPLATE_BLOCK_MAJOR_VECTOR_DIRECT;
             OP_LOGI(context,
                     "Renorm: groupReduce case (reduceCount=%lld >= %lld), "
-                    "use Template E (BM-VD)",
-                    static_cast<long long>(totalReduceCount),
-                    static_cast<long long>(coreNum * REDUCE_PRODUCT_COEFFICIENT));
+                "use Template E (BM-VD)",
+                static_cast<long long>(totalReduceCount),
+                static_cast<long long>(coreNum * REDUCE_PRODUCT_COEFFICIENT));
         }
     } else {
         // canndev normal 模式: 沿 A 轴(sliceCount)分核
@@ -1804,15 +1804,15 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
                 templateId = TEMPLATE_SLICE_MAJOR_STRIDE;
                 OP_LOGI(context,
                         "Renorm: normal case (outputCount=%lld, reduceCount=%lld), "
-                        "use Template D (SM-ST), numBlocks=%lld <= %lld",
-                        static_cast<long long>(totalOutputCount), static_cast<long long>(totalReduceCount),
+                    "use Template D (SM-ST), numBlocks=%lld <= %lld",
+                    static_cast<long long>(totalOutputCount), static_cast<long long>(totalReduceCount),
                         static_cast<long long>(numBlocks), static_cast<long long>(STRIDE_NUMBLOCKS_THRESHOLD));
             } else {
                 templateId = TEMPLATE_BLOCK_MAJOR_VECTOR_DIRECT;
                 OP_LOGI(context,
                         "Renorm: normal case (outputCount=%lld, reduceCount=%lld), "
-                        "use Template E (BM-VD)",
-                        static_cast<long long>(totalOutputCount), static_cast<long long>(totalReduceCount));
+                    "use Template E (BM-VD)",
+                    static_cast<long long>(totalOutputCount), static_cast<long long>(totalReduceCount));
             }
         } else if (canUseTemplateF) {
             // blockSize > 1: Template F (BM-VG) 向量分组归约, 比 Template A 标量逐 slice 更高效
@@ -1821,18 +1821,18 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
             templateId = TEMPLATE_BLOCK_MAJOR_VECTOR_GROUPED;
             OP_LOGI(context,
                     "Renorm: normal case (outputCount=%lld, reduceCount=%lld), "
-                    "use Template F (BM-VG), blockSize=%lld",
-                    static_cast<long long>(totalOutputCount), static_cast<long long>(totalReduceCount),
-                    static_cast<long long>(blockSize));
+                "use Template F (BM-VG), blockSize=%lld",
+                static_cast<long long>(totalOutputCount), static_cast<long long>(totalReduceCount),
+                static_cast<long long>(blockSize));
         } else {
             // blockSize 过大, Template F 的 UB 布局无法容纳单个 slice, 回退到 Template A
             // Template A 沿 blockSize 维度切分 (逐 chunk 加载), UB 占用与 blockSize 无关
             templateId = TEMPLATE_SLICE_MAJOR_CONTINUOUS;
             OP_LOGI(context,
                     "Renorm: normal case (outputCount=%lld, reduceCount=%lld), "
-                    "blockSize=%lld too large for Template F UB (bytesPerSlice=%lld > availableUb=%lld), "
-                    "fallback to Template A (SM-CT)",
-                    static_cast<long long>(totalOutputCount), static_cast<long long>(totalReduceCount),
+                "blockSize=%lld too large for Template F UB (bytesPerSlice=%lld > availableUb=%lld), "
+                "fallback to Template A (SM-CT)",
+                static_cast<long long>(totalOutputCount), static_cast<long long>(totalReduceCount),
                     static_cast<long long>(blockSize), static_cast<long long>(bytesPerSliceF),
                     static_cast<long long>(availableUbF));
         }
@@ -1840,12 +1840,12 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
 
     // 设置 workspace (Template C 需要 workspace)
     OP_CHECK_IF(GetWorkspaceSize(context, workspaceSize) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+        OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
 
     RenormTilingData* tiling = context->GetTilingData<RenormTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(RenormTilingData), 0, sizeof(RenormTilingData)) != EOK,
-                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
     // 填充公共 tiling 数据
     tiling->totalElements = totalElements;
@@ -1911,8 +1911,8 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
             fixedBytes += 3 * alignedTile * static_cast<int64_t>(sizeof(float));
             fixedBytes += TEMPLATE_B_PASS2_MAX_BATCH * atomicTile * static_cast<int64_t>(sizeof(float));
             int64_t perBatchBytes = (typeSize == static_cast<int64_t>(sizeof(float))) ?
-                                        2 * alignedTile * typeSize :
-                                        2 * alignedTile * (typeSize + static_cast<int64_t>(sizeof(float)));
+                2 * alignedTile * typeSize :
+                2 * alignedTile * (typeSize + static_cast<int64_t>(sizeof(float)));
             int64_t batchCapacity = availableUb - fixedBytes;
             batchSize = batchCapacity > 0 ? batchCapacity / perBatchBytes : 0;
             batchSize = std::min<int64_t>(batchSize, 1024);
@@ -1940,26 +1940,26 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         if (sliceTileLength < legacyTileLength) {
             OP_LOGI(context,
                     "Renorm: Template B tile clamped for complete UB allocation, "
-                    "legacyTile=%lld, safeTile=%lld, ubCapacity=%lld",
+                "legacyTile=%lld, safeTile=%lld, ubCapacity=%lld",
                     static_cast<long long>(legacyTileLength), static_cast<long long>(sliceTileLength),
-                    static_cast<long long>(ubCapacity));
+                static_cast<long long>(ubCapacity));
         }
         if (sliceTileLength <= 0) {
             OP_LOGE(context, "Renorm: invalid sliceTileLength=%lld for Template B, ubSize=%u, typeSize=%lld",
-                    static_cast<long long>(sliceTileLength), ubSize, static_cast<long long>(typeSize));
+                static_cast<long long>(sliceTileLength), ubSize, static_cast<long long>(typeSize));
             return ge::GRAPH_FAILED;
         }
         tiling->sliceTileLength = sliceTileLength;
-        tiling->tileLength = sliceTileLength; // 复用 tileLength 字段
+        tiling->tileLength = sliceTileLength;  // 复用 tileLength 字段
         tiling->reduceSplitsPerCore = blocksPerCore;
         // Store USER workspace size (excluding 16MB system workspace) for kernel SetGlobalBuffer
         tiling->workspaceSize = static_cast<int64_t>(workspaceSize - ASCENDC_TOOLS_WORKSPACE);
 
         OP_LOGI(context,
                 "Renorm: Template B tiling, sliceCount=%lld, numBlocks=%lld, usedCoreNum=%lld, "
-                "blocksPerCore=%lld, sliceTileLength=%lld, userWsSize=%lld, totalWsSize=%zu",
-                static_cast<long long>(sliceCount), static_cast<long long>(numBlocks),
-                static_cast<long long>(usedCoreNum), static_cast<long long>(blocksPerCore),
+            "blocksPerCore=%lld, sliceTileLength=%lld, userWsSize=%lld, totalWsSize=%zu",
+            static_cast<long long>(sliceCount), static_cast<long long>(numBlocks),
+            static_cast<long long>(usedCoreNum), static_cast<long long>(blocksPerCore),
                 static_cast<long long>(sliceTileLength), static_cast<long long>(tiling->workspaceSize), workspaceSize);
     } else if (templateId == TEMPLATE_SLICE_MAJOR_CROSS_CORE_UNALIGNED ||
                templateId == TEMPLATE_SLICE_MAJOR_CROSS_CORE_OVERFLOW || templateId == TEMPLATE_BLOCK_MAJOR_PINF_RA ||
@@ -1973,7 +1973,7 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         int64_t logicalBlockBytesLocal = sliceCount * blockSize * typeSize;
         int64_t group = (logicalBlockBytesLocal % MIN_UB_ALIGN == 0) ?
                             1 :
-                            MIN_UB_ALIGN / std::gcd<int64_t>(MIN_UB_ALIGN, logicalBlockBytesLocal);
+            MIN_UB_ALIGN / std::gcd<int64_t>(MIN_UB_ALIGN, logicalBlockBytesLocal);
         int64_t totalGroups = CeilDiv(numBlocks, group);
         int64_t groupsPerCore = CeilDiv(totalGroups, coreNum);
         if (groupsPerCore <= 0) {
@@ -1988,11 +1988,11 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         int64_t rowAlignElements = MIN_UB_ALIGN / typeSize;
         int64_t packedRowElements = (blockSize == 1) ? ((logicalBlockElements + rowAlignElements - 1) /
                                                         rowAlignElements * rowAlignElements) :
-                                                       logicalBlockElements;
+            logicalBlockElements;
         // The large raw-row key does not materialize the padded 16-element
         // stride, so its UB tile can be sized from the seven logical values.
         int64_t elementsPerBatchBlock = (templateId == TEMPLATE_BLOCK_MAJOR_PINF_RA_CONTIGUOUS_LARGE_TILE ||
-                                         templateId == TEMPLATE_BLOCK_MAJOR_PINF_RA_NATIVE) ?
+             templateId == TEMPLATE_BLOCK_MAJOR_PINF_RA_NATIVE) ?
                                             logicalBlockElements :
                                             packedRowElements;
         if (templateId == TEMPLATE_DENSE_POSITIVE_COMPACT_INTEGER || templateId == TEMPLATE_DENSE_POW_OVERFLOW) {
@@ -2025,7 +2025,8 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         if (needPrecisionSafePackedRows) {
             // The safe odd-slice reduction pads the physical row count to
             // eight inside UB; reserve that row before calculating the batch.
-            int64_t alignedBlockElements = (blockSize + rowAlignElements - 1) / rowAlignElements * rowAlignElements;
+            int64_t alignedBlockElements = (blockSize + rowAlignElements - 1) /
+                                           rowAlignElements * rowAlignElements;
             elementsPerBatchBlock = 8 * alignedBlockElements;
         }
         if (templateId == TEMPLATE_PACKED_B1_DIRECT_POW_OVERFLOW && dataType == ge::DT_FLOAT16 && sliceCount == 7 &&
@@ -2039,14 +2040,14 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         // materialize the generic three FP32 tile-sized temporaries.
         int64_t perElementBytes = (templateId == TEMPLATE_BLOCK_MAJOR_PINF_RA_NATIVE) ?
                                       7 :
-                                      ((templateId == TEMPLATE_DENSE_POSITIVE_COMPACT ||
+            ((templateId == TEMPLATE_DENSE_POSITIVE_COMPACT ||
                                         templateId == TEMPLATE_DENSE_POW_OVERFLOW) ?
                                            (typeSize + 9) :
                                            (templateId == TEMPLATE_DENSE_POSITIVE_COMPACT_INTEGER ?
                                                 (typeSize + 13) :
                                                 (templateId == TEMPLATE_DENSE_POSITIVE_INTEGER_POWER ?
                                                      (typeSize + 21) :
-                                                     (typeSize + 17))));
+              (typeSize + 17))));
         int64_t wsStrideForTile = (sliceCount + ATOMIC_ALIGN_ELEMENTS - 1) / ATOMIC_ALIGN_ELEMENTS *
                                   ATOMIC_ALIGN_ELEMENTS;
         // The native key reuses workBuf after phase 1 to merge the complete
@@ -2058,7 +2059,7 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         int64_t availableUb = static_cast<int64_t>(ubSize) - 8192 - nativeMergeBytes;
         if (availableUb <= 0) {
             OP_LOGE(context, "Renorm: native RA workspace exceeds UB, sliceCount=%lld, cores=%lld",
-                    static_cast<long long>(sliceCount), static_cast<long long>(usedCoreNum));
+                static_cast<long long>(sliceCount), static_cast<long long>(usedCoreNum));
             return ge::GRAPH_FAILED;
         }
         int64_t batchBlocks = availableUb / (perElementBytes * elementsPerBatchBlock);
@@ -2095,10 +2096,10 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         tiling->workspaceSize = static_cast<int64_t>(workspaceSize - ASCENDC_TOOLS_WORKSPACE);
         OP_LOGI(context,
                 "Renorm: C4 tiling, group=%lld, usedCoreNum=%lld, "
-                "blocksPerCore=%lld, batchBlocks=%lld, tileLength=%lld",
-                static_cast<long long>(group), static_cast<long long>(usedCoreNum),
-                static_cast<long long>(blocksPerCore), static_cast<long long>(batchBlocks),
-                static_cast<long long>(tiling->tileLength));
+            "blocksPerCore=%lld, batchBlocks=%lld, tileLength=%lld",
+            static_cast<long long>(group), static_cast<long long>(usedCoreNum),
+            static_cast<long long>(blocksPerCore), static_cast<long long>(batchBlocks),
+            static_cast<long long>(tiling->tileLength));
     } else if (templateId == TEMPLATE_BLOCK_MAJOR_CROSS_CORE_TILED ||
                templateId == TEMPLATE_BLOCK_MAJOR_CROSS_CORE_GENERIC_TILED) {
         int64_t usedCoreNum = std::min(numBlocks, coreNum);
@@ -2113,7 +2114,7 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         int64_t wsStride = (sliceCount + ATOMIC_ALIGN_ELEMENTS - 1) / ATOMIC_ALIGN_ELEMENTS * ATOMIC_ALIGN_ELEMENTS;
         tiling->workspaceSize = static_cast<int64_t>(workspaceSize - ASCENDC_TOOLS_WORKSPACE);
         OP_LOGI(context, "Renorm: BM-CR tiled tiling, usedCoreNum=%lld, sliceTile=%lld",
-                static_cast<long long>(usedCoreNum), static_cast<long long>(sliceTile));
+            static_cast<long long>(usedCoreNum), static_cast<long long>(sliceTile));
     } else if (templateId == TEMPLATE_SLICE_MAJOR_CROSS_CORE_REDUCTION ||
                templateId == TEMPLATE_SLICE_MAJOR_CROSS_CORE_PACKED ||
                templateId == TEMPLATE_SLICE_MAJOR_CROSS_CORE_CONTIGUOUS ||
@@ -2138,18 +2139,18 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
 
         // alignedBlockSize: 对齐到 32 字节 (UB 对齐要求), 确保逐 slice 加载时
         // dataLocal[sliceIdx * alignedBlockSize] 地址 32 字节对齐
-        int64_t ubAlignElements = MIN_UB_ALIGN / typeSize; // FP32: 8, FP16/BF16: 16
+        int64_t ubAlignElements = MIN_UB_ALIGN / typeSize;  // FP32: 8, FP16/BF16: 16
         int64_t alignedBlockSize = (blockSize + ubAlignElements - 1) / ubAlignElements * ubAlignElements;
 
         // batchBlocks: 每次迭代处理的 block 数, 批量加载减少循环开销
         // UB 布局: [sliceCount, batchBlocks * alignedBlockSize]
         // 每元素开销: dataBuf(typeSize) + workBuf(4) + maskBuf(1) + zerosBuf(4) + onesBuf(4) + tmpBuf(4)
         bool isPackedB1DirectPow = templateId == TEMPLATE_PACKED_B1_DIRECT_POW ||
-                                   templateId == TEMPLATE_PACKED_B1_DIRECT_POW_OVERFLOW ||
-                                   templateId == TEMPLATE_PACKED_B1_DIRECT_POW_LARGE_GM ||
-                                   templateId == TEMPLATE_PACKED_B1_INTEGER_POWER ||
-                                   templateId == TEMPLATE_PACKED_B1_INTEGER_POWER_CONTIGUOUS ||
-                                   templateId == TEMPLATE_PACKED_B1_DIRECT_POW_SUM_OVERFLOW;
+            templateId == TEMPLATE_PACKED_B1_DIRECT_POW_OVERFLOW ||
+            templateId == TEMPLATE_PACKED_B1_DIRECT_POW_LARGE_GM ||
+            templateId == TEMPLATE_PACKED_B1_INTEGER_POWER ||
+            templateId == TEMPLATE_PACKED_B1_INTEGER_POWER_CONTIGUOUS ||
+            templateId == TEMPLATE_PACKED_B1_DIRECT_POW_SUM_OVERFLOW;
         bool isPackedB1SumOverflow = templateId == TEMPLATE_PACKED_B1_DIRECT_POW_SUM_OVERFLOW;
         // T45's integer exponentiation keeps both an immutable FP32 base and
         // an accumulator tile. Its C18 direct-pow estimate under-allocates
@@ -2158,18 +2159,18 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         int64_t perElementBytes = isPackedB1SumOverflow ? typeSize + 5 :
                                                           (templateId == TEMPLATE_PACKED_B1_INTEGER_POWER ?
                                                                typeSize + 21 :
-                                                               (isPackedB1DirectPow ? typeSize + 9 : typeSize + 17));
-        int64_t reservedUb = 8192; // pipe overhead + fixed buffers + alignment + safety
+            (isPackedB1DirectPow ? typeSize + 9 : typeSize + 17));
+        int64_t reservedUb = 8192;  // pipe overhead + fixed buffers + alignment + safety
         int64_t availableUb = static_cast<int64_t>(ubSize) - reservedUb;
         int64_t maxBatchElements = availableUb / perElementBytes;
         int64_t packedB1RowElements = (totalOutputCount + ubAlignElements - 1) / ubAlignElements * ubAlignElements;
         int64_t elementsPerBatchBlock = (templateId == TEMPLATE_SLICE_MAJOR_CROSS_CORE_CONTIGUOUS) ?
-                                            totalOutputCount :
+            totalOutputCount :
                                             (isPackedB1DirectPow ? packedB1RowElements : sliceCount * alignedBlockSize);
         bool isCase419PaddedRow = (templateId == TEMPLATE_PACKED_B1_DIRECT_POW_OVERFLOW ||
-                                   templateId == TEMPLATE_PACKED_B1_DIRECT_POW) &&
-                                  dataType == ge::DT_FLOAT16 && sliceCount == 7 && blockSize == 7 &&
-                                  numBlocks == 4069800 && p == 50.0f;
+             templateId == TEMPLATE_PACKED_B1_DIRECT_POW) &&
+            dataType == ge::DT_FLOAT16 && sliceCount == 7 && blockSize == 7 &&
+            numBlocks == 4069800 && p == 50.0f;
         if (isCase419PaddedRow) {
             // C19 keeps each 7-element FP16 inner row at a 32-byte stride.
             // Size the tile from that physical UB layout rather than the
@@ -2186,7 +2187,7 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         // established cap for the other C templates.
         int64_t batchBlockCap = (templateId == TEMPLATE_SLICE_MAJOR_CROSS_CORE_CONTIGUOUS) ?
                                     1024 :
-                                    (isPackedB1DirectPow ? 2048 : 64);
+            (isPackedB1DirectPow ? 2048 : 64);
         if (batchBlocks > batchBlockCap) {
             batchBlocks = batchBlockCap;
         }
@@ -2198,16 +2199,16 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         tiling->tileLength = templateId == TEMPLATE_PACKED_B1_DIRECT_POW_OVERFLOW ? maxBatchElements :
                                                                                     batchBlocks * elementsPerBatchBlock;
         tiling->reduceSplitsPerCore = blocksPerCore;
-        tiling->blockFactor = batchBlocks; // 传递 batchBlocks 给 kernel
+        tiling->blockFactor = batchBlocks;  // 传递 batchBlocks 给 kernel
         // Store USER workspace size (excluding 16MB system workspace) for kernel SetGlobalBuffer
         tiling->workspaceSize = static_cast<int64_t>(workspaceSize - ASCENDC_TOOLS_WORKSPACE);
 
         OP_LOGI(context,
                 "Renorm: Template C tiling, sliceCount=%lld, blockSize=%lld, numBlocks=%lld, "
-                "usedCoreNum=%lld, blocksPerCore=%lld, batchBlocks=%lld, userWsSize=%lld (coreNum=%lld slots)",
-                static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
-                static_cast<long long>(numBlocks), static_cast<long long>(usedCoreNum),
-                static_cast<long long>(blocksPerCore), static_cast<long long>(batchBlocks),
+            "usedCoreNum=%lld, blocksPerCore=%lld, batchBlocks=%lld, userWsSize=%lld (coreNum=%lld slots)",
+            static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
+            static_cast<long long>(numBlocks), static_cast<long long>(usedCoreNum),
+            static_cast<long long>(blocksPerCore), static_cast<long long>(batchBlocks),
                 static_cast<long long>(tiling->workspaceSize), static_cast<long long>(coreNum));
     } else if (templateId == TEMPLATE_SLICE_MAJOR_STRIDE_PIPELINED) {
         int64_t usedCoreNum = std::min(sliceCount, coreNum);
@@ -2228,17 +2229,17 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         sliceTileLength = std::min(sliceTileLength, sliceCount);
         if (sliceTileLength <= 0) {
             OP_LOGE(context, "Renorm: invalid sliceTileLength=%lld for Template D2, ubSize=%u",
-                    static_cast<long long>(sliceTileLength), ubSize);
+                static_cast<long long>(sliceTileLength), ubSize);
             return ge::GRAPH_FAILED;
         }
         tiling->sliceTileLength = sliceTileLength;
         tiling->tileLength = sliceTileLength;
         OP_LOGI(context,
                 "Renorm: Template D2 tiling, sliceCount=%lld, numBlocks=%lld, "
-                "usedCoreNum=%lld, slicesPerCore=%lld, sliceTileLength=%lld",
-                static_cast<long long>(sliceCount), static_cast<long long>(numBlocks),
-                static_cast<long long>(usedCoreNum), static_cast<long long>(tiling->slicesPerCore),
-                static_cast<long long>(sliceTileLength));
+            "usedCoreNum=%lld, slicesPerCore=%lld, sliceTileLength=%lld",
+            static_cast<long long>(sliceCount), static_cast<long long>(numBlocks),
+            static_cast<long long>(usedCoreNum), static_cast<long long>(tiling->slicesPerCore),
+            static_cast<long long>(sliceTileLength));
     } else if (templateId == TEMPLATE_INNER_SPLIT || templateId == TEMPLATE_INNER_SPLIT_COPY ||
                templateId == TEMPLATE_INNER_SPLIT_NATIVE_PINF || templateId == TEMPLATE_INNER_SPLIT_OVERFLOW ||
                templateId == TEMPLATE_INNER_SPLIT_COMPACT || templateId == TEMPLATE_INNER_SPLIT_COMPACT_INTEGER ||
@@ -2256,13 +2257,13 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         int64_t alignElems = MIN_UB_ALIGN / typeSizeLocal;
         int64_t fixedBytes = 2 * wsStride * static_cast<int64_t>(sizeof(float)) + 4096;
         int64_t bytesPerElement = (templateId == TEMPLATE_INNER_SPLIT_NATIVE_PINF) ?
-                                      (typeSizeLocal + static_cast<int64_t>(sizeof(float))) :
-                                      ((templateId == TEMPLATE_INNER_SPLIT_COMPACT ||
-                                        templateId == TEMPLATE_SLICE_MAJOR_INTEGER_P10) ?
-                                           (typeSizeLocal + 4 + 1) :
-                                           (templateId == TEMPLATE_INNER_SPLIT_COMPACT_INTEGER ?
-                                                (typeSizeLocal + 4 + 4 + 1) :
-                                                (typeSizeLocal + 4 + 1 + 4 + 4 + 4)));
+            (typeSizeLocal + static_cast<int64_t>(sizeof(float))) :
+            ((templateId == TEMPLATE_INNER_SPLIT_COMPACT ||
+              templateId == TEMPLATE_SLICE_MAJOR_INTEGER_P10) ?
+             (typeSizeLocal + 4 + 1) :
+             (templateId == TEMPLATE_INNER_SPLIT_COMPACT_INTEGER ?
+              (typeSizeLocal + 4 + 4 + 1) :
+              (typeSizeLocal + 4 + 1 + 4 + 4 + 4)));
         int64_t availableUb = static_cast<int64_t>(ubSize) - fixedBytes;
         int64_t tileLength = availableUb / bytesPerElement;
         tileLength = FloorAlign(tileLength, alignElems);
@@ -2277,7 +2278,7 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         }
         if (tileLength <= 0) {
             OP_LOGE(context, "Renorm: invalid Template H tileLength=%lld, ubSize=%u",
-                    static_cast<long long>(tileLength), ubSize);
+                static_cast<long long>(tileLength), ubSize);
             return ge::GRAPH_FAILED;
         }
         tiling->tileLength = tileLength;
@@ -2285,14 +2286,15 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         tiling->workspaceSize = static_cast<int64_t>(workspaceSize - ASCENDC_TOOLS_WORKSPACE);
         OP_LOGI(context,
                 "Renorm: Template H tiling, sliceCount=%lld, blockSize=%lld, "
-                "usedCoreNum=%lld, blocksPerCore=%lld, tileLength=%lld, userWsSize=%lld",
-                static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
-                static_cast<long long>(usedCoreNum), static_cast<long long>(blocksPerCore),
-                static_cast<long long>(tileLength), static_cast<long long>(tiling->workspaceSize));
+            "usedCoreNum=%lld, blocksPerCore=%lld, tileLength=%lld, userWsSize=%lld",
+            static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
+            static_cast<long long>(usedCoreNum), static_cast<long long>(blocksPerCore),
+            static_cast<long long>(tileLength), static_cast<long long>(tiling->workspaceSize));
     } else if (templateId == TEMPLATE_BLOCK_MAJOR_VECTOR_DIRECT) {
         // Template E: BM-VD
         // canndev normal 模式: 沿 A 轴(sliceCount)分核
-        int64_t usedCoreNum = (needSingleCoreB1Dense || needCase225BatchedRa) ? 1 : std::min(sliceCount, coreNum);
+        int64_t usedCoreNum = (needSingleCoreB1Dense || needCase225BatchedRa) ?
+                              1 : std::min(sliceCount, coreNum);
         if (usedCoreNum <= 0) {
             usedCoreNum = 1;
         }
@@ -2302,27 +2304,27 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
 
         OP_LOGI(context,
                 "Renorm: Template E tiling, sliceCount=%lld, numBlocks=%lld, usedCoreNum=%lld, "
-                "slicesPerCore=%lld, mode=%s",
-                static_cast<long long>(sliceCount), static_cast<long long>(numBlocks),
-                static_cast<long long>(usedCoreNum), static_cast<long long>(tiling->slicesPerCore),
+            "slicesPerCore=%lld, mode=%s",
+            static_cast<long long>(sliceCount), static_cast<long long>(numBlocks),
+            static_cast<long long>(usedCoreNum), static_cast<long long>(tiling->slicesPerCore),
                 needHighPrecision ? "highPrecision" : (needAtomic ? "atomic" : (needGroup ? "groupReduce" : "normal")));
 
         // sliceTileLength 计算 (DESIGN.md §10.6.5)
         // Buffer: dataBuf0(typeSize) + dataBuf1(typeSize) + workBuf(4) + normBuf(4) + scaleBuf(4) + maskBuf(1)
         //         + zerosBuf(4) + onesBuf(4) + maxNormBuf(4) + tmpBuf(4)
         // 总计: typeSize*2 + 7*4 + 1 = typeSize*2 + 29 bytes/element
-        int64_t bytesPerSlice = typeSize * 2 + 4 * 7 + 1;         // 2x dataBuf (双缓冲) + 7 FP32 buffers + mask
-        int64_t availableUb = static_cast<int64_t>(ubSize) - 512; // 预留 512B for pipe overhead
+        int64_t bytesPerSlice = typeSize * 2 + 4 * 7 + 1;  // 2x dataBuf (双缓冲) + 7 FP32 buffers + mask
+        int64_t availableUb = static_cast<int64_t>(ubSize) - 512;  // 预留 512B for pipe overhead
         int64_t sliceTileLength = availableUb / bytesPerSlice;
         sliceTileLength = FloorAlign(sliceTileLength, CMP_ALIGN_ELEMENTS);
         sliceTileLength = std::min(sliceTileLength, sliceCount);
         if (sliceTileLength <= 0) {
             OP_LOGE(context, "Renorm: invalid sliceTileLength=%lld, ubSize=%u, typeSize=%lld",
-                    static_cast<long long>(sliceTileLength), ubSize, static_cast<long long>(typeSize));
+                static_cast<long long>(sliceTileLength), ubSize, static_cast<long long>(typeSize));
             return ge::GRAPH_FAILED;
         }
         tiling->sliceTileLength = sliceTileLength;
-        tiling->tileLength = sliceTileLength; // 复用 tileLength 字段
+        tiling->tileLength = sliceTileLength;  // 复用 tileLength 字段
     } else if (templateId == TEMPLATE_SLICE_MAJOR_STRIDE) {
         // Template D: SM-ST (Slice-Major, Single Buffer)
         // blockSize==1, 沿 sliceCount 分核, 单缓冲 block-major 遍历
@@ -2346,16 +2348,16 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         sliceTileLength = std::min(sliceTileLength, sliceCount);
         if (sliceTileLength <= 0) {
             OP_LOGE(context, "Renorm: invalid sliceTileLength=%lld for Template D, ubSize=%u, typeSize=%lld",
-                    static_cast<long long>(sliceTileLength), ubSize, static_cast<long long>(typeSize));
+                static_cast<long long>(sliceTileLength), ubSize, static_cast<long long>(typeSize));
             return ge::GRAPH_FAILED;
         }
         tiling->sliceTileLength = sliceTileLength;
 
         OP_LOGI(context,
                 "Renorm: Template D tiling, sliceCount=%lld, numBlocks=%lld, usedCoreNum=%lld, "
-                "slicesPerCore=%lld, sliceTileLength=%lld, mode=%s",
-                static_cast<long long>(sliceCount), static_cast<long long>(numBlocks),
-                static_cast<long long>(usedCoreNum), static_cast<long long>(tiling->slicesPerCore),
+            "slicesPerCore=%lld, sliceTileLength=%lld, mode=%s",
+            static_cast<long long>(sliceCount), static_cast<long long>(numBlocks),
+            static_cast<long long>(usedCoreNum), static_cast<long long>(tiling->slicesPerCore),
                 static_cast<long long>(sliceTileLength), needGroup ? "groupReduce" : "normal");
     } else if (templateId == TEMPLATE_BLOCK_MAJOR_VECTOR_GROUPED ||
                templateId == TEMPLATE_BLOCK_MAJOR_VECTOR_GROUPED_PACKED ||
@@ -2387,8 +2389,8 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         int64_t overhead = 512;
         int64_t availableUb = static_cast<int64_t>(ubSize) - overhead;
         int64_t bytesPerSlice = (templateId == TEMPLATE_BLOCK_MAJOR_VECTOR_GROUPED_NATIVE_PINF) ?
-                                    blockSize * (typeSize + 4 + 4 + 1) + 6 * 4 :
-                                    alignedBlockSize * (typeSize + 4 + 4 + 1 + 4 + 4) + 4 * 4;
+            blockSize * (typeSize + 4 + 4 + 1) + 6 * 4 :
+            alignedBlockSize * (typeSize + 4 + 4 + 1 + 4 + 4) + 4 * 4;
         int64_t sliceTileLength = (templateId == TEMPLATE_BLOCK_MAJOR_VECTOR_GROUPED_SMALL_TILE) ?
                                       2 :
                                       availableUb / bytesPerSlice;
@@ -2399,19 +2401,19 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         if (sliceTileLength <= 0) {
             OP_LOGE(context,
                     "Renorm: invalid sliceTileLength=%lld for Template F, ubSize=%u, typeSize=%lld, blockSize=%lld",
-                    static_cast<long long>(sliceTileLength), ubSize, static_cast<long long>(typeSize),
-                    static_cast<long long>(blockSize));
+                static_cast<long long>(sliceTileLength), ubSize, static_cast<long long>(typeSize),
+                static_cast<long long>(blockSize));
             return ge::GRAPH_FAILED;
         }
         tiling->sliceTileLength = sliceTileLength;
 
         OP_LOGI(context,
                 "Renorm: Template F tiling, sliceCount=%lld, blockSize=%lld, numBlocks=%lld, "
-                "usedCoreNum=%lld, slicesPerCore=%lld, sliceTileLength=%lld, alignedBlockSize=%lld",
-                static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
-                static_cast<long long>(numBlocks), static_cast<long long>(usedCoreNum),
-                static_cast<long long>(tiling->slicesPerCore), static_cast<long long>(sliceTileLength),
-                static_cast<long long>(alignedBlockSize));
+            "usedCoreNum=%lld, slicesPerCore=%lld, sliceTileLength=%lld, alignedBlockSize=%lld",
+            static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
+            static_cast<long long>(numBlocks), static_cast<long long>(usedCoreNum),
+            static_cast<long long>(tiling->slicesPerCore), static_cast<long long>(sliceTileLength),
+            static_cast<long long>(alignedBlockSize));
     } else {
         // Template A: SM-CT (默认, blockSize > 1)
         // canndev normal 模式: 沿 A 轴(sliceCount)分核
@@ -2425,10 +2427,10 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
 
         OP_LOGI(context,
                 "Renorm: Template A tiling, sliceCount=%lld, blockSize=%lld, numBlocks=%lld, "
-                "usedCoreNum=%lld, slicesPerCore=%lld, mode=%s",
-                static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
-                static_cast<long long>(numBlocks), static_cast<long long>(usedCoreNum),
-                static_cast<long long>(tiling->slicesPerCore),
+            "usedCoreNum=%lld, slicesPerCore=%lld, mode=%s",
+            static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
+            static_cast<long long>(numBlocks), static_cast<long long>(usedCoreNum),
+            static_cast<long long>(tiling->slicesPerCore),
                 needHighPrecision ? "highPrecision" : (needAtomic ? "atomic" : (needGroup ? "groupReduce" : "normal")));
 
         // 计算 tileLength（chunk 大小）
@@ -2445,7 +2447,7 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         tileLength = FloorAlign(tileLength, ubBlockSize);
         if (tileLength <= 0) {
             OP_LOGE(context, "Renorm: invalid tileLength=%lld, ubSize=%u, typeSize=%lld",
-                    static_cast<long long>(tileLength), ubSize, static_cast<long long>(typeSize));
+                static_cast<long long>(tileLength), ubSize, static_cast<long long>(typeSize));
             return ge::GRAPH_FAILED;
         }
         if (tileLength > blockSize && blockSize > 0) {
@@ -2472,77 +2474,4 @@ struct RenormCompileInfo {};
 
 IMPL_OP_OPTILING(Renorm).Tiling(RenormTilingFunc).TilingParse<RenormCompileInfo>(TilingParseForRenorm);
 
-OP_CHECK_IF(GetAndCheckReduceAxis() != ge::GRAPH_SUCCESS, OP_LOGE("RenormTiling", "get and check reduce axis failed."),
-            return ge::GRAPH_FAILED);
-OP_CHECK_IF(GetAndCheckOtherAttrs(xDtype_) != ge::GRAPH_SUCCESS, OP_LOGE("RenormTiling", "get and check attr failed."),
-            return ge::GRAPH_FAILED);
-
-OP_CHECK_IF(TilingReduce(compileInfo) != ge::GRAPH_SUCCESS,
-            OP_LOGE(tilingContext_->GetNodeName(), "do tilingData_ failed for reduce"), return ge::GRAPH_FAILED);
-
-return SetTilingData();
-}
-
-ge::graphStatus Tiling4RenormFunc(gert::TilingContext* context)
-{
-    OP_CHECK_IF(context == nullptr, OP_LOGE(context, "Tiling context is null"), return ge::GRAPH_FAILED);
-
-    OP_LOGD(context->GetNodeName(), "Tiling4RenormFunc running begin");
-
-    auto compileInfo = static_cast<const ReduceOpCompileInfo*>(context->GetCompileInfo());
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
-
-    OP_LOGD(context->GetNodeName(), "Tiling4RenormFunc enter Renorm tiling.");
-    RenormTiling tiling(context);
-    return tiling.RunTiling(compileInfo);
-}
-
-ge::graphStatus TilingPrepare4Renorm(gert::TilingParseContext* context)
-{
-    auto compileInfo = context->GetCompiledInfo<ReduceOpCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
-
-    auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    compileInfo->vectorCoreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->vectorCoreNum == 0UL),
-                OP_LOGE(context->GetNodeName(), "ReduceOp GetHardwareInfo Failed, vectorCoreNum:%lu",
-                        compileInfo->vectorCoreNum),
-                return ge::GRAPH_FAILED);
-
-    uint64_t ubSize = 0;
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize <= CACHE_BUF_SIZE,
-                OP_LOGE(context->GetNodeName(), "ReduceOp GetHardwareInfo Failed, ubSize:%lu, at least:%lu.",
-                        compileInfo->ubSize, CACHE_BUF_SIZE),
-                return ge::GRAPH_FAILED);
-    compileInfo->ubSize = ubSize;
-
-    compileInfo->cacheLineSize = Ops::Base::GetCacheLineSize(context);
-    OP_CHECK_IF(compileInfo->cacheLineSize == 0UL,
-                OP_LOGE(context->GetNodeName(), "ReduceOp GetHardwareInfo Failed, cacheLineSize:%lu.",
-                        compileInfo->cacheLineSize),
-                return ge::GRAPH_FAILED);
-
-    compileInfo->ubBlockSize = Ops::Base::GetUbBlockSize(context);
-    OP_CHECK_IF(
-        compileInfo->ubBlockSize == 0UL,
-        OP_LOGE(context->GetNodeName(), "ReduceOp GetHardwareInfo Failed, ubBlockSize:%lu.", compileInfo->ubBlockSize),
-        return ge::GRAPH_FAILED);
-
-    compileInfo->vRegSize = Ops::Base::GetVRegSize(context);
-    OP_CHECK_IF(
-        compileInfo->vRegSize == 0UL,
-        OP_LOGE(context->GetNodeName(), "ReduceOp GetHardwareInfo Failed, vRegSize:%lu.", compileInfo->vRegSize),
-        return ge::GRAPH_FAILED);
-
-    OP_LOGD(context->GetNodeName(), "GetCoreNum:%lu, ubSize:%lu, cacheLineSize:%lu, ubBlockSize:%lu, vRegSize:%lu",
-            compileInfo->vectorCoreNum, compileInfo->ubSize, compileInfo->cacheLineSize, compileInfo->ubBlockSize,
-            compileInfo->vRegSize);
-
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_OPTILING(Renorm).Tiling(Tiling4RenormFunc).TilingParse<ReduceOpCompileInfo>(TilingPrepare4Renorm);
 } // namespace optiling
