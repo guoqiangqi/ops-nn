@@ -2472,4 +2472,77 @@ struct RenormCompileInfo {};
 
 IMPL_OP_OPTILING(Renorm).Tiling(RenormTilingFunc).TilingParse<RenormCompileInfo>(TilingParseForRenorm);
 
+    OP_CHECK_IF(GetAndCheckReduceAxis() != ge::GRAPH_SUCCESS,
+                OP_LOGE("RenormTiling", "get and check reduce axis failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetAndCheckOtherAttrs(xDtype_) != ge::GRAPH_SUCCESS,
+                OP_LOGE("RenormTiling", "get and check attr failed."), return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(TilingReduce(compileInfo) != ge::GRAPH_SUCCESS,
+                OP_LOGE(tilingContext_->GetNodeName(), "do tilingData_ failed for reduce"), return ge::GRAPH_FAILED);
+
+    return SetTilingData();
+}
+
+ge::graphStatus Tiling4RenormFunc(gert::TilingContext* context)
+{
+    OP_CHECK_IF(context == nullptr, OP_LOGE(context, "Tiling context is null"), return ge::GRAPH_FAILED);
+
+    OP_LOGD(context->GetNodeName(), "Tiling4RenormFunc running begin");
+
+    auto compileInfo = static_cast<const ReduceOpCompileInfo*>(context->GetCompileInfo());
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+
+    OP_LOGD(context->GetNodeName(), "Tiling4RenormFunc enter Renorm tiling.");
+    RenormTiling tiling(context);
+    return tiling.RunTiling(compileInfo);
+}
+
+ge::graphStatus TilingPrepare4Renorm(gert::TilingParseContext* context)
+{
+    auto compileInfo = context->GetCompiledInfo<ReduceOpCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+
+    auto platformInfo = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    compileInfo->vectorCoreNum = ascendcPlatform.GetCoreNumAiv();
+    OP_CHECK_IF((compileInfo->vectorCoreNum == 0UL),
+                OP_LOGE(context->GetNodeName(), "ReduceOp GetHardwareInfo Failed, vectorCoreNum:%lu",
+                        compileInfo->vectorCoreNum),
+                return ge::GRAPH_FAILED);
+
+    uint64_t ubSize = 0;
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    OP_CHECK_IF(ubSize <= CACHE_BUF_SIZE,
+                OP_LOGE(context->GetNodeName(), "ReduceOp GetHardwareInfo Failed, ubSize:%lu, at least:%lu.",
+                        compileInfo->ubSize, CACHE_BUF_SIZE),
+                return ge::GRAPH_FAILED);
+    compileInfo->ubSize = ubSize;
+
+    compileInfo->cacheLineSize = Ops::Base::GetCacheLineSize(context);
+    OP_CHECK_IF(compileInfo->cacheLineSize == 0UL,
+                OP_LOGE(context->GetNodeName(), "ReduceOp GetHardwareInfo Failed, cacheLineSize:%lu.",
+                        compileInfo->cacheLineSize),
+                return ge::GRAPH_FAILED);
+
+    compileInfo->ubBlockSize = Ops::Base::GetUbBlockSize(context);
+    OP_CHECK_IF(
+        compileInfo->ubBlockSize == 0UL,
+        OP_LOGE(context->GetNodeName(), "ReduceOp GetHardwareInfo Failed, ubBlockSize:%lu.", compileInfo->ubBlockSize),
+        return ge::GRAPH_FAILED);
+
+    compileInfo->vRegSize = Ops::Base::GetVRegSize(context);
+    OP_CHECK_IF(
+        compileInfo->vRegSize == 0UL,
+        OP_LOGE(context->GetNodeName(), "ReduceOp GetHardwareInfo Failed, vRegSize:%lu.", compileInfo->vRegSize),
+        return ge::GRAPH_FAILED);
+
+    OP_LOGD(context->GetNodeName(), "GetCoreNum:%lu, ubSize:%lu, cacheLineSize:%lu, ubBlockSize:%lu, vRegSize:%lu",
+            compileInfo->vectorCoreNum, compileInfo->ubSize, compileInfo->cacheLineSize, compileInfo->ubBlockSize,
+            compileInfo->vRegSize);
+
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_OPTILING(Renorm).Tiling(Tiling4RenormFunc).TilingParse<ReduceOpCompileInfo>(TilingPrepare4Renorm);
 } // namespace optiling
