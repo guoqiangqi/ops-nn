@@ -41,9 +41,14 @@ def write_back(dst, src):
     if isinstance(dst, np.ndarray):
         np.copyto(dst, src)
     else:
-        from matmul_golden_util import write_back as copy
+        import torch
 
-        copy(dst, src)
+        # NumPy extension dtypes cannot be passed directly to torch.from_numpy.
+        # They have already been rounded to the input dtype, so FP32 conversion
+        # is lossless here; keep integer bias in its original integer dtype.
+        if str(src.dtype) in ("bfloat16", "float8_e4m3fn", "float8_e5m2", "hifloat8"):
+            src = src.astype(np.float32)
+        dst.copy_(torch.from_numpy(src).to(dst.dtype))
 
 
 def to_numpy(value):
@@ -184,7 +189,7 @@ class MixNdAclnnSpec:
     ):
         if offset is not None:
             raise ValueError("Offset is outside ordinary ND Mix")
-        return reference(
+        result = reference(
             x1,
             x2,
             scale,
@@ -194,6 +199,13 @@ class MixNdAclnnSpec:
             transposeX2,
             dtype_to_str(to_numpy(out).dtype),
         )
+        if not isinstance(out, np.ndarray):
+            import torch
+
+            # TTK 3.0.0 cannot compare a Torch BF16 output with NumPy golden.
+            # Keep the already-rounded reference values and use Torch comparison.
+            return torch.from_numpy(result.astype(np.float32)).to(dtype=out.dtype)
+        return result
 
     @staticmethod
     def customize_inputs(
@@ -218,4 +230,18 @@ class MixNdAclnnSpec:
 __spec__ = {
     "quant_batch_matmul_v3": "MixNdKernelSpec",
     "aclnnQuantMatmulV4": "MixNdAclnnSpec",
+}
+
+# TTK 3.0.0 uses function registries; newer versions also accept TestSpec classes.
+kernel_golden = MixNdKernelSpec.golden
+kernel_inputs = MixNdKernelSpec.customize_inputs
+aclnn_golden = MixNdAclnnSpec.golden
+aclnn_inputs = MixNdAclnnSpec.customize_inputs
+__golden__ = {
+    "kernel": {"quant_batch_matmul_v3": "kernel_golden"},
+    "aclnn": {"aclnnQuantMatmulV4": "aclnn_golden"},
+}
+__input__ = {
+    "kernel": {"quant_batch_matmul_v3": "kernel_inputs"},
+    "aclnn": {"aclnnQuantMatmulV4": "aclnn_inputs"},
 }

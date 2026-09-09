@@ -74,6 +74,40 @@ class MixReferenceTest(unittest.TestCase):
         )
         np.testing.assert_array_equal(out, expected)
 
+    def test_aclnn_torch_input_write_back(self):
+        try:
+            import torch
+        except ImportError:
+            self.skipTest("PyTorch is required for the ACLNN input hook check")
+        from assets.mix_nd_golden import write_back
+
+        for np_dtype, torch_dtype in (
+            (ml_dtypes.bfloat16, torch.bfloat16),
+            (ml_dtypes.float8_e4m3fn, torch.float8_e4m3fn),
+            (ml_dtypes.float8_e5m2, torch.float8_e5m2),
+        ):
+            src = np.array([-2, -0.3, 0, 1.75], dtype=np_dtype)
+            dst = torch.empty(4, dtype=torch_dtype)
+            write_back(dst, src)
+            np.testing.assert_array_equal(dst.float().numpy(), src.astype(np.float32))
+        src = np.array([33032193, -33032191], dtype=np.int32)
+        dst = torch.empty(2, dtype=torch.int32)
+        write_back(dst, src)
+        np.testing.assert_array_equal(dst.numpy(), src)
+
+        from assets.mix_nd_golden import MixNdAclnnSpec
+
+        golden = MixNdAclnnSpec.golden(
+            torch.tensor([[2, -3]], dtype=torch.int8),
+            torch.tensor([[4], [5]], dtype=torch.int8),
+            torch.tensor([0.5], dtype=torch.float32),
+            out=torch.empty((1, 1), dtype=torch.bfloat16),
+        )
+        self.assertEqual(golden.dtype, torch.bfloat16)
+        self.assertTrue(
+            torch.equal(golden, torch.tensor([[-3.5]], dtype=torch.bfloat16))
+        )
+
     def test_input_seed_replay_and_cancellation_hook(self):
         args = (
             np.empty((1, 2048), np.int8),

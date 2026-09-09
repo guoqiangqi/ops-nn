@@ -34,11 +34,15 @@ def assess(manifest, evidence):
                 }
             )
             continue
-        if item.get("precision_status") != "PASS" or not item.get("log_path"):
+        if (
+            item.get("precision_status") != "PASS"
+            or item.get("memory_oob_status") != "PASS"
+            or not item.get("log_path")
+        ):
             failures.append(
                 {
                     "case_id": case["case_id"],
-                    "reason": "precision failed or missing source log",
+                    "reason": "precision/OOB failed or missing source log",
                 }
             )
             continue
