@@ -27,6 +27,7 @@
 
 #include "aclnn_add_rms_norm_quant_v2.h"
 #include "norm/add_rms_norm_quant/op_host/op_api/add_rms_norm_quant.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -103,13 +104,7 @@ static bool IsSocVersion910BC_310P()
     return false;
 }
 
-static bool IsSocVersion950()
-{
-    if (op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND950) {
-        return true;
-    }
-    return false;
-}
+static bool IsSocVersion950() { return Ops::NN::AclnnUtil::IsRegbase(); }
 
 static bool CheckInputNotNull(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
                               const aclTensor* scales1)
