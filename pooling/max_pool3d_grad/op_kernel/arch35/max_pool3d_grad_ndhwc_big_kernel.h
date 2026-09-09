@@ -537,13 +537,15 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     const int64_t inHw = tilingData_.base.hOutput * tilingData_.base.wOutput;
 
     // 多窗打包门控：VALID（组内窗口同尺寸）+ 满组（count == wFactor*C == 索引域
-    // lane 容量 64，v3 同款 repeatElm=V_REG_SIZE/sizeof(int32)）+ wFactor<=2（4 窗
-    // 打包的 gather 三件套 lane 语义未验证，详见 review 文档）。
-    // 其余情形（有 pad / C=16 / C 不能整除出 64 / 不满组尾窗）走已验证单窗路径。
+    // lane 容量 64，v3 同款 repeatElm=V_REG_SIZE/sizeof(int32)）+ wFactor<=2 +
+    // 仅 fp16。4 窗打包的 gather 三件套 lane 语义未验证（见 review 文档）；
+    // bf16 过三件套实测全窗塌缩（case 49 指纹 800=8窗全散射 f=0，fp16 同形 case 4
+    // 通过），fp32 的 u32 gather 分支未实证——两者一律走已验证单窗路径。
+    // 其余情形（有 pad / C=16 / C 不能整除出 64 / 不满组尾窗）同走单窗路径。
     constexpr int64_t vlIdxA3 = platform::GetVRegSize() / sizeof(int32_t);
     const int64_t wFactorRaw = vlIdxA3 / cDim_;
-    const bool a3On = (!isPad_) && (wFactorRaw >= 2) && (wFactorRaw <= 2) && (wFactorRaw * cDim_ == vlIdxA3) &&
-                      (wArgmaxActual_ >= 2);
+    const bool a3On = std::is_same<T, half>::value && (!isPad_) && (wFactorRaw >= 2) && (wFactorRaw <= 2) &&
+                      (wFactorRaw * cDim_ == vlIdxA3) && (wArgmaxActual_ >= 2);
     const int64_t wFactor = a3On ? wFactorRaw : 1;
 
     for (int64_t nIdx = 0; nIdx < nOutputActual_; nIdx++) {
