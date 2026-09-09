@@ -389,7 +389,7 @@ aclnnStatus aclnnBatchNormElemtBackwardGetWorkspaceSize(const aclTensor* gradOut
 
     auto meanDyXmuReshape = Reshape(inputCast, meanDyXmu, dimC, dimNum, uniqueExecutor.get());
     CHECK_RET(meanDyXmuReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
+#if 0
     auto meanDyCast = l0op::Cast(meanDyReshape, promoteType, uniqueExecutor.get());
     CHECK_RET(meanDyCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
@@ -406,7 +406,7 @@ aclnnStatus aclnnBatchNormElemtBackwardGetWorkspaceSize(const aclTensor* gradOut
 
     auto viewCopyResult = l0op::ViewCopy(outputCast, gradInput, uniqueExecutor.get());
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
+#endif
     // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
