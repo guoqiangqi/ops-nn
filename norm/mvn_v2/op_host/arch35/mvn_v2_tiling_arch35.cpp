@@ -696,6 +696,12 @@ ge::graphStatus MVNV2Tiling::Run()
     mvn_v2_host::MulticoreResult mc;
     mvn_v2_host::ComputeMulticore(fuse, sp, coreNum, mc);
     bool useGroup = (mvn_v2_host::ShouldUseGroup(mc.aLoopCntTotal, mc.rLoopCntTotal, coreNum) == 1);
+    // Group scheduling serializes all trailing A groups on one core. Keep
+    // independent prefix-reduction groups on the regular multicore path.
+    if (!fuse.isTailR && fuse.axisNum == 3 && fuse.axisShape[0] == 1 && mc.aLoopCntTotal == 1 &&
+        fuse.axisShape[2] > 1) {
+        useGroup = false;
+    }
 
     int32_t tilingRet;
     if (useGroup && fuse.isTailR) {
