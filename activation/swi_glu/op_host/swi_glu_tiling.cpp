@@ -191,7 +191,11 @@ inline bool GluSingleTilingCalculator::SetTotalShape(const gert::Shape& inShape,
         std::string reasonMsg = "The split axis of input x must be an even number, "
                                 "where split axis is the " +
                                 std::to_string(splitDim) + "th axis of input x";
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName_.c_str(), "x", ToString(inShape).c_str(), reasonMsg.c_str());
+        std::string shapeMsg = ToString(inShape);
+        if (shapeMsg.size() >= 2 && shapeMsg.front() == '[' && shapeMsg.back() == ']') {
+            shapeMsg = shapeMsg.substr(1, shapeMsg.size() - 2);
+        }
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName_.c_str(), "x", shapeMsg.c_str(), reasonMsg.c_str());
         return false;
     }
 
