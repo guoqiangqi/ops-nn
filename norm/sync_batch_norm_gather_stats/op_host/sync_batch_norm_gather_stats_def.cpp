@@ -19,6 +19,14 @@ class SyncBatchNormGatherStats : public OpDef {
 public:
     explicit SyncBatchNormGatherStats(const char* name) : OpDef(name)
     {
+        AddInputs();
+        AddOutputs();
+        AddConfigAndAttrs();
+    }
+
+private:
+    void AddInputs()
+    {
         this->Input("total_sum")
             .ParamType(REQUIRED)
             .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
@@ -44,6 +52,14 @@ public:
             .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+    }
+
+    void AddOutputs()
+    {
+    }
+
+    void AddOutputs()
+    {
         this->Output("batch_mean")
             .ParamType(REQUIRED)
             .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
@@ -65,6 +81,14 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
 
+    }
+
+    void AddConfigAndAttrs()
+    {
+    }
+
+    void AddConfigAndAttrs()
+    {
         this->Attr("momentum").AttrType(REQUIRED).Float();
         this->Attr("eps").AttrType(REQUIRED).Float();
         OpAICoreConfig aicoreConfig;
@@ -75,8 +99,9 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "sync_batch_norm_gather_stats_apt");
-        this->AICore().AddConfig("ascend950", aicoreConfig);
-    }
+        this->AICore().AddConfig("ascend950", aicoreConfig);      }
+
+
 };
 
 OP_ADD(SyncBatchNormGatherStats);
