@@ -1,0 +1,799 @@
+2026-09-07 06:11:44,754 [DEBUG] [711396 MainProcess MainThread] [loader.py:128]: Loading config: ttk.conf.yaml 
+2026-09-07 06:11:44,756 [INFO] [711396 MP MT] [bridge.py:391]: Command: ttk op -i /data/tianqiguang/code/ops-nn/quant/wts_arq/tests/whitebox/ttk_wts_arq_cases_low.csv 
+2026-09-07 06:11:44,756 [INFO] [711396 MP MT] [instance_base.py:120]: TTK Profiling Start! 
+2026-09-07 06:11:44,756 [INFO] [711396 MP MT] [instance_base.py:121]: Mode: ASCEND_ONBOARD 
+2026-09-07 06:11:44,762 [INFO] [711396 MP MT] [instance_base.py:124]: Device Platform: Ascend950DT_9592 
+2026-09-07 06:11:44,763 [INFO] [711396 MP MT] [instance_base.py:131]: Device Count: 1 
+2026-09-07 06:11:44,763 [INFO] [711396 MP MT] [instance_base.py:357]: Preparing testcases ... 
+2026-09-07 06:11:44,763 [INFO] [711396 MP MT] [instance_base.py:359]: Reading testcase file /data/tianqiguang/code/ops-nn/quant/wts_arq/tests/whitebox/ttk_wts_arq_cases_low.csv ... 
+2026-09-07 06:11:44,763 [INFO] [711396 MP MT] [instance_base.py:422]: Input testcase file is not a valid zip file, switch to normal csv mode... 
+2026-09-07 06:11:44,763 [INFO] [711396 MP MT] [instance_base.py:696]: Reading normal csv testcases... 
+2026-09-07 06:11:44,839 [INFO] [711396 TestcaseManager case00000] [op_info_keeper.py:327]: Loading vendor op info from: /data/tianqiguang/ascend/cann-9.2.0/opp/vendors/custom_nn/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-09-07 06:11:44,839 [INFO] [711396 TestcaseManager case00000] [op_info_keeper.py:327]: Loading vendor op info from: /data/tianqiguang/ascend/cann-9.2.0/opp/vendors/custom_math/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-09-07 06:11:44,840 [INFO] [711396 TestcaseManager case00000] [op_info_keeper.py:327]: Loading vendor op info from: /data/tianqiguang/ascend/cann-9.2.0/opp/vendors/apply_came_part4_nn/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-09-07 06:11:44,840 [INFO] [711396 TestcaseManager case00000] [op_info_keeper.py:327]: Loading vendor op info from: /data/tianqiguang/ascend/cann-9.2.0/opp/vendors/bn_training_reduce_grad_nn/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-09-07 06:11:45,085 [INFO] [711396 TestcaseManager case00067_w_all_empty] [testcase_manager.py:495]: Selecting 10 cases from all testcases 
+2026-09-07 06:11:45,085 [INFO] [711396 MP MT] [instance_base.py:363]: Checking testcase name... 
+2026-09-07 06:11:45,085 [INFO] [711396 MP MT] [instance_base.py:366]: Case number: 10 
+2026-09-07 06:11:45,110 [INFO] [711396 MP MT] [heartbeat_manager.py:80]: Heartbeat subprocess started: pid=711558, health_path=/data/tianqiguang/code/ops-test-kit/.ttk/xpu_health_ff87347e49b3.json 
+2026-09-07 06:11:45,114 [INFO] [711558 HB MT] [heartbeat.py:48]: HB started: tenant=ff87347e49b3 health_path=/data/tianqiguang/code/ops-test-kit/.ttk/xpu_health_ff87347e49b3.json n_endpoints=1 tls=False 
+2026-09-07 06:11:49,059 [INFO] [711396 MP MT] [object.py:141]: Launching knowledge base Server process 
+2026-09-07 06:11:49,142 [INFO] [711396 MP MT] [object.py:146]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.CREATED !!! Update ... 
+2026-09-07 06:11:49,445 [DEBUG] [711653 KBS MainThread] [loader.py:128]: Loading config: ttk.conf.yaml 
+2026-09-07 06:11:50,143 [INFO] [711396 MP MT] [object.py:146]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.CREATED !!! Update ... 
+2026-09-07 06:11:51,144 [INFO] [711396 MP MT] [object.py:146]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.WAITING !!! Update ... 
+2026-09-07 06:11:52,145 [INFO] [711396 MP MT] [object.py:152]: Knowledge base Server Pid: 711653 
+2026-09-07 06:11:52,146 [INFO] [711396 MP MT] [instance_base.py:439]: Initialize output csv file... 
+2026-09-07 06:11:52,204 [INFO] [711396 MP MT] [instance_base.py:170]: Process per device: 1 
+2026-09-07 06:11:52,204 [INFO] [711396 MP MT] [instance_base.py:172]: Preparing Task Executors... 
+2026-09-07 06:11:52,413 [INFO] [711653 KBS MT] [knowledge_base.py:33]: KnowledgeBaseInterface init success. 
+2026-09-07 06:11:52,503 [DEBUG] [711686 D0P0 MainThread] [loader.py:128]: Loading config: ttk.conf.yaml 
+2026-09-07 06:11:53,293 [INFO] [711396 MP MT] [instance_base.py:299]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 10 ET: 7s Rev: f69a2e3                      |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950DT_9592 V120 ???C IMPORTANT  | 711686 D0P0             UNKNOWN              IDLE     0s  |
+| AIC   0  % 100  Mhz / 1650 Mhz            |                                                           |
+| VEC   0  % ???? Mhz                       |                                                           |
+| HBM   10 % 6400 Mhz Bandwidth: 0  %       |                                                           |
++-------------------------------------------------------------------------------------------------------+ 
+2026-09-07 06:11:55,688 [INFO] [711686 case00060 OnDynCompilation] [op_info_keeper.py:327]: Loading vendor op info from: /data/tianqiguang/ascend/cann-9.2.0/opp/vendors/custom_nn/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-09-07 06:11:55,688 [INFO] [711686 case00060 OnDynCompilation] [op_info_keeper.py:327]: Loading vendor op info from: /data/tianqiguang/ascend/cann-9.2.0/opp/vendors/custom_math/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-09-07 06:11:55,688 [INFO] [711686 case00060 OnDynCompilation] [op_info_keeper.py:327]: Loading vendor op info from: /data/tianqiguang/ascend/cann-9.2.0/opp/vendors/apply_came_part4_nn/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-09-07 06:11:55,688 [INFO] [711686 case00060 OnDynCompilation] [op_info_keeper.py:327]: Loading vendor op info from: /data/tianqiguang/ascend/cann-9.2.0/opp/vendors/bn_training_reduce_grad_nn/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-09-07 06:12:03,307 [INFO] [711396 MP MT] [instance_base.py:299]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 10 ET: 17s Rev: f69a2e3                     |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950DT_9592 V120 ???C IMPORTANT  | 711686 case00060        OnDynCompilation     RUNNING  7s  |
+| AIC   0  % 100  Mhz / 1650 Mhz            |                                                           |
+| VEC   0  % ???? Mhz                       |                                                           |
+| HBM   10 % 6400 Mhz Bandwidth: 0  %       |                                                           |
++-------------------------------------------------------------------------------------------------------+ 
+2026-09-07 06:12:13,310 [INFO] [711396 MP MT] [instance_base.py:299]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 10 ET: 27s Rev: f69a2e3                     |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950DT_9592 V120 ???C IMPORTANT  | 711686 D0P0             UNKNOWN              RUNNING  2s  |
+| AIC   0  % 100  Mhz / 1650 Mhz            |                                                           |
+| VEC   0  % ???? Mhz                       |                                                           |
+| HBM   10 % 6400 Mhz Bandwidth: 0  %       |                                                           |
++-------------------------------------------------------------------------------------------------------+ 
+start compile Ascend C operator WtsARQ. kernel name is dyn_op_case00060
+2026-09-07 06:12:13,345 [INFO] [711686 case00060 OnGenInput] [custom_plugin_manager.py:74]: CustomPluginManager initialized with plugin_path: (PosixPath('/data/tianqiguang/code/ops-nn/quant/wts_arq/tests/whitebox/golden_plugin.py'),) 
+2026-09-07 06:12:13,345 [INFO] [711686 case00060 OnGenInput] [custom_plugin_manager.py:109]: Scanning custom input for type: kernel 
+2026-09-07 06:12:13,347 [INFO] [711686 case00060 OnGenInput] [custom_plugin_manager.py:115]: Scanned 0 custom input.kernel functions 
+2026-09-07 06:12:13,349 [INFO] [711686 case00060 OnGenGolden] [custom_plugin_manager.py:109]: Scanning custom golden for type: kernel 
+2026-09-07 06:12:13,350 [INFO] [711686 case00060 OnGenGolden] [custom_plugin_manager.py:115]: Scanned 1 custom golden.kernel functions 
+2026-09-07 06:12:13,350 [INFO] [711686 case00060 OnGenGolden] [custom_plugin_manager.py:142]: Loaded custom golden: kernel.wts_arq from /data/tianqiguang/code/ops-nn/quant/wts_arq/tests/whitebox/golden_plugin.py 
+2026-09-07 06:12:13,443 [INFO] [711686 case00060 OnProfilingPrint] [profiling.py:649]: 
+====================================================================
+=======================================================
+==================================
+Op Name: wts_arq
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, -1, -1, -1, -1, -1), (-1, -1, -1, -1, -1, -1, -1, -1), (-1, -1, -1, -1, -1, -1, -1, -1))
+Input Dtype: ('float32', 'float32', 'float32')
+Input Actual Shape: ((3, 2, 2, 2, 2, 2, 2, 2), (3, 1, 2, 1, 2, 1, 2, 1), (3, 1, 2, 1, 2, 1, 2, 1))
+Kernel Name: dyn_op_case00060
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (0,)
+Tiling Data Parsed Dict: (3, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 8, 0, 0, 0, 4, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 8, 0, 0, 0, 4, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 3, 0, 1, 0, 3, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1024, 0, 8, 2, 1, 0, 8, 1, 872415232, 0)
+Tiling Data Parsed Tuple(int32): (3, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 8, 0, 0, 0, 4, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 8, 0, 0, 0, 4, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 3, 0, 1, 0, 3, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1024, 0, 8, 2, 1, 0, 8, 1, 872415232, 0)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((3, 2, 2, 2, 2, 2, 2, 2),)
+Golden Dtype: ('float32',)
+Output Shape: ((3, 2, 2, 2, 2, 2, 2, 2),)
+Output Dtype: ('float32',)
+Input Data Range: ((-3.73, 4.57), (0.23, 2.12), (-2.3, 1.53))
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 711686
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-09-07 06:12:17,864 [INFO] [711686 case00060 OnReturning] [profiling.py:509]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: UNKNOWN                  DYN_GOLD: PASS                     DYN_MEM: OK,OK                   
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: FAIL                       PRECISION_STATUS: PASS
+########################
+ 
+2026-09-07 06:12:23,320 [INFO] [711396 MP MT] [instance_base.py:299]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 10% 1 / 10 ET: 37s Rev: f69a2e3                    |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950DT_9592 V120 ???C IMPORTANT  | 711686 case00059        OnDynCompilation     RUNNING  5s  |
+| AIC   0  % 100  Mhz / 1650 Mhz            |                                                           |
+| VEC   0  % ???? Mhz                       |                                                           |
+| HBM   10 % 6400 Mhz Bandwidth: 0  %       |                                                           |
++-------------------------------------------------------------------------------------------------------+ 
+2026-09-07 06:12:33,307 [INFO] [711396 MP MT] [instance_base.py:299]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 10% 1 / 10 ET: 47s Rev: f69a2e3                     |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950DT_9592 V120 ???C IMPORTANT  | 711686 case00059        OnDynCompilation     RUNNING  15s  |
+| AIC   0  % 100  Mhz / 1650 Mhz            |                                                            |
+| VEC   0  % ???? Mhz                       |                                                            |
+| HBM   10 % 6400 Mhz Bandwidth: 0  %       |                                                            |
++--------------------------------------------------------------------------------------------------------+ 
+start compile Ascend C operator WtsARQ. kernel name is dyn_op_case00059
+2026-09-07 06:12:34,391 [INFO] [711686 case00059 OnProfilingPrint] [profiling.py:649]: 
+====================================================================
+=======================================================
+==================================
+Op Name: wts_arq
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, -1, -1, -1), (-1, -1, -1, -1, -1, -1), (-1, -1, -1, -1, -1, -1))
+Input Dtype: ('float32', 'float32', 'float32')
+Input Actual Shape: ((3, 2, 2, 2, 2, 2), (3, 1, 2, 1, 2, 1), (3, 1, 2, 1, 2, 1))
+Kernel Name: dyn_op_case00059
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (0,)
+Tiling Data Parsed Dict: (1, 0, 1, 0, 3, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 0, 0, 0, 0, 4, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 2, 0, 3, 0, 1, 0, 3, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1024, 0, 6, 2, 1, 0, 8, 1, 872415232, 0)
+Tiling Data Parsed Tuple(int32): (1, 0, 1, 0, 3, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 0, 0, 0, 0, 4, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 2, 0, 3, 0, 1, 0, 3, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1024, 0, 6, 2, 1, 0, 8, 1, 872415232, 0)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((3, 2, 2, 2, 2, 2),)
+Golden Dtype: ('float32',)
+Output Shape: ((3, 2, 2, 2, 2, 2),)
+Output Dtype: ('float32',)
+Input Data Range: ((-6.43, 9.41), (-4.69, 9.25), (-7.83, -1.31))
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 711686
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-09-07 06:12:36,859 [INFO] [711686 case00059 OnReturning] [profiling.py:509]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: UNKNOWN                  DYN_GOLD: PASS                     DYN_MEM: OK,OK                   
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: FAIL                       PRECISION_STATUS: PASS
+########################
+ 
+2026-09-07 06:12:43,311 [INFO] [711396 MP MT] [instance_base.py:299]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 20% 2 / 10 ET: 57s Rev: f69a2e3                    |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950DT_9592 V120 ???C IMPORTANT  | 711686 case00050        OnDynCompilation     RUNNING  6s  |
+| AIC   0  % 100  Mhz / 1650 Mhz            |                                                           |
+| VEC   0  % ???? Mhz                       |                                                           |
+| HBM   10 % 6400 Mhz Bandwidth: 0  %       |                                                           |
++-------------------------------------------------------------------------------------------------------+ 
+2026-09-07 06:12:53,300 [INFO] [711396 MP MT] [instance_base.py:299]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 20% 2 / 10 ET: 67s Rev: f69a2e3                    |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950DT_9592 V120 ???C IMPORTANT  | 711686 case00050        OnDynOpTiling        RUNNING  1s  |
+| AIC   0  % 100  Mhz / 1650 Mhz            |                                                           |
+| VEC   0  % ???? Mhz                       |                                                           |
+| HBM   10 % 6400 Mhz Bandwidth: 0  %       |                                                           |
++-------------------------------------------------------------------------------------------------------+ 
+start compile Ascend C operator WtsARQ. kernel name is dyn_op_case00050
+2026-09-07 06:12:53,744 [INFO] [711686 case00050 OnProfilingPrint] [profiling.py:649]: 
+====================================================================
+=======================================================
+==================================
+Op Name: wts_arq
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, -1, -1), (-1, -1, -1, -1, -1), (-1, -1, -1, -1, -1))
+Input Dtype: ('float16', 'float16', 'float16')
+Input Actual Shape: ((7, 7, 4, 5, 5), (1, 7, 1, 5, 1), (1, 7, 1, 5, 1))
+Kernel Name: dyn_op_case00050
+Compilation Result: SUCC
+BlockDim: 7
+Workspace Bytes: (0,)
+Tiling Data Parsed Dict: (1, 0, 1, 0, 1, 0, 7, 0, 7, 0, 4, 0, 5, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 1, 0, 0, 0, 3, 0, 1, 0, 7, 0, 1, 0, 7, 0, 1, 0, 7, 0, 1, 0, 1024, 0, 5, 1, 1, 0, 8, 7, 872415232, 0)
+Tiling Data Parsed Tuple(int32): (1, 0, 1, 0, 1, 0, 7, 0, 7, 0, 4, 0, 5, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 1, 0, 0, 0, 3, 0, 1, 0, 7, 0, 1, 0, 7, 0, 1, 0, 7, 0, 1, 0, 1024, 0, 5, 1, 1, 0, 8, 7, 872415232, 0)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((7, 7, 4, 5, 5),)
+Golden Dtype: ('float16',)
+Output Shape: ((7, 7, 4, 5, 5),)
+Output Dtype: ('float16',)
+Input Data Range: ((0.91, 8.08), (1.65, 6.69), (-7.45, -7.04))
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 711686
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-09-07 06:12:56,303 [INFO] [711686 case00050 OnReturning] [profiling.py:509]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: UNKNOWN                  DYN_GOLD: PASS                     DYN_MEM: OK,OK                   
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: FAIL                       PRECISION_STATUS: PASS
+########################
+ 
+2026-09-07 06:13:03,308 [INFO] [711396 MP MT] [instance_base.py:299]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 30% 3 / 10 ET: 77s Rev: f69a2e3                    |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950DT_9592 V120 ???C IMPORTANT  | 711686 network00008     OnDynCompilation     RUNNING  6s  |
+| AIC   0  % 100  Mhz / 1650 Mhz            |                                                           |
+| VEC   0  % ???? Mhz                       |                                                           |
+| HBM   11 % 6400 Mhz Bandwidth: 0  %       |                                                           |
++-------------------------------------------------------------------------------------------------------+ 
+2026-09-07 06:13:13,251 [INFO] [711396 MP MT] [instance_base.py:299]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 30% 3 / 10 ET: 87s Rev: f69a2e3                    |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950DT_9592 V120 ???C IMPORTANT  | 711686 network00008     OnDynOpTiling        RUNNING  1s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz            |                                                           |
+| VEC   0  % ???? Mhz                       |                                                           |
+| HBM   11 % 6400 Mhz Bandwidth: 0  %       |                                                           |
++-------------------------------------------------------------------------------------------------------+ 
+start compile Ascend C operator WtsARQ. kernel name is dyn_op_network00008
+2026-09-07 06:13:13,471 [INFO] [711686 network00008 OnProfilingPrint] [profiling.py:649]: 
+====================================================================
+=======================================================
+==================================
+Op Name: wts_arq
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, -1), (-1, -1, -1, -1), (-1, -1, -1, -1))
+Input Dtype: ('float16', 'float16', 'float16')
+Input Actual Shape: ((768, 768, 1, 1), (768, 1, 1, 1), (768, 1, 1, 1))
+Kernel Name: dyn_op_network00008
+Compilation Result: SUCC
+BlockDim: 70
+Workspace Bytes: (0,)
+Tiling Data Parsed Dict: (1, 0, 768, 0, 768, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 768, 0, 1, 0, 768, 0, 11, 0, 70, 0, 9, 0, 1024, 0, 3, 1, 1, 0, 8, 70, 872415232, 0)
+Tiling Data Parsed Tuple(int32): (1, 0, 768, 0, 768, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 768, 0, 1, 0, 768, 0, 11, 0, 70, 0, 9, 0, 1024, 0, 3, 1, 1, 0, 8, 70, 872415232, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((768, 768, 1, 1),)
+Golden Dtype: ('float16',)
+Output Shape: ((768, 768, 1, 1),)
+Output Dtype: ('float16',)
+Input Data Range: ((-9.51, -6.02), (-5.1, -0.5), (-8.54, 6.99))
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 711686
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-09-07 06:13:15,945 [INFO] [711686 network00008 OnReturning] [profiling.py:509]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: UNKNOWN                  DYN_GOLD: PASS                     DYN_MEM: OK,OK                   
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: FAIL                       PRECISION_STATUS: PASS
+########################
+ 
+2026-09-07 06:13:23,317 [INFO] [711396 MP MT] [instance_base.py:299]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 40% 4 / 10 ET: 97s Rev: f69a2e3                    |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950DT_9592 V120 ???C IMPORTANT  | 711686 case00033        OnDynCompilation     RUNNING  7s  |
+| AIC   0  % 100  Mhz / 1650 Mhz            |                                                           |
+| VEC   0  % ???? Mhz                       |                                                           |
+| HBM   11 % 6400 Mhz Bandwidth: 0  %       |                                                           |
++-------------------------------------------------------------------------------------------------------+ 
+start compile Ascend C operator WtsARQ. kernel name is dyn_op_case00033
+2026-09-07 06:13:32,265 [INFO] [711686 case00033 OnProfilingPrint] [profiling.py:649]: 
+====================================================================
+=======================================================
+==================================
+Op Name: wts_arq
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1), (-1, -1, -1), (-1, -1, -1))
+Input Dtype: ('float32', 'float32', 'float32')
+Input Actual Shape: ((2, 2, 3418), (2, 1, 3418), (2, 1, 3418))
+Kernel Name: dyn_op_case00033
+Compilation Result: SUCC
+BlockDim: 16
+Workspace Bytes: (0,)
+Tiling Data Parsed Dict: (1, 0, 2, 0, 2, 0, 3418, 0, 0, 0, 3418, 0, 0, 0, 1, 0, 0, 0, 3418, 0, 0, 0, 1, 0, 3, 0, 1024, 0, 4, 0, 346, 0, 16, 0, 1, 0, 16, 0, 1, 0, 1024, 0, 3, 0, 2, 0, 8, 16, 872415232, 0)
+Tiling Data Parsed Tuple(int32): (1, 0, 2, 0, 2, 0, 3418, 0, 0, 0, 3418, 0, 0, 0, 1, 0, 0, 0, 3418, 0, 0, 0, 1, 0, 3, 0, 1024, 0, 4, 0, 346, 0, 16, 0, 1, 0, 16, 0, 1, 0, 1024, 0, 3, 0, 2, 0, 8, 16, 872415232, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((2, 2, 3418),)
+Golden Dtype: ('float32',)
+Output Shape: ((2, 2, 3418),)
+Output Dtype: ('float32',)
+Input Data Range: ((6.72, 9.99), (8.53, 9.38), (-6.67, 6.97))
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 711686
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-09-07 06:13:33,280 [INFO] [711396 MP MT] [instance_base.py:299]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 40% 4 / 10 ET: 107s Rev: f69a2e3                   |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950DT_9592 V120 ???C IMPORTANT  | 711686 case00033        OnDynProfiling       RUNNING  1s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz            |                                                           |
+| VEC   0  % ???? Mhz                       |                                                           |
+| HBM   11 % 6400 Mhz Bandwidth: 0  %       |                                                           |
++-------------------------------------------------------------------------------------------------------+ 
+2026-09-07 06:13:35,334 [INFO] [711686 case00033 OnReturning] [profiling.py:509]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: UNKNOWN                  DYN_GOLD: PASS                     DYN_MEM: OK,OK                   
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: FAIL                       PRECISION_STATUS: PASS
+########################
+ 
+2026-09-07 06:13:43,325 [INFO] [711396 MP MT] [instance_base.py:299]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 50% 5 / 10 ET: 117s Rev: f69a2e3                   |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950DT_9592 V120 ???C IMPORTANT  | 711686 case00029        OnDynCompilation     RUNNING  7s  |
+| AIC   0  % 100  Mhz / 1650 Mhz            |                                                           |
+| VEC   0  % ???? Mhz                       |                                                           |
+| HBM   11 % 6400 Mhz Bandwidth: 0  %       |                                                           |
++-------------------------------------------------------------------------------------------------------+ 
+start compile Ascend C operator WtsARQ. kernel name is dyn_op_case00029
+2026-09-07 06:13:52,531 [INFO] [711686 case00029 OnProfilingPrint] [profiling.py:649]: 
+====================================================================
+=======================================================
+==================================
+Op Name: wts_arq
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, -1, -1, -1, -1), (-1, -1, -1, -1, -1, -1, -1), (-1, -1, -1, -1, -1, -1, -1))
+Input Dtype: ('float16', 'float16', 'float16')
+Input Actual Shape: ((3, 3, 4, 3, 3, 4, 3491), (3, 1, 4, 1, 3, 1, 3491), (3, 1, 4, 1, 3, 1, 3491))
+Kernel Name: dyn_op_case00029
+Compilation Result: SUCC
+BlockDim: 72
+Workspace Bytes: (0,)
+Tiling Data Parsed Dict: (1, 0, 3, 0, 3, 0, 4, 0, 3, 0, 3, 0, 4, 0, 3491, 0, 0, 0, 41892, 0, 0, 0, 10473, 0, 0, 0, 3491, 0, 0, 0, 1, 0, 0, 0, 41892, 0, 0, 0, 10473, 0, 0, 0, 3491, 0, 0, 0, 1, 0, 6, 0, 3, 0, 2, 0, 1, 0, 648, 0, 9, 0, 72, 0, 9, 0, 13824, 0, 7, 0, 2, 0, 8, 72, 872415232, 0)
+Tiling Data Parsed Tuple(int32): (1, 0, 3, 0, 3, 0, 4, 0, 3, 0, 3, 0, 4, 0, 3491, 0, 0, 0, 41892, 0, 0, 0, 10473, 0, 0, 0, 3491, 0, 0, 0, 1, 0, 0, 0, 41892, 0, 0, 0, 10473, 0, 0, 0, 3491, 0, 0, 0, 1, 0, 6, 0, 3, 0, 2, 0, 1, 0, 648, 0, 9, 0, 72, 0, 9, 0, 13824, 0, 7, 0, 2, 0, 8, 72, 872415232, 0)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((3, 3, 4, 3, 3, 4, 3491),)
+Golden Dtype: ('float16',)
+Output Shape: ((3, 3, 4, 3, 3, 4, 3491),)
+Output Dtype: ('float16',)
+Input Data Range: ((-6.19, 6.15), (-8.06, -1.38), (-1.53, -0.66))
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 711686
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-09-07 06:13:53,321 [INFO] [711396 MP MT] [instance_base.py:299]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 50% 5 / 10 ET: 127s Rev: f69a2e3                   |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950DT_9592 V120 ???C IMPORTANT  | 711686 case00029        OnDynProfiling       RUNNING  0s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz            |                                                           |
+| VEC   0  % ???? Mhz                       |                                                           |
+| HBM   11 % 6400 Mhz Bandwidth: 0  %       |                                                           |
++-------------------------------------------------------------------------------------------------------+ 
+2026-09-07 06:13:55,932 [INFO] [711686 case00029 OnReturning] [profiling.py:509]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: UNKNOWN                  DYN_GOLD: PASS                     DYN_MEM: OK,OK                   
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: FAIL                       PRECISION_STATUS: PASS
+########################
+ 
+2026-09-07 06:14:03,318 [INFO] [711396 MP MT] [instance_base.py:299]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 60% 6 / 10 ET: 137s Rev: f69a2e3                   |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950DT_9592 V120 ???C IMPORTANT  | 711686 case00015        OnDynCompilation     RUNNING  7s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz            |                                                           |
+| VEC   0  % ???? Mhz                       |                                                           |
+| HBM   11 % 6400 Mhz Bandwidth: 0  %       |                                                           |
++-------------------------------------------------------------------------------------------------------+ 
+start compile Ascend C operator WtsARQ. kernel name is dyn_op_case00015
+2026-09-07 06:14:12,001 [INFO] [711686 case00015 OnProfilingPrint] [profiling.py:649]: 
+====================================================================
+=======================================================
+==================================
+Op Name: wts_arq
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((0, -1, -1, -1, -1), (0, -1, -1, -1, -1), (0, -1, -1, -1, -1))
+Input Dtype: ('float32', 'float32', 'float32')
+Input Actual Shape: ((0, 6, 9, 2, 6), (0, 1, 9, 1, 6), (0, 1, 9, 1, 6))
+Kernel Name: dyn_op_case00015
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (0,)
+Tiling Data Parsed Dict: (1, 0, 1, 0, 1, 0, 0, 0, 6, 0, 9, 0, 2, 0, 6, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0, 6, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0, 6, 0, 0, 0, 1, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 12480, 0, 5, 1, 1, 0, 8, 1, 872415232, 0)
+Tiling Data Parsed Tuple(int32): (1, 0, 1, 0, 1, 0, 0, 0, 6, 0, 9, 0, 2, 0, 6, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0, 6, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0, 6, 0, 0, 0, 1, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 12480, 0, 5, 1, 1, 0, 8, 1, 872415232, 0)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((0, 6, 9, 2, 6),)
+Golden Dtype: ('float32',)
+Output Shape: ((0, 6, 9, 2, 6),)
+Output Dtype: ('float32',)
+Input Data Range: ((-7.81, 2.55), (-1.56, 5.84), (-8.73, -2.37))
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 711686
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-09-07 06:14:13,317 [INFO] [711396 MP MT] [instance_base.py:299]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 60% 6 / 10 ET: 147s Rev: f69a2e3                   |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950DT_9592 V120 ???C IMPORTANT  | 711686 case00015        OnDynProfiling       RUNNING  1s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz            |                                                           |
+| VEC   0  % ???? Mhz                       |                                                           |
+| HBM   11 % 6400 Mhz Bandwidth: 0  %       |                                                           |
++-------------------------------------------------------------------------------------------------------+ 
+2026-09-07 06:14:14,432 [INFO] [711686 case00015 OnReturning] [profiling.py:509]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: UNKNOWN                  DYN_GOLD: 100%                     DYN_MEM: OK,OK                   
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: FAIL                       PRECISION_STATUS: PASS
+########################
+ 
+2026-09-07 06:14:23,295 [INFO] [711396 MP MT] [instance_base.py:299]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 70% 7 / 10 ET: 157s Rev: f69a2e3                   |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950DT_9592 V120 ???C IMPORTANT  | 711686 case00004        OnDynCompilation     RUNNING  8s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz            |                                                           |
+| VEC   0  % ???? Mhz                       |                                                           |
+| HBM   8  % 6400 Mhz Bandwidth: 0  %       |                                                           |
++-------------------------------------------------------------------------------------------------------+ 
+start compile Ascend C operator WtsARQ. kernel name is dyn_op_case00004
+2026-09-07 06:14:30,974 [INFO] [711686 case00004 OnProfilingPrint] [profiling.py:649]: 
+====================================================================
+=======================================================
+==================================
+Op Name: wts_arq
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((0, -1, -1, -1, -1, -1, -1), (0, -1, -1, -1, -1, -1, -1), (0, -1, -1, -1, -1, -1, -1))
+Input Dtype: ('float16', 'float16', 'float16')
+Input Actual Shape: ((0, 5, 3, 4, 7, 4, 5), (0, 1, 3, 1, 7, 1, 5), (0, 1, 3, 1, 7, 1, 5))
+Kernel Name: dyn_op_case00004
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (0,)
+Tiling Data Parsed Dict: (1, 0, 0, 0, 5, 0, 3, 0, 4, 0, 7, 0, 4, 0, 5, 0, 0, 0, 105, 0, 0, 0, 35, 0, 0, 0, 5, 0, 0, 0, 1, 0, 0, 0, 105, 0, 0, 0, 35, 0, 0, 0, 5, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 13824, 0, 7, 2, 1, 0, 8, 1, 872415232, 0)
+Tiling Data Parsed Tuple(int32): (1, 0, 0, 0, 5, 0, 3, 0, 4, 0, 7, 0, 4, 0, 5, 0, 0, 0, 105, 0, 0, 0, 35, 0, 0, 0, 5, 0, 0, 0, 1, 0, 0, 0, 105, 0, 0, 0, 35, 0, 0, 0, 5, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 13824, 0, 7, 2, 1, 0, 8, 1, 872415232, 0)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((0, 5, 3, 4, 7, 4, 5),)
+Golden Dtype: ('float16',)
+Output Shape: ((0, 5, 3, 4, 7, 4, 5),)
+Output Dtype: ('float16',)
+Input Data Range: ((-3.27, 9.14), (-8.15, -8.07), (2.07, 6.95))
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 711686
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-09-07 06:14:33,298 [INFO] [711396 MP MT] [instance_base.py:299]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 70% 7 / 10 ET: 167s Rev: f69a2e3                   |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950DT_9592 V120 ???C IMPORTANT  | 711686 case00004        OnDynProfiling       RUNNING  2s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz            |                                                           |
+| VEC   0  % ???? Mhz                       |                                                           |
+| HBM   8  % 6400 Mhz Bandwidth: 0  %       |                                                           |
++-------------------------------------------------------------------------------------------------------+ 
+2026-09-07 06:14:33,551 [INFO] [711686 case00004 OnReturning] [profiling.py:509]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: UNKNOWN                  DYN_GOLD: 100%                     DYN_MEM: OK,OK                   
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: FAIL                       PRECISION_STATUS: PASS
+########################
+ 
+2026-09-07 06:14:43,356 [INFO] [711396 MP MT] [instance_base.py:299]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 80% 8 / 10 ET: 177s Rev: f69a2e3                   |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950DT_9592 V120 ???C IMPORTANT  | 711686 case00001        OnDynCompilation     RUNNING  9s  |
+| AIC   0  % 100  Mhz / 1650 Mhz            |                                                           |
+| VEC   0  % ???? Mhz                       |                                                           |
+| HBM   8  % 6400 Mhz Bandwidth: 0  %       |                                                           |
++-------------------------------------------------------------------------------------------------------+ 
+start compile Ascend C operator WtsARQ. kernel name is dyn_op_case00001
+2026-09-07 06:14:50,452 [INFO] [711686 case00001 OnProfilingPrint] [profiling.py:649]: 
+====================================================================
+=======================================================
+==================================
+Op Name: wts_arq
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((0, -1), (0, -1), (0, -1))
+Input Dtype: ('float16', 'float16', 'float16')
+Input Actual Shape: ((0, 3), (0, 1), (0, 1))
+Kernel Name: dyn_op_case00001
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (0,)
+Tiling Data Parsed Dict: (1, 0, 1, 0, 0, 0, 3, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 13824, 0, 2, 1, 1, 0, 8, 1, 872415232, 0)
+Tiling Data Parsed Tuple(int32): (1, 0, 1, 0, 0, 0, 3, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 13824, 0, 2, 1, 1, 0, 8, 1, 872415232, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((0, 3),)
+Golden Dtype: ('float16',)
+Output Shape: ((0, 3),)
+Output Dtype: ('float16',)
+Input Data Range: ((-8.26, 7.84), (-9.4, -1.56), (-5.63, 0.11))
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 711686
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-09-07 06:14:52,942 [INFO] [711686 case00001 OnReturning] [profiling.py:509]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: UNKNOWN                  DYN_GOLD: 100%                     DYN_MEM: OK,OK                   
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: FAIL                       PRECISION_STATUS: PASS
+########################
+ 
+2026-09-07 06:14:53,344 [INFO] [711396 MP MT] [instance_base.py:299]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 80% 8 / 10 ET: 187s Rev: f69a2e3                   |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950DT_9592 V120 ???C IMPORTANT  | 711686 case00001        OnDynProfiling       RUNNING  2s  |
+| AIC   0  % 100  Mhz / 1650 Mhz            |                                                           |
+| VEC   0  % ???? Mhz                       |                                                           |
+| HBM   8  % 6400 Mhz Bandwidth: 0  %       |                                                           |
++-------------------------------------------------------------------------------------------------------+ 
+2026-09-07 06:14:54,831 [INFO] [711686 case00042 OnProfilingPrint] [profiling.py:649]: 
+====================================================================
+=======================================================
+==================================
+Op Name: wts_arq
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, -1), (-1, -1, -1, -1), (-1, -1, -1, -1))
+Input Dtype: ('float16', 'float16', 'float16')
+Input Actual Shape: ((4, 3, 2, 32), (4, 1, 2, 1), (4, 1, 2, 1))
+Kernel Name: dyn_op_network00008
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (0,)
+Tiling Data Parsed Dict: (4, 0, 3, 0, 2, 0, 32, 0, 2, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 4, 0, 1, 0, 4, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1024, 0, 4, 0, 2, 0, 8, 1, 872415232, 0)
+Tiling Data Parsed Tuple(int32): (4, 0, 3, 0, 2, 0, 32, 0, 2, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 4, 0, 1, 0, 4, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1024, 0, 4, 0, 2, 0, 8, 1, 872415232, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((4, 3, 2, 32),)
+Golden Dtype: ('float16',)
+Output Shape: ((4, 3, 2, 32),)
+Output Dtype: ('float16',)
+Input Data Range: ((-8.55, -0.83), (9.92, 9.97), (-8.53, -5.74))
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 711686
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-09-07 06:14:57,225 [INFO] [711686 case00042 OnReturning] [profiling.py:509]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: UNKNOWN                  DYN_GOLD: PASS                     DYN_MEM: OK,OK                   
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: FAIL                       PRECISION_STATUS: PASS
+########################
+ 
+2026-09-07 06:14:57,236 [INFO] [711396 MP MT] [instance_base.py:148]: ttk Profiling complete 
+2026-09-07 06:15:01,655 [INFO] [711396 MP MT] [instance_base.py:323]: 
+==================== TTK Test Summary ===================
+  Total    : 10
+  PASS     : 10
+  FAIL     : 0
+  SKIP/NA  : 0
+  PassRate : 100.00%  (10/10)
+========================================================= 

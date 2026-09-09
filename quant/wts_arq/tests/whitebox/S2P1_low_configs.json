@@ -1,0 +1,162 @@
+[
+  {
+    "network_name": "ResNet50_AMCT_QAT",
+    "layer_context": "conv1 7x7 stem conv weight per-channel fake quant (offset_flag=false, abs-max)",
+    "shapes": {
+      "w_shape": ["64", "3", "7", "7"],
+      "w_min_shape": ["64", "1", "1", "1"],
+      "w_max_shape": ["64", "1", "1", "1"]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "ResNet50_AMCT_QAT",
+    "layer_context": "layer3 bottleneck 3x3 conv weight per-channel fake quant (offset_flag=false)",
+    "shapes": {
+      "w_shape": ["256", "256", "3", "3"],
+      "w_min_shape": ["256", "1", "1", "1"],
+      "w_max_shape": ["256", "1", "1", "1"]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "ResNet50_AMCT_QAT",
+    "layer_context": "layer4 bottleneck 1x1 downsample conv weight per-channel fake quant (offset_flag=true, symmetric with offset)",
+    "shapes": {
+      "w_shape": ["2048", "512", "1", "1"],
+      "w_min_shape": ["2048", "1", "1", "1"],
+      "w_max_shape": ["2048", "1", "1", "1"]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "ResNet50_AMCT_QAT",
+    "layer_context": "layer2 1x1 conv weight per-tensor fake quant (scalar range broadcast to w)",
+    "shapes": {
+      "w_shape": ["512", "128", "1", "1"],
+      "w_min_shape": ["1", "1", "1", "1"],
+      "w_max_shape": ["1", "1", "1", "1"]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "MobileNetV2_AMCT_QAT",
+    "layer_context": "depthwise 3x3 conv weight per-channel fake quant (Cin=1 groups)",
+    "shapes": {
+      "w_shape": ["96", "1", "3", "3"],
+      "w_min_shape": ["96", "1", "1", "1"],
+      "w_max_shape": ["96", "1", "1", "1"]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "MobileNetV2_AMCT_QAT",
+    "layer_context": "pointwise 1x1 expansion conv weight per-channel fake quant",
+    "shapes": {
+      "w_shape": ["576", "96", "1", "1"],
+      "w_min_shape": ["576", "1", "1", "1"],
+      "w_max_shape": ["576", "1", "1", "1"]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "YOLOv5_AMCT_QAT",
+    "layer_context": "CSP backbone 3x3 conv weight per-channel fake quant (non-power-of-two channels)",
+    "shapes": {
+      "w_shape": ["192", "96", "3", "3"],
+      "w_min_shape": ["192", "1", "1", "1"],
+      "w_max_shape": ["192", "1", "1", "1"]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "VGG16_AMCT_QAT",
+    "layer_context": "deep 3x3 conv weight per-channel fake quant (offset_flag=true)",
+    "shapes": {
+      "w_shape": ["512", "512", "3", "3"],
+      "w_min_shape": ["512", "1", "1", "1"],
+      "w_max_shape": ["512", "1", "1", "1"]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "BERT_base_AMCT_QAT",
+    "layer_context": "encoder self-attention qkv linear weight reshaped to 4D, per-output-channel fake quant",
+    "shapes": {
+      "w_shape": ["768", "768", "1", "1"],
+      "w_min_shape": ["768", "1", "1", "1"],
+      "w_max_shape": ["768", "1", "1", "1"]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "BERT_base_AMCT_QAT",
+    "layer_context": "FFN intermediate dense weight reshaped to 4D, per-channel fake quant",
+    "shapes": {
+      "w_shape": ["3072", "768", "1", "1"],
+      "w_min_shape": ["3072", "1", "1", "1"],
+      "w_max_shape": ["3072", "1", "1", "1"]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "ViT_B_16_AMCT_QAT",
+    "layer_context": "patch embedding conv weight per-channel fake quant (Kh=Kw=16, alignment edge)",
+    "shapes": {
+      "w_shape": ["768", "3", "16", "16"],
+      "w_min_shape": ["768", "1", "1", "1"],
+      "w_max_shape": ["768", "1", "1", "1"]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "LLaMA_7B_AMCT_QAT",
+    "layer_context": "attention q_proj weight reshaped to 4D, per-output-channel fake quant",
+    "shapes": {
+      "w_shape": ["4096", "4096", "1", "1"],
+      "w_min_shape": ["4096", "1", "1", "1"],
+      "w_max_shape": ["4096", "1", "1", "1"]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "LLaMA_7B_AMCT_QAT",
+    "layer_context": "MLP gate_proj weight reshaped to 4D, per-channel fake quant (large Cout=11008, exceeds 32B non-aligned tail handling)",
+    "shapes": {
+      "w_shape": ["11008", "4096", "1", "1"],
+      "w_min_shape": ["11008", "1", "1", "1"],
+      "w_max_shape": ["11008", "1", "1", "1"]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "GPT2_AMCT_QAT",
+    "layer_context": "lm head / conv1d weight per-tensor fake quant (offset_flag=true)",
+    "shapes": {
+      "w_shape": ["768", "768", "1", "1"],
+      "w_min_shape": ["1", "1", "1", "1"],
+      "w_max_shape": ["1", "1", "1", "1"]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "EfficientNet_B0_AMCT_QAT",
+    "layer_context": "MBConv squeeze-excite 1x1 conv weight per-channel fake quant (small Cout=32, sub-32B Cout edge)",
+    "shapes": {
+      "w_shape": ["32", "8", "1", "1"],
+      "w_min_shape": ["32", "1", "1", "1"],
+      "w_max_shape": ["32", "1", "1", "1"]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "ResNet18_AMCT_QAT",
+    "layer_context": "basic block 3x3 conv weight per-channel fake quant, odd Cout=17 style alignment stress (Cout=65 non-aligned)",
+    "shapes": {
+      "w_shape": ["65", "64", "3", "3"],
+      "w_min_shape": ["65", "1", "1", "1"],
+      "w_max_shape": ["65", "1", "1", "1"]
+    },
+    "dtypes": "float16"
+  }
+]

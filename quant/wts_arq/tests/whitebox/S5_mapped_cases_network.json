@@ -1,0 +1,980 @@
+{
+  "cases": [
+    {
+      "params": {
+        "w_dtype": "float16",
+        "shapeLen": 4,
+        "d0": 64,
+        "d1": 3,
+        "d2": 7,
+        "d3": 7,
+        "f0": 0,
+        "f1": 1,
+        "f2": 1,
+        "f3": 1,
+        "_group": "network",
+        "num_bits": 8
+      },
+      "tensors": {
+        "inputs": {
+          "w": {
+            "shape": [
+              64,
+              3,
+              7,
+              7
+            ],
+            "dtype": "float16"
+          },
+          "w_min": {
+            "shape": [
+              64,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          },
+          "w_max": {
+            "shape": [
+              64,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          }
+        },
+        "outputs": {
+          "y": {
+            "shape": [
+              64,
+              3,
+              7,
+              7
+            ],
+            "dtype": "float16"
+          }
+        }
+      },
+      "id": "network00000",
+      "_source": "ResNet50_AMCT_QAT",
+      "_reason": "conv1 7x7 stem conv weight per-channel fake quant (offset_flag=false, abs-max)"
+    },
+    {
+      "params": {
+        "w_dtype": "float16",
+        "shapeLen": 4,
+        "d0": 256,
+        "d1": 256,
+        "d2": 3,
+        "d3": 3,
+        "f0": 0,
+        "f1": 1,
+        "f2": 1,
+        "f3": 1,
+        "_group": "network",
+        "num_bits": 8
+      },
+      "tensors": {
+        "inputs": {
+          "w": {
+            "shape": [
+              256,
+              256,
+              3,
+              3
+            ],
+            "dtype": "float16"
+          },
+          "w_min": {
+            "shape": [
+              256,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          },
+          "w_max": {
+            "shape": [
+              256,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          }
+        },
+        "outputs": {
+          "y": {
+            "shape": [
+              256,
+              256,
+              3,
+              3
+            ],
+            "dtype": "float16"
+          }
+        }
+      },
+      "id": "network00001",
+      "_source": "ResNet50_AMCT_QAT",
+      "_reason": "layer3 bottleneck 3x3 conv weight per-channel fake quant (offset_flag=false)"
+    },
+    {
+      "params": {
+        "w_dtype": "float32",
+        "shapeLen": 4,
+        "d0": 2048,
+        "d1": 512,
+        "d2": 1,
+        "d3": 1,
+        "f0": 0,
+        "f1": 1,
+        "f2": 0,
+        "f3": 0,
+        "_group": "network",
+        "num_bits": 8
+      },
+      "tensors": {
+        "inputs": {
+          "w": {
+            "shape": [
+              2048,
+              512,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "w_min": {
+            "shape": [
+              2048,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "w_max": {
+            "shape": [
+              2048,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "y": {
+            "shape": [
+              2048,
+              512,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00002",
+      "_source": "ResNet50_AMCT_QAT",
+      "_reason": "layer4 bottleneck 1x1 downsample conv weight per-channel fake quant (offset_flag=true, symmetric with offset)"
+    },
+    {
+      "params": {
+        "w_dtype": "float16",
+        "shapeLen": 4,
+        "d0": 512,
+        "d1": 128,
+        "d2": 1,
+        "d3": 1,
+        "f0": 1,
+        "f1": 1,
+        "f2": 0,
+        "f3": 0,
+        "_group": "network",
+        "num_bits": 8
+      },
+      "tensors": {
+        "inputs": {
+          "w": {
+            "shape": [
+              512,
+              128,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          },
+          "w_min": {
+            "shape": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          },
+          "w_max": {
+            "shape": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          }
+        },
+        "outputs": {
+          "y": {
+            "shape": [
+              512,
+              128,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          }
+        }
+      },
+      "id": "network00003",
+      "_source": "ResNet50_AMCT_QAT",
+      "_reason": "layer2 1x1 conv weight per-tensor fake quant (scalar range broadcast to w)"
+    },
+    {
+      "params": {
+        "w_dtype": "float16",
+        "shapeLen": 4,
+        "d0": 96,
+        "d1": 1,
+        "d2": 3,
+        "d3": 3,
+        "f0": 0,
+        "f1": 0,
+        "f2": 1,
+        "f3": 1,
+        "_group": "network",
+        "num_bits": 8
+      },
+      "tensors": {
+        "inputs": {
+          "w": {
+            "shape": [
+              96,
+              1,
+              3,
+              3
+            ],
+            "dtype": "float16"
+          },
+          "w_min": {
+            "shape": [
+              96,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          },
+          "w_max": {
+            "shape": [
+              96,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          }
+        },
+        "outputs": {
+          "y": {
+            "shape": [
+              96,
+              1,
+              3,
+              3
+            ],
+            "dtype": "float16"
+          }
+        }
+      },
+      "id": "network00004",
+      "_source": "MobileNetV2_AMCT_QAT",
+      "_reason": "depthwise 3x3 conv weight per-channel fake quant (Cin=1 groups)"
+    },
+    {
+      "params": {
+        "w_dtype": "float16",
+        "shapeLen": 4,
+        "d0": 576,
+        "d1": 96,
+        "d2": 1,
+        "d3": 1,
+        "f0": 0,
+        "f1": 1,
+        "f2": 0,
+        "f3": 0,
+        "_group": "network",
+        "num_bits": 8
+      },
+      "tensors": {
+        "inputs": {
+          "w": {
+            "shape": [
+              576,
+              96,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          },
+          "w_min": {
+            "shape": [
+              576,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          },
+          "w_max": {
+            "shape": [
+              576,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          }
+        },
+        "outputs": {
+          "y": {
+            "shape": [
+              576,
+              96,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          }
+        }
+      },
+      "id": "network00005",
+      "_source": "MobileNetV2_AMCT_QAT",
+      "_reason": "pointwise 1x1 expansion conv weight per-channel fake quant"
+    },
+    {
+      "params": {
+        "w_dtype": "float16",
+        "shapeLen": 4,
+        "d0": 192,
+        "d1": 96,
+        "d2": 3,
+        "d3": 3,
+        "f0": 0,
+        "f1": 1,
+        "f2": 1,
+        "f3": 1,
+        "_group": "network",
+        "num_bits": 8
+      },
+      "tensors": {
+        "inputs": {
+          "w": {
+            "shape": [
+              192,
+              96,
+              3,
+              3
+            ],
+            "dtype": "float16"
+          },
+          "w_min": {
+            "shape": [
+              192,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          },
+          "w_max": {
+            "shape": [
+              192,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          }
+        },
+        "outputs": {
+          "y": {
+            "shape": [
+              192,
+              96,
+              3,
+              3
+            ],
+            "dtype": "float16"
+          }
+        }
+      },
+      "id": "network00006",
+      "_source": "YOLOv5_AMCT_QAT",
+      "_reason": "CSP backbone 3x3 conv weight per-channel fake quant (non-power-of-two channels)"
+    },
+    {
+      "params": {
+        "w_dtype": "float32",
+        "shapeLen": 4,
+        "d0": 512,
+        "d1": 512,
+        "d2": 3,
+        "d3": 3,
+        "f0": 0,
+        "f1": 1,
+        "f2": 1,
+        "f3": 1,
+        "_group": "network",
+        "num_bits": 8
+      },
+      "tensors": {
+        "inputs": {
+          "w": {
+            "shape": [
+              512,
+              512,
+              3,
+              3
+            ],
+            "dtype": "float32"
+          },
+          "w_min": {
+            "shape": [
+              512,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "w_max": {
+            "shape": [
+              512,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "y": {
+            "shape": [
+              512,
+              512,
+              3,
+              3
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00007",
+      "_source": "VGG16_AMCT_QAT",
+      "_reason": "deep 3x3 conv weight per-channel fake quant (offset_flag=true)"
+    },
+    {
+      "params": {
+        "w_dtype": "float16",
+        "shapeLen": 4,
+        "d0": 768,
+        "d1": 768,
+        "d2": 1,
+        "d3": 1,
+        "f0": 0,
+        "f1": 1,
+        "f2": 0,
+        "f3": 0,
+        "_group": "network",
+        "num_bits": 8
+      },
+      "tensors": {
+        "inputs": {
+          "w": {
+            "shape": [
+              768,
+              768,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          },
+          "w_min": {
+            "shape": [
+              768,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          },
+          "w_max": {
+            "shape": [
+              768,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          }
+        },
+        "outputs": {
+          "y": {
+            "shape": [
+              768,
+              768,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          }
+        }
+      },
+      "id": "network00008",
+      "_source": "BERT_base_AMCT_QAT",
+      "_reason": "encoder self-attention qkv linear weight reshaped to 4D, per-output-channel fake quant"
+    },
+    {
+      "params": {
+        "w_dtype": "float32",
+        "shapeLen": 4,
+        "d0": 3072,
+        "d1": 768,
+        "d2": 1,
+        "d3": 1,
+        "f0": 0,
+        "f1": 1,
+        "f2": 0,
+        "f3": 0,
+        "_group": "network",
+        "num_bits": 8
+      },
+      "tensors": {
+        "inputs": {
+          "w": {
+            "shape": [
+              3072,
+              768,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "w_min": {
+            "shape": [
+              3072,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "w_max": {
+            "shape": [
+              3072,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "y": {
+            "shape": [
+              3072,
+              768,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00009",
+      "_source": "BERT_base_AMCT_QAT",
+      "_reason": "FFN intermediate dense weight reshaped to 4D, per-channel fake quant"
+    },
+    {
+      "params": {
+        "w_dtype": "float16",
+        "shapeLen": 4,
+        "d0": 768,
+        "d1": 3,
+        "d2": 16,
+        "d3": 16,
+        "f0": 0,
+        "f1": 1,
+        "f2": 1,
+        "f3": 1,
+        "_group": "network",
+        "num_bits": 8
+      },
+      "tensors": {
+        "inputs": {
+          "w": {
+            "shape": [
+              768,
+              3,
+              16,
+              16
+            ],
+            "dtype": "float16"
+          },
+          "w_min": {
+            "shape": [
+              768,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          },
+          "w_max": {
+            "shape": [
+              768,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          }
+        },
+        "outputs": {
+          "y": {
+            "shape": [
+              768,
+              3,
+              16,
+              16
+            ],
+            "dtype": "float16"
+          }
+        }
+      },
+      "id": "network00010",
+      "_source": "ViT_B_16_AMCT_QAT",
+      "_reason": "patch embedding conv weight per-channel fake quant (Kh=Kw=16, alignment edge)"
+    },
+    {
+      "params": {
+        "w_dtype": "float16",
+        "shapeLen": 4,
+        "d0": 4096,
+        "d1": 4096,
+        "d2": 1,
+        "d3": 1,
+        "f0": 0,
+        "f1": 1,
+        "f2": 0,
+        "f3": 0,
+        "_group": "network",
+        "num_bits": 8
+      },
+      "tensors": {
+        "inputs": {
+          "w": {
+            "shape": [
+              4096,
+              4096,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          },
+          "w_min": {
+            "shape": [
+              4096,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          },
+          "w_max": {
+            "shape": [
+              4096,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          }
+        },
+        "outputs": {
+          "y": {
+            "shape": [
+              4096,
+              4096,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          }
+        }
+      },
+      "id": "network00011",
+      "_source": "LLaMA_7B_AMCT_QAT",
+      "_reason": "attention q_proj weight reshaped to 4D, per-output-channel fake quant"
+    },
+    {
+      "params": {
+        "w_dtype": "float16",
+        "shapeLen": 4,
+        "d0": 11008,
+        "d1": 4096,
+        "d2": 1,
+        "d3": 1,
+        "f0": 0,
+        "f1": 1,
+        "f2": 0,
+        "f3": 0,
+        "_group": "network",
+        "num_bits": 8
+      },
+      "tensors": {
+        "inputs": {
+          "w": {
+            "shape": [
+              11008,
+              4096,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          },
+          "w_min": {
+            "shape": [
+              11008,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          },
+          "w_max": {
+            "shape": [
+              11008,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          }
+        },
+        "outputs": {
+          "y": {
+            "shape": [
+              11008,
+              4096,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          }
+        }
+      },
+      "id": "network00012",
+      "_source": "LLaMA_7B_AMCT_QAT",
+      "_reason": "MLP gate_proj weight reshaped to 4D, per-channel fake quant (large Cout=11008, exceeds 32B non-aligned tail handling)"
+    },
+    {
+      "params": {
+        "w_dtype": "float32",
+        "shapeLen": 4,
+        "d0": 768,
+        "d1": 768,
+        "d2": 1,
+        "d3": 1,
+        "f0": 1,
+        "f1": 1,
+        "f2": 0,
+        "f3": 0,
+        "_group": "network",
+        "num_bits": 8
+      },
+      "tensors": {
+        "inputs": {
+          "w": {
+            "shape": [
+              768,
+              768,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "w_min": {
+            "shape": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "w_max": {
+            "shape": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "y": {
+            "shape": [
+              768,
+              768,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00013",
+      "_source": "GPT2_AMCT_QAT",
+      "_reason": "lm head / conv1d weight per-tensor fake quant (offset_flag=true)"
+    },
+    {
+      "params": {
+        "w_dtype": "float16",
+        "shapeLen": 4,
+        "d0": 32,
+        "d1": 8,
+        "d2": 1,
+        "d3": 1,
+        "f0": 0,
+        "f1": 1,
+        "f2": 0,
+        "f3": 0,
+        "_group": "network",
+        "num_bits": 8
+      },
+      "tensors": {
+        "inputs": {
+          "w": {
+            "shape": [
+              32,
+              8,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          },
+          "w_min": {
+            "shape": [
+              32,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          },
+          "w_max": {
+            "shape": [
+              32,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          }
+        },
+        "outputs": {
+          "y": {
+            "shape": [
+              32,
+              8,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          }
+        }
+      },
+      "id": "network00014",
+      "_source": "EfficientNet_B0_AMCT_QAT",
+      "_reason": "MBConv squeeze-excite 1x1 conv weight per-channel fake quant (small Cout=32, sub-32B Cout edge)"
+    },
+    {
+      "params": {
+        "w_dtype": "float16",
+        "shapeLen": 4,
+        "d0": 65,
+        "d1": 64,
+        "d2": 3,
+        "d3": 3,
+        "f0": 0,
+        "f1": 1,
+        "f2": 1,
+        "f3": 1,
+        "_group": "network",
+        "num_bits": 8
+      },
+      "tensors": {
+        "inputs": {
+          "w": {
+            "shape": [
+              65,
+              64,
+              3,
+              3
+            ],
+            "dtype": "float16"
+          },
+          "w_min": {
+            "shape": [
+              65,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          },
+          "w_max": {
+            "shape": [
+              65,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          }
+        },
+        "outputs": {
+          "y": {
+            "shape": [
+              65,
+              64,
+              3,
+              3
+            ],
+            "dtype": "float16"
+          }
+        }
+      },
+      "id": "network00015",
+      "_source": "ResNet18_AMCT_QAT",
+      "_reason": "basic block 3x3 conv weight per-channel fake quant, odd Cout=17 style alignment stress (Cout=65 non-aligned)"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "total_keys": 2,
+  "expected_keys": [
+    4,
+    8
+  ],
+  "covered_keys": [],
+  "uncovered_keys": [
+    4,
+    8
+  ],
+  "coverage_rate": 0.0,
+  "details": [
+    {
+      "key": 4,
+      "hit": false,
+      "case_count": 0
+    },
+    {
+      "key": 8,
+      "hit": false,
+      "case_count": 0
+    }
+  ],
+  "operator": "wts_arq",
+  "total_cases_executed": 0,
+  "per_group": {}
+}

@@ -1,0 +1,877 @@
+{
+  "op_name": "wts_arq",
+  "platform": "DAV_3510 / ASCEND950 (core_count=72, ub_size=248KB)",
+  "paths": [
+    {
+      "id": "T1K1",
+      "name": "empty_w_zero_dim_rank4",
+      "conditions": [
+        {
+          "var": "isEmpty",
+          "op": "==",
+          "value": true
+        },
+        {
+          "var": "shapeLen",
+          "op": "<=",
+          "value": 4
+        }
+      ],
+      "input_variables": [
+        "w"
+      ],
+      "caller_options": [],
+      "internal_variables": [
+        "wElems",
+        "isEmpty",
+        "shapeLen",
+        "brcMode",
+        "schMode"
+      ],
+      "key_instructions": [
+        "WtsArq::WtsArqKernel<DTYPE_W, 4>::Init (wts_arq.cpp:32)",
+        "WtsArq::WtsArqKernel<DTYPE_W, 4>::Process (wts_arq.cpp:33)",
+        "kernel exits on fusedProduct == 0 (tiling 注释, wts_arq_tiling.cpp:438)"
+      ],
+      "source": "op_host/arch35/wts_arq_tiling.cpp:437-446,533,538-540 → op_kernel/wts_arq.cpp:29-33",
+      "reachability": "reachable",
+      "group": "empty"
+    },
+    {
+      "id": "T1K2",
+      "name": "empty_w_zero_dim_rank8",
+      "conditions": [
+        {
+          "var": "isEmpty",
+          "op": "==",
+          "value": true
+        },
+        {
+          "var": "shapeLen",
+          "op": "range",
+          "min": 5,
+          "max": 8
+        }
+      ],
+      "input_variables": [
+        "w"
+      ],
+      "caller_options": [],
+      "internal_variables": [
+        "wElems",
+        "isEmpty",
+        "shapeLen",
+        "brcMode",
+        "schMode"
+      ],
+      "key_instructions": [
+        "WtsArq::WtsArqKernel<DTYPE_W, 8>::Init (wts_arq.cpp:36)",
+        "WtsArq::WtsArqKernel<DTYPE_W, 8>::Process (wts_arq.cpp:37)",
+        "kernel exits on fusedProduct == 0 (tiling 注释, wts_arq_tiling.cpp:438)"
+      ],
+      "source": "op_host/arch35/wts_arq_tiling.cpp:437-446,533,542 → op_kernel/wts_arq.cpp:34-38",
+      "reachability": "reachable",
+      "group": "empty"
+    },
+    {
+      "id": "T2K1",
+      "name": "onedim_brc_none_datacopypad_rank4",
+      "conditions": [
+        {
+          "var": "isEmpty",
+          "op": "==",
+          "value": false
+        },
+        {
+          "var": "shapeLen",
+          "op": "==",
+          "value": 1
+        }
+      ],
+      "input_variables": [
+        "w",
+        "w_min",
+        "w_max"
+      ],
+      "caller_options": [],
+      "internal_variables": [
+        "wElems",
+        "isEmpty",
+        "shapeLen",
+        "isOneDim",
+        "collapse.hasBroadcast",
+        "perBufElems",
+        "brcMode",
+        "schMode"
+      ],
+      "key_instructions": [
+        "ComputeUbSplit OneDim 分支: ubFormer = min(perBufElems, dims[0]) (wts_arq_tiling.cpp:151-156)",
+        "brcMode = WTS_ARQ_BRC_NONE: plain DataCopyPad (wts_arq_tiling.cpp:467, wts_arq_tiling_data.h:28)",
+        "WtsArq::WtsArqKernel<DTYPE_W, 4>::Init/Process (wts_arq.cpp:32-33)"
+      ],
+      "source": "op_host/arch35/wts_arq_tiling.cpp:151-156,424-425,447-464,467,538-540 → op_kernel/wts_arq.cpp:29-33",
+      "reachability": "reachable",
+      "group": "brc_none_onedim"
+    },
+    {
+      "id": "T3K1",
+      "name": "multidim_no_broadcast_brc_none_datacopypad_rank4",
+      "conditions": [
+        {
+          "var": "isEmpty",
+          "op": "==",
+          "value": false
+        },
+        {
+          "var": "isOneDim",
+          "op": "==",
+          "value": false
+        },
+        {
+          "var": "collapse.hasBroadcast",
+          "op": "==",
+          "value": false
+        },
+        {
+          "var": "shapeLen",
+          "op": "<=",
+          "value": 4
+        }
+      ],
+      "input_variables": [
+        "w",
+        "w_min",
+        "w_max"
+      ],
+      "caller_options": [],
+      "internal_variables": [
+        "wElems",
+        "isEmpty",
+        "shapeLen",
+        "isOneDim",
+        "collapse.hasBroadcast",
+        "perBufElems",
+        "split.axis",
+        "brcMode",
+        "schMode"
+      ],
+      "key_instructions": [
+        "ComputeUbSplit 多维分支 (wts_arq_tiling.cpp:159-185)",
+        "brcMode = WTS_ARQ_BRC_NONE: plain DataCopyPad (wts_arq_tiling.cpp:467-468, wts_arq_tiling_data.h:28)",
+        "WtsArq::WtsArqKernel<DTYPE_W, 4>::Init/Process (wts_arq.cpp:32-33)"
+      ],
+      "source": "op_host/arch35/wts_arq_tiling.cpp:159-185,447-464,467-468,538-540 → op_kernel/wts_arq.cpp:29-33",
+      "reachability": "dead",
+      "dead_reason": "condition_combo_excluded: 无广播轴时所有 collapse flag 均为 false，CollapseShape 相邻同 flag 轴合并（wts_arq_tiling.cpp:124）必然产出 shapeLen==1，与 isOneDim==false 矛盾"
+    },
+    {
+      "id": "T3K2",
+      "name": "multidim_no_broadcast_brc_none_datacopypad_rank8",
+      "conditions": [
+        {
+          "var": "isEmpty",
+          "op": "==",
+          "value": false
+        },
+        {
+          "var": "isOneDim",
+          "op": "==",
+          "value": false
+        },
+        {
+          "var": "collapse.hasBroadcast",
+          "op": "==",
+          "value": false
+        },
+        {
+          "var": "shapeLen",
+          "op": "range",
+          "min": 5,
+          "max": 8
+        }
+      ],
+      "input_variables": [
+        "w",
+        "w_min",
+        "w_max"
+      ],
+      "caller_options": [],
+      "internal_variables": [
+        "wElems",
+        "isEmpty",
+        "shapeLen",
+        "isOneDim",
+        "collapse.hasBroadcast",
+        "perBufElems",
+        "split.axis",
+        "brcMode",
+        "schMode"
+      ],
+      "key_instructions": [
+        "ComputeUbSplit 多维分支 (wts_arq_tiling.cpp:159-185)",
+        "brcMode = WTS_ARQ_BRC_NONE: plain DataCopyPad (wts_arq_tiling.cpp:467-468, wts_arq_tiling_data.h:28)",
+        "WtsArq::WtsArqKernel<DTYPE_W, 8>::Init/Process (wts_arq.cpp:36-37)"
+      ],
+      "source": "op_host/arch35/wts_arq_tiling.cpp:159-185,447-464,467-468,542 → op_kernel/wts_arq.cpp:34-38",
+      "reachability": "dead",
+      "dead_reason": "condition_combo_excluded: 无广播轴时所有 collapse flag 均为 false，CollapseShape 相邻同 flag 轴合并（wts_arq_tiling.cpp:124）必然产出 shapeLen==1，与 isOneDim==false 矛盾"
+    },
+    {
+      "id": "T4K1",
+      "name": "multidim_broadcast_nlast_large_last_axis_ub_brc_rank4",
+      "conditions": [
+        {
+          "var": "isEmpty",
+          "op": "==",
+          "value": false
+        },
+        {
+          "var": "isOneDim",
+          "op": "==",
+          "value": false
+        },
+        {
+          "var": "collapse.hasBroadcast",
+          "op": "==",
+          "value": true
+        },
+        {
+          "var": "lastAxisNotBroadcast",
+          "op": "==",
+          "value": true
+        },
+        {
+          "var": "hasOuterBroadcast",
+          "op": "==",
+          "value": true
+        },
+        {
+          "expr": "collapse.dims[last] * typeSize",
+          "op": ">=",
+          "ref": "dcacheHalf"
+        },
+        {
+          "var": "shapeLen",
+          "op": "<=",
+          "value": 4
+        }
+      ],
+      "input_variables": [
+        "w",
+        "w_min",
+        "w_max"
+      ],
+      "caller_options": [],
+      "internal_variables": [
+        "wElems",
+        "isEmpty",
+        "shapeLen",
+        "isOneDim",
+        "collapse.hasBroadcast",
+        "lastAxisNotBroadcast",
+        "hasOuterBroadcast",
+        "typeSize",
+        "dcacheHalf",
+        "perBufElems",
+        "split.axis",
+        "brcMode",
+        "schMode"
+      ],
+      "key_instructions": [
+        "brcMode = WTS_ARQ_BRC_UB (priority 2: NLast with large last axis): compact copy + UB Broadcast dynamic API (wts_arq_tiling.cpp:479-480, wts_arq_tiling_data.h:30)",
+        "WtsArq::WtsArqKernel<DTYPE_W, 4>::Init/Process (wts_arq.cpp:32-33)"
+      ],
+      "source": "op_host/arch35/wts_arq_tiling.cpp:468-480,538-540 → op_kernel/wts_arq.cpp:29-33",
+      "reachability": "reachable",
+      "group": "brc_ub_nlast"
+    },
+    {
+      "id": "T4K2",
+      "name": "multidim_broadcast_nlast_large_last_axis_ub_brc_rank8",
+      "conditions": [
+        {
+          "var": "isEmpty",
+          "op": "==",
+          "value": false
+        },
+        {
+          "var": "isOneDim",
+          "op": "==",
+          "value": false
+        },
+        {
+          "var": "collapse.hasBroadcast",
+          "op": "==",
+          "value": true
+        },
+        {
+          "var": "lastAxisNotBroadcast",
+          "op": "==",
+          "value": true
+        },
+        {
+          "var": "hasOuterBroadcast",
+          "op": "==",
+          "value": true
+        },
+        {
+          "expr": "collapse.dims[last] * typeSize",
+          "op": ">=",
+          "ref": "dcacheHalf"
+        },
+        {
+          "var": "shapeLen",
+          "op": "range",
+          "min": 5,
+          "max": 8
+        }
+      ],
+      "input_variables": [
+        "w",
+        "w_min",
+        "w_max"
+      ],
+      "caller_options": [],
+      "internal_variables": [
+        "wElems",
+        "isEmpty",
+        "shapeLen",
+        "isOneDim",
+        "collapse.hasBroadcast",
+        "lastAxisNotBroadcast",
+        "hasOuterBroadcast",
+        "typeSize",
+        "dcacheHalf",
+        "perBufElems",
+        "split.axis",
+        "brcMode",
+        "schMode"
+      ],
+      "key_instructions": [
+        "brcMode = WTS_ARQ_BRC_UB (priority 2: NLast with large last axis): compact copy + UB Broadcast dynamic API (wts_arq_tiling.cpp:479-480, wts_arq_tiling_data.h:30)",
+        "WtsArq::WtsArqKernel<DTYPE_W, 8>::Init/Process (wts_arq.cpp:36-37)"
+      ],
+      "source": "op_host/arch35/wts_arq_tiling.cpp:468-480,542 → op_kernel/wts_arq.cpp:34-38",
+      "reachability": "reachable",
+      "group": "brc_ub_nlast"
+    },
+    {
+      "id": "T5K1",
+      "name": "multidim_broadcast_w_fp16_32b_aligned_last_axis_ub_brc_rank4",
+      "conditions": [
+        {
+          "var": "isEmpty",
+          "op": "==",
+          "value": false
+        },
+        {
+          "var": "isOneDim",
+          "op": "==",
+          "value": false
+        },
+        {
+          "var": "collapse.hasBroadcast",
+          "op": "==",
+          "value": true
+        },
+        {
+          "var": "typeSize",
+          "op": "==",
+          "value": 2
+        },
+        {
+          "expr": "collapse.dims[last] * typeSize",
+          "op": "mod_eq",
+          "divisor": 32,
+          "remainder": 0
+        },
+        {
+          "var": "shapeLen",
+          "op": "<=",
+          "value": 4
+        }
+      ],
+      "input_variables": [
+        "w",
+        "w_min",
+        "w_max"
+      ],
+      "caller_options": [],
+      "internal_variables": [
+        "wElems",
+        "isEmpty",
+        "shapeLen",
+        "isOneDim",
+        "collapse.hasBroadcast",
+        "typeSize",
+        "perBufElems",
+        "split.axis",
+        "brcMode",
+        "schMode"
+      ],
+      "key_instructions": [
+        "brcMode = WTS_ARQ_BRC_UB (priority 3: fp16 with 32B-aligned last axis): compact copy + UB Broadcast dynamic API (wts_arq_tiling.cpp:481-482, wts_arq_tiling_data.h:30)",
+        "WtsArq::WtsArqKernel<DTYPE_W, 4>::Init/Process (wts_arq.cpp:32-33)"
+      ],
+      "source": "op_host/arch35/wts_arq_tiling.cpp:468-478,481-482,538-540 → op_kernel/wts_arq.cpp:29-33",
+      "reachability": "reachable",
+      "group": "brc_ub_fp16"
+    },
+    {
+      "id": "T5K2",
+      "name": "multidim_broadcast_w_fp16_32b_aligned_last_axis_ub_brc_rank8",
+      "conditions": [
+        {
+          "var": "isEmpty",
+          "op": "==",
+          "value": false
+        },
+        {
+          "var": "isOneDim",
+          "op": "==",
+          "value": false
+        },
+        {
+          "var": "collapse.hasBroadcast",
+          "op": "==",
+          "value": true
+        },
+        {
+          "var": "typeSize",
+          "op": "==",
+          "value": 2
+        },
+        {
+          "expr": "collapse.dims[last] * typeSize",
+          "op": "mod_eq",
+          "divisor": 32,
+          "remainder": 0
+        },
+        {
+          "var": "shapeLen",
+          "op": "range",
+          "min": 5,
+          "max": 8
+        }
+      ],
+      "input_variables": [
+        "w",
+        "w_min",
+        "w_max"
+      ],
+      "caller_options": [],
+      "internal_variables": [
+        "wElems",
+        "isEmpty",
+        "shapeLen",
+        "isOneDim",
+        "collapse.hasBroadcast",
+        "typeSize",
+        "perBufElems",
+        "split.axis",
+        "brcMode",
+        "schMode"
+      ],
+      "key_instructions": [
+        "brcMode = WTS_ARQ_BRC_UB (priority 3: fp16 with 32B-aligned last axis): compact copy + UB Broadcast dynamic API (wts_arq_tiling.cpp:481-482, wts_arq_tiling_data.h:30)",
+        "WtsArq::WtsArqKernel<DTYPE_W, 8>::Init/Process (wts_arq.cpp:36-37)"
+      ],
+      "source": "op_host/arch35/wts_arq_tiling.cpp:468-478,481-482,542 → op_kernel/wts_arq.cpp:34-38",
+      "reachability": "reachable",
+      "group": "brc_ub_fp16"
+    },
+    {
+      "id": "T6K1",
+      "name": "multidim_broadcast_nddma_without_loop_rank4",
+      "conditions": [
+        {
+          "var": "isEmpty",
+          "op": "==",
+          "value": false
+        },
+        {
+          "var": "isOneDim",
+          "op": "==",
+          "value": false
+        },
+        {
+          "var": "collapse.hasBroadcast",
+          "op": "==",
+          "value": true
+        },
+        {
+          "var": "brcMode",
+          "op": "==",
+          "value": 1
+        },
+        {
+          "expr": "shapeLen - split.axis",
+          "op": "<=",
+          "value": 5
+        },
+        {
+          "var": "shapeLen",
+          "op": "<=",
+          "value": 4
+        }
+      ],
+      "input_variables": [
+        "w",
+        "w_min",
+        "w_max"
+      ],
+      "caller_options": [],
+      "internal_variables": [
+        "wElems",
+        "isEmpty",
+        "shapeLen",
+        "isOneDim",
+        "collapse.hasBroadcast",
+        "typeSize",
+        "perBufElems",
+        "split.axis",
+        "brcMode",
+        "schMode"
+      ],
+      "key_instructions": [
+        "brcMode = WTS_ARQ_BRC_NDDMA (priority 4: default): NDDMA GM->UB broadcast, stride=0 axes (wts_arq_tiling.cpp:483-484, wts_arq_tiling_data.h:29)",
+        "schMode = WTS_ARQ_SCH_WITHOUT_LOOP (axes after ubSplitAxis <= 5) (wts_arq_tiling.cpp:490, wts_arq_tiling_data.h:33)",
+        "WtsArq::WtsArqKernel<DTYPE_W, 4>::Init/Process (wts_arq.cpp:32-33)"
+      ],
+      "source": "op_host/arch35/wts_arq_tiling.cpp:468,483-484,489-490,538-540 → op_kernel/wts_arq.cpp:29-33",
+      "reachability": "reachable",
+      "group": "brc_nddma_without_loop"
+    },
+    {
+      "id": "T6K2",
+      "name": "multidim_broadcast_nddma_without_loop_rank8",
+      "conditions": [
+        {
+          "var": "isEmpty",
+          "op": "==",
+          "value": false
+        },
+        {
+          "var": "isOneDim",
+          "op": "==",
+          "value": false
+        },
+        {
+          "var": "collapse.hasBroadcast",
+          "op": "==",
+          "value": true
+        },
+        {
+          "var": "brcMode",
+          "op": "==",
+          "value": 1
+        },
+        {
+          "expr": "shapeLen - split.axis",
+          "op": "<=",
+          "value": 5
+        },
+        {
+          "var": "shapeLen",
+          "op": "range",
+          "min": 5,
+          "max": 8
+        }
+      ],
+      "input_variables": [
+        "w",
+        "w_min",
+        "w_max"
+      ],
+      "caller_options": [],
+      "internal_variables": [
+        "wElems",
+        "isEmpty",
+        "shapeLen",
+        "isOneDim",
+        "collapse.hasBroadcast",
+        "typeSize",
+        "perBufElems",
+        "split.axis",
+        "brcMode",
+        "schMode"
+      ],
+      "key_instructions": [
+        "brcMode = WTS_ARQ_BRC_NDDMA (priority 4: default): NDDMA GM->UB broadcast, stride=0 axes (wts_arq_tiling.cpp:483-484, wts_arq_tiling_data.h:29)",
+        "schMode = WTS_ARQ_SCH_WITHOUT_LOOP (axes after ubSplitAxis <= 5) (wts_arq_tiling.cpp:490, wts_arq_tiling_data.h:33)",
+        "WtsArq::WtsArqKernel<DTYPE_W, 8>::Init/Process (wts_arq.cpp:36-37)"
+      ],
+      "source": "op_host/arch35/wts_arq_tiling.cpp:468,483-484,489-490,542 → op_kernel/wts_arq.cpp:34-38",
+      "reachability": "reachable",
+      "group": "brc_nddma_without_loop"
+    },
+    {
+      "id": "T7K2",
+      "name": "multidim_broadcast_nddma_with_loop_rank8",
+      "conditions": [
+        {
+          "var": "isEmpty",
+          "op": "==",
+          "value": false
+        },
+        {
+          "var": "isOneDim",
+          "op": "==",
+          "value": false
+        },
+        {
+          "var": "collapse.hasBroadcast",
+          "op": "==",
+          "value": true
+        },
+        {
+          "var": "brcMode",
+          "op": "==",
+          "value": 1
+        },
+        {
+          "expr": "shapeLen - split.axis",
+          "op": ">",
+          "value": 5
+        },
+        {
+          "var": "shapeLen",
+          "op": "range",
+          "min": 5,
+          "max": 8
+        }
+      ],
+      "input_variables": [
+        "w",
+        "w_min",
+        "w_max"
+      ],
+      "caller_options": [],
+      "internal_variables": [
+        "wElems",
+        "isEmpty",
+        "shapeLen",
+        "isOneDim",
+        "collapse.hasBroadcast",
+        "typeSize",
+        "perBufElems",
+        "split.axis",
+        "brcMode",
+        "schMode"
+      ],
+      "key_instructions": [
+        "brcMode = WTS_ARQ_BRC_NDDMA (priority 4: default): NDDMA GM->UB broadcast, stride=0 axes (wts_arq_tiling.cpp:483-484, wts_arq_tiling_data.h:29)",
+        "schMode = WTS_ARQ_SCH_WITH_LOOP (axes after ubSplitAxis > 5) (wts_arq_tiling.cpp:490, wts_arq_tiling_data.h:34)",
+        "WtsArq::WtsArqKernel<DTYPE_W, 8>::Init/Process (wts_arq.cpp:36-37)"
+      ],
+      "source": "op_host/arch35/wts_arq_tiling.cpp:468,483-484,489-490,542 → op_kernel/wts_arq.cpp:34-38",
+      "reachability": "reachable",
+      "group": "brc_nddma_with_loop"
+    }
+  ],
+  "source_constraints": [
+    {
+      "id": "C1",
+      "source_expr": "if (numBits != 8)",
+      "source_location": "op_host/arch35/wts_arq_tiling.cpp:359",
+      "variables": [
+        "numBits"
+      ],
+      "semantics": "属性 num_bits 必须等于 8，否则 tiling 失败"
+    },
+    {
+      "id": "C2",
+      "source_expr": "if (wDtype != ge::DT_FLOAT16 && wDtype != ge::DT_FLOAT)",
+      "source_location": "op_host/arch35/wts_arq_tiling.cpp:338",
+      "variables": [
+        "wDtype"
+      ],
+      "semantics": "w 的 dtype 仅支持 float16 / float32，决定 typeSize=2/4"
+    },
+    {
+      "id": "C3",
+      "source_expr": "if (wMinDesc->GetDataType() != wDtype || wMaxDesc->GetDataType() != wDtype || yDesc->GetDataType() != wDtype)",
+      "source_location": "op_host/arch35/wts_arq_tiling.cpp:343",
+      "variables": [
+        "wDtype"
+      ],
+      "semantics": "w_min / w_max / y 的 dtype 必须与 w 相同"
+    },
+    {
+      "id": "C4",
+      "source_expr": "if (wRank > MAX_SUPPORTED_RANK)",
+      "source_location": "op_host/arch35/wts_arq_tiling.cpp:265 (MAX_SUPPORTED_RANK = 8, 行56)",
+      "variables": [
+        "wRank"
+      ],
+      "semantics": "w 的 rank 必须 <= 8"
+    },
+    {
+      "id": "C5",
+      "source_expr": "if (static_cast<int64_t>(inputShapes[INPUT_W_MIN_IDX].size()) != wRank ||\n        static_cast<int64_t>(inputShapes[INPUT_W_MAX_IDX].size()) != wRank)",
+      "source_location": "op_host/arch35/wts_arq_tiling.cpp:270-271",
+      "variables": [
+        "inputShapes",
+        "wRank"
+      ],
+      "semantics": "w_min / w_max 的 rank 必须与 w 相同"
+    },
+    {
+      "id": "C6",
+      "source_expr": "if (inputShapes[INPUT_W_MIN_IDX] != inputShapes[INPUT_W_MAX_IDX])",
+      "source_location": "op_host/arch35/wts_arq_tiling.cpp:279",
+      "variables": [
+        "inputShapes"
+      ],
+      "semantics": "w_min 与 w_max 的 shape 必须完全相同"
+    },
+    {
+      "id": "C7",
+      "source_expr": "if (outputShape != inputShapes[INPUT_W_IDX])",
+      "source_location": "op_host/arch35/wts_arq_tiling.cpp:286",
+      "variables": [
+        "outputShape",
+        "inputShapes"
+      ],
+      "semantics": "输出 y 的 shape 必须与 w 相同"
+    },
+    {
+      "id": "C8",
+      "source_expr": "if (minDim != wDim && minDim != 1)",
+      "source_location": "op_host/arch35/wts_arq_tiling.cpp:295",
+      "variables": [
+        "minDim",
+        "wDim"
+      ],
+      "semantics": "w_min/w_max 每个维度必须等于 w 对应维度或等于 1（广播轴）"
+    },
+    {
+      "id": "C9",
+      "source_expr": "if (wElems > SHAPE_SIZE_LIMIT)",
+      "source_location": "op_host/arch35/wts_arq_tiling.cpp:316 (SHAPE_SIZE_LIMIT = 1LL << 31, 行57)",
+      "variables": [
+        "wElems"
+      ],
+      "semantics": "w 的元素总数必须 <= 2^31"
+    },
+    {
+      "id": "C10",
+      "source_expr": "if (dim < 0)",
+      "source_location": "op_host/arch35/wts_arq_tiling.cpp:246,257",
+      "variables": [
+        "dim"
+      ],
+      "semantics": "拒绝动态 shape（tiling 阶段要求具体 runtime shape）"
+    },
+    {
+      "id": "C11",
+      "source_expr": "if (shape.empty()) {\n            shape.push_back(1);\n        }",
+      "source_location": "op_host/arch35/wts_arq_tiling.cpp:242-244（输出 shape 同理，行253-255）",
+      "variables": [
+        "shape"
+      ],
+      "semantics": "rank 0 标量归一化为 1 元素 [1]"
+    },
+    {
+      "id": "C12",
+      "source_expr": "const bool isBroadcast = (minShape[d] == 1 && wShape[d] > 1);",
+      "source_location": "op_host/arch35/wts_arq_tiling.cpp:121",
+      "variables": [
+        "minShape",
+        "wShape",
+        "isBroadcast"
+      ],
+      "semantics": "广播轴定义：w_min 该维为 1 且 w 该维大于 1；广播轴 stride 置 0，相邻同 flag 轴合并（DimensionCollapse）"
+    },
+    {
+      "id": "C13",
+      "source_expr": "OP_CHECK_IF(perBufElems <= 0, OP_LOGE(context->GetNodeName(), \"UB size is too small for WtsARQ\"),\n                return ge::GRAPH_FAILED)",
+      "source_location": "op_host/arch35/wts_arq_tiling.cpp:432-433",
+      "variables": [
+        "perBufElems"
+      ],
+      "semantics": "UB 可用容量不足时 tiling 失败"
+    },
+    {
+      "id": "C14",
+      "source_expr": "constexpr float SCALE_EPS = 1.1920929e-07f; // float32 eps, spec-locked",
+      "source_location": "op_host/arch35/wts_arq_tiling.cpp:58",
+      "variables": [
+        "SCALE_EPS"
+      ],
+      "semantics": "scale 下界保护 eps 固定为 float32 eps，写入 tiling->eps（行399）"
+    },
+    {
+      "id": "C15",
+      "source_expr": "const int64_t bytesPerElem = kWtsArqFloatBufs * static_cast<int64_t>(sizeof(float)) + typeSize;",
+      "source_location": "op_host/arch35/wts_arq_tiling.cpp:428 (kWtsArqFloatBufs = 4, wts_arq_tiling_data.h:24)",
+      "variables": [
+        "bytesPerElem",
+        "typeSize"
+      ],
+      "semantics": "5-buffer 模型：每元素占 4 个 fp32 buffer + 1 个 T 类型 cast buffer，决定 perBufElems"
+    },
+    {
+      "id": "C16",
+      "source_expr": "if (shapeLen <= WTS_ARQ_RANK_4)",
+      "source_location": "op_host/arch35/wts_arq_tiling.cpp:538 (WTS_ARQ_RANK_4 = 4, wts_arq_tiling_key.h:24)",
+      "variables": [
+        "shapeLen"
+      ],
+      "semantics": "模板选择：collapse 后 shapeLen <= 4 选 RANK=4，5~8 选 RANK=8"
+    }
+  ],
+  "completeness_checklist": {
+    "api_variants": {
+      "status": "na",
+      "evidence": [
+        "tiling 无 Tensor/Scalar、inplace 等 API 变体分支（wts_arq_tiling.cpp:503-543 单一入口）"
+      ]
+    },
+    "format_variants": {
+      "status": "na",
+      "evidence": [
+        "tiling 源码无 format 分支，纯 elementwise + 拷入广播，format-agnostic"
+      ]
+    },
+    "mode_variants": {
+      "status": "covered",
+      "evidence": [
+        "brcMode 决策链 BRC_NONE/BRC_UB/BRC_NDDMA (wts_arq_tiling.cpp:467-486) 与 schMode WITHOUT_LOOP/WITH_LOOP (行488-491) 已枚举为 T3~T7"
+      ]
+    },
+    "quant_variants": {
+      "status": "covered",
+      "evidence": [
+        "num_bits 仅支持 8（C1, wts_arq_tiling.cpp:359）；per-axis 量化经 w_min/w_max 广播 shape 表达，由 hasBroadcast 链（T3~T7）覆盖"
+      ]
+    },
+    "optional_input_combos": {
+      "status": "covered",
+      "evidence": [
+        "3 个输入均必选；attrs 缺省时 numBits=8 / offsetFlag=false 默认值填充（wts_arq_tiling.cpp:352-358），不产生路径分叉"
+      ]
+    },
+    "dispatch_coverage": {
+      "status": "covered",
+      "evidence": [
+        "kernel key 总数 0（S2P0_scout_k.md 交叉验证一致）；constexpr dispatch 两分支 RANK==4 (wts_arq.cpp:29-33) / else RANK==8 (行34-38) 均由 shapeLen 条件映射为各路径 K1/K2；orphan_keys 为空，无 dead 路径"
+      ]
+    },
+    "tiling_analysis": {
+      "status": "covered",
+      "evidence": [
+        "入口 TilingFuncWtsArq (行503) → GetPlatformInfo/CheckDtypeAndAttrs/GetInputShapes/CheckShapes/CollapseShape/DoTilingAndSet 全链路类内函数已读取",
+        "未溯源外部符号（实现文件不在读取范围内，暂存为内存中间变量）：Ops::Base::FloorAlign（math_util.h，影响 perBufElems/shrink 候选值，行431,455）、Ops::Base::GetNddmaDcacheSize（platform_util.h，影响 T4 路径 dcacheHalf 条件，行478）"
+      ]
+    }
+  },
+  "groups": [
+    "empty",
+    "brc_none_onedim",
+    "brc_ub_nlast",
+    "brc_ub_fp16",
+    "brc_nddma_without_loop",
+    "brc_nddma_with_loop"
+  ]
+}

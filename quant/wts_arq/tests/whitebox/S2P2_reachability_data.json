@@ -1,0 +1,17 @@
+{
+  "groups": ["empty", "brc_none_onedim", "brc_ub_nlast", "brc_ub_fp16", "brc_nddma_without_loop", "brc_nddma_with_loop"],
+  "paths": [
+    {"id": "T1K1", "reachability": "reachable", "group": "empty"},
+    {"id": "T1K2", "reachability": "reachable", "group": "empty"},
+    {"id": "T2K1", "reachability": "reachable", "group": "brc_none_onedim"},
+    {"id": "T3K1", "reachability": "dead", "dead_reason": "condition_combo_excluded: 无广播轴时所有 collapse flag 均为 false，CollapseShape 相邻同 flag 轴合并（wts_arq_tiling.cpp:124）必然产出 shapeLen==1，与 isOneDim==false 矛盾"},
+    {"id": "T3K2", "reachability": "dead", "dead_reason": "condition_combo_excluded: 无广播轴时所有 collapse flag 均为 false，CollapseShape 相邻同 flag 轴合并（wts_arq_tiling.cpp:124）必然产出 shapeLen==1，与 isOneDim==false 矛盾"},
+    {"id": "T4K1", "reachability": "reachable", "group": "brc_ub_nlast"},
+    {"id": "T4K2", "reachability": "reachable", "group": "brc_ub_nlast"},
+    {"id": "T5K1", "reachability": "reachable", "group": "brc_ub_fp16"},
+    {"id": "T5K2", "reachability": "reachable", "group": "brc_ub_fp16"},
+    {"id": "T6K1", "reachability": "reachable", "group": "brc_nddma_without_loop"},
+    {"id": "T6K2", "reachability": "reachable", "group": "brc_nddma_without_loop"},
+    {"id": "T7K2", "reachability": "reachable", "group": "brc_nddma_with_loop"}
+  ]
+}

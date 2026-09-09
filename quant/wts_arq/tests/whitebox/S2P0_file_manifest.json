@@ -1,0 +1,41 @@
+{
+  "operator": "wts_arq",
+  "platform": {
+    "npu_arch": "DAV_3510",
+    "soc_version": "ASCEND950"
+  },
+  "verification": {
+    "status": "pass",
+    "missing_files": []
+  },
+  "tiling": {
+    "entry_function": "TilingFuncWtsArq",
+    "file_list": [
+      {
+        "path": "op_host/arch35/wts_arq_tiling.cpp",
+        "priority": "P0"
+      },
+      {
+        "path": "op_kernel/arch35/wts_arq_tiling_data.h",
+        "priority": "P1"
+      },
+      {
+        "path": "op_kernel/arch35/wts_arq_tiling_key.h",
+        "priority": "P1"
+      }
+    ],
+    "excluded": []
+  },
+  "kernel": {
+    "total_key_count": 0,
+    "file_list": [
+      {
+        "path": "op_kernel/wts_arq.cpp",
+        "priority": "P0",
+        "pattern": "C_constexpr",
+        "key_count": 0
+      }
+    ],
+    "excluded": []
+  }
+}

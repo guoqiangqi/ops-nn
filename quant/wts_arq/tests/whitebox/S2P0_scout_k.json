@@ -1,0 +1,35 @@
+{
+  "operator": "wts_arq",
+  "platform": {
+    "npu_arch": "DAV_3510",
+    "soc_version": "ASCEND950"
+  },
+  "scan_baseline": {
+    "total_files": 1,
+    "valid_files": 1,
+    "excluded_files": 0
+  },
+  "entries": [
+    {
+      "file": "wts_arq.cpp",
+      "dispatch_type": "C_constexpr",
+      "entry_mechanism": "if constexpr 模板分派，1 个分支",
+      "entry_functions": [
+        {
+          "name": "wts_arq",
+          "line": 23,
+          "is_template": false
+        }
+      ],
+      "keys": [],
+      "active_key_count": 0,
+      "total_key_count": 0
+    }
+  ],
+  "excluded": [],
+  "cross_validation": {
+    "extracted_count": 0,
+    "grep_count": 0,
+    "match": true
+  }
+}

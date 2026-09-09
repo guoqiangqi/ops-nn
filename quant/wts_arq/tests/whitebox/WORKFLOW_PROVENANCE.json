@@ -1,0 +1,73 @@
+{
+ "skill": "ascendc-whitebox-design",
+ "workflow": "ops/ascendc-whitebox-design/references/workflow.md",
+ "operator": "wts_arq",
+ "platform": "npu_arch=DAV_3510, soc_version=ASCEND950, core_count=72, ub_size=248",
+ "steps": [
+  {
+   "step": 1,
+   "name": "输入收集",
+   "summary": "定位算子源码（op_host/wts_arq_def.cpp、infershape、arch35 tiling、op_kernel/arch35/wts_arq_kernel.h），确认 GEIR-only 通路（无 aclnn 入口），锁定平台 DAV_3510/Ascend950（72 核, UB 248K）；用户在 Step1 确认一次跑完全流程",
+   "artifacts": [
+    "S2P0_source_scope.md",
+    "S2P0_file_manifest.json",
+    "S2P0_scout_k.json",
+    "S2P0_scout_t.json"
+   ]
+  },
+  {
+   "step": 2,
+   "name": "分析源码",
+   "summary": "Phase 0/1/2/3：源码侦察 → low 档配置（61 路径组合+16 网络+7 空 tensor=84 条）→ 参数维度提取（S2P2_dim_spec/param_def，tiling_keys=[4,8]，6 个 group）→ 用例生成 S2P2_cases.json，产出 S2P3_test_design.md",
+   "artifacts": [
+    "S2P1_operator_model.json",
+    "S2P1_path_list.json",
+    "S2P1_low_configs.json",
+    "S2P2_param_def.json",
+    "S2P2_cases.json",
+    "S2P3_test_design.md"
+   ]
+  },
+  {
+   "step": 3,
+   "name": "Task D Contract Gate",
+   "summary": "Task A/B/C/D 契约校验 + 覆盖率校验通过，验证结论写入 S2P3_test_design.md §8",
+   "artifacts": [
+    "S3_verification_report.md"
+   ]
+  },
+  {
+   "step": 5,
+   "name": "映射参数组合",
+   "summary": "S5_case_mapper.py 将参数组合映射为可执行用例：low 84 条（全 normal data_range），high 1304 条（data_range 展开 extreme/near_zero/negative/with_nan/zero）；S5_verify_mapper.py 校验通过",
+   "artifacts": [
+    "S5_mapped_cases_low.json",
+    "S5_mapped_cases_high.json",
+    "S5_mapped_cases_network.json",
+    "S5_mapped_cases_path.json",
+    "S5_mapping_spec.md"
+   ]
+  },
+  {
+   "step": 6,
+   "name": "执行与验收",
+   "summary": "GEIR runner（geir_runner/geir_whitebox_runner）在真实 NPU Ascend 950 执行：low 84/84 PASS、high 1304/1304 PASS（pytest 1304 passed / 0 failed / 0 xfail）；tilingkey 覆盖率 0/2 属二进制安装无 JIT 事件的信息性留白",
+   "artifacts": [
+    "S6_test_wts_arq.py",
+    "logs/S6_geir_run_high.log",
+    "logs/S6_geir_run_low.log",
+    "logs/S6_pytest_high_v14.out",
+    "logs/S6_pytest_low_v14.out",
+    "S6_tilingkey_coverage.json"
+   ]
+  }
+ ],
+ "step4": {
+  "decision": "skipped",
+  "reason": "用户在 Step1 确认一次跑完全流程，明确选择跳过 Step 4 闸门"
+ },
+ "coverage_profile": {
+  "minimum_low_cases": 84,
+  "reason": "low 档=61 路径组合+16 网络+7 空 tensor 变体，覆盖 6 group 全路径，高于默认 25 条下限"
+ }
+}

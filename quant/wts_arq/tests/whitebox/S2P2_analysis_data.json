@@ -1,0 +1,660 @@
+{
+  "tiling_keys": [
+    4,
+    8
+  ],
+  "groups": [
+    {
+      "id": "empty",
+      "mode": "EMPTY — wElems==0 (w 含 0 维)，kernel 在 fusedProduct==0 直接退出",
+      "constraint_note": "w 的某个轴为 0（固定在 collapsed 轴 0，d0 退化值为 0），isEmpty=true，kernel 早退。shapeLen<=4 走 T1K1(RANK=4)，5~8 走 T1K2(RANK=8)。f_i 退化为交替模式 f_i=i%2（轴0 flag=F，因 w=0 时 min 只能等于 w）。d_i(i>=shapeLen) 为 padding 占位值 1，不入 shape。num_bits 固定 8，offset_flag 为非路由标量属性（下游注入默认值）。",
+      "per_dtype": {
+        "_template": [
+          {
+            "path": "T1K1",
+            "key": 4,
+            "compound_dims": {
+              "collapsed_shape": {
+                "base": {
+                  "name": "shapeLen",
+                  "lo": 1,
+                  "hi": 4,
+                  "count": 5
+                },
+                "derived": {
+                  "d0": "0",
+                  "d1": "1 if 1 >= shapeLen else s1",
+                  "d2": "1 if 2 >= shapeLen else s2",
+                  "d3": "1 if 3 >= shapeLen else s3",
+                  "d4": "1 if 4 >= shapeLen else s4",
+                  "d5": "1 if 5 >= shapeLen else s5",
+                  "d6": "1 if 6 >= shapeLen else s6",
+                  "d7": "1 if 7 >= shapeLen else s7",
+                  "f0": "((0 < shapeLen and 0 % 2 == 1)) * 1",
+                  "f1": "((1 < shapeLen and 1 % 2 == 1)) * 1",
+                  "f2": "((2 < shapeLen and 2 % 2 == 1)) * 1",
+                  "f3": "((3 < shapeLen and 3 % 2 == 1)) * 1",
+                  "f4": "((4 < shapeLen and 4 % 2 == 1)) * 1",
+                  "f5": "((5 < shapeLen and 5 % 2 == 1)) * 1",
+                  "f6": "((6 < shapeLen and 6 % 2 == 1)) * 1",
+                  "f7": "((7 < shapeLen and 7 % 2 == 1)) * 1"
+                },
+                "params": {
+                  "s1": {
+                    "lo": 2,
+                    "hi": 9
+                  },
+                  "s2": {
+                    "lo": 2,
+                    "hi": 9
+                  },
+                  "s3": {
+                    "lo": 2,
+                    "hi": 9
+                  },
+                  "s4": {
+                    "lo": 2,
+                    "hi": 9
+                  },
+                  "s5": {
+                    "lo": 2,
+                    "hi": 9
+                  },
+                  "s6": {
+                    "lo": 2,
+                    "hi": 9
+                  },
+                  "s7": {
+                    "lo": 2,
+                    "hi": 9
+                  }
+                }
+              }
+            }
+          },
+          {
+            "path": "T1K2",
+            "key": 8,
+            "compound_dims": {
+              "collapsed_shape": {
+                "base": {
+                  "name": "shapeLen",
+                  "lo": 5,
+                  "hi": 8,
+                  "count": 5
+                },
+                "derived": {
+                  "d0": "0",
+                  "d1": "1 if 1 >= shapeLen else s1",
+                  "d2": "1 if 2 >= shapeLen else s2",
+                  "d3": "1 if 3 >= shapeLen else s3",
+                  "d4": "1 if 4 >= shapeLen else s4",
+                  "d5": "1 if 5 >= shapeLen else s5",
+                  "d6": "1 if 6 >= shapeLen else s6",
+                  "d7": "1 if 7 >= shapeLen else s7",
+                  "f0": "((0 < shapeLen and 0 % 2 == 1)) * 1",
+                  "f1": "((1 < shapeLen and 1 % 2 == 1)) * 1",
+                  "f2": "((2 < shapeLen and 2 % 2 == 1)) * 1",
+                  "f3": "((3 < shapeLen and 3 % 2 == 1)) * 1",
+                  "f4": "((4 < shapeLen and 4 % 2 == 1)) * 1",
+                  "f5": "((5 < shapeLen and 5 % 2 == 1)) * 1",
+                  "f6": "((6 < shapeLen and 6 % 2 == 1)) * 1",
+                  "f7": "((7 < shapeLen and 7 % 2 == 1)) * 1"
+                },
+                "params": {
+                  "s1": {
+                    "lo": 2,
+                    "hi": 9
+                  },
+                  "s2": {
+                    "lo": 2,
+                    "hi": 9
+                  },
+                  "s3": {
+                    "lo": 2,
+                    "hi": 9
+                  },
+                  "s4": {
+                    "lo": 2,
+                    "hi": 9
+                  },
+                  "s5": {
+                    "lo": 2,
+                    "hi": 9
+                  },
+                  "s6": {
+                    "lo": 2,
+                    "hi": 9
+                  },
+                  "s7": {
+                    "lo": 2,
+                    "hi": 9
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "brc_none_onedim",
+      "mode": "BRC_NONE + OneDim — collapse 后 shapeLen==1，w_min/w_max 走 plain DataCopyPad",
+      "constraint_note": "collapsed shapeLen 退化固定为 1（isOneDim=true 时 brcMode 决策链不进入，恒 BRC_NONE）。d0 为 collapsed 唯一轴长，覆盖 1（标量/单元素）到 65536（大于 OneDim perBufElems fp16=13824/fp32=12480，触发 ubTail 多 tile）。f0=1 表示 w_min=[1] 全广播，f0=0 表示 w_min=w 无广播，两者均落在 shapeLen==1。",
+      "per_dtype": {
+        "_template": [
+          {
+            "path": "T2K1",
+            "key": 4,
+            "dims": {
+              "shapeLen": {
+                "value": 1
+              },
+              "d0": {
+                "lo": 1,
+                "hi": 65536,
+                "count": 5
+              },
+              "f0": {
+                "values": [
+                  0,
+                  1
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "brc_ub_nlast",
+      "mode": "BRC_UB(priority 2) — 多维广播、末轴非广播、存在外层广播轴且 dims[last]*typeSize >= dcacheHalf(4096B)",
+      "constraint_note": "dcacheHalf=GetNddmaDcacheSize/2=4096B（opbase platform_util.h 常量 8192/2）。末轴 d_last 由 big 参数采样 [2048,4096]：fp16 2048*2=4096B 恰好命中 >= 边界，fp32 8192B 满足。f_i 退化为严格交替且末轴 flag=F 的模式 f_i=(shapeLen-1-i)%2==1，shapeLen>=2 时自动保证 hasOuterBroadcast（倒数第二轴 flag=T）。非末轴 s_i∈[2,4]（flag=T 轴要求 w 维>1 才能被实现为广播）。shapeLen 2~4 走 T4K1(RANK=4)，5~8 走 T4K2(RANK=8)。max_product=4096*4^7=2^26 < 2^31。",
+      "per_dtype": {
+        "_template": [
+          {
+            "path": "T4K1",
+            "key": 4,
+            "compound_dims": {
+              "collapsed_shape": {
+                "base": {
+                  "name": "shapeLen",
+                  "lo": 2,
+                  "hi": 4,
+                  "count": 5
+                },
+                "derived": {
+                  "d0": "big if 0 == shapeLen - 1 else (1 if 0 >= shapeLen else s0)",
+                  "d1": "big if 1 == shapeLen - 1 else (1 if 1 >= shapeLen else s1)",
+                  "d2": "big if 2 == shapeLen - 1 else (1 if 2 >= shapeLen else s2)",
+                  "d3": "big if 3 == shapeLen - 1 else (1 if 3 >= shapeLen else s3)",
+                  "d4": "big if 4 == shapeLen - 1 else (1 if 4 >= shapeLen else s4)",
+                  "d5": "big if 5 == shapeLen - 1 else (1 if 5 >= shapeLen else s5)",
+                  "d6": "big if 6 == shapeLen - 1 else (1 if 6 >= shapeLen else s6)",
+                  "d7": "big if 7 == shapeLen - 1 else (1 if 7 >= shapeLen else s7)",
+                  "f0": "((0 < shapeLen and (shapeLen - 1 - 0) % 2 == 1)) * 1",
+                  "f1": "((1 < shapeLen and (shapeLen - 1 - 1) % 2 == 1)) * 1",
+                  "f2": "((2 < shapeLen and (shapeLen - 1 - 2) % 2 == 1)) * 1",
+                  "f3": "((3 < shapeLen and (shapeLen - 1 - 3) % 2 == 1)) * 1",
+                  "f4": "((4 < shapeLen and (shapeLen - 1 - 4) % 2 == 1)) * 1",
+                  "f5": "((5 < shapeLen and (shapeLen - 1 - 5) % 2 == 1)) * 1",
+                  "f6": "((6 < shapeLen and (shapeLen - 1 - 6) % 2 == 1)) * 1",
+                  "f7": "((7 < shapeLen and (shapeLen - 1 - 7) % 2 == 1)) * 1"
+                },
+                "params": {
+                  "big": {
+                    "lo": 2048,
+                    "hi": 4096
+                  },
+                  "s0": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s1": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s2": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s3": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s4": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s5": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s6": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s7": {
+                    "lo": 2,
+                    "hi": 4
+                  }
+                }
+              }
+            }
+          },
+          {
+            "path": "T4K2",
+            "key": 8,
+            "compound_dims": {
+              "collapsed_shape": {
+                "base": {
+                  "name": "shapeLen",
+                  "lo": 5,
+                  "hi": 8,
+                  "count": 5
+                },
+                "derived": {
+                  "d0": "big if 0 == shapeLen - 1 else (1 if 0 >= shapeLen else s0)",
+                  "d1": "big if 1 == shapeLen - 1 else (1 if 1 >= shapeLen else s1)",
+                  "d2": "big if 2 == shapeLen - 1 else (1 if 2 >= shapeLen else s2)",
+                  "d3": "big if 3 == shapeLen - 1 else (1 if 3 >= shapeLen else s3)",
+                  "d4": "big if 4 == shapeLen - 1 else (1 if 4 >= shapeLen else s4)",
+                  "d5": "big if 5 == shapeLen - 1 else (1 if 5 >= shapeLen else s5)",
+                  "d6": "big if 6 == shapeLen - 1 else (1 if 6 >= shapeLen else s6)",
+                  "d7": "big if 7 == shapeLen - 1 else (1 if 7 >= shapeLen else s7)",
+                  "f0": "((0 < shapeLen and (shapeLen - 1 - 0) % 2 == 1)) * 1",
+                  "f1": "((1 < shapeLen and (shapeLen - 1 - 1) % 2 == 1)) * 1",
+                  "f2": "((2 < shapeLen and (shapeLen - 1 - 2) % 2 == 1)) * 1",
+                  "f3": "((3 < shapeLen and (shapeLen - 1 - 3) % 2 == 1)) * 1",
+                  "f4": "((4 < shapeLen and (shapeLen - 1 - 4) % 2 == 1)) * 1",
+                  "f5": "((5 < shapeLen and (shapeLen - 1 - 5) % 2 == 1)) * 1",
+                  "f6": "((6 < shapeLen and (shapeLen - 1 - 6) % 2 == 1)) * 1",
+                  "f7": "((7 < shapeLen and (shapeLen - 1 - 7) % 2 == 1)) * 1"
+                },
+                "params": {
+                  "big": {
+                    "lo": 2048,
+                    "hi": 4096
+                  },
+                  "s0": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s1": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s2": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s3": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s4": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s5": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s6": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s7": {
+                    "lo": 2,
+                    "hi": 4
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "brc_ub_fp16",
+      "mode": "BRC_UB(priority 3) — fp16 且末轴 32B 对齐（dims[last]*2 % 32 == 0），末轴广播使 priority 2 不命中",
+      "constraint_note": "仅 float16（typeSize==2 为必要条件，float32 不可达本 group）。末轴 flag=T（广播），使 lastAxisNotBroadcast=false，priority 2 确定性不命中（与 dcacheHalf 无关）。末轴 d_last=16*m（m∈[1,4]），*2B 后 %32==0 命中 priority 3。f_i 退化为严格交替且末轴 flag=T 的模式 f_i=(shapeLen-1-i)%2==0。shapeLen 2~4 走 T5K1(RANK=4)，5~8 走 T5K2(RANK=8)。",
+      "per_dtype": {
+        "float16": [
+          {
+            "path": "T5K1",
+            "key": 4,
+            "compound_dims": {
+              "collapsed_shape": {
+                "base": {
+                  "name": "shapeLen",
+                  "lo": 2,
+                  "hi": 4,
+                  "count": 5
+                },
+                "derived": {
+                  "d0": "16*m if 0 == shapeLen - 1 else (1 if 0 >= shapeLen else s0)",
+                  "d1": "16*m if 1 == shapeLen - 1 else (1 if 1 >= shapeLen else s1)",
+                  "d2": "16*m if 2 == shapeLen - 1 else (1 if 2 >= shapeLen else s2)",
+                  "d3": "16*m if 3 == shapeLen - 1 else (1 if 3 >= shapeLen else s3)",
+                  "d4": "16*m if 4 == shapeLen - 1 else (1 if 4 >= shapeLen else s4)",
+                  "d5": "16*m if 5 == shapeLen - 1 else (1 if 5 >= shapeLen else s5)",
+                  "d6": "16*m if 6 == shapeLen - 1 else (1 if 6 >= shapeLen else s6)",
+                  "d7": "16*m if 7 == shapeLen - 1 else (1 if 7 >= shapeLen else s7)",
+                  "f0": "((0 < shapeLen and (shapeLen - 1 - 0) % 2 == 0)) * 1",
+                  "f1": "((1 < shapeLen and (shapeLen - 1 - 1) % 2 == 0)) * 1",
+                  "f2": "((2 < shapeLen and (shapeLen - 1 - 2) % 2 == 0)) * 1",
+                  "f3": "((3 < shapeLen and (shapeLen - 1 - 3) % 2 == 0)) * 1",
+                  "f4": "((4 < shapeLen and (shapeLen - 1 - 4) % 2 == 0)) * 1",
+                  "f5": "((5 < shapeLen and (shapeLen - 1 - 5) % 2 == 0)) * 1",
+                  "f6": "((6 < shapeLen and (shapeLen - 1 - 6) % 2 == 0)) * 1",
+                  "f7": "((7 < shapeLen and (shapeLen - 1 - 7) % 2 == 0)) * 1"
+                },
+                "params": {
+                  "m": {
+                    "lo": 1,
+                    "hi": 4
+                  },
+                  "s0": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s1": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s2": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s3": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s4": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s5": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s6": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s7": {
+                    "lo": 2,
+                    "hi": 4
+                  }
+                }
+              }
+            }
+          },
+          {
+            "path": "T5K2",
+            "key": 8,
+            "compound_dims": {
+              "collapsed_shape": {
+                "base": {
+                  "name": "shapeLen",
+                  "lo": 5,
+                  "hi": 8,
+                  "count": 5
+                },
+                "derived": {
+                  "d0": "16*m if 0 == shapeLen - 1 else (1 if 0 >= shapeLen else s0)",
+                  "d1": "16*m if 1 == shapeLen - 1 else (1 if 1 >= shapeLen else s1)",
+                  "d2": "16*m if 2 == shapeLen - 1 else (1 if 2 >= shapeLen else s2)",
+                  "d3": "16*m if 3 == shapeLen - 1 else (1 if 3 >= shapeLen else s3)",
+                  "d4": "16*m if 4 == shapeLen - 1 else (1 if 4 >= shapeLen else s4)",
+                  "d5": "16*m if 5 == shapeLen - 1 else (1 if 5 >= shapeLen else s5)",
+                  "d6": "16*m if 6 == shapeLen - 1 else (1 if 6 >= shapeLen else s6)",
+                  "d7": "16*m if 7 == shapeLen - 1 else (1 if 7 >= shapeLen else s7)",
+                  "f0": "((0 < shapeLen and (shapeLen - 1 - 0) % 2 == 0)) * 1",
+                  "f1": "((1 < shapeLen and (shapeLen - 1 - 1) % 2 == 0)) * 1",
+                  "f2": "((2 < shapeLen and (shapeLen - 1 - 2) % 2 == 0)) * 1",
+                  "f3": "((3 < shapeLen and (shapeLen - 1 - 3) % 2 == 0)) * 1",
+                  "f4": "((4 < shapeLen and (shapeLen - 1 - 4) % 2 == 0)) * 1",
+                  "f5": "((5 < shapeLen and (shapeLen - 1 - 5) % 2 == 0)) * 1",
+                  "f6": "((6 < shapeLen and (shapeLen - 1 - 6) % 2 == 0)) * 1",
+                  "f7": "((7 < shapeLen and (shapeLen - 1 - 7) % 2 == 0)) * 1"
+                },
+                "params": {
+                  "m": {
+                    "lo": 1,
+                    "hi": 4
+                  },
+                  "s0": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s1": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s2": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s3": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s4": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s5": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s6": {
+                    "lo": 2,
+                    "hi": 4
+                  },
+                  "s7": {
+                    "lo": 2,
+                    "hi": 4
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "brc_nddma_without_loop",
+      "mode": "BRC_NDDMA + SCH_WITHOUT_LOOP — 广播默认路径，shapeLen - ubSplitAxis <= 5",
+      "constraint_note": "末轴 flag=T（广播）使 priority 2 不命中；priority 3 通过 dtype/对齐规避：float32 typeSize!=2 恒不命中，float16 末轴 d_last∈[2,7] → *2B∈[4,14] %32!=0 不命中，故两 dtype 均落 NDDMA。T6K1 shapeLen∈{2,3,4}：shapeLen-ubSplitAxis<=4<=5 恒成立（与 shrink 无关）。T6K2 shapeLen 退化固定 5：shrink 只会增大 ubSplitAxis，5-axis<=5 恒成立。f_i 严格交替且末轴 flag=T。",
+      "per_dtype": {
+        "_template": [
+          {
+            "path": "T6K1",
+            "key": 4,
+            "compound_dims": {
+              "collapsed_shape": {
+                "base": {
+                  "name": "shapeLen",
+                  "lo": 2,
+                  "hi": 4,
+                  "count": 5
+                },
+                "derived": {
+                  "d0": "1 if 0 >= shapeLen else s0",
+                  "d1": "1 if 1 >= shapeLen else s1",
+                  "d2": "1 if 2 >= shapeLen else s2",
+                  "d3": "1 if 3 >= shapeLen else s3",
+                  "d4": "1 if 4 >= shapeLen else s4",
+                  "d5": "1 if 5 >= shapeLen else s5",
+                  "d6": "1 if 6 >= shapeLen else s6",
+                  "d7": "1 if 7 >= shapeLen else s7",
+                  "f0": "((0 < shapeLen and (shapeLen - 1 - 0) % 2 == 0)) * 1",
+                  "f1": "((1 < shapeLen and (shapeLen - 1 - 1) % 2 == 0)) * 1",
+                  "f2": "((2 < shapeLen and (shapeLen - 1 - 2) % 2 == 0)) * 1",
+                  "f3": "((3 < shapeLen and (shapeLen - 1 - 3) % 2 == 0)) * 1",
+                  "f4": "((4 < shapeLen and (shapeLen - 1 - 4) % 2 == 0)) * 1",
+                  "f5": "((5 < shapeLen and (shapeLen - 1 - 5) % 2 == 0)) * 1",
+                  "f6": "((6 < shapeLen and (shapeLen - 1 - 6) % 2 == 0)) * 1",
+                  "f7": "((7 < shapeLen and (shapeLen - 1 - 7) % 2 == 0)) * 1"
+                },
+                "params": {
+                  "s0": {
+                    "lo": 2,
+                    "hi": 7
+                  },
+                  "s1": {
+                    "lo": 2,
+                    "hi": 7
+                  },
+                  "s2": {
+                    "lo": 2,
+                    "hi": 7
+                  },
+                  "s3": {
+                    "lo": 2,
+                    "hi": 7
+                  },
+                  "s4": {
+                    "lo": 2,
+                    "hi": 7
+                  },
+                  "s5": {
+                    "lo": 2,
+                    "hi": 7
+                  },
+                  "s6": {
+                    "lo": 2,
+                    "hi": 7
+                  },
+                  "s7": {
+                    "lo": 2,
+                    "hi": 7
+                  }
+                }
+              }
+            }
+          },
+          {
+            "path": "T6K2",
+            "key": 8,
+            "compound_dims": {
+              "collapsed_shape": {
+                "base": {
+                  "name": "shapeLen",
+                  "lo": 5,
+                  "hi": 5,
+                  "count": 1
+                },
+                "derived": {
+                  "d0": "1 if 0 >= shapeLen else s0",
+                  "d1": "1 if 1 >= shapeLen else s1",
+                  "d2": "1 if 2 >= shapeLen else s2",
+                  "d3": "1 if 3 >= shapeLen else s3",
+                  "d4": "1 if 4 >= shapeLen else s4",
+                  "d5": "1 if 5 >= shapeLen else s5",
+                  "d6": "1 if 6 >= shapeLen else s6",
+                  "d7": "1 if 7 >= shapeLen else s7",
+                  "f0": "((0 < shapeLen and (shapeLen - 1 - 0) % 2 == 0)) * 1",
+                  "f1": "((1 < shapeLen and (shapeLen - 1 - 1) % 2 == 0)) * 1",
+                  "f2": "((2 < shapeLen and (shapeLen - 1 - 2) % 2 == 0)) * 1",
+                  "f3": "((3 < shapeLen and (shapeLen - 1 - 3) % 2 == 0)) * 1",
+                  "f4": "((4 < shapeLen and (shapeLen - 1 - 4) % 2 == 0)) * 1",
+                  "f5": "((5 < shapeLen and (shapeLen - 1 - 5) % 2 == 0)) * 1",
+                  "f6": "((6 < shapeLen and (shapeLen - 1 - 6) % 2 == 0)) * 1",
+                  "f7": "((7 < shapeLen and (shapeLen - 1 - 7) % 2 == 0)) * 1"
+                },
+                "params": {
+                  "s0": {
+                    "lo": 2,
+                    "hi": 7
+                  },
+                  "s1": {
+                    "lo": 2,
+                    "hi": 7
+                  },
+                  "s2": {
+                    "lo": 2,
+                    "hi": 7
+                  },
+                  "s3": {
+                    "lo": 2,
+                    "hi": 7
+                  },
+                  "s4": {
+                    "lo": 2,
+                    "hi": 7
+                  },
+                  "s5": {
+                    "lo": 2,
+                    "hi": 7
+                  },
+                  "s6": {
+                    "lo": 2,
+                    "hi": 7
+                  },
+                  "s7": {
+                    "lo": 2,
+                    "hi": 7
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "brc_nddma_with_loop",
+      "mode": "BRC_NDDMA + SCH_WITH_LOOP — collapse rank>=6 且全量 fit UB（ubSplitAxis==0），shapeLen - ubSplitAxis > 5",
+      "constraint_note": "shapeLen∈{6,7,8}（<=5 时 shapeLen-axis 不可能 >5）。总元素数 <= 3*3*2^6=576 < shrink 下限 MIN_TILE_ELEMS=1024，故即使 core-feeding shrink 循环走到最低点 allFit 仍恒成立，ubSplitAxis 恒为 0，shapeLen-0>=6>5 恒 WITH_LOOP。NDDMA 路由保障同 without_loop group：末轴 flag=T + fp32/fp16末轴非16倍（d_i∈{2,3}）。f_i 严格交替且末轴 flag=T。",
+      "per_dtype": {
+        "_template": [
+          {
+            "path": "T7K2",
+            "key": 8,
+            "compound_dims": {
+              "collapsed_shape": {
+                "base": {
+                  "name": "shapeLen",
+                  "lo": 6,
+                  "hi": 8,
+                  "count": 3
+                },
+                "derived": {
+                  "d0": "p0",
+                  "d1": "p1",
+                  "d2": "1 if 2 >= shapeLen else 2",
+                  "d3": "1 if 3 >= shapeLen else 2",
+                  "d4": "1 if 4 >= shapeLen else 2",
+                  "d5": "1 if 5 >= shapeLen else 2",
+                  "d6": "1 if 6 >= shapeLen else 2",
+                  "d7": "1 if 7 >= shapeLen else 2",
+                  "f0": "((0 < shapeLen and (shapeLen - 1 - 0) % 2 == 0)) * 1",
+                  "f1": "((1 < shapeLen and (shapeLen - 1 - 1) % 2 == 0)) * 1",
+                  "f2": "((2 < shapeLen and (shapeLen - 1 - 2) % 2 == 0)) * 1",
+                  "f3": "((3 < shapeLen and (shapeLen - 1 - 3) % 2 == 0)) * 1",
+                  "f4": "((4 < shapeLen and (shapeLen - 1 - 4) % 2 == 0)) * 1",
+                  "f5": "((5 < shapeLen and (shapeLen - 1 - 5) % 2 == 0)) * 1",
+                  "f6": "((6 < shapeLen and (shapeLen - 1 - 6) % 2 == 0)) * 1",
+                  "f7": "((7 < shapeLen and (shapeLen - 1 - 7) % 2 == 0)) * 1"
+                },
+                "params": {
+                  "p0": {
+                    "lo": 2,
+                    "hi": 3
+                  },
+                  "p1": {
+                    "lo": 2,
+                    "hi": 3
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

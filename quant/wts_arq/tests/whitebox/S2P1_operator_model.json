@@ -1,0 +1,96 @@
+{
+  "op_name": "wts_arq",
+  "platform": "npu_arch=DAV_3510, soc_version=ASCEND950, chip_model=Ascend950DT, core_count=72, ub_size=248",
+
+  "inputs": [
+    {
+      "name": "w",
+      "param_type": "REQUIRED",
+      "dtype": {
+        "values": ["float16", "float32"]
+      },
+      "rank": {
+        "min": 0,
+        "max": 8
+      },
+      "shape": {
+        "constraints": [
+          "rank <= 8 (wts_arq_infershape.cpp:94-98, wts_arq_tiling.cpp:265-269)",
+          "总元素数 <= 2^31（SHAPE_SIZE_LIMIT，静态 shape 时校验，wts_arq_infershape.cpp:126-144, wts_arq_tiling.cpp:304-320）",
+          "支持空 tensor（dim==0 时 wElems=0，wts_arq_infershape.cpp:130-133）",
+          "rank 0 scalar 在 tiling 阶段归一化为 1 元素 [1]（wts_arq_tiling.cpp:240-244）",
+          "Format 仅支持 ND（wts_arq_def.cpp:30-31）"
+        ]
+      },
+      "value_domain": null
+    },
+    {
+      "name": "w_min",
+      "param_type": "REQUIRED",
+      "dtype": {
+        "sync_with": "w"
+      },
+      "rank": {
+        "sync_with": "w"
+      },
+      "shape": {
+        "constraints": [
+          "shape(w_min) == shape(w_max)（wts_arq_infershape.cpp:109-114, wts_arq_tiling.cpp:279-285）",
+          "每个维度 == 1 或 == w 对应维度（受限广播，wts_arq_infershape.cpp:115-125, wts_arq_tiling.cpp:292-302）",
+          "Format 仅支持 ND（wts_arq_def.cpp:36-37）"
+        ]
+      },
+      "value_domain": null
+    },
+    {
+      "name": "w_max",
+      "param_type": "REQUIRED",
+      "dtype": {
+        "sync_with": "w"
+      },
+      "rank": {
+        "sync_with": "w"
+      },
+      "shape": {
+        "sync_with": "w_min"
+      },
+      "value_domain": null
+    }
+  ],
+
+  "attributes": [
+    {
+      "name": "num_bits",
+      "type": "int64",
+      "range": "仅支持 8（wts_arq_tiling.cpp:359-363 强制校验 num_bits == 8）",
+      "default": 8,
+      "source": "wts_arq_def.cpp:52"
+    },
+    {
+      "name": "offset_flag",
+      "type": "bool",
+      "range": "true | false",
+      "default": false,
+      "source": "wts_arq_def.cpp:53"
+    }
+  ],
+
+  "outputs": [
+    {
+      "name": "y",
+      "param_type": "REQUIRED",
+      "dtype": {
+        "sync_with": "w"
+      },
+      "shape": {
+        "rule": "same_as_input",
+        "input": "w",
+        "source": "wts_arq_infershape.cpp:147"
+      }
+    }
+  ],
+
+  "torch_npu_api_exposure": {
+    "param_gaps": []
+  }
+}
