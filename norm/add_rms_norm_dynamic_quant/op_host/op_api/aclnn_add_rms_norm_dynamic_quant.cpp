@@ -221,8 +221,8 @@ static bool HandleEmptyTensor(bool hasEmptyTensor, uint64_t* workspaceSize)
 }
 
 static aclnnStatus ToContiguousInputs(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
-                                      aclOpExecutor* executor, const aclTensor*& x1Cont,
-                                      const aclTensor*& x2Cont, const aclTensor*& gammaCont)
+                                      aclOpExecutor* executor, const aclTensor*& x1Cont, const aclTensor*& x2Cont,
+                                      const aclTensor*& gammaCont)
 {
     x1Cont = l0op::Contiguous(x1, executor);
     x2Cont = l0op::Contiguous(x2, executor);
@@ -276,7 +276,6 @@ aclnnStatus aclnnAddRmsNormDynamicQuantGetWorkspaceSize(const aclTensor* x1, con
     const aclTensor* gammaCont = nullptr;
     auto contRet = ToContiguousInputs(x1, x2, gamma, uniqueExecutor.get(), x1Cont, x2Cont, gammaCont);
     CHECK_RET(contRet == ACLNN_SUCCESS, contRet);
-
 
     auto s1Cont = ContiguousX(smoothScale1Optional, uniqueExecutor.get());
     auto s2Cont = ContiguousX(smoothScale2Optional, uniqueExecutor.get());

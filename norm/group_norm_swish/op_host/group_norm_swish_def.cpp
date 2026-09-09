@@ -81,7 +81,6 @@ private:
     {
         this->AICore().AddConfig("kirinx90");
         this->AICore().AddConfig("kirin9030");
-
     }
 
     void Add910bConfigs()

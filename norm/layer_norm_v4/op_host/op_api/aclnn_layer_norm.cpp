@@ -190,7 +190,7 @@ static bool CheckLen(const aclTensor* input, const aclIntArray* normalizedShape,
 }
 
 static bool CheckNormalizedShapeMatch(const aclTensor* input, const aclIntArray* normalizedShape,
-                                              const aclTensor* weightOptional, const aclTensor* biasOptional)
+                                      const aclTensor* weightOptional, const aclTensor* biasOptional)
 {
     auto inputShape = input->GetViewShape();
     const size_t beginAxis = inputShape.GetDimNum() - normalizedShape->Size();

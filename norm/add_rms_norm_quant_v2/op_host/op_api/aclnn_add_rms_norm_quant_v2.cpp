@@ -767,8 +767,8 @@ static bool HandleEmptyTensorV2(bool anyEmptyTensor, uint64_t* workspaceSize)
 }
 
 static aclnnStatus ToContiguousInputsV2(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
-                                        aclOpExecutor* executor, const aclTensor*& x1Cont,
-                                        const aclTensor*& x2Cont, const aclTensor*& gammaCont)
+                                        aclOpExecutor* executor, const aclTensor*& x1Cont, const aclTensor*& x2Cont,
+                                        const aclTensor*& gammaCont)
 {
     x1Cont = l0op::Contiguous(x1, executor);
     x2Cont = l0op::Contiguous(x2, executor);
@@ -817,7 +817,6 @@ aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(const aclTensor* x1, const ac
     const aclTensor* gammaCont = nullptr;
     auto contRet = ToContiguousInputsV2(x1, x2, gamma, uniqueExecutorForV2.get(), x1Cont, x2Cont, gammaCont);
     CHECK_RET(contRet == ACLNN_SUCCESS, contRet);
-
 
     auto biasCont = AddRmsNormQuantV2ACLNN::GetTensorContiguousV2(betaOptional, uniqueExecutorForV2.get());
     auto s1Cont = AddRmsNormQuantV2ACLNN::GetTensorContiguousV2(inputTensorOri.scales1, uniqueExecutorForV2.get());

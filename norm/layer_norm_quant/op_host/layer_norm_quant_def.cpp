@@ -76,7 +76,6 @@ private:
         this->Attr("quant_mode").AttrType(OPTIONAL).Int(0);
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
-
     }
 
     void Add310PConfig()

@@ -72,10 +72,6 @@ private:
 
     void AddOutputs()
     {
-    }
-
-    void AddOutputs()
-    {
         this->Output("out")
             .ParamType(REQUIRED)
             .DataType({ge::DT_INT8, ge::DT_INT8})
@@ -90,18 +86,9 @@ private:
 
     void AddCommonConfigs()
     {
-    }
-
-    void AddCommonConfigs()
-    {
         this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-5);
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
-
-    }
-
-    void Add91095Config()
-    {
     }
 
     void Add91095Config()

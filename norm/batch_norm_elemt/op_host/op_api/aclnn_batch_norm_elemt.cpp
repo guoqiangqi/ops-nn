@@ -123,10 +123,9 @@ static aclnnStatus CheckBatchNormElemtParams(const aclTensor* input, const aclTe
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus PrepareAndComputeBatchNorm(const aclTensor* input, const aclTensor* weight,
-                                                    const aclTensor* bias, const aclTensor* mean,
-                                                    const aclTensor* invstd, double eps, aclOpExecutor* executor,
-                                                    aclTensor*& bnOutput)
+static aclnnStatus PrepareAndComputeBatchNorm(const aclTensor* input, const aclTensor* weight, const aclTensor* bias,
+                                              const aclTensor* mean, const aclTensor* invstd, double eps,
+                                              aclOpExecutor* executor, aclTensor*& bnOutput)
 {
     auto inputShape = input->GetViewShape();
     auto inputDims = inputShape.GetDimNum();
@@ -214,7 +213,6 @@ aclnnStatus aclnnBatchNormElemtGetWorkspaceSize(const aclTensor* input, const ac
     aclTensor* bnOutput = nullptr;
     auto prepRet = PrepareAndComputeBatchNorm(input, weight, bias, mean, invstd, eps, uniqueExecutor.get(), bnOutput);
     CHECK_RET(prepRet == ACLNN_SUCCESS, prepRet);
-
 
     if (inputDims > maxDims) {
         int64_t originShapes[inputDims];
