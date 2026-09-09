@@ -225,6 +225,9 @@ private:
 
     ge::graphStatus CheckShapeAllPositive(gert::Shape& shape);
     ge::graphStatus CheckInputsShape();
+    ge::graphStatus CheckDyAndXShapes();
+    ge::graphStatus CheckRstdGammaShapes(gert::Shape& gammaStorage);
+    ge::graphStatus CheckScalesOffsetXShapes(gert::Shape& gammaStorage);
     ge::graphStatus CheckInputsDtype();
     ge::graphStatus CheckShapesEqual(gert::Shape& shape0, gert::Shape& shape1);
     void CalcRowsAndCols(gert::Shape& gammaShape);
