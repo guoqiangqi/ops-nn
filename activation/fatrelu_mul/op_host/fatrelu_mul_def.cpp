@@ -45,6 +45,19 @@ public:
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
 
+        // --- AICore Configuration for Ascend 950 ---
+        // Configures how the kernel is compiled for the Ascend 950 chip
+        // (soc name "ascend950" covers Ascend950PR / Ascend950DT).
+        OpAICoreConfig aicoreConfig;
+        aicoreConfig.DynamicCompileStaticFlag(true)          // dynamic-static unified compile
+            .DynamicFormatFlag(false)                        // fixed format (ND only)
+            .DynamicRankSupportFlag(true)                    // 2D~8D variable rank
+            .DynamicShapeSupportFlag(true)                   // variable shape support
+            .NeedCheckSupportFlag(false)                     // skip framework support check
+            .PrecisionReduceFlag(true)                       // allow safe precision reduction
+            .ExtendCfgInfo("opFile.value", "FatreluMul_apt");  // kernel entry (binary dir per proto.md; source: op_kernel/fatrelu_mul_apt.cpp)
+        this->AICore().AddConfig("ascend950", aicoreConfig);
+
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
         this->AICore().AddConfig("kirinx90", config_kirin);
         this->AICore().AddConfig("kirin9030", config_kirin);
