@@ -78,9 +78,6 @@ public:
         LocalTensor<typename Intf::SrcAT> a1Tbuf_[2];
         LocalTensor<typename Intf::SrcBT> b1Tbuf_[2];
         TBuf<TPosition::CO1> l0cTbuf_[2];
-        // 全载场景 cache 生命周期跨 ComputeForKIter 调用（B1/A1 加载一次多 dk 切片复用），必须放 ctx
-        DEFINE_STUCT_FIELD(srcLocalTensorA, cacheA1Buf_);
-        DEFINE_STUCT_FIELD(srcLocalTensorB, cacheB1Buf_);
         DEFINE_STUCT_FIELD(uint8_t, l0cPingPongFlag_);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, biasBTTBuf_, TPosition::C2);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0aBuf_, TPosition::A2);
@@ -169,6 +166,9 @@ public:
         DEFINE_STUCT_FIELD(LoadData3DParamsV2SrcT, load3d_);
         using srcLocalTensorA = LocalTensor<typename Intf::SrcAT>;
         using srcLocalTensorB = LocalTensor<typename Intf::SrcBT>;
+        // 全载场景 cache 生命周期跨 ComputeForKIter 调用（B1/A1 加载一次多 dk 切片复用），必须放 ctx
+        DEFINE_STUCT_FIELD(srcLocalTensorA, cacheA1Buf_);
+        DEFINE_STUCT_FIELD(srcLocalTensorB, cacheB1Buf_);
         using GlobalTnesorA = GlobalTensor<typename Intf::SrcAT>;
         using GlobalTnesorB = GlobalTensor<typename Intf::SrcBT>;
         DEFINE_STUCT_FIELD(GlobalTnesorA, outBackPropGlobal_);
