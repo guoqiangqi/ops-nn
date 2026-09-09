@@ -173,17 +173,16 @@ static __aicore__ inline void ComputeBTBias(Intf* self)
 
 template <class Intf>
 static __aicore__ inline void ComputeL0AForKernelSplit(Intf* self, uint32_t l0aKIdx, uint64_t curKdIdx,
-                                                       uint32_t curStepKa, LocalTensor<typename Intf::SrcAT>& l0a,
-                                                       LocalTensor<typename Intf::SrcAT>& cacheA1Buf)
+                                                       uint32_t curStepKa, LocalTensor<typename Intf::SrcAT>& l0a)
 {
     if (unlikely(l0aKIdx == 0 &&
                  (!self->ctx.isA1FullLoadFlag_ || (self->ctx.isA1FullLoadFlag_ && self->ctx.isLoadA1_)))) {
         self->ctx.isLoadA1_ = false;
-        cacheA1Buf = GetA1TbufByFlag<Intf>(self, self->ctx.a1PingPongFlag_);
+        self->ctx.cacheA1Buf_ = GetA1TbufByFlag<Intf>(self, self->ctx.a1PingPongFlag_);
         WaitFlag<HardEvent::MTE2_MTE1>(GetA1EventIdByFlag(self->ctx.a1PingPongFlag_));
     }
 
-    LoadToA2<Intf>(self, cacheA1Buf, l0a);
+    LoadToA2<Intf>(self, self->ctx.cacheA1Buf_, l0a);
 
     if ((l0aKIdx == curStepKa - 1) &&
         (!self->ctx.isA1FullLoadFlag_ || (self->ctx.isA1FullLoadFlag_ && self->ctx.isFreeA1_))) {
@@ -194,15 +193,14 @@ static __aicore__ inline void ComputeL0AForKernelSplit(Intf* self, uint32_t l0aK
 
 template <class Intf>
 static __aicore__ inline void ComputeL0A(Intf* self, uint32_t l0aKIdx, uint32_t curStepKa,
-                                         LocalTensor<typename Intf::SrcAT>& l0a,
-                                         LocalTensor<typename Intf::SrcAT>& cacheA1Buf)
+                                         LocalTensor<typename Intf::SrcAT>& l0a)
 {
     if (unlikely(l0aKIdx == 0)) {
-        cacheA1Buf = GetA1TbufByFlag<Intf>(self, self->ctx.a1PingPongFlag_);
+        self->ctx.cacheA1Buf_ = GetA1TbufByFlag<Intf>(self, self->ctx.a1PingPongFlag_);
         WaitFlag<HardEvent::MTE2_MTE1>(GetA1EventIdByFlag(self->ctx.a1PingPongFlag_));
     }
 
-    LoadToA2<Intf>(self, cacheA1Buf, l0a);
+    LoadToA2<Intf>(self, self->ctx.cacheA1Buf_, l0a);
 
     if (l0aKIdx == curStepKa - 1) {
         SetFlag<HardEvent::MTE1_MTE2>(GetA1EventIdByFlag(self->ctx.a1PingPongFlag_));
@@ -211,17 +209,16 @@ static __aicore__ inline void ComputeL0A(Intf* self, uint32_t l0aKIdx, uint32_t 
 
 template <class Intf, bool hasBias, bool ksCoutFullLoad>
 static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx, uint32_t curStepKb,
-                                                    LocalTensor<typename Intf::SrcBT>& l0b,
-                                                    LocalTensor<typename Intf::SrcBT>& cacheB1Buf)
+                                                    LocalTensor<typename Intf::SrcBT>& l0b)
 {
     if (unlikely(l0bKIdx == 0 &&
                  (!self->ctx.isB1FullLoadFlag_ || (self->ctx.isB1FullLoadFlag_ && self->ctx.isLoadB1_)))) {
         self->ctx.isLoadB1_ = false;
-        cacheB1Buf = GetB1TbufByFlag<Intf>(self, self->ctx.b1PingPongFlag_);
+        self->ctx.cacheB1Buf_ = GetB1TbufByFlag<Intf>(self, self->ctx.b1PingPongFlag_);
         WaitFlag<HardEvent::MTE2_MTE1>(GetB1EventIdByFlag(self->ctx.b1PingPongFlag_));
     }
 
-    LoadToB2<Intf, ksCoutFullLoad>(self, cacheB1Buf, l0bKIdx, l0b);
+    LoadToB2<Intf, ksCoutFullLoad>(self, self->ctx.cacheB1Buf_, l0bKIdx, l0b);
 
     if ((l0bKIdx == curStepKb - 1) &&
         (!self->ctx.isB1FullLoadFlag_ || (self->ctx.isB1FullLoadFlag_ && self->ctx.isFreeB1_))) {
@@ -232,8 +229,7 @@ static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx
 
 template <class Intf>
 static __aicore__ inline void ComputeL0BForTBufData(Intf* self, uint32_t l0bKIdx, uint64_t curKdIdx, uint32_t curStepKb,
-                                                    LocalTensor<typename Intf::SrcBT>& l0b,
-                                                    LocalTensor<typename Intf::SrcBT>& cacheB1Buf)
+                                                    LocalTensor<typename Intf::SrcBT>& l0b)
 {
     if (unlikely(l0bKIdx == 0 &&
                  (!self->ctx.isB1FullLoadFlag_ || (self->ctx.isB1FullLoadFlag_ && self->ctx.isLoadB1_)))) {
@@ -241,11 +237,11 @@ static __aicore__ inline void ComputeL0BForTBufData(Intf* self, uint32_t l0bKIdx
         if ASCEND_IS_AIC_SCALAR {
             WaitForVecBeforeLoadToB2<Intf>(self);
         }
-        cacheB1Buf = GetB1TbufByFlag<Intf>(self, self->ctx.b1PingPongFlag_);
+        self->ctx.cacheB1Buf_ = GetB1TbufByFlag<Intf>(self, self->ctx.b1PingPongFlag_);
     }
 
     if ASCEND_IS_AIC_SCALAR {
-        LoadToB2<Intf, false>(self, cacheB1Buf, l0bKIdx, l0b);
+        LoadToB2<Intf, false>(self, self->ctx.cacheB1Buf_, l0bKIdx, l0b);
     }
 
     if ((l0bKIdx == curStepKb - 1) &&
@@ -259,8 +255,7 @@ static __aicore__ inline void ComputeL0BForTBufData(Intf* self, uint32_t l0bKIdx
 
 template <class Intf, bool hasBias, bool ksCoutFullLoad>
 static __aicore__ inline void ComputeL0B(Intf* self, uint32_t l0bKIdx, uint64_t curKdIdx, uint32_t curStepKb,
-                                         LocalTensor<typename Intf::SrcBT>& l0b,
-                                         LocalTensor<typename Intf::SrcBT>& cacheB1Buf)
+                                         LocalTensor<typename Intf::SrcBT>& l0b)
 {
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         if (ksCoutFullLoad) {
@@ -274,9 +269,9 @@ static __aicore__ inline void ComputeL0B(Intf* self, uint32_t l0bKIdx, uint64_t 
         if ASCEND_IS_AIV_SHOULD_RETURN {
             return;
         }
-        ComputeL0BForTQueData<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curStepKb, l0b, cacheB1Buf);
+        ComputeL0BForTQueData<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curStepKb, l0b);
     } else {
-        ComputeL0BForTBufData<Intf>(self, l0bKIdx, curKdIdx, curStepKb, l0b, cacheB1Buf);
+        ComputeL0BForTBufData<Intf>(self, l0bKIdx, curKdIdx, curStepKb, l0b);
     }
 }
 
@@ -290,8 +285,6 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
     uint32_t curStepKb = self->ctx.curStepKb_;
     uint32_t l0aKIdx = 0;
     uint32_t l0bKIdx = 0;
-    LocalTensor<typename Intf::SrcAT> cacheA1Buf;
-    LocalTensor<typename Intf::SrcBT> cacheB1Buf;
     for (uint64_t kIdx = 0; kIdx < self->ctx.kIter_; kIdx++) {
         UpdateL1KParams<Intf>(self, kIdx, curStepKa, curStepKb);
         ComputeL1A<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx);
@@ -314,13 +307,13 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
             UpdateLoadToA2ParamsK<Intf>(self, l0aKIdx);
             // kernel拆分后，A1全载处理
             if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-                ComputeL0AForKernelSplit<Intf>(self, l0aKIdx, curInnerKdIdx, curStepKa, l0a, cacheA1Buf);
+                ComputeL0AForKernelSplit<Intf>(self, l0aKIdx, curInnerKdIdx, curStepKa, l0a);
             } else {
-                ComputeL0A<Intf>(self, l0aKIdx, curStepKa, l0a, cacheA1Buf);
+                ComputeL0A<Intf>(self, l0aKIdx, curStepKa, l0a);
             }
         }
 
-        ComputeL0B<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, cacheB1Buf);
+        ComputeL0B<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b);
         if ASCEND_IS_AIC_SCALAR {
             event_t l0aEventId = static_cast<event_t>(l0PingPongFlag);
             SetFlag<HardEvent::MTE1_M>(l0aEventId);
