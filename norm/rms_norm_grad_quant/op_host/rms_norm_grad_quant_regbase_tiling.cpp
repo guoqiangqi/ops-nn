@@ -322,7 +322,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsShape()
     return CheckOutputShapes(dyShape, gammaShape);
 }
 
-ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsDtype()
+ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckDyAndXDtype()
 {
     auto dyDesc = context_->GetInputDesc(INPUT_INDEX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, dyDesc);
@@ -343,6 +343,11 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsDtype()
         return ge::GRAPH_FAILED;
     }
 
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckRstdGammaAndScaleXDtype()
+{
     auto rstdDesc = context_->GetInputDesc(INPUT_INDEX_2);
     OP_CHECK_NULL_WITH_CONTEXT(context_, rstdDesc);
     auto rstdDtype = rstdDesc->GetDataType();
@@ -376,6 +381,11 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsDtype()
     }
 
     // check offsetX
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckOffsetAndOutputDtype()
+{
     auto regbaseOffsetXDesc = context_->GetInputDesc(INPUT_INDEX_5);
     if (regbaseOffsetXDesc != nullptr) {
         auto regbaseOffsetXDtype = regbaseOffsetXDesc->GetDataType();
@@ -401,8 +411,18 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsDtype()
     OP_CHECK_IF((dgammaDtype != ge::DataType::DT_FLOAT),
                 OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "dgamma", ToString(dgammaDtype).c_str(), "FLOAT"),
                 return ge::GRAPH_FAILED);
-
     return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsDtype()
+{
+    if (CheckDyAndXDtype() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckRstdGammaAndScaleXDtype() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    return CheckOffsetAndOutputDtype();
 }
 
 ge::graphStatus RmsNormGradQuantRegbaseTiling::GetShapeAttrsInfo()
