@@ -428,7 +428,7 @@ static bool IsDataTypeDouble(op::DataType xDataType) {
     return op::DataType::DT_DOUBLE == xDataType;
 }
 
-static bool IsRadixTopKSupported(const aclTensor* self, int64_t k)
+static bool IsRadixTopKSupported(const aclTensor* self, int64_t k, op::DataType indicesDType)
 {
     SocVersion version = GetCurrentPlatformInfo().GetSocVersion();
     auto inputShape = self->GetViewShape();
@@ -438,7 +438,9 @@ static bool IsRadixTopKSupported(const aclTensor* self, int64_t k)
     bool dtypeCheck = self->GetDataType() == op::DataType::DT_FLOAT16 || self->GetDataType() == op::DataType::DT_BF16;
     bool shapeCheck = false;
     if (sortLen > MAX_INT32_INPUTSIZE) {
-        shapeCheck = false;
+        // 调试修改：超过 int32 上限走 RadixTopK int64 模板（TopKV2 在该量级会 59.5GB workspace OOM，
+        // 比例门控失去意义），要求 indices 输出为 int64，k 比例不设限
+        shapeCheck = (indicesDType == op::DataType::DT_INT64);
     } else if (sortLen >= RADIX_TOP_K_S_THRESHOLD_2) {
         shapeCheck = sortLen > RADIX_TOP_K_S_K_RATIO_2 * k;
     } else if (sortLen >= RADIX_TOP_K_S_THRESHOLD_1) {
@@ -520,7 +522,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
       OP_LOGD("sort and topk, positiveDim not equal lastDim.");
       topkOut = SortAndTopK(selfTranspose, k, lastDim, sortDimValue, largest, indicesDType, uniqueExecutor.get());
       isHasCasted = true;
-    } else if (IsRadixTopKSupported(selfTranspose, k)) {
+    } else if (IsRadixTopKSupported(selfTranspose, k, indicesDType)) {
         OP_LOGD("radix topk supported, positiveDim not equal lastDim.");
         auto topkOutFirst = l0op::Topk(selfTranspose, k, lastDim, largest, sorted, indicesDType, uniqueExecutor.get());
         valuesTopkOut = std::get<0>(topkOutFirst);
@@ -566,16 +568,20 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
         OP_LOGD("sort and topk, positiveDim equal lastDim.");
         topkOut = SortAndTopK(selfCast, k, positiveDim, sortDimValue, largest, indicesDType, uniqueExecutor.get());
         isHasCasted = true;
-      } else if (IsRadixTopKSupported(selfCast, k)) {
+      } else if (IsRadixTopKSupported(selfCast, k, indicesDType)) {
         OP_LOGD("radix topk supported, positiveDim equal lastDim.");
         auto topkOutFirst = l0op::Topk(selfCast, k, positiveDim, largest, sorted, indicesDType, uniqueExecutor.get());
         valuesTopkOut = std::get<0>(topkOutFirst);
         aclTensor *indicesCast = std::get<1>(topkOutFirst);
-        
-        auto sortOut = l0op::Sort(valuesTopkOut, -1, largest, true, indicesDType, uniqueExecutor.get());
-        valuesTopkOut = std::get<0>(sortOut);
-        aclTensor *indicesSort = std::get<1>(sortOut);
-        indicesCastInt32 = l0op::GatherElementsV2(indicesCast, indicesSort, positiveDim, uniqueExecutor.get());
+        if (indicesCast->GetDataType() == op::DataType::DT_INT64) {
+          // 调试修改：int64 大 shape 路径直接透传 RadixTopK 的 int64 索引，Sort/GatherElementsV2 组合暂不接管
+          indicesCastInt32 = indicesCast;
+        } else {
+          auto sortOut = l0op::Sort(valuesTopkOut, -1, largest, true, indicesDType, uniqueExecutor.get());
+          valuesTopkOut = std::get<0>(sortOut);
+          aclTensor *indicesSort = std::get<1>(sortOut);
+          indicesCastInt32 = l0op::GatherElementsV2(indicesCast, indicesSort, positiveDim, uniqueExecutor.get());
+        }
         topkOut = std::tie(valuesTopkOut, indicesCastInt32);
       } else {
         OP_LOGD("topk, positiveDim equal lastDim.");
