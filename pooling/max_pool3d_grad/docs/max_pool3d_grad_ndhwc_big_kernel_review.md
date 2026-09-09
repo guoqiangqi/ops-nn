@@ -521,3 +521,28 @@ for (int32_t cBase = 0; cBase < cCnt; cBase += cCap) {   // cCap = 64/concW
 
 - **67/67 case 全绿**（SIMT 边界 18 + 大 kernel 49：含 6 条包络内大 shape）
 - 提交：`d36184c5a`（case 集）← `ac79b1060`（§14 文档）← `1e5d37882`（A3 关闭）
+
+### 14.9 A3 复活（2026-09-09 追记，P0-35）
+
+**两刀闭环**（探针驱动）：
+
+| 刀 | 探针证据 | 根因 | 修复 |
+|---|---|---|---|
+| d28a8635e | 111/112 全零（Arage/Div 手搓链） | 寄存器域 Arange/Div 模式生成在本上下文产出全零 | 换 shipped `GenGatherIndexTwoDim` 写 helpBuf + `LoadAlign` 装载（v3 small_c 生产同款） |
+| ebd714cd9 | gen 修好后 117 仍全零 → v3 实验 PASS | **`UpdateMask<T-b16>(count)` 掩码失效**（坑账 #3 第三次） | `CreateMask<T, ALL>`（满组 count==64 恰为满寄存器，与单窗已验证路径一致） |
+
+修复后 A3 路径 **100% shipped 写法**；67/67 全绿（含 fp16 C=32 满组 A3 的全部 case）。
+
+**当前 A3 门控**：fp16 + VALID + 满组（wFactor*C==64，即 C=32 wF=2）。未开放：bf16/fp32
+（P0-33/34 期在旧掩码下的失败需用新掩码复测）、C=16 wF=4（P0-32 旧失败同理）——
+若复测通过则门控逐步放开，每档一轮 ST。
+
+### 14.10 坑账 #12（增补）
+
+| # | 原语行为 | 证据 |
+|---|---|---|
+| 12 | **b16 域 per-lane `UpdateMask<T>(count)` 掩码在打包路径全面失效**（count=64 满组亦然）；满组一律 `CreateMask<T, ALL>`，或 int32 域 UpdateMask | P0-35：同代码仅换掩码 _58 FAIL→PASS；与坑账 #3（半寄存器激活）同族但更广 |
+
+### 14.11 更新遗留
+
+- ~~A3 多窗打包根因闭环~~ ✓（本节）→ 剩余：门控扩展复测（bf16/fp32/C=16）、滑窗、P0-26、多核、perf 采数
