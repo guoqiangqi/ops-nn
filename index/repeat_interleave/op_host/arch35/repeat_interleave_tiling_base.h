@@ -44,10 +44,12 @@ protected:
     void MergDimForTensor();
     void MergDimForScalar();
     void MergDim();
+    void UseInt64();
     void CumSumTiling();
     ge::graphStatus CheckShape();
     ge::graphStatus CheckDtype();
     int64_t MergeDimExceptAxis(const gert::Shape& input, int64_t axis);
+    int64_t CeilDiv(int64_t a, int64_t b);
     inline bool IsSupportDtype(const std::set<ge::DataType>& supportDtype, const ge::DataType dtype)
     {
         return (supportDtype.count(dtype) != 0);
@@ -77,6 +79,18 @@ protected:
     bool isDefaultAxis_{false};
     bool isCumSumCast_{false};
     int64_t repeatsCount_{-1};
+    int64_t isUseInt64_{0};
+    int64_t totalRepeatSum_{0};
+    int64_t ubFactor_{0};
+    bool isCumSumCast_{false};
+    int64_t cumSumCoreNum_{0};
+    int64_t cumSumNormalCoreRepeatsCount_{0};
+    int64_t cumSumTailCoreRepeatsCount_{0};
+    int64_t cumSumNormalCoreLoops_{0};
+    int64_t cumSumNormalUbFactors_{0};
+    int64_t cumSumNormalCoreTailUbFactors_{0};
+    int64_t cumSumTailCoreLoops_{0};
+    int64_t cumSumTailCoreTailUbFactors_{0};
 };
 } // namespace optiling
 #endif

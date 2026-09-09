@@ -14,11 +14,14 @@
  */
 
 #include "repeat_interleave_tiling_normal.h"
+#include "op_common/op_host/util/math_util.h"
+#include "op_common/op_host/util/platform_util.h"
+#include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
 static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t ALIGN_COUNT = 32;
-static constexpr int64_t MIN_CP_THRESHOLD = 128;
+static constexpr int64_t MIN_CP_THRESHOLD = 2048;
 static constexpr int64_t MAX_THREAD_NUM = 2048;
 static constexpr int64_t CUMSUMUB_REPEATS_THRESHOLD = 8192;
 static constexpr int64_t MIN_SHAPE_THRESHOLD = 64;
@@ -335,7 +338,7 @@ ge::graphStatus RepeatInterleaveTilingKernelNorm::PostTiling()
     }
     context_->SetBlockDim(usedCoreNum_);
     context_->SetScheduleMode(1);
-    context_->SetLocalMemorySize(ubSize_);
+    // context_->SetLocalMemorySize(ubSize_);
     if (isSplitShape_) {
         kernelTilingDataSmall_.set_totalCoreNum(totalCoreNum_);
         kernelTilingDataSmall_.set_usedCoreNum(usedCoreNum_);
@@ -444,4 +447,6 @@ ge::graphStatus RepeatInterleaveTilingKernelNorm::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
+
+REGISTER_TILING_TEMPLATE("RepeatInterleave", RepeatInterleaveTilingKernelNorm, 2);
 } // namespace optiling
