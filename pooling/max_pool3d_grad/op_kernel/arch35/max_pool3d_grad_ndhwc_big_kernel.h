@@ -178,6 +178,8 @@ private:
     int64_t maxCount_ = 0;
     // 整图驻留：前向每 n 一次整图 DMA，窗口直接在驻留 tile 上寻址
     int64_t isWholeTileResident_ = 0;
+    // [A3-PROBE] 首组探针只跑一次
+    bool a3ProbeDone_ = false;
 
     // 正向阶段偏移
     int64_t highInputOffset_ = 0;
@@ -540,9 +542,10 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     // 全窗 argmax=0；C=16 wF=4、bf16 同指纹），此前的 pass 证据经复核全部为
     // SIMT/单窗路径，A3 从未在真机通过——整体关闭，多窗一律走已验证单窗路径。
     // 打包代码保留待三件套 lane 语义根因闭环后重新启用（见 review 文档）。
+    // [A3-PROBE] 临时重开（fp16 C=32 满组）定位塌缩段；探针随 helpBuf 转储
     constexpr int64_t vlIdxA3 = platform::GetVRegSize() / sizeof(int32_t);
     const int64_t wFactorRaw = vlIdxA3 / cDim_;
-    const bool a3On = false;
+    const bool a3On = std::is_same<T, half>::value && (!isPad_) && (wFactorRaw == 2) && (wArgmaxActual_ >= 2);
     const int64_t wFactor = a3On ? wFactorRaw : 1;
 
     for (int64_t nIdx = 0; nIdx < nOutputActual_; nIdx++) {
@@ -671,6 +674,13 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
             Reg::Muls(flatLocal, segReg, static_cast<int32_t>(tilingData_.base.wStride), maskI32);
         }
         Reg::Adds(idxReg, flatLocal, static_cast<int32_t>(flatBase), maskI32);
+        // [A3-PROBE] 首组（storeBase==0）四段转储：模式/首次 gather 索引/首次数据/扫描结果
+        const bool probeThis = (!a3ProbeDone_) && (argmaxStoreBase == 0);
+        if (probeThis) {
+            __ubuf__ int32_t* probeAddr = (__ubuf__ int32_t*)helpBuf_.Get<int32_t>().GetPhyAddr();
+            Reg::StoreAlign(probeAddr + 0, patLocal, maskI32);
+            Reg::StoreAlign(probeAddr + 64, flatLocal, maskI32);
+        }
         for (uint16_t d = 0; d < static_cast<uint16_t>(curKD); d++) {
             for (uint16_t h = 0; h < static_cast<uint16_t>(curKH); h++) {
                 for (uint16_t w = 0; w < static_cast<uint16_t>(curKW); w++) {
@@ -684,6 +694,11 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                         AscendC::Reg::Gather(xReg, xTileAddr, gatherIdxU16, computeT);
                     } else {
                         AscendC::Reg::Gather(xReg, xTileAddr, gatherIdx, computeT);
+                    }
+                    if (probeThis && d == 0 && h == 0 && w == 0) {
+                        __ubuf__ int32_t* probeAddr = (__ubuf__ int32_t*)helpBuf_.Get<int32_t>().GetPhyAddr();
+                        Reg::StoreAlign(probeAddr + 128, (Reg::RegTensor<int32_t>&)gatherIdx, maskI32);
+                        Reg::StoreAlign(probeAddr + 192, (Reg::RegTensor<int32_t>&)xReg, computeT);
                     }
                     Reg::Compare<T, CMPMODE::NE>(nanMask, xReg, xReg, computeT);
                     Reg::Compare<T, CMPMODE::GT>(gtMask, xReg, maxReg, computeT);
@@ -703,11 +718,29 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         }
         Reg::UnalignRegForStore u0;
         Reg::RegTensor<uint32_t>& idxStoreU32 = (Reg::RegTensor<uint32_t>&)idxReg;
+        if (probeThis) {
+            __ubuf__ int32_t* probeAddr = (__ubuf__ int32_t*)helpBuf_.Get<int32_t>().GetPhyAddr();
+            Reg::StoreAlign(probeAddr + 256, (Reg::RegTensor<int32_t>&)maxReg, computeT);
+            Reg::StoreAlign(probeAddr + 320, (Reg::RegTensor<int32_t>&)idxReg, maskI32);
+        }
         __ubuf__ uint32_t* idxDst = (__ubuf__ uint32_t*)(argmaxAddr + argmaxStoreBase);
         Reg::StoreUnAlign<uint32_t>(idxDst, idxStoreU32, u0, count);
         Reg::StoreUnAlignPost<uint32_t>(idxDst, u0, 0);
     }
     PipeBarrier<PIPE_ALL>();
+    if ((!a3ProbeDone_) && (argmaxStoreBase == 0)) {
+        a3ProbeDone_ = true;
+        // [A3-PROBE] 转储：111=patLocal 112=flatLocal 113=gatherIdx(首元素)
+        // 114=xReg(首元素gather) 115=maxReg(扫描后) 116=idxReg(扫描后) 117=argmax落点
+        DumpTensor<int32_t>(helpBuf_.Get<int32_t>()[0], 111, 64);
+        DumpTensor<int32_t>(helpBuf_.Get<int32_t>()[64], 112, 64);
+        DumpTensor<int32_t>(helpBuf_.Get<int32_t>()[128], 113, 64);
+        DumpTensor<T>(helpBuf_.Get<T>()[96], 114, 64);
+        DumpTensor<T>(helpBuf_.Get<T>()[128], 115, 64);
+        DumpTensor<int32_t>(helpBuf_.Get<int32_t>()[320], 116, 64);
+        DumpTensor<INDEX_T>(argmaxLocal[argmaxStoreBase], 117, 64);
+        PipeBarrier<PIPE_ALL>();
+    }
 }
 
 // ==================== CalcKernelSize ====================
