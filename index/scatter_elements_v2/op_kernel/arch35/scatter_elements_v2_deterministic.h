@@ -21,6 +21,7 @@
 #include "../inc/kernel_utils.h"
 #include "scatter_elements_v2_multi.h"
 #include "simt_api/device_warp_functions.h"
+#include "simt_api/device_sync_functions.h"
 
 namespace ScatterElements {
 using namespace AscendC;
@@ -33,11 +34,13 @@ constexpr uint16_t PATTERN_ASA = 2;
 constexpr uint32_t USED_THREAD_DETERM = 256;
 constexpr uint32_t USED_THREAD_DETERM_WARP = 1024;
 constexpr uint32_t DETERM_WARP_SIZE = 32;
-// Initial dispatch heuristics; neither changes the host tile or core partition.
 constexpr uint32_t WARP_ADD_MIN_PROCESS_S = 32;
-constexpr uint64_t WARP_ADD_REPEAT_RATIO = 4;
-constexpr uint64_t WARP_ADD_MIN_A_BYTES = 32;
 constexpr uint32_t PARAM_NUM = 14;
+constexpr uint32_t ADAPTIVE_GROUP_SHIFT_SLOT = PARAM_NUM;
+constexpr uint32_t ADAPTIVE_SAMPLE_COUNT = 64;
+constexpr uint32_t ADAPTIVE_UPDATES_PER_THREAD = 4;
+constexpr uint32_t MAX_GROUP_SHIFT = 5;
+static_assert(ADAPTIVE_GROUP_SHIFT_SLOT < PARAM_UB_NUM, "adaptive selection requires a reserved parameter slot");
 constexpr uint16_t ONE = 1;
 
 template <typename COMP_T>
@@ -58,7 +61,8 @@ struct ScatterElementsQuickDivParam {
     COMP_T shift6{1};
 };
 
-template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2 = 0>
+template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2 = 0,
+          const bool USE_WARP_ADD = false>
 class KernelScatterElementsDeterm {
 public:
     __aicore__ inline KernelScatterElementsDeterm(const ScatterElementsV2AscTilingData* tiling, TPipe* pipe)
@@ -80,7 +84,6 @@ public:
                                                COMP_T offset);
 
 private:
-    __aicore__ inline void InitWarpAdd();
     template <const uint16_t RANK, const uint16_t DIM, const uint16_t PATTERN>
     __aicore__ inline void LaunchSimtCompute(
         LocalTensor<uint32_t> sortedIdxLocal, LocalTensor<IDX_T> sortedKeyLocal, uint32_t processA1,
@@ -109,7 +112,6 @@ private:
     int64_t curCoreAAxis_{0};
     int64_t midAxis_{1};
     int64_t afterAxis_{1};
-    bool warpAddEligible_{false};
     uint32_t warpProcessS_{0};
     uint32_t warpProcessA0_{0};
     uint32_t warpMagicS_{1};
@@ -145,33 +147,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_DETERM_WARP) inline void SimtCom
     COMP_T offset, __ubuf__ COMP_T* params, int64_t midAxis, int64_t afterAxis,
     uint32_t magicS, uint32_t shiftS, uint32_t magicA0, uint32_t shiftA0);
 
-template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2>
-__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2>::InitWarpAdd()
-{
-    if constexpr (REDU == REDU_ADD &&
-                  (IsSameType<DATA_T, float>::value || IsSameType<DATA_T, half>::value ||
-                   IsSameType<DATA_T, bfloat16_t>::value)) {
-        const int16_t dim = tilingData_->dim;
-        const uint64_t axisAndAfter = dim == 0 ? static_cast<uint64_t>(tilingData_->dataAxis) :
-                                                tilingData_->dataStride[dim - 1];
-        // The last-axis stride is implicit; the tiling arrays store rank - 1 strides.
-        const uint64_t axisStride = dim == tilingData_->rank - 1 ? 1 : tilingData_->dataStride[dim];
-        if (axisStride == 0 || axisAndAfter == 0 || midAxis_ <= 0) {
-            return;
-        }
-        const uint64_t selfAxisSize = axisAndAfter / axisStride;
-        if (selfAxisSize == 0) {
-            return;
-        }
-        constexpr uint64_t minBaseA = (WARP_ADD_MIN_A_BYTES + sizeof(IDX_T) - 1) / sizeof(IDX_T);
-        warpAddEligible_ = static_cast<uint64_t>(tilingData_->baseA) == minBaseA ||
-                           static_cast<uint64_t>(midAxis_) / selfAxisSize >= WARP_ADD_REPEAT_RATIO;
-    }
-}
-
-template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2>
+template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2,
+          const bool USE_WARP_ADD>
 template <const uint16_t RANK, const uint16_t DIM, const uint16_t PATTERN>
-__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2>::LaunchSimtCompute(
+__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2, USE_WARP_ADD>::LaunchSimtCompute(
     LocalTensor<uint32_t> sortedIdxLocal, LocalTensor<IDX_T> sortedKeyLocal, uint32_t processA1,
     uint32_t processS, uint32_t processA0, COMP_T offset)
 {
@@ -185,18 +164,19 @@ __aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, 
     }
 }
 
-template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2>
+template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2,
+          const bool USE_WARP_ADD>
 template <const uint16_t RANK, const uint16_t DIM, const uint16_t PATTERN, const bool SAME_SHAPE>
-__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2>::LaunchSimtComputeImpl(
+__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2, USE_WARP_ADD>::LaunchSimtComputeImpl(
     LocalTensor<uint32_t> sortedIdxLocal, LocalTensor<IDX_T> sortedKeyLocal, uint32_t processA1,
     uint32_t processS, uint32_t processA0, COMP_T offset)
 {
     LocalTensor<uint64_t> tilingUint64Ub = tilingDataUint64Buf_.Get<uint64_t>();
     LocalTensor<COMP_T> paramUb = paramBuf_.Get<COMP_T>();
-    if constexpr (REDU == REDU_ADD &&
-                  (IsSameType<DATA_T, float>::value || IsSameType<DATA_T, half>::value ||
-                   IsSameType<DATA_T, bfloat16_t>::value)) {
-        if (warpAddEligible_ && processS >= WARP_ADD_MIN_PROCESS_S) {
+    if constexpr (USE_WARP_ADD) {
+        // Admission is decided by tiling and dispatched once at the entry.
+        // Preserve the original scalar path for short S tails.
+        if (processS >= WARP_ADD_MIN_PROCESS_S) {
             // Cache the current divisors, including S and A0 tails, outside the VF.
             if (warpProcessS_ != processS) {
                 GetUintDivMagicAndShift(warpMagicS_, warpShiftS_, processS);
@@ -232,8 +212,9 @@ __aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, 
     }
 }
 
-template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2>
-__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2>::Init(GM_ADDR x,
+template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2,
+          const bool USE_WARP_ADD>
+__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2, USE_WARP_ADD>::Init(GM_ADDR x,
                                                                                                    GM_ADDR indices,
                                                                                                    GM_ADDR updates,
                                                                                                    GM_ADDR y)
@@ -250,7 +231,6 @@ __aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, 
                                                                          tilingData_->indicesTailBlockData;
     midAxis_ = tilingData_->midAxis;
     afterAxis_ = tilingData_->afterAxis;
-    InitWarpAdd();
 
     int64_t sortDim = tilingData_->baseS * tilingData_->baseA;
     if constexpr (TEMPLATE_V2 == 0) {
@@ -265,8 +245,9 @@ __aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, 
     pipe_->InitBuffer(paramBuf_, PARAM_UB_NUM * sizeof(COMP_T));
 }
 
-template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2>
-__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2>::CopyToY(int64_t offset,
+template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2,
+          const bool USE_WARP_ADD>
+__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2, USE_WARP_ADD>::CopyToY(int64_t offset,
                                                                                                       int64_t dataLen)
 {
     DataCopyExtParams copyParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(dataLen * sizeof(DATA_T)),
@@ -282,8 +263,9 @@ __aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, 
     dataQueue_.FreeTensor(yLocal);
 }
 
-template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2>
-__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2>::CopyDataToY()
+template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2,
+          const bool USE_WARP_ADD>
+__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2, USE_WARP_ADD>::CopyDataToY()
 {
     int64_t normBlockData = ops::CeilDiv(tilingData_->dataAxis, blockNum_);
     int64_t usedCoreNum = ops::CeilDiv(tilingData_->dataAxis, normBlockData);
@@ -306,9 +288,10 @@ __aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, 
     }
 }
 
-template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2>
+template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2,
+          const bool USE_WARP_ADD>
 template <const uint16_t PATTERN>
-__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2>::SimtComputeShell(
+__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2, USE_WARP_ADD>::SimtComputeShell(
     LocalTensor<uint32_t> sortedIdxLocal, LocalTensor<IDX_T> sortedKeyLocal, uint32_t processS, uint32_t processA0,
     COMP_T offset)
 {
@@ -437,8 +420,9 @@ __aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, 
     }
 }
 
-template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2>
-__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2>::ProcessPatternSA()
+template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2,
+          const bool USE_WARP_ADD>
+__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2, USE_WARP_ADD>::ProcessPatternSA()
 {
     // s:tilingData_->midAxis, a0:tilingData_->afterAxis, per core:curCoreAAxis_
     int64_t blockOffset = blockIdx_ * tilingData_->indicesNormBlockData;
@@ -492,8 +476,9 @@ __aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, 
     }
 }
 
-template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2>
-__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2>::ProcessPatternAS()
+template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2,
+          const bool USE_WARP_ADD>
+__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2, USE_WARP_ADD>::ProcessPatternAS()
 {
     // a0:tilingData_->preAxis, per core:curCoreAAxis_, s:tilingData_->midAxis
     int64_t blockOffset = blockIdx_ * tilingData_->indicesNormBlockData * tilingData_->midAxis;
@@ -538,8 +523,9 @@ __aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, 
     }
 }
 
-template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2>
-__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2>::SimtComputeShellASA(
+template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2,
+          const bool USE_WARP_ADD>
+__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2, USE_WARP_ADD>::SimtComputeShellASA(
     LocalTensor<uint32_t> sortedIdxLocal, LocalTensor<IDX_T> sortedKeyLocal, uint32_t processA1, uint32_t processS,
     uint32_t processA0, COMP_T offset)
 {
@@ -619,10 +605,12 @@ __aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, 
     }
 }
 
-template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2>
-__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2>::EditSimtParam()
+template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2,
+          const bool USE_WARP_ADD>
+__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2, USE_WARP_ADD>::EditSimtParam()
 {
     ScatterElementsQuickDivParam<COMP_T> params;
+    static_assert(sizeof(params) == PARAM_NUM * sizeof(COMP_T), "quick-div parameter layout changed");
     LocalTensor<uint64_t> TilingUint64Ub = tilingDataUint64Buf_.Get<uint64_t>();
     LocalTensor<COMP_T> ParamUb = paramBuf_.Get<COMP_T>();
     const uint64_t* tilingUint64 = reinterpret_cast<const uint64_t*>(tilingData_);
@@ -671,8 +659,9 @@ __aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, 
     }
 }
 
-template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2>
-__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2>::ProcessPatternASA()
+template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2,
+          const bool USE_WARP_ADD>
+__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2, USE_WARP_ADD>::ProcessPatternASA()
 {
     //  a1:tilingData_->preAxis, s:tilingData_->midAxis, a0:tilingData_->afterAxis, per core:curCoreAAxis_,
     // split a0
@@ -1037,6 +1026,63 @@ __simt_callee__ __aicore__ inline COMP_T WarpAddIndicesOffset(
     }
 }
 
+// Every thread calls this before any per-group branch or early exit. Only
+// warp 0 samples; one block barrier publishes the choice to all 1024 threads.
+template <typename IDX_T, typename COMP_T>
+__simt_callee__ __aicore__ inline uint32_t SelectAdaptiveGroupShift(
+    __ubuf__ IDX_T* sortedKey, __ubuf__ uint32_t* sortedIdx, __ubuf__ COMP_T* params,
+    uint32_t ubProcess, uint32_t magicS, uint32_t shiftS)
+{
+    if (threadIdx.x < DETERM_WARP_SIZE) {
+        const uint32_t adjacentCount = ubProcess > 0 ? ubProcess - 1 : 0;
+        const uint32_t sampleCount = adjacentCount < ADAPTIVE_SAMPLE_COUNT ? adjacentCount : ADAPTIVE_SAMPLE_COUNT;
+        uint32_t heads = 0;
+        for (uint32_t sample = threadIdx.x; sample < sampleCount; sample += DETERM_WARP_SIZE) {
+            const uint32_t begin = sample * adjacentCount / sampleCount;
+            const uint32_t end = (sample + 1) * adjacentCount / sampleCount;
+            // Fixed, disjoint strata with deterministic jitter avoid repeatedly
+            // sampling the same offset of periodic duplicate groups.
+            uint32_t hash = (sample + 1) * 0x9E3779B9U;
+            hash ^= hash >> 16;
+            const uint32_t pos = 1 + begin + hash % (end - begin);
+            heads += sortedKey[pos] != sortedKey[pos - 1] ||
+                     Simt::UintDiv(sortedIdx[pos], magicS, shiftS) !=
+                         Simt::UintDiv(sortedIdx[pos - 1], magicS, shiftS);
+        }
+        // All 32 lanes participate, including lanes with no valid sample.
+        const uint32_t sampledHeads = asc_reduce_add(heads);
+        if (threadIdx.x == 0) {
+            uint32_t groupShift = 0;
+            // Target about four updates per thread. No sampled boundary
+            // selects 32 lanes; an empty sample selects one lane.
+            while (groupShift < MAX_GROUP_SHIFT &&
+                   sampledHeads * (ADAPTIVE_UPDATES_PER_THREAD << groupShift) < sampleCount) {
+                ++groupShift;
+            }
+            params[ADAPTIVE_GROUP_SHIFT_SLOT] = static_cast<COMP_T>(groupShift);
+        }
+    }
+    asc_syncthreads();
+    return static_cast<uint32_t>(params[ADAPTIVE_GROUP_SHIFT_SLOT]);
+}
+
+__simt_callee__ __aicore__ inline float ReduceAdaptiveGroup(float value, uint32_t groupShift)
+{
+    const uint32_t groupSize = 1U << groupShift;
+    if (groupSize == DETERM_WARP_SIZE) {
+        return asc_reduce_add(value);
+    }
+    const uint32_t lane = threadIdx.x & (groupSize - 1);
+    for (uint32_t delta = groupSize >> 1; delta > 0; delta >>= 1) {
+        // Every source lane participates, including zero-contribution lanes.
+        const float other = asc_shfl_down(value, delta, groupSize);
+        if (lane < delta) {
+            value += other;
+        }
+    }
+    return value;
+}
+
 template <typename DATA_T, typename IDX_T, typename COMP_T, const uint16_t RANK, const uint16_t DIM,
           const uint16_t PATTERN, const bool SAME_SHAPE>
 __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_DETERM_WARP) inline void SimtComputeWarpAdd(
@@ -1045,23 +1091,25 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_DETERM_WARP) inline void SimtCom
     COMP_T offset, __ubuf__ COMP_T* params, int64_t midAxis, int64_t afterAxis,
     uint32_t magicS, uint32_t shiftS, uint32_t magicA0, uint32_t shiftA0)
 {
-    const uint32_t lane = threadIdx.x % DETERM_WARP_SIZE;
-    const uint32_t warp = threadIdx.x / DETERM_WARP_SIZE;
-    const uint32_t warpCount = blockDim.x / DETERM_WARP_SIZE;
     const uint32_t ubProcess = processA1 * processS * processA0;
-    for (uint32_t i = warp; i < ubProcess; i += warpCount) {
+    const uint32_t groupShift = SelectAdaptiveGroupShift(sortedKey, sortedIdx, params, ubProcess, magicS, shiftS);
+    const uint32_t groupSize = 1U << groupShift;
+    const uint32_t lane = threadIdx.x & (groupSize - 1);
+    const uint32_t group = threadIdx.x >> groupShift;
+    const uint32_t groupCount = blockDim.x >> groupShift;
+    for (uint32_t i = group; i < ubProcess; i += groupCount) {
         const IDX_T sValue = sortedKey[i];
         const uint32_t originalIdx = sortedIdx[i];
         const uint32_t a = Simt::UintDiv(originalIdx, magicS, shiftS);
         // Stable radix sort keeps each (key, flattened A) group contiguous.
-        // Every lane in this warp makes the same group-head decision.
+        // Every lane in this subgroup makes the same group-head decision.
         if (i > 0 && sortedKey[i - 1] == sValue &&
             Simt::UintDiv(sortedIdx[i - 1], magicS, shiftS) == a) {
             continue;
         }
 
         float partial = 0.0f;
-        for (uint32_t idx = i + lane; idx < ubProcess; idx += DETERM_WARP_SIZE) {
+        for (uint32_t idx = i + lane; idx < ubProcess; idx += groupSize) {
             const uint32_t updateIdx = sortedIdx[idx];
             const uint32_t updateA = Simt::UintDiv(updateIdx, magicS, shiftS);
             if (sortedKey[idx] != sValue || updateA != a) {
@@ -1080,8 +1128,15 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_DETERM_WARP) inline void SimtCom
             }
             partial += static_cast<float>(updates[updatesOffset]);
         }
-        // Lanes with no updates contribute zero and still take part in the collective.
-        const float groupSum = asc_reduce_add(partial);
+        // Explicitly select zero for lanes without a matching update; all
+        // lanes still participate in the collective.
+        const uint32_t firstIdx = i + lane;
+        bool laneHasUpdate = false;
+        if (firstIdx < ubProcess) {
+            laneHasUpdate = sortedKey[firstIdx] == sValue &&
+                Simt::UintDiv(sortedIdx[firstIdx], magicS, shiftS) == a;
+        }
+        const float groupSum = ReduceAdaptiveGroup(laneHasUpdate ? partial : 0.0f, groupShift);
         if (lane == 0) {
             const uint32_t s = originalIdx - a * processS;
             const COMP_T origIndicesOffset = WarpAddIndicesOffset<COMP_T, PATTERN>(
@@ -1235,8 +1290,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_DETERM) inline void SimtComputeA
     }
 }
 
-template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2>
-__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2>::SortAndUpdate()
+template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2,
+          const bool USE_WARP_ADD>
+__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2, USE_WARP_ADD>::SortAndUpdate()
 {
     if (blockIdx_ < tilingData_->indicesUsedCoreNum) {
         EditSimtParam();
@@ -1251,8 +1307,9 @@ __aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, 
     }
 }
 
-template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2>
-__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2>::Process()
+template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t REDU, const uint32_t TEMPLATE_V2,
+          const bool USE_WARP_ADD>
+__aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, TEMPLATE_V2, USE_WARP_ADD>::Process()
 {
     if (tilingData_->allAxis == 0) {
         if constexpr (TEMPLATE_V2 == 0) {

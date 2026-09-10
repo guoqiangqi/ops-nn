@@ -45,6 +45,9 @@ constexpr int64_t DETERM_DCACHE_SIZE = 32768;         // 32K
 constexpr int64_t ASCENDC_TOOLS_WORKSPACE = 16777216; // 16M
 constexpr int64_t DETERM_DB_BUFFER = 2;
 constexpr int64_t BASE_A_MIN_BYTES = 32;
+constexpr int64_t ADAPTIVE_REDUCE_MIN_S = 32;
+constexpr int64_t ADAPTIVE_REDUCE_SMALL_A_FACTOR = 2;
+constexpr uint64_t ADAPTIVE_REDUCE_REPEAT_RATIO = 4;
 constexpr int64_t UB_MIN_FACTOR = 1024;
 constexpr int64_t SIMT_UB_RES_SIZE = 640;
 constexpr uint32_t MAX_SORT_SPACE = 10240;
@@ -448,6 +451,39 @@ bool ScatterElementsV2AscTiling::CanFitSortDim(int64_t sortDim, uint32_t* sortSh
     return requiredSize > 0 && requiredSize <= ubSize_;
 }
 
+bool ScatterElementsV2AscTiling::CanUseAdaptiveReduce(int64_t localADim, int64_t minBaseA)
+{
+    if (!isDeterministic_ || isSortDeterm_ || reduction_ != REDUCTION_ADD ||
+        (dtype_ != ge::DT_FLOAT && dtype_ != ge::DT_FLOAT16 && dtype_ != ge::DT_BF16) ||
+        baseS_ < ADAPTIVE_REDUCE_MIN_S || localADim <= 0) {
+        return false;
+    }
+    const uint64_t axisAndAfter = dim_ == 0 ? static_cast<uint64_t>(dataAxis_) : dataStride_[dim_ - 1];
+    const uint64_t axisStride = dim_ == rank_ - 1 ? 1 : dataStride_[dim_];
+    if (axisStride == 0 || axisAndAfter / axisStride == 0) {
+        return false;
+    }
+    const uint64_t selfAxisSize = axisAndAfter / axisStride;
+    if (baseA_ > ADAPTIVE_REDUCE_SMALL_A_FACTOR * minBaseA &&
+        static_cast<uint64_t>(midAxis_) / selfAxisSize < ADAPTIVE_REDUCE_REPEAT_RATIO) {
+        return false;
+    }
+    // Shape-limited small input: the complete valid per-core input plus one
+    // more A row still fits, including Sort scratch and aligned buffers.
+    // Minimum-baseA padding can split S even when valid A is tiny. Do not
+    // count that padding as work, or treat an ordinary final tile as a small input.
+    if (baseA_ >= localADim) {
+        const int64_t candidateA = localADim + 1;
+        const int64_t sortElementBytes = indicesTypeSize_ * (DETERM_DB_BUFFER + 1) + sizeof(uint32_t);
+        const int64_t maxSortElements = ubSize_ / sortElementBytes;
+        // Bound the product before querying the Sort API, also avoiding overflow.
+        if (midAxis_ <= maxSortElements / candidateA && CanFitSortDim(midAxis_ * candidateA)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /**
  * @brief Find the largest candidate in [baseSizeStart, baseSizeEnd] for which
  *        candidate * fixedFactor and its radix-sort temporary buffers fit in UB.
@@ -665,6 +701,8 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
         }
     }
 
+    enableAdaptiveReduce_ = CanUseAdaptiveReduce(localADim, minBaseA);
+    tilingData_.set_enableAdaptiveReduce(enableAdaptiveReduce_);
     tilingData_.set_dim(dim_);
     tilingData_.set_rank(rank_);
     tilingData_.set_loopLength(loopLength_);
@@ -805,6 +843,7 @@ void ScatterElementsV2AscTiling::DumpTilingInfo()
     info << ", dataAxis: " << tilingData_.get_dataAxis();
     info << ", updatesAxis: " << tilingData_.get_updatesAxis();
     info << ", indicesUpdatesSameShape: " << tilingData_.get_indicesUpdatesSameShape();
+    info << ", enableAdaptiveReduce: " << tilingData_.get_enableAdaptiveReduce();
     info << ", preAxis: " << tilingData_.get_preAxis();
     info << ", midAxis: " << tilingData_.get_midAxis();
     info << ", afterAxis: " << tilingData_.get_afterAxis();

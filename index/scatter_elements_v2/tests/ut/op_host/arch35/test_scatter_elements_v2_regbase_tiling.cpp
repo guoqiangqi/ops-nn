@@ -165,6 +165,9 @@ static void ExecuteTestCase(ge::DataType data_dtype, ge::DataType indices_dtype,
         sameShape = indexStorageShape.GetDim(i) == updateStorageShape.GetDim(i);
     }
     expectTilingData += sameShape ? "1 " : "0 ";
+    // These legacy cases do not enter adaptive add. Dedicated public-tiling
+    // tests cover the enabled flag; all older tiling fields stay unchanged.
+    expectTilingData += "0 ";
     EXPECT_EQ(tiling_data_result, expectTilingData);
 }
 

@@ -76,6 +76,7 @@ TILING_DATA_FIELD_DEF(uint32_t, sortSharedBufSize);
 // === 排序模板 tilingdata（嵌套 struct，字段定义见 ScatterElementsV2SortTilingData）
 TILING_DATA_FIELD_DEF_STRUCT(ScatterElementsV2SortTilingData, sortTiling);
 TILING_DATA_FIELD_DEF(int64_t, indicesUpdatesSameShape);
+TILING_DATA_FIELD_DEF(int64_t, enableAdaptiveReduce);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2, ScatterElementsV2AscTilingData)
@@ -106,6 +107,7 @@ protected:
     uint32_t GetMaxSortTmpBuf(int64_t sortDim);
     int64_t GetSortTileBufferSize(int64_t sortDim, uint32_t* sortSharedBufSize = nullptr);
     bool CanFitSortDim(int64_t sortDim, uint32_t* sortSharedBufSize = nullptr);
+    bool CanUseAdaptiveReduce(int64_t localADim, int64_t minBaseA);
     int64_t FindMaxBaseSize(int64_t baseSizeStart, int64_t baseSizeEnd, int64_t fixedFactor);
     bool IsSortTemplateAdmitted(int64_t aAxisCoreNum) const;
     bool IsSortAdmittedInt() const;
@@ -124,6 +126,7 @@ private:
     int64_t dataAxis_ = 1;
     int64_t updatesAxis_ = 1;
     bool indicesUpdatesSameShape_ = false;
+    bool enableAdaptiveReduce_ = false;
     int64_t castTypeSize_ = 0;
     int64_t isDeterministic_ = 0;     // 局部确定性模板准入（none，或 add 且为浮点类型）
     int64_t isSortDeterministic_ = 0; // 排序模板 dtype/reduction 资格
