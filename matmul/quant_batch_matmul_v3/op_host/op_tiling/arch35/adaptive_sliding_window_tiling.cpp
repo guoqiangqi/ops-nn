@@ -12,6 +12,9 @@
  * \file adaptive_sliding_window_tiling.cpp
  * \brief
  */
+#include <cstdlib>
+#include <string>
+
 #include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "log/log.h"
 #include "error_util.h"
@@ -40,6 +43,18 @@ constexpr uint32_t SCALER_FACTOR_N_BIT = 24;
 constexpr uint32_t VEC_CORE_GROUP_NUM = 2;
 
 constexpr uint64_t LOAD_BALANCE_THRESHOLD = 1792; // Minimum M/N size to enable outer-axis load balancing.
+
+constexpr const char* MMAD_S8S4_BALANCE_ENV = "QBMMV3_MMAD_S8S4_BALANCE";
+
+bool IsMmadS8S4BalanceEnabled()
+{
+    const char* envValue = std::getenv(MMAD_S8S4_BALANCE_ENV);
+    if (envValue == nullptr) {
+        return false;
+    }
+    const std::string value(envValue);
+    return value == "1" || value == "true" || value == "on" || value == "yes";
+}
 } // namespace
 
 namespace optiling {
@@ -563,7 +578,10 @@ void AdaptiveSlidingWindowTiling::CalcTailBasicBlockSplit(bool isPreSplitM, uint
 
 bool AdaptiveSlidingWindowTiling::CalcBasicBlock()
 {
-    BaseBlockMode mode = compileInfo_.supportMmadS8S4 ? BaseBlockMode::MMAD_S8S4 : BaseBlockMode::DEFAULT;
+    BaseBlockMode mode = BaseBlockMode::DEFAULT;
+    if (compileInfo_.supportMmadS8S4) {
+        mode = IsMmadS8S4BalanceEnabled() ? BaseBlockMode::MMAD_S8S4_BALANCE : BaseBlockMode::MMAD_S8S4;
+    }
     BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt());
     if (!calculator.Compute(mode)) {
         return false;

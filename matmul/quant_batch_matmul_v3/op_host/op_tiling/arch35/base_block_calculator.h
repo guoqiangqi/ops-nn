@@ -35,7 +35,7 @@ struct BaseBlockRes {
     bool useTailWinLogic = true;
 };
 
-enum class BaseBlockMode { DEFAULT = 0, PERBLOCK, MMAD_S8S4, STREAMK };
+enum class BaseBlockMode { DEFAULT = 0, PERBLOCK, MMAD_S8S4, MMAD_S8S4_BALANCE, STREAMK };
 
 uint64_t GetStreamKSingleCoreKAlignSize(ge::DataType inputDtype);
 
@@ -62,6 +62,11 @@ private:
     void ComputeBaseBlockDefault();
     void ComputeBaseBlockPerblock();
     void ComputeBaseBlockMmadS8S4();
+    bool ComputeBaseBlockMmadS8S4Balance();
+    uint64_t GetMaxBaseForMmadS8S4Balance(uint64_t baseMNBufferLimit, uint64_t baseAlignUnit, bool isRightMatrix,
+                                          bool isMemoryBound) const;
+    double GetMmadS8S4BalanceRateWithTail(uint64_t baseM, uint64_t baseN) const;
+    void ComputeMmadS8S4BalanceBaseK(uint64_t& baseM, uint64_t& baseN);
     bool ComputeBaseBlockStreamK();
     bool InitStreamKBaseBlock();
     bool UpdateSmallMnStreamKBase();
