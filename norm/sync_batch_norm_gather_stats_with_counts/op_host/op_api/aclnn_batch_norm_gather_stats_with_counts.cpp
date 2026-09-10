@@ -421,8 +421,8 @@ static aclnnStatus GatherStatsWithCountsFused(const aclTensor* mean, const aclTe
 static aclnnStatus ProcessBatchNormGatherStatsWithCounts(const aclTensor* input, const aclTensor* mean,
                                                          const aclTensor* invstd, const aclTensor* counts,
                                                          aclTensor* runningMean, aclTensor* runningVar,
-                                                         const aclTensor* meanAll, const aclTensor* invstdAll,
-                                                         double momentum, double eps, aclOpExecutor* executor)
+                                                         aclTensor* meanAll, aclTensor* invstdAll, double momentum,
+                                                         double eps, aclOpExecutor* executor)
 {
     aclnnStatus ret = ACLNN_SUCCESS;
     std::array<const aclTensor*, OUTPUT_TENSOR_NUM> gatherResult;
