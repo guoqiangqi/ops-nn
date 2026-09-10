@@ -26,7 +26,7 @@ class GroupNormSiluB32 : public GroupNormSiluBase<T> {
 public:
     __aicore__ inline GroupNormSiluB32(){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR silu, GM_ADDR mean, GM_ADDR rstd,
-                                const GroupNormSiluTilingData* tilingData);
+                                GM_ADDR workspace, const GroupNormSiluTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -86,7 +86,8 @@ private:
 
 template <typename T>
 __aicore__ inline void GroupNormSiluB32<T>::Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR silu, GM_ADDR mean,
-                                                 GM_ADDR rstd, const GroupNormSiluTilingData* tilingData)
+                                                 GM_ADDR rstd, GM_ADDR workspace,
+                                                 const GroupNormSiluTilingData* tilingData)
 {
     blockIdx = GetBlockIdx();
     tiling = tilingData;
