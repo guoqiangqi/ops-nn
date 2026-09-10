@@ -12,10 +12,21 @@
  * \file renorm.cpp
  * \brief
  */
-#include "opdev/make_op_executor.h"
-#include "opdev/aicpu/aicpu_task.h"
-#include "opdev/op_dfx.h"
 #include "norm/common/op_api/renorm.h"
+#include "opdev/aicpu/aicpu_task.h"
+#include "opdev/op_def.h"
+#include "opdev/op_dfx.h"
+#include "opdev/op_log.h"
+#include "opdev/shape_utils.h"
+#include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
+#include "aclnn_kernels/common/op_error_check.h"
+#include "opdev/common_types.h"
+#include "opdev/data_type_utils.h"
+#include "opdev/make_op_executor.h"
+#include "opdev/format_utils.h"
+#include "opdev/op_executor.h"
+#include "op_api/op_api_def_nn.h"
 
 using namespace op;
 namespace l0op {
@@ -33,12 +44,18 @@ static bool RenormInferShape(const op::Shape& selfShape, op::Shape& outShape, co
     if (dim < 0 || static_cast<size_t>(dim) >= real_dim_num) {
         return false;
     }
-    outShape.SetDimNum(real_dim_num);
-    for (size_t i = 0; i < real_dim_num; ++i) {
-        outShape.SetDim(i, 1);
+    const bool isRegbase = Ops::NN::AclnnUtil::IsRegbase();
+    if (!isRegbase) {
+        outShape.SetDimNum(real_dim_num);
+        for (size_t i = 0; i < real_dim_num; ++i) {
+            outShape.SetDim(i, 1);
+        }
+        // 仅dim指定的维度大小与self的保持一致，其余维度的大小为1。
+        outShape.SetDim(dim, selfShape.GetDim(dim));
+
+    } else {
+        outShape = selfShape;
     }
-    // 仅dim指定的维度大小与self的保持一致，其余维度的大小为1。
-    outShape.SetDim(dim, selfShape.GetDim(dim));
     return true;
 }
 
