@@ -19,14 +19,6 @@ class GemmaRmsNorm : public OpDef {
 public:
     explicit GemmaRmsNorm(const char* name) : OpDef(name)
     {
-        AddInputsAndOutputs();
-        AddCommonConfigs();
-        AddRegbaseConfig();
-    }
-
-private:
-    void AddInputsAndOutputs()
-    {
         this->Input("x")
             .ParamType(REQUIRED)
             .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
@@ -49,10 +41,7 @@ private:
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-    }
 
-    void AddCommonConfigs()
-    {
         this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-6);
 
         this->AICore().AddConfig("ascend910b");
@@ -61,8 +50,11 @@ private:
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
         this->AICore().AddConfig("kirinx90", config_kirin);
         this->AICore().AddConfig("kirin9030", config_kirin);
+
+        AddRegbaseConfig();
     }
 
+private:
     void AddRegbaseConfig()
     {
         OpAICoreConfig config_regbase;

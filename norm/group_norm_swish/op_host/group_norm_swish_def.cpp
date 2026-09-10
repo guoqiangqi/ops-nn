@@ -19,17 +19,6 @@ class GroupNormSwish : public OpDef {
 public:
     explicit GroupNormSwish(const char* name) : OpDef(name)
     {
-        AddInputsOutputs();
-        AddOutputs();
-        AddAttrs();
-        AddKirinConfigs();
-        Add910bConfigs();
-        Add950Config();
-    }
-
-private:
-    void AddInputsOutputs()
-    {
         this->Input("x")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16})
@@ -48,10 +37,7 @@ private:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-    }
 
-    void AddOutputs()
-    {
         this->Output("y")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16})
@@ -67,23 +53,21 @@ private:
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-    }
 
-    void AddAttrs()
-    {
         this->Attr("num_groups").AttrType(REQUIRED).Int();
         this->Attr("data_format").AttrType(OPTIONAL).String("NCHW");
         this->Attr("eps").AttrType(OPTIONAL).Float(1e-5);
         this->Attr("activate_swish").AttrType(OPTIONAL).Bool(true);
         this->Attr("swish_scale").AttrType(OPTIONAL).Float(1.0);
-    }
 
-    void AddKirinConfigs()
-    {
         this->AICore().AddConfig("kirinx90");
         this->AICore().AddConfig("kirin9030");
+
+        Add910bConfigs();
+        Add950Config();
     }
 
+private:
     void Add910bConfigs()
     {
         OpAICoreConfig aicore_config;

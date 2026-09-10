@@ -20,16 +20,6 @@ class LayerNormQuant : public OpDef {
 public:
     explicit LayerNormQuant(const char* name) : OpDef(name)
     {
-        AddInputsOutputs();
-        AddOutputs();
-        AddAttrsAndCommonConfigs();
-        Add310PConfig();
-        Add950Config();
-    }
-
-private:
-    void AddInputsOutputs()
-    {
         this->Input("x")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_BF16})
@@ -55,10 +45,7 @@ private:
             .DataType({ge::DT_INT8, ge::DT_INT8})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-    }
 
-    void AddOutputs()
-    {
         this->Output("result")
             .ParamType(REQUIRED)
             .DataType({ge::DT_INT8, ge::DT_INT8})
@@ -69,16 +56,17 @@ private:
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-    }
 
-    void AddAttrsAndCommonConfigs()
-    {
         this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-5);
         this->Attr("quant_mode").AttrType(OPTIONAL).Int(0);
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
+
+        Add310PConfig();
+        Add950Config();
     }
 
+private:
     void Add310PConfig()
     {
         OpAICoreConfig config310P;
