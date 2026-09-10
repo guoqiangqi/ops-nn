@@ -181,7 +181,7 @@ struct MatMulV3RunInfo {
     uint64_t mergeBatchBL1 = 1UL;
     uint64_t mergeBatchL0 = 1UL;
     bool needNdDma = false;
-    bool splitM = false; // fixpipe场景fp32输出m轴切分拷出标记
+    bool splitM = false;
     double cubeBoundParam = 0.0;
     double cubeBoundEdge = 0.0;
     MatMulV3TailInfo tailInfo;
