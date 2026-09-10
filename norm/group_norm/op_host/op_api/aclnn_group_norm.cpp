@@ -303,22 +303,6 @@ static aclnnStatus FillScalar(aclTensor* out, float val, aclOpExecutor* executor
     return ACLNN_SUCCESS;
 }
 
-static bool HandleGroupNormEmptyTensor(const aclTensor* self, aclTensor* meanOut, aclTensor* rstdOut,
-                                       aclOpExecutor* executor, uint64_t* workspaceSize)
-{
-    if (!self->IsEmpty()) {
-        return false;
-    }
-    aclnnStatus ret = ACLNN_SUCCESS;
-    // 空Tensor情况下，meanOut输出0, rstdOut输出NAN
-    ret = FillScalar(meanOut, 0, executor);
-    CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    ret = FillScalar(rstdOut, std::numeric_limits<float>::quiet_NaN(), executor);
-    CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    *workspaceSize = 0;
-    return true;
-}
-
 static aclnnStatus ComputeGroupNormResult(const aclTensor* self, const aclTensor* gamma, const aclTensor* beta,
                                           int64_t N, int64_t C, int64_t group, double eps, bool isNormSocLists,
                                           aclOpExecutor* executor, const aclTensor*& y, const aclTensor*& mean,
@@ -389,7 +373,16 @@ aclnnStatus aclnnGroupNormGetWorkspaceSize(const aclTensor* self, const aclTenso
     auto ret = CheckParams(self, gamma, beta, N, C, HxW, group, eps, out, meanOut, rstdOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     // 空tensor支持
-    if (HandleGroupNormEmptyTensor(self, meanOut, rstdOut, uniqueExecutor.get(), workspaceSize)) {
+    if (self->IsEmpty()) {
+        if (!self->IsEmpty()) {
+            return false;
+        }
+        // 空Tensor情况下，meanOut输出0, rstdOut输出NAN
+        ret = FillScalar(meanOut, 0, uniqueExecutor.get());
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        ret = FillScalar(rstdOut, std::numeric_limits<float>::quiet_NaN(), uniqueExecutor.get());
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }

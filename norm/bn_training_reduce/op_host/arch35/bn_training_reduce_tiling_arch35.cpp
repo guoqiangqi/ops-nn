@@ -57,43 +57,6 @@ bool IsFirstRoundSmallR(int64_t reduceLen)
            kFirstRoundSmallRLens.cend();
 }
 
-static bool CheckSmallRPreconditions(const BNTrainingReducePublicInputs& inputs, int64_t& reduceLen,
-                                     int64_t& inputBytes, int64_t& outputBytes, int64_t& tileCount, int32_t& usedCores,
-                                     int64_t& smallLoops, int32_t& bigCores)
-{
-    const int64_t n = inputs.shape[0];
-    const int64_t channels = inputs.shape[1];
-    const int64_t h = inputs.shape[2];
-    const int64_t w = inputs.shape[3];
-    const int64_t dtypeBytes = DTypeBytes(inputs.inputDtype);
-    if (!inputs.inputPresent || inputs.rank != kNchwRank || inputs.format != BNTrainingReducePublicFormat::NCHW ||
-        n != 1 || channels <= 0 || h <= 0 || w <= 0 || dtypeBytes == 0 || inputs.coreNum <= 0 || inputs.ubSize <= 0 ||
-        h > std::numeric_limits<int64_t>::max() / w) {
-        return false;
-    }
-    reduceLen = h * w;
-    if (!IsFirstRoundSmallR(reduceLen)) {
-        return false;
-    }
-
-    inputBytes = AlignBytes(kSmallRTileChannels * reduceLen * dtypeBytes);
-    outputBytes = AlignBytes(kSmallRTileChannels * static_cast<int64_t>(sizeof(float)));
-    if (inputBytes > inputs.ubSize || outputBytes > inputs.ubSize - inputBytes ||
-        outputBytes > inputs.ubSize - inputBytes - outputBytes) {
-        return false;
-    }
-
-    tileCount = (channels + kSmallRTileChannels - 1) / kSmallRTileChannels;
-    usedCores = static_cast<int32_t>(std::min<int64_t>(tileCount, inputs.coreNum));
-    if (usedCores <= 0) {
-        return false;
-    }
-    smallLoops = tileCount / usedCores;
-    bigCores = static_cast<int32_t>(tileCount % usedCores);
-
-    return true;
-}
-
 static void FillSmallRTilingData(const BNTrainingReducePublicInputs& inputs, BNTrainingReducePublicResult& result,
                                  int64_t channels, int64_t reduceLen, int64_t tileCount, int32_t usedCores,
                                  int64_t smallLoops, int32_t bigCores, int64_t inputBytes, int64_t outputBytes)
@@ -146,10 +109,37 @@ bool TryBuildSmallRConfig(const BNTrainingReducePublicInputs& inputs, BNTraining
     int32_t usedCores = 0;
     int64_t smallLoops = 0;
     int32_t bigCores = 0;
-    if (!CheckSmallRPreconditions(inputs, reduceLen, inputBytes, outputBytes, tileCount, usedCores, smallLoops,
-                                  bigCores)) {
+
+    const int64_t n = inputs.shape[0];
+    const int64_t channels = inputs.shape[1];
+    const int64_t h = inputs.shape[2];
+    const int64_t w = inputs.shape[3];
+    const int64_t dtypeBytes = DTypeBytes(inputs.inputDtype);
+    if (!inputs.inputPresent || inputs.rank != kNchwRank || inputs.format != BNTrainingReducePublicFormat::NCHW ||
+        n != 1 || channels <= 0 || h <= 0 || w <= 0 || dtypeBytes == 0 || inputs.coreNum <= 0 || inputs.ubSize <= 0 ||
+        h > std::numeric_limits<int64_t>::max() / w) {
         return false;
     }
+    reduceLen = h * w;
+    if (!IsFirstRoundSmallR(reduceLen)) {
+        return false;
+    }
+
+    inputBytes = AlignBytes(kSmallRTileChannels * reduceLen * dtypeBytes);
+    outputBytes = AlignBytes(kSmallRTileChannels * static_cast<int64_t>(sizeof(float)));
+    if (inputBytes > inputs.ubSize || outputBytes > inputs.ubSize - inputBytes ||
+        outputBytes > inputs.ubSize - inputBytes - outputBytes) {
+        return false;
+    }
+
+    tileCount = (channels + kSmallRTileChannels - 1) / kSmallRTileChannels;
+    usedCores = static_cast<int32_t>(std::min<int64_t>(tileCount, inputs.coreNum));
+    if (usedCores <= 0) {
+        return false;
+    }
+    smallLoops = tileCount / usedCores;
+    bigCores = static_cast<int32_t>(tileCount % usedCores);
+
     FillSmallRTilingData(inputs, result, inputs.shape[1], reduceLen, tileCount, usedCores, smallLoops, bigCores,
                          inputBytes, outputBytes);
     return true;
@@ -231,9 +221,20 @@ static bool PopulateInputTensorInfo(gert::TilingContext* context, BNTrainingRedu
     return true;
 }
 
-static bool PopulateOutputTensorInfo(gert::TilingContext* context, BNTrainingReducePublicInputs& inputs,
-                                     const ge::Format storageFormat)
+bool PopulateInterfaceInputs(gert::TilingContext* context, BNTrainingReducePublicInputs& inputs)
 {
+    const auto* inputShape = context->GetInputShape(0);
+    const auto* inputDesc = context->GetInputDesc(0);
+    inputs.inputPresent = inputShape != nullptr && inputDesc != nullptr;
+    if (!inputs.inputPresent) {
+        return true;
+    }
+
+    ge::Format storageFormat = ge::FORMAT_ND;
+    if (!PopulateInputTensorInfo(context, inputs, storageFormat)) {
+        return false;
+    }
+
     const auto* sumShape = context->GetOutputShape(0);
     const auto* squareSumShape = context->GetOutputShape(1);
     const auto* sumDesc = context->GetOutputDesc(0);
@@ -257,25 +258,6 @@ static bool PopulateOutputTensorInfo(gert::TilingContext* context, BNTrainingRed
     }
     inputs.squareSumDtype = ConvertDType(squareSumDesc->GetDataType());
     inputs.deterministic = context->GetDeterministic() == 1;
-    return true;
-}
-
-bool PopulateInterfaceInputs(gert::TilingContext* context, BNTrainingReducePublicInputs& inputs)
-{
-    const auto* inputShape = context->GetInputShape(0);
-    const auto* inputDesc = context->GetInputDesc(0);
-    inputs.inputPresent = inputShape != nullptr && inputDesc != nullptr;
-    if (!inputs.inputPresent) {
-        return true;
-    }
-
-    ge::Format storageFormat = ge::FORMAT_ND;
-    if (!PopulateInputTensorInfo(context, inputs, storageFormat)) {
-        return false;
-    }
-    if (!PopulateOutputTensorInfo(context, inputs, storageFormat)) {
-        return false;
-    }
     return true;
 }
 bool PopulatePlatformInputs(gert::TilingContext* context, BNTrainingReducePublicInputs& inputs)
