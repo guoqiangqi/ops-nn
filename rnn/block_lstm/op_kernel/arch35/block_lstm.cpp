@@ -660,6 +660,11 @@ __aicore__ inline void block_lstm_impl(
         AscendC::GlobalTensor<T>& xSrc = tdp.xDirect ? xGM : padXGM;
         AscendC::GlobalTensor<T>& wSrc = tdp.wDirect ? wGM : padWGM;
         AscendC::GlobalTensor<T>& bSrc = tdp.bDirect ? bGM : padBGM;
+        if (tdp.concatAB) {
+            /* EXPERIMENT (temporary): TF structure -- ONE per-step [x_t|h_{t-1}]@W
+             * GEMM replaces Phase A + Phase B + the vector Add merge. */
+            fwd::CubeLoopConcat<T>(xSrc, wSrc, bSrc, L, padI, tdp.kChunk, blockBase);
+        } else {
         if (!tdp.tiledA) {
             proj::CubeProject(xSrc, wSrc, bSrc, blockBase, PL);
             proj::CubeBoundary();
@@ -686,6 +691,7 @@ __aicore__ inline void block_lstm_impl(
             AscendC::GlobalTensor<T> hAllT;
             hAllT.SetGlobalBuffer((__gm__ T*)(ws + tdp.offHAll));
             fwd::CubeLoopSlab(wHhT, hAllT, SL, Tsteps, mBlk, blockBase);
+        }
         }
         /* ARRIVE at the pre-scatter grid barrier from the cube side too: SyncAll is a
          * WHOLE-GRID fence, and an AIC that has simply exited does not count as
@@ -716,7 +722,9 @@ __aicore__ inline void block_lstm_impl(
                 seqLen = (uint32_t)v;
             }
         }
-        /* Phase A vector half: resident or wave, per tdp.tiledA. */
+        /* Phase A vector half: resident or wave, per tdp.tiledA. Under concatAB there
+         * is no separate Phase A output to scatter -- skip the whole block. */
+        if (!tdp.concatAB) {
         if (!tdp.tiledA) {
             proj::VectorProject(igGM, blockBase, PL);
             proj::VectorBoundary();
@@ -724,6 +732,7 @@ __aicore__ inline void block_lstm_impl(
             proj::WaveLayout WL(tdp.mWaveA, tdp.kTileA, tdp.nTileA, padI, padH, sizeof(T));
             proj::VectorProjectWaves(igGM, blockBase, B, Tsteps, mBlk, WL);
             proj::VectorBoundary();
+        }
         }
         AscendC::GlobalTensor<T> coAllGM;
         coAllGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offCo));
@@ -736,7 +745,8 @@ __aicore__ inline void block_lstm_impl(
         if (!tdp.tiledB) {
             fwd::VectorLoop(stripe, blockBase, igGM, coAllGM, h0GM, c0GM, hAllGM, cAllGM, storeGM,
                             oCo, 1, L, wciGM, wcfGM, wcoGM,
-                            tdp.forgetBias, tdp.cellClip, tdp.usePeephole, tdp.gateOrder, H);
+                            tdp.forgetBias, tdp.cellClip, tdp.usePeephole, tdp.gateOrder, H,
+                            tdp.concatAB);
         } else {
             fwd::VectorLoopSlab(stripe, blockBase, igGM, coAllGM, h0GM, c0GM, hAllGM, cAllGM,
                                 storeGM, oCo, 1, SL, mBlk, wciGM, wcfGM, wcoGM,

@@ -322,6 +322,20 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     td->blockDim = B / mBlk;
     td->tChunk = tChunk;
     td->kChunk = kChunk;
+    /* EXPERIMENT (temporary): TF-structure alignment -- merge Phase A/B into ONE
+     * per-step [x_t | h_{t-1}] @ W GEMM (K = padI + padH) on the fp32 RESIDENT path
+     * only. Gate: the h-segment B-tile [padH, padH] must fit L0B (the same budget
+     * PickProjTiling applies to kChunk) and kChunk must divide padI (guaranteed by
+     * the resident picker). Revert this block with the kernel-side dispatch. */
+    td->concatAB = 0;
+    if (!td->tiledA && !td->tiledB && dtypeSize == 4 && kChunk > 0) {
+        const uint32_t c0f = 8; /* C0_BYTES / fp32 */
+        const uint32_t hB1Elems =
+            ((padH + c0f - 1) / c0f) * ((padH + 15) / 16 * 16) * c0f;
+        if ((uint64_t)hB1Elems * 4 <= 64 * 1024) {
+            td->concatAB = 1;
+        }
+    }
     if (!td->tiledA) {
         /* Wave defaults -- the entry reads them only on the tiled paths. */
         td->mWaveA = 0;
