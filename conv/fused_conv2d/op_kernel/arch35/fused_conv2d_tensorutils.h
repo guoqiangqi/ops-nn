@@ -674,7 +674,7 @@ __aicore__ inline void L1_TO_BT(LocalTensor<TDst> dstC2, LocalTensor<TSrc> srcL1
 // compile on dav-510r2); it is deliberately not implemented here.
 template <typename T, typename T2>
 __aicore__ inline void L0C2L1_VREQ8(LocalTensor<T> dst, LocalTensor<T2> src, LocalTensor<uint64_t> scaleL1,
-                                    int m, int n, int dst_M, int nz_M, bool reluEn = false, uint8_t unitFlag = 0){
+                                    int m, int n, int dst_M, int nz_M, bool reluEn = false, uint8_t unitFlag = 0, int nzStride = 0){
     static_assert(sizeof(T) == 1 && std::is_integral<T>::value,
         "L0C2L1_VREQ8: VREQ8 is the int32 -> 8-bit requant; the L1 destination must be int8_t or uint8_t");
     static_assert(std::is_integral<T2>::value && sizeof(T2) == 4,
@@ -683,7 +683,10 @@ __aicore__ inline void L0C2L1_VREQ8(LocalTensor<T> dst, LocalTensor<T2> src, Loc
     p.nSize = (uint16_t)n;
     p.mSize = (uint16_t)m;
     p.srcStride = (uint16_t)((nz_M + 15) / 16 * 16);
-    p.dstStride = (uint32_t)((dst_M + 15) / 16 * 16 * (32 / (int)sizeof(T)));
+    // nzStride != 0 时用调用方给的 strip 跨距（元素数），否则按 align16(dst_M) 排。
+    // 这个口子是为「dst_M 本身不是 16 的整数倍」开的：那时 conv2 的 img2col 算出来的
+    // C1 跨距是 l1H*l1W = dst_M，和 align16(dst_M) 差几个位置，两边就对不上了。
+    p.dstStride = (uint32_t)((nzStride != 0 ? nzStride : (dst_M + 15) / 16 * 16) * (32 / (int)sizeof(T)));
     p.quantPre = QuantMode_t::VREQ8;
     p.preReluMode = ReluMode::NO_RELU;
     p.preClipReluMode = ClipReluMode::NOCLIP_RELU;
@@ -1079,7 +1082,7 @@ __aicore__ inline uint64_t PackReq8Scalar(uint64_t scaleFloatBits)
 
 template <typename T, typename T2>
 __aicore__ inline void L0C2L1_REQ8(LocalTensor<T> dst, LocalTensor<T2> src, int m, int n, int dst_M, int nz_M,
-                                   uint64_t deqScalar, bool reluEn = false, uint8_t unitFlag = 0)
+                                   uint64_t deqScalar, bool reluEn = false, uint8_t unitFlag = 0, int nzStride = 0)
 {
     static_assert(sizeof(T) == 1 && std::is_integral<T>::value,
         "L0C2L1_REQ8: REQ8 是 int32 -> 8 位的重量化，L1 目的必须是 int8_t/uint8_t");
@@ -1090,7 +1093,10 @@ __aicore__ inline void L0C2L1_REQ8(LocalTensor<T> dst, LocalTensor<T2> src, int 
     p.mSize = (uint16_t)m;
     p.srcStride = (uint16_t)((nz_M + 15) / 16 * 16);
     // NZ 目的的行距以 C0 为单位；int8 的 C0 是 32。
-    p.dstStride = (uint32_t)((dst_M + 15) / 16 * 16 * (32 / (int)sizeof(T)));
+    // nzStride != 0 时用调用方给的 strip 跨距（元素数），否则按 align16(dst_M) 排。
+    // 这个口子是为「dst_M 本身不是 16 的整数倍」开的：那时 conv2 的 img2col 算出来的
+    // C1 跨距是 l1H*l1W = dst_M，和 align16(dst_M) 差几个位置，两边就对不上了。
+    p.dstStride = (uint32_t)((nzStride != 0 ? nzStride : (dst_M + 15) / 16 * 16) * (32 / (int)sizeof(T)));
     p.quantPre = QuantMode_t::REQ8;
     p.deqScalar = PackReq8Scalar<T>(deqScalar);
     p.fixShiftVal = 0;
@@ -1181,7 +1187,7 @@ __aicore__ inline void GM2L1_DN2NZ(LocalTensor<T> dst, GlobalTensor<T> src, int 
 // 直接折进权重，不花额外代价。
 template <typename T, typename T2>
 __aicore__ inline void L0C2L1_DEQF16(LocalTensor<T> dst, LocalTensor<T2> src, int m, int n, int dst_M, int nz_M,
-                                     uint8_t fixShiftVal, bool reluEn = false, uint8_t unitFlag = 0)
+                                     uint8_t fixShiftVal, bool reluEn = false, uint8_t unitFlag = 0, int nzStride = 0)
 {
     static_assert(std::is_same<T, half>::value, "L0C2L1_DEQF16: DEQF16 的目的必须是 half");
     static_assert(std::is_integral<T2>::value && sizeof(T2) == 4,
@@ -1190,7 +1196,10 @@ __aicore__ inline void L0C2L1_DEQF16(LocalTensor<T> dst, LocalTensor<T2> src, in
     p.nSize = (uint16_t)n;
     p.mSize = (uint16_t)m;
     p.srcStride = (uint16_t)((nz_M + 15) / 16 * 16);
-    p.dstStride = (uint32_t)((dst_M + 15) / 16 * 16 * (32 / (int)sizeof(T)));
+    // nzStride != 0 时用调用方给的 strip 跨距（元素数），否则按 align16(dst_M) 排。
+    // 这个口子是为「dst_M 本身不是 16 的整数倍」开的：那时 conv2 的 img2col 算出来的
+    // C1 跨距是 l1H*l1W = dst_M，和 align16(dst_M) 差几个位置，两边就对不上了。
+    p.dstStride = (uint32_t)((nzStride != 0 ? nzStride : (dst_M + 15) / 16 * 16) * (32 / (int)sizeof(T)));
     p.quantPre = QuantMode_t::DEQF16;
     p.deqScalar = FIXED_POINT_ONE;
     p.fixShiftVal = fixShiftVal;
