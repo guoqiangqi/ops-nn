@@ -88,19 +88,10 @@ class AntiMxQuantOpBuilder(OpBuilder):
                 src_type_value in _FLOAT8_SRC_TYPES or src_type_value in _FLOAT4_SRC_TYPES,
                 lambda: f"Unsupported src_type {src_type_value}",
             )
-            torch._check(
-                mxscale.dtype in (torch.uint8, torch.float8_e8m0fnu),
-                lambda: "mxscale dtype must be uint8 or float8_e8m0fnu",
-            )
-
             if src_type_value in _FLOAT4_SRC_TYPES:
                 torch._check(
                     x.dtype == torch.uint8,
                     lambda: "When src_type is float4, x dtype must be uint8",
-                )
-                torch._check(
-                    x.is_contiguous(),
-                    lambda: "When src_type is float4, x must be contiguous",
                 )
                 output_shape = list(x.shape)
                 torch._check(

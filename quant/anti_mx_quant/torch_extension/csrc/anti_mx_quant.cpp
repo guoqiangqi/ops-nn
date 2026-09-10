@@ -8,74 +8,92 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <limits>
 #include <torch/extension.h>
 
-#include "aclnnop/aclnn_anti_mx_quant.h"
-#include "aclnn_common.h"
+#include <limits>
+#include <string>
+#include <unordered_map>
+
+#include "op_plugin/utils/op_api_common.h"
 
 namespace cann_ops_nn {
 namespace quant {
 namespace {
 
-constexpr int64_t kDefaultAxis = -1;
-constexpr int64_t kDefaultDstType = 15; // torch.bfloat16
+constexpr int64_t X_DIM_NUM_MIN = 1;
+constexpr int64_t X_DIM_NUM_MAX = 7;
+constexpr int64_t MXSCALE_DIM_NUM_MIN = 2;
+constexpr int64_t MXSCALE_DIM_NUM_MAX = 8;
+constexpr int64_t DEFAULT_AXIS = -1;
+constexpr int64_t DEFAULT_DST_TYPE = 15;
 // The original C++ API maps explicit None to FLOAT4; its schema default is 292.
-constexpr int64_t kDefaultSrcType = 296;
+constexpr int64_t DEFAULT_SRC_TYPE = 296;
+constexpr int64_t NUM_DIFFER = 268;
+const int g_toAclOffset_ = 256;
+const int SIZE_ = 8;
 
-// Local copies of the supported dtype mappings from torch_npu/csrc/custom_dtype/Init.h
-// and framework/utils/CalcuOpUtil.cpp. OpPreparation's conversion methods and the
-// underlying CalcuOpUtil methods are not exported by libtorch_npu.so.
-aclDataType GetAntiMxQuantSrcType(int64_t src_type)
+// These conversion tables follow mx_to_block_mx_quant's local adapter.
+// torch_npu's OpPreparation/CalcuOpUtil conversion helpers are internal symbols
+// and cannot be referenced by an extension loaded outside torch_npu.so.
+static const std::unordered_map<const aclDataType, const at::ScalarType>
+    ACL_TYPE_TO_SCALAR_TYPE_MAP_ = {
+        {ACL_DT_UNDEFINED, at::ScalarType::Undefined},
+        {ACL_FLOAT, at::ScalarType::Float},
+        {ACL_FLOAT16, at::ScalarType::Half},
+        {ACL_INT8, at::ScalarType::Char},
+        {ACL_INT32, at::ScalarType::Int},
+        {ACL_UINT8, at::ScalarType::Byte},
+        {ACL_INT16, at::ScalarType::Short},
+        {ACL_UINT16, at::ScalarType::UInt16},
+        {ACL_UINT32, at::ScalarType::UInt32},
+        {ACL_INT64, at::ScalarType::Long},
+        {ACL_UINT64, at::ScalarType::UInt64},
+        {ACL_DOUBLE, at::ScalarType::Double},
+        {ACL_BOOL, at::ScalarType::Bool},
+        {ACL_STRING, at::ScalarType::Undefined},
+        {ACL_COMPLEX64, at::ScalarType::ComplexFloat},
+        {ACL_COMPLEX128, at::ScalarType::ComplexDouble},
+        {ACL_BF16, at::ScalarType::BFloat16},
+        {ACL_INT4, at::ScalarType::Undefined},
+        {ACL_UINT1, at::ScalarType::Undefined},
+        {ACL_COMPLEX32, at::ScalarType::ComplexHalf},
+        {ACL_HIFLOAT8, at::ScalarType::Byte},
+        {ACL_FLOAT8_E5M2, at::ScalarType::Float8_e5m2},
+        {ACL_FLOAT8_E4M3FN, at::ScalarType::Float8_e4m3fn},
+        {ACL_FLOAT8_E8M0, at::ScalarType::Float8_e8m0fnu},
+        {ACL_FLOAT6_E3M2, at::ScalarType::Byte},
+        {ACL_FLOAT6_E2M3, at::ScalarType::Byte},
+        {ACL_FLOAT4_E2M1, at::ScalarType::Byte},
+        {ACL_FLOAT4_E1M2, at::ScalarType::Byte}};
+
+at::ScalarType ConvertToScalarType_(const aclDataType data_type)
 {
-    switch (src_type) {
-        case 23: // torch.float8_e5m2
-        case 291: // torch_npu.float8_e5m2
-            return ACL_FLOAT8_E5M2;
-        case 24: // torch.float8_e4m3fn
-        case 292: // torch_npu.float8_e4m3fn
-            return ACL_FLOAT8_E4M3FN;
-        case 296: // torch_npu.float4_e2m1fn_x2
-            return ACL_FLOAT4_E2M1;
-        case 297: // torch_npu.float4_e1m2fn_x2
-            return ACL_FLOAT4_E1M2;
-        default:
-            TORCH_CHECK(false, "Unsupported src_type ", src_type);
-    }
+    auto iter = ACL_TYPE_TO_SCALAR_TYPE_MAP_.find(data_type);
+    TORCH_CHECK(iter != ACL_TYPE_TO_SCALAR_TYPE_MAP_.end(),
+                std::string("aclDataType:") + std::to_string(data_type) + " has not been supported");
+    return iter->second;
 }
 
-aclDataType GetAntiMxQuantDstType(int64_t dst_type)
+at::ScalarType convert_to_scalar_type_(const aclDataType data_type)
 {
-    switch (dst_type) {
-        case 5: // torch.float16
-        case 257: // torch_npu.float16
-            return ACL_FLOAT16;
-        case 6: // torch.float32
-        case 256: // torch_npu.float32
-            return ACL_FLOAT;
-        case 15: // torch.bfloat16
-        case 283: // torch_npu.bfloat16
-            return ACL_BF16;
-        default:
-            TORCH_CHECK(false,
-                        "Parameter dst_type only supports torch.float16 (5), torch.float32 (6), "
-                        "or torch.bfloat16 (15), got ",
-                        dst_type);
-    }
+    return ConvertToScalarType_(data_type);
 }
 
-at::ScalarType GetAntiMxQuantDstScalarType(aclDataType dst_type)
+inline aclDataType GetAclDataType_(const int64_t data_type)
 {
-    switch (dst_type) {
-        case ACL_FLOAT16:
-            return at::ScalarType::Half;
-        case ACL_FLOAT:
-            return at::ScalarType::Float;
-        case ACL_BF16:
-            return at::ScalarType::BFloat16;
-        default:
-            TORCH_CHECK(false, "Unsupported AntiMxQuant output ACL dtype ", static_cast<int>(dst_type));
+    if (data_type >= g_toAclOffset_) {
+        return static_cast<aclDataType>(data_type - g_toAclOffset_);
     }
+    return ::ConvertType(static_cast<at::ScalarType>(data_type));
+}
+
+inline c10::SmallVector<int64_t, SIZE_> array_to_small_vector_(c10::IntArrayRef shape)
+{
+    c10::SmallVector<int64_t, SIZE_> shape_small_vec;
+    for (uint64_t i = 0; i < shape.size(); ++i) {
+        shape_small_vec.emplace_back(shape[i]);
+    }
+    return shape_small_vec;
 }
 
 } // namespace
@@ -87,57 +105,60 @@ at::Tensor anti_mx_quant(
     c10::optional<int64_t> dst_type,
     c10::optional<int64_t> src_type)
 {
-    TORCH_CHECK(x.defined(), "x must be defined");
-    TORCH_CHECK(mxscale.defined(), "mxscale must be defined");
-    TORCH_CHECK(torch_npu::utils::is_npu(x), "x must be on NPU device");
-    TORCH_CHECK(torch_npu::utils::is_npu(mxscale), "mxscale must be on NPU device");
-    TORCH_CHECK(x.device() == mxscale.device(), "x and mxscale must be on the same NPU device");
+    const int64_t axis_value = axis.has_value() ? axis.value() : DEFAULT_AXIS;
+    const int64_t dst_type_value =
+        dst_type.has_value() ? dst_type.value() : DEFAULT_DST_TYPE;
+    const int64_t src_type_value =
+        src_type.has_value() ? src_type.value() : DEFAULT_SRC_TYPE;
 
-    const int64_t axis_value = axis.value_or(kDefaultAxis);
-    const int64_t dst_type_value = dst_type.value_or(kDefaultDstType);
-    const int64_t src_type_value = src_type.value_or(kDefaultSrcType);
-
-    TORCH_CHECK(x.dim() >= 1 && x.dim() <= 7,
+    TORCH_CHECK(x.sizes().size() >= X_DIM_NUM_MIN &&
+                    x.sizes().size() <= X_DIM_NUM_MAX,
                 "X dimNum should be between 1 and 7, got ",
-                x.dim());
-    TORCH_CHECK(mxscale.dim() >= 2 && mxscale.dim() <= 8,
+                x.sizes().size());
+    TORCH_CHECK(mxscale.sizes().size() >= MXSCALE_DIM_NUM_MIN &&
+                    mxscale.sizes().size() <= MXSCALE_DIM_NUM_MAX,
                 "Mxscale dimNum should be between 2 and 8, got ",
-                mxscale.dim());
-    TORCH_CHECK(axis_value >= -x.dim() && axis_value < x.dim(),
+                mxscale.sizes().size());
+    TORCH_CHECK(axis_value >= -1 * x.dim() && axis_value < x.dim(),
                 "Param (axis) is out of x dimension range");
-    TORCH_CHECK(mxscale.scalar_type() == at::ScalarType::Byte ||
-                    mxscale.scalar_type() == at::ScalarType::Float8_e8m0fnu,
-                "mxscale dtype must be uint8 or float8_e8m0fnu");
 
-    const aclDataType x_acl_type = GetAntiMxQuantSrcType(src_type_value);
-    const aclDataType y_acl_type = GetAntiMxQuantDstType(dst_type_value);
-    const bool is_float4 = x_acl_type == ACL_FLOAT4_E2M1 || x_acl_type == ACL_FLOAT4_E1M2;
-    if (is_float4) {
+    auto y_shape = array_to_small_vector_(x.sizes());
+    const aclDataType src_acltype = GetAclDataType_(src_type_value);
+    const bool special_input_type =
+        src_acltype == ACL_FLOAT4_E2M1 || src_acltype == ACL_FLOAT4_E1M2;
+    if (special_input_type) {
         TORCH_CHECK(x.scalar_type() == at::ScalarType::Byte,
                     "When src_type is float4, x dtype must be uint8");
-        TORCH_CHECK(x.is_contiguous(), "When src_type is float4, x must be contiguous");
-    } else {
-        const at::ScalarType expected =
-            x_acl_type == ACL_FLOAT8_E5M2 ? at::ScalarType::Float8_e5m2 : at::ScalarType::Float8_e4m3fn;
-        TORCH_CHECK(x.scalar_type() == expected,
-                    "For float8, x dtype must be same as src_type, please check");
-    }
-
-    auto y_shape = op_infer::array_to_small_vector(x.sizes());
-    if (is_float4) {
-        TORCH_CHECK(y_shape[x.dim() - 1] <= std::numeric_limits<int64_t>::max() / 2,
-                    "When src_type is float4, unpacked last dimension exceeds int64 range");
+        TORCH_CHECK(
+            y_shape[x.dim() - 1] <= std::numeric_limits<int64_t>::max() / 2,
+            "When src_type is float4, unpacked last dimension exceeds int64 range");
         y_shape[x.dim() - 1] *= 2;
+    } else {
+        TORCH_CHECK(
+            ((static_cast<int64_t>(x.scalar_type()) ==
+              static_cast<int64_t>(static_cast<at::ScalarType>(src_type_value))) ||
+             (static_cast<int64_t>(x.scalar_type()) + NUM_DIFFER == src_type_value)),
+            "For float8, x dtype must be same as src_type, please check");
     }
-    at::Tensor y = at::empty(y_shape, x.options().dtype(GetAntiMxQuantDstScalarType(y_acl_type)));
 
-    // ACLNN_CMD resolves aclnnAntiMxQuant from the public libopapi_nn/libcust_opapi
-    // symbol and uses TensorWrapper to preserve FLOAT4/E8M0 logical dtypes.
-    TensorWrapper x_wrapper = {x, x_acl_type, is_float4 ? x.dim() - 1 : -1};
+    const aclDataType y_acltype = GetAclDataType_(dst_type_value);
+    const at::ScalarType dtype = convert_to_scalar_type_(y_acltype);
+    at::Tensor y = at::empty(y_shape, x.options().dtype(dtype));
+
+    aclDataType x_acltype = ACL_FLOAT8_E4M3FN;
+    if (src_acltype == ACL_FLOAT4_E2M1) {
+        x_acltype = ACL_FLOAT4_E2M1;
+    } else if (src_acltype == ACL_FLOAT4_E1M2) {
+        x_acltype = ACL_FLOAT4_E1M2;
+    } else if (src_acltype == ACL_FLOAT8_E5M2) {
+        x_acltype = ACL_FLOAT8_E5M2;
+    }
+
+    TensorWrapper x_wrapper = {x, x_acltype};
     TensorWrapper mxscale_wrapper = {mxscale, ACL_FLOAT8_E8M0};
-    TensorWrapper y_wrapper = {y, y_acl_type};
-    const int64_t dst_acl_type = static_cast<int64_t>(y_acl_type);
-    ACLNN_CMD(aclnnAntiMxQuant, x_wrapper, mxscale_wrapper, axis_value, dst_acl_type, y_wrapper);
+    const int64_t dst_acltype = static_cast<int64_t>(y_acltype);
+    EXEC_NPU_CMD_EXT(aclnnAntiMxQuant, x_wrapper, mxscale_wrapper, axis_value,
+                     dst_acltype, y);
     return y;
 }
 

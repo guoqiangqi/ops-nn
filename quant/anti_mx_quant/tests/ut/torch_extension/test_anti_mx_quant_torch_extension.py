@@ -93,6 +93,7 @@ CASES = [
     Case("fp4_explicit_none_tiny", (1, 1), None, None, axis=None),
     Case("fp4_e1_custom_bf16", (1, 17), 297, 283),
     Case("fp8_empty", (0, 16), 292, 15),
+    Case("fp4_e2_singleton_axes", (2, 1, 1), 296, 6),
 ]
 CASE_IDS = [case.name for case in CASES]
 
@@ -208,7 +209,7 @@ def _dependency_error(exc):
 
 
 @pytest.fixture(scope="module")
-def graph_environment(local_module):
+def graph_environment(local_module, npu_device):
     # torch_npu registers its bundled torchair lazily; a bare find_spec can lie.
     importlib.import_module("torch_npu")
     # Some releases wrap dependency import failures in a direct Exception subclass.
@@ -218,6 +219,8 @@ def graph_environment(local_module):
         converters = importlib.import_module("torchair._ge_concrete_graph.fx2ge_converter")
         torchair = importlib.import_module("torchair")
     except (ImportError, OSError, lazy_import_error) as exc:
+        if os.environ.get("ANTI_MX_QUANT_REQUIRE_GRAPH") == "1":
+            pytest.fail(f"required torchair runtime cannot be imported: {_dependency_error(exc)}")
         pytest.skip(f"torchair runtime cannot be imported: {_dependency_error(exc)}")
     converter_module = importlib.import_module(
         f"{PACKAGE}.ops.quant.anti_mx_quant.graph_convert_anti_mx_quant"
@@ -227,6 +230,12 @@ def graph_environment(local_module):
     converter = converters._get_converter(torch.ops.cann_ops_nn.anti_mx_quant.default)
     assert converter is not None, "the operator-local graph converter was not registered"
     assert converter.__module__.startswith(f"{PACKAGE}.ops.quant.anti_mx_quant.")
+    # Direct converter calls bypass the normal compiler's GE initialization.
+    # Initialize through the same compiler class and default options before any
+    # ge_op compatibility query; otherwise is_cann_compat caches missing factory
+    # registrations and poisons later torch.compile calls in this process.
+    with torch.npu.device(npu_device):
+        converters.GeConcreteGraph(torchair.CompilerConfig(), name="anti_mx_quant_test_init")
     return torchair, graph_module, converter
 
 
@@ -276,8 +285,6 @@ def test_meta_contract_including_defaults_none_aliases_and_views(local_op, case)
         ("src_mismatch", "same as src_type"),
         ("explicit_none_fp8", "float4.*uint8"),
         ("fp4_unpacked", "float4.*uint8"),
-        ("fp4_noncontiguous", "contiguous"),
-        ("scale_dtype", "mxscale dtype"),
         ("rank_zero", "between 1 and 7"),
     ],
 )
@@ -295,11 +302,6 @@ def test_meta_rejects_migration_contract_errors(local_op, invalid, match):
         kwargs["src_type"] = None
     elif invalid == "fp4_unpacked":
         kwargs["src_type"] = 296
-    elif invalid == "fp4_noncontiguous":
-        x = torch.empty((20, 2), dtype=torch.uint8, device="meta").transpose(0, 1)
-        kwargs["src_type"] = 296
-    elif invalid == "scale_dtype":
-        scale = torch.empty((2, 1, 2), dtype=torch.float32, device="meta")
     elif invalid == "rank_zero":
         x = torch.empty((), dtype=torch.float8_e4m3fn, device="meta")
     with pytest.raises(RuntimeError, match=match):
@@ -369,7 +371,11 @@ def _producer(graph, tensor_name):
     return next(node for node in graph.op if node.name == name)
 
 
-@pytest.mark.parametrize("case", [CASES[0], CASES[4], CASES[6], CASES[7], CASES[8], CASES[9]], ids=lambda case: case.name)
+@pytest.mark.parametrize(
+    "case",
+    [CASES[0], CASES[3], CASES[4], CASES[5], CASES[6], CASES[7], CASES[8], CASES[9], CASES[11]],
+    ids=lambda case: case.name,
+)
 def test_graph_converter_builds_logical_dtype_shape_and_attributes(graph_environment, case):
     _, graph_module, converter = graph_environment
     from torchair._ge_concrete_graph import ge_apis as ge
@@ -423,7 +429,9 @@ def test_graph_converter_builds_logical_dtype_shape_and_attributes(graph_environ
         assert scale_input.name == scale.node.name
 
 
-@pytest.mark.parametrize("case", [CASES[0], CASES[6], CASES[8]], ids=lambda case: case.name)
+@pytest.mark.parametrize(
+    "case", [CASES[0], CASES[3], CASES[5], CASES[6], CASES[8], CASES[11]], ids=lambda case: case.name
+)
 def test_npu_graph_matches_eager_and_independent_golden(local_op, graph_environment, npu_device, case):
     torchair, _, _ = graph_environment
     torch._dynamo.reset()

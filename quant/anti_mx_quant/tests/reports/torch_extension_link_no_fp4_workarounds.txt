@@ -1,0 +1,146 @@
+AntiMxQuant Torch extension link audit without FP4 metadata workarounds
+Captured: 2026-09-10, after zero-offset smoke validation
+Environment: conda yanzhi; source /home/yanzhi/Ascend/cann/set_env.sh
+TASK_QUEUE_ENABLE=2
+TORCH_EXTENSIONS_DIR=/tmp/anti_mx_quant_ext_exec_release
+ANTI_MX_QUANT_TEST_PACKAGE=cann_ops_nn_anti
+PYTHONDONTWRITEBYTECODE=1
+
+Source:
+  /home/yanzhi/mycode/stcommit/ops-nn/quant/anti_mx_quant/torch_extension/csrc/anti_mx_quant.cpp
+Source SHA256:
+  5373d5ac85b962b5fed178b7762a4414adbeedb420f8870f70458f69cde23e57
+cmp confirmed byte-for-byte equality with the already executed offset probe:
+  /tmp/anti_mx_quant_offset_probe.fjFxQl/anti_mx_quant_no_offset_clone.cpp
+The source tree, probe, wheel member and installed C++ source had identical SHA256.
+Installed source:
+  /root/miniconda3/envs/yanzhi/lib/python3.12/site-packages/cann_ops_nn_anti/csrc/anti_mx_quant.cpp
+
+Wheel:
+  /home/yanzhi/mycode/stcommit/ops-nn/build_out/cann_ops_nn_anti-1.0.1-py3-none-any.whl
+Wheel SHA256:
+  670e4e81eb433aa1f2819ee47282e807607b1d7841f41b11459ec3a225a7770e
+Build and forced reinstall completed successfully.
+
+Binary:
+  /tmp/anti_mx_quant_ext_exec_release/anti_mx_quant/anti_mx_quant.so
+Binary SHA256:
+  261a7186ebc14760f739c45a0b468ef2aeade7bb30c10b4a5608a6cfdb9ec197
+Binary size: 244016 bytes
+Binary mtime: 2026-09-10 17:28:43.219859538 +0800
+
+Validation scope:
+  4 zero-offset NPU smoke tests, all passed; 54 tests deselected.
+  No full suite or known nonzero-offset failures were rerun.
+  The result does not claim full-suite success on the currently installed old library.
+  JUnit: torch_extension_results_no_fp4_workarounds_smoke.xml
+  JUnit SHA256: 0c0e80b01d9f3732f56afbf0a263bf236de9c132a247bd8ab0f1beb59a05ba0f
+
+Actual smoke summary:
+....                                                                     [100%]
+=============================== warnings summary ===============================
+test_anti_mx_quant_torch_extension.py::test_npu_graph_matches_eager_and_independent_golden[fp8_schema_defaults]
+  /root/miniconda3/envs/yanzhi/lib/python3.12/multiprocessing/popen_fork.py:66: DeprecationWarning: This process (pid=1457681) is multi-threaded, use of fork() may lead to deadlocks in the child.
+    self.pid = os.fork()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+4 passed, 54 deselected, 1 warning in 59.63s
+
+Link-audit summary:
+  ldd -r exit status: 0
+  Missing dependencies ("not found"): 0
+  Unresolved symbols reported by ldd -r: 0
+  ldd -r was run once against the new binary with torch/torch_npu library paths and Python preloaded.
+  Previous XML and link-audit archives were retained unchanged.
+
+ldd command:
+  source /root/miniconda3/etc/profile.d/conda.sh && conda activate yanzhi && source /home/yanzhi/Ascend/cann/set_env.sh && LD_LIBRARY_PATH=/root/miniconda3/envs/yanzhi/lib/python3.12/site-packages/torch/lib:/root/miniconda3/envs/yanzhi/lib/python3.12/site-packages/torch_npu/lib:$LD_LIBRARY_PATH LD_PRELOAD="$CONDA_PREFIX/lib/libpython3.12.so.1.0" ldd -r /tmp/anti_mx_quant_ext_exec_release/anti_mx_quant/anti_mx_quant.so
+
+Actual ldd -r output:
+	linux-vdso.so.1 (0x00007ffda49fd000)
+	/root/miniconda3/envs/yanzhi/lib/libpython3.12.so.1.0 (0x0000714143c00000)
+	libtorch_npu.so => /root/miniconda3/envs/yanzhi/lib/python3.12/site-packages/torch_npu/lib/libtorch_npu.so (0x000071413e400000)
+	libc10.so => /root/miniconda3/envs/yanzhi/lib/python3.12/site-packages/torch/lib/libc10.so (0x000071413e2d9000)
+	libtorch_cpu.so => /root/miniconda3/envs/yanzhi/lib/python3.12/site-packages/torch/lib/libtorch_cpu.so (0x0000714129200000)
+	libtorch_python.so => /root/miniconda3/envs/yanzhi/lib/python3.12/site-packages/torch/lib/libtorch_python.so (0x0000714127c00000)
+	libstdc++.so.6 => /lib/x86_64-linux-gnu/libstdc++.so.6 (0x0000714127800000)
+	libgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1 (0x0000714144330000)
+	libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x0000714127400000)
+	/lib64/ld-linux-x86-64.so.2 (0x00007141443a0000)
+	libpthread.so.0 => /lib/x86_64-linux-gnu/libpthread.so.0 (0x000071414432b000)
+	libdl.so.2 => /lib/x86_64-linux-gnu/libdl.so.2 (0x0000714144324000)
+	libutil.so.1 => /lib/x86_64-linux-gnu/libutil.so.1 (0x000071414431f000)
+	libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x000071413e1f0000)
+	libhccl.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libhccl.so (0x0000714126800000)
+	libascendcl.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libascendcl.so (0x00007141442dc000)
+	libacl_op_compiler.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libacl_op_compiler.so (0x0000714143ba1000)
+	libge_runner.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libge_runner.so (0x0000714127ab6000)
+	libgraph.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libgraph.so (0x0000714126400000)
+	libtensorpipe.so => /root/miniconda3/envs/yanzhi/lib/python3.12/site-packages/torch_npu/lib/libtensorpipe.so (0x0000714126000000)
+	libtorch.so => /root/miniconda3/envs/yanzhi/lib/python3.12/site-packages/torch/lib/libtorch.so (0x00007141442d7000)
+	libnpu_profiler.so => /root/miniconda3/envs/yanzhi/lib/python3.12/site-packages/torch_npu/lib/libnpu_profiler.so (0x00007141442b6000)
+	librt.so.1 => /lib/x86_64-linux-gnu/librt.so.1 (0x00007141442b1000)
+	libgomp.so.1 => /root/miniconda3/envs/yanzhi/lib/python3.12/site-packages/torch/lib/libgomp.so.1 (0x0000714125c00000)
+	libshm.so => /root/miniconda3/envs/yanzhi/lib/python3.12/site-packages/torch/lib/libshm.so (0x00007141442a8000)
+	libhcomm.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libhcomm.so (0x0000714124c00000)
+	libhccl_compat.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libhccl_compat.so (0x0000714143b89000)
+	libacl_rt.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libacl_rt.so (0x0000714143b69000)
+	libc_sec.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libc_sec.so (0x0000714143b55000)
+	libunified_dlog.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libunified_dlog.so (0x0000714143b3c000)
+	libmsprofiler.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libmsprofiler.so (0x0000714143b1e000)
+	libascend_dump.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libascend_dump.so (0x000071412765e000)
+	libacl_op_executor.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libacl_op_executor.so (0x000071413e1e2000)
+	libacl_op_executor_impl.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libacl_op_executor_impl.so (0x0000714129118000)
+	libge_compiler.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libge_compiler.so (0x0000714123400000)
+	libge_common.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libge_common.so (0x0000714122e00000)
+	libge_common_base.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libge_common_base.so (0x0000714122800000)
+	libgraph_base.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libgraph_base.so (0x0000714122000000)
+	libruntime.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libruntime.so (0x0000714126631000)
+	libprofapi.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libprofapi.so (0x000071413e1b2000)
+	liberror_manager.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/liberror_manager.so (0x00007141273ad000)
+	libmmpa.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libmmpa.so (0x000071413e1a2000)
+	libdflow_runner.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libdflow_runner.so (0x0000714121a00000)
+	libge_runner_v2.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libge_runner_v2.so (0x0000714125ebc000)
+	libgert.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libgert.so (0x0000714121000000)
+	libge_executor.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libge_executor.so (0x00007141262e0000)
+	libhybrid_executor.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libhybrid_executor.so (0x0000714120a00000)
+	libdavinci_executor.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libdavinci_executor.so (0x0000714120400000)
+	libregister.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libregister.so (0x000071411fe00000)
+	libopp_registry.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libopp_registry.so (0x0000714123325000)
+	libplatform.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libplatform.so (0x000071412734c000)
+	libascendalog.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libascendalog.so (0x000071413e184000)
+	libmetadef.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libmetadef.so (0x0000714123221000)
+	libascend_protobuf.so.3.13.0.0 => /home/yanzhi/Ascend/cann-9.1.0/lib64/libascend_protobuf.so.3.13.0.0 (0x000071411f800000)
+	libhccl_alg.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libhccl_alg.so (0x000071411ea00000)
+	libhccl_plf.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libhccl_plf.so (0x000071411e600000)
+	libhccl_v2.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libhccl_v2.so (0x000071411cc00000)
+	libascend_hal.so => /usr/local/Ascend/driver/lib64/driver/libascend_hal.so (0x000071411c400000)
+	libacl_mdl.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libacl_mdl.so (0x000071413e16d000)
+	libacl_mdl_impl.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libacl_mdl_impl.so (0x0000714125e44000)
+	libascend_watchdog.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libascend_watchdog.so (0x000071413e167000)
+	libflow_graph.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libflow_graph.so (0x0000714125b95000)
+	libaihac_autofusion.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libaihac_autofusion.so (0x000071411bc00000)
+	libaihac_symbolizer.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libaihac_symbolizer.so (0x000071411b600000)
+	libaihac_codegen.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libaihac_codegen.so (0x000071411a200000)
+	libgraph_af.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libgraph_af.so (0x0000714119e00000)
+	libgraph_base_af.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libgraph_base_af.so (0x0000714119600000)
+	libascend_trace.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libascend_trace.so (0x0000714118a00000)
+	libexe_graph.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libexe_graph.so (0x0000714124bad000)
+	liblowering.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/liblowering.so (0x000071412192f000)
+	libruntime_common.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libruntime_common.so (0x0000714127619000)
+	libdata_flow_base.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libdata_flow_base.so (0x0000714120ecf000)
+	libhccl_legacy.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libhccl_legacy.so (0x0000714118600000)
+	libccl_dpu.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libccl_dpu.so (0x0000714127a9b000)
+	libtsdclient.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libtsdclient.so (0x0000714118000000)
+	libra.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libra.so (0x0000714124b6d000)
+	libtopoaddrinfo.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libtopoaddrinfo.so (0x0000714127a89000)
+	libacl_mdl_impl_om2.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libacl_mdl_impl_om2.so (0x0000714120977000)
+	libaihac_ir_register.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libaihac_ir_register.so (0x00007141227db000)
+	libaihac_ir.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libaihac_ir.so (0x0000714120362000)
+	libaihac_symbolizer_af.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libaihac_symbolizer_af.so (0x0000714117a00000)
+	libra_hdc.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libra_hdc.so (0x00007141218e0000)
+	libra_peer.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libra_peer.so (0x00007141227b9000)
+	libom2_executor.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libom2_executor.so (0x0000714120232000)
+	librs.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/librs.so (0x0000714117600000)
+	libtls_adp.so => /home/yanzhi/Ascend/cann-9.1.0/lib64/libtls_adp.so (0x0000714117000000)
+

@@ -1,0 +1,276 @@
+                 U PyBaseObject_Type
+                 U PyBool_Type
+                 U PyByteArray_AsString
+                 U PyByteArray_Size
+                 U PyByteArray_Type
+                 U PyBytes_AsString
+                 U PyBytes_AsStringAndSize
+                 U PyBytes_Size
+                 U PyCFunction_Type
+                 U PyCMethod_New
+                 U PyCapsule_GetPointer
+                 U PyCapsule_New
+                 U PyDict_Contains
+                 U PyDict_Copy
+                 U PyDict_DelItemString
+                 U PyDict_GetItemWithError
+                 U PyDict_New
+                 U PyDict_Next
+                 U PyDict_Size
+                 U PyDict_Type
+                 U PyErr_Clear
+                 U PyErr_Fetch
+                 U PyErr_Format
+                 U PyErr_NormalizeException
+                 U PyErr_Occurred
+                 U PyErr_Restore
+                 U PyErr_SetObject
+                 U PyErr_SetString
+                 U PyErr_WarnEx
+                 U PyEval_AcquireThread
+                 U PyEval_GetBuiltins
+                 U PyEval_SaveThread
+                 U PyExc_FutureWarning
+                 U PyExc_ImportError
+                 U PyExc_IndexError
+                 U PyExc_MemoryError
+                 U PyExc_OverflowError
+                 U PyExc_RuntimeError
+                 U PyExc_SystemError
+                 U PyExc_TypeError
+                 U PyExc_ValueError
+                 U PyException_SetCause
+                 U PyException_SetContext
+                 U PyException_SetTraceback
+                 U PyFloat_Type
+                 U PyFrame_GetBack
+                 U PyFrame_GetCode
+                 U PyFrame_GetLineNumber
+                 U PyGILState_Check
+                 U PyGILState_Ensure
+                 U PyGILState_GetThisThreadState
+                 U PyGILState_Release
+                 U PyIndex_Check
+                 U PyInstanceMethod_New
+                 U PyInstanceMethod_Type
+                 U PyInterpreterState_Get
+                 U PyInterpreterState_GetDict
+                 U PyList_Size
+                 U PyLong_AsLong
+                 U PyLong_Type
+                 U PyMem_Calloc
+                 U PyMem_Free
+                 U PyModuleDef_Init
+                 U PyModule_AddObject
+                 U PyModule_NewObject
+                 U PyModule_Type
+                 U PyNumber_Add
+                 U PyNumber_Check
+                 U PyNumber_Long
+                 U PyObject_CallFunctionObjArgs
+                 U PyObject_CallObject
+                 U PyObject_ClearWeakRefs
+                 U PyObject_GC_UnTrack
+                 U PyObject_GenericGetDict
+                 U PyObject_GenericSetDict
+                 U PyObject_GetAttrString
+                 U PyObject_GetItem
+                 U PyObject_HasAttrString
+                 U PyObject_IsInstance
+                 U PyObject_Repr
+                 U PyObject_SetAttrString
+                 U PyObject_SetItem
+                 U PyObject_Str
+                 U PyProperty_Type
+                 U PyThreadState_Clear
+                 U PyThreadState_DeleteCurrent
+                 U PyThreadState_Get
+                 U PyThreadState_New
+                 U PyThread_tss_create
+                 U PyThread_tss_delete
+                 U PyThread_tss_get
+                 U PyThread_tss_set
+                 U PyTuple_GetItem
+                 U PyTuple_New
+                 U PyTuple_SetItem
+                 U PyTuple_Size
+                 U PyType_FromSpec
+                 U PyType_IsSubtype
+                 U PyType_Ready
+                 U PyType_Type
+                 U PyUnicode_AsEncodedString
+                 U PyUnicode_AsUTF8AndSize
+                 U PyUnicode_AsUTF8String
+                 U PyUnicode_DecodeUTF8
+                 U PyUnicode_FromString
+                 U PyWeakref_NewRef
+                 U Py_GetVersion
+                 w _ITM_deregisterTMCloneTable
+                 w _ITM_registerTMCloneTable
+                 U _PyObject_GetDictPtr
+                 U _PyObject_New
+                 U _PyThreadState_UncheckedGet
+                 U _PyType_Lookup
+                 U _Py_Dealloc
+                 U _Py_NoneStruct
+                 U _Py_NotImplementedStruct
+                 U _Unwind_Resume@GCC_3.0
+                 U CopyTypeV2(TensorWrapper const&)
+                 U CopyTypeV2(at::Tensor const&)
+                 U GetApiFunc(char const*, char const*, void*&, void*&)
+                 U RunAclCall(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::function<int ()> const&)
+                 U ConvertType(c10::ScalarType)
+                 U ConvertType(TensorWrapper const&)
+                 U ConvertType(at::Tensor const&)
+                 U GetAclStream()
+                 U ConvertTypeV2(std::shared_ptr<TensorStruct>)
+                 U SetExecConfig()
+                 U ExecuteApiFunc(void const*, void*, void*, unsigned long, aclOpExecutor*)
+                 U GetCacheParams()
+                 U ExecuteCachedOp(void*, char const*, void*)
+                 U MemcpyToBufImpl(void const*, unsigned long)
+                 U SetExecConfigV2(CacheParams const&)
+                 U CheckAndInitFunc(char const*)
+                 U ExecuteApiFuncV2(void const*, void*, unsigned long, aclOpExecutor*)
+                 U GetOpApiFuncAddr(char const*)
+                 U GetWorkSpaceAddr(unsigned long)
+                 U add_param_to_buf(TensorWrapper const&)
+                 U add_param_to_buf(at::Tensor const&)
+                 U add_param_to_buf(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+                 U ExecuteCachedOpV2(void*, char const*, void*, int*)
+                 U InitExecCommonCtx()
+                 U CheckAndInitFuncV2(char const*)
+                 U InitExecSubTheadCtx(void*)
+                 U UnInitExecCommonCtx()
+                 U add_param_to_buf_v2(std::shared_ptr<TensorStruct>)
+                 U AddCacheConfigParams(void*, CacheParams const&)
+                 U ReleaseExecCommonCtx()
+                 U AddCacheConfigParamsV2(void*, CacheParams const&, char const*)
+                 U OpApiGetTaskQueueEnable()
+                 U at::_ops::as_strided::call(at::Tensor const&, c10::ArrayRef<c10::SymInt>, c10::ArrayRef<c10::SymInt>, std::optional<c10::SymInt>)
+                 U at::_ops::empty_memory_format::call(c10::ArrayRef<c10::SymInt>, std::optional<c10::ScalarType>, std::optional<c10::Layout>, std::optional<c10::Device>, std::optional<bool>, std::optional<c10::MemoryFormat>)
+                 U at::_ops::clone::call(at::Tensor const&, std::optional<c10::MemoryFormat>)
+                 U c10::SmallVectorBase<unsigned int>::grow_pod(void const*, unsigned long, unsigned long)
+                 U c10::UndefinedTensorImpl::_singleton
+                 U c10::detail::torchCheckFail(char const*, char const*, unsigned int, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+                 U c10::detail::torchCheckFail(char const*, char const*, unsigned int, char const*)
+                 U long c10::detail::maybe_wrap_dim_slow<long>(long, long, bool)
+                 U c10::detail::torchInternalAssertFail(char const*, char const*, unsigned int, char const*, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+                 U c10::detail::torchInternalAssertFail(char const*, char const*, unsigned int, char const*, char const*)
+                 U caffe2::TypeMeta::error_unsupported_typemeta(caffe2::TypeMeta)
+                 U pybind11::detail::type_caster<at::Tensor, void>::cast(at::Tensor const&, pybind11::return_value_policy, pybind11::handle)
+                 U pybind11::detail::type_caster<at::Tensor, void>::load(pybind11::handle, bool)
+                 U c10::TensorImpl::decref_pyobject() const
+                 U c10::TensorImpl::incref_pyobject() const
+                 U std::runtime_error::what() const@GLIBCXX_3.4
+                 U std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::find_last_not_of(char const*, unsigned long, unsigned long) const@GLIBCXX_3.4.21
+                 U std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::find_first_not_of(char const*, unsigned long, unsigned long) const@GLIBCXX_3.4.21
+                 U std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::find(char const*, unsigned long, unsigned long) const@GLIBCXX_3.4.21
+                 U std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::find(char, unsigned long) const@GLIBCXX_3.4.21
+                 U std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::rfind(char const*, unsigned long, unsigned long) const@GLIBCXX_3.4.21
+                 U std::__cxx11::basic_stringbuf<char, std::char_traits<char>, std::allocator<char> >::str() const@GLIBCXX_3.4.21
+                 U std::__detail::_Prime_rehash_policy::_M_next_bkt(unsigned long) const@GLIBCXX_3.4.18
+                 U std::__detail::_Prime_rehash_policy::_M_need_rehash(unsigned long, unsigned long, unsigned long) const@GLIBCXX_3.4.18
+                 U std::ostream& std::ostream::_M_insert<long>(long)@GLIBCXX_3.4.9
+                 U std::ostream& std::ostream::_M_insert<unsigned long>(unsigned long)@GLIBCXX_3.4.9
+                 U std::ostream::operator<<(int)@GLIBCXX_3.4
+                 U std::runtime_error::runtime_error(char const*)@GLIBCXX_3.4.21
+                 U std::runtime_error::runtime_error(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)@GLIBCXX_3.4.21
+                 U std::runtime_error::runtime_error(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)@GLIBCXX_3.4.21
+                 U std::runtime_error::~runtime_error()@GLIBCXX_3.4
+                 U std::runtime_error::~runtime_error()@GLIBCXX_3.4
+                 U std::__exception_ptr::exception_ptr::_M_release()
+                 U std::__exception_ptr::exception_ptr::_M_addref()
+                 U std::locale::locale()@GLIBCXX_3.4
+                 U std::locale::~locale()@GLIBCXX_3.4
+                 U std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_dispose()@GLIBCXX_3.4.21
+                 U std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_replace(unsigned long, unsigned long, char const*, unsigned long)@GLIBCXX_3.4.21
+                 U std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_construct(unsigned long, char)@GLIBCXX_3.4.21
+                 U std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_replace_aux(unsigned long, unsigned long, unsigned long, char)@GLIBCXX_3.4.21
+                 U std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::append(char const*)@GLIBCXX_3.4.21
+                 U std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::append(char const*, unsigned long)@GLIBCXX_3.4.21
+                 U std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::insert(unsigned long, char const*)@GLIBCXX_3.4.21
+                 U std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::reserve(unsigned long)@GLIBCXX_3.4.21
+                 U std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_erase(unsigned long, unsigned long)@GLIBCXX_3.4.21
+                 U std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_append(char const*, unsigned long)@GLIBCXX_3.4.21
+                 U std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_assign(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)@GLIBCXX_3.4.21
+                 U std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_create(unsigned long&, unsigned long)@GLIBCXX_3.4.21
+                 U std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_mutate(unsigned long, unsigned long, char const*, unsigned long)@GLIBCXX_3.4.21
+                 U std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::push_back(char)@GLIBCXX_3.4.21
+                 U std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::basic_string(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&&)@GLIBCXX_3.4.21
+                 U std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::~basic_string()@GLIBCXX_3.4.21
+                 U std::__cxx11::basic_ostringstream<char, std::char_traits<char>, std::allocator<char> >::basic_ostringstream()
+                 U std::__cxx11::basic_ostringstream<char, std::char_traits<char>, std::allocator<char> >::~basic_ostringstream()@GLIBCXX_3.4.21
+                 U std::ios_base::ios_base()@GLIBCXX_3.4
+                 U std::ios_base::~ios_base()@GLIBCXX_3.4
+                 U std::bad_alloc::~bad_alloc()@GLIBCXX_3.4
+                 U std::basic_ios<char, std::char_traits<char> >::init(std::basic_streambuf<char, std::char_traits<char> >*)@GLIBCXX_3.4
+                 U std::basic_ios<char, std::char_traits<char> >::clear(std::_Ios_Iostate)@GLIBCXX_3.4
+                 U std::exception::~exception()@GLIBCXX_3.4
+                 U std::_Hash_bytes(void const*, unsigned long, unsigned long)@CXXABI_1.3.5
+                 U std::basic_ostream<char, std::char_traits<char> >& std::__ostream_insert<char, std::char_traits<char> >(std::basic_ostream<char, std::char_traits<char> >&, char const*, long)@GLIBCXX_3.4.9
+                 U std::__throw_bad_alloc()@GLIBCXX_3.4
+                 U std::current_exception()@CXXABI_1.3.3
+                 U std::rethrow_exception(std::__exception_ptr::exception_ptr)@CXXABI_1.3.3
+                 U std::__throw_logic_error(char const*)@GLIBCXX_3.4
+                 U std::__throw_length_error(char const*)@GLIBCXX_3.4
+                 U std::ios_base_library_init()
+                 U std::__throw_out_of_range_fmt(char const*, ...)@GLIBCXX_3.4.20
+                 U std::__throw_bad_array_new_length()
+                 U std::terminate()@GLIBCXX_3.4
+                 U std::basic_ostream<char, std::char_traits<char> >& std::operator<< <std::char_traits<char> >(std::basic_ostream<char, std::char_traits<char> >&, char const*)@GLIBCXX_3.4
+                 U typeinfo for __cxxabiv1::__forced_unwind@CXXABI_1.3.2
+                 U typeinfo for std::range_error@GLIBCXX_3.4
+                 U typeinfo for std::domain_error@GLIBCXX_3.4
+                 U typeinfo for std::length_error@GLIBCXX_3.4
+                 U typeinfo for std::out_of_range@GLIBCXX_3.4
+                 U typeinfo for std::runtime_error@GLIBCXX_3.4
+                 U typeinfo for std::overflow_error@GLIBCXX_3.4
+                 U typeinfo for std::invalid_argument@GLIBCXX_3.4
+                 U typeinfo for std::nested_exception@CXXABI_1.3.5
+                 U typeinfo for std::bad_alloc@GLIBCXX_3.4
+                 U typeinfo for std::exception@GLIBCXX_3.4
+                 U VTT for std::__cxx11::basic_ostringstream<char, std::char_traits<char>, std::allocator<char> >@GLIBCXX_3.4.21
+                 U vtable for __cxxabiv1::__class_type_info@CXXABI_1.3
+                 U vtable for __cxxabiv1::__pointer_type_info@CXXABI_1.3
+                 U vtable for __cxxabiv1::__function_type_info@CXXABI_1.3
+                 U vtable for __cxxabiv1::__si_class_type_info@CXXABI_1.3
+                 U vtable for std::__cxx11::basic_stringbuf<char, std::char_traits<char>, std::allocator<char> >@GLIBCXX_3.4.21
+                 U vtable for std::__cxx11::basic_ostringstream<char, std::char_traits<char>, std::allocator<char> >@GLIBCXX_3.4.21
+                 U vtable for std::basic_streambuf<char, std::char_traits<char> >@GLIBCXX_3.4
+                 U vtable for std::bad_alloc@GLIBCXX_3.4
+                 U vtable for std::basic_ios<char, std::char_traits<char> >@GLIBCXX_3.4
+                 U operator delete(void*, unsigned long)@CXXABI_1.3.9
+                 U operator new(unsigned long)@GLIBCXX_3.4
+                 U __assert_fail@GLIBC_2.2.5
+                 U __cxa_allocate_exception@CXXABI_1.3
+                 U __cxa_atexit@GLIBC_2.2.5
+                 U __cxa_begin_catch@CXXABI_1.3
+                 U __cxa_demangle@CXXABI_1.3
+                 U __cxa_end_catch@CXXABI_1.3
+                 w __cxa_finalize@GLIBC_2.2.5
+                 U __cxa_free_exception@CXXABI_1.3
+                 U __cxa_guard_abort@CXXABI_1.3
+                 U __cxa_guard_acquire@CXXABI_1.3
+                 U __cxa_guard_release@CXXABI_1.3
+                 w __cxa_pure_virtual@CXXABI_1.3
+                 U __cxa_rethrow@CXXABI_1.3
+                 U __cxa_throw@CXXABI_1.3
+                 U __dynamic_cast@CXXABI_1.3
+                 U __fprintf_chk@GLIBC_2.3.4
+                 w __gmon_start__
+                 U __gxx_personality_v0@CXXABI_1.3
+                 U __libc_single_threaded@GLIBC_2.32
+                 U __stack_chk_fail@GLIBC_2.4
+                 U __tls_get_addr@GLIBC_2.3
+                 U fflush@GLIBC_2.2.5
+                 U free@GLIBC_2.2.5
+                 U memcpy@GLIBC_2.14
+                 U memmove@GLIBC_2.2.5
+                 U memset@GLIBC_2.2.5
+                 U stderr@GLIBC_2.2.5
+                 U strchr@GLIBC_2.2.5
+                 U strcmp@GLIBC_2.2.5
+                 U strdup@GLIBC_2.2.5
+                 U strlen@GLIBC_2.2.5
+                 U strncmp@GLIBC_2.2.5
