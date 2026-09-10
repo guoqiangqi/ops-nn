@@ -68,6 +68,8 @@ namespace ge {
 *Compatible with the TensorFlow operator ApplyCenteredRMSProp.
 *
 */
+#ifndef OPS_PROTO_DEF_APPLYCENTEREDRMSPROP
+#define OPS_PROTO_DEF_APPLYCENTEREDRMSPROP
 REG_OP(ApplyCenteredRMSProp)
     .INPUT(var, TensorType::NumberType())
     .INPUT(mg, TensorType::NumberType())
@@ -81,6 +83,7 @@ REG_OP(ApplyCenteredRMSProp)
     .OUTPUT(var, TensorType::NumberType())
     .ATTR(use_locking, Bool, false)
     .OP_END_FACTORY_REG(ApplyCenteredRMSProp)
+#endif // OPS_PROTO_DEF_APPLYCENTEREDRMSPROP
 
 } // namespace ge
 

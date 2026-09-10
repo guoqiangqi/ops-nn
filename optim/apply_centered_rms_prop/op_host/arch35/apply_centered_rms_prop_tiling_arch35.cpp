@@ -45,15 +45,6 @@ constexpr size_t WORKSPACE_NUM = 1;
 constexpr int64_t T_QUEUE_COUNT = 9;   // 5 input + 4 output
 constexpr int64_t FP32_QUEUE_COUNT = 7;
 
-static const gert::Shape g_vec_1_shape = {1};
-
-static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape) {
-    if (in_shape.GetDimNum() == 0) {
-        return g_vec_1_shape;
-    }
-    return in_shape;
-}
-
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* ubSize, int64_t* coreNum)
 {
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
@@ -71,17 +62,27 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     // Get var shape (input 0)
     auto inputVar = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputVar);
-    auto varShape = EnsureNotScalar(inputVar->GetStorageShape());
+    const auto& varShape = inputVar->GetStorageShape();
 
     // Verify all ND inputs have same shape
     for (int idx : {1, 2, 3, 8}) {  // mg=1, ms=2, mom=3, grad=8
         auto inputShape = context->GetInputShape(idx);
         OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
-        auto shape = EnsureNotScalar(inputShape->GetStorageShape());
+        const auto& shape = inputShape->GetStorageShape();
         OP_CHECK_IF(
-            varShape.GetShapeSize() != shape.GetShapeSize(),
-            OP_LOGE(context, "ApplyCenteredRMSProp: shape mismatch: var=%ld, input[%d]=%ld",
-                    varShape.GetShapeSize(), idx, shape.GetShapeSize()),
+            varShape != shape,
+            OP_LOGE(context, "ApplyCenteredRMSProp: input[%d] shape must equal var shape", idx),
+            return ge::GRAPH_FAILED);
+    }
+
+    // Accept both scalar tensors and the legacy one-element vector representation.
+    for (int idx : {4, 5, 6, 7}) {
+        auto inputShape = context->GetInputShape(idx);
+        OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
+        const auto& shape = inputShape->GetStorageShape();
+        OP_CHECK_IF(
+            shape.GetDimNum() > 1 || shape.GetShapeSize() != 1,
+            OP_LOGE(context, "ApplyCenteredRMSProp: input[%d] must be scalar or a one-element vector", idx),
             return ge::GRAPH_FAILED);
     }
 
@@ -102,6 +103,9 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         OP_CHECK_IF(supportedDtype.count(dt) == 0,
                     OP_LOGE(context, "ApplyCenteredRMSProp: unsupported dtype %d at input[%d], only FP16/FP32/BF16 allowed",
                             static_cast<int>(dt), idx),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(dt != *dataType,
+                    OP_LOGE(context, "ApplyCenteredRMSProp: input[%d] dtype must equal var dtype", idx),
                     return ge::GRAPH_FAILED);
     }
 
