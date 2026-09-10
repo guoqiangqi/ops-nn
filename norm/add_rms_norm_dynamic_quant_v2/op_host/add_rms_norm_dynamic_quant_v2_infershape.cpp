@@ -149,10 +149,10 @@ static ge::graphStatus FillKnownRankShapesV2(gert::InferShapeContext* context, c
     return GRAPH_SUCCESS;
 }
 
-static ge::graphStatus FetchOptionalInputsAndAttr(gert::InferShapeContext* context, const gert::Shape* gammaShape,
-                                                  bool& smooth1Exist, bool& smooth2Exist, bool& betaExist,
-                                                  const gert::Shape*& smooth1Shape, const gert::Shape*& smooth2Shape,
-                                                  const gert::Shape*& betaShape,
+static ge::graphStatus FetchOptionalInputsAndAttr(gert::InferShapeContext* context, const gert::Shape* x1Shape,
+                                                  const gert::Shape* gammaShape, bool& smooth1Exist, bool& smooth2Exist,
+                                                  bool& betaExist, const gert::Shape*& smooth1Shape,
+                                                  const gert::Shape*& smooth2Shape, const gert::Shape*& betaShape,
                                                   const gert::ContinuousVector*& outputMaskAttr, gert::Shape* xShape,
                                                   gert::Shape* y1Shape, gert::Shape* y2Shape)
 {
@@ -235,7 +235,7 @@ static ge::graphStatus InferShape4AddRmsNormDynamicQuantV2(gert::InferShapeConte
     const gert::Shape* smooth2Shape = nullptr;
     const gert::Shape* betaShape = nullptr;
     const gert::ContinuousVector* outputMaskAttr = nullptr;
-    if (FetchOptionalInputsAndAttr(context, gammaShape, smooth1Exist, smooth2Exist, betaExist, smooth1Shape,
+    if (FetchOptionalInputsAndAttr(context, x1Shape, gammaShape, smooth1Exist, smooth2Exist, betaExist, smooth1Shape,
                                    smooth2Shape, betaShape, outputMaskAttr, xShape, y1Shape,
                                    y2Shape) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
