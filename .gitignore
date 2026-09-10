@@ -76,3 +76,4 @@ oat_reports/
 log/
 .claude/
 .opencode/
+scripts/kernel/binary_script/kernel_meta_*/
