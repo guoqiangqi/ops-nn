@@ -186,7 +186,7 @@ static ge::graphStatus FixZeroPlaceholderShape(gert::InferShapeContext* context)
 
     int64_t outputH = 0;
     int64_t outputW = 0;
-    // output_shape属性已由onnx插件统一为HW(2d)布局，前两元素>0时优先采信(与1.0一致)
+    // output_shape属性已由onnx插件统一为HW(2d)布局，前两元素>0时优先采信
     if (runtimeAttrs->GetAttrNum() > kOutputShapeIdx) {
         const auto outputShapeList = runtimeAttrs->GetAttrPointer<gert::ContinuousVector>(kOutputShapeIdx);
         if (outputShapeList != nullptr && outputShapeList->GetSize() >= 2) {
