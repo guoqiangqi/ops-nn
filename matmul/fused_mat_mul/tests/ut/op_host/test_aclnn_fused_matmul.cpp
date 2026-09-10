@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -12,7 +12,7 @@
 #include "gtest/gtest.h"
 
 #include "../../../op_host/op_api/aclnn_fused_matmul.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/scalar_desc.h"
@@ -40,6 +40,24 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_middle_shape_fp16)
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+TEST_F(l2_fusedmatmul_test, ascend950_test_scale_add_mixed_scalar_dtype)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    TensorDesc x1_desc = TensorDesc({2, 3, 10}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({2, 10, 4}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc x3_desc = TensorDesc({2, 3, 4}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({2, 3, 4}, ACL_BF16, ACL_FORMAT_ND);
+    ScalarDesc alpha_desc = ScalarDesc(2.0F, ACL_FLOAT);
+    ScalarDesc beta_desc = ScalarDesc(3.0F, ACL_FLOAT16);
+    int8_t cubeMathType = 0;
+    auto ut = OP_API_UT(
+        aclnnFusedMatmulV2,
+        INPUT(x1_desc, x2_desc, (aclTensor*)nullptr, x3_desc, alpha_desc, beta_desc, "add", cubeMathType),
+        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
 TEST_F(l2_fusedmatmul_test, ascend950_test_hf32_bias)

@@ -197,7 +197,8 @@ static bool CheckFormat(const aclTensor* gradOutput, const aclTensor* out)
 
     // 如果输入格式是私有格式，记录日志，直接报错
     if (op::IsPrivateFormat(gradOutput->GetStorageFormat())) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only don't support private format.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format does not support private format, actual format is [%s].",
+                op::ToString(gradOutput->GetStorageFormat()).GetString());
         return false;
     }
     return true;
@@ -313,15 +314,17 @@ const aclTensor* TransGrad2CDHW(const aclTensor* gradOutput, aclOpExecutor* exec
     uint32_t coreNum = GetCurrentPlatformInfo().GetVectorCoreNum();
     int64_t usedCoreNum = 1;
     int64_t deterministicValue = 0;
-    aclError aclRet = aclrtGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
-    if (aclRet != ACL_SUCCESS) {
-        deterministicValue = 0;
-    }
-    if (deterministicValue != 0) {
-        for (size_t i = coreNum; i >= 1; i--) {
-            if (mergeNC % i == 0) {
-                usedCoreNum = i;
-                break;
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
+        aclError aclRet = aclrtGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
+        if (aclRet != ACL_SUCCESS) {
+            deterministicValue = 0;
+        }
+        if (deterministicValue != 0) {
+            for (size_t i = coreNum; i >= 1; i--) {
+                if (mergeNC % i == 0) {
+                    usedCoreNum = i;
+                    break;
+                }
             }
         }
     }

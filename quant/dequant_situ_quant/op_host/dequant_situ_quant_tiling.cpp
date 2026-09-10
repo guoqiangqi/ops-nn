@@ -45,6 +45,10 @@ constexpr uint32_t PERFORMANCE_ROW_LEN = 128;
 constexpr uint32_t MIN_CORE = 12;
 constexpr uint64_t USER_WORKSPACE = 16777216; // 16 * 1024 * 1024
 constexpr uint64_t BLOCK_BYTES = 32;
+constexpr uint64_t BYTES_PER_FP32 = sizeof(float);
+constexpr uint64_t BYTES_DEQUANT_BIAS_PER_ELEM = 2 * BYTES_PER_FP32; // bias按输入宽度2H展开
+constexpr uint64_t BYTES_QUANT_SCALE_DYNAMIC = BYTES_PER_FP32;       // 动态: smooth scale[H]
+constexpr uint64_t BYTES_QUANT_SCALE_STATIC = 2 * BYTES_PER_FP32;    // 静态: scale+offset[2H]
 
 constexpr size_t INDEX_IN_X = 0;
 constexpr size_t INDEX_IN_WEIGHT_SCALE = 1;
@@ -63,8 +67,8 @@ void DequantSituQuantTiling::Reset()
     totalCore = 0;
     totalUsedCoreNum = 0;
     inputDTypeLen = 1;
-    ubMinBlockLen = 32;
-    cacheLineLen = 512;
+    ubMinBlockLen = ALIGN_UINT_IN_CACHE_32B / inputDTypeLen;
+    cacheLineLen = PACK_UINT_IN_CACHE_512B / inputDTypeLen;
     maxTileLen = 0;
     optBaseRowLen = 0;
     optBaseColLen = 0;
@@ -73,6 +77,8 @@ void DequantSituQuantTiling::Reset()
     hasQuantScale = false;
     hasQuantOffset = false;
     quantIsOne = false;
+    dequantScaleIsOne = false;
+    dequantBiasIsOne = false;
     activateLeft = 0;
     quantType = 0;
     beta = 4.0f;
@@ -155,6 +161,9 @@ ge::graphStatus DequantSituQuantTiling::CheckInputShapesInt8(int64_t dimNum, int
         OP_LOGE_FOR_INVALID_SHAPESIZE(context_->GetNodeName(), "weight_scale", std::to_string(weightScaleSize).c_str(),
                                       (std::to_string(inDimy) + " or 1").c_str()),
         return ge::GRAPH_FAILED);
+    // Scalar (shape [1]) flag is host-authoritative and delivered via tiling,
+    // because kernel-side GlobalTensor::GetSize() is unreliable for aclnn GM_ADDR.
+    dequantScaleIsOne = (weightScaleSize == 1);
 
     // activation_scale: must be absent for int8
     OP_CHECK_IF(context_->GetOptionalInputShape(INDEX_IN_ACTIVATION_SCALE) != nullptr,
@@ -165,12 +174,14 @@ ge::graphStatus DequantSituQuantTiling::CheckInputShapesInt8(int64_t dimNum, int
     auto biasShapePtr = context_->GetOptionalInputShape(INDEX_IN_BIAS);
     hasDequantBias = (biasShapePtr != nullptr);
     tilingData.set_dequantBiasIsEmpty(!hasDequantBias);
+    dequantBiasIsOne = false;
     if (hasDequantBias) {
         uint64_t biasSize = biasShapePtr->GetStorageShape().GetShapeSize();
         OP_CHECK_IF(biasSize != static_cast<uint64_t>(inDimy) && biasSize != 1,
                     OP_LOGE_FOR_INVALID_SHAPESIZE(context_->GetNodeName(), "bias", std::to_string(biasSize).c_str(),
                                                   (std::to_string(inDimy) + " or 1").c_str()),
                     return ge::GRAPH_FAILED);
+        dequantBiasIsOne = (biasSize == 1);
     }
 
     // quant_scale: optional, shape [outDimy] or [1]
@@ -194,6 +205,7 @@ ge::graphStatus DequantSituQuantTiling::CheckInputShapesInt8(int64_t dimNum, int
     auto quantOffsetShapePtr = context_->GetOptionalInputShape(INDEX_IN_QUANT_OFFSET);
     hasQuantOffset = (quantOffsetShapePtr != nullptr);
     tilingData.set_quantOffsetIsEmpty(!hasQuantOffset);
+    bool quantOffsetIsOne = false;
     if (quantType == QUANT_TYPE_STATIC) {
         OP_CHECK_IF(!hasQuantScale,
                     OP_LOGE(context_->GetNodeName(), "quant_scale must be provided when quant_type is static"),
@@ -205,8 +217,10 @@ ge::graphStatus DequantSituQuantTiling::CheckInputShapesInt8(int64_t dimNum, int
                                                       std::to_string(quantOffsetSize).c_str(),
                                                       (std::to_string(outDimy) + " or 1").c_str()),
                         return ge::GRAPH_FAILED);
+            quantOffsetIsOne = (quantOffsetSize == 1);
         }
     }
+    tilingData.set_quantOffsetIsOne(quantOffsetIsOne);
 
     // group_index: must be absent for int8
     OP_CHECK_IF(context_->GetOptionalInputShape(INDEX_IN_GROUP_INDEX) != nullptr,
@@ -233,6 +247,8 @@ ge::graphStatus DequantSituQuantTiling::CheckInputShapesInt8(int64_t dimNum, int
     tilingData.set_isPreDequantized(0);
     tilingData.set_inputWidth(0);
     tilingData.set_outputWidth(0);
+    tilingData.set_dequantScaleIsOne(dequantScaleIsOne);
+    tilingData.set_dequantBiasIsOne(dequantBiasIsOne);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -341,6 +357,7 @@ ge::graphStatus DequantSituQuantTiling::ValidateInt32Contract()
     tilingData.set_quantScaleIsEmpty(1);
     tilingData.set_quantOffsetIsEmpty(1);
     tilingData.set_quantIsOne(0);
+    tilingData.set_quantOffsetIsOne(0);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -398,6 +415,7 @@ ge::graphStatus DequantSituQuantTiling::CheckInputShapesBF16()
     tilingData.set_quantScaleIsEmpty(1);
     tilingData.set_quantOffsetIsEmpty(1);
     tilingData.set_quantIsOne(0);
+    tilingData.set_quantOffsetIsOne(0);
     tilingData.set_expertNum(1);
     tilingData.set_hasGroupIndex(0);
     tilingData.set_hasActivationScale(0);
@@ -457,11 +475,11 @@ ge::graphStatus DequantSituQuantTiling::GetShapeAttrsInfoInner()
     isPreDequantized_ = (xDtype_ == ge::DT_BF16 || xDtype_ == ge::DT_FLOAT16);
 
     if (xDtype_ == ge::DT_INT8) {
-        inputDTypeLen = 1;
+        inputDTypeLen = sizeof(int8_t);
     } else if (xDtype_ == ge::DT_INT32) {
-        inputDTypeLen = 4;
+        inputDTypeLen = sizeof(int32_t);
     } else {
-        inputDTypeLen = 2;
+        inputDTypeLen = sizeof(int16_t);
     }
 
     const gert::RuntimeAttrs* attrs = context_->GetAttrs();
@@ -481,10 +499,10 @@ bool DequantSituQuantTiling::CalcUbMaxTileLen(const uint64_t ubSize, uint32_t& m
 {
     uint64_t bytesPerElement = 8 + 2 + 16 + 16 + 4; // 46 (weightScale + inQueueX + tmpBuf + castBuf + outQueue)
     if (hasDequantBias) {
-        bytesPerElement += 8;
+        bytesPerElement += BYTES_DEQUANT_BIAS_PER_ELEM;
     }
     if (hasQuantScale && !quantIsOne) {
-        bytesPerElement += (quantType == QUANT_TYPE_DYNAMIC) ? 4 : 8;
+        bytesPerElement += (quantType == QUANT_TYPE_DYNAMIC) ? BYTES_QUANT_SCALE_DYNAMIC : BYTES_QUANT_SCALE_STATIC;
     }
 
     uint64_t availableUb = ubSize - UB_RESERVED_BUFF - ALIGN_UINT_IN_CACHE_32B;
@@ -634,6 +652,7 @@ void DequantSituQuantTiling::ShowTilingData()
     info << ", usedCoreNum: " << tilingData.get_usedCoreNum();
     info << ", quantType: " << tilingData.get_quantType();
     info << ", quantIsOne: " << tilingData.get_quantIsOne();
+    info << ", quantOffsetIsOne: " << tilingData.get_quantOffsetIsOne();
     info << ", beta: " << tilingData.get_beta();
     info << ", linearBeta: " << tilingData.get_linearBeta();
     info << ", dequantBiasIsEmpty: " << tilingData.get_dequantBiasIsEmpty();

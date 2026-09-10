@@ -183,4 +183,14 @@ void ConvTilingAlgorithmBase::SetPBufferRes()
     tilingIns_->dbValue.pBufferFlag = (tilingIns_->dbValue.pBufferFlag << 1) |
                                       (tilingIns_->dbValue.pbAL0 == DOUBLE_BUFFER_NUM ? 1 : 0);
 }
+
+void ConvTilingAlgorithmBase::SetWeightBypassFlag()
+{
+    isWeightBypassL1 = false;
+    if (tilingIns_->l1TilingInfo.nBL1 == tilingIns_->l0TilingInfo.nL0 &&
+        tilingIns_->l1TilingInfo.kBL1 == tilingIns_->l0TilingInfo.kL0 &&
+        tilingIns_->l0TilingInfo.khConv == tilingIns_->shapeInfo.orgkH) {
+        isWeightBypassL1 = true;
+    }
+}
 } // namespace conv_tiling

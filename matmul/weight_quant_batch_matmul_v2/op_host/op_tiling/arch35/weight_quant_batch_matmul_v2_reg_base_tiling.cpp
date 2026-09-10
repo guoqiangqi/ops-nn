@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -12,7 +12,7 @@
  * \file weight_quant_batch_matmul_v2_reg_base_tiling.cpp
  * \brief
  */
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 #include "graph/utils/type_utils.h"
 #include "register/op_impl_registry.h"
 #include "weight_quant_batch_matmul_v2_reg_base_tiling.h"
@@ -55,7 +55,7 @@ bool WeightQuantBatchMatmulV2RegBase::IsCapable()
 
     if (matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ && matmulInfoPtr_->c0Size != SUPPORT_C0_SIZE) {
         OP_LOGI(opName_,
-                "the reg base template only support c0 is 16 when weight's layout is FRACTAL_NZ, but c0 is [%lu]",
+                "the reg base template only supports c0 is 16 when weight's layout is FRACTAL_NZ, but c0 is [%lu]",
                 matmulInfoPtr_->c0Size);
         return false;
     }
@@ -67,7 +67,7 @@ bool WeightQuantBatchMatmulV2RegBase::IsCapable()
 
     if (matmulInfoPtr_->bDtype != ge::DT_INT4 && matmulInfoPtr_->bDtype != ge::DT_FLOAT4_E2M1 &&
         matmulInfoPtr_->bDtype != ge::DT_INT8) {
-        OP_LOGI(opName_, "the reg base template only support weight dtype int4, fp4 or int8, but is [%s]",
+        OP_LOGI(opName_, "the reg base template only supports weight dtype int4, fp4 or int8, but is [%s]",
                 ge::TypeUtils::DataTypeToAscendString(matmulInfoPtr_->bDtype).GetString());
         return false;
     }
@@ -81,7 +81,7 @@ bool WeightQuantBatchMatmulV2RegBase::IsCapable()
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                         opName_, "antiQuantScaleDtype",
                         ge::TypeUtils::DataTypeToAscendString(matmulInfoPtr_->antiQuantScaleDtype).GetString(),
-                        "The dtype of antiQuantScaleDtype can not be UINT64 in reg_base template"),
+                        "The dtype of antiQuantScaleDtype cannot be UINT64 in reg_base template"),
                     return false);
     return true;
 }

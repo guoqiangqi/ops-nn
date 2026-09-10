@@ -304,7 +304,12 @@ aclnnStatus aclnnAvgPool3dBackward(
 ## 约束说明
 
 - 确定性计算：
-  - aclnnAvgPool3dBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  <!-- npu="A3,910b" id11 -->
+  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：aclnnAvgPool3dBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  <!-- end id11 -->
+  <!-- npu="950" id12 -->
+  - <term>Ascend 950PR/Ascend 950DT</term>：aclnnAvgPool3dBackward默认确定性实现。
+  <!-- end id12 -->
 
 ## 调用示例
 
@@ -404,7 +409,7 @@ int main() {
   ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT, &gradOutput);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 创建inputshape aclTensor
+  // 创建selfshape aclTensor
   ret = CreateAclTensor(selfHostData, selfShape, &selfAddr, aclDataType::ACL_FLOAT,
   &selfInput);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -422,7 +427,7 @@ int main() {
   // 创建paddings aclIntArray
   aclIntArray *padding = aclCreateIntArray(paddingDims.data(), 3);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnAvgPool3dBackward第一段接口

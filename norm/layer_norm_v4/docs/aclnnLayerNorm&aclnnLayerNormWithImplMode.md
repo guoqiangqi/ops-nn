@@ -25,7 +25,7 @@
 
 ## 功能说明
 
-- 接口功能：对指定层进行均值为0、标准差为1的归一化计算。aclnnLayerNormWithImplMode接口相比aclnnLayerNorm接口，可以通过配置impl_mode参数选择不同的归一化实现策略，以适应不同的应用场景和性能需求。
+- 接口功能：对指定层进行均值为0、标准差为1的归一化计算。aclnnLayerNormWithImplMode接口相比aclnnLayerNorm接口，可以通过配置implMode参数选择不同的归一化实现策略，以适应不同的应用场景和性能需求。
 
 - 计算公式：
 
@@ -610,9 +610,11 @@ aclnnStatus aclnnLayerNormWithImplMode(
       auto ret = aclInit(nullptr);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
       ret = aclrtSetDevice(deviceId);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); aclFinalize(); return ret);
       ret = aclrtCreateStream(stream);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+      CHECK_RET(ret == ACL_SUCCESS,
+          LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret);
+          aclrtResetDevice(deviceId); aclFinalize(); return ret);
       return 0;
   }
 
@@ -814,9 +816,11 @@ aclnnStatus aclnnLayerNormWithImplMode(
       auto ret = aclInit(nullptr);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
       ret = aclrtSetDevice(deviceId);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); aclFinalize(); return ret);
       ret = aclrtCreateStream(stream);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+      CHECK_RET(ret == ACL_SUCCESS,
+          LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret);
+          aclrtResetDevice(deviceId); aclFinalize(); return ret);
       return 0;
   }
 

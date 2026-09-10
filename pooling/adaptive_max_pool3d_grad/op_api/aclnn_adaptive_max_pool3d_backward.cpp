@@ -10,7 +10,7 @@
 
 #include "aclnn_adaptive_max_pool3d_backward.h"
 #include "adaptive_max_pool3d_backward.h"
-#include "level0/max_pool3d_grad_with_argmax.h"
+#include "pooling/common/op_api/max_pool3d_grad_with_argmax.h"
 #include "level0/unsqueeze.h"
 #include "level0/squeeze.h"
 #include "aclnn_kernels/contiguous.h"
@@ -55,7 +55,8 @@ static bool CheckFormat(const aclTensor* gradOutput, const aclTensor* self, cons
 
     if (op::IsPrivateFormat(self->GetStorageFormat()) || op::IsPrivateFormat(gradInput->GetStorageFormat()) ||
         op::IsPrivateFormat(gradOutput->GetStorageFormat()) || op::IsPrivateFormat(indices->GetStorageFormat())) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support NCDHW or CDHW");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support NCDHW or CDHW, actual format is [%s].",
+                op::ToString(self->GetStorageFormat()).GetString());
         return false;
     }
 

@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -41,7 +41,7 @@
 #include "op_api/aclnn_util.h"
 
 #include "matmul/common/op_host/op_api/matmul_util.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "avgpool2d_conv2d_backprop_input_util.h"
 #include "pooling/pool_3d_common/op_api/pool_3d_util.h"
 using namespace avgpool2d_conv2d_input_util;
@@ -117,7 +117,7 @@ static bool CheckPaddingValidAvgPool2D(const aclIntArray* kernelSize, const aclI
     if (kernelW < MULTIPLIER * paddingW) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "value of paddingW should be at most half of kernelW. Actual: paddingW is [%ld],"
-                "kernelW is [%ld].",
+                " kernelW is [%ld].",
                 paddingW, kernelW);
         return false;
     }
@@ -427,9 +427,8 @@ static bool CheckCubeMathTypeValid(int8_t cubeMathType)
 {
     if (cubeMathType != KEEP_DTYPE && cubeMathType != ALLOW_FP32_DOWN_PRECISION && cubeMathType != USE_FP16 &&
         cubeMathType != USE_HF32) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "value of cubeMathType cann't be is not in [KEEP_DTYPE, ALLOW_FP32_DOWN_PRECISION, USE_FP16, USE_HF32].");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "value of cubeMathType is not in [KEEP_DTYPE, ALLOW_FP32_DOWN_PRECISION, USE_FP16, USE_HF32].");
         return false;
     }
     return true;
@@ -438,7 +437,7 @@ static bool CheckCubeMathTypeValid(int8_t cubeMathType)
 static bool CheckOutputShape(const aclTensor* self, const aclTensor* gradInput)
 {
     if (self->GetViewShape() != gradInput->GetViewShape()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out tensor's shape[%s] is not equel with inferOut shape[%s]",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out tensor's shape[%s] is not equal to inferOut shape[%s]",
                 op::ToString(self->GetViewShape()).GetString(), op::ToString(gradInput->GetViewShape()).GetString());
         return false;
     }

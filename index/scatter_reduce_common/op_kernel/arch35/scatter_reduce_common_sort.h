@@ -80,7 +80,7 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Fol
             if constexpr (AscendC::IsSameType<PARAMS_T, AccT>::value) {
                 Mul(accUb, accUb, curRaw, static_cast<int32_t>(width));
             } else {
-                if constexpr (sizeof(PARAMS_T) == 1) { // int8/uint8 -> int32 via MicroAPI
+                if constexpr (sizeof(PARAMS_T) == 1) { // int8/uint8 -> int32 via Reg
                     SubwordWidenToI32(rowAccUb, curRaw, static_cast<uint32_t>(width));
                 } else { // fp16 -> float
                     Cast(rowAccUb, curRaw, RoundMode::CAST_NONE, static_cast<int32_t>(width));
@@ -164,7 +164,7 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Loa
         DataCopyPad(varUb, srcGm[off], cp, pad);
         SetFlag<HardEvent::MTE2_V>(evMV);
         WaitFlag<HardEvent::MTE2_V>(evMV);
-        if constexpr (sizeof(PARAMS_T) == 1) { // int8/uint8 -> int32 via MicroAPI (high-level Cast broken)
+        if constexpr (sizeof(PARAMS_T) == 1) { // int8/uint8 -> int32 via Reg (high-level Cast broken)
             SubwordWidenToI32(accUb, varUb, static_cast<uint32_t>(sliceSize));
         } else { // fp16 -> float
             Cast(accUb, varUb, RoundMode::CAST_NONE, static_cast<int32_t>(sliceSize));
@@ -183,7 +183,7 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Nar
         WaitFlag<HardEvent::V_MTE3>(evVM3);
         DataCopyPad(dstGm[off], accUb.template ReinterpretCast<PARAMS_T>(), cp);
     } else {
-        if constexpr (sizeof(PARAMS_T) == 1) { // int32 -> int8/uint8 via MicroAPI (low-byte wrap)
+        if constexpr (sizeof(PARAMS_T) == 1) { // int32 -> int8/uint8 via Reg (low-byte wrap)
             SubwordNarrowFromI32(varUb, accUb, static_cast<uint32_t>(sliceSize));
         } else { // float -> half
             Cast(varUb, accUb, RoundMode::CAST_NONE, static_cast<int32_t>(sliceSize));
@@ -225,7 +225,7 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
     }
     while ((M + P2 - 1) / P2 > static_cast<ADDR_T>(SORT_TILE)) {
         P2 *= 2;
-    }                                         // ... raised so each chunk fits one Sort
+    } // ... raised so each chunk fits one Sort
     const ADDR_T runLen0 = (M + P2 - 1) / P2; // padded chunk length (every run is this long)
     ADDR_T nRounds = 0;
     {
@@ -320,6 +320,11 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
         const event_t v2s = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_S));
         const event_t s2m3 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::S_MTE3));
         const event_t m3m2 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE3_MTE2));
+        // 循环尾除了 MTE3->MTE2(保护下一轮输入搬入), 还必须挡住下一轮对 shiftSorted/originUb 的写:
+        // 下一轮用 V(Sort/Adds) 和 S(补 SENT) 写这两个 UB, 而本轮的 DataCopyPad(MTE3) 仍在读它们。
+        // 只发 MTE3->MTE2 只同步了 MTE2 管道, V/S 会跑在前面覆盖缓冲 -> 写出坏的排序键/位置。
+        const event_t m3v = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE3_V));
+        const event_t m3s2 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE3_S));
         for (ADDR_T r = static_cast<ADDR_T>(blockIdx_); r < P2; r += blockN) {
             const ADDR_T cs = r * runLen0;
             const ADDR_T cl = (cs >= M) ? 0 : ((M - cs < runLen0) ? (M - cs) : runLen0);
@@ -360,6 +365,11 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
             }
             SetFlag<HardEvent::MTE3_MTE2>(m3m2);
             WaitFlag<HardEvent::MTE3_MTE2>(m3m2);
+            // 本轮 MTE3 读完 shiftSorted/originUb 之前, 不许下一轮的 V(Sort/Adds) 和 S(补SENT) 覆写它们
+            SetFlag<HardEvent::MTE3_V>(m3v);
+            WaitFlag<HardEvent::MTE3_V>(m3v);
+            SetFlag<HardEvent::MTE3_S>(m3s2);
+            WaitFlag<HardEvent::MTE3_S>(m3s2);
         }
     }
     // flush this core's runs to GM + invalidate stale lines so other cores' scalar reads next see fresh data
@@ -472,7 +482,7 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
 {
     // ACC: float for fp16 (match golden fp32 intermediate); native for fp32/int32; int32 for int8/uint8.
     // The int8/uint8 widening is forced by HARDWARE -- vmul has no 8-bit form -- not by math (mod 256 is
-    // preserved through int32 wrapping). int8/uint8 widen/narrow via MicroAPI (high-level Cast i8<->i32 is
+    // preserved through int32 wrapping). int8/uint8 widen/narrow via Reg (high-level Cast i8<->i32 is
     // broken on this device); fp16 via Cast; fp32/int32 are native.
     using ACC = AccT;
     SortIndices(M);

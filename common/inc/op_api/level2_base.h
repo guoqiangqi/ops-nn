@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -12,7 +12,7 @@
 #define LEVEL2_BASE_H_
 
 #include <algorithm>
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "op_api/aclnn_util.h"
 #include "aclnn/aclnn_base.h"
 #include "opdev/platform.h"
@@ -388,7 +388,7 @@ inline static bool CheckSizeLoop(size_t dimNum, Shape gradOutShape, FVector<int6
     return true;
 }
 
-static inline bool CheckInpuNullTensorMaxUnPool3D(const aclTensor* self)
+static inline bool CheckInputNullTensorMaxUnPool3D(const aclTensor* self)
 {
     auto inputShape = self->GetViewShape();
     size_t dimNum = inputShape.GetDimNum();

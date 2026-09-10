@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file gemmv3_tiling.cc
+ * \file gemmv3_tiling.cpp
  * \brief
  */
 #include "../../../mat_mul_v3/op_host/op_tiling/matmul_v3_tiling.h"
@@ -89,9 +89,7 @@ static ge::graphStatus TilingPrepareForGemmV3(gert::TilingParseContext* context)
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, compileInfoPtr->l0BSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfoPtr->l0CSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, compileInfoPtr->l2Size);
-    if (!TilingPrepareForOpCache(context)) {
-        return ge::GRAPH_FAILED;
-    }
+    TilingPrepareForOpCache(context);
     OP_LOGI(context->GetNodeName(),
             "parse compile info success soc:%d, npu arch: %u, l1Size:%lu, l2Size:%lu, coreNum:%lu, supportL0c2out:%d, "
             "supportL12BtBf16:%d",

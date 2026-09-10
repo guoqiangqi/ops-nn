@@ -29,7 +29,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/small_vector.h"
 #include "aclnn_kernels/common/op_error_check.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "op_api/aclnn_util.h"
 #include "util/math_util.h"
 
@@ -106,7 +106,7 @@ static bool CheckParamValid(const aclTensor* self, int64_t k, int64_t dim)
     int64_t tmpK = (tmpDim > 0) ? inputShape.GetDim(dim) : 1;
     if (k <= 0 || k > tmpK) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Selected index k out or range (max num of self.size(%ld) is %ld, but k is %ld)", tmpDim, tmpK, k);
+                "Selected index k out of range (max num of self.size(%ld) is %ld, but k is %ld)", tmpDim, tmpK, k);
         return false;
     }
     return true;

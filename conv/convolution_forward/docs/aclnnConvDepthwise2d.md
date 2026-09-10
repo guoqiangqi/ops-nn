@@ -124,7 +124,7 @@ aclnnStatus aclnnConvDepthwise2d(
   <td>输入</td>
   <td>卷积扫描步长。</td>
   <td><ul><li>数组长度需等于self维度-2。</li><li>strideH和strideW∈[1,63]。</li></ul></td>
-  <td>INT32</td>
+  <td>INT64</td>
   <td>-</td>
   <td>-</td>
   <td style="text-align:center">-</td>
@@ -134,7 +134,7 @@ aclnnStatus aclnnConvDepthwise2d(
   <td>输入</td>
   <td>对self的填充。</td>
   <td><ul><li>数组长度需等于self维度-2。</li><li>paddingH、paddingW∈[0,255]。</li></ul></td>
-  <td>INT32</td>
+  <td>INT64</td>
   <td>-</td>
   <td>-</td>
   <td style="text-align:center">-</td>
@@ -144,7 +144,7 @@ aclnnStatus aclnnConvDepthwise2d(
   <td>输入</td>
   <td>卷积核中元素的间隔。</td>
   <td><ul><li>数组长度需等于self维度-2。</li><li>dilationH、dilationW∈[1,255]。</li></ul></td>
-  <td>INT32</td>
+  <td>INT64</td>
   <td>-</td>
   <td>-</td>
   <td style="text-align:center">-</td>
@@ -215,13 +215,13 @@ aclnnStatus aclnnConvDepthwise2d(
   <tr>
   <td rowspan="6" align="left">ACLNN_ERR_PARAM_INVALID</td>
   <td rowspan="6" align="left">161002</td>
-  <td align="left">self，weight，bias，out数据类型和数据格式不在支持的范围之内。</td>
+  <td align="left">self、weight、bias、out数据类型和数据格式不在支持的范围之内。</td>
   </tr>
-  <tr><td align="left">self，weight，out数据类型不一致。</td></tr>
-  <tr><td align="left">stride, padding, dilation输入shape不对。</td></tr>
+  <tr><td align="left">self、weight、out数据类型不一致。</td></tr>
+  <tr><td align="left">stride、padding、dilation输入shape不对。</td></tr>
   <tr><td align="left">weight和self通道数不满足要求。</td></tr>
   <tr><td align="left">out的shape不满足infer_shape结果。</td></tr>
-  <tr><td align="left">self, weight，bias，out为不支持的空Tensor输入或输出。</td></tr>
+  <tr><td align="left">self、weight、bias、out为不支持的空Tensor输入或输出。</td></tr>
   <tr>
   <td align="left">ACLNN_ERR_INNER_NULLPTR</td>
   <td align="left">561103</td>
@@ -337,7 +337,7 @@ aclnnStatus aclnnConvDepthwise2d(
   <tr>
     <th scope="row">其他约束</th>
     <td colspan="2">
-      self, weight, bias中每一组tensor的每一维大小都应不大于1000000。
+      self、weight、bias中每一组tensor的每一维大小都应不大于1000000。
     </td>
   </tr>
   </tbody>

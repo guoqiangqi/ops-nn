@@ -72,7 +72,7 @@ void BatchNormGradV3InferBase::CalcBasicInfo()
     }
 
     OP_LOGD(context_->GetNodeName(),
-            "aTileBase_: %ld, bytesPerDy_: %ld, bytesPerWeight_: %ld,bytesPerRunningVar_: %ld.", aTileBase_,
+            "aTileBase_: %ld, bytesPerDy_: %ld, bytesPerWeight_: %ld, bytesPerRunningVar_: %ld.", aTileBase_,
             bytesPerDy_, bytesPerWeight_, bytesPerRunningVar_);
 }
 
@@ -181,7 +181,7 @@ ge::graphStatus BatchNormGradV3InferBase::GetDyInfo()
         fusedALen_ = dyStorageShape.GetDim(DIM_1);
         fusedB0Len_ = dyStorageShape.GetDim(DIM_0);
     } else {
-        OP_LOGI(context_->GetNodeName(), "batch norm grad infer only support format NCHW/NCDHW/NHWC/HCDHW.");
+        OP_LOGI(context_->GetNodeName(), "batch norm grad infer only support format NCHW/NCDHW/NHWC/NDHWC.");
         return ge::GRAPH_PARAM_INVALID;
     }
 
@@ -275,7 +275,7 @@ ge::graphStatus BatchNormGradV3InferBase::CheckInputValid()
             context_->GetNodeName(), "weight, running_var and dy",
             (std::to_string(dyDimNum_) + ", " + std::to_string(dxDimNum_) + " and " + std::to_string(dyDimNum_))
                 .c_str(),
-            "The number of elements of weight and running_var must be the same as the C-dimension of paremeter dy, "
+            "The number of elements of weight and running_var must be the same as the C-dimension of parameter dy, "
             "where C is the 1st axis of dy"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;

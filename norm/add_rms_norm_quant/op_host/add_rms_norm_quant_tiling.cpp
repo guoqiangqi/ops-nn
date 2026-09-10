@@ -13,6 +13,7 @@
  * \brief
  */
 #include <iostream>
+#include <limits>
 #include "op_host/tiling_util.h"
 #include "add_rms_norm_quant_tiling.h"
 
@@ -131,15 +132,27 @@ ge::graphStatus GetOpDescInfo(gert::TilingContext* context, uint32_t& numCol, ui
     const gert::Shape gammaShape = context->GetInputShape(INPUT_IDX_GAMMA)->GetStorageShape();
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    float epsilon = *attrs->GetFloat(1);
-    bool divMode = *attrs->GetBool(2);
-    numCol = gammaShape.GetShapeSize();
+    float epsilon = 1e-6f;
+    bool divMode = true;
+    const float* epsilonPtr = attrs->GetFloat(1);
+    const bool* divModePtr = attrs->GetBool(2);
+    OP_CHECK_IF((epsilonPtr == nullptr), OP_LOGE(context, "Error: epsilonPtr is nullptr."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((divModePtr == nullptr), OP_LOGE(context, "Error: divModePtr is nullptr."), return ge::GRAPH_FAILED);
+    epsilon = *epsilonPtr;
+    divMode = *divModePtr;
+
+    uint64_t numColTmp = static_cast<uint64_t>(gammaShape.GetShapeSize());
     size_t xDimNum = xShape.GetDimNum();
     size_t gammaDimNum = gammaShape.GetDimNum();
-    numRow = 1U;
+    uint64_t numRowTmp = 1U;
     for (size_t i = 0; i < xDimNum - gammaDimNum; i++) {
-        numRow *= xShape.GetDim(i);
+        numRowTmp *= static_cast<uint64_t>(xShape.GetDim(i));
     }
+    OP_CHECK_IF(numRowTmp > std::numeric_limits<uint32_t>::max() || numColTmp > std::numeric_limits<uint32_t>::max(),
+                OP_LOGE(context, "Invalid shape: numRow %lu or numCol %lu exceeds uint32 max.", numRowTmp, numColTmp),
+                return ge::GRAPH_FAILED);
+    numCol = static_cast<uint32_t>(numColTmp);
+    numRow = static_cast<uint32_t>(numRowTmp);
     float avgFactor = (numCol == INT_ZERO) ? 0.0f : 1.0f / static_cast<float>(numCol);
     // 可选参数占用ubFactor的大小, 有beta和s2时，才是新增场景，否则不做改变
     if (hasScales2 > INT_ZERO || hasBeta > INT_ZERO) {
@@ -233,7 +246,7 @@ static ge::graphStatus Tiling4AddRmsNormQuantNotRegbase(gert::TilingContext* con
 {
     OP_LOGD("Tiling4AddRmsNormQuantNotRegbase", "Enter Tiling4AddRmsNormQuantNotRegbase");
 
-    auto ptrCompileInfo = reinterpret_cast<const AddRmsNormQuantCompileInfo*>(context->GetCompileInfo());
+    auto ptrCompileInfo = static_cast<const AddRmsNormQuantCompileInfo*>(context->GetCompileInfo());
     uint32_t numCore;
     InitPlatformParams(context, ptrCompileInfo, numCore);
 
