@@ -31,12 +31,10 @@ public:
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR updates, GM_ADDR y, GM_ADDR workspace);
     __aicore__ inline void Process();
     __aicore__ inline void ProcessSplitCol();
-    __aicore__ inline void ProcessSplitCol();
 
 private:
     __aicore__ inline void CopyInUpdate(LocalTensor<PARAMS_T>& updateLocal);
     __aicore__ inline void CopyOutUpdate(LocalTensor<PARAMS_T>& updateLocal, uint64_t varGmOffSet);
-    __aicore__ inline void InitSplitCol(GM_ADDR x, GM_ADDR indices, GM_ADDR updates, GM_ADDR y, GM_ADDR workspace);
     __aicore__ inline void InitSplitCol(GM_ADDR x, GM_ADDR indices, GM_ADDR updates, GM_ADDR y, GM_ADDR workspace);
 
 private:
@@ -106,10 +104,6 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimd<PARAMS_T, INDICES_T, TYP
 {
     // if input is empty, return directly
     if (this->tiling_.sliceSize == 0) {
-        return;
-    }
-    if (this->tiling_.isPcieThrough == 1) {
-        ProcessSplitCol();
         return;
     }
     if (this->tiling_.isPcieThrough == 1) {
