@@ -49,6 +49,16 @@ public:
             powerOfTwo_ *= AddLayerNorm::NUM_TWO;
         }
 
+        // split 1/cols into an exact power-of-two reciprocal (no rounding error accumulated through
+        // the finalize reduction) plus a one-shot correction applied after DichotomyAdd, mirroring
+        // the upstream add_layer_norm welford finalize precision fix
+        uint64_t reducePowerOfTwo = 1;
+        while (reducePowerOfTwo < static_cast<uint64_t>(cols_)) {
+            reducePowerOfTwo *= AddLayerNorm::NUM_TWO;
+        }
+        reduceScale_ = 1.0f / static_cast<float>(reducePowerOfTwo);
+        reduceScaleCorrection_ = static_cast<float>(reducePowerOfTwo) / static_cast<float>(cols_);
+
         uint64_t gmOffset = (tilingData->rowsPerCore * cols_) * coreIdx;
         if (coreIdx < GetBlockNum() - 1) {
             // non-tail cores
@@ -163,20 +173,20 @@ public:
                                                LocalTensor<SCALE_TYPE>& offsetLocal, float mean, float rstd,
                                                LocalTensor<int8_t>& yLocal, uint32_t colsCount, uint32_t vlFp32)
     {
-        __local_mem__ X1_TYPE* x1Addr = (__local_mem__ X1_TYPE*)x1Local[0].GetPhyAddr();
-        __local_mem__ X1_TYPE* x2Addr = (__local_mem__ X1_TYPE*)x2Local[0].GetPhyAddr();
-        __local_mem__ X1_TYPE* betaAddr = (__local_mem__ X1_TYPE*)betaLocal[0].GetPhyAddr();
-        __local_mem__ X1_TYPE* gammaAddr = (__local_mem__ X1_TYPE*)gammaLocal[0].GetPhyAddr();
-        __local_mem__ SCALE_TYPE* scaleAddr = (__local_mem__ SCALE_TYPE*)scaleLocal[0].GetPhyAddr();
-        __local_mem__ int8_t* quantOutAddr = (__local_mem__ int8_t*)yLocal[0].GetPhyAddr();
+        __ubuf__ X1_TYPE* x1Addr = (__ubuf__ X1_TYPE*)x1Local[0].GetPhyAddr();
+        __ubuf__ X1_TYPE* x2Addr = (__ubuf__ X1_TYPE*)x2Local[0].GetPhyAddr();
+        __ubuf__ X1_TYPE* betaAddr = (__ubuf__ X1_TYPE*)betaLocal[0].GetPhyAddr();
+        __ubuf__ X1_TYPE* gammaAddr = (__ubuf__ X1_TYPE*)gammaLocal[0].GetPhyAddr();
+        __ubuf__ SCALE_TYPE* scaleAddr = (__ubuf__ SCALE_TYPE*)scaleLocal[0].GetPhyAddr();
+        __ubuf__ int8_t* quantOutAddr = (__ubuf__ int8_t*)yLocal[0].GetPhyAddr();
 
-        __local_mem__ X1_TYPE* biasAddr;
-        __local_mem__ SCALE_TYPE* offsetAddr;
+        __ubuf__ X1_TYPE* biasAddr;
+        __ubuf__ SCALE_TYPE* offsetAddr;
 
         if constexpr (IS_BIAS_ELEWISE || IS_BIAS_BROADCAST) {
-            biasAddr = (__local_mem__ X1_TYPE*)biasLocal[0].GetPhyAddr();
+            biasAddr = (__ubuf__ X1_TYPE*)biasLocal[0].GetPhyAddr();
         }
-        CONST_CONDITIONAL_ASSIGN(IS_OFFSET_EXIST, offsetAddr, (__local_mem__ SCALE_TYPE*)offsetLocal[0].GetPhyAddr());
+        CONST_CONDITIONAL_ASSIGN(IS_OFFSET_EXIST, offsetAddr, (__ubuf__ SCALE_TYPE*)offsetLocal[0].GetPhyAddr());
 
         uint16_t colsLoopCount = CEIL_DIV(colsCount, vlFp32);
 
@@ -226,8 +236,8 @@ public:
 
                 Round2Int8(quantOut, x, pregLoop);
 
-                DataCopy<int8_t, StoreDist::DIST_PACK4_B32>((__local_mem__ int8_t*)quantOutAddr + i * vlFp32, quantOut,
-                                                            pregLoop);
+                StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>((__ubuf__ int8_t*)quantOutAddr + i * vlFp32, quantOut,
+                                                              pregLoop);
             }
         }
     }
@@ -307,16 +317,17 @@ public:
                 biasOffset += copyLen;
             }
 
-            float reduceScale = float(1.0) / static_cast<float>(cols_);
             if (colsTail_ != colsPerLoop_) {
                 VFWelfordParallelFinalizeNonAlign(meanLocal, rstdLocal, tmpMeanLocal, tmpVarLocal, binaryAddLocal,
                                                   colsPerLoop_, binaryAddNum_, binaryAddK_, binaryAddLastNum_, 0,
-                                                  colsTail_, reduceScale, count - 1, eps_);
+                                                  colsTail_, reduceScale_, reduceScaleCorrection_, count - 1, eps_);
             } else {
-                float scale = float(1.0) / static_cast<float>(colsPerLoop_);
+                float scale = 1.0f / static_cast<float>(powerOfTwo_);
+                float scaleCorrection = static_cast<float>(powerOfTwo_) / static_cast<float>(colsPerLoop_);
                 VFWelfordParallelFinalizeAlign(meanLocal, rstdLocal, tmpMeanLocal, tmpVarLocal, binaryAddLocal,
                                                colsPerLoop_, binaryAddNum_, binaryAddK_, binaryAddLastNum_, 0,
-                                               reduceScale, scale, count, eps_);
+                                               reduceScale_, reduceScaleCorrection_, scale, scaleCorrection, count,
+                                               eps_);
             }
 
             event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
@@ -445,6 +456,8 @@ private:
     int64_t binaryAddK_;
     int64_t binaryAddLastNum_;
     int64_t powerOfTwo_;
+    float reduceScale_;
+    float reduceScaleCorrection_;
     float eps_;
 
     bool outputX_;

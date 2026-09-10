@@ -268,7 +268,6 @@ static void RunRegbaseTilingCase(gert::StorageShape& input_shape, gert::StorageS
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
-    auto gen_simplifiedkey_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->gen_simplifiedkey;
 
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
@@ -319,8 +318,6 @@ static void RunRegbaseTilingCase(gert::StorageShape& input_shape, gert::StorageS
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
-    ge::char_t simplifiedKey[100];
-    ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
 
     tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);

@@ -252,52 +252,7 @@ static ge::graphStatus TilingPrepare4QuantizeAddLayerNorm(gert::TilingParseConte
     return ge::GRAPH_SUCCESS;
 }
 
-inline ge::graphStatus GenSimplifiedKey4QuantizeAddLayerNorm(gert::TilingContext* context, ge::char_t* simplifiedKey)
-{
-    OP_LOGW("QuantizeAddLayerNorm", "Enter QuantizeAddLayerNorm genSimplifiedKey.");
-    constexpr size_t DEST_MAX = 100;
-    constexpr size_t MAX_LEN_SIMPLIFIED_KEY = 256;
-    OP_CHECK_IF(nullptr == context, OP_LOGE("QuantizeAddLayerNorm", "Context is null"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(nullptr == simplifiedKey, OP_LOGE(context, "SimplifiedKey is null"), return ge::GRAPH_FAILED);
-
-    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(X1_IDX));
-    int32_t x1Dtype = static_cast<int32_t>(context->GetInputDesc(X1_IDX)->GetDataType());
-    // bias / scales required inputs; zero_points optional
-    int32_t biasDtype = static_cast<int32_t>(context->GetInputDesc(BIAS_IDX)->GetDataType());
-    int32_t scaleDtype = static_cast<int32_t>(context->GetInputDesc(SCALE_IDX)->GetDataType());
-    int32_t offsetDtype = -1;
-    OP_CHECK_IF(context->GetOptionalInputDesc(ZERO_POINT_IDX) != nullptr,
-                OP_LOGW(context, "Optional input zero_points exist"),
-                offsetDtype = static_cast<int32_t>(context->GetOptionalInputDesc(ZERO_POINT_IDX)->GetDataType()));
-
-    std::string simpleKeyTemp = "";
-    strcat_s(simplifiedKey, DEST_MAX, "diy,");
-    simpleKeyTemp
-        .append(std::to_string(x1Dtype)) // x1
-        .append("/")
-        .append(std::to_string(x1Dtype)) // x2
-        .append("/")
-        .append(std::to_string(x1Dtype)) // gamma
-        .append("/")
-        .append(std::to_string(x1Dtype)) // beta
-        .append("/")
-        .append(std::to_string(biasDtype)) // bias
-        .append("/")
-        .append(std::to_string(scaleDtype)) // scales
-        .append("/")
-        .append(std::to_string(offsetDtype)); // zero_points
-    OP_LOGW(context, "SimpleKeyTemp: %s", simpleKeyTemp.c_str());
-    errno_t err = strcat_s(simplifiedKey, DEST_MAX, simpleKeyTemp.c_str());
-    OP_CHECK_IF((err != 0), OP_LOGE(context, "Error: strcat_s failed with error code %d.", err),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(strlen(simplifiedKey) > MAX_LEN_SIMPLIFIED_KEY,
-                OP_LOGE(context, "len of simplifiedKey exceeds max length."), return ge::GRAPH_FAILED);
-    OP_LOGW("QuantizeAddLayerNorm", "Finish genSimplifiedKey.");
-    return ge::GRAPH_SUCCESS;
-}
-
 IMPL_OP_OPTILING(QuantizeAddLayerNorm)
     .Tiling(Tiling4QuantizeAddLayerNorm)
-    .TilingParse<QuantizeAddLayerNormCompileInfo>(TilingPrepare4QuantizeAddLayerNorm)
-    .GenSimplifiedKey(GenSimplifiedKey4QuantizeAddLayerNorm);
+    .TilingParse<QuantizeAddLayerNormCompileInfo>(TilingPrepare4QuantizeAddLayerNorm);
 } // namespace optiling

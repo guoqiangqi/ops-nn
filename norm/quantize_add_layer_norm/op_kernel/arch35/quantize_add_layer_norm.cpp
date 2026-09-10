@@ -9,13 +9,13 @@
  */
 
 /*!
- * \file quantize_add_layer_norm_apt.cpp
+ * \file quantize_add_layer_norm.cpp
  * \brief ascend950 (arch35/regbase) kernel entry for QuantizeAddLayerNorm.
  *        Tiling key layout: 8000(prefix) + 100(welford) + bias(1 elewise / 2 brc)
  *                           + quantmode(0 mul / 10 per_channel div / 20 per_tensor scalar mul)
  */
-#include "./arch35/quantize_add_layer_norm_static_quant_regbase_full_load_kernel.h"
-#include "./arch35/quantize_add_layer_norm_static_quant_regbase_welford_kernel.h"
+#include "quantize_add_layer_norm_static_quant_regbase_full_load_kernel.h"
+#include "quantize_add_layer_norm_static_quant_regbase_welford_kernel.h"
 
 #define TILING_FULL_LOAD_BIAS_ELEWISE_MUL_SCALE 8001
 #define TILING_FULL_LOAD_BIAS_BRC_MUL_SCALE 8002
