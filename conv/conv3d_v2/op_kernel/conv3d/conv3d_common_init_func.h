@@ -179,6 +179,7 @@ struct Init {
     static __aicore__ inline void InitParams(Intf* self, const void* __restrict tiling)
     {
         self->ctx.conv3dTiling = static_cast<const Ops::NN::Conv3dV2::TConv3DTiling*>(tiling);
+        self->iterateMFirstRT = (self->ctx.conv3dTiling->iterateMNOrder == 0);
         self->ctx.kernelH = self->ctx.conv3dTiling->kernelH;
         self->ctx.kernelW = self->ctx.conv3dTiling->kernelW;
         self->ctx.kernelD = self->ctx.conv3dTiling->kernelD;

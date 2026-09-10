@@ -148,8 +148,7 @@ bool ConvTilingAlgorithmBase::CheckOptGroupPreload() const
     bool nBL1FullloadFlag = tilingIns_->l1TilingInfo.nBL1 == static_cast<uint64_t>(tilingIns_->shapeInfo.singleCo);
     bool fullLoadFlag = kAL1FullloadFlag && kBL1FullloadFlag && nBL1FullloadFlag;
 
-    bool otherFlag = tilingIns_->l1TilingInfo.iterateMNOrder == IterateMNOrder::ITER_M_FST &&
-                     tilingIns_->ubTilingInfo.mUb == 0 && tilingIns_->ubTilingInfo.nUb == 0;
+    bool otherFlag = tilingIns_->ubTilingInfo.mUb == 0 && tilingIns_->ubTilingInfo.nUb == 0;
 
     bool multiMNFlag = tilingIns_->l1TilingInfo.mAL1 == tilingIns_->l0TilingInfo.mL0;
     if (tilingIns_->outputOrder == static_cast<int8_t>(OutputOrder::HW)) {
