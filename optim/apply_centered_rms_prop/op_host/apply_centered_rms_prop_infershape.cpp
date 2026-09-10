@@ -16,11 +16,9 @@
  *
  * Single output var has the same shape and dtype as var (input 0).
  */
-#include <set>
 #include "util/shape_util.h"
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
-#include "exe_graph/runtime/infer_datatype_context.h"
 #include "op_common/log/log.h"
 
 using namespace ge;
@@ -41,26 +39,6 @@ static ge::graphStatus InferShape4ApplyCenteredRMSProp(gert::InferShapeContext* 
     return ge::GRAPH_SUCCESS;
 }
 
-// Dtype whitelist: only FP16/FP32/BF16. Reject int16/int32/etc as illegal dtype.
-static ge::graphStatus InferDataType4ApplyCenteredRMSProp(gert::InferDataTypeContext* context)
-{
-    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
-    const char* inputNames[] = {"var", "mg", "ms", "mom", "lr", "rho", "momentum", "epsilon", "grad"};
-    for (size_t idx = 0; idx < 9; idx++) {
-        ge::DataType dt = context->GetInputDataType(idx);
-        OP_CHECK_IF(supportedDtype.count(dt) == 0,
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), inputNames[idx],
-                                                          Ops::Base::ToString(dt).c_str(),
-                                                          "The dtype must be one of DT_FLOAT16, DT_FLOAT or DT_BF16"),
-                    return ge::GRAPH_FAILED);
-    }
-    ge::DataType varDt = context->GetInputDataType(0);
-    context->SetOutputDataType(0, varDt);
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(ApplyCenteredRMSProp)
-    .InferShape(InferShape4ApplyCenteredRMSProp)
-    .InferDataType(InferDataType4ApplyCenteredRMSProp);
+IMPL_OP_INFERSHAPE(ApplyCenteredRMSProp).InferShape(InferShape4ApplyCenteredRMSProp);
 
 } // namespace ops
