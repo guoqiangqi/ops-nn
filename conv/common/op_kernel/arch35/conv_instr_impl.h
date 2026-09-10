@@ -56,6 +56,7 @@ public:
         DataCopyPad<ChannelWiseT>(tensorL1, tensorGm[gmStartAddr], dataCopyParams, padParams);
     }
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
     __aicore__ inline void LoadChannelWiseL1(const LocalTensor<ChannelWiseT>& tensorL1,
                                              const GlobalTensor<ChannelWiseT>& tensorGm)
     {
@@ -67,6 +68,10 @@ public:
             LoadChannelWiseL1FullLoad(tensorL1, tensorGm, currentNL0_, tensorGmOffset);
         }
     }
+#else
+    __aicore__ inline void LoadChannelWiseL1(const LocalTensor<ChannelWiseT>& tensorL1,
+                                             const GlobalTensor<ChannelWiseT>& tensorGm,
+                                             IterateParam& iterParam)
 
 private:
     Intf* self_ = nullptr;
@@ -90,7 +95,7 @@ public:
     }
 
     __aicore__ inline void SetN(uint64_t n) { currentNL0_ = n; }
-
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ != 5162)
     __aicore__ inline void LoadBiasBt(const LocalTensor<BiasBtT>& biasBt, const LocalTensor<BiasL1T>& biasL1)
     {
         if ASCEND_IS_AIV {
@@ -117,12 +122,31 @@ public:
 #endif
         DataCopy(biasBt, biasL1[offset], biasBtCopyParams);
     }
+#else
+    __aicore__ inline void LoadBiasBt(const LocalTensor<BiasBtT>& biasBt, const LocalTensor<BiasL1T>& biasL1,
+                                      IterateParam& iterParam)
+#endif
 
 private:
     Intf* self_ = nullptr;
     uint64_t currentNL0_ = 0;
     uint64_t groupStride = 0;
 };
+
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+template <class Intf, typename ChannelWiseT>
+class LoadChannelWiseFBTools{
+public:
+    __aicore__ inline LoadChannelWiseFBTools() {}
+
+    __aicore__ inline void SetParams(Intf* self)
+    {
+        self_ = self;
+    }
+    __aicore__ inline void LoadChannelWiseFB(const LocalTensor<ChannelWiseT>& tensorFB,
+                                             const LocalTensor<ChannelWiseT>& tensorL1,
+                                             IterateParam& iterParam, const DstMemBlockMode& dstMemBlock);
+#endif
 
 template <class Intf>
 class LoadBL0Tools {
@@ -135,6 +159,7 @@ public:
         nStep_ = self_->ctx.convTilingData->nL0 / BLOCK_L0_N;
     }
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ != 5162)
     __aicore__ inline void SetN(uint64_t n)
     {
         if constexpr (Intf::isKL1NL0FullLoad) {
@@ -169,6 +194,14 @@ public:
         LoadData<TPosition::B2, TPosition::B1, typename Intf::WeightT>(bl0, self_->ctx.bl1, param_);
 #endif
     }
+#else
+    __aicore__ inline void SetN(IterateParam& iterParam);
+    __aicore__ inline void SetFirst(IterateParam& iterParam);
+    __aicore__ inline uint64_t CalcOffsetForWeightByPass(IterateParam& iterParam);
+    __aicore__ inline void LoadBL0(const uint64_t& kStartPosition, const uint64_t& kStep,
+                                   const LocalTensor<typename Intf::WeightT>& bl0,
+                                   uint64_t bgmOffset);
+#endif
 
     __aicore__ inline void FullLoadBL0(const LocalTensor<typename Intf::WeightT>& bl0)
     {
@@ -195,6 +228,9 @@ private:
     uint64_t ratioOfNToN0 = 0;
     uint64_t nStep_ = 0;
     Load2DBitModeParam param_;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+    LoadData2DParamsV2 weightByPassParam_;
+#endif
 };
 
 template <class Intf>
@@ -204,6 +240,7 @@ public:
 
     __aicore__ inline void SetParams(Intf* self) { self_ = self; }
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ != 5162)
     __aicore__ inline void Mad(const uint64_t& kIter, const LocalTensor<typename Intf::FmapT>& al0,
                                const LocalTensor<typename Intf::WeightT>& bl0, const MmadParams& mmadParams)
     {
@@ -223,6 +260,11 @@ public:
                                                                                     mmadParams);
         }
     }
+#else
+    __aicore__ inline void Mad(const LocalTensor<typename Intf::FmapT>& al0,
+                               const LocalTensor<typename Intf::WeightT>& bl0, const ConvFixParams& convFixParams,
+                               IterateParam& iterParam);
+#endif
 
 private:
     __aicore__ inline bool IsKL0Tail(const uint64_t& kIter) { return kIter == self_->ctx.maxKL0Iter; }
@@ -231,6 +273,7 @@ private:
     Intf* self_ = nullptr;
 };
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ != 5162)
 template <class Intf, typename OutputT, uint64_t FixpipeIdx = 0>
 __aicore__ inline QuantMode_t GetQuantPreHif8Fp8(Intf* self)
 {
@@ -304,6 +347,7 @@ __aicore__ inline QuantMode_t GetQuantPreHif8Fp8(Intf* self)
 
     return QuantMode_t::F322F16;
 }
+#endif
 
 template <class Intf, typename OutputT, uint64_t FixpipeIdx = 0>
 __aicore__ inline QuantMode_t GetQuantPreInt32(Intf* self)
@@ -404,6 +448,8 @@ __aicore__ inline QuantMode_t GetQuantPre(Intf* self)
     }
 
     return QuantMode_t::F322F16;
+}
+
 }
 
 }; // namespace ConvFunc
