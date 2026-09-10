@@ -74,39 +74,35 @@ static ge::graphStatus HandleUnknownRankShapesV2(gert::InferShapeContext* contex
                                                  bool smooth1Exist, bool smooth2Exist,
                                                  const gert::ContinuousVector* outputMaskAttr, size_t outputMaskLen)
 {
-    if (IsUnknownRank(*x1Shape) || IsUnknownRank(*gammaShape)) {
-        if (outputMaskLen != OUTPUT_MASK_NULLPTR_LEN) {
-            const bool* v2OutputMask = static_cast<const bool*>(outputMaskAttr->GetData());
-            if (v2OutputMask[0]) {
-                SetUnknownRank(*outScale1Shape);
-                *y1Shape = *x1Shape;
-            } else {
-                *outScale1Shape = gert::Shape({1});
-            }
-            if (v2OutputMask[1]) {
-                SetUnknownRank(*outScale2Shape);
-                *y2Shape = *x1Shape;
-            } else {
-                *outScale2Shape = gert::Shape({1});
-            }
-            *y3Shape = v2OutputMask[2] ? *x1Shape : gert::Shape({1});
-            *y4Shape = v2OutputMask[3] ? *x1Shape : gert::Shape({1});
-        } else {
-            *y1Shape = *x1Shape;
+    if (outputMaskLen != OUTPUT_MASK_NULLPTR_LEN) {
+        const bool* v2OutputMask = static_cast<const bool*>(outputMaskAttr->GetData());
+        if (v2OutputMask[0]) {
             SetUnknownRank(*outScale1Shape);
-            *y3Shape = *x1Shape;
-            *y4Shape = *x1Shape;
-            if (smooth1Exist && smooth2Exist) {
-                *y2Shape = *x1Shape;
-                *outScale2Shape = *outScale1Shape;
-            } else {
-                *outScale2Shape = gert::Shape({1});
-            }
+            *y1Shape = *x1Shape;
+        } else {
+            *outScale1Shape = gert::Shape({1});
         }
-        OP_LOGI(context, "End to do InferShape4AddRmsNormDynamicQuantV2 with unknown rank.");
-        return GRAPH_SUCCESS;
+        if (v2OutputMask[1]) {
+            SetUnknownRank(*outScale2Shape);
+            *y2Shape = *x1Shape;
+        } else {
+            *outScale2Shape = gert::Shape({1});
+        }
+        *y3Shape = v2OutputMask[2] ? *x1Shape : gert::Shape({1});
+        *y4Shape = v2OutputMask[3] ? *x1Shape : gert::Shape({1});
+    } else {
+        *y1Shape = *x1Shape;
+        SetUnknownRank(*outScale1Shape);
+        *y3Shape = *x1Shape;
+        *y4Shape = *x1Shape;
+        if (smooth1Exist && smooth2Exist) {
+            *y2Shape = *x1Shape;
+            *outScale2Shape = *outScale1Shape;
+        } else {
+            *outScale2Shape = gert::Shape({1});
+        }
     }
-
+    OP_LOGI(context, "End to do InferShape4AddRmsNormDynamicQuantV2 with unknown rank.");
     return GRAPH_SUCCESS;
 }
 
