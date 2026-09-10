@@ -194,6 +194,7 @@ public:
         currentNL0_ = n;
     }
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ != 5162)
     __aicore__ inline void SetFixpipeIntriParams(FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR>& intriParams)
     {
         if constexpr (Intf::isDmaFlag) {
@@ -477,6 +478,16 @@ public:
             Fixpipe<OutputT, typename Intf::L0cT, config>(output[offset], self_->ctx.cl0, intriParams);
         }
     }
+#else
+    __aicore__ inline uint64_t CalcFixpipeOffset(IterateParam& iterParam);
+
+    __aicore__ inline void SetFixpipeIntriParamsConvToL1(FixpipeParams& intriParams, IterateParam& iterParam);
+
+    template <template <typename> class TensorTypeT, const FixpipeConfig& config>
+    __aicore__ inline void CopyOut(const TensorTypeT<OutputT>& output, IterateParam& iterParam,
+                                   CopyUbInfo* ubInfo = nullptr);
+
+#endif
 
 private:
     Intf* self_ = nullptr;

@@ -373,6 +373,18 @@ uint64_t Conv2dBaseTiling::GetNoPad() const
     return CONV_HAS_PAD;
 }
 
+uint64_t Conv2dBaseTiling::GetConvToL1Mode() const
+{
+    if(!conv2dApiTiling_.GetIsWeightBypassL1() && conv2dApiTiling_.GetIsTilingKh()) {
+        return CONV_TO_L1_ENABLE_TILING_KH;
+    }
+
+    if (!conv2dApiTiling_.GetIsWeightBypassL1()) {
+        return CONV_TO_L1_ENABLE_L1;
+    }
+    return CONV_TO_L1_ENABLE_WEIGHT_BY_PASS;
+}
+
 ge::graphStatus Conv2dBaseTiling::SetTilingKey()
 {
     tilingKeyPara_.groupType = GetGroupTypeVal();
@@ -394,6 +406,7 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
     }
     tilingKeyPara_.smallKernel = GetSmallKernelVal();
     ReSetTilingKeyPara();
+    tilingKeyPara_.convToL1 = IsSoc5162(opInfo_->npuArch) ? GetConvToL1Mode() : CONV_TO_L1_DISABLE;
     if (IsWeightNZFormat(descInfo_.weightFormat)) {
         tilingKey_ = GET_TPL_TILING_KEY(
             tilingKeyPara_.fmpTiling, tilingKeyPara_.weightTiling, tilingKeyPara_.l1PingPong, tilingKeyPara_.l0PingPong,
@@ -406,7 +419,8 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
             tilingKeyPara_.fmpTiling, tilingKeyPara_.weightTiling, tilingKeyPara_.l1PingPong, tilingKeyPara_.l0PingPong,
             tilingKeyPara_.outputOrder, tilingKeyPara_.iterOrder, tilingKeyPara_.groupType,
             tilingKeyPara_.enableSmallChannel, tilingKeyPara_.weightUbTrans, tilingKeyPara_.fmapCppyMode,
-            tilingKeyPara_.innerBatch, tilingKeyPara_.disContinuous, 0, 0, 0, tilingKeyPara_.smallKernel);
+            tilingKeyPara_.innerBatch, tilingKeyPara_.disContinuous, 0, 0, 0, tilingKeyPara_.smallKernel,
+            tilingKeyPara_.convToL1);
     }
 
     OP_LOGD(context_->GetNodeName(), "%s AscendC: c04 mode status is: %d", paramInfo_.nodeType.c_str(),
