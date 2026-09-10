@@ -58,7 +58,7 @@ constexpr int32_t OUTPUT_RSTD_INDEX = 1;
 
 static ge::graphStatus GetPlatformInfo(const gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
-    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
+    auto platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     coreNum = ascendcPlatform.GetCoreNumAiv();
