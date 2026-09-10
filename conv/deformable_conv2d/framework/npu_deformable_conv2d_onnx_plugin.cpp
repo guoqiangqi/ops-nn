@@ -15,10 +15,9 @@ using namespace ge;
 
 namespace domi {
 using NodeProto = ge::onnx::NodeProto;
-constexpr int32_t kOffsetsInputIndex = 2; // offsets index in the onnx node inputs
 static Status ParseParamsNPUDeformableConv2D(const Message* op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
+    const NodeProto* node = reinterpret_cast<const NodeProto*>(op_src);
     if (node == nullptr) {
         OP_LOGE("DeformableConv2D", "Dynamic cast op_src to NodeProto failed");
         return FAILED;
@@ -160,7 +159,7 @@ static Status ParseOpToGraphDeformableConv2D(const ge::Operator& op, ge::Graph& 
         OP_LOGE(GetOpName(op).c_str(), "update weight format failed.");
         return FAILED;
     }
-    if (ChangeFormatFromOnnx(DeformableConv2D, kOffsetsInputIndex, ge::FORMAT_NCHW, true) != SUCCESS) {
+    if (ChangeFormatFromOnnx(DeformableConv2D, 2, ge::FORMAT_NCHW, true) != SUCCESS) {
         OP_LOGE(GetOpName(op).c_str(), "update offset format failed.");
         return FAILED;
     }
