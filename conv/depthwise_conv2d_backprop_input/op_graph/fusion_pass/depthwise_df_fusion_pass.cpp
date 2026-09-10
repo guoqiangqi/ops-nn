@@ -64,7 +64,22 @@ bool DepthwiseDfFusionPass::GetResizeDepthwiseFilterShape(std::vector<int64_t>& 
     return true;
 }
 
-bool DepthwiseDfFusionPass::ValidateArch35Descs()
+// input_size是否为const：D算子的input_size为属性，视为const；
+// 动态算子的input_size由Const节点输入时视为const（其余场景由infershape层拦截）
+bool DepthwiseDfFusionPass::IsInputSizeConst(const GNode& matchedNode) const
+{
+    if (!isDynamic) {
+        return true;
+    }
+    auto inputSizeNode = matchedNode.GetInDataNodesAndPortIndexs(INPUT_SIZE_INDEX).first;
+    if (inputSizeNode == nullptr) {
+        return false;
+    }
+    AscendString inputSizeNodeType;
+    return inputSizeNode->GetType(inputSizeNodeType) == GRAPH_SUCCESS && inputSizeNodeType == "Const";
+}
+
+bool DepthwiseDfFusionPass::ValidateArch35Descs(const GNode& matchedNode)
 {
     const TensorDesc& filterDesc = isDynamic ? input1Desc : input0Desc;
     const TensorDesc& dedyDesc = isDynamic ? input2Desc : input1Desc;
@@ -76,12 +91,13 @@ bool DepthwiseDfFusionPass::ValidateArch35Descs()
     }
     auto dedyOriShape = dedyDesc.GetOriginShape();
     size_t dedyDims = dedyOriShape.GetDims().size();
-    // 与1.0 TBE通用化层保持一致(dynamic/depthwise_conv2d_backprop_input.py DYNAMIC_RANK_FLAG)：
-    // out_backprop支持-1，不支持[-2]
-    OP_CHECK_IF(dedyDims != static_cast<size_t>(GRAD_OUTPUT_DIM) ||
-                    (dedyDims == UNKNOWN_RANK_DIM && dedyOriShape.GetDim(0) == UNKNOWN_RANK_DIM_VALUE),
-                OP_LOGE(GetNodeType().GetString(), "out_backprop dims should be 4, unknown rank shape [-2] is not "
-                        "supported, but got dims=%zu", dedyDims),
+    const bool isUnknownRankDedy = dedyDims == UNKNOWN_RANK_DIM && dedyOriShape.GetDim(0) == UNKNOWN_RANK_DIM_VALUE;
+    // depthwisedx拦截规格：input_size为const时out_backprop不支持[-2]（支持-1），
+    // input_size为非const时out_backprop支持-1/-2
+    OP_CHECK_IF((dedyDims != static_cast<size_t>(GRAD_OUTPUT_DIM) && !isUnknownRankDedy) ||
+                    (isUnknownRankDedy && IsInputSizeConst(matchedNode)),
+                OP_LOGE(GetNodeType().GetString(), "out_backprop dims should be 4, and [-2] is not supported when "
+                        "input_size is const, but got dims=%zu", dedyDims),
                 return false);
     ge::Format gradOutputFormat = dedyDesc.GetOriginFormat();
     ge::Format outputFormat = outputDesc.GetOriginFormat();
@@ -95,7 +111,7 @@ bool DepthwiseDfFusionPass::ValidateArch35Descs()
 bool DepthwiseDfFusionPass::ValidateFilterDesc(const GNode& matchedNode)
 {
     if (isArch35) {
-        OP_CHECK_IF(!ValidateArch35Descs(), OP_LOGE(GetNodeType().GetString(), "ValidateArch35Descs failed"),
+        OP_CHECK_IF(!ValidateArch35Descs(matchedNode), OP_LOGE(GetNodeType().GetString(), "ValidateArch35Descs failed"),
                     return false);
     }
     int64_t groups = 0;
