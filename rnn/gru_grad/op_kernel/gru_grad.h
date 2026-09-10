@@ -366,6 +366,7 @@ private:
         }
 
         this->dgateMM.SetTensorA(this->workGm.dGhGm[tAOff + this->dgateOffsets.AOffset], false);
+
         if (this->tiling->isSeqLength) {
             int64_t curBatch = this->inputGm.batchSizesGm.GetValue(gateIdx);
             int64_t coreStartM = this->dgateTail.mCoreIndx * this->dgateMMTiling.singleCoreM;
