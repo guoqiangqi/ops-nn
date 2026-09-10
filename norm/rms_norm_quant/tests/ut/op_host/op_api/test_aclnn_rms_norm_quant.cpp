@@ -17,6 +17,7 @@
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/tensor_desc.h"
+#include "opdev/platform.h"
 
 using namespace std;
 
@@ -26,6 +27,24 @@ protected:
 
     static void TearDownTestCase() { cout << "rms_norm_quant_test TearDown" << endl; }
 };
+
+static aclnnStatus TestAscend950GetWorkspaceSizeWithShapes(
+    const vector<int64_t>& xShape, const vector<int64_t>& gammaShape, const vector<int64_t>& betaShape,
+    const vector<int64_t>& scaleShape, const vector<int64_t>& offsetShape, const vector<int64_t>& yShape)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto x = TensorDesc(xShape, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gamma = TensorDesc(gammaShape, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto beta = TensorDesc(betaShape, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto scale = TensorDesc(scaleShape, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto offset = TensorDesc(offsetShape, ACL_INT8, ACL_FORMAT_ND);
+    auto y = TensorDesc(yShape, ACL_INT8, ACL_FORMAT_ND);
+    constexpr double epsilon = 1e-6;
+
+    auto ut = OP_API_UT(aclnnRmsNormQuant, INPUT(x, gamma, beta, scale, offset, epsilon, y), OUTPUT());
+    uint64_t workspaceSize = 0;
+    return ut.TestGetWorkspaceSize(&workspaceSize);
+}
 
 TEST_F(l2_rms_norm_quant_test, case_fp16_001)
 {
@@ -87,4 +106,40 @@ TEST_F(l2_rms_norm_quant_test, case_bf16_002)
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_rms_norm_quant_test, case_ascend950_empty_x_003)
+{
+    EXPECT_EQ(TestAscend950GetWorkspaceSizeWithShapes({0, 64}, {1, 64}, {1, 64}, {1}, {1}, {0, 64}),
+              ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_rms_norm_quant_test, case_ascend950_empty_gamma_004)
+{
+    EXPECT_EQ(TestAscend950GetWorkspaceSizeWithShapes({8, 64}, {0}, {1, 64}, {1}, {1}, {8, 64}),
+              ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_rms_norm_quant_test, case_ascend950_empty_beta_005)
+{
+    EXPECT_EQ(TestAscend950GetWorkspaceSizeWithShapes({8, 64}, {1, 64}, {0}, {1}, {1}, {8, 64}),
+              ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_rms_norm_quant_test, case_ascend950_empty_scale_006)
+{
+    EXPECT_EQ(TestAscend950GetWorkspaceSizeWithShapes({8, 64}, {1, 64}, {1, 64}, {0}, {1}, {8, 64}),
+              ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_rms_norm_quant_test, case_ascend950_empty_offset_007)
+{
+    EXPECT_EQ(TestAscend950GetWorkspaceSizeWithShapes({8, 64}, {1, 64}, {1, 64}, {1}, {0}, {8, 64}),
+              ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_rms_norm_quant_test, case_ascend950_empty_y_008)
+{
+    EXPECT_EQ(TestAscend950GetWorkspaceSizeWithShapes({8, 64}, {1, 64}, {1, 64}, {1}, {1}, {0, 64}),
+              ACLNN_ERR_PARAM_INVALID);
 }
