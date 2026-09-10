@@ -24,14 +24,16 @@ using namespace AscendC;
 template <typename TilingT>
 class BatchTileKIterator {
 public:
-    // 支持切K,K的维度为[batch,CeilDiv(tileH,SingleShapeTileH)] //当前简单点不切tileW
-    __aicore__ inline explicit BatchTileKIterator(uint32_t batch, uint32_t tilesH, uint32_t tilesW, uint32_t kBegin,
-                                                  uint32_t kLength)
+    // 支持切K,K的维度为[dCount,batch,CeilDiv(tileH,SingleShapeTileH)] //当前简单点不切tileW
+    // d放在k的最外层: 单个d内的batch*tileH全部耗尽后才切下一个d, 保证输入D切片的读取局部性
+    __aicore__ inline explicit BatchTileKIterator(uint32_t dCnt, uint32_t batch, uint32_t tilesH, uint32_t tilesW,
+                                                   uint32_t kBegin, uint32_t kLength)
         : batch_(batch),
           tilesH_(tilesH),
           tilesW_(tilesW),
           hSteps_(Ops::Base::CeilDiv(tilesH, SingleShapeTileH)),
           wSteps_(Ops::Base::CeilDiv(tilesW, SingleShapeTileW)),
+          dSteps_(batch * Ops::Base::CeilDiv(tilesH, SingleShapeTileH)),
           fullWSteps_(tilesW / SingleShapeTileW),
           kBegin_(kBegin),
           kLength_(kLength),
@@ -76,6 +78,11 @@ public:
 
     __aicore__ inline uint32_t BatchIdx() const { return batchIdx_; }
 
+    __aicore__ inline uint32_t DIdx() const { return dIdx_; }
+
+    // d折叠后驻留staging的n维 = dIdx * batch + batchIdx, 所有D切片共享同一份staging布局
+    __aicore__ inline uint32_t NIdx() const { return dIdx_ * batch_ + batchIdx_; }
+
 private:
     __aicore__ inline void NextFullWStage()
     {
@@ -114,8 +121,10 @@ private:
     __aicore__ inline void Update()
     {
         uint32_t kStep = processedKStep_ + kBegin_;
-        batchIdx_ = kStep / hSteps_;
-        uint32_t singleShapeTileHIdx = kStep - batchIdx_ * hSteps_;
+        dIdx_ = kStep / dSteps_;
+        uint32_t batchHStep = kStep - dIdx_ * dSteps_;
+        batchIdx_ = batchHStep / hSteps_;
+        uint32_t singleShapeTileHIdx = batchHStep - batchIdx_ * hSteps_;
         tileHIdx_ = singleShapeTileHIdx * SingleShapeTileH;
         if (wStage_ == FULL_W_STAGE) {
             tileWIdx_ = fullWStepIdx_ * SingleShapeTileW;
@@ -135,12 +144,14 @@ private:
     const uint32_t batch_;
     const uint32_t hSteps_;
     const uint32_t wSteps_;
+    const uint32_t dSteps_;
     const uint32_t fullWSteps_;
     const uint32_t kBegin_;
     const uint32_t kLength_;
     uint32_t tileHIdx_ = 0;
     uint32_t tileWIdx_ = 0;
     uint32_t batchIdx_ = 0;
+    uint32_t dIdx_ = 0;
     uint32_t tileKIdx_ = 0;
     uint32_t processedKStep_ = 0;
     uint32_t fullWStepIdx_ = 0;
@@ -173,6 +184,10 @@ public:
     __aicore__ inline uint32_t TileKIdx() const { return kIter_.TileKIdx(); }
 
     __aicore__ inline uint32_t BatchIdx() const { return kIter_.BatchIdx(); }
+
+    __aicore__ inline uint32_t DIdx() const { return kIter_.DIdx(); }
+
+    __aicore__ inline uint32_t NIdx() const { return kIter_.NIdx(); }
 
     __aicore__ inline void ResetSegmentsLimit() { count_ = 0; }
 
