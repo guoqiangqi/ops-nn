@@ -29,6 +29,7 @@ inline bool IsCubeVectorFuseSoc(fe::PlatFormInfos& platformInfo)
 const std::string NPU_ARCH_KEY_3510 = "3510";
 const std::string NPU_ARCH_KEY_FUSE = "FUSE";
 const std::string NPU_ARCH_KEY_9201 = "9201";
+const std::string NPU_ARCH_KEY_5162 = "5162";
 
 inline const std::string& GetNpuArchKey(fe::PlatFormInfos& platformInfo)
 {
