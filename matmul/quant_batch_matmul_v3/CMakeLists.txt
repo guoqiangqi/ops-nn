@@ -14,7 +14,7 @@ add_all_modules_sources(
 )
 
 add_kernel_sources(
-    COMPUTE_UNITS ascend910b ascend910_93 kirinx90 kirin9030 ascend310p
+    COMPUTE_UNITS ascend910b ascend910_93 kirinx90 kirin9030
     AUTO_SYNC false
 )
 
