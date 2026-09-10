@@ -57,7 +57,9 @@ bool IsFirstRoundSmallR(int64_t reduceLen)
            kFirstRoundSmallRLens.cend();
 }
 
-bool TryBuildSmallRConfig(const BNTrainingReducePublicInputs& inputs, BNTrainingReducePublicResult& result)
+static bool CheckSmallRPreconditions(const BNTrainingReducePublicInputs& inputs, int64_t& reduceLen,
+                                   int64_t& inputBytes, int64_t& outputBytes, int64_t& tileCount,
+                                   int32_t& usedCores, int64_t& smallLoops, int32_t& bigCores)
 {
     const int64_t n = inputs.shape[0];
     const int64_t channels = inputs.shape[1];
@@ -69,26 +71,33 @@ bool TryBuildSmallRConfig(const BNTrainingReducePublicInputs& inputs, BNTraining
         h > std::numeric_limits<int64_t>::max() / w) {
         return false;
     }
-    const int64_t reduceLen = h * w;
+    reduceLen = h * w;
     if (!IsFirstRoundSmallR(reduceLen)) {
         return false;
     }
 
-    const int64_t inputBytes = AlignBytes(kSmallRTileChannels * reduceLen * dtypeBytes);
-    const int64_t outputBytes = AlignBytes(kSmallRTileChannels * static_cast<int64_t>(sizeof(float)));
+    inputBytes = AlignBytes(kSmallRTileChannels * reduceLen * dtypeBytes);
+    outputBytes = AlignBytes(kSmallRTileChannels * static_cast<int64_t>(sizeof(float)));
     if (inputBytes > inputs.ubSize || outputBytes > inputs.ubSize - inputBytes ||
         outputBytes > inputs.ubSize - inputBytes - outputBytes) {
         return false;
     }
 
-    const int64_t tileCount = (channels + kSmallRTileChannels - 1) / kSmallRTileChannels;
-    const int32_t usedCores = static_cast<int32_t>(std::min<int64_t>(tileCount, inputs.coreNum));
+    tileCount = (channels + kSmallRTileChannels - 1) / kSmallRTileChannels;
+    usedCores = static_cast<int32_t>(std::min<int64_t>(tileCount, inputs.coreNum));
     if (usedCores <= 0) {
         return false;
     }
-    const int64_t smallLoops = tileCount / usedCores;
-    const int32_t bigCores = static_cast<int32_t>(tileCount % usedCores);
+    smallLoops = tileCount / usedCores;
+    bigCores = static_cast<int32_t>(tileCount % usedCores);
 
+    return true;
+}
+
+static void FillSmallRTilingData(BNTrainingReducePublicResult& result, int64_t channels, int64_t reduceLen,
+                                int64_t tileCount, int32_t usedCores, int64_t smallLoops, int32_t bigCores,
+                                int64_t inputBytes, int64_t outputBytes)
+{
     result.status = BNTrainingReducePublicStatus::SUCCESS;
     result.tilingKey = static_cast<int64_t>(BNTrainingReduceTilingKey::SMALL_R);
     result.blockDim = static_cast<uint32_t>(usedCores);
@@ -126,10 +135,25 @@ bool TryBuildSmallRConfig(const BNTrainingReducePublicInputs& inputs, BNTraining
     td.tmpBufUbSize = outputBytes;
     td.cacheBufUbSize = 0;
     td.rGroupCnt = 0;
-    return true;
 }
 
-BNTrainingReducePublicDType ConvertDType(ge::DataType dtype)
+bool TryBuildSmallRConfig(const BNTrainingReducePublicInputs& inputs, BNTrainingReducePublicResult& result)
+{
+    int64_t reduceLen = 0;
+    int64_t inputBytes = 0;
+    int64_t outputBytes = 0;
+    int64_t tileCount = 0;
+    int32_t usedCores = 0;
+    int64_t smallLoops = 0;
+    int32_t bigCores = 0;
+    if (!CheckSmallRPreconditions(inputs, reduceLen, inputBytes, outputBytes, tileCount, usedCores, smallLoops,
+                                  bigCores)) {
+        return false;
+    }
+    FillSmallRTilingData(result, inputs.shape[1], reduceLen, tileCount, usedCores, smallLoops, bigCores, inputBytes,
+                         outputBytes);
+    return true;
+}BNTrainingReducePublicDType ConvertDType(ge::DataType dtype)
 {
     switch (dtype) {
         case ge::DT_FLOAT16:
