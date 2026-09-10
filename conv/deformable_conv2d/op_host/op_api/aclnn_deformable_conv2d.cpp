@@ -475,7 +475,7 @@ static bool CheckFormat(DeformableConv2dInputTensor& inputTensor, ConvolutionOut
     return true;
 }
 
-static bool CheckAttrs(DeformableConv2dParams& params)
+static bool CheckAttrArraySizes(DeformableConv2dParams& params)
 {
     OP_CHECK(params.kernelSize->Size() == KERNEL_ARRAY_DIM_SIZE,
              OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_API_NAME, "kernelSize", std::to_string(params.kernelSize->Size()),
@@ -494,6 +494,11 @@ static bool CheckAttrs(DeformableConv2dParams& params)
                                           std::to_string(DILATION_ARRAY_DIM_SIZE)),
              return false);
 
+    return true;
+}
+
+static bool CheckAttrKernelStrideDilation(DeformableConv2dParams& params)
+{
     int64_t kH = (*params.kernelSize)[INDEX_ZERO];
     int64_t kW = (*params.kernelSize)[INDEX_ONE];
     OP_CHECK(kH > 0 && kW > 0,
@@ -522,6 +527,11 @@ static bool CheckAttrs(DeformableConv2dParams& params)
                                                    "Shape[2] and shape[3] of this parameter must be greater than 0"),
              return false);
 
+    return true;
+}
+
+static bool CheckAttrGroupsAndMode(DeformableConv2dParams& params)
+{
     OP_CHECK(params.groups > 0,
              OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_API_NAME, "groups", std::to_string(params.groups),
                                                    "it should be greater than 0"),
@@ -537,7 +547,20 @@ static bool CheckAttrs(DeformableConv2dParams& params)
     return true;
 }
 
-static bool CheckDimension(DeformableConv2dInputTensor& inputTensor, ConvolutionOutput& outputTensor)
+static bool CheckAttrs(DeformableConv2dParams& params)
+{
+
+    if (!CheckAttrArraySizes(params)) {
+        return false;
+    }
+    if (!CheckAttrKernelStrideDilation(params)) {
+        return false;
+    }
+    if (!CheckAttrGroupsAndMode(params)) {
+        return false;
+    }
+    return true;
+}static bool CheckDimension(DeformableConv2dInputTensor& inputTensor, ConvolutionOutput& outputTensor)
 {
     CHECK_PARAM_DIM("x", inputTensor.input->GetViewShape().GetDimNum(), DIM_FOUR, false);
     CHECK_PARAM_DIM("filter", inputTensor.weight->GetViewShape().GetDimNum(), DIM_FOUR, false);
