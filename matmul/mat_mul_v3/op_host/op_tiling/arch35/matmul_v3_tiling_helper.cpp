@@ -180,7 +180,6 @@ MatMulV3L0C2Out GetL0C2OutDav3510(const MatmulV3CompileInfo& compileInfo, const 
         return MatMulV3L0C2Out::ND_FIXPIPE_1_1;
     }
     if (args.aType == ge::DT_FLOAT) {
-        // fp32场景使能m轴切分拷出
         runInfo.splitM = true;
     }
     return MatMulV3L0C2Out::ND_FIXPIPE_1_2;
@@ -302,14 +301,6 @@ MatMulV3L0C2Out MatMulV3TilingHelper::GetL0C2Out(const MatmulV3CompileInfo& comp
                     GetL0C2OutDefault :
                     GetL0C2OutFuncMap.at(compileInfo.npuArch);
     return iter(compileInfo, args, runInfo);
-}
-
-MatMulV3L0C2Out MatMulV3TilingHelper::GetL0C2Out(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                                                 const MatMulV3RunInfo& runInfo)
-{
-    // const场景仅需获取L0C2Out模式，runInfo.splitM侧写不生效
-    MatMulV3RunInfo mutableRunInfo = runInfo;
-    return GetL0C2Out(compileInfo, args, mutableRunInfo);
 }
 
 bool MatMulV3TilingHelper::IsSelfNonContiguous(const gert::TilingContext* context)
