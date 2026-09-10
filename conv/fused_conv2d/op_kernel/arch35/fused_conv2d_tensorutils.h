@@ -1158,15 +1158,19 @@ __aicore__ inline void L0C2GM_NZ2DN_REQ8(GlobalTensor<T> dst, LocalTensor<T2> sr
 // C0 那段）。所以调用方传给 img2col 的 h 必须就是这里的 positions / WI。
 template <typename T>
 __aicore__ inline void GM2L1_DN2NZ(LocalTensor<T> dst, GlobalTensor<T> src, int channels, int positions,
-                                   int srcPlane)
+                                   int srcPlane, int dstNzC0Stride = 0)
 {
+    // dstNzC0Stride 默认取 positions —— 一条指令就灌完整块 L1 图的常见情形。
+    // 分几条灌（比如按 W 分核时一行一条，因为列子区间在 GM 里不连续）时，
+    // 每一条的 positions 只是自己那一段，而 C1 strip 的跨距必须是**整块**的
+    // 位置数，两者不再相等，所以要显式给。
     Dn2NzParams p;
     p.dnNum = 1;
     p.nValue = (uint16_t)positions;
     p.dValue = (uint32_t)channels;
     p.srcDnMatrixStride = 0;
     p.srcDValue = (uint64_t)srcPlane;
-    p.dstNzC0Stride = (uint16_t)positions;
+    p.dstNzC0Stride = (uint16_t)(dstNzC0Stride != 0 ? dstNzC0Stride : positions);
     p.dstNzNStride = 1;
     p.dstNzMatrixStride = 0;
     // 不要写成 DataCopy<T, false>(...)：显式给第二个模板实参会撞上另一个
