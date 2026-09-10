@@ -55,7 +55,10 @@
 namespace ClaGateBackwardOps {
 using namespace AscendC;
 
-constexpr int64_t DB_NUM = 2;
+// double buffer 的开与不开由 pipe->InitBuffer 的 buffer 数决定（2=双缓冲，1=单缓冲）；
+// TQue 模板的第二个参数是队列深度（可同时 EnQue 的元素个数），与 db 无关，这里统一取 1。
+constexpr int64_t DB_BUFFER = 2;
+constexpr int64_t SINGLE_BUFFER = 1;
 // 一个向量寄存器宽度（arch35: 256B）。小 buffer（logits / sigmoid / reduce）必须放大到
 // 至少一个 VL，否则底层整向量访问会越界 UB。
 constexpr int64_t MIN_VEC_BYTES = 256;
@@ -125,12 +128,14 @@ public:
         const int64_t tndFp32BatchBytes = AlignUpI(batch_ * headDim_ * (int64_t)sizeof(float), 32);
         const int64_t tndFp32TileBytes = AlignUpI(tile_ * headDim_ * (int64_t)sizeof(float), 32);
 
-        // 搬入 / 搬出队列。logits 队列按详设不开 db。
-        pipe->InitBuffer(inQueGradMerge_, DB_NUM, tndHalfBytes);
-        pipe->InitBuffer(inQueO_, DB_NUM, tndHalfBytes * 2);
-        pipe->InitBuffer(inQueZ_, 1, zHalfBytes * 2);
-        pipe->InitBuffer(outQueGradO_, DB_NUM, tndHalfBytes * 2);
-        pipe->InitBuffer(outQueGradZ_, 1, zHalfBytes * 2);
+        // 搬入 / 搬出队列。db 开关由 InitBuffer 的 buffer 数控制，按详设：
+        //   开 db：inQueGradMerge / inQueO / outQueGradO（DB_BUFFER=2）
+        //   不开 db：inQueZ / outQueGradZ（SINGLE_BUFFER=1）
+        pipe->InitBuffer(inQueGradMerge_, DB_BUFFER, tndHalfBytes);
+        pipe->InitBuffer(inQueO_, DB_BUFFER, tndHalfBytes * 2);
+        pipe->InitBuffer(inQueZ_, SINGLE_BUFFER, zHalfBytes * 2);
+        pipe->InitBuffer(outQueGradO_, DB_BUFFER, tndHalfBytes * 2);
+        pipe->InitBuffer(outQueGradZ_, SINGLE_BUFFER, zHalfBytes * 2);
 
         // 计算用 buffer。
         pipe->InitBuffer(gradMergeFp32_, tndFp32BatchBytes); // 整 batch cast 结果
@@ -159,30 +164,26 @@ public:
         }
         const int64_t loopCount = (coreHeads + batch_ - 1) / batch_;
 
-        // 预取：先把第 0 轮的 TND / logits 搬入。
-        CopyInTnd(coreStart, MinI(batch_, coreHeads));
-        CopyInZ(coreStart, MinI(batch_, coreHeads));
-
+        // 详设第二节执行逻辑：核内循环，每轮 搬入 → 计算 → 搬出。
+        // double buffer 由 InitBuffer 的 buffer 数自动开启（TND 队列 2、logits 队列 1），
+        // 不需要显式 preload；框架在相邻轮次之间自动重叠 MTE2/V/MTE3。
         for (int64_t i = 0; i < loopCount; ++i) {
             const int64_t cur = MinI(batch_, coreHeads - i * batch_);
             const int64_t off = coreStart + i * batch_;
-            if (i + 1 < loopCount) {
-                const int64_t nextOff = coreStart + (i + 1) * batch_;
-                const int64_t nextCur = MinI(batch_, coreHeads - (i + 1) * batch_);
-                // TND 队列开 db，可提前搬入下一轮（与 Compute 重叠）。
-                CopyInTnd(nextOff, nextCur);
-                Compute(cur);
-                // logits 队列不开 db，必须在本轮 Compute 释放后再搬入下一轮。
-                CopyInZ(nextOff, nextCur);
-                CopyOut(off, cur);
-            } else {
-                Compute(cur);
-                CopyOut(off, cur);
-            }
+            CopyIn(off, cur);
+            Compute(cur);
+            CopyOut(off, cur);
         }
     }
 
 private:
+    // 详设第二节：一轮搬入 G[xTND]、zg[xTN]、zl[xTN]、Og[xTND]、Ol[xTND]。
+    __aicore__ inline void CopyIn(int64_t headOffset, int64_t curHeads)
+    {
+        CopyInTnd(headOffset, curHeads);
+        CopyInZ(headOffset, curHeads);
+    }
+
     __aicore__ inline void CopyInTnd(int64_t headOffset, int64_t curHeads)
     {
         const int64_t tndOffset = headOffset * headDim_;
@@ -482,12 +483,13 @@ private:
     GlobalTensor<T> dGlobalLogitsGm_;
     GlobalTensor<T> dLocalLogitsGm_;
 
-    // 搬入队列：G(db2) / O(上 Og 下 Ol, db2) / Z(上 Zg 下 Zl, no db)
-    TQue<QuePosition::VECIN, DB_NUM> inQueGradMerge_;
-    TQue<QuePosition::VECIN, DB_NUM> inQueO_;
+    // 搬入队列（TQue 深度统一为 1；db 由 InitBuffer 的 buffer 数控制）：
+    //   G(上/下未用, db) / O(上 Og 下 Ol, db) / Z(上 Zg 下 Zl, no db)
+    TQue<QuePosition::VECIN, 1> inQueGradMerge_;
+    TQue<QuePosition::VECIN, 1> inQueO_;
     TQue<QuePosition::VECIN, 1> inQueZ_;
-    // 搬出队列：dO(上 dOg 下 dOl, db2) / dZ(上 dZg 下 dZl, no db)
-    TQue<QuePosition::VECOUT, DB_NUM> outQueGradO_;
+    // 搬出队列：dO(上 dOg 下 dOl, db) / dZ(上 dZg 下 dZl, no db)
+    TQue<QuePosition::VECOUT, 1> outQueGradO_;
     TQue<QuePosition::VECOUT, 1> outQueGradZ_;
 
     // 计算 buffer

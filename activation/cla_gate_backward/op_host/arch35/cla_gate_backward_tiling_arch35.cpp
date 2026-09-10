@@ -141,24 +141,19 @@ int64_t UbBytes(int64_t batch, int64_t tile, int64_t headDim, int64_t tmpBytes)
     return TndUbBytes(batch, tile, headDim) + LogitsUbBytes(batch) + tmpBytes;
 }
 
-// 求解给定 x 下的最大 tile：闭式上界起步，再按精确 UB 递减。
-int64_t SolveMaxTile(int64_t headDim, int64_t coreHeadsMax, int64_t copyRatio, int64_t ubBudget)
+// 详设第一节：A(a) = ceil(a*4B / 256) * 256 / 4（256 字节对齐后的 FP32 槽数）。
+int64_t AlignFloatSlots(int64_t elems)
 {
-    // 详设闭式：x=1 → 32*D+24；x=2 → 56*D+48。
-    const int64_t denom = (copyRatio == 1) ? (32 * headDim + 24) : (56 * headDim + 48);
-    int64_t tile = (ubBudget - 1) / denom; // 严格小于预算
-    const int64_t cap = coreHeadsMax / copyRatio;
-    if (tile > cap) {
-        tile = cap;
-    }
-    while (tile > 0) {
-        const int64_t tmp = ReduceTmpBytes(tile, headDim);
-        if (UbBytes(tile * copyRatio, tile, headDim, tmp) <= ubBudget) {
-            return tile;
-        }
-        --tile;
-    }
-    return 0;
+    return AlignUp(elems * static_cast<int64_t>(sizeof(float)), ALIGN_BYTES) /
+           static_cast<int64_t>(sizeof(float));
+}
+
+// 详设第一节核内 UB 预算（字节）：
+//   space = 24*x*tile*D + 24*A(x*tile) + 8*tile*D + GetReduceSumMaxMinTmpSize(tile)
+int64_t DesignUbSpace(int64_t tile, int64_t copyRatio, int64_t headDim)
+{
+    return 24 * copyRatio * tile * headDim + 24 * AlignFloatSlots(copyRatio * tile) + 8 * tile * headDim +
+           ReduceTmpBytes(tile, headDim);
 }
 
 ge::graphStatus GetPlatformInfo(gert::TilingContext* context, ClaGateBackwardTilingParam& params)
@@ -316,7 +311,7 @@ ge::graphStatus TilingForClaGateBackward(gert::TilingContext* context)
     params.extraCoreCount = params.totalHeads % params.usedCoreNum;
     const int64_t coreHeadsMax = params.baseCoreHeads + (params.extraCoreCount > 0 ? 1 : 0);
 
-    // ---- 核内切分（详设第一节 + 第二节 UB 模型）----
+    // ---- 核内切分（详设第一节）----
     const int64_t ubBudget = params.ubSize - UB_RESERVED_BYTES;
     OP_CHECK_IF(ubBudget <= 0, OP_LOGE(context->GetNodeName(), "UB too small: %ld", params.ubSize),
                 return ge::GRAPH_FAILED);
@@ -325,45 +320,77 @@ ge::graphStatus TilingForClaGateBackward(gert::TilingContext* context)
     int64_t copyRatio = 1;
     int64_t batch = 0;
 
-    // x = 1
-    int64_t tileX1 = SolveMaxTile(params.headDim, coreHeadsMax, 1, ubBudget);
-    tileX1 = tileX1 / ALIGN_ELEMS * ALIGN_ELEMS; // 32B(FP32) 对齐
-    if (tileX1 > 0) {
-        tile = tileX1;
-        copyRatio = 1;
-        batch = tileX1;
-        // 若单次 xTND 搬运不足 16KB，尝试 x=2 放大单次搬运。
-        if (batch * params.headDim * elemBytes < TARGET_COPY_BYTES) {
-            int64_t tileX2 = SolveMaxTile(params.headDim, coreHeadsMax, 2, ubBudget);
-            tileX2 = tileX2 / ALIGN_ELEMS * ALIGN_ELEMS;
-            if (tileX2 > 0 && tileX2 * 2 > batch) {
-                tile = tileX2;
-                copyRatio = 2;
-                batch = tileX2 * 2;
+    // ---------- 详设第一节：先设置 x = 1 ----------
+    // 闭式上界：24*tile*D + 24*tile + 8*tile*D <= ubBudget  →  tile <= ubBudget / (32*D + 24)
+    tile = ubBudget / (32 * params.headDim + 24);
+    if (tile > coreHeadsMax) {
+        tile = coreHeadsMax;
+    }
+    // 详设 while：space 用完整 UB 公式（含 GetReduceSumMaxMinTmpSize）复核，超预算则 tile--
+    int64_t space = DesignUbSpace(tile, 1, params.headDim);
+    while (space > ubBudget && tile > 0) {
+        --tile;
+        space = DesignUbSpace(tile, 1, params.headDim);
+    }
+    // tile 取 8（FP32 一个 32B 块）的倍数，保证 reduceRes 段偏移 / 规约输出 32B 对齐；
+    // 极小 shape 下 tile < 8 时只有一轮计算（偏移恒为 0），无需对齐。
+    if (tile > 0) {
+        const int64_t aligned = tile / ALIGN_ELEMS * ALIGN_ELEMS;
+        if (aligned > 0) {
+            tile = aligned;
+        }
+    }
+    copyRatio = 1;
+    batch = copyRatio * tile; // 详设：batch = x * tile = tile
+
+    // ---------- 详设第一节：若 batch*D*2B < 16KB，改用 x = 2 ----------
+    if (tile > 0 && batch * params.headDim * elemBytes < TARGET_COPY_BYTES) {
+        // 闭式上界：24*2*tile*D + 24*2*tile + 8*tile*D <= ubBudget  →  tile <= ubBudget / (56*D + 48)
+        int64_t tileX2 = ubBudget / (56 * params.headDim + 48);
+        const int64_t capX2 = coreHeadsMax / 2;
+        if (tileX2 > capX2) {
+            tileX2 = capX2;
+        }
+        // 详设 while：x = 2 分支同样用完整 UB 公式复核并递减
+        int64_t spaceX2 = DesignUbSpace(tileX2, 2, params.headDim);
+        while (spaceX2 > ubBudget && tileX2 > 0) {
+            --tileX2;
+            spaceX2 = DesignUbSpace(tileX2, 2, params.headDim);
+        }
+        if (tileX2 > 0) {
+            const int64_t alignedX2 = tileX2 / ALIGN_ELEMS * ALIGN_ELEMS;
+            if (alignedX2 > 0) {
+                tileX2 = alignedX2;
             }
         }
-    } else {
-        // 极端小 shape（coreHeadsMax < 8）：退化为整核一次计算，x=1。
-        tile = std::max<int64_t>(coreHeadsMax, 1);
-        copyRatio = 1;
-        batch = tile;
+        if (tileX2 > 0) {
+            tile = tileX2;
+            copyRatio = 2;
+            batch = copyRatio * tile; // 详设：batch = tile * x
+        }
     }
+
+    // 详设第一节：拿到 tile 的值，如果 tile <= 0 拦截。
+    OP_CHECK_IF(tile <= 0, OP_LOGE(context->GetNodeName(), "tile=%ld <= 0 after UB solve, intercept.", tile),
+                return ge::GRAPH_FAILED);
+
+    // batch 不得超过单核 TN 数（正常不会触发，兜底保证核内循环 >= 1 轮）。
     if (batch > coreHeadsMax) {
         batch = coreHeadsMax;
-        copyRatio = 1;
-        tile = batch;
+        tile = batch / copyRatio;
     }
-    OP_CHECK_IF(tile <= 0, OP_LOGE(context->GetNodeName(), "invalid tile=%ld, intercept.", tile),
-                return ge::GRAPH_FAILED);
 
-    const int64_t reduceTmpSize = ReduceTmpBytes(tile, params.headDim);
-
-    // 精确复核：UB 占用不超过总 UB。
-    const int64_t actualUb = UbBytes(batch, tile, params.headDim, reduceTmpSize);
-    OP_CHECK_IF(actualUb > params.ubSize,
-                OP_LOGE(context->GetNodeName(), "UB overflow: tile=%ld batch=%ld x=%ld need=%ld ub=%ld", tile, batch,
-                        copyRatio, actualUb, params.ubSize),
+    // 最终按 kernel 实际 InitBuffer 占用（UbBytes，与 kernel Init 一一对应）复核，
+    // 保证真机 UB 不越界；按 8 递减以维持 32B 对齐。
+    int64_t reduceTmpSize = ReduceTmpBytes(tile, params.headDim);
+    while (tile >= ALIGN_ELEMS &&
+           UbBytes(copyRatio * tile, tile, params.headDim, reduceTmpSize) > params.ubSize) {
+        tile -= ALIGN_ELEMS;
+        reduceTmpSize = ReduceTmpBytes(tile, params.headDim);
+    }
+    OP_CHECK_IF(tile <= 0, OP_LOGE(context->GetNodeName(), "tile=%ld <= 0 after UB recheck, intercept.", tile),
                 return ge::GRAPH_FAILED);
+    batch = copyRatio * tile;
 
     data->usedCoreNum = params.usedCoreNum;
     data->baseCoreHeads = params.baseCoreHeads;
