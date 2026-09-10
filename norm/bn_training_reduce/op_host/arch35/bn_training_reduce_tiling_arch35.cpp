@@ -170,15 +170,11 @@ bool NormalizeOutputShape(const gert::Shape& outputShape, const BNTrainingReduce
     return true;
 }
 
-bool PopulateInterfaceInputs(gert::TilingContext* context, BNTrainingReducePublicInputs& inputs)
+static bool PopulateInputTensorInfo(gert::TilingContext* context, BNTrainingReducePublicInputs& inputs,
+                                   ge::Format& storageFormat)
 {
     const auto* inputShape = context->GetInputShape(0);
     const auto* inputDesc = context->GetInputDesc(0);
-    inputs.inputPresent = inputShape != nullptr && inputDesc != nullptr;
-    if (!inputs.inputPresent) {
-        return true;
-    }
-
     const auto& xShape = inputShape->GetStorageShape();
     const size_t inputRank = xShape.GetDimNum();
     if (inputRank > static_cast<size_t>(std::numeric_limits<int32_t>::max())) {
@@ -193,7 +189,7 @@ bool PopulateInterfaceInputs(gert::TilingContext* context, BNTrainingReducePubli
     for (size_t i = 0; i < inputRank; ++i) {
         inputs.shape[i] = xShape.GetDim(i);
     }
-    const ge::Format storageFormat = inputDesc->GetStorageFormat();
+    storageFormat = inputDesc->GetStorageFormat();
     if (storageFormat == ge::FORMAT_NCHW) {
         inputs.format = BNTrainingReducePublicFormat::NCHW;
     } else if (storageFormat == ge::FORMAT_NHWC) {
@@ -207,6 +203,12 @@ bool PopulateInterfaceInputs(gert::TilingContext* context, BNTrainingReducePubli
     }
     inputs.inputDtype = ConvertDType(inputDesc->GetDataType());
 
+    return true;
+}
+
+static bool PopulateOutputTensorInfo(gert::TilingContext* context, BNTrainingReducePublicInputs& inputs,
+                                    const ge::Format storageFormat)
+{
     const auto* sumShape = context->GetOutputShape(0);
     const auto* squareSumShape = context->GetOutputShape(1);
     const auto* sumDesc = context->GetOutputDesc(0);
@@ -233,7 +235,25 @@ bool PopulateInterfaceInputs(gert::TilingContext* context, BNTrainingReducePubli
     return true;
 }
 
-bool PopulatePlatformInputs(gert::TilingContext* context, BNTrainingReducePublicInputs& inputs)
+bool PopulateInterfaceInputs(gert::TilingContext* context, BNTrainingReducePublicInputs& inputs)
+{
+
+    const auto* inputShape = context->GetInputShape(0);
+    const auto* inputDesc = context->GetInputDesc(0);
+    inputs.inputPresent = inputShape != nullptr && inputDesc != nullptr;
+    if (!inputs.inputPresent) {
+        return true;
+    }
+
+    ge::Format storageFormat = ge::FORMAT_ND;
+    if (!PopulateInputTensorInfo(context, inputs, storageFormat)) {
+        return false;
+    }
+    if (!PopulateOutputTensorInfo(context, inputs, storageFormat)) {
+        return false;
+    }
+    return true;
+}bool PopulatePlatformInputs(gert::TilingContext* context, BNTrainingReducePublicInputs& inputs)
 {
     auto* platformInfo = context->GetPlatformInfo();
     if (platformInfo == nullptr) {
