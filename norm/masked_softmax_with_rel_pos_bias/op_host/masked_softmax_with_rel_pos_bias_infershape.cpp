@@ -32,7 +32,6 @@ static ge::graphStatus InferShapeMaskedSoftmaxWithRelPosBias(gert::InferShapeCon
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(MaskedSoftmaxWithRelPosBias)
-    .InferShape(InferShapeMaskedSoftmaxWithRelPosBias);
+IMPL_OP_INFERSHAPE(MaskedSoftmaxWithRelPosBias).InferShape(InferShapeMaskedSoftmaxWithRelPosBias);
 
 } // namespace ops
