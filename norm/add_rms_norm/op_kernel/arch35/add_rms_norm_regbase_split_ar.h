@@ -82,12 +82,11 @@ __aicore__ inline void MergeCache(__ubuf__ float* cachePtr, uint64_t count, __ub
  * 同行 partial 得到 rstd，Pass2 输出；单 tile 和极短第二 tile 复用 xsum，其余重读输入。
  * ubFactor 循环支持任意大 R。
  */
-template <typename T, bool DOUBLE_BUFFER = false>
+template <typename T>
 class KernelAddRmsNormRegBaseSplitAR {
     static constexpr uint32_t BLOCK_SIZE = platform::GetUbBlockSize();
     static constexpr uint32_t VL_FP32 = platform::GetVRegSize() / sizeof(float);
     static constexpr uint32_t BLK_FP32 = BLOCK_SIZE / sizeof(float);
-    static constexpr uint32_t DATA_BUFFER_NUM = DOUBLE_BUFFER ? DOUBLE_BUFFER_NUM : BUFFER_NUM;
     static constexpr uint32_t CACHE_ELEMENT_COUNT = AR_RECOMPUTE_SUM_LEN * AR_CACHE_LEVEL_COUNT;
     static constexpr uint32_t TINY_TAIL_HEAD_OFFSET = CACHE_ELEMENT_COUNT - VL_FP32 * 2;
     static constexpr uint32_t TINY_TAIL_XSUM_OFFSET = CACHE_ELEMENT_COUNT - VL_FP32;
@@ -128,12 +127,12 @@ public:
         rstdGm.SetGlobalBuffer((__gm__ float*)rstd + rowIdx);
         wsGm.SetGlobalBuffer((__gm__ float*)workspace);
 
-        // Host 只在 tile 数足够时启用两个物理槽位。
-        pPipe->InitBuffer(x1Queue, DATA_BUFFER_NUM, ubFactor * sizeof(T));
-        pPipe->InitBuffer(x2Queue, DATA_BUFFER_NUM, ubFactor * sizeof(T));
-        pPipe->InitBuffer(gammaQueue, DATA_BUFFER_NUM, ubFactor * sizeof(T));
-        pPipe->InitBuffer(yQueue, DATA_BUFFER_NUM, ubFactor * sizeof(T));
-        pPipe->InitBuffer(xOutQueue, DATA_BUFFER_NUM, ubFactor * sizeof(T));
+        // SplitAR 准入保证每核至少有 8 个 tile，五个数据队列固定使用双缓冲。
+        pPipe->InitBuffer(x1Queue, DOUBLE_BUFFER_NUM, ubFactor * sizeof(T));
+        pPipe->InitBuffer(x2Queue, DOUBLE_BUFFER_NUM, ubFactor * sizeof(T));
+        pPipe->InitBuffer(gammaQueue, DOUBLE_BUFFER_NUM, ubFactor * sizeof(T));
+        pPipe->InitBuffer(yQueue, DOUBLE_BUFFER_NUM, ubFactor * sizeof(T));
+        pPipe->InitBuffer(xOutQueue, DOUBLE_BUFFER_NUM, ubFactor * sizeof(T));
         // combQueue 容纳同一行的所有 workspace partial。
         pPipe->InitBuffer(xFp32Buf, ubFactor * sizeof(float));
         pPipe->InitBuffer(partBuf, BLOCK_SIZE);
@@ -151,15 +150,10 @@ public:
         event_t evV2M3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
 
         DoPass1PartialReduce();
-        if (rBlockNum > 1) {
-            WritePartial(evV2M3);
-            // 跨核 workspace 写后读同步。
-            SyncAll<true, SPLIT_AR_SYNC_CONFIG>();
-            ComputeCrossCoreRstd(evV2M3);
-        } else {
-            // 单 R block 是 SplitAR 的退化形态，直接使用本核 partial，避免 workspace 和 SyncAll。
-            ComputeLocalRstd(evV2M3);
-        }
+        WritePartial(evV2M3);
+        // 跨核 workspace 写后读同步。
+        SyncAll<true, SPLIT_AR_SYNC_CONFIG>();
+        ComputeCrossCoreRstd(evV2M3);
         DoPass2Output();
     }
 
@@ -309,12 +303,6 @@ private:
             DataCopyExtParams params{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
             DataCopyPad(rstdGm, rstdLocal, params);
         }
-    }
-
-    __aicore__ inline void ComputeLocalRstd(event_t evV2M3)
-    {
-        LocalTensor<float> part = partBuf.Get<float>();
-        ComputeRstdFromSum((__ubuf__ float*)part.GetPhyAddr(), evV2M3);
     }
 
     __aicore__ inline void ComputeCrossCoreRstd(event_t evV2M3)

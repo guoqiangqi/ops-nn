@@ -45,15 +45,9 @@ extern "C" __global__ __aicore__ void inplace_add_rms_norm(GM_ADDR x1, GM_ADDR x
         GET_TILING_DATA_WITH_STRUCT(AddRMSNormRegbaseSplitARTilingData, tilingDataIn, tiling);
         // 与 AddRmsNorm 共用 SplitAR 用户 workspace 布局。
         GM_ADDR userWS = GetUserWorkspace(workspace);
-        if (tilingDataIn.useDoubleBuffer != 0) {
-            KernelAddRmsNormRegBaseSplitAR<DTYPE_X1, true> op(&pipe);
-            op.Init(x1, x2, gamma, y, rstd, x, userWS, &tilingDataIn);
-            op.Process();
-        } else {
-            KernelAddRmsNormRegBaseSplitAR<DTYPE_X1, false> op(&pipe);
-            op.Init(x1, x2, gamma, y, rstd, x, userWS, &tilingDataIn);
-            op.Process();
-        }
+        KernelAddRmsNormRegBaseSplitAR<DTYPE_X1> op(&pipe);
+        op.Init(x1, x2, gamma, y, rstd, x, userWS, &tilingDataIn);
+        op.Process();
     } else if (TILING_KEY_IS(2000)) {
         GET_TILING_DATA_WITH_STRUCT(AddRMSNormRegbaseTilingData, tilingDataIn, tiling);
         KernelAddRmsNormRegBaseSplitD<DTYPE_X1> op(&pipe);

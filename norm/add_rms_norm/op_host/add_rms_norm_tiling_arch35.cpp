@@ -43,7 +43,6 @@ constexpr uint32_t QUE_MODE_NORMAL_NUM = 4;
 constexpr uint64_t ALING_FACTOR_256 = 256;
 constexpr uint64_t ALING_FACTOR_512 = 512;
 constexpr uint32_t RETAINED_SIZE = 5120; // 256 * 5 * 4;
-constexpr uint32_t SINGLE_BUFFER_NUM = 1;
 constexpr uint32_t DOUBLE_BUFFER_NUM = 2;
 constexpr uint32_t MULTI_FACTOR_2 = 2;
 constexpr uint32_t NUM_2 = 2;
@@ -55,6 +54,8 @@ constexpr uint32_t TRANS_PHYSICAL_LARGE_MIN_VL_PER_CORE = 8;
 // 跨核 SplitAR 至少使用 4 个 R block 才能稳定摊薄一次 SyncAll 的固定开销；同一个值
 // 也用于约束 A，保证每行具备足够的 R 向并行容量。
 constexpr uint32_t SPLIT_AR_MIN_PARALLEL_R_BLOCKS = 4;
+// 静态双缓冲要求每个 R block 至少循环 8 个 UB tile。
+constexpr uint32_t SPLIT_AR_MIN_DB_TILES_PER_BLOCK = 8;
 constexpr uint32_t AR_CACHE_LEVEL_COUNT = std::numeric_limits<uint64_t>::digits;
 
 const std::map<ge::DataType, uint32_t> dTypeByteMap = {
@@ -342,7 +343,6 @@ ge::graphStatus TilingSplitAR(gert::TilingContext* context, uint64_t numRow, uin
         return ge::GRAPH_FAILED;
     }
     // 仿照 RmsNormGrad BigM，用固定 UB tile 循环处理任意大的 R 分块。
-    // combBuf 按可能的最大 R block 数预留，使下面的单缓冲容量不依赖待选核数。
     uint64_t combElementCount = std::max(maxRBlockNum, vlfp32);
     uint64_t combBufSize = CeilDiv(combElementCount * FLOAT_BYTE_SIZE, ubBlockSize) * ubBlockSize;
     uint64_t fixedBufSize = ubBlockSize +                                      // partBuf
@@ -352,55 +352,32 @@ ge::graphStatus TilingSplitAR(gert::TilingContext* context, uint64_t numRow, uin
         return ge::GRAPH_FAILED;
     }
 
-    auto getUbFactor = [&](uint32_t bufferNum, uint64_t maxFactor) -> uint64_t {
-        uint64_t perElementBufSize = static_cast<uint64_t>(curElementByte) * QUE_NUM * bufferNum +
-                                     static_cast<uint64_t>(FLOAT_BYTE_SIZE) * NUM_2;
-        uint64_t ubFactorMax = (ubSize - fixedBufSize) / perElementBufSize;
-        ubFactorMax = ubFactorMax / dataPerBlock * dataPerBlock;
-        if (ubFactorMax == 0) {
-            return 0;
-        }
-        uint64_t ubFactorPow2 = 1ULL << (UINT64_BIT_LEN - 1 - __builtin_clzll(ubFactorMax));
-        return std::min(maxFactor, ubFactorPow2);
-    };
-
-    // 目标总核数按 2 * R / 单缓冲容量连续增长，再平均到 A 行，
-    // 避免先向下取 2 次幂造成近阈值核数突降。
-    // 核数模型使用 UB 的真实单缓冲容量，不能在 R 较小时被 numCol 截断。
-    uint64_t singleBufferCapacity = getUbFactor(SINGLE_BUFFER_NUM, std::numeric_limits<uint64_t>::max());
-    if (singleBufferCapacity == 0) {
+    uint64_t perElementBufSize = static_cast<uint64_t>(curElementByte) * QUE_NUM * DOUBLE_BUFFER_NUM +
+                                 static_cast<uint64_t>(FLOAT_BYTE_SIZE) * NUM_2;
+    uint64_t ubFactorMax = (ubSize - fixedBufSize) / perElementBufSize;
+    ubFactorMax = ubFactorMax / dataPerBlock * dataPerBlock;
+    if (ubFactorMax == 0) {
         return ge::GRAPH_FAILED;
     }
-    // numCol 来自 int64_t shape size，乘 2 后仍不超过 uint64_t。
-    uint64_t coreNumByWork = std::max(numCol * NUM_2 / singleBufferCapacity, 1UL);
-    uint64_t defaultRBlockNum = std::max(coreNumByWork / numRow, 1UL);
-    uint64_t rBlockNum = std::min(defaultRBlockNum, maxRBlockNum);
+    uint64_t ubFactor = 1ULL << (UINT64_BIT_LEN - 1 - __builtin_clzll(ubFactorMax));
+    OP_CHECK_IF(ubFactor > std::numeric_limits<uint64_t>::max() / SPLIT_AR_MIN_DB_TILES_PER_BLOCK,
+                OP_LOGE(context, "The SplitAR DB tile threshold overflows uint64."), return ge::GRAPH_FAILED);
+    uint64_t rBlockFactorMin = ubFactor * SPLIT_AR_MIN_DB_TILES_PER_BLOCK;
+
+    // 只保留真正沿 R 并行的形态；每核工作量不足或只能形成 1/2/3 个 block 时回退 SplitD。
+    uint64_t rBlockNum = std::min(numCol / rBlockFactorMin, maxRBlockNum);
+    if (rBlockNum < SPLIT_AR_MIN_PARALLEL_R_BLOCKS) {
+        return ge::GRAPH_FAILED;
+    }
     uint64_t rBlockFactor = CeilDiv(numCol, rBlockNum);
     rBlockFactor = Ops::Base::CeilAlign(rBlockFactor, static_cast<uint64_t>(dataPerBlock));
     rBlockNum = CeilDiv(numCol, rBlockFactor);
-    if (rBlockNum == 0 || rBlockNum > maxRBlockNum) {
-        return ge::GRAPH_FAILED;
-    }
-    // 单 block 不需要跨核同步；2/3 block 的并行收益不足以稳定覆盖 SyncAll 固定开销，
-    // 因而直接回退旧 SplitD。达到 4 block 后才进入跨核 SplitAR 性能域。
-    if (rBlockNum > 1 && rBlockNum < SPLIT_AR_MIN_PARALLEL_R_BLOCKS) {
+    if (rBlockNum < SPLIT_AR_MIN_PARALLEL_R_BLOCKS || rBlockNum > maxRBlockNum) {
         return ge::GRAPH_FAILED;
     }
     uint64_t tailR = numCol - (rBlockNum - 1) * rBlockFactor;
     uint64_t useCoreNum = numRow * rBlockNum;
 
-    // 单缓冲后的剩余工作至少达到一个 VL 才启用 DB，避免为极短尾 tile 缩小 ubFactor。
-    uint64_t singleBufferUbFactor = getUbFactor(SINGLE_BUFFER_NUM, rBlockFactor);
-    uint64_t singleBufferTileCount = singleBufferUbFactor == 0 ? 0 : CeilDiv(rBlockFactor, singleBufferUbFactor);
-    uint64_t doubleBufferUbFactor = getUbFactor(DOUBLE_BUFFER_NUM, rBlockFactor);
-    uint64_t doubleBufferTileCount = doubleBufferUbFactor == 0 ? 0 : CeilDiv(rBlockFactor, doubleBufferUbFactor);
-    bool hasOverlapWork = rBlockFactor > singleBufferUbFactor && rBlockFactor - singleBufferUbFactor >= vlfp32;
-    bool useDoubleBuffer = doubleBufferUbFactor != 0 && hasOverlapWork;
-    uint32_t bufferNum = useDoubleBuffer ? DOUBLE_BUFFER_NUM : SINGLE_BUFFER_NUM;
-    uint64_t ubFactor = useDoubleBuffer ? doubleBufferUbFactor : singleBufferUbFactor;
-    if (ubFactor == 0) {
-        return ge::GRAPH_FAILED;
-    }
     uint64_t blockTailLen = rBlockFactor % ubFactor;
     blockTailLen = blockTailLen == 0 ? ubFactor : blockTailLen;
     uint64_t tailBlockTailLen = tailR % ubFactor;
@@ -409,21 +386,15 @@ ge::graphStatus TilingSplitAR(gert::TilingContext* context, uint64_t numRow, uin
     uint64_t blockTailBinAddQuotient = GetBinAddQuotient(blockTailLen);
     uint64_t tailBinAddQuotient = GetBinAddQuotient(tailBlockTailLen);
     uint64_t actualTileCount = CeilDiv(rBlockFactor, ubFactor);
-
-    uint64_t perElementBufSize = static_cast<uint64_t>(curElementByte) * QUE_NUM * bufferNum +
-                                 static_cast<uint64_t>(FLOAT_BYTE_SIZE) * NUM_2;
     uint64_t totalUbNeed = ubFactor * perElementBufSize + fixedBufSize;
 
     // workspace: 16MB 系统 + 每核 1 个 float partial sum
     constexpr uint64_t reservedWs = 16UL * 1024UL * 1024UL;
-    size_t usrWsSize = rBlockNum > 1 ? static_cast<size_t>(useCoreNum * sizeof(float)) : 0;
+    size_t usrWsSize = static_cast<size_t>(useCoreNum * sizeof(float));
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    // 多 R block 时 SyncAll 要求所有参与 block 同时驻留；单 block 退化形态不需要全核屏障。
-    if (rBlockNum > 1) {
-        OP_CHECK_IF(context->SetScheduleMode(BATCH_MODE_SCHEDULE) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context, "Failed to set the schedule mode."), return ge::GRAPH_FAILED);
-    }
+    OP_CHECK_IF(context->SetScheduleMode(BATCH_MODE_SCHEDULE) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "Failed to set the schedule mode."), return ge::GRAPH_FAILED);
     currentWorkspace[0] = reservedWs + usrWsSize;
 
     AddRMSNormRegbaseSplitARTilingData tiling;
@@ -436,21 +407,20 @@ ge::graphStatus TilingSplitAR(gert::TilingContext* context, uint64_t numRow, uin
     tiling.set_binAddQuotient(binAddQuotient);
     tiling.set_blockTailBinAddQuotient(blockTailBinAddQuotient);
     tiling.set_tailBinAddQuotient(tailBinAddQuotient);
-    tiling.set_useDoubleBuffer(static_cast<uint32_t>(useDoubleBuffer));
     tiling.set_epsilon(epsilon);
     tiling.set_avgFactor(avgFactor);
     OP_LOGI(context,
             "TilingData(SplitAR) numCore: %u, numRow: %lu, numCol: %lu, maxRBlockNum: %lu, "
-            "blockDimCap: %lu, coreNumByWork: %lu, defaultRBlockNum: %lu, "
+            "blockDimCap: %lu, rBlockFactorMin: %lu, "
             "rBlockFactor: %lu, rBlockNum: %lu, "
             "tailR: %lu, "
             "ubFactor: %lu, useCoreNum: %lu, "
-            "bufferNum: %u, sbTileCount: %lu, dbTileCount: %lu, actualTileCount: %lu, binAddQuotient: %lu, "
+            "bufferNum: %u, actualTileCount: %lu, binAddQuotient: %lu, "
             "blockTailBinAddQuotient: %lu, "
             "tailBinAddQuotient: %lu, totalUbNeed: %lu, wsSize: %zu",
-            numCore, numRow, numCol, maxRBlockNum, blockDimCap, coreNumByWork, defaultRBlockNum, rBlockFactor,
-            rBlockNum, tailR, ubFactor, useCoreNum, bufferNum, singleBufferTileCount, doubleBufferTileCount,
-            actualTileCount, binAddQuotient, blockTailBinAddQuotient, tailBinAddQuotient, totalUbNeed, usrWsSize);
+            numCore, numRow, numCol, maxRBlockNum, blockDimCap, rBlockFactorMin, rBlockFactor, rBlockNum, tailR,
+            ubFactor, useCoreNum, DOUBLE_BUFFER_NUM, actualTileCount, binAddQuotient, blockTailBinAddQuotient,
+            tailBinAddQuotient, totalUbNeed, usrWsSize);
     context->SetBlockDim(static_cast<uint32_t>(useCoreNum));
     tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->SetTilingKey(MODE_SPLIT_AR);

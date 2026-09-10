@@ -82,7 +82,6 @@ TILING_DATA_FIELD_DEF(float, avgFactor);
 TILING_DATA_FIELD_DEF(uint64_t, ubFactor);
 TILING_DATA_FIELD_DEF(uint64_t, blockTailBinAddQuotient);
 TILING_DATA_FIELD_DEF(uint64_t, tailBinAddQuotient);
-TILING_DATA_FIELD_DEF(uint32_t, useDoubleBuffer);
 END_TILING_DATA_DEF;
 
 // key=4000：物理转置模板。保持原有字段名和布局，保证 Host/Kernel 的 Tiling ABI 兼容。

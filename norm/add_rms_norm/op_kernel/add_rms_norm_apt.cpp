@@ -46,15 +46,9 @@ extern "C" __global__ __aicore__ void add_rms_norm(GM_ADDR x1, GM_ADDR x2, GM_AD
         GET_TILING_DATA_WITH_STRUCT(AddRMSNormRegbaseSplitARTilingData, aptTilingDataIn, tiling);
         // SplitAR 只使用跳过系统保留区后的用户 workspace。
         GM_ADDR userWS = GetUserWorkspace(workspace);
-        if (aptTilingDataIn.useDoubleBuffer != 0) {
-            KernelAddRmsNormRegBaseSplitAR<DTYPE_X1, true> op(&aptPipe);
-            op.Init(x1, x2, gamma, y, rstd, x, userWS, &aptTilingDataIn);
-            op.Process();
-        } else {
-            KernelAddRmsNormRegBaseSplitAR<DTYPE_X1, false> op(&aptPipe);
-            op.Init(x1, x2, gamma, y, rstd, x, userWS, &aptTilingDataIn);
-            op.Process();
-        }
+        KernelAddRmsNormRegBaseSplitAR<DTYPE_X1> op(&aptPipe);
+        op.Init(x1, x2, gamma, y, rstd, x, userWS, &aptTilingDataIn);
+        op.Process();
     } else if (TILING_KEY_IS(2000)) {
         GET_TILING_DATA_WITH_STRUCT(AddRMSNormRegbaseTilingData, aptTilingDataIn, tiling);
         KernelAddRmsNormRegBaseSplitD<DTYPE_X1> op(&aptPipe);
