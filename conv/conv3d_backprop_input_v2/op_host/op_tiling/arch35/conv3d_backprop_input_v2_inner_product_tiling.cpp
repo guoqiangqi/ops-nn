@@ -92,8 +92,7 @@ LocalWSplitChoice SelectLocalWSplit(uint64_t width, uint64_t baseM, uint64_t m0,
     uint64_t baseTileWork = Ops::Base::CeilDiv(baseTileW, baseM);
     uint64_t baseWork = baseRounds * baseTileWork;
     // The whole-W tile (q=1) is itself a committable candidate: this selector
-    // only runs for the local-W provider, whose entry gate already guarantees
-    // the initial mode is TILING_HK_WK. Committing q=1 still exits runtime
+    // only runs for the local-W provider, whose payload always exits runtime
     // HKWK (full Kw fused into K, baseM up to 1024, per-block A1 windows), so
     // the provider benefit exists even without splitting W. Splitting is a
     // secondary scheduling improvement and still requires a strictly lower
@@ -836,15 +835,18 @@ bool Conv3DDXV2InnerProductTiling::IsJointLocalWSplitCapable() const
     // This provider deliberately has a narrow, topology-based ability domain.
     // It is reusable for the original 1-D depthwise/no-bias route and for the
     // BF16/NCDHW groups=1 route with optional bias.  No full shape or case ID
-    // participates in admission.
-    const bool isLegalHkWkFallback = tilingRunInfo_.tilingHkWkMode == TILING_HK ||
-                                     tilingRunInfo_.tilingHkWkMode == TILING_HK_WK;
+    // participates in admission.  Any initial HkWk mode may enter, including
+    // NO_TILING_HWK where the whole row fits L1: the payload is recomputed
+    // from scratch, so only the W-beyond-one-baseM-block bound matters.
+    const bool isLegalInitialHkWkMode = tilingRunInfo_.tilingHkWkMode == NO_TILING_HWK ||
+                                        tilingRunInfo_.tilingHkWkMode == TILING_HK ||
+                                        tilingRunInfo_.tilingHkWkMode == TILING_HK_WK;
     if (runInfo_.dedx_d != 1 || runInfo_.dedy_d != 1 || runInfo_.kernel_d != 1 || runInfo_.stride_d != 1 ||
         runInfo_.dilation_d != 1 || runInfo_.backprop_pad_h != 0 || runInfo_.backprop_pad_t != 0 ||
         runInfo_.dedx_h != 1 || runInfo_.dedy_h != 1 || runInfo_.kernel_h != 1 || runInfo_.stride_h != 1 ||
         runInfo_.dilation_h != 1 || runInfo_.backprop_pad_u != 0 || runInfo_.backprop_pad_d != 0 ||
         runInfo_.outBackpropFormat != ge::FORMAT_NCDHW || runInfo_.filterFormat != ge::FORMAT_NCDHW ||
-        runInfo_.yFormat != ge::FORMAT_NCDHW || !isLegalHkWkFallback || tilingRunInfo_.enableC04Flag ||
+        runInfo_.yFormat != ge::FORMAT_NCDHW || !isLegalInitialHkWkMode || tilingRunInfo_.enableC04Flag ||
         tilingRunInfo_.enableFullLoadTiling || tilingRunInfo_.enableVecTransFlag ||
         tilingRunInfo_.enableSplitKernelFlag || tilingRunInfo_.enableSplitK || kernelSplitMode_ != NO_SPLIT_KERNEL ||
         groupConvMode_ != TILING_GROUP_MODE_ORIGIN || runInfo_.offsetX != 0 || runInfo_.backprop_pad_l < 0 ||
