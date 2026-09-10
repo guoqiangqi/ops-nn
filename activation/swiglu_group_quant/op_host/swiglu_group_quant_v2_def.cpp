@@ -1,0 +1,61 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+#include "register/op_def_registry.h"
+#include <vector>
+
+namespace ops {
+class SwigluGroupQuantV2 : public OpDef {
+public:
+    explicit SwigluGroupQuantV2(const char* name) : OpDef(name)
+    {
+        const std::vector<ge::DataType> xTypes{ge::DT_FLOAT16, ge::DT_BF16};
+        const std::vector<ge::DataType> floatTypes{ge::DT_FLOAT, ge::DT_FLOAT};
+        const std::vector<ge::DataType> indexTypes{ge::DT_INT64, ge::DT_INT64};
+        const std::vector<ge::DataType> yTypes{ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN};
+        const std::vector<ge::DataType> scaleTypes{ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0};
+        const std::vector<ge::Format> formats{ge::FORMAT_ND, ge::FORMAT_ND};
+
+        this->Input("x").ParamType(REQUIRED).DataType(xTypes).Format(formats).UnknownShapeFormat(formats);
+        this->Input("weight").ParamType(OPTIONAL).DataType(floatTypes).Format(formats).UnknownShapeFormat(formats);
+        this->Input("group_index").ParamType(OPTIONAL).DataType(indexTypes).Format(formats).UnknownShapeFormat(formats);
+        this->Input("scale").ParamType(OPTIONAL).DataType(floatTypes).Format(formats).UnknownShapeFormat(formats);
+        this->Output("y1").ParamType(REQUIRED).DataType(yTypes).Format(formats).UnknownShapeFormat(formats);
+        this->Output("mx_scale1").ParamType(REQUIRED).DataType(scaleTypes).Format(formats).UnknownShapeFormat(formats);
+        this->Output("y2").ParamType(REQUIRED).DataType(yTypes).Format(formats).UnknownShapeFormat(formats);
+        this->Output("mx_scale2").ParamType(REQUIRED).DataType(scaleTypes).Format(formats).UnknownShapeFormat(formats);
+        this->Output("y_origin").ParamType(REQUIRED).DataType(xTypes).Format(formats).UnknownShapeFormat(formats);
+
+        this->Attr("dst_type").AttrType(OPTIONAL).Int(ge::DT_FLOAT8_E4M3FN);
+        this->Attr("quant_mode").AttrType(OPTIONAL).Int(4);
+        this->Attr("block_size").AttrType(OPTIONAL).Int(32);
+        this->Attr("round_scale").AttrType(OPTIONAL).Bool(true);
+        this->Attr("clamp_limit").AttrType(OPTIONAL).Float(-1.0f);
+        this->Attr("dst_type_max").AttrType(OPTIONAL).Float(15.0f);
+        this->Attr("output_origin").AttrType(OPTIONAL).Bool(false);
+        this->Attr("dim").AttrType(OPTIONAL).Int(-1);
+        this->Attr("alpha").AttrType(OPTIONAL).Float(1.702f);
+        this->Attr("bias").AttrType(OPTIONAL).Float(1.0f);
+        this->Attr("interleaved").AttrType(OPTIONAL).Bool(false);
+
+        this->AICore().LaunchWithZeroEleOutputTensors(true);
+        OpAICoreConfig config;
+        config.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .PrecisionReduceFlag(false)
+            .ExtendCfgInfo("opFile.value", "swiglu_group_quant_v2");
+        this->AICore().AddConfig("ascend950", config);
+    }
+};
+
+OP_ADD(SwigluGroupQuantV2);
+} // namespace ops
