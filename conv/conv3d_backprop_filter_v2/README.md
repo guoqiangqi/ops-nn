@@ -58,7 +58,7 @@
     - Atlas A2 训练系列产品/Atlas A2 推理系列产品、Atlas A3 训练系列产品/Atlas A3 推理系列产品：H、W和D维度的取值范围必须在 [1,255] 之间。
 * output_padding
     - 仅<term>Ascend 950PR/Ascend 950DT</term>支持非零值，其他产品仅支持全零。
-    - D、H、W维度的取值范围必须在 [0,255] 之间。
+    - D、H和W维度的取值范围必须在 [0,2147483646] 之间。
     - 转置卷积场景下，output_padding的各维度值需小于对应的stride或dilation。
 * 由于硬件资源限制，算子在部分参数取值组合场景下会执行失败，请根据日志信息提示分析并排查问题。若无法解决，请单击 [Link](https://www.hiascend.com/support)获取技术支持。
 
