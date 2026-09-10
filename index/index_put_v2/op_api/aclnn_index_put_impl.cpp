@@ -788,6 +788,11 @@ static const aclTensor* valuesToBroadcastArch3510(const aclTensor* selfCast, FVe
         valueBroadcast = l0op::Contiguous(valueBroadcast, executor);
         valueBroadcast = l0op::BroadcastTo(valueBroadcast, valueShapeBroad, executor);
     }
+    if (!IsContiguous(valueBroadcast)) {
+        valueBroadcast = executor->CreateView(valueBroadcast, valueBroadcast->GetViewShape(),
+                                              valueBroadcast->GetStorageShape(), valueBroadcast->GetViewStrides(),
+                                              valueBroadcast->GetViewOffset());
+    }
     return valueBroadcast;
 }
 
@@ -974,7 +979,7 @@ static const aclTensor* IndexPutV2Process(const aclTensor* selfCast, const aclTe
         CHECK_RET(ret, nullptr);
         bool iscontiguousIdx = CheckIfContiguous(indices, definedIndices, allIndices, executor);
         valueBroadcast = valuesToBroadcastArch3510(selfCast, broadcastIndices, valuesCast, masks, iscontiguousIdx,
-                                                    executor);
+                                                   executor);
         CHECK_RET(valueBroadcast != nullptr, nullptr);
         allIndicesTensorList = executor->AllocTensorList(broadcastIndices.data(), broadcastIndices.size());
         selfCast = executor->CreateView(tmp, tmp->GetViewShape(), tmp->GetStorageShape(), tmp->GetViewStrides(),
