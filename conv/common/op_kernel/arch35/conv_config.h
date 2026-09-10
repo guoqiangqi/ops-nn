@@ -110,7 +110,6 @@ struct ConvParam {
     constexpr static int8_t l1PingPong = 0;
     constexpr static int8_t l0PingPong = 0;
     constexpr static int8_t outputOrder = static_cast<int8_t>(ConvOutputOrder::M_MODE);
-    constexpr static int8_t iterOrder = 0;
     constexpr static int8_t groupType = 0;
     constexpr static int8_t innerBatch = static_cast<int8_t>(ConvInnerBatch::SINGLE_BATCH);
     constexpr static int8_t batchOne = 0;

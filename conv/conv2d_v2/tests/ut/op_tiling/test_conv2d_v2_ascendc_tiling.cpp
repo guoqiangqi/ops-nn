@@ -895,7 +895,7 @@ void Conv2DTestCase(const Conv2DParams& params)
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
 
     // Set compile info
-    string compile_info_string = R"({"hardware_info": 
+    string compile_info_string = R"({"hardware_info":
         {"BT_SIZE": 4096, "load3d_constraints": "1", "Intrinsic_fix_pipe_l0c2out": false,
         "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true,
         "Intrinsic_data_move_out2l1_nd2nz": false, "UB_SIZE": 253952,
@@ -973,6 +973,10 @@ void Conv2DTestCase(const Conv2DParams& params)
     auto buf = reinterpret_cast<TilingParam*>(tiling_context->GetRawTilingData()->GetData());
     TilingParam tilingParam = *buf;
     uint64_t tilingKey = tiling_context->GetTilingKey();
+    // hf32Enable must always equal (fp32-in/fp32-out && attr enable_hf32), both on first run
+    // (computed from attrs) and on ConvTilingCache-hit runs (restored from snapshot)
+    uint8_t expectedHf32 = (params.dtype == ge::DT_FLOAT && params.enableHf32Mode) ? 1 : 0;
+    EXPECT_EQ(tilingParam.hf32Enable, expectedHf32) << "Case [" << params.fmShape.size() << "] hf32Enable mismatch";
     EXPECT_LE(tilingParam.batchDim * tilingParam.hoDim * tilingParam.nDim * tilingParam.groupDim, AIC_NUM);
     EXPECT_GE(tilingParam.batchDim, 1);
     EXPECT_GE(tilingParam.hoDim, 1);
@@ -1004,6 +1008,47 @@ TEST_F(Conv2dv2Tiling, run_conv2d_case_cache_1)
                                     1,
                                     0,
                                     false,
+                                    1,
+                                    "SPECIFIC",
+                                    false,
+                                    "NCHW"});
+    }
+}
+
+// fp32 input with enable_hf32=false: 2nd/3rd iterations hit ConvTilingCache,
+// hf32Enable must stay 0 on the cache-restore path (snapshot value == context value)
+TEST_F(Conv2dv2Tiling, run_conv2d_case_fp32_hf32off_cache_hit)
+{
+    for (int i = 0; i < 3; i++) {
+        Conv2DTestCase(Conv2DParams{{1, 16, 16, 16},
+                                    {32, 16, 3, 3},
+                                    {0, 0, 0, 0},
+                                    {1, 1},
+                                    {1, 1},
+                                    ge::DT_FLOAT,
+                                    1,
+                                    0,
+                                    false,
+                                    1,
+                                    "SPECIFIC",
+                                    false,
+                                    "NCHW"});
+    }
+}
+
+// fp32 input with enable_hf32=true: cache snapshot must keep hf32Enable=1 on restore
+TEST_F(Conv2dv2Tiling, run_conv2d_case_fp32_hf32on_cache_hit)
+{
+    for (int i = 0; i < 3; i++) {
+        Conv2DTestCase(Conv2DParams{{1, 16, 16, 16},
+                                    {32, 16, 3, 3},
+                                    {0, 0, 0, 0},
+                                    {1, 1},
+                                    {1, 1},
+                                    ge::DT_FLOAT,
+                                    1,
+                                    0,
+                                    true,
                                     1,
                                     "SPECIFIC",
                                     false,

@@ -282,7 +282,7 @@ struct Conv3DV2TilingDataV2 {
     uint8_t hf32TransMode = 0;
     uint8_t quantType = 0;
     uint8_t outputOrder = 0;
-    uint8_t resvered1 = 0;
+    uint8_t disContinuous = 0; // reuse reserved slot; conv3d never enables HWNC input, stays 0
     uint8_t resvered2 = 0;
 };
 
