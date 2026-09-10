@@ -121,11 +121,10 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckDyAndXShapes(gert::Shape& dy
     }
 
     auto dimNum = static_cast<int64_t>(dyShape.GetDimNum());
-    OP_CHECK_IF(dimNum < minDimNum || dimNum > maxDimNum,
+    OP_CHECK_IF(dimNum < MIN_DIMS_DY_X_DX || dimNum > MAX_DIMS_DY_X_DX,
                 OP_LOGE(context_->GetNodeName(), "DimNum of %s should be in range [%ld, %ld], but actual %ld.", "dy",
-                        minDimNum, maxDimNum, dimNum),
+                        MIN_DIMS_DY_X_DX, MAX_DIMS_DY_X_DX, dimNum),
                 return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
 
     // check x
     inputShape = context_->GetInputShape(INPUT_INDEX_1);
@@ -229,8 +228,6 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckRelationShapes(const gert::S
                             "rstd", rstdShape.GetDim(i), i, "x", dyShape.GetDim(i)),
                     return ge::GRAPH_FAILED);
     }
-    return ge::GRAPH_SUCCESS;
-
     OP_CHECK_IF(gammaShape.GetDimNum() > dyShape.GetDimNum(),
                 OP_LOGE(context_->GetNodeName(), "DimNum of %s (%zu) should not exceed dimNum of %s (%zu).", "gamma",
                         gammaShape.GetDimNum(), "x", dyShape.GetDimNum()),
@@ -242,7 +239,6 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckRelationShapes(const gert::S
                             "gamma", gammaShape.GetDim(i), offset + i, "x", dyShape.GetDim(offset + i)),
                     return ge::GRAPH_FAILED);
     }
-    return ge::GRAPH_SUCCESS;
     return ge::GRAPH_SUCCESS;
 }
 
