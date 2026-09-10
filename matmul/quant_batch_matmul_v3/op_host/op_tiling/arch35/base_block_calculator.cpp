@@ -15,6 +15,7 @@
 #include "base_block_calculator.h"
 
 #include <algorithm>
+#include <cmath>
 #include "error_util.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
 #include "util/math_util.h"
@@ -33,6 +34,36 @@ constexpr uint32_t DOUBLE_CORE_NUM = 2U;
 // Epsilon for comparing score ratios during base-block search.
 constexpr double SCORE_COMPARE_EPS = 1e-12;
 constexpr uint32_t SMALL_MN_EXPAND_RATIO = 3U;
+
+// Fixed platform bandwidth/frequency defaults for the MMAD S8S4 rebalance model.
+// They follow the same default values used by MatMulV3 GetHbmBW/GetL2BW/GetCoreFreq
+// when no runtime platform-info override is available.
+constexpr double MMAD_S8S4_CUBE_FREQ_MHZ = 1650.0;
+constexpr double MMAD_S8S4_AI_CORE_CNT = 32.0;
+constexpr double MMAD_S8S4_DDR_RATE = 31.0;
+constexpr double MMAD_S8S4_L2_RATE = 100.0;
+constexpr double MMAD_S8S4_MHZ_TO_GHZ = 1000.0;
+constexpr double MMAD_S8S4_KB_SIZE = 1024.0;
+constexpr uint64_t MMAD_S8S4_NUM_EIGHT = 8UL;
+constexpr uint64_t MMAD_S8S4_K_512_BYTE = 512UL;
+constexpr uint64_t MMAD_S8S4_MIN_TAIL_BLOCK_SIZE = 4096UL;
+constexpr uint64_t MMAD_S8S4_BASIC_BLOCK_SIZE_64 = 64UL;
+constexpr uint64_t MMAD_S8S4_BASIC_BLOCK_SIZE_128 = 128UL;
+constexpr double MMAD_S8S4_BALANCE_RATE_EDGE = 0.9;
+constexpr double MMAD_S8S4_CUBE_BOUND_RATIO = 0.85;
+constexpr double MMAD_S8S4_EPSILON = 1e-9;
+
+double GetDefaultCoreFreqGhz() { return MMAD_S8S4_CUBE_FREQ_MHZ / MMAD_S8S4_MHZ_TO_GHZ; }
+
+double GetDefaultHbmBw()
+{
+    return GetDefaultCoreFreqGhz() * MMAD_S8S4_AI_CORE_CNT * MMAD_S8S4_DDR_RATE / MMAD_S8S4_KB_SIZE;
+}
+
+double GetDefaultL2Bw()
+{
+    return GetDefaultCoreFreqGhz() * MMAD_S8S4_AI_CORE_CNT * MMAD_S8S4_L2_RATE / MMAD_S8S4_KB_SIZE;
+}
 
 uint64_t GetNextLoadBalanceBase(uint64_t curBase, uint64_t baseAlign)
 {
@@ -84,11 +115,16 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
         case BaseBlockMode::MMAD_S8S4:
             ComputeBaseBlockMmadS8S4();
             break;
+        case BaseBlockMode::MMAD_S8S4_BALANCE:
+            if (!ComputeBaseBlockMmadS8S4Balance()) {
+                ComputeBaseBlockMmadS8S4();
+            }
+            break;
         case BaseBlockMode::STREAMK:
             if (!ComputeBaseBlockStreamK()) {
                 return false;
             }
-            break;
+                        break;
         case BaseBlockMode::DEFAULT:
         default:
             ComputeBaseBlockDefault();
@@ -96,7 +132,7 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
     }
     // StreamK base block is bound to split-K scheduling. ASWT base optimization can change baseM/baseN without
     // recomputing streamKCnt and singleCoreK, so skip those adjustments and use the common validation below.
-    if (mode != BaseBlockMode::STREAMK) {
+    if (mode != BaseBlockMode::STREAMK && mode != BaseBlockMode::MMAD_S8S4_BALANCE) {
         if (!OptimizeBaseBlockForCoreUtilization(mode)) {
             OP_LOGE(inputParams_.opName, "Failed to adjust base block.");
             return false;
@@ -196,6 +232,246 @@ void BaseBlockCalculator::ComputeBaseBlockMmadS8S4()
     uint64_t maxAlignSize = std::max(GetBaseKAlignSize(),
                                      GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK, inputParams_.bDtype));
     baseBlockRes_.baseK = ops::CeilAlign(minBaseK, maxAlignSize);
+}
+
+bool BaseBlockCalculator::ComputeBaseBlockMmadS8S4Balance()
+{
+    if (compileInfo_.aicNum == 0UL || batchCoreCnt_ == 0UL || inputParams_.mSize == 0UL ||
+        inputParams_.nSize == 0UL || inputParams_.kSize == 0UL) {
+        return false;
+    }
+
+    const uint64_t mSize = inputParams_.mSize;
+    const uint64_t nSize = inputParams_.nSize;
+    const uint64_t kSize = inputParams_.kSize;
+    const uint64_t aicNum = static_cast<uint64_t>(compileInfo_.aicNum);
+
+    const double hbmBW = GetDefaultHbmBw();
+    const double l2BW = GetDefaultL2Bw();
+    const double singleCoreComputePower = GetDefaultCoreFreqGhz() * static_cast<double>(MMAD_S8S4_NUM_EIGHT);
+    const double computePower = singleCoreComputePower * static_cast<double>(aicNum);
+
+    // 切K场景要求输出同时小于L0C，ASW模式下默认使用全部AI核。
+    const uint64_t baseMNBufferLimit = compileInfo_.l0cSize;
+    const uint64_t batchNum = batchCoreCnt_;
+    const double inputSize = static_cast<double>(batchNum) *
+                             (static_cast<double>(GetSizeWithDataType(mSize * kSize, inputParams_.aDtype)) +
+                              static_cast<double>(GetSizeWithDataType(nSize * kSize, inputParams_.bDtype)));
+    const double l2CacheUsage = compileInfo_.l2Size == 0UL ?
+                                    1.0 :
+                                    std::max(inputSize / static_cast<double>(compileInfo_.l2Size), 1.0);
+
+    const double cubeMemRatio = (static_cast<double>(mSize) + nSize) / (static_cast<double>(mSize) * nSize);
+    double cubeBoundEdge = (l2BW / computePower) +
+                           l2CacheUsage * (1.0 - l2BW / hbmBW) * cubeMemRatio -
+                           (1.0 + l2BW / hbmBW) / static_cast<double>(kSize);
+
+    const uint64_t baseMBest =
+        std::min(ops::CeilAlign(mSize, qmmv3_tiling_const::CUBE_BLOCK), qmmv3_tiling_const::BASIC_BLOCK_SIZE_256);
+    const uint64_t baseNBest = std::max(
+        qmmv3_tiling_const::CUBE_BLOCK,
+        std::min(ops::CeilAlign(nSize, qmmv3_tiling_const::CUBE_BLOCK),
+                 ops::FloorAlign(baseMNBufferLimit / qmmv3_tiling_const::DATA_SIZE_L0C / baseMBest,
+                                 qmmv3_tiling_const::CUBE_BLOCK)));
+    const double cubeBoundParamBest = (1.0 / static_cast<double>(baseMBest)) + (1.0 / static_cast<double>(baseNBest));
+    const bool isMemoryBound = cubeBoundParamBest > cubeBoundEdge;
+    const uint64_t innerAlignUnit = isMemoryBound ? MMAD_S8S4_BASIC_BLOCK_SIZE_128 : MMAD_S8S4_BASIC_BLOCK_SIZE_64;
+
+    const double fixpBoundEdge =
+        (static_cast<double>(mSize) * nSize * hbmBW) / ((static_cast<double>(mSize) + nSize) * l2BW);
+    const uint64_t baseMAlignUnit = inputParams_.transA ?
+                                        GetShapeWithDataType(innerAlignUnit, inputParams_.aDtype) :
+                                        qmmv3_tiling_const::CUBE_BLOCK;
+    const uint64_t baseNAlignUnit = (static_cast<double>(kSize) < fixpBoundEdge) ?
+                                        GetShapeWithDataType(qmmv3_tiling_const::BASIC_BLOCK_SIZE_256,
+                                                             inputParams_.bDtype) :
+                                        (inputParams_.transB ?
+                                             qmmv3_tiling_const::CUBE_BLOCK :
+                                             GetShapeWithDataType(innerAlignUnit, inputParams_.bDtype));
+
+    const uint64_t maxBaseM = GetMaxBaseForMmadS8S4Balance(baseMNBufferLimit, baseMAlignUnit, false, isMemoryBound);
+    const uint64_t maxBaseN = GetMaxBaseForMmadS8S4Balance(baseMNBufferLimit, baseNAlignUnit, true, isMemoryBound);
+    if (maxBaseM < baseMAlignUnit || maxBaseN < baseNAlignUnit || baseMAlignUnit == 0UL || baseNAlignUnit == 0UL) {
+        return false;
+    }
+
+    uint64_t baseM = std::max(qmmv3_tiling_const::CUBE_BLOCK,
+                              std::min(maxBaseM, qmmv3_tiling_const::BASIC_BLOCK_SIZE_256));
+    uint64_t baseN = std::max(
+        qmmv3_tiling_const::CUBE_BLOCK,
+        std::min(maxBaseN,
+                 ops::FloorAlign(baseMNBufferLimit / qmmv3_tiling_const::DATA_SIZE_L0C / baseM, baseNAlignUnit)));
+    double cubeBoundParam = (1.0 / static_cast<double>(baseM)) + (1.0 / static_cast<double>(baseN));
+    cubeBoundEdge = cubeBoundEdge * MMAD_S8S4_CUBE_BOUND_RATIO;
+    double balanceRate = GetMmadS8S4BalanceRateWithTail(baseM, baseN);
+
+    for (uint64_t curBaseM = maxBaseM; curBaseM >= 1UL && curBaseM <= maxBaseM; curBaseM -= baseMAlignUnit) {
+        uint64_t curMaxBaseN = std::min(
+            maxBaseN, ops::FloorAlign(baseMNBufferLimit / qmmv3_tiling_const::DATA_SIZE_L0C / curBaseM, baseNAlignUnit));
+        for (uint64_t curBaseN = curMaxBaseN; curBaseN >= 1UL && curBaseN <= curMaxBaseN; curBaseN -= baseNAlignUnit) {
+            double curCubeBoundParam = (1.0 / static_cast<double>(curBaseM)) + (1.0 / static_cast<double>(curBaseN));
+            double curBalanceRate = GetMmadS8S4BalanceRateWithTail(curBaseM, curBaseN);
+            bool skipCond = balanceRate >= MMAD_S8S4_BALANCE_RATE_EDGE &&
+                            curCubeBoundParam > cubeBoundParam && curCubeBoundParam > cubeBoundEdge &&
+                            cubeBoundEdge > 0.0;
+            if (skipCond) {
+                continue;
+            }
+            bool cubeBoundCond = curCubeBoundParam <= cubeBoundEdge && curBalanceRate > balanceRate;
+            bool balanceCond = ((curCubeBoundParam / curBalanceRate) < (cubeBoundParam / balanceRate)) ||
+                               ((std::abs(curCubeBoundParam / curBalanceRate - cubeBoundParam / balanceRate) <
+                                 MMAD_S8S4_EPSILON) &&
+                                curBalanceRate > balanceRate);
+            if (cubeBoundCond || balanceCond) {
+                if (cubeBoundCond) {
+                    cubeBoundEdge = curCubeBoundParam;
+                }
+                baseM = curBaseM;
+                baseN = curBaseN;
+                cubeBoundParam = curCubeBoundParam;
+                balanceRate = curBalanceRate;
+            }
+        }
+    }
+
+    baseM = std::min(ops::CeilAlign(mSize, qmmv3_tiling_const::CUBE_BLOCK), baseM);
+    baseN = std::min(ops::CeilAlign(nSize, qmmv3_tiling_const::CUBE_BLOCK), baseN);
+    baseBlockRes_.baseM = baseM;
+    baseBlockRes_.baseN = baseN;
+    ComputeMmadS8S4BalanceBaseK(baseBlockRes_.baseM, baseBlockRes_.baseN);
+    return true;
+}
+
+uint64_t BaseBlockCalculator::GetMaxBaseForMmadS8S4Balance(uint64_t baseMNBufferLimit, uint64_t baseAlignUnit,
+                                                           bool isRightMatrix, bool isMemoryBound) const
+{
+    if (baseAlignUnit == 0UL) {
+        return 0UL;
+    }
+    const ge::DataType dtype = isRightMatrix ? inputParams_.bDtype : inputParams_.aDtype;
+    const uint64_t l0Size = isRightMatrix ? compileInfo_.l0bSize : compileInfo_.l0aSize;
+    const uint64_t shapeValue = isRightMatrix ? inputParams_.nSize : inputParams_.mSize;
+
+    // baseK限制：cube bound场景需要掩盖fixp，约束baseK至少128B，其他场景不做约束。
+    const uint64_t kAlignValue = ops::CeilAlign(inputParams_.kSize, qmmv3_tiling_const::CUBE_BLOCK);
+    const uint64_t kLimitValue = isMemoryBound ?
+                                     qmmv3_tiling_const::CUBE_BLOCK :
+                                     GetShapeWithDataType(qmmv3_tiling_const::BASIC_BLOCK_SIZE_128, dtype);
+    const uint64_t minKL0 = GetSizeWithDataType(std::min(kLimitValue, kAlignValue), dtype);
+    if (minKL0 == 0UL || l0Size / qmmv3_tiling_const::DOUBLE_BUFFER_NUM / minKL0 == 0UL) {
+        return 0UL;
+    }
+
+    // L0 buffer限制。
+    const uint64_t maxBaseMNWithBuffer = baseMNBufferLimit / qmmv3_tiling_const::DATA_SIZE_L0C /
+                                         qmmv3_tiling_const::CUBE_BLOCK;
+    uint64_t maxBaseBlock = std::min(l0Size / qmmv3_tiling_const::DOUBLE_BUFFER_NUM / minKL0, maxBaseMNWithBuffer);
+
+    // K内轴时要求kL1至少512B对齐。
+    const uint64_t kAlignUnit = (!inputParams_.transA || inputParams_.transB) ?
+                                    GetShapeWithDataType(MMAD_S8S4_K_512_BYTE, dtype) :
+                                    qmmv3_tiling_const::CUBE_BLOCK;
+    const uint64_t minKAlignSize = GetSizeWithDataType(std::min(kAlignUnit, kAlignValue), dtype);
+    if (minKAlignSize == 0UL) {
+        return 0UL;
+    }
+    const uint64_t maxBaseMNWithKInner = compileInfo_.l1Size /
+                                         (qmmv3_tiling_const::L1_TWO_BUFFER * qmmv3_tiling_const::DOUBLE_BUFFER_NUM *
+                                          minKAlignSize);
+    maxBaseBlock = std::min(maxBaseBlock, maxBaseMNWithKInner);
+
+    // 输入shape约束。
+    maxBaseBlock = std::min(ops::CeilAlign(shapeValue, baseAlignUnit),
+                            ops::FloorAlign(maxBaseBlock, baseAlignUnit));
+    if (shapeValue < baseAlignUnit) {
+        maxBaseBlock = std::min(maxBaseBlock, ops::CeilAlign(shapeValue, qmmv3_tiling_const::CUBE_BLOCK));
+    }
+    return maxBaseBlock;
+}
+
+double BaseBlockCalculator::GetMmadS8S4BalanceRateWithTail(uint64_t baseM, uint64_t baseN) const
+{
+    if (baseM == 0UL || baseN == 0UL || compileInfo_.aicNum == 0UL) {
+        return 0.0;
+    }
+    const uint64_t batch = batchCoreCnt_;
+    const uint64_t aicNum = static_cast<uint64_t>(compileInfo_.aicNum);
+    const uint64_t totalRound = batch * MathUtil::CeilDivision(inputParams_.mSize, baseM) *
+                                MathUtil::CeilDivision(inputParams_.nSize, baseN);
+    const uint64_t mainRound = MathUtil::CeilDivision(totalRound, aicNum) - 1UL;
+    const uint64_t tailBlockCnt = totalRound - aicNum * mainRound;
+    const uint64_t totalTailSplit = tailBlockCnt == 0UL ? 1UL : aicNum / tailBlockCnt;
+
+    if (inputParams_.mSize <= qmmv3_tiling_const::CUBE_BLOCK) {
+        baseM = inputParams_.mSize;
+    }
+    if (inputParams_.nSize <= qmmv3_tiling_const::CUBE_BLOCK) {
+        baseN = inputParams_.nSize;
+    }
+    if (mainRound == 0UL || (baseM * baseN) / totalTailSplit < MMAD_S8S4_MIN_TAIL_BLOCK_SIZE || batch != 1UL) {
+        return (static_cast<double>(batch) * static_cast<double>(inputParams_.mSize) * inputParams_.nSize / aicNum) /
+               (static_cast<double>(mainRound + 1UL) * static_cast<double>(baseM) * baseN);
+    }
+
+    uint64_t tailSplitSqrt = static_cast<uint64_t>(std::sqrt(static_cast<double>(totalTailSplit)));
+    uint64_t offset = (totalTailSplit - tailSplitSqrt * tailSplitSqrt) / tailSplitSqrt + 1UL;
+    double tailRound = 1.0 / (static_cast<double>(tailSplitSqrt) * static_cast<double>(tailSplitSqrt + offset - 1UL));
+    return (static_cast<double>(inputParams_.mSize) * inputParams_.nSize / aicNum) /
+           ((mainRound + tailRound) * static_cast<double>(baseM) * baseN);
+}
+
+void BaseBlockCalculator::ComputeMmadS8S4BalanceBaseK(uint64_t& baseM, uint64_t& baseN)
+{
+    const uint64_t kC0B = GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK, inputParams_.bDtype);
+    if (kC0B == 0UL) {
+        baseBlockRes_.baseK = qmmv3_tiling_const::CUBE_REDUCE_BLOCK;
+        return;
+    }
+    const uint64_t kValueAlign = ops::CeilAlign(inputParams_.kSize, kC0B);
+    auto getMaxBaseK = [&]() {
+        const uint64_t baseMax = std::max(baseM, baseN);
+        if (baseMax == 0UL) {
+            return 0UL;
+        }
+        const uint64_t maxKL0A = GetShapeWithDataType(
+            compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM / baseMax, inputParams_.aDtype);
+        const uint64_t maxKL0B = GetShapeWithDataType(
+            compileInfo_.l0bSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM / baseMax, inputParams_.bDtype);
+        return std::min(maxKL0A, maxKL0B);
+    };
+
+    uint64_t maxBaseK = getMaxBaseK();
+    while (maxBaseK < kC0B && std::max(baseM, baseN) > qmmv3_tiling_const::CUBE_BLOCK) {
+        if (baseM >= baseN) {
+            baseM = std::max(ops::FloorAlign(baseM / qmmv3_tiling_const::NUM_HALF,
+                                             qmmv3_tiling_const::CUBE_BLOCK),
+                             qmmv3_tiling_const::CUBE_BLOCK);
+        } else {
+            baseN = std::max(ops::FloorAlign(baseN / qmmv3_tiling_const::NUM_HALF,
+                                             qmmv3_tiling_const::CUBE_BLOCK),
+                             qmmv3_tiling_const::CUBE_BLOCK);
+        }
+        maxBaseK = getMaxBaseK();
+    }
+
+    uint64_t baseK = kC0B;
+    if (maxBaseK >= kC0B && kValueAlign <= maxBaseK) {
+        baseK = kValueAlign;
+    } else if (inputParams_.transA && !inputParams_.transB) {
+        baseK = ops::FloorAlign(maxBaseK, kC0B);
+    } else if (GetSizeWithDataType(maxBaseK, inputParams_.aDtype) >= qmmv3_tiling_const::BASIC_BLOCK_SIZE_256) {
+        baseK = ops::FloorAlign(maxBaseK,
+                                GetShapeWithDataType(qmmv3_tiling_const::BASIC_BLOCK_SIZE_256, inputParams_.aDtype));
+    } else {
+        constexpr uint64_t baseKCandidates[] = {128UL, 64UL, 32UL, 16UL};
+        for (uint64_t candidate : baseKCandidates) {
+            if (candidate >= kC0B && maxBaseK >= candidate) {
+                baseK = candidate;
+                break;
+            }
+        }
+    }
+    baseBlockRes_.baseK = baseK == 0UL ? kC0B : baseK;
 }
 
 bool BaseBlockCalculator::InitStreamKBaseBlock()
