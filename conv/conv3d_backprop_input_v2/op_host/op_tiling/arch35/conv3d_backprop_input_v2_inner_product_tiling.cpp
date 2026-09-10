@@ -1001,7 +1001,7 @@ bool Conv3DDXV2InnerProductTiling::TryJointLocalWSplit()
         return false;
     }
     SetTilingData(coreParams, l1Params, l0Params);
-    OP_LOGD(context_->GetNodeName(),
+    OP_LOGW(context_->GetNodeName(),
             "Enable joint local-W tiling: W=%ld, q=%ld, tileW=%ld, baseM=%u, baseN=%u, baseK=%u, stepKa=%u, stepKb=%u, "
             "localL1W=%ld, coreNum=%ld",
             static_cast<int64_t>(runInfo_.dedx_w), static_cast<int64_t>(localWSplitQ_),
@@ -1089,7 +1089,7 @@ bool Conv3DDXV2InnerProductTiling::ApplyBalancedMSplit(CoreTilingParams& corePar
 
     const uint64_t oldTileM = coreParams.singleCoreM;
     coreParams.singleCoreM = choice.tileW;
-    OP_LOGD(context_->GetNodeName(),
+    OP_LOGW(context_->GetNodeName(),
             "Enable balanced M split for %s: W=%ld, oldTileM=%ld, tileM=%ld, mCnt=%ld, P=%ld, baseM=%u, "
             "criticalWork=%ld",
             groupConvMode_ == TILING_GROUP_MODE_ENLARGE ? "group-enlarge" : "origin-bias",
@@ -1122,7 +1122,7 @@ bool Conv3DDXV2InnerProductTiling::ApplyBalancedMSplitFromRepo()
     const uint64_t oldTileM = tilingData_.get_singleCoreM();
     tilingData_.set_singleCoreM(choice.tileW);
     tilingData_.set_coreNum(std::min(totalCnt, static_cast<uint64_t>(coreNum_)));
-    OP_LOGD(context_->GetNodeName(),
+    OP_LOGW(context_->GetNodeName(),
             "Rewrite bank tiling with balanced M split for %s: W=%ld, oldTileM=%ld, tileM=%ld, mCnt=%ld, P=%ld, "
             "baseM=%u, coreNum=%ld, criticalWork=%ld",
             groupConvMode_ == TILING_GROUP_MODE_ENLARGE ? "group-enlarge" : "origin-bias",
