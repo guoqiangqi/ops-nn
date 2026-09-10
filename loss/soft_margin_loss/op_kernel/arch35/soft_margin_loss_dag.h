@@ -24,7 +24,31 @@ using namespace Ops::Base;
 using namespace AscendC;
 
 constexpr int COMPARE_MODE_EQ = 2;
+constexpr int COMPARE_MODE_GE = 4;
 constexpr int SELECT_MODE_T_T = 2;
+
+// torch.float32 exp switches to +inf at this FP32 input. Keep the stable
+// formulation below the boundary, but reproduce PyTorch's overflow semantics
+// for three-way comparison when -target * input reaches the overflow region.
+constexpr float FP32_EXP_OVERFLOW_THRESHOLD = 88.72283935546875F;
+
+template <typename T, typename PromoteT, typename OpNegTx, typename OpStableResult>
+struct PyTorchOverflowCompat {
+    using Result = OpStableResult;
+};
+
+template <typename PromoteT, typename OpNegTx, typename OpStableResult>
+struct PyTorchOverflowCompat<float, PromoteT, OpNegTx, OpStableResult> {
+    using ConstOverflowThreshold = MAKE_CONST(PromoteT, FP32_EXP_OVERFLOW_THRESHOLD);
+    using ConstOne = MAKE_CONST(PromoteT, 1);
+
+    using OpOverflowMask = Bind<Vec::Compare<uint8_t, PromoteT, COMPARE_MODE_GE>, OpNegTx, ConstOverflowThreshold>;
+    using OpDirectExp = Bind<Vec::Exp<PromoteT>, OpNegTx>;
+    using OpDirectAddOne = Bind<Vec::Adds<PromoteT>, OpDirectExp, ConstOne>;
+    using OpDirectResult = Bind<Vec::Log<PromoteT>, OpDirectAddOne>;
+    using Result = Bind<Vec::Select<uint8_t, PromoteT, SELECT_MODE_T_T>, OpOverflowMask, OpDirectResult,
+                        OpStableResult>;
+};
 
 // L[i] = max(0, -target*self) + log(1 + exp(-|target*self|))
 template <typename T, typename PromoteT = float>
@@ -60,7 +84,8 @@ struct SoftMarginLossOp {
     // max(0, -tx)
     using OpMax = Bind<Vec::Maxs<PromoteT>, OpNegTx, ConstZero>;
     // L = max(0, -tx) + log1p(exp(-|tx|))
-    using OpResult = Bind<Vec::Add<PromoteT>, OpMax, OpLog1p>;
+    using OpStableResult = Bind<Vec::Add<PromoteT>, OpMax, OpLog1p>;
+    using OpResult = typename PyTorchOverflowCompat<T, PromoteT, OpNegTx, OpStableResult>::Result;
 
     using OpResultCast = Bind<Vec::Cast<T, PromoteT, 1>, OpResult>;
     using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, OpResultCast>;
@@ -93,7 +118,8 @@ struct SoftMarginLossSumDag {
     using OpCompensatedLog = Bind<Vec::Mul<PromoteT>, OpLog, OpExpOverDelta>;
     using OpLog1p = Bind<Vec::Select<uint8_t, PromoteT, SELECT_MODE_T_T>, OpAddOneEqOne, OpExp, OpCompensatedLog>;
     using OpMax = Bind<Vec::Maxs<PromoteT>, OpNegTx, ConstZero>;
-    using OpResult = Bind<Vec::Add<PromoteT>, OpMax, OpLog1p>;
+    using OpStableResult = Bind<Vec::Add<PromoteT>, OpMax, OpLog1p>;
+    using OpResult = typename PyTorchOverflowCompat<T, PromoteT, OpNegTx, OpStableResult>::Result;
 
     using ReduceOp0 = Bind<PairwiseReduceSumOp<PromoteT>, OpResult>;
     using Cast1 = Bind<Vec::Cast<T, PromoteT, 1>, ReduceOp0>;
@@ -128,7 +154,8 @@ struct SoftMarginLossMeanDag {
     using OpCompensatedLog = Bind<Vec::Mul<PromoteT>, OpLog, OpExpOverDelta>;
     using OpLog1p = Bind<Vec::Select<uint8_t, PromoteT, SELECT_MODE_T_T>, OpAddOneEqOne, OpExp, OpCompensatedLog>;
     using OpMax = Bind<Vec::Maxs<PromoteT>, OpNegTx, ConstZero>;
-    using OpResult = Bind<Vec::Add<PromoteT>, OpMax, OpLog1p>;
+    using OpStableResult = Bind<Vec::Add<PromoteT>, OpMax, OpLog1p>;
+    using OpResult = typename PyTorchOverflowCompat<T, PromoteT, OpNegTx, OpStableResult>::Result;
 
     using ReduceOp0 = Bind<Vec::ReduceSumOp<PromoteT>, OpResult>;
     using Mul0 = Bind<Vec::Muls<PromoteT>, ReduceOp0, Placeholder::Var<PromoteT, 0>>;
