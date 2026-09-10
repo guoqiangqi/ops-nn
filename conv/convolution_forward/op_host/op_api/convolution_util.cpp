@@ -406,9 +406,8 @@ void GetL1Size()
     OP_LOGD("GetL1Size returned: %lu", g_l1Size);
 }
 
-bool CheckDmaLimits(const aclTensor* input, const aclTensor* weight,
-                    const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation,
-                    const aclTensor* bias)
+bool CheckDmaLimits(const aclTensor* input, const aclTensor* weight, const aclIntArray* stride,
+                    const aclIntArray* padding, const aclIntArray* dilation, const aclTensor* bias)
 {
     int64_t orgKh = static_cast<int64_t>(weight->GetViewShape().GetDim(SplitWInfo::HI_INDEX));
     int64_t orgKw = static_cast<int64_t>(weight->GetViewShape().GetDim(SplitWInfo::WI_INDEX));
