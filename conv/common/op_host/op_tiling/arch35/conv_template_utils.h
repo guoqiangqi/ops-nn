@@ -441,14 +441,12 @@ struct ConvTilingKeyPara {
     uint64_t l1PingPong = 0;
     uint64_t l0PingPong = 0;
     uint64_t outputOrder = 0;
-    uint64_t iterOrder = 0;
     uint64_t groupType = 0;
     uint64_t enableSmallChannel = 0;
     uint64_t weightUbTrans = 0;
     uint64_t fmapCppyMode = 0;
     uint64_t innerBatch = 0;
-    uint64_t disContinuous = 0;
-    uint64_t isAswt = 0;
+    uint64_t isAswt = 0; (perf(conv): IterOrder/DisContinuous 从编译期模板改为运行时读取, 裁剪 conv2d_v2/conv3d_v2 tilingkey)
     uint64_t batchOne = 0;
     uint64_t noPad = 0;
     uint64_t smallWeight = 0;
