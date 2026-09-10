@@ -249,22 +249,110 @@ LayerBackward RunOneLayerBackward(const at::Tensor &x, const at::Tensor &w, cons
     return r;
 }
 
-void CheckWindow(const at::Tensor &input, at::TensorList hx, at::TensorList params, bool has_biases,
-                 int64_t num_layers, double dropout, bool bidirectional)
+/* ------------------------------------------------------------------------------------------------
+ * TWO KINDS OF REFUSAL, TWO FUNCTIONS. Keeping them apart is the whole point.
+ *
+ * CheckShapeContract  The call is malformed. `torch._VF.lstm` turns it down too, so a reject case
+ *                     asserts BOTH legs refuse. This is the operator's shape contract, the same one
+ *                     spec.yaml lists under shape_constraints.global_constraints.
+ *
+ * CheckTestkitScope   The call is perfectly legal and torch computes it. We refuse only because THIS
+ *                     FILE has not implemented it, or because the comparison cannot judge it. Never
+ *                     a reject case -- reporting it as one would call a to-do a defect.
+ *
+ * Refuse either way, never fall back. A testkit that quietly computed the right answer down some
+ * other path would report green for an operator it never ran.
+ * ---------------------------------------------------------------------------------------------- */
+
+/* WHY THIS FUNCTION HAS TO EXIST HERE.
+ *
+ * The real operator's host tiling validates these relations (DESIGN.md 3.3 step 3: x [T,B,I],
+ * w [I+H,4H], b [4H], init_h/init_c [B,H]). This testkit does not go through it -- it has its own
+ * PlanLstmTiling, and that one takes four scalars, so it cannot compare w_ih.size(1) against
+ * x.size(2) even in principle. Rewriting the host side dropped this layer; these checks put it back.
+ *
+ * Without them the failure mode is the bad one: not "refused for the wrong reason" but "not refused
+ * at all, and the kernel computed something from mismatched operands".
+ */
+void CheckShapeContract(const at::Tensor &input, at::TensorList hx, at::TensorList params,
+                        int64_t num_layers, bool batch_first)
 {
-    /* Refuse, never fall back. A testkit that quietly computed the right answer down some other path
-     * would report green for an operator it never ran. */
-    TORCH_CHECK(!bidirectional, "npu_vf_testkits.lstm: bidirectional is outside this operator's window");
-    TORCH_CHECK(has_biases, "npu_vf_testkits.lstm: has_biases=False is outside this operator's window");
-    TORCH_CHECK(dropout == 0.0,
-                "npu_vf_testkits.lstm: dropout must be 0 -- it draws from the global RNG, so there is no "
-                "golden to compare against");
+    TORCH_CHECK(input.dim() == 3, "npu_vf_testkits.lstm: input must be [T, B, I] (or [B, T, I] with "
+                                  "batch_first), got rank ", input.dim());
     TORCH_CHECK(input.scalar_type() == at::kFloat, "npu_vf_testkits.lstm: fp32 only, got ", input.scalar_type());
-    TORCH_CHECK(hx.size() == 2, "npu_vf_testkits.lstm: hx must be [h0, c0]");
-    TORCH_CHECK(num_layers > 0, "npu_vf_testkits.lstm: num_layers must be positive");
+    TORCH_CHECK(hx.size() == 2, "npu_vf_testkits.lstm: hx must be [h0, c0], got ", hx.size(), " tensor(s)");
+    TORCH_CHECK(num_layers > 0, "npu_vf_testkits.lstm: num_layers must be positive, got ", num_layers);
     TORCH_CHECK(static_cast<int64_t>(params.size()) == num_layers * kParamsPerLayer,
                 "npu_vf_testkits.lstm: expected ", num_layers * kParamsPerLayer, " params for ", num_layers,
                 " layers, got ", params.size());
+
+    const int64_t batch = batch_first ? input.size(0) : input.size(1);
+    const int64_t input_size = input.size(2);
+    TORCH_CHECK(input.size(0) > 0 && input.size(1) > 0 && input_size > 0,
+                "npu_vf_testkits.lstm: every extent of input must be positive, got ", input.sizes());
+
+    for (size_t n = 0; n < hx.size(); ++n) {
+        const char *what = (n == 0) ? "h0" : "c0";
+        TORCH_CHECK(hx[n].dim() == 3, "npu_vf_testkits.lstm: ", what,
+                    " must be [num_layers, B, H], got rank ", hx[n].dim());
+        TORCH_CHECK(hx[n].size(0) == num_layers, "npu_vf_testkits.lstm: ", what, " has ", hx[n].size(0),
+                    " layer(s), num_layers is ", num_layers);
+        TORCH_CHECK(hx[n].size(1) == batch, "npu_vf_testkits.lstm: ", what, " has batch ", hx[n].size(1),
+                    ", input has batch ", batch);
+        TORCH_CHECK(hx[n].scalar_type() == input.scalar_type(), "npu_vf_testkits.lstm: ", what,
+                    " is ", hx[n].scalar_type(), ", input is ", input.scalar_type());
+    }
+    const int64_t hidden = hx[0].size(2);
+    TORCH_CHECK(hidden > 0, "npu_vf_testkits.lstm: hidden_size must be positive");
+    TORCH_CHECK(hx[1].size(2) == hidden, "npu_vf_testkits.lstm: c0 hidden ", hx[1].size(2),
+                " disagrees with h0 hidden ", hidden);
+
+    /* Layer 0 consumes input_size; every later layer consumes hidden_size -- apply_layer_stack. */
+    for (int64_t l = 0; l < num_layers; ++l) {
+        const int64_t expect_in = (l == 0) ? input_size : hidden;
+        const at::Tensor &w_ih = params[l * kParamsPerLayer + 0];
+        const at::Tensor &w_hh = params[l * kParamsPerLayer + 1];
+        const at::Tensor &b_ih = params[l * kParamsPerLayer + 2];
+        const at::Tensor &b_hh = params[l * kParamsPerLayer + 3];
+
+        TORCH_CHECK(w_ih.dim() == 2 && w_ih.size(0) == kGates * hidden && w_ih.size(1) == expect_in,
+                    "npu_vf_testkits.lstm: layer ", l, " w_ih must be [", kGates * hidden, ", ",
+                    expect_in, "], got ", w_ih.sizes());
+        TORCH_CHECK(w_hh.dim() == 2 && w_hh.size(0) == kGates * hidden && w_hh.size(1) == hidden,
+                    "npu_vf_testkits.lstm: layer ", l, " w_hh must be [", kGates * hidden, ", ",
+                    hidden, "], got ", w_hh.sizes());
+        TORCH_CHECK(b_ih.dim() == 1 && b_ih.size(0) == kGates * hidden,
+                    "npu_vf_testkits.lstm: layer ", l, " b_ih must be [", kGates * hidden, "], got ",
+                    b_ih.sizes());
+        TORCH_CHECK(b_hh.dim() == 1 && b_hh.size(0) == kGates * hidden,
+                    "npu_vf_testkits.lstm: layer ", l, " b_hh must be [", kGates * hidden, "], got ",
+                    b_hh.sizes());
+        auto same_dtype = [&](const at::Tensor &p, const char *name) {
+            TORCH_CHECK(p.scalar_type() == input.scalar_type(), "npu_vf_testkits.lstm: layer ", l,
+                        " ", name, " is ", p.scalar_type(), ", input is ", input.scalar_type());
+        };
+        same_dtype(w_ih, "w_ih");
+        same_dtype(w_hh, "w_hh");
+        same_dtype(b_ih, "b_ih");
+        same_dtype(b_hh, "b_hh");
+    }
+}
+
+/* Legal calls this testkit does not drive. See the header comment above for why none of these is a
+ * reject case: torch computes all three. */
+void CheckTestkitScope(bool has_biases, double dropout, bool bidirectional)
+{
+    TORCH_CHECK(!bidirectional,
+                "npu_vf_testkits.lstm: bidirectional is legal for lstm.input and in scope for the "
+                "operator (one launch per direction, composed above it) -- this testkit has not "
+                "implemented the composition yet");
+    TORCH_CHECK(has_biases,
+                "npu_vf_testkits.lstm: has_biases=False is legal for lstm.input (two params per "
+                "layer, equivalent to b = 0) -- this testkit has not implemented it yet");
+    TORCH_CHECK(dropout == 0.0,
+                "npu_vf_testkits.lstm: dropout is legal and never reaches this operator (aten applies "
+                "it between layers), but it draws from the global RNG, so the three legs would each "
+                "draw a different mask and there is no golden to compare against -- not tested");
 }
 
 } // namespace
@@ -279,7 +367,8 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> lstm_npu(const at::Tensor &input,
                                                         bool bidirectional, bool batch_first)
 {
     const c10::OptionalDeviceGuard guard(input.device());
-    CheckWindow(input, hx, params, has_biases, num_layers, dropout, bidirectional);
+    CheckTestkitScope(has_biases, dropout, bidirectional);
+    CheckShapeContract(input, hx, params, num_layers, batch_first);
 
     const int64_t H = hx[0].size(2);
     const int64_t hp = Align(H);
@@ -474,7 +563,8 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> lstm_autograd(const at::Tensor &i
                                                              bool bidirectional, bool batch_first)
 {
     const c10::OptionalDeviceGuard guard(input.device());
-    CheckWindow(input, hx, params, has_biases, num_layers, dropout, bidirectional);
+    CheckTestkitScope(has_biases, dropout, bidirectional);
+    CheckShapeContract(input, hx, params, num_layers, batch_first);
 
     std::vector<at::Tensor> hx_and_params;
     hx_and_params.reserve(2 + params.size());
