@@ -264,15 +264,15 @@ inline float PickScale(const std::vector<int32_t>& acc)
     return EffectiveScale(127.0f / (float)m);
 }
 
-inline Golden Build(const Case& c, const Inputs& in)
+// 算到 conv2 的 int32 累加器为止。**两条 int8 通路共用这一段** —— 它们的差别
+// 只在 conv2 的出口（REQ8 出 int8 / VDEQF16 出 fp16），前面完全一样。
+// 抽出来是为了让「int8 出」和「fp16 出」不可能对前半段有分歧。
+inline void BuildAcc2(const Case& c, const Inputs& in, float& scale1,
+                      std::vector<std::vector<int32_t> >& acc2)
 {
-    Golden g;
     const int ho1 = c.Ho1(), wo1 = c.Wo1(), ho2 = c.Ho2(), wo2 = c.Wo2();
-    g.y.assign((size_t)c.n * c.cout2 * ho2 * wo2, 0);
-
-    // scale 要对整个 batch 统一（算子按 per-tensor 量化），所以先把所有图的
-    // 累加器都算出来再挑 scale。
-    std::vector<std::vector<int32_t>> acc1(c.n), acc2(c.n);
+    std::vector<std::vector<int32_t> > acc1(c.n);
+    acc2.assign(c.n, std::vector<int32_t>());
     for (int b = 0; b < c.n; ++b) {
         ConvInt8(in.xNchw.data() + (size_t)b * c.ci * c.hi * c.wi, in.w1Nchw.data(),
                  c.bias ? in.b1.data() : nullptr, c.ci, c.hi, c.wi, c.cout1, ho1, wo1, c.kh, c.kw,
@@ -283,17 +283,27 @@ inline Golden Build(const Case& c, const Inputs& in)
         for (int b = 0; b < c.n; ++b) {
             all.insert(all.end(), acc1[b].begin(), acc1[b].end());
         }
-        g.scale1 = PickScale(all);
+        scale1 = PickScale(all);
     }
     for (int b = 0; b < c.n; ++b) {
         std::vector<int8_t> mid(acc1[b].size());
         for (size_t i = 0; i < mid.size(); ++i) {
-            mid[i] = Req8(acc1[b][i], g.scale1, c.relu);
+            mid[i] = Req8(acc1[b][i], scale1, c.relu);
         }
         // conv2 吃的是 conv1 的 **int8** 结果，和板上这条链一致。
         ConvInt8(mid.data(), in.w2Nchw.data(), c.bias ? in.b2.data() : nullptr, c.cout1, ho1, wo1,
                  c.cout2, ho2, wo2, c.kh, c.kw, c.stride2, c.padH2, c.padW2, acc2[b]);
     }
+}
+
+inline Golden Build(const Case& c, const Inputs& in)
+{
+    Golden g;
+    const int ho2 = c.Ho2(), wo2 = c.Wo2();
+    g.y.assign((size_t)c.n * c.cout2 * ho2 * wo2, 0);
+
+    std::vector<std::vector<int32_t> > acc2;
+    BuildAcc2(c, in, g.scale1, acc2);
     {
         std::vector<int32_t> all;
         for (int b = 0; b < c.n; ++b) {
@@ -318,6 +328,98 @@ inline Golden Build(const Case& c, const Inputs& in)
 }
 
 } // namespace int8path
+
+// ===========================================================================
+// int8 进 / fp16 出。**conv1 和 int8 通路完全一样**（REQ8 出 int8 的 mid），
+// 只有 conv2 的出口不同：int32 累加器按**通道**乘一个 fp32 系数，转成 fp16。
+//
+// 前半段直接调 int8path::BuildAcc2，不另写一份 —— 两条通路对 conv1 和 conv2 的
+// 整数部分不可能有分歧。
+// ===========================================================================
+namespace s8f16path {
+
+using int8path::Generate;
+using int8path::Inputs;
+
+struct Golden {
+    std::vector<uint16_t> y; // fp16 的位型
+    float scale1 = 0;        // conv1 出口的 per-tensor 重量化系数
+    std::vector<uint64_t> deq; // 下发给算子的表，一个通道一个
+    long yNonZero = 0;
+};
+
+// 表里每个 uint64 的**低 32 位**是那个通道 fp32 系数的位型。
+inline uint64_t PackDeq(float s)
+{
+    uint32_t b;
+    std::memcpy(&b, &s, 4);
+    return (uint64_t)b;
+}
+
+inline Golden Build(const Case& c, const Inputs& in)
+{
+    Golden g;
+    const int ho2 = c.Ho2(), wo2 = c.Wo2();
+    const size_t plane = (size_t)ho2 * wo2;
+    g.y.assign((size_t)c.n * c.cout2 * plane, 0);
+
+    std::vector<std::vector<int32_t> > acc2;
+    int8path::BuildAcc2(c, in, g.scale1, acc2);
+
+    // 每个通道一个系数，而且**故意让它们互不相同**。全用同一个值的话，
+    // 「按通道取错了」这一类错误（恒取第 0 个、或者把 m 和 n 弄反）就看不出来 ——
+    // 而那正是 per-channel 最容易错的地方。
+    g.deq.assign((size_t)c.cout2, 0);
+    std::vector<float> dq((size_t)c.cout2);
+    for (int co = 0; co < c.cout2; ++co) {
+        int32_t m = 0;
+        for (int b = 0; b < c.n; ++b) {
+            for (size_t p = 0; p < plane; ++p) {
+                int32_t a = acc2[b][(size_t)co * plane + p];
+                if (a < 0) {
+                    a = -a;
+                }
+                if (a > m) {
+                    m = a;
+                }
+            }
+        }
+        // 落进 fp16 表示得舒服的区间（峰值 ~8），同时逐通道不同。
+        //
+        // EffectiveScale：系数的低 13 位尾数会被硬件丢掉，和 REQ8 的 deqScalar
+        // 一样（[31:13] 那 19 位）。不照做的话结果稳定差 1 个 ULP、而且永远是
+        // 算子这边小 —— 丢掉低位只会让系数变小。这是实测出来的，第一版 golden
+        // 没做这一步，28 个形状里大部分点都差 1。
+        const float base = (m == 0) ? 1.0f : (8.0f / (float)m);
+        dq[(size_t)co] = int8path::EffectiveScale(base * (1.0f + 0.05f * (float)(co % 7)));
+        g.deq[(size_t)co] = PackDeq(dq[(size_t)co]);
+    }
+
+    for (int b = 0; b < c.n; ++b) {
+        const size_t bo = (size_t)b * c.cout2 * plane;
+        for (int co = 0; co < c.cout2; ++co) {
+            for (size_t p = 0; p < plane; ++p) {
+                float v = (float)acc2[b][(size_t)co * plane + p] * dq[(size_t)co];
+                // 硬件是「先换算后 relu」（fixpipe 的 reluEn 在换算之后）。
+                //
+                // 而且它的 relu 把负数压成 **-0.0**（0x8000），不是 +0.0 —— 看着
+                // 像是只清了量级、保留了符号位。数值上两者相等，位型上不是，
+                // 逐位比就会全红。写 -0.0f 让 F32ToF16Bits 自己走到 0x8000。
+                if (c.relu && v < 0.0f) {
+                    v = -0.0f;
+                }
+                const uint16_t h = F32ToF16Bits(v);
+                g.y[bo + (size_t)co * plane + p] = h;
+                if (h != 0) {
+                    ++g.yNonZero;
+                }
+            }
+        }
+    }
+    return g;
+}
+
+} // namespace s8f16path
 
 // ===========================================================================
 // fp16 定点通路 —— 只造输入。数值在 CPU 仿真里验不了，见文件头。

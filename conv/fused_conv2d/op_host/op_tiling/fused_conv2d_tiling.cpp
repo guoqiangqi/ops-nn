@@ -148,6 +148,17 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     }
     const int elemBytes = (xDtype == ge::DT_FLOAT16) ? 2 : 1;
 
+    // ---- 三条通路的合法组合。y 的 dtype 由 dequant_scale2 传没传决定 ----------
+    //   x fp16                        -> y fp16   出口 DEQF16（定标 fixed_shift）
+    //   x int8，不带 dequant_scale2   -> y int8   出口 REQ8（quant_scale2）
+    //   x int8，带  dequant_scale2    -> y fp16   出口 VDEQF16（per-channel）
+    // 别的组合当场拒 —— 悄悄接受一个服务不了的组合，产出的是错数。
+    const auto* yDesc = context->GetOutputDesc(0);
+    if (yDesc == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    const ge::DataType yDtype = yDesc->GetDataType();
+
     // 输入顺序钉死（fused_conv2d_def.cpp）：
     //   0 x, 1 filter1, 2 bias1, 3 filter2, 4 bias2  ->  y
     //
@@ -163,12 +174,30 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     const gert::StorageShape* b1Shape = context->GetOptionalInputShape(2);
     const gert::StorageShape* f2Shape = context->GetRequiredInputShape(3);
     const gert::StorageShape* b2Shape = context->GetOptionalInputShape(4);
+    // 传了它就是「int8 进 / fp16 出」那条通路 —— 通路由输入的有无来选，不另加属性。
+    const gert::StorageShape* dq2Shape = context->GetOptionalInputShape(5);
     const gert::StorageShape* yShape = context->GetOutputShape(0);
     if (xShape == nullptr || f1Shape == nullptr || f2Shape == nullptr || yShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
     const bool hasBias1 = (b1Shape != nullptr);
     const bool hasBias2 = (b2Shape != nullptr);
+    const bool hasDeqScale2 = (dq2Shape != nullptr);
+
+    if (hasDeqScale2 && xDtype != ge::DT_INT8) {
+        OP_LOGE(context->GetNodeName(),
+            "fused_conv2d: dequant_scale2 只属于 int8 进 / fp16 出那条通路，而 x 是 fp16。"
+            "fp16 通路的出口定标由 fixed_shift2 给（2 的幂），没有 per-channel 的位置。");
+        return ge::GRAPH_FAILED;
+    }
+    const ge::DataType wantY = (xDtype == ge::DT_INT8 && !hasDeqScale2) ? ge::DT_INT8 : ge::DT_FLOAT16;
+    if (yDtype != wantY) {
+        OP_LOGE(context->GetNodeName(),
+            "fused_conv2d: y 的 dtype 应该是 %d，实际是 %d。规则：x 是 fp16 -> y fp16；"
+            "x 是 int8 且不带 dequant_scale2 -> y int8；x 是 int8 且带 dequant_scale2 -> y fp16。",
+            static_cast<int>(wantY), static_cast<int>(yDtype));
+        return ge::GRAPH_FAILED;
+    }
 
     auto attrs = context->GetAttrs();
     // 属性对象本身必须在，但**不能**要求「至少 N 个」—— 属性全是 OPTIONAL，一个
@@ -224,6 +253,7 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     const int64_t cout2 = DimOr(f2Shape, 1) * 16;
 
     S::Params p;
+    p.hasDeqScale2 = hasDeqScale2 ? 1 : 0;
     p.n = static_cast<int>(DimOr(xShape, 0));
     p.ci = static_cast<int>(DimOr(xShape, 1));
     p.hi = static_cast<int>(DimOr(xShape, 2));
@@ -272,6 +302,7 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
         DimOr(f2Shape, 0) == g.fz2K && DimOr(f2Shape, 1) == g.fz2N && DimOr(f2Shape, 2) == 16 &&
         DimOr(f2Shape, 3) == c0 &&
         (!hasBias1 || DimOr(b1Shape, 0) == p.cout1) && (!hasBias2 || DimOr(b2Shape, 0) == p.cout2) &&
+        (!hasDeqScale2 || DimOr(dq2Shape, 0) == p.cout2) &&
         DimOr(yShape, 0) == p.n && DimOr(yShape, 1) == p.cout2 && DimOr(yShape, 2) == g.ho2 &&
         DimOr(yShape, 3) == g.wo2;
     if (!ok) {
@@ -401,8 +432,18 @@ static ge::graphStatus InferShapeForFusedConv2d(gert::InferShapeContext* context
 
 static ge::graphStatus InferDataTypeForFusedConv2d(gert::InferDataTypeContext* context)
 {
-    // y 和 x 同 dtype：fp16 通路出 fp16，int8 量化通路出 int8。
-    context->SetOutputDataType(0, context->GetInputDataType(0));
+    // y 的 dtype 由**有没有传 dequant_scale2** 决定，不看属性：
+    //   x fp16                      -> y fp16
+    //   x int8，不带 dequant_scale2 -> y int8   （出口 REQ8，per-tensor 重量化）
+    //   x int8，带  dequant_scale2  -> y fp16   （出口 VDEQF16，per-channel 反量化）
+    //
+    // GetOptionalInputDataType 的下标是 **IR 原型里的**下标，而且在该输入没有
+    // 实例化时返回 DT_UNDEFINED（infer_datatype_context.h:43）—— 「传没传」这件事
+    // 就是这么问出来的。用 GetInputDataType(5) 是错的：那个下标是实际传进来的
+    // 输入的序号，bias 不传时会整体前移。
+    const ge::DataType xDt = context->GetRequiredInputDataType(0);
+    const bool hasDeqScale2 = (context->GetOptionalInputDataType(5) != ge::DT_UNDEFINED);
+    context->SetOutputDataType(0, (xDt == ge::DT_INT8 && !hasDeqScale2) ? ge::DT_INT8 : ge::DT_FLOAT16);
     return ge::GRAPH_SUCCESS;
 }
 

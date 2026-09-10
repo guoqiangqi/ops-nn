@@ -53,7 +53,8 @@ namespace G = fc2d_golden;
 // 缺省的 fp16），下面 real_entry_abi 那个用例专门走它，确保 ABI 和 tiling 结构体
 // 的字段顺序没有漂。
 extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1, GM_ADDR filter2,
-                                                   GM_ADDR bias2, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
+                                                   GM_ADDR bias2, GM_ADDR dequant_scale2, GM_ADDR y,
+                                                   GM_ADDR workspace, GM_ADDR tiling);
 
 // UT 自己的两个入口：kernel 本体是模板，两条通路各实例化一次，于是**一个进程
 // 就能把 int8 的数值和 fp16 的搬运都跑完**，不需要为此编两个二进制。
@@ -61,7 +62,7 @@ extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filter1, G
 namespace {
 template <typename CFG>
 __aicore__ inline void UtRun(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1, GM_ADDR filter2, GM_ADDR bias2,
-                             GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+                             GM_ADDR dequant_scale2, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     if (workspace == nullptr) {
         return;
@@ -81,22 +82,31 @@ __aicore__ inline void UtRun(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1, GM_ADDR 
     a.relu2 = td.relu2 != 0;
     a.quantScale1 = (uint64_t)td.quantScale1;
     a.quantScale2 = (uint64_t)td.quantScale2;
-    FusedConv2d::FusedConv2dKernel<CFG>(x, filter1, bias1, filter2, bias2, y, a);
+    FusedConv2d::FusedConv2dKernel<CFG>(x, filter1, bias1, filter2, bias2, dequant_scale2, y, a);
 }
 } // namespace
 
 extern "C" __global__ __aicore__ void fc2d_ut_int8(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1,
-                                                   GM_ADDR filter2, GM_ADDR bias2, GM_ADDR y,
-                                                   GM_ADDR workspace, GM_ADDR tiling)
+                                                   GM_ADDR filter2, GM_ADDR bias2, GM_ADDR dq2,
+                                                   GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
-    UtRun<FusedConv2d::CfgS8>(x, filter1, bias1, filter2, bias2, y, workspace, tiling);
+    UtRun<FusedConv2d::CfgS8>(x, filter1, bias1, filter2, bias2, dq2, y, workspace, tiling);
+}
+
+// 第三条：int8 进 / fp16 出。conv1 还是 REQ8 出 int8 的 mid，conv2 的出口换成
+// VDEQF16 —— int32 累加器按通道反量化成 fp16。
+extern "C" __global__ __aicore__ void fc2d_ut_s8f16(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1,
+                                                    GM_ADDR filter2, GM_ADDR bias2, GM_ADDR dq2,
+                                                    GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+{
+    UtRun<FusedConv2d::CfgS8F16>(x, filter1, bias1, filter2, bias2, dq2, y, workspace, tiling);
 }
 
 extern "C" __global__ __aicore__ void fc2d_ut_fp16(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1,
-                                                   GM_ADDR filter2, GM_ADDR bias2, GM_ADDR y,
-                                                   GM_ADDR workspace, GM_ADDR tiling)
+                                                   GM_ADDR filter2, GM_ADDR bias2, GM_ADDR dq2,
+                                                   GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
-    UtRun<FusedConv2d::CfgF16>(x, filter1, bias1, filter2, bias2, y, workspace, tiling);
+    UtRun<FusedConv2d::CfgF16>(x, filter1, bias1, filter2, bias2, dq2, y, workspace, tiling);
 }
 
 namespace {
@@ -211,7 +221,7 @@ TEST_F(FusedConv2dKernelTest, int8_all_shapes_bitexact)
         FillTiling(reinterpret_cast<FusedConv2dTilingData*>(tilingBuf), g, blockDim, c,
                    FloatBits(gold.scale1), FloatBits(gold.scale2));
 
-        ICPU_RUN_KF(fc2d_ut_int8, blockDim, xBuf, w1Buf, b1Buf, w2Buf, b2Buf, yBuf, wsBuf, tilingBuf);
+        ICPU_RUN_KF(fc2d_ut_int8, blockDim, xBuf, w1Buf, b1Buf, w2Buf, b2Buf, nullptr, yBuf, wsBuf, tilingBuf);
 
         const int8_t* got = reinterpret_cast<const int8_t*>(yBuf);
         size_t mism = 0;
@@ -241,6 +251,91 @@ TEST_F(FusedConv2dKernelTest, int8_all_shapes_bitexact)
 
 // ===========================================================================
 // fp16 定点通路：只验搬运。**这一条不验任何数值** —— 见文件头。
+// ===========================================================================
+// 第三条通路：int8 进 / fp16 出。
+//
+// **它和 int8 通路一样是数值可验的** —— conv1、conv2 的乘累加都是 s8s8->s32，
+// CPU 模型有；出口换成 VDEQF16（int32 -> fp16，per-channel）。所以这里和
+// int8_all_shapes_bitexact 一样逐位比，不是只验「有没有漏写」。
+//
+// per-channel 的表故意逐通道不同（见 golden 的 s8f16path::Build）：全用同一个
+// 系数的话，「恒取第 0 个」「m 和 n 弄反」这类错误一个都暴露不出来。
+// ===========================================================================
+TEST_F(FusedConv2dKernelTest, s8f16_all_shapes_bitexact)
+{
+    AscendC::SetKernelMode(KernelMode::AIC_MODE);
+    int ran = 0;
+    for (const G::Case& c : G::AllCases()) {
+        // 最后那个 1 是 hasDeqScale2：这条通路要在 L1 末尾多留一段反量化表，
+        // 所以它必须在 PickHb 之前就设上，不然算出来的 L1 地址表少一段。
+        S::Params p{c.n,       c.ci,      c.hi,    c.wi,    c.cout1, c.cout2, c.kh, c.kw,
+                    c.stride1, c.stride2, c.padH1, c.padW1, c.padH2, c.padW2, /*elemBytes*/ 1,
+                    /*hasDeqScale2*/ 1};
+        S::Geometry g;
+        const int rc = S::PickHb(p, 8, L1_BUDGET_SIM, g);
+        ASSERT_EQ(rc, S::RJ_OK) << c.Text() << " —— 用例表里的形状必须都成立: " << S::RejectText(rc);
+        ASSERT_GT(g.dq2Bytes, 0) << c.Text() << " 反量化表没有在 L1 里占到位置";
+
+        G::s8f16path::Inputs in = G::s8f16path::Generate(c);
+        G::s8f16path::Golden gold = G::s8f16path::Build(c, in);
+        ASSERT_GT(gold.yNonZero, 0) << c.Text() << " golden 全是 0，这组数据什么都验不出";
+
+        const size_t yElems = (size_t)c.n * c.cout2 * c.Ho2() * c.Wo2();
+        Bufs b;
+        uint8_t* xBuf = b.New(in.xNchw.size());
+        uint8_t* w1Buf = b.New(in.w1Dev.size());
+        uint8_t* b1Buf = b.New(in.b1.size() * 4);
+        uint8_t* w2Buf = b.New(in.w2Dev.size());
+        uint8_t* b2Buf = b.New(in.b2.size() * 4);
+        uint8_t* dqBuf = b.New(gold.deq.size() * 8);
+        uint8_t* yBuf = b.New(yElems * 2, Y_SENTINEL_BYTE);
+        uint8_t* wsBuf = b.New(WORKSPACE_BYTES);
+        uint8_t* tilingBuf = b.New(sizeof(FusedConv2dTilingData) + 64);
+        ASSERT_NE(xBuf, nullptr);
+        ASSERT_NE(dqBuf, nullptr);
+        ASSERT_NE(tilingBuf, nullptr);
+        std::memcpy(xBuf, in.xNchw.data(), in.xNchw.size());
+        std::memcpy(w1Buf, in.w1Dev.data(), in.w1Dev.size());
+        std::memcpy(w2Buf, in.w2Dev.data(), in.w2Dev.size());
+        std::memcpy(b1Buf, in.b1.data(), in.b1.size() * 4);
+        std::memcpy(b2Buf, in.b2.data(), in.b2.size() * 4);
+        std::memcpy(dqBuf, gold.deq.data(), gold.deq.size() * 8);
+
+        const uint32_t blockDim = (uint32_t)(g.chunkTotal < 8 ? g.chunkTotal : 8);
+        // quantScale2 这条通路不用（缩放全在那张表里），下发 1.0 只是别留个 0。
+        FillTiling(reinterpret_cast<FusedConv2dTilingData*>(tilingBuf), g, blockDim, c,
+                   FloatBits(gold.scale1), FloatBits(1.0f));
+
+        ICPU_RUN_KF(fc2d_ut_s8f16, blockDim, xBuf, w1Buf, b1Buf, w2Buf, b2Buf, dqBuf, yBuf, wsBuf,
+                    tilingBuf);
+
+        const uint16_t* got = reinterpret_cast<const uint16_t*>(yBuf);
+        size_t mism = 0;
+        size_t firstBad = 0;
+        for (size_t i = 0; i < yElems; ++i) {
+            if (got[i] != gold.y[i]) {
+                if (mism == 0) {
+                    firstBad = i;
+                }
+                ++mism;
+            }
+        }
+        EXPECT_EQ(mism, 0U) << c.Text() << "\n  hb=" << g.hb << " chunkTotal=" << g.chunkTotal
+                            << " blockDim=" << blockDim << " L1=" << g.l1Used
+                            << " dq2Addr=" << g.dq2Addr << "\n  " << mism << "/" << yElems
+                            << " 个不一致，第一个在 " << firstBad << ": got 0x" << std::hex
+                            << got[firstBad] << " want 0x" << gold.y[firstBad] << std::dec;
+        if (mism == 0) {
+            std::cout << "  [OK] " << c.Text() << "  hb=" << g.hb << " ck=" << g.chunkTotal
+                      << " L1=" << g.l1Used << " nonzero=" << gold.yNonZero << "/" << yElems
+                      << std::endl;
+        }
+        ++ran;
+    }
+    EXPECT_GE(ran, 20);
+    std::cout << "int8 进 / fp16 出：" << ran << " 个 shape 全部逐位相等" << std::endl;
+}
+
 // ===========================================================================
 TEST_F(FusedConv2dKernelTest, fp16_all_shapes_plumbing)
 {
@@ -282,7 +377,7 @@ TEST_F(FusedConv2dKernelTest, fp16_all_shapes_plumbing)
         FillTiling(reinterpret_cast<FusedConv2dTilingData*>(tilingBuf), g, blockDim, c, FloatBits(1.0f),
                    FloatBits(1.0f));
 
-        ICPU_RUN_KF(fc2d_ut_fp16, blockDim, xBuf, w1Buf, b1Buf, w2Buf, b2Buf, yBuf, wsBuf, tilingBuf);
+        ICPU_RUN_KF(fc2d_ut_fp16, blockDim, xBuf, w1Buf, b1Buf, w2Buf, b2Buf, nullptr, yBuf, wsBuf, tilingBuf);
 
         // 唯一的硬判据：一个输出都不能漏写。它证明的是 fixpipe 的 COLUMN_MAJOR
         // 地址、每个核的 chunk 区间、以及整条同步链都通了 —— 这些恰好是历史上
@@ -350,7 +445,7 @@ TEST_F(FusedConv2dKernelTest, real_entry_abi)
     FillTiling(reinterpret_cast<FusedConv2dTilingData*>(tilingBuf), g, blockDim, c, FloatBits(1.0f),
                FloatBits(1.0f));
 
-    ICPU_RUN_KF(fused_conv2d, blockDim, xBuf, w1Buf, b1Buf, w2Buf, b2Buf, yBuf, wsBuf, tilingBuf);
+    ICPU_RUN_KF(fused_conv2d, blockDim, xBuf, w1Buf, b1Buf, w2Buf, b2Buf, nullptr, yBuf, wsBuf, tilingBuf);
 
     const uint16_t* got = reinterpret_cast<const uint16_t*>(yBuf);
     size_t unwritten = 0;

@@ -104,7 +104,7 @@ struct KernelArgs {
 // 就能把 int8 的数值和 fp16 的搬运都跑完。
 template <typename C>
 __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, GM_ADDR w2_, GM_ADDR b2_,
-                                         GM_ADDR y_, const KernelArgs& args)
+                                         GM_ADDR dq2_, GM_ADDR y_, const KernelArgs& args)
 {
     using XT = typename C::XT;
     using FmT = typename C::FmT;
@@ -194,6 +194,10 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     w2.SetGlobalBuffer((__gm__ WtT*)w2_);
     GlobalTensor<BiasT> b2;
     b2.SetGlobalBuffer((__gm__ BiasT*)b2_);
+    // conv2 出口的 per-channel 反量化表，一个通道一个 uint64（低 32 位是那个
+    // 通道 fp32 系数的位型）。只有 int8 进 / fp16 出这条通路用得上。
+    GlobalTensor<uint64_t> dq2;
+    dq2.SetGlobalBuffer((__gm__ uint64_t*)dq2_);
     GlobalTensor<OutT> y;
     y.SetGlobalBuffer((__gm__ OutT*)y_);
 
@@ -218,6 +222,9 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     LocalTensor<WtT> w2l1 = TensorAt<TPosition::A1, WtT>(g.w2Addr, g.w2Elems);
     LocalTensor<BiasT> b1l1 = TensorAt<TPosition::A1, BiasT>(g.b1Addr, cout1);
     LocalTensor<BiasT> b2l1 = TensorAt<TPosition::A1, BiasT>(g.b2Addr, cout2);
+    // 反量化表也常驻 L1 —— fixpipe 取的是 L1 地址。不走这条通路时 dq2Bytes 是 0，
+    // 这个张量不会被碰。
+    LocalTensor<uint64_t> dq2l1 = TensorAt<TPosition::A1, uint64_t>(g.dq2Addr, cout2);
 
     DBuff<FmT, TPosition::A2> l0a;
     l0a.InitAt(L0A_S0_ADDR, C::L0A_SLOT_ELEMS);
@@ -250,6 +257,13 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     }
     if (args.hasBias2) {
         GM2L1(b2l1, b2, 1, cout2 * (int)sizeof(BiasT) / 32, 0, 0);
+    }
+    // 反量化表放在前缀里灌，不参与下面 w2 那种重叠 —— 它最多 4 KB（cout2 <= 512），
+    // 而且下面那条 PipeBarrier<PIPE_ALL> 正好替它把「MTE2 写完、FIX 才能取」这件事
+    // 办了（和 BT 表同一个理由：没有 MTE2 -> FIX 的硬件事件）。
+    // 字节数：cout2 是 16 的整数倍，cout2*8 必然整除 32，不需要 DataCopyPad。
+    if constexpr (C::NEEDS_DEQ_TABLE) {
+        GM2L1(dq2l1, dq2, 1, cout2 * (int)sizeof(uint64_t) / 32, 0, 0);
     }
     l1Ready0.set();
     l1Ready0.wait();
@@ -512,7 +526,11 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             fixReady.set();
             fixReady.wait();
             const int yOff = yImgBase + (bd.outRow0 + row0Q) * wo2;
-            if constexpr (IS_FP16) {
+            // 三条出口，按 **Y** 分派（conv1 的出口按 X 分派，两者不是一回事）：
+            if constexpr (C::NEEDS_DEQ_TABLE) {
+                // int8 进 / fp16 出：int32 累加器按通道反量化成 fp16。
+                L0C2GM_NZ2DN_VDEQF16(y[yOff], l0c, dq2l1, mQ, cout2, yPlaneM, mQ, args.relu2);
+            } else if constexpr (IS_FP16) {
                 L0C2GM_NZ2DN_DEQF16(y[yOff], l0c, mQ, cout2, yPlaneM, mQ, fixShiftOut2, args.relu2);
             } else {
                 L0C2GM_NZ2DN_REQ8(y[yOff], l0c, mQ, cout2, yPlaneM, mQ, args.quantScale2, args.relu2);

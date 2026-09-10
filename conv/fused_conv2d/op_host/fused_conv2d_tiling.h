@@ -93,6 +93,9 @@ TILING_DATA_FIELD_DEF(uint32_t, w2Addr);
 TILING_DATA_FIELD_DEF(uint32_t, w2Elems);
 TILING_DATA_FIELD_DEF(uint32_t, b1Addr);
 TILING_DATA_FIELD_DEF(uint32_t, b2Addr);
+// conv2 的 per-channel 反量化表（int8 进 / fp16 出那条通路）。不带这条通路时
+// 这一段长度为 0，dq2Addr 只是 b2 段的末尾地址，kernel 不会去碰。
+TILING_DATA_FIELD_DEF(uint32_t, dq2Addr);
 // GM 侧一张图的元素数 + 一张输出图的位置数
 TILING_DATA_FIELD_DEF(uint32_t, xPlane);
 TILING_DATA_FIELD_DEF(uint32_t, yPlane);

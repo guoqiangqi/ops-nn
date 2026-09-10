@@ -19,7 +19,9 @@
  *   bias1    [Cout1]        可选                    fp16 通路 fp16 / int8 通路 int32
  *   filter2  [MidC1*kh*kw, Cout2/16, 16, C0]       FRACTAL_Z of [Cout2, Cout1, kh, kw]
  *   bias2    [Cout2]        可选
- *   y        [N, Cout2, Ho2, Wo2]                  和 x 同 dtype，NCHW 字节序
+ *   dequant_scale2  [Cout2]  可选               uint64，per-channel 反量化系数
+ *   y        [N, Cout2, Ho2, Wo2]                  NCHW 字节序。dtype：带了
+ *                                                  dequant_scale2 就是 fp16，否则和 x 同
  *
  * C0 = 32 / sizeof(元素)，也就是 fp16 16、int8 32。C1 = Ci / C0。
  *
@@ -46,7 +48,8 @@ using namespace AscendC;
 KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
 
 extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1, GM_ADDR filter2,
-                                                   GM_ADDR bias2, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+                                                   GM_ADDR bias2, GM_ADDR dequant_scale2, GM_ADDR y,
+                                                   GM_ADDR workspace, GM_ADDR tiling)
 {
     if (workspace == nullptr) {
         return;
@@ -72,5 +75,5 @@ extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filter1, G
     a.quantScale2 = (uint64_t)tilingData.quantScale2;
 
     // DefaultCfg 就是构建按 binary.json 给的那对 DTYPE_X / DTYPE_Y。
-    FusedConv2d::FusedConv2dKernel<FusedConv2d::DefaultCfg>(x, filter1, bias1, filter2, bias2, y, a);
+    FusedConv2d::FusedConv2dKernel<FusedConv2d::DefaultCfg>(x, filter1, bias1, filter2, bias2, dequant_scale2, y, a);
 }
