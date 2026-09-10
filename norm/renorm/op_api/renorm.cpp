@@ -38,14 +38,14 @@ static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
 // 对Renorm的输入输出进行infershape
-static bool RenormInferShape(const op::Shape& selfShape, op::Shape& outShape, const int64_t dim)
+static bool RenormInferShape(const op::Shape& selfShape, op::Shape& outShape, const int64_t dim, const int inferType)
 {
     size_t real_dim_num = selfShape.GetDimNum();
     if (dim < 0 || static_cast<size_t>(dim) >= real_dim_num) {
         return false;
     }
     const bool isRegbase = Ops::NN::AclnnUtil::IsRegbase();
-    if (!isRegbase) {
+    if (!isRegbase || inferType == 2) {
         outShape.SetDimNum(real_dim_num);
         for (size_t i = 0; i < real_dim_num; ++i) {
             outShape.SetDim(i, 1);
@@ -84,14 +84,14 @@ static aclTensor* RenormAiCore(const aclTensor* self, const float normType, cons
 
 // Renorm的实现
 const aclTensor* Renorm(const aclTensor* self, const float normType, const int64_t dim, const float maxNorm,
-                        aclOpExecutor* executor)
+                        const int inferType, aclOpExecutor* executor)
 {
     // 目前Renorm无AiCPU,仅支持AiCore
     if (!IsAiCoreSupport(self)) {
         return nullptr;
     }
     op::Shape outShape;
-    if (!RenormInferShape(self->GetViewShape(), outShape, dim)) {
+    if (!RenormInferShape(self->GetViewShape(), outShape, dim, inferType)) {
         OP_LOGE(ACL_ERROR_INVALID_PARAM, "infer shape failed. input shorage shape: [%s], view shape: [%s]",
                 op::ToString(self->GetStorageShape()).GetString(), op::ToString(self->GetViewShape()).GetString());
         return nullptr;

@@ -181,7 +181,7 @@ aclnnStatus aclnnRenormGetWorkspaceSize(const aclTensor* self, const aclScalar* 
     // return the reduced norm factor, which must be expanded and multiplied
     // with the contiguous input before it can be copied to the output.
     const bool isRegbase = Ops::NN::AclnnUtil::IsRegbase();
-    auto renormOpOut = l0op::Renorm(selfContiguous, p->ToFloat(), dim, maxNorm->ToFloat(), uniqueExecutor.get());
+    auto renormOpOut = l0op::Renorm(selfContiguous, p->ToFloat(), dim, maxNorm->ToFloat(), 1, uniqueExecutor.get());
     CHECK_RET(renormOpOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     const aclTensor* result = renormOpOut;
