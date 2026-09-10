@@ -160,8 +160,10 @@ Invocation FromCase(const G::Case& c, int elemBytes)
     const int c0 = 32 / elemBytes;
     Invocation iv;
     iv.x = {c.n, c.ci, c.hi, c.wi};
-    iv.f1 = {(int64_t)(c.ci / c0) * c.kh * c.kw, c.cout1 / 16, 16, c0};
-    iv.f2 = {(int64_t)(c.cout1 / c0) * c.kh * c.kw, c.cout2 / 16, 16, c0};
+    // FRACTAL_Z 的 N 维是 **ceil**(cout/16)，不是 cout/16 —— cout2 可以是 2，
+    // 整除会算出 0 维，tiling 直接判形状不合法。
+    iv.f1 = {(int64_t)(c.ci / c0) * c.kh * c.kw, (c.cout1 + 15) / 16, 16, c0};
+    iv.f2 = {(int64_t)(c.cout1 / c0) * c.kh * c.kw, (c.cout2 + 15) / 16, 16, c0};
     iv.y = {c.n, c.cout2, c.Ho2(), c.Wo2()};
     iv.bias1Len = c.cout1;
     iv.bias2Len = c.cout2;
