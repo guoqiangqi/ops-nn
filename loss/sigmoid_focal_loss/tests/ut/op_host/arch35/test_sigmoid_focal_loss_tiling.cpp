@@ -161,7 +161,11 @@ TEST(SigmoidFocalLossReviewRegression, GenericPowerTileUsesTilingApiFactorFormul
         for (uint32_t maxLiveNodeCount : {1U, 3U, 7U}) {
             for (uint32_t extraBuffer : {0U, 256U}) {
                 const auto plan = optiling::ComputeElewiseUbPlan(kUbSize, dtypeBytes, maxLiveNodeCount, extraBuffer);
-                const uint64_t fixedPerElement = 3U * dtypeBytes + sizeof(int32_t) + 4U * sizeof(float);
+                // 队列按 ELEWISE_QUEUE_DEPTH 双份计价（双缓冲），scratch 为单份
+                const uint64_t fixedPerElement = optiling::ELEWISE_QUEUE_DEPTH *
+                                                     (optiling::ELEWISE_DTYPE_QUEUE_COUNT * dtypeBytes +
+                                                      sizeof(int32_t)) +
+                                                 optiling::ELEWISE_SCRATCH_SLOT_COUNT * sizeof(float);
                 const uint64_t powerPerElement = static_cast<uint64_t>(maxLiveNodeCount) * sizeof(float);
                 const uint64_t alignment = 256U / dtypeBytes;
                 const uint64_t expectedTile = ((kUbSize - extraBuffer) / (fixedPerElement + powerPerElement) /

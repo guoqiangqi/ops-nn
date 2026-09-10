@@ -15,8 +15,7 @@
 ## 功能说明
 
 - 算子功能：SigmoidFocalLoss面向目标检测等二分类或逐类别独立二分类训练场景，将logits的Sigmoid二元交叉熵、类别平衡因子和难样本聚焦因子组合为逐元素损失；可选输入`weight`在归约前进行逐元素加权。
-
-- 计算公式：设$x=\operatorname{FP32}(pred)$、$t=\operatorname{FP32}(target)$、$p=\sigma(x)$、$\varepsilon=1.17549435\times10^{-38}$，则每个元素的损失为：
+- 计算公式：设$x=\operatorname{FP32}(pred)$、$t=\operatorname{FP32}(target)$、$p=\sigma(x)$、$\varepsilon=1.17549435\times10^{-38}$，则每个元素的损失为。
 
 $$
 \operatorname{BCE}(x,t)=-t\log(\max(p,\varepsilon))-(1-t)\log(\max(1-p,\varepsilon))

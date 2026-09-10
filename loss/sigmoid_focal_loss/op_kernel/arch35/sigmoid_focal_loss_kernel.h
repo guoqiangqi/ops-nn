@@ -22,8 +22,27 @@ namespace SigmoidFocalLoss {
 
 using namespace AscendC;
 
+// [RegBase-native] DAV_3510 vector reg 256B / fp32 = 64 lanes
 constexpr uint32_t FP32_VECTOR_LENGTH = 64U;
 constexpr float FP32_MIN_NORMAL = 1.17549435e-38F;
+constexpr uint32_t UINT64_BITS = 64U;
+// gamma 特化路径触发值：乘法特化（SQUARE/FIFTH_POWER）与 Power 通用路径的分界
+constexpr float GAMMA_SQUARE = 2.0F;
+constexpr float GAMMA_FIFTH = 5.0F;
+// EleWise fp32 scratch 槽位数与槽索引（scratchReg0~3）
+constexpr uint32_t ELEWISE_SCRATCH_SLOT_COUNT = 4U;
+enum ScratchSlotIndex : uint32_t {
+    SCRATCH_SLOT_0 = 0U,
+    SCRATCH_SLOT_1 = 1U,
+    SCRATCH_SLOT_2 = 2U,
+    SCRATCH_SLOT_3 = 3U,
+};
+// EleWise 队列深度：双缓冲使第 i+1 块 MTE2 搬运与第 i 块 Vector 计算重叠
+constexpr uint32_t ELEWISE_QUEUE_DEPTH = 2U;
+// Reduction predQue_ 双缓冲深度（深度 2 复用为 weight 装载，见 Init 注释）
+constexpr uint32_t REDUCTION_PRED_QUEUE_DEPTH = 2U;
+// Reduction tmpBuf_ 双 slot 数（二分归约两路部分和）
+constexpr uint32_t REDUCTION_TMP_SLOT_COUNT = 2U;
 constexpr int PRECOMPUTED_POWER = -1;
 constexpr int GENERIC = 0;
 constexpr int SQUARE = 2;
@@ -35,6 +54,7 @@ constexpr Reg::CastTrait kCastI32ToFp32{Reg::RegLayout::ZERO, Reg::SatMode::UNKN
                                         RoundMode::CAST_NONE};
 constexpr Reg::CastTrait kCastFromFp32{Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING,
                                        RoundMode::CAST_RINT};
+// [RegBase-native] DivSpecificMode 仅 3510/5102/3003/3113 定义，PRECISION_0ULP_FTZ_FALSE 走 IEEE-754 0-ULP 除法
 constexpr Reg::DivSpecificMode kDivPrecisionMode{Reg::MaskMergeMode::ZEROING, false, DivAlgo::PRECISION_0ULP_FTZ_FALSE};
 constexpr PowerConfig kPowerPrecisionConfig{PowerAlgo::DOUBLE_FLOAT_TECH};
 
@@ -46,7 +66,8 @@ __simd_vf__ inline void CastInputsVf(__ubuf__ DType* pred, __ubuf__ int32_t* tar
     for (uint16_t i = 0; i < repeat; ++i) {
         const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(FP32_VECTOR_LENGTH);
         auto mask = Reg::UpdateMask<float>(remain);
-        Reg::RegTensor<float> logitReg, targetF32Reg;
+        Reg::RegTensor<float> logitReg;
+        Reg::RegTensor<float> targetF32Reg;
         Reg::RegTensor<int32_t> targetReg;
         if constexpr (IsSameType<DType, float>::value) {
             Reg::LoadAlign(logitReg, reinterpret_cast<__ubuf__ float*>(pred) + off);
@@ -70,7 +91,12 @@ __simd_vf__ inline void StableSigmoidVf(__ubuf__ float* pred, __ubuf__ float* pr
         const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(FP32_VECTOR_LENGTH);
         auto mask = Reg::UpdateMask<float>(remain);
         Reg::MaskReg nonNegative;
-        Reg::RegTensor<float> logitReg, expReg, denominatorReg, positiveReg, negativeReg, zeroReg;
+        Reg::RegTensor<float> logitReg;
+        Reg::RegTensor<float> expReg;
+        Reg::RegTensor<float> denominatorReg;
+        Reg::RegTensor<float> positiveReg;
+        Reg::RegTensor<float> negativeReg;
+        Reg::RegTensor<float> zeroReg;
         Reg::LoadAlign(logitReg, pred + off);
         Reg::Abs(negativeReg, logitReg, mask);
         Reg::Muls(expReg, negativeReg, -1.0f, mask);
@@ -93,8 +119,17 @@ __simd_vf__ inline void BcePtVf(__ubuf__ float* target, __ubuf__ float* pred, __
     for (uint16_t i = 0; i < repeat; ++i) {
         const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(FP32_VECTOR_LENGTH);
         auto mask = Reg::UpdateMask<float>(remain);
-        Reg::RegTensor<float> targetReg, logitReg, pReg, qReg, oneMinusTReg;
-        Reg::RegTensor<float> absReg, expReg, logTermReg, maxReg, firstReg, secondReg;
+        Reg::RegTensor<float> targetReg;
+        Reg::RegTensor<float> logitReg;
+        Reg::RegTensor<float> pReg;
+        Reg::RegTensor<float> qReg;
+        Reg::RegTensor<float> oneMinusTReg;
+        Reg::RegTensor<float> absReg;
+        Reg::RegTensor<float> expReg;
+        Reg::RegTensor<float> logTermReg;
+        Reg::RegTensor<float> maxReg;
+        Reg::RegTensor<float> firstReg;
+        Reg::RegTensor<float> secondReg;
         Reg::LoadAlign(targetReg, target + off);
         Reg::LoadAlign(logitReg, pred + off);
         Reg::LoadAlign(pReg, probability + off);
@@ -128,8 +163,13 @@ __simd_vf__ inline void FocalLossVf(__ubuf__ float* target, __ubuf__ float* bce,
     for (uint16_t i = 0; i < repeat; ++i) {
         const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(FP32_VECTOR_LENGTH);
         auto mask = Reg::UpdateMask<float>(remain);
-        Reg::RegTensor<float> targetReg, bceReg, ptReg, minReg;
-        Reg::RegTensor<float> oneMinusTReg, alphaReg, otherAlphaReg;
+        Reg::RegTensor<float> targetReg;
+        Reg::RegTensor<float> bceReg;
+        Reg::RegTensor<float> ptReg;
+        Reg::RegTensor<float> minReg;
+        Reg::RegTensor<float> oneMinusTReg;
+        Reg::RegTensor<float> alphaReg;
+        Reg::RegTensor<float> otherAlphaReg;
         Reg::LoadAlign(targetReg, target + off);
         Reg::LoadAlign(bceReg, bce + off);
         Reg::LoadAlign(ptReg, pt + off);
@@ -166,7 +206,8 @@ __simd_vf__ inline void ApplyWeightVf(__ubuf__ DType* weight, __ubuf__ float* lo
     for (uint16_t i = 0; i < repeat; ++i) {
         const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(FP32_VECTOR_LENGTH);
         auto mask = Reg::UpdateMask<float>(remain);
-        Reg::RegTensor<float> weightF32Reg, lossReg;
+        Reg::RegTensor<float> weightF32Reg;
+        Reg::RegTensor<float> lossReg;
         if constexpr (IsSameType<DType, float>::value) {
             Reg::LoadAlign(weightF32Reg, reinterpret_cast<__ubuf__ float*>(weight) + off);
         } else {
@@ -207,7 +248,12 @@ __simd_vf__ inline void FocalPreElewiseVf(__ubuf__ DType* pred, __ubuf__ int32_t
     for (uint16_t i = 0; i < repeat; ++i) {
         const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(FP32_VECTOR_LENGTH);
         auto mask = Reg::UpdateMask<float>(remain);
-        Reg::RegTensor<float> logitReg, targetReg, scratchReg0, scratchReg1, scratchReg2, scratchReg3;
+        Reg::RegTensor<float> logitReg;
+        Reg::RegTensor<float> targetReg;
+        Reg::RegTensor<float> scratchReg0;
+        Reg::RegTensor<float> scratchReg1;
+        Reg::RegTensor<float> scratchReg2;
+        Reg::RegTensor<float> scratchReg3;
         if constexpr (IsSameType<DType, float>::value) {
             Reg::LoadAlign(logitReg, reinterpret_cast<__ubuf__ float*>(pred) + off);
         } else {
@@ -301,7 +347,8 @@ __simd_vf__ inline void MergeReductionSlotsVf(__ubuf__ float* lhs, __ubuf__ floa
     for (uint16_t i = 0; i < repeat; ++i) {
         const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(FP32_VECTOR_LENGTH);
         auto mask = Reg::UpdateMask<float>(remain);
-        Reg::RegTensor<float> lhsReg, rhsReg;
+        Reg::RegTensor<float> lhsReg;
+        Reg::RegTensor<float> rhsReg;
         Reg::LoadAlign(lhsReg, lhs + off);
         Reg::LoadAlign(rhsReg, rhs + off);
         Reg::Add(lhsReg, lhsReg, rhsReg, mask);
@@ -324,7 +371,8 @@ __simd_vf__ inline void ClearCacheTreeVf(__ubuf__ float* cache, uint32_t count, 
 __simd_vf__ inline void DoCachingVf(__ubuf__ float* src, __ubuf__ float* cache, uint32_t levelStride,
                                     int32_t levelOffset, uint16_t cacheLevel)
 {
-    Reg::RegTensor<float> accumulator, cached;
+    Reg::RegTensor<float> accumulator;
+    Reg::RegTensor<float> cached;
     uint32_t remain = 1;
     auto mask = Reg::UpdateMask<float>(remain);
     Reg::LoadAlign(accumulator, src);
@@ -368,16 +416,19 @@ public:
         if constexpr (kernelMode == SIGMOID_FOCAL_LOSS_ELEWISE) {
             elewiseTile_ = td_->elewiseTile;
             const uint32_t tile = static_cast<uint32_t>(elewiseTile_);
-            pipe_.InitBuffer(predQue_, 1, tile * sizeof(DType));
-            pipe_.InitBuffer(targetQue_, 1, tile * sizeof(int32_t));
-            pipe_.InitBuffer(weightQue_, 1, tile * sizeof(DType));
-            pipe_.InitBuffer(tmpBuf_, 4U * tile * sizeof(float));
+            // EleWise 四队列双缓冲（tiling 侧已按双倍队列预算折半 tile，UB 总量不变）
+            pipe_.InitBuffer(predQue_, ELEWISE_QUEUE_DEPTH, tile * sizeof(DType));
+            pipe_.InitBuffer(targetQue_, ELEWISE_QUEUE_DEPTH, tile * sizeof(int32_t));
+            pipe_.InitBuffer(weightQue_, ELEWISE_QUEUE_DEPTH, tile * sizeof(DType));
+            pipe_.InitBuffer(tmpBuf_, ELEWISE_SCRATCH_SLOT_COUNT * tile * sizeof(float));
             pipe_.InitBuffer(powerTmpBuf_, td_->powerTmpBufferSize);
-            pipe_.InitBuffer(outQue_, 1, tile * sizeof(DType));
+            pipe_.InitBuffer(outQue_, ELEWISE_QUEUE_DEPTH, tile * sizeof(DType));
         } else {
-            pipe_.InitBuffer(predQue_, 2, td_->preReduceUbSize);
+            // Reduction 变体约定：weight 复用 predQue_ 的第 2 个缓冲槽装载（weightQue_ 不 InitBuffer），
+            // predQue_ 深度 2 在该路径语义为「输入/weight 双槽」而非乒乓预取
+            pipe_.InitBuffer(predQue_, REDUCTION_PRED_QUEUE_DEPTH, td_->preReduceUbSize);
             pipe_.InitBuffer(targetQue_, 1, td_->preReduceUbSize);
-            pipe_.InitBuffer(tmpBuf_, 2 * td_->tmpBufUbSize);
+            pipe_.InitBuffer(tmpBuf_, REDUCTION_TMP_SLOT_COUNT * td_->tmpBufUbSize);
             pipe_.InitBuffer(cacheBuf_, td_->cacheBufUbSize);
             pipe_.InitBuffer(outQue_, 1, td_->postReduceUbSize);
         }
@@ -434,7 +485,7 @@ private:
         if (value <= 4) {
             return 2;
         }
-        const uint64_t power = 63U - AscendC::ScalarCountLeadingZero(value - 1U);
+        const uint64_t power = UINT64_BITS - 1U - AscendC::ScalarCountLeadingZero(value - 1U);
         return static_cast<uint64_t>(1) << power;
     }
 
@@ -455,7 +506,8 @@ private:
     }
 
     template <typename T>
-    __aicore__ inline void CopyInTensor(LocalTensor<T>& local, GlobalTensor<T>& global, int64_t offset, uint32_t count)
+    __aicore__ inline void CopyInTensor(LocalTensor<T>& local, const GlobalTensor<T>& global, int64_t offset,
+                                        uint32_t count)
     {
         DataCopyExtParams params{};
         params.blockCount = 1;
@@ -491,10 +543,10 @@ private:
         LocalTensor<float> scratch = tmpBuf_.Get<float>();
         const uint32_t tile = static_cast<uint32_t>(elewiseTile_);
         __ubuf__ float* scratchPtr = reinterpret_cast<__ubuf__ float*>(scratch.GetPhyAddr());
-        __ubuf__ float* scratchReg0 = scratchPtr;
-        __ubuf__ float* scratchReg1 = scratchPtr + tile;
-        __ubuf__ float* scratchReg2 = scratchPtr + 2 * tile;
-        __ubuf__ float* scratchReg3 = scratchPtr + 3 * tile;
+        __ubuf__ float* scratchReg0 = scratchPtr + SCRATCH_SLOT_0 * tile;
+        __ubuf__ float* scratchReg1 = scratchPtr + SCRATCH_SLOT_1 * tile;
+        __ubuf__ float* scratchReg2 = scratchPtr + SCRATCH_SLOT_2 * tile;
+        __ubuf__ float* scratchReg3 = scratchPtr + SCRATCH_SLOT_3 * tile;
         __ubuf__ DType* predPtr = reinterpret_cast<__ubuf__ DType*>(pred.GetPhyAddr());
         __ubuf__ int32_t* targetPtr = reinterpret_cast<__ubuf__ int32_t*>(target.GetPhyAddr());
         const uint16_t repeat = static_cast<uint16_t>((count + FP32_VECTOR_LENGTH - 1U) / FP32_VECTOR_LENGTH);
@@ -502,21 +554,22 @@ private:
         asc_vf_call<CastInputsVf<DType>>(predPtr, targetPtr, scratchReg0, scratchReg1, count, repeat);
         asc_vf_call<StableSigmoidVf>(scratchReg0, scratchReg2, count, repeat);
         asc_vf_call<BcePtVf>(scratchReg1, scratchReg0, scratchReg2, scratchReg0, scratchReg3, count, repeat);
-        if (td_->gamma == 2.0f) {
+        if (td_->gamma == GAMMA_SQUARE) {
             asc_vf_call<FocalLossVf<SQUARE>>(scratchReg1, scratchReg0, scratchReg3, scratchReg2, td_->alpha, td_->gamma,
                                              count, repeat);
-        } else if (td_->gamma == 5.0f) {
+        } else if (td_->gamma == GAMMA_FIFTH) {
             asc_vf_call<FocalLossVf<FIFTH_POWER>>(scratchReg1, scratchReg0, scratchReg3, scratchReg2, td_->alpha,
                                                   td_->gamma, count, repeat);
         } else {
-            LocalTensor<float> power = scratch[static_cast<int32_t>(2U * tile)];
-            LocalTensor<float> pt = scratch[static_cast<int32_t>(3U * tile)];
+            LocalTensor<float> power = scratch[static_cast<int32_t>(SCRATCH_SLOT_2 * tile)];
+            LocalTensor<float> pt = scratch[static_cast<int32_t>(SCRATCH_SLOT_3 * tile)];
             LocalTensor<uint8_t> powerTmp = powerTmpBuf_.Get<uint8_t>();
             AscendC::Power<float, false, kPowerPrecisionConfig>(power, pt, td_->gamma, powerTmp, count);
             asc_vf_call<FocalLossVf<PRECOMPUTED_POWER>>(scratchReg1, scratchReg0, scratchReg2, scratchReg3, td_->alpha,
                                                         td_->gamma, count, repeat);
         }
-        __ubuf__ float* lossPtr = td_->gamma == 2.0f || td_->gamma == 5.0f ? scratchReg2 : scratchReg3;
+        __ubuf__ float* lossPtr = td_->gamma == GAMMA_SQUARE || td_->gamma == GAMMA_FIFTH ? scratchReg2 : scratchReg3;
+
         if (td_->hasWeight != 0) {
             LocalTensor<DType> weight = weightQue_.DeQue<DType>();
             __ubuf__ DType* weightPtr = reinterpret_cast<__ubuf__ DType*>(weight.GetPhyAddr());
@@ -562,10 +615,10 @@ private:
         __ubuf__ DType* predPtr = reinterpret_cast<__ubuf__ DType*>(predInput.GetPhyAddr());
         __ubuf__ int32_t* targetPtr = reinterpret_cast<__ubuf__ int32_t*>(targetInput.GetPhyAddr());
         const uint16_t repeat = static_cast<uint16_t>((count + FP32_VECTOR_LENGTH - 1U) / FP32_VECTOR_LENGTH);
-        if (td_->gamma == 2.0f) {
+        if (td_->gamma == GAMMA_SQUARE) {
             asc_vf_call<FocalPreElewiseVf<DType, SQUARE>>(predPtr, targetPtr, loss, td_->alpha, td_->gamma, count,
                                                           repeat);
-        } else if (td_->gamma == 5.0f) {
+        } else if (td_->gamma == GAMMA_FIFTH) {
             asc_vf_call<FocalPreElewiseVf<DType, FIFTH_POWER>>(predPtr, targetPtr, loss, td_->alpha, td_->gamma, count,
                                                                repeat);
         } else {
@@ -695,7 +748,8 @@ private:
         params.blockLen = sizeof(float);
         params.srcStride = 0;
         params.dstStride = 0;
-        DataCopyPad(workspaceGm_[rGroup], cache[rootOffset], params);
+        // 每组占一个 32B 对齐槽（rGroup*REDUCTION_SLOT_ELEMENTS 个 float），保证 GM 侧基地址 32B 对齐
+        DataCopyPad(workspaceGm_[rGroup * REDUCTION_SLOT_ELEMENTS], cache[rootOffset], params);
     }
 
     __aicore__ inline void Phase2Process()
@@ -708,7 +762,8 @@ private:
         DataCopyExtParams inParams{};
         inParams.blockCount = static_cast<uint16_t>(td_->rGroupCnt);
         inParams.blockLen = sizeof(float);
-        inParams.srcStride = 0;
+        // GM 侧每组槽 32B，块间源步进 = 槽宽 - blockLen（字节）
+        inParams.srcStride = DATA_COPY_BLOCK_BYTES - sizeof(float);
         inParams.dstStride = 0;
         DataCopyPadExtParams<float> padParams{true, 0, REDUCTION_SLOT_ELEMENTS - 1U, 0.0f};
         DataCopyPad(workspace, workspaceGm_[0], inParams, padParams);
@@ -763,12 +818,13 @@ private:
     GlobalTensor<float> workspaceGm_;
     TPipe pipe_;
     TQue<QuePosition::VECIN, 2> predQue_;
-    TQue<QuePosition::VECIN, 1> targetQue_;
-    TQue<QuePosition::VECIN, 1> weightQue_;
+    TQue<QuePosition::VECIN, 2> targetQue_;
+    // 仅 EleWise 变体消费；REDUCTION 变体下 weight 复用 predQue_ 双槽（见 Init 注释）
+    TQue<QuePosition::VECIN, 2> weightQue_;
     TBuf<QuePosition::VECCALC> tmpBuf_;
     TBuf<QuePosition::VECCALC> powerTmpBuf_;
     TBuf<QuePosition::VECCALC> cacheBuf_;
-    TQue<QuePosition::VECOUT, 1> outQue_;
+    TQue<QuePosition::VECOUT, 2> outQue_;
     const SigmoidFocalLossTilingData* td_ = nullptr;
     int64_t elewiseTile_ = 0;
 };

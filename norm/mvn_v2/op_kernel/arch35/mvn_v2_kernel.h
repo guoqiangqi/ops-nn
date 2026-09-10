@@ -34,6 +34,8 @@ template <typename D_T>
 class Mvnv2Kernel {
     using F = float;
     static constexpr uint32_t VL_F32 = AscendC::GetVecLen() / sizeof(F);
+    // 32B 向量对齐粒度（Ascend 通用约束），供归约/清零的填充长度计算复用
+    static constexpr int64_t ALIGN_BYTES = 32;
 
     AscendC::TPipe pipe_;
     const MVNV2TilingData* td_ = nullptr;
@@ -61,8 +63,6 @@ class Mvnv2Kernel {
     int32_t aSplitPos_ = 0;
     int64_t aSplitShape_ = 0;
     int64_t aSplitStride_ = 0;
-    int64_t aUbFactor_ = 1;      // UB split factor for A (elements per chunk)
-    int64_t aSplitChunkCnt_ = 1; // CeilDiv(aSplitShape, aUbFactor)
     int64_t innerAProd_ = 1;
     int64_t outerAShapes_[MAX_PATTERN_RANK / 2 + 2];
     int64_t outerAStrides_[MAX_PATTERN_RANK / 2 + 2];
@@ -83,8 +83,6 @@ class Mvnv2Kernel {
     int32_t outerRCnt_ = 0;
 
     int32_t usedCoreNum_ = 1;
-    int64_t rGroupCnt_ = 0;     // group 2D split marker (>0 → ProcessGroup2D)
-    int64_t aLoopCntTotal_ = 1; // group 2D: aOuter for blockIdx→(aGroup,rGroup) map
     F invRTotal_ = 0.0f;
     F eps_ = 0.0f;
     int64_t preBufBytes_ = 0;
@@ -123,12 +121,6 @@ public:
             }
         aSplitShape_ = aAxes_[aSplitPos_].shape;
         aSplitStride_ = aAxes_[aSplitPos_].stride;
-        aUbFactor_ = td->aUbFactor;
-        if (aUbFactor_ < 1)
-            aUbFactor_ = 1;
-        aSplitChunkCnt_ = td->aSplitChunkCnt;
-        if (aSplitChunkCnt_ < 1)
-            aSplitChunkCnt_ = 1;
         outerACnt_ = 0;
         for (int32_t p = 0; p < aSplitPos_; ++p) {
             outerAShapes_[outerACnt_] = aAxes_[p].shape;
@@ -173,10 +165,6 @@ public:
         usedCoreNum_ = td->usedCoreNum;
         if (usedCoreNum_ < 1)
             usedCoreNum_ = 1;
-        rGroupCnt_ = td->rGroupCnt;
-        aLoopCntTotal_ = td->aLoopCntTotal;
-        if (aLoopCntTotal_ < 1)
-            aLoopCntTotal_ = 1;
         invRTotal_ = td->invRTotal;
         eps_ = td->eps;
         preBufBytes_ = td->preReduceUbSize;
@@ -187,9 +175,10 @@ public:
             preBufBytes_ = minBuf;
         if (tmpBufBytes_ < minBuf)
             tmpBufBytes_ = minBuf;
+        constexpr int64_t MIN_CACHE_BUF_BYTES = 4096;
         int64_t cacheBufBytes = td->cacheBufUbSize;
-        if (cacheBufBytes < 4096)
-            cacheBufBytes = 4096;
+        if (cacheBufBytes < MIN_CACHE_BUF_BYTES)
+            cacheBufBytes = MIN_CACHE_BUF_BYTES;
         pipe_.InitBuffer(preBuf_, preBufBytes_);
         pipe_.InitBuffer(tmpBuf0_, tmpBufBytes_);
         pipe_.InitBuffer(tmpBuf1_, tmpBufBytes_);
@@ -206,8 +195,12 @@ public:
         }
         if (usedCoreNum_ <= 0)
             return;
-        if (rGroupCnt_ > 0) {
-            ProcessGroup2D();
+        // 有效性校验：tiling 下发的缓冲区必须容纳单块最大拷贝/填充量，
+        // 无效 tiling 拒绝执行，禁止以兜底小缓冲执行越界 DataCopyPad
+        const int64_t alignElem = ALIGN_BYTES / sizeof(F);
+        const int64_t rLenPadded = ((rUbFactor_ + alignElem - 1) / alignElem) * alignElem;
+        if (preBufBytes_ < rUbFactor_ * static_cast<int64_t>(sizeof(D_T)) ||
+            tmpBufBytes_ < rLenPadded * static_cast<int64_t>(sizeof(F))) {
             return;
         }
         int64_t blockIdx = AscendC::GetBlockIdx();
@@ -321,41 +314,6 @@ public:
         }
     }
 
-    __aicore__ inline void ProcessGroup2D()
-    {
-        int64_t blockIdx = AscendC::GetBlockIdx();
-        if (blockIdx >= usedCoreNum_) {
-            AscendC::SyncAll();
-            return;
-        }
-        int64_t aLoopIdx = blockIdx % aLoopCntTotal_;
-        int64_t rGroupIdx = blockIdx / aLoopCntTotal_;
-        // Only rGroupIdx == 0 does the work; others just SyncAll.
-        if (rGroupIdx == 0) {
-            // Decode aLoopIdx → (outerAFlat, splitChunkIdx)
-            int64_t splitChunkIdx = aLoopIdx % aSplitChunkCnt_;
-            int64_t outerAFlat = aLoopIdx / aSplitChunkCnt_;
-            // Chunk range along split axis
-            int64_t aOff = splitChunkIdx * aUbFactor_;
-            int64_t aLen = aUbFactor_;
-            if (aOff + aLen > aSplitShape_)
-                aLen = aSplitShape_ - aOff;
-            if (aLen < 1)
-                aLen = 1;
-            // Iterate all A-groups within this chunk
-            int64_t gBase = outerAFlat * aSplitShape_ * innerAProd_;
-            int64_t gStart = gBase + aOff * innerAProd_;
-            int64_t gCount = aLen * innerAProd_;
-            for (int64_t i = 0; i < gCount; ++i) {
-                int64_t g = gStart + i;
-                if (g < realGroups_) {
-                    ProcessGroup(g);
-                }
-            }
-        }
-        AscendC::SyncAll();
-    }
-
 private:
     __aicore__ inline int64_t GroupGmBase(int64_t g)
     {
@@ -436,7 +394,7 @@ private:
             AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
             return src.GetValue(0);
         }
-        constexpr int64_t alignElem = 32 / sizeof(F);
+        constexpr int64_t alignElem = ALIGN_BYTES / sizeof(F);
         int64_t rLenPadded = ((rLen + alignElem - 1) / alignElem) * alignElem;
         uint32_t sh[2] = {1, static_cast<uint32_t>(rLenPadded)};
         AscendC::ReduceSum<F, AscendC::Pattern::Reduce::AR, true>(dst, src, sh, true);
@@ -451,7 +409,7 @@ private:
         AscendC::LocalTensor<F> dst = tmpBuf1_.Get<F>();
         AscendC::Abs(src, src, static_cast<int32_t>(rLen));
         AscendC::PipeBarrier<PIPE_V>();
-        constexpr int64_t alignElem = 32 / sizeof(F);
+        constexpr int64_t alignElem = ALIGN_BYTES / sizeof(F);
         int64_t rLenPadded = ((rLen + alignElem - 1) / alignElem) * alignElem;
         uint32_t sh[2] = {1, static_cast<uint32_t>(rLenPadded)};
         AscendC::ReduceMax<F, AscendC::Pattern::Reduce::AR, true>(dst, src, sh, true);
@@ -462,7 +420,7 @@ private:
 
     __aicore__ inline void ZeroPadTmpBuf0(int64_t rLen)
     {
-        constexpr int64_t alignElem = 32 / sizeof(F);
+        constexpr int64_t alignElem = ALIGN_BYTES / sizeof(F);
         int64_t rLenPadded = ((rLen + alignElem - 1) / alignElem) * alignElem;
         AscendC::Duplicate(tmpBuf0_.Get<F>(), (F)0.0f, rLenPadded);
         AscendC::PipeBarrier<PIPE_V>();
@@ -715,7 +673,11 @@ private:
                 int64_t outerROffset = DecodeOuterR(outerRFlat);
                 LoopRBlocksScale(gmBase, outerROffset, rChunkStart, rLen, scale);
             }
-            if (scale > 1.0e18f && scale <= 3.4028235e38f) {
+            // 大数缩放触发边界：|x| 上界超过阈值且有限时启用 invScale 预缩放，
+            // 上界用有限最大浮点值排除 +inf（inf > 0 为真，需显式拦截）
+            constexpr F SCALE_TRIGGER_THRESHOLD = 1.0e18f;
+            constexpr F MAX_FINITE_FLOAT = 3.402823466e+38f;
+            if (scale > SCALE_TRIGGER_THRESHOLD && scale <= MAX_FINITE_FLOAT) {
                 invScale = 1.0f / scale;
             }
         }

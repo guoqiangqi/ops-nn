@@ -27,6 +27,20 @@ struct SigmoidFocalLossCompileInfo {
     uint64_t systemWorkspaceSize = 0;
 };
 
+// 属性缺省值的单一命名来源（proto.h / def.cpp 的注册默认值需与此保持一致）。
+constexpr float GAMMA_DEFAULT_VALUE = 2.0F;
+constexpr float ALPHA_DEFAULT_VALUE = 0.25F;
+constexpr const char* REDUCTION_DEFAULT_VALUE = "mean";
+// gamma 特化路径触发值（kernel 侧 FocalLossVf<SQUARE>/<FIFTH_POWER> 走乘法特化，其余走 Power）。
+constexpr float GAMMA_SQUARE = 2.0F;
+constexpr float GAMMA_FIFTH = 5.0F;
+// EleWise 路径队列深度：双缓冲使第 i+1 块 MTE2 搬运与第 i 块 Vector 计算重叠。
+constexpr uint32_t ELEWISE_QUEUE_DEPTH = 2U;
+// EleWise 每元素 dtype 队列数（pred/weight/out；target 按 int32 单列）。
+constexpr uint32_t ELEWISE_DTYPE_QUEUE_COUNT = 3U;
+// EleWise fp32 scratch 槽位数（scratchReg0~3：概率/BCE/p_t/临时）。
+constexpr uint32_t ELEWISE_SCRATCH_SLOT_COUNT = 4U;
+
 struct SigmoidFocalLossElewiseUbPlan {
     uint64_t tile = 0;
     uint64_t powerTmpBufferSize = 0;
@@ -42,7 +56,10 @@ inline SigmoidFocalLossElewiseUbPlan ComputeElewiseUbPlan(uint64_t ubSize, uint6
                 ubSize, dtypeBytes, powerMaxLiveNodeCount, powerExtraBuffer);
         return {};
     }
-    const uint64_t fixedBytesPerElement = 3U * dtypeBytes + sizeof(int32_t) + 4U * sizeof(float);
+    // 队列按 ELEWISE_QUEUE_DEPTH 双份计价，tiling 据此折半单块 tile，UB 总预算不变
+    const uint64_t fixedBytesPerElement = ELEWISE_QUEUE_DEPTH *
+                                              (ELEWISE_DTYPE_QUEUE_COUNT * dtypeBytes + sizeof(int32_t)) +
+                                          ELEWISE_SCRATCH_SLOT_COUNT * sizeof(float);
     const uint64_t powerBytesPerElement = static_cast<uint64_t>(powerMaxLiveNodeCount) * sizeof(float);
     const uint64_t alignElements = tileAlignBytes / dtypeBytes;
     const uint64_t tile = (ubSize - powerExtraBuffer) / (fixedBytesPerElement + powerBytesPerElement) / alignElements *
@@ -68,18 +85,6 @@ struct SigmoidFocalLossBranch1TilingInputs {
     int32_t hasWeight = 0;
     float gamma = 0.0F;
     float alpha = 0.0F;
-};
-
-struct SigmoidFocalLossBranch2TilingInputs {
-    int64_t totalElements = 0;
-    int32_t reductionMode = REDUCTION_NONE;
-    int32_t hasWeight = 0;
-    float gamma = 0.0F;
-    float alpha = 0.0F;
-    uint32_t availableCoreNum = 0;
-    uint64_t ubSize = 0;
-    uint64_t blockSize = 0;
-    uint64_t dtypeBytes = 0;
 };
 
 struct SigmoidFocalLossBranch3TilingInputs {
@@ -113,10 +118,6 @@ void ComputeBranch0Tiling(const SigmoidFocalLossBranch0TilingInputs& inputs, Sig
 
 // Computes the empty EleWise route without entering UB or multicore splitting.
 void ComputeBranch1Tiling(const SigmoidFocalLossBranch1TilingInputs& inputs, SigmoidFocalLossTilingData& output,
-                          uint64_t& tilingKey, uint32_t& blockDim, uint64_t& userWorkspaceBytes);
-
-// Computes the non-empty All Reduce normal split. Group-only fields remain zero.
-void ComputeBranch2Tiling(const SigmoidFocalLossBranch2TilingInputs& inputs, SigmoidFocalLossTilingData& output,
                           uint64_t& tilingKey, uint32_t& blockDim, uint64_t& userWorkspaceBytes);
 
 // Computes EMPTY_R before non-empty Reduction splitting or Group routing.
