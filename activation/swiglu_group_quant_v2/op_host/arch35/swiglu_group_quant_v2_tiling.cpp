@@ -245,7 +245,7 @@ ge::graphStatus SwigluGroupQuantV2Tiling::BuildPlan()
     const int64_t scale1Bytes = (mode_ == contract::kSingleAxisMode ? 2 : 1) * scale1Unit;
     const int64_t inv1Bytes = Align32(rowFactor_ * Align32(((dFactor_ + 7) / 8) * 4));
     const int64_t scale2Bytes = mode_ == contract::kDualAxisMode ? Align32(2 * dFactor_) : 0;
-    const int64_t inv2Bytes = mode_ == contract::kDualAxisMode ? Align32(2 * Align32(dFactor_ * 4)) : 0;
+    const int64_t inv2Bytes = 0;
     const int64_t weightBytes = (flags_ & V2_HAS_WEIGHT) == 0 ?
                                     0 :
                                     (mode_ == contract::kSingleAxisMode ? 2 : 1) * Align32(rowFactor_ * 4);

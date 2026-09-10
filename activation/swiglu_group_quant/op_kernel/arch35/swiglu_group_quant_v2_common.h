@@ -249,9 +249,9 @@ __aicore__ inline void PrepareUAndScale1(const LocalTensor<float>& u, const Loca
         colAlignFloat, invScaleAlign, vlLen, scaleStoreCount);
 }
 
-__simd_vf__ inline void PrepareScale2Vf(__ubuf__ float* uAddr, __ubuf__ uint8_t* scaleAddr,
-                                        __ubuf__ float* reciprocalAddr, uint16_t rows, uint32_t cols,
-                                        uint32_t uStride)
+__simd_vf__ inline void PrepareScale2AndQuantizeVf(__ubuf__ float* uAddr, __ubuf__ fp8_e4m3fn_t* yAddr,
+                                                   __ubuf__ uint8_t* scaleAddr, uint16_t rows, uint32_t cols,
+                                                   uint32_t uStride, uint32_t yStride)
 {
     RegTensor<float> value;
     RegTensor<float> absValue;
@@ -263,11 +263,12 @@ __simd_vf__ inline void PrepareScale2Vf(__ubuf__ float* uAddr, __ubuf__ uint8_t*
     RegTensor<uint32_t> roundedExponent;
     RegTensor<uint32_t> plusOne;
     RegTensor<uint32_t> zero;
-    RegTensor<uint32_t> one;
     RegTensor<uint32_t> mantissaMask;
     RegTensor<uint32_t> exponentMask;
     RegTensor<uint32_t> invMax;
     RegTensor<uint32_t> reciprocalBits;
+    RegTensor<uint32_t> reciprocal0;
+    RegTensor<uint32_t> reciprocal1;
     RegTensor<uint32_t> bias254;
     RegTensor<uint32_t> nanCode;
     RegTensor<uint16_t> scale16;
@@ -282,7 +283,6 @@ __simd_vf__ inline void PrepareScale2Vf(__ubuf__ float* uAddr, __ubuf__ uint8_t*
     MaskReg zeroMax;
     MaskReg nonFinite;
     Duplicate(zero, static_cast<uint32_t>(0), all);
-    Duplicate(one, static_cast<uint32_t>(1), all);
     Duplicate(mantissaMask, kFp32MantissaMask, all);
     Duplicate(exponentMask, kFp32ExponentMask, all);
     Duplicate(invMax, SwigluGroupQuant::INV_FP8_E4M3_MAX_VALUE, all);
@@ -323,7 +323,7 @@ __simd_vf__ inline void PrepareScale2Vf(__ubuf__ float* uAddr, __ubuf__ uint8_t*
         Sub(reciprocalBits, bias254, roundedExponent, all);
         ShiftLefts(reciprocalBits, reciprocalBits, static_cast<int16_t>(23), all);
         Select(reciprocalBits, zero, reciprocalBits, zeroMax);
-        StoreAlign(reciprocalAddr + loop * SwigluGroupQuant::VL_FP32, (RegTensor<float>&)reciprocalBits, all);
+        Or(reciprocal0, reciprocalBits, zero, all);
 
         Mul(scaled, max1, (RegTensor<float>&)invMax, all);
         ShiftRights(exponent, (RegTensor<uint32_t>&)scaled, static_cast<int16_t>(23), all);
@@ -345,27 +345,16 @@ __simd_vf__ inline void PrepareScale2Vf(__ubuf__ float* uAddr, __ubuf__ uint8_t*
         Sub(reciprocalBits, bias254, roundedExponent, all);
         ShiftLefts(reciprocalBits, reciprocalBits, static_cast<int16_t>(23), all);
         Select(reciprocalBits, zero, reciprocalBits, zeroMax);
-        StoreAlign(reciprocalAddr + uStride + loop * SwigluGroupQuant::VL_FP32, (RegTensor<float>&)reciprocalBits, all);
+        Or(reciprocal1, reciprocalBits, zero, all);
         StoreAlign<uint8_t, StoreDist::DIST_INTLV_B8>(scaleAddr + 2 * loop * SwigluGroupQuant::VL_FP32, scale0, scale1,
                                                       allU8);
-    }
-
-}
-
-__simd_vf__ inline void QuantizeScale2Vf(__ubuf__ float* uAddr, __ubuf__ fp8_e4m3fn_t* yAddr,
-                                         __ubuf__ float* reciprocalAddr, uint16_t rows, uint32_t cols,
-                                         uint32_t uStride, uint32_t yStride)
-{
-    RegTensor<float> value;
-    RegTensor<float> reciprocalValue;
-    MaskReg all = CreateMask<float, MaskPattern::ALL>();
-    const uint32_t loops = SwigluGroupQuant::CeilDiv(cols, SwigluGroupQuant::VL_FP32);
-    for (uint16_t row = 0; row < rows; ++row) {
-        __ubuf__ float* reciprocal = reciprocalAddr + (row < 32 ? 0 : uStride);
-        for (uint32_t loop = 0; loop < loops; ++loop) {
+        for (uint16_t row = 0; row < rows; ++row) {
             SwigluGroupQuant::LoadInputData<float>(value, uAddr, all, row * uStride + loop * SwigluGroupQuant::VL_FP32);
-            LoadAlign(reciprocalValue, reciprocal + loop * SwigluGroupQuant::VL_FP32);
-            Mul(value, value, reciprocalValue, all);
+            if (row < 32) {
+                Mul(value, value, (RegTensor<float>&)reciprocal0, all);
+            } else {
+                Mul(value, value, (RegTensor<float>&)reciprocal1, all);
+            }
             SwigluGroupQuant::StoreOutputData<fp8_e4m3fn_t>(yAddr, value, all,
                                                             row * yStride + loop * SwigluGroupQuant::VL_FP32);
         }
@@ -373,17 +362,13 @@ __simd_vf__ inline void QuantizeScale2Vf(__ubuf__ float* uAddr, __ubuf__ fp8_e4m
 }
 
 __aicore__ inline void PrepareScale2AndQuantize(const LocalTensor<float>& u, const LocalTensor<fp8_e4m3fn_t>& y,
-                                                const LocalTensor<uint8_t>& scale, const LocalTensor<float>& reciprocal,
-                                                uint16_t rows, uint32_t cols)
+                                                const LocalTensor<uint8_t>& scale, uint16_t rows, uint32_t cols)
 {
     const uint32_t uStride = SwigluGroupQuant::RoundUp<float>(cols);
     const uint32_t yStride = SwigluGroupQuant::RoundUp<fp8_e4m3fn_t>(cols);
-    AscendC::VF_CALL<PrepareScale2Vf>((__ubuf__ float*)u.GetPhyAddr(), (__ubuf__ uint8_t*)scale.GetPhyAddr(),
-                                     (__ubuf__ float*)reciprocal.GetPhyAddr(), rows, cols, uStride);
-    PipeBarrier<PIPE_V>();
-    AscendC::VF_CALL<QuantizeScale2Vf>((__ubuf__ float*)u.GetPhyAddr(),
-                                      (__ubuf__ fp8_e4m3fn_t*)y.GetPhyAddr(),
-                                      (__ubuf__ float*)reciprocal.GetPhyAddr(), rows, cols, uStride, yStride);
+    AscendC::VF_CALL<PrepareScale2AndQuantizeVf>(
+        (__ubuf__ float*)u.GetPhyAddr(), (__ubuf__ fp8_e4m3fn_t*)y.GetPhyAddr(), (__ubuf__ uint8_t*)scale.GetPhyAddr(),
+        rows, cols, uStride, yStride);
 }
 } // namespace SwigluGroupQuantV2Kernel
 
