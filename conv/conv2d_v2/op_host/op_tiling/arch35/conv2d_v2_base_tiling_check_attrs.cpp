@@ -394,6 +394,15 @@ ge::graphStatus Conv2dBaseTiling::CheckExtendConv2dReluWeightAndClipValue(const 
         OP_LOGD(context_->GetNodeName(), "%s AscendC: reluMode is NORMALRELU", context_->GetNodeType());
         return ge::GRAPH_SUCCESS;
     }
+    if (GetConvToL1Mode() != CONV_TO_L1_DISABLE && clipValuePtr != nullptr) {
+        // dtype format check
+        
+        if (outputIdx == 0) {
+            fixpipeInfo_.clipMode0 = static_cast<uint8_t>(ClipMode::SCALARCLIPRELU);
+        } else {
+            fixpipeInfo_.clipMode1 = static_cast<uint8_t>(ClipMode::SCALARCLIPRELU);
+        }
+    }
 
     size_t reluWeightShapeLen = reluWeightShapePtr->GetStorageShape().GetDim(0);
     if (reluWeightShapeLen == 1) {

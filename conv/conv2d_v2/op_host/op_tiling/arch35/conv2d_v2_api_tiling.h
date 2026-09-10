@@ -109,7 +109,10 @@ public:
     uint64_t CalcC04UbLoadMaxNsize(const ConvC04Info& c04Info) const;
     void GetWeightUBTiling(ConvWeightUbTransParams& params);
     void GetDmaUbTiling(ConvDmaParams& params);
-
+    bool GetIsWeightBypassL1() const { return isWeightBypassL1; }
+    bool GetIsTilingKh() const { return isTilingKh; }
+    void SetIsWeightBypassL1(bool flag) { isWeightBypassL1 = flag; }
+    void SetIsTilingKh(bool flag) { isTilingKh = flag; }
 private:
     std::shared_ptr<ConvTilingAlgorithmBase> algoPtr;
     void SetTilingData(optiling::Conv2DTilingData& tiling);
@@ -149,6 +152,9 @@ private:
     void PrintConv2DBasicBlockInfoPhase1(const Conv2DBasicBlockInfo& conv2DBasicBlockInfo) const;
     void PrintConv2DBasicBlockInfoPhase2(const Conv2DBasicBlockInfo& conv2DBasicBlockInfo) const;
     bool CheckL1SizeLimitsKernelFullLoad(bool isC04);
+    void SetIsWeightBypassL1();
+    bool isWeightBypassL1 = false;
+    bool isTilingKh = false;
 };
 } // namespace conv_tiling
 
