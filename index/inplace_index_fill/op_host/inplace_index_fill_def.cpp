@@ -15,6 +15,7 @@
 #include <cstdint>
 #include "register/op_def_registry.h"
 namespace {
+
 // x支持10种数据类型，indices支持int32/int64两种，共10x2=20种合法组合
 // 前10组：x各类型 + indices=INT32，后10组：x各类型 + indices=INT64
 static const std::vector<ge::DataType> xDataType = {

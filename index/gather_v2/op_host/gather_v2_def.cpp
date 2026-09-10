@@ -15,6 +15,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
+
 class GatherV2 : public OpDef {
 public:
     explicit GatherV2(const char* name) : OpDef(name)

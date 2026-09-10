@@ -15,6 +15,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
+
 class ScatterSub : public OpDef {
 public:
     explicit ScatterSub(const char* name) : OpDef(name)

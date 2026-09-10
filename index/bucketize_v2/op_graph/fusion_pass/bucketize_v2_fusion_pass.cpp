@@ -33,6 +33,7 @@ using namespace fusion;
  */
 namespace ops {
 namespace {
+
 const std::string kPassName = "BucketizeFusionPass";
 const char* kSourceOpTypes = "Bucketize";
 } // namespace

@@ -42,6 +42,7 @@ using namespace fe;
 using namespace fusion;
 
 namespace ops {
+
 namespace {
 const std::string kPassName = "SortedSparseSegmentMeanGradFusionPass";
 const char* kSourceOpType = "SparseSegmentMeanGrad";
@@ -79,7 +80,8 @@ inline bool IsRegbasePlatform()
     const std::string socVersion = info.str_info.short_soc_version;
     const int32_t npuArch = info.soc_info.arch_type;
     bool isRegbasePlatform = (npuArch == static_cast<int32_t>(NpuArch::DAV_3510) || socVersion == "MC62CM12A");
-    OPS_LOG_D(kPassName.c_str(), "Platform short soc: %s, arch: %d, is_regbase: %d", socVersion.c_str(), npuArch, isRegbasePlatform);
+    OPS_LOG_D(kPassName.c_str(), "Platform short soc: %s, arch: %d, is_regbase: %d", socVersion.c_str(), npuArch,
+              isRegbasePlatform);
     return isRegbasePlatform;
 }
 

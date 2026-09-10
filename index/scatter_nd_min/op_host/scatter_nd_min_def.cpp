@@ -15,6 +15,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
+
 class ScatterNdMin : public OpDef {
 public:
     explicit ScatterNdMin(const char* name) : OpDef(name)

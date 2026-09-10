@@ -40,7 +40,6 @@ using namespace fusion;
 namespace OPS {
 namespace NN {
 namespace {
-
 const std::string PASS_NAME = "TensorScatterAddFusionPass";
 const int64_t CAPTURE_IDX_OUTPUT = 0l;
 const std::set<std::string> SUPPORTED_OP_TYPES = {"TensorScatterAdd", "ScatterNonAliasingAdd"};

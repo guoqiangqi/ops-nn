@@ -15,7 +15,6 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-
 class AvgPool : public OpDef {
 public:
     const std::vector<ge::DataType> AvgPoolXDataType = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};

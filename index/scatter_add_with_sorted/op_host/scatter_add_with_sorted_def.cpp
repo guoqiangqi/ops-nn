@@ -15,6 +15,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
+
 class ScatterAddWithSorted : public OpDef {
 public:
     explicit ScatterAddWithSorted(const char* name) : OpDef(name)
