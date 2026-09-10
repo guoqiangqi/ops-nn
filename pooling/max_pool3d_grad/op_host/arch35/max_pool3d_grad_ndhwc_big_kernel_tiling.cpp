@@ -14,7 +14,7 @@
  *
  * Capability gate (SE spec 2.4.4 preconditions):
  *   - NDHWC format, dilation == 1, total elements <= INT32;
- *   - small C (cX <= vRegSize / 2) and large kernel (kv >= 128);
+ *   - C fits in vReg (cX <= vRegSize) and large kernel (kv >= 128);
  *   - overlap scenario only (phase-1): the whole HW plane stays per core so the
  *     argmax covers a full NC plane resident in UB for the backward gather;
  *   - kernel tile fits the input buffer (UB does not split a window);
@@ -63,7 +63,11 @@ bool MaxPool3DGradNDHWCBigKernelTiling::IsCapable()
     ndhwcBase->InitializationVars(context_, ubSize_, coreNum_);
 
     int64_t kv = inputData.dKernel * inputData.hKernel * inputData.wKernel;
-    bool bigKernelShape = inputData.cX <= ndhwcBase->GetBaseData().vRegSize / 2 && kv >= BIG_KERNEL_THRESHOLD;
+    // P0-37: C 门放开到 vReg（fp16 128/fp32 64），覆盖设计书分支①"c 大在 c 上做并发"。
+    // 前向 c0 按 vlIdx(64) 分块（P0-27），反向 cBase 按 BATCH_LANE_CAP(64) 分块（P0-24）。
+    // C>vReg 才拒（单通道行超寄存器宽度）。
+    bool bigKernelShape = inputData.cX <= static_cast<int64_t>(ndhwcBase->GetBaseData().vRegSize) &&
+                          kv >= BIG_KERNEL_THRESHOLD;
     if (!bigKernelShape) {
         OP_LOGI("IsCapable", "not a big-kernel shape: cX=%ld, kv=%ld", inputData.cX, kv);
         return false;
