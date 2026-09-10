@@ -391,6 +391,7 @@ void ScatterUpdateTiling::SetTilingData()
     tilingData->maskNormBlockLen = maskNormBlockLen_;
     tilingData->maskTailBlockLen = maskTailBlockLen_;
     tilingData->isIndicesSizeInt64 = isIndicesSizeInt64_;
+    tilingData->isPcieThrough = isPcieThrough;
     tilingData->indicesCastMode = indicesCastMode_;
     tilingData->rowFormerNum = rowFormerNum_;
     tilingData->colFormerNum = colFormerNum_;
