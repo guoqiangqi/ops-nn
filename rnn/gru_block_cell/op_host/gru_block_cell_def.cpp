@@ -111,8 +111,9 @@ public:
         aiCoreConfig
             .DynamicCompileStaticFlag(true) // 静态 shape 统一 kernel
             .DynamicFormatFlag(false)       // 固定 ND
-            .DynamicRankSupportFlag(false)  // rank 恒 2/1
-            .DynamicShapeSupportFlag(true)  // B/I/H 可变
+            .DynamicRankSupportFlag(
+                true) // 动态 rank：构图期允许 [-2] 未知 rank 声明，执行期以实际供数 shape 定形（须满足 shape 契约）
+            .DynamicShapeSupportFlag(true) // B/I/H 可变
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(false) // 禁止编译器降精度（fp32 路径保真）
             .ExtendCfgInfo("opInterface.value", "gru_block_cell")
