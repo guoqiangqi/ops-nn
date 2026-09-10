@@ -280,10 +280,10 @@ public:
     int64_t calcM;
     int64_t calcN;
     int64_t coreCalcM;
-    int64_t hiaccCch; // 高精度输入GEMM 单次列分块宽度(对齐后 fp32 元素数)
-    int64_t hiaccKAl; // 输入 K(inputSize) 对齐后的长度(fp32 元素数)
+    int64_t hiaccCch;  // 高精度输入GEMM 单次列分块宽度(对齐后 fp32 元素数)
+    int64_t hiaccKAl;  // 输入 K(inputSize) 对齐后的长度(fp32 元素数)
     int64_t hiaccRows; // 输入 GEMM 行批处理行数(同一核驻留的 (s,b) 行数)
-    int64_t hiaccKB;  // 每次预取的 W 行数(K 方向分块)
+    int64_t hiaccKB;   // 每次预取的 W 行数(K 方向分块)
 };
 
 template <typename T>
