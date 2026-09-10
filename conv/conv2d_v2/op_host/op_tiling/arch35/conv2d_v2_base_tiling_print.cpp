@@ -132,7 +132,9 @@ void Conv2dBaseTiling::PrintLibApiTilingData()
               << ", khUb: " << static_cast<uint32_t>(tilingData_.get_khUb())
               << ", kwUb: " << static_cast<uint32_t>(tilingData_.get_kwUb())
               << ", unionDataXt: " << static_cast<uint32_t>(tilingData_.get_unionDataXt())
-              << ", fixedShiftValue: " << static_cast<uint32_t>(tilingData_.get_fixedShiftValue());
+              << ", fixedShiftValue: " << static_cast<uint32_t>(tilingData_.get_fixedShiftValue())
+              << ", khConv: " << static_cast<uint32_t>(tilingData_.get_khConv());
+
     OP_LOGD(context_->GetNodeName(), "%s AscendC: api tilingdata: %s", paramInfo_.nodeType.c_str(), ss.str().c_str());
     OP_LOGD(context_->GetNodeName(), "%s", ssPartTwo.str().c_str());
 }
