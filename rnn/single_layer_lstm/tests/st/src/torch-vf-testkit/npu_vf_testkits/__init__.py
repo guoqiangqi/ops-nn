@@ -12,39 +12,135 @@
 
 """A `torch._VF.lstm`-shaped handle on SingleLayerLstm, for precision testing.
 
-`torch.ops.npu_vf_testkits.lstm` takes exactly the arguments aten's `lstm.input` takes and returns
-exactly what it returns, so one case can be run three ways -- here on the NPU, and through
-`torch._VF.lstm` at float64 (golden) and float32 (competitor) -- and compared slot for slot.
+Two entry points, same argument list as aten's `lstm.input`:
+
+    lstm(...)        -> (output, hy, cy)                     -- forward only
+    lstm_train(...)  -> (output, hy, cy, dx, dh0, dc0, *dparams)  -- forward and backward
+
+Both **dispatch on the device of `input`**: on the NPU they run this operator, anywhere else they
+run `torch._VF.lstm`. That is what makes one CSV row runnable on three legs -- here on Ascend 950,
+at float64 on a CPU as golden, at float32 on the competitor's hardware -- with no per-leg
+bookkeeping anywhere in the harness. The golden and competitor legs therefore execute PyTorch's own
+LSTM, not a transcription of it that is only supposed to be equivalent.
+
+Because of that dispatch, this module must import on a box that has no NPU at all. `_C` carries the
+`TORCH_LIBRARY` registrations and links against torch_npu, so it is loaded lazily, on the first call
+that actually reaches the NPU branch.
 
 This is a test handle, not a shipping path. Users reach the operator through `torch.nn.LSTM`, which
 goes `_VF.lstm` -> op-plugin -> `aclnnLSTM`; none of that is exercised here. What is exercised is the
 kernel itself and the layer stacking around it.
 """
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
+
+from typing import List, Sequence, Tuple
 
 import torch
 
-try:
-    from . import _C  # noqa: F401  -- importing it runs the TORCH_LIBRARY registrations
-except ImportError as e:
-    raise ImportError(
-        "Cannot import _C. Build and install the wheel first: bash build.sh --soc=ascend950 --install"
-    ) from e
+__all__ = ["lstm", "lstm_train"]
+
+# Devices whose LSTM is PyTorch's own. Anything else is taken to be the NPU -- naming the NPU
+# positively would mean asking torch_npu what it registered, and torch_npu is exactly what a
+# golden / competitor box does not have.
+_TORCH_NATIVE_DEVICES = ("cpu", "cuda", "mps", "xpu", "hip")
+
+_C_LOADED = False
+
+
+def _ensure_registered():
+    """Load `_C` the first time a call actually reaches the NPU."""
+    global _C_LOADED
+    if _C_LOADED:
+        return
+    try:
+        from . import _C  # noqa: F401  -- importing it runs the TORCH_LIBRARY registrations
+    except ImportError as e:
+        raise ImportError(
+            "An NPU tensor reached npu_vf_testkits but _C is not importable. Build and install the "
+            "wheel first: bash build.sh --soc=ascend950 --install"
+        ) from e
+    _C_LOADED = True
+
+
+def _on_npu(t: torch.Tensor) -> bool:
+    return t.device.type not in _TORCH_NATIVE_DEVICES
 
 
 def lstm(
     input: torch.Tensor,
-    hx,
-    params,
+    hx: List[torch.Tensor],
+    params: List[torch.Tensor],
     has_biases: bool,
     num_layers: int,
     dropout: float,
     train: bool,
     bidirectional: bool,
     batch_first: bool,
-):
+) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """Same call as ``torch._VF.lstm(...)`` on the ``.input`` overload."""
-    return torch.ops.npu_vf_testkits.lstm(
-        input, hx, params, has_biases, num_layers, dropout, train, bidirectional, batch_first
+    args = (input, hx, params, has_biases, num_layers, dropout, train, bidirectional, batch_first)
+    if _on_npu(input):
+        _ensure_registered()
+        return torch.ops.npu_vf_testkits.lstm(*args)
+    return torch._VF.lstm(*args)
+
+
+def _grad_seed(like: torch.Tensor, phase: float) -> torch.Tensor:
+    """A deterministic upstream gradient.
+
+    It must be bit-reproducible across the three legs and across reruns, so it cannot come from the
+    RNG. It also must not be constant: `ones` makes every column of dW the same sum and would hide a
+    column permutation, which is precisely the kind of bug the fused [I+H, 4H] weight invites. A
+    cosine ramp is cheap, sign-varied, and a pure function of (shape, phase).
+    """
+    n = like.numel()
+    ramp = torch.arange(n, device=like.device, dtype=like.dtype) * 0.017 + phase
+    return torch.cos(ramp).reshape(like.shape)
+
+
+def lstm_train(
+    input: torch.Tensor,
+    hx: List[torch.Tensor],
+    params: List[torch.Tensor],
+    has_biases: bool,
+    num_layers: int,
+    dropout: float,
+    train: bool,
+    bidirectional: bool,
+    batch_first: bool,
+) -> Tuple[torch.Tensor, ...]:
+    """Forward and backward in one call, flattened into one tuple of tensors.
+
+    Returns ``(output, hy, cy, dx, dh0, dc0, *dparams)`` -- 6 + len(params) entries. Flattening is
+    what lets the backward be judged by the ordinary three-leg cross_check: the harness compares
+    return values slot for slot and needs to know nothing about autograd. The alternative, teaching
+    the harness to read `.grad`, would be a change to the harness for one operator.
+
+    The leaves are detached copies made here rather than the caller's tensors, so the gradients are
+    a function of this call alone and repeated runs cannot accumulate into each other.
+    """
+    x = input.detach().clone().requires_grad_(True)
+    hx_leaves = [t.detach().clone().requires_grad_(True) for t in hx]
+    p_leaves = [t.detach().clone().requires_grad_(True) for t in params]
+
+    output, hy, cy = lstm(
+        x, hx_leaves, p_leaves, has_biases, num_layers, dropout, train, bidirectional, batch_first
+    )
+
+    # Backprop through all three outputs, with a different phase each, so dh and dc reach the
+    # backward as something other than zero -- they are separate kernel inputs and a case that only
+    # seeds `output` never exercises them.
+    outs = (output, hy, cy)
+    seeds = tuple(_grad_seed(o, phase) for o, phase in zip(outs, (0.0, 1.3, 2.6)))
+    grads = torch.autograd.grad(outs, [x, *hx_leaves, *p_leaves], grad_outputs=seeds)
+
+    return (output.detach(), hy.detach(), cy.detach(), *grads)
+
+
+def flat_output_names(num_layers: int) -> Sequence[str]:
+    """Names for what `lstm_train` returns, in order -- for reading a comparison report."""
+    per_layer = ("dw_ih", "dw_hh", "db_ih", "db_hh")
+    return ("output", "hy", "cy", "dx", "dh0", "dc0") + tuple(
+        f"{n}_l{layer}" for layer in range(num_layers) for n in per_layer
     )
