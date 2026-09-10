@@ -650,6 +650,12 @@ class AdpBuilder(opdesc_parser.OpDesc):
         else:
             kern_name = self.op_intf
         src = self.kernel_src + (".py" if self.is_pypto else ".cpp")
+        if self.kernel_src != self.op_file:
+            dir_ex = self.op_file
+            dir_snake = self.op_file
+        else:
+            dir_ex = optype_snake_ex(self.op_type)
+            dir_snake = optype_snake(self.op_type)
         virt_exprs = self._build_virtual()
         fd.write(
             IMPL_API.format(
@@ -663,8 +669,8 @@ class AdpBuilder(opdesc_parser.OpDesc):
                 self.custom_compile_options,
                 self.custom_all_compile_options,
                 self.op_intf,
-                optype_snake_ex(self.op_type),
-                optype_snake(self.op_type),
+                dir_ex,
+                dir_snake,
                 src,
             )
         )
