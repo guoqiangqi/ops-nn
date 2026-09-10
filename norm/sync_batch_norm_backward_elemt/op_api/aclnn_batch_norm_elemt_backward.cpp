@@ -435,7 +435,7 @@ aclnnStatus aclnnBatchNormElemtBackwardGetWorkspaceSize(const aclTensor* gradOut
     const aclTensor* sumDyXmuContiguous = nullptr;
     const aclTensor* counterContiguous = nullptr;
     auto prepRet = PrepareElemtBackwardContiguousTensors(
-        gradOut, input, mean, invstd, weight, sumDy, sumDyXmu, counter, executor, gradOutContiguous, inputContiguous,
+        gradOut, input, mean, invstd, weight, sumDy, sumDyXmu, counter, uniqueExecutor.get(), gradOutContiguous,
         meanContiguous, invstdContiguous, weightContiguous, sumDyContiguous, sumDyXmuContiguous, counterContiguous);
     CHECK_RET(prepRet == ACLNN_SUCCESS, prepRet);
     auto coreRet = RunElemtBackwardCore(gradOutContiguous, inputContiguous, meanContiguous, invstdContiguous,
