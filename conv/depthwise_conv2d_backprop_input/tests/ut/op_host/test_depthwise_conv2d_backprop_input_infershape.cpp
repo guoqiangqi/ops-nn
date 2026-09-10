@@ -10,8 +10,9 @@
 
 /*!
  * \file test_depthwise_conv2d_backprop_input_infershape.cpp
- * \brief 覆盖迁移自1.0(nn_calculation_ops.cc DepthwiseConv2DBackpropInputInferShape)的显式拦截：
- *        input_size为const且out_backprop为静态shape时，filter的H/W维度不支持-1/-2
+ * \brief 覆盖depthwisedx拦截规格：
+ *        input_size为非const时，filter_shape不支持-1/-2，out_backprop shape支持-1/-2；
+ *        input_size为const时，filter_shape不支持-1/-2，out_backprop shape支持-1，不支持-2
  */
 
 #include "exe_graph/runtime/storage_format.h"
@@ -113,32 +114,107 @@ TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, constInputSizeStaticDedyFi
     EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), "[2, 32, 32, 32]");
 }
 
-TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, constInputSizeDynamicDedyFilterNegativeSuccess)
+// 拦截规格：input_size为const时，filter_shape不支持-1/-2（out_backprop含-1也不放行）
+TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, constInputSizeDynamicDedyFilterNegativeFail)
 {
     std::unique_ptr<uint8_t[]> tensor_holder;
     gert::StorageShape filter_shape = {{32, 64, -1, 3}, {32, 64, -1, 3}};
     gert::StorageShape dedy_shape = {{2, 64, -1, 16}, {2, 64, -1, 16}};
     EXPECT_EQ(RunDepthwiseConv2DBackpropInputInferShape(tensor_holder, true, {2, 32, 32, 32}, filter_shape,
                                                         ge::FORMAT_NCHW, dedy_shape),
-              ge::GRAPH_SUCCESS);
+              ge::GRAPH_FAILED);
 }
 
-TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, constInputSizeUnknownRankDedyFilterNegativeSuccess)
+// 拦截规格：input_size为const时，filter_shape不支持-1/-2（filter含-1即拦截，无论out_backprop状态）
+TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, constInputSizeUnknownRankDedyFilterNegativeFail)
 {
     std::unique_ptr<uint8_t[]> tensor_holder;
     gert::StorageShape filter_shape = {{32, 64, -1, 3}, {32, 64, -1, 3}};
     gert::StorageShape dedy_shape = {{-2}, {-2}};
     EXPECT_EQ(RunDepthwiseConv2DBackpropInputInferShape(tensor_holder, true, {2, 32, 32, 32}, filter_shape,
                                                         ge::FORMAT_NCHW, dedy_shape),
-              ge::GRAPH_SUCCESS);
+              ge::GRAPH_FAILED);
 }
 
-TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, dynamicInputSizeStaticDedyFilterNegativeSuccess)
+// 拦截规格：input_size为非const时，filter_shape仍不支持-1/-2
+TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, dynamicInputSizeStaticDedyFilterNegativeFail)
 {
     std::unique_ptr<uint8_t[]> tensor_holder;
     gert::StorageShape filter_shape = {{32, 64, -1, 3}, {32, 64, -1, 3}};
     gert::StorageShape dedy_shape = {{2, 64, 16, 16}, {2, 64, 16, 16}};
     EXPECT_EQ(RunDepthwiseConv2DBackpropInputInferShape(tensor_holder, false, {2, 32, 32, 32}, filter_shape,
                                                         ge::FORMAT_NCHW, dedy_shape),
+              ge::GRAPH_FAILED);
+}
+
+// 拦截规格：input_size为非const时，filter_shape不支持[-2]
+TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, dynamicInputSizeStaticDedyFilterUnknownRankFail)
+{
+    std::unique_ptr<uint8_t[]> tensor_holder;
+    gert::StorageShape filter_shape = {{-2}, {-2}};
+    gert::StorageShape dedy_shape = {{2, 64, 16, 16}, {2, 64, 16, 16}};
+    EXPECT_EQ(RunDepthwiseConv2DBackpropInputInferShape(tensor_holder, false, {2, 32, 32, 32}, filter_shape,
+                                                        ge::FORMAT_NCHW, dedy_shape),
+              ge::GRAPH_FAILED);
+}
+
+// 拦截规格：filter_shape任一维度不支持-1（含C/N维度，非仅H/W）
+TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, constInputSizeStaticDedyFilterNegativeCinFail)
+{
+    std::unique_ptr<uint8_t[]> tensor_holder;
+    gert::StorageShape filter_shape = {{-1, 1, 3, 3}, {-1, 1, 3, 3}};
+    gert::StorageShape dedy_shape = {{2, 64, 16, 16}, {2, 64, 16, 16}};
+    EXPECT_EQ(RunDepthwiseConv2DBackpropInputInferShape(tensor_holder, true, {2, 32, 32, 32}, filter_shape,
+                                                        ge::FORMAT_NCHW, dedy_shape),
+              ge::GRAPH_FAILED);
+}
+
+// 拦截规格：input_size为非const时，out_backprop shape支持-1
+TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, dynamicInputSizeDynamicDedyStaticFilterSuccess)
+{
+    std::unique_ptr<uint8_t[]> tensor_holder;
+    gert::StorageShape filter_shape = {{3, 3, 64, 32}, {3, 3, 64, 32}};
+    gert::StorageShape dedy_shape = {{2, 64, -1, 16}, {2, 64, -1, 16}};
+    auto holder = BuildDepthwiseConv2DBackpropInputContext(tensor_holder, false, {2, 32, 32, 32}, filter_shape,
+                                                           ge::FORMAT_HWCN, dedy_shape);
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("DepthwiseConv2DBackpropInput")->infer_shape;
+    EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)),
+              "[-1, -1, -1, -1]");
+}
+
+// 拦截规格：input_size为非const时，out_backprop shape支持-2
+TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, dynamicInputSizeUnknownRankDedyStaticFilterSuccess)
+{
+    std::unique_ptr<uint8_t[]> tensor_holder;
+    gert::StorageShape filter_shape = {{3, 3, 64, 32}, {3, 3, 64, 32}};
+    gert::StorageShape dedy_shape = {{-2}, {-2}};
+    auto holder = BuildDepthwiseConv2DBackpropInputContext(tensor_holder, false, {2, 32, 32, 32}, filter_shape,
+                                                           ge::FORMAT_HWCN, dedy_shape);
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("DepthwiseConv2DBackpropInput")->infer_shape;
+    EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)),
+              "[-1, -1, -1, -1]");
+}
+
+// 拦截规格：input_size为const时，out_backprop shape不支持-2（支持-1）
+TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, constInputSizeUnknownRankDedyStaticFilterFail)
+{
+    std::unique_ptr<uint8_t[]> tensor_holder;
+    gert::StorageShape filter_shape = {{3, 3, 64, 32}, {3, 3, 64, 32}};
+    gert::StorageShape dedy_shape = {{-2}, {-2}};
+    EXPECT_EQ(RunDepthwiseConv2DBackpropInputInferShape(tensor_holder, true, {2, 32, 32, 32}, filter_shape,
+                                                        ge::FORMAT_HWCN, dedy_shape),
+              ge::GRAPH_FAILED);
+}
+
+// 拦截规格：input_size为const时，out_backprop shape支持-1
+TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, constInputSizeDynamicDedyStaticFilterSuccess)
+{
+    std::unique_ptr<uint8_t[]> tensor_holder;
+    gert::StorageShape filter_shape = {{3, 3, 64, 32}, {3, 3, 64, 32}};
+    gert::StorageShape dedy_shape = {{2, 64, -1, 16}, {2, 64, -1, 16}};
+    EXPECT_EQ(RunDepthwiseConv2DBackpropInputInferShape(tensor_holder, true, {2, 32, 32, 32}, filter_shape,
+                                                        ge::FORMAT_HWCN, dedy_shape),
               ge::GRAPH_SUCCESS);
 }
