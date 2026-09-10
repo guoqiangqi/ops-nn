@@ -424,6 +424,7 @@ static aclnnStatus ProcessBatchNormGatherStatsWithCounts(const aclTensor* input,
                                                          const aclTensor* meanAll, const aclTensor* invstdAll,
                                                          double momentum, double eps, aclOpExecutor* executor)
 {
+    aclnnStatus ret = ACLNN_SUCCESS;
     std::array<const aclTensor*, OUTPUT_TENSOR_NUM> gatherResult;
     const aclTensor *runningMeanMid = nullptr, *runningVarMid = nullptr;
 
