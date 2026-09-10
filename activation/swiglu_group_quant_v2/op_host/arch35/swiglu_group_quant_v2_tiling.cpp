@@ -14,7 +14,7 @@
 #include <initializer_list>
 #include <limits>
 #include "../swiglu_group_quant_v2_contract.h"
-#include "swiglu_group_quant_tiling.h"
+#include "../../../swiglu_group_quant/op_host/arch35/swiglu_group_quant_tiling.h"
 
 namespace optiling {
 namespace contract = ops::swiglu_group_quant_v2;

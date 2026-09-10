@@ -10,7 +10,7 @@
 #ifndef OPS_NN_SWIGLU_GROUP_QUANT_V2_TILING_H
 #define OPS_NN_SWIGLU_GROUP_QUANT_V2_TILING_H
 
-#include "swiglu_group_quant_tiling_base.h"
+#include "../../../swiglu_group_quant/op_host/arch35/swiglu_group_quant_tiling_base.h"
 
 namespace optiling {
 BEGIN_TILING_DATA_DEF(SwigluGroupQuantV2TilingData)
