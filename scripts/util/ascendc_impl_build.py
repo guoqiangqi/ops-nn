@@ -343,7 +343,7 @@ class AdpBuilder(opdesc_parser.OpDesc):
         super().__init__(op_type)
 
 
-    def write_adapt(self: any, impl_path, path: str, op_compile_option_all: list = None):
+    def write_adapt(self: any, impl_path, path: str, op_compile_option_all: list = None, append: bool = False):
         self._build_paradefault()
         if os.environ.get('BUILD_BUILTIN_OPP') != '1' and impl_path != "":
             if not self.kernel_src:
@@ -367,7 +367,12 @@ class AdpBuilder(opdesc_parser.OpDesc):
             os.makedirs(out_path, exist_ok=True)
         adpfile = os.path.join(out_path, self.op_file + '.py')
         self._gen_op_compile_option(op_compile_option_all)
-        with os.fdopen(os.open(adpfile, const_var.WFLAGS, const_var.WMODES), 'w') as fd:
+        write_flags = const_var.WFLAGS
+        write_mode = 'w'
+        if append:
+            write_flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
+            write_mode = 'a'
+        with os.fdopen(os.open(adpfile, write_flags, const_var.WMODES), write_mode) as fd:
             self._write_head(fd)
             self._write_argparse(fd)
             self._write_impl(fd, impl_path)
@@ -632,8 +637,12 @@ def write_scripts(cfgfile: str, cfgs: dict, dirs: dict, ops: list = None, op_com
     file_map = {}
     op_descs = opdesc_parser.get_op_desc(cfgfile, batch_lists, iterator_lists, AdpBuilder,\
                                          ops, dirs.get(const_var.AUTO_GEN_DIR))
+    written_adapters = set()
     for op_desc in op_descs:
-        op_desc.write_adapt(dirs.get(const_var.CFG_IMPL_DIR), dirs.get(const_var.CFG_OUT_DIR), op_compile_option)
+        adapter_key = (op_desc.op_file, op_desc.dynamic_shape)
+        op_desc.write_adapt(dirs.get(const_var.CFG_IMPL_DIR), dirs.get(const_var.CFG_OUT_DIR), op_compile_option,
+                            append=adapter_key in written_adapters)
+        written_adapters.add(adapter_key)
         file_map[op_desc.op_type] = op_desc.op_file
     return file_map
 
