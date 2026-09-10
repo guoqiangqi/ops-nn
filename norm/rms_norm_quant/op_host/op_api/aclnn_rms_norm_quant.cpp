@@ -301,13 +301,14 @@ aclnnStatus Int42Int32PackedTensor(const aclTensor* y, const aclTensor*& outTens
 
 static aclnnStatus RunRmsNormQuantKernel(const aclTensor* xCont, const aclTensor* scaleCont,
                                          const aclTensor* offsetCont, const aclTensor* gamma, const aclTensor* beta,
-                                         double epsilon, int32_t yType, aclTensor* y, aclOpExecutor* executor)
+                                         const aclTensor* regbaseGamma, const aclTensor* regbaseBeta, double epsilon,
+                                         int32_t yType, aclTensor* y, aclOpExecutor* executor)
 {
     aclnnStatus ret = ACLNN_SUCCESS;
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         bool divMode = true;
-        auto gammaCont = l0op::Contiguous(gamma, executor);
-        auto betaCont = l0op::Contiguous(beta, executor);
+        auto gammaCont = l0op::Contiguous(regbaseGamma, executor);
+        auto betaCont = l0op::Contiguous(regbaseBeta, executor);
         CHECK_RET(gammaCont != nullptr, ACLNN_ERR_INNER_NULLPTR);
         CHECK_RET(betaCont != nullptr, ACLNN_ERR_INNER_NULLPTR);
         std::array<aclTensor*, kRmsNormQuantResultNum> addRmsNormQuantOuts = l0op::RmsNormQuantV2(
@@ -369,7 +370,8 @@ aclnnStatus aclnnRmsNormQuantGetWorkspaceSize(const aclTensor* x, const aclTenso
     CHECK_RET(xCont != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(offsetCont != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(scaleCont != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    ret = RunRmsNormQuantKernel(xCont, scaleCont, offsetCont, gamma, beta, epsilon, yType, y, uniqueExecutor.get());
+    ret = RunRmsNormQuantKernel(xCont, scaleCont, offsetCont, gamma, beta, inputTensorOri.gamma, inputTensorOri.beta,
+                                epsilon, yType, y, uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
