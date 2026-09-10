@@ -100,8 +100,8 @@ std::string GetCurrentSocVersion()
     return platformInfo.str_info.short_soc_version;
 }
 
-// Returns true if the current platform is a regbase arch (DAV_3510), covering both Ascend950 and Ascend350.
-bool IsRegbaseArch()
+// Returns true if the current platform is DAV_3510 arch, covering both Ascend950 and Ascend350.
+bool IsDav3510Arch()
 {
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
@@ -121,7 +121,7 @@ bool IsSupportSoc()
         return false;
     }
     OPS_LOG_D(kPassName.c_str(), "cur_soc is %s", curSoc.c_str());
-    if (curSoc == kNotSupportSoc || IsRegbaseArch()) {
+    if (curSoc == kNotSupportSoc || IsDav3510Arch()) {
         OPS_LOG_D(kPassName.c_str(), "cur_soc %s does not use the legacy fusion.", curSoc.c_str());
         return false;
     }
