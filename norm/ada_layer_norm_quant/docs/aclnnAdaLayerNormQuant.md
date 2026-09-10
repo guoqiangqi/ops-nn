@@ -179,8 +179,8 @@ aclnnStatus aclnnAdaLayerNormQuant(
     <tr>
       <td>epsilon（double）</td>
       <td>输入</td>
-      <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。</td>
-      <td>-</td>
+      <td>表示添加到分母中的值，以确保数值稳定，用于防止除0错误。对应公式中的`epsilon`。</td>
+      <td>建议传较小的正数，如1e-5。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -350,6 +350,7 @@ aclnnStatus aclnnAdaLayerNormQuant(
 
 ## 约束说明
 
+- epsilon表示添加到分母中的值，以确保数值稳定，用于防止除0错误。建议传较小的正数，传入0或负值时host不校验，输入`x`以Tensor输入、数据位于device侧，host侧无法读取其数值，$\sqrt{Var(x)+epsilon}$作分母须非0，由调用方保证。
 - 确定性计算：
   - aclnnAdaLayerNormQuant默认确定性实现。
 
