@@ -82,6 +82,8 @@ struct Pool3DGradNCDHWTilingData {
     int64_t padDBack = 0;
     int64_t padHBack = 0;
     int64_t padWBack = 0;
+    int64_t isBigKernel = 0;
+    int64_t totalBufferSize = 0;
 };
 
 struct MaxPool3DGradSimtTilingData {
@@ -108,6 +110,14 @@ struct MaxPool3DGradSimtTilingData {
     int64_t ceilMode = 0;
     int64_t threadNums = 1;
     int64_t blockNums = 1;
+};
+struct Pool3DGradNDHWCTilingData {
+    Pool3DGradNCDHWTilingData base;
+    int64_t cDim = 0;
+    int64_t cOutputInner = 0;
+    int64_t cOutputTail = 0;
+    int64_t cOutputOuter = 0;
+    int64_t isBigKernel = 0;
 };
 } // namespace Pool3DGradNameSpace
 #endif // MAX_POOL3D_GRAD_STRUCT_H
