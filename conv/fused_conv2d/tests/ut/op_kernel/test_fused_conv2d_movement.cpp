@@ -165,6 +165,116 @@ extern "C" __global__ __aicore__ void fc2d_probe_im2col(GM_ADDR x, GM_ADDR out)
 }
 
 // ---------------------------------------------------------------------------
+// img2col 的 mStartPt / mExtension 到底要不要 16 对齐？
+//
+// 这条问题决定「M 能不能切到行内」那件事怎么做，而且答错是**静默**的。
+// 已知的只有：kernel_operator_mm_base_impl.h 里那两条 ASSERT 在
+// `#elif __NPU_ARCH__ == 3510` 下面，5102 不触发。但「CANN 没为 5102 加检查」
+// 和「硬件允许」是两回事，所以这里直接问结果。
+//
+// 用最简单的形状把 img2col 退化成一次搬运：kh = kw = 1、stride 1、无 pad、
+// channelSize = C0（C1 = 1）。那样期望值是死的：
+//     L0A[m * C0 + c] == img[(mStartPt + m) * C0 + c]
+// 图是 4 行 x 8 列，mStartPt = 4 / mExtension = 12 —— 起点不在 16 的边界上，
+// 而且这一段**跨了行**（第 0 行的 4..7 列 + 第 1 行整行），正是行内切分要用的形态。
+// ---------------------------------------------------------------------------
+namespace align_probe {
+constexpr int L1H = 4;
+constexpr int L1W = 8;
+constexpr int POS = L1H * L1W;              // 32 个位置
+constexpr int C0P = 32 / (int)sizeof(K::FmT);
+constexpr int IMG_ELEMS = POS * C0P;
+// 四组 (mStartPt, mExtension)：对齐/对齐、不对齐/对齐、对齐/不对齐、都不对齐
+constexpr int NCASE = 4;
+constexpr int M0[NCASE] = {0, 4, 16, 4};
+constexpr int MEXT[NCASE] = {16, 16, 12, 12};
+constexpr int L0A_SLOT = 16 * 16 * C0P;     // 每组 dump 这么多元素，够放 align16(mExt)*C0
+} // namespace align_probe
+
+// ---------------------------------------------------------------------------
+// 融合点：conv1 把 mid 写成 NZ 时，strip 跨距和 mSize 各自能不能不 16 对齐？
+//
+// 这是「M 切到行内」剩下的未知数。三组一起跑，**第一组是对照** —— 它全对齐，
+// 必须通过；不通过就说明探针自己错了，另外两组的结论一个字都不能信。
+//
+//   [0] 对照   mSize=16 跨距=16
+//   [1] 跨距不对齐  mSize=12 跨距=12   （l1H*l1W = 12 那种直接对上的排法）
+//   [2] mSize 不对齐 mSize=12 跨距=16  （补齐 mid 之后每行只写 wo1 列的形态）
+// ---------------------------------------------------------------------------
+namespace nz_probe {
+constexpr int C0P = 32;                 // int8 通路
+constexpr int COUT = 2 * C0P;           // C1 = 2，跨距错了立刻现形
+constexpr int NZ_M = 16;                // L0C 侧的 M（align16）
+constexpr int NCASE = 3;
+constexpr int MSIZE[NCASE] = {16, 12, 12};
+constexpr int STRIDE[NCASE] = {16, 12, 16};
+constexpr int SLOT = 16 * COUT;         // 每组在输出里占这么多字节
+} // namespace nz_probe
+
+extern "C" __global__ __aicore__ void fc2d_probe_nz_stride(GM_ADDR acc, GM_ADDR out)
+{
+    using namespace nz_probe;
+    TPipe pipe;
+    (void)pipe;
+    GlobalTensor<int32_t> ag;
+    ag.SetGlobalBuffer((__gm__ int32_t*)acc);
+    GlobalTensor<int8_t> og;
+    og.SetGlobalBuffer((__gm__ int8_t*)out);
+
+    LocalTensor<int32_t> l0c = TensorAt<TPosition::CO1, int32_t>(K::L0C_ADDR, NZ_M * COUT);
+    LocalTensor<int8_t> mid = TensorAt<TPosition::A1, int8_t>(0, SLOT + 1024);
+
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+    // 直接把 L0C 摆好 —— 探的是出口那一步，不是怎么算出来的。
+    std::memcpy((void*)l0c.GetPhyAddr(), (const void*)ag.GetPhyAddr(0), (size_t)NZ_M * COUT * 4);
+#endif
+    PipeBarrier<PIPE_ALL>();
+
+    // 缩放取 1.0，让 REQ8 退化成一次饱和取整：探的是寻址不是数值。
+    const float one = 1.0f;
+    uint64_t oneBits = 0;
+    for (int i = 0; i < 4; ++i) {
+        ((uint8_t*)&oneBits)[i] = ((const uint8_t*)&one)[i];
+    }
+    for (int i = 0; i < NCASE; ++i) {
+        L0C2L1_REQ8(mid, l0c, MSIZE[i], COUT, MSIZE[i], NZ_M, oneBits, /*reluEn*/ false,
+                    /*unitFlag*/ 0, /*nzStride*/ STRIDE[i]);
+        PipeBarrier<PIPE_ALL>();
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+        std::memcpy((void*)og.GetPhyAddr((size_t)i * SLOT), (const void*)mid.GetPhyAddr(), (size_t)SLOT);
+#endif
+    }
+}
+
+extern "C" __global__ __aicore__ void fc2d_probe_m_align(GM_ADDR img, GM_ADDR out)
+{
+    using namespace align_probe;
+    TPipe pipe;
+    (void)pipe;
+    GlobalTensor<K::FmT> ig;
+    ig.SetGlobalBuffer((__gm__ K::FmT*)img);
+    GlobalTensor<K::FmT> og;
+    og.SetGlobalBuffer((__gm__ K::FmT*)out);
+
+    LocalTensor<K::FmT> fm = TensorAt<TPosition::A1, K::FmT>(0, IMG_ELEMS);
+    LocalTensor<K::FmT> l0a = TensorAt<TPosition::A2, K::FmT>(K::L0A_S0_ADDR, K::L0A_SLOT_ELEMS);
+
+    // 直筒拷贝，不做格式转换 —— L1 里的字节和 GM 里逐字节相同。
+    GM2L1(fm, ig, 1, IMG_ELEMS * (int)sizeof(K::FmT) / 32, 0, 0);
+    PipeBarrier<PIPE_ALL>();
+
+    for (int i = 0; i < NCASE; ++i) {
+        L12L0A_IMG2COL(l0a, fm, L1H, L1W, C0P, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1,
+                       /*k0*/ 0, /*m0*/ M0[i], /*kExt*/ C0P, /*mExt*/ MEXT[i]);
+        PipeBarrier<PIPE_ALL>();
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+        std::memcpy((void*)og.GetPhyAddr((size_t)i * L0A_SLOT), (const void*)l0a.GetPhyAddr(),
+                    (size_t)L0A_SLOT * sizeof(K::FmT));
+#endif
+    }
+}
+
+// ---------------------------------------------------------------------------
 namespace {
 
 // fp16 位型 <-> float。只用得到能精确表示的小整数，所以不必求全。
@@ -209,6 +319,120 @@ class FusedConv2dMovement : public testing::Test {
 protected:
     void SetUp() override { SetKernelMode(KernelMode::AIC_MODE); }
 };
+
+TEST_F(FusedConv2dMovement, nz_stride_and_msize_alignment)
+{
+    using namespace nz_probe;
+    AscendC::SetKernelMode(KernelMode::AIC_MODE);
+
+    // L0C 是 NZ：off(m, n) = (n / 16) * NZ_M * 16 + m * 16 + (n % 16)
+    std::vector<int32_t> acc((size_t)NZ_M * COUT, 0);
+    for (int m = 0; m < NZ_M; ++m) {
+        for (int n = 0; n < COUT; ++n) {
+            acc[(size_t)(n / 16) * NZ_M * 16 + (size_t)m * 16 + (n % 16)] = (m * COUT + n) % 100 - 50;
+        }
+    }
+    uint8_t* aBuf = (uint8_t*)AscendC::GmAlloc(acc.size() * 4);
+    uint8_t* oBuf = (uint8_t*)AscendC::GmAlloc((size_t)NCASE * SLOT);
+    ASSERT_NE(aBuf, nullptr);
+    ASSERT_NE(oBuf, nullptr);
+    std::memcpy(aBuf, acc.data(), acc.size() * 4);
+    std::memset(oBuf, 0x7F, (size_t)NCASE * SLOT);
+
+    ICPU_RUN_KF(fc2d_probe_nz_stride, 1, aBuf, oBuf);
+
+    const char* label[NCASE] = {"对照（全对齐）", "跨距不对齐", "mSize 不对齐"};
+    bool ctrlOk = true;
+    for (int i = 0; i < NCASE; ++i) {
+        const int8_t* mid = (const int8_t*)oBuf + (size_t)i * SLOT;
+        long bad = 0;
+        long firstBad = -1;
+        for (int c1 = 0; c1 < COUT / C0P; ++c1) {
+            for (int pos = 0; pos < MSIZE[i]; ++pos) {
+                for (int c0 = 0; c0 < C0P; ++c0) {
+                    const int n = c1 * C0P + c0;
+                    const int32_t a = acc[(size_t)(n / 16) * NZ_M * 16 + (size_t)pos * 16 + (n % 16)];
+                    const int8_t want = (int8_t)a; // scale = 1，|a| <= 50，不会饱和
+                    const size_t idx = ((size_t)c1 * STRIDE[i] + pos) * C0P + c0;
+                    if (mid[idx] != want) {
+                        if (firstBad < 0) {
+                            firstBad = (long)idx;
+                        }
+                        ++bad;
+                    }
+                }
+            }
+        }
+        std::cout << "  [" << i << "] " << label[i] << "  mSize=" << MSIZE[i]
+                  << " 跨距=" << STRIDE[i] << "  不一致 " << bad << "/" << (MSIZE[i] * COUT);
+        if (bad) {
+            std::cout << "  第一个在 " << firstBad;
+        }
+        std::cout << std::endl;
+        if (i == 0) {
+            ctrlOk = (bad == 0);
+            EXPECT_EQ(bad, 0) << "对照组就错了 —— 探针本身有问题，另外两组的结论不能信";
+        }
+    }
+    if (ctrlOk) {
+        std::cout << "  （对照组通过，另外两组的结论才作数）" << std::endl;
+    }
+}
+
+TEST_F(FusedConv2dMovement, img2col_unaligned_m_start_and_extent)
+{
+    using namespace align_probe;
+    AscendC::SetKernelMode(KernelMode::AIC_MODE);
+
+    std::vector<uint16_t> img(IMG_ELEMS);
+    for (int p = 0; p < POS; ++p) {
+        for (int c = 0; c < C0P; ++c) {
+            // 每个 (位置, 通道) 一个互不相同、fp16 能精确表示的整数。
+            img[(size_t)p * C0P + c] = F32ToF16((float)(p * C0P + c + 1));
+        }
+    }
+    uint8_t* iBuf = (uint8_t*)AscendC::GmAlloc(IMG_ELEMS * sizeof(uint16_t));
+    uint8_t* oBuf = (uint8_t*)AscendC::GmAlloc((size_t)NCASE * L0A_SLOT * sizeof(uint16_t));
+    ASSERT_NE(iBuf, nullptr);
+    ASSERT_NE(oBuf, nullptr);
+    std::memcpy(iBuf, img.data(), img.size() * sizeof(uint16_t));
+    std::memset(oBuf, 0x7F, (size_t)NCASE * L0A_SLOT * sizeof(uint16_t));
+
+    ICPU_RUN_KF(fc2d_probe_m_align, 1, iBuf, oBuf);
+
+    const uint16_t* out = (const uint16_t*)oBuf;
+    for (int i = 0; i < NCASE; ++i) {
+        const uint16_t* l0a = out + (size_t)i * L0A_SLOT;
+        long bad = 0;
+        long firstBad = -1;
+        for (int m = 0; m < MEXT[i]; ++m) {
+            for (int c = 0; c < C0P; ++c) {
+                const uint16_t want = img[(size_t)(M0[i] + m) * C0P + c];
+                const uint16_t got = l0a[(size_t)m * C0P + c];
+                if (got != want) {
+                    if (firstBad < 0) {
+                        firstBad = (long)m * C0P + c;
+                    }
+                    ++bad;
+                }
+            }
+        }
+        const bool aligned = (M0[i] % 16 == 0) && (MEXT[i] % 16 == 0);
+        std::cout << "  mStartPt=" << M0[i] << " mExtension=" << MEXT[i]
+                  << (aligned ? "  [都 16 对齐]" : "  [有不对齐的]") << "  不一致 " << bad << "/"
+                  << MEXT[i] * C0P << std::endl;
+        if (aligned) {
+            EXPECT_EQ(bad, 0) << "对齐的这组都错了，说明探针本身有问题，不是对齐的事";
+        } else if (bad != 0) {
+            std::cout << "    => 第一个不一致在 " << firstBad << "：img2col 在这台机器的模型里"
+                      << "**要求** mStartPt / mExtension 16 对齐" << std::endl;
+        }
+    }
+    std::cout << "  注: 这是 CPU 仿真的结论。它和硬件不一定一致 —— 5102 的 CANN 头里"
+                 "没有这两条断言（3510 有），\n"
+                 "      所以仿真放行不等于真机放行，最终还是要上板确认。"
+              << std::endl;
+}
 
 TEST_F(FusedConv2dMovement, dn2nz_and_im2col_layout)
 {
