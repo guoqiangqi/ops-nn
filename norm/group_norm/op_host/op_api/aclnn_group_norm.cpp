@@ -309,6 +309,7 @@ static bool HandleGroupNormEmptyTensor(const aclTensor* self, aclTensor* meanOut
     if (!self->IsEmpty()) {
         return false;
     }
+    aclnnStatus ret = ACLNN_SUCCESS;
     // 空Tensor情况下，meanOut输出0, rstdOut输出NAN
     ret = FillScalar(meanOut, 0, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
@@ -323,6 +324,7 @@ static aclnnStatus ComputeGroupNormResult(const aclTensor* self, const aclTensor
                                           aclOpExecutor* executor, const aclTensor*& y, const aclTensor*& mean,
                                           const aclTensor*& variance)
 {
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     auto selfContiguous = l0op::Contiguous(self, executor);
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
