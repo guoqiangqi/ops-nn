@@ -343,7 +343,7 @@ class AdpBuilder(opdesc_parser.OpDesc):
         super().__init__(op_type)
 
 
-    def write_adapt(self: any, impl_path, path: str, op_compile_option_all: list = None, append: bool = False):
+    def write_adapt(self: any, impl_path, path: str, op_compile_option_all: list = None):
         self._build_paradefault()
         if os.environ.get('BUILD_BUILTIN_OPP') != '1' and impl_path != "":
             if not self.kernel_src:
@@ -367,12 +367,7 @@ class AdpBuilder(opdesc_parser.OpDesc):
             os.makedirs(out_path, exist_ok=True)
         adpfile = os.path.join(out_path, self.op_file + '.py')
         self._gen_op_compile_option(op_compile_option_all)
-        write_flags = const_var.WFLAGS
-        write_mode = 'w'
-        if append:
-            write_flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
-            write_mode = 'a'
-        with os.fdopen(os.open(adpfile, write_flags, const_var.WMODES), write_mode) as fd:
+        with os.fdopen(os.open(adpfile, const_var.WFLAGS, const_var.WMODES), 'w') as fd:
             self._write_head(fd)
             self._write_argparse(fd)
             self._write_impl(fd, impl_path)
@@ -631,23 +626,14 @@ class AdpBuilder(opdesc_parser.OpDesc):
         fd.write(GLZ_API.format(self.op_type, self.op_intf, argsdef, argsval, self.op_type))
 
 
-def write_scripts(cfgfile: str, cfgs: dict, dirs: dict, ops: list = None, op_compile_option:list = None,
-                  written_adapters: set = None, written_op_types: set = None):
+def write_scripts(cfgfile: str, cfgs: dict, dirs: dict, ops: list = None, op_compile_option:list = None):
     batch_lists = cfgs.get(const_var.REPLAY_BATCH).split(';')
     iterator_lists = cfgs.get(const_var.REPLAY_ITERATE).split(';')
     file_map = {}
     op_descs = opdesc_parser.get_op_desc(cfgfile, batch_lists, iterator_lists, AdpBuilder,\
                                          ops, dirs.get(const_var.AUTO_GEN_DIR))
-    written_adapters = written_adapters if written_adapters is not None else set()
-    written_op_types = written_op_types if written_op_types is not None else set()
     for op_desc in op_descs:
-        if op_desc.op_type in written_op_types:
-            continue
-        adapter_key = (op_desc.op_file, op_desc.dynamic_shape)
-        op_desc.write_adapt(dirs.get(const_var.CFG_IMPL_DIR), dirs.get(const_var.CFG_OUT_DIR), op_compile_option,
-                            append=adapter_key in written_adapters)
-        written_adapters.add(adapter_key)
-        written_op_types.add(op_desc.op_type)
+        op_desc.write_adapt(dirs.get(const_var.CFG_IMPL_DIR), dirs.get(const_var.CFG_OUT_DIR), op_compile_option)
         file_map[op_desc.op_type] = op_desc.op_file
     return file_map
 
@@ -697,8 +683,5 @@ if __name__ == '__main__':
     else:
         ops_infos.append(args.argv[1])
 
-    generated_adapters = set()
-    generated_op_types = set()
     for ops_info in ops_infos:
-        write_scripts(cfgfile=ops_info, cfgs=rep_cfg, dirs=cfg_dir, written_adapters=generated_adapters,
-                      written_op_types=generated_op_types)
+        write_scripts(cfgfile=ops_info, cfgs=rep_cfg, dirs=cfg_dir)
