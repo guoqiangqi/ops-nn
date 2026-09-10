@@ -93,7 +93,12 @@ __aicore__ inline void CopyInPaddedRows(const GlobalTensor<T>& input, const Loca
                                         uint16_t rows, uint32_t validCols, uint32_t storageCols)
 {
     const uint32_t localStride = SwigluGroupQuant::RoundUp<T>(storageCols);
-    Duplicate<T>(local, static_cast<T>(0), rows * localStride);
+    if (validCols < storageCols) {
+        Duplicate<T>(local, static_cast<T>(0), rows * localStride);
+        const event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+        SetFlag<HardEvent::V_MTE2>(eventId);
+        WaitFlag<HardEvent::V_MTE2>(eventId);
+    }
     for (uint16_t row = 0; row < rows; ++row) {
         SwigluGroupQuant::CopyIn(input[row * rowStride], local[row * localStride], 1, validCols);
     }
