@@ -1450,8 +1450,8 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
   */
 
     // 2D高精度模式下转置为false true
-    if (!(self->IsEmpty() || mat2->IsEmpty()) && IsCapableForMultiMul(self, mat2, bias, cubeMathType)) {
-        CHECK_RET(MultiMulTranspose(self, mat2, cubeMathType, transposeX2, executor), nullptr);
+    if (IsCapableForMultiMul(self, mat2, bias, cubeMathType)) {
+        CHECK_RET(MultiMulTranspose(self, mat2, transposeX2, executor), nullptr);
     }
 
     // 左输入矩阵非连续
@@ -1597,6 +1597,9 @@ bool IsCapableForMultiMul(const aclTensor* self, const aclTensor* mat2, const ac
     if (bias != nullptr) {
         return false;
     }
+    if (self->IsEmpty() || mat2->IsEmpty()) {
+        return false;
+    }
     if (self->GetViewShape().GetDimNum() != 2 || mat2->GetViewShape().GetDimNum() != 2) {
         return false;
     }
@@ -1604,6 +1607,17 @@ bool IsCapableForMultiMul(const aclTensor* self, const aclTensor* mat2, const ac
         return false;
     }
     if (self->GetDataType() != DataType::DT_FLOAT || mat2->GetDataType() != DataType::DT_FLOAT) {
+        return false;
+    }
+    // m/n=1时tiling按优先级必选TO_MUL, k=1时无需转置规整, 均不进入multi_mul
+    bool isATrans = IsTransposeLastTwoDims(self);
+    bool isBTrans = IsTransposeLastTwoDims(mat2);
+    auto selfShape = self->GetViewShape();
+    auto mat2Shape = mat2->GetViewShape();
+    int64_t mDim = isATrans ? selfShape.GetDim(1) : selfShape.GetDim(0);
+    int64_t kDim = isATrans ? selfShape.GetDim(0) : selfShape.GetDim(1);
+    int64_t nDim = isBTrans ? mat2Shape.GetDim(0) : mat2Shape.GetDim(1);
+    if (mDim == 1 || nDim == 1 || kDim == 1) {
         return false;
     }
     return true;
@@ -1614,8 +1628,7 @@ true : 转置流程正常完成（包括无需转置的提前退出场景）
 false : 转置过程中 l0op::Contiguous / AllocIntArray / l0op::Transpose 返回了 nullptr，说明算子图构建失败
 transposeX2 : 引用传出, 内部对mat2执行l0op::Transpose时置为true
 */
-bool MultiMulTranspose(const aclTensor*& self, const aclTensor*& mat2, int8_t cubeMathType, bool& transposeX2,
-                       aclOpExecutor* executor)
+bool MultiMulTranspose(const aclTensor*& self, const aclTensor*& mat2, bool& transposeX2, aclOpExecutor* executor)
 {
     bool isATrans = IsTransposeLastTwoDims(self);
     bool isBTrans = IsTransposeLastTwoDims(mat2);
@@ -1623,27 +1636,12 @@ bool MultiMulTranspose(const aclTensor*& self, const aclTensor*& mat2, int8_t cu
         return true;
     }
 
-    auto selfShape = self->GetViewShape();
-    auto mat2Shape = mat2->GetViewShape();
-    int64_t mDim = isATrans ? selfShape.GetDim(1) : selfShape.GetDim(0);
-    int64_t kDim = isATrans ? selfShape.GetDim(0) : selfShape.GetDim(1);
-    int64_t nDim = isBTrans ? mat2Shape.GetDim(0) : mat2Shape.GetDim(1);
-    if (kDim == 1) {
-        return true;
-    }
-
-    bool needFixA = isATrans && mDim != 1;
-    bool needFixB = !isBTrans && nDim != 1;
-    if (!needFixA && !needFixB) {
-        return true;
-    }
-
-    if (needFixA) {
+    if (isATrans) {
         self = l0op::Contiguous(self, executor);
         CHECK_RET(self != nullptr, false);
     }
 
-    if (needFixB) {
+    if (!isBTrans) {
         int64_t dimSize = mat2->GetViewShape().GetDimNum();
         std::vector<int64_t> permVec(dimSize);
         for (int64_t i = 0; i < dimSize; i++) {
