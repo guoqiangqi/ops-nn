@@ -28,7 +28,8 @@ using namespace conv2d;
 template <int8_t FmapTiling, int8_t WeightTiling, int8_t L1PingPong, int8_t L0PingPong, int8_t OutputOrder,
           int8_t IterOrder, int8_t GroupType, int8_t EnableSmallChannel, int8_t WeightUbTrans, int8_t FmapCopyMode,
           int8_t InnerBatch, int8_t DisContinuous = 0, int8_t BatchOne = 0, int8_t NoPad = 0, int8_t SmallWeight = 0,
-          IsExtendConv2D ExtendConv2DFlag = IsExtendConv2D::FALSE, typename Output1T = half, int8_t FmapDataSrc = 0>
+          IsExtendConv2D ExtendConv2DFlag = IsExtendConv2D::FALSE, typename Output1T = half, int8_t FmapDataSrc = 0,
+          int8_t IsASWT = 0>
 struct Conv2DV1Param : public Conv2dParam {
     __aicore__ inline Conv2DV1Param() {}
     constexpr static int8_t fmapTiling = FmapTiling;
@@ -49,6 +50,7 @@ struct Conv2DV1Param : public Conv2dParam {
     constexpr static int8_t isExtendConv2d = static_cast<int8_t>(ExtendConv2DFlag);
     using Output1Dtype = Output1T;
     constexpr static int8_t fmapDataSrc = FmapDataSrc; // 0 for DDR; 1 for L1
+    constexpr static int8_t isASWT = IsASWT;
 };
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
@@ -73,6 +75,9 @@ protected:
 
     // Conv2d op kernel impl intf
     __aicore__ inline void Conv2dKernelImpl();
+    __aicore__ inline void Conv2dASWTKernelImpl();
+    __aicore__ inline void SetASWTTile(uint64_t taskIdx);
+    __aicore__ inline void IterateSingleTile();
 
 public:
     // Get dtype
@@ -131,6 +136,11 @@ public:
     bool hasScale = false;
     uint64_t fmapOneBatchSize = 0;
     uint64_t outputOneBatchSize = 0;
+    GM_ADDR xAddr = nullptr;
+    GM_ADDR filterAddr = nullptr;
+    GM_ADDR biasAddr = nullptr;
+    GM_ADDR yAddr = nullptr;
+    const ExtendParams* extendParamsAddr = nullptr;
 
     constexpr static uint32_t din = 1;
     constexpr static uint32_t dout = 1;
@@ -140,6 +150,7 @@ public:
     constexpr static ConvFormat B_FORMAT = WEIGHT_TYPE::format;
     constexpr static ConvFormat C_FORMAT = OUTPUT_TYPE::format;
     constexpr static bool isMMode = CONV_CFG::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE);
+    constexpr static bool isASWT = CONV_CFG::isASWT == 1;
     constexpr static bool isQuant = (IsSameType<FMAP_T, int8_t>::value && IsSameType<OUTPUT_T, half>::value) ||
                                     (IsSameType<FMAP_T, int8_t>::value && IsSameType<OUTPUT_T, int8_t>::value) ||
                                     (IsSameType<FMAP_T, hifloat8_t>::value) ||
@@ -185,6 +196,15 @@ __aicore__ inline bool Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE
     convCommon.Init(this, convTilingData, hasScale);
 
     conv.Init(convTilingData);
+
+    if constexpr (isASWT) {
+        xAddr = x;
+        filterAddr = filter;
+        biasAddr = bias;
+        yAddr = y;
+        extendParamsAddr = extendParams;
+        return true;
+    }
 
     if constexpr (A_FORMAT == ConvFormat::NCHW) {
         if constexpr (isMMode) {
@@ -284,6 +304,11 @@ template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE
 __aicore__ inline void
 Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::Conv2dKernelImpl()
 {
+    if constexpr (isASWT) {
+        Conv2dASWTKernelImpl();
+        return;
+    }
+
     if constexpr (isMMode) {
         if (unlikely(isNDimTail || isMDimTail || isBatchDimTail)) {
             conv.SetSingleOutputShape(singleCoreN, singleCoreM, singleCoreBatch);
@@ -320,6 +345,95 @@ Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>
         conv.IterateAll(outputGm);
     }
 
+    conv.End();
+}
+
+template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
+__aicore__ inline void
+Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::SetASWTTile(uint64_t taskIdx)
+{
+    uint64_t totalM = convTilingData->hout * convTilingData->wout;
+    uint64_t innerBatch = convTilingData->innerBatch;
+    bool batchOnM = innerBatch > 1;
+    uint64_t mTile = batchOnM ? innerBatch : convTilingData->hoL1;
+    uint64_t mBlocks = batchOnM ? (convTilingData->batch + mTile - 1) / mTile
+                                : (totalM + mTile - 1) / mTile;
+    uint64_t nTile = convTilingData->nBL1;
+    uint64_t nBlocks = (convTilingData->cout + nTile - 1) / nTile;
+    uint64_t tasksPerBatch = mBlocks * nBlocks;
+    uint64_t batchBlock = batchOnM ? 0 : taskIdx / tasksPerBatch;
+    uint64_t localTask = taskIdx % tasksPerBatch;
+    uint64_t windowSize = convTilingData->mWindows;
+    uint64_t fullWindowTasks = windowSize * nBlocks;
+    uint64_t windowIdx = localTask / fullWindowTasks;
+    uint64_t windowMStart = windowIdx * windowSize;
+    uint64_t curWindowM = windowSize < mBlocks - windowMStart ? windowSize : mBlocks - windowMStart;
+    uint64_t taskInWindow = localTask - windowIdx * fullWindowTasks;
+    uint64_t nOrder = taskInWindow / curWindowM;
+    uint64_t mOrder = taskInWindow % curWindowM;
+    uint64_t nBlock = (windowIdx & 1) == 0 ? nOrder : nBlocks - 1 - nOrder;
+    uint64_t mBlock = windowMStart + mOrder;
+
+    batchIdxStart = batchOnM ? mBlock * mTile : batchBlock;
+    uint64_t remainBatch = static_cast<uint64_t>(convTilingData->batch) - batchIdxStart;
+    singleCoreBatch = batchOnM ? (mTile < remainBatch ? mTile : remainBatch) : 1;
+    mIdxStart = batchOnM ? 0 : mBlock * mTile;
+    singleCoreM = batchOnM ? totalM : (mTile < totalM - mIdxStart ? mTile : totalM - mIdxStart);
+    nIdxStart = nBlock * nTile;
+    uint64_t remainN = static_cast<uint64_t>(convTilingData->cout) - nIdxStart;
+    singleCoreN = nTile < remainN ? nTile : remainN;
+    isBatchDimTail = batchOnM && singleCoreBatch != mTile;
+    isMDimTail = !batchOnM && singleCoreM != mTile;
+    isNDimTail = singleCoreN != nTile;
+}
+
+template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
+__aicore__ inline void
+Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::IterateSingleTile()
+{
+    conv.SetSingleOutputShape(singleCoreN, singleCoreM, singleCoreBatch);
+    InitBuffer(xAddr, filterAddr, biasAddr, yAddr, extendParamsAddr);
+    conv.SetFmapStartPosition(mIdxStart);
+    conv.SetWeight(filterGm);
+    if (convTilingData->hasBias) {
+        conv.SetBias(biasGm);
+    }
+    if constexpr (isQuant || CONV_CFG::isExtendConv2d) {
+        if (hasScale) {
+            conv.SetFixpipeParams(fixpipeParams);
+        }
+    }
+    conv.SetFmap(fmapGm);
+    if constexpr (CONV_CFG::isExtendConv2d) {
+        if (convTilingData->dualOutput) {
+            conv.IterateAll(outputGm, output1Gm);
+        } else {
+            conv.IterateAll(outputGm);
+        }
+    } else {
+        conv.IterateAll(outputGm);
+    }
+}
+
+template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
+__aicore__ inline void
+Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::Conv2dASWTKernelImpl()
+{
+    uint64_t totalM = convTilingData->hout * convTilingData->wout;
+    uint64_t innerBatch = convTilingData->innerBatch;
+    uint64_t mBlocks = innerBatch > 1 ? (convTilingData->batch + innerBatch - 1) / innerBatch
+                                      : (totalM + convTilingData->hoL1 - 1) / convTilingData->hoL1;
+    uint64_t nBlocks = (convTilingData->cout + convTilingData->nBL1 - 1) / convTilingData->nBL1;
+    uint64_t batchBlocks = innerBatch > 1 ? 1 : convTilingData->batch;
+    uint64_t totalTasks = batchBlocks * mBlocks * nBlocks;
+    uint64_t blockNum = GetBlockNum();
+    if ASCEND_IS_AIV {
+        blockNum /= GetSubBlockNum();
+    }
+    for (uint64_t taskIdx = convCommon.blockIdx; taskIdx < totalTasks; taskIdx += blockNum) {
+        SetASWTTile(taskIdx);
+        IterateSingleTile();
+    }
     conv.End();
 }
 

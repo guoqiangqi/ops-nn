@@ -393,6 +393,7 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
         tilingKeyPara_.smallWeight = GetSmallWeightVal();
     }
     tilingKeyPara_.smallKernel = GetSmallKernelVal();
+    tilingKeyPara_.isASWT = static_cast<uint64_t>(flagInfo_.isASWT);
     ReSetTilingKeyPara();
     if (IsWeightNZFormat(descInfo_.weightFormat)) {
         tilingKey_ = GET_TPL_TILING_KEY(
@@ -400,13 +401,14 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
             tilingKeyPara_.outputOrder, tilingKeyPara_.iterOrder, tilingKeyPara_.groupType,
             tilingKeyPara_.enableSmallChannel, tilingKeyPara_.weightUbTrans, tilingKeyPara_.fmapCppyMode,
             tilingKeyPara_.innerBatch, tilingKeyPara_.disContinuous, tilingKeyPara_.batchOne, tilingKeyPara_.noPad,
-            tilingKeyPara_.smallWeight, tilingKeyPara_.smallKernel);
+            tilingKeyPara_.smallWeight, tilingKeyPara_.smallKernel, tilingKeyPara_.isASWT);
     } else {
         tilingKey_ = GET_TPL_TILING_KEY(
             tilingKeyPara_.fmpTiling, tilingKeyPara_.weightTiling, tilingKeyPara_.l1PingPong, tilingKeyPara_.l0PingPong,
             tilingKeyPara_.outputOrder, tilingKeyPara_.iterOrder, tilingKeyPara_.groupType,
             tilingKeyPara_.enableSmallChannel, tilingKeyPara_.weightUbTrans, tilingKeyPara_.fmapCppyMode,
-            tilingKeyPara_.innerBatch, tilingKeyPara_.disContinuous, 0, 0, 0, tilingKeyPara_.smallKernel);
+            tilingKeyPara_.innerBatch, tilingKeyPara_.disContinuous, 0, 0, 0, tilingKeyPara_.smallKernel,
+            tilingKeyPara_.isASWT);
     }
 
     OP_LOGD(context_->GetNodeName(), "%s AscendC: c04 mode status is: %d", paramInfo_.nodeType.c_str(),
@@ -420,7 +422,8 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
        << tilingKeyPara_.weightUbTrans << "], fmapCppyMode[" << tilingKeyPara_.fmapCppyMode << "], innerBatch["
        << tilingKeyPara_.innerBatch << "], disContinuous[" << tilingKeyPara_.disContinuous << "], batchOne["
        << tilingKeyPara_.batchOne << "], noPad[" << tilingKeyPara_.noPad << "], smallWeight["
-       << tilingKeyPara_.smallWeight << "], smallKernel[" << tilingKeyPara_.smallKernel << "].";
+       << tilingKeyPara_.smallWeight << "], smallKernel[" << tilingKeyPara_.smallKernel << "], isASWT["
+       << tilingKeyPara_.isASWT << "].";
     OP_LOGD(context_->GetNodeName(), "%s", ss.str().c_str());
     return ge::GRAPH_SUCCESS;
 }

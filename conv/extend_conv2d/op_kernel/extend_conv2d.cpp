@@ -87,7 +87,7 @@ constexpr ConvFormat scaleFormat = ConvFormat::ND;
 template <int8_t FmapTiling, int8_t WeightTiling, int8_t L1PingPong, int8_t L0PingPong, int8_t OutputOrder,
           int8_t IterOrder, int8_t GroupType, int8_t EnableSmallChannel, int8_t WeightUbTrans, int8_t FmapCopyMode,
           int8_t InnerBatch, int8_t DisContinuous, int8_t BatchOne, int8_t NoPad, int8_t SmallWeight,
-          int8_t SmallKernel>
+          int8_t SmallKernel, int8_t IsASWT>
 __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR offset_w, GM_ADDR scale0,
                                          GM_ADDR relu_weight0, GM_ADDR clip_value0, GM_ADDR scale1,
                                          GM_ADDR relu_weight1, GM_ADDR clip_value1, GM_ADDR y0, GM_ADDR y1,
@@ -137,10 +137,7 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
             }
         }
 
-        // Diagnostic A/B: keep NHWC group convolution in the small-kernel path,
-        // but bypass the Parallelism Cin/K split to isolate its accuracy impact.
-        bool useParallelism = isParallelism && !(isNHWCin && tilingData.groups > 1);
-        if (useParallelism) {
+        if (isParallelism) {
             Conv2dSmallKernelParallelism<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, output1Type, isNHWCin, isNHWCout,
                                          isHw>
                 op;
@@ -158,7 +155,8 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
             Conv2dBase<fmapType, weightType, outputType, biasType, scaleType,
                        Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder,
                                      GroupType, EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch,
-                                     DisContinuous, BatchOne, NoPad, SmallWeight, IsExtendConv2D::TRUE, output1Type>>
+                                     DisContinuous, BatchOne, NoPad, SmallWeight, IsExtendConv2D::TRUE, output1Type, 0,
+                                     IsASWT>>
                 baseConv2d;
             baseConv2d.RunConv2dKernel(x, filter, bias, y0, tilingData, &extendParams);
         } else {

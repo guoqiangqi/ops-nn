@@ -362,6 +362,7 @@ struct ConvAscendcTilingFlag {
     bool disContinuousFlag = false;
     ge::Format scaleFormat = ge::FORMAT_ND;
     bool isKernelSplit = false;
+    bool isASWT = false;
 };
 
 struct ConvAscendcDescInfo {
@@ -441,6 +442,7 @@ struct ConvTilingKeyPara {
     uint64_t smallWeight = 0;
     uint64_t smallKernel = 0;
     uint64_t bigKernel = 0;
+    uint64_t isASWT = 0;
 };
 
 static std::map<ge::DataType, uint32_t> dtypeSizeTab = {
