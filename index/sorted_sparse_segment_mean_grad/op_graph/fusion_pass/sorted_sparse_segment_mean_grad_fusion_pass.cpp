@@ -35,6 +35,7 @@
 #include "ge/es_graph_builder.h"
 #include "ge/ge_utils.h"
 #include "platform/platform_info.h"
+#include "platform/soc_spec.h"
 
 using namespace ge;
 using namespace fe;
@@ -76,8 +77,9 @@ inline bool IsRegbasePlatform()
     OP_LOGE_IF(PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(info, optInfo) != SUCCESS, false,
                kPassName.c_str(), "Get platform_info failed.");
     const std::string socVersion = info.str_info.short_soc_version;
-    bool isRegbasePlatform = (socVersion == "Ascend950" || socVersion == "MC62CM12A" || socVersion == "Ascend350");
-    OPS_LOG_D(kPassName.c_str(), "Platform short soc: %s, is_regbase: %d", socVersion.c_str(), isRegbasePlatform);
+    const int32_t npuArch = info.soc_info.arch_type;
+    bool isRegbasePlatform = (npuArch == static_cast<int32_t>(NpuArch::DAV_3510) || socVersion == "MC62CM12A");
+    OPS_LOG_D(kPassName.c_str(), "Platform short soc: %s, arch: %d, is_regbase: %d", socVersion.c_str(), npuArch, isRegbasePlatform);
     return isRegbasePlatform;
 }
 
