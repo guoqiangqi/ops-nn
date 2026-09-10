@@ -76,6 +76,17 @@ static bool CheckNotNull(RmsNormQuantInputTensor& inputTensor, aclTensor* y)
     return true;
 }
 
+static aclnnStatus CheckNotEmpty(const RmsNormQuantInputTensor& inputTensor, const aclTensor* y)
+{
+    CHECK_RET(!inputTensor.x->IsEmpty(), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(!inputTensor.gamma->IsEmpty(), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(!inputTensor.beta->IsEmpty(), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(!inputTensor.scale->IsEmpty(), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(!inputTensor.offset->IsEmpty(), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(!y->IsEmpty(), ACLNN_ERR_PARAM_INVALID);
+    return ACLNN_SUCCESS;
+}
+
 static const std::initializer_list<DataType>& GetInDtypeSupportList()
 {
     if (Ops::NN::AclnnUtil::IsRegbase()) {
@@ -310,6 +321,11 @@ aclnnStatus aclnnRmsNormQuantGetWorkspaceSize(const aclTensor* x, const aclTenso
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     // 参数检查
     RmsNormQuantInputTensor inputTensorOri = {x, gamma, beta, scale, offset};
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        CHECK_RET(CheckNotNull(inputTensorOri, y), ACLNN_ERR_PARAM_NULLPTR);
+        auto ret = CheckNotEmpty(inputTensorOri, y);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    }
     CHECK_RET(PreDealData(inputTensorOri, uniqueExecutor.get()) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     auto ret = CheckParams(inputTensorOri, y);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
