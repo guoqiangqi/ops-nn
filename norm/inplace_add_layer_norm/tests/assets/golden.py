@@ -12,7 +12,11 @@
 
 import numpy as np
 
-__spec__ = {"inplace_add_layer_norm": "InplaceAddLayerNormTestSpec"}
+__golden__ = {
+    "kernel": {
+        "inplace_add_layer_norm": "inplace_add_layer_norm_golden"
+    }
+}
 
 
 def inplace_add_layer_norm_golden(
@@ -63,7 +67,3 @@ def inplace_add_layer_norm_golden(
     if not additional_output:
         return y_out, mean_out, rstd_out
     return y_out, mean_out, rstd_out, x.astype(yx_dtype)
-
-
-class InplaceAddLayerNormTestSpec:
-    golden = staticmethod(inplace_add_layer_norm_golden)
