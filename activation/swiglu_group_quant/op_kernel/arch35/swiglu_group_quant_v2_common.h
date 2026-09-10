@@ -351,6 +351,7 @@ __simd_vf__ inline void PrepareScale2AndQuantizeVf(__ubuf__ float* uAddr, __ubuf
                                                       allU8);
     }
 
+    PipeBarrier<PIPE_V>();
     for (uint16_t row = 0; row < rows; ++row) {
         __ubuf__ float* reciprocal = reciprocalAddr + (row < 32 ? 0 : uStride);
         for (uint32_t loop = 0; loop < loops; ++loop) {
