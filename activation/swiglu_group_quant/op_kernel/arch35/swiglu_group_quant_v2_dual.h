@@ -60,7 +60,6 @@ public:
         pipe_->InitBuffer(scale2Que_, 1, SwigluGroupQuant::RoundUp<uint8_t>(2 * cols));
         pipe_->InitBuffer(uBuf_, rows * SwigluGroupQuant::RoundUp<float>(cols) * sizeof(float));
         pipe_->InitBuffer(invScale1Buf_, rows * SwigluGroupQuant::RoundUp<float>((cols + 7) / 8) * sizeof(float));
-        pipe_->InitBuffer(invScale2Buf_, 2 * SwigluGroupQuant::RoundUp<float>(cols) * sizeof(float));
     }
 
     __aicore__ inline void Process()
@@ -159,7 +158,6 @@ private:
 
         LocalTensor<float> u = uBuf_.template Get<float>();
         LocalTensor<float> invScale1 = invScale1Buf_.template Get<float>();
-        LocalTensor<float> invScale2 = invScale2Buf_.template Get<float>();
         LocalTensor<fp8_e4m3fn_t> y1 = y1Que_.template AllocTensor<fp8_e4m3fn_t>();
         LocalTensor<fp8_e4m3fn_t> y2 = y2Que_.template AllocTensor<fp8_e4m3fn_t>();
         LocalTensor<uint8_t> scale1 = scale1Que_.template AllocTensor<uint8_t>();
@@ -186,7 +184,7 @@ private:
                                                               cols);
         }
         SwigluGroupQuant::VFProcessSwigluMxFp8Quant<fp8_e4m3fn_t>(y1, u, invScale1, rows, tiling_->tileCols);
-        PrepareScale2AndQuantize(u, y2, scale2, invScale2, rows, tiling_->tileCols);
+        PrepareScale2AndQuantize(u, y2, scale2, rows, tiling_->tileCols);
 
         aQue_.FreeTensor(a);
         bQue_.FreeTensor(b);
@@ -262,7 +260,6 @@ private:
     TQue<QuePosition::VECOUT, 1> scale2Que_;
     TBuf<QuePosition::VECCALC> uBuf_;
     TBuf<QuePosition::VECCALC> invScale1Buf_;
-    TBuf<QuePosition::VECCALC> invScale2Buf_;
     bool hasWeight_ = false;
     bool hasGroup_ = false;
     bool hasClamp_ = false;

@@ -60,7 +60,7 @@ class SwigluGroupQuantV2ContractTest(unittest.TestCase):
         single = contract.ub_budget(1, interleaved=True, weight=True)
         dual = contract.ub_budget(4, interleaved=True, weight=True)
         self.assertEqual(single.total, 193_664)
-        self.assertEqual(dual.total, 128_832)
+        self.assertEqual(dual.total, 127_808)
         self.assertEqual(single.scale2_queue + single.reciprocal2, 0)
         self.assertLessEqual(max(single.total, dual.total), 253_952)
 

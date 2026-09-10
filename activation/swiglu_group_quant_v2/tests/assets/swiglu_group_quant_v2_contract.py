@@ -151,7 +151,7 @@ def ub_budget(
         scale1_queue=(2 if single else 1) * align32(rows * ((cols + 31) // 32 + 1)),
         reciprocal1=align32(rows * align32(((cols + 7) // 8) * 4)),
         scale2_queue=0 if single else align32(2 * cols),
-        reciprocal2=0 if single else align32(2 * align32(cols * 4)),
+        reciprocal2=0,
         weight_queue=(2 if single else 1) * align32(rows * 4) if weight else 0,
         guard=8192,
     )
