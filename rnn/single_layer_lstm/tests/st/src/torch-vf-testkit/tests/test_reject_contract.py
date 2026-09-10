@@ -72,7 +72,10 @@ def _build(row, device, dtype_of):
     dtypes = ast.literal_eval(row["tensor_dtypes"])
 
     def make(shape, dt):
-        return torch.empty(shape, dtype=dtype_of(dt), device=device).uniform_(-0.2, 0.2)
+        t = torch.empty(shape, dtype=dtype_of(dt), device=device)
+        # uniform_ is float-only ("check_uniform_bounds not implemented for 'Int'"), and an integer
+        # row exists precisely to be refused for its dtype -- filling it must not be what fails.
+        return t.random_(0, 2) if not t.is_floating_point() else t.uniform_(-0.2, 0.2)
 
     x = make(shapes[0], dtypes[0])
     hx = [make(s, d) for s, d in zip(shapes[1], dtypes[1])]
@@ -95,11 +98,37 @@ def _call(api: str, x, hx, params, attrs):
     )
 
 
+# What each named constraint must SAY when it refuses.
+#
+# The case table names the violated constraint (`invalid_argument`); the wording of the refusal is
+# ours, so it belongs here, next to the code that emits it. A row whose constraint is not in this
+# table is still required to raise -- it just does not have its message pinned yet, and adding it
+# here is how it gets pinned.
+EXPECTED_MESSAGE = {
+    "input_rank": "input must be [T, B, I]",
+    "integer_inputs": "fp32 only",
+    "state_count": "hx must be",
+    "parameter_count": "params for",
+    "empty_sequence": "every extent of input must be positive",
+    "cell_rank": "c0 must be [num_layers, B, H]",
+    "hidden_batch": "h0 has batch",
+    "cell_batch": "c0 has batch",
+    "input_weight_width": "w_ih must be [",
+    "recurrent_weight_width": "w_hh must be [",
+    "input_bias_length": "b_ih must be [",
+    "hidden_bias_length": "b_hh must be [",
+    # Every dtype-mismatch refusal names what disagreed and what input was.
+    "mixed_dtype": ", input is ",
+}
+
+
 def test_refuses(row, request):
     device = request.config.getoption("--device")
     attrs = ast.literal_eval(row["attributes"])
     env = ast.literal_eval(row["env"]) if row.get("env") else {}
-    expect = row["expect_message"]
+    # The table names the constraint; the message it must carry is pinned above. An older schema
+    # carried the substring in the row itself -- honour that when it is there.
+    expect = row.get("expect_message") or EXPECTED_MESSAGE.get(row.get("invalid_argument", ""), "")
 
     dtype_of = {"float32": torch.float32, "float16": torch.float16, "float64": torch.float64,
                 "bfloat16": torch.bfloat16, "int32": torch.int32, "int64": torch.int64}.get
@@ -113,10 +142,11 @@ def test_refuses(row, request):
     if expect:
         assert expect in message, (
             f"{row['testcase_name']} was refused, but for a different reason than the table names.\n"
+            f"  constraint: {row.get('invalid_argument', '?')}\n"
             f"  expected to contain: {expect!r}\n  got: {message}"
         )
 
-    if row["kind"] == "A":
+    if row.get("kind", "A") == "A":
         # torch has to turn it down as well, or the row is not describing an invalid call at all --
         # it is describing something we refuse and PyTorch supports, which belongs in kind B.
         cx, chx, cp = _build(row, "cpu", dtype_of)
