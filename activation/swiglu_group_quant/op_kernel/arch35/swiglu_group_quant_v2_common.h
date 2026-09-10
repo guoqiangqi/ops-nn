@@ -155,8 +155,10 @@ __simd_vf__ inline void PrepareUAndScale1Vf(__ubuf__ float* uAddr, __ubuf__ uint
     RegTensor<uint16_t> encodedU16;
     MaskReg allF32 = CreateMask<float, MaskPattern::ALL>();
     MaskReg allB16 = CreateMask<T0, MaskPattern::ALL>();
-    MaskReg scaleMask = UpdateMask<float>((SwigluGroupQuant::REPEAT_SIZE / sizeof(T0)) / 32);
-    MaskReg invMask = UpdateMask<float>(4 * (SwigluGroupQuant::REPEAT_SIZE / sizeof(T0)) / 32);
+    uint32_t scaleMaskLength = (SwigluGroupQuant::REPEAT_SIZE / sizeof(T0)) / 32;
+    uint32_t invMaskLength = 4 * (SwigluGroupQuant::REPEAT_SIZE / sizeof(T0)) / 32;
+    MaskReg scaleMask = UpdateMask<float>(scaleMaskLength);
+    MaskReg invMask = UpdateMask<float>(invMaskLength);
     MaskReg hasMantissa;
     UnalignRegForStore unaligned;
     Duplicate(one, 1.0f, allF32);

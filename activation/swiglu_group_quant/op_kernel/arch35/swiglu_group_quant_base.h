@@ -1070,7 +1070,8 @@ __aicore__ inline void CopyIn(const GlobalTensor<T>& inputGm, const LocalTensor<
     DataCopyPad(inputTensor, inputGm, dataCoptExtParams, dataCopyPadExtParams);
 }
 
-__aicore__ inline void SetDefaultBlockTiling(const SwigluGroupQuantTilingData* tilingData, int64_t& usedCoreNums,
+template <typename TilingData>
+__aicore__ inline void SetDefaultBlockTiling(const TilingData* tilingData, int64_t& usedCoreNums,
                                              int64_t& rowOfFormerBlock, int64_t& rowOfTailBlock,
                                              int64_t& rowLoopOfFormerBlock, int64_t& rowLoopOfTailBlock,
                                              int64_t& tailRowFactorOfFormerBlock, int64_t& tailRowFactorOfTailBlock)
@@ -1084,11 +1085,11 @@ __aicore__ inline void SetDefaultBlockTiling(const SwigluGroupQuantTilingData* t
     usedCoreNums = GetBlockNum();
 }
 
-__aicore__ inline void SetGroupIndexBlockTiling(const SwigluGroupQuantTilingData* tilingData, int64_t realBs,
-                                                int64_t& usedCoreNums, int64_t& rowOfFormerBlock,
-                                                int64_t& rowOfTailBlock, int64_t& rowLoopOfFormerBlock,
-                                                int64_t& rowLoopOfTailBlock, int64_t& tailRowFactorOfFormerBlock,
-                                                int64_t& tailRowFactorOfTailBlock)
+template <typename TilingData>
+__aicore__ inline void SetGroupIndexBlockTiling(const TilingData* tilingData, int64_t realBs, int64_t& usedCoreNums,
+                                                int64_t& rowOfFormerBlock, int64_t& rowOfTailBlock,
+                                                int64_t& rowLoopOfFormerBlock, int64_t& rowLoopOfTailBlock,
+                                                int64_t& tailRowFactorOfFormerBlock, int64_t& tailRowFactorOfTailBlock)
 {
     if (realBs <= 0) {
         usedCoreNums = 0;
@@ -1109,9 +1110,9 @@ __aicore__ inline void SetGroupIndexBlockTiling(const SwigluGroupQuantTilingData
                                                                              rowOfTailBlock % tilingData->rowFactor;
 }
 
-template <typename TBufPoolType>
-__aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const SwigluGroupQuantTilingData* tilingData,
-                                               TBufPoolType& tBufPool, TQue<QuePosition::VECIN, 1>& groupIndexQue,
+template <typename TilingData, typename TBufPoolType>
+__aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const TilingData* tilingData, TBufPoolType& tBufPool,
+                                               TQue<QuePosition::VECIN, 1>& groupIndexQue,
                                                TBuf<QuePosition::VECCALC>& groupIndexSumBuf,
                                                GlobalTensor<int64_t>& groupIndexGm, LocalTensor<int64_t>& groupSumLocal,
                                                bool& hasGroupIndex, int64_t& usedCoreNums, int64_t& rowOfFormerBlock,
