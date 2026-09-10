@@ -52,7 +52,7 @@ bool IsTargetPlatform()
                false, PASS_NAME.c_str(), "Get platformInfo failed.");
     const std::string soc = platformInfo.str_info.short_soc_version;
     const int32_t npuArch = platformInfo.soc_info.arch_type;
-    bool isSupported = (npuArch == static_cast<int32_t>(NpuArch::DAV_3510));
+    bool isSupported = (npuArch == static_cast<int32_t>(NpuArch::DAV_3510) || soc == "MC62");
     if (!isSupported) {
         OPS_LOG_D(PASS_NAME.c_str(), "Platform %s is not supported.", soc.c_str());
         return false;
