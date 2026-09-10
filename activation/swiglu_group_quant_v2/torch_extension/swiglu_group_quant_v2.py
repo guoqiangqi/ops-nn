@@ -170,7 +170,7 @@ builder._ensure_initialized()
 
 
 @impl(get_as_library(), builder.name, "PrivateUse1")
-def swiglu_group_quant_v2(
+def _swiglu_group_quant_v2_npu(
     x,
     weight=None,
     group_index=None,
@@ -206,3 +206,41 @@ def swiglu_group_quant_v2(
         interleaved,
     )
     return tuple(output.detach() for output in outputs)
+
+
+def swiglu_group_quant_v2(
+    x,
+    weight=None,
+    group_index=None,
+    scale=None,
+    *,
+    dst_type=36,
+    quant_mode=4,
+    block_size=32,
+    round_scale=True,
+    clamp_limit=-1.0,
+    dst_type_max=15.0,
+    output_origin=False,
+    dim=-1,
+    alpha=1.702,
+    bias=1.0,
+    interleaved=False,
+):
+    """Dispatch through torch.library so Meta/Fake and GE conversion remain visible."""
+    return torch.ops.cann_ops_nn.swiglu_group_quant_v2.default(
+        x,
+        weight,
+        group_index,
+        scale,
+        dst_type=dst_type,
+        quant_mode=quant_mode,
+        block_size=block_size,
+        round_scale=round_scale,
+        clamp_limit=clamp_limit,
+        dst_type_max=dst_type_max,
+        output_origin=output_origin,
+        dim=dim,
+        alpha=alpha,
+        bias=bias,
+        interleaved=interleaved,
+    )
