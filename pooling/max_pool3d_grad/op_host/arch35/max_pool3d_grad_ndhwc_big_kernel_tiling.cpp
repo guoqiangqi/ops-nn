@@ -63,11 +63,12 @@ bool MaxPool3DGradNDHWCBigKernelTiling::IsCapable()
     ndhwcBase->InitializationVars(context_, ubSize_, coreNum_);
 
     int64_t kv = inputData.dKernel * inputData.hKernel * inputData.wKernel;
-    // P0-37: C 门放开到 vReg（fp16 128/fp32 64），覆盖设计书分支①"c 大在 c 上做并发"。
-    // 前向 c0 按 vlIdx(64) 分块（P0-27），反向 cBase 按 BATCH_LANE_CAP(64) 分块（P0-24）。
-    // C>vReg 才拒（单通道行超寄存器宽度）。
-    bool bigKernelShape = inputData.cX <= static_cast<int64_t>(ndhwcBase->GetBaseData().vRegSize) &&
-                          kv >= BIG_KERNEL_THRESHOLD;
+    // P0-37: C 门放开到 vReg 元素数（fp16/bf16 = 256B/2B = 128，fp32 = 256B/4B = 64），
+    // 覆盖设计书分支①"c 大在 c 上做并发"。原 vRegSize/2 只是 fp16 的元素数换算（半宽），
+    // 正确边界 = vRegSize / dtypeSize。前向 c0 按 vlIdx(64) 分块（P0-27），反向 cBase
+    // 按 BATCH_LANE_CAP(64) 分块（P0-24）。
+    const int64_t cLimit = static_cast<int64_t>(ndhwcBase->GetBaseData().vRegSize / inputData.inputBytes);
+    bool bigKernelShape = inputData.cX <= cLimit && kv >= BIG_KERNEL_THRESHOLD;
     if (!bigKernelShape) {
         OP_LOGI("IsCapable", "not a big-kernel shape: cX=%ld, kv=%ld", inputData.cX, kv);
         return false;
