@@ -58,8 +58,8 @@ bool IsFirstRoundSmallR(int64_t reduceLen)
 }
 
 static bool CheckSmallRPreconditions(const BNTrainingReducePublicInputs& inputs, int64_t& reduceLen,
-                                   int64_t& inputBytes, int64_t& outputBytes, int64_t& tileCount,
-                                   int32_t& usedCores, int64_t& smallLoops, int32_t& bigCores)
+                                     int64_t& inputBytes, int64_t& outputBytes, int64_t& tileCount, int32_t& usedCores,
+                                     int64_t& smallLoops, int32_t& bigCores)
 {
     const int64_t n = inputs.shape[0];
     const int64_t channels = inputs.shape[1];
@@ -95,8 +95,8 @@ static bool CheckSmallRPreconditions(const BNTrainingReducePublicInputs& inputs,
 }
 
 static void FillSmallRTilingData(BNTrainingReducePublicResult& result, int64_t channels, int64_t reduceLen,
-                                int64_t tileCount, int32_t usedCores, int64_t smallLoops, int32_t bigCores,
-                                int64_t inputBytes, int64_t outputBytes)
+                                 int64_t tileCount, int32_t usedCores, int64_t smallLoops, int32_t bigCores,
+                                 int64_t inputBytes, int64_t outputBytes)
 {
     result.status = BNTrainingReducePublicStatus::SUCCESS;
     result.tilingKey = static_cast<int64_t>(BNTrainingReduceTilingKey::SMALL_R);
@@ -153,7 +153,8 @@ bool TryBuildSmallRConfig(const BNTrainingReducePublicInputs& inputs, BNTraining
     FillSmallRTilingData(result, inputs.shape[1], reduceLen, tileCount, usedCores, smallLoops, bigCores, inputBytes,
                          outputBytes);
     return true;
-}BNTrainingReducePublicDType ConvertDType(ge::DataType dtype)
+}
+BNTrainingReducePublicDType ConvertDType(ge::DataType dtype)
 {
     switch (dtype) {
         case ge::DT_FLOAT16:
@@ -195,7 +196,7 @@ bool NormalizeOutputShape(const gert::Shape& outputShape, const BNTrainingReduce
 }
 
 static bool PopulateInputTensorInfo(gert::TilingContext* context, BNTrainingReducePublicInputs& inputs,
-                                   ge::Format& storageFormat)
+                                    ge::Format& storageFormat)
 {
     const auto* inputShape = context->GetInputShape(0);
     const auto* inputDesc = context->GetInputDesc(0);
@@ -231,7 +232,7 @@ static bool PopulateInputTensorInfo(gert::TilingContext* context, BNTrainingRedu
 }
 
 static bool PopulateOutputTensorInfo(gert::TilingContext* context, BNTrainingReducePublicInputs& inputs,
-                                    const ge::Format storageFormat)
+                                     const ge::Format storageFormat)
 {
     const auto* sumShape = context->GetOutputShape(0);
     const auto* squareSumShape = context->GetOutputShape(1);
@@ -261,7 +262,6 @@ static bool PopulateOutputTensorInfo(gert::TilingContext* context, BNTrainingRed
 
 bool PopulateInterfaceInputs(gert::TilingContext* context, BNTrainingReducePublicInputs& inputs)
 {
-
     const auto* inputShape = context->GetInputShape(0);
     const auto* inputDesc = context->GetInputDesc(0);
     inputs.inputPresent = inputShape != nullptr && inputDesc != nullptr;
@@ -277,7 +277,8 @@ bool PopulateInterfaceInputs(gert::TilingContext* context, BNTrainingReducePubli
         return false;
     }
     return true;
-}bool PopulatePlatformInputs(gert::TilingContext* context, BNTrainingReducePublicInputs& inputs)
+}
+bool PopulatePlatformInputs(gert::TilingContext* context, BNTrainingReducePublicInputs& inputs)
 {
     auto* platformInfo = context->GetPlatformInfo();
     if (platformInfo == nullptr) {
