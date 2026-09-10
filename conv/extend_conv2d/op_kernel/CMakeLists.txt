@@ -14,3 +14,10 @@ add_kernel_sources(
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush" "-DFORCE_TILING_CONST_PROPAGATION"
 )
+
+add_kernel_sources(
+    KERNEL_SRC arch5162/extend_conv2d.cpp
+    COMPUTE_UNITS ascend5162a
+    AUTO_SYNC false
+    OPTIONS "--cce-no-dcache-flush" "-DFORCE_TILING_CONST_PROPAGATION"
+)

@@ -86,6 +86,12 @@ namespace ConvKey {
 #define CONV_NORMAL_KERNEL 0
 #define CONV_BIG_KERNEL 1
 
+#define CONV_TO_L1_DISABLE 0
+#define CONV_TO_L1_ENABLE_WEIGHT_BY_PASS 1
+#define CONV_TO_L1_ENABLE_L1 2
+#define CONV_TO_L1_ENABLE_TILING_KH 3
+
+
 #if defined(FORMAT_FILTER) && (FORMAT_FILTER == FORMAT_FRACTAL_Z || FORMAT_FILTER == FORMAT_FRACTAL_Z_C04)
 #define CONV2D_SCALAR_OPT_SEL(...)                                                                \
     , ASCENDC_TPL_UINT_SEL(BatchOne, ASCENDC_TPL_UI_LIST, CONV_MULTI_BATCH, CONV_ONE_BATCH),      \
