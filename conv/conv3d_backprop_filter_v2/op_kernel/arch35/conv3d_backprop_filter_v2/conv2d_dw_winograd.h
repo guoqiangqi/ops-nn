@@ -22,6 +22,34 @@
 
 using namespace AscendC;
 
+// D轴映射完整公式: dinIdx = d * stride_d + kdIdx * dilation_d - padF，
+// winograd路径限定stride_d=dilation_d=1(见tiling侧CheckWinoAttrs)，退化为 dinIdx = d + kdIdx - padF，
+// d合法当且仅当dinIdx落在[0, di)内; stride_d=1保证合法d连续, 存在非法d即位于两端(pad区)。
+// kdIdx切片下所有d均非法时, y中对应(co, ci, kdIdx, 3x3)平面无任何计算写入，
+// 需在流水线启动前预清零(见arch35入口)。
+__aicore__ inline bool WinoIsValidD(uint32_t d, uint32_t kdIdx, uint32_t di, uint32_t padF)
+{
+    int32_t dinIdx = static_cast<int32_t>(d) + static_cast<int32_t>(kdIdx) - static_cast<int32_t>(padF);
+    return dinIdx >= 0 && dinIdx < static_cast<int32_t>(di);
+}
+
+__aicore__ inline bool WinoHasInvalidKdSlice(uint32_t kd, uint32_t di, uint32_t dout, uint32_t padF)
+{
+    for (uint32_t kdIdx = 0; kdIdx < kd; kdIdx++) {
+        bool hasValidD = false;
+        for (uint32_t d = 0; d < dout; d++) {
+            if (WinoIsValidD(d, kdIdx, di, padF)) {
+                hasValidD = true;
+                break;
+            }
+        }
+        if (!hasValidD) {
+            return true;
+        }
+    }
+    return false;
+}
+
 template <typename SrcT, typename DstT, uint32_t WinoTilingFlag, bool WinoResidentFlag>
 class Conv2dDwWinograd {
 public:
@@ -43,6 +71,10 @@ public:
         dyH_ = tilingData->dwTiling.ho;
         dyW_ = tilingData->dwTiling.wo;
         hf32_ = tilingData->dwTiling.hf32Flag;
+        di_ = tilingData->dwTiling.di;
+        dout_ = tilingData->dwTiling.dout;
+        kd_ = tilingData->dwTiling.dk;
+        padF_ = tilingData->dwTiling.padFront;
     }
 
     __aicore__ inline void Process()
@@ -50,20 +82,27 @@ public:
         uint32_t cin1 = Ops::Base::CeilDiv(cin_, C0<SrcT>());
         uint32_t cout1 = Ops::Base::CeilDiv(cout_, C0<SrcT>());
 
+        uint64_t transXSliceSize = static_cast<uint64_t>(batch_) * cin1 * fmapH_ * fmapW_ * C0<SrcT>();
+        uint64_t transDySliceSize = static_cast<uint64_t>(batch_) * cout1 * dyH_ * dyW_ * C0<SrcT>();
+
         __gm__ SrcT* transX = workspace_;
-        __gm__ SrcT* transDy = transX + static_cast<uint64_t>(batch_) * cin1 * fmapH_ * fmapW_ * C0<SrcT>();
-        __gm__ SrcT* nk1c1k0c0 = transDy + static_cast<uint64_t>(batch_) * cout1 * dyH_ * dyW_ * C0<SrcT>();
+        __gm__ SrcT* transDy = transX + transXSliceSize * di_;
+        __gm__ SrcT* nk1c1k0c0 = transDy + transDySliceSize * dout_;
 
         WinoPreTransData<SrcT> transData;
         bool disableL2 = ShouldDisableTransDataL2();
         transData.Init();
-        transData.TransData2NC1HWC0(x_, transX, batch_, cin_, fmapH_, fmapW_, disableL2);
-        transData.TransData2NC1HWC0(dy_, transDy, batch_, cout_, dyH_, dyW_, disableL2);
+        for (uint32_t d = 0; d < di_; d++) {
+            transData.TransData2NC1HWC0(x_, transX + d * transXSliceSize, batch_, cin_, fmapH_, fmapW_, disableL2, di_,
+                                        d);
+        }
+        for (uint32_t d = 0; d < dout_; d++) {
+            transData.TransData2NC1HWC0(dy_, transDy + d * transDySliceSize, batch_, cout_, dyH_, dyW_, disableL2,
+                                        dout_, d);
+        }
         transData.End();
 
         using TilingT = decltype(BuildTilingType());
-        WinoFmapFwdTransformer<SrcT, TilingT> fmapFwd(transX, fmapH_, fmapW_, cin_, padH_, padW_);
-        WinoDyFwdTransformer<SrcT, TilingT> dyFwd(transDy, dyH_, dyW_, cout_, 0, 0);
         WinoMMAD<SrcT, TilingT> winoMmad(hf32_);
 
         uint32_t tileH = WinoDyFwdTransformer<SrcT, TilingT>::SlideWin::SrcLength2Tiles(dyH_);
@@ -72,15 +111,49 @@ public:
         NK1C1K0C0::Shape<SrcT> nk1c1k0c0Shape = NK1C1K0C0::Shape<SrcT>::template Create<TilingT>(
             BlockConfig::ResidentTarget<TilingT>() == BlockConfig::InputTensor::FMAP ? cin_ : cout_, tileH, tileW);
 
-        __gm__ float* tailGm = reinterpret_cast<__gm__ float*>(nk1c1k0c0 + static_cast<uint64_t>(batch_) *
-                                                                               nk1c1k0c0Shape.c1 * nk1c1k0c0Shape.c0 *
-                                                                               nk1c1k0c0Shape.k0 * nk1c1k0c0Shape.k1);
+        // dout全折叠进k轴: staging需容纳所有D切片
+        __gm__ float* tailGm = reinterpret_cast<__gm__ float*>(
+            nk1c1k0c0 + static_cast<uint64_t>(dout_) * batch_ * nk1c1k0c0Shape.c1 * nk1c1k0c0Shape.c0 *
+                           nk1c1k0c0Shape.k0 * nk1c1k0c0Shape.k1);
+
+        WinoFmapFwdTransformer<SrcT, TilingT> fmapFwd(transX, fmapH_, fmapW_, cin_, padH_, padW_);
+        WinoDyFwdTransformer<SrcT, TilingT> dyFwd(transDy, dyH_, dyW_, cout_, 0, 0);
 
         ConvBackpropFilterWinograd<SrcT, DstT, TilingT> winograd(fmapFwd, dyFwd, nk1c1k0c0, nk1c1k0c0Shape, y_, tailGm,
                                                                  winoMmad, tileH, tileW, batch_);
 
         winograd.Init();
-        winograd.IterateAll();
+        for (uint32_t kdIdx = 0; kdIdx < kd_; kdIdx++) {
+            // 逐点判断合法d, 聚合为连续区间(stride_d=1保证连续): 首个合法d到末个合法d
+            uint32_t dBegin = dout_; // 哨兵: 未找到合法d
+            uint32_t dLast = 0;
+            for (uint32_t d = 0; d < dout_; d++) {
+                if (WinoIsValidD(d, kdIdx, di_, padF_)) {
+                    if (dBegin == dout_) {
+                        dBegin = d;
+                    }
+                    dLast = d;
+                }
+            }
+            if (dBegin == dout_) {
+                // 该kdIdx下所有d均非法(纯pad切片), 无任何计算写入, y保持预清零结果(见arch35入口)
+                continue;
+            }
+
+            // dout全折叠进k轴: 单次IterateAll覆盖该kdIdx合法区间内全部d
+            WinoDChunkInfo<SrcT> dChunk;
+            dChunk.fmapBase = transX;
+            dChunk.dyBase = transDy;
+            dChunk.fmapSliceElems = transXSliceSize;
+            dChunk.dySliceElems = transDySliceSize;
+            dChunk.dyDBegin = dBegin;
+            // 即dBegin的dinIdx, 合法性保证其 >= 0
+            dChunk.fmapDBegin = dBegin + kdIdx - padF_;
+            dChunk.dCount = dLast - dBegin + 1;
+            winograd.SetKdInfo(kdIdx, kd_);
+            winograd.SetDChunk(dChunk);
+            winograd.IterateAll();
+        }
         winograd.End();
     }
 
@@ -95,12 +168,12 @@ private:
 
         constexpr uint32_t L2CacheLimit = L2CacheBytes * 0.85f;
         uint64_t inputBytes = batch_ * sizeof(SrcT) *
-                              (static_cast<uint64_t>(cin_) * fmapH_ * fmapW_ +
-                               static_cast<uint64_t>(cout_) * dyH_ * dyW_);
+                              (static_cast<uint64_t>(cin_) * di_ * fmapH_ * fmapW_ +
+                               static_cast<uint64_t>(cout_) * dout_ * dyH_ * dyW_);
         // 简单实现的判断，没太多考虑，不一定真的有价值
         // 当输出+输入的两倍(原始数据+转置数据) > L2cache的0.85倍(冗余一些，可能有其他的东西占用)就关掉原始数据的L2
         // 有问题在调
-        uint64_t outputBytes = static_cast<uint64_t>(cin_) * cout_ * 3 * 3 * sizeof(DstT);
+        uint64_t outputBytes = static_cast<uint64_t>(cin_) * cout_ * kd_ * 3 * 3 * sizeof(DstT);
         constexpr uint32_t INPUT_DATA_COPIES = 2;
         return (outputBytes + inputBytes * INPUT_DATA_COPIES) > L2CacheLimit;
     }
@@ -163,6 +236,10 @@ private:
     uint32_t fmapW_ = 0;
     uint32_t dyH_ = 0;
     uint32_t dyW_ = 0;
+    uint32_t di_ = 1;
+    uint32_t dout_ = 1;
+    uint32_t kd_ = 1;
+    uint32_t padF_ = 0;
     bool hf32_ = false;
 };
 
