@@ -242,7 +242,7 @@ static_assert(BT_S1_ADDR + BT_SLOT_ELEMS * 4 <= BT_BYTES, "BT 两个槽越界");
 #endif
 
 constexpr int EVID_L1FREE0 = 0, EVID_L1FREE1 = 1;
-constexpr int EVID_L1READY0 = 0, EVID_L1READY1 = 1;
+constexpr int EVID_L1READY0 = 0, EVID_L1READY1 = 1, EVID_L1READYW2 = 2;
 constexpr int EVID_L0FREE0 = 0, EVID_L0BFREE = 1, EVID_L0FREE1_A = 2, EVID_L0FREE1_B = 3;
 constexpr int EVID_L0READY0 = 0, EVID_L0BREADY = 1, EVID_L0READY1_A = 2, EVID_L0READY1_B = 3;
 constexpr int EVID_FIXFREE = 0, EVID_FIXREADY = 0;
@@ -250,13 +250,15 @@ constexpr int EVID_MIDFREE = 0, EVID_MIDREADY = 0;
 constexpr int EVID_MAX_PER_KIND = 4;
 
 static_assert(EVID_L1FREE0 != EVID_L1FREE1, "MTE1_MTE2 事件重号");
-static_assert(EVID_L1READY0 != EVID_L1READY1, "MTE2_MTE1 事件重号");
+static_assert(EVID_L1READY0 != EVID_L1READY1 && EVID_L1READY0 != EVID_L1READYW2 &&
+                  EVID_L1READY1 != EVID_L1READYW2,
+              "MTE2_MTE1 事件重号");
 static_assert(EVID_L0BFREE != EVID_L0FREE1_A && EVID_L0BFREE != EVID_L0FREE1_B && EVID_L0FREE1_A != EVID_L0FREE1_B,
               "M_MTE1 事件重号");
 static_assert(EVID_L0BREADY != EVID_L0READY1_A && EVID_L0BREADY != EVID_L0READY1_B &&
                   EVID_L0READY1_A != EVID_L0READY1_B,
               "MTE1_M 事件重号");
-static_assert(EVID_L1FREE1 < EVID_MAX_PER_KIND && EVID_L1READY1 < EVID_MAX_PER_KIND &&
+static_assert(EVID_L1FREE1 < EVID_MAX_PER_KIND && EVID_L1READYW2 < EVID_MAX_PER_KIND &&
                   EVID_L0FREE1_B < EVID_MAX_PER_KIND && EVID_L0READY1_B < EVID_MAX_PER_KIND,
               "事件 ID 超出单类可用数");
 
