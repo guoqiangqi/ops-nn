@@ -8,7 +8,14 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-__all__ = ["swiglu_group_quant", "convert_swiglu_group_quant"]
+__all__ = [
+    "swiglu_group_quant",
+    "swiglu_group_quant_v2",
+    "convert_swiglu_group_quant",
+    "convert_swiglu_group_quant_v2",
+]
 
 from .swiglu_group_quant import swiglu_group_quant
 from .graph_convert_swiglu_group_quant import convert_swiglu_group_quant
+from .swiglu_group_quant_v2 import swiglu_group_quant_v2
+from .graph_convert_swiglu_group_quant_v2 import convert_swiglu_group_quant_v2
