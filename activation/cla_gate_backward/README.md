@@ -1,0 +1,159 @@
+# ClaGateBackward
+
+## 产品支持情况
+
+| 产品                                              | 是否支持 |
+|:------------------------------------------------| :------: |
+| <term>Ascend 950PR/Ascend 950DT</term>          |    √     |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>    |    ×     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>    |    ×     |
+| <term>Atlas 200I/500 A2 推理产品</term>             |    ×     |
+| <term>Atlas 推理系列产品</term>                       |    ×     |
+| <term>Atlas 训练系列产品</term>                       |    ×     |
+
+## 功能说明
+
+- 算子功能：CLA（Cross-Layer Attention）+ gated SWA 结构的 **gate 融合反向**。给定输出投影
+  反传到 gate merge 的高精度梯度 `grad_merged`，以及前向保存的两路 Attention 输出
+  （`global_out`、`local_out`）和两路 gate logits（`global_gate_logits`、`local_gate_logits`），
+  一次算子下发同时计算：
+
+  1. 两路 Attention 分支的梯度（逐元素，广播乘）；
+  2. 两路 gate logits 的梯度（head_dim 内归约 + sigmoid 导数）。
+
+  本算子**不做梯度量化**（高精度反传，输出 dtype 与输入一致）。量化需求由前向算子
+  `npu_cla_gate_mx_quant_with_dual_axis` 的双轴输出承接。
+
+- 计算公式：
+
+设 `T` 为本 rank token 数，`N` 为 attention head 数，`D` 为 value head dim，`K = N×D`。
+
+$$
+s_g=\sigma(z_g),\qquad s_l=\sigma(z_l),\qquad \sigma(z)=\frac{1}{1+e^{-z}}
+$$
+
+$$
+\frac{\partial L}{\partial O_g}=G\odot s_g,\qquad \frac{\partial L}{\partial O_l}=G\odot s_l
+$$
+
+$$
+\frac{\partial L}{\partial z_g}=\Bigl(\sum_d G\odot O_g\Bigr)\odot s_g\odot(1-s_g),\qquad
+\frac{\partial L}{\partial z_l}=\Bigl(\sum_d G\odot O_l\Bigr)\odot s_l\odot(1-s_l)
+$$
+
+其中上游梯度 $G=\partial L/\partial O$，`sum_d` **只沿 head_dim `D` 归约**，不能跨 token 或
+head 归约。归约在 FP32 累加。
+
+## 参数说明
+
+<table style="table-layout: fixed; width: 1200px"><colgroup>
+  <col style="width: 100px">
+  <col style="width: 150px">
+  <col style="width: 420px">
+  <col style="width: 120px">
+  <col style="width: 410px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出/属性</th>
+      <th>描述</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>grad_merged</td>
+      <td>输入</td>
+      <td>输出投影反传到 gate merge 的梯度，对应公式中的 G，shape 为 [T, N, D]（或等价 view [T, N×D]）。</td>
+      <td>BF16、FP16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>global_out</td>
+      <td>输入</td>
+      <td>前向 Global/CLA 分支 Attention 输出，shape 为 [T, N, D]。</td>
+      <td>BF16、FP16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>local_out</td>
+      <td>输入</td>
+      <td>前向 Local/SWA 分支 Attention 输出，shape 为 [T, N, D]。</td>
+      <td>BF16、FP16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>global_gate_logits</td>
+      <td>输入</td>
+      <td>前向 Global gate 的 logits（Sigmoid 前值），shape 为 [T, N]。</td>
+      <td>BF16、FP16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>local_gate_logits</td>
+      <td>输入</td>
+      <td>前向 Local gate 的 logits（Sigmoid 前值），shape 为 [T, N]。</td>
+      <td>BF16、FP16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>layout</td>
+      <td>属性</td>
+      <td>输入 tensor 的排布格式字符串。当前仅支持 "TND"（ND 存储，逻辑 T,N,D），默认 "TND"。</td>
+      <td>STRING</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>d_global_out</td>
+      <td>输出</td>
+      <td>Global Attention 分支梯度，shape 为 [T, N, D]，公式中的 ∂L/∂O_g。</td>
+      <td>与 grad_merged 一致</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>d_local_out</td>
+      <td>输出</td>
+      <td>Local Attention 分支梯度，shape 为 [T, N, D]，公式中的 ∂L/∂O_l。</td>
+      <td>与 grad_merged 一致</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>d_global_gate_logits</td>
+      <td>输出</td>
+      <td>Global gate 投影反向输入，shape 为 [T, N]，公式中的 ∂L/∂z_g。</td>
+      <td>与 gate 输入一致</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>d_local_gate_logits</td>
+      <td>输出</td>
+      <td>Local gate 投影反向输入，shape 为 [T, N]，公式中的 ∂L/∂z_l。</td>
+      <td>与 gate 输入一致</td>
+      <td>ND</td>
+    </tr>
+  </tbody></table>
+
+## 约束说明
+
+- 5 个输入的 `N`、`D` 维度必须一致；`global_out`、`local_out`、`grad_merged` 的 shape 必须完全相同；
+- gate logits 的 shape 必须为前两维一致的 [T, N]；
+- 头数 `N` 推荐 64 对齐（需求泛化规格），headdim `D` 取 128/256；
+- 支持非连续 Tensor（`grad_merged` 可为 [T, N×D] 等价 view）；
+- 计算确定性：分核固定、核内归约顺序固定，同输入同输出。
+
+## 调用示例
+
+```python
+import torch
+import torch_npu
+from cann_ops_nn.ops.activation import cla_gate_backward
+
+# 反向：等价 golden（autograd 语义）
+d_global_out, d_local_out, d_global_gate_logits, d_local_gate_logits = \
+    cla_gate_backward(
+        grad_merged, global_out, local_out,
+        global_gate_logits, local_gate_logits,
+        layout="TND",
+    )
+```

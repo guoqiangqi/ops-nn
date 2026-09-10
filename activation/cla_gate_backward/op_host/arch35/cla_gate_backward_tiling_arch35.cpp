@@ -1,0 +1,400 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/* !
+ * \file cla_gate_backward_tiling_arch35.cpp
+ * \brief Tiling implementation for ClaGateBackward (arch35 / Ascend950)
+ *
+ * 完全对齐《详设》：
+ *
+ * 第一节 切分：
+ *   核间：切 TN 数。先算 headsForMinCopy = ceil(4KB / (D*2B))，使单次 TND 搬入 >= 4KB；
+ *         actualCoreNum = min(coreNum, max(1, TN / min(TN, headsForMinCopy)))；
+ *         即小 shape 收缩核数放大单次搬运，大 shape 用满核。
+ *         每核基础 TN = TN / coreNum，余数分给前 extraCoreCount 个核（负载差 <= 1）。
+ *   核内：切 TN 数。计算搬运比 x、每次搬运 batch = x*tile、每次计算 tile。
+ *         UB 预算模型（见第二节 buffer 设计）：
+ *           UB = 24*x*tile*D + 24*A(x*tile) + 8*tile*D + GetReduceSumMaxMinTmpSize(tile)
+ *         先 x=1 求 maxTile；若 batch*D*2B < 16KB 再按 x=2 求；tile<=0 拦截。
+ *         当前 shape 下 x 一定为 1 或 2。
+ *
+ * 第二节 buffer：由 kernel Init 一一对应实现（队列表 / 计算表）。
+ */
+
+#include "cla_gate_backward_tiling_arch35.h"
+#include <cstring>
+#include "log/log.h"
+#include "graph/utils/type_utils.h"
+#include "tiling/platform/platform_ascendc.h"
+#include "util/math_util.h"
+#include "../../op_kernel/arch35/cla_gate_backward_tiling_data.h"
+#include "../../op_kernel/arch35/cla_gate_backward_tiling_key.h"
+
+using namespace std;
+using namespace ge;
+using namespace AscendC;
+
+namespace optiling {
+namespace {
+
+constexpr int64_t INPUT_GRAD_MERGED = 0;
+constexpr int64_t INPUT_GLOBAL_OUT = 1;
+constexpr int64_t INPUT_LOCAL_OUT = 2;
+constexpr int64_t INPUT_GLOBAL_GATE_LOGITS = 3;
+constexpr int64_t INPUT_LOCAL_GATE_LOGITS = 4;
+constexpr int64_t ATTR_LAYOUT = 0;
+constexpr const char* LAYOUT_TND = "TND";
+
+constexpr int64_t MIN_RANK = 2;
+constexpr int64_t MAX_RANK = 8;
+
+// 4KB 单次搬入下限（详设第一节）。
+constexpr int64_t MIN_COPY_BYTES = 4 * 1024;
+// 单次搬运 TND 的目标下限（详设第一节：xTND*2B = 16KB）。
+constexpr int64_t TARGET_COPY_BYTES = 16 * 1024;
+// UB 预留（详设按 248KB 预算，对应 UB=256KB 预留 8KB）。
+constexpr int64_t UB_RESERVED_BYTES = 8 * 1024;
+// 256B（向量寄存器宽度）对齐粒度。
+constexpr int64_t ALIGN_BYTES = 256;
+// FP32 元素 32B 对齐粒度（tile / reduce 偏移）。
+constexpr int64_t ALIGN_ELEMS = 8;
+constexpr int64_t SYSTEM_WORKSPACE = 16 * 1024 * 1024;
+
+const set<ge::DataType> INPUT_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16};
+
+int64_t AlignUp(int64_t value, int64_t align)
+{
+    return (value + align - 1) / align * align;
+}
+
+int64_t MaxI(int64_t a, int64_t b)
+{
+    return a > b ? a : b;
+}
+
+// A(bytes)：256 字节对齐（详设 UB 公式中的 A 项，单位字节）。
+int64_t AlignBytesA(int64_t bytes)
+{
+    return AlignUp(bytes, ALIGN_BYTES);
+}
+
+// 沿 D 做 ReduceSum(AR) 所需 tmp 字节数（详设 UB 公式末项）。
+int64_t ReduceTmpBytes(int64_t tile, int64_t headDim)
+{
+    if (tile <= 0) {
+        return 0;
+    }
+    uint32_t maxTmpBytes = 0;
+    uint32_t minTmpBytes = 0;
+    const ge::Shape shape({tile, headDim});
+    AscendC::GetReduceSumMaxMinTmpSize(shape, ge::DataType::DT_FLOAT, AscendC::ReducePattern::AR, true, false,
+                                       maxTmpBytes, minTmpBytes);
+    return static_cast<int64_t>(maxTmpBytes);
+}
+
+// ---- UB 预算模型（与 kernel Init 中 buffer 分配一一对应）----
+// 队列（搬入 / 搬出，元素字节 2B，256B 对齐）：
+//   inQueGradMerge(db2)            = 2 * A(batch*D*2B)
+//   inQueO(2 half, db2)            = 4 * A(batch*D*2B)
+//   outQueGradO(2 half, db2)       = 4 * A(batch*D*2B)
+// 计算 FP32 工作区：
+//   gradMergeFp32                  = A(batch*D*4B)
+//   globalOutFp32 / localOutFp32   = 2 * A(tile*D*4B)
+//   sigmoidBuf0/1 + reduceResG/L   = 4 * A(batch*4B)
+// logits 队列（no db）：
+//   inQueZ(2 half) + outQueGradZ(2 half) = 4 * A(batch*2B)
+// 略去对齐时退化为详设的 24*x*tile*D + 8*tile*D + 24*x*tile。
+constexpr int64_t VEC_LANES_FP32 = 64; // 256B / 4B
+
+int64_t ZHalfBytes(int64_t batch)
+{
+    // 与 kernel 一致：VL 对齐 + 尾部预留一个 VL（256B）。
+    return AlignUp(AlignUp(batch, VEC_LANES_FP32) * 2, 32) + ALIGN_BYTES;
+}
+
+int64_t Fp32BatchBytes(int64_t batch)
+{
+    return MaxI(AlignUp(batch, VEC_LANES_FP32) * static_cast<int64_t>(sizeof(float)), ALIGN_BYTES);
+}
+
+int64_t TndUbBytes(int64_t batch, int64_t tile, int64_t headDim)
+{
+    const int64_t tndElems = batch * headDim;
+    return 10 * AlignBytesA(tndElems * 2) + AlignBytesA(tndElems * static_cast<int64_t>(sizeof(float))) +
+           2 * AlignBytesA(tile * headDim * static_cast<int64_t>(sizeof(float)));
+}
+
+int64_t LogitsUbBytes(int64_t batch)
+{
+    return 4 * ZHalfBytes(batch) + 4 * Fp32BatchBytes(batch);
+}
+
+int64_t UbBytes(int64_t batch, int64_t tile, int64_t headDim, int64_t tmpBytes)
+{
+    return TndUbBytes(batch, tile, headDim) + LogitsUbBytes(batch) + tmpBytes;
+}
+
+// 求解给定 x 下的最大 tile：闭式上界起步，再按精确 UB 递减。
+int64_t SolveMaxTile(int64_t headDim, int64_t coreHeadsMax, int64_t copyRatio, int64_t ubBudget)
+{
+    // 详设闭式：x=1 → 32*D+24；x=2 → 56*D+48。
+    const int64_t denom = (copyRatio == 1) ? (32 * headDim + 24) : (56 * headDim + 48);
+    int64_t tile = (ubBudget - 1) / denom; // 严格小于预算
+    const int64_t cap = coreHeadsMax / copyRatio;
+    if (tile > cap) {
+        tile = cap;
+    }
+    while (tile > 0) {
+        const int64_t tmp = ReduceTmpBytes(tile, headDim);
+        if (UbBytes(tile * copyRatio, tile, headDim, tmp) <= ubBudget) {
+            return tile;
+        }
+        --tile;
+    }
+    return 0;
+}
+
+ge::graphStatus GetPlatformInfo(gert::TilingContext* context, ClaGateBackwardTilingParam& params)
+{
+    auto platformInfo = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    auto platform = platform_ascendc::PlatformAscendC(platformInfo);
+    params.totalCoreNum = platform.GetCoreNumAiv();
+    OP_CHECK_IF(params.totalCoreNum <= 0, OP_LOGE(context->GetNodeName(), "Failed to get core num."),
+                return ge::GRAPH_FAILED);
+    uint64_t ubSize = 0;
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    params.ubSize = static_cast<int64_t>(ubSize);
+    return ge::GRAPH_SUCCESS;
+}
+
+bool ValidateShapeAndGetHeads(gert::TilingContext* context, ClaGateBackwardTilingParam& params)
+{
+    auto gradShapePtr = context->GetInputShape(INPUT_GRAD_MERGED);
+    auto globalOutShapePtr = context->GetInputShape(INPUT_GLOBAL_OUT);
+    auto localOutShapePtr = context->GetInputShape(INPUT_LOCAL_OUT);
+    auto globalLogitsShapePtr = context->GetInputShape(INPUT_GLOBAL_GATE_LOGITS);
+    auto localLogitsShapePtr = context->GetInputShape(INPUT_LOCAL_GATE_LOGITS);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradShapePtr);
+    OP_CHECK_NULL_WITH_CONTEXT(context, globalOutShapePtr);
+    OP_CHECK_NULL_WITH_CONTEXT(context, localOutShapePtr);
+    OP_CHECK_NULL_WITH_CONTEXT(context, globalLogitsShapePtr);
+    OP_CHECK_NULL_WITH_CONTEXT(context, localLogitsShapePtr);
+    const auto& grad = gradShapePtr->GetStorageShape();
+    const auto& globalOut = globalOutShapePtr->GetStorageShape();
+    const auto& localOut = localOutShapePtr->GetStorageShape();
+    const auto& globalLogits = globalLogitsShapePtr->GetStorageShape();
+    const auto& localLogits = localLogitsShapePtr->GetStorageShape();
+
+    // TND 三路：[T, N, D]（global_out / local_out 必须 3 维且一致）。
+    OP_CHECK_IF(globalOut.GetDimNum() != 3 || localOut.GetDimNum() != 3,
+                OP_LOGE(context->GetNodeName(), "global_out and local_out must be 3D [T, N, D]."), return false);
+    OP_CHECK_IF(globalOut != localOut,
+                OP_LOGE(context->GetNodeName(), "global_out and local_out must have the same shape."), return false);
+
+    const int64_t t = globalOut.GetDim(0);
+    const int64_t n = globalOut.GetDim(1);
+    const int64_t d = globalOut.GetDim(2);
+    OP_CHECK_IF(d != 128 && d != 256,
+                OP_LOGE(context->GetNodeName(), "head dim D=%ld must be 128 or 256.", d), return false);
+    OP_CHECK_IF(t < 0 || n < 0, OP_LOGE(context->GetNodeName(), "dynamic shape not handled here."), return false);
+
+    // grad_merged：允许 [T, N, D] 或等价 view [T, N*D]（元素数一致即可）。
+    OP_CHECK_IF(grad.GetDimNum() < MIN_RANK || grad.GetDimNum() > MAX_RANK,
+                OP_LOGE(context->GetNodeName(), "grad_merged rank out of [2, %ld].", MAX_RANK), return false);
+    int64_t gradElems = 1;
+    for (size_t i = 0; i < grad.GetDimNum(); ++i) {
+        gradElems *= grad.GetDim(i);
+    }
+    const int64_t tndElems = t * n * d;
+    OP_CHECK_IF(gradElems != tndElems,
+                OP_LOGE(context->GetNodeName(), "grad_merged element count %ld != T*N*D=%ld.", gradElems, tndElems),
+                return false);
+
+    // gate logits：[T, N] 或 [T, N, 1]，元素数必须等于 T*N。
+    OP_CHECK_IF(globalLogits != localLogits,
+                OP_LOGE(context->GetNodeName(), "global_gate_logits/local_gate_logits shapes differ."), return false);
+    OP_CHECK_IF(globalLogits.GetDimNum() != 2 && globalLogits.GetDimNum() != 3,
+                OP_LOGE(context->GetNodeName(), "gate logits must be 2D [T,N] or 3D [T,N,1]."), return false);
+    if (globalLogits.GetDimNum() == 3) {
+        OP_CHECK_IF(globalLogits.GetDim(2) != 1,
+                    OP_LOGE(context->GetNodeName(), "3D gate logits last dim must be 1."), return false);
+    }
+    OP_CHECK_IF(globalLogits.GetDim(0) != t || globalLogits.GetDim(1) != n,
+                OP_LOGE(context->GetNodeName(), "gate logits [T,N] must match global_out."), return false);
+
+    params.headNum = n;
+    params.headDim = d;
+    params.totalHeads = t * n;
+    return true;
+}
+
+} // namespace
+
+ge::graphStatus TilingForClaGateBackward(gert::TilingContext* context)
+{
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
+
+    ClaGateBackwardTilingParam params;
+    OP_CHECK_IF(GetPlatformInfo(context, params) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "GetPlatformInfo failed."), return ge::GRAPH_FAILED);
+
+    // dtype 校验：5 路输入同 dtype（BF16 / FP16）。
+    auto gradDesc = context->GetInputDesc(INPUT_GRAD_MERGED);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradDesc);
+    auto dtype = gradDesc->GetDataType();
+    OP_CHECK_IF(INPUT_SUPPORT_DTYPE_SET.count(dtype) == 0,
+                OP_LOGE(context->GetNodeName(), "grad_merged dtype %s not supported.",
+                        ge::TypeUtils::DataTypeToSerialString(dtype).c_str()),
+                return ge::GRAPH_FAILED);
+    for (int64_t idx = 1; idx <= 4; ++idx) {
+        auto desc = context->GetInputDesc(idx);
+        OP_CHECK_NULL_WITH_CONTEXT(context, desc);
+        OP_CHECK_IF(desc->GetDataType() != dtype,
+                    OP_LOGE(context->GetNodeName(), "all inputs must have the same dtype as grad_merged."),
+                    return ge::GRAPH_FAILED);
+    }
+
+    // layout 属性校验：当前仅支持 "TND"。attr 可选，缺省视为 "TND"。
+    const char* layout = LAYOUT_TND;
+    auto attrs = context->GetAttrs();
+    if (attrs != nullptr) {
+        auto layoutPtr = attrs->GetAttrPointer<char>(ATTR_LAYOUT);
+        if (layoutPtr != nullptr) {
+            layout = layoutPtr;
+        }
+    }
+    OP_CHECK_IF(std::strcmp(layout, LAYOUT_TND) != 0,
+                OP_LOGE(context->GetNodeName(), "layout only supports \"TND\", but got %s.", layout),
+                return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(!ValidateShapeAndGetHeads(context, params),
+                OP_LOGE(context->GetNodeName(), "shape validation failed."), return ge::GRAPH_FAILED);
+
+    auto data = context->GetTilingData<ClaGateBackwardTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, data);
+    *data = {};
+    data->headNum = params.headNum;
+    data->headDim = params.headDim;
+    data->totalHeads = params.totalHeads;
+
+    // 空 Tensor：acknn 侧已提前返回，这里仅做安全兜底（单核、0 行，kernel 直接退出）。
+    if (params.totalHeads == 0) {
+        data->usedCoreNum = 1;
+        data->baseCoreHeads = 0;
+        data->extraCoreCount = 0;
+        data->tile = 1;
+        data->batch = 1;
+        data->copyRatio = 1;
+        data->reduceTmpSize = ReduceTmpBytes(1, params.headDim);
+        OP_CHECK_IF(context->SetBlockDim(1) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context->GetNodeName(), "SetBlockDim failed."), return ge::GRAPH_FAILED);
+        size_t* workspaces = context->GetWorkspaceSizes(1);
+        OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
+        workspaces[0] = SYSTEM_WORKSPACE;
+        context->SetTilingKey(0);
+        return ge::GRAPH_SUCCESS;
+    }
+
+    // ---- 核间切分（详设第一节）----
+    const int64_t elemBytes = params.dtypeSize; // BF16/FP16 = 2
+    const int64_t headsForMinCopy =
+        (MIN_COPY_BYTES + params.headDim * elemBytes - 1) / (params.headDim * elemBytes);
+    const int64_t minCopyDivisor = std::min<int64_t>(params.totalHeads, std::max<int64_t>(headsForMinCopy, 1));
+    int64_t coresByCopy = params.totalHeads / minCopyDivisor; // max(1, TN / min(TN, headsForMinCopy))
+    coresByCopy = std::max<int64_t>(coresByCopy, 1);
+    params.usedCoreNum = std::min(params.totalCoreNum, coresByCopy);
+    params.usedCoreNum = std::max<int64_t>(params.usedCoreNum, 1);
+    params.baseCoreHeads = params.totalHeads / params.usedCoreNum;
+    params.extraCoreCount = params.totalHeads % params.usedCoreNum;
+    const int64_t coreHeadsMax = params.baseCoreHeads + (params.extraCoreCount > 0 ? 1 : 0);
+
+    // ---- 核内切分（详设第一节 + 第二节 UB 模型）----
+    const int64_t ubBudget = params.ubSize - UB_RESERVED_BYTES;
+    OP_CHECK_IF(ubBudget <= 0, OP_LOGE(context->GetNodeName(), "UB too small: %ld", params.ubSize),
+                return ge::GRAPH_FAILED);
+
+    int64_t tile = 0;
+    int64_t copyRatio = 1;
+    int64_t batch = 0;
+
+    // x = 1
+    int64_t tileX1 = SolveMaxTile(params.headDim, coreHeadsMax, 1, ubBudget);
+    tileX1 = tileX1 / ALIGN_ELEMS * ALIGN_ELEMS; // 32B(FP32) 对齐
+    if (tileX1 > 0) {
+        tile = tileX1;
+        copyRatio = 1;
+        batch = tileX1;
+        // 若单次 xTND 搬运不足 16KB，尝试 x=2 放大单次搬运。
+        if (batch * params.headDim * elemBytes < TARGET_COPY_BYTES) {
+            int64_t tileX2 = SolveMaxTile(params.headDim, coreHeadsMax, 2, ubBudget);
+            tileX2 = tileX2 / ALIGN_ELEMS * ALIGN_ELEMS;
+            if (tileX2 > 0 && tileX2 * 2 > batch) {
+                tile = tileX2;
+                copyRatio = 2;
+                batch = tileX2 * 2;
+            }
+        }
+    } else {
+        // 极端小 shape（coreHeadsMax < 8）：退化为整核一次计算，x=1。
+        tile = std::max<int64_t>(coreHeadsMax, 1);
+        copyRatio = 1;
+        batch = tile;
+    }
+    if (batch > coreHeadsMax) {
+        batch = coreHeadsMax;
+        copyRatio = 1;
+        tile = batch;
+    }
+    OP_CHECK_IF(tile <= 0, OP_LOGE(context->GetNodeName(), "invalid tile=%ld, intercept.", tile),
+                return ge::GRAPH_FAILED);
+
+    const int64_t reduceTmpSize = ReduceTmpBytes(tile, params.headDim);
+
+    // 精确复核：UB 占用不超过总 UB。
+    const int64_t actualUb = UbBytes(batch, tile, params.headDim, reduceTmpSize);
+    OP_CHECK_IF(actualUb > params.ubSize,
+                OP_LOGE(context->GetNodeName(), "UB overflow: tile=%ld batch=%ld x=%ld need=%ld ub=%ld", tile, batch,
+                        copyRatio, actualUb, params.ubSize),
+                return ge::GRAPH_FAILED);
+
+    data->usedCoreNum = params.usedCoreNum;
+    data->baseCoreHeads = params.baseCoreHeads;
+    data->extraCoreCount = params.extraCoreCount;
+    data->tile = tile;
+    data->batch = batch;
+    data->copyRatio = copyRatio;
+    data->reduceTmpSize = reduceTmpSize;
+
+    OP_CHECK_IF(context->SetBlockDim(static_cast<uint32_t>(params.usedCoreNum)) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "SetBlockDim failed for %ld cores", params.usedCoreNum),
+                return ge::GRAPH_FAILED);
+    size_t* workspaces = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
+    workspaces[0] = SYSTEM_WORKSPACE;
+    context->SetTilingKey(0);
+
+    OP_LOGI(context, "ClaGateBackward tiling: TN=%ld, N=%ld, D=%ld, cores=%ld, base=%ld, extra=%ld, "
+            "tile=%ld, batch=%ld, x=%ld, reduceTmp=%ld",
+            params.totalHeads, params.headNum, params.headDim, params.usedCoreNum, params.baseCoreHeads,
+            params.extraCoreCount, tile, batch, copyRatio, reduceTmpSize);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus TilingPrepareForClaGateBackward(gert::TilingParseContext* context)
+{
+    return context == nullptr ? ge::GRAPH_FAILED : ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_OPTILING(ClaGateBackward)
+    .Tiling(TilingForClaGateBackward)
+    .TilingParse<ClaGateBackwardCompileInfo>(TilingPrepareForClaGateBackward);
+
+} // namespace optiling
