@@ -19,6 +19,7 @@
 #include "platform/platform_info.h"
 #include "avg_pool_3d_tiling_common.h"
 #include "pooling/avg_pool3_d/op_host/avg_pool_cube_tiling.h"
+#include "../../../pool_utils/op_host/arch35/pool_shape_refine_utils.h"
 
 using namespace AscendC;
 using namespace ge;
@@ -381,42 +382,21 @@ ge::graphStatus CheckOutPutShape(gert::TilingContext* context_, Pool3DInputInfo&
 static void RefineShape(Pool3DInputInfo& inputData)
 {
     if (inputData.outShape[D_DIM] == 1) {
-        if (inputData.kernelSize[D_DIM] >= inputData.inputShape[D_DIM] + inputData.pad[FRONT_PAD_INDEX]) {
-            inputData.kernelSize[D_DIM] = inputData.inputShape[D_DIM];
-            inputData.pad[FRONT_PAD_INDEX] = 0;
-            inputData.pad[BACKEND_PAD_INDEX] = 0;
-        } else {
-            inputData.kernelSize[D_DIM] = inputData.kernelSize[D_DIM] - inputData.pad[FRONT_PAD_INDEX];
-            inputData.pad[FRONT_PAD_INDEX] = 0;
-            inputData.pad[BACKEND_PAD_INDEX] = 0;
-        }
-        inputData.stride[D_DIM] = inputData.kernelSize[D_DIM];
+        PoolTilingUtils::RefineAxisWhenSingleOutput(inputData.kernelSize[D_DIM], inputData.stride[D_DIM],
+                                                    inputData.inputShape[D_DIM], inputData.pad[FRONT_PAD_INDEX],
+                                                    inputData.pad[BACKEND_PAD_INDEX]);
     }
 
     if (inputData.outShape[H_DIM] == 1) {
-        if (inputData.kernelSize[H_DIM] >= inputData.inputShape[H_DIM] + inputData.pad[TOP_PAD_INDEX]) {
-            inputData.kernelSize[H_DIM] = inputData.inputShape[H_DIM];
-            inputData.pad[TOP_PAD_INDEX] = 0;
-            inputData.pad[BOTTOM_PAD_INDEX] = 0;
-        } else {
-            inputData.kernelSize[H_DIM] = inputData.kernelSize[H_DIM] - inputData.pad[TOP_PAD_INDEX];
-            inputData.pad[TOP_PAD_INDEX] = 0;
-            inputData.pad[BOTTOM_PAD_INDEX] = 0;
-        }
-        inputData.stride[H_DIM] = inputData.kernelSize[H_DIM];
+        PoolTilingUtils::RefineAxisWhenSingleOutput(inputData.kernelSize[H_DIM], inputData.stride[H_DIM],
+                                                    inputData.inputShape[H_DIM], inputData.pad[TOP_PAD_INDEX],
+                                                    inputData.pad[BOTTOM_PAD_INDEX]);
     }
 
     if (inputData.outShape[W_DIM] == 1) {
-        if (inputData.kernelSize[W_DIM] >= inputData.inputShape[W_DIM] + inputData.pad[LEFT_PAD_INDEX]) {
-            inputData.kernelSize[W_DIM] = inputData.inputShape[W_DIM];
-            inputData.pad[LEFT_PAD_INDEX] = 0;
-            inputData.pad[RIGHT_PAD_INDEX] = 0;
-        } else {
-            inputData.kernelSize[W_DIM] = inputData.kernelSize[W_DIM] - inputData.pad[LEFT_PAD_INDEX];
-            inputData.pad[LEFT_PAD_INDEX] = 0;
-            inputData.pad[RIGHT_PAD_INDEX] = 0;
-        }
-        inputData.stride[W_DIM] = inputData.kernelSize[W_DIM];
+        PoolTilingUtils::RefineAxisWhenSingleOutput(inputData.kernelSize[W_DIM], inputData.stride[W_DIM],
+                                                    inputData.inputShape[W_DIM], inputData.pad[LEFT_PAD_INDEX],
+                                                    inputData.pad[RIGHT_PAD_INDEX]);
     }
 }
 

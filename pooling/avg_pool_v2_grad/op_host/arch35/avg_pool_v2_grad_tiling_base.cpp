@@ -19,6 +19,7 @@
 #include "error_util.h"
 #include "platform/platform_info.h"
 #include "avg_pool_v2_grad_tiling_base.h"
+#include "../../../pool_utils/op_host/arch35/pool_platform_info_utils.h"
 
 using namespace AscendC;
 using namespace ge;
@@ -445,24 +446,7 @@ static ge::graphStatus CheckGradShape(gert::TilingContext* context, AvgPoolV2Gra
 
 ge::graphStatus GetAvgPoolV2GradPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, uint64_t& coreNum)
 {
-    auto platformPtr = context->GetPlatformInfo();
-    if (platformPtr == nullptr) {
-        auto compileInfoPtr = static_cast<const AvgPoolV2GradCompileInfo*>(context->GetCompileInfo());
-        OP_TILING_CHECK(compileInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(context, "compile info is null"),
-                        return ge::GRAPH_FAILED);
-        coreNum = compileInfoPtr->coreNum;
-        ubSize = compileInfoPtr->ubSize;
-    } else {
-        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
-        coreNum = ascendcPlatform.GetCoreNumAiv();
-
-        uint64_t ubSizePlatform;
-        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
-        ubSize = static_cast<int64_t>(ubSizePlatform);
-    }
-
-    OP_TILING_CHECK(coreNum == 0, CUBE_INNER_ERR_REPORT(context, "coreNum is 0"), return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
+    return PoolTilingUtils::GetPoolPlatformInfo<AvgPoolV2GradCompileInfo>(context, ubSize, coreNum);
 }
 
 ge::graphStatus GetAvgPoolV2GradShapeAttrsInfo(gert::TilingContext* context, AvgPoolV2GradInputInfo& inputData)

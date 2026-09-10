@@ -16,6 +16,7 @@
 #include "exe_graph/runtime/shape.h"
 #include "op_host/tiling_util.h"
 #include "max_pool_v3_tiling.h"
+#include "../../../pool_utils/op_host/arch35/pool_shape_refine_utils.h"
 
 using namespace ge;
 
@@ -501,29 +502,15 @@ ge::graphStatus MaxPoolV3BaseTiling::GetShapeAttrsInfo()
 void MaxPoolV3BaseTiling::RefineShape()
 {
     if (inputData.outShape[H_DIM] == 1) {
-        if (inputData.kernelSize[H_DIM] >= inputData.inputShape[H_DIM] + inputData.pad[TOP_PAD_INDEX]) {
-            inputData.kernelSize[H_DIM] = inputData.inputShape[H_DIM];
-            inputData.pad[TOP_PAD_INDEX] = 0;
-            inputData.pad[BOTTOM_PAD_INDEX] = 0;
-        } else {
-            inputData.kernelSize[H_DIM] = inputData.kernelSize[H_DIM] - inputData.pad[TOP_PAD_INDEX];
-            inputData.pad[TOP_PAD_INDEX] = 0;
-            inputData.pad[BOTTOM_PAD_INDEX] = 0;
-        }
-        inputData.stride[H_DIM] = inputData.kernelSize[H_DIM];
+        PoolTilingUtils::RefineAxisWhenSingleOutput(inputData.kernelSize[H_DIM], inputData.stride[H_DIM],
+                                                    inputData.inputShape[H_DIM], inputData.pad[TOP_PAD_INDEX],
+                                                    inputData.pad[BOTTOM_PAD_INDEX]);
     }
 
     if (inputData.outShape[W_DIM] == 1) {
-        if (inputData.kernelSize[W_DIM] >= inputData.inputShape[W_DIM] + inputData.pad[LEFT_PAD_INDEX]) {
-            inputData.kernelSize[W_DIM] = inputData.inputShape[W_DIM];
-            inputData.pad[LEFT_PAD_INDEX] = 0;
-            inputData.pad[RIGHT_PAD_INDEX] = 0;
-        } else {
-            inputData.kernelSize[W_DIM] = inputData.kernelSize[W_DIM] - inputData.pad[LEFT_PAD_INDEX];
-            inputData.pad[LEFT_PAD_INDEX] = 0;
-            inputData.pad[RIGHT_PAD_INDEX] = 0;
-        }
-        inputData.stride[W_DIM] = inputData.kernelSize[W_DIM];
+        PoolTilingUtils::RefineAxisWhenSingleOutput(inputData.kernelSize[W_DIM], inputData.stride[W_DIM],
+                                                    inputData.inputShape[W_DIM], inputData.pad[LEFT_PAD_INDEX],
+                                                    inputData.pad[RIGHT_PAD_INDEX]);
     }
 }
 

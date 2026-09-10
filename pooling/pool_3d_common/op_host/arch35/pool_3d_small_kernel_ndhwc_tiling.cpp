@@ -63,8 +63,6 @@ static constexpr int64_t B16 = 2;
 static constexpr int64_t B64 = 8;
 static constexpr int64_t B32 = 4;
 static constexpr int64_t B8 = 1;
-static constexpr int64_t MAX_DIVISOR_UB = 64 * 1024L;
-static constexpr int64_t MIN_DIVISOR_UB = 1024;
 static constexpr int64_t NO_NEED_CALC_DIVISOR = 10;
 static constexpr int64_t MAX_STRIDE = 2;
 
@@ -164,32 +162,7 @@ bool Pool3DSmallKernelNDHWCTiling::IsBufferCapable()
     return tmpTotalBufferSize <= availableUb_;
 }
 
-void Pool3DSmallKernelNDHWCTiling::CalcDivsiorUbSize(bool isPad)
-{
-    bool needColInPad = (inputData_.outShape[W_DIM] - 1) * inputData_.stride[W_DIM] + effectiveKsize_[W_DIM] <=
-                        inputData_.inputShape[W_DIM] + inputData_.pad[LEFT_PAD_INDEX] + inputData_.pad[RIGHT_PAD_INDEX];
-    bool needRowInPad = (inputData_.outShape[H_DIM] - 1) * inputData_.stride[H_DIM] + effectiveKsize_[H_DIM] <=
-                        inputData_.inputShape[H_DIM] + inputData_.pad[TOP_PAD_INDEX] + inputData_.pad[BOTTOM_PAD_INDEX];
-    bool needDepthInPad = (inputData_.outShape[D_DIM] - 1) * inputData_.stride[D_DIM] + effectiveKsize_[D_DIM] <=
-                          inputData_.inputShape[D_DIM] + inputData_.pad[FRONT_PAD_INDEX] +
-                              inputData_.pad[BACKEND_PAD_INDEX];
-    allNeedInPad_ = needColInPad && needRowInPad && needDepthInPad;
-    if (inputData_.poolMode != OP_TYPE_AVG_POOL_3D || (!isPad) || (allNeedInPad_ && inputData_.countIncludePad)) {
-        divisorUbSize_ = 0;
-        return;
-    }
-    int64_t oneBatchOutNum = inputData_.outShape[W_DIM] * inputData_.outShape[H_DIM] * inputData_.outShape[D_DIM];
-    int64_t oneBatchDivisorBuffer = Ops::Base::CeilAlign(oneBatchOutNum * sizeof(float),
-                                                         static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_)));
-    if (oneBatchDivisorBuffer <= MIN_DIVISOR_UB) {
-        divisorUbSize_ = MIN_DIVISOR_UB;
-    } else if (oneBatchDivisorBuffer <= MAX_DIVISOR_UB) {
-        divisorUbSize_ = oneBatchDivisorBuffer;
-    } else {
-        divisorUbSize_ = 0;
-        needCalcDivisorBuffer_ = true;
-    }
-}
+void Pool3DSmallKernelNDHWCTiling::CalcDivsiorUbSize(bool isPad) { CalcDivsiorUbSizeCommon(isPad, effectiveKsize_); }
 
 void Pool3DSmallKernelNDHWCTiling::CalcDivisorMode()
 {
@@ -414,26 +387,10 @@ void Pool3DSmallKernelNDHWCTiling::CalcSplitMaxCols(int64_t minInRows, int64_t m
 
 void Pool3DSmallKernelNDHWCTiling::CalcSplitMaxBatch(int64_t oneBacthBuffer, int64_t oneBatchInputSize)
 {
-    if (oneBatchInputSize <= 0 || oneBacthBuffer <= 0) {
+    if (!CalcSplitMaxBatchCommon(oneBacthBuffer, oneBatchInputSize, MAX_INPUT_ELEMENTS)) {
         OP_LOGI(context_, "MaxPool oneBatchInputSize is %ld, oneBacthBuffer id %ld", oneBatchInputSize, oneBacthBuffer);
-        nLoop_ = ubFactorN_;
-        dLoop_ = 1;
-        hLoop_ = 1;
-        wLoop_ = 1;
         return;
     }
-    outUbFactorD_ = inputData_.outShape[D_DIM];
-    outUbFactorH_ = inputData_.outShape[H_DIM];
-    outUbFactorW_ = inputData_.outShape[W_DIM];
-    ubFactorN_ = std::min(inputData_.batches, availableUb_ / oneBacthBuffer);
-    int64_t inputBufferSize = ubFactorN_ * oneBatchInputSize;
-    if (inputBufferSize > MAX_INPUT_ELEMENTS) {
-        ubFactorN_ = MAX_INPUT_ELEMENTS / oneBatchInputSize;
-    }
-    nLoop_ = (inputData_.batches + ubFactorN_ - 1) / ubFactorN_;
-    dLoop_ = 1;
-    hLoop_ = 1;
-    wLoop_ = 1;
     splitMode_ = SPLIT_BATCHS;
 }
 

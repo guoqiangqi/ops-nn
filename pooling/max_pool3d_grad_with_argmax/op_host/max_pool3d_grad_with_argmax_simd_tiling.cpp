@@ -16,6 +16,7 @@
 #include "platform/platform_info.h"
 #include "op_host/tiling_templates_registry.h"
 #include "max_pool3d_grad_with_argmax_tiling_arch35.h"
+#include "../../pool_grad_common/op_host/arch35/pool_grad_tiling_split_helper.h"
 
 namespace optiling {
 static constexpr int64_t FLOAT16_SIZE = 2;
@@ -56,17 +57,10 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::InitializationVars()
         baseData.dProBatchSize = Ops::Base::CeilDiv(effectiveDKernel, inputData.dStride);
     }
 
-    baseData.hProBatchSize = 1;
     int64_t effectiveHKernel = (inputData.hKernel - 1) * inputData.hDilation + 1;
-    if (effectiveHKernel > inputData.hStride) {
-        baseData.hProBatchSize = Ops::Base::CeilDiv(effectiveHKernel, inputData.hStride);
-    }
-
-    baseData.wProBatchSize = 1;
     int64_t effectiveWKernel = (inputData.wKernel - 1) * inputData.wDilation + 1;
-    if (effectiveWKernel > inputData.wStride) {
-        baseData.wProBatchSize = Ops::Base::CeilDiv(effectiveWKernel, inputData.wStride);
-    }
+    baseData.hProBatchSize = PoolGradTiling::CalcProBatchSize(effectiveHKernel, inputData.hStride);
+    baseData.wProBatchSize = PoolGradTiling::CalcProBatchSize(effectiveWKernel, inputData.wStride);
 
     baseData.isOverlap = 0;
     if (baseData.wProBatchSize != 1 || baseData.hProBatchSize != 1 || baseData.dProBatchSize != 1) {

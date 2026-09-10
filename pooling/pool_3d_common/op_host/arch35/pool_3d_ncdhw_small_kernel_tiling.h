@@ -24,6 +24,7 @@
 #include "avg_pool_3d_tiling_common.h"
 #include "max_pool_3d_tiling_common.h"
 #include "pool_3d_tiling_common.h"
+#include "../../../pool_utils/op_host/arch35/pool_3d_small_kernel_tiling_base.h"
 
 namespace optiling {
 BEGIN_TILING_DATA_DEF(Pool3DNcdhwSmallKernelTilingData)
@@ -83,9 +84,9 @@ REGISTER_TILING_DATA_CLASS(AvgPool3D_300002, Pool3DNcdhwSmallKernelTilingData);
 REGISTER_TILING_DATA_CLASS(AvgPool3D_300003, Pool3DNcdhwSmallKernelTilingData);
 REGISTER_TILING_DATA_CLASS(AvgPool3D_300004, Pool3DNcdhwSmallKernelTilingData);
 
-class Pool3DNcdhwSmallKernelTiling : public TilingBaseClass {
+class Pool3DNcdhwSmallKernelTiling : public Pool3DSmallKernelTilingBase {
 public:
-    explicit Pool3DNcdhwSmallKernelTiling(gert::TilingContext* context) : TilingBaseClass(context) {}
+    explicit Pool3DNcdhwSmallKernelTiling(gert::TilingContext* context) : Pool3DSmallKernelTilingBase(context) {}
 
     ~Pool3DNcdhwSmallKernelTiling() override {}
 
@@ -120,26 +121,15 @@ protected:
     int64_t CalcOutputSizeByInput(int64_t inputSize, uint32_t dim, bool isSparse);
     int64_t CalxMaxInputSize(int64_t inputSize, int64_t orgInputAndPad, bool isSparse);
     Pool3DNcdhwSmallKernelTilingData tilingData_;
-    Pool3DInputInfo inputData_;
     uint64_t coreNum_ = 1;
     uint64_t ubSize_ = 0;
     int64_t blockFactor_{0};
     int64_t blockTail_{0};
-    int64_t ubFactorN_{0};
-    int64_t outUbFactorD_{0};
-    int64_t outUbFactorH_{0};
-    int64_t outUbFactorW_{0};
-    int64_t nLoop_{0};
-    int64_t dLoop_{0};
-    int64_t hLoop_{0};
-    int64_t wLoop_{0};
     bool isPadding_{false};
     int64_t oneBlockNum_{32};
     int64_t paraNum_{64};
-    int64_t availableUb_{0};
     int64_t inUbSize_{0};
     int64_t outUbSize_{0};
-    int64_t divisorUbSize_{0};
     int64_t usedCoreNum_{0};
     int64_t channel_{1};
     int32_t gatherMode_{0};
@@ -151,8 +141,6 @@ protected:
     int32_t useTraiTwo_{0};
     int32_t sparseMode_{0};
     bool needDivsiorUb_ = false;
-    bool allNeedInPad_ = false;
-    bool needCalcDivisorBuffer_ = false;
     std::array<int64_t, DHW_DIMS> effectiveKsize_;
     bool isZero_{false};
     bool isSparseW_{false};
