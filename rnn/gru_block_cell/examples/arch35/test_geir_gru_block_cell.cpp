@@ -347,12 +347,17 @@ int main()
         }
         const float* got = reinterpret_cast<const float*>(t.GetData());
         allPass &= CompareOutput(got, want[k]->data(), n, kNames[k]);
+        if (allPass) {
+            printf("Shape, dtype and values PASSED for [%ld,%ld]\n", static_cast<long>(BATCH),
+                   static_cast<long>(HIDDEN_SIZE));
+        }
     }
 
     delete session;
     ge::GEFinalize();
 
     if (allPass) {
+        printf("GruBlockCell static GEIR verification PASSED\n");
         printf("Run test_geir_gru_block_cell success.\n");
         return SUCCESS;
     }
