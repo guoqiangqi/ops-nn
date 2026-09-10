@@ -304,24 +304,24 @@ static aclnnStatus FillScalar(aclTensor* out, float val, aclOpExecutor* executor
 }
 
 static bool HandleGroupNormEmptyTensor(const aclTensor* self, aclTensor* meanOut, aclTensor* rstdOut,
-                                         aclOpExecutor* executor, uint64_t* workspaceSize)
+                                       aclOpExecutor* executor, uint64_t* workspaceSize)
 {
     if (!self->IsEmpty()) {
         return false;
     }
-        // 空Tensor情况下，meanOut输出0, rstdOut输出NAN
-        ret = FillScalar(meanOut, 0, executor);
-        CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        ret = FillScalar(rstdOut, std::numeric_limits<float>::quiet_NaN(), executor);
-        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    // 空Tensor情况下，meanOut输出0, rstdOut输出NAN
+    ret = FillScalar(meanOut, 0, executor);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    ret = FillScalar(rstdOut, std::numeric_limits<float>::quiet_NaN(), executor);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
     *workspaceSize = 0;
     return true;
 }
 
 static aclnnStatus ComputeGroupNormResult(const aclTensor* self, const aclTensor* gamma, const aclTensor* beta,
-                                              int64_t N, int64_t C, int64_t group, double eps, bool isNormSocLists,
-                                              aclOpExecutor* executor, const aclTensor*& y, const aclTensor*& mean,
-                                              const aclTensor*& variance)
+                                          int64_t N, int64_t C, int64_t group, double eps, bool isNormSocLists,
+                                          aclOpExecutor* executor, const aclTensor*& y, const aclTensor*& mean,
+                                          const aclTensor*& variance)
 {
     auto selfContiguous = l0op::Contiguous(self, executor);
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -378,7 +378,6 @@ aclnnStatus aclnnGroupNormGetWorkspaceSize(const aclTensor* self, const aclTenso
                                            aclTensor* meanOut, aclTensor* rstdOut, uint64_t* workspaceSize,
                                            aclOpExecutor** executor)
 {
-
     L2_DFX_PHASE_1(aclnnGroupNorm, DFX_IN(self, gamma, beta, N, C, HxW, group, eps), DFX_OUT(out, meanOut, rstdOut));
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
@@ -399,8 +398,8 @@ aclnnStatus aclnnGroupNormGetWorkspaceSize(const aclTensor* self, const aclTenso
     const aclTensor* y = nullptr;
     const aclTensor* mean = nullptr;
     const aclTensor* variance = nullptr;
-    auto coreRet = ComputeGroupNormResult(self, gamma, beta, N, C, group, eps, isNormSocLists,
-                                          uniqueExecutor.get(), y, mean, variance);
+    auto coreRet = ComputeGroupNormResult(self, gamma, beta, N, C, group, eps, isNormSocLists, uniqueExecutor.get(), y,
+                                          mean, variance);
     CHECK_RET(coreRet == ACLNN_SUCCESS, coreRet);
 
     auto outViewCopyResult = l0op::ViewCopy(y, out, uniqueExecutor.get());
@@ -436,7 +435,8 @@ aclnnStatus aclnnGroupNormGetWorkspaceSize(const aclTensor* self, const aclTenso
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;
-}aclnnStatus aclnnGroupNorm(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+}
+aclnnStatus aclnnGroupNorm(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnGroupNorm);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);

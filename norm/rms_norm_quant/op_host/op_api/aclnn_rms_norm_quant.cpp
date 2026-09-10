@@ -300,9 +300,8 @@ aclnnStatus Int42Int32PackedTensor(const aclTensor* y, const aclTensor*& outTens
 }
 
 static aclnnStatus RunRmsNormQuantKernel(const aclTensor* xCont, const aclTensor* scaleCont,
-                                                const aclTensor* offsetCont, const aclTensor* gamma,
-                                                const aclTensor* beta, double epsilon, int32_t yType, aclTensor* y,
-                                                aclOpExecutor* executor)
+                                         const aclTensor* offsetCont, const aclTensor* gamma, const aclTensor* beta,
+                                         double epsilon, int32_t yType, aclTensor* y, aclOpExecutor* executor)
 {
     aclnnStatus ret = ACLNN_SUCCESS;
     if (Ops::NN::AclnnUtil::IsRegbase()) {
@@ -312,8 +311,7 @@ static aclnnStatus RunRmsNormQuantKernel(const aclTensor* xCont, const aclTensor
         CHECK_RET(gammaCont != nullptr, ACLNN_ERR_INNER_NULLPTR);
         CHECK_RET(betaCont != nullptr, ACLNN_ERR_INNER_NULLPTR);
         std::array<aclTensor*, kRmsNormQuantResultNum> addRmsNormQuantOuts = l0op::RmsNormQuantV2(
-            xCont, gammaCont, scaleCont, nullptr, offsetCont, nullptr, betaCont, epsilon, divMode, yType,
-            executor);
+            xCont, gammaCont, scaleCont, nullptr, offsetCont, nullptr, betaCont, epsilon, divMode, yType, executor);
         aclTensor* resultTensor = std::get<IDX_0>(addRmsNormQuantOuts);
         CHECK_RET(resultTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
         const aclTensor* outTensor = resultTensor;
@@ -349,7 +347,6 @@ aclnnStatus aclnnRmsNormQuantGetWorkspaceSize(const aclTensor* x, const aclTenso
                                               const aclTensor* scale, const aclTensor* offset, double epsilon,
                                               aclTensor* y, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
     L2_DFX_PHASE_1(aclnnRmsNormQuant, DFX_IN(x, gamma, beta, scale, offset, epsilon), DFX_OUT(y));
     // 创建OpExecutor
@@ -372,13 +369,13 @@ aclnnStatus aclnnRmsNormQuantGetWorkspaceSize(const aclTensor* x, const aclTenso
     CHECK_RET(xCont != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(offsetCont != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(scaleCont != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    ret = RunRmsNormQuantKernel(xCont, scaleCont, offsetCont, gamma, beta, epsilon, yType, y,
-                                    uniqueExecutor.get());
+    ret = RunRmsNormQuantKernel(xCont, scaleCont, offsetCont, gamma, beta, epsilon, yType, y, uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;
-}aclnnStatus aclnnRmsNormQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+}
+aclnnStatus aclnnRmsNormQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnRmsNormQuant);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);

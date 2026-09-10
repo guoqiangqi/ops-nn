@@ -334,10 +334,9 @@ static void SetUbTiling(GroupNormTilingData& tilingData)
 }
 
 // 按归约轴和通道轴的UB占用选择TwoPass或Welford模板。
-static bool TrySetFullLoadTiling(const gert::TilingContext* context, GroupNormTilingData& tilingData,
-                                   int64_t ubSize, int64_t xDtypeSize, int64_t reduceCount, int64_t gammaUbSize,
-                                   int64_t betaUbSize, int64_t& otherUbSize, int64_t& ubRemain,
-                                   int64_t& maxReduceCount)
+static bool TrySetFullLoadTiling(const gert::TilingContext* context, GroupNormTilingData& tilingData, int64_t ubSize,
+                                 int64_t xDtypeSize, int64_t reduceCount, int64_t gammaUbSize, int64_t betaUbSize,
+                                 int64_t& otherUbSize, int64_t& ubRemain, int64_t& maxReduceCount)
 {
     if (maxReduceCount > reduceCount) {
         isReduceFullLoad = true;
@@ -368,7 +367,6 @@ static bool TrySetFullLoadTiling(const gert::TilingContext* context, GroupNormTi
 static void SetTilingKey4Ascend950(const gert::TilingContext* context, int64_t& maxReduceCount, int64_t& ubRemain,
                                    bool& isReduceFullLoad, GroupNormTilingData& tilingData)
 {
-
     auto compileInfo = context->GetCompileInfo<GroupNormCompileInfo>();
     int64_t ubSize = compileInfo->ubSize;
     int64_t blockSize = compileInfo->blockSize;
@@ -400,8 +398,8 @@ static void SetTilingKey4Ascend950(const gert::TilingContext* context, int64_t& 
     OP_CHECK_IF((xDtypeSize == 0), OP_LOGE(context->GetNodeName(), "xDtypeSize is zero."), return);
     maxReduceCount = (ubRemain / (DOUBLE_BUFFER * BUFFER_NUM)) / xDtypeSize;
 
-    if (TrySetFullLoadTiling(context, tilingData, ubSize, xDtypeSize, reduceCount, gammaUbSize, betaUbSize,
-                              otherUbSize, ubRemain, maxReduceCount)) {
+    if (TrySetFullLoadTiling(context, tilingData, ubSize, xDtypeSize, reduceCount, gammaUbSize, betaUbSize, otherUbSize,
+                             ubRemain, maxReduceCount)) {
         return;
     }
     isReduceFullLoad = false;
@@ -414,7 +412,8 @@ static void SetTilingKey4Ascend950(const gert::TilingContext* context, int64_t& 
         tilingData.set_tilingKey(static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_WELFORD_PERF));
     }
     maxReduceCount = (ubRemain / (DOUBLE_BUFFER * BUFFER_NUM)) / xDtypeSize;
-}static void SetDichotomyAddParams(const gert::TilingContext* context, GroupNormTilingData& tilingData)
+}
+static void SetDichotomyAddParams(const gert::TilingContext* context, GroupNormTilingData& tilingData)
 {
     int64_t reduceCount = tilingData.get_shapeD() * tilingData.get_hwNum();
     int64_t dichotomyAddPower = 0;
