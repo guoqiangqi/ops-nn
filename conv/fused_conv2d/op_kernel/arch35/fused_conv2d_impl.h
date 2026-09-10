@@ -51,6 +51,17 @@
  * 的底边」，那只在 pad2 <= (ho1+2*pad2-kh) % stride2 时成立 —— 比如 stride2 = 1
  * 就永远不成立。所以这一版每个 band 的四个 pad 都是现算的。
  *
+ * MTE2 的排布
+ * ----------
+ * MTE2 是一条**顺序**流水，所以「什么时候发」等价于「谁排在谁前面」。一个 chunk
+ * 要搬三样：fm（本 band 的输入）、w1、w2。conv1 只等 fm 和 w1，conv2 才要 w2 ——
+ * 于是 w2 排在 fm 后面、用自己的 MTE2->MTE1 事件，整个 conv1 期间它一直在飞，
+ * 到 conv2 开头才落地。w2 占一个 chunk 全部 MTE2 搬运的 26%~46%（随形状），
+ * 上一版把它放在前缀里，等于让 conv1 先干等它搬完。
+ *
+ * 还没盖住的是 fm 自己（每 chunk 最大的一笔）。要盖它得把它按 conv1 的 M 分块
+ * 切成几段边搬边算，或者双缓冲 —— 后者要多一份 fm 的 L1，而 L1 已经占到 91%。
+ *
  * bias 走 BT
  * ----------
  * 两个 bias 都经 BT（C2）表在第一条 mmad 之前进 L0C，加在**累加器的量纲**上，
@@ -160,6 +171,8 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY0> l1Ready0;
     SEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_L1FREE1> l1Free1;
     SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY1> l1Ready1;
+    // w2 单独一个 MTE2->MTE1 事件：conv1 不等它，conv2 才等。见下面灌 w2 那段。
+    SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READYW2> l1ReadyW2;
     SEvent<PIPE_M, PIPE_MTE1, true, EVID_L0FREE0> l0Free0;
     SEvent<PIPE_MTE1, PIPE_M, false, EVID_L0READY0> l0Ready0;
     DEvent<PIPE_M, PIPE_MTE1, true, EVID_L0FREE1_A, EVID_L0FREE1_B> l0Free1;
@@ -221,15 +234,13 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     DBuff<int32_t, TPosition::C2> bt;
     bt.InitAt(BT_S0_ADDR, BT_SLOT_ELEMS);
 
-    // ---- 前缀：两套权重 + 两个 bias ----
+    // ---- 前缀：conv1 的权重 + 两个 bias ----
     // FRACTAL_Z 直接连续拷贝 —— 它展平之后就是 L0B 要的 NZ 块，没有格式转换。
     //
-    // w2 上一版是**每个 chunk 都重灌一次**（为了让第一个 chunk 的 conv1 把它的
-    // 延迟盖住）。那对第一个 chunk 有意义，对后面每一个都是白搬 —— w2l1 那段 L1
-    // 谁也不会去写。这一版挪到前缀里只灌一次。
+    // **w2 不在这里灌**，它挪到了第一个 chunk 的 MTE2 相位、排在 fm 后面。理由见
+    // 那一段：MTE2 是一条**顺序**流水，把 w2 放在这里等于让 conv1 先干等它搬完。
     l1Free0.wait();
     GM2L1(w1l1, w1, 1, g.w1Elems * ELEM_BYTES / 32, 0, 0);
-    GM2L1(w2l1, w2, 1, g.w2Elems * ELEM_BYTES / 32, 0, 0);
     // bias 是可选的。不带 bias 时这两条搬运和下面的 L1->BT 都不发 —— 累加初值
     // 改由 mmad 的 cmatrixInitVal 清零提供。
     // 字节数：fp16 的 bias 是 half（cout%16==0 -> cout*2 整除 32），int8 的是
@@ -303,6 +314,27 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         l1Free1.wait();
         GM2L1_DN2NZ(fm, x[xImgBase + bd.xRow0 * wi], ci, bd.xRows * wi, hi * wi);
         l1Ready1.set();
+        // ---- w2：唯一一次，排在 fm 后面，让 conv1 把它盖住 ----------------
+        // 这一段的位置是**算出来的，不是随手放的**，三个约束卡死了它：
+        //
+        //   1. MTE2 是一条顺序流水。放在前缀里（fm 之前）不是「提前搬」，是
+        //      「插队」—— conv1 要等的是 fm，而 fm 排在 w2 后面，等于白等一次
+        //      w2 的搬运时间。上一版就是这样，w2 占每个 chunk 全部 MTE2 搬运的
+        //      26%~46%（形状不同），而且一点没被盖住。
+        //   2. conv1 不能等它。所以 w2 用**自己的** MTE2->MTE1 事件，
+        //      l1Ready1 只管 fm；MTE1 拿到 fm 就去做 img2col，MTE2 这边继续搬 w2。
+        //   3. conv2 的第一条 L0NZ2NZ 之前必须等到。就在下面 conv2 相位开头。
+        //
+        // 只在本核第一个 chunk 灌：w2l1 那段 L1 之后谁也不会去写。更早的一版是
+        // 每个 chunk 重灌一次（为了盖延迟），那对第一个 chunk 有意义，对后面
+        // 每一个都是白搬 —— 现在两头都占上了。
+        //
+        // 信用账：set 和 wait 都只在 chunk == cLo 这一支，各一次。上面那个
+        // 「t1.n == 0 就 break」在这两行之前，所以不会出现 set 了没 wait。
+        if (chunk == cLo) {
+            GM2L1(w2l1, w2, 1, g.w2Elems * ELEM_BYTES / 32, 0, 0);
+            l1ReadyW2.set();
+        }
         l1Ready1.wait();
 
         midFree.wait();
@@ -410,6 +442,10 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
 
         midReady.set();
         midReady.wait();
+        // w2 的搬运在 conv1 期间一直在飞，到这里才需要它落地。
+        if (chunk == cLo) {
+            l1ReadyW2.wait();
+        }
 
         // ---- conv2 + 收尾 ----
         // 换相位：mid 是另一张图（midReal 行、宽 wo1、通道 cout1），pad 和 stride
