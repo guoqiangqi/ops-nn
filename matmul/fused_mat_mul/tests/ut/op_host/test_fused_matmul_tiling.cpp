@@ -9,6 +9,8 @@
  */
 
 #include <iostream>
+#include <algorithm>
+#include <iterator>
 #include <vector>
 #include <thread>
 #include <nlohmann/json.hpp>
@@ -3051,6 +3053,32 @@ static TilingTestParam ascend950_cases_params[] = {
      {1, 3, 1},
      {1, 3, 1}},
 };
+
+TEST(FusedMatMulA5MergeBatch, Relu3D2D)
+{
+    const auto it = std::find_if(
+        std::begin(ascend950_cases_params), std::end(ascend950_cases_params),
+        [](const TilingTestParam& p) { return p.case_name == "FusedMatMul_950_bmm_aswt_relu"; });
+    ASSERT_NE(it, std::end(ascend950_cases_params));
+
+    auto p = *it;
+    p.trans_a = false;
+    p.enable_hf32 = true;
+    p.has_bias = true;
+    p.x1_shape = p.x1_orishape = {50, 1, 448};
+    p.x2_shape = p.x2_orishape = {448, 896};
+    p.y_shape = p.y_orishape = {50, 1, 896};
+    p.block_dim = 32;
+    p.tiling_key = 83887104UL;
+    p.tiling_data.clear();
+    TestOneParamCase(p);
+
+    // The reverse 2D x 3D broadcast is not mergeable and remains unsupported on A5.
+    p.x1_shape = p.x1_orishape = {1, 448};
+    p.x2_shape = p.x2_orishape = {50, 448, 896};
+    p.expected_status = ge::GRAPH_FAILED;
+    TestOneParamCase(p);
+}
 
 INSTANTIATE_TEST_CASE_P(FusedMatMulAscend950, FusedMatMulTilingRuntime, testing::ValuesIn(ascend950_cases_params));
 } // namespace
