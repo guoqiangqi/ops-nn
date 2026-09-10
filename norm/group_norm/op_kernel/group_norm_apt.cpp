@@ -28,19 +28,19 @@ extern "C" __global__ __aicore__ void group_norm(GM_ADDR x, GM_ADDR gamma, GM_AD
     // 根据tiling key分派全载或分块归约模板。
     if (TILING_KEY_IS(TILINGKEY_WELFORD_PERF)) {
         GroupNorm::GroupNormWelford<DTYPE_X, DTYPE_X> op;
-        op.Init(x, gamma, beta, y, mean, variance, workspace, &tilingData);
+        op.Init(x, gamma, beta, y, mean, variance, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILINGKEY_TWOPASS_PERF)) {
         GroupNorm::GroupNormTwoPass<DTYPE_X, DTYPE_X> op;
-        op.Init(x, gamma, beta, y, mean, variance, workspace, &tilingData);
+        op.Init(x, gamma, beta, y, mean, variance, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILINGKEY_WELFORD_GENERALIZED)) {
         GroupNorm::GroupNormWelfordGeneralized<DTYPE_X, DTYPE_X> op;
-        op.Init(x, gamma, beta, y, mean, variance, workspace, &tilingData);
+        op.Init(x, gamma, beta, y, mean, variance, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILINGKEY_TWOPASS_GENERALIZED)) {
         GroupNorm::GroupNormTwoPassGeneralized<DTYPE_X, DTYPE_X> op;
-        op.Init(x, gamma, beta, y, mean, variance, workspace, &tilingData);
+        op.Init(x, gamma, beta, y, mean, variance, &tilingData);
         op.Process();
     }
 }

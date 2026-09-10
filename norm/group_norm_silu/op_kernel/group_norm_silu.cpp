@@ -33,55 +33,55 @@ extern "C" __global__ __aicore__ void group_norm_silu(GM_ADDR x, GM_ADDR gamma, 
 
     if (TILING_KEY_IS(1011)) {
         GroupNormSilu::GroupNormSiluSmallB16<DTYPE_X, DTYPE_X> op;
-        op.Init(x, gamma, beta, silu, mean, rstd, workspace, &tilingData);
+        op.Init(x, gamma, beta, silu, mean, rstd, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(1012)) {
         GroupNormSilu::GroupNormSiluSmallB16<DTYPE_X, float> op;
-        op.Init(x, gamma, beta, silu, mean, rstd, workspace, &tilingData);
+        op.Init(x, gamma, beta, silu, mean, rstd, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(102)) {
         GroupNormSilu::GroupNormSiluSmallB32<float> op;
-        op.Init(x, gamma, beta, silu, mean, rstd, workspace, &tilingData);
+        op.Init(x, gamma, beta, silu, mean, rstd, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(1031)) {
         GroupNormSilu::GroupNormSiluB16<DTYPE_X, DTYPE_X> op;
-        op.Init(x, gamma, beta, silu, mean, rstd, workspace, &tilingData);
+        op.Init(x, gamma, beta, silu, mean, rstd, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(1032)) {
         GroupNormSilu::GroupNormSiluB16<DTYPE_X, float> op;
-        op.Init(x, gamma, beta, silu, mean, rstd, workspace, &tilingData);
+        op.Init(x, gamma, beta, silu, mean, rstd, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(104)) {
         GroupNormSilu::GroupNormSiluB32<float> op;
-        op.Init(x, gamma, beta, silu, mean, rstd, workspace, &tilingData);
+        op.Init(x, gamma, beta, silu, mean, rstd, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(1051)) {
         GroupNormSilu::GroupNormSiluG16<DTYPE_X, DTYPE_X> op;
-        op.Init(x, gamma, beta, silu, mean, rstd, workspace, &tilingData);
+        op.Init(x, gamma, beta, silu, mean, rstd, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(1052)) {
         GroupNormSilu::GroupNormSiluG16<DTYPE_X, float> op;
-        op.Init(x, gamma, beta, silu, mean, rstd, workspace, &tilingData);
+        op.Init(x, gamma, beta, silu, mean, rstd, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(106)) {
         GroupNormSilu::GroupNormSiluG32<float> op;
-        op.Init(x, gamma, beta, silu, mean, rstd, workspace, &tilingData);
+        op.Init(x, gamma, beta, silu, mean, rstd, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(1071)) {
         GroupNormSilu::GroupNormSiluHW1B16<DTYPE_X, DTYPE_X> op;
-        op.Init(x, gamma, beta, silu, mean, rstd, workspace, &tilingData);
+        op.Init(x, gamma, beta, silu, mean, rstd, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(1072)) {
         GroupNormSilu::GroupNormSiluHW1B16<DTYPE_X, float> op;
-        op.Init(x, gamma, beta, silu, mean, rstd, workspace, &tilingData);
+        op.Init(x, gamma, beta, silu, mean, rstd, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(108)) {
         GroupNormSilu::GroupNormSiluHW1B32<float> op;
-        op.Init(x, gamma, beta, silu, mean, rstd, workspace, &tilingData);
+        op.Init(x, gamma, beta, silu, mean, rstd, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(109)) {
         GroupNormSilu::GroupNormSiluSD<DTYPE_X, DTYPE_X> op;
-        op.Init(x, gamma, beta, silu, mean, rstd, workspace, &tilingData);
+        op.Init(x, gamma, beta, silu, mean, rstd, &tilingData);
         op.Process();
     }
 }
