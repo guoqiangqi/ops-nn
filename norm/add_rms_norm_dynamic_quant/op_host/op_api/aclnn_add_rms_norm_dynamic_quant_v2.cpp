@@ -194,11 +194,10 @@ static aclnnStatus AddRmsNormDynamicQuantV2Int42Int32PackedTensor(bool processOu
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus CopyAddRmsNormV2Results(aclTensor* y1ComputeOut, aclTensor* y2ComputeOut,
-                                                 aclTensor* xComputeOut, aclTensor* scale1ComputeOut,
-                                                 aclTensor* scale2ComputeOut, aclTensor* y1Out, aclTensor* y2Out,
-                                                 aclTensor* xOut, aclTensor* scale1Out, aclTensor* scale2Out,
-                                                 aclOpExecutor* executor)
+static aclnnStatus CopyAddRmsNormV2Results(aclTensor* y1ComputeOut, aclTensor* y2ComputeOut, aclTensor* xComputeOut,
+                                           aclTensor* scale1ComputeOut, aclTensor* scale2ComputeOut, aclTensor* y1Out,
+                                           aclTensor* y2Out, aclTensor* xOut, aclTensor* scale1Out,
+                                           aclTensor* scale2Out, aclOpExecutor* executor)
 {
     auto viewCopyY1Result = l0op::ViewCopy(y1ComputeOut, y1Out, executor);
     CHECK_RET(viewCopyY1Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -225,7 +224,6 @@ static aclnnStatus ComputeAddRmsNormDynamicQuantV2(const aclTensor* x1, const ac
                                                    aclTensor* scale2Out, bool processOut1, bool processOut2,
                                                    aclOpExecutor* executor)
 {
-
     aclTensor* y1ComputeOut = nullptr;
     aclTensor* y2ComputeOut = nullptr;
     aclTensor* xComputeOut = nullptr;
@@ -274,12 +272,13 @@ static aclnnStatus ComputeAddRmsNormDynamicQuantV2(const aclTensor* x1, const ac
     }
 
     // 将结果拷贝到输出tensor
-    CHECK_RET(CopyAddRmsNormV2Results(y1ComputeOut, y2ComputeOut, xComputeOut, scale1ComputeOut,
-                                           scale2ComputeOut, y1Out, y2Out, xOut, scale1Out, scale2Out, executor) == ACLNN_SUCCESS,
+    CHECK_RET(CopyAddRmsNormV2Results(y1ComputeOut, y2ComputeOut, xComputeOut, scale1ComputeOut, scale2ComputeOut,
+                                      y1Out, y2Out, xOut, scale1Out, scale2Out, executor) == ACLNN_SUCCESS,
               ACLNN_ERR_INNER_NULLPTR);
 
     return ACLNN_SUCCESS;
-}static const aclTensor* ContiguousTensor(const aclTensor* opt, aclOpExecutor* executor)
+}
+static const aclTensor* ContiguousTensor(const aclTensor* opt, aclOpExecutor* executor)
 {
     if (nullptr == opt) {
         return nullptr;

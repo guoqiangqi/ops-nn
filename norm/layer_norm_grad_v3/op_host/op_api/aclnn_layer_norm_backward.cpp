@@ -125,11 +125,10 @@ static bool CheckShapeEqual(const aclTensor* input, const aclIntArray* normalize
     return true;
 }
 
-static bool CheckDimLimitsAndNormalizedRange(const aclTensor* gradOut, const aclTensor* input,
-                                              const aclTensor* mean, const aclTensor* rstd,
-                                              const aclIntArray* normalizedShape, const aclBoolArray* outputMask,
-                                              const aclTensor* gradInputOut, const aclTensor* gradWeightOut,
-                                              const aclTensor* gradBiasOut)
+static bool CheckDimLimitsAndNormalizedRange(const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean,
+                                             const aclTensor* rstd, const aclIntArray* normalizedShape,
+                                             const aclBoolArray* outputMask, const aclTensor* gradInputOut,
+                                             const aclTensor* gradWeightOut, const aclTensor* gradBiasOut)
 {
     OP_CHECK_MAX_DIM(gradOut, MAX_DIM_LEN, return false);
     OP_CHECK_MAX_DIM(input, MAX_DIM_LEN, return false);
@@ -194,9 +193,8 @@ static bool CheckNormalizedShapeRelated(const aclTensor* input, const aclIntArra
 }
 
 static bool CheckMNAndOutputShapes(const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean,
-                                     const aclTensor* rstd, const aclBoolArray* outputMask,
-                                     const aclTensor* gradInputOut, const aclTensor* gradWeightOut,
-                                     const aclTensor* gradBiasOut, int64_t M, int64_t N)
+                                   const aclTensor* rstd, const aclBoolArray* outputMask, const aclTensor* gradInputOut,
+                                   const aclTensor* gradWeightOut, const aclTensor* gradBiasOut, int64_t M, int64_t N)
 {
     OP_CHECK_SHAPE_NOT_EQUAL(gradOut, input, return false);
     // 8.校验mean和rstd的shape是否相等
@@ -232,7 +230,6 @@ static bool CheckShape(const aclTensor* gradOut, const aclTensor* input, const a
                        const aclTensor* biasOptional, const aclBoolArray* outputMask, const aclTensor* gradInputOut,
                        const aclTensor* gradWeightOut, const aclTensor* gradBiasOut, int64_t M, int64_t N)
 {
-
     // 1.检查输入维度是否小于8维
     if (!CheckDimLimitsAndNormalizedRange(gradOut, input, mean, rstd, normalizedShape, outputMask, gradInputOut,
                                           gradWeightOut, gradBiasOut)) {
@@ -246,7 +243,8 @@ static bool CheckShape(const aclTensor* gradOut, const aclTensor* input, const a
         return false;
     }
     return true;
-}static aclnnStatus CheckParams(const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape,
+}
+static aclnnStatus CheckParams(const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape,
                                const aclTensor* mean, const aclTensor* rstd, const aclTensor* weightOptional,
                                const aclTensor* biasOptional, const aclBoolArray* outputMask, aclTensor* gradInputOut,
                                aclTensor* gradWeightOut, aclTensor* gradBiasOut, int64_t M, int64_t N)

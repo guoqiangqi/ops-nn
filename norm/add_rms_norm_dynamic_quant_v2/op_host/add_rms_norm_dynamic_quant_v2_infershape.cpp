@@ -68,13 +68,14 @@ static bool CheckOptionalShapeExisting(const gert::Shape* smoothShape)
 }
 
 static ge::graphStatus HandleUnknownRankShapesV2(gert::InferShapeContext* context, const gert::Shape* x1Shape,
-                                                 gert::Shape* y1Shape, gert::Shape* y2Shape, gert::Shape* y3Shape,
-                                                 gert::Shape* y4Shape, gert::Shape* outScale1Shape,
-                                                 gert::Shape* outScale2Shape, bool smooth1Exist, bool smooth2Exist,
+                                                 const gert::Shape* gammaShape, gert::Shape* y1Shape,
+                                                 gert::Shape* y2Shape, gert::Shape* y3Shape, gert::Shape* y4Shape,
+                                                 gert::Shape* outScale1Shape, gert::Shape* outScale2Shape,
+                                                 bool smooth1Exist, bool smooth2Exist,
                                                  const gert::ContinuousVector* outputMaskAttr, size_t outputMaskLen)
 {
     if (IsUnknownRank(*x1Shape) || IsUnknownRank(*gammaShape)) {
-        if (v2OutputMaskLen != OUTPUT_MASK_NULLPTR_LEN) {
+        if (outputMaskLen != OUTPUT_MASK_NULLPTR_LEN) {
             const bool* v2OutputMask = static_cast<const bool*>(outputMaskAttr->GetData());
             if (v2OutputMask[0]) {
                 SetUnknownRank(*outScale1Shape);
@@ -110,17 +111,17 @@ static ge::graphStatus HandleUnknownRankShapesV2(gert::InferShapeContext* contex
 }
 
 static ge::graphStatus FillKnownRankShapesV2(gert::InferShapeContext* context, const gert::Shape* x1Shape,
-                                              const gert::Shape& outScaleShape, gert::Shape* y1Shape,
-                                              gert::Shape* y2Shape, gert::Shape* y3Shape, gert::Shape* y4Shape,
-                                              gert::Shape* outScale1Shape, gert::Shape* outScale2Shape,
-                                              const gert::ContinuousVector* outputMaskAttr, size_t outputMaskLen,
-                                              bool smooth1Exist, bool smooth2Exist)
+                                             const gert::Shape& outScaleShape, gert::Shape* y1Shape,
+                                             gert::Shape* y2Shape, gert::Shape* y3Shape, gert::Shape* y4Shape,
+                                             gert::Shape* outScale1Shape, gert::Shape* outScale2Shape,
+                                             const gert::ContinuousVector* outputMaskAttr, size_t outputMaskLen,
+                                             bool smooth1Exist, bool smooth2Exist)
 {
     *outScale1Shape = gert::Shape({1});
     *outScale2Shape = gert::Shape({1});
 
-    if (v2OutputMaskLen != OUTPUT_MASK_NULLPTR_LEN) {
-        OP_CHECK_IF(v2OutputMaskLen != NUM_FOUR,
+    if (outputMaskLen != OUTPUT_MASK_NULLPTR_LEN) {
+        OP_CHECK_IF(outputMaskLen != NUM_FOUR,
                     OP_LOGE(context, "When output_mask is not NULL, the array size must be 4."), return GRAPH_FAILED);
 
         const bool* v2OutputMask = static_cast<const bool*>(outputMaskAttr->GetData());
@@ -153,28 +154,29 @@ static ge::graphStatus FillKnownRankShapesV2(gert::InferShapeContext* context, c
 }
 
 static ge::graphStatus FetchOptionalInputsAndAttr(gert::InferShapeContext* context, bool& smooth1Exist,
-                                                 bool& smooth2Exist, bool& betaExist,
-                                                 const gert::ContinuousVector*& outputMaskAttr)
+                                                  bool& smooth2Exist, bool& betaExist, const gert::Shape*& smooth1Shape,
+                                                  const gert::Shape*& smooth2Shape, const gert::Shape*& betaShape,
+                                                  const gert::ContinuousVector*& outputMaskAttr)
 {
-    const gert::Shape* smooth1Shape = context->GetOptionalInputShape(SMOOTH1_IDX);
-    bool smooth1Exist = CheckOptionalShapeExisting(smooth1Shape);
-    const gert::Shape* smooth2Shape = context->GetOptionalInputShape(SMOOTH2_IDX);
-    bool smooth2Exist = CheckOptionalShapeExisting(smooth2Shape);
-    const gert::Shape* betaShape = context->GetOptionalInputShape(BETA_IDX);
-    bool betaExist = CheckOptionalShapeExisting(betaShape);
+    smooth1Shape = context->GetOptionalInputShape(SMOOTH1_IDX);
+    smooth1Exist = CheckOptionalShapeExisting(smooth1Shape);
+    smooth2Shape = context->GetOptionalInputShape(SMOOTH2_IDX);
+    smooth2Exist = CheckOptionalShapeExisting(smooth2Shape);
+    betaShape = context->GetOptionalInputShape(BETA_IDX);
+    betaExist = CheckOptionalShapeExisting(betaShape);
 
     // get attr
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const gert::ContinuousVector* outputMaskAttr = attrs->GetAttrPointer<gert::ContinuousVector>(ATTR_OUTPUT_MASK_IDX);
+    outputMaskAttr = attrs->GetAttrPointer<gert::ContinuousVector>(ATTR_OUTPUT_MASK_IDX);
 
     return GRAPH_SUCCESS;
 }
 
 static ge::graphStatus FetchMainShapes(gert::InferShapeContext* context, const gert::Shape*& x1Shape,
-                                      const gert::Shape*& gammaShape, gert::Shape*& y1Shape, gert::Shape*& y2Shape,
-                                      gert::Shape*& y3Shape, gert::Shape*& y4Shape, gert::Shape*& xShape,
-                                      gert::Shape*& outScale1Shape, gert::Shape*& outScale2Shape)
+                                       const gert::Shape*& gammaShape, gert::Shape*& y1Shape, gert::Shape*& y2Shape,
+                                       gert::Shape*& y3Shape, gert::Shape*& y4Shape, gert::Shape*& xShape,
+                                       gert::Shape*& outScale1Shape, gert::Shape*& outScale2Shape)
 {
     // get input shapes
     x1Shape = context->GetInputShape(X1_IDX);
@@ -204,9 +206,6 @@ static ge::graphStatus FetchMainShapes(gert::InferShapeContext* context, const g
 
 static ge::graphStatus InferShape4AddRmsNormDynamicQuantV2(gert::InferShapeContext* context)
 {
-
-
-
     OP_LOGI(context, "Begin to do InferShape4AddRmsNormDynamicQuantV2");
 
     const gert::Shape* x1Shape = nullptr;
@@ -219,14 +218,18 @@ static ge::graphStatus InferShape4AddRmsNormDynamicQuantV2(gert::InferShapeConte
     gert::Shape* outScale1Shape = nullptr;
     gert::Shape* outScale2Shape = nullptr;
     if (FetchMainShapes(context, x1Shape, gammaShape, y1Shape, y2Shape, y3Shape, y4Shape, xShape, outScale1Shape,
-                       outScale2Shape) != GRAPH_SUCCESS) {
+                        outScale2Shape) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
     }
     bool smooth1Exist = false;
     bool smooth2Exist = false;
     bool betaExist = false;
+    const gert::Shape* smooth1Shape = nullptr;
+    const gert::Shape* smooth2Shape = nullptr;
+    const gert::Shape* betaShape = nullptr;
     const gert::ContinuousVector* outputMaskAttr = nullptr;
-    if (FetchOptionalInputsAndAttr(context, smooth1Exist, smooth2Exist, betaExist, outputMaskAttr) != GRAPH_SUCCESS) {
+    if (FetchOptionalInputsAndAttr(context, smooth1Exist, smooth2Exist, betaExist, smooth1Shape, smooth2Shape,
+                                   betaShape, outputMaskAttr) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
     }
     OP_CHECK_IF(smooth1Exist && (*gammaShape != *smooth1Shape),
@@ -243,12 +246,13 @@ static ge::graphStatus InferShape4AddRmsNormDynamicQuantV2(gert::InferShapeConte
     auto ret = InferReduceShape(x1Shape, gammaShape, &outScaleShape);
     OP_CHECK_IF(!ret, OP_LOGE(context, "Dynamic AddRmsNormDynamicQuantV2 Not support gammaDimNum > xDimNum."),
                 return GRAPH_FAILED);
-    size_t v2OutputMaskLen = outputMaskAttr == nullptr ? 0 : outputMaskAttr->GetSize();
+    size_t outputMaskLen = outputMaskAttr == nullptr ? 0 : outputMaskAttr->GetSize();
 
     // unknown rank
     if (IsUnknownRank(*x1Shape) || IsUnknownRank(*gammaShape)) {
-        return HandleUnknownRankShapesV2(context, x1Shape, y1Shape, y2Shape, y3Shape, y4Shape, outScale1Shape,
-                                          outScale2Shape, smooth1Exist, smooth2Exist, outputMaskAttr, outputMaskLen);
+        return HandleUnknownRankShapesV2(context, x1Shape, gammaShape, y1Shape, y2Shape, y3Shape, y4Shape,
+                                         outScale1Shape, outScale2Shape, smooth1Exist, smooth2Exist, outputMaskAttr,
+                                         outputMaskLen);
     }
     auto knownRet = FillKnownRankShapesV2(context, x1Shape, outScaleShape, y1Shape, y2Shape, y3Shape, y4Shape,
                                           outScale1Shape, outScale2Shape, outputMaskAttr, outputMaskLen, smooth1Exist,
@@ -258,7 +262,8 @@ static ge::graphStatus InferShape4AddRmsNormDynamicQuantV2(gert::InferShapeConte
     }
     OP_LOGI(context, "End to do InferShape4AddRmsNormDynamicQuantV2");
     return GRAPH_SUCCESS;
-}static graphStatus InferDataType4AddRmsNormDynamicQuantV2(gert::InferDataTypeContext* context)
+}
+static graphStatus InferDataType4AddRmsNormDynamicQuantV2(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4AddRmsNormDynamicQuantV2");
     auto attrs = context->GetAttrs();
