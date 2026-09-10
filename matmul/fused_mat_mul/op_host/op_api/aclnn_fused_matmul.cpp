@@ -304,8 +304,11 @@ static inline bool CheckShape(const aclTensor* x, const aclTensor* x2, const acl
     OP_CHECK_MAX_DIM(x2, dimLenMax, return false);
     OP_CHECK_MIN_DIM(x2, DIM_LEN_MIN, return false);
 
-    // check dimensions of x and x2 must be same
-    if (x2->GetViewShape().GetDimNum() != x->GetViewShape().GetDimNum()) {
+    const bool isRelu3D2D = strcmp(fusedOpType, "relu") == 0 && x->GetViewShape().GetDimNum() == DIM_LEN_MAX &&
+                            x2->GetViewShape().GetDimNum() == DIM_LEN_MIN;
+
+    // Relu supports [B, M, K] * [K, N] by merging B and M; other rank mismatches remain unsupported.
+    if (x2->GetViewShape().GetDimNum() != x->GetViewShape().GetDimNum() && !isRelu3D2D) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "x dimension and x2 dimension should be the same, but x dimension is %d, x2 dimension is %d.",
                 x->GetViewShape().GetDimNum(), x2->GetViewShape().GetDimNum());
@@ -332,7 +335,9 @@ static inline bool CheckShape(const aclTensor* x, const aclTensor* x2, const acl
         return false;
     }
 
-    CHECK_RET(CheckNoBroadcastBatchShape(x, x2, y, fusedOpType), false);
+    if (!isRelu3D2D) {
+        CHECK_RET(CheckNoBroadcastBatchShape(x, x2, y, fusedOpType), false);
+    }
     if (isGelu) {
         CHECK_RET(CheckGeluBatchShape(x), false);
     }

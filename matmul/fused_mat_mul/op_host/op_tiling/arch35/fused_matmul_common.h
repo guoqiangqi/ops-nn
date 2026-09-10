@@ -100,6 +100,20 @@ inline bool IsBatchBroadcast(const gert::Shape& aShape, const gert::Shape& bShap
     return false;
 }
 
+// A [B, M, K] input and a shared [K, N] weight can be handled as one [B * M, K] matrix.
+inline bool IsRelu3D2DMergeBatch(const gert::TilingContext* context)
+{
+    const auto* attrs = context->GetAttrs();
+    if (attrs == nullptr || attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX) == nullptr ||
+        std::string(attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX)) != "relu" ||
+        attrs->GetAttrPointer<bool>(ATTR_TRANS_X1_IDX) == nullptr || *attrs->GetAttrPointer<bool>(ATTR_TRANS_X1_IDX)) {
+        return false;
+    }
+    const auto& a = context->GetInputShape(INPUT_X1_IDX)->GetOriginShape();
+    const auto& b = context->GetInputShape(INPUT_X2_IDX)->GetOriginShape();
+    return a.GetDimNum() == FUSED_MATMUL_BATCH_MATMUL_DIM_NUM && b.GetDimNum() == FUSED_MATMUL_MATMUL_DIM_NUM;
+}
+
 inline bool IsFusedMatMulBmmShape(const gert::TilingContext* context)
 {
     if (context == nullptr || context->GetInputShape(INPUT_X1_IDX) == nullptr ||
