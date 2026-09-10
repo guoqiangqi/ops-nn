@@ -144,11 +144,8 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, curBatchCoreIdx_);
         DEFINE_STUCT_FIELD(uint32_t, groupIterIdx_);
         DEFINE_STUCT_FIELD(uint32_t, curEnlarge);
-        DEFINE_STUCT_FIELD(bool, isA1FullLoadFlag_);
         DEFINE_STUCT_FIELD(bool, isB1FullLoadFlag_);
-        DEFINE_STUCT_FIELD(bool, isLoadA1_);
         DEFINE_STUCT_FIELD(bool, isLoadB1_);
-        DEFINE_STUCT_FIELD(bool, isFreeA1_);
         DEFINE_STUCT_FIELD(bool, isFreeB1_);
         DEFINE_STUCT_FIELD(bool, enableSplitDk_);
         DEFINE_STUCT_FIELD(bool, needComputeFlag_);
