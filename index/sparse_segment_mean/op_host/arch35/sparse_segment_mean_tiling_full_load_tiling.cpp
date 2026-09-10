@@ -60,7 +60,7 @@ bool SparseSegmentMeanFullLoadTiling::IsCapable()
     // innerSize和outterSize的值需要满足准入条件;
     if (inputData.innerSize > MIN_SIZE &&
         (inputData.outterSize / inputData.gatherSize < Duplicate_NUM1 ||
-         inputData.outterSize / fullLoadData.usedCoreNum > NEED_NUM1 || inputData.innerSize >= MAX_SIZE ||
+         (inputData.outterSize + tolerance) / fullLoadData.usedCoreNum > NEED_NUM1 || inputData.innerSize >= MAX_SIZE ||
          inputData.innerSize <= MIN_SIZE) &&
         (inputData.outterSize / inputData.gatherSize < Duplicate_NUM2 ||
          inputData.outterSize / fullLoadData.usedCoreNum > NEED_NUM2 || inputData.innerSize >= TOP_SIZE ||
