@@ -240,6 +240,7 @@ struct Conv2DTilingData {
 
     uint64_t total_shape_cout = 0;
     uint64_t strideWriteDstStride = 0;
+    uint8_t disContinuous = 0;
 };
 
 #pragma pack()

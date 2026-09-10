@@ -466,8 +466,7 @@ void Conv3dV2CustomApi(aclrtStream stream, const at::Tensor& input, const at::Te
     Conv3dv2Template(input_ptr, weight_ptr, bias_ptr, nullptr, nullptr, nullptr, output_ptr, nullptr, tilingData,
                      static_cast<int8_t>(tilingKeyPara.fmpTiling), static_cast<int8_t>(tilingKeyPara.weightTiling),
                      static_cast<int8_t>(tilingKeyPara.l1PingPong), static_cast<int8_t>(tilingKeyPara.l0PingPong),
-                     static_cast<int8_t>(tilingKeyPara.outputOrder), static_cast<int8_t>(tilingKeyPara.iterOrder),
-                     inDtype, g_numBlocks, stream);
+                     static_cast<int8_t>(tilingKeyPara.outputOrder), inDtype, g_numBlocks, stream);
 }
 
 /*!
