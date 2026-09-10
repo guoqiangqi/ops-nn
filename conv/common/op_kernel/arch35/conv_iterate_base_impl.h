@@ -478,51 +478,6 @@ __aicore__ inline void LoadL0Module(Intf* self, const uint64_t& kIter, const uin
 }
 
 template <class Intf>
-__aicore__ inline void SetMNBeforeIterateK(Intf* self, MmadParams& mmadParams)
-{
-    if constexpr (Intf::isInnerBatchFlag) {
-        uint16_t maxBatchIter = CeilDiv(self->ctx.singleCoreBatch, self->ctx.convTilingData->innerBatch) - 1;
-        self->ctx.innerBatch = self->ctx.batchIter == maxBatchIter ? self->ctx.innerBatchTail :
-                                                                     self->ctx.convTilingData->innerBatch;
-    }
-
-    uint64_t currentML0 = 0;
-    if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE)) {
-        currentML0 = CalcCurrentML0MMode<Intf>(self);
-    } else {
-        currentML0 = CalcCurrentML0HWMode<Intf>(self);
-    }
-    uint64_t currentNL0 = CalcCurrentNL0<Intf>(self);
-    self->ctx.loadAL0Ins.SetM(self->ctx.currentML0Align, currentML0);
-    self->ctx.loadBL0Ins.SetN(self->ctx.currentNL0Align);
-    self->ctx.loadBiasL1Ins.SetN(currentNL0);
-    self->ctx.loadBiasBTIns.SetN(self->ctx.currentNL0Align);
-    self->ctx.loadScaleL1Ins.SetN(currentNL0);
-
-    if constexpr (Intf::ConvParam::innerBatch == static_cast<int8_t>(ConvInnerBatch::KERNEL_1X1_MULTI_BATCH)) {
-        if constexpr (Intf::formatOutput == ConvFormat::NCHW && Intf::c04Flag) {
-            mmadParams.m = self->ctx.innerBatch * AlignB(C04_CIN_SIZE * currentML0, Intf::k0) / C04_CIN_SIZE;
-        } else {
-            mmadParams.m = self->ctx.innerBatch * currentML0;
-        }
-        mmadParams.disableGemv = true;
-    } else {
-        mmadParams.m = self->ctx.currentML0Align;
-    }
-    mmadParams.n = self->ctx.currentNL0Align;
-
-    if constexpr (Intf::isDeQuantFlag) {
-        self->ctx.dequantL0C2UBTools.SetMN(currentML0, currentNL0);
-    } else {
-        self->ctx.copyOutIns.SetMN(currentML0, currentNL0);
-    }
-
-    if constexpr (Intf::isExtendConv2d) {
-        self->ctx.copyOutIns1.SetMN(currentML0, currentNL0);
-    }
-}
-
-template <class Intf>
 __aicore__ inline void SetFirstBeforeIterateK(Intf* self)
 {
     self->ctx.loadAL0Ins.SetFirst();
@@ -549,7 +504,7 @@ __aicore__ inline void FreeL1Tensor(Intf* self)
         }
     }
 
-    if constexpr (!Intf::weightUbTrans) {
+    if constexpr (!Intf::weightUbTrans && (Intf::convToL1Mode != static_cast<int8_t>(ConvToL1::OPEN_WEIGHT_BY_PASS))) {
         if (!self->ctx.kBL1fullload) {
             self->ctx.queueBL1.FreeTensor(self->ctx.bl1);
         }
@@ -562,6 +517,16 @@ __aicore__ inline void FreeL1Tensor(Intf* self)
 
         self->ctx.queueBiasBT.FreeTensor(self->ctx.biasBT);
     }
+
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+    if (self->ctx.enableVectorQuant) {
+        self->ctx.queueScaleFB.FreeTensor(self->ctx.scaleFB);
+    }
+
+    if (self->ctx.enableVectorRelu) {
+        self->ctx.queueReluWeightFB.FreeTensor(self->ctx.reluWeightFB);
+    }
+#endif
 }
 
 template <class Intf>
