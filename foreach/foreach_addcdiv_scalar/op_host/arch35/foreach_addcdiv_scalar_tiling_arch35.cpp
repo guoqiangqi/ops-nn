@@ -175,6 +175,28 @@ static ge::graphStatus ForeachAddcdivScalarTilingFunc(gert::TilingContext* conte
 
     tilingDataHost.totalDataCount = totalDataCount;
 
+    // Empty TensorList guard (aligned with foreach_add_list): blockDim must not be 0,
+    // otherwise runtime reports EE1003 and aclnn returns 361001. Use blockDim=1 here;
+    // kernel-side Process() already returns early when totalDataCount <= 0.
+    if (totalDataCount == 0) {
+        tilingDataHost.needCoreNum = 0;
+        // Write tiling data before early return: binary-direct-launch (-c) mode passes
+        // this blob to the kernel; if left unwritten the kernel reads garbage
+        // totalDataCount and issues VF_CALL on invalid data, causing VEC_ERROR.
+        // With totalDataCount == 0 written, kernel-side Process() returns immediately.
+        ForeachAddcdivScalarTilingDataHost* tilingData = context->GetTilingData<ForeachAddcdivScalarTilingDataHost>();
+        *tilingData = tilingDataHost;
+        context->SetBlockDim(1);
+        uint64_t tilingKey = 0;
+        if (GetTilingKeyByDtype(context, dataType, tilingKey) != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
+        context->SetTilingKey(tilingKey);
+        size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+        currentWorkspace[0] = 0;
+        return ge::GRAPH_SUCCESS;
+    }
+
     int64_t dataTypeSize = 0;
     switch (dataType) {
         case ge::DT_FLOAT16:
@@ -195,15 +217,9 @@ static ge::graphStatus ForeachAddcdivScalarTilingFunc(gert::TilingContext* conte
     needCoreNum = std::min(needCoreNum, coreNum);
     needCoreNum = std::max(needCoreNum, static_cast<int64_t>(1));
 
-    if (totalDataCount == 0) {
-        needCoreNum = 0;
-    }
-
     tilingDataHost.needCoreNum = static_cast<int32_t>(needCoreNum);
 
-    if (needCoreNum > 0) {
-        AssignDataToEachCore(tilingDataHost, needCoreNum, dataTypeSize);
-    }
+    AssignDataToEachCore(tilingDataHost, needCoreNum, dataTypeSize);
 
     ForeachAddcdivScalarTilingDataHost* tilingData = context->GetTilingData<ForeachAddcdivScalarTilingDataHost>();
     *tilingData = tilingDataHost;
