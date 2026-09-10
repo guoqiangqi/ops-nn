@@ -29,7 +29,7 @@ constexpr uint32_t BUFFER_NUM = 2;
 constexpr int64_t RATIO = 2;
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
-class Pool3DGradSmallKernel : public Pool3DGradCommon::Pool3DGradNcdhwKernelBase {
+class Pool3DGradSmallKernel {
 public:
     __aicore__ inline Pool3DGradSmallKernel(TPipe& pipeIn, const Pool3DGradNCDHWTilingData& tilingData)
         : pipe_(pipeIn), tilingData_(tilingData)

@@ -114,6 +114,18 @@ __aicore__ inline void GetConCurrentInput(Reg::RegTensor<int32_t>& argmaxReg, Re
     }
 }
 
+template <typename T1, typename T2>
+__aicore__ inline void GetConCurrentInput(Reg::RegTensor<int32_t>& argmaxReg, Reg::RegTensor<computeType>& gradReg,
+                                          __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
+                                          Reg::RegTensor<int32_t>& parallelRegIndex,
+                                          Reg::RegTensor<int32_t>& parallelRegGrad, Reg::MaskReg& pregT1,
+                                          Reg::MaskReg& pregT2)
+{
+    GetConCurrentInput<T1, T2>(argmaxReg, gradReg, gradAddr, argmaxAddr,
+                               (Reg::RegTensor<uint32_t>&)parallelRegIndex,
+                               (Reg::RegTensor<uint32_t>&)parallelRegGrad, pregT1, pregT2);
+}
+
 namespace MaxPool3DSmallKernelNameSpace {
 template <const uint32_t IS_MUL_NC = 0>
 __aicore__ inline void IndexConvNcdhwFastDiv(Reg::RegTensor<int32_t>& argmaxReg, Reg::RegTensor<uint32_t>& dTmpReg,
@@ -590,7 +602,7 @@ __aicore__ inline void IndexConvNdhwcFastDiv(Reg::RegTensor<int32_t>& argmaxReg,
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void DoSingleNCNdhwcFastDiv(
     __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
-    Reg::RegTensor<uint32_t>& parallelRegIndex, Reg::RegTensor<uint32_t>& parallelRegGrad, uint32_t argmaxMaskCount,
+    Reg::RegTensor<int32_t>& parallelRegIndex, Reg::RegTensor<int32_t>& parallelRegGrad, uint32_t argmaxMaskCount,
     Reg::RegTensor<uint32_t>& magicHWReg, int16_t shiftHW, Reg::RegTensor<uint32_t>& magicWReg, int16_t shiftW,
     int32_t dhOutputActual, int32_t wOutputActual, int32_t wOutput, int32_t hwOutput, int32_t baseOffset,
     int32_t cOutputAligned, Reg::RegTensor<int32_t>& cIncReg,
@@ -633,7 +645,7 @@ __aicore__ inline void DoSingleNCNdhwcFastDiv(
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void DoMulNCNdhwcFastDiv(
     __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
-    Reg::RegTensor<uint32_t>& parallelRegIndex, Reg::RegTensor<uint32_t>& parallelRegGrad, uint32_t argmaxMaskCount,
+    Reg::RegTensor<int32_t>& parallelRegIndex, Reg::RegTensor<int32_t>& parallelRegGrad, uint32_t argmaxMaskCount,
     Reg::RegTensor<uint32_t>& magicHWReg, int16_t shiftHW, Reg::RegTensor<uint32_t>& magicWReg, int16_t shiftW,
     int32_t dhOutputActual, int32_t wOutputActual, int32_t wOutput, int32_t hwOutput, int32_t baseOffset,
     int32_t cOutputAligned, int32_t cOutputActual, Reg::RegTensor<int32_t>& cIncReg,
