@@ -18,12 +18,18 @@
 
 #include "kernel_operator.h"
 #include "swiglu_group_quant_base.h"
+#ifndef SWIGLU_GROUP_QUANT_V2_COMPILE
 #include "swiglu_mx_quant_policy.h"
+#endif
 
 namespace SwigluGroupQuant {
 using namespace AscendC;
+#ifdef SWIGLU_GROUP_QUANT_V2_COMPILE
+template <typename T0, typename T1, typename T2, bool outputOrigin, typename Policy>
+#else
 template <typename T0, typename T1, typename T2, bool outputOrigin,
-          typename Policy = LegacyMxPolicy<T0, T1, T2, outputOrigin>>
+          typename Policy = LegacyMxPolicy<T0, T1, T2, outputOrigin> >
+#endif
 class SwigluMxQuantPerf {
 public:
     using TilingData = typename Policy::TilingData;
