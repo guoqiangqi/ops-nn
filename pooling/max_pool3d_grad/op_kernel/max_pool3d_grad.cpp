@@ -12,7 +12,6 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "arch35/max_pool3d_grad_small_kernel_impl_scatter.h"
 #include "arch35/max_pool3d_grad_small_kernel_impl_gather.h"
-#include "arch35/max_pool3d_grad_ncdhw_impl_big_kernel.h"
 #include "arch35/max_pool3d_grad_ndhwc_big_kernel.h"
 #include "arch35/max_pool3d_grad_simt_kernel.h"
 
