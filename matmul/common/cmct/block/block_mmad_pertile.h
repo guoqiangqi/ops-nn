@@ -59,6 +59,9 @@ public:
     using AType = AType_;
     using BType = BType_;
     using CType = CType_;
+    using FixpipeType = AscendC::Std::conditional_t<
+        QBMM_PERTILE_BF16_TRANSPORT && AscendC::IsSameType<CType, float>::value, bfloat16_t, CType>;
+    static constexpr uint32_t FIXPIPE_UB_ELEM_RATIO = sizeof(CType) / sizeof(FixpipeType);
     using BiasType = BiasType_;
     using L1TileShape = L1TileShape_;
     using L0TileShape = L0TileShape_;
@@ -90,11 +93,17 @@ public:
 public:
     __aicore__ inline BlockMmadPertile();
     __aicore__ inline void Init(const TupleShape& l0Shape, const TupleTileShape& tileL12L0,
-                                AscendC::LocalTensor<CType>* ping, AscendC::LocalTensor<CType>* pong,
+                                AscendC::LocalTensor<FixpipeType>* ping, AscendC::LocalTensor<FixpipeType>* pong,
                                 uint8_t l1BufNum = 2);
     __aicore__ inline void operator()(const TupleShape& actualSingleShape, const AscendC::GlobalTensor<AType>& aGlobal,
                                       const AscendC::GlobalTensor<BType>& bGlobal);
     __aicore__ inline void UpdateParamsForNextProblem(const TupleShape& problemShape);
+    __aicore__ inline void InitWorkspace(GM_ADDR workspace, uint64_t rowStride, uint64_t slotElems)
+    {
+        workspaceGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ FixpipeType*>(workspace));
+        workspaceRowStride_ = rowStride;
+        workspaceSlotElems_ = slotElems;
+    }
     __aicore__ inline void End();
     __aicore__ inline ~BlockMmadPertile();
 
@@ -112,6 +121,7 @@ private:
     __aicore__ inline void CopyInB2(uint64_t nBL1Offset, uint64_t kBL1Offset, uint64_t kOffset, bool isTailBL1);
     __aicore__ inline void MmadBase(uint64_t kOffset);
     __aicore__ inline void UpdatePertileMmParam();
+    __aicore__ inline void CopyL0cToUb();
     __aicore__ inline void WaitForVector(uint16_t crossPingPongID)
     {
         AscendC::CrossCoreWaitFlag<QBMM_AIC_SYNC_AIV_MODE, PIPE_FIX>(QBMM_AIC_SYNC_AIV_FLAG + crossPingPongID);
@@ -126,8 +136,8 @@ private:
     }
 
 public:
-    AscendC::LocalTensor<CType>* mmResPing_;
-    AscendC::LocalTensor<CType>* mmResPong_;
+    AscendC::LocalTensor<FixpipeType>* mmResPing_;
+    AscendC::LocalTensor<FixpipeType>* mmResPong_;
 
     uint64_t l1BufferAOffset_[4] = {0}; // default 4 buffer
     uint64_t l1BufferBOffset_[4] = {0}; // default 4 buffer
@@ -142,6 +152,9 @@ public:
 
 private:
     TupleShape problemShape_;
+    AscendC::GlobalTensor<FixpipeType> workspaceGlobal_;
+    uint64_t workspaceRowStride_{0};
+    uint64_t workspaceSlotElems_{0};
     TupleShape actualSingleShape_;
     PertileMmParam mmParams_;
     MatMulCommonParam<transA, transB> matmulParam_;
@@ -180,8 +193,8 @@ __aicore__ inline BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAMS>::B
 
 QBMM_BLOCK_MMAD_PERTILE_CLASS_LOCAL_PARAMS
 __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAMS>::Init(
-    const TupleShape& l0Shape, const TupleTileShape& tileL12L0, AscendC::LocalTensor<CType>* ping,
-    AscendC::LocalTensor<CType>* pong, uint8_t l1BufNum)
+    const TupleShape& l0Shape, const TupleTileShape& tileL12L0, AscendC::LocalTensor<FixpipeType>* ping,
+    AscendC::LocalTensor<FixpipeType>* pong, uint8_t l1BufNum)
 {
     if ASCEND_IS_AIC {
         baseM_ = Get<MNK_M>(l0Shape);
@@ -358,6 +371,63 @@ __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAM
 }
 
 QBMM_BLOCK_MMAD_PERTILE_CLASS_LOCAL_PARAMS
+__aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAMS>::CopyL0cToUb()
+{
+    if constexpr (QBMM_PERTILE_GM_STAGING) {
+        auto src = l0PingPongID_ == 0 ? cL0Ping_ : cL0Pong_;
+        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> gmParams(
+            Align(Get<MNK_N>(actualSingleShape_), static_cast<uint64_t>(AscendC::BLOCK_CUBE)),
+            Get<MNK_M>(actualSingleShape_), mmParams_.srcStride, workspaceRowStride_);
+        gmParams.params.ndNum = 1;
+        gmParams.params.srcNdStride = 1;
+        gmParams.params.dstNdStride = 1;
+        if constexpr (AscendC::IsSameType<FixpipeType, bfloat16_t>::value) {
+            gmParams.quantPre = QuantMode_t::F322BF16; // Pure cast, no quantization scale.
+        }
+        // One full ND tile per K group. The two AIVs gather their original slices from GM.
+        AscendC::Fixpipe<FixpipeType, CType, AscendC::CFG_ROW_MAJOR>(
+            workspaceGlobal_[crossPingPongID_ * workspaceSlotElems_], src, gmParams);
+        return;
+    }
+    auto dst = crossPingPongID_ == 0 ? *mmResPing_ : *mmResPong_;
+    auto src = l0PingPongID_ == 0 ? cL0Ping_ : cL0Pong_;
+    AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams(
+        mmParams_.fixpipeN, mmParams_.fixpipeM, mmParams_.srcStride,
+        UB_TWO_BANK_ELEMS_B32 * FIXPIPE_UB_ELEM_RATIO);
+    fixpipeParams.params.ndNum = mmParams_.ndNum;
+    // Keep the original byte layout in UB. Only the payload becomes BF16, not the row/ND spacing.
+    fixpipeParams.params.srcNdStride = mmParams_.srcStride * (mmParams_.fixpipeN / AscendC::BLOCK_CUBE);
+    fixpipeParams.params.dstNdStride = UB_TWO_BANK_ELEMS_B32 * PER_BLOCK_SIZE * FIXPIPE_UB_ELEM_RATIO;
+    if constexpr (AscendC::IsSameType<FixpipeType, bfloat16_t>::value) {
+        // Pure cast: no scale/zero-point. Use single destinations to avoid dual-split-M cast restrictions.
+        fixpipeParams.quantPre = QuantMode_t::F322BF16;
+        fixpipeParams.dualDstCtl = 0;
+        fixpipeParams.subBlockId = 0;
+        uint64_t secondSrcOffset = 0;
+        if (mmParams_.fixpipeSplitN) {
+            fixpipeParams.nSize = mmParams_.fixpipeN / GetAicAivTaskRation();
+            secondSrcOffset = fixpipeParams.nSize * mmParams_.srcStride;
+        } else {
+            fixpipeParams.mSize = mmParams_.fixpipeM / GetAicAivTaskRation();
+            secondSrcOffset = fixpipeParams.mSize * AscendC::BLOCK_CUBE;
+        }
+        AscendC::Fixpipe<FixpipeType, CType, AscendC::Impl::CFG_ROW_MAJOR_UB>(dst, src, fixpipeParams);
+        if (!mmParams_.fixpipeSplitN) {
+            fixpipeParams.mSize = Get<MNK_M>(actualSingleShape_) - fixpipeParams.mSize;
+            if (fixpipeParams.mSize == 0) {
+                return;
+            }
+        }
+        fixpipeParams.subBlockId = 1;
+        AscendC::Fixpipe<FixpipeType, CType, AscendC::Impl::CFG_ROW_MAJOR_UB>(
+            dst, src[secondSrcOffset], fixpipeParams);
+    } else {
+        fixpipeParams.dualDstCtl = mmParams_.fixpipeSplitN ? 2 : 1; // 2: split N; 1: split M.
+        AscendC::Fixpipe<FixpipeType, CType, AscendC::Impl::CFG_ROW_MAJOR_UB>(dst, src, fixpipeParams);
+    }
+}
+
+QBMM_BLOCK_MMAD_PERTILE_CLASS_LOCAL_PARAMS
 __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAMS>::AicBaseMadProcess(
     uint64_t kInner, uint64_t kAL1Offset, bool isTailAL1, uint64_t kBL1Offset, bool isTailBL1)
 {
@@ -373,18 +443,10 @@ __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAM
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0PingPongID_ + QBMM_CUBE_SYNC_MTE1_FLAG);
         AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0PingPongID_);
         AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0PingPongID_);
-        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams(
-            mmParams_.fixpipeN, mmParams_.fixpipeM, mmParams_.srcStride, UB_TWO_BANK_ELEMS_B32); // dstStride is 128
-        fixpipeParams.dualDstCtl = mmParams_.fixpipeSplitN ? 2 : 1; // 2 means splitting N with ratio 1:2
-        // When nz2nd loop in copyout, srcndstride is unit of c0Size, dstndstride is unit of one element.
-        fixpipeParams.params.ndNum = mmParams_.ndNum;
-        fixpipeParams.params.srcNdStride = mmParams_.srcStride * (mmParams_.fixpipeN / AscendC::BLOCK_CUBE);
-        fixpipeParams.params.dstNdStride = UB_TWO_BANK_ELEMS_B32 * PER_BLOCK_SIZE;
         if (needAicWait_) {
             WaitForVector(crossPingPongID_);
         }
-        AscendC::Fixpipe<CType, CType, AscendC::Impl::CFG_ROW_MAJOR_UB>(
-            crossPingPongID_ == 0 ? *mmResPing_ : *mmResPong_, l0PingPongID_ == 0 ? cL0Ping_ : cL0Pong_, fixpipeParams);
+        CopyL0cToUb();
         NotifyVector(crossPingPongID_);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0PingPongID_);
         needAicWait_ = needAicWait_ || crossPingPongID_ == 1;

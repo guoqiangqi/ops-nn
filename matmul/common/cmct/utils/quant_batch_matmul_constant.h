@@ -27,6 +27,15 @@ constexpr int32_t QBMM_CUBE_SYNC_MTE1_FLAG = 3;
 constexpr uint8_t QBMM_AIC_SYNC_AIV_MODE = 4;
 constexpr uint64_t QBMM_MAX_STEP_SCALEA_K = 16;
 constexpr uint32_t QBMM_UB_ALIGN_SIZE = 32;
+// Experiment for the FP8 pertile/perblock path: cast FP32 L0C results to BF16 in Fixpipe.
+// False keeps L0C -> GM -> UB in FP32 without transport casts; rebuild both host and kernel.
+// Scale and accumulation remain FP32 in either mode; the operator's final output dtype is unchanged.
+constexpr bool QBMM_PERTILE_BF16_TRANSPORT = false;
+// Experimental L0C -> GM workspace -> UB path; rebuild both host and kernel when toggling.
+constexpr bool QBMM_PERTILE_GM_STAGING = true;
+constexpr uint64_t QBMM_PERTILE_WORKSPACE_ALIGN = 512;
+// V_MTE2 / MTE2_V IDs 0/1 belong to scale buffers, 2/3 to bias buffers.
+constexpr uint16_t QBMM_PERTILE_WORKSPACE_EVENT = 4;
 
 constexpr uint32_t QBMM_BMM_BLOCK_NUM = 16;
 constexpr uint32_t K0_B8 = 32;
