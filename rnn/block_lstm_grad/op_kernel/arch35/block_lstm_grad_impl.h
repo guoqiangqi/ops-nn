@@ -8,6 +8,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include <limits>
 /* ⚠ NO GLOBAL T. Single-TU dual-dtype: blg:: functions are templates on the operand
  * type; the entry (block_lstm_grad.cpp) instantiates <float> / <half> by tiling key --
  * the layer_norm_v3 / dynamic_rnn style. No build-system dtype macros. */
@@ -853,7 +854,11 @@ __aicore__ inline void ScatterTensor(const AscendC::GlobalTensor<IT>& gm,
          * because both widths are C0F multiples, and each write carries only the REAL
          * bytes of its segment. */
         AscendC::LocalTensor<IT> ibuf = buf.template ReinterpretCast<IT>();
-        const uint32_t segW = (bufElems > 0 && wPad > bufElems) ? bufElems : wPad;
+        /* v1.5 segment sizing: HALF the staging region per segment from here on --
+         * the fp32->fp16 overflow correction below needs the other half as scratch
+         * (see the cast block). */
+        const uint32_t segCap = (bufElems > 0) ? bufElems : wPad;
+        const uint32_t segW = (wPad > segCap / 2) ? segCap / 2 : wPad;
         for (uint32_t r = workerId; r < rowsReal; r += workers) {
             const uint32_t wsRow = (r < gapAt) ? r : (r + gapSize);
             for (uint32_t s0 = 0; s0 < wPad; s0 += segW) {
@@ -866,7 +871,30 @@ __aicore__ inline void ScatterTensor(const AscendC::GlobalTensor<IT>& gm,
                 AscendC::DataCopy(buf, ws[(size_t)wsRow * wPad + s0], sn);
                 AscendC::PipeBarrier<PIPE_ALL>();
                 if constexpr (sizeof(CT) != sizeof(IT)) {
+                    /* ⚠ 2026-09-07: TF/numpy fp32->fp16 maps out-of-range sources to
+                     * +/-inf, but hardware CAST_RINT saturates to +/-65504. Align with
+                     * TF: after the saturating cast, add back the clamp residual
+                     * re-cast to fp16 -- a saturated dst (65504) plus its residual
+                     * (>= 96) overflows fp16 addition to +inf, a non-overflowed point
+                     * has residual exactly 0 and is untouched. All-vector, scalar
+                     * Min/Max only.
+                     * ⚠ ORDER: the residual MUST be extracted from buf BEFORE the
+                     * in-place Cast -- ibuf aliases buf's front half bytes, so casting
+                     * first leaves Sub reading half-overwritten fp16 garbage (the
+                     * 2026-09-07 v5 regression: 13 previously-PASS cases turned FAIL). */
+                    AscendC::LocalTensor<float> scr = buf[segCap / 2];
+                    AscendC::LocalTensor<IT> dd = ibuf[sn];
+                    AscendC::Maxs(scr, buf, -65504.0f, sn);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    AscendC::Mins(scr, scr, 65504.0f, sn);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    AscendC::Sub(scr, buf, scr, sn);
+                    AscendC::PipeBarrier<PIPE_ALL>();
                     AscendC::Cast(ibuf, buf, AscendC::RoundMode::CAST_RINT, sn);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    AscendC::Cast(dd, scr, AscendC::RoundMode::CAST_RINT, sn);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    AscendC::Add(ibuf, ibuf, dd, sn);
                     AscendC::PipeBarrier<PIPE_ALL>();
                 }
                 AscendC::DataCopyExtParams p;
@@ -901,8 +929,22 @@ __aicore__ inline void ScatterTensor(const AscendC::GlobalTensor<IT>& gm,
             const uint32_t coffE = coff / esz;
             const uint32_t wsRow = (row < gapAt) ? row : (row + gapSize);
             for (uint32_t i = 0; i < takeE; ++i) {
-                ibuf.SetValue(done / esz + i,
-                              static_cast<IT>(ws.GetValue((size_t)wsRow * wPad + coffE + i)));
+                const float v = ws.GetValue((size_t)wsRow * wPad + coffE + i);
+                /* ⚠ 2026-09-07 (2nd attempt): TF/numpy fp32->fp16 maps out-of-range to
+                 * +/-inf; plain static_cast saturates to +/-65504. Build the fp16
+                 * infinities ARITHMETICALLY (65504+65504 overflows fp16 addition to
+                 * +inf) -- numeric_limits<__fp16>::infinity() miscompiled on device. */
+                IT cv;
+                if constexpr (sizeof(IT) == 2) {
+                    const IT lim = static_cast<IT>(65504.0f);
+                    const IT infP = static_cast<IT>(lim + lim);
+                    cv = (v > 65504.0f) ? infP
+                         : (v < -65504.0f) ? static_cast<IT>(-infP)
+                                           : static_cast<IT>(v);
+                } else {
+                    cv = static_cast<IT>(v);
+                }
+                ibuf.SetValue(done / esz + i, cv);
             }
             done += take;
         }
@@ -1720,7 +1762,7 @@ __aicore__ inline void RecCube(AscendC::GlobalTensor<T> wGM, AscendC::GlobalTens
         return;
     }
 
-    if (!L.recStream) {
+    if (!L.recStream && L.recSplit == 1) {
         for (uint32_t g = 0; g < GATES; ++g) {
             AscendC::LocalTensor<T> b1(AscendC::TPosition::B1, L.recBOff[g], L.recB);
             ch::CopyInNd2Nz<T>(b1, wGM[wHhBase + gCol[g] * L.hid], L.hid, L.hid, L.n4, L.hid);
@@ -1764,12 +1806,29 @@ __aicore__ inline void RecCube(AscendC::GlobalTensor<T> wGM, AscendC::GlobalTens
      * W is re-read once per (gate, chunk) PER TIMESTEP -- TF's own access pattern, and the
      * price of not holding 4 * [H, H] anywhere on chip. */
     AscendC::LocalTensor<T> b1s(AscendC::TPosition::B1, L.recBOff[0], L.recB);
+    /* v1.5.2 split-K: the flat K range [0, 4H) is walked in recSplit contiguous segments
+     * (segW = ceil(4H/S) rounded UP to a fractal multiple, so every chunk stays >= C0K and
+     * the ragged tail lands only in the LAST segment, whose width is 4H - k0, also
+     * fractal-aligned because both 4H and segW are). Per segment: MmadPlain on its first
+     * chunk, MmadAccum on the rest, then ONE drain into cUB[seg] -- the AIV tree-adds. */
+    const uint32_t kTotR = GATES * L.hid;
+    const uint32_t segWR =
+        (L.recSplit > 1) ? ch::CeilAlign(ch::CeilDiv(kTotR, L.recSplit), C0F) : kTotR;
+    const uint32_t segStrideR = L.rowsMax * L.hid;
     for (uint32_t s = 0; s < L.seqMax; ++s) {
         sh::CubeWaitVec();   // dG_t has landed in L1 (and the AIVs are done reading cUB)
         bool first = true;
-        for (uint32_t g = 0; g < GATES; ++g) {
-            for (uint32_t kc0 = 0; kc0 < L.hid; kc0 += L.recKC) {
-                const uint32_t kNow = (L.hid - kc0 < L.recKC) ? (L.hid - kc0) : L.recKC;
+        uint32_t drained = 0;
+        uint32_t k = 0;
+        while (k < kTotR) {
+            const uint32_t segEnd = (drained + 1 == L.recSplit)
+                                        ? kTotR
+                                        : ((kTotR < k + segWR) ? kTotR : (k + segWR));
+            for (; k < segEnd;) {
+                const uint32_t g = k / L.hid;
+                const uint32_t kc0 = k % L.hid;
+                const uint32_t kNowA = (segEnd - k < L.hid - kc0) ? (segEnd - k) : (L.hid - kc0);
+                const uint32_t kNow = (kNowA < L.recKC) ? kNowA : L.recKC;
                 ch::CopyInNd2Nz<T>(b1s, wGM[wHhBase + gCol[g] * L.hid + kc0], L.hid, kNow,
                                    L.n4, L.hid);
                 sh::WaitMte2ToMte1();
@@ -1786,12 +1845,22 @@ __aicore__ inline void RecCube(AscendC::GlobalTensor<T> wGM, AscendC::GlobalTens
                 /* The next chunk reuses L0A/L0B AND overwrites b1s, so its MTE2/MTE1 loads must
                  * not overtake this Mmad's reads. */
                 AscendC::PipeBarrier<PIPE_ALL>();
+                k += kNow;
             }
+            if (L.recSplit > 1) {
+                sh::WaitMToFix();
+                /* fp32 drain: the recurrence carry NEVER sees a fp16 quantisation -- the only
+                 * roundings left anywhere in phase A are the dG store and the output stores. */
+                ch::DrainToF32(cUB[(size_t)drained * segStrideR], c, L.mBlk, L.hid, SPLIT);
+                sh::WaitFixToM();
+                first = true;   // the next segment restarts its own L0C chain
+            }
+            ++drained;
         }
-        sh::WaitMToFix();
-        /* fp32 drain: the recurrence carry NEVER sees a fp16 quantisation -- the only
-         * roundings left anywhere in phase A are the dG store and the output stores. */
-        ch::DrainToF32(cUB, c, L.mBlk, L.hid, SPLIT);
+        if (L.recSplit == 1) {
+            sh::WaitMToFix();
+            ch::DrainToF32(cUB, c, L.mBlk, L.hid, SPLIT);
+        }
         sh::CubeSignalVec();
     }
 }
@@ -1825,7 +1894,8 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<float> cUB, const ch::RowS
                                  AscendC::GlobalTensor<float> oWciG, AscendC::GlobalTensor<float> oWcfG,
                                  AscendC::GlobalTensor<float> oWcoG,
                                  uint32_t usePeephole, uint32_t gateOrder, uint32_t hidReal,
-                                 bool peepAccum = false)
+                                 bool peepAccum = false, uint32_t workers = 0,
+                                 uint32_t chunkIdx = 0)
 {
     /* THE WHOLE CHAIN IS fp32 FOR BOTH DTYPES (the fwd's proven pattern): every plane is a
      * float and the only roundings left are the dG store, the output stores, and the fp16 Mmad
@@ -2027,6 +2097,12 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<float> cUB, const ch::RowS
                 AscendC::Mul(dc, dc, gf, w);
                 AscendC::PipeBarrier<PIPE_ALL>();
 
+                /* Peephole feedback from input/forget gates: dcs_carry += wci*di + wcf*df.
+                 * ⚠ MUST come AFTER B8 (the ×f multiply), exactly like the non-slab path
+                 * below: TF's cs_prev_grad = (dc + wco*do)*f + wci*di + wcf*df. The v1.5
+                 * slab code used to add wci/wcf BEFORE B8, folding them into the ×f and
+                 * corrupting cs_prev_grad on every peephole H-slabbed case (measured:
+                 * B=513/H=4104, 5106-point deviation vs TF, 2026-09-07). */
                 if (usePeephole) {
                     for (uint32_t r = 0; r < cnt; ++r) {
                         AscendC::DataCopy(gg[r * ns], wciS, ns);
@@ -2077,32 +2153,33 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<float> cUB, const ch::RowS
                 Slab2D<T>(oCspGM[(size_t)gRow * L.hid + hs0], L.hid, dc, cnt, ns, false);
                 AscendC::PipeBarrier<PIPE_ALL>();
 
-                /* Per-(s, slab) flush: read-modify-add into the per-worker fp32
-                 * partials (zeroed by the entry, so every (s, slab, chunk)
-                 * contribution accumulates exactly once). */
+                /* Per-(s, slab) flush: a DIRECT write into this worker's (s, slab)
+                 * disjoint row -- v1.5.1, replacing the read-modify-add. Measured
+                 * (2026-09-08): the RMW's read could return a pre-write state across
+                 * the s boundary (same-core MTE2/MTE3 coherence is not guaranteed by
+                 * PipeBarrier alone) and silently drop an earlier s's flush; with one
+                 * row per (s, worker) every write is effect-free and the reduce sums
+                 * the whole [workers * steps] row set. */
+                /* v1.5.1.1: the row index carries the CHUNK dimension too -- a row-chunked
+                 * shape flushes once per (chunk, s, slab) and the (s, worker)-only layout
+                 * made every chunk overwrite the same row (f_141, B=2049 -> 683 chunks:
+                 * 682/683 of db lost, measured 2026-09-08). Rows are (s, ck, worker). */
+                const uint32_t rowStr = workers * L.rowChunks;
+                const size_t ckOff = (size_t)chunkIdx * workers * L.n4;
                 for (uint32_t g = 0; g < GATES; ++g) {
-                    AscendC::DataCopy(accT, bParGM[g * L.hid + hs0], ns);
+                    AscendC::DataCopy(
+                        bParGM[(size_t)s * rowStr * L.n4 + ckOff + g * L.hid + hs0],
+                        dbAccS[g * hs], ns);
                     AscendC::PipeBarrier<PIPE_ALL>();
-                    AscendC::Add(accT, accT, dbAccS[g * hs], ns);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                    AscendC::DataCopy(bParGM[g * L.hid + hs0], accT, ns);
                 }
                 if (usePeephole) {
-                    AscendC::DataCopy(accT, oWciG[hs0], ns);
+                    const size_t pOff = (size_t)s * workers * L.rowChunks * 3 * L.hid +
+                                        (size_t)chunkIdx * workers * 3 * L.hid;
+                    AscendC::DataCopy(oWciG[pOff + hs0], dwciS, ns);
                     AscendC::PipeBarrier<PIPE_ALL>();
-                    AscendC::Add(accT, accT, dwciS, ns);
+                    AscendC::DataCopy(oWcfG[pOff + hs0], dwcfS, ns);
                     AscendC::PipeBarrier<PIPE_ALL>();
-                    AscendC::DataCopy(oWciG[hs0], accT, ns);
-                    AscendC::DataCopy(accT, oWcfG[hs0], ns);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                    AscendC::Add(accT, accT, dwcfS, ns);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                    AscendC::DataCopy(oWcfG[hs0], accT, ns);
-                    AscendC::DataCopy(accT, oWcoG[hs0], ns);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                    AscendC::Add(accT, accT, dwcoS, ns);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                    AscendC::DataCopy(oWcoG[hs0], accT, ns);
+                    AscendC::DataCopy(oWcoG[pOff + hs0], dwcoS, ns);
                 }
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
@@ -2378,6 +2455,7 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<float> cUB, const ch::RowS
             StoreGatePlane(dgGM[sOff], t1, stripe.count, L.hid, 2);
             StoreGatePlane(dgGM[sOff], go, stripe.count, L.hid, 3);
             AscendC::PipeBarrier<PIPE_ALL>();
+
             vh::FeedbackToL1<T>(a1, t2, aLay, L.hid, 0 * L.hid / DtypeTraits<T>::C0K, stripe);
             vh::FeedbackToL1<T>(a1, t3, aLay, L.hid, 1 * L.hid / DtypeTraits<T>::C0K, stripe);
             vh::FeedbackToL1<T>(a1, t1, aLay, L.hid, 2 * L.hid / DtypeTraits<T>::C0K, stripe);
@@ -2392,7 +2470,21 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<float> cUB, const ch::RowS
         sh::VecSignalCube();
         sh::VecWaitCube();
         AscendC::PipeBarrier<PIPE_ALL>();
-        AscendC::DataCopy(dh, cUB, work);   // dh for the next (earlier) timestep
+        if (L.recSplit > 1) {
+            /* v1.5.2 split-K consume: the cube drained recSplit segment partials into
+             * cUB[seg]; fold them into dh. Sequential adds over <=16 partials whose
+             * magnitude is the (already-cancelled) segment sums -- the deep sequential-K
+             * rounding lived inside the segments, not here. */
+            const uint32_t segStride = L.rowsMax * L.hid;
+            AscendC::DataCopy(dh, cUB, work);   // dh for the next (earlier) timestep
+            AscendC::PipeBarrier<PIPE_ALL>();
+            for (uint32_t seg = 1; seg < L.recSplit; ++seg) {
+                AscendC::Add(dh, dh, cUB[(size_t)seg * segStride], work);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
+        } else {
+            AscendC::DataCopy(dh, cUB, work);   // dh for the next (earlier) timestep
+        }
         AscendC::PipeBarrier<PIPE_ALL>();
     }
 
@@ -2481,10 +2573,18 @@ __aicore__ inline void DxCube(AscendC::GlobalTensor<T> wGM, AscendC::GlobalTenso
     AscendC::LocalTensor<float> c(AscendC::TPosition::CO1, 0, L.dxC);
     AscendC::LocalTensor<T> cub(AscendC::TPosition::VECOUT, L.dxCub, L.rowsMaxX * L.iChunk);
 
+    /* mNow == 1 (T == 1 row-chunked) runs the PLAIN cube path: the Mmad's M is
+     * floored to 2, so the product carries one garbage row past the single real
+     * one, but the drain takes exactly mBlk rows and the garbage is never read
+     * (measured 2026-09-07, B=2049/H=2049 fp32/fp16: dX exact to 3e-4 relative).
+     * The historical "Mmad unreliable at m == 1" early-return + AIV GEMV detour
+     * was a misdiagnosis, and the GEMV staging does not fit the H-slabbed UB
+     * layout anyway (t1/t2/t3 shrink to [., recHS] there). */
+
     uint32_t gCol[4] = {0, 1, 2, 3};
     if (gateOrder == 1) { gCol[0] = 0; gCol[1] = 2; gCol[2] = 1; gCol[3] = 3; }
 
-    if (L.dxStream) {
+    if (L.dxStream || L.dxSplit > 1) {
         /* v1.4 K-streamed dX: neither side is resident. Per (i-chunk, t-chunk, gate,
          * K-chunk) BOTH operands come from GM: the B side is a [iSz, kNow] column slice of
          * w and the A side a [mBlk, kNow] column slice of dG (loaded per t into the shared
@@ -2494,27 +2594,55 @@ __aicore__ inline void DxCube(AscendC::GlobalTensor<T> wGM, AscendC::GlobalTenso
          * (i0, t0) round -- the round count and the drain are the resident path's, so
          * DxVector needs no changes. */
         AscendC::LocalTensor<T> b1s(AscendC::TPosition::B1, L.dxBOff[0], L.dxB);
+        /* v1.5.2 split-K: the streamed (g, kc) loop walks the flat K range [0, 4H) in
+         * dxSplit contiguous segments (segW fractal-aligned; the ragged tail lands in the
+         * LAST segment). Per segment: one Mmad chain into L0C, ONE drain into cub[seg];
+         * DxVector tree-adds the segments. Same discipline as the streamed recurrence. */
+        const uint32_t kTotD = GATES * L.hid;
+        const uint32_t segWD =
+            (L.dxSplit > 1) ? ch::CeilAlign(ch::CeilDiv(kTotD, L.dxSplit), C0F) : kTotD;
+        const uint32_t segStrideD = L.rowsMaxX * L.iChunk;
         for (uint32_t i0 = 0; i0 < L.in; i0 += L.iChunk) {
             const uint32_t iSz = (L.in - i0 < L.iChunk) ? (L.in - i0) : L.iChunk;
             for (uint32_t t0 = 0; t0 < L.seqMax; t0 += L.tcX) {
                 const uint32_t tc = (L.seqMax - t0 < L.tcX) ? (L.seqMax - t0) : L.tcX;
-                const uint32_t mNow = tc * L.mBlk;
-                sh::CubeWaitVec();
-                bool first = true;
-                for (uint32_t g = 0; g < GATES; ++g) {
-                    for (uint32_t kc0 = 0; kc0 < L.hid; kc0 += L.dxKC) {
-                        const uint32_t kNow =
-                            (L.hid - kc0 < L.dxKC) ? (L.hid - kc0) : L.dxKC;
-                        ch::CopyInNd2Nz<T>(b1s, wGM[i0 * L.n4 + gCol[g] * L.hid + kc0],
-                                           iSz, kNow, L.n4, iSz);
-                        for (uint32_t t = 0; t < tc; ++t) {
+                 const uint32_t mNow = tc * L.mBlk;
+                 sh::CubeWaitVec();
+                  bool first = true;
+                  uint32_t drained = 0;
+                  uint32_t k = 0;
+                  while (k < kTotD) {
+                      const uint32_t segEnd = (drained + 1 == L.dxSplit)
+                                                  ? kTotD
+                                                  : ((kTotD < k + segWD) ? kTotD : (k + segWD));
+                      for (; k < segEnd;) {
+                          const uint32_t g = k / L.hid;
+                          const uint32_t kc0 = k % L.hid;
+                          const uint32_t kNowA =
+                              (segEnd - k < L.hid - kc0) ? (segEnd - k) : (L.hid - kc0);
+                          /* dxKC is only budgeted when dxStream; 0 on resident shapes that
+                           * the split re-routes here -- clamp only when set, else kNow=0
+                           * deadlocks the walk (measured: f_003 hung OnGeirExecute). */
+                          const uint32_t kNow =
+                              (L.dxKC > 0 && kNowA > L.dxKC) ? L.dxKC : kNowA;
+                          ch::CopyInNd2Nz<T>(b1s, wGM[i0 * L.n4 + gCol[g] * L.hid + kc0],
+                                             iSz, kNow, L.n4, iSz);
+                          for (uint32_t t = 0; t < tc; ++t) {
+                            /* ⚠ dG is INTERNAL-ordered [i,f,g,o] -- its gate g segment is
+                             * at g*hid, NEVER at gCol[g]*hid. The gCol swap belongs to w
+                             * only (physical gate_order columns). Routing the A side through
+                             * gCol swapped dG's f/g segments under icfo and corrupted every
+                             * streamed-dX icfo case (measured 2026-09-06: 044/012/027...,
+                             * 45 of the 51 real overruns; the resident path above was always
+                             * correct because its A tile starts at the plain segment base). */
                             ch::CopyInNd2Nz<T>(
                                 a1[t * L.mBlk * DtypeTraits<T>::C0K],
-                                dgGM[((t0 + t) * L.mAll + blockBase) * L.n4 + gCol[g] * L.hid +
+                                dgGM[((t0 + t) * L.mAll + blockBase) * L.n4 + g * L.hid +
                                      kc0],
                                 L.mBlk, kNow, L.n4, mNow);
                         }
                         sh::WaitMte2ToMte1();
+                        /* DEBUG PROBE removed (DumpTensor on A1 hangs the kernel). */
                         ch::SplitA<T>(a2, a1, mNow, kNow);
                         ch::SplitBFromNK<T>(b2, b1s, iSz, kNow);
                         sh::WaitMte1ToM();
@@ -2525,15 +2653,39 @@ __aicore__ inline void DxCube(AscendC::GlobalTensor<T> wGM, AscendC::GlobalTenso
                             ch::MmadAccum(c, a2, b2, mNow, iSz, kNow);
                         }
                         AscendC::PipeBarrier<PIPE_ALL>();
+                        k += kNow;
                     }
-                }
-                sh::WaitMToFix();
-                if constexpr (sizeof(T) == 2) {
-                    AscendC::LocalTensor<float> cubF(AscendC::TPosition::VECOUT, L.dxCub,
-                                                     L.rowsMaxX * L.iChunk);
-                    ch::DrainToF32(cubF, c, mNow, iSz, SPLIT);
-                } else {
-                    ch::DrainToUB(cub, c, mNow, iSz, SPLIT);
+                    if (L.dxSplit > 1) {
+                        sh::WaitMToFix();
+                        if constexpr (sizeof(T) == 2) {
+                            AscendC::LocalTensor<float> cubF(AscendC::TPosition::VECOUT,
+                                                             L.dxCub,
+                                                             L.rowsMaxX * L.iChunk);
+                            ch::DrainToF32(cubF[(size_t)drained * segStrideD], c, mNow, iSz,
+                                           SPLIT);
+                        } else {
+                            ch::DrainToUB(cub[(size_t)drained * segStrideD], c, mNow, iSz,
+                                          SPLIT);
+                        }
+                        sh::WaitFixToM();
+                        first = true;   // the next segment restarts its own L0C chain
+                    }
+                    ++drained;
+                  }
+                if (L.dxSplit == 1) {
+                    sh::WaitMToFix();
+                    if constexpr (sizeof(T) == 2) {
+                        /* fp16 drains RAW fp32 through the dual-dst path and the AIV casts once at
+                         * the WS write. The quantised two-Fixpipe branch is what corrupted the
+                         * mNow=74 tile (T=64/slm): rows past 36 drained as stale L0C garbage and
+                         * quantised to inf, while every even-mNow shape never noticed. Same single
+                         * rounding as before, one less broken path. */
+                        AscendC::LocalTensor<float> cubF(AscendC::TPosition::VECOUT, L.dxCub,
+                                                         L.rowsMaxX * L.iChunk);
+                        ch::DrainToF32(cubF, c, mNow, iSz, SPLIT);
+                    } else {
+                        ch::DrainToUB(cub, c, mNow, iSz, SPLIT);
+                    }
                 }
                 sh::CubeSignalVec();
             }
@@ -2582,11 +2734,6 @@ __aicore__ inline void DxCube(AscendC::GlobalTensor<T> wGM, AscendC::GlobalTenso
             }
             sh::WaitMToFix();
             if constexpr (sizeof(T) == 2) {
-                /* fp16 drains RAW fp32 through the dual-dst path and the AIV casts once at
-                 * the WS write. The quantised two-Fixpipe branch is what corrupted the
-                 * mNow=74 tile (T=64/slm): rows past 36 drained as stale L0C garbage and
-                 * quantised to inf, while every even-mNow shape never noticed. Same single
-                 * rounding as before, one less broken path. */
                 AscendC::LocalTensor<float> cubF(AscendC::TPosition::VECOUT, L.dxCub,
                                                  L.rowsMaxX * L.iChunk);
                 ch::DrainToF32(cubF, c, mNow, iSz, SPLIT);
@@ -2598,11 +2745,20 @@ __aicore__ inline void DxCube(AscendC::GlobalTensor<T> wGM, AscendC::GlobalTenso
     }
 }
 
+
+
 template <typename T>
 __aicore__ inline void DxVector(AscendC::GlobalTensor<T> oXGM, uint32_t blockBase,
-                                uint32_t subIdx, const Layout& L, uint32_t iReal)
+                                uint32_t subIdx, const Layout& L, uint32_t iReal,
+                                AscendC::GlobalTensor<T> dgGMV,
+                                AscendC::GlobalTensor<T> wGMV,
+                                uint32_t gateOrderV)
 {
     (void)iReal;   /* x_grad now lands in the padded WS plane; the scatter slices real I */
+    (void)dgGMV;
+    (void)wGMV;
+    (void)gateOrderV;
+
     AscendC::LocalTensor<T> cub(AscendC::TPosition::VECOUT, L.dxCub, L.rowsMaxX * L.iChunk);
 
     for (uint32_t i0 = 0; i0 < L.in; i0 += L.iChunk) {
@@ -2614,6 +2770,18 @@ __aicore__ inline void DxVector(AscendC::GlobalTensor<T> oXGM, uint32_t blockBas
             sh::VecSignalCube();
             sh::VecWaitCube();
             AscendC::PipeBarrier<PIPE_ALL>();
+            if (L.dxSplit > 1) {
+                /* v1.5.2 split-K consume: fold the dxSplit segment partials (fp32 view
+                 * for BOTH dtypes -- fp16's drain is already fp32) into cub[0]. */
+                const uint32_t segStrideD = L.rowsMaxX * L.iChunk;
+                AscendC::LocalTensor<float> cubF(AscendC::TPosition::VECOUT, L.dxCub,
+                                                 L.rowsMaxX * L.iChunk);
+                const uint32_t foldN = L.rowsMaxX * iSz;
+                for (uint32_t seg = 1; seg < L.dxSplit; ++seg) {
+                    AscendC::Add(cubF, cubF, cubF[(size_t)seg * segStrideD], foldN);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
+            }
             for (uint32_t r = 0; r < st.count; ++r) {
                 const uint32_t row = st.base + r;             // (t, rr) flattened, t-major
                 const uint32_t t = row / L.mBlk;
@@ -2801,28 +2969,39 @@ __aicore__ inline void DwCube(AscendC::GlobalTensor<T> xhTGM, AscendC::GlobalTen
                         sh::CubeWaitVec();
                         for (uint32_t t0 = 0; t0 < L.seqMax; t0 += L.tcW) {
                             const uint32_t tc = (L.seqMax - t0 < L.tcW) ? (L.seqMax - t0) : L.tcW;
-                            const uint32_t kNow = tc * L.mBlk;
-                            ch::CopyInNd2Nz<T>(a1, xhTGM[(jBase + j0) * L.kTot + t0 * L.mClus +
-                                                           clusRelS],
-                                                   jSz, kNow, L.kTot, jSz);
                             for (uint32_t t = 0; t < tc; ++t) {
                                 const uint32_t tt = t0 + t;
-                                ch::CopyInNd2Nz<T>(
-                                    b1[t * L.mBlk * DtypeTraits<T>::C0K],
-                                    dgGM[(tt * L.mAll + blockBase) * L.n4 + g * L.hid + ns0],
-                                    L.mBlk, ns, L.n4, L.kW);
+                                for (uint32_t r0 = 0; r0 < L.mClus;) {
+                                    uint32_t rem = L.mClus - r0;
+                                    uint32_t kNow = (rem > L.kRow) ? L.kRow : rem;
+                                    if (rem > kNow && rem - kNow < DtypeTraits<T>::C0K) {
+                                        kNow = rem - DtypeTraits<T>::C0K;
+                                    }
+                                    if (kNow < DtypeTraits<T>::C0K || kNow > L.kRow) {
+                                        kNow = rem;   /* cannot split fractal-safely: one round */
+                                    }
+                                    ch::CopyInNd2Nz<T>(
+                                        a1, xhTGM[(jBase + j0) * L.kTot + t0 * L.mClus +
+                                                      t * L.mClus + clusRelS + r0],
+                                        jSz, kNow, L.kTot, jSz);
+                                    ch::CopyInNd2Nz<T>(
+                                        b1, dgGM[(tt * L.mAll + blockBase + r0) * L.n4 +
+                                                     g * L.hid + ns0],
+                                        kNow, ns, L.n4, L.kRow);
+                                    sh::WaitMte2ToMte1();
+                                    ch::SplitA<T>(a2, a1, jSz, kNow);
+                                    ch::SplitB<T>(b2, b1, L.kRow, ns);
+                                    sh::WaitMte1ToM();
+                                    if (first) {
+                                        ch::MmadPlain(c, a2, b2, jSz, ns, kNow);
+                                        first = false;
+                                    } else {
+                                        ch::MmadAccum(c, a2, b2, jSz, ns, kNow);
+                                    }
+                                    AscendC::PipeBarrier<PIPE_ALL>();
+                                    r0 += kNow;
+                                }
                             }
-                            sh::WaitMte2ToMte1();
-                            ch::SplitA<T>(a2, a1, jSz, kNow);
-                            ch::SplitB<T>(b2, b1, L.kW, ns);
-                            sh::WaitMte1ToM();
-                            if (first) {
-                                ch::MmadPlain(c, a2, b2, jSz, ns, kNow);
-                                first = false;
-                            } else {
-                                ch::MmadAccum(c, a2, b2, jSz, ns, kNow);
-                            }
-                            AscendC::PipeBarrier<PIPE_ALL>();
                         }
                         sh::WaitMToFix();
                         if constexpr (sizeof(T) == 2) {
@@ -2860,52 +3039,45 @@ __aicore__ inline void DwCube(AscendC::GlobalTensor<T> xhTGM, AscendC::GlobalTen
                 sh::CubeWaitVec();
                 for (uint32_t t0 = 0; t0 < L.seqMax; t0 += L.tcW) {
                     const uint32_t tc = (L.seqMax - t0 < L.tcW) ? (L.seqMax - t0) : L.tcW;
-                    const uint32_t kNow = tc * L.mBlk;
-                    /* v1.2 row chunks: DwCube is called per chunk, so the chunk's (t, row)
-                     * block in xhT starts at t0*mClus + clusRel (the cluster's full k pitch
-                     * is kTot = T*mClus) and spans tc*mBlk rows. */
+                    /* v1.3: dW runs ONCE per cluster (row-independent output), so the K
+                     * extent is the CLUSTER's rows, walked per (t, row-segment): a
+                     * segment never crosses a t boundary (dG rows are contiguous only
+                     * inside one t), and the greedy shrink keeps every segment at or
+                     * above the fractal width so no Mmad sees a sub-fractal K tail
+                     * (19 -> 11+8, 41 -> 16+16+9). The per-chunk tc*mBlk form corrupted
+                     * w_grad below C0F, measured 2026-09-05. */
                     const uint32_t clusRel = blockBase % L.mClus;
-                    /* A comes out of the materialised xh^T -- ONE copy, because this cluster's
-                     * (t, b) columns are contiguous there by construction. The B side still needs
-                     * one copy per timestep: dG is [T, B, 4H] and only mBlk of its rows are ours. */
-                    ch::CopyInNd2Nz<T>(a1, xhTGM[(jBase + j0) * L.kTot + t0 * L.mClus + clusRel],
-                                           jSz, kNow, L.kTot, jSz);
-                    /* (K-tail masking is HARDWARE-covered per the fwd's poison probe;
-                     * an earlier attempt to zero the tail with a vector Duplicate here
-                     * was itself illegal -- the VECTOR unit cannot address L1 -- and
-                     * silently corrupted the tile. Removed.) */
                     for (uint32_t t = 0; t < tc; ++t) {
                         const uint32_t tt = t0 + t;
-                        ch::CopyInNd2Nz<T>(b1[t * L.mBlk * DtypeTraits<T>::C0K],
-                                               dgGM[(tt * L.mAll + blockBase) * L.n4 + g * L.hid],
-                                               L.mBlk, L.hid, L.n4, L.kW);
+                        for (uint32_t r0 = 0; r0 < L.mClus;) {
+                            uint32_t rem = L.mClus - r0;
+                            uint32_t kNow = (rem > L.kRow) ? L.kRow : rem;
+                            if (rem > kNow && rem - kNow < DtypeTraits<T>::C0K) {
+                                kNow = rem - DtypeTraits<T>::C0K;
+                            }
+                            if (kNow < DtypeTraits<T>::C0K || kNow > L.kRow) {
+                                kNow = rem;   /* cannot split fractal-safely: one round */
+                            }
+                            ch::CopyInNd2Nz<T>(a1, xhTGM[(jBase + j0) * L.kTot + t0 * L.mClus +
+                                                             t * L.mClus + clusRel + r0],
+                                                   jSz, kNow, L.kTot, jSz);
+                            ch::CopyInNd2Nz<T>(b1, dgGM[(tt * L.mAll + blockBase + r0) * L.n4 +
+                                                             g * L.hid],
+                                                   kNow, L.hid, L.n4, L.kRow);
+                            sh::WaitMte2ToMte1();
+                            ch::SplitA<T>(a2, a1, jSz, kNow);
+                            ch::SplitB<T>(b2, b1, L.kRow, L.hid);
+                            sh::WaitMte1ToM();
+                            if (first) {
+                                ch::MmadPlain(c, a2, b2, jSz, L.hid, kNow);
+                                first = false;
+                            } else {
+                                ch::MmadAccum(c, a2, b2, jSz, L.hid, kNow);
+                            }
+                            AscendC::PipeBarrier<PIPE_ALL>();
+                            r0 += kNow;
+                        }
                     }
-                    sh::WaitMte2ToMte1();
-                    /* ⚠ THE PARENT EXTENT, NOT THE CHUNK, IN BOTH SPLITS (L.jChunk and L.kW): the
-                     * fractal stride they walk belongs to the tile as ALLOCATED. Mmad below is the
-                     * one that gets the real extent, and the K tail is free -- `mp.k` is honoured
-                     * exactly and pad lanes do not contribute. */
-                    /* ⚠⚠ `jSz`, NOT `L.jChunk`, AND THE L1 TILE ABOVE IS BUILT AT `jSz` TOO.
-                     * `ch::SplitA` derives BOTH strides from the one `m` it is given: srcStride
-                     * (how the L1 tile is blocked) and dstStride (how L0A will be blocked). Mmad
-                     * then reads L0A with a stride implied by `mp.m`. So the tile's parent extent,
-                     * SplitA's `m` and Mmad's `m` must ALL be the same number -- giving SplitA the
-                     * ALLOCATED extent while Mmad gets the real one lays L0A out for 4 row blocks
-                     * and reads it as 2. Measured: with I=32 and jChunk=64 the h half (jSz == 64 ==
-                     * jChunk) was exact to 1.9e-07 while the x half (jSz == 32) was off by 62%.
-                     * ⚠ `ch::SplitB` is NOT symmetric here -- its L0B block stride is nRep*256,
-                     * independent of k -- so passing it the parent `L.kW` is correct. */
-                    
-                    ch::SplitA<T>(a2, a1, jSz, kNow);
-                    ch::SplitB<T>(b2, b1, L.kW, L.hid);
-                    sh::WaitMte1ToM();
-                    if (first) {
-                        ch::MmadPlain(c, a2, b2, jSz, L.hid, kNow);
-                        first = false;
-                    } else {
-                        ch::MmadAccum(c, a2, b2, jSz, L.hid, kNow);
-                    }
-                    AscendC::PipeBarrier<PIPE_ALL>();
                 }
                 sh::WaitMToFix();
                 if constexpr (sizeof(T) == 2) {
@@ -3232,12 +3404,14 @@ __aicore__ inline void ReduceBGrad(AscendC::GlobalTensor<IT> oBGM,
         AscendC::LocalTensor<float> tmpS(AscendC::TPosition::VECCALC, segW * sizeof(float),
                                          segW);
         const uint32_t cStrideS = GATES * L.hid;       // fp32 partial row stride
-        const uint32_t workers = tdp.blockDim * 2;
+        /* v1.5.1.1: rows are (s, chunk, worker)-disjoint -- sum the whole
+         * [workers * steps * rowChunks] set. */
+        const uint32_t rows = tdp.blockDim * 2 * L.steps * L.rowChunks;
         for (uint32_t s0 = 0; s0 < L.n4; s0 += segW) {
             const uint32_t sn = (L.n4 - s0 < segW) ? (L.n4 - s0) : segW;
             AscendC::DataCopy(accS, bParFGM[s0], sn);
             AscendC::PipeBarrier<PIPE_ALL>();
-            for (uint32_t c = 1; c < workers; ++c) {
+            for (uint32_t c = 1; c < rows; ++c) {
                 AscendC::DataCopy(tmpS, bParFGM[(size_t)c * cStrideS + s0], sn);
                 AscendC::PipeBarrier<PIPE_ALL>();
                 AscendC::Add(accS, accS, tmpS, sn);
@@ -3289,8 +3463,6 @@ __aicore__ inline void ReducePeepGrad(__gm__ IT* wciOut, __gm__ IT* wcfOut,
 {
     /* Peep partials are FP32 in WS for both dtypes; fp32 adds all the way down and the
      * ONLY rounding is the one cast (fp16) into the output staging. */
-    AscendC::LocalTensor<float> acc(AscendC::TPosition::VECCALC, L.t1, L.hid);
-    AscendC::LocalTensor<float> tmp(AscendC::TPosition::VECCALC, L.t2, L.hid);
 
     __gm__ IT* peepOut[3] = {wciOut, wcfOut, wcoOut};
 
@@ -3306,7 +3478,7 @@ __aicore__ inline void ReducePeepGrad(__gm__ IT* wciOut, __gm__ IT* wcfOut,
         AscendC::LocalTensor<CT> ostF(AscendC::TPosition::VECCALC, 2 * segW * sizeof(float),
                                       segW + 16);
         AscendC::LocalTensor<IT> ost = ostF.template ReinterpretCast<IT>();
-        const uint32_t workers = tdp.blockDim * 2;
+        const uint32_t workers = tdp.blockDim * 2 * L.steps * L.rowChunks;   /* v1.5.1.1: (s, ck, worker) rows */
         for (uint32_t p = 0; p < 3; ++p) {
             AscendC::GlobalTensor<IT> outGT;
             outGT.SetGlobalBuffer(peepOut[p]);
@@ -3350,13 +3522,41 @@ __aicore__ inline void ReducePeepGrad(__gm__ IT* wciOut, __gm__ IT* wcfOut,
     }
 
     for (uint32_t p = 0; p < 3; ++p) {
-        AscendC::Duplicate<float>(acc, 0.0f, L.hid);
-        for (uint32_t c = 0; c < tdp.blockDim * 2; ++c) {
-            AscendC::DataCopy(tmp, peepFGM[(size_t)c * 3 * L.hid + p * L.hid], L.hid);
+        /* v1.5.2: tree-structured worker sum. The sequential chain over up to 64 fp32
+         * rows amplified rounding on the peep grads (measured 2026-09-08: f_062/f_082
+         * dwcf/dwci rmse_ratio 1.7-1.8 vs the GPU third party, L1 gate 1.5). Four
+         * interleaved accumulators plus a pairwise combine cut the sum depth by 4x;
+         * everything stays in UB (no WS read-modify-write). */
+        AscendC::LocalTensor<float> a0(AscendC::TPosition::VECCALC, L.t1, L.hid);
+        AscendC::LocalTensor<float> a1(AscendC::TPosition::VECCALC, L.t2, L.hid);
+        AscendC::LocalTensor<float> a2(AscendC::TPosition::VECCALC, L.t3, L.hid);
+        AscendC::LocalTensor<float> a3(AscendC::TPosition::VECCALC, L.gco, L.hid);
+        AscendC::LocalTensor<float> row(AscendC::TPosition::VECCALC, L.zbuf, L.hid);
+        AscendC::Duplicate<float>(a0, 0.0f, L.hid);
+        AscendC::Duplicate<float>(a1, 0.0f, L.hid);
+        AscendC::Duplicate<float>(a2, 0.0f, L.hid);
+        AscendC::Duplicate<float>(a3, 0.0f, L.hid);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        const uint32_t nRows = tdp.blockDim * 2;
+        for (uint32_t c = 0; c < nRows; ++c) {
+            AscendC::DataCopy(row, peepFGM[(size_t)c * 3 * L.hid + p * L.hid], L.hid);
             AscendC::PipeBarrier<PIPE_ALL>();
-            AscendC::Add(acc, acc, tmp, L.hid);
+            if ((c & 3) == 0) {
+                AscendC::Add(a0, a0, row, L.hid);
+            } else if ((c & 3) == 1) {
+                AscendC::Add(a1, a1, row, L.hid);
+            } else if ((c & 3) == 2) {
+                AscendC::Add(a2, a2, row, L.hid);
+            } else {
+                AscendC::Add(a3, a3, row, L.hid);
+            }
             AscendC::PipeBarrier<PIPE_ALL>();
         }
+        AscendC::Add(a0, a0, a1, L.hid);
+        AscendC::Add(a2, a2, a3, L.hid);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        AscendC::Add(a0, a0, a2, L.hid);
+        AscendC::PipeBarrier<PIPE_ALL>();
         AscendC::GlobalTensor<IT> outGT;
         outGT.SetGlobalBuffer(peepOut[p]);
         AscendC::DataCopyExtParams pp;
@@ -3372,12 +3572,12 @@ __aicore__ inline void ReducePeepGrad(__gm__ IT* wciOut, __gm__ IT* wcfOut,
             AscendC::LocalTensor<CT> ostF(AscendC::TPosition::VECCALC, L.t3, L.hid);
             AscendC::LocalTensor<IT> ost = ostF.template ReinterpretCast<IT>();
             const uint32_t cn = (L.hid + 15) & ~15u;
-            AscendC::Cast(ost, acc, AscendC::RoundMode::CAST_RINT, cn);
+            AscendC::Cast(ost, a0, AscendC::RoundMode::CAST_RINT, cn);
             AscendC::PipeBarrier<PIPE_ALL>();
             AscendC::DataCopyPad(outGT, ost, pp);
             AscendC::PipeBarrier<PIPE_ALL>();
         } else {
-            AscendC::DataCopyPad(outGT, acc, pp);
+            AscendC::DataCopyPad(outGT, a0, pp);
         }
     }
     AscendC::PipeBarrier<PIPE_ALL>();

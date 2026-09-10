@@ -195,6 +195,11 @@ struct Layout {
 
     /* ---- phase C: dW ---- */
     uint32_t tcW, jChunk, kW;
+    uint32_t kRow;                       // dW's K-SEGMENT width: the (t,row) reduction is walked
+                                         // in segments of at most kRow rows (greedy split, every
+                                         // segment >= C0F once kW > kRow). kW stays the FULL K
+                                         // extent one (t0, gate) round covers; kW > 16 shapes
+                                         // (row-chunked clusters) budget their tiles at kRow.
     uint32_t kTot;                       // T*mClus -- the flattened (t, b) extent ONE CLUSTER owns,
                                          // i.e. the row pitch of its xh^T slice (all its chunks)
     /* ⚠ dwB1 (the L1 tile) and dwB2 (the L0B tile) are DIFFERENT NUMBERS. Phase C's B side goes
@@ -209,6 +214,13 @@ struct Layout {
 
     /* ---- UB ---- */
     uint32_t recCub;                     // phase A's drain destination [rowsMax, H]
+    uint32_t recSplit;                   // v1.5.2: K-segment count of the recurrence GEMM's
+                                         // split-K (non-slab only; 1 = single chain). The cube
+                                         // drains per segment into recCub[seg] and the AIV
+                                         // tree-adds the segments -- cuts the sequential-K
+                                         // rounding depth (measured 2026-09-08: f_062/f_183's
+                                         // dx/dh_prev rmse_ratio 2.2-4.6 vs the GPU party).
+    uint32_t dxSplit;                    // v1.5.2: same for the dX GEMM (dxCub[seg])
     uint32_t xtmp, xgat;                 // xh^T staging: [rowsMax, max(I,H)] and a [rowsMax] gather
     uint32_t db;                         // [GATES*H] -- survives all three phases
     uint32_t zbuf;                       // max(I, H) zeros -- ditto
@@ -243,7 +255,14 @@ struct Layout {
         plane = rowsMax * hid;
         mX = tcX * mBlk;
         rowsMaxX = SPLIT ? ch::CeilDiv(mX, 2) : mX;
-        kW = tcW * mBlk;
+        /* dW's K axis is the CLUSTER's (t, row) extent, not one chunk's: the phase-C
+         * GEMM reduces over all rows a cluster owns (its output is row-independent), so
+         * chunked execution still runs ONE K pass per cluster at kW = tcW*mClus. v1.0
+         * (mClus == mBlk) is unchanged by construction. This also keeps every chunked
+         * K above the fractal width (mClus >= 2 whenever chunking is even possible),
+         * which a per-chunk kW = tcW*mBlk could not (tcW*T < C0F corrupted w_grad,
+         * measured 2026-09-05). */
+        kW = tcW * mClus;
         kTot = steps * mClus;
 
         /* ---- phase A -----------------------------------------------------------------------
@@ -481,17 +500,27 @@ struct Layout {
          * (DwCube drains one slab per round, DwVector consumes one slab per round), and every
          * phase-C tile is then independent of H. The resident path is the exact v1.2 code. */
         {
-            const uint32_t dwB2Res = TransElems(kW, hid);
+            /* kRow: tile-budget width for phase C's K segments. kW <= 16 (every v1.0
+             * shape) keeps kRow == kW -- bit-identical budgets to the historical corpus.
+             * Larger kW walks the reduction in kRow=16-wide segments: an Mmad K above
+             * CUBE_BLOCK traps on 950PR (measured: mClus=19 slab case, single kNow=19
+             * round -> AICORE trap, while 16/9-wide segments on the same shapes run
+             * exact, 2026-09-05). The greedy split in DwCube keeps every segment at or
+             * above C0F so no sub-fractal tail is ever stranded. */
+            kRow = (kW > ch::CUBE_BLOCK) ? ch::CUBE_BLOCK : kW;
+            const uint32_t dwB2Res = TransElems(kRow, hid);
             const uint32_t dwCRes = ch::CeilAlign(jChunk, ch::CUBE_BLOCK) *
                                     ch::CeilAlign(hid, ch::CUBE_BLOCK);
-            const uint32_t dwB1Res = NzElems(kW, hid);
+            const uint32_t dwB1Res = NzElems(kRow, hid);
+            const uint32_t dwARes = NzElems(jChunk, kRow);   // [M=jChunk, K=kRow], L0A == L1 copy
             if (dwB2Res * sizeof(float) <= ch::CAP_L0B && dwCRes * sizeof(float) <= ch::CAP_L0C &&
-                dwB1Res * sizeof(float) <= ch::CAP_L1) {
+                dwB1Res * sizeof(float) <= ch::CAP_L1 &&
+                dwARes * sizeof(float) <= ch::CAP_L0A) {
                 dwSlab = false;
                 dwNS = 0;
-                dwA1 = NzElems(jChunk, kW);      // [M=jChunk, K=kW]
-                dwA2 = NzElems(jChunk, kW);
-                dwB1 = dwB1Res;                  // [K=kW, N=H]
+                dwA1 = NzElems(jChunk, kRow);     // [M=jChunk, K=kRow]
+                dwA2 = NzElems(jChunk, kRow);
+                dwB1 = dwB1Res;                  // [K=kRow, N=H]
                 dwB2 = dwB2Res;
                 dwC = dwCRes;
                 ch::Bump l1;
@@ -524,10 +553,13 @@ struct Layout {
                 }
                 dwSlab = true;
                 dwNS = ns;
-                dwA1 = NzElems(jChunk, kW);
-                dwA2 = NzElems(jChunk, kW);
-                dwB1 = NzElems(kW, ns);          // [K=kW, N=ns]
-                dwB2 = TransElems(kW, ns);
+                if (NzElems(jChunk, kRow) * sizeof(float) > ch::CAP_L0A) {
+                    return;   // the A tile's L0A copy has no slab lever (M=jChunk, K=kRow)
+                }
+                dwA1 = NzElems(jChunk, kRow);
+                dwA2 = NzElems(jChunk, kRow);
+                dwB1 = NzElems(kRow, ns);         // [K=kRow, N=ns]
+                dwB2 = TransElems(kRow, ns);
                 dwC = jCa * ch::CeilAlign(ns, ch::CUBE_BLOCK);
                 ch::Bump l1;
                 l1.TakeT<float>(dwA1);
@@ -550,6 +582,47 @@ struct Layout {
         /* v1.5: the slab drain is DOUBLE-BUFFERED ([2][rowsMax, recHS]) -- the cube may be
          * one slab ahead of the AIV consumption without a back-pressure round. */
         recCub = ub.TakeT<float>(rowsMax * paW * (recSlab ? 2 : 1));
+        /* v1.5.2 split-K sizing: grows the region by (recSplit-1) more units. The split
+         * turns the recurrence GEMM's single sequential-K L0C chain into S segment chains
+         * drained separately (the AIV tree-adds them), cutting the rounding depth that
+         * dominated dx/dh_prev noise on small shapes (measured 2026-09-08, f_062/f_183).
+         * Slab mode keeps the v1.5 banking untouched. */
+        recSplit = 1;
+        if (!recSlab) {
+            uint32_t cap = 16;   // v1.5.2: fine flat-K segments for both resident and streamed
+            const uint32_t kTot = GATES * hid;
+            cap = (cap < kTot / C0F) ? cap : (kTot / C0F);        // every segment >= one fractal width
+            const uint32_t unit = rowsMax * paW;    // elements per segment
+            /* The bump is linear, so growing this region by E shifts every later offset
+             * (and ubBase) by E; the S=1 totals stay valid predictors. Constraint: the
+             * grown ubA total must stay under CAP_UB -- rest = every TakeT after this
+             * one in the `ub` bump, at S=1: db + zbuf + xtmp + xgat + 11 planes + 6 peep. */
+            const uint32_t rest = (recSlab ? GATES * recHS : n4) + Max2(in, hid) +
+                                  rowsMax * Max2(in, paW) + rowsMax + plane * 11 + paW * 6;
+            const uint32_t usedBytes = ub.cur + rest * (uint32_t)sizeof(float);  // ubA @ S=1
+            uint32_t slackElems =
+                (ch::CAP_UB > usedBytes) ? ((ch::CAP_UB - usedBytes) / (uint32_t)sizeof(float)) : 0;
+            while (cap > 1 && (cap - 1) * unit > slackElems) { cap /= 2; }
+            /* v1.5.2 fix: the segment walk uses segW = CeilAlign(CeilDiv(kTot, cap), C0F),
+             * whose ACTUAL segment count is ceil(kTot / segW) -- smaller than cap whenever
+             * the alignment rounds up (measured: kTot=516/cap=16 -> segW=40 -> 13 segments,
+             * and the AIV folded all 16, summing 3 never-written UB regions -- o2 off by
+             * garbage). Store the ACTUAL count so cube and AIV agree by construction. */
+            if (cap > 1) {
+                const uint32_t segW = ch::CeilAlign(ch::CeilDiv(kTot, cap), C0F);
+                recSplit = ch::CeilDiv(kTot, segW);
+            } else {
+                recSplit = 1;
+            }
+            if (recSplit > 1) {
+                /* Advance the bump ONLY -- recCub must keep the REGION START. Assigning
+                 * the extension TakeT's return shifted the whole tensor one unit late and
+                 * the last segment's drain landed past the region into dbAcc (measured
+                 * 2026-09-08: f_062 db's i/f/c slots clobbered, o slot exact). */
+                (void)ub.TakeT<float>(unit * (recSplit - 1));
+            }
+        }
+        dxSplit = 1;
         db = ub.TakeT<float>(recSlab ? GATES * recHS : n4);   // ⚠ below every phase's scratch
         zbuf = ub.TakeT<float>(Max2(in, hid));   // a row of zeros, for the x_grad tail
         xtmp = ub.TakeT<float>(rowsMax * Max2(in, paW));
@@ -577,6 +650,30 @@ struct Layout {
 
         ch::Bump ubb(ubBase);
         dxCub = ubb.TakeT<float>(rowsMaxX * iChunk);
+        /* v1.5.2 split-K sizing for the dX GEMM (dxSplit): same discipline as recSplit.
+         * The ubb bump holds only this region, so S segments fit while the grown base
+         * stays under CAP_UB; cap 16 keeps every segment >= one fractal of the 4H K. */
+        {
+            /* resident dX holds all four B tiles in L1 (no K-offset reload), so its split
+             * granularity is the gate; the streamed path reloads B per chunk and can go
+             * as fine as one fractal per segment. */
+            const uint32_t capIn = 16;
+            uint32_t cap = (capIn < (GATES * hid) / C0F) ? capIn : ((GATES * hid) / C0F);
+            const uint32_t dxUnitB = ch::CeilAlign(rowsMaxX * iChunk * (uint32_t)sizeof(float),
+                                                   ch::C0_BYTES);
+            while (cap > 1 && ubBase + (size_t)cap * dxUnitB > ch::CAP_UB) { cap /= 2; }
+            /* v1.5.2 fix: same actual-count discipline as recSplit (see above). */
+            if (cap > 1) {
+                const uint32_t kTotD = GATES * hid;
+                const uint32_t segWD = ch::CeilAlign(ch::CeilDiv(kTotD, cap), C0F);
+                dxSplit = ch::CeilDiv(kTotD, segWD);
+            } else {
+                dxSplit = 1;
+            }
+            if (dxSplit > 1) {
+                (void)ubb.TakeT<float>(rowsMaxX * iChunk * (dxSplit - 1));   // same: bump only
+            }
+        }
         ch::Bump ubc(ubBase);
         dwCub = ubc.TakeT<float>(ch::CeilDiv(jChunk, 2) * (dwSlab ? dwNS : hid));
 
@@ -660,6 +757,11 @@ struct BlockLstmGradTilingData {
     uint32_t rowChunkB;    // recurrence: batch rows per chunk
     uint32_t hSlabB;       // reserved (grad recurrence keeps full-width planes)
     uint32_t kTileB;       // reserved
+    /* RUNTIME phase ablation (chunked-corruption bisection): 0 = all phases (default),
+     * 1 = Rec only, 2 = Dx only, 3 = Dw only, 7 = Rec+Dx, 8 = Rec+Dw. Set via env
+     * BLG_DBG_PHASE on the host; the kernel loops dispatch on this instead of the
+     * compile-time macro so one build serves every ablation. */
+    uint32_t dbgPhase;
 };
 
 #endif  // BLOCK_LSTM_GRAD_TILING_H

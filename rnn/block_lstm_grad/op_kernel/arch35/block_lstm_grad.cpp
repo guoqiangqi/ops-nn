@@ -345,11 +345,20 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
                                 AscendC::Cast(ctStage, itStage[rowDstW],
                                               AscendC::RoundMode::CAST_NONE, nsW);
                                 AscendC::PipeBarrier<PIPE_ALL>();
+                                /* ⚠ 2026-09-07: clamp the write to the segment tail --
+                                 * the last cb0 block carries nb real columns plus the
+                                 * pad tail, and a full-nsW write runs 4088 columns past
+                                 * the gate segment (and, on the LAST row, 4088 elements
+                                 * past the whole offPadW plane into whatever plane
+                                 * follows -- measured: the peep plane got zeroed and
+                                 * every peephole case's cs_prev_grad blew up). */
+                                const uint32_t wW = (padH - cb0 < nsW) ? (padH - cb0) : nsW;
                                 PadOut(dst[(size_t)dstRow * wRow + g * padH + cb0], ctStage,
-                                       nsW);
+                                       wW);
                             } else {
+                                const uint32_t wW = (padH - cb0 < nsW) ? (padH - cb0) : nsW;
                                 PadOut(dst[(size_t)dstRow * wRow + g * padH + cb0],
-                                       itStage[rowDstW], nsW);
+                                       itStage[rowDstW], wW);
                             }
                             AscendC::PipeBarrier<PIPE_ALL>();
                         }
@@ -361,7 +370,8 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
                     for (uint32_t row = I; row < padI; ++row) {
                         for (uint32_t g = 0; g < blg::GATES; ++g) {
                             for (uint32_t cb0 = 0; cb0 < padH; cb0 += nsW) {
-                                PadOut(dst[(size_t)row * wRow + g * padH + cb0], ctStage, nsW);
+                                const uint32_t wW = (padH - cb0 < nsW) ? (padH - cb0) : nsW;
+                                PadOut(dst[(size_t)row * wRow + g * padH + cb0], ctStage, wW);
                                 AscendC::PipeBarrier<PIPE_ALL>();
                             }
                         }
@@ -369,14 +379,59 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
                     for (uint32_t row = padI + H; row < rowsPad; ++row) {
                         for (uint32_t g = 0; g < blg::GATES; ++g) {
                             for (uint32_t cb0 = 0; cb0 < padH; cb0 += nsW) {
-                                PadOut(dst[(size_t)row * wRow + g * padH + cb0], ctStage, nsW);
+                                const uint32_t wW = (padH - cb0 < nsW) ? (padH - cb0) : nsW;
+                                PadOut(dst[(size_t)row * wRow + g * padH + cb0], ctStage, wW);
                                 AscendC::PipeBarrier<PIPE_ALL>();
                             }
                         }
                     }
                 }
-                return;
             }
+            /* peephole weights: [3, H] (IT) -> [3, padH] (CT).
+             * ⚠ 2026-09-07: this block used to be the ELSE of `if (wSlab)` -- i.e. it
+             * only ran when the w restage was ROW-WISE. Every H >= ~4K shape takes the
+             * wSlab branch and SKIPPED the peephole pad entirely, leaving wciGM/wcfGM/
+             * wcoGM zero (measured: B=513/H=4104 peep case lost the whole cs_prev_grad
+             * peephole feed-through, wci^2 probe read back 0). It is unconditional
+             * now (both w-restage paths fall through to it): the [3, padH] region is
+             * independent of how w was restaged. */
+            {
+                const AscendC::GlobalTensor<IT>* srcPeep[3] = {&wciReal, &wcfReal, &wcoReal};
+                AscendC::GlobalTensor<CT> dst;
+                dst.SetGlobalBuffer(ws + tdp.offPadPeep);
+                for (uint32_t p = 0; p < 3; ++p) {
+                    PadIn(itStage, *srcPeep[p], H);            // base aligned, odd length is legal
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    if (padH > H) {
+                        /* scalar tail-zero: Duplicate base itStage[H] may be unaligned */
+                        for (uint32_t e = H; e < padH; ++e) {
+                            itStage.SetValue(e, static_cast<IT>(0));
+                        }
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    }
+                    if constexpr (sizeof(IT) != sizeof(CT)) {
+                        const uint32_t castN = (padH + 15) & ~15u;
+                        AscendC::Cast(ctStage, itStage, AscendC::RoundMode::CAST_NONE, castN);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        PadOut(dst[p * padH], ctStage, padH);
+                    } else {
+                        PadOut(dst[p * padH], itStage, padH);
+                    }
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
+            }
+            /* ⚠ 2026-09-07: this ROW-WISE restage must ONLY run when !wSlab. The wSlab
+             * branch above used to end in `return;`; the 2026-09-07 peephole fix made
+             * the peep pad unconditional by replacing that return with a fall-through
+             * -- which also re-enabled THIS loop for slab shapes. Its [wRow]-wide
+             * ctStage repack staging only exists in the !wSlab UB budget (wSlab sizes
+             * ctStage to nsW+64), so on every H >= ~4K shape the SetValue cascade ran
+             * off the staging and the PadOut wrote garbage into every W gate segment
+             * except the first (measured: dX/dh_prev f/g/o segments wrong at
+             * B=513/H=4097; segment 0 fell inside the legal staging and stayed
+             * correct, which is why dW/db/dcs_prev -- none of which read W's later
+             * gate segments -- were never affected). */
+            if (!wSlab) {
             const uint32_t wCastN = (blg::GATES * H + 15) & ~15u;
             for (uint32_t row = 0; row < rowsReal; ++row) {
                 const uint32_t dstRow = (row < I) ? row : (padI + (row - I));
@@ -441,30 +496,6 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
                 PadOut(dst[(size_t)row * wRow], ctStage, wRow);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
-        } else {
-            /* peephole weights: [3, H] (IT) -> [3, padH] (CT) */
-            const AscendC::GlobalTensor<IT>* srcPeep[3] = {&wciReal, &wcfReal, &wcoReal};
-            AscendC::GlobalTensor<CT> dst;
-            dst.SetGlobalBuffer(ws + tdp.offPadPeep);
-            for (uint32_t p = 0; p < 3; ++p) {
-                PadIn(itStage, *srcPeep[p], H);            // base aligned, odd length is legal
-                AscendC::PipeBarrier<PIPE_ALL>();
-                if (padH > H) {
-                    /* scalar tail-zero: Duplicate base itStage[H] may be unaligned */
-                    for (uint32_t e = H; e < padH; ++e) {
-                        itStage.SetValue(e, static_cast<IT>(0));
-                    }
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                }
-                if constexpr (sizeof(IT) != sizeof(CT)) {
-                    const uint32_t castN = (padH + 15) & ~15u;
-                    AscendC::Cast(ctStage, itStage, AscendC::RoundMode::CAST_NONE, castN);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                    PadOut(dst[p * padH], ctStage, padH);
-                } else {
-                    PadOut(dst[p * padH], itStage, padH);
-                }
-                AscendC::PipeBarrier<PIPE_ALL>();
             }
         }
     }
@@ -611,7 +642,8 @@ __aicore__ inline void block_lstm_grad_impl(
     }
 
     AscendC::LocalTensor<float> cUB(AscendC::TPosition::VECOUT, L.recCub,
-                                    L.rowsMax * (L.recSlab ? L.recHS * 2 : L.hid));
+                                    L.rowsMax * (L.recSlab ? L.recHS * 2 : L.hid) *
+                                        (L.recSlab ? 1 : L.recSplit));
 
     if ASCEND_IS_AIV {
         /* Phase 0: padded restage. padW/padPeep are written by cluster 0 but read by every
@@ -643,15 +675,28 @@ __aicore__ inline void block_lstm_grad_impl(
 #ifndef BLG_ONLY_C
         for (uint32_t ck = 0; ck < rowChunks; ++ck) {
             const uint32_t ckBase = cluster * mClus + ck * mChunk;
-#if BLG_DBG_PHASE == 0 || BLG_DBG_PHASE == 1 || BLG_DBG_PHASE >= 4
-            blg::RecCube(wGM, dgGM, cUB, ckBase, L, tdp.gateOrder);
-#endif
-#if BLG_DBG_PHASE == 0 || BLG_DBG_PHASE == 2
-            blg::DxCube(wGM, dgGM, ckBase, L, tdp.gateOrder);
-#endif
-#if BLG_DBG_PHASE == 0 || BLG_DBG_PHASE == 3
-            blg::DwCube(xhTGM, dgGM, ckBase, L);
-#endif
+            const uint32_t dbg = tdp.dbgPhase;
+            if (dbg == 0 || dbg == 1 || dbg >= 4) {
+                blg::RecCube(wGM, dgGM, cUB, ckBase, L, tdp.gateOrder);
+            }
+            if (dbg == 0 || dbg == 2 || dbg == 7) {
+                blg::DxCube(wGM, dgGM, ckBase, L, tdp.gateOrder);
+            }
+        }
+        /* dW is ROW-INDEPENDENT (w_grad sums every row's contribution), so it runs ONCE
+         * per cluster over the cluster's FULL (t, row) K extent -- never inside the row
+         * chunk loop. The per-chunk form (v1.2) shrank every Mmad's K to tcW*mBlk, which
+         * below the fractal width left unmasked K-tail lanes in L0A/L0B and corrupted
+         * w_grad (measured 2026-09-05); the Layout now sizes kW = tcW*mClus so this call
+         * covers all rows of the cluster in fractal-safe K segments. BuildXhT (inside
+         * the chunk loop above, AIV side) stages each chunk's rows into the same xhT
+         * columns this reads -- the first CubeWaitVec below pairs with DwVector's first
+         * VecSignalCube, which the AIV issues only after the LAST chunk's BuildXhT. */
+        {
+            const uint32_t dbg = tdp.dbgPhase;
+            if (dbg == 0 || dbg == 3 || dbg == 8) {
+                blg::DwCube(xhTGM, dgGM, blockBase, L);
+            }
         }
 #endif
     }
@@ -670,11 +715,28 @@ __aicore__ inline void block_lstm_grad_impl(
             AscendC::Duplicate<float>(dbAccF, 0.0f, L.n4);
         } else {
             AscendC::LocalTensor<float> zeroF(AscendC::TPosition::VECCALC, L.zbuf, L.hid);
-            for (uint32_t g = 0; g < blg::GATES; ++g) {
-                AscendC::Duplicate<float>(zeroF, 0.0f, L.hid);
-                AscendC::PipeBarrier<PIPE_ALL>();
-                AscendC::DataCopy(bParGM[g * L.hid], zeroF, L.hid);
-                AscendC::PipeBarrier<PIPE_ALL>();
+            /* v1.5.1: bPar rows are (s, chunk, worker)-disjoint (s-major, then chunk);
+             * zero THIS worker's row in every (s, ck) block -- the flush writes each row
+             * exactly once per (chunk, s, slab) pass and the reduce sums the whole
+             * [workers * steps * rowChunks] row set. The chunk dimension is load-bearing:
+             * a row-chunked shape (mBlkFull prime -> mBlk=1, rowChunks=683 on B=2049)
+             * flushes once PER CHUNK and the (s, worker)-only layout made every chunk
+             * OVERWRITE the same row, keeping just the last one (measured: f_141 db lost
+             * 682/683 of its contributions, 2026-09-08). */
+            const uint32_t workers = tdp.blockDim * 2;
+            const uint32_t rowStr = workers * L.rowChunks;
+            for (uint32_t sz = 0; sz < L.steps; ++sz) {
+                for (uint32_t ck = 0; ck < L.rowChunks; ++ck) {
+                    for (uint32_t g = 0; g < blg::GATES; ++g) {
+                        AscendC::Duplicate<float>(zeroF, 0.0f, L.hid);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        AscendC::DataCopy(
+                            bParGM[(size_t)sz * rowStr * L.n4 + (size_t)ck * workers * L.n4 +
+                                   g * L.hid],
+                            zeroF, L.hid);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    }
+                }
             }
         }
         AscendC::Duplicate<CT>(zbuf, static_cast<CT>(0), L.in);
@@ -682,7 +744,9 @@ __aicore__ inline void block_lstm_grad_impl(
 
         if (tdp.usePeephole) {
             /* Peep partials are FP32 in WS (both dtypes): region base in the fp32 view is
-             * offPeepPar*sizeof(CT)/4 float elements; one packed [3H] row per worker. */
+             * offPeepPar*sizeof(CT)/4 float elements; one packed [3H] row per
+             * (s, worker) -- v1.5.1 s-major disjoint rows, same discipline as bPar. */
+            const uint32_t workers = tdp.blockDim * 2;
             const size_t peepOff = (size_t)(cluster * 2 + sub) * 3 * L.hid;
             __gm__ float* wsF = (__gm__ float*)ws;
             const size_t peepBase = (tdp.offPeepPar * sizeof(CT)) / 4 + peepOff;
@@ -698,18 +762,25 @@ __aicore__ inline void block_lstm_grad_impl(
             AscendC::DataCopy(oWciGF, zeroF, L.hid);
             AscendC::DataCopy(oWcfGF, zeroF, L.hid);
             AscendC::DataCopy(oWcoGF, zeroF, L.hid);
+            for (uint32_t sz = 1; sz < L.steps; ++sz) {
+                AscendC::DataCopy(oWciGF[(size_t)sz * workers * 3 * L.hid], zeroF, L.hid);
+                AscendC::DataCopy(oWcfGF[(size_t)sz * workers * 3 * L.hid], zeroF, L.hid);
+                AscendC::DataCopy(oWcoGF[(size_t)sz * workers * 3 * L.hid], zeroF, L.hid);
+            }
             AscendC::PipeBarrier<PIPE_ALL>();
         }
 
 #ifndef BLG_ONLY_C
         for (uint32_t ck = 0; ck < rowChunks; ++ck) {
             const uint32_t ckBase = cluster * mClus + ck * mChunk;
-#if BLG_DBG_PHASE == 0 || BLG_DBG_PHASE == 1 || BLG_DBG_PHASE >= 4
+            const uint32_t dbg = tdp.dbgPhase;
+            if (dbg == 0 || dbg == 1 || dbg >= 4) {
             blg::RecVector(cUB, ch::DrainStripe(L.mBlk, blg::SPLIT, sub), ckBase, fiGM, fcsGM,
                            ffGM, foGM, fciGM, fcoGM, csPrevGM, csGradGM, hGradGM, dgGM, oCspGM,
                            oHpGM, L, wciGM, wcfGM, wcoGM, bParGM, oWciGF, oWcfGF, oWcoGF,
-                           tdp.usePeephole, tdp.gateOrder, H, ck > 0);
-#endif
+                           tdp.usePeephole, tdp.gateOrder, H, ck > 0, tdp.blockDim * 2, ck);
+            }
+
 
             if (L.seqMax == 0) {
                 /* Degenerate: the recurrence never ran, so the cspg/hpg staging planes
@@ -738,14 +809,21 @@ __aicore__ inline void block_lstm_grad_impl(
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
 
-#if BLG_DBG_PHASE == 0 || BLG_DBG_PHASE == 2
-            blg::DxVector(oXGM, ckBase, sub, L, I);
-#endif
-#if BLG_DBG_PHASE == 0 || BLG_DBG_PHASE == 3
+            if (dbg == 0 || dbg == 2 || dbg == 7) {
+            blg::DxVector(oXGM, ckBase, sub, L, I, dgGM, wGM, tdp.gateOrder);
+            }
+            /* xh^T staging stays per-chunk (each chunk writes its own row span of the
+             * cluster's xhT); dW itself moved OUT of the loop -- see the AIC side. */
+            if (dbg == 0 || dbg == 3 || dbg == 8) {
             blg::BuildXhT(xGM, hPrevGM, fhGM, xhTGM, ch::DrainStripe(L.mBlk, blg::SPLIT, sub),
                           ckBase, L);
-            blg::DwVector(wParGM, wParFGM, sub, L, tdp.gateOrder, ck > 0);
-#endif
+            }
+        }
+        {
+            const uint32_t dbg = tdp.dbgPhase;
+            if (dbg == 0 || dbg == 3 || dbg == 8) {
+                blg::DwVector(wParGM, wParFGM, sub, L, tdp.gateOrder, false);
+            }
         }
 #else
         blg::BuildXhT(xGM, hPrevGM, fhGM, xhTGM, ch::DrainStripe(L.mBlk, blg::SPLIT, sub),
@@ -835,14 +913,23 @@ __aicore__ inline void block_lstm_grad_impl(
                                         blg::GATES * H, I, padI - I, workerId, workers, sbuf,
                                         sbufElems);
             if (L.recSlab) {
-                /* b_grad: the slab reduce summed the per-worker partials into worker
-                 * 0's row (the padded [n4] plane, gate g at g*H) -- scatter it to the
-                 * packed real [4H] tensor through the same segmented path. */
+                /* b_grad: the per-worker WS partials are [GATES, padH] planes -- gate g's
+                 * real columns sit at [g*padH, g*padH+H), NOT at packed g*H. A single flat
+                 * scatter (wReal=4H, wPad=n4) reads the inter-gate pad columns as data and
+                 * shifts every gate segment by g*(padH-H) (measured: db f/g/o shifted -7/
+                 * -14/-21 at H=4097, 2026-09-07). Scatter PER GATE SEGMENT instead: each
+                 * leg is a proper padded-row scatter (wReal=H, wPad=padH) whose source
+                 * base is g*padH and whose destination base is gCol[g]*H (gate_order). */
                 __gm__ float* wsF = (__gm__ float*)ws;
                 AscendC::GlobalTensor<float> bRedFGM;
                 bRedFGM.SetGlobalBuffer(wsF + (tdp.offBPar * sizeof(CT)) / 4);
-                odda::ScatterTensor<CT, IT>(oBGM, bRedFGM, 1, blg::GATES * H, L.n4, 0, 0,
-                                            workerId, workers, sbuf, sbufElems);
+                uint32_t dbCol[4] = {0, 1, 2, 3};
+                if (tdp.gateOrder == 1) { dbCol[0] = 0; dbCol[1] = 2; dbCol[2] = 1; dbCol[3] = 3; }
+                for (uint32_t g = 0; g < blg::GATES; ++g) {
+                    odda::ScatterTensor<CT, IT>(oBGM[dbCol[g] * H],
+                                                bRedFGM[g * L.hid], 1, H, L.hid, 0, 0,
+                                                workerId, workers, sbuf, sbufElems);
+                }
             }
 
         }

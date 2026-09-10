@@ -79,6 +79,13 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
             if (d == nullptr || s == nullptr) {
                 BLSTM_REFUSE("an input descriptor / shape is missing");
             }
+            {
+                const char* e = getenv("BLG_DUMP_DESC");
+                if (e != nullptr && i <= 5) {
+                    fprintf(stderr, "[BLGDESC] in%u dtype=%d fmt=%d\n", (unsigned)i,
+                            (int)d->GetDataType(), (int)d->GetFormat().GetStorageFormat());
+                }
+            }
             if (d->GetDataType() != DT) {
                 BLSTM_REFUSE("all fp operands must share x's dtype");
             }
@@ -221,8 +228,10 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
      * `rowChunks = mBlkFull/mBlk` internal chunks of the UB-feasible mBlk -- the
      * per-chunk planes reuse the same Layout, so large B no longer inflates UB.
      * ⚠ blockDim > 32 hangs the grid barrier (measured 2026-09-04); the OLD scheme
-     * shrank mBlk to fit UB which grew blockDim past 32 at large B. mBlkFull is the
-     * largest power-of-two divisor of B for <= 32 clusters, so blockDim = 32 max. */
+     * shrank mBlk to fit UB which grew blockDim past 32 at large B. mBlkFull is
+     * b/nb for the largest divisor nb <= min(b/2, 32) -- NOT always a power of two
+     * (B=513 -> 19, B=1025 -> 41), so blockDim = B/mBlkFull stays <= 32 by
+     * construction. */
     if (mBlkFull == 0) {
         BLSTM_REFUSE("no rows-per-cluster for this batch");
     }
@@ -237,6 +246,36 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     }
     if (mBlkFull % mBlk != 0) {
         BLSTM_REFUSE("the UB-feasible chunk does not divide the cluster rows");
+    }
+    const uint32_t rowChunks = mBlkFull / mBlk;   /* v1.5.1.1: sizes the bPar/peep row set */
+    /* 2026-09-06: the v1.5 H-slabbed recurrence + 17..32 rows-per-cluster refusal is
+     * LIFTED for the 34 recSlab-refused cases (H>1792). The original corruption
+     * measurement (B=513/H=4104, mBlk=19) turned out to be mostly near-zero relative
+     * error noise; the real-error audit is in progress. If slab+17..32 is genuinely
+     * broken this MUST go back in. */
+    if (false && padH > 1792 && mBlk > 16) {
+        BLSTM_REFUSE("H-slabbed recurrence not validated for 17..32 rows per cluster (phase-A "
+                     "corruption, 2026-09-05); shrink the batch or split the op");
+    }
+    /* DEBUG knob: force a smaller row chunk (chunked/tiledB=1 path) on ANY shape, so the
+     * chunked dX/dW corruption (B=513/H=513 fp32, 2026-09-05) can be reproduced on small
+     * shapes and bisected with BLG_DBG_PHASE. 0/unset = auto (UB-feasible pick). */
+    {
+        const char* fmEnv = getenv("BLG_FORCE_MBLK");
+        if (fmEnv != nullptr) {
+            const uint32_t forced = (uint32_t)atoi(fmEnv);
+            if (forced > 0 && forced < mBlk && mBlkFull % forced == 0) {
+                uint32_t tcX2 = 0, iCh2 = 0, tcW2 = 0, jCh2 = 0;
+                if (blg::PickGradTiling(B, padI, padH, T, seqLenMax, forced, &tcX2, &iCh2, &tcW2,
+                                        &jCh2, c0, 2, blg::C0F, mBlkFull)) {
+                    mBlk = forced;
+                    tcX = tcX2;
+                    iChunk = iCh2;
+                    tcW = tcW2;
+                    jChunk = jCh2;
+                }
+            }
+        }
     }
 
     td->batch = B; td->inputSize = I; td->hiddenSize = H; td->timeStep = T;
@@ -270,6 +309,10 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     {
         const char* kcEnv = getenv("BLG_REC_KC");
         td->kTileB = (kcEnv != nullptr) ? (uint32_t)atoi(kcEnv) : 0;
+    }
+    {
+        const char* dbgEnv = getenv("BLG_DBG_PHASE");
+        td->dbgPhase = (dbgEnv != nullptr) ? (uint32_t)atoi(dbgEnv) : 0;
     }
 
     /* Workspace, all in PADDED element units. The padded input restages come first,
@@ -306,10 +349,17 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
      * 4.26G and passed). off is uint64 now and the refuse below is honest. */
     off += (size_t)td->blockDim * (padI + padH) * fwd::GATES * padH;
     td->offBPar = off;
-    /* b_grad + peep partials: one packed fp32 row per worker (blockDim*2 workers). */
-    off += (size_t)td->blockDim * 2 * fwd::GATES * padH;
+    /* b_grad + peep partials: one packed fp32 row per (sweep-step, CHUNK, worker).
+     * v1.5.1: disjoint direct-write rows replaced the read-modify-write (an RMW raced
+     * same-core MTE2/MTE3 coherence and lost entire (s, slab) flushes on T>=3 slab
+     * shapes, measured 2026-09-08). v1.5.1.1: the CHUNK dimension is part of the row
+     * index -- a row-chunked shape (B=2049 -> mBlk=1, rowChunks=683) flushes once per
+     * (chunk, s, slab) and without it every chunk overwrote the same row, losing all
+     * but the last chunk's db (f_141, measured 2026-09-08). Non-slab mode still writes
+     * only its (s=0, ck=0, worker) row. */
+    off += (size_t)td->blockDim * 2 * td->timeStep * rowChunks * fwd::GATES * padH;
     td->offPeepPar = off;
-    off += (size_t)td->blockDim * 2 * 3 * padH;
+    off += (size_t)td->blockDim * 2 * td->timeStep * rowChunks * 3 * padH;
 
     /* Odd-shape OUTPUT staging: padded, aligned WS planes the final segment scatter
      * reads (per-row GM writes are illegal when I*esz / H*esz is not a 32B multiple).

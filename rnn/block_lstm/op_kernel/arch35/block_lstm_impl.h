@@ -523,7 +523,14 @@ CH_BOTH uint32_t BtElems(uint32_t n)
  * backend, the failure is silent, and it hid behind a corpus in which every shape was 64. It also
  * hid from a targeted on-device measurement, which measured m=1 as CORRECT -- at K=16, N=32. One fp16 column block
  * was not enough to expose it; the production K/N was. A tail probe has to run the real shape. */
-CH_BOTH uint32_t MmadM(uint32_t m) { return (m < 2) ? 2 : m; }
+/* 2026-09-05: the floor-at-2 is REMOVED. The forward only ever calls this with m >= 2
+ * (PickRowsPerBlock leaves >= 2 rows per cluster), so the floor only ever fired on the
+ * GRAD's row-chunked dX rounds with mNow == 1 -- where "floor at 2" makes the Mmad read
+ * a phantom second M row of stale L0A and the measured x_grad came back wrong on every
+ * T=1/seqMax=1 chunked case. m is now passed through as-is; if the hardware ever
+ * rejects m==1 outright that shape is refused by the grad tiling's minM=2 gate
+ * (grad_budget.h), never silently corrupted here. */
+CH_BOTH uint32_t MmadM(uint32_t m) { return m; }
 
 /* With a bias table. Uses the 4-operand overload, which DERIVES cmatrixSource from the bias
  * tensor's position (`TPosition::C2` -> read the table) and takes the BT ADDRESS FROM THE TENSOR,
