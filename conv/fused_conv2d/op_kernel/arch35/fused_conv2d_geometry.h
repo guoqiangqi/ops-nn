@@ -57,8 +57,16 @@
  *     off(c1, ih, iw, c0) = c1 * (l1H * l1W) * C0 + (ih * l1W + iw) * C0 + c0
  * 两者是同一批字节，当且仅当
  *     align16(dst_M) == l1H * wo1        且   dst_M = l1H * wo1
- * 也就是 **midReal * wo1 必须 16 对齐**。共用头里的 gran1 就是为这条存在的，
- * 每个 band 都会校验（见 DeriveWithHb 里那个逐 band 的循环）。
+ * 也就是 conv1 写 NZ 时的 strip 跨距必须等于 midReal * wo1。
+ *
+ * 上一版靠「midReal * wo1 是 16 的整数倍」来保证 —— 因为 fixpipe 的跨距写死成
+ * align16(dst_M)，两者只有在 dst_M 已经对齐时才相等。代价是共用头里那个 gran1，
+ * 以及由它带来的一整类拒绝（wo1 = 1788、ho1 = 3 那种形状直接无解）。
+ *
+ * 现在 conv1 的 fixpipe 把 nzStride 显式传成 midM，跨距和 l1H*l1W 直接就是同一个
+ * 数，不需要它对齐。依据是 tests/ut/op_kernel 里那两条对齐探针：fixpipe 的
+ * mSize / strip 跨距、img2col 的 mStartPt / mExtension 都**不要求** 16 对齐。
+ * （CPU 仿真的结论；3510 上 CANN 有对应的断言而 5102 没有，真机还要再确认一次。）
  *
  * -------------------------------------------------------------------------
  * 为什么只有 5102

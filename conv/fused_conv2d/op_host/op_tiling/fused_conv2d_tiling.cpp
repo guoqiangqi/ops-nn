@@ -248,9 +248,14 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     const int64_t c0 = 32 / elemBytes;
-    // filter 是 FRACTAL_Z：[Cin1*kh*kw, Cout/16, 16, C0]。Cout 从第 1 维读。
+    // filter 是 FRACTAL_Z：[Cin1*kh*kw, ceil(Cout/16), 16, C0] —— **N 方向向上补齐
+    // 到 16**。所以第 1 维只能推出 ceil(Cout/16)，推不出 Cout 本身：cout2 = 2 和
+    // cout2 = 16 打出来的 filter shape 一模一样。
+    //
+    // cout1 从 filter 推是安全的：它必须是 C0（16 或 32）的整数倍，补齐不会发生。
+    // **cout2 必须从 y 取。** 上一版按 fz2N*16 推，cout2 不是 16 的整数倍时必错。
     const int64_t cout1 = DimOr(f1Shape, 1) * 16;
-    const int64_t cout2 = DimOr(f2Shape, 1) * 16;
+    const int64_t cout2 = DimOr(yShape, 1);
 
     S::Params p;
     p.hasDeqScale2 = hasDeqScale2 ? 1 : 0;
@@ -299,7 +304,8 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
         p.n >= 1 && p.ci >= 1 && p.hi >= 1 && p.wi >= 1 &&
         DimOr(f1Shape, 0) == g.fz1K && DimOr(f1Shape, 1) == g.fz1N && DimOr(f1Shape, 2) == 16 &&
         DimOr(f1Shape, 3) == c0 &&
-        DimOr(f2Shape, 0) == g.fz2K && DimOr(f2Shape, 1) == g.fz2N && DimOr(f2Shape, 2) == 16 &&
+        cout2 >= 1 && DimOr(f2Shape, 0) == g.fz2K && DimOr(f2Shape, 1) == g.fz2N &&
+        DimOr(f2Shape, 2) == 16 &&
         DimOr(f2Shape, 3) == c0 &&
         (!hasBias1 || DimOr(b1Shape, 0) == p.cout1) && (!hasBias2 || DimOr(b2Shape, 0) == p.cout2) &&
         (!hasDeqScale2 || DimOr(dq2Shape, 0) == p.cout2) &&
@@ -357,9 +363,9 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
 
     OP_LOGI(context->GetNodeName(),
         "fused_conv2d tiling: hb=%d nchunk=%d chunkTotal=%u blockDim=%u/%u | mid %d 行, staging %d 行 | "
-        "tileK %d/%d, M 子块上限 %d/%d 行, L0B 折 %d/%d 段 | L1 %d/%d 字节",
-        g.hb, g.nchunk, total, blockDim, aicNum, g.midRows, g.xRows, g.tileK1, g.tileK2, g.rowsMax1,
-        g.rowsMax2, g.l0bChunks1, g.l0bChunks2, g.l1Used, l1Budget);
+        "tileK %d/%d, M 子块上限 %d/%d 个位置, L0B 折 %d/%d 段 | L1 %d/%d 字节",
+        g.hb, g.nchunk, total, blockDim, aicNum, g.midRows, g.xRows, g.tileK1, g.tileK2, g.mMax1,
+        g.mMax2, g.l0bChunks1, g.l0bChunks2, g.l1Used, l1Budget);
 
     context->SetBlockDim(blockDim);
     context->SetTilingKey(0);
