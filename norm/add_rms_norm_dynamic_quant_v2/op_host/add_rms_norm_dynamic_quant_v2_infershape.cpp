@@ -149,10 +149,12 @@ static ge::graphStatus FillKnownRankShapesV2(gert::InferShapeContext* context, c
     return GRAPH_SUCCESS;
 }
 
-static ge::graphStatus FetchOptionalInputsAndAttr(gert::InferShapeContext* context, bool& smooth1Exist,
-                                                  bool& smooth2Exist, bool& betaExist, const gert::Shape*& smooth1Shape,
-                                                  const gert::Shape*& smooth2Shape, const gert::Shape*& betaShape,
-                                                  const gert::ContinuousVector*& outputMaskAttr)
+static ge::graphStatus FetchOptionalInputsAndAttr(gert::InferShapeContext* context, const gert::Shape* gammaShape,
+                                                  bool& smooth1Exist, bool& smooth2Exist, bool& betaExist,
+                                                  const gert::Shape*& smooth1Shape, const gert::Shape*& smooth2Shape,
+                                                  const gert::Shape*& betaShape,
+                                                  const gert::ContinuousVector*& outputMaskAttr, gert::Shape* xShape,
+                                                  gert::Shape* y1Shape, gert::Shape* y2Shape)
 {
     smooth1Shape = context->GetOptionalInputShape(SMOOTH1_IDX);
     smooth1Exist = CheckOptionalShapeExisting(smooth1Shape);
@@ -166,6 +168,15 @@ static ge::graphStatus FetchOptionalInputsAndAttr(gert::InferShapeContext* conte
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     outputMaskAttr = attrs->GetAttrPointer<gert::ContinuousVector>(ATTR_OUTPUT_MASK_IDX);
 
+    OP_CHECK_IF(smooth1Exist && (*gammaShape != *smooth1Shape),
+                OP_LOGE(context, "GammaShape is not same to smooth1Shape."), return GRAPH_FAILED);
+    OP_CHECK_IF(smooth2Exist && (*gammaShape != *smooth2Shape),
+                OP_LOGE(context, "GammaShape is not same to smooth2Shape."), return GRAPH_FAILED);
+    OP_CHECK_IF(betaExist && (*gammaShape != *betaShape), OP_LOGE(context, "GammaShape is not same to betaShape."),
+                return GRAPH_FAILED);
+    *xShape = *x1Shape;
+    *y1Shape = gert::Shape({1});
+    *y2Shape = gert::Shape({1});
     return GRAPH_SUCCESS;
 }
 
@@ -224,20 +235,15 @@ static ge::graphStatus InferShape4AddRmsNormDynamicQuantV2(gert::InferShapeConte
     const gert::Shape* smooth2Shape = nullptr;
     const gert::Shape* betaShape = nullptr;
     const gert::ContinuousVector* outputMaskAttr = nullptr;
-    if (FetchOptionalInputsAndAttr(context, smooth1Exist, smooth2Exist, betaExist, smooth1Shape, smooth2Shape,
-                                   betaShape, outputMaskAttr) != GRAPH_SUCCESS) {
+    if (FetchOptionalInputsAndAttr(context, gammaShape, smooth1Exist, smooth2Exist, betaExist, smooth1Shape,
+                                   smooth2Shape, betaShape, outputMaskAttr, xShape, y1Shape,
+                                   y2Shape) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
     }
     OP_CHECK_IF(smooth1Exist && (*gammaShape != *smooth1Shape),
                 OP_LOGE(context, "GammaShape is not same to smooth1Shape."), return GRAPH_FAILED);
     OP_CHECK_IF(smooth2Exist && (*gammaShape != *smooth2Shape),
                 OP_LOGE(context, "GammaShape is not same to smooth2Shape."), return GRAPH_FAILED);
-    OP_CHECK_IF(betaExist && (*gammaShape != *betaShape), OP_LOGE(context, "GammaShape is not same to betaShape."),
-                return GRAPH_FAILED);
-
-    *xShape = *x1Shape;
-    *y1Shape = gert::Shape({1});
-    *y2Shape = gert::Shape({1});
     gert::Shape outScaleShape;
     auto ret = InferReduceShape(x1Shape, gammaShape, &outScaleShape);
     OP_CHECK_IF(!ret, OP_LOGE(context, "Dynamic AddRmsNormDynamicQuantV2 Not support gammaDimNum > xDimNum."),

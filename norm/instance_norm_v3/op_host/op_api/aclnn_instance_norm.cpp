@@ -167,22 +167,6 @@ static aclnnStatus ComputeInstanceNormOutputs(const aclTensor* x, const aclTenso
         CHECK_RET(yTransposedView != nullptr, ACLNN_ERR_INNER_NULLPTR);
         *yComputeOut = yTransposedView;
 
-        int64_t nhwcReduceShapeValue[DIM_NUM] = {(*meanComputeOut)->GetViewShape().GetDim(0), 1, 1,
-                                                 (*meanComputeOut)->GetViewShape().GetDim(1)};
-        aclIntArray* nhwcReduceShape = executor->AllocIntArray(nhwcReduceShapeValue, DIM_NUM);
-        CHECK_RET(nhwcReduceShape != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto meanReshaped = l0op::Reshape(*meanComputeOut, nhwcReduceShape, executor);
-        CHECK_RET(meanReshaped != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto meanReshapedView = executor->CreateView(meanReshaped, meanReshaped->GetViewShape(),
-                                                     meanReshaped->GetViewOffset());
-        CHECK_RET(meanReshapedView != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        *meanComputeOut = meanReshapedView;
-        auto varianceReshaped = l0op::Reshape(*varianceComputeOut, nhwcReduceShape, executor);
-        CHECK_RET(varianceReshaped != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto varianceReshapedView = executor->CreateView(varianceReshaped, varianceReshaped->GetViewShape(),
-                                                         varianceReshaped->GetViewOffset());
-        CHECK_RET(varianceReshapedView != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        *varianceComputeOut = varianceReshapedView;
     } else {
         auto instanceNormOut = l0op::InstanceNormV3(xContiguous, gammaContiguous, betaContiguous, dataFormat, eps,
                                                     executor);
@@ -237,12 +221,28 @@ aclnnStatus aclnnInstanceNormGetWorkspaceSize(const aclTensor* x, const aclTenso
         return ACLNN_SUCCESS;
     }
 
-    aclTensor* yComputeOut = nullptr;
-    aclTensor* meanOut = nullptr;
-    aclTensor* varianceOut = nullptr;
+    aclTensor *yComputeOut = nullptr, *meanOut = nullptr, *varianceOut = nullptr;
     ret = ComputeInstanceNormOutputs(x, gamma, beta, dataFormat, eps, needTranspose, &yComputeOut, &meanOut,
                                      &varianceOut, uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    if (needTranspose) {
+        int64_t nhwcReduceShapeValue[DIM_NUM] = {(meanOut)->GetViewShape().GetDim(0), 1, 1,
+                                                 (meanOut)->GetViewShape().GetDim(1)};
+        aclIntArray* nhwcReduceShape = uniqueExecutor.get()->AllocIntArray(nhwcReduceShapeValue, DIM_NUM);
+        CHECK_RET(nhwcReduceShape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto meanReshaped = l0op::Reshape(meanOut, nhwcReduceShape, uniqueExecutor.get());
+        CHECK_RET(meanReshaped != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto meanReshapedView = uniqueExecutor.get()->CreateView(meanReshaped, meanReshaped->GetViewShape(),
+                                                                 meanReshaped->GetViewOffset());
+        CHECK_RET(meanReshapedView != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        meanOut = meanReshapedView;
+        auto varianceReshaped = l0op::Reshape(varianceOut, nhwcReduceShape, uniqueExecutor.get());
+        CHECK_RET(varianceReshaped != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto varianceReshapedView = uniqueExecutor.get()->CreateView(varianceReshaped, varianceReshaped->GetViewShape(),
+                                                                     varianceReshaped->GetViewOffset());
+        CHECK_RET(varianceReshapedView != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        varianceOut = varianceReshapedView;
+    }
     ret = CopyInstanceNormResults(yComputeOut, meanOut, varianceOut, y, mean, variance, uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
