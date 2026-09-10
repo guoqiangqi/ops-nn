@@ -157,14 +157,16 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
             Conv2dBase<fmapType, weightType, outputType, biasType, scaleType,
                        Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder,
                                      GroupType, EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch,
-                                     DisContinuous, BatchOne, NoPad, SmallWeight, IsExtendConv2D::TRUE, output1Type>>
+                                     DisContinuous, BatchOne, NoPad, SmallWeight, IsExtendConv2D::TRUE, output1Type,
+                                     0, ConvToL1, ClipValue0Type>>
                 baseConv2d;
             baseConv2d.RunConv2dKernel(x, filter, bias, y0, tilingData, &extendParams);
         } else {
             GroupConv2d<fmapType, weightType, outputType, biasType, scaleType,
                         Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder,
                                       GroupType, EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch,
-                                      DisContinuous, BatchOne, NoPad, SmallWeight, IsExtendConv2D::TRUE, output1Type>>
+                                      DisContinuous, BatchOne, NoPad, SmallWeight, IsExtendConv2D::TRUE, output1Type,
+                                      0, ConvToL1, ClipValue0Type>>
                 groupConv2d;
             groupConv2d.RunConv2dKernel(x, filter, bias, y0, tilingData, &extendParams);
         }
