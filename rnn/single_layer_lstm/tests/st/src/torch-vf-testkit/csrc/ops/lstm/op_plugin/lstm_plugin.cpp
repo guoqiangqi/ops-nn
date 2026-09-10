@@ -17,6 +17,7 @@
 #include <torch/autograd.h>
 #include <torch/library.h>
 
+#include <cstdlib>
 #include <cstring>
 #include <vector>
 
@@ -34,15 +35,105 @@ namespace {
 
 constexpr int64_t kParamsPerLayer = 4; // w_ih, w_hh, b_ih, b_hh
 constexpr size_t kSavedPerLayer = 11;  // x, w, h0, c0, h, c, i, j, f, o, tanhc
+constexpr int64_t kGates = 4;
+constexpr int64_t kC0 = 8; // fp32 fractal width, == SingleLayerLstmFwd::C0F
 
-/* The kernel takes ONE fused weight [I + H, 4H]: input rows first, then the hidden rows already
+/* ------------------------------------------------------------------------------------------------
+ * PADDING I AND H UP TO THE FRACTAL WIDTH
+ *
+ * The kernel does no internal padding: input_size and hidden_size must be multiples of 8 or the
+ * tiling refuses (lstm_tiling.cpp:31-33). Real models are full of shapes that are not -- a 300-wide
+ * embedding, a 100-wide hidden -- and unaligned shapes are the largest tier of the matrix upstream
+ * settled on. So the host pads up to the next multiple of 8, runs the padded problem, and slices
+ * the answer back.
+ *
+ * The padding is exact, not approximate, and it is worth writing down why. Give the padded hidden
+ * units a zero bias, zero weight rows and a zero initial state: then z = 0, so i = f = o =
+ * sigmoid(0) = 0.5 and j = tanh(0) = 0, so c = 0.5 * c_prev + 0.5 * 0. With c_prev starting at zero
+ * the padded cell stays exactly zero forever, and h = o * tanh(0) = 0 with it. The padded hidden
+ * columns therefore feed nothing back into the recurrence. The zero rows in w cut the same path a
+ * second time, so neither one alone has to be trusted.
+ *
+ * What this costs, and it must not be forgotten when reading a report: a padded row tests the
+ * operator TOGETHER WITH this wrapper, not a remainder path in the kernel -- there is none. And the
+ * arithmetic grows: I 17 -> 24 with H 17 -> 24 is a little under 2x.
+ *
+ * NPU_VF_TESTKITS_NO_PAD=1 turns the padding off, so an unaligned shape is refused again. That is
+ * what keeps the padded tier from being circular: if this wrapper ever started rounding shapes it
+ * ought to refuse, every padded row would stay green and say nothing.
+ * ---------------------------------------------------------------------------------------------- */
+/* Read every call, not once into a static. A switch that only takes effect when it is set before
+ * the process starts is a trap: the test that turns padding off would appear to pass while the
+ * padding was still on. It is a getenv per layer, a handful per launch. */
+bool PaddingEnabled()
+{
+    const char *v = std::getenv("NPU_VF_TESTKITS_NO_PAD");
+    return !(v != nullptr && v[0] != '\0' && v[0] != '0');
+}
+
+int64_t Align(int64_t n)
+{
+    return PaddingEnabled() ? ((n + kC0 - 1) / kC0) * kC0 : n;
+}
+
+/* Widen the last axis with zeros. */
+at::Tensor PadTail(const at::Tensor &t, int64_t width)
+{
+    const int64_t have = t.size(t.dim() - 1);
+    return have == width ? t.contiguous() : at::constant_pad_nd(t, {0, width - have}).contiguous();
+}
+
+/* [.., 4 * from] -> [.., 4 * to], keeping the first `to` columns of each gate block -- the inverse
+ * of how a padded weight and bias are laid out, and the shape every gate-wise gradient comes in. */
+at::Tensor NarrowGates(const at::Tensor &t, int64_t to, int64_t from)
+{
+    if (to == from) {
+        return t;
+    }
+    const int64_t d = t.dim() - 1;
+    std::vector<at::Tensor> parts;
+    parts.reserve(kGates);
+    for (int64_t g = 0; g < kGates; ++g) {
+        parts.push_back(t.slice(d, g * from, g * from + to));
+    }
+    return at::cat(parts, d).contiguous();
+}
+
+/* The kernel takes ONE fused weight [Ip + Hp, 4Hp]: input rows first, then the hidden rows already
  * transposed -- that is the operand the recurrence's cube wants, so the kernel reaches it with a
  * pointer offset and never copies. PyTorch keeps them apart and untransposed, as [4H, I] and
  * [4H, H]. Gate order needs no permutation: aten's flat-weight column order is i, f, g, o and this
  * operator's "ifjo" is the same thing with g spelled j. */
-at::Tensor FuseWeights(const at::Tensor &w_ih, const at::Tensor &w_hh)
+at::Tensor FuseWeights(const at::Tensor &w_ih, const at::Tensor &w_hh, int64_t ip, int64_t hp)
 {
-    return at::cat({w_ih.t(), w_hh.t()}, /*dim=*/0).contiguous();
+    const int64_t I = w_ih.size(1);
+    const int64_t H = w_hh.size(1);
+    auto fused = at::cat({w_ih.t(), w_hh.t()}, /*dim=*/0).contiguous(); // [I + H, 4H]
+    if (I == ip && H == hp) {
+        return fused;
+    }
+    auto out = at::zeros({ip + hp, kGates * hp}, fused.options());
+    for (int64_t g = 0; g < kGates; ++g) {
+        auto src = fused.slice(1, g * H, g * H + H); // [I + H, H] -- one gate
+        out.slice(0, 0, I).slice(1, g * hp, g * hp + H).copy_(src.slice(0, 0, I));
+        out.slice(0, ip, ip + H).slice(1, g * hp, g * hp + H).copy_(src.slice(0, I, I + H));
+    }
+    return out;
+}
+
+/* b_ih + b_hh, widened per gate block. The operator is handed the sum: it has one bias row. */
+at::Tensor FuseBias(const at::Tensor &b_ih, const at::Tensor &b_hh, int64_t hp)
+{
+    auto b = (b_ih + b_hh).contiguous();
+    const int64_t H = b.size(0) / kGates;
+    if (H == hp) {
+        return b;
+    }
+    auto out = at::zeros({kGates * hp}, b.options());
+    for (int64_t g = 0; g < kGates; ++g) {
+        out.slice(0, g * hp, g * hp + H).copy_(b.slice(0, g * H, g * H + H));
+    }
+    return out;
 }
 
 template <typename T> at::Tensor StructToDevice(const T &s, const at::Tensor &like)
@@ -190,7 +281,14 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> lstm_npu(const at::Tensor &input,
     const c10::OptionalDeviceGuard guard(input.device());
     CheckWindow(input, hx, params, has_biases, num_layers, dropout, bidirectional);
 
-    auto layer_input = batch_first ? input.transpose(0, 1).contiguous() : input.contiguous();
+    const int64_t H = hx[0].size(2);
+    const int64_t hp = Align(H);
+
+    /* Everything below runs at the padded widths. Note what does NOT happen between layers: layer
+     * l+1's input size is layer l's hidden size, so its padded input size is the same hp the
+     * previous layer already produced. The stack is padded once, at the bottom, and unpadded once,
+     * at the top. */
+    auto layer_input = PadTail(batch_first ? input.transpose(0, 1) : input, Align(input.size(2)));
     std::vector<at::Tensor> hy_layers, cy_layers;
     hy_layers.reserve(num_layers);
     cy_layers.reserve(num_layers);
@@ -199,17 +297,19 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> lstm_npu(const at::Tensor &input,
      * layer's inputs, so layer 0 consumes input_size and every later layer consumes hidden_size.
      * No inter-layer dropout -- refused above. */
     for (int64_t l = 0; l < num_layers; ++l) {
-        auto w = FuseWeights(params[l * kParamsPerLayer], params[l * kParamsPerLayer + 1]);
-        auto b = (params[l * kParamsPerLayer + 2] + params[l * kParamsPerLayer + 3]).contiguous();
-        auto h0 = hx[0].select(0, l).contiguous();
-        auto c0 = hx[1].select(0, l).contiguous();
+        const int64_t ip = layer_input.size(2);
+        auto w = FuseWeights(params[l * kParamsPerLayer], params[l * kParamsPerLayer + 1], ip, hp);
+        auto b = FuseBias(params[l * kParamsPerLayer + 2], params[l * kParamsPerLayer + 3], hp);
+        auto h0 = PadTail(hx[0].select(0, l), hp);
+        auto c0 = PadTail(hx[1].select(0, l), hp);
         auto out = RunOneLayer(layer_input, w, b, h0, c0);
         layer_input = out.y;
-        hy_layers.push_back(out.y.select(0, out.y.size(0) - 1));
-        cy_layers.push_back(out.c.select(0, out.c.size(0) - 1));
+        hy_layers.push_back(out.y.select(0, out.y.size(0) - 1).slice(1, 0, H).contiguous());
+        cy_layers.push_back(out.c.select(0, out.c.size(0) - 1).slice(1, 0, H).contiguous());
     }
 
-    auto output = batch_first ? layer_input.transpose(0, 1).contiguous() : layer_input;
+    auto y = layer_input.slice(2, 0, H);
+    auto output = batch_first ? y.transpose(0, 1).contiguous() : y.contiguous();
     return {output, at::stack(hy_layers, 0), at::stack(cy_layers, 0)};
 }
 
@@ -237,15 +337,24 @@ public:
         const at::Tensor &h0_all = hx_and_params[0];
         const at::Tensor &c0_all = hx_and_params[1];
 
-        auto layer_input = batch_first ? input.transpose(0, 1).contiguous() : input.contiguous();
+        const int64_t H = h0_all.size(2);
+        const int64_t hp = Align(H);
+        const int64_t input_size = input.size(2);
+
+        /* The whole stack, and everything handed to the backward, is kept at the padded widths.
+         * Slicing the archives back down here would only mean padding them again on the way in. */
+        auto layer_input = PadTail(batch_first ? input.transpose(0, 1) : input, Align(input_size));
         std::vector<at::Tensor> saved, hy_layers, cy_layers;
         saved.reserve(static_cast<size_t>(num_layers) * kSavedPerLayer);
 
         for (int64_t l = 0; l < num_layers; ++l) {
-            auto w = FuseWeights(hx_and_params[2 + l * kParamsPerLayer], hx_and_params[3 + l * kParamsPerLayer]);
-            auto b = (hx_and_params[4 + l * kParamsPerLayer] + hx_and_params[5 + l * kParamsPerLayer]).contiguous();
-            auto h0 = h0_all.select(0, l).contiguous();
-            auto c0 = c0_all.select(0, l).contiguous();
+            const int64_t ip = layer_input.size(2);
+            auto w = FuseWeights(hx_and_params[2 + l * kParamsPerLayer],
+                                 hx_and_params[3 + l * kParamsPerLayer], ip, hp);
+            auto b = FuseBias(hx_and_params[4 + l * kParamsPerLayer],
+                              hx_and_params[5 + l * kParamsPerLayer], hp);
+            auto h0 = PadTail(h0_all.select(0, l), hp);
+            auto c0 = PadTail(c0_all.select(0, l), hp);
             auto out = RunOneLayer(layer_input, w, b, h0, c0);
 
             /* Everything the backward reads. h is out.y -- the kernel writes y and output_h from the
@@ -254,15 +363,18 @@ public:
                                        out.tanhc});
 
             layer_input = out.y;
-            hy_layers.push_back(out.y.select(0, out.y.size(0) - 1));
-            cy_layers.push_back(out.c.select(0, out.c.size(0) - 1));
+            hy_layers.push_back(out.y.select(0, out.y.size(0) - 1).slice(1, 0, H).contiguous());
+            cy_layers.push_back(out.c.select(0, out.c.size(0) - 1).slice(1, 0, H).contiguous());
         }
 
         ctx->save_for_backward(saved);
         ctx->saved_data["num_layers"] = num_layers;
         ctx->saved_data["batch_first"] = batch_first;
+        ctx->saved_data["hidden"] = H;
+        ctx->saved_data["input_size"] = input_size;
 
-        auto output = batch_first ? layer_input.transpose(0, 1).contiguous() : layer_input;
+        auto y = layer_input.slice(2, 0, H);
+        auto output = batch_first ? y.transpose(0, 1).contiguous() : y.contiguous();
         return {output, at::stack(hy_layers, 0), at::stack(cy_layers, 0)};
     }
 
@@ -274,19 +386,23 @@ public:
         const auto saved = ctx->get_saved_variables();
         const int64_t L = ctx->saved_data["num_layers"].toInt();
         const bool batch_first = ctx->saved_data["batch_first"].toBool();
+        const int64_t H = ctx->saved_data["hidden"].toInt();
+        const int64_t input_size = ctx->saved_data["input_size"].toInt();
+        const int64_t hp = Align(H);
 
         auto grad_out = grad_outputs[0];
         auto grad_hy = grad_outputs[1];
         auto grad_cy = grad_outputs[2];
 
         /* aten hands an undefined tensor when an output was not used. Zeros carry the same meaning
-         * and the kernel has no "absent" encoding. */
+         * and the kernel has no "absent" encoding. The incoming gradients are at the caller's
+         * logical widths and have to be widened to match the archives, which were kept padded. */
         const at::Tensor &x0 = saved[0];
         auto zeros_like_y = [&](const at::Tensor &like) { return at::zeros_like(like); };
         if (!grad_out.defined()) {
             grad_out = at::zeros({saved[4].size(0), saved[4].size(1), saved[4].size(2)}, x0.options());
-        } else if (batch_first) {
-            grad_out = grad_out.transpose(0, 1);
+        } else {
+            grad_out = PadTail(batch_first ? grad_out.transpose(0, 1) : grad_out, hp);
         }
         grad_out = grad_out.contiguous();
 
@@ -308,26 +424,35 @@ public:
             const at::Tensor &go = saved[base + 9];
             const at::Tensor &gt = saved[base + 10];
 
-            at::Tensor dh = grad_hy.defined() ? grad_hy.select(0, l).contiguous() : zeros_like_y(h0);
-            at::Tensor dc = grad_cy.defined() ? grad_cy.select(0, l).contiguous() : zeros_like_y(c0);
+            at::Tensor dh = grad_hy.defined() ? PadTail(grad_hy.select(0, l), hp) : zeros_like_y(h0);
+            at::Tensor dc = grad_cy.defined() ? PadTail(grad_cy.select(0, l), hp) : zeros_like_y(c0);
 
             auto g = RunOneLayerBackward(x, w, h0, c0, h, c, dy, dh, dc, gi, gj, gf, go, gt);
 
-            const int64_t I = x.size(2);
-            /* dw is [I + H, 4H] laid out like w. PyTorch wants the two halves back apart and
-             * untransposed. b_ih and b_hh both get db: the operator was handed their sum, and
-             * d(b_ih + b_hh)/d(b_ih) == d(.)/d(b_hh) == 1. */
-            grad_params[static_cast<size_t>(l) * kParamsPerLayer + 0] = g.dw.slice(0, 0, I).t().contiguous();
-            grad_params[static_cast<size_t>(l) * kParamsPerLayer + 1] = g.dw.slice(0, I).t().contiguous();
-            grad_params[static_cast<size_t>(l) * kParamsPerLayer + 2] = g.db;
-            grad_params[static_cast<size_t>(l) * kParamsPerLayer + 3] = g.db;
+            const int64_t ip = x.size(2);            // padded input width of this layer
+            const int64_t I = (l == 0) ? input_size : H; // what the caller's weight is shaped by
+            /* dw is [ip + hp, 4hp] laid out like w. PyTorch wants the two halves back apart,
+             * untransposed and at the caller's widths: rows past I (or past ip + H) and columns past
+             * H inside each gate block are the padding's own gradient and are dropped. b_ih and
+             * b_hh both get db: the operator was handed their sum, and d(b_ih + b_hh)/d(b_ih) ==
+             * d(.)/d(b_hh) == 1. */
+            auto dw_ih = NarrowGates(g.dw.slice(0, 0, I), H, hp);       // [I, 4H]
+            auto dw_hh = NarrowGates(g.dw.slice(0, ip, ip + H), H, hp); // [H, 4H]
+            grad_params[static_cast<size_t>(l) * kParamsPerLayer + 0] = dw_ih.t().contiguous();
+            grad_params[static_cast<size_t>(l) * kParamsPerLayer + 1] = dw_hh.t().contiguous();
+            auto db = NarrowGates(g.db, H, hp);
+            grad_params[static_cast<size_t>(l) * kParamsPerLayer + 2] = db;
+            grad_params[static_cast<size_t>(l) * kParamsPerLayer + 3] = db;
 
-            dh0[static_cast<size_t>(l)] = g.dh_prev;
-            dc0[static_cast<size_t>(l)] = g.dc_prev;
-            dy = g.dx; // this layer's input gradient is the layer below's output gradient
+            dh0[static_cast<size_t>(l)] = g.dh_prev.slice(1, 0, H).contiguous();
+            dc0[static_cast<size_t>(l)] = g.dc_prev.slice(1, 0, H).contiguous();
+            /* This layer's input gradient is the layer below's output gradient, and no re-padding
+             * happens on the way: layer l's padded input width IS layer l-1's padded hidden width. */
+            dy = g.dx;
         }
 
-        auto grad_input = batch_first ? dy.transpose(0, 1).contiguous() : dy;
+        auto dx = dy.slice(2, 0, input_size);
+        auto grad_input = batch_first ? dx.transpose(0, 1).contiguous() : dx.contiguous();
 
         torch::autograd::variable_list grads;
         grads.reserve(1 + 2 + grad_params.size() + 2);
