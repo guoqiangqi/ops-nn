@@ -87,8 +87,10 @@ public:
                 const int64_t colTile = task % colTiles;
                 const int64_t rowStart = groupStart + rowPair * kV2DualRows;
                 const int64_t colStart = colTile * tiling_->tileCols;
-                const int64_t realRows = Min(kV2DualRows, count - rowPair * kV2DualRows);
-                const int64_t realCols = Min(tiling_->tileCols, tiling_->h - colStart);
+                const int64_t remainingRows = count - rowPair * kV2DualRows;
+                const int64_t remainingCols = tiling_->h - colStart;
+                const int64_t realRows = remainingRows < kV2DualRows ? remainingRows : kV2DualRows;
+                const int64_t realCols = remainingCols < tiling_->tileCols ? remainingCols : tiling_->tileCols;
                 ProcessTile(group, groupStart, rowPair, rowStart, colStart, realRows, realCols);
             }
             if (colTiles < cores) {
@@ -234,7 +236,8 @@ private:
                     continue;
                 }
                 const int64_t colStart = colTile * tiling_->tileCols;
-                const int64_t cols = Min(tiling_->tileCols, tiling_->h - colStart);
+                const int64_t remainingCols = tiling_->h - colStart;
+                const int64_t cols = remainingCols < tiling_->tileCols ? remainingCols : tiling_->tileCols;
                 InitOutput<uint8_t>(scale2Gm_[pair * tiling_->h * 2 + colStart * 2], cols * 2, 0);
             }
         }
