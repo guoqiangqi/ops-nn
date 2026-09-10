@@ -52,7 +52,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(false)
-            .ExtendCfgInfo("opFile.value", "swiglu_group_quant")
+            .ExtendCfgInfo("opFile.value", "swiglu_group_quant_v2")
             .ExtendCfgInfo("kernelSrc.value", "swiglu_group_quant_v2")
             .ExtendCfgInfo("opInterface.value", "swiglu_group_quant_v2");
         this->AICore().AddConfig("ascend950", config);
