@@ -152,7 +152,8 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     const int yPlane = g.yPlane;
     const int yPlaneM = g.yPlaneM;
     // conv2 的 M 分块表：每个 band 都一样，host 直接把展开好的三个标量发下来。
-    const S::TileSpec t2 = {g.t2n, g.t2base, g.t2extra, g.gran2};
+    // gran 恒为 1：M 已经按**位置**切，没有行粒度这回事了。
+    const S::TileSpec t2 = {g.t2n, g.t2base, g.t2extra, 1};
 
     // dtype 必须和这个编译单元一致。对不上说明 binary.json 的组合选错了，此时
     // L1 地址表按错误的 C0 排 —— 与其算出一堆错数，不如什么都不做。
@@ -250,20 +251,24 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     GM2L1(w1l1, w1, 1, g.w1Elems * ELEM_BYTES / 32, 0, 0);
     // bias 是可选的。不带 bias 时这两条搬运和下面的 L1->BT 都不发 —— 累加初值
     // 改由 mmad 的 cmatrixInitVal 清零提供。
-    // 字节数：fp16 的 bias 是 half（cout%16==0 -> cout*2 整除 32），int8 的是
-    // int32（cout%16==0 -> cout*4 整除 32），两条都不需要 DataCopyPad。
+    // bias1 一定够 32 字节（cout1 是 C0 的整数倍，C0 >= 16，最窄也有 32 字节），
+    // 直接走整块搬运。
     if (args.hasBias1) {
         GM2L1(b1l1, b1, 1, cout1 * (int)sizeof(BiasT) / 32, 0, 0);
     }
+    // **bias2 不一定。** cout2 现在可以不是 16 的整数倍（比如 2），那就只有 8 字节，
+    // 整块搬运算出来是 0 个 burst —— 一个字节都不搬，而且不报错；写成向上取整又会
+    // 越过 GM 上那个张量的尾巴去读。DataCopyPad 按字节数搬，两头都躲开。
     if (args.hasBias2) {
-        GM2L1(b2l1, b2, 1, cout2 * (int)sizeof(BiasT) / 32, 0, 0);
+        GM2L1PAD(b2l1, b2, 1, cout2 * (int)sizeof(BiasT), 0, 0);
     }
     // 反量化表放在前缀里灌，不参与下面 w2 那种重叠 —— 它最多 4 KB（cout2 <= 512），
     // 而且下面那条 PipeBarrier<PIPE_ALL> 正好替它把「MTE2 写完、FIX 才能取」这件事
     // 办了（和 BT 表同一个理由：没有 MTE2 -> FIX 的硬件事件）。
     // 字节数：cout2 是 16 的整数倍，cout2*8 必然整除 32，不需要 DataCopyPad。
     if constexpr (C::NEEDS_DEQ_TABLE) {
-        GM2L1(dq2l1, dq2, 1, cout2 * (int)sizeof(uint64_t) / 32, 0, 0);
+        // 同上：cout2 = 2 时这张表只有 16 字节。
+        GM2L1PAD(dq2l1, dq2, 1, cout2 * (int)sizeof(uint64_t), 0, 0);
     }
     l1Ready0.set();
     l1Ready0.wait();
@@ -381,9 +386,11 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         bool l0aFirst = true;
         for (int rep1 = 0; rep1 < REP1; ++rep1) { // FC2D_PROBE==1 时跑两遍
         for (int ct = 0; ct < bd.t1.n; ++ct) {
-            const int row0Ct = S::TileRow0(bd.t1, ct);
-            const int mCt = S::TileRows(bd.t1, ct) * wo1;
-            const int m0_1 = row0Ct * wo1;
+            // 分块的单位是**位置**（扁平的输出下标），不是行 —— 一个子块可以从
+            // 一行中间开始、跨到下一行。img2col 的 mStartPt / mExtension 和
+            // fixpipe 的 mSize 都不要求 16 对齐（见 UT 的两条对齐探针）。
+            const int m0_1 = S::TileRow0(bd.t1, ct);
+            const int mCt = S::TileRows(bd.t1, ct);
 
             for (int hc = 0; hc < l0bChunks1; ++hc) {
                 if (!w1Resident) {
@@ -446,9 +453,14 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             fixReady.set();
             fixReady.wait();
             if constexpr (IS_FP16) {
-                L0C2L1_DEQF16(mid[row0Ct * wo1 * c0], l0c, mCt, cout1, midM, mCt, fixShiftOut1, args.relu1);
+                // nzStride 传 midM（**不是** align16(midM)）：conv2 的 img2col 算出来的
+                // C1 跨距是 l1H*l1W = midReal*wo1 = midM，两边必须是同一个数。
+                // midM 不是 16 的整数倍时这两者会差几个位置，那就是融合点错位。
+                L0C2L1_DEQF16(mid[m0_1 * c0], l0c, mCt, cout1, midM, mCt, fixShiftOut1, args.relu1,
+                              /*unitFlag*/ 0, /*nzStride*/ midM);
             } else {
-                L0C2L1_REQ8(mid[row0Ct * wo1 * c0], l0c, mCt, cout1, midM, mCt, args.quantScale1, args.relu1);
+                L0C2L1_REQ8(mid[m0_1 * c0], l0c, mCt, cout1, midM, mCt, args.quantScale1, args.relu1,
+                            /*unitFlag*/ 0, /*nzStride*/ midM);
             }
             fixFree.set();
         }
@@ -471,9 +483,8 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
 
         for (int rep2 = 0; rep2 < REP2; ++rep2) { // FC2D_PROBE==2 时跑两遍
         for (int q = 0; q < t2.n; ++q) {
-            const int row0Q = S::TileRow0(t2, q);
-            const int mQ = S::TileRows(t2, q) * wo2;
-            const int mOff = row0Q * wo2;
+            const int mOff = S::TileRow0(t2, q);
+            const int mQ = S::TileRows(t2, q);
             // w2 装不进 L0B 时按 K 折，每个 M 子块把每一段各灌一遍。要省掉重灌得让
             // hc 循环在 q 外面，那样每个 q 都要留一块 L0C，多数形状放不下。
             for (int hc = 0; hc < l0bChunks2; ++hc) {
@@ -525,7 +536,9 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             // 变的话，调用方迟早踩坑。
             fixReady.set();
             fixReady.wait();
-            const int yOff = yImgBase + (bd.outRow0 + row0Q) * wo2;
+            // y 是 NCHW，通道内的空间维是连续的 —— 所以一个跨行的位置区间在
+            // GM 里也是连续的，写出去只是一段偏移。
+            const int yOff = yImgBase + bd.outRow0 * wo2 + mOff;
             // 三条出口，按 **Y** 分派（conv1 的出口按 X 分派，两者不是一回事）：
             if constexpr (C::NEEDS_DEQ_TABLE) {
                 // int8 进 / fp16 出：int32 累加器按通道反量化成 fp16。

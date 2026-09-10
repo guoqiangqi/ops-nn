@@ -500,8 +500,8 @@ TEST_F(FusedConv2dKernelTest, geometry_is_single_sourced)
             EXPECT_EQ(flat.l0cElems, host.l0cElems) << c.Text();
             EXPECT_EQ(flat.yPlaneM, host.ho2 * host.wo2) << c.Text();
             // conv2 的分块表：下发的三个标量必须复原出 MakeTiles 展开的那张表。
-            const S::TileSpec t2 = {flat.t2n, flat.t2base, flat.t2extra, flat.gran2};
-            const S::TileTable t2ref = S::MakeTiles(host.hb, host.rowsMax2, host.gran2);
+            const S::TileSpec t2 = {flat.t2n, flat.t2base, flat.t2extra, 1};
+            const S::TileTable t2ref = S::MakeTiles(host.hb * host.wo2, host.mMax2, 1);
             ASSERT_EQ(t2.n, t2ref.n) << c.Text();
             for (int i = 0; i < t2.n; ++i) {
                 EXPECT_EQ(S::TileRows(t2, i), t2ref.rows[i]) << c.Text() << " conv2 第 " << i << " 块";
@@ -535,24 +535,28 @@ TEST_F(FusedConv2dKernelTest, geometry_is_single_sourced)
                 ASSERT_GT(bd.t2.n, 0) << c.Text() << " chunk " << ch;
                 EXPECT_EQ(bd.padT2 + bd.midReal + bd.padB2, host.midRows) << c.Text() << " chunk " << ch;
                 EXPECT_LE(bd.aMid + bd.midReal, host.ho1) << c.Text() << " chunk " << ch;
-                EXPECT_EQ(bd.m1 % 16, 0) << c.Text() << " chunk " << ch << " mid 的 M 不是 16 对齐";
+                // m1 不再要求 16 对齐 —— conv1 的 fixpipe 把 nzStride 显式传成 midM，
+                // 跨距和 conv2 img2col 的 l1H*l1W 直接是同一个数。
                 EXPECT_LE(bd.m1, host.m1Max) << c.Text() << " chunk " << ch;
                 EXPECT_LE(bd.xRow0 + bd.xRows, p.hi) << c.Text() << " chunk " << ch;
                 EXPECT_LE(bd.xRows, host.xRows) << c.Text() << " chunk " << ch;
+                // 分块的单位是**位置**，不是行。要查的就两条：首尾相接、正好铺满。
+                // 「每块 16 对齐」那条没了 —— 那是行粒度时代的产物，也正是它把
+                // wo1 = 1788 / ho1 = 3 这类形状整个挡在门外。
                 int acc = 0;
                 for (int i = 0; i < bd.t1.n; ++i) {
-                    EXPECT_EQ(bd.t1.row0[i], acc);
-                    EXPECT_EQ((bd.t1.rows[i] * host.wo1) % 16, 0) << c.Text() << " conv1 子块 M 不 16 对齐";
+                    EXPECT_EQ(bd.t1.row0[i], acc) << c.Text() << " conv1 第 " << i << " 块没接上";
+                    EXPECT_LE(bd.t1.rows[i], host.mMax1) << c.Text() << " conv1 第 " << i << " 块超了上限";
                     acc += bd.t1.rows[i];
                 }
-                EXPECT_EQ(acc, bd.midReal) << c.Text() << " conv1 分块表没铺满";
+                EXPECT_EQ(acc, bd.m1) << c.Text() << " conv1 分块表没铺满（单位是位置）";
                 acc = 0;
                 for (int i = 0; i < bd.t2.n; ++i) {
-                    EXPECT_EQ(bd.t2.row0[i], acc);
-                    EXPECT_EQ((bd.t2.rows[i] * host.wo2) % 16, 0) << c.Text() << " conv2 子块 M 不 16 对齐";
+                    EXPECT_EQ(bd.t2.row0[i], acc) << c.Text() << " conv2 第 " << i << " 块没接上";
+                    EXPECT_LE(bd.t2.rows[i], host.mMax2) << c.Text() << " conv2 第 " << i << " 块超了上限";
                     acc += bd.t2.rows[i];
                 }
-                EXPECT_EQ(acc, host.hb) << c.Text() << " conv2 分块表没铺满";
+                EXPECT_EQ(acc, host.hb * host.wo2) << c.Text() << " conv2 分块表没铺满（单位是位置）";
                 // 覆盖：只看第 0 张图，batch 的其余部分是同一套 band 平移。
                 if (bd.img == 0) {
                     for (int r = 0; r < host.hb; ++r) {

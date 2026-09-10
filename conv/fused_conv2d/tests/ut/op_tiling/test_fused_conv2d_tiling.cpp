@@ -118,7 +118,7 @@ struct TilingBlob {
     uint32_t quantScale1, quantScale2;
 };
 #pragma pack()
-static_assert(sizeof(TilingBlob) == 66 * sizeof(uint32_t), "TilingBlob must be packed");
+static_assert(sizeof(TilingBlob) == 64 * sizeof(uint32_t), "TilingBlob must be packed");
 
 struct TilingResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
@@ -572,14 +572,77 @@ TEST_F(FusedConv2dTiling, rejects_shape_that_does_not_fit_l1)
     EXPECT_NE(S::PickHb(p, AIC_NUM_5102, L1_BUDGET_BOARD, g), S::RJ_OK);
 }
 
-// M 的 16 对齐是硬约束：conv2 每个子块的 rows*wo2 必须是 16 的倍数，而 hb 又必须
-// 整除 ho2。ho2 = wo2 = 14 时两者无解（14 的因子里没有 8 的倍数），必须拒绝，
-// 不能悄悄算错。
-TEST_F(FusedConv2dTiling, rejects_shape_whose_m_cannot_be_16_aligned)
+// 曾经的「M 的 16 对齐」硬约束**现在不存在了**。
+//
+// 上一版 conv2 每个子块的 rows*wo2 必须是 16 的倍数、而 hb 又要整除 ho2，
+// ho2 = wo2 = 14 时两者无解（14 的因子里没有 8 的倍数），只能拒绝。M 切到行内
+// 之后这条约束整个消失 —— 这个用例从「必须拒绝」翻转成「必须接受」。
+//
+// 留着它是因为翻转本身值得钉住：哪天有人把行粒度改回来，这里会立刻红。
+TEST_F(FusedConv2dTiling, accepts_shape_that_used_to_fail_m_alignment)
 {
     G::Case c{"14x14", 1, 32, 28, 28, 32, 32, 3, 3, 1, 2, 1, 1, 1, 1, true, true};
     Invocation iv = FromCase(c, 2);
-    EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
+    const TilingResult r = RunTiling(iv);
+    EXPECT_EQ(r.status, ge::GRAPH_SUCCESS) << "ho2 = wo2 = 14，行粒度时代无解，现在应该能跑";
+    EXPECT_EQ(r.data.wo2, 14U);
+}
+
+// 超宽 fmap：1790 宽、只有 5 行，conv2 出 2 个通道。
+//
+// 这个形状把三条以前的硬约束一次踩全了，现在应该全部通过：
+//   1. 一行 conv1 输出（1788 个位置 x 64 通道）装不进 L0C —— 按行切必然无解，
+//      切到行内之后一块 1024 个位置，6 块搞定。
+//   2. gran1 = 16/gcd(1788,16) = 4，而 ho1 只有 3 行 —— 行粒度时代 3 % 4 != 0，
+//      死路一条。现在没有行粒度这回事。
+//   3. cout2 = 2 不是 16 的整数倍。而且 filter2 的 FRACTAL_Z 是 [18,1,16,32]，
+//      N 方向补齐到了 16 —— 光看 filter 分不出 cout2 是 1 还是 16，必须从 y 取。
+TEST_F(FusedConv2dTiling, accepts_very_wide_fmap_with_narrow_cout2)
+{
+    Invocation iv;
+    iv.x = {1, 64, 5, 1790};
+    iv.f1 = {18, 4, 16, 32};   // FRACTAL_Z of [64, 64, 3, 3]
+    iv.f2 = {18, 1, 16, 32};   // FRACTAL_Z of [ 2, 64, 3, 3]，N 补齐到 16
+    iv.y = {1, 2, 1, 256};
+    iv.bias1Len = 64;
+    iv.bias2Len = 2;
+    iv.hasBias = true;
+    iv.dtype = ge::DT_INT8;
+    iv.biasDtype = ge::DT_INT32;
+    iv.kernelSize = {3, 3};
+    iv.strides = {1, 7};
+    iv.pads = {0, 0, 0, 0};
+    const TilingResult r = RunTiling(iv);
+    ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.data.cout2, 2U) << "cout2 必须从 y 取；按 fz2N*16 推会得到 16";
+    EXPECT_EQ(r.data.wo1, 1788U);
+    EXPECT_EQ(r.data.ho2, 1U);
+    EXPECT_EQ(r.data.wo2, 256U);
+    // 一块装不下一整行 —— 这正是「切到行内」要解决的。
+    EXPECT_LT(r.data.mMax1, r.data.wo1) << "M 子块上限还比一行宽的话，这个用例什么都没验";
+}
+
+// 同一个形状换成 int8 进 / fp16 出。
+TEST_F(FusedConv2dTiling, very_wide_fmap_with_dequant_to_fp16)
+{
+    Invocation iv;
+    iv.x = {1, 64, 5, 1790};
+    iv.f1 = {18, 4, 16, 32};
+    iv.f2 = {18, 1, 16, 32};
+    iv.y = {1, 2, 1, 256};
+    iv.bias1Len = 64;
+    iv.bias2Len = 2;
+    iv.hasBias = true;
+    iv.hasDeq = true;
+    iv.deqLen = 2;
+    iv.dtype = ge::DT_INT8;
+    iv.biasDtype = ge::DT_INT32;
+    iv.kernelSize = {3, 3};
+    iv.strides = {1, 7};
+    iv.pads = {0, 0, 0, 0};
+    const TilingResult r = RunTiling(iv);
+    ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.data.cout2, 2U);
 }
 
 // dtype 只支持 fp16 和 int8 两条。

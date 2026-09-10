@@ -70,8 +70,8 @@ TILING_DATA_FIELD_DEF(uint32_t, nchunk);        // ho2 / hb
 TILING_DATA_FIELD_DEF(uint32_t, chunkTotal);    // batch * nchunk
 TILING_DATA_FIELD_DEF(uint32_t, chunksPerCore); // ceil(chunkTotal / blockDim)
 TILING_DATA_FIELD_DEF(uint32_t, midRows);       // 一个 band 的窗口跨度（含补零）
-TILING_DATA_FIELD_DEF(uint32_t, gran1);
-TILING_DATA_FIELD_DEF(uint32_t, rowsMax1);
+// conv1 的 M 子块上限，单位是**位置**（扁平的输出下标），不是行。
+TILING_DATA_FIELD_DEF(uint32_t, mMax1);
 TILING_DATA_FIELD_DEF(uint32_t, tileK1);
 TILING_DATA_FIELD_DEF(uint32_t, tileK2);
 TILING_DATA_FIELD_DEF(uint32_t, l0bChunks1);
@@ -101,11 +101,10 @@ TILING_DATA_FIELD_DEF(uint32_t, xPlane);
 TILING_DATA_FIELD_DEF(uint32_t, yPlane);
 TILING_DATA_FIELD_DEF(uint32_t, yPlaneM);
 // conv2 的 M 分块表：每个 band 都一样，所以直接下发展开好的三个标量。
-// 第 i 块 rows = (t2base + (i < t2extra)) * gran2，起点 = (t2base*i + min(i,t2extra)) * gran2。
+// 第 i 块的位置数 = t2base + (i < t2extra)，起点 = t2base*i + min(i, t2extra)。
 TILING_DATA_FIELD_DEF(uint32_t, t2n);
 TILING_DATA_FIELD_DEF(uint32_t, t2base);
 TILING_DATA_FIELD_DEF(uint32_t, t2extra);
-TILING_DATA_FIELD_DEF(uint32_t, gran2);
 
 // ---- 分核 ----
 TILING_DATA_FIELD_DEF(uint32_t, blockDim);
