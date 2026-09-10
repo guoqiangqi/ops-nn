@@ -91,8 +91,6 @@ enum class BIAS_TYPE { NO_BIAS, BROADCAST_BIAS, ELEWISE_BIAS };
 enum class UB_TILING_POLICY { FULL_LOAD, WELFORD };
 enum class QUANT_MODE { MUL_MODE, PER_CHANNEL, PER_TENSOR };
 
-inline ge::graphStatus GenSimplifiedKey4QuantizeAddLayerNorm(gert::TilingContext* context, ge::char_t* simplifiedKey);
-
 template <typename T>
 static auto GetOptionalAttr(const gert::RuntimeAttrs* attrs, const int idx, const T& defaultValue) -> T
 {
