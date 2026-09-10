@@ -105,7 +105,7 @@ cla_gate_backward(
     at::Tensor d_local_gate_logits = at::empty_like(local_gate_logits);
 
     ACLNN_CMD(aclnnClaGateBackward,
-              grad_merged, global_out, local_out, global_gate_logits, local_gate_logits, layout.c_str(),
+              grad_merged, global_out, local_out, global_gate_logits, local_gate_logits, layout,
               d_global_out, d_local_out, d_global_gate_logits, d_local_gate_logits);
 
     return std::make_tuple(std::move(d_global_out), std::move(d_local_out),
