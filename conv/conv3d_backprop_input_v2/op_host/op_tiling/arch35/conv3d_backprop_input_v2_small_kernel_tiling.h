@@ -43,10 +43,8 @@ protected:
 
 private:
     void SetSmallKernelCoreInfo(CoreTilingParams& coreParams, L0TilingParams& l0Params);
-    // A16W8 Direct FZ（前置已转置）：FZG 对角块整块直搬，Cin/Cout 按全量展开。
+    // A16W8 Direct FZ（前置已转置）：物理段（Gopt 段）循环映射到 nIdx 维度，任意 enlarge 均支持。
     bool IsDirectFzA16W8() const;
-    uint64_t GetSmallKernelCin() const;
-    uint64_t GetSmallKernelCout() const;
     uint64_t CalcSmallKernelMaxMByL0C(uint64_t cinAlign, uint32_t cl0Pbuffer) const;
     uint64_t CalcSmallKernelMaxMByL0A(uint32_t al0Pbuffer) const;
     uint64_t CalcSmallKernelCandidateM(uint64_t hwI, uint64_t mCnt, uint64_t maxMByBuffer, uint64_t m0) const;
