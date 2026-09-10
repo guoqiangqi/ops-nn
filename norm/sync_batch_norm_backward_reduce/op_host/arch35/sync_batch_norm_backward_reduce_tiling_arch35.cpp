@@ -86,19 +86,6 @@ static ge::graphStatus CheckInputDtypesSame(const gert::TilingContext* tilingCon
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus CheckOutputDtypesSame(const gert::TilingContext* tilingContext, ge::DataType outputSumDyXmuDtype,
-                                             ge::DataType outputYDtype)
-{
-    if (outputSumDyXmuDtype != outputYDtype) {
-        std::string dtypeMsg = ge::TypeUtils::DataTypeToSerialString(outputSumDyXmuDtype) + " and " +
-                               ge::TypeUtils::DataTypeToSerialString(outputYDtype);
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext->GetNodeName(), "sum_dy_xmu and y", dtypeMsg.c_str(),
-                                               "The dtypes of sum_dy_xmu and y must be the same");
-        return ge::GRAPH_FAILED;
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus SyncBatchNormBackwardReduceTiling::CalcOutputDtype()
 {
     auto inputSumDyDesc = tilingContext->GetInputDesc(INPUT_IDX_SUM_DY);
@@ -128,7 +115,11 @@ ge::graphStatus SyncBatchNormBackwardReduceTiling::CalcOutputDtype()
                              inputInvertStdDtype) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    if (CheckOutputDtypesSame(tilingContext, outputSumDyXmuDtype, outputYDtype) != ge::GRAPH_SUCCESS) {
+    if (outputSumDyXmuDtype != outputYDtype) {
+        std::string dtypeMsg = ge::TypeUtils::DataTypeToSerialString(outputSumDyXmuDtype) + " and " +
+                               ge::TypeUtils::DataTypeToSerialString(outputYDtype);
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext->GetNodeName(), "sum_dy_xmu and y", dtypeMsg.c_str(),
+                                               "The dtypes of sum_dy_xmu and y must be the same");
         return ge::GRAPH_FAILED;
     }
     // 输入输出之间是dtype是否相同
