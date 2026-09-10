@@ -470,19 +470,6 @@ aclnnStatus ComputeAddRmsNormQuantV1(AddRmsNormQuantV2InputTensor& inputTensor,
 }
 
 static bool CheckDtypeValidV2For950(AddRmsNormQuantV2InputTensor& inputTensor,
-                                    AddRmsNormQuantV2OutputTensor& outputTensor);
-static bool CheckDtypeValidV2For910BAnd310P(AddRmsNormQuantV2InputTensor& inputTensor,
-                                            AddRmsNormQuantV2OutputTensor& outputTensor);
-
-static bool CheckDtypeValidV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNormQuantV2OutputTensor& outputTensor)
-{
-    if (IsSocVersion950()) {
-        return CheckDtypeValidV2For950(inputTensor, outputTensor);
-    }
-    return CheckDtypeValidV2For910BAnd310P(inputTensor, outputTensor);
-}
-
-static bool CheckDtypeValidV2For950(AddRmsNormQuantV2InputTensor& inputTensor,
                                     AddRmsNormQuantV2OutputTensor& outputTensor)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.x1, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
@@ -543,6 +530,14 @@ static bool CheckDtypeValidV2For910BAnd310P(AddRmsNormQuantV2InputTensor& inputT
         OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.xOut, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
     }
     return true;
+}
+
+static bool CheckDtypeValidV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNormQuantV2OutputTensor& outputTensor)
+{
+    if (IsSocVersion950()) {
+        return CheckDtypeValidV2For950(inputTensor, outputTensor);
+    }
+    return CheckDtypeValidV2For910BAnd310P(inputTensor, outputTensor);
 }
 
 static bool CheckShapeDimV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNormQuantV2OutputTensor& outputTensor)
