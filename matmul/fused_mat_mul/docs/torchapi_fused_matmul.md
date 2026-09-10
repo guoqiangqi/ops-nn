@@ -83,6 +83,8 @@ cann_ops_nn.fused_matmul(
 
 ## 约束说明
 
+- GELU（gelu_erf、gelu_tanh）支持可选 bias，计算顺序为先计算矩阵乘并加 bias，再执行 GELU。bias 的数据类型必须与矩阵输入一致或为 FLOAT32，shape 为 (N,) 或 (1, N)；传入 bias 时，矩阵乘的 K 轴必须大于 0。
+
 - 该接口当前支持单算子模式调用。
 - x、x2、bias和x3必须是NPU Tensor，可选Tensor可以传入None。
 - x和x2的数据类型必须一致，shape必须满足矩阵乘关系；多维场景下x和x2的batch维度必须一致，不支持batch轴广播。
