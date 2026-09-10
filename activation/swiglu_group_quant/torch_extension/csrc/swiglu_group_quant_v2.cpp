@@ -116,9 +116,10 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_gr
     TensorWrapper scale2Wrapper{mxScale2, ACL_FLOAT8_E8M0};
     TensorWrapper originWrapper{yOrigin, ConvertToAclDataType(yOrigin.scalar_type())};
     const c10::optional<at::Tensor> noScale = c10::nullopt;
-    ACLNN_CMD(aclnnSwigluGroupQuantV2, xContiguous, weightContiguous, groupContiguous, noScale, ACL_FLOAT8_E4M3FN,
-              quantMode, blockSize, roundScale, clampLimit, dstTypeMax, outputOrigin, dim, alpha, bias, interleaved,
-              y1Wrapper, scale1Wrapper, y2Wrapper, scale2Wrapper, originWrapper);
+    aclDataType dstTypeAcl = ACL_FLOAT8_E4M3FN;
+    ACLNN_CMD(aclnnSwigluGroupQuantV2, xContiguous, weightContiguous, groupContiguous, noScale, dstTypeAcl, quantMode,
+              blockSize, roundScale, clampLimit, dstTypeMax, outputOrigin, dim, alpha, bias, interleaved, y1Wrapper,
+              scale1Wrapper, y2Wrapper, scale2Wrapper, originWrapper);
     return {y1, mxScale1, y2, mxScale2, yOrigin};
 }
 } // namespace cann_ops_nn::activation
