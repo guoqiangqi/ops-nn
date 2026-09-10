@@ -310,6 +310,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantGetWorkspaceSize(const aclTensor* x1, con
 
     // 获取计算过程中需要使用的workspace大小
     SetWorkspaceAndRelease(uniqueExecutor, workspaceSize, executor);
+    OP_LOGD("Finish aclnnAddRmsNormQuantGetWorkspaceSize.");
     return ACLNN_SUCCESS;
 }
 

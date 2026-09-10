@@ -844,6 +844,7 @@ aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(const aclTensor* x1, const ac
 
     // 获取计算过程中需要使用的workspace大小
     SetWorkspaceAndRelease(uniqueExecutorForV2, workspaceSize, executor);
+    OP_LOGD("Finish aclnnAddRmsNormQuantV2GetWorkspaceSize.");
     return ACLNN_SUCCESS;
 }
 
