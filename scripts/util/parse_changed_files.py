@@ -123,14 +123,11 @@ class OpHostUt(UtMatcher):
             changed_file,
         )
         if m:
-            if self.splited_path[0] == "common":
-                op = m.group(2)
-                if op.startswith("test_"):
-                    op = op[len("test_") :]
-                if op.endswith("_onnx_plugin"):
-                    op = op[: -len("_onnx_plugin")]
-            else:
-                op = self.splited_path[1]
+            op = m.group(2)
+            if op.startswith("test_"):
+                op = op[len("test_") :]
+            if op.endswith("_onnx_plugin"):
+                op = op[: -len("_onnx_plugin")]
             self.ops.add(op)
             return True
         if self.soc_version == "default":
