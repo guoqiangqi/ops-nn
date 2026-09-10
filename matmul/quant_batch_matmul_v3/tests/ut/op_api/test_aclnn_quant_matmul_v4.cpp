@@ -466,7 +466,8 @@ TEST_F(l2_QuantBatchMatmulV4_test_950, ascend950_multi_thread)
 static aclnnStatus Run310PPertokenBiasCase(aclDataType biasType)
 {
     TensorDesc x1Desc = TensorDesc({16, 32}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc x2Desc = TensorDesc({16, 32}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x2Desc =
+        TensorDesc({16, 32}, ACL_INT8, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 32}).ValueRange(-1, 1);
     TensorDesc scaleDesc = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
     TensorDesc pertokenDesc = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
     TensorDesc biasDesc = TensorDesc({16}, biasType, ACL_FORMAT_ND).ValueRange(-1, 1);
