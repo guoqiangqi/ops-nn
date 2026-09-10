@@ -132,6 +132,15 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     const int wo2 = g.wo2;
     const int cout1 = g.cout1;
     const int cout2 = g.cout2;
+    // L0B 里每前进一段 K，跨距是 **align16(cout)**，不是 cout —— FRACTAL_Z 的 N 维
+    // 本来就补到 16，L0NZ2NZ 也是按 16 行一组的分形搬过去的。cout1 在 tiling 里强制
+    // 16 对齐，两个数相等；cout2 不是（可以小到 2），那时拿 cout2 去乘会算出一个既
+    // 不对、又不是分形对齐的 L0B 地址 —— 上板报「CUBE 指令参数越界」，wide1790 就
+    // 是炸在这里。mmad 的 n 同样取对齐值，照 conv_iterate_base_impl.h:508 的
+    // currentNL0Align。fixpipe 那边相反，要的是**真实**通道数，所以下面几条
+    // L0C2L1_* / L0C2GM_* 仍然传 cout1 / cout2。
+    const int cout1A = S::Align(cout1, S::MMAD_M0);
+    const int cout2A = S::Align(cout2, S::MMAD_M0);
     const int kh = g.kh;
     const int kw = g.kw;
     const int stride1 = g.stride1;
@@ -221,11 +230,22 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     LocalTensor<MidT> mid = TensorAt<TPosition::A1, MidT>(g.midAddr, g.midElems);
     LocalTensor<WtT> w1l1 = TensorAt<TPosition::A1, WtT>(g.w1Addr, g.w1Elems);
     LocalTensor<WtT> w2l1 = TensorAt<TPosition::A1, WtT>(g.w2Addr, g.w2Elems);
-    LocalTensor<BiasT> b1l1 = TensorAt<TPosition::A1, BiasT>(g.b1Addr, cout1);
-    LocalTensor<BiasT> b2l1 = TensorAt<TPosition::A1, BiasT>(g.b2Addr, cout2);
+    // bias 和反量化表这三个张量的**声明长度**按 64 字节向上取整，不按通道数：
+    //   * CPU 仿真建张量时断言长度是 32 字节的整数倍（CreateTensor 报
+    //     "tensor length is 8 bytes, which should be 32 bytes align"，直接 SIGABRT）；
+    //   * L1_TO_BT 的 burst 是 64 字节一档，cout2 = 2 时它会读满 64 字节。
+    // cout2 可以小到 2 —— bias2 只有 8 字节、反量化表只有 16 字节，两条都不够。
+    // 多声明的部分不会越段：这三段在 L1 里各自都是 512 字节起步、512 对齐的
+    // （BiasSegBytes / dq2Bytes 都 Align 到 L1_SEG_ALIGN）。
+    constexpr int SEG_TENSOR_ALIGN = 64;
+    const int b1Elems = S::Align(cout1 * (int)sizeof(BiasT), SEG_TENSOR_ALIGN) / (int)sizeof(BiasT);
+    const int b2Elems = S::Align(cout2 * (int)sizeof(BiasT), SEG_TENSOR_ALIGN) / (int)sizeof(BiasT);
+    const int dq2Elems = S::Align(cout2 * (int)sizeof(uint64_t), SEG_TENSOR_ALIGN) / (int)sizeof(uint64_t);
+    LocalTensor<BiasT> b1l1 = TensorAt<TPosition::A1, BiasT>(g.b1Addr, b1Elems);
+    LocalTensor<BiasT> b2l1 = TensorAt<TPosition::A1, BiasT>(g.b2Addr, b2Elems);
     // 反量化表也常驻 L1 —— fixpipe 取的是 L1 地址。不走这条通路时 dq2Bytes 是 0，
     // 这个张量不会被碰。
-    LocalTensor<uint64_t> dq2l1 = TensorAt<TPosition::A1, uint64_t>(g.dq2Addr, cout2);
+    LocalTensor<uint64_t> dq2l1 = TensorAt<TPosition::A1, uint64_t>(g.dq2Addr, dq2Elems);
 
     DBuff<FmT, TPosition::A2> l0a;
     l0a.InitAt(L0A_S0_ADDR, C::L0A_SLOT_ELEMS);
@@ -378,7 +398,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         if (w1Resident) {
             l0bFree.wait();
             l0bFirst = false;
-            L0NZ2NZ(l0b, w1l1, cout1, k1, cout1, k1);
+            L0NZ2NZ(l0b, w1l1, cout1A, k1, cout1A, k1);
             l0bReady.set();
             l0bReady.wait();
         }
@@ -401,7 +421,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                         l0bFree.set();
                         l0bFree.wait();
                     }
-                    L0NZ2NZ(l0b, w1l1[hc * l0bChunkK1 * cout1], cout1, l0bChunkK1, cout1, l0bChunkK1);
+                    L0NZ2NZ(l0b, w1l1[hc * l0bChunkK1 * cout1A], cout1A, l0bChunkK1, cout1A, l0bChunkK1);
                     l0bReady.set();
                     l0bReady.wait();
                 }
@@ -432,14 +452,14 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                         // 整个 K 只能初始化一次，所以条件是 hc == 0 && t == 0，不是 t == 0。
                         fixFree.wait();
                         if (args.hasBias1) {
-                            MMAD_BIAS(l0c, l0a.get(sl), l0b[kLocal * cout1], bt.get(0), mCt, tileK1, cout1,
+                            MMAD_BIAS(l0c, l0a.get(sl), l0b[kLocal * cout1A], bt.get(0), mCt, tileK1, cout1A,
                                       fixShiftIn1);
                         } else {
-                            MMAD(l0c, l0a.get(sl), l0b[kLocal * cout1], mCt, tileK1, cout1,
+                            MMAD(l0c, l0a.get(sl), l0b[kLocal * cout1A], mCt, tileK1, cout1A,
                                  /*cmatrixInitVal*/ true, fixShiftIn1);
                         }
                     } else {
-                        MMAD(l0c, l0a.get(sl), l0b[kLocal * cout1], mCt, tileK1, cout1, false, fixShiftIn1);
+                        MMAD(l0c, l0a.get(sl), l0b[kLocal * cout1A], mCt, tileK1, cout1A, false, fixShiftIn1);
                     }
                     MmadBarrier();
                 }
@@ -497,7 +517,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                     l0bFree.set();
                     l0bFree.wait();
                 }
-                L0NZ2NZ(l0b, w2l1[hc * l0bChunkK2 * cout2], cout2, l0bChunkK2, cout2, l0bChunkK2);
+                L0NZ2NZ(l0b, w2l1[hc * l0bChunkK2 * cout2A], cout2A, l0bChunkK2, cout2A, l0bChunkK2);
                 l0bReady.set();
                 l0bReady.wait();
                 for (int t = 0; t < tilesPerChunk2; ++t) {
@@ -517,14 +537,14 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                     if (hc == 0 && t == 0) {
                         fixFree.wait();
                         if (args.hasBias2) {
-                            MMAD_BIAS(l0c, l0a.get(sl), l0b[kLocal * cout2], bt.get(1), mQ, tileK2, cout2,
+                            MMAD_BIAS(l0c, l0a.get(sl), l0b[kLocal * cout2A], bt.get(1), mQ, tileK2, cout2A,
                                       fixShiftIn2);
                         } else {
-                            MMAD(l0c, l0a.get(sl), l0b[kLocal * cout2], mQ, tileK2, cout2,
+                            MMAD(l0c, l0a.get(sl), l0b[kLocal * cout2A], mQ, tileK2, cout2A,
                                  /*cmatrixInitVal*/ true, fixShiftIn2);
                         }
                     } else {
-                        MMAD(l0c, l0a.get(sl), l0b[kLocal * cout2], mQ, tileK2, cout2, false, fixShiftIn2);
+                        MMAD(l0c, l0a.get(sl), l0b[kLocal * cout2A], mQ, tileK2, cout2A, false, fixShiftIn2);
                     }
                     MmadBarrier();
                 }

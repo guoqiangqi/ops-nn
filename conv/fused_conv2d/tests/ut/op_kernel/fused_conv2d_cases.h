@@ -68,6 +68,11 @@ inline const std::vector<Case>& AllCases()
         {"3x3 64x16",           1,  32, 64, 16,   32,   16,  3, 3,  1, 2,   1,  1,  1,  1,  true,  true},
         {"3x5 混合核",          1,  32, 32, 32,   32,   32,  3, 5,  1, 2,   1,  2,  1,  2,  true,  true},
         {"3x3 pad 不对称",      1,  32, 32, 32,   32,   32,  3, 3,  1, 2,   1,  1,  0,  1,  true,  true},
+        // cout2 不是 16 的整数倍 —— L0B 里一段 K 的跨距是 align16(cout2)，不是
+        // cout2 本身。两条都刻意让 tilesPerChunk2 > 1（tileK2 < l0bChunkK2），
+        // 否则 K 偏移永远是 0，跨距取错也看不出来。
+        {"3x3 cout2=2 折K",     1,  32, 32, 32,   32,    2,  3, 3,  1, 1,   1,  1,  1,  1,  true,  true},
+        {"3x3 cout2=18 折K",    1,  32, 16, 64,   32,   18,  3, 3,  1, 1,   1,  1,  1,  1,  false, true},
     };
     return kCases;
 }

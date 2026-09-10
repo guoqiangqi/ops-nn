@@ -97,12 +97,28 @@ M 分块的单位是**位置**（扁平的输出下标），不是行。一个�
 
 离线扫 129,600 组形状 × dtype，接受数从 **94,076 涨到 112,440**。
 
-靠的是两件事，都由 `tests/ut/op_kernel` 里的对齐探针钉住（**CPU 仿真的结论**，
-3510 上 CANN 有对应断言而 5102 没有，真机还要再确认一次）：
+靠的是两件事，都由 `tests/ut/op_kernel` 里的对齐探针钉住。探针本身是 CPU 仿真的
+结论（3510 上 CANN 有对应断言而 5102 没有），**2026-09-10 由真机确认**：
+`base_int8` / `base_fp16` 在 5102 上跑通，而它们的 conv1 子块正是
+`[0,+829] [829,+829] … [3316,+828]` —— 起点和长度都不是 16 的整数倍。
 
 * img2col 的 `mStartPt` / `mExtension` 不要求 16 对齐
 * fixpipe 写 NZ 时 `mSize` 和 strip 跨距都不要求 16 对齐 —— 所以 conv1 把 `nzStride`
   显式传成 `midM`，和 conv2 img2col 算出来的 `l1H × l1W` 直接是同一个数
+
+### Cout2 放开 16 对齐：L0B 的跨距是 align16(Cout)
+
+这条和上面两条**没有关系**，是同一批改动带出来的另一个坑。L0B 里每前进一段 K，
+跨距是 `align16(Cout)` 而不是 `Cout` —— FRACTAL_Z 的 N 维本来就补到 16，
+`L0NZ2NZ` 也是按 16 行一组的分形搬过去的。`Cout1` 强制 16 对齐时两个数相等，
+所以这处错法在 `Cout2` 放开之前一直看不出来；`Cout2 = 2` 时用 `Cout2` 去乘，算出
+来的 L0B 地址既不对、又不落在 512 字节的分形边界上，上板报
+`The CUBE instruction is abnormal`（`wide1790` 就是炸在这里）。`mmad` 的 `n` 同理
+取对齐值，对照 `conv_iterate_base_impl.h:508` 的 `currentNL0Align`。
+
+用例表里 `3x3 cout2=2 折K` / `3x3 cout2=18 折K` 两条专门钉这个。**关键是让
+`tilesPerChunk2 > 1`** —— 只有一段 K 时偏移永远是 0，跨距取错也看不出来，而
+小形状默认就是一段。
 
 **怎么快速知道某个形状行不行**：harness 里的 `fc2d_geom` 直接回答，它调的就是算子
 共用的那个 `PickHb()`。
