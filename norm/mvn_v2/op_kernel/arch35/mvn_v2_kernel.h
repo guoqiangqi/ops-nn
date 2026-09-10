@@ -76,6 +76,8 @@ class Mvnv2Kernel {
     int64_t rUbFactor_ = 0;
     int64_t rLoopCntTotal_ = 0;
     int64_t innerRProd_ = 1;
+    bool innerRContig_ = false;
+    int64_t innerRSize_ = 1;
     int64_t outerRShapes_[MAX_PATTERN_RANK / 2 + 2];
     int64_t outerRStrides_[MAX_PATTERN_RANK / 2 + 2];
     int32_t outerRCnt_ = 0;
@@ -144,6 +146,16 @@ public:
             rUbFactor_ = 1;
         if (rLoopCntTotal_ < 1)
             rLoopCntTotal_ = 1;
+        if (axisNum_ > 0) {
+            int32_t lastAxis = axisNum_ - 1;
+            if (lastAxis % 2 == 1 && axisStride_[lastAxis] == 1) {
+                innerRContig_ = true;
+                innerRSize_ = axisShape_[lastAxis];
+            } else {
+                innerRContig_ = false;
+                innerRSize_ = 1;
+            }
+        }
         outerRCnt_ = 0;
         for (int32_t i = 1; i < rSplitAxisIdx_ && i < axisNum_; i += 2) {
             outerRShapes_[outerRCnt_] = axisShape_[i];
@@ -350,20 +362,6 @@ private:
         AscendC::DataCopyPad(pre[0], gmX_[gmOff], ext, padParams);
     }
 
-    // Strided gather: copy `elems` D_T elements spaced `strideElem` apart from GM[gmOff] into preBuf[0]
-    // contiguously (one 2D DataCopyPad instead of per-element copies).
-    __aicore__ inline void CopyInStrided(int64_t gmOff, int64_t elems, int64_t strideElem)
-    {
-        AscendC::LocalTensor<D_T> pre = preBuf_.Get<D_T>();
-        AscendC::DataCopyExtParams ext;
-        ext.blockCount = static_cast<uint16_t>(elems);
-        ext.blockLen = sizeof(D_T);
-        ext.srcStride = static_cast<uint32_t>((strideElem - 1) * sizeof(D_T));
-        ext.dstStride = 0;
-        AscendC::DataCopyPadExtParams<D_T> padParams{false, 0, 0, 0};
-        AscendC::DataCopyPad(pre[0], gmX_[gmOff], ext, padParams);
-    }
-
     // Copy one contiguous block from preBuf[0] to GM[gmOff].
     __aicore__ inline void CopyOutBlock(int64_t gmOff, int64_t elems)
     {
@@ -373,19 +371,6 @@ private:
         ext.blockLen = static_cast<uint32_t>(elems * sizeof(D_T));
         ext.srcStride = 0;
         ext.dstStride = 0;
-        AscendC::DataCopyPad(gmY_[gmOff], pre, ext);
-    }
-
-    // Strided scatter: copy `elems` contiguous D_T elements from preBuf[0] back to GM positions
-    // spaced `strideElem` apart (mirror of CopyInStrided for in-place update).
-    __aicore__ inline void CopyOutStrided(int64_t gmOff, int64_t elems, int64_t strideElem)
-    {
-        AscendC::LocalTensor<D_T> pre = preBuf_.Get<D_T>();
-        AscendC::DataCopyExtParams ext;
-        ext.blockCount = static_cast<uint16_t>(elems);
-        ext.blockLen = sizeof(D_T);
-        ext.srcStride = 0;
-        ext.dstStride = static_cast<uint32_t>((strideElem - 1) * sizeof(D_T));
         AscendC::DataCopyPad(gmY_[gmOff], pre, ext);
     }
 
@@ -462,13 +447,9 @@ private:
     }
 
     // Process one R block: CopyIn → Cast → (optional SubSquare) → ReduceSum → Kahan
-    __aicore__ inline F ProcessRBlockScale(int64_t gmOff, int64_t blockElems, int64_t strideElem)
+    __aicore__ inline F ProcessRBlockScale(int64_t gmOff, int64_t blockElems)
     {
-        if (strideElem == 1) {
-            CopyInBlock(gmOff, blockElems);
-        } else {
-            CopyInStrided(gmOff, blockElems, strideElem);
-        }
+        CopyInBlock(gmOff, blockElems);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
         ZeroPadTmpBuf0(blockElems);
@@ -477,13 +458,9 @@ private:
         return ReduceMaxAbsR(blockElems);
     }
 
-    __aicore__ inline F ProcessRBlockPass1(int64_t gmOff, int64_t blockElems, int64_t strideElem, F invScale)
+    __aicore__ inline F ProcessRBlockPass1(int64_t gmOff, int64_t blockElems, F invScale)
     {
-        if (strideElem == 1) {
-            CopyInBlock(gmOff, blockElems);
-        } else {
-            CopyInStrided(gmOff, blockElems, strideElem);
-        }
+        CopyInBlock(gmOff, blockElems);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
         ZeroPadTmpBuf0(blockElems);
@@ -497,14 +474,9 @@ private:
         return ReduceSumR(blockElems);
     }
 
-    __aicore__ inline F ProcessRBlockCorrection(int64_t gmOff, int64_t blockElems, int64_t strideElem, F invScale,
-                                                F mean, F meanLow)
+    __aicore__ inline F ProcessRBlockCorrection(int64_t gmOff, int64_t blockElems, F invScale, F mean, F meanLow)
     {
-        if (strideElem == 1) {
-            CopyInBlock(gmOff, blockElems);
-        } else {
-            CopyInStrided(gmOff, blockElems, strideElem);
-        }
+        CopyInBlock(gmOff, blockElems);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
         ZeroPadTmpBuf0(blockElems);
@@ -525,14 +497,9 @@ private:
         return ReduceSumR(blockElems);
     }
 
-    __aicore__ inline F ProcessRBlockPass2(int64_t gmOff, int64_t blockElems, int64_t strideElem, F invScale, F mean,
-                                           F meanLow)
+    __aicore__ inline F ProcessRBlockPass2(int64_t gmOff, int64_t blockElems, F invScale, F mean, F meanLow)
     {
-        if (strideElem == 1) {
-            CopyInBlock(gmOff, blockElems);
-        } else {
-            CopyInStrided(gmOff, blockElems, strideElem);
-        }
+        CopyInBlock(gmOff, blockElems);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
         ZeroPadTmpBuf0(blockElems);
@@ -557,14 +524,10 @@ private:
         return ReduceSumR(blockElems);
     }
 
-    __aicore__ inline void ProcessRBlockPost(int64_t gmOff, int64_t blockElems, int64_t strideElem, bool isConst,
-                                             F invScale, F mean, F meanLow, F stdEps)
+    __aicore__ inline void ProcessRBlockPost(int64_t gmOff, int64_t blockElems, bool isConst, F invScale, F mean,
+                                             F meanLow, F stdEps)
     {
-        if (strideElem == 1) {
-            CopyInBlock(gmOff, blockElems);
-        } else {
-            CopyInStrided(gmOff, blockElems, strideElem);
-        }
+        CopyInBlock(gmOff, blockElems);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
         ZeroPadTmpBuf0(blockElems);
@@ -595,11 +558,7 @@ private:
         CastOutD_T(blockElems);
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
-        if (strideElem == 1) {
-            CopyOutBlock(gmOff, blockElems);
-        } else {
-            CopyOutStrided(gmOff, blockElems, strideElem);
-        }
+        CopyOutBlock(gmOff, blockElems);
         AscendC::SetFlag<AscendC::HardEvent::MTE3_S>(EVENT_ID0);
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_S>(EVENT_ID0);
     }
@@ -609,25 +568,50 @@ private:
                                             F& scale)
     {
         int64_t rSplitStride = axisStride_[rSplitAxisIdx_];
-        int64_t gmOff = gmBase + outerROffset + rChunkStart * rSplitStride;
-        F blockScale = ProcessRBlockScale(gmOff, rLen, rSplitStride);
-        scale = blockScale > scale ? blockScale : scale;
+        if (rSplitStride == 1) {
+            int64_t gmOff = gmBase + outerROffset + rChunkStart;
+            F blockScale = ProcessRBlockScale(gmOff, rLen);
+            scale = blockScale > scale ? blockScale : scale;
+        } else {
+            int64_t blockSize = innerRContig_ ? innerRSize_ : 1;
+            for (int64_t r = 0; r < rLen; ++r) {
+                int64_t gmOff = gmBase + outerROffset + (rChunkStart + r) * rSplitStride;
+                F blockScale = ProcessRBlockScale(gmOff, blockSize);
+                scale = blockScale > scale ? blockScale : scale;
+            }
+        }
     }
 
     __aicore__ inline void LoopRBlocksPass1(int64_t gmBase, int64_t outerROffset, int64_t rChunkStart, int64_t rLen,
                                             F invScale, F& acc, F& comp)
     {
         int64_t rSplitStride = axisStride_[rSplitAxisIdx_];
-        int64_t gmOff = gmBase + outerROffset + rChunkStart * rSplitStride;
-        KahanAccumulateScalar(ProcessRBlockPass1(gmOff, rLen, rSplitStride, invScale), acc, comp);
+        if (rSplitStride == 1) {
+            int64_t gmOff = gmBase + outerROffset + rChunkStart;
+            KahanAccumulateScalar(ProcessRBlockPass1(gmOff, rLen, invScale), acc, comp);
+        } else {
+            int64_t blockSize = innerRContig_ ? innerRSize_ : 1;
+            for (int64_t r = 0; r < rLen; ++r) {
+                int64_t gmOff = gmBase + outerROffset + (rChunkStart + r) * rSplitStride;
+                KahanAccumulateScalar(ProcessRBlockPass1(gmOff, blockSize, invScale), acc, comp);
+            }
+        }
     }
 
     __aicore__ inline void LoopRBlocksCorrection(int64_t gmBase, int64_t outerROffset, int64_t rChunkStart,
                                                  int64_t rLen, F invScale, F mean, F meanLow, F& acc, F& comp)
     {
         int64_t rSplitStride = axisStride_[rSplitAxisIdx_];
-        int64_t gmOff = gmBase + outerROffset + rChunkStart * rSplitStride;
-        KahanAccumulateScalar(ProcessRBlockCorrection(gmOff, rLen, rSplitStride, invScale, mean, meanLow), acc, comp);
+        if (rSplitStride == 1) {
+            int64_t gmOff = gmBase + outerROffset + rChunkStart;
+            KahanAccumulateScalar(ProcessRBlockCorrection(gmOff, rLen, invScale, mean, meanLow), acc, comp);
+        } else {
+            int64_t blockSize = innerRContig_ ? innerRSize_ : 1;
+            for (int64_t r = 0; r < rLen; ++r) {
+                int64_t gmOff = gmBase + outerROffset + (rChunkStart + r) * rSplitStride;
+                KahanAccumulateScalar(ProcessRBlockCorrection(gmOff, blockSize, invScale, mean, meanLow), acc, comp);
+            }
+        }
     }
 
     // Iterate R blocks for Pass 2 (var)
@@ -635,8 +619,16 @@ private:
                                             F invScale, F mean, F meanLow, F& acc, F& comp)
     {
         int64_t rSplitStride = axisStride_[rSplitAxisIdx_];
-        int64_t gmOff = gmBase + outerROffset + rChunkStart * rSplitStride;
-        KahanAccumulateScalar(ProcessRBlockPass2(gmOff, rLen, rSplitStride, invScale, mean, meanLow), acc, comp);
+        if (rSplitStride == 1) {
+            int64_t gmOff = gmBase + outerROffset + rChunkStart;
+            KahanAccumulateScalar(ProcessRBlockPass2(gmOff, rLen, invScale, mean, meanLow), acc, comp);
+        } else {
+            int64_t blockSize = innerRContig_ ? innerRSize_ : 1;
+            for (int64_t r = 0; r < rLen; ++r) {
+                int64_t gmOff = gmBase + outerROffset + (rChunkStart + r) * rSplitStride;
+                KahanAccumulateScalar(ProcessRBlockPass2(gmOff, blockSize, invScale, mean, meanLow), acc, comp);
+            }
+        }
     }
 
     // Iterate R blocks for Post (normalize + CopyOut)
@@ -644,8 +636,16 @@ private:
                                            bool isConst, F invScale, F mean, F meanLow, F stdEps)
     {
         int64_t rSplitStride = axisStride_[rSplitAxisIdx_];
-        int64_t gmOff = gmBase + outerROffset + rChunkStart * rSplitStride;
-        ProcessRBlockPost(gmOff, rLen, rSplitStride, isConst, invScale, mean, meanLow, stdEps);
+        if (rSplitStride == 1) {
+            int64_t gmOff = gmBase + outerROffset + rChunkStart;
+            ProcessRBlockPost(gmOff, rLen, isConst, invScale, mean, meanLow, stdEps);
+        } else {
+            int64_t blockSize = innerRContig_ ? innerRSize_ : 1;
+            for (int64_t r = 0; r < rLen; ++r) {
+                int64_t gmOff = gmBase + outerROffset + (rChunkStart + r) * rSplitStride;
+                ProcessRBlockPost(gmOff, blockSize, isConst, invScale, mean, meanLow, stdEps);
+            }
+        }
     }
 
     __aicore__ inline void ProcessGroup(int64_t g)
