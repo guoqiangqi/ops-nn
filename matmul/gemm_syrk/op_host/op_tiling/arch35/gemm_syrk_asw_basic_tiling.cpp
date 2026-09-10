@@ -55,9 +55,12 @@ ge::graphStatus GemmSyrkAswBasicTiling::GetTilingDataProcess(GemmSyrkTilingData&
     }
 
     // BlockMmadSyrk pair-mode contract (see block_mmad_syrk.h):
-    //   1. baseM * baseN * sizeof(float) <= l0CSize / 2: the single (i, j)
-    //      accumulator fits in one L0C slot (slot granularity is L0C / 2);
-    //      the mirrored (j, i) tile comes from the kernel's transposed store.
+    //   1. baseM * baseN * sizeof(float) <= l0CSize / 4: the UB epilogue area
+    //      hosts TWO fp32 accumulator images of the single L0C slot -- the
+    //      (i, j) ND image for AIV sub-block 0 and the (j, i) DN-transposed
+    //      image for sub-block 1 (both fixpiped from one L0C half-slot) -- so
+    //      one accumulator footprint must fit a quarter of L0C to leave UB
+    //      room for both AIVs' staging.
     //   2. mL1 <= min(baseM, baseN) and nL1 <= min(baseM, baseN): tile (j, i)
     //      swaps the M/N extents of the pair, so each of mL1/nL1 must satisfy
     //      BOTH the epilogue's single-N-chunk rule (nL1Iter == 1, no handshake
@@ -67,14 +70,14 @@ ge::graphStatus GemmSyrkAswBasicTiling::GetTilingDataProcess(GemmSyrkTilingData&
     //      images match the L1 slot size estimates.
     auto& matmulTiling = tilingData.matMulTilingData.matMulTilingData;
     constexpr uint64_t syrkBlockAlign = 16UL;
-    const uint64_t l0cHalfElems = compileInfo_.l0CSize / 2UL / sizeof(float);
-    if (static_cast<uint64_t>(matmulTiling.baseM) > l0cHalfElems / syrkBlockAlign) {
-        uint64_t baseMNew = l0cHalfElems / syrkBlockAlign;
+    const uint64_t l0cQuarterElems = compileInfo_.l0CSize / 4UL / sizeof(float);
+    if (static_cast<uint64_t>(matmulTiling.baseM) > l0cQuarterElems / syrkBlockAlign) {
+        uint64_t baseMNew = l0cQuarterElems / syrkBlockAlign;
         baseMNew -= baseMNew % syrkBlockAlign;
         matmulTiling.baseM = static_cast<uint32_t>(std::max(baseMNew, syrkBlockAlign));
     }
-    if (static_cast<uint64_t>(matmulTiling.baseM) * static_cast<uint64_t>(matmulTiling.baseN) > l0cHalfElems) {
-        uint64_t baseNNew = l0cHalfElems / matmulTiling.baseM;
+    if (static_cast<uint64_t>(matmulTiling.baseM) * static_cast<uint64_t>(matmulTiling.baseN) > l0cQuarterElems) {
+        uint64_t baseNNew = l0cQuarterElems / matmulTiling.baseM;
         baseNNew -= baseNNew % syrkBlockAlign;
         matmulTiling.baseN = static_cast<uint32_t>(std::max(baseNNew, syrkBlockAlign));
         matmulTiling.l0cDB = 2;
