@@ -187,9 +187,6 @@ private:
         }
         SwigluGroupQuant::VFProcessSwigluMxFp8Quant<fp8_e4m3fn_t>(y1, u, invScale1, rows, tiling_->tileCols);
         PrepareScale2AndQuantize(u, y2, scale2, invScale2, rows, tiling_->tileCols);
-        const event_t outputReady = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-        SetFlag<HardEvent::V_MTE3>(outputReady);
-        WaitFlag<HardEvent::V_MTE3>(outputReady);
 
         aQue_.FreeTensor(a);
         bQue_.FreeTensor(b);
