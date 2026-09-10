@@ -48,6 +48,8 @@ public:
         // --- AICore Configuration for Ascend 950 ---
         // Configures how the kernel is compiled for the Ascend 950 chip
         // (soc name "ascend950" covers Ascend950PR / Ascend950DT).
+        // opFile.value 必须为 snake_case 的算子目录名 + "_apt" 后缀，
+        // 框架据此定位 kernel 源文件 op_kernel/fatrelu_mul_apt.cpp。
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)          // dynamic-static unified compile
             .DynamicFormatFlag(false)                        // fixed format (ND only)
@@ -55,7 +57,7 @@ public:
             .DynamicShapeSupportFlag(true)                   // variable shape support
             .NeedCheckSupportFlag(false)                     // skip framework support check
             .PrecisionReduceFlag(true)                       // allow safe precision reduction
-            .ExtendCfgInfo("opFile.value", "FatreluMul_apt");  // kernel entry (binary dir per proto.md; source: op_kernel/fatrelu_mul_apt.cpp)
+            .ExtendCfgInfo("opFile.value", "fatrelu_mul_apt");
         this->AICore().AddConfig("ascend950", aicoreConfig);
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();

@@ -27,7 +27,7 @@
 //        BIG_TAIL（rows_per_group = 0）；否则 SMALL_TAIL
 //        （rows_per_group = tile_elems / half_dim 向下取整 ≥ 1）。
 //     8. 填 TilingData（docs/fatrelu_mul/design/TilingData.md 全 7 字段）+ 维测
-//        日志 + SetBlockDim/SetTilingKey（GET_TPL_TILING_KEY 位编码，
+//        日志 + SetBlockDim/SetTilingKey（ASCENDC_TPL_SEL_PARAM 编码 dtype + path，
 //        FatreluMul_struct.h）+ workspace 显式置 0（无 device workspace）。
 //
 // CONTENTS:
@@ -52,7 +52,7 @@
 #include "graph/utils/type_utils.h"                                // ge::TypeUtils::DataTypeToSerialString / FormatToSerialString
 #include "graph/types.h"                                           // ge::DataType, ge::Format
 #include "../../op_kernel/arch35/FatreluMul_tiling_data.h"        // FatreluMulTilingData（全局 TilingData，docs/fatrelu_mul/design/TilingData.md）
-#include "../../op_kernel/arch35/FatreluMul_struct.h"             // FATRELUMUL_PATH_SMALL_TAIL/BIG_TAIL, GET_TPL_TILING_KEY（docs/fatrelu_mul/design/TilingKey.md）
+#include "../../op_kernel/arch35/FatreluMul_struct.h"             // FATRELUMUL_PATH_SMALL_TAIL/BIG_TAIL, ASCENDC_TPL_SEL_PARAM（docs/fatrelu_mul/design/TilingKey.md）
 #include "fatrelu_mul_tiling_arch35.h"                            // FatreluMulCompileInfo
 
 #include <algorithm>
@@ -407,14 +407,17 @@ static ge::graphStatus TilingFuncFatreluMul(gert::TilingContext* context)
     int64_t rowsPerGroup = 0;
     int64_t path = FATRELUMUL_PATH_SMALL_TAIL;
 
-    // ===== 5) 空 Tensor 短路（最高优先级，唯一归属 key 0；防 halfDim==0 除零）=====
+    // dtype：TPL DATATYPE 模板参数选择值（ASCENDC_TPL_SEL_PARAM 第一个参数，
+    // 与 FatreluMul_struct.h 的 ASCENDC_TPL_DATATYPE_DECL 对应，编码进 tilingKey 低 8 bit）
+    const ge::DataType xDtype = context->GetInputDesc(0)->GetDataType();
+
+    // ===== 5) 空 Tensor 短路（最高优先级，唯一归属 small-tail 路径；防 halfDim==0 除零）=====
     if (rm.batchSize == 0 || rm.halfDim == 0) {
         mc = {1, 0, 0};    // needCoreNum=1, rowsFormer=0, rowsTailCore=0
         tileElems = 0;
         rowsPerGroup = 0;  // 不做 tileElems / halfDim 除法
         path = FATRELUMUL_PATH_SMALL_TAIL;   // 空 Tensor 唯一归属 key 0（即使 halfDim > tileElems）
     } else {
-        const ge::DataType xDtype = context->GetInputDesc(0)->GetDataType();
         const int64_t dtypeBytes = FatreluMulDtypeBytes(xDtype);
         // ===== 6) UB 切分（dtype 相关运行期量）=====
         tileElems = FatreluMulComputeTileElems(static_cast<int64_t>(ubSize), dtypeBytes);
@@ -436,11 +439,12 @@ static ge::graphStatus TilingFuncFatreluMul(gert::TilingContext* context)
     // ===== 9) 填 TilingData + 维测日志 =====
     FatreluMulFillAndLogTilingData(context, td, rm, mc, tileElems, rowsPerGroup);
 
-    // ===== 10) SetBlockDim / SetTilingKey（GET_TPL_TILING_KEY 位编码，TilingKey.md）=====
+    // ===== 10) SetBlockDim / SetTilingKey（ASCENDC_TPL_SEL_PARAM 编码 dtype + path，TilingKey.md）=====
     context->SetBlockDim(static_cast<uint32_t>(td->need_core_num));
-    context->SetTilingKey(GET_TPL_TILING_KEY(static_cast<uint64_t>(path)));
-    OP_LOGI(context->GetNodeName(), "FatreluMul tilingKey: path=%ld (0=small-tail, 1=big-tail), blockDim=%ld",
-        static_cast<long>(path), static_cast<long>(td->need_core_num));
+    ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(xDtype), static_cast<uint64_t>(path));
+    OP_LOGI(context->GetNodeName(), "FatreluMul tilingKey: dtype=%s, path=%ld (0=small-tail, 1=big-tail), blockDim=%ld",
+        ge::TypeUtils::DataTypeToSerialString(xDtype).c_str(), static_cast<long>(path),
+        static_cast<long>(td->need_core_num));
 
     // ===== 11) Workspace：无 device workspace，显式置 0（aclnn 两段式接口机制保留，可为 0）=====
     size_t* workspaces = context->GetWorkspaceSizes(1);

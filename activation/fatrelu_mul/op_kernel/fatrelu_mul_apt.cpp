@@ -6,30 +6,30 @@
 //   This file contains the __global__ kernel function that runs on the NPU.
 //   Per docs/fatrelu_mul/develop/proto.md §3, the kernel entry signature is:
 //
-//     template <int64_t kPath>
+//     template <typename D_T_X, int64_t kPath>
 //     __global__ __aicore__ void FatreluMul(
 //         GM_ADDR input, GM_ADDR threshold, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling)
 //
 //   Entry chain per docs/fatrelu_mul/design/Kernel.md「Kernel 入口」: TPL 分发
-//   （kPath 由 ASCENDC_TPL_SEL 实例化，host 侧 SetTilingKey 选择 sub-kernel）+
+//   （D_T_X / kPath 由 ASCENDC_TPL_SEL 实例化，host 侧 ASCENDC_TPL_SEL_PARAM
+//   编码 tilingKey 选择 sub-kernel）+
 //   TilingData 反序列化（GET_TILING_DATA_WITH_STRUCT，非模板化共用结构体）+
 //   核守卫（blockIdx ≥ need_core_num 直接返回，含空 Tensor 短路）+
-//   FatreluMulKernel<DTYPE_X, kPath> 实例化（Init / Process）。
+//   FatreluMulKernel<D_T_X, kPath> 实例化（Init / Process）。
 //   The compute chain lives in arch35/FatreluMul_kernel.h（small-tail 行组路径
 //   per branches/DESIGN-BRANCH-0.md §3–§5；big-tail per DESIGN-BRANCH-1.md）.
 //   The original sample compute logic (ScaleCustom-style broadcast mul-add)
 //   is preserved below as a `// [REF_SAMPLE]` comment block.
 //
-//   NOTE: the OpDef's ExtendCfgInfo("opFile.value", "FatreluMul_apt") names the
-//   kernel binary output directory (build/.../binary/ascend950/FatreluMul_apt),
-//   per proto.md §1; the source file mapping itself comes from this CMakeLists
-//   KERNEL_FILE entry (fatrelu_mul_apt.cpp).
+//   NOTE: the OpDef's ExtendCfgInfo("opFile.value", "fatrelu_mul_apt") 按仓内
+//   约定（elu / fast_gelu_v2 等）使用 snake_case 算子目录名 + "_apt" 后缀，
+//   框架据此定位 op_kernel/fatrelu_mul_apt.cpp 并生成 dynamic/fatrelu_mul_apt.py.
 //
 // CONTENTS:
 //   - GET_TILING_DATA_WITH_STRUCT(FatreluMulTilingData, td, tiling)
 //                                        (global non-templated TilingData)
-//   - template<int64_t kPath> __global__ void FatreluMul(...)  (proto.md kernel entry)
-//   - template<int64_t kPath> __global__ void fatrelu_mul(...) (build-system adapter entry)
+//   - template<typename D_T_X, int64_t kPath> __global__ void FatreluMul(...)  (proto.md kernel entry)
+//   - template<typename D_T_X, int64_t kPath> __global__ void fatrelu_mul(...) (build-system adapter entry)
 //
 // OPERATOR NAME VARIANTS:
 //   PascalCase   : FatreluMul   — proto.md kernel entry name, kernel class prefix
@@ -67,15 +67,18 @@
 // tiling data variants exist (docs/fatrelu_mul/design/TilingData.md).
 
 // ===========================================================================
-// template<int64_t kPath> __global__ __aicore__ void FatreluMul(...)
+// template<typename D_T_X, int64_t kPath> __global__ __aicore__ void FatreluMul(...)
 //
 // The proto.md §3 kernel entry (PascalCase). Each AIV core reaches this
 // function through the snake_case adapter entry below.
 //
-// Template parameter: kPath — TPL-instantiated path selector (FatreluMul_struct.h:
-//   FATRELUMUL_PATH_SMALL_TAIL = 0 / FATRELUMUL_PATH_BIG_TAIL = 1，per
-//   docs/fatrelu_mul/design/TilingKey.md；host 侧 TilingFunc 按 BranchRoute.md
-//   判界 SetTilingKey 选择 sub-kernel).
+// Template parameters:
+//   D_T_X — TPL dtype 参数（ASCENDC_TPL_DATATYPE_DECL，FatreluMul_struct.h），
+//           框架按 tilingKey 的 dtype 位选择实例（float / half / bfloat16_t）
+//   kPath — TPL-instantiated path selector (FatreluMul_struct.h:
+//           FATRELUMUL_PATH_SMALL_TAIL = 0 / FATRELUMUL_PATH_BIG_TAIL = 1，per
+//           docs/fatrelu_mul/design/TilingKey.md；host 侧 TilingFunc 按 BranchRoute.md
+//           判界 SetTilingKey 选择 sub-kernel).
 //
 // Parameters (all GM_ADDR = global memory pointers on device):
 //   input     — x: gate_up concatenated tensor, last dim 2d (d = half_dim)
@@ -89,10 +92,10 @@
 //   REGISTER_NONE_TILING → KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY) →
 //   GET_TILING_DATA_WITH_STRUCT(FatreluMulTilingData) → 核守卫（blockIdx ≥
 //   need_core_num 直接返回，空 Tensor 短路时 need_core_num=1 / rows_former=0，
-//   block 0 进入 Process 后行数 0 空转返回）→ FatreluMulKernel<DTYPE_X, kPath>
-//   Init / Process（DTYPE_X 按首输入 x 的 dtype 由构建系统外层枚举注入）.
+//   block 0 进入 Process 后行数 0 空转返回）→ FatreluMulKernel<D_T_X, kPath>
+//   Init / Process（D_T_X 来自 TPL DATATYPE 模板参数，由 tilingKey dtype 位选定）.
 // ===========================================================================
-template <int64_t kPath>
+template <typename D_T_X, int64_t kPath>
 __global__ __aicore__ void FatreluMul(
     GM_ADDR input, GM_ADDR threshold, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -121,9 +124,10 @@ __global__ __aicore__ void FatreluMul(
         return;
     }
 
-    // DTYPE_X：构建系统按 OpDef DataType({DT_FLOAT, DT_FLOAT16, DT_BFLOAT16}) 外层
-    // 枚举注入（来源首输入 x；fp32 / fp16 / bf16 各产出一个 .o，TilingKey.md）
-    FatreluMulKernel<DTYPE_X, kPath> kernel;
+    // D_T_X：TPL DATATYPE 模板参数（FatreluMul_struct.h ASCENDC_TPL_DATATYPE_DECL），
+    // 与 def.cpp DataType({DT_BF16, DT_FLOAT16, DT_FLOAT}) 对应，由 host 侧
+    // ASCENDC_TPL_SEL_PARAM 编码进 tilingKey 的 dtype 位选定实例
+    FatreluMulKernel<D_T_X, kPath> kernel;
     kernel.Init(ins, outs, &td);
     kernel.Process();
 
@@ -155,16 +159,16 @@ __global__ __aicore__ void FatreluMul(
 }
 
 // ===========================================================================
-// template<int64_t kPath> __global__ __aicore__ void fatrelu_mul(...)
+// template<typename D_T_X, int64_t kPath> __global__ __aicore__ void fatrelu_mul(...)
 //
 // Build-system adapter entry (snake_case = opInterface.value). The auto-gen
 // wrapper calls `fatrelu_mul<TEMPLATE_PARAMS>(...)` (macro-renamed per tiling
 // key), so this entry must exist under the snake_case name; it forwards to the
-// proto.md §3 kernel entry FatreluMul<kPath> one-to-one.
+// proto.md §3 kernel entry FatreluMul<D_T_X, kPath> one-to-one.
 // ===========================================================================
-template <int64_t kPath>
+template <typename D_T_X, int64_t kPath>
 __global__ __aicore__ void fatrelu_mul(
     GM_ADDR input, GM_ADDR threshold, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling)
 {
-    FatreluMul<kPath>(input, threshold, output, workspace, tiling);
+    FatreluMul<D_T_X, kPath>(input, threshold, output, workspace, tiling);
 }
