@@ -15,15 +15,13 @@ add_kernel_sources(
     OPTIONS -Wno-deprecated-declarations -Werror
 )
 
-# SwigluGroupQuantV2 shares this source directory with V1. Register its entry
-# explicitly so the regular binary-kernel package contains both OpTypes.
+# SwigluGroupQuantV2 shares this source directory with V1. Keep its dynamic
+# compile settings operator-local without changing add_kernel_sources.
 if(ASCEND_COMPUTE_UNIT STREQUAL "ascend950")
-    list(APPEND kernel_src_list "SwigluGroupQuantV2 ascend950 swiglu_group_quant_v2")
     list(APPEND simplified_key_list "SwigluGroupQuantV2 ascend950 0")
     list(APPEND impl_mode_list "SwigluGroupQuantV2 ascend950 high_performance,optional")
     list(APPEND auto_sync_list "SwigluGroupQuantV2 ascend950 false")
     list(APPEND option_list "SwigluGroupQuantV2 ascend950 -Wno-deprecated-declarations,-Werror")
-    set(kernel_src_list ${kernel_src_list} CACHE INTERNAL "kernel_src")
     set(simplified_key_list ${simplified_key_list} CACHE INTERNAL "simplified_key")
     set(impl_mode_list ${impl_mode_list} CACHE INTERNAL "impl_mode")
     set(auto_sync_list ${auto_sync_list} CACHE INTERNAL "auto_sync")
