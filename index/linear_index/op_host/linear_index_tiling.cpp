@@ -129,7 +129,7 @@ ge::graphStatus LinearIndexTiling::Init()
         } else if (varShapeSize == THREE_DIM && dim == 1) {
             tilingKey += COMBINE_DIM1; // 三维合轴场景，dim = 1
             indicesStride = indicesShape.GetDim(1);
-            indicesSize += SIZE_OF_FLOAT;
+            indicesSize += SIZE_OF_FLOAT + SIZE_OF_INT32;
         }
     }
 
