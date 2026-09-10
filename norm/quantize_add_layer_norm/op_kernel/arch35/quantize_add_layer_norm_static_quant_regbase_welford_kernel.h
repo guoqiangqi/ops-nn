@@ -163,20 +163,20 @@ public:
                                                LocalTensor<SCALE_TYPE>& offsetLocal, float mean, float rstd,
                                                LocalTensor<int8_t>& yLocal, uint32_t colsCount, uint32_t vlFp32)
     {
-        __local_mem__ X1_TYPE* x1Addr = (__local_mem__ X1_TYPE*)x1Local[0].GetPhyAddr();
-        __local_mem__ X1_TYPE* x2Addr = (__local_mem__ X1_TYPE*)x2Local[0].GetPhyAddr();
-        __local_mem__ X1_TYPE* betaAddr = (__local_mem__ X1_TYPE*)betaLocal[0].GetPhyAddr();
-        __local_mem__ X1_TYPE* gammaAddr = (__local_mem__ X1_TYPE*)gammaLocal[0].GetPhyAddr();
-        __local_mem__ SCALE_TYPE* scaleAddr = (__local_mem__ SCALE_TYPE*)scaleLocal[0].GetPhyAddr();
-        __local_mem__ int8_t* quantOutAddr = (__local_mem__ int8_t*)yLocal[0].GetPhyAddr();
+        __ubuf__ X1_TYPE* x1Addr = (__ubuf__ X1_TYPE*)x1Local[0].GetPhyAddr();
+        __ubuf__ X1_TYPE* x2Addr = (__ubuf__ X1_TYPE*)x2Local[0].GetPhyAddr();
+        __ubuf__ X1_TYPE* betaAddr = (__ubuf__ X1_TYPE*)betaLocal[0].GetPhyAddr();
+        __ubuf__ X1_TYPE* gammaAddr = (__ubuf__ X1_TYPE*)gammaLocal[0].GetPhyAddr();
+        __ubuf__ SCALE_TYPE* scaleAddr = (__ubuf__ SCALE_TYPE*)scaleLocal[0].GetPhyAddr();
+        __ubuf__ int8_t* quantOutAddr = (__ubuf__ int8_t*)yLocal[0].GetPhyAddr();
 
-        __local_mem__ X1_TYPE* biasAddr;
-        __local_mem__ SCALE_TYPE* offsetAddr;
+        __ubuf__ X1_TYPE* biasAddr;
+        __ubuf__ SCALE_TYPE* offsetAddr;
 
         if constexpr (IS_BIAS_ELEWISE || IS_BIAS_BROADCAST) {
-            biasAddr = (__local_mem__ X1_TYPE*)biasLocal[0].GetPhyAddr();
+            biasAddr = (__ubuf__ X1_TYPE*)biasLocal[0].GetPhyAddr();
         }
-        CONST_CONDITIONAL_ASSIGN(IS_OFFSET_EXIST, offsetAddr, (__local_mem__ SCALE_TYPE*)offsetLocal[0].GetPhyAddr());
+        CONST_CONDITIONAL_ASSIGN(IS_OFFSET_EXIST, offsetAddr, (__ubuf__ SCALE_TYPE*)offsetLocal[0].GetPhyAddr());
 
         uint16_t colsLoopCount = CEIL_DIV(colsCount, vlFp32);
 
@@ -226,8 +226,8 @@ public:
 
                 Round2Int8(quantOut, x, pregLoop);
 
-                DataCopy<int8_t, StoreDist::DIST_PACK4_B32>((__local_mem__ int8_t*)quantOutAddr + i * vlFp32, quantOut,
-                                                            pregLoop);
+                StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>((__ubuf__ int8_t*)quantOutAddr + i * vlFp32, quantOut,
+                                                              pregLoop);
             }
         }
     }
