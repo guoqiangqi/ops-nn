@@ -94,9 +94,9 @@ static bool CheckSmallRPreconditions(const BNTrainingReducePublicInputs& inputs,
     return true;
 }
 
-static void FillSmallRTilingData(BNTrainingReducePublicResult& result, int64_t channels, int64_t reduceLen,
-                                 int64_t tileCount, int32_t usedCores, int64_t smallLoops, int32_t bigCores,
-                                 int64_t inputBytes, int64_t outputBytes)
+static void FillSmallRTilingData(const BNTrainingReducePublicInputs& inputs, BNTrainingReducePublicResult& result,
+                                 int64_t channels, int64_t reduceLen, int64_t tileCount, int32_t usedCores,
+                                 int64_t smallLoops, int32_t bigCores, int64_t inputBytes, int64_t outputBytes)
 {
     result.status = BNTrainingReducePublicStatus::SUCCESS;
     result.tilingKey = static_cast<int64_t>(BNTrainingReduceTilingKey::SMALL_R);
@@ -150,8 +150,8 @@ bool TryBuildSmallRConfig(const BNTrainingReducePublicInputs& inputs, BNTraining
                                   bigCores)) {
         return false;
     }
-    FillSmallRTilingData(result, inputs.shape[1], reduceLen, tileCount, usedCores, smallLoops, bigCores, inputBytes,
-                         outputBytes);
+    FillSmallRTilingData(inputs, result, inputs.shape[1], reduceLen, tileCount, usedCores, smallLoops, bigCores,
+                         inputBytes, outputBytes);
     return true;
 }
 BNTrainingReducePublicDType ConvertDType(ge::DataType dtype)
