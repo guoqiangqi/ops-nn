@@ -56,6 +56,7 @@ private:
     uint64_t core_used = 48;     // 1024 size
     uint64_t block_bytes = 32;
     uint64_t dtype_size = 4;
+    ge::DataType valueDtype = ge::DT_FLOAT;
     uint64_t max_ub_num = 0;
     uint64_t ub_size = 192 * 1024; // 192 * 1024 size
     uint64_t deterministicFlag = 0;
@@ -63,20 +64,8 @@ private:
 
 void MultiScaleDeformableAttentionGradTiling::SetTilingKeyMode(ge::DataType dType_str)
 {
-    switch (dType_str) {
-        case ge::DT_FLOAT:
-            TilingContext->SetTilingKey(FP32_MODE);
-            break;
-        case ge::DT_FLOAT16:
-            TilingContext->SetTilingKey(FP16_MODE);
-            break;
-        case ge::DT_BF16:
-            TilingContext->SetTilingKey(BF16_MODE);
-            break;
-        default:
-            TilingContext->SetTilingKey(FP32_MODE);
-            break;
-    }
+    (void)dType_str;
+    TilingContext->SetTilingKey(FP32_MODE);
 }
 
 ge::graphStatus MultiScaleDeformableAttentionGradTiling::Init()
@@ -113,6 +102,7 @@ ge::graphStatus MultiScaleDeformableAttentionGradTiling::Init()
     sample_idx += sample_step;
     num_query = sampling_loc_shape.GetDim(sample_idx);
     auto dtype_str = TilingContext->GetInputDesc(0)->GetDataType(); // 0 value idex
+    valueDtype = dtype_str;
     SetTilingKeyMode(dtype_str);
 
     uint64_t data_align = block_bytes / dtype_size;
@@ -124,7 +114,7 @@ ge::graphStatus MultiScaleDeformableAttentionGradTiling::Init()
     if (dtype_str != ge::DT_FLOAT) {
         uint64_t input_dtype_size = 2; // half or bfloat16_t
         uint64_t staging_stride = std::max(channels, block_bytes / input_dtype_size);
-        staging_cost = 2 * 4 * staging_stride * sizeof(float); // 2 bufs x 4 slots, allocated as float
+        staging_cost = 4 * staging_stride * sizeof(float); // 1 input staging buf x 4 slots, allocated as float
     }
     max_ub_num = (ub_size / dtype_size - NUM_LEVEL_BUFFER * num_levels_align - NUM_EMEBDDIM_BUFFER * channels -
                   staging_cost / dtype_size) /
@@ -160,6 +150,9 @@ ge::graphStatus MultiScaleDeformableAttentionGradTiling::RunKernelTiling()
     TilingData.set_coreNum(core_used);
     TilingData.set_isDeterministic(deterministicFlag);
     size_t sysWorkspaceSize = WORKSPACE_16MBYTE_SIZE;
+    if (valueDtype != ge::DT_FLOAT) {
+        sysWorkspaceSize += batch_size * spatial_size * num_heads * channels * sizeof(float);
+    }
     size_t* currentWorkspace = TilingContext->GetWorkspaceSizes(1);
     currentWorkspace[0] = sysWorkspaceSize;
     TilingData.SaveToBuffer(TilingContext->GetRawTilingData()->GetData(),

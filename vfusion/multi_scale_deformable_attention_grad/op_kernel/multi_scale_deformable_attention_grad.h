@@ -12,43 +12,28 @@
  * \file multi_scale_deformable_attention_grad.h
  * \brief
  */
+#include <type_traits>
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 using namespace AscendC;
 
-template <typename A, typename B>
-struct IsSame {
-    static constexpr bool value = false;
-};
+constexpr bool kWsPassEnable = true;
 
 template <typename T>
-struct IsSame<T, T> {
-    static constexpr bool value = true;
-};
-
-static constexpr bool kCastValue = !IsSame<DTYPE_VALUE, float>::value;
-static constexpr bool kCastLoc = !IsSame<DTYPE_SAMPLING_LOCATIONS, float>::value;
-static constexpr bool kCastAttn = !IsSame<DTYPE_ATTENTION_WEIGHTS, float>::value;
-static constexpr bool kCastGradOut = !IsSame<DTYPE_GRAD_OUTPUT, float>::value;
-static constexpr bool kCastGradValue = !IsSame<DTYPE_GRAD_VALUE, float>::value;
-static constexpr bool kCastGradLoc = !IsSame<DTYPE_GRAD_SAMPLING_LOCATIONS, float>::value;
-static constexpr bool kCastGradAttn = !IsSame<DTYPE_GRAD_ATTENTION_WEIGHTS, float>::value;
-static constexpr bool kNeedAnyCast = kCastValue || kCastLoc || kCastAttn || kCastGradOut || kCastGradValue ||
-                                     kCastGradLoc || kCastGradAttn;
-
 class MultiScaleDeformableAttentionGrad {
 public:
     __aicore__ inline MultiScaleDeformableAttentionGrad(){};
     __aicore__ inline void Init(GM_ADDR value_gm, GM_ADDR spatial_shapes_gm, GM_ADDR level_start_index_gm,
                                 GM_ADDR sampling_loc_gm, GM_ADDR attn_weight_gm, GM_ADDR grad_output_gm,
                                 GM_ADDR grad_value_gm, GM_ADDR grad_sampling_loc_gm, GM_ADDR grad_attn_weight_gm,
+                                GM_ADDR grad_value_ws_gm,
                                 const MultiScaleDeformableAttentionGradTilingData* __restrict tiling_data,
                                 TPipe* tmpPipe)
     {
         pipe = tmpPipe;
         curBlockIdx = GetBlockIdx();
         blockBytes = 32;
-        dataAlign = blockBytes / sizeof(DTYPE_VALUE);
+        dataAlign = blockBytes / sizeof(T);
 
         ParseTilingData(tiling_data);
 
@@ -58,10 +43,7 @@ public:
         numQueriestail = AlignUp(numQueriestail, dataAlign);
         numQueriesAlign = numQueries <= maxUbNum ? numQueriestail : maxUbNum;
 
-        stagingStride = embedDims;
-        if (kNeedAnyCast) {
-            stagingStride = (embedDims > dataAlign) ? embedDims : dataAlign;
-        }
+        stagingStride = (embedDims > dataAlign) ? embedDims : dataAlign;
 
         taskNum = batchSize * numHeads * numLevels * numPoints * numQueriesper;
         if (isDeterministic) {
@@ -93,12 +75,13 @@ public:
         wStride = numHeads * embedDims;
 
         baseOffsetUb = numQueriesAlign * embedDims;
-        copyOutParams = {1, (uint32_t)(embedDims * sizeof(DTYPE_VALUE)), 0, 0, 0};
-        copyInParams = {1, (uint32_t)(embedDims * sizeof(DTYPE_VALUE)), 0, 0, 0};
+        copyOutParams = {1, (uint32_t)(embedDims * sizeof(T)), 0, 0, 0};
+        copyInParams = {1, (uint32_t)(embedDims * sizeof(T)), 0, 0, 0};
+        copyOutParamsWs = {1, (uint32_t)(embedDims * sizeof(float)), 0, 0, 0};
 
         AllocEvents();
         InitGlobalBuffers(value_gm, spatial_shapes_gm, level_start_index_gm, sampling_loc_gm, attn_weight_gm,
-                          grad_output_gm, grad_value_gm, grad_sampling_loc_gm, grad_attn_weight_gm);
+                          grad_output_gm, grad_value_gm, grad_sampling_loc_gm, grad_attn_weight_gm, grad_value_ws_gm);
     }
 
     __aicore__ inline void InitBuffer()
@@ -113,12 +96,21 @@ public:
         pipe->InitBuffer(mid3Ub, numQueriesAlign * embedDims * sizeof(float));
         pipe->InitBuffer(mid4Ub, numQueriesAlign * embedDims * sizeof(float));
 
-        pipe->InitBuffer(attentionWeightsUb, numQueriesAlign * sizeof(float));
-        pipe->InitBuffer(tmpXUb, numQueriesAlign * sizeof(float));
-        pipe->InitBuffer(tmpYUb, numQueriesAlign * sizeof(float));
-        pipe->InitBuffer(weightSumUb, numQueriesAlign * sizeof(float));
-        pipe->InitBuffer(locWUb, numQueriesAlign * sizeof(float));
-        pipe->InitBuffer(locHUb, numQueriesAlign * sizeof(float));
+        if constexpr (!std::is_same<T, float>::value) {
+            pipe->InitBuffer(attentionWeightsUb, twoBuffer * numQueriesAlign * sizeof(float));
+            pipe->InitBuffer(tmpXUb, twoBuffer * numQueriesAlign * sizeof(float));
+            pipe->InitBuffer(tmpYUb, twoBuffer * numQueriesAlign * sizeof(float));
+            pipe->InitBuffer(weightSumUb, twoBuffer * numQueriesAlign * sizeof(float));
+            pipe->InitBuffer(locWUb, twoBuffer * numQueriesAlign * sizeof(float));
+            pipe->InitBuffer(locHUb, twoBuffer * numQueriesAlign * sizeof(float));
+        } else {
+            pipe->InitBuffer(attentionWeightsUb, numQueriesAlign * sizeof(float));
+            pipe->InitBuffer(tmpXUb, numQueriesAlign * sizeof(float));
+            pipe->InitBuffer(tmpYUb, numQueriesAlign * sizeof(float));
+            pipe->InitBuffer(weightSumUb, numQueriesAlign * sizeof(float));
+            pipe->InitBuffer(locWUb, numQueriesAlign * sizeof(float));
+            pipe->InitBuffer(locHUb, numQueriesAlign * sizeof(float));
+        }
         pipe->InitBuffer(imUb, twoBuffer * numQueriesAlign * sizeof(float));
         pipe->InitBuffer(lowUb, twoBuffer * numQueriesAlign * sizeof(int32_t));
         pipe->InitBuffer(lowFloatUb, twoBuffer * numQueriesAlign * sizeof(float));
@@ -132,9 +124,8 @@ public:
         pipe->InitBuffer(wv3Ub, embedDims * sizeof(float));
         pipe->InitBuffer(wv4Ub, embedDims * sizeof(float));
 
-        if (kNeedAnyCast) {
+        if constexpr (!std::is_same<T, float>::value) {
             pipe->InitBuffer(stagingInUb, FOUR * stagingStride * sizeof(float));
-            pipe->InitBuffer(stagingOutUb, FOUR * stagingStride * sizeof(float));
         }
     }
 
@@ -170,23 +161,13 @@ public:
         mid3Local = mid3Ub.Get<float>();
         mid4Local = mid4Ub.Get<float>();
 
-        if (kNeedAnyCast) {
-            stagingIn = stagingInUb.Get<float>();
-            stagingOut = stagingOutUb.Get<float>();
-        }
-        if constexpr (kCastLoc) {
-            locWHalfView = locWUb.Get<DTYPE_SAMPLING_LOCATIONS>();
-            locHHalfView = locHUb.Get<DTYPE_SAMPLING_LOCATIONS>();
-        }
-        if constexpr (kCastAttn) {
-            attnWeightHalfView = attentionWeightsUb.Get<DTYPE_ATTENTION_WEIGHTS>();
-        }
-        if constexpr (kCastGradLoc) {
-            xHalfView = tmpXUb.Get<DTYPE_GRAD_SAMPLING_LOCATIONS>();
-            yHalfView = tmpYUb.Get<DTYPE_GRAD_SAMPLING_LOCATIONS>();
-        }
-        if constexpr (kCastGradAttn) {
-            weightSumHalfView = weightSumUb.Get<DTYPE_GRAD_ATTENTION_WEIGHTS>();
+        if constexpr (!std::is_same<T, float>::value) {
+            locWHalfView = locWUb.Get<T>();
+            locHHalfView = locHUb.Get<T>();
+            attnWeightHalfView = attentionWeightsUb.Get<T>();
+            xHalfView = tmpXUb.Get<T>();
+            yHalfView = tmpYUb.Get<T>();
+            weightSumHalfView = weightSumUb.Get<T>();
         }
     }
 
@@ -194,15 +175,17 @@ public:
     {
         switch (curBlockIdx) {
             case 0:
-                InitOutput<DTYPE_GRAD_VALUE>(gradValueGm, batchSize * numKeys * numHeads * embedDims, 0);
+                if constexpr (!std::is_same<T, float>::value) {
+                    InitOutput<float>(gradValueWsGm, batchSize * numKeys * numHeads * embedDims, 0);
+                } else {
+                    InitOutput<T>(gradValueGm, batchSize * numKeys * numHeads * embedDims, 0);
+                }
                 break;
             case 1:
-                InitOutput<DTYPE_GRAD_SAMPLING_LOCATIONS>(
-                    gradLocationGm, batchSize * numQueries * numHeads * numLevels * TWO * numPoints, 0);
+                InitOutput<T>(gradLocationGm, batchSize * numQueries * numHeads * numLevels * TWO * numPoints, 0);
                 break;
             case 2:
-                InitOutput<DTYPE_GRAD_ATTENTION_WEIGHTS>(gradWeightGm,
-                                                         batchSize * numQueries * numHeads * numLevels * numPoints, 0);
+                InitOutput<T>(gradWeightGm, batchSize * numQueries * numHeads * numLevels * numPoints, 0);
                 break;
             default:
                 break;
@@ -228,21 +211,22 @@ public:
                     padParamsInt);
         DataCopyPad(offsetLocal, valueLevelStartIndexGm, {1, (uint32_t)(numLevels * sizeof(int32_t)), 0, 0, 0},
                     padParamsInt);
+        SetFlag<HardEvent::MTE2_S>(eventIdMte2ToS);
+        WaitFlag<HardEvent::MTE2_S>(eventIdMte2ToS);
 
         SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
         SetFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
         SetFlag<HardEvent::MTE3_S>(eventIdMte3ToS);
-        if constexpr (kCastGradValue) {
-            SetFlag<HardEvent::MTE3_V>(eventIdMte3ToVStaging);
-        }
         for (uint64_t taskIdx = startOffset; taskIdx < endOffset; taskIdx++) {
             Compute(taskIdx);
         }
         WaitFlag<HardEvent::MTE3_S>(eventIdMte3ToS);
         WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
         WaitFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
-        if constexpr (kCastGradValue) {
-            WaitFlag<HardEvent::MTE3_V>(eventIdMte3ToVStaging);
+        if constexpr (!std::is_same<T, float>::value) {
+            if constexpr (kWsPassEnable) {
+                CastGradValuePass();
+            }
         }
     }
 
@@ -256,7 +240,7 @@ public:
         pipe->ReleaseEventID<HardEvent::V_MTE3>(eventIdVToMte3X);
         pipe->ReleaseEventID<HardEvent::V_MTE3>(eventIdVToMte3Y);
         pipe->ReleaseEventID<HardEvent::MTE3_S>(eventIdMte3ToS);
-        pipe->ReleaseEventID<HardEvent::MTE3_V>(eventIdMte3ToVStaging);
+        pipe->ReleaseEventID<HardEvent::MTE2_S>(eventIdMte2ToS);
     }
 
 private:
@@ -284,47 +268,48 @@ private:
         eventIdVToMte3X = static_cast<event_t>(pipe->AllocEventID<HardEvent::V_MTE3>());
         eventIdVToMte3Y = static_cast<event_t>(pipe->AllocEventID<HardEvent::V_MTE3>());
         eventIdMte3ToS = static_cast<event_t>(pipe->AllocEventID<HardEvent::MTE3_S>());
-        eventIdMte3ToVStaging = static_cast<event_t>(pipe->AllocEventID<HardEvent::MTE3_V>());
+        eventIdMte2ToS = static_cast<event_t>(pipe->AllocEventID<HardEvent::MTE2_S>());
     }
 
     __aicore__ inline void InitGlobalBuffers(GM_ADDR value_gm, GM_ADDR spatial_shapes_gm, GM_ADDR level_start_index_gm,
                                              GM_ADDR sampling_loc_gm, GM_ADDR attn_weight_gm, GM_ADDR grad_output_gm,
                                              GM_ADDR grad_value_gm, GM_ADDR grad_sampling_loc_gm,
-                                             GM_ADDR grad_attn_weight_gm)
+                                             GM_ADDR grad_attn_weight_gm, GM_ADDR grad_value_ws_gm)
     {
-        valueGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE_VALUE*>(value_gm),
-                                batchSize * numKeys * numHeads * embedDims);
+        valueGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(value_gm), batchSize * numKeys * numHeads * embedDims);
         valueSpatialShapesGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(spatial_shapes_gm), numLevels * TWO);
         valueLevelStartIndexGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(level_start_index_gm), numLevels);
-        locationGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE_SAMPLING_LOCATIONS*>(sampling_loc_gm),
+        locationGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(sampling_loc_gm),
                                    batchSize * numQueries * numHeads * numLevels * numPoints * TWO);
-        attentionWeightsGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE_ATTENTION_WEIGHTS*>(attn_weight_gm),
+        attentionWeightsGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(attn_weight_gm),
                                            batchSize * numQueries * numHeads * numLevels * numPoints);
-        gradOutputGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE_GRAD_OUTPUT*>(grad_output_gm),
+        gradOutputGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(grad_output_gm),
                                      batchSize * numQueries * numHeads * embedDims);
 
-        gradValueGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE_GRAD_VALUE*>(grad_value_gm),
+        gradValueGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(grad_value_gm),
                                     batchSize * numKeys * numHeads * embedDims);
-        gradLocationGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE_GRAD_SAMPLING_LOCATIONS*>(grad_sampling_loc_gm),
+        gradLocationGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(grad_sampling_loc_gm),
                                        batchSize * numQueries * numHeads * numLevels * TWO * numPoints);
-        gradWeightGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE_GRAD_ATTENTION_WEIGHTS*>(grad_attn_weight_gm),
+        gradWeightGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(grad_attn_weight_gm),
                                      batchSize * numQueries * numHeads * numLevels * numPoints);
+        gradValueWsGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(grad_value_ws_gm),
+                                      batchSize * numKeys * numHeads * embedDims);
     }
 
     template <bool AddH, bool AddW>
     __aicore__ inline void ComputeGrad(const LocalTensor<float>& wvLocal, const LocalTensor<float>& mid, uint32_t vId,
                                        float distH, float distW, uint64_t hPtrOffset, uint64_t wPtrOffset, float w)
     {
-        if constexpr (kCastValue) {
-            auto stagingInHalf = stagingInUb.Get<DTYPE_VALUE>();
+        if constexpr (!std::is_same<T, float>::value) {
+            auto stagingInHalf = stagingInUb.Get<T>();
             DataCopyPad(stagingInHalf, valueGm[offsetValue + hPtrOffset + wPtrOffset], copyInParams, padParamsFloat);
             SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
             Muls(mid[queryOffset], zerosLocal[queryOffset + topGradValueId * baseOffsetUb], w, embedDims);
             WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
-            Cast<float, DTYPE_VALUE>(zerosLocal[vId * embedDims + queryOffsetv + FOUR * baseOffsetUb], stagingInHalf,
-                                     RoundMode::CAST_NONE, embedDims);
+            Cast<float, T>(zerosLocal[vId * embedDims + queryOffsetv + FOUR * baseOffsetUb], stagingInHalf,
+                           RoundMode::CAST_NONE, embedDims);
         } else {
-            DataCopyPad(zerosLocal[vId * embedDims + queryOffsetv + 4 * baseOffsetUb],
+            DataCopyPad(zerosLocal[vId * embedDims + queryOffsetv + FOUR * baseOffsetUb],
                         valueGm[offsetValue + hPtrOffset + wPtrOffset], copyInParams, padParamsFloat);
             SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
             Muls(mid[queryOffset], zerosLocal[queryOffset + topGradValueId * baseOffsetUb], w, embedDims);
@@ -349,17 +334,13 @@ private:
                 zerosLocal[queryOffset + gradWWeightId * baseOffsetUb], tmpBLocal, embedDims);
         }
 
-        if constexpr (kCastGradValue) {
-            auto stagingOutHalf = stagingOutUb.Get<DTYPE_GRAD_VALUE>();
-            WaitFlag<HardEvent::MTE3_V>(eventIdMte3ToVStaging);
-            Cast<DTYPE_GRAD_VALUE, float>(stagingOutHalf, mid[queryOffset], RoundMode::CAST_ROUND, embedDims);
+        if constexpr (!std::is_same<T, float>::value) {
             SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
             WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
             if (isDeterministic) {
                 PipeBarrier<PIPE_MTE3>();
             }
-            DataCopyPad(gradValueGm[offsetValue + hPtrOffset + wPtrOffset], stagingOutHalf, copyOutParams);
-            SetFlag<HardEvent::MTE3_V>(eventIdMte3ToVStaging);
+            DataCopyPad(gradValueWsGm[offsetValue + hPtrOffset + wPtrOffset], mid[queryOffset], copyOutParamsWs);
         } else {
             SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
             WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
@@ -400,8 +381,8 @@ private:
     __aicore__ inline void ComputeGradTogether(float distLH, float distLW, float w1, float w2, float w3, float w4,
                                                float attentionWeight)
     {
-        if constexpr (kCastValue) {
-            auto stagingInHalf = stagingInUb.Get<DTYPE_VALUE>();
+        if constexpr (!std::is_same<T, float>::value) {
+            auto stagingInHalf = stagingInUb.Get<T>();
             DataCopyPad(stagingInHalf, valueGm[offsetValue + hLowPtrOffset + wLowPtrOffset], copyInParams,
                         padParamsFloat);
             DataCopyPad(stagingInHalf[stagingStride], valueGm[offsetValue + hLowPtrOffset + wLowPtrOffset + wStride],
@@ -422,14 +403,14 @@ private:
             Muls(mid4Local[queryOffset], zerosLocal[queryOffset + topGradValueId * baseOffsetUb], w4, embedDims);
 
             WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
-            Cast<float, DTYPE_VALUE>(zerosLocal[v1Id * embedDims + queryOffsetv + FOUR * baseOffsetUb], stagingInHalf,
-                                     RoundMode::CAST_NONE, embedDims);
-            Cast<float, DTYPE_VALUE>(zerosLocal[v2Id * embedDims + queryOffsetv + FOUR * baseOffsetUb],
-                                     stagingInHalf[stagingStride], RoundMode::CAST_NONE, embedDims);
-            Cast<float, DTYPE_VALUE>(zerosLocal[v3Id * embedDims + queryOffsetv + FOUR * baseOffsetUb],
-                                     stagingInHalf[twoBuffer * stagingStride], RoundMode::CAST_NONE, embedDims);
-            Cast<float, DTYPE_VALUE>(zerosLocal[v4Id * embedDims + queryOffsetv + FOUR * baseOffsetUb],
-                                     stagingInHalf[3 * stagingStride], RoundMode::CAST_NONE, embedDims);
+            Cast<float, T>(zerosLocal[v1Id * embedDims + queryOffsetv + FOUR * baseOffsetUb], stagingInHalf,
+                           RoundMode::CAST_NONE, embedDims);
+            Cast<float, T>(zerosLocal[v2Id * embedDims + queryOffsetv + FOUR * baseOffsetUb],
+                           stagingInHalf[stagingStride], RoundMode::CAST_NONE, embedDims);
+            Cast<float, T>(zerosLocal[v3Id * embedDims + queryOffsetv + FOUR * baseOffsetUb],
+                           stagingInHalf[twoBuffer * stagingStride], RoundMode::CAST_NONE, embedDims);
+            Cast<float, T>(zerosLocal[v4Id * embedDims + queryOffsetv + FOUR * baseOffsetUb],
+                           stagingInHalf[3 * stagingStride], RoundMode::CAST_NONE, embedDims);
         } else {
             DataCopyPad(zerosLocal[v1Id * embedDims + queryOffsetv + FOUR * baseOffsetUb],
                         valueGm[offsetValue + hLowPtrOffset + wLowPtrOffset], copyInParams, padParamsFloat);
@@ -449,6 +430,7 @@ private:
             Muls(mid2Local[queryOffset], zerosLocal[queryOffset + topGradValueId * baseOffsetUb], w2, embedDims);
             Muls(mid3Local[queryOffset], zerosLocal[queryOffset + topGradValueId * baseOffsetUb], w3, embedDims);
             Muls(mid4Local[queryOffset], zerosLocal[queryOffset + topGradValueId * baseOffsetUb], w4, embedDims);
+            WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         }
 
         Muls(wv1Local, zerosLocal[v1Id * embedDims + queryOffsetv + FOUR * baseOffsetUb], w1, embedDims);
@@ -478,29 +460,20 @@ private:
         Mul(zerosLocal[queryOffset + gradWeightId * baseOffsetUb], topGradLocal[query * embedDims], wv1Local,
             embedDims);
 
-        if constexpr (kCastGradValue) {
-            auto stagingOutHalf = stagingOutUb.Get<DTYPE_GRAD_VALUE>();
-            WaitFlag<HardEvent::MTE3_V>(eventIdMte3ToVStaging);
-            Cast<DTYPE_GRAD_VALUE, float>(stagingOutHalf, mid1Local[queryOffset], RoundMode::CAST_ROUND, embedDims);
-            Cast<DTYPE_GRAD_VALUE, float>(stagingOutHalf[stagingStride], mid2Local[queryOffset], RoundMode::CAST_ROUND,
-                                          embedDims);
-            Cast<DTYPE_GRAD_VALUE, float>(stagingOutHalf[twoBuffer * stagingStride], mid3Local[queryOffset],
-                                          RoundMode::CAST_ROUND, embedDims);
-            Cast<DTYPE_GRAD_VALUE, float>(stagingOutHalf[3 * stagingStride], mid4Local[queryOffset],
-                                          RoundMode::CAST_ROUND, embedDims);
+        if constexpr (!std::is_same<T, float>::value) {
             SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
             WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
             if (isDeterministic) {
                 PipeBarrier<PIPE_MTE3>();
             }
-            DataCopyPad(gradValueGm[offsetValue + hLowPtrOffset + wLowPtrOffset], stagingOutHalf, copyOutParams);
-            DataCopyPad(gradValueGm[offsetValue + hLowPtrOffset + wLowPtrOffset + wStride],
-                        stagingOutHalf[stagingStride], copyOutParams);
-            DataCopyPad(gradValueGm[offsetValue + hLowPtrOffset + wLowPtrOffset + hStride],
-                        stagingOutHalf[twoBuffer * stagingStride], copyOutParams);
-            DataCopyPad(gradValueGm[offsetValue + hLowPtrOffset + wLowPtrOffset + hStride + wStride],
-                        stagingOutHalf[3 * stagingStride], copyOutParams);
-            SetFlag<HardEvent::MTE3_V>(eventIdMte3ToVStaging);
+            DataCopyPad(gradValueWsGm[offsetValue + hLowPtrOffset + wLowPtrOffset], mid1Local[queryOffset],
+                        copyOutParamsWs);
+            DataCopyPad(gradValueWsGm[offsetValue + hLowPtrOffset + wLowPtrOffset + wStride], mid2Local[queryOffset],
+                        copyOutParamsWs);
+            DataCopyPad(gradValueWsGm[offsetValue + hLowPtrOffset + wLowPtrOffset + hStride], mid3Local[queryOffset],
+                        copyOutParamsWs);
+            DataCopyPad(gradValueWsGm[offsetValue + hLowPtrOffset + wLowPtrOffset + hStride + wStride],
+                        mid4Local[queryOffset], copyOutParamsWs);
         } else {
             SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
             WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
@@ -521,7 +494,7 @@ private:
     __aicore__ inline void GridSampleCompute()
     {
         WaitFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
-        SetAtomicAdd<DTYPE_GRAD_VALUE>();
+        SetAtomicAdd<float>();
         for (query = 0; query < thisCycleNum; query++) {
             queryOffset = query * embedDims;
             queryOffsetv = query * FOUR * embedDims;
@@ -577,7 +550,7 @@ private:
         thisCycleNum = (nqloop == numQueriesper - 1) ? (numQueries - (numQueriesper - 1) * maxUbNum) : maxUbNum;
         offsetValue = batch * valueStride2 + levelStartId * valueStride1 + head * valueStride0;
         hStride = w * wStride;
-        copyParams = {1, (uint32_t)(thisCycleNum * sizeof(DTYPE_SAMPLING_LOCATIONS)), 0, 0, 0};
+        copyParams = {1, (uint32_t)(thisCycleNum * sizeof(T)), 0, 0, 0};
         sumParams = {thisCycleNum, embedDims, embedDims};
     }
 
@@ -588,13 +561,13 @@ private:
         WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
         Duplicate(zerosLocal, (float)0, eightBuffer * numQueriesAlign * embedDims);
 
-        if constexpr (kCastLoc) {
-            DataCopyPad(locWHalfView[maxUbNum], locationGm[offsetLocation + nqloop * maxUbNum], copyParams,
-                        padParamsFloat);
+        if constexpr (!std::is_same<T, float>::value) {
+            DataCopyPad(locWHalfView[twoBuffer * numQueriesAlign], locationGm[offsetLocation + nqloop * maxUbNum],
+                        copyParams, padParamsFloat);
             SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
             WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
-            Cast<float, DTYPE_SAMPLING_LOCATIONS>(locWLocal, locWHalfView[maxUbNum], RoundMode::CAST_NONE,
-                                                  thisCycleNumAlign);
+            Cast<float, T>(locWLocal, locWHalfView[twoBuffer * numQueriesAlign], RoundMode::CAST_NONE,
+                           thisCycleNumAlign);
         } else {
             DataCopyPad(locWLocal, locationGm[offsetLocation + nqloop * maxUbNum], copyParams, padParamsFloat);
             SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
@@ -602,13 +575,13 @@ private:
         }
         Muls(imLocal, locWLocal, (float)w, thisCycleNumAlign);
 
-        if constexpr (kCastLoc) {
-            DataCopyPad(locHHalfView[maxUbNum], locationGm[offsetLocation + numQueries + nqloop * maxUbNum], copyParams,
-                        padParamsFloat);
+        if constexpr (!std::is_same<T, float>::value) {
+            DataCopyPad(locHHalfView[twoBuffer * numQueriesAlign],
+                        locationGm[offsetLocation + numQueries + nqloop * maxUbNum], copyParams, padParamsFloat);
             SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
             WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
-            Cast<float, DTYPE_SAMPLING_LOCATIONS>(locHLocal, locHHalfView[maxUbNum], RoundMode::CAST_NONE,
-                                                  thisCycleNumAlign);
+            Cast<float, T>(locHLocal, locHHalfView[twoBuffer * numQueriesAlign], RoundMode::CAST_NONE,
+                           thisCycleNumAlign);
         } else {
             DataCopyPad(locHLocal, locationGm[offsetLocation + numQueries + nqloop * maxUbNum], copyParams,
                         padParamsFloat);
@@ -617,13 +590,13 @@ private:
         }
         Muls(imLocal[thisCycleNumAlign], locHLocal, (float)h, thisCycleNumAlign);
 
-        if constexpr (kCastAttn) {
-            DataCopyPad(attnWeightHalfView[maxUbNum], attentionWeightsGm[offsetWeight + nqloop * maxUbNum], copyParams,
-                        padParamsFloat);
+        if constexpr (!std::is_same<T, float>::value) {
+            DataCopyPad(attnWeightHalfView[twoBuffer * numQueriesAlign],
+                        attentionWeightsGm[offsetWeight + nqloop * maxUbNum], copyParams, padParamsFloat);
             SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
             WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
-            Cast<float, DTYPE_ATTENTION_WEIGHTS>(attentionWeightLocal, attnWeightHalfView[maxUbNum],
-                                                 RoundMode::CAST_NONE, thisCycleNumAlign);
+            Cast<float, T>(attentionWeightLocal, attnWeightHalfView[twoBuffer * numQueriesAlign], RoundMode::CAST_NONE,
+                           thisCycleNumAlign);
         } else {
             DataCopyPad(attentionWeightLocal, attentionWeightsGm[offsetWeight + nqloop * maxUbNum], copyParams,
                         padParamsFloat);
@@ -631,23 +604,22 @@ private:
             WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         }
 
-        if constexpr (kCastGradOut) {
-            auto stagingInHalf = stagingInUb.Get<DTYPE_GRAD_OUTPUT>();
+        if constexpr (!std::is_same<T, float>::value) {
+            auto stagingInHalf = stagingInUb.Get<T>();
             for (query = 0; query < thisCycleNum; query++) {
-                DataCopyPad(stagingInHalf, gradOutputGm[offsetGrad + query * gradOutStride1], copyInParams,
+                auto stagingSlot = stagingInHalf[(query % TWO) * stagingStride];
+                DataCopyPad(stagingSlot, gradOutputGm[offsetGrad + query * gradOutStride1], copyInParams,
                             padParamsFloat);
                 SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
                 WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
-                Cast<float, DTYPE_GRAD_OUTPUT>(topGradLocal[query * embedDims], stagingInHalf, RoundMode::CAST_NONE,
-                                               embedDims);
-                SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
-                WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
+                Cast<float, T>(topGradLocal[query * embedDims], stagingSlot, RoundMode::CAST_NONE, embedDims);
             }
         } else {
             for (query = 0; query < thisCycleNum; query++) {
                 DataCopyPad(topGradLocal[query * embedDims], gradOutputGm[offsetGrad + query * gradOutStride1],
                             copyInParams, padParamsFloat);
             }
+            SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         }
 
         Adds(imLocal, imLocal, CONV_CONSTANT, TWO * thisCycleNumAlign);
@@ -656,7 +628,7 @@ private:
         Sub(distLowLocal, imLocal, lowFloatLocal, TWO * thisCycleNumAlign);
         Mul(w4Local, distLowLocal[thisCycleNumAlign], distLowLocal, thisCycleNumAlign);
 
-        if (!kCastAttn && !kCastGradOut) {
+        if constexpr (std::is_same<T, float>::value) {
             WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         }
         GridSampleCompute();
@@ -673,44 +645,26 @@ private:
 
         WaitFlag<HardEvent::MTE3_S>(eventIdMte3ToS);
 
-        if constexpr (kCastGradAttn || kCastGradLoc) {
+        if constexpr (!std::is_same<T, float>::value) {
             Sum(weightSumLocal, zerosLocal[gradWeightId * baseOffsetUb], sumParams);
-            if constexpr (kCastGradAttn) {
-                Cast<DTYPE_GRAD_ATTENTION_WEIGHTS, float>(weightSumHalfView[maxUbNum], weightSumLocal,
-                                                          RoundMode::CAST_ROUND, thisCycleNumAlign);
-            }
+            Cast<T, float>(weightSumHalfView[twoBuffer * numQueriesAlign], weightSumLocal, RoundMode::CAST_ROUND,
+                           thisCycleNumAlign);
             SetFlag<HardEvent::V_MTE3>(eventIdVToMteWeight);
             Sum(xLocal, zerosLocal[gradWWeightId * baseOffsetUb], sumParams);
-            if constexpr (kCastGradLoc) {
-                Cast<DTYPE_GRAD_SAMPLING_LOCATIONS, float>(xHalfView[maxUbNum], xLocal, RoundMode::CAST_ROUND,
-                                                           thisCycleNumAlign);
-            }
+            Cast<T, float>(xHalfView[twoBuffer * numQueriesAlign], xLocal, RoundMode::CAST_ROUND, thisCycleNumAlign);
             SetFlag<HardEvent::V_MTE3>(eventIdVToMte3X);
             Sum(yLocal, zerosLocal[gradHWeightId * baseOffsetUb], sumParams);
-            if constexpr (kCastGradLoc) {
-                Cast<DTYPE_GRAD_SAMPLING_LOCATIONS, float>(yHalfView[maxUbNum], yLocal, RoundMode::CAST_ROUND,
-                                                           thisCycleNumAlign);
-            }
+            Cast<T, float>(yHalfView[twoBuffer * numQueriesAlign], yLocal, RoundMode::CAST_ROUND, thisCycleNumAlign);
             SetFlag<HardEvent::V_MTE3>(eventIdVToMte3Y);
             WaitFlag<HardEvent::V_MTE3>(eventIdVToMteWeight);
-            if constexpr (kCastGradAttn) {
-                DataCopyPad(gradWeightGm[offsetWeight + nqloop * maxUbNum], weightSumHalfView[maxUbNum], copyParams);
-            } else {
-                DataCopyPad(gradWeightGm[offsetWeight + nqloop * maxUbNum], weightSumLocal, copyParams);
-            }
+            DataCopyPad(gradWeightGm[offsetWeight + nqloop * maxUbNum], weightSumHalfView[twoBuffer * numQueriesAlign],
+                        copyParams);
             WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3X);
-            if constexpr (kCastGradLoc) {
-                DataCopyPad(gradLocationGm[offsetLocation + nqloop * maxUbNum], xHalfView[maxUbNum], copyParams);
-            } else {
-                DataCopyPad(gradLocationGm[offsetLocation + nqloop * maxUbNum], xLocal, copyParams);
-            }
+            DataCopyPad(gradLocationGm[offsetLocation + nqloop * maxUbNum], xHalfView[twoBuffer * numQueriesAlign],
+                        copyParams);
             WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3Y);
-            if constexpr (kCastGradLoc) {
-                DataCopyPad(gradLocationGm[offsetLocation + numQueries + nqloop * maxUbNum], yHalfView[maxUbNum],
-                            copyParams);
-            } else {
-                DataCopyPad(gradLocationGm[offsetLocation + numQueries + nqloop * maxUbNum], yLocal, copyParams);
-            }
+            DataCopyPad(gradLocationGm[offsetLocation + numQueries + nqloop * maxUbNum],
+                        yHalfView[twoBuffer * numQueriesAlign], copyParams);
         } else {
             Sum(weightSumLocal, zerosLocal[gradWeightId * baseOffsetUb], sumParams);
             SetFlag<HardEvent::V_MTE3>(eventIdVToMteWeight);
@@ -728,15 +682,77 @@ private:
         SetFlag<HardEvent::MTE3_S>(eventIdMte3ToS);
     }
 
+    __aicore__ inline void CastGradValuePass()
+    {
+        if ASCEND_IS_AIV {
+            SyncAll();
+        }
+        uint64_t total = batchSize * numKeys * numHeads * embedDims;
+        uint64_t perCore = DivCeil(total, (uint64_t)coreNum);
+        uint64_t rangeStart = curBlockIdx * perCore;
+        if (rangeStart >= total) {
+            return;
+        }
+        uint64_t rangeEnd = rangeStart + perCore;
+        if (rangeEnd > total) {
+            rangeEnd = total;
+        }
+        uint64_t chunk = (uint64_t)numQueriesAlign * embedDims;
+        if (chunk > passChunkMax) {
+            chunk = passChunkMax;
+        }
+        uint64_t numIter = DivCeil(rangeEnd - rangeStart, chunk);
+        auto out0 = mid1Ub.Get<T>();
+        auto out1 = mid2Ub.Get<T>();
+        uint64_t firstLen = (rangeEnd - rangeStart < chunk) ? (rangeEnd - rangeStart) : chunk;
+        DataCopyPad(zerosLocal, gradValueWsGm[rangeStart], {1, (uint32_t)(firstLen * sizeof(float)), 0, 0, 0},
+                    padParamsWsIn);
+        SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
+        for (uint64_t i = 0; i < numIter; i++) {
+            uint64_t off = rangeStart + i * chunk;
+            uint32_t cur = (uint32_t)((off + chunk > rangeEnd) ? (rangeEnd - off) : chunk);
+            WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
+            SetFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
+            WaitFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
+            if (i % 2 == 0) {
+                Cast<T, float>(out0, zerosLocal, RoundMode::CAST_ROUND, cur);
+            } else {
+                Cast<T, float>(out1, zerosLocal[chunk], RoundMode::CAST_ROUND, cur);
+            }
+            SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
+            WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
+            if (i % 2 == 0) {
+                DataCopyPad(gradValueGm[off], out0, {1, (uint32_t)(cur * sizeof(T)), 0, 0, 0});
+            } else {
+                DataCopyPad(gradValueGm[off], out1, {1, (uint32_t)(cur * sizeof(T)), 0, 0, 0});
+            }
+            if (i + 1 < numIter) {
+                uint64_t nextOff = off + chunk;
+                uint64_t nextLen = (nextOff + chunk > rangeEnd) ? (rangeEnd - nextOff) : chunk;
+                SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
+                WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
+                if ((i + 1) % 2 == 0) {
+                    DataCopyPad(zerosLocal, gradValueWsGm[nextOff], {1, (uint32_t)(nextLen * sizeof(float)), 0, 0, 0},
+                                padParamsWsIn);
+                } else {
+                    DataCopyPad(zerosLocal[chunk], gradValueWsGm[nextOff],
+                                {1, (uint32_t)(nextLen * sizeof(float)), 0, 0, 0}, padParamsWsIn);
+                }
+                SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
+            }
+        }
+    }
+
 private:
     TPipe* pipe;
-    GlobalTensor<DTYPE_VALUE> valueGm;
-    GlobalTensor<DTYPE_SAMPLING_LOCATIONS> locationGm;
-    GlobalTensor<DTYPE_ATTENTION_WEIGHTS> attentionWeightsGm;
-    GlobalTensor<DTYPE_GRAD_OUTPUT> gradOutputGm;
-    GlobalTensor<DTYPE_GRAD_VALUE> gradValueGm;
-    GlobalTensor<DTYPE_GRAD_SAMPLING_LOCATIONS> gradLocationGm;
-    GlobalTensor<DTYPE_GRAD_ATTENTION_WEIGHTS> gradWeightGm;
+    GlobalTensor<T> valueGm;
+    GlobalTensor<T> locationGm;
+    GlobalTensor<T> attentionWeightsGm;
+    GlobalTensor<T> gradOutputGm;
+    GlobalTensor<T> gradValueGm;
+    GlobalTensor<T> gradLocationGm;
+    GlobalTensor<T> gradWeightGm;
+    GlobalTensor<float> gradValueWsGm;
     GlobalTensor<int32_t> valueSpatialShapesGm, valueLevelStartIndexGm;
 
     TBuf<TPosition::VECCALC> attentionWeightsUb, shapeUb, offsetUb, topGradUb;
@@ -745,7 +761,7 @@ private:
     TBuf<TPosition::VECCALC> locWUb, locHUb, imUb, lowUb, lowFloatUb;
     TBuf<TPosition::VECCALC> distLowUb, w4Ub;
     TBuf<TPosition::VECCALC> tmpAUb, tmpBUb;
-    TBuf<TPosition::VECCALC> stagingInUb, stagingOutUb;
+    TBuf<TPosition::VECCALC> stagingInUb;
 
     uint32_t coreNum;
     uint32_t embedDims;
@@ -753,6 +769,7 @@ private:
     uint64_t isDeterministic = 0;
     uint32_t dataAlign, blockBytes;
     uint32_t stagingStride = 0;
+    uint32_t passChunkMax = 1024;
     uint32_t hOffsetUb, baseOffsetUb, queryOffset, queryOffsetv;
     uint32_t gradHWeightId = 0, gradWWeightId = 1, topGradValueId = 2, gradWeightId = 3;
     uint32_t v1Id = 0, v2Id = 1, v3Id = 2, v4Id = 3;
@@ -787,19 +804,19 @@ private:
     LocalTensor<float> mid1Local, mid2Local, mid3Local, mid4Local;
     LocalTensor<int32_t> shapesLocal, offsetLocal;
     LocalTensor<int32_t> lowLocal;
-    LocalTensor<float> stagingIn, stagingOut;
 
-    LocalTensor<DTYPE_SAMPLING_LOCATIONS> locWHalfView, locHHalfView;
-    LocalTensor<DTYPE_ATTENTION_WEIGHTS> attnWeightHalfView;
-    LocalTensor<DTYPE_GRAD_SAMPLING_LOCATIONS> xHalfView, yHalfView;
-    LocalTensor<DTYPE_GRAD_ATTENTION_WEIGHTS> weightSumHalfView;
+    LocalTensor<T> locWHalfView, locHHalfView;
+    LocalTensor<T> attnWeightHalfView;
+    LocalTensor<T> xHalfView, yHalfView;
+    LocalTensor<T> weightSumHalfView;
 
     SumParams sumParams;
-    DataCopyExtParams copyParams, copyInParams, copyOutParams;
+    DataCopyExtParams copyParams, copyInParams, copyOutParams, copyOutParamsWs;
     DataCopyPadExtParams<int32_t> padParamsInt{false, 0, 0, 0};
-    DataCopyPadExtParams<DTYPE_VALUE> padParamsFloat{false, 0, 0, 0};
+    DataCopyPadExtParams<T> padParamsFloat{false, 0, 0, 0};
+    DataCopyPadExtParams<float> padParamsWsIn{false, 0, 0, 0};
     event_t eventIdVToMte2, eventIdVToMte3, eventIdMte2ToV, eventIdMte3ToV, eventIdVToMteWeight, eventIdVToMte3X,
-        eventIdVToMte3Y, eventIdMte3ToS, eventIdMte3ToVStaging;
+        eventIdVToMte3Y, eventIdMte3ToS, eventIdMte2ToS;
 
     TBuf<TPosition::VECCALC> wv1Ub, wv2Ub, wv3Ub, wv4Ub, mid1Ub, mid2Ub, mid3Ub, mid4Ub;
 };

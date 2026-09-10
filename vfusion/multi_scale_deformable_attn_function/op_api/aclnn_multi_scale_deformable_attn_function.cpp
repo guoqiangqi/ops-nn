@@ -104,8 +104,10 @@ static bool CheckDtypeValid(const aclTensor* value, const aclTensor* spatialShap
     // 检查attnWeight的数据类型是否在支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(attnWeight, VALUE_DTYPE_SUPPORT_LIST, return false);
 
-    // 检查output的数据类型是否在支持列表内
-    OP_CHECK_DTYPE_NOT_SUPPORT(output, VALUE_DTYPE_SUPPORT_LIST, return false);
+    // 检查output的数据类型是否在支持列表内（UNDEFINED 时不校验，后续从 value 推断）
+    if (output->GetDataType() != op::DataType::DT_UNDEFINED) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(output, VALUE_DTYPE_SUPPORT_LIST, return false);
+    }
 
     // 检查value和location的数据类型是否一致
     OP_CHECK_DTYPE_NOT_MATCH(value, location->GetDataType(), return false);
@@ -113,8 +115,10 @@ static bool CheckDtypeValid(const aclTensor* value, const aclTensor* spatialShap
     // 检查value和attnWeight的数据类型是否一致
     OP_CHECK_DTYPE_NOT_MATCH(value, attnWeight->GetDataType(), return false);
 
-    // 检查value和output的数据类型是否一致
-    OP_CHECK_DTYPE_NOT_MATCH(value, output->GetDataType(), return false);
+    // 检查value和output的数据类型是否一致（UNDEFINED 时跳过）
+    if (output->GetDataType() != op::DataType::DT_UNDEFINED) {
+        OP_CHECK_DTYPE_NOT_MATCH(value, output->GetDataType(), return false);
+    }
 
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P) {
         OP_CHECK_DTYPE_NOT_SUPPORT(value, VALUE_DTYPE_SUPPORT_LIST_310P, return false);
@@ -283,18 +287,13 @@ aclnnStatus aclnnMultiScaleDeformableAttnFunctionGetWorkspaceSize(const aclTenso
     //   - channels (embedDims) >= 64 -> SIMD (Generic kernel)
     //   - channels < 64             -> SIMT (SIMT kernel 原生支持 fp16/bf16/fp32)
     // 950 Cast 策略：
-    //   - channels >= 64 且非 fp32 -> Cast 到 fp32（Generic kernel 硬编码 DTYPE_VALUE=float，
-    //     bisheng 不支持 Cast<int32, half/bfloat16_t>）
-    //   - channels >= 64 且 fp32   -> 不 Cast
-    //   - channels < 64            -> 不 Cast，走 SIMT
+    //   - 950 kernel 内部处理 cast（SIMD path: fp32 workspace + 尾遍历 Cast；SIMT path: 原生支持）
+    //   - 950 不再在 API 层 Cast
     // 950 SIMD path: channels (embedDims) >= 64
     if (is950SocVersion) {
         is950SimdShape = (embedDims >= 64);
     }
-    auto inputValueDtype = valueContiguous->GetDataType();
-    // 950 上需要 Cast 到 fp32 的场景：channels >= 64 且输入非 fp32（走 Generic/SIMD）。
-    bool needCastOn950 = is950SocVersion && is950SimdShape &&
-                         (inputValueDtype == op::DataType::DT_FLOAT16 || inputValueDtype == op::DataType::DT_BF16);
+    bool needCastOn950 = false;
 
     if (is310PSocVersion) {
         // value transpose
@@ -352,12 +351,12 @@ aclnnStatus aclnnMultiScaleDeformableAttnFunctionGetWorkspaceSize(const aclTenso
     const aclTensor* locationInput = nullptr;
     const aclTensor* attnWeightInput = nullptr;
     if (is950SocVersion && !needCastOn950) {
-        // 950 不需要 Cast 的场景：channels < 64（走 SIMT），或 channels >= 64 且 fp32（走 SIMD）
+        // 950: kernel 内部处理 cast，API 层不 Cast
         valueInput = valueContiguous;
         locationInput = locationContiguous;
         attnWeightInput = attnWeightContiguous;
     } else {
-        // 910b/310p: always cast to fp32 或 950 channels >= 64
+        // 910b/310p: cast to fp32
         valueInput = l0op::Cast(valueContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
         CHECK_RET(valueInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
@@ -382,6 +381,10 @@ aclnnStatus aclnnMultiScaleDeformableAttnFunctionGetWorkspaceSize(const aclTenso
     CHECK_RET(outputTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     const aclTensor* msdaOutTensor = nullptr;
+    auto outDtype = output->GetDataType();
+    if (outDtype == op::DataType::DT_UNDEFINED) {
+        outDtype = valueContiguous->GetDataType();
+    }
 
     if (is310PSocVersion) {
         const int64_t permuteOutList[] = {0, 2, 1}; // (bs, nq, nh*ed)
@@ -390,13 +393,15 @@ aclnnStatus aclnnMultiScaleDeformableAttnFunctionGetWorkspaceSize(const aclTenso
         CHECK_RET(outAxes != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto resOut = l0op::Transpose(outputTensor, outAxes, uniqueExecutor.get());
         CHECK_RET(resOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        // 固定写法，将计算结果转换成输出out的数据类型
-        auto outputCast = l0op::Cast(resOut, output->GetDataType(), uniqueExecutor.get());
+        auto outputCast = l0op::Cast(resOut, outDtype, uniqueExecutor.get());
         CHECK_RET(outputCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
         msdaOutTensor = outputCast;
     } else {
-        // 固定写法，将计算结果转换成输出out的数据类型
-        msdaOutTensor = l0op::Cast(outputTensor, output->GetDataType(), uniqueExecutor.get());
+        if (is950SocVersion) {
+            msdaOutTensor = outputTensor;
+        } else {
+            msdaOutTensor = l0op::Cast(outputTensor, outDtype, uniqueExecutor.get());
+        }
         CHECK_RET(msdaOutTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 

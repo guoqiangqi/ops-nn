@@ -23,9 +23,9 @@ extern "C" __global__ __aicore__ void multi_scale_deformable_attention_grad(
 {
     TPipe pipe;
     GET_TILING_DATA(tiling_datas, tiling_data);
-    MultiScaleDeformableAttentionGrad op;
+    MultiScaleDeformableAttentionGrad<DTYPE_VALUE> op;
     op.Init(value_gm, spatial_shapes_gm, level_start_index_gm, sampling_loc_gm, attn_weight_gm, grad_output_gm,
-            grad_value_gm, grad_sampling_loc_gm, grad_attn_weight_gm, &tiling_datas, &pipe);
+            grad_value_gm, grad_sampling_loc_gm, grad_attn_weight_gm, workspace, &tiling_datas, &pipe);
     op.InitBuffer();
     op.GetLocalTensor();
     op.ClearOutput();
