@@ -476,10 +476,10 @@ aclnnStatus BatchNormBackwardProc(const aclTensor* gradOut, const aclTensor* inp
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus BatchNormBackward(const aclTensor* gradOut, const aclTensor* input, const aclTensor* weight,
-                              const aclTensor* runningMean, const aclTensor* runningVar, const aclTensor* saveMean,
-                              const aclTensor* saveInvstd, bool training, float eps, aclTensor** gradInput,
-                              aclTensor** gradWeight, aclTensor** gradBias, aclOpExecutor* executor)
+static aclnnStatus PrepareBackwardDefaultParams(const aclTensor* input, const aclTensor*& weight,
+                                                     const aclTensor*& runningMean, const aclTensor*& runningVar,
+                                                     const aclTensor*& saveMean, const aclTensor*& saveInvstd,
+                                                     aclOpExecutor* executor)
 {
     // batch norm backward: prepare default values for optional tensors
     size_t batchNormDimC = input->GetViewShape()[1];
@@ -504,6 +504,18 @@ aclnnStatus BatchNormBackward(const aclTensor* gradOut, const aclTensor* input, 
         CHECK_RET(saveInvstd != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
+    return ACLNN_SUCCESS;
+}
+
+aclnnStatus BatchNormBackward(const aclTensor* gradOut, const aclTensor* input, const aclTensor* weight,
+                              const aclTensor* runningMean, const aclTensor* runningVar, const aclTensor* saveMean,
+                              const aclTensor* saveInvstd, bool training, float eps, aclTensor** gradInput,
+                              aclTensor** gradWeight, aclTensor** gradBias, aclOpExecutor* executor)
+{
+
+    auto prepRet = PrepareBackwardDefaultParams(input, weight, runningMean, runningVar, saveMean, saveInvstd,
+                                                     executor);
+    CHECK_RET(prepRet == ACLNN_SUCCESS, prepRet);
     size_t dimNum = input->GetViewShape().GetDimNum();
     auto batchNormGradOutPre = gradOut;
     auto batchNormInputPre = input;
@@ -540,9 +552,7 @@ aclnnStatus BatchNormBackward(const aclTensor* gradOut, const aclTensor* input, 
         *gradInput = const_cast<aclTensor*>(outputTranspose);
     }
     return ACLNN_SUCCESS;
-}
-
-static aclnnStatus ComputeGradWeight(const aclIntArray* reduceDim, const aclTensor* gradOutCasted,
+}static aclnnStatus ComputeGradWeight(const aclIntArray* reduceDim, const aclTensor* gradOutCasted,
                                      const aclTensor* inputCasted, const aclTensor* meanCasted,
                                      const aclTensor* varCasted, const float eps, aclTensor** gradWeight,
                                      aclOpExecutor* executor)
