@@ -158,6 +158,7 @@ __aicore__ inline void ScatterUpdateSimdCommon<T, U, updatesIsScalar>::CopyInUpd
             updateInQueue_.EnQue(tmpLocal);
             tmpLocal = updateInQueue_.DeQue<T>();
             updatesValue = tmpLocal.GetValue(0);
+            updateInQueue_.FreeTensor(tmpLocal);
         } else {
             updatesValue = updatesGm_.GetValue(0);
             SyncStoV();
