@@ -2338,8 +2338,13 @@ static aclnnStatus GenConvMmDwOutputByMode(aclTensor*& mmDwOutput, ConvolutionBa
 static aclnnStatus CalculateConv3DBackwardDwByMmMode(ConvolutionBackwardInputTensor& inputTensor,
                                                      ConvolutionBackwardResult& outputTensor,
                                                      ConvolutionBackwardParams& params, aclOpExecutor* executor,
+                                                     Conv3DBp2MmMode conv2MmMode,
                                                      Dw1x1TransToMmMode dw1x1Mode = Dw1x1TransToMmMode::NONE)
 {
+    // FM=KERNEL与1x1同时命中(输入D/H/W全为1的1x1x1卷积)时优先走FM=KERNEL
+    if (conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_MM_FEATURE_MAP_EQ_KERNEL) {
+        dw1x1Mode = Dw1x1TransToMmMode::NONE;
+    }
     BatchMatmulInput batchMmInput;
     aclnnStatus status;
     if (dw1x1Mode == Dw1x1TransToMmMode::BATCH_1) {
@@ -2693,11 +2698,12 @@ static aclnnStatus CalculateConv3DBackwardByMatmulImpl(ConvolutionBackwardInputT
             }
         }
     }
-    // dw: 1x1x1 kernel + batch=1/batch>1 + stride=1 + pad=0 + dilation=1 + groups=1场景优先，FM=KERNEL场景兜底
+    // dw: FM=KERNEL场景优先，1x1x1 kernel + batch=1/batch>1 + stride=1 + pad=0 + dilation=1 + groups=1场景兜底
     if ((*params.outputMask)[1]) {
         if (dw1x1Mode != Dw1x1TransToMmMode::NONE ||
             conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_MM_FEATURE_MAP_EQ_KERNEL) {
-            auto status = CalculateConv3DBackwardDwByMmMode(inputTensor, outputTensor, params, executor, dw1x1Mode);
+            auto status = CalculateConv3DBackwardDwByMmMode(inputTensor, outputTensor, params, executor, conv2MmMode,
+                                                            dw1x1Mode);
             CHECK_RET(status == ACLNN_SUCCESS, status);
             conv3DBp2MatmulMask[1] = true;
         }
