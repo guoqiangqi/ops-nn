@@ -15,9 +15,9 @@ add_kernel_sources(
     OPTIONS -Wno-deprecated-declarations -Werror
 )
 
-# SwigluGroupQuantV2's OpDef sets opFile.value to the same stem as its
-# kernel source, so the generated op info uses swiglu_group_quant_v2.cpp by
-# default. Only its non-default compile settings need an operator-local entry.
+# SwigluGroupQuantV2 shares this source directory with V1. Its OpDef binds
+# kernelSrc.value/opInterface.value to swiglu_group_quant_v2; keep the
+# dynamic-compile settings operator-local without changing shared CMake code.
 if(ASCEND_COMPUTE_UNIT STREQUAL "ascend950")
     list(APPEND simplified_key_list "SwigluGroupQuantV2 ascend950 0")
     list(APPEND impl_mode_list "SwigluGroupQuantV2 ascend950 high_performance,optional")
