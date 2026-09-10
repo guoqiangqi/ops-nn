@@ -1,0 +1,27 @@
+# 私密环境凭据
+
+> 本文件按用户要求保留明文凭据，仅供本机、当前 Windows 用户下的 Codex agent 在任务确实需要认证时读取。禁止回显、复制、提交、记录或传播其中的秘密值。
+
+### A5(910D) 机器
+NPU机器 
+192.168.13.241 
+用户名
+liuyun_nj
+密码
+liuyun123
+conda 环境
+conda activate ly
+初始化环境变量
+source /home/liuyun_nj/install/Ascend/ascend-toolkit/set_env.sh 
+export CMAKE_TLS_VERIFY=0
+export ASCEND_CUSTOM_OPP_PATH=/home/liuyun_nj/install/Ascend/cann/opp
+export ATK_CUSTOM_OPP_PATH=/home/liuyun_nj/install/Ascend/cann/opp/vendors/custom_nn/op_api/libcust_opapi.so
+export LD_LIBRARY_PATH=/home/liuyun_nj/install/Ascend/cann/opp/vendors/custom_nn/op_api/lib/:${LD_LIBRARY_PATH}
+
+工作目录
+/home/liuyun_nj/code/ops-nn-master
+验证ut：
+进入工作目录，执行如下指令分别验证三种ut用例
+bash build.sh -u --opapi --ops=renorm
+bash build.sh -u --ophost --ops=renorm
+bash build.sh -u --opkernel --ops=renorm
