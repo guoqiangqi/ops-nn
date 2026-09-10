@@ -418,11 +418,11 @@ static aclnnStatus GatherStatsWithCountsFused(const aclTensor* mean, const aclTe
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus ProcessBatchNormGatherStatsWithCounts(const aclTensor* mean, const aclTensor* invstd,
-                                                         const aclTensor* counts, aclTensor* runningMean,
-                                                         aclTensor* runningVar, const aclTensor* meanAll,
-                                                         const aclTensor* invstdAll, double momentum, double eps,
-                                                         aclOpExecutor* executor)
+static aclnnStatus ProcessBatchNormGatherStatsWithCounts(const aclTensor* input, const aclTensor* mean,
+                                                         const aclTensor* invstd, const aclTensor* counts,
+                                                         aclTensor* runningMean, aclTensor* runningVar,
+                                                         const aclTensor* meanAll, const aclTensor* invstdAll,
+                                                         double momentum, double eps, aclOpExecutor* executor)
 {
     std::array<const aclTensor*, OUTPUT_TENSOR_NUM> gatherResult;
     const aclTensor *runningMeanMid = nullptr, *runningVarMid = nullptr;
@@ -487,8 +487,8 @@ aclnnStatus aclnnBatchNormGatherStatsWithCountsGetWorkspaceSize(const aclTensor*
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
-    auto processRet = ProcessBatchNormGatherStatsWithCounts(mean, invstd, counts, runningMean, runningVar, meanAll,
-                                                            invstdAll, momentum, eps, uniqueExecutor.get());
+    auto processRet = ProcessBatchNormGatherStatsWithCounts(input, mean, invstd, counts, runningMean, runningVar,
+                                                            meanAll, invstdAll, momentum, eps, uniqueExecutor.get());
     CHECK_RET(processRet == ACLNN_SUCCESS, processRet);
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
