@@ -17,6 +17,7 @@
 #include <sstream>
 #include "op_host/tiling_templates_registry.h"
 #include "avg_pool3_d_grad_ncdhw_tiling.h"
+#include "../../../pool_grad_common/op_host/arch35/pool_grad_tiling_split_helper.h"
 
 namespace optiling {
 using namespace AvgPool3DGrad;
@@ -54,14 +55,8 @@ void AvgPool3DGradNCDHWTiling::InitializationVars()
     if (inputData.kernelSize[D_DIM] > inputData.stride[D_DIM]) {
         baseData.dProBatchSize = Ops::Base::CeilDiv(inputData.kernelSize[D_DIM], inputData.stride[D_DIM]);
     }
-    baseData.hProBatchSize = 1;
-    if (inputData.kernelSize[H_DIM] > inputData.stride[H_DIM]) {
-        baseData.hProBatchSize = Ops::Base::CeilDiv(inputData.kernelSize[H_DIM], inputData.stride[H_DIM]);
-    }
-    baseData.wProBatchSize = 1;
-    if (inputData.kernelSize[W_DIM] > inputData.stride[W_DIM]) {
-        baseData.wProBatchSize = Ops::Base::CeilDiv(inputData.kernelSize[W_DIM], inputData.stride[W_DIM]);
-    }
+    baseData.hProBatchSize = PoolGradTiling::CalcProBatchSize(inputData.kernelSize[H_DIM], inputData.stride[H_DIM]);
+    baseData.wProBatchSize = PoolGradTiling::CalcProBatchSize(inputData.kernelSize[W_DIM], inputData.stride[W_DIM]);
 
     baseData.isOverlap = 0;
     if (baseData.dProBatchSize != 1 || baseData.hProBatchSize != 1 || baseData.wProBatchSize != 1) {

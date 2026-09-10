@@ -18,6 +18,7 @@
 #include "error_util.h"
 #include "platform/platform_info.h"
 #include "max_pool_with_argmax_v3_tiling.h"
+#include "../../../pool_utils/op_host/arch35/pool_platform_info_utils.h"
 
 using namespace AscendC;
 using namespace ge;
@@ -44,23 +45,15 @@ static const int64_t MP_MAX_2D_TYPE_INT64 = 9;
 
 ge::graphStatus MaxPoolWithArgmaxV3BaseTiling::GetPlatformInfo()
 {
-    auto platformPtr = context_->GetPlatformInfo();
-    if (platformPtr == nullptr) {
-        auto compileInfoPtr = static_cast<const MaxPoolWithArgmaxV3CompileInfo*>(context_->GetCompileInfo());
-        OP_CHECK_IF(compileInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(context_, "compile info is null"),
-                    return ge::GRAPH_FAILED);
-        coreNum = compileInfoPtr->coreNum;
-
-        ubSize = compileInfoPtr->ubSize;
-    } else {
-        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
-        coreNum = ascendcPlatform.GetCoreNumAiv();
-
-        uint64_t ubSizePlatform;
-        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
-        ubSize = static_cast<int64_t>(ubSizePlatform);
+    // 本算子的 coreNum / ubSize 成员为 uint32_t, 经中转后按原有隐式收窄语义回写
+    uint64_t ubSizeTmp = 0;
+    uint64_t coreNumTmp = 0;
+    auto ret = PoolTilingUtils::GetPoolPlatformInfo<MaxPoolWithArgmaxV3CompileInfo>(context_, ubSizeTmp, coreNumTmp);
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
     }
-    OP_CHECK_IF(coreNum == 0, CUBE_INNER_ERR_REPORT(context_, "coreNum is 0"), return ge::GRAPH_FAILED);
+    coreNum = coreNumTmp;
+    ubSize = ubSizeTmp;
 
     return ge::GRAPH_SUCCESS;
 }

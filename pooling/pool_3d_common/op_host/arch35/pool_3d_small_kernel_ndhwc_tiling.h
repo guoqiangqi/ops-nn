@@ -23,6 +23,7 @@
 #include "op_host/tiling_base.h"
 #include "avg_pool_3d_tiling_common.h"
 #include "max_pool_3d_tiling_common.h"
+#include "../../../pool_utils/op_host/arch35/pool_3d_small_kernel_tiling_base.h"
 
 namespace optiling {
 
@@ -85,9 +86,9 @@ REGISTER_TILING_DATA_CLASS(MaxPool3D_211110, Pool3DSmallKernelNDHWCTilingData);
 REGISTER_TILING_DATA_CLASS(MaxPool3D_222220, Pool3DSmallKernelNDHWCTilingData);
 REGISTER_TILING_DATA_CLASS(MaxPool3D_222221, Pool3DSmallKernelNDHWCTilingData);
 
-class Pool3DSmallKernelNDHWCTiling : public TilingBaseClass {
+class Pool3DSmallKernelNDHWCTiling : public Pool3DSmallKernelTilingBase {
 public:
-    explicit Pool3DSmallKernelNDHWCTiling(gert::TilingContext* context) : TilingBaseClass(context) {}
+    explicit Pool3DSmallKernelNDHWCTiling(gert::TilingContext* context) : Pool3DSmallKernelTilingBase(context) {}
 
     ~Pool3DSmallKernelNDHWCTiling() override {}
 
@@ -104,7 +105,6 @@ protected:
 
 public:
     Pool3DSmallKernelNDHWCTilingData tilingData_;
-    Pool3DInputInfo inputData_;
     ge::DataType dtype = ge::DataType::DT_FLOAT;
     uint64_t coreNum_ = 1;
     uint64_t ubSize_ = 0;
@@ -127,21 +127,11 @@ private:
 
     int64_t blockFactor_{0};
     int64_t blockTail_{0};
-    int64_t ubFactorN_{0};
-    int64_t outUbFactorD_{0};
-    int64_t outUbFactorH_{0};
-    int64_t outUbFactorW_{0};
-    int64_t nLoop_{0};
-    int64_t dLoop_{0};
-    int64_t hLoop_{0};
-    int64_t wLoop_{0};
     bool isPadding_{false};
     int64_t oneBlockNum_{32};
     int64_t paraNum_{64};
-    int64_t availableUb_{0};
     int64_t inUbSize_{0};
     int64_t outUbSize_{0};
-    int64_t divisorUbSize_{0};
     int64_t usedCoreNum_{0};
     int64_t gatherMode_{0};
     int64_t copyMode_{0};
@@ -150,12 +140,10 @@ private:
     int64_t splitMode_{0};
     bool isZero_{false};
     int64_t effectiveKsize_[3] = {1};
-    bool needCalcDivisorBuffer_ = false;
     int64_t realCalcDivisor_{0};
     int64_t divisorMode_{0};
     int64_t useTraiTwo_{0};
     bool needDivsiorUb_ = false;
-    bool allNeedInPad_ = false;
     int64_t divisor_{1};
 };
 

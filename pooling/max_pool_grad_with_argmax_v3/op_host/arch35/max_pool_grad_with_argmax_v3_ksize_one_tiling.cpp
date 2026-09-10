@@ -15,6 +15,7 @@
 #include "max_pool_grad_with_argmax_v3_ksize_one_tiling.h"
 #include "platform/platform_info.h"
 #include "op_host/tiling_templates_registry.h"
+#include "../../../pool_grad_common/op_host/arch35/pool_grad_tiling_split_helper.h"
 
 namespace optiling {
 static constexpr int64_t BUFFER_NUM = 2;
@@ -54,15 +55,8 @@ void MaxPoolGradWithArgmaxV3KsizeOneTiling::InitializationVars()
         baseData_.isPad = 1;
     }
 
-    baseData_.hProBatchSize = 1;
-    if (inputData.hKernel > inputData.hStride) {
-        baseData_.hProBatchSize = Ops::Base::CeilDiv(inputData.hKernel, inputData.hStride);
-    }
-
-    baseData_.wProBatchSize = 1;
-    if (inputData.wKernel > inputData.wStride) {
-        baseData_.wProBatchSize = Ops::Base::CeilDiv(inputData.wKernel, inputData.wStride);
-    }
+    baseData_.hProBatchSize = PoolGradTiling::CalcProBatchSize(inputData.hKernel, inputData.hStride);
+    baseData_.wProBatchSize = PoolGradTiling::CalcProBatchSize(inputData.wKernel, inputData.wStride);
 
     baseData_.isOverlap = 0;
     if (baseData_.wProBatchSize != 1 || baseData_.hProBatchSize != 1) {
