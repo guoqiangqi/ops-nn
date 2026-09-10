@@ -7,9 +7,9 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#include "arch35/swiglu_group_quant_v2_policy.h"
-#include "arch35/swiglu_mx_quant_perf.h"
-#include "arch35/swiglu_group_quant_v2_dual.h"
+#include "../swiglu_group_quant/arch35/swiglu_group_quant_v2_policy.h"
+#include "../swiglu_group_quant/arch35/swiglu_mx_quant_perf.h"
+#include "../swiglu_group_quant/arch35/swiglu_group_quant_v2_dual.h"
 
 using namespace AscendC;
 
