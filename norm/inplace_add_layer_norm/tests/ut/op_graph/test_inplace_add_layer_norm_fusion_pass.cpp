@@ -13,6 +13,7 @@
 
 #include <gtest/gtest.h>
 
+#include "es_math_ops.h"
 #include "es_nn_ops.h"
 #include "ge/es_graph_builder.h"
 #include "platform/platform_info.h"
@@ -95,10 +96,10 @@ protected:
 
         std::vector<es::EsTensorHolder> outputs = {out.y, out.mean, out.rstd, out.x};
         if (extraConsumerOnX1) {
-            outputs.emplace_back(es::Relu(x1));
+            outputs.emplace_back(es::Cast(x1, DT_FLOAT));
         }
         if (extraConsumerOnY) {
-            outputs.emplace_back(es::Relu(out.y));
+            outputs.emplace_back(es::Cast(out.y, DT_FLOAT));
         }
         return builder.BuildAndReset(outputs);
     }
