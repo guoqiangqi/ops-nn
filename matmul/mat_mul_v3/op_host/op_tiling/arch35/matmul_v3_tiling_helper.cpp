@@ -304,14 +304,6 @@ MatMulV3L0C2Out MatMulV3TilingHelper::GetL0C2Out(const MatmulV3CompileInfo& comp
     return iter(compileInfo, args, runInfo);
 }
 
-MatMulV3L0C2Out MatMulV3TilingHelper::GetL0C2Out(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                                                 const MatMulV3RunInfo& runInfo)
-{
-    // const场景仅需获取L0C2Out模式，runInfo.splitM侧写不生效
-    MatMulV3RunInfo mutableRunInfo = runInfo;
-    return GetL0C2Out(compileInfo, args, mutableRunInfo);
-}
-
 bool MatMulV3TilingHelper::IsSelfNonContiguous(const gert::TilingContext* context)
 {
     auto selfShape = context->GetInputShape(0)->GetOriginShape();

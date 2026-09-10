@@ -60,9 +60,11 @@ uint64_t MatMulV3AswTiling::GetTilingKey() const
 {
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
+    // GetL0C2Out需要可写的runInfo（fp32时侧写splitM），此处仅取L0C2Out模式，传拷贝
+    MatMulV3RunInfo runInfo = runInfo_;
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetModel(MatMulV3Model::BASIC)
-        .SetL0C2Out(MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo_))
+        .SetL0C2Out(MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo))
         .GetTilingKey();
 }
 
