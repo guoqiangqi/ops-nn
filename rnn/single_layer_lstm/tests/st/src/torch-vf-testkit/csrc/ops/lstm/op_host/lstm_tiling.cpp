@@ -1,0 +1,85 @@
+/**
+ * See lstm_tiling.h. Every guard and every offset below is the same one
+ * SingleLayerLstmTilingFunc applies; keep them in step if that file changes.
+ */
+
+#include "lstm_tiling.h"
+
+#include "single_layer_lstm_budget.h" // also pulls single_layer_lstm_layout.h -> onchip_budget.h
+
+namespace npu_vf_testkits {
+
+namespace {
+
+LstmTilingResult Refuse(const std::string &why)
+{
+    LstmTilingResult r;
+    r.ok = false;
+    r.why = why;
+    return r;
+}
+
+} // namespace
+
+LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t input_size, uint32_t hidden,
+                                uint32_t seq_len_max)
+{
+    if (time_step == 0 || batch == 0 || input_size == 0 || hidden == 0) {
+        return Refuse("T, B, input_size and hidden_size must all be positive");
+    }
+
+    /* The C0F alignment is a hardware fractal width, not a tunable: the kernel does no internal
+     * padding, so an unaligned shape is refused rather than rounded. */
+    const uint32_t c0 = SingleLayerLstmFwd::C0F;
+    if (input_size % c0 != 0 || hidden % c0 != 0) {
+        return Refuse("input_size and hidden_size must be multiples of " + std::to_string(c0) + "; got " +
+                      std::to_string(input_size) + " and " + std::to_string(hidden));
+    }
+
+    const uint32_t rows_per_block = SingleLayerLstmFwd::PickRowsPerBlock(batch, SingleLayerLstmBudget::MAX_CLUSTERS);
+    if (rows_per_block == 0 || batch % rows_per_block != 0) {
+        return Refuse("no rows-per-cluster divides batch " + std::to_string(batch) + " exactly");
+    }
+
+    if (!SingleLayerLstmBudget::RecurrenceFits(batch, hidden, time_step, rows_per_block)) {
+        return Refuse("the persistent recurrence does not fit on chip at hidden_size " + std::to_string(hidden));
+    }
+
+    uint32_t t_chunk = 0;
+    uint32_t k_chunk = 0;
+    if (!SingleLayerLstmBudget::PickProjTiling(rows_per_block, input_size, hidden, time_step, &t_chunk, &k_chunk)) {
+        return Refuse("the input projection does not fit on chip at (T=" + std::to_string(time_step) +
+                      ", B=" + std::to_string(batch) + ", I=" + std::to_string(input_size) +
+                      ", H=" + std::to_string(hidden) + ")");
+    }
+
+    LstmTilingResult r;
+    r.data.batch = batch;
+    r.data.inputSize = input_size;
+    r.data.hiddenSize = hidden;
+    r.data.timeStep = time_step;
+    r.data.seqLenMax = (seq_len_max == 0 || seq_len_max > time_step) ? time_step : seq_len_max;
+    r.data.rowsPerBlock = rows_per_block;
+    r.data.blockDim = batch / rows_per_block;
+    r.data.tChunk = t_chunk;
+    r.data.kChunk = k_chunk;
+
+    /* Workspace in fp32 elements. hAll and cAll carry slot 0 = init_h / init_c so a backward can
+     * take h_prev / c_prev as [:-1] and h / c as [1:] without copying. */
+    const uint32_t gates = SingleLayerLstmBudget::GATES;
+    uint32_t offset = 0;
+    r.data.offIgates = offset;
+    offset += time_step * batch * gates * hidden;
+    r.data.offHAll = offset;
+    offset += (time_step + 1) * batch * hidden;
+    r.data.offCAll = offset;
+    offset += (time_step + 1) * batch * hidden;
+    r.data.offStore = offset;
+    offset += time_step * batch * gates * hidden;
+
+    r.workspace_floats = offset;
+    r.ok = true;
+    return r;
+}
+
+} // namespace npu_vf_testkits
