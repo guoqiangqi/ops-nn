@@ -127,6 +127,7 @@ static bool CheckShapeEqual(const aclTensor* input, const aclIntArray* normalize
 
 static bool CheckDimLimitsAndNormalizedRange(const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean,
                                              const aclTensor* rstd, const aclIntArray* normalizedShape,
+                                             const aclTensor* weightOptional, const aclTensor* biasOptional,
                                              const aclBoolArray* outputMask, const aclTensor* gradInputOut,
                                              const aclTensor* gradWeightOut, const aclTensor* gradBiasOut)
 {
@@ -159,12 +160,7 @@ static bool CheckDimLimitsAndNormalizedRange(const aclTensor* gradOut, const acl
         return false;
     }
     // 3.检查input维度是否不小于normalizedShape的长度
-    return true;
-}
 
-static bool CheckNormalizedShapeRelated(const aclTensor* input, const aclIntArray* normalizedShape,
-                                        const aclTensor* weightOptional, const aclTensor* biasOptional)
-{
     OP_CHECK_MIN_DIM(input, normalizedShape->Size(), return false);
     // 4.检查input和normalizedShape间的约束关系
     if (!CheckShapeEqual(input, normalizedShape)) {
@@ -192,10 +188,20 @@ static bool CheckNormalizedShapeRelated(const aclTensor* input, const aclIntArra
     return true;
 }
 
-static bool CheckMNAndOutputShapes(const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean,
-                                   const aclTensor* rstd, const aclBoolArray* outputMask, const aclTensor* gradInputOut,
-                                   const aclTensor* gradWeightOut, const aclTensor* gradBiasOut, int64_t M, int64_t N)
+static bool CheckShape(const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape,
+                       const aclTensor* mean, const aclTensor* rstd, const aclTensor* weightOptional,
+                       const aclTensor* biasOptional, const aclBoolArray* outputMask, const aclTensor* gradInputOut,
+                       const aclTensor* gradWeightOut, const aclTensor* gradBiasOut, int64_t M, int64_t N)
 {
+    // 1.检查输入维度是否小于8维
+    if (!CheckDimLimitsAndNormalizedRange(gradOut, input, mean, rstd, normalizedShape, weightOptional, biasOptional,
+                                          outputMask, gradInputOut, gradWeightOut, gradBiasOut)) {
+        return false;
+    }
+    if (!CheckNormalizedShapeRelated(input, normalizedShape, weightOptional, biasOptional)) {
+        return false;
+    }
+
     OP_CHECK_SHAPE_NOT_EQUAL(gradOut, input, return false);
     // 8.校验mean和rstd的shape是否相等
     OP_CHECK_SHAPE_NOT_EQUAL(mean, rstd, return false);
@@ -219,27 +225,6 @@ static bool CheckMNAndOutputShapes(const aclTensor* gradOut, const aclTensor* in
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "Expected aclnnLayerNormBackward gradBiasOut shape size [%s] to be equal to [%ld] but check failed.",
                 ToString(gradBiasOut->GetViewShape()).GetString(), N);
-        return false;
-    }
-
-    return true;
-}
-
-static bool CheckShape(const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape,
-                       const aclTensor* mean, const aclTensor* rstd, const aclTensor* weightOptional,
-                       const aclTensor* biasOptional, const aclBoolArray* outputMask, const aclTensor* gradInputOut,
-                       const aclTensor* gradWeightOut, const aclTensor* gradBiasOut, int64_t M, int64_t N)
-{
-    // 1.检查输入维度是否小于8维
-    if (!CheckDimLimitsAndNormalizedRange(gradOut, input, mean, rstd, normalizedShape, outputMask, gradInputOut,
-                                          gradWeightOut, gradBiasOut)) {
-        return false;
-    }
-    if (!CheckNormalizedShapeRelated(input, normalizedShape, weightOptional, biasOptional)) {
-        return false;
-    }
-    if (!CheckMNAndOutputShapes(gradOut, input, mean, rstd, outputMask, gradInputOut, gradWeightOut, gradBiasOut, M,
-                                N)) {
         return false;
     }
     return true;

@@ -19,14 +19,6 @@ class SyncBatchNormGatherStats : public OpDef {
 public:
     explicit SyncBatchNormGatherStats(const char* name) : OpDef(name)
     {
-        AddInputs();
-        AddOutputs();
-        AddConfigAndAttrs();
-    }
-
-private:
-    void AddInputs()
-    {
         this->Input("total_sum")
             .ParamType(REQUIRED)
             .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
@@ -52,8 +44,23 @@ private:
             .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+
+        AddOutputs();
+
+        this->Attr("momentum").AttrType(REQUIRED).Float();
+        this->Attr("eps").AttrType(REQUIRED).Float();
+        OpAICoreConfig aicoreConfig;
+        aicoreConfig.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .PrecisionReduceFlag(true)
+            .ExtendCfgInfo("opFile.value", "sync_batch_norm_gather_stats_apt");
+        this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 
+private:
     void AddOutputs()
     {
         this->Output("batch_mean")
@@ -76,21 +83,6 @@ private:
             .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-    }
-
-    void AddConfigAndAttrs()
-    {
-        this->Attr("momentum").AttrType(REQUIRED).Float();
-        this->Attr("eps").AttrType(REQUIRED).Float();
-        OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(false)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "sync_batch_norm_gather_stats_apt");
-        this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
 

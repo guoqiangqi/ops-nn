@@ -158,11 +158,6 @@ protected:
     RmsNormGradQuantRegbaseTilingData tilingData_;
     ge::graphStatus CheckShapeBeSameWithOne(const gert::Shape& shape);
     ge::graphStatus CheckShapeAllPositive(const gert::Shape& shape);
-    ge::graphStatus CheckShapeDimNum(const gert::Shape& shape, int64_t minDimNum, int64_t maxDimNum, const char* name);
-    ge::graphStatus CheckShapePrefixMatch(const gert::Shape& prefixShape, const gert::Shape& fullShape,
-                                          const char* prefixName, const char* fullName);
-    ge::graphStatus CheckShapeSuffixMatch(const gert::Shape& suffixShape, const gert::Shape& fullShape,
-                                          const char* suffixName, const char* fullName);
     ge::graphStatus CheckInputsShape();
     ge::graphStatus CheckInputsDtype();
     ge::graphStatus CheckDyAndXShapes(gert::Shape& dyShape);
@@ -174,7 +169,6 @@ protected:
     ge::graphStatus CheckDyAndXDtype();
     ge::graphStatus CheckRstdGammaAndScaleXDtype();
     ge::graphStatus CheckOffsetAndOutputDtype();
-    void CalcRowsAndCols(const gert::Shape& xShape, const gert::Shape& gammaShape);
     void CalcUsedCoreNumGamma();
     ge::graphStatus CalcUbBufferSizeDgamma();
     ge::graphStatus CalcTilingDataDgamma();

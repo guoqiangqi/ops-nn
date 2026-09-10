@@ -29,15 +29,6 @@ class AdaLayerNormQuant : public OpDef {
 public:
     explicit AdaLayerNormQuant(const char* name) : OpDef(name)
     {
-        AddInputs();
-        AddOutputs();
-        AddCommonConfigs();
-        Add91095Config();
-    }
-
-private:
-    void AddInputs()
-    {
         this->Input("x")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_BF16})
@@ -68,10 +59,7 @@ private:
             .DataType({ge::DT_FLOAT16, ge::DT_BF16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-    }
 
-    void AddOutputs()
-    {
         this->Output("out")
             .ParamType(REQUIRED)
             .DataType({ge::DT_INT8, ge::DT_INT8})
@@ -82,15 +70,15 @@ private:
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-    }
 
-    void AddCommonConfigs()
-    {
         this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-5);
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
+
+        Add91095Config();
     }
 
+private:
     void Add91095Config()
     {
         OpAICoreConfig config_91095;
