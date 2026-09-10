@@ -362,10 +362,12 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     tilingData.set_quantScale2(packFloat(qs2));
 
     OP_LOGI(context->GetNodeName(),
-        "fused_conv2d tiling: hb=%d nchunk=%d chunkTotal=%u blockDim=%u/%u | mid %d 行, staging %d 行 | "
-        "tileK %d/%d, M 子块上限 %d/%d 个位置, L0B 折 %d/%d 段 | L1 %d/%d 字节",
-        g.hb, g.nchunk, total, blockDim, aicNum, g.midRows, g.xRows, g.tileK1, g.tileK2, g.mMax1,
-        g.mMax2, g.l0bChunks1, g.l0bChunks2, g.l1Used, l1Budget);
+        "fused_conv2d tiling: hb=%d nchunk=%d wseg=%d nwseg=%d chunkTotal=%u blockDim=%u/%u | "
+        "mid %d 行 x %d 列, staging %d 行 x %d 列 | tileK %d/%d, M 子块上限 %d/%d 个位置, "
+        "L0B 折 %d/%d 段 | L1 %d/%d 字节",
+        g.hb, g.nchunk, g.wseg, g.nwseg, total, blockDim, aicNum, g.midRows, g.wSubMax, g.xRows,
+        g.wInMax, g.tileK1, g.tileK2, g.mMax1, g.mMax2, g.l0bChunks1, g.l0bChunks2, g.l1Used,
+        l1Budget);
 
     context->SetBlockDim(blockDim);
     context->SetTilingKey(0);

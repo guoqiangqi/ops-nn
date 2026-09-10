@@ -477,9 +477,10 @@ TEST_F(FusedConv2dKernelTest, geometry_is_single_sourced)
                         c.stride1, c.stride2, c.padH1, c.padW1, c.padH2, c.padW2, eb};
             S::Geometry host;
             ASSERT_EQ(S::PickHb(p, 8, L1_BUDGET_SIM, host), S::RJ_OK) << c.Text() << " eb=" << eb;
-            // 同一组 Params + 同一个 hb 必须推出同一份几何。
+            // 同一组 Params + 同一个 (hb, nwseg) 必须推出同一份几何。
             S::Geometry dev;
-            ASSERT_EQ(S::DeriveWithHb(p, host.hb, 0, dev), S::RJ_OK) << c.Text() << " eb=" << eb;
+            ASSERT_EQ(S::DeriveWith(p, host.hb, host.nwseg, 0, dev), S::RJ_OK)
+                << c.Text() << " eb=" << eb;
             EXPECT_EQ(host.chunkTotal, dev.chunkTotal) << c.Text();
             EXPECT_EQ(host.l1Used, dev.l1Used) << c.Text();
             EXPECT_EQ(host.midAddr, dev.midAddr) << c.Text();
@@ -488,6 +489,8 @@ TEST_F(FusedConv2dKernelTest, geometry_is_single_sourced)
             EXPECT_EQ(host.b2Addr, dev.b2Addr) << c.Text();
             EXPECT_EQ(host.tileK1, dev.tileK1) << c.Text();
             EXPECT_EQ(host.tileK2, dev.tileK2) << c.Text();
+            EXPECT_EQ(host.wseg, dev.wseg) << c.Text();
+            EXPECT_EQ(host.nwseg, dev.nwseg) << c.Text();
 
             // kernel 实际拿到的是这个。
             S::FlatGeom flat;
@@ -499,24 +502,23 @@ TEST_F(FusedConv2dKernelTest, geometry_is_single_sourced)
             EXPECT_EQ(flat.w2Addr, host.w2Addr) << c.Text();
             EXPECT_EQ(flat.l0cElems, host.l0cElems) << c.Text();
             EXPECT_EQ(flat.yPlaneM, host.ho2 * host.wo2) << c.Text();
-            // conv2 的分块表：下发的三个标量必须复原出 MakeTiles 展开的那张表。
-            const S::TileSpec t2 = {flat.t2n, flat.t2base, flat.t2extra, 1};
-            const S::TileTable t2ref = S::MakeTiles(host.hb * host.wo2, host.mMax2, 1);
-            ASSERT_EQ(t2.n, t2ref.n) << c.Text();
-            for (int i = 0; i < t2.n; ++i) {
-                EXPECT_EQ(S::TileRows(t2, i), t2ref.rows[i]) << c.Text() << " conv2 第 " << i << " 块";
-                EXPECT_EQ(S::TileRow0(t2, i), t2ref.row0[i]) << c.Text() << " conv2 第 " << i << " 块";
-            }
+            EXPECT_EQ(flat.wseg, host.wseg) << c.Text();
+            EXPECT_EQ(flat.nwseg, host.nwseg) << c.Text();
+            EXPECT_EQ(flat.mMax2, host.mMax2) << c.Text();
+            EXPECT_EQ(host.chunkTotal, p.n * host.nchunk * host.nwseg) << c.Text();
 
-            // 每个 band：pad 加起来必须正好是窗口跨度，mid 行不能越过 ho1，
-            // 每个 M 子块的 M 必须 16 对齐，两张分块表必须铺满。
-            std::vector<char> covered(host.ho2, 0);
+            // 每个 chunk：pad 加起来必须正好是窗口跨度，mid 行不能越过 ho1，
+            // 两张分块表必须铺满，两条「子图卷出来多宽」的恒等式必须成立。
+            // 覆盖是二维的：切了列之后一个 chunk 只出输出图的一块矩形。
+            std::vector<char> covered((size_t)host.ho2 * host.wo2, 0);
             for (int ch = 0; ch < host.chunkTotal; ++ch) {
                 const S::Band bd = S::MakeBand(host, ch);
                 ASSERT_GT(bd.t1.n, 0) << c.Text() << " chunk " << ch;
-                // device 走的是这条：只有 FlatGeom 和 band 序号。
+                // device 走的是这条：只有 FlatGeom 和 (band, 列段) 两个序号。
+                const int perImg = host.nchunk * host.nwseg;
+                const int rem = ch % perImg;
                 S::BandLite lb;
-                S::MakeBandLite(flat, ch % host.nchunk, lb);
+                S::MakeBandLite(flat, rem / host.nwseg, rem % host.nwseg, lb);
                 EXPECT_EQ(lb.aMid, bd.aMid) << c.Text() << " chunk " << ch;
                 EXPECT_EQ(lb.midReal, bd.midReal) << c.Text() << " chunk " << ch;
                 EXPECT_EQ(lb.padT2, bd.padT2) << c.Text() << " chunk " << ch;
@@ -526,6 +528,10 @@ TEST_F(FusedConv2dKernelTest, geometry_is_single_sourced)
                 EXPECT_EQ(lb.padT1, bd.padT1) << c.Text() << " chunk " << ch;
                 EXPECT_EQ(lb.padB1, bd.padB1) << c.Text() << " chunk " << ch;
                 EXPECT_EQ(lb.outRow0, bd.outRow0) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.outCol0, bd.outCol0) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.outCols, bd.outCols) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.wSub, bd.wSub) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.wIn, bd.wIn) << c.Text() << " chunk " << ch;
                 EXPECT_EQ(lb.m1, bd.m1) << c.Text() << " chunk " << ch;
                 ASSERT_EQ(lb.t1.n, bd.t1.n) << c.Text() << " chunk " << ch;
                 for (int i = 0; i < lb.t1.n; ++i) {
@@ -535,14 +541,21 @@ TEST_F(FusedConv2dKernelTest, geometry_is_single_sourced)
                 ASSERT_GT(bd.t2.n, 0) << c.Text() << " chunk " << ch;
                 EXPECT_EQ(bd.padT2 + bd.midReal + bd.padB2, host.midRows) << c.Text() << " chunk " << ch;
                 EXPECT_LE(bd.aMid + bd.midReal, host.ho1) << c.Text() << " chunk " << ch;
-                // m1 不再要求 16 对齐 —— conv1 的 fixpipe 把 nzStride 显式传成 midM，
-                // 跨距和 conv2 img2col 的 l1H*l1W 直接是同一个数。
+                // 「子图卷出来的宽度」恒等式。写错一头，img2col 就会从下一行取数，
+                // 而那种错在 golden 上是一片乱数，很难倒推回是这里。
+                EXPECT_EQ((bd.wSub + bd.padL2 + bd.padR2 - p.kw) / p.stride2 + 1, bd.outCols)
+                    << c.Text() << " chunk " << ch << " conv2 的子图宽度不符";
+                EXPECT_EQ((bd.wIn + bd.padL1 + bd.padR1 - p.kw) / p.stride1 + 1, bd.wSub)
+                    << c.Text() << " chunk " << ch << " conv1 的子图宽度不符";
+                EXPECT_EQ(bd.rowsPerRun * bd.nRun, host.hb) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(bd.mRun, bd.rowsPerRun * bd.outCols) << c.Text() << " chunk " << ch;
                 EXPECT_LE(bd.m1, host.m1Max) << c.Text() << " chunk " << ch;
                 EXPECT_LE(bd.xRow0 + bd.xRows, p.hi) << c.Text() << " chunk " << ch;
+                EXPECT_LE(bd.xCol0 + bd.wIn, p.wi) << c.Text() << " chunk " << ch;
                 EXPECT_LE(bd.xRows, host.xRows) << c.Text() << " chunk " << ch;
+                EXPECT_LE(bd.wIn, host.wInMax) << c.Text() << " chunk " << ch;
+                EXPECT_LE(bd.wSub, host.wSubMax) << c.Text() << " chunk " << ch;
                 // 分块的单位是**位置**，不是行。要查的就两条：首尾相接、正好铺满。
-                // 「每块 16 对齐」那条没了 —— 那是行粒度时代的产物，也正是它把
-                // wo1 = 1788 / ho1 = 3 这类形状整个挡在门外。
                 int acc = 0;
                 for (int i = 0; i < bd.t1.n; ++i) {
                     EXPECT_EQ(bd.t1.row0[i], acc) << c.Text() << " conv1 第 " << i << " 块没接上";
@@ -556,19 +569,24 @@ TEST_F(FusedConv2dKernelTest, geometry_is_single_sourced)
                     EXPECT_LE(bd.t2.rows[i], host.mMax2) << c.Text() << " conv2 第 " << i << " 块超了上限";
                     acc += bd.t2.rows[i];
                 }
-                EXPECT_EQ(acc, host.hb * host.wo2) << c.Text() << " conv2 分块表没铺满（单位是位置）";
-                // 覆盖：只看第 0 张图，batch 的其余部分是同一套 band 平移。
+                EXPECT_EQ(acc, bd.mRun) << c.Text() << " conv2 分块表没铺满（单位是位置）";
+                // 覆盖：只看第 0 张图，batch 的其余部分是同一套 chunk 平移。
+                // kernel 写 y 的偏移就是这个式子，抄错一处这里立刻炸。
                 if (bd.img == 0) {
-                    for (int r = 0; r < host.hb; ++r) {
-                        const int gr = bd.outRow0 + r;
-                        ASSERT_LT(gr, host.ho2);
-                        EXPECT_EQ(covered[gr], 0) << c.Text() << " 输出行 " << gr << " 被算了两遍";
-                        covered[gr] = 1;
+                    for (int run = 0; run < bd.nRun; ++run) {
+                        const int row0 = bd.outRow0 + run * bd.rowsPerRun;
+                        for (int i = 0; i < bd.mRun; ++i) {
+                            const int flat2 = row0 * host.wo2 + bd.outCol0 + i;
+                            ASSERT_LT(flat2, host.ho2 * host.wo2) << c.Text() << " chunk " << ch;
+                            EXPECT_EQ(covered[(size_t)flat2], 0)
+                                << c.Text() << " 输出位置 " << flat2 << " 被算了两遍";
+                            covered[(size_t)flat2] = 1;
+                        }
                     }
                 }
             }
-            for (int r = 0; r < host.ho2; ++r) {
-                EXPECT_EQ(covered[r], 1) << c.Text() << " 输出行 " << r << " 没人算";
+            for (int i = 0; i < host.ho2 * host.wo2; ++i) {
+                EXPECT_EQ(covered[(size_t)i], 1) << c.Text() << " 输出位置 " << i << " 没人算";
             }
         }
     }

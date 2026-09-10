@@ -67,11 +67,17 @@ TILING_DATA_FIELD_DEF(uint32_t, k2);
 // 由 PickHb() 在「L1 装得下」的候选里按「轮数 x 每 band 的 conv1 行数」最小选出。
 TILING_DATA_FIELD_DEF(uint32_t, hb);
 TILING_DATA_FIELD_DEF(uint32_t, nchunk);        // ho2 / hb
-TILING_DATA_FIELD_DEF(uint32_t, chunkTotal);    // batch * nchunk
+// 列方向的分核。一个 chunk = 一个 band x 一个列段；Ho2 只有一行的形状在行方向
+// 一点并行度都没有，不切列就只有一个核在干活。
+TILING_DATA_FIELD_DEF(uint32_t, wseg);          // 一段出多少列 conv2 输出
+TILING_DATA_FIELD_DEF(uint32_t, nwseg);         // ceil(wo2 / wseg)
+TILING_DATA_FIELD_DEF(uint32_t, chunkTotal);    // batch * nchunk * nwseg
 TILING_DATA_FIELD_DEF(uint32_t, chunksPerCore); // ceil(chunkTotal / blockDim)
 TILING_DATA_FIELD_DEF(uint32_t, midRows);       // 一个 band 的窗口跨度（含补零）
 // conv1 的 M 子块上限，单位是**位置**（扁平的输出下标），不是行。
 TILING_DATA_FIELD_DEF(uint32_t, mMax1);
+// conv2 的 M 子块上限。分块表本身逐 chunk 现算（最后一个列段窄一点，表不一样）。
+TILING_DATA_FIELD_DEF(uint32_t, mMax2);
 TILING_DATA_FIELD_DEF(uint32_t, tileK1);
 TILING_DATA_FIELD_DEF(uint32_t, tileK2);
 TILING_DATA_FIELD_DEF(uint32_t, l0bChunks1);
@@ -100,11 +106,6 @@ TILING_DATA_FIELD_DEF(uint32_t, dq2Addr);
 TILING_DATA_FIELD_DEF(uint32_t, xPlane);
 TILING_DATA_FIELD_DEF(uint32_t, yPlane);
 TILING_DATA_FIELD_DEF(uint32_t, yPlaneM);
-// conv2 的 M 分块表：每个 band 都一样，所以直接下发展开好的三个标量。
-// 第 i 块的位置数 = t2base + (i < t2extra)，起点 = t2base*i + min(i, t2extra)。
-TILING_DATA_FIELD_DEF(uint32_t, t2n);
-TILING_DATA_FIELD_DEF(uint32_t, t2base);
-TILING_DATA_FIELD_DEF(uint32_t, t2extra);
 
 // ---- 分核 ----
 TILING_DATA_FIELD_DEF(uint32_t, blockDim);

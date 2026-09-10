@@ -128,7 +128,6 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     const int ci = g.ci;
     const int hi = g.hi;
     const int wi = g.wi;
-    const int wo1 = g.wo1;
     const int wo2 = g.wo2;
     const int cout1 = g.cout1;
     const int cout2 = g.cout2;
@@ -145,10 +144,9 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     const int kw = g.kw;
     const int stride1 = g.stride1;
     const int stride2 = g.stride2;
-    const int padW1 = g.padW1;
-    const int padW2 = g.padW2;
     const int k1 = g.k1;
     const int nchunk = g.nchunk;
+    const int nwseg = g.nwseg;
     const int tileK1 = g.tileK1;
     const int tileK2 = g.tileK2;
     const int l0bChunks1 = g.l0bChunks1;
@@ -160,18 +158,14 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     const int xPlane = g.xPlane;
     const int yPlane = g.yPlane;
     const int yPlaneM = g.yPlaneM;
-    // conv2 的 M 分块表：每个 band 都一样，host 直接把展开好的三个标量发下来。
-    // gran 恒为 1：M 已经按**位置**切，没有行粒度这回事了。
-    const S::TileSpec t2 = {g.t2n, g.t2base, g.t2extra, 1};
-
     // dtype 必须和这个编译单元一致。对不上说明 binary.json 的组合选错了，此时
     // L1 地址表按错误的 C0 排 —— 与其算出一堆错数，不如什么都不做。
     // 这是 kernel 侧唯一剩下的几何校验：别的每一条都在 host 的 tiling 里查过了，
     // 在这里重查一遍只会在两边对 L1 大小的认知不同时制造一个更难查的分歧。
-    if (g.elemBytes != ELEM_BYTES || t2.n == 0) {
+    if (g.elemBytes != ELEM_BYTES || nwseg <= 0 || g.mMax2 <= 0) {
 #if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
-        printf("[fused-conv2d] tiling 说 elemBytes=%d / t2.n=%d，本二进制编的是 %d —— tiling 和 kernel 对不上\n",
-               g.elemBytes, t2.n, ELEM_BYTES);
+        printf("[fused-conv2d] tiling 说 elemBytes=%d / nwseg=%d / mMax2=%d，本二进制编的是 %d\n",
+               g.elemBytes, nwseg, g.mMax2, ELEM_BYTES);
 #endif
         return;
     }
@@ -313,10 +307,15 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     // 就来自 tiling，kernel 没有第二份真相可以用。
     const int cLo = g.chunksPerCore * (int)GetBlockIdx();
     const int cHi = Min(g.chunkTotal, g.chunksPerCore * ((int)GetBlockIdx() + 1));
-    // chunk -> (图, 图内第几个 band)。整个 kernel 只在这里除一次，之后靠自增走 ——
-    // 每个 chunk 一次 chunk/nchunk + chunk%nchunk 是白花的标量除法。
-    int img = (nchunk > 0) ? (cLo / nchunk) : 0;
-    int band = cLo - img * nchunk;
+    // chunk -> (图, 图内第几个 band, 图内第几个列段)。整个 kernel 只在这里除两次，
+    // 之后靠自增走 —— 每个 chunk 一次除法是白花的标量开销。
+    // 列段跑得最快：chunkTotal 正好等于核数时每个核就是一个列段，L1 里的 fm /
+    // mid 只按这一段的宽度排（见 shape.h 的 MakeBandLite）。
+    const int perImg = nchunk * nwseg;
+    int img = (perImg > 0) ? (cLo / perImg) : 0;
+    int rem = cLo - img * perImg;
+    int band = rem / nwseg;
+    int wg = rem - band * nwseg;
 
     // L0A 双缓冲槽，每次 l0Free1.wait() 推进一格。用运行计数而不是 tile 下标，
     // 是为了让「wait 用的 flag」和「wait 拿到的 buffer」按构造对齐 —— 一个 chunk
@@ -331,7 +330,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // 逐 band 的窗口。加减乘 + MakeTileSpec 里的三次除法，没有数组也没有
         // 大结构体拷贝 —— 上一版这里是两张 129 个 int 的表加一千多字节的返回值。
         S::BandLite bd;
-        S::MakeBandLite(g, band, bd);
+        S::MakeBandLite(g, band, wg, bd);
         if (bd.t1.n == 0) {
             // host 的 tiling 已经逐 band 校验过（DeriveWithHb 里那个循环），
             // 走到这里说明 host 和 device 的几何真的分家了。宁可不写也别写错数。
@@ -346,12 +345,23 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // 的图读。两者必须是同一个量 —— 见 geometry.h 顶部那段布局恒等式。
         const int midM = bd.m1;
 
-        // ---- A 相位：一条 Dn2Nz 把整个 band 从 GM(NCHW) 排进 L1(NC1HWC0) ----
-        // nValue = xRows*wi 是通道内连续的位置数；dValue = ci 是通道数，它的源跨度
-        // 是一整个通道平面 hi*wi。dstNzC0Stride 由包装内部取 = positions，正好让
-        // 两条 C1 strip 相距 xRows*wi*C0 —— 和下面 img2col 传 l1H = xRows 自洽。
+        // ---- A 相位：把这个 chunk 要的那块 x 从 GM(NCHW) 排进 L1(NC1HWC0) ----
+        // nValue 是通道内连续的位置数；dValue = ci 是通道数，源跨度是一整个通道
+        // 平面 hi*wi。dstNzC0Stride 决定两条 C1 strip 相距多远，必须等于这块 L1
+        // 图的**全部**位置数 —— 和下面 img2col 传的 l1H x l1W 是同一个数。
         l1Free1.wait();
-        GM2L1_DN2NZ(fm, x[xImgBase + bd.xRow0 * wi], ci, bd.xRows * wi, hi * wi);
+        if (bd.wIn == wi) {
+            // 整幅宽度：一行接一行本来就是连续的，一条就够。
+            GM2L1_DN2NZ(fm, x[xImgBase + bd.xRow0 * wi], ci, bd.xRows * wi, hi * wi);
+        } else {
+            // 切了列：一行里只要 [xCol0, xCol0+wIn) 这一段，而行与行之间在 GM 里
+            // 隔着整整 wi —— 不连续，只能一行一条。dstNzC0Stride 仍然按整块给。
+            const int posAll = bd.xRows * bd.wIn;
+            for (int r = 0; r < bd.xRows; ++r) {
+                GM2L1_DN2NZ(fm[r * bd.wIn * c0], x[xImgBase + (bd.xRow0 + r) * wi + bd.xCol0],
+                            ci, bd.wIn, hi * wi, posAll);
+            }
+        }
         l1Ready1.set();
         // ---- w2：唯一一次，排在 fm 后面，让 conv1 把它盖住 ----------------
         // 这一段的位置是**算出来的，不是随手放的**，三个约束卡死了它：
@@ -389,8 +399,8 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // 位置是刻意的：上面刚做过 PipeBarrier<PIPE_ALL>（chunk 边界或前缀），
         // 也就是说这三个寄存器被改写时，上一个相位的 img2col 一条都没有在飞。
         Img2ColCtx<FmT> ix1;
-        IMG2COL_BEGIN<FmT>(ix1, bd.xRows, wi, ci, kh, kw, padW1, padW1, bd.padT1, bd.padB1,
-                           stride1, stride1, 1, 1);
+        IMG2COL_BEGIN<FmT>(ix1, bd.xRows, bd.wIn, ci, kh, kw, bd.padL1, bd.padR1, bd.padT1,
+                           bd.padB1, stride1, stride1, 1, 1);
 
         // 整套 w1 装得进 L0B 时提到 M 循环外面灌一次；装不下（按 K 折成多段）时
         // 只能放在里面，每个 M 子块把每一段各灌一遍。
@@ -474,7 +484,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             fixReady.wait();
             if constexpr (IS_FP16) {
                 // nzStride 传 midM（**不是** align16(midM)）：conv2 的 img2col 算出来的
-                // C1 跨距是 l1H*l1W = midReal*wo1 = midM，两边必须是同一个数。
+                // C1 跨距是 l1H*l1W = midReal*wSub = midM，两边必须是同一个数。
                 // midM 不是 16 的整数倍时这两者会差几个位置，那就是融合点错位。
                 L0C2L1_DEQF16(mid[m0_1 * c0], l0c, mCt, cout1, midM, mCt, fixShiftOut1, args.relu1,
                               /*unitFlag*/ 0, /*nzStride*/ midM);
@@ -494,32 +504,49 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         }
 
         // ---- conv2 + 收尾 ----
-        // 换相位：mid 是另一张图（midReal 行、宽 wo1、通道 cout1），pad 和 stride
+        // 换相位：mid 是另一张图（midReal 行、宽 wSub、通道 cout1），pad 和 stride
         // 也都是第二层的。midReady.wait() 保证 conv1 的 img2col 全部落地了 ——
         // 它们的结果已经过了 mmad 和 fixpipe，所以改 fmatrix 不会打到在飞的指令。
         Img2ColCtx<MidT> ix2;
-        IMG2COL_BEGIN<MidT>(ix2, bd.midReal, wo1, cout1, kh, kw, padW2, padW2, bd.padT2, bd.padB2,
-                            stride2, stride2, 1, 1);
+        IMG2COL_BEGIN<MidT>(ix2, bd.midReal, bd.wSub, cout1, kh, kw, bd.padL2, bd.padR2, bd.padT2,
+                            bd.padB2, stride2, stride2, 1, 1);
+
+        // 整套 w2 装得进 L0B 时提到 run/M 循环外面灌一次。切了列之后一个 run 只有
+        // 一行 conv2 输出，run 数等于 hb —— 再按老写法「每个 M 子块重灌一次」的话，
+        // 光重灌权重就能和 img2col 一样贵。conv1 那边一直是这么做的（w1Resident）。
+        const bool w2Resident = (l0bChunks2 == 1);
+        if (w2Resident) {
+            if (l0bFirst) {
+                l0bFree.wait();
+                l0bFirst = false;
+            } else {
+                l0bFree.set();
+                l0bFree.wait();
+            }
+            L0NZ2NZ(l0b, w2l1, cout2A, l0bChunkK2, cout2A, l0bChunkK2);
+            l0bReady.set();
+            l0bReady.wait();
+        }
 
         for (int rep2 = 0; rep2 < REP2; ++rep2) { // FC2D_PROBE==2 时跑两遍
-        for (int q = 0; q < t2.n; ++q) {
-            const int mOff = S::TileRow0(t2, q);
-            const int mQ = S::TileRows(t2, q);
+        // conv2 的输出按 run 走。不切列时一个 run 就是整个 band（nRun = 1，和以前
+        // 一模一样）；切了列之后一个 run 是一行 —— fixpipe 的一段连续写不能跨行，
+        // 因为 y 是 NCHW，一行结束就跳到下一行的第 0 列去了。
+        for (int run = 0; run < bd.nRun; ++run) {
+        for (int q = 0; q < bd.t2.n; ++q) {
+            const int mOff = S::TileRow0(bd.t2, q);
+            const int mQ = S::TileRows(bd.t2, q);
             // w2 装不进 L0B 时按 K 折，每个 M 子块把每一段各灌一遍。要省掉重灌得让
             // hc 循环在 q 外面，那样每个 q 都要留一块 L0C，多数形状放不下。
             for (int hc = 0; hc < l0bChunks2; ++hc) {
-                // conv2 每次都必须换 L0B（conv1 刚用它装过 w1），所以这里没有
-                // 「常驻」那一支 —— l0bChunks2 只决定折不折，不决定灌不灌。
-                if (l0bFirst) {
-                    l0bFree.wait();
-                    l0bFirst = false;
-                } else {
+                if (!w2Resident) {
                     l0bFree.set();
                     l0bFree.wait();
+                    L0NZ2NZ(l0b, w2l1[hc * l0bChunkK2 * cout2A], cout2A, l0bChunkK2, cout2A,
+                            l0bChunkK2);
+                    l0bReady.set();
+                    l0bReady.wait();
                 }
-                L0NZ2NZ(l0b, w2l1[hc * l0bChunkK2 * cout2A], cout2A, l0bChunkK2, cout2A, l0bChunkK2);
-                l0bReady.set();
-                l0bReady.wait();
                 for (int t = 0; t < tilesPerChunk2; ++t) {
                     const int kLocal = t * tileK2;
                     const int k0 = hc * l0bChunkK2 + kLocal;
@@ -529,9 +556,10 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                     l0aFirst = false;
                     l0Free1.wait();
                     const int sl = l0Slot++;
-                    // mStartPt 就是 mOff：这个 band 的第一行 conv2 输出总是落在
-                    // 那张虚拟图像的第 0 行。
-                    IMG2COL_RUN<MidT>(ix2, l0a.get(sl), mid, k0, mOff, tileK2, mQ);
+                    // mStartPt 是**这一段虚拟图像里**的扁平输出下标：这张图 midReal
+                    // 行 x wSub 列，卷出来是 hb 行 x outCols 列，所以第 run*rowsPerRun
+                    // 行的第 mOff 个位置就是 run*mRun + mOff。
+                    IMG2COL_RUN<MidT>(ix2, l0a.get(sl), mid, k0, run * bd.mRun + mOff, tileK2, mQ);
                     l0Ready1.set();
                     l0Ready1.wait();
                     if (hc == 0 && t == 0) {
@@ -556,9 +584,10 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             // 变的话，调用方迟早踩坑。
             fixReady.set();
             fixReady.wait();
-            // y 是 NCHW，通道内的空间维是连续的 —— 所以一个跨行的位置区间在
-            // GM 里也是连续的，写出去只是一段偏移。
-            const int yOff = yImgBase + bd.outRow0 * wo2 + mOff;
+            // y 是 NCHW，一行之内连续。整幅宽度时 rowsPerRun = hb、outCol0 = 0，
+            // 这个式子退化成老的 outRow0*wo2 + mOff（mOff 可以跨行，因为整幅宽度下
+            // 跨行也是连续的）；切了列时 rowsPerRun = 1，一个 run 就锁在一行里。
+            const int yOff = yImgBase + (bd.outRow0 + run * bd.rowsPerRun) * wo2 + bd.outCol0 + mOff;
             // 三条出口，按 **Y** 分派（conv1 的出口按 X 分派，两者不是一回事）：
             if constexpr (C::NEEDS_DEQ_TABLE) {
                 // int8 进 / fp16 出：int32 累加器按通道反量化成 fp16。
@@ -570,6 +599,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             }
             fixFree.set();
         }
+        }
         } // rep2
 
         midFree.set();
@@ -577,9 +607,12 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         l0Free1.set();
         l0bFree.set();
 
-        if (++band == nchunk) {
-            band = 0;
-            ++img;
+        if (++wg == nwseg) {
+            wg = 0;
+            if (++band == nchunk) {
+                band = 0;
+                ++img;
+            }
         }
     }
 
