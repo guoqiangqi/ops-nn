@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -13,7 +13,7 @@
  * \brief
  */
 
-#include "common/op_host/op_tiling/tiling_type.h"
+#include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "log/log.h"
 #include "matmul/common/op_host/log_format_util.h"
 #include "quant_batch_matmul_v3_checker.h"
@@ -991,8 +991,7 @@ bool QuantBatchMatmulV3Checker::CheckShapeInBoundary(const gert::Shape& shape, u
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::BiasShapeCheck(const gert::Shape& biasShape, const gert::Shape& scaleShape,
-                                               const gert::StorageShape* pertokenShape) const
+bool QuantBatchMatmulV3Checker::BiasShapeCheck(const gert::Shape& biasShape) const
 {
     auto biasDimNum = biasShape.GetDimNum();
     // Validate the [batch, 1, n] bias layout.
@@ -1107,7 +1106,7 @@ bool QuantBatchMatmulV3Checker::CheckDimValue(const gert::Shape& scaleShape, con
                         inputParams_.opName, "x1 K, x2 K", FormatString("%lu, %lu", inputParams_.kSize, kBSize).c_str(),
                         "the K dimension of x1 must be equal to the K dimension of x2"),
                     return false);
-    if (biasShape != nullptr && !BiasShapeCheck(biasShape->GetStorageShape(), scaleShape, pertokenShape)) {
+    if (biasShape != nullptr && !BiasShapeCheck(biasShape->GetStorageShape())) {
         return false;
     }
     if (offsetShape != nullptr) {

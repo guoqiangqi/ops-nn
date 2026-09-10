@@ -21,7 +21,7 @@
 #include "fused_matmul_builtin_tiling_strategy.h"
 #include "fused_matmul_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 
 namespace optiling {
 namespace fused_matmul {
@@ -70,7 +70,7 @@ uint64_t FusedMatMulBatchAswBasicApiTiling::GetTilingKey() const
         .GetTilingKey();
 }
 
-ge::graphStatus FusedMatMulBatchAswBasicApiTiling::GetTilingDataProcess(FusedMatMulTilingData& tilingData) const
+ge::graphStatus FusedMatMulBatchAswBasicApiTiling::ProcessFusedTilingData(FusedMatMulTilingData& tilingData) const
 {
     const ge::graphStatus ret = BatchMatMulV3AswBasicTiling::GetTilingDataProcess(tilingData.matMulTilingData);
     if (ret != ge::GRAPH_SUCCESS) {
@@ -100,7 +100,7 @@ ge::graphStatus FusedMatMulBatchAswBasicApiTiling::GetTilingData(TilingResult& t
         OP_LOGE(context_->GetNodeName(), "Failed to allocate memory for tilingData");
         return ge::GRAPH_FAILED;
     }
-    const ge::graphStatus ret = GetTilingDataProcess(*tilingData);
+    const ge::graphStatus ret = ProcessFusedTilingData(*tilingData);
     tiling.tilingData = tilingData;
     tiling.tilingDataSize = sizeof(FusedMatMulTilingData);
     return ret;

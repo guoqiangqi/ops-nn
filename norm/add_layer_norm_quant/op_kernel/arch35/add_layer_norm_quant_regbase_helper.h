@@ -86,7 +86,7 @@ constexpr AscendC::Reg::DivSpecificMode divHighPrecMode = {
     true,
 };
 
-constexpr uint32_t FLOAT_BLOCK_ELEM = 8;
+constexpr uint32_t FLOAT_BLOCK_ELEM = blockSize_ / sizeof(float);
 constexpr float ZERO_ME = 0.0;
 
 template <HardEvent ent>
@@ -563,7 +563,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlign(LocalTensor<float>& mea
     __ubuf__ float* dichotomyAddAddr = (__ubuf__ float*)dichotomyAddLocal.GetPhyAddr();
     AddLayerNorm::VFWelfordParallelFinalizeNonAlign(meanAddr, rstdAddr, tmpMeanAddr, tmpVarAddr, dichotomyAddAddr,
                                                     reduceCount, dichotomyAddPower, dichotomyAddK, dichotomyAddLastNum,
-                                                    offset, tailSize, reduceScale, cnt, eps);
+                                                    offset, tailSize, reduceScale, 1.0f, cnt, eps);
 }
 
 /*

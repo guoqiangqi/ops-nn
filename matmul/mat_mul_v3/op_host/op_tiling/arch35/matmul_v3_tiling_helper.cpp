@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -17,7 +17,7 @@
 #include <cstdlib>
 #include <cmath>
 #include "matmul_v3_tiling_helper.h"
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 #include "platform/platform_infos_def.h"
 
 using Ops::NN::MathUtil;
@@ -455,10 +455,11 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
             bool skipCond = balanceRate >= balanceRateEdge && curCubeBoundParam > runInfo.cubeBoundParam &&
                             curCubeBoundParam > runInfo.cubeBoundEdge && runInfo.cubeBoundEdge > 0;
             // FP32 cubeBound 场景且mCnt*nCnt大于核数时，baseM/baseN需大于64
-            skipCond |= isFP32 && curCubeBoundParam < runInfo.cubeBoundEdge &&
+            skipCond = skipCond ||
+                       (isFP32 && curCubeBoundParam < runInfo.cubeBoundEdge &&
                         ((curBaseM < FP32_MIN_BASE_BLOCK || curBaseN < FP32_MIN_BASE_BLOCK) &&
                          MathUtil::CeilDivision(args.mValue, curBaseM) * MathUtil::CeilDivision(args.nValue, curBaseN) >
-                             compileInfo.aicNum);
+                             compileInfo.aicNum));
             if (skipCond) {
                 continue;
             }

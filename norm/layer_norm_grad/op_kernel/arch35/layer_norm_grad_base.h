@@ -21,11 +21,6 @@
 #include "../../norm_common/reduce_common_regbase.h"
 #include "layer_norm_grad_api.h"
 
-/**
- * Get the block size of unified buffer in bytes
- */
-__aicore__ inline constexpr uint32_t GetUbBlockSize() { return 32U; }
-
 namespace LayerNormGrad {
 using namespace AscendC;
 using AscendC::Reg::LoadDist;
@@ -134,6 +129,13 @@ public:
     template <typename T>
     __aicore__ inline static void StoreTensorForDtypeT(__ubuf__ T* dst, AscendC::Reg::RegTensor<float>& src,
                                                        AscendC::Reg::MaskReg& preg, uint32_t offset);
+    template <typename T>
+    __aicore__ inline static void LoadTensorForDtypeT(const __ubuf__ T* src, AscendC::Reg::RegTensor<float>& dst,
+                                                      AscendC::Reg::MaskReg& preg, uint32_t offset);
+    template <typename T>
+    __aicore__ inline static void CopyInTranspose(const LocalTensor<T>& dstTensor, const GlobalTensor<T>& srcTensor,
+                                                  const int64_t rowSize, const int64_t colSize,
+                                                  const int64_t dstStride);
 
 protected:
     TPipe* pipe_;
@@ -239,8 +241,8 @@ __aicore__ inline void LayerNormGradBase::CopyIn(const LocalTensor<T>& dstTensor
     params.blockLen = colSize * sizeof(T);
     params.srcStride = srcStride * sizeof(T) - params.blockLen;
     params.dstStride = (dstStride * sizeof(T) -
-                        Aligned(static_cast<int64_t>(params.blockLen), static_cast<int64_t>(GetUbBlockSize()))) /
-                       GetUbBlockSize();
+                        Aligned(static_cast<int64_t>(params.blockLen), static_cast<int64_t>(BLOCK_SIZE))) /
+                       BLOCK_SIZE;
     DataCopyPadExtParams<T> padParams;
     padParams.isPad = false;
     DataCopyPad(dstTensor, srcTensor, params, padParams);
@@ -281,8 +283,8 @@ __aicore__ inline void LayerNormGradBase::CopyOut(const GlobalTensor<T>& dstTens
     params.blockLen = colSize * sizeof(T);
     params.dstStride = dstStride * sizeof(T) - params.blockLen;
     params.srcStride = (srcStride * sizeof(T) -
-                        Aligned(static_cast<int64_t>(params.blockLen), static_cast<int64_t>(GetUbBlockSize()))) /
-                       GetUbBlockSize();
+                        Aligned(static_cast<int64_t>(params.blockLen), static_cast<int64_t>(BLOCK_SIZE))) /
+                       BLOCK_SIZE;
     DataCopyPad(dstTensor, srcTensor, params);
 }
 
@@ -291,7 +293,7 @@ __aicore__ inline void LayerNormGradBase::CopyUB2UB(const LocalTensor<float>& ds
 {
     // CopyUB2UB
     DataCopy(dstTensor, srcTensor,
-             Aligned(static_cast<int64_t>(count), static_cast<int64_t>(GetUbBlockSize() / sizeof(float))));
+             Aligned(static_cast<int64_t>(count), static_cast<int64_t>(BLOCK_SIZE / sizeof(float))));
 }
 
 template <typename T>
@@ -571,7 +573,7 @@ __aicore__ inline void LayerNormGradBase::LastReduceSum(const LocalTensor<float>
     uint32_t outerLoopStride = stride;
     uint32_t innerLoopStride = VL_FP32;
     uint32_t outerLoopDstStride = Aligned(static_cast<int64_t>(foldPoint),
-                                          static_cast<int64_t>(GetUbBlockSize() / sizeof(float)));
+                                          static_cast<int64_t>(BLOCK_SIZE / sizeof(float)));
 
     int64_t foldSrcBOffset = foldPoint * VL_FP32;
     int64_t tailSrcAOffset = mainFoldLoopTimes * VL_FP32;
@@ -981,6 +983,40 @@ __aicore__ inline void LayerNormGradBase::StoreTensorForDtypeT(__ubuf__ T* dst, 
         Cast<T, float, castTraitB322B16>(xFp16, src, preg);
         StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(dst + offset, xFp16, preg);
     }
+}
+
+template <typename T>
+__aicore__ inline void LayerNormGradBase::LoadTensorForDtypeT(const __ubuf__ T* src,
+                                                              AscendC::Reg::RegTensor<float>& dst,
+                                                              AscendC::Reg::MaskReg& preg, uint32_t offset)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        // float类型: 直接对齐加载, 无需cast
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(dst, (__ubuf__ float*)src + offset);
+    } else {
+        // 非float(bf16/half): 先按B16解包加载到T寄存器, 再Cast到fp32寄存器
+        AscendC::Reg::RegTensor<T> tmpReg;
+        LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(tmpReg, (__ubuf__ T*)src + offset);
+        Cast<float, T, castTraitB162B32>(dst, tmpReg, preg);
+    }
+}
+
+template <typename T>
+__aicore__ inline void LayerNormGradBase::CopyInTranspose(const LocalTensor<T>& dstTensor,
+                                                          const GlobalTensor<T>& srcTensor, const int64_t rowSize,
+                                                          const int64_t colSize, const int64_t dstStride)
+{
+    static constexpr uint32_t CONST_TWO_DIM = 2;
+    static constexpr NdDmaConfig config = {false};
+    NdDmaLoopInfo<CONST_TWO_DIM> copyLoopInfo;
+    copyLoopInfo.loopSrcStride[0] = 1;
+    copyLoopInfo.loopSrcStride[1] = static_cast<uint32_t>(colSize);
+    copyLoopInfo.loopDstStride[0] = static_cast<uint32_t>(dstStride);
+    copyLoopInfo.loopDstStride[1] = 1;
+    copyLoopInfo.loopSize[0] = static_cast<uint32_t>(colSize);
+    copyLoopInfo.loopSize[1] = static_cast<uint32_t>(rowSize);
+    NdDmaParams<T, CONST_TWO_DIM> params = {copyLoopInfo, 0};
+    DataCopy<T, CONST_TWO_DIM, config>(dstTensor, srcTensor, params);
 }
 
 } // namespace LayerNormGrad
