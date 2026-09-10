@@ -283,7 +283,12 @@ static aclnnStatus MeanByCounter(const aclTensor* sumDy, const aclTensor* sumDyX
 }
 }; // namespace
 
-static aclnnStatus PrepareElemtBackwardContiguousTensors(const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* invstd, const aclTensor* weight, const aclTensor* sumDy, const aclTensor* sumDyXmu, const aclTensor* counter, aclOpExecutor* executor, const aclTensor*& gradOutContiguous, const aclTensor*& inputContiguous, const aclTensor*& meanContiguous, const aclTensor*& invstdContiguous, const aclTensor*& weightContiguous, const aclTensor*& sumDyContiguous, const aclTensor*& sumDyXmuContiguous, const aclTensor*& counterContiguous)
+static aclnnStatus PrepareElemtBackwardContiguousTensors(
+    const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* invstd,
+    const aclTensor* weight, const aclTensor* sumDy, const aclTensor* sumDyXmu, const aclTensor* counter,
+    aclOpExecutor* executor, const aclTensor*& gradOutContiguous, const aclTensor*& inputContiguous,
+    const aclTensor*& meanContiguous, const aclTensor*& invstdContiguous, const aclTensor*& weightContiguous,
+    const aclTensor*& sumDyContiguous, const aclTensor*& sumDyXmuContiguous, const aclTensor*& counterContiguous)
 {
     gradOutContiguous = l0op::Contiguous(gradOut, executor);
     CHECK_RET(gradOutContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -314,10 +319,10 @@ static aclnnStatus PrepareElemtBackwardContiguousTensors(const aclTensor* gradOu
 }
 
 static aclnnStatus RunElemtBackwardCore(const aclTensor* gradOutContiguous, const aclTensor* inputContiguous,
-                                            const aclTensor* meanContiguous, const aclTensor* invstdContiguous,
-                                            const aclTensor* weightContiguous, const aclTensor* sumDyContiguous,
-                                            const aclTensor* sumDyXmuContiguous, const aclTensor* counterContiguous,
-                                            size_t dimC, size_t dimNum, aclTensor* gradInput, aclOpExecutor* executor)
+                                        const aclTensor* meanContiguous, const aclTensor* invstdContiguous,
+                                        const aclTensor* weightContiguous, const aclTensor* sumDyContiguous,
+                                        const aclTensor* sumDyXmuContiguous, const aclTensor* counterContiguous,
+                                        size_t dimC, size_t dimNum, aclTensor* gradInput, aclOpExecutor* executor)
 {
     auto promoteType = GetPromoteType(gradOutContiguous, inputContiguous, meanContiguous, invstdContiguous,
                                       weightContiguous, sumDyContiguous, sumDyXmuContiguous);
@@ -345,8 +350,7 @@ static aclnnStatus RunElemtBackwardCore(const aclTensor* gradOutContiguous, cons
     // 对sumDy和sumDyXmu求均值
     const aclTensor* meanDy;
     const aclTensor* meanDyXmu;
-    auto meanResult = MeanByCounter(sumDyCast, sumDyXmuCast, counterContiguous, &meanDy, &meanDyXmu,
-                                    executor);
+    auto meanResult = MeanByCounter(sumDyCast, sumDyXmuCast, counterContiguous, &meanDy, &meanDyXmu, executor);
     CHECK_RET(meanResult == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
 
     // 对参数执行升维和广播
@@ -393,7 +397,6 @@ aclnnStatus aclnnBatchNormElemtBackwardGetWorkspaceSize(const aclTensor* gradOut
                                                         aclTensor* gradInput, uint64_t* workspaceSize,
                                                         aclOpExecutor** executor)
 {
-
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
     L2_DFX_PHASE_1(aclnnBatchNormElemtBackward, DFX_IN(gradOut, input, mean, invstd, weight, sumDy, sumDyXmu, counter),
@@ -431,19 +434,19 @@ aclnnStatus aclnnBatchNormElemtBackwardGetWorkspaceSize(const aclTensor* gradOut
     const aclTensor* sumDyContiguous = nullptr;
     const aclTensor* sumDyXmuContiguous = nullptr;
     const aclTensor* counterContiguous = nullptr;
-    auto prepRet = PrepareElemtBackwardContiguousTensors(gradOut, input, mean, invstd, weight, sumDy, sumDyXmu,
-                                                               counter, executor, gradOutContiguous, inputContiguous,
-                                                               meanContiguous, invstdContiguous, weightContiguous,
-                                                               sumDyContiguous, sumDyXmuContiguous, counterContiguous);
+    auto prepRet = PrepareElemtBackwardContiguousTensors(
+        gradOut, input, mean, invstd, weight, sumDy, sumDyXmu, counter, executor, gradOutContiguous, inputContiguous,
+        meanContiguous, invstdContiguous, weightContiguous, sumDyContiguous, sumDyXmuContiguous, counterContiguous);
     CHECK_RET(prepRet == ACLNN_SUCCESS, prepRet);
     auto coreRet = RunElemtBackwardCore(gradOutContiguous, inputContiguous, meanContiguous, invstdContiguous,
-                                               weightContiguous, sumDyContiguous, sumDyXmuContiguous,
-                                               counterContiguous, dimC, dimNum, gradInput, uniqueExecutor.get());
+                                        weightContiguous, sumDyContiguous, sumDyXmuContiguous, counterContiguous, dimC,
+                                        dimNum, gradInput, uniqueExecutor.get());
     CHECK_RET(coreRet == ACLNN_SUCCESS, coreRet);
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;
-}aclnnStatus aclnnBatchNormElemtBackward(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+}
+aclnnStatus aclnnBatchNormElemtBackward(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
                                         const aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnBatchNormElemtBackward);
