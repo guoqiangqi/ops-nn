@@ -296,6 +296,21 @@ void MatMulV3TilingHelper::CalL1Tiling(const MatmulV3CompileInfo& compileInfo, c
     iter(compileInfo, args, runInfo);
 }
 
+uint64_t MatMulV3TilingHelper::SelectSplitKBase(uint64_t kValue)
+{
+    // splitKBase 候选取值列表（升序）。阈值统一由 6*前一个base^2 推导。
+    static const uint64_t splitKBaseList[] = {64, 128, 256, 512, 1024, 2048, 4096, 8192};
+    static const int splitKBaseCount = (int)(sizeof(splitKBaseList) / sizeof(splitKBaseList[0]));
+    for (int i = 0; i < splitKBaseCount - 1; ++i) {
+        int64_t threshold = 6LL * splitKBaseList[i] * splitKBaseList[i];
+        if (kValue < threshold) {
+            return splitKBaseList[i];
+        }
+    }
+    // K >= 6*4096^2
+    return splitKBaseList[splitKBaseCount - 1];
+}
+
 MatMulV3L0C2Out MatMulV3TilingHelper::GetL0C2Out(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
                                                  const MatMulV3RunInfo& runInfo)
 {
