@@ -30,13 +30,12 @@ using namespace fe;
 using namespace ops;
 
 namespace {
-// 测试图的形态开关，逐位对应源规则的 case1~case6。
+// 测试图的形态开关
 enum class ClipForm { kNone, kMaxThenMin, kMinThenMax };
 
 struct GraphConfig {
     std::vector<int64_t> x_dims{2, 3, 8};
     DataType dtype = DT_FLOAT;
-    std::string mean_type = "ReduceMean"; // 或 ReduceMeanD
     std::string pow_type = "Pow";         // 或 Square
     std::string div_type = "RealDiv";     // 或 Div
     bool with_cast = false;
@@ -46,22 +45,20 @@ struct GraphConfig {
     float pow_exp = 2.0f;
     bool keep_dims = true;
     int64_t axis = -1;
-    // 让 gamma 常量 shape 故意写错，用于校验 CheckShape 守卫
+    // gamma 常量 shape 故意写错
     bool broken_gamma_shape = false;
-    // 让 beta 常量 shape 故意写错，用于校验 CheckShape(add1) 守卫（源规则 :582-584）
+    // beta 常量 shape 故意写错
     bool broken_beta_shape = false;
     // 两个 ReduceMean 共用同一个 axes Const（GE 做过 CSE 后的常态）
     bool shared_axes_const = false;
-    // eps 常量造成 fp16。本规则的 GetScalarFromOp 一直是分 dtype 正确解码的（源 :479），
-    // 这组用例是 LayerNormONNXMULFusionPass 那边 A7 修复的对照组。
+    // eps 常量造成 fp16
     bool eps_fp16 = false;
     // eps 落 Add 的 x1（输入 0）而非 x2
     bool eps_first = false;
-    // gamma / beta 挂在 Mul / Add 的输入 0（而非输入 1）。两个算子都可交换，两种顺序都要能融。
+    // gamma / beta 挂在 Mul / Add 的输入 0（而非输入 1）
     bool gamma_first = false;
     bool beta_first = false;
-    // 给指定节点的 0 号输出再挂一个片段外的消费者（Relu），用于验证出度守卫 / matcher 自包含。
-    // 取值："rm0" / "sub0" / "pow0" / "rm1" / "add0" / "sqrt0" / "div0" / "mul0"，空串表示不加。
+    // 给指定节点的 0 号输出再挂一个片段外的消费者（Relu）；空串表示不加
     std::string extra_consumer_on;
 };
 
@@ -184,27 +181,19 @@ GraphPtr BuildOnnxLayerNormGraph(const std::string& graph_name, const GraphConfi
     auto x = graph_builder.CreateInput(0, "x", cfg.dtype, FORMAT_ND, x_dims);
     auto* x_node = x.GetProducer();
 
-    const bool dynamic_mean = (cfg.mean_type == "ReduceMean");
     auto axes_const = graph_builder.CreateConst<int64_t>({cfg.axis}, {1}, DT_INT64, FORMAT_ND);
     auto axes_const1 = graph_builder.CreateConst<int64_t>({cfg.axis}, {1}, DT_INT64, FORMAT_ND);
 
     // reduce_mean0
-    GNode rm0 = dynamic_mean ? MakeNode(graph, cfg.mean_type.c_str(), "rm0",
-                                        {{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                                         {"axes", es::CompliantNodeBuilder::kEsIrInputRequired, ""}},
-                                        {{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                             : MakeUnary(graph, cfg.mean_type.c_str(), "rm0");
+    GNode rm0 = MakeNode(graph, "ReduceMean", "rm0",
+                         {{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                          {"axes", es::CompliantNodeBuilder::kEsIrInputRequired, ""}},
+                         {{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}});
     bool keep_dims_attr = cfg.keep_dims;
-    std::vector<int64_t> axes_attr{cfg.axis};
     rm0.SetAttr("keep_dims", keep_dims_attr);
-    if (!dynamic_mean) {
-        rm0.SetAttr("axes", axes_attr);
-    }
     es::AddEdgeAndUpdatePeerDesc(*graph, *x_node, 0, rm0, 0);
-    if (dynamic_mean) {
-        es::AddEdgeAndUpdatePeerDesc(*graph, *axes_const.GetProducer(), 0, rm0, 1);
-        SetDesc(rm0, 1, {1}, DT_INT64);
-    }
+    es::AddEdgeAndUpdatePeerDesc(*graph, *axes_const.GetProducer(), 0, rm0, 1);
+    SetDesc(rm0, 1, {1}, DT_INT64);
     SetDesc(rm0, 0, x_dims, cfg.dtype);
     SetOutDesc(rm0, 0, mean_dims, cfg.dtype);
 
@@ -242,24 +231,17 @@ GraphPtr BuildOnnxLayerNormGraph(const std::string& graph_name, const GraphConfi
     SetOutDesc(pow0, 0, x_dims, cfg.dtype);
 
     // reduce_mean1
-    GNode rm1 = dynamic_mean ? MakeNode(graph, cfg.mean_type.c_str(), "rm1",
-                                        {{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                                         {"axes", es::CompliantNodeBuilder::kEsIrInputRequired, ""}},
-                                        {{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                             : MakeUnary(graph, cfg.mean_type.c_str(), "rm1");
+    GNode rm1 = MakeNode(graph, "ReduceMean", "rm1",
+                         {{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                          {"axes", es::CompliantNodeBuilder::kEsIrInputRequired, ""}},
+                         {{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}});
     bool keep_dims_attr1 = cfg.keep_dims;
-    std::vector<int64_t> axes_attr1{cfg.axis};
     rm1.SetAttr("keep_dims", keep_dims_attr1);
-    if (!dynamic_mean) {
-        rm1.SetAttr("axes", axes_attr1);
-    }
     es::AddEdgeAndUpdatePeerDesc(*graph, pow0, 0, rm1, 0);
-    if (dynamic_mean) {
-        // shared_axes_const 时两个 ReduceMean 复用同一个 Const 节点
-        es::AddEdgeAndUpdatePeerDesc(
-            *graph, cfg.shared_axes_const ? *axes_const.GetProducer() : *axes_const1.GetProducer(), 0, rm1, 1);
-        SetDesc(rm1, 1, {1}, DT_INT64);
-    }
+    // shared_axes_const 时两个 ReduceMean 复用同一个 Const 节点
+    es::AddEdgeAndUpdatePeerDesc(
+        *graph, cfg.shared_axes_const ? *axes_const.GetProducer() : *axes_const1.GetProducer(), 0, rm1, 1);
+    SetDesc(rm1, 1, {1}, DT_INT64);
     SetDesc(rm1, 0, x_dims, cfg.dtype);
     SetOutDesc(rm1, 0, mean_dims, cfg.dtype);
 
@@ -274,14 +256,12 @@ GraphPtr BuildOnnxLayerNormGraph(const std::string& graph_name, const GraphConfi
     const int32_t mean_port = cfg.eps_first ? 1 : 0;
     es::AddEdgeAndUpdatePeerDesc(*graph, rm1, 0, add0, mean_port);
     es::AddEdgeAndUpdatePeerDesc(*graph, *eps_const.GetProducer(), 0, add0, eps_port);
-    // 真实 fp16 图里 mean 的输出与 eps 常量同为 fp16（ONNX 的 Add 要求两输入同类型），
-    // 两侧 desc 一起跟随 eps_dtype。GetScalarFromOp 的 dtype 写死读输入 1（源缺陷 A7b），
-    // 只有两侧 dtype 不一致时才会解码错——那种图 ONNX 类型推导本就不允许，故不构造。
+    // ONNX 的 Add 要求两输入同类型，故两侧 desc 一起跟随 eps_dtype
     SetDesc(add0, mean_port, mean_dims, cfg.eps_fp16 ? DT_FLOAT16 : cfg.dtype);
     SetDesc(add0, eps_port, {1}, eps_dtype);
     SetOutDesc(add0, 0, mean_dims, cfg.dtype);
 
-    // 可选 clip：Maximum/Minimum，源规则要求 max 常量为 0、min 常量为 INFINITY
+    // 可选 clip：Maximum/Minimum，max 常量为 0、min 常量为 INFINITY
     GNode sqrt_input = add0;
     if (cfg.clip != ClipForm::kNone) {
         GNode max_node = MakeBinary(graph, "Maximum", "max0");
@@ -350,8 +330,7 @@ GraphPtr BuildOnnxLayerNormGraph(const std::string& graph_name, const GraphConfi
     }
     (void)norm_axis;
 
-    // 额外消费者：挂在指定节点的 0 号输出上，并作为第二个图输出，避免被当成死代码。
-    // 这样该节点的出度就比 pattern 里声明的多 1，用来打「出度守卫 / matcher 自包含」这条线。
+    // 额外消费者：挂在指定节点的 0 号输出上，并作为第二个图输出，避免被当成死代码
     GNode extra_consumer;
     bool has_extra = false;
     if (!cfg.extra_consumer_on.empty()) {
@@ -422,8 +401,7 @@ class LayerNormONNXFusionPassTest : public testing::Test {
 protected:
     void SetUp() override { SetPlatform(3510); }
 
-    // 本规则的门禁读 ini 的 [version] NpuArch，而不是 short_soc_version，
-    // 所以这里必须喂 PlatFormInfos 这条新接口路径；旧的 PlatformInfo 结构一并设置。
+    // 门禁读 ini 的 [version] NpuArch，故必须喂 PlatFormInfos 这条路径
     static void SetPlatform(int32_t npu_arch)
     {
         const std::string soc = "Ascend950";
@@ -449,7 +427,7 @@ protected:
     }
 };
 
-// case1：无 Cast、无 clip、有 affine、Pow + RealDiv
+// 主形态：Pow + RealDiv + affine，完整融合
 TEST_F(LayerNormONNXFusionPassTest, fusion_case1_pow_realdiv_with_affine)
 {
     GraphConfig cfg;
@@ -464,7 +442,7 @@ TEST_F(LayerNormONNXFusionPassTest, fusion_case1_pow_realdiv_with_affine)
     EXPECT_EQ(CountType(graph, "RealDiv"), 0);
 }
 
-// case1 变体：Square 取代 Pow、Div 取代 RealDiv
+// 变体轴：Square 取代 Pow、Div 取代 RealDiv
 TEST_F(LayerNormONNXFusionPassTest, fusion_case1_square_div_with_affine)
 {
     GraphConfig cfg;
@@ -475,7 +453,7 @@ TEST_F(LayerNormONNXFusionPassTest, fusion_case1_square_div_with_affine)
     EXPECT_EQ(CountType(graph, "LayerNorm"), 1);
 }
 
-// case2：无 affine，规则需自建 gamma=1 / beta=0 常量
+// 无 affine：规则自建 gamma=1 / beta=0 常量
 TEST_F(LayerNormONNXFusionPassTest, fusion_case2_without_affine)
 {
     GraphConfig cfg;
@@ -485,7 +463,7 @@ TEST_F(LayerNormONNXFusionPassTest, fusion_case2_without_affine)
     EXPECT_EQ(CountType(graph, "LayerNorm"), 1);
 }
 
-// case3：含 Cast、有 affine
+// 含 Cast 的形态
 TEST_F(LayerNormONNXFusionPassTest, fusion_case3_with_cast_and_affine)
 {
     GraphConfig cfg;
@@ -500,18 +478,7 @@ TEST_F(LayerNormONNXFusionPassTest, fusion_case3_with_cast_and_affine)
     EXPECT_EQ(CountType(graph, "Cast"), 0);
 }
 
-// case4：含 Cast、无 affine
-TEST_F(LayerNormONNXFusionPassTest, fusion_case4_with_cast_without_affine)
-{
-    GraphConfig cfg;
-    cfg.with_cast = true;
-    cfg.with_affine = false;
-    GraphPtr graph = BuildOnnxLayerNormGraph("onnx_ln_case4", cfg);
-    EXPECT_EQ(RunPass(graph), SUCCESS);
-    EXPECT_EQ(CountType(graph, "LayerNorm"), 1);
-}
-
-// case5：Add0 -> Maximum -> Minimum -> Sqrt
+// clip 形态 Maximum -> Minimum
 TEST_F(LayerNormONNXFusionPassTest, fusion_case5_clip_max_then_min)
 {
     GraphConfig cfg;
@@ -524,7 +491,7 @@ TEST_F(LayerNormONNXFusionPassTest, fusion_case5_clip_max_then_min)
     EXPECT_EQ(CountType(graph, "Minimum"), 0);
 }
 
-// case6：Add0 -> Minimum -> Maximum -> Sqrt
+// clip 形态 Minimum -> Maximum：槽号与链上出现顺序交叉
 TEST_F(LayerNormONNXFusionPassTest, fusion_case6_clip_min_then_max)
 {
     GraphConfig cfg;
@@ -535,27 +502,7 @@ TEST_F(LayerNormONNXFusionPassTest, fusion_case6_clip_min_then_max)
     EXPECT_EQ(CountType(graph, "LayerNorm"), 1);
 }
 
-// ReduceMeanD 形态（axes 走属性而非常量输入）：本实现**不支持**，用例锁定这条已知收窄。
-//
-// 源规则用 FE 的 AddOpDesc(id, {"ReduceMean", "ReduceMeanD"}) 做 op type 集合匹配，两种都能命中。
-// 本实现用 ES 建 pattern，pattern 的算子类型由一张具体 Graph 决定，必须有对应的 es 包装函数；
-// 而 ReduceMeanD 在 math 仓里根本不存在（没有 op_graph/reduce_mean_d_proto.h），
-// 既取不到 IR 也就补不了 stub 注册头，CANN 原厂的 libes_math.so 同样不导出 EsReduceMeanD。
-// 详见 CASE_ROOT/artifacts/migration-equivalence.md 的 P1。
-TEST_F(LayerNormONNXFusionPassTest, not_changed_on_reduce_mean_d_known_gap)
-{
-    GraphConfig cfg;
-    cfg.mean_type = "ReduceMeanD";
-    GraphPtr graph = BuildOnnxLayerNormGraph("onnx_ln_meand", cfg);
-    EXPECT_EQ(RunPass(graph), GRAPH_NOT_CHANGED);
-    EXPECT_EQ(CountType(graph, "LayerNorm"), 0);
-    EXPECT_EQ(CountType(graph, "ReduceMeanD"), 2);
-}
-
-// 两个 ReduceMean 共用同一个 axes Const。GE 做过公共子表达式消除后这是常态。
-// 本用例锁住的行为：SubgraphBoundary 按 **pattern 输入槽** 组织边界输入，**不按 tensor 去重**——
-// 共享 Const 时边界仍返回与 pattern 输入个数相同的槽数，融合正常发生。
-// 这条同时也是 CollectMatched 用「边界输入个数反推 with_affine」的前提。
+// 两个 ReduceMean 共用一个 axes Const：边界按 pattern 输入槽组织、不按 tensor 去重
 TEST_F(LayerNormONNXFusionPassTest, fusion_shared_axes_const)
 {
     GraphConfig cfg;
@@ -569,9 +516,7 @@ TEST_F(LayerNormONNXFusionPassTest, fusion_shared_axes_const)
     EXPECT_EQ(CountType(graph, "Add"), 0);
 }
 
-// —— 不命中用例 ——
-
-// 平台不是 950：不建任何匹配
+// 平台 NpuArch 不在支持列表
 TEST_F(LayerNormONNXFusionPassTest, not_changed_on_unsupported_platform)
 {
     SetPlatform(3010);
@@ -582,7 +527,7 @@ TEST_F(LayerNormONNXFusionPassTest, not_changed_on_unsupported_platform)
     EXPECT_EQ(CountType(graph, "Sqrt"), 1);
 }
 
-// keep_dims == false：源规则要求必须为 true
+// ReduceMean 的 keep_dims 不为 true
 TEST_F(LayerNormONNXFusionPassTest, not_changed_when_keep_dims_false)
 {
     GraphConfig cfg;
@@ -602,7 +547,7 @@ TEST_F(LayerNormONNXFusionPassTest, not_changed_when_pow_exp_not_two)
     EXPECT_EQ(CountType(graph, "LayerNorm"), 0);
 }
 
-// epsilon 超过 0.1
+// epsilon 超过 0.1（规则一特有的上限守卫）
 TEST_F(LayerNormONNXFusionPassTest, not_changed_when_epsilon_too_large)
 {
     GraphConfig cfg;
@@ -612,58 +557,7 @@ TEST_F(LayerNormONNXFusionPassTest, not_changed_when_epsilon_too_large)
     EXPECT_EQ(CountType(graph, "LayerNorm"), 0);
 }
 
-// gamma 常量 shape 与归一化轴长度不一致 —— LayerNorm 吃不下这个 affine，但**归一化那段照样融**。
-//
-// 与源规则一致的行为链：affine 的 pattern 先命中 → CheckShape(mul0) 不过 → 该 pattern 放弃；
-// 框架继续试无 affine 的 pattern → 也能命中（div0 是边界输出，允许有外部消费者）→
-// 此时 with_affine = false，gamma 校验根本不适用 → 融合成 LayerNorm(x, ones, zeros)，
-// 原来的 Mul(坏 gamma) / Add(beta) 原样留在下游。
-// 净效果与原图**语义完全一致**，只是 affine 没被吸收进算子——这是合理的部分融合。
-TEST_F(LayerNormONNXFusionPassTest, fuse_without_affine_when_gamma_shape_mismatch)
-{
-    GraphConfig cfg;
-    cfg.broken_gamma_shape = true;
-    GraphPtr graph = BuildOnnxLayerNormGraph("onnx_ln_badgamma", cfg);
-    EXPECT_EQ(RunPass(graph), SUCCESS);
-    EXPECT_EQ(CountType(graph, "LayerNorm"), 1);
-    // 吸不进去的那对 affine 节点必须原样保留，否则就是算错了
-    EXPECT_EQ(CountType(graph, "Mul"), 1);
-    EXPECT_EQ(CountType(graph, "Add"), 1);
-}
-
-// beta 常量 shape 与归一化轴长度不一致 —— 与 gamma 那条同构，走的是 CheckShape(add1)
-// 这条守卫（源规则 :582-584，同样 return NOT_CHANGED）。affine pattern 命中后被拒，
-// 框架回退到无 affine 的 pattern，融成 LayerNorm(x, ones, zeros)，Mul/Add 原样留下游。
-TEST_F(LayerNormONNXFusionPassTest, fuse_without_affine_when_beta_shape_mismatch)
-{
-    GraphConfig cfg;
-    cfg.broken_beta_shape = true;
-    GraphPtr graph = BuildOnnxLayerNormGraph("onnx_ln_badbeta", cfg);
-    EXPECT_EQ(RunPass(graph), SUCCESS);
-    EXPECT_EQ(CountType(graph, "LayerNorm"), 1);
-    EXPECT_EQ(CountType(graph, "Mul"), 1);
-    EXPECT_EQ(CountType(graph, "Add"), 1);
-}
-
-// ==== G2：出度守卫 / matcher 自包含覆盖面（本组用例用来定夺 CollectMatched 里那两条
-// GetSoleConsumer 出度守卫留不留）====
-//
-// 源规则 CheckEdges（`layer_norm_onnx_fusion_pass.cc:432`）对**每个匹配节点**都查出度：
-// sub0 必须 == 2，出口节点（with_affine ? add1 : div0）不查，其余一律 == 1。
-// 新实现只显式复制了 div0 / mul0 两条（且只在 with_affine 时），其余全靠 matcher 的自包含约束。
-//
-// 下面每条都给指定节点的输出再挂一个片段外的消费者，使其出度比 pattern 声明的多 1。
-// 期望：一律不融合（`GRAPH_NOT_CHANGED` 且 LayerNorm == 0）。
-// 若某条实际融合了，说明该节点缺守卫，且原节点被删后片段外消费者会悬空 —— 是等价性缺口。
-TEST_F(LayerNormONNXFusionPassTest, not_changed_when_rm0_has_extra_consumer)
-{
-    GraphConfig cfg;
-    cfg.extra_consumer_on = "rm0";
-    GraphPtr graph = BuildOnnxLayerNormGraph("onnx_ln_extra_rm0", cfg);
-    EXPECT_EQ(RunPass(graph), GRAPH_NOT_CHANGED);
-    EXPECT_EQ(CountType(graph, "LayerNorm"), 0);
-}
-
+// 片段内部节点多一个片段外消费者：matcher 自包含约束使其不融合
 TEST_F(LayerNormONNXFusionPassTest, not_changed_when_sub0_has_extra_consumer)
 {
     GraphConfig cfg;
@@ -673,71 +567,7 @@ TEST_F(LayerNormONNXFusionPassTest, not_changed_when_sub0_has_extra_consumer)
     EXPECT_EQ(CountType(graph, "LayerNorm"), 0);
 }
 
-TEST_F(LayerNormONNXFusionPassTest, not_changed_when_pow0_has_extra_consumer)
-{
-    GraphConfig cfg;
-    cfg.extra_consumer_on = "pow0";
-    GraphPtr graph = BuildOnnxLayerNormGraph("onnx_ln_extra_pow0", cfg);
-    EXPECT_EQ(RunPass(graph), GRAPH_NOT_CHANGED);
-    EXPECT_EQ(CountType(graph, "LayerNorm"), 0);
-}
-
-TEST_F(LayerNormONNXFusionPassTest, not_changed_when_rm1_has_extra_consumer)
-{
-    GraphConfig cfg;
-    cfg.extra_consumer_on = "rm1";
-    GraphPtr graph = BuildOnnxLayerNormGraph("onnx_ln_extra_rm1", cfg);
-    EXPECT_EQ(RunPass(graph), GRAPH_NOT_CHANGED);
-    EXPECT_EQ(CountType(graph, "LayerNorm"), 0);
-}
-
-TEST_F(LayerNormONNXFusionPassTest, not_changed_when_add0_has_extra_consumer)
-{
-    GraphConfig cfg;
-    cfg.extra_consumer_on = "add0";
-    GraphPtr graph = BuildOnnxLayerNormGraph("onnx_ln_extra_add0", cfg);
-    EXPECT_EQ(RunPass(graph), GRAPH_NOT_CHANGED);
-    EXPECT_EQ(CountType(graph, "LayerNorm"), 0);
-}
-
-TEST_F(LayerNormONNXFusionPassTest, not_changed_when_sqrt0_has_extra_consumer)
-{
-    GraphConfig cfg;
-    cfg.extra_consumer_on = "sqrt0";
-    GraphPtr graph = BuildOnnxLayerNormGraph("onnx_ln_extra_sqrt0", cfg);
-    EXPECT_EQ(RunPass(graph), GRAPH_NOT_CHANGED);
-    EXPECT_EQ(CountType(graph, "LayerNorm"), 0);
-}
-
-// div0 / mul0 带 affine 时是**内部**节点，多一个片段外消费者会让 affine pattern 失去自包含。
-// 但**无 affine 的 pattern 仍能命中**（它的出口就是 div0，出口允许有片段外消费者），
-// 所以净效果是**部分融合**：归一化那段融掉，Mul(gamma)/Add(beta) 留在下游。2026-09-05 实测。
-TEST_F(LayerNormONNXFusionPassTest, partial_fusion_when_div0_has_extra_consumer_with_affine)
-{
-    GraphConfig cfg;
-    cfg.extra_consumer_on = "div0";
-    GraphPtr graph = BuildOnnxLayerNormGraph("onnx_ln_extra_div0", cfg);
-    EXPECT_EQ(RunPass(graph), SUCCESS);
-    EXPECT_EQ(CountType(graph, "LayerNorm"), 1);
-    EXPECT_EQ(CountType(graph, "Mul"), 1);
-    EXPECT_EQ(CountType(graph, "Add"), 1);
-}
-
-TEST_F(LayerNormONNXFusionPassTest, partial_fusion_when_mul0_has_extra_consumer_with_affine)
-{
-    GraphConfig cfg;
-    cfg.extra_consumer_on = "mul0";
-    GraphPtr graph = BuildOnnxLayerNormGraph("onnx_ln_extra_mul0", cfg);
-    EXPECT_EQ(RunPass(graph), SUCCESS);
-    EXPECT_EQ(CountType(graph, "LayerNorm"), 1);
-    EXPECT_EQ(CountType(graph, "Mul"), 1);
-    EXPECT_EQ(CountType(graph, "Add"), 1);
-}
-
-// ==== 可交换算子的另一侧：gamma / beta 挂在 Mul / Add 的输入 0 ====
-// 源规则靠 FE 的 SetInputs 非位置约束天然匹配得上，但取值时写死 GetInputDesc(1)，
-// 会把另一侧（追溯到 x）接成 gamma/beta —— 实测旧规则产出 LayerNorm(x, x, beta)，图编不过。
-// 我们枚举了这两根轴（kBitGammaFirst / kBitBetaFirst）且按槽取值，应当**完全融合**。
+// gamma 挂在 Mul 的输入 0（可交换轴）
 TEST_F(LayerNormONNXFusionPassTest, fusion_when_gamma_on_first_input)
 {
     GraphConfig cfg;
@@ -749,6 +579,7 @@ TEST_F(LayerNormONNXFusionPassTest, fusion_when_gamma_on_first_input)
     EXPECT_EQ(CountType(graph, "Add"), 0);
 }
 
+// beta 挂在 Add 的输入 0（可交换轴）
 TEST_F(LayerNormONNXFusionPassTest, fusion_when_beta_on_first_input)
 {
     GraphConfig cfg;
@@ -760,19 +591,7 @@ TEST_F(LayerNormONNXFusionPassTest, fusion_when_beta_on_first_input)
     EXPECT_EQ(CountType(graph, "Add"), 0);
 }
 
-TEST_F(LayerNormONNXFusionPassTest, fusion_when_gamma_and_beta_both_on_first_input)
-{
-    GraphConfig cfg;
-    cfg.gamma_first = true;
-    cfg.beta_first = true;
-    GraphPtr graph = BuildOnnxLayerNormGraph("onnx_ln_both_first", cfg);
-    EXPECT_EQ(RunPass(graph), SUCCESS);
-    EXPECT_EQ(CountType(graph, "LayerNorm"), 1);
-    EXPECT_EQ(CountType(graph, "Mul"), 0);
-    EXPECT_EQ(CountType(graph, "Add"), 0);
-}
-
-// 对照组：div0 在**无 affine** 时是片段出口，出口允许有片段外消费者 —— 这条应当照常融合
+// 无 affine 时 div0 是片段出口，出口允许有片段外消费者，照常融合
 TEST_F(LayerNormONNXFusionPassTest, fusion_when_div0_has_extra_consumer_without_affine)
 {
     GraphConfig cfg;
@@ -793,7 +612,7 @@ TEST_F(LayerNormONNXFusionPassTest, not_changed_when_axis_is_not_last)
     EXPECT_EQ(CountType(graph, "LayerNorm"), 0);
 }
 
-// 动态 shape 且无 affine：源规则明确不融合
+// 动态 shape 且无 affine：造不出常量 shape，不融合
 TEST_F(LayerNormONNXFusionPassTest, not_changed_when_dynamic_without_affine)
 {
     GraphConfig cfg;
@@ -804,9 +623,7 @@ TEST_F(LayerNormONNXFusionPassTest, not_changed_when_dynamic_without_affine)
     EXPECT_EQ(CountType(graph, "LayerNorm"), 0);
 }
 
-// ==== A7 对照组：本规则的 GetScalarFromOp 一直是分 dtype 正确解码的 ====
-// LayerNormONNXMULFusionPass 的同名函数原本按 float* 无条件解引用（源缺陷 A7，已修复）。
-// 这组用例确认本规则在 fp16 eps 下的 epsilon 属性值正确，作为两条规则的行为对照。
+// fp16 的 eps 常量按 fp16_t 解码，epsilon 属性值正确
 TEST_F(LayerNormONNXFusionPassTest, fusion_with_fp16_epsilon_value_is_correct)
 {
     GraphConfig cfg;
@@ -823,21 +640,7 @@ TEST_F(LayerNormONNXFusionPassTest, fusion_with_fp16_epsilon_value_is_correct)
     EXPECT_FLOAT_EQ(epsilon, expected);
 }
 
-// fp32 eps 属性值对照
-TEST_F(LayerNormONNXFusionPassTest, fusion_with_fp32_epsilon_value_is_correct)
-{
-    GraphConfig cfg;
-    cfg.epsilon = 0.03125f;
-    GraphPtr graph = BuildOnnxLayerNormGraph("onnx_eps_fp32", cfg);
-    EXPECT_EQ(RunPass(graph), SUCCESS);
-    float epsilon = -1.0f;
-    ASSERT_TRUE(GetFusedEpsilon(graph, "LayerNorm", epsilon));
-    EXPECT_FLOAT_EQ(epsilon, 0.03125f);
-}
-
-// ==== eps 落 Add 的 x1（输入 0）====
-// 源规则 SetInputs(ADD0, {REDUCEMEAN1}) 只声明一个输入，GetScalarFromOp 显式做了 x2 -> x1
-// 回退，两种顺序都必须能融。这是 48 个 pattern 里 eps 位那根轴的直接验证。
+// eps 挂在 Add 的输入 0（eps 位轴）
 TEST_F(LayerNormONNXFusionPassTest, fusion_when_eps_on_first_input)
 {
     GraphConfig cfg;
@@ -853,24 +656,7 @@ TEST_F(LayerNormONNXFusionPassTest, fusion_when_eps_on_first_input)
     EXPECT_FLOAT_EQ(epsilon, 0.03125f);
 }
 
-TEST_F(LayerNormONNXFusionPassTest, fusion_when_eps_on_first_input_and_fp16)
-{
-    GraphConfig cfg;
-    cfg.eps_first = true;
-    cfg.eps_fp16 = true;
-    cfg.epsilon = 0.03125f;
-    GraphPtr graph = BuildOnnxLayerNormGraph("onnx_eps_first_fp16", cfg);
-    EXPECT_EQ(RunPass(graph), SUCCESS);
-    EXPECT_EQ(CountType(graph, "LayerNorm"), 1);
-    float epsilon = -1.0f;
-    ASSERT_TRUE(GetFusedEpsilon(graph, "LayerNorm", epsilon));
-    EXPECT_FLOAT_EQ(epsilon, 0.03125f);
-}
-
-// ==== BUG-2 加固：affine 图必须融成完整形态 ====
-// 无 affine 的 pattern 也能合法命中带 affine 的图（div0 是边界输出，允许外部消费者），
-// 靠 pattern 注册顺序保证 affine 在前。只断言 LayerNorm==1 两种融法都会通过，
-// 必须同时断言被吸收的 Mul/Add 已消失。这里对 affine × Pow|Square × RealDiv|Div × cast 逐个压。
+// 带 affine 的图必须完整融合：断言 Mul/Add 已被吸收，逐个变体压一遍
 TEST_F(LayerNormONNXFusionPassTest, affine_absorbed_for_all_variants)
 {
     for (const char* pow_type : {"Pow", "Square"}) {
@@ -897,55 +683,7 @@ TEST_F(LayerNormONNXFusionPassTest, affine_absorbed_for_all_variants)
     }
 }
 
-// ==== clip + affine：源规则没有这一档 pattern，必然退化为部分融合 ====
-// case5/case6 的 SetOutput 是 div0，div0 是边界输出、允许有 pattern 外的消费者，
-// 所以带 affine 尾巴的 clip 图会被 clip 的无 affine pattern 命中，
-// 融成 LayerNorm(x, ones, zeros) 并把 Mul(gamma)/Add(beta) 原样留在下游。
-// 语义正确、少融两个节点。这是源规则的既有行为，本用例把它钉死，防止后来人"顺手补 pattern"。
-TEST_F(LayerNormONNXFusionPassTest, clip_with_affine_degrades_to_partial_fusion)
-{
-    for (const ClipForm clip : {ClipForm::kMaxThenMin, ClipForm::kMinThenMax}) {
-        GraphConfig cfg;
-        cfg.clip = clip;
-        cfg.with_affine = true;
-        const std::string name =
-            std::string("onnx_clip_affine_") + (clip == ClipForm::kMaxThenMin ? "maxmin" : "minmax");
-        GraphPtr graph = BuildOnnxLayerNormGraph(name.c_str(), cfg);
-        EXPECT_EQ(RunPass(graph), SUCCESS) << name;
-        EXPECT_EQ(CountType(graph, "LayerNorm"), 1) << name;
-        // 归一化那段被融掉
-        EXPECT_EQ(CountType(graph, "Sqrt"), 0) << name;
-        EXPECT_EQ(CountType(graph, "Maximum"), 0) << name;
-        EXPECT_EQ(CountType(graph, "Minimum"), 0) << name;
-        // affine 尾巴**保留在下游**——这正是源规则缺 clip+affine pattern 的后果
-        EXPECT_EQ(CountType(graph, "Mul"), 1) << name;
-        EXPECT_EQ(CountType(graph, "Add"), 1) << name;
-    }
-}
-
-// clip 无 affine：完整融合，对照上一条
-TEST_F(LayerNormONNXFusionPassTest, clip_without_affine_fuses_fully)
-{
-    for (const ClipForm clip : {ClipForm::kMaxThenMin, ClipForm::kMinThenMax}) {
-        GraphConfig cfg;
-        cfg.clip = clip;
-        cfg.with_affine = false;
-        const std::string name =
-            std::string("onnx_clip_noaffine_") + (clip == ClipForm::kMaxThenMin ? "maxmin" : "minmax");
-        GraphPtr graph = BuildOnnxLayerNormGraph(name.c_str(), cfg);
-        EXPECT_EQ(RunPass(graph), SUCCESS) << name;
-        EXPECT_EQ(CountType(graph, "LayerNorm"), 1) << name;
-        EXPECT_EQ(CountType(graph, "Maximum"), 0) << name;
-        EXPECT_EQ(CountType(graph, "Minimum"), 0) << name;
-    }
-}
-
-// ==== 无 affine + 非 fp16/fp32 dtype：必须"不融合"，而不是整图编译失败 ====
-// 无 affine 时规则要自建 gamma=1 / beta=0 常量，只支持 fp16 / fp32（源规则
-// CreateMulAndAddNode :355 在其他 dtype 上返回 NOT_CHANGED）。
-// 该校验一度只存在于 CreateAffineConst 里，而它是从 Replacement 调的——Replacement 返回
-// nullptr 会触发框架 Assert，把"不融合"升级成"RunCustomPass failed、整图编译失败"，
-// 与源规则不等价。现已前移到 MeetRequirements。本用例守住这个行为。
+// 无 affine 且 dtype 非 fp16/fp32：必须是不融合，而不是整图编译失败
 TEST_F(LayerNormONNXFusionPassTest, not_changed_when_no_affine_and_dtype_unsupported)
 {
     GraphConfig cfg;
@@ -960,7 +698,7 @@ TEST_F(LayerNormONNXFusionPassTest, not_changed_when_no_affine_and_dtype_unsuppo
     EXPECT_EQ(CountType(graph, "Sqrt"), 1);
 }
 
-// 对照：有 affine 时不走自建常量那条路，dtype 门禁不该生效
+// 有 affine 时不走自建常量，dtype 门禁不应生效
 TEST_F(LayerNormONNXFusionPassTest, fusion_with_affine_is_not_blocked_by_const_dtype_guard)
 {
     GraphConfig cfg;

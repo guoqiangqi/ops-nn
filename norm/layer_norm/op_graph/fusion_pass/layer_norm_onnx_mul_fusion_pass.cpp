@@ -16,6 +16,7 @@
 
 #include <cmath>
 #include <limits>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -29,8 +30,7 @@ namespace ops {
 namespace {
 const std::string kPassName = "LayerNormONNXMULFusionPass";
 
-// 捕获序号，跨全部 pattern 语义一致；只捕获所有形态都存在的 8 个节点，
-// 可选的 mul1 / add1 在拿到真实节点后顺边走一步确定。
+// 只捕获所有形态都存在的 8 个节点；
 constexpr size_t kCapMean0 = 0U;
 constexpr size_t kCapSub0 = 1U;
 constexpr size_t kCapSub1 = 2U;
@@ -46,12 +46,12 @@ constexpr size_t kInputAxes0 = 1U;
 constexpr size_t kInputAxes1 = 2U;
 constexpr size_t kInputEps = 3U;
 constexpr size_t kFixedInputNum = 4U;
-// affine 恒定多贡献 gamma / beta 两个边界输入——CollectMatched 靠这个反推 with_affine
+// affine 恒定 gamma / beta 两个边界输入
 constexpr size_t kAffineInputNum = 2U;
 
 constexpr float kPowExpSquare = 2.0f;
 constexpr float kPowSqrtExpValue = 0.5f;
-// fp16 的 1.0 的位模式（源规则 :64）。源规则按 IsAfterV35() 二选一，950 上恒真，直写。
+// fp16 的 1.0 的位模式。
 constexpr uint16_t kHalfOneBits = 15360U;
 
 constexpr size_t kScalarDimNum = 1U;
@@ -59,21 +59,15 @@ constexpr int64_t kScalarDimValue = 1L;
 constexpr int64_t kLastAxis = -1L;
 constexpr int64_t kBeginParamsAxis = -1L;
 
-// 稠密变体轴压成配置字（源规则用类型集合和不声明操作数位置压掉的轴，ES 侧只能逐个枚举）：
-//   bit0 平方支路   0 = Mul(sub1, sub1)  1 = Pow(sub1, exp)
-//   bit1 开方支路   0 = Sqrt(add0)       1 = Pow(add0, exp)
-//   bit2 eps 位置   0 = Add(mean1, eps)  1 = Add(eps, mean1)
-//   bit3 gamma 位置 0 = Mul(div0, gamma) 1 = Mul(gamma, div0)
-//   bit4 beta  位置 0 = Add(mul1, beta)  1 = Add(beta, mul1)
-// Mul / Add 可交换、ONNX 两种顺序都出现过，不枚举就退化成部分融合；bit3/bit4 仅 with_affine 有意义
-// （无 affine 没有 gamma/beta 槽，两取值建出同一 pattern），Patterns() 在那一档跳过。
+// bit0 Mul/Pow;  bit1 Sqrt/Pow;  bit2 Add-eps;  bit3 Mul-gamma;  bit4 Add-beta;
+// Mul / Add 可交换;    bit3/bit4 仅 with_affine 有意义（无 affine 没有 gamma/beta 槽），Patterns() 在那一档跳过。
 constexpr size_t kBitWithPow = 0U;
 constexpr size_t kBitRsqrtIsPow = 1U;
 constexpr size_t kBitEpsFirst = 2U;
 constexpr size_t kBitGammaFirst = 3U;
 constexpr size_t kBitBetaFirst = 4U;
 constexpr size_t kCommConfigNum = 32U;
-// pattern 总数 = 32（有 affine，bit0~bit4 全用） + 8（无 affine，bit3/bit4 无意义故跳过）。
+// pattern 总数 = 32（有 affine，bit0~bit4 全用） + 8（无 affine，bit3/bit4 无意义跳过）。
 constexpr size_t kExpectedPatternNum = 40U;
 
 bool IsBitSet(size_t config, size_t bit)
@@ -81,9 +75,7 @@ bool IsBitSet(size_t config, size_t bit)
     return ((config >> bit) & 1U) != 0U;
 }
 
-// 平台门禁按 NpuArch（3510 = 950 那一代架构，也覆盖 Ascend350），不用随版本改名的 short_soc_version。
-// 与 LayerNormONNXFusionPass 里的同名实现各自独立，两条规则不共享代码。
-const std::string kSupportedNpuArch = "3510";
+const std::set<std::string> kSupportedNpuArch = {"3510", "5102"};
 
 bool IsSupportedPlatform()
 {
@@ -100,7 +92,7 @@ bool IsSupportedPlatform()
         return false;
     }
     OPS_LOG_D(kPassName.c_str(), "Platform NpuArch: %s", arch_str.c_str());
-    if (arch_str != kSupportedNpuArch) {
+    if (kSupportedNpuArch.count(arch_str) == 0U) {
         OPS_LOG_D(kPassName.c_str(), "Platform %s is not supported, Skip.", arch_str.c_str());
         return false;
     }
@@ -125,10 +117,7 @@ std::string NameOf(const GNode& node)
     return std::string(name.GetString());
 }
 
-// ============================ 按 pattern 输入槽取值 ============================
-// 见 LayerNormONNXFusionPass 同名函数。核心：pattern 输入按槽声明，命中后 SubgraphBoundary 按同一
-// 顺序回报，数据 / shape / dtype 三样同源，源缺陷 A7b 在结构上不复存在。
-// GetAllInputs() 是列表，本规则每槽只喂一个节点故取 at(0)。**一槽喂多处时必须改。**
+// GetAllInputs() 是列表，本规则每槽只喂一个节点故取 at(0)。
 bool SlotIo(const std::vector<SubgraphInput>& boundary, size_t slot, NodeIo& io)
 {
     if (slot >= boundary.size()) {
@@ -145,8 +134,7 @@ bool SlotIo(const std::vector<SubgraphInput>& boundary, size_t slot, NodeIo& io)
     return true;
 }
 
-// 按边界槽取整型向量（axes 常量），只接受 int32 / int64（源规则 GetConstValue :406 同）。
-// 源规则是 GetConstIntVec(node, 硬编码 index)：那个值与本槽号数值上可能相同，但语义不同。
+// 按边界槽取整型向量（axes 常量）。
 bool IntVecAt(const std::vector<SubgraphInput>& boundary, size_t slot, std::vector<int64_t>& values)
 {
     NodeIo io;
@@ -215,8 +203,7 @@ InputLayout MakeLayout(bool with_pow, bool rsqrt_is_pow, bool with_affine)
     return l;
 }
 
-// 按边界槽取标量常量的值，与 LayerNormONNXFusionPass 的同名函数逐条一致。保留源规则口径：
-// shape 必须是标量、dtype 只收 float / fp16；fp16 按 fp16_t 解码（源规则二按 float* 读是缺陷 A7，已修）。
+// 按边界槽取标量常量的值。口径：shape 必须是标量。
 bool ScalarAt(const std::vector<SubgraphInput>& boundary, size_t slot, float32_t& value)
 {
     NodeIo io;
@@ -237,8 +224,6 @@ bool ScalarAt(const std::vector<SubgraphInput>& boundary, size_t slot, float32_t
 
     const std::vector<int64_t> tensor_dims = desc.GetShape().GetDims();
     if (!tensor_dims.empty()) {
-        // dim < 0 即动态：-1 是 unknown dim、-2 是 unknown rank，两者都不接。
-        // 源规则这里用 FE 的 PatternFusionUtil::IsUnknownShape，GE 侧没有该 util。
         if (tensor_dims[0] < 0L) {
             OPS_LOG_D(kPassName.c_str(), "guard_rejected : cannot be applied for unknown shape.");
             return false;
@@ -289,7 +274,6 @@ struct Matched {
     std::vector<int64_t> input_dims;
     float32_t epsilon = 0.0f;
 
-    // 由 CollectMatched 填好：pattern 输入槽布局 + 框架回报的边界输入。取任何常量都用 (boundary, 槽号)。
     InputLayout layout;
     std::vector<SubgraphInput> boundary;
 };
@@ -317,12 +301,6 @@ bool CollectMatched(const std::unique_ptr<MatchResult>& match_result, Matched& m
     m.with_pow = (TypeOf(m.square_node) == "Pow");
     m.rsqrt_is_pow = (TypeOf(m.rsqrt0) == "Pow");
 
-    // 【必须】sub0 与 sub1 必须是两个**不同**的节点。
-    // ES 的 matcher 允许两个 pattern 节点映射到同一个图节点（实测），于是本规则会命中
-    // LayerNormONNXFusionPass 那种「一个 Sub 同时喂平方支路和分子」的图，把对方的图抢去融合，
-    // 而本规则不校验 epsilon 上限（规则一校验 <= 0.1），等于绕过对方的守卫——实测 eps=0.5 的图被抢。
-    // 源规则靠出度守卫（sub0 出度须 == 1）隐式排除；matcher 的自包含覆盖不了：两个槽各吸收一条出边后
-    // 自包含看起来是满足的。所以必须显式判。
     if (NameOf(m.sub0) == NameOf(m.sub1)) {
         OPS_LOG_D(kPassName.c_str(),
                   "guard_rejected : sub0 and sub1 are the same node, this is LayerNormONNXFusionPass's shape.");
@@ -336,7 +314,6 @@ bool CollectMatched(const std::unique_ptr<MatchResult>& match_result, Matched& m
         return false;
     }
     // base = 无 affine 时的边界输入个数：4 固定槽 + Pow 平方的指数 + Pow 开方的指数。affine 恒定多两个槽，
-    // 比个数即可反推形态——不能改成顺 div0 看有没有 Mul，无 affine 的 pattern 也能命中带 affine 的图。
     const size_t base = kFixedInputNum + (m.with_pow ? 1U : 0U) + (m.rsqrt_is_pow ? 1U : 0U);
     if (boundary_inputs.size() == base) {
         m.with_affine = false;
@@ -348,14 +325,9 @@ bool CollectMatched(const std::unique_ptr<MatchResult>& match_result, Matched& m
         return false;
     }
 
-    // 顺序不能颠倒：槽号依赖 layout，layout 依赖 with_affine，with_affine 靠上面的边界个数反推。
     m.layout = MakeLayout(m.with_pow, m.rsqrt_is_pow, m.with_affine);
     m.boundary = boundary_inputs;
 
-    // mul1 / add1 按槽取：消费 gamma 的节点就是 mul1，消费 beta 的就是 add1。源规则还要算
-    // gamma_idx = 1 - div0 所连端口（源 :670），按槽取之后端口由 layout.gamma 直接给出。
-    // 这里原有的两条 GetSoleConsumer 出度守卫是死代码（2026-09-05 UT 实测）：matcher 强制片段自包含，
-    // affine pattern 命中 ⇒ div0/mul1 出度必为 1；出度超标 ⇒ 匹不上 ⇒ with_affine=false，本段不执行。
     if (m.with_affine) {
         NodeIo gamma_io;
         NodeIo beta_io;
@@ -369,8 +341,6 @@ bool CollectMatched(const std::unique_ptr<MatchResult>& match_result, Matched& m
     return true;
 }
 
-// ① axes 与 keep_dims：源规则 :587-641。**取 keep_dims 与判 keep_dims 之间隔着 axes 的判定，
-// 是源规则的顺序，不能合并** —— 合并会改变哪条守卫先拒。② 顺带定下 m.input_dims 与末轴约束。
 bool CheckAxesAndKeepDims(Matched& m)
 {
     if (!IntVecAt(m.boundary, kInputAxes0, m.axes0) || !IntVecAt(m.boundary, kInputAxes1, m.axes1)) {
@@ -409,7 +379,7 @@ bool CheckAxesAndKeepDims(Matched& m)
     return true;
 }
 
-// ③ 两个 Pow 指数常量：开方支路须为 0.5，平方支路须为 2。
+// 两个 Pow 指数常量：开方支路须为 0.5，平方支路须为 2。
 bool CheckExponents(const Matched& m)
 {
     if (m.rsqrt_is_pow) {
@@ -438,8 +408,7 @@ bool CheckExponents(const Matched& m)
     return true;
 }
 
-// ⑤ 源规则 :681-704：950（IsAfterV35 恒真）上要求 gamma / beta 都是 1 维且长度相等。
-// without-affine 场景由本规则新造的常量恒为 1 维且等长，与源规则「先造节点再校验」等价。
+// gamma / beta 必须都是 1 维且长度相等。without-affine 场景新造的常量恒满足，故不必判。
 bool CheckAffineShapes(const Matched& m)
 {
     TensorDesc gamma_desc;
@@ -473,13 +442,12 @@ bool CheckAffineShapes(const Matched& m)
     return true;
 }
 
-// 源规则 :583-704 的属性 / 常量守卫，按组拆分见上面三个 Check*。执行顺序即拒绝顺序，不可调。
+// 属性 / 常量守卫
 bool CheckValue(Matched& m)
 {
     if (!CheckAxesAndKeepDims(m) || !CheckExponents(m)) {
         return false;
     }
-    // epsilon：源规则**不做上限校验**（与 LayerNormONNXFusionPass 的 <= 0.1 不同）
     if (!ScalarAt(m.boundary, kInputEps, m.epsilon)) {
         OPS_LOG_D(kPassName.c_str(), "guard_rejected : fail to get value from const node of add0.");
         return false;
@@ -533,9 +501,7 @@ PatternUniqPtr MakePattern(bool with_affine, size_t config)
     return pattern;
 }
 
-// without-affine：源规则先造 Mul(ones)/Add(zeros) 再折叠，此处直接在替换图里造等价常量。
-// 常量 shape 取 [x_dims[rank-1]]（源规则在 IsAfterV35 分支下 axes 只 push 了最后一维），
-// dtype 跟随 div0。
+// without-affine 时在替换图里造 gamma=1 / beta=0 常量。
 bool CreateAffineConst(es::EsGraphBuilder& builder, const Matched& m, es::EsTensorHolder& gamma,
                        es::EsTensorHolder& beta, TensorDesc& param_desc)
 {
@@ -578,14 +544,9 @@ std::vector<PatternUniqPtr> LayerNormONNXMULFusionPass::Patterns()
 {
     OPS_LOG_D(kPassName.c_str(), "Enter Patterns for LayerNormONNXMULFusionPass.");
     std::vector<PatternUniqPtr> patterns;
-    // 32 个配置字（有 affine，bit0~bit4 全用） + 8 个（无 affine，bit3/bit4 无意义跳过） = 40 个 pattern。
-    // **with_affine 必须放外层且 true 在前**：div0 是边界输出、允许外部消费者，无 affine 的 pattern 也能
-    // 命中带 affine 的图，先命中就少融 Mul(gamma)/Add(beta)。源规则同序（pattern1/3 先于 2/4）。
-    // 放外层比逐组交错约束更强；五个轴对任一张图互斥，同一张图只可能命中一个配置字，重排不改变结果。
     patterns.reserve(kExpectedPatternNum);
     for (const bool with_affine : {true, false}) {
         for (size_t config = 0U; config < kCommConfigNum; ++config) {
-            // 无 affine 的形态没有 gamma / beta 输入槽，bit3 / bit4 会建出完全相同的 pattern
             if (!with_affine && (IsBitSet(config, kBitGammaFirst) || IsBitSet(config, kBitBetaFirst))) {
                 continue;
             }
@@ -598,8 +559,6 @@ std::vector<PatternUniqPtr> LayerNormONNXMULFusionPass::Patterns()
 bool LayerNormONNXMULFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
 {
     OPS_LOG_D(kPassName.c_str(), "guard_begin.");
-    // 平台门禁放这里而不是 Patterns()：与仓内其余 ES 规则一致（SoftmaxGradExt / Bucketize / PReluGrad 等）。
-    // 放 Patterns() 会让不支持的平台上本规则连 pattern 都没有，日志时机与其它规则对不齐。
     if (!IsSupportedPlatform()) {
         return false;
     }
@@ -611,9 +570,7 @@ bool LayerNormONNXMULFusionPass::MeetRequirements(const std::unique_ptr<MatchRes
         return false;
     }
 
-    // 【等价性】无 affine 时要自建 gamma=1 / beta=0 常量，只支持 fp16 / fp32（源规则 CreateMulAndAddNode :183）。
-    // **必须在这里校验、不能留到 Replacement**：Replacement 返回 nullptr 会触发框架 Assert → 整图编译失败，
-    // 而源规则的语义是「不融合」。校验通过后 CreateAffineConst 的 dtype 失败分支即不可达。
+    // 无 affine 时要自建 gamma=1 / beta=0 常量，只支持 fp16 / fp32。
     if (!m.with_affine) {
         TensorDesc div_out_desc;
         if (m.div0.GetOutputDesc(0, div_out_desc) != GRAPH_SUCCESS) {
@@ -695,8 +652,7 @@ std::unique_ptr<Graph> LayerNormONNXMULFusionPass::Replacement(const std::unique
         beta_desc = const_desc;
     }
 
-    // 源规则 :745-747：begin_norm_axis 取 axes0[0] 原值（可能是 -1，不做归一化），
-    // begin_params_axis 恒为 -1。目标算子在 950（非 310P）上恒为 LayerNormV3。
+    // begin_norm_axis 取 axes0[0] 原值（可能是 -1，不做归一化），begin_params_axis 恒为 -1。
     auto layer_norm =
         es::LayerNormV3(placeholders[kInputX], gamma, beta, m.axes0[0], kBeginParamsAxis, m.epsilon);
 
