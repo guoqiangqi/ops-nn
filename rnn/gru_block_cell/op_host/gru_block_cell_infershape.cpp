@@ -21,9 +21,15 @@
 //       视图（元素总数 2H/H，spec boundary「bRu 沿 batch 维广播 size-1 维」）；
 //       违规返回 GRAPH_FAILED + 报错日志；
 //     - 无 broadcast / DynamicShape 分支（输出不依赖输入值）；B/I/H 为 0 → 拒绝。
-//   增补图模式参数校验（输出 shape 描述符校验语义，对齐 ACLNN 输出描述符校验）：
-//     - 声明输出 shape 冲突拒绝：声明完全具体且 ≠ 推导 [B,H] → GRAPH_FAILED；
-//       未声明（rank 0）/动态声明（含未知维）交由推导覆写。
+//   动态 rank 适配（OpDef DynamicRankSupportFlag(true)，GE -2 语义）：
+//     - 声明 [-2]（未知 rank）的输入以 rank1 [-2] 进入推导——跳过其静态 rank/布局
+//       校验、相关 B/I/H 记 -1（未知占位），输出按未知维 [-1,H]/[-1,-1] 下发；
+//     - 数学契约不变：执行期实际供数 shape 仍须满足 6 输入 shape 契约，由 arch35
+//       TilingFunc [V3]-[V5] 以实际 StorageShape 兜底校验（推导期无法核实的约束
+//       全部后移至执行期，不放松）；具体非法 rank/dims 的静态拒绝口径不退化。
+//   声明输出 shape 冲突判定已移除（动态同图多次 RunGraph 的上一轮定形输出与真实
+//   用户声明在推导层不可区分，且静态在线图路零命中——见 gru_infershape 命名空间
+//   头注释与下方输出段注释）。
 //
 // CONTENTS:
 //   - InferShape4GruBlockCell() — shape inference function
@@ -45,8 +51,28 @@ constexpr size_t INPUT_NUM = 6;
 // 输出数量（r/u/c/h）
 constexpr size_t OUTPUT_NUM = 4;
 
+// 未知 rank 声明值（GE -2 语义：整个 shape 恰为 [-2]，即 rank 1 且 dim0 == -2）
+constexpr int64_t UNKNOWN_RANK_DIM = -2;
+
 // 维度已知（≥0：-1/-2 为未知/任意占位，动态场景跳过值校验）
 inline bool DimKnown(int64_t d) { return d >= 0; }
+
+// 输入是否为未知 rank 声明 [-2]（动态 rank，OpDef DynamicRankSupportFlag(true)）：
+// 构图期以 [-2] 进入推导时，该输入的 rank/布局未知，跳过其静态校验。
+// 数学契约不变——执行期实际供数 shape 仍须满足 6 输入 shape 契约
+// （x/hPrev/wRu/wC rank=2 等），由 arch35 TilingFunc [V3]-[V5] 以实际
+// StorageShape 兜底校验（推导期无法核实的约束全部后移，不放松）。
+inline bool IsUnknownRank(const gert::Shape* s) { return s->GetDimNum() == 1 && s->GetDim(0) == UNKNOWN_RANK_DIM; }
+
+// 按索引取维：未知 rank 声明或索引越界返回 -1（未知维占位，交 DimKnown 守卫跳过）。
+// 防护 GetDim 越界读（如 [-2] 声明 rank 1 时 GetDim(1)）。
+inline int64_t DimAt(const gert::Shape* s, size_t idx)
+{
+    if (IsUnknownRank(s) || s->GetDimNum() <= idx) {
+        return -1;
+    }
+    return s->GetDim(idx);
+}
 
 // 偏置元素总数（bRu/bC 各维均已知时有效；任一维未知返回 -1，交 Tiling 兜底）
 inline int64_t TotalElems(const gert::Shape* s)
@@ -62,22 +88,15 @@ inline int64_t TotalElems(const gert::Shape* s)
     return total;
 }
 
-// 声明输出 shape 是否与推导 [B,H] 冲突（图模式参数校验）：
-// 声明完全具体（rank≥1 且全维已知）且与 [B,H] 不一致 → 冲突；
-// 未声明（rank 0）或含未知维（-1/-2，动态声明）不判，交由推导覆写。
-inline bool DeclaredShapeConflict(const gert::Shape* declared, int64_t batchSize, int64_t hiddenSize)
-{
-    const size_t rank = declared->GetDimNum();
-    if (rank == 0) {
-        return false; // 未声明
-    }
-    for (size_t d = 0; d < rank; ++d) {
-        if (!DimKnown(declared->GetDim(d))) {
-            return false; // 含未知维，无法判定
-        }
-    }
-    return rank != 2 || declared->GetDim(0) != batchSize || declared->GetDim(1) != hiddenSize;
-}
+// 声明输出 shape 冲突判定已移除（动态 rank/shape 适配，2026-09-10）：
+//   - GE 动态图同图多次 RunGraph 时，执行期以实际供数 shape 重跑 InferShape，而输出
+//     desc 已被上一轮定形为具体 shape（本推导里表现为「已声明输出」）——与当轮推导
+//     [B,H] 不一致即误拒（实测 graph 1001 第 2 组 shape 即被拒），且与真实用户声明
+//     冲突在 InferShape 层不可区分；
+//   - 静态在线图路（TTK GEIR L2 负向 82 条）中 GE 不向 InferShape 透传声明输出
+//     shape（登记 G1 框架缺口，exc_shape_031-034 未拒即此因），本判定在该通路零命中
+//     （两轮 L2 全量 result 中 "declared shape conflicts" 0 条），移除不影响负向口径；
+//   - 输出描述符校验语义仍由 ACLNN 边界承载（本算子 GEIR-only，无 aclnn 通路）。
 
 } // namespace gru_infershape
 
@@ -104,14 +123,24 @@ static ge::graphStatus InferShape4GruBlockCell(gert::InferShapeContext* context)
         OP_CHECK_NULL_WITH_CONTEXT(context, shapes[i]);
     }
 
-    // ---- rank 校验（本算子 rank 恒 2/1，OpDef DynamicRankSupportFlag(false)）----
+    // ---- rank 校验（x/hPrev/wRu/wC rank=2，bRu/bC rank1 或 rank2 dim0==1）----
+    // 动态 rank 联动（OpDef DynamicRankSupportFlag(true)）：声明 [-2] 的输入以
+    // 未知 rank 进入推导（GE -2 语义），跳过其 rank/值校验；数学契约不变——
+    // 执行期实际供数 shape 仍须满足 shape 契约（arch35 TilingFunc [V3]-[V5] 兜底）。
+    // 具体非法 rank（如 x rank 1/9）仍在此拒绝，静态负向口径不退化。
     for (size_t i = 0; i < 4; ++i) { // x/hPrev/wRu/wC rank=2
+        if (gru_infershape::IsUnknownRank(shapes[i])) {
+            continue; // [-2] 未知 rank 声明：推导期跳过，执行期定形
+        }
         if (shapes[i]->GetDimNum() != 2) {
             OP_LOGE(context->GetNodeName(), "rank mismatch: input[%zu] must be rank 2", i);
             return ge::GRAPH_FAILED;
         }
     }
     for (size_t i = 4; i < INPUT_NUM; ++i) { // bRu/bC：rank1，或 rank2 且 dim0==1（size-1 广播视图）
+        if (gru_infershape::IsUnknownRank(shapes[i])) {
+            continue; // [-2] 未知 rank 声明：推导期跳过，执行期定形
+        }
         const size_t rank = shapes[i]->GetDimNum();
         if (rank != 1 && rank != 2) {
             OP_LOGE(context->GetNodeName(),
@@ -128,9 +157,10 @@ static ge::graphStatus InferShape4GruBlockCell(gert::InferShapeContext* context)
         }
     }
 
-    const int64_t batchSize = shapes[0]->GetDim(0);  // x.dim(0)
-    const int64_t inputSize = shapes[0]->GetDim(1);  // x.dim(1)
-    const int64_t hiddenSize = shapes[1]->GetDim(1); // hPrev.dim(1)
+    // B/I/H 提取（未知 rank 声明 / 越界索引 → -1 未知占位，后续校验按未知跳过）
+    const int64_t batchSize = gru_infershape::DimAt(shapes[0], 0);  // x.dim(0)
+    const int64_t inputSize = gru_infershape::DimAt(shapes[0], 1);  // x.dim(1)
+    const int64_t hiddenSize = gru_infershape::DimAt(shapes[1], 1); // hPrev.dim(1)
 
     // ---- 空 tensor 拒绝（B/I/H ≥ 1，DESIGN §2.4/§3.1 边界）----
     if (gru_infershape::DimKnown(batchSize) && batchSize < 1) {
@@ -146,24 +176,27 @@ static ge::graphStatus InferShape4GruBlockCell(gert::InferShapeContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    // ---- 七条布局校验（§3.1；仅当涉 dims 已知时执行——动态 shape 交 Tiling 兜底）----
-    const int64_t dim0H = shapes[1]->GetDim(0);
+    // ---- 七条布局校验（§3.1；仅当涉 dims 已知时执行——动态 shape/[-2] 交 Tiling 兜底）----
+    const int64_t dim0H = gru_infershape::DimAt(shapes[1], 0);
     if (gru_infershape::DimKnown(batchSize) && gru_infershape::DimKnown(dim0H) && dim0H != batchSize) {
         OP_LOGE(context->GetNodeName(), "shape mismatch: dim0(x)=%ld != dim0(hPrev)=%ld", batchSize, dim0H);
         return ge::GRAPH_FAILED;
     }
     if (gru_infershape::DimKnown(inputSize) && gru_infershape::DimKnown(hiddenSize)) {
         const int64_t kDim = inputSize + hiddenSize;
-        // wRu == [I+H, 2H]
-        if (shapes[2]->GetDim(0) != kDim || shapes[2]->GetDim(1) != 2 * hiddenSize) {
+        // wRu == [I+H, 2H]（wRu/wC 为 [-2] 未知 rank 声明时跳过——GetDim(1) 对 rank1
+        // 声明越界，且布局无法核实，执行期由 Tiling [V5] 以实际 shape 兜底）
+        if (!gru_infershape::IsUnknownRank(shapes[2]) &&
+            (gru_infershape::DimAt(shapes[2], 0) != kDim || gru_infershape::DimAt(shapes[2], 1) != 2 * hiddenSize)) {
             OP_LOGE(context->GetNodeName(), "shape mismatch: wRu must be [%ld,%ld], cur [%ld,%ld]", kDim,
-                    2 * hiddenSize, shapes[2]->GetDim(0), shapes[2]->GetDim(1));
+                    2 * hiddenSize, gru_infershape::DimAt(shapes[2], 0), gru_infershape::DimAt(shapes[2], 1));
             return ge::GRAPH_FAILED;
         }
-        // wC == [I+H, H]
-        if (shapes[3]->GetDim(0) != kDim || shapes[3]->GetDim(1) != hiddenSize) {
+        // wC == [I+H, H]（同上，[-2] 声明跳过）
+        if (!gru_infershape::IsUnknownRank(shapes[3]) &&
+            (gru_infershape::DimAt(shapes[3], 0) != kDim || gru_infershape::DimAt(shapes[3], 1) != hiddenSize)) {
             OP_LOGE(context->GetNodeName(), "shape mismatch: wC must be [%ld,%ld], cur [%ld,%ld]", kDim, hiddenSize,
-                    shapes[3]->GetDim(0), shapes[3]->GetDim(1));
+                    gru_infershape::DimAt(shapes[3], 0), gru_infershape::DimAt(shapes[3], 1));
             return ge::GRAPH_FAILED;
         }
     }
@@ -183,19 +216,11 @@ static ge::graphStatus InferShape4GruBlockCell(gert::InferShapeContext* context)
     }
 
     // ---- 输出：4 × [B, H] 同形（dtype 由 InferDataType 承载，§3.2）----
+    // B/H 未知（动态声明 [-1]/[-2] 或执行期定形前）→ 输出按未知维 [-1,H]/[-1,-1] 下发；
+    // 声明输出冲突判定已移除（见 gru_infershape 命名空间头注释），推导直接覆写。
     for (size_t k = 0; k < OUTPUT_NUM; ++k) {
         gert::Shape* outShape = context->GetOutputShape(k);
         OP_CHECK_NULL_WITH_CONTEXT(context, outShape);
-        // 声明输出 shape 冲突拒绝（图模式参数校验）：spec outputs
-        // shape_rule 恒 [B,H]；声明完全具体且与推导不一致 → 拒绝（L2 exc_shape
-        // 语义，对齐 ACLNN 输出描述符校验）；未声明/动态声明交由推导覆写。
-        if (gru_infershape::DimKnown(batchSize) && gru_infershape::DimKnown(hiddenSize) &&
-            gru_infershape::DeclaredShapeConflict(outShape, batchSize, hiddenSize)) {
-            OP_LOGE(context->GetNodeName(),
-                    "shape mismatch: output[%zu] declared shape conflicts with inferred [%ld,%ld]", k, batchSize,
-                    hiddenSize);
-            return ge::GRAPH_FAILED;
-        }
         outShape->SetDimNum(2);
         outShape->SetDim(0, batchSize);
         outShape->SetDim(1, hiddenSize);
