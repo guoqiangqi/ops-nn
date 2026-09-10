@@ -27,6 +27,7 @@ public:
     ~Conv3DDXV2SmallKernelSplitTiling() override = default;
 
 protected:
+    bool EnableNormalPerfGate() const override { return false; }
     ge::graphStatus GetShapeAttrsInfo() override;
     bool IsCapable() override;
     ge::graphStatus DoLibApiTiling() override;
@@ -42,6 +43,9 @@ private:
         uint32_t baseN = 0;
         uint32_t singleCoreCin = 0;
         uint32_t vecRows = 0;
+        uint32_t al1Pbuffer = 1;
+        uint32_t bl1Pbuffer = 1;
+        uint32_t cl0Pbuffer = 1;
     };
 
     void SetSmallKernelClassSplit2Flag(bool enabled);

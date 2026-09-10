@@ -41,6 +41,12 @@ namespace NN {
 namespace Conv {
 
 // ==================== 公共路径 ====================
+uint32_t Conv3DDXV2SmallKernelTiling::SelectSmallKernelC0Pbuffer(uint64_t maxRounds, uint64_t blocksPerTask,
+                                                                 uint64_t bankBytes, uint64_t capacityBytes)
+{
+    return maxRounds * blocksPerTask > ONE_U64 && DB_ON * bankBytes <= capacityBytes ? DB_ON : DB_OFF;
+}
+
 bool Conv3DDXV2SmallKernelTiling::IsCapable()
 {
     if (!CheckSmallKernelEnable()) {
@@ -486,6 +492,14 @@ uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelA1Size(uint64_t baseM) cons
     return localHo * woExpand * coutAlign * dtypeByteL0a_;
 }
 
+uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelB1WindowBytes()
+{
+    const uint64_t c0 = tilingData_.get_c0();
+    const uint64_t smallCout = tilingData_.get_oriGroup() > 1 ? tilingData_.get_coutG() : tilingData_.get_cout();
+    const uint64_t coutAlign = Ops::Base::CeilAlign(smallCout, c0);
+    return tilingData_.get_hk() * tilingData_.get_wk() * coutAlign * tilingData_.get_baseN() * dtypeByteL0b_;
+}
+
 uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelL1FixedSize(uint64_t singleCoreCin) const
 {
     uint64_t coutAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedy_cout_g),
@@ -567,14 +581,10 @@ bool Conv3DDXV2SmallKernelTiling::CalcSmallKernelPackLocalParams(uint64_t mStart
 
 bool Conv3DDXV2SmallKernelTiling::CalcSmallKernelMpackFixedL1Bytes(uint64_t& fixedBytes)
 {
-    const uint64_t c0 = tilingData_.get_c0();
-    const uint64_t smallCout = tilingData_.get_oriGroup() > 1 ? tilingData_.get_coutG() : tilingData_.get_cout();
     const uint64_t baseN = tilingData_.get_baseN();
-    if (c0 == 0 || smallCout == 0 || baseN == 0 || dtypeByteL0b_ == 0) {
+    if (baseN == 0) {
         return false;
     }
-    const uint64_t coutAlign = Ops::Base::CeilAlign(smallCout, c0);
-    const uint64_t b1Bytes = tilingData_.get_hk() * tilingData_.get_wk() * coutAlign * baseN * dtypeByteL0b_;
 
     uint64_t biasBytes = 0;
     if (hasBiasFlag_) {
@@ -589,7 +599,9 @@ bool Conv3DDXV2SmallKernelTiling::CalcSmallKernelMpackFixedL1Bytes(uint64_t& fix
     if (vectorScaleCount != 0U) {
         scaleBytes = baseN * ge::GetSizeByDataType(ge::DT_INT64) * vectorScaleCount;
     }
-    fixedBytes = b1Bytes + biasBytes + scaleBytes;
+    // A1/B1 are selected together in the post-tiling stage.  Keep this value limited to
+    // channel-wise/static L1 so a B1 window is never counted twice.
+    fixedBytes = biasBytes + scaleBytes;
     return true;
 }
 
@@ -685,10 +697,11 @@ bool Conv3DDXV2SmallKernelTiling::EvaluateSmallKernelMpackCandidate(uint64_t q, 
     // A1 双缓冲优先：MTE2 预装下一 pack 与 M 计算重叠，是每轮任务都吃到的收益；
     // 放不下 2 份时回退单缓冲（候选自身仍有效，DB 决策在 CalStepK 统一下发）。
     uint64_t a1PbufferCandidate = DB_ON;
-    if (DB_ON * a1PackBytes + fixedL1Bytes > platformInfo_.l1_size) {
+    const uint64_t b1WindowBytes = CalcSmallKernelB1WindowBytes();
+    if (DB_ON * a1PackBytes + b1WindowBytes + fixedL1Bytes > platformInfo_.l1_size) {
         a1PbufferCandidate = DB_OFF;
     }
-    const uint64_t l1Used = a1PbufferCandidate * a1PackBytes + fixedL1Bytes;
+    const uint64_t l1Used = a1PbufferCandidate * a1PackBytes + b1WindowBytes + fixedL1Bytes;
     if (l1Used > platformInfo_.l1_size) {
         reason = "candidate_l1_capacity";
         return false;
@@ -899,38 +912,73 @@ bool Conv3DDXV2SmallKernelTiling::ApplySmallKernelMpackPostTiling(SmallKernelMpa
 
     tilingData_.set_singleCoreM(bestScore.singleCoreM);
     tilingData_.set_coreNum(bestScore.activeCoreNum);
-    // M-pack 重打后按新 singleCoreM 统一重判 A1 双缓冲（repo/computed 汇合点，baseN 已落盘）：
-    // 容量放得下 2 份 A1 pack 即下发 DB_ON，放不下强制 DB_OFF（覆盖上游任何形态）。
-    // kernel 侧布局严格按 al1Pbuffer 展开（B1 起始 = 2×A1 pack 之后），两侧口径必须一致。
-    {
-        const uint64_t a1PackBytes = CalcSmallKernelA1Size(bestScore.singleCoreM);
-        uint64_t fixedL1Bytes = 0;
-        const bool a1DbEligible = a1PackBytes != 0 && CalcSmallKernelMpackFixedL1Bytes(fixedL1Bytes) &&
-                                  DB_ON * a1PackBytes + fixedL1Bytes <= platformInfo_.l1_size;
-        tilingData_.set_al1Pbuffer(a1DbEligible ? DB_ON : DB_OFF);
-        OP_LOGD(opName_, "A1-DB decide: scm=%lu a1Pack=%lu fixed=%lu l1=%lu sum2=%lu result=%u", bestScore.singleCoreM,
-                a1PackBytes, fixedL1Bytes, platformInfo_.l1_size, DB_ON * a1PackBytes + fixedL1Bytes,
-                tilingData_.get_al1Pbuffer());
+    const uint64_t a1PackBytes = CalcSmallKernelA1Size(bestScore.singleCoreM);
+    const uint64_t b1WindowBytes = CalcSmallKernelB1WindowBytes();
+    uint64_t fixedL1Bytes = 0;
+    if (a1PackBytes == 0 || b1WindowBytes == 0 || !CalcSmallKernelMpackFixedL1Bytes(fixedL1Bytes)) {
+        return false;
     }
+    const uint64_t maxRoundsPerCore = Ops::Base::CeilDiv(bestScore.packTaskCount, bestScore.activeCoreNum);
+    const bool taskDbEligible = maxRoundsPerCore > ONE_U64;
+    const bool a1DbEligible = taskDbEligible &&
+                              DB_ON * a1PackBytes + b1WindowBytes + fixedL1Bytes <= platformInfo_.l1_size;
+    tilingData_.set_al1Pbuffer(a1DbEligible ? DB_ON : DB_OFF);
+    tilingData_.set_bl1Pbuffer(DB_OFF);
+    SetSmallKernelB1ResidentFlag(false);
+
+    // K-level DB is independent from L1 residency.  Preserve the selected baseK and enable both
+    // L0 banks whenever the two-bank layout is legal and has at least two K blocks.
+    const uint64_t smallCout = tilingData_.get_oriGroup() > 1 ? tilingData_.get_coutG() : tilingData_.get_cout();
+    const uint64_t kTotal = Ops::Base::CeilAlign(smallCout, static_cast<uint64_t>(tilingData_.get_c0())) *
+                            tilingData_.get_hk() * tilingData_.get_wk();
+    const uint64_t kIter = Ops::Base::CeilDiv(kTotal, static_cast<uint64_t>(tilingData_.get_baseK()));
+    const bool l0DbEligible = kIter > ONE_U64 &&
+                              DB_ON * static_cast<uint64_t>(tilingData_.get_baseM()) * tilingData_.get_baseK() *
+                                      dtypeByteL0a_ <=
+                                  platformInfo_.l0_ab_size &&
+                              DB_ON * static_cast<uint64_t>(tilingData_.get_baseN()) * tilingData_.get_baseK() *
+                                      dtypeByteL0b_ <=
+                                  platformInfo_.l0_ab_size;
+    if (l0DbEligible) {
+        tilingData_.set_al0Pbuffer(DB_ON);
+        tilingData_.set_bl0Pbuffer(DB_ON);
+    }
+
+    const uint64_t mBlocksPerTask = Ops::Base::CeilDiv(bestScore.singleCoreM,
+                                                       static_cast<uint64_t>(tilingData_.get_baseM()));
+    const uint64_t c0BankBytes = Ops::Base::CeilAlign(static_cast<uint64_t>(tilingData_.get_baseM()),
+                                                      static_cast<uint64_t>(tilingRunInfo_.m0)) *
+                                 tilingData_.get_baseN() * dtypeByteL0c_;
+    tilingData_.set_cl0Pbuffer(
+        SelectSmallKernelC0Pbuffer(maxRoundsPerCore, mBlocksPerTask, c0BankBytes, platformInfo_.l0_c_size));
     SmallKernelResidentB0Score residentScore;
     const char* residentReason = "none";
-    if (EvaluateSmallKernelResidentB0(bestScore, residentScore, residentReason)) {
+    if (!l0DbEligible && EvaluateSmallKernelResidentB0(bestScore, residentScore, residentReason)) {
         SetSmallKernelResidentB0Flag(true);
         // resident B0 独占一个完整 L0B bank；A0 仍保持两 bank，C0 保持原单缓冲串行合同。
         tilingData_.set_al0Pbuffer(DB_ON);
         tilingData_.set_bl0Pbuffer(DB_OFF);
         tilingData_.set_cl0Pbuffer(DB_OFF);
     }
-    // B1 L1 驻留决策（与 A1-DB/L0B-DB 独立）：窗口化布局 + 按需装载；A1-DB 放不下全窗口
-    // 时退 A1 单缓冲换驻留。kernel 侧只读 smallKernelFlags bit1 与下发后的 al1Pbuffer，
-    // L0B 双缓冲不受影响（驻留 B1 在 L1，B0 从窗口装载到 L0B 双 bank 照常）。
+    // L1 priority: keep A1 DB first, then prefer full B1 residency; otherwise use a tiled B1 DB.
     SmallKernelB1ResidentScore b1ResidentScore;
     const char* b1ResidentReason = "none";
-    if (EvaluateSmallKernelB1Resident(bestScore, b1ResidentScore, b1ResidentReason)) {
-        SetSmallKernelB1ResidentFlag(true);
-        if (b1ResidentScore.a1Degraded) {
-            // 全量 B1 挤占了第二个 A1 buffer：A1 退化为单缓冲。
-            tilingData_.set_al1Pbuffer(DB_OFF);
+    if (tilingData_.get_oriGroup() == 1) {
+        const uint64_t aBanks = tilingData_.get_al1Pbuffer();
+        if (EvaluateSmallKernelB1Resident(bestScore, b1ResidentScore, b1ResidentReason)) {
+            SetSmallKernelB1ResidentFlag(true);
+        } else if (taskDbEligible &&
+                   aBanks * a1PackBytes + DB_ON * b1WindowBytes + fixedL1Bytes <= platformInfo_.l1_size &&
+                   (!EnableNormalPerfGate() || opType_ != optiling::OpTypeV2::kConv3DTransposeV2 ||
+                    runInfo_.groups != ONE_U32 || dtypeByteL0a_ != ge::GetSizeByDataType(ge::DT_FLOAT16) ||
+                    dtypeByteL0b_ != ge::GetSizeByDataType(ge::DT_FLOAT16) || aBanks == DB_ON)) {
+            tilingData_.set_bl1Pbuffer(DB_ON);
+        }
+    } else if (taskDbEligible) {
+        // Group A1/B1 ownership is independent: enable every legal second bank without changing baseM/baseN.
+        const uint64_t aBanks = tilingData_.get_al1Pbuffer();
+        if (aBanks * a1PackBytes + DB_ON * b1WindowBytes + fixedL1Bytes <= platformInfo_.l1_size) {
+            tilingData_.set_bl1Pbuffer(DB_ON);
         }
     }
     LogSmallKernelMpackResult(origin, "accepted", residentReason, bestScore, residentScore);
@@ -976,6 +1024,10 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelComputationBudget() const
     bool isFp16Fp16 = static_cast<int32_t>(dtypeByteL0a_) == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
                       static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_FLOAT16);
     if (isFp16Fp16) {
+        if (EnableNormalPerfGate() && opType_ == optiling::OpTypeV2::kConv3DTransposeV2 && runInfo_.groups == ONE_U32) {
+            const uint64_t batchDepth = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d;
+            return batchDepth != 0 && computation <= (SMALL_KERNEL_COMPUTE_THRESHOLD - 1) / batchDepth;
+        }
         return computation < SMALL_KERNEL_COMPUTE_THRESHOLD;
     }
     bool isA16W8 = static_cast<int32_t>(dtypeByteL0a_) == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
@@ -993,6 +1045,15 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
     }
     uint64_t cinAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
                                              static_cast<uint64_t>(tilingRunInfo_.n0));
+    if (EnableNormalPerfGate() && opType_ == optiling::OpTypeV2::kConv3DTransposeV2 && runInfo_.groups == ONE_U32 &&
+        dtypeByteL0a_ == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
+        dtypeByteL0b_ == ge::GetSizeByDataType(ge::DT_FLOAT16)) {
+        const uint64_t fullB1AndChannel = CalcSmallKernelL1FixedSize(cinAlign);
+        const uint64_t minA1 = CalcSmallKernelA1Size(tilingRunInfo_.m0);
+        if (fullB1AndChannel > platformInfo_.l1_size || minA1 > platformInfo_.l1_size - fullB1AndChannel) {
+            return false;
+        }
+    }
     uint64_t minSingleCoreCin = cinAlign;
     if (runInfo_.groups == 1 && runInfo_.filterFormat != ge::FORMAT_FRACTAL_Z) {
         uint64_t maxNDim = std::min(static_cast<uint64_t>(coreNum_),
@@ -1208,7 +1269,7 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelResidentB0Flag(bool enabled)
     tilingData_.set_smallKernelFlags(enabled ? static_cast<uint8_t>(0x1U) : static_cast<uint8_t>(0U));
 }
 
-bool Conv3DDXV2SmallKernelTiling::EvaluateSmallKernelB1Resident(const SmallKernelMpackScore& mpackScore,
+bool Conv3DDXV2SmallKernelTiling::EvaluateSmallKernelB1Resident(const SmallKernelMpackScore&,
                                                                 SmallKernelB1ResidentScore& b1ResidentScore,
                                                                 const char*& reason)
 {
@@ -1255,22 +1316,14 @@ bool Conv3DDXV2SmallKernelTiling::EvaluateSmallKernelB1Resident(const SmallKerne
     maxPackLocalHo = std::min(maxPackLocalHo, hoExpand);
     const uint64_t a1PackBytes = maxPackLocalHo * woExpand * coutAlign * dtypeByteL0a_;
 
-    // 驻留布局（与 A1-DB/L0B-DB 独立评估）：B1 驻留在 L1 层，不占用 L0A/L0B
-    // （L0B DB 由 InitSmallKernelL0ABTiling 独立开启，bit1 不触碰 bl0Pbuffer）。
-    // L1 容量竞争时 A1-DB 优先（每轮 MTE2/M 重叠收益），放不下 2×A1 时退 1×A1
-    // 换 B1 驻留（nIdx 切换零重装收益），两者都放不下才不开。
-    // bias/scale 仍按窗口重装（计入 fixedBytes）。
+    // B1 residency uses the already selected A1 bank count and never changes the A1 pack.
+    // The caller falls back to a tiled B1 DB or the serial B1 bank when it does not fit.
     b1ResidentScore.nCnt = nCnt;
     b1ResidentScore.b1FullBytes = b1FullBytes;
     b1ResidentScore.a1PackBytes = a1PackBytes;
     const uint64_t a1Pbuffer = tilingData_.get_al1Pbuffer() == 0 ? DB_OFF : tilingData_.get_al1Pbuffer();
-    if (a1Pbuffer == DB_ON && DB_ON * a1PackBytes + b1FullBytes + fixedBytes <= platformInfo_.l1_size) {
+    if (a1Pbuffer * a1PackBytes + b1FullBytes + fixedBytes <= platformInfo_.l1_size) {
         b1ResidentScore.eligible = true;
-        return true;
-    }
-    if (a1PackBytes + b1FullBytes + fixedBytes <= platformInfo_.l1_size) {
-        b1ResidentScore.eligible = true;
-        b1ResidentScore.a1Degraded = true;
         return true;
     }
     reason = "b1_resident_l1_capacity";

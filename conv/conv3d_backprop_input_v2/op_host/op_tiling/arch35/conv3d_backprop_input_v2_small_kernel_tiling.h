@@ -34,6 +34,7 @@ public:
     ~Conv3DDXV2SmallKernelTiling() override = default;
 
 protected:
+    virtual bool EnableNormalPerfGate() const { return true; }
     bool IsCapable() override;
     ge::graphStatus DoLibApiTiling() override;
     ge::graphStatus GetWorkspaceSize() override;
@@ -41,6 +42,8 @@ protected:
     void CalStepK(L1TilingParams& l1Params, const L0TilingParams& l0Params) override;
     void SetTilingCondition(const CoreTilingParams& coreParams, const L1TilingParams& l1Params,
                             const L0TilingParams& l0Params) override;
+    static uint32_t SelectSmallKernelC0Pbuffer(uint64_t maxRounds, uint64_t blocksPerTask, uint64_t bankBytes,
+                                               uint64_t capacityBytes);
 
 private:
     enum class SmallKernelMpackOrigin : uint8_t {
@@ -80,7 +83,6 @@ private:
         uint64_t nCnt = 0;
         uint64_t b1FullBytes = 0;
         uint64_t a1PackBytes = 0;
-        bool a1Degraded = false;
         bool eligible = false;
     };
 
@@ -105,6 +107,7 @@ private:
     bool HasSmallKernelGroupUbBudget() const; // for small kernel optimize
     uint64_t CalSmallKernelLocalHo(uint64_t maxM, uint64_t wi, uint64_t hk, uint64_t dilationH, uint64_t hoExpand);
     uint64_t CalcSmallKernelA1Size(uint64_t baseM) const;
+    uint64_t CalcSmallKernelB1WindowBytes();
     uint64_t CalcSmallKernelL1FixedSize(uint64_t singleCoreCin) const;
     uint64_t CalcMaxSingleCoreMByL1(uint64_t maxM, uint32_t a1Pbuffer, uint64_t singleCoreCin) const;
     bool ApplySmallKernelMpackPostTiling(SmallKernelMpackOrigin origin);

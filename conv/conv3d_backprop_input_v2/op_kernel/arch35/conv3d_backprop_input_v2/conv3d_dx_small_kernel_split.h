@@ -160,6 +160,7 @@ private:
     using Base::b1FullLoad_;
     using Base::b1LoadedMask_;
     using Base::b1OffBytes_;
+    using Base::b1Pbuffer_;
     using Base::biasGm_;
     using Base::bl0BufBytes_;
     using Base::calRound_;
@@ -170,6 +171,8 @@ private:
     using Base::doHoWo_;
     using Base::filterGm_;
     using Base::fullB0ElemCount_;
+    using Base::GetB1EventId;
+    using Base::GetB1OffBytes;
     using Base::hasBias_;
     using Base::hasSecondOutput_;
     using Base::hiWi_;
@@ -184,6 +187,8 @@ private:
     using Base::l0Pbuffer_;
     using Base::LoadBiasToBT;
     using Base::LoadBL0;
+    using Base::LoadSmallBlockB1;
+    using Base::LoadSmallBlockChannelWise;
     using Base::mCnt_;
     using Base::nCnt_;
     using Base::residentB0_;
@@ -209,6 +214,10 @@ private:
     uint32_t cs2NBlk_ = 1;
     uint32_t cs2CinAlign_ = 0;
     uint32_t cs2UbSpanBytes_ = 0;
+    uint32_t cs2C0Pbuffer_ = 1;
+    uint32_t cs2C0BankBytes_ = SMALL_KERNEL_L0C_BUF_SIZE;
+    uint64_t cs2C0BlockIdx_ = 0;
+    bool cs2C0BankUsed_[2] = {false, false};
     GlobalTensor<yType> cs2WsGm_;
 
 #include "../convolution_3d_backprop/conv3d_bp_small_kernel_split_func.h"

@@ -327,6 +327,15 @@ bool Conv3DDXV2SmallKernelSplitTiling::BuildCls2TilingCandidate(Cls2TilingCandid
     candidate.baseN = static_cast<uint32_t>(bestBaseN);
     candidate.singleCoreCin = static_cast<uint32_t>(bestBaseN);
     candidate.vecRows = static_cast<uint32_t>(vecRows);
+    const uint64_t maxRounds = Ops::Base::CeilDiv(taskCount, candidate.coreNum);
+    if (maxRounds > 1 &&
+        2 * (rows * wo * coutAlign * sizeof(uint16_t) + b1Bytes) + biasBytes <= platformInfo_.l1_size) {
+        candidate.al1Pbuffer = DB_ON;
+        candidate.bl1Pbuffer = DB_ON;
+    }
+    const uint64_t phaseBankBytes = 4 * bestBaseM * bestBaseN * sizeof(float);
+    candidate.cl0Pbuffer = SelectSmallKernelC0Pbuffer(maxRounds, Ops::Base::CeilDiv(singleCoreM, bestBaseM),
+                                                      phaseBankBytes, platformInfo_.l0_c_size);
     return true;
 }
 
@@ -387,8 +396,10 @@ bool Conv3DDXV2SmallKernelSplitTiling::CheckCls2PostTilingContract(const Cls2Til
     if (hasBiasFlag_) {
         biasBytes = (candidate.baseN * sizeof(float) + BYTE_64 - 1) / BYTE_64 * BYTE_64;
     }
-    if (a1Bytes + b1Bytes + biasBytes > platformInfo_.l1_size || a0Bytes > l0BankBytes || b0BankBytes > l0BankBytes ||
-        4 * static_cast<uint64_t>(cSlotBytes) > platformInfo_.l0_c_size || biasBytes > BT_BUFFER_SIZE) {
+    if (candidate.al1Pbuffer * a1Bytes + candidate.bl1Pbuffer * b1Bytes + biasBytes > platformInfo_.l1_size ||
+        a0Bytes > l0BankBytes || b0BankBytes > l0BankBytes ||
+        candidate.cl0Pbuffer * 4 * static_cast<uint64_t>(cSlotBytes) > platformInfo_.l0_c_size ||
+        biasBytes > BT_BUFFER_SIZE) {
         reason = "cls2_contract_buffers";
         return false;
     }
@@ -427,9 +438,9 @@ void Conv3DDXV2SmallKernelSplitTiling::ApplyCls2TilingCandidate(const Cls2Tiling
     tilingData_.set_singleCoreCin(candidate.singleCoreCin);
     tilingData_.set_al0Pbuffer(DB_ON);
     tilingData_.set_bl0Pbuffer(DB_ON);
-    tilingData_.set_cl0Pbuffer(DB_OFF);
-    tilingData_.set_al1Pbuffer(DB_OFF);
-    tilingData_.set_bl1Pbuffer(DB_OFF);
+    tilingData_.set_cl0Pbuffer(candidate.cl0Pbuffer);
+    tilingData_.set_al1Pbuffer(candidate.al1Pbuffer);
+    tilingData_.set_bl1Pbuffer(candidate.bl1Pbuffer);
 }
 
 REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DDXV2SmallKernelSplitTiling, 94);

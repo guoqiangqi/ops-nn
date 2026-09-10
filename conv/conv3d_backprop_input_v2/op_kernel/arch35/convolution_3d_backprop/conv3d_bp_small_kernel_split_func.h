@@ -36,9 +36,11 @@ __aicore__ inline void ComputeScalarTiling()
                                      tiling_->baseN >= 16 && tiling_->baseN <= 4095 && tiling_->baseN % 16 == 0 &&
                                      tiling_->singleCoreCin == tiling_->baseN && tiling_->c0 == 16 &&
                                      tiling_->c0BitsA == 4 && tiling_->c0BitsB == 4 && tiling_->al0Pbuffer == 2 &&
-                                     tiling_->bl0Pbuffer == 2 && tiling_->cl0Pbuffer == 1 && tiling_->al1Pbuffer == 1 &&
-                                     tiling_->bl1Pbuffer == 1 && mTotal != 0 && mTotal <= UINT32_MAX && cinAlign != 0 &&
-                                     cinAlign <= UINT32_MAX;
+                                     tiling_->bl0Pbuffer == 2 &&
+                                     (tiling_->cl0Pbuffer == 1 || tiling_->cl0Pbuffer == 2) &&
+                                     (tiling_->al1Pbuffer == 1 || tiling_->al1Pbuffer == 2) &&
+                                     (tiling_->bl1Pbuffer == 1 || tiling_->bl1Pbuffer == 2) && mTotal != 0 &&
+                                     mTotal <= UINT32_MAX && cinAlign != 0 && cinAlign <= UINT32_MAX;
         const bool exactGeometry = tiling_->oriGroup == 1 && tiling_->di == 1 && tiling_->dout == 1 &&
                                    tiling_->dk == 1 && tiling_->strideD == 1 && tiling_->strideH == 2 &&
                                    tiling_->strideW == 2 && tiling_->hk == 2 && tiling_->wk == 2 &&
@@ -57,7 +59,7 @@ __aicore__ inline void ComputeScalarTiling()
             const uint32_t vfLen = platform::GetVRegSize() / sizeof(yType);
             const uint64_t ubAvailable = TOTAL_UB_SIZE > VECTOR_REG_WIDTH ? TOTAL_UB_SIZE - VECTOR_REG_WIDTH : 0;
             const uint64_t maxPaddedL = (ubAvailable / (4ULL * sizeof(yType)) / vfLen) * vfLen;
-            if (hostRows == 0 || !IsSmallKernelCls2L0cLayoutValid(slotElems, sizeof(L0cT)) ||
+            if (hostRows == 0 || !IsSmallKernelCls2L0cLayoutValid(slotElems * tiling_->cl0Pbuffer, sizeof(L0cT)) ||
                 maxPaddedL < tiling_->wo) {
                 classSplit2_ = false;
             } else {
@@ -76,13 +78,16 @@ __aicore__ inline void ComputeScalarTiling()
                 calRound_ = usedCoreNum_ == 0 ? 0 : cls2Total / usedCoreNum_;
                 tailCnt_ = usedCoreNum_ == 0 ? 0 : cls2Total - calRound_ * usedCoreNum_;
                 a1ElemCount_ = static_cast<uint32_t>(tiling_->singleCoreM * coutAlign_);
-                a1Pbuffer_ = 1;
+                a1Pbuffer_ = tiling_->al1Pbuffer;
                 a1BufBytes_ = a1ElemCount_ * sizeof(dedyType);
-                b1OffBytes_ = a1BufBytes_;
+                b1OffBytes_ = a1Pbuffer_ * a1BufBytes_;
+                b1Pbuffer_ = tiling_->bl1Pbuffer;
                 a0Pbuffer_ = 2;
                 b0Pbuffer_ = 2;
                 al0BufBytes_ = SMALL_KERNEL_L0_AB_BUF_SIZE / 2;
                 bl0BufBytes_ = SMALL_KERNEL_L0_AB_BUF_SIZE / 2;
+                cs2C0Pbuffer_ = tiling_->cl0Pbuffer;
+                cs2C0BankBytes_ = SMALL_KERNEL_L0C_BUF_SIZE / cs2C0Pbuffer_;
             }
         }
     }
@@ -133,7 +138,7 @@ __aicore__ inline void LoadSplit2A0(LocalTensor<dedyType>& a0, const LocalTensor
 }
 
 // A1 紧凑 canvas：dedy 行 [h0, h0+rows) 1:1 Dn2Nz（无 stride 展开、无零填充）。
-__aicore__ inline void PreloadSplit2A1(uint32_t batchIdx, uint32_t m0Double)
+__aicore__ inline void PreloadSplit2A1(uint32_t batchIdx, uint32_t m0Double, uint32_t a1Buf)
 {
     if constexpr (CLS2_TMPL) {
         const uint32_t wo = cs2Wo_;
@@ -145,7 +150,7 @@ __aicore__ inline void PreloadSplit2A1(uint32_t batchIdx, uint32_t m0Double)
         if (rows == 0) {
             rows = 1;
         }
-        LocalTensor<dedyType> a1(TPosition::A1, 0, a1ElemCount_);
+        LocalTensor<dedyType> a1(TPosition::A1, a1Buf * a1BufBytes_, a1ElemCount_);
         Dn2NzParams params;
         params.dnNum = rows;
         params.nValue = wo;
@@ -178,7 +183,8 @@ __aicore__ inline uint32_t tapKOff(uint32_t cblk, uint32_t slot) const
 // bias 的二次舍入在 TTK 紧容差 rtol-only 下 T74 超差；fixpipe float→float 与
 // VQF322F16_PRE quantTensor 路线在 dav_3510 分别实测 AIC trap 与写飞，均不可行）。
 __aicore__ inline void CopyOutSplit2Slot(uint32_t slot, uint32_t batchIdx, uint32_t nStart, uint32_t computeN,
-                                         uint32_t computeM, uint32_t slotBytes, uint32_t m0, uint32_t validM)
+                                         uint32_t computeM, uint32_t c0Bank, uint32_t slotBytes, uint32_t m0,
+                                         uint32_t validM)
 {
     if constexpr (CLS2_TMPL) {
         LocalTensor<L0cT> c0All(TPosition::CO1, 0, SMALL_KERNEL_L0C_BUF_SIZE / sizeof(L0cT));
@@ -197,11 +203,13 @@ __aicore__ inline void CopyOutSplit2Slot(uint32_t slot, uint32_t batchIdx, uint3
                              (((static_cast<uint64_t>(slot) * tiling_->batch + batchIdx) * cs2CinAlign_ + nStart) *
                               cs2MTotal_) +
                              m0;
-        Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(cs2WsGm_[dstOffset], c0All[(slot * slotBytes) / sizeof(L0cT)], params);
+        uint32_t srcBytes = c0Bank * cs2C0BankBytes_ + slot * slotBytes;
+        Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(cs2WsGm_[dstOffset], c0All[srcBytes / sizeof(L0cT)], params);
     }
 }
 
-__aicore__ inline void CalSplit2Task(uint32_t batchIdx, uint32_t taskIdx, uint32_t nIdx)
+__aicore__ inline void CalSplit2Task(uint32_t batchIdx, uint32_t taskIdx, uint32_t nIdx, uint32_t a1Buf, uint32_t b1Buf,
+                                     bool needReuseA1, bool needReuseB1)
 {
     if constexpr (CLS2_TMPL) {
         const uint64_t m0 = static_cast<uint64_t>(taskIdx) * cs2Scm_;
@@ -215,8 +223,8 @@ __aicore__ inline void CalSplit2Task(uint32_t batchIdx, uint32_t taskIdx, uint32
         curN = curN < tiling_->singleCoreCin ? curN : tiling_->singleCoreCin;
         const uint32_t computeN = Convolution3DBackpropFunc::AlignUp16(curN);
         const uint32_t ncblk = static_cast<uint32_t>(DivCeil(coutAlign_, static_cast<uint64_t>(tiling_->c0)));
-        LocalTensor<dedyType> a1(TPosition::A1, 0, a1ElemCount_);
-        LocalTensor<filterType> b1(TPosition::B1, b1OffBytes_, b1ElemCount_);
+        LocalTensor<dedyType> a1(TPosition::A1, a1Buf * a1BufBytes_, a1ElemCount_);
+        LocalTensor<filterType> b1(TPosition::B1, GetB1OffBytes(b1Buf), b1ElemCount_);
         const uint32_t maxComputeM = Convolution3DBackpropFunc::AlignUp16(validTask < cs2BaseM_ ? validTask :
                                                                                                   cs2BaseM_);
         const uint64_t slotElems64 = static_cast<uint64_t>(maxComputeM) * computeN;
@@ -226,11 +234,10 @@ __aicore__ inline void CalSplit2Task(uint32_t batchIdx, uint32_t taskIdx, uint32
         const uint32_t b0SlotElems = bl0BufBytes_ / sizeof(filterType) / 4;
         const uint32_t mBlkCnt = static_cast<uint32_t>(DivCeil(validTask, cs2BaseM_));
 
-        // 等上一任务的 FIX_M 归还（L0C slot 区独占权）；首任务由 CalSplit2Blocks 预置 token。
-        WaitFlag<HardEvent::FIX_M>(LOCAL_EVT_SLOT0);
         SetFlag<HardEvent::M_MTE1>(LOCAL_EVT_SLOT0);
         SetFlag<HardEvent::M_MTE1>(LOCAL_EVT_SLOT1);
-        WaitFlag<HardEvent::MTE2_MTE1>(LOCAL_EVT_SLOT0);
+        WaitFlag<HardEvent::MTE2_MTE1>(a1Buf == 0 ? LOCAL_EVT_SLOT0 : LOCAL_EVT_SLOT1);
+        WaitFlag<HardEvent::MTE2_MTE1>(GetB1EventId(b1Buf));
         // bias→C2 BT 装载（P1e PrepareSmallBlockChannelWise 同款：FIX_M_BIAS 自握手）。
         // 任务级一次（BT 被 Mmad 只读消费，跨 blk 复用）。
         if (hasBias_) {
@@ -250,6 +257,13 @@ __aicore__ inline void CalSplit2Task(uint32_t batchIdx, uint32_t taskIdx, uint32
         }
 
         for (uint32_t blk = 0; blk < mBlkCnt; ++blk) {
+            const uint32_t c0Bank = cs2C0Pbuffer_ > 1 ? static_cast<uint32_t>(cs2C0BlockIdx_ & 1U) : 0;
+            ++cs2C0BlockIdx_;
+            const event_t c0Evt = c0Bank == 0 ? LOCAL_EVT_SLOT0 : LOCAL_EVT_SLOT1;
+            if (cs2C0BankUsed_[c0Bank]) {
+                WaitFlag<HardEvent::FIX_M>(c0Evt);
+            }
+            cs2C0BankUsed_[c0Bank] = true;
             const uint32_t blkOff = blk * cs2BaseM_;
             uint32_t validM = validTask - blkOff;
             validM = validM < cs2BaseM_ ? validM : cs2BaseM_;
@@ -289,7 +303,7 @@ __aicore__ inline void CalSplit2Task(uint32_t batchIdx, uint32_t taskIdx, uint32
                 WaitFlag<HardEvent::MTE1_M>(readyEvt);
                 for (uint32_t slot = 0; slot < 4; ++slot) {
                     LocalTensor<filterType> b0s = b0w[slot * b0SlotElems];
-                    LocalTensor<L0cT> c0s(TPosition::CO1, slot * slotBytes, slotElems);
+                    LocalTensor<L0cT> c0s(TPosition::CO1, c0Bank * cs2C0BankBytes_ + slot * slotBytes, slotElems);
                     MmadParams mmCommand;
                     mmCommand.m = computeM;
                     mmCommand.n = computeN;
@@ -315,22 +329,23 @@ __aicore__ inline void CalSplit2Task(uint32_t batchIdx, uint32_t taskIdx, uint32
             }
             // 本 blk 全 cblk 累加完成：M_FIX 语义已覆盖"全部 Mmad 完成"，
             // 此处不得 drain E0/E1（会吃掉下一 blk step0 依赖的 bank token → 多块任务死锁）。
-            SetFlag<HardEvent::M_FIX>(LOCAL_EVT_SLOT0);
-            WaitFlag<HardEvent::M_FIX>(LOCAL_EVT_SLOT0);
+            SetFlag<HardEvent::M_FIX>(c0Evt);
+            WaitFlag<HardEvent::M_FIX>(c0Evt);
             for (uint32_t slot = 0; slot < 4; ++slot) {
-                CopyOutSplit2Slot(slot, batchIdx, nStart, computeN, computeM, slotBytes,
+                CopyOutSplit2Slot(slot, batchIdx, nStart, computeN, computeM, c0Bank, slotBytes,
                                   static_cast<uint32_t>(m0 + blkOff), validM);
             }
-            SetFlag<HardEvent::FIX_M>(LOCAL_EVT_SLOT0);
-            if (blk + 1 < mBlkCnt) {
-                WaitFlag<HardEvent::FIX_M>(LOCAL_EVT_SLOT0);
-            }
+            SetFlag<HardEvent::FIX_M>(c0Evt);
         }
         // 任务尾：排空 E0/E1 bank token（末 cblk 的 Mmad Set 各留 1）+ FIX_M 残留
         WaitFlag<HardEvent::M_MTE1>(LOCAL_EVT_SLOT0);
         WaitFlag<HardEvent::M_MTE1>(LOCAL_EVT_SLOT1);
-        WaitFlag<HardEvent::FIX_M>(LOCAL_EVT_SLOT0);
-        SetFlag<HardEvent::MTE1_MTE2>(LOCAL_EVT_SLOT0);
+        if (needReuseA1) {
+            SetFlag<HardEvent::MTE1_MTE2>(a1Buf == 0 ? LOCAL_EVT_SLOT0 : LOCAL_EVT_SLOT1);
+        }
+        if (needReuseB1) {
+            SetFlag<HardEvent::MTE1_MTE2>(GetB1EventId(b1Buf));
+        }
     }
 }
 
@@ -345,20 +360,84 @@ __aicore__ inline void CalSplit2Blocks()
         const uint64_t perBatch = cs2MCnt_ * nCnt;
         uint64_t basicIdx = blockIdx;
         SetFlag<HardEvent::MTE1_MTE2>(LOCAL_EVT_SLOT0);
-        for (uint64_t round = 0; round < curRound; ++round) {
-            uint32_t batchIdx = static_cast<uint32_t>(basicIdx / perBatch);
-            uint64_t rem = basicIdx - static_cast<uint64_t>(batchIdx) * perBatch;
-            uint32_t mTask = static_cast<uint32_t>(rem / nCnt);
-            uint32_t nIdx = static_cast<uint32_t>(rem - static_cast<uint64_t>(mTask) * nCnt);
-            WaitFlag<HardEvent::MTE1_MTE2>(LOCAL_EVT_SLOT0);
-            PreloadSplit2A1(batchIdx, mTask * cs2Scm_);
-            InitStaticL1(nIdx);
-            SetFlag<HardEvent::MTE2_MTE1>(LOCAL_EVT_SLOT0);
-            SetFlag<HardEvent::FIX_M>(LOCAL_EVT_SLOT0);
-            CalSplit2Task(batchIdx, mTask, nIdx);
-            basicIdx += usedCoreNum_;
+        SetFlag<HardEvent::MTE1_MTE2>(GetB1EventId(0));
+        if (a1Pbuffer_ > 1 && curRound > 1) {
+            SetFlag<HardEvent::MTE1_MTE2>(LOCAL_EVT_SLOT1);
         }
+        if (b1Pbuffer_ > 1 && curRound > 1) {
+            SetFlag<HardEvent::MTE1_MTE2>(GetB1EventId(1));
+        }
+        uint32_t batchIdx = static_cast<uint32_t>(basicIdx / perBatch);
+        uint64_t rem = basicIdx - static_cast<uint64_t>(batchIdx) * perBatch;
+        uint32_t mTask = static_cast<uint32_t>(rem / nCnt);
+        uint32_t nIdx = static_cast<uint32_t>(rem - static_cast<uint64_t>(mTask) * nCnt);
         WaitFlag<HardEvent::MTE1_MTE2>(LOCAL_EVT_SLOT0);
+        WaitFlag<HardEvent::MTE1_MTE2>(GetB1EventId(0));
+        PreloadSplit2A1(batchIdx, mTask * cs2Scm_, 0);
+        InitStaticL1(nIdx, 0);
+        SetFlag<HardEvent::MTE2_MTE1>(LOCAL_EVT_SLOT0);
+        SetFlag<HardEvent::MTE2_MTE1>(GetB1EventId(0));
+        for (uint64_t round = 0; round < curRound; ++round) {
+            const uint32_t a1Buf = a1Pbuffer_ > 1 ? static_cast<uint32_t>(round & 1U) : 0;
+            const uint32_t b1Buf = b1Pbuffer_ > 1 ? static_cast<uint32_t>(round & 1U) : 0;
+            const bool hasNext = round + 1 < curRound;
+            const bool needReuseA1 = a1Pbuffer_ > 1 ? round + 2 < curRound : hasNext;
+            const bool needReuseB1 = b1Pbuffer_ > 1 ? round + 2 < curRound : hasNext;
+            uint32_t nextBatchIdx = 0;
+            uint32_t nextMTask = 0;
+            uint32_t nextNIdx = 0;
+            if (hasNext) {
+                uint64_t nextBasicIdx = basicIdx + usedCoreNum_;
+                nextBatchIdx = static_cast<uint32_t>(nextBasicIdx / perBatch);
+                uint64_t nextRem = nextBasicIdx - static_cast<uint64_t>(nextBatchIdx) * perBatch;
+                nextMTask = static_cast<uint32_t>(nextRem / nCnt);
+                nextNIdx = static_cast<uint32_t>(nextRem - static_cast<uint64_t>(nextMTask) * nCnt);
+                if (a1Pbuffer_ > 1) {
+                    const uint32_t nextA1Buf = a1Buf ^ 1U;
+                    WaitFlag<HardEvent::MTE1_MTE2>(nextA1Buf == 0 ? LOCAL_EVT_SLOT0 : LOCAL_EVT_SLOT1);
+                    PreloadSplit2A1(nextBatchIdx, nextMTask * cs2Scm_, nextA1Buf);
+                }
+                if (b1Pbuffer_ > 1) {
+                    const uint32_t nextB1Buf = b1Buf ^ 1U;
+                    WaitFlag<HardEvent::MTE1_MTE2>(GetB1EventId(nextB1Buf));
+                    LoadSmallBlockB1(nextNIdx, nextB1Buf);
+                    SetFlag<HardEvent::MTE2_MTE1>(GetB1EventId(nextB1Buf));
+                }
+                if (a1Pbuffer_ > 1 && nextNIdx == nIdx) {
+                    const uint32_t nextA1Buf = a1Buf ^ 1U;
+                    SetFlag<HardEvent::MTE2_MTE1>(nextA1Buf == 0 ? LOCAL_EVT_SLOT0 : LOCAL_EVT_SLOT1);
+                }
+            }
+            CalSplit2Task(batchIdx, mTask, nIdx, a1Buf, b1Buf, needReuseA1, needReuseB1);
+            if (hasNext) {
+                if (a1Pbuffer_ == 1) {
+                    WaitFlag<HardEvent::MTE1_MTE2>(LOCAL_EVT_SLOT0);
+                    PreloadSplit2A1(nextBatchIdx, nextMTask * cs2Scm_, 0);
+                }
+                if (b1Pbuffer_ == 1) {
+                    WaitFlag<HardEvent::MTE1_MTE2>(GetB1EventId(0));
+                    LoadSmallBlockB1(nextNIdx, 0);
+                    SetFlag<HardEvent::MTE2_MTE1>(GetB1EventId(0));
+                }
+                const bool switchN = nextNIdx != nIdx;
+                if (switchN) {
+                    LoadSmallBlockChannelWise(nextNIdx);
+                }
+                if (a1Pbuffer_ == 1 || switchN) {
+                    const uint32_t nextA1Buf = a1Pbuffer_ > 1 ? a1Buf ^ 1U : 0;
+                    SetFlag<HardEvent::MTE2_MTE1>(nextA1Buf == 0 ? LOCAL_EVT_SLOT0 : LOCAL_EVT_SLOT1);
+                }
+                basicIdx += usedCoreNum_;
+                batchIdx = nextBatchIdx;
+                mTask = nextMTask;
+                nIdx = nextNIdx;
+            }
+        }
+        for (uint32_t bank = 0; bank < cs2C0Pbuffer_; ++bank) {
+            if (cs2C0BankUsed_[bank]) {
+                WaitFlag<HardEvent::FIX_M>(bank == 0 ? LOCAL_EVT_SLOT0 : LOCAL_EVT_SLOT1);
+            }
+        }
         // AIC 全部任务完成（FIX 管道序）→ 通知配对 AIV interleave
         CrossCoreSetFlag<CLS2_CROSS_SYNC_MODE, PIPE_FIX>(CLS2_CROSS_FLAG_ID);
     }

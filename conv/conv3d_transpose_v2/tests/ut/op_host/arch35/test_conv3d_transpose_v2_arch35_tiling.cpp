@@ -12,6 +12,7 @@
  * \file test_conv3d_transpose_v2_tiling_arch35.cpp
  * \brief
  */
+#include <array>
 #include <fstream>
 #include <iostream>
 #include <limits>
@@ -362,6 +363,10 @@ struct Cls2HostContractTestParam {
     bool enableHf32 = false;
     bool withBias = false;
     bool expectKey5 = true;
+    uint64_t expectedTilingKey = 0;
+    std::array<int32_t, 5> expectedPbuffer = {-1, -1, -1, -1, -1};
+    uint8_t expectedFlagsMask = 0;
+    uint8_t expectedFlags = 0;
     ge::graphStatus expectedTilingStatus = ge::GRAPH_SUCCESS;
     size_t expectedWorkspace = 0;
 };
@@ -466,6 +471,21 @@ static void CheckCls2HostContractCase(const Cls2HostContractTestParam& param)
     const bool bit2 = (serialized[serializedLayout.smallKernelFlags_offset_] & 0x4U) != 0U;
     EXPECT_EQ(*key == cls2Key, param.expectKey5);
     EXPECT_EQ(bit2, param.expectKey5);
+    if (param.expectedTilingKey != 0) {
+        EXPECT_EQ(*key, param.expectedTilingKey);
+    }
+    const std::array<size_t, 5> pbufferOffsets = {
+        serializedLayout.al0Pbuffer_offset_, serializedLayout.bl0Pbuffer_offset_, serializedLayout.cl0Pbuffer_offset_,
+        serializedLayout.al1Pbuffer_offset_, serializedLayout.bl1Pbuffer_offset_};
+    for (size_t i = 0; i < pbufferOffsets.size(); ++i) {
+        if (param.expectedPbuffer[i] >= 0) {
+            SCOPED_TRACE("pbuffer index " + std::to_string(i));
+            EXPECT_EQ(serialized[pbufferOffsets[i]], param.expectedPbuffer[i]);
+        }
+    }
+    if (param.expectedFlagsMask != 0) {
+        EXPECT_EQ(serialized[serializedLayout.smallKernelFlags_offset_] & param.expectedFlagsMask, param.expectedFlags);
+    }
     if (param.expectedWorkspace != 0) {
         EXPECT_EQ(context->GetWorkspaceSizes(1)[0], param.expectedWorkspace);
     }
@@ -629,6 +649,148 @@ TEST_F(Conv3DTransposeV2TilingRunTime3, cls2_api_boundary_and_checked_workspace_
         std::numeric_limits<uint64_t>::max(), std::numeric_limits<uint64_t>::max(),
         std::numeric_limits<uint64_t>::max(), std::numeric_limits<uint64_t>::max(), 16, workspaceBytes));
     EXPECT_EQ(workspaceBytes, 0);
+}
+
+TEST_F(Conv3DTransposeV2TilingRunTime3, normal_small_kernel_perf_gate_contract)
+{
+    constexpr uint64_t normalSmallKernelKey = 150994946ULL;
+
+    Cls2HostContractTestParam b1Serial;
+    b1Serial.caseName = "normal_a1_single_disables_tiled_b1_db";
+    b1Serial.xShape = {1, 64, 1, 144, 56};
+    b1Serial.filterShape = {64, 1, 2, 2, 64};
+    b1Serial.yShape = {1, 64, 1, 288, 112};
+    b1Serial.expectKey5 = false;
+    b1Serial.expectedTilingKey = normalSmallKernelKey;
+    b1Serial.expectedPbuffer = {1, 1, 2, 1, 1};
+    CheckCls2HostContractCase(b1Serial);
+
+    Cls2HostContractTestParam a1B1Db;
+    a1B1Db.caseName = "normal_a1_b1_double_buffer";
+    a1B1Db.xShape = {1, 128, 1, 57, 56};
+    a1B1Db.filterShape = {128, 1, 2, 2, 64};
+    a1B1Db.yShape = {1, 64, 1, 114, 112};
+    a1B1Db.expectKey5 = false;
+    a1B1Db.expectedTilingKey = normalSmallKernelKey;
+    a1B1Db.expectedPbuffer = {2, 2, 2, 2, 2};
+    CheckCls2HostContractCase(a1B1Db);
+
+    Cls2HostContractTestParam b1Resident;
+    b1Resident.caseName = "normal_a1_double_b1_resident";
+    b1Resident.xShape = {9, 16, 1, 12, 16};
+    b1Resident.filterShape = {16, 1, 2, 2, 512};
+    b1Resident.yShape = {9, 512, 1, 24, 32};
+    b1Resident.enableHf32 = true;
+    b1Resident.expectKey5 = false;
+    b1Resident.expectedTilingKey = normalSmallKernelKey;
+    b1Resident.expectedPbuffer = {-1, -1, -1, 2, 1};
+    b1Resident.expectedFlagsMask = 0x2U;
+    b1Resident.expectedFlags = 0x2U;
+    CheckCls2HostContractCase(b1Resident);
+
+    Cls2HostContractTestParam group;
+    group.caseName = "group_path_unchanged";
+    group.xShape = {1, 64, 1, 36, 80};
+    group.filterShape = {64, 1, 2, 2, 32};
+    group.yShape = {1, 128, 1, 72, 160};
+    group.groups = 4;
+    group.expectKey5 = false;
+    group.expectedTilingKey = normalSmallKernelKey;
+    group.expectedPbuffer = {1, 1, 2, 1, 1};
+    CheckCls2HostContractCase(group);
+}
+
+TEST_F(Conv3DTransposeV2TilingRunTime3, normal_small_kernel_admission_and_split_isolation_contract)
+{
+    Cls2HostContractTestParam totalWork;
+    totalWork.caseName = "normal_total_work_above_threshold";
+    totalWork.xShape = {12, 512, 1, 4, 8};
+    totalWork.filterShape = {512, 1, 4, 4, 64};
+    totalWork.yShape = {12, 64, 1, 16, 32};
+    totalWork.strides = {1, 1, 1, 4, 4};
+    totalWork.expectKey5 = false;
+    totalWork.expectedTilingKey = 16777730ULL;
+    CheckCls2HostContractCase(totalWork);
+
+    Cls2HostContractTestParam resourceFloor;
+    resourceFloor.caseName = "normal_full_b1_min_a1_above_l1";
+    resourceFloor.xShape = {1, 256, 1, 18, 7};
+    resourceFloor.filterShape = {256, 1, 4, 4, 192};
+    resourceFloor.yShape = {1, 192, 1, 36, 14};
+    resourceFloor.pads = {0, 0, 1, 1, 1, 1};
+    resourceFloor.expectKey5 = false;
+    resourceFloor.expectedTilingKey = 16777218ULL;
+    CheckCls2HostContractCase(resourceFloor);
+
+    Cls2HostContractTestParam cls2HighWork;
+    cls2HighWork.caseName = "split_high_total_work_still_reaches_key5";
+    cls2HighWork.xShape = {4, 256, 1, 40, 32};
+    cls2HighWork.filterShape = {256, 1, 2, 2, 64};
+    cls2HighWork.yShape = {4, 64, 1, 80, 64};
+    cls2HighWork.expectedTilingKey = 184549378ULL;
+    cls2HighWork.expectedPbuffer = {2, 2, 1, 1, 1};
+    cls2HighWork.expectedFlagsMask = 0x4U;
+    cls2HighWork.expectedFlags = 0x4U;
+    CheckCls2HostContractCase(cls2HighWork);
+}
+
+TEST_F(Conv3DTransposeV2TilingRunTime3, small_kernel_c0_db_host_contract)
+{
+    constexpr uint64_t bankBytes = 64 * 1024;
+    constexpr uint64_t capacityBytes = 256 * 1024;
+    EXPECT_EQ(Ops::NN::Conv::Conv3DDXV2SmallKernelTiling::SelectSmallKernelC0Pbuffer(1, 1, bankBytes, capacityBytes),
+              1U);
+    EXPECT_EQ(Ops::NN::Conv::Conv3DDXV2SmallKernelTiling::SelectSmallKernelC0Pbuffer(2, 1, bankBytes, capacityBytes),
+              2U);
+    EXPECT_EQ(Ops::NN::Conv::Conv3DDXV2SmallKernelTiling::SelectSmallKernelC0Pbuffer(1, 2, bankBytes, capacityBytes),
+              2U);
+    EXPECT_EQ(
+        Ops::NN::Conv::Conv3DDXV2SmallKernelTiling::SelectSmallKernelC0Pbuffer(3, 2, capacityBytes, capacityBytes), 1U);
+}
+
+TEST_F(Conv3DTransposeV2TilingRunTime3, small_kernel_db_scheduler_ledger)
+{
+    auto c0Banks = [](uint32_t rounds, uint32_t blocksPerTask) {
+        std::vector<uint32_t> banks;
+        uint64_t blockIdx = 0;
+        for (uint32_t round = 0; round < rounds; ++round) {
+            for (uint32_t block = 0; block < blocksPerTask; ++block) {
+                banks.push_back(static_cast<uint32_t>(blockIdx++ & 1U));
+            }
+        }
+        return banks;
+    };
+    EXPECT_EQ(c0Banks(1, 1), (std::vector<uint32_t>{0}));
+    EXPECT_EQ(c0Banks(2, 1), (std::vector<uint32_t>{0, 1}));
+    EXPECT_EQ(c0Banks(3, 1), (std::vector<uint32_t>{0, 1, 0}));
+    EXPECT_EQ(c0Banks(1, 2), (std::vector<uint32_t>{0, 1}));
+    EXPECT_EQ(c0Banks(2, 2), (std::vector<uint32_t>{0, 1, 0, 1}));
+
+    auto taskBanks = [](uint32_t rounds, uint32_t pbuffer) {
+        std::vector<uint32_t> banks;
+        for (uint32_t round = 0; round < rounds; ++round) {
+            banks.push_back(pbuffer > 1 ? round & 1U : 0U);
+        }
+        return banks;
+    };
+    for (const auto& pbuffer : std::vector<std::pair<uint32_t, uint32_t>>{{1, 1}, {1, 2}, {2, 1}, {2, 2}}) {
+        EXPECT_EQ(taskBanks(3, pbuffer.first),
+                  pbuffer.first == 1 ? (std::vector<uint32_t>{0, 0, 0}) : (std::vector<uint32_t>{0, 1, 0}));
+        EXPECT_EQ(taskBanks(3, pbuffer.second),
+                  pbuffer.second == 1 ? (std::vector<uint32_t>{0, 0, 0}) : (std::vector<uint32_t>{0, 1, 0}));
+    }
+
+    auto groupB1FreeCount = [](uint32_t rounds, uint32_t pbuffer) {
+        uint32_t count = 0;
+        for (uint32_t round = 0; round < rounds; ++round) {
+            count += pbuffer > 1 ? round + 2 < rounds : round + 1 < rounds;
+        }
+        return count;
+    };
+    EXPECT_EQ(groupB1FreeCount(1, 1), 0U);
+    EXPECT_EQ(groupB1FreeCount(2, 1), 1U);
+    EXPECT_EQ(groupB1FreeCount(2, 2), 0U);
+    EXPECT_EQ(groupB1FreeCount(3, 2), 1U);
 }
 
 Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
