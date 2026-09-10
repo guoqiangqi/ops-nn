@@ -123,19 +123,15 @@ def _collect_cpp(csrc_dir):
 def _collect_op(cat, name, torch_extension):
     # Collect one operator's torch_extension dir, staging its files under (cat, name).
     _selected_op_categories.append((cat, name))
-    for f in ("__init__.py", "%s.py" % name):
+    # An operator directory may expose more than one public schema (for example,
+    # a forward-compatible V2). Keep its Python registration and converter
+    # modules together instead of assuming one module per directory.
+    for f in sorted(os.listdir(torch_extension)):
+        if not f.endswith(".py"):
+            continue
         f_src = os.path.join(torch_extension, f)
         if os.path.isfile(f_src):
             _op_py_files.append((os.path.join("ops", cat, name, f), f_src))
-
-    graph_src = os.path.join(torch_extension, "graph_convert_%s.py" % name)
-    if os.path.isfile(graph_src):
-        _op_py_files.append(
-            (
-                os.path.join("ops", cat, name, "graph_convert_%s.py" % name),
-                graph_src,
-            )
-        )
 
     _collect_cpp(os.path.join(torch_extension, "csrc"))
 
