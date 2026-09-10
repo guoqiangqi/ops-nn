@@ -311,7 +311,7 @@ inline static bool CheckScalex1Valid(const aclTensor* x1Scale, int64_t batch, in
     OP_LOGD("X1Scale %s", op::ToString(x1Scale->GetViewShape()).GetString());
     auto dimTensorScale = x1Scale->GetViewShape().GetDimNum();
     if (isHIFP8) {
-        // hifp8场景，x1_scale可选传入，若传入则其shape必须为[1]
+        // hifp8场景，x1scale可选传入，若传入则其shape必须为[1]
         if (dimTensorScale != EXPECTED_SCALE_DIM) {
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                 OP_NAME, "x1Scale", Ops::NN::FormatString("%zu", dimTensorScale).c_str(),
@@ -320,10 +320,10 @@ inline static bool CheckScalex1Valid(const aclTensor* x1Scale, int64_t batch, in
                     .c_str());
             return false;
         }
-        if (x1Scale->GetViewShape().GetSim(0) != 1) {
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+        if (x1Scale->GetViewShape().GetDim(0) != 1) {
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
                 OP_NAME, "x1Scale", Ops::NN::FormatString("%ld", x1Scale->GetViewShape().GetDim(0)).c_str(),
-                Ops::NN::FormatString("In %s scene, the shape of %s must be %d", "HIFP8", "x1Scale", "[1]").c_str());
+                Ops::NN::FormatString("In %s scene, the shape of %s must be %s", "HIFP8", "x1Scale", "[1]").c_str());
             return false;
         }
         return true;
@@ -417,7 +417,7 @@ inline static bool CheckScaleValid(const aclTensor* x1Scale, const aclTensor* x2
                                    int64_t n, int64_t k, const aclIntArray* permX2, bool isMxFp, bool isHIFP8)
 {
     int64_t numGroup = MathUtil::CeilDivision(MathUtil::CeilDivision(k, SUPPORTED_GROUP_SIZE), NUM_TWO);
-    // 非hifp8场景，对x1Scale的维度和shape信息进行校验
+    // 对x1Scale的维度和shape信息进行校验
     if (!(isHIFP8 && x1Scale == nullptr) && !CheckScalex1Valid(x1Scale, batch, m, numGroup, isMxFp, isHIFP8)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1Scale is invalid");
         return false;
