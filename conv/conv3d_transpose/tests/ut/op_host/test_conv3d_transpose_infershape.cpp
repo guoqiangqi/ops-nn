@@ -35,7 +35,7 @@ static gert::KernelRunContextHolder BuildConv3DTransposePlaceholderContext(
     std::unique_ptr<uint8_t[]>& tensor_holder, gert::StorageShape& x_shape, gert::StorageShape& filter_shape,
     ge::Format x_format, ge::Format filter_format, const std::vector<int64_t>& strides,
     const std::vector<int64_t>& pads, const std::vector<int64_t>& dilations,
-    const std::vector<int64_t>& output_padding, const char* padding = "")
+    const std::vector<int64_t>& output_padding, const char* padding = "", const int64_t groups = 1)
 {
     gert::StorageShape output_shape = {{}, {}};
     size_t total_size = 0;
@@ -59,7 +59,7 @@ static gert::KernelRunContextHolder BuildConv3DTransposePlaceholderContext(
         .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
                     {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
                     {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
-                    {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                    {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(groups)},
                     {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
                     {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(output_padding)},
                     {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
@@ -134,13 +134,31 @@ TEST_F(Conv3DTransposeRuntimeInferShape, zeroPlaceholderPaddingSameSuccess)
     std::unique_ptr<uint8_t[]> tensor_holder;
     gert::StorageShape x_shape = {{2, 16, 4, 8, 8}, {2, 16, 4, 8, 8}};
     gert::StorageShape filter_shape = {{8, 16, 3, 3, 3}, {8, 16, 3, 3, 3}};
-    auto holder = BuildConv3DTransposePlaceholderContext(tensor_holder, x_shape, filter_shape, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW,
-                                                         {1, 1, 2, 2, 2}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1},
-                                                         {0, 0, 0, 0, 0}, "SAME");
+    auto holder = BuildConv3DTransposePlaceholderContext(tensor_holder, x_shape, filter_shape, ge::FORMAT_NCDHW,
+                                                         ge::FORMAT_NCDHW, {1, 1, 2, 2, 2}, {0, 0, 0, 0, 0, 0},
+                                                         {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0}, "SAME");
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DTranspose")->infer_shape;
     EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)),
               "[2, 16, 8, 16, 16]");
+}
+
+// 占位符修正：groups>1时输出C=filter的C维*groups(对齐V2口径)，精确复刻现场group=2用例：
+// filter为torch布局[cin,cout/g,kH,kW]=[2,13,1,3](升维后[2,13,1,1,3], cin=2, cout/g=13)，
+// gradinput(op输入x)=[1,2,9,29]且x.C==filter的N维cin，gradoutput(期望输出y)=[1,26,9,60]：
+// y.C=13*2=26，outH=1*(9-1)+0+1-0=9，outW=2*(29-1)+1+3-0=60
+TEST_F(Conv3DTransposeRuntimeInferShape, zeroPlaceholderGroupsFormulaSuccess)
+{
+    std::unique_ptr<uint8_t[]> tensor_holder;
+    gert::StorageShape x_shape = {{1, 2, 1, 9, 29}, {1, 2, 1, 9, 29}};
+    gert::StorageShape filter_shape = {{2, 13, 1, 1, 3}, {2, 13, 1, 1, 3}};
+    auto holder = BuildConv3DTransposePlaceholderContext(tensor_holder, x_shape, filter_shape, ge::FORMAT_NCDHW,
+                                                         ge::FORMAT_NCDHW, {1, 1, 1, 1, 2}, {0, 0, 0, 0, 0, 0},
+                                                         {1, 1, 1, 1, 1}, {0, 0, 0, 0, 1}, "", 2);
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DTranspose")->infer_shape;
+    EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)),
+              "[1, 26, 1, 9, 60]");
 }
 
 // 占位符修正：pads过大导致推导D非正时拦截 outD = 1*(2-1) + 5 - (3+3) = 0
