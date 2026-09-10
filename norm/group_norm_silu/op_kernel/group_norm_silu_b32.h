@@ -86,8 +86,7 @@ private:
 
 template <typename T>
 __aicore__ inline void GroupNormSiluB32<T>::Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR silu, GM_ADDR mean,
-                                                 GM_ADDR rstd,
-                                                 const GroupNormSiluTilingData* tilingData)
+                                                 GM_ADDR rstd, const GroupNormSiluTilingData* tilingData)
 {
     blockIdx = GetBlockIdx();
     tiling = tilingData;
