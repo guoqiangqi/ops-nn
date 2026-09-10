@@ -45,6 +45,8 @@ struct DirectFzGroupExpect {
     uint32_t ori_group = 0;
     uint32_t cin_g = 0;
     uint32_t cout_g = 0;
+    // 段内 N 切分 tile 宽（singleCoreCin）；0 表示不断言。
+    uint32_t single_core_cin = 0;
 };
 
 struct ExtendConvTransposeTilingTestParam {
@@ -344,6 +346,8 @@ TEST_P(ExtendConvTransposeTilingRunTime, general_cases)
             constexpr size_t kCoutGOffset = kU32FieldsOffset + 4 * sizeof(uint32_t);
             constexpr size_t kGroupOffset = kU32FieldsOffset + 18 * sizeof(uint32_t);
             constexpr size_t kOriGroupOffset = kU32FieldsOffset + 19 * sizeof(uint32_t);
+            // U32 区字段序号：singleCoreCin = 39（tiling_data_arch35.h 字段顺序）。
+            constexpr size_t kSingleCoreCinOffset = kU32FieldsOffset + 39 * sizeof(uint32_t);
             auto raw_tiling_data = tiling_context->GetRawTilingData();
             ASSERT_NE(raw_tiling_data, nullptr);
             ASSERT_GE(raw_tiling_data->GetDataSize(), kOriGroupOffset + sizeof(uint32_t));
@@ -352,6 +356,10 @@ TEST_P(ExtendConvTransposeTilingRunTime, general_cases)
             EXPECT_EQ(ReadTilingField<uint32_t>(raw_tiling_data, kCoutGOffset), param.direct_fz_expect.cout_g);
             EXPECT_EQ(ReadTilingField<uint32_t>(raw_tiling_data, kGroupOffset), param.direct_fz_expect.group);
             EXPECT_EQ(ReadTilingField<uint32_t>(raw_tiling_data, kOriGroupOffset), param.direct_fz_expect.ori_group);
+            if (param.direct_fz_expect.single_core_cin != 0U) {
+                EXPECT_EQ(ReadTilingField<uint32_t>(raw_tiling_data, kSingleCoreCinOffset),
+                          param.direct_fz_expect.single_core_cin);
+            }
         }
         return;
     }
@@ -1162,7 +1170,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      "",
      "",
      false,
-     {true, 1, 2, 2, 16, 32}},
+     {true, 1, 2, 2, 16, 32, 16}},
 
     // A16W8 Direct FZ 走 small kernel 路由：前置已转置布局 + SMALL_KERNEL/NO_TRANSPOSE 直搬。
     {"direct_fz_a16w8_small_kernel",
@@ -1246,7 +1254,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      "",
      "",
      false,
-     {true, 2, 1, 2, 32, 32}},
+     {true, 2, 1, 2, 32, 32, 16}},
 
     // A16W8 Direct FZ 多组 1<E<groups（E=2, groups=4, Gopt=2）走 small kernel 段循环。
     {"direct_fz_a16w8_small_kernel_enlarge2_groups4",
@@ -1288,7 +1296,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      "",
      "",
      false,
-     {true, 2, 2, 4, 16, 64}},
+     {true, 2, 2, 4, 16, 64, 16}},
 
     // A16W8 Direct FZ 多组 E∤groups 尾段（E=4, groups=6, Gopt=2，尾段有效通道 < 段物理宽）。
     {"direct_fz_a16w8_small_kernel_tail_group",
@@ -1330,7 +1338,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      "",
      "",
      false,
-     {true, 4, 2, 6, 64, 32}},
+     {true, 4, 2, 6, 64, 32, 32}},
 
     // A16W8 Direct FZ capped E==groups（Gopt=1 单段含 N/K 双向对齐 padding，段宽 > 有效通道）。
     {"direct_fz_a16w8_small_kernel_capped_padding",
@@ -1372,7 +1380,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      "",
      "",
      false,
-     {true, 3, 1, 3, 24, 24}},
+     {true, 3, 1, 3, 24, 24, 16}},
 
     // A16W8 Direct FZ 全量 Cin 超 bias/scale 全量驻留上限（cin*8B > 65535）时回退主路径。
     {"direct_fz_a16w8_inner_product_cin_overflow",

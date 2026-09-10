@@ -122,6 +122,8 @@ private:
     uint32_t segCoutPhys_ = 0;
     uint32_t segCinPhys_ = 0;
     uint32_t segElemCount_ = 0;
+    // 段内 N 切分（B1 全载驻留下按 baseN 读 slice）：每段 tile 数与总 tile 数。
+    uint32_t tilesPerSeg_ = 1;
     uint32_t a1ElemCount_ = 0;
     uint32_t a1BufBytes_ = 0;
     uint32_t a1Pbuffer_ = 1;
@@ -150,8 +152,12 @@ private:
         kTotal_ = static_cast<uint32_t>(static_cast<uint64_t>(segCoutPhys_) * tiling_->hk * tiling_->wk);
         kIter_ = static_cast<uint32_t>(DivCeil(static_cast<uint64_t>(kTotal_), static_cast<uint64_t>(tiling_->baseK)));
         mCnt_ = DivCeil(hiWi_, tiling_->singleCoreM);
-        // 多组时 singleCoreCin 为段宽，nCnt_ 即物理段数 Gopt；单组时恒 1。
-        nCnt_ = DivCeil(static_cast<uint64_t>(tiling_->cin), static_cast<uint64_t>(tiling_->singleCoreCin));
+        // nIdx = segIdx * tilesPerSeg + tileIdx（段内 N 切分填核）：
+        // 多组时 nCnt_ = Gopt * tilesPerSeg；单组（baseN=段全宽）时 tilesPerSeg 退化可为 CeilDiv，
+        // 尾部越界 tile 由 GetSmallBlockRange 全局 cin 裁剪为 no-op。
+        tilesPerSeg_ = static_cast<uint32_t>(DivCeil(static_cast<uint64_t>(segCinPhys_),
+                                                     static_cast<uint64_t>(tiling_->singleCoreCin)));
+        nCnt_ = static_cast<uint64_t>(tiling_->group) * tilesPerSeg_;
         uint64_t smallTotalCnt = static_cast<uint64_t>(tiling_->batch) * mCnt_ * nCnt_;
         usedCoreNum_ = min(smallTotalCnt, tiling_->coreNum);
         calRound_ = usedCoreNum_ == 0 ? 0 : smallTotalCnt / usedCoreNum_;
@@ -236,7 +242,8 @@ private:
         uint32_t localMStart = 0;
         CalcLocalA1Params(mStart, curMAlign, localHoStart, localHoSize, localPadUp, localMStart);
         LocalTensor<dedyType> a1(TPosition::A1, a1Buf * a1BufBytes_, a1ElemCount_);
-        LoadDedyL1(a1, batchIdx, nIdx, localHoStart, localHoSize);
+        // A1 按 per-segment 加载（段内所有 N tile 共享同一 A1），仅依赖段号。
+        LoadDedyL1(a1, batchIdx, nIdx / tilesPerSeg_, localHoStart, localHoSize);
     }
 
     __aicore__ inline event_t GetA1EventId(uint32_t a1Buf) const
@@ -326,7 +333,11 @@ private:
                                               uint32_t& curM, uint32_t& curN) const
     {
         mStart = mIdx * tiling_->singleCoreM;
-        nStart = nIdx * tiling_->singleCoreCin;
+        // nIdx 二级分解：段（物理段基址）× 段内 N tile（B1 全载驻留下读 slice）。
+        // Gopt>1 时段有效起点 = segIdx*CinPhys（段宽即有效宽）；单组时 segIdx=0，与原线性语义一致。
+        uint32_t segIdx = static_cast<uint32_t>(nIdx / tilesPerSeg_);
+        uint32_t tileIdx = static_cast<uint32_t>(nIdx % tilesPerSeg_);
+        nStart = segIdx * segCinPhys_ + tileIdx * tiling_->singleCoreCin;
         if (mStart >= hiWi_ || nStart >= tiling_->cin) {
             return false;
         }
@@ -362,8 +373,11 @@ private:
                                              uint32_t localMStart, uint32_t curMAlign, uint32_t curNAlign,
                                              uint32_t curN, uint32_t nIdx, event_t a1EventId, bool needReuseA1)
     {
-        // 多组 A16W8 Direct FZ：B1 为整 FZG 驻留，本段基址 = nIdx * 段元素数。
-        const LocalTensor<filterType> b1Seg = b1[static_cast<uint32_t>(nIdx) * segElemCount_];
+        // 多组 A16W8 Direct FZ：B1 为整 FZG 驻留，本段基址 = segIdx * 段元素数；
+        // 段内 N tile 偏移（tileIdx * baseN）由 LoadBL0 在源平面内偏移。
+        const uint32_t segIdx = static_cast<uint32_t>(nIdx / tilesPerSeg_);
+        const uint32_t tileOff = static_cast<uint32_t>(nIdx % tilesPerSeg_) * tiling_->singleCoreCin;
+        const LocalTensor<filterType> b1Seg = b1[segIdx * segElemCount_];
         MmadParams mmCommand;
         mmCommand.m = curMAlign;
         mmCommand.n = curNAlign;
@@ -382,7 +396,7 @@ private:
             LocalTensor<filterType> b0(TPosition::B2, buf * bl0BufBytes_, bl0BufBytes_ / sizeof(filterType));
             WaitFlag<HardEvent::M_MTE1>(eventId);
             LoadAL0(a0, a1, localHoSize, localPadUp, localMStart, curMAlign, kOff, curK);
-            LoadBL0(b0, b1Seg, kOff, curK, curNAlign);
+            LoadBL0(b0, b1Seg, kOff, curK, curNAlign, tileOff);
             SetFlag<HardEvent::MTE1_M>(eventId);
             WaitFlag<HardEvent::MTE1_M>(eventId);
             if (kIter + 1 == kIter_ && needReuseA1) {

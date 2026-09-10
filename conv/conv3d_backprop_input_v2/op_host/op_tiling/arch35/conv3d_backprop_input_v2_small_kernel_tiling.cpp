@@ -140,18 +140,16 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
     enableA1Db_ = false;
     coreParams.singleCoreDin = ONE_U32;
     // A16W8 Direct FZ 多组：singleCoreCout/Cin 取每物理段（cin_g/cout_g）视角，
-    // kernel 侧 nCnt = DivCeil(cin, singleCoreCin) = Gopt，段间由 nIdx 循环支撑。
+    // kernel 侧 nCnt = Gopt * tilesPerSeg（段内 N 切分），段间由 nIdx 循环支撑。
     coreParams.singleCoreCout = static_cast<uint32_t>(runInfo_.dedy_cout_g);
 
-    uint64_t cinAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
-                                             static_cast<uint64_t>(tilingRunInfo_.n0));
-    if (cinAlign == 0) {
+    uint64_t cinPhys = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
+                                            static_cast<uint64_t>(tilingRunInfo_.n0));
+    if (cinPhys == 0) {
         coreParams.singleCoreM = 0;
         l0Params.baseM = 0;
         return;
     }
-    coreParams.singleCoreCin = cinAlign;
-    l0Params.baseN = static_cast<uint32_t>(cinAlign);
 
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
     uint64_t batchDepth = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d;
@@ -163,48 +161,89 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
         return;
     }
 
-    uint64_t maxSingleCoreMByL0C = CalcSmallKernelMaxMByL0C(cinAlign, l0Params.cl0Pbuffer);
-    uint64_t maxM = std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN));
-    uint64_t maxSingleCoreM = std::min(
-        {maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_OFF), CalcMaxSingleCoreMByL1(maxM, DB_OFF)});
-    if (maxSingleCoreM < m0) {
+    const uint64_t gopt = static_cast<uint64_t>(runInfo_.real_g);
+    const uint64_t maxM = std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN));
+    const uint64_t minBaseN = static_cast<uint64_t>(tilingRunInfo_.n0);
+    const uint64_t maxMByL0AOff = CalcSmallKernelMaxMByL0A(DB_OFF);
+    const uint64_t maxSingleCoreMByL1 = CalcMaxSingleCoreMByL1(maxM, DB_OFF);
+
+    // 核填充联合搜索：baseN 从段全载（CinPhys）向下枚举（仅 A16W8 Direct FZ 开段内 N 切分；
+    // B1 保持整 FZG 全载驻留，切分只影响 LoadBL0 读取 slice 与任务并行度）。
+    // Gopt>1 需 baseN | CinPhys 防 tile 跨段（段边界在 CinPhys 整数倍处）；Gopt==1 无此约束。
+    // score 计入 nCnt（idle/tail/round），平局保持先见的大 baseN（任务更少）。
+    uint64_t bestBaseN = cinPhys;
+    uint64_t bestSingleCoreM = 0;
+    uint64_t bestScore = UINT64_MAX;
+    bool bestA1Db = false;
+    const bool enableNSplit = IsDirectFzA16W8();
+    for (uint64_t baseN = cinPhys; baseN >= minBaseN;
+         baseN = (baseN == minBaseN) ? 0 : baseN - minBaseN) {
+        if (gopt > 1 && cinPhys % baseN != 0) {
+            continue;
+        }
+        uint64_t nCnt = gopt * Ops::Base::CeilDiv(cinPhys, baseN);
+        uint64_t maxSingleCoreM = std::min({CalcSmallKernelMaxMByL0C(baseN, l0Params.cl0Pbuffer), maxMByL0AOff,
+                                            maxSingleCoreMByL1});
+        if (maxSingleCoreM < m0) {
+            continue;
+        }
+        bool a1Db = false;
+        uint64_t singleCoreM = SelectSmallKernelCoreMWithBuffering(hwI, batchDepth, coreNum, m0, maxM, nCnt,
+                                                                   CalcSmallKernelMaxMByL0C(baseN, l0Params.cl0Pbuffer),
+                                                                   a1Db);
+        if (singleCoreM < m0) {
+            continue;
+        }
+        uint64_t score = CalcSmallKernelCoreScore(hwI, batchDepth, coreNum, singleCoreM, nCnt);
+        if (score < bestScore) {
+            bestScore = score;
+            bestBaseN = baseN;
+            bestSingleCoreM = singleCoreM;
+            bestA1Db = a1Db;
+        }
+        if (!enableNSplit) {
+            break; // 非 A16W8 FZ 保持段全载（现状）。
+        }
+    }
+
+    if (bestSingleCoreM < m0) {
         coreParams.singleCoreM = 0;
         l0Params.baseM = 0;
         return;
     }
 
-    // 基本块分块决策: 负载均衡 > 核利用率 > 单轮核数
-    // A1 DB 决策: A1 DB_OFF 优先，存在单核多轮次计算则 A1 DB_ON，若超出buffer约束则回退 A1 DB_OFF
-    uint64_t bestSingleCoreM = SelectSmallKernelCoreMWithBuffering(hwI, batchDepth, coreNum, m0, maxM,
-                                                                   maxSingleCoreMByL0C);
-
+    coreParams.singleCoreCin = bestBaseN;
+    l0Params.baseN = static_cast<uint32_t>(bestBaseN);
     coreParams.singleCoreM = bestSingleCoreM;
     l0Params.baseM = static_cast<uint32_t>(Ops::Base::CeilAlign(bestSingleCoreM, m0));
+    enableA1Db_ = bestA1Db;
 }
 
 uint64_t Conv3DDXV2SmallKernelTiling::SelectSmallKernelCoreMWithBuffering(uint64_t hwI, uint64_t batchDepth,
-                                                                          uint64_t coreNum, uint64_t m0, uint64_t maxM,
-                                                                          uint64_t maxSingleCoreMByL0C)
+                                                                           uint64_t coreNum, uint64_t m0, uint64_t maxM,
+                                                                           uint64_t nCnt, uint64_t maxSingleCoreMByL0C,
+                                                                           bool& a1Db) const
 {
+    a1Db = false;
     uint64_t bestSingleCoreM = SelectSmallKernelCoreM(
-        hwI, batchDepth, coreNum, m0,
+        hwI, batchDepth, coreNum, m0, nCnt,
         std::min({maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_OFF), CalcMaxSingleCoreMByL1(maxM, DB_OFF)}));
     uint64_t baseMCnt = Ops::Base::CeilDiv(hwI, bestSingleCoreM);
-    uint64_t baseTotalCnt = batchDepth * baseMCnt;
+    uint64_t baseTotalCnt = batchDepth * baseMCnt * nCnt;
     uint64_t baseUsedCoreNum = std::min(baseTotalCnt, coreNum);
     uint64_t baseCalRound = baseUsedCoreNum == 0 ? 0 : baseTotalCnt / baseUsedCoreNum;
     uint64_t baseTailCnt = baseUsedCoreNum == 0 ? 0 : baseTotalCnt - baseCalRound * baseUsedCoreNum;
-    enableA1Db_ = baseCalRound > ONE_U64 || baseTailCnt > 0;
-    if (!enableA1Db_) {
+    a1Db = baseCalRound > ONE_U64 || baseTailCnt > 0;
+    if (!a1Db) {
         return bestSingleCoreM;
     }
     uint64_t maxSingleCoreMByDb = std::min(
         {maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_ON), CalcMaxSingleCoreMByL1(maxM, DB_ON)});
     if (maxSingleCoreMByDb < m0) {
-        enableA1Db_ = false;
+        a1Db = false;
         return bestSingleCoreM;
     }
-    return SelectSmallKernelCoreM(hwI, batchDepth, coreNum, m0, maxSingleCoreMByDb);
+    return SelectSmallKernelCoreM(hwI, batchDepth, coreNum, m0, nCnt, maxSingleCoreMByDb);
 }
 
 uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelMaxMByL0C(uint64_t cinAlign, uint32_t cl0Pbuffer) const
@@ -248,9 +287,9 @@ uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelCandidateM(uint64_t hwI, ui
 }
 
 uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelCoreScore(uint64_t hwI, uint64_t batchDepth, uint64_t coreNum,
-                                                               uint64_t singleCoreM) const
+                                                                uint64_t singleCoreM, uint64_t nCnt) const
 {
-    uint64_t totalCnt = batchDepth * Ops::Base::CeilDiv(hwI, singleCoreM);
+    uint64_t totalCnt = batchDepth * Ops::Base::CeilDiv(hwI, singleCoreM) * nCnt;
     uint64_t usedCoreNum = std::min(totalCnt, coreNum);
     if (usedCoreNum == 0) {
         return UINT64_MAX;
@@ -261,19 +300,20 @@ uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelCoreScore(uint64_t hwI, uin
 }
 
 uint64_t Conv3DDXV2SmallKernelTiling::SelectSmallKernelCoreM(uint64_t hwI, uint64_t batchDepth, uint64_t coreNum,
-                                                             uint64_t m0, uint64_t maxMByBuffer) const
+                                                             uint64_t m0, uint64_t nCnt, uint64_t maxMByBuffer) const
 {
-    uint64_t idealMCnt = std::max(coreNum / batchDepth, ONE_U64);
+    // M 轴目标核数按总并行度（batch × M × N-tile）折算，避免 N 已提供并行度时 M 过切。
+    uint64_t idealMCnt = std::max(Ops::Base::CeilDiv(coreNum, batchDepth * nCnt), ONE_U64);
     uint64_t minMCnt = std::max(idealMCnt / 2, ONE_U64);
     uint64_t maxMCnt = std::min(Ops::Base::CeilDiv(hwI, static_cast<uint64_t>(BASIC_BLOCK_SIZE_64)), idealMCnt * 2);
     uint64_t bestSingleCoreM = CalcSmallKernelCandidateM(hwI, idealMCnt, maxMByBuffer, m0);
-    uint64_t bestScore = CalcSmallKernelCoreScore(hwI, batchDepth, coreNum, bestSingleCoreM);
+    uint64_t bestScore = CalcSmallKernelCoreScore(hwI, batchDepth, coreNum, bestSingleCoreM, nCnt);
     for (uint64_t mCnt = minMCnt; mCnt <= maxMCnt; ++mCnt) {
         uint64_t singleCoreM = CalcSmallKernelCandidateM(hwI, mCnt, maxMByBuffer, m0);
         if (singleCoreM < BASIC_BLOCK_SIZE_64) {
             break;
         }
-        uint64_t score = CalcSmallKernelCoreScore(hwI, batchDepth, coreNum, singleCoreM);
+        uint64_t score = CalcSmallKernelCoreScore(hwI, batchDepth, coreNum, singleCoreM, nCnt);
         if (score < bestScore) {
             bestScore = score;
             bestSingleCoreM = singleCoreM;

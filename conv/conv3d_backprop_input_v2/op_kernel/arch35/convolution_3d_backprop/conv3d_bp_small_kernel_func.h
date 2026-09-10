@@ -225,7 +225,7 @@ __aicore__ inline void LoadAL0(LocalTensor<dedyType>& a0, const LocalTensor<dedy
 }
 
 __aicore__ inline void LoadBL0(LocalTensor<filterType>& b0, const LocalTensor<filterType>& b1, uint32_t kOff,
-                               uint32_t curK, uint32_t curNAlign)
+                               uint32_t curK, uint32_t curNAlign, uint32_t nTileOff)
 {
     uint32_t blockBaseN = DivCeil(curNAlign, 16);
     uint32_t blockSize = tiling_->c0 << 4;
@@ -235,6 +235,7 @@ __aicore__ inline void LoadBL0(LocalTensor<filterType>& b0, const LocalTensor<fi
     params.dstStride = blockBaseN;
     // A16W8 Direct FZ 多组：B1 段内物理平面高为 CinPhys/16（源侧寻址按物理宽），
     // 读取量（mStep/dstStride）按尾段有效宽 curNAlign（目的侧推进）；Gopt=1 或非尾段时两者相等。
+    // nTileOff 为段内 N tile 列偏移（16 倍数），在源平面内整体平移。
     uint32_t srcBlockBaseN = blockBaseN;
     if constexpr (filterFormat == FORMAT_FRACTAL_Z) {
         srcBlockBaseN = segCinPhys_ >> 4;
@@ -242,6 +243,7 @@ __aicore__ inline void LoadBL0(LocalTensor<filterType>& b0, const LocalTensor<fi
     } else {
         params.srcStride = -static_cast<int32_t>(blockBaseN);
     }
+    const uint32_t tileOffBlocks = nTileOff >> 4;
     uint32_t hkWk = static_cast<uint32_t>(hkWk_);
     uint32_t kStartPos = kOff >> tiling_->c0BitsB;
     uint32_t kEndPos = kStartPos + DivCeil(curK, tiling_->c0);
@@ -256,7 +258,7 @@ __aicore__ inline void LoadBL0(LocalTensor<filterType>& b0, const LocalTensor<fi
         params.kStep = kStepEnd - kStepStart;
         params.kStartPosition = curHWkStart;
         if constexpr (filterFormat == FORMAT_FRACTAL_Z) {
-            params.mStartPosition = (kStepStart - curHWkStart) * srcBlockBaseN;
+            params.mStartPosition = (kStepStart - curHWkStart) * srcBlockBaseN + tileOffBlocks;
         } else {
             params.mStartPosition = (curHWkEnd - 1 - kStepStart) * blockBaseN;
         }
