@@ -27,12 +27,26 @@ x --conv1--> int32 --量化/反量化 + 可选 ReLU--> mid（全程留在 L1）
   --conv2--> int32 --量化/反量化 + 可选 ReLU--> y（NCHW，直接到 GM）
 ```
 
-**两条通路，由 x 的 dtype 选：**
+**三条通路。入口由 x 的 dtype 选，出口由「传没传 `dequant_scale2`」选：**
 
-| | x / filter / y | bias | 缩放由谁完成 |
-| :-- | :-- | :-- | :-- |
-| fp16 定点 | float16 | float16（可选） | `fixed_shift1/2`，累加器 = 真值 × 2^(58−S) |
-| int8 量化 | int8 | int32（可选） | `quant_scale1/2`，per-tensor 标量重量化 |
+| | x / filter | mid | y | bias | conv2 出口 |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| fp16 定点 | float16 | fp16 | float16 | float16（可选） | DEQF16，定标 `fixed_shift2`（2 的幂） |
+| int8 量化 | int8 | int8 | int8 | int32（可选） | REQ8，`quant_scale2`，per-tensor |
+| **int8 进 / fp16 出** | int8 | int8 | **float16** | int32（可选） | **VDEQF16，`dequant_scale2`，per-channel** |
+
+第三条的 conv1 和第二条**一模一样**（REQ8 出 int8 的 mid，`quant_scale1`），只有
+conv2 的出口不同：int32 累加器按通道乘一个 fp32 系数、转成 fp16。L1 占用也只多
+一张 `Cout2 × uint64` 的表。
+
+依据不是推测：dav_m510 的 fixpipe 把 DEQF16 / VDEQF16 硬断言成 `SrcT = int32_t`、
+`DstT = half`（`kernel_operator_fixpipe_impl.h:573`），而 CANN 自己的 conv 在
+`GetQuantPreInt32` 里对 `OutputT == half` 给的正是这两个
+（`conv/common/op_kernel/arch35/conv_instr_impl.h:309`）。
+
+**通路由输入的有无来选，不是属性。** `InferDataType` 用
+`GetOptionalInputDataType(5)` 判 `dequant_scale2` 有没有实例化就够了 —— 属性列表
+一个字都不用动，而那是 100024（「算子没找到」）的高发区。
 
 两个 bias 都经 BT（C2）表在第一条 mmad 之前进 L0C，也就是加在**累加器的量纲**上，
 落在量化和 ReLU 之前 —— 正好是 conv + bias → quant → relu。两次 ReLU 由 Fixpipe 的
@@ -82,8 +96,10 @@ filter1  [Ci/C0*kh*kw, Cout1/16, 16, C0]        float16 / int8   ND（字节序�
 bias1    [Cout1]                     可选        float16 / int32
 filter2  [Cout1/C0*kh*kw, Cout2/16, 16, C0]     float16 / int8   ND
 bias2    [Cout2]                     可选        float16 / int32
+dequant_scale2 [Cout2]               可选        uint64（低 32 位是该通道 fp32 系数的位型）
    ->
 y        [N, Cout2, Ho2, Wo2]                   float16 / int8   ND（字节序就是 NCHW）
+         dtype：带了 dequant_scale2 就是 fp16，否则和 x 同
 ```
 
 所有张量声明成 `FORMAT_ND` 是**刻意的**：kernel 依赖的正是这个确切的字节排布，
@@ -197,6 +213,7 @@ strip 划分下的地址。
 | 测试 | 覆盖 |
 | :-- | :-- |
 | `int8_all_shapes_bitexact` | 28 个形状，整条链逐位相等 |
+| `s8f16_all_shapes_bitexact` | 同样 28 个形状，int8 进 / fp16 出**也是逐位相等**（乘累加还是 s8s8→s32，CPU 模型有；出口 VDEQF16 也验得了）|
 | `fp16_all_shapes_plumbing` | 同样 28 个形状，输出无漏写 |
 | `real_entry_abi` | 走出包用的那个入口，钉住 tiling 结构体的解包代码 |
 | `geometry_is_single_sourced` | 摊平那条路（`Flatten` + `MakeBandLite` + `TileRows`）和展开那条路（`Geometry` + `MakeBand` + `MakeTiles`）逐字段相等，逐 band 校验覆盖/对齐 |

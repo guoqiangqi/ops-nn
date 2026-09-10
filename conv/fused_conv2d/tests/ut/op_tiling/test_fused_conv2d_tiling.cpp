@@ -118,7 +118,7 @@ struct TilingBlob {
     uint32_t quantScale1, quantScale2;
 };
 #pragma pack()
-static_assert(sizeof(TilingBlob) == 65 * sizeof(uint32_t), "TilingBlob must be packed");
+static_assert(sizeof(TilingBlob) == 66 * sizeof(uint32_t), "TilingBlob must be packed");
 
 struct TilingResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
@@ -137,8 +137,13 @@ struct Invocation {
     int64_t bias1Len = 64;
     int64_t bias2Len = 96;
     bool hasBias = true;
+    // 传了 dequant_scale2 就是「int8 进 / fp16 出」那条通路 —— 通路由输入的有无选。
+    bool hasDeq = false;
+    int64_t deqLen = 96; // = cout2
     ge::DataType dtype = ge::DT_FLOAT16;
     ge::DataType biasDtype = ge::DT_FLOAT16;
+    // y 的 dtype。DT_UNDEFINED = 按规则自己算（带 deq 就 fp16，否则和 x 同）。
+    ge::DataType yDtype = ge::DT_UNDEFINED;
     // 属性。空的 vector 表示「这个属性不传」——它们全是 OPTIONAL。
     bool withShift = true;
     int64_t shift1 = 42, shift2 = 42;
@@ -178,6 +183,7 @@ TilingResult RunTiling(const Invocation& iv)
     gert::StorageShape b1 = MakeShape({iv.bias1Len});
     gert::StorageShape f2 = MakeShape(iv.f2);
     gert::StorageShape b2 = MakeShape({iv.bias2Len});
+    gert::StorageShape dq = MakeShape({iv.deqLen});
     gert::StorageShape y = MakeShape(iv.y);
 
     // ABI 顺序钉死：x, filter1, bias1, filter2, bias2 -> y。
@@ -187,25 +193,41 @@ TilingResult RunTiling(const Invocation& iv)
     // 不是在 InputShapes 里塞一个 nullptr（那样 faker 会直接建不出 context）。
     std::vector<void*> inputShapes;
     std::vector<uint32_t> irNum;
+    std::vector<ge::DataType> inputDtypes; // 和 inputShapes 一一对应，下标是实际序号
     inputShapes.push_back(&x);
     irNum.push_back(1);
+    inputDtypes.push_back(iv.dtype);
     inputShapes.push_back(&f1);
     irNum.push_back(1);
+    inputDtypes.push_back(iv.dtype);
     if (iv.hasBias) {
         inputShapes.push_back(&b1);
         irNum.push_back(1);
+        inputDtypes.push_back(iv.biasDtype);
     } else {
         irNum.push_back(0);
     }
     inputShapes.push_back(&f2);
     irNum.push_back(1);
+    inputDtypes.push_back(iv.dtype);
     if (iv.hasBias) {
         inputShapes.push_back(&b2);
         irNum.push_back(1);
+        inputDtypes.push_back(iv.biasDtype);
+    } else {
+        irNum.push_back(0);
+    }
+    if (iv.hasDeq) {
+        inputShapes.push_back(&dq);
+        irNum.push_back(1);
+        inputDtypes.push_back(ge::DT_UINT64);
     } else {
         irNum.push_back(0);
     }
     std::vector<void*> outputShapes = {&y};
+    const ge::DataType yDt = (iv.yDtype != ge::DT_UNDEFINED)
+                                 ? iv.yDtype
+                                 : (iv.hasDeq ? ge::DT_FLOAT16 : iv.dtype);
 
     const std::string opType = "FusedConv2d";
     // 这条炸了说明算子根本没注册 —— 几乎总是因为 op_host/fused_conv2d_def.cpp 或
@@ -256,15 +278,14 @@ TilingResult RunTiling(const Invocation& iv)
         .CompileInfo(&compileInfo)
         .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
         .NodeAttrs(attrs)
-        .NodeOutputTd(0, iv.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, yDt, ge::FORMAT_ND, ge::FORMAT_ND)
         .TilingData(tilingDataPtr.get())
         .Workspace(wsSize);
     // NodeInputTd 的下标是**实际传了的**那些输入的序号，不是 IR 序号：不带 bias
-    // 时 filter2 就落在 2 号位上。
+    // 时 filter2 就落在 2 号位上。dtype 在上面组 inputShapes 时就一一记下来了，
+    // 免得这里再按下标猜一遍（加了 dequant_scale2 之后那种猜法必错）。
     for (size_t i = 0; i < inputShapes.size(); ++i) {
-        const bool isBias = iv.hasBias && (i == 2 || i == 4);
-        faker.NodeInputTd(static_cast<int32_t>(i), isBias ? iv.biasDtype : iv.dtype, ge::FORMAT_ND,
-                          ge::FORMAT_ND);
+        faker.NodeInputTd(static_cast<int32_t>(i), inputDtypes[i], ge::FORMAT_ND, ge::FORMAT_ND);
     }
     auto holder = faker.Build();
 
@@ -295,6 +316,12 @@ Invocation BaseFp16()
 {
     G::Case c{"base", 1, 32, 288, 112, 64, 96, 3, 3, 1, 2, 1, 1, 1, 1, true, true};
     return FromCase(c, 2);
+}
+
+Invocation BaseInt8()
+{
+    G::Case c{"base", 1, 32, 288, 112, 64, 96, 3, 3, 1, 2, 1, 1, 1, 1, true, true};
+    return FromCase(c, 1);
 }
 
 } // namespace
@@ -381,6 +408,59 @@ TEST_F(FusedConv2dTiling, flat_geometry_round_trips)
 #undef FC2D_CHECK_FIELD
         }
     }
+}
+
+// ===========================================================================
+// 第三条通路：int8 进 / fp16 出，由 dequant_scale2 传没传来选。
+//
+// 这一组钉的是「通路选择器就在输入列表里」这件事本身 —— 不看属性，所以属性列表
+// 一个字都不用动（ACL 按属性值匹配 .om，中间插一个会报 100024）。
+// ===========================================================================
+TEST_F(FusedConv2dTiling, int8_with_dequant_scale_gives_fp16_out)
+{
+    Invocation iv = BaseInt8();
+    iv.hasDeq = true; // y 的 dtype 由 RunTiling 按规则算成 fp16
+    const TilingResult r = RunTiling(iv);
+    ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.data.elemBytes, 1U) << "入口还是 int8，L1 几何按 C0=32 排";
+
+    // 反量化表要在 L1 末尾多占一段。不带这条通路时它长度为 0。
+    Invocation plain = BaseInt8();
+    const TilingResult r0 = RunTiling(plain);
+    ASSERT_EQ(r0.status, ge::GRAPH_SUCCESS);
+    EXPECT_GT(r.data.dq2Addr + 96U * 8U, r0.data.dq2Addr)
+        << "带表和不带表的 L1 末尾应该差出一段（96 个通道 x 8 字节）";
+}
+
+// fp16 通路不认这张表：那条的出口定标是 fixed_shift 给的 2 的幂，没有
+// per-channel 的位置。悄悄接受的话产出的是错数。
+TEST_F(FusedConv2dTiling, rejects_dequant_scale_on_fp16_path)
+{
+    Invocation iv = BaseFp16();
+    iv.hasDeq = true;
+    EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
+}
+
+// y 的 dtype 必须和「传没传表」一致，三条规则各查一遍。
+TEST_F(FusedConv2dTiling, rejects_mismatched_output_dtype)
+{
+    Invocation a = BaseInt8();
+    a.hasDeq = true;
+    a.yDtype = ge::DT_INT8; // 带了表却说 y 是 int8
+    EXPECT_EQ(RunTiling(a).status, ge::GRAPH_FAILED);
+
+    Invocation b = BaseInt8();
+    b.yDtype = ge::DT_FLOAT16; // 没带表却说 y 是 fp16
+    EXPECT_EQ(RunTiling(b).status, ge::GRAPH_FAILED);
+}
+
+// 表短了是唯一不会自行暴露的 shape 错误 —— kernel 无论如何都搬固定的字节数。
+TEST_F(FusedConv2dTiling, rejects_short_dequant_scale_table)
+{
+    Invocation iv = BaseInt8();
+    iv.hasDeq = true;
+    iv.deqLen = 64; // cout2 是 96
+    EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
 }
 
 // bias 是可选输入：不传时 tiling 必须照样成功，并把 hasBias 置 0。

@@ -145,8 +145,27 @@ struct Cfg {
     static constexpr int L0A_SLOT_ELEMS = S::L0A_SLOT_BYTES / ELEM_BYTES;
     static constexpr int L0B_ELEMS = S::L0B_BYTES / ELEM_BYTES;
 
+    // 出口 dtype 由 **Y** 决定，和入口分开。三条合法组合：
+    //   Cfg<half,   half>    fp16 定点   出口 DEQF16   定标由 fixShiftVal 给（2 的幂）
+    //   Cfg<int8_t, int8_t>  int8 量化   出口 REQ8     per-tensor 重量化
+    //   Cfg<int8_t, half>    int8 进 / fp16 出  出口 VDEQF16  per-channel 反量化
+    //
+    // 第三条的依据：dav_m510 的 fixpipe 把 DEQF16 / VDEQF16 硬断言成
+    // SrcT = int32_t、DstT = half（kernel_operator_fixpipe_impl.h:573），而
+    // CANN 自己的 conv 在 GetQuantPreInt32 里对 OutputT == half 给的正是这两个
+    // （conv/common/op_kernel/arch35/conv_instr_impl.h:309）。也就是说
+    // 「int8 乘累加出 int32，再反量化成 fp16」是硬件本来就有的一条出口。
+    static constexpr bool OUT_IS_FP16 = geom_detail::SameT<Y_, half>::value;
+    // 只有 int8 进 / fp16 出这条要 per-channel 反量化表（cout2 个 uint64，常驻 L1）。
+    static constexpr bool NEEDS_DEQ_TABLE = OUT_IS_FP16 && !IS_FP16;
+
     static_assert(IS_FP16 || geom_detail::SameT<X_, int8_t>::value,
-        "只支持两条通路：全 fp16 定点，或全 int8 量化");
+        "入口只有两种：fp16 定点，或 int8 量化");
+    static_assert(OUT_IS_FP16 || geom_detail::SameT<Y_, int8_t>::value,
+        "出口只有两种：fp16 或 int8");
+    // fp16 进 / int8 出没有实现：那要求 conv2 的出口再量化一次成 int8，而 fp16
+    // 通路的 L0C 定标是 2 的幂（fixShiftVal），和 int8 的 per-tensor scale 对不上。
+    static_assert(!(IS_FP16 && !OUT_IS_FP16), "fp16 进 / int8 出这条通路没有实现");
     static_assert(ELEM_BYTES == 1 || ELEM_BYTES == 2, "特征图只能是 1 或 2 字节宽");
     // 共用头按 elemBytes 算 bias 段的长度，这里钉住两者一致 —— int8 的 bias 是
     // int32，cout=256 就要 1024 字节，共用头要是按 2 算就会短一半。
@@ -155,6 +174,10 @@ struct Cfg {
 
 using CfgF16 = Cfg<half, half>;
 using CfgS8 = Cfg<int8_t, int8_t>;
+// int8 进 / fp16 出：conv1 和 conv2 都是 int8 乘累加，conv2 的出口 per-channel
+// 反量化成 fp16。mid 仍然是 int8（L1 占用和 CfgS8 完全一样），多出来的只有一张
+// cout2 x uint64 的表。
+using CfgS8F16 = Cfg<int8_t, half>;
 using DefaultCfg = Cfg<DTYPE_X, DTYPE_Y>;
 
 // 旧名保留成 DefaultCfg 的别名 —— 搬运探针和别的调用点不用改。
