@@ -762,10 +762,10 @@ static std::unique_ptr<ge::fusion::SubgraphBoundary> BuildBoundary(const FusionC
 
 // Collect old nodes to remove after fusion: matmul, antiquant, add, mul, and their const inputs.
 // Const nodes are only removed if they have no other consumers.
-static bool CollectNodesToRemove(const ge::GraphPtr& graph, const FusionCtx& ctx,
-                                 std::vector<ge::GNode>& nodesBeforeFuse, std::vector<ge::GNodePtr>& nodesToRemove)
+static bool CollectNodesToRemove(const FusionCtx& ctx, std::vector<ge::GNode>& nodesBeforeFuse,
+                                 std::vector<ge::GNodePtr>& nodesToRemove)
 {
-    auto addNode = [&](const ge::GNodePtr& node) {
+    auto addNode = [&nodesToRemove, &nodesBeforeFuse](const ge::GNodePtr& node) {
         if (node == nullptr) {
             return;
         }
@@ -863,7 +863,7 @@ static ge::Status ProcessSingleNodeFusion(const ge::GraphPtr& graph, const ge::G
 
     std::vector<ge::GNode> nodesBeforeFuse;
     std::vector<ge::GNodePtr> nodesToRemove;
-    if (!CollectNodesToRemove(graph, ctx, nodesBeforeFuse, nodesToRemove)) {
+    if (!CollectNodesToRemove(ctx, nodesBeforeFuse, nodesToRemove)) {
         OP_LOGW(kFusedOpType, "Failed to collect nodes to remove");
         return ge::GRAPH_NOT_CHANGED;
     }
