@@ -1,37 +1,35 @@
 # SwigluGroupQuantV2 reuse map
 
-| Shared source / function | V1 caller | V2 caller | Reuse form | Evidence |
-|---|---|---|---|---|
-| `SwigluMxQuantPerf::Process` | `swiglu_group_quant` MX keys | `swiglu_group_quant_v2` mode 1 | One class-template scheduling body with default `LegacyMxPolicy` and explicit `V2MxPolicy` | Source call graph; build/NPU pending |
-| `CopyIn` / `CopyOut` helpers | Legacy policy | V2 front/back policy | Same byte-stride helpers when layout and dtype match | Source inspection; build pending |
-| FP32 U buffer and inv-scale staging | Legacy policy | V2 policy | Same buffer lifecycle, independently sized by each tiling contract | Host UB record; build pending |
-| `VFProcessSwigluMxFp8Quant` | Legacy policy | V2 policy | Candidate shared quant conversion after V2 prepares U/inv-scale | Fixed-U NPU comparison pending |
-| V2 activation/U helper | none | mode 1 and mode 4 | One V2 numerical module, used by both V2 task templates | Source call graph; NPU precision pending |
-| V2 scale1 helper | none | mode 1 and mode 4 | One V2 scale/Cast policy | Source call graph; fixed-U NPU comparison pending |
+| Shared source / function | V1 caller | V2 caller | Evidence |
+|---|---|---|---|
+| `SwigluMxQuantPerf::Process` | MX keys through default `LegacyMxPolicy` | mode 1 through explicit `V2MxPolicy` | One scheduler/row-column loop in source; V1 and V2 packages compile |
+| V1 activation/scale helpers | Legacy policy only | none | V1 floor and Cast sequence remain isolated |
+| `PrepareUAndScale1` | none | mode 1 and mode 4 | Same V2 stage-1 helper; cross-mode route-1 outputs are bit-exact |
+| `VFProcessSwigluMxFp8Quant` | Legacy policy | V2 mode 1 and mode 4 | Full route-1 result is bit-exact with `npu_dynamic_mx_quant` |
+| `CopyIn` / `CopyOut` helpers | Legacy scheduler | V2 policy/task | Same byte-stride primitives; V2 adds explicit tail padding policy |
+| FP32 U and reciprocal1 lifecycle | Legacy scheduler | V2 policy | Shared scheduler lifecycle, sized by each tiling contract |
+| V2 grouped scale2/quant VF | none | mode 4 only | New column-group task; bit-exact with grouped NPU primitive |
 
-The Legacy policy continues to call the original V1 activation/scale helper with
-the original arguments. The V1 helper's `1e-4` amax floor and intermediate Cast
-behavior are not changed.
+## Structural guarantees
 
-## Required answers
-
-- There is one shared single-axis class and one outer `Process` body. V1 uses the
-  default `LegacyMxPolicy`; V2 mode 1 explicitly supplies `V2MxPolicy`.
-- V2 does not call the public V1 operator. The policy replaces input layout,
-  activation/scale preparation, keep/group validation, and tail/padded stores.
-- Mode 4 calls the same `PrepareUAndScale1` function and the same candidate
-  `VFProcessSwigluMxFp8Quant` function as mode 1. It adds only the 64-row grouped
-  column-scale task and its second output stores.
-- Mode 1 has no y2/scale2 GM binding and no y2/scale2/reciprocal2 buffer.
+- V2 does not call the public V1 operator.
+- Mode 1 uses the same `SwigluMxQuantPerf` class and outer `Process` body as V1;
+  it is not a renamed copy.
+- V1's four-template-argument instantiations still select `LegacyMxPolicy` by
+  default. V1 public API/defaults, numerical path, TilingData layout and kernel ABI
+  are unchanged.
+- Mode 4 calls the same V2 stage-1 and route-1 conversion used by mode 1, then adds
+  only the grouped column route.
+- Mode 1 has no y2/scale2 GM binding and no y2/scale2/reciprocal2 allocation.
+- Route 2 retains reciprocal values in registers; the former reciprocal2 UB buffer
+  was removed after A5 pipeline debugging.
 
 ## R0 record
 
-The baseline `swiglu_mx_quant_perf.h` Git blob is
-`16da1c42021973ad4e943491e6844609bc159c24`. The current shared file SHA-256 is
-`e419fec1466ef98357c533ff4e2aa4bc187d59acca13e18c21a7ab820bff120f`.
-The protected numerical base remains unchanged with SHA-256
-`bcebe6e6b9a6d194813e881c3358d7f4c3a71b6a03e8253aba03879e2abbd80a`.
-Source inspection and CPU contract tests are complete. R0 compilation, V1 data/
-scale byte comparison, and V1 performance regression are not run because the
-local machine has no CANN toolchain and remote source upload is awaiting explicit
-authorization.
+Baseline `swiglu_mx_quant_perf.h` blob:
+`16da1c42021973ad4e943491e6844609bc159c24`.
+Current blob: `a14e83d9cce0576b40cdf0e01de65c67b069eb6c`.
+
+The current V1 package compiles on ascend950. A binary-to-binary V1 numerical and
+performance comparison against the pre-R0 implementation has not been run and is
+still tracked separately.
