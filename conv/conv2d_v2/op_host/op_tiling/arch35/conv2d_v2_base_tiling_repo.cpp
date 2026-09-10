@@ -154,6 +154,17 @@ void Conv2dBaseTiling::TranslateApiTiling(shared_ptr<tuningtiling::Conv2DV2Tunne
         tilingData_.set_enlarge(optGroupInfo_.enlarge);
     }
     tilingData_.set_innerBatch(convRepoTiling->innerBatch);
+    tilingData_.set_khConv(convRepoTiling->khConv);
+    if (GetConvToL1Mode() == CONV_TO_L1_ENABLE_TILING_KH) {
+        conv2dApiTiling_.SetIsWeightBypassL1(true);
+    } else {
+        conv2dApiTiling_.SetIsWeightBypassL1(false);
+    }
+    if (convRepoTiling->khConv < convRepoTiling->kernelH) {
+        conv2dApiTiling_.SetIsTilingKh(true);
+    } else {
+        conv2dApiTiling_.SetIsTilingKh(false);
+    }
 }
 
 void Conv2dBaseTiling::TranslateApiTilingAux(shared_ptr<tuningtiling::Conv2DV2TunnerTiling> convRepoTiling)
