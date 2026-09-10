@@ -224,9 +224,11 @@ struct Conv2DTilingData {
     uint8_t quantMode1 = 0;
     uint8_t reluMode1 = 0;
     uint8_t clipMode1 = 0;
+    uint8_t fixedShiftValue = 0;
     int8_t offsetx = 0;
     int8_t roundMode = 0;
     uint32_t mWindows = 0;
+    uint8_t disContinuous = 0;
 };
 
 #pragma pack()
