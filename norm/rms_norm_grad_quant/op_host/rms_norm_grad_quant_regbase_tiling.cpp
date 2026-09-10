@@ -304,7 +304,6 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckOutputShapes(const gert::Sha
                 return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
-    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsShape()
