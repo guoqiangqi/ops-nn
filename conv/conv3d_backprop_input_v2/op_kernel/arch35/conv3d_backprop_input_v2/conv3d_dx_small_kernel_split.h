@@ -158,7 +158,6 @@ private:
     using Base::b1ElemCount_;
     using Base::b1FullElemCount_;
     using Base::b1FullLoad_;
-    using Base::b1LoadedMask_;
     using Base::b1OffBytes_;
     using Base::b1Pbuffer_;
     using Base::biasGm_;

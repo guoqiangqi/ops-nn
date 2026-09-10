@@ -179,11 +179,9 @@ protected:
     bool residentB0_ = false;
     uint32_t residentB0NIdx_ = UINT32_MAX;
     uint32_t fullB0ElemCount_ = 0;
-    // B1 驻留（smallKernelFlags bit1，由 Host 容量判定下发）：B1 采用窗口化布局，
-    // 第 w 个 N 窗口位于 B1 基址 + w*b1ElemCount_，窗口内部与 per-nIdx 重装模式逐字节一致，
-    // LoadBL0/bias/scale 寻址无需感知。按需装载 + b1LoadedMask_ 位图去重，装后驻留不覆盖。
+    // B1 驻留（smallKernelFlags bit1，由 Host 容量判定下发）：kernel 序言按窗口顺序装入完整 B1，
+    // 第 w 个 N 窗口位于 B1 基址 + w*b1ElemCount_，任务循环只寻址、不再从 GM 重装。
     bool b1FullLoad_ = false;
-    uint32_t b1LoadedMask_ = 0;
     uint32_t b1FullElemCount_ = 0;
 
     // ---------- L0C 双 bank ----------
@@ -244,9 +242,7 @@ protected:
         fullB0ElemCount_ = residentB0_ ? static_cast<uint32_t>(fullB0Elems) : 0;
         al0BufBytes_ = SMALL_KERNEL_L0_AB_BUF_SIZE / a0Pbuffer_;
         bl0BufBytes_ = SMALL_KERNEL_L0_AB_BUF_SIZE / b0Pbuffer_;
-        b1FullLoad_ = (tiling_->smallKernelFlags & SMALL_KERNEL_B1_RESIDENT_MASK) != 0 && tiling_->oriGroup == 1 &&
-                      tiling_->cin > tiling_->singleCoreCin;
-        b1LoadedMask_ = 0;
+        b1FullLoad_ = (tiling_->smallKernelFlags & SMALL_KERNEL_B1_RESIDENT_MASK) != 0 && tiling_->oriGroup == 1;
         b1FullElemCount_ = 0;
         if (b1FullLoad_) {
             uint64_t nCntTotal = DivCeil(static_cast<uint64_t>(tiling_->cin),
@@ -393,20 +389,18 @@ protected:
         if (nStart + curN > tiling_->cin) {
             curN = tiling_->cin - nStart;
         }
-        if (b1FullLoad_) {
-            // 窗口化驻留：第 nIdx 个窗口位于 基址 + nIdx*b1ElemCount_，首次访问才装载
-            // （b1LoadedMask_ 去重），装后驻留不被覆盖；后续同窗口任务零装载。
-            if (nIdx >= 32 || (b1LoadedMask_ & (1UL << nIdx)) == 0) {
-                LocalTensor<filterType> b1(
-                    TPosition::B1, b1OffBytes_ + static_cast<uint64_t>(nIdx) * b1ElemCount_ * sizeof(filterType),
-                    b1ElemCount_);
-                LoadWeightL1(b1, nStart, curN, tiling_->baseN);
-                if (nIdx < 32) {
-                    b1LoadedMask_ |= (1UL << nIdx);
-                }
-            }
-        } else {
-            LocalTensor<filterType> b1(TPosition::B1, GetB1OffBytes(b1Buf), b1ElemCount_);
+        LocalTensor<filterType> b1(TPosition::B1, GetB1OffBytes(b1Buf), b1ElemCount_);
+        LoadWeightL1(b1, nStart, curN, tiling_->baseN);
+    }
+
+    __aicore__ inline void LoadResidentSmallBlockB1()
+    {
+        for (uint32_t nIdx = 0; nIdx < nCnt_; ++nIdx) {
+            uint32_t nStart = nIdx * tiling_->singleCoreCin;
+            uint32_t curN = min(tiling_->singleCoreCin, tiling_->cin - nStart);
+            LocalTensor<filterType> b1(TPosition::B1,
+                                       b1OffBytes_ + static_cast<uint64_t>(nIdx) * b1ElemCount_ * sizeof(filterType),
+                                       b1ElemCount_);
             LoadWeightL1(b1, nStart, curN, tiling_->baseN);
         }
     }
@@ -564,10 +558,13 @@ protected:
                 SetFlag<HardEvent::MTE1_MTE2>(GetB1EventId(1));
             }
             WaitFlag<HardEvent::MTE1_MTE2>(GetB1EventId(0));
-        }
-        InitStaticL1(nIdx, 0);
-        if (!b1FullLoad_) {
+            InitStaticL1(nIdx, 0);
             SetFlag<HardEvent::MTE2_MTE1>(GetB1EventId(0));
+        } else {
+            LoadResidentSmallBlockB1();
+            LoadSmallBlockChannelWise(nIdx);
+            SetFlag<HardEvent::MTE2_MTE1>(LOCAL_EVT_B1_SLOT0);
+            WaitFlag<HardEvent::MTE2_MTE1>(LOCAL_EVT_B1_SLOT0);
         }
         if (a1Pbuffer_ == 1) {
             CalSmallBlockSingleBuffer(curRound, blockIdx, batchIdx, mIdx, nIdx);
@@ -855,8 +852,6 @@ protected:
                     WaitFlag<HardEvent::MTE1_MTE2>(GetB1EventId(0));
                     LoadSmallBlockB1(nextNIdx, 0);
                     SetFlag<HardEvent::MTE2_MTE1>(GetB1EventId(0));
-                } else {
-                    LoadSmallBlockB1(nextNIdx, 0);
                 }
                 LoadSmallBlockChannelWise(nextNIdx);
                 basicIdx = nextBasicIdx;
@@ -887,9 +882,7 @@ protected:
                 event_t nextA1EventId = GetA1EventId(nextA1Buf);
                 WaitFlag<HardEvent::MTE1_MTE2>(nextA1EventId);
                 PreloadSmallBlockA1(nextBatchIdx, nextMIdx, nextA1Buf);
-                if (b1FullLoad_) {
-                    LoadSmallBlockB1(nextNIdx, 0);
-                } else if (b1Pbuffer_ > 1) {
+                if (!b1FullLoad_ && b1Pbuffer_ > 1) {
                     WaitFlag<HardEvent::MTE1_MTE2>(GetB1EventId(nextA1Buf));
                     LoadSmallBlockB1(nextNIdx, nextA1Buf);
                     SetFlag<HardEvent::MTE2_MTE1>(GetB1EventId(nextA1Buf));

@@ -829,6 +829,10 @@ bool Conv3DDXV2SmallKernelTiling::EvaluateSmallKernelMpackCandidate(uint64_t q, 
 bool Conv3DDXV2SmallKernelTiling::IsBetterSmallKernelMpackScore(const SmallKernelMpackScore& lhs,
                                                                 const SmallKernelMpackScore& rhs) const
 {
+    const bool preferSmallerPack = EnableNormalPerfGate() && runInfo_.groups == ONE_U32;
+    if (preferSmallerPack && lhs.maxCoreL0TileCount == rhs.maxCoreL0TileCount && lhs.q != rhs.q) {
+        return !rhs.valid || lhs.q < rhs.q;
+    }
     return !rhs.valid || lhs.maxCoreL0TileCount < rhs.maxCoreL0TileCount ||
            (lhs.maxCoreL0TileCount == rhs.maxCoreL0TileCount && lhs.maxCoreA1Bytes < rhs.maxCoreA1Bytes) ||
            (lhs.maxCoreL0TileCount == rhs.maxCoreL0TileCount && lhs.maxCoreA1Bytes == rhs.maxCoreA1Bytes &&
@@ -889,7 +893,35 @@ bool Conv3DDXV2SmallKernelTiling::ApplySmallKernelMpackPostTiling(SmallKernelMpa
         return false;
     }
 
+    const bool prioritizeFullB1 = EnableNormalPerfGate() && runInfo_.groups == ONE_U32;
+    const uint64_t b1WindowBytes = CalcSmallKernelB1WindowBytes();
+    uint64_t fixedL1Bytes = 0;
+    if (b1WindowBytes == 0 || !CalcSmallKernelMpackFixedL1Bytes(fixedL1Bytes)) {
+        return false;
+    }
+
     SmallKernelMpackScore bestScore = q1Score;
+    SmallKernelMpackScore bestResidentScore;
+    SmallKernelMpackScore bestTiledDbScore;
+    auto updateModeCandidates = [&](const SmallKernelMpackScore& candidate) {
+        if (!prioritizeFullB1) {
+            return;
+        }
+        SmallKernelB1ResidentScore residentCandidate;
+        const char* residentCandidateReason = "none";
+        if (EvaluateSmallKernelB1Resident(candidate, residentCandidate, residentCandidateReason) &&
+            IsBetterSmallKernelMpackScore(candidate, bestResidentScore)) {
+            bestResidentScore = candidate;
+        }
+        const uint64_t candidateRounds = Ops::Base::CeilDiv(candidate.packTaskCount, candidate.activeCoreNum);
+        const uint64_t candidateA1Bytes = CalcSmallKernelA1Size(candidate.singleCoreM);
+        if (candidateRounds > ONE_U64 &&
+            DB_ON * candidateA1Bytes + DB_ON * b1WindowBytes + fixedL1Bytes <= platformInfo_.l1_size &&
+            IsBetterSmallKernelMpackScore(candidate, bestTiledDbScore)) {
+            bestTiledDbScore = candidate;
+        }
+    };
+    updateModeCandidates(q1Score);
     const uint64_t hw = static_cast<uint64_t>(tilingData_.get_hi()) * tilingData_.get_wi();
     const uint64_t qMaxByHw = Ops::Base::CeilDiv(hw, static_cast<uint64_t>(tilingData_.get_baseM()));
     const uint64_t qMaxByKernelAbi = UINT32_MAX / static_cast<uint64_t>(tilingData_.get_baseM());
@@ -908,22 +940,31 @@ bool Conv3DDXV2SmallKernelTiling::ApplySmallKernelMpackPostTiling(SmallKernelMpa
         if (IsBetterSmallKernelMpackScore(candidate, bestScore)) {
             bestScore = candidate;
         }
+        updateModeCandidates(candidate);
+    }
+
+    const bool useResidentB1 = prioritizeFullB1 && bestResidentScore.valid &&
+                               bestResidentScore.maxCoreL0TileCount <= bestScore.maxCoreL0TileCount;
+    const bool useTiledB1Db = prioritizeFullB1 && !useResidentB1 && bestTiledDbScore.valid;
+    if (useResidentB1) {
+        bestScore = bestResidentScore;
+    } else if (useTiledB1Db) {
+        bestScore = bestTiledDbScore;
     }
 
     tilingData_.set_singleCoreM(bestScore.singleCoreM);
     tilingData_.set_coreNum(bestScore.activeCoreNum);
     const uint64_t a1PackBytes = CalcSmallKernelA1Size(bestScore.singleCoreM);
-    const uint64_t b1WindowBytes = CalcSmallKernelB1WindowBytes();
-    uint64_t fixedL1Bytes = 0;
-    if (a1PackBytes == 0 || b1WindowBytes == 0 || !CalcSmallKernelMpackFixedL1Bytes(fixedL1Bytes)) {
+    if (a1PackBytes == 0) {
         return false;
     }
     const uint64_t maxRoundsPerCore = Ops::Base::CeilDiv(bestScore.packTaskCount, bestScore.activeCoreNum);
     const bool taskDbEligible = maxRoundsPerCore > ONE_U64;
     const bool a1DbEligible = taskDbEligible &&
                               DB_ON * a1PackBytes + b1WindowBytes + fixedL1Bytes <= platformInfo_.l1_size;
-    tilingData_.set_al1Pbuffer(a1DbEligible ? DB_ON : DB_OFF);
-    tilingData_.set_bl1Pbuffer(DB_OFF);
+    tilingData_.set_al1Pbuffer((useResidentB1 || useTiledB1Db) ? (taskDbEligible ? DB_ON : DB_OFF) :
+                                                                 (a1DbEligible ? DB_ON : DB_OFF));
+    tilingData_.set_bl1Pbuffer(useTiledB1Db ? DB_ON : DB_OFF);
     SetSmallKernelB1ResidentFlag(false);
 
     // K-level DB is independent from L1 residency.  Preserve the selected baseK and enable both
@@ -960,18 +1001,22 @@ bool Conv3DDXV2SmallKernelTiling::ApplySmallKernelMpackPostTiling(SmallKernelMpa
         tilingData_.set_bl0Pbuffer(DB_OFF);
         tilingData_.set_cl0Pbuffer(DB_OFF);
     }
-    // L1 priority: keep A1 DB first, then prefer full B1 residency; otherwise use a tiled B1 DB.
+    // Normal group=1 has already selected R/T/S across all q candidates. Other paths retain their legacy policy.
     SmallKernelB1ResidentScore b1ResidentScore;
     const char* b1ResidentReason = "none";
     if (tilingData_.get_oriGroup() == 1) {
         const uint64_t aBanks = tilingData_.get_al1Pbuffer();
-        if (EvaluateSmallKernelB1Resident(bestScore, b1ResidentScore, b1ResidentReason)) {
+        if (prioritizeFullB1 && useResidentB1) {
+            SetSmallKernelB1ResidentFlag(true);
+        } else if (prioritizeFullB1) {
+            if (!useTiledB1Db && taskDbEligible && aBanks == DB_ON &&
+                aBanks * a1PackBytes + DB_ON * b1WindowBytes + fixedL1Bytes <= platformInfo_.l1_size) {
+                tilingData_.set_bl1Pbuffer(DB_ON);
+            }
+        } else if (EvaluateSmallKernelB1Resident(bestScore, b1ResidentScore, b1ResidentReason)) {
             SetSmallKernelB1ResidentFlag(true);
         } else if (taskDbEligible &&
-                   aBanks * a1PackBytes + DB_ON * b1WindowBytes + fixedL1Bytes <= platformInfo_.l1_size &&
-                   (!EnableNormalPerfGate() || opType_ != optiling::OpTypeV2::kConv3DTransposeV2 ||
-                    runInfo_.groups != ONE_U32 || dtypeByteL0a_ != ge::GetSizeByDataType(ge::DT_FLOAT16) ||
-                    dtypeByteL0b_ != ge::GetSizeByDataType(ge::DT_FLOAT16) || aBanks == DB_ON)) {
+                   aBanks * a1PackBytes + DB_ON * b1WindowBytes + fixedL1Bytes <= platformInfo_.l1_size) {
             tilingData_.set_bl1Pbuffer(DB_ON);
         }
     } else if (taskDbEligible) {
@@ -1045,15 +1090,6 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
     }
     uint64_t cinAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
                                              static_cast<uint64_t>(tilingRunInfo_.n0));
-    if (EnableNormalPerfGate() && opType_ == optiling::OpTypeV2::kConv3DTransposeV2 && runInfo_.groups == ONE_U32 &&
-        dtypeByteL0a_ == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
-        dtypeByteL0b_ == ge::GetSizeByDataType(ge::DT_FLOAT16)) {
-        const uint64_t fullB1AndChannel = CalcSmallKernelL1FixedSize(cinAlign);
-        const uint64_t minA1 = CalcSmallKernelA1Size(tilingRunInfo_.m0);
-        if (fullB1AndChannel > platformInfo_.l1_size || minA1 > platformInfo_.l1_size - fullB1AndChannel) {
-            return false;
-        }
-    }
     uint64_t minSingleCoreCin = cinAlign;
     if (runInfo_.groups == 1 && runInfo_.filterFormat != ge::FORMAT_FRACTAL_Z) {
         uint64_t maxNDim = std::min(static_cast<uint64_t>(coreNum_),
@@ -1269,19 +1305,23 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelResidentB0Flag(bool enabled)
     tilingData_.set_smallKernelFlags(enabled ? static_cast<uint8_t>(0x1U) : static_cast<uint8_t>(0U));
 }
 
-bool Conv3DDXV2SmallKernelTiling::EvaluateSmallKernelB1Resident(const SmallKernelMpackScore&,
+bool Conv3DDXV2SmallKernelTiling::EvaluateSmallKernelB1Resident(const SmallKernelMpackScore& mpackScore,
                                                                 SmallKernelB1ResidentScore& b1ResidentScore,
                                                                 const char*& reason)
 {
     b1ResidentScore = {};
-    if (tilingData_.get_oriGroup() != 1 || tilingData_.get_cin() <= tilingData_.get_singleCoreCin()) {
+    if (tilingData_.get_oriGroup() != 1) {
+        reason = "b1_resident_group";
+        return false;
+    }
+    const bool prioritizeFullB1 = EnableNormalPerfGate() && runInfo_.groups == ONE_U32;
+    if (!prioritizeFullB1 && tilingData_.get_cin() <= tilingData_.get_singleCoreCin()) {
         reason = "b1_resident_single_window";
         return false;
     }
     const uint64_t singleCoreCin = tilingData_.get_singleCoreCin();
     const uint64_t nCnt = Ops::Base::CeilDiv(static_cast<uint64_t>(tilingData_.get_cin()), singleCoreCin);
-    if (nCnt == 0 || nCnt > 32) {
-        // Kernel 侧驻留位图以 32 窗口为上界。
+    if (nCnt == 0 || (!prioritizeFullB1 && nCnt > 32)) {
         reason = "b1_resident_window_overflow";
         return false;
     }
@@ -1302,7 +1342,7 @@ bool Conv3DDXV2SmallKernelTiling::EvaluateSmallKernelB1Resident(const SmallKerne
     const uint64_t wi = tilingData_.get_wi();
     const uint64_t hk = tilingData_.get_hk();
     const uint64_t dilationH = tilingData_.get_dilationH();
-    const uint64_t singleCoreM = tilingData_.get_singleCoreM();
+    const uint64_t singleCoreM = mpackScore.singleCoreM;
     const uint64_t strideH = tilingData_.get_strideH();
     const uint64_t strideW = tilingData_.get_strideW();
     if (wi == 0 || hk == 0 || dilationH == 0 || strideH == 0 || strideW == 0) {
@@ -1316,12 +1356,16 @@ bool Conv3DDXV2SmallKernelTiling::EvaluateSmallKernelB1Resident(const SmallKerne
     maxPackLocalHo = std::min(maxPackLocalHo, hoExpand);
     const uint64_t a1PackBytes = maxPackLocalHo * woExpand * coutAlign * dtypeByteL0a_;
 
-    // B1 residency uses the already selected A1 bank count and never changes the A1 pack.
-    // The caller falls back to a tiled B1 DB or the serial B1 bank when it does not fit.
+    // Resident candidates reserve every useful A1 bank up front. This makes R/T/S a cross-q selection,
+    // instead of deciding residency after a larger A1 pack has already won.
     b1ResidentScore.nCnt = nCnt;
     b1ResidentScore.b1FullBytes = b1FullBytes;
     b1ResidentScore.a1PackBytes = a1PackBytes;
-    const uint64_t a1Pbuffer = tilingData_.get_al1Pbuffer() == 0 ? DB_OFF : tilingData_.get_al1Pbuffer();
+    const uint64_t maxRoundsPerCore = Ops::Base::CeilDiv(mpackScore.packTaskCount, mpackScore.activeCoreNum);
+    uint64_t a1Pbuffer = tilingData_.get_al1Pbuffer() == 0 ? DB_OFF : tilingData_.get_al1Pbuffer();
+    if (prioritizeFullB1) {
+        a1Pbuffer = maxRoundsPerCore > ONE_U64 ? DB_ON : DB_OFF;
+    }
     if (a1Pbuffer * a1PackBytes + b1FullBytes + fixedBytes <= platformInfo_.l1_size) {
         b1ResidentScore.eligible = true;
         return true;
