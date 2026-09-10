@@ -198,9 +198,6 @@ static bool CheckShape(const aclTensor* gradOut, const aclTensor* input, const a
                                           outputMask, gradInputOut, gradWeightOut, gradBiasOut)) {
         return false;
     }
-    if (!CheckNormalizedShapeRelated(input, normalizedShape, weightOptional, biasOptional)) {
-        return false;
-    }
 
     OP_CHECK_SHAPE_NOT_EQUAL(gradOut, input, return false);
     // 8.校验mean和rstd的shape是否相等
