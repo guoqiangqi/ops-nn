@@ -50,7 +50,7 @@ constexpr size_t kFilterIndex = 2;
 
 // onnx/torch适配层合成的input_size恒为全0占位符，全0时不采信const值，按反卷积公式重算输出shape：
 // outD/H/W = stride*(x-1) + output_padding + (filter-1)*dilation + 1 - (pad_head+pad_tail等)；
-// N取x的N维，C取filter的C维(与1.0一致，不带groups乘子)；
+// N取x的N维，C取filter的C维*groups
 static bool GetConv3DXShapeForTranspose(const InferShapeContext* context, Format x_format, Conv3DInputShapes& shapes)
 {
     const auto x_shape = context->GetInputShape(kXIndex);
@@ -259,7 +259,7 @@ static ge::graphStatus FixZeroPlaceholderShape(gert::InferShapeContext* context,
     y_shape->SetDimNum(0);
     if (x_format == FORMAT_NCDHW) {
         y_shape->AppendDim(shapes.in);
-        y_shape->AppendDim(shapes.kc);
+        y_shape->AppendDim(shapes.kc * attrs.groups);
         y_shape->AppendDim(output_d);
         y_shape->AppendDim(output_h);
         y_shape->AppendDim(output_w);
@@ -268,7 +268,7 @@ static ge::graphStatus FixZeroPlaceholderShape(gert::InferShapeContext* context,
         y_shape->AppendDim(output_d);
         y_shape->AppendDim(output_h);
         y_shape->AppendDim(output_w);
-        y_shape->AppendDim(shapes.kc);
+        y_shape->AppendDim(shapes.kc * attrs.groups);
     } else {
         OP_LOGE(context->GetNodeName(), "The format of output y not support format %s.",
                 ge::TypeUtils::FormatToAscendString(x_format).GetString());
