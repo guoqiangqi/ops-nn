@@ -11,10 +11,10 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "util/shape_util.h"
-#include "swiglu_group_quant_v2_contract.h"
+#include "swiglu_group_dual_quant_contract.h"
 
 namespace ops {
-namespace v2 = swiglu_group_quant_v2;
+namespace v2 = swiglu_group_dual_quant;
 namespace {
 bool CheckedMul(int64_t lhs, int64_t rhs, int64_t& result)
 {
@@ -23,12 +23,6 @@ bool CheckedMul(int64_t lhs, int64_t rhs, int64_t& result)
     }
     result = lhs * rhs;
     return true;
-}
-
-void SetEmpty(gert::Shape& shape)
-{
-    shape.SetDimNum(0);
-    shape.AppendDim(0);
 }
 
 void SetYShape(gert::Shape& shape, int64_t keep, int64_t h)
@@ -45,9 +39,15 @@ void SetScale1Shape(gert::Shape& shape, int64_t keep, int64_t h)
     shape.AppendDim(h < 0 ? v2::kUnknownDim : (h + 63) / 64);
     shape.AppendDim(v2::kScalePair);
 }
+
+void SetEmpty(gert::Shape& shape)
+{
+    shape.SetDimNum(0);
+    shape.AppendDim(0);
+}
 } // namespace
 
-ge::graphStatus InferShape4SwigluGroupQuantV2(gert::InferShapeContext* context)
+ge::graphStatus InferShape4SwigluGroupDualQuant(gert::InferShapeContext* context)
 {
     const gert::Shape* xShape = context->GetInputShape(v2::X);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
@@ -67,8 +67,8 @@ ge::graphStatus InferShape4SwigluGroupQuantV2(gert::InferShapeContext* context)
 
     const int64_t* modeAttr = attrs->GetAttrPointer<int64_t>(v2::QUANT_MODE);
     const int64_t mode = modeAttr == nullptr ? v2::kDualAxisMode : *modeAttr;
-    OP_CHECK_IF(mode != v2::kSingleAxisMode && mode != v2::kDualAxisMode,
-                OP_LOGE(context->GetNodeName(), "quant_mode must be 1 or 5, got %ld", mode), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(mode != v2::kDualAxisMode,
+                OP_LOGE(context->GetNodeName(), "quant_mode must be 5, got %ld", mode), return ge::GRAPH_FAILED);
     const int64_t* dimAttr = attrs->GetAttrPointer<int64_t>(v2::DIM);
     const int64_t dim = dimAttr == nullptr ? -1 : *dimAttr;
     OP_CHECK_IF(dim != -1, OP_LOGE(context->GetNodeName(), "only dim=-1 is supported"), return ge::GRAPH_FAILED);
@@ -79,13 +79,8 @@ ge::graphStatus InferShape4SwigluGroupQuantV2(gert::InferShapeContext* context)
     if (Ops::Base::IsUnknownRank(*xShape)) {
         Ops::Base::SetUnknownRank(*y1);
         Ops::Base::SetUnknownRank(*scale1);
-        if (mode == v2::kDualAxisMode) {
-            Ops::Base::SetUnknownRank(*y2);
-            Ops::Base::SetUnknownRank(*scale2);
-        } else {
-            SetEmpty(*y2);
-            SetEmpty(*scale2);
-        }
+        Ops::Base::SetUnknownRank(*y2);
+        Ops::Base::SetUnknownRank(*scale2);
         SetEmpty(*origin);
         return ge::GRAPH_SUCCESS;
     }
@@ -129,21 +124,16 @@ ge::graphStatus InferShape4SwigluGroupQuantV2(gert::InferShapeContext* context)
 
     SetYShape(*y1, keep, h);
     SetScale1Shape(*scale1, keep, h);
-    if (mode == v2::kSingleAxisMode) {
-        SetEmpty(*y2);
-        SetEmpty(*scale2);
-    } else {
-        SetYShape(*y2, keep, h);
-        scale2->SetDimNum(0);
-        scale2->AppendDim(keep < 0 || groups < 0 ? v2::kUnknownDim : keep / 64 + groups);
-        scale2->AppendDim(h);
-        scale2->AppendDim(v2::kScalePair);
-    }
+    SetYShape(*y2, keep, h);
+    scale2->SetDimNum(0);
+    scale2->AppendDim(keep < 0 || groups < 0 ? v2::kUnknownDim : keep / 64 + groups);
+    scale2->AppendDim(h);
+    scale2->AppendDim(v2::kScalePair);
     SetEmpty(*origin);
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus InferDtype4SwigluGroupQuantV2(gert::InferDataTypeContext* context)
+ge::graphStatus InferDtype4SwigluGroupDualQuant(gert::InferDataTypeContext* context)
 {
     context->SetOutputDataType(v2::Y1, ge::DT_FLOAT8_E4M3FN);
     context->SetOutputDataType(v2::MX_SCALE1, ge::DT_FLOAT8_E8M0);
@@ -153,7 +143,7 @@ ge::graphStatus InferDtype4SwigluGroupQuantV2(gert::InferDataTypeContext* contex
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(SwigluGroupQuantV2)
-    .InferShape(InferShape4SwigluGroupQuantV2)
-    .InferDataType(InferDtype4SwigluGroupQuantV2);
+IMPL_OP_INFERSHAPE(SwigluGroupDualQuant)
+    .InferShape(InferShape4SwigluGroupDualQuant)
+    .InferDataType(InferDtype4SwigluGroupDualQuant);
 } // namespace ops

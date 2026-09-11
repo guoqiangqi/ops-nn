@@ -19,6 +19,7 @@
 #include "log/log.h"
 #include "swiglu_group_quant_tiling.h"
 #include "swiglu_group_quant_hifp8_tiling.h"
+#include "swiglu_group_quant_v2_tiling.h"
 
 using namespace ge;
 namespace optiling {
@@ -27,6 +28,7 @@ constexpr int64_t BLOCK_QUANT = 0;
 constexpr int64_t STATIC_HIFP8_QUANT = 2;
 constexpr int64_t DYNAMIC_HIFP8_QUANT = 3;
 constexpr size_t ATTR_INDEX_QUANT_MODE = 1;
+constexpr size_t ATTR_INDEX_V2_DIM = 7;
 } // namespace
 
 ge::graphStatus TilingPrepareForSwigluGroupQuant([[maybe_unused]] gert::TilingParseContext* context)
@@ -41,6 +43,11 @@ ge::graphStatus TilingForSwigluGroupQuant(gert::TilingContext* context)
     auto* attrs = context->GetAttrs();
     int64_t quantMode = BLOCK_QUANT;
     if (attrs != nullptr) {
+        const auto* v2Dim = attrs->GetAttrPointer<int64_t>(ATTR_INDEX_V2_DIM);
+        if (v2Dim != nullptr && *v2Dim == -1) {
+            SwigluGroupQuantV2Tiling tilingObj(context);
+            return tilingObj.DoOpTiling();
+        }
         auto quantModeAttr = attrs->GetAttrPointer<int64_t>(ATTR_INDEX_QUANT_MODE);
         if (quantModeAttr != nullptr) {
             quantMode = *quantModeAttr;

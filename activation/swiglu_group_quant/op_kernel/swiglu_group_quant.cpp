@@ -18,6 +18,7 @@
 #include "arch35/swiglu_mxfp4_quant_perf.h"
 #include "arch35/swiglu_dynamic_group_quant_hifp8.h"
 #include "arch35/swiglu_static_group_quant_hifp8.h"
+#include "arch35/swiglu_mx_quant_v2_perf.h"
 #define BLOCK_QUANT_TILING_KEY 1000
 #define BLOCK_QUANT_YORIGIN_TILING_KEY 1100
 #define MX_QUANT_TILING_KEY 2000
@@ -26,6 +27,7 @@
 #define MXFP4_QUANT_YORIGIN_TILING_KEY 3100
 #define DYNAMIC_HIFP8_QUANT_TILING_KEY 4000
 #define STATIC_HIFP8_QUANT_TILING_KEY 4100
+#define MX_QUANT_V2_TILING_KEY 5000
 using namespace AscendC;
 
 extern "C" __global__ __aicore__ void swiglu_group_quant(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR scale,
@@ -42,7 +44,12 @@ extern "C" __global__ __aicore__ void swiglu_group_quant(GM_ADDR x, GM_ADDR weig
     }
     TPipe pipe;
     int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
-    if (TILING_KEY_IS(BLOCK_QUANT_TILING_KEY)) {
+    if (TILING_KEY_IS(MX_QUANT_V2_TILING_KEY)) {
+        GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantV2TilingData, tilingData, tiling);
+        SwigluGroupQuant::SwigluMxQuantV2Perf<DTYPE_X, DTYPE_Y, DTYPE_Y_SCALE, false> op;
+        op.Init(x, weight, groupIndex, y, yScale, yOrigin, userWs, &tilingData, &pipe);
+        op.Process();
+    } else if (TILING_KEY_IS(BLOCK_QUANT_TILING_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantTilingData, tilingData, tiling);
         SwigluGroupQuant::SwigluGroupQuantPerf<DTYPE_X, DTYPE_Y, DTYPE_Y_SCALE, false> op;
         op.Init(x, weight, groupIndex, y, yScale, yOrigin, userWs, &tilingData, &pipe);

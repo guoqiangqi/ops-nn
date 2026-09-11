@@ -18,6 +18,10 @@ namespace ops {
 namespace {
 constexpr float DEFAULT_CLAMP_LIMIT = -1.0f;
 constexpr float DEFAULT_DST_TYPE_MAX = 15.0f;
+constexpr uint32_t SWIGLU_GROUP_QUANT_VERSION_TWO = 2;
+constexpr int64_t LEGACY_DIM_SENTINEL = -2;
+constexpr float DEFAULT_V2_ALPHA = 1.702f;
+constexpr float DEFAULT_V2_BIAS = 1.0f;
 } // namespace
 
 class SwigluGroupQuant : public OpDef {
@@ -109,6 +113,12 @@ public:
         this->Attr("clamp_limit").AttrType(OPTIONAL).Float(DEFAULT_CLAMP_LIMIT);
         this->Attr("dst_type_max").AttrType(OPTIONAL).Float(DEFAULT_DST_TYPE_MAX);
         this->Attr("output_origin").AttrType(OPTIONAL).Bool(false);
+        // Old ACLNN calls receive the schema default. V2 callers explicitly pass
+        // dim=-1, which is also the Host-side version discriminator.
+        this->Attr("dim").AttrType(OPTIONAL).Version(SWIGLU_GROUP_QUANT_VERSION_TWO).Int(LEGACY_DIM_SENTINEL);
+        this->Attr("alpha").AttrType(OPTIONAL).Version(SWIGLU_GROUP_QUANT_VERSION_TWO).Float(DEFAULT_V2_ALPHA);
+        this->Attr("bias").AttrType(OPTIONAL).Version(SWIGLU_GROUP_QUANT_VERSION_TWO).Float(DEFAULT_V2_BIAS);
+        this->Attr("interleaved").AttrType(OPTIONAL).Version(SWIGLU_GROUP_QUANT_VERSION_TWO).Bool(false);
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)

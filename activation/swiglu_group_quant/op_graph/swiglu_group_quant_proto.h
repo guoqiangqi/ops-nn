@@ -82,6 +82,12 @@ REG_OP(SwigluGroupQuant)
     .ATTR(clamp_limit, Float, -1.0f)
     .ATTR(dst_type_max, Float, 15.0f)
     .ATTR(output_origin, Bool, false)
+    // -2 preserves legacy dispatch when the Version(2) attribute is not supplied;
+    // V2 frontends always materialize their public default dim=-1 explicitly.
+    .ATTR(dim, Int, -2)
+    .ATTR(alpha, Float, 1.702f)
+    .ATTR(bias, Float, 1.0f)
+    .ATTR(interleaved, Bool, false)
     .OP_END_FACTORY_REG(SwigluGroupQuant)
 
 } // namespace ge
