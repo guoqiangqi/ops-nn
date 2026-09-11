@@ -53,7 +53,7 @@ jobs:
             unset NB_RDECO_TOOL_PATH
             unset NB_RDECO_ENABLE
             export NB_TASK_TIMEOUT=30
-            export NB_LOCAL_CMD_PATTERN=$NB_LOCAL_CMD_PATTERN:MatMulV3
+            export NB_LOCAL_CMD_PATTERN=$NB_LOCAL_CMD_PATTERN:bisheng
             export BOOSTER=NextCache
             env|grep NB
             env|grep XCACHE
