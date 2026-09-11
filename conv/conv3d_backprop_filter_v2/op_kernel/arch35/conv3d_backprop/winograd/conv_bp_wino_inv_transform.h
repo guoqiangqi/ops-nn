@@ -208,6 +208,11 @@ public:
         WaitFlag<HardEvent::V_MTE3>(v2mte3_);
 
         CopyOut<false>(localBlock, coutLength, localBlock.coutIdx + coutOffset, cinSrc, accumulateBuf);
+
+        // CopyOut(MTE3)读取accumulateBuf/inBuf的UB区域, 而下一kd切片的AccumulateTailData会以MTE2装载
+        // 和Duplicate清零复用同一区域; MTE3与MTE2/V间无默认顺序, 不等搬出完成就复用会读到被覆盖的源数据
+        SetFlag<HardEvent::MTE3_MTE2>(mte32mte2_);
+        WaitFlag<HardEvent::MTE3_MTE2>(mte32mte2_);
     }
 
     __aicore__ inline void BlockMTE2ByMTE3() const
