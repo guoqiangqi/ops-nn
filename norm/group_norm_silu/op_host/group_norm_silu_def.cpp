@@ -19,6 +19,16 @@ class GroupNormSilu : public OpDef {
 public:
     explicit GroupNormSilu(const char* name) : OpDef(name)
     {
+        SetBasicDefinition();
+        AddAscend310PConfig();
+        AddKirinConfig();
+        AddAICoreConfig();
+        AddRegbaseConfig();
+    }
+
+private:
+    void SetBasicDefinition()
+    {
         this->Input("x")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16})
@@ -52,7 +62,10 @@ public:
         this->Attr("num_groups").AttrType(REQUIRED).Int();
         this->Attr("eps").AttrType(OPTIONAL).Float(1e-5);
         this->Attr("activate_silu").AttrType(OPTIONAL).Bool(true);
+    }
 
+    void AddAscend310PConfig()
+    {
         OpAICoreConfig ascend310p_config;
         ascend310p_config.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
@@ -61,7 +74,10 @@ public:
             .NeedCheckSupportFlag(false)
             .ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
         this->AICore().AddConfig("ascend310p", ascend310p_config);
+    }
 
+    void AddKirinConfig()
+    {
         OpAICoreConfig config_kirin;
         config_kirin.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(true)
@@ -71,7 +87,10 @@ public:
             .PrecisionReduceFlag(true);
         this->AICore().AddConfig("kirinx90", config_kirin);
         this->AICore().AddConfig("kirin9030", config_kirin);
+    }
 
+    void AddAICoreConfig()
+    {
         OpAICoreConfig aicore_config;
         aicore_config.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
@@ -109,7 +128,12 @@ public:
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_BF16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+        this->AICore().AddConfig("ascend910b", aicore_config);
+        this->AICore().AddConfig("ascend910_93", aicore_config);
+    }
 
+    void AddRegbaseConfig()
+    {
         OpAICoreConfig regbase_config;
         regbase_config.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
@@ -149,8 +173,6 @@ public:
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        this->AICore().AddConfig("ascend910b", aicore_config);
-        this->AICore().AddConfig("ascend910_93", aicore_config);
         this->AICore().AddConfig("ascend950", regbase_config);
     }
 };
