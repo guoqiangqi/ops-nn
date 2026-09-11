@@ -54,7 +54,7 @@ private:
                                     uint64_t maxMByBuffer) const;
     uint64_t SelectSmallKernelCoreMWithBuffering(uint64_t hwI, uint64_t batchDepth, uint64_t coreNum, uint64_t m0,
                                                  uint64_t maxM, uint64_t nCnt, uint64_t maxSingleCoreMByL0C,
-                                                 bool& a1Db) const;
+                                                 uint64_t b1FixedSize, bool& a1Db) const;
     bool HasSupportedSmallKernelDimensions() const;
     bool HasSupportedSmallKernelFormats() const;
     bool HasSupportedSmallKernelPadding() const;
@@ -66,8 +66,12 @@ private:
     // for small kernel optimize
     uint64_t CalSmallKernelLocalHo(uint64_t maxM, uint64_t wi, uint64_t hk, uint64_t dilationH, uint64_t hoExpand);
     uint64_t CalcSmallKernelA1Size(uint64_t baseM) const;
+    // B1 驻留尺寸双模式：整 FZG（多轮）与单任务 slice（单轮，[K_seg × baseN]）。
+    uint64_t CalcSmallKernelB1FullSize() const;
+    uint64_t CalcSmallKernelB1SliceSize(uint64_t baseN) const;
+    uint64_t CalcSmallKernelBiasScaleL1Size() const;
     uint64_t CalcSmallKernelL1FixedSize() const;
-    uint64_t CalcMaxSingleCoreMByL1(uint64_t maxM, uint32_t a1Pbuffer) const;
+    uint64_t CalcMaxSingleCoreMByL1(uint64_t maxM, uint32_t a1Pbuffer, uint64_t b1FixedSize) const;
     bool CheckSmallKernelEnable();
 
     bool enableA1Db_ = false;

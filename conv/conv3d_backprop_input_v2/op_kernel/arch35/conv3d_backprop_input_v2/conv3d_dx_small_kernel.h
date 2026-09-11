@@ -124,6 +124,9 @@ private:
     uint32_t segElemCount_ = 0;
     // 段内 N 切分（B1 全载驻留下按 baseN 读 slice）：每段 tile 数与总 tile 数。
     uint32_t tilesPerSeg_ = 1;
+    // B1 驻留双模式：true = 单轮（每核 ≤1 任务）B1 仅载本核任务 slice（紧凑 [K_seg × baseN]），
+    // false = 多轮整 FZG 全载。与 host 搜索的模式判定一致（totalCnt ≤ coreNum）。
+    bool b1SliceMode_ = false;
     uint32_t a1ElemCount_ = 0;
     uint32_t a1BufBytes_ = 0;
     uint32_t a1Pbuffer_ = 1;
@@ -168,7 +171,13 @@ private:
         a1Pbuffer_ = tiling_->al1Pbuffer == 0 ? 1 : tiling_->al1Pbuffer;
         a1BufBytes_ = a1ElemCount_ * sizeof(dedyType);
         b1OffBytes_ = a1Pbuffer_ * a1BufBytes_;
-        b1ElemCount_ = static_cast<uint32_t>(static_cast<uint64_t>(tiling_->group) * segElemCount_);
+        // B1 双模式：calRound==1 && tail==0 ⇔ totalCnt ≤ coreNum（每核 ≤1 任务）⇔ slice，
+        // 与 host 搜索的模式判定一致；gopt=1 且 baseN=CinPhys 时 slice 尺寸与整 FZG 相同。
+        b1SliceMode_ = calRound_ <= 1 && tailCnt_ == 0;
+        b1ElemCount_ = b1SliceMode_ ?
+                           static_cast<uint32_t>(static_cast<uint64_t>(segCoutPhys_) * hkWk_ *
+                                                 tiling_->singleCoreCin) :
+                           static_cast<uint32_t>(static_cast<uint64_t>(tiling_->group) * segElemCount_);
         l0Pbuffer_ = min(tiling_->al0Pbuffer, tiling_->bl0Pbuffer);
         if (l0Pbuffer_ == 0) {
             l0Pbuffer_ = 1;
@@ -219,12 +228,23 @@ private:
         return (afterScale0 + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
     }
 
-    __aicore__ inline void InitStaticL1()
+    __aicore__ inline void InitStaticL1(uint32_t nIdx)
     {
-        // B1 整 FZG 直搬（Gopt 段在 GM 连续）+ bias/scale 全量 Cin 驻留，均与 nIdx 无关；
-        // NDHWC 单组时 nStart 恒 0、curN 为全量，行为不变。
+        // B1 单轮模式：仅载本核唯一任务的 [K_seg × baseN] slice（GM 列切片，多块紧凑搬运）；
+        // 多轮模式：整 FZG 一次直搬（Gopt 段在 GM 连续）。
+        // bias/scale 全量 Cin 驻留（与模式无关），kernel 侧按段 nStart 切片；
+        // NDHWC 单组时 nStart 恒 0、curN 为全量，行为不变。空核（blockIdx ≥ usedCoreNum_）不进入此函数。
         LocalTensor<filterType> b1(TPosition::B1, b1OffBytes_, b1ElemCount_);
-        LoadWeightL1(b1, 0, tiling_->cin, Convolution3DBackpropFunc::AlignUp16(tiling_->cin));
+        if constexpr (filterFormat == FORMAT_FRACTAL_Z) {
+            if (b1SliceMode_) {
+                LoadWeightL1Slice(b1, static_cast<uint32_t>(nIdx / tilesPerSeg_),
+                                  static_cast<uint32_t>(nIdx % tilesPerSeg_) * tiling_->singleCoreCin);
+            } else {
+                LoadWeightL1(b1, 0, tiling_->cin, Convolution3DBackpropFunc::AlignUp16(tiling_->cin));
+            }
+        } else {
+            LoadWeightL1(b1, 0, tiling_->cin, Convolution3DBackpropFunc::AlignUp16(tiling_->cin));
+        }
         LoadBiasScaleL1(0, tiling_->cin);
     }
 
@@ -310,7 +330,7 @@ private:
         if (a1Pbuffer_ > 1 && curRound > 1) {
             SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PONG);
         }
-        InitStaticL1();
+        InitStaticL1(nIdx);
         if (a1Pbuffer_ == 1) {
             CalSmallBlockSingleBuffer(curRound, blockIdx, batchIdx, mIdx, nIdx);
         } else {
@@ -373,11 +393,12 @@ private:
                                              uint32_t localMStart, uint32_t curMAlign, uint32_t curNAlign,
                                              uint32_t curN, uint32_t nIdx, event_t a1EventId, bool needReuseA1)
     {
-        // 多组 A16W8 Direct FZ：B1 为整 FZG 驻留，本段基址 = segIdx * 段元素数；
-        // 段内 N tile 偏移（tileIdx * baseN）由 LoadBL0 在源平面内偏移。
+        // 多组 A16W8 Direct FZ：B1 双模式寻址——slice 模式 B1 即本任务 slice（基址 0、无 tile 偏移）；
+        // 整 FZG 模式按段基址 + 段内 N tile 偏移（tileIdx * baseN）读取。
         const uint32_t segIdx = static_cast<uint32_t>(nIdx / tilesPerSeg_);
-        const uint32_t tileOff = static_cast<uint32_t>(nIdx % tilesPerSeg_) * tiling_->singleCoreCin;
-        const LocalTensor<filterType> b1Seg = b1[segIdx * segElemCount_];
+        const uint32_t tileOff = b1SliceMode_ ? 0 :
+                                 static_cast<uint32_t>(nIdx % tilesPerSeg_) * tiling_->singleCoreCin;
+        const LocalTensor<filterType> b1Seg = b1SliceMode_ ? b1[0] : b1[segIdx * segElemCount_];
         MmadParams mmCommand;
         mmCommand.m = curMAlign;
         mmCommand.n = curNAlign;

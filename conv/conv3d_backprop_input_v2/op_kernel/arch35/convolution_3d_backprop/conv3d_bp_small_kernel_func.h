@@ -132,6 +132,24 @@ __aicore__ inline void LoadWeightL1(const LocalTensor<filterType>& b1, uint32_t 
     }
 }
 
+__aicore__ inline void LoadWeightL1Slice(const LocalTensor<filterType>& b1, uint32_t segIdx, uint32_t tileOff)
+{
+    // B1 单轮模式：仅载本核任务的 [K_seg × baseN] slice，紧凑布局 [Cout1][HkWk][baseN][Cout0]。
+    // GM 源 = 段内 CinPhys 宽平面的列切片：每个 (cout1, hw) 平面取 [tileOff, tileOff+baseN) 列，
+    // 块内 baseN×c0 连续、平面间跳 stride——参数同构于 inner product LoadGmDataToB1ForFz 部分范围分支。
+    InitL1ZeroFilter(b1);
+    DataCopyPadExtParams<filterType> padParams;
+    DataCopyExtParams dataCopyParams;
+    dataCopyParams.blockCount = DivCeil(static_cast<uint64_t>(segCoutPhys_), static_cast<uint64_t>(tiling_->c0)) *
+                                hkWk_;
+    dataCopyParams.blockLen = static_cast<uint64_t>(tiling_->singleCoreCin) * tiling_->c0 * sizeof(filterType);
+    dataCopyParams.srcStride = (static_cast<uint64_t>(segCinPhys_) - tiling_->singleCoreCin) * tiling_->c0 *
+                               sizeof(filterType);
+    const uint64_t srcOffset = static_cast<uint64_t>(segIdx) * segElemCount_ +
+                               static_cast<uint64_t>(tileOff) * tiling_->c0;
+    DataCopyPad<filterType>(b1, filterGm_[srcOffset], dataCopyParams, padParams);
+}
+
 template <typename channelWiseType>
 __aicore__ inline void LoadChannelWiseL1(const LocalTensor<channelWiseType>& dst,
                                          const GlobalTensor<channelWiseType>& src, uint32_t loadNum)
@@ -233,12 +251,12 @@ __aicore__ inline void LoadBL0(LocalTensor<filterType>& b0, const LocalTensor<fi
     params.ifTranspose = 0;
     params.mStep = blockBaseN;
     params.dstStride = blockBaseN;
-    // A16W8 Direct FZ 多组：B1 段内物理平面高为 CinPhys/16（源侧寻址按物理宽），
-    // 读取量（mStep/dstStride）按尾段有效宽 curNAlign（目的侧推进）；Gopt=1 或非尾段时两者相等。
-    // nTileOff 为段内 N tile 列偏移（16 倍数），在源平面内整体平移。
+    // A16W8 Direct FZ 多组：B1 源平面高——整 FZG 模式为段物理宽 CinPhys/16，
+    // slice 模式为紧凑 baseN/16；读取量（mStep/dstStride）按尾段有效宽 curNAlign（目的侧推进）。
+    // nTileOff 为段内 N tile 列偏移（16 倍数，slice 模式恒 0），在源平面内整体平移。
     uint32_t srcBlockBaseN = blockBaseN;
     if constexpr (filterFormat == FORMAT_FRACTAL_Z) {
-        srcBlockBaseN = segCinPhys_ >> 4;
+        srcBlockBaseN = b1SliceMode_ ? (tiling_->singleCoreCin >> 4) : (segCinPhys_ >> 4);
         params.srcStride = static_cast<int32_t>(srcBlockBaseN);
     } else {
         params.srcStride = -static_cast<int32_t>(blockBaseN);
