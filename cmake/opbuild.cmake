@@ -49,6 +49,19 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
           ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/util/insert_kernel_src.py 
           ${kernel_srcs} ${out_src_path} ${ASCEND_COMPUTE_UNIT}
       )
+      # 部分算子(如 convolution_backward)在 op_api/ 中已有手写的 aclnn_*.cpp 实现，
+      # opbuild 工具从 _def.cpp 生成的 aclnn_*.cpp 是简单包装，与手写实现定义相同符号，
+      # 链接时产生 multiple definition 错误。这里在 opbuild 生成后直接从磁盘删除冲突的
+      # 生成文件(.cpp/.h)，仅保留 .ini 和动态 shape JSON 配置(运行时 EZ1013 所需)。
+      if("${prefix}" STREQUAL "aclnn")
+        get_target_property(handwritten_aclnn_headers ${OPHOST_NAME}_aclnn_exclude_headers INTERFACE_SOURCES)
+        if(handwritten_aclnn_headers)
+          foreach(hw_header ${handwritten_aclnn_headers})
+            get_filename_component(hw_name ${hw_header} NAME_WE)
+            file(REMOVE ${out_src_path}/${hw_name}.cpp ${out_src_path}/${hw_name}.h)
+          endforeach()
+        endif()
+      endif()
     endif()
   else()
     message(STATUS "No ${prefix} srcs, skip ${prefix}")
@@ -62,19 +75,6 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
   else()
     file(GLOB out_srcs ${out_src_path}/${prefix}_*.cpp)
     file(GLOB out_headers ${out_src_path}/${prefix}_*.h)
-
-    # 部分算子(如 convolution_backward)在 op_api/ 中已有手写的 aclnn_*.cpp 实现，
-    # opbuild 工具从 _def.cpp 生成的 aclnn_*.cpp 是简单包装，与手写实现定义相同符号，
-    # 链接时产生 multiple definition 错误。这里按手写头文件名过滤掉对应的生成文件，
-    # 仅保留 opbuild 生成的动态 shape JSON 配置(运行时所需)，丢弃冲突的包装代码。
-    get_target_property(handwritten_aclnn_headers ${OPHOST_NAME}_aclnn_exclude_headers INTERFACE_SOURCES)
-    if(handwritten_aclnn_headers)
-      foreach(hw_header ${handwritten_aclnn_headers})
-        get_filename_component(hw_name ${hw_header} NAME_WE)
-        list(FILTER out_srcs EXCLUDE REGEX "${hw_name}\\.cpp$")
-        list(FILTER out_headers EXCLUDE REGEX "${hw_name}\\.h$")
-      endforeach()
-    endif()
 
     set(${opbuild_out_srcs} ${ori_out_srcs} ${out_srcs} PARENT_SCOPE)
     if("${prefix}" STREQUAL "aclnn")
