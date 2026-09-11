@@ -114,8 +114,7 @@ bool AdaptiveSlidingWindowMixBasicAPITiling::IsCapable()
         return inputParams_.transA == 0 && IsMixTensorapi(inputParams_);
     }
     // INT4 preprocessing remains on the existing CMCT route.
-    return inputParams_.bFormat == ge::FORMAT_ND && inputParams_.aDtype != ge::DT_INT4 &&
-           inputParams_.bDtype != ge::DT_INT4;
+    return inputParams_.aDtype != ge::DT_INT4 && inputParams_.bDtype != ge::DT_INT4;
 }
 
 bool AdaptiveSlidingWindowMixBasicAPITiling::CheckCoreNum() const
