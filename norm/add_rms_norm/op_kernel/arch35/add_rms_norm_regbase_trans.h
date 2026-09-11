@@ -102,28 +102,30 @@ public:
         }
 
         // 首 tile 预取，后续迭代复用双缓冲队列。
-        uint32_t curTileALen = static_cast<uint32_t>(
+        uint32_t firstTileALen = static_cast<uint32_t>(
             coreRowNum < static_cast<int64_t>(tileALen) ? coreRowNum : static_cast<int64_t>(tileALen));
-        int64_t curRow = beginRow;
-        int64_t xOffset = curRow * numCol;
+        int64_t firstXOffset = beginRow * numCol;
         // NDDMA 首次访问 GM 前每核刷新一次 DataCache，后续 tile 无需重复刷新。
         NdDmaDci();
-        CopyInX(xOffset, curTileALen);
+        CopyInX(firstXOffset, firstTileALen);
 
-        while (curRow < endRow) {
+        uint64_t coreTileCount = static_cast<uint64_t>(coreRowNum) / tileALen +
+                                 static_cast<uint64_t>(static_cast<uint64_t>(coreRowNum) % tileALen != 0);
+        for (uint64_t tileIdx = 0; tileIdx < coreTileCount; ++tileIdx) {
+            int64_t curRow = beginRow + static_cast<int64_t>(tileIdx * tileALen);
+            uint32_t curTileALen = static_cast<uint32_t>(
+                endRow - curRow < static_cast<int64_t>(tileALen) ? endRow - curRow : static_cast<int64_t>(tileALen));
             int64_t nextRow = curRow + curTileALen;
             bool hasNextTile = nextRow < endRow;
             int64_t nextRowNum = endRow - nextRow;
             uint32_t nextTileALen = static_cast<uint32_t>(
                 nextRowNum < static_cast<int64_t>(tileALen) ? nextRowNum : static_cast<int64_t>(tileALen));
             int64_t nextXOffset = nextRow * numCol;
-            xOffset = curRow * numCol;
+            int64_t xOffset = curRow * numCol;
             Compute(curTileALen, hasNextTile, nextXOffset, nextTileALen);
             CopyOutY(xOffset, curTileALen);
             CopyOutX(xOffset, curTileALen);
             CopyOutRstd(curRow, curTileALen);
-            curRow = nextRow;
-            curTileALen = nextTileALen;
         }
         gammaQueue_.FreeTensor(gammaLocal);
     }
@@ -198,7 +200,6 @@ private:
             RegTensor<float> gammaReg;
             RegTensor<float> yReg;
             RegTensor<float> rstdReg;
-            RegTensor<float> oneReg;
             MaskReg pregLoop;
             for (uint16_t a = 0; a < aChunks; ++a) {
                 uint32_t aOff = a * VL_FP32;
@@ -213,10 +214,7 @@ private:
                     Add(sumReg, sumReg, sqReg, pregLoop);
                 }
                 Muls(sumReg, sumReg, avgFactor, pregLoop);
-                Adds(sumReg, sumReg, epsilon, pregLoop);
-                Sqrt(sumReg, sumReg, pregLoop);
-                Duplicate(oneReg, float(1.0), pregLoop);
-                Div(rstdReg, oneReg, sumReg, pregLoop);
+                NormCommon::ComputeRstdNewtonRaphsonReg<true>(sumReg, rstdReg, pregLoop, epsilon);
                 for (uint16_t r = 0; r < numRows; ++r) {
                     uint32_t rowOff = r * tileALen + aOff;
                     LoadRegForDtype<T>(x1InUb, x1Reg, pregLoop, rowOff);

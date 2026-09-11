@@ -45,6 +45,11 @@ struct SplitARTilingDataForTest {
     uint64_t ubFactor;
     uint64_t blockTailBinAddQuotient;
     uint64_t tailBinAddQuotient;
+    uint64_t basicBlockLoop;
+    uint64_t mainFoldCount;
+    uint64_t tailBasicBlockLoop;
+    uint64_t tailMainFoldCount;
+    uint64_t numRowAlign;
 };
 
 struct TransTilingDataForTest {
@@ -1604,6 +1609,11 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_001)
     EXPECT_GT(splitARTiling->binAddQuotient, 0);
     EXPECT_GT(splitARTiling->blockTailBinAddQuotient, 0);
     EXPECT_GT(splitARTiling->tailBinAddQuotient, 0);
+    EXPECT_GT(splitARTiling->basicBlockLoop, 0);
+    EXPECT_LE(splitARTiling->mainFoldCount, splitARTiling->basicBlockLoop);
+    EXPECT_GT(splitARTiling->tailBasicBlockLoop, 0);
+    EXPECT_LE(splitARTiling->tailMainFoldCount, splitARTiling->tailBasicBlockLoop);
+    EXPECT_EQ(splitARTiling->numRowAlign, 8);
 }
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_transpose_batch_invariant)
@@ -2313,16 +2323,16 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_performance_template_boundaries)
 {
     using BoundaryCase = std::tuple<const char*, ge::DataType, uint64_t, uint64_t, uint64_t>;
     const std::vector<BoundaryCase> cases = {
-        // Trans 只有物理转置性能模型命中时才用 key=4000，其余短 R 直接回退旧 key=1000。
-        {"trans_fp16_a_one", ge::DT_FLOAT16, 1, 16, 1000},
-        {"trans_fp16_physical_before", ge::DT_FLOAT16, 2, 16, 1000},
+        // Trans 小 A 端允许 FullLoad 每核最多 3 行，大 A 端要求每核至少 8 个 VL。
+        {"trans_fp16_a_one", ge::DT_FLOAT16, 1, 16, 4000},
+        {"trans_fp16_physical_before", ge::DT_FLOAT16, 2, 16, 4000},
         {"trans_fp16_physical_at", ge::DT_FLOAT16, 3, 16, 4000},
         {"trans_fp16_small_upper", ge::DT_FLOAT16, 168, 16, 4000},
-        {"trans_fp16_middle_lower", ge::DT_FLOAT16, 169, 16, 1000},
-        {"trans_fp16_full_core_before", ge::DT_FLOAT16, 220, 16, 1000},
-        {"trans_fp16_removed_island_first", ge::DT_FLOAT16, 221, 16, 1000},
-        {"trans_fp16_removed_island_last", ge::DT_FLOAT16, 224, 16, 1000},
-        {"trans_fp16_full_core_after", ge::DT_FLOAT16, 225, 16, 1000},
+        {"trans_fp16_middle_first", ge::DT_FLOAT16, 169, 16, 1000},
+        {"trans_fp16_middle_220", ge::DT_FLOAT16, 220, 16, 1000},
+        {"trans_fp16_middle_221", ge::DT_FLOAT16, 221, 16, 1000},
+        {"trans_fp16_middle_224", ge::DT_FLOAT16, 224, 16, 1000},
+        {"trans_fp16_middle_225", ge::DT_FLOAT16, 225, 16, 1000},
         {"trans_fp16_medium_old_margin", ge::DT_FLOAT16, 14336, 8, 1000},
         {"trans_fp16_medium_before", ge::DT_FLOAT16, 17919, 8, 1000},
         {"trans_fp16_excluded_middle_tiny_r", ge::DT_FLOAT16, 17920, 8, 1000},
@@ -2333,11 +2343,13 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_performance_template_boundaries)
         {"trans_fp16_unbounded_a", ge::DT_FLOAT16, 10000000, 1, 4000},
         {"trans_fp16_r_out", ge::DT_FLOAT16, 168, 17, 1000},
         {"trans_bf16_multi_tile", ge::DT_BF16, 100000, 8, 4000},
-        {"trans_fp32_a_one", ge::DT_FLOAT, 1, 8, 1000},
-        {"trans_fp32_physical_before", ge::DT_FLOAT, 2, 8, 1000},
+        {"trans_fp32_a_one", ge::DT_FLOAT, 1, 8, 4000},
+        {"trans_fp32_physical_before", ge::DT_FLOAT, 2, 8, 4000},
         {"trans_fp32_physical_at", ge::DT_FLOAT, 3, 8, 4000},
         {"trans_fp32_small_upper", ge::DT_FLOAT, 168, 8, 4000},
-        {"trans_fp32_middle_lower", ge::DT_FLOAT, 169, 8, 1000},
+        {"trans_fp32_middle_first", ge::DT_FLOAT, 169, 8, 1000},
+        {"trans_fp32_middle_224", ge::DT_FLOAT, 224, 8, 1000},
+        {"trans_fp32_middle_225", ge::DT_FLOAT, 225, 8, 1000},
         {"trans_fp32_medium_old_margin", ge::DT_FLOAT, 14336, 4, 1000},
         {"trans_fp32_medium_before", ge::DT_FLOAT, 17919, 4, 1000},
         {"trans_fp32_excluded_middle_tiny_r", ge::DT_FLOAT, 17920, 4, 1000},
@@ -2346,7 +2358,7 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_performance_template_boundaries)
         {"trans_fp32_large_at", ge::DT_FLOAT, 28672, 8, 4000},
         {"trans_fp32_multi_tile", ge::DT_FLOAT, 100000, 8, 4000},
 
-        // SplitAR 要求 A<=numCore/4、至少四个 R block，且每个 block 至少八个 DB tile。
+        // SplitAR 要求 A<=numCore/4、至少四个 R block，且每核跨 A 累计至少八个 DB tile。
         {"split_fp16_full_last", ge::DT_FLOAT16, 1, 11424, 1000},
         {"split_fp16_before", ge::DT_FLOAT16, 1, 262143, 2000},
         {"split_fp16_at", ge::DT_FLOAT16, 1, 262144, 3000},
@@ -2403,6 +2415,8 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_new_template_abi_layout)
     EXPECT_FLOAT_EQ(splitResult.splitAR.epsilon, 0.01F);
     EXPECT_FLOAT_EQ(splitResult.splitAR.avgFactor, 1.0F / 262144.0F);
     EXPECT_GT(splitResult.splitAR.ubFactor, 0);
+    EXPECT_GT(splitResult.splitAR.basicBlockLoop, 0);
+    EXPECT_GT(splitResult.splitAR.tailBasicBlockLoop, 0);
 }
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_int64_max)
@@ -2468,7 +2482,10 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_core_and_static_db_strateg
             EXPECT_EQ(result.blockDim, testCase.expectedBlockDim);
             EXPECT_EQ(result.splitAR.ubFactor, testCase.expectedUbFactor);
             EXPECT_GE(result.splitAR.rBlockNum, 4);
-            EXPECT_GE(result.splitAR.rBlockFactor / result.splitAR.ubFactor, 8);
+            EXPECT_GE(testCase.numRow *
+                          ((result.splitAR.rBlockFactor + result.splitAR.ubFactor - 1) / result.splitAR.ubFactor),
+                      8);
+            EXPECT_GE(result.splitAR.numRowAlign, testCase.numRow);
         }
     }
 }

@@ -22,6 +22,7 @@ using namespace AscendC;
 
 // 每层 cache 占一个 UB block，层数覆盖 uint64_t 计数范围。
 constexpr int64_t AR_RECOMPUTE_SUM_LEN = platform::GetUbBlockSize() / sizeof(float);
+constexpr int64_t AR_VECTOR_LEN = platform::GetVRegSize() / sizeof(float);
 constexpr uint16_t AR_CACHE_LEVEL_COUNT = static_cast<uint16_t>(std::numeric_limits<uint64_t>::digits);
 // 保证 workspace 的 MTE3 写在屏障后的 MTE2 读之前完成。
 constexpr SyncAllConfig SPLIT_AR_SYNC_CONFIG = {PIPE_MTE3, PIPE_MTE2};
@@ -55,32 +56,62 @@ __aicore__ inline void UpdateCache(__ubuf__ float* cachePtr, __ubuf__ float* src
     }
 }
 
-// 按 count 的有效 bit 合并 cache，支持任意正整数 partial 数。
-__aicore__ inline void MergeCache(__ubuf__ float* cachePtr, uint64_t count, __ubuf__ float* dstPtr)
+__aicore__ inline void CopyPartial(__ubuf__ float* dstPtr, __ubuf__ float* srcPtr)
 {
-    uint16_t validLevelCount = count == 0 ? 0 :
-                                            static_cast<uint16_t>(std::numeric_limits<uint64_t>::digits -
-                                                                  AscendC::ScalarCountLeadingZero(count));
     __VEC_SCOPE__
     {
-        RegTensor<float> sumReg;
-        RegTensor<float> cacheReg;
+        RegTensor<float> srcReg;
         MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-        Duplicate(sumReg, float(0.0), pregOne);
-        for (uint16_t level = 0; level < validLevelCount; ++level) {
-            if (((count >> level) & 1UL) != 0) {
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(cacheReg, cachePtr + level * AR_RECOMPUTE_SUM_LEN);
-                AscendC::MicroAPI::Add(sumReg, sumReg, cacheReg, pregOne);
-            }
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(srcReg, srcPtr);
+        StoreAlign(dstPtr, srcReg, pregOne);
+    }
+}
+
+__aicore__ inline void AddPartial(__ubuf__ float* dstPtr, __ubuf__ float* srcPtr)
+{
+    __VEC_SCOPE__
+    {
+        RegTensor<float> dstReg;
+        RegTensor<float> srcReg;
+        MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(dstReg, dstPtr);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(srcReg, srcPtr);
+        AscendC::MicroAPI::Add(dstReg, dstReg, srcReg, pregOne);
+        StoreAlign(dstPtr, dstReg, pregOne);
+    }
+}
+
+__aicore__ inline void ClearPartialVector(__ubuf__ float* dstPtr, uint32_t count)
+{
+    uint16_t loopCount = static_cast<uint16_t>(SplitARCeilDiv(count, AR_VECTOR_LEN));
+    uint32_t maskCount = count;
+    __VEC_SCOPE__
+    {
+        RegTensor<float> zeroReg;
+        MaskReg pregLoop;
+        for (uint16_t i = 0; i < loopCount; ++i) {
+            pregLoop = UpdateMask<float>(maskCount);
+            Duplicate(zeroReg, 0.0f, pregLoop);
+            StoreAlign(dstPtr + i * AR_VECTOR_LEN, zeroReg, pregLoop);
         }
-        StoreAlign(dstPtr, sumReg, pregOne);
+    }
+}
+
+// srcPtr 按 block 对齐，dstPtr 允许只偏移一个 float。
+__aicore__ inline void StorePartialElement(__ubuf__ float* dstPtr, __ubuf__ float* srcPtr)
+{
+    __VEC_SCOPE__
+    {
+        RegTensor<float> srcReg;
+        MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(srcReg, srcPtr);
+        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr, srcReg, pregOne);
     }
 }
 
 /**
- * SplitAR 将 [A,R] 映射为 [A,rBlockNum]。Pass1 写各核平方和，SyncAll 后每核合并
- * 同行 partial 得到 rstd，Pass2 统一重读 x1/x2/gamma 后输出。
- * ubFactor 循环支持任意大 R。
+ * SplitAR 每核固定一个 R 分块并遍历全部 A 行。Pass1 写 [核,A] partial，SyncAll 后
+ * 每核归并得到全部 rstd；Pass2 按 R tile 复用 gamma。ubFactor 循环支持任意大 R。
  */
 template <typename T>
 class KernelAddRmsNormRegBaseSplitAR {
@@ -105,22 +136,23 @@ public:
         binAddQuotient = tiling->binAddQuotient;
         blockTailBinAddQuotient = tiling->blockTailBinAddQuotient;
         tailBinAddQuotient = tiling->tailBinAddQuotient;
+        basicBlockLoop = tiling->basicBlockLoop;
+        mainFoldCount = tiling->mainFoldCount;
+        tailBasicBlockLoop = tiling->tailBasicBlockLoop;
+        tailMainFoldCount = tiling->tailMainFoldCount;
+        numRowAlign = tiling->numRowAlign;
         epsilon = tiling->epsilon;
         avgFactor = tiling->avgFactor;
-        int64_t blockIdx = GetBlockIdx();
-        // blockIdx 按行优先映射到 [rowIdx,rBlockIdx]。
-        rowIdx = blockIdx / rBlockNum;
-        rBlockIdx = blockIdx - rowIdx * rBlockNum;
+        rBlockIdx = GetBlockIdx();
         curRStart = rBlockIdx * rBlockFactor;
-        curRLen = (rBlockIdx == static_cast<int64_t>(rBlockNum) - 1) ? tailR : rBlockFactor;
+        curRLen = (rBlockIdx == rBlockNum - 1) ? tailR : rBlockFactor;
 
-        // GM 基址定位到当前行的 R 分块。
-        xGm1.SetGlobalBuffer((__gm__ T*)x1 + rowIdx * numCol + curRStart, curRLen);
-        xGm2.SetGlobalBuffer((__gm__ T*)x2 + rowIdx * numCol + curRStart, curRLen);
-        yGm.SetGlobalBuffer((__gm__ T*)y + rowIdx * numCol + curRStart, curRLen);
-        xOutGm.SetGlobalBuffer((__gm__ T*)x + rowIdx * numCol + curRStart, curRLen);
+        xGm1.SetGlobalBuffer((__gm__ T*)x1);
+        xGm2.SetGlobalBuffer((__gm__ T*)x2);
+        yGm.SetGlobalBuffer((__gm__ T*)y);
+        xOutGm.SetGlobalBuffer((__gm__ T*)x);
         gammaGm.SetGlobalBuffer((__gm__ T*)gamma + curRStart, curRLen);
-        rstdGm.SetGlobalBuffer((__gm__ float*)rstd + rowIdx);
+        rstdGm.SetGlobalBuffer((__gm__ float*)rstd, numRow);
         wsGm.SetGlobalBuffer((__gm__ float*)workspace);
 
         // SplitAR 准入保证每核至少有 8 个 tile，五个数据队列固定使用双缓冲。
@@ -129,84 +161,115 @@ public:
         pPipe->InitBuffer(gammaQueue, DOUBLE_BUFFER_NUM, ubFactor * sizeof(T));
         pPipe->InitBuffer(yQueue, DOUBLE_BUFFER_NUM, ubFactor * sizeof(T));
         pPipe->InitBuffer(xOutQueue, DOUBLE_BUFFER_NUM, ubFactor * sizeof(T));
-        // combQueue 容纳同一行的所有 workspace partial。
         pPipe->InitBuffer(xFp32Buf, ubFactor * sizeof(float));
-        pPipe->InitBuffer(partBuf, BLOCK_SIZE);
-        uint64_t combElementCount = rBlockNum > VL_FP32 ? rBlockNum : VL_FP32;
-        uint64_t combBytes = (combElementCount * sizeof(float) + BLOCK_SIZE - 1) / BLOCK_SIZE * BLOCK_SIZE;
-        pPipe->InitBuffer(combQueue, 1, combBytes);
-        // cacheBuf 在核内、跨核两次归并间复用。
+        // ReduceSum<RA> 的源起址及可写尾部均按 VL 对齐。
+        uint64_t combElementCount = SplitARCeilDiv(rBlockNum * numRowAlign, VL_FP32) * VL_FP32;
+        pPipe->InitBuffer(combQueue, 1, combElementCount * sizeof(float));
+        pPipe->InitBuffer(partQueue, 1, numRowAlign * sizeof(float));
+        pPipe->InitBuffer(foldPartBuf, BLOCK_SIZE);
         pPipe->InitBuffer(cacheBuf, AR_RECOMPUTE_SUM_LEN * AR_CACHE_LEVEL_COUNT * sizeof(float));
         pPipe->InitBuffer(workBuf, (ubFactor + VL_FP32) * sizeof(float));
-        pPipe->InitBuffer(rstdBuf, VL_FP32 * sizeof(float));
+        pPipe->InitBuffer(rstdQueue, 1, numRowAlign * sizeof(float));
     }
 
     __aicore__ inline void Process()
     {
-        event_t evV2M3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-
         DoPass1PartialReduce();
-        WritePartial(evV2M3);
+        LocalTensor<float> part = partQueue.DeQue<float>();
+        WritePartial(part);
         // 跨核 workspace 写后读同步。
         SyncAll<true, SPLIT_AR_SYNC_CONFIG>();
-        ComputeCrossCoreRstd(evV2M3);
-        DoPass2Output();
+        ComputeCrossCoreRstd(part);
+        LocalTensor<float> rstdLocal = rstdQueue.DeQue<float>();
+        if (rBlockIdx == 0) {
+            CopyOutRstd(rstdLocal);
+        }
+        DoPass2Output(rstdLocal);
+        rstdQueue.FreeTensor(rstdLocal);
+        partQueue.FreeTensor(part);
     }
 
 private:
     __aicore__ inline void DoPass1PartialReduce()
     {
         LocalTensor<float> xFp32 = xFp32Buf.Get<float>();
-        LocalTensor<float> part = partBuf.Get<float>();
+        LocalTensor<float> part = partQueue.AllocTensor<float>();
+        LocalTensor<float> foldPart = foldPartBuf.Get<float>();
         LocalTensor<float> workLocal = workBuf.Get<float>();
         LocalTensor<float> cache = cacheBuf.Get<float>();
         __ubuf__ float* cachePtr = (__ubuf__ float*)cache.GetPhyAddr();
         __ubuf__ float* partPtr = (__ubuf__ float*)part.GetPhyAddr();
-        uint64_t tileCount = SplitARCeilDiv(static_cast<uint64_t>(curRLen), ubFactor);
+        __ubuf__ float* foldPartPtr = (__ubuf__ float*)foldPart.GetPhyAddr();
+        __ubuf__ float* tilePartPtr = (__ubuf__ float*)workLocal.GetPhyAddr() + ubFactor;
+        LocalTensor<float> tilePart = workLocal[ubFactor];
+        ClearPartialVector(partPtr, static_cast<uint32_t>(numRowAlign));
 
-        for (uint64_t tileIdx = 0; tileIdx < tileCount; ++tileIdx) {
-            uint64_t tileOffset = tileIdx * ubFactor;
-            uint32_t curTileLen = static_cast<uint32_t>(curRLen - tileOffset < ubFactor ? curRLen - tileOffset :
-                                                                                          ubFactor);
-            CopyInX(tileOffset, curTileLen);
-            ComputeAdd(xFp32, curTileLen);
+        bool isTailRBlock = rBlockIdx == rBlockNum - 1;
+        uint64_t curBasicBlockLoop = isTailRBlock ? tailBasicBlockLoop : basicBlockLoop;
+        uint64_t curMainFoldCount = isTailRBlock ? tailMainFoldCount : mainFoldCount;
+        uint32_t tileTail = static_cast<uint32_t>(curRLen % ubFactor);
 
-            // 普通 block 尾和最后 block 尾使用各自的 foldPoint。
-            uint64_t foldPoint = binAddQuotient;
-            if (curTileLen != ubFactor) {
-                foldPoint = (rBlockIdx == static_cast<int64_t>(rBlockNum) - 1) ? tailBinAddQuotient :
-                                                                                 blockTailBinAddQuotient;
+        for (uint64_t row = 0; row < numRow; ++row) {
+            if (curBasicBlockLoop == 0) {
+                ProcessPass1Tile(row, 0, static_cast<uint32_t>(curRLen), xFp32, tilePart, workLocal);
+            } else {
+                for (uint64_t blockIdx = 0; blockIdx < curBasicBlockLoop; ++blockIdx) {
+                    ProcessPass1Tile(row, blockIdx * ubFactor, static_cast<uint32_t>(ubFactor), xFp32, tilePart,
+                                     workLocal);
+                    if (blockIdx < curMainFoldCount) {
+                        CopyPartial(foldPartPtr, tilePartPtr);
+                        ProcessPass1Tile(row, (curBasicBlockLoop + blockIdx) * ubFactor,
+                                         static_cast<uint32_t>(ubFactor), xFp32, tilePart, workLocal);
+                        AddPartial(tilePartPtr, foldPartPtr);
+                    } else if (blockIdx == curMainFoldCount && tileTail != 0) {
+                        CopyPartial(foldPartPtr, tilePartPtr);
+                        ProcessPass1Tile(row, (curBasicBlockLoop + blockIdx) * ubFactor, tileTail, xFp32, tilePart,
+                                         workLocal);
+                        AddPartial(tilePartPtr, foldPartPtr);
+                    }
+                    UpdateCache(cachePtr, tilePartPtr, GetCacheId(blockIdx));
+                }
+                uint64_t resultCacheOffset = GetCacheId(curBasicBlockLoop - 1) * AR_RECOMPUTE_SUM_LEN;
+                CopyPartial(tilePartPtr, cachePtr + resultCacheOffset);
             }
-            NormCommon::NormCommonRegbase::CalculateSquareReduceSum<float>(xFp32, part, workLocal, 1,
-                                                                           static_cast<uint32_t>(ubFactor), curTileLen,
-                                                                           static_cast<uint32_t>(foldPoint), BLK_FP32);
-            if (tileCount > 1) {
-                UpdateCache(cachePtr, partPtr, GetCacheId(tileIdx));
-            }
+            StorePartialElement(partPtr + row, tilePartPtr);
         }
-        if (tileCount > 1) {
-            MergeCache(cachePtr, tileCount, partPtr);
-        }
+        partQueue.EnQue(part);
     }
 
-    __aicore__ inline void WritePartial(event_t evV2M3)
+    __aicore__ inline void ProcessPass1Tile(uint64_t row, uint64_t tileOffset, uint32_t curTileLen,
+                                            LocalTensor<float>& xFp32, LocalTensor<float>& part,
+                                            LocalTensor<float>& workLocal)
     {
-        LocalTensor<float> part = partBuf.Get<float>();
-        // 建立 partBuf 的 V→MTE3 依赖后写本核 partial。
-        SetFlag<HardEvent::V_MTE3>(evV2M3);
-        WaitFlag<HardEvent::V_MTE3>(evV2M3);
-        DataCopyExtParams params{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
-        DataCopyPad(wsGm[GetBlockIdx()], part, params);
+        CopyInX(row, tileOffset, curTileLen);
+        ComputeAdd(xFp32, curTileLen);
+        uint64_t foldPoint = binAddQuotient;
+        if (curTileLen != ubFactor) {
+            foldPoint = (rBlockIdx == rBlockNum - 1) ? tailBinAddQuotient : blockTailBinAddQuotient;
+        }
+        NormCommon::NormCommonRegbase::CalculateSquareReduceSum<float>(xFp32, part, workLocal, 1,
+                                                                       static_cast<uint32_t>(ubFactor), curTileLen,
+                                                                       static_cast<uint32_t>(foldPoint), BLK_FP32);
+        if constexpr (IsSameType<T, float>::value) {
+            CopyOutX(row, tileOffset, curTileLen);
+        }
     }
 
-    __aicore__ inline void CopyInX(uint64_t tileOffset, uint32_t curTileLen)
+    __aicore__ inline void WritePartial(const LocalTensor<float>& part)
+    {
+        DataCopyExtParams params{1, static_cast<uint32_t>(numRowAlign * sizeof(float)), 0, 0, 0};
+        DataCopyPad(wsGm[GetBlockIdx() * numRowAlign], part, params);
+    }
+
+    __aicore__ inline void CopyInX(uint64_t row, uint64_t tileOffset, uint32_t curTileLen)
     {
         LocalTensor<T> x1Local = x1Queue.AllocTensor<T>();
         LocalTensor<T> x2Local = x2Queue.AllocTensor<T>();
         DataCopyExtParams params{1, static_cast<uint32_t>(curTileLen * sizeof(T)), 0, 0, 0};
         DataCopyPadExtParams<T> pad{false, 0, 0, 0};
-        DataCopyPad(x1Local, xGm1[tileOffset], params, pad);
-        DataCopyPad(x2Local, xGm2[tileOffset], params, pad);
+        uint64_t gmOffset = row * numCol + curRStart + tileOffset;
+        DataCopyPad(x1Local, xGm1[gmOffset], params, pad);
+        DataCopyPad(x2Local, xGm2[gmOffset], params, pad);
         x1Queue.EnQue(x1Local);
         x2Queue.EnQue(x2Local);
     }
@@ -218,6 +281,12 @@ private:
         __ubuf__ T* x1Ptr = (__ubuf__ T*)x1Local.GetPhyAddr();
         __ubuf__ T* x2Ptr = (__ubuf__ T*)x2Local.GetPhyAddr();
         __ubuf__ float* xFp32Ptr = (__ubuf__ float*)xFp32.GetPhyAddr();
+        LocalTensor<T> xOutLocal;
+        __ubuf__ T* xOutPtr = nullptr;
+        if constexpr (IsSameType<T, float>::value) {
+            xOutLocal = xOutQueue.AllocTensor<T>();
+            xOutPtr = (__ubuf__ T*)xOutLocal.GetPhyAddr();
+        }
         uint16_t loopCount = static_cast<uint16_t>((curTileLen + VL_FP32 - 1) / VL_FP32);
         // UpdateMask 会递减 maskCount，必须在 VL 循环外持久保存。
         uint32_t maskCount = curTileLen;
@@ -235,104 +304,105 @@ private:
                 LoadRegForDtype<T>(x2Ptr, x2Reg, pregLoop, offset);
                 Add(xSumReg, x1Reg, x2Reg, pregLoop);
                 StoreAlign<float, StoreDist::DIST_NORM_B32>(xFp32Ptr + offset, xSumReg, pregLoop);
+                if constexpr (IsSameType<T, float>::value) {
+                    StoreRegForDtype<T>(xOutPtr, xSumReg, pregLoop, offset);
+                }
             }
         }
         x1Queue.FreeTensor(x1Local);
         x2Queue.FreeTensor(x2Local);
-    }
-
-    __aicore__ inline void ComputeRstdFromSum(__ubuf__ float* sumPtr, event_t evV2M3)
-    {
-        LocalTensor<float> rstdLocal = rstdBuf.Get<float>();
-        __ubuf__ float* rstdTmp = (__ubuf__ float*)rstdLocal.GetPhyAddr();
-        __VEC_SCOPE__
-        {
-            RegTensor<float> sumReg;
-            RegTensor<float> oneReg;
-            RegTensor<float> rstdReg;
-            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(sumReg, sumPtr);
-            Muls(sumReg, sumReg, avgFactor, pregOne);
-            Adds(sumReg, sumReg, epsilon, pregOne);
-            Sqrt(sumReg, sumReg, pregOne);
-            Duplicate(oneReg, float(1.0), pregOne);
-            Div(rstdReg, oneReg, sumReg, pregOne);
-            StoreAlign<float, StoreDist::DIST_NORM_B32>(rstdTmp, rstdReg, pregOne);
-        }
-
-        // 只由同行首核写 rstd，其他核保留本地值供 Pass2 使用。
-        if (rBlockIdx == 0) {
-            SetFlag<HardEvent::V_MTE3>(evV2M3);
-            WaitFlag<HardEvent::V_MTE3>(evV2M3);
-            DataCopyExtParams params{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
-            DataCopyPad(rstdGm, rstdLocal, params);
+        if constexpr (IsSameType<T, float>::value) {
+            xOutQueue.EnQue(xOutLocal);
         }
     }
 
-    __aicore__ inline void ComputeCrossCoreRstd(event_t evV2M3)
+    __aicore__ inline void CopyOutX(uint64_t row, uint64_t tileOffset, uint32_t curTileLen)
     {
-        int64_t groupCoreBase = rowIdx * rBlockNum;
-        // 每核读回同行 partial 并本地计算 rstd，避免第二次同步广播。
+        LocalTensor<T> xOutLocal = xOutQueue.DeQue<T>();
+        DataCopyExtParams params{1, static_cast<uint32_t>(curTileLen * sizeof(T)), 0, 0, 0};
+        uint64_t gmOffset = row * numCol + curRStart + tileOffset;
+        DataCopyPad(xOutGm[gmOffset], xOutLocal, params);
+        xOutQueue.FreeTensor(xOutLocal);
+    }
+
+    __aicore__ inline void ComputeRstdFromSum(LocalTensor<float>& sumLocal)
+    {
+        LocalTensor<float> rstdLocal = rstdQueue.AllocTensor<float>();
+        NormCommon::ComputeRstdNewtonRaphson<true, true>(sumLocal, rstdLocal, static_cast<uint32_t>(numRow), epsilon,
+                                                         avgFactor, VL_FP32);
+        rstdQueue.EnQue(rstdLocal);
+    }
+
+    __aicore__ inline void CopyOutRstd(const LocalTensor<float>& rstdLocal)
+    {
+        DataCopyExtParams params{1, static_cast<uint32_t>(numRow * sizeof(float)), 0, 0, 0};
+        DataCopyPad(rstdGm, rstdLocal, params);
+    }
+
+    __aicore__ inline void ComputeCrossCoreRstd(LocalTensor<float>& part)
+    {
+        // 每核读回 [rBlockNum,numRowAlign]，沿核维归并全部 A 行。
         LocalTensor<float> comb = combQueue.AllocTensor<float>();
-        DataCopyExtParams cpr{1, static_cast<uint32_t>(rBlockNum * sizeof(float)), 0, 0, 0};
+        DataCopyExtParams cpr{1, static_cast<uint32_t>(rBlockNum * numRowAlign * sizeof(float)), 0, 0, 0};
         DataCopyPadExtParams<float> padr{false, 0, 0, 0};
-        DataCopyPad(comb, wsGm[groupCoreBase], cpr, padr);
+        DataCopyPad(comb, wsGm, cpr, padr);
 
         combQueue.EnQue(comb);
         comb = combQueue.DeQue<float>();
 
-        LocalTensor<float> cacheT = cacheBuf.Get<float>();
-        LocalTensor<float> part = partBuf.Get<float>();
-        __ubuf__ float* combTmp = (__ubuf__ float*)comb.GetPhyAddr();
-        __ubuf__ float* cacheTmp = (__ubuf__ float*)cacheT.GetPhyAddr();
-        __ubuf__ float* partTmp = (__ubuf__ float*)part.GetPhyAddr();
-
-        if (rBlockNum <= VL_FP32) {
-            // 同行 partial 可由一个 VL 覆盖时，直接走同族 RegBase 小归约。
-            NormCommon::NormCommonRegbase::CalculateReduceSumLessThanVL(combTmp, partTmp,
-                                                                        static_cast<uint32_t>(rBlockNum));
-        } else {
-            // 更大核数组合继续使用通用进位 cache。
-            for (uint64_t i = 0; i < rBlockNum; ++i) {
-                UpdateCache(cacheTmp, combTmp + i, GetCacheId(i));
-            }
-            MergeCache(cacheTmp, rBlockNum, partTmp);
-        }
+        uint32_t srcShape[2] = {static_cast<uint32_t>(rBlockNum), static_cast<uint32_t>(numRowAlign)};
+        ReduceSum<float, Pattern::Reduce::RA, true>(part, comb, srcShape, false);
         combQueue.FreeTensor(comb);
-        ComputeRstdFromSum(partTmp, evV2M3);
+        ComputeRstdFromSum(part);
     }
 
-    __aicore__ inline void DoPass2Output()
+    __aicore__ inline void DoPass2Output(const LocalTensor<float>& rstdLocal)
     {
-        // Pass2 统一重读输入，避免归约 cache 与 xsum 暂存区别名。
-        LocalTensor<float> rstdLocal = rstdBuf.Get<float>();
         __ubuf__ float* rstdPtr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
-        uint64_t tileCount = SplitARCeilDiv(static_cast<uint64_t>(curRLen), ubFactor);
+        uint64_t tileCount = SplitARCeilDiv(curRLen, ubFactor);
         for (uint64_t tileIdx = 0; tileIdx < tileCount; ++tileIdx) {
             uint64_t tileOffset = tileIdx * ubFactor;
             uint32_t curTileLen = static_cast<uint32_t>(curRLen - tileOffset < ubFactor ? curRLen - tileOffset :
                                                                                           ubFactor);
-            CopyInOutputData(tileOffset, curTileLen);
-
-            LocalTensor<T> x1Local = x1Queue.DeQue<T>();
-            LocalTensor<T> x2Local = x2Queue.DeQue<T>();
+            CopyInGamma(tileOffset, curTileLen);
             LocalTensor<T> gammaLocal = gammaQueue.DeQue<T>();
-            LocalTensor<T> yLocal = yQueue.AllocTensor<T>();
-            LocalTensor<T> xOutLocal = xOutQueue.AllocTensor<T>();
-            ComputeOutput(x1Local, x2Local, gammaLocal, yLocal, xOutLocal, rstdPtr, curTileLen);
-            x1Queue.FreeTensor(x1Local);
-            x2Queue.FreeTensor(x2Local);
+            for (uint64_t row = 0; row < numRow; ++row) {
+                CopyInOutputData(row, tileOffset, curTileLen);
+                LocalTensor<T> x1Local = x1Queue.DeQue<T>();
+                LocalTensor<T> yLocal = yQueue.AllocTensor<T>();
+                if constexpr (IsSameType<T, float>::value) {
+                    ComputeOutputFromXOut(x1Local, gammaLocal, yLocal, rstdPtr + row, curTileLen);
+                } else {
+                    LocalTensor<T> x2Local = x2Queue.DeQue<T>();
+                    LocalTensor<T> xOutLocal = xOutQueue.AllocTensor<T>();
+                    ComputeOutputFromInputs(x1Local, x2Local, gammaLocal, yLocal, xOutLocal, rstdPtr + row, curTileLen);
+                    x2Queue.FreeTensor(x2Local);
+                    xOutQueue.EnQue(xOutLocal);
+                }
+                x1Queue.FreeTensor(x1Local);
+                yQueue.EnQue(yLocal);
+                CopyOutY(row, tileOffset, curTileLen);
+                if constexpr (!IsSameType<T, float>::value) {
+                    CopyOutX(row, tileOffset, curTileLen);
+                }
+            }
             gammaQueue.FreeTensor(gammaLocal);
-            yQueue.EnQue(yLocal);
-            xOutQueue.EnQue(xOutLocal);
-            CopyOut(tileOffset, curTileLen);
         }
     }
 
-    __aicore__ inline void CopyInOutputData(uint64_t tileOffset, uint32_t curTileLen)
+    __aicore__ inline void CopyInOutputData(uint64_t row, uint64_t tileOffset, uint32_t curTileLen)
     {
-        CopyInX(tileOffset, curTileLen);
-        CopyInGamma(tileOffset, curTileLen);
+        if constexpr (IsSameType<T, float>::value) {
+            LocalTensor<T> xLocal = x1Queue.AllocTensor<T>();
+            DataCopyExtParams params{1, static_cast<uint32_t>(curTileLen * sizeof(T)), 0, 0, 0};
+            DataCopyPadExtParams<T> pad{false, 0, 0, 0};
+            uint64_t gmOffset = row * numCol + curRStart + tileOffset;
+            DataCopyPad(xLocal, xOutGm[gmOffset], params, pad);
+            x1Queue.EnQue(xLocal);
+        } else {
+            // 16 位输出必须基于 FP32 add，且 Inplace 场景不能提前覆盖 x1。
+            CopyInX(row, tileOffset, curTileLen);
+        }
     }
 
     __aicore__ inline void CopyInGamma(uint64_t tileOffset, uint32_t curTileLen)
@@ -344,9 +414,40 @@ private:
         gammaQueue.EnQue(gammaLocal);
     }
 
-    __aicore__ inline void ComputeOutput(const LocalTensor<T>& x1Local, const LocalTensor<T>& x2Local,
-                                         const LocalTensor<T>& gammaLocal, LocalTensor<T>& yLocal,
-                                         LocalTensor<T>& xOutLocal, __ubuf__ float* rstdPtr, uint32_t curTileLen)
+    __aicore__ inline void ComputeOutputFromXOut(const LocalTensor<T>& xLocal, const LocalTensor<T>& gammaLocal,
+                                                 LocalTensor<T>& yLocal, __ubuf__ float* rstdPtr, uint32_t curTileLen)
+    {
+        __ubuf__ T* xPtr = (__ubuf__ T*)xLocal.GetPhyAddr();
+        __ubuf__ T* gammaPtr = (__ubuf__ T*)gammaLocal.GetPhyAddr();
+        __ubuf__ T* yPtr = (__ubuf__ T*)yLocal.GetPhyAddr();
+        uint16_t loopCount = static_cast<uint16_t>((curTileLen + VL_FP32 - 1) / VL_FP32);
+        // 将本核 rstd 广播后，以 FP32 计算并按 T 写回。
+        uint32_t maskCount = curTileLen;
+
+        __VEC_SCOPE__
+        {
+            RegTensor<float> xSumReg;
+            RegTensor<float> gammaReg;
+            RegTensor<float> yReg;
+            RegTensor<float> rstdReg;
+            MaskReg pregLoop;
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdPtr);
+            for (uint16_t i = 0; i < loopCount; ++i) {
+                uint32_t offset = i * VL_FP32;
+                pregLoop = UpdateMask<float>(maskCount);
+                LoadRegForDtype<T>(xPtr, xSumReg, pregLoop, offset);
+                LoadRegForDtype<T>(gammaPtr, gammaReg, pregLoop, offset);
+                Mul(yReg, xSumReg, rstdReg, pregLoop);
+                Mul(yReg, yReg, gammaReg, pregLoop);
+                StoreRegForDtype<T>(yPtr, yReg, pregLoop, offset);
+            }
+        }
+    }
+
+    __aicore__ inline void ComputeOutputFromInputs(const LocalTensor<T>& x1Local, const LocalTensor<T>& x2Local,
+                                                   const LocalTensor<T>& gammaLocal, LocalTensor<T>& yLocal,
+                                                   LocalTensor<T>& xOutLocal, __ubuf__ float* rstdPtr,
+                                                   uint32_t curTileLen)
     {
         __ubuf__ T* x1Ptr = (__ubuf__ T*)x1Local.GetPhyAddr();
         __ubuf__ T* x2Ptr = (__ubuf__ T*)x2Local.GetPhyAddr();
@@ -354,7 +455,6 @@ private:
         __ubuf__ T* yPtr = (__ubuf__ T*)yLocal.GetPhyAddr();
         __ubuf__ T* xOutPtr = (__ubuf__ T*)xOutLocal.GetPhyAddr();
         uint16_t loopCount = static_cast<uint16_t>((curTileLen + VL_FP32 - 1) / VL_FP32);
-        // 将本核 rstd 广播后，以 FP32 计算并按 T 写回。
         uint32_t maskCount = curTileLen;
 
         __VEC_SCOPE__
@@ -382,16 +482,14 @@ private:
         }
     }
 
-    __aicore__ inline void CopyOut(uint64_t tileOffset, uint32_t curTileLen)
+    __aicore__ inline void CopyOutY(uint64_t row, uint64_t tileOffset, uint32_t curTileLen)
     {
         // 仅搬出当前 tile 的真实长度。
         LocalTensor<T> yLocal = yQueue.DeQue<T>();
-        LocalTensor<T> xOutLocal = xOutQueue.DeQue<T>();
         DataCopyExtParams params{1, static_cast<uint32_t>(curTileLen * sizeof(T)), 0, 0, 0};
-        DataCopyPad(yGm[tileOffset], yLocal, params);
-        DataCopyPad(xOutGm[tileOffset], xOutLocal, params);
+        uint64_t gmOffset = row * numCol + curRStart + tileOffset;
+        DataCopyPad(yGm[gmOffset], yLocal, params);
         yQueue.FreeTensor(yLocal);
-        xOutQueue.FreeTensor(xOutLocal);
     }
 
 private:
@@ -403,10 +501,11 @@ private:
     TQue<QuePosition::VECOUT, 1> xOutQueue;
     TBuf<TPosition::VECCALC> xFp32Buf;
     TBuf<TPosition::VECCALC> workBuf;
-    TBuf<TPosition::VECCALC> partBuf;
+    TQue<QuePosition::VECOUT, 1> partQueue;
+    TBuf<TPosition::VECCALC> foldPartBuf;
     TQue<QuePosition::VECIN, 1> combQueue;
     TBuf<TPosition::VECCALC> cacheBuf;
-    TBuf<TPosition::VECCALC> rstdBuf;
+    TQue<QuePosition::VECOUT, 1> rstdQueue;
 
     GlobalTensor<T> xGm1;
     GlobalTensor<T> xGm2;
@@ -425,13 +524,17 @@ private:
     uint64_t binAddQuotient;
     uint64_t blockTailBinAddQuotient;
     uint64_t tailBinAddQuotient;
+    uint64_t basicBlockLoop;
+    uint64_t mainFoldCount;
+    uint64_t tailBasicBlockLoop;
+    uint64_t tailMainFoldCount;
+    uint64_t numRowAlign;
     float epsilon;
     float avgFactor;
 
-    int64_t rowIdx;
-    int64_t rBlockIdx;
-    int64_t curRStart;
-    int64_t curRLen;
+    uint64_t rBlockIdx;
+    uint64_t curRStart;
+    uint64_t curRLen;
 };
 } // namespace AddRmsNorm
 #endif // ADD_RMS_NORM_REGBASE_SPLIT_AR_H

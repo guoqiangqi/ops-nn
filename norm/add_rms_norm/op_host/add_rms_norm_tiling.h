@@ -68,7 +68,7 @@ TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(float, avgFactor);
 END_TILING_DATA_DEF;
 
-// key=3000：按 [A, R分块] 组织多核归约。
+// key=3000：按 R 分块分核，每核遍历全部 A 行。
 BEGIN_TILING_DATA_DEF(AddRMSNormRegbaseSplitARTilingData)
 TILING_DATA_FIELD_DEF(uint64_t, numRow);
 TILING_DATA_FIELD_DEF(uint64_t, numCol);
@@ -82,6 +82,11 @@ TILING_DATA_FIELD_DEF(float, avgFactor);
 TILING_DATA_FIELD_DEF(uint64_t, ubFactor);
 TILING_DATA_FIELD_DEF(uint64_t, blockTailBinAddQuotient);
 TILING_DATA_FIELD_DEF(uint64_t, tailBinAddQuotient);
+TILING_DATA_FIELD_DEF(uint64_t, basicBlockLoop);
+TILING_DATA_FIELD_DEF(uint64_t, mainFoldCount);
+TILING_DATA_FIELD_DEF(uint64_t, tailBasicBlockLoop);
+TILING_DATA_FIELD_DEF(uint64_t, tailMainFoldCount);
+TILING_DATA_FIELD_DEF(uint64_t, numRowAlign);
 END_TILING_DATA_DEF;
 
 // key=4000：物理转置模板。保持原有字段名和布局，保证 Host/Kernel 的 Tiling ABI 兼容。
