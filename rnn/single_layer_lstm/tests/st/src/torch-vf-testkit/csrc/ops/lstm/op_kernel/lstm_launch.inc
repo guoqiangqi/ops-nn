@@ -1,5 +1,6 @@
 /**
- * <<<>>> launcher for SingleLayerLstm -- compiled by bisheng.
+ * The body of every SingleLayerLstm direct-launch translation unit. Included once per dtype by
+ * lstm_launch_fp32.cpp / _fp16.cpp / _bf16.cpp, each of which defines the three macros below first.
  *
  * WHY THE KERNEL IS #included RATHER THAN LINKED.
  *
@@ -16,16 +17,31 @@
  *
  * So this file supplies the two macros in the runtime-reading form, then compiles the operator's
  * own source in the same translation unit. The kernel is still exactly the file that ships -- it is
- * not copied, and it is not edited. Only the two macros around it differ, which is precisely the
+ * not copied, and it is not edited. Only the macros around it differ, which is precisely the
  * difference between "binary kernel with a tiling key" and "direct launch".
  *
- * Consequence: single_layer_lstm.cpp must NOT also be listed in LSTM_KERNEL_SRCS, or it would be
- * compiled twice and the symbol defined twice.
+ * WHY THERE ARE THREE TRANSLATION UNITS AND NOT ONE.
+ *
+ * The kernel names its element type DTYPE_X, which the ops packaging injects once per entry of
+ * config/ascend950/single_layer_lstm_binary.json. Direct launch has no packaging, so each width
+ * needs its own compile -- and each compile defines the same entry symbol. SLL_ENTRY renames it, so
+ * the three land side by side in one shared object instead of colliding at link.
+ *
+ * The rename is a #define of the FUNCTION NAME only. It cannot reach the operator's own #include
+ * lines: a quoted header name is not macro-expanded.
+ *
+ * Required from the includer:
+ *   DTYPE_X       float, half or bfloat16_t
+ *   SLL_ENTRY     the renamed kernel entry symbol
+ *   SLL_LAUNCH    the exported launcher symbol
+ *
+ * Consequence: single_layer_lstm.cpp must NOT be listed in LSTM_KERNEL_SRCS, or it would be
+ * compiled a fourth time with no DTYPE_X at all.
  */
 
 #include "kernel_operator.h"
 
-/* REGISTER_TILING_DEFAULT already comes from CANN (kernel_utils_macros.h:394); leave it alone.
+/* REGISTER_TILING_DEFAULT already comes from CANN (kernel_utils_macros.h:390); leave it alone.
  *
  * GET_TILING_DATA_WITH_STRUCT does not, so define it to read the struct out of GM at runtime.
  * It has to be byte-wise: a whole-struct load off a __gm__ pointer does not compile ("1st argument
@@ -42,20 +58,21 @@
         }                                                                                                      \
     }
 
+/* The rename, applied to the operator's source below and to the <<<>>> call site. */
+#define single_layer_lstm SLL_ENTRY
+
 #include "single_layer_lstm.cpp" // the operator's kernel, from ${SLL_ROOT}/op_kernel/arch35
 
 extern "C" {
 
-void launch_single_layer_lstm_fp32(GM_ADDR x, GM_ADDR w, GM_ADDR b, GM_ADDR init_h, GM_ADDR init_c,
-                                   GM_ADDR seq_length, GM_ADDR y, GM_ADDR output_h, GM_ADDR output_c,
-                                   GM_ADDR out_i, GM_ADDR out_j, GM_ADDR out_f, GM_ADDR out_o,
-                                   GM_ADDR out_tanhc, GM_ADDR workspace, GM_ADDR tiling, uint32_t block_dim,
-                                   void *stream)
+void SLL_LAUNCH(GM_ADDR x, GM_ADDR w, GM_ADDR b, GM_ADDR init_h, GM_ADDR init_c, GM_ADDR seq_length, GM_ADDR y,
+                GM_ADDR output_h, GM_ADDR output_c, GM_ADDR out_i, GM_ADDR out_j, GM_ADDR out_f, GM_ADDR out_o,
+                GM_ADDR out_tanhc, GM_ADDR workspace, GM_ADDR tiling, uint32_t block_dim, void *stream)
 {
     /* block_dim is tilingData.blockDim = batch / rowsPerBlock, decided on the host. The kernel reads
      * the same number back out of the tiling buffer, so the two must agree; passing anything else
      * gives clusters that index rows nobody owns. */
-    single_layer_lstm<<<block_dim, nullptr, stream>>>(x, w, b, init_h, init_c, seq_length, y, output_h, output_c,
-                                                      out_i, out_j, out_f, out_o, out_tanhc, workspace, tiling);
+    SLL_ENTRY<<<block_dim, nullptr, stream>>>(x, w, b, init_h, init_c, seq_length, y, output_h, output_c, out_i,
+                                              out_j, out_f, out_o, out_tanhc, workspace, tiling);
 }
 }

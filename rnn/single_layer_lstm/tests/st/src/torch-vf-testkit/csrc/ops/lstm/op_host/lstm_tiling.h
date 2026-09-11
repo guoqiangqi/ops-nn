@@ -32,9 +32,14 @@ struct LstmTilingResult {
  * and the caller would never know.
  *
  * `seq_len_max` of 0 means "not given" and falls back to `time_step`.
+ *
+ * `in_bytes` is the caller's element width -- 4 for fp32, 2 for fp16 and bf16. It changes what the
+ * projection accepts and nothing else: phase A carries the caller's width, and phase B and the
+ * epilogue are fp32 at every dtype. In particular input_size's alignment follows it and
+ * hidden_size's does not.
  */
 LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t input_size, uint32_t hidden,
-                                uint32_t seq_len_max);
+                                uint32_t seq_len_max, uint32_t in_bytes);
 
 } // namespace npu_vf_testkits
 
