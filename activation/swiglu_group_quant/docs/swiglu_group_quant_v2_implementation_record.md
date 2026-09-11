@@ -14,7 +14,10 @@
 The implemented scheme is the approved independent thin-operator layout:
 `activation/swiglu_group_quant_v2/` owns V2 registration, Host, graph, kernel
 entry, Torch and tests. Shared computation policies and the reusable single-axis
-scheduler remain in `activation/swiglu_group_quant/`; V1 is not moved.
+numerical helpers remain in `activation/swiglu_group_quant/`; V1 is not moved.
+Following the later V1-freeze requirement, V2 mode 1 uses the new
+`swiglu_mx_quant_v2_perf.h`. The legacy base and scheduler headers are restored
+byte-for-byte, so scheduler-source reuse is no longer claimed.
 
 ## Build and registration facts
 
@@ -24,8 +27,7 @@ scheduler remain in `activation/swiglu_group_quant/`; V1 is not moved.
   `DEPENDENCIES swiglu_group_quant`. Its OpDef binds
   `opFile/kernelSrc/opInterface = swiglu_group_quant_v2`.
 - The V2 kernel entry is explicitly registered as `SwigluGroupQuantV2`; it
-  includes the shared V2 policy/common headers and the shared
-  `SwigluMxQuantPerf` scheduler from the V1 directory.
+  includes V2 policy/common headers and the V2-owned `SwigluMxQuantV2Perf`.
 - Generated ACLNN is used. The packaged `libcust_opapi.so` contains exactly one
   `aclnnSwigluGroupQuantV2` and one
   `aclnnSwigluGroupQuantV2GetWorkspaceSize` symbol.
@@ -37,17 +39,14 @@ scheduler remain in `activation/swiglu_group_quant/`; V1 is not moved.
 
 - Baseline `swiglu_mx_quant_perf.h` Git blob:
   `16da1c42021973ad4e943491e6844609bc159c24`.
-- Current shared scheduler Git blob:
-  `a14e83d9cce0576b40cdf0e01de65c67b069eb6c`; SHA-256:
-  `6edd657f30ee32969100234349d077b8b19f95bb7ea8dc6642099bf3267eb398`.
-- Current numerical base Git blob:
-  `4b95697d0ba57bd228ad9a2d5bf978e3c398a32c`; SHA-256:
-  `ddfa91290813e9fcdaF26471bcfd0fa842d5ec1e952ff9b33c0d8281697b3b45`.
-  Its only V2-driven change is making group-tiling helpers generic over their
-  tiling type; V1 field order, values and ABI are unchanged.
-- V1 remains the default `LegacyMxPolicy` instantiation. It preserves the former
-  allocation order, activation helper, `1e-4` amax floor, Cast behavior, public
-  schema, defaults, three-output ABI and `SwigluGroupQuantTilingData` layout.
+- Current legacy scheduler Git blob is also
+  `16da1c42021973ad4e943491e6844609bc159c24`.
+- Baseline and current numerical-base Git blob is
+  `7db208c6d980b39f9eea742195250d274addcf83`.
+- V1 therefore preserves its original source, allocation order, activation
+  helper, `1e-4` amax floor, Cast behavior, public schema, defaults, three-output
+  ABI and `SwigluGroupQuantTilingData` layout. V2-specific tiling compatibility
+  declarations live in a new header and are not used to create runtime objects.
 - `bash build.sh --pkg --soc=ascend950 --ops=swiglu_group_quant` completed on
   A5-234 at commit `566540f41`; later commits touch V2-only common/dual code,
   V2 Host budget, V2 tests and V2 Python dispatch. V1 NPU numerical and
@@ -109,7 +108,7 @@ P01-P09 remain construction decisions from r2, not author-confirmed requirements
 
 ## Actual UB plan
 
-The tile is 64 rows by 128 columns. Mode 1 retains the shared scheduler's depth-2
+The tile is 64 rows by 128 columns. Mode 1's V2-owned scheduler uses depth-2
 queues. Mode 5 processes one task at a time with depth-1 queues. Route 2 keeps its
 two per-column reciprocal vectors in registers, so it has no reciprocal2 UB.
 
@@ -156,10 +155,10 @@ bash build.sh --pkg --soc=ascend950 --ops=swiglu_group_quant
     success; /home/l00947498/swiglu_group_quant_v1_566540f_regression_build.log
 
 bash build.sh --pkg --soc=ascend950 --ops=swiglu_group_quant_v2
-    success after the tail fixes;
-    /tmp/swiglu_half_slab_build.log
+    success with the two legacy headers restored to their baseline blobs;
+    /tmp/swiglu_v1_frozen_build_r2.log
 
-isolated run-package root: /home/l00947498/CANN/swiglu-v2-half-slab-debug
+isolated run-package root: /home/l00947498/CANN/swiglu-v2-v1-frozen
 isolated wheel root: /home/l00947498/torch-wheel-0ae3b19
 isolated extension cache: /home/l00947498/torch-extensions-0ae3b19
 ```
@@ -186,7 +185,7 @@ NPU validation on A5-234/ascend950:
   final slab when it contained at most 32 rows. That half slab now quantizes with
   `reciprocal0` before the absent second-half calculation and explicitly writes
   zero to the unused scale lane. Two independent generalized runs each passed
-  40/40 cases (`swiglu_group_quant_v2_half_slab_precision_{1,2}.log`), covering
+  40/40 cases (`swiglu_group_quant_v2_v1_frozen_precision_{1,2}.log`), covering
   FP16/BF16, H=32/33/63/64/65/96/127/128/129/257, counts, keep, Clamp,
   alpha/bias, and FP32 weight route 1. Weighted route 2 remains without a direct
   small-op comparison because the installed grouped primitive rejects FP32 U;
@@ -206,7 +205,7 @@ NPU validation on A5-234/ascend950:
 | M0 | Complete: local source/build audit and Git-clean external handoff handling. |
 | M1 | Complete for implemented contract: geometry/group/shape/UB CPU checks pass. |
 | M2 | Complete: independent OpType, Host/shape/tiling/kernel, generated ACLNN, Torch and GE package/build verified. |
-| M3 | Shared scheduler compiled for V1 and V2; V2 route 1 is bit-exact. Pre/post-R0 V1 numerical comparison remains unrun. |
+| M3 | V1 scheduler/base are baseline-exact; V2 has an isolated scheduler and bit-exact route 1. Pre/post-R0 V1 numerical comparison remains unrun. |
 | M4 | Dual-axis task and shared route 1 pass NPU primitive and cross-mode bit checks. |
 | M5 | Eager, Fake/Meta and TorchAir graph pass the exercised FP16/BF16/layout/shape cases. |
 | M6 | Performance profiling/tuning not run. |
