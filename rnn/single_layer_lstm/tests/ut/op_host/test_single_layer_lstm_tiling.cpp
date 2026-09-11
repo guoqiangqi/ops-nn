@@ -49,17 +49,23 @@ constexpr uint64_t UB_SIZE = 248 * 1024;
 constexpr uint64_t TILING_DATA_CAP = 4096;
 
 /* One SingleLayerLstm tiling context. `hidden` is separate from `H` so a case can make init_h disagree with w
- * without rebuilding the whole list. */
+ * without rebuilding the whole list.
+ *
+ * `dt` IS X'S DTYPE, AND IT DOES NOT REACH `b`. The operator takes the bias as DT_FLOAT in all
+ * three combinations -- it is the one input whose dtype does not follow x -- so `biasDt` is a
+ * separate parameter, defaulted to the only value that is ever right and overridden only by the
+ * case that checks the refusal. The eight outputs DO follow x: the epilogue narrows to x's width
+ * and writes that many bytes through them. */
 gert::TilingContextPara MakePara(int64_t t, int64_t b, int64_t i, int64_t hidden, const char* direction,
                                  const char* gateOrder, int64_t wRows = -1, bool withSeqLength = false,
-                                 ge::DataType dt = ge::DT_FLOAT)
+                                 ge::DataType dt = ge::DT_FLOAT, ge::DataType biasDt = ge::DT_FLOAT)
 {
     const int64_t gates4H = 4 * hidden;
     const int64_t rows = (wRows < 0) ? (i + hidden) : wRows;
     std::vector<TensorDesc> inputs = {
         {{{t, b, i}, {t, b, i}}, dt, ge::FORMAT_ND},             // x
         {{{rows, gates4H}, {rows, gates4H}}, dt, ge::FORMAT_ND}, // w
-        {{{gates4H}, {gates4H}}, dt, ge::FORMAT_ND},             // b
+        {{{gates4H}, {gates4H}}, biasDt, ge::FORMAT_ND},         // b -- fp32 at every x dtype
         {{{b, hidden}, {b, hidden}}, dt, ge::FORMAT_ND},         // init_h
         {{{b, hidden}, {b, hidden}}, dt, ge::FORMAT_ND},         // init_c
     };
@@ -69,7 +75,7 @@ gert::TilingContextPara MakePara(int64_t t, int64_t b, int64_t i, int64_t hidden
     if (withSeqLength) {
         inputs.push_back({{{1}, {1}}, ge::DT_INT64, ge::FORMAT_ND});
     }
-    std::vector<TensorDesc> outputs(8, {{{t, b, hidden}, {t, b, hidden}}, ge::DT_FLOAT, ge::FORMAT_ND});
+    std::vector<TensorDesc> outputs(8, {{{t, b, hidden}, {t, b, hidden}}, dt, ge::FORMAT_ND});
     std::vector<OpAttr> attrs = {
         {"direction", Ops::NN::AnyValue::CreateFrom<std::string>(direction)},
         {"gate_order", Ops::NN::AnyValue::CreateFrom<std::string>(gateOrder)},
@@ -180,19 +186,88 @@ TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_refuses_hidden_beyond_the
     ExecuteTestCase(para, ge::GRAPH_FAILED);
 }
 
-/* The def declares DT_FLOAT16 and DT_BF16 so that half precision reads as a gap in this operator
- * rather than as somebody else's capability. Neither has a kernel, so both have to be refused here --
- * and these two cases are what stops a future dtype from being half-wired: declaring it in the def
- * without a kernel now fails a test instead of silently producing whatever the fp32 path does with
- * two-byte operands. */
-TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_refuses_declared_but_unimplemented_fp16)
+/* THE THREE DTYPES, AND WHAT EACH ONE MOVES.
+ *
+ * I = 32 is a multiple of both fractal widths, so the same shape is accepted at all three and the
+ * cases below differ in nothing but the dtype. The shapes that separate them are in the two cases
+ * after these. */
+TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_accepts_fp16)
 {
     auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo", -1, false, ge::DT_FLOAT16);
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(para, info));
+    ASSERT_GE(info.tilingDataSize, sizeof(SingleLayerLstmTilingData));
+    const auto* tiling = reinterpret_cast<const SingleLayerLstmTilingData*>(info.tilingData.get());
+    EXPECT_EQ(static_cast<uint32_t>(I) % tiling->kChunk, 0U);
+    EXPECT_EQ(static_cast<uint32_t>(T) % tiling->tChunk, 0U);
+}
+
+TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_accepts_bf16)
+{
+    auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo", -1, false, ge::DT_BF16);
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(para, info));
+    ASSERT_GE(info.tilingDataSize, sizeof(SingleLayerLstmTilingData));
+}
+
+/* input_size's rule FOLLOWS THE DTYPE and hidden_size's DOES NOT. C0 is 32 bytes, so the fractal is
+ * 8 elements at fp32 and 16 at the narrow widths, and input_size is phase A's K axis -- the one
+ * place the caller's width reaches the cube. hidden_size is bounded by phase B and the epilogue,
+ * which are fp32 whatever the caller sent.
+ *
+ * I = 24 is therefore a legal fp32 shape and an illegal fp16 one, and H = 24 is legal at both. Both
+ * halves are asserted: a check that only ran at one width would leave the other free to be wrong,
+ * and both directions of that mistake are silent -- a refused shape reads as "unsupported" and an
+ * accepted one reads as a precision bug. */
+TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_input_size_alignment_follows_the_dtype)
+{
+    /* ExecuteTiling, not ExecuteTestCase, for the arms that must SUCCEED: the latter's success path
+     * also compares the workspace list against an expectation, and the default expectation is
+     * empty, so a shape that tiles correctly fails on the one workspace this operator requests. */
+    TilingInfo info;
+    auto fp32 = MakePara(T, B, 24, H, "UNIDIRECTIONAL", "ifjo");
+    EXPECT_TRUE(ExecuteTiling(fp32, info)) << "I=24 must tile at fp32";
+
+    auto fp16 = MakePara(T, B, 24, H, "UNIDIRECTIONAL", "ifjo", -1, false, ge::DT_FLOAT16);
+    ExecuteTestCase(fp16, ge::GRAPH_FAILED);
+
+    auto bf16 = MakePara(T, B, 24, H, "UNIDIRECTIONAL", "ifjo", -1, false, ge::DT_BF16);
+    ExecuteTestCase(bf16, ge::GRAPH_FAILED);
+}
+
+TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_hidden_size_alignment_does_not_follow_the_dtype)
+{
+    TilingInfo info;
+    auto fp32 = MakePara(T, B, I, 24, "UNIDIRECTIONAL", "ifjo");
+    EXPECT_TRUE(ExecuteTiling(fp32, info)) << "H=24 must tile at fp32";
+
+    auto fp16 = MakePara(T, B, I, 24, "UNIDIRECTIONAL", "ifjo", -1, false, ge::DT_FLOAT16);
+    EXPECT_TRUE(ExecuteTiling(fp16, info)) << "H=24 must tile at fp16 too: phase B is fp32";
+}
+
+/* `b` is DT_FLOAT for every x dtype, because it reaches the cube through the bias table and that
+ * takes fp32 and nothing else. A bias at x's width has to be REFUSED rather than converted here:
+ * tiling cannot convert anything, and letting it through would have the kernel read [4H] floats out
+ * of a [4H] half buffer -- the first 2H of them nonsense and the rest past the end of the tensor.
+ *
+ * aclnn_lstm.cpp converts it before the call. This case is what fails if that conversion is ever
+ * dropped. */
+TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_refuses_a_narrow_bias)
+{
+    auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo", -1, false, ge::DT_FLOAT16, ge::DT_FLOAT16);
     ExecuteTestCase(para, ge::GRAPH_FAILED);
 }
 
-TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_refuses_declared_but_unimplemented_bf16)
+/* Every tensor that follows x has to agree with it: the kernel is built once per dtype, so a node
+ * whose tensors disagree runs a binary compiled for one of them and reinterprets the rest. */
+TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_refuses_mixed_input_dtypes)
 {
-    auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo", -1, false, ge::DT_BF16);
+    auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo", -1, false, ge::DT_FLOAT16);
+    para.inputTensorDesc_[3].dtype_ = ge::DT_FLOAT; // init_h out of step with x
     ExecuteTestCase(para, ge::GRAPH_FAILED);
 }
+
+/* There is no case for an output dtype out of step with x, and that is not an omission: it is not a
+ * combination the def declares, so the framework never matches it and tiling never sees it. The
+ * tiling context carries compute-node descriptors for inputs only -- this harness cannot express an
+ * output dtype at all, and reading one back faults. */
