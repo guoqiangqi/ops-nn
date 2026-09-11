@@ -42,10 +42,13 @@ namespace ge {
 * @par Third-party framework compatibility
 * Compatible with the Pytorch operator SoftShrink. \n
 */
+#ifndef OPS_PROTO_DEF_SOFTSHRINK
+#define OPS_PROTO_DEF_SOFTSHRINK
 REG_OP(SoftShrink)
     .INPUT(input_x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .OUTPUT(output_y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .ATTR(lambd, Float, 0.5)
     .OP_END_FACTORY_REG(SoftShrink)
+#endif // OPS_PROTO_DEF_SOFTSHRINK
 } // namespace ge
 #endif // SOFTSHRINK_PROTO_H_
