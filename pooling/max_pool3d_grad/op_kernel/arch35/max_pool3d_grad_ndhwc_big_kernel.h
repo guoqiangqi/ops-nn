@@ -542,31 +542,33 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                               platform::GetUbBlockSize();
         extParams.dstStride = static_cast<uint32_t>((cDim_ - cOutputActual_) * sizeof(float));
         extParams.rsv = 0;
-        LoopModeParams loopParams;
-        loopParams.loop2Size = 1;
-        loopParams.loop1Size = static_cast<uint32_t>(rfD * hOutputActual_);
-        loopParams.loop1SrcStride = static_cast<uint32_t>(wOutputActual_ * cOutputAligned_ * sizeof(float));
-        loopParams.loop1DstStride = static_cast<uint32_t>(tilingData_.base.wOutput * cDim_ * sizeof(float));
-        loopParams.loop2SrcStride = 0;
-        loopParams.loop2DstStride = 0;
-        SetLoopModePara(loopParams, DataCopyMVType::UB_TO_OUT);
         int64_t gmOff = ((nAxisIndex_ * tilingData_.base.dOutput + rfDStart_) * tilingData_.base.hOutput +
                          hAxisIndex_ * hOutputActual_) *
                             tilingData_.base.wOutput * cDim_ +
                         wAxisIndex_ * wOutputActual_ * cDim_ + cAxisGradOffset_;
+        // 逐行普通 DataCopyPad + 原子（adaptive_max_pool3d_grad/avg_pool3d 分裂族
+        // 的库内验证形态）—— 原子×LoopMode 组合无库内先例，不赌
+        const int64_t rowCnt = rfD * hOutputActual_;
+        const int64_t ubRowPitch = wOutputActual_ * cOutputAligned_;   // fp32 元素
+        const int64_t gmRowPitch = tilingData_.base.wOutput * cDim_;   // fp32 元素
         if (splitB16) {
             // b16: y-tile 以 fp32 视图原子加 workspace（T!=float 编译期保证类型安全）
             LocalTensor<float> yLocalF = yLocal.template ReinterpretCast<float>();
+            DataCopyPadExtParams<float> padExtF = {false, 0, 0, 0};
             SetAtomicAdd<float>();
-            DataCopyPad(workspaceGm_[gmOff], yLocalF, extParams);
+            for (int64_t r = 0; r < rowCnt; ++r) {
+                DataCopyPad(workspaceGm_[gmOff + r * gmRowPitch], yLocalF[r * ubRowPitch], extParams, padExtF);
+            }
             SetAtomicNone();
         } else {
             // fp32: yLocal 本就是 float 视图，直接原子加 yGm_
+            DataCopyPadExtParams<T> padExtT = {false, 0, 0, 0};
             SetAtomicAdd<T>();
-            DataCopyPad(yGm_[gmOff], yLocal, extParams);
+            for (int64_t r = 0; r < rowCnt; ++r) {
+                DataCopyPad(yGm_[gmOff + r * gmRowPitch], yLocal[r * ubRowPitch], extParams, padExtT);
+            }
             SetAtomicNone();
         }
-        ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
         PipeBarrier<PIPE_ALL>();
         outputQue_.template FreeTensor<T>(yLocal);
         return;
