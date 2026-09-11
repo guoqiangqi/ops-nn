@@ -1,215 +1,158 @@
-# SwigluGroupQuantV2 implementation record
+# SwiGLU grouped quant split implementation record
 
-## M0 baseline
+## M0 baseline and final layout
 
-- Repository: `D:\Code\ops-nn`
-- Branch: `swiglu-group-quant-v2`
-- Audited starting commit: `7a9a76f61d71d27de1a2895178b24ac20bd896c0`
-- r2 handoff was read and audited outside the repository. Its extracted directory
-  was removed after the audit and is not visible to Git.
-- The three pre-existing untracked tests under `activation/swiglu_group/tests/`
-  were deleted at the user's request. Tests created for this implementation are
-  retained under `activation/swiglu_group_quant_v2/tests/`.
+- Repository: `D:\Code\ops-nn`; branch: `swiglu-group-quant-v2`.
+- The r2 handoff was audited outside the repository and is not visible to Git.
+- The three unrelated test files identified during M0 were removed as requested;
+  tests authored for this change remain in the operator directories.
+- The original V1 operator stays in `activation/swiglu_group_quant/`.
+- Single-axis extensions are an ACLNN V2 interface of the same OpType
+  `SwigluGroupQuant`; there is no second single-axis OpType.
+- Dual-axis quantization is the new OpType `SwigluGroupDualQuant` in
+  `activation/swiglu_group_dual_quant/`.
+- No repository-wide CMake helper or `func.cmake` was changed. Both operator
+  directories use the repository's normal dynamic source discovery/package path.
 
-The implemented scheme is the approved independent thin-operator layout:
-`activation/swiglu_group_quant_v2/` owns V2 registration, Host, graph, kernel
-entry, Torch and tests. Shared computation policies and the reusable single-axis
-numerical helpers remain in `activation/swiglu_group_quant/`; V1 is not moved.
-Following the later V1-freeze requirement, V2 mode 1 uses the new
-`swiglu_mx_quant_v2_perf.h`. The legacy base and scheduler headers are restored
-byte-for-byte, so scheduler-source reuse is no longer claimed.
+## Interfaces
 
-## Build and registration facts
+### Single axis
 
-- V1 and V2 each have one operator-local `add_modules_sources` call and one
-  OpType. No repository-wide CMake helper or `func.cmake` was changed.
-- V2 uses `OPTYPE swiglu_group_quant_v2`, `ACLNNTYPE aclnn`, and an operator-local
-  `DEPENDENCIES swiglu_group_quant`. Its OpDef binds
-  `opFile/kernelSrc/opInterface = swiglu_group_quant_v2`.
-- The V2 kernel entry is explicitly registered as `SwigluGroupQuantV2`; it
-  includes V2 policy/common headers and the V2-owned `SwigluMxQuantV2Perf`.
-- Generated ACLNN is used. The packaged `libcust_opapi.so` contains exactly one
-  `aclnnSwigluGroupQuantV2` and one
-  `aclnnSwigluGroupQuantV2GetWorkspaceSize` symbol.
-- Packaging generated independent dynamic registrations for
-  `SwigluGroupQuant` and `SwigluGroupQuantV2`, plus two V2 ascend950 binary
-  objects. Generic build scripts were not modified.
+The legacy Torch schema and `aclnnSwigluGroupQuant` ABI are unchanged. The same
+Torch public function accepts `alpha`, `bias`, `dim` and `interleaved` as optional
+sentinel arguments. Calls without any new argument use the legacy overload and
+legacy ACLNN. Calls specifying any new argument use
+`torch.ops.cann_ops_nn.swiglu_group_quant.v2` and generated
+`aclnnSwigluGroupQuantV2`.
 
-## R0 evidence and V1 isolation
+The V2 overload still returns three outputs:
 
-- Baseline `swiglu_mx_quant_perf.h` Git blob:
-  `16da1c42021973ad4e943491e6844609bc159c24`.
-- Current legacy scheduler Git blob is also
-  `16da1c42021973ad4e943491e6844609bc159c24`.
-- Baseline and current numerical-base Git blob is
-  `7db208c6d980b39f9eea742195250d274addcf83`.
-- V1 therefore preserves its original source, allocation order, activation
-  helper, `1e-4` amax floor, Cast behavior, public schema, defaults, three-output
-  ABI and `SwigluGroupQuantTilingData` layout. V2-specific tiling compatibility
-  declarations live in a new header and are not used to create runtime objects.
-- `bash build.sh --pkg --soc=ascend950 --ops=swiglu_group_quant` completed on
-  A5-234 at commit `566540f41`; later commits touch V2-only common/dual code,
-  V2 Host budget, V2 tests and V2 Python dispatch. V1 NPU numerical and
-  performance comparison against a pre-R0 binary was not run.
+`x, weight?, group_index?, scale? -> y, y_scale, y_origin`
 
-## Interface and parameter mapping
+- `x`: FP16 or BF16; last dimension is `2H`.
+- `weight`: optional FP32, `T` elements.
+- `group_index`: optional non-empty 1-D INT64 vector in count mode. Its sum is
+  the number of leading rows computed; the public three-output shape remains the
+  V1 shape based on `T`.
+- `scale`: must be absent for V2 mode 1.
+- target types: FLOAT8_E4M3FN, FLOAT8_E5M2, FLOAT4_E2M1 and FLOAT4_E1M2, matching
+  the V1 mode-1 set. Torch accepts the existing torch/extension dtype codes.
+- fixed contract: `quant_mode=1`, `block_size in {0,32}`,
+  `round_scale=true`, `output_origin=false`, `dim=-1`, `interleaved=false`.
+- Clamp disabled with `clamp_limit=-1`; otherwise it must be finite and positive.
+- This overload is forward-only and has no V1 backward registration.
 
-The V2 contract is:
+### Dual axis
+
+`SwigluGroupDualQuant` has generated `aclnnSwigluGroupDualQuant`, a separate Torch
+function `swiglu_group_dual_quant`, GE converter, Meta/Fake registration, shape,
+tiling and kernel entry. It returns:
 
 `x, weight?, group_index?, scale? -> y1, mx_scale1, y2, mx_scale2, y_origin`
 
-- `dst_type=36` maps explicitly to E4M3FN; `dst_type_max` must be finite and does
-  not replace the E4M3 maximum 448.
-- `quant_mode=1` returns only route 1 and does not bind or allocate route-2
-  buffers. `quant_mode=5` returns both routes. The r2 handoff used mode 4; it was
-  migrated to 5 because mode 4 was subsequently reserved by another mainline
-  requirement. The original Golden text remains unchanged.
-- `block_size` accepts 0 or 32; `round_scale` must be true; `scale` must be absent.
-- `output_origin=true` is rejected; output 5 is a typed `[0]` tensor.
-- `alpha`, `bias`, optional FP32 row weight, Clamp enable/disable, exact grouped
-  `keep`, and tail rows/columns are passed through the V2 contract. Route-2 scale
-  layout follows `GroupedDynamicMxQuantV2`: an unused lane inside a pair is byte
-  zero, while complete physical hole rows between groups are left untouched. The
-  retained interface attributes are restricted to `dim=-1` and
-  `interleaved=false`; other values are rejected by Torch, GE, shape and tiling.
-- Grouped eager reads counts to allocate exact `keep`. Grouped Meta/Fake rejects
-  the data-dependent shape explicitly; no silent `keep=T` fallback is used.
-- The public Python API dispatches through
-  `torch.ops.cann_ops_nn.swiglu_group_quant_v2`, preserving Meta/Fake and GE
-  visibility, while PrivateUse1 calls the generated ACLNN binding.
+It accepts the same input dtypes and numerical attributes as single-axis V2, but
+only `dst_type=FLOAT8_E4M3FN` and `quant_mode=5`. With counts `c[g]`,
+`keep=sum(c)`, and its exact eager output shapes are:
 
-## autoFuse / torch.compile
+- `y1`, `y2`: `[keep,H]`;
+- `mx_scale1`: `[keep,ceil(H/64),2]`;
+- `mx_scale2`: `[keep/64 + G,H,2]`;
+- `y_origin`: `[0]`.
 
-- The training-path autoFuse prerequisite is implemented through the existing
-  `Meta` dispatch registration. The five outputs are allocated from symbolic
-  input sizes, so `torch.compile(..., backend="aot_eager", fullgraph=True)`
-  supports both static shapes and `dynamic=True` for the no-group contract.
-- Both quantization modes are covered by an operator-local compile regression.
-  On NPU, compiled outputs are compared bit-exactly with eager outputs.
-- `group_index` remains outside the compiled Meta contract because `keep` is the
-  sum of runtime tensor values. The Meta path rejects it explicitly instead of
-  substituting `T` or changing the public output shape.
+`group_index=None` is supported and acts as one group with `keep=T`. An empty
+tensor is rejected. Meta/Fake rejects a non-null group tensor because `keep`
+depends on its runtime values.
 
-## P01-P09 status
+## Registration and build facts
 
-P01-P09 remain construction decisions from r2, not author-confirmed requirements.
+- `SwigluGroupQuant` has one `OP_ADD`; Version(1) retains its old attributes and
+  Version(2) appends the four new attributes. The internal `dim=-2` schema default
+  is a legacy-dispatch sentinel; V2 frontends explicitly pass their public
+  `dim=-1`. Tiling key `5000` is explicitly bound by the existing
+  `SwigluGroupQuant` kernel entry.
+- `SwigluGroupDualQuant` has its own `REG_OP`, `OP_ADD`, shape/tiling and explicit
+  kernel entry. It reuses computation headers, not the public single-axis operator.
+- Combined packaging on A5-234 exports one copy each of
+  `aclnnSwigluGroupQuant`, `aclnnSwigluGroupQuantV2`, and
+  `aclnnSwigluGroupDualQuant` (plus their workspace-size functions).
+- The combined command completed successfully:
+  `bash build.sh --pkg --soc=ascend950 --ops=swiglu_group_quant,swiglu_group_dual_quant`.
+  Final log: `/home/l00947498/swiglu_split_both_build_20260911_r6.log`.
 
-| Item | Implemented construction choice; author confirmation still pending |
-|---|---|
-| P01 | V2 exposes modes 1 and 5 only; mode 4 was retired after a mainline value collision. |
-| P02 | Canonical compute view is `[T, 2H]`; output storage is `[keep, H]`. |
-| P03 | B16 activation boundaries and FP32 weighted U are retained. |
-| P04 | Grouped physical scale2 layout retains documented group holes and matches the small operator's write policy. |
-| P05 | `output_origin=True` is rejected and output 5 is `[0]`. |
-| P06 | No-group static graph shape is supported; grouped Meta is rejected. |
-| P07 | Kernel registration supports FP16/BF16 to E4M3FN. |
-| P08 | Public `dst_type=36` is explicitly mapped to E4M3FN. |
-| P09 | Attributes are checked finite and Torch supplies contiguous tensors. |
+## R0 / V1 isolation evidence
 
-## Actual UB plan
+- Frozen `swiglu_mx_quant_perf.h` Git blob:
+  `16da1c42021973ad4e943491e6844609bc159c24`.
+- Frozen `swiglu_group_quant_base.h` Git blob:
+  `7db208c6d980b39f9eea742195250d274addcf83`.
+- Neither file is modified. V1 public API, defaults, numerical helpers, amax floor,
+  intermediate Casts, TilingData binary layout and kernel ABI are unchanged.
+- Because those files were explicitly frozen after the r2 proposal, the new path
+  uses `SwigluMxQuantV2Perf` rather than editing the legacy scheduler. This is
+  recorded as a deliberate change from the original same-source R0 proposal.
 
-The tile is 64 rows by 128 columns. Mode 1's V2-owned scheduler uses depth-2
-queues. Mode 5 processes one task at a time with depth-1 queues. Route 2 keeps its
-two per-column reciprocal vectors in registers, so it has no reciprocal2 UB.
+## Numerical implementation and UB
 
-| Buffer | mode 1 worst case (weight) | mode 5 worst case (weight) |
-|---|---:|---:|
-| A/B input queues | 65,536 | 32,768 |
-| FP32 U | 32,768 | 32,768 |
-| FP8 output queues | 16,384 | 16,384 |
-| scale1 queue | 640 | 320 |
-| reciprocal1 | 4,096 | 4,096 |
-| scale2 queue | 0 | 256 |
-| reciprocal2 | 0 | 0 |
-| FP32 weight queue | 512 | 256 |
-| guard | 8,192 | 8,192 |
-| **total** | **128,128** | **95,040** |
+Single V2 and dual route 1 share `PrepareUAndScale1`; dual adds only the grouped
+column task. FP8 conversion reuses the existing low-level conversion helper. FP4
+uses a V2-only FP32 policy so optional FP32 row weights are not silently cast to
+B16. Its shared exponent follows the preserved Golden's BF16-rounded amax rule,
+and exact input negative zero is canonicalized like the Golden.
 
-The Host mirrors this calculation and rejects plans exceeding platform UB.
+At the worst single-axis FP4 tile (`64 x 128`, with weight), Host plans 155,072
+bytes of UB: 65,536 input queues, 32,768 FP32 U, 43,328 packed-output/FP32/FP4
+scratch, 640 scale queue, 4,096 reciprocal scratch, 512 weight queue and 8,192
+guard bytes. Host rejects a plan larger than the platform UB. Single-axis never
+allocates route-2 resources.
 
 ## Golden preservation and adaptations
 
-The original r2 §1.2.1.3 text is preserved verbatim in
-`activation/swiglu_group_quant_v2/tests/assets/swiglu_group_quant_v2_golden_original.md`.
-Its extracted code SHA-256 is
-`919a9a348186b068a9a416c9241694fe8382378d4da8e34600726bc6dc384adb`.
+The r2 §1.2.1.3 source text is retained verbatim as
+`activation/swiglu_group_dual_quant/tests/assets/swiglu_group_quant_v2_golden_original.md`;
+its pre/post-rename Git blob is
+`0c6462f86041a55ace05a22c31e61f73425f2d43`, and its full-file SHA-256 is
+`ddadbbae2b1a117a4b929638a49cc5f9880c92d169ee00922761c154f051e5c0`.
 
-The installed grouped primitive rejects FP32 U, while V2 intentionally supports
-FP32 row weights. No cast was inserted to hide this difference: weighted route 1
-was compared with `npu_dynamic_mx_quant` on FP32 U, and route 2 was separately
-compared with `npu_grouped_dynamic_mx_quant` on the unweighted B16 Golden. The
-initial sampled comparisons were bit-exact; the later generalized matrix below
-supersedes that limited result.
+Adaptations are explicit: mode 4 became mode 5 due to mainline allocation; the
+five-output operator was renamed to `SwigluGroupDualQuant`; the three-output V2
+became an overload of `SwigluGroupQuant`; `dim` and `interleaved` were narrowed to
+`-1` and `false`; and the single-axis destination set was expanded from the r2
+E4-only text to all V1 mode-1 types at the user's direction. P01-P09 remain design
+choices pending upstream confirmation, not author-confirmed requirements.
 
-## Commands and results
+## Verification
 
-```text
-python activation/swiglu_group_quant_v2/tests/assets/test_swiglu_group_quant_v2_contract.py
-    9 passed
+- Combined ascend950 package build: passed.
+- Isolated run-package install: passed at
+  `/home/l00947498/CANN/swiglu-split-20260911`.
+- Single V2 vs `npu_dynamic_mx_quant`: byte-exact for FP16/BF16 and E4M3, E5M2,
+  FP4 E2M1, FP4 E1M2.
+- Weighted FP4 randomized Golden: seeds 0-7, FP16/BF16 and both FP4 formats all
+  byte-exact, including scale bytes.
+- Single/dual route-1 equality: byte-exact for FP16/BF16, aligned/tail columns,
+  row tails and count-mode grouped keep.
+- Legacy public Torch call and direct `.default` overload: output bytes match;
+  both stay on the old Host tiling/kernel route.
+- Dual route 2 had previously passed the generalized small-op matrix for FP16/
+  BF16, H=32/33/63/64/65/96/127/128/129/257 and grouped tails; valid outputs are
+  byte-exact and scale padding follows the small operator's physical writes.
+- Torch schema, Meta/Fake and `torch.compile(backend="aot_eager", fullgraph=True)`:
+  12 tests passed from `/dev/shm` (the repository's top-level `activation` package
+  has an unrelated pytest import collision when collected in-place).
+- Pure-CPU dual contract: 8 tests passed. Python syntax checks passed.
 
-cd activation/swiglu_group_quant_v2/tests/ut/torch_extension
-pytest test_swiglu_group_quant_v2_autofuse.py
-    validates aot_eager/fullgraph Meta plus NPU mode 1, mode 5 and dynamic shapes
+Not run for this final split: a fresh TorchAir/GE backend execution, V1 numerical
+comparison against a pre-change binary, V1 performance regression, and V2/dual
+performance profiling. CPU checks are not counted as NPU operator acceptance.
 
-bash build.sh --pkg --soc=ascend950 --ops=swiglu_group_quant
-    success; /home/l00947498/swiglu_group_quant_v1_566540f_regression_build.log
-
-bash build.sh --pkg --soc=ascend950 --ops=swiglu_group_quant_v2
-    success with the two legacy headers restored to their baseline blobs;
-    /tmp/swiglu_v1_frozen_build_r2.log
-
-isolated run-package root: /home/l00947498/CANN/swiglu-v2-v1-frozen
-isolated wheel root: /home/l00947498/torch-wheel-0ae3b19
-isolated extension cache: /home/l00947498/torch-extensions-0ae3b19
-```
-
-NPU validation on A5-234/ascend950:
-
-- Formal packaged Torch API, mode 1 and mode 5: passed.
-- Same-input route-1 acceptance (`y1`, `mx_scale1`): bit-exact for base, one-row,
-  tail-column + FP32 weight + Clamp, 65-row tail, grouped keep, and BF16 cases.
-- Earlier interleaved and non-last-dim device checks passed before the contract was
-  narrowed; those modes are no longer present in production code or accepted by
-  the public interface.
-- Generalized Golden route 1 versus `npu_dynamic_mx_quant`: aligned and tail
-  cases are bit-exact. The former H=33/63/65 failures were caused by the final
-  unpadded B16 DMA block overwriting pre-zeroed UB lanes which then entered amax;
-  V2 now clears those lanes after MTE2 completes.
-- Generalized Golden route 2 versus `npu_grouped_dynamic_mx_quant`: all `y2` and
-  all valid `mx_scale2` values were bit-exact. Direct A5 tests with output memory
-  prefilled by 17/85/170/255 proved that the primitive leaves complete group-hole
-  rows untouched and writes byte zero only to an unused lane inside a scale pair;
-  V2 now uses the same write policy. The ST Golden's fixed 1.0 hole rows are a
-  reference-fill convention, not bytes written by the primitive kernel.
-- Route 2 formerly produced intermittent all-column corruption for a group's
-  final slab when it contained at most 32 rows. That half slab now quantizes with
-  `reciprocal0` before the absent second-half calculation and explicitly writes
-  zero to the unused scale lane. Two independent generalized runs each passed
-  40/40 cases (`swiglu_group_quant_v2_v1_frozen_precision_{1,2}.log`), covering
-  FP16/BF16, H=32/33/63/64/65/96/127/128/129/257, counts, keep, Clamp,
-  alpha/bias, and FP32 weight route 1. Weighted route 2 remains without a direct
-  small-op comparison because the installed grouped primitive rejects FP32 U;
-  no cast was introduced.
-- FakeTensor/Meta: passed with all five shapes and dtypes.
-- autoFuse prerequisite: `aot_eager` fullgraph passed for mode 1 and mode 5;
-  `dynamic=True` passed for `[4,256]` and `[6,384]`, with compiled NPU outputs
-  bit-exact against eager.
-- TorchAir static graph: passed; all four non-empty outputs were bit-exact with
-  eager. The environment required adding the installed CANN
-  `python/site-packages` path so GE could import `tbe`.
-
-## M0-M6 status and remaining work
+## M0-M6 status
 
 | Milestone | Status |
 |---|---|
-| M0 | Complete: local source/build audit and Git-clean external handoff handling. |
-| M1 | Complete for implemented contract: geometry/group/shape/UB CPU checks pass. |
-| M2 | Complete: independent OpType, Host/shape/tiling/kernel, generated ACLNN, Torch and GE package/build verified. |
-| M3 | V1 scheduler/base are baseline-exact; V2 has an isolated scheduler and bit-exact route 1. Pre/post-R0 V1 numerical comparison remains unrun. |
-| M4 | Dual-axis task and shared route 1 pass NPU primitive and cross-mode bit checks. |
-| M5 | Eager, Fake/Meta and TorchAir graph pass the exercised FP16/BF16/layout/shape cases. |
+| M0 | Complete: source/build audit and external handoff handling. |
+| M1 | Complete for implemented shapes, groups and UB checks. |
+| M2 | Complete: both interfaces and the combined package build. |
+| M3 | Frozen V1 evidence complete; pre-change binary comparison not run. |
+| M4 | Complete: dual task and shared route 1 pass NPU precision checks. |
+| M5 | Eager and Meta/autoFuse checks pass; fresh TorchAir run not run. |
 | M6 | Performance profiling/tuning not run. |
-
-Explicitly not run: V1 pre/post-R0 NPU byte comparison, V1 performance regression,
-V2 performance profiling, and exhaustive production-shape coverage. CPU checks do
-not substitute for the NPU results listed above.

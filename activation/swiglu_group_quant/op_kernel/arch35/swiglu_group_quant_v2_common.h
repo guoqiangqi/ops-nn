@@ -154,7 +154,11 @@ __simd_vf__ inline void PrepareUAndScale1Vf(__ubuf__ float* uAddr, __ubuf__ uint
     MaskReg hasMantissa;
     UnalignRegForStore unaligned;
     Duplicate(one, 1.0f, allF32);
-    Duplicate(coeff, SwigluGroupQuant::INV_FP8_E4M3_MAX_VALUE, allF32);
+    if constexpr (IsSameType<T1, fp8_e5m2_t>::value) {
+        Duplicate(coeff, SwigluGroupQuant::INV_FP8_E5M2_MAX_VALUE, allF32);
+    } else {
+        Duplicate(coeff, SwigluGroupQuant::INV_FP8_E4M3_MAX_VALUE, allF32);
+    }
     Duplicate(oneU32, static_cast<uint32_t>(1), allF32);
     Duplicate(zeroU32, static_cast<uint32_t>(0), allF32);
     Duplicate(mantissaMask, SwigluGroupQuant::FAST_LOG_AND_VALUE2, scaleMask);

@@ -7,17 +7,17 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#include "swiglu_group_quant_v2_tiling.h"
+#include "swiglu_group_dual_quant_tiling.h"
 
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
 #include <limits>
-#include "../swiglu_group_quant_v2_contract.h"
+#include "../swiglu_group_dual_quant_contract.h"
 #include "../../../swiglu_group_quant/op_host/arch35/swiglu_group_quant_tiling.h"
 
 namespace optiling {
-namespace contract = ops::swiglu_group_quant_v2;
+namespace contract = ops::swiglu_group_dual_quant;
 namespace {
 constexpr int64_t kMaxRank = 8;
 constexpr int64_t kDualRows = 64;
@@ -51,7 +51,7 @@ bool ShapeIs(const gert::Shape& shape, std::initializer_list<int64_t> dims)
 }
 } // namespace
 
-ge::graphStatus SwigluGroupQuantV2Tiling::ReadPlatform()
+ge::graphStatus SwigluGroupDualQuantTiling::ReadPlatform()
 {
     OP_CHECK_IF(SwigluGroupQuantTiling::GetPlatformInfoCommon(context_, coreCount_, ubSize_) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context_->GetNodeName(), "failed to query AIV/UB platform data"), return ge::GRAPH_FAILED);
@@ -65,7 +65,7 @@ ge::graphStatus SwigluGroupQuantV2Tiling::ReadPlatform()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluGroupQuantV2Tiling::ReadContract()
+ge::graphStatus SwigluGroupDualQuantTiling::ReadContract()
 {
     const auto* xDesc = context_->GetInputDesc(contract::X);
     const auto* xShapeInfo = context_->GetInputShape(contract::X);
@@ -97,8 +97,8 @@ ge::graphStatus SwigluGroupQuantV2Tiling::ReadContract()
     OP_CHECK_IF(dstType != nullptr && *dstType != contract::kDstTypeE4M3Fn,
                 OP_LOGE(context_->GetNodeName(), "dst_type must be 36 (FLOAT8_E4M3FN)"), return ge::GRAPH_FAILED);
     mode_ = quantMode == nullptr ? contract::kDualAxisMode : *quantMode;
-    OP_CHECK_IF(mode_ != contract::kSingleAxisMode && mode_ != contract::kDualAxisMode,
-                OP_LOGE(context_->GetNodeName(), "quant_mode must be 1 or 5"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(mode_ != contract::kDualAxisMode,
+                OP_LOGE(context_->GetNodeName(), "quant_mode must be 5"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(blockSize != nullptr && *blockSize != 0 && *blockSize != contract::kMxBlockSize,
                 OP_LOGE(context_->GetNodeName(), "block_size must be 0 or 32"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(roundScale != nullptr && !*roundScale, OP_LOGE(context_->GetNodeName(), "round_scale must be true"),
@@ -178,7 +178,7 @@ ge::graphStatus SwigluGroupQuantV2Tiling::ReadContract()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluGroupQuantV2Tiling::ValidateOutputs() const
+ge::graphStatus SwigluGroupDualQuantTiling::ValidateOutputs() const
 {
     const ge::DataType expectedY = ge::DT_FLOAT8_E4M3FN;
     const ge::DataType expectedScale = ge::DT_FLOAT8_E8M0;
@@ -196,50 +196,33 @@ ge::graphStatus SwigluGroupQuantV2Tiling::ValidateOutputs() const
     const auto& origin = context_->GetOutputShape(contract::Y_ORIGIN)->GetStorageShape();
     OP_CHECK_IF(!ShapeIs(s1, {keep_, (h_ + 63) / 64, 2}) || !ShapeIs(origin, {0}),
                 OP_LOGE(context_->GetNodeName(), "mx_scale1 or y_origin shape is invalid"), return ge::GRAPH_FAILED);
-    if (mode_ == contract::kSingleAxisMode) {
-        OP_CHECK_IF(!ShapeIs(y2, {0}) || !ShapeIs(s2, {0}),
-                    OP_LOGE(context_->GetNodeName(), "mode 1 requires empty y2 and mx_scale2"),
-                    return ge::GRAPH_FAILED);
-    } else {
-        OP_CHECK_IF(!ShapeIs(y2, {keep_, h_}) || !ShapeIs(s2, {keep_ / 64 + groupCount_, h_, 2}),
-                    OP_LOGE(context_->GetNodeName(), "mode 5 y2 or mx_scale2 shape is invalid"),
-                    return ge::GRAPH_FAILED);
-    }
+    OP_CHECK_IF(!ShapeIs(y2, {keep_, h_}) || !ShapeIs(s2, {keep_ / 64 + groupCount_, h_, 2}),
+                OP_LOGE(context_->GetNodeName(), "mode 5 y2 or mx_scale2 shape is invalid"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluGroupQuantV2Tiling::BuildPlan()
+ge::graphStatus SwigluGroupDualQuantTiling::BuildPlan()
 {
     // V2 numerical helpers intentionally run a full vector tile. Tail lanes are
     // zero padded and only valid columns are copied out.
     dFactor_ = kTileCols;
-    usedCoreCount_ = mode_ == contract::kDualAxisMode ? static_cast<int64_t>(coreCount_) :
-                                                        std::min<int64_t>(keep_, static_cast<int64_t>(coreCount_));
-    if (mode_ == contract::kSingleAxisMode) {
-        rowOfFormerBlock_ = (keep_ + usedCoreCount_ - 1) / usedCoreCount_;
-        usedCoreCount_ = (keep_ + rowOfFormerBlock_ - 1) / rowOfFormerBlock_;
-        rowOfTailBlock_ = keep_ - (usedCoreCount_ - 1) * rowOfFormerBlock_;
-        rowFactor_ = std::min<int64_t>(rowOfFormerBlock_, kDualRows);
-    } else {
-        // These row-loop fields belong to the shared mode-1 scheduler.  Keep
-        // them valid for diagnostics, while mode 5 uses its task template.
-        rowOfFormerBlock_ = keep_;
-        rowOfTailBlock_ = keep_;
-        rowFactor_ = kDualRows;
-    }
+    usedCoreCount_ = static_cast<int64_t>(coreCount_);
+    rowOfFormerBlock_ = keep_;
+    rowOfTailBlock_ = keep_;
+    rowFactor_ = kDualRows;
 
-    const int64_t inputBytes = mode_ == contract::kSingleAxisMode ? 4 * rowFactor_ * dFactor_ * 2 :
-                                                                    2 * rowFactor_ * dFactor_ * 2;
+    const int64_t inputBytes = 2 * rowFactor_ * dFactor_ * 2;
     const int64_t uBytes = Align32(rowFactor_ * dFactor_ * 4);
     const int64_t yBytes = 2 * Align32(rowFactor_ * dFactor_);
     const int64_t scale1Unit = Align32(rowFactor_ * ((dFactor_ + 31) / 32 + 1));
-    const int64_t scale1Bytes = (mode_ == contract::kSingleAxisMode ? 2 : 1) * scale1Unit;
+    const int64_t scale1Bytes = scale1Unit;
     const int64_t inv1Bytes = Align32(rowFactor_ * Align32(((dFactor_ + 7) / 8) * 4));
-    const int64_t scale2Bytes = mode_ == contract::kDualAxisMode ? Align32(2 * dFactor_) : 0;
+    const int64_t scale2Bytes = Align32(2 * dFactor_);
     const int64_t inv2Bytes = 0;
     const int64_t weightBytes = (flags_ & V2_HAS_WEIGHT) == 0 ?
                                     0 :
-                                    (mode_ == contract::kSingleAxisMode ? 2 : 1) * Align32(rowFactor_ * 4);
+                                    Align32(rowFactor_ * 4);
     plannedBytes_ = inputBytes + uBytes + yBytes + scale1Bytes + inv1Bytes + scale2Bytes +
                     inv2Bytes + weightBytes + kUbGuardBytes;
     OP_CHECK_IF(plannedBytes_ > static_cast<int64_t>(ubSize_),
@@ -248,7 +231,7 @@ ge::graphStatus SwigluGroupQuantV2Tiling::BuildPlan()
     return ge::GRAPH_SUCCESS;
 }
 
-void SwigluGroupQuantV2Tiling::FillTilingData()
+void SwigluGroupDualQuantTiling::FillTilingData()
 {
     data_.set_version(2);
     data_.set_quantMode(mode_);
@@ -262,7 +245,7 @@ void SwigluGroupQuantV2Tiling::FillTilingData()
     data_.set_bias(bias_);
     data_.set_clampLimit(clampLimit_);
     data_.set_scale1RowBytes(2 * ((h_ + 63) / 64));
-    data_.set_scale2PairRows(mode_ == contract::kDualAxisMode ? keep_ / 64 + groupCount_ : 0);
+    data_.set_scale2PairRows(keep_ / 64 + groupCount_);
     data_.set_rowOfFormerBlock(rowOfFormerBlock_);
     data_.set_rowOfTailBlock(rowOfTailBlock_);
     data_.set_rowLoopOfFormerBlock((rowOfFormerBlock_ + rowFactor_ - 1) / rowFactor_);
@@ -275,14 +258,14 @@ void SwigluGroupQuantV2Tiling::FillTilingData()
     data_.set_dFactor(dFactor_);
     data_.set_tailDFactor(h_ % dFactor_ == 0 ? dFactor_ : h_ % dFactor_);
     data_.set_usedCoreCount(usedCoreCount_);
-    data_.set_tileRows(mode_ == contract::kDualAxisMode ? kDualRows : rowFactor_);
+    data_.set_tileRows(kDualRows);
     data_.set_tileCols(dFactor_);
     data_.set_groupChunkSize(kGroupChunk);
     data_.set_ubUserBytes(ubSize_);
     data_.set_ubPlannedBytes(plannedBytes_);
 }
 
-ge::graphStatus SwigluGroupQuantV2Tiling::Commit()
+ge::graphStatus SwigluGroupDualQuantTiling::Commit()
 {
     FillTilingData();
     context_->SetTilingKey(mode_);
@@ -295,9 +278,9 @@ ge::graphStatus SwigluGroupQuantV2Tiling::Commit()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluGroupQuantV2Tiling::DoOpTiling()
+ge::graphStatus SwigluGroupDualQuantTiling::DoOpTiling()
 {
-    OP_CHECK_IF(context_ == nullptr, OP_LOGE("SwigluGroupQuantV2", "tiling context is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context_ == nullptr, OP_LOGE("SwigluGroupDualQuant", "tiling context is null"), return ge::GRAPH_FAILED);
     if (ReadPlatform() != ge::GRAPH_SUCCESS || ReadContract() != ge::GRAPH_SUCCESS ||
         ValidateOutputs() != ge::GRAPH_SUCCESS || BuildPlan() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
@@ -305,19 +288,19 @@ ge::graphStatus SwigluGroupQuantV2Tiling::DoOpTiling()
     return Commit();
 }
 
-ge::graphStatus TilingForSwigluGroupQuantV2(gert::TilingContext* context)
+ge::graphStatus TilingForSwigluGroupDualQuant(gert::TilingContext* context)
 {
-    SwigluGroupQuantV2Tiling tiling(context);
+    SwigluGroupDualQuantTiling tiling(context);
     return tiling.DoOpTiling();
 }
 
-ge::graphStatus TilingPrepareForSwigluGroupQuantV2(gert::TilingParseContext* context)
+ge::graphStatus TilingPrepareForSwigluGroupDualQuant(gert::TilingParseContext* context)
 {
     (void)context;
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(SwigluGroupQuantV2)
-    .Tiling(TilingForSwigluGroupQuantV2)
-    .TilingParse<SwigluGroupQuantCompileInfo>(TilingPrepareForSwigluGroupQuantV2);
+IMPL_OP_OPTILING(SwigluGroupDualQuant)
+    .Tiling(TilingForSwigluGroupDualQuant)
+    .TilingParse<SwigluGroupQuantCompileInfo>(TilingPrepareForSwigluGroupDualQuant);
 } // namespace optiling

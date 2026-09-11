@@ -15,7 +15,6 @@
 namespace cann_ops_nn::activation {
 namespace {
 constexpr int64_t kDstType = 36;
-constexpr int64_t kSingle = 1;
 constexpr int64_t kDual = 5;
 constexpr int64_t kMaxRank = 8;
 
@@ -55,16 +54,18 @@ c10::optional<at::Tensor> ContiguousOptional(const c10::optional<at::Tensor>& te
 }
 } // namespace
 
-std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_group_quant_v2(
+std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_group_dual_quant(
     const at::Tensor& x, const c10::optional<at::Tensor>& weight, const c10::optional<at::Tensor>& groupIndex,
     const c10::optional<at::Tensor>& scale, int64_t dstType, int64_t quantMode, int64_t blockSize, bool roundScale,
     double clampLimit, double dstTypeMax, bool outputOrigin, int64_t dim, double alpha, double bias, bool interleaved)
 {
     CheckNpu(x, "x");
+    TORCH_CHECK(!x.requires_grad() && (!weight.has_value() || !weight->defined() || !weight->requires_grad()),
+                "swiglu_group_dual_quant is forward-only and does not support autograd");
     TORCH_CHECK(x.scalar_type() == at::ScalarType::Half || x.scalar_type() == at::ScalarType::BFloat16,
                 "x must be float16 or bfloat16");
     TORCH_CHECK(dstType == kDstType, "dst_type must be 36 (FLOAT8_E4M3FN)");
-    TORCH_CHECK(quantMode == kSingle || quantMode == kDual, "quant_mode must be 1 or 5");
+    TORCH_CHECK(quantMode == kDual, "quant_mode must be 5");
     TORCH_CHECK(blockSize == 0 || blockSize == 32, "block_size must be 0 or 32");
     TORCH_CHECK(roundScale, "round_scale must be true");
     TORCH_CHECK(!outputOrigin, "output_origin=True is not supported by V2");
@@ -102,9 +103,8 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_gr
     auto scaleOptions = x.options().dtype(at::ScalarType::Float8_e8m0fnu);
     at::Tensor y1 = at::empty({keep, cols}, yOptions);
     at::Tensor mxScale1 = at::empty({keep, (cols + 63) / 64, 2}, scaleOptions);
-    at::Tensor y2 = quantMode == kDual ? at::empty({keep, cols}, yOptions) : at::empty({0}, yOptions);
-    at::Tensor mxScale2 = quantMode == kDual ? at::empty({keep / 64 + groups, cols, 2}, scaleOptions) :
-                                               at::empty({0}, scaleOptions);
+    at::Tensor y2 = at::empty({keep, cols}, yOptions);
+    at::Tensor mxScale2 = at::empty({keep / 64 + groups, cols, 2}, scaleOptions);
     at::Tensor yOrigin = at::empty({0}, x.options());
 
     TensorWrapper y1Wrapper{y1, ACL_FLOAT8_E4M3FN};
@@ -114,7 +114,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_gr
     TensorWrapper originWrapper{yOrigin, ConvertToAclDataType(yOrigin.scalar_type())};
     const c10::optional<at::Tensor> noScale = c10::nullopt;
     aclDataType dstTypeAcl = ACL_FLOAT8_E4M3FN;
-    ACLNN_CMD(aclnnSwigluGroupQuantV2, xContiguous, weightContiguous, groupContiguous, noScale, dstTypeAcl, quantMode,
+    ACLNN_CMD(aclnnSwigluGroupDualQuant, xContiguous, weightContiguous, groupContiguous, noScale, dstTypeAcl, quantMode,
               blockSize, roundScale, clampLimit, dstTypeMax, outputOrigin, dim, alpha, bias, interleaved, y1Wrapper,
               scale1Wrapper, y2Wrapper, scale2Wrapper, originWrapper);
     return {y1, mxScale1, y2, mxScale2, yOrigin};
@@ -123,6 +123,6 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_gr
 
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
 {
-    m.def("swiglu_group_quant_v2", &cann_ops_nn::activation::swiglu_group_quant_v2,
-          "SwigluGroupQuantV2 forward on NPU");
+    m.def("swiglu_group_dual_quant", &cann_ops_nn::activation::swiglu_group_dual_quant,
+          "SwigluGroupDualQuant forward on NPU");
 }

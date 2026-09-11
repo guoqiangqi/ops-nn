@@ -169,6 +169,68 @@ if _TORCHAIR_AVAILABLE:
         if _is_fp4_dtype(y_dtype):
             y = _pack_fp4_output_to_uint8(y, x.rank)
         return y, y_scale, y_origin
+
+    @register_fx_node_ge_converter(torch.ops.cann_ops_nn.swiglu_group_quant.v2)
+    def convert_swiglu_group_quant_v2(
+        x: Tensor,
+        weight: Optional[Tensor] = None,
+        group_index: Optional[Tensor] = None,
+        scale: Optional[Tensor] = None,
+        *,
+        dst_type: int = FLOAT8_E5M2,
+        quant_mode: int = MX_QUANT_MODE,
+        block_size: int = 32,
+        round_scale: bool = True,
+        clamp_limit: float = -1.0,
+        dst_type_max: float = 15.0,
+        output_origin: bool = False,
+        dim: int = -1,
+        alpha: float = 1.702,
+        bias: float = 1.0,
+        interleaved: bool = False,
+        meta_outputs: TensorSpec = None,
+    ):
+        if quant_mode != MX_QUANT_MODE or dim != -1 or interleaved or output_origin or scale is not None:
+            raise RuntimeError("SwigluGroupQuant V2 only supports mode 1, dim=-1, interleaved=False")
+        y_dtype = _resolve_dst_type(dst_type, quant_mode)
+        inputs = {"x": x}
+        if weight is not None:
+            inputs["weight"] = weight
+        if group_index is not None:
+            inputs["group_index"] = group_index
+        y, y_scale, y_origin = ge_op(
+            op_type="SwigluGroupQuant",
+            inputs=inputs,
+            attrs={
+                "dst_type": attr.Int(y_dtype), "quant_mode": attr.Int(quant_mode),
+                "block_size": attr.Int(block_size), "round_scale": attr.Bool(round_scale),
+                "clamp_limit": attr.Float(clamp_limit), "dst_type_max": attr.Float(dst_type_max),
+                "output_origin": attr.Bool(output_origin), "dim": attr.Int(dim),
+                "alpha": attr.Float(alpha), "bias": attr.Float(bias),
+                "interleaved": attr.Bool(interleaved),
+            },
+            outputs=["y", "y_scale", "y_origin"],
+            ir=IrDef("SwigluGroupQuant")
+            .input("x", "DT_FLOAT16, DT_BF16")
+            .optional_input("weight", "DT_FLOAT")
+            .optional_input("group_index", "DT_INT64")
+            .optional_input("scale", "DT_FLOAT")
+            .attr("dst_type", attr.Int(GE_DTYPE_FLOAT8_E4M3FN))
+            .attr("quant_mode", attr.Int(1)).attr("block_size", attr.Int(32))
+            .attr("round_scale", attr.Bool(True)).attr("clamp_limit", attr.Float(-1.0))
+            .attr("dst_type_max", attr.Float(15.0)).attr("output_origin", attr.Bool(False))
+            .attr("dim", attr.Int(-1)).attr("alpha", attr.Float(1.702))
+            .attr("bias", attr.Float(1.0)).attr("interleaved", attr.Bool(False))
+            .output("y", "DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2")
+            .output("y_scale", "DT_FLOAT8_E8M0")
+            .output("y_origin", "DT_FLOAT16, DT_BF16"),
+        )
+        y.desc.dtype = _resolve_output_proto_dtype(dst_type, y_dtype)
+        y_scale.desc.dtype = _ge_dtype_to_ge_proto_dtype(DataType.DT_FLOAT8_E8M0)
+        y_origin = ge.Fill([0], ge.Cast(0.0, dst_type=x.dtype))
+        if _is_fp4_dtype(y_dtype):
+            y = _pack_fp4_output_to_uint8(y, x.rank)
+        return y, y_scale, y_origin
 else:
 
     def convert_swiglu_group_quant(*args, **kwargs):
