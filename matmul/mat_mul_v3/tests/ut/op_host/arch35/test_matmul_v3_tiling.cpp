@@ -257,12 +257,6 @@ static void TestSlice(const TilingTestParam& param)
     }
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
-    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // get (m, k, n)
     int64_t mkDims[2];
@@ -371,12 +365,6 @@ static void TestOneParamCase(const TilingTestParam& param)
     }
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
-    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     ge::char_t simplifiedKey[100] = {0};
     ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
@@ -1658,12 +1646,6 @@ TEST_F(MatMulV3BiasTilingRuntime, big_axis_cases)
                  .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
-    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 }
 
@@ -1744,12 +1726,6 @@ TEST_F(MatMulV3BiasTilingRuntime, abnormal_bias_dim_value_case)
                  .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
-    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 }
 
@@ -1830,12 +1806,6 @@ TEST_F(MatMulV3BiasTilingRuntime, abnormal_wrong_k_case)
                  .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
-    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 }
 
@@ -1915,12 +1885,6 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_fp32)
                  .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
-    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     ge::char_t simplifiedKey[100] = {0};
     ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
@@ -2007,12 +1971,6 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_indivisibleM)
                  .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
-    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     ge::char_t simplifiedKey[100] = {0};
     ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
@@ -2100,12 +2058,6 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_indivisibleN)
                  .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
-    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     ge::char_t simplifiedKey[100] = {0};
     ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
@@ -2193,12 +2145,6 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_oddK)
                  .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
-    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     ge::char_t simplifiedKey[100] = {0};
     ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
@@ -2286,12 +2232,6 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_oddM)
                  .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
-    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     ge::char_t simplifiedKey[100] = {0};
     ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
@@ -2379,12 +2319,6 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_oddN)
                  .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
-    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     ge::char_t simplifiedKey[100] = {0};
     ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
@@ -2472,12 +2406,6 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_invalidRatio)
                  .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
-    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     ge::char_t simplifiedKey[100] = {0};
     ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
@@ -2565,12 +2493,6 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_bigMN)
                  .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
-    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     ge::char_t simplifiedKey[100] = {0};
     ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
@@ -2658,12 +2580,6 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_targetShape)
                  .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
-    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     ge::char_t simplifiedKey[100] = {0};
     ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
@@ -2750,12 +2666,6 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_randomShape1)
                  .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
-    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     ge::char_t simplifiedKey[100] = {0};
     ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
@@ -2842,12 +2752,6 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_randomShape2)
                  .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
-    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     ge::char_t simplifiedKey[100] = {0};
     ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
@@ -2934,12 +2838,6 @@ TEST_F(MatMulV3TilingRuntime, splitK_shift_mkn_bigK)
                  .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
-    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     ge::char_t simplifiedKey[100] = {0};
     ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
@@ -3026,12 +2924,6 @@ TEST_F(MatMulV3TilingRuntime, splitK_shift_mkn_bigN)
                  .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
-    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     ge::char_t simplifiedKey[100] = {0};
     ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
@@ -3118,12 +3010,6 @@ TEST_F(MatMulV3TilingRuntime, splitK_shift_nkm_bigM)
                  .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
-    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     ge::char_t simplifiedKey[100] = {0};
     ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
@@ -3210,12 +3096,6 @@ TEST_F(MatMulV3TilingRuntime, splitK_shift_nkm_targetShape)
                  .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
-    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     ge::char_t simplifiedKey[100] = {0};
     ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
@@ -3306,12 +3186,6 @@ TEST_F(MatMulV3TilingRuntime, 950_slice_non_contiguous_case)
                  .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
-    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     ge::char_t simplifiedKey[100] = {0};
     ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
@@ -3409,12 +3283,6 @@ TEST_F(MatMulV3TilingRuntime, 950_rowstride_continuous_transpose)
                  .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
-    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     ge::char_t simplifiedKey[100] = {0};
     ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
@@ -3510,12 +3378,6 @@ TEST_F(MatMulV3TilingRuntime, 950_rowstride_continuous_no_transpose)
                  .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
-    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     ge::char_t simplifiedKey[100] = {0};
     ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
@@ -3613,12 +3475,6 @@ TEST_F(MatMulV3TilingRuntime, 950_rowstride_noncontiguous_2d_slice)
                  .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
-    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     ge::char_t simplifiedKey[100] = {0};
     ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
