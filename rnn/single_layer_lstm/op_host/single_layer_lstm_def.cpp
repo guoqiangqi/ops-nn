@@ -10,7 +10,7 @@
 
 /*!
  * \file single_layer_lstm_def.cpp
- * \brief SingleLayerLstm: one layer, one direction, fp32 LSTM forward for ascend950.
+ * \brief SingleLayerLstm: one layer, one direction, LSTM forward for ascend950 -- fp32, fp16, bf16.
  *
  * WHY THIS OPERATOR EXISTS
  * ------------------------
@@ -61,22 +61,18 @@
  * an output the kernel skipped would return whatever was already in that memory, which is not the
  * same thing as returning zero.
  *
- * THREE DTYPES DECLARED, ONE IMPLEMENTED. The goal is to take over what aclnnLSTM does on ascend950,
- * and aclnnLSTM's callers are not all fp32; half precision is part of the target, not a later phase.
- * So fp32, fp16 and bf16 are all declared here, and tiling refuses the two that have no kernel yet
- * with a message that names the gap. See single_layer_lstm_tiling.cpp.
+ * THREE DTYPES, ALL IMPLEMENTED, AND THE ARITHMETIC IS FP32 IN ALL THREE. aclnnLSTM's callers are
+ * not all fp32, so half precision is part of what taking over this node means, not a later phase.
+ * One binary is built per combination; the kernel reads the width as DTYPE_X. Which parts of the
+ * kernel see that width and which stay fp32 -- and why -- is stated once, in
+ * op_kernel/arch35/single_layer_lstm_layout.h. The consequence visible HERE is the dtype lists
+ * below, plus input_size's alignment rule, which follows the width where hidden_size's does not.
  *
- * That declaration has a known cost: it moves the refusal from op-select time to tiling time, and it
- * advertises in the generated ops-info what the kernel cannot yet do. That is the risk BlockLstm's
- * requirements register carries open as item 1, and it is real. What makes it acceptable HERE, today,
- * is that no caller can reach the refusal: there is no REG_OP so graph mode cannot select this node,
- * acl_op::lstm names DynamicRNN and not us, and the aclnn path passes through
- * SingleLayerLstmSupports() which still requires DT_FLOAT. The day op_graph/ is added, that argument
- * expires and either the kernels exist or the declaration comes back out.
- *
- * The half path is a separate implementation rather than a dtype switch: the gate arithmetic stays in
- * fp32 regardless, but the L1 -> L0B fractal width goes 8 -> 16, which moves the alignment rule, the
- * L0B ceiling on H and the L0A ceiling on K all at once.
+ * `b` IS DT_FLOAT IN ALL THREE COMBINATIONS. It is the one input whose dtype does not follow x, and
+ * that is not an oversight: it reaches the cube through the bias table, which takes fp32 and
+ * nothing else, and it is [4H] -- small enough that converting it once at the aclnn level costs
+ * less than a cross-core widening round inside phase A's handshake would. The positional lists
+ * below express that directly; DynamicRNN spells the same shape with its uint8 `mask`.
  */
 
 #include "register/op_def_registry.h"
@@ -112,9 +108,25 @@ public:
                 .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         };
 
-        input("x");      // [T, B, I]
-        input("w");      // [I+H, 4H]  fused, input rows first, hidden rows already transposed
-        input("b");      // [4H]       b_ih + b_hh
+        input("x"); // [T, B, I]
+        input("w"); // [I+H, 4H]  fused, input rows first, hidden rows already transposed
+
+        /* b [4H] = b_ih + b_hh, DT_FLOAT in every combination -- see the note on `b` above.
+         *
+         * DECLARED HERE, THIRD, AND NOT MOVED TO THE END WHERE THE OTHER HAND-WRITTEN INPUT SITS.
+         * The order of these calls IS the IR input order, which the kernel entry's parameter list,
+         * the IDX_IN_* constants in single_layer_lstm_tiling.cpp and l0op::SingleLayerLstm's
+         * OP_INPUT all index positionally. Reordering it builds and then reads the bias out of
+         * init_h.
+         *
+         * Three entries, not one: the lists are positional (see the note above the input lambda),
+         * so a shorter one is indexed past its end during the package build. */
+        this->Input("b")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+
         input("init_h"); // [B, H]
         input("init_c"); // [B, H]
 

@@ -234,8 +234,15 @@ __aicore__ inline void SingleLayerLstmGates(const AscendC::LocalTensor<float>& g
  *   stripe        the row range THIS core owns, and it must be the SAME stripe the drain handed it
  *                 (SingleLayerLstmCube::DrainStripe). L1 has no write arbitration, so that identity is the only
  *                 thing keeping the two AIVs off each other's bytes.
+ *   srcPitch      row pitch of the source plane, in elements. 0 means "the same as srcCols", which
+ *                 is the compact case every h_t feedback uses. It is a SEPARATE parameter because a
+ *                 caller may own a COLUMN RANGE of a wider plane: the W_hh^T widening reads gate g
+ *                 out of a [rows, 4H] slab, so its pitch is 4H while its width is H. Deriving the
+ *                 pitch from srcCols there would stride by a quarter of a row and return row 0
+ *                 correct with everything after it wrong -- the same failure the note above
+ *                 describes for a non-multiple pitch.
  *
- * `src` is [stripe.count, srcCols] row-major in UB.
+ * `src` is [stripe.count, srcPitch] row-major in UB, of which the first `srcCols` columns are read.
  *
  * `srcCols` MUST BE A MULTIPLE OF c0, AND THAT IS A HARDWARE CONSTRAINT, NOT A SHORTCUT.
  * cp.srcStride counts 32-BYTE BLOCKS, so the source plane's row pitch has to be a whole number of
@@ -250,17 +257,94 @@ __aicore__ inline void SingleLayerLstmGates(const AscendC::LocalTensor<float>& g
 template <typename T>
 __aicore__ inline void FeedbackToL1(const AscendC::LocalTensor<T>& l1, const AscendC::LocalTensor<T>& src,
                                     const SingleLayerLstmCube::NzLayout& dstTile, uint32_t srcCols, uint32_t dstColBlock0,
-                                    const SingleLayerLstmCube::RowStripe& stripe)
+                                    const SingleLayerLstmCube::RowStripe& stripe, uint32_t srcPitch = 0)
 {
     const uint32_t c0 = dstTile.c0;
+    const uint32_t pitch = (srcPitch == 0) ? srcCols : srcPitch;
     const uint32_t srcBlocks = srcCols / c0;
+    const uint32_t pitchBlocks = pitch / c0;
     for (uint32_t j = 0; j < srcBlocks; ++j) {
         AscendC::DataCopyParams cp;
-        cp.blockCount = static_cast<uint16_t>(stripe.count); // one 32B block per row I own
-        cp.blockLen = 1;                                     // c0 elements == 32B exactly
-        cp.srcStride = static_cast<uint16_t>(srcBlocks - 1); // skip this row's other SOURCE blocks
-        cp.dstStride = 0;                                    // rows are contiguous in an NZ block
+        cp.blockCount = static_cast<uint16_t>(stripe.count);   // one 32B block per row I own
+        cp.blockLen = 1;                                       // c0 elements == 32B exactly
+        cp.srcStride = static_cast<uint16_t>(pitchBlocks - 1); // skip this row's other SOURCE blocks
+        cp.dstStride = 0;                                      // rows are contiguous in an NZ block
         AscendC::DataCopy(l1[dstTile.ColBlock(dstColBlock0 + j) + stripe.base * c0], src[j * c0], cp);
+    }
+}
+
+
+/* ---------------------------------------------------------------------------------------------
+ * THE DTYPE BOUNDARY, VECTOR SIDE.
+ *
+ * Everything this kernel computes is fp32. The caller's x, w, init_h, init_c and the eight outputs
+ * may be fp16 or bf16 instead, and these three helpers are the only places the vector half crosses
+ * that width. The CUBE crosses it differently and does not come through here: phase A hands its
+ * narrow operands straight to Mmad, which accumulates into an fp32 L0C either way -- see
+ * single_layer_lstm_proj_impl.h.
+ *
+ * DataCopyPad, NOT DataCopy, on the narrow side. Its length is in BYTES, so a run of `count`
+ * narrow elements need not be a whole number of 32-byte blocks. Insisting that it were would raise
+ * hidden_size's alignment rule from 8 to 16 for the narrow dtypes only -- a caller-visible
+ * narrowing bought for nothing, since every one of these runs is contiguous.
+ *
+ * THE TWO DIRECTIONS ROUND DIFFERENTLY, AND THE ASYMMETRY IS NOT AN OVERSIGHT. Widening is exact,
+ * so CAST_NONE names the absence of a decision. Narrowing has to choose, and CAST_NONE there
+ * TRUNCATES -- a half-ulp bias on every output, in one direction, on every timestep. CAST_RINT is
+ * what the rest of rnn/ narrows with (rnn/gru_grad/op_kernel/gru_grad_vector.h:85,
+ * rnn/dynamic_rnn/op_kernel/LstmFP16.cpp:87).
+ *
+ * At fp32 all three collapse to the plain copy they wrap and the staging planes are never touched.
+ * ------------------------------------------------------------------------------------------- */
+
+/* GM (caller's width) -> UB, as fp32. `stage` is scratch and is unread at fp32. */
+template <typename T>
+__aicore__ inline void WidenFromGm(const AscendC::LocalTensor<float>& dst, const AscendC::LocalTensor<T>& stage,
+                                   const AscendC::GlobalTensor<T>& gm, uint32_t count)
+{
+    if constexpr (sizeof(T) == sizeof(float)) {
+        AscendC::DataCopy(dst, gm, count);
+    } else {
+        AscendC::DataCopyExtParams cp(1, count * static_cast<uint32_t>(sizeof(T)), 0, 0, 0);
+        AscendC::DataCopyPadExtParams<T> pp(true, 0, 0, 0);
+        AscendC::DataCopyPad(stage, gm, cp, pp);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        AscendC::Cast(dst, stage, AscendC::RoundMode::CAST_NONE, count);
+    }
+}
+
+/* The plane a store should read from: `stage`, holding the narrowed values, at fp16 and bf16; `src`
+ * itself at fp32, where there is nothing to narrow.
+ *
+ * Returning the tensor rather than storing here is what lets a CONSTANT plane be narrowed once and
+ * written on many timesteps -- the zero tail of every output does exactly that, and re-narrowing a
+ * constant per write would be pure vector traffic. The caller must order the Cast against its own
+ * store; every caller in this operator does it with the same PipeBarrier<PIPE_ALL> it uses
+ * everywhere else. */
+template <typename T>
+__aicore__ inline AscendC::LocalTensor<T> Narrowed(const AscendC::LocalTensor<T>& stage,
+                                                   const AscendC::LocalTensor<float>& src, uint32_t count)
+{
+    if constexpr (sizeof(T) == sizeof(float)) {
+        (void)stage;
+        (void)count;
+        return src.template ReinterpretCast<T>();
+    } else {
+        AscendC::Cast(stage, src, AscendC::RoundMode::CAST_RINT, count);
+        return stage;
+    }
+}
+
+/* UB (already at the caller's width) -> GM. */
+template <typename T>
+__aicore__ inline void StoreToGm(const AscendC::GlobalTensor<T>& gm, const AscendC::LocalTensor<T>& src,
+                                 uint32_t count)
+{
+    if constexpr (sizeof(T) == sizeof(float)) {
+        AscendC::DataCopy(gm, src, count);
+    } else {
+        AscendC::DataCopyExtParams cp(1, count * static_cast<uint32_t>(sizeof(T)), 0, 0, 0);
+        AscendC::DataCopyPad(gm, src, cp);
     }
 }
 

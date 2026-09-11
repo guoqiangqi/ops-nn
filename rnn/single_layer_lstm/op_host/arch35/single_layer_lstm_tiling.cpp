@@ -97,41 +97,94 @@ ge::graphStatus CheckAttrs(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus CheckDtypes(gert::TilingContext* context)
+/* The element width of the dtype, in bytes, or 0 for one this operator does not implement. */
+uint32_t WidthOf(ge::DataType dt)
 {
-    /* The def declares DT_FLOAT, DT_FLOAT16 and DT_BF16; only DT_FLOAT has a kernel. The two half
-     * types are refused HERE, by name, rather than left out of the declaration -- taking over what
-     * aclnnLSTM does on this SoC includes them, so they are a gap in this operator and not a
-     * capability someone else owns. Whoever removes one of these branches also has to:
-     *
-     *   1. widen the L1 -> L0B fractal from 8 to 16 in SingleLayerLstmCube::SplitB, which moves the
-     *      alignment rule (I % 8 -> I % 16), the L0B ceiling on H (128 -> 176) and the L0A ceiling
-     *      on K (1024 -> 2048) together;
-     *   2. keep the gate arithmetic in fp32 -- widen on the way out of L0C, narrow on the way to GM;
-     *   3. add the specialization to config/ascend950/single_layer_lstm_binary.json;
-     *   4. relax the dtype clause in SingleLayerLstmSupports(), or aclnn will keep routing half
-     *      precision to DynamicRNN no matter what this function says.
-     *
-     * single_layer_lstm_grad's arch35 path already ships fp16 and is the reference for (1) and (3). */
-    const size_t inputs[] = {IDX_IN_X, IDX_IN_W, IDX_IN_B, IDX_IN_INIT_H, IDX_IN_INIT_C};
-    const char* names[] = {"x", "w", "b", "init_h", "init_c"};
-    for (size_t k = 0; k < sizeof(inputs) / sizeof(inputs[0]); ++k) {
-        const auto* desc = context->GetInputDesc(inputs[k]);
+    switch (dt) {
+        case ge::DT_FLOAT:
+            return 4U;
+        case ge::DT_FLOAT16:
+        case ge::DT_BF16:
+            return 2U;
+        default:
+            return 0U;
+    }
+}
+
+const char* NameOf(ge::DataType dt)
+{
+    switch (dt) {
+        case ge::DT_FLOAT:
+            return "DT_FLOAT";
+        case ge::DT_FLOAT16:
+            return "DT_FLOAT16";
+        case ge::DT_BF16:
+            return "DT_BF16";
+        default:
+            return "an unsupported dtype";
+    }
+}
+
+/* Resolves the ONE width x, w, init_h, init_c and the eight outputs share, and writes it to
+ * *inBytes. The kernel is built once per dtype combination -- DTYPE_X, from the entries of
+ * config/ascend950/single_layer_lstm_binary.json -- so a node whose tensors disagree would run a
+ * binary compiled for one of them and reinterpret the rest.
+ *
+ * `b` IS DT_FLOAT IN ALL THREE COMBINATIONS, and it is checked separately for that reason rather
+ * than being folded into the loop. The bias table takes fp32 and nothing else, and [4H] is small
+ * enough that converting it at the aclnn level costs less than a cross-core widening round inside
+ * phase A's handshake. See the note on `b` in single_layer_lstm_def.cpp.
+ *
+ * The def's dtype lists are POSITIONAL, so the framework has already matched a combination before
+ * this runs; this catches the case where it matched one that this build does not implement, and
+ * says which tensor is out of step instead of leaving a shape-correct wrong answer. */
+ge::graphStatus ResolveDtype(gert::TilingContext* context, uint32_t* inBytes)
+{
+    *inBytes = 0;
+    const auto* xDesc = context->GetInputDesc(IDX_IN_X);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
+    const ge::DataType xDt = xDesc->GetDataType();
+    const uint32_t width = WidthOf(xDt);
+    if (width == 0) {
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                               "x is dtype %d; this operator implements DT_FLOAT, DT_FLOAT16 and DT_BF16",
+                               static_cast<int32_t>(xDt));
+        return ge::GRAPH_FAILED;
+    }
+
+    const size_t sameAsX[] = {IDX_IN_W, IDX_IN_INIT_H, IDX_IN_INIT_C};
+    const char* inNames[] = {"w", "init_h", "init_c"};
+    for (size_t k = 0; k < sizeof(sameAsX) / sizeof(sameAsX[0]); ++k) {
+        const auto* desc = context->GetInputDesc(sameAsX[k]);
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
-        const ge::DataType dt = desc->GetDataType();
-        if (dt == ge::DT_FLOAT16 || dt == ge::DT_BF16) {
+        if (desc->GetDataType() != xDt) {
             OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
-                                   "input '%s' is %s: declared in the operator definition but not "
-                                   "implemented yet, and refused rather than promoted to DT_FLOAT",
-                                   names[k], dt == ge::DT_FLOAT16 ? "DT_FLOAT16" : "DT_BF16");
-            return ge::GRAPH_FAILED;
-        }
-        if (dt != ge::DT_FLOAT) {
-            OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "input '%s' must be DT_FLOAT on this SoC; got dtype %d",
-                                   names[k], static_cast<int32_t>(dt));
+                                   "input '%s' is %s but x is %s; they must agree, because the kernel is built "
+                                   "once per dtype and reads them all at x's width",
+                                   inNames[k], NameOf(desc->GetDataType()), NameOf(xDt));
             return ge::GRAPH_FAILED;
         }
     }
+
+    /* THE EIGHT OUTPUTS ARE NOT CHECKED HERE, AND THEY ARE BOUND ALL THE SAME. Entry k of every
+     * DataType list in the def describes the k-th supported combination, and the framework has
+     * matched one before this function runs -- so an output whose dtype differs from x's is not a
+     * combination this operator declares and never reaches tiling. Reading them back would also not
+     * work: the tiling context carries compute-node tensor descriptors for INPUTS, and
+     * GetOutputDesc faults on a node whose output descriptors were never populated. The declaration
+     * in single_layer_lstm_def.cpp is what holds this, and it holds it earlier. */
+
+    const auto* bDesc = context->GetInputDesc(IDX_IN_B);
+    OP_CHECK_NULL_WITH_CONTEXT(context, bDesc);
+    if (bDesc->GetDataType() != ge::DT_FLOAT) {
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                               "b is %s; it must be DT_FLOAT for every x dtype, because the bias table takes "
+                               "fp32 and nothing else. Convert the [4H] bias before the call.",
+                               NameOf(bDesc->GetDataType()));
+        return ge::GRAPH_FAILED;
+    }
+
+    *inBytes = width;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -185,7 +238,8 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
     *tilingData = SingleLayerLstmTilingData{};
 
-    if (CheckAttrs(context) != ge::GRAPH_SUCCESS || CheckDtypes(context) != ge::GRAPH_SUCCESS) {
+    uint32_t inBytes = 0;
+    if (CheckAttrs(context) != ge::GRAPH_SUCCESS || ResolveDtype(context, &inBytes) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
@@ -252,16 +306,34 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    /* input_size and hidden_size must be multiples of the fp32 fractal width. This is a hardware
-     * constraint, not a shortcut: every strided UB copy in the epilogue states its row pitch in
-     * 32-BYTE BLOCKS and C0F elements is exactly one block, so a pitch that is not a whole number
-     * of blocks is not expressible -- row 0 comes out right and the rest is garbage. BATCH carries
-     * no such constraint and is handled exactly in-kernel; see the tail contract in cube_helper.h. */
-    if (inputSize % SingleLayerLstmFwd::C0F != 0 || hidden % SingleLayerLstmFwd::C0F != 0) {
+    /* THE TWO EXTENTS HAVE DIFFERENT RULES, AND AT FP32 THEY COINCIDE -- which is why they used to
+     * be one check.
+     *
+     * input_size is phase A's K axis, and phase A is the only place the caller's dtype reaches the
+     * cube. C0 is 32 BYTES, so it is 8 elements at fp32 and 16 at fp16 and bf16, and I has to be a
+     * multiple of whichever applies.
+     *
+     * hidden_size is bounded by the FP32 fractal in both cases, because phase B and the whole
+     * epilogue are fp32 whatever the caller's width is: every strided UB copy there states its row
+     * pitch in 32-BYTE BLOCKS and C0F elements is exactly one block, so a pitch that is not a whole
+     * number of blocks is not expressible -- row 0 comes out right and the rest is garbage. Raising
+     * H to the narrow fractal as well would refuse shapes that run.
+     *
+     * BATCH carries no such constraint and is handled exactly in-kernel; see the tail contract in
+     * cube_helper.h. */
+    const uint32_t c0In = SingleLayerLstmCube::C0_BYTES / inBytes;
+    if (inputSize % c0In != 0) {
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
-                               "input_size and hidden_size must be multiples of %u on this SoC; got %u and %u. "
+                               "input_size must be a multiple of %u at this dtype (%u-byte elements, 32-byte "
+                               "fractal); got %u. Pad the weights and slice the output instead.",
+                               c0In, inBytes, inputSize);
+        return ge::GRAPH_FAILED;
+    }
+    if (hidden % SingleLayerLstmFwd::C0F != 0) {
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                               "hidden_size must be a multiple of %u on this SoC; got %u. "
                                "Pad the weights and slice the output instead.",
-                               SingleLayerLstmFwd::C0F, inputSize, hidden);
+                               SingleLayerLstmFwd::C0F, hidden);
         return ge::GRAPH_FAILED;
     }
 
@@ -274,19 +346,21 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    if (!SingleLayerLstmBudget::RecurrenceFits(batch, hidden, timeStep, rowsPerBlock)) {
+    if (!SingleLayerLstmBudget::RecurrenceFits(batch, hidden, timeStep, rowsPerBlock, inBytes)) {
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
                                "the persistent recurrence does not fit on chip at hidden_size %u. One gate's "
-                               "[H, H] fp32 tile must fit L0B (64 KB), so hidden_size is bounded near 128.",
+                               "[H, H] fp32 tile must fit L0B (64 KB), so hidden_size is bounded near 128 -- "
+                               "at every dtype, because this phase is fp32 for all of them.",
                                hidden);
         return ge::GRAPH_FAILED;
     }
     uint32_t tChunk = 0;
     uint32_t kChunk = 0;
-    if (!SingleLayerLstmBudget::PickProjTiling(rowsPerBlock, inputSize, hidden, timeStep, &tChunk, &kChunk)) {
+    if (!SingleLayerLstmBudget::PickProjTiling(rowsPerBlock, inputSize, hidden, timeStep, inBytes, &tChunk, &kChunk)) {
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
-                               "the input projection does not fit on chip at (T=%u, B=%u, I=%u, H=%u)", timeStep, batch,
-                               inputSize, hidden);
+                               "the input projection does not fit on chip at (T=%u, B=%u, I=%u, H=%u) with "
+                               "%u-byte elements",
+                               timeStep, batch, inputSize, hidden, inBytes);
         return ge::GRAPH_FAILED;
     }
 
@@ -335,9 +409,10 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
     workspaces[0] = ResolveSysWorkspace(context) + static_cast<size_t>(offset) * sizeof(float);
 
     OP_LOGD(context->GetNodeName(),
-            "SingleLayerLstm tiling: T=%u B=%u I=%u H=%u seqLenMax=%u mBlk=%u blockDim=%u tChunk=%u kChunk=%u ws=%zu", timeStep,
-            batch, inputSize, hidden, tilingData->seqLenMax, rowsPerBlock, tilingData->blockDim, tChunk, kChunk,
-            workspaces[0]);
+            "SingleLayerLstm tiling: T=%u B=%u I=%u H=%u inBytes=%u seqLenMax=%u mBlk=%u blockDim=%u tChunk=%u "
+            "kChunk=%u ws=%zu",
+            timeStep, batch, inputSize, hidden, inBytes, tilingData->seqLenMax, rowsPerBlock, tilingData->blockDim,
+            tChunk, kChunk, workspaces[0]);
     return ge::GRAPH_SUCCESS;
 }
 

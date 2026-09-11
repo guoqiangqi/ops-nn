@@ -234,8 +234,24 @@ LstmSingleLayerDirec(const aclTensor* input, const aclTensorList* params, const 
         auto initC2d = l0op::Reshape(initC, stateShape, executor);
         OP_CHECK_NULL(initC2d, return nullptrInner);
 
-        auto slResult = l0op::SingleLayerLstm(input, weightTrans, bias, initH2d, initC2d, nullptr, direction, "ifjo",
-                                              yOutDirec, hOutDirec, cOutDirec, iOutDirec, jOutDirec, fOutDirec,
+        /* They also disagree on the BIAS DTYPE, and only for this operator. SingleLayerLstm takes
+         * `b` as DT_FLOAT in all three of its dtype combinations: the bias reaches the cube through
+         * the bias table, which takes fp32 and nothing else, and [4H] is small enough that one Cast
+         * here costs less than a cross-core widening round inside the kernel's phase A handshake.
+         * DynamicRNN takes it at the caller's width, so the conversion is inside this branch and
+         * `bias` itself is left alone.
+         *
+         * SingleLayerLstmSupports() cannot check this -- it is not given the bias -- so dropping
+         * this Cast does not fall back to DynamicRNN. Tiling refuses the node instead and the whole
+         * aclnnLSTM call fails. */
+        auto biasFp32 = bias;
+        if (biasFp32->GetDataType() != op::DataType::DT_FLOAT) {
+            biasFp32 = l0op::Cast(bias, op::DataType::DT_FLOAT, executor);
+            OP_CHECK_NULL(biasFp32, return nullptrInner);
+        }
+
+        auto slResult = l0op::SingleLayerLstm(input, weightTrans, biasFp32, initH2d, initC2d, nullptr, direction,
+                                              "ifjo", yOutDirec, hOutDirec, cOutDirec, iOutDirec, jOutDirec, fOutDirec,
                                               oOutDirec, tanhCOutDirec, executor);
         /* They also disagree on the OUTPUT ORDER. SingleLayerLstm hands back the OpDef order
          * (y, output_h, output_c, i, j, f, o, tanhc); l0op::DynamicRNN's wrapper hands back

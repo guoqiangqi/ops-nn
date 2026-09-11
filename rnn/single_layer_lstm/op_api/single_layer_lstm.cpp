@@ -33,14 +33,45 @@ namespace l0op {
 OP_TYPE_REGISTER(SingleLayerLstm);
 
 namespace {
-/* fp32 fractal width. input_size and hidden_size must be multiples of it: every strided UB copy in
- * the epilogue expresses its row pitch in 32-byte blocks, and 8 floats is exactly one block. */
+/* THE FRACTAL IS 32 BYTES, SO ITS ELEMENT COUNT FOLLOWS THE DTYPE, AND THE TWO EXTENTS DO NOT USE
+ * THE SAME ONE.
+ *
+ * input_size is phase A's K axis, and phase A is the only place the caller's dtype reaches the
+ * cube -- so I must be a multiple of 8 at fp32 and 16 at fp16 and bf16.
+ *
+ * hidden_size is bounded by the fp32 fractal at every dtype, because the recurrence and the whole
+ * epilogue are fp32 whatever the caller's width is: every strided UB copy there states its row
+ * pitch in 32-byte blocks, and 8 floats is exactly one block.
+ *
+ * MAX_HIDDEN does not move with the dtype either, for the same reason: the tile that has to fit
+ * L0B's 64 KB is one gate's [H, H] tile of W_hh^T, and that tile is fp32 at fp16 and bf16 too. */
+constexpr int64_t C0_BYTES = 32;
 constexpr int64_t C0_FP32 = 8;
 constexpr int64_t MIN_HIDDEN = 8;
-/* One gate's [H, H] fp32 tile has to fit L0B's 64 KB. */
 constexpr int64_t MAX_HIDDEN = 128;
+
+/* Element width in bytes, or 0 for a dtype this operator does not implement. */
+int64_t WidthOf(DataType dt)
+{
+    if (dt == DataType::DT_FLOAT) {
+        return 4;
+    }
+    if (dt == DataType::DT_FLOAT16 || dt == DataType::DT_BF16) {
+        return 2;
+    }
+    return 0;
+}
 } // namespace
 
+/* THIS GATE HAS TO BE AT LEAST AS STRICT AS THE TILING IT FRONTS. The node is chosen while the
+ * executor is being built, so a tiling refusal after this point kills the whole aclnnLSTM call
+ * instead of falling back to DynamicRNN.
+ *
+ * IT DOES NOT SEE THE BIAS, and the bias is the one input whose dtype does not follow x: the
+ * operator takes it as DT_FLOAT in all three combinations, because it reaches the cube through the
+ * bias table. Converting it is the CALLER's job, and aclnn_lstm.cpp's PrepareBias does it -- if
+ * that conversion is ever removed, tiling refuses the node and the whole call fails rather than
+ * falling back here. */
 bool SingleLayerLstmSupports(const aclTensor* x, const aclTensor* initH, const char* direction)
 {
     if (x == nullptr || initH == nullptr || direction == nullptr) {
@@ -49,7 +80,8 @@ bool SingleLayerLstmSupports(const aclTensor* x, const aclTensor* initH, const c
     if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950) {
         return false;
     }
-    if (x->GetDataType() != DataType::DT_FLOAT) {
+    const int64_t inBytes = WidthOf(x->GetDataType());
+    if (inBytes == 0 || initH->GetDataType() != x->GetDataType()) {
         return false;
     }
     if (strcmp(direction, "UNIDIRECTIONAL") != 0) {
@@ -68,7 +100,7 @@ bool SingleLayerLstmSupports(const aclTensor* x, const aclTensor* initH, const c
     if (steps <= 0 || batch <= 0 || inputSize <= 0 || hidden <= 0) {
         return false;
     }
-    if (inputSize % C0_FP32 != 0 || hidden % C0_FP32 != 0) {
+    if (inputSize % (C0_BYTES / inBytes) != 0 || hidden % C0_FP32 != 0) {
         return false;
     }
     if (hidden < MIN_HIDDEN || hidden > MAX_HIDDEN) {
@@ -81,7 +113,8 @@ bool SingleLayerLstmSupports(const aclTensor* x, const aclTensor* initH, const c
         return false;
     }
     return SingleLayerLstmBudget::RecurrenceFits(static_cast<uint32_t>(batch), static_cast<uint32_t>(hidden),
-                                                 static_cast<uint32_t>(steps), rowsPerBlock);
+                                                 static_cast<uint32_t>(steps), rowsPerBlock,
+                                                 static_cast<uint32_t>(inBytes));
 }
 
 namespace {
