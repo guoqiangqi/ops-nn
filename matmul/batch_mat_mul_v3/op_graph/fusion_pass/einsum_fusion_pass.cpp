@@ -926,9 +926,7 @@ GraphUniqPtr EinsumPass::Replacement(const std::unique_ptr<MatchResult>& matchRe
 
     // Detect dynamic shape
     auto inputInfo = CollectInputInfo(subgraphInputs);
-    if (!inputInfo.valid) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(!inputInfo.valid, OPS_LOG_E(kPassName.c_str(), "CollectInputInfo failed."), return nullptr);
     bool isDynamicShape = false;
     for (auto dynamic : inputInfo.isDynamic) {
         isDynamicShape = isDynamicShape || dynamic;
@@ -1021,9 +1019,7 @@ GraphUniqPtr EinsumPass::BuildBatchMatmulReplacement(bool adjX1, bool adjX2,
                                                      const GNode& matchedNode)
 {
     auto inputInfo = CollectInputInfo(subgraphInputs);
-    if (!inputInfo.valid) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(!inputInfo.valid, OPS_LOG_E(kPassName.c_str(), "CollectInputInfo failed."), return nullptr);
     auto builder = es::EsGraphBuilder("replacement");
     auto input0 = builder.CreateInput(0, "x1", inputInfo.dtypes[0], inputInfo.formats[0], inputInfo.dims[0]);
     auto input1 = builder.CreateInput(1, "x2", inputInfo.dtypes[1], inputInfo.formats[1], inputInfo.dims[1]);
@@ -1033,16 +1029,12 @@ GraphUniqPtr EinsumPass::BuildBatchMatmulReplacement(bool adjX1, bool adjX2,
 
     // Copy output desc from matched node
     TensorDesc outputDesc;
-    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "Failed to get output desc."), return nullptr);
     bmmNode.UpdateOutputDesc(0, outputDesc);
 
-    if (!CopyOtherAttrs(matchedNode, bmmNode, kPassName)) {
-        OPS_LOG_E(kPassName.c_str(), "Copy other attrs failed.");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(!CopyOtherAttrs(matchedNode, bmmNode, kPassName),
+                      OPS_LOG_E(kPassName.c_str(), "Copy other attrs failed."), return nullptr);
 
     auto replaceGraph = builder.BuildAndReset({bmmOutput});
     if (InferShape(replaceGraph, subgraphInputs) != SUCCESS) {
@@ -1062,15 +1054,11 @@ GraphUniqPtr EinsumPass::HandleABCDxAECD2ACEB(const std::vector<SubgraphInput>& 
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCDxAECD2ACEB");
     auto inputInfo = CollectInputInfo(subgraphInputs);
-    if (!inputInfo.valid) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(!inputInfo.valid, OPS_LOG_E(kPassName.c_str(), "CollectInputInfo failed."), return nullptr);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
-        OPS_LOG_W(kPassName.c_str(), "Input dims size of x0 and x1 must be 4.");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(x0Dims.size() != kDim4D || x1Dims.size() != kDim4D,
+                      OPS_LOG_W(kPassName.c_str(), "Input dims size of x0 and x1 must be 4."), return nullptr);
 
     auto builder = es::EsGraphBuilder("replacement");
     ge::Graph* graphPtr = builder.GetCGraphBuilder()->GetGraph();
@@ -1097,10 +1085,8 @@ GraphUniqPtr EinsumPass::HandleABCDxAECD2ACEB(const std::vector<SubgraphInput>& 
     GNode bmmNode = *bmmOutput.GetProducer();
 
     TensorDesc outputDesc;
-    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "Failed to get output desc."), return nullptr);
     bmmNode.UpdateOutputDesc(0, outputDesc);
     if (!CopyOtherAttrs(matchedNode, bmmNode, kPassName)) {
         return nullptr;
@@ -1119,14 +1105,11 @@ GraphUniqPtr EinsumPass::HandleABCDxADBE2ACBE(const std::vector<SubgraphInput>& 
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCDxADBE2ACBE");
     auto inputInfo = CollectInputInfo(subgraphInputs);
-    if (!inputInfo.valid) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(!inputInfo.valid, OPS_LOG_E(kPassName.c_str(), "CollectInputInfo failed."), return nullptr);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(x0Dims.size() != kDim4D || x1Dims.size() != kDim4D,
+                      OPS_LOG_W(kPassName.c_str(), "Input dims size check failed."), return nullptr);
 
     auto builder = es::EsGraphBuilder("replacement");
     ge::Graph* graphPtr = builder.GetCGraphBuilder()->GetGraph();
@@ -1152,10 +1135,8 @@ GraphUniqPtr EinsumPass::HandleABCDxADBE2ACBE(const std::vector<SubgraphInput>& 
     SetTransposeOutputDesc(trans2Node, perm);
 
     TensorDesc outputDesc;
-    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "Failed to get output desc."), return nullptr);
     trans2Node.UpdateOutputDesc(0, outputDesc);
     if (!CopyOtherAttrs(matchedNode, bmmNode, kPassName)) {
         return nullptr;
@@ -1174,14 +1155,11 @@ GraphUniqPtr EinsumPass::HandleABCDxCDE2ABE(const std::vector<SubgraphInput>& su
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCDxCDE2ABE");
     auto inputInfo = CollectInputInfo(subgraphInputs);
-    if (!inputInfo.valid) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(!inputInfo.valid, OPS_LOG_E(kPassName.c_str(), "CollectInputInfo failed."), return nullptr);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim3D) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(x0Dims.size() != kDim4D || x1Dims.size() != kDim3D,
+                      OPS_LOG_W(kPassName.c_str(), "Input dims size check failed."), return nullptr);
 
     auto builder = es::EsGraphBuilder("replacement");
     ge::Graph* graphPtr = builder.GetCGraphBuilder()->GetGraph();
@@ -1207,10 +1185,8 @@ GraphUniqPtr EinsumPass::HandleABCDxCDE2ABE(const std::vector<SubgraphInput>& su
     GNode bmmNode = *bmmOutput.GetProducer();
 
     TensorDesc outputDesc;
-    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "Failed to get output desc."), return nullptr);
     bmmNode.UpdateOutputDesc(0, outputDesc);
     if (!CopyOtherAttrs(matchedNode, bmmNode, kPassName)) {
         return nullptr;
@@ -1242,14 +1218,11 @@ GraphUniqPtr EinsumPass::HandleABCxABD2DC(const std::vector<SubgraphInput>& subg
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCxABD2DC");
     auto inputInfo = CollectInputInfo(subgraphInputs);
-    if (!inputInfo.valid) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(!inputInfo.valid, OPS_LOG_E(kPassName.c_str(), "CollectInputInfo failed."), return nullptr);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != kDim3D || x1Dims.size() != kDim3D) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(x0Dims.size() != kDim3D || x1Dims.size() != kDim3D,
+                      OPS_LOG_W(kPassName.c_str(), "Input dims size check failed."), return nullptr);
 
     auto builder = es::EsGraphBuilder("replacement");
     ge::Graph* graphPtr = builder.GetCGraphBuilder()->GetGraph();
@@ -1275,10 +1248,8 @@ GraphUniqPtr EinsumPass::HandleABCxABD2DC(const std::vector<SubgraphInput>& subg
     GNode matmulNode = *matmulOutput.GetProducer();
 
     TensorDesc outputDesc;
-    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "Failed to get output desc."), return nullptr);
     matmulNode.UpdateOutputDesc(0, outputDesc);
     if (!CopyOtherAttrs(matchedNode, matmulNode, kPassName)) {
         return nullptr;
@@ -1297,14 +1268,11 @@ GraphUniqPtr EinsumPass::HandleDynamicABCxCDE2ABDE(const std::vector<SubgraphInp
 {
     OPS_LOG_D(kPassName.c_str(), "HandleDynamicABCxCDE2ABDE");
     auto inputInfo = CollectInputInfo(subgraphInputs);
-    if (!inputInfo.valid) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(!inputInfo.valid, OPS_LOG_E(kPassName.c_str(), "CollectInputInfo failed."), return nullptr);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != kDim3D || x1Dims.size() != kDim3D) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(x0Dims.size() != kDim3D || x1Dims.size() != kDim3D,
+                      OPS_LOG_W(kPassName.c_str(), "Input dims size check failed."), return nullptr);
 
     auto builder = es::EsGraphBuilder("replacement");
     ge::Graph* graphPtr = builder.GetCGraphBuilder()->GetGraph();
@@ -1360,10 +1328,8 @@ GraphUniqPtr EinsumPass::HandleDynamicABCxCDE2ABDE(const std::vector<SubgraphInp
 
     auto reshape3Output = GetTensorHolder(builder, reshape3Node, 0);
     TensorDesc finalOutputDesc;
-    if (matchedNode.GetOutputDesc(0, finalOutputDesc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, finalOutputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "Failed to get output desc."), return nullptr);
     reshape3Node.UpdateOutputDesc(0, finalOutputDesc);
     auto replaceGraph = builder.BuildAndReset({reshape3Output});
     if (InferShape(replaceGraph, subgraphInputs) != SUCCESS) {
@@ -1378,14 +1344,11 @@ GraphUniqPtr EinsumPass::HandleDynamicABCxDEC2ABDE(const std::vector<SubgraphInp
 {
     OPS_LOG_D(kPassName.c_str(), "HandleDynamicABCxDEC2ABDE");
     auto inputInfo = CollectInputInfo(subgraphInputs);
-    if (!inputInfo.valid) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(!inputInfo.valid, OPS_LOG_E(kPassName.c_str(), "CollectInputInfo failed."), return nullptr);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != kDim3D || x1Dims.size() != kDim3D) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(x0Dims.size() != kDim3D || x1Dims.size() != kDim3D,
+                      OPS_LOG_W(kPassName.c_str(), "Input dims size check failed."), return nullptr);
 
     auto builder = es::EsGraphBuilder("replacement");
     ge::Graph* graphPtr = builder.GetCGraphBuilder()->GetGraph();
@@ -1441,10 +1404,8 @@ GraphUniqPtr EinsumPass::HandleDynamicABCxDEC2ABDE(const std::vector<SubgraphInp
 
     auto reshape3Output = GetTensorHolder(builder, reshape3Node, 0);
     TensorDesc finalOutputDesc;
-    if (matchedNode.GetOutputDesc(0, finalOutputDesc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, finalOutputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "Failed to get output desc."), return nullptr);
     reshape3Node.UpdateOutputDesc(0, finalOutputDesc);
     auto replaceGraph = builder.BuildAndReset({reshape3Output});
     if (InferShape(replaceGraph, subgraphInputs) != SUCCESS) {
@@ -1459,14 +1420,11 @@ GraphUniqPtr EinsumPass::HandleDynamicABCxABDE2DEC(const std::vector<SubgraphInp
 {
     OPS_LOG_D(kPassName.c_str(), "HandleDynamicABCxABDE2DEC");
     auto inputInfo = CollectInputInfo(subgraphInputs);
-    if (!inputInfo.valid) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(!inputInfo.valid, OPS_LOG_E(kPassName.c_str(), "CollectInputInfo failed."), return nullptr);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != kDim3D || x1Dims.size() != kDim4D) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(x0Dims.size() != kDim3D || x1Dims.size() != kDim4D,
+                      OPS_LOG_W(kPassName.c_str(), "Input dims size check failed."), return nullptr);
 
     auto builder = es::EsGraphBuilder("replacement");
     ge::Graph* graphPtr = builder.GetCGraphBuilder()->GetGraph();
@@ -1531,10 +1489,8 @@ GraphUniqPtr EinsumPass::HandleDynamicABCxABDE2DEC(const std::vector<SubgraphInp
 
     auto reshape4Output = GetTensorHolder(builder, reshape4Node, 0);
     TensorDesc finalOutputDesc;
-    if (matchedNode.GetOutputDesc(0, finalOutputDesc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, finalOutputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "Failed to get output desc."), return nullptr);
     reshape4Node.UpdateOutputDesc(0, finalOutputDesc);
     auto replaceGraph = builder.BuildAndReset({reshape4Output});
     if (InferShape(replaceGraph, subgraphInputs) != SUCCESS) {
@@ -1549,14 +1505,11 @@ GraphUniqPtr EinsumPass::HandleABCDxAECD2ACBE(const std::vector<SubgraphInput>& 
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCDxAECD2ACBE");
     auto inputInfo = CollectInputInfo(subgraphInputs);
-    if (!inputInfo.valid) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(!inputInfo.valid, OPS_LOG_E(kPassName.c_str(), "CollectInputInfo failed."), return nullptr);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(x0Dims.size() != kDim4D || x1Dims.size() != kDim4D,
+                      OPS_LOG_W(kPassName.c_str(), "Input dims size check failed."), return nullptr);
 
     auto builder = es::EsGraphBuilder("replacement");
     ge::Graph* graphPtr = builder.GetCGraphBuilder()->GetGraph();
@@ -1583,10 +1536,8 @@ GraphUniqPtr EinsumPass::HandleABCDxAECD2ACBE(const std::vector<SubgraphInput>& 
     GNode bmmNode = *bmmOutput.GetProducer();
 
     TensorDesc outputDesc;
-    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "Failed to get output desc."), return nullptr);
     bmmNode.UpdateOutputDesc(0, outputDesc);
     if (!CopyOtherAttrs(matchedNode, bmmNode, kPassName)) {
         return nullptr;
@@ -1605,14 +1556,11 @@ GraphUniqPtr EinsumPass::HandleABCDxACBE2AECD(const std::vector<SubgraphInput>& 
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCDxACBE2AECD");
     auto inputInfo = CollectInputInfo(subgraphInputs);
-    if (!inputInfo.valid) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(!inputInfo.valid, OPS_LOG_E(kPassName.c_str(), "CollectInputInfo failed."), return nullptr);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(x0Dims.size() != kDim4D || x1Dims.size() != kDim4D,
+                      OPS_LOG_W(kPassName.c_str(), "Input dims size check failed."), return nullptr);
 
     auto builder = es::EsGraphBuilder("replacement");
     ge::Graph* graphPtr = builder.GetCGraphBuilder()->GetGraph();
@@ -1638,10 +1586,8 @@ GraphUniqPtr EinsumPass::HandleABCDxACBE2AECD(const std::vector<SubgraphInput>& 
     SetTransposeOutputDesc(trans2Node, perm);
 
     TensorDesc outputDesc;
-    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "Failed to get output desc."), return nullptr);
     trans2Node.UpdateOutputDesc(0, outputDesc);
     if (!CopyOtherAttrs(matchedNode, bmmNode, kPassName)) {
         return nullptr;
@@ -1660,14 +1606,11 @@ GraphUniqPtr EinsumPass::HandleABCDxECD2ABE(const std::vector<SubgraphInput>& su
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCDxECD2ABE");
     auto inputInfo = CollectInputInfo(subgraphInputs);
-    if (!inputInfo.valid) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(!inputInfo.valid, OPS_LOG_E(kPassName.c_str(), "CollectInputInfo failed."), return nullptr);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim3D) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(x0Dims.size() != kDim4D || x1Dims.size() != kDim3D,
+                      OPS_LOG_W(kPassName.c_str(), "Input dims size check failed."), return nullptr);
 
     auto builder = es::EsGraphBuilder("replacement");
     ge::Graph* graphPtr = builder.GetCGraphBuilder()->GetGraph();
@@ -1693,10 +1636,8 @@ GraphUniqPtr EinsumPass::HandleABCDxECD2ABE(const std::vector<SubgraphInput>& su
     GNode bmmNode = *bmmOutput.GetProducer();
 
     TensorDesc outputDesc;
-    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "Failed to get output desc."), return nullptr);
     bmmNode.UpdateOutputDesc(0, outputDesc);
     if (!CopyOtherAttrs(matchedNode, bmmNode, kPassName)) {
         return nullptr;
@@ -1715,14 +1656,11 @@ GraphUniqPtr EinsumPass::HandleDynamicABCDxABE2ECD(const std::vector<SubgraphInp
 {
     OPS_LOG_D(kPassName.c_str(), "HandleDynamicABCDxABE2ECD");
     auto inputInfo = CollectInputInfo(subgraphInputs);
-    if (!inputInfo.valid) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(!inputInfo.valid, OPS_LOG_E(kPassName.c_str(), "CollectInputInfo failed."), return nullptr);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim3D) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(x0Dims.size() != kDim4D || x1Dims.size() != kDim3D,
+                      OPS_LOG_W(kPassName.c_str(), "Input dims size check failed."), return nullptr);
 
     auto builder = es::EsGraphBuilder("replacement");
     ge::Graph* graphPtr = builder.GetCGraphBuilder()->GetGraph();
@@ -1787,10 +1725,8 @@ GraphUniqPtr EinsumPass::HandleDynamicABCDxABE2ECD(const std::vector<SubgraphInp
 
     auto reshape4Output = GetTensorHolder(builder, reshape4Node, 0);
     TensorDesc finalOutputDesc;
-    if (matchedNode.GetOutputDesc(0, finalOutputDesc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, finalOutputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "Failed to get output desc."), return nullptr);
     reshape4Node.UpdateOutputDesc(0, finalOutputDesc);
     auto replaceGraph = builder.BuildAndReset({reshape4Output});
     if (InferShape(replaceGraph, subgraphInputs) != SUCCESS) {
@@ -1805,14 +1741,11 @@ GraphUniqPtr EinsumPass::HandleABCDxACBE2ADBE(const std::vector<SubgraphInput>& 
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCDxACBE2ADBE");
     auto inputInfo = CollectInputInfo(subgraphInputs);
-    if (!inputInfo.valid) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(!inputInfo.valid, OPS_LOG_E(kPassName.c_str(), "CollectInputInfo failed."), return nullptr);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(x0Dims.size() != kDim4D || x1Dims.size() != kDim4D,
+                      OPS_LOG_W(kPassName.c_str(), "Input dims size check failed."), return nullptr);
 
     auto builder = es::EsGraphBuilder("replacement");
     ge::Graph* graphPtr = builder.GetCGraphBuilder()->GetGraph();
@@ -1838,10 +1771,8 @@ GraphUniqPtr EinsumPass::HandleABCDxACBE2ADBE(const std::vector<SubgraphInput>& 
     SetTransposeOutputDesc(trans2Node, perm);
 
     TensorDesc outputDesc;
-    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "Failed to get output desc."), return nullptr);
     trans2Node.UpdateOutputDesc(0, outputDesc);
     if (!CopyOtherAttrs(matchedNode, bmmNode, kPassName)) {
         return nullptr;
@@ -1877,14 +1808,11 @@ GraphUniqPtr EinsumPass::HandleABCDxAEBD2AEBC(const std::vector<SubgraphInput>& 
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCDxAEBD2AEBC");
     auto inputInfo = CollectInputInfo(subgraphInputs);
-    if (!inputInfo.valid) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(!inputInfo.valid, OPS_LOG_E(kPassName.c_str(), "CollectInputInfo failed."), return nullptr);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(x0Dims.size() != kDim4D || x1Dims.size() != kDim4D,
+                      OPS_LOG_W(kPassName.c_str(), "Input dims size check failed."), return nullptr);
 
     auto builder = es::EsGraphBuilder("replacement");
     ge::Graph* graphPtr = builder.GetCGraphBuilder()->GetGraph();
@@ -1911,10 +1839,8 @@ GraphUniqPtr EinsumPass::HandleABCDxAEBD2AEBC(const std::vector<SubgraphInput>& 
     SetTransposeOutputDesc(trans2Node, perm2);
 
     TensorDesc outputDesc;
-    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "Failed to get output desc."), return nullptr);
     trans2Node.UpdateOutputDesc(0, outputDesc);
     if (!CopyOtherAttrs(matchedNode, bmmNode, kPassName)) {
         return nullptr;
@@ -1934,14 +1860,11 @@ GraphUniqPtr EinsumPass::HandleABCDxABCE2ACDE(const std::vector<SubgraphInput>& 
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCDxABCE2ACDE");
     auto inputInfo = CollectInputInfo(subgraphInputs);
-    if (!inputInfo.valid) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(!inputInfo.valid, OPS_LOG_E(kPassName.c_str(), "CollectInputInfo failed."), return nullptr);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(x0Dims.size() != kDim4D || x1Dims.size() != kDim4D,
+                      OPS_LOG_W(kPassName.c_str(), "Input dims size check failed."), return nullptr);
 
     auto builder = es::EsGraphBuilder("replacement");
     ge::Graph* graphPtr = builder.GetCGraphBuilder()->GetGraph();
@@ -1969,10 +1892,8 @@ GraphUniqPtr EinsumPass::HandleABCDxABCE2ACDE(const std::vector<SubgraphInput>& 
     GNode bmmNode = *bmmOutput.GetProducer();
 
     TensorDesc outputDesc;
-    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "Failed to get output desc."), return nullptr);
     bmmNode.UpdateOutputDesc(0, outputDesc);
     if (!CopyOtherAttrs(matchedNode, bmmNode, kPassName)) {
         return nullptr;
@@ -2018,14 +1939,11 @@ GraphUniqPtr EinsumPass::HandleABCDxCED2ABCE(const std::vector<SubgraphInput>& s
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCDxCED2ABCE");
     auto inputInfo = CollectInputInfo(subgraphInputs);
-    if (!inputInfo.valid) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(!inputInfo.valid, OPS_LOG_E(kPassName.c_str(), "CollectInputInfo failed."), return nullptr);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim3D) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(x0Dims.size() != kDim4D || x1Dims.size() != kDim3D,
+                      OPS_LOG_W(kPassName.c_str(), "Input dims size check failed."), return nullptr);
 
     auto builder = es::EsGraphBuilder("replacement");
     ge::Graph* graphPtr = builder.GetCGraphBuilder()->GetGraph();
@@ -2052,10 +1970,8 @@ GraphUniqPtr EinsumPass::HandleABCDxCED2ABCE(const std::vector<SubgraphInput>& s
     SetTransposeOutputDesc(trans2Node, perm2);
 
     TensorDesc outputDesc;
-    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "Failed to get output desc."), return nullptr);
     trans2Node.UpdateOutputDesc(0, outputDesc);
     if (!CopyOtherAttrs(matchedNode, bmmNode, kPassName)) {
         return nullptr;
@@ -2075,14 +1991,11 @@ GraphUniqPtr EinsumPass::HandleABCDxEBCD2BCAE(const std::vector<SubgraphInput>& 
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCDxEBCD2BCAE");
     auto inputInfo = CollectInputInfo(subgraphInputs);
-    if (!inputInfo.valid) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(!inputInfo.valid, OPS_LOG_E(kPassName.c_str(), "CollectInputInfo failed."), return nullptr);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(x0Dims.size() != kDim4D || x1Dims.size() != kDim4D,
+                      OPS_LOG_W(kPassName.c_str(), "Input dims size check failed."), return nullptr);
 
     auto builder = es::EsGraphBuilder("replacement");
     ge::Graph* graphPtr = builder.GetCGraphBuilder()->GetGraph();
@@ -2110,10 +2023,8 @@ GraphUniqPtr EinsumPass::HandleABCDxEBCD2BCAE(const std::vector<SubgraphInput>& 
     GNode bmmNode = *bmmOutput.GetProducer();
 
     TensorDesc outputDesc;
-    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "Failed to get output desc."), return nullptr);
     bmmNode.UpdateOutputDesc(0, outputDesc);
     if (!CopyOtherAttrs(matchedNode, bmmNode, kPassName)) {
         return nullptr;
@@ -2132,14 +2043,11 @@ GraphUniqPtr EinsumPass::HandleABCDxDABE2CABE(const std::vector<SubgraphInput>& 
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCDxDABE2CABE");
     auto inputInfo = CollectInputInfo(subgraphInputs);
-    if (!inputInfo.valid) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(!inputInfo.valid, OPS_LOG_E(kPassName.c_str(), "CollectInputInfo failed."), return nullptr);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(x0Dims.size() != kDim4D || x1Dims.size() != kDim4D,
+                      OPS_LOG_W(kPassName.c_str(), "Input dims size check failed."), return nullptr);
 
     auto builder = es::EsGraphBuilder("replacement");
     ge::Graph* graphPtr = builder.GetCGraphBuilder()->GetGraph();
@@ -2166,10 +2074,8 @@ GraphUniqPtr EinsumPass::HandleABCDxDABE2CABE(const std::vector<SubgraphInput>& 
     SetTransposeOutputDesc(trans2Node, perm2);
 
     TensorDesc outputDesc;
-    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "Failed to get output desc."), return nullptr);
     trans2Node.UpdateOutputDesc(0, outputDesc);
     if (!CopyOtherAttrs(matchedNode, bmmNode, kPassName)) {
         return nullptr;
@@ -2188,14 +2094,11 @@ GraphUniqPtr EinsumPass::HandleAxB2AB(const std::vector<SubgraphInput>& subgraph
 {
     OPS_LOG_D(kPassName.c_str(), "HandleAxB2AB");
     auto inputInfo = CollectInputInfo(subgraphInputs);
-    if (!inputInfo.valid) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(!inputInfo.valid, OPS_LOG_E(kPassName.c_str(), "CollectInputInfo failed."), return nullptr);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != kDim1D || x1Dims.size() != kDim1D) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(x0Dims.size() != kDim1D || x1Dims.size() != kDim1D,
+                      OPS_LOG_W(kPassName.c_str(), "Input dims size check failed."), return nullptr);
 
     auto builder = es::EsGraphBuilder("replacement");
     ge::Graph* graphPtr = builder.GetCGraphBuilder()->GetGraph();
@@ -2218,10 +2121,8 @@ GraphUniqPtr EinsumPass::HandleAxB2AB(const std::vector<SubgraphInput>& subgraph
     AddEdgeAndUpdatePeerDesc(*graphPtr, unsqueeze2Node, 0, mulNode, 1);
 
     TensorDesc outputDesc;
-    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "Failed to get output desc."), return nullptr);
     mulNode.UpdateOutputDesc(0, outputDesc);
 
     auto mulOutput = GetTensorHolder(builder, mulNode, 0);
@@ -2237,14 +2138,11 @@ GraphUniqPtr EinsumPass::HandleABCDxAECD2EB(const std::vector<SubgraphInput>& su
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCDxAECD2EB");
     auto inputInfo = CollectInputInfo(subgraphInputs);
-    if (!inputInfo.valid) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(!inputInfo.valid, OPS_LOG_E(kPassName.c_str(), "CollectInputInfo failed."), return nullptr);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(x0Dims.size() != kDim4D || x1Dims.size() != kDim4D,
+                      OPS_LOG_W(kPassName.c_str(), "Input dims size check failed."), return nullptr);
 
     auto builder = es::EsGraphBuilder("replacement");
     ge::Graph* graphPtr = builder.GetCGraphBuilder()->GetGraph();
@@ -2299,14 +2197,11 @@ GraphUniqPtr EinsumPass::HandleDynamicABCDxEB2AECD(const std::vector<SubgraphInp
 {
     OPS_LOG_D(kPassName.c_str(), "HandleDynamicABCDxEB2AECD");
     auto inputInfo = CollectInputInfo(subgraphInputs);
-    if (!inputInfo.valid) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(!inputInfo.valid, OPS_LOG_E(kPassName.c_str(), "CollectInputInfo failed."), return nullptr);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim2D) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(x0Dims.size() != kDim4D || x1Dims.size() != kDim2D,
+                      OPS_LOG_W(kPassName.c_str(), "Input dims size check failed."), return nullptr);
 
     auto builder = es::EsGraphBuilder("replacement");
     ge::Graph* graphPtr = builder.GetCGraphBuilder()->GetGraph();
@@ -2368,10 +2263,8 @@ GraphUniqPtr EinsumPass::HandleDynamicABCDxEB2AECD(const std::vector<SubgraphInp
 
     auto trans2Output = GetTensorHolder(builder, trans2Node, 0);
     TensorDesc finalOutputDesc;
-    if (matchedNode.GetOutputDesc(0, finalOutputDesc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, finalOutputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "Failed to get output desc."), return nullptr);
     trans2Node.UpdateOutputDesc(0, finalOutputDesc);
     auto replaceGraph = builder.BuildAndReset({trans2Output});
     if (InferShape(replaceGraph, subgraphInputs) != SUCCESS) {
@@ -3888,9 +3781,7 @@ GraphUniqPtr EinsumPass::SplitOpInFuzzScene(const std::string& equation,
     }
 
     auto inputInfo = CollectInputInfo(subgraphInputs);
-    if (!inputInfo.valid) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(!inputInfo.valid, OPS_LOG_E(kPassName.c_str(), "CollectInputInfo failed."), return nullptr);
     es::EsGraphBuilder localBuilder("einsum_generic");
     builder_ = &localBuilder;
     graphPtr_ = localBuilder.GetCGraphBuilder()->GetGraph();
@@ -3903,10 +3794,8 @@ GraphUniqPtr EinsumPass::SplitOpInFuzzScene(const std::string& equation,
 
     std::string curOutEquation(outEquation);
     TensorDesc outputDesc;
-    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "Failed to get output desc."), return nullptr);
     CollectDimensionType(outputDesc.GetShape().GetDimNum(), outEquation, outputLabelInfo_);
     ReorderAxes(outputLabelInfo_);
 
@@ -3976,9 +3865,7 @@ GraphUniqPtr EinsumPass::SplitDynamicFuzzScene(const std::string& equation,
     OPS_LOG_D(kPassName.c_str(), "SplitDynamicFuzzScene equation=%s", equation.c_str());
 
     auto inputInfo = CollectInputInfo(subgraphInputs);
-    if (!inputInfo.valid) {
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(!inputInfo.valid, OPS_LOG_E(kPassName.c_str(), "CollectInputInfo failed."), return nullptr);
     es::EsGraphBuilder localBuilder("einsum_dynamic_generic");
     builder_ = &localBuilder;
     graphPtr_ = localBuilder.GetCGraphBuilder()->GetGraph();
@@ -4122,10 +4009,8 @@ GraphUniqPtr EinsumPass::SplitDynamicFuzzScene(const std::string& equation,
         lastNode = *subgraphInputHolders_[0].GetProducer();
     }
     TensorDesc outputDesc;
-    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
-        return nullptr;
-    }
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "Failed to get output desc."), return nullptr);
     lastNode.UpdateOutputDesc(0, outputDesc);
 
     auto lastHolder = GetTensorHolder(localBuilder, lastNode, 0);
