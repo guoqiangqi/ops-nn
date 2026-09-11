@@ -2,7 +2,9 @@
 
 ## 融合模式
 
-该融合规则为DepthwiseConv2DBackpropFilter卷积算子调用Conv2DBackpropFilter算子，输出添加Transpose/Reshape算子，将Conv2DBackpropFilter的输出转换成DepthwiseConv2DBackpropFilter对应的输出格式。
+该融合规则将DepthwiseConv2DBackpropFilter卷积算子转换为对Conv2DBackpropFilter算子的调用，并对输出依次添加Reshape、Transpose算子，将Conv2DBackpropFilter的输出转换成DepthwiseConv2DBackpropFilter对应的输出格式。
+
+融合前：
 
 ![](../../../docs/zh/figures/DepthwiseDwMulFusionPass_1.png)
 

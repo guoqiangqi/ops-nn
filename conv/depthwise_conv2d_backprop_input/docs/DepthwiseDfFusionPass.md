@@ -2,7 +2,9 @@
 
 ## 融合模式
 
-该融合规则为DepthwiseConv2DBackpropInput卷积算子添加Transpose，Reshape算子，将DepthwiseConv2DBackpropInput的的filter输入转换成符合Conv2DBackpropInput的格式，调用Conv2DBackpropInput算子。
+该融合规则为DepthwiseConv2DBackpropInput卷积算子添加Transpose、Reshape算子，将DepthwiseConv2DBackpropInput的filter输入转换成符合Conv2DBackpropInput的格式，调用Conv2DBackpropInput算子。
+
+融合前：
 
 ![](../../../docs/zh/figures/DepthwiseDfFusionPass_1.png)
 
