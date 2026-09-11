@@ -155,18 +155,26 @@ __aicore__ inline void InitFullLoadFlag(Intf* self)
 {
     if constexpr (Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1) {
         self->ctx.isB1FullLoadFlag_ = false;
+        self->ctx.isA1FullLoadFlag_ = false;
         return;
     }
     bool isDoutDkFullLoad = self->ctx.tiling_->dk == 1 || self->ctx.tiling_->dout == 1;
     bool baseB1Cond = self->ctx.tiling_->baseN >= self->ctx.tiling_->singleCoreCin && self->ctx.tiling_->enlarge == 1;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
+        bool needReloadA1 = self->ctx.tiling_->wk == 3 ||
+                            ((self->ctx.tiling_->backpropPadLeft == 0 || self->ctx.tiling_->backpropPadLeft == 2) &&
+                             (self->ctx.tiling_->wk == 4 || self->ctx.tiling_->wk == 2));
+        self->ctx.isA1FullLoadFlag_ = self->ctx.kSCoutFullLoad_ && self->ctx.tiling_->al1Pbuffer == 1 &&
+                                      isDoutDkFullLoad && !needReloadA1;
         self->ctx.isB1FullLoadFlag_ = self->ctx.kSCoutFullLoad_ && baseB1Cond && self->ctx.tiling_->bl1Pbuffer == 1 &&
                                       isDoutDkFullLoad;
     } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
+        self->ctx.isA1FullLoadFlag_ = false;
         self->ctx.isB1FullLoadFlag_ = baseB1Cond && isDoutDkFullLoad &&
                                       self->ctx.tiling_->baseK * self->ctx.curStepKb_ >=
                                           self->ctx.tiling_->singleCoreCout * self->ctx.splitHkWkList_[0];
     } else {
+        self->ctx.isA1FullLoadFlag_ = false;
         self->ctx.isB1FullLoadFlag_ = baseB1Cond &&
                                       self->ctx.tiling_->baseK * self->ctx.curStepKb_ >=
                                           self->ctx.tiling_->singleCoreCout * self->ctx.singleShapeHWk_ &&
@@ -247,7 +255,9 @@ __aicore__ inline void InitParamsPart2(Intf* self)
     self->ctx.curWkIdx_ = 0;
     self->ctx.curWoLeftIdx_ = 0;
     self->ctx.curWoRightIdx_ = 0;
+    self->ctx.isLoadA1_ = true;
     self->ctx.isLoadB1_ = true;
+    self->ctx.isFreeA1_ = false;
     self->ctx.isFreeB1_ = false;
     self->ctx.isLastKSegment_ = false;
     self->ctx.needComputeFlag_ = true;
@@ -587,6 +597,11 @@ static __aicore__ inline void FreeFullLoadL1Tensor(Intf* self)
             SetFlag<HardEvent::MTE1_MTE2>(GetB1EventIdByFlag(self->ctx.b1PingPongFlag_));
             self->ctx.isLoadB1_ = true;
         }
+
+        if (self->ctx.isA1FullLoadFlag_ && self->ctx.isFreeA1_ && !self->ctx.isLoadA1_) {
+            SetFlag<HardEvent::MTE1_MTE2>(GetA1EventIdByFlag(self->ctx.a1PingPongFlag_));
+            self->ctx.isLoadA1_ = true;
+        }
     }
 }
 
@@ -758,15 +773,42 @@ static __aicore__ inline void UpdateKComputeStatus(Intf* self)
 }
 
 template <class Intf>
+static __aicore__ inline bool CheckFreeA1ForKernelSplit(Intf* self)
+{
+    // 负 W pad 时各子 kernel 的裁剪区间不同，切换后需重新加载 A1。
+    if (self->ctx.tiling_->backpropPadLeft < 0 || self->ctx.tiling_->backpropPadRight < 0) {
+        return true;
+    }
+    // 反向 pad 为 0 的情况。
+    if (self->ctx.tiling_->backpropPadUp == 0) {
+        for (int splitIndex = 0; splitIndex < self->ctx.tiling_->strideW * self->ctx.tiling_->strideH; splitIndex++) {
+            if (self->ctx.subPadUpList_[splitIndex] < 0) {
+                return true;
+            }
+        }
+    }
+    if (self->ctx.tiling_->backpropPadLeft == 0) {
+        for (int splitIndex = 0; splitIndex < self->ctx.tiling_->strideW * self->ctx.tiling_->strideH; splitIndex++) {
+            if (self->ctx.subPadLeftList_[splitIndex] < 0) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+template <class Intf>
 static __aicore__ inline void UpdateFullLoadL1Status(Intf* self)
 {
-    if (!self->ctx.isB1FullLoadFlag_) {
+    if (!self->ctx.isB1FullLoadFlag_ && !self->ctx.isA1FullLoadFlag_) {
         return;
     }
     bool isLastMNIter = self->ctx.curMIdx_ == self->ctx.mIter_ - 1 && self->ctx.curNIdx_ == self->ctx.nIter_ - 1;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         bool isLastRearrangeHWIter = self->ctx.rearrangeWIndex_ == self->ctx.tiling_->strideW - 1 &&
                                      self->ctx.rearrangeHIndex_ == self->ctx.tiling_->strideH - 1;
+        self->ctx.isFreeA1_ = isLastRearrangeHWIter || CheckFreeA1ForKernelSplit(self);
         self->ctx.isFreeB1_ = isLastMNIter && self->ctx.tiling_->dk > 1 && isLastRearrangeHWIter;
     } else {
         bool isLastDIter = (self->ctx.tiling_->dk == 1 &&
@@ -1039,6 +1081,8 @@ static __aicore__ inline void InitFirstIterState(Intf* self)
     self->ctx.curDkIdx_ = 0;
     self->ctx.curHoIdx_ = self->ctx.curHoStartIdx_;
     self->ctx.isFirstIter_ = false;
+    self->ctx.isLoadA1_ = true;
+    self->ctx.isFreeA1_ = false;
     self->ctx.a1PingPongFlag_ = true;
     self->ctx.b1PingPongFlag_ = true;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
