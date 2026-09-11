@@ -891,6 +891,15 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
         if (coreParams.singleCoreM < l0Params.baseM) {
             l0Params.baseM = Ops::Base::CeilAlign(coreParams.singleCoreM, static_cast<uint64_t>(tilingRunInfo_.m0));
         }
+
+        // baseM向splitWi对齐: KS-HW下wiUsed=2*splitWi, baseM为splitWi整数倍时2*baseM恰对齐wiUsed,
+        // 消除fixpipe出数的首/中/尾分块搬运与A1搬运算子的跨行冗余(子kernel压缩M空间的行宽为splitWi)
+        if (splitWi >= BLOCK_CUBE && l0Params.baseM > splitWi && (l0Params.baseM % splitWi != 0U)) {
+            uint32_t alignedBaseM = l0Params.baseM / splitWi * splitWi;
+            if (alignedBaseM >= BASIC_BLOCK_SIZE_128 && alignedBaseM >= tilingRunInfo_.m0) {
+                l0Params.baseM = alignedBaseM;
+            }
+        }
     }
 }
 
