@@ -2396,62 +2396,62 @@ currently supported.
     .ATTR(epsilon, Float, 1e-12f)
     .OP_END_FACTORY_REG(LpNormUpdateV2)
 
-/**
-    *@brief Performs Region of Interest (ROI) Pooling . \n
+    /**
+        *@brief Performs Region of Interest (ROI) Pooling . \n
 
-    *@par Inputs:
-    * Three inputs, including:
-    *@li x: A tensor of type float16 or float32, describing the feature
-    * map. The data of x must be greater than or equal to "0.0".
-    *@li rois: A tensor of type float16 or float32, with 3D shape
-    * [batch, 5, roi_max_num], describing the RIOs. Each ROI consists of five
-    * elements: "batch_id", "x1", "y1", "x2", and "y2", which "batch_id" indicates
-    * the index of the input feature map, "x1", "y1", "x2", or "y2" must be
-    * greater than or equal to "0.0".
-    * roi_max_num must be less than or equal to 6000 and must be divided by 16.
-    * The input data of the rois cannot exceed the width and height range of the x,
-    * otherwise, the accuracy of the output result may not be as expected.
-    *@li roi_actual_num: A  optional tensor of type int32, with shape [batch, 8], specifying
-    * the number of ROIs per batch . \n
+        *@par Inputs:
+        * Three inputs, including:
+        *@li x: A tensor of type float16 or float32, describing the feature
+        * map. The data of x must be greater than or equal to "0.0".
+        *@li rois: A tensor of type float16 or float32, with 3D shape
+        * [batch, 5, roi_max_num], describing the RIOs. Each ROI consists of five
+        * elements: "batch_id", "x1", "y1", "x2", and "y2", which "batch_id" indicates
+        * the index of the input feature map, "x1", "y1", "x2", or "y2" must be
+        * greater than or equal to "0.0".
+        * roi_max_num must be less than or equal to 6000 and must be divided by 16.
+        * The input data of the rois cannot exceed the width and height range of the x,
+        * otherwise, the accuracy of the output result may not be as expected.
+        *@li roi_actual_num: A  optional tensor of type int32, with shape [batch, 8], specifying
+        * the number of ROIs per batch . \n
 
-    *@par Attributes:
-    *@li pooled_h: A required int32, specifying the pooled H. Must be greater
-    * than 0.
-    *@li pooled_w: A required int32, specifying the pooled W. Must be greater
-    * than 0.
-    *@li spatial_scale_h: An required scaling factor for mapping the input
-    * coordinates of height to the ROI coordinates.
-    *@li spatial_scale_w: An required scaling factor for mapping the input
-    * coordinates of width to the ROI coordinates . \n
+        *@par Attributes:
+        *@li pooled_h: A required int32, specifying the pooled H. Must be greater
+        * than 0.
+        *@li pooled_w: A required int32, specifying the pooled W. Must be greater
+        * than 0.
+        *@li spatial_scale_h: An required scaling factor for mapping the input
+        * coordinates of height to the ROI coordinates.
+        *@li spatial_scale_w: An required scaling factor for mapping the input
+        * coordinates of width to the ROI coordinates . \n
 
-    *@par Outputs:
-    *y: A tensor of type float16 or float32, describing the result
-    * feature map . \n
+        *@par Outputs:
+        *y: A tensor of type float16 or float32, describing the result
+        * feature map . \n
 
-    *@attention Constraints:
-    * For the feature map input:
-    *@li If pooled_h = pooled_w = 2, the feature map size must not exceed 50.
-    *@li If pooled_h = pooled_w = 3, the feature map size must not exceed 60.
-    *@li If pooled_h = pooled_w = 4, the feature map size must not exceed 70.
-    *@li If pooled_h = pooled_w = 5, the feature map size must not exceed 70.
-    *@li If pooled_h = pooled_w = 6, the feature map size must not exceed 80.
-    *@li If pooled_h = pooled_w = 7, the feature map size must not exceed 80.
-    *@li If pooled_h = pooled_w = 8, the feature map size must not exceed 80.
-    *@li If pooled_h = pooled_w = 9, the feature map size must not exceed 70.
-    *@li If pooled_h = pooled_w = 10, the feature map size must not exceed 70.
-    *@li If pooled_h = pooled_w = 11, the feature map size must not exceed 70.
-    *@li If pooled_h = pooled_w = 12, the feature map size must not exceed 70.
-    *@li If pooled_h = pooled_w = 13, the feature map size must not exceed 70.
-    *@li If pooled_h = pooled_w = 14, the feature map size must not exceed 70.
-    *@li If pooled_h = pooled_w = 15, the feature map size must not exceed 70.
-    *@li If pooled_h = pooled_w = 16, the feature map size must not exceed 70.
-    *@li If pooled_h = pooled_w = 17, the feature map size must not exceed 50.
-    *@li If pooled_h = pooled_w = 18, the feature map size must not exceed 40.
-    *@li If pooled_h = pooled_w = 19, the feature map size must not exceed 40.
-    *@li If pooled_h = pooled_w = 20, the feature map size must not exceed 40.
-    *@par Third-party framework compatibility
-    * It is a custom operator. It has no corresponding operator in Caffe.
-    */
+        *@attention Constraints:
+        * For the feature map input:
+        *@li If pooled_h = pooled_w = 2, the feature map size must not exceed 50.
+        *@li If pooled_h = pooled_w = 3, the feature map size must not exceed 60.
+        *@li If pooled_h = pooled_w = 4, the feature map size must not exceed 70.
+        *@li If pooled_h = pooled_w = 5, the feature map size must not exceed 70.
+        *@li If pooled_h = pooled_w = 6, the feature map size must not exceed 80.
+        *@li If pooled_h = pooled_w = 7, the feature map size must not exceed 80.
+        *@li If pooled_h = pooled_w = 8, the feature map size must not exceed 80.
+        *@li If pooled_h = pooled_w = 9, the feature map size must not exceed 70.
+        *@li If pooled_h = pooled_w = 10, the feature map size must not exceed 70.
+        *@li If pooled_h = pooled_w = 11, the feature map size must not exceed 70.
+        *@li If pooled_h = pooled_w = 12, the feature map size must not exceed 70.
+        *@li If pooled_h = pooled_w = 13, the feature map size must not exceed 70.
+        *@li If pooled_h = pooled_w = 14, the feature map size must not exceed 70.
+        *@li If pooled_h = pooled_w = 15, the feature map size must not exceed 70.
+        *@li If pooled_h = pooled_w = 16, the feature map size must not exceed 70.
+        *@li If pooled_h = pooled_w = 17, the feature map size must not exceed 50.
+        *@li If pooled_h = pooled_w = 18, the feature map size must not exceed 40.
+        *@li If pooled_h = pooled_w = 19, the feature map size must not exceed 40.
+        *@li If pooled_h = pooled_w = 20, the feature map size must not exceed 40.
+        *@par Third-party framework compatibility
+        * It is a custom operator. It has no corresponding operator in Caffe.
+        */
     REG_OP(ROIPooling)
     .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))
     .INPUT(rois, TensorType({DT_FLOAT, DT_FLOAT16}))
@@ -2463,34 +2463,34 @@ currently supported.
     .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))
     .OP_END_FACTORY_REG(ROIPooling)
 
-/**
-    * @brief Performs max_pool_ext2 on the input .
+    /**
+        * @brief Performs max_pool_ext2 on the input .
 
-    * @par Inputs:
-    * One input:
-    * x: A Tensor of type: float16, float32, float64, int8, int16, int32, int64, uint8, uint16, qint8.
+        * @par Inputs:
+        * One input:
+        * x: A Tensor of type: float16, float32, float64, int8, int16, int32, int64, uint8, uint16, qint8.
 
 
-    * @par Attributes:
-    * @li ksize: A required list of int8, int16, int32, or int64 values,
-    * specifying the size of the window for each dimension of the input tensor. No default value.
-    * @li strides: A required list of int8, int16, int32, or int64 values,
-    * specifying the stride of the sliding window for each dimension of the input tensor. No default value.
-    * @li padding: A required string. No default value.
-    * @li data_format: An optional string . \n
+        * @par Attributes:
+        * @li ksize: A required list of int8, int16, int32, or int64 values,
+        * specifying the size of the window for each dimension of the input tensor. No default value.
+        * @li strides: A required list of int8, int16, int32, or int64 values,
+        * specifying the stride of the sliding window for each dimension of the input tensor. No default value.
+        * @li padding: A required string. No default value.
+        * @li data_format: An optional string . \n
 
-    * @par Outputs:
-    * y: A Tensor. Has the same type and format as input "x" . \n
+        * @par Outputs:
+        * y: A Tensor. Has the same type and format as input "x" . \n
 
-    * @attention Constraints:
-    * @li "ksize" is a list that has length 4: ksize[0] = 1 or ksize[3] = 1, ksize[1] * ksize[2] <= 255.
-    * @li "stride" is a list that has length 4: strides[0] = 1 or strides[3] = 1,
-    * strides[1] <= 63, strides[0] >= 1, strides[2] <= 63, strides[2] >= 1.
-    * @li "padding" is either "SAME" or "VALID" . \n
+        * @attention Constraints:
+        * @li "ksize" is a list that has length 4: ksize[0] = 1 or ksize[3] = 1, ksize[1] * ksize[2] <= 255.
+        * @li "stride" is a list that has length 4: strides[0] = 1 or strides[3] = 1,
+        * strides[1] <= 63, strides[0] >= 1, strides[2] <= 63, strides[2] >= 1.
+        * @li "padding" is either "SAME" or "VALID" . \n
 
-    * @par Third-party framework compatibility
-    * Compatible with the TensorFlow operator MaxPoolV2.
-    */
+        * @par Third-party framework compatibility
+        * Compatible with the TensorFlow operator MaxPoolV2.
+        */
     REG_OP(MaxPoolExt2)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT32, DT_DOUBLE, DT_INT8, DT_INT16, DT_INT32, DT_INT64, DT_UINT8, DT_UINT16,
                           DT_QINT8}))
@@ -2502,35 +2502,35 @@ currently supported.
     .ATTR(data_format, String, "NHWC")
     .OP_END_FACTORY_REG(MaxPoolExt2)
 
-/**
-    *@brief Performs Position Sensitive PS ROI Pooling . \n
+    /**
+        *@brief Performs Position Sensitive PS ROI Pooling . \n
 
-    *@par Inputs:
-    * Two inputs, including:
-    *@li x: A tensor of type float16 or float32, describing the feature
-    * map, dimension C1 must be equal to
-    * (int(output_dim+15)/C0))*group_size*group_size.
-    *@li rois: A tensor of type float16 or float32, with shape
-    * [batch, 5, rois_num], describing the ROIs, each ROI consists of five
-    * elements: "batch_id", "x1", "y1", "x2", and "y2", which "batch_id" indicates
-    * the index of the input feature map, "x1", "y1", "x2", or "y2" must be
-    * greater than or equal to "0.0" . \n
+        *@par Inputs:
+        * Two inputs, including:
+        *@li x: A tensor of type float16 or float32, describing the feature
+        * map, dimension C1 must be equal to
+        * (int(output_dim+15)/C0))*group_size*group_size.
+        *@li rois: A tensor of type float16 or float32, with shape
+        * [batch, 5, rois_num], describing the ROIs, each ROI consists of five
+        * elements: "batch_id", "x1", "y1", "x2", and "y2", which "batch_id" indicates
+        * the index of the input feature map, "x1", "y1", "x2", or "y2" must be
+        * greater than or equal to "0.0" . \n
 
-    *@par Attributes:
-    *@li output_dim: A required int32, specifying the number of output channels,
-    * must be greater than 0.
-    *@li group_size: A required int32, specifying the number of groups to encode
-    * position-sensitive score maps, must be within the range (0, 128).
-    *@li spatial_scale: A required float32, scaling factor for mapping the input
-    * coordinates to the ROI coordinates . \n
+        *@par Attributes:
+        *@li output_dim: A required int32, specifying the number of output channels,
+        * must be greater than 0.
+        *@li group_size: A required int32, specifying the number of groups to encode
+        * position-sensitive score maps, must be within the range (0, 128).
+        *@li spatial_scale: A required float32, scaling factor for mapping the input
+        * coordinates to the ROI coordinates . \n
 
-    *@par Outputs:
-    *y: A tensor of type float16 or float32, describing the result
-    * feature map . \n
+        *@par Outputs:
+        *y: A tensor of type float16 or float32, describing the result
+        * feature map . \n
 
-    *@attention Constraints:
-    * HC1HWC0: channel must be Group_size squared, rois_num is a multiple of 16
-    */
+        *@attention Constraints:
+        * HC1HWC0: channel must be Group_size squared, rois_num is a multiple of 16
+        */
     REG_OP(PSROIPoolingV2)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
     .INPUT(rois, TensorType({DT_FLOAT16, DT_FLOAT}))
