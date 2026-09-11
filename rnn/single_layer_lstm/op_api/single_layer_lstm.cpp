@@ -72,49 +72,74 @@ int64_t WidthOf(DataType dt)
  * bias table. Converting it is the CALLER's job, and aclnn_lstm.cpp's PrepareBias does it -- if
  * that conversion is ever removed, tiling refuses the node and the whole call fails rather than
  * falling back here. */
-bool SingleLayerLstmSupports(const aclTensor* x, const aclTensor* initH, const char* direction)
+bool SingleLayerLstmSupports(const aclTensor* x, const aclTensor* initH, const char* direction, const char** reason)
 {
-    if (x == nullptr || initH == nullptr || direction == nullptr) {
+    /* EVERY `false` NAMES ITSELF. On ascend950 the caller no longer falls back to DynamicRNN when
+     * this returns false -- it reports the refusal -- and "this operator declined" is not a
+     * diagnosis. The shape that declined has to say which rule it broke, or the caller is left
+     * bisecting their own arguments against a gate they cannot see. */
+    auto no = [reason](const char* why) {
+        if (reason != nullptr) {
+            *reason = why;
+        }
         return false;
+    };
+
+    if (x == nullptr || initH == nullptr || direction == nullptr) {
+        return no("x, initH or direction is null");
     }
     if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950) {
-        return false;
+        return no("this operator is implemented for ascend950 only");
     }
     const int64_t inBytes = WidthOf(x->GetDataType());
-    if (inBytes == 0 || initH->GetDataType() != x->GetDataType()) {
-        return false;
+    if (inBytes == 0) {
+        return no("x must be float32, float16 or bfloat16");
+    }
+    if (initH->GetDataType() != x->GetDataType()) {
+        return no("initH must have the same dtype as x");
     }
     if (strcmp(direction, "UNIDIRECTIONAL") != 0) {
-        return false;
+        return no("only UNIDIRECTIONAL is implemented");
     }
 
     const op::Shape& xShape = x->GetViewShape();
     const op::Shape& hShape = initH->GetViewShape();
     if (xShape.GetDimNum() != 3 || hShape.GetDimNum() == 0) {
-        return false;
+        return no("x must be [T, B, I] and initH must have at least one dimension");
     }
     const int64_t steps = xShape.GetDim(0);
     const int64_t batch = xShape.GetDim(1);
     const int64_t inputSize = xShape.GetDim(2);
     const int64_t hidden = hShape.GetDim(hShape.GetDimNum() - 1);
     if (steps <= 0 || batch <= 0 || inputSize <= 0 || hidden <= 0) {
-        return false;
+        return no("every extent of T, B, input_size and hidden_size must be positive");
     }
-    if (inputSize % (C0_BYTES / inBytes) != 0 || hidden % C0_FP32 != 0) {
-        return false;
+    /* The two extents do not share a rule -- see the comment on C0_BYTES above. Say which one broke
+     * and at what width, because "must be a multiple of 8" is wrong half the time here. */
+    if (inputSize % (C0_BYTES / inBytes) != 0) {
+        return no(inBytes == 4 ? "input_size must be a multiple of 8 at float32"
+                               : "input_size must be a multiple of 16 at float16 and bfloat16");
+    }
+    if (hidden % C0_FP32 != 0) {
+        return no("hidden_size must be a multiple of 8 at every dtype -- the recurrence and the "
+                  "epilogue are float32 whatever the caller's width is");
     }
     if (hidden < MIN_HIDDEN || hidden > MAX_HIDDEN) {
-        return false;
+        return no("hidden_size must be within [8, 128]: one gate's [H, H] tile of W_hh^T has to fit "
+                  "L0B's 64 KB, and that tile is float32 at every dtype");
     }
 
     const uint32_t rowsPerBlock =
         SingleLayerLstmFwd::PickRowsPerBlock(static_cast<uint32_t>(batch), SingleLayerLstmBudget::MAX_CLUSTERS);
     if (rowsPerBlock == 0) {
-        return false;
+        return no("no rows-per-cluster split divides this batch exactly");
     }
-    return SingleLayerLstmBudget::RecurrenceFits(static_cast<uint32_t>(batch), static_cast<uint32_t>(hidden),
-                                                 static_cast<uint32_t>(steps), rowsPerBlock,
-                                                 static_cast<uint32_t>(inBytes));
+    if (!SingleLayerLstmBudget::RecurrenceFits(static_cast<uint32_t>(batch), static_cast<uint32_t>(hidden),
+                                               static_cast<uint32_t>(steps), rowsPerBlock,
+                                               static_cast<uint32_t>(inBytes))) {
+        return no("the persistent recurrence does not fit on chip at this batch, hidden_size and T");
+    }
+    return true;
 }
 
 namespace {

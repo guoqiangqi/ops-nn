@@ -32,8 +32,13 @@ namespace l0op {
  * messages; those are the lines to keep in step when either side changes.
  *
  * `x` is [T, B, I]; `initH` is [1, B, H] or [B, H]. A null `initH` means the caller passed no hx,
- * which this operator cannot express (its init_h is REQUIRED), so the answer is false. */
-bool SingleLayerLstmSupports(const aclTensor* x, const aclTensor* initH, const char* direction);
+ * which this operator cannot express (its init_h is REQUIRED), so the answer is false.
+ *
+ * `reason`, when given, receives a static string naming the rule that was broken. It is written
+ * ONLY on a false answer. On ascend950 the caller REPORTS a refusal rather than quietly choosing
+ * another node, so a refusal has to be able to describe itself. */
+bool SingleLayerLstmSupports(const aclTensor* x, const aclTensor* initH, const char* direction,
+                             const char** reason = nullptr);
 
 /* One SingleLayerLstm node. `w` is the FUSED weight [I+H, 4H] with the input rows first and the hidden rows
  * already transposed; `b` is [4H]; `initH` and `initC` are [B, H]. The eight outputs, in order:
