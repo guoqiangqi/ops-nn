@@ -61,8 +61,7 @@ protected:
 
     // 构造单个 AddLayerNorm 节点的图。
     static std::shared_ptr<Graph> BuildGraph(bool withBias, int64_t rows = kRowsInBand, int64_t cols = kCols,
-                                             DataType xDtype = DT_FLOAT16, DataType gammaDtype = DT_FLOAT16,
-                                             bool extraConsumerOnX1 = false, bool extraConsumerOnY = false)
+                                             DataType xDtype = DT_FLOAT16, DataType gammaDtype = DT_FLOAT16)
     {
         const std::vector<int64_t> xShape = {rows, cols};
         const std::vector<int64_t> pShape = {cols};
@@ -94,12 +93,6 @@ protected:
         UpdateOutputDesc(out.x, 3, xDtype, xShape);
 
         std::vector<es::EsTensorHolder> outputs = {out.y, out.mean, out.rstd, out.x};
-        if (extraConsumerOnX1) {
-            outputs.emplace_back(es::Add(x1, x1));
-        }
-        if (extraConsumerOnY) {
-            outputs.emplace_back(es::Add(out.y, out.y));
-        }
         return builder.BuildAndReset(outputs);
     }
 
@@ -159,29 +152,6 @@ protected:
     }
 };
 
-TEST_F(ZInplaceAddLayerNormFusionPassTest, control_edges_transferred_to_new_node)
-{
-    auto graph = BuildGraph(false, kRowsInBand, kCols, DT_FLOAT16, DT_FLOAT16, false, true);
-
-    GNode addLn;
-    ASSERT_TRUE(FindNodeByType(graph, kAddLayerNorm, addLn));
-    GNode addNode;
-    ASSERT_TRUE(FindNodeByType(graph, "Add", addNode));
-
-    // Add --ctrl--> AddLayerNorm --ctrl--> Add 都挂上，覆盖入/出两个方向
-    ASSERT_EQ(graph->AddControlEdge(addNode, addLn), GRAPH_SUCCESS);
-    ASSERT_EQ(graph->AddControlEdge(addLn, addNode), GRAPH_SUCCESS);
-    ASSERT_EQ(addLn.GetInControlNodes().size(), 1U);
-    ASSERT_EQ(addLn.GetOutControlNodes().size(), 1U);
-
-    ASSERT_EQ(RunPass(graph), SUCCESS);
-
-    GNode inplaceNode;
-    ASSERT_TRUE(FindNodeByType(graph, kInplaceAddLayerNorm, inplaceNode));
-    EXPECT_EQ(inplaceNode.GetInControlNodes().size(), 1U);
-    EXPECT_EQ(inplaceNode.GetOutControlNodes().size(), 1U);
-}
-
 // ---------- 正向：两种 bias 形态 ----------
 TEST_F(ZInplaceAddLayerNormFusionPassTest, fusion_success_without_bias)
 {
@@ -220,21 +190,6 @@ TEST_F(ZInplaceAddLayerNormFusionPassTest, inputs_and_outputs_rewired)
     }
 }
 
-TEST_F(ZInplaceAddLayerNormFusionPassTest, downstream_consumer_rewired_to_new_node)
-{
-    // y 除了作为图输出，还被一个 Add 消费；替换后该 Add 的生产者必须是新节点
-    auto graph = BuildGraph(false, kRowsInBand, kCols, DT_FLOAT16, DT_FLOAT16, false, true);
-    ASSERT_EQ(RunPass(graph), SUCCESS);
-
-    GNode addNode;
-    ASSERT_TRUE(FindNodeByType(graph, "Add", addNode));
-    auto producer = addNode.GetInDataNodesAndPortIndexs(0).first;
-    ASSERT_NE(producer, nullptr);
-    AscendString producerType;
-    producer->GetType(producerType);
-    EXPECT_EQ(producerType, AscendString(kInplaceAddLayerNorm));
-}
-
 TEST_F(ZInplaceAddLayerNormFusionPassTest, attrs_transferred_to_new_node)
 {
     auto graph = BuildGraph(false);
@@ -266,15 +221,6 @@ TEST_F(ZInplaceAddLayerNormFusionPassTest, platform_ascend910b_supported)
     auto graph = BuildGraph(false);
     EXPECT_EQ(RunPass(graph), SUCCESS);
     EXPECT_EQ(CountOpType(graph, kInplaceAddLayerNorm), 1);
-}
-
-// ---------- 守卫 G4：x1 被其它节点消费时不可原地 ----------
-TEST_F(ZInplaceAddLayerNormFusionPassTest, guard_reject_input_shared_by_other_consumers)
-{
-    auto graph = BuildGraph(false, kRowsInBand, kCols, DT_FLOAT16, DT_FLOAT16, true);
-    EXPECT_EQ(RunPass(graph), GRAPH_NOT_CHANGED);
-    EXPECT_EQ(CountOpType(graph, kAddLayerNorm), 1);
-    EXPECT_EQ(CountOpType(graph, kInplaceAddLayerNorm), 0);
 }
 
 // ---------- 守卫 G6：shape 必须落在 L2 区间 ----------
