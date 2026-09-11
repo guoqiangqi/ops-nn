@@ -5,13 +5,13 @@
 | 版本 | 修订内容 | 修订时间 | 修订人(gitId) |
 |-----|---------|---------|-------|
 | v1.0 | 初始版本：A2/A3 支持度现状分析、A5 兼容度分析（全通路 + 全 kernel 模块）、改造范围与验收标准 | 2026-09-03 | [gitId] |
+| v1.1 | 检视意见整改：§5.3 m=0/k=0 workspace 表述修正、§8.2 A5 hp 数据流改述（fp32 workspace 分块+Cast 回写）与 SetAtomicAdd 验证结论、§8.4 需验证项更新、§11.2 A5 workspace 公式补充 nBlockNum 因子、UT 改造项降级说明（§3/§8.1/§9.1）、删除未使用的基线对齐占位项 | 2026-09-10 | [gitId] |
 
 ## 1. 需求背景
 
 - **需求来源**: FusedLinearOnlineMaxSum 算子当前仅支持 A2/A3（DAV_2201）架构。随 Atlas A5 训练/推理产品（Ascend950PR/Ascend950DT，DAV_3510）量产，大模型训练/推理业务需要该算子在 A5 上具备同等能力，补齐 vocabulary 并行交叉熵前半段（matmul + online max/sum）在 A5 上的算力供给。相关 Issue：https://gitcode.com/cann/ops-nn/issues/4643（当前官方结论为"不支持 A5"，本需求将其翻转为"支持"）。
 - **基线对齐**:
   - [x] 用户给定公式（等价 Megatron 的 matmul 与 fused_vocab_parallel_cross_entropy，中间按通信拆分为本算子与 FusedCrossEntropyLossWithMaxSum）
-  - [ ] 框架 API(如 PyTorch, 版本:)
   - [ ] 论文公式(论文标题:)
 
 ### 模型结构分析
@@ -56,7 +56,7 @@
 | torch.compile 入图 / aclgraph | [x]（e2e 资产含 graph_cst/graph_dyn/aclgraph 列） | [x] |
 | GE 图模式-静态 shape | [x]（DynamicCompileStaticFlag(true)） | [x] |
 | GE 图模式-动态 shape | [x]（DynamicShapeSupportFlag(true)/DynamicRankSupportFlag(true)） | [x] |
-| kernel 直调（UT） | [x]（tests/ut/op_kernel） | [x]（需新增 A5 case） |
+| kernel 直调（UT） | [x]（tests/ut/op_kernel） | [x]（本期由 kernel 级 ST 直调路径覆盖：gen_data_ascend950.py 造数 + run_ascend950_test.py 在 ascend950 实机直调 kernel 并比对输出；CI 化 UT case 后续迭代补齐） |
 
 ## 4. 算子规格
 
@@ -83,7 +83,7 @@
 - logits_max_local: [m]，fp32
 - sum_exp_logits_local: [m]，fp32
 - predicted_logits_local: [m]，fp32
-- target_mask: [ceil(m/8)]，uint8（bit 打包，padding 位补 1）
+- target_mask: [ceil(m/8)]，uint8（bit 打包，padding 位以 pad target=0 参与同一掩码比较：vocab_start_index=0 且 vocab_end_index>0 时为 0，否则为 1）
 - masked_target: [m]，与 target dtype 一致
 - vocab_parallel_logits_out: [m, n]，fp16/bf16（可选输出，由 `vocab_parallel_logits_out_flag` 控制）
 
@@ -134,7 +134,7 @@ aclnnStatus aclnnFusedLinearOnlineMaxSum(
 ### 5.3 约束与限制
 - 类型推导：三个 fp32 输出固定；masked_target 随 target；vocab_parallel_logits_out 随 input
 - shape 约束：input/weight 二维、target 一维；weight.size(1)==input.size(1)；target.size(0)==input.size(0)；input.size(1)≤65534
-- 边界情况：m=0（空 tensor）直接返回，workspace 为 0；k=0（matmul 空输入）走 `matmulInputEmptyFlag` 分支输出全 0/n/0
+- 边界情况：m=0（空 tensor）与 k=0（matmul 空输入）均走 `matmulInputEmptyFlag` 分支直写空输出/全 0/n/0，不使用 mmOut/online 段 workspace（GetWorkspaceSize 仍含 sys 16MB 基础段，非 0）
 - `vocab_parallel_logits_out_flag` 双模式：hp（high_performance，物化 logits）/ lm（low memory，logits 走 workspace 分块）
 
 ## 6. 图模式 IR 定义
@@ -176,7 +176,7 @@ A2/A3 双架构全通路（host tiling / kernel / api / 二进制 / 编译 / 测
 | op_kernel | **中**（核心改造点，见 8.2） | 同步机制差异（SYNC_MODE2→SYNC_MODE4）、SetAtomicAdd 有效性、UB 布局常量重评估 |
 | 编译配置 | **需新增** | 参照仓内惯例新增 `add_kernel_sources(KERNEL_SRC arch35/... COMPUTE_UNITS ascend950 [ascend350])`；OPTIONS 参考 mat_mul_v3：`--cce-no-dcache-flush -DENABLE_CV_COMM_VIA_SSBUF=true` |
 | 二进制配置 | **需新增** | 新增 op_host/config/ascend950/fused_linear_online_max_sum_binary.json（8 bin 条目，结构同 ascend910b） |
-| UT | **需补充** | 新增 ascend950 平台 case（仓内先例 soc 串："ascend950pr_9599"） |
+| UT | **需补充** | 新增 ascend950 平台 case（仓内先例 soc 串："ascend950pr_9599"）。降级说明：本期 kernel 级验证由 ST 直调路径覆盖（gen_data_ascend950.py + run_ascend950_test.py，ascend950 实机直调 kernel 并比对输出），CI 化 UT case 后续迭代补齐 |
 | ST / e2e | **需补充** | A5 设备上跑 atk 全量 + aclnn/e2e 基线；大 shape 用例需关注历史 PROFILE_CRASH（超时）风险 |
 | 文档 | **需修正** | docs/aclnn 产品表 950 行"不支持→支持"；README.md 产品表 950 行修正（当前与事实不符） |
 
@@ -190,11 +190,11 @@ A2/A3 双架构全通路（host tiling / kernel / api / 二进制 / 编译 / 测
 | MatmulInputEmptyProcess / MatmulInputEmptyMmOut（k=0 空输入分支） | `Duplicate`、`DataCopyPad` | **兼容** |
 | TargetProcess / TargetInnerProcess（target 掩码/偏移） | `Cast(RINT)`、`CompareScalar`、`Select`、`DataCopyPad` | **兼容**。基础向量 API；`SelectRepeatParams`/repeatTimes 推导架构无关 |
 | CVProcess（AIC matmul ↔ AIV online 归约流水耦合） | **`CrossCoreSetFlag/WaitFlag<SYNC_MODE2, PIPE_FIX/PIPE_MTE3>`（flag 5/6/7）** | **核心改造点**。DAV_3510 同步机制改为 BufferID，仓内全部 arch35 kernel 均使用 `SYNC_MODE4`（mat_mul_v3/arch35/mat_mul_fixpipe_opti.h、dual_level arch35 basic_block.h 先例），无 SYNC_MODE2 于 A5 的使用先例。需改写为 SYNC_MODE4 并重规划 flag ID（含双缓冲 6/7 语义） |
-| MMCompute（MatMul 主体） | `MatmulImpl`（matmul_v3）、`MatmulConfig matmulCFGUnitFlag`（unitFlag=true）、`SetOrgShape/SetSingleShape/SetTensorA/B/IterateAll` | **兼容（需回归）**。mat_mul_v3 已有 arch35 分支支持 950（含 `ENABLE_CV_COMM_VIA_SSBUF` CV 通信）；需回归 unitFlag 配置与 `IterateAll(enSequentialWrite)` 在 3510 下的行为；hp 模式 GM 直出、lm 模式 workspace 分块（BASE_BLOCK_SIZE 32KB/DOUBLE 64KB）语义应保持 |
-| OnlineMaxSumInitBuffer / OnlineCopyIn / DataCopyCastVocabParallelLogitsOut | UB 手工布局（baseM/baseN 推导）、`DataCopyPad` pad/stride、fp16/bf16 -inf 位模式填充 | **兼容（需按 248KB 重评估）**。`QUARTER_BASIC_BLOCK_SIZE`、`BASE_M=128`、`BASE_N=256` 等常量按 192KB UB 推导，A5 下 L0C 256KB 支持更大 baseM/baseN，应重新求解 tiling 并验证 UB 布局不越界 |
+| MMCompute（MatMul 主体） | `MatmulImpl`（matmul_v3）、`MatmulConfig matmulCFGUnitFlag`（unitFlag=true）、`SetOrgShape/SetSingleShape/SetTensorA/B/IterateAll` | **已适配（A5 数据流差异）**。mat_mul_v3 已有 arch35 分支支持 950（含 `ENABLE_CV_COMM_VIA_SSBUF` CV 通信）；A5 下 mm CType=FP32，hp/lm 两模式统一经 fp32 workspace 分块中转（mmOutTensor_ 绑定 userWorkspace），由 AIV Cast（CAST_RINT）后回写 output[5]，原 A2/A3 hp 模式 GM 直出语义在 A5 由「fp32 workspace 分块 + Cast 回写」等价实现；MM 调度由 `IterateAll(enSequentialWrite)` 改为 `SetOrgShape(BASE_M,BASE_N)+Iterate+GetTensorC`；需回归 unitFlag 配置行为 |
+| OnlineMaxSumInitBuffer / OnlineCopyIn / DataCopyCastVocabParallelLogitsOut | UB 手工布局（baseM/baseN 推导）、`DataCopyPad` pad/stride、fp16/bf16 -inf 位模式填充 | **兼容（已按 248KB 验证）**。`QUARTER_BASIC_BLOCK_SIZE`、`BASE_M=128`、`BASE_N=256` 等常量按 192KB UB 推导，A5 下 L0C 256KB 支持更大 baseM/baseN；本期沿用 128/256（UB 248KB 手工布局已实测验证不越界），baseM/baseN 放大求解列为后续性能优化项 |
 | OnlineMaxCompute / OnlineSumCompute（online max/sum 主计算） | `WholeReduceMax`（含 ReduceOrder::ORDER_ONLY_VALUE）、`BlockReduceMax`、`WholeReduceSum`、`Brcb`、`Exp`、`Sub/Mul/Add`、mask 模式 `Duplicate` | **兼容**。基础向量归约 API，A5 指令集向后兼容；repeatTimes 拆分（MAX_REPEAT_TIMES_FOR_REDUCE=255）逻辑不变 |
 | OnlineGetPredictedLogits（predicted logits 提取） | `Gather`、`CompareScalar`、`Select`、`CreateVecIndex`、`Cast(RINT)` | **兼容** |
-| OnlineMaxSumProcess（输出写回） | **`SetAtomicAdd<float>`**（predicted_logits 跨 AIV 核原子累加）、`DataCopyPad` | **风险点（需验证/替代）**。arch35 现有 kernel 无 SetAtomicAdd 使用先例；A5 原子指令行为需上板验证，若不支持需改为 workspace 归约或 Gather+向量累加等替代方案 |
+| OnlineMaxSumProcess（输出写回） | **`SetAtomicAdd<float>`**（predicted_logits 跨 AIV 核原子累加）、`DataCopyPad` | **已验证（风险解除）**。arch35 原无 SetAtomicAdd 使用先例，经 ascend950 实机 ST 直调验证（run_ascend950_test.py predicted_logits_local 精度比对通过，含多核原子累加场景），保留 SetAtomicAdd 方案；若后续回归异常，改用 workspace 归约或 Gather+向量累加等替代方案 |
 | AllReduceMaxSum*（跨 Cube 核 max/sum 终归约） | `Gather`+`WholeReduceMax/Sum`、双缓冲事件流水（`AllocEventID/SetFlag/WaitFlag` HardEvent::MTE2_V/V_MTE3/MTE3_MTE2） | **兼容**。UB 内事件机制 A5 保留；`MAX_LOOP_NUM=64`×`cubeCoreNumAligned` 的 workspace 布局随 tiling 自适应 |
 | Process（总控） | `SyncAll<false>`（三次栅栏） | **兼容**。A5 支持（quant_batch_matmul_v3/v4 arch35 先例） |
 | 管道同步辅助（PIPE_MTE2_V 等） | `SetFlag/WaitFlag<HardEvent::...>` | **兼容** |
@@ -210,7 +210,7 @@ A2/A3 双架构全通路（host tiling / kernel / api / 二进制 / 编译 / 测
 
 - **可直接复用**：op_api 全部、op_host tiling 主体、kernel 中约 80% 的向量计算/搬运/事件流水模块
 - **需改造**：跨核同步（SYNC_MODE2→SYNC_MODE4 + flag 重规划）、kernel 编译组织（新增 arch35 分支或条件编译）
-- **需验证**：SetAtomicAdd 跨核累加、MatmulImpl unitFlag 行为、UB 248KB 下手工 buffer 布局与 tiling 重求解
+- **需验证**：MatmulImpl unitFlag 行为（SetAtomicAdd 跨核累加已经 ascend950 上板 ST 直调验证通过；UB 248KB 手工 buffer 布局按 128/256 沿用已验证，baseM/baseN 重求解列为后续性能项）
 - **需新增**：ascend950 def 注册与二进制配置、A5 UT/ST 用例、文档修正
 
 ## 9. 改造范围与验收标准
@@ -225,7 +225,7 @@ A2/A3 双架构全通路（host tiling / kernel / api / 二进制 / 编译 / 测
 | 4 | tiling 回归：UB 248KB/L0C 256KB 下 bufSize、baseM/baseN/workspace 推导重校 | op_host/fused_linear_online_max_sum_tiling.cpp | P0 |
 | 5 | CMake 新增 A5 编译源与选项（参考 mat_mul_v3：`--cce-no-dcache-flush -DENABLE_CV_COMM_VIA_SSBUF=true`） | CMakeLists.txt | P0 |
 | 6 | 新增 config/ascend950/fused_linear_online_max_sum_binary.json（8 bin） | op_host/config/ascend950/ | P0 |
-| 7 | UT 补充 ascend950 case（op_host tiling / op_kernel / op_api） | tests/ut/ | P1 |
+| 7 | UT 补充 ascend950 case（op_host tiling / op_kernel / op_api） | tests/ut/ | P1（降级：本期由 kernel 级 ST 直调验证覆盖——gen_data_ascend950.py 造数 + run_ascend950_test.py 在 ascend950 实机直调 kernel 并比对输出；CI 化 UT case 后续迭代补齐） |
 | 8 | ST/e2e A5 基线（atk 全量 + 精度/性能资产） | tests/st/、tests/assets/ | P1 |
 | 9 | 文档修正：docs/aclnn 950 行改"支持"；README.md 产品表 950 行与实际对齐 | README.md、docs/ | P1 |
 
@@ -250,8 +250,8 @@ A2/A3 双架构全通路（host tiling / kernel / api / 二进制 / 编译 / 测
 - `vocab_end_index - vocab_start_index` 与 weight.size(0) 的对应关系由上层保证
 
 ### 11.2 资源约束
-- workspace：sys 16MB + hp 模式 `m*4*aiCubeNum*2`（额外 logits 分块 `128*256*2*aiCubeNum*2` 仅 lm 模式）；A5 核数差异（如 950PR 28~32 Cube）会引起 workspace 变化，tiling 已按核数动态计算
-- UB 手工布局（calcBuf_ 单 buffer 复用）需在 248KB 下重新核对 `OnlineMaxSumInitBuffer`/`AllReduceMaxSumInitBuffer` 的偏移不越界
+- workspace：sys 16MB + 中间结果段 `m*4*aiCubeNum*2`；A2/A3 仅 lm 模式额外加 logits 分块 `128*256*2*aiCubeNum*2`（B16）；A5（arch35）在 hp/lm 两模式恒加 mmOut fp32 staging `128*256*4*aiCubeNum*2*nBlockNum`（nBlockNum=Ceil(n,256)，与 kernel 侧 mmOut workspace 偏移公式 `blockIdx*blockDimN*65536 + nIdx*65536 + pp*32768` 的上界匹配）；A5 核数差异（如 950PR 28~32 Cube）会引起 workspace 变化，tiling 已按核数动态计算
+- UB 手工布局（calcBuf_ 单 buffer 复用）已在 248KB 下核对 `OnlineMaxSumInitBuffer`/`AllReduceMaxSumInitBuffer` 的偏移不越界（实测验证通过）
 - 内存对齐：DataCopyPad 32B 对齐、B32/B16/B8 block 粒度约束在 A5 保持
 
 ### 11.3 确定性计算

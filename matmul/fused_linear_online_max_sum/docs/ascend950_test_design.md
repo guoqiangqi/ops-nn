@@ -53,16 +53,15 @@
 | 编号 | BT | H | V | dtype | target dtype | vocabStart | vocabEnd | flag | 验证点 |
 |------|------|------|--------|-------|-------------|------------|----------|------|--------|
 | L2_001 | 8192 | 4096 | 19936 | fp16 | int32 | 0 | 19936 | true | 典型LLM训练shape（尾N=224） |
-| L2_002 | 8192 | 4096 | 19392 | bf16 | int32 | 0 | 19392 | true | bf16典型LLM（尾N=192） |
-| L2_003 | 8192 | 5120 | 19392 | bf16 | int32 | 0 | 19392 | true | 大K（H=5120） |
-| L2_004 | 16384 | 4096 | 19392 | bf16 | int32 | 0 | 19392 | true | 更大batch（2x） |
-| L2_005 | 16384 | 5120 | 19392 | bf16 | int32 | 0 | 19392 | true | 更大batch+大K |
-| L2_006 | 32768 | 4096 | 19392 | bf16 | int32 | 0 | 19392 | true | 超大batch（4x） |
-| L2_007 | 32768 | 5120 | 19392 | bf16 | int32 | 0 | 19392 | true | 超大batch+大K |
-| L2_008 | 65536 | 4096 | 19392 | bf16 | int32 | 0 | 19392 | true | 最大batch（8x） |
-| L2_009 | 65536 | 5120 | 19392 | bf16 | int32 | 0 | 19392 | true | 最大batch+大K |
+| L2_002 | 8192 | 4096 | 19936 | bf16 | int32 | 0 | 19936 | true | bf16典型LLM（尾N=224） |
+| L2_003 | 8192 | 4096 | 19936 | fp16 | int64 | 0 | 19936 | false | 典型shape，int64 target+lm模式 |
+| L2_004 | 8192 | 4096 | 19936 | bf16 | int64 | 0 | 19936 | false | bf16+int64 target+lm模式 |
+| L2_005 | 16384 | 4096 | 19936 | fp16 | int32 | 0 | 19936 | true | 更大batch（2x），多核负载均衡 |
+| L2_006 | 4096 | 8192 | 32000 | fp16 | int32 | 0 | 32000 | true | 大K（H=8192）+大V |
+| L2_007 | 8192 | 4096 | 19936 | fp16 | int32 | 5000 | 15000 | true | 典型shape+vocab部分命中 |
+| L2_008 | 8192 | 4096 | 512 | bf16 | int32 | 0 | 512 | true | 小V大batch比 |
 
-L2 族说明：BT 按 8192→65536（8x）扫描验证多核负载均衡与 AllReduce 轮次；V=19392 覆盖尾 N=192 的非对齐尾块；H=4096/5120 双档验证大 K；vocab 窗口全部为全命中（vocabStart=0、vocabEnd=V），部分命中/不命中/flag=false 由 L0/L1/B 族覆盖。
+L2 族说明（与 ST 资产 atk_aclnnFusedLinearOnlineMaxSum_ascend950.json 对齐）：L2_001~L2_008 与资产中 id14~id21 一一对应，覆盖 {fp16,bf16}×{int32,int64}×{hp,lm} 组合、2x batch 负载均衡、大 K/大 V、vocab 部分命中与小 V 大 batch 比。设计初稿中 BT 32768/65536 超大 batch 扫描（原 L2_006~L2_009）与 V=19392（尾 N=192）变体（原 L2_002~L2_005）经评审裁剪：超大 batch ST 时长不可接受，其多核负载均衡/AllReduce 轮次意图由 L2_005（16384 batch）与 L1 族多核用例覆盖，尾 N 非对齐意图由 V=19936（尾 N=224）与 L0/L1/B 族非对齐用例等价覆盖。
 
 ### Boundary 边界用例
 
@@ -104,7 +103,7 @@ output[5] 的判定口径由「max_abs 与 max_rel 双上限（0.01/0.01）」�
 ### ST测试（aclnn接口）
 - 使用 atk 框架，JSON 定义用例，executor_aclnnFusedLinearOnlineMaxSum.py 提供 golden
 - 在 ascend950 设备上运行，对比 NPU 输出与 CPU golden 的精度
-- 命令: `atk run --soc ascend950 --case atk_aclnnFusedLinearOnlineMaxSum.json`
+- 命令: `atk run --soc ascend950 --case atk_aclnnFusedLinearOnlineMaxSum_ascend950.json`
 
 ### UT测试（kernel直调）
 - 使用 gen_data.py 生成输入数据和 golden 数据

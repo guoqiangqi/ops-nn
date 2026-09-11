@@ -72,6 +72,7 @@ add_kernel_sources(
 | `matmulCFGUnitFlag{...,true}` (unitFlag) arch35行为不同 | matmul结果异常 | 编译验证，必要时调整config |
 | arch22/arch35 tiling数据内存布局不匹配 | kernel读取tiling数据错误 | 确保struct字段顺序/类型完全一致 |
 | `block_mmad_pingpong_without_que.h` 共享代码arch35分支缺失 | CopyOut路径错误 | 需评估是否触发该代码路径(当`__FIXED_POINT_ONLY_CUBE_TO_L0C__`未定义时) |
+| `SetAtomicAdd<float>`在arch35无使用先例（REQUIREMENTS §8.2/§9.1 改造项3，P0） | predicted_logits 跨AIV核原子累加结果错误 | 已上板验证：ascend950 ST直调用例（run_ascend950_test.py）predicted_logits_local 精度比对通过（含多核原子累加场景），保留SetAtomicAdd方案；若后续回归异常，按REQUIREMENTS §8.2改用workspace归约/Gather+向量累加替代 |
 
 ## 五、验证步骤
 

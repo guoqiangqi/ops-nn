@@ -122,7 +122,7 @@ outputs:
     layout: ND
     aliasing: none
   - name: target_mask
-    description: "target 越界掩码按 bit 打包为 uint8，每 8 行一字节，padding 位补 1；shape [ceil(m/8)]"
+    description: "target 越界掩码按 bit 打包为 uint8，每 8 行一字节；padding 位以 pad target=0 参与同一掩码比较（vocab_start_index=0 且 vocab_end_index>0 时 padding 位为 0）；shape [ceil(m/8)]"
     shape_rule_kind: numpy_expr
     shape_rule: |
       target_mask.shape = ((x.shape[0] + 7) // 8,)
@@ -204,13 +204,13 @@ math_semantics:
     logits_max_local = logits_f32.max(axis=1).astype(np.float32)
     sub_res = logits_f32 - logits_max_local[:, None]
     sum_exp_logits_local = np.exp(sub_res).sum(axis=1).astype(np.float32)
-    tmask = np.logical_or(target < vocab_start_index, target > vocab_end_index)
+    tmask = np.logical_or(target < vocab_start_index, target >= vocab_end_index)
     masked_target = np.where(tmask, 0, target - vocab_start_index).astype(target.dtype)
     gathered = logits_f32[np.arange(x.shape[0]), masked_target]
     predicted_logits_local = np.where(tmask, 0.0, gathered - logits_max_local).astype(np.float32)
     align_num = (target.shape[0] + 7) // 8 * 8
-    mask_bits = np.ones(align_num, dtype=np.uint8)
-    mask_bits[:target.shape[0]] = tmask.astype(np.uint8)
+    target_pad = np.pad(target, (0, align_num - target.shape[0]), mode="constant", constant_values=0)
+    mask_bits = np.logical_or(target_pad < vocab_start_index, target_pad >= vocab_end_index).astype(np.uint8)
     target_mask = np.packbits(mask_bits, axis=0).astype(np.uint8)
 
   # 无单一 torch API 等价（Megatron 融合算子）→ DAG composition 模式；
@@ -247,12 +247,12 @@ math_semantics:
       - id: target_lt
         api: torch.lt
         args: [target, "${attr.vocab_start_index}"]
-      - id: target_gt
-        api: torch.gt
+      - id: target_ge
+        api: torch.ge
         args: [target, "${attr.vocab_end_index}"]
       - id: tmask
         api: torch.logical_or
-        args: [target_lt, target_gt]
+        args: [target_lt, target_ge]
       - id: shifted
         api: torch.sub
         args: [target, "${attr.vocab_start_index}"]
@@ -422,7 +422,7 @@ boundary_conditions:
     synthesize: {x.shape: "[5, 12]", weight.shape: "[20, 12]", target.shape: "[5]",
                  attr.vocab_start_index: 4, attr.vocab_end_index: 23}
     machine_check: {kind: matches_oracle}
-  - case: "m 非 8 的倍数（target_mask padding 位补 1）"
+  - case: "m 非 8 的倍数（padding 位按 pad target=0 比较，vs=0 时为 0）"
     synthesize: {x.shape: "[13, 8]", weight.shape: "[16, 8]", target.shape: "[13]",
                  attr.vocab_start_index: 0, attr.vocab_end_index: 15}
     machine_check: {kind: matches_oracle}
