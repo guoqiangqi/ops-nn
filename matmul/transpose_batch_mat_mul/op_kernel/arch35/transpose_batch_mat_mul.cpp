@@ -18,7 +18,7 @@
 #include "transpose_batch_mat_mul_tiling_key_public.h"
 #include "transpose_batch_mat_mul_asw_block_advanced.h"
 #include "transpose_batch_mat_mul_asw_kernel.h"
-#include "transpose_batch_mat_mul_asw_split_k_kernel .h"
+#include "transpose_batch_mat_mul_asw_split_k_kernel.h"
 using namespace TransposeBatchMatMulAdvanced;
 
 using namespace AscendC;

@@ -30,6 +30,12 @@ TBMMTilingKey& TBMMTilingKey::SetApiLevel(TBMMApiLevel apiLevel)
     return *this;
 }
 
+TBMMTilingKey& TBMMTilingKey::SetModel(TBMMModel model)
+{
+    model_ = model;
+    return *this;
+}
+
 TBMMTilingKey& TBMMTilingKey::SetPermX1(TBMMPermX1 permX1)
 {
     permX1_ = permX1;
