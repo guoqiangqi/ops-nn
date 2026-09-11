@@ -95,10 +95,10 @@ protected:
 
         std::vector<es::EsTensorHolder> outputs = {out.y, out.mean, out.rstd, out.x};
         if (extraConsumerOnX1) {
-            outputs.emplace_back(es::Relu(x1));
+            outputs.emplace_back(es::Cast(x1, static_cast<int64_t>(xDtype)));
         }
         if (extraConsumerOnY) {
-            outputs.emplace_back(es::Relu(out.y));
+            outputs.emplace_back(es::Cast(out.y, static_cast<int64_t>(xDtype)));
         }
         return builder.BuildAndReset(outputs);
     }
@@ -165,12 +165,12 @@ TEST_F(ZInplaceAddLayerNormFusionPassTest, control_edges_transferred_to_new_node
 
     GNode addLn;
     ASSERT_TRUE(FindNodeByType(graph, kAddLayerNorm, addLn));
-    GNode relu;
-    ASSERT_TRUE(FindNodeByType(graph, "Relu", relu));
+    GNode castNode;
+    ASSERT_TRUE(FindNodeByType(graph, "Cast", castNode));
 
-    // Relu --ctrl--> AddLayerNorm --ctrl--> Relu 都挂上，覆盖入/出两个方向
-    ASSERT_EQ(graph->AddControlEdge(relu, addLn), GRAPH_SUCCESS);
-    ASSERT_EQ(graph->AddControlEdge(addLn, relu), GRAPH_SUCCESS);
+    // Cast --ctrl--> AddLayerNorm --ctrl--> Cast 都挂上，覆盖入/出两个方向
+    ASSERT_EQ(graph->AddControlEdge(castNode, addLn), GRAPH_SUCCESS);
+    ASSERT_EQ(graph->AddControlEdge(addLn, castNode), GRAPH_SUCCESS);
     ASSERT_EQ(addLn.GetInControlNodes().size(), 1U);
     ASSERT_EQ(addLn.GetOutControlNodes().size(), 1U);
 
@@ -222,13 +222,13 @@ TEST_F(ZInplaceAddLayerNormFusionPassTest, inputs_and_outputs_rewired)
 
 TEST_F(ZInplaceAddLayerNormFusionPassTest, downstream_consumer_rewired_to_new_node)
 {
-    // y 除了作为图输出，还被一个 Relu 消费；替换后该 Relu 的生产者必须是新节点
+    // y 除了作为图输出，还被一个 Cast 消费；替换后该 Cast 的生产者必须是新节点
     auto graph = BuildGraph(false, kRowsInBand, kCols, DT_FLOAT16, DT_FLOAT16, false, true);
     ASSERT_EQ(RunPass(graph), SUCCESS);
 
-    GNode relu;
-    ASSERT_TRUE(FindNodeByType(graph, "Relu", relu));
-    auto producer = relu.GetInDataNodesAndPortIndexs(0).first;
+    GNode castNode;
+    ASSERT_TRUE(FindNodeByType(graph, "Cast", castNode));
+    auto producer = castNode.GetInDataNodesAndPortIndexs(0).first;
     ASSERT_NE(producer, nullptr);
     AscendString producerType;
     producer->GetType(producerType);
