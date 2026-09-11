@@ -22,7 +22,6 @@
 
 namespace domi {
 namespace {
-// index of input filter, inputs are [input_size, filter, out_backprop]
 const int32_t kInputFilter = 1;
 }
 
@@ -39,7 +38,6 @@ static Status ParseParamsDepthwiseConv2DBackpropInput(const ge::Operator& opSrc,
         return FAILED;
     }
 
-    // The filter format should be HWCN, not NHWC or NCHW, so set here to fix this problem
     ge::TensorDesc orgTensorW = op.GetInputDesc(kInputFilter);
     orgTensorW.SetOriginFormat(ge::FORMAT_HWCN);
     orgTensorW.SetFormat(ge::FORMAT_HWCN);
@@ -50,7 +48,6 @@ static Status ParseParamsDepthwiseConv2DBackpropInput(const ge::Operator& opSrc,
     }
     OP_LOGD(GetOpName(op).c_str(), "update filter format success.");
 
-    // Escape GE require attr [pads] check here
     std::vector<int32_t> padList = {0, 0, 0, 0};
     op.SetAttr("pads", padList);
     OP_LOGD(GetOpName(op).c_str(), "update pads success.");
