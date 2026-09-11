@@ -114,6 +114,9 @@ t_4[n, d] &= \frac{\mathbf{x}_0'[n, d]}{t_3[n, d]} = \text{Swish}(\mathbf{x}_0'[
 \end{aligned}
 $$
 
+**yOrigin输出**：
+outputOrigin设置为True时，`yOrigin`输出SwiGLU的结果$\mathbf{y}_{\text{swiglu}}$。
+
 #### 步骤四：Weight加权（可选）
 
 当提供`weight`时，对SwiGLU输出进行加权：
@@ -475,7 +478,7 @@ $$
     <tr>
       <td>output_origin</td>
       <td>属性</td>
-      <td>是否输出量化前的SwiGLU结果。true表示支持输出原始激活值yOrigin，false表示不支持输出原始激活值yOrigin。quantMode为0或1时支持false。quantMode为2或3时true/false都支持。</td>
+      <td>是否输出weight加权前的SwiGLU结果。true表示输出有效yOrigin，为false时yOrigin输出无效。</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
@@ -496,7 +499,7 @@ $$
     <tr>
       <td>y_origin</td>
       <td>输出</td>
-      <td>量化前的SwiGLU结果。shape为[...,D/2]。数据类型需与x一致。不支持空指针。quantMode为0或1时支持空Tensor；quantMode为2或3不支持空Tensor。</td>
+      <td>weight加权前的SwiGLU结果。shape为[...,D/2]。数据类型需与x一致。不支持空指针。quantMode为0或1时支持空Tensor；quantMode为2或3不支持空Tensor。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>

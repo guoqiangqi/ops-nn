@@ -124,6 +124,9 @@ t_4[n, d] &= \frac{\mathbf{x}_0'[n, d]}{t_3[n, d]} = \text{Swish}(\mathbf{x}_0'[
 \end{aligned}
 $$
 
+**yOrigin输出**：
+outputOrigin设置为True时，`yOrigin`输出SwiGLU的结果$\mathbf{y}_{\text{swiglu}}$。
+
 #### 步骤四：Weight加权（可选）
 
 当提供`weight`时，对SwiGLU输出进行加权：
@@ -555,8 +558,8 @@ aclnnStatus aclnnSwigluGroupQuant(
     <tr>
       <td>outputOrigin（bool）</td>
       <td>输入</td>
-      <td>是否输出量化前的SwiGLU结果。</td>
-      <td><ul><li>true表示支持输出原始激活值yOrigin，false表示不支持输出原始激活值yOrigin。</li><li>quantMode为0或1时支持false。</li><li>quantMode为2或3时true/false都支持。</li></ul></td>
+      <td>是否输出weight加权前的SwiGLU结果。</td>
+      <td><ul><li>true表示输出yOrigin，为false时yOrigin输出无效。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -585,7 +588,7 @@ aclnnStatus aclnnSwigluGroupQuant(
     <tr>
       <td>yOriginOut（aclTensor*）</td>
       <td>输出</td>
-      <td>量化前的SwiGLU结果。</td>
+      <td>weight加权前的SwiGLU结果。</td>
       <td><ul><li>shape为[...,D/2]。</li><li>数据类型需与x一致。</li><li>不支持空指针。</li><li>quantMode为0或1时支持空Tensor；quantMode为2或3不支持空Tensor。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -840,6 +843,7 @@ struct SwigluGroupQuantCase {
     double dstTypeMax;
     aclDataType yDataType;
     int64_t yElementSize;
+    bool outputOrigin;
     bool hasScaleInput;
     std::vector<int64_t> scaleShape;
 };
@@ -895,7 +899,7 @@ int RunSwigluGroupQuantCase(const SwigluGroupQuantCase& testCase, aclrtStream st
     }
 
     double clampLimit = -1.0;
-    bool outputOrigin = false;
+    bool outputOrigin = testCase.outputOrigin;
     const aclTensor* scaleTensor = testCase.hasScaleInput ? scaleResource.tensor : nullptr;
 
     LOG_PRINT("Run %s: quant_mode=%ld\n", testCase.name, testCase.quantMode);
@@ -970,10 +974,13 @@ int main()
     }
 
     std::vector<SwigluGroupQuantCase> testCases = {
-        {"block_fp8", 0, 0, false, {2, 1}, ACL_FLOAT, false, 36, 448.0, ACL_FLOAT8_E4M3FN, 1, false, {}},
-        {"mx_fp8", 1, 0, true, {2, 2, 2}, ACL_FLOAT8_E8M0, true, 36, 448.0, ACL_FLOAT8_E4M3FN, 1, false, {}},
-        {"hifp8_static", 2, 0, false, {1}, ACL_FLOAT, false, 27, 448.0, ACL_HIFLOAT8, 1, true, {1}},
-        {"hifp8_dynamic", 3, 0, false, {1}, ACL_FLOAT, false, 27, 15.0, ACL_HIFLOAT8, 1, false, {}},
+        {"block_fp8", 0, 0, false, {2, 1}, ACL_FLOAT, false, 36, 448.0, ACL_FLOAT8_E4M3FN, 1, false, false, {}},
+        {"block_fp8_y_origin", 0, 0, false, {2, 1}, ACL_FLOAT, false, 36, 448.0, ACL_FLOAT8_E4M3FN, 1, true, false, {}},
+        {"mx_fp8", 1, 0, true, {2, 2, 2}, ACL_FLOAT8_E8M0, true, 36, 448.0, ACL_FLOAT8_E4M3FN, 1, false, false, {}},
+        {"mx_fp8_y_origin", 1, 0, true, {2, 2, 2}, ACL_FLOAT8_E8M0, true, 36, 448.0, ACL_FLOAT8_E4M3FN, 1, true,
+         false, {}},
+        {"hifp8_static", 2, 0, false, {1}, ACL_FLOAT, false, 27, 448.0, ACL_HIFLOAT8, 1, false, true, {1}},
+        {"hifp8_dynamic", 3, 0, false, {1}, ACL_FLOAT, false, 27, 15.0, ACL_HIFLOAT8, 1, false, false, {}},
     };
 
     for (const auto& testCase : testCases) {

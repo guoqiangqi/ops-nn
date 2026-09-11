@@ -78,6 +78,7 @@ constexpr int64_t BLOCK_QUANT_YORIGIN_TILING_KEY = 1100;
 constexpr int64_t MX_QUANT_TILING_KEY = 2000;
 constexpr int64_t MX_QUANT_YORIGIN_TILING_KEY = 2100;
 constexpr int64_t MXFP4_QUANT_TILING_KEY = 3000;
+constexpr int64_t MXFP4_QUANT_YORIGIN_TILING_KEY = 3100;
 
 int64_t ShapeElementNum(const gert::Shape& shape)
 {
@@ -191,8 +192,6 @@ ge::graphStatus SwigluGroupQuantTiling::GetAttr()
     if (outputOriginAttr != nullptr) {
         outputOrigin_ = *outputOriginAttr;
     }
-    OP_CHECK_IF(outputOrigin_, OP_LOGE(context_->GetNodeName(), "attr output_origin must be false."),
-                return ge::GRAPH_FAILED);
 
     if (GetClampLimitAttr(attrs) == ge::GRAPH_FAILED) {
         return ge::GRAPH_FAILED;
@@ -578,7 +577,10 @@ int64_t SwigluGroupQuantTiling::CalcMxFp4QuantTotalSize(int64_t rowFactor, int64
     int64_t ySize = rowFactor * RoundUp(CeilDiv(dFactor, FP4_PACK_NUM), FP8_ALIGN_NUM) * FP8_BYTES * DOUBLE_BUFFER;
     int64_t scaleSize = rowFactor * RoundUp(tryScaleCol, FP8_ALIGN_NUM) * FP8_BYTES * DOUBLE_BUFFER;
     int64_t totalSize = x0Size + x1Size + swigluSize + maxExpSize + invScaleSize + ySize + scaleSize;
-    return AddWeightSize(totalSize, rowFactor);
+    totalSize = AddWeightSize(totalSize, rowFactor);
+    // When outputOrigin is enabled, the yOrigin queue keeps the pre-weight swiglu result while
+    // quantization consumes the swiglu result from the swiglu buffer, so both are reserved in UB.
+    return AddYOriginSize(totalSize, rowFactor, dFactor);
 }
 
 void SwigluGroupQuantTiling::CalcDAndRowFactorTiling(int64_t rowOnceLoop, int64_t dStep, TotalSizeFunc calcTotalSize)
@@ -708,7 +710,7 @@ void SwigluGroupQuantTiling::SetTilingKey()
     }
     if (quantMode_ == MX_QUANT) {
         if (isMxFp4Quant_) {
-            tilingKey_ = MXFP4_QUANT_TILING_KEY;
+            tilingKey_ = outputOrigin_ ? MXFP4_QUANT_YORIGIN_TILING_KEY : MXFP4_QUANT_TILING_KEY;
         } else if (outputOrigin_) {
             tilingKey_ = MX_QUANT_YORIGIN_TILING_KEY;
         } else {
