@@ -82,14 +82,26 @@ objdump -p <so> | grep -oE 'GLIBCXX_3\.4\.[0-9]+' | sort -V | tail -1
 
 ## 现在有什么, 没有什么
 
-**有**: fp32 前向, 单层与多层, `batch_first` 两种, 形状拒绝路径。
+**有**: fp32 / fp16 / bf16 前向, 单层与多层, `batch_first` 两种, 形状拒绝路径。
+
+三种 dtype 各编一个直接下发的 launcher (`csrc/ops/lstm/op_kernel/lstm_launch_{fp32,fp16,bf16}.cpp`,
+共用 `lstm_launch.inc`), 与算子打包时按 binary 配置逐条编译是同一个机制 —— kernel 从 `DTYPE_X` 读
+元素宽度。`b` 三种组合下都是 fp32, 由 `FuseBias` 在送入前转换。
+
+对齐规则按 dtype 分开: `input_size` 在窄类型下补到 16 的倍数, `hidden_size` 始终补到 8 的倍数。
+多层堆叠时 `hidden_size` 的补齐宽度会变成下一层的 `input_size`, 所以层数大于 1 时它按两者中较大
+的那个补 —— 单层保持 8, 这样 `H` = 8 / 24 / 40 这些值在窄类型下才真的送进 kernel, 而不是被补掉。
 
 **没有**:
 
 - **反向。** `SingleLayerLstmGrad` 的 kernel 在 `rnn/single_layer_lstm_grad/op_kernel/arch35/`,
   要照同样的办法再挂一个 launch + binding, 并给 `lstm` 注册 autograd。反向的 arch35 窗口比
   前向窄得多 (fp32 下 `H <= 32` 且 `T*B <= 63`), 用例要按那个窗口另选形状。
-- **fp16 / bf16。** 算子只实现了 fp32。
+- **窄类型的反向。** 前向三种 dtype 都在, 反向只有 fp32。`SingleLayerLstmGrad` 的 def 只声明
+  `{DT_FLOAT, DT_FLOAT16}`, 没有 bf16, 而本目录的 path S launcher 只编了一种宽度。所以
+  `CheckTestkitScope` 在需要反向的入口上把窄类型拒掉, 并在消息里指出用
+  `torch.inference_mode()` 可以跑前向 —— 不是退回 fp32 再转换: 那会拿一个窄前向去比对没有任何
+  窄算子产生过的梯度, 给一条并不存在的训练通路报绿。
 - **`seq_length` 掩码。** `PlanLstmTiling` 收这个参数, 但 schema 里没有对应入参 ——
   `_VF.lstm` 也没有, 所以对齐签名就意味着传不进去。要测掩码得另开一个入口。
 - **上板验证。** 本目录**从未编译过**。写它的机器上没有 bisheng 也没有 torch_npu。
