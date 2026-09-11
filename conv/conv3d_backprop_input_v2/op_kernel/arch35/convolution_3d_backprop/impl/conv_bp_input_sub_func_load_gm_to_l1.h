@@ -379,20 +379,48 @@ __aicore__ inline void LoadGmDataToB1ForFz(Intf* self, uint32_t curCinSize, uint
                                            uint64_t out2B1SrcAddrOffset,
                                            const LocalTensor<typename Intf::SrcBT>& useB1Buf)
 {
-    DataCopyPadExtParams<typename Intf::SrcBT> padParams;
-    DataCopyExtParams dataCopyParams;
+    // Normal 模式连续写入 B1，其余搬运参数保持为 0。
+    DataCopyPadExtParams<typename Intf::SrcBT> padParams{};
+    DataCopyExtParams dataCopyParams{};
+    const uint64_t physicalCinG = AlignUp16(self->ctx.tiling_->cinG);
+    const uint64_t alignedCout = AlignUp(curCoutSize, self->ctx.tiling_->c0);
     if (self->ctx.tiling_->cinG == curCinSize) {
         dataCopyParams.blockCount = 1;
-        dataCopyParams.blockLen = AlignUp16(curCinSize) * AlignUp(curCoutSize, self->ctx.tiling_->c0) *
-                                  self->ctx.tiling_->hkWk * sizeof(typename Intf::SrcBT);
+        dataCopyParams.blockLen = physicalCinG * alignedCout * self->ctx.tiling_->hkWk *
+                                  sizeof(typename Intf::SrcBT);
         dataCopyParams.srcStride = 0;
     } else {
-        dataCopyParams.blockCount = DivCeil(AlignUp(curCoutSize, self->ctx.tiling_->c0) * self->ctx.tiling_->hkWk,
-                                            self->ctx.tiling_->c0);
+        dataCopyParams.blockCount = DivCeil(alignedCout * self->ctx.tiling_->hkWk, self->ctx.tiling_->c0);
         dataCopyParams.blockLen = static_cast<uint64_t>(AlignUp16(curCinSize)) * self->ctx.tiling_->c0 *
                                   sizeof(typename Intf::SrcBT);
-        dataCopyParams.srcStride = (self->ctx.tiling_->cinG - AlignUp16(curCinSize)) * self->ctx.tiling_->c0 *
+        dataCopyParams.srcStride = (physicalCinG - AlignUp16(curCinSize)) * self->ctx.tiling_->c0 *
                                    sizeof(typename Intf::SrcBT);
+    }
+    DataCopyPad<typename Intf::SrcBT>(useB1Buf, self->ctx.weightGlobal_[out2B1SrcAddrOffset], dataCopyParams,
+                                      padParams);
+}
+
+template <class Intf>
+__aicore__ inline void LoadGmDataToB1ForDirectFzg(Intf* self, uint32_t curCinSize, uint32_t curCoutSize,
+                                                  uint64_t out2B1SrcAddrOffset,
+                                                  const LocalTensor<typename Intf::SrcBT>& useB1Buf)
+{
+    // 新布局 [Gopt*C1*DHW, N1, N0, C0]：拷贝段 = (c1块, hw)，每段 [n1范围][n0][c0] 连续。
+    DataCopyPadExtParams<typename Intf::SrcBT> padParams{};
+    DataCopyExtParams dataCopyParams{};
+    const uint64_t c0 = self->ctx.tiling_->c0;
+    const uint64_t coutPhysG = AlignUp(static_cast<uint64_t>(self->ctx.tiling_->coutG), c0);
+    const uint64_t hwLen = static_cast<uint64_t>(self->ctx.tiling_->hkWk);
+    const uint64_t curCinBlocks = DivCeil(curCinSize, 16); // C0=16 恒定
+    if (curCoutSize == self->ctx.tiling_->coutG) {
+        // Cout 组全载：段含对齐 padding 后整组连续，单块拷贝。
+        dataCopyParams.blockCount = 1;
+        dataCopyParams.blockLen = curCinBlocks * hwLen * coutPhysG * 16 * sizeof(typename Intf::SrcBT);
+        dataCopyParams.srcStride = 0;
+    } else {
+        dataCopyParams.blockCount = curCinBlocks * hwLen;
+        dataCopyParams.blockLen = static_cast<uint64_t>(curCoutSize) * 16 * sizeof(typename Intf::SrcBT);
+        dataCopyParams.srcStride = (coutPhysG - curCoutSize) * 16 * sizeof(typename Intf::SrcBT);
     }
     DataCopyPad<typename Intf::SrcBT>(useB1Buf, self->ctx.weightGlobal_[out2B1SrcAddrOffset], dataCopyParams,
                                       padParams);
@@ -440,7 +468,28 @@ __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkI
     // 1982 kernel gm shape: (cout, cin, dk, hk, wk)
     // because l1 not cut hk and wk, so,
     // srcAddrOffset = coutIdx * coutStride + cinIdx * cinStride + dkIdx *  dkStride
-    if (self->ctx.tiling_->enableVecTrans) {
+    if constexpr (Convolution3DBackprop::IsDirectFzLoadB1(Intf::conv3dConfig.loadB1Condition)) {
+        if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_NO_TRANSPOSE_NO_REVERSE) {
+            // A16W8：前置 TransData 已完成组内 C/N 转置，GM 即 [N1][DHW][C1][C0][N0]，直接搬运。
+            const uint64_t physicalCinG = AlignUp16(self->ctx.tiling_->cinG);
+            uint64_t out2B1SrcAddrOffset =
+                static_cast<uint64_t>(curCoutIdx) * self->ctx.tiling_->hkWk * physicalCinG +
+                (self->ctx.curHkIdx_ * self->ctx.tiling_->wk + self->ctx.curWkIdx_) * physicalCinG *
+                    self->ctx.tiling_->c0 +
+                curCinIdx * self->ctx.tiling_->c0;
+            LoadGmDataToB1ForFz(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
+        } else {
+            // A16W16/A8W8：D=1 的 Direct FZG（新布局 [C1][DHW][N1][N0][C0]）直接搬运。
+            const uint64_t coutPhysG = AlignUp(static_cast<uint64_t>(self->ctx.tiling_->coutG),
+                                               static_cast<uint64_t>(self->ctx.tiling_->c0));
+            const uint64_t c1Idx = curCinIdx / 16; // C0=16 恒定
+            uint64_t out2B1SrcAddrOffset =
+                c1Idx * self->ctx.tiling_->hkWk * coutPhysG * 16 +
+                (self->ctx.curHkIdx_ * self->ctx.tiling_->wk + self->ctx.curWkIdx_) * coutPhysG * 16 +
+                curCoutIdx * 16;
+            LoadGmDataToB1ForDirectFzg(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
+        }
+    } else if (self->ctx.tiling_->enableVecTrans) {
         uint64_t out2B1SrcAddrOffset = static_cast<uint64_t>(curCoutIdx) * AlignUp16(self->ctx.tiling_->cinG) *
                                            self->ctx.tiling_->dkHkWk +
                                        curCinIdx +
@@ -491,10 +540,11 @@ __aicore__ inline void LoadToB1(Intf* self, uint64_t kIdx, uint32_t curDkIdx, bo
         return;
     }
 
-    if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
+    if constexpr (Convolution3DBackprop::NeedRuntimeGroupTransdata<Intf>()) {
         if ASCEND_IS_AIV_SCALAR {
             GroupTransdataWeight<Intf>(self, kIdx, curDkIdx);
         }
+        // 更新 AIV transdata 迭代器。
         self->ctx.groupIterIdx_ += 1;
     } else if constexpr (Intf::conv3dConfig.enableC04Flag) {
         if ASCEND_IS_AIV_SCALAR {
@@ -503,6 +553,7 @@ __aicore__ inline void LoadToB1(Intf* self, uint64_t kIdx, uint32_t curDkIdx, bo
         self->ctx.c04LoadToB1IterIdx_ += 1;
     } else {
         if ASCEND_IS_AIC_SCALAR {
+            // Direct FZ 由 AIC 从 GM 直搬到 L1。
             LoadGmDataToB1<Intf, typename Intf::SrcBT, ksCoutFullLoad>(self, kIdx, curDkIdx);
         }
     }
