@@ -1,0 +1,10 @@
+nodes:
+  - backend: npu
+    name: kernel
+    task: ['performance_device']
+    devices: [2]
+  - backend: npu
+    name: bench
+    task: ['performance_device']
+    devices: [2]
+

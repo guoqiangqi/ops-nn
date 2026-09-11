@@ -1,0 +1,6502 @@
+[
+ {
+  "id": 0,
+  "name": "cla_gate_backward_bf16_T1_N63_D128_ID000000_level0_267000",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     1,
+     63,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     1,
+     63,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     1,
+     63,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     1,
+     63
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     1,
+     63
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 1,
+  "name": "cla_gate_backward_fp16_T2_N65_D256_ID000001_level0_267001",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     2,
+     65,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     2,
+     65,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     2,
+     65,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     2,
+     65
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     2,
+     65
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 2,
+  "name": "cla_gate_backward_bf16_T3_N95_D128_ID000002_level0_267002",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     3,
+     95,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     3,
+     95,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     3,
+     95,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     3,
+     95
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     3,
+     95
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 3,
+  "name": "cla_gate_backward_fp16_T4_N97_D256_ID000003_level0_267003",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     4,
+     97,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     4,
+     97,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     4,
+     97,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     4,
+     97
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     4,
+     97
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 4,
+  "name": "cla_gate_backward_bf16_T5_N127_D128_ID000004_level0_267004",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     5,
+     127,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     5,
+     127,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     5,
+     127,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     5,
+     127
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     5,
+     127
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 5,
+  "name": "cla_gate_backward_fp16_T6_N63_D256_ID000005_level0_267005",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     6,
+     63,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     6,
+     63,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     6,
+     63,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     6,
+     63
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     6,
+     63
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 6,
+  "name": "cla_gate_backward_bf16_T7_N65_D128_ID000006_level0_267006",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     7,
+     65,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     7,
+     65,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     7,
+     65,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     7,
+     65
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     7,
+     65
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 7,
+  "name": "cla_gate_backward_fp16_T8_N95_D256_ID000007_level0_267007",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     8,
+     95,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     8,
+     95,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     8,
+     95,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     8,
+     95
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     8,
+     95
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 8,
+  "name": "cla_gate_backward_bf16_T9_N97_D128_ID000008_level0_267008",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     9,
+     97,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     9,
+     97,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     9,
+     97,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     9,
+     97
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     9,
+     97
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 9,
+  "name": "cla_gate_backward_fp16_T10_N127_D256_ID000009_level0_267009",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     10,
+     127,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     10,
+     127,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     10,
+     127,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     10,
+     127
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     10,
+     127
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 10,
+  "name": "cla_gate_backward_bf16_T11_N63_D128_ID000010_level0_267010",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     11,
+     63,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     11,
+     63,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     11,
+     63,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     11,
+     63
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     11,
+     63
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 11,
+  "name": "cla_gate_backward_fp16_T12_N65_D256_ID000011_level0_267011",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     12,
+     65,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     12,
+     65,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     12,
+     65,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     12,
+     65
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     12,
+     65
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 12,
+  "name": "cla_gate_backward_bf16_T13_N95_D128_ID000012_level0_267012",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     13,
+     95,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     13,
+     95,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     13,
+     95,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     13,
+     95
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     13,
+     95
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 13,
+  "name": "cla_gate_backward_fp16_T14_N97_D256_ID000013_level0_267013",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     14,
+     97,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     14,
+     97,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     14,
+     97,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     14,
+     97
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     14,
+     97
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 14,
+  "name": "cla_gate_backward_bf16_T15_N127_D128_ID000014_level0_267014",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     15,
+     127,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     15,
+     127,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     15,
+     127,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     15,
+     127
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     15,
+     127
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 15,
+  "name": "cla_gate_backward_fp16_T16_N63_D256_ID000015_level0_267015",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     16,
+     63,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     16,
+     63,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     16,
+     63,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     16,
+     63
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     16,
+     63
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 16,
+  "name": "cla_gate_backward_bf16_T17_N65_D128_ID000016_level0_267016",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     17,
+     65,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     17,
+     65,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     17,
+     65,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     17,
+     65
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     17,
+     65
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 17,
+  "name": "cla_gate_backward_fp16_T18_N95_D256_ID000017_level0_267017",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     18,
+     95,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     18,
+     95,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     18,
+     95,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     18,
+     95
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     18,
+     95
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 18,
+  "name": "cla_gate_backward_bf16_T19_N97_D128_ID000018_level0_267018",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     19,
+     97,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     19,
+     97,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     19,
+     97,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     19,
+     97
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     19,
+     97
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 19,
+  "name": "cla_gate_backward_fp16_T20_N127_D256_ID000019_level0_267019",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     20,
+     127,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     20,
+     127,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     20,
+     127,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     20,
+     127
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     20,
+     127
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 20,
+  "name": "cla_gate_backward_bf16_T21_N63_D128_ID000020_level0_267020",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     21,
+     63,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     21,
+     63,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     21,
+     63,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     21,
+     63
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     21,
+     63
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 21,
+  "name": "cla_gate_backward_fp16_T22_N65_D256_ID000021_level0_267021",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     22,
+     65,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     22,
+     65,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     22,
+     65,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     22,
+     65
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     22,
+     65
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 22,
+  "name": "cla_gate_backward_bf16_T23_N95_D128_ID000022_level0_267022",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     23,
+     95,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     23,
+     95,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     23,
+     95,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     23,
+     95
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     23,
+     95
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 23,
+  "name": "cla_gate_backward_fp16_T24_N97_D256_ID000023_level0_267023",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     24,
+     97,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     24,
+     97,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     24,
+     97,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     24,
+     97
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     24,
+     97
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 24,
+  "name": "cla_gate_backward_bf16_T25_N127_D128_ID000024_level0_267024",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     25,
+     127,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     25,
+     127,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     25,
+     127,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     25,
+     127
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     25,
+     127
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 25,
+  "name": "cla_gate_backward_fp16_T26_N63_D256_ID000025_level0_267025",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     26,
+     63,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     26,
+     63,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     26,
+     63,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     26,
+     63
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     26,
+     63
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 26,
+  "name": "cla_gate_backward_bf16_T27_N65_D128_ID000026_level0_267026",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     27,
+     65,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     27,
+     65,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     27,
+     65,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     27,
+     65
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     27,
+     65
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 27,
+  "name": "cla_gate_backward_fp16_T28_N95_D256_ID000027_level0_267027",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     28,
+     95,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     28,
+     95,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     28,
+     95,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     28,
+     95
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     28,
+     95
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 28,
+  "name": "cla_gate_backward_bf16_T29_N97_D128_ID000028_level0_267028",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     29,
+     97,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     29,
+     97,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     29,
+     97,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     29,
+     97
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     29,
+     97
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 29,
+  "name": "cla_gate_backward_fp16_T30_N127_D256_ID000029_level0_267029",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     30,
+     127,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     30,
+     127,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     30,
+     127,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     30,
+     127
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     30,
+     127
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 30,
+  "name": "cla_gate_backward_bf16_T31_N63_D128_ID000030_level0_267030",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     31,
+     63,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     31,
+     63,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     31,
+     63,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     31,
+     63
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     31,
+     63
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 31,
+  "name": "cla_gate_backward_fp16_T63_N65_D256_ID000031_level0_267031",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     63,
+     65,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     63,
+     65,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     63,
+     65,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     63,
+     65
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     63,
+     65
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 32,
+  "name": "cla_gate_backward_bf16_T95_N95_D128_ID000032_level0_267032",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     95,
+     95,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     95,
+     95,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     95,
+     95,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     95,
+     95
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     95,
+     95
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 33,
+  "name": "cla_gate_backward_fp16_T127_N97_D256_ID000033_level0_267033",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     127,
+     97,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     127,
+     97,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     127,
+     97,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     127,
+     97
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     127,
+     97
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 34,
+  "name": "cla_gate_backward_bf16_T100_N127_D128_ID000034_level0_267034",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     100,
+     127,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     100,
+     127,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     100,
+     127,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     100,
+     127
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     100,
+     127
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 35,
+  "name": "cla_gate_backward_fp16_T255_N63_D256_ID000035_level0_267035",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     255,
+     63,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     255,
+     63,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     255,
+     63,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     255,
+     63
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     255,
+     63
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 36,
+  "name": "cla_gate_backward_bf16_T257_N65_D128_ID000036_level0_267036",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     257,
+     65,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     257,
+     65,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     257,
+     65,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     257,
+     65
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     257,
+     65
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 37,
+  "name": "cla_gate_backward_fp16_T511_N95_D256_ID000037_level0_267037",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     511,
+     95,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     511,
+     95,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     511,
+     95,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     511,
+     95
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     511,
+     95
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 38,
+  "name": "cla_gate_backward_bf16_T513_N97_D128_ID000038_level0_267038",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     513,
+     97,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     513,
+     97,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     513,
+     97,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     513,
+     97
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     513,
+     97
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 39,
+  "name": "cla_gate_backward_fp16_T1023_N127_D256_ID000039_level0_267039",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     1023,
+     127,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     1023,
+     127,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     1023,
+     127,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     1023,
+     127
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     1023,
+     127
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 40,
+  "name": "cla_gate_backward_bf16_T1025_N63_D128_ID000040_level0_267040",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     1025,
+     63,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     1025,
+     63,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     1025,
+     63,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     1025,
+     63
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     1025,
+     63
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 41,
+  "name": "cla_gate_backward_fp16_T2047_N65_D256_ID000041_level0_267041",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     2047,
+     65,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     2047,
+     65,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     2047,
+     65,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     2047,
+     65
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     2047,
+     65
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 42,
+  "name": "cla_gate_backward_bf16_T2049_N95_D128_ID000042_level0_267042",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     2049,
+     95,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     2049,
+     95,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     2049,
+     95,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     2049,
+     95
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     2049,
+     95
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 43,
+  "name": "cla_gate_backward_fp16_T4095_N97_D256_ID000043_level0_267043",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     4095,
+     97,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     4095,
+     97,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     4095,
+     97,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     4095,
+     97
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     4095,
+     97
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 44,
+  "name": "cla_gate_backward_bf16_T4097_N127_D128_ID000044_level0_267044",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     4097,
+     127,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     4097,
+     127,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     4097,
+     127,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     4097,
+     127
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     4097,
+     127
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 45,
+  "name": "cla_gate_backward_fp16_T8191_N63_D256_ID000045_level0_267045",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     8191,
+     63,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     8191,
+     63,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     8191,
+     63,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     8191,
+     63
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     8191,
+     63
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 46,
+  "name": "cla_gate_backward_bf16_T8193_N65_D128_ID000046_level0_267046",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     8193,
+     65,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     8193,
+     65,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     8193,
+     65,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     8193,
+     65
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     8193,
+     65
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 47,
+  "name": "cla_gate_backward_fp16_T16383_N95_D256_ID000047_level0_267047",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     16383,
+     95,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     16383,
+     95,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     16383,
+     95,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     16383,
+     95
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     16383,
+     95
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 48,
+  "name": "cla_gate_backward_bf16_T16385_N97_D128_ID000048_level0_267048",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     16385,
+     97,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     16385,
+     97,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     16385,
+     97,
+     128
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     16385,
+     97
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "bf16",
+    "shape": [
+     16385,
+     97
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ },
+ {
+  "id": 49,
+  "name": "cla_gate_backward_fp16_T32767_N127_D256_ID000049_level0_267049",
+  "aclnn_name": "aclnnClaGateBackward",
+  "triton_name": null,
+  "kernel_name": null,
+  "version": "v2.1",
+  "expected_error_msg": null,
+  "api": "pytorch",
+  "api_type": "function_cla_gate_backward",
+  "aclnn_api_type": "aclnn_function",
+  "triton_api_type": "triton_function",
+  "fusion_api_type": "fusion_function",
+  "fusion_mode": null,
+  "dist_api_type": "dist_function",
+  "kernel_api_type": "kernel_function",
+  "backward": false,
+  "standard": {
+   "acc": {
+    "cv_fused_double_benchmark": {
+     "max_re_ratio": 2,
+     "avg_re_ratio": 1.2,
+     "root_mean_squared_ratio": 1.2
+    }
+   },
+   "perf": "not_key",
+   "mem": 1.1
+  },
+  "outputs": null,
+  "inputs": [
+   {
+    "name": "grad_merged",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     32767,
+     127,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     32767,
+     127,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_out",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     32767,
+     127,
+     256
+    ],
+    "range_values": [
+     -5.0,
+     5.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "global_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     32767,
+     127
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   },
+   {
+    "name": "local_gate_logits",
+    "type": "tensor",
+    "required": true,
+    "dtype": "fp16",
+    "shape": [
+     32767,
+     127
+    ],
+    "range_values": [
+     -8.0,
+     8.0
+    ],
+    "backward": false,
+    "align_32B": null,
+    "outlier_values": null
+   }
+  ],
+  "acl_json": "",
+  "method_inputs": null,
+  "tensor_input": null,
+  "compute_times": null,
+  "save_name": null,
+  "uuid": null,
+  "downloaded": false,
+  "is_boundary": false,
+  "xrun_cs_name": null,
+  "xrun_data": null
+ }
+]
