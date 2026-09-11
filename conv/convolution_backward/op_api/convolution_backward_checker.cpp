@@ -20,8 +20,9 @@ extern "C" {
 #endif
 
 static constexpr const char* ACLNN_CONVOLUTION_BACKWARD_NAME = "aclnnConvolutionBackwardGetWorkspaceSize";
+// 工具方法----------------------------------------------------------------------------------------------------------
 
-// transposed=false时不支持8bit
+// transposed=false时按README约束不支持8bi
 static const std::initializer_list<DataType>& GetDtypeSupportList4ConvBackwardApi(bool transposed)
 {
     if (Ops::NN::AclnnUtil::IsRegbase()) {
