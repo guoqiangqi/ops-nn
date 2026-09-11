@@ -15,7 +15,6 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-
 class ScatterNdMax : public OpDef {
 public:
     explicit ScatterNdMax(const char* name) : OpDef(name)

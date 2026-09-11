@@ -15,7 +15,6 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-
 static constexpr int32_t DEFAULT_AXIS_VALUE = 1000;
 class RepeatInterleave : public OpDef {
 public:

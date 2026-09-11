@@ -42,7 +42,6 @@ using namespace fe;
 using namespace fusion;
 
 namespace ops {
-
 namespace {
 const std::string kPassName = "SortedSparseSegmentMeanGradFusionPass";
 const char* kSourceOpType = "SparseSegmentMeanGrad";

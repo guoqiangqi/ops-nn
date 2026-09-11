@@ -16,7 +16,6 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-
 class ScatterElements : public OpDef {
 public:
     explicit ScatterElements(const char* name) : OpDef(name)

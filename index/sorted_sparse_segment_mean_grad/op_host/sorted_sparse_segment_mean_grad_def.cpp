@@ -15,7 +15,6 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-
 class SortedSparseSegmentMeanGrad : public OpDef {
 public:
     explicit SortedSparseSegmentMeanGrad(const char* name) : OpDef(name)

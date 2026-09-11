@@ -15,7 +15,6 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-
 class SparseSegmentMean : public OpDef {
 public:
     explicit SparseSegmentMean(const char* name) : OpDef(name)

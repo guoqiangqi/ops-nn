@@ -15,7 +15,6 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-
 class BucketizeV2 : public OpDef {
 public:
     explicit BucketizeV2(const char* name) : OpDef(name)
