@@ -474,7 +474,8 @@ GNode CreateGatherShapesNode(Graph* graphPtr, EsGraphBuilder& builder, const std
                     .IrDefOutputs({{"shape", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                     .IrDefAttrs({
                         {"axes", CompliantNodeBuilder::kEsAttrRequired, "ListListInt", CreateFrom(axes)},
-                        {"dtype", CompliantNodeBuilder::kEsAttrOptional, "Int", CreateFrom(static_cast<int64_t>(9))},
+                        {"dtype", CompliantNodeBuilder::kEsAttrOptional, "Int",
+                         CreateFrom(static_cast<int64_t>(ge::DT_INT64))},
                     })
                     .InstanceDynamicInputNum("x", static_cast<int32_t>(inputs.size()))
                     .Build();
@@ -486,6 +487,7 @@ GNode CreateGatherShapesNode(Graph* graphPtr, EsGraphBuilder& builder, const std
 }
 
 struct InputInfo {
+    bool valid = true; // false when any input desc is unavailable (CollectInputInfo failure)
     std::vector<Shape> shapes;
     std::vector<DataType> dtypes;
     std::vector<Format> formats;
@@ -501,6 +503,7 @@ InputInfo CollectInputInfo(const std::vector<SubgraphInput>& subgraphInputs)
         TensorDesc tensorDesc;
         if (matchNode.node.GetInputDesc(matchNode.index, tensorDesc) != GRAPH_SUCCESS) {
             OPS_LOG_E(kPassName.c_str(), "Failed to get input desc %zu.", matchNode.index);
+            info.valid = false;
             return info;
         }
         info.shapes.emplace_back(tensorDesc.GetShape());
@@ -923,6 +926,9 @@ GraphUniqPtr EinsumPass::Replacement(const std::unique_ptr<MatchResult>& matchRe
 
     // Detect dynamic shape
     auto inputInfo = CollectInputInfo(subgraphInputs);
+    if (!inputInfo.valid) {
+        return nullptr;
+    }
     bool isDynamicShape = false;
     for (auto dynamic : inputInfo.isDynamic) {
         isDynamicShape = isDynamicShape || dynamic;
@@ -1015,6 +1021,9 @@ GraphUniqPtr EinsumPass::BuildBatchMatmulReplacement(bool adjX1, bool adjX2,
                                                      const GNode& matchedNode)
 {
     auto inputInfo = CollectInputInfo(subgraphInputs);
+    if (!inputInfo.valid) {
+        return nullptr;
+    }
     auto builder = es::EsGraphBuilder("replacement");
     auto input0 = builder.CreateInput(0, "x1", inputInfo.dtypes[0], inputInfo.formats[0], inputInfo.dims[0]);
     auto input1 = builder.CreateInput(1, "x2", inputInfo.dtypes[1], inputInfo.formats[1], inputInfo.dims[1]);
@@ -1053,6 +1062,9 @@ GraphUniqPtr EinsumPass::HandleABCDxAECD2ACEB(const std::vector<SubgraphInput>& 
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCDxAECD2ACEB");
     auto inputInfo = CollectInputInfo(subgraphInputs);
+    if (!inputInfo.valid) {
+        return nullptr;
+    }
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
     if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
@@ -1107,6 +1119,9 @@ GraphUniqPtr EinsumPass::HandleABCDxADBE2ACBE(const std::vector<SubgraphInput>& 
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCDxADBE2ACBE");
     auto inputInfo = CollectInputInfo(subgraphInputs);
+    if (!inputInfo.valid) {
+        return nullptr;
+    }
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
     if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
@@ -1159,6 +1174,9 @@ GraphUniqPtr EinsumPass::HandleABCDxCDE2ABE(const std::vector<SubgraphInput>& su
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCDxCDE2ABE");
     auto inputInfo = CollectInputInfo(subgraphInputs);
+    if (!inputInfo.valid) {
+        return nullptr;
+    }
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
     if (x0Dims.size() != kDim4D || x1Dims.size() != kDim3D) {
@@ -1224,6 +1242,9 @@ GraphUniqPtr EinsumPass::HandleABCxABD2DC(const std::vector<SubgraphInput>& subg
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCxABD2DC");
     auto inputInfo = CollectInputInfo(subgraphInputs);
+    if (!inputInfo.valid) {
+        return nullptr;
+    }
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
     if (x0Dims.size() != kDim3D || x1Dims.size() != kDim3D) {
@@ -1276,6 +1297,9 @@ GraphUniqPtr EinsumPass::HandleDynamicABCxCDE2ABDE(const std::vector<SubgraphInp
 {
     OPS_LOG_D(kPassName.c_str(), "HandleDynamicABCxCDE2ABDE");
     auto inputInfo = CollectInputInfo(subgraphInputs);
+    if (!inputInfo.valid) {
+        return nullptr;
+    }
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
     if (x0Dims.size() != kDim3D || x1Dims.size() != kDim3D) {
@@ -1354,6 +1378,9 @@ GraphUniqPtr EinsumPass::HandleDynamicABCxDEC2ABDE(const std::vector<SubgraphInp
 {
     OPS_LOG_D(kPassName.c_str(), "HandleDynamicABCxDEC2ABDE");
     auto inputInfo = CollectInputInfo(subgraphInputs);
+    if (!inputInfo.valid) {
+        return nullptr;
+    }
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
     if (x0Dims.size() != kDim3D || x1Dims.size() != kDim3D) {
@@ -1432,6 +1459,9 @@ GraphUniqPtr EinsumPass::HandleDynamicABCxABDE2DEC(const std::vector<SubgraphInp
 {
     OPS_LOG_D(kPassName.c_str(), "HandleDynamicABCxABDE2DEC");
     auto inputInfo = CollectInputInfo(subgraphInputs);
+    if (!inputInfo.valid) {
+        return nullptr;
+    }
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
     if (x0Dims.size() != kDim3D || x1Dims.size() != kDim4D) {
@@ -1519,6 +1549,9 @@ GraphUniqPtr EinsumPass::HandleABCDxAECD2ACBE(const std::vector<SubgraphInput>& 
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCDxAECD2ACBE");
     auto inputInfo = CollectInputInfo(subgraphInputs);
+    if (!inputInfo.valid) {
+        return nullptr;
+    }
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
     if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
@@ -1572,6 +1605,9 @@ GraphUniqPtr EinsumPass::HandleABCDxACBE2AECD(const std::vector<SubgraphInput>& 
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCDxACBE2AECD");
     auto inputInfo = CollectInputInfo(subgraphInputs);
+    if (!inputInfo.valid) {
+        return nullptr;
+    }
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
     if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
@@ -1624,6 +1660,9 @@ GraphUniqPtr EinsumPass::HandleABCDxECD2ABE(const std::vector<SubgraphInput>& su
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCDxECD2ABE");
     auto inputInfo = CollectInputInfo(subgraphInputs);
+    if (!inputInfo.valid) {
+        return nullptr;
+    }
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
     if (x0Dims.size() != kDim4D || x1Dims.size() != kDim3D) {
@@ -1676,6 +1715,9 @@ GraphUniqPtr EinsumPass::HandleDynamicABCDxABE2ECD(const std::vector<SubgraphInp
 {
     OPS_LOG_D(kPassName.c_str(), "HandleDynamicABCDxABE2ECD");
     auto inputInfo = CollectInputInfo(subgraphInputs);
+    if (!inputInfo.valid) {
+        return nullptr;
+    }
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
     if (x0Dims.size() != kDim4D || x1Dims.size() != kDim3D) {
@@ -1763,6 +1805,9 @@ GraphUniqPtr EinsumPass::HandleABCDxACBE2ADBE(const std::vector<SubgraphInput>& 
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCDxACBE2ADBE");
     auto inputInfo = CollectInputInfo(subgraphInputs);
+    if (!inputInfo.valid) {
+        return nullptr;
+    }
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
     if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
@@ -1832,6 +1877,9 @@ GraphUniqPtr EinsumPass::HandleABCDxAEBD2AEBC(const std::vector<SubgraphInput>& 
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCDxAEBD2AEBC");
     auto inputInfo = CollectInputInfo(subgraphInputs);
+    if (!inputInfo.valid) {
+        return nullptr;
+    }
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
     if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
@@ -1886,6 +1934,9 @@ GraphUniqPtr EinsumPass::HandleABCDxABCE2ACDE(const std::vector<SubgraphInput>& 
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCDxABCE2ACDE");
     auto inputInfo = CollectInputInfo(subgraphInputs);
+    if (!inputInfo.valid) {
+        return nullptr;
+    }
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
     if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
@@ -1967,6 +2018,9 @@ GraphUniqPtr EinsumPass::HandleABCDxCED2ABCE(const std::vector<SubgraphInput>& s
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCDxCED2ABCE");
     auto inputInfo = CollectInputInfo(subgraphInputs);
+    if (!inputInfo.valid) {
+        return nullptr;
+    }
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
     if (x0Dims.size() != kDim4D || x1Dims.size() != kDim3D) {
@@ -2021,6 +2075,9 @@ GraphUniqPtr EinsumPass::HandleABCDxEBCD2BCAE(const std::vector<SubgraphInput>& 
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCDxEBCD2BCAE");
     auto inputInfo = CollectInputInfo(subgraphInputs);
+    if (!inputInfo.valid) {
+        return nullptr;
+    }
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
     if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
@@ -2075,6 +2132,9 @@ GraphUniqPtr EinsumPass::HandleABCDxDABE2CABE(const std::vector<SubgraphInput>& 
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCDxDABE2CABE");
     auto inputInfo = CollectInputInfo(subgraphInputs);
+    if (!inputInfo.valid) {
+        return nullptr;
+    }
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
     if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
@@ -2128,6 +2188,9 @@ GraphUniqPtr EinsumPass::HandleAxB2AB(const std::vector<SubgraphInput>& subgraph
 {
     OPS_LOG_D(kPassName.c_str(), "HandleAxB2AB");
     auto inputInfo = CollectInputInfo(subgraphInputs);
+    if (!inputInfo.valid) {
+        return nullptr;
+    }
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
     if (x0Dims.size() != kDim1D || x1Dims.size() != kDim1D) {
@@ -2174,6 +2237,9 @@ GraphUniqPtr EinsumPass::HandleABCDxAECD2EB(const std::vector<SubgraphInput>& su
 {
     OPS_LOG_D(kPassName.c_str(), "HandleABCDxAECD2EB");
     auto inputInfo = CollectInputInfo(subgraphInputs);
+    if (!inputInfo.valid) {
+        return nullptr;
+    }
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
     if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
@@ -2233,6 +2299,9 @@ GraphUniqPtr EinsumPass::HandleDynamicABCDxEB2AECD(const std::vector<SubgraphInp
 {
     OPS_LOG_D(kPassName.c_str(), "HandleDynamicABCDxEB2AECD");
     auto inputInfo = CollectInputInfo(subgraphInputs);
+    if (!inputInfo.valid) {
+        return nullptr;
+    }
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
     if (x0Dims.size() != kDim4D || x1Dims.size() != kDim2D) {
@@ -3551,7 +3620,7 @@ Status EinsumPass::InsertGatherShape(std::shared_ptr<OpDesc>& gatherShapesDesc,
                                .IrDefAttrs({
                                    {"axes", CompliantNodeBuilder::kEsAttrRequired, "ListListInt", CreateFrom(axesAttr)},
                                    {"dtype", CompliantNodeBuilder::kEsAttrOptional, "Int",
-                                    CreateFrom(static_cast<int64_t>(9))},
+                                    CreateFrom(static_cast<int64_t>(ge::DT_INT64))},
                                })
                                .InstanceDynamicInputNum("x", static_cast<int32_t>(2))
                                .Build();
@@ -3819,6 +3888,9 @@ GraphUniqPtr EinsumPass::SplitOpInFuzzScene(const std::string& equation,
     }
 
     auto inputInfo = CollectInputInfo(subgraphInputs);
+    if (!inputInfo.valid) {
+        return nullptr;
+    }
     es::EsGraphBuilder localBuilder("einsum_generic");
     builder_ = &localBuilder;
     graphPtr_ = localBuilder.GetCGraphBuilder()->GetGraph();
@@ -3904,6 +3976,9 @@ GraphUniqPtr EinsumPass::SplitDynamicFuzzScene(const std::string& equation,
     OPS_LOG_D(kPassName.c_str(), "SplitDynamicFuzzScene equation=%s", equation.c_str());
 
     auto inputInfo = CollectInputInfo(subgraphInputs);
+    if (!inputInfo.valid) {
+        return nullptr;
+    }
     es::EsGraphBuilder localBuilder("einsum_dynamic_generic");
     builder_ = &localBuilder;
     graphPtr_ = localBuilder.GetCGraphBuilder()->GetGraph();
