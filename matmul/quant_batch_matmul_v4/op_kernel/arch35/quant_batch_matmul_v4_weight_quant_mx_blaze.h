@@ -37,7 +37,7 @@ __aicore__ inline void RunWeightQuantMxBlazeSwat(
     using ScaleAType = AscendC::fp8_e8m0_t;
     using ScaleBType = AscendC::fp8_e8m0_t;
     using CType = DTYPE_Y;
-    using BiasType = DTYPE_Y;
+    using BiasType = DTYPE_BIAS;
 
     using LayoutA = asc::te::nd_ext_layout_ptn;
     using LayoutB = AscendC::Std::conditional_t<IS_WEIGHT_NZ, asc::te::zn_layout_ptn, asc::te::dn_ext_layout_ptn>;
