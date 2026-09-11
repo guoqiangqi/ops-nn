@@ -75,6 +75,18 @@ The V2 contract is:
   `torch.ops.cann_ops_nn.swiglu_group_quant_v2`, preserving Meta/Fake and GE
   visibility, while PrivateUse1 calls the generated ACLNN binding.
 
+## autoFuse / torch.compile
+
+- The training-path autoFuse prerequisite is implemented through the existing
+  `Meta` dispatch registration. The five outputs are allocated from symbolic
+  input sizes, so `torch.compile(..., backend="aot_eager", fullgraph=True)`
+  supports both static shapes and `dynamic=True` for the no-group contract.
+- Both quantization modes are covered by an operator-local compile regression.
+  On NPU, compiled outputs are compared bit-exactly with eager outputs.
+- `group_index` remains outside the compiled Meta contract because `keep` is the
+  sum of runtime tensor values. The Meta path rejects it explicitly instead of
+  substituting `T` or changing the public output shape.
+
 ## P01-P09 status
 
 P01-P09 remain construction decisions from r2, not author-confirmed requirements.
@@ -131,6 +143,9 @@ outputs were bit-exact in those supported comparisons.
 python activation/swiglu_group_quant_v2/tests/assets/test_swiglu_group_quant_v2_contract.py
     8 passed
 
+pytest activation/swiglu_group_quant_v2/tests/ut/torch_extension/test_swiglu_group_quant_v2_autofuse.py
+    validates aot_eager/fullgraph Meta plus NPU mode 1, mode 4 and dynamic shapes
+
 bash build.sh --pkg --soc=ascend950 --ops=swiglu_group_quant
     success; /home/l00947498/swiglu_group_quant_v1_566540f_regression_build.log
 
@@ -155,6 +170,9 @@ NPU validation on A5-234/ascend950:
 - Golden route 2 versus `npu_grouped_dynamic_mx_quant`: `y2` and `mx_scale2`
   bit-exact.
 - FakeTensor/Meta: passed with all five shapes and dtypes.
+- autoFuse prerequisite: `aot_eager` fullgraph passed for mode 1 and mode 4;
+  `dynamic=True` passed for `[4,256]` and `[6,384]`, with compiled NPU outputs
+  bit-exact against eager.
 - TorchAir static graph: passed; all four non-empty outputs were bit-exact with
   eager. The environment required adding the installed CANN
   `python/site-packages` path so GE could import `tbe`.
