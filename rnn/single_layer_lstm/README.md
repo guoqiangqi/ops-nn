@@ -48,9 +48,14 @@
 
 ## 约束
 
-- 数据类型：def 层声明 `float32` / `float16` / `bfloat16`，**kernel 只实现 `float32`**；另外两个由 tiling 点名拒绝，消息里写明“已在算子定义中声明但尚未实现”。声明它们是因为接管 `aclnnLSTM` 在本 SoC 上做的事包含半精度——把自己的缺口写成“下一阶段”会让它读起来像别人的能力。代价与失效条件见 `single_layer_lstm_def.cpp` 的头注释。
-- `input_size` 与 `hidden_size` 必须是 8 的整数倍。这是硬件约束：epilogue 中每一次跨步 UB 搬运都以 32 字节块表述行距，8 个 float 恰为一块，不足一块的行距无法表达——第 0 行正确、其后全错。`batch` 无此约束，由 kernel 内精确处理。
-- `hidden_size` 上限来自 L0B：单个门的 `[H, H]` fp32 分块必须装进 64 KB，因此上界在 128 附近。超出的形状由 tiling 在主机侧拒绝。
+- 数据类型：`float32` / `float16` / `bfloat16` 三种都实现，每种一个二进制（kernel 以 `DTYPE_X` 读取宽度）。**三种的算术全部是 fp32**，调用方的宽度只出现在两处：相 A 的 `x` 与 `w[0:I]` 以该宽度直接进 cube（cube 本就以 fp32 累加，把 fp16 扩成 fp32 是精确变换，只会让 L1 占用翻倍而结果不变），以及相 C 的八个输出以 `CAST_RINT` 窄化写回。两者之间——递推、`c` / `h` 状态、四个 workspace 缓冲——一律 fp32。
+
+  相 B 在 fp16 / bf16 下**同样是 fp32**，这是本设计唯一一处刻意付出的代价。Mmad 的两个操作数必须同宽，若 `W_hh^T` 取窄宽度，`h_{t-1}` 每一步都要经该宽度回写一次，误差沿 T 累积（bf16 只有 8 位尾数）。保持 fp32 使递推状态不被舍入，代价是进入 sweep 前多一趟加宽，以及 `hidden_size` 的 L0B 上限停在 128 而不是升到 176。真机实测印证了这一点：T 从 4 增到 128，fp16 的相对误差稳定在 4e-4 附近，没有随步数增长。
+
+- `b` 在三种组合里都是 `DT_FLOAT`。它是唯一不随 `x` 变宽度的输入：它经偏置表进入 cube，而偏置表只接 fp32；`[4H]` 足够小，在 aclnn 层转换一次的代价低于在相 A 的握手里插入一轮跨核加宽。`aclnn_lstm.cpp` 的 `PrepareBias` 之后做这次转换。
+- `input_size` 的对齐**随 dtype 变**，`hidden_size` 的**不变**。C0 是 32 **字节**，所以分形宽度在 fp32 下是 8 个元素、在 fp16 / bf16 下是 16 个。`input_size` 是相 A 的 K 轴，也是调用方宽度唯一到达 cube 的地方，因此它在窄类型下必须是 16 的整数倍。`hidden_size` 由相 B 与整个 epilogue 决定，而那两处在任何 dtype 下都是 fp32，所以它始终只要求 8 的整数倍——epilogue 中每一次跨步 UB 搬运都以 32 字节块表述行距，8 个 float 恰为一块，不足一块的行距无法表达，第 0 行正确、其后全错。`batch` 无此约束，由 kernel 内精确处理。
+- `hidden_size` 上限来自 L0B：单个门的 `[H, H]` fp32 分块必须装进 64 KB，因此上界在 128 附近。窄类型**不放宽这一条**，因为 `W_hh^T` 在窄类型下同样是 fp32。超出的形状由 tiling 在主机侧拒绝。
+- 相 A 的 L0C 分块在 2 字节操作数下**上限减半**（128 KB，而 fp32 是 256 KB）。这是实测边界，机理未查明：在 Ascend950PR_9599 上，fp16 在 160 KB 的 L0C 分块通过、168 KB 起报 AICORE error 171（"A multi-bit ECC error occurs when fixpipe reads L0C"），而 fp32 在 224 KB 通过。同一分块下只有窄类型出错，因此"照抄 fp32 会选的分块"并不足够——`input_size` 为 16 时两者选中的分块相同，仍只有窄类型出错。代价是 fp16 / bf16 的相 A 每趟 cube 少一半时间步。取值与实测数据在 `op_host/arch35/single_layer_lstm_budget.h` 的 `capL0C` 注释里，`tests/ut/op_host/test_single_layer_lstm_budget_tiling.cpp` 有对应断言。
 - `direction` 仅支持 `UNIDIRECTIONAL`，`gate_order` 仅支持 `ifjo`。不支持的取值**被拒绝而非忽略**：被静默忽略的非默认值会训练出一个似是而非的错模型，而拒绝只需一条错误信息。
 - 递推按 batch 行切分，`rowsPerBlock` 必须整除 `batch`。这是唯一没有跨 cluster 依赖的轴。
 - cluster 数上限为 16，低于 ascend950 的 36 个 AIC。32 cluster 的 MIX 配置在真机上被观测到间歇性挂死，两个互不相关的 kernel 均复现，原因未诊断；挂死后需要 device reset。该上限应与那次挂死的诊断结论一并调整，而不是因为芯片核数更多就调高。
@@ -61,7 +66,7 @@
 
 ```
 aclnnLSTM
-  ├─ ascend950 且 fp32 且 单向 且 batchSizes 为空  ->  l0op::SingleLayerLstm  (本算子)
+  ├─ ascend950 且 fp32/fp16/bf16 且 单向 且 batchSizes 为空  ->  l0op::SingleLayerLstm  (本算子)
   └─ 其余                                          ->  l0op::DynamicRNN       (现状，一字不改)
 ```
 
@@ -87,12 +92,24 @@ bash build.sh -u --ophost --ops=single_layer_lstm --soc=ascend950
 | 项 | 结果 |
 | :-- | :-- |
 | 主机侧 tiling：2 个接受形状 + 6 个拒绝形状 | 通过，8 个用例 |
-| 主机侧 tiling：fp16 / bf16 已声明未实现，各一条拒绝 | 通过，2 个用例 |
+| 主机侧 tiling：fp16 / bf16 接受，各一条 | 通过，2 个用例 |
+| 主机侧 tiling：`input_size` 对齐随 dtype 变、`hidden_size` 不变 | 通过，2 个用例 |
+| 主机侧 tiling：窄 `b`、输入 dtype 不一致，各一条拒绝 | 通过，2 个用例 |
 | 主机侧 InferShape：输出形状 + 秩拒绝 | 通过，2 个用例 |
-| 片上预算与拒绝（`tests/ut/op_host/test_single_layer_lstm_budget_tiling.cpp`） | 通过，3 个用例 |
+| 片上预算与拒绝，4 字节与 2 字节两种宽度各跑一遍（`tests/ut/op_host/test_single_layer_lstm_budget_tiling.cpp`） | 通过，3 个用例 |
 | kernel 相 A（输入投影）对双精度参考，H=64 与 H=8 两个形状 | 通过，最差 8.7e-08 |
 
-合计 **15/15**。
+合计 **19/19**（需要 `--soc=ascend950`，见本节开头）。
+
+真机三类型前向精度（`tests/st` 的直接下发通路，对 CPU 上 float64 的 `torch._VF.lstm`）：
+
+| 形状 | fp32 | fp16 | bf16 |
+| :-- | :-- | :-- | :-- |
+| T=8 B=16 I=32 H=64 | 2.3e-07 | 3.6e-04 | 3.1e-03 |
+| T=32 B=64 I=128 H=128 | 3.8e-07 | 5.1e-04 | 3.9e-03 |
+| T=4 B=8 I=16 H=32 | 1.6e-07 | 4.5e-04 | 3.2e-03 |
+
+窄类型的误差停在输入量化的量级（fp16 一个 ulp 约 4.9e-04，bf16 约 3.9e-03）而不随 T 增长——T=4 / 32 / 128 三档误差持平。这正是相 B 保持 fp32 要证明的事。`hidden_size` 取 8 / 24 / 40 / 56（是 8 的倍数但不是 16 的倍数）在两种窄类型下均通过，印证 `hidden_size` 的对齐规则确实没有随 dtype 变。
 
 ### 真机（`Ascend950PR_9579`，28 AICORE，CANN 9.1.0）
 

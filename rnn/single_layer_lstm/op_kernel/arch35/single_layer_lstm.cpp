@@ -10,12 +10,18 @@
 
 /*!
  * \file single_layer_lstm.cpp
- * \brief Kernel entry for the SingleLayerLstm operator -- single layer, fp32, ONE launch, ascend950.
+ * \brief Kernel entry for the SingleLayerLstm operator -- single layer, ONE launch, ascend950.
  *
  *   phase A   igates = x @ w[0:I] + b            single_layer_lstm_proj_impl.h
  *   ----      AIV <-> AIV barrier, through the cube
  *   phase B   the whole T-step recurrence        single_layer_lstm_loop_impl.h
  *   phase C   scatter into the eight outputs
+ *
+ * THREE DTYPES, ONE SOURCE, AND THE ARITHMETIC IS FP32 IN ALL THREE. `DTYPE_X` is injected by the
+ * ops build, one binary per entry of config/ascend950/single_layer_lstm_binary.json, and it names
+ * the width of x, w, init_h, init_c and the eight outputs. `b` is fp32 in every one of them. Phase
+ * A takes that width into the cube, phase C narrows on the way out, and everything between is fp32;
+ * single_layer_lstm_layout.h says why, and is the one place that says it.
  *
  * NO REGIST_MATMUL_OBJ. Every matmul here is hand-driven through the `SingleLayerLstmCube::` chain. A kernel that
  * carries the KFC framework deadlocks (RC=124) if it also drives a MatmulImpl by hand -- the cube
@@ -42,6 +48,17 @@
 #include "single_layer_lstm_loop_impl.h"
 #include "single_layer_lstm_proj_impl.h"
 
+/* DTYPE_X IS INJECTED BY THE BUILD, ONE VALUE PER BINARY, and there is deliberately no fallback
+ * definition here. A default would let a build that forgot to pass it compile silently as fp32 and
+ * then return fp32 bytes through an fp16 tensor -- a shape-correct result whose every element is
+ * wrong, which is the failure mode this whole operator's comments keep pointing at. Absent, it is a
+ * compile error naming the identifier.
+ *
+ * The two builds that do not go through the ops packaging pass it themselves:
+ * tests/ut/op_kernel/CMakeLists.txt and the direct-launch translation units under
+ * tests/st/src/torch-vf-testkit/csrc/ops/lstm/op_kernel/. */
+using SingleLayerLstmIn = DTYPE_X;
+
 namespace {
 
 /* Phase C. The archive planes out of the two packed buffers phase B produced.
@@ -55,12 +72,13 @@ namespace {
  * Each AIV reads back only rows IT wrote in phase B, so there is no cross-core read here and no
  * handshake is needed. That is a property of the row split, not an accident.
  */
+template <typename TIn>
 __aicore__ inline void ScatterPlanes(const SingleLayerLstmCube::RowStripe& stripe, uint32_t blockBase,
                                      AscendC::GlobalTensor<float> hAllGM, AscendC::GlobalTensor<float> cAllGM,
-                                     AscendC::GlobalTensor<float> storeGM, AscendC::GlobalTensor<float> outY,
-                                     AscendC::GlobalTensor<float> outH, AscendC::GlobalTensor<float> outC,
-                                     AscendC::GlobalTensor<float> outI, AscendC::GlobalTensor<float> outJ,
-                                     AscendC::GlobalTensor<float> outF, AscendC::GlobalTensor<float> outO,
+                                     AscendC::GlobalTensor<float> storeGM, AscendC::GlobalTensor<TIn> outY,
+                                     AscendC::GlobalTensor<TIn> outH, AscendC::GlobalTensor<TIn> outC,
+                                     AscendC::GlobalTensor<TIn> outI, AscendC::GlobalTensor<TIn> outJ,
+                                     AscendC::GlobalTensor<TIn> outF, AscendC::GlobalTensor<TIn> outO,
                                      const SingleLayerLstmFwd::Layout& L, uint32_t seqLenMax)
 {
     if (stripe.count == 0) {
@@ -68,14 +86,21 @@ __aicore__ inline void ScatterPlanes(const SingleLayerLstmCube::RowStripe& strip
     }
     AscendC::LocalTensor<float> buf(AscendC::TPosition::VECCALC, L.t1, L.plane);
     AscendC::LocalTensor<float> zero(AscendC::TPosition::VECCALC, L.t2, L.plane);
+    AscendC::LocalTensor<TIn> nbuf(AscendC::TPosition::VECCALC, L.nbuf, L.plane);
+    AscendC::LocalTensor<TIn> nzbuf(AscendC::TPosition::VECCALC, L.nzero, L.plane);
 
     const uint32_t work = stripe.count * L.hid;
     const uint32_t gRow = blockBase + stripe.base;
     AscendC::Duplicate(zero, 0.0f, work);
     AscendC::PipeBarrier<PIPE_ALL>();
+    /* The zero row is narrowed ONCE and then written on every dead timestep of every output.
+     * Narrowing a constant per write would be vector traffic for nothing, which is the whole reason
+     * SingleLayerLstmVec::Narrowed hands back a tensor instead of doing the store itself. */
+    const AscendC::LocalTensor<TIn> nzero = SingleLayerLstmVec::Narrowed<TIn>(nzbuf, zero, work);
+    AscendC::PipeBarrier<PIPE_ALL>();
 
     // store slot -> output tensor. Slot order is i, f, j, o; output order is i, j, f, o.
-    AscendC::GlobalTensor<float> gate[SingleLayerLstmFwd::GATES] = {outI, outF, outJ, outO};
+    AscendC::GlobalTensor<TIn> gate[SingleLayerLstmFwd::GATES] = {outI, outF, outJ, outO};
 
     for (uint32_t t = 0; t < L.steps; ++t) {
         const uint32_t off = (t * L.mAll + gRow) * L.hid;
@@ -89,9 +114,11 @@ __aicore__ inline void ScatterPlanes(const SingleLayerLstmCube::RowStripe& strip
             if (live) {
                 SingleLayerLstmFwd::LoadGatePlane(buf, storeGM[sOff], stripe.count, L.hid, g);
                 AscendC::PipeBarrier<PIPE_ALL>();
-                AscendC::DataCopy(gate[g][off], buf, work);
+                const AscendC::LocalTensor<TIn> n = SingleLayerLstmVec::Narrowed<TIn>(nbuf, buf, work);
+                AscendC::PipeBarrier<PIPE_ALL>();
+                SingleLayerLstmVec::StoreToGm<TIn>(gate[g][off], n, work);
             } else {
-                AscendC::DataCopy(gate[g][off], zero, work);
+                SingleLayerLstmVec::StoreToGm<TIn>(gate[g][off], nzero, work);
             }
             AscendC::PipeBarrier<PIPE_ALL>();
         }
@@ -103,34 +130,48 @@ __aicore__ inline void ScatterPlanes(const SingleLayerLstmCube::RowStripe& strip
         if (live) {
             AscendC::DataCopy(buf, cAllGM[hOff], work);
             AscendC::PipeBarrier<PIPE_ALL>();
-            AscendC::DataCopy(outC[off], buf, work);
+            const AscendC::LocalTensor<TIn> nc = SingleLayerLstmVec::Narrowed<TIn>(nbuf, buf, work);
+            AscendC::PipeBarrier<PIPE_ALL>();
+            SingleLayerLstmVec::StoreToGm<TIn>(outC[off], nc, work);
             AscendC::PipeBarrier<PIPE_ALL>();
             AscendC::DataCopy(buf, hAllGM[hOff], work);
             AscendC::PipeBarrier<PIPE_ALL>();
-            AscendC::DataCopy(outH[off], buf, work);
+            /* ONE narrowing feeds both output_h and y. They are the same quantity, and narrowing
+             * twice would also be two chances for them to disagree. */
+            const AscendC::LocalTensor<TIn> nh = SingleLayerLstmVec::Narrowed<TIn>(nbuf, buf, work);
             AscendC::PipeBarrier<PIPE_ALL>();
-            AscendC::DataCopy(outY[off], buf, work);
+            SingleLayerLstmVec::StoreToGm<TIn>(outH[off], nh, work);
+            AscendC::PipeBarrier<PIPE_ALL>();
+            SingleLayerLstmVec::StoreToGm<TIn>(outY[off], nh, work);
         } else {
-            AscendC::DataCopy(outC[off], zero, work);
-            AscendC::DataCopy(outH[off], zero, work);
-            AscendC::DataCopy(outY[off], zero, work);
+            SingleLayerLstmVec::StoreToGm<TIn>(outC[off], nzero, work);
+            SingleLayerLstmVec::StoreToGm<TIn>(outH[off], nzero, work);
+            SingleLayerLstmVec::StoreToGm<TIn>(outY[off], nzero, work);
         }
         AscendC::PipeBarrier<PIPE_ALL>();
     }
 }
 
 /* `tanhc` is written straight into its output by phase B, so only its tail needs clearing. */
+template <typename TIn>
 __aicore__ inline void ClearTanhcTail(const SingleLayerLstmCube::RowStripe& stripe, uint32_t blockBase,
-                                      AscendC::GlobalTensor<float> outTanhc, const SingleLayerLstmFwd::Layout& L, uint32_t seqLenMax)
+                                      AscendC::GlobalTensor<TIn> outTanhc, const SingleLayerLstmFwd::Layout& L, uint32_t seqLenMax)
 {
     if (stripe.count == 0 || seqLenMax >= L.steps) {
         return;
     }
     AscendC::LocalTensor<float> zero(AscendC::TPosition::VECCALC, L.t2, L.plane);
+    AscendC::LocalTensor<TIn> nzbuf(AscendC::TPosition::VECCALC, L.nzero, L.plane);
     const uint32_t work = stripe.count * L.hid;
     const uint32_t gRow = blockBase + stripe.base;
+    /* Re-made rather than inherited from ScatterPlanes: that function returns early on its own
+     * conditions, so `nzero` holding a narrowed zero here would be an assumption about a caller. */
+    AscendC::Duplicate(zero, 0.0f, work);
+    AscendC::PipeBarrier<PIPE_ALL>();
+    const AscendC::LocalTensor<TIn> nzero = SingleLayerLstmVec::Narrowed<TIn>(nzbuf, zero, work);
+    AscendC::PipeBarrier<PIPE_ALL>();
     for (uint32_t t = seqLenMax; t < L.steps; ++t) {
-        AscendC::DataCopy(outTanhc[(t * L.mAll + gRow) * L.hid], zero, work);
+        SingleLayerLstmVec::StoreToGm<TIn>(outTanhc[(t * L.mAll + gRow) * L.hid], nzero, work);
     }
     AscendC::PipeBarrier<PIPE_ALL>();
 }
@@ -193,52 +234,71 @@ extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM
      * Measured through aclnn, not assumed. */
     __gm__ float* ws = reinterpret_cast<__gm__ float*>(workspace);
 
-    AscendC::GlobalTensor<float> xGM, wGM, bGM, h0GM, c0GM, igGM, hAllGM, cAllGM, storeGM;
-    AscendC::GlobalTensor<float> oY, oH, oC, oI, oJ, oF, oO, oTanhc;
-    xGM.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(x));
-    wGM.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(w));
+    /* THE WORKSPACE IS FP32 WHATEVER THE CALLER'S WIDTH IS. igates, hAll, cAll and store carry the
+     * recurrence's own numbers, not the caller's -- narrowing them would put the rounding the
+     * outputs take once per element onto every intermediate as well. */
+    using TIn = SingleLayerLstmIn;
+    AscendC::GlobalTensor<TIn> xGM, wGM, h0GM, c0GM;
+    AscendC::GlobalTensor<float> bGM, igGM, hAllGM, cAllGM, storeGM;
+    AscendC::GlobalTensor<TIn> oY, oH, oC, oI, oJ, oF, oO, oTanhc;
+    xGM.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(x));
+    wGM.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(w));
+    /* `b` is fp32 in the operator's signature for every one of the three dtype combinations -- the
+     * bias table takes nothing else, and [4H] is small enough to convert at the aclnn level. See
+     * the note on `b` in op_host/single_layer_lstm_def.cpp. */
     bGM.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(b));
-    h0GM.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(init_h));
-    c0GM.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(init_c));
+    h0GM.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(init_h));
+    c0GM.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(init_c));
     igGM.SetGlobalBuffer(ws + tilingData.offIgates);
     hAllGM.SetGlobalBuffer(ws + tilingData.offHAll);
     cAllGM.SetGlobalBuffer(ws + tilingData.offCAll);
     storeGM.SetGlobalBuffer(ws + tilingData.offStore);
-    oY.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(y));
-    oH.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(output_h));
-    oC.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(output_c));
-    oI.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(out_i));
-    oJ.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(out_j));
-    oF.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(out_f));
-    oO.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(out_o));
-    oTanhc.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(out_tanhc));
+    oY.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(y));
+    oH.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(output_h));
+    oC.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(output_c));
+    oI.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(out_i));
+    oJ.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(out_j));
+    oF.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(out_f));
+    oO.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(out_o));
+    oTanhc.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(out_tanhc));
 
-    const SingleLayerLstmProj::Layout PL(mBlk, tilingData.tChunk, tilingData.kChunk, I, H, B, T);
-    const SingleLayerLstmFwd::Layout L(B, H, T, mBlk);
+    const SingleLayerLstmProj::Layout<TIn> PL(mBlk, tilingData.tChunk, tilingData.kChunk, I, H, B, T);
+    /* sizeof(TIn) is what sizes the narrow staging planes and the W_hh^T widening chunk. op_host
+     * passes the same number to SingleLayerLstmBudget::RecurrenceFits, so the shape this kernel
+     * runs was accepted against THIS layout and not against a re-derivation of it. */
+    const SingleLayerLstmFwd::Layout L(B, H, T, mBlk, static_cast<uint32_t>(sizeof(TIn)));
+
+    /* w[I:] is [H, 4H] -- exactly W_hh TRANSPOSED, which is what the recurrence's cube wants, and it
+     * is a contiguous row range of the fused weight. A caller holding a PyTorch-style weight_hh has
+     * to materialise that transpose once; here it is a pointer offset.
+     *
+     * BOTH HALVES NEED IT NOW. At fp32 the cube loads it; at fp16 and bf16 AIV0 widens it into the
+     * same L1 tiles, because only a vector core can convert. Which of the two runs is decided
+     * inside SingleLayerLstmFwd::CubeLoop / VectorLoop by sizeof(TIn), so the address is computed
+     * once here and handed to both. */
+    AscendC::GlobalTensor<TIn> wHhT;
+    wHhT.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(w) + static_cast<size_t>(I) * SingleLayerLstmFwd::GATES * H);
 
     if ASCEND_IS_AIC {
-        SingleLayerLstmProj::CubeProject(xGM, wGM, bGM, blockBase, PL);
+        SingleLayerLstmProj::CubeProject<TIn>(xGM, wGM, bGM, blockBase, PL);
         SingleLayerLstmProj::CubeBoundary();
 #ifndef SINGLE_LAYER_LSTM_ONLY_PHASE_A
-        /* w[I:] is [H, 4H] -- exactly W_hh TRANSPOSED, which is what the recurrence's cube wants,
-         * and it is a contiguous row range of the fused weight. A caller holding a PyTorch-style
-         * weight_hh has to materialise that transpose once; here it is a pointer offset. */
-        AscendC::GlobalTensor<float> wHhT;
-        wHhT.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(w) + static_cast<size_t>(I) * SingleLayerLstmFwd::GATES * H);
-        SingleLayerLstmFwd::CubeLoop(wHhT, L);
+        SingleLayerLstmFwd::CubeLoop<TIn>(wHhT, L);
 #endif
     }
     if ASCEND_IS_AIV {
-        SingleLayerLstmProj::VectorProject(igGM, blockBase, PL);
+        SingleLayerLstmProj::VectorProject<TIn>(igGM, blockBase, PL);
         SingleLayerLstmProj::VectorBoundary();
 #ifndef SINGLE_LAYER_LSTM_ONLY_PHASE_A
         const SingleLayerLstmCube::RowStripe stripe = SingleLayerLstmCube::DrainStripe(L.m, SingleLayerLstmFwd::SPLIT, AscendC::GetSubBlockIdx());
         /* wantCo is 1 unconditionally: `tanhc` is a declared output, and an output nobody writes
          * returns whatever was in the caller's buffer. */
-        SingleLayerLstmFwd::VectorLoop(stripe, blockBase, igGM, h0GM, c0GM, hAllGM, cAllGM, storeGM, oTanhc, 1, L);
+        SingleLayerLstmFwd::VectorLoop<TIn>(stripe, blockBase, igGM, wHhT, h0GM, c0GM, hAllGM, cAllGM, storeGM,
+                                            oTanhc, 1, L);
         AscendC::PipeBarrier<PIPE_ALL>();
-        ScatterPlanes(stripe, blockBase, hAllGM, cAllGM, storeGM, oY, oH, oC, oI, oJ, oF, oO, L, tilingData.seqLenMax);
-        ClearTanhcTail(stripe, blockBase, oTanhc, L, tilingData.seqLenMax);
+        ScatterPlanes<TIn>(stripe, blockBase, hAllGM, cAllGM, storeGM, oY, oH, oC, oI, oJ, oF, oO, L,
+                           tilingData.seqLenMax);
+        ClearTanhcTail<TIn>(stripe, blockBase, oTanhc, L, tilingData.seqLenMax);
 #endif
     }
     AscendC::PipeBarrier<PIPE_ALL>();

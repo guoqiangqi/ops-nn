@@ -34,6 +34,16 @@
  *
  * K IS BLOCKED. B is [I, H] and I is an input dimension: at I=256 H=128 that tile is 128 KB against
  * L0B's 64 KB. `kChunk` divides I exactly -- see op_host/arch35/single_layer_lstm_budget.h.
+ *
+ * THIS IS THE ONLY PHASE THE OPERATOR'S DTYPE REACHES: x and w[0:I] enter the cube at the caller's
+ * width, and L0C, the bias table and everything downstream are fp32 regardless. Why it is arranged
+ * that way is in single_layer_lstm_layout.h.
+ *
+ * WHAT THE NARROW WIDTHS MOVE. C0 is 32 BYTES, so the fractal is 16x8 at fp32 and 16x16 at fp16 and
+ * bf16. `input_size` therefore has to be a multiple of 16 rather than 8, and both the L0A ceiling
+ * on `tChunk` and the L0B ceiling on `kChunk` double. `hidden_size` keeps its multiple-of-8 rule:
+ * it is the N axis here, where a partial fractal's pad columns are computed and then not drained --
+ * the same arrangement as the bias-table pad below and the M pad row MmadM's floor of 2 produces.
  */
 #ifndef OPS_RNN_SINGLE_LAYER_LSTM_PROJ_IMPL_H
 #define OPS_RNN_SINGLE_LAYER_LSTM_PROJ_IMPL_H
@@ -51,8 +61,16 @@
 namespace SingleLayerLstmProj {
 
 /* On-chip layout for one projection chunk. Same discipline as SingleLayerLstmFwd::Layout: both cores build it from
- * the same scalars, which is how they agree on every address without exchanging any. */
+ * the same scalars, which is how they agree on every address without exchanging any.
+ *
+ * Templated on the CALLER's element type, which is what x and w[0:I] occupy in L1 and L0A/L0B. The
+ * host cannot instantiate this (it includes kernel_operator.h), so op_host re-derives the same
+ * extents in SingleLayerLstmBudget::PickProjTiling from an element WIDTH -- the two must be read
+ * together, and the width is that function's `inBytes` parameter. */
+template <typename TIn>
 struct Layout {
+    static constexpr uint32_t C0IN = SingleLayerLstmCube::C0<TIn>();
+
     uint32_t mBlk, tChunk, kChunk, inSize, hid, batch, steps;
     uint32_t m; // rows in one chunk = tChunk * mBlk
     uint32_t a1Elems, bElems, cElems;
@@ -65,16 +83,22 @@ struct Layout {
                              uint32_t tIn)
         : mBlk(mBlkIn), tChunk(tcIn), kChunk(kcIn), inSize(iIn), hid(hIn), batch(bIn), steps(tIn), m(tcIn * mBlkIn)
     {
-        const uint32_t c0 = SingleLayerLstmFwd::C0F;
+        const uint32_t c0 = C0IN;
         a1Elems = SingleLayerLstmCube::CeilDiv(inSize, c0) * SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * c0;  // [m, I]
         bElems = SingleLayerLstmCube::CeilDiv(hid, c0) * SingleLayerLstmCube::CeilAlign(kChunk, SingleLayerLstmCube::CUBE_BLOCK) * c0; // [kChunk, H]
+        /* L0C is fp32 whatever the operands are, so its extent is aligned to CUBE_BLOCK on both
+         * axes and does NOT follow C0IN. */
         cElems = SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * SingleLayerLstmCube::CeilAlign(hid, SingleLayerLstmCube::CUBE_BLOCK);
         rowsMax = SingleLayerLstmCube::DrainRowsMax(m, SingleLayerLstmFwd::SPLIT);
         plane = rowsMax * hid;
 
         SingleLayerLstmCube::Bump l1;
-        l1.TakeT<float>(a1Elems); // A tile at offset 0
-        bOff = l1.TakeT<float>(bElems);
+        l1.TakeT<TIn>(a1Elems); // A tile at offset 0
+        bOff = l1.TakeT<TIn>(bElems);
+        /* The bias is fp32 in the operator's own signature, not the caller's width. The bias table
+         * takes fp32 and nothing else (SingleLayerLstmCube::LoadBiasToBT), and `b` is [4H] -- small
+         * enough that converting it once at the aclnn level costs less than a cross-core widening
+         * round inside the phase A handshake would. See the note on `b` in single_layer_lstm_def.cpp. */
         biasL1Off = l1.TakeT<float>(SingleLayerLstmCube::BtElems(hid));
         l1Bytes = l1.cur;
 
@@ -87,16 +111,17 @@ struct Layout {
     }
 };
 
-/* Cube half. `xGM` is [T, B, I]; `wGM` is the fused [I+H, 4H], of which only the first I rows are
- * ours. `bGM` is [4H]. */
-__aicore__ inline void CubeProject(AscendC::GlobalTensor<float> xGM, AscendC::GlobalTensor<float> wGM,
-                                   AscendC::GlobalTensor<float> bGM, uint32_t blockBase, const Layout& L)
+/* Cube half. `xGM` is [T, B, I] and `wGM` the fused [I+H, 4H], both at the caller's width, of which
+ * only the first I rows of w are ours. `bGM` is [4H] and is fp32 whatever the caller's width is. */
+template <typename TIn>
+__aicore__ inline void CubeProject(AscendC::GlobalTensor<TIn> xGM, AscendC::GlobalTensor<TIn> wGM,
+                                   AscendC::GlobalTensor<float> bGM, uint32_t blockBase, const Layout<TIn>& L)
 {
-    AscendC::LocalTensor<float> a1(AscendC::TPosition::A1, 0, L.a1Elems);
-    AscendC::LocalTensor<float> b1(AscendC::TPosition::B1, L.bOff, L.bElems);
+    AscendC::LocalTensor<TIn> a1(AscendC::TPosition::A1, 0, L.a1Elems);
+    AscendC::LocalTensor<TIn> b1(AscendC::TPosition::B1, L.bOff, L.bElems);
     AscendC::LocalTensor<float> bl1(AscendC::TPosition::B1, L.biasL1Off, SingleLayerLstmCube::BtElems(L.hid));
-    AscendC::LocalTensor<float> a2(AscendC::TPosition::A2, 0, L.a1Elems);
-    AscendC::LocalTensor<float> b2(AscendC::TPosition::B2, 0, L.bElems);
+    AscendC::LocalTensor<TIn> a2(AscendC::TPosition::A2, 0, L.a1Elems);
+    AscendC::LocalTensor<TIn> b2(AscendC::TPosition::B2, 0, L.bElems);
     AscendC::LocalTensor<float> c(AscendC::TPosition::CO1, 0, L.cElems);
     AscendC::LocalTensor<float> bt(AscendC::TPosition::C2, L.btOff, SingleLayerLstmCube::BtElems(L.hid));
     AscendC::LocalTensor<float> cub(AscendC::TPosition::VECOUT, L.cubOff, L.plane);
@@ -118,7 +143,7 @@ __aicore__ inline void CubeProject(AscendC::GlobalTensor<float> xGM, AscendC::Gl
              * r*tChunk here (a ROW count used as an ELEMENT offset) overlaps every batch row onto
              * the first 1/c0 of its slot: it builds fine, runs fine, and the projection comes out
              * wrong by O(1). */
-            SingleLayerLstmCube::CopyInNd2Nz<float>(a1[r * L.tChunk * SingleLayerLstmFwd::C0F], xGM[(t0 * L.batch + blockBase + r) * L.inSize], tc,
+            SingleLayerLstmCube::CopyInNd2Nz<TIn>(a1[r * L.tChunk * Layout<TIn>::C0IN], xGM[(t0 * L.batch + blockBase + r) * L.inSize], tc,
                                    L.inSize, L.batch * L.inSize, L.m);
         }
         SingleLayerLstmSync::WaitMte2ToMte1();
@@ -142,14 +167,14 @@ __aicore__ inline void CubeProject(AscendC::GlobalTensor<float> xGM, AscendC::Gl
             for (uint32_t kb = 0; kb < kBlocks; ++kb) {
                 /* w rows [kb*kChunk, +kChunk), columns [g*H, +H). A row range of an [I+H, 4H]
                  * matrix -- contiguous rows, stride 4H. */
-                SingleLayerLstmCube::CopyInNd2Nz<float>(b1, wGM[(kb * L.kChunk) * gw + g * L.hid], L.kChunk, L.hid, gw, L.kChunk);
+                SingleLayerLstmCube::CopyInNd2Nz<TIn>(b1, wGM[(kb * L.kChunk) * gw + g * L.hid], L.kChunk, L.hid, gw, L.kChunk);
                 SingleLayerLstmSync::WaitMte2ToMte1();
                 /* L.m, not mNow: SplitA derives its srcStride from the `m` it is given, and that
                  * stride belongs to the PARENT L1 tile, which is always allocated for L.m rows.
                  * Handing it a smaller m makes it stride by the wrong amount and read the wrong
                  * rows -- silently. Mmad below is the one that gets the real extent. */
-                SingleLayerLstmCube::SplitA<float>(a2, a1[SingleLayerLstmCube::CeilAlign(L.m, SingleLayerLstmCube::CUBE_BLOCK) * kb * L.kChunk], L.m, L.kChunk);
-                SingleLayerLstmCube::SplitB<float>(b2, b1, L.kChunk, L.hid);
+                SingleLayerLstmCube::SplitA<TIn>(a2, a1[SingleLayerLstmCube::CeilAlign(L.m, SingleLayerLstmCube::CUBE_BLOCK) * kb * L.kChunk], L.m, L.kChunk);
+                SingleLayerLstmCube::SplitB<TIn>(b2, b1, L.kChunk, L.hid);
                 SingleLayerLstmSync::WaitMte1ToM();
                 if (kb == 0) {
                     SingleLayerLstmCube::MmadBias(c, a2, b2, bt, mNow, L.hid, L.kChunk); // bias seeds L0C
@@ -175,7 +200,8 @@ __aicore__ inline void CubeProject(AscendC::GlobalTensor<float> xGM, AscendC::Gl
 }
 
 /* Vector half: take each drained gate plane and scatter it into igates[t, row, g*H : (g+1)*H]. */
-__aicore__ inline void VectorProject(AscendC::GlobalTensor<float> igGM, uint32_t blockBase, const Layout& L)
+template <typename TIn>
+__aicore__ inline void VectorProject(AscendC::GlobalTensor<float> igGM, uint32_t blockBase, const Layout<TIn>& L)
 {
     AscendC::LocalTensor<float> cub(AscendC::TPosition::VECOUT, L.cubOff, L.plane);
 
