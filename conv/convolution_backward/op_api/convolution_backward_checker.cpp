@@ -26,11 +26,11 @@ static constexpr const char* ACLNN_CONVOLUTION_BACKWARD_NAME = "aclnnConvolution
 static const std::initializer_list<DataType>& GetDtypeSupportList4ConvBackwardApi(bool transposed)
 {
     if (Ops::NN::AclnnUtil::IsRegbase()) {
-        static const std::initializer_list<DataType> DAV_3510_TRANSPOSED_LIST = {
-            DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16, DataType::DT_HIFLOAT8};
-        static const std::initializer_list<DataType> DAV_3510_NORMAL_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16,
-                                                                             DataType::DT_BF16};
-        return transposed ? DAV_3510_TRANSPOSED_LIST : DAV_3510_NORMAL_LIST;
+        static const std::initializer_list<DataType> TRANSPOSED_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16,
+                                                                        DataType::DT_BF16, DataType::DT_HIFLOAT8};
+        static const std::initializer_list<DataType> NORMAL_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16,
+                                                                    DataType::DT_BF16};
+        return transposed ? TRANSPOSED_LIST : NORMAL_LIST;
     }
     return GetDtypeSupportListBySocVersion();
 }
