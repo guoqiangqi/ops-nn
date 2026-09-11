@@ -72,8 +72,8 @@ public:
 
         if (weight != nullptr) {
             hasWeight_ = true;
-            weightGm.SetGlobalBuffer((__gm__ float*)weight);
-            tBufPool.InitBuffer(weightQue, DOUBLE_BUFFER_NUM, RoundUp<float>(rowFactor_) * sizeof(float));
+            weightGm.SetGlobalBuffer((__gm__ uint8_t*)weight);
+            tBufPool.InitBuffer(weightQue, DOUBLE_BUFFER_NUM, RoundUp<uint8_t>(rowFactor_ * sizeof(float)));
         }
         if constexpr (outputOrigin) {
             yOriginGm.SetGlobalBuffer((__gm__ T0*)yOrigin);
@@ -133,10 +133,12 @@ public:
             int64_t curRowFactor = (rowOuterIdx == rowOuterLoop - 1) ? tailRowFactor : rowFactor_;
             // copy in weight
             if (hasWeight_) {
-                weightLocal = weightQue.template AllocTensor<float>();
-                CopyIn(weightGm[weightGmBaseOffset + rowOuterIdx * rowFactor_], weightLocal, 1, curRowFactor);
-                weightQue.template EnQue(weightLocal);
-                weightLocal = weightQue.template DeQue<float>();
+                const uint32_t weightBytes = tilingData->weightType == 2 ? sizeof(float) : sizeof(uint16_t);
+                weightRawLocal = weightQue.template AllocTensor<uint8_t>();
+                CopyIn(weightGm[(weightGmBaseOffset + rowOuterIdx * rowFactor_) * weightBytes], weightRawLocal, 1,
+                       curRowFactor * weightBytes);
+                weightQue.template EnQue(weightRawLocal);
+                weightRawLocal = weightQue.template DeQue<uint8_t>();
             }
 
             for (int64_t dLoopIdx = 0; dLoopIdx < dLoop_; dLoopIdx++) {
@@ -162,27 +164,15 @@ public:
                 scaleLocal = scaleQue.template AllocTensor<T2>();
                 if (hasClampLimit_) {
                     if (hasWeight_) {
-                        Policy::template Prepare<true, true>(
-                            yOriginLocal, yFp32Local, scaleLocal.template ReinterpretCast<uint8_t>(), invScaleLocal,
-                            x0Local, x1Local, weightLocal, clampLimit_, alpha_, bias_, curRowFactor, curDFactor,
-                            dFactor_);
+                        Prepare<true, true>(curRowFactor, curDFactor);
                     } else {
-                        Policy::template Prepare<true, false>(
-                            yOriginLocal, yFp32Local, scaleLocal.template ReinterpretCast<uint8_t>(), invScaleLocal,
-                            x0Local, x1Local, weightLocal, clampLimit_, alpha_, bias_, curRowFactor, curDFactor,
-                            dFactor_);
+                        Prepare<true, false>(curRowFactor, curDFactor);
                     }
                 } else {
                     if (hasWeight_) {
-                        Policy::template Prepare<false, true>(
-                            yOriginLocal, yFp32Local, scaleLocal.template ReinterpretCast<uint8_t>(), invScaleLocal,
-                            x0Local, x1Local, weightLocal, clampLimit_, alpha_, bias_, curRowFactor, curDFactor,
-                            dFactor_);
+                        Prepare<false, true>(curRowFactor, curDFactor);
                     } else {
-                        Policy::template Prepare<false, false>(
-                            yOriginLocal, yFp32Local, scaleLocal.template ReinterpretCast<uint8_t>(), invScaleLocal,
-                            x0Local, x1Local, weightLocal, clampLimit_, alpha_, bias_, curRowFactor, curDFactor,
-                            dFactor_);
+                        Prepare<false, false>(curRowFactor, curDFactor);
                     }
                 }
 
@@ -279,12 +269,38 @@ public:
                 }
             }
             if (hasWeight_) {
-                weightQue.template FreeTensor(weightLocal);
+                weightQue.template FreeTensor(weightRawLocal);
             }
         }
     }
 
 private:
+    template <bool hasClamp, bool hasWeight>
+    __aicore__ inline void Prepare(uint16_t rows, uint32_t cols)
+    {
+        if constexpr (!hasWeight) {
+            Policy::template Prepare<hasClamp, false>(
+                yOriginLocal, yFp32Local, scaleLocal.template ReinterpretCast<uint8_t>(), invScaleLocal, x0Local,
+                x1Local, weightRawLocal.template ReinterpretCast<float>(), clampLimit_, alpha_, bias_, rows, cols,
+                dFactor_);
+        } else if (tilingData->weightType == 0) {
+            Policy::template Prepare<hasClamp, true>(
+                yOriginLocal, yFp32Local, scaleLocal.template ReinterpretCast<uint8_t>(), invScaleLocal, x0Local,
+                x1Local, weightRawLocal.template ReinterpretCast<half>(), clampLimit_, alpha_, bias_, rows, cols,
+                dFactor_);
+        } else if (tilingData->weightType == 1) {
+            Policy::template Prepare<hasClamp, true>(
+                yOriginLocal, yFp32Local, scaleLocal.template ReinterpretCast<uint8_t>(), invScaleLocal, x0Local,
+                x1Local, weightRawLocal.template ReinterpretCast<bfloat16_t>(), clampLimit_, alpha_, bias_, rows, cols,
+                dFactor_);
+        } else {
+            Policy::template Prepare<hasClamp, true>(
+                yOriginLocal, yFp32Local, scaleLocal.template ReinterpretCast<uint8_t>(), invScaleLocal, x0Local,
+                x1Local, weightRawLocal.template ReinterpretCast<float>(), clampLimit_, alpha_, bias_, rows, cols,
+                dFactor_);
+        }
+    }
+
     __aicore__ inline uint16_t Fp4MaxExponent() const
     {
         if constexpr (IsSameType<T1, fp4x2_e2m1_t>::value) {
@@ -326,7 +342,7 @@ private:
     GlobalTensor<int8_t> yByteGm;
     GlobalTensor<T2> scaleGm;
     GlobalTensor<uint8_t> scaleByteGm;
-    GlobalTensor<float> weightGm;
+    GlobalTensor<uint8_t> weightGm;
     GlobalTensor<T0> yOriginGm;
     GlobalTensor<int64_t> groupIndexGm;
 
@@ -350,7 +366,7 @@ private:
     LocalTensor<T1> yLocal;
     LocalTensor<int8_t> yByteLocal;
     LocalTensor<T2> scaleLocal;
-    LocalTensor<float> weightLocal;
+    LocalTensor<uint8_t> weightRawLocal;
     LocalTensor<T0> yOriginLocal;
     LocalTensor<float> yFp32Local;
     LocalTensor<float> invScaleLocal;

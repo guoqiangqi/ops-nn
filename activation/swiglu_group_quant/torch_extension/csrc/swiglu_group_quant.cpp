@@ -214,9 +214,11 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> swiglu_group_quant_v2(
     auto groupContiguous = ContiguousOptional(groupIndex);
     if (weightContiguous.has_value()) {
         CheckNpuTensor(*weightContiguous, "weight");
-        TORCH_CHECK(weightContiguous->scalar_type() == at::ScalarType::Float &&
+        const auto weightType = weightContiguous->scalar_type();
+        TORCH_CHECK((weightType == at::ScalarType::Half || weightType == at::ScalarType::BFloat16 ||
+                     weightType == at::ScalarType::Float) &&
                         weightContiguous->numel() == x.numel() / x.size(-1),
-                    "V2 weight must be float32 with T elements");
+                    "V2 weight must be float16, bfloat16 or float32 with T elements");
     }
     if (groupContiguous.has_value()) {
         CheckNpuTensor(*groupContiguous, "group_index");

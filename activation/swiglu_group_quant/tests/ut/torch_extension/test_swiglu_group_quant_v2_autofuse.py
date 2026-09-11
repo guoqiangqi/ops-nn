@@ -51,6 +51,15 @@ def test_v2_meta_rejects_retired_layouts_and_non_mx_mode():
         torch.ops.cann_ops_nn.swiglu_group_quant.v2(x, interleaved=True)
 
 
+@pytest.mark.parametrize("weight_dtype", [torch.float16, torch.bfloat16, torch.float32])
+def test_v2_meta_accepts_all_weight_types(weight_dtype):
+    _load_package()
+    x = torch.empty((3, 256), dtype=torch.float16, device="meta")
+    weight = torch.empty((3,), dtype=weight_dtype, device="meta")
+    outputs = torch.ops.cann_ops_nn.swiglu_group_quant.v2(x, weight)
+    assert tuple(outputs[0].shape) == (3, 128)
+
+
 def test_v2_aot_eager_fullgraph_uses_meta_contract():
     _load_package()
     compiled = torch.compile(

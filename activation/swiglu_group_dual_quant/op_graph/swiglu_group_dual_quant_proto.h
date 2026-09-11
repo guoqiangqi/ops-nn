@@ -15,7 +15,7 @@
 namespace ge {
 REG_OP(SwigluGroupDualQuant)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
-    .OPTIONAL_INPUT(weight, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(weight, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
     .OPTIONAL_INPUT(group_index, TensorType({DT_INT64}))
     .OPTIONAL_INPUT(scale, TensorType({DT_FLOAT}))
     .OUTPUT(y1, TensorType({DT_FLOAT8_E4M3FN}))

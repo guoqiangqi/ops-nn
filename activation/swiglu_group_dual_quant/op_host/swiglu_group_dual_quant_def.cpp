@@ -15,15 +15,18 @@ class SwigluGroupDualQuant : public OpDef {
 public:
     explicit SwigluGroupDualQuant(const char* name) : OpDef(name)
     {
-        const std::vector<ge::DataType> xTypes{ge::DT_FLOAT16, ge::DT_BF16};
-        const std::vector<ge::DataType> floatTypes{ge::DT_FLOAT, ge::DT_FLOAT};
-        const std::vector<ge::DataType> indexTypes{ge::DT_INT64, ge::DT_INT64};
-        const std::vector<ge::DataType> yTypes{ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN};
-        const std::vector<ge::DataType> scaleTypes{ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0};
-        const std::vector<ge::Format> formats{ge::FORMAT_ND, ge::FORMAT_ND};
+        const std::vector<ge::DataType> xTypes{ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+                                               ge::DT_BF16, ge::DT_BF16, ge::DT_BF16};
+        const std::vector<ge::DataType> weightTypes{ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT,
+                                                    ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT};
+        const std::vector<ge::DataType> floatTypes(xTypes.size(), ge::DT_FLOAT);
+        const std::vector<ge::DataType> indexTypes(xTypes.size(), ge::DT_INT64);
+        const std::vector<ge::DataType> yTypes(xTypes.size(), ge::DT_FLOAT8_E4M3FN);
+        const std::vector<ge::DataType> scaleTypes(xTypes.size(), ge::DT_FLOAT8_E8M0);
+        const std::vector<ge::Format> formats(xTypes.size(), ge::FORMAT_ND);
 
         this->Input("x").ParamType(REQUIRED).DataType(xTypes).Format(formats).UnknownShapeFormat(formats);
-        this->Input("weight").ParamType(OPTIONAL).DataType(floatTypes).Format(formats).UnknownShapeFormat(formats);
+        this->Input("weight").ParamType(OPTIONAL).DataType(weightTypes).Format(formats).UnknownShapeFormat(formats);
         this->Input("group_index").ParamType(OPTIONAL).DataType(indexTypes).Format(formats).UnknownShapeFormat(formats);
         this->Input("scale").ParamType(OPTIONAL).DataType(floatTypes).Format(formats).UnknownShapeFormat(formats);
         this->Output("y1").ParamType(REQUIRED).DataType(yTypes).Format(formats).UnknownShapeFormat(formats);

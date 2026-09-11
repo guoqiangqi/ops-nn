@@ -212,7 +212,7 @@ if _TORCHAIR_AVAILABLE:
             outputs=["y", "y_scale", "y_origin"],
             ir=IrDef("SwigluGroupQuant")
             .input("x", "DT_FLOAT16, DT_BF16")
-            .optional_input("weight", "DT_FLOAT")
+            .optional_input("weight", "DT_FLOAT16, DT_BF16, DT_FLOAT")
             .optional_input("group_index", "DT_INT64")
             .optional_input("scale", "DT_FLOAT")
             .attr("dst_type", attr.Int(GE_DTYPE_FLOAT8_E4M3FN))

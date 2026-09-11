@@ -77,8 +77,8 @@ def _validate_static(
         raise RuntimeError("clamp_limit must be -1 or positive")
     rows, cols = _geometry(x, dim)
     if weight is not None:
-        if weight.dtype != torch.float32:
-            raise RuntimeError("weight must be float32")
+        if weight.dtype not in (torch.float16, torch.bfloat16, torch.float32):
+            raise RuntimeError("weight must be float16, bfloat16 or float32")
         torch._check(
             weight.numel() == rows,
             lambda: "weight must have T elements",

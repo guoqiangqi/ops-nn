@@ -88,7 +88,7 @@ if _TORCHAIR_AVAILABLE:
             outputs=["y1", "mx_scale1", "y2", "mx_scale2", "y_origin"],
             ir=IrDef("SwigluGroupDualQuant")
             .input("x", "DT_FLOAT16, DT_BF16")
-            .optional_input("weight", "DT_FLOAT")
+            .optional_input("weight", "DT_FLOAT16, DT_BF16, DT_FLOAT")
             .optional_input("group_index", "DT_INT64")
             .optional_input("scale", "DT_FLOAT")
             .attr("dst_type", attr.Int(DataType.DT_FLOAT8_E4M3FN))

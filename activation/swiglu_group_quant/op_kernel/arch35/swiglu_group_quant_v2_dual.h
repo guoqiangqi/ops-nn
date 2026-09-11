@@ -33,7 +33,7 @@ public:
         hasGroup_ = (tiling_->flags & (1U << 1)) != 0;
         hasClamp_ = (tiling_->flags & (1U << 2)) != 0;
         if (hasWeight_) {
-            weightGm_.SetGlobalBuffer((__gm__ float*)weight);
+            weightGm_.SetGlobalBuffer((__gm__ uint8_t*)weight);
         }
         if (hasGroup_) {
             groupGm_.SetGlobalBuffer((__gm__ int64_t*)groupIndex);
@@ -48,7 +48,7 @@ public:
         pipe_->InitBuffer(aQue_, 1, rows * SwigluGroupQuant::RoundUp<T0>(cols) * sizeof(T0));
         pipe_->InitBuffer(bQue_, 1, rows * SwigluGroupQuant::RoundUp<T0>(cols) * sizeof(T0));
         if (hasWeight_) {
-            pipe_->InitBuffer(weightQue_, 1, SwigluGroupQuant::RoundUp<float>(rows) * sizeof(float));
+            pipe_->InitBuffer(weightQue_, 1, SwigluGroupQuant::RoundUp<uint8_t>(rows * sizeof(float)));
         }
         pipe_->InitBuffer(y1Que_, 1, rows * SwigluGroupQuant::RoundUp<fp8_e4m3fn_t>(cols));
         pipe_->InitBuffer(y2Que_, 1, rows * SwigluGroupQuant::RoundUp<fp8_e4m3fn_t>(cols));
@@ -135,12 +135,13 @@ private:
         LocalTensor<T0> a;
         LocalTensor<T0> b;
         LoadTile(rowStart, colStart, rows, cols, a, b);
-        LocalTensor<float> weight;
+        LocalTensor<uint8_t> weight;
         if (hasWeight_) {
-            weight = weightQue_.template AllocTensor<float>();
-            SwigluGroupQuant::CopyIn(weightGm_[rowStart], weight, 1, rows);
+            const uint32_t weightBytes = tiling_->weightType == 2 ? sizeof(float) : sizeof(uint16_t);
+            weight = weightQue_.template AllocTensor<uint8_t>();
+            SwigluGroupQuant::CopyIn(weightGm_[rowStart * weightBytes], weight, 1, rows * weightBytes);
             weightQue_.EnQue(weight);
-            weight = weightQue_.template DeQue<float>();
+            weight = weightQue_.template DeQue<uint8_t>();
         }
 
         LocalTensor<float> u = uBuf_.template Get<float>();
@@ -153,22 +154,14 @@ private:
 
         if (hasClamp_) {
             if (hasWeight_) {
-                PrepareUAndScale1<T0, fp8_e4m3fn_t, true, true>(u, scale1, invScale1, a, b, weight, tiling_->clampLimit,
-                                                                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols,
-                                                                cols);
+                Prepare<true, true>(u, scale1, invScale1, a, b, weight, rows, cols);
             } else {
-                PrepareUAndScale1<T0, fp8_e4m3fn_t, true, false>(u, scale1, invScale1, a, b, weight,
-                                                                 tiling_->clampLimit, tiling_->alpha, tiling_->bias,
-                                                                 rows, tiling_->tileCols, cols);
+                Prepare<true, false>(u, scale1, invScale1, a, b, weight, rows, cols);
             }
         } else if (hasWeight_) {
-            PrepareUAndScale1<T0, fp8_e4m3fn_t, false, true>(u, scale1, invScale1, a, b, weight, tiling_->clampLimit,
-                                                             tiling_->alpha, tiling_->bias, rows, tiling_->tileCols,
-                                                             cols);
+            Prepare<false, true>(u, scale1, invScale1, a, b, weight, rows, cols);
         } else {
-            PrepareUAndScale1<T0, fp8_e4m3fn_t, false, false>(u, scale1, invScale1, a, b, weight, tiling_->clampLimit,
-                                                              tiling_->alpha, tiling_->bias, rows, tiling_->tileCols,
-                                                              cols);
+            Prepare<false, false>(u, scale1, invScale1, a, b, weight, rows, cols);
         }
         SwigluGroupQuant::VFProcessSwigluMxFp8Quant<fp8_e4m3fn_t>(y1, u, invScale1, rows, tiling_->tileCols);
         PrepareScale2AndQuantize(u, y2, scale2, rows, tiling_->tileCols);
@@ -210,7 +203,32 @@ private:
     const SwigluGroupDualQuantTilingData* tiling_ = nullptr;
     TPipe* pipe_ = nullptr;
     GlobalTensor<T0> xGm_;
-    GlobalTensor<float> weightGm_;
+    template <bool hasClamp, bool hasWeight>
+    __aicore__ inline void Prepare(const LocalTensor<float>& u, const LocalTensor<uint8_t>& scale,
+                                   const LocalTensor<float>& invScale, const LocalTensor<T0>& a,
+                                   const LocalTensor<T0>& b, const LocalTensor<uint8_t>& weight, uint16_t rows,
+                                   uint32_t cols)
+    {
+        if constexpr (!hasWeight) {
+            PrepareUAndScale1<T0, fp8_e4m3fn_t, float, hasClamp, false>(
+                u, scale, invScale, a, b, weight.template ReinterpretCast<float>(), tiling_->clampLimit,
+                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
+        } else if (tiling_->weightType == 0) {
+            PrepareUAndScale1<T0, fp8_e4m3fn_t, half, hasClamp, true>(
+                u, scale, invScale, a, b, weight.template ReinterpretCast<half>(), tiling_->clampLimit,
+                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
+        } else if (tiling_->weightType == 1) {
+            PrepareUAndScale1<T0, fp8_e4m3fn_t, bfloat16_t, hasClamp, true>(
+                u, scale, invScale, a, b, weight.template ReinterpretCast<bfloat16_t>(), tiling_->clampLimit,
+                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
+        } else {
+            PrepareUAndScale1<T0, fp8_e4m3fn_t, float, hasClamp, true>(
+                u, scale, invScale, a, b, weight.template ReinterpretCast<float>(), tiling_->clampLimit,
+                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
+        }
+    }
+
+    GlobalTensor<uint8_t> weightGm_;
     GlobalTensor<int64_t> groupGm_;
     GlobalTensor<fp8_e4m3fn_t> y1Gm_;
     GlobalTensor<uint8_t> scale1Gm_;

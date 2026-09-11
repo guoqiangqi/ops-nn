@@ -30,7 +30,9 @@ The V2 overload still returns three outputs:
 `x, weight?, group_index?, scale? -> y, y_scale, y_origin`
 
 - `x`: FP16 or BF16; last dimension is `2H`.
-- `weight`: optional FP32, `T` elements.
+- `weight`: optional FP16, BF16 or FP32, `T` elements. FP16/BF16 values remain
+  in their declared dtype in UB and are widened exactly to FP32 in VF registers
+  before multiplication.
 - `group_index`: optional non-empty 1-D INT64 vector in count mode. Its sum is
   the number of leading rows computed; the public three-output shape remains the
   V1 shape based on `T`.
@@ -50,7 +52,7 @@ tiling and kernel entry. It returns:
 
 `x, weight?, group_index?, scale? -> y1, mx_scale1, y2, mx_scale2, y_origin`
 
-It accepts the same input dtypes and numerical attributes as single-axis V2, but
+It accepts the same input and weight dtypes and numerical attributes as single-axis V2, but
 only `dst_type=FLOAT8_E4M3FN` and `quant_mode=5`. With counts `c[g]`,
 `keep=sum(c)`, and its exact eager output shapes are:
 
@@ -95,15 +97,24 @@ depends on its runtime values.
 
 Single V2 and dual route 1 share `PrepareUAndScale1`; dual adds only the grouped
 column task. FP8 conversion reuses the existing low-level conversion helper. FP4
-uses a V2-only FP32 policy so optional FP32 row weights are not silently cast to
-B16. Its shared exponent follows the preserved Golden's BF16-rounded amax rule,
+uses a V2-only FP32 numerical policy so optional row weights are not silently
+cast to the dtype of `x`. Its shared exponent follows the preserved Golden's BF16-rounded amax rule,
 and exact input negative zero is canonicalized like the Golden.
 
 At the worst single-axis FP4 tile (`64 x 128`, with weight), Host plans 155,072
 bytes of UB: 65,536 input queues, 32,768 FP32 U, 43,328 packed-output/FP32/FP4
 scratch, 640 scale queue, 4,096 reciprocal scratch, 512 weight queue and 8,192
-guard bytes. Host rejects a plan larger than the platform UB. Single-axis never
+guard bytes. The weight allowance covers the worst-case double-buffered FP32
+queue; B16 weights need only the smaller B16 queue and are widened in registers.
+Host rejects a plan larger than the platform UB. Single-axis never
 allocates route-2 resources.
+
+Optional-input dtypes are absent from the packaged `simplifiedKey`. Separate
+FP16/BF16/FP32-weight binaries would therefore collide and could dispatch an
+FP32 kernel for B16 storage. V2 avoids that packaging hazard with one kernel per
+existing x/output tuple: Host writes `weightType` into the V2-only tiling data,
+and Kernel selects FP16, BF16 or FP32 loading at runtime. The original 15
+single-axis binary entries are unchanged.
 
 ## Golden preservation and adaptations
 
@@ -124,7 +135,10 @@ choices pending upstream confirmation, not author-confirmed requirements.
 
 - Combined ascend950 package build: passed.
 - Isolated run-package install: passed at
-  `/home/l00947498/CANN/swiglu-split-20260911`.
+  `/home/l00947498/CANN/swiglu-weight-runtime`.
+- Weight dtype matrix: x FP16/BF16 crossed with weight FP16/BF16/FP32; all four
+  single-axis destination types are byte-exact against the Golden/small op, and
+  dual route 1 is byte-exact against the corresponding single-axis result.
 - Single V2 vs `npu_dynamic_mx_quant`: byte-exact for FP16/BF16 and E4M3, E5M2,
   FP4 E2M1, FP4 E1M2.
 - Weighted FP4 randomized Golden: seeds 0-7, FP16/BF16 and both FP4 formats all
@@ -137,7 +151,7 @@ choices pending upstream confirmation, not author-confirmed requirements.
   BF16, H=32/33/63/64/65/96/127/128/129/257 and grouped tails; valid outputs are
   byte-exact and scale padding follows the small operator's physical writes.
 - Torch schema, Meta/Fake and `torch.compile(backend="aot_eager", fullgraph=True)`:
-  12 tests passed from `/dev/shm` (the repository's top-level `activation` package
+  18 tests passed from `/dev/shm` (the repository's top-level `activation` package
   has an unrelated pytest import collision when collected in-place).
 - Pure-CPU dual contract: 8 tests passed. Python syntax checks passed.
 

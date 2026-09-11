@@ -15,6 +15,7 @@ BEGIN_TILING_DATA_DEF(SwigluGroupQuantV2TilingData)
 TILING_DATA_FIELD_DEF(uint32_t, version);
 TILING_DATA_FIELD_DEF(uint32_t, quantMode);
 TILING_DATA_FIELD_DEF(uint32_t, inputType);
+TILING_DATA_FIELD_DEF(uint32_t, weightType);
 TILING_DATA_FIELD_DEF(uint32_t, flags);
 TILING_DATA_FIELD_DEF(int64_t, t);
 TILING_DATA_FIELD_DEF(int64_t, h);
@@ -72,6 +73,7 @@ private:
     uint64_t ubSize_ = 0;
     uint64_t workspaceSize_ = 0;
     ge::DataType inputType_ = ge::DT_UNDEFINED;
+    ge::DataType weightType_ = ge::DT_FLOAT;
     ge::DataType dstType_ = ge::DT_UNDEFINED;
     int64_t t_ = 0;
     int64_t h_ = 0;
