@@ -37,10 +37,7 @@ echo "=== Extracting symbols to weaken from $SO_FILE ==="
 #   SubgraphRewriter.*CustomPassContext                          — D2 (SubgraphRewriter 新增重载)
 #   PatternFusionPassV2 / DecomposePassV2                        — D3 (V2 基类)
 MANGLED_LIST=$(nm -D "$SO_FILE" 2>/dev/null | grep " U " | grep -E \
-    "CustomPassContext.*(GetOptionValue|SetPassName|GetPassName)|\
-     InferShapeUtil|GraphFuseInspectorUtils|\
-     SubgraphRewriter.*CustomPassContext|\
-     PatternFusionPassV2|DecomposePassV2" \
+    "CustomPassContext.*(GetOptionValue|SetPassName|GetPassName)|InferShapeUtil|GraphFuseInspectorUtils|SubgraphRewriter.*CustomPassContext|PatternFusionPassV2|DecomposePassV2" \
     | awk '{print $2}')
 
 if [ -z "$MANGLED_LIST" ]; then

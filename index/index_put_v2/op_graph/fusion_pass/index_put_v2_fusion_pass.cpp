@@ -27,6 +27,7 @@
 #include "log/log.h"
 #include "register/register_custom_pass.h"
 #include "version/ge-compiler_version.h"
+#include "acl/acl_rt.h"
 #include "index_put_v2_utils.h"
 
 namespace ge::fusion {
