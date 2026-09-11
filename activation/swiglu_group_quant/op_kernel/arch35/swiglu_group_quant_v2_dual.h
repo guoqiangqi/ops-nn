@@ -91,7 +91,8 @@ public:
             if (colTiles < cores) {
                 rotate = (rotate + work) % cores;
             }
-            ClearOwnedPadding(group, groupStart, count, colTiles, core, cores);
+            // Match GroupedDynamicMxQuantV2: pair-internal padding is produced by the scale computation,
+            // while complete physical hole rows between groups are intentionally left untouched.
             groupStart += count;
         }
     }
@@ -204,27 +205,6 @@ private:
         SwigluGroupQuant::CopyOut(scale2, scale2Gm_[pair * tiling_->h * 2 + colStart * 2], 1, cols * 2,
                                   (tiling_->h - cols) * 2);
         scale2Que_.FreeTensor(scale2);
-    }
-
-    __aicore__ inline void ClearOwnedPadding(int64_t group, int64_t groupStart, int64_t count, int64_t colTiles,
-                                             int64_t core, int64_t cores)
-    {
-        const int64_t base = groupStart / 64 + group;
-        const int64_t usedEnd = base + SwigluGroupQuant::CeilDiv(count, 64);
-        const int64_t nextStart = groupStart + count;
-        const int64_t ownerEnd = group + 1 == tiling_->groupCount ? tiling_->scale2PairRows :
-                                                                    nextStart / 64 + group + 1;
-        for (int64_t pair = usedEnd; pair < ownerEnd; ++pair) {
-            for (int64_t colTile = 0; colTile < colTiles; ++colTile) {
-                if ((pair * colTiles + colTile) % cores != core) {
-                    continue;
-                }
-                const int64_t colStart = colTile * tiling_->tileCols;
-                const int64_t remainingCols = tiling_->h - colStart;
-                const int64_t cols = remainingCols < tiling_->tileCols ? remainingCols : tiling_->tileCols;
-                InitOutput<uint8_t>(scale2Gm_[pair * tiling_->h * 2 + colStart * 2], cols * 2, 0);
-            }
-        }
     }
 
     const SwigluGroupQuantV2TilingData* tiling_ = nullptr;

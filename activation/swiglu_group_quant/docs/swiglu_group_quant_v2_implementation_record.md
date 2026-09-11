@@ -68,8 +68,10 @@ The V2 contract is:
 - `block_size` accepts 0 or 32; `round_scale` must be true; `scale` must be absent.
 - `output_origin=true` is rejected; output 5 is a typed `[0]` tensor.
 - `alpha`, `bias`, optional FP32 row weight, Clamp enable/disable, exact grouped
-  `keep`, tail rows/columns, and physical scale padding are passed through the V2
-  contract. The retained interface attributes are restricted to `dim=-1` and
+  `keep`, and tail rows/columns are passed through the V2 contract. Route-2 scale
+  layout follows `GroupedDynamicMxQuantV2`: an unused lane inside a pair is byte
+  zero, while complete physical hole rows between groups are left untouched. The
+  retained interface attributes are restricted to `dim=-1` and
   `interleaved=false`; other values are rejected by Torch, GE, shape and tiling.
 - Grouped eager reads counts to allocate exact `keep`. Grouped Meta/Fake rejects
   the data-dependent shape explicitly; no silent `keep=T` fallback is used.
@@ -98,7 +100,7 @@ P01-P09 remain construction decisions from r2, not author-confirmed requirements
 | P01 | V2 exposes modes 1 and 5 only; mode 4 was retired after a mainline value collision. |
 | P02 | Canonical compute view is `[T, 2H]`; output storage is `[keep, H]`. |
 | P03 | B16 activation boundaries and FP32 weighted U are retained. |
-| P04 | Grouped physical scale2 layout retains documented group holes. |
+| P04 | Grouped physical scale2 layout retains documented group holes and matches the small operator's write policy. |
 | P05 | `output_origin=True` is rejected and output 5 is `[0]`. |
 | P06 | No-group static graph shape is supported; grouped Meta is rejected. |
 | P07 | Kernel registration supports FP16/BF16 to E4M3FN. |
@@ -136,8 +138,9 @@ Its extracted code SHA-256 is
 The installed grouped primitive rejects FP32 U, while V2 intentionally supports
 FP32 row weights. No cast was inserted to hide this difference: weighted route 1
 was compared with `npu_dynamic_mx_quant` on FP32 U, and route 2 was separately
-compared with `npu_grouped_dynamic_mx_quant` on the unweighted B16 Golden. All four
-outputs were bit-exact in those supported comparisons.
+compared with `npu_grouped_dynamic_mx_quant` on the unweighted B16 Golden. The
+initial sampled comparisons were bit-exact; the later generalized matrix below
+supersedes that limited result.
 
 ## Commands and results
 
@@ -169,9 +172,14 @@ NPU validation on A5-234/ascend950:
 - Earlier interleaved and non-last-dim device checks passed before the contract was
   narrowed; those modes are no longer present in production code or accepted by
   the public interface.
-- Golden route 1 versus `npu_dynamic_mx_quant`: `y1` and `mx_scale1` bit-exact.
-- Golden route 2 versus `npu_grouped_dynamic_mx_quant`: `y2` and `mx_scale2`
-  bit-exact.
+- Generalized Golden route 1 versus `npu_dynamic_mx_quant`: aligned cases passed,
+  but some H=33/63/65 tail cases exceeded 1e-2 and remain open.
+- Generalized Golden route 2 versus `npu_grouped_dynamic_mx_quant`: all `y2` and
+  all valid `mx_scale2` values were bit-exact. Direct A5 tests with output memory
+  prefilled by 17/85/170/255 proved that the primitive leaves complete group-hole
+  rows untouched and writes byte zero only to an unused lane inside a scale pair;
+  V2 now uses the same write policy. The ST Golden's fixed 1.0 hole rows are a
+  reference-fill convention, not bytes written by the primitive kernel.
 - FakeTensor/Meta: passed with all five shapes and dtypes.
 - autoFuse prerequisite: `aot_eager` fullgraph passed for mode 1 and mode 5;
   `dynamic=True` passed for `[4,256]` and `[6,384]`, with compiled NPU outputs
