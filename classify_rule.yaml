@@ -94,6 +94,9 @@ HPTG1@ops-nn:
                 - ops/ops-nn/norm/add_layer_norm_quant/op_host/add_layer_norm_quant_tiling_arch35.cpp
                 - ops/ops-nn/norm/add_layer_norm_quant/op_host/config/ascend950/
                 - ops/ops-nn/norm/add_layer_norm_quant/op_kernel/arch35/
+                - ops/ops-nn/norm/quantize_add_layer_norm/op_host/quantize_add_layer_norm_tiling_arch35.cpp
+                - ops/ops-nn/norm/quantize_add_layer_norm/op_host/config/ascend950/
+                - ops/ops-nn/norm/quantize_add_layer_norm/op_kernel/arch35/
                 - ops/ops-nn/norm/add_rms_norm/op_host/add_rms_norm_tiling_arch35.h
                 - ops/ops-nn/norm/add_rms_norm/op_kernel/arch35/
                 - ops/ops-nn/common/src/framework/unique_onnx_plugin.cpp
@@ -433,6 +436,7 @@ convolution_backprop@ops-nn:
         - ops/ops-nn/conv/convolution_backward/op_api/
         - ops/ops-nn/conv/common/op_host/conv_backprop_infershape.cpp
         - ops/ops-nn/conv/extend_conv_transpose/op_host/
+        - ops/ops-nn/conv/extend_conv_transpose_v2/op_host/
       opensource_style: null
       kernel_style: null
     unrelease:
@@ -450,6 +454,9 @@ convolution_backprop@ops-nn:
       - ops/ops-nn/conv/extend_conv_transpose/op_host/*.h
       - ops/ops-nn/conv/extend_conv_transpose/op_host/*/*.h
       - ops/ops-nn/conv/extend_conv_transpose/op_host/extend_conv_transpose_def.cpp
+      - ops/ops-nn/conv/extend_conv_transpose_v2/op_host/*.h
+      - ops/ops-nn/conv/extend_conv_transpose_v2/op_host/*/*.h
+      - ops/ops-nn/conv/extend_conv_transpose_v2/op_kernel/
 activation-c@ops-nn:
   src:
     release:
@@ -1372,7 +1379,7 @@ norm-c@ops-nn:
         - ops/ops-nn/norm/add_rms_norm_quant/op_host/op_api/add_rms_norm_quant.cpp
         - ops/ops-nn/norm/add_rms_norm_quant/op_host/op_api/add_rms_norm_quant.h
         - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant.cpp
-        - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant.h
+        - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant_kernel.h
         - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant_base.h
         - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant_single_n.h
         - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant_split_d.h
@@ -1442,7 +1449,7 @@ norm-c@ops-nn:
         - ops/ops-nn/norm/group_norm_grad/op_host/op_api/group_norm_grad.cpp
         - ops/ops-nn/norm/group_norm_grad/op_host/op_api/group_norm_grad.h
         - ops/ops-nn/norm/group_norm_grad/op_kernel/group_norm_grad.cpp
-        - ops/ops-nn/norm/group_norm_grad/op_kernel/group_norm_grad.h
+        - ops/ops-nn/norm/group_norm_grad/op_kernel/group_norm_grad_kernel.h
         - ops/ops-nn/norm/inplace_add_layer_norm/
         - ops/ops-nn/norm/inplace_add_rms_norm/op_graph/inplace_add_rms_norm_proto.h
         - ops/ops-nn/norm/inplace_add_rms_norm/op_host/inplace_add_rms_norm_def.cpp
@@ -2532,6 +2539,9 @@ sort@ops-nn:
   src:
     release:
       style:
+        - ops/ops-nn/index/kth_value/
+        - ops/ops-nn/index/median/
+        - ops/ops-nn/index/nan_median/
         - ops/ops-nn/index/unique_consecutive/op_api/aclnn_unique.cpp
         - ops/ops-nn/index/unique_consecutive/op_api/aclnn_unique.h
         - ops/ops-nn/index/unique_consecutive/op_api/aclnn_unique2.cpp

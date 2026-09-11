@@ -31,9 +31,7 @@ constexpr uint32_t FMP_BLOCK_BYTES = 32; // DataCopy block size in bytes
 //   - FM chunked loading (shared with Conv2dSmallKernelParallelism)
 //   - Weight one-shot loading into L1 (this subclass's only difference)
 
-namespace {
-static constexpr event_t FMP_EVT_WBS_DONE = static_cast<event_t>(0);
-} // namespace
+constexpr event_t FMP_EVT_WBS_DONE = static_cast<event_t>(0);
 
 // FmPartload inherits from Parallelism to reuse the FM-chunked helpers
 // (CalcChunkFmap / CalcChunkFmapW / LoadFmapL1Chunk / SetupLoad3DForChunk /
@@ -57,13 +55,16 @@ private:
     __aicore__ inline void LoadWeightL1Full(GM_ADDR filter);
     __aicore__ inline void ProcessOneBatch(uint32_t kL0, uint32_t kL0Iters, uint32_t kernelHxW, uint32_t convN,
                                            uint64_t hwOut, GM_ADDR y, const ExtendParams* extendParams,
-                                           LocalTensor<weightType>& bl1Full, bool firstCinPrefetched);
+                                           LocalTensor<weightType>& bl1Full, bool firstCinPrefetched, GM_ADDR bias,
+                                           bool& needLoadBias);
     __aicore__ inline void ProcessHwMode(uint32_t kL0, uint32_t kL0Iters, uint32_t kernelHxW, uint32_t mmadN,
                                          uint64_t hwOut, GM_ADDR y, const ExtendParams* extendParams,
-                                         LocalTensor<weightType>& bl1Full, bool firstCinPrefetched);
+                                         LocalTensor<weightType>& bl1Full, bool firstCinPrefetched, GM_ADDR bias,
+                                         bool& needLoadBias);
     __aicore__ inline void ProcessMMode(uint32_t kL0, uint32_t kL0Iters, uint32_t kernelHxW, uint32_t mmadN,
                                         uint64_t hwOut, GM_ADDR y, const ExtendParams* extendParams,
-                                        LocalTensor<weightType>& bl1Full, bool firstCinPrefetched);
+                                        LocalTensor<weightType>& bl1Full, bool firstCinPrefetched, GM_ADDR bias,
+                                        bool& needLoadBias);
 };
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -171,19 +172,9 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
     uint32_t mmadN = AlignB(this->actualCo_, GN0);
     uint64_t hwOut = static_cast<uint64_t>(this->tiling_->hout) * this->tiling_->wout;
 
-    // Stage 1: Load Bias/Scale/ReluWeight into L1 (small, channel-wise), then bias -> L0BT.
-    // LoadBiasToBT only depends on bias (already drained above) and is independent of the
-    // weight copy below (different pipe and buffer), so it is issued before the weight copy.
-    this->LoadBiasScaleL1(bias, extendParams);
-    SetFlag<HardEvent::MTE2_MTE1>(FMP_EVT_WBS_DONE);
-    WaitFlag<HardEvent::MTE2_MTE1>(FMP_EVT_WBS_DONE);
-
-    SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-    WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-
-    if (this->tiling_->hasBias) {
-        this->LoadBiasToBT();
-    }
+    // Stage 1: bias/scale/relu are loaded lazily before the first Mmad (needLoadBias),
+    // overlapping with the fmap/weight MTE2 transfers.
+    bool needLoadBias = true;
 
     this->innerBatchIter_ = 0;
     this->curBatchIdx_ = this->batchStart_;
@@ -196,8 +187,8 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
     this->l1Pingpong_ = 0;
 
     // Stage 2: Weight fullload L1 (one-shot, no per-K splitting). Not drained here: the
-    // chunk-0 prefetch below is enqueued after it in the MTE2 queue, so its
-    // SetFlag(MTE2_MTE1) implicitly covers the weight copy for the first LoadBL0 consumer.
+    // chunk-0 prefetch below is enqueued after it in the MTE2 queue, and the first chunk's
+    // MTE2 wait chain (MTE2_FIX drain + EVT_FMAP_BUF0) implicitly covers the weight copy.
     LoadWeightL1Full(filter);
 
     // Stage 3: Prefetch the first cin block of the first chunk into AL1 buf0, overlapped
@@ -227,7 +218,7 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
         this->curBatchIdx_ = this->batchStart_ + this->innerBatchIter_;
         this->SetFmapGmBatch(x, this->curBatchIdx_, 0);
 
-        ProcessOneBatch(kL0, kL0Iters, kernelHxW, mmadN, hwOut, y, extendParams, bl1Full, true);
+        ProcessOneBatch(kL0, kL0Iters, kernelHxW, mmadN, hwOut, y, extendParams, bl1Full, true, bias, needLoadBias);
         if (this->innerBatchIter_ + 1 < this->singleCoreBatch_) {
             uint32_t savedBatchIdx = this->curBatchIdx_;
             this->curBatchIdx_ = this->batchStart_ + this->innerBatchIter_ + 1;
@@ -252,12 +243,15 @@ Conv2dSmallKernelFmPartload<FmapType, weightType, biasType, out0Type, out1Type, 
                             IsHwMode>::ProcessOneBatch(uint32_t kL0, uint32_t kL0Iters, uint32_t kernelHxW,
                                                        uint32_t convN, uint64_t hwOut, GM_ADDR y,
                                                        const ExtendParams* extendParams,
-                                                       LocalTensor<weightType>& bl1Full, bool firstCinPrefetched)
+                                                       LocalTensor<weightType>& bl1Full, bool firstCinPrefetched,
+                                                       GM_ADDR bias, bool& needLoadBias)
 {
     if constexpr (IsHwMode) {
-        ProcessHwMode(kL0, kL0Iters, kernelHxW, convN, hwOut, y, extendParams, bl1Full, firstCinPrefetched);
+        ProcessHwMode(kL0, kL0Iters, kernelHxW, convN, hwOut, y, extendParams, bl1Full, firstCinPrefetched, bias,
+                      needLoadBias);
     } else {
-        ProcessMMode(kL0, kL0Iters, kernelHxW, convN, hwOut, y, extendParams, bl1Full, firstCinPrefetched);
+        ProcessMMode(kL0, kL0Iters, kernelHxW, convN, hwOut, y, extendParams, bl1Full, firstCinPrefetched, bias,
+                     needLoadBias);
     }
 }
 
@@ -270,7 +264,8 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
                                                                                        GM_ADDR y,
                                                                                        const ExtendParams* extendParams,
                                                                                        LocalTensor<weightType>& bl1Full,
-                                                                                       bool firstCinPrefetched)
+                                                                                       bool firstCinPrefetched,
+                                                                                       GM_ADDR bias, bool& needLoadBias)
 {
     // HW-mode: nested Ho/Wo-chunk loop; each chunk accumulates over all cin blocks.
     // Weight already fully loaded into L1 (one-shot), so loadWeight = false.
@@ -311,7 +306,7 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
 
             this->ProcessCinBlocks(cl0, mp, bl1Full, kL0, kL0Iters, kernelHxW, curHi, padTop, padBottom, hiLoadOff,
                                    curWi, wiLoadOff, curM, hoOff, woOff, padLeft, padRight, false,
-                                   nextChunkPrefetched);
+                                   nextChunkPrefetched, extendParams, bias, 0, needLoadBias, false);
             nextChunkPrefetched = false;
 
             // Next chunk coordinates: W advances first, wrapping into H when the row ends.
@@ -363,7 +358,8 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
                                                                                       GM_ADDR y,
                                                                                       const ExtendParams* extendParams,
                                                                                       LocalTensor<weightType>& bl1Full,
-                                                                                      bool firstCinPrefetched)
+                                                                                      bool firstCinPrefetched,
+                                                                                      GM_ADDR bias, bool& needLoadBias)
 {
     // M-mode: M-loop -> CinL1 chunk loop -> KL0 inner loop -> Fixpipe.
     // Weight already fully loaded into L1 (one-shot), so loadWeight = false.
@@ -396,7 +392,8 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
         // ProcessCinBlocks handles the CinL1 chunk loop + KL0 inner loop internally.
         // loadWeight = false: weight already fully loaded, skip per-chunk LoadWeightL1Block.
         this->ProcessCinBlocks(cl0, mp, bl1Full, kL0, kL0Iters, kernelHxW, curHi, padTop, padBottom, hiLoadOff,
-                               this->orgWin_, 0, curM, mOff, 0, 0, 0, false, nextChunkPrefetched);
+                               this->orgWin_, 0, curM, mOff, 0, 0, 0, false, nextChunkPrefetched, extendParams, bias,
+                               0, needLoadBias, false);
 
         // Prefetch the first cin block of the next M chunk into the alternate L1 buffer,
         // overlapped with this chunk's tail MTE1/MMAD/Fixpipe.

@@ -75,7 +75,19 @@ def __golden_scatter_mul(*input_arrays, **kwargs):
     return [result_t.numpy().astype(out_dtype)]
 
 
-__golden__ = {"kernel": {"scatter_mul": "__golden_scatter_mul"}}
+def __golden_scatter_mul_e2e(var, indices, updates, use_locking=None, **kwargs):
+    """e2e(TF 前端)通路 golden: 入参为框架张量, 还原为 numpy 后复用 kernel 档实现。"""
+
+    def _np(x):
+        return x.numpy() if hasattr(x, "numpy") else np.asarray(x)
+
+    return __golden_scatter_mul(_np(var), _np(indices), _np(updates))
+
+
+__golden__ = {
+    "kernel": {"scatter_mul": "__golden_scatter_mul"},
+    "e2e": {"tf.compat.v1.scatter_mul": "__golden_scatter_mul_e2e"},
+}
 
 # ----------------------------------------------------------------------------
 # TTK 新版 spec 注册（kernel 通路）: 保留原 golden，补三方标杆与自定义输入。
@@ -212,7 +224,9 @@ class _ScatterMulTfCompose:
 
     与 torch 腿的两处一致性(不一致就会系统性假红):
     1) 非法下标(越界/负)按算子语义静默跳过——TF 自己会抛 InvalidArgumentError;
-    2) **不升精度**: 一律用算子自身 dtype 计算, 与 torch 腿同口径。
+    2) **按内核算法转写**: 内核对 fp16 是 LoadWiden 到 fp32 累加、NarrowStore 窄回
+       (scatter_reduce_common_simt.h: "ACC: float for fp16"), 故此处同样先加宽再窄回,
+       与 torch 腿同口径。只在窄类型上算会逐步截断/溢出, 与被测内核不是同一个算法。
     """
 
     def __call__(self, var, indices, updates, **kwargs):
@@ -221,6 +235,9 @@ class _ScatterMulTfCompose:
         work = tf.convert_to_tensor(var)
         if _scatter_noop(work, updates):
             return [work]
+        _tf_dt = work.dtype  # 算子输出 dtype, 出口窄回用
+        if _tf_dt in (tf.float16, tf.bfloat16):
+            work = tf.cast(work, tf.float32)  # 复刻内核 LoadWiden
         upd = tf.reshape(
             tf.convert_to_tensor(updates), tf.concat([[-1], tf.shape(work)[1:]], axis=0)
         )
@@ -232,7 +249,10 @@ class _ScatterMulTfCompose:
             tf.compat.v1.scatter_mul(
                 ref, tf.cast(idx, tf.int32), tf.cast(upd, ref.dtype)
             )
-        return [tf.convert_to_tensor(ref)]
+        out = tf.convert_to_tensor(ref)
+        return [
+            tf.cast(out, _tf_dt) if out.dtype != _tf_dt else out
+        ]  # 复刻 NarrowStore
 
 
 _GOLDEN_FN = __golden_scatter_mul
@@ -245,8 +265,46 @@ class ScatterMulKernelSpec:
     tolerance = _TOL_KERNEL
 
 
+# e2e(TF 前端)通路。不声明则判据回落 TTK 默认 mix_tolerance —— 其 max_abs_error
+# 绝对硬上限(fp16 为 1e-1)对大值域不适配: 数据量级达 65504 时 1 ULP 即 32, 末位
+# 差异必然超限假红。与 kernel 腿同口径走 cross_check L1。
+_TOL_E2E = {
+    "float32": {"standard": "cross_check", "level": "L1"},
+    "float16": {"standard": "cross_check", "level": "L1"},
+    "bfloat16": {"standard": "cross_check", "level": "L1"},
+    "int32": {"standard": "binary_equal"},
+    "int8": {"standard": "binary_equal"},
+    "uint8": {"standard": "binary_equal"},
+}
+
+
+class _TpE2eMul:
+    """e2e 通路三方腿适配: 池的 key 取自 TF API 形参名(ref/indices/updates), 与 def
+    注册名(var/...)不同 —— 直接复用 kernel 腿竞品类会报 "parameter 'var' is not a
+    known input or attribute name", 三方腿整条起不来。按 TF 形参名另立适配类, 内部
+    按位置转调同一竞品类, 不改变竞品语义。"""
+
+    def __call__(self, ref, indices, updates, use_locking=None, **kwargs):
+        return _ScatterMulCompose()(ref, indices, updates)
+
+
+class _TpE2eMulTf:
+    """同上, tf provider 腿。"""
+
+    def __call__(self, ref, indices, updates, use_locking=None, **kwargs):
+        return _ScatterMulTfCompose()(ref, indices, updates)
+
+
+class ScatterMulE2eSpec:
+    """e2e 通路 spec: 三方腿与判据。"""
+
+    third_party = {"torch": _TpE2eMul, "tf": _TpE2eMulTf}
+    tolerance = _TOL_E2E
+
+
 __spec__ = {
     "scatter_mul": "ScatterMulKernelSpec",
+    "tf.compat.v1.scatter_mul": "ScatterMulE2eSpec",
     "aclnnScatterMul": "ScatterMulAclnnSpec",
 }
 
