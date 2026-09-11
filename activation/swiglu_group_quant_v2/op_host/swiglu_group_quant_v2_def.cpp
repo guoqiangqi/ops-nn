@@ -33,7 +33,7 @@ public:
         this->Output("y_origin").ParamType(REQUIRED).DataType(xTypes).Format(formats).UnknownShapeFormat(formats);
 
         this->Attr("dst_type").AttrType(OPTIONAL).Int(ge::DT_FLOAT8_E4M3FN);
-        this->Attr("quant_mode").AttrType(OPTIONAL).Int(4);
+        this->Attr("quant_mode").AttrType(OPTIONAL).Int(5);
         this->Attr("block_size").AttrType(OPTIONAL).Int(32);
         this->Attr("round_scale").AttrType(OPTIONAL).Bool(true);
         this->Attr("clamp_limit").AttrType(OPTIONAL).Float(-1.0f);

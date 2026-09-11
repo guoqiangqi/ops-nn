@@ -31,7 +31,7 @@ def _npu_available():
         return False
 
 
-def _forward(x, quant_mode=4):
+def _forward(x, quant_mode=5):
     return torch.ops.cann_ops_nn.swiglu_group_quant_v2(
         x,
         quant_mode=quant_mode,
@@ -42,8 +42,8 @@ def _assert_output_contract(outputs, rows, cols, quant_mode, input_dtype):
     expected_shapes = [
         (rows, cols),
         (rows, (cols + 63) // 64, 2),
-        (rows, cols) if quant_mode == 4 else (0,),
-        (rows // 64 + 1, cols, 2) if quant_mode == 4 else (0,),
+        (rows, cols) if quant_mode == 5 else (0,),
+        (rows // 64 + 1, cols, 2) if quant_mode == 5 else (0,),
         (0,),
     ]
     expected_dtypes = [
@@ -57,7 +57,7 @@ def _assert_output_contract(outputs, rows, cols, quant_mode, input_dtype):
     assert [output.dtype for output in outputs] == expected_dtypes
 
 
-@pytest.mark.parametrize("quant_mode", [1, 4])
+@pytest.mark.parametrize("quant_mode", [1, 5])
 def test_aot_eager_fullgraph_uses_meta_contract(quant_mode):
     _load_package()
     compiled = torch.compile(
@@ -70,7 +70,7 @@ def test_aot_eager_fullgraph_uses_meta_contract(quant_mode):
 
 
 @pytest.mark.skipif(not _npu_available(), reason="requires an Ascend NPU")
-@pytest.mark.parametrize("quant_mode", [1, 4])
+@pytest.mark.parametrize("quant_mode", [1, 5])
 def test_aot_eager_npu_matches_eager(quant_mode):
     _load_package()
     x = torch.randn((4, 256), dtype=torch.float16, device="npu")
@@ -89,14 +89,14 @@ def test_aot_eager_npu_matches_eager(quant_mode):
 def test_aot_eager_dynamic_symbolic_shapes_match_eager():
     _load_package()
     compiled = torch.compile(
-        lambda x: _forward(x, 4),
+        lambda x: _forward(x, 5),
         backend="aot_eager",
         fullgraph=True,
         dynamic=True,
     )
     for shape in ((4, 256), (6, 384)):
         x = torch.randn(shape, dtype=torch.float16, device="npu")
-        expected = _forward(x, 4)
+        expected = _forward(x, 5)
         actual = compiled(x)
         torch.npu.synchronize()
         assert all(torch.equal(result.cpu(), golden.cpu()) for result, golden in zip(actual, expected))

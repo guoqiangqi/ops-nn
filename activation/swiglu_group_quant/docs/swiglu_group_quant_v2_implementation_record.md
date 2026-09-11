@@ -62,7 +62,9 @@ The V2 contract is:
 - `dst_type=36` maps explicitly to E4M3FN; `dst_type_max` must be finite and does
   not replace the E4M3 maximum 448.
 - `quant_mode=1` returns only route 1 and does not bind or allocate route-2
-  buffers. `quant_mode=4` returns both routes.
+  buffers. `quant_mode=5` returns both routes. The r2 handoff used mode 4; it was
+  migrated to 5 because mode 4 was subsequently reserved by another mainline
+  requirement. The original Golden text remains unchanged.
 - `block_size` accepts 0 or 32; `round_scale` must be true; `scale` must be absent.
 - `output_origin=true` is rejected; output 5 is a typed `[0]` tensor.
 - `alpha`, `bias`, optional FP32 row weight, Clamp enable/disable, exact grouped
@@ -93,7 +95,7 @@ P01-P09 remain construction decisions from r2, not author-confirmed requirements
 
 | Item | Implemented construction choice; author confirmation still pending |
 |---|---|
-| P01 | V2 exposes modes 1 and 4 only. |
+| P01 | V2 exposes modes 1 and 5 only; mode 4 was retired after a mainline value collision. |
 | P02 | Canonical compute view is `[T, 2H]`; output storage is `[keep, H]`. |
 | P03 | B16 activation boundaries and FP32 weighted U are retained. |
 | P04 | Grouped physical scale2 layout retains documented group holes. |
@@ -106,10 +108,10 @@ P01-P09 remain construction decisions from r2, not author-confirmed requirements
 ## Actual UB plan
 
 The tile is 64 rows by 128 columns. Mode 1 retains the shared scheduler's depth-2
-queues. Mode 4 processes one task at a time with depth-1 queues. Route 2 keeps its
+queues. Mode 5 processes one task at a time with depth-1 queues. Route 2 keeps its
 two per-column reciprocal vectors in registers, so it has no reciprocal2 UB.
 
-| Buffer | mode 1 worst case (weight) | mode 4 worst case (weight) |
+| Buffer | mode 1 worst case (weight) | mode 5 worst case (weight) |
 |---|---:|---:|
 | A/B input queues | 65,536 | 32,768 |
 | FP32 U | 32,768 | 32,768 |
@@ -144,7 +146,7 @@ python activation/swiglu_group_quant_v2/tests/assets/test_swiglu_group_quant_v2_
     8 passed
 
 pytest activation/swiglu_group_quant_v2/tests/ut/torch_extension/test_swiglu_group_quant_v2_autofuse.py
-    validates aot_eager/fullgraph Meta plus NPU mode 1, mode 4 and dynamic shapes
+    validates aot_eager/fullgraph Meta plus NPU mode 1, mode 5 and dynamic shapes
 
 bash build.sh --pkg --soc=ascend950 --ops=swiglu_group_quant
     success; /home/l00947498/swiglu_group_quant_v1_566540f_regression_build.log
@@ -160,7 +162,7 @@ isolated extension cache: /home/l00947498/torch-extensions-0ae3b19
 
 NPU validation on A5-234/ascend950:
 
-- Formal packaged Torch API, mode 1 and mode 4: passed.
+- Formal packaged Torch API, mode 1 and mode 5: passed.
 - Same-input route-1 acceptance (`y1`, `mx_scale1`): bit-exact for base, one-row,
   tail-column + FP32 weight + Clamp, 65-row tail, grouped keep, and BF16 cases.
 - Earlier interleaved and non-last-dim device checks passed before the contract was
@@ -170,7 +172,7 @@ NPU validation on A5-234/ascend950:
 - Golden route 2 versus `npu_grouped_dynamic_mx_quant`: `y2` and `mx_scale2`
   bit-exact.
 - FakeTensor/Meta: passed with all five shapes and dtypes.
-- autoFuse prerequisite: `aot_eager` fullgraph passed for mode 1 and mode 4;
+- autoFuse prerequisite: `aot_eager` fullgraph passed for mode 1 and mode 5;
   `dynamic=True` passed for `[4,256]` and `[6,384]`, with compiled NPU outputs
   bit-exact against eager.
 - TorchAir static graph: passed; all four non-empty outputs were bit-exact with

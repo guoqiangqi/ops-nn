@@ -32,7 +32,7 @@ enum AttrIndex : size_t {
 
 constexpr int64_t kDstTypeE4M3Fn = 36;
 constexpr int64_t kSingleAxisMode = 1;
-constexpr int64_t kDualAxisMode = 4;
+constexpr int64_t kDualAxisMode = 5;
 constexpr int64_t kMxBlockSize = 32;
 constexpr int64_t kScalePair = 2;
 constexpr int64_t kScalePairElements = 64;

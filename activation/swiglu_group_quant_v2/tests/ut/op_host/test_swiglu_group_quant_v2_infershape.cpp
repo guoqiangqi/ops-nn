@@ -31,7 +31,7 @@ TEST(SwigluGroupQuantV2InferShape, LastDimCanonicalizesToRowsByH)
 {
     ge::op::SwigluGroupQuantV2 op;
     SetInput(op, "x", {2, 6, 256}, ge::DT_FLOAT16);
-    op.SetAttr("quant_mode", static_cast<int64_t>(4));
+    op.SetAttr("quant_mode", static_cast<int64_t>(5));
 
     ASSERT_EQ(InferShapeTest(op, kV2RuntimeParam), ge::GRAPH_SUCCESS);
     EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), std::vector<int64_t>({12, 128}));
