@@ -9,9 +9,24 @@
  */
 
 #include <gtest/gtest.h>
+#include <utility>
+#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/adaptive_sliding_window_mix_basic_api_tiling.h"
 #include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/quant_batch_matmul_v3_tiling_util.h"
 
 namespace {
+class MixCapabilityProbe : public optiling::AdaptiveSlidingWindowMixBasicAPITiling {
+public:
+    MixCapabilityProbe() : AdaptiveSlidingWindowMixBasicAPITiling(nullptr) {}
+    bool Check(const optiling::QuantBatchMatmulInfo& info)
+    {
+        const auto saved = inputParams_;
+        inputParams_ = info;
+        const bool result = IsCapable();
+        inputParams_ = saved;
+        return result;
+    }
+};
+
 optiling::QuantBatchMatmulInfo MakeNdMixInfo()
 {
     optiling::QuantBatchMatmulInfo info{};
@@ -22,74 +37,96 @@ optiling::QuantBatchMatmulInfo MakeNdMixInfo()
     info.scaleDtype = ge::DT_FLOAT;
     info.hasBias = true;
     info.biasDtype = ge::DT_INT32;
+    info.isPerChannel = true;
     return info;
 }
 } // namespace
 
-TEST(QbmmMixNdCapability, Int8OutputsBiasAndTranspose)
+TEST(QbmmMixNdCapability, OrdinaryMixUsesBlazeForEveryTranspose)
 {
-    for (auto output : {ge::DT_FLOAT16, ge::DT_BF16}) {
-        for (auto bias : {ge::DT_INT32, ge::DT_FLOAT, output}) {
+    MixCapabilityProbe tiling;
+    const bool supported = optiling::IsTensorapiCapable();
+    for (auto dtype : {ge::DT_INT8, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2, ge::DT_HIFLOAT8}) {
+        for (auto output : {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT}) {
+            if (dtype == ge::DT_INT8 && output == ge::DT_FLOAT) {
+                continue;
+            }
             for (int transA : {0, 1}) {
                 for (int transB : {0, 1}) {
                     auto info = MakeNdMixInfo();
+                    info.aDtype = info.bDtype = dtype;
                     info.cDtype = output;
-                    info.biasDtype = bias;
+                    info.biasDtype = ge::DT_FLOAT;
                     info.transA = transA;
                     info.transB = transB;
-                    EXPECT_TRUE(optiling::IsNdMixTensorapi(info));
+                    EXPECT_EQ(tiling.Check(info), supported);
+                    info.isPerChannel = false;
+                    info.isPertoken = true;
+                    EXPECT_EQ(tiling.Check(info), supported);
                 }
             }
         }
     }
 }
 
-TEST(QbmmMixNdCapability, Fp8PairsAndOutputs)
+TEST(QbmmMixNdCapability, Int8BiasAndFp8MixedPairs)
 {
-    for (auto a : {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2}) {
-        for (auto b : {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2}) {
-            for (auto output : {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT}) {
-                auto info = MakeNdMixInfo();
-                info.aDtype = a;
-                info.bDtype = b;
-                info.cDtype = output;
-                info.biasDtype = ge::DT_FLOAT;
-                EXPECT_TRUE(optiling::IsNdMixTensorapi(info));
-                info.biasDtype = ge::DT_INT32;
-                EXPECT_FALSE(optiling::IsNdMixTensorapi(info));
-            }
-        }
+    MixCapabilityProbe tiling;
+    const bool supported = optiling::IsTensorapiCapable();
+    auto info = MakeNdMixInfo();
+    for (auto bias : {ge::DT_INT32, ge::DT_FLOAT, ge::DT_BF16}) {
+        info.biasDtype = bias;
+        EXPECT_EQ(tiling.Check(info), supported);
     }
+    info.aDtype = ge::DT_FLOAT8_E4M3FN;
+    info.bDtype = ge::DT_FLOAT8_E5M2;
+    info.biasDtype = ge::DT_FLOAT;
+    EXPECT_EQ(tiling.Check(info), supported);
+    std::swap(info.aDtype, info.bDtype);
+    EXPECT_EQ(tiling.Check(info), supported);
+    info.isPerChannel = false;
+    info.isPerTensor = info.isDoubleScale = true;
+    info.perTokenScaleDtype = ge::DT_FLOAT;
+    EXPECT_EQ(tiling.Check(info), supported);
 }
 
-TEST(QbmmMixNdCapability, KeepExcludedModesAndNzSeparate)
+TEST(QbmmMixNdCapability, CubeAndExcludedModesDoNotEnterOrdinaryMix)
 {
+    MixCapabilityProbe tiling;
     auto info = MakeNdMixInfo();
-    info.bFormat = ge::FORMAT_FRACTAL_NZ;
-    EXPECT_FALSE(optiling::IsNdMixTensorapi(info));
-    EXPECT_FALSE(optiling::IsMixTensorapi(info)); // Existing NZ rejects INT32 bias.
-    info.biasDtype = ge::DT_FLOAT;
-    EXPECT_TRUE(optiling::IsMixTensorapi(info));
-    info = MakeNdMixInfo();
     info.isPerBlock = true;
-    EXPECT_FALSE(optiling::IsNdMixTensorapi(info));
+    EXPECT_FALSE(tiling.Check(info));
     info = MakeNdMixInfo();
     info.isMxPerGroup = true;
-    EXPECT_FALSE(optiling::IsNdMixTensorapi(info));
+    EXPECT_FALSE(tiling.Check(info));
     info = MakeNdMixInfo();
     info.aDtype = info.bDtype = ge::DT_INT4;
-    EXPECT_FALSE(optiling::IsNdMixTensorapi(info));
-    info = MakeNdMixInfo();
-    info.scaleDtype = ge::DT_FLOAT8_E8M0;
-    EXPECT_FALSE(optiling::IsNdMixTensorapi(info));
+    EXPECT_FALSE(tiling.Check(info));
     info = MakeNdMixInfo();
     info.cDtype = ge::DT_INT32;
-    EXPECT_FALSE(optiling::IsNdMixTensorapi(info));
+    EXPECT_FALSE(tiling.Check(info));
     info = MakeNdMixInfo();
-    info.aDtype = ge::DT_HIFLOAT8;
-    info.bDtype = ge::DT_FLOAT8_E4M3FN;
+    info.scaleDtype = ge::DT_UINT64;
+    EXPECT_FALSE(tiling.Check(info));
+    info = MakeNdMixInfo();
+    info.isPerChannel = false;
+    info.isPerTensor = true; // INT32 bias stays in the Cube per-tensor route.
+    EXPECT_FALSE(tiling.Check(info));
     info.biasDtype = ge::DT_FLOAT;
-    EXPECT_FALSE(optiling::IsNdMixTensorapi(info));
-    info.bDtype = ge::DT_HIFLOAT8;
-    EXPECT_TRUE(optiling::IsNdMixTensorapi(info));
+    EXPECT_EQ(tiling.Check(info), optiling::IsTensorapiCapable());
+}
+
+TEST(QbmmMixNdCapability, ExistingNzAdmissionIsPreserved)
+{
+    MixCapabilityProbe tiling;
+    auto info = MakeNdMixInfo();
+    info.bFormat = ge::FORMAT_FRACTAL_NZ;
+    EXPECT_FALSE(tiling.Check(info)); // Existing NZ excludes INT32 bias.
+    info.biasDtype = ge::DT_FLOAT;
+    EXPECT_EQ(tiling.Check(info), optiling::IsTensorapiCapable());
+    info.transA = 1;
+    EXPECT_FALSE(tiling.Check(info));
+    info.transA = 0;
+    info.aDtype = info.bDtype = ge::DT_FLOAT8_E5M2;
+    EXPECT_FALSE(tiling.Check(info));
 }
