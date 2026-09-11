@@ -1,7 +1,11 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it
- * under the terms of the CANN Open Software License Agreement Version 2.0.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 // Template J: elementwise single-reduction route.
@@ -59,8 +63,7 @@ private:
 };
 
 template <typename D_T_X>
-__aicore__ inline void RenormElementwise<D_T_X>::Init(
-    GM_ADDR x, GM_ADDR y, const RenormTilingData* tilingData)
+__aicore__ inline void RenormElementwise<D_T_X>::Init(GM_ADDR x, GM_ADDR y, const RenormTilingData* tilingData)
 {
     totalElements_ = tilingData->totalElements;
     elementsPerCore_ = tilingData->slicesPerCore;
@@ -156,8 +159,8 @@ __aicore__ inline void RenormElementwise<D_T_X>::Process()
             if (normMode_ == NORM_MODE_P_ZERO) {
                 Compare(maskLocal, workLocal, zerosLocal, CMPMODE::GT, static_cast<int32_t>(aligned));
                 PipeBarrier<PIPE_V>();
-                Select(workLocal, maskLocal, onesLocal, zerosLocal,
-                    SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(aligned));
+                Select(workLocal, maskLocal, onesLocal, zerosLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                       static_cast<int32_t>(aligned));
                 PipeBarrier<PIPE_V>();
             }
 
@@ -169,8 +172,8 @@ __aicore__ inline void RenormElementwise<D_T_X>::Process()
             PipeBarrier<PIPE_V>();
             Muls(workLocal, workLocal, maxNorm_, static_cast<int32_t>(aligned));
             PipeBarrier<PIPE_V>();
-            Select(workLocal, maskLocal, workLocal, onesLocal,
-                SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(aligned));
+            Select(workLocal, maskLocal, workLocal, onesLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                   static_cast<int32_t>(aligned));
             PipeBarrier<PIPE_V>();
 
             // scaleLocal holds the original signed values; workLocal holds
