@@ -24,6 +24,7 @@ bool Conv2dBaseTiling::GetTilingFromRepo()
     string nodeType = context_->GetNodeType();
     auto compileInfoPtr = static_cast<const ConvTilingParseInfo*>(context_->GetCompileInfo());
     OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
+
     auto convOpInfoTmp = *compileInfoPtr;
     string tmpSocVer = convOpInfoTmp.socVersion;
     return QueryTilingBank(tmpSocVer, opInfo_->aicoreNum);
