@@ -674,3 +674,16 @@ block 数：N>1 × C-tile 可行（如 (2,5,5,7,256)→4 blocks），只是 N>1 
 - perf：C-tile 使 argmax/grad/y 缓存 ÷(cX/chunk)，MTE 流量不变（每 tile 只搬
   自己的通道切片），寄存器扫描次数不变（总量摊到 tile）；多出 (cX/chunk−1) 次
   整图/逐窗循环的标量开销，预期远小于 SIMT 回退。
+
+### 15.7 ST 终态：全绿（2026-09-11 闭环）
+
+- 插曲：首次上机六个新 case 全落 SIMT——指纹为旧门拒绝（`cX=256 > 128`），
+  根因是**部署错包**；安装正确包后全部转大 kernel 并 PASS。
+- **case 72–77 全部 PASS**（fp16 C=256 双满 tile 驻留 / bf16 C=192 满尾混合 /
+  fp32 C=128 64×2 / fp16 C=300 尾 44 非 16 对齐 / C=256+front-pad+stride2 /
+  C=256×N=2 四 block 逐窗）——C 轴 tile 三层风险（tile 机制 / chunk=128 寄存器
+  / 尾 tile 对齐+pad+N>1 组合）全部真机闭环。
+- P0-37 待验 case 11/27/28/40/41 同批通过（满 tile C=128 与 C=100 同一闭环）。
+- **验证矩阵终态：76/76 case**（0–77 编号，历史缺口 14/44）。C>128 场景不再
+  回退 SIMT，设计书分支①覆盖扩展至任意 C（受 UB 上限约束，超大 shape 仍按
+  totalBufferSize 门自然回退）。
