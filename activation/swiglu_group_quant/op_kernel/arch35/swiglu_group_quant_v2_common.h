@@ -70,6 +70,25 @@ __aicore__ inline void CopyInPaddedRows(const GlobalTensor<T>& input, const Loca
     for (uint16_t row = 0; row < rows; ++row) {
         SwigluGroupQuant::CopyIn(input[row * rowStride], local[row * localStride], 1, validCols);
     }
+    if (validCols < storageCols) {
+        const uint32_t alignedCols = SwigluGroupQuant::RoundUp<T>(validCols);
+        const event_t mte2ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(mte2ToS);
+        WaitFlag<HardEvent::MTE2_S>(mte2ToS);
+        for (uint16_t row = 0; row < rows; ++row) {
+            for (uint32_t col = validCols; col < alignedCols; ++col) {
+                local.SetValue(row * localStride + col, static_cast<T>(0));
+            }
+        }
+        const event_t sToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+        SetFlag<HardEvent::S_V>(sToV);
+        WaitFlag<HardEvent::S_V>(sToV);
+        if (alignedCols < storageCols) {
+            for (uint16_t row = 0; row < rows; ++row) {
+                Duplicate<T>(local[row * localStride + alignedCols], static_cast<T>(0), storageCols - alignedCols);
+            }
+        }
+    }
 }
 
 template <typename T>
@@ -292,6 +311,23 @@ __simd_vf__ inline void PrepareScale2AndQuantizeVf(__ubuf__ float* uAddr, __ubuf
         ShiftLefts(reciprocalBits, reciprocalBits, static_cast<int16_t>(23), all);
         Select(reciprocalBits, zero, reciprocalBits, zeroMax);
         Or(reciprocal0, reciprocalBits, zero, all);
+
+        if (rows <= 32) {
+            // A short final row-pair has no second 32-row half.  Quantize the real half while reciprocal0 is live
+            // and materialize the unused scale lane as zero; carrying reciprocal0 across the full max1 path made
+            // single-row group tails intermittently consume the zero reciprocal intended for the absent half.
+            Duplicate(scale1, static_cast<uint8_t>(0), allU8);
+            StoreAlign<uint8_t, StoreDist::DIST_INTLV_B8>(
+                scaleAddr + 2 * loop * SwigluGroupQuant::VL_FP32, scale0, scale1, allU8);
+            for (uint16_t row = 0; row < rows; ++row) {
+                SwigluGroupQuant::LoadInputData<float>(
+                    value, uAddr, all, row * uStride + loop * SwigluGroupQuant::VL_FP32);
+                Mul(value, value, (RegTensor<float>&)reciprocal0, all);
+                SwigluGroupQuant::StoreOutputData<fp8_e4m3fn_t>(
+                    yAddr, value, all, row * yStride + loop * SwigluGroupQuant::VL_FP32);
+            }
+            continue;
+        }
 
         Mul(scaled, max1, (RegTensor<float>&)invMax, all);
         ShiftRights(exponent, (RegTensor<uint32_t>&)scaled, static_cast<int16_t>(23), all);
