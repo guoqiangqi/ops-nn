@@ -1,0 +1,102 @@
+# -----------------------------------------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# -----------------------------------------------------------------------------------------------------------
+"""torch.compile/aot_eager coverage required by the autoFuse entry contract."""
+
+import importlib
+
+import pytest
+import torch
+
+
+def _load_package():
+    """Load either the custom wheel or the in-tree canonical package."""
+    try:
+        importlib.import_module("cann_ops_nn_custom")
+    except ModuleNotFoundError:
+        importlib.import_module("cann_ops_nn")
+
+
+def _npu_available():
+    try:
+        importlib.import_module("torch_npu")
+        return hasattr(torch, "npu") and torch.npu.is_available()
+    except (ImportError, RuntimeError):
+        return False
+
+
+def _forward(x, quant_mode=4):
+    return torch.ops.cann_ops_nn.swiglu_group_quant_v2(
+        x,
+        quant_mode=quant_mode,
+    )
+
+
+def _assert_output_contract(outputs, rows, cols, quant_mode, input_dtype):
+    expected_shapes = [
+        (rows, cols),
+        (rows, (cols + 63) // 64, 2),
+        (rows, cols) if quant_mode == 4 else (0,),
+        (rows // 64 + 1, cols, 2) if quant_mode == 4 else (0,),
+        (0,),
+    ]
+    expected_dtypes = [
+        torch.float8_e4m3fn,
+        torch.float8_e8m0fnu,
+        torch.float8_e4m3fn,
+        torch.float8_e8m0fnu,
+        input_dtype,
+    ]
+    assert [tuple(output.shape) for output in outputs] == expected_shapes
+    assert [output.dtype for output in outputs] == expected_dtypes
+
+
+@pytest.mark.parametrize("quant_mode", [1, 4])
+def test_aot_eager_fullgraph_uses_meta_contract(quant_mode):
+    _load_package()
+    compiled = torch.compile(
+        lambda x: _forward(x, quant_mode),
+        backend="aot_eager",
+        fullgraph=True,
+    )
+    outputs = compiled(torch.empty((2, 3, 256), dtype=torch.float16, device="meta"))
+    _assert_output_contract(outputs, rows=6, cols=128, quant_mode=quant_mode, input_dtype=torch.float16)
+
+
+@pytest.mark.skipif(not _npu_available(), reason="requires an Ascend NPU")
+@pytest.mark.parametrize("quant_mode", [1, 4])
+def test_aot_eager_npu_matches_eager(quant_mode):
+    _load_package()
+    x = torch.randn((4, 256), dtype=torch.float16, device="npu")
+    expected = _forward(x, quant_mode)
+    compiled = torch.compile(
+        lambda value: _forward(value, quant_mode),
+        backend="aot_eager",
+        fullgraph=True,
+    )
+    actual = compiled(x)
+    torch.npu.synchronize()
+    assert all(torch.equal(result.cpu(), golden.cpu()) for result, golden in zip(actual, expected))
+
+
+@pytest.mark.skipif(not _npu_available(), reason="requires an Ascend NPU")
+def test_aot_eager_dynamic_symbolic_shapes_match_eager():
+    _load_package()
+    compiled = torch.compile(
+        lambda x: _forward(x, 4),
+        backend="aot_eager",
+        fullgraph=True,
+        dynamic=True,
+    )
+    for shape in ((4, 256), (6, 384)):
+        x = torch.randn(shape, dtype=torch.float16, device="npu")
+        expected = _forward(x, 4)
+        actual = compiled(x)
+        torch.npu.synchronize()
+        assert all(torch.equal(result.cpu(), golden.cpu()) for result, golden in zip(actual, expected))
