@@ -146,7 +146,7 @@ supersedes that limited result.
 
 ```text
 python activation/swiglu_group_quant_v2/tests/assets/test_swiglu_group_quant_v2_contract.py
-    8 passed
+    9 passed
 
 cd activation/swiglu_group_quant_v2/tests/ut/torch_extension
 pytest test_swiglu_group_quant_v2_autofuse.py
@@ -156,10 +156,10 @@ bash build.sh --pkg --soc=ascend950 --ops=swiglu_group_quant
     success; /home/l00947498/swiglu_group_quant_v1_566540f_regression_build.log
 
 bash build.sh --pkg --soc=ascend950 --ops=swiglu_group_quant_v2
-    success at 0ae3b1942;
-    /home/l00947498/swiglu_group_quant_v2_0ae3b19_build.log
+    success after the tail fixes;
+    /tmp/swiglu_half_slab_build.log
 
-isolated run-package root: /home/l00947498/CANN/swiglu-v2-0ae3b19
+isolated run-package root: /home/l00947498/CANN/swiglu-v2-half-slab-debug
 isolated wheel root: /home/l00947498/torch-wheel-0ae3b19
 isolated extension cache: /home/l00947498/torch-extensions-0ae3b19
 ```
@@ -172,14 +172,25 @@ NPU validation on A5-234/ascend950:
 - Earlier interleaved and non-last-dim device checks passed before the contract was
   narrowed; those modes are no longer present in production code or accepted by
   the public interface.
-- Generalized Golden route 1 versus `npu_dynamic_mx_quant`: aligned cases passed,
-  but some H=33/63/65 tail cases exceeded 1e-2 and remain open.
+- Generalized Golden route 1 versus `npu_dynamic_mx_quant`: aligned and tail
+  cases are bit-exact. The former H=33/63/65 failures were caused by the final
+  unpadded B16 DMA block overwriting pre-zeroed UB lanes which then entered amax;
+  V2 now clears those lanes after MTE2 completes.
 - Generalized Golden route 2 versus `npu_grouped_dynamic_mx_quant`: all `y2` and
   all valid `mx_scale2` values were bit-exact. Direct A5 tests with output memory
   prefilled by 17/85/170/255 proved that the primitive leaves complete group-hole
   rows untouched and writes byte zero only to an unused lane inside a scale pair;
   V2 now uses the same write policy. The ST Golden's fixed 1.0 hole rows are a
   reference-fill convention, not bytes written by the primitive kernel.
+- Route 2 formerly produced intermittent all-column corruption for a group's
+  final slab when it contained at most 32 rows. That half slab now quantizes with
+  `reciprocal0` before the absent second-half calculation and explicitly writes
+  zero to the unused scale lane. Two independent generalized runs each passed
+  40/40 cases (`swiglu_group_quant_v2_half_slab_precision_{1,2}.log`), covering
+  FP16/BF16, H=32/33/63/64/65/96/127/128/129/257, counts, keep, Clamp,
+  alpha/bias, and FP32 weight route 1. Weighted route 2 remains without a direct
+  small-op comparison because the installed grouped primitive rejects FP32 U;
+  no cast was introduced.
 - FakeTensor/Meta: passed with all five shapes and dtypes.
 - autoFuse prerequisite: `aot_eager` fullgraph passed for mode 1 and mode 5;
   `dynamic=True` passed for `[4,256]` and `[6,384]`, with compiled NPU outputs

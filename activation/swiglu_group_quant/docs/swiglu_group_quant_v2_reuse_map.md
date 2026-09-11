@@ -5,7 +5,7 @@
 | `SwigluMxQuantPerf::Process` | MX keys through default `LegacyMxPolicy` | mode 1 through explicit `V2MxPolicy` | One scheduler/row-column loop in source; V1 and V2 packages compile |
 | V1 activation/scale helpers | Legacy policy only | none | V1 floor and Cast sequence remain isolated |
 | `PrepareUAndScale1` | none | mode 1 and mode 5 | Same V2 stage-1 helper; cross-mode route-1 outputs are bit-exact |
-| `VFProcessSwigluMxFp8Quant` | Legacy policy | V2 mode 1 and mode 5 | Shared route-1 conversion; generalized H=33/63/65 tail mismatches remain open |
+| `VFProcessSwigluMxFp8Quant` | Legacy policy | V2 mode 1 and mode 5 | Shared route-1 conversion; generalized aligned/tail matrices are bit-exact |
 | `CopyIn` / `CopyOut` helpers | Legacy scheduler | V2 policy/task | Same byte-stride primitives; V2 adds explicit tail padding policy |
 | FP32 U and reciprocal1 lifecycle | Legacy scheduler | V2 policy | Shared scheduler lifecycle, sized by each tiling contract |
 | V2 grouped scale2/quant VF | none | mode 5 only | New column-group task; valid values and padding write policy match the grouped NPU primitive |
@@ -23,6 +23,9 @@
 - Mode 1 has no y2/scale2 GM binding and no y2/scale2/reciprocal2 allocation.
 - Route 2 retains reciprocal values in registers; the former reciprocal2 UB buffer
   was removed after A5 pipeline debugging.
+- V2 clears the bytes that an unpadded tail DMA may write past `validCols` before
+  either route reduces amax. A route-2 slab with at most 32 rows quantizes its
+  real half immediately and writes zero to the absent scale-pair lane.
 
 ## R0 record
 
