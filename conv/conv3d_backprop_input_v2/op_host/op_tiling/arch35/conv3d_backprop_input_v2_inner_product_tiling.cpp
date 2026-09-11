@@ -1131,6 +1131,9 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
         OP_LOGD(opName_, "Enable Split K.");
     }
 
+    // 内积模板允许在L0C不足双份时收缩基本块换开cl0双缓冲(其余模板沿用各自策略)
+    enableL0CShrinkForDb_ = true;
+
     // 更新并设置L0基本块
     L0TilingParams l0Params;
     InitBaseMNK(l0Params);
@@ -1447,8 +1450,26 @@ void Conv3DDXV2InnerProductTiling::UpdateL0CBufferMode(L0TilingParams& l0Params)
 {
     if (l0Params.baseM * l0Params.baseN * ge::GetSizeByDataType(ge::DT_FLOAT) * DB_ON <= platformInfo_.l0_c_size) {
         l0Params.cl0Pbuffer = DB_ON;
-    } else {
-        l0Params.cl0Pbuffer = DB_OFF;
+        return;
+    }
+    l0Params.cl0Pbuffer = DB_OFF;
+    if (!enableL0CShrinkForDb_) {
+        return;
+    }
+    // 单份L0C恰能容纳基本块时, Mmad与Fixpipe在块间完全串行; 收缩一档基本块换开cl0双缓冲,
+    // 使Fixpipe(i)与Mmad(i+1)重叠。仅限默认大块场景, 避免影响小shape已有的块选择:
+    // kernel>1的512*128 -> 256*128(N不变, 保持"大M掩盖右矩阵转换"的策略);
+    // kernel==1的256*256 -> 256*128(kernel为1时B1极小, N减半的重复加载代价低)
+    const uint64_t fp32Size = ge::GetSizeByDataType(ge::DT_FLOAT);
+    if (l0Params.baseM == BASIC_BLOCK_SIZE_512 && l0Params.baseN == BASIC_BLOCK_SIZE_128 &&
+        static_cast<uint64_t>(BASIC_BLOCK_SIZE_256) * l0Params.baseN * fp32Size * DB_ON <= platformInfo_.l0_c_size) {
+        l0Params.baseM = BASIC_BLOCK_SIZE_256;
+        l0Params.cl0Pbuffer = DB_ON;
+    } else if (l0Params.baseM == BASIC_BLOCK_SIZE_256 && l0Params.baseN == BASIC_BLOCK_SIZE_256 &&
+               static_cast<uint64_t>(BASIC_BLOCK_SIZE_256) * BASIC_BLOCK_SIZE_128 * fp32Size * DB_ON <=
+                   platformInfo_.l0_c_size) {
+        l0Params.baseN = BASIC_BLOCK_SIZE_128;
+        l0Params.cl0Pbuffer = DB_ON;
     }
 }
 
@@ -1878,6 +1899,16 @@ void Conv3DDXV2InnerProductTiling::SetSingleCoreInfoCore(CoreTilingParams& coreP
 
     if (coreParams.singleCoreM < l0Params.baseM) {
         l0Params.baseM = Ops::Base::CeilAlign(coreParams.singleCoreM, static_cast<uint64_t>(tilingRunInfo_.m0));
+    }
+
+    // baseM向wi整行对齐: CalFmapH在baseM不整除wi时会多搬首尾两行A1, 对齐后按整行加载消除冗余;
+    // 同时M块边界不再落在行中间, 减少fixpipe/KS路径的首中尾分块搬运。仅做向下对齐且有下限保护
+    const uint32_t wiAlign = static_cast<uint32_t>(runInfo_.dedx_w);
+    if (wiAlign >= BLOCK_CUBE && l0Params.baseM > wiAlign && (l0Params.baseM % wiAlign != 0U)) {
+        uint32_t alignedBaseM = l0Params.baseM / wiAlign * wiAlign;
+        if (alignedBaseM >= BASIC_BLOCK_SIZE_128 && alignedBaseM >= tilingRunInfo_.m0) {
+            l0Params.baseM = alignedBaseM;
+        }
     }
 }
 

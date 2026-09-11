@@ -128,6 +128,27 @@ __aicore__ inline void CastToDstType(Intf* self, const GlobalTensor<typename Int
     }
 }
 
+// 下发一段workspace→UB的搬运(分段信息由segIdx展开), 并置MTE2_V事件
+template <class Intf>
+static __aicore__ inline void SplitKIssueSegLoad(Intf* self, const LocalTensor<float>& castUbBase, uint64_t coreOffset,
+                                                 uint64_t dinStride, uint32_t segCntPerDin, uint32_t totalM,
+                                                 uint32_t baseM, uint32_t segIdx, uint32_t bufOff,
+                                                 const DataCopyPadExtParams<float>& padParams, event_t eventIdMte2ToVec)
+{
+    uint32_t dinIdx = segIdx / segCntPerDin;
+    uint32_t mSegIdx = (segIdx - dinIdx * segCntPerDin) * baseM;
+    uint32_t curSegM = (totalM - mSegIdx < baseM) ? (totalM - mSegIdx) : baseM;
+    uint64_t srcOffset = coreOffset + static_cast<uint64_t>(dinIdx) * dinStride +
+                         static_cast<uint64_t>(mSegIdx) * self->ctx.baseUseN_;
+    DataCopyExtParams mte2Param;
+    mte2Param.blockCount = 1;
+    mte2Param.blockLen = curSegM * self->ctx.baseUseN_ * sizeof(float);
+    mte2Param.srcStride = 0;
+    mte2Param.dstStride = 0;
+    DataCopyPad<float, PaddingMode::Compact>(castUbBase[bufOff], self->ctx.l0cOutGm_[srcOffset], mte2Param, padParams);
+    SetFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
+}
+
 template <class Intf>
 __aicore__ inline void MoveFromUsrSpaceToUbCast(Intf* self, const GlobalTensor<typename Intf::DstT>& output)
 {
@@ -141,7 +162,7 @@ __aicore__ inline void MoveFromUsrSpaceToUbCast(Intf* self, const GlobalTensor<t
     uint64_t dinStride = singleCoreCinAlignBaseN * singleCoreMAlignBaseM;
 
     // 获取UB cast缓冲区
-    self->ctx.castVecTensor_ = self->ctx.vecBuf_.template Get<float>();
+    LocalTensor<float> castUbBase = self->ctx.vecBuf_.template Get<float>();
 
     uint32_t totalM = static_cast<uint32_t>(self->ctx.realMSize_);
     uint32_t baseM = self->ctx.tiling_->baseM;
@@ -149,50 +170,81 @@ __aicore__ inline void MoveFromUsrSpaceToUbCast(Intf* self, const GlobalTensor<t
     event_t eventIdMte2ToVec = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
     event_t eventIdVecToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
     event_t eventIdMte3ToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
+    // 双缓冲时MTE3_MTE2按乒乓半区区分事件id, 每个id上的Set/Wait严格交替
+    event_t eventIdMte3ToMte2Alt = static_cast<event_t>(static_cast<uint32_t>(eventIdMte3ToMte2) ^ 1U);
     DataCopyPadExtParams<float> padParams{false, 0, 0, 0};
 
-    bool isFirstSeg = true;
     // note: singleCoreDin在inner product tiling中设置为1，为后续拓展din维度保留din循环
-    for (uint32_t dinIdx = 0; dinIdx < self->ctx.singleShapeDin_; dinIdx++) {
-        uint64_t dinSrcOffset = coreOffset + static_cast<uint64_t>(dinIdx) * dinStride;
-        for (uint32_t mSegIdx = 0; mSegIdx < totalM; mSegIdx += baseM) {
-            uint32_t curSegM = (totalM - mSegIdx < baseM) ? (totalM - mSegIdx) : baseM;
-            uint64_t srcOffset = dinSrcOffset + static_cast<uint64_t>(mSegIdx) * self->ctx.baseUseN_;
+    uint32_t segCntPerDin = totalM == 0 ? 0 : (totalM + baseM - 1) / baseM;
+    uint32_t totalSegCnt = self->ctx.singleShapeDin_ * segCntPerDin;
+    if (totalSegCnt == 0) {
+        return;
+    }
 
-            if (!isFirstSeg) {
+    // 双缓冲条件: 相邻两段数据同时驻留UB, 使MTE2(i+1)与V(i)/MTE3(i)流水重叠
+    uint32_t maxSegM = totalM < baseM ? totalM : baseM;
+    uint64_t maxSegBytes = static_cast<uint64_t>(maxSegM) * self->ctx.baseUseN_ * sizeof(float);
+    const bool enableDblBuf = maxSegBytes * 2 <= UB_SIZE;
+    const uint32_t bufFloatStride = enableDblBuf ? (maxSegM * self->ctx.baseUseN_) : 0;
+
+    // 下发一段workspace→UB的搬运(分段信息由segIdx展开), 并置MTE2_V事件
+    // 预取第0段
+    SplitKIssueSegLoad<Intf>(self, castUbBase, coreOffset, dinStride, segCntPerDin, totalM, baseM, 0, 0, padParams,
+                             eventIdMte2ToVec);
+
+    for (uint32_t segIdx = 0; segIdx < totalSegCnt; ++segIdx) {
+        const uint32_t bufOff = enableDblBuf ? ((segIdx & 1U) * bufFloatStride) : 0;
+        uint32_t dinIdx = segIdx / segCntPerDin;
+        uint32_t mSegIdx = (segIdx - dinIdx * segCntPerDin) * baseM;
+        uint32_t curSegM = (totalM - mSegIdx < baseM) ? (totalM - mSegIdx) : baseM;
+
+        // workspace → UB (数据落UB后再下发Cast)
+        WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
+
+        // fp32 → DstT cast (UB内原地)
+        LocalTensor<float> castSeg = castUbBase[bufOff];
+        Cast(castSeg.template ReinterpretCast<typename Intf::SrcT>(), castSeg,
+             std::is_same<typename Intf::DstT, hifloat8_t>::value ? RoundMode::CAST_ROUND : RoundMode::CAST_RINT,
+             curSegM * self->ctx.baseUseN_);
+
+        SetFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
+        WaitFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
+
+        // UB → output
+        self->ctx.castVecTensor_ = castSeg;
+        DataCopyCastVecToOutput<Intf>(self, output, dinIdx, mSegIdx, curSegM);
+
+        // 通知该半区MTE3已下发, 供该半区下次被MTE2复用前等待
+        SetFlag<HardEvent::MTE3_MTE2>(enableDblBuf ? ((segIdx & 1U) ? eventIdMte3ToMte2Alt : eventIdMte3ToMte2) :
+                                                     eventIdMte3ToMte2);
+
+        if (segIdx + 1 < totalSegCnt) {
+            if (enableDblBuf) {
+                // 预取下一段到另一半区: 等另一半区上一次MTE3搬完(首段时另一区空闲, 无需等待)
+                if (segIdx >= 1) {
+                    WaitFlag<HardEvent::MTE3_MTE2>(((segIdx + 1U) & 1U) ? eventIdMte3ToMte2Alt : eventIdMte3ToMte2);
+                }
+            } else {
+                // 单缓冲: 等本段MTE3搬完后再加载下一段, 与原始时序一致
                 WaitFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
             }
-
-            // workspace → UB
-            DataCopyExtParams mte2Param;
-            mte2Param.blockCount = 1;
-            mte2Param.blockLen = curSegM * self->ctx.baseUseN_ * sizeof(float);
-            mte2Param.srcStride = 0;
-            mte2Param.dstStride = 0;
-            DataCopyPad<float, PaddingMode::Compact>(self->ctx.castVecTensor_, self->ctx.l0cOutGm_[srcOffset],
-                                                     mte2Param, padParams);
-
-            SetFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
-            WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
-
-            // fp32 → DstT cast
-            Cast(self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(), self->ctx.castVecTensor_,
-                 std::is_same<typename Intf::DstT, hifloat8_t>::value ? RoundMode::CAST_ROUND : RoundMode::CAST_RINT,
-                 curSegM * self->ctx.baseUseN_);
-
-            SetFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
-            WaitFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
-
-            // UB → output
-            DataCopyCastVecToOutput<Intf>(self, output, dinIdx, mSegIdx, curSegM);
-
-            bool isLastSeg = (dinIdx + 1 == self->ctx.singleShapeDin_) && (mSegIdx + curSegM >= totalM);
-            if (!isLastSeg) {
-                SetFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
-            }
-            isFirstSeg = false;
+            SplitKIssueSegLoad<Intf>(self, castUbBase, coreOffset, dinStride, segCntPerDin, totalM, baseM, segIdx + 1,
+                                     enableDblBuf ? (((segIdx + 1U) & 1U) * bufFloatStride) : 0, padParams,
+                                     eventIdMte2ToVec);
         }
     }
+
+    // 收尾: 等最后一段(双缓冲时为最后两段)的MTE3搬完再返回, 避免返回后与下一基本块
+    // AIC侧fixpipe写同一workspace切片产生竞争
+    if (enableDblBuf) {
+        WaitFlag<HardEvent::MTE3_MTE2>(((totalSegCnt - 1U) & 1U) ? eventIdMte3ToMte2Alt : eventIdMte3ToMte2);
+        if (totalSegCnt >= 2) {
+            WaitFlag<HardEvent::MTE3_MTE2>(((totalSegCnt - 2U) & 1U) ? eventIdMte3ToMte2Alt : eventIdMte3ToMte2);
+        }
+    } else {
+        WaitFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
+    }
+    self->ctx.castVecTensor_ = castUbBase;
 }
 
 template <class Intf>

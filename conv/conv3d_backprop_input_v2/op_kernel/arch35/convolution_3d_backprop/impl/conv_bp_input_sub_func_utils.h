@@ -65,6 +65,27 @@ static __aicore__ inline uint32_t AlignUpByDtype(uint32_t a, uint32_t dtypeBit)
     return ((a + ((1 << dtypeBit) - 1)) >> dtypeBit) << dtypeBit;
 }
 
+// 64位混淆函数, 用于构造参数/清零模式缓存键(128位, 两段)
+static __aicore__ inline uint64_t ConvBpKeyMix(uint64_t hash, uint64_t value)
+{
+    hash ^= value + 0x9E3779B97F4A7C15ULL + (hash << 6) + (hash >> 2);
+    return hash;
+}
+
+// dn2nz/nd2nz的目标写入模式键(源地址不影响空洞位置, 不参与): 用于空洞清零缓存
+static __aicore__ inline void ConvBpNzZeroKey(uint16_t dnOrNdNum, uint16_t nValue, uint32_t dValue,
+                                              uint16_t dstNzC0Stride, uint16_t dstNzNStride, uint32_t dstNzMatrixStride,
+                                              uint64_t seedLo, uint64_t seedHi, uint64_t dstAddrOffset, uint64_t& keyLo,
+                                              uint64_t& keyHi)
+{
+    keyLo = ConvBpKeyMix(seedLo, dstAddrOffset);
+    keyLo = ConvBpKeyMix(keyLo, (static_cast<uint64_t>(dnOrNdNum) << 48) | (static_cast<uint64_t>(nValue) << 32) |
+                                    static_cast<uint64_t>(dValue));
+    keyHi = ConvBpKeyMix(seedHi, (static_cast<uint64_t>(dstNzC0Stride) << 48) |
+                                     (static_cast<uint64_t>(dstNzNStride) << 32) |
+                                     static_cast<uint64_t>(dstNzMatrixStride));
+}
+
 template <class Intf>
 static __aicore__ inline uint32_t DivCeilC0(Intf* self, const uint32_t a)
 {

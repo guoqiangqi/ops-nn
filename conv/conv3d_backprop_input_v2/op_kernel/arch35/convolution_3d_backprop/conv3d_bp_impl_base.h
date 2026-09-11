@@ -28,7 +28,9 @@ using AscendC::MmadParams;
 using AscendC::TPipe;
 using AscendC::TQue;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || __DAV_35_FAMILY__
+using AscendC::Dn2NzParams;
 using AscendC::LoadData2DParamsV2;
+using AscendC::Nd2NzParams;
 #endif
 
 namespace Convolution3DBackprop {
@@ -226,6 +228,25 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, l0aPingPongAddr_);
         DEFINE_STUCT_FIELD(uint32_t, l0bPingPongAddr_);
         DEFINE_STUCT_FIELD(uint32_t, realWoSize_);
+        // A1加载参数按M块缓存: 命中时跳过dn2nz/fmatrix参数的整段标量重算(仅参数, 数据每次都搬)
+        DEFINE_STUCT_FIELD(Dn2NzParams, a1Dn2NzParamsCache_);
+        DEFINE_STUCT_FIELD(Nd2NzParams, a1Nd2NzParamsCache_);
+        DEFINE_STUCT_FIELD(uint64_t, a1DstAddrOffsetCache_);
+        DEFINE_STUCT_FIELD(uint16_t, a1FmL1HCache_);
+        DEFINE_STUCT_FIELD(uint16_t, a1FmL1WCache_);
+        DEFINE_STUCT_FIELD(uint8_t, a1FmPadLCache_);
+        DEFINE_STUCT_FIELD(uint8_t, a1FmPadRCache_);
+        DEFINE_STUCT_FIELD(uint8_t, a1FmPadUCache_);
+        DEFINE_STUCT_FIELD(uint64_t, a1ParamCacheKeyLo_);
+        DEFINE_STUCT_FIELD(uint64_t, a1ParamCacheKeyHi_);
+        DEFINE_STUCT_FIELD(bool, a1ParamCacheValid_);
+        // A1/B1空洞清零缓存: 同一物理buffer且dn2nz写入模式不变时, 空洞保持零值, 跳过整块Fill
+        DEFINE_STUCT_ARRAY_FIELD(uint64_t, a1ZeroAddr_, 2);
+        DEFINE_STUCT_ARRAY_FIELD(uint64_t, a1ZeroKeyLo_, 2);
+        DEFINE_STUCT_ARRAY_FIELD(uint64_t, a1ZeroKeyHi_, 2);
+        DEFINE_STUCT_ARRAY_FIELD(uint64_t, b1ZeroAddr_, 2);
+        DEFINE_STUCT_ARRAY_FIELD(uint64_t, b1ZeroKeyLo_, 2);
+        DEFINE_STUCT_ARRAY_FIELD(uint64_t, b1ZeroKeyHi_, 2);
 #endif
     };
 };

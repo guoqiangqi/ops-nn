@@ -181,6 +181,8 @@ protected:
     bool c0DbFlag_ = false;
     bool hasBiasFlag_ = false;
     bool hasDualOutput_ = false;
+    // 内积模板专属: L0C放不下双份基本块时允许收缩基本块换开cl0双缓冲(fullLoad/smallShape等模板不开启)
+    bool enableL0CShrinkForDb_ = false;
     uint8_t loadB2Condition_ = 0;
     uint8_t loadB1Condition_ = 0;
     uint8_t kernelSplitMode_ = 0;

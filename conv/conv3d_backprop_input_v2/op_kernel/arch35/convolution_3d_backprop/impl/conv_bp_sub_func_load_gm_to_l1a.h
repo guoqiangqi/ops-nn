@@ -395,6 +395,66 @@ static __aicore__ inline void CalcLoadToA1Nd2NzParams(Intf* self, Nd2NzParams& n
     CalcSetFmatrixParams(self, curHoSize, woExpand);
 }
 
+// A1加载参数缓存键: 覆盖CalcLoadToA1Dn2NzParams/CalcLoadToA1Nd2NzParams/CalcOutToA1DstAddr/CalcSetFmatrixParams
+// 读取的全部随M块变化的运行期状态(不含仅随kIdx变化的curCoutIdx/curCoutSize)
+template <class Intf>
+static __aicore__ inline void CalcA1ParamCacheKey(Intf* self, uint64_t& keyLo, uint64_t& keyHi)
+{
+    uint64_t key = ConvBpKeyMix(0xA1A1A1A1A1A1A1A1ULL, self->ctx.curMIdx_);
+    key = ConvBpKeyMix(key, self->ctx.curMStartIdx_);
+    key = ConvBpKeyMix(key, self->ctx.curDinIdx_);
+    key = ConvBpKeyMix(key, static_cast<uint64_t>(self->ctx.curHoIdx_));
+    key = ConvBpKeyMix(key, self->ctx.curHoSize_);
+    key = ConvBpKeyMix(key, self->ctx.baseUseM_);
+    key = ConvBpKeyMix(key, self->ctx.realWoSize_);
+    keyLo = key;
+    keyHi = ConvBpKeyMix(
+        ConvBpKeyMix(key, static_cast<uint64_t>(self->ctx.curWoLeftIdx_)),
+        ConvBpKeyMix(static_cast<uint64_t>(self->ctx.curWoRightIdx_),
+                     (static_cast<uint64_t>(self->ctx.curHkIdx_) << 32) | static_cast<uint64_t>(self->ctx.curWkIdx_)));
+}
+
+template <class Intf>
+static __aicore__ inline void ApplyA1FmatrixCache(Intf* self)
+{
+    self->ctx.load3d_.l1W = self->ctx.a1FmL1WCache_;
+    self->ctx.load3d_.l1H = self->ctx.a1FmL1HCache_;
+    self->ctx.load3d_.padList[0] = self->ctx.a1FmPadLCache_;
+    self->ctx.load3d_.padList[1] = self->ctx.a1FmPadRCache_;
+    self->ctx.load3d_.padList[2] = self->ctx.a1FmPadUCache_;
+}
+
+// A1空洞清零键: dn2nz/nd2nz的目标写入模式(源地址不影响空洞位置, 不参与)
+static __aicore__ inline void CalcA1ZeroKey(uint16_t dnOrNdNum, uint16_t nValue, uint32_t dValue,
+                                            uint16_t dstNzC0Stride, uint16_t dstNzNStride, uint32_t dstNzMatrixStride,
+                                            uint64_t paramKeyLo, uint64_t paramKeyHi, uint64_t dstAddrOffset,
+                                            uint64_t& keyLo, uint64_t& keyHi)
+{
+    ConvBpNzZeroKey(dnOrNdNum, nValue, dValue, dstNzC0Stride, dstNzNStride, dstNzMatrixStride, paramKeyLo, paramKeyHi,
+                    dstAddrOffset, keyLo, keyHi);
+}
+
+// 空洞清零缓存: 记录每个物理buffer最近一次清零对应的写入模式, 写入模式不变时空洞保持零值可跳过整块Fill
+template <class Intf>
+static __aicore__ inline bool TrySkipA1ZeroFill(Intf* self, const LocalTensor<typename Intf::SrcAT>& buf,
+                                                uint64_t keyLo, uint64_t keyHi)
+{
+    uint64_t addr = reinterpret_cast<uint64_t>(buf.GetPhyAddr());
+    if ((self->ctx.a1ZeroAddr_[0] == addr && self->ctx.a1ZeroKeyLo_[0] == keyLo &&
+         self->ctx.a1ZeroKeyHi_[0] == keyHi) ||
+        (self->ctx.a1ZeroAddr_[1] == addr && self->ctx.a1ZeroKeyLo_[1] == keyLo &&
+         self->ctx.a1ZeroKeyHi_[1] == keyHi)) {
+        return true;
+    }
+    uint32_t slot = (self->ctx.a1ZeroAddr_[0] == addr) ?
+                        0 :
+                        ((self->ctx.a1ZeroAddr_[1] == addr) ? 1 : ((self->ctx.a1ZeroAddr_[0] == 0) ? 0 : 1));
+    self->ctx.a1ZeroAddr_[slot] = addr;
+    self->ctx.a1ZeroKeyLo_[slot] = keyLo;
+    self->ctx.a1ZeroKeyHi_[slot] = keyHi;
+    return false;
+}
+
 template <class Intf, class src0_T, bool ksCoutFullLoad>
 __aicore__ inline void LoadToA1ForDn2Nz(Intf* self, LocalTensor<typename Intf::SrcAT>& useA1Buf, uint32_t kIdx,
                                         uint32_t curDoutIdx)
@@ -423,10 +483,52 @@ __aicore__ inline void LoadToA1ForDn2Nz(Intf* self, LocalTensor<typename Intf::S
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
             strideH = 1;
         }
-        if (unlikely(self->ctx.tiling_->strideW * strideH > 1)) {
-            InitZeroValue<Intf, typename Intf::SrcAT>(self, useA1Buf, true);
+        // A1的dn2nz/fmatrix参数仅依赖M块位置(N/D方向与kIdx无关), 命中缓存时跳过整段标量重算
+        uint64_t paramKeyLo = 0;
+        uint64_t paramKeyHi = 0;
+        bool paramCacheHit = false;
+        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL && !Intf::conv3dConfig.enableC04Flag &&
+                      Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE) {
+            CalcA1ParamCacheKey<Intf>(self, paramKeyLo, paramKeyHi);
+            paramCacheHit = self->ctx.a1ParamCacheValid_ && self->ctx.a1ParamCacheKeyLo_ == paramKeyLo &&
+                            self->ctx.a1ParamCacheKeyHi_ == paramKeyHi;
         }
-        CalcLoadToA1Dn2NzParams<Intf, typename Intf::SrcAT>(self, dn2NzParams, out2A1DstAddrOffset, curCoutIdx, kIdx);
+        if (likely(paramCacheHit)) {
+            // 仅随kIdx变化的部分: cout窗口大小
+            uint32_t curCoutSize = 0;
+            CalcCurCoutSizeA1<Intf, false>(self, kIdx, curCoutIdx, curCoutSize);
+            dn2NzParams = self->ctx.a1Dn2NzParamsCache_;
+            dn2NzParams.dValue = curCoutSize;
+            out2A1DstAddrOffset = self->ctx.a1DstAddrOffsetCache_;
+            ApplyA1FmatrixCache<Intf>(self);
+        } else {
+            CalcLoadToA1Dn2NzParams<Intf, typename Intf::SrcAT>(self, dn2NzParams, out2A1DstAddrOffset, curCoutIdx,
+                                                                kIdx);
+            if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
+                          !Intf::conv3dConfig.enableC04Flag && Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE) {
+                self->ctx.a1Dn2NzParamsCache_ = dn2NzParams;
+                self->ctx.a1DstAddrOffsetCache_ = out2A1DstAddrOffset;
+                self->ctx.a1FmL1HCache_ = self->ctx.load3d_.l1H;
+                self->ctx.a1FmL1WCache_ = self->ctx.load3d_.l1W;
+                self->ctx.a1FmPadLCache_ = self->ctx.load3d_.padList[0];
+                self->ctx.a1FmPadRCache_ = self->ctx.load3d_.padList[1];
+                self->ctx.a1FmPadUCache_ = self->ctx.load3d_.padList[2];
+                self->ctx.a1ParamCacheKeyLo_ = paramKeyLo;
+                self->ctx.a1ParamCacheKeyHi_ = paramKeyHi;
+                self->ctx.a1ParamCacheValid_ = true;
+            }
+        }
+        if (unlikely(self->ctx.tiling_->strideW * strideH > 1)) {
+            // 步长空洞清零: 同一物理buffer且dn2nz写入模式不变时, 空洞仍保持零值, 跳过整块Fill
+            uint64_t zeroKeyLo = 0;
+            uint64_t zeroKeyHi = 0;
+            CalcA1ZeroKey(dn2NzParams.dnNum, dn2NzParams.nValue, dn2NzParams.dValue, dn2NzParams.dstNzC0Stride,
+                          dn2NzParams.dstNzNStride, dn2NzParams.dstNzMatrixStride, paramKeyLo, paramKeyHi,
+                          out2A1DstAddrOffset, zeroKeyLo, zeroKeyHi);
+            if (!TrySkipA1ZeroFill<Intf>(self, useA1Buf, zeroKeyLo, zeroKeyHi)) {
+                InitZeroValue<Intf, typename Intf::SrcAT>(self, useA1Buf, true);
+            }
+        }
         if (strideH > 1) {
             curHoIdx = self->ctx.curHoIdx_ < 0 ? 0 : self->ctx.curHoIdx_;
             // 换算回放大前的相对Ho坐标（以单核HoStartIdx为原点, 用当前Ho的坐标（均是放大前的坐标）,
@@ -475,15 +577,56 @@ __aicore__ inline void LoadToA1ForNd2Nz(Intf* self, LocalTensor<typename Intf::S
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
             strideH = 1;
         }
-        if (unlikely(self->ctx.tiling_->strideW * strideH > 1)) {
-            InitZeroValue<Intf, typename Intf::SrcAT>(self, useA1Buf, true);
-        }
         uint32_t curCoutIdx = 0;
         if constexpr (!Intf::conv3dConfig.enableC04Flag) {
             curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
             curCoutIdx += self->ctx.enableSplitK_ ? self->ctx.curCoutStartIdx_ : 0;
         }
-        CalcLoadToA1Nd2NzParams<Intf, typename Intf::SrcAT>(self, nd2NzParams, out2A1DstAddrOffset, curCoutIdx, kIdx);
+        // A1的nd2nz/fmatrix参数仅依赖M块位置(N/D方向与kIdx无关), 命中缓存时跳过整段标量重算
+        uint64_t paramKeyLo = 0;
+        uint64_t paramKeyHi = 0;
+        bool paramCacheHit = false;
+        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL && !Intf::conv3dConfig.enableC04Flag &&
+                      Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE) {
+            CalcA1ParamCacheKey<Intf>(self, paramKeyLo, paramKeyHi);
+            paramCacheHit = self->ctx.a1ParamCacheValid_ && self->ctx.a1ParamCacheKeyLo_ == paramKeyLo &&
+                            self->ctx.a1ParamCacheKeyHi_ == paramKeyHi;
+        }
+        if (likely(paramCacheHit)) {
+            uint32_t curCoutSize = 0;
+            CalcCurCoutSizeA1<Intf, false>(self, kIdx, curCoutIdx, curCoutSize);
+            nd2NzParams = self->ctx.a1Nd2NzParamsCache_;
+            nd2NzParams.dValue = curCoutSize;
+            out2A1DstAddrOffset = self->ctx.a1DstAddrOffsetCache_;
+            ApplyA1FmatrixCache<Intf>(self);
+        } else {
+            CalcLoadToA1Nd2NzParams<Intf, typename Intf::SrcAT>(self, nd2NzParams, out2A1DstAddrOffset, curCoutIdx,
+                                                                kIdx);
+            if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
+                          !Intf::conv3dConfig.enableC04Flag && Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE) {
+                self->ctx.a1Nd2NzParamsCache_ = nd2NzParams;
+                self->ctx.a1DstAddrOffsetCache_ = out2A1DstAddrOffset;
+                self->ctx.a1FmL1HCache_ = self->ctx.load3d_.l1H;
+                self->ctx.a1FmL1WCache_ = self->ctx.load3d_.l1W;
+                self->ctx.a1FmPadLCache_ = self->ctx.load3d_.padList[0];
+                self->ctx.a1FmPadRCache_ = self->ctx.load3d_.padList[1];
+                self->ctx.a1FmPadUCache_ = self->ctx.load3d_.padList[2];
+                self->ctx.a1ParamCacheKeyLo_ = paramKeyLo;
+                self->ctx.a1ParamCacheKeyHi_ = paramKeyHi;
+                self->ctx.a1ParamCacheValid_ = true;
+            }
+        }
+        if (unlikely(self->ctx.tiling_->strideW * strideH > 1)) {
+            // 步长空洞清零: 同一物理buffer且nd2nz写入模式不变时, 空洞仍保持零值, 跳过整块Fill
+            uint64_t zeroKeyLo = 0;
+            uint64_t zeroKeyHi = 0;
+            CalcA1ZeroKey(nd2NzParams.ndNum, nd2NzParams.nValue, nd2NzParams.dValue, nd2NzParams.dstNzC0Stride,
+                          nd2NzParams.dstNzNStride, nd2NzParams.dstNzMatrixStride, paramKeyLo, paramKeyHi,
+                          out2A1DstAddrOffset, zeroKeyLo, zeroKeyHi);
+            if (!TrySkipA1ZeroFill<Intf>(self, useA1Buf, zeroKeyLo, zeroKeyHi)) {
+                InitZeroValue<Intf, typename Intf::SrcAT>(self, useA1Buf, true);
+            }
+        }
         coOffset = curCoutIdx;
         if (strideH > 1) {
             curHoIdx = self->ctx.curHoIdx_ < 0 ? 0 : self->ctx.curHoIdx_;

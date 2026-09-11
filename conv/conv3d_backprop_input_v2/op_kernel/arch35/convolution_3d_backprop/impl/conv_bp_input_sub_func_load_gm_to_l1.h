@@ -29,14 +29,52 @@ using AscendC::Nd2NzParams;
 
 namespace Convolution3DBackpropFunc {
 
+// B1空洞清零缓存: cout/cin尾块不对齐时需预清零, 同一物理buffer且dn2nz写入模式不变时,
+// 空洞仍保持零值, 可跳过整块Fill
+template <class Intf>
+static __aicore__ inline bool TrySkipB1ZeroFill(Intf* self, const LocalTensor<typename Intf::SrcBT>& buf,
+                                                uint64_t keyLo, uint64_t keyHi)
+{
+    uint64_t addr = reinterpret_cast<uint64_t>(buf.GetPhyAddr());
+    if ((self->ctx.b1ZeroAddr_[0] == addr && self->ctx.b1ZeroKeyLo_[0] == keyLo &&
+         self->ctx.b1ZeroKeyHi_[0] == keyHi) ||
+        (self->ctx.b1ZeroAddr_[1] == addr && self->ctx.b1ZeroKeyLo_[1] == keyLo &&
+         self->ctx.b1ZeroKeyHi_[1] == keyHi)) {
+        return true;
+    }
+    uint32_t slot = (self->ctx.b1ZeroAddr_[0] == addr) ?
+                        0 :
+                        ((self->ctx.b1ZeroAddr_[1] == addr) ? 1 : ((self->ctx.b1ZeroAddr_[0] == 0) ? 0 : 1));
+    self->ctx.b1ZeroAddr_[slot] = addr;
+    self->ctx.b1ZeroKeyLo_[slot] = keyLo;
+    self->ctx.b1ZeroKeyHi_[slot] = keyHi;
+    return false;
+}
+
+// 尾块不对齐时的空洞清零: 参数赋值完成后调用, 写入模式未变时跳过
+template <class Intf>
+static __aicore__ inline void B1ZeroFillIfNeed(Intf* self, const LocalTensor<typename Intf::SrcBT>& buf, bool needFill,
+                                               uint16_t dnOrNdNum, uint16_t nValue, uint32_t dValue,
+                                               uint16_t dstNzC0Stride, uint16_t dstNzNStride,
+                                               uint32_t dstNzMatrixStride, uint64_t seedLo = 0, uint64_t seedHi = 0)
+{
+    if (!needFill) {
+        return;
+    }
+    uint64_t keyLo = 0;
+    uint64_t keyHi = 0;
+    ConvBpNzZeroKey(dnOrNdNum, nValue, dValue, dstNzC0Stride, dstNzNStride, dstNzMatrixStride, seedLo, seedHi, 0, keyLo,
+                    keyHi);
+    if (!TrySkipB1ZeroFill<Intf>(self, buf, keyLo, keyHi)) {
+        InitZeroValue<Intf, typename Intf::SrcBT>(self, buf);
+    }
+}
+
 template <class Intf>
 __aicore__ inline void LoadToB1Dn2Nz(Intf* self, uint32_t curCinSize, uint32_t curCoutSize,
                                      uint64_t out2B1SrcAddrOffset, const LocalTensor<typename Intf::SrcBT>& useB1Buf)
 {
     uint32_t curCout1Cout0Size = AlignUp16(curCoutSize);
-    if (curCout1Cout0Size != curCoutSize) {
-        InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf);
-    }
 
     // DN (cout, cin, dk, hk, wk) -> NZ (cin1, hk, wk, cout1, cout0, cin0) = (cin1, hkwk, cout_align, cin0)
     // B: cout, D: cin, N: hkwk
@@ -53,6 +91,10 @@ __aicore__ inline void LoadToB1Dn2Nz(Intf* self, uint32_t curCinSize, uint32_t c
     dn2NzParams.nValue = self->ctx.singleShapeHWk_;                            // N: hkwk
     dn2NzParams.dstNzNStride = curCout1Cout0Size;                              // dst N stride (unit: 32B)
 
+    B1ZeroFillIfNeed<Intf>(self, useB1Buf, curCout1Cout0Size != curCoutSize, dn2NzParams.dnNum, dn2NzParams.nValue,
+                           dn2NzParams.dValue, dn2NzParams.dstNzC0Stride, dn2NzParams.dstNzNStride,
+                           dn2NzParams.dstNzMatrixStride);
+
     DataCopy(useB1Buf, self->ctx.weightGlobal_[out2B1SrcAddrOffset], dn2NzParams);
 }
 
@@ -61,9 +103,6 @@ __aicore__ inline void LoadToB1Nd2Nz(Intf* self, uint32_t curCinSize, uint32_t c
                                      uint64_t out2B1SrcAddrOffset, const LocalTensor<typename Intf::SrcBT>& useB1Buf)
 {
     uint32_t curCout1Cout0Size = AlignUp16(curCoutSize);
-    if (curCout1Cout0Size != curCoutSize) {
-        InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf);
-    }
 
     // ND (cout, dk, hk, wk, cin) -> NZ (cin1, hk, wk, cout1, cout0, cin0) = (cin1, hkwk, cout_align, cin0)
     // B: cout, D: cin, N: hkwk
@@ -80,6 +119,10 @@ __aicore__ inline void LoadToB1Nd2Nz(Intf* self, uint32_t curCinSize, uint32_t c
     nd2NzParams.nValue = self->ctx.singleShapeHWk_;                            // N: hkwk
     nd2NzParams.dstNzNStride = curCout1Cout0Size;                              // dst N stride (unit: 32B)
 
+    B1ZeroFillIfNeed<Intf>(self, useB1Buf, curCout1Cout0Size != curCoutSize, nd2NzParams.ndNum, nd2NzParams.nValue,
+                           nd2NzParams.dValue, nd2NzParams.dstNzC0Stride, nd2NzParams.dstNzNStride,
+                           nd2NzParams.dstNzMatrixStride);
+
     DataCopy(useB1Buf, self->ctx.weightGlobal_[out2B1SrcAddrOffset], nd2NzParams);
 }
 
@@ -89,9 +132,6 @@ __aicore__ inline void LoadToB1TransposeForDkHkWkIsOne(Intf* self, uint32_t curC
                                                        const LocalTensor<typename Intf::SrcBT>& useB1Buf)
 {
     uint32_t curCin1Cin0Size = AlignUp16(curCinSize);
-    if (curCin1Cin0Size != curCinSize) {
-        InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf);
-    }
 
     // DN(ND) (cout, cin) -> NZ (cout1, cin1, cin0, cout0) = (cout1, cin_align, cout0)
     // B: 1, D: cout, N: cin
@@ -107,6 +147,10 @@ __aicore__ inline void LoadToB1TransposeForDkHkWkIsOne(Intf* self, uint32_t curC
     dn2NzParams.nValue = curCinSize;                 // N: cin
     dn2NzParams.dstNzNStride = 1;                    // dst N stride (unit: 32B)
 
+    B1ZeroFillIfNeed<Intf>(self, useB1Buf, curCin1Cin0Size != curCinSize, dn2NzParams.dnNum, dn2NzParams.nValue,
+                           dn2NzParams.dValue, dn2NzParams.dstNzC0Stride, dn2NzParams.dstNzNStride,
+                           dn2NzParams.dstNzMatrixStride);
+
     DataCopy(useB1Buf, self->ctx.weightGlobal_[out2B1SrcAddrOffset], dn2NzParams);
 }
 
@@ -116,9 +160,6 @@ __aicore__ inline void LoadToB1Dn2NzTranspose(Intf* self, uint32_t curCinSize, u
                                               const LocalTensor<typename Intf::SrcBT>& useB1Buf)
 {
     uint32_t curCin1Cin0Size = AlignUp16(curCinSize);
-    if (curCin1Cin0Size != curCinSize) {
-        InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf);
-    }
 
     // DN (cout, cin, dk, hk, wk) -> NZ (cout1, hk, wk, cin1, cin0, cout0) = (cout1, hkwk, cin_align, cout0)
     // B: cin, D: cout, N: hkwk
@@ -134,6 +175,10 @@ __aicore__ inline void LoadToB1Dn2NzTranspose(Intf* self, uint32_t curCinSize, u
     dn2NzParams.dstNzC0Stride = self->ctx.singleShapeHWk_ * curCin1Cin0Size;     // dst D stride (unit: 32B)
     dn2NzParams.nValue = self->ctx.singleShapeHWk_;                              // N: hkwk
     dn2NzParams.dstNzNStride = curCin1Cin0Size;                                  // dst N stride (unit: 32B)
+
+    B1ZeroFillIfNeed<Intf>(self, useB1Buf, curCin1Cin0Size != curCinSize, dn2NzParams.dnNum, dn2NzParams.nValue,
+                           dn2NzParams.dValue, dn2NzParams.dstNzC0Stride, dn2NzParams.dstNzNStride,
+                           dn2NzParams.dstNzMatrixStride);
 
     DataCopy(useB1Buf, self->ctx.weightGlobal_[out2B1SrcAddrOffset], dn2NzParams);
 }
@@ -183,23 +228,24 @@ __aicore__ inline void LoadToB1Dn2NzTransposeForKernelSplitHW(Intf* self, uint32
     // DN (cout, cin, dk, hk, wk) -> NZ (cout1, splitHk, splitwk, cin1, cin0, cout0) = (cout1, splithkwk, cin_align,
     // cout0)
     uint32_t curCin1Cin0Size = AlignUp16(curCinSize);
-    if (curCin1Cin0Size != curCinSize) {
-        InitZeroValue(self, useB1Buf);
-    }
 
     out2B1SrcAddrOffset += self->ctx.splitHIndex_ * self->ctx.tiling_->wk + self->ctx.splitWIndex_;
     Dn2NzParams dn2NzParams;
     dn2NzParams.dnNum = curCinSize;
-    dn2NzParams.srcDnMatrixStride = self->ctx.dkHkWk_;
+    dn2NzParams.srcDnMatrixStride = self->ctx.tiling_->dkHkWk;
     dn2NzParams.dstNzMatrixStride = 1 << self->ctx.tiling_->c0BitsB;
 
     dn2NzParams.dValue = curCoutSize;
-    dn2NzParams.srcDValue = self->ctx.tiling_->cinG * self->ctx.dkHkWk_;
+    dn2NzParams.srcDValue = self->ctx.tiling_->cinG * self->ctx.tiling_->dkHkWk;
     dn2NzParams.dstNzC0Stride = self->ctx.splitHkWkList_[self->ctx.splitIndex_] * curCin1Cin0Size;
     // 因为既要切H，又要切W，N维度只能取一个点
     dn2NzParams.nValue = 1;
     // 只搬运一个点，理论上dstNzNStride没有意义
     dn2NzParams.dstNzNStride = curCin1Cin0Size;
+
+    if (curCin1Cin0Size != curCinSize) {
+        InitZeroValue(self, useB1Buf);
+    }
 
     uint64_t srcGmOffsetH = 0;
     uint32_t dstB1OffsetW = 0;
@@ -222,9 +268,6 @@ __aicore__ inline void LoadToB1Nd2NzForDkHkWkIsOne(Intf* self, uint32_t curCinSi
                                                    const LocalTensor<typename Intf::SrcBT>& useB1Buf)
 {
     uint32_t curCout1Cout0Size = AlignUp16(curCoutSize);
-    if (curCout1Cout0Size != curCoutSize) {
-        InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf);
-    }
 
     // ND (cout, cin, dk) -> NZ (cin1, cout1, cout0, cin0) = (cin1, cout_align, cin0)
     // B: not use, N: cout, D: cin
@@ -241,6 +284,10 @@ __aicore__ inline void LoadToB1Nd2NzForDkHkWkIsOne(Intf* self, uint32_t curCinSi
     nd2NzParams.dValue = curCinSize;                                             // D: cin
     nd2NzParams.dstNzC0Stride = curCout1Cout0Size;                               // dst D stride (unit: 32B)
 
+    B1ZeroFillIfNeed<Intf>(self, useB1Buf, curCout1Cout0Size != curCoutSize, nd2NzParams.ndNum, nd2NzParams.nValue,
+                           nd2NzParams.dValue, nd2NzParams.dstNzC0Stride, nd2NzParams.dstNzNStride,
+                           nd2NzParams.dstNzMatrixStride);
+
     DataCopy(useB1Buf, self->ctx.weightGlobal_[out2B1SrcAddrOffset], nd2NzParams);
 }
 
@@ -250,9 +297,6 @@ __aicore__ inline void LoadToB1Nd2NzTranspose(Intf* self, uint32_t curCinSize, u
                                               const LocalTensor<typename Intf::SrcBT>& useB1Buf)
 {
     uint32_t curCin1Cin0Size = AlignUp16(curCinSize);
-    if (curCin1Cin0Size != curCinSize) {
-        InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf);
-    }
 
     // ND (cout, dk, hk, wk, cin) -> NZ (cout1, hk, wk, cin1, cin0, cout0) = (cout1, hkwk, cin_align, cout0)
     // B: hkwk, D: cout, N: cin
@@ -274,6 +318,10 @@ __aicore__ inline void LoadToB1Nd2NzTranspose(Intf* self, uint32_t curCinSize, u
     dn2NzParams.nValue = curCinSize; // N: cin
     dn2NzParams.dstNzNStride = 1;    // dst N stride (unit: 32B)
 
+    B1ZeroFillIfNeed<Intf>(self, useB1Buf, curCin1Cin0Size != curCinSize, dn2NzParams.dnNum, dn2NzParams.nValue,
+                           dn2NzParams.dValue, dn2NzParams.dstNzC0Stride, dn2NzParams.dstNzNStride,
+                           dn2NzParams.dstNzMatrixStride);
+
     DataCopy(useB1Buf, self->ctx.weightGlobal_[out2B1SrcAddrOffset], dn2NzParams);
 }
 
@@ -285,9 +333,6 @@ __aicore__ inline void LoadToB1Nd2NzForKernelSplit(Intf* self, uint32_t curCinSi
     // ND (cout, dk, hk, wk, cin) -> NZ (cout1, splithk, splitwk, cin1, cin0, cout0) = (cout1, splithkwk, cin_align,
     // cout0) B: splitwk, D: cout, N: cin ND (B, N, D) -> (D1, N, B, D0)
     uint32_t curCin1Cin0Size = AlignUp16(curCinSize);
-    if (curCin1Cin0Size != curCinSize) {
-        InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf);
-    }
     uint32_t strideW = self->ctx.tiling_->strideW;
     uint32_t cinOffset = self->ctx.tiling_->cinG;
     if (self->ctx.tiling_->enableVecTrans) {
@@ -311,6 +356,14 @@ __aicore__ inline void LoadToB1Nd2NzForKernelSplit(Intf* self, uint32_t curCinSi
 
     dn2NzParams.nValue = curCinSize; // N: cin
     dn2NzParams.dstNzNStride = 1;    // dst N stride (unit: 32B)
+
+    // 写入模式键补充循环维度信息(h循环次数与每次dst步进)
+    uint64_t seedLo = ConvBpKeyMix(
+        self->ctx.splitHkList_[self->ctx.splitIndex_],
+        static_cast<uint64_t>(self->ctx.splitWkList_[self->ctx.splitIndex_]) * dn2NzParams.dstNzMatrixStride);
+    B1ZeroFillIfNeed<Intf>(self, useB1Buf, curCin1Cin0Size != curCinSize, dn2NzParams.dnNum, dn2NzParams.nValue,
+                           dn2NzParams.dValue, dn2NzParams.dstNzC0Stride, dn2NzParams.dstNzNStride,
+                           dn2NzParams.dstNzMatrixStride, seedLo, 0);
 
     uint64_t srcGmOffset = 0;
     uint32_t dstB1Offset = 0;
@@ -404,9 +457,6 @@ __aicore__ inline void LoadGmDataToB1DHWCN2NzTranspose(Intf* self, uint32_t curC
                                                        const LocalTensor<typename Intf::SrcBT>& useB1Buf)
 {
     uint32_t curCin1Cin0Size = AlignUp16(curCinSize);
-    if (curCin1Cin0Size != curCinSize) {
-        InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf);
-    }
 
     // DHWCN (dk, hk, wk, cin，cout) -> NZ (cout1, hk, wk, cin1, cin0, cout0) = (cout1, hkwk, cin_align, cout0)
     // B: cin, D: cout, N: hkwk
@@ -422,6 +472,10 @@ __aicore__ inline void LoadGmDataToB1DHWCN2NzTranspose(Intf* self, uint32_t curC
     nd2NzParams.dstNzMatrixStride = curCin1Cin0Size << self->ctx.tiling_->c0BitsB; // dst B stride (unit: element)
     nd2NzParams.dstNzC0Stride = self->ctx.singleShapeHWk_ * curCin1Cin0Size;       // dst D stride (unit: 32B)
     nd2NzParams.dstNzNStride = 1;                                                  // dst N stride (unit: 32B)
+
+    B1ZeroFillIfNeed<Intf>(self, useB1Buf, curCin1Cin0Size != curCinSize, nd2NzParams.ndNum, nd2NzParams.nValue,
+                           nd2NzParams.dValue, nd2NzParams.dstNzC0Stride, nd2NzParams.dstNzNStride,
+                           nd2NzParams.dstNzMatrixStride);
 
     DataCopy(useB1Buf, self->ctx.weightGlobal_[out2B1SrcAddrOffset], nd2NzParams);
 }
