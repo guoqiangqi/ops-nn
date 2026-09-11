@@ -7,11 +7,10 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#define SWIGLU_GROUP_QUANT_V2_COMPILE
+#include "../swiglu_group_quant/arch35/swiglu_group_quant_v2_base_compat.h"
 #include "../swiglu_group_quant/arch35/swiglu_group_quant_v2_policy.h"
-#include "../swiglu_group_quant/arch35/swiglu_mx_quant_perf.h"
+#include "../swiglu_group_quant/arch35/swiglu_mx_quant_v2_perf.h"
 #include "../swiglu_group_quant/arch35/swiglu_group_quant_v2_dual.h"
-#undef SWIGLU_GROUP_QUANT_V2_COMPILE
 
 using namespace AscendC;
 
@@ -31,8 +30,7 @@ extern "C" __global__ __aicore__ void swiglu_group_quant_v2(GM_ADDR x, GM_ADDR w
     const int64_t originalOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
     TPipe pipe;
     if (TILING_KEY_IS(1)) {
-        using Policy = SwigluGroupQuant::V2MxPolicy<DTYPE_X, fp8_e4m3fn_t, uint8_t, false>;
-        SwigluGroupQuant::SwigluMxQuantPerf<DTYPE_X, fp8_e4m3fn_t, uint8_t, false, Policy> op;
+        SwigluGroupQuant::SwigluMxQuantV2Perf<DTYPE_X, fp8_e4m3fn_t, uint8_t, false> op;
         op.Init(x, weight, groupIndex, y1, mxScale1, nullptr, nullptr, &tilingData, &pipe);
         op.Process();
     } else if (TILING_KEY_IS(5)) {
