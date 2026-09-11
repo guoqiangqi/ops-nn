@@ -15,6 +15,13 @@ namespace cann_ops_nn {
 namespace activation {
 namespace {
 constexpr int64_t kSplitFactor = 2;
+constexpr int64_t kDefaultDim = -1;
+constexpr double kDefaultAlpha = 1.702;
+constexpr double kDefaultBias = 1.0;
+constexpr bool kDefaultInterleaved = false;
+constexpr int64_t kQuantNone = -1;
+constexpr int64_t kDstTypeE4M3 = 36;
+constexpr int64_t kDefaultBlockSize = 32;
 
 void CheckNpuTensor(const at::Tensor& tensor, const char* name)
 {
@@ -149,7 +156,20 @@ std::tuple<at::Tensor, at::Tensor> swiglu_group_quant_backward(const at::Tensor&
         grad_weight = at::empty(weight.value().sizes(), x.options().dtype(at::kFloat));
     }
 
-    ACLNN_CMD(aclnnSwigluGroupQuantGrad, grad_y, x, weight, y_origin, group_index, clamp_limit, grad_x, grad_weight);
+    auto fp8Options = x.options().dtype(at::ScalarType::Float8_e4m3fn);
+    auto scaleOptions = x.options().dtype(at::ScalarType::Float8_e8m0fnu);
+    at::Tensor y1 = at::empty({0}, fp8Options);
+    at::Tensor mxScale1 = at::empty({0}, scaleOptions);
+    at::Tensor y2 = at::empty({0}, fp8Options);
+    at::Tensor mxScale2 = at::empty({0}, scaleOptions);
+    TensorWrapper y1Wrapper = {y1, ACL_FLOAT8_E4M3FN};
+    TensorWrapper mxScale1Wrapper = {mxScale1, ACL_FLOAT8_E8M0};
+    TensorWrapper y2Wrapper = {y2, ACL_FLOAT8_E4M3FN};
+    TensorWrapper mxScale2Wrapper = {mxScale2, ACL_FLOAT8_E8M0};
+    ACLNN_CMD(aclnnSwigluGroupQuantGrad, grad_y, x, weight, y_origin, group_index, clamp_limit,
+              kDefaultDim, kDefaultAlpha, kDefaultBias, kDefaultInterleaved,
+              kQuantNone, kDstTypeE4M3, kDefaultBlockSize, grad_x, grad_weight,
+              y1Wrapper, mxScale1Wrapper, y2Wrapper, mxScale2Wrapper);
     return std::make_tuple(grad_x, grad_weight);
 }
 

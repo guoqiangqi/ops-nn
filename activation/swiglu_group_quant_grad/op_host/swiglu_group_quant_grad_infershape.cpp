@@ -15,6 +15,7 @@
 
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include "util/math_util.h"
 
 using namespace ge;
 
@@ -26,7 +27,22 @@ constexpr size_t INPUT_Y_ORIGIN = 3;
 constexpr size_t INPUT_GROUP_INDEX = 4;
 constexpr size_t OUTPUT_GRAD_X = 0;
 constexpr size_t OUTPUT_GRAD_WEIGHT = 1;
+constexpr size_t OUTPUT_Y1 = 2;
+constexpr size_t OUTPUT_SCALE1 = 3;
+constexpr size_t OUTPUT_Y2 = 4;
+constexpr size_t OUTPUT_SCALE2 = 5;
+constexpr size_t ATTR_DIM = 1;
+constexpr size_t ATTR_QUANT_MODE = 5;
+constexpr int64_t QUANT_NONE = -1;
+constexpr int64_t QUANT_DUAL_AXIS_MX = 5;
+constexpr int64_t UNKNOWN_SHAPE_DIM = -1;
 constexpr size_t SPLIT_NUM = 2;
+
+void SetEmpty(gert::Shape* shape)
+{
+    shape->SetDimNum(1);
+    shape->SetDim(0, 0);
+}
 } // namespace
 
 namespace ops {
@@ -131,7 +147,7 @@ static ge::graphStatus CheckGroupIndexShape(const gert::Shape* groupIndexShape)
     return GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferShapeForSwigluGroupQuantGrad(gert::InferShapeContext* context)
+static ge::graphStatus InferLegacyShape(gert::InferShapeContext* context)
 {
     OP_LOGD(context, "Enter SwigluGroupQuantGrad InferShape impl.");
 
@@ -181,6 +197,96 @@ static ge::graphStatus InferShapeForSwigluGroupQuantGrad(gert::InferShapeContext
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus InferMxShape(gert::InferShapeContext* context)
+{
+    auto gradY = context->GetInputShape(INPUT_GRAD_Y);
+    auto x = context->GetInputShape(INPUT_X);
+    auto gradX = context->GetOutputShape(OUTPUT_GRAD_X);
+    auto gradWeight = context->GetOutputShape(OUTPUT_GRAD_WEIGHT);
+    auto y1 = context->GetOutputShape(OUTPUT_Y1);
+    auto scale1 = context->GetOutputShape(OUTPUT_SCALE1);
+    auto y2 = context->GetOutputShape(OUTPUT_Y2);
+    auto scale2 = context->GetOutputShape(OUTPUT_SCALE2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradY);
+    OP_CHECK_NULL_WITH_CONTEXT(context, x);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, y1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, scale1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, y2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, scale2);
+    *gradX = *x;
+
+    auto weight = context->GetOptionalInputShape(INPUT_WEIGHT);
+    if (weight != nullptr && gradWeight != nullptr) {
+        *gradWeight = *weight;
+    } else if (gradWeight != nullptr) {
+        SetEmpty(gradWeight);
+    }
+
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    auto dimAttr = attrs->GetAttrPointer<int64_t>(ATTR_DIM);
+    OP_CHECK_NULL_WITH_CONTEXT(context, dimAttr);
+    int64_t rank = x->GetDimNum();
+    int64_t dim = *dimAttr < 0 ? *dimAttr + rank : *dimAttr;
+    if (rank < 1 || dim < 0 || dim >= rank) {
+        return ge::GRAPH_FAILED;
+    }
+    int64_t after = 1;
+    for (int64_t i = dim + 1; i < rank; ++i) {
+        if (x->GetDim(i) == UNKNOWN_SHAPE_DIM) {
+            after = UNKNOWN_SHAPE_DIM;
+            break;
+        }
+        after *= x->GetDim(i);
+    }
+    int64_t cut = x->GetDim(dim);
+    int64_t width = cut == UNKNOWN_SHAPE_DIM || after == UNKNOWN_SHAPE_DIM ? UNKNOWN_SHAPE_DIM : cut * after;
+    int64_t hidden = width == UNKNOWN_SHAPE_DIM ? UNKNOWN_SHAPE_DIM : width / 2;
+    int64_t gradYSize = gradY->GetShapeSize();
+    int64_t keep = gradYSize == UNKNOWN_SHAPE_DIM || hidden <= 0 ? UNKNOWN_SHAPE_DIM : gradYSize / hidden;
+
+    y1->SetDimNum(2);
+    y1->SetDim(0, keep);
+    y1->SetDim(1, width);
+    *y2 = *y1;
+    scale1->SetDimNum(3);
+    scale1->SetDim(0, keep);
+    scale1->SetDim(1, width == UNKNOWN_SHAPE_DIM ? UNKNOWN_SHAPE_DIM : Ops::Base::CeilDiv(width, int64_t{64}));
+    scale1->SetDim(2, 2);
+    scale2->SetDimNum(3);
+    auto groupIndex = context->GetOptionalInputShape(INPUT_GROUP_INDEX);
+    scale2->SetDim(0, groupIndex == nullptr && keep != UNKNOWN_SHAPE_DIM ? Ops::Base::CeilDiv(keep, int64_t{64}) :
+                                                                  UNKNOWN_SHAPE_DIM);
+    scale2->SetDim(1, width);
+    scale2->SetDim(2, 2);
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus InferShapeForSwigluGroupQuantGrad(gert::InferShapeContext* context)
+{
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    auto quantMode = attrs->GetAttrPointer<int64_t>(ATTR_QUANT_MODE);
+    OP_CHECK_NULL_WITH_CONTEXT(context, quantMode);
+    if (*quantMode == QUANT_DUAL_AXIS_MX) {
+        return InferMxShape(context);
+    }
+    if (*quantMode != QUANT_NONE) {
+        D_OP_LOGE("SwigluGroupQuantGrad", "quant_mode must be -1 or 5.");
+        return ge::GRAPH_FAILED;
+    }
+    auto ret = InferLegacyShape(context);
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+    SetEmpty(context->GetOutputShape(OUTPUT_Y1));
+    SetEmpty(context->GetOutputShape(OUTPUT_SCALE1));
+    SetEmpty(context->GetOutputShape(OUTPUT_Y2));
+    SetEmpty(context->GetOutputShape(OUTPUT_SCALE2));
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus InferDataTypeForSwigluGroupQuantGrad(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context, "Enter SwigluGroupQuantGrad inferDataType impl.");
@@ -194,6 +300,10 @@ static ge::graphStatus InferDataTypeForSwigluGroupQuantGrad(gert::InferDataTypeC
     }
 
     context->SetOutputDataType(OUTPUT_GRAD_X, xDtype);
+    context->SetOutputDataType(OUTPUT_Y1, ge::DT_FLOAT8_E4M3FN);
+    context->SetOutputDataType(OUTPUT_SCALE1, ge::DT_FLOAT8_E8M0);
+    context->SetOutputDataType(OUTPUT_Y2, ge::DT_FLOAT8_E4M3FN);
+    context->SetOutputDataType(OUTPUT_SCALE2, ge::DT_FLOAT8_E8M0);
 
     auto yOriginDesc = context->GetOptionalInputDesc(INPUT_Y_ORIGIN);
     if (yOriginDesc != nullptr) {

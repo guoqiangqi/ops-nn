@@ -15,6 +15,7 @@
 
 #include "register/op_def_registry.h"
 #include "swiglu_group_quant_grad_tiling_utils.h"
+#include "swiglu_group_quant_grad_mx_tiling.h"
 
 namespace optiling {
 
@@ -23,8 +24,17 @@ constexpr uint32_t BATCH_MODE = 1;
 static ge::graphStatus Tiling4SwigluGroupQuantGrad(gert::TilingContext* context)
 {
     OP_LOGD(context, "Tiling4SwigluGroupQuantGrad start.");
-    context->SetScheduleMode(BATCH_MODE);
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    auto quantMode = attrs->GetAttrPointer<int64_t>(5);
+    OP_CHECK_NULL_WITH_CONTEXT(context, quantMode);
+    if (*quantMode == 5) {
+        return TilingForSwigluGroupQuantGradMx(context);
+    }
+    OP_CHECK_IF(*quantMode != -1, OP_LOGE(context->GetNodeName(), "quant_mode must be -1 or 5"),
+                return ge::GRAPH_FAILED);
 
+    context->SetScheduleMode(BATCH_MODE);
     SwigluGroupQuantGradCompileInfo compileInfo;
     SwigluGroupQuantGradTilingData tilingData;
     if (GetCompileInfo(context, compileInfo) != ge::GRAPH_SUCCESS) {

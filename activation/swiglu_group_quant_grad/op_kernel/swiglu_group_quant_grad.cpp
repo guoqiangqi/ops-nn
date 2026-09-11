@@ -2,26 +2,47 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
- */
-
-/*!
- * \file swiglu_group_quant_grad.cpp
- * \brief SwiGLU Group Dynamic Quant Backward kernel entry for Ascend 950 (A5)
  */
 
 #include "swiglu_group_quant_grad.h"
+#include "swiglu_group_quant_grad_mx_regbase.h"
+#include "swiglu_group_quant_grad_mx_tilingdata.h"
+#include "swiglu_group_quant_grad_tiling_key.h"
 
 using namespace SwigluGroupQuantGradOp;
 
-extern "C" __global__ __aicore__ void swiglu_group_quant_grad(GM_ADDR gradY, GM_ADDR x, GM_ADDR weight, GM_ADDR yOrigin,
-                                                              GM_ADDR groupIndex, GM_ADDR gradX, GM_ADDR gradWeight,
-                                                              GM_ADDR workspace, GM_ADDR tiling)
+template <uint64_t isGroupIdx, uint64_t isWeight>
+__aicore__ inline void RunMx(
+    GM_ADDR gradY, GM_ADDR x, GM_ADDR weight, GM_ADDR yOrigin, GM_ADDR groupIndex, GM_ADDR gradX,
+    GM_ADDR gradWeight, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2, GM_ADDR mxScale2, GM_ADDR tiling)
 {
-    SwigluGroupQuantGrad<DTYPE_X> op;
-    op.Init(gradY, x, weight, yOrigin, groupIndex, gradX, gradWeight, workspace, tiling);
+    GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantGradMxTilingData, tilingData, tiling);
+#if (__NPU_ARCH__ == 3510)
+    int64_t overflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
+#endif
+    AscendC::TPipe pipe;
+    SwigluGroupQuantGradMx::SwigluGroupQuantGradMxBase<DTYPE_X, DTYPE_Y1, isGroupIdx, isWeight> op(
+        &tilingData, &pipe);
+    op.Init(x, gradY, weight, yOrigin, groupIndex, gradX, gradWeight, y1, mxScale1, y2, mxScale2);
     op.Process();
+#if (__NPU_ARCH__ == 3510)
+    AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(overflowMode);
+#endif
+}
+
+template <uint64_t quantMode = TPL_LEGACY_MODE, uint64_t isGroupIdx = TPL_NO_GROUP_INDEX,
+          uint64_t isWeight = TPL_NO_WEIGHT>
+__global__ __aicore__ void swiglu_group_quant_grad(
+    GM_ADDR gradY, GM_ADDR x, GM_ADDR weight, GM_ADDR yOrigin, GM_ADDR groupIndex, GM_ADDR gradX,
+    GM_ADDR gradWeight, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2, GM_ADDR mxScale2, GM_ADDR workspace,
+    GM_ADDR tiling)
+{
+    if constexpr (quantMode == TPL_LEGACY_MODE) {
+        SwigluGroupQuantGrad<DTYPE_X> op;
+        op.Init(gradY, x, weight, yOrigin, groupIndex, gradX, gradWeight, workspace, tiling);
+        op.Process();
+    } else if constexpr (!AscendC::IsSameType<DTYPE_X, float>::value) {
+        RunMx<isGroupIdx, isWeight>(gradY, x, weight, yOrigin, groupIndex, gradX, gradWeight, y1, mxScale1, y2,
+                                   mxScale2, tiling);
+    }
 }
