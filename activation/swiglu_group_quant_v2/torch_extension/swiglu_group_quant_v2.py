@@ -17,7 +17,7 @@ from cann_ops_nn.op_builder import OpBuilder, get_as_library
 
 E4M3FN_GE_DTYPE = 36
 SINGLE_AXIS = 1
-DUAL_AXIS = 4
+DUAL_AXIS = 5
 
 
 def _geometry(x, dim):
@@ -59,7 +59,7 @@ def _validate_static(
     if dst_type != E4M3FN_GE_DTYPE:
         raise RuntimeError("dst_type must be 36 (FLOAT8_E4M3FN)")
     if quant_mode not in (SINGLE_AXIS, DUAL_AXIS):
-        raise RuntimeError("quant_mode must be 1 or 4")
+        raise RuntimeError("quant_mode must be 1 or 5")
     if block_size not in (0, 32):
         raise RuntimeError("block_size must be 0 or 32")
     if not round_scale:
@@ -111,7 +111,7 @@ class SwigluGroupQuantV2OpBuilder(OpBuilder):
     def schema(self):
         return (
             "swiglu_group_quant_v2(Tensor x, Tensor? weight=None, Tensor? group_index=None, Tensor? scale=None, *, "
-            "int dst_type=36, int quant_mode=4, int block_size=32, bool round_scale=True, "
+            "int dst_type=36, int quant_mode=5, int block_size=32, bool round_scale=True, "
             "float clamp_limit=-1.0, float dst_type_max=15.0, bool output_origin=False, int dim=-1, "
             "float alpha=1.702, float bias=1.0, bool interleaved=False) -> (Tensor, Tensor, Tensor, Tensor, Tensor)"
         )
@@ -125,7 +125,7 @@ class SwigluGroupQuantV2OpBuilder(OpBuilder):
             scale=None,
             *,
             dst_type=36,
-            quant_mode=4,
+            quant_mode=5,
             block_size=32,
             round_scale=True,
             clamp_limit=-1.0,
@@ -180,7 +180,7 @@ def _swiglu_group_quant_v2_npu(
     scale=None,
     *,
     dst_type=36,
-    quant_mode=4,
+    quant_mode=5,
     block_size=32,
     round_scale=True,
     clamp_limit=-1.0,
@@ -218,7 +218,7 @@ def swiglu_group_quant_v2(
     scale=None,
     *,
     dst_type=36,
-    quant_mode=4,
+    quant_mode=5,
     block_size=32,
     round_scale=True,
     clamp_limit=-1.0,
