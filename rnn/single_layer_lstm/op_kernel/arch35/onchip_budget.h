@@ -75,6 +75,18 @@ CH_BOTH uint32_t CeilDiv(uint32_t a, uint32_t b) { return (a + b - 1) / b; }
 
 CH_BOTH uint32_t CeilAlign(uint32_t a, uint32_t b) { return CeilDiv(a, b) * b; }
 
+/* Bias-table footprint, in fp32 ELEMENTS. Its instruction's burst is 64-byte granular, so the L1
+ * tile and the BT slot are both allocated at this rounded-up count while the SOURCE read stays
+ * exactly n -- see the note at the CopyInFlat call in single_layer_lstm_proj_impl.h.
+ *
+ * IT LIVES HERE, NOT BESIDE THE BT PLUMBING IN cube_helper.h, for the reason at the top of this
+ * file: SingleLayerLstmBudget::PickProjTiling has to count the same L1 bytes the kernel takes, and
+ * op_host cannot include cube_helper.h. */
+CH_BOTH uint32_t BtElems(uint32_t n)
+{
+    return CeilAlign(n * static_cast<uint32_t>(sizeof(float)), BT_ALIGN) / static_cast<uint32_t>(sizeof(float));
+}
+
 /* C0 in ELEMENTS for T. This is the one place the fractal's type dependence lives. */
 template <typename T>
 CH_BOTH constexpr uint32_t C0()
