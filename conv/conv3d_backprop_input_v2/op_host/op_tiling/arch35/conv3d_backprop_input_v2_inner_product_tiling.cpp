@@ -1302,13 +1302,6 @@ bool Conv3DDXV2InnerProductTiling::ValidateDirectFzB1Copy(const L1TilingParams& 
     constexpr uint64_t dataCopyBlockLenMax = 2097151;
     constexpr uint64_t dataCopySrcStrideMax = (1ULL << 40) - 1;
     constexpr uint64_t dataCopyAlignBytes = 32;
-    const auto safeMul = [](uint64_t lhs, uint64_t rhs, uint64_t& result) {
-        if (lhs != 0 && rhs > std::numeric_limits<uint64_t>::max() / lhs) {
-            return false;
-        }
-        result = lhs * rhs;
-        return true;
-    };
 
     if (runInfo_.dedx_cin <= 0 || runInfo_.dedx_cin_g <= 0 || runInfo_.dedy_cout <= 0 ||
         runInfo_.dedy_cout_g <= 0 || runInfo_.real_g <= 0 || runInfo_.kernel_h <= 0 ||
@@ -1323,29 +1316,16 @@ bool Conv3DDXV2InnerProductTiling::ValidateDirectFzB1Copy(const L1TilingParams& 
     const uint64_t totalCout = static_cast<uint64_t>(runInfo_.dedy_cout);
     const uint64_t realG = static_cast<uint64_t>(runInfo_.real_g);
     const uint64_t c0 = static_cast<uint64_t>(blockSize_);
-    uint64_t kernelHW = 0;
-    uint64_t plannedKbL1Size = 0;
-    if (!safeMul(static_cast<uint64_t>(runInfo_.kernel_h), static_cast<uint64_t>(runInfo_.kernel_w), kernelHW) ||
-        !safeMul(static_cast<uint64_t>(l1Params.stepKb), static_cast<uint64_t>(l0Params.baseK), plannedKbL1Size) ||
-        kernelHW == 0 || plannedKbL1Size == 0) {
+    const uint64_t kernelHW = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
+    const uint64_t plannedKbL1Size = static_cast<uint64_t>(l1Params.stepKb) * l0Params.baseK;
+
+    bMatrixByteSize = static_cast<uint64_t>(l0Params.baseN) * plannedKbL1Size * dtypeByteL0b_;
+    if (bMatrixByteSize > std::numeric_limits<uint32_t>::max()) {
         return false;
     }
 
-    uint64_t temp = 0;
-    if (!safeMul(static_cast<uint64_t>(l0Params.baseN), plannedKbL1Size, temp) ||
-        !safeMul(temp, dtypeByteL0b_, bMatrixByteSize) ||
-        bMatrixByteSize > std::numeric_limits<uint32_t>::max()) {
-        return false;
-    }
-
-    uint64_t nominalGroupCinTotal = 0;
-    uint64_t nominalGroupCoutTotal = 0;
-    if (!safeMul(cinG, realG - 1, nominalGroupCinTotal) || nominalGroupCinTotal >= totalCin ||
-        !safeMul(coutG, realG - 1, nominalGroupCoutTotal) || nominalGroupCoutTotal >= totalCout) {
-        return false;
-    }
-    const uint64_t tailGroupCin = totalCin - nominalGroupCinTotal;
-    const uint64_t tailGroupCout = totalCout - nominalGroupCoutTotal;
+    const uint64_t tailGroupCin = totalCin - cinG * (realG - 1);
+    const uint64_t tailGroupCout = totalCout - coutG * (realG - 1);
     if (tailGroupCin > cinG || tailGroupCout > coutG) {
         return false;
     }
@@ -1361,21 +1341,13 @@ bool Conv3DDXV2InnerProductTiling::ValidateDirectFzB1Copy(const L1TilingParams& 
         const std::array<uint64_t, 2> curCinList = {static_cast<uint64_t>(l0Params.baseN), tailCin};
         const uint32_t cinShapeCount = nIter > 1 ? 2 : 1;
 
-        uint64_t actualTotalK = 0;
-        if (!safeMul(Ops::Base::CeilAlign(groupCout, c0), kernelHW, actualTotalK)) {
-            return false;
-        }
+        const uint64_t actualTotalK = Ops::Base::CeilAlign(groupCout, c0) * kernelHW;
         const uint64_t kIter = Ops::Base::CeilDiv(actualTotalK, static_cast<uint64_t>(l0Params.baseK));
         const uint64_t kChunkCount = Ops::Base::CeilDiv(kIter, static_cast<uint64_t>(l1Params.stepKb));
         const uint64_t tailChunkStartIter = (kChunkCount - 1) * l1Params.stepKb;
         const uint64_t tailK = actualTotalK - (kIter - 1) * l0Params.baseK;
         const uint64_t stepKbTail = kIter - tailChunkStartIter;
-        uint64_t tailKbL1Size = 0;
-        if (!safeMul(stepKbTail - 1, static_cast<uint64_t>(l0Params.baseK), tailKbL1Size) ||
-            tailKbL1Size > std::numeric_limits<uint64_t>::max() - tailK) {
-            return false;
-        }
-        tailKbL1Size += tailK;
+        const uint64_t tailKbL1Size = (stepKbTail - 1) * l0Params.baseK + tailK;
         const std::array<uint64_t, 2> kbL1SizeList = {plannedKbL1Size, tailKbL1Size};
         const std::array<uint64_t, 2> kStartIterList = {0, tailChunkStartIter};
         const uint32_t kShapeCount = kChunkCount > 1 ? 2 : 1;
@@ -1387,10 +1359,7 @@ bool Conv3DDXV2InnerProductTiling::ValidateDirectFzB1Copy(const L1TilingParams& 
             for (uint32_t kShapeIdx = 0; kShapeIdx < kShapeCount; ++kShapeIdx) {
                 const uint64_t listIdx = kChunkCount > 1 ? kShapeIdx : 1;
                 const uint64_t kbL1Size = kbL1SizeList[listIdx];
-                uint64_t kStart = 0;
-                if (!safeMul(kStartIterList[listIdx], static_cast<uint64_t>(l0Params.baseK), kStart)) {
-                    return false;
-                }
+                const uint64_t kStart = kStartIterList[listIdx] * l0Params.baseK;
                 const uint64_t curCoutIdx = kStart / kernelHW;
                 if (kbL1Size < kernelHW || curCoutIdx >= groupCout) {
                     return false;
@@ -1404,21 +1373,11 @@ bool Conv3DDXV2InnerProductTiling::ValidateDirectFzB1Copy(const L1TilingParams& 
                 const uint64_t physicalCinG = Ops::Base::CeilAlign(cinG, static_cast<uint64_t>(BLOCK_CUBE));
                 const uint64_t alignedCurCin = Ops::Base::CeilAlign(curCin, static_cast<uint64_t>(BLOCK_CUBE));
                 if (curCin == cinG) {
-                    if (!safeMul(physicalCinG, alignedCurCout, temp) || !safeMul(temp, kernelHW, temp) ||
-                        !safeMul(temp, dtypeByteL0b_, blockLen)) {
-                        return false;
-                    }
+                    blockLen = physicalCinG * alignedCurCout * kernelHW * dtypeByteL0b_;
                 } else {
-                    if (!safeMul(alignedCurCout, kernelHW, temp)) {
-                        return false;
-                    }
-                    blockCount = Ops::Base::CeilDiv(temp, c0);
-                    if (!safeMul(alignedCurCin, c0, temp) || !safeMul(temp, dtypeByteL0b_, blockLen) ||
-                        physicalCinG < alignedCurCin ||
-                        !safeMul(physicalCinG - alignedCurCin, c0, temp) ||
-                        !safeMul(temp, dtypeByteL0b_, srcStride)) {
-                        return false;
-                    }
+                    blockCount = Ops::Base::CeilDiv(alignedCurCout * kernelHW, c0);
+                    blockLen = alignedCurCin * c0 * dtypeByteL0b_;
+                    srcStride = (physicalCinG - alignedCurCin) * c0 * dtypeByteL0b_;
                 }
 
                 if (blockCount == 0 || blockCount > dataCopyBlockCountMax || blockLen == 0 ||
@@ -1431,8 +1390,8 @@ bool Conv3DDXV2InnerProductTiling::ValidateDirectFzB1Copy(const L1TilingParams& 
                 }
 
                 const uint64_t alignedBlockLen = Ops::Base::CeilAlign(blockLen, dataCopyAlignBytes);
-                uint64_t copyDstBytes = 0;
-                if (!safeMul(blockCount, alignedBlockLen, copyDstBytes) || copyDstBytes > bMatrixByteSize) {
+                const uint64_t copyDstBytes = blockCount * alignedBlockLen;
+                if (copyDstBytes > bMatrixByteSize) {
                     OP_LOGD(context_->GetNodeName(),
                             "Direct FZ B1容量非法: copyDstBytes=%lu, bMatrixByteSize=%lu", copyDstBytes,
                             bMatrixByteSize);
@@ -1446,13 +1405,6 @@ bool Conv3DDXV2InnerProductTiling::ValidateDirectFzB1Copy(const L1TilingParams& 
 
 bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
-    const auto safeMul = [](uint64_t lhs, uint64_t rhs, uint64_t& result) {
-        if (lhs != 0 && rhs > std::numeric_limits<uint64_t>::max() / lhs) {
-            return false;
-        }
-        result = lhs * rhs;
-        return true;
-    };
     if (!IsHkWkAligned(l1Params, l0Params)) {
         return false;
     }
@@ -1461,81 +1413,46 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
     const bool isDirectFz = IsDirectFz();
     if (isDirectFz) {
         uint64_t bMatrixByteSize = 0;
-        if (!ValidateDirectFzB1Copy(l1Params, l0Params, bMatrixByteSize) ||
-            bMatrixByteSize > std::numeric_limits<uint64_t>::max() / l1Params.bl1Pbuffer) {
+        if (!ValidateDirectFzB1Copy(l1Params, l0Params, bMatrixByteSize)) {
             return false;
         }
         bL1Size = bMatrixByteSize * l1Params.bl1Pbuffer;
     } else {
         CalcBL1Size(l1Params, l0Params, bL1Size);
     }
-    uint64_t kernelHW = 0;
-    if (!safeMul(static_cast<uint64_t>(runInfo_.kernel_h), static_cast<uint64_t>(runInfo_.kernel_w), kernelHW) ||
-        kernelHW == 0) {
-        return false;
-    }
+    uint64_t kernelHW = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
     if (tilingRunInfo_.tilingHkWkMode == TILING_HK) {
         kernelHW = runInfo_.kernel_w;
     } else if (tilingRunInfo_.tilingHkWkMode == TILING_HK_WK) {
         kernelHW = ONE_U64;
     }
     bool isL1SplitHk = tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK;
-    uint64_t stepKaBaseK = 0;
-    if (!safeMul(static_cast<uint64_t>(l1Params.stepKa), static_cast<uint64_t>(l0Params.baseK), stepKaBaseK)) {
-        return false;
-    }
-    const uint64_t coutNum = std::max(stepKaBaseK / kernelHW, ONE_U64);
-    uint64_t a1PixelNum = static_cast<uint64_t>(CalFmapH(l0Params.baseM, isL1SplitHk));
-    if (!safeMul(a1PixelNum, static_cast<uint64_t>(runInfo_.dedy_w), a1PixelNum) ||
-        !safeMul(a1PixelNum, static_cast<uint64_t>(runInfo_.stride_w), a1PixelNum) ||
-        !safeMul(a1PixelNum, coutNum, a1PixelNum)) {
-        return false;
-    }
+    const uint64_t coutNum = std::max(static_cast<uint64_t>(l1Params.stepKa) * l0Params.baseK / kernelHW, ONE_U64);
+    uint64_t a1PixelNum = static_cast<uint64_t>(CalFmapH(l0Params.baseM, isL1SplitHk)) * runInfo_.dedy_w *
+                          runInfo_.stride_w * coutNum;
     if (tilingRunInfo_.tilingHkWkMode == TILING_HK_WK) {
         // HkWk 切分的 A1 上限为 256 个像素。
-        if (!safeMul(static_cast<uint64_t>(BASIC_BLOCK_SIZE_256), coutNum, a1PixelNum)) {
-            return false;
-        }
+        a1PixelNum = BASIC_BLOCK_SIZE_256 * coutNum;
     }
-    uint64_t aL1Size = 0;
-    if (!safeMul(a1PixelNum, static_cast<uint64_t>(dtypeByteL0a_), aL1Size) ||
-        !safeMul(aL1Size, static_cast<uint64_t>(l1Params.al1Pbuffer), aL1Size)) {
-        return false;
-    }
+    uint64_t aL1Size = a1PixelNum * dtypeByteL0a_ * l1Params.al1Pbuffer;
 
     uint64_t biasSize = 0;
     uint64_t scaleSize = 0;
-    const uint64_t singleCoreCin = static_cast<uint64_t>(l0Params.baseN);
     const uint32_t vectorScaleCount = GetVectorScaleCount();
     if (vectorScaleCount != 0U) {
-        uint64_t singleScaleSize = 0;
-        if (!safeMul(static_cast<uint64_t>(ge::GetSizeByDataType(ge::DT_INT64)), singleCoreCin, singleScaleSize) ||
-            singleScaleSize > std::numeric_limits<uint64_t>::max() - (ONE_BLOCK_SIZE - 1)) {
-            return false;
-        }
-        singleScaleSize = Ops::Base::CeilAlign(singleScaleSize, static_cast<uint64_t>(ONE_BLOCK_SIZE));
-        if (!safeMul(singleScaleSize, static_cast<uint64_t>(vectorScaleCount), scaleSize)) {
-            return false;
-        }
+        scaleSize = Ops::Base::CeilAlign(static_cast<uint64_t>(ge::GetSizeByDataType(ge::DT_INT64)) *
+                                             l0Params.baseN,
+                                         static_cast<uint64_t>(ONE_BLOCK_SIZE)) *
+                    vectorScaleCount;
     }
     if (hasBiasFlag_) {
         uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
                                          ge::GetSizeByDataType(ge::DT_INT32) :
                                          ge::GetSizeByDataType(ge::DT_FLOAT);
-        const uint64_t biasCin = l1Params.isBiasFullLoad ? singleCoreCin : static_cast<uint64_t>(l0Params.baseN);
-        if (!safeMul(dtypeByteBtBuffer, biasCin, biasSize) ||
-            biasSize > std::numeric_limits<uint64_t>::max() - (BYTE_64 - 1)) {
-            return false;
-        }
-        biasSize = Ops::Base::CeilAlign(biasSize, static_cast<uint64_t>(BYTE_64));
+        biasSize = Ops::Base::CeilAlign(dtypeByteBtBuffer * l0Params.baseN, static_cast<uint64_t>(BYTE_64));
     }
     if (isDirectFz) {
         // 校验 Direct FZ 的 L1 总占用。
-        if (aL1Size > std::numeric_limits<uint64_t>::max() - bL1Size ||
-            aL1Size + bL1Size > std::numeric_limits<uint64_t>::max() - biasSize ||
-            aL1Size + bL1Size + biasSize > std::numeric_limits<uint64_t>::max() - scaleSize) {
-            return false;
-        }
         return aL1Size + bL1Size + biasSize + scaleSize <= platformInfo_.l1_size;
     }
     // 移除 IsSocVersionFuse 条件，统一在所有场景下计算
