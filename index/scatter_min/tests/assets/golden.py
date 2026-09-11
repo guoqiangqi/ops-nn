@@ -89,7 +89,19 @@ def __golden_scatter_min(*input_arrays, **kwargs):
     return [out]
 
 
-__golden__ = {"kernel": {"scatter_min": "__golden_scatter_min"}}
+def __golden_scatter_min_e2e(var, indices, updates, use_locking=None, **kwargs):
+    """e2e(TF 前端)通路 golden: 入参是 tf.Tensor/tf.Variable, 还原为 numpy 后复用
+    kernel 档实现(use_locking 是 TF API 第 4 个位置参数, 签名必须带)。"""
+    def _np(x):
+        return x.numpy() if hasattr(x, "numpy") else np.asarray(x)
+
+    return __golden_scatter_min(_np(var), _np(indices), _np(updates))
+
+
+__golden__ = {
+    "kernel": {"scatter_min": "__golden_scatter_min"},
+    "e2e": {"tf.compat.v1.scatter_min": "__golden_scatter_min_e2e"},
+}
 
 # ----------------------------------------------------------------------------
 # TTK 新版 spec 注册（kernel 通路）: 保留原 golden，补三方标杆与自定义输入。
@@ -313,8 +325,43 @@ class ScatterMinKernelSpec:
     tolerance = _TOL_KERNEL
 
 
+# e2e(TF 前端)通路。不声明则判据回落 TTK 默认 mix_tolerance —— 其 max_abs_error
+# 绝对硬上限对大值域不适配(fp16 在 65504 处 1 ULP 即 32)。与 kernel 腿同口径。
+_TOL_E2E = {
+    "float32": {"standard": "cross_check", "level": "L1"},
+    "float16": {"standard": "cross_check", "level": "L1"},
+    "bfloat16": {"standard": "cross_check", "level": "L1"},
+    "int32": {"standard": "binary_equal"},
+    "int8": {"standard": "binary_equal"},
+    "uint8": {"standard": "binary_equal"},
+}
+
+
+class _TpE2eMin:
+    """e2e 三方腿适配: 池的 key 取自 TF API 形参名(ref/...), 与 def 注册名(var/...)
+    不同 —— 直接复用 kernel 腿竞品类会报 "parameter 'var' is not a known input"。"""
+
+    def __call__(self, ref, indices, updates, use_locking=None, **kwargs):
+        return _ScatterMinCompose()(ref, indices, updates)
+
+
+class _TpE2eMinTf:
+    """同上, tf provider 腿。"""
+
+    def __call__(self, ref, indices, updates, use_locking=None, **kwargs):
+        return _ScatterMinTfCompose()(ref, indices, updates)
+
+
+class ScatterMinE2eSpec:
+    """e2e 通路 spec: golden 走 __golden__ 的 e2e 档, 此处声明三方腿与判据。"""
+
+    third_party = {"torch": _TpE2eMin, "tf": _TpE2eMinTf}
+    tolerance = _TOL_E2E
+
+
 __spec__ = {
     "scatter_min": "ScatterMinKernelSpec",
+    "tf.compat.v1.scatter_min": "ScatterMinE2eSpec",
     "aclnnScatterMin": "ScatterMinAclnnSpec",
 }
 
