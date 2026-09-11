@@ -646,15 +646,24 @@ block 数：N>1 × C-tile 可行（如 (2,5,5,7,256)→4 blocks），只是 N>1 
 
 ### 15.5 验证状态
 
-- UT：15 case 全绿（新增 6：c256 双 tile / c192 尾64 / fp32 c128 / c300 尾44
-  非 16 对齐 / c256+pad+stride2 双窗 / c256×N2 四 block），断言
-  cOutputInner/Outer/Tail、totalBlocks=nX×cOuter、argmaxBufferSize=
-  [windows][chunk]×4、inputBufferSize==wholeTileBytes（驻留覆写生效）。
+- **UT：17 case 全绿**（本 suite；全文件 37/37），其中 C-tile 8 case + 单 tile 回归 2 case。
+  每个 case 钉死 kernel 消费的**全部 tiling 字段**：cOutputInner/Outer/Tail、
+  totalBlocks=nX×cOuter、argmaxBufferSize=[windows][chunk]×4、inputBufferSize
+  （含驻留覆写值=DHW×cAlignedChunk×bytes）、gradBufferSize、outputBufferSize——
+  手工推演表逐一吻合（fp16/bf16 chunk=128、fp32 chunk=64；cAligned 16/8 对齐）。
+  回归 case（C=128 单 tile / C=100 cAligned=112）验证 cX≤chunk 时与历史配置
+  **逐字节一致**。tiling 侧出包前已穷尽验证；后续仅 kernel 侧可用 -d 迭代。
+- 关键不变量（已证）：wholeTotalSize ≤ 逐窗 totalBufferSize 恒成立
+  （wholeFwd=4×DHW×cAligned < bwd=8×DHW×cAligned+2×grad），故 IsCapable 通过
+  ⟹ DoOpTiling 驻留覆写后 totalBufferSize 必 ≤ availableUb，无越界窗口。
 - kernel 编译：ascend950 三 dtype bisheng 编译通过（单文件 ~1200 行）。
 - **ST 待验（明日）**：case 72(fp16 C=256 双满 tile 驻留)/73(bf16 C=192 满尾
   混合)/74(fp32 C=128→64×2)/75(fp16 C=300 尾 44 非 16 对齐——grad/y 行距
   padding 路径)/76(fp16 C=256+front-pad+stride2 双窗)/77(fp16 C=256×N=2
   四 block 逐窗)。
+- 注意：P0-37 的 case 40（fp32 C=128）在 cLimit 修正为 64 后本应回 SIMT，
+  P0-38 使其走 64×2 双 tile 路径（与 case 74 同构）；case 41（bf16 C=128）
+  仍为单 tile（chunk=128）。
 - 风险声明：满 tile (C=128) 的寄存器路径与 P0-37 待验 case 11/27/28 同构——
   若 P0-37 case 失败，本批 case 同因失败；反之亦然（同一闭环）。
 

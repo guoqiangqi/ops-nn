@@ -42,7 +42,8 @@ static void RunBigTilingCase(gert::StorageShape& xShape, gert::StorageShape& ySh
                              std::vector<std::pair<std::string, Ops::NN::AnyValue>>& attrList, ge::DataType dataType,
                              uint64_t expectTilingKey, bool expectBig = true, int64_t expectArgmaxBytes = -1,
                              int64_t expectTotalBlocks = -1, int64_t expectCInner = -1, int64_t expectCTail = -1,
-                             int64_t expectInputBytes = -1)
+                             int64_t expectInputBytes = -1, int64_t expectGradBytes = -1,
+                             int64_t expectOutputBytes = -1)
 {
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
@@ -137,6 +138,12 @@ static void RunBigTilingCase(gert::StorageShape& xShape, gert::StorageShape& ySh
         // 整图驻留覆写生效：inputBufferSize == DHW*cAlignedChunk*bytes
         EXPECT_EQ(tilingData->base.inputBufferSize, expectInputBytes);
     }
+    if (expectGradBytes > 0) {
+        EXPECT_EQ(tilingData->base.gradBufferSize, expectGradBytes);
+    }
+    if (expectOutputBytes > 0) {
+        EXPECT_EQ(tilingData->base.outputBufferSize, expectOutputBytes);
+    }
 }
 
 static std::vector<std::pair<std::string, Ops::NN::AnyValue>> MakeAttrs(std::vector<int64_t> ksize,
@@ -217,18 +224,22 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, reject_channel_gt_half_vreg_falls_to_simt)
 }
 
 // ==================== P0-38: C 轴 tile（cX > vReg/bytes） ====================
+// 手工推演钉死全部 kernel 消费字段（UT 平台 UB=196608, availableUb=191488；
+// fp16/bf16 chunk=vReg/2B=128, fp32 chunk=vReg/4B=64；cAligned 按 16/8 元素对齐）。
+// (5,5,7) 形状: DHW=175, k=(5,5,7) kv=175, grad=1x1x1 →
+//   inputBuf=175*cAligned*bytes, gradBuf=windows*cAligned*bytes,
+//   outputBuf=175*cAligned*4, argmaxBuf=windows*chunk*4
 
 TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_c_tile_c256_two_tiles_fp16)
 {
-    // chunk=128，cOutputOuter=2，双 tile 双核；y tile 89.6KB 双缓冲留驻（整图驻留开启）
+    // chunk=128，cOutputOuter=2，双 tile 双核；驻留覆写生效（wholeTileBytes==44800）
     gert::StorageShape xShape = {{1, 5, 5, 7, 256}, {1, 5, 5, 7, 256}};
     gert::StorageShape yShape = {{1, 1, 1, 1, 256}, {1, 1, 1, 1, 256}};
     gert::StorageShape dxShape = {{1, 5, 5, 7, 256}, {1, 5, 5, 7, 256}};
     auto attrs = MakeAttrs({1, 5, 5, 7, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
-    int64_t expectArgmaxBytes = 1 * 1 * 1 * 1 * 128 * 4;
-    int64_t expectInputBytes = 5 * 5 * 7 * 128 * 2; // wholeTileBytes(chunk)
     RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
-                     expectArgmaxBytes, 2, 128, 128, expectInputBytes);
+                     1 * 128 * 4 /* argmax=512 */, 2, 128, 128, 5 * 5 * 7 * 128 * 2 /* input=44800 */,
+                     1 * 128 * 2 /* grad=256 */, 175 * 128 * 4 /* output=89600 */);
 }
 
 TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_c_tile_c192_tail64_bf16)
@@ -239,7 +250,8 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_c_tile_c192_tail64_bf16)
     gert::StorageShape dxShape = {{1, 5, 5, 7, 192}, {1, 5, 5, 7, 192}};
     auto attrs = MakeAttrs({1, 5, 5, 7, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
     RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_BF16, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
-                     -1, 2, 128, 64);
+                     1 * 128 * 4 /* argmax=512 */, 2, 128, 64, 5 * 5 * 7 * 128 * 2 /* input=44800 */,
+                     1 * 128 * 2 /* grad=256 */, 175 * 128 * 4 /* output=89600 */);
 }
 
 TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_c_tile_c128_fp32)
@@ -249,9 +261,9 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_c_tile_c128_fp32)
     gert::StorageShape yShape = {{1, 1, 1, 1, 128}, {1, 1, 1, 1, 128}};
     gert::StorageShape dxShape = {{1, 5, 5, 7, 128}, {1, 5, 5, 7, 128}};
     auto attrs = MakeAttrs({1, 5, 5, 7, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
-    int64_t expectArgmaxBytes = 1 * 1 * 1 * 1 * 64 * 4;
     RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
-                     expectArgmaxBytes, 2, 64, 64);
+                     1 * 64 * 4 /* argmax=256 */, 2, 64, 64, 175 * 64 * 4 /* input=44800 */,
+                     1 * 64 * 4 /* grad=256 */, 175 * 64 * 4 /* output=44800 */);
 }
 
 TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_c_tile_c300_tail44_fp16)
@@ -262,7 +274,8 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_c_tile_c300_tail44_fp16)
     gert::StorageShape dxShape = {{1, 5, 5, 7, 300}, {1, 5, 5, 7, 300}};
     auto attrs = MakeAttrs({1, 5, 5, 7, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
     RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
-                     -1, 3, 128, 44);
+                     1 * 128 * 4 /* argmax=512 */, 3, 128, 44, 5 * 5 * 7 * 128 * 2 /* input=44800 */,
+                     1 * 128 * 2 /* grad=256 */, 175 * 128 * 4 /* output=89600 */);
 }
 
 TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_c_tile_c256_pad_stride2_fp16)
@@ -272,9 +285,9 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_c_tile_c256_pad_stride2_fp16)
     gert::StorageShape yShape = {{1, 1, 1, 2, 256}, {1, 1, 1, 2, 256}};
     gert::StorageShape dxShape = {{1, 5, 5, 7, 256}, {1, 5, 5, 7, 256}};
     auto attrs = MakeAttrs({1, 5, 5, 6, 1}, {1, 1, 1, 2, 1}, "CALCULATED", {0, 0, 0, 0, 1, 0});
-    int64_t expectArgmaxBytes = 1 * 1 * 1 * 2 * 128 * 4;
     RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
-                     expectArgmaxBytes, 2, 128, 128);
+                     1 * 1 * 2 * 128 * 4 /* argmax=1024 */, 2, 128, 128, 5 * 5 * 7 * 128 * 2 /* input=44800 */,
+                     1 * 1 * 2 * 128 * 2 /* grad=512 */, 175 * 128 * 4 /* output=89600 */);
 }
 
 TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_c_tile_c256_n2_multicore_fp16)
@@ -285,9 +298,35 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_c_tile_c256_n2_multicore_fp16)
     gert::StorageShape yShape = {{2, 1, 1, 1, 256}, {2, 1, 1, 1, 256}};
     gert::StorageShape dxShape = {{2, 5, 5, 7, 256}, {2, 5, 5, 7, 256}};
     auto attrs = MakeAttrs({1, 5, 5, 7, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
-    int64_t expectArgmaxBytes = 1 * 1 * 1 * 1 * 128 * 4;
     RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
-                     expectArgmaxBytes, 4, 128, 128);
+                     1 * 128 * 4 /* argmax=512 */, 4, 128, 128, 5 * 5 * 7 * 128 * 2 /* input=44800 */,
+                     1 * 128 * 2 /* grad=256 */, 175 * 128 * 4 /* output=89600 */);
+}
+
+// ==================== P0-38 回归：单 tile 配置必须与历史逐字节一致 ====================
+
+TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_single_tile_c128_fp16_unchanged)
+{
+    // cX == chunk 边界：cOutputOuter 必须 == 1（不分块），buffer 公式与 P0-37 前一致
+    gert::StorageShape xShape = {{1, 5, 5, 7, 128}, {1, 5, 5, 7, 128}};
+    gert::StorageShape yShape = {{1, 1, 1, 1, 128}, {1, 1, 1, 1, 128}};
+    gert::StorageShape dxShape = {{1, 5, 5, 7, 128}, {1, 5, 5, 7, 128}};
+    auto attrs = MakeAttrs({1, 5, 5, 7, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
+    RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
+                     1 * 128 * 4 /* argmax=512 */, 1, 128, 128, 175 * 128 * 2 /* input=44800 */,
+                     1 * 128 * 2 /* grad=256 */, 175 * 128 * 4 /* output=89600 */);
+}
+
+TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_single_tile_c100_fp16_unchanged)
+{
+    // cX < chunk（P0-37 case 27 同构）：cAligned=112，argmax 按 cX 原值（历史公式）
+    gert::StorageShape xShape = {{1, 5, 5, 7, 100}, {1, 5, 5, 7, 100}};
+    gert::StorageShape yShape = {{1, 1, 1, 1, 100}, {1, 1, 1, 1, 100}};
+    gert::StorageShape dxShape = {{1, 5, 5, 7, 100}, {1, 5, 5, 7, 100}};
+    auto attrs = MakeAttrs({1, 5, 5, 7, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
+    RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
+                     1 * 100 * 4 /* argmax=400 */, 1, 100, 100, 175 * 112 * 2 /* input=39200 */,
+                     1 * 112 * 2 /* grad=224 */, 175 * 112 * 4 /* output=78400 */);
 }
 
 TEST_F(MaxPool3DGradNdhwcBigTiling, reject_small_ksize_falls_to_simt)
