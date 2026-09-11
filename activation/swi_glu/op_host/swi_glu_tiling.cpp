@@ -40,6 +40,19 @@ const uint32_t XXGLU_TQUE_NUM = 3;
 const uint32_t SWIGLU_TBUF_NUM_HALF = 2;
 const uint32_t SWIGLU_TBUF_NUM_BF16 = 2;
 const uint32_t SWIGLU_TBUF_NUM_FLOAT = 1;
+// swiglu-r2-vfhalf-predtile: 谓词化tile放大的参数化记账helper（仅SWIGLU_SINGLE、非fp32路径短暂置位）。
+// 置位期间 GetBufferNumAndDataLenPerUB 以 TBuf=0 记账 HALF/BF16，镜像 arch35 bf16/fp16 实例 VF 化后
+// inputTemp/outputTemp 删除的真实UB占用（bf16/fp16 20B/el->12B/el，DB形态）；默认(false)时返回原常量，
+// fp32 分支（SWIGLU_TBUF_NUM_FLOAT）与 SWIGLU_GRAD_SINGLE（SWIGLU_BW_*）不受该开关影响。
+// 先以原记账求DB最优；仅当 optTilingDb.tileNumPerCore>=3（真实跨tile流水，小case tileNumPerCore==1
+// 不命中，tiling与基线逐字节等价）时，以 TBuf=0 记账重算 HALF/BF16 的DB最优，
+// 且仅当 totalUsedCoreNum 不降 && optTotalTileNum 不增 才采纳（round1 vfchain 无条件重算导致
+// 小shape block数坍缩的回退由此守卫消除）。fp32 与 SWIGLU_GRAD_SINGLE 不进入该分支。
+static thread_local bool gSwigluSingleTbufZeroAccounting = false;
+static inline uint32_t SwigluSingleTbufNum(uint32_t tbufNumDefault)
+{
+    return gSwigluSingleTbufZeroAccounting ? 0U : tbufNumDefault;
+}
 const uint32_t XXGLU_BW_TQUE_NUM = 5;
 const uint32_t SWIGLU_BW_TBUF_NUM_FLOAT = 2;
 const uint32_t SWIGLU_BW_TBUF_NUM_BF16 = 5;
@@ -208,14 +221,16 @@ bool GluSingleTilingCalculator::GetBufferNumAndDataLenPerUB(uint64_t ubSize, int
     uint32_t singleDataSize = 0;
     switch (Glu_Flag) {
         case GLU_FLAG::SWIGLU_SINGLE:
+            // swiglu-r2-vfhalf-predtile: HALF/BF16 记账经参数化helper（默认原常量，谓词化tile放大
+            // 重算期间为0）；fp32 分支保持原常量，fp32 tiling 行为与基线逐字节一致
             if (dtype == ge::DT_FLOAT16) {
                 singleDataSize = static_cast<uint32_t>(static_cast<uint64_t>(bufferNum) * XXGLU_TQUE_NUM *
                                                            sizeof(int16_t) +
-                                                       SWIGLU_TBUF_NUM_HALF * sizeof(int32_t));
+                                                       SwigluSingleTbufNum(SWIGLU_TBUF_NUM_HALF) * sizeof(int32_t));
             } else if (dtype == ge::DT_BF16) {
                 singleDataSize = static_cast<uint32_t>(static_cast<uint64_t>(bufferNum) * XXGLU_TQUE_NUM *
                                                            sizeof(int16_t) +
-                                                       SWIGLU_TBUF_NUM_BF16 * sizeof(int32_t));
+                                                       SwigluSingleTbufNum(SWIGLU_TBUF_NUM_BF16) * sizeof(int32_t));
             } else {
                 singleDataSize = static_cast<uint32_t>(static_cast<uint64_t>(bufferNum) * XXGLU_TQUE_NUM *
                                                            sizeof(int32_t) +
@@ -439,11 +454,32 @@ bool GluSingleTilingCalculator::CalcTiling(uint32_t totalCore, uint64_t ubSize, 
     if (!CalcOptTiling<Glu_Flag, 2>(ubSize, dtype, optTilingDb)) {
         return false;
     }
+    // swiglu-r2-vfhalf-predtile: 谓词化tile放大（仅SWIGLU_SINGLE且dtype!=DT_FLOAT；采纳守卫全文见文件头helper注释）。
+    // perf-integrate: IsRegbaseNpuArch(npuArch) 集成守卫，仅arch35/regbase代际（ascend950）启用，非目标SoC走原tiling。
+    if (IsRegbaseNpuArch(npuArch) && Glu_Flag == GLU_FLAG::SWIGLU_SINGLE && dtype != ge::DT_FLOAT &&
+        optTilingDb.tileNumPerCore >= static_cast<uint64_t>(3)) {
+        GluSingleTilingOptParam optTilingDbEnlarged;
+        gSwigluSingleTbufZeroAccounting = true;
+        const bool enlargedOk = CalcOptTiling<Glu_Flag, 2>(ubSize, dtype, optTilingDbEnlarged);
+        gSwigluSingleTbufZeroAccounting = false;
+        if (enlargedOk && (optTilingDbEnlarged.totalUsedCoreNum >= optTilingDb.totalUsedCoreNum) &&
+            (optTilingDbEnlarged.optTotalTileNum <= optTilingDb.optTotalTileNum)) {
+            optTilingDb = optTilingDbEnlarged;
+        }
+    }
     GluSingleTilingOptParam* optTiling = &optTilingDb;
     // 如果double buffer开启的tiling参数中，每个核需要处理的tileNum等于2，尝试关闭double buffer;
     // 若关闭double buffer后只需要搬运1次数据，且使用的核没有减少, 则使用关闭double buffer的tiling
-    // 判断tileNumPerCoer是否为2
-    if (optTilingDb.tileNumPerCore == static_cast<uint64_t>(2)) {
+    // 判断buffer = 2时是否计算成功
+    // swiglu-r1-rowcontig: SWIGLU_SINGLE分支将单缓冲回退从tileNumPerCore==2扩展到<=2
+    // （tileNumPerCore==1时双缓冲无流水收益，关闭后省去第二组队列buffer）；
+    // 置isDoubleBuffer=0仍以NoDb tileNumPerCore==1且核数不减为前提；SWIGLU_GRAD_SINGLE保持==2原语义
+    // perf-integrate: <=2 扩展经 IsRegbaseNpuArch(npuArch) 守卫仅 arch35/regbase 代际（ascend950）生效，
+    // 非目标SoC(910b/910_93/310p/kirin*)与 SWIGLU_GRAD_SINGLE 保持 ==2 原语义走原路径
+    const bool trySingleBufferFallback = (IsRegbaseNpuArch(npuArch) && Glu_Flag == GLU_FLAG::SWIGLU_SINGLE) ?
+                                             (optTilingDb.tileNumPerCore <= static_cast<uint64_t>(2)) :
+                                             (optTilingDb.tileNumPerCore == static_cast<uint64_t>(2));
+    if (trySingleBufferFallback) {
         GluSingleTilingOptParam optTilingNoDb;
         if (CalcOptTiling<Glu_Flag, 1>(ubSize, dtype, optTilingNoDb) &&
             (optTilingNoDb.tileNumPerCore == static_cast<uint64_t>(1)) &&
