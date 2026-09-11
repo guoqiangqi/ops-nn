@@ -52,12 +52,10 @@ jobs:
             unset NB_CACHE
             unset NB_RDECO_TOOL_PATH
             unset NB_RDECO_ENABLE
-            export NB_TASK_TIMEOUT=30
-            export NB_LOCAL_CMD_PATTERN=$NB_LOCAL_CMD_PATTERN:high_performance_mix_aic
             export BOOSTER=NextCache
             env|grep NB
             env|grep XCACHE
-            export JOB_NUM=128
+            export JOB_NUM=96
             ls -al "${WORKSPACE}"/third_party || true
             BuildAccelerate bash .gitcode/scripts/compile.sh
             ls -al "${WORKSPACE}"/third_party || true
