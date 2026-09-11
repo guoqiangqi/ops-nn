@@ -145,7 +145,8 @@ outputs were bit-exact in those supported comparisons.
 python activation/swiglu_group_quant_v2/tests/assets/test_swiglu_group_quant_v2_contract.py
     8 passed
 
-pytest activation/swiglu_group_quant_v2/tests/ut/torch_extension/test_swiglu_group_quant_v2_autofuse.py
+cd activation/swiglu_group_quant_v2/tests/ut/torch_extension
+pytest test_swiglu_group_quant_v2_autofuse.py
     validates aot_eager/fullgraph Meta plus NPU mode 1, mode 5 and dynamic shapes
 
 bash build.sh --pkg --soc=ascend950 --ops=swiglu_group_quant
