@@ -55,6 +55,15 @@
  *   AIC   CubeWaitVec -> SplitA once, SplitB/Mmad x4 -> drain L0C->UB x4 -> CubeSignalVec
  * Both AIVs must set the V2C flag (it is a barrier, not a counter) and the cube consumes it once. A
  * subcore owning no rows still rides every round.
+ *
+ * THIS PHASE IS FP32 WHATEVER THE OPERATOR'S DTYPE IS -- a deliberate choice, argued in
+ * single_layer_lstm_layout.h. WHO LOADS W_hh^T THEREFORE DEPENDS ON THE DTYPE. At fp32 the cube reads it straight from GM into
+ * L1, exactly as before. At fp16 and bf16 it has to be widened first, and only the AIVs can convert
+ * -- so AIV0 stages it through UB and lays the fp32 image into L1 itself, before the first
+ * VecSignalCube of the sweep. The cube's existing CubeWaitVec at the top of the loop is what makes
+ * that safe; no new handshake is added. AIV0 is chosen rather than "both, split by gate" because
+ * DrainStripe gives subcore 0 at least one row for every m >= 1, so it is the one subcore
+ * guaranteed not to be on the count == 0 path.
  */
 #ifndef OPS_RNN_SINGLE_LAYER_LSTM_LOOP_IMPL_H
 #define OPS_RNN_SINGLE_LAYER_LSTM_LOOP_IMPL_H
@@ -99,10 +108,57 @@ __aicore__ inline void StoreGatePlane(const AscendC::GlobalTensor<float>& gm, co
  * H must be a multiple of C0F or the feedback's column blocks do not line up. */
 __aicore__ inline SingleLayerLstmCube::NzLayout ATileLayout(const Layout& L) { return SingleLayerLstmCube::NzLayout(L.m, L.hid, C0F, L.m); }
 
+/* The L1 tile W_hh^T gate g occupies: [k=H, n=H] NZ, compact, fp32. Shared by the cube's own fp32
+ * load and by the AIV widening, so the two cannot disagree about where a gate starts. */
+__aicore__ inline SingleLayerLstmCube::NzLayout BTileLayout(const Layout& L) { return SingleLayerLstmCube::NzLayout(L.hid, L.n, C0F, L.hid); }
+
+/* ---------------------------------------------------------------------------------------------
+ * The narrow-dtype prologue, on AIV0: W_hh^T [H, 4H] at the caller's width -> fp32 in L1.
+ *
+ * READ AS A FLAT SLAB, ALL FOUR GATES AT ONCE. Rows of the fused weight are contiguous in GM, so
+ * `wRows` rows are one unbroken run of wRows*4H elements and the narrow side never needs a strided
+ * copy. That is what keeps hidden_size on its multiple-of-8 rule: a strided narrow read would state
+ * its row length in 32-byte blocks and would therefore demand H % 16 at fp16 and bf16.
+ *
+ * The gate split happens on the way OUT, in UB, where gate g is the column range [g*H, (g+1)*H) of
+ * a [rows, 4H] plane -- width H against pitch 4H, which is why FeedbackToL1 takes those two
+ * separately. Deriving one from the other here would stride by a quarter of a row.
+ *
+ * `wRows` is a chunk size, not a divisor of H: the row axis of FeedbackToL1 is a blockCount with no
+ * alignment rule (the tail contract in cube_helper.h), so the last chunk is simply shorter.
+ * ------------------------------------------------------------------------------------------- */
+template <typename TIn>
+__aicore__ inline void WidenHiddenWeightToL1(AscendC::GlobalTensor<TIn> wtGM, const Layout& L)
+{
+    AscendC::LocalTensor<TIn> raw(AscendC::TPosition::VECCALC, L.wraw, L.wStageElems);
+    AscendC::LocalTensor<float> cvt(AscendC::TPosition::VECCALC, L.wcvt, L.wStageElems);
+    const uint32_t gw = GATES * L.hid;
+    const SingleLayerLstmCube::NzLayout bLay = BTileLayout(L);
+
+    for (uint32_t r0 = 0; r0 < L.hid; r0 += L.wRows) {
+        const uint32_t rows = (L.hid - r0 < L.wRows) ? (L.hid - r0) : L.wRows;
+        const uint32_t elems = rows * gw;
+        AscendC::DataCopyExtParams cp(1, elems * static_cast<uint32_t>(sizeof(TIn)), 0, 0, 0);
+        AscendC::DataCopyPadExtParams<TIn> pp(true, 0, 0, 0);
+        AscendC::DataCopyPad(raw, wtGM[r0 * gw], cp, pp);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        AscendC::Cast(cvt, raw, AscendC::RoundMode::CAST_NONE, elems);
+        AscendC::PipeBarrier<PIPE_ALL>();
+
+        const SingleLayerLstmCube::RowStripe chunk = {r0, rows};
+        for (uint32_t g = 0; g < GATES; ++g) {
+            AscendC::LocalTensor<float> b1(AscendC::TPosition::B1, L.bOff[g], L.bElems);
+            SingleLayerLstmVec::FeedbackToL1<float>(b1, cvt[g * L.hid], bLay, L.hid, 0, chunk, gw);
+        }
+        AscendC::PipeBarrier<PIPE_ALL>();
+    }
+}
+
 /* ---------------------------------------------------------------------------------------------
  * Cube half
  * ------------------------------------------------------------------------------------------- */
-__aicore__ inline void CubeLoop(AscendC::GlobalTensor<float> wtGM, const Layout& L)
+template <typename TIn>
+__aicore__ inline void CubeLoop(AscendC::GlobalTensor<TIn> wtGM, const Layout& L)
 {
     AscendC::LocalTensor<float> a1(AscendC::TPosition::A1, 0, L.aElems);
     AscendC::LocalTensor<float> a2(AscendC::TPosition::A2, 0, L.aElems);
@@ -110,12 +166,20 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<float> wtGM, const Layout&
 
     /* Hoisted out of the timestep loop: W_hh^T reaches L1 once for the whole sequence. This is the
      * entire point of the kernel being persistent. Gate g is the column range [g*H, (g+1)*H) of
-     * [H, 4H], so each tile is a compact [k=H, n=H] load carrying the parent's row stride. */
-    for (uint32_t g = 0; g < GATES; ++g) {
-        AscendC::LocalTensor<float> b1(AscendC::TPosition::B1, L.bOff[g], L.bElems);
-        SingleLayerLstmCube::CopyInNd2Nz<float>(b1, wtGM[g * L.hid], L.hid, L.n, GATES * L.hid, L.hid);
+     * [H, 4H], so each tile is a compact [k=H, n=H] load carrying the parent's row stride.
+     *
+     * ONLY AT FP32. At fp16 and bf16 the tile has to be WIDENED on its way to L1 and the cube
+     * cannot convert, so AIV0 has already laid the same tiles down through
+     * WidenHiddenWeightToL1 -- see the note at the top of this file. The fp32 arm is left exactly
+     * as it was rather than routed through the AIV path as well: it is the arm that ships today,
+     * and a shared path would make every narrow-dtype change a change to it. */
+    if constexpr (sizeof(TIn) == sizeof(float)) {
+        for (uint32_t g = 0; g < GATES; ++g) {
+            AscendC::LocalTensor<float> b1(AscendC::TPosition::B1, L.bOff[g], L.bElems);
+            SingleLayerLstmCube::CopyInNd2Nz<float>(b1, wtGM[g * L.hid], L.hid, L.n, GATES * L.hid, L.hid);
+        }
+        SingleLayerLstmSync::WaitMte2ToMte1();
     }
-    SingleLayerLstmSync::WaitMte2ToMte1();
 
     for (uint32_t s = 0; s < L.steps; ++s) {
         SingleLayerLstmSync::CubeWaitVec(); // h_{t-1} has landed in L1 (and the AIVs are done reading the drain)
@@ -148,12 +212,29 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<float> wtGM, const Layout&
  * Vector half. Gate order is i, f, j, o (ops-nn `gate_order` "ifjo"); `store` holds them
  * POST-activation, which is exactly what lstm_grad reads back.
  * ------------------------------------------------------------------------------------------- */
+template <typename TIn>
 __aicore__ inline void VectorLoop(const SingleLayerLstmCube::RowStripe& stripe, uint32_t blockBase, AscendC::GlobalTensor<float> igGM,
-                                  AscendC::GlobalTensor<float> h0GM, AscendC::GlobalTensor<float> c0GM,
-                                  AscendC::GlobalTensor<float> hAllGM, AscendC::GlobalTensor<float> cAllGM,
-                                  AscendC::GlobalTensor<float> storeGM, AscendC::GlobalTensor<float> coGM,
-                                  uint32_t wantCo, const Layout& L)
+                                  AscendC::GlobalTensor<TIn> wtGM, AscendC::GlobalTensor<TIn> h0GM,
+                                  AscendC::GlobalTensor<TIn> c0GM, AscendC::GlobalTensor<float> hAllGM,
+                                  AscendC::GlobalTensor<float> cAllGM, AscendC::GlobalTensor<float> storeGM,
+                                  AscendC::GlobalTensor<TIn> coGM, uint32_t wantCo, const Layout& L)
 {
+    /* BEFORE ANYTHING ELSE, INCLUDING THE count == 0 EARLY RETURN. At fp16 and bf16 the cube's
+     * resident W_hh^T has to be widened into L1 and only a vector core can convert; the cube is
+     * already blocked on this sweep's first VecSignalCube, so no new handshake is needed, but it
+     * does mean the widening has to be finished before this core reaches one.
+     *
+     * AIV0 alone. L1 has no write arbitration, so the two subcores must not both write these tiles,
+     * and subcore 0 is the one DrainStripe never leaves empty. The widening writes on MTE3, the
+     * same pipe VecSignalCube is raised from, so program order is the ordering -- the same argument
+     * the h_t feedback at the bottom of the loop rests on. */
+    if constexpr (sizeof(TIn) != sizeof(float)) {
+        if (AscendC::GetSubBlockIdx() == 0) {
+            WidenHiddenWeightToL1<TIn>(wtGM, L);
+        }
+        AscendC::PipeBarrier<PIPE_ALL>();
+    }
+
     AscendC::LocalTensor<float> gi(AscendC::TPosition::VECCALC, L.gi, L.plane);
     AscendC::LocalTensor<float> gf(AscendC::TPosition::VECCALC, L.gf, L.plane);
     AscendC::LocalTensor<float> gg(AscendC::TPosition::VECCALC, L.gg, L.plane);
@@ -167,6 +248,10 @@ __aicore__ inline void VectorLoop(const SingleLayerLstmCube::RowStripe& stripe, 
     AscendC::LocalTensor<float> t4(AscendC::TPosition::VECCALC, L.t4, L.plane);
     AscendC::LocalTensor<uint8_t> msk(AscendC::TPosition::VECCALC, L.msk, L.mskElems);
     AscendC::LocalTensor<float> a1(AscendC::TPosition::A1, 0, L.aElems);
+    /* One staging plane serves both directions of the dtype boundary here, because they never
+     * overlap: init_h / init_c are widened once before the sweep, and tanhc is narrowed inside it.
+     * Unread at fp32. */
+    AscendC::LocalTensor<TIn> nstage(AscendC::TPosition::VECCALC, L.nbuf, L.plane);
 
     const uint32_t work = stripe.count * L.hid;
     const uint32_t gRow = blockBase + stripe.base; // GLOBAL row this AIV starts at
@@ -183,9 +268,12 @@ __aicore__ inline void VectorLoop(const SingleLayerLstmCube::RowStripe& stripe, 
         return;
     }
 
-    // h and c are seeded once and then carried in UB for the whole sweep -- no GM round trip.
-    AscendC::DataCopy(hh, h0GM[rowOff], work);
-    AscendC::DataCopy(cc, c0GM[rowOff], work);
+    /* h and c are seeded once and then carried in UB for the whole sweep -- no GM round trip. They
+     * are fp32 from here on whatever the caller's width is, which is what keeps the recurrence
+     * state exact across all T steps. */
+    SingleLayerLstmVec::WidenFromGm<TIn>(hh, nstage, h0GM[rowOff], work);
+    AscendC::PipeBarrier<PIPE_ALL>();
+    SingleLayerLstmVec::WidenFromGm<TIn>(cc, nstage, c0GM[rowOff], work);
     AscendC::PipeBarrier<PIPE_ALL>();
 
     /* Slot 0 of the [T+1, B, H] histories IS h_0 / c_0. Writing it here is what lets the backward
@@ -242,7 +330,9 @@ __aicore__ inline void VectorLoop(const SingleLayerLstmCube::RowStripe& stripe, 
          * recompute; paying an unconditional [rows,H] store per step for a plane one caller uses is
          * a cost that should be asked for. The scalar branch is free next to the store it guards. */
         if (wantCo != 0) {
-            AscendC::DataCopy(coGM[cOff], co, work);
+            const AscendC::LocalTensor<TIn> nco = SingleLayerLstmVec::Narrowed<TIn>(nstage, co, work);
+            AscendC::PipeBarrier<PIPE_ALL>();
+            SingleLayerLstmVec::StoreToGm<TIn>(coGM[cOff], nco, work);
         }
 
         /* h_t for the NEXT round's cube. On the last round nobody consumes it, which is harmless.
