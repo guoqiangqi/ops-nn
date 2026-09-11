@@ -49,14 +49,14 @@ struct V2MxPolicy {
         SwigluGroupQuantV2Kernel::CopyInPaddedRows(input, local, rowStride, rows, validCols, storageCols);
     }
 
-    template <bool hasClampLimit, bool hasWeight>
+    template <bool hasClampLimit, bool hasWeight, typename TW>
     __aicore__ static inline void Prepare(const LocalTensor<T0>&, const LocalTensor<float>& u,
                                           const LocalTensor<uint8_t>& scale, const LocalTensor<float>& invScale,
                                           const LocalTensor<T0>& a, const LocalTensor<T0>& b,
-                                          const LocalTensor<float>& weight, float clampLimit, float alpha, float bias,
+                                          const LocalTensor<TW>& weight, float clampLimit, float alpha, float bias,
                                           uint16_t rows, uint32_t cols, uint32_t storageCols)
     {
-        SwigluGroupQuantV2Kernel::PrepareUAndScale1<T0, T1, hasClampLimit, hasWeight>(
+        SwigluGroupQuantV2Kernel::PrepareUAndScale1<T0, T1, TW, hasClampLimit, hasWeight>(
             u, scale, invScale, a, b, weight, clampLimit, alpha, bias, rows, storageCols, cols);
     }
 

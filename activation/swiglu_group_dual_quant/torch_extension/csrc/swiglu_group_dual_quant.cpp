@@ -81,8 +81,10 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_gr
     auto weightContiguous = ContiguousOptional(weight);
     if (weightContiguous.has_value()) {
         CheckNpu(*weightContiguous, "weight");
-        TORCH_CHECK(weightContiguous->scalar_type() == at::ScalarType::Float && weightContiguous->numel() == rows,
-                    "weight must be float32 with T elements");
+        const auto weightType = weightContiguous->scalar_type();
+        TORCH_CHECK((weightType == at::ScalarType::Half || weightType == at::ScalarType::BFloat16 ||
+                     weightType == at::ScalarType::Float) && weightContiguous->numel() == rows,
+                    "weight must be float16, bfloat16 or float32 with T elements");
     }
 
     int64_t keep = rows;

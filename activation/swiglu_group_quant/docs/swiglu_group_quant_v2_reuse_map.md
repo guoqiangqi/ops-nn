@@ -26,6 +26,10 @@
   scale layout `[keep/64 + G,H,2]`.
 - FP4 weighted quantization is isolated in `swiglu_group_quant_v2_fp4.h`; it
   preserves FP32 weighted U and does not alter the legacy FP4 helper.
+- FP16/BF16 weights are widened to FP32 in new-path VF registers; FP32 weights
+  retain the original no-cast path. Legacy weight handling is unchanged.
+- Weight dtype is carried in V2-only tiling data and decoded by one universal
+  kernel because optional-input dtype is not part of the packaged simplified key.
 
 ## R0 evidence
 

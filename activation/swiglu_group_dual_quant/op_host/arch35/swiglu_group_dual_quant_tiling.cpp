@@ -141,7 +141,9 @@ ge::graphStatus SwigluGroupDualQuantTiling::ReadContract()
 
     const auto* weightDesc = context_->GetOptionalInputDesc(contract::WEIGHT);
     if (weightDesc != nullptr) {
-        OP_CHECK_IF(weightDesc->GetDataType() != ge::DT_FLOAT, OP_LOGE(context_->GetNodeName(), "weight must be FLOAT"),
+        weightType_ = weightDesc->GetDataType();
+        OP_CHECK_IF(weightType_ != ge::DT_FLOAT16 && weightType_ != ge::DT_BF16 && weightType_ != ge::DT_FLOAT,
+                    OP_LOGE(context_->GetNodeName(), "weight must be FLOAT16, BF16 or FLOAT32"),
                     return ge::GRAPH_FAILED);
         const auto* weightShape = context_->GetOptionalInputShape(contract::WEIGHT);
         OP_CHECK_NULL_WITH_CONTEXT(context_, weightShape);
@@ -220,6 +222,7 @@ ge::graphStatus SwigluGroupDualQuantTiling::BuildPlan()
     const int64_t inv1Bytes = Align32(rowFactor_ * Align32(((dFactor_ + 7) / 8) * 4));
     const int64_t scale2Bytes = Align32(2 * dFactor_);
     const int64_t inv2Bytes = 0;
+    // Weight stays in its declared dtype in UB and is widened in vector registers.
     const int64_t weightBytes = (flags_ & V2_HAS_WEIGHT) == 0 ?
                                     0 :
                                     Align32(rowFactor_ * 4);
@@ -236,6 +239,7 @@ void SwigluGroupDualQuantTiling::FillTilingData()
     data_.set_version(2);
     data_.set_quantMode(mode_);
     data_.set_inputType(inputType_ == ge::DT_FLOAT16 ? 0 : 1);
+    data_.set_weightType(weightType_ == ge::DT_FLOAT16 ? 0 : (weightType_ == ge::DT_BF16 ? 1 : 2));
     data_.set_flags(flags_);
     data_.set_t(t_);
     data_.set_h(h_);

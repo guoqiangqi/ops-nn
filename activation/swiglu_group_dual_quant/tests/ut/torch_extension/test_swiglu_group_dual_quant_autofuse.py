@@ -70,6 +70,15 @@ def test_retired_mode_four_is_rejected_by_meta():
         _forward(x, 4)
 
 
+@pytest.mark.parametrize("weight_dtype", [torch.float16, torch.bfloat16, torch.float32])
+def test_meta_accepts_all_weight_types(weight_dtype):
+    _load_package()
+    x = torch.empty((3, 256), dtype=torch.float16, device="meta")
+    weight = torch.empty((3,), dtype=weight_dtype, device="meta")
+    outputs = torch.ops.cann_ops_nn.swiglu_group_dual_quant(x, weight)
+    assert tuple(outputs[0].shape) == (3, 128)
+
+
 @pytest.mark.parametrize("quant_mode", [5])
 def test_aot_eager_fullgraph_uses_meta_contract(quant_mode):
     _load_package()
