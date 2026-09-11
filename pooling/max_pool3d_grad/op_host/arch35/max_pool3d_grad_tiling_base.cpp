@@ -455,27 +455,33 @@ ge::graphStatus MaxPool3DGradTilingBase::GetShapeAttrsInfo()
         return ge::GRAPH_FAILED;
     }
     if (!CheckInputShape()) {
+        std::printf("[DBG] fail CheckInputShape\n");
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName_, "orig_x, orig_y, grads", "invalid_shapes",
                                                "The input relationship is invalid");
         return ge::GRAPH_FAILED;
     }
     if (ge::GRAPH_SUCCESS != CheckAttrShape()) {
+        std::printf("[DBG] fail CheckAttrShape\n");
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "attr", "invalid_value", "The attr shape is invalid");
         return ge::GRAPH_FAILED;
     }
     if (ge::GRAPH_SUCCESS != CheckAttrVal()) {
+        std::printf("[DBG] fail CheckAttrVal\n");
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "attr", "invalid_value", "The attr value is invalid");
         return ge::GRAPH_FAILED;
     }
     if (ge::GRAPH_SUCCESS != SetInputParams()) {
+        std::printf("[DBG] fail SetInputParams\n");
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName_, "input", "invalid_shape", "Set input shape failed");
         return ge::GRAPH_FAILED;
     }
     if (ge::GRAPH_SUCCESS != SetAttrParams()) {
+        std::printf("[DBG] fail SetAttrParams\n");
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "attr", "invalid_value", "Set attr params failed");
         return ge::GRAPH_FAILED;
     }
     if (ge::GRAPH_SUCCESS != CheckInputValid()) {
+        std::printf("[DBG] fail CheckInputValid\n");
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName_, "input", "invalid_shapes", "The input shape is invalid");
         return ge::GRAPH_FAILED;
     }
