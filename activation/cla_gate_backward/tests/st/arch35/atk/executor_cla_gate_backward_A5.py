@@ -44,7 +44,7 @@ def cla_gate(global_out, local_out, global_logits, local_logits):
 
 def compute(grad_merged, global_out, local_out, global_logits, local_logits):
     """autograd 语义 golden：与需求文档 npu 小算子拼接 golden 完全一致。"""
-    print("global_out.dtype = ", global_out.dtype)
+    # print("global_out.dtype = ", global_out.dtype)
     global_out = global_out.detach().requires_grad_(True)
     local_out = local_out.detach().requires_grad_(True)
     global_logits = global_logits.detach().requires_grad_(True)
@@ -76,14 +76,14 @@ def golden_backward(
     ol = local_out.to(upcast)    # [T,N,D]
     zg = global_gate_logits.to(upcast)  # [T,N]
     zl = local_gate_logits.to(upcast)   # [T,N]
-    print("g.dtype", g.dtype, "g.device", g.device)
+    # print("g.dtype", g.dtype, "g.device", g.device)
     d_global_out, d_local_out, d_global_gate_logits, d_local_gate_logits = compute(g, og, ol, zg, zl)
     if back_to_orig:
         d_global_out = d_global_out.to(orig_dtype)
         d_local_out = d_local_out.to(orig_dtype)
         d_global_gate_logits = d_global_gate_logits.to(gate_dtype)
         d_local_gate_logits = d_local_gate_logits.to(gate_dtype)
-    print("d_global_out.dtype", d_global_out.dtype, "d_global_out.device", d_global_out.device)
+    # print("d_global_out.dtype", d_global_out.dtype, "d_global_out.device", d_global_out.device)
     return d_global_out, d_local_out, d_global_gate_logits, d_local_gate_logits
 
 
@@ -129,12 +129,12 @@ class FunctionClaGateBackward(BaseApi):
     def compute(self, input_data, grad_merged, global_out, local_out, global_gate_logits, local_gate_logits):
         if self.device == "npu" and "kernel" in self.name:
             # NPU kernel：cann_ops_nn 命名空间注册的融合算子，返回 4 元组
-            print("npu----------------")
+            # print("npu----------------")
             out = torch.ops.cann_ops_nn.cla_gate_backward(
                 grad_merged, global_out, local_out, global_gate_logits, local_gate_logits
             )
-            for i in range(4):
-                print("kernel out[" + str(i) + "]", out[i].flatten()[:10])
+            # for i in range(4):
+            #     print("kernel out[" + str(i) + "]", out[i].flatten()[:10])
             return out
         elif self.device == "npu" and "bench" in self.name:
             # NPU bench：小算子拼接基准，升 fp32 中间计算后转回输入精度
@@ -142,8 +142,8 @@ class FunctionClaGateBackward(BaseApi):
                 grad_merged, global_out, local_out, global_gate_logits, local_gate_logits,
                 upcast=torch.float32, back_to_orig=True,
             )
-            for i in range(4):
-                print("gpu out[" + str(i) + "]", out[i].flatten()[:10])
+            # for i in range(4):
+            #     print("gpu out[" + str(i) + "]", out[i].flatten()[:10])
             return out
         else:
             # CPU golden: float64 高精度真值，输出不降精度
@@ -151,8 +151,8 @@ class FunctionClaGateBackward(BaseApi):
                             grad_merged, global_out, local_out, global_gate_logits, local_gate_logits,
                             upcast=torch.float64, back_to_orig=False,
                         )
-            for i in range(4):
-                print("cpu out[" + str(i) + "]", out[i].flatten()[:10])
+            # for i in range(4):
+            #     print("cpu out[" + str(i) + "]", out[i].flatten()[:10])
             return out
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
@@ -214,17 +214,17 @@ class FunctionClaGateBackward(BaseApi):
             kw["local_out"] = self.local_out
             kw["global_gate_logits"] = self.global_gate_logits
             kw["local_gate_logits"] = self.local_gate_logits
-            if self.device == "npu" and self.name == "kernel":
-                self._save(
-                    {
-                        "grad_merged": self.grad_merged,
-                        "global_out": self.global_out,
-                        "local_out": self.local_out,
-                        "global_gate_logits": self.global_gate_logits,
-                        "local_gate_logits": self.local_gate_logits,
-                    },
-                    self.save_path + "input/" + str(self.case_idx) + ".pt",
-                )
+            # if self.device == "npu" and self.name == "kernel":
+            #     self._save(
+            #         {
+            #             "grad_merged": self.grad_merged,
+            #             "global_out": self.global_out,
+            #             "local_out": self.local_out,
+            #             "global_gate_logits": self.global_gate_logits,
+            #             "local_gate_logits": self.local_gate_logits,
+            #         },
+            #         self.save_path + "input/" + str(self.case_idx) + ".pt",
+                # )
         else:
             data = torch.load(self.save_path + "input/" + str(self.case_idx) + ".pt", weights_only=False)
             self.grad_merged = data["grad_merged"].to(self.device)

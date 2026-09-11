@@ -2,8 +2,8 @@ nodes:
   - backend: npu
     name: kernel
     task: ['accuracy']
-    devices: [2]
+    devices: [2,3]
   - backend: npu
     name: bench
     task: ['accuracy']
-    devices: [2]
+    devices: [2,3]

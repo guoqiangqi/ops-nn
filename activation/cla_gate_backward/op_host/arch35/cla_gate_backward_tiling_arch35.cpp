@@ -19,11 +19,10 @@
  *         actualCoreNum = min(coreNum, max(1, TN / min(TN, headsForMinCopy)))；
  *         即小 shape 收缩核数放大单次搬运，大 shape 用满核。
  *         每核基础 TN = TN / coreNum，余数分给前 extraCoreCount 个核（负载差 <= 1）。
- *   核内：切 TN 数。计算搬运比 x、每次搬运 batch = x*tile、每次计算 tile。
+ *   核内：切 TN 数。每次搬运 / 计算均为 batch（Og/Ol 串行复用同一 batch buffer）。
  *         UB 预算模型（见第二节 buffer 设计）：
- *           UB = 24*x*tile*D + 24*A(x*tile) + 8*tile*D + GetReduceSumMaxMinTmpSize(tile)
- *         先 x=1 求 maxTile；若 batch*D*2B < 16KB 再按 x=2 求；tile<=0 拦截。
- *         当前 shape 下 x 一定为 1 或 2。
+ *           UB = 24*batch*D + 24*A(batch) + 4*batch*D + GetReduceSumMaxMinTmpSize(batch)
+ *         求 maxBatch（闭式上界 + while 收敛 + 实际 InitBuffer 复核），batch<=0 拦截。
  *
  * 第二节 buffer：由 kernel Init 一一对应实现（队列表 / 计算表）。
  */
@@ -57,13 +56,11 @@ constexpr int64_t MAX_RANK = 8;
 
 // 4KB 单次搬入下限（详设第一节）。
 constexpr int64_t MIN_COPY_BYTES = 4 * 1024;
-// 单次搬运 TND 的目标下限（详设第一节：xTND*2B = 16KB）。
-constexpr int64_t TARGET_COPY_BYTES = 16 * 1024;
 // UB 预留（详设按 248KB 预算，对应 UB=256KB 预留 8KB）。
 constexpr int64_t UB_RESERVED_BYTES = 8 * 1024;
 // 256B（向量寄存器宽度）对齐粒度。
 constexpr int64_t ALIGN_BYTES = 256;
-// FP32 元素 32B 对齐粒度（tile / reduce 偏移）。
+// FP32 元素 32B 对齐粒度（batch / reduce 偏移）。
 constexpr int64_t ALIGN_ELEMS = 8;
 constexpr int64_t SYSTEM_WORKSPACE = 16 * 1024 * 1024;
 
@@ -86,14 +83,14 @@ int64_t AlignBytesA(int64_t bytes)
 }
 
 // 沿 D 做 ReduceSum(AR) 所需 tmp 字节数（详设 UB 公式末项）。
-int64_t ReduceTmpBytes(int64_t tile, int64_t headDim)
+int64_t ReduceTmpBytes(int64_t batch, int64_t headDim)
 {
-    if (tile <= 0) {
+    if (batch <= 0) {
         return 0;
     }
     uint32_t maxTmpBytes = 0;
     uint32_t minTmpBytes = 0;
-    const ge::Shape shape({tile, headDim});
+    const ge::Shape shape({batch, headDim});
     AscendC::GetReduceSumMaxMinTmpSize(shape, ge::DataType::DT_FLOAT, AscendC::ReducePattern::AR, true, false,
                                        maxTmpBytes, minTmpBytes);
     return static_cast<int64_t>(maxTmpBytes);
@@ -106,11 +103,11 @@ int64_t ReduceTmpBytes(int64_t tile, int64_t headDim)
 //   outQueGradO(2 half, db2)       = 4 * A(batch*D*2B)
 // 计算 FP32 工作区：
 //   gradMergeFp32                  = A(batch*D*4B)
-//   globalOutFp32 / localOutFp32   = 2 * A(tile*D*4B)
+//   outMulFp32（Og/Ol 串行复用）    = A(batch*D*4B)
 //   sigmoidBuf0/1 + reduceResG/L   = 4 * A(batch*4B)
 // logits 队列（no db）：
 //   inQueZ(2 half) + outQueGradZ(2 half) = 4 * A(batch*2B)
-// 略去对齐时退化为详设的 24*x*tile*D + 8*tile*D + 24*x*tile。
+// 略去对齐时退化为 24*batch*D + 4*batch*D + 24*batch。
 constexpr int64_t VEC_LANES_FP32 = 64; // 256B / 4B
 
 int64_t ZHalfBytes(int64_t batch)
@@ -124,11 +121,11 @@ int64_t Fp32BatchBytes(int64_t batch)
     return MaxI(AlignUp(batch, VEC_LANES_FP32) * static_cast<int64_t>(sizeof(float)), ALIGN_BYTES);
 }
 
-int64_t TndUbBytes(int64_t batch, int64_t tile, int64_t headDim)
+int64_t TndUbBytes(int64_t batch, int64_t headDim)
 {
     const int64_t tndElems = batch * headDim;
     return 10 * AlignBytesA(tndElems * 2) + AlignBytesA(tndElems * static_cast<int64_t>(sizeof(float))) +
-           2 * AlignBytesA(tile * headDim * static_cast<int64_t>(sizeof(float)));
+           AlignBytesA(batch * headDim * static_cast<int64_t>(sizeof(float)));
 }
 
 int64_t LogitsUbBytes(int64_t batch)
@@ -136,9 +133,9 @@ int64_t LogitsUbBytes(int64_t batch)
     return 4 * ZHalfBytes(batch) + 4 * Fp32BatchBytes(batch);
 }
 
-int64_t UbBytes(int64_t batch, int64_t tile, int64_t headDim, int64_t tmpBytes)
+int64_t UbBytes(int64_t batch, int64_t headDim, int64_t tmpBytes)
 {
-    return TndUbBytes(batch, tile, headDim) + LogitsUbBytes(batch) + tmpBytes;
+    return TndUbBytes(batch, headDim) + LogitsUbBytes(batch) + tmpBytes;
 }
 
 // 详设第一节：A(a) = ceil(a*4B / 256) * 256 / 4（256 字节对齐后的 FP32 槽数）。
@@ -148,12 +145,11 @@ int64_t AlignFloatSlots(int64_t elems)
            static_cast<int64_t>(sizeof(float));
 }
 
-// 详设第一节核内 UB 预算（字节）：
-//   space = 24*x*tile*D + 24*A(x*tile) + 8*tile*D + GetReduceSumMaxMinTmpSize(tile)
-int64_t DesignUbSpace(int64_t tile, int64_t copyRatio, int64_t headDim)
+// 核内 UB 预算（字节）：
+//   space = 24*batch*D + 24*A(batch) + 4*batch*D + GetReduceSumMaxMinTmpSize(batch)
+int64_t DesignUbSpace(int64_t batch, int64_t headDim)
 {
-    return 24 * copyRatio * tile * headDim + 24 * AlignFloatSlots(copyRatio * tile) + 8 * tile * headDim +
-           ReduceTmpBytes(tile, headDim);
+    return 24 * batch * headDim + 24 * AlignFloatSlots(batch) + 4 * batch * headDim + ReduceTmpBytes(batch, headDim);
 }
 
 ge::graphStatus GetPlatformInfo(gert::TilingContext* context, ClaGateBackwardTilingParam& params)
@@ -285,9 +281,7 @@ ge::graphStatus TilingForClaGateBackward(gert::TilingContext* context)
         data->usedCoreNum = 1;
         data->baseCoreHeads = 0;
         data->extraCoreCount = 0;
-        data->tile = 1;
         data->batch = 1;
-        data->copyRatio = 1;
         data->reduceTmpSize = ReduceTmpBytes(1, params.headDim);
         OP_CHECK_IF(context->SetBlockDim(1) != ge::GRAPH_SUCCESS,
                     OP_LOGE(context->GetNodeName(), "SetBlockDim failed."), return ge::GRAPH_FAILED);
@@ -316,88 +310,53 @@ ge::graphStatus TilingForClaGateBackward(gert::TilingContext* context)
     OP_CHECK_IF(ubBudget <= 0, OP_LOGE(context->GetNodeName(), "UB too small: %ld", params.ubSize),
                 return ge::GRAPH_FAILED);
 
-    int64_t tile = 0;
-    int64_t copyRatio = 1;
+    // 核内只有一个粒度 batch：一次搬运与计算均为 batch 个 TN。
     int64_t batch = 0;
 
-    // ---------- 详设第一节：先设置 x = 1 ----------
-    // 闭式上界：24*tile*D + 24*tile + 8*tile*D <= ubBudget  →  tile <= ubBudget / (32*D + 24)
-    tile = ubBudget / (32 * params.headDim + 24);
-    if (tile > coreHeadsMax) {
-        tile = coreHeadsMax;
+    // 闭式上界：24*batch*D + 24*batch + 4*batch*D <= ubBudget  →  batch <= ubBudget / (28*D + 24)
+    batch = ubBudget / (28 * params.headDim + 24);
+    if (batch > coreHeadsMax) {
+        batch = coreHeadsMax;
     }
-    // 详设 while：space 用完整 UB 公式（含 GetReduceSumMaxMinTmpSize）复核，超预算则 tile--
-    int64_t space = DesignUbSpace(tile, 1, params.headDim);
-    while (space > ubBudget && tile > 0) {
-        --tile;
-        space = DesignUbSpace(tile, 1, params.headDim);
+    // space 用完整 UB 公式（含 GetReduceSumMaxMinTmpSize）复核，超预算则 batch--
+    int64_t space = DesignUbSpace(batch, params.headDim);
+    while (space > ubBudget && batch > 0) {
+        --batch;
+        space = DesignUbSpace(batch, params.headDim);
     }
-    // tile 取 8（FP32 一个 32B 块）的倍数，保证 reduceRes 段偏移 / 规约输出 32B 对齐；
-    // 极小 shape 下 tile < 8 时只有一轮计算（偏移恒为 0），无需对齐。
-    if (tile > 0) {
-        const int64_t aligned = tile / ALIGN_ELEMS * ALIGN_ELEMS;
+    // batch 取 8（FP32 一个 32B 块）的倍数，保证 reduceRes 段偏移 / 规约输出 32B 对齐；
+    // 极小 shape 下 batch < 8 时只有一轮计算（偏移恒为 0），无需对齐。
+    if (batch > 0) {
+        const int64_t aligned = batch / ALIGN_ELEMS * ALIGN_ELEMS;
         if (aligned > 0) {
-            tile = aligned;
-        }
-    }
-    copyRatio = 1;
-    batch = copyRatio * tile; // 详设：batch = x * tile = tile
-
-    // ---------- 详设第一节：若 batch*D*2B < 16KB，改用 x = 2 ----------
-    if (tile > 0 && batch * params.headDim * elemBytes < TARGET_COPY_BYTES) {
-        // 闭式上界：24*2*tile*D + 24*2*tile + 8*tile*D <= ubBudget  →  tile <= ubBudget / (56*D + 48)
-        int64_t tileX2 = ubBudget / (56 * params.headDim + 48);
-        const int64_t capX2 = coreHeadsMax / 2;
-        if (tileX2 > capX2) {
-            tileX2 = capX2;
-        }
-        // 详设 while：x = 2 分支同样用完整 UB 公式复核并递减
-        int64_t spaceX2 = DesignUbSpace(tileX2, 2, params.headDim);
-        while (spaceX2 > ubBudget && tileX2 > 0) {
-            --tileX2;
-            spaceX2 = DesignUbSpace(tileX2, 2, params.headDim);
-        }
-        if (tileX2 > 0) {
-            const int64_t alignedX2 = tileX2 / ALIGN_ELEMS * ALIGN_ELEMS;
-            if (alignedX2 > 0) {
-                tileX2 = alignedX2;
-            }
-        }
-        if (tileX2 > 0) {
-            tile = tileX2;
-            copyRatio = 2;
-            batch = copyRatio * tile; // 详设：batch = tile * x
+            batch = aligned;
         }
     }
 
-    // 详设第一节：拿到 tile 的值，如果 tile <= 0 拦截。
-    OP_CHECK_IF(tile <= 0, OP_LOGE(context->GetNodeName(), "tile=%ld <= 0 after UB solve, intercept.", tile),
+    // 拿到 batch 的值，如果 batch <= 0 拦截。
+    OP_CHECK_IF(batch <= 0, OP_LOGE(context->GetNodeName(), "batch=%ld <= 0 after UB solve, intercept.", batch),
                 return ge::GRAPH_FAILED);
 
     // batch 不得超过单核 TN 数（正常不会触发，兜底保证核内循环 >= 1 轮）。
     if (batch > coreHeadsMax) {
         batch = coreHeadsMax;
-        tile = batch / copyRatio;
     }
 
     // 最终按 kernel 实际 InitBuffer 占用（UbBytes，与 kernel Init 一一对应）复核，
     // 保证真机 UB 不越界；按 8 递减以维持 32B 对齐。
-    int64_t reduceTmpSize = ReduceTmpBytes(tile, params.headDim);
-    while (tile >= ALIGN_ELEMS &&
-           UbBytes(copyRatio * tile, tile, params.headDim, reduceTmpSize) > params.ubSize) {
-        tile -= ALIGN_ELEMS;
-        reduceTmpSize = ReduceTmpBytes(tile, params.headDim);
+    int64_t reduceTmpSize = ReduceTmpBytes(batch, params.headDim);
+    while (batch >= ALIGN_ELEMS &&
+           UbBytes(batch, params.headDim, reduceTmpSize) > params.ubSize) {
+        batch -= ALIGN_ELEMS;
+        reduceTmpSize = ReduceTmpBytes(batch, params.headDim);
     }
-    OP_CHECK_IF(tile <= 0, OP_LOGE(context->GetNodeName(), "tile=%ld <= 0 after UB recheck, intercept.", tile),
+    OP_CHECK_IF(batch <= 0, OP_LOGE(context->GetNodeName(), "batch=%ld <= 0 after UB recheck, intercept.", batch),
                 return ge::GRAPH_FAILED);
-    batch = copyRatio * tile;
 
     data->usedCoreNum = params.usedCoreNum;
     data->baseCoreHeads = params.baseCoreHeads;
     data->extraCoreCount = params.extraCoreCount;
-    data->tile = tile;
     data->batch = batch;
-    data->copyRatio = copyRatio;
     data->reduceTmpSize = reduceTmpSize;
 
     OP_CHECK_IF(context->SetBlockDim(static_cast<uint32_t>(params.usedCoreNum)) != ge::GRAPH_SUCCESS,
@@ -409,9 +368,9 @@ ge::graphStatus TilingForClaGateBackward(gert::TilingContext* context)
     context->SetTilingKey(0);
 
     OP_LOGI(context, "ClaGateBackward tiling: TN=%ld, N=%ld, D=%ld, cores=%ld, base=%ld, extra=%ld, "
-            "tile=%ld, batch=%ld, x=%ld, reduceTmp=%ld",
+            "batch=%ld, reduceTmp=%ld",
             params.totalHeads, params.headNum, params.headDim, params.usedCoreNum, params.baseCoreHeads,
-            params.extraCoreCount, tile, batch, copyRatio, reduceTmpSize);
+            params.extraCoreCount, batch, reduceTmpSize);
     return ge::GRAPH_SUCCESS;
 }
 

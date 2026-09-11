@@ -48,9 +48,7 @@ struct ClaGateBackwardTilingParam {
     int64_t totalHeads{0};
     int64_t baseCoreHeads{0};
     int64_t extraCoreCount{0};
-    int64_t tile{0};
     int64_t batch{0};
-    int64_t copyRatio{0};
     int64_t reduceTmpSize{0};
     int64_t workspaceSize{0};
     int64_t dtypeSize{2};

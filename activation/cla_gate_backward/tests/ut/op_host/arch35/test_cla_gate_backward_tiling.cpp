@@ -146,8 +146,7 @@ TEST_F(ClaGateBackwardTiling, cla_gate_backward_tiling_bf16_basic)
     EXPECT_EQ(tiling.headDim, 256);
     EXPECT_EQ(tiling.totalHeads, 8 * 64);
     EXPECT_GT(tiling.usedCoreNum, 0);
-    EXPECT_GT(tiling.tile, 0);
-    EXPECT_EQ(tiling.batch, tiling.copyRatio * tiling.tile);
+    EXPECT_GT(tiling.batch, 0);
 }
 
 TEST_F(ClaGateBackwardTiling, cla_gate_backward_tiling_fp16_head128)
