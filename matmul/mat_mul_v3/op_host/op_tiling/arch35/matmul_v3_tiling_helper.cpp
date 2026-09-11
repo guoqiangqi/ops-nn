@@ -302,7 +302,7 @@ uint64_t MatMulV3TilingHelper::SelectSplitKBase(uint64_t kValue)
     static const uint64_t splitKBaseList[] = {64, 128, 256, 512, 1024, 2048, 4096, 8192};
     static const int splitKBaseCount = (int)(sizeof(splitKBaseList) / sizeof(splitKBaseList[0]));
     for (int i = 0; i < splitKBaseCount - 1; ++i) {
-        int64_t threshold = 6LL * splitKBaseList[i] * splitKBaseList[i];
+        uint64_t threshold = FP32_SPLIT_K_BASE_FACTOR * splitKBaseList[i] * splitKBaseList[i];
         if (kValue < threshold) {
             return splitKBaseList[i];
         }
