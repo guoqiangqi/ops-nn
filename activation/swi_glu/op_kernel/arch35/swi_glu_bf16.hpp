@@ -31,16 +31,15 @@ using namespace AscendC;
 // A/B/C TQue 双缓冲流水与 rowcontig 合并 buffer 结构不变，MTE<->V 依赖仍由 TQue EnQue/DeQue 事件保证。
 // fp32 模板（swi_glu_impl.hpp 的 SwigluVector<float,float,N>）本方案不动。
 template <typename inType>
-__simd_vf__ inline void SwiGluComputeVectorBF16VF(
-    __ubuf__ inType* dst, __ubuf__ inType* srcA, __ubuf__ inType* srcB, const float beta, uint32_t count,
-    const uint16_t repeatTimes)
+__simd_vf__ inline void SwiGluComputeVectorBF16VF(__ubuf__ inType* dst, __ubuf__ inType* srcA, __ubuf__ inType* srcB,
+                                                  const float beta, uint32_t count, const uint16_t repeatTimes)
 {
     // 入向 widening cast 忽略 round/sat 字段（layoutMerge 路径），round 按 CAST_NONE 声明镜像基线；
     // 出向 narrowing cast 必须非 CAST_NONE，取 CAST_RINT 与基线 RoundMode::CAST_RINT 一致。
-    static constexpr Reg::CastTrait kB16ToB32CastTrait = {
-        Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::CAST_NONE};
-    static constexpr Reg::CastTrait kB32ToB16CastTrait = {
-        Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+    static constexpr Reg::CastTrait kB16ToB32CastTrait = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
+                                                          Reg::MaskMergeMode::ZEROING, RoundMode::CAST_NONE};
+    static constexpr Reg::CastTrait kB32ToB16CastTrait = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT,
+                                                          Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
     Reg::RegTensor<float> aF;
     Reg::RegTensor<float> bF;
@@ -118,8 +117,8 @@ __aicore__ inline void SwigluVectorBF16<inType, calcType, outType, bufferNum>::I
 // MTE2->V / V->MTE3 仍由 TQue DeQue/EnQue 事件链定序；行间段互不相交无依赖边；
 // 跨 tile 的 buffer 复用由 TQue 事件链定序（与基线结构一致）。
 template <typename inType, typename calcType, typename outType, uint16_t bufferNum>
-__aicore__ inline void SwigluVectorBF16<inType, calcType, outType, bufferNum>::ComputeRowContig(
-    uint64_t curTileLen, uint64_t colLen)
+__aicore__ inline void SwigluVectorBF16<inType, calcType, outType, bufferNum>::ComputeRowContig(uint64_t curTileLen,
+                                                                                                uint64_t colLen)
 {
     LocalTensor<inType> abLocal_ = inQueueA.template DeQue<inType>();
     LocalTensor<outType> cLocal_ = outQueueC.template AllocTensor<outType>();
@@ -132,8 +131,7 @@ __aicore__ inline void SwigluVectorBF16<inType, calcType, outType, bufferNum>::C
     uint64_t rowNum = curTileLen / colLen;
     for (uint64_t rowIdx = 0; rowIdx < rowNum; rowIdx++) {
         SwiGluComputeVectorBF16VF<inType>(cBase + rowIdx * colLen, abBase + rowIdx * 2 * colLen,
-                                          abBase + rowIdx * 2 * colLen + colLen, this->beta, calCount,
-                                          repeatTimes);
+                                          abBase + rowIdx * 2 * colLen + colLen, this->beta, calCount, repeatTimes);
     }
     inQueueA.template FreeTensor(abLocal_);
     // enque the output tensor to VECOUT queue (V->MTE3 由 TQue EnQue 事件交接，无需额外barrier)
@@ -152,9 +150,8 @@ __aicore__ inline void SwigluVectorBF16<inType, calcType, outType, bufferNum>::C
     constexpr uint32_t oneRepElm = static_cast<uint32_t>(GetVecLen() / sizeof(float));
     const uint32_t calCount = static_cast<uint32_t>(curTileLen);
     const uint16_t repeatTimes = static_cast<uint16_t>((calCount + oneRepElm - 1U) / oneRepElm);
-    SwiGluComputeVectorBF16VF<inType>(
-        (__ubuf__ inType*)cLocal_.GetPhyAddr(), (__ubuf__ inType*)aLocal_.GetPhyAddr(),
-        (__ubuf__ inType*)bLocal_.GetPhyAddr(), this->beta, calCount, repeatTimes);
+    SwiGluComputeVectorBF16VF<inType>((__ubuf__ inType*)cLocal_.GetPhyAddr(), (__ubuf__ inType*)aLocal_.GetPhyAddr(),
+                                      (__ubuf__ inType*)bLocal_.GetPhyAddr(), this->beta, calCount, repeatTimes);
 
     inQueueA.template FreeTensor(aLocal_);
     inQueueB.template FreeTensor(bLocal_);

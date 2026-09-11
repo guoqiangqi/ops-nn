@@ -306,7 +306,7 @@ struct SwigluSingleTilingKernel {
         this->ComputeRowContig(calLen, colLen);                                            \
         CopyOutRowContig(offsetParam, SwiGluCopyParam);                                    \
     } while (0)
-#define SWIGLU_SINGLE_PROCESS_ROWCONTIG(kernelTiling)                                                                  \
+#define SWIGLU_SINGLE_PROCESS_ROWCONTIG(kernelTiling)                                                                 \
     do {                                                                                                              \
         uint64_t blockNum = GetBlockNum();                                                                            \
         for (uint64_t tileIdx = AscendC::GetBlockIdx(); tileIdx < (kernelTiling).totalTileNum; tileIdx += blockNum) { \

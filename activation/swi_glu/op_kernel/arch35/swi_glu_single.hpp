@@ -125,8 +125,8 @@ protected:
                                            SwiGluSinlgeTileCopyParam& SwiGluCopyParam)
     {
         DataCopyParams contigCopyinParams = {SwiGluCopyParam.splitVecCopyParam.blockCount,
-                                             SwiGluCopyParam.splitVecCopyParam.blockLen,
-                                             static_cast<uint16_t>(0), static_cast<uint16_t>(0)};
+                                             SwiGluCopyParam.splitVecCopyParam.blockLen, static_cast<uint16_t>(0),
+                                             static_cast<uint16_t>(0)};
         // Copy A|B combined rows
         LocalTensor<inType> abLocal = this->inQueueA.template AllocTensor<inType>();
         DataCopy(abLocal, this->aGm[offsetParam.splitVecGmOffset1], contigCopyinParams);
@@ -138,8 +138,8 @@ protected:
                                             SwiGluSinlgeTileCopyParam& SwiGluCopyParam)
     {
         DataCopyParams contigCopyoutParams = {SwiGluCopyParam.indepVecCopyParam.blockCount,
-                                              SwiGluCopyParam.indepVecCopyParam.blockLen,
-                                              static_cast<uint16_t>(0), static_cast<uint16_t>(0)};
+                                              SwiGluCopyParam.indepVecCopyParam.blockLen, static_cast<uint16_t>(0),
+                                              static_cast<uint16_t>(0)};
         // deque output tensor from VECOUT queue
         LocalTensor<outType> cLocal = this->outQueueC.template DeQue<outType>();
         // copy progress_th tile from local tensor to global tensor

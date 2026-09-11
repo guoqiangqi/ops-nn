@@ -71,8 +71,7 @@ __aicore__ inline void SwigluVector<inType, outType, bufferNum>::InitUbBufferRow
 // barrier按数据流精简：仅保留写->读依赖边各1个PipeBarrier<PIPE_V>；
 // 行间A/B/C段互不相交无依赖边；跨tile的buffer复用由TQue事件链(EnQue/FreeTensor/Alloc/DeQue)定序
 template <typename inType, typename outType, uint16_t bufferNum>
-__aicore__ inline void SwigluVector<inType, outType, bufferNum>::ComputeRowContig(uint64_t curTileLen,
-                                                                                  uint64_t colLen)
+__aicore__ inline void SwigluVector<inType, outType, bufferNum>::ComputeRowContig(uint64_t curTileLen, uint64_t colLen)
 {
     LocalTensor<inType> abLocal = inQueueA.template DeQue<inType>();
     LocalTensor<outType> cLocal = outQueueC.template AllocTensor<outType>();
