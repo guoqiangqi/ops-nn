@@ -169,6 +169,8 @@ class SwigluGroupQuantOpBuilder(OpBuilder):
             if not math.isfinite(alpha) or alpha <= 0 or not math.isfinite(bias):
                 raise RuntimeError("V2 alpha must be positive and alpha/bias must be finite")
             _check_not_empty_tensor(weight, "weight")
+            if weight is not None and weight.dtype not in (torch.float16, torch.bfloat16, torch.float32):
+                raise RuntimeError("V2 weight must be float16, bfloat16 or float32")
             _check_not_empty_tensor(group_index, "group_index")
             y = x.new_empty(
                 _quant_output_shape(x, dst_type, quant_mode),

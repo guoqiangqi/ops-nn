@@ -28,7 +28,7 @@ namespace ge {
  * quant_mode 2/3. The rank must be in [2, 8] ([2, 7] for quant_mode 1), empty tensors are supported for
  * quant_mode 0/1 and not supported for quant_mode 2/3, and the last dimension is split into two equal parts
  * for SwiGLU and must be greater than or equal to 256 and divisible by 256.
- * @li weight: Optional float32 tensor. Per-token weight multiplied into the SwiGLU result before
+ * @li weight: Optional float16, bfloat16 or float32 tensor. Per-token weight multiplied into the SwiGLU result before
  * quantization. The rank must be in [1, 8], empty tensors are supported for quant_mode 0/1 and not supported
  * for quant_mode 2/3, and the element count must equal the product of all x dims except the last one.
  * @li group_index: Optional int64 tensor. Count-mode group token numbers. It must be 1D, its element
@@ -69,7 +69,7 @@ namespace ge {
  */
 REG_OP(SwigluGroupQuant)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-    .OPTIONAL_INPUT(weight, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(weight, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
     .OPTIONAL_INPUT(group_index, TensorType({DT_INT64}))
     .OPTIONAL_INPUT(scale, TensorType({DT_FLOAT}))
     .OUTPUT(y, TensorType({DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_HIFLOAT8}))

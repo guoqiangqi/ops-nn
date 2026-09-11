@@ -135,8 +135,10 @@ ge::graphStatus SwigluGroupQuantV2Tiling::ReadContract()
 
     const auto* weightDesc = context_->GetOptionalInputDesc(1);
     if (weightDesc != nullptr) {
-        OP_CHECK_IF(weightDesc->GetDataType() != ge::DT_FLOAT,
-                    OP_LOGE(context_->GetNodeName(), "V2 weight must be FLOAT32"), return ge::GRAPH_FAILED);
+        weightType_ = weightDesc->GetDataType();
+        OP_CHECK_IF(weightType_ != ge::DT_FLOAT16 && weightType_ != ge::DT_BF16 && weightType_ != ge::DT_FLOAT,
+                    OP_LOGE(context_->GetNodeName(), "V2 weight must be FLOAT16, BF16 or FLOAT32"),
+                    return ge::GRAPH_FAILED);
         const auto* weightShape = context_->GetOptionalInputShape(1);
         OP_CHECK_NULL_WITH_CONTEXT(context_, weightShape);
         OP_CHECK_IF(weightShape->GetStorageShape().GetShapeSize() != t_,
@@ -219,6 +221,7 @@ void SwigluGroupQuantV2Tiling::FillTilingData()
     data_.set_version(2);
     data_.set_quantMode(kMxMode);
     data_.set_inputType(inputType_ == ge::DT_FLOAT16 ? 0 : 1);
+    data_.set_weightType(weightType_ == ge::DT_FLOAT16 ? 0 : (weightType_ == ge::DT_BF16 ? 1 : 2));
     data_.set_flags(flags_);
     data_.set_t(t_);
     data_.set_h(h_);

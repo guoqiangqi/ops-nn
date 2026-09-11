@@ -103,15 +103,16 @@ __aicore__ inline void CopyOutStridedRows(const LocalTensor<T>& local, const Glo
     DataCopyPad(output, local, params);
 }
 
-template <typename T0, typename T1, bool hasClamp, bool hasWeight>
+template <typename T0, typename T1, typename TW, bool hasClamp, bool hasWeight>
 __simd_vf__ inline void PrepareUAndScale1Vf(__ubuf__ float* uAddr, __ubuf__ uint8_t* scaleAddr,
                                             __ubuf__ float* invScaleAddr, __ubuf__ T0* aAddr, __ubuf__ T0* bAddr,
-                                            __ubuf__ float* weightAddr, float clampLimit, float alpha, float bias,
+                                            __ubuf__ TW* weightAddr, float clampLimit, float alpha, float bias,
                                             uint16_t rows, uint16_t loopCount, uint32_t colAlignT,
                                             uint32_t colAlignFloat, uint32_t invScaleAlign, uint16_t vlLen,
                                             uint32_t scaleStoreCount)
 {
     RegTensor<float> weight;
+    RegTensor<TW> weightPacked;
     RegTensor<T0> aPacked;
     RegTensor<T0> bPacked;
     RegTensor<float> a0;
@@ -167,7 +168,12 @@ __simd_vf__ inline void PrepareUAndScale1Vf(__ubuf__ float* uAddr, __ubuf__ uint
 
     for (uint16_t row = 0; row < rows; ++row) {
         if constexpr (hasWeight) {
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(weight, weightAddr + row);
+            if constexpr (IsSameType<TW, float>::value) {
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(weight, weightAddr + row);
+            } else {
+                LoadAlign<TW, LoadDist::DIST_BRC_B16>(weightPacked, weightAddr + row);
+                Cast<float, TW, SwigluGroupQuant::traitB16ToB32Layout0>(weight, weightPacked, allF32);
+            }
         }
         for (uint16_t loop = 0; loop < loopCount; ++loop) {
             LoadAlign(aPacked, aAddr + row * colAlignT + loop * vlLen);
@@ -220,10 +226,10 @@ __simd_vf__ inline void PrepareUAndScale1Vf(__ubuf__ float* uAddr, __ubuf__ uint
     }
 }
 
-template <typename T0, typename T1, bool hasClamp, bool hasWeight>
+template <typename T0, typename T1, typename TW, bool hasClamp, bool hasWeight>
 __aicore__ inline void PrepareUAndScale1(const LocalTensor<float>& u, const LocalTensor<uint8_t>& scale,
                                          const LocalTensor<float>& invScale, const LocalTensor<T0>& a,
-                                         const LocalTensor<T0>& b, const LocalTensor<float>& weight, float clampLimit,
+                                         const LocalTensor<T0>& b, const LocalTensor<TW>& weight, float clampLimit,
                                          float alpha, float bias, uint16_t rows, uint32_t storageCols,
                                          uint32_t validCols)
 {
@@ -233,10 +239,10 @@ __aicore__ inline void PrepareUAndScale1(const LocalTensor<float>& u, const Loca
     const uint32_t colAlignFloat = SwigluGroupQuant::RoundUp<float>(storageCols);
     const uint32_t invScaleAlign = SwigluGroupQuant::RoundUp<float>(SwigluGroupQuant::CeilDiv(storageCols, 8));
     const uint32_t scaleStoreCount = 2 * SwigluGroupQuant::CeilDiv(validCols, 64);
-    AscendC::VF_CALL<PrepareUAndScale1Vf<T0, T1, hasClamp, hasWeight>>(
+    AscendC::VF_CALL<PrepareUAndScale1Vf<T0, T1, TW, hasClamp, hasWeight>>(
         (__ubuf__ float*)u.GetPhyAddr(), (__ubuf__ uint8_t*)scale.GetPhyAddr(), (__ubuf__ float*)invScale.GetPhyAddr(),
         (__ubuf__ T0*)a.GetPhyAddr(), (__ubuf__ T0*)b.GetPhyAddr(),
-        hasWeight ? (__ubuf__ float*)weight.GetPhyAddr() : nullptr, clampLimit, alpha, bias, rows, loops, colAlignT,
+        hasWeight ? (__ubuf__ TW*)weight.GetPhyAddr() : nullptr, clampLimit, alpha, bias, rows, loops, colAlignT,
         colAlignFloat, invScaleAlign, vlLen, scaleStoreCount);
 }
 
