@@ -554,18 +554,16 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         if (splitB16) {
             // b16: y-tile 以 fp32 视图原子加 workspace（T!=float 编译期保证类型安全）
             LocalTensor<float> yLocalF = yLocal.template ReinterpretCast<float>();
-            DataCopyPadExtParams<float> padExtF = {false, 0, 0, 0};
             SetAtomicAdd<float>();
             for (int64_t r = 0; r < rowCnt; ++r) {
-                DataCopyPad(workspaceGm_[gmOff + r * gmRowPitch], yLocalF[r * ubRowPitch], extParams, padExtF);
+                DataCopyPad(workspaceGm_[gmOff + r * gmRowPitch], yLocalF[r * ubRowPitch], extParams);
             }
             SetAtomicNone();
         } else {
             // fp32: yLocal 本就是 float 视图，直接原子加 yGm_
-            DataCopyPadExtParams<T> padExtT = {false, 0, 0, 0};
             SetAtomicAdd<T>();
             for (int64_t r = 0; r < rowCnt; ++r) {
-                DataCopyPad(yGm_[gmOff + r * gmRowPitch], yLocal[r * ubRowPitch], extParams, padExtT);
+                DataCopyPad(yGm_[gmOff + r * gmRowPitch], yLocal[r * ubRowPitch], extParams);
             }
             SetAtomicNone();
         }
