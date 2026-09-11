@@ -56,6 +56,8 @@ jobs:
             env|grep NB
             env|grep XCACHE
             export JOB_NUM=128
+            export NB_LOCAL_CMD_PATTERN=$NB_LOCAL_CMD_PATTERN:scripts/kernel/binary_script
+            export NB_TASK_TIMEOUT=30
             ls -al "${WORKSPACE}"/third_party || true
             BuildAccelerate bash .gitcode/scripts/compile.sh
             ls -al "${WORKSPACE}"/third_party || true
