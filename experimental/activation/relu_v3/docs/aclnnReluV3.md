@@ -49,7 +49,7 @@ aclnnStatus aclnnReluV3(
   |----------------------------|-------|-----------------------------|--------------|-----------------------------------------|---------|-----------|-----------|
   | x（aclTensor *）             | 输入    | 待进行ReluV3计算的入参，公式中的$x$。     | -            | FLOAT16、FLOAT、INT32、INT8、UINT8、BFLOAT16 | NC1HWC0 | 5         | √         |
   | yOut（aclTensor *）          | 输出    | 待进行ReluV3计算的出参，公式中的$y$。     | shape需要与x一致。 | FLOAT16、FLOAT、INT32、INT8、UINT8、BFLOAT16 | NC1HWC0 | 5         | √         |
-  | maskOut（aclTensor *）       | 输出    | 待进行ReluV3计算的出参，公式中的$mask$。  | shape需要与x一致。 | UINT8                                   | ND      | 5         | √         |
+  | maskOut（aclTensor *）       | 输出    | 待进行ReluV3计算的出参，公式中的$mask$。  | 除最后一维外与x一致，最后一维为(x最后一维+7)/8（按位打包，向上取整）。 | UINT8                                   | ND      | 5         | √         |
   | workspaceSize（uint64_t *）  | 输出    | 返回需要在Device侧申请的workspace大小。 | -            | -                                       | -       | -         | -         |
   | executor（aclOpExecutor **） | 输出    | 返回op执行器，包含了算子计算流程。          | -            | -                                       | -       | -         | -         |
 
