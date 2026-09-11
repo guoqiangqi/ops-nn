@@ -199,6 +199,9 @@ echo "==============================="
 cd "${WORKSPACE}"
 ls
 tar -zcf single.tar.gz single/
+# 清理build_out中残留的裸包，避免upload步骤(build_out/*)将其上传后
+# 与Pre_compile任务产物的OBS同名对象(cann-ops-nn-fatrelu_mul_linux-aarch64.run)冲突覆盖
+rm -rf build_out
 ls
 
 # #自定义算子包验证(ascend950)
