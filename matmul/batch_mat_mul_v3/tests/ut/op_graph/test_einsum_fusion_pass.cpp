@@ -1501,6 +1501,36 @@ TEST_F(EinsumPassTest, unsupported3InputsFail)
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
 }
 
+// === Negative case: dynamic fuzz path rejects non-broadcastable shared labels (aligned with
+// legacy AlignInputDimForOutLabel broadcast check; specific handlers / static fuzz skip it) ===
+
+TEST_F(EinsumPassTest, dynamicFuzzBroadcastMismatchFail)
+{
+    // "ab,ab->ab" is not in the 28 specific patterns -> dynamic fuzz path.
+    // Shared label b: 20 vs 30 is not broadcastable -> reject.
+    auto graph = BuildEinsumGraphDynamic("dyn_fuzz_bcast_mismatch", "ab,ab->ab", 2, {{-1, 20}, {-1, 30}},
+                                         {{{1, 10}, {20, 20}}, {{1, 10}, {30, 30}}}, {-1, 20}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 1);
+}
+
+TEST_F(EinsumPassTest, dynamicFuzzBroadcastUnknownPass)
+{
+    // Same shape but with unknown b dims: broadcastable -> fuse
+    auto graph = BuildEinsumGraphDynamic("dyn_fuzz_bcast_unknown", "ab,ab->ab", 2, {{-1, 20}, {-1, -1}},
+                                         {{{1, 10}, {20, 20}}, {{1, 10}, {1, 30}}}, {-1, -1}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+}
+
 // === Negative cases: equation attribute validation (C-02) ===
 
 TEST_F(EinsumPassTest, emptyEquationFail)

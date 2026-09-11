@@ -177,7 +177,6 @@ private:
     // Helpers to get prev output desc/node in the replacement chain
     std::shared_ptr<ge::TensorDesc> GetPrevOutputDesc(const ge::GNode& matchedNode, size_t idx) const;
     std::shared_ptr<ge::TensorDesc> GetPrevOutputDescAfterBmm(const ge::GNode& matchedNode) const;
-    ge::GNode GetPrevOutputNode(size_t idx) const;
 
     // Member state (reset per Replacement call)
     bool supportL12btBf16_ = false;
@@ -202,6 +201,9 @@ private:
     ge::GNode batchmatmulNode_;
     std::vector<ge::GNode> bmmOutputNodes_;
     ge::GNode gathershapeNode_;
+    // Int32 inputs are forced to dynamic shape in dynamic decomposition
+    // (static batchmatmul with int32 input fails to compile, same as legacy behavior)
+    std::vector<std::vector<int64_t>> forcedInputDims_;
 
     void ResetState();
 };
