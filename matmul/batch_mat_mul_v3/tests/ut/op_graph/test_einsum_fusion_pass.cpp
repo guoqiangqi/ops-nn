@@ -101,19 +101,15 @@ bool FindFinalOutputNode(const std::shared_ptr<Graph>& graph, GNode& outNode)
 
 bool CheckMatMulAdj(const GNode& matmulNode, bool expectedAdjX1, bool expectedAdjX2)
 {
+    // Nodes built by the ES API omit default-valued attrs, so a missing attr means its
+    // default value (false for adj_x1/adj_x2/transpose_x1/transpose_x2).
     bool adjX1 = false;
     bool adjX2 = false;
     if (matmulNode.GetAttr("adj_x1", adjX1) != GRAPH_SUCCESS) {
-        if (matmulNode.GetAttr("transpose_x1", adjX1) != GRAPH_SUCCESS) {
-            return false;
-        }
-        if (matmulNode.GetAttr("transpose_x2", adjX2) != GRAPH_SUCCESS) {
-            return false;
-        }
-    } else {
-        if (matmulNode.GetAttr("adj_x2", adjX2) != GRAPH_SUCCESS) {
-            return false;
-        }
+        (void)matmulNode.GetAttr("transpose_x1", adjX1); // keep false when absent (default)
+    }
+    if (matmulNode.GetAttr("adj_x2", adjX2) != GRAPH_SUCCESS) {
+        (void)matmulNode.GetAttr("transpose_x2", adjX2); // keep false when absent (default)
     }
     return adjX1 == expectedAdjX1 && adjX2 == expectedAdjX2;
 }
