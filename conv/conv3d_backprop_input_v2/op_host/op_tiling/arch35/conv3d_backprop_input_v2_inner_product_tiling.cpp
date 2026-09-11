@@ -80,7 +80,15 @@ LocalWSplitChoice SelectLocalWSplit(uint64_t width, uint64_t baseM, uint64_t m0,
         return best;
     }
 
-    uint64_t qLimit = Ops::Base::CeilDiv(width, baseM);
+    // Effective base block per candidate: SetSingleCoreInfoCore shrinks baseM
+    // down to the m0-aligned tile width whenever a W-tile is narrower than the
+    // initial baseM, so candidates below baseM stay legal.  Bound the search
+    // by a compute-density floor instead of baseM: blocks smaller than the
+    // floor enter the MTE1/scalar-bound region where the per-block overhead
+    // outweighs the extra core occupancy.
+    constexpr uint64_t LOCAL_W_SPLIT_TILE_MIN = 256;
+    uint64_t searchFloor = std::min(baseM, LOCAL_W_SPLIT_TILE_MIN);
+    uint64_t qLimit = Ops::Base::CeilDiv(width, searchFloor);
     // q is a platform decision, not a case-specific constant.  Searching up
     // to the actual AIC count is sufficient to expose all useful parallelism:
     // q beyond that cannot reduce the first scheduling round.
@@ -107,13 +115,16 @@ LocalWSplitChoice SelectLocalWSplit(uint64_t width, uint64_t baseM, uint64_t m0,
     for (uint64_t q = 1; q <= qLimit; ++q) {
         uint64_t rawTileW = Ops::Base::CeilDiv(width, q);
         uint64_t tileW = Ops::Base::CeilAlign(rawTileW, m0);
-        if (tileW < baseM || tileW >= width) {
+        if (tileW < searchFloor || tileW >= width) {
             continue;
         }
         uint64_t mCnt = Ops::Base::CeilDiv(width, tileW);
         uint64_t taskCount = parallelWork * mCnt;
         uint64_t rounds = Ops::Base::CeilDiv(taskCount, coreNum);
-        uint64_t tileWork = Ops::Base::CeilDiv(tileW, baseM);
+        // A tile no wider than baseM collapses to a single shrunken base
+        // block (see SetSingleCoreInfoCore); wider tiles keep the baseM loop.
+        uint64_t candBaseM = std::min(baseM, tileW);
+        uint64_t tileWork = Ops::Base::CeilDiv(tileW, candBaseM);
         uint64_t criticalWork = rounds * tileWork;
         if (criticalWork < best.criticalWork) {
             best.enabled = true;
@@ -873,10 +884,21 @@ bool Conv3DDXV2InnerProductTiling::IsJointLocalWSplitCapable() const
     const bool isBf16 = outputBackpropDesc != nullptr && filterDesc != nullptr && yDesc != nullptr &&
                         outputBackpropDesc->GetDataType() == ge::DT_BF16 && filterDesc->GetDataType() == ge::DT_BF16 &&
                         yDesc->GetDataType() == ge::DT_BF16;
+    // The local-W provider pins baseN to n0, so the A1 window is reloaded
+    // ceil(cin_g / n0) times per W sweep (orderN keeps B1 resident instead).
+    // Large-cin g1 shapes are compute bound with the whole-row provider
+    // already filling every core, and the resweep multiplier plus the skinny
+    // baseN blocks regress them badly (measured 0.36x-0.92x for cin >= 192).
+    // Cap the g1 branch at 6 n-blocks (cin <= 96 at the 16-bit n0); larger
+    // shapes stay on the whole-row providers.
+    constexpr uint32_t LOCAL_W_G1_MAX_N_BLOCK = 6;
     const bool isGroupOneBf16BiasOptional = runInfo_.groups == 1 && runInfo_.real_g == 1 && runInfo_.enlarge == 1 &&
                                             runInfo_.dedx_cin_g == runInfo_.dedx_cin &&
                                             runInfo_.dedy_cout_g == runInfo_.dedy_cout && isBf16 &&
-                                            runInfo_.dilation_w == 1;
+                                            runInfo_.dilation_w == 1 &&
+                                            Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_cin_g),
+                                                               static_cast<uint64_t>(tilingRunInfo_.n0)) <=
+                                                LOCAL_W_G1_MAX_N_BLOCK;
     // loadB2Condition_ belongs to the previously selected provider when this
     // capability test runs.  It is recomputed from the local-W L0/L1 winner by
     // SetTilingCondition below and validated before commit, so it must not be
@@ -1038,9 +1060,16 @@ bool Conv3DDXV2InnerProductTiling::IsBalancedMSplitCapable(bool fromRepo)
                               loadB2Condition_ == B2_TRANSPOSE_AND_REVERSE && runInfo_.groups == 1 &&
                               runInfo_.real_g == 1 && runInfo_.enlarge == 1 && hasBiasFlag_;
 
-    const uint64_t enlargedGroups = static_cast<uint64_t>(runInfo_.real_g) * static_cast<uint64_t>(runInfo_.enlarge);
+    // real_g is derived as ceil(groups / enlarge), so the last super-group may
+    // be partially filled (e.g. groups=24 with enlarge=16 packs 16+8).  The
+    // strict product equality below rejected every tail-partial packing and
+    // left those depthwise shapes on the unbalanced whole-W schedule (blockDim
+    // as small as real_g).  Accept the canonical packing invariant instead:
+    // real_g == ceil(groups / enlarge).  The M-split rewrite itself only
+    // changes singleCoreM, so the partial tail is still handled by the
+    // existing enlarge kernel scheduling.
     const bool validEnlargedGroups = runInfo_.real_g > 0 && runInfo_.enlarge > 1 &&
-                                     enlargedGroups == static_cast<uint64_t>(runInfo_.groups);
+                                     runInfo_.real_g == (runInfo_.groups + runInfo_.enlarge - 1) / runInfo_.enlarge;
     const bool isEnlargedDepthwise = groupConvMode_ == TILING_GROUP_MODE_ENLARGE &&
                                      loadB2Condition_ == B2_REVERSE_ONLY && runInfo_.groups > 1 &&
                                      runInfo_.real_g < runInfo_.groups && validEnlargedGroups &&
