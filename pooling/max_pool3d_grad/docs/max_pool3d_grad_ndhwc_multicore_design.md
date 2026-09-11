@@ -134,3 +134,36 @@ pOuter==1 时逐字节退化为现状（85 case 全量回归即保护网）。ti
    的数据——grads range 已天然随机覆盖，补深 D 形状 ≥3 条）
 3. 核利用率：目标家族 case 的 blockDim ≥ 32（ST 日志 tiling 字段断言）
 4. 三方 ms 对比：多核 vs SIMT 不劣；vs 单核路径显著优（数字进 review 文档）
+
+## 8. M1 实施记录（2026-09-11）
+
+### 8.1 落地范围
+
+- tiling：pooled-D 切分决策块（防护门：dArgmax≥8 且 blocksBefore<coreNum 且
+  每 tile≥2 窗；pTarget=min(byCore, byWindow, dArgmax)）；buffer 改 RF/pooled
+  口径（预算不变量已证：切分三 buffer ≤ 整平面口径，无需 UB 回退循环）；
+  驻留覆写仅在未切分时生效；GetWorkspaceSize：b16 切分申请 fp32 workspace；
+  决策链全量 OP_LOGI（"P039 split ON/OFF" + workspace 日志，plog 可查）。
+- kernel：五级分解第三级复用为 pooled tile 索引（dOuter 位置，未切分恒 1 与
+  历史恒等）；dArgmaxActualStart_/End_ 语义升级为"本核 pooled 区间"（前向
+  窗口循环/CopyInGrad/BackwardCompute 全链复用零改动）；rfDStart_/rfDEnd_
+  承载感受野（flatBase 重定基 + CopyOut gmOff 同源使用，P0-26 风险点）；
+  驻留门加 !isPlaneSplit_；CopyOut 三分支（非切分原样保留/分裂 fp32 直原子/
+  分裂 b16 原子加 workspace）；Init 零初始化（block0 InitGlobalMemory +
+  SyncAll，Init 移除 usedCoreNum 早退防死锁）；Process 尾 b16 尾遍 cast
+  （block0 独占，helpBuf_ 1024 元素分块）。
+- 正确性核心：pooled 窗口归属唯一（不重复计算）；halo 交叠区贡献由原子加
+  精确合并；b16 走 fp32 workspace 免多次 fp16 舍入（容差打不过 fp16 ULP）。
+
+### 8.2 验证状态
+
+- UT 40/40（37 回归 + 3 新增：fp16 切分手推全字段钉死 / fp32 无 workspace /
+  dArgmax=7 防护门不切分）
+- kernel 三 dtype bisheng 编译通过（DataCopyPad UB→GM 方向 3 参、
+  原子分支编译期类型安全两坑已排）
+- ST 待验 case 88-92：fp16 切分（6 核真 halo 竞争）/bf16 workspace 路径/
+  fp32 直原子/（32,16,6,6,32）192 blocks 多 loop×切分×halo 组合/
+  stride2 切分。全部 86 存量 case 无一触发切分（dArgmax 全部 <8）——
+  全量回归即零变化保护网。
+- M1 已知边界（M2 解）：IsCapable 仍按整平面预算判 UB——整平面装不下但
+  RF 装得下的大 shape 仍走 SIMT；切分 tile 前向走逐窗（halo 驻留 M2 做）。

@@ -41,6 +41,7 @@ private:
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus PostTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
     int64_t splitData2HwPlaneBytes(const Pool3DGradNDHWCSplitInfo& split) const;
 };
 } // namespace optiling
