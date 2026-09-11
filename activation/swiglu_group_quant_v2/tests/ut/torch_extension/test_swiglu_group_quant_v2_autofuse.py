@@ -57,6 +57,19 @@ def _assert_output_contract(outputs, rows, cols, quant_mode, input_dtype):
     assert [output.dtype for output in outputs] == expected_dtypes
 
 
+def test_dispatcher_schema_defaults_to_mode_five():
+    _load_package()
+    schema = str(torch.ops.cann_ops_nn.swiglu_group_quant_v2.default._schema)
+    assert "int quant_mode=5" in schema
+
+
+def test_retired_mode_four_is_rejected_by_meta():
+    _load_package()
+    x = torch.empty((4, 256), dtype=torch.float16, device="meta")
+    with pytest.raises(RuntimeError, match="quant_mode must be 1 or 5"):
+        _forward(x, 4)
+
+
 @pytest.mark.parametrize("quant_mode", [1, 5])
 def test_aot_eager_fullgraph_uses_meta_contract(quant_mode):
     _load_package()
