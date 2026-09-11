@@ -25,6 +25,7 @@ class TBMMTilingKey {
 public:
     uint64_t GetTilingKey() const;
     TBMMTilingKey& SetApiLevel(TBMMApiLevel apiLevel);
+    TBMMTilingKey& SetModel(TBMMModel model);
     TBMMTilingKey& SetPermX1(TBMMPermX1 permX1);
     TBMMTilingKey& SetPermX2(TBMMPermX2 permX2);
     TBMMTilingKey& SetBatchSplitMode(TBMMBatchSplit batchSplitMode);
