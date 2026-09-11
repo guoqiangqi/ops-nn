@@ -329,14 +329,13 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         backwardBufPool_.Reset();
     }
 
-    // P0-39 M1: b16 切分尾遍 —— 全核原子累加完成后（SyncAll），block0 将
-    // fp32 workspace 整量 cast 写 y（独占写，免原子；fp32 切分直接原子加 yGm_ 无尾遍）
+    // P0-39 M1: b16 切分尾遍 —— 全核原子累加完成后（SyncAll），按库内
+    // adaptive ProcessCast 形态 round-robin 分块分发所有核并行 cast
+    // （fp32 workspace → UB → Cast → y）；fp32 切分直接原子加 yGm_ 无尾遍
     if (isPlaneSplit_ && !std::is_same<T, float>::value) {
         PipeBarrier<PIPE_ALL>();
         SyncAll();
-        if (blockIdx_ == 0) {
-            CastWorkspaceToOutput();
-        }
+        CastWorkspaceToOutput();
     }
 }
 
@@ -598,40 +597,64 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 }
 
 // ==================== CastWorkspaceToOutput ====================
-// P0-39 M1: b16 切分尾遍（block0 独占，Process 尾 SyncAll 后调用）——
-// fp32 workspace 分块 GM→UB→原地 RINT cast→写 y。复用 helpBuf_（5120B 常驻，
-// 前向 A3 模式已消费完毕，此处无冲突）；块 1024 fp32（读 4KB/写 2KB，皆 32B 对齐）。
-// DumpTensor 不得入此循环（坑账 #7）。
+// P0-39 M1: b16 切分尾遍 —— 库内参照 adaptive_max_pool3d_grad_normal.h
+// ProcessCast/CopyInWorkspace/ComputeCast/CopyOutCast 三件套（:536-575）：
+// 分块 round-robin 分发所有核（GetBlockIdx() == loop % GetBlockNum()），
+// VECIN que 搬入 fp32 → Cast → VECOUT que 写出 T。缓冲从已 Reset 的
+// backwardBufPool_ 复用（gradQue_/outputQue_ 重绑，池化机制既有用法）。
+// RoundMode 沿用本 kernel 已硅验的 CAST_RINT（BackwardScatter 同款；
+// adaptive 用 half=NONE/bf16=RINT —— 内部先例优先，不跟库改）。
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::CastWorkspaceToOutput()
 {
     const int64_t total = tilingData_.base.highAxisOuter * tilingData_.base.dOutput *
                           tilingData_.base.hOutput * tilingData_.base.wOutput * cDim_;
-    constexpr int64_t CHUNK = 1024;
-    LocalTensor<float> wsBuf = helpBuf_.Get<float>();
-    DataCopyPadExtParams<float> padExtF = {false, 0, 0, 0};
-    DataCopyPadExtParams<T> padExtT = {false, 0, 0, 0};
-    for (int64_t off = 0; off < total; off += CHUNK) {
-        const int64_t n = total - off < CHUNK ? total - off : CHUNK;
-        DataCopyExtParams extIn;
-        extIn.blockCount = 1;
-        extIn.blockLen = static_cast<uint32_t>(n * sizeof(float));
-        extIn.srcStride = 0;
-        extIn.dstStride = 0;
-        extIn.rsv = 0;
-        DataCopyPad(wsBuf, workspaceGm_[off], extIn, padExtF);
-        PipeBarrier<PIPE_ALL>();
-        Cast(wsBuf.ReinterpretCast<T>(), wsBuf, RoundMode::CAST_RINT, static_cast<uint32_t>(n));
-        PipeBarrier<PIPE_ALL>();
-        DataCopyExtParams extOut;
-        extOut.blockCount = 1;
-        extOut.blockLen = static_cast<uint32_t>(n * sizeof(T));
-        extOut.srcStride = 0;
-        extOut.dstStride = 0;
-        extOut.rsv = 0;
-        DataCopyPad(yGm_[off], wsBuf.ReinterpretCast<T>(), extOut);
-        PipeBarrier<PIPE_ALL>();
+    // 分块 ≤ 2048 fp32（入 8KB + 出 4KB = 12KB ≤ 最小切分 shape 的池容量 ~17KB），
+    // 并按池容量动态收紧（6B/元素：fp32 入 + b16 出）
+    int64_t chunk = (totalStageBufferSize_ - 512) / (sizeof(float) + sizeof(T));
+    if (chunk > 2048) {
+        chunk = 2048;
+    }
+    if (chunk < 1) {
+        chunk = 1;
+    }
+    const int64_t totalLoops = (total + chunk - 1) / chunk;
+    const int64_t calcTail = total - (totalLoops - 1) * chunk;
+    backwardBufPool_.InitBuffer(gradQue_, 1, static_cast<uint32_t>(chunk * sizeof(float)));
+    backwardBufPool_.InitBuffer(outputQue_, 1, static_cast<uint32_t>(chunk * sizeof(T)));
+    for (int64_t loopIndex = 0; loopIndex < totalLoops; ++loopIndex) {
+        if (blockIdx_ == loopIndex % tilingData_.base.usedCoreNum) {
+            const int64_t calcNum = (loopIndex == totalLoops - 1) ? calcTail : chunk;
+            const int64_t gmOff = loopIndex * chunk;
+            // CopyIn: GM fp32 workspace → UB（4 参 pad 形态，库内同款）
+            LocalTensor<float> fp32Ub = gradQue_.template AllocTensor<float>();
+            DataCopyExtParams copyParamsWs;
+            copyParamsWs.blockCount = 1;
+            copyParamsWs.blockLen = static_cast<uint32_t>(calcNum * sizeof(float));
+            copyParamsWs.srcStride = 0;
+            copyParamsWs.dstStride = 0;
+            copyParamsWs.rsv = 0;
+            DataCopyPadExtParams<float> padWs = {false, 0, 0, 0};
+            DataCopyPad(fp32Ub, workspaceGm_[gmOff], copyParamsWs, padWs);
+            gradQue_.template EnQue<float>(fp32Ub);
+            // ComputeCast: fp32 → T
+            LocalTensor<float> fp32In = gradQue_.template DeQue<float>();
+            LocalTensor<T> b16Ub = outputQue_.template AllocTensor<T>();
+            Cast(b16Ub, fp32In, RoundMode::CAST_RINT, static_cast<uint32_t>(calcNum));
+            gradQue_.template FreeTensor<float>(fp32In);
+            outputQue_.template EnQue<T>(b16Ub);
+            // CopyOut: UB T → GM y（3 参形态）
+            LocalTensor<T> yUb = outputQue_.template DeQue<T>();
+            DataCopyExtParams copyParamsY;
+            copyParamsY.blockCount = 1;
+            copyParamsY.blockLen = static_cast<uint32_t>(calcNum * sizeof(T));
+            copyParamsY.srcStride = 0;
+            copyParamsY.dstStride = 0;
+            copyParamsY.rsv = 0;
+            DataCopyPad(yGm_[gmOff], yUb, copyParamsY);
+            outputQue_.template FreeTensor<T>(yUb);
+        }
     }
 }
 
