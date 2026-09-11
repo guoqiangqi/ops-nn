@@ -21,7 +21,11 @@
         { "name": "round_scale", "dtype": "bool", "value": null },
         { "name": "clamp_limit", "dtype": "float", "value": null },
         { "name": "dst_type_max", "dtype": "float", "value": null },
-        { "name": "output_origin", "dtype": "bool", "value": null }
+        { "name": "output_origin", "dtype": "bool", "value": null },
+        { "name": "dim", "dtype": "int", "value": -1 },
+        { "name": "alpha", "dtype": "float", "value": 1.702 },
+        { "name": "bias", "dtype": "float", "value": 1.0 },
+        { "name": "interleaved", "dtype": "bool", "value": false }
       ]
     },
     {
@@ -44,7 +48,11 @@
         { "name": "round_scale", "dtype": "bool", "value": null },
         { "name": "clamp_limit", "dtype": "float", "value": null },
         { "name": "dst_type_max", "dtype": "float", "value": null },
-        { "name": "output_origin", "dtype": "bool", "value": null }
+        { "name": "output_origin", "dtype": "bool", "value": null },
+        { "name": "dim", "dtype": "int", "value": -1 },
+        { "name": "alpha", "dtype": "float", "value": 1.702 },
+        { "name": "bias", "dtype": "float", "value": 1.0 },
+        { "name": "interleaved", "dtype": "bool", "value": false }
       ]
     },
     {
@@ -67,7 +75,11 @@
         { "name": "round_scale", "dtype": "bool", "value": null },
         { "name": "clamp_limit", "dtype": "float", "value": null },
         { "name": "dst_type_max", "dtype": "float", "value": null },
-        { "name": "output_origin", "dtype": "bool", "value": null }
+        { "name": "output_origin", "dtype": "bool", "value": null },
+        { "name": "dim", "dtype": "int", "value": -1 },
+        { "name": "alpha", "dtype": "float", "value": 1.702 },
+        { "name": "bias", "dtype": "float", "value": 1.0 },
+        { "name": "interleaved", "dtype": "bool", "value": false }
       ]
     },
     {
@@ -90,7 +102,11 @@
         { "name": "round_scale", "dtype": "bool", "value": null },
         { "name": "clamp_limit", "dtype": "float", "value": null },
         { "name": "dst_type_max", "dtype": "float", "value": null },
-        { "name": "output_origin", "dtype": "bool", "value": null }
+        { "name": "output_origin", "dtype": "bool", "value": null },
+        { "name": "dim", "dtype": "int", "value": -1 },
+        { "name": "alpha", "dtype": "float", "value": 1.702 },
+        { "name": "bias", "dtype": "float", "value": 1.0 },
+        { "name": "interleaved", "dtype": "bool", "value": false }
       ]
     },
     {
@@ -113,7 +129,11 @@
         { "name": "round_scale", "dtype": "bool", "value": null },
         { "name": "clamp_limit", "dtype": "float", "value": null },
         { "name": "dst_type_max", "dtype": "float", "value": null },
-        { "name": "output_origin", "dtype": "bool", "value": null }
+        { "name": "output_origin", "dtype": "bool", "value": null },
+        { "name": "dim", "dtype": "int", "value": -1 },
+        { "name": "alpha", "dtype": "float", "value": 1.702 },
+        { "name": "bias", "dtype": "float", "value": 1.0 },
+        { "name": "interleaved", "dtype": "bool", "value": false }
       ]
     },
     {
@@ -136,7 +156,11 @@
         { "name": "round_scale", "dtype": "bool", "value": null },
         { "name": "clamp_limit", "dtype": "float", "value": null },
         { "name": "dst_type_max", "dtype": "float", "value": null },
-        { "name": "output_origin", "dtype": "bool", "value": null }
+        { "name": "output_origin", "dtype": "bool", "value": null },
+        { "name": "dim", "dtype": "int", "value": -1 },
+        { "name": "alpha", "dtype": "float", "value": 1.702 },
+        { "name": "bias", "dtype": "float", "value": 1.0 },
+        { "name": "interleaved", "dtype": "bool", "value": false }
       ]
     },
     {
@@ -159,7 +183,11 @@
         { "name": "round_scale", "dtype": "bool", "value": null },
         { "name": "clamp_limit", "dtype": "float", "value": null },
         { "name": "dst_type_max", "dtype": "float", "value": null },
-        { "name": "output_origin", "dtype": "bool", "value": null }
+        { "name": "output_origin", "dtype": "bool", "value": null },
+        { "name": "dim", "dtype": "int", "value": -1 },
+        { "name": "alpha", "dtype": "float", "value": 1.702 },
+        { "name": "bias", "dtype": "float", "value": 1.0 },
+        { "name": "interleaved", "dtype": "bool", "value": false }
       ]
     },
     {
@@ -182,7 +210,11 @@
         { "name": "round_scale", "dtype": "bool", "value": null },
         { "name": "clamp_limit", "dtype": "float", "value": null },
         { "name": "dst_type_max", "dtype": "float", "value": null },
-        { "name": "output_origin", "dtype": "bool", "value": null }
+        { "name": "output_origin", "dtype": "bool", "value": null },
+        { "name": "dim", "dtype": "int", "value": -1 },
+        { "name": "alpha", "dtype": "float", "value": 1.702 },
+        { "name": "bias", "dtype": "float", "value": 1.0 },
+        { "name": "interleaved", "dtype": "bool", "value": false }
       ]
     },
     {
@@ -205,7 +237,11 @@
         { "name": "round_scale", "dtype": "bool", "value": null },
         { "name": "clamp_limit", "dtype": "float", "value": null },
         { "name": "dst_type_max", "dtype": "float", "value": null },
-        { "name": "output_origin", "dtype": "bool", "value": null }
+        { "name": "output_origin", "dtype": "bool", "value": null },
+        { "name": "dim", "dtype": "int", "value": -1 },
+        { "name": "alpha", "dtype": "float", "value": 1.702 },
+        { "name": "bias", "dtype": "float", "value": 1.0 },
+        { "name": "interleaved", "dtype": "bool", "value": false }
       ]
     },
     {
@@ -228,7 +264,11 @@
         { "name": "round_scale", "dtype": "bool", "value": null },
         { "name": "clamp_limit", "dtype": "float", "value": null },
         { "name": "dst_type_max", "dtype": "float", "value": null },
-        { "name": "output_origin", "dtype": "bool", "value": null }
+        { "name": "output_origin", "dtype": "bool", "value": null },
+        { "name": "dim", "dtype": "int", "value": -1 },
+        { "name": "alpha", "dtype": "float", "value": 1.702 },
+        { "name": "bias", "dtype": "float", "value": 1.0 },
+        { "name": "interleaved", "dtype": "bool", "value": false }
       ]
     },
     {
@@ -251,7 +291,11 @@
         { "name": "round_scale", "dtype": "bool", "value": null },
         { "name": "clamp_limit", "dtype": "float", "value": null },
         { "name": "dst_type_max", "dtype": "float", "value": null },
-        { "name": "output_origin", "dtype": "bool", "value": null }
+        { "name": "output_origin", "dtype": "bool", "value": null },
+        { "name": "dim", "dtype": "int", "value": -1 },
+        { "name": "alpha", "dtype": "float", "value": 1.702 },
+        { "name": "bias", "dtype": "float", "value": 1.0 },
+        { "name": "interleaved", "dtype": "bool", "value": false }
       ]
     },
     {
@@ -274,7 +318,11 @@
         { "name": "round_scale", "dtype": "bool", "value": null },
         { "name": "clamp_limit", "dtype": "float", "value": null },
         { "name": "dst_type_max", "dtype": "float", "value": null },
-        { "name": "output_origin", "dtype": "bool", "value": null }
+        { "name": "output_origin", "dtype": "bool", "value": null },
+        { "name": "dim", "dtype": "int", "value": -1 },
+        { "name": "alpha", "dtype": "float", "value": 1.702 },
+        { "name": "bias", "dtype": "float", "value": 1.0 },
+        { "name": "interleaved", "dtype": "bool", "value": false }
       ]
     },
     {
@@ -297,7 +345,11 @@
         { "name": "round_scale", "dtype": "bool", "value": null },
         { "name": "clamp_limit", "dtype": "float", "value": null },
         { "name": "dst_type_max", "dtype": "float", "value": null },
-        { "name": "output_origin", "dtype": "bool", "value": null }
+        { "name": "output_origin", "dtype": "bool", "value": null },
+        { "name": "dim", "dtype": "int", "value": -1 },
+        { "name": "alpha", "dtype": "float", "value": 1.702 },
+        { "name": "bias", "dtype": "float", "value": 1.0 },
+        { "name": "interleaved", "dtype": "bool", "value": false }
       ]
     },
     {
@@ -320,7 +372,11 @@
         { "name": "round_scale", "dtype": "bool", "value": null },
         { "name": "clamp_limit", "dtype": "float", "value": null },
         { "name": "dst_type_max", "dtype": "float", "value": null },
-        { "name": "output_origin", "dtype": "bool", "value": null }
+        { "name": "output_origin", "dtype": "bool", "value": null },
+        { "name": "dim", "dtype": "int", "value": -1 },
+        { "name": "alpha", "dtype": "float", "value": 1.702 },
+        { "name": "bias", "dtype": "float", "value": 1.0 },
+        { "name": "interleaved", "dtype": "bool", "value": false }
       ]
     },
     {
@@ -343,7 +399,11 @@
         { "name": "round_scale", "dtype": "bool", "value": null },
         { "name": "clamp_limit", "dtype": "float", "value": null },
         { "name": "dst_type_max", "dtype": "float", "value": null },
-        { "name": "output_origin", "dtype": "bool", "value": null }
+        { "name": "output_origin", "dtype": "bool", "value": null },
+        { "name": "dim", "dtype": "int", "value": -1 },
+        { "name": "alpha", "dtype": "float", "value": 1.702 },
+        { "name": "bias", "dtype": "float", "value": 1.0 },
+        { "name": "interleaved", "dtype": "bool", "value": false }
       ]
     }
   ]

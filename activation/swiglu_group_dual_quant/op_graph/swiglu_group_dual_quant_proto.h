@@ -7,13 +7,13 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef OPS_NN_SWIGLU_GROUP_QUANT_V2_PROTO_H
-#define OPS_NN_SWIGLU_GROUP_QUANT_V2_PROTO_H
+#ifndef OPS_NN_SWIGLU_GROUP_DUAL_QUANT_PROTO_H
+#define OPS_NN_SWIGLU_GROUP_DUAL_QUANT_PROTO_H
 
 #include "graph/operator_reg.h"
 
 namespace ge {
-REG_OP(SwigluGroupQuantV2)
+REG_OP(SwigluGroupDualQuant)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(weight, TensorType({DT_FLOAT}))
     .OPTIONAL_INPUT(group_index, TensorType({DT_INT64}))
@@ -34,7 +34,7 @@ REG_OP(SwigluGroupQuantV2)
     .ATTR(alpha, Float, 1.702f)
     .ATTR(bias, Float, 1.0f)
     .ATTR(interleaved, Bool, false)
-    .OP_END_FACTORY_REG(SwigluGroupQuantV2)
+    .OP_END_FACTORY_REG(SwigluGroupDualQuant)
 } // namespace ge
 
 #endif

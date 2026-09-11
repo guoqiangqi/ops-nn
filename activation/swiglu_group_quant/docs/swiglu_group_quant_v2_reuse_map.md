@@ -1,39 +1,42 @@
-# SwigluGroupQuantV2 reuse map
+# SwiGLU grouped quant reuse map
 
-| Shared source / function | V1 caller | V2 caller | Evidence |
+| Component | Legacy single axis | Single V2 | Dual axis |
 |---|---|---|---|
-| scheduler / row-column loop | unchanged `SwigluMxQuantPerf` | independent `SwigluMxQuantV2Perf` | V1 source is frozen byte-for-byte; V2 owns its contract-specific scheduler |
-| V1 activation/scale helpers | unchanged V1 scheduler | none | V1 floor and Cast sequence remain isolated |
-| `PrepareUAndScale1` | none | mode 1 and mode 5 | Same V2 stage-1 helper; cross-mode route-1 outputs are bit-exact |
-| `VFProcessSwigluMxFp8Quant` | V1 scheduler | V2 mode 1 and mode 5 | Reused low-level conversion helper; generalized aligned/tail matrices are bit-exact |
-| `CopyIn` / `CopyOut` helpers | Legacy scheduler | V2 policy/task | Same low-level byte-stride primitives; V2 adds explicit tail padding policy |
-| V2 grouped scale2/quant VF | none | mode 5 only | New column-group task; valid values and padding write policy match the grouped NPU primitive |
+| Public OpType | `SwigluGroupQuant` | same `SwigluGroupQuant`, Version(2) attrs | `SwigluGroupDualQuant` |
+| ACLNN | `aclnnSwigluGroupQuant` | `aclnnSwigluGroupQuantV2` | `aclnnSwigluGroupDualQuant` |
+| Scheduler | frozen `SwigluMxQuantPerf` | `SwigluMxQuantV2Perf` | dual task |
+| Stage-1 activation/weight | frozen V1 helpers | `PrepareUAndScale1` | same `PrepareUAndScale1` |
+| Route-1 quant | frozen V1 path | V2 FP8/FP4 policy | same V2 route-1 policy |
+| Route-2 quant | none | none | grouped column task only |
+| Tiling data | unchanged V1 layout | key 5000, new V2 layout | independent dual layout |
 
-## Structural guarantees
+## Guarantees
 
-- V2 does not call the public V1 operator.
-- Mode 1 uses the V2-owned `SwigluMxQuantV2Perf`. This intentionally gives up
-  same-source scheduler reuse so that the two legacy files requested by the user
-  remain exact copies of their pre-V2 blobs.
-- V1 public API/defaults, scheduler source, numerical path, TilingData layout and
-  kernel ABI are unchanged.
-- Mode 5 calls the same V2 stage-1 and route-1 conversion used by mode 1, then adds
-  only the grouped column route.
-- Mode 1 has no y2/scale2 GM binding and no y2/scale2/reciprocal2 allocation.
-- Route 2 retains reciprocal values in registers; the former reciprocal2 UB buffer
-  was removed after A5 pipeline debugging.
-- V2 clears the bytes that an unpadded tail DMA may write past `validCols` before
-  either route reduces amax. A route-2 slab with at most 32 rows quantizes its
-  real half immediately and writes zero to the absent scale-pair lane.
+- Neither new interface calls the public V1 operator.
+- `swiglu_group_quant_base.h` and `swiglu_mx_quant_perf.h` remain byte-identical
+  to their baseline Git blobs.
+- Calls through the old Torch schema and old ACLNN never receive `alpha`, `bias`,
+  `dim` or `interleaved`; their defaults and numerical path remain unchanged.
+- Host dispatch uses an internal `dim=-2` schema sentinel for legacy calls. V2
+  frontends explicitly pass the only public supported value `dim=-1`.
+- Single V2 and dual route 1 use the same V2 preparation and conversion code;
+  their exercised outputs are byte-identical for equal inputs.
+- Single V2 allocates no `y2`, `mx_scale2` or route-2 reciprocal resources.
+- Dual route 2 reuses V2 stage 1, then applies its independent grouped-column
+  scale layout `[keep/64 + G,H,2]`.
+- FP4 weighted quantization is isolated in `swiglu_group_quant_v2_fp4.h`; it
+  preserves FP32 weighted U and does not alter the legacy FP4 helper.
 
-## R0 record
+## R0 evidence
 
-Baseline and current `swiglu_mx_quant_perf.h` blob:
+`swiglu_mx_quant_perf.h` baseline/current blob:
 `16da1c42021973ad4e943491e6844609bc159c24`.
 
-Baseline and current `swiglu_group_quant_base.h` blob:
+`swiglu_group_quant_base.h` baseline/current blob:
 `7db208c6d980b39f9eea742195250d274addcf83`.
 
-The V1-frozen package compiles on ascend950. A binary-to-binary V1 numerical and
-performance comparison against the pre-R0 implementation has not been run and is
-still tracked separately.
+The original r2 plan requested a compile-time LegacyPolicy/V2Policy in one
+scheduler. The later explicit freeze requirement made editing that scheduler
+impermissible, so the final design shares the numerical stage and route-1 modules
+while keeping a separate V2 scheduler. This document does not claim same-source
+scheduler reuse.

@@ -8,13 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "../swiglu_group_quant/arch35/swiglu_group_quant_v2_base_compat.h"
-#include "../swiglu_group_quant/arch35/swiglu_group_quant_v2_policy.h"
-#include "../swiglu_group_quant/arch35/swiglu_mx_quant_v2_perf.h"
 #include "../swiglu_group_quant/arch35/swiglu_group_quant_v2_dual.h"
 
 using namespace AscendC;
 
-extern "C" __global__ __aicore__ void swiglu_group_quant_v2(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex,
+extern "C" __global__ __aicore__ void swiglu_group_dual_quant(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex,
                                                             GM_ADDR scale, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2,
                                                             GM_ADDR mxScale2, GM_ADDR yOrigin, GM_ADDR workspace,
                                                             GM_ADDR tiling)
@@ -22,18 +20,14 @@ extern "C" __global__ __aicore__ void swiglu_group_quant_v2(GM_ADDR x, GM_ADDR w
     (void)scale;
     (void)yOrigin;
     (void)workspace;
-    GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantV2TilingData, tilingData, tiling);
+    GET_TILING_DATA_WITH_STRUCT(SwigluGroupDualQuantTilingData, tilingData, tiling);
     if (tilingData.version != 2) {
         return;
     }
 
     const int64_t originalOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
     TPipe pipe;
-    if (TILING_KEY_IS(1)) {
-        SwigluGroupQuant::SwigluMxQuantV2Perf<DTYPE_X, fp8_e4m3fn_t, uint8_t, false> op;
-        op.Init(x, weight, groupIndex, y1, mxScale1, nullptr, nullptr, &tilingData, &pipe);
-        op.Process();
-    } else if (TILING_KEY_IS(5)) {
+    if (TILING_KEY_IS(5)) {
         SwigluGroupQuantV2Kernel::DualAxisV2<DTYPE_X> op;
         op.Init(x, weight, groupIndex, y1, mxScale1, y2, mxScale2, &tilingData, &pipe);
         op.Process();

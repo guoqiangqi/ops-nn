@@ -20,7 +20,7 @@ template <typename T0>
 class DualAxisV2 {
 public:
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR scale1, GM_ADDR y2,
-                                GM_ADDR scale2, const SwigluGroupQuantV2TilingData* tiling, TPipe* pipe)
+                                GM_ADDR scale2, const SwigluGroupDualQuantTilingData* tiling, TPipe* pipe)
     {
         tiling_ = tiling;
         pipe_ = pipe;
@@ -207,7 +207,7 @@ private:
         scale2Que_.FreeTensor(scale2);
     }
 
-    const SwigluGroupQuantV2TilingData* tiling_ = nullptr;
+    const SwigluGroupDualQuantTilingData* tiling_ = nullptr;
     TPipe* pipe_ = nullptr;
     GlobalTensor<T0> xGm_;
     GlobalTensor<float> weightGm_;

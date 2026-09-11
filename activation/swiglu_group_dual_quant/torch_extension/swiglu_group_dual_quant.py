@@ -7,7 +7,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
-"""Torch registration for the forward-only SwigluGroupQuantV2 operator."""
+"""Torch registration for the forward-only SwigluGroupDualQuant operator."""
 
 import math
 import torch
@@ -16,7 +16,6 @@ from torch.library import impl
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
 
 E4M3FN_GE_DTYPE = 36
-SINGLE_AXIS = 1
 DUAL_AXIS = 5
 
 
@@ -58,8 +57,8 @@ def _validate_static(
         raise RuntimeError("x must be float16 or bfloat16")
     if dst_type != E4M3FN_GE_DTYPE:
         raise RuntimeError("dst_type must be 36 (FLOAT8_E4M3FN)")
-    if quant_mode not in (SINGLE_AXIS, DUAL_AXIS):
-        raise RuntimeError("quant_mode must be 1 or 5")
+    if quant_mode != DUAL_AXIS:
+        raise RuntimeError("quant_mode must be 5")
     if block_size not in (0, 32):
         raise RuntimeError("block_size must be 0 or 32")
     if not round_scale:
@@ -93,24 +92,27 @@ def _validate_static(
     return rows, cols
 
 
-def _output_shapes(keep, cols, groups, quant_mode):
+def _output_shapes(keep, cols, groups):
     y = [keep, cols]
     scale1 = [keep, (cols + 63) // 64, 2]
-    if quant_mode == SINGLE_AXIS:
-        return y, scale1, [0], [0], [0]
     return y, scale1, y, [keep // 64 + groups, cols, 2], [0]
 
 
-class SwigluGroupQuantV2OpBuilder(OpBuilder):
+def _check_forward_only(x, weight):
+    if x.requires_grad or (weight is not None and weight.requires_grad):
+        raise RuntimeError("swiglu_group_dual_quant is forward-only and does not support autograd")
+
+
+class SwigluGroupDualQuantOpBuilder(OpBuilder):
     def __init__(self):
-        super().__init__("swiglu_group_quant_v2")
+        super().__init__("swiglu_group_dual_quant")
 
     def sources(self):
-        return [self.resolve_source("swiglu_group_quant_v2.cpp")]
+        return [self.resolve_source("swiglu_group_dual_quant.cpp")]
 
     def schema(self):
         return (
-            "swiglu_group_quant_v2(Tensor x, Tensor? weight=None, Tensor? group_index=None, Tensor? scale=None, *, "
+            "swiglu_group_dual_quant(Tensor x, Tensor? weight=None, Tensor? group_index=None, Tensor? scale=None, *, "
             "int dst_type=36, int quant_mode=5, int block_size=32, bool round_scale=True, "
             "float clamp_limit=-1.0, float dst_type_max=15.0, bool output_origin=False, int dim=-1, "
             "float alpha=1.702, float bias=1.0, bool interleaved=False) -> (Tensor, Tensor, Tensor, Tensor, Tensor)"
@@ -118,7 +120,7 @@ class SwigluGroupQuantV2OpBuilder(OpBuilder):
 
     def register_meta(self):
         @impl(get_as_library(), self.name, "Meta")
-        def swiglu_group_quant_v2_meta(
+        def swiglu_group_dual_quant_meta(
             x,
             weight=None,
             group_index=None,
@@ -155,10 +157,11 @@ class SwigluGroupQuantV2OpBuilder(OpBuilder):
             )
             if group_index is not None:
                 raise RuntimeError(
-                    "SwigluGroupQuantV2 dynamic group keep is not available in Meta; "
+                    "SwigluGroupDualQuant dynamic group keep is not available in Meta; "
                     "use eager execution or a statically preallocated out path"
                 )
-            shapes = _output_shapes(rows, cols, 1, quant_mode)
+            _check_forward_only(x, weight)
+            shapes = _output_shapes(rows, cols, 1)
             return (
                 x.new_empty(shapes[0], dtype=torch.float8_e4m3fn),
                 x.new_empty(shapes[1], dtype=torch.float8_e8m0fnu),
@@ -168,12 +171,12 @@ class SwigluGroupQuantV2OpBuilder(OpBuilder):
             )
 
 
-builder = SwigluGroupQuantV2OpBuilder()
+builder = SwigluGroupDualQuantOpBuilder()
 builder._ensure_initialized()
 
 
 @impl(get_as_library(), builder.name, "PrivateUse1")
-def _swiglu_group_quant_v2_npu(
+def _swiglu_group_dual_quant_npu(
     x,
     weight=None,
     group_index=None,
@@ -191,7 +194,8 @@ def _swiglu_group_quant_v2_npu(
     bias=1.0,
     interleaved=False,
 ):
-    outputs = builder.load().swiglu_group_quant_v2(
+    _check_forward_only(x, weight)
+    outputs = builder.load().swiglu_group_dual_quant(
         x,
         weight,
         group_index,
@@ -211,7 +215,7 @@ def _swiglu_group_quant_v2_npu(
     return tuple(output.detach() for output in outputs)
 
 
-def swiglu_group_quant_v2(
+def swiglu_group_dual_quant(
     x,
     weight=None,
     group_index=None,
@@ -230,7 +234,8 @@ def swiglu_group_quant_v2(
     interleaved=False,
 ):
     """Dispatch through torch.library so Meta/Fake and GE conversion remain visible."""
-    return torch.ops.cann_ops_nn.swiglu_group_quant_v2.default(
+    _check_forward_only(x, weight)
+    return torch.ops.cann_ops_nn.swiglu_group_dual_quant.default(
         x,
         weight,
         group_index,

@@ -18,6 +18,7 @@
 
 #include "kernel_operator.h"
 #include "swiglu_group_quant_base.h"
+#include "swiglu_group_quant_v2_fp4.h"
 #include "swiglu_group_quant_v2_policy.h"
 
 namespace SwigluGroupQuant {
@@ -44,8 +45,13 @@ public:
         tailDFactor_ = Policy::TailDFactor(tilingData);
 
         xGm.SetGlobalBuffer((__gm__ T0*)x);
-        yGm.SetGlobalBuffer((__gm__ T1*)y);
+        if constexpr (IsSameType<T1, fp4x2_e2m1_t>::value || IsSameType<T1, fp4x2_e1m2_t>::value) {
+            yByteGm.SetGlobalBuffer((__gm__ int8_t*)y);
+        } else {
+            yGm.SetGlobalBuffer((__gm__ T1*)y);
+        }
         scaleGm.SetGlobalBuffer((__gm__ T2*)scale);
+        scaleByteGm.SetGlobalBuffer((__gm__ uint8_t*)scale);
 
         pipe->InitBufPool(tBufPool, Policy::UbSize(tilingData));
         hasGroupIndex_ = Policy::HasGroup(tilingData);
@@ -76,7 +82,22 @@ public:
 
         tBufPool.InitBuffer(x0Que, DOUBLE_BUFFER_NUM, rowFactor_ * RoundUp<T0>(dFactor_) * sizeof(T0));
         tBufPool.InitBuffer(x1Que, DOUBLE_BUFFER_NUM, rowFactor_ * RoundUp<T0>(dFactor_) * sizeof(T0));
-        tBufPool.InitBuffer(yQue, DOUBLE_BUFFER_NUM, rowFactor_ * RoundUp<T1>(dFactor_) * sizeof(T1));
+        if constexpr (IsSameType<T1, fp4x2_e2m1_t>::value || IsSameType<T1, fp4x2_e1m2_t>::value) {
+            tBufPool.InitBuffer(yByteQue, DOUBLE_BUFFER_NUM,
+                                (rowFactor_ * RoundUp<int8_t>(CeilDiv(dFactor_, FP4_PACK_NUM)) + 128) *
+                                    sizeof(int8_t));
+            int64_t fp4ScaleCols = CeilDiv(dFactor_, MX_BLOCK_SIZE_MXFP4);
+            tBufPool.InitBuffer(fp4InputBuf, (rowFactor_ * RoundUp<float>(dFactor_) + 256) * sizeof(float));
+            tBufPool.InitBuffer(maxExpFp4Buf,
+                                (rowFactor_ * fp4ScaleCols + 8) * sizeof(uint16_t));
+            tBufPool.InitBuffer(invScaleFp4Buf,
+                                (rowFactor_ * fp4ScaleCols + 8) * sizeof(uint16_t));
+            fp4InputLocal = fp4InputBuf.template Get<float>();
+            maxExpFp4Local = maxExpFp4Buf.template Get<uint16_t>();
+            invScaleFp4Local = invScaleFp4Buf.template Get<uint16_t>();
+        } else {
+            tBufPool.InitBuffer(yQue, DOUBLE_BUFFER_NUM, rowFactor_ * RoundUp<T1>(dFactor_) * sizeof(T1));
+        }
         // scale 在ub内连续写，拷出时采用Compact模式进行搬出
         int64_t scaleColNum = Policy::ScaleBufferCols(tilingData);
         tBufPool.InitBuffer(scaleQue, DOUBLE_BUFFER_NUM, RoundUp<T2>(rowFactor_ * scaleColNum) * sizeof(T2));
@@ -93,7 +114,7 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (!ValidateV2Groups()) {
+        if (!ResolveV2Groups()) {
             return;
         }
         if (GetBlockIdx() >= usedCoreNums) {
@@ -138,7 +159,6 @@ public:
                     yOriginLocal = yOriginQue.template AllocTensor<T0>();
                 }
 
-                yLocal = yQue.template AllocTensor<T1>();
                 scaleLocal = scaleQue.template AllocTensor<T2>();
                 if (hasClampLimit_) {
                     if (hasWeight_) {
@@ -166,25 +186,84 @@ public:
                     }
                 }
 
-                Policy::Quantize(yLocal, yFp32Local, invScaleLocal, curRowFactor, curDFactor, dFactor_);
+                if constexpr (IsSameType<T1, fp4x2_e2m1_t>::value || IsSameType<T1, fp4x2_e1m2_t>::value) {
+                    const uint32_t fp4Cols = CeilAlign(static_cast<int32_t>(curDFactor), MX_BLOCK_SIZE_MXFP4);
+                    const uint32_t fp4Elements = curRowFactor * fp4Cols;
+                    const uint32_t fp4ElementsAlign = CeilAlign(static_cast<int32_t>(fp4Elements), 256);
+                    Duplicate<float>(fp4InputLocal, 0.0f, fp4ElementsAlign);
+                    for (uint16_t row = 0; row < curRowFactor; ++row) {
+                        Copy(fp4InputLocal[row * fp4Cols], yFp32Local[row * RoundUp<float>(dFactor_)], curDFactor);
+                    }
+                    PipeBarrier<PIPE_V>();
+                    Duplicate<uint8_t>(scaleLocal.template ReinterpretCast<uint8_t>(), static_cast<uint8_t>(0),
+                                       RoundUp<uint8_t>(curRowFactor * Policy::ScaleBufferCols(tilingData)));
+                    yByteLocal = yByteQue.template AllocTensor<int8_t>();
+                    if constexpr (IsSameType<T1, fp4x2_e2m1_t>::value) {
+                        SwigluGroupQuantV2Kernel::QuantizeFp32<fp4x2_e2m1_t>(
+                            fp4InputLocal, maxExpFp4Local, invScaleFp4Local,
+                            scaleLocal.template ReinterpretCast<uint8_t>(), yByteLocal, fp4Elements,
+                            Fp4MaxExponent());
+                    } else {
+                        SwigluGroupQuantV2Kernel::QuantizeFp32<fp4x2_e1m2_t>(
+                            fp4InputLocal, maxExpFp4Local, invScaleFp4Local,
+                            scaleLocal.template ReinterpretCast<uint8_t>(), yByteLocal, fp4Elements,
+                            Fp4MaxExponent());
+                    }
+                } else {
+                    yLocal = yQue.template AllocTensor<T1>();
+                    Policy::Quantize(yLocal, yFp32Local, invScaleLocal, curRowFactor, curDFactor, dFactor_);
+                }
 
                 x0Que.template FreeTensor(x0Local);
                 x1Que.template FreeTensor(x1Local);
 
-                yQue.template EnQue(yLocal);
-                yLocal = yQue.template DeQue<T1>();
-                Policy::CopyY(yLocal,
-                              yGm[yGmBaseOffset + rowOuterIdx * rowFactor_ * outputStride_ + dLoopIdx * dFactor_],
-                              curRowFactor, curDFactor, dFactor_, outputStride_);
-                yQue.template FreeTensor(yLocal);
+                if constexpr (IsSameType<T1, fp4x2_e2m1_t>::value || IsSameType<T1, fp4x2_e1m2_t>::value) {
+                    const int64_t outputByteStride = CeilDiv(outputStride_, FP4_PACK_NUM);
+                    yByteQue.template EnQue(yByteLocal);
+                    yByteLocal = yByteQue.template DeQue<int8_t>();
+                    const int64_t validBytes = CeilDiv(curDFactor, FP4_PACK_NUM);
+                    const int64_t localByteStride =
+                        CeilAlign(static_cast<int32_t>(curDFactor), MX_BLOCK_SIZE_MXFP4) / FP4_PACK_NUM;
+                    for (uint16_t row = 0; row < curRowFactor; ++row) {
+                        CopyOut(yByteLocal[row * localByteStride],
+                                yByteGm[curBlockIdx * rowOfFormerBlock * outputByteStride +
+                                        (rowOuterIdx * rowFactor_ + row) * outputByteStride +
+                                        dLoopIdx * (dFactor_ / FP4_PACK_NUM)],
+                                1, validBytes, 0);
+                    }
+                    yByteQue.template FreeTensor(yByteLocal);
+                } else {
+                    yQue.template EnQue(yLocal);
+                    yLocal = yQue.template DeQue<T1>();
+                    Policy::CopyY(yLocal,
+                                  yGm[yGmBaseOffset + rowOuterIdx * rowFactor_ * outputStride_ + dLoopIdx * dFactor_],
+                                  curRowFactor, curDFactor, dFactor_, outputStride_);
+                    yQue.template FreeTensor(yLocal);
+                }
 
                 scaleQue.template EnQue(scaleLocal);
                 scaleLocal = scaleQue.template DeQue<T2>();
-                CopyOut<T2, AscendC::PaddingMode::Compact>(
-                    scaleLocal,
-                    scaleGm[scaleGmBaseOffset + rowOuterIdx * rowFactor_ * scaleStride_ +
-                            dLoopIdx * CeilDiv(dFactor_, PER_MX_FP16)],
-                    curRowFactor, scaleDFactor, scaleStride_ - scaleDFactor);
+                if constexpr (IsSameType<T1, fp4x2_e2m1_t>::value || IsSameType<T1, fp4x2_e1m2_t>::value) {
+                    scaleDFactor = CeilDiv(curDFactor, PER_MX_FP16);
+                    for (uint16_t row = 0; row < curRowFactor; ++row) {
+                        CopyOut<T2, AscendC::PaddingMode::Compact>(
+                            scaleLocal[row * scaleDFactor],
+                            scaleGm[scaleGmBaseOffset + (rowOuterIdx * rowFactor_ + row) * scaleStride_ +
+                                    dLoopIdx * CeilDiv(dFactor_, PER_MX_FP16)],
+                            1, scaleDFactor, 0);
+                        if (isLastDLoop && (CeilDiv(outputStride_, PER_MX_FP16) & 1) != 0) {
+                            scaleByteGm.SetValue(scaleGmBaseOffset + (rowOuterIdx * rowFactor_ + row) * scaleStride_ +
+                                                     CeilDiv(outputStride_, PER_MX_FP16),
+                                                 static_cast<uint8_t>(0));
+                        }
+                    }
+                } else {
+                    CopyOut<T2, AscendC::PaddingMode::Compact>(
+                        scaleLocal,
+                        scaleGm[scaleGmBaseOffset + rowOuterIdx * rowFactor_ * scaleStride_ +
+                                dLoopIdx * CeilDiv(dFactor_, PER_MX_FP16)],
+                        curRowFactor, scaleDFactor, scaleStride_ - scaleDFactor);
+                }
                 scaleQue.template FreeTensor(scaleLocal);
 
                 // copy yOrigin to gm
@@ -206,7 +285,15 @@ public:
     }
 
 private:
-    __aicore__ inline bool ValidateV2Groups()
+    __aicore__ inline uint16_t Fp4MaxExponent() const
+    {
+        if constexpr (IsSameType<T1, fp4x2_e2m1_t>::value) {
+            return FP4_E2M1_BF16_MAX_EXP;
+        }
+        return FP4_E1M2_MAX_EXP;
+    }
+
+    __aicore__ inline bool ResolveV2Groups()
     {
         if (!hasGroupIndex_) {
             return Policy::Keep(tilingData) > 0;
@@ -214,19 +301,31 @@ private:
         int64_t prefix = 0;
         for (int64_t i = 0; i < Policy::GroupCount(tilingData); ++i) {
             const int64_t count = groupIndexGm.GetValue(i);
-            if (count < 0 || count > Policy::Keep(tilingData) - prefix) {
+            if (count < 0 || count > tilingData->t - prefix) {
                 return false;
             }
             prefix += count;
         }
-        return prefix == Policy::Keep(tilingData);
+        if (prefix <= 0 || prefix > tilingData->t) {
+            return false;
+        }
+        rowOfFormerBlock = CeilDiv(prefix, static_cast<int64_t>(tilingData->usedCoreCount));
+        usedCoreNums = CeilDiv(prefix, rowOfFormerBlock);
+        rowOfTailBlock = prefix - (usedCoreNums - 1) * rowOfFormerBlock;
+        rowLoopOfFormerBlock = CeilDiv(rowOfFormerBlock, rowFactor_);
+        rowLoopOfTailBlock = CeilDiv(rowOfTailBlock, rowFactor_);
+        tailRowFactorOfFormerBlock = rowOfFormerBlock % rowFactor_ == 0 ? rowFactor_ : rowOfFormerBlock % rowFactor_;
+        tailRowFactorOfTailBlock = rowOfTailBlock % rowFactor_ == 0 ? rowFactor_ : rowOfTailBlock % rowFactor_;
+        return true;
     }
 
     TPipe* pipe;
     const TilingData* tilingData;
     GlobalTensor<T0> xGm;
     GlobalTensor<T1> yGm;
+    GlobalTensor<int8_t> yByteGm;
     GlobalTensor<T2> scaleGm;
+    GlobalTensor<uint8_t> scaleByteGm;
     GlobalTensor<float> weightGm;
     GlobalTensor<T0> yOriginGm;
     GlobalTensor<int64_t> groupIndexGm;
@@ -234,22 +333,30 @@ private:
     TQue<QuePosition::VECIN, 1> x0Que;
     TQue<QuePosition::VECIN, 1> x1Que;
     TQue<QuePosition::VECOUT, 1> yQue;
+    TQue<QuePosition::VECOUT, 1> yByteQue;
     TQue<QuePosition::VECOUT, 1> scaleQue;
     TQue<QuePosition::VECIN, 1> weightQue;
     TQue<QuePosition::VECOUT, 1> yOriginQue;
 
     TBuf<QuePosition::VECCALC> yFp32Buf;
     TBuf<QuePosition::VECCALC> invScaleBuf;
+    TBuf<QuePosition::VECCALC> fp4InputBuf;
+    TBuf<QuePosition::VECCALC> maxExpFp4Buf;
+    TBuf<QuePosition::VECCALC> invScaleFp4Buf;
     TBufPool<QuePosition::VECCALC, 12> tBufPool;
 
     LocalTensor<T0> x0Local;
     LocalTensor<T0> x1Local;
     LocalTensor<T1> yLocal;
+    LocalTensor<int8_t> yByteLocal;
     LocalTensor<T2> scaleLocal;
     LocalTensor<float> weightLocal;
     LocalTensor<T0> yOriginLocal;
     LocalTensor<float> yFp32Local;
     LocalTensor<float> invScaleLocal;
+    LocalTensor<float> fp4InputLocal;
+    LocalTensor<uint16_t> maxExpFp4Local;
+    LocalTensor<uint16_t> invScaleFp4Local;
 
     float clampLimit_ = 448.0f;
     float alpha_ = 1.0f;

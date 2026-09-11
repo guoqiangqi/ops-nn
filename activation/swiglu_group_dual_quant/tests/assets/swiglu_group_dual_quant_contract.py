@@ -8,7 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 #!/usr/bin/env python3
-"""Pure-CPU shape and physical-scale contract for SwigluGroupQuantV2."""
+"""Pure-CPU shape and physical-scale contract for SwigluGroupDualQuant."""
 
 from typing import NamedTuple, Optional, Sequence, Tuple
 
@@ -113,25 +113,22 @@ def scale2_group_offsets(counts: Sequence[int]) -> Tuple[int, ...]:
 def output_shapes(keep: int, cols: int, groups: int, quant_mode: int) -> OutputShapes:
     if keep <= 0 or cols <= 0 or groups <= 0:
         raise ValueError("keep, cols and groups must be positive")
-    if quant_mode not in (1, 5):
-        raise ValueError("quant_mode must be 1 or 5")
+    if quant_mode != 5:
+        raise ValueError("quant_mode must be 5")
     y_shape = (keep, cols)
     scale1_shape = (keep, (cols + 63) // 64, 2)
-    empty = (0,)
-    if quant_mode == 1:
-        return OutputShapes(y_shape, scale1_shape, empty, empty, empty)
     return OutputShapes(
         y_shape,
         scale1_shape,
         y_shape,
         (scale2_pair_rows(keep, groups), cols, 2),
-        empty,
+        (0,),
     )
 
 
 def ub_budget(quant_mode: int, *, weight: bool, rows: int = 64, cols: int = 128) -> UbBudget:
     """Mirror every V2 InitBuffer, including queue depth and 32-byte alignment."""
-    if quant_mode not in (1, 5) or rows <= 0 or cols <= 0:
+    if quant_mode != 5 or rows <= 0 or cols <= 0:
         raise ValueError("invalid V2 UB configuration")
 
     def align32(value: int) -> int:
