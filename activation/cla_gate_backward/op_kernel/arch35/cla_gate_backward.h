@@ -33,12 +33,12 @@
  *       sigmoidBuf0/1 = sigmoid(zg/zl)                    # 整 batch，算子内重算
  *       outQueGradO[0:s/2] = cast(gradMergeFp32 * brc(sigmoidBuf0))   # g 路
  *       outQueGradO[s/2:]  = cast(gradMergeFp32 * brc(sigmoidBuf1))   # l 路
+ *       搬出 outQueGradO                                  # 提前搬出，与后续 reduce 计算重叠
  *       for i in x:
  *         globalOutFp32 = cast(Og[i]); globalOutFp32 *= gradMergeFp32[i]
  *         globalReduceResBuf[i] = ReduceSum(globalOutFp32)            # 注意偏移
  *         localOutFp32  = cast(Ol[i]); localOutFp32  *= gradMergeFp32[i]
  *         localReduceResBuf[i]  = ReduceSum(localOutFp32)
- *       搬出 outQueGradO
  *       outQueGradZ[0:s/2] = cast((1-sigmoidBuf0) * sigmoidBuf0 * globalReduceResBuf)
  *       outQueGradZ[s/2:]  = cast((1-sigmoidBuf1) * sigmoidBuf1 * localReduceResBuf)
  *       搬出 outQueGradZ（两个）
@@ -164,15 +164,18 @@ public:
         }
         const int64_t loopCount = (coreHeads + batch_ - 1) / batch_;
 
-        // 详设第二节执行逻辑：核内循环，每轮 搬入 → 计算 → 搬出。
+        // 详设第二节执行逻辑：核内循环，每轮 搬入 → 算 dO → 搬出 dO → reduce/算 dZ → 搬出 dZ。
         // double buffer 由 InitBuffer 的 buffer 数自动开启（TND 队列 2、logits 队列 1），
-        // 不需要显式 preload；框架在相邻轮次之间自动重叠 MTE2/V/MTE3。
+        // 不需要显式 preload；框架在相邻阶段/轮次之间自动重叠 MTE2/V/MTE3。
+        // 按详设把 outQueGradO 的搬出提前到 reduce 循环之前，使 MTE3(dO) 与 V(reduce+dZ) 重叠。
         for (int64_t i = 0; i < loopCount; ++i) {
             const int64_t cur = MinI(batch_, coreHeads - i * batch_);
             const int64_t off = coreStart + i * batch_;
             CopyIn(off, cur);
-            Compute(cur);
-            CopyOut(off, cur);
+            ComputeGradO(cur);
+            CopyOutGradO(off, cur);
+            ComputeGradZ(cur);
+            CopyOutGradZ(off, cur);
         }
     }
 
@@ -216,30 +219,22 @@ private:
         inQueZ_.EnQue(zInput);
     }
 
-    __aicore__ inline void Compute(int64_t curBatch)
+    // 详设第二节：算 dO 并【提前搬出】outQueGradO（在 reduce 循环之前）。
+    // ① gradMergeFp32 = cast(G)；② 算子内重算 sigmoid；③ 广播乘得两路 dO 并 EnQue 供 MTE3 搬出。
+    __aicore__ inline void ComputeGradO(int64_t curBatch)
     {
         LocalTensor<T> gradLocal = inQueGradMerge_.DeQue<T>();
-        LocalTensor<T> outInput = inQueO_.DeQue<T>();
         LocalTensor<T> zInput = inQueZ_.DeQue<T>();
-        LocalTensor<T> globalOutLocal = outInput;
-        LocalTensor<T> localOutLocal = outInput[tndHalfElems_];
         LocalTensor<T> globalLogitsLocal = zInput;
         LocalTensor<T> localLogitsLocal = zInput[zHalfElems_];
 
         LocalTensor<T> dOut = outQueGradO_.AllocTensor<T>();
         LocalTensor<T> dGlobalOutLocal = dOut;
         LocalTensor<T> dLocalOutLocal = dOut[tndHalfElems_];
-        LocalTensor<T> dZOut = outQueGradZ_.AllocTensor<T>();
-        LocalTensor<T> dGlobalLogitsLocal = dZOut;
-        LocalTensor<T> dLocalLogitsLocal = dZOut[zHalfElems_];
 
         LocalTensor<float> gradFp32 = gradMergeFp32_.Get<float>();
-        LocalTensor<float> globalOutFp32 = globalOutFp32_.Get<float>();
-        LocalTensor<float> localOutFp32 = localOutFp32_.Get<float>();
         LocalTensor<float> sigmoidG = sigmoidGBuf_.Get<float>();
         LocalTensor<float> sigmoidL = sigmoidLBuf_.Get<float>();
-        LocalTensor<float> reduceG = reduceGBuf_.Get<float>();
-        LocalTensor<float> reduceL = reduceLBuf_.Get<float>();
 
         // ① gradMergeFp32 = cast(G)，整 batch 一次。
         Cast(gradFp32, gradLocal, RoundMode::CAST_NONE, static_cast<uint32_t>(curBatch * headDim_));
@@ -253,6 +248,32 @@ private:
         BroadcastMulCast(dGlobalOutLocal, gradFp32, sigmoidG, curBatch);
         BroadcastMulCast(dLocalOutLocal, gradFp32, sigmoidL, curBatch);
         PipeBarrier<PIPE_V>();
+
+        // 搬出 outQueGradO：提前 EnQue，使 MTE3(dO) 与后续 reduce 的向量计算重叠。
+        outQueGradO_.EnQue(dOut);
+
+        inQueGradMerge_.FreeTensor(gradLocal);
+        inQueZ_.FreeTensor(zInput);
+    }
+
+    // 详设第二节：④ for i in x 逐 tile cast O → 乘 G → 沿 D 归约；⑤ 组合 dZ 并 EnQue。
+    __aicore__ inline void ComputeGradZ(int64_t curBatch)
+    {
+        LocalTensor<T> outInput = inQueO_.DeQue<T>();
+        LocalTensor<T> globalOutLocal = outInput;
+        LocalTensor<T> localOutLocal = outInput[tndHalfElems_];
+
+        LocalTensor<T> dZOut = outQueGradZ_.AllocTensor<T>();
+        LocalTensor<T> dGlobalLogitsLocal = dZOut;
+        LocalTensor<T> dLocalLogitsLocal = dZOut[zHalfElems_];
+
+        LocalTensor<float> gradFp32 = gradMergeFp32_.Get<float>();
+        LocalTensor<float> globalOutFp32 = globalOutFp32_.Get<float>();
+        LocalTensor<float> localOutFp32 = localOutFp32_.Get<float>();
+        LocalTensor<float> sigmoidG = sigmoidGBuf_.Get<float>();
+        LocalTensor<float> sigmoidL = sigmoidLBuf_.Get<float>();
+        LocalTensor<float> reduceG = reduceGBuf_.Get<float>();
+        LocalTensor<float> reduceL = reduceLBuf_.Get<float>();
 
         // ④ gate 支路：for i in x，逐 tile cast O → 乘 G → 沿 D 归约，结果写 reduceRes[i*tile]。
         LocalTensor<uint8_t> workBuf = reduceTmpBuf_.Get<uint8_t>();
@@ -281,40 +302,35 @@ private:
             PipeBarrier<PIPE_V>();
         }
 
-        // d_O 先搬出（可与后续 dZ 计算重叠）。
-        outQueGradO_.EnQue(dOut);
-
         // ⑤ d_z 支路：整 batch 组合 (1-s)*s*r 并 cast 回输入 dtype。
         WriteGateGrad(dGlobalLogitsLocal, dLocalLogitsLocal, sigmoidG, sigmoidL, reduceG, reduceL,
                       static_cast<uint32_t>(curBatch));
         PipeBarrier<PIPE_V>();
         outQueGradZ_.EnQue(dZOut);
 
-        inQueGradMerge_.FreeTensor(gradLocal);
         inQueO_.FreeTensor(outInput);
-        inQueZ_.FreeTensor(zInput);
     }
 
-    __aicore__ inline void CopyOut(int64_t headOffset, int64_t curHeads)
+    // 搬出 dO（由 Process 在 reduce 之前调用，与 reduce 重叠）。
+    __aicore__ inline void CopyOutGradO(int64_t headOffset, int64_t curHeads)
     {
         LocalTensor<T> dOut = outQueGradO_.DeQue<T>();
-        LocalTensor<T> dGlobalOutLocal = dOut;
-        LocalTensor<T> dLocalOutLocal = dOut[tndHalfElems_];
-        LocalTensor<T> dZOut = outQueGradZ_.DeQue<T>();
-        LocalTensor<T> dGlobalLogitsLocal = dZOut;
-        LocalTensor<T> dLocalLogitsLocal = dZOut[zHalfElems_];
-
         const int64_t tndOffset = headOffset * headDim_;
         const uint32_t tndBytes = static_cast<uint32_t>(curHeads * headDim_ * (int64_t)sizeof(T));
-        const uint32_t zBytes = static_cast<uint32_t>(curHeads * (int64_t)sizeof(T));
         DataCopyExtParams tndParams{1, tndBytes, 0, 0, 0};
-        DataCopyExtParams zParams{1, zBytes, 0, 0, 0};
-        DataCopyPad(dGlobalOutGm_[tndOffset], dGlobalOutLocal, tndParams);
-        DataCopyPad(dLocalOutGm_[tndOffset], dLocalOutLocal, tndParams);
-        DataCopyPad(dGlobalLogitsGm_[headOffset], dGlobalLogitsLocal, zParams);
-        DataCopyPad(dLocalLogitsGm_[headOffset], dLocalLogitsLocal, zParams);
-
+        DataCopyPad(dGlobalOutGm_[tndOffset], dOut, tndParams);
+        DataCopyPad(dLocalOutGm_[tndOffset], dOut[tndHalfElems_], tndParams);
         outQueGradO_.FreeTensor(dOut);
+    }
+
+    // 搬出 dZ。
+    __aicore__ inline void CopyOutGradZ(int64_t headOffset, int64_t curHeads)
+    {
+        LocalTensor<T> dZOut = outQueGradZ_.DeQue<T>();
+        const uint32_t zBytes = static_cast<uint32_t>(curHeads * (int64_t)sizeof(T));
+        DataCopyExtParams zParams{1, zBytes, 0, 0, 0};
+        DataCopyPad(dGlobalLogitsGm_[headOffset], dZOut, zParams);
+        DataCopyPad(dLocalLogitsGm_[headOffset], dZOut[zHalfElems_], zParams);
         outQueGradZ_.FreeTensor(dZOut);
     }
 
