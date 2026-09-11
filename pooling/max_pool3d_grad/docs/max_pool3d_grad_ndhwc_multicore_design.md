@@ -1,0 +1,136 @@
+# P0-39 MaxPool3DGrad NDHWC 多核平面切分设计
+
+## 1. 背景与目标
+
+### 1.1 现状定量（2026-09-11 实测统计，85 case）
+
+| 核数 | case 数 | 占比 |
+|---|---|---|
+| 1 | 67 | 79% |
+| 2-4 | 12 | 14% |
+| 8 | 2 | 2% |
+| 40 | 4 | 5% |
+
+并行度仅存在于 N 轴与 C 轴（`totalBlocks = nX × ceil(cX/chunk)`），D/H/W 平面
+内不切。目标家族（N=1、小 C、计算重平面）100% 落在单核组——**2.5% 核利用率**。
+SIMT 对照路径拿全部核，架构性劣势无需采数证明。
+
+### 1.2 目标
+
+- N=1 小 C 计算重平面：核利用率 1/40 → **≥ 32/40**（pOuter 按 40 核切）
+- 顺带解锁：y-tile 从整平面缩到感受野 → UB 预算松绑 → 部分现在掉 SIMT 的
+  大平面进多核路径
+- 非目标（本次不做）：非 overlap 支持、branch③ mergec、per-element 级调优
+
+## 2. 架构总览
+
+```
+tiling：平面按 D/H/W 切 pOuter 份（贪心选 halo 占比最小的轴）
+        totalBlocks = nX × cOutputOuter × pOuter → 铺满 40 核
+
+每核（block = 一份 pooled 子平面）：
+  ┌─ 前向 ────────────────────────────────────────────┐
+  │ 感受野驻留：owned pooled 区 + 两侧 halo (k-1)      │
+  │   （现有 CopyInMultiRows_3D/ForwardWholeTile 复用， │
+  │     tile 尺寸从"整平面"变为"感受野"）               │
+  │ argmax：只算 owned pooled 位置（零计算重复）        │
+  │   扫描代码零改动——halo 窗口自然读到驻留 tile 内     │
+  └───────────────────────────────────────────────────┘
+  ┌─ 反向 ────────────────────────────────────────────┐
+  │ grad 搬入 owned pooled 区（机制不变）               │
+  │ UB y-tile scatter 累加（tile = 感受野，机制不变）   │
+  └───────────────────────────────────────────────────┘
+  ┌─ 写出 ────────────────────────────────────────────┐
+  │ SetAtomicAdd + 整 tile 稠密块加 → GM               │
+  │   相邻核感受野交叠区（恰为 halo 区）被原子加正确求和 │
+  └───────────────────────────────────────────────────┘
+```
+
+### 2.1 正确性论证（核心一条）
+
+任意输入位置 q 的真值 = 所有"argmax 落在 q"的窗口的 grad 之和。这些窗口
+分属 q 所在感受野覆盖的各核；每核在 UB 内正确累加自己窗口的贡献，原子加
+合并后总和正确。**halo 区恰好就是多核贡献的交叠区**——原子加不是妥协，
+是这个分解下贡献合并的精确形式。逐窗口 argmax 语义（首现/NaN/inf）完全
+不变。
+
+## 3. 库内参照表（全部机制有先例，无自创）
+
+| 机制 | 库内参照 | 位置 |
+|---|---|---|
+| **原子整 tile 块加 + IsOverlap 门** | adaptive_max_pool3d_grad_normal.h（同为 3D grad 算子） | :505-525 `SetAtomicAdd→DataCopyPad(tile)→SetAtomicNone` |
+| **y 零初始化 + 跨核栅栏** | 同上 | :85-97 block0 `InitGlobalMemory` + `SyncAll()` |
+| **fp16/bf16 累加精度 + 原子粒度** | 同上 | fp32 workspace 累加 → 尾遍 cast 到 y |
+| 切分阶梯 tiling | pool_3d small kernel tiling | TrySplitAlignD/H/W + halfInput 界 |
+| 首块直写免原子优化 | avg_pool3d split_w/c/multi_w 全家 | atomicAddNum 启发式（phase-2 优化项） |
+| 感受野/halo 驻留 | 本算子 ForwardWholeTile 既有机制 | tile 语义从整平面推广到子平面 |
+
+## 4. 关键设计决策
+
+### 4.1 切分轴选择
+
+halo 代价：轴 a 切 p 份的额外输入暂存占比 ≈ `(p-1)×(k_a-1)/dim_a`。
+**贪心选 `dim_a/(k_a-1)` 最大的轴**（目标家族=深 D 时通常选 D）。逐轴切到
+pOuter×nX×cOuter ≥ 40 为止；单轴不够再切次优轴。tile 约束：owned pooled
+区间 ≥ 1（感受野自动覆盖窗口延伸）。
+
+### 4.2 与单平面路径的关系：严格超集
+
+pOuter==1 时逐字节退化为现状（85 case 全量回归即保护网）。tiling 侧
+`dOutputInner=dX` 的硬编码改为阶梯搜索；kernel 侧 ScalarCompute 的五级
+分解**本来就支持** dOutputInner<dX——这是既有设施，不是新代码。
+
+### 4.3 驻留判定的 tile 化修正
+
+`inputBufferSize == wholeTileBytes` 驻留判定中的 wholeTileBytes 现按
+`base.dOutput×hOutput×wOutput`（整平面）计算——多核下必须改为**本 tile
+实际尺寸**（dOutputActual_ 等，ScalarCompute 内已有）。尾 tile/边 tile
+照旧等值失败→逐窗回退，语义不变。
+
+### 4.4 UB 预算（感受野口径）
+
+| buffer | 公式（tile=owned pooled，RF=感受野） |
+|---|---|
+| input 驻留 | RF × cAligned × bytes × 2(双缓冲) |
+| argmax | tile × cChunk × 4 |
+| grad | tile × cAligned × bytes |
+| y（fp32） | RF × cAligned × 4 × 2 |
+
+阶梯降级：驻留装不下 → 逐窗（inputBufferSize=kv×cAligned×bytes 口径不变）。
+**注意 y 从"整平面×fp32×双缓冲"变为"感受野×fp32×双缓冲"——这是大平面
+进门的钥匙。**
+
+### 4.5 写出三档
+
+1. b16 + overlap：fp32 workspace 原子加 → 尾遍 cast 写 y（参照 adaptive）
+2. fp32 + overlap：y 直接原子加
+3. 任意 dtype + pOuter==1：现有 CopyOut 直写（不动）
+首块直写免原子（avg_pool3d 的 atomicAddNum 招）留作 perf 阶段优化。
+
+## 5. 风险与前置
+
+| 风险 | 缓解 |
+|---|---|
+| **P0-26 未破案**（N>1 驻留精度损失）：多核=每核多 loop=同一雷区 | **动工前排查**；若短期不破，多核路径 loop 间全量状态重置并加专项 case |
+| 原子加吞吐（重叠区 2-3 核竞争） | halo 占比小（设计目标 <15%）；首块直写优化兜底 |
+| SyncAll() 依赖全部核到齐 | blockDim 必须 = usedCoreNum 精确值（现架构已保证） |
+| 32B 对齐（b16 原子） | 走 fp32 workspace（4.5 档 1），b16 不直接原子 |
+
+## 6. 实施计划
+
+| 步骤 | 内容 | 量级 |
+|---|---|---|
+| 0 | P0-26 排查（多核前置） | 1-2 天 |
+| 1 | tiling：阶梯切分 + 感受野预算 + pOuter 字段 | 1-2 天 |
+| 2 | kernel：驻留判定 tile 化 + 原子 CopyOut + 零初始化 + fp32 workspace | 2-3 天 |
+| 3 | UT：切分字段钉死（pOuter/halo/感受野 buffer）+ pOuter==1 回归 | 1 天 |
+| 4 | ST：多核 case（深 D 大 kv 家族 × 原子三档）+ 85 全量回归 | 1-2 天 |
+| 5 | 采数：单核 vs 多核 vs SIMT 三方 ms（验收数字） | 0.5 天 |
+
+## 7. 验收标准
+
+1. 既有 85 case 全绿（pOuter==1 路径零变化）
+2. 新增多核 case 全绿（含 halo 交叠区累加正确性：构造 argmax 落在 halo 区
+   的数据——grads range 已天然随机覆盖，补深 D 形状 ≥3 条）
+3. 核利用率：目标家族 case 的 blockDim ≥ 32（ST 日志 tiling 字段断言）
+4. 三方 ms 对比：多核 vs SIMT 不劣；vs 单核路径显著优（数字进 review 文档）
