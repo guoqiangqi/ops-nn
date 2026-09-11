@@ -58,8 +58,9 @@ LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t inp
 
     uint32_t t_chunk = 0;
     uint32_t k_chunk = 0;
+    uint32_t proj_n_chunk = 0;
     if (!SingleLayerLstmBudget::PickProjTiling(rows_per_block, input_size, hidden, time_step, in_bytes, &t_chunk,
-                                              &k_chunk)) {
+                                              &k_chunk, &proj_n_chunk)) {
         return Refuse("the input projection does not fit on chip at (T=" + std::to_string(time_step) +
                       ", B=" + std::to_string(batch) + ", I=" + std::to_string(input_size) +
                       ", H=" + std::to_string(hidden) + ") with " + std::to_string(in_bytes) + "-byte elements");
@@ -75,6 +76,7 @@ LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t inp
     r.data.blockDim = batch / rows_per_block;
     r.data.tChunk = t_chunk;
     r.data.kChunk = k_chunk;
+    r.data.projNChunk = proj_n_chunk;
 
     /* Workspace in fp32 elements. hAll and cAll carry slot 0 = init_h / init_c so a backward can
      * take h_prev / c_prev as [:-1] and h / c as [1:] without copying. */
@@ -88,6 +90,11 @@ LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t inp
     offset += (time_step + 1) * batch * hidden;
     r.data.offStore = offset;
     offset += time_step * batch * gates * hidden;
+    /* The fp32 image of W_hh^T -- zero elements except at fp16 / bf16 past the point where the four
+     * gates stop fitting L1. Same helper the operator's own tiling calls, so the two cannot
+     * allocate for different modes. */
+    r.data.offWRec = offset;
+    offset += SingleLayerLstmBudget::RecurrenceWeightImageFloats(batch, hidden, time_step, rows_per_block, in_bytes);
 
     r.workspace_floats = offset;
     r.ok = true;

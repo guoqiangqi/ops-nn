@@ -176,14 +176,20 @@ TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_refuses_unsupported_direc
     ExecuteTestCase(para, ge::GRAPH_FAILED);
 }
 
-/* One gate's [H, H] fp32 tile has to fit L0B's 64 KB, so the persistent recurrence has a hidden-size
- * ceiling near 128. A shape past it is refused on the host; the kernel performs no capacity test at
- * all, because one that returned on device would leave the caller's buffers untouched -- a result
- * indistinguishable from a precision bug. */
-TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_refuses_hidden_beyond_the_l0b_ceiling)
+/* A hidden size far past what fits any on-chip buffer whole. IT IS ACCEPTED: both axes of the
+ * recurrence GEMM are tiled, phase A's N axis with them, and each residency degrades into a stream,
+ * so no buffer's footprint grows with hidden_size. This test asserted a refusal while one whole gate
+ * went to L0B at a time; the refusal was the correct statement about that kernel and is not about
+ * this one. */
+TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_accepts_hidden_past_every_residency)
 {
     auto para = MakePara(T, B, I, 1024, "UNIDIRECTIONAL", "ifjo");
-    ExecuteTestCase(para, ge::GRAPH_FAILED);
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(para, info));
+    ASSERT_GE(info.tilingDataSize, sizeof(SingleLayerLstmTilingData));
+    const auto* tiling = reinterpret_cast<const SingleLayerLstmTilingData*>(info.tilingData.get());
+    EXPECT_GT(tiling->projNChunk, 0U);
+    EXPECT_LE(tiling->projNChunk, 1024U);
 }
 
 /* THE THREE DTYPES, AND WHAT EACH ONE MOVES.
