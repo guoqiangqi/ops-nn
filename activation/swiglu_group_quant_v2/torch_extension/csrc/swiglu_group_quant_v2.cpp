@@ -29,20 +29,16 @@ int64_t CheckedMul(int64_t lhs, int64_t rhs)
 std::pair<int64_t, int64_t> CanonicalGeometry(const at::Tensor& x, int64_t dim)
 {
     TORCH_CHECK(x.dim() > 0 && x.dim() <= kMaxRank, "x rank must be in [1,8]");
-    TORCH_CHECK(dim >= -x.dim() && dim < x.dim(), "dim is outside the input rank");
-    const int64_t d = dim < 0 ? dim + x.dim() : dim;
+    TORCH_CHECK(dim == -1, "only dim=-1 is supported");
     int64_t rows = 1;
-    int64_t flat = 1;
     for (int64_t i = 0; i < x.dim(); ++i) {
         TORCH_CHECK(x.size(i) > 0, "x dimensions must be positive");
-        if (i < d) {
+        if (i + 1 < x.dim()) {
             rows = CheckedMul(rows, x.size(i));
-        } else {
-            flat = CheckedMul(flat, x.size(i));
         }
     }
-    TORCH_CHECK(x.size(d) % 2 == 0, "x split dimension must be even");
-    return {rows, flat / 2};
+    TORCH_CHECK(x.size(-1) % 2 == 0, "x split dimension must be even");
+    return {rows, x.size(-1) / 2};
 }
 
 void CheckNpu(const at::Tensor& tensor, const char* name)
@@ -72,6 +68,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_gr
     TORCH_CHECK(blockSize == 0 || blockSize == 32, "block_size must be 0 or 32");
     TORCH_CHECK(roundScale, "round_scale must be true");
     TORCH_CHECK(!outputOrigin, "output_origin=True is not supported by V2");
+    TORCH_CHECK(!interleaved, "interleaved=True is not supported");
     TORCH_CHECK(!scale.has_value() || !scale->defined(), "scale must be None for V2 MX modes");
     TORCH_CHECK(std::isfinite(alpha) && alpha > 0.0 && std::isfinite(bias) && std::isfinite(dstTypeMax),
                 "alpha must be positive and alpha/bias/dst_type_max must be finite");

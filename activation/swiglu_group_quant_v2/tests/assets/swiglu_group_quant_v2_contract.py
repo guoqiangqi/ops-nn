@@ -34,7 +34,6 @@ class OutputShapes(NamedTuple):
 
 class UbBudget(NamedTuple):
     input_queues: int
-    interleaved_queue: int
     fp32_u: int
     y_queues: int
     scale1_queue: int
@@ -64,15 +63,13 @@ def canonical_geometry(shape: Sequence[int], dim: int) -> Geometry:
     rank = len(shape)
     if rank < 1:
         raise ValueError("x rank must be at least one")
-    if not isinstance(dim, int) or dim < -rank or dim >= rank:
-        raise ValueError(f"dim {dim} is out of range for rank {rank}")
-    normalized_dim = dim % rank
+    if dim != -1:
+        raise ValueError("only dim=-1 is supported")
     _checked_product(shape)
-    if shape[normalized_dim] % 2:
+    if shape[-1] % 2:
         raise ValueError("x split dimension must be even")
-    rows = _checked_product(shape[:normalized_dim]) if normalized_dim else 1
-    flattened_split = _checked_product(shape[normalized_dim:])
-    return Geometry(normalized_dim, rows, flattened_split // 2)
+    rows = _checked_product(shape[:-1]) if rank > 1 else 1
+    return Geometry(rank - 1, rows, shape[-1] // 2)
 
 
 def grouping(rows: int, counts: Optional[Sequence[int]]) -> Grouping:
@@ -132,9 +129,7 @@ def output_shapes(keep: int, cols: int, groups: int, quant_mode: int) -> OutputS
     )
 
 
-def ub_budget(
-    quant_mode: int, *, interleaved: bool, weight: bool, rows: int = 64, cols: int = 128
-) -> UbBudget:
+def ub_budget(quant_mode: int, *, weight: bool, rows: int = 64, cols: int = 128) -> UbBudget:
     """Mirror every V2 InitBuffer, including queue depth and 32-byte alignment."""
     if quant_mode not in (1, 4) or rows <= 0 or cols <= 0:
         raise ValueError("invalid V2 UB configuration")
@@ -145,7 +140,6 @@ def ub_budget(
     single = quant_mode == 1
     return UbBudget(
         input_queues=(4 if single else 2) * rows * cols * 2,
-        interleaved_queue=(4 if single else 2) * rows * cols * 2 if interleaved else 0,
         fp32_u=align32(rows * cols * 4),
         y_queues=2 * align32(rows * cols),
         scale1_queue=(2 if single else 1) * align32(rows * ((cols + 31) // 32 + 1)),

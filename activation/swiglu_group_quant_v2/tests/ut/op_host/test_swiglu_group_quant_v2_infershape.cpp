@@ -27,18 +27,17 @@ void SetInput(ge::op::SwigluGroupQuantV2& op, const char* name, const std::vecto
     op.UpdateInputDesc(name, desc);
 }
 
-TEST(SwigluGroupQuantV2InferShape, NonTailDimCanonicalizesToRowsByH)
+TEST(SwigluGroupQuantV2InferShape, LastDimCanonicalizesToRowsByH)
 {
     ge::op::SwigluGroupQuantV2 op;
     SetInput(op, "x", {2, 6, 256}, ge::DT_FLOAT16);
-    op.SetAttr("dim", static_cast<int64_t>(1));
     op.SetAttr("quant_mode", static_cast<int64_t>(4));
 
     ASSERT_EQ(InferShapeTest(op, kV2RuntimeParam), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), std::vector<int64_t>({2, 768}));
-    EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), std::vector<int64_t>({2, 12, 2}));
-    EXPECT_EQ(op.GetOutputDesc(2).GetShape().GetDims(), std::vector<int64_t>({2, 768}));
-    EXPECT_EQ(op.GetOutputDesc(3).GetShape().GetDims(), std::vector<int64_t>({3, 768, 2}));
+    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), std::vector<int64_t>({12, 128}));
+    EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), std::vector<int64_t>({12, 2, 2}));
+    EXPECT_EQ(op.GetOutputDesc(2).GetShape().GetDims(), std::vector<int64_t>({12, 128}));
+    EXPECT_EQ(op.GetOutputDesc(3).GetShape().GetDims(), std::vector<int64_t>({13, 128, 2}));
     EXPECT_EQ(op.GetOutputDesc(4).GetShape().GetDims(), std::vector<int64_t>({0}));
 }
 
@@ -65,11 +64,19 @@ TEST(SwigluGroupQuantV2InferShape, SingleAxisReturnsTypedEmptySecondPath)
     EXPECT_EQ(op.GetOutputDesc(3).GetShape().GetDims(), std::vector<int64_t>({0}));
 }
 
-TEST(SwigluGroupQuantV2InferShape, RejectsOutOfRangeDim)
+TEST(SwigluGroupQuantV2InferShape, RejectsNonLastDim)
 {
     ge::op::SwigluGroupQuantV2 op;
     SetInput(op, "x", {4, 256}, ge::DT_FLOAT16);
-    op.SetAttr("dim", static_cast<int64_t>(2));
+    op.SetAttr("dim", static_cast<int64_t>(0));
+    EXPECT_EQ(InferShapeTest(op, kV2RuntimeParam), ge::GRAPH_FAILED);
+}
+
+TEST(SwigluGroupQuantV2InferShape, RejectsInterleaved)
+{
+    ge::op::SwigluGroupQuantV2 op;
+    SetInput(op, "x", {4, 256}, ge::DT_FLOAT16);
+    op.SetAttr("interleaved", true);
     EXPECT_EQ(InferShapeTest(op, kV2RuntimeParam), ge::GRAPH_FAILED);
 }
 } // namespace

@@ -60,6 +60,8 @@ if _TORCHAIR_AVAILABLE:
             raise RuntimeError("invalid SwigluGroupQuantV2 MX attributes")
         if output_origin or scale is not None:
             raise RuntimeError("V2 requires output_origin=False and scale=None")
+        if dim != -1 or interleaved:
+            raise RuntimeError("V2 requires dim=-1 and interleaved=False")
 
         inputs = {"x": x}
         if weight is not None:

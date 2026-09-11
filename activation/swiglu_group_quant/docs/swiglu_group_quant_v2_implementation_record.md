@@ -65,9 +65,10 @@ The V2 contract is:
   buffers. `quant_mode=4` returns both routes.
 - `block_size` accepts 0 or 32; `round_scale` must be true; `scale` must be absent.
 - `output_origin=true` is rejected; output 5 is a typed `[0]` tensor.
-- `alpha`, `bias`, normalized `dim`, front/back or odd/even `interleaved`, optional
-  FP32 row weight, Clamp enable/disable, exact grouped `keep`, tail rows/columns,
-  and physical scale padding are passed through the V2 contract.
+- `alpha`, `bias`, optional FP32 row weight, Clamp enable/disable, exact grouped
+  `keep`, tail rows/columns, and physical scale padding are passed through the V2
+  contract. The retained interface attributes are restricted to `dim=-1` and
+  `interleaved=false`; other values are rejected by Torch, GE, shape and tiling.
 - Grouped eager reads counts to allocate exact `keep`. Grouped Meta/Fake rejects
   the data-dependent shape explicitly; no silent `keep=T` fallback is used.
 - The public Python API dispatches through
@@ -96,10 +97,9 @@ The tile is 64 rows by 128 columns. Mode 1 retains the shared scheduler's depth-
 queues. Mode 4 processes one task at a time with depth-1 queues. Route 2 keeps its
 two per-column reciprocal vectors in registers, so it has no reciprocal2 UB.
 
-| Buffer | mode 1 worst case (interleaved + weight) | mode 4 worst case (interleaved + weight) |
+| Buffer | mode 1 worst case (weight) | mode 4 worst case (weight) |
 |---|---:|---:|
 | A/B input queues | 65,536 | 32,768 |
-| interleaved raw queue | 65,536 | 32,768 |
 | FP32 U | 32,768 | 32,768 |
 | FP8 output queues | 16,384 | 16,384 |
 | scale1 queue | 640 | 320 |
@@ -108,7 +108,7 @@ two per-column reciprocal vectors in registers, so it has no reciprocal2 UB.
 | reciprocal2 | 0 | 0 |
 | FP32 weight queue | 512 | 256 |
 | guard | 8,192 | 8,192 |
-| **total** | **193,664** | **127,808** |
+| **total** | **128,128** | **95,040** |
 
 The Host mirrors this calculation and rejects plans exceeding platform UB.
 
@@ -147,8 +147,10 @@ NPU validation on A5-234/ascend950:
 
 - Formal packaged Torch API, mode 1 and mode 4: passed.
 - Same-input route-1 acceptance (`y1`, `mx_scale1`): bit-exact for base, one-row,
-  tail-column + FP32 weight + Clamp, 65-row tail, grouped keep, interleaved, BF16,
-  and non-last `dim` cases.
+  tail-column + FP32 weight + Clamp, 65-row tail, grouped keep, and BF16 cases.
+- Earlier interleaved and non-last-dim device checks passed before the contract was
+  narrowed; those modes are no longer present in production code or accepted by
+  the public interface.
 - Golden route 1 versus `npu_dynamic_mx_quant`: `y1` and `mx_scale1` bit-exact.
 - Golden route 2 versus `npu_grouped_dynamic_mx_quant`: `y2` and `mx_scale2`
   bit-exact.

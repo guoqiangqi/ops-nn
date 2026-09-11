@@ -32,7 +32,6 @@ public:
         hasWeight_ = (tiling_->flags & (1U << 0)) != 0;
         hasGroup_ = (tiling_->flags & (1U << 1)) != 0;
         hasClamp_ = (tiling_->flags & (1U << 2)) != 0;
-        interleaved_ = (tiling_->flags & (1U << 3)) != 0;
         if (hasWeight_) {
             weightGm_.SetGlobalBuffer((__gm__ float*)weight);
         }
@@ -44,13 +43,10 @@ public:
         const int64_t cols = tiling_->tileCols;
         // A dual-axis task consumes one complete 64-row slab before advancing;
         // unlike the row-streaming legacy loop it cannot overlap two slabs.
-        // Single-buffering these task-local queues is therefore both sufficient
-        // and material to keeping the worst-case interleaved plan inside UB.
+        // Single-buffering these task-local queues is sufficient because tasks
+        // do not overlap.
         pipe_->InitBuffer(aQue_, 1, rows * SwigluGroupQuant::RoundUp<T0>(cols) * sizeof(T0));
         pipe_->InitBuffer(bQue_, 1, rows * SwigluGroupQuant::RoundUp<T0>(cols) * sizeof(T0));
-        if (interleaved_) {
-            pipe_->InitBuffer(rawQue_, 1, rows * SwigluGroupQuant::RoundUp<T0>(2 * cols) * sizeof(T0));
-        }
         if (hasWeight_) {
             pipe_->InitBuffer(weightQue_, 1, SwigluGroupQuant::RoundUp<float>(rows) * sizeof(float));
         }
@@ -122,20 +118,10 @@ private:
     {
         a = aQue_.template AllocTensor<T0>();
         b = bQue_.template AllocTensor<T0>();
-        if (interleaved_) {
-            LocalTensor<T0> raw = rawQue_.template AllocTensor<T0>();
-            CopyInPaddedRows(xGm_[rowStart * tiling_->inputRowStride + 2 * colStart], raw, tiling_->inputRowStride,
-                             rows, 2 * cols, 2 * tiling_->tileCols);
-            rawQue_.EnQue(raw);
-            raw = rawQue_.template DeQue<T0>();
-            Deinterleave(raw, a, b, rows, tiling_->tileCols);
-            rawQue_.FreeTensor(raw);
-        } else {
-            CopyInPaddedRows(xGm_[rowStart * tiling_->inputRowStride + colStart], a, tiling_->inputRowStride, rows,
-                             cols, tiling_->tileCols);
-            CopyInPaddedRows(xGm_[rowStart * tiling_->inputRowStride + tiling_->h + colStart], b,
-                             tiling_->inputRowStride, rows, cols, tiling_->tileCols);
-        }
+        const int64_t inputRowStride = 2 * tiling_->h;
+        CopyInPaddedRows(xGm_[rowStart * inputRowStride + colStart], a, inputRowStride, rows, cols, tiling_->tileCols);
+        CopyInPaddedRows(xGm_[rowStart * inputRowStride + tiling_->h + colStart], b, inputRowStride, rows, cols,
+                         tiling_->tileCols);
         aQue_.EnQue(a);
         bQue_.EnQue(b);
         a = aQue_.template DeQue<T0>();
@@ -252,7 +238,6 @@ private:
     GlobalTensor<uint8_t> scale2Gm_;
     TQue<QuePosition::VECIN, 1> aQue_;
     TQue<QuePosition::VECIN, 1> bQue_;
-    TQue<QuePosition::VECIN, 1> rawQue_;
     TQue<QuePosition::VECIN, 1> weightQue_;
     TQue<QuePosition::VECOUT, 1> y1Que_;
     TQue<QuePosition::VECOUT, 1> y2Que_;
@@ -263,7 +248,6 @@ private:
     bool hasWeight_ = false;
     bool hasGroup_ = false;
     bool hasClamp_ = false;
-    bool interleaved_ = false;
 };
 } // namespace SwigluGroupQuantV2Kernel
 

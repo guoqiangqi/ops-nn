@@ -56,38 +56,6 @@ __simd_callee__ inline void ActivationV2(RegTensor<float>& y, RegTensor<float>& 
     RoundToInput<T>(y, mask); // Y
 }
 
-template <typename T0>
-__simd_vf__ inline void DeinterleaveVf(__ubuf__ T0* raw, __ubuf__ T0* aOut, __ubuf__ T0* bOut, uint16_t rows,
-                                       uint32_t cols, uint32_t rawStride, uint32_t outStride)
-{
-    RegTensor<T0> packed;
-    RegTensor<float> even;
-    RegTensor<float> odd;
-    MaskReg b16Mask = CreateMask<T0, MaskPattern::ALL>();
-    MaskReg f32Mask = CreateMask<float, MaskPattern::ALL>();
-    const uint32_t pairsPerVector = SwigluGroupQuant::VL_FP32;
-    const uint32_t loops = SwigluGroupQuant::CeilDiv(cols, pairsPerVector);
-    for (uint16_t row = 0; row < rows; ++row) {
-        for (uint32_t loop = 0; loop < loops; ++loop) {
-            LoadAlign(packed, raw + row * rawStride + loop * pairsPerVector * 2);
-            Cast<float, T0, SwigluGroupQuant::traitB16ToB32Layout0>(even, packed, b16Mask);
-            Cast<float, T0, SwigluGroupQuant::traitB16ToB32Layout1>(odd, packed, b16Mask);
-            SwigluGroupQuant::StoreOutputData<T0>(aOut, even, f32Mask, row * outStride + loop * pairsPerVector);
-            SwigluGroupQuant::StoreOutputData<T0>(bOut, odd, f32Mask, row * outStride + loop * pairsPerVector);
-        }
-    }
-}
-
-template <typename T0>
-__aicore__ inline void Deinterleave(const LocalTensor<T0>& raw, const LocalTensor<T0>& a, const LocalTensor<T0>& b,
-                                    uint16_t rows, uint32_t storageCols)
-{
-    const uint32_t rawStride = SwigluGroupQuant::RoundUp<T0>(2 * storageCols);
-    const uint32_t outStride = SwigluGroupQuant::RoundUp<T0>(storageCols);
-    AscendC::VF_CALL<DeinterleaveVf<T0>>((__ubuf__ T0*)raw.GetPhyAddr(), (__ubuf__ T0*)a.GetPhyAddr(),
-                                         (__ubuf__ T0*)b.GetPhyAddr(), rows, storageCols, rawStride, outStride);
-}
-
 template <typename T>
 __aicore__ inline void CopyInPaddedRows(const GlobalTensor<T>& input, const LocalTensor<T>& local, int64_t rowStride,
                                         uint16_t rows, uint32_t validCols, uint32_t storageCols)

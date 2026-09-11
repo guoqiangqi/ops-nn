@@ -39,11 +39,10 @@ struct LegacyMxPolicy {
                                           const LocalTensor<float>& invScaleLocal, const LocalTensor<T0>& x0Local,
                                           const LocalTensor<T0>& x1Local, const LocalTensor<float>& weightLocal,
                                           float clampLimit, float alpha, float bias, uint16_t rows, uint32_t cols,
-                                          uint32_t storageCols, bool interleaved)
+                                          uint32_t storageCols)
     {
         (void)alpha;
         (void)bias;
-        (void)interleaved;
         (void)storageCols;
         VFProcessSwigluMxFp8InvScale<T0, T1, hasClampLimit, outputOrigin, hasWeight>(
             yOriginLocal, yLocal, scaleLocal, invScaleLocal, x0Local, x1Local, weightLocal, clampLimit, rows, cols);

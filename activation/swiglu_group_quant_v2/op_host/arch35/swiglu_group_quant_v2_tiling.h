@@ -18,11 +18,8 @@ TILING_DATA_FIELD_DEF(uint32_t, version);
 TILING_DATA_FIELD_DEF(uint32_t, quantMode);
 TILING_DATA_FIELD_DEF(uint32_t, inputType);
 TILING_DATA_FIELD_DEF(uint32_t, flags);
-TILING_DATA_FIELD_DEF(int64_t, normalizedDim);
-TILING_DATA_FIELD_DEF(int64_t, rank);
 TILING_DATA_FIELD_DEF(int64_t, t);
 TILING_DATA_FIELD_DEF(int64_t, h);
-TILING_DATA_FIELD_DEF(int64_t, inputRowStride);
 TILING_DATA_FIELD_DEF(int64_t, keep);
 TILING_DATA_FIELD_DEF(int64_t, groupCount);
 TILING_DATA_FIELD_DEF(float, alpha);
@@ -54,7 +51,6 @@ enum SwigluGroupQuantV2Flag : uint32_t {
     V2_HAS_WEIGHT = 1U << 0,
     V2_HAS_GROUP = 1U << 1,
     V2_HAS_CLAMP = 1U << 2,
-    V2_INTERLEAVED = 1U << 3,
 };
 
 class SwigluGroupQuantV2Tiling {
@@ -77,8 +73,6 @@ private:
     uint64_t workspaceSize_ = 0;
     ge::DataType inputType_ = ge::DT_UNDEFINED;
     int64_t mode_ = 4;
-    int64_t normalizedDim_ = 0;
-    int64_t rank_ = 0;
     int64_t t_ = 0;
     int64_t h_ = 0;
     int64_t keep_ = 0;

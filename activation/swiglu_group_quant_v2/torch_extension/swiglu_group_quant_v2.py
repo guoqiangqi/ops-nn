@@ -24,17 +24,16 @@ def _geometry(x, dim):
     rank = x.dim()
     if rank < 1 or rank > 8:
         raise RuntimeError("x rank must be in [1,8]")
-    if dim < -rank or dim >= rank:
-        raise RuntimeError(f"dim {dim} is out of range for rank {rank}")
-    normalized = dim % rank
+    if dim != -1:
+        raise RuntimeError("only dim=-1 is supported")
     for size in x.shape:
         torch._check(size > 0, lambda: "x dimensions must be positive")
     torch._check(
-        x.shape[normalized] % 2 == 0,
+        x.shape[-1] % 2 == 0,
         lambda: "x split dimension must be even",
     )
-    rows = math.prod(x.shape[:normalized]) if normalized else 1
-    cols = math.prod(x.shape[normalized:]) // 2
+    rows = math.prod(x.shape[:-1]) if rank > 1 else 1
+    cols = x.shape[-1] // 2
     return rows, cols
 
 
@@ -53,6 +52,7 @@ def _validate_static(
     dim,
     alpha,
     bias,
+    interleaved,
 ):
     if x.dtype not in (torch.float16, torch.bfloat16):
         raise RuntimeError("x must be float16 or bfloat16")
@@ -66,6 +66,8 @@ def _validate_static(
         raise RuntimeError("round_scale must be true")
     if output_origin:
         raise RuntimeError("output_origin=True is not supported by V2")
+    if interleaved:
+        raise RuntimeError("interleaved=True is not supported")
     if scale is not None:
         raise RuntimeError("scale must be None for V2 MX modes")
     if not math.isfinite(alpha) or alpha <= 0:
@@ -149,6 +151,7 @@ class SwigluGroupQuantV2OpBuilder(OpBuilder):
                 dim,
                 alpha,
                 bias,
+                interleaved,
             )
             if group_index is not None:
                 raise RuntimeError(
