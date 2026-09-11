@@ -347,16 +347,24 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
     }
 
     if (!SingleLayerLstmBudget::RecurrenceFits(batch, hidden, timeStep, rowsPerBlock, inBytes)) {
+        /* NOT A hidden_size CEILING. Both axes of the recurrence GEMM are tiled and the weights
+         * stream from GM when L1 cannot hold them, so H alone no longer exhausts anything. What is
+         * still proportional to H is h_{t-1}: it is [rowsPerBlock, H], it stays whole in L1 because
+         * every k-chunk reads a column range of it, and at fp16 and bf16 the UB chunk that widens
+         * W_hh^T is proportional to H as well. A refusal here is those two, i.e. rows-per-cluster
+         * against hidden_size, not hidden_size on its own. */
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
-                               "the persistent recurrence does not fit on chip at hidden_size %u. One gate's "
-                               "[H, H] fp32 tile must fit L0B (64 KB), so hidden_size is bounded near 128 -- "
-                               "at every dtype, because this phase is fp32 for all of them.",
-                               hidden);
+                               "the persistent recurrence does not fit on chip at (B=%u, H=%u) with %u-byte "
+                               "elements and %u batch rows per cluster: h_{t-1} is held whole in L1 as "
+                               "[%u, %u] fp32 and the narrow dtypes stage the weight widening in UB.",
+                               batch, hidden, inBytes, rowsPerBlock, rowsPerBlock, hidden);
         return ge::GRAPH_FAILED;
     }
     uint32_t tChunk = 0;
     uint32_t kChunk = 0;
-    if (!SingleLayerLstmBudget::PickProjTiling(rowsPerBlock, inputSize, hidden, timeStep, inBytes, &tChunk, &kChunk)) {
+    uint32_t projNChunk = 0;
+    if (!SingleLayerLstmBudget::PickProjTiling(rowsPerBlock, inputSize, hidden, timeStep, inBytes, &tChunk, &kChunk,
+                                               &projNChunk)) {
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
                                "the input projection does not fit on chip at (T=%u, B=%u, I=%u, H=%u) with "
                                "%u-byte elements",
@@ -373,6 +381,7 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
     tilingData->blockDim = batch / rowsPerBlock;
     tilingData->tChunk = tChunk;
     tilingData->kChunk = kChunk;
+    tilingData->projNChunk = projNChunk;
 
     /* Workspace, in fp32 elements. igates is phase A's output and phase B's input; hAll and cAll
      * carry slot 0 = init_h / init_c so the backward can take h_prev / c_prev as [:-1] and h / c as
@@ -386,6 +395,11 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
     offset += (timeStep + 1) * batch * hidden;
     tilingData->offStore = offset;
     offset += timeStep * batch * SingleLayerLstmBudget::GATES * hidden;
+    /* The fp32 image of W_hh^T, and USUALLY ZERO ELEMENTS LONG -- only the narrow dtypes past the
+     * L1 residency point need it. The offset is still written when the size is 0, so the kernel
+     * never reads an uninitialised field; nothing dereferences it in that case. */
+    tilingData->offWRec = offset;
+    offset += SingleLayerLstmBudget::RecurrenceWeightImageFloats(batch, hidden, timeStep, rowsPerBlock, inBytes);
 
     context->SetBlockDim(tilingData->blockDim);
     context->SetTilingKey(0);

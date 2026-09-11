@@ -46,6 +46,26 @@ constexpr uint32_t C0F = SingleLayerLstmCube::C0_BYTES / sizeof(float); // 8 for
  * and writes over the rounded length. Padding costs 16 planes x at most 63 floats. */
 constexpr uint32_t VEC_REPEAT_ELEMS = 256U / sizeof(float);
 
+/* fp32 planes the recurrence epilogue holds at once. EVERY ONE OF THEM IS [rowsMax, nChunk] -- the
+ * vector half is tiled on the same H axis the cube is, so none of them grows with hidden_size:
+ *   4  the drain destinations, one per gate
+ *   4  those gates once the input projection has been added in
+ *   1  c_{t-1} on the way in, c_t on the way out
+ *   1  h_t
+ *   1  tanh(c_t)
+ *   4  scratch for the activations
+ * Alongside them: one BIT-per-element mask plane and two narrow staging planes. Change the plane
+ * list and change this number -- PickNChunk sizes the chunk from it, and a stale value here would
+ * be caught by RecurrenceFits rather than by the hardware, but only after picking a chunk that
+ * never fits. */
+constexpr uint32_t VEC_PLANES = 15;
+
+/* Headroom PickNChunk leaves for the rounding its own estimate cannot see: each plane is padded to
+ * a vector repeat and then to a 32-byte Bump block, which together come to under 4 KB across the
+ * whole list. The exact figure is L.ubBytes, and RecurrenceFits checks that; this only has to be
+ * large enough that the estimate never over-picks. */
+constexpr uint32_t VEC_SLACK = 16U * 1024;
+
 /* ---------------------------------------------------------------------------------------------
  * THE OPERATOR'S DTYPE REACHES THE CUBE IN PHASE A ONLY.
  *
@@ -58,7 +78,7 @@ constexpr uint32_t VEC_REPEAT_ELEMS = 256U / sizeof(float);
  * fp32 keeps the recurrence state exact across all T steps instead of rounding it once per step,
  * which is what an operand-width-follows-dtype kernel would do. The price is that a narrow W_hh^T
  * has to be widened once per launch before the recurrence starts -- see `wraw` / `wcvt` below --
- * and that phase B's L0B ceiling on H stays where fp32 puts it (128) instead of rising to 176.
+ * and that phase B's on-chip budget is counted in fp32 bytes at every dtype.
  *
  * `inBytes` is the caller's element width in BYTES rather than a type, because op_host builds this
  * same Layout under g++ and cannot name `half` or `bfloat16_t`.
@@ -88,6 +108,107 @@ CH_BOTH uint32_t PickWidenRows(uint32_t hid, uint32_t inBytes)
     return (rows > hid) ? hid : rows;
 }
 
+/* Elements of the same slab one widening chunk carries when the sink is GM rather than L1.
+ *
+ * NO ROW ALIGNMENT, AND THE DIFFERENCE IS THE SINK. The L1 sink has to split each chunk into four
+ * gates, and a gate is a COLUMN range, so a chunk that ended mid-row would stride by a quarter of a
+ * row -- hence PickWidenRows. The GM sink writes the fp32 image in the SAME [H, 4H] row-major order
+ * it read, so it is one flat copy and any contiguous element range will do. That is what keeps
+ * hidden_size unbounded here: a row is 4H elements, and at large H one row no longer fits the
+ * staging budget at all, which would make a row-granular chunk impossible rather than merely
+ * inefficient.
+ *
+ * Rounded to 64 elements so both the narrow read and the fp32 write start on a 32-byte block at
+ * either width. */
+CH_BOTH uint32_t PickWidenElems(uint32_t inBytes)
+{
+    if (inBytes == sizeof(float)) {
+        return 0;
+    }
+    uint32_t e = WIDEN_STAGE_CAP / (static_cast<uint32_t>(sizeof(float)) + inBytes);
+    e = e / 64U * 64U;
+    return (e == 0) ? 64U : e;
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * THE RECURRENCE GEMM IS TILED ON BOTH K AND N, AND THE K TILING MUST NOT CHANGE THE NUMBERS.
+ *
+ * Per gate the product is h[m, H] x W_hh^T[H, H]: M = m, K = H, N = H. Sending a whole gate to L0B
+ * cost H*H*4 bytes, so L0B's 64 KB capped H at 128; keeping all four gates resident in L1 for the
+ * sweep capped it at 176. Tiling BOTH axes removes the cap: L0A holds [m, kChunk], L0B holds
+ * [kChunk, nChunk], and the weights are streamed GM -> L1 -> L0B when they no longer fit.
+ *
+ * THE PARTIAL SUM NEVER LEAVES L0C AND NEVER NARROWS. Each (gate, n-chunk) owns one L0C tile; the
+ * first k-chunk seeds it with MmadPlain and every later one adds into it with MmadAccum
+ * (cmatrixSource=false, cmatrixInitVal=false -- "add into whatever L0C already holds"), and the
+ * drain happens once, after the whole K axis. So the K tiling is a scheduling change and not a
+ * numerical one: the same fp32 products are accumulated in the same fp32 accumulator, which is what
+ * a tiled GEMM elsewhere does. Rounding a partial sum to UB or to a narrower type between chunks
+ * would be a different -- and worse -- operator.
+ *
+ * kChunk AND nChunk ARE BOTH MULTIPLES OF CUBE_BLOCK, not of C0F. SplitB's fp32 arm drives
+ * LoadDataWithTranspose, whose granule is 16x16 ELEMENTS whatever the type, so a chunk ORIGIN off
+ * that granule faults on device -- measured at H=176, where rounding to C0F gave 88 and the launch
+ * faulted while 112 and 96 ran clean. The last chunk of each axis may still be short.
+ * ------------------------------------------------------------------------------------------- */
+
+/* Rows of W_hh^T per Mmad. Bounded by L0A holding [m, kChunk], and balanced against nChunk so that
+ * one [kChunk, nChunk] tile fills L0B rather than one axis starving the other. */
+CH_BOTH uint32_t PickKChunk(uint32_t hid, uint32_t m)
+{
+    if (hid == 0 || m == 0) {
+        return 0;
+    }
+    const uint32_t mAl = SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK);
+    uint32_t k = SingleLayerLstmCube::CAP_L0A / (mAl * static_cast<uint32_t>(sizeof(float)));
+    /* 128 x 128 fp32 is exactly L0B's 64 KB, so neither axis is worth taking past it. */
+    const uint32_t balanced = 128;
+    if (k > balanced) {
+        k = balanced;
+    }
+    k = k / SingleLayerLstmCube::CUBE_BLOCK * SingleLayerLstmCube::CUBE_BLOCK;
+    if (k == 0) {
+        return 0;
+    }
+    return (k > hid) ? hid : k;
+}
+
+/* Columns of one gate per Mmad -- AND PER CROSS-CORE ROUND, which is why UB bounds it too.
+ *
+ * Three buffers, and the third is on the other core. L0B holds [kChunk, nChunk] and the four L0C
+ * accumulators hold [m, nChunk], which is the cube's side. The vector half then consumes exactly
+ * this chunk per handshake, so its VEC_PLANES planes are [rowsMax, nChunk] as well -- and UB is what
+ * the OLD kernel's hidden_size ceiling really was once the cube stopped scaling with H: it held the
+ * whole [rowsMax, H] epilogue at once, so B=1024 was capped at H=112 while B=8 reached 2048. A
+ * chunk this narrow lets every buffer stay fixed while hidden_size grows.
+ *
+ * `inBytes` enters only through the two narrow staging planes. */
+CH_BOTH uint32_t PickNChunk(uint32_t hid, uint32_t m, uint32_t kChunk, uint32_t inBytes)
+{
+    if (hid == 0 || m == 0 || kChunk == 0 || inBytes == 0) {
+        return 0;
+    }
+    const uint32_t mAl = SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK);
+    uint32_t n = SingleLayerLstmCube::CAP_L0C / (GATES * mAl * static_cast<uint32_t>(sizeof(float)));
+    const uint32_t byL0B = SingleLayerLstmCube::CAP_L0B /
+                           (SingleLayerLstmCube::CeilAlign(kChunk, SingleLayerLstmCube::CUBE_BLOCK) *
+                            static_cast<uint32_t>(sizeof(float)));
+    if (n > byL0B) {
+        n = byL0B;
+    }
+    const uint32_t rowsMax = SPLIT ? SingleLayerLstmCube::CeilDiv(m, 2) : m;
+    const uint32_t perCol = rowsMax * (VEC_PLANES * static_cast<uint32_t>(sizeof(float)) + 1U + 2U * inBytes);
+    const uint32_t byUb = (perCol == 0) ? n : ((SingleLayerLstmCube::CAP_UB - VEC_SLACK) / perCol);
+    if (n > byUb) {
+        n = byUb;
+    }
+    n = n / SingleLayerLstmCube::CUBE_BLOCK * SingleLayerLstmCube::CUBE_BLOCK;
+    if (n == 0) {
+        return 0;
+    }
+    return (n > hid) ? hid : n;
+}
+
 /* Rows per cluster: the largest divisor of B that keeps the cluster count at or below `maxBlocks`
  * and leaves at least 2 rows (one per AIV under the M split). Exact division on purpose -- see
  * Layout. */
@@ -113,8 +234,44 @@ struct Layout {
     uint32_t b, hid, steps;
     uint32_t mAll;           // FULL batch -- the GM row stride. Distinct from `m` on purpose.
     uint32_t m, k, n;        // the per-gate GEMM as ONE CLUSTER sees it: [mBlk, H] x [H, H]
-    uint32_t rowsMax, plane; // per-AIV allocation
-    uint32_t aElems, bElems, cElems;
+    /* `rowsMax` is the batch rows one AIV owns; `plane` is ONE UB tile, [rowsMax, nChunk] padded to
+     * a vector repeat. IT IS A CHUNK, NOT A ROW OF THE WHOLE PROBLEM -- the vector half walks the
+     * same H chunks the cube does, one cross-core round each, so nothing here scales with
+     * hidden_size. `plane` is assigned in the body because it depends on nChunk. */
+    uint32_t rowsMax, plane;
+    /* THE RECURRENCE GEMM'S TILING. `kChunk` rows and `nChunk` columns of one gate meet in L0 per
+     * Mmad; kChunks x nChunks of them cover the gate, the last of each axis possibly short.
+     *
+     * FOUR SIZES, NOT ONE, AND THE NAMES ARE KEPT APART ON PURPOSE -- they were a single number
+     * back when a whole gate went to L0B in one piece, and that is exactly what capped H at 128.
+     *   aElems      the L1 A tile, [m, H] WHOLE. The feedback writes h_{t-1} once per timestep and
+     *               every k-chunk then reads a column range of it, so it is never chunked in L1.
+     *   aL0Elems    what A costs in L0A: the whole tile when it fits there (SplitA once per step,
+     *               which is the schedule that shipped), one [m, kChunk] chunk otherwise.
+     *   bElems      the L1 region ONE GATE occupies -- the whole [H, H] when the weights are
+     *               resident for the sweep, one [kChunk, nChunk] staging tile when they are
+     *               streamed from GM.
+     *   bChunkElems the L0B tile, [kChunk, nChunk], in both modes.
+     *   cElems      one L0C accumulator, [m, nChunk]. There are GATES of them, live across the
+     *               whole K axis -- that is where the partial sums stay. */
+    uint32_t kChunk, kChunks;
+    uint32_t nChunk, nChunks;
+    uint32_t aElems, aL1Elems, aL0Elems, aChunkElems, bElems, bChunkElems, cElems;
+    /* RESIDENCY IS AN OPTIMISATION, NOT THE DESIGN -- THREE TIMES OVER, AND EACH ONE DEGRADES INTO
+     * A STREAM RATHER THAN INTO A REFUSAL. That is the whole reason hidden_size has no ceiling: no
+     * buffer here has to grow with it, so a shape that outgrows a buffer changes schedule instead
+     * of being turned away.
+     *   wResident   all four gates of W_hh^T held in L1 for the whole sweep. Turns T weight reads
+     *               into one and is why the persistent form beat per-timestep launches. Needs
+     *               4*H*H*4 bytes, so it stops near H=176; past that the [kChunk, nChunk] tiles come
+     *               from GM each timestep.
+     *   aL1Resident h_{t-1} held whole in L1 as [m, H], written there by the AIVs. Needs
+     *               CeilAlign(m,16)*H*4 and shares L1 with the weight tiles. Past that the cube
+     *               reads [m, kChunk] out of hAll in workspace -- where the AIVs write h_t anyway,
+     *               for the backward -- and the UB->L1 feedback is simply not issued.
+     *   aResident   the same tile held whole in L0A, so SplitA is issued once per timestep rather
+     *               than once per k-chunk. Only meaningful while aL1Resident holds. */
+    bool aResident, aL1Resident, wResident;
     uint32_t bOff[GATES], cOff[GATES], l1Bytes;
     uint32_t cub[GATES];
     uint32_t gi, gf, gg, go, cc, hh, co, t1, t2, t3, t4, msk, ubBytes;
@@ -123,8 +280,14 @@ struct Layout {
      * inBytes == 4 they are never touched. `nzero` is a separate plane rather than a re-Cast of
      * `nbuf` because the zero tail is written on the SAME timesteps as live data on other rows. */
     uint32_t inBytes, nbuf, nzero;
-    /* W_hh^T widening staging: `wraw` takes the narrow slab from GM, `wcvt` the fp32 image the
-     * feedback then lays into L1. Both are zero-sized at fp32. */
+    /* W_hh^T widening staging: `wraw` takes the narrow slab from GM, `wcvt` holds the fp32 image.
+     * Both are zero-sized at fp32, where there is nothing to widen.
+     *
+     * THE SINK DEPENDS ON RESIDENCY, AND SO DOES THE CHUNK RULE. Resident: the fp32 image goes
+     * straight into the four L1 gate tiles, so a chunk is `wRows` WHOLE ROWS of the [H, 4H] slab
+     * (a gate is a column range, and a chunk ending mid-row could not be split into gates).
+     * Streaming: it goes to a workspace copy in the same [H, 4H] order, one flat copy, so a chunk
+     * is `wStageElems` contiguous ELEMENTS and `wRows` is 0. */
     uint32_t wRows, wStageElems, wraw, wcvt;
     /* Element count of the uint8 mask plane, SEPARATE from `plane`. A LocalTensor's byte length must
      * be a whole number of 32-byte blocks, and a uint8 tensor of `plane` elements is `plane` BYTES --
@@ -149,20 +312,113 @@ struct Layout {
           k(hIn),
           n(hIn),
           rowsMax(SPLIT ? SingleLayerLstmCube::CeilDiv(mBlk, 2) : mBlk),
-          /* The ALLOCATION width of one UB plane, padded to a vector repeat. The logical width the
-           * kernel actually computes over is `stripe.count * hid`, which is at most
-           * `rowsMax * hid` -- `plane` is only ever a size, never a stride, so padding it is free of
-           * addressing consequences. */
-          plane(SingleLayerLstmCube::CeilAlign((SPLIT ? SingleLayerLstmCube::CeilDiv(mBlk, 2) : mBlk) * hIn, VEC_REPEAT_ELEMS))
+          plane(0)
     {
-        aElems = SingleLayerLstmCube::CeilDiv(hid, C0F) * SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * C0F; // [m, H]
-        bElems = SingleLayerLstmCube::CeilDiv(n, C0F) * SingleLayerLstmCube::CeilAlign(hid, SingleLayerLstmCube::CUBE_BLOCK) * C0F; // [H, H] per gate
-        cElems = SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * SingleLayerLstmCube::CeilAlign(n, SingleLayerLstmCube::CUBE_BLOCK);
+        const uint32_t mAligned = SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK);
+        aElems = SingleLayerLstmCube::CeilDiv(hid, C0F) * mAligned * C0F;                        // [m, H]
+        const uint32_t bFullElems = SingleLayerLstmCube::CeilDiv(n, C0F) *
+                                    SingleLayerLstmCube::CeilAlign(hid, SingleLayerLstmCube::CUBE_BLOCK) * C0F; // [H, H]
+        inBytes = inBytesIn;
+
+        /* Residency is decided by MEASURING the candidate layout with the same allocator that would
+         * build it, not by re-deriving its byte count. The two differ by Bump's 32-byte rounding,
+         * and a flag that disagreed with the bump by one block would put a tile past the end of L1
+         * -- an overflow with no error message, which is the failure this whole file is arranged to
+         * make unrepresentable.
+         *
+         * THE CHEAP QUESTION COMES FIRST, AND IT IS ALSO THE uint32 GUARD. One gate alone has to
+         * fit L1, which already bounds H at 362 -- so asking that first means the Bump below only
+         * ever counts numbers that cannot wrap. Bump counts bytes in uint32 and four gates come to
+         * 16*H*H bytes, which passes 4 GB near H=32768; without the guard the wrap would make
+         * `wResident` come out TRUE at an enormous H and place four tiles that never fit. */
+        wResident = (static_cast<uint64_t>(bFullElems) * sizeof(float) <= SingleLayerLstmCube::CAP_L1);
+        if (wResident) {
+            SingleLayerLstmCube::Bump probe;
+            probe.TakeT<float>(aElems);
+            for (uint32_t g = 0; g < GATES; ++g) {
+                probe.TakeT<float>(bFullElems);
+            }
+            wResident = (probe.cur <= SingleLayerLstmCube::CAP_L1);
+        }
+
+        kChunk = PickKChunk(hid, m);
+        nChunk = PickNChunk(hid, m, kChunk, inBytes);
+
+        /* THE STREAMING LAYOUT'S TWO TENANTS COMPETE FOR L1, AND THE ORDER OF THE TWO DECISIONS IS
+         * WHAT KEEPS IT SENSIBLE. The four [kChunk, nChunk] weight pads are a tiling choice and can
+         * be any size; the A tile is [m, H] and the whole K loop reads column ranges of it, so it
+         * is all or nothing. So A's residency is settled FIRST, against pads at their minimum of
+         * one fractal each -- and only then do the pads take whatever is left.
+         *
+         * Settling it the other way round -- shrink pads until they fit, give A up if they reach
+         * the minimum -- looks equivalent and is not: it leaves the pads AT that minimum after A
+         * has vacated, so the schedule that finally fits runs 16x16 tiles against a nearly empty
+         * L1. Measured on the layout it produced: B=1024 H=2048 came out at kChunk=nChunk=16 with
+         * L1 at 8 KB of 512.
+         *
+         * Once A streams, nothing in L1 scales with hidden_size at all: the A pad is [m, kChunk]
+         * and the weight pads are [kChunk, nChunk]. */
+        if (!wResident && kChunk != 0 && nChunk != 0) {
+            SingleLayerLstmCube::Bump minPads;
+            for (uint32_t g = 0; g < GATES; ++g) {
+                minPads.TakeT<float>(SingleLayerLstmCube::CUBE_BLOCK * SingleLayerLstmCube::CUBE_BLOCK);
+            }
+            /* uint64 for the same reason: the A tile is CeilAlign(m,16)*H*4 bytes and a large
+             * enough product would wrap into a value that looks like it fits. */
+            const uint64_t aBytes = static_cast<uint64_t>(aElems) * sizeof(float);
+            aL1Resident = (aBytes + minPads.cur <= SingleLayerLstmCube::CAP_L1);
+
+            for (;;) {
+                const uint32_t kAl = SingleLayerLstmCube::CeilAlign(kChunk, SingleLayerLstmCube::CUBE_BLOCK);
+                SingleLayerLstmCube::Bump l1try;
+                l1try.TakeT<float>(aL1Resident ? aElems
+                                               : SingleLayerLstmCube::CeilDiv(kChunk, C0F) * mAligned * C0F);
+                for (uint32_t g = 0; g < GATES; ++g) {
+                    l1try.TakeT<float>(SingleLayerLstmCube::CeilDiv(nChunk, C0F) * kAl * C0F);
+                }
+                if (l1try.cur <= SingleLayerLstmCube::CAP_L1) {
+                    break;
+                }
+                if (kChunk > nChunk && kChunk > SingleLayerLstmCube::CUBE_BLOCK) {
+                    kChunk = kChunk / 2 / SingleLayerLstmCube::CUBE_BLOCK * SingleLayerLstmCube::CUBE_BLOCK;
+                } else if (nChunk > SingleLayerLstmCube::CUBE_BLOCK) {
+                    nChunk = nChunk / 2 / SingleLayerLstmCube::CUBE_BLOCK * SingleLayerLstmCube::CUBE_BLOCK;
+                } else if (kChunk > SingleLayerLstmCube::CUBE_BLOCK) {
+                    kChunk = kChunk / 2 / SingleLayerLstmCube::CUBE_BLOCK * SingleLayerLstmCube::CUBE_BLOCK;
+                } else {
+                    break; // one fractal each and still over: RecurrenceFits refuses the shape
+                }
+            }
+        } else {
+            aL1Resident = true; // resident weights were probed with the whole A tile beside them
+        }
+
+        /* The ALLOCATION size of one UB plane, padded to a vector repeat. The logical width the
+         * kernel computes over is `stripe.count * nCur`, at most `rowsMax * nChunk` -- `plane` is
+         * only ever a size, never a stride, so padding it is free of addressing consequences. */
+        plane = SingleLayerLstmCube::CeilAlign(rowsMax * nChunk, VEC_REPEAT_ELEMS);
+        kChunks = (kChunk == 0) ? 0 : SingleLayerLstmCube::CeilDiv(k, kChunk);
+        nChunks = (nChunk == 0) ? 0 : SingleLayerLstmCube::CeilDiv(n, nChunk);
+        aChunkElems = SingleLayerLstmCube::CeilDiv(kChunk, C0F) * mAligned * C0F;                // [m, kChunk]
+        bChunkElems = SingleLayerLstmCube::CeilDiv(nChunk, C0F) *
+                      SingleLayerLstmCube::CeilAlign(kChunk, SingleLayerLstmCube::CUBE_BLOCK) * C0F; // [kChunk, nChunk]
+        cElems = mAligned * SingleLayerLstmCube::CeilAlign(nChunk, SingleLayerLstmCube::CUBE_BLOCK);
+
+        bElems = wResident ? bFullElems : bChunkElems;
+        aL1Elems = aL1Resident ? aElems : aChunkElems;
+        /* SplitA can only be hoisted out of the k loop when the tile it reads IS the whole A. */
+        aResident = aL1Resident && (aElems * sizeof(float) <= SingleLayerLstmCube::CAP_L0A);
+        aL0Elems = aResident ? aElems : aChunkElems;
 
         SingleLayerLstmCube::Bump l1;
-        l1.TakeT<float>(aElems); // the shared A tile, h_{t-1}, at offset 0
+        /* h_{t-1} at offset 0: the whole [m, H] tile when it is resident, one [m, kChunk] landing
+         * pad refilled from hAll otherwise. */
+        l1.TakeT<float>(aL1Elems);
         for (uint32_t g = 0; g < GATES; ++g) {
-            bOff[g] = l1.TakeT<float>(bElems); // W_hh^T, gate by gate, resident
+            /* Resident: W_hh^T gate by gate, loaded once for the sweep. Streaming: the landing pad
+             * for gate g's CURRENT [kChunk, nChunk] tile, refilled from GM every Mmad. Four pads
+             * rather than one so the four loads of a k-chunk can be issued together. */
+            bOff[g] = l1.TakeT<float>(bElems);
         }
         l1Bytes = l1.cur;
 
@@ -195,7 +451,6 @@ struct Layout {
          * count up to a 32-byte block is pure headroom rather than a change of meaning. */
         mskElems = SingleLayerLstmCube::CeilAlign(plane, SingleLayerLstmCube::C0_BYTES);
         msk = ub.TakeT<uint8_t>(mskElems);
-        inBytes = inBytesIn;
         nbuf = ub.TakeT<uint8_t>(plane * inBytes);
         nzero = ub.TakeT<uint8_t>(plane * inBytes);
         const uint32_t recurBytes = ub.cur;
@@ -210,12 +465,12 @@ struct Layout {
          * rather than as two offsets into the first: a plane taken from `ub` here would be live at
          * the same time as the recurrence's, and the allocator exists to keep that distinction
          * visible. */
-        wRows = PickWidenRows(hid, inBytes);
-        wStageElems = wRows * GATES * hid;
+        wRows = wResident ? PickWidenRows(hid, inBytes) : 0;
+        wStageElems = (inBytes == sizeof(float)) ? 0U : (wResident ? wRows * GATES * hid : PickWidenElems(inBytes));
         SingleLayerLstmCube::Bump st;
         wraw = st.TakeT<uint8_t>(wStageElems * inBytes);
         wcvt = st.TakeT<float>(wStageElems);
-        const uint32_t stageBytes = (wRows == 0) ? 0 : st.cur;
+        const uint32_t stageBytes = (wStageElems == 0) ? 0 : st.cur;
 
         ubBytes = (recurBytes > stageBytes) ? recurBytes : stageBytes;
     }

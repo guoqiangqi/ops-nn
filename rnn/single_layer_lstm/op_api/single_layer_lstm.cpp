@@ -43,12 +43,19 @@ namespace {
  * epilogue are fp32 whatever the caller's width is: every strided UB copy there states its row
  * pitch in 32-byte blocks, and 8 floats is exactly one block.
  *
- * MAX_HIDDEN does not move with the dtype either, for the same reason: the tile that has to fit
- * L0B's 64 KB is one gate's [H, H] tile of W_hh^T, and that tile is fp32 at fp16 and bf16 too. */
+ * THERE IS NO MAX_HIDDEN, AND ITS REMOVAL IS THE POINT OF THE TILING BELOW IT. It was 128 while
+ * the recurrence sent one WHOLE gate to L0B (H*H*4 <= 64 KB), then 176 while the four gates had to
+ * stay resident in L1 (4*H*H*4 <= 512 KB). Both axes of that GEMM are now tiled and the weights
+ * stream GM -> L1 -> L0B when residency stops being possible, so no buffer's footprint grows with
+ * hidden_size on its own any more. What still does is h_{t-1}, held whole in L1 as
+ * [rowsPerBlock, H], and at the narrow dtypes the UB chunk that widens W_hh^T -- both of which
+ * RecurrenceFits measures exactly, with the rows one cluster owns. A constant here could not
+ * express either, which is why there is no longer one.
+ *
+ * This is a COARSE gate; RecurrenceFits does the exact test. */
 constexpr int64_t C0_BYTES = 32;
 constexpr int64_t C0_FP32 = 8;
 constexpr int64_t MIN_HIDDEN = 8;
-constexpr int64_t MAX_HIDDEN = 128;
 
 /* Element width in bytes, or 0 for a dtype this operator does not implement. */
 int64_t WidthOf(DataType dt)
@@ -124,9 +131,9 @@ bool SingleLayerLstmSupports(const aclTensor* x, const aclTensor* initH, const c
         return no("hidden_size must be a multiple of 8 at every dtype -- the recurrence and the "
                   "epilogue are float32 whatever the caller's width is");
     }
-    if (hidden < MIN_HIDDEN || hidden > MAX_HIDDEN) {
-        return no("hidden_size must be within [8, 128]: one gate's [H, H] tile of W_hh^T has to fit "
-                  "L0B's 64 KB, and that tile is float32 at every dtype");
+    /* A LOWER BOUND ONLY. There is no upper one -- see the note on MIN_HIDDEN above. */
+    if (hidden < MIN_HIDDEN) {
+        return no("hidden_size must be at least 8 -- one float32 fractal");
     }
 
     const uint32_t rowsPerBlock =

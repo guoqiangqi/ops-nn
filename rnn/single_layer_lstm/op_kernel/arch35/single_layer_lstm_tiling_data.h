@@ -42,12 +42,26 @@ struct __attribute__((aligned(8))) SingleLayerLstmTilingData {
      * that happen to get tested keep small. kChunk divides I exactly -- a ragged K tail would need a
      * second fractal count in the innermost loop. */
     uint32_t kChunk = 0;
+    /* Columns of ONE GATE per cube pass and per cross-core round. Phase A's B tile is
+     * [kChunk, projNChunk], its L0C accumulator [tChunk*rowsPerBlock, projNChunk] and its drained UB
+     * plane [rowsMax, projNChunk] -- all three used to be hidden_size wide, which is what capped
+     * hidden_size at 1024 in fp32 before this axis was tiled. Named apart from phase B's own N chunk
+     * (SingleLayerLstmFwd::Layout::nChunk) because the two are picked against different buffers and
+     * are not usually equal. */
+    uint32_t projNChunk = 0;
 
     /* Workspace offsets in ELEMENTS (fp32), from the start of the operator's own area. */
     uint32_t offIgates = 0; // [T, B, 4H]     phase A's output, phase B's input
     uint32_t offHAll = 0;   // [T+1, B, H]    slot 0 = init_h
     uint32_t offCAll = 0;   // [T+1, B, H]    slot 0 = init_c
     uint32_t offStore = 0;  // [T, B, 4H]     i, f, j, o post-activation
+    /* [H, 4H] -- the fp32 image of W_hh^T, and ZERO-SIZED IN MOST BUILDS. It exists only when the
+     * caller's dtype is fp16 or bf16 AND hidden_size is past the point where all four gates stay
+     * resident in L1: phase B is fp32 at every dtype, so a narrow weight it can no longer keep on
+     * chip has to be widened into memory both cores can address. At fp32 the cube streams the
+     * caller's own `w` and this is unused; when the gates are resident the AIVs widen straight
+     * into L1 and it is unused as well. One copy for the whole grid, not one per cluster. */
+    uint32_t offWRec = 0;
 };
 
 #endif // OPS_RNN_SINGLE_LAYER_LSTM_TILING_DATA_H

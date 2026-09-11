@@ -173,12 +173,20 @@ __aicore__ inline void SplitA(const AscendC::LocalTensor<T>& l0a, const AscendC:
  * third value. A wrong gap writes one destination half outside the k-block's region, so the Mmad
  * reads L0B bytes THIS launch never wrote -- which is why the wrong settings gave three different
  * scores for one command depending on what ran before. Verified bad=0 on silicon and camodel at
- * N = 16/32/48/64/128 and kFrac = 2/4/8. */
+ * N = 16/32/48/64/128 and kFrac = 2/4/8.
+ *
+ * `parentK` IS THE SOURCE TILE'S FULL ROW COUNT, and it is a separate argument because the K axis
+ * is tiled. Every SOURCE stride here counts FRACTALS ALONG K: the n-blocks of an NZ tile sit
+ * CeilAlign(parentK, 16)/16 fractals apart, whatever slice of K one call happens to read. Pass 0
+ * (the default) when the load covers the tile's whole K extent, which is the only case that
+ * existed before K was tiled. Deriving the stride from `k` for a sub-K load reads the right rows
+ * of the WRONG COLUMNS, and nothing reports it. */
 template <typename T>
 __aicore__ inline void SplitB(const AscendC::LocalTensor<T>& l0b, const AscendC::LocalTensor<T>& l1, uint32_t k,
-                              uint32_t n)
+                              uint32_t n, uint32_t parentK = 0)
 {
-    const uint32_t kFrac = CeilDiv(k, CUBE_BLOCK);
+    const uint32_t kFrac = CeilDiv(k, CUBE_BLOCK);                               // k-blocks THIS load covers
+    const uint32_t kFracSrc = CeilDiv((parentK == 0) ? k : parentK, CUBE_BLOCK); // ... of the SOURCE tile
     const uint32_t nRep = CeilDiv(n, CUBE_BLOCK);
     const uint32_t dstOffset = nRep * CUBE_BLOCK * CUBE_BLOCK;
     const uint32_t srcOffset = CUBE_BLOCK * C0<T>(); // one fractal, 512B for every T
@@ -186,10 +194,10 @@ __aicore__ inline void SplitB(const AscendC::LocalTensor<T>& l0b, const AscendC:
         AscendC::LoadData2dTransposeParamsV2 p;
         p.startIndex = 0;
         p.repeatTimes = static_cast<uint8_t>(nRep);
-        p.srcStride = 2 * kFrac; // a repeat eats two 512B units, so step by two n-blocks
+        p.srcStride = 2 * kFracSrc; // a repeat eats two 512B units, so step by two n-blocks
         p.dstGap = 0;
-        p.dstFracGap = nRep - 1;  // its two destination halves are nRep-1 units apart
-        p.srcFracGap = kFrac - 1; // ... and its two SOURCE fractals kFrac-1, not adjacent
+        p.dstFracGap = nRep - 1;     // its two destination halves are nRep-1 units apart
+        p.srcFracGap = kFracSrc - 1; // ... and its two SOURCE fractals kFracSrc-1, not adjacent
         p.addrMode = 0;
         for (uint32_t i = 0; i < kFrac; ++i) {
             AscendC::LoadDataWithTranspose(l0b[i * dstOffset], l1[i * srcOffset], p);
@@ -198,7 +206,7 @@ __aicore__ inline void SplitB(const AscendC::LocalTensor<T>& l0b, const AscendC:
         AscendC::LoadData2DParams p;
         p.startIndex = 0;
         p.repeatTimes = static_cast<uint8_t>(nRep);
-        p.srcStride = kFrac;
+        p.srcStride = kFracSrc;
         p.dstGap = 0;
         p.ifTranspose = true;
         for (uint32_t i = 0; i < kFrac; ++i) {
@@ -372,13 +380,20 @@ __aicore__ inline void MmadAccum(const AscendC::LocalTensor<TC>& l0c, const Asce
  * must be read together. */
 constexpr AscendC::FixpipeConfig CFG_ROW_MAJOR_UB = {AscendC::CO2Layout::ROW_MAJOR, true};
 
+/* `dstPitch` is the row pitch of the DESTINATION plane, in elements; 0 means "the same as n",
+ * which is the compact case -- one drain fills the whole plane.
+ *
+ * IT IS A SEPARATE PARAMETER BECAUSE THE N AXIS IS TILED. One gate's [m, H] result is produced in
+ * column chunks, and chunk c has to land at column offset c*nChunk of a plane that is H wide. With
+ * the pitch derived from `n` the second chunk would overwrite the first from column 0 -- every row
+ * right, every column wrong, and nothing reports it. */
 __aicore__ inline void DrainToUB(const AscendC::LocalTensor<float>& ub, const AscendC::LocalTensor<float>& l0c,
-                                 uint32_t m, uint32_t n, bool splitM)
+                                 uint32_t m, uint32_t n, bool splitM, uint32_t dstPitch = 0)
 {
     AscendC::FixpipeParamsArch3510<AscendC::CO2Layout::ROW_MAJOR> fp;
     fp.nSize = n;
     fp.srcStride = CeilAlign(m, CUBE_BLOCK);
-    fp.dstStride = n;
+    fp.dstStride = (dstPitch == 0) ? n : dstPitch;
     if (splitM) {
         fp.mSize = CeilAlign(m, 2);
         fp.dualDstCtl = 0b01;

@@ -348,6 +348,125 @@ __aicore__ inline void StoreToGm(const AscendC::GlobalTensor<T>& gm, const Ascen
     }
 }
 
+/* ---------------------------------------------------------------------------------------------
+ * A COLUMN RANGE OF A [rows, pitch] BLOCK IN GM, AGAINST A COMPACT [rows, cols] PLANE IN UB.
+ *
+ * These exist because the vector half is tiled on the H axis: a plane it holds is `cols` wide while
+ * the GM block it came from is `pitch` wide, and the two stop being the same number the moment H is
+ * chunked. Every gate plane, history slot and output tile in this operator is one of these.
+ *
+ * cols MUST BE A MULTIPLE OF 8, which every chunk here is: nChunk is a multiple of 16 and the tail
+ * is hidden_size minus a multiple of 16, with hidden_size a multiple of 8. At fp32 that makes every
+ * row length and every gap a whole number of 32-byte blocks, which is what DataCopyParams states
+ * them in.
+ * ------------------------------------------------------------------------------------------- */
+__aicore__ inline void LoadStripe(const AscendC::LocalTensor<float>& dst, const AscendC::GlobalTensor<float>& gm,
+                                  uint32_t rows, uint32_t cols, uint32_t pitch)
+{
+    /* ONE BURST WHEN THE CHUNK IS THE WHOLE ROW, which is the common case: at hidden_size up to 128
+     * there is a single column chunk and this whole family degenerates to the flat copies that were
+     * here before the H axis was tiled. Expressing it as `rows` bursts of zero stride is not the
+     * same instruction and was measured 3% slower end to end on T=32 B=64 I=128 H=128. */
+    if (cols == pitch) {
+        AscendC::DataCopy(dst, gm, rows * cols);
+        return;
+    }
+    AscendC::DataCopyParams cp;
+    cp.blockCount = static_cast<uint16_t>(rows);
+    cp.blockLen = static_cast<uint16_t>(cols * sizeof(float) / AscendC::ONE_BLK_SIZE);
+    cp.srcStride = static_cast<uint16_t>((pitch - cols) * sizeof(float) / AscendC::ONE_BLK_SIZE);
+    cp.dstStride = 0;
+    AscendC::DataCopy(dst, gm, cp);
+}
+
+__aicore__ inline void StoreStripe(const AscendC::GlobalTensor<float>& gm, const AscendC::LocalTensor<float>& src,
+                                   uint32_t rows, uint32_t cols, uint32_t pitch)
+{
+    if (cols == pitch) {
+        AscendC::DataCopy(gm, src, rows * cols); // see LoadStripe
+        return;
+    }
+    AscendC::DataCopyParams cp;
+    cp.blockCount = static_cast<uint16_t>(rows);
+    cp.blockLen = static_cast<uint16_t>(cols * sizeof(float) / AscendC::ONE_BLK_SIZE);
+    cp.srcStride = 0;
+    cp.dstStride = static_cast<uint16_t>((pitch - cols) * sizeof(float) / AscendC::ONE_BLK_SIZE);
+    AscendC::DataCopy(gm, src, cp);
+}
+
+/* The mirror of StoreStripeNarrowed: read a column range at the caller's width and widen it.
+ * Same two arms, same reason -- see below. GM-side gaps are in BYTES here and UB-side gaps in
+ * 32-byte blocks, which is the opposite assignment from the store; both are the hardware's. */
+template <typename T>
+__aicore__ inline void LoadStripeWidened(const AscendC::LocalTensor<float>& dst,
+                                         const AscendC::LocalTensor<T>& stage,
+                                         const AscendC::GlobalTensor<T>& gm, uint32_t rows, uint32_t cols,
+                                         uint32_t pitch)
+{
+    constexpr uint32_t NARROW_ROW_ALIGN = AscendC::ONE_BLK_SIZE / 2;
+    if constexpr (sizeof(T) == sizeof(float)) {
+        (void)stage;
+        LoadStripe(dst, gm.template ReinterpretCast<float>(), rows, cols, pitch);
+    } else if (cols == pitch) {
+        WidenFromGm<T>(dst, stage, gm, rows * cols); // one burst -- see LoadStripe
+    } else if (cols % NARROW_ROW_ALIGN == 0) {
+        AscendC::DataCopyExtParams cp(static_cast<uint16_t>(rows), cols * static_cast<uint32_t>(sizeof(T)),
+                                      (pitch - cols) * static_cast<uint32_t>(sizeof(T)), 0, 0);
+        AscendC::DataCopyPadExtParams<T> pp(true, 0, 0, 0);
+        AscendC::DataCopyPad(stage, gm, cp, pp);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        AscendC::Cast(dst, stage, AscendC::RoundMode::CAST_NONE, rows * cols);
+    } else {
+        AscendC::DataCopyExtParams cp(1, cols * static_cast<uint32_t>(sizeof(T)), 0, 0, 0);
+        AscendC::DataCopyPadExtParams<T> pp(true, 0, 0, 0);
+        for (uint32_t r = 0; r < rows; ++r) {
+            AscendC::DataCopyPad(stage, gm[r * pitch], cp, pp);
+            AscendC::PipeBarrier<PIPE_ALL>();
+            AscendC::Cast(dst[r * cols], stage, AscendC::RoundMode::CAST_NONE, cols);
+            AscendC::PipeBarrier<PIPE_ALL>();
+        }
+    }
+}
+
+/* The same store at the caller's width: narrow `src` through `stage`, then write the column range.
+ *
+ * WHY THE TWO ARMS, AND WHY THE SLOW ONE IS NOT AVOIDABLE. DataCopyPad states the UB-side gap
+ * between rows in 32-BYTE BLOCKS, so it can only skip a row of `cols` 2-byte elements when cols is
+ * a multiple of 16 -- and hidden_size is only guaranteed a multiple of 8, so the LAST column chunk
+ * can be exactly 8 short of that. Its rows then go one at a time, each narrowed into the staging
+ * plane at offset 0 so both the fp32 source (cols*4 is a multiple of 32) and the narrow source (the
+ * plane's own base) are aligned. Only the instruction count differs between the arms; the bytes
+ * written are the same. At fp32 `Narrowed` hands back `src` itself and this is one plain store. */
+template <typename T>
+__aicore__ inline void StoreStripeNarrowed(const AscendC::GlobalTensor<T>& gm,
+                                           const AscendC::LocalTensor<T>& stage,
+                                           const AscendC::LocalTensor<float>& src, uint32_t rows, uint32_t cols,
+                                           uint32_t pitch)
+{
+    constexpr uint32_t NARROW_ROW_ALIGN = AscendC::ONE_BLK_SIZE / 2; // 16 two-byte elements per block
+    if constexpr (sizeof(T) == sizeof(float)) {
+        (void)stage;
+        StoreStripe(gm.template ReinterpretCast<float>(), src, rows, cols, pitch);
+    } else if (cols == pitch) {
+        const AscendC::LocalTensor<T> n = Narrowed<T>(stage, src, rows * cols);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        StoreToGm<T>(gm, n, rows * cols); // one burst -- see LoadStripe
+    } else if (cols % NARROW_ROW_ALIGN == 0) {
+        const AscendC::LocalTensor<T> n = Narrowed<T>(stage, src, rows * cols);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        AscendC::DataCopyExtParams cp(static_cast<uint16_t>(rows), cols * static_cast<uint32_t>(sizeof(T)), 0,
+                                      (pitch - cols) * static_cast<uint32_t>(sizeof(T)), 0);
+        AscendC::DataCopyPad(gm, n, cp);
+    } else {
+        for (uint32_t r = 0; r < rows; ++r) {
+            const AscendC::LocalTensor<T> n = Narrowed<T>(stage, src[r * cols], cols);
+            AscendC::PipeBarrier<PIPE_ALL>();
+            StoreToGm<T>(gm[r * pitch], n, cols);
+            AscendC::PipeBarrier<PIPE_ALL>();
+        }
+    }
+}
+
 } // namespace SingleLayerLstmVec
 
 #endif // OPS_RNN_SINGLE_LAYER_LSTM_VEC_HELPER_H

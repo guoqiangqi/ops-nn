@@ -195,7 +195,8 @@ void RunShape(const Shape& s, bool fullOutputs)
     ASSERT_TRUE(SingleLayerLstmBudget::RecurrenceFits(s.b, s.h, s.t, mBlk, kInBytes));
     uint32_t tChunk = 0;
     uint32_t kChunk = 0;
-    ASSERT_TRUE(SingleLayerLstmBudget::PickProjTiling(mBlk, s.i, s.h, s.t, kInBytes, &tChunk, &kChunk));
+    uint32_t nc = 0;
+    ASSERT_TRUE(SingleLayerLstmBudget::PickProjTiling(mBlk, s.i, s.h, s.t, kInBytes, &tChunk, &kChunk, &nc));
 
     const size_t seqBytes = static_cast<size_t>(s.t) * s.b * s.h * sizeof(float);
     GmBuffer x = AllocGm(static_cast<size_t>(s.t) * s.b * s.i * sizeof(float));
@@ -230,6 +231,7 @@ void RunShape(const Shape& s, bool fullOutputs)
     td->blockDim = s.b / mBlk;
     td->tChunk = tChunk;
     td->kChunk = kChunk;
+    td->projNChunk = nc;
     uint32_t offset = 0;
     td->offIgates = offset;
     offset += s.t * s.b * kGates * s.h;

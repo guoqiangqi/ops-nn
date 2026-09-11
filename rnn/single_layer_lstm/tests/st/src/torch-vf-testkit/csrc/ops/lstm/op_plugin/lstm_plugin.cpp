@@ -17,6 +17,7 @@
 #include <torch/autograd.h>
 #include <torch/library.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
@@ -435,8 +436,9 @@ void CheckTestkitScope(const at::Tensor &input, bool needs_backward, bool has_bi
                 " is legal for lstm.input; this operator implements fp32, fp16 and bf16");
     TORCH_CHECK(!needs_backward || dt == at::kFloat, "npu_vf_testkits.lstm: ", dt,
                 " runs forward, but the backward here is fp32 only -- SingleLayerLstmGrad declares "
-                "no bf16 and this testkit's launcher builds one width. Run it under "
-                "torch.inference_mode() to exercise the forward.");
+                "no bf16 and this testkit's launcher builds one width. This call has an input that "
+                "requires grad under an enabled grad mode, so a backward is reachable; detach the "
+                "inputs or run under torch.inference_mode() to exercise the forward.");
 
     TORCH_CHECK(!bidirectional,
                 "npu_vf_testkits.lstm: bidirectional is legal for lstm.input and in scope for the "
@@ -524,16 +526,24 @@ public:
         const at::Tensor &c0_all = hx_and_params[1];
 
         const int64_t H = h0_all.size(2);
-        /* AlignTo(.., kC0), not AlignHidden: this path is fp32 only. The backward it saves for is
-         * SingleLayerLstmGrad, whose direct-launch wrapper here builds one width -- see
-         * op_kernel/lstm_grad_launch.cpp. CheckShapeContract refuses the narrow dtypes before
-         * this line, so the two rules cannot come apart silently. */
-        const int64_t hp = AlignTo(H, kC0);
+        /* THE SAME DTYPE-AWARE RULE AS lstm_npu, and it has to be: this is the Autograd-key
+         * forward, so it is what a narrow-dtype call reaches whenever grad mode is on -- which is
+         * the ordinary case for a harness that never calls backward. Padding with the fp32 rule
+         * here sent input_size 33 to 40 instead of 48 at fp16, and tiling then refused it for not
+         * being a multiple of 16. At fp32 both expressions give the same number, so the fp32 path
+         * is unchanged.
+         *
+         * The BACKWARD is still fp32 only, enforced in CheckTestkitScope by `grad_reachable`: a
+         * narrow call only gets here when no input requires grad, so the gradients this forward
+         * saves for can never be asked of it. */
+        const auto dt_ = input.scalar_type();
+        const int64_t hp = AlignHidden(H, dt_, num_layers);
         const int64_t input_size = input.size(2);
 
         /* The whole stack, and everything handed to the backward, is kept at the padded widths.
          * Slicing the archives back down here would only mean padding them again on the way in. */
-        auto layer_input = PadTail(batch_first ? input.transpose(0, 1) : input, AlignTo(input_size, kC0));
+        auto layer_input = PadTail(batch_first ? input.transpose(0, 1) : input,
+                                   AlignTo(input_size, InputC0(dt_)));
         std::vector<at::Tensor> saved, hy_layers, cy_layers;
         saved.reserve(static_cast<size_t>(num_layers) * kSavedPerLayer);
 
@@ -578,7 +588,11 @@ public:
         const bool batch_first = ctx->saved_data["batch_first"].toBool();
         const int64_t H = ctx->saved_data["hidden"].toInt();
         const int64_t input_size = ctx->saved_data["input_size"].toInt();
-        const int64_t hp = AlignTo(H, kC0); // fp32 only, as in forward above
+        /* Derived from the saved tensors rather than hard-coded to kC0, so that forward and
+         * backward cannot pad to different widths. Reachable only at fp32 today (see
+         * `grad_reachable`), where this equals AlignTo(H, kC0). */
+        const auto dt_ = saved[0].scalar_type();
+        const int64_t hp = AlignHidden(H, dt_, L);
 
         auto grad_out = grad_outputs[0];
         auto grad_hy = grad_outputs[1];
@@ -664,7 +678,26 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> lstm_autograd(const at::Tensor &i
                                                              bool bidirectional, bool batch_first)
 {
     const c10::OptionalDeviceGuard guard(input.device());
-    CheckTestkitScope(input, /*needs_backward=*/true, has_biases, dropout, bidirectional);
+
+    /* WHETHER A BACKWARD CAN HAPPEN IS A PROPERTY OF THE TENSORS, NOT OF WHICH ENTRY POINT RAN.
+     *
+     * This is the Autograd-key registration, so it is what a plain call reaches whenever the caller
+     * is not inside inference_mode -- including a harness that only ever compares forward outputs.
+     * Refusing the narrow dtypes here unconditionally turned every fp16 and bf16 forward case into
+     * an error, which is what the first TTK run reported: 13 of 20 cases failed on a backward that
+     * was never going to run.
+     *
+     * The precise condition is the one autograd itself uses: a graph is built, and backward is
+     * therefore reachable, only if grad mode is on AND some input requires grad. When neither
+     * holds, LstmFunction::apply still runs but its backward is unreachable, so the narrow dtypes
+     * are as safe here as they are in lstm_npu. */
+    const bool grad_reachable =
+        at::GradMode::is_enabled() &&
+        (input.requires_grad() ||
+         std::any_of(hx.begin(), hx.end(), [](const at::Tensor &t) { return t.requires_grad(); }) ||
+         std::any_of(params.begin(), params.end(), [](const at::Tensor &t) { return t.requires_grad(); }));
+
+    CheckTestkitScope(input, /*needs_backward=*/grad_reachable, has_biases, dropout, bidirectional);
     CheckShapeContract(input, hx, params, num_layers, batch_first);
 
     std::vector<at::Tensor> hx_and_params;

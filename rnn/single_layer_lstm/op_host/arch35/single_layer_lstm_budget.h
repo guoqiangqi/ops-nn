@@ -74,11 +74,12 @@ constexpr uint32_t MAX_CLUSTERS = 16;
  * REFUSE. Clamping to something that does not fit is the failure this whole file exists to avoid.
  */
 inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_t steps, uint32_t inBytes,
-                           uint32_t* tChunk, uint32_t* kChunk)
+                           uint32_t* tChunk, uint32_t* kChunk, uint32_t* nChunk)
 {
     constexpr uint32_t FSZ = static_cast<uint32_t>(sizeof(float));
     *tChunk = 0;
     *kChunk = 0;
+    *nChunk = 0;
     if (mBlk == 0 || inSize == 0 || hid == 0 || steps == 0 || inBytes == 0) {
         return false;
     }
@@ -114,6 +115,33 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
      * L0A, L0B, L1 and UB keep the real width. No fault was observed on any of them, and inflating
      * them would refuse shapes that run. */
     const uint32_t capL0C = (inBytes < FSZ) ? (SingleLayerLstmCube::CAP_L0C / 2) : SingleLayerLstmCube::CAP_L0C;
+    /* AND A SECOND, SEPARATE NARROW-OPERAND BOUND: THE M EXTENT ITSELF. Same device error, same
+     * absence of an explanation, and it is NOT the byte cap above wearing a different hat -- the
+     * faults below sit well inside it.
+     *
+     *     m (aligned)  n (aligned)  operands  result
+     *     1024         16           fp16      passes     (T=512 B=8 I=16 H=16)
+     *     1344         16           fp16      passes     (T=672 B=8 I=16 H=16)
+     *     1360         16           fp16      AICORE error 171   (T=680, 87 KB of L0C)
+     *     1408 .. 1792 16           fp16      AICORE error 171
+     *     2048         16           fp16      AICORE error 171   (T=1024 B=8 I=8 H=16)
+     *     2048         16           fp32      passes             -- the same shape, fp32 operands
+     *     1344         16           fp16      AICORE error 171   at mBlk=3, blockDim=1
+     *
+     * So the fault is not a function of the L0C footprint: 87 KB faults while 112 KB and 160 KB
+     * pass, and one of the faulting points passes at fp32 with byte-for-byte the same L0C tile. It
+     * does track the M extent, and at mBlk=3 it appears lower still, which is why the bound is set
+     * at 1024 rather than just under the 1344 that passed: 1024 is measured good, is a third below
+     * the lowest observed fault, and is the M the shipped kernel actually reached at H=32, where
+     * the byte cap held m to 1024 on its own. That is why the bound was invisible until the N axis
+     * was tiled -- once one gate no longer had to fit L0C whole, nothing kept M small.
+     *
+     * The last row is reproducible on the unmodified kernel as well, so it is a pre-existing defect
+     * this bound also closes rather than one the tiling introduced.
+     *
+     * Raise it only together with an explanation of the boundary. "L0C is fp32 and should not care
+     * about the operand width" is the reasoning the measurements above contradict twice. */
+    const uint32_t capM = (inBytes < FSZ) ? 1024U : 0U; // 0 = no bound
     /* input_size must be C0-aligned, and `kChunk` must DIVIDE I exactly. A ragged K tail would need
      * a different fractal count on the last block, i.e. a second code path in the innermost loop --
      * the kind of asymmetry that is right on the shapes you tried and wrong on the rest.
@@ -123,52 +151,94 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
         return false;
     }
 
-    // Largest K block whose [kChunk, H] B tile fits L0B, subject to dividing I exactly.
-    uint32_t kb = 0;
-    for (uint32_t k = inSize; k >= c0; k -= c0) {
-        if (inSize % k != 0) {
-            continue;
-        }
-        const uint32_t bElems = SingleLayerLstmCube::CeilDiv(hid, c0) * SingleLayerLstmCube::CeilAlign(k, SingleLayerLstmCube::CUBE_BLOCK) * c0;
-        if (bElems * inBytes <= SingleLayerLstmCube::CAP_L0B) {
-            kb = k;
-            break;
-        }
-    }
-    if (kb == 0) {
-        return false;
-    }
-    const uint32_t bElems = SingleLayerLstmCube::CeilDiv(hid, c0) * SingleLayerLstmCube::CeilAlign(kb, SingleLayerLstmCube::CUBE_BLOCK) * c0;
-    const uint32_t bBytes = SingleLayerLstmCube::CeilAlign(bElems * inBytes, SingleLayerLstmCube::C0_BYTES);
-    /* The bias tile in L1. It is fp32 and it is NOT part of the B tile, and it was missing from this
-     * sum until the dtype width made every term here have to be named explicitly: the kernel's
-     * SingleLayerLstmProj::Layout takes BtElems(hid) floats of L1 after the A and B tiles, so a
-     * budget without it accepts a shape whose L1 is that much over. It is 512 bytes at H=128 against
-     * a 512 KB cap, which is exactly why it survived -- an under-count that only bites at the
-     * boundary is the kind this file exists to keep out. */
-    const uint32_t biasBytes = SingleLayerLstmCube::CeilAlign(SingleLayerLstmCube::BtElems(hid) * FSZ, SingleLayerLstmCube::C0_BYTES);
+    /* THREE CHUNKS, PICKED OUTERMOST FIRST, AND ONLY ONE OF THEM IS FREE OF hidden_size.
+     *
+     * `tChunk` is how many timesteps share one cube pass, `kChunk` how much of input_size goes to
+     * L0 at once, and `nChunk` how many columns of ONE GATE are computed per cross-core round. The
+     * last one is why hidden_size no longer bounds this phase: the B tile is [kChunk, nChunk], the
+     * L0C accumulator [m, nChunk] and the drained UB plane [rowsMax, nChunk], so H enters only as
+     * the number of rounds. It used to cap H at 1024 in fp32 and, at batch 1024, at 512 in fp16.
+     *
+     * tChunk descends first because it is throughput: more timesteps per pass is fewer passes. For
+     * each candidate the K block is the largest divisor of input_size that fits L0A and leaves L0B
+     * room for at least one fractal of N, and N then takes what all four buffers allow. */
+    const uint32_t hAl = SingleLayerLstmCube::CeilAlign(hid, SingleLayerLstmCube::CUBE_BLOCK);
+    /* Headroom on the UB estimate for the Bump's 32-byte rounding on the one plane it allocates,
+     * plus the bias row phase A reads. Small and fixed; the kernel's own L.ubBytes is the exact
+     * figure and this only has to keep the estimate from over-picking. */
+    constexpr uint32_t PROJ_SLACK = 8U * 1024;
 
-    const uint32_t rows = SingleLayerLstmFwd::SPLIT ? SingleLayerLstmCube::CeilDiv(mBlk, 2) : mBlk; // rows one AIV drains
-    /* tChunk must DIVIDE T exactly. The A tile lays row r's timesteps at NZ rows
-     * [r*tChunk, r*tChunk + tc), so a short last chunk leaves GAPS between the batch rows -- the M
-     * extent stops being tc*mBlk and the Fixpipe split stops matching. Restricting to divisors
-     * removes the partial chunk instead of adding a second addressing path for it. */
     for (uint32_t tc = steps; tc >= 1; --tc) {
         if (steps % tc != 0) {
+            if (tc == 1) {
+                break;
+            }
             continue;
         }
         const uint32_t m = tc * mBlk;
-        // A: the whole [m, I] stays in L1 for the chunk; only [m, kChunk] goes to L0A per k block.
-        const uint32_t a1Elems = SingleLayerLstmCube::CeilDiv(inSize, c0) * SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * c0;
-        const uint32_t a2Elems = SingleLayerLstmCube::CeilDiv(kb, c0) * SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * c0;
-        const uint32_t cElems = SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * SingleLayerLstmCube::CeilAlign(hid, SingleLayerLstmCube::CUBE_BLOCK);
-        const uint32_t l1Bytes = SingleLayerLstmCube::CeilAlign(a1Elems * inBytes, SingleLayerLstmCube::C0_BYTES) + bBytes + biasBytes;
-        const uint32_t ubBytes = SingleLayerLstmCube::CeilAlign(tc * rows * hid * FSZ, SingleLayerLstmCube::C0_BYTES) // drained plane
-                                 + SingleLayerLstmCube::CeilAlign(GATES * hid * FSZ, SingleLayerLstmCube::C0_BYTES);  // the bias row
-        if (a2Elems * inBytes <= SingleLayerLstmCube::CAP_L0A && cElems * FSZ <= capL0C && l1Bytes <= SingleLayerLstmCube::CAP_L1 &&
-            ubBytes <= SingleLayerLstmCube::CAP_UB) {
+        const uint32_t mAl = SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK);
+        if (capM != 0 && mAl > capM) {
+            if (tc == 1) {
+                break; // mBlk alone is over the bound: no tChunk can fix it
+            }
+            continue;
+        }
+        const uint32_t rowsMax = SingleLayerLstmFwd::SPLIT ? SingleLayerLstmCube::CeilDiv(m, 2) : m;
+        /* A: the whole [m, I] stays in L1 for the chunk; only [m, kChunk] goes to L0A per k block. */
+        const uint32_t a1Elems = SingleLayerLstmCube::CeilDiv(inSize, c0) * mAl * c0;
+        const uint32_t a1Bytes = SingleLayerLstmCube::CeilAlign(a1Elems * inBytes, SingleLayerLstmCube::C0_BYTES);
+        if (a1Bytes >= SingleLayerLstmCube::CAP_L1) {
+            if (tc == 1) {
+                break;
+            }
+            continue;
+        }
+
+        for (uint32_t k = inSize; k >= c0; k -= c0) {
+            if (inSize % k != 0) {
+                continue;
+            }
+            const uint32_t kAl = SingleLayerLstmCube::CeilAlign(k, SingleLayerLstmCube::CUBE_BLOCK);
+            const uint32_t a2Elems = SingleLayerLstmCube::CeilDiv(k, c0) * mAl * c0;
+            if (a2Elems * inBytes > SingleLayerLstmCube::CAP_L0A) {
+                continue;
+            }
+            /* N per buffer. L0B holds [kChunk, nChunk] at the caller's width, L0C holds [m, nChunk]
+             * in fp32 under the halved cap, and one drained plane is [rowsMax, nChunk] in UB. */
+            uint32_t n = SingleLayerLstmCube::CAP_L0B / (kAl * inBytes);
+            const uint32_t byL0C = capL0C / (mAl * FSZ);
+            const uint32_t byUb = (SingleLayerLstmCube::CAP_UB - PROJ_SLACK) / (rowsMax * FSZ);
+            if (n > byL0C) {
+                n = byL0C;
+            }
+            if (n > byUb) {
+                n = byUb;
+            }
+            if (n > hAl) {
+                n = hAl;
+            }
+            n = n / SingleLayerLstmCube::CUBE_BLOCK * SingleLayerLstmCube::CUBE_BLOCK;
+            /* L1 last, and it can only make n smaller. A is fixed for this tc, so the B tile and
+             * the bias tile take what is left. */
+            while (n >= SingleLayerLstmCube::CUBE_BLOCK) {
+                const uint32_t bElems = SingleLayerLstmCube::CeilDiv(n, c0) * kAl * c0;
+                const uint32_t l1Bytes =
+                    a1Bytes + SingleLayerLstmCube::CeilAlign(bElems * inBytes, SingleLayerLstmCube::C0_BYTES) +
+                    SingleLayerLstmCube::CeilAlign(SingleLayerLstmCube::BtElems(n) * FSZ, SingleLayerLstmCube::C0_BYTES);
+                if (l1Bytes <= SingleLayerLstmCube::CAP_L1) {
+                    break;
+                }
+                n -= SingleLayerLstmCube::CUBE_BLOCK;
+            }
+            if (n < SingleLayerLstmCube::CUBE_BLOCK) {
+                continue;
+            }
+            if (n > hid) {
+                n = hid; // one chunk covers the gate; hid itself need only be a multiple of 8
+            }
             *tChunk = tc;
-            *kChunk = kb;
+            *kChunk = k;
+            *nChunk = n;
             return true;
         }
         if (tc == 1) {
@@ -178,22 +248,63 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
     return false;
 }
 
-/* Phase B: does the persistent recurrence itself fit? Reads SingleLayerLstmFwd::Layout -- the very object the
- * kernel builds -- rather than re-deriving its extents.
+/* Phase B: does the persistent recurrence itself fit? Reads SingleLayerLstmFwd::Layout -- the very
+ * object the kernel builds -- rather than re-deriving its extents.
+ *
+ * WHAT THIS NO LONGER BOUNDS IS hidden_size. Both axes of the recurrence GEMM are tiled and the
+ * weights fall back to streaming when L1 cannot hold them, so L0A, L0B, L0C and the weight side of
+ * L1 are all fixed-size whatever H is. What still scales with H is the A tile -- h_{t-1} is
+ * [mBlk, H] and stays whole in L1 because every k-chunk reads a column range of it -- and, at the
+ * narrow dtypes, the UB staging the widening needs. Those are what a refusal now means.
  *
  * THE ON-CHIP EXTENTS DO NOT DEPEND ON `inBytes` AND THE UB FOOTPRINT DOES. Phase B is fp32 for
- * every dtype, so L0A, L0B, L0C and L1 are what they always were -- which is why hidden_size's
- * ceiling stays near 128 at fp16 and bf16 instead of rising to 176. What the narrow dtypes add is
- * in UB: two staging planes for the outputs, and the chunk that widens W_hh^T. `inBytes` is passed
- * to Layout so that L.ubBytes accounts for both. */
+ * every dtype, so the cube-side budget is counted in fp32 bytes at fp16 and bf16 too. What the
+ * narrow dtypes add is in UB: two staging planes for the outputs, and the chunk that widens
+ * W_hh^T. `inBytes` is passed to Layout so that L.ubBytes accounts for both. */
 inline bool RecurrenceFits(uint32_t batch, uint32_t hid, uint32_t steps, uint32_t mBlk, uint32_t inBytes)
 {
     if (hid == 0 || hid % SingleLayerLstmFwd::C0F != 0 || mBlk == 0 || inBytes == 0 || batch % mBlk != 0) {
         return false;
     }
     const SingleLayerLstmFwd::Layout L(batch, hid, steps, mBlk, inBytes);
-    return L.aElems * sizeof(float) <= SingleLayerLstmCube::CAP_L0A && L.bElems * sizeof(float) <= SingleLayerLstmCube::CAP_L0B &&
-           L.cElems * sizeof(float) <= SingleLayerLstmCube::CAP_L0C && L.l1Bytes <= SingleLayerLstmCube::CAP_L1 && L.ubBytes <= SingleLayerLstmCube::CAP_UB;
+    if (L.kChunk == 0 || L.nChunk == 0) {
+        return false; // not even one fractal fits L0A or L0B -- the chunk pickers said so
+    }
+    /* L0B HOLDS ONE [kChunk, nChunk] TILE, NOT A WHOLE GATE. Checking L.bElems here is what capped
+     * hidden_size at 128: bElems is the L1 region, which is a whole gate whenever the weights are
+     * resident and is then four to sixteen times the L0 tile.
+     *
+     * L0A LIKEWISE HOLDS `aL0Elems`, not `aElems`: the whole A tile when it fits there and one
+     * [m, kChunk] chunk when it does not.
+     *
+     * L0C IS FOUR TILES, NOT ONE. cOff[] takes four of them from the same bump, and this line
+     * compared a single tile against the whole capacity -- an under-count by 4x that never bit
+     * because a gate-sized tile at H=128 is 32 KB against 256 KB. It is spelled out now because the
+     * chunking changes what cElems means and a stale factor here would be invisible. */
+    return L.aL0Elems * sizeof(float) <= SingleLayerLstmCube::CAP_L0A &&
+           L.bChunkElems * sizeof(float) <= SingleLayerLstmCube::CAP_L0B &&
+           GATES * L.cElems * sizeof(float) <= SingleLayerLstmCube::CAP_L0C &&
+           L.l1Bytes <= SingleLayerLstmCube::CAP_L1 && L.ubBytes <= SingleLayerLstmCube::CAP_UB;
+}
+
+/* Workspace, in fp32 ELEMENTS, for the fp32 image of W_hh^T -- 0 in every case but one.
+ *
+ * It is needed only when the caller's dtype is narrow AND the four gates no longer stay resident in
+ * L1. At fp32 the cube streams the caller's own `w`; when the gates are resident the AIVs widen
+ * straight into L1 and memory is never involved. ONE copy for the whole grid: every cluster reads
+ * all of W, so a per-cluster copy would multiply this by blockDim and reintroduce a hidden_size
+ * ceiling in workspace instead of in L1.
+ *
+ * Call it with the SAME arguments RecurrenceFits was given. It builds the same Layout and reads the
+ * same `wResident`, so the host cannot allocate for one mode while the kernel runs the other. */
+inline uint32_t RecurrenceWeightImageFloats(uint32_t batch, uint32_t hid, uint32_t steps, uint32_t mBlk,
+                                           uint32_t inBytes)
+{
+    if (inBytes == sizeof(float) || hid == 0 || mBlk == 0 || batch % mBlk != 0) {
+        return 0;
+    }
+    const SingleLayerLstmFwd::Layout L(batch, hid, steps, mBlk, inBytes);
+    return L.wResident ? 0U : GATES * hid * hid;
 }
 
 } // namespace SingleLayerLstmBudget
