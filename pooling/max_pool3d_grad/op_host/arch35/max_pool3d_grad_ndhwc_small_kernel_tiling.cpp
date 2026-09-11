@@ -33,7 +33,10 @@ void MaxPool3DGradNDHWCTilingImpl::DoBufferCalculate()
     int64_t cAligned = Ops::Base::CeilAlign(splitData.cOutputInner, baseData.maxDataNumInOneBlock);
 
     int64_t kernelVolume = inputData->dKernel * inputData->hKernel * inputData->wKernel;
-    bool useBigKernel = (inputData->cX <= baseData.vRegSize && kernelVolume >= BIG_KERNEL_THRESHOLD);
+    // P0-38: C 门不再在此判定 —— cX 超出 vReg 时由 big-kernel tiling 做 C 轴 tile
+    // (cOutputInner = chunk)，本分支只看 kv；argmax 布局为 [windows][cChunk]，
+    // 故 argmaxBufferSize 按 cOutputInner 计（原 cX 仅在 cOutputOuter==1 时等值）。
+    bool useBigKernel = (kernelVolume >= BIG_KERNEL_THRESHOLD);
 
     if (useBigKernel) {
         splitData.inputBufferSize = kernelVolume * cAligned * baseData.inputBytes;
@@ -42,7 +45,7 @@ void MaxPool3DGradNDHWCTilingImpl::DoBufferCalculate()
         splitData.outputBufferSize = splitData.nOutputInner * splitData.dOutputInner * splitData.hOutputInner *
                                      splitData.wOutputInner * cAligned * FLOAT32_SIZE;
         splitData.argmaxBufferSize = splitData.nOutputInner * inputData->dGrad * inputData->hGrad * inputData->wGrad *
-                                     inputData->cX * baseData.indexBytes;
+                                     splitData.cOutputInner * baseData.indexBytes;
 
         int64_t mergeFloats = cAligned > 64 ? cAligned : 64;
         int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER + mergeFloats * FLOAT32_SIZE;
@@ -135,7 +138,8 @@ void MaxPool3DGradNDHWCTilingImpl::SetTilingData(gert::TilingContext* context)
     tilingData->cOutputOuter = splitData.cOutputOuter;
 
     int64_t kernelVolume = inputData->dKernel * inputData->hKernel * inputData->wKernel;
-    isBigKernel = (inputData->cX <= baseData.vRegSize && kernelVolume >= BIG_KERNEL_THRESHOLD) ? 1 : 0;
+    // P0-38: C 任意值可走 big kernel（cX > vReg/bytes 时 tiling 按 C 轴 tile），只看 kv
+    isBigKernel = (kernelVolume >= BIG_KERNEL_THRESHOLD) ? 1 : 0;
     tilingData->isBigKernel = isBigKernel;
 }
 

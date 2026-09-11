@@ -14,7 +14,9 @@
  *
  * Capability gate (SE spec 2.4.4 preconditions):
  *   - NDHWC format, dilation == 1, total elements <= INT32;
- *   - C fits in vReg (cX <= vRegSize) and large kernel (kv >= 128);
+ *   - large kernel (kv >= 128); C unconstrained: cX <= vReg/bytes runs as a single
+ *     tile (design branch ①), cX beyond that splits into C-axis tiles of
+ *     cOutputInner = vReg/bytes + tail (P0-38) — tile register paths identical;
  *   - overlap scenario only (phase-1): the whole HW plane stays per core so the
  *     argmax covers a full NC plane resident in UB for the backward gather;
  *   - kernel tile fits the input buffer (UB does not split a window);
@@ -67,8 +69,12 @@ bool MaxPool3DGradNDHWCBigKernelTiling::IsCapable()
     // 覆盖设计书分支①"c 大在 c 上做并发"。原 vRegSize/2 只是 fp16 的元素数换算（半宽），
     // 正确边界 = vRegSize / dtypeSize。前向 c0 按 vlIdx(64) 分块（P0-27），反向 cBase
     // 按 BATCH_LANE_CAP(64) 分块（P0-24）。
-    const int64_t cLimit = static_cast<int64_t>(ndhwcBase->GetBaseData().vRegSize / inputData.inputBytes);
-    bool bigKernelShape = inputData.cX <= cLimit && kv >= BIG_KERNEL_THRESHOLD;
+    // P0-38: cX 超出 cLimit 时不再拒绝 —— 按 C 轴 tile（cOutputInner = cLimit, cOutputOuter =
+    // ceil(cX/cLimit)），argmax/grad/y 逐通道独立，tile 间零交互；tile 内寄存器路径与
+    // 单 tile C<=cLimit 完全一致（c0/cBase 分块已就绪）。
+    const int64_t cLimit = static_cast<int64_t>(ndhwcBase->GetBaseData().vRegSize / ndhwcBase->GetBaseData().inputBytes);
+    const int64_t cChunk = inputData.cX < cLimit ? inputData.cX : cLimit;
+    bool bigKernelShape = kv >= BIG_KERNEL_THRESHOLD;
     if (!bigKernelShape) {
         OP_LOGI("IsCapable", "not a big-kernel shape: cX=%ld, kv=%ld", inputData.cX, kv);
         return false;
@@ -88,7 +94,7 @@ bool MaxPool3DGradNDHWCBigKernelTiling::IsCapable()
     split.dOutputInner = inputData.dX;
     split.hOutputInner = inputData.hX;
     split.wOutputInner = inputData.wX;
-    split.cOutputInner = inputData.cX;
+    split.cOutputInner = cChunk;
 
     ndhwcBase->DoBufferCalculate();
     if (split.totalBufferSize > ndhwcBase->GetBaseData().availableUb) {
@@ -106,10 +112,13 @@ bool MaxPool3DGradNDHWCBigKernelTiling::IsCapable()
 
 int64_t MaxPool3DGradNDHWCBigKernelTiling::splitData2HwPlaneBytes(const Pool3DGradNDHWCSplitInfo& split) const
 {
-    int64_t gradBytes = inputData.dGrad * inputData.hGrad * inputData.wGrad * inputData.cX *
-                        ndhwcBase->GetBaseData().inputBytes;
-    int64_t indexBytes = inputData.dGrad * inputData.hGrad * inputData.wGrad * inputData.cX *
-                         ndhwcBase->GetBaseData().indexBytes;
+    // P0-38: 逐 tile 检查（grad 行距 = cAligned(chunk)，argmax 行距 = chunk 原值）
+    const auto& baseData = ndhwcBase->GetBaseData();
+    int64_t cAligned = Ops::Base::CeilAlign(split.cOutputInner, baseData.maxDataNumInOneBlock);
+    int64_t gradBytes = inputData.dGrad * inputData.hGrad * inputData.wGrad * cAligned *
+                        baseData.inputBytes;
+    int64_t indexBytes = inputData.dGrad * inputData.hGrad * inputData.wGrad * split.cOutputInner *
+                         baseData.indexBytes;
     return gradBytes + indexBytes;
 }
 
@@ -120,15 +129,19 @@ ge::graphStatus MaxPool3DGradNDHWCBigKernelTiling::DoOpTiling()
     split.dOutputInner = inputData.dX;
     split.hOutputInner = inputData.hX;
     split.wOutputInner = inputData.wX;
-    split.cOutputInner = inputData.cX;
+    // P0-38: C 轴 tile —— chunk = min(cX, vReg 元素数)；cX <= cLimit 时 cOutputOuter==1，
+    // 与历史行为逐字节一致（含 P0-37 待验 case 11/27/28/40/41 的单 tile 配置）
+    const int64_t cLimit = static_cast<int64_t>(ndhwcBase->GetBaseData().vRegSize / ndhwcBase->GetBaseData().inputBytes);
+    const int64_t cChunk = inputData.cX < cLimit ? inputData.cX : cLimit;
+    split.cOutputInner = cChunk;
     split.dOutputOuter = 1;
     split.hOutputOuter = 1;
     split.wOutputOuter = 1;
-    split.cOutputOuter = 1;
+    split.cOutputOuter = (inputData.cX + cChunk - 1) / cChunk;
     split.dOutputTail = inputData.dX;
     split.hOutputTail = inputData.hX;
     split.wOutputTail = inputData.wX;
-    split.cOutputTail = inputData.cX;
+    split.cOutputTail = inputData.cX - (split.cOutputOuter - 1) * cChunk;
     split.nOutputInner = 1;
     split.nOutputTail = 1;
     split.nOutputOuter = inputData.nX;
@@ -155,7 +168,8 @@ ge::graphStatus MaxPool3DGradNDHWCBigKernelTiling::DoOpTiling()
             split.totalBufferSize = wholeTotalSize;
         }
     }
-    int64_t totalBlocks = inputData.nX;
+    // P0-38: totalBlocks 含 C 轴 tile 数（N → C → D → H → W 五级分解已就绪）
+    int64_t totalBlocks = inputData.nX * split.cOutputOuter;
     split.normalCoreProcessNum = (totalBlocks + coreNum_ - 1) / coreNum_;
     split.usedCoreNum = (totalBlocks + split.normalCoreProcessNum - 1) / split.normalCoreProcessNum;
     split.tailCoreProcessNum = totalBlocks - split.normalCoreProcessNum * (split.usedCoreNum - 1);

@@ -589,3 +589,79 @@ case 70（C=8 wF=8 八窗满组）/71（fp32 C=16 wF=4 满组）通过——A3 �
 - 资产：坑账 12 条、§11 对照表、P0-26~36 完整指纹链
 
 phase-2 移交不变：perf 采数 / P0-26 / 滑窗 / 多核 / MERGE 激活。
+
+## 15. P0-38：C 轴 tile——cX > vReg/bytes 不再回退 SIMT（2026-09-11）
+
+### 15.1 方案：输出侧 C 切块（复用既有五级分解），非 v3 SPLIT_C
+
+用户需求：C>128（fp16）能否 big kernel。分析结论：**argmax/scatter 逐通道独立，
+tile 间零交互**，故选输出 tiling 而非 v3 式 kernel 内 SPLIT_C（SplitChannelProcess
+需要 kernel 内改搬运粒度；输出 tiling 只动 tiling 层，寄存器路径零改动）：
+
+- tiling：`chunk = min(cX, vReg/bytes)`（fp16/bf16=128，fp32=64）；
+  `cOutputInner=chunk, cOutputOuter=ceil(cX/chunk), cOutputTail=余数`；
+  `totalBlocks = nX × cOutputOuter` —— N→C→D→H→W 五级分解与 ScalarCompute
+  均为既有设施，kernel 入口零改动。
+- **cX ≤ chunk 时 cOutputOuter==1，与历史行为逐字节一致**（含 P0-37 待验
+  case 11/27/28/40/41 的单 tile 配置不受影响）。
+- 尾 tile（cOutputTail < chunk）驻留等值判定失败（wholeTileBytes 按 tile 实际
+  cOutputAligned_ 计算，更小）→ 自动回退已验证的逐窗路径，正确不驻留。
+
+### 15.2 kernel 侧语义拆分：cDim_（GM）vs cOutputActual_（UB）
+
+- `cDim_` 保持全量 C：仅用于 GM 编址/跨距（CopyInGrad/CopyOut/CopyInMultiRows_3D
+  的 GM src/dst stride、CalcKernelSize 的 curInOffset、tileInOffset）。
+- 全部 UB 布局改用 tile 本地量：窗口暂存行距 `cOutputAligned_`、argmax 行距
+  `cOutputActual_`、grad 缓存行距 `cOutputAligned_`、y tile 行距 `cOutputAligned_`、
+  A3 模式生成维度 `cOutputActual_`、反向 `cCnt = cOutputActual_`。
+- 搬运 stride 单位（dav_3510 `CopyGmToUbufAlignV2/CopyUbufToGmAlignV2` 定论，
+  坑账新增依据）：**DataCopyPad GM 侧=字节，UB 侧=32B 块**（`align32(blockLen)+
+  stride×32`；cOutputAligned_*bytes == align32(cOutputActual_*bytes) 恒成立，
+  故 UB 侧 dstStride 恒 0 可行）；LoopMode 双侧=字节。分块搬运新增
+  `srcStride = (cDim_-cOutputActual_)*bytes`（GM 侧行内跳过其余通道）。
+- 整图驻留判定从 Init 移到 ScalarCompute（需本 tile 实际 C）；merge/池容量按
+  chunk 计（`tilingData_.cOutputInner`），与 tiling 侧 wholeTotalSize 口径一致。
+
+### 15.3 tiling 侧改动
+
+- IsCapable：删除 `cX <= cLimit` 拒绝条件（kv 门与 overlap 门不变）；
+  IsCapable/DoOpTiling 均先设 `split.cOutputInner = chunk` 再 DoBufferCalculate。
+- `argmaxBufferSize` 公式 `inputData->cX → splitData.cOutputInner`（布局
+  [windows][cChunk]；原 cX 仅在 cOutputOuter==1 时等值——**此为必改点**，
+  否则 C=256 时 argmax buffer 按 256 通道申请直接翻倍）。
+- `splitData2HwPlaneBytes` 改按 chunk（grad 用 cAligned，index 用原值）。
+- 修正历史笔误：`inputData.inputBytes` 字段不存在（未编译过的提交引入），
+  改 `ndhwcBase->GetBaseData().inputBytes`。
+- DoBufferCalculate/SetTilingData 的 `useBigKernel/isBigKernel` 条件去掉
+  cX 项（C 任意，仅看 kv ≥ 128）。
+
+### 15.4 UB 边界（新 case 形状依据，UT 平台 availableUb=191488）
+
+y tile（fp32 累加×双缓冲）为主约束：`DHW × cAlignedChunk × 4B × 2 ≤ 191488`
+→ fp16 C=256 时 DHW ≤ ~185。故选 (1,5,5,7)（DHW=175，k=(5,5,7) kv=175）：
+outputBufferSize=89600，backwardSize=180224，wholeTotalSize=180224 ✓。
+注意 `nOutputInner==1`（每 block 单 n）——y/grad buffer 与 N 无关，N 只扩
+block 数：N>1 × C-tile 可行（如 (2,5,5,7,256)→4 blocks），只是 N>1 驻留门
+关闭走逐窗路径（P0-26 安全门，正确性不受影响）。
+
+### 15.5 验证状态
+
+- UT：15 case 全绿（新增 6：c256 双 tile / c192 尾64 / fp32 c128 / c300 尾44
+  非 16 对齐 / c256+pad+stride2 双窗 / c256×N2 四 block），断言
+  cOutputInner/Outer/Tail、totalBlocks=nX×cOuter、argmaxBufferSize=
+  [windows][chunk]×4、inputBufferSize==wholeTileBytes（驻留覆写生效）。
+- kernel 编译：ascend950 三 dtype bisheng 编译通过（单文件 ~1200 行）。
+- **ST 待验（明日）**：case 72(fp16 C=256 双满 tile 驻留)/73(bf16 C=192 满尾
+  混合)/74(fp32 C=128→64×2)/75(fp16 C=300 尾 44 非 16 对齐——grad/y 行距
+  padding 路径)/76(fp16 C=256+front-pad+stride2 双窗)/77(fp16 C=256×N=2
+  四 block 逐窗)。
+- 风险声明：满 tile (C=128) 的寄存器路径与 P0-37 待验 case 11/27/28 同构——
+  若 P0-37 case 失败，本批 case 同因失败；反之亦然（同一闭环）。
+
+### 15.6 遗留
+
+- N>1 × C-tile 走逐窗路径（P0-26 驻留门），若 P0-26 闭环可自然升级为驻留；
+- A3 在尾 tile C∈{8,16,32,64} 时可用（模式按 cOutputActual_ 生成），未加 ST case；
+- perf：C-tile 使 argmax/grad/y 缓存 ÷(cX/chunk)，MTE 流量不变（每 tile 只搬
+  自己的通道切片），寄存器扫描次数不变（总量摊到 tile）；多出 (cX/chunk−1) 次
+  整图/逐窗循环的标量开销，预期远小于 SIMT 回退。

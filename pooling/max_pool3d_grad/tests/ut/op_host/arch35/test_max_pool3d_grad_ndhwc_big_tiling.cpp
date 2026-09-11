@@ -40,7 +40,9 @@ protected:
 
 static void RunBigTilingCase(gert::StorageShape& xShape, gert::StorageShape& yShape, gert::StorageShape& dxShape,
                              std::vector<std::pair<std::string, Ops::NN::AnyValue>>& attrList, ge::DataType dataType,
-                             uint64_t expectTilingKey, bool expectBig = true, int64_t expectArgmaxBytes = -1)
+                             uint64_t expectTilingKey, bool expectBig = true, int64_t expectArgmaxBytes = -1,
+                             int64_t expectTotalBlocks = -1, int64_t expectCInner = -1, int64_t expectCTail = -1,
+                             int64_t expectInputBytes = -1)
 {
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
@@ -117,10 +119,24 @@ static void RunBigTilingCase(gert::StorageShape& xShape, gert::StorageShape& ySh
     }
     const int64_t nX = static_cast<int64_t>(xShape.GetStorageShape().GetDim(0));
     EXPECT_GE(tilingData->base.normalCoreProcessNum, 1);
+    // P0-38: totalBlocks = nX * cOutputOuter（C 轴 tile 展开进 block 分配）
+    const int64_t expectBlocks = expectTotalBlocks > 0 ? expectTotalBlocks : nX;
     EXPECT_EQ(tilingData->base.normalCoreProcessNum * (tilingData->base.usedCoreNum - 1) +
                   tilingData->base.tailCoreProcessNum,
-              nX);
+              expectBlocks);
     EXPECT_EQ(static_cast<int64_t>(tilingContext->GetBlockDim()), tilingData->base.usedCoreNum);
+    if (expectCInner > 0) {
+        const int64_t cX = static_cast<int64_t>(xShape.GetStorageShape().GetDim(4));
+        EXPECT_EQ(tilingData->cOutputInner, expectCInner);
+        EXPECT_EQ(tilingData->cOutputOuter, (cX + expectCInner - 1) / expectCInner);
+    }
+    if (expectCTail > 0) {
+        EXPECT_EQ(tilingData->cOutputTail, expectCTail);
+    }
+    if (expectInputBytes > 0) {
+        // 整图驻留覆写生效：inputBufferSize == DHW*cAlignedChunk*bytes
+        EXPECT_EQ(tilingData->base.inputBufferSize, expectInputBytes);
+    }
 }
 
 static std::vector<std::pair<std::string, Ops::NN::AnyValue>> MakeAttrs(std::vector<int64_t> ksize,
@@ -192,11 +208,86 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, reject_non_overlap_falls_to_simt)
 
 TEST_F(MaxPool3DGradNdhwcBigTiling, reject_channel_gt_half_vreg_falls_to_simt)
 {
+    // 6³ 输入 + C=256：C 已可 tile（P0-38），但 y-tile 双缓冲 221KB 超 availableUb → SIMT
     gert::StorageShape xShape = {{1, 6, 6, 6, 256}, {1, 6, 6, 6, 256}};
     gert::StorageShape yShape = {{1, 1, 1, 1, 256}, {1, 1, 1, 1, 256}};
     gert::StorageShape dxShape = {{1, 6, 6, 6, 256}, {1, 6, 6, 6, 256}};
     auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
     RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 1, 1, 0, 0), false);
+}
+
+// ==================== P0-38: C 轴 tile（cX > vReg/bytes） ====================
+
+TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_c_tile_c256_two_tiles_fp16)
+{
+    // chunk=128，cOutputOuter=2，双 tile 双核；y tile 89.6KB 双缓冲留驻（整图驻留开启）
+    gert::StorageShape xShape = {{1, 5, 5, 7, 256}, {1, 5, 5, 7, 256}};
+    gert::StorageShape yShape = {{1, 1, 1, 1, 256}, {1, 1, 1, 1, 256}};
+    gert::StorageShape dxShape = {{1, 5, 5, 7, 256}, {1, 5, 5, 7, 256}};
+    auto attrs = MakeAttrs({1, 5, 5, 7, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
+    int64_t expectArgmaxBytes = 1 * 1 * 1 * 1 * 128 * 4;
+    int64_t expectInputBytes = 5 * 5 * 7 * 128 * 2; // wholeTileBytes(chunk)
+    RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
+                     expectArgmaxBytes, 2, 128, 128, expectInputBytes);
+}
+
+TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_c_tile_c192_tail64_bf16)
+{
+    // 128+64：尾 tile 走逐窗回退（驻留等值判定失败），满 tile 走驻留
+    gert::StorageShape xShape = {{1, 5, 5, 7, 192}, {1, 5, 5, 7, 192}};
+    gert::StorageShape yShape = {{1, 1, 1, 1, 192}, {1, 1, 1, 1, 192}};
+    gert::StorageShape dxShape = {{1, 5, 5, 7, 192}, {1, 5, 5, 7, 192}};
+    auto attrs = MakeAttrs({1, 5, 5, 7, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
+    RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_BF16, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
+                     -1, 2, 128, 64);
+}
+
+TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_c_tile_c128_fp32)
+{
+    // fp32 chunk = vReg/4 = 64：2 tile；tile 内寄存器路径与既有 fp32 C<=64 一致
+    gert::StorageShape xShape = {{1, 5, 5, 7, 128}, {1, 5, 5, 7, 128}};
+    gert::StorageShape yShape = {{1, 1, 1, 1, 128}, {1, 1, 1, 1, 128}};
+    gert::StorageShape dxShape = {{1, 5, 5, 7, 128}, {1, 5, 5, 7, 128}};
+    auto attrs = MakeAttrs({1, 5, 5, 7, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
+    int64_t expectArgmaxBytes = 1 * 1 * 1 * 1 * 64 * 4;
+    RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
+                     expectArgmaxBytes, 2, 64, 64);
+}
+
+TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_c_tile_c300_tail44_fp16)
+{
+    // 128+128+44：非对齐尾 tile（cAligned=48）覆盖 grad/y 行距 padding 路径
+    gert::StorageShape xShape = {{1, 5, 5, 7, 300}, {1, 5, 5, 7, 300}};
+    gert::StorageShape yShape = {{1, 1, 1, 1, 300}, {1, 1, 1, 1, 300}};
+    gert::StorageShape dxShape = {{1, 5, 5, 7, 300}, {1, 5, 5, 7, 300}};
+    auto attrs = MakeAttrs({1, 5, 5, 7, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
+    RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
+                     -1, 3, 128, 44);
+}
+
+TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_c_tile_c256_pad_stride2_fp16)
+{
+    // C tile + pad + stride：驻留 tile 上窗口裁剪（front pad 1）+ 双 wArgmax 窗口
+    gert::StorageShape xShape = {{1, 5, 5, 7, 256}, {1, 5, 5, 7, 256}};
+    gert::StorageShape yShape = {{1, 1, 1, 2, 256}, {1, 1, 1, 2, 256}};
+    gert::StorageShape dxShape = {{1, 5, 5, 7, 256}, {1, 5, 5, 7, 256}};
+    auto attrs = MakeAttrs({1, 5, 5, 6, 1}, {1, 1, 1, 2, 1}, "CALCULATED", {0, 0, 0, 0, 1, 0});
+    int64_t expectArgmaxBytes = 1 * 1 * 1 * 2 * 128 * 4;
+    RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
+                     expectArgmaxBytes, 2, 128, 128);
+}
+
+TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_c_tile_c256_n2_multicore_fp16)
+{
+    // N>1 × C-tile：nOutputInner=1 使 y/grad buffer 仍为单 n 尺寸，N 只扩 block 数；
+    // N>1 驻留门（highAxisOuter==1）关闭 → 逐窗路径
+    gert::StorageShape xShape = {{2, 5, 5, 7, 256}, {2, 5, 5, 7, 256}};
+    gert::StorageShape yShape = {{2, 1, 1, 1, 256}, {2, 1, 1, 1, 256}};
+    gert::StorageShape dxShape = {{2, 5, 5, 7, 256}, {2, 5, 5, 7, 256}};
+    auto attrs = MakeAttrs({1, 5, 5, 7, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
+    int64_t expectArgmaxBytes = 1 * 1 * 1 * 1 * 128 * 4;
+    RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
+                     expectArgmaxBytes, 4, 128, 128);
 }
 
 TEST_F(MaxPool3DGradNdhwcBigTiling, reject_small_ksize_falls_to_simt)
