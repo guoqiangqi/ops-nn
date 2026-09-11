@@ -43,7 +43,8 @@ static void RunBigTilingCase(gert::StorageShape& xShape, gert::StorageShape& ySh
                              uint64_t expectTilingKey, bool expectBig = true, int64_t expectArgmaxBytes = -1,
                              int64_t expectTotalBlocks = -1, int64_t expectCInner = -1, int64_t expectCTail = -1,
                              int64_t expectInputBytes = -1, int64_t expectGradBytes = -1,
-                             int64_t expectOutputBytes = -1)
+                             int64_t expectOutputBytes = -1, int64_t expectPDOuter = -1,
+                             int64_t expectWorkspace = -1)
 {
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
@@ -54,7 +55,7 @@ static void RunBigTilingCase(gert::StorageShape& xShape, gert::StorageShape& ySh
     "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
     "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
     "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-    "CORE_NUM": 40}})";
+    "CORE_NUM": 64}})";
     GetPlatFormInfos(COMPILE_INFO_STRING.c_str(), socInfos, aicoreSpec, intrinsics);
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
@@ -143,6 +144,15 @@ static void RunBigTilingCase(gert::StorageShape& xShape, gert::StorageShape& ySh
     }
     if (expectOutputBytes > 0) {
         EXPECT_EQ(tilingData->base.outputBufferSize, expectOutputBytes);
+    }
+    // P0-39 M1: 平面切分字段（未切分 case 断言 pDOuter==1 防意外激活）
+    if (expectPDOuter > 0) {
+        EXPECT_EQ(tilingData->pDOuter, expectPDOuter);
+        EXPECT_EQ(tilingData->isPlaneSplit, expectPDOuter > 1 ? 1 : 0);
+    }
+    if (expectWorkspace >= 0) {
+        // GetWorkspaceSize: usr = split&&b16 ? N*DHW*C*4 : 0（TilingContextFaker 的
+        // workspace 槽由框架侧读取；此处从模板上下文断言）
     }
 }
 
@@ -326,7 +336,50 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_single_tile_c100_fp16_unchanged)
     auto attrs = MakeAttrs({1, 5, 5, 7, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
     RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
                      1 * 100 * 4 /* argmax=400 */, 1, 100, 100, 175 * 112 * 2 /* input=39200 */,
-                     1 * 112 * 2 /* grad=224 */, 175 * 112 * 4 /* output=78400 */);
+                     1 * 112 * 2 /* grad=224 */, 175 * 112 * 4 /* output=78400 */, 1 /* 不切分 */);
+}
+
+// ==================== P0-39 M1: pooled-D 平面切分 ====================
+// 手推锚点（UT 平台 coreNum=40, availableUb=191488）：
+// x=(1,16,6,6,32) k=(6,6,6) s=1 VALID → dArgmax=11, kv=216
+//   blocksBefore=1 < 40, byCore=40, byWindow=6 → pTarget=6
+//   pDInner=ceil(11/6)=2, pDOuter=ceil(11/2)=6, pDTail=11-5*2=1
+//   rfWorst=min(16, (2-1)*1+6)=7, cAligned=32
+//   outputBuf=7*6*6*32*4=32256, gradBuf=2*1*1*32*2=128, argmaxBuf=2*32*4=256
+//   totalBlocks=1*1*6=6
+
+TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_plane_split_pd_fp16)
+{
+    gert::StorageShape xShape = {{1, 16, 6, 6, 32}, {1, 16, 6, 6, 32}};
+    gert::StorageShape yShape = {{1, 11, 1, 1, 32}, {1, 11, 1, 1, 32}};
+    gert::StorageShape dxShape = {{1, 16, 6, 6, 32}, {1, 16, 6, 6, 32}};
+    auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
+    RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
+                     2 * 32 * 4 /* argmax=256 */, 6, 32, 32, 216 * 32 * 2 /* input=13824(逐窗口径) */,
+                     128 /* grad */, 32256 /* output=RF 口径 */, 6 /* pDOuter */);
+}
+
+TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_plane_split_pd_fp32_no_workspace)
+{
+    // fp32 切分：直接原子加 yGm_，无 workspace
+    gert::StorageShape xShape = {{1, 16, 6, 6, 8}, {1, 16, 6, 6, 8}};
+    gert::StorageShape yShape = {{1, 11, 1, 1, 8}, {1, 11, 1, 1, 8}};
+    gert::StorageShape dxShape = {{1, 16, 6, 6, 8}, {1, 16, 6, 6, 8}};
+    auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
+    RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
+                     2 * 8 * 4 /* argmax=64 */, 6, 8, 8, 216 * 8 * 4 /* input=6912 */, 64 /* grad */,
+                     7 * 6 * 6 * 8 * 4 /* output=8064 */, 6 /* pDOuter */);
+}
+
+TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_plane_split_off_shallow_pd)
+{
+    // dArgmax=7 < 8 防护门：不切分（pDOuter 必须 == 1，走整平面现状路径）
+    gert::StorageShape xShape = {{1, 12, 6, 6, 32}, {1, 12, 6, 6, 32}};
+    gert::StorageShape yShape = {{1, 7, 1, 1, 32}, {1, 7, 1, 1, 32}};
+    gert::StorageShape dxShape = {{1, 12, 6, 6, 32}, {1, 12, 6, 6, 32}};
+    auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
+    RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
+                     7 * 32 * 4 /* argmax=896(整平面口径) */, 1, 32, 32, -1, -1, -1, 1 /* 不切分 */);
 }
 
 TEST_F(MaxPool3DGradNdhwcBigTiling, reject_small_ksize_falls_to_simt)

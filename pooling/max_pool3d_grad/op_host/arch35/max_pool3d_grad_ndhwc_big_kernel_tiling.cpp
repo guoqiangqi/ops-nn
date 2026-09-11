@@ -32,6 +32,10 @@ namespace {
 constexpr int64_t BIG_KERNEL_THRESHOLD = 128;
 constexpr int64_t KSIZE_THRESHOLD = 4096;
 constexpr int64_t MAX_INT32 = 2147483647;
+// P0-39 M1 平面切分常量
+constexpr int64_t P039_MIN_PDARGMAX = 8; // pooled-D 深度门：浅于 8 不切（halo 占比失控）
+constexpr int64_t FLOAT32_SIZE = 4;
+constexpr int64_t DOUBLE_BUFFER = 2;
 } // namespace
 
 uint64_t MaxPool3DGradNDHWCBigKernelTiling::GetTilingKey() const
@@ -147,10 +151,64 @@ ge::graphStatus MaxPool3DGradNDHWCBigKernelTiling::DoOpTiling()
     split.nOutputOuter = inputData.nX;
     split.isCheckRange = 0;
     ndhwcBase->DoBufferCalculate();
+    // ==================== P0-39 M1: pooled-D 平面切分 ====================
+    // 归属规则：pooled o ∈ [tileStart, tileEnd) 归属唯一核（窗口可任意越界，
+    // argmax 为全局 flat 值不变）；y-tile 改感受野口径（tile+halo），相邻核
+    // 感受野交叠区由 kernel 侧原子块加合并。
+    // 预算不变量（已证，无需 UB 回退循环）：切分后 output/grad/argmax 三个
+    // buffer 均 <= 整平面口径（rfWorst<=dX, pDInner<=dGrad），而 IsCapable 已
+    // 按整平面口径验过 UB —— 切分只会更省。
+    {
+        const auto& baseData = ndhwcBase->GetBaseData();
+        const int64_t dArgmax = inputData.dGrad;
+        const int64_t blocksBefore = inputData.nX * split.cOutputOuter;
+        // 防护门：pooled-D 足够深(>=8)、有空闲核、且切完每 tile >= 2 个窗口
+        // （1 窗/tile 时 halo 占比失控）。dArgmax<8 或核已铺满 → 不切，零行为变化。
+        int64_t pTarget = 1;
+        if (dArgmax >= P039_MIN_PDARGMAX && blocksBefore < coreNum_) {
+            int64_t byCore = (coreNum_ + blocksBefore - 1) / blocksBefore; // 每份现有 block 可摊的核数
+            int64_t byWindow = (dArgmax + 1) / 2;                          // 每 tile >= 2 窗
+            pTarget = byCore < byWindow ? byCore : byWindow;
+            pTarget = pTarget < dArgmax ? pTarget : dArgmax;
+        }
+        if (pTarget > 1) {
+            split.pDInner = (dArgmax + pTarget - 1) / pTarget;
+            split.pDOuter = (dArgmax + split.pDInner - 1) / split.pDInner;
+            split.pDTail = dArgmax - (split.pDOuter - 1) * split.pDInner;
+            split.isPlaneSplit = 1;
+            // buffer 改感受野/pooled-tile 口径（nOutputInner=1）
+            int64_t cAligned = Ops::Base::CeilAlign(split.cOutputInner, baseData.maxDataNumInOneBlock);
+            // 最坏 RF = 满 tile（pDInner 窗）的输入 D 跨度，边界 tile 只会更小
+            int64_t rfWorst = std::min(inputData.dX,
+                                       (split.pDInner - 1) * inputData.dStride + inputData.dKernel);
+            split.outputBufferSize = split.nOutputInner * rfWorst * inputData.hX * inputData.wX *
+                                     cAligned * FLOAT32_SIZE;
+            split.gradBufferSize = split.nOutputInner * split.pDInner * inputData.hGrad * inputData.wGrad *
+                                   cAligned * baseData.inputBytes;
+            split.argmaxBufferSize = split.nOutputInner * split.pDInner * inputData.hGrad * inputData.wGrad *
+                                     split.cOutputInner * baseData.indexBytes;
+            int64_t mergeFloats = cAligned > 64 ? cAligned : 64;
+            int64_t forwardSize = split.inputBufferSize * DOUBLE_BUFFER + mergeFloats * FLOAT32_SIZE;
+            int64_t backwardSize = split.gradBufferSize * DOUBLE_BUFFER +
+                                   split.outputBufferSize * DOUBLE_BUFFER;
+            split.totalBufferSize = split.argmaxBufferSize +
+                                    (forwardSize > backwardSize ? forwardSize : backwardSize);
+            OP_LOGI("MaxPool3DGrad",
+                    "P039 split ON: dArgmax=%ld blocksBefore=%ld coreNum=%ld pTarget=%ld -> pDOuter=%ld "
+                    "pDInner=%ld pDTail=%ld rfWorst=%ld outBuf=%ld gradBuf=%ld argmaxBuf=%ld totalBlocks=%ld",
+                    dArgmax, blocksBefore, coreNum_, pTarget, split.pDOuter, split.pDInner, split.pDTail,
+                    rfWorst, split.outputBufferSize, split.gradBufferSize, split.argmaxBufferSize,
+                    inputData.nX * split.cOutputOuter * split.pDOuter);
+        } else {
+            OP_LOGI("MaxPool3DGrad", "P039 split OFF: dArgmax=%ld blocksBefore=%ld coreNum=%ld", dArgmax,
+                    blocksBefore, coreNum_);
+        }
+    }
     // 整图驻留（A1）：整图双缓冲 + merge 装得下 availableUb 时覆写逐窗语义的 buffer
     // 尺寸（前向一次整图 DMA，省逐窗搬运与逐窗 barrier）；kernel 侧以
     // inputBufferSize == wholeTileBytes 等值判定驻留并叠加 N==1 安全门（P0-26）。
-    {
+    // P0-39: 切分 tile 走逐窗前向（M2 再做 halo 驻留），驻留覆写仅在未切分时生效。
+    if (split.isPlaneSplit == 0) {
         constexpr int64_t BIG_DOUBLE_BUFFER = 2;
         constexpr int64_t BIG_FLOAT32_SIZE = 4;
         constexpr int64_t BIG_MERGE_MIN_FLOATS = 64;
@@ -168,8 +226,9 @@ ge::graphStatus MaxPool3DGradNDHWCBigKernelTiling::DoOpTiling()
             split.totalBufferSize = wholeTotalSize;
         }
     }
-    // P0-38: totalBlocks 含 C 轴 tile 数（N → C → D → H → W 五级分解已就绪）
-    int64_t totalBlocks = inputData.nX * split.cOutputOuter;
+    // P0-38: totalBlocks 含 C 轴 tile 数；P0-39: 含 pooled-D 平面 tile 数
+    // （block 分解顺序 N → C → P(占 D 位) → H → W）
+    int64_t totalBlocks = inputData.nX * split.cOutputOuter * split.pDOuter;
     split.normalCoreProcessNum = (totalBlocks + coreNum_ - 1) / coreNum_;
     split.usedCoreNum = (totalBlocks + split.normalCoreProcessNum - 1) / split.normalCoreProcessNum;
     split.tailCoreProcessNum = totalBlocks - split.normalCoreProcessNum * (split.usedCoreNum - 1);
@@ -180,6 +239,23 @@ ge::graphStatus MaxPool3DGradNDHWCBigKernelTiling::DoOpTiling()
 ge::graphStatus MaxPool3DGradNDHWCBigKernelTiling::PostTiling()
 {
     return ndhwcBase->PostTiling(context_, GetTilingKey());
+}
+
+// P0-39 M1: b16 平面切分需要 fp32 workspace 做无损原子累加（halo 区多核贡献
+// 在 fp32 域合并，尾遍 cast 写 y —— 参照 adaptive_max_pool3d_grad_normal 同款）
+ge::graphStatus MaxPool3DGradNDHWCBigKernelTiling::GetWorkspaceSize()
+{
+    const auto& split = ndhwcBase->GetSplitData();
+    size_t usrWorkspaceSize = 0;
+    if (split.isPlaneSplit && inputData.inputDtype != ge::DT_FLOAT) {
+        usrWorkspaceSize = static_cast<size_t>(inputData.nX * inputData.dX * inputData.hX * inputData.wX *
+                                               inputData.cX * sizeof(float));
+    }
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    currentWorkspace[0] = usrWorkspaceSize + WS_SYS_SIZE;
+    OP_LOGI("MaxPool3DGrad", "P039 workspace: split=%ld usr=%zu", split.isPlaneSplit, usrWorkspaceSize);
+    return ge::GRAPH_SUCCESS;
 }
 
 REGISTER_TILING_TEMPLATE("MaxPool3DGrad", MaxPool3DGradNDHWCBigKernelTiling, 1);

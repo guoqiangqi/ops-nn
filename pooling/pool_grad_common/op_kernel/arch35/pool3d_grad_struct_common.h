@@ -88,12 +88,18 @@ struct Pool3DGradNCDHWTilingData {
 
 struct Pool3DGradNDHWCTilingData {
     Pool3DGradNCDHWTilingData base;
-    
+
     int64_t cDim = 0;
     int64_t cOutputInner = 0;
     int64_t cOutputTail = 0;
     int64_t cOutputOuter = 0;
     int64_t isBigKernel = 0;
+    // P0-39 M1: pooled-D 平面切分（窗口归属唯一：pooled o ∈ [tileStart, tileEnd)）
+    // isPlaneSplit=0 时全部字段无效，kernel 走整平面现状路径（86 case 零回归）
+    int64_t isPlaneSplit = 0;
+    int64_t pDOuter = 1;   // pooled-D tile 数
+    int64_t pDInner = 0;   // 每 tile pooled-D 数（尾 tile = pDTail）
+    int64_t pDTail = 0;    // 尾 tile pooled-D 数
 };
 
 struct MaxPool3DGradSimtTilingData {

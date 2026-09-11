@@ -75,7 +75,7 @@ class MaxPool3DGradNDHWCBigKernel {
 public:
     __aicore__ inline MaxPool3DGradNDHWCBigKernel() {}
 
-    __aicore__ inline void Init(GM_ADDR origX, GM_ADDR origY, GM_ADDR grad, GM_ADDR y,
+    __aicore__ inline void Init(GM_ADDR origX, GM_ADDR origY, GM_ADDR grad, GM_ADDR y, GM_ADDR workspace,
                                 const Pool3DGradNDHWCTilingData& tilingData);
     __aicore__ inline void Process();
 
@@ -116,6 +116,8 @@ private:
     __aicore__ inline void ScalarCompute(int64_t loopNum);
     __aicore__ inline int64_t PStart(int64_t index, int64_t pad, int64_t kernel, int64_t dilation, int64_t stride);
     __aicore__ inline int64_t PEnd(int64_t index, int64_t pad, int64_t stride, int64_t pooledSize);
+    // P0-39 M1: b16 切分尾遍 —— fp32 workspace 整量 cast 写 y（block0 独占，免原子）
+    __aicore__ inline void CastWorkspaceToOutput();
 
     // Tiling 数据
     Pool3DGradNDHWCTilingData tilingData_;
@@ -128,6 +130,8 @@ private:
     GlobalTensor<T> yGm_;
     GlobalTensor<T> gradGm_;
     GlobalTensor<INDEX_T> argmaxGm_;
+    // P0-39 M1: b16 平面切分的 fp32 无损累加 workspace（fp32 切分直接原子加 yGm_）
+    GlobalTensor<float> workspaceGm_;
 
     // 持久化 buffer（跨 forward/backward）
     TBuf<QuePosition::VECCALC> argmaxBuff_;
@@ -181,6 +185,12 @@ private:
     // NDHWC 专属
     int64_t cDim_ = 0;
 
+    // P0-39 M1: pooled-D 平面切分状态（isPlaneSplit=0 时 rfD* 无效/退化为整平面）
+    int64_t isPlaneSplit_ = 0;
+    int64_t pDOuter_ = 1;
+    int64_t rfDStart_ = 0; // 本 tile 感受野 D 区间 [rfDStart_, rfDEnd_)，y-tile/散射/CopyOut 均按此口径
+    int64_t rfDEnd_ = 0;
+
     // 大 kernel 专属
     int64_t isBigKernel_ = 0;
     int64_t maxCount_ = 0;
@@ -225,14 +235,12 @@ namespace MaxPool3DGradNDHWCNameSpace {
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::Init(
-    GM_ADDR origX, GM_ADDR origY, GM_ADDR grad, GM_ADDR y, const Pool3DGradNDHWCTilingData& tilingData)
+    GM_ADDR origX, GM_ADDR origY, GM_ADDR grad, GM_ADDR y, GM_ADDR workspace,
+    const Pool3DGradNDHWCTilingData& tilingData)
 {
     tilingData_ = tilingData;
 
     blockIdx_ = GetBlockIdx();
-    if (blockIdx_ >= tilingData_.base.usedCoreNum) {
-        return;
-    }
 
     xGm_.SetGlobalBuffer((__gm__ T*)origX);
     yGm_.SetGlobalBuffer((__gm__ T*)y);
@@ -244,6 +252,30 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                              tilingData_.base.tailCoreProcessNum :
                              tilingData_.base.normalCoreProcessNum;
     isBigKernel_ = tilingData_.isBigKernel;
+    isPlaneSplit_ = tilingData_.isPlaneSplit;
+    pDOuter_ = isPlaneSplit_ ? tilingData_.pDOuter : 1;
+
+    // P0-39 M1: 切分零初始化 —— 原子累加目标必须先清零（block0 单核清 +
+    // SyncAll 全核栅栏；fp32 切分清 yGm_，b16 切分清 fp32 workspace，
+    // 尾遍 CastWorkspaceToOutput 再写 y）。参照 adaptive_max_pool3d_grad_normal。
+    // 注意：Init 不做 usedCoreNum 早退（SyncAll 须全核到达；Process 已有早退，
+    // blockDim==usedCoreNum 时等价，防御性保留双处语义）
+    if (isPlaneSplit_) {
+        const int64_t totalElems = tilingData_.base.highAxisOuter * tilingData_.base.dOutput *
+                                   tilingData_.base.hOutput * tilingData_.base.wOutput * cDim_;
+        if constexpr (std::is_same<T, float>::value) {
+            if (blockIdx_ == 0) {
+                InitGlobalMemory(yGm_, static_cast<uint64_t>(totalElems), 0.0f);
+            }
+        } else {
+            workspaceGm_.SetGlobalBuffer((__gm__ float*)GetUserWorkspace(workspace),
+                                         static_cast<uint64_t>(totalElems));
+            if (blockIdx_ == 0) {
+                InitGlobalMemory(workspaceGm_, static_cast<uint64_t>(totalElems), 0.0f);
+            }
+        }
+        SyncAll();
+    }
 
     // 1. 持久化 buffer（跨 forward/backward）
     pipe_.InitBuffer(argmaxBuff_, tilingData_.base.argmaxBufferSize);
@@ -296,6 +328,15 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         CopyOut();
         backwardBufPool_.Reset();
     }
+
+    // P0-39 M1: b16 切分尾遍 —— 全核原子累加完成后（SyncAll），按库内
+    // adaptive ProcessCast 形态 round-robin 分块分发所有核并行 cast
+    // （fp32 workspace → UB → Cast → y）；fp32 切分直接原子加 yGm_ 无尾遍
+    if (isPlaneSplit_ && !std::is_same<T, float>::value) {
+        PipeBarrier<PIPE_ALL>();
+        SyncAll();
+        CastWorkspaceToOutput();
+    }
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
@@ -303,9 +344,10 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 {
     int64_t baseBlockIdx = blockIdx_ * tilingData_.base.normalCoreProcessNum + loopNum;
 
-    // 5D 分解: N → C → D → H → W
+    // 5D 分解: N → C → P(pooled-D tile, 占 D 位) → H → W
+    // P0-39: 未切分时 pDOuter_==1 且 dAxisIndex_ 恒 0 —— 与历史五级分解逐值一致
     int64_t cOuter = tilingData_.cOutputOuter;
-    int64_t dOuter = tilingData_.base.dOutputOuter;
+    int64_t dOuter = pDOuter_;
     int64_t hOuter = tilingData_.base.hOutputOuter;
     int64_t wOuter = tilingData_.base.wOutputOuter;
 
@@ -346,6 +388,28 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     hArgmaxActual_ = hArgmaxActualEnd_ - hArgmaxActualStart_;
     wArgmaxActual_ = wArgmaxActualEnd_ - wArgmaxActualStart_;
 
+    // P0-39 M1: 切分时覆盖 pooled-D 归属区间（按 pooled tile 边界直取，
+    // 窗口归属唯一；PStart/PEnd 反推是"输入区间→窗口集合"语义，切分后不再适用）。
+    // dArgmaxActualStart_/End_ 被前向窗口循环 / CopyInGrad / BackwardCompute
+    // 全链复用 —— 语义自此处起统一为"本核拥有的 pooled-D 区间"。
+    if (isPlaneSplit_) {
+        dArgmaxActualStart_ = dAxisIndex_ * tilingData_.pDInner;
+        int64_t pDActual = (dAxisIndex_ == pDOuter_ - 1) ? tilingData_.pDTail : tilingData_.pDInner;
+        dArgmaxActualEnd_ = dArgmaxActualStart_ + pDActual;
+        dArgmaxActual_ = pDActual;
+        // 感受野 = 本 tile 全部窗口的输入 D 可达范围（原点可越界到 pad，clip 到 [0,dX)）
+        // P0-26 同类风险点：rfDStart_ 同时用于 flatBase（散射重定基）与
+        // CopyOut gmOff（GM 写出基址）—— 两者必须同源
+        int64_t oFirst = dArgmaxActualStart_ * tilingData_.base.dStride - tilingData_.base.padD;
+        int64_t oLastEnd =
+            (dArgmaxActualEnd_ - 1) * tilingData_.base.dStride - tilingData_.base.padD + tilingData_.base.dKernel;
+        rfDStart_ = oFirst > 0 ? oFirst : 0;
+        rfDEnd_ = oLastEnd < tilingData_.base.dOutput ? oLastEnd : tilingData_.base.dOutput;
+    } else {
+        rfDStart_ = 0;
+        rfDEnd_ = tilingData_.base.dOutput;
+    }
+
     // C 轴偏移
     cAxisGradOffset_ = cAxisIndex_ * tilingData_.cOutputInner;
 
@@ -361,10 +425,12 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     // P0-26 已破案关闭（2026-09-11）：原 N==1/单 loop 安全门因 ForwardWholeTile
     // 的 n 偏移少乘 dOutput 而设——N>1 时 argmax 读错平面、值对位置错；一行修复
     // 后 N∈{2,8,64(跨loop)}×20 全绿，门整体删除，N>1 全量升级驻留路径。
+    // P0-39 M1: 切分 tile 的输入暂存按逐窗口口径（kv×cAligned），驻留整图 DMA
+    // 覆写已跳过 → 等值自然失败；显式加 !isPlaneSplit_ 防御 k=输入 等巧合等值。
     if (isBigKernel_) {
         const int64_t wholeTileBytes = tilingData_.base.dOutput * tilingData_.base.hOutput *
                                        tilingData_.base.wOutput * cOutputAligned_ * sizeof(T);
-        isWholeTileResident_ = (tilingData_.base.inputBufferSize == wholeTileBytes) ? 1 : 0;
+        isWholeTileResident_ = (tilingData_.base.inputBufferSize == wholeTileBytes) && !isPlaneSplit_ ? 1 : 0;
     }
 }
 
@@ -456,12 +522,57 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::CopyOut()
 {
+    // P0-39 M1 三分支：
+    //   非切分 —— 原路径逐字节保留（86 case 零回归；P0-26 教训：不动已验证公式）
+    //   splitF32 —— y-tile(fp32) 原子加 yGm_（fp32 域无损合并）
+    //   splitB16 —— y-tile(fp32) 原子加 fp32 workspace（尾遍统一 cast）
+    // 切分行数 = 感受野 D(rfD) × 全平面 H；GM 基址 D 项 = rfDStart_（与 flatBase
+    // 同源，P0-26 同类风险点）；y-tile 布局两种口径同为 [d][h][w][cAligned]，
+    // 切分时按 fp32 元素编址（行距/块隙与原式同构，仅 bytes 换 4）。
+    const bool splitF32 = isPlaneSplit_ && std::is_same<T, float>::value;
+    const bool splitB16 = isPlaneSplit_ && !std::is_same<T, float>::value;
     LocalTensor<T> yLocal = outputQue_.template DeQue<T>();
+    if (splitF32 || splitB16) {
+        DataCopyExtParams extParams;
+        const int64_t rfD = rfDEnd_ - rfDStart_;
+        extParams.blockCount = static_cast<uint32_t>(wOutputActual_);
+        extParams.blockLen = static_cast<uint32_t>(cOutputActual_ * sizeof(float));
+        extParams.srcStride = static_cast<uint32_t>((cOutputAligned_ - cOutputActual_) * sizeof(float)) /
+                              platform::GetUbBlockSize();
+        extParams.dstStride = static_cast<uint32_t>((cDim_ - cOutputActual_) * sizeof(float));
+        extParams.rsv = 0;
+        int64_t gmOff = ((nAxisIndex_ * tilingData_.base.dOutput + rfDStart_) * tilingData_.base.hOutput +
+                         hAxisIndex_ * hOutputActual_) *
+                            tilingData_.base.wOutput * cDim_ +
+                        wAxisIndex_ * wOutputActual_ * cDim_ + cAxisGradOffset_;
+        // 逐行普通 DataCopyPad + 原子（adaptive_max_pool3d_grad/avg_pool3d 分裂族
+        // 的库内验证形态）—— 原子×LoopMode 组合无库内先例，不赌
+        const int64_t rowCnt = rfD * hOutputActual_;
+        const int64_t ubRowPitch = wOutputActual_ * cOutputAligned_;   // fp32 元素
+        const int64_t gmRowPitch = tilingData_.base.wOutput * cDim_;   // fp32 元素
+        if (splitB16) {
+            // b16: y-tile 以 fp32 视图原子加 workspace（T!=float 编译期保证类型安全）
+            LocalTensor<float> yLocalF = yLocal.template ReinterpretCast<float>();
+            SetAtomicAdd<float>();
+            for (int64_t r = 0; r < rowCnt; ++r) {
+                DataCopyPad(workspaceGm_[gmOff + r * gmRowPitch], yLocalF[r * ubRowPitch], extParams);
+            }
+            SetAtomicNone();
+        } else {
+            // fp32: yLocal 本就是 float 视图，直接原子加 yGm_
+            SetAtomicAdd<T>();
+            for (int64_t r = 0; r < rowCnt; ++r) {
+                DataCopyPad(yGm_[gmOff + r * gmRowPitch], yLocal[r * ubRowPitch], extParams);
+            }
+            SetAtomicNone();
+        }
+        PipeBarrier<PIPE_ALL>();
+        outputQue_.template FreeTensor<T>(yLocal);
+        return;
+    }
     DataCopyPadExtParams<T> padExtParams = {false, 0, 0, 0};
     DataCopyExtParams extParams;
     extParams.blockCount = static_cast<uint32_t>(wOutputActual_);
-    // P0-38: 行宽 = 本 tile 的 C chunk；GM 侧 dstStride（字节）跳过行内其余通道；
-    // UB 侧 srcStride 跳过行尾 cOutputAligned_ padding（32B 块单位）
     extParams.blockLen = static_cast<uint32_t>(cOutputActual_ * sizeof(T));
     extParams.srcStride = static_cast<uint32_t>((cOutputAligned_ - cOutputActual_) * sizeof(T)) /
                           platform::GetUbBlockSize();
@@ -469,14 +580,13 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     extParams.rsv = 0;
     LoopModeParams loopParams;
     loopParams.loop2Size = 1;
-    loopParams.loop1Size = static_cast<uint32_t>(dOutputActual_ * hOutputActual_);
+    loopParams.loop1Size = static_cast<uint32_t>((rfDEnd_ - rfDStart_) * hOutputActual_);
     loopParams.loop1SrcStride = static_cast<uint32_t>(wOutputActual_ * cOutputAligned_ * sizeof(T));
     loopParams.loop1DstStride = static_cast<uint32_t>(tilingData_.base.wOutput * cDim_ * sizeof(T));
     loopParams.loop2SrcStride = 0;
     loopParams.loop2DstStride = 0;
     SetLoopModePara(loopParams, DataCopyMVType::UB_TO_OUT);
-    int64_t gmOff = ((nAxisIndex_ * tilingData_.base.dOutput + dAxisIndex_ * dOutputActual_) *
-                         tilingData_.base.hOutput +
+    int64_t gmOff = ((nAxisIndex_ * tilingData_.base.dOutput + rfDStart_) * tilingData_.base.hOutput +
                      hAxisIndex_ * hOutputActual_) *
                         tilingData_.base.wOutput * cDim_ +
                     wAxisIndex_ * wOutputActual_ * cDim_ + cAxisGradOffset_;
@@ -484,6 +594,68 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
     PipeBarrier<PIPE_ALL>();
     outputQue_.template FreeTensor<T>(yLocal);
+}
+
+// ==================== CastWorkspaceToOutput ====================
+// P0-39 M1: b16 切分尾遍 —— 库内参照 adaptive_max_pool3d_grad_normal.h
+// ProcessCast/CopyInWorkspace/ComputeCast/CopyOutCast 三件套（:536-575）：
+// 分块 round-robin 分发所有核（GetBlockIdx() == loop % GetBlockNum()），
+// VECIN que 搬入 fp32 → Cast → VECOUT que 写出 T。缓冲从已 Reset 的
+// backwardBufPool_ 复用（gradQue_/outputQue_ 重绑，池化机制既有用法）。
+// RoundMode 沿用本 kernel 已硅验的 CAST_RINT（BackwardScatter 同款；
+// adaptive 用 half=NONE/bf16=RINT —— 内部先例优先，不跟库改）。
+
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::CastWorkspaceToOutput()
+{
+    const int64_t total = tilingData_.base.highAxisOuter * tilingData_.base.dOutput *
+                          tilingData_.base.hOutput * tilingData_.base.wOutput * cDim_;
+    // 分块 ≤ 2048 fp32（入 8KB + 出 4KB = 12KB ≤ 最小切分 shape 的池容量 ~17KB），
+    // 并按池容量动态收紧（6B/元素：fp32 入 + b16 出）
+    int64_t chunk = (totalStageBufferSize_ - 512) / (sizeof(float) + sizeof(T));
+    if (chunk > 2048) {
+        chunk = 2048;
+    }
+    if (chunk < 1) {
+        chunk = 1;
+    }
+    const int64_t totalLoops = (total + chunk - 1) / chunk;
+    const int64_t calcTail = total - (totalLoops - 1) * chunk;
+    backwardBufPool_.InitBuffer(gradQue_, 1, static_cast<uint32_t>(chunk * sizeof(float)));
+    backwardBufPool_.InitBuffer(outputQue_, 1, static_cast<uint32_t>(chunk * sizeof(T)));
+    for (int64_t loopIndex = 0; loopIndex < totalLoops; ++loopIndex) {
+        if (blockIdx_ == loopIndex % tilingData_.base.usedCoreNum) {
+            const int64_t calcNum = (loopIndex == totalLoops - 1) ? calcTail : chunk;
+            const int64_t gmOff = loopIndex * chunk;
+            // CopyIn: GM fp32 workspace → UB（4 参 pad 形态，库内同款）
+            LocalTensor<float> fp32Ub = gradQue_.template AllocTensor<float>();
+            DataCopyExtParams copyParamsWs;
+            copyParamsWs.blockCount = 1;
+            copyParamsWs.blockLen = static_cast<uint32_t>(calcNum * sizeof(float));
+            copyParamsWs.srcStride = 0;
+            copyParamsWs.dstStride = 0;
+            copyParamsWs.rsv = 0;
+            DataCopyPadExtParams<float> padWs = {false, 0, 0, 0};
+            DataCopyPad(fp32Ub, workspaceGm_[gmOff], copyParamsWs, padWs);
+            gradQue_.template EnQue<float>(fp32Ub);
+            // ComputeCast: fp32 → T
+            LocalTensor<float> fp32In = gradQue_.template DeQue<float>();
+            LocalTensor<T> b16Ub = outputQue_.template AllocTensor<T>();
+            Cast(b16Ub, fp32In, RoundMode::CAST_RINT, static_cast<uint32_t>(calcNum));
+            gradQue_.template FreeTensor<float>(fp32In);
+            outputQue_.template EnQue<T>(b16Ub);
+            // CopyOut: UB T → GM y（3 参形态）
+            LocalTensor<T> yUb = outputQue_.template DeQue<T>();
+            DataCopyExtParams copyParamsY;
+            copyParamsY.blockCount = 1;
+            copyParamsY.blockLen = static_cast<uint32_t>(calcNum * sizeof(T));
+            copyParamsY.srcStride = 0;
+            copyParamsY.dstStride = 0;
+            copyParamsY.rsv = 0;
+            DataCopyPad(yGm_[gmOff], yUb, copyParamsY);
+            outputQue_.template FreeTensor<T>(yUb);
+        }
+    }
 }
 
 } // namespace MaxPool3DGradNDHWCNameSpace
@@ -1068,11 +1240,20 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     BackwardCompute(yAddr, gradAddr, argmaxAddr);
 
     PipeBarrier<PIPE_ALL>();
+    // P0-39 M1: b16 切分保持 fp32 域原子累加（CopyOut 直写 fp32 workspace，
+    // 尾遍 CastWorkspaceToOutput 统一 cast）——halo 区多核贡献在 fp32 合并，
+    // 免 fp16 域多次舍入（容差 0.001 打不过 fp16@|100| 的 ULP=0.125）
     if constexpr (std::negation<std::is_same<T, float>>::value) {
-        Cast(yLocal.ReinterpretCast<T>(), yLocal, RoundMode::CAST_RINT, calCount);
-        PipeBarrier<PIPE_ALL>();
+        if (!isPlaneSplit_) {
+            Cast(yLocal.ReinterpretCast<T>(), yLocal, RoundMode::CAST_RINT, calCount);
+            PipeBarrier<PIPE_ALL>();
+        }
     }
-    outputQue_.template EnQue<T>(yLocal.ReinterpretCast<T>());
+    if (isPlaneSplit_ && !std::is_same<T, float>::value) {
+        outputQue_.template EnQue<float>(yLocal);
+    } else {
+        outputQue_.template EnQue<T>(yLocal.ReinterpretCast<T>());
+    }
     gradQue_.template FreeTensor<T>(gradLocal);
 }
 
@@ -1099,7 +1280,11 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     int32_t yPlaneD = static_cast<int32_t>(hOutputActual_ * yPlaneHw);
     int32_t inHw = static_cast<int32_t>(tilingData_.base.hOutput * tilingData_.base.wOutput);
     int32_t inW = static_cast<int32_t>(tilingData_.base.wOutput);
-    int32_t flatBase = static_cast<int32_t>((dAxisIndex_ * dOutputActual_) * inHw +
+    // P0-39 M1: flatBase = y-tile 原点的输入 flat 位置（切分时 D 项 = rfDStart_，
+    // H/W 恒整平面为 0）——argmax 全局 flat 减去它得 y-tile 本地偏移，Div 分解链
+    // 以下全部不变（d 分量 = d - rfDStart_ ∈ [0, rfD)，h/w 分量不变）。
+    // 未切分 rfDStart_=0、dAxisIndex_=0 —— 与历史值恒等（86 case 零回归）。
+    int32_t flatBase = static_cast<int32_t>(rfDStart_ * inHw +
                                             (hAxisIndex_ * hOutputActual_) * inW + wAxisIndex_ * wOutputActual_);
     int32_t yTilePerN = static_cast<int32_t>(static_cast<uint32_t>(tilingData_.base.outputBufferSize) /
                                              static_cast<uint32_t>(sizeof(float)) /

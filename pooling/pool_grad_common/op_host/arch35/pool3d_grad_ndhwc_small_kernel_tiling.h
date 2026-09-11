@@ -78,6 +78,13 @@ struct Pool3DGradNDHWCSplitInfo {
     int64_t gradBufferSize{0};
     int64_t argmaxBufferSize{0};
     int64_t totalBufferSize{0};
+
+    // P0-39 M1: pooled-D 平面切分（窗口归属唯一：pooled o ∈ [tileStart, tileEnd)）
+    // isPlaneSplit=0 时其余 pD* 字段无效，走整平面现状路径
+    int64_t isPlaneSplit{0};
+    int64_t pDOuter{1};
+    int64_t pDInner{0};
+    int64_t pDTail{0};
 };
 
 class Pool3DGradNDHWCSmallKernelCommonTiling {
