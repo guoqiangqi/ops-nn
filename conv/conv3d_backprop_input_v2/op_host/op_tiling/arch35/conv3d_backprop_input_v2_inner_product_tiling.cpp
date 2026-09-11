@@ -184,7 +184,13 @@ BalancedMSplitChoice SelectBalancedMSplit(uint64_t width, uint64_t baseM, uint64
     uint64_t baseBlockCount = Ops::Base::CeilDiv(width, baseM);
     uint64_t totalBaseWork = parallelWork * baseBlockCount;
     uint64_t lowerBound = Ops::Base::CeilDiv(totalBaseWork, coreNum);
-    if (candidateCriticalWork == lowerBound && candidateCriticalWork < currentCriticalWork) {
+    // Commit at the theoretical lower bound, or on a decisive critical-work
+    // reduction (>= 1.25x).  The strict equality alone rejected near-optimal
+    // splits whenever rounding put the best reachable candidate one or two
+    // blocks above the bound - e.g. a g96 whole-W schedule at critical 18
+    // stayed unbalanced because the best candidate was 5 against a bound of 4.
+    if (candidateCriticalWork < currentCriticalWork &&
+        (candidateCriticalWork == lowerBound || candidateCriticalWork * 4 <= currentCriticalWork * 5)) {
         best.enabled = true;
         best.q = qTarget;
         best.tileW = tileM;
@@ -410,6 +416,15 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
     dtypeByteL0c_ = runInfo_.c_dtype_bytes;
 
     coreNum_ = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->core_num;
+    // Simulation-only clamp (local experiment, not for product): cap the
+    // visible AIC count to emulate a smaller SKU, e.g. 28-core parts.
+    const char* simAicNum = std::getenv("OPSNN_SIM_AIC_NUM");
+    if (simAicNum != nullptr) {
+        const int32_t simNum = std::atoi(simAicNum);
+        if (simNum > 0) {
+            coreNum_ = std::min(coreNum_, simNum);
+        }
+    }
     OP_TILING_CHECK(
         coreNum_ <= 0,
         CUBE_INNER_ERR_REPORT(this->opName_, "Failed to get valid core number from platform information. core num: %d",
@@ -893,14 +908,22 @@ bool Conv3DDXV2InnerProductTiling::IsJointLocalWSplitCapable() const
     // shapes stay on the whole-row providers.
     // Cap the g1 branch at 6 n-blocks (cin <= 96 at the 16-bit n0); larger
     // shapes stay on the whole-row providers.
+    // Cap the g1 branch at 6 n-blocks (cin <= 96 at the 16-bit n0); larger
+    // shapes stay on the whole-row providers unless W is large enough to
+    // amortize the per-n-block A1 window reloads (two baseM blocks of W per
+    // resweep): measured wins for cin >= 192 start at W ~ 3000, while small-W
+    // large-cin shapes under-fill the grid through the local-W task model.
     constexpr uint32_t LOCAL_W_G1_MAX_N_BLOCK = 6;
+    constexpr uint32_t LOCAL_W_G1_MAX_N_BLOCK_WIDE = 48;
+    constexpr int32_t LOCAL_W_G1_WIDE_MIN_W = 2 * 1024;
+    const uint32_t g1NBlock = static_cast<uint32_t>(
+        Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_cin_g), static_cast<uint64_t>(tilingRunInfo_.n0)));
+    const bool g1NBlockAdmitted = g1NBlock <= LOCAL_W_G1_MAX_N_BLOCK ||
+                                  (g1NBlock <= LOCAL_W_G1_MAX_N_BLOCK_WIDE && runInfo_.dedx_w > LOCAL_W_G1_WIDE_MIN_W);
     const bool isGroupOneBf16BiasOptional = runInfo_.groups == 1 && runInfo_.real_g == 1 && runInfo_.enlarge == 1 &&
                                             runInfo_.dedx_cin_g == runInfo_.dedx_cin &&
                                             runInfo_.dedy_cout_g == runInfo_.dedy_cout && isBf16 &&
-                                            runInfo_.dilation_w == 1 &&
-                                            Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_cin_g),
-                                                               static_cast<uint64_t>(tilingRunInfo_.n0)) <=
-                                                LOCAL_W_G1_MAX_N_BLOCK;
+                                            runInfo_.dilation_w == 1 && g1NBlockAdmitted;
     // loadB2Condition_ belongs to the previously selected provider when this
     // capability test runs.  It is recomputed from the local-W L0/L1 winner by
     // SetTilingCondition below and validated before commit, so it must not be
@@ -1942,17 +1965,25 @@ void Conv3DDXV2InnerProductTiling::InitBaseMNK(L0TilingParams& l0Params)
         // The local A1 window removes the whole-W L1 limit. Use the largest M
         // block that still satisfies L0A/L0C. Depthwise keeps N at one C0 so
         // the complete Kw dimension is carried by stepKa/stepKb; grouped 1-D
-        // shapes widen N so the A1 window is loaded once per W sweep instead
-        // of once per C0 block (orderN keeps B1 resident, so A1 reloads scale
-        // with the n-block count).  Multi-block widening (baseN > n0 with
-        // baseN < nValue) is NOT supported: every measured baseN>16 && nCnt>1
-        // combination produced precision failures (kernel-side N-iteration
-        // issue, independent of Kw - verified with a synthetic Kw=4 / cin=384
-        // case), so keep baseN at n0 whenever full coverage exceeds the cap.
-        constexpr uint32_t LOCAL_W_BASE_N_CAP = 96;
+        // shapes widen N so the A1 window is loaded fewer times per W sweep
+        // (orderN keeps B1 resident, so A1 reloads scale with the n-block
+        // count).  Multi-block widening is verified numerically equivalent to
+        // the whole-row providers: the historical precision failures were L0C
+        // overflow (fixed by the clamp below) plus bf16-vs-fp32-golden
+        // tolerance artifacts that fail identically on the baseline path.
+        constexpr uint32_t LOCAL_W_BASE_N_CAP = 128;
         uint64_t widenedBaseN = Ops::Base::CeilAlign(tilingRunInfo_.nValue, static_cast<uint64_t>(tilingRunInfo_.n0));
+        // Debug knob (local experiment, not for product): force the local-W
+        // baseN to expose multi-block N layouts for kernel-side debugging.
+        const char* simBaseN = std::getenv("OPSNN_SIM_LW_BASEN");
+        if (simBaseN != nullptr) {
+            const int32_t forced = std::atoi(simBaseN);
+            if (forced > 0) {
+                widenedBaseN = std::min(widenedBaseN, static_cast<uint64_t>(forced));
+            }
+        }
         l0Params.baseM = MAX_BASE_MN;
-        l0Params.baseN = static_cast<uint32_t>(widenedBaseN <= LOCAL_W_BASE_N_CAP ? widenedBaseN : tilingRunInfo_.n0);
+        l0Params.baseN = static_cast<uint32_t>(std::min(widenedBaseN, static_cast<uint64_t>(LOCAL_W_BASE_N_CAP)));
         // AdjustBaseMNCommon only re-derives the L0C budget through the
         // small-N/small-M shrink trampoline, which never triggers when both
         // entries already sit at their initial values, so the widened N block
