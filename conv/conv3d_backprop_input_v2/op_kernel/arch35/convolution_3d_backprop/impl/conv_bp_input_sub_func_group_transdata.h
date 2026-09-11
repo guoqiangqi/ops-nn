@@ -271,13 +271,13 @@ static __aicore__ inline void GroupTransdataWeightCore(Intf* self, uint32_t curC
 }
 
 template <class Intf>
-__aicore__ inline void GroupTransdataWeight(Intf* self, uint32_t kIdx, uint32_t curDkIdx, uint8_t flag)
+__aicore__ inline void GroupTransdataWeight(Intf* self, uint32_t kIdx, uint32_t curDkIdx, uint8_t pingPongFlag)
 {
     if (GetSubBlockIdx() != 0) {
         return;
     }
 
-    LocalTensor<typename Intf::SrcBT> useB1Tbuf = GetB1TbufByFlag<Intf>(self, flag);
+    LocalTensor<typename Intf::SrcBT> useB1Tbuf = GetB1TbufByFlag<Intf>(self, pingPongFlag);
 
     uint32_t curCinIdx = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
     uint32_t curCinSize = CalcCurCinSizeB1(self, curCinIdx);

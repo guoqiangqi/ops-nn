@@ -241,10 +241,10 @@ static __aicore__ inline void C04TransdataWeightCore(Intf* self, uint32_t b1CinS
 }
 
 template <class Intf>
-__aicore__ inline void C04TransdataWeight(Intf* self, const uint32_t kIdx, uint32_t curDkIdx, uint8_t flag)
+__aicore__ inline void C04TransdataWeight(Intf* self, const uint32_t kIdx, uint32_t curDkIdx, uint8_t pingPongFlag)
 {
     WaitForCubeBeforeLoadToB1<Intf>(self);
-    LocalTensor<typename Intf::SrcBT> useB1Tbuf = GetB1TbufByFlag<Intf>(self, flag);
+    LocalTensor<typename Intf::SrcBT> useB1Tbuf = GetB1TbufByFlag<Intf>(self, pingPongFlag);
 
     if (GetSubBlockIdx() == (self->ctx.c04LoadToB1IterIdx_ & 1)) {
         uint32_t curCinIdx = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
