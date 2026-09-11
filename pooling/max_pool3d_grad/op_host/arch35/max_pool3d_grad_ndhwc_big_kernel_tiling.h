@@ -43,6 +43,10 @@ private:
     ge::graphStatus PostTiling() override;
     ge::graphStatus GetWorkspaceSize() override;
     int64_t splitData2HwPlaneBytes(const Pool3DGradNDHWCSplitInfo& split) const;
+    // P0-39 M2: 切分决策纯函数（命题5——IsCapable/DoOpTiling 同源调用，
+    // 消除双算漂移）。pTargetForce>0 时跳过默认启发式用给定值（升级循环用）。
+    // 返回 false = 给定切分下 RF 预算仍超 UB（升级循环到顶，SIMT 回退）。
+    bool TryPlaneSplit(int64_t pTargetForce);
 };
 } // namespace optiling
 

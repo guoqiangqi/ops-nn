@@ -354,8 +354,9 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_plane_split_pd_fp16)
     gert::StorageShape yShape = {{1, 11, 1, 1, 32}, {1, 11, 1, 1, 32}};
     gert::StorageShape dxShape = {{1, 16, 6, 6, 32}, {1, 16, 6, 6, 32}};
     auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
+    // M2: 驻留档翻转 —— rfTile(7*6*6*32*2=16128) < bwd(64768) → halo 驻留
     RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
-                     2 * 32 * 4 /* argmax=256 */, 6, 32, 32, 216 * 32 * 2 /* input=13824(逐窗口径) */,
+                     2 * 32 * 4 /* argmax=256 */, 6, 32, 32, 7 * 6 * 6 * 32 * 2 /* input=16128(RF驻留) */,
                      128 /* grad */, 32256 /* output=RF 口径 */, 6 /* pDOuter */);
 }
 
@@ -366,8 +367,9 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_plane_split_pd_fp32_no_workspace)
     gert::StorageShape yShape = {{1, 11, 1, 1, 8}, {1, 11, 1, 1, 8}};
     gert::StorageShape dxShape = {{1, 16, 6, 6, 8}, {1, 16, 6, 6, 8}};
     auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
+    // M2: 驻留档 —— rfTile(7*6*6*8*4=8064) ≤ bwd(16256) → halo 驻留
     RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
-                     2 * 8 * 4 /* argmax=64 */, 6, 8, 8, 216 * 8 * 4 /* input=6912 */, 64 /* grad */,
+                     2 * 8 * 4 /* argmax=64 */, 6, 8, 8, 7 * 6 * 6 * 8 * 4 /* input=8064(RF驻留) */, 64 /* grad */,
                      7 * 6 * 6 * 8 * 4 /* output=8064 */, 6 /* pDOuter */);
 }
 
@@ -380,6 +382,33 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_plane_split_off_shallow_pd)
     auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
     RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
                      7 * 32 * 4 /* argmax=896(整平面口径) */, 1, 32, 32, -1, -1, -1, 1 /* 不切分 */);
+}
+
+// ==================== P0-39 M2: 升级循环（整平面超 UB → RF 解锁） ====================
+// (1,32,6,6,32) fp16 k=(6,6,6): dArgmax=27
+//   整平面: output=32*6*6*32*4=147456, bwd=2*1728+2*147456+argmax3456=302k > 191488 ✗
+//   切分(默认 pTarget=min(64,14,27)=14): pDInner=2, rfWorst=7
+//     output=32256, grad=128, argmax=256, bwd=65024 ✓ → 大 shape 解锁多核
+
+TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_escalate_unlock_deep_d_fp16)
+{
+    gert::StorageShape xShape = {{1, 32, 6, 6, 32}, {1, 32, 6, 6, 32}};
+    gert::StorageShape yShape = {{1, 27, 1, 1, 32}, {1, 27, 1, 1, 32}};
+    gert::StorageShape dxShape = {{1, 32, 6, 6, 32}, {1, 32, 6, 6, 32}};
+    auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
+    RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
+                     2 * 32 * 4 /* argmax=256 */, 14, 32, 32, 7 * 6 * 6 * 32 * 2 /* input=16128(RF驻留) */,
+                     128 /* grad */, 32256 /* output */, 14 /* pDOuter */);
+}
+
+// (1,32,6,6,128) fp16: 切到顶(pDInner=1, rfWorst=kD=6)仍超(222k>191488) → SIMT
+TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_escalate_max_still_simt)
+{
+    gert::StorageShape xShape = {{1, 32, 6, 6, 128}, {1, 32, 6, 6, 128}};
+    gert::StorageShape yShape = {{1, 27, 1, 1, 128}, {1, 27, 1, 1, 128}};
+    gert::StorageShape dxShape = {{1, 32, 6, 6, 128}, {1, 32, 6, 6, 128}};
+    auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
+    RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 1, 1, 0, 0), false);
 }
 
 TEST_F(MaxPool3DGradNdhwcBigTiling, reject_small_ksize_falls_to_simt)

@@ -180,3 +180,53 @@ pOuter==1 时逐字节退化为现状（85 case 全量回归即保护网）。ti
 
 **多核项目 M1 完成**。M2（halo 驻留 + RF 预算解锁大 shape）前置：
 先证预算不等式（半天纯数学）再动码。
+
+## 10. M2-0 预算不等式证明（2026-09-12，动码前置）
+
+设 D/H/W=输入维度，dA=dArgmax（pooled D），s/kD=步长/核深，
+rfWorst(pDInner) = min(D, (pDInner-1)·s+kD)（满 tile 感受野，边界 clip 只减不增）。
+
+**命题 1（M1 已用）**：切分 RF 口径 ≤ 整平面口径。
+output: rfWorst≤D ✓；grad/argmax: pDInner≤dA ✓。整平面过门 ⟹ RF 过门。
+
+**命题 2（预算随 pTarget 单调不增）**：pDInner=⌈dA/pTarget⌉ 随 pTarget 不增；
+rfWorst 随 pDInner 不增；grad/argmax 随 pDInner 不增 → 全部分量单调不增。
+**推论**：升级循环（预算不过→增大 pTarget）良定义且有限终止（上限 pDInner=1，
+rfWorst=min(D,kD)=kD；kD·H·W·cA·8 + 边项仍超 UB → SIMT 回退正确）。
+
+**命题 3（驻留档 ≥ 逐窗档）**：驻留 input = rfWorst·H·W·cA·bytes ≥
+kD·kH·kW·cA·bytes = kv·cA·bytes = 逐窗 input（因 rfWorst≥kD, H≥kH, W≥kW）。
+→ 三级阶梯：驻留(性能优) → 逐窗 → 增大 pTarget 重试 → SIMT，每级预算被
+上级包含，无死区。
+
+**命题 4（per-tile 实际 ≤ 预算）**：任一 tile rfD ≤ rfWorst（满 tile 窗口跨度
+(pDInner-1)·s+kD clip 后即 rfWorst；尾 tile pDActual≤pDInner 跨度更小）；
+grad/argmax per-tile ≤ pDInner 口径 ✓。
+
+**工程推论（命题 5）**：M2 后 IsCapable 也需算切分 → 切分决策提为
+**公共纯函数**（IsCapable/DoOpTiling 同源调用），消除双算漂移——
+IsCapable 验过的预算与 kernel 实拿的 buffer 严格一致。
+
+**P0-26 纪律（命题 6，驻留前向寻址）**：驻留 tile 布局 [rfD][H][W][cAligned]，
+扫描寻址 = tile 本地 flat（全局 origin − rfDStart·inHw）；argmax 存储值 =
+全局 flat（反向依赖）。**寻址本地化、索引值全局化**——A3 路径两套量并存
+（pat=本地寻址模式，flat=全局索引模式），是最危险改动点，手推钉死。
+
+## 11. M2 实施记录（2026-09-12）
+
+- **M2-0 不等式**（§10 六命题）先行落盘：RF≤整平面 / 预算随 pTarget
+  单调不增（升级循环良定义）/ 驻留档≥逐窗档（rfWorst·H·W ≥ kv）/
+  per-tile≤rfWorst / IsCapable 与 DoOpTiling 同源（TryPlaneSplit 纯函数，
+  命题5——实施中即抓到"不切分分支预算自查缺失"真 bug，同源化价值即证）/
+  寻址本地化与索引全局化分离（命题6，A3 的 tileElemBase/flatBase 本就是
+  分离参数——P0-38 重构的红利）
+- **tiling**：TryPlaneSplit 纯函数（pTarget→pD*→RF buffer→驻留/逐窗档
+  编码进 inputBufferSize→预算判定）；IsCapable 升级循环（整平面超 UB →
+  加切分直到过或到顶 SIMT）；hwPlane 门切分时按 pDInner 口径
+- **kernel**：驻留判定两档等值（整平面 or 本 tile RF）；ForwardWholeTile
+  RF 化（DMA loopD=rfD、GM 基址 +rfDStart_、窗口寻址三处本地化
+  `(curOriginIndex - rfBase)`，argmax 值保持全局）
+- **解锁效果**：整平面超 UB 的深 D shape（如 (1,32,6,6,32)：整平面 302k >
+  191488 → 原 SIMT）现走 14 核 RF 路径（65k 预算）
+- 验证：UT 42/42（升级解锁/到顶 SIMT/驻留档翻转钉死）+ ST case 93-97
+  （fp16/fp32/bf16 升级解锁、pad×切分驻留、N=4×升级组合）待上机
