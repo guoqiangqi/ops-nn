@@ -16,7 +16,7 @@ namespace cann_ops_nn::activation {
 namespace {
 constexpr int64_t kDstType = 36;
 constexpr int64_t kSingle = 1;
-constexpr int64_t kDual = 4;
+constexpr int64_t kDual = 5;
 constexpr int64_t kMaxRank = 8;
 
 int64_t CheckedMul(int64_t lhs, int64_t rhs)
@@ -64,7 +64,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_gr
     TORCH_CHECK(x.scalar_type() == at::ScalarType::Half || x.scalar_type() == at::ScalarType::BFloat16,
                 "x must be float16 or bfloat16");
     TORCH_CHECK(dstType == kDstType, "dst_type must be 36 (FLOAT8_E4M3FN)");
-    TORCH_CHECK(quantMode == kSingle || quantMode == kDual, "quant_mode must be 1 or 4");
+    TORCH_CHECK(quantMode == kSingle || quantMode == kDual, "quant_mode must be 1 or 5");
     TORCH_CHECK(blockSize == 0 || blockSize == 32, "block_size must be 0 or 32");
     TORCH_CHECK(roundScale, "round_scale must be true");
     TORCH_CHECK(!outputOrigin, "output_origin=True is not supported by V2");

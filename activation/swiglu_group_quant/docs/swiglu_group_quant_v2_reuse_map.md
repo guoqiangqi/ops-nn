@@ -4,11 +4,11 @@
 |---|---|---|---|
 | `SwigluMxQuantPerf::Process` | MX keys through default `LegacyMxPolicy` | mode 1 through explicit `V2MxPolicy` | One scheduler/row-column loop in source; V1 and V2 packages compile |
 | V1 activation/scale helpers | Legacy policy only | none | V1 floor and Cast sequence remain isolated |
-| `PrepareUAndScale1` | none | mode 1 and mode 4 | Same V2 stage-1 helper; cross-mode route-1 outputs are bit-exact |
-| `VFProcessSwigluMxFp8Quant` | Legacy policy | V2 mode 1 and mode 4 | Full route-1 result is bit-exact with `npu_dynamic_mx_quant` |
+| `PrepareUAndScale1` | none | mode 1 and mode 5 | Same V2 stage-1 helper; cross-mode route-1 outputs are bit-exact |
+| `VFProcessSwigluMxFp8Quant` | Legacy policy | V2 mode 1 and mode 5 | Full route-1 result is bit-exact with `npu_dynamic_mx_quant` |
 | `CopyIn` / `CopyOut` helpers | Legacy scheduler | V2 policy/task | Same byte-stride primitives; V2 adds explicit tail padding policy |
 | FP32 U and reciprocal1 lifecycle | Legacy scheduler | V2 policy | Shared scheduler lifecycle, sized by each tiling contract |
-| V2 grouped scale2/quant VF | none | mode 4 only | New column-group task; bit-exact with grouped NPU primitive |
+| V2 grouped scale2/quant VF | none | mode 5 only | New column-group task; bit-exact with grouped NPU primitive |
 
 ## Structural guarantees
 
@@ -18,7 +18,7 @@
 - V1's four-template-argument instantiations still select `LegacyMxPolicy` by
   default. V1 public API/defaults, numerical path, TilingData layout and kernel ABI
   are unchanged.
-- Mode 4 calls the same V2 stage-1 and route-1 conversion used by mode 1, then adds
+- Mode 5 calls the same V2 stage-1 and route-1 conversion used by mode 1, then adds
   only the grouped column route.
 - Mode 1 has no y2/scale2 GM binding and no y2/scale2/reciprocal2 allocation.
 - Route 2 retains reciprocal values in registers; the former reciprocal2 UB buffer

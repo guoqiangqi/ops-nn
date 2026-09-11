@@ -39,7 +39,7 @@ if _TORCHAIR_AVAILABLE:
         scale: Optional[Tensor] = None,
         *,
         dst_type: int = 36,
-        quant_mode: int = 4,
+        quant_mode: int = 5,
         block_size: int = 32,
         round_scale: bool = True,
         clamp_limit: float = -1.0,
@@ -53,7 +53,7 @@ if _TORCHAIR_AVAILABLE:
     ):
         if (
             dst_type != 36
-            or quant_mode not in (1, 4)
+            or quant_mode not in (1, 5)
             or block_size not in (0, 32)
             or not round_scale
         ):
@@ -92,7 +92,7 @@ if _TORCHAIR_AVAILABLE:
             .optional_input("group_index", "DT_INT64")
             .optional_input("scale", "DT_FLOAT")
             .attr("dst_type", attr.Int(DataType.DT_FLOAT8_E4M3FN))
-            .attr("quant_mode", attr.Int(4))
+            .attr("quant_mode", attr.Int(5))
             .attr("block_size", attr.Int(32))
             .attr("round_scale", attr.Bool(True))
             .attr("clamp_limit", attr.Float(-1.0))

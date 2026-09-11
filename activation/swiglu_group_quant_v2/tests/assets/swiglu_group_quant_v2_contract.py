@@ -113,8 +113,8 @@ def scale2_group_offsets(counts: Sequence[int]) -> Tuple[int, ...]:
 def output_shapes(keep: int, cols: int, groups: int, quant_mode: int) -> OutputShapes:
     if keep <= 0 or cols <= 0 or groups <= 0:
         raise ValueError("keep, cols and groups must be positive")
-    if quant_mode not in (1, 4):
-        raise ValueError("quant_mode must be 1 or 4")
+    if quant_mode not in (1, 5):
+        raise ValueError("quant_mode must be 1 or 5")
     y_shape = (keep, cols)
     scale1_shape = (keep, (cols + 63) // 64, 2)
     empty = (0,)
@@ -131,7 +131,7 @@ def output_shapes(keep: int, cols: int, groups: int, quant_mode: int) -> OutputS
 
 def ub_budget(quant_mode: int, *, weight: bool, rows: int = 64, cols: int = 128) -> UbBudget:
     """Mirror every V2 InitBuffer, including queue depth and 32-byte alignment."""
-    if quant_mode not in (1, 4) or rows <= 0 or cols <= 0:
+    if quant_mode not in (1, 5) or rows <= 0 or cols <= 0:
         raise ValueError("invalid V2 UB configuration")
 
     def align32(value: int) -> int:

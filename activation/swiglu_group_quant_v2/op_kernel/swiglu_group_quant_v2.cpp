@@ -35,7 +35,7 @@ extern "C" __global__ __aicore__ void swiglu_group_quant_v2(GM_ADDR x, GM_ADDR w
         SwigluGroupQuant::SwigluMxQuantPerf<DTYPE_X, fp8_e4m3fn_t, uint8_t, false, Policy> op;
         op.Init(x, weight, groupIndex, y1, mxScale1, nullptr, nullptr, &tilingData, &pipe);
         op.Process();
-    } else if (TILING_KEY_IS(4)) {
+    } else if (TILING_KEY_IS(5)) {
         SwigluGroupQuantV2Kernel::DualAxisV2<DTYPE_X> op;
         op.Init(x, weight, groupIndex, y1, mxScale1, y2, mxScale2, &tilingData, &pipe);
         op.Process();

@@ -42,7 +42,7 @@ class SwigluGroupQuantV2ContractTest(unittest.TestCase):
                 contract.grouping(64, counts)
 
     def test_physical_scale_layout(self):
-        shapes = contract.output_shapes(65, 33, 1, 4)
+        shapes = contract.output_shapes(65, 33, 1, 5)
         self.assertEqual(shapes.scale1, (65, 1, 2))
         self.assertEqual(shapes.scale2, (2, 33, 2))
         self.assertEqual(shapes.origin, (0,))
@@ -58,11 +58,15 @@ class SwigluGroupQuantV2ContractTest(unittest.TestCase):
 
     def test_ub_budget_matches_queue_depths(self):
         single = contract.ub_budget(1, weight=True)
-        dual = contract.ub_budget(4, weight=True)
+        dual = contract.ub_budget(5, weight=True)
         self.assertEqual(single.total, 128_128)
         self.assertEqual(dual.total, 95_040)
         self.assertEqual(single.scale2_queue + single.reciprocal2, 0)
         self.assertLessEqual(max(single.total, dual.total), 253_952)
+
+    def test_retired_mode_four_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "1 or 5"):
+            contract.output_shapes(65, 33, 1, 4)
 
 
 if __name__ == "__main__":

@@ -98,7 +98,7 @@ ge::graphStatus SwigluGroupQuantV2Tiling::ReadContract()
                 OP_LOGE(context_->GetNodeName(), "dst_type must be 36 (FLOAT8_E4M3FN)"), return ge::GRAPH_FAILED);
     mode_ = quantMode == nullptr ? contract::kDualAxisMode : *quantMode;
     OP_CHECK_IF(mode_ != contract::kSingleAxisMode && mode_ != contract::kDualAxisMode,
-                OP_LOGE(context_->GetNodeName(), "quant_mode must be 1 or 4"), return ge::GRAPH_FAILED);
+                OP_LOGE(context_->GetNodeName(), "quant_mode must be 1 or 5"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(blockSize != nullptr && *blockSize != 0 && *blockSize != contract::kMxBlockSize,
                 OP_LOGE(context_->GetNodeName(), "block_size must be 0 or 32"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(roundScale != nullptr && !*roundScale, OP_LOGE(context_->GetNodeName(), "round_scale must be true"),
@@ -202,7 +202,7 @@ ge::graphStatus SwigluGroupQuantV2Tiling::ValidateOutputs() const
                     return ge::GRAPH_FAILED);
     } else {
         OP_CHECK_IF(!ShapeIs(y2, {keep_, h_}) || !ShapeIs(s2, {keep_ / 64 + groupCount_, h_, 2}),
-                    OP_LOGE(context_->GetNodeName(), "mode 4 y2 or mx_scale2 shape is invalid"),
+                    OP_LOGE(context_->GetNodeName(), "mode 5 y2 or mx_scale2 shape is invalid"),
                     return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -222,7 +222,7 @@ ge::graphStatus SwigluGroupQuantV2Tiling::BuildPlan()
         rowFactor_ = std::min<int64_t>(rowOfFormerBlock_, kDualRows);
     } else {
         // These row-loop fields belong to the shared mode-1 scheduler.  Keep
-        // them valid for diagnostics, while mode 4 uses its task template.
+        // them valid for diagnostics, while mode 5 uses its task template.
         rowOfFormerBlock_ = keep_;
         rowOfTailBlock_ = keep_;
         rowFactor_ = kDualRows;

@@ -72,7 +72,7 @@ private:
     uint64_t ubSize_ = 0;
     uint64_t workspaceSize_ = 0;
     ge::DataType inputType_ = ge::DT_UNDEFINED;
-    int64_t mode_ = 4;
+    int64_t mode_ = 5;
     int64_t t_ = 0;
     int64_t h_ = 0;
     int64_t keep_ = 0;

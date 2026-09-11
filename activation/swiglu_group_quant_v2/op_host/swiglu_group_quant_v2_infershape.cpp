@@ -68,7 +68,7 @@ ge::graphStatus InferShape4SwigluGroupQuantV2(gert::InferShapeContext* context)
     const int64_t* modeAttr = attrs->GetAttrPointer<int64_t>(v2::QUANT_MODE);
     const int64_t mode = modeAttr == nullptr ? v2::kDualAxisMode : *modeAttr;
     OP_CHECK_IF(mode != v2::kSingleAxisMode && mode != v2::kDualAxisMode,
-                OP_LOGE(context->GetNodeName(), "quant_mode must be 1 or 4, got %ld", mode), return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "quant_mode must be 1 or 5, got %ld", mode), return ge::GRAPH_FAILED);
     const int64_t* dimAttr = attrs->GetAttrPointer<int64_t>(v2::DIM);
     const int64_t dim = dimAttr == nullptr ? -1 : *dimAttr;
     OP_CHECK_IF(dim != -1, OP_LOGE(context->GetNodeName(), "only dim=-1 is supported"), return ge::GRAPH_FAILED);
