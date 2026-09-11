@@ -801,12 +801,14 @@ ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeRowS
     uint32_t outputDtypeInvMax = outputDtypeInvMax_;
     __ubuf__ xDtype *dataStartAddr = xAddr;
     __ubuf__ uint16_t *rowScaleReciprocalStartAddr = rowScaleReciprocalAddr;
+    __ubuf__ uint16_t *absMaxTempStartAddr = absMaxTempAddr;
     PipeBarrier<PIPE_V>();
 
-    // Phase 1: collect row maxima. StoreUnAlignPost must end a vector scope:
-    // keeping later vector loads in the same scope causes VEC UB alignment errors.
+    // Keep the amax, scale/reciprocal and quantization phases in one vector scope,
+    // consistent with the dual-axis cuBLAS path.
     __VEC_SCOPE__
     {
+        // Phase 1: collect row maxima into the compact temporary layout.
         Reg::RegTensor<xDtype> evenData;
         Reg::RegTensor<xDtype> oddData;
         Reg::RegTensor<uint16_t> evenAbs;
@@ -828,14 +830,9 @@ ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeRowS
                                                                             dataLen / BLOCK_SIZE);
         }
         Reg::StoreUnAlignPost(absMaxTempAddr, ureg, 0);
-    }
+        AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
 
-    PipeBarrier<PIPE_V>();
-
-    // Phase 2: compute/scatter row scale and reciprocal from the compacted maxima.
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<uint16_t> absMaxDim1;
+        // Phase 2: compute/scatter row scale and reciprocal from the compacted maxima.
         Reg::RegTensor<uint32_t> max32;
         Reg::RegTensor<uint32_t> exp32;
         Reg::RegTensor<uint32_t> man32;
@@ -859,7 +856,6 @@ ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeRowS
         Reg::MaskReg zeroMask;
         Reg::MaskReg p0;
         Reg::MaskReg p1;
-        Reg::MaskReg maskAll = Reg::CreateMask<xDtype, Reg::MaskPattern::ALL>();
         Reg::MaskReg maskAll32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
         Reg::MaskReg maskReduceB8 = Reg::CreateMask<uint8_t, Reg::MaskPattern::VL8>();
         Reg::MaskReg maskReduceB16 = Reg::CreateMask<uint8_t, Reg::MaskPattern::VL16>();
@@ -873,7 +869,7 @@ ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeRowS
         Reg::Duplicate(nanReg32, static_cast<uint32_t>(NAN_CUSTOMIZATION));
         Reg::Duplicate(fp8NanReg32, MAX_EXP_FOR_FP8_IN_FP32);
 
-        __ubuf__ uint16_t *absMadataReadAddr = absMaxTempAddr;
+        __ubuf__ uint16_t *absMadataReadAddr = absMaxTempStartAddr;
         uint16_t scaleCount = dataLen / BLOCK_SIZE;
         uint16_t batchCount =
             ops::CeilDiv(static_cast<uint16_t>(blockCount * scaleCount), static_cast<uint16_t>(VF_LEN_FP32));
@@ -931,14 +927,9 @@ ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeRowS
                 }
             }
         }
-    }
+        AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
 
-    // Phase 3: quantize row data using the generated row-scale reciprocals.
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<xDtype> evenData;
-        Reg::RegTensor<xDtype> oddData;
-        Reg::MaskReg maskAll = Reg::CreateMask<xDtype, Reg::MaskPattern::ALL>();
+        // Phase 3: quantize row data using the generated row-scale reciprocals.
         Reg::MaskReg maskAllB8 = Reg::CreateMask<uint8_t, Reg::MaskPattern::ALL>();
         Reg::RegTensor<uint16_t> scaleForMulFP16;
         Reg::RegTensor<float> scaleForMulFP32;
