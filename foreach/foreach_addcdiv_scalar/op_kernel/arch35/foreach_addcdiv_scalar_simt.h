@@ -85,7 +85,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS<INDEX_T>) inline void ForeachAddcdiv
             float x1Val = CastBf16ToFloat(x1_gm[i]);
             float x2Val = CastBf16ToFloat(x2_gm[i]);
             float x3Val = CastBf16ToFloat(x3_gm[i]);
-            y_gm[i] = CastFloatToBf16(x1Val + scalarVal * (x2Val / x3Val));
+            float divResult = x2Val / x3Val;
+            float scaledResult = scalarVal * divResult;
+            y_gm[i] = CastFloatToBf16(x1Val + scaledResult);
         }
     }
 }
