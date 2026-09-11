@@ -37,6 +37,32 @@ except ImportError:
     _KF_BF16 = None
 
 
+def _align_zero_sign(out, idx_flat, upd_flat, var_first_dim):
+    """结果为零时按内核口径取 updates 侧的零符号。
+
+    min/max 遇 +0.0 与 -0.0 是一个 tie(数值相等、互不小于), IEEE 754 规定结果未指定:
+    内核的矢量指令取 updates 侧, torch index_reduce_ 取 var 侧 —— 数值相同但零符号位
+    相反, 逐位判据下被判不等。
+
+    做法: 把零 update 原样 scatter 到一张与输出同形的表里(零值自带符号), 再对零结果
+    直接取表里的值。只有零 update 参与, 非零的不覆盖(否则 upd=[-0.0, 1.0] 会被后面的
+    1.0 抹掉前面的负号); 零 update 之间由后写覆盖先写决定, 即取最后一个命中该行的。
+    非零结果与整型不受影响。
+    """
+    # 空张量(var 无行 / 无列)与无索引: 无零结果可改, 也无法 reshape 推断列数, 直接返回
+    if not np.issubdtype(out.dtype, np.floating) or idx_flat.size == 0 or out.size == 0:
+        return out
+    flat = out.reshape(var_first_dim, -1)
+    keep = (idx_flat >= 0) & (idx_flat < var_first_dim)
+    u = upd_flat.reshape(idx_flat.shape[0], -1)[keep]
+    rows = np.repeat(idx_flat[keep], flat.shape[1])
+    cols = np.tile(np.arange(flat.shape[1]), u.shape[0])
+    z = (u == 0).reshape(-1)
+    ref = flat.copy()  # 底表用原结果: 未被零 update 命中的位置保持原符号(可能来自 var)
+    ref[rows[z], cols[z]] = u.reshape(-1)[z]
+    return np.where(flat == 0, ref, flat).reshape(out.shape)
+
+
 def __golden_scatter_max(*input_arrays, **kwargs):
     var, indices, updates = input_arrays[0], input_arrays[1], input_arrays[2]
 
@@ -69,7 +95,11 @@ def __golden_scatter_max(*input_arrays, **kwargs):
     if idx_t.numel() > 0:
         work.index_reduce_(0, idx_t, upd_w[valid], "amax", include_self=True)
 
-    return [work.numpy().astype(var.dtype)]
+    res = work.numpy().astype(var.dtype)
+    res = _align_zero_sign(
+        res, idx_flat[valid.numpy()], upd[valid.numpy()], var_first_dim
+    )
+    return [res]
 
 
 def __golden_scatter_max_e2e(var, indices, updates, use_locking=None, **kwargs):
@@ -91,10 +121,13 @@ __golden__ = {
 # third_party 用 torch 竞品算子在设备侧跑，供 cross_check 比对；
 # customize_inputs 即原 input.py 的合法索引重采样（原文件保留，不影响旧机制）。
 # ----------------------------------------------------------------------------
+# 浮点走 cross_check: 本算子挂了 third_party, 而 TTK 仅在 standard == cross_check 时
+# 才取用三方腿 —— 写成 binary_equal 会让三方腿永不被调用, golden 成为唯一裁判。
+# 整型是精确选择语义, 保持逐位相等。
 _TOL_KERNEL = {
-    "float32": {"standard": "binary_equal"},
-    "float16": {"standard": "binary_equal"},
-    "bfloat16": {"standard": "binary_equal"},
+    "float32": {"standard": "cross_check", "level": "L1"},
+    "float16": {"standard": "cross_check", "level": "L1"},
+    "bfloat16": {"standard": "cross_check", "level": "L1"},
     "int32": {"standard": "binary_equal"},
     "int64": {"standard": "binary_equal"},
     "int8": {"standard": "binary_equal"},
