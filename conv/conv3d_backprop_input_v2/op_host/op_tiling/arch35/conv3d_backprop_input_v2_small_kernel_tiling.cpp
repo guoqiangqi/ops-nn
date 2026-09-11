@@ -128,13 +128,6 @@ void Conv3DDXV2SmallKernelTiling::InitBaseMNK(L0TilingParams& l0Params)
     }
 }
 
-bool Conv3DDXV2SmallKernelTiling::IsDirectFzA16W8() const
-{
-    const bool isA16W8 = static_cast<int32_t>(dtypeByteL0a_) == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
-                         static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_INT8);
-    return isA16W8 && IsDirectFz();
-}
-
 void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreParams, L0TilingParams& l0Params)
 {
     enableA1Db_ = false;
@@ -387,7 +380,7 @@ bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelDimensions() const
     // Gopt>1 时 E 必为 lcm 对齐（段宽即物理宽、无段内 padding 错位），Gopt=1 时段宽退化为全量，
     // 均无需额外对齐约束；bias/scale 全量 Cin 驻留 L1，受 kernel 侧 LoadChannelWiseL1 的
     // uint16 字节数上限约束（cin * 8B ≤ 65535），不满足时由主路径（InnerProduct）兜底。
-    return IsDirectFzA16W8() &&
+    return IsDirectFz() &&
            static_cast<uint64_t>(runInfo_.dedx_cin) * ge::GetSizeByDataType(ge::DT_INT64) <= 65535U;
 }
 
@@ -502,10 +495,7 @@ bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
     // A16W8 Direct FZ：前置 TransData 已完成组内转置，GM 布局与 fuse FZ 一致，
     // 复用 small kernel 的 FZ 直搬路径（LoadWeightL1/LoadBL0 均为 NO_TRANSPOSE）；
     // 多组任意 enlarge 由物理段循环（nIdx 维度）支撑。
-    // A16W16/A8W8 新布局（[Gopt*C1*DHW, N1, N0, C0]）暂不支持 small kernel。
-    const bool isA16W8 = static_cast<int32_t>(dtypeByteL0a_) == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
-                         static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_INT8);
-    if (!IsSocVersionFuse(context_) || (IsDirectFz() && !isA16W8)) {
+    if (!IsSocVersionFuse(context_)) {
         return false;
     }
     // 维度要求: D=1, group=1

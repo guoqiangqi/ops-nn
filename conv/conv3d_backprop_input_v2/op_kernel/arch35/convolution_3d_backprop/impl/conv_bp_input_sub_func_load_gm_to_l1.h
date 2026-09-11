@@ -401,32 +401,6 @@ __aicore__ inline void LoadGmDataToB1ForFz(Intf* self, uint32_t curCinSize, uint
 }
 
 template <class Intf>
-__aicore__ inline void LoadGmDataToB1ForDirectFzg(Intf* self, uint32_t curCinSize, uint32_t curCoutSize,
-                                                  uint64_t out2B1SrcAddrOffset,
-                                                  const LocalTensor<typename Intf::SrcBT>& useB1Buf)
-{
-    // 新布局 [Gopt*C1*DHW, N1, N0, C0]：拷贝段 = (c1块, hw)，每段 [n1范围][n0][c0] 连续。
-    DataCopyPadExtParams<typename Intf::SrcBT> padParams{};
-    DataCopyExtParams dataCopyParams{};
-    const uint64_t c0 = self->ctx.tiling_->c0;
-    const uint64_t coutPhysG = AlignUp(static_cast<uint64_t>(self->ctx.tiling_->coutG), c0);
-    const uint64_t hwLen = static_cast<uint64_t>(self->ctx.tiling_->hkWk);
-    const uint64_t curCinBlocks = DivCeil(curCinSize, 16); // C0=16 恒定
-    if (curCoutSize == self->ctx.tiling_->coutG) {
-        // Cout 组全载：段含对齐 padding 后整组连续，单块拷贝。
-        dataCopyParams.blockCount = 1;
-        dataCopyParams.blockLen = curCinBlocks * hwLen * coutPhysG * 16 * sizeof(typename Intf::SrcBT);
-        dataCopyParams.srcStride = 0;
-    } else {
-        dataCopyParams.blockCount = curCinBlocks * hwLen;
-        dataCopyParams.blockLen = static_cast<uint64_t>(curCoutSize) * 16 * sizeof(typename Intf::SrcBT);
-        dataCopyParams.srcStride = (coutPhysG - curCoutSize) * 16 * sizeof(typename Intf::SrcBT);
-    }
-    DataCopyPad<typename Intf::SrcBT>(useB1Buf, self->ctx.weightGlobal_[out2B1SrcAddrOffset], dataCopyParams,
-                                      padParams);
-}
-
-template <class Intf>
 __aicore__ inline void LoadGmDataToB1DHWCN2NzTranspose(Intf* self, uint32_t curCinSize, uint32_t curCoutSize,
                                                        uint64_t out2B1SrcAddrOffset,
                                                        const LocalTensor<typename Intf::SrcBT>& useB1Buf)
@@ -469,26 +443,14 @@ __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkI
     // because l1 not cut hk and wk, so,
     // srcAddrOffset = coutIdx * coutStride + cinIdx * cinStride + dkIdx *  dkStride
     if constexpr (Convolution3DBackprop::IsDirectFzLoadB1(Intf::conv3dConfig.loadB1Condition)) {
-        if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_NO_TRANSPOSE_NO_REVERSE) {
-            // A16W8：前置 TransData 已完成组内 C/N 转置，GM 即 [N1][DHW][C1][C0][N0]，直接搬运。
-            const uint64_t physicalCinG = AlignUp16(self->ctx.tiling_->cinG);
-            uint64_t out2B1SrcAddrOffset =
-                static_cast<uint64_t>(curCoutIdx) * self->ctx.tiling_->hkWk * physicalCinG +
-                (self->ctx.curHkIdx_ * self->ctx.tiling_->wk + self->ctx.curWkIdx_) * physicalCinG *
-                    self->ctx.tiling_->c0 +
-                curCinIdx * self->ctx.tiling_->c0;
-            LoadGmDataToB1ForFz(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
-        } else {
-            // A16W16/A8W8：D=1 的 Direct FZG（新布局 [C1][DHW][N1][N0][C0]）直接搬运。
-            const uint64_t coutPhysG = AlignUp(static_cast<uint64_t>(self->ctx.tiling_->coutG),
-                                               static_cast<uint64_t>(self->ctx.tiling_->c0));
-            const uint64_t c1Idx = curCinIdx / 16; // C0=16 恒定
-            uint64_t out2B1SrcAddrOffset =
-                c1Idx * self->ctx.tiling_->hkWk * coutPhysG * 16 +
-                (self->ctx.curHkIdx_ * self->ctx.tiling_->wk + self->ctx.curWkIdx_) * coutPhysG * 16 +
-                curCoutIdx * 16;
-            LoadGmDataToB1ForDirectFzg(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
-        }
+        // A16W8：前置 TransData 已完成组内 C/N 转置，GM 即 [N1][DHW][C1][C0][N0]，直接搬运。
+        const uint64_t physicalCinG = AlignUp16(self->ctx.tiling_->cinG);
+        uint64_t out2B1SrcAddrOffset =
+            static_cast<uint64_t>(curCoutIdx) * self->ctx.tiling_->hkWk * physicalCinG +
+            (self->ctx.curHkIdx_ * self->ctx.tiling_->wk + self->ctx.curWkIdx_) * physicalCinG *
+                self->ctx.tiling_->c0 +
+            curCinIdx * self->ctx.tiling_->c0;
+        LoadGmDataToB1ForFz(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
     } else if (self->ctx.tiling_->enableVecTrans) {
         uint64_t out2B1SrcAddrOffset = static_cast<uint64_t>(curCoutIdx) * AlignUp16(self->ctx.tiling_->cinG) *
                                            self->ctx.tiling_->dkHkWk +
