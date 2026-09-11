@@ -116,17 +116,26 @@ TEST(QbmmMixNdCapability, CubeAndExcludedModesDoNotEnterOrdinaryMix)
     EXPECT_EQ(tiling.Check(info), optiling::IsTensorapiCapable());
 }
 
-TEST(QbmmMixNdCapability, ExistingNzAdmissionIsPreserved)
+TEST(QbmmMixNdCapability, Int8NzMixUsesBlazeForEveryTranspose)
 {
     MixCapabilityProbe tiling;
-    auto info = MakeNdMixInfo();
-    info.bFormat = ge::FORMAT_FRACTAL_NZ;
-    EXPECT_FALSE(tiling.Check(info)); // Existing NZ excludes INT32 bias.
-    info.biasDtype = ge::DT_FLOAT;
-    EXPECT_EQ(tiling.Check(info), optiling::IsTensorapiCapable());
-    info.transA = 1;
-    EXPECT_FALSE(tiling.Check(info));
-    info.transA = 0;
-    info.aDtype = info.bDtype = ge::DT_FLOAT8_E5M2;
-    EXPECT_FALSE(tiling.Check(info));
+    const bool supported = optiling::IsTensorapiCapable();
+    for (auto output : {ge::DT_FLOAT16, ge::DT_BF16}) {
+        for (auto bias : {ge::DT_INT32, ge::DT_FLOAT, output}) {
+            for (int transA : {0, 1}) {
+                for (int transB : {0, 1}) {
+                    auto info = MakeNdMixInfo();
+                    info.bFormat = ge::FORMAT_FRACTAL_NZ;
+                    info.cDtype = output;
+                    info.biasDtype = bias;
+                    info.transA = transA;
+                    info.transB = transB;
+                    EXPECT_EQ(tiling.Check(info), supported);
+                    info.isPerChannel = false;
+                    info.isPertoken = true;
+                    EXPECT_EQ(tiling.Check(info), supported);
+                }
+            }
+        }
+    }
 }

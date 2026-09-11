@@ -385,7 +385,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
 #endif
 
 #if (ORIG_DTYPE_SCALE == DT_FLOAT || ORIG_DTYPE_SCALE == DT_BF16)
-#if SUPPORT_MIX_WITHOUT_BATCH_TILING_KEY || SUPPORT_MIX_ND_TILING_KEY
+#if SUPPORT_MIX_TILING_KEY
 #if FORMAT_X2 == FORMAT_ND
 #ifndef BLAZE_QBMM_MIX_ND_MIGRATION_VERSION
 #error "ND Mix requires the matching ops-tensor ND migration dependency"

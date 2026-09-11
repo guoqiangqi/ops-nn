@@ -109,11 +109,7 @@ bool AdaptiveSlidingWindowMixBasicAPITiling::IsCapable()
         !IsTensorapiCapable()) {
         return false;
     }
-    // Preserve the existing WeightNZ route; this migration covers ordinary ND Mix.
-    if (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ) {
-        return inputParams_.transA == 0 && IsMixTensorapi(inputParams_);
-    }
-    // INT4 preprocessing remains on the existing CMCT route.
+    // INT4 retains its existing preprocessing route.
     return inputParams_.aDtype != ge::DT_INT4 && inputParams_.bDtype != ge::DT_INT4;
 }
 
@@ -289,7 +285,7 @@ bool AdaptiveSlidingWindowMixBasicAPITiling::CalcBasicBlock()
     adaptiveWin_.baseM = baseBlockRes.baseM;
     adaptiveWin_.baseN = baseBlockRes.baseN;
     adaptiveWin_.baseK = baseBlockRes.baseK;
-    if (inputParams_.bFormat == ge::FORMAT_ND && inputParams_.transA) {
+    if (inputParams_.transA) {
         // Transposed A occupies a C0-aligned M extent in L1/L0, even when logical M is smaller.
         adaptiveWin_.baseM = ops::CeilAlign(adaptiveWin_.baseM, GetBaseMAlignSize());
         const uint64_t maxK = GetShapeWithDataType(compileInfo_.l0aSize / DB_SIZE / adaptiveWin_.baseM,
@@ -396,17 +392,14 @@ void AdaptiveSlidingWindowMixBasicAPITiling::CalculateNBufferNum4Mix()
 void AdaptiveSlidingWindowMixBasicAPITiling::UpdateAFullLoadStatus()
 {
     uint64_t realBaseMSize = adaptiveWin_.mBaseTailSplitCnt == 1UL ? adaptiveWin_.baseM : adaptiveWin_.mTailMain;
-    if (inputParams_.bFormat == ge::FORMAT_ND && inputParams_.transA) {
+    if (inputParams_.transA) {
         realBaseMSize = ops::CeilAlign(realBaseMSize, GetBaseMAlignSize());
     }
-    uint64_t singleCoreASize = GetSizeWithDataType(realBaseMSize * inputParams_.kSize, inputParams_.aDtype);
-    if (inputParams_.bFormat == ge::FORMAT_ND) {
-        const uint64_t alignedM = ops::CeilAlign(realBaseMSize, GetBaseMAlignSize());
-        const uint64_t alignedK = ops::CeilAlign(
-            inputParams_.kSize,
-            inputParams_.transA ? CUBE_BLOCK : GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.aDtype));
-        singleCoreASize = GetSizeWithDataType(alignedM * alignedK, inputParams_.aDtype);
-    }
+    const uint64_t alignedM = ops::CeilAlign(realBaseMSize, GetBaseMAlignSize());
+    const uint64_t alignedK = ops::CeilAlign(
+        inputParams_.kSize,
+        inputParams_.transA ? CUBE_BLOCK : GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.aDtype));
+    const uint64_t singleCoreASize = GetSizeWithDataType(alignedM * alignedK, inputParams_.aDtype);
     isAFullLoad_ = singleCoreASize <= aicoreParams_.l1Size / AFULLLOAD_SINGLE_CORE_A_SCALER &&
                    adaptiveWin_.mBlockCnt < WINDOW_LEN && aicoreParams_.aicNum % adaptiveWin_.mBlockCnt == 0 &&
                    adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum && inputParams_.batchC == 1;
