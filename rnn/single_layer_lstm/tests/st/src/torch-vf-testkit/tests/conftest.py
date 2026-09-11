@@ -15,6 +15,9 @@
 The case table lives in the paperwork repo (LongTailInfo), not here, so there is no default worth
 guessing: `--cases` is required and its absence is an error with a usable message rather than a
 confusing empty run.
+
+The generator writes the rejects as two tables, one per direction, so `--cases` repeats. Passing
+only one is legal and runs only that direction -- it is not silently the whole contract.
 """
 
 import csv
@@ -24,7 +27,8 @@ import pytest
 
 
 def pytest_addoption(parser):
-    parser.addoption("--cases", default=None, help="path to torch-vf-lstm-reject.csv (required)")
+    parser.addoption("--cases", action="append", default=None,
+                     help="path to a reject CSV; repeat for forward and backward")
     parser.addoption("--device", default="npu:0", help="device the tested leg runs on")
 
 
@@ -34,12 +38,15 @@ def pytest_generate_tests(metafunc):
     given = metafunc.config.getoption("--cases")
     if not given:
         raise pytest.UsageError(
-            "--cases is required: point it at torch-vf-lstm-reject.csv, which "
-            "generate_torch_vf_cases.py writes into LongTailInfo/single_layer_lstm/测试用例/"
+            "--cases is required: point it at the reject tables that "
+            "generate_torch_vf_cases.py writes into LongTailInfo/single_layer_lstm/测试用例/, e.g. "
+            "--cases .../torch-vf-lstm-forward-reject.csv --cases .../torch-vf-lstm-backward-reject.csv"
         )
-    path = Path(given)
-    if not path.exists():
-        raise pytest.UsageError(f"--cases {path} does not exist")
-    with path.open(encoding="utf-8") as fh:
-        rows = list(csv.DictReader(fh))
+    rows = []
+    for one in given:
+        path = Path(one)
+        if not path.exists():
+            raise pytest.UsageError(f"--cases {path} does not exist")
+        with path.open(encoding="utf-8") as fh:
+            rows.extend(csv.DictReader(fh))
     metafunc.parametrize("row", rows, ids=[r["testcase_name"] for r in rows])

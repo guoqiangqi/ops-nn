@@ -26,13 +26,23 @@ message can be asserted rather than merely observed.
 
 TWO KINDS, TWO JUDGEMENTS
 
-  A  semantically invalid   torch refuses too -- assert that BOTH refuse.
-  B  outside our window     torch computes it -- assert only that WE refuse, and report these under
-                            "operator window", never under "failures". Refusing is the design.
+  A  semantically invalid   torch is expected to refuse too.
+  B  outside our window     torch computes it -- only WE refuse, and refusing is the design.
 
-Run with the case table the generator writes:
+Every row in the table is currently kind A. That is an acceptance *goal*, not an observation: the
+generator records that some malformed shapes (w_ih/w_hh width, h0/c0 batch) have been accepted by
+one backend or another rather than refused, and requires that such a disagreement be reported --
+never papered over because our leg threw, and never restated as "all backends refuse this".
 
-    pytest tests/ --cases /path/to/torch-vf-lstm-reject.csv
+So the two legs are two tests, not one assertion. `test_refuses` is the contract we own and it is
+hard: our leg must refuse, with the message the table names. `test_reference_also_refuses` carries
+the kind-A claim about torch, and when it fails it has located a divergence in torch, not a defect
+here -- read its failure that way.
+
+Run with the reject tables the generator writes, one per direction:
+
+    pytest tests/ --cases /path/to/torch-vf-lstm-forward-reject.csv \
+                  --cases /path/to/torch-vf-lstm-backward-reject.csv
 
 Options and parametrisation are in conftest.py -- pytest only honours `pytest_addoption` there.
 """
@@ -98,58 +108,50 @@ def _call(api: str, x, hx, params, attrs):
     )
 
 
-# What each named constraint must SAY when it refuses.
-#
-# The case table names the violated constraint (`invalid_argument`); the wording of the refusal is
-# ours, so it belongs here, next to the code that emits it. A row whose constraint is not in this
-# table is still required to raise -- it just does not have its message pinned yet, and adding it
-# here is how it gets pinned.
-EXPECTED_MESSAGE = {
-    "input_rank": "input must be [T, B, I]",
-    "integer_inputs": "fp32 only",
-    "state_count": "hx must be",
-    "parameter_count": "params for",
-    "empty_sequence": "every extent of input must be positive",
-    "cell_rank": "c0 must be [num_layers, B, H]",
-    "hidden_batch": "h0 has batch",
-    "cell_batch": "c0 has batch",
-    "input_weight_width": "w_ih must be [",
-    "recurrent_weight_width": "w_hh must be [",
-    "input_bias_length": "b_ih must be [",
-    "hidden_bias_length": "b_hh must be [",
-    # Every dtype-mismatch refusal names what disagreed and what input was.
-    "mixed_dtype": ", input is ",
-}
+DTYPE_OF = {"float32": torch.float32, "float16": torch.float16, "float64": torch.float64,
+            "bfloat16": torch.bfloat16, "int32": torch.int32, "int64": torch.int64}.get
 
 
 def test_refuses(row, request):
+    """Our leg must refuse, and for the constraint the table names."""
     device = request.config.getoption("--device")
     attrs = ast.literal_eval(row["attributes"])
     env = ast.literal_eval(row["env"]) if row.get("env") else {}
-    # The table names the constraint; the message it must carry is pinned above. An older schema
-    # carried the substring in the row itself -- honour that when it is there.
-    expect = row.get("expect_message") or EXPECTED_MESSAGE.get(row.get("invalid_argument", ""), "")
 
-    dtype_of = {"float32": torch.float32, "float16": torch.float16, "float64": torch.float64,
-                "bfloat16": torch.bfloat16, "int32": torch.int32, "int64": torch.int64}.get
+    # The wording is ours, emitted by our TORCH_CHECK, so the table has to carry the substring it
+    # expects. A row without one would assert nothing but "something went wrong", which is the one
+    # verdict this file exists to avoid -- so it is an error, not a skipped check.
+    expect = row.get("expect_message")
+    assert expect, (
+        f"{row['testcase_name']} pins no expect_message; the constraint "
+        f"{row.get('invalid_argument', '?')!r} would be judged only by 'it raised'."
+    )
 
     with environment(env):
-        x, hx, params = _build(row, device, dtype_of)
+        x, hx, params = _build(row, device, DTYPE_OF)
         with pytest.raises(Exception) as ours:
             _call(row["api_name"], x, hx, params, attrs)
 
     message = str(ours.value)
-    if expect:
-        assert expect in message, (
-            f"{row['testcase_name']} was refused, but for a different reason than the table names.\n"
-            f"  constraint: {row.get('invalid_argument', '?')}\n"
-            f"  expected to contain: {expect!r}\n  got: {message}"
-        )
+    assert expect in message, (
+        f"{row['testcase_name']} was refused, but for a different reason than the table names.\n"
+        f"  constraint: {row.get('invalid_argument', '?')}\n"
+        f"  expected to contain: {expect!r}\n  got: {message}"
+    )
 
-    if row.get("kind", "A") == "A":
-        # torch has to turn it down as well, or the row is not describing an invalid call at all --
-        # it is describing something we refuse and PyTorch supports, which belongs in kind B.
-        cx, chx, cp = _build(row, "cpu", dtype_of)
-        with pytest.raises(Exception):
-            torch._VF.lstm(cx, chx, cp, attrs["has_biases"], attrs["num_layers"], attrs["dropout"],
-                           attrs["train"], attrs["bidirectional"], attrs["batch_first"])
+
+def test_reference_also_refuses(row):
+    """Kind A's claim about torch, held apart from our own contract.
+
+    A failure here is a divergence found in the reference leg: torch computed a call the table calls
+    invalid. That is worth reporting -- it is how the malformed-weight and mismatched-batch rows were
+    found to be accepted elsewhere -- but it says nothing about whether our operator behaved.
+    """
+    if row.get("kind", "A") != "A":
+        pytest.skip("kind B: torch is expected to compute this; only our leg refuses, by design")
+
+    attrs = ast.literal_eval(row["attributes"])
+    x, hx, params = _build(row, "cpu", DTYPE_OF)
+    with pytest.raises(Exception):
+        torch._VF.lstm(x, hx, params, attrs["has_biases"], attrs["num_layers"], attrs["dropout"],
+                       attrs["train"], attrs["bidirectional"], attrs["batch_first"])
