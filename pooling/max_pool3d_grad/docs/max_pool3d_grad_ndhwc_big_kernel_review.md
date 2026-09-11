@@ -738,3 +738,15 @@ NaN 路径（nanMask = x≠x 异或强制更新）从未上硅验证；若 ST �
 **仍开放**：NaN 注入（多 NaN 窗的 argmax 归属——kernel 现为"最后 NaN 更新"
 （nanMask 恒真），golden 若为首个 NaN 则需 kernel 侧 -d 修；注入机制待框架确认）。
 **验证矩阵终态：85 case**。
+
+### 15.10 极值终态：85/85 全绿（2026-09-11 闭环）
+
+case 83–86 全 PASS：混合 +inf/全 +inf/全 -inf/fp32 混合——inf 位型在
+驻留/A3/逐窗三路径的穿透、argmax 首现语义（GT 严格比较）、全 -inf 窗取
+原点（ST guide §112 挂账语义首次上硅）全部真机闭环。range 溢出注入法
+确认有效（生成器不做 clamp）。
+
+**验证矩阵终态：85/85**。正确性主张升级为："除 NaN 注入外，设计范围内
+全组合（dtype × C × N × pad/stride × 路径 × 极值 inf）真机验证通过"。
+NaN 语义（kernel=最后 NaN 更新 vs golden=首现）为唯一记录在案的开放项，
+修复路径 kernel 侧 -d。
