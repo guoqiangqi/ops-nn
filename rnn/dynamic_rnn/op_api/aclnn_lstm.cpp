@@ -225,7 +225,8 @@ LstmSingleLayerDirec(const aclTensor* input, const aclTensorList* params, const 
     std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*,
                const aclTensor*, const aclTensor*, const aclTensor*>
         layerResult;
-    if (l0op::SingleLayerLstmSupports(input, initH, direction)) {
+    const char* refusal = nullptr;
+    if (l0op::SingleLayerLstmSupports(input, initH, direction, &refusal)) {
         /* The two operators disagree on the state rank: DynamicRNN takes [1, B, H], SingleLayerLstm
          * takes [B, H]. */
         const op::Shape stateShape = {initH->GetViewShape().GetDim(1), initH->GetViewShape().GetDim(2)};
@@ -261,6 +262,27 @@ LstmSingleLayerDirec(const aclTensor* input, const aclTensorList* params, const 
                                       std::get<5>(slResult), std::get<6>(slResult), std::get<1>(slResult),
                                       std::get<2>(slResult), std::get<7>(slResult));
     } else {
+        /* ON ascend950 THERE IS NO FALLBACK. DynamicRNN declares ascend950 and ships a binary config
+         * for it, but a call that lands there does not come back: measured on device, a single-layer
+         * fp32 call with input_size = 17 launched and then hung in aclrtSynchronizeStream -- the
+         * compute stream is WEDGED, not faulted, so nothing times out, nothing is reported, and the
+         * card needs a reset. Twenty-five minutes in, the backtrace was still
+         *   rtStreamSynchronize <- aclrtSynchronizeStreamImpl <- the caller.
+         *
+         * Falling through to that is strictly worse than refusing. A refusal costs the user an error
+         * message; the fallback costs them a card and tells them nothing about which argument did
+         * it. So on this SoC the refusal IS the answer, and it names the rule that was broken.
+         *
+         * Every other SoC keeps DynamicRNN untouched -- there it is the real implementation for
+         * these shapes, not a hole to fall into. */
+        if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "aclnnLSTM: no implementation on ascend950 for this (layer, direction) -- %s. "
+                    "DynamicRNN is not a fallback on this SoC: a call that reaches it hangs the "
+                    "compute stream rather than returning, so the call is refused here instead.",
+                    refusal != nullptr ? refusal : "reason unavailable");
+            return nullptrInner;
+        }
         layerResult = l0op::DynamicRNN(input, weightTrans, bias, initH, initC, nullptr, direction, train, yOutDirec,
                                        iOutDirec, jOutDirec, fOutDirec, oOutDirec, hOutDirec, cOutDirec, tanhCOutDirec,
                                        executor);
