@@ -27,25 +27,42 @@ torch.use_deterministic_algorithms(True)
 # Golden Reference: 闭式公式（升 float64 高精度 CPU 实现）
 # =============================================================================
 
+def cla_gate(global_out, local_out, global_gate_logits, local_gate_logits):
+    global_scale = torch.sigmoid(global_gate_logits).unsqueeze(-1)
+    local_scale = torch.sigmoid(local_gate_logits).unsqueeze(-1)
+    return global_out * global_scale + local_out * local_scale
+
+
 def golden_backward(
     grad_merged, global_out, local_out, global_gate_logits, local_gate_logits,
 ):
-    """Closed-form backward golden, following readme formulas (lines 150-164).
-        dO_g = G * s_g
-        dO_l = G * s_l
-        dz_g = (sum_d G*O_g) * s_g * (1 - s_g)
-        dz_l = (sum_d G*O_l) * s_l * (1 - s_l)
-    """
-    g = grad_merged   # G [T,N,D]
-    og = global_out   # [T,N,D]
-    ol = local_out    # [T,N,D]
-    sg = torch.sigmoid(global_gate_logits)  # [T,N]
-    sl = torch.sigmoid(local_gate_logits)   # [T,N]
-    d_global_out = g * sg.unsqueeze(-1)          # [T,N,D]
-    d_local_out = g * sl.unsqueeze(-1)           # [T,N,D]
-    d_global_gate_logits = (g * og).sum(dim=-1) * sg * (1.0 - sg)   # [T,N]
-    d_local_gate_logits = (g * ol).sum(dim=-1) * sl * (1.0 - sl)    # [T,N]
-    return d_global_out, d_local_out, d_global_gate_logits, d_local_gate_logits
+    # """Closed-form backward golden, following readme formulas (lines 150-164).
+    #     dO_g = G * s_g
+    #     dO_l = G * s_l
+    #     dz_g = (sum_d G*O_g) * s_g * (1 - s_g)
+    #     dz_l = (sum_d G*O_l) * s_l * (1 - s_l)
+    # """
+    # g = grad_merged   # G [T,N,D]
+    # og = global_out   # [T,N,D]
+    # ol = local_out    # [T,N,D]
+    # sg = torch.sigmoid(global_gate_logits)  # [T,N]
+    # sl = torch.sigmoid(local_gate_logits)   # [T,N]
+    # d_global_out = g * sg.unsqueeze(-1)          # [T,N,D]
+    # d_local_out = g * sl.unsqueeze(-1)           # [T,N,D]
+    # d_global_gate_logits = (g * og).sum(dim=-1) * sg * (1.0 - sg)   # [T,N]
+    # d_local_gate_logits = (g * ol).sum(dim=-1) * sl * (1.0 - sl)    # [T,N]
+    # return d_global_out, d_local_out, d_global_gate_logits, d_local_gate_logits
+
+    global_out = global_out.detach().requires_grad_(True)
+    local_out = local_out.detach().requires_grad_(True)
+    global_gate_logits = global_gate_logits.detach().requires_grad_(True)
+    local_gate_logits = local_gate_logits.detach().requires_grad_(True)
+    merged = cla_gate(global_out, local_out, global_gate_logits, local_gate_logits)
+    return torch.autograd.grad(
+        merged,
+        (global_out, local_out, global_gate_logits, local_gate_logits),
+        grad_merged,
+    )
 
 
 # =============================================================================
