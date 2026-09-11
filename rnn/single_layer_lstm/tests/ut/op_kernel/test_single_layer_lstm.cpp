@@ -188,10 +188,14 @@ void RunShape(const Shape& s, bool fullOutputs)
     const uint32_t mBlk = SingleLayerLstmFwd::PickRowsPerBlock(s.b, SingleLayerLstmBudget::MAX_CLUSTERS);
     ASSERT_GT(mBlk, 0U);
     ASSERT_EQ(s.b % mBlk, 0U);
-    ASSERT_TRUE(SingleLayerLstmBudget::RecurrenceFits(s.b, s.h, s.t, mBlk));
+    /* sizeof(DTYPE_X), which this test fixes at float through its CMakeLists. Written out rather
+     * than hard-coded as 4 so that the budget this test asks for is the budget the translation unit
+     * it links against was compiled for. */
+    constexpr uint32_t kInBytes = static_cast<uint32_t>(sizeof(DTYPE_X));
+    ASSERT_TRUE(SingleLayerLstmBudget::RecurrenceFits(s.b, s.h, s.t, mBlk, kInBytes));
     uint32_t tChunk = 0;
     uint32_t kChunk = 0;
-    ASSERT_TRUE(SingleLayerLstmBudget::PickProjTiling(mBlk, s.i, s.h, s.t, &tChunk, &kChunk));
+    ASSERT_TRUE(SingleLayerLstmBudget::PickProjTiling(mBlk, s.i, s.h, s.t, kInBytes, &tChunk, &kChunk));
 
     const size_t seqBytes = static_cast<size_t>(s.t) * s.b * s.h * sizeof(float);
     GmBuffer x = AllocGm(static_cast<size_t>(s.t) * s.b * s.i * sizeof(float));
