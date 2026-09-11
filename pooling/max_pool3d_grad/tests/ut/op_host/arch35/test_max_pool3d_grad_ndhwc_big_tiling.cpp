@@ -55,7 +55,7 @@ static void RunBigTilingCase(gert::StorageShape& xShape, gert::StorageShape& ySh
     "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
     "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
     "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-    "CORE_NUM": 40}})";
+    "CORE_NUM": 64}})";
     GetPlatFormInfos(COMPILE_INFO_STRING.c_str(), socInfos, aicoreSpec, intrinsics);
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
