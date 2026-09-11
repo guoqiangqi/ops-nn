@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -10,17 +10,10 @@
 
 /*!
  * \file chamfer_distance_grad.cc
- * \brief InferShape and InferDataType implementation for ChamferDistanceGrad.
+ * \brief
  */
-
-#include <cstdint>
-#include "exe_graph/runtime/infer_shape_context.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
-#include "util/shape_util.h"
-
-using namespace ge;
-
 namespace {
 constexpr int64_t INDEX_XYZ1 = 0;
 constexpr int64_t INDEX_XYZ2 = 1;
@@ -47,24 +40,18 @@ inline bool IsPointwiseShapeCompatible(const gert::Shape& xyzShape, const gert::
            IsDimCompatible(xyzShape.GetDim(POINT_AXIS), pointwiseShape.GetDim(POINT_AXIS));
 }
 } // namespace
-
+using namespace ge;
 namespace ops {
-
 static ge::graphStatus InferDataType4ChamferDistanceGrad(gert::InferDataTypeContext* context)
 {
-    if (context == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-
-    OP_LOGD(context->GetNodeName(), "InferDataType4ChamferDistanceGrad start.");
-
-    context->SetOutputDataType(INDEX_GRAD_XYZ1, context->GetInputDataType(INDEX_XYZ1));
-    context->SetOutputDataType(INDEX_GRAD_XYZ2, context->GetInputDataType(INDEX_XYZ2));
-
-    OP_LOGD(context->GetNodeName(), "InferDataType4ChamferDistanceGrad end.");
+    OP_LOGD(context, "InferDataType4ChamferDistanceGrad start");
+    auto input_xyz1_dtype = context->GetInputDataType(INDEX_XYZ1);
+    auto input_xyz2_dtype = context->GetInputDataType(INDEX_XYZ2);
+    context->SetOutputDataType(INDEX_GRAD_XYZ1, input_xyz1_dtype);
+    context->SetOutputDataType(INDEX_GRAD_XYZ2, input_xyz2_dtype);
+    OP_LOGD(context, "InferDataType4ChamferDistanceGrad end");
     return ge::GRAPH_SUCCESS;
 }
-
 static ge::graphStatus InferShape4ChamferDistanceGrad(gert::InferShapeContext* context)
 {
     if (context == nullptr) {
@@ -204,6 +191,13 @@ static ge::graphStatus InferShape4ChamferDistanceGrad(gert::InferShapeContext* c
             "grad_xyz1 shape is %s, grad_xyz2 shape is %s.",
             Ops::Base::ToString(*gradXyz1Shape).c_str(), Ops::Base::ToString(*gradXyz2Shape).c_str());
 
+    // Input_shape->Output_shape : (B, N) -> (B, N, 2)
+    grad_xyz1_shape->AppendDim(grad_dist1_shape->GetDim(ZERO_AXIS));
+    grad_xyz1_shape->AppendDim(grad_dist1_shape->GetDim(ONE_AXIS));
+    grad_xyz1_shape->AppendDim(LAST_DIM);
+    grad_xyz2_shape->AppendDim(grad_dist2_shape->GetDim(ZERO_AXIS));
+    grad_xyz2_shape->AppendDim(grad_dist2_shape->GetDim(ONE_AXIS));
+    grad_xyz2_shape->AppendDim(LAST_DIM);
     return ge::GRAPH_SUCCESS;
 }
 
