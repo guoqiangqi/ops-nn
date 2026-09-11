@@ -18,7 +18,6 @@
 #include <util/math_util.h>
 #include <unordered_set>
 #include <cstdarg>
-#include <limits>
 #include "error_util.h"
 #include "platform/platform_infos_def.h"
 #include "conv/common/op_host/op_tiling/conv_math_util.h"
@@ -1193,15 +1192,6 @@ static bool CheckFilterFractalShape(const gert::TilingContext* context, const Co
     return true;
 }
 
-static bool SafeMulU64(uint64_t lhs, uint64_t rhs, uint64_t& result)
-{
-    if (lhs != 0 && rhs > std::numeric_limits<uint64_t>::max() / lhs) {
-        return false;
-    }
-    result = lhs * rhs;
-    return true;
-}
-
 static bool ValidateDirectFzStorageShape(const gert::TilingContext* context, const Conv3dBpInputV2RunInfo& runInfoV2,
                                          const OtherParams& otherParams, const optiling::OpTypeV2 opType)
 {
@@ -1284,24 +1274,12 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
 
             constexpr uint32_t ENLARGE_BUFFER_NUM = 2;
             constexpr uint32_t REG_SIZE = 256;
-            uint64_t enlargeBufferBytes = ENLARGE_BUFFER_NUM;
-            const bool enlargeSizeValid = SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(otherParams.co1g),
-                                                     enlargeBufferBytes) &&
-                                          SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(otherParams.b_shape.h),
-                                                     enlargeBufferBytes) &&
-                                          SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(otherParams.b_shape.w),
-                                                     enlargeBufferBytes) &&
-                                          SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(otherParams.ci1g),
-                                                     enlargeBufferBytes) &&
-                                          SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(kBlockSize),
-                                                     enlargeBufferBytes) &&
-                                          SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(otherParams.b_shape.c0),
-                                                     enlargeBufferBytes) &&
-                                          SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(runInfoV2.b_dtype_bytes),
-                                                     enlargeBufferBytes);
-            const uint64_t ubSize = context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->ub_size;
-            const bool disableGroupEnlarge = !enlargeSizeValid || enlargeBufferBytes > ubSize ||
-                                             REG_SIZE > ubSize - enlargeBufferBytes;
+            bool disableGroupEnlarge = static_cast<uint64_t>(ENLARGE_BUFFER_NUM) *
+                                               (otherParams.co1g * otherParams.b_shape.h * otherParams.b_shape.w *
+                                                otherParams.ci1g * kBlockSize * otherParams.b_shape.c0) *
+                                           runInfoV2.b_dtype_bytes +
+                                       REG_SIZE >
+                                   context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->ub_size;
 
             bool nonExtendedDtype = (filter_desc->GetDataType() == ge::DT_FLOAT8_E4M3FN ||
                                      filter_desc->GetDataType() == ge::DT_HIFLOAT8 ||
