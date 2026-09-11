@@ -27,12 +27,16 @@ import torch
 
 
 __spec__ = {
-    "cla_gate_backward": "ClaGateBackwardKernelSpec",
+    "cla_gate_backward": "cla_gate_backward_golden",
+}
+
+__golden__ = {
+    "kernel": {"cla_gate_backward": "cla_gate_backward_golden"},
 }
 
 _TOLERANCE = {
-    "float16": {"standard": "cross_check", "level": "L1"},
-    "bfloat16": {"standard": "cross_check", "level": "L1"},
+    "float16": {"standard": "mix_tolerance"},
+    "bfloat16": {"standard": "mix_tolerance"},
 }
 
 
@@ -79,8 +83,12 @@ def _cla_gate(global_out, local_out, global_logits, local_logits):
     return global_out * global_scale + local_out * local_scale
 
 
-def _compute(grad_merged, global_out, local_out, global_logits, local_logits):
-    """autograd 语义 golden：与需求文档 npu 小算子拼接 golden 完全一致。"""
+def golden_backward(grad_merged, global_out, local_out, global_logits, local_logits):
+    """autograd 语义 golden：与需求文档 npu 小算子拼接 golden 完全一致。
+
+    前向 merge 后对 (O_g, O_l, z_g, z_l) 求 grad，等价于需求文档 1.2.2.1 的闭式
+    公式（见模块 docstring），归约在 FP32 下进行以匹配 kernel 的 FP32 累加。
+    """
     global_out = global_out.detach().requires_grad_(True)
     local_out = local_out.detach().requires_grad_(True)
     global_logits = global_logits.detach().requires_grad_(True)
@@ -94,7 +102,8 @@ def _compute(grad_merged, global_out, local_out, global_logits, local_logits):
 
 
 def _kernel_golden(grad_merged, global_out, local_out, global_logits, local_logits, **kwargs):
-    torch_outputs = _compute(
+    # autograd golden：输入 numpy → 升 FP32 torch → golden_backward → numpy
+    torch_outputs = golden_backward(
         _to_torch(grad_merged), _to_torch(global_out), _to_torch(local_out),
         _to_torch(global_logits), _to_torch(local_logits),
     )
@@ -113,21 +122,8 @@ def _kernel_golden(grad_merged, global_out, local_out, global_logits, local_logi
     ]
 
 
-class ClaGateBackwardKernelSpec:
-    """TestSpec for the ClaGateBackward kernel pathway."""
-
-    @staticmethod
-    def golden(grad_merged, global_out, local_out, global_logits, local_logits, **kwargs):
-        return _kernel_golden(grad_merged, global_out, local_out, global_logits, local_logits, **kwargs)
-
-    third_party = {
-        "torch": "torch.autograd.grad(torch.sigmoid(z_g)*O_g + torch.sigmoid(z_l)*O_l, ...)"
-    }
-    tolerance = _TOLERANCE
-
-
 def cla_gate_backward_golden(grad_merged, global_out, local_out, global_logits, local_logits, **kwargs):
-    """Legacy kernel entry backed by the same TestSpec computation."""
+    """Legacy kernel entry backed by the autograd golden."""
     return _kernel_golden(grad_merged, global_out, local_out, global_logits, local_logits, **kwargs)
 
 
