@@ -27,14 +27,14 @@
 #include "../mat_mul_v3/arch35/mat_mul_tiling_data.h" // 共有,tilingData定义
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-#include "./arch35/fused_mat_mul_tiling_data.h"              // 3510独有,FusedMatMulTilingData的定义
-#include "cmct/kernel/kernel_matmul_mix.h"                   // 3510独有,KernelMatmulMix类
-#include "cmct/kernel/kernel_matmul.h"                       // 3510独有,KernelMatmul类
-#include "cmct/kernel/kernel_matmul_iterbatch.h"             // 没有用到,确认后可删除
-#include "cmct/kernel/kernel_matmul_mix_without_que.h"       // 没有用到,确认后可删除
-#include "../mat_mul_v3/arch35/mat_mul_streamk_basic_cmct.h" // 3510独有,低阶API实现,MM,streamK模板
-#include "../mat_mul_v3/arch35/mat_mul_mix_basic_cmct.h"     // 3510独有,低阶API实现,MM,MixWithoutQue模板
-#include "./arch35/fused_mat_mul_gelu_basic_cmct.h"          // 3510独有,低阶API实现,MM+GELU,MixWithoutQue模板
+#include "./arch35/fused_mat_mul_tiling_data.h"                        // 3510独有,FusedMatMulTilingData的定义
+#include "cmct/kernel/kernel_matmul_mix.h"                             // 3510独有,KernelMatmulMix类
+#include "cmct/kernel/kernel_matmul.h"                                 // 3510独有,KernelMatmul类
+#include "cmct/kernel/kernel_matmul_iterbatch.h"                       // 没有用到,确认后可删除
+#include "cmct/kernel/kernel_matmul_mix_without_que.h"                 // 没有用到,确认后可删除
+#include "../mat_mul_v3/arch35/mat_mul_streamk_basic_cmct.h"           // 3510独有,低阶API实现,MM,streamK模板
+#include "../mat_mul_v3/arch35/mat_mul_mix_basic_cmct.h"               // 3510独有,低阶API实现,MM,MixWithoutQue模板
+#include "./arch35/fused_mat_mul_gelu_basic_cmct.h"                    // 3510独有,低阶API实现,MM+GELU,MixWithoutQue模板
 #include "../mat_mul_v3/arch35/mat_mul_fixpipe_opti_basic_cmct.h"      // 3510独有,低阶API实现,FixpipeOpti模板
 #include "../mat_mul_v3/arch35/mat_mul_input_k_eq_zero_clear_output.h" // 3510独有,K=0清零输出
 #include "./arch35/fused_mat_mul_input_k_eq_zero_copy_x3.h"            // 3510 K=0 add returns x3
@@ -53,7 +53,7 @@
 #endif
 
 #include "../batch_mat_mul_v3/arch35/batch_mat_mul_v3_iterbatch_basicapi_cmct.h" // 共有,低阶API实现,BMM,iterbatch模板
-#include "../mat_mul_v3/arch35/mat_mul_pingpong_basic_cmct.h" // 共有,低阶API实现,MM/BMM,aswt模板
+#include "../mat_mul_v3/arch35/mat_mul_pingpong_basic_cmct.h"                    // 共有,低阶API实现,MM/BMM,aswt模板
 #include "../batch_mat_mul_v3/arch35/batch_mat_mul_v3_mergebatch_basicapi_cmct.h"
 
 using namespace Cmct;
@@ -267,13 +267,8 @@ __global__ __aicore__ void fused_mat_mul(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR bia
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     REGISTER_TILING_DEFAULT(FusedMatMulTilingData);
-    if constexpr (API_LEVEL == MAT_MUL_TENSOR_LEVEL) {
-        static_assert(OPTYPE == F_OPTYPE_SCALE_ADD, "Tensor API only supports scale_add");
-        GET_TILING_DATA_WITH_STRUCT(FusedMatMulTilingData, tilingData, tilingGM);
-        FusedMatMulAdvanced::FusedMatMulWithScaleAddAswBasicKernel<DTYPE_X1>(x1GM, x2GM, x3GM, yGM, workspaceGM,
-                                                                             tilingData);
-    } else if constexpr (API_LEVEL == MAT_MUL_BASIC_LEVEL) { // 基础API
-        if constexpr (OPTYPE == F_OPTYPE_NONE) {             // opType=empty
+    if constexpr (API_LEVEL == MAT_MUL_BASIC_LEVEL) { // 基础API
+        if constexpr (OPTYPE == F_OPTYPE_NONE) {      // opType=empty
             if constexpr (BATCH_ITER_MODEL == MAT_MUL_MERGE_BATCH) {
                 if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
                     GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3MergeBatchBasicTilingData, tilingData, tilingGM);
@@ -817,7 +812,11 @@ __global__ __aicore__ void fused_mat_mul(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR bia
             }
         }
     } else if constexpr (API_LEVEL == MAT_MUL_TENSOR_LEVEL) {
-        if constexpr (OPTYPE == F_OPTYPE_RELU || OPTYPE == F_OPTYPE_NONE) { // OpType = Relu | Empty
+        if constexpr (OPTYPE == F_OPTYPE_SCALE_ADD) {
+            GET_TILING_DATA_WITH_STRUCT(FusedMatMulTilingData, tilingData, tilingGM);
+            FusedMatMulAdvanced::FusedMatMulWithScaleAddAswBasicKernel<DTYPE_X1>(x1GM, x2GM, x3GM, yGM, workspaceGM,
+                                                                                 tilingData);
+        } else if constexpr (OPTYPE == F_OPTYPE_RELU || OPTYPE == F_OPTYPE_NONE) { // OpType = Relu | Empty
             if constexpr (BATCH_ITER_MODEL == MAT_MUL_FOR_FUSED_BATCH && MODEL == MAT_MUL_BASIC) {
                 if constexpr (FULL_LOAD == MAT_MUL_NO_FULL_LOAD) {
                     if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
