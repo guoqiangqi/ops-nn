@@ -18,7 +18,7 @@
 #include "transpose_batch_mat_mul_tiling_key_public.h"
 #include "transpose_batch_mat_mul_asw_block_advanced.h"
 #include "transpose_batch_mat_mul_asw_kernel.h"
-#include "transpose_batch_mat_mul_asw_split_k_kernel .h"
+#include "transpose_batch_mat_mul_asw_split_k_kernel.h"
 using namespace TransposeBatchMatMulAdvanced;
 
 using namespace AscendC;
@@ -53,7 +53,7 @@ constexpr CubeFormat format_x2 = CubeFormat::ND;
         op.Process();                                                                    \
     } while (0)
 
-template <int8_t PERM_X1, int8_t PERM_X2, int8_t BATCH_SPLIT, int8_t API_LEVEL>
+template <int8_t PERM_X1, int8_t PERM_X2, int8_t BATCH_SPLIT, int8_t API_LEVEL, int8_t TBMODEL>
 __global__ __aicore__ void transpose_batch_mat_mul(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR scalesGM,
                                                    GM_ADDR cGM, GM_ADDR workspaceGM, GM_ADDR tilingGM)
 {
