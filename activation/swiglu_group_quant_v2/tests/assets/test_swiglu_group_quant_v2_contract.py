@@ -22,14 +22,14 @@ SPEC.loader.exec_module(contract)
 
 
 class SwigluGroupQuantV2ContractTest(unittest.TestCase):
-    def test_non_tail_dim_flattens_following_axes(self):
+    def test_last_dim_flattens_leading_axes(self):
         self.assertEqual(
-            contract.canonical_geometry((2, 6, 256), 1), contract.Geometry(1, 2, 768)
+            contract.canonical_geometry((2, 6, 256), -1), contract.Geometry(2, 12, 128)
         )
 
-    def test_dim_is_checked_before_normalization(self):
-        with self.assertRaisesRegex(ValueError, "dim"):
-            contract.canonical_geometry((4, 256), 2)
+    def test_non_last_dim_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "dim=-1"):
+            contract.canonical_geometry((2, 6, 256), 1)
 
     def test_group_counts_keep_empty_groups(self):
         self.assertEqual(
@@ -57,10 +57,10 @@ class SwigluGroupQuantV2ContractTest(unittest.TestCase):
         self.assertEqual(contract.scale2_pair_rows(128, 3), 5)
 
     def test_ub_budget_matches_queue_depths(self):
-        single = contract.ub_budget(1, interleaved=True, weight=True)
-        dual = contract.ub_budget(4, interleaved=True, weight=True)
-        self.assertEqual(single.total, 193_664)
-        self.assertEqual(dual.total, 127_808)
+        single = contract.ub_budget(1, weight=True)
+        dual = contract.ub_budget(4, weight=True)
+        self.assertEqual(single.total, 128_128)
+        self.assertEqual(dual.total, 95_040)
         self.assertEqual(single.scale2_queue + single.reciprocal2, 0)
         self.assertLessEqual(max(single.total, dual.total), 253_952)
 
