@@ -68,7 +68,6 @@ public:
             tailRowFactorOfTailBlock = tilingData->tailRowFactorOfTailBlock;
             alpha_ = tilingData->alpha;
             bias_ = tilingData->bias;
-            interleaved_ = (tilingData->flags & (1U << 3)) != 0;
             hasClampLimit_ = (tilingData->flags & (1U << 2)) != 0;
             clampLimit_ = tilingData->clampLimit;
         } else {
@@ -90,12 +89,6 @@ public:
 
         tBufPool.InitBuffer(x0Que, DOUBLE_BUFFER_NUM, rowFactor_ * RoundUp<T0>(dFactor_) * sizeof(T0));
         tBufPool.InitBuffer(x1Que, DOUBLE_BUFFER_NUM, rowFactor_ * RoundUp<T0>(dFactor_) * sizeof(T0));
-        if constexpr (Policy::kIsV2) {
-            if (interleaved_) {
-                tBufPool.InitBuffer(rawInputQue, DOUBLE_BUFFER_NUM,
-                                    rowFactor_ * RoundUp<T0>(2 * dFactor_) * sizeof(T0));
-            }
-        }
         tBufPool.InitBuffer(yQue, DOUBLE_BUFFER_NUM, rowFactor_ * RoundUp<T1>(dFactor_) * sizeof(T1));
         // scale 在ub内连续写，拷出时采用Compact模式进行搬出
         int64_t scaleColNum = Policy::ScaleBufferCols(tilingData);
@@ -156,21 +149,10 @@ public:
                 x0Local = x0Que.template AllocTensor<T0>();
                 if constexpr (Policy::kIsV2) {
                     x1Local = x1Que.template AllocTensor<T0>();
-                    if (interleaved_) {
-                        rawInputLocal = rawInputQue.template AllocTensor<T0>();
-                        const int64_t rawOffset = rowOuterIdx * rowFactor_ * inputStride_ + 2 * dLoopIdx * dFactor_;
-                        Policy::CopyInPaddedRows(xGm[x0GmBaseOffset + rawOffset], rawInputLocal, inputStride_,
-                                                 curRowFactor, 2 * curDFactor, 2 * dFactor_);
-                        rawInputQue.template EnQue(rawInputLocal);
-                        rawInputLocal = rawInputQue.template DeQue<T0>();
-                        Policy::Deinterleave(rawInputLocal, x0Local, x1Local, curRowFactor, dFactor_);
-                        rawInputQue.template FreeTensor(rawInputLocal);
-                    } else {
-                        Policy::CopyInPaddedRows(xGm[x0GmBaseOffset + xBaseOffset], x0Local, inputStride_, curRowFactor,
-                                                 curDFactor, dFactor_);
-                        Policy::CopyInPaddedRows(xGm[x1GmBaseOffset + xBaseOffset], x1Local, inputStride_, curRowFactor,
-                                                 curDFactor, dFactor_);
-                    }
+                    Policy::CopyInPaddedRows(xGm[x0GmBaseOffset + xBaseOffset], x0Local, inputStride_, curRowFactor,
+                                             curDFactor, dFactor_);
+                    Policy::CopyInPaddedRows(xGm[x1GmBaseOffset + xBaseOffset], x1Local, inputStride_, curRowFactor,
+                                             curDFactor, dFactor_);
                     x0Que.template EnQue(x0Local);
                     x0Local = x0Que.template DeQue<T0>();
                     x1Que.template EnQue(x1Local);
@@ -200,24 +182,24 @@ public:
                         Policy::template Prepare<true, true>(
                             yOriginLocal, yFp32Local, scaleLocal.template ReinterpretCast<uint8_t>(), invScaleLocal,
                             x0Local, x1Local, weightLocal, clampLimit_, alpha_, bias_, curRowFactor, curDFactor,
-                            dFactor_, interleaved_);
+                            dFactor_);
                     } else {
                         Policy::template Prepare<true, false>(
                             yOriginLocal, yFp32Local, scaleLocal.template ReinterpretCast<uint8_t>(), invScaleLocal,
                             x0Local, x1Local, weightLocal, clampLimit_, alpha_, bias_, curRowFactor, curDFactor,
-                            dFactor_, interleaved_);
+                            dFactor_);
                     }
                 } else {
                     if (hasWeight_) {
                         Policy::template Prepare<false, true>(
                             yOriginLocal, yFp32Local, scaleLocal.template ReinterpretCast<uint8_t>(), invScaleLocal,
                             x0Local, x1Local, weightLocal, clampLimit_, alpha_, bias_, curRowFactor, curDFactor,
-                            dFactor_, interleaved_);
+                            dFactor_);
                     } else {
                         Policy::template Prepare<false, false>(
                             yOriginLocal, yFp32Local, scaleLocal.template ReinterpretCast<uint8_t>(), invScaleLocal,
                             x0Local, x1Local, weightLocal, clampLimit_, alpha_, bias_, curRowFactor, curDFactor,
-                            dFactor_, interleaved_);
+                            dFactor_);
                     }
                 }
 
@@ -291,7 +273,6 @@ private:
 
     TQue<QuePosition::VECIN, 1> x0Que;
     TQue<QuePosition::VECIN, 1> x1Que;
-    TQue<QuePosition::VECIN, 1> rawInputQue;
     TQue<QuePosition::VECOUT, 1> yQue;
     TQue<QuePosition::VECOUT, 1> scaleQue;
     TQue<QuePosition::VECIN, 1> weightQue;
@@ -301,12 +282,11 @@ private:
     TBuf<QuePosition::VECCALC> groupIndexSumBuf;
     TBuf<QuePosition::VECCALC> yFp32Buf;
     TBuf<QuePosition::VECCALC> invScaleBuf;
-    static constexpr uint8_t TBUF_POOL_SIZE = Policy::kIsV2 ? 13 : 12;
+    static constexpr uint8_t TBUF_POOL_SIZE = 12;
     TBufPool<QuePosition::VECCALC, TBUF_POOL_SIZE> tBufPool;
 
     LocalTensor<T0> x0Local;
     LocalTensor<T0> x1Local;
-    LocalTensor<T0> rawInputLocal;
     LocalTensor<T1> yLocal;
     LocalTensor<T2> scaleLocal;
     LocalTensor<float> weightLocal;
@@ -320,7 +300,6 @@ private:
     float clampLimit_ = 448.0f;
     float alpha_ = 1.0f;
     float bias_ = 0.0f;
-    bool interleaved_ = false;
     bool hasWeight_ = false;
     bool hasRoundScale_ = false;
     bool hasClampLimit_ = false;

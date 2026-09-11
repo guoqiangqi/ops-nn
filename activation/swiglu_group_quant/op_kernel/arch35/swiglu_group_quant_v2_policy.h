@@ -19,7 +19,7 @@ struct V2MxPolicy {
     static constexpr bool kIsV2 = true;
 
     __aicore__ static inline int64_t UbSize(const TilingData* t) { return t->ubUserBytes; }
-    __aicore__ static inline int64_t InputStride(const TilingData* t) { return t->inputRowStride; }
+    __aicore__ static inline int64_t InputStride(const TilingData* t) { return 2 * t->h; }
     __aicore__ static inline int64_t OutputStride(const TilingData* t) { return t->h; }
     __aicore__ static inline int64_t ScaleStride(const TilingData* t) { return t->scale1RowBytes; }
     __aicore__ static inline int64_t RowFactor(const TilingData* t) { return t->rowFactor; }
@@ -42,12 +42,6 @@ struct V2MxPolicy {
         return blocks;
     }
 
-    __aicore__ static inline void Deinterleave(const LocalTensor<T0>& raw, const LocalTensor<T0>& a,
-                                               const LocalTensor<T0>& b, uint16_t rows, uint32_t storageCols)
-    {
-        SwigluGroupQuantV2Kernel::Deinterleave(raw, a, b, rows, storageCols);
-    }
-
     __aicore__ static inline void CopyInPaddedRows(const GlobalTensor<T0>& input, const LocalTensor<T0>& local,
                                                    int64_t rowStride, uint16_t rows, uint32_t validCols,
                                                    uint32_t storageCols)
@@ -60,7 +54,7 @@ struct V2MxPolicy {
                                           const LocalTensor<uint8_t>& scale, const LocalTensor<float>& invScale,
                                           const LocalTensor<T0>& a, const LocalTensor<T0>& b,
                                           const LocalTensor<float>& weight, float clampLimit, float alpha, float bias,
-                                          uint16_t rows, uint32_t cols, uint32_t storageCols, bool)
+                                          uint16_t rows, uint32_t cols, uint32_t storageCols)
     {
         SwigluGroupQuantV2Kernel::PrepareUAndScale1<T0, T1, hasClampLimit, hasWeight>(
             u, scale, invScale, a, b, weight, clampLimit, alpha, bias, rows, storageCols, cols);

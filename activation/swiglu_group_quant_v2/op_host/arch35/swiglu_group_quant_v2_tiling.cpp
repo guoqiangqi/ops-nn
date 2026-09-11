@@ -76,8 +76,8 @@ ge::graphStatus SwigluGroupQuantV2Tiling::ReadContract()
                 OP_LOGE(context_->GetNodeName(), "x must be FLOAT16 or BF16"), return ge::GRAPH_FAILED);
 
     const auto& xShape = xShapeInfo->GetStorageShape();
-    rank_ = static_cast<int64_t>(xShape.GetDimNum());
-    OP_CHECK_IF(rank_ < 1 || rank_ > kMaxRank, OP_LOGE(context_->GetNodeName(), "x rank must be in [1, %ld]", kMaxRank),
+    const int64_t rank = static_cast<int64_t>(xShape.GetDimNum());
+    OP_CHECK_IF(rank < 1 || rank > kMaxRank, OP_LOGE(context_->GetNodeName(), "x rank must be in [1, %ld]", kMaxRank),
                 return ge::GRAPH_FAILED);
 
     const auto* attrs = context_->GetAttrs();
@@ -108,10 +108,10 @@ ge::graphStatus SwigluGroupQuantV2Tiling::ReadContract()
     OP_CHECK_IF(dstTypeMax != nullptr && !std::isfinite(*dstTypeMax),
                 OP_LOGE(context_->GetNodeName(), "dst_type_max must be finite"), return ge::GRAPH_FAILED);
 
-    const int64_t requestedDim = dim == nullptr ? -1 : *dim;
-    OP_CHECK_IF(requestedDim < -rank_ || requestedDim >= rank_,
-                OP_LOGE(context_->GetNodeName(), "dim is outside the input rank"), return ge::GRAPH_FAILED);
-    normalizedDim_ = requestedDim < 0 ? requestedDim + rank_ : requestedDim;
+    OP_CHECK_IF(dim != nullptr && *dim != -1,
+                OP_LOGE(context_->GetNodeName(), "only dim=-1 is supported"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(interleaved != nullptr && *interleaved,
+                OP_LOGE(context_->GetNodeName(), "interleaved=true is not supported"), return ge::GRAPH_FAILED);
     alpha_ = alpha == nullptr ? 1.702f : *alpha;
     bias_ = bias == nullptr ? 1.0f : *bias;
     clampLimit_ = clamp == nullptr ? -1.0f : *clamp;
@@ -122,28 +122,22 @@ ge::graphStatus SwigluGroupQuantV2Tiling::ReadContract()
     if (clampLimit_ != -1.0f) {
         flags_ |= V2_HAS_CLAMP;
     }
-    if (interleaved != nullptr && *interleaved) {
-        flags_ |= V2_INTERLEAVED;
-    }
-
-    int64_t flattened = 1;
     t_ = 1;
-    for (int64_t i = 0; i < rank_; ++i) {
+    for (int64_t i = 0; i < rank; ++i) {
         const int64_t extent = xShape.GetDim(i);
         OP_CHECK_IF(extent <= 0, OP_LOGE(context_->GetNodeName(), "x dimensions must be positive"),
                     return ge::GRAPH_FAILED);
-        int64_t product = 0;
-        OP_CHECK_IF(!CheckedMul(i < normalizedDim_ ? t_ : flattened, extent, product),
-                    OP_LOGE(context_->GetNodeName(), "canonical shape exceeds int64"), return ge::GRAPH_FAILED);
-        if (i < normalizedDim_) {
+        if (i + 1 < rank) {
+            int64_t product = 0;
+            OP_CHECK_IF(!CheckedMul(t_, extent, product),
+                        OP_LOGE(context_->GetNodeName(), "canonical shape exceeds int64"), return ge::GRAPH_FAILED);
             t_ = product;
-        } else {
-            flattened = product;
         }
     }
-    OP_CHECK_IF((xShape.GetDim(normalizedDim_) & 1) != 0,
+    const int64_t lastDim = xShape.GetDim(rank - 1);
+    OP_CHECK_IF((lastDim & 1) != 0,
                 OP_LOGE(context_->GetNodeName(), "x split dimension must be even"), return ge::GRAPH_FAILED);
-    h_ = flattened / 2;
+    h_ = lastDim / 2;
 
     const auto* weightDesc = context_->GetOptionalInputDesc(contract::WEIGHT);
     if (weightDesc != nullptr) {
@@ -236,9 +230,6 @@ ge::graphStatus SwigluGroupQuantV2Tiling::BuildPlan()
 
     const int64_t inputBytes = mode_ == contract::kSingleAxisMode ? 4 * rowFactor_ * dFactor_ * 2 :
                                                                     2 * rowFactor_ * dFactor_ * 2;
-    const int64_t interleavedBytes = (flags_ & V2_INTERLEAVED) == 0 ?
-                                         0 :
-                                         (mode_ == contract::kSingleAxisMode ? 4 : 2) * rowFactor_ * dFactor_ * 2;
     const int64_t uBytes = Align32(rowFactor_ * dFactor_ * 4);
     const int64_t yBytes = 2 * Align32(rowFactor_ * dFactor_);
     const int64_t scale1Unit = Align32(rowFactor_ * ((dFactor_ + 31) / 32 + 1));
@@ -249,7 +240,7 @@ ge::graphStatus SwigluGroupQuantV2Tiling::BuildPlan()
     const int64_t weightBytes = (flags_ & V2_HAS_WEIGHT) == 0 ?
                                     0 :
                                     (mode_ == contract::kSingleAxisMode ? 2 : 1) * Align32(rowFactor_ * 4);
-    plannedBytes_ = inputBytes + interleavedBytes + uBytes + yBytes + scale1Bytes + inv1Bytes + scale2Bytes +
+    plannedBytes_ = inputBytes + uBytes + yBytes + scale1Bytes + inv1Bytes + scale2Bytes +
                     inv2Bytes + weightBytes + kUbGuardBytes;
     OP_CHECK_IF(plannedBytes_ > static_cast<int64_t>(ubSize_),
                 OP_LOGE(context_->GetNodeName(), "V2 UB plan %ld exceeds available %lu", plannedBytes_, ubSize_),
@@ -263,11 +254,8 @@ void SwigluGroupQuantV2Tiling::FillTilingData()
     data_.set_quantMode(mode_);
     data_.set_inputType(inputType_ == ge::DT_FLOAT16 ? 0 : 1);
     data_.set_flags(flags_);
-    data_.set_normalizedDim(normalizedDim_);
-    data_.set_rank(rank_);
     data_.set_t(t_);
     data_.set_h(h_);
-    data_.set_inputRowStride(2 * h_);
     data_.set_keep(keep_);
     data_.set_groupCount(groupCount_);
     data_.set_alpha(alpha_);
