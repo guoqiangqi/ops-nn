@@ -363,7 +363,7 @@ stages:
             with:
               ref: ${{ atomgit.event.pull_request.merge_commit_sha }}
           - name: 执行 Kirin PreSmoke_harmony-infer-chs-nn 测试
-            run: bash .gitcode/scripts/kirin_smoke_chs.sh
+            run: bash scripts/ci/kirin_smoke_chs.sh
       PreSmoke_harmony-infer-cpro-nn:
         name: PreSmoke_harmony-infer-cpro-nn
         if: env.TARGET_BRANCH == 'master'
@@ -375,7 +375,7 @@ stages:
             with:
               ref: ${{ atomgit.event.pull_request.merge_commit_sha }}
           - name: 执行 Kirin PreSmoke_harmony-infer-cpro-nn 测试
-            run: bash .gitcode/scripts/kirin_smoke_cpro.sh
+            run: bash scripts/ci/kirin_smoke_cpro.sh
     pre:
     - type: auto
     fail-fast: true
