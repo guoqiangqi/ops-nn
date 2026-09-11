@@ -11,6 +11,8 @@
 
 </div>
 
+---
+
 ## 🔥Latest News
 
 - [2026/05] 优化kernel编译配置项，减少simplified_key和ascendc_config配置文件（[!3330](https://gitcode.com/cann/ops-nn/pull/3330)）。
