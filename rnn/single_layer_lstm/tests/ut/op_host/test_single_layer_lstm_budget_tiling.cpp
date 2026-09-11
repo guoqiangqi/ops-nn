@@ -77,7 +77,11 @@ void CheckForward()
         const uint32_t a2 = SingleLayerLstmCube::CeilDiv(kChunk, c0) * SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * c0;
         const uint32_t bt = SingleLayerLstmCube::CeilDiv(s.h, c0) * SingleLayerLstmCube::CeilAlign(kChunk, SingleLayerLstmCube::CUBE_BLOCK) * c0;
         const uint32_t cc = SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * SingleLayerLstmCube::CeilAlign(s.h, SingleLayerLstmCube::CUBE_BLOCK);
-        const uint32_t l1 = SingleLayerLstmCube::CeilAlign(a1 * 4U, SingleLayerLstmCube::C0_BYTES) + SingleLayerLstmCube::CeilAlign(bt * 4U, SingleLayerLstmCube::C0_BYTES);
+        /* The bias tile is fp32 and sits in L1 beside the A and B tiles. It is in this sum because
+         * SingleLayerLstmProj::Layout takes it; leaving it out was an under-count of BtElems(H)*4. */
+        const uint32_t l1 = SingleLayerLstmCube::CeilAlign(a1 * 4U, SingleLayerLstmCube::C0_BYTES) +
+                            SingleLayerLstmCube::CeilAlign(bt * 4U, SingleLayerLstmCube::C0_BYTES) +
+                            SingleLayerLstmCube::CeilAlign(SingleLayerLstmCube::BtElems(s.h) * 4U, SingleLayerLstmCube::C0_BYTES);
         const uint32_t ub = SingleLayerLstmCube::CeilAlign(tChunk * rows * s.h * 4U, SingleLayerLstmCube::C0_BYTES) +
                             SingleLayerLstmCube::CeilAlign(SingleLayerLstmBudget::GATES * s.h * 4U, SingleLayerLstmCube::C0_BYTES);
         Expect(a2 * 4U <= SingleLayerLstmCube::CAP_L0A, label);

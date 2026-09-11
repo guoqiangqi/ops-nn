@@ -93,6 +93,12 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
     }
     const uint32_t bElems = SingleLayerLstmCube::CeilDiv(hid, c0) * SingleLayerLstmCube::CeilAlign(kb, SingleLayerLstmCube::CUBE_BLOCK) * c0;
     const uint32_t bBytes = SingleLayerLstmCube::CeilAlign(bElems * FSZ, SingleLayerLstmCube::C0_BYTES);
+    /* The bias tile in L1. It is NOT part of the B tile, and it was missing from the sum below:
+     * SingleLayerLstmProj::Layout takes BtElems(hid) floats of L1 after the A and B tiles, so a
+     * budget without it accepts a shape whose L1 is that much over. It is 512 bytes at H=128
+     * against a 512 KB cap, which is exactly why it survived -- an under-count that only bites at
+     * the capacity boundary is the kind this file exists to keep out. */
+    const uint32_t biasBytes = SingleLayerLstmCube::CeilAlign(SingleLayerLstmCube::BtElems(hid) * FSZ, SingleLayerLstmCube::C0_BYTES);
 
     const uint32_t rows = SingleLayerLstmFwd::SPLIT ? SingleLayerLstmCube::CeilDiv(mBlk, 2) : mBlk; // rows one AIV drains
     /* tChunk must DIVIDE T exactly. The A tile lays row r's timesteps at NZ rows
@@ -108,7 +114,7 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
         const uint32_t a1Elems = SingleLayerLstmCube::CeilDiv(inSize, c0) * SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * c0;
         const uint32_t a2Elems = SingleLayerLstmCube::CeilDiv(kb, c0) * SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * c0;
         const uint32_t cElems = SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * SingleLayerLstmCube::CeilAlign(hid, SingleLayerLstmCube::CUBE_BLOCK);
-        const uint32_t l1Bytes = SingleLayerLstmCube::CeilAlign(a1Elems * FSZ, SingleLayerLstmCube::C0_BYTES) + bBytes;
+        const uint32_t l1Bytes = SingleLayerLstmCube::CeilAlign(a1Elems * FSZ, SingleLayerLstmCube::C0_BYTES) + bBytes + biasBytes;
         const uint32_t ubBytes = SingleLayerLstmCube::CeilAlign(tc * rows * hid * FSZ, SingleLayerLstmCube::C0_BYTES) // drained plane
                                  + SingleLayerLstmCube::CeilAlign(GATES * hid * FSZ, SingleLayerLstmCube::C0_BYTES);  // the bias row
         if (a2Elems * FSZ <= SingleLayerLstmCube::CAP_L0A && cElems * FSZ <= SingleLayerLstmCube::CAP_L0C && l1Bytes <= SingleLayerLstmCube::CAP_L1 &&

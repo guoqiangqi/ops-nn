@@ -67,12 +67,10 @@
  * ThnnFusedLstmCellNS), 这里照办。 */
 namespace SingleLayerLstmCube {
 
-/* Bias-table footprint. Defined with the rest of the BT plumbing far below, but declared here
- * because callers reach for it earlier and it is NOT a dependent name -- an out-of-order use
- * compiles to 'use of undeclared identifier', not to a template-instantiation error. */
-CH_BOTH uint32_t BtElems(uint32_t n);
-
-/* ---------------------------------------------------------------------------------------------
+/* BtElems() is in onchip_budget.h, not here, so that op_host's budget can count the same L1 bytes
+ * this header's LoadBiasToBT consumes. It is in scope through that include.
+ *
+ * ---------------------------------------------------------------------------------------------
  * NzLayout -- the fractal layout as (Shape, Stride).
  *
  * Element (m, k) maps to  (k / c0) * rowsAligned * c0 + m * c0 + (k % c0).
@@ -267,11 +265,6 @@ __aicore__ inline void LoadBiasToBT(const AscendC::LocalTensor<float>& bt, const
     cp.srcStride = 0;
     cp.dstStride = 0;
     AscendC::DataCopy(bt, l1Bias, cp);
-}
-
-CH_BOTH uint32_t BtElems(uint32_t n)
-{
-    return CeilAlign(n * static_cast<uint32_t>(sizeof(float)), BT_ALIGN) / static_cast<uint32_t>(sizeof(float));
 }
 
 /* ---------------------------------------------------------------------------------------------
