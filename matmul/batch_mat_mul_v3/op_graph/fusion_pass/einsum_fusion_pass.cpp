@@ -403,52 +403,11 @@ EsTensorHolder GetTensorHolder(EsGraphBuilder& builder, const GNode& node, int32
     return EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, port));
 }
 
-EsTensorHolder CreateMatMulNode(EsGraphBuilder& builder, const std::string& opType, const EsTensorHolder& x1,
-                                const EsTensorHolder& x2, bool adjX1, bool adjX2)
+// Set the output desc (batch dims + m + n) on the matmul node produced by the ES API
+static void SetMatMulOutputDesc(const EsTensorHolder& out, const TensorDesc& x1Desc, const TensorDesc& x2Desc,
+                                bool adjX1, bool adjX2)
 {
-    auto* graph = builder.GetCGraphBuilder()->GetGraph();
-    bool isBatch = (opType == kBatchMatMul || opType == kBatchMatMulV2);
-    // MatMulV2 / BatchMatMulV2 carry optional bias/offset_w inputs and offset_x attr per IR definition
-    bool withQuantInputs = (!isBatch || opType == kBatchMatMulV2);
-    const char* transAttr1 = isBatch ? "adj_x1" : "transpose_x1";
-    const char* transAttr2 = isBatch ? "adj_x2" : "transpose_x2";
-
-    std::vector<CompliantNodeBuilder::IrInputDef> irInputs = {
-        {"x1", CompliantNodeBuilder::kEsIrInputRequired, ""},
-        {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""},
-    };
-    std::vector<CompliantNodeBuilder::IrAttrDef> irAttrs = {
-        {transAttr1, CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(adjX1)},
-        {transAttr2, CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(adjX2)},
-    };
-    if (withQuantInputs) {
-        irInputs.push_back({"bias", CompliantNodeBuilder::kEsIrInputOptional, ""});
-        irInputs.push_back({"offset_w", CompliantNodeBuilder::kEsIrInputOptional, ""});
-        irAttrs.push_back(
-            {"offset_x", CompliantNodeBuilder::kEsAttrOptional, "Int", CreateFrom(static_cast<int64_t>(0))});
-    }
-    auto node = CompliantNodeBuilder(graph)
-                    .OpType(opType.c_str())
-                    .Name(opType.c_str())
-                    .IrDefInputs(irInputs)
-                    .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                    .IrDefAttrs(irAttrs)
-                    .Build();
-    AddEdgeAndUpdatePeerDesc(*graph, *x1.GetProducer(), x1.GetProducerOutIndex(), node, 0);
-    AddEdgeAndUpdatePeerDesc(*graph, *x2.GetProducer(), x2.GetProducerOutIndex(), node, 1);
-
-    GNode x1Producer = *x1.GetProducer();
-    GNode x2Producer = *x2.GetProducer();
-    TensorDesc x1Desc;
-    if (x1Producer.GetOutputDesc(x1.GetProducerOutIndex(), x1Desc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "Failed to get x1 output desc.");
-    }
-    TensorDesc x2Desc;
-    if (x2Producer.GetOutputDesc(x2.GetProducerOutIndex(), x2Desc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "Failed to get x2 output desc.");
-    }
-    node.UpdateInputDesc(0, x1Desc);
-    node.UpdateInputDesc(1, x2Desc);
+    GNode node = *out.GetProducer();
     auto x1Dims = x1Desc.GetShape().GetDims();
     auto x2Dims = x2Desc.GetShape().GetDims();
     auto x1DimNum = x1Dims.size();
@@ -466,8 +425,43 @@ EsTensorHolder CreateMatMulNode(EsGraphBuilder& builder, const std::string& opTy
     outDesc.SetOriginFormat(x1Desc.GetFormat());
     outDesc.SetOriginShape(Shape(outDims));
     node.UpdateOutputDesc(0, outDesc);
+}
 
-    return EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
+// Build matmul-like node via the official ES API generated from the IR proto definition.
+// The ES API (es::BatchMatMul / es::BatchMatMulV2 / es::MatMulV2) already declares the full IR
+// (inputs / optional inputs / attrs) per the registered proto, so no manual IrDef is needed.
+// It also wires the input edges automatically; the output desc (batch dims + m + n) is still
+// computed manually here since the ES builder does not infer it.
+EsTensorHolder CreateMatMulNode(EsGraphBuilder& builder, const std::string& opType, const EsTensorHolder& x1,
+                                const EsTensorHolder& x2, bool adjX1, bool adjX2)
+{
+    (void)builder; // owner builder is resolved from the input tensors by the ES API
+    GNode x1Producer = *x1.GetProducer();
+    GNode x2Producer = *x2.GetProducer();
+    TensorDesc x1Desc;
+    if (x1Producer.GetOutputDesc(x1.GetProducerOutIndex(), x1Desc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get x1 output desc.");
+    }
+    TensorDesc x2Desc;
+    if (x2Producer.GetOutputDesc(x2.GetProducerOutIndex(), x2Desc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get x2 output desc.");
+    }
+
+    // adj attrs keep the same semantics for all three types (adj_x1/adj_x2 for BatchMatMul(V2),
+    // transpose_x1/transpose_x2 for MatMulV2); the ES API handles the naming internally.
+    if (opType == kBatchMatMul) {
+        auto out = es::BatchMatMul(x1, x2, adjX1, adjX2);
+        SetMatMulOutputDesc(out, x1Desc, x2Desc, adjX1, adjX2);
+        return out;
+    }
+    if (opType == kBatchMatMulV2) {
+        auto out = es::BatchMatMulV2(x1, x2, nullptr, nullptr, adjX1, adjX2, 0);
+        SetMatMulOutputDesc(out, x1Desc, x2Desc, adjX1, adjX2);
+        return out;
+    }
+    auto out = es::MatMulV2(x1, x2, nullptr, nullptr, adjX1, adjX2, 0);
+    SetMatMulOutputDesc(out, x1Desc, x2Desc, adjX1, adjX2);
+    return out;
 }
 
 GNode CreateGatherShapesNode(Graph* graphPtr, EsGraphBuilder& builder, const std::vector<EsTensorHolder>& inputs,
