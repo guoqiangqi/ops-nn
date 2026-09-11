@@ -22,18 +22,29 @@ LstmTilingResult Refuse(const std::string &why)
 } // namespace
 
 LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t input_size, uint32_t hidden,
-                                uint32_t seq_len_max)
+                                uint32_t seq_len_max, uint32_t in_bytes)
 {
     if (time_step == 0 || batch == 0 || input_size == 0 || hidden == 0) {
         return Refuse("T, B, input_size and hidden_size must all be positive");
     }
+    if (in_bytes != 4 && in_bytes != 2) {
+        return Refuse("in_bytes must be 4 (fp32) or 2 (fp16 / bf16); got " + std::to_string(in_bytes));
+    }
 
-    /* The C0F alignment is a hardware fractal width, not a tunable: the kernel does no internal
-     * padding, so an unaligned shape is refused rather than rounded. */
-    const uint32_t c0 = SingleLayerLstmFwd::C0F;
-    if (input_size % c0 != 0 || hidden % c0 != 0) {
-        return Refuse("input_size and hidden_size must be multiples of " + std::to_string(c0) + "; got " +
-                      std::to_string(input_size) + " and " + std::to_string(hidden));
+    /* The fractal width is a hardware constant, not a tunable: the kernel does no internal padding,
+     * so an unaligned shape is refused rather than rounded. THE TWO EXTENTS USE DIFFERENT WIDTHS.
+     * input_size is phase A's K axis, and phase A is the only place the caller's dtype reaches the
+     * cube -- C0 is 32 BYTES, so it is 8 elements at fp32 and 16 at fp16 and bf16. hidden_size is
+     * bounded by the fp32 fractal at every dtype, because phase B and the whole epilogue are fp32
+     * whatever the caller sent. */
+    const uint32_t c0_in = SingleLayerLstmCube::C0_BYTES / in_bytes;
+    if (input_size % c0_in != 0) {
+        return Refuse("input_size must be a multiple of " + std::to_string(c0_in) + " at " +
+                      std::to_string(in_bytes) + "-byte elements; got " + std::to_string(input_size));
+    }
+    if (hidden % SingleLayerLstmFwd::C0F != 0) {
+        return Refuse("hidden_size must be a multiple of " + std::to_string(SingleLayerLstmFwd::C0F) + "; got " +
+                      std::to_string(hidden));
     }
 
     const uint32_t rows_per_block = SingleLayerLstmFwd::PickRowsPerBlock(batch, SingleLayerLstmBudget::MAX_CLUSTERS);
@@ -41,16 +52,17 @@ LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t inp
         return Refuse("no rows-per-cluster divides batch " + std::to_string(batch) + " exactly");
     }
 
-    if (!SingleLayerLstmBudget::RecurrenceFits(batch, hidden, time_step, rows_per_block)) {
+    if (!SingleLayerLstmBudget::RecurrenceFits(batch, hidden, time_step, rows_per_block, in_bytes)) {
         return Refuse("the persistent recurrence does not fit on chip at hidden_size " + std::to_string(hidden));
     }
 
     uint32_t t_chunk = 0;
     uint32_t k_chunk = 0;
-    if (!SingleLayerLstmBudget::PickProjTiling(rows_per_block, input_size, hidden, time_step, &t_chunk, &k_chunk)) {
+    if (!SingleLayerLstmBudget::PickProjTiling(rows_per_block, input_size, hidden, time_step, in_bytes, &t_chunk,
+                                              &k_chunk)) {
         return Refuse("the input projection does not fit on chip at (T=" + std::to_string(time_step) +
                       ", B=" + std::to_string(batch) + ", I=" + std::to_string(input_size) +
-                      ", H=" + std::to_string(hidden) + ")");
+                      ", H=" + std::to_string(hidden) + ") with " + std::to_string(in_bytes) + "-byte elements");
     }
 
     LstmTilingResult r;

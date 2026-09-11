@@ -36,7 +36,8 @@ namespace {
 constexpr int64_t kParamsPerLayer = 4; // w_ih, w_hh, b_ih, b_hh
 constexpr size_t kSavedPerLayer = 11;  // x, w, h0, c0, h, c, i, j, f, o, tanhc
 constexpr int64_t kGates = 4;
-constexpr int64_t kC0 = 8; // fp32 fractal width, == SingleLayerLstmFwd::C0F
+constexpr int64_t kC0 = 8;        // fp32 fractal width, == SingleLayerLstmFwd::C0F
+constexpr int64_t kC0Bytes = 32;  // the fractal is 32 BYTES; its ELEMENT count follows the dtype
 
 /* ------------------------------------------------------------------------------------------------
  * PADDING I AND H UP TO THE FRACTAL WIDTH
@@ -71,9 +72,40 @@ bool PaddingEnabled()
     return !(v != nullptr && v[0] != '\0' && v[0] != '0');
 }
 
-int64_t Align(int64_t n)
+/* ------------------------------------------------------------------------------------------------
+ * THE TWO AXES NO LONGER SHARE ONE FRACTAL WIDTH.
+ *
+ * C0 is 32 BYTES, so it is 8 elements at fp32 and 16 at fp16 and bf16. input_size is phase A's K
+ * axis and phase A is the only place the caller's dtype reaches the cube, so ITS rule follows the
+ * dtype. hidden_size is bounded by phase B and the epilogue, which the operator keeps in fp32 at
+ * every dtype so that the recurrence state is never rounded -- so ITS rule stays at 8.
+ * --------------------------------------------------------------------------------------------- */
+int64_t WidthOf(c10::ScalarType t)
 {
-    return PaddingEnabled() ? ((n + kC0 - 1) / kC0) * kC0 : n;
+    return (t == at::kFloat) ? 4 : 2; // callers have already refused everything else
+}
+
+int64_t InputC0(c10::ScalarType t)
+{
+    return kC0Bytes / WidthOf(t);
+}
+
+int64_t AlignTo(int64_t n, int64_t c0)
+{
+    return PaddingEnabled() ? ((n + c0 - 1) / c0) * c0 : n;
+}
+
+/* hidden_size's padded width.
+ *
+ * IN A MULTI-LAYER STACK THIS SAME WIDTH BECOMES THE NEXT LAYER'S input_size, so it has to satisfy
+ * both rules at once; with one layer it only has to satisfy the hidden one. Padding every stack to
+ * the wider rule would be simpler and would also stop H = 8, 24, 40 ... from ever reaching the
+ * kernel at fp16 -- exactly the values that show hidden_size's rule did NOT move with the dtype. */
+int64_t AlignHidden(int64_t h, c10::ScalarType t, int64_t num_layers)
+{
+    const int64_t in_c0 = InputC0(t);
+    const int64_t c0 = (num_layers > 1 && in_c0 > kC0) ? in_c0 : kC0;
+    return AlignTo(h, c0);
 }
 
 /* Widen the last axis with zeros. */
@@ -121,10 +153,16 @@ at::Tensor FuseWeights(const at::Tensor &w_ih, const at::Tensor &w_hh, int64_t i
     return out;
 }
 
-/* b_ih + b_hh, widened per gate block. The operator is handed the sum: it has one bias row. */
+/* b_ih + b_hh, widened per gate block. The operator is handed the sum: it has one bias row.
+ *
+ * AND IT IS FP32 WHATEVER THE CALLER'S DTYPE IS. `b` is the one input whose dtype does not follow
+ * x: it reaches the cube through the bias table, which takes fp32 and nothing else. The sum is
+ * formed at the caller's width first and converted after, which is the order aclnn_lstm.cpp uses
+ * for the same reason -- adding two half tensors then converting matches what the framework path
+ * does, converting first would not. */
 at::Tensor FuseBias(const at::Tensor &b_ih, const at::Tensor &b_hh, int64_t hp)
 {
-    auto b = (b_ih + b_hh).contiguous();
+    auto b = (b_ih + b_hh).to(at::kFloat).contiguous();
     const int64_t H = b.size(0) / kGates;
     if (H == hp) {
         return b;
@@ -150,6 +188,26 @@ struct LayerForward {
     at::Tensor i, j, f, o, tanhc;
 };
 
+/* The operator is built once per element width, so the launcher is chosen by dtype rather than
+ * passed one. Returning nullptr rather than falling back to fp32: a testkit that quietly ran the
+ * wrong binary would report green for a dtype it never exercised. */
+using LstmLaunchFn = void (*)(GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR,
+                              GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, uint32_t, void *);
+
+LstmLaunchFn LaunchFor(c10::ScalarType t)
+{
+    switch (t) {
+        case at::kFloat:
+            return &launch_single_layer_lstm_fp32;
+        case at::kHalf:
+            return &launch_single_layer_lstm_fp16;
+        case at::kBFloat16:
+            return &launch_single_layer_lstm_bf16;
+        default:
+            return nullptr;
+    }
+}
+
 /* One FullLayer: one layer, one direction, the whole time axis, one kernel launch. */
 LayerForward RunOneLayer(const at::Tensor &x, const at::Tensor &w, const at::Tensor &b, const at::Tensor &h0,
                          const at::Tensor &c0)
@@ -159,8 +217,18 @@ LayerForward RunOneLayer(const at::Tensor &x, const at::Tensor &w, const at::Ten
     const int64_t I = x.size(2);
     const int64_t H = h0.size(1);
 
+    const auto dt = x.scalar_type();
+    auto *launch = LaunchFor(dt);
+    TORCH_CHECK(launch != nullptr, "npu_vf_testkits.lstm: no kernel for ", dt);
+    TORCH_CHECK(w.scalar_type() == dt && h0.scalar_type() == dt && c0.scalar_type() == dt,
+                "npu_vf_testkits.lstm: w / init_h / init_c must match x's dtype");
+    /* The bias is the exception, and it is checked rather than converted here: converting at the
+     * launch site would hide a caller that forgot, and FuseBias is where the conversion belongs. */
+    TORCH_CHECK(b.scalar_type() == at::kFloat, "npu_vf_testkits.lstm: b must be fp32, got ", b.scalar_type());
+
     auto plan = PlanLstmTiling(static_cast<uint32_t>(T), static_cast<uint32_t>(B), static_cast<uint32_t>(I),
-                               static_cast<uint32_t>(H), /*seq_len_max=*/0);
+                               static_cast<uint32_t>(H), /*seq_len_max=*/0,
+                               static_cast<uint32_t>(WidthOf(dt)));
     TORCH_CHECK(plan.ok, "npu_vf_testkits.lstm: ", plan.why);
 
     const auto opts = x.options();
@@ -175,8 +243,13 @@ LayerForward RunOneLayer(const at::Tensor &x, const at::Tensor &w, const at::Ten
     r.tanhc = at::empty({T, B, H}, opts);
 
     /* Direct launch hands the kernel our buffer as the base of its own area -- there is no runtime
-     * reserve in front of it, unlike the aclnn path. */
-    auto workspace = at::empty({static_cast<int64_t>(plan.workspace_floats)}, opts);
+     * reserve in front of it, unlike the aclnn path.
+     *
+     * FLOATS, NOT `opts`. The four buffers behind this pointer -- igates, hAll, cAll, store -- are
+     * the recurrence's own numbers, and the operator keeps those in fp32 at every dtype. Sizing it
+     * from x's options would allocate half the bytes at fp16 and bf16, and the kernel would write
+     * past the end of it. */
+    auto workspace = at::empty({static_cast<int64_t>(plan.workspace_floats)}, opts.dtype(at::kFloat));
     auto tiling = StructToDevice(plan.data, x);
 
     auto stream = c10_npu::getCurrentNPUStream().stream(false);
@@ -184,7 +257,7 @@ LayerForward RunOneLayer(const at::Tensor &x, const at::Tensor &w, const at::Ten
     auto y = r.y, c = r.c, gi = r.i, gj = r.j, gf = r.f, go = r.o, gt = r.tanhc;
 
     auto call = [=]() -> int {
-        launch_single_layer_lstm_fp32(
+        launch(
             (GM_ADDR)x.data_ptr(), (GM_ADDR)w.data_ptr(), (GM_ADDR)b.data_ptr(), (GM_ADDR)h0.data_ptr(),
             (GM_ADDR)c0.data_ptr(), /*seq_length=*/nullptr, (GM_ADDR)y.data_ptr(), (GM_ADDR)out_h.data_ptr(),
             (GM_ADDR)c.data_ptr(), (GM_ADDR)gi.data_ptr(), (GM_ADDR)gj.data_ptr(), (GM_ADDR)gf.data_ptr(),
@@ -279,7 +352,10 @@ void CheckShapeContract(const at::Tensor &input, at::TensorList hx, at::TensorLi
 {
     TORCH_CHECK(input.dim() == 3, "npu_vf_testkits.lstm: input must be [T, B, I] (or [B, T, I] with "
                                   "batch_first), got rank ", input.dim());
-    TORCH_CHECK(input.scalar_type() == at::kFloat, "npu_vf_testkits.lstm: fp32 only, got ", input.scalar_type());
+    /* The dtype gate is NOT here any more, and the move is the point of the taxonomy above:
+     * torch._VF.lstm computes fp16, bf16 and fp64 quite happily, so refusing one of them is never a
+     * shape-contract failure. What this operator does and does not implement is a testkit-scope
+     * question and lives in CheckTestkitScope. */
     TORCH_CHECK(hx.size() == 2, "npu_vf_testkits.lstm: hx must be [h0, c0], got ", hx.size(), " tensor(s)");
     TORCH_CHECK(num_layers > 0, "npu_vf_testkits.lstm: num_layers must be positive, got ", num_layers);
     TORCH_CHECK(static_cast<int64_t>(params.size()) == num_layers * kParamsPerLayer,
@@ -340,8 +416,28 @@ void CheckShapeContract(const at::Tensor &input, at::TensorList hx, at::TensorLi
 
 /* Legal calls this testkit does not drive. See the header comment above for why none of these is a
  * reject case: torch computes all three. */
-void CheckTestkitScope(bool has_biases, double dropout, bool bidirectional)
+void CheckTestkitScope(const at::Tensor &input, bool needs_backward, bool has_biases, double dropout,
+                       bool bidirectional)
 {
+    /* THE FORWARD AND THE BACKWARD DO NOT SUPPORT THE SAME SET, and the difference is in the
+     * operators, not in this file.
+     *
+     * SingleLayerLstm is built for fp32, fp16 and bf16. SingleLayerLstmGrad declares fp32 and fp16
+     * and no bf16 at all (rnn/single_layer_lstm_grad/op_host/single_layer_lstm_grad_def.cpp), and
+     * the path-S launcher this testkit drives builds one width -- so a call that will need a
+     * backward is fp32 here.
+     *
+     * Refused rather than run at fp32 and cast back: that would compare a narrow forward against a
+     * gradient nothing narrow produced, and report green for a training path that does not exist. */
+    const auto dt = input.scalar_type();
+    const bool forward_ok = (dt == at::kFloat || dt == at::kHalf || dt == at::kBFloat16);
+    TORCH_CHECK(forward_ok, "npu_vf_testkits.lstm: ", dt,
+                " is legal for lstm.input; this operator implements fp32, fp16 and bf16");
+    TORCH_CHECK(!needs_backward || dt == at::kFloat, "npu_vf_testkits.lstm: ", dt,
+                " runs forward, but the backward here is fp32 only -- SingleLayerLstmGrad declares "
+                "no bf16 and this testkit's launcher builds one width. Run it under "
+                "torch.inference_mode() to exercise the forward.");
+
     TORCH_CHECK(!bidirectional,
                 "npu_vf_testkits.lstm: bidirectional is legal for lstm.input and in scope for the "
                 "operator (one launch per direction, composed above it) -- this testkit has not "
@@ -367,17 +463,18 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> lstm_npu(const at::Tensor &input,
                                                         bool bidirectional, bool batch_first)
 {
     const c10::OptionalDeviceGuard guard(input.device());
-    CheckTestkitScope(has_biases, dropout, bidirectional);
+    CheckTestkitScope(input, /*needs_backward=*/false, has_biases, dropout, bidirectional);
     CheckShapeContract(input, hx, params, num_layers, batch_first);
 
     const int64_t H = hx[0].size(2);
-    const int64_t hp = Align(H);
+    const int64_t hp = AlignHidden(H, input.scalar_type(), num_layers);
 
     /* Everything below runs at the padded widths. Note what does NOT happen between layers: layer
      * l+1's input size is layer l's hidden size, so its padded input size is the same hp the
      * previous layer already produced. The stack is padded once, at the bottom, and unpadded once,
      * at the top. */
-    auto layer_input = PadTail(batch_first ? input.transpose(0, 1) : input, Align(input.size(2)));
+    auto layer_input = PadTail(batch_first ? input.transpose(0, 1) : input,
+                              AlignTo(input.size(2), InputC0(input.scalar_type())));
     std::vector<at::Tensor> hy_layers, cy_layers;
     hy_layers.reserve(num_layers);
     cy_layers.reserve(num_layers);
@@ -427,12 +524,16 @@ public:
         const at::Tensor &c0_all = hx_and_params[1];
 
         const int64_t H = h0_all.size(2);
-        const int64_t hp = Align(H);
+        /* AlignTo(.., kC0), not AlignHidden: this path is fp32 only. The backward it saves for is
+         * SingleLayerLstmGrad, whose direct-launch wrapper here builds one width -- see
+         * op_kernel/lstm_grad_launch.cpp. CheckShapeContract refuses the narrow dtypes before
+         * this line, so the two rules cannot come apart silently. */
+        const int64_t hp = AlignTo(H, kC0);
         const int64_t input_size = input.size(2);
 
         /* The whole stack, and everything handed to the backward, is kept at the padded widths.
          * Slicing the archives back down here would only mean padding them again on the way in. */
-        auto layer_input = PadTail(batch_first ? input.transpose(0, 1) : input, Align(input_size));
+        auto layer_input = PadTail(batch_first ? input.transpose(0, 1) : input, AlignTo(input_size, kC0));
         std::vector<at::Tensor> saved, hy_layers, cy_layers;
         saved.reserve(static_cast<size_t>(num_layers) * kSavedPerLayer);
 
@@ -477,7 +578,7 @@ public:
         const bool batch_first = ctx->saved_data["batch_first"].toBool();
         const int64_t H = ctx->saved_data["hidden"].toInt();
         const int64_t input_size = ctx->saved_data["input_size"].toInt();
-        const int64_t hp = Align(H);
+        const int64_t hp = AlignTo(H, kC0); // fp32 only, as in forward above
 
         auto grad_out = grad_outputs[0];
         auto grad_hy = grad_outputs[1];
@@ -563,7 +664,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> lstm_autograd(const at::Tensor &i
                                                              bool bidirectional, bool batch_first)
 {
     const c10::OptionalDeviceGuard guard(input.device());
-    CheckTestkitScope(has_biases, dropout, bidirectional);
+    CheckTestkitScope(input, /*needs_backward=*/true, has_biases, dropout, bidirectional);
     CheckShapeContract(input, hx, params, num_layers, batch_first);
 
     std::vector<at::Tensor> hx_and_params;

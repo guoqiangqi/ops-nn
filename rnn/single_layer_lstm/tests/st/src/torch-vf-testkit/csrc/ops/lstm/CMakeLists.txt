@@ -10,11 +10,15 @@ if(NOT EXISTS ${SLL_ROOT}/op_kernel/arch35/single_layer_lstm.cpp)
     message(FATAL_ERROR "No SingleLayerLstm kernel under ${SLL_ROOT} -- has the testkit been moved?")
 endif()
 
-# bisheng: only our launcher. It #includes the operator's kernel after defining the two tiling
-# macros the ops build would otherwise generate -- see the comment at the top of lstm_launch.cpp.
-# Listing single_layer_lstm.cpp here as well would compile it twice.
+# bisheng: only our launchers. Each #includes the operator's kernel after defining DTYPE_X, the
+# renamed entry symbol and the two tiling macros the ops build would otherwise generate -- see the
+# comment at the top of op_kernel/lstm_launch.inc. ONE TRANSLATION UNIT PER ELEMENT WIDTH, because
+# the kernel is compiled once per DTYPE_X exactly as the ops packaging does it.
+# Listing single_layer_lstm.cpp here as well would compile it a fourth time, with no DTYPE_X at all.
 set(LSTM_KERNEL_SRCS
-    ${CMAKE_CURRENT_SOURCE_DIR}/op_kernel/lstm_launch.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/op_kernel/lstm_launch_fp32.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/op_kernel/lstm_launch_fp16.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/op_kernel/lstm_launch_bf16.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/op_kernel/lstm_grad_launch.cpp
 )
 

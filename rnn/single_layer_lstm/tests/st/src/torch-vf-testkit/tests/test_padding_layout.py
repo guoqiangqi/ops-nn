@@ -29,14 +29,19 @@ import numpy as np
 import pytest
 
 
-C0 = 8  # fp32 fractal width, == SingleLayerLstmFwd::C0F
+# THE TWO AXES DO NOT SHARE A FRACTAL WIDTH. C0 is 32 BYTES, so it is 8 elements at fp32 and 16 at
+# fp16 and bf16. input_size is phase A's K axis -- the one place the caller's dtype reaches the cube
+# -- so its rule follows the dtype. hidden_size is bounded by phase B and the epilogue, which the
+# operator keeps in fp32 at every dtype, so its rule stays at 8.
+C0_HIDDEN = 8            # == SingleLayerLstmFwd::C0F, every dtype
+C0_INPUT = (8, 16)       # fp32, then fp16 / bf16
 
 SHAPES = [(1, 1, 1, 1), (3, 2, 17, 17), (5, 4, 33, 25), (2, 3, 7, 9),
           (4, 2, 300, 100), (6, 1, 8, 8), (1, 5, 127, 63), (2, 2, 32, 17), (2, 2, 17, 32)]
 
 
-def align(n: int) -> int:
-    return ((n + C0 - 1) // C0) * C0
+def align(n: int, c0: int = C0_HIDDEN) -> int:
+    return ((n + c0 - 1) // c0) * c0
 
 
 def _sigmoid(z):
@@ -81,8 +86,9 @@ def narrow_gates(t, to, frm):
     return np.concatenate([np.take(t, range(g * frm, g * frm + to), axis=d) for g in range(4)], axis=d)
 
 
+@pytest.mark.parametrize("c0_input", C0_INPUT)
 @pytest.mark.parametrize("t_steps,batch,i_size,hidden", SHAPES)
-def test_padding_is_exact(t_steps, batch, i_size, hidden):
+def test_padding_is_exact(t_steps, batch, i_size, hidden, c0_input):
     """The padded problem reproduces the unpadded one, and the padded state stays at zero.
 
     Why zero: with a zero bias, zero weight rows and a zero initial state, z = 0 gives
@@ -90,7 +96,7 @@ def test_padding_is_exact(t_steps, batch, i_size, hidden):
     pinned to zero for all time, and h with it. Nothing leaks back into the real columns.
     """
     rng = np.random.default_rng(7)
-    ip, hp = align(i_size), align(hidden)
+    ip, hp = align(i_size, c0_input), align(hidden)
     x = rng.standard_normal((t_steps, batch, i_size))
     w = rng.standard_normal((i_size + hidden, 4 * hidden)) * 0.3
     b = rng.standard_normal(4 * hidden) * 0.2
@@ -114,9 +120,10 @@ def test_padding_is_exact(t_steps, batch, i_size, hidden):
         assert np.abs(c_pad[:, hidden:]).max() == 0.0, "a padded cell moved off zero"
 
 
+@pytest.mark.parametrize("c0_input", C0_INPUT)
 @pytest.mark.parametrize("i_size,hidden", [(1, 1), (7, 9), (17, 17), (25, 33), (300, 100),
                                            (8, 8), (127, 63), (32, 17), (17, 32), (1023, 127)])
-def test_layout_round_trips(i_size, hidden):
+def test_layout_round_trips(i_size, hidden, c0_input):
     """Pack aten's parameters into the padded fused weight, then unpack them the way backward does.
 
     Gradients w.r.t. the padded entries are dropped, and that is sound -- the output does not depend
@@ -124,7 +131,7 @@ def test_layout_round_trips(i_size, hidden):
     is the index arithmetic, so this tracks provenance rather than values: every element is unique,
     and the round trip must be the identity.
     """
-    ip, hp = align(i_size), align(hidden)
+    ip, hp = align(i_size, c0_input), align(hidden)
     w_ih = np.arange(4 * hidden * i_size).reshape(4 * hidden, i_size) + 1.0
     w_hh = np.arange(4 * hidden * hidden).reshape(4 * hidden, hidden) + 1e6
     b = np.arange(4 * hidden) + 1e9
