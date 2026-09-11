@@ -55,10 +55,10 @@ constexpr int64_t BLK_N = 16;
 constexpr int64_t POSK_LIMIT = 65535;
 constexpr int64_t BLK_LEN = 32;
 constexpr int64_t CONST_DOUBLE = 2;
-std::map<op::DataType, uint32_t> gDataTypeSizeTab = {{op::DataType::DT_FLOAT16, 2}, {op::DataType::DT_FLOAT, 4},
-                                                     {op::DataType::DT_BF16, 2},    {op::DataType::DT_INT8, 1},
-                                                     {op::DataType::DT_UINT8, 1},   {op::DataType::DT_INT64, 8},
-                                                     {op::DataType::DT_UINT64, 8},  {op::DataType::DT_INT32, 4}};
+std::map<op::DataType, uint32_t> gDataTypeSizeTab = {
+    {op::DataType::DT_FLOAT16, 2}, {op::DataType::DT_FLOAT, 4}, {op::DataType::DT_BF16, 2},
+    {op::DataType::DT_INT8, 1},    {op::DataType::DT_UINT8, 1}, {op::DataType::DT_INT64, 8},
+    {op::DataType::DT_UINT64, 8},  {op::DataType::DT_INT32, 4}, {op::DataType::DT_HIFLOAT8, 1}};
 } // namespace SplitWInfo
 
 namespace op {
