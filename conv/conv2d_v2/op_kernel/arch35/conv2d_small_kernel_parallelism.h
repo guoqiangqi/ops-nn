@@ -354,53 +354,70 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
     if (kl0End > kL0Iters) {
         kl0End = kL0Iters;
     }
-
-    for (uint32_t kl0Iter = kl0Start; kl0Iter < kl0End; kl0Iter++) {
-        uint32_t kOffInner = kl0Iter * kL0;
-        uint32_t curKInner = kL0;
-        uint32_t curKInnerKAL0 = kL0;
-        if (kOffInner + curKInner > kOff + curKL1) {
-            curKInner = kOff + curKL1 - kOffInner;
-        }
-        if (kl0Iter == kL0Iters - 1) {
-            curKInnerKAL0 = this->kTotalFmap_ % kL0;
-            curKInnerKAL0 = curKInnerKAL0 == 0 ? kL0 : curKInnerKAL0;
-            curKInner = AlignB(curKInnerKAL0, this->GK0);
-        }
-
-        uint32_t lbuf = this->l0Pingpong_ % 2; // 2 pingpong
-        event_t lev = static_cast<event_t>(lbuf);
-
-        LocalTensor<FmapType> al0(TPosition::A2, lbuf * AL0_BUF_BYTES, AL0_BUF_ELEMS);
-        LocalTensor<weightType> bl0(TPosition::B2, lbuf * BL0_BUF_BYTES, BL0_BUF_ELEMS);
-
-        WaitFlag<HardEvent::M_MTE1>(lev);
-
-        this->DoLoadAL0(al1, al0, kOffInner - kOff, curKInnerKAL0);
-        this->DoLoadBL0(bl0, bl1Full, kOffInner, curKInner);
-        if (needLoadBias) {
-            if (this->tiling_->hasBias) {
-                WaitFlag<HardEvent::MTE2_MTE1>(EVT_BIAS_DONE);
-                this->LoadBiasToBT();
+ 
+    uint32_t nL0Iters = CeilDiv(this->tiling_->nBL1, this->tiling_->nL0);
+    for (uint32_t nL0Iter = 0; nL0Iter < nL0Iters; nL0Iter++) {
+        uint32_t curN = this->tiling_->nL0;
+        if (nL0Iter == nL0Iters - 1) {
+            uint32_t nRemain = this->tiling_->nBL1 - nL0Iter * this->tiling_->nL0;
+            curN = nRemain == 0 ? this->tiling_->nL0 : nRemain;
+      }
+        mp.n = AlignB(curN, this->GN0);
+        bool isFirstKl0 = true;
+ 
+        for (uint32_t kl0Iter = kl0Start; kl0Iter < kl0End; kl0Iter++) {
+            uint32_t kOffInner = kl0Iter * kL0;
+            uint32_t curKInner = kL0;
+            uint32_t curKInnerKAL0 = kL0;
+            if (kOffInner + curKInner > kOff + curKL1) {
+                curKInner = kOff + curKL1 - kOffInner;
             }
-            needLoadBias = false;
+            if (kl0Iter == kL0Iters - 1) {
+                curKInnerKAL0 = this->kTotalFmap_ % kL0;
+                curKInnerKAL0 = curKInnerKAL0 == 0 ? kL0 : curKInnerKAL0;
+                curKInner = AlignB(curKInnerKAL0, this->GK0);
+            }
+ 
+            uint32_t lbuf = this->l0Pingpong_ % 2; // 2 pingpong
+            event_t lev = static_cast<event_t>(lbuf);
+ 
+            LocalTensor<FmapType> al0(TPosition::A2, lbuf * AL0_BUF_BYTES, AL0_BUF_ELEMS);
+            LocalTensor<weightType> bl0(TPosition::B2, lbuf * BL0_BUF_BYTES, BL0_BUF_ELEMS);
+ 
+            WaitFlag<HardEvent::M_MTE1>(lev);
+ 
+            this->DoLoadAL0(al1, al0, kOffInner - kOff, curKInnerKAL0);
+            this->DoLoadBL0(bl0, bl1Full, kOffInner, curKInner, nL0Iter, curN);
+            if (needLoadBias) {
+                if (this->tiling_->hasBias) {
+                    WaitFlag<HardEvent::MTE2_MTE1>(EVT_BIAS_DONE);
+                    this->LoadBiasToBT();
+                }
+                needLoadBias = false;
+            }
+            SetFlag<HardEvent::MTE1_M>(lev);
+            WaitFlag<HardEvent::MTE1_M>(lev);
+            if (kl0Iter == kl0End - 1) {
+                SetFlag<HardEvent::MTE1_MTE2>(kl1Ev);
+            }
+            bool isLast = (kl1 == cinL1Blocks_ - 1) && (nL0Iter == nL0Iters - 1) && (kl0Iter == kl0End - 1);
+            mp.unitFlag = isLast ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
+            mp.k = curKInnerKAL0;
+ 
+            if (isFirstKl0) {
+                mp.cmatrixInitVal = !(this->tiling_->hasBias);
+                mp.cmatrixSource = (this->tiling_->hasBias != 0);
+                isFirstKl0 = false;
+            } else {
+                mp.cmatrixInitVal = false;
+                mp.cmatrixSource = false;
+            }
+ 
+            Mmad(cl0, al0, bl0, mp);
+ 
+            SetFlag<HardEvent::M_MTE1>(lev);
+            this->l0Pingpong_++;
         }
-        SetFlag<HardEvent::MTE1_M>(lev);
-        WaitFlag<HardEvent::MTE1_M>(lev);
-        if (kl0Iter == kl0End - 1) {
-            SetFlag<HardEvent::MTE1_MTE2>(kl1Ev);
-        }
-        bool isLast = (kl1 == cinL1Blocks_ - 1) && (kl0Iter == kl0End - 1);
-        mp.unitFlag = isLast ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
-        mp.k = curKInnerKAL0;
-
-        Mmad(cl0, al0, bl0, mp);
-
-        mp.cmatrixInitVal = false;
-        mp.cmatrixSource = false;
-
-        SetFlag<HardEvent::M_MTE1>(lev);
-        this->l0Pingpong_++;
     }
 }
 

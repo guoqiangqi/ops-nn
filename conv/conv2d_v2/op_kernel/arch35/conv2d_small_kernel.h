@@ -108,7 +108,7 @@ protected:
                                         const ExtendParams* extendParams, GM_ADDR x, GM_ADDR filter, GM_ADDR bias);
     __aicore__ inline void DoLoadAL0(LocalTensor<FmapT>& al1, LocalTensor<FmapT>& al0, uint32_t kOff, uint32_t curK);
     __aicore__ inline void DoLoadBL0(LocalTensor<WeightT>& bl0, LocalTensor<WeightT>& bl1, uint32_t kOff,
-                                     uint32_t curK);
+                                     uint32_t curK, uint32_t nL0Iter = 0, uint32_t curN = 0);
     template <typename OutputT, uint64_t FixpipeIdx, const FixpipeConfig& config, const FixpipeConfig& configFp>
     __aicore__ inline void DoCopyOut(GM_ADDR yAddr, LocalTensor<L0cT>& cl0, uint32_t outOffset, uint32_t curM,
                                      uint32_t curMAlign, uint32_t actualCo, uint32_t fpDnNum, uint32_t fpDstDnStride);
@@ -406,45 +406,69 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 {
     MmadParams mp;
     InitMmadParams(mp, curMAlign, mmadN);
-
-    for (uint32_t kl0Iter = 0; kl0Iter < kL0MaxIter; kl0Iter++) {
-        uint32_t kOff = kl0Iter * tiling_->kL0;
-        uint32_t curK = tiling_->kL0;
-        uint32_t curKAL0 = tiling_->kL0;
-        if (kl0Iter == kL0MaxIter - 1) {
-            curKAL0 = kTotalFmap_ % tiling_->kL0;
-            curKAL0 = curKAL0 == 0 ? tiling_->kL0 : curKAL0;
-            curK = AlignB(curKAL0, GK0);
+ 
+    uint32_t nL0Iters = CeilDiv(tiling_->nBL1, tiling_->nL0);
+    for (uint32_t nL0Iter = 0; nL0Iter < nL0Iters; nL0Iter++) {
+        uint32_t curN = tiling_->nL0;
+        if (nL0Iter == nL0Iters - 1) {
+            uint32_t nRemain = tiling_->nBL1 - nL0Iter * tiling_->nL0;
+            curN = nRemain == 0 ? tiling_->nL0 : nRemain;
+ 
+ 
         }
-        uint32_t buf = l0Pingpong_ & 1;
-        event_t ev = static_cast<event_t>(buf);
-
-        LocalTensor<FmapT> al0(TPosition::A2, buf * AL0_BUF_BYTES, AL0_BUF_ELEMS);
-        LocalTensor<WeightT> bl0(TPosition::B2, buf * BL0_BUF_BYTES, BL0_BUF_ELEMS);
-
-        WaitFlag<HardEvent::M_MTE1>(ev);
-
-        DoLoadAL0(al1, al0, kOff, curKAL0);
-        DoLoadBL0(bl0, bl1, kOff, curK);
-        if (needLoadBias) {
-            if (tiling_->hasBias) {
-                WaitFlag<HardEvent::MTE2_MTE1>(EVT_BIAS_DONE);
-                LoadBiasToBT();
+        mp.n = AlignB(curN, GN0);
+        bool isFirstKl0 = true;
+ 
+        for (uint32_t kl0Iter = 0; kl0Iter < kL0MaxIter; kl0Iter++) {
+            uint32_t kOff = kl0Iter * tiling_->kL0;
+            uint32_t curK = tiling_->kL0;
+            uint32_t curKAL0 = tiling_->kL0;
+            if (kl0Iter == kL0MaxIter - 1) {
+                curKAL0 = kTotalFmap_ % tiling_->kL0;
+                curKAL0 = curKAL0 == 0 ? tiling_->kL0 : curKAL0;
+                curK = AlignB(curKAL0, GK0);
+ 
+ 
+ 
             }
-            needLoadBias = false;
+            uint32_t buf = l0Pingpong_ & 1;
+            event_t ev = static_cast<event_t>(buf);
+ 
+            LocalTensor<FmapT> al0(TPosition::A2, buf * AL0_BUF_BYTES, AL0_BUF_ELEMS);
+            LocalTensor<WeightT> bl0(TPosition::B2, buf * BL0_BUF_BYTES, BL0_BUF_ELEMS);
+ 
+            WaitFlag<HardEvent::M_MTE1>(ev);
+ 
+            DoLoadAL0(al1, al0, kOff, curKAL0);
+            DoLoadBL0(bl0, bl1, kOff, curK, nL0Iter, curN);
+            if (needLoadBias) {
+                if (tiling_->hasBias) {
+                    WaitFlag<HardEvent::MTE2_MTE1>(EVT_BIAS_DONE);
+                    LoadBiasToBT();
+                }
+                needLoadBias = false;
+            }
+            SetFlag<HardEvent::MTE1_M>(ev);
+            WaitFlag<HardEvent::MTE1_M>(ev);
+ 
+            mp.k = curKAL0;
+            mp.unitFlag = (nL0Iter == nL0Iters - 1 && kl0Iter == kL0MaxIter - 1) ?
+                              UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
+ 
+            if (isFirstKl0) {
+                mp.cmatrixInitVal = !(tiling_->hasBias);
+                mp.cmatrixSource = (tiling_->hasBias != 0);
+                isFirstKl0 = false;
+            } else {
+                mp.cmatrixInitVal = false;
+                mp.cmatrixSource = false;
+            }
+ 
+            Mmad(cl0, al0, bl0, mp);
+ 
+            SetFlag<HardEvent::M_MTE1>(ev);
+            l0Pingpong_++;
         }
-        SetFlag<HardEvent::MTE1_M>(ev);
-        WaitFlag<HardEvent::MTE1_M>(ev);
-
-        mp.k = curKAL0;
-        mp.unitFlag = (kl0Iter == kL0MaxIter - 1) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
-
-        Mmad(cl0, al0, bl0, mp);
-
-        mp.cmatrixInitVal = false;
-        mp.cmatrixSource = false;
-        SetFlag<HardEvent::M_MTE1>(ev);
-        l0Pingpong_++;
     }
 }
 
@@ -1078,16 +1102,28 @@ template <typename FmapType, typename weightType, typename biasType, typename ou
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
                                          WeightFmt, IsHwMode>::DoLoadBL0(LocalTensor<WeightT>& bl0,
                                                                          LocalTensor<WeightT>& bl1, uint32_t kOff,
-                                                                         uint32_t curK)
+                                                                         uint32_t curK, uint32_t nL0Iter,
+                                                                         uint32_t curN)
 {
-    uint32_t kStep = CeilDiv(curK, GK0);
-    uint32_t mStep = n1PerCore_;
+    uint32_t kStep = tiling_->kStep;
+    uint32_t mStep;
+    uint32_t mStartPos;
+    int32_t srcStride;
+    if (curN == 0 || tiling_->nL0 == tiling_->nBL1) {
+        mStep = n1PerCore_;
+        mStartPos = 0;
+        srcStride = static_cast<int32_t>(n1PerCore_);
+    } else {
+        mStep = CeilDiv(curN, GN0);
+        mStartPos = nL0Iter * (tiling_->nL0 / GN0);
+        srcStride = static_cast<int32_t>(tiling_->nBL1 / GN0);
+    }
     Load2DBitModeParam param;
-    param.SetMStartPosition(0);
+    param.SetMStartPosition(mStartPos);
     param.SetKStartPosition(kOff / GK0);
     param.SetMStep(static_cast<uint16_t>(mStep));
     param.SetKStep(static_cast<uint16_t>(kStep));
-    param.SetSrcStride(static_cast<int32_t>(n1PerCore_));
+    param.SetSrcStride(srcStride);
     param.SetDstStride(static_cast<uint16_t>(mStep));
     param.SetIfTranspose(false);
     LoadData<TPosition::B2, TPosition::B1, WeightT>(bl0, bl1, param);
