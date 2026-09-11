@@ -33,16 +33,15 @@ extern "C" __global__ __aicore__ void gru_grad(GM_ADDR x, GM_ADDR w_input, GM_AD
     const TCubeTiling* dwIhMMTiling = &(tilingData.dwIhMMParam);
     const TCubeTiling* dwHhMMTiling = &(tilingData.dwHhMMParam);
     const TCubeTiling* dxMMTiling = &(tilingData.dxMMParam);
-    TPipe pipe;
 
-#define GRU_GRAD_OP_IMPL(MM_GATE_CFG_VAL, MM_I_CFG_VAL)                                                             \
-    do {                                                                                                            \
-        GruGradKernel<DTYPE_X, MM_GATE_CFG_VAL, MM_I_CFG_VAL> gruGradOp;                                            \
-        REGIST_MATMUL_OBJ(&pipe, GetSysWorkSpacePtr(), gruGradOp.dgateMM, dgateMMTiling, gruGradOp.dwIhMM,          \
-                          dwIhMMTiling, gruGradOp.dwHhMM, dwHhMMTiling, gruGradOp.dxMM, dxMMTiling);                \
-        gruGradOp.Init(x, w_input, w_hidden, init_h, output_h, reset_gate, update_gate, new_gate, h_n, dy, dh,      \
-                       batch_sizes, dx, dh_prev, dw_input, dw_hidden, db_input, db_hidden, &tilingData, workspace); \
-        gruGradOp.Process();                                                                                        \
+#define GRU_GRAD_OP_IMPL(MM_GATE_CFG_VAL, MM_I_CFG_VAL)                                                              \
+    do {                                                                                                             \
+        GruGradKernel<DTYPE_X, MM_GATE_CFG_VAL, MM_I_CFG_VAL> gruGradOp;                                             \
+        REGIST_MATMUL_OBJ(&gruGradOp.pipe, GetSysWorkSpacePtr(), gruGradOp.dgateMM, dgateMMTiling, gruGradOp.dwIhMM, \
+                          dwIhMMTiling, gruGradOp.dwHhMM, dwHhMMTiling, gruGradOp.dxMM, dxMMTiling);                 \
+        gruGradOp.Init(x, w_input, w_hidden, init_h, output_h, reset_gate, update_gate, new_gate, h_n, dy, dh,       \
+                       batch_sizes, dx, dh_prev, dw_input, dw_hidden, db_input, db_hidden, &tilingData, workspace);  \
+        gruGradOp.Process();                                                                                         \
     } while (0)
 
     if (TILING_KEY_IS(0)) {
