@@ -21,7 +21,7 @@ __aicore__ inline void LstmMmSplitNDNDFP32<T>::ProcessInputMM()
 {
 #if DYNAMIC_RNN_HIACC_GEMM_INPUT
     if constexpr (std::is_same<T, float>::value) {
-        // A5 fp32 输入 GEMM 走向量补偿累加：cube L0C 长累加链精度不足(502 实测 Fail 3.5e-3)，
+        // A5 fp32 输入 GEMM 用向量补偿累加：cube L0C 长累加链精度不足，
         // 且 Matmul 无法只算 K 子段，故整条 K 链由向量单元完成(块内普通累加 + 块间 Kahan 合并)。
         this->ProcessInputMMHighAcc();
         return;

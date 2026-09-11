@@ -18,8 +18,8 @@
 #include "kernel_operator.h"
 #include "lib/matmul_intf.h"
 
-// A5(950) fp32 的 cube L0C 长累加链精度不足(x@Wih 实测 502 相对误差 3.5e-3)，仅 A5 arch 上把输入
-// GEMM 的 K 方向累加改为向量单元 Kahan 补偿累加(~1ulp)；隐藏 GEMM 与其余代际、FP16/BF16 保持原 cube 路径。
+// A5(950) fp32 的 cube L0C 长累加链精度不足，仅 A5 arch 上把输入 GEMM 的 K 方向累加改为
+// 向量单元 Kahan 补偿累加(~1ulp)；隐藏 GEMM 与其余代际、FP16/BF16 保持原 cube 路径。
 #if defined(__NPU_ARCH__) && \
     (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 5102 || __NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113)
 #define DYNAMIC_RNN_HIACC_GEMM_INPUT 1
@@ -32,7 +32,7 @@
 #define DYNAMIC_RNN_HIACC_PLAIN 0
 #endif
 
-// 累加次序：0=沿 K 正序累加（默认，双标杆全量统计最稳）；1=沿 K 逆序累加（仅用于对比舍入次序差异）。
+// 累加次序：0=沿 K 正序累加（默认）；1=沿 K 逆序累加（仅用于对比舍入次序差异）。
 #ifndef DYNAMIC_RNN_HIACC_REVK_INPUT
 #define DYNAMIC_RNN_HIACC_REVK_INPUT 0
 #endif
