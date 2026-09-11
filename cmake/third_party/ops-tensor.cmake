@@ -7,7 +7,6 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-# ND Mix requires the companion ops-tensor change; merge it before this dependency bump.
 set(OPTENSOR_TAG_ID 3e1b325f1ef9a79a8990795d5863a23b2581635b)
 
 if(EXISTS "${PROJECT_SOURCE_DIR}/../ops-tensor")
