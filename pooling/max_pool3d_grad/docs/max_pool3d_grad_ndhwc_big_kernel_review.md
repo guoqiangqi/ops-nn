@@ -750,3 +750,27 @@ case 83–86 全 PASS：混合 +inf/全 +inf/全 -inf/fp32 混合——inf 位�
 全组合（dtype × C × N × pad/stride × 路径 × 极值 inf）真机验证通过"。
 NaN 语义（kernel=最后 NaN 更新 vs golden=首现）为唯一记录在案的开放项，
 修复路径 kernel 侧 -d。
+
+## 16. P0-26 破案关闭（2026-09-11，三个月悬案终结）
+
+**根因**：`ForwardWholeTile` 的 n 偏移 `nOffset = globalN × inHw` 少乘 `dOutput`
+（inHw=H×W）——N==1 时 nOffset 恒 0 隐形；N>1 驻留时 core k 从 flat=`k×H×W` 处
+读 x（应为 `k×D×H×W`），argmax 扫错平面。与 CalcKernelSize 的正确写法
+（×D×H×W）一行之差，A1/A2 驻留上线日起潜伏。
+
+**指纹解码**（case 87 (2,6,6,6,32)，diff 58/13824=99.5804% 精确吻合）：
+- 全部 diff ≥ 6912（n=1 区）——n=0 完美
+- 值集合 {0,100} 互换 = 值对位置错（F-p 指纹 → argmax 错位）
+- 58 = 2×29：29/32 通道 argmax 移位，3 通道碰巧不变
+
+**排查方法论复盘**：首测即中——三档 N 对照矩阵里 case 87（单 loop）失败，
+当场证伪头号假设 H1/H1'（跨 loop TBufPool 竞争）；单 loop 多核也错 + 指纹
+是位置错非数据污染 → 直指前向读址而非同步。TBufPool Reset 归零交替状态的
+源码分析仍成立（真实风险留档），但不是本案元凶。
+
+**修复**：一行 `× dOutput`。三档 N∈{2,8,64}×20 全绿。
+
+**红利**：驻留门整体删除（N==1/单 loop 两条件移除，ScalarCompute 仅保留
+inputBufferSize==wholeTileBytes 等值判定）——N>1 全量升级整图驻留
+（MTE ↓(k/s)³ 扩展到多 batch）；P0-39 多核前向的前置雷区排掉。
+**验证矩阵 86 case**（新增 case 87 (N=2) 常驻）。

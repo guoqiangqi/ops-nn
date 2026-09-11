@@ -356,17 +356,15 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     vlT1_ = 256 / sizeof(T);       // VReg 容量（以 T 元素数计）
     argmaxBufferSize_ = tilingData_.base.argmaxBufferSize;
 
-    // 整图驻留安全门（P0-38 移到此处：需本 tile 实际 C 的 cOutputAligned_）：
-    // N==1 且单 n/核（N>1 驻留精度问题未闭环，走逐窗路径，详见 review 文档 §13.6）；
-    // 尾 tile（cOutputActual_ < cOutputInner）wholeTileBytes 更小 → 等值失败 → 逐窗回退
+    // 整图驻留判定：inputBufferSize == wholeTileBytes（tiling 驻留覆写生效的等值
+    // 判定；尾 tile cAligned 更小 → 等值失败 → 逐窗回退）。
+    // P0-26 已破案关闭（2026-09-11）：原 N==1/单 loop 安全门因 ForwardWholeTile
+    // 的 n 偏移少乘 dOutput 而设——N>1 时 argmax 读错平面、值对位置错；一行修复
+    // 后 N∈{2,8,64(跨loop)}×20 全绿，门整体删除，N>1 全量升级驻留路径。
     if (isBigKernel_) {
         const int64_t wholeTileBytes = tilingData_.base.dOutput * tilingData_.base.hOutput *
                                        tilingData_.base.wOutput * cOutputAligned_ * sizeof(T);
-        isWholeTileResident_ = (tilingData_.base.inputBufferSize == wholeTileBytes) &&
-                                       (tilingData_.base.highAxisOuter == 1) &&
-                                       (tilingData_.base.normalCoreProcessNum == 1) ?
-                                   1 :
-                                   0;
+        isWholeTileResident_ = (tilingData_.base.inputBufferSize == wholeTileBytes) ? 1 : 0;
     }
 }
 
@@ -566,7 +564,10 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     const int64_t wFactor = a3On ? wFactorRaw : 1;
 
     for (int64_t nIdx = 0; nIdx < nOutputActual_; nIdx++) {
-        const int64_t nOffset = (nAxisIndex_ * nOutputActual_ + nIdx) * inHw;
+        // P0-26 根因修复：n 步长 = D×H×W（原误用 inHw=H×W，N==1 时 nOffset 恒 0
+        // 而隐形；N>1 驻留时 core 1 从 flat=H*W 处读 x → argmax 全错位——
+        // 指纹：diff 全在 n≥1 区、值对位置错、58=2×29 通道、99.5804% 精确吻合）
+        const int64_t nOffset = (nAxisIndex_ * nOutputActual_ + nIdx) * tilingData_.base.dOutput * inHw;
         const int64_t tileInOffset = nOffset * cDim_ + cAxisGradOffset_;
         // 整 tile 当作一个"全尺寸窗口"走已验证的 LoopMode DMA（字节精确行距，
         // 兼容 C 非 32B 块对齐；CopyInMultiRows_3D 的 dst 行距 = blockLen*cOutputAligned_）

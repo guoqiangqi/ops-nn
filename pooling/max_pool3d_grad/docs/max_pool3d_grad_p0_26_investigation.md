@@ -35,14 +35,34 @@ void Reset() {
 | H2 | y-tile Duplicate(0) 与 scatter 竞争 | loop 内：outputQue_ Alloc→Duplicate(0)→scatter，若 0 未落先 gather 读到上一 loop 残留 | y 含**上一 n 的残留贡献**（值=grad 求和型，非 x 样子）；首窗口区域错 |
 | H3 | argmaxBuff 跨 loop 污染 | 持久 buffer 非 pool 管理；loop2 的 Duplicate(0)（VEC 写）vs loop1 反向 gather（VEC 读）乱序 | scatter 落点错（argmax 值错）但 y 数值=正确 grad 值去了错误位置 |
 
-## 4. 最小复现（零 tiling 改动，纯 kernel -d 迭代）
+## 4. 复现矩阵（2026-09-11 修正：N=2 单 loop 不构成跨 loop 场景）
 
-驻留门的 N==1 条件在 **kernel 侧**（`ScalarCompute` 的 `isWholeTileResident_`
-判定）——去掉 `highAxisOuter==1` 一行即开多 loop 驻留，`-d` 可迭代。
+原方案 (2,6,6,6,32) 有设计缺陷：N=2 → 2 blocks → 每 core 单 loop——
+复现不了 H1/H1'（跨 loop 竞争）。正确矩阵是三档 N 对照（fp16 (6,6,6,32)
+k=(6,6,6) VALID，驻留形状 inputBufferSize==wholeTileBytes==13824 恒真）：
 
-复现 case：**(2, 6, 6, 6, 32) fp16 k=(6,6,6) s=1 VALID**
-（P0-25 时代同款 shape，两核各一 n，wholeTile 覆写必生效，跑批 20 次看
-偶发率——竞争类 bug 需要多次采样）
+| case | N | blocks | loops/核 | 场景 | 判别价值 |
+|---|---|---|---|---|---|
+| 87 | 2 | 2 | 1 | 多核并发、单 loop | **若失败 → H1/H1'（跨 loop）当场排除**，方向转向多核并发本身/其他 |
+| 1 | 8 | 8 | 1 | 多核并发、单 loop | 同上（历史 N=8 case，当时若即失败可反推机制） |
+| 39 | 64 | 64 | 2 | **真跨 loop**（31 核 ×2） | H1/H1' 正面战场：TBufPool Reset 归零交替状态 → loop2 拿回同 buffer |
+
+每档 ×20 次（竞争类 bug 偶发，需采样率）。门已去：仅保留
+`inputBufferSize == wholeTileBytes`（p0-26-repro 分支 18574094e）。
+
+## 4.5 指纹读取（从输出 diff，先于内部探针）
+
+失败时抓 y 与 golden 的 diff 元素分布：
+
+| 指纹 | 观感 | 归因 |
+|---|---|---|
+| F-x | y 混入**输入数据样子的值**（x range 特征），错位集中重叠区 | H1/H1'：loop2 前向 MTE2 写穿 loop1 y-tile |
+| F-g | y 含**上一 n 的多余贡献**（值=grad 求和型） | H2：Duplicate(0) 与 scatter 竞争 |
+| F-p | y 数值正确但**位置错**（正确值去了错误位置） | H3：argmaxBuff 跨 loop 污染 |
+| 仅 N=64 挂 | — | H1/H1' 确认（跨 loop 专利） |
+| N=2/8 也挂 | — | 跨 loop 假设全灭 → 多核并发/其他机制，回炉重分析 |
+
+内部探针（P-A/P-B/P-C，DumpTensor）仅在输出指纹不足以定位时启用。
 
 ## 5. 探针矩阵（复用探针 101-107 手法，DumpTensor 不得入循环）
 
