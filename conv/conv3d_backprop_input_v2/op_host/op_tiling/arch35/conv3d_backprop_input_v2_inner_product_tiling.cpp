@@ -891,6 +891,8 @@ bool Conv3DDXV2InnerProductTiling::IsJointLocalWSplitCapable() const
     // baseN blocks regress them badly (measured 0.36x-0.92x for cin >= 192).
     // Cap the g1 branch at 6 n-blocks (cin <= 96 at the 16-bit n0); larger
     // shapes stay on the whole-row providers.
+    // Cap the g1 branch at 6 n-blocks (cin <= 96 at the 16-bit n0); larger
+    // shapes stay on the whole-row providers.
     constexpr uint32_t LOCAL_W_G1_MAX_N_BLOCK = 6;
     const bool isGroupOneBf16BiasOptional = runInfo_.groups == 1 && runInfo_.real_g == 1 && runInfo_.enlarge == 1 &&
                                             runInfo_.dedx_cin_g == runInfo_.dedx_cin &&
@@ -1938,10 +1940,28 @@ void Conv3DDXV2InnerProductTiling::InitBaseMNK(L0TilingParams& l0Params)
 
     if (enableLocalWSplit_) {
         // The local A1 window removes the whole-W L1 limit. Use the largest M
-        // block that still satisfies L0A/L0C, and keep the depthwise N/K blocks
-        // at one C0 so the complete Kw dimension is carried by stepKa/stepKb.
+        // block that still satisfies L0A/L0C. Depthwise keeps N at one C0 so
+        // the complete Kw dimension is carried by stepKa/stepKb; grouped 1-D
+        // shapes widen N so the A1 window is loaded once per W sweep instead
+        // of once per C0 block (orderN keeps B1 resident, so A1 reloads scale
+        // with the n-block count).  Multi-block widening (baseN > n0 with
+        // baseN < nValue) is NOT supported: every measured baseN>16 && nCnt>1
+        // combination produced precision failures (kernel-side N-iteration
+        // issue, independent of Kw - verified with a synthetic Kw=4 / cin=384
+        // case), so keep baseN at n0 whenever full coverage exceeds the cap.
+        constexpr uint32_t LOCAL_W_BASE_N_CAP = 96;
+        uint64_t widenedBaseN = Ops::Base::CeilAlign(tilingRunInfo_.nValue, static_cast<uint64_t>(tilingRunInfo_.n0));
         l0Params.baseM = MAX_BASE_MN;
-        l0Params.baseN = tilingRunInfo_.n0;
+        l0Params.baseN = static_cast<uint32_t>(widenedBaseN <= LOCAL_W_BASE_N_CAP ? widenedBaseN : tilingRunInfo_.n0);
+        // AdjustBaseMNCommon only re-derives the L0C budget through the
+        // small-N/small-M shrink trampoline, which never triggers when both
+        // entries already sit at their initial values, so the widened N block
+        // silently overflowed L0C (baseM*baseN*FP32, observed as precision
+        // failures).  Enforce the L0C budget directly here, aligned to n0 and
+        // assuming the L0C pingpong can be turned off by UpdateL0CBufferMode.
+        uint32_t l0cMaxNum = platformInfo_.l0_c_size / ge::GetSizeByDataType(ge::DT_FLOAT);
+        uint32_t maxL0CBaseM = std::max(l0cMaxNum / l0Params.baseN / tilingRunInfo_.n0, ONE_U32) * tilingRunInfo_.n0;
+        l0Params.baseM = std::min(l0Params.baseM, maxL0CBaseM);
         l0Params.baseK = tilingRunInfo_.k0;
         AdjustBaseMNK(l0Params, tilingRunInfo_);
         UpdateL0CBufferMode(l0Params);
