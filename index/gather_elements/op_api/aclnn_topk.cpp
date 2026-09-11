@@ -136,7 +136,7 @@ static bool CheckParamValid(const aclTensor* self, int64_t k, int64_t dim)
         return false;
     } else if (tmpDim > 0 && (dim < -tmpDim || dim >= tmpDim)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Dimension out of range (expected to be in range of [-%ld, %ld], "
+                "Dimension out of range (expected to be in range of [-%ld, %ld],"
                 "but got %ld)",
                 tmpDim, tmpDim - 1, dim);
         return false;
@@ -147,7 +147,7 @@ static bool CheckParamValid(const aclTensor* self, int64_t k, int64_t dim)
     int64_t tmpK = (tmpDim > 0) ? inputShape.GetDim(positiveDim) : 1;
     if (k < 0 || k > tmpK) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Selected index k out of range (max num of self.size(%ld) is %ld, "
+                "Selected index k out of range (max num of self.size(%ld) is %ld,"
                 "but k is %ld)",
                 tmpDim, tmpK, k);
         return false;
@@ -477,14 +477,14 @@ static bool CheckFloatTypeCondition(op::DataType xDataType, int64_t sortDimValue
     bool isBf16OrFp16Type = xDataType == op::DataType::DT_BF16 || xDataType == op::DataType::DT_FLOAT16;
     bool isInRange = sortDimValue > SINGLE_BLOCK_MAX_LAST_AXIS_BF16_NUM && FLOAT16_MAX_LAST_AXIS_NUM >= sortDimValue;
     if (isBf16OrFp16Type && k >= FLOAT_SORT_AND_TOP_K_THRESHOLD * sortDimValue && isInRange) {
-        OP_LOGD("float16 type sat branch, sortDimValue=%ld.", sortDimValue);
+        OP_LOGD("float16 type sat branch, sortDimValue=%d.", sortDimValue);
         return true;
     }
 
     // 1. 对于float32类型, k值和尾轴都比较大的情况，SortAndTopk的性能实测较好
     if (k >= FLOAT_SORT_AND_TOP_K_THRESHOLD * sortDimValue && xDataType == op::DataType::DT_FLOAT &&
         sortDimValue <= SORD_AND_TOPK_FP32_MAX_LAST_AXIS_NUM && k >= SORD_AND_TOPK_FP32_MIN_K) {
-        OP_LOGD("float32 type sat branch, sortDimValue=%ld, dataType=%d.", sortDimValue, static_cast<int>(xDataType));
+        OP_LOGD("float32 type sat branch, sortDimValue=%d, dataType=%d.", sortDimValue, static_cast<int>(xDataType));
         return true;
     }
     return false;
@@ -498,7 +498,7 @@ static bool CheckIntTypeCondition(op::DataType xDataType, int64_t sortDimValue)
     // 3. 其它情况下若UB能装下数据, singleBlock的性能比较好
     if ((xDataType == op::DataType::DT_INT64 || xDataType == op::DataType::DT_UINT64) &&
         sortDimValue <= MAX_INT_SORT_AND_TOP_LAST_AXIS_THRESHOLD) {
-        OP_LOGD("int64 type sat branch, sortDimValue=%ld.", sortDimValue);
+        OP_LOGD("int64 type sat branch, sortDimValue=%d.", sortDimValue);
         return true;
     }
 
@@ -506,21 +506,21 @@ static bool CheckIntTypeCondition(op::DataType xDataType, int64_t sortDimValue)
     // 2. 其它情况下若UB能装下数据, singleBlock的性能比较好
     if ((xDataType == op::DataType::DT_INT32 || xDataType == op::DataType::DT_UINT32) &&
         sortDimValue <= MAX_INT_SORT_AND_TOP_LAST_AXIS_THRESHOLD) {
-        OP_LOGD("int32 type sat branch, sortDimValue=%ld.", sortDimValue);
+        OP_LOGD("int32 type sat branch, sortDimValue=%d.", sortDimValue);
         return true;
     }
 
     // int16数据类型，1. sortAndTopk在小于192的情况下性能较优
     if ((xDataType == op::DataType::DT_INT16 || xDataType == op::DataType::DT_UINT16) &&
         sortDimValue <= SORT_AND_TOP_LAST_AXIS_INT16_THRESHOLD) {
-        OP_LOGD("int16/uint16 type sat branch, sortDimValue=%ld.", sortDimValue);
+        OP_LOGD("int16/uint16 type sat branch, sortDimValue=%d.", sortDimValue);
         return true;
     }
 
     // int8数据类型，sortAndTopk在小于128的情况下性能较优
     if ((xDataType == op::DataType::DT_UINT8 || xDataType == op::DataType::DT_INT8) &&
         sortDimValue <= SORT_AND_TOP_LAST_AXIS_INT8_THRESHOLD) {
-        OP_LOGD("int8/uint8 type sat branch, sortDimValue=%ld.", sortDimValue);
+        OP_LOGD("int8/uint8 type sat branch, sortDimValue=%d.", sortDimValue);
         return true;
     }
     return false;
@@ -541,12 +541,12 @@ static bool IsSortAndTopK(bool sorted, int64_t k, int64_t sortDimValue, op::Data
     }
 
     if (CheckIntTypeCondition(xDataType, sortDimValue)) {
-        OP_LOGD("int type sat branch, sortDimValue=%ld.", sortDimValue);
+        OP_LOGD("int type sat branch, sortDimValue=%d.", sortDimValue);
         return true;
     }
 
     if (CheckFloatTypeCondition(xDataType, sortDimValue, k)) {
-        OP_LOGD("float32 type sat branch, sortDimValue=%ld.", sortDimValue);
+        OP_LOGD("float32 type sat branch, sortDimValue=%d.", sortDimValue);
         return true;
     }
 
@@ -578,7 +578,7 @@ static bool IsDataTypeDouble(op::DataType xDataType)
 //   2. 输入数据类型为 FP16 或 BF16（Radix TopK 仅支持这两种低精度类型）
 //   3. 最后一维长度 sortLen 与 k 的比例满足阈值要求（见下方 shapeCheck 分支）
 //   4. k > 1000（Radix TopK 仅在大 k 场景下相比排序方案有收益）
-static bool IsRadixTopKSupported(const aclTensor* self, int64_t k)
+static bool IsRadixTopKSupported(const aclTensor* self, int64_t k, op::DataType indicesDType)
 {
     SocVersion version = GetCurrentPlatformInfo().GetSocVersion();
     auto inputShape = self->GetViewShape();
@@ -588,7 +588,9 @@ static bool IsRadixTopKSupported(const aclTensor* self, int64_t k)
     bool dtypeCheck = self->GetDataType() == op::DataType::DT_FLOAT16 || self->GetDataType() == op::DataType::DT_BF16;
     bool shapeCheck = false;
     if (sortLen > MAX_INT32_INPUTSIZE) {
-        shapeCheck = false;
+        // 调试修改：超过 int32 上限走 RadixTopK int64 模板（TopKV2 在该量级会 59.5GB workspace OOM，
+        // 比例门控失去意义），要求 indices 输出为 int64，k 比例不设限
+        shapeCheck = (indicesDType == op::DataType::DT_INT64);
     } else if (sortLen >= RADIX_TOP_K_S_THRESHOLD_2) {
         shapeCheck = sortLen > RADIX_TOP_K_S_K_RATIO_2 * k;
     } else if (sortLen >= RADIX_TOP_K_S_THRESHOLD_1) {
@@ -796,7 +798,7 @@ aclnnStatus aclnnTopkGetWorkspaceSizeCommon(const aclTensor* self, int64_t k, in
             OP_LOGD("sort and topk, positiveDim not equal lastDim.");
             topkOut = SortAndTopK(selfTranspose, k, lastDim, sortDimValue, largest, indicesDType, uniqueExecutor.get());
             isHasCasted = true;
-        } else if (IsRadixTopKSupported(selfTranspose, k)) {
+        } else if (IsRadixTopKSupported(selfTranspose, k, indicesDType)) {
             OP_LOGD("radix topk supported, positiveDim not equal lastDim.");
             auto topkOutFirst = l0op::Topk(selfTranspose, k, lastDim, largest, sorted, indicesDType,
                                            uniqueExecutor.get());
@@ -849,17 +851,22 @@ aclnnStatus aclnnTopkGetWorkspaceSizeCommon(const aclTensor* self, int64_t k, in
                 topkOut = SortAndTopK(selfCast, k, positiveDim, sortDimValue, largest, indicesDType,
                                       uniqueExecutor.get());
                 isHasCasted = true;
-            } else if (IsRadixTopKSupported(selfCast, k)) {
+            } else if (IsRadixTopKSupported(selfCast, k, indicesDType)) {
                 OP_LOGD("radix topk supported, positiveDim equal lastDim.");
                 auto topkOutFirst = l0op::Topk(selfCast, k, positiveDim, largest, sorted, indicesDType,
                                                uniqueExecutor.get());
                 valuesTopkOut = std::get<0>(topkOutFirst);
                 aclTensor* indicesCast = std::get<1>(topkOutFirst);
-
-                auto sortOut = l0op::Sort(valuesTopkOut, -1, largest, true, indicesDType, uniqueExecutor.get());
-                valuesTopkOut = std::get<0>(sortOut);
-                aclTensor* indicesSort = std::get<1>(sortOut);
-                indicesCastInt32 = l0op::GatherElementsV2(indicesCast, indicesSort, positiveDim, uniqueExecutor.get());
+                if (indicesCast->GetDataType() == op::DataType::DT_INT64) {
+                    // int64 大 shape 路径直接透传 RadixTopK 的 int64 索引，Sort/GatherElementsV2 组合暂不接管
+                    indicesCastInt32 = indicesCast;
+                } else {
+                    auto sortOut = l0op::Sort(valuesTopkOut, -1, largest, true, indicesDType, uniqueExecutor.get());
+                    valuesTopkOut = std::get<0>(sortOut);
+                    aclTensor* indicesSort = std::get<1>(sortOut);
+                    indicesCastInt32 =
+                        l0op::GatherElementsV2(indicesCast, indicesSort, positiveDim, uniqueExecutor.get());
+                }
                 topkOut = std::tie(valuesTopkOut, indicesCastInt32);
             } else {
                 OP_LOGD("topk, positiveDim equal lastDim.");
