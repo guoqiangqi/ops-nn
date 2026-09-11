@@ -43,7 +43,7 @@ def inplace_index_add_golden(x, index, src, alpha=None, *, axis=0, **kwargs):
     return tensor_x.numpy()
 
 
-def aclnnIndexAdd_golden(selfT, dim, index, source, alphaTensor, out, **kwargs):
+def aclnnIndexAdd_golden(selfT, dim, index, source, alphaTensor, out=None, **kwargs):
     """
     Golden function for aclnnIndexAdd.
     All the parameters (names and order) follow function 'aclnnIndexAddGetWorkSpace' in \
@@ -57,7 +57,14 @@ def aclnnIndexAdd_golden(selfT, dim, index, source, alphaTensor, out, **kwargs):
     Returns:
         Output tensor
     """
+    import torch
 
-    alpha_value = alphaTensor.item()
-    selfT.index_add_(dim, index, source, alpha=alpha_value)
-    return selfT
+    dim = int(dim)
+    alpha_value = alphaTensor.item() if alphaTensor is not None else 1
+    idx = index.to(torch.int64).reshape(-1) if isinstance(index, torch.Tensor) else index
+
+    # out-of-place 计算：先升 fp32 累加再降回原 dtype，避免低精度逐步累加的舍入误差；
+    # 同时 .to(fp32) 会把 stride-0（broadcast）输入实体化为连续内存，避免原地写别名报错。
+    result = selfT.to(torch.float32).clone()
+    result.index_add_(dim, idx, source.to(torch.float32), alpha=alpha_value)
+    return result.to(selfT.dtype)
