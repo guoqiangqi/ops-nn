@@ -62,6 +62,17 @@ const std::string kReduceSumD = "ReduceSumD";
 const std::string kReduceSum = "ReduceSum";
 const std::string kBroadCastLabel = "...";
 
+// The 28 specific dynamic-shape equations dispatched to dedicated handlers (normalized form,
+// same as legacy dynamicShapeProcs_). Used to decide whether the dynamic fuzz fallback path
+// (SplitDynamicFuzzScene) would be taken, where the legacy broadcast consistency check applies.
+const std::set<std::string> kDynamicPatternSet = {
+    "abc,cde->abde",   "abcd,aecd->aceb", "abcd,adbe->acbe", "abcd,cde->abe",   "abc,cd->abd",     "abc,dc->abd",
+    "abc,abd->dc",     "abc,dec->abde",   "abc,abde->dec",   "abcd,aecd->acbe", "abcd,acbe->aecd", "abcd,ecd->abe",
+    "abcd,abe->ecd",   "abcd,acbe->adbe", "abcd,abde->abce", "abcd,abce->abde", "abcd,aebd->aebc", "abcd,abce->acde",
+    "abc,abd->acd",    "ab,cb->ac",       "abc,acd->abd",    "abc,adc->abd",    "abcd,ced->abce",  "abcd,ebcd->bcae",
+    "abcd,dabe->cabe", "a,b->ab",         "abcd,aecd->eb",   "abcd,eb->aecd",
+};
+
 int64_t GetDimMulValue(int64_t dimValue1, int64_t dimValue2)
 {
     if (dimValue1 == -1 || dimValue2 == -1) {
@@ -105,22 +116,6 @@ bool IsSupportL12BtBf16()
     }
     auto l12btIter = std::find(iter->second.begin(), iter->second.end(), "bf16");
     return l12btIter != iter->second.end();
-}
-
-void GetInputsInfo(const std::vector<SubgraphInput>& subgraphInputs, std::vector<Shape>& inputShapes,
-                   std::vector<DataType>& inputDtypes, std::vector<Format>& inputFormats)
-{
-    for (const auto& subgraphInput : subgraphInputs) {
-        auto matchNode = subgraphInput.GetAllInputs().at(0);
-        TensorDesc tensorDesc;
-        if (matchNode.node.GetInputDesc(matchNode.index, tensorDesc) != GRAPH_SUCCESS) {
-            OPS_LOG_E(kPassName.c_str(), "Failed to get input desc %zu.", matchNode.index);
-            return;
-        }
-        inputShapes.emplace_back(tensorDesc.GetShape());
-        inputDtypes.emplace_back(tensorDesc.GetDataType());
-        inputFormats.emplace_back(tensorDesc.GetFormat());
-    }
 }
 
 Status InferShape(const GraphUniqPtr& replaceGraph, const std::vector<SubgraphInput>& subgraphInputs)
@@ -545,7 +540,8 @@ bool IsGNodeType(const GNode& node, const std::string& expectedType)
 
 void EinsumPass::ResetState()
 {
-    supportL12btBf16_ = false;
+    // Note: supportL12btBf16_ is NOT reset here - it is a platform-level constant queried
+    // once per fusion in MeetRequirements (which the framework always runs before Replacement).
     swapBmmInputs_ = false;
     mergeFreeLabels_ = true;
     castSeq_ = 1;
@@ -565,6 +561,7 @@ void EinsumPass::ResetState()
     batchmatmulNode_ = GNode();
     bmmOutputNodes_.clear();
     gathershapeNode_ = GNode();
+    forcedInputDims_.clear();
 }
 
 // ============================================================================
@@ -743,6 +740,7 @@ bool EinsumPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResul
 
     // Check input shapes for overflow and dimension count consistency
     std::vector<DataType> inputDtypes;
+    std::vector<std::vector<int64_t>> inputDims;
     for (size_t idx = 0; idx < matchedNode.GetInputsSize(); ++idx) {
         TensorDesc inputDesc;
         if (matchedNode.GetInputDesc(idx, inputDesc) != GRAPH_SUCCESS) {
@@ -750,6 +748,7 @@ bool EinsumPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResul
             return false;
         }
         inputDtypes.emplace_back(inputDesc.GetDataType());
+        inputDims.emplace_back(inputDesc.GetShape().GetDims());
         auto dimNum = inputDesc.GetShape().GetDimNum();
         if (idx < inEquations.size()) {
             const auto& inEq = inEquations[idx];
@@ -794,6 +793,107 @@ bool EinsumPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResul
         }
     }
 
+    // Broadcast consistency check, aligned with legacy SplitDynamicFuzzScene: the legacy dynamic
+    // fuzz decomposition rejected shared labels / ellipsis dims whose sizes are not broadcastable
+    // (equal, 1 or unknown). Legacy specific handlers and the static fuzz path performed no such
+    // check, so only apply it when the dynamic fuzz path would be taken (dynamic shape + equation
+    // not in the 28 specific patterns).
+    bool isDynamicShape = false;
+    for (const auto& dims : inputDims) {
+        if (IsUnknownShape(Shape(dims))) {
+            isDynamicShape = true;
+            break;
+        }
+    }
+    if (isDynamicShape && inEquations.size() == kMaxInputNum && inputDims.size() == kMaxInputNum) {
+        std::string normalizedEquation = equation;
+        EquationNormalization(normalizedEquation);
+        if (kDynamicPatternSet.find(normalizedEquation) == kDynamicPatternSet.end()) {
+            // Int32 inputs are forced to dynamic shape in the dynamic fuzz decomposition, so
+            // treat their dims as unknown here (aligned with legacy UpdateInputDimDynamic)
+            std::vector<std::vector<int64_t>> checkDims = inputDims;
+            for (size_t idx = 0; idx < checkDims.size(); ++idx) {
+                if (inputDtypes[idx] == ge::DT_INT32) {
+                    std::fill(checkDims[idx].begin(), checkDims[idx].end(), -1);
+                }
+            }
+            // Expand each input equation to a per-dim label sequence ("..." expands to actual dim num)
+            auto expandEquation = [](const std::string& inEq, size_t dimNum) {
+                size_t labelCnt = 0;
+                bool hasEllipsis = false;
+                for (size_t p = 0; p < inEq.size(); ++p) {
+                    if (inEq[p] == '.') {
+                        hasEllipsis = true;
+                        p += (kBroadCastLabelLen - 1);
+                    } else if (isalpha(inEq[p])) {
+                        labelCnt++;
+                    }
+                }
+                size_t ellNum = hasEllipsis ? (dimNum - labelCnt) : 0;
+                std::string expanded;
+                for (size_t p = 0; p < inEq.size(); ++p) {
+                    if (inEq[p] == '.') {
+                        expanded.append(ellNum, '.');
+                        p += (kBroadCastLabelLen - 1);
+                    } else if (isalpha(inEq[p])) {
+                        expanded += inEq[p];
+                    }
+                }
+                return expanded;
+            };
+            auto broadcastable = [](int64_t d0, int64_t d1) {
+                return d0 == d1 || d0 == 1 || d1 == 1 || d0 < 0 || d1 < 0;
+            };
+            auto seq0 = expandEquation(inEquations[0], checkDims[0].size());
+            auto seq1 = expandEquation(inEquations[1], checkDims[1].size());
+            // Explicit labels appearing in both inputs
+            for (size_t p0 = 0; p0 < seq0.size(); ++p0) {
+                char label = seq0[p0];
+                if (label == '.') {
+                    continue;
+                }
+                size_t p1 = seq1.find(label);
+                if (p1 == std::string::npos || p1 >= checkDims[1].size() || p0 >= checkDims[0].size()) {
+                    continue;
+                }
+                if (!broadcastable(checkDims[0][p0], checkDims[1][p1])) {
+                    OPS_LOG_D(kPassName.c_str(), "Label %c not broadcastable: %ld vs %ld, equation: %s.", label,
+                              static_cast<long>(checkDims[0][p0]), static_cast<long>(checkDims[1][p1]),
+                              equation.c_str());
+                    return false;
+                }
+            }
+            // Ellipsis dims: right aligned across the two inputs
+            std::vector<size_t> ellPos0;
+            std::vector<size_t> ellPos1;
+            for (size_t p = 0; p < seq0.size(); ++p) {
+                if (seq0[p] == '.') {
+                    ellPos0.emplace_back(p);
+                }
+            }
+            for (size_t p = 0; p < seq1.size(); ++p) {
+                if (seq1[p] == '.') {
+                    ellPos1.emplace_back(p);
+                }
+            }
+            size_t ellNum0 = ellPos0.size();
+            size_t ellNum1 = ellPos1.size();
+            for (size_t k = 0; k < std::max(ellNum0, ellNum1); ++k) {
+                int64_t d0 = (k < ellNum0 && ellPos0[ellNum0 - 1 - k] < checkDims[0].size()) ?
+                                 checkDims[0][ellPos0[ellNum0 - 1 - k]] :
+                                 1;
+                int64_t d1 = (k < ellNum1 && ellPos1[ellNum1 - 1 - k] < checkDims[1].size()) ?
+                                 checkDims[1][ellPos1[ellNum1 - 1 - k]] :
+                                 1;
+                if (!broadcastable(d0, d1)) {
+                    OPS_LOG_D(kPassName.c_str(), "Ellipsis dim %zu not broadcastable: %ld vs %ld, equation: %s.", k,
+                              static_cast<long>(d0), static_cast<long>(d1), equation.c_str());
+                    return false;
+                }
+            }
+        }
+    }
+
     return true;
 }
 
@@ -805,7 +905,8 @@ GraphUniqPtr EinsumPass::Replacement(const std::unique_ptr<MatchResult>& matchRe
 {
     OPS_LOG_D(kPassName.c_str(), "Enter Replacement for EinsumPass");
     ResetState();
-    supportL12btBf16_ = IsSupportL12BtBf16();
+    // supportL12btBf16_ has already been queried in MeetRequirements, which the framework
+    // guarantees to run (and return true) before Replacement.
 
     NodeIo nodeIo;
     FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kCaptureTensorIdx, nodeIo) != SUCCESS,
@@ -2227,6 +2328,11 @@ std::shared_ptr<TensorDesc> EinsumPass::GetPrevOutputDesc(const GNode& matchedNo
         if (matchedNode.GetInputDesc(idx, desc) != GRAPH_SUCCESS) {
             OPS_LOG_E(kPassName.c_str(), "Failed to get input desc %zu.", idx);
         }
+        // Int32 input is forced to dynamic shape in dynamic decomposition (same as legacy)
+        if (idx < forcedInputDims_.size() && !forcedInputDims_[idx].empty()) {
+            desc.SetShape(Shape(forcedInputDims_[idx]));
+            desc.SetOriginShape(Shape(forcedInputDims_[idx]));
+        }
         return std::make_shared<TensorDesc>(desc);
     }
     TensorDesc desc;
@@ -2253,14 +2359,6 @@ std::shared_ptr<TensorDesc> EinsumPass::GetPrevOutputDescAfterBmm(const GNode& m
         OPS_LOG_E(kPassName.c_str(), "Failed to get bmm output desc.");
     }
     return std::make_shared<TensorDesc>(desc);
-}
-
-GNode EinsumPass::GetPrevOutputNode(size_t idx) const
-{
-    if (bmmInputNodes_[idx].empty()) {
-        return GNode();
-    }
-    return bmmInputNodes_[idx].back();
 }
 
 // ============================================================================
@@ -2806,25 +2904,8 @@ Status EinsumPass::DoBatchMatmul(const std::vector<std::string>& inEquations, co
         return FAILED;
     }
 
-    auto in0Dims = x1Desc->GetShape().GetDims();
-    auto in1Dims = x2Desc->GetShape().GetDims();
-    auto& bmmIn0Dims = swapBmmInputs_ ? in1Dims : in0Dims;
-    auto& bmmIn1Dims = swapBmmInputs_ ? in0Dims : in1Dims;
-    auto bmmIn0DimNum = bmmIn0Dims.size();
-    auto bmmIn1DimNum = bmmIn1Dims.size();
-    int64_t m = (bmmIn0DimNum >= 2) ? (adjX1 ? bmmIn0Dims[bmmIn0DimNum - 1] : bmmIn0Dims[bmmIn0DimNum - 2]) : 1;
-    int64_t n = (bmmIn1DimNum >= 2) ? (adjX2 ? bmmIn1Dims[bmmIn1DimNum - 2] : bmmIn1Dims[bmmIn1DimNum - 1]) : 1;
-    size_t batchNum = (bmmIn0DimNum >= 2) ? (bmmIn0DimNum - 2) : 0;
-    std::vector<int64_t> bmmOutDims;
-    for (size_t i = 0; i < batchNum; ++i) {
-        bmmOutDims.push_back(bmmIn0Dims[i]);
-    }
-    bmmOutDims.push_back(m);
-    bmmOutDims.push_back(n);
-    TensorDesc bmmOutDesc(Shape(bmmOutDims), x1Desc->GetFormat(), x1Desc->GetDataType());
-    bmmOutDesc.SetOriginFormat(x1Desc->GetFormat());
-    bmmOutDesc.SetOriginShape(Shape(bmmOutDims));
-    batchmatmulNode_.UpdateOutputDesc(0, bmmOutDesc);
+    // Output desc (batch dims + m + n) has already been computed and set inside
+    // CreateMatMulNode with the same formula, no need to recompute it here.
 
     return SUCCESS;
 }
@@ -3388,9 +3469,11 @@ Status EinsumPass::BatchMatmul(const GNode& matchedNode)
         if (x1Desc->GetDataType() < x2Desc->GetDataType()) {
             FUSION_PASS_CHECK(CastNode(matchedNode, ge::DT_FLOAT, 1) != SUCCESS,
                               OPS_LOG_E(kPassName.c_str(), "failed to cast to float32"), return FAILED);
+            x2Desc = GetPrevOutputDesc(matchedNode, 1);
         } else {
             FUSION_PASS_CHECK(CastNode(matchedNode, ge::DT_FLOAT, 0) != SUCCESS,
                               OPS_LOG_E(kPassName.c_str(), "failed to cast to float32"), return FAILED);
+            x1Desc = GetPrevOutputDesc(matchedNode, 0);
         }
     }
 
@@ -3403,6 +3486,10 @@ Status EinsumPass::BatchMatmul(const GNode& matchedNode)
     const std::string& bmmOpType = useMatmul ? kMatMul : kBatchMatMul;
     auto bmmOutput = CreateMatMulNode(*builder_, bmmOpType, x1Holder, x2Holder, false, false);
     batchmatmulNode_ = *bmmOutput.GetProducer();
+    if (!CopyOtherAttrs(matchedNode, batchmatmulNode_, kPassName)) {
+        OPS_LOG_E(kPassName.c_str(), "Copy other attrs failed.");
+        return FAILED;
+    }
 
     TensorDesc inputDesc0;
     if (matchedNode.GetInputDesc(0, inputDesc0) != GRAPH_SUCCESS) {
@@ -3504,9 +3591,9 @@ Status EinsumPass::PermuteReshapeInput(const GNode& matchedNode, const std::vect
         } else if (size[dim] > 1) {
             auto xDesc = GetPrevOutputDesc(matchedNode, idx);
             auto xDims = xDesc->GetShape().GetDims();
-            bool isDynamic = IsUnknownShape(xDesc->GetShape());
+            // FlattenV2 (dynamic reshape) always: fold dim..dim+size[dim]-1 into one
             GNode reshapeNode = CreateReshapeNode(graphPtr_, *builder_, "reshape_pr_" + std::to_string(reshapeSeq_++),
-                                                  isDynamic, xDims, static_cast<int32_t>(dim),
+                                                  true, xDims, static_cast<int32_t>(dim),
                                                   static_cast<int32_t>(dim + size[dim] - 1));
             GNode prevNode = (bmmInputNodes_[idx].empty()) ? *subgraphInputHolders_[idx].GetProducer() :
                                                              bmmInputNodes_[idx].back();
@@ -3515,7 +3602,7 @@ Status EinsumPass::PermuteReshapeInput(const GNode& matchedNode, const std::vect
             if (flatDims.size() > static_cast<size_t>(dim) + size[dim] - 1) {
                 int64_t mulVal = 1;
                 for (size_t k = dim; k < dim + size[dim]; ++k) {
-                    mulVal = (k < flatDims.size()) ? mulVal * flatDims[k] : mulVal;
+                    mulVal = (k < flatDims.size()) ? GetDimMulValue(mulVal, flatDims[k]) : mulVal;
                 }
                 flatDims.erase(flatDims.begin() + dim, flatDims.begin() + dim + size[dim]);
                 flatDims.insert(flatDims.begin() + dim, mulVal);
@@ -3529,11 +3616,12 @@ Status EinsumPass::PermuteReshapeInput(const GNode& matchedNode, const std::vect
     auto startDim = 2;
     auto endDim = xDims - 1;
     if (startDim < static_cast<int>(endDim)) {
-        bool isDynamic = IsUnknownShape(prevDesc->GetShape());
+        // FlattenV2 (dynamic reshape) always: fold startDim..endDim into reshapeDim
         GNode reshapeNode = CreateReshapeNode(graphPtr_, *builder_, "reshape_pr2_" + std::to_string(reshapeSeq_++),
-                                              isDynamic, reshapeDim, static_cast<int32_t>(startDim),
+                                              true, reshapeDim, static_cast<int32_t>(startDim),
                                               static_cast<int32_t>(endDim));
-        GNode prevNode = bmmInputNodes_[idx].back();
+        GNode prevNode = (bmmInputNodes_[idx].empty()) ? *subgraphInputHolders_[idx].GetProducer() :
+                                                         bmmInputNodes_[idx].back();
         AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, reshapeNode, 0);
         SetReshapeOutputDesc(reshapeNode, reshapeDim);
         bmmInputNodes_[idx].emplace_back(reshapeNode);
@@ -3826,9 +3914,20 @@ GraphUniqPtr EinsumPass::SplitDynamicFuzzScene(const std::string& equation,
     builder_ = &localBuilder;
     graphPtr_ = localBuilder.GetCGraphBuilder()->GetGraph();
     subgraphInputHolders_.clear();
+    // Int32 static input fails to compile with static batchmatmul, so force its shape all
+    // dynamic (-1) in the dynamic decomposition (aligned with legacy UpdateInputDimDynamic)
+    forcedInputDims_.assign(subgraphInputs.size(), {});
+    if (subgraphInputs.size() == kMaxInputNum) {
+        for (size_t idx = 0; idx < subgraphInputs.size(); ++idx) {
+            if (inputInfo.dtypes[idx] == ge::DT_INT32) {
+                forcedInputDims_[idx].assign(inputInfo.dims[idx].size(), -1);
+            }
+        }
+    }
     for (size_t idx = 0; idx < subgraphInputs.size(); ++idx) {
+        const auto& holderDims = forcedInputDims_[idx].empty() ? inputInfo.dims[idx] : forcedInputDims_[idx];
         auto holder = localBuilder.CreateInput(static_cast<int64_t>(idx), ("x" + std::to_string(idx)).c_str(),
-                                               inputInfo.dtypes[idx], inputInfo.formats[idx], inputInfo.dims[idx]);
+                                               inputInfo.dtypes[idx], inputInfo.formats[idx], holderDims);
         subgraphInputHolders_.push_back(holder);
     }
 
