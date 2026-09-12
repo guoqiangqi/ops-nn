@@ -50,15 +50,27 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
           ${kernel_srcs} ${out_src_path} ${ASCEND_COMPUTE_UNIT}
       )
       # 部分算子(如 convolution_backward)在 op_api/ 中已有手写的 aclnn_*.cpp 实现，
-      # opbuild 工具从 _def.cpp 生成的 aclnn_*.cpp 是简单包装，与手写实现定义相同符号，
-      # 链接时产生 multiple definition 错误。这里在 opbuild 生成后直接从磁盘删除冲突的
-      # 生成文件(.cpp/.h)，仅保留 .ini 和动态 shape JSON 配置(运行时 EZ1013 所需)。
+      # opbuild 工具从 _def.cpp 生成的 aclnn_*.cpp 是简单包装，与手写实现定义相同符号。
+      # OP_BUILD_TOOL 在 configure 阶段已将生成的 .cpp 编译并归档进 libacl_op_builtin.a，
+      # 仅删除 .cpp 文件无法移除已归档的 .o，需要在 configure 阶段用 ar d 从 .a 中删除冲突 .o，
+      # 并清理可能残留的缓存 .o 文件(增量构建场景)。仅保留 .ini 和动态 shape JSON 配置。
       if("${prefix}" STREQUAL "aclnn")
         get_target_property(handwritten_aclnn_headers ${OPHOST_NAME}_aclnn_exclude_headers INTERFACE_SOURCES)
         if(handwritten_aclnn_headers)
           foreach(hw_header ${handwritten_aclnn_headers})
             get_filename_component(hw_name ${hw_header} NAME_WE)
+            # 1. 删除生成的 .cpp/.h 源文件
             file(REMOVE ${out_src_path}/${hw_name}.cpp ${out_src_path}/${hw_name}.h)
+            # 2. 从构建树中所有 libacl_op_builtin.a 中删除冲突的 .o
+            execute_process(
+              COMMAND bash -c
+                "find ${CMAKE_BINARY_DIR} -name 'libacl_op_builtin.a' -exec sh -c 'ar d \"$1\" \"${hw_name}.cpp.o\" 2>/dev/null; ranlib \"$1\" 2>/dev/null' _ {} \\; || true"
+            )
+            # 3. 清理可能残留的缓存 .o 文件(增量构建)
+            execute_process(
+              COMMAND bash -c
+                "find ${CMAKE_BINARY_DIR} -name '${hw_name}.cpp.o' -delete 2>/dev/null || true"
+            )
           endforeach()
         endif()
       endif()
