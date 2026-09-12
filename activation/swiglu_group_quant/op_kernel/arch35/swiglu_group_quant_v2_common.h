@@ -61,6 +61,13 @@ __aicore__ inline void CopyInPaddedRows(const GlobalTensor<T>& input, const Loca
                                         uint16_t rows, uint32_t validCols, uint32_t storageCols)
 {
     const uint32_t localStride = SwigluGroupQuant::RoundUp<T>(storageCols);
+    // Full aligned rows have no UB gaps: the existing copy helper supports
+    // one strided multi-row DMA. Keep the established padding path for tails.
+    const int64_t sourceGap = rowStride - validCols;
+    if (validCols == localStride && sourceGap >= 0 && sourceGap <= 0xFFFFFFFFU / sizeof(T)) {
+        SwigluGroupQuant::CopyIn(input, local, rows, validCols, static_cast<uint32_t>(sourceGap));
+        return;
+    }
     if (validCols < storageCols) {
         Duplicate<T>(local, static_cast<T>(0), rows * localStride);
         const event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
