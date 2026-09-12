@@ -319,10 +319,13 @@ ge::graphStatus GemmSyrkTiling::DoTiling()
     // matmul arg model, dispatch through the tiling strategy to the basic
     // tiling (IsCapable + the ASW basic computation + syrk clamps run
     // there), then persist the flat tiling data, tiling key and block dim.
-    OP_TILING_CHECK(GetShapeAttrsInfo() != ge::GRAPH_SUCCESS, return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(GetPlatformInfo() != ge::GRAPH_SUCCESS, return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(GetShapeAttrsInfo() != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context_->GetNodeName(), "GetShapeAttrsInfo failed"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(GetPlatformInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "GetPlatformInfo failed"),
+                    return ge::GRAPH_FAILED);
     BuildMatmulArgs();
-    OP_TILING_CHECK(RunBasicTilingByStrategy() != ge::GRAPH_SUCCESS, return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(RunBasicTilingByStrategy() != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context_->GetNodeName(), "RunBasicTilingByStrategy failed"), return ge::GRAPH_FAILED);
     SetTilingData(bmmTiling_);
     context_->SetTilingKey(GetTilingKey());
     return PostTiling();
