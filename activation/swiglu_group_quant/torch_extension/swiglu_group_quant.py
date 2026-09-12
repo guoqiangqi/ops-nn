@@ -162,8 +162,8 @@ class SwigluGroupQuantOpBuilder(OpBuilder):
                 raise RuntimeError("V2 quant_mode must be 1")
             if block_size not in (0, MX_BLOCK_SIZE) or not round_scale:
                 raise RuntimeError("V2 requires block_size 0 or 32 and round_scale=True")
-            if output_origin or dim != -1 or interleaved:
-                raise RuntimeError("V2 requires output_origin=False, dim=-1 and interleaved=False")
+            if dim != -1 or interleaved:
+                raise RuntimeError("V2 requires dim=-1 and interleaved=False")
             if scale is not None:
                 raise RuntimeError("V2 scale must be None")
             if not math.isfinite(alpha) or alpha <= 0 or not math.isfinite(bias):
@@ -179,7 +179,7 @@ class SwigluGroupQuantOpBuilder(OpBuilder):
             y_scale = x.new_empty(
                 _scale_shape(x, group_index, quant_mode), dtype=torch.float8_e8m0fnu
             )
-            return y, y_scale, x.new_empty([0])
+            return y, y_scale, x.new_empty(_swiglu_shape(x) if output_origin else [0])
 
 
 builder = SwigluGroupQuantOpBuilder()

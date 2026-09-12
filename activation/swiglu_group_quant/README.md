@@ -546,6 +546,14 @@ $$
 
 ## 调用说明
 
+单轴 `aclnnSwigluGroupQuantV2` 支持 `output_origin=true`：第三个输出为乘 weight 之前的激活
+结果（包含 Clamp、alpha、bias 的效果），dtype 与 x 相同，shape 为 x 最后一维减半。量化仍使用加权后的 FP32 中间值，
+不受该输出转换影响。关闭时 Torch 返回 shape `[0]` 的空张量。
+group_index 为 count 模式时，仅前 `keep=sum(group_index)` 行有效，与单轴量化输出一致。
+Torch 通过 V2 可选参数选中 V2 路径，例如
+`swiglu_group_quant(x, quant_mode=1, alpha=1.702, bias=1.0, output_origin=True)`。
+该接口仅支持前向。
+
 |调用方式|调用样例|说明|
 |:-------|:-------|:---|
 |aclnn调用|[test_aclnn_swiglu_group_quant](./examples/test_aclnn_swiglu_group_quant.cpp)|通过[aclnnSwigluGroupQuant](./docs/aclnnSwigluGroupQuant.md)接口调用SwigluGroupQuant算子。|

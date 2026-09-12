@@ -249,15 +249,15 @@ public:
                 }
                 scaleQue.template FreeTensor(scaleLocal);
 
-                // copy yOrigin to gm
+                // Copy the pre-weight activation; quantization keeps weighted FP32 U.
                 if constexpr (outputOrigin) {
                     int64_t yOriginGmBaseOffset = curBlockIdx * rowOfFormerBlock * outputStride_;
                     yOriginQue.template EnQue(yOriginLocal);
                     yOriginLocal = yOriginQue.template DeQue<T0>();
-                    CopyOut(
+                    SwigluGroupQuantV2Kernel::CopyOutStridedRows(
                         yOriginLocal,
                         yOriginGm[yOriginGmBaseOffset + rowOuterIdx * rowFactor_ * outputStride_ + dLoopIdx * dFactor_],
-                        curRowFactor, curDFactor, outputStride_ - curDFactor);
+                        curRowFactor, curDFactor, dFactor_, outputStride_);
                     yOriginQue.template FreeTensor(yOriginLocal);
                 }
             }
@@ -351,7 +351,13 @@ private:
     TBuf<QuePosition::VECCALC> fp4InputBuf;
     TBuf<QuePosition::VECCALC> maxExpFp4Buf;
     TBuf<QuePosition::VECCALC> invScaleFp4Buf;
-    TBufPool<QuePosition::VECCALC, 12> tBufPool;
+    // Five double-buffered queues (including optional weight), two TBufs,
+    // plus three FP4 scratch TBufs and the optional double-buffered origin.
+    // TBufPool counts each buffer, not each queue; undersizing corrupts its metadata.
+    static constexpr uint32_t kPoolBufferCount = 5 * DOUBLE_BUFFER_NUM + 2 +
+        ((IsSameType<T1, fp4x2_e2m1_t>::value || IsSameType<T1, fp4x2_e1m2_t>::value) ? 3 : 0) +
+        (outputOrigin ? DOUBLE_BUFFER_NUM : 0);
+    TBufPool<QuePosition::VECCALC, kPoolBufferCount> tBufPool;
 
     LocalTensor<T0> x0Local;
     LocalTensor<T0> x1Local;

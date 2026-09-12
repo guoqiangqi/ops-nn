@@ -190,7 +190,7 @@ if _TORCHAIR_AVAILABLE:
         interleaved: bool = False,
         meta_outputs: TensorSpec = None,
     ):
-        if quant_mode != MX_QUANT_MODE or dim != -1 or interleaved or output_origin or scale is not None:
+        if quant_mode != MX_QUANT_MODE or dim != -1 or interleaved or scale is not None:
             raise RuntimeError("SwigluGroupQuant V2 only supports mode 1, dim=-1, interleaved=False")
         y_dtype = _resolve_dst_type(dst_type, quant_mode)
         inputs = {"x": x}
@@ -227,7 +227,10 @@ if _TORCHAIR_AVAILABLE:
         )
         y.desc.dtype = _resolve_output_proto_dtype(dst_type, y_dtype)
         y_scale.desc.dtype = _ge_dtype_to_ge_proto_dtype(DataType.DT_FLOAT8_E8M0)
-        y_origin = ge.Fill([0], ge.Cast(0.0, dst_type=x.dtype))
+        if output_origin:
+            y_origin.desc.dtype = x.desc.dtype
+        else:
+            y_origin = ge.Fill([0], ge.Cast(0.0, dst_type=x.dtype))
         if _is_fp4_dtype(y_dtype):
             y = _pack_fp4_output_to_uint8(y, x.rank)
         return y, y_scale, y_origin

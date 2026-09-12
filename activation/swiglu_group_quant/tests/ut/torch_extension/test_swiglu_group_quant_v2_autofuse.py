@@ -60,12 +60,15 @@ def test_v2_meta_accepts_all_weight_types(weight_dtype):
     assert tuple(outputs[0].shape) == (3, 128)
 
 
-def test_v2_aot_eager_fullgraph_uses_meta_contract():
+@pytest.mark.parametrize("output_origin", [False, True])
+def test_v2_aot_eager_fullgraph_uses_meta_contract(output_origin):
     _load_package()
     compiled = torch.compile(
-        lambda x: torch.ops.cann_ops_nn.swiglu_group_quant.v2(x, dst_type=292),
+        lambda x: torch.ops.cann_ops_nn.swiglu_group_quant.v2(x, dst_type=292, output_origin=output_origin),
         backend="aot_eager",
         fullgraph=True,
     )
     outputs = compiled(torch.empty((2, 3, 256), dtype=torch.float16, device="meta"))
-    assert [tuple(value.shape) for value in outputs] == [(2, 3, 128), (2, 3, 2, 2), (0,)]
+    assert [tuple(value.shape) for value in outputs] == [
+        (2, 3, 128), (2, 3, 2, 2), (2, 3, 128) if output_origin else (0,)
+    ]
