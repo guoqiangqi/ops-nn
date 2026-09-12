@@ -51,17 +51,6 @@ constexpr int32_t kPortUpdates = 2;
 // 工具函数
 // ---------------------------------------------------------------------------
 
-static bool IsAscend950()
-{
-    PlatformInfo platformInfo;
-    OptionalInfo optionalInfo;
-    if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS) {
-        OPS_LOG_D(PASS_NAME.c_str(), "Get platformInfo failed.");
-        return false;
-    }
-    return platformInfo.str_info.short_soc_version == "Ascend950";
-}
-
 static void GetInputsInfo(const std::vector<SubgraphInput>& subgraphInputs, std::vector<Shape>& inputShapes,
                           std::vector<DataType>& inputDtypes, std::vector<Format>& inputFormats)
 {
@@ -141,9 +130,7 @@ std::vector<PatternUniqPtr> TensorScatterAddFusionPass::Patterns()
     OPS_LOG_D(PASS_NAME.c_str(), "Enter Patterns for TensorScatterAddFusionPass");
     std::vector<PatternUniqPtr> patterns;
     patterns.emplace_back(MakePattern("TensorScatterAdd"));
-    if (!IsAscend950()) {
-        patterns.emplace_back(MakePattern("ScatterNonAliasingAdd"));
-    }
+    patterns.emplace_back(MakePattern("ScatterNonAliasingAdd"));
     return patterns;
 }
 
