@@ -15,6 +15,34 @@ extern "C" {
 #endif
 
 __attribute__((visibility("default")))
+aclnnStatus aclnnSwigluGroupQuantGradGetWorkspaceSize(
+    const aclTensor* gradY,
+    const aclTensor* x,
+    const aclTensor* weightOptional,
+    const aclTensor* yOriginOptional,
+    const aclTensor* groupIndexOptional,
+    double clampLimit,
+    int64_t dim,
+    double alpha,
+    double bias,
+    bool interleaved,
+    int64_t quantMode,
+    int64_t dstType,
+    int64_t blockSize,
+    const aclTensor* gradXOut,
+    const aclTensor* gradWeightOutOptional,
+    const aclTensor* y1Out,
+    const aclTensor* mxscale1Out,
+    const aclTensor* y2Out,
+    const aclTensor* mxscale2Out,
+    uint64_t* workspaceSize,
+    aclOpExecutor** executor);
+
+__attribute__((visibility("default")))
+aclnnStatus aclnnSwigluGroupQuantGrad(
+    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+
+__attribute__((visibility("default")))
 aclnnStatus aclnnSwigluGroupDualQuantBackwardGetWorkspaceSize(
     const aclTensor* gradY,
     const aclTensor* x,
