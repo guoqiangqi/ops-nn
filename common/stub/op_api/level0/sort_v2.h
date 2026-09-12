@@ -13,5 +13,6 @@
 #include "opdev/op_executor.h"
 namespace l0op {
 const aclTensor* SortV2(const aclTensor* self, int64_t axis, bool descending, aclOpExecutor* executor);
-}
+const aclTensor* SortV2WithScratch(const aclTensor* self, aclTensor* scratch, aclOpExecutor* executor);
+} // namespace l0op
 #endif

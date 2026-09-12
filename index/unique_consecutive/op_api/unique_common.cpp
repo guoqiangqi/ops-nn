@@ -87,7 +87,7 @@ bool SupportAicore4Unique(const aclTensor* self, const std::string& opName)
 }
 
 aclnnStatus FlattenAndSort(const aclTensor* selfContiguous, op::DataType indicesType, aclOpExecutor* executor,
-                           SortResult& result, bool returnInverse)
+                           SortResult& result, bool returnInverse, aclTensor* scratch)
 {
     // 将多维输入flatten成一维
     auto selfFlatten = l0op::Reshape(selfContiguous, GetFlattenShape(selfContiguous, executor), executor);
@@ -95,7 +95,8 @@ aclnnStatus FlattenAndSort(const aclTensor* selfContiguous, op::DataType indices
 
     if (!returnInverse) {
         result.sortedIndices = nullptr;
-        result.sortedValues = l0op::SortV2(selfFlatten, 0, false, executor);
+        // valueOut is not consumed until UniqueConsecutive, after the sort has completed.
+        result.sortedValues = l0op::SortV2WithScratch(selfFlatten, scratch, executor);
         OP_CHECK_NULL(result.sortedValues, return ACLNN_ERR_INNER_NULLPTR);
         return ACLNN_SUCCESS;
     }

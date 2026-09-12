@@ -550,3 +550,11 @@ const aclTensor* SortV2(const aclTensor* self, int64_t axis, bool descending, ac
     return self;
 }
 } // namespace l0op
+
+namespace l0op {
+const aclTensor* SortV2WithScratch(const aclTensor* self, aclTensor* scratch, aclOpExecutor* executor)
+{
+    (void)scratch;
+    return SortV2(self, 0, false, executor);
+}
+} // namespace l0op

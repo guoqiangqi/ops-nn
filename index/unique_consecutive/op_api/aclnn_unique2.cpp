@@ -92,7 +92,7 @@ aclnnStatus ComputeUnique2ViaAicore(const aclTensor* selfContiguous, bool return
 
     auto indicesType = inverseOut->GetDataType();
     UniqueCommon::SortResult sortResult;
-    auto ret = UniqueCommon::FlattenAndSort(selfContiguous, indicesType, executor, sortResult, returnInverse);
+    auto ret = UniqueCommon::FlattenAndSort(selfContiguous, indicesType, executor, sortResult, returnInverse, valueOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // uniqueCons for valueOut

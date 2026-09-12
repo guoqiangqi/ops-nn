@@ -402,3 +402,10 @@ int main() {
 不返回 inverse 时调用单输出 SortV2，省去排序索引；不返回 counts 时仅保留一个元素的 counts 占位。
 SortV2 内部申请排序工作空间，无需调用方提供 scratch。配套 ops-math 的单行 float32 元数据重算优化
 可进一步减少工作空间；return_inverse=true 保持原 Sort 路径。
+
+### 可选的外部 scratch 扩展
+
+启用配套的第二笔 ops-math 提交后，float32、展平元素数小于 2^30 且通过容量/偏移/别名检查的输入，
+使用 SortV2WithScratch 借用 valueOut 作为排序临时 values 缓冲。排序结果保留在 sortedValues，
+随后 UniqueConsecutive 才写回 valueOut。其他输入回退普通 SortV2，return_inverse=true 仍走原 Sort。
+这层只改变 values 缓冲的来源；元数据重算属于前一笔，不依赖此接口。
