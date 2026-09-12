@@ -293,17 +293,19 @@ __simd_vf__ inline void PrepareScale2AndQuantizeVf(__ubuf__ float* uAddr, __ubuf
     Duplicate(bias254, static_cast<uint32_t>(254), all);
 
     const uint32_t loops = SwigluGroupQuant::CeilDiv(cols, SwigluGroupQuant::VL_FP32);
+    const uint16_t firstHalfRows = rows < 32 ? rows : 32;
     for (uint32_t loop = 0; loop < loops; ++loop) {
         Duplicate(max0, 0.0f, all);
         Duplicate(max1, 0.0f, all);
-        for (uint16_t row = 0; row < rows; ++row) {
+        for (uint16_t row = 0; row < firstHalfRows; ++row) {
             SwigluGroupQuant::LoadInputData<float>(value, uAddr, all, row * uStride + loop * SwigluGroupQuant::VL_FP32);
             Abs(absValue, value, all);
-            if (row < 32) {
-                Max(max0, max0, absValue, all);
-            } else {
-                Max(max1, max1, absValue, all);
-            }
+            Max(max0, max0, absValue, all);
+        }
+        for (uint16_t row = 32; row < rows; ++row) {
+            SwigluGroupQuant::LoadInputData<float>(value, uAddr, all, row * uStride + loop * SwigluGroupQuant::VL_FP32);
+            Abs(absValue, value, all);
+            Max(max1, max1, absValue, all);
         }
 
         Mul(scaled, max0, (RegTensor<float>&)invMax, all);
@@ -369,13 +371,15 @@ __simd_vf__ inline void PrepareScale2AndQuantizeVf(__ubuf__ float* uAddr, __ubuf
         Or(reciprocal1, reciprocalBits, zero, all);
         StoreAlign<uint8_t, StoreDist::DIST_INTLV_B8>(scaleAddr + 2 * loop * SwigluGroupQuant::VL_FP32, scale0, scale1,
                                                       allU8);
-        for (uint16_t row = 0; row < rows; ++row) {
+        for (uint16_t row = 0; row < 32; ++row) {
             SwigluGroupQuant::LoadInputData<float>(value, uAddr, all, row * uStride + loop * SwigluGroupQuant::VL_FP32);
-            if (row < 32) {
-                Mul(value, value, (RegTensor<float>&)reciprocal0, all);
-            } else {
-                Mul(value, value, (RegTensor<float>&)reciprocal1, all);
-            }
+            Mul(value, value, (RegTensor<float>&)reciprocal0, all);
+            SwigluGroupQuant::StoreOutputData<fp8_e4m3fn_t>(yAddr, value, all,
+                                                            row * yStride + loop * SwigluGroupQuant::VL_FP32);
+        }
+        for (uint16_t row = 32; row < rows; ++row) {
+            SwigluGroupQuant::LoadInputData<float>(value, uAddr, all, row * uStride + loop * SwigluGroupQuant::VL_FP32);
+            Mul(value, value, (RegTensor<float>&)reciprocal1, all);
             SwigluGroupQuant::StoreOutputData<fp8_e4m3fn_t>(yAddr, value, all,
                                                             row * yStride + loop * SwigluGroupQuant::VL_FP32);
         }
