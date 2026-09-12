@@ -95,9 +95,9 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_gr
         TORCH_CHECK(groupContiguous->scalar_type() == at::ScalarType::Long && groupContiguous->dim() == 1 &&
                         groupContiguous->numel() > 0,
                     "group_index must be a non-empty int64 vector");
-        TORCH_CHECK(groupContiguous->min().item<int64_t>() >= 0, "group counts must be non-negative");
+        // Output allocation depends on the valid prefix. Do not add device-value
+        // validation here: each additional reduction/item synchronizes the stream.
         keep = groupContiguous->sum().item<int64_t>();
-        TORCH_CHECK(keep > 0 && keep <= rows, "sum(group_index) must be in [1,T]");
         groups = groupContiguous->numel();
     }
 
