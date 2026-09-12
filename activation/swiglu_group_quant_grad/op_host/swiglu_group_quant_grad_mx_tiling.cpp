@@ -49,7 +49,7 @@ bool IsFloatInput(ge::DataType dtype)
 
 bool IsFp8Output(ge::DataType dtype)
 {
-    return dtype == ge::DT_FLOAT8_E4M3FN;
+    return dtype == ge::DT_FLOAT8_E4M3FN || dtype == ge::DT_FLOAT8_E5M2;
 }
 } // namespace
 
@@ -113,23 +113,19 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::ParseAttrs()
     auto xShape = context_->GetInputShape(INPUT_X);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xShape);
     int64_t rank = xShape->GetStorageShape().GetDimNum();
-    int64_t normalizedDim = *dim < 0 ? *dim + rank : *dim;
-    OP_CHECK_IF(normalizedDim < 0 || normalizedDim >= rank,
-                OP_LOGE(context_->GetNodeName(), "dim is out of range"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(*dim != -1, OP_LOGE(context_->GetNodeName(), "only dim=-1 is supported"),
+                return ge::GRAPH_FAILED);
+    int64_t normalizedDim = rank - 1;
 
     const auto& shape = xShape->GetStorageShape();
-    int64_t after = 1;
     param_.totalRows = 1;
     for (int64_t i = 0; i < normalizedDim; ++i) {
         param_.totalRows *= shape.GetDim(i);
     }
-    for (int64_t i = normalizedDim + 1; i < rank; ++i) {
-        after *= shape.GetDim(i);
-    }
     int64_t cut = shape.GetDim(normalizedDim);
-    OP_CHECK_IF(cut <= 0 || cut % 2 != 0 || after <= 0 || param_.totalRows <= 0,
+    OP_CHECK_IF(cut <= 0 || cut % 2 != 0 || param_.totalRows <= 0,
                 OP_LOGE(context_->GetNodeName(), "x has an invalid split shape"), return ge::GRAPH_FAILED);
-    param_.dimN = cut / 2 * after;
+    param_.dimN = cut / 2;
     OP_CHECK_IF(param_.dimN <= 0 || (param_.dimN * 2) % 64 != 0,
                 OP_LOGE(context_->GetNodeName(), "the merged 2H width must be a positive multiple of 64"),
                 return ge::GRAPH_FAILED);
@@ -147,7 +143,7 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::CheckDtypes()
     auto xType = x->GetDataType();
     OP_CHECK_IF(!IsFloatInput(xType) || gradY->GetDataType() != xType || gradX->GetDataType() != xType,
                 OP_LOGE(context_->GetNodeName(),
-                       "quant_mode=5 MX path supports only matching FLOAT16/BF16 grad_y, x and grad_x"),
+                        "quant_mode=5 supports only matching FLOAT16/BF16 grad_y, x and grad_x"),
                 return ge::GRAPH_FAILED);
 
     auto weight = context_->GetOptionalInputDesc(INPUT_WEIGHT);
@@ -180,9 +176,9 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::CheckDtypes()
     OP_CHECK_NULL_WITH_CONTEXT(context_, y2);
     OP_CHECK_NULL_WITH_CONTEXT(context_, scale2);
     const auto expectedYType = param_.dstType == FP8_E5M2 ? ge::DT_FLOAT8_E5M2 : ge::DT_FLOAT8_E4M3FN;
-    OP_CHECK_IF(y1->GetDataType() != expectedYType || y2->GetDataType() != expectedYType,
-                OP_LOGE(context_->GetNodeName(), "y1/y2 dtype must match dst_type (35 or 36)"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!IsFp8Output(y1->GetDataType()) || y1->GetDataType() != expectedYType ||
+                    y2->GetDataType() != expectedYType,
+                OP_LOGE(context_->GetNodeName(), "y1/y2 dtype must match dst_type"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(scale1->GetDataType() != ge::DT_FLOAT8_E8M0 || scale2->GetDataType() != ge::DT_FLOAT8_E8M0,
                 OP_LOGE(context_->GetNodeName(), "mxscale1/mxscale2 must be FLOAT8_E8M0"),
                 return ge::GRAPH_FAILED);
@@ -208,8 +204,10 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::CheckShapes()
                 OP_LOGE(context_->GetNodeName(), "grad_y cannot be reshaped to [keep, H]"),
                 return ge::GRAPH_FAILED);
     param_.keepRows = gradYSize / param_.dimN;
-    OP_CHECK_IF(param_.keepRows <= 0 || param_.keepRows > param_.totalRows,
-                OP_LOGE(context_->GetNodeName(), "keep rows must be in [1, T]"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(param_.keepRows != param_.totalRows,
+                OP_LOGE(context_->GetNodeName(),
+                        "quant_mode=5 requires grad_y to cover all T rows; group_index only groups MX quantization"),
+                return ge::GRAPH_FAILED);
 
     auto groupIndex = context_->GetOptionalInputShape(INPUT_GROUP_INDEX);
     param_.numGroups = 1;
@@ -258,13 +256,13 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::CheckShapes()
                     s1.GetDim(2) != SCALE_PAIR,
                 OP_LOGE(context_->GetNodeName(), "mxscale1 shape is invalid"), return ge::GRAPH_FAILED);
     const auto& s2 = scale2->GetStorageShape();
-    OP_CHECK_IF(s2.GetDimNum() != 3 || s2.GetDim(0) <= 0 || s2.GetDim(1) != width || s2.GetDim(2) != SCALE_PAIR,
-                OP_LOGE(context_->GetNodeName(), "mxscale2 shape must be [compact_group_blocks, 2H, 2]"),
+    const int64_t scale2Rows = groupIndex == nullptr ?
+        Ops::Base::CeilDiv(param_.totalRows, MX_BLOCK_SIZE * SCALE_PAIR) :
+        param_.totalRows / (MX_BLOCK_SIZE * SCALE_PAIR) + param_.numGroups;
+    OP_CHECK_IF(s2.GetDimNum() != 3 || s2.GetDim(0) != scale2Rows || s2.GetDim(1) != width ||
+                    s2.GetDim(2) != SCALE_PAIR,
+                OP_LOGE(context_->GetNodeName(), "mxscale2 shape must match grouped_dynamic_mx_quant layout"),
                 return ge::GRAPH_FAILED);
-    if (groupIndex == nullptr) {
-        OP_CHECK_IF(s2.GetDim(0) != Ops::Base::CeilDiv(param_.keepRows, MX_BLOCK_SIZE * SCALE_PAIR),
-                    OP_LOGE(context_->GetNodeName(), "mxscale2 row count is invalid"), return ge::GRAPH_FAILED);
-    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -281,7 +279,7 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::ComputeTiling()
     int64_t quantBytes = halfTile * 4 + TILE_M * 128 + TILE_N * 12 + halfTile * elementBytes * 2;
     int64_t needUb = halfTile * elementBytes * 6 + TILE_M * sizeof(float) + quantBytes;
     OP_CHECK_IF(needUb > param_.ubSize,
-                OP_LOGE(context_->GetNodeName(), "V2 base tile exceeds UB: need=%ld, ub=%ld", needUb, param_.ubSize),
+                OP_LOGE(context_->GetNodeName(), "MX base tile exceeds UB: need=%ld, ub=%ld", needUb, param_.ubSize),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -303,6 +301,11 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::SaveTiling()
     tilingData.dimN = param_.dimN;
     tilingData.numGroups = param_.numGroups;
     tilingData.quantMode = param_.quantMode;
+    tilingData.tileM = TILE_M;
+    tilingData.tileN = TILE_N;
+    tilingData.nTiles = Ops::Base::CeilDiv(param_.dimN, TILE_N);
+    tilingData.scale1PairStride =
+        Ops::Base::CeilDiv(param_.dimN * 2, MX_BLOCK_SIZE * SCALE_PAIR) * SCALE_PAIR;
     tilingData.alpha = param_.alpha;
     tilingData.clampLimit = param_.clampLimit;
     tilingData.bias = param_.bias;

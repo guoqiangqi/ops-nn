@@ -48,16 +48,16 @@ class SwigluGroupQuantBackwardOpBuilder(OpBuilder):
 
 
 
-class SwigluGroupQuantBackwardMxOpBuilder(OpBuilder):
+class SwigluGroupDualQuantBackwardOpBuilder(OpBuilder):
     def __init__(self):
-        super().__init__("swiglu_group_quant_backward_mx")
+        super().__init__("swiglu_group_dual_quant_backward")
 
     def sources(self):
-        return [self.resolve_source("swiglu_group_quant_backward_mx.cpp")]
+        return [self.resolve_source("swiglu_group_dual_quant_backward.cpp")]
 
     def schema(self):
         return (
-            "swiglu_group_quant_backward_mx("
+            "swiglu_group_dual_quant_backward("
             "Tensor grad_y, Tensor x, *, Tensor? weight=None, Tensor? y_origin=None, "
             "Tensor? group_index=None, float clamp_limit=-1.0, int dim=-1, "
             "float alpha=1.702, float bias=1.0, bool interleaved=False, "
@@ -72,24 +72,27 @@ class SwigluGroupQuantBackwardMxOpBuilder(OpBuilder):
             clamp_limit=-1.0, dim=-1, alpha=1.702, bias=1.0,
             interleaved=False, quant_mode=5, dst_type=36, block_size=32,
         ):
-            normalized_dim = dim if dim >= 0 else dim + x.dim()
-            after = 1
-            for size in x.shape[normalized_dim + 1:]:
-                after *= size
-            width = x.shape[normalized_dim] * after
+            if dim != -1:
+                raise ValueError("only dim=-1 is supported")
+            width = x.shape[-1]
             hidden = width // 2
             keep = grad_y.numel() // hidden
             grad_x = x.new_empty(x.shape)
             grad_weight = None if weight is None else x.new_empty(weight.shape, dtype=torch.float32)
-            if quant_mode != 5 or dst_type not in (FP8_E5M2, FP8_E4M3FN):
-                raise ValueError("MX path requires quant_mode=5 and dst_type in {35, 36}")
-            if x.dtype == torch.float32:
+            if quant_mode not in (-1, 5) or dst_type not in (FP8_E5M2, FP8_E4M3FN):
+                raise ValueError("quant_mode must be -1 or 5 and dst_type must be 35 or 36")
+            if quant_mode == 5 and x.dtype == torch.float32:
                 raise ValueError("quant_mode=5 MX quantization does not support float32 input")
             fp8_dtype = torch.float8_e5m2 if dst_type == FP8_E5M2 else torch.float8_e4m3fn
-            if group_index is None:
-                scale2_rows = (keep + 63) // 64
-            else:
-                scale2_rows = torch.library.get_ctx().new_dynamic_size()
+            if quant_mode == -1:
+                empty_fp8 = x.new_empty((0,), dtype=fp8_dtype)
+                empty_scale = x.new_empty((0,), dtype=torch.float8_e8m0fnu)
+                return grad_x, grad_weight, empty_fp8, empty_scale, empty_fp8, empty_scale
+            scale2_rows = (
+                (keep + 63) // 64
+                if group_index is None
+                else keep // 64 + group_index.numel()
+            )
             y1 = x.new_empty((keep, width), dtype=fp8_dtype)
             scale1 = x.new_empty((keep, (width + 63) // 64, 2), dtype=torch.float8_e8m0fnu)
             y2 = x.new_empty((keep, width), dtype=fp8_dtype)
@@ -98,8 +101,8 @@ class SwigluGroupQuantBackwardMxOpBuilder(OpBuilder):
 
 builder = SwigluGroupQuantBackwardOpBuilder()
 builder._ensure_initialized()
-mx_builder = SwigluGroupQuantBackwardMxOpBuilder()
-mx_builder._ensure_initialized()
+dual_builder = SwigluGroupDualQuantBackwardOpBuilder()
+dual_builder._ensure_initialized()
 
 
 @impl(get_as_library(), builder.name, "PrivateUse1")
@@ -137,8 +140,8 @@ def swiglu_group_quant_backward(
     )
 
 
-@impl(get_as_library(), mx_builder.name, "PrivateUse1")
-def _swiglu_group_quant_backward_mx(
+@impl(get_as_library(), dual_builder.name, "PrivateUse1")
+def _swiglu_group_dual_quant_backward(
     grad_y: torch.Tensor,
     x: torch.Tensor,
     *,
@@ -154,14 +157,14 @@ def _swiglu_group_quant_backward_mx(
     dst_type: int = 36,
     block_size: int = 32,
 ) -> Tuple[torch.Tensor, Optional[torch.Tensor], torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-    module = mx_builder.load()
-    return module.swiglu_group_quant_backward_mx(
+    module = dual_builder.load()
+    return module.swiglu_group_dual_quant_backward(
         grad_y, x, weight, y_origin, group_index, clamp_limit, dim,
         alpha, bias, interleaved, quant_mode, dst_type, block_size,
     )
 
 
-def swiglu_group_quant_backward_mx(
+def swiglu_group_dual_quant_backward(
     grad_y: torch.Tensor,
     x: torch.Tensor,
     *,
@@ -177,7 +180,7 @@ def swiglu_group_quant_backward_mx(
     dst_type: int = 36,
     block_size: int = 32,
 ) -> Tuple[torch.Tensor, Optional[torch.Tensor], torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-    return torch.ops.cann_ops_nn.swiglu_group_quant_backward_mx(
+    return torch.ops.cann_ops_nn.swiglu_group_dual_quant_backward(
         grad_y, x, weight=weight, y_origin=y_origin, group_index=group_index,
         clamp_limit=clamp_limit, dim=dim, alpha=alpha, bias=bias,
         interleaved=interleaved, quant_mode=quant_mode, dst_type=dst_type,
