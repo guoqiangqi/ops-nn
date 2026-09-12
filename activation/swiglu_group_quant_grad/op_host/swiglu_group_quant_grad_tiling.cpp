@@ -15,7 +15,7 @@
 
 #include "register/op_def_registry.h"
 #include "swiglu_group_quant_grad_tiling_utils.h"
-#include "swiglu_group_quant_grad_mx_tiling.h"
+#include "swiglu_group_dual_quant_backward_tiling.h"
 
 namespace optiling {
 

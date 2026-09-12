@@ -1,5 +1,5 @@
 /** Copyright (c) 2026 Huawei Technologies Co., Ltd. */
-#include "swiglu_group_quant_grad_mx_tiling.h"
+#include "swiglu_group_dual_quant_backward_tiling.h"
 
 #include <algorithm>
 #include <cstring>

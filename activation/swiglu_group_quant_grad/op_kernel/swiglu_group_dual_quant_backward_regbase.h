@@ -9,12 +9,12 @@
  */
 
 /* !
- * \file swiglu_group_quant_grad_mx_regbase.h
+ * \file swiglu_group_dual_quant_backward_regbase.h
  * \brief Fused SwiGLU + grouped dual-axis MX quantization kernel for Ascend950 (regbase)
  */
 
-#ifndef OPS_NN_SWIGLU_GROUP_QUANT_GRAD_MX_REGBASE_H
-#define OPS_NN_SWIGLU_GROUP_QUANT_GRAD_MX_REGBASE_H
+#ifndef OPS_NN_SWIGLU_GROUP_DUAL_QUANT_BACKWARD_REGBASE_H
+#define OPS_NN_SWIGLU_GROUP_DUAL_QUANT_BACKWARD_REGBASE_H
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
@@ -22,7 +22,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
-#include "swiglu_group_quant_grad_mx_tilingdata.h"
+#include "swiglu_group_dual_quant_backward_tilingdata.h"
 
 namespace SwigluGroupQuantGradMx {
 using namespace AscendC;
@@ -1449,4 +1449,4 @@ SwigluGroupQuantGradMxBase<xDtype, y1Dtype, isGroupIdx, isWeight>::CopyOut(
 }
 } // namespace SwigluGroupQuantGradMx
 
-#endif // OPS_NN_SWIGLU_GROUP_QUANT_GRAD_MX_REGBASE_H
+#endif // OPS_NN_SWIGLU_GROUP_DUAL_QUANT_BACKWARD_REGBASE_H

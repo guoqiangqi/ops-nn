@@ -5,8 +5,8 @@
  */
 
 #include "swiglu_group_quant_grad.h"
-#include "swiglu_group_quant_grad_mx_regbase.h"
-#include "swiglu_group_quant_grad_mx_tilingdata.h"
+#include "swiglu_group_dual_quant_backward_regbase.h"
+#include "swiglu_group_dual_quant_backward_tilingdata.h"
 #include "swiglu_group_quant_grad_tiling_key.h"
 
 using namespace SwigluGroupQuantGradOp;
