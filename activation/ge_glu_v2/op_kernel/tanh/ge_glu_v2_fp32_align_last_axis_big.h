@@ -77,35 +77,36 @@ template <typename T>
 __aicore__ inline void GeGluV2Fp32AlignLastAxisBig<T>::ProcessPerCore()
 {
     // process core
-    int64_t actualLoopNum = (this->m_tilingData.loopNum + this->m_tilingData.realCoreNum - 1) /
-                            this->m_tilingData.realCoreNum;
-    int64_t tailLoopIdx = this->m_tilingData.loopNum % this->m_tilingData.realCoreNum;
+    int64_t actualLoopNum_fp32_big_tanh = (this->m_tilingData.loopNum + this->m_tilingData.realCoreNum - 1) /
+                                          this->m_tilingData.realCoreNum;
+    int64_t tailLoopIdx_fp32_big_tanh = this->m_tilingData.loopNum % this->m_tilingData.realCoreNum;
 
-    for (int64_t idx = 0; idx < actualLoopNum; idx++) {
-        if (tailLoopIdx != 0 && idx == actualLoopNum - 1) {
-            if (this->blockIdx >= tailLoopIdx) {
+    for (int64_t idx_fp32_big_tanh = 0; idx_fp32_big_tanh < actualLoopNum_fp32_big_tanh; idx_fp32_big_tanh++) {
+        if (tailLoopIdx_fp32_big_tanh != 0 && idx_fp32_big_tanh == actualLoopNum_fp32_big_tanh - 1) {
+            if (this->blockIdx >= tailLoopIdx_fp32_big_tanh) {
                 return;
             }
         }
-        int64_t f = this->m_tilingData.realCoreNum * idx + this->blockIdx;
-        int64_t idx_x = 0;
-        int64_t idx_y = 0;
-        int64_t length = 0;
+        int64_t f = this->m_tilingData.realCoreNum * idx_fp32_big_tanh + this->blockIdx;
+        int64_t idx_x_fp32_big_tanh = 0;
+        int64_t idx_y_fp32_big_tanh = 0;
+        int64_t length_fp32_big_tanh = 0;
         if (this->m_tilingData.tailLoopNum != 0) {
-            idx_x = f / (this->m_tilingData.group + 1);
-            idx_y = f % (this->m_tilingData.group + 1);
-            length = idx_y == this->m_tilingData.group ? this->m_tilingData.tailLoopNum : this->m_tilingData.splitSize;
+            idx_x_fp32_big_tanh = f / (this->m_tilingData.group + 1);
+            idx_y_fp32_big_tanh = f % (this->m_tilingData.group + 1);
+            length_fp32_big_tanh = idx_y_fp32_big_tanh == this->m_tilingData.group ? this->m_tilingData.tailLoopNum :
+                                                                                     this->m_tilingData.splitSize;
         } else {
-            idx_x = f / this->m_tilingData.group;
-            idx_y = f % this->m_tilingData.group;
-            length = this->m_tilingData.splitSize;
+            idx_x_fp32_big_tanh = f / this->m_tilingData.group;
+            idx_y_fp32_big_tanh = f % this->m_tilingData.group;
+            length_fp32_big_tanh = this->m_tilingData.splitSize;
         }
 
-        CopyInX(idx_x, idx_y, length);
-        ComputeGelu(length);
-        CopyOutGelu(idx_x, idx_y, length);
-        ComputeMul(length);
-        CopyOutMul(idx_x, idx_y, length);
+        CopyInX(idx_x_fp32_big_tanh, idx_y_fp32_big_tanh, length_fp32_big_tanh);
+        ComputeGelu(length_fp32_big_tanh);
+        CopyOutGelu(idx_x_fp32_big_tanh, idx_y_fp32_big_tanh, length_fp32_big_tanh);
+        ComputeMul(length_fp32_big_tanh);
+        CopyOutMul(idx_x_fp32_big_tanh, idx_y_fp32_big_tanh, length_fp32_big_tanh);
     }
 }
 
@@ -113,12 +114,12 @@ template <typename T>
 __aicore__ inline void GeGluV2Fp32AlignLastAxisBig<T>::CopyInX(const int64_t& idx_x, const int64_t& idx_y,
                                                                const int64_t& length)
 {
-    LocalTensor<T> ubX1 = inQueueX1.AllocTensor<T>();
-    LocalTensor<T> ubX2 = inQueueX2.AllocTensor<T>();
-    this->CopyInXAlignLastBig(idx_x, idx_y, length, ubX1, ubX2);
+    LocalTensor<T> ubX1_fp32_big_tanh = inQueueX1.AllocTensor<T>();
+    LocalTensor<T> ubX2_fp32_big_tanh = inQueueX2.AllocTensor<T>();
+    this->CopyInXAlignLastBig(idx_x, idx_y, length, ubX1_fp32_big_tanh, ubX2_fp32_big_tanh);
 
-    inQueueX1.EnQue(ubX1);
-    inQueueX2.EnQue(ubX2);
+    inQueueX1.EnQue(ubX1_fp32_big_tanh);
+    inQueueX2.EnQue(ubX2_fp32_big_tanh);
 }
 
 template <typename T>
@@ -137,15 +138,15 @@ __aicore__ inline void GeGluV2Fp32AlignLastAxisBig<T>::ComputeGelu(const int64_t
 template <typename T>
 __aicore__ inline void GeGluV2Fp32AlignLastAxisBig<T>::ComputeMul(const int64_t& ub_num)
 {
-    LocalTensor<T> ubX1 = inQueueX1.DeQue<T>();
-    LocalTensor<T> gelu_out = outQueueGelu.DeQue<T>();
-    LocalTensor<T> mul_out = outQueueMul.AllocTensor<T>();
+    LocalTensor<T> ubX1_fp32_big_tanh = inQueueX1.DeQue<T>();
+    LocalTensor<T> gelu_out_fp32_big_tanh = outQueueGelu.DeQue<T>();
+    LocalTensor<T> mul_out_fp32_big_tanh = outQueueMul.AllocTensor<T>();
     PipeBarrier<PIPE_V>();
-    Mul(mul_out, gelu_out, ubX1, ub_num);
-    outQueueMul.EnQue(mul_out);
+    Mul(mul_out_fp32_big_tanh, gelu_out_fp32_big_tanh, ubX1_fp32_big_tanh, ub_num);
+    outQueueMul.EnQue(mul_out_fp32_big_tanh);
 
-    outQueueGelu.FreeTensor(gelu_out);
-    inQueueX1.FreeTensor(ubX1);
+    outQueueGelu.FreeTensor(gelu_out_fp32_big_tanh);
+    inQueueX1.FreeTensor(ubX1_fp32_big_tanh);
 }
 
 template <typename T>
@@ -161,9 +162,9 @@ template <typename T>
 __aicore__ inline void GeGluV2Fp32AlignLastAxisBig<T>::CopyOutMul(const int64_t& idx_x, const int64_t& idx_y,
                                                                   const int64_t& length)
 {
-    LocalTensor<T> outLocalMul = outQueueMul.DeQue<T>();
-    this->CopyOutMulBaseLastBig(idx_x, idx_y, length, outLocalMul);
-    outQueueMul.FreeTensor(outLocalMul);
+    LocalTensor<T> outLocalMul_fp32_big_tanh = outQueueMul.DeQue<T>();
+    this->CopyOutMulBaseLastBig(idx_x, idx_y, length, outLocalMul_fp32_big_tanh);
+    outQueueMul.FreeTensor(outLocalMul_fp32_big_tanh);
 }
 } // namespace GeGluV2
 #endif // GeGluV2_Float32_LAST_BIG_H

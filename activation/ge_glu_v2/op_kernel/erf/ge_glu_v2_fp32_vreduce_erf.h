@@ -115,29 +115,30 @@ __aicore__ inline void GeGluV2Fp32VReduceErf<T>::ProcessLastCore()
 template <typename T>
 __aicore__ inline void GeGluV2Fp32VReduceErf<T>::CopyInX(const int64_t& index, const int64_t& blockCount)
 {
-    LocalTensor<T> ubX = inQueueX.AllocTensor<T>();
-    this->CopyInXVreduce(index, blockCount, ubX);
-    inQueueX.EnQue(ubX);
+    LocalTensor<T> ubX_fp32_vreduce_erf = inQueueX.AllocTensor<T>();
+    this->CopyInXVreduce(index, blockCount, ubX_fp32_vreduce_erf);
+    inQueueX.EnQue(ubX_fp32_vreduce_erf);
 }
 
 template <typename T>
 __aicore__ inline void GeGluV2Fp32VReduceErf<T>::ComputeGeluAndMul(const int64_t& ub_num)
 {
-    LocalTensor<T> ubX = inQueueX.DeQue<T>();
-    LocalTensor<T> ubx1_fp32 = resultTempBuf3.Get<T>();
-    LocalTensor<T> ubx2_fp32 = resultTempBuf4.Get<T>();
+    LocalTensor<T> ubX_fp32_vreduce_erf = inQueueX.DeQue<T>();
+    LocalTensor<T> ubx1_fp32_fp32_vreduce_erf = resultTempBuf3.Get<T>();
+    LocalTensor<T> ubx2_fp32_fp32_vreduce_erf = resultTempBuf4.Get<T>();
 
-    this->ComputeFp32VReduce(ubx1_fp32, ubx2_fp32, ubX, ub_num);
-    inQueueX.FreeTensor(ubX);
+    this->ComputeFp32VReduce(ubx1_fp32_fp32_vreduce_erf, ubx2_fp32_fp32_vreduce_erf, ubX_fp32_vreduce_erf, ub_num);
+    inQueueX.FreeTensor(ubX_fp32_vreduce_erf);
 
     // after cast to fp32 , input buffer release, to use as tmp buffer wihle do geluv2 compute.
-    LocalTensor<T> tmpBuf1 = resultTempBuf1.Get<T>();
-    LocalTensor<T> tmpBuf2 = resultTempBuf2.Get<T>();
+    LocalTensor<T> tmpBuf1_fp32_vreduce_erf = resultTempBuf1.Get<T>();
+    LocalTensor<T> tmpBuf2_fp32_vreduce_erf = resultTempBuf2.Get<T>();
     LocalTensor<T> gelu_out = outQueueGelu.AllocTensor<T>();
-    this->ComputeGeluErf(ubx2_fp32, gelu_out, tmpBuf1, tmpBuf2, ub_num);
+    this->ComputeGeluErf(ubx2_fp32_fp32_vreduce_erf, gelu_out, tmpBuf1_fp32_vreduce_erf, tmpBuf2_fp32_vreduce_erf,
+                         ub_num);
 
     LocalTensor<T> mul_out = outQueueMul.AllocTensor<T>();
-    Mul(mul_out, ubx1_fp32, gelu_out, ub_num);
+    Mul(mul_out, ubx1_fp32_fp32_vreduce_erf, gelu_out, ub_num);
 
     outQueueMul.EnQue(mul_out);
     outQueueGelu.EnQue(gelu_out);
@@ -147,18 +148,18 @@ template <typename T>
 __aicore__ inline void GeGluV2Fp32VReduceErf<T>::CopyOutGelu(const int64_t& index, const int64_t& ub_num,
                                                              const int64_t& group)
 {
-    LocalTensor<T> outLocalGelu = outQueueGelu.DeQue<T>();
-    this->CopyOutGeluVreduce(index, ub_num, outLocalGelu);
-    outQueueGelu.FreeTensor(outLocalGelu);
+    LocalTensor<T> outLocalGelu_fp32_vreduce_erf = outQueueGelu.DeQue<T>();
+    this->CopyOutGeluVreduce(index, ub_num, outLocalGelu_fp32_vreduce_erf);
+    outQueueGelu.FreeTensor(outLocalGelu_fp32_vreduce_erf);
 }
 
 template <typename T>
 __aicore__ inline void GeGluV2Fp32VReduceErf<T>::CopyOutMul(const int64_t& index, const int64_t& ub_num,
                                                             const int64_t& group)
 {
-    LocalTensor<T> outLocalMul = outQueueMul.DeQue<T>();
-    this->CopyOutMulVreduce(index, ub_num, outLocalMul);
-    outQueueMul.FreeTensor(outLocalMul);
+    LocalTensor<T> outLocalMul_fp32_vreduce_erf = outQueueMul.DeQue<T>();
+    this->CopyOutMulVreduce(index, ub_num, outLocalMul_fp32_vreduce_erf);
+    outQueueMul.FreeTensor(outLocalMul_fp32_vreduce_erf);
 }
 } // namespace GeGluV2
 #endif // GeGluV2_FLOAT_VREDUCE_ERF_H

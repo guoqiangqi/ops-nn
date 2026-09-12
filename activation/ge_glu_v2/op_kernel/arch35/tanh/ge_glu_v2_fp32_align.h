@@ -80,11 +80,12 @@ template <typename T>
 __aicore__ inline void GeGluV2Fp32Align<T>::ProcessPerCore()
 {
     // process core
-    for (int64_t idx = 0; idx < this->m_tilingData.loopNum; idx++) {
-        CopyInX(idx, this->m_tilingData.group);
+    for (int64_t idx_fp32_align_tanh_a35 = 0; idx_fp32_align_tanh_a35 < this->m_tilingData.loopNum;
+         idx_fp32_align_tanh_a35++) {
+        CopyInX(idx_fp32_align_tanh_a35, this->m_tilingData.group);
         ComputeGeluAndMul(this->group_ub_num);
-        CopyOutGelu(idx, this->group_ub_num, this->m_tilingData.group);
-        CopyOutMul(idx, this->group_ub_num, this->m_tilingData.group);
+        CopyOutGelu(idx_fp32_align_tanh_a35, this->group_ub_num, this->m_tilingData.group);
+        CopyOutMul(idx_fp32_align_tanh_a35, this->group_ub_num, this->m_tilingData.group);
     }
 
     if (this->m_tilingData.nLastTailGroup > 0) {
@@ -98,11 +99,12 @@ __aicore__ inline void GeGluV2Fp32Align<T>::ProcessPerCore()
 template <typename T>
 __aicore__ inline void GeGluV2Fp32Align<T>::ProcessLastCore()
 {
-    for (int64_t idx = 0; idx < this->m_tilingData.tailLoopNum; idx++) {
-        CopyInX(idx, this->m_tilingData.group);
+    for (int64_t idx_fp32_align_tanh_a35_tail = 0; idx_fp32_align_tanh_a35_tail < this->m_tilingData.tailLoopNum;
+         idx_fp32_align_tanh_a35_tail++) {
+        CopyInX(idx_fp32_align_tanh_a35_tail, this->m_tilingData.group);
         ComputeGeluAndMul(this->group_ub_num);
-        CopyOutGelu(idx, this->group_ub_num, this->m_tilingData.group);
-        CopyOutMul(idx, this->group_ub_num, this->m_tilingData.group);
+        CopyOutGelu(idx_fp32_align_tanh_a35_tail, this->group_ub_num, this->m_tilingData.group);
+        CopyOutMul(idx_fp32_align_tanh_a35_tail, this->group_ub_num, this->m_tilingData.group);
     }
     if (this->m_tilingData.lastTailGroup > 0) {
         CopyInX(this->m_tilingData.tailLoopNum, this->m_tilingData.lastTailGroup);
@@ -115,30 +117,30 @@ __aicore__ inline void GeGluV2Fp32Align<T>::ProcessLastCore()
 template <typename T>
 __aicore__ inline void GeGluV2Fp32Align<T>::CopyInX(const int64_t& index, const int64_t& blockCount)
 {
-    LocalTensor<T> ubX1 = inQueueX1.AllocTensor<T>();
-    LocalTensor<T> ubX2 = inQueueX2.AllocTensor<T>();
-    this->CopyInXAlign(index, blockCount, ubX1, ubX2);
+    LocalTensor<T> ubX1_fp32_align_tanh_a35 = inQueueX1.AllocTensor<T>();
+    LocalTensor<T> ubX2_fp32_align_tanh_a35 = inQueueX2.AllocTensor<T>();
+    this->CopyInXAlign(index, blockCount, ubX1_fp32_align_tanh_a35, ubX2_fp32_align_tanh_a35);
 
-    inQueueX1.EnQue(ubX1);
-    inQueueX2.EnQue(ubX2);
+    inQueueX1.EnQue(ubX1_fp32_align_tanh_a35);
+    inQueueX2.EnQue(ubX2_fp32_align_tanh_a35);
 }
 
 template <typename T>
 __aicore__ inline void GeGluV2Fp32Align<T>::ComputeGeluAndMul(const int64_t& ub_num)
 {
-    LocalTensor<T> ubx2_fp32 = inQueueX2.DeQue<T>();
+    LocalTensor<T> ubx2_fp32_fp32_align_tanh_a35 = inQueueX2.DeQue<T>();
 
     // after cast to fp32 , input buffer release, to use as tmp buffer wihle do geluv2 compute.
-    LocalTensor<T> gelu_out = outQueueGelu.AllocTensor<T>();
-    this->ComputeGeluBase(ubx2_fp32, gelu_out, ub_num);
-    inQueueX2.FreeTensor(ubx2_fp32);
+    LocalTensor<T> gelu_out_fp32_align_tanh_a35 = outQueueGelu.AllocTensor<T>();
+    this->ComputeGeluBase(ubx2_fp32_fp32_align_tanh_a35, gelu_out_fp32_align_tanh_a35, ub_num);
+    inQueueX2.FreeTensor(ubx2_fp32_fp32_align_tanh_a35);
 
-    LocalTensor<T> ubX1 = inQueueX1.DeQue<T>();
-    LocalTensor<T> mul_out = outQueueMul.AllocTensor<T>();
-    Mul(mul_out, gelu_out, ubX1, ub_num);
-    inQueueX1.FreeTensor(ubX1);
-    outQueueGelu.EnQue(gelu_out);
-    outQueueMul.EnQue(mul_out);
+    LocalTensor<T> ubX1_fp32_align_tanh_a35 = inQueueX1.DeQue<T>();
+    LocalTensor<T> mul_out_fp32_align_tanh_a35 = outQueueMul.AllocTensor<T>();
+    Mul(mul_out_fp32_align_tanh_a35, gelu_out_fp32_align_tanh_a35, ubX1_fp32_align_tanh_a35, ub_num);
+    inQueueX1.FreeTensor(ubX1_fp32_align_tanh_a35);
+    outQueueGelu.EnQue(gelu_out_fp32_align_tanh_a35);
+    outQueueMul.EnQue(mul_out_fp32_align_tanh_a35);
 }
 
 template <typename T>
@@ -154,9 +156,9 @@ template <typename T>
 __aicore__ inline void GeGluV2Fp32Align<T>::CopyOutMul(const int64_t& index, const int64_t& ub_num,
                                                        const int64_t& group)
 {
-    LocalTensor<T> outLocalMul = outQueueMul.DeQue<T>();
-    this->CopyOutMulBase(index, ub_num, group, outLocalMul);
-    outQueueMul.FreeTensor(outLocalMul);
+    LocalTensor<T> outLocalMul_fp32_align_tanh_a35 = outQueueMul.DeQue<T>();
+    this->CopyOutMulBase(index, ub_num, group, outLocalMul_fp32_align_tanh_a35);
+    outQueueMul.FreeTensor(outLocalMul_fp32_align_tanh_a35);
 }
 } // namespace GeGluV2
 #endif // GeGluV2_FLOAT_ALIGN_H

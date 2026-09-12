@@ -118,54 +118,54 @@ __aicore__ inline void GeGluV2Bf16VReduce<T>::ProcessLastCore()
 template <typename T>
 __aicore__ inline void GeGluV2Bf16VReduce<T>::CopyInX(const int64_t& index, const int64_t& blockCount)
 {
-    LocalTensor<T> ubX = inQueueX.AllocTensor<T>();
-    this->CopyInXVreduce(index, blockCount, ubX);
-    inQueueX.EnQue(ubX);
+    LocalTensor<T> ubX_bf16_vreduce_tanh = inQueueX.AllocTensor<T>();
+    this->CopyInXVreduce(index, blockCount, ubX_bf16_vreduce_tanh);
+    inQueueX.EnQue(ubX_bf16_vreduce_tanh);
 }
 
 template <typename T>
 __aicore__ inline void GeGluV2Bf16VReduce<T>::ComputeGeluAndMul(const int64_t& ub_num)
 {
-    LocalTensor<T> ubX = inQueueX.DeQue<T>();
-    LocalTensor<float> ubx1 = resultTempBuf3.Get<float>();
-    LocalTensor<float> ubx2 = resultTempBuf4.Get<float>();
+    LocalTensor<T> ubX_bf16_vreduce_tanh = inQueueX.DeQue<T>();
+    LocalTensor<float> ubx1_bf16_vreduce_tanh = resultTempBuf3.Get<float>();
+    LocalTensor<float> ubx2_bf16_vreduce_tanh = resultTempBuf4.Get<float>();
 
-    LocalTensor<float> tmp_fp32 = resultTempBuf1.Get<float>();
-    Cast(tmp_fp32, ubX, RoundMode::CAST_NONE, ub_num * 2);
-    inQueueX.FreeTensor(ubX);
-    this->ComputeFp32VReduce(ubx1, ubx2, tmp_fp32, ub_num);
+    LocalTensor<float> tmp_fp32_bf16_vreduce_tanh = resultTempBuf1.Get<float>();
+    Cast(tmp_fp32_bf16_vreduce_tanh, ubX_bf16_vreduce_tanh, RoundMode::CAST_NONE, ub_num * 2);
+    inQueueX.FreeTensor(ubX_bf16_vreduce_tanh);
+    this->ComputeFp32VReduce(ubx1_bf16_vreduce_tanh, ubx2_bf16_vreduce_tanh, tmp_fp32_bf16_vreduce_tanh, ub_num);
 
     // after cast to fp32 , input buffer release, to use as tmp buffer wihle do geluv2 compute.
-    this->ComputeGeluBase(ubx2, tmp_fp32, ub_num);
+    this->ComputeGeluBase(ubx2_bf16_vreduce_tanh, tmp_fp32_bf16_vreduce_tanh, ub_num);
 
-    LocalTensor<T> gelu_out = outQueueGelu.AllocTensor<T>();
-    Cast(gelu_out, tmp_fp32, RoundMode::CAST_RINT, ub_num);
+    LocalTensor<T> gelu_out_bf16_vreduce_tanh = outQueueGelu.AllocTensor<T>();
+    Cast(gelu_out_bf16_vreduce_tanh, tmp_fp32_bf16_vreduce_tanh, RoundMode::CAST_RINT, ub_num);
 
     LocalTensor<T> mul_out = outQueueMul.AllocTensor<T>();
-    Mul(ubx1, ubx1, tmp_fp32, ub_num);
+    Mul(ubx1_bf16_vreduce_tanh, ubx1_bf16_vreduce_tanh, tmp_fp32_bf16_vreduce_tanh, ub_num);
 
-    Cast(mul_out, ubx1, RoundMode::CAST_RINT, ub_num);
+    Cast(mul_out, ubx1_bf16_vreduce_tanh, RoundMode::CAST_RINT, ub_num);
 
     outQueueMul.EnQue(mul_out);
-    outQueueGelu.EnQue(gelu_out);
+    outQueueGelu.EnQue(gelu_out_bf16_vreduce_tanh);
 }
 
 template <typename T>
 __aicore__ inline void GeGluV2Bf16VReduce<T>::CopyOutGelu(const int64_t& index, const int64_t& ub_num,
                                                           const int64_t& group)
 {
-    LocalTensor<T> outLocalGelu = outQueueGelu.DeQue<T>();
-    this->CopyOutGeluVreduce(index, ub_num, outLocalGelu);
-    outQueueGelu.FreeTensor(outLocalGelu);
+    LocalTensor<T> outLocalGelu_bf16_vreduce_tanh = outQueueGelu.DeQue<T>();
+    this->CopyOutGeluVreduce(index, ub_num, outLocalGelu_bf16_vreduce_tanh);
+    outQueueGelu.FreeTensor(outLocalGelu_bf16_vreduce_tanh);
 }
 
 template <typename T>
 __aicore__ inline void GeGluV2Bf16VReduce<T>::CopyOutMul(const int64_t& index, const int64_t& ub_num,
                                                          const int64_t& group)
 {
-    LocalTensor<T> outLocalMul = outQueueMul.DeQue<T>();
-    this->CopyOutMulVreduce(index, ub_num, outLocalMul);
-    outQueueMul.FreeTensor(outLocalMul);
+    LocalTensor<T> outLocalMul_bf16_vreduce_tanh = outQueueMul.DeQue<T>();
+    this->CopyOutMulVreduce(index, ub_num, outLocalMul_bf16_vreduce_tanh);
+    outQueueMul.FreeTensor(outLocalMul_bf16_vreduce_tanh);
 }
 } // namespace GeGluV2
 #endif // GeGluV2_BFLOAT16_VREDUCE_H

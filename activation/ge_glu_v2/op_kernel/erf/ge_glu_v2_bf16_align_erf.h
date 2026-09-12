@@ -117,57 +117,58 @@ __aicore__ inline void GeGluV2Bf16AlignErf<T>::ProcessLastCore()
 template <typename T>
 __aicore__ inline void GeGluV2Bf16AlignErf<T>::CopyInX(const int64_t& index, const int64_t& blockCount)
 {
-    LocalTensor<T> ubX1 = inQueueX1.AllocTensor<T>();
-    LocalTensor<T> ubX2 = inQueueX2.AllocTensor<T>();
-    this->CopyInXAlign(index, blockCount, ubX1, ubX2);
-    inQueueX1.EnQue(ubX1);
-    inQueueX2.EnQue(ubX2);
+    LocalTensor<T> ubX1_bf16_align_erf = inQueueX1.AllocTensor<T>();
+    LocalTensor<T> ubX2_bf16_align_erf = inQueueX2.AllocTensor<T>();
+    this->CopyInXAlign(index, blockCount, ubX1_bf16_align_erf, ubX2_bf16_align_erf);
+    inQueueX1.EnQue(ubX1_bf16_align_erf);
+    inQueueX2.EnQue(ubX2_bf16_align_erf);
 }
 
 template <typename T>
 __aicore__ inline void GeGluV2Bf16AlignErf<T>::ComputeGeluAndMul(const int64_t& ub_num)
 {
-    LocalTensor<T> ubX2 = inQueueX2.DeQue<T>();
-    LocalTensor<float> ubx_fp32 = resultTempBuf2.Get<float>();
-    Cast(ubx_fp32, ubX2, RoundMode::CAST_NONE, ub_num);
-    inQueueX2.FreeTensor(ubX2);
+    LocalTensor<T> ubX2_bf16_align_erf = inQueueX2.DeQue<T>();
+    LocalTensor<float> ubx_fp32_bf16_align_erf = resultTempBuf2.Get<float>();
+    Cast(ubx_fp32_bf16_align_erf, ubX2_bf16_align_erf, RoundMode::CAST_NONE, ub_num);
+    inQueueX2.FreeTensor(ubX2_bf16_align_erf);
 
     // after cast to fp32 , input buffer release, to use as tmp buffer wihle do geluv2 compute.
-    LocalTensor<float> tmp_buf1 = resultTempBuf3.Get<float>();
-    LocalTensor<float> tmp_buf2 = resultTempBuf4.Get<float>();
-    LocalTensor<float> gelu_result = resultTempBuf1.Get<float>();
-    this->ComputeGeluErf(ubx_fp32, gelu_result, tmp_buf1, tmp_buf2, ub_num);
+    LocalTensor<float> tmp_buf1_bf16_align_erf = resultTempBuf3.Get<float>();
+    LocalTensor<float> tmp_buf2_bf16_align_erf = resultTempBuf4.Get<float>();
+    LocalTensor<float> gelu_result_bf16_align_erf = resultTempBuf1.Get<float>();
+    this->ComputeGeluErf(ubx_fp32_bf16_align_erf, gelu_result_bf16_align_erf, tmp_buf1_bf16_align_erf,
+                         tmp_buf2_bf16_align_erf, ub_num);
 
-    LocalTensor<T> ubX1 = inQueueX1.DeQue<T>();
-    LocalTensor<T> mul_out = outQueueMul.AllocTensor<T>();
-    Cast(ubx_fp32, ubX1, RoundMode::CAST_NONE, ub_num);
-    inQueueX1.FreeTensor(ubX1);
+    LocalTensor<T> ubX1_bf16_align_erf = inQueueX1.DeQue<T>();
+    LocalTensor<T> mul_out_bf16_align_erf = outQueueMul.AllocTensor<T>();
+    Cast(ubx_fp32_bf16_align_erf, ubX1_bf16_align_erf, RoundMode::CAST_NONE, ub_num);
+    inQueueX1.FreeTensor(ubX1_bf16_align_erf);
 
-    Mul(ubx_fp32, ubx_fp32, gelu_result, ub_num);
-    Cast(mul_out, ubx_fp32, RoundMode::CAST_RINT, ub_num);
-    outQueueMul.EnQue(mul_out);
+    Mul(ubx_fp32_bf16_align_erf, ubx_fp32_bf16_align_erf, gelu_result_bf16_align_erf, ub_num);
+    Cast(mul_out_bf16_align_erf, ubx_fp32_bf16_align_erf, RoundMode::CAST_RINT, ub_num);
+    outQueueMul.EnQue(mul_out_bf16_align_erf);
 
-    LocalTensor<T> gelu_out = outQueueGelu.AllocTensor<T>();
-    Cast(gelu_out, gelu_result, RoundMode::CAST_RINT, ub_num);
-    outQueueGelu.EnQue(gelu_out);
+    LocalTensor<T> gelu_out_bf16_align_erf = outQueueGelu.AllocTensor<T>();
+    Cast(gelu_out_bf16_align_erf, gelu_result_bf16_align_erf, RoundMode::CAST_RINT, ub_num);
+    outQueueGelu.EnQue(gelu_out_bf16_align_erf);
 }
 
 template <typename T>
 __aicore__ inline void GeGluV2Bf16AlignErf<T>::CopyOutGelu(const int64_t& index, const int64_t& ub_num,
                                                            const int64_t& group)
 {
-    LocalTensor<T> outLocalGelu = outQueueGelu.DeQue<T>();
-    this->CopyOutGeluBase(index, ub_num, group, outLocalGelu);
-    outQueueGelu.FreeTensor(outLocalGelu);
+    LocalTensor<T> outLocalGelu_bf16_align_erf = outQueueGelu.DeQue<T>();
+    this->CopyOutGeluBase(index, ub_num, group, outLocalGelu_bf16_align_erf);
+    outQueueGelu.FreeTensor(outLocalGelu_bf16_align_erf);
 }
 
 template <typename T>
 __aicore__ inline void GeGluV2Bf16AlignErf<T>::CopyOutMul(const int64_t& index, const int64_t& ub_num,
                                                           const int64_t& group)
 {
-    LocalTensor<T> outLocalMul = outQueueMul.DeQue<T>();
-    this->CopyOutMulBase(index, ub_num, group, outLocalMul);
-    outQueueMul.FreeTensor(outLocalMul);
+    LocalTensor<T> outLocalMul_bf16_align_erf = outQueueMul.DeQue<T>();
+    this->CopyOutMulBase(index, ub_num, group, outLocalMul_bf16_align_erf);
+    outQueueMul.FreeTensor(outLocalMul_bf16_align_erf);
 }
 } // namespace GeGluV2
 #endif // GeGluV2_BFLOAT16_ALIGN_ERF_H

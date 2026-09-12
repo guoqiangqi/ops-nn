@@ -83,12 +83,12 @@ template <typename T>
 __aicore__ inline void GeGluV2Fp16Align<T>::ProcessPerCore()
 {
     // process core
-    for (int64_t idx = 0; idx < this->m_tilingData.loopNum; idx++) {
-        CopyInX(idx, this->m_tilingData.group);
+    for (int64_t idx_fp16_align_tanh = 0; idx_fp16_align_tanh < this->m_tilingData.loopNum; idx_fp16_align_tanh++) {
+        CopyInX(idx_fp16_align_tanh, this->m_tilingData.group);
         ComputeGelu(this->group_ub_num);
-        CopyOutGelu(idx, this->group_ub_num, this->m_tilingData.group);
+        CopyOutGelu(idx_fp16_align_tanh, this->group_ub_num, this->m_tilingData.group);
         ComputeMul(this->group_ub_num);
-        CopyOutMul(idx, this->group_ub_num, this->m_tilingData.group);
+        CopyOutMul(idx_fp16_align_tanh, this->group_ub_num, this->m_tilingData.group);
     }
 
     if (this->m_tilingData.nLastTailGroup > 0) {
@@ -103,12 +103,13 @@ __aicore__ inline void GeGluV2Fp16Align<T>::ProcessPerCore()
 template <typename T>
 __aicore__ inline void GeGluV2Fp16Align<T>::ProcessLastCore()
 {
-    for (int64_t idx = 0; idx < this->m_tilingData.tailLoopNum; idx++) {
-        CopyInX(idx, this->m_tilingData.group);
+    for (int64_t idx_fp16_align_tanh_tail = 0; idx_fp16_align_tanh_tail < this->m_tilingData.tailLoopNum;
+         idx_fp16_align_tanh_tail++) {
+        CopyInX(idx_fp16_align_tanh_tail, this->m_tilingData.group);
         ComputeGelu(this->group_ub_num);
-        CopyOutGelu(idx, this->group_ub_num, this->m_tilingData.group);
+        CopyOutGelu(idx_fp16_align_tanh_tail, this->group_ub_num, this->m_tilingData.group);
         ComputeMul(this->group_ub_num);
-        CopyOutMul(idx, this->group_ub_num, this->m_tilingData.group);
+        CopyOutMul(idx_fp16_align_tanh_tail, this->group_ub_num, this->m_tilingData.group);
     }
     if (this->m_tilingData.lastTailGroup > 0) {
         CopyInX(this->m_tilingData.tailLoopNum, this->m_tilingData.lastTailGroup);
@@ -122,30 +123,30 @@ __aicore__ inline void GeGluV2Fp16Align<T>::ProcessLastCore()
 template <typename T>
 __aicore__ inline void GeGluV2Fp16Align<T>::CopyInX(const int64_t& index, const int64_t& blockCount)
 {
-    LocalTensor<T> ubX1 = inQueueX1.AllocTensor<T>();
-    LocalTensor<T> ubX2 = inQueueX2.AllocTensor<T>();
+    LocalTensor<T> ubX1_fp16_align_tanh = inQueueX1.AllocTensor<T>();
+    LocalTensor<T> ubX2_fp16_align_tanh = inQueueX2.AllocTensor<T>();
 
-    this->CopyInXAlign(index, blockCount, ubX1, ubX2);
+    this->CopyInXAlign(index, blockCount, ubX1_fp16_align_tanh, ubX2_fp16_align_tanh);
 
-    inQueueX1.EnQue(ubX1);
-    inQueueX2.EnQue(ubX2);
+    inQueueX1.EnQue(ubX1_fp16_align_tanh);
+    inQueueX2.EnQue(ubX2_fp16_align_tanh);
 }
 
 template <typename T>
 __aicore__ inline void GeGluV2Fp16Align<T>::ComputeGelu(const int64_t& ub_num)
 {
-    LocalTensor<T> ubX2 = inQueueX2.DeQue<T>();
-    LocalTensor<float> ubx2_fp32 = resultTempBuf2.Get<float>();
-    Cast(ubx2_fp32, ubX2, RoundMode::CAST_NONE, ub_num);
-    inQueueX2.FreeTensor(ubX2);
+    LocalTensor<T> ubX2_fp16_align_tanh = inQueueX2.DeQue<T>();
+    LocalTensor<float> ubx2_fp32_fp16_align_tanh = resultTempBuf2.Get<float>();
+    Cast(ubx2_fp32_fp16_align_tanh, ubX2_fp16_align_tanh, RoundMode::CAST_NONE, ub_num);
+    inQueueX2.FreeTensor(ubX2_fp16_align_tanh);
 
     // after cast to fp32 , input buffer release, to use as tmp buffer wihle do geluv2 compute.
-    LocalTensor<float> tmpBuf = resultTempBuf1.Get<float>();
-    this->ComputeGeluBase(ubx2_fp32, tmpBuf, ub_num);
+    LocalTensor<float> tmpBuf_fp16_align_tanh = resultTempBuf1.Get<float>();
+    this->ComputeGeluBase(ubx2_fp32_fp16_align_tanh, tmpBuf_fp16_align_tanh, ub_num);
 
-    LocalTensor<T> gelu_out = outQueueGelu.AllocTensor<T>();
-    Cast(gelu_out, tmpBuf, RoundMode::CAST_RINT, ub_num);
-    outQueueGelu.EnQue(gelu_out);
+    LocalTensor<T> gelu_out_fp16_align_tanh = outQueueGelu.AllocTensor<T>();
+    Cast(gelu_out_fp16_align_tanh, tmpBuf_fp16_align_tanh, RoundMode::CAST_RINT, ub_num);
+    outQueueGelu.EnQue(gelu_out_fp16_align_tanh);
 }
 
 template <typename T>
@@ -175,9 +176,9 @@ template <typename T>
 __aicore__ inline void GeGluV2Fp16Align<T>::CopyOutMul(const int64_t& index, const int64_t& ub_num,
                                                        const int64_t& group)
 {
-    LocalTensor<T> outLocalMul = outQueueMul.DeQue<T>();
-    this->CopyOutMulBase(index, ub_num, group, outLocalMul);
-    outQueueMul.FreeTensor(outLocalMul);
+    LocalTensor<T> outLocalMul_fp16_align_tanh = outQueueMul.DeQue<T>();
+    this->CopyOutMulBase(index, ub_num, group, outLocalMul_fp16_align_tanh);
+    outQueueMul.FreeTensor(outLocalMul_fp16_align_tanh);
 }
 } // namespace GeGluV2
 #endif // GeGluV2_HALF_ALIGN_H
