@@ -90,10 +90,17 @@ swiglu_group_dual_quant_backward(
     c10::optional<at::Tensor> yOriginC = c10::nullopt;
     if (hasWeight) {
         CheckNpu(*weight, "weight"); CheckNpu(*yOrigin, "y_origin");
-        TORCH_CHECK(weight->scalar_type() == at::kFloat && weight->numel() == totalRows,
-                    "weight must be float32 with T elements");
-        TORCH_CHECK(yOrigin->scalar_type() == x.scalar_type() && yOrigin->numel() == gradY.numel(),
-                    "y_origin must match grad_y");
+        TORCH_CHECK(weight->scalar_type() == at::kFloat && weight->dim() == gradY.dim(),
+                    "weight must be float32 and have the same rank as grad_y");
+        for (int64_t i = 0; i < gradY.dim() - 1; ++i) {
+            TORCH_CHECK(weight->size(i) == gradY.size(i),
+                        "weight dimensions except the last must match grad_y");
+        }
+        TORCH_CHECK(weight->size(-1) == 1 && weight->numel() == totalRows,
+                    "weight last dimension must be 1 and contain T elements");
+        TORCH_CHECK(yOrigin->scalar_type() == x.scalar_type() &&
+                        yOrigin->sizes().equals(gradY.sizes()),
+                    "y_origin dtype and shape must match grad_y");
         weightC = weight->contiguous(); yOriginC = yOrigin->contiguous();
     }
     const int64_t groups = CheckGroups(groupIndex, totalRows, quantMode);

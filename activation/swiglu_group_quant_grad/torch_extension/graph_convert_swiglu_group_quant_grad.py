@@ -96,8 +96,8 @@ if _TORCHAIR_AVAILABLE:
             grad_weight = ge.Fill([0], ge.Cast(0.0, dst_type=DataType.DT_FLOAT))
         return grad_x, grad_weight
 
-    @register_fx_node_ge_converter(torch.ops.cann_ops_nn.swiglu_group_quant_backward_mx.default)
-    def convert_swiglu_group_quant_backward_mx(
+    @register_fx_node_ge_converter(torch.ops.cann_ops_nn.swiglu_group_dual_quant_backward.default)
+    def convert_swiglu_group_dual_quant_backward(
         grad_y: Tensor,
         x: Tensor,
         *,
@@ -145,7 +145,7 @@ if _TORCHAIR_AVAILABLE:
             .attr("alpha", attr.Float(1.702))
             .attr("bias", attr.Float(1.0))
             .attr("interleaved", attr.Bool(False))
-            .attr("quant_mode", attr.Int(5))
+            .attr("quant_mode", attr.Int(-1))
             .attr("dst_type", attr.Int(36))
             .attr("block_size", attr.Int(32))
             .output("grad_x", "DT_FLOAT16, DT_BF16, DT_FLOAT")
@@ -159,7 +159,7 @@ if _TORCHAIR_AVAILABLE:
             specs = meta_outputs if isinstance(meta_outputs, (list, tuple)) else [meta_outputs]
             for output, spec in zip(outputs, specs):
                 if spec is not None:
-                    output.set_dtype(_ge_dtype_to_ge_proto_dtype(spec.dtype))
+                    output.desc.dtype = _ge_dtype_to_ge_proto_dtype(spec.dtype)
         return tuple(outputs)
 else:
 
@@ -168,7 +168,7 @@ else:
             "SwigluGroupQuantGrad graph converter: torchair is not available."
         )
 
-    def convert_swiglu_group_quant_backward_mx(*args, **kwargs):
+    def convert_swiglu_group_dual_quant_backward(*args, **kwargs):
         raise RuntimeError(
-            "SwigluGroupQuantGrad MX graph converter: torchair is not available."
+            "SwigluGroupDualQuantBackward graph converter: torchair is not available."
         )
