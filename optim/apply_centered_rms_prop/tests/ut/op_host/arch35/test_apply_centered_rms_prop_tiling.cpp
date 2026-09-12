@@ -111,6 +111,10 @@ struct ApplyCenteredRMSPropTilingArgs {
     ge::Format inputFormat;
     int dtypeOverrideIndex = -1;
     ge::DataType dtypeOverride = ge::DT_FLOAT16;
+    int formatOverrideIndex = -1;
+    ge::Format storageFormatOverride = ge::FORMAT_ND;
+    ge::Format originFormatOverride = ge::FORMAT_ND;
+    bool oversizedOriginRank = false;
 };
 
 static ApplyCenteredRMSPropTilingResult DoTilingCase(const ApplyCenteredRMSPropTilingArgs& args)
@@ -141,6 +145,9 @@ static ApplyCenteredRMSPropTilingResult DoTilingCase(const ApplyCenteredRMSPropT
     }
 
     gert::StorageShape varStorage      = {args.varShape, args.varShape};
+    if (args.oversizedOriginRank) {
+        varStorage.MutableOriginShape() = gert::Shape({1, 1, 1, 1, 1, 1, 1, 1, 8});
+    }
     gert::StorageShape mgStorage       = {args.mgShape, args.mgShape};
     gert::StorageShape msStorage       = {args.msShape, args.msShape};
     gert::StorageShape momStorage      = {args.momShape, args.momShape};
@@ -163,15 +170,33 @@ static ApplyCenteredRMSPropTilingResult DoTilingCase(const ApplyCenteredRMSPropT
                       .OutputShapes({&varStorage})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platFormInfo))
-                      .NodeInputTd(0, args.dtypeOverrideIndex == 0 ? args.dtypeOverride : args.tensorDtype, args.inputFormat, args.inputFormat)  // var
-                      .NodeInputTd(1, args.dtypeOverrideIndex == 1 ? args.dtypeOverride : args.tensorDtype, args.inputFormat, args.inputFormat)  // mg
-                      .NodeInputTd(2, args.dtypeOverrideIndex == 2 ? args.dtypeOverride : args.tensorDtype, args.inputFormat, args.inputFormat)  // ms
-                      .NodeInputTd(3, args.dtypeOverrideIndex == 3 ? args.dtypeOverride : args.tensorDtype, args.inputFormat, args.inputFormat)  // mom
-                      .NodeInputTd(4, args.dtypeOverrideIndex == 4 ? args.dtypeOverride : args.tensorDtype, args.inputFormat, args.inputFormat)  // lr
-                      .NodeInputTd(5, args.dtypeOverrideIndex == 5 ? args.dtypeOverride : args.tensorDtype, args.inputFormat, args.inputFormat)  // rho
-                      .NodeInputTd(6, args.dtypeOverrideIndex == 6 ? args.dtypeOverride : args.tensorDtype, args.inputFormat, args.inputFormat)  // momentum
-                      .NodeInputTd(7, args.dtypeOverrideIndex == 7 ? args.dtypeOverride : args.tensorDtype, args.inputFormat, args.inputFormat)  // epsilon
-                      .NodeInputTd(8, args.dtypeOverrideIndex == 8 ? args.dtypeOverride : args.tensorDtype, args.inputFormat, args.inputFormat)  // grad
+                      .NodeInputTd(0, args.dtypeOverrideIndex == 0 ? args.dtypeOverride : args.tensorDtype,
+                                   args.formatOverrideIndex == 0 ? args.originFormatOverride : args.inputFormat,
+                                   args.formatOverrideIndex == 0 ? args.storageFormatOverride : args.inputFormat)  // var
+                      .NodeInputTd(1, args.dtypeOverrideIndex == 1 ? args.dtypeOverride : args.tensorDtype,
+                                   args.formatOverrideIndex == 1 ? args.originFormatOverride : args.inputFormat,
+                                   args.formatOverrideIndex == 1 ? args.storageFormatOverride : args.inputFormat)  // mg
+                      .NodeInputTd(2, args.dtypeOverrideIndex == 2 ? args.dtypeOverride : args.tensorDtype,
+                                   args.formatOverrideIndex == 2 ? args.originFormatOverride : args.inputFormat,
+                                   args.formatOverrideIndex == 2 ? args.storageFormatOverride : args.inputFormat)  // ms
+                      .NodeInputTd(3, args.dtypeOverrideIndex == 3 ? args.dtypeOverride : args.tensorDtype,
+                                   args.formatOverrideIndex == 3 ? args.originFormatOverride : args.inputFormat,
+                                   args.formatOverrideIndex == 3 ? args.storageFormatOverride : args.inputFormat)  // mom
+                      .NodeInputTd(4, args.dtypeOverrideIndex == 4 ? args.dtypeOverride : args.tensorDtype,
+                                   args.formatOverrideIndex == 4 ? args.originFormatOverride : args.inputFormat,
+                                   args.formatOverrideIndex == 4 ? args.storageFormatOverride : args.inputFormat)  // lr
+                      .NodeInputTd(5, args.dtypeOverrideIndex == 5 ? args.dtypeOverride : args.tensorDtype,
+                                   args.formatOverrideIndex == 5 ? args.originFormatOverride : args.inputFormat,
+                                   args.formatOverrideIndex == 5 ? args.storageFormatOverride : args.inputFormat)  // rho
+                      .NodeInputTd(6, args.dtypeOverrideIndex == 6 ? args.dtypeOverride : args.tensorDtype,
+                                   args.formatOverrideIndex == 6 ? args.originFormatOverride : args.inputFormat,
+                                   args.formatOverrideIndex == 6 ? args.storageFormatOverride : args.inputFormat)  // momentum
+                      .NodeInputTd(7, args.dtypeOverrideIndex == 7 ? args.dtypeOverride : args.tensorDtype,
+                                   args.formatOverrideIndex == 7 ? args.originFormatOverride : args.inputFormat,
+                                   args.formatOverrideIndex == 7 ? args.storageFormatOverride : args.inputFormat)  // epsilon
+                      .NodeInputTd(8, args.dtypeOverrideIndex == 8 ? args.dtypeOverride : args.tensorDtype,
+                                   args.formatOverrideIndex == 8 ? args.originFormatOverride : args.inputFormat,
+                                   args.formatOverrideIndex == 8 ? args.storageFormatOverride : args.inputFormat)  // grad
                       .NodeOutputTd(0, args.tensorDtype, args.inputFormat, args.inputFormat) // var
                       .TilingData(param.get())
                       .Workspace(ws_size)
@@ -350,14 +375,18 @@ TEST_F(TestApplyCenteredRMSPropTiling, apply_centered_rms_prop_rank_8)
 }
 
 
-TEST_F(TestApplyCenteredRMSPropTiling, rejects_each_mixed_dtype_input)
+TEST_F(TestApplyCenteredRMSPropTiling, rejects_each_unsupported_or_mixed_dtype_input)
 {
     for (int idx = 0; idx < 9; ++idx) {
-        SCOPED_TRACE(idx);
-        ApplyCenteredRMSPropTilingArgs args{
-            {2, 4}, {2, 4}, {2, 4}, {2, 4}, {}, {}, {}, {}, {2, 4}, ge::DT_FLOAT, ge::FORMAT_ND};
-        args.dtypeOverrideIndex = idx;
-        EXPECT_EQ(DoTilingCase(args).status, ge::GRAPH_FAILED);
+        for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT32}) {
+            SCOPED_TRACE(idx);
+            SCOPED_TRACE(dtype);
+            ApplyCenteredRMSPropTilingArgs args{
+                {2, 4}, {2, 4}, {2, 4}, {2, 4}, {}, {}, {}, {}, {2, 4}, ge::DT_FLOAT, ge::FORMAT_ND};
+            args.dtypeOverrideIndex = idx;
+            args.dtypeOverride = dtype;
+            EXPECT_EQ(DoTilingCase(args).status, ge::GRAPH_FAILED);
+        }
     }
 }
 
@@ -413,5 +442,45 @@ TEST_F(TestApplyCenteredRMSPropTiling, rejects_scalar_state_as_vector)
 {
     ApplyCenteredRMSPropTilingArgs args{
         {}, {1}, {}, {}, {}, {}, {}, {}, {}, ge::DT_FLOAT, ge::FORMAT_ND};
+    EXPECT_EQ(DoTilingCase(args).status, ge::GRAPH_FAILED);
+}
+
+
+TEST_F(TestApplyCenteredRMSPropTiling, rejects_each_non_nd_storage_and_origin_format)
+{
+    for (int idx = 0; idx < 9; ++idx) {
+        for (bool origin : {false, true}) {
+            SCOPED_TRACE(idx);
+            SCOPED_TRACE(origin);
+            ApplyCenteredRMSPropTilingArgs args{
+                {2, 4}, {2, 4}, {2, 4}, {2, 4}, {}, {}, {}, {}, {2, 4}, ge::DT_FLOAT, ge::FORMAT_ND};
+            ASSERT_EQ(DoTilingCase(args).status, ge::GRAPH_SUCCESS);
+            args.formatOverrideIndex = idx;
+            if (origin) {
+                args.originFormatOverride = ge::FORMAT_NCHW;
+            } else {
+                args.storageFormatOverride = ge::FORMAT_NCHW;
+            }
+            EXPECT_EQ(DoTilingCase(args).status, ge::GRAPH_FAILED);
+        }
+    }
+}
+
+TEST_F(TestApplyCenteredRMSPropTiling, accepts_rank_zero_and_eight)
+{
+    EXPECT_EQ(DoValidCase({}, ge::DT_FLOAT).status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(DoValidCase({1, 1, 1, 1, 1, 1, 1, 8}, ge::DT_FLOAT).status, ge::GRAPH_SUCCESS);
+}
+
+TEST_F(TestApplyCenteredRMSPropTiling, rejects_rank_nine)
+{
+    EXPECT_EQ(DoValidCase({1, 1, 1, 1, 1, 1, 1, 1, 8}, ge::DT_FLOAT).status, ge::GRAPH_FAILED);
+}
+
+TEST_F(TestApplyCenteredRMSPropTiling, rejects_oversized_origin_rank)
+{
+    ApplyCenteredRMSPropTilingArgs args{
+        {2, 4}, {2, 4}, {2, 4}, {2, 4}, {}, {}, {}, {}, {2, 4}, ge::DT_FLOAT, ge::FORMAT_ND};
+    args.oversizedOriginRank = true;
     EXPECT_EQ(DoTilingCase(args).status, ge::GRAPH_FAILED);
 }

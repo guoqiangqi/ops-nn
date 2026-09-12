@@ -39,6 +39,7 @@ using Ops::Base::GetUbBlockSize;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr size_t WORKSPACE_NUM = 1;
+constexpr size_t MAX_RANK = 8;
 
 // Buffer counts in kernel:
 //   Input queues (T):  var, mg, ms, mom, grad = 5
@@ -66,6 +67,23 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     auto inputVar = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputVar);
     const auto& varShape = inputVar->GetStorageShape();
+
+    for (size_t idx = 0; idx < 9; ++idx) {
+        auto desc = context->GetInputDesc(idx);
+        OP_CHECK_NULL_WITH_CONTEXT(context, desc);
+        const auto storageFormat = desc->GetFormat().GetStorageFormat();
+        const auto originFormat = desc->GetOriginFormat();
+        OP_CHECK_IF(storageFormat != ge::FORMAT_ND || originFormat != ge::FORMAT_ND,
+                    OP_LOGE(context->GetNodeName(), "Input %s must use ND format (storage=%d, origin=%d).",
+                            inputNames[idx], static_cast<int>(storageFormat), static_cast<int>(originFormat)),
+                    return ge::GRAPH_FAILED);
+        auto shape = context->GetInputShape(idx);
+        OP_CHECK_NULL_WITH_CONTEXT(context, shape);
+        OP_CHECK_IF(shape->GetStorageShape().GetDimNum() > MAX_RANK ||
+                        shape->GetOriginShape().GetDimNum() > MAX_RANK,
+                    OP_LOGE(context->GetNodeName(), "Input %s rank must not exceed 8.", inputNames[idx]),
+                    return ge::GRAPH_FAILED);
+    }
 
     // Verify all ND inputs have same shape
     for (int idx : {1, 2, 3, 8}) { // mg=1, ms=2, mom=3, grad=8
