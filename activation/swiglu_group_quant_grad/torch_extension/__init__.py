@@ -12,14 +12,20 @@ from .swiglu_group_quant_grad import (
     swiglu_group_quant_backward,
     swiglu_group_quant_backward_mx,
 )
+from .swiglu_group_dual_quant_backward import swiglu_group_dual_quant_backward
 from .graph_convert_swiglu_group_quant_grad import (
     convert_swiglu_group_quant_backward,
     convert_swiglu_group_quant_backward_mx,
+)
+from .graph_convert_swiglu_group_dual_quant_backward import (
+    convert_swiglu_group_dual_quant_backward,
 )
 
 __all__ = [
     "swiglu_group_quant_backward",
     "swiglu_group_quant_backward_mx",
+    "swiglu_group_dual_quant_backward",
     "convert_swiglu_group_quant_backward",
     "convert_swiglu_group_quant_backward_mx",
+    "convert_swiglu_group_dual_quant_backward",
 ]
