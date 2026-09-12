@@ -53,6 +53,7 @@ jobs:
             unset NB_RDECO_TOOL_PATH
             unset NB_RDECO_ENABLE
             export BOOSTER=NextCache
+            export NB_TASK_TIMEOUT=360
             env|grep NB
             env|grep XCACHE
             export JOB_NUM=96
