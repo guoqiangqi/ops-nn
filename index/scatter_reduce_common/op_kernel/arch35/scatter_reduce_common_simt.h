@@ -122,8 +122,8 @@ public:
     __aicore__ inline void SortPhase3bCombine(ADDR_T M, ADDR_T sliceSize, ADDR_T c0, ADDR_T chunkW, ADDR_T sAlign,
                                               int32_t ownerSplitRow, ADDR_T ownerSplitEnd, LocalTensor<AccT>& accUb,
                                               LocalTensor<PARAMS_T>& varUb, LocalTensor<AccT>& rowAccUb,
-                                              LocalTensor<int32_t>& tmp, event_t evMV0, event_t evVM3, event_t evM3M2,
-                                              event_t evVM2, const DataCopyExtParams& cp,
+                                              LocalTensor<int32_t>& tmp, LocalTensor<uint8_t>& preMask, event_t evMV0,
+                                              event_t evVM3, event_t evM3M2, event_t evVM2, const DataCopyExtParams& cp,
                                               const DataCopyExtParams& cpAcc, const DataCopyPadExtParams<PARAMS_T>& pad,
                                               const DataCopyPadExtParams<AccT>& padAcc);
     // sort-based ROW-split reducer for DIV (defined in scatter_reduce_common_sort.h): same global sort, but
@@ -147,10 +147,43 @@ public:
     __aicore__ inline void SortIndicesSmallM(ADDR_T M);
     __aicore__ inline void SortLocalRuns(ADDR_T M, ADDR_T P2, ADDR_T runLen0, int curSel);
     __aicore__ inline void SortMergeTree(ADDR_T M, ADDR_T P2, ADDR_T runLen0, ADDR_T nRounds, int curSel);
-    // CHUNK_MAX = widest phase-3 column chunk that fits its UB budget; sliceSize is tiled into CHUNK_MAX columns.
-    // (Phase-1 sort UB is bounded by SORT_TILE, not M -- the tiled merge-sort means there is no M gate at all.)
-    static constexpr uint32_t P3_COL_BYTES = 2u * sizeof(AccT) + (8u + 1u) * sizeof(PARAMS_T);
-    static constexpr ADDR_T CHUNK_MAX = static_cast<ADDR_T>(((176u * 1024u) / P3_COL_BYTES) / 32u * 32u);
+    // phase-3 暂存 buffer 的分配(定义在 scatter_reduce_common_sort.h)。
+    __aicore__ inline void InitScratchBuffers(TBuf<TPosition::VECCALC>& bTmp, TBuf<TPosition::VECCALC>& bPreMask,
+                                              LocalTensor<int32_t>& tmp, LocalTensor<uint8_t>& preMask, ADDR_T cPad,
+                                              ADDR_T chunk);
+    // 跳过归前一个核的左边缘段(定义在 scatter_reduce_common_sort.h)。
+    __aicore__ inline ADDR_T SkipSpilledLeftEdge(ADDR_T k, ADDR_T M);
+    // 本核是否整体接管该段(定义在 scatter_reduce_common_sort.h)。
+    __aicore__ inline bool TakeSegmentWhole(ADDR_T segEnd, ADDR_T posEnd);
+    // 取较小值。
+    __aicore__ inline ADDR_T Min(ADDR_T a, ADDR_T b);
+    // MUL 浮点路径专用的掩码区分配(定义在 scatter_reduce_common_sort.h)。
+    __aicore__ inline void InitPreMask(TBuf<TPosition::VECCALC>& bPreMask, LocalTensor<uint8_t>& preMask, ADDR_T chunk);
+    // MUL 的 partial × var 三步(记特征/相乘/兜底), 定义在 scatter_reduce_common_sort.h。
+    __aicore__ inline void MulWithNonFiniteFix(LocalTensor<AccT>& accUb, LocalTensor<PARAMS_T>& varUb,
+                                               LocalTensor<AccT>& rowAccUb, LocalTensor<int32_t>& tmp,
+                                               LocalTensor<uint8_t>& preMask, ADDR_T chunkW);
+    // Mul 前记录 partial 的零/无穷/符号三个特征(定义在 scatter_reduce_common_sort.h)。
+    __aicore__ inline void MarkPartialTraits(LocalTensor<AccT>& accUb, LocalTensor<int32_t>& tmp,
+                                             LocalTensor<uint8_t>& preMask, ADDR_T chunkW);
+    // MUL 浮点路径的 0*inf 兜底(定义在 scatter_reduce_common_sort.h): 含 Mul 本身,
+    // 前后各做一次掩码判定, 把 var==0 与 |var|=inf 两侧收敛到 sign(partial)*var。
+    __aicore__ inline void FixNonFiniteProduct(LocalTensor<AccT>& accUb, LocalTensor<PARAMS_T>& varUb,
+                                               LocalTensor<AccT>& rowAccUb, LocalTensor<int32_t>& tmp,
+                                               LocalTensor<uint8_t>& preMask, ADDR_T chunkW);
+    // 3b 借 varUb 存放的掩码张数: var!=0 / var==+inf / var==-inf / 两侧合并 / 需修正 共 5 张。
+    static constexpr uint32_t COMBINE_MASK_COUNT = 5;
+    // Mul 前在 preMask 暂存的掩码张数: partial==±0 / |partial|==inf / partial 符号 共 3 张。
+    static constexpr uint32_t PRE_MASK_COUNT = 3;
+    // 单张位掩码按 32B 对齐后占的字节数。
+    __aicore__ static inline uint32_t MaskStrideBytes(uint32_t elems)
+    {
+        static_assert(UB_BLOCK_BYTES == AscendC::ONE_BLK_SIZE, "block 对齐常量须与 AscendC 保持一致");
+        return (elems + MASK_ELEMS_PER_BLOCK - 1U) / MASK_ELEMS_PER_BLOCK * UB_BLOCK_BYTES;
+    }
+    // phase-3 的列切分上限不在 kernel 侧定死: host 用 GetCoreMemSize 取到 UB 实测容量, 按类型折算
+    // 每列存活开销(accUb+rowAccUb+varUb+updQue深度8+tmp+MUL的preMask)后反解, 经 tiling 的 ubChunkMax 下发。
+    // sliceSize 只是被切成若干个这样的 chunk, 不构成上限, 故任一轴再大也不会不支持。
     // Shared deep-prefetch fold skeleton for MUL and MAX/MIN (defined in scatter_reduce_common_sort.h): primes
     // the scattered loads, keeps AHEAD in flight, and applies the Mode-selected fold (MUL product / MAX/MIN
     // max-min) per row with each path's exact PipeBarrier rhythm. MulRangeIntoAcc / MaxMinRangeIntoAcc are thin

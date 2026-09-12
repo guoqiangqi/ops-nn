@@ -21,6 +21,8 @@
 #ifndef SCATTER_REDUCE_COMMON_SORT_H
 #define SCATTER_REDUCE_COMMON_SORT_H
 
+#include <cfloat>
+
 // Deep-prefetch fold skeleton shared by MUL and MAX/MIN: prime PREFETCH_DEPTH-1 scattered loads, then walk
 // the range keeping AHEAD loads in flight to hide the DMA latency, applying the Mode-selected fold per row. The
 // prefetch mechanics (prime DataCopyPad + per-iteration AHEAD prefetch DataCopyPad/AllocTensor/EnQue + DeQue/
@@ -467,6 +469,49 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
     }
 }
 
+// MUL 浮点路径在 Mul 之前要记下 partial 的特征, 而此刻 varUb 仍被 LoadWiden 的 Cast 占着,
+// 不能借用, 故单独开一小块掩码区; 规模跟着 host 下发的列上限走, 不写死。其余 Mode 不需要。
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::InitPreMask(
+    TBuf<TPosition::VECCALC>& bPreMask, LocalTensor<uint8_t>& preMask, ADDR_T chunk)
+{
+    if constexpr (Mode == MODE_MUL) {
+        pipe_.InitBuffer(bPreMask, MaskStrideBytes(static_cast<uint32_t>(chunk)) * PRE_MASK_COUNT);
+        preMask = bPreMask.Get<uint8_t>();
+    }
+}
+
+// 本核是否整体接管该段。段完整落在范围内自然整体处理; MUL 浮点路径则一律整体接管(行归属),
+// 因为 updates 单独连乘会脱离 var 的量级约束而溢出 —— 同 SortDivRowProcess 的取舍。
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline bool ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::TakeSegmentWhole(ADDR_T segEnd,
+                                                                                              ADDR_T posEnd)
+{
+    if constexpr (Mode == MODE_MUL && AscendC::IsSameType<AccT, float>::value) {
+        return true;
+    }
+    return segEnd <= posEnd;
+}
+
+// 取较小值(避免三目表达式占行, 且语义直白)。
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline ADDR_T ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Min(ADDR_T a, ADDR_T b)
+{
+    return (a < b) ? a : b;
+}
+
+// MUL 浮点走行归属时, 左边缘那段由前一个核整体接管, 本核直接跳过它; 其余 Mode 原样返回。
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline ADDR_T ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SkipSpilledLeftEdge(ADDR_T k, ADDR_T M)
+{
+    if constexpr (Mode == MODE_MUL && AscendC::IsSameType<AccT, float>::value) {
+        while (k > 0 && k < M && sortedIdxGm_.GetValue(k) == sortedIdxGm_.GetValue(k - 1)) {
+            k++;
+        }
+    }
+    return k;
+}
+
 // Sort-based position-split reducer for MUL/MAX/MIN (all three are associative+commutative, so a row's
 // updates can be split across cores and combined). Phase1 (SortIndices) groups equal indices contiguously.
 // Phase3: every core walks the sorted array, owns the segments whose start falls in its count-balanced
@@ -502,7 +547,8 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
     // CHUNK = min(sliceSize, CHUNK_MAX), where CHUNK_MAX is the widest chunk that fits the phase-3 UB budget.
     // This makes sliceSize unbounded -- the chunk is a UB-derived tile, not a cap.
     constexpr int32_t PREFETCH_DEPTH = 8;
-    const ADDR_T CHUNK = sliceSize < CHUNK_MAX ? sliceSize : CHUNK_MAX; // CHUNK_MAX: class-level, UB-derived
+    // 列切分上限由 host 按 UB 实测容量反解后下发(见 tiling 的 ubChunkMax), kernel 只做取小。
+    const ADDR_T CHUNK = Min(sliceSize, static_cast<ADDR_T>(tiling_.ubChunkMax));
     const uint32_t cPad = (static_cast<uint32_t>(CHUNK) + 31) / 32 * 32;
     const ADDR_T sAlign = (CHUNK + 7) / 8 * 8; // per-core partial slot stride (one chunk wide)
     TBuf<TPosition::VECCALC> bAcc, bVar, bRowAcc;
@@ -514,14 +560,13 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
     LocalTensor<ACC> accUb = bAcc.Get<ACC>();
     LocalTensor<PARAMS_T> varUb = bVar.Get<PARAMS_T>();
     LocalTensor<ACC> rowAccUb = bRowAcc.Get<ACC>();
-    // MAX/MIN int8 needs a signed-extend scratch (the int32 widen is zero-extended); MUL never sign-extends
-    // (its product is mod-256 correct through int32 wrapping), so its UB layout is unchanged by this guard.
-    TBuf<TPosition::VECCALC> bTmp;
-    LocalTensor<int32_t> tmp;
-    if constexpr (Mode != MODE_MUL) {
-        pipe_.InitBuffer(bTmp, cPad * sizeof(int32_t));
-        tmp = bTmp.Get<int32_t>();
-    }
+    // MAX/MIN int8 needs a signed-extend scratch (the int32 widen is zero-extended). MUL 的浮点路径要在 3b
+    // 里救 inf*0, 需要两段 ACC 宽暂存(partial 副本 + ±var), 故按 Mode 取不同大小。
+    TBuf<TPosition::VECCALC> bTmp, bPreMask;
+    LocalTensor<uint8_t> preMask;
+    pipe_.InitBuffer(bTmp, cPad * sizeof(int32_t));
+    LocalTensor<int32_t> tmp = bTmp.Get<int32_t>();
+    InitPreMask(bPreMask, preMask, CHUNK);
     const event_t evMV0 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE2_V));
     const event_t evVM3 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_MTE3));
     const event_t evM3M2 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE3_MTE2));
@@ -549,7 +594,7 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
                                           AscendC::DcciDst::CACHELINE_OUT>(partialGm_);
         AscendC::SyncAll(); // #2: every contributing core's partial for this chunk is in the workspace
         SortPhase3bCombine(M, sliceSize, c0, chunkW, sAlign, ownerSplitRow, ownerSplitEnd, accUb, varUb, rowAccUb, tmp,
-                           evMV0, evVM3, evM3M2, evVM2, cp, cpAcc, pad, padAcc);
+                           preMask, evMV0, evVM3, evM3M2, evVM2, cp, cpAcc, pad, padAcc);
         // barrier before the next chunk reuses the partial workspace: this chunk's 3b reads of partialGm_
         // must finish before the next chunk's 3a overwrites the same per-core slots (different cores). The
         // last chunk has no successor, so skip it (single-chunk cases pay no extra barrier).
@@ -575,7 +620,10 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
     // -------- Phase 3a: in-range product for columns [c0,c0+chunkW). Whole segments -> var; segments
     // spanning a core boundary -> partial to partialGm_[core], combined by the owner in phase 3b. --------
     ADDR_T k = posBegin;
-    if (k > 0 && sortedIdxGm_.GetValue(k) == sortedIdxGm_.GetValue(k - 1)) { // left edge spilled in
+    // MUL 浮点走行归属(见下方 segEnd>posEnd 分支的说明): 左边缘段整体归前一个核, 本核直接跳过。
+    // MUL 浮点走行归属: 左边缘段归前一个核, 本核跳过
+    if (k = SkipSpilledLeftEdge(k, M);
+        k > 0 && k < posEnd && sortedIdxGm_.GetValue(k) == sortedIdxGm_.GetValue(k - 1)) { // left edge spilled in
         int32_t r = sortedIdxGm_.GetValue(k);
         ADDR_T s = k;
         while (k < posEnd && sortedIdxGm_.GetValue(k) == r) {
@@ -617,7 +665,11 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
             continue;
         }
         const ADDR_T base = static_cast<ADDR_T>(r) * sliceSize + c0;
-        if (segEnd <= posEnd) { // complete within range -> var-first fold, write var
+        // MUL 浮点采用行归属: 跨出本核范围的段也由起始核整体折叠(var-first), 不拆成跨核 partial。
+        // 理由与 SortDivRowProcess 相同 —— updates 单独连乘会冲出 fp32 范围("the divisor product
+        // overflows"), 而 var 从头参与时中间值受其量级约束。拆分虽能分摊热点行, 但会把本可表示的
+        // 结果算成 ±inf, 与参考实现(var-first)的折叠顺序产生系统性分歧。
+        if (TakeSegmentWhole(segEnd, posEnd)) { // var-first fold, write var
             LoadWiden(accUb, varUb, outputGm_, base, chunkW, evMV0, cp, pad);
             if constexpr ((Mode == MODE_MAX || Mode == MODE_MIN) && AscendC::IsSameType<PARAMS_T, int8_t>::value) {
                 ShiftRight(tmp, accUb, static_cast<int32_t>(7), static_cast<int32_t>(chunkW));
@@ -634,7 +686,9 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
             // the store (MTE3) reads accUb/varUb; the NEXT segment's load (MTE2) reuses them -> wait
             SetFlag<HardEvent::MTE3_MTE2>(evM3M2);
             WaitFlag<HardEvent::MTE3_MTE2>(evM3M2);
-        } else { // owner of a split row -> pure in-range partial, finish in 3b
+            if (segEnd > posEnd)
+                break; // 该段已整体处理完, 后续位置归下一个核
+        } else {       // owner of a split row -> pure in-range partial, finish in 3b
             uint32_t p0 = originPosGm_.GetValue(segStart);
             LoadWiden(accUb, varUb, xGm_, static_cast<ADDR_T>(p0) * sliceSize + c0, chunkW, evMV0, cp, pad);
             if constexpr ((Mode == MODE_MAX || Mode == MODE_MIN) && AscendC::IsSameType<PARAMS_T, int8_t>::value) {
@@ -655,6 +709,85 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
     }
 }
 
+// MUL 的 partial × var: Mul 前记特征、Mul、再按特征兜底 0*inf —— 三步固定成对出现, 合为一处。
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::MulWithNonFiniteFix(
+    LocalTensor<AccT>& accUb, LocalTensor<PARAMS_T>& varUb, LocalTensor<AccT>& rowAccUb, LocalTensor<int32_t>& tmp,
+    LocalTensor<uint8_t>& preMask, ADDR_T chunkW)
+{
+    MarkPartialTraits(accUb, tmp, preMask, chunkW);
+    Mul(accUb, accUb, rowAccUb, static_cast<int32_t>(chunkW));
+    FixNonFiniteProduct(accUb, varUb, rowAccUb, tmp, preMask, chunkW);
+}
+
+// Mul 之前记下 partial 的三个特征(是否为 ±0 / 是否为 ±inf / 零的符号): Mul 会就地覆盖它。
+// 零符号按 int32 解释判定 —— -0.0 的位模式 0x80000000 为负, 浮点比较做不到(-0.0 < 0 为假)。
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::MarkPartialTraits(
+    LocalTensor<AccT>& accUb, LocalTensor<int32_t>& tmp, LocalTensor<uint8_t>& preMask, ADDR_T chunkW)
+{
+    using ACC = AccT;
+    if constexpr (!AscendC::IsSameType<ACC, float>::value) {
+        return; // 整型 MUL 按 mod 2^32 回绕, 不产生 inf/NaN, 无需兜底
+    } else {
+        constexpr float kFltMax = FLT_MAX; // <cfloat>, 非写死字面量
+        const uint32_t mStride = MaskStrideBytes(static_cast<uint32_t>(chunkW));
+        const int32_t w = static_cast<int32_t>(chunkW);
+        LocalTensor<ACC> absP = tmp.template ReinterpretCast<ACC>();
+        CompareScalar(preMask, accUb, static_cast<ACC>(0), CMPMODE::EQ, w);
+        CompareScalar(preMask[2U * mStride], accUb.template ReinterpretCast<int32_t>(), static_cast<int32_t>(0),
+                      CMPMODE::LT, w);
+        Abs(absP, accUb, w);
+        PipeBarrier<PIPE_V>();
+        CompareScalar(preMask[mStride], absP, kFltMax, CMPMODE::GT, w);
+        PipeBarrier<PIPE_V>();
+    }
+}
+
+// MUL 浮点路径的 0*inf 兜底: IEEE 下 0*inf 与 inf*0 都得 NaN, 而参考实现按 var-first 折叠时
+// 这两种朝向分别收敛到 ±0 与 ±inf, 符号均为 var 符号 XOR partial 符号, 即 sign(partial)*var
+// —— 故两侧共用一个修正值。触发条件精确限定为下面两条: updates 自带 NaN 时 partial 即 NaN,
+// 那种 NaN 是正确结果, 不能拿"结果是 NaN"当判据; var==0 且 partial 有限时 Mul 本身已给出符号
+// 正确的 ±0, 也不可强改为 +0。掩码借 varUb(NarrowStore 前空闲), 每张只写一次读一次, 不复用。
+//   var==0    且 |partial|=inf -> ±0
+//   |var|=inf 且  partial ==0  -> ±inf
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::FixNonFiniteProduct(
+    LocalTensor<AccT>& accUb, LocalTensor<PARAMS_T>& varUb, LocalTensor<AccT>& rowAccUb, LocalTensor<int32_t>& tmp,
+    LocalTensor<uint8_t>& preMask, ADDR_T chunkW)
+{
+    using ACC = AccT;
+    if constexpr (!AscendC::IsSameType<ACC, float>::value) {
+        return; // 同 MarkPartialTraits: 整型路径无 inf/NaN
+    } else {
+        constexpr float kFltMax = FLT_MAX;
+        const uint32_t mStride = MaskStrideBytes(static_cast<uint32_t>(chunkW));
+        const int32_t w = static_cast<int32_t>(chunkW);
+        const int32_t maskLen = static_cast<int32_t>((static_cast<uint32_t>(chunkW) + MASK_BITS_PER_BYTE - 1U) /
+                                                     MASK_BITS_PER_BYTE);
+        // Mul 之后 varUb 可安全借用: Mul 依赖 rowAccUb, 已逼停 LoadWiden 的 Cast。
+        LocalTensor<uint8_t> mbuf = varUb.template ReinterpretCast<uint8_t>();
+        LocalTensor<uint8_t> mFix = mbuf[4U * mStride];
+        LocalTensor<ACC> signedVar = tmp.template ReinterpretCast<ACC>();
+        CompareScalar(mbuf, rowAccUb, static_cast<ACC>(0), CMPMODE::EQ, w); // var == ±0
+        Abs(signedVar, rowAccUb, w);
+        PipeBarrier<PIPE_V>();
+        CompareScalar(mbuf[mStride], signedVar, kFltMax, CMPMODE::GT, w); // |var| == inf
+        PipeBarrier<PIPE_V>();
+        And(mbuf[2U * mStride], mbuf, preMask[mStride], maskLen); // var==0 且 |partial|=inf
+        And(mbuf[3U * mStride], mbuf[mStride], preMask, maskLen); // |var|=inf 且 partial==0
+        PipeBarrier<PIPE_V>();
+        Or(mFix, mbuf[2U * mStride], mbuf[3U * mStride], maskLen);
+        Duplicate(signedVar, static_cast<ACC>(-1), w); // sign(partial) * var
+        PipeBarrier<PIPE_V>();
+        Select(signedVar, preMask[2U * mStride], signedVar, static_cast<ACC>(1), SELMODE::VSEL_TENSOR_SCALAR_MODE, w);
+        PipeBarrier<PIPE_V>();
+        Mul(signedVar, signedVar, rowAccUb, w);
+        PipeBarrier<PIPE_V>();
+        Select(accUb, mFix, signedVar, accUb, SELMODE::VSEL_TENSOR_TENSOR_MODE, w);
+    }
+}
+
 // SortReduceProcess Phase 3b: the owner of a split row folds the covering cores' in-range partials (blockIdx+1
 // .. while their range start is inside the segment) plus var[r], then narrow-stores var[r]. A no-op when this
 // core did not own a split row.
@@ -662,8 +795,9 @@ template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
 __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortPhase3bCombine(
     ADDR_T M, ADDR_T sliceSize, ADDR_T c0, ADDR_T chunkW, ADDR_T sAlign, int32_t ownerSplitRow, ADDR_T ownerSplitEnd,
     LocalTensor<AccT>& accUb, LocalTensor<PARAMS_T>& varUb, LocalTensor<AccT>& rowAccUb, LocalTensor<int32_t>& tmp,
-    event_t evMV0, event_t evVM3, event_t evM3M2, event_t evVM2, const DataCopyExtParams& cp,
-    const DataCopyExtParams& cpAcc, const DataCopyPadExtParams<PARAMS_T>& pad, const DataCopyPadExtParams<AccT>& padAcc)
+    LocalTensor<uint8_t>& preMask, event_t evMV0, event_t evVM3, event_t evM3M2, event_t evVM2,
+    const DataCopyExtParams& cp, const DataCopyExtParams& cpAcc, const DataCopyPadExtParams<PARAMS_T>& pad,
+    const DataCopyPadExtParams<AccT>& padAcc)
 {
     using ACC = AccT;
     // -------- Phase 3b: owner folds the covering cores' partials (blockIdx+1.. while their range start is
@@ -696,17 +830,7 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
             PipeBarrier<PIPE_V>();
         }
         if constexpr (Mode == MODE_MUL) {
-            Mul(accUb, accUb, rowAccUb, static_cast<int32_t>(chunkW));
-            if constexpr (AscendC::IsSameType<ACC, float>::value) {
-                // var==0 must absorb to 0 even when this split row's var-less update partial overflowed to
-                // +inf (0*inf=NaN otherwise; the reference folds var-first so 0 wins). rowAccUb still holds
-                // var[r]; borrow varUb (free until NarrowStore) as the compare mask. Float only -- integer
-                // MUL wraps mod 2^32 (no inf), so 0*x=0 already.
-                LocalTensor<uint8_t> zmask = varUb.template ReinterpretCast<uint8_t>();
-                CompareScalar(zmask, rowAccUb, static_cast<ACC>(0), CMPMODE::NE, static_cast<int32_t>(chunkW));
-                Select(accUb, zmask, accUb, static_cast<ACC>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE,
-                       static_cast<int32_t>(chunkW));
-            }
+            MulWithNonFiniteFix(accUb, varUb, rowAccUb, tmp, preMask, chunkW);
         } else if constexpr (Mode == MODE_MAX) {
             Max(accUb, accUb, rowAccUb, static_cast<int32_t>(chunkW));
         } else {
@@ -804,7 +928,8 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
         return;
     }
     constexpr int32_t PREFETCH_DEPTH = 8;
-    const ADDR_T CHUNK = sliceSize < CHUNK_MAX ? sliceSize : CHUNK_MAX; // full-slice column tile (UB-derived)
+    // 列切分上限同样取 host 下发值(见 tiling 的 ubChunkMax), kernel 只做取小。
+    const ADDR_T CHUNK = Min(sliceSize, static_cast<ADDR_T>(tiling_.ubChunkMax));
     const uint32_t cPad = (static_cast<uint32_t>(CHUNK) + 31) / 32 * 32;
     // The sorted index / originPos arrays are read straight from GM (sortedIdxGm_/originPosGm_) -- the row-split
     // walk only touches this core's O(M/P) positions, so UB staging (which the old column-split needed for its
