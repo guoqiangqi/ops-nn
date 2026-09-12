@@ -50,7 +50,7 @@ struct V2MxPolicy {
     }
 
     template <bool hasClampLimit, bool hasWeight, typename TW>
-    __aicore__ static inline void Prepare(const LocalTensor<T0>&, const LocalTensor<float>& u,
+    __aicore__ static inline void Prepare(const LocalTensor<T0>& origin, const LocalTensor<float>& u,
                                           const LocalTensor<uint8_t>& scale, const LocalTensor<float>& invScale,
                                           const LocalTensor<T0>& a, const LocalTensor<T0>& b,
                                           const LocalTensor<TW>& weight, float clampLimit, float alpha, float bias,
@@ -59,8 +59,9 @@ struct V2MxPolicy {
         // FP4 derives its own scale from U below; skip the unused FP8 scale work.
         constexpr bool prepareScale1 =
             !(IsSameType<T1, fp4x2_e2m1_t>::value || IsSameType<T1, fp4x2_e1m2_t>::value);
-        SwigluGroupQuantV2Kernel::PrepareUAndScale1<T0, T1, TW, hasClampLimit, hasWeight, prepareScale1>(
-            u, scale, invScale, a, b, weight, clampLimit, alpha, bias, rows, storageCols, cols);
+        SwigluGroupQuantV2Kernel::PrepareUAndScale1<T0, T1, TW, hasClampLimit, hasWeight, prepareScale1, outputOrigin>(
+            u, scale, invScale, a, b, weight, clampLimit, alpha, bias, rows, storageCols, cols,
+            outputOrigin ? (__ubuf__ T0*)origin.GetPhyAddr() : nullptr);
     }
 
     __aicore__ static inline void Quantize(const LocalTensor<T1>& y, const LocalTensor<float>& u,

@@ -46,9 +46,15 @@ extern "C" __global__ __aicore__ void swiglu_group_quant(GM_ADDR x, GM_ADDR weig
     int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
     if (TILING_KEY_IS(MX_QUANT_V2_TILING_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantV2TilingData, tilingData, tiling);
-        SwigluGroupQuant::SwigluMxQuantV2Perf<DTYPE_X, DTYPE_Y, DTYPE_Y_SCALE, false> op;
-        op.Init(x, weight, groupIndex, y, yScale, yOrigin, userWs, &tilingData, &pipe);
-        op.Process();
+        if ((tilingData.flags & (1U << 3)) != 0) {
+            SwigluGroupQuant::SwigluMxQuantV2Perf<DTYPE_X, DTYPE_Y, DTYPE_Y_SCALE, true> op;
+            op.Init(x, weight, groupIndex, y, yScale, yOrigin, userWs, &tilingData, &pipe);
+            op.Process();
+        } else {
+            SwigluGroupQuant::SwigluMxQuantV2Perf<DTYPE_X, DTYPE_Y, DTYPE_Y_SCALE, false> op;
+            op.Init(x, weight, groupIndex, y, yScale, yOrigin, userWs, &tilingData, &pipe);
+            op.Process();
+        }
     } else if (TILING_KEY_IS(BLOCK_QUANT_TILING_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantTilingData, tilingData, tiling);
         SwigluGroupQuant::SwigluGroupQuantPerf<DTYPE_X, DTYPE_Y, DTYPE_Y_SCALE, false> op;
