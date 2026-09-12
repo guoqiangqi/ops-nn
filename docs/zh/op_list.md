@@ -1919,16 +1919,6 @@
   </tr>
   <tr>
     <td>index</td>
-    <td><a href="../../index/inplace_update/README.md">inplace_update</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>根据indices将 updates 中的值更新到 x 中，实现原地更新操作。</td>
-  </tr>
-  <tr>
-    <td>index</td>
     <td><a href="../../index/kth_value/README.md">kth_value</a></td>
     <td>✓</td>
     <td>✓</td>
