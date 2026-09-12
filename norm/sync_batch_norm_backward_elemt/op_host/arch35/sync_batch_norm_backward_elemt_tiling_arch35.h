@@ -29,13 +29,12 @@ class SyncBatchNormBackwardElemtTiling {
 public:
     explicit SyncBatchNormBackwardElemtTiling(gert::TilingContext* context) : tilingContext(context){};
     ge::graphStatus RunTiling();
-    SyncBatchNormBackwardElemtTilingData* tiling;
 
 protected:
     ge::graphStatus CalcOutputDtype();
     ge::graphStatus CalcInputDtype();
     ge::graphStatus CheckShape();
-    ge::graphStatus SetTilingData();
+    ge::graphStatus SetTilingData(int64_t blockDim);
 
 private:
     gert::TilingContext* tilingContext;
