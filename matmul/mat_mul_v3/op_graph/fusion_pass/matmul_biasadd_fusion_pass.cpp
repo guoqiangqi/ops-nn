@@ -129,6 +129,45 @@ bool HasOffsetWInput(const AscendString& opTypeStr)
     return opTypeStr == kOpTypeMatMulV2 || opTypeStr == kOpTypeBatchMatMulV2;
 }
 
+bool CheckA5RowBias(const GNode& matmulOpNode, const GNode& addOpNode)
+{
+    fe::PlatFormInfos platformInfo;
+    fe::OptionalInfos optionalInfo;
+    std::string npuArch;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) !=
+        GRAPH_SUCCESS) {
+        return false;
+    }
+    platformInfo.GetPlatformRes("version", "NpuArch", npuArch);
+    if (npuArch != "3510") {
+        return false;
+    }
+    const auto consumers = addOpNode.GetOutDataNodesAndPortIndexs(0);
+    if (consumers.size() != 1 || !IsType(consumers[0].first, "Relu")) {
+        return false;
+    }
+    const int32_t biasIdx = IsMatMulType(addOpNode.GetInDataNodesAndPortIndexs(0).first) ? 1 : 0;
+    TensorDesc biasDesc;
+    TensorDesc matmulDesc;
+    TensorDesc addDesc;
+    if (addOpNode.GetInputDesc(biasIdx, biasDesc) != GRAPH_SUCCESS ||
+        matmulOpNode.GetOutputDesc(0, matmulDesc) != GRAPH_SUCCESS ||
+        addOpNode.GetOutputDesc(0, addDesc) != GRAPH_SUCCESS) {
+        return false;
+    }
+    const auto biasShape = biasDesc.GetShape().GetDims();
+    const auto outputShape = matmulDesc.GetShape().GetDims();
+    // Only extend Add fusion for a proven [1, N] row bias; keep the existing 1D path unchanged.
+    if (biasShape.size() != k2D || biasShape[0] != 1 || outputShape.size() < k2D ||
+        (!IsBatchMatMulType(matmulOpNode) && outputShape.size() != k2D) || biasShape[1] <= 0 ||
+        biasShape[1] != outputShape.back() || outputShape != addDesc.GetShape().GetDims() ||
+        biasDesc.GetDataType() != matmulDesc.GetDataType() || addDesc.GetDataType() != matmulDesc.GetDataType()) {
+        OPS_LOG_I(kPassName, "A5 row bias must be [1, N] with matching output shape and dtype.");
+        return false;
+    }
+    return true;
+}
+
 bool CheckAddDtype(const GNode& matmulOpNode, const GNode& addOpNode)
 {
     TensorDesc input0Desc;
@@ -141,8 +180,7 @@ bool CheckAddDtype(const GNode& matmulOpNode, const GNode& addOpNode)
     auto firstShape = input0Desc.GetShape().GetDims();
     auto secondShape = input1Desc.GetShape().GetDims();
     if (firstShape.size() != 1 && secondShape.size() != 1) {
-        OPS_LOG_I(kPassName, "Added input is not equaled to 1");
-        return false;
+        return CheckA5RowBias(matmulOpNode, addOpNode);
     }
 
     int64_t biasDim = 0;
