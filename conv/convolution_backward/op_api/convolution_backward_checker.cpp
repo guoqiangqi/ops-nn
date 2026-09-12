@@ -777,9 +777,9 @@ bool ConvolutionBackwardChecker::CheckConvChannelAndGroup()
 bool ConvolutionBackwardChecker::CheckConv3DTransposedShape(const op::Shape& inputShape, const op::Shape& weightShape,
                                                             const op::Shape& gradOutShape)
 {
-    int64_t depthIdx = 2;  // NCDHW
-    int64_t heightIdx = 3; // NCDHW
-    int64_t widthIdx = 4;  // NCDHW
+    const int64_t depthIdx = NCDHW_D_DIM;
+    const int64_t heightIdx = NCDHW_H_DIM;
+    const int64_t widthIdx = NCDHW_W_DIM;
     if (!CheckResolutionGEKernelShape(inputShape, weightShape, params_, depthIdx) ||
         !CheckResolutionGEKernelShape(inputShape, weightShape, params_, heightIdx) ||
         !CheckResolutionGEKernelShape(inputShape, weightShape, params_, widthIdx)) {
@@ -809,9 +809,9 @@ bool ConvolutionBackwardChecker::CheckConv3DNonTransposedShape(const op::Shape& 
     struct ExpectValue expectValue = {};
     int64_t gradOutputCout = 0;
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
-        int64_t depthIdx = 2;  // NCDHW
-        int64_t heightIdx = 3; // NCDHW
-        int64_t widthIdx = 4;  // NCDHW
+        const int64_t depthIdx = NCDHW_D_DIM;
+        const int64_t heightIdx = NCDHW_H_DIM;
+        const int64_t widthIdx = NCDHW_W_DIM;
         gradOutputCout = gradOutShape.GetDim(1);
         if (!CheckResolutionGEKernelShape(inputShape, weightShape, params_, depthIdx) ||
             !CheckResolutionGEKernelShape(inputShape, weightShape, params_, heightIdx) ||
