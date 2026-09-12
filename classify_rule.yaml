@@ -2361,8 +2361,6 @@ VC8@ops-nn:
   src:
     release:
       style:
-        - ops/ops-nn/optim/sparse_apply_ftrl_v2/op_host/arch35/
-        - ops/ops-nn/optim/sparse_apply_ftrl_v2/op_kernel/arch35/
         - ops/ops-nn/optim/sparse_apply_rms_prop/op_host/arch35/
         - ops/ops-nn/optim/sparse_apply_rms_prop/op_kernel/arch35/
         - ops/ops-nn/index/scatter_elements/op_host/arch35/
@@ -2427,8 +2425,6 @@ VC8@ops-nn:
       kernel_style: null
     unrelease:
       test_code:
-        - ops/ops-nn/optim/sparse_apply_ftrl_v2/examples/
-        - ops/ops-nn/optim/sparse_apply_ftrl_v2/tests/
         - ops/ops-nn/optim/sparse_apply_rms_prop/examples/
         - ops/ops-nn/optim/sparse_apply_rms_prop/tests/
         - ops/ops-nn/index/scatter_elements/examples/
@@ -2470,8 +2466,6 @@ VC8@ops-nn:
       open_source: null
   llt:
     ut_filter:
-      - ops/ops-nn/optim/sparse_apply_ftrl_v2/op_host/
-      - ops/ops-nn/optim/sparse_apply_ftrl_v2/op_kernel/
       - ops/ops-nn/optim/sparse_apply_rms_prop/op_host/
       - ops/ops-nn/optim/sparse_apply_rms_prop/op_kernel/
       - ops/ops-nn/index/scatter_elements/op_host/
