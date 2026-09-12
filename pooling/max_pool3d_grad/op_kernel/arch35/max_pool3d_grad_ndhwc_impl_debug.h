@@ -19,7 +19,7 @@
 #ifndef MAX_POOL3D_GRAD_NDHWC_IMPL_DEBUG_H
 #define MAX_POOL3D_GRAD_NDHWC_IMPL_DEBUG_H
 
-// #define MAX_POOL3D_GRAD_NDHWC_DEBUG
+#define MAX_POOL3D_GRAD_NDHWC_DEBUG
 
 #include "max_pool3d_grad_ndhwc_small_kernel.h"
 
@@ -71,13 +71,12 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
                      (long long)vlT2_, (long long)argmaxBufferSize_);
 }
 
-// argmax 全量打印：每个值带双重真实坐标
-//   out(n,c,d,h,w)：argmax 落点的全局输出坐标（tile 内 dense [n][d][h][w][C] 按 Actual 尺寸分解）
-//   val + in(d,h,w)：argmax 值（输入空间 DHW 线性索引）及其反解坐标
+// argmax 紧凑打印：dense [n][d'][h'][w'][C] 顺序，仅打 c=0（各通道 argmax 相同），槽位顺序离线解码
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::DebugPrintArgmax(
     int64_t loopNum)
 {
+    (void)loopNum;
     PipeBarrier<PIPE_ALL>();   // 向量 store 对标量读可见
 
     LocalTensor<INDEX_T> argmaxLocal = argmaxBuff_.template Get<INDEX_T>();
@@ -88,49 +87,24 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
     int64_t dhwc = dArgmaxActual_ * hwc;
     int64_t actualCount = nOutputActual_ * dhwc;
 
-    int64_t hIn = tilingData_.base.hOutput;
-    int64_t wIn = tilingData_.base.wOutput;
-
+    NDHWC_DBG_PRINTF("[AR]\n");
+    // 设备端禁止除法/取模 (含 64 位): 用计数器代替 i % C
+    int64_t cCnt = 0;
     for (int64_t i = 0; i < actualCount; i++) {
         INDEX_T val = argmaxLocal.GetValue(i);
 
-        int64_t nIdx = i / dhwc;
-        int64_t rem = i % dhwc;
-        int64_t dIdx = rem / hwc;
-        rem = rem % hwc;
-        int64_t hIdx = rem / wc;
-        rem = rem % wc;
-        int64_t wIdx = rem / C;
-        int64_t cIdx = rem % C;
-
-        int64_t outN = nAxisIndex_ * tilingData_.base.highAxisInner + nIdx;
-        int64_t outC = cAxisIndex_ * tilingData_.cOutputInner + cIdx;
-        // argmax dense 布局按重算数 [n][d'][h'][w'][C]，全局输出坐标 = o0 + 局部序号
-        int64_t outD = dArgmaxActualStart_ + dIdx;
-        int64_t outH = hArgmaxActualStart_ + hIdx;
-        int64_t outW = wArgmaxActualStart_ + wIdx;
-
-        if (val < 0) {
-            NDHWC_DBG_PRINTF("[ARGMAX][b%d][loop%lld][i=%lld] out(n=%lld,c=%lld,d=%lld,h=%lld,w=%lld)"
-                             " val=%d (invalid)\n",
-                             (int32_t)blockIdx_, (long long)loopNum, (long long)i,
-                             (long long)outN, (long long)outC, (long long)outD,
-                             (long long)outH, (long long)outW, (int32_t)val);
+        // dense 布局 [n][d'][h'][w'][C]，C 最内层：仅打 c=0（各通道 argmax 相同）
+        if (cCnt != 0) {
+            cCnt++;
+            if (cCnt >= C) {
+                cCnt = 0;
+            }
             continue;
         }
-
-        int64_t inD = val / (hIn * wIn);
-        int64_t inRem = val % (hIn * wIn);
-        int64_t inH = inRem / wIn;
-        int64_t inW = inRem % wIn;
-
-        NDHWC_DBG_PRINTF("[ARGMAX][b%d][loop%lld][i=%lld] out(n=%lld,c=%lld,d=%lld,h=%lld,w=%lld)"
-                         " val=%d -> in(d=%lld,h=%lld,w=%lld)\n",
-                         (int32_t)blockIdx_, (long long)loopNum, (long long)i,
-                         (long long)outN, (long long)outC, (long long)outD,
-                         (long long)outH, (long long)outW, (int32_t)val,
-                         (long long)inD, (long long)inH, (long long)inW);
+        NDHWC_DBG_PRINTF(" %d\n", static_cast<int32_t>(val));
+        cCnt = 1;
     }
+    NDHWC_DBG_PRINTF("\n");
 }
 
 #else   // !MAX_POOL3D_GRAD_NDHWC_DEBUG —— 空实现，调用点零成本，用户可随时插桩

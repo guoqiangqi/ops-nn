@@ -124,6 +124,7 @@ struct Tiling4Pool3DGradCompileInfo {
 class Pool3DGradNCDHWSmallKernelCommonTiling {
 public:
     Pool3DGradNCDHWSmallKernelCommonTiling(Pool3DGradNCDHWInputInfo* input) : inputData(input) {}
+    virtual ~Pool3DGradNCDHWSmallKernelCommonTiling() = default;
 
     // 约定: IsMeetUBSize / IsMeetTargetCoreNum 需公开, 供 pool_grad_tiling_split_helper 模板调用
     bool IsMeetTargetCoreNum() const;
