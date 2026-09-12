@@ -36,6 +36,7 @@ constexpr uint32_t MAX_EXP_FOR_FP32 = 0x7f800000;
 constexpr int16_t SHR_NUM_FOR_BF16 = 7;
 constexpr int16_t SHR_NUM_FOR_FP32 = 23;
 constexpr uint32_t FP8_E4M3_MAX = 0x3b124925;
+constexpr uint32_t FP8_E5M2_MAX = 0x37924925;
 constexpr float FLOAT_MAX = 3.402823466e38F;
 
 constexpr uint16_t ABS_MASK_FOR_16BIT = 0x7fff;
@@ -1008,7 +1009,10 @@ SwigluGroupQuantGradMxBase<xDtype, y1Dtype, isGroupIdx, isWeight>::ComputeScaleC
     __ubuf__ uint8_t* mxScaleA2Addr, __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr,
     __ubuf__ uint16_t* mxScale2ReciprocalAddr, int64_t dataLenAB, __ubuf__ uint8_t* y1Addr)
 {
-    constexpr uint32_t localInvDtypeMax = FP8_E4M3_MAX;
+    uint32_t localInvDtypeMax = FP8_E4M3_MAX;
+    if constexpr (IsSameType<y1Dtype, fp8_e5m2_t>::value) {
+        localInvDtypeMax = FP8_E5M2_MAX;
+    }
     uint32_t scale1BIdx = ops::CeilDiv(dataLenAB, BLOCK_SIZE);
 
     __VEC_SCOPE__

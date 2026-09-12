@@ -24,7 +24,7 @@ aclnnStatus aclnnSwigluGroupQuantGrad(
 - Ascend950; `x` and `gradY` currently support FP16/BF16 and must have the same dtype.
 - `interleaved` supports only `false`; `blocksize` is fixed to 32.
 - `quantMode=-1` preserves the original backward path; `quantMode=5` enables dual-axis MX.
-- The MX path currently supports only `dstType=36` (FP8 E4M3FN).
+- The MX path supports `dstType=35` (FP8 E5M2) and `dstType=36` (FP8 E4M3FN).
 - `groupIndex` is one-dimensional INT64 in count mode. Every element is a group size and its sum is `keep`; quantization on axis -2 never crosses a group boundary.
 - `weight` and `yOrigin` must be supplied together. `weight` and `gradWeight` are FP32.
 

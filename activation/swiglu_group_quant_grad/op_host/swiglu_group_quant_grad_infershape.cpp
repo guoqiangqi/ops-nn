@@ -33,8 +33,11 @@ constexpr size_t OUTPUT_Y2 = 4;
 constexpr size_t OUTPUT_SCALE2 = 5;
 constexpr size_t ATTR_DIM = 1;
 constexpr size_t ATTR_QUANT_MODE = 5;
+constexpr size_t ATTR_DST_TYPE = 6;
 constexpr int64_t QUANT_NONE = -1;
 constexpr int64_t QUANT_DUAL_AXIS_MX = 5;
+constexpr int64_t FP8_E5M2 = 35;
+constexpr int64_t FP8_E4M3FN = 36;
 constexpr int64_t UNKNOWN_SHAPE_DIM = -1;
 constexpr size_t SPLIT_NUM = 2;
 
@@ -293,16 +296,32 @@ static ge::graphStatus InferDataTypeForSwigluGroupQuantGrad(gert::InferDataTypeC
 
     auto gradYDtype = context->GetInputDataType(INPUT_GRAD_Y);
     auto xDtype = context->GetInputDataType(INPUT_X);
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    auto quantMode = attrs->GetAttrPointer<int64_t>(ATTR_QUANT_MODE);
+    auto dstType = attrs->GetAttrPointer<int64_t>(ATTR_DST_TYPE);
+    OP_CHECK_NULL_WITH_CONTEXT(context, quantMode);
+    OP_CHECK_NULL_WITH_CONTEXT(context, dstType);
 
     if (gradYDtype != xDtype) {
         D_OP_LOGE("SwigluGroupQuantGrad", "input gradY and x dtype must be same.");
         return GRAPH_FAILED;
     }
+    if (*dstType != FP8_E5M2 && *dstType != FP8_E4M3FN) {
+        D_OP_LOGE("SwigluGroupQuantGrad", "dst_type must be 35 (FLOAT8_E5M2) or 36 (FLOAT8_E4M3FN).");
+        return GRAPH_FAILED;
+    }
+    if (*quantMode == QUANT_DUAL_AXIS_MX && xDtype == ge::DT_FLOAT) {
+        D_OP_LOGE("SwigluGroupQuantGrad",
+                  "quant_mode=5 MX quantization supports only FLOAT16/BF16; FLOAT32 input is not supported.");
+        return GRAPH_FAILED;
+    }
 
+    const auto quantDtype = *dstType == FP8_E5M2 ? ge::DT_FLOAT8_E5M2 : ge::DT_FLOAT8_E4M3FN;
     context->SetOutputDataType(OUTPUT_GRAD_X, xDtype);
-    context->SetOutputDataType(OUTPUT_Y1, ge::DT_FLOAT8_E4M3FN);
+    context->SetOutputDataType(OUTPUT_Y1, quantDtype);
     context->SetOutputDataType(OUTPUT_SCALE1, ge::DT_FLOAT8_E8M0);
-    context->SetOutputDataType(OUTPUT_Y2, ge::DT_FLOAT8_E4M3FN);
+    context->SetOutputDataType(OUTPUT_Y2, quantDtype);
     context->SetOutputDataType(OUTPUT_SCALE2, ge::DT_FLOAT8_E8M0);
 
     auto yOriginDesc = context->GetOptionalInputDesc(INPUT_Y_ORIGIN);
