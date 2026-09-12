@@ -23,7 +23,7 @@ constexpr size_t kBias = 9;
 constexpr size_t kInterleaved = 10;
 constexpr int64_t kMxMode = 1;
 constexpr int64_t kMxBlockSize = 32;
-constexpr int64_t kTileCols = 128;
+constexpr int64_t kTileCols = 256;
 constexpr int64_t kUbGuardBytes = 8192;
 
 int64_t Align32(int64_t value) { return (value + 31) / 32 * 32; }

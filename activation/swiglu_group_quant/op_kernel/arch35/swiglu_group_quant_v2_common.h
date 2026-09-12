@@ -248,11 +248,14 @@ __aicore__ inline void PrepareUAndScale1(const LocalTensor<float>& u, const Loca
                                          uint32_t validCols)
 {
     const uint16_t vlLen = SwigluGroupQuant::REPEAT_SIZE / sizeof(T0);
-    const uint16_t loops = SwigluGroupQuant::CeilDiv(storageCols, vlLen);
+    // Only valid vector segments produce U/scale data.  The final unaligned
+    // store count is local to the tail segment, rather than the whole tile.
+    const uint16_t loops = SwigluGroupQuant::CeilDiv(validCols, vlLen);
     const uint32_t colAlignT = SwigluGroupQuant::RoundUp<T0>(storageCols);
     const uint32_t colAlignFloat = SwigluGroupQuant::RoundUp<float>(storageCols);
     const uint32_t invScaleAlign = SwigluGroupQuant::RoundUp<float>(SwigluGroupQuant::CeilDiv(storageCols, 8));
-    const uint32_t scaleStoreCount = 2 * SwigluGroupQuant::CeilDiv(validCols, 64);
+    const uint32_t tailCols = validCols - static_cast<uint32_t>(loops - 1) * vlLen;
+    const uint32_t scaleStoreCount = 2 * SwigluGroupQuant::CeilDiv(tailCols, 64);
     AscendC::VF_CALL<PrepareUAndScale1Vf<T0, T1, TW, hasClamp, hasWeight, prepareScale1>>(
         (__ubuf__ float*)u.GetPhyAddr(), (__ubuf__ uint8_t*)scale.GetPhyAddr(), (__ubuf__ float*)invScale.GetPhyAddr(),
         (__ubuf__ T0*)a.GetPhyAddr(), (__ubuf__ T0*)b.GetPhyAddr(),
