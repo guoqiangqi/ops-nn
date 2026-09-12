@@ -58,7 +58,7 @@ static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT,     op::DataType::DT_INT32,      op::DataType::DT_INT64,  op::DataType::DT_FLOAT16,
     op::DataType::DT_INT16,     op::DataType::DT_INT8,       op::DataType::DT_UINT8,  op::DataType::DT_BOOL,
     op::DataType::DT_UINT64,    op::DataType::DT_UINT32,     op::DataType::DT_UINT16, op::DataType::DT_DOUBLE,
-    op::DataType::DT_COMPLEX64, op::DataType::DT_COMPLEX128, op::DataType::DT_BF16};
+    op::DataType::DT_COMPLEX64, op::DataType::DT_COMPLEX128, op::DataType::DT_BF16,   op::DataType::DT_HIFLOAT8};
 
 static constexpr uint64_t MAX_INPUT_DIM_NUM = 8;
 static const std::initializer_list<op::DataType> INDEX_SUPPORT_LIST = {op::DataType::DT_INT32, op::DataType::DT_INT64};
@@ -85,6 +85,10 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* index, const
     if (self->GetDataType() == op::DataType::DT_BF16 && ver != NpuArch::DAV_2201 &&
         !Ops::NN::AclnnUtil::IsRegbase(ver)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "NpuArch %u does not support BF16.", static_cast<uint32_t>(ver));
+        return false;
+    }
+    if (self->GetDataType() == op::DataType::DT_HIFLOAT8 && !Ops::NN::AclnnUtil::IsRegbase(ver)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "NpuArch %u does not support DT_HIFLOAT8.", static_cast<uint32_t>(ver));
         return false;
     }
 
