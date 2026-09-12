@@ -155,6 +155,14 @@ class BlockMmadBuilder<
                                    BlockMatmulPolicy_> ||
         AscendC::Std::is_base_of_v<MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_MUL>,
                                    BlockMatmulPolicy_> ||
+        AscendC::Std::is_base_of_v<MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_GELU_ERF>,
+                                   BlockMatmulPolicy_> ||
+        AscendC::Std::is_base_of_v<MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_GELU_ERF>,
+                                   BlockMatmulPolicy_> ||
+        AscendC::Std::is_base_of_v<MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_GELU_TANH>,
+                                   BlockMatmulPolicy_> ||
+        AscendC::Std::is_base_of_v<MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_GELU_TANH>,
+                                   BlockMatmulPolicy_> ||
         AscendC::Std::is_base_of_v<BatchMatmulToMul<>, BlockMatmulPolicy_> ||
         AscendC::Std::is_base_of_v<MatmulToMul<>, BlockMatmulPolicy_> ||
         AscendC::Std::is_base_of_v<MatmulToVector<>, BlockMatmulPolicy_>>> {
