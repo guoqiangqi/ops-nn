@@ -29,26 +29,32 @@ using AscendC::Nd2NzParams;
 
 namespace Convolution3DBackpropFunc {
 
-// B1空洞清零缓存: cout/cin尾块不对齐时需预清零, 同一物理buffer且dn2nz写入模式不变时,
-// 空洞仍保持零值, 可跳过整块Fill
+// B1写入模式记录: 每次dn2nz加载后调用(无论是否清零), 记录该物理buffer最近一次的写入模式。
+// 需清零(尾块不对齐)的加载若与记录匹配可跳过整块Fill: 匹配意味着最近一次加载与本次key相同,
+// 而key包含尾块大小(单射决定needFill), 故那次加载也清过零且其后无其他写入, 空洞必保持零值。
+// 注意: 对齐(needFill=false)的加载也必须记录, 否则其写入会污染空洞且记录失真。
 template <class Intf>
-static __aicore__ inline bool TrySkipB1ZeroFill(Intf* self, const LocalTensor<typename Intf::SrcBT>& buf,
-                                                uint64_t keyLo, uint64_t keyHi)
+static __aicore__ inline bool B1ZeroRecordMatches(Intf* self, const LocalTensor<typename Intf::SrcBT>& buf,
+                                                  uint64_t keyLo, uint64_t keyHi)
 {
     uint64_t addr = reinterpret_cast<uint64_t>(buf.GetPhyAddr());
-    if ((self->ctx.b1ZeroAddr_[0] == addr && self->ctx.b1ZeroKeyLo_[0] == keyLo &&
-         self->ctx.b1ZeroKeyHi_[0] == keyHi) ||
-        (self->ctx.b1ZeroAddr_[1] == addr && self->ctx.b1ZeroKeyLo_[1] == keyLo &&
-         self->ctx.b1ZeroKeyHi_[1] == keyHi)) {
-        return true;
-    }
+    return (self->ctx.b1ZeroAddr_[0] == addr && self->ctx.b1ZeroKeyLo_[0] == keyLo &&
+            self->ctx.b1ZeroKeyHi_[0] == keyHi) ||
+           (self->ctx.b1ZeroAddr_[1] == addr && self->ctx.b1ZeroKeyLo_[1] == keyLo &&
+            self->ctx.b1ZeroKeyHi_[1] == keyHi);
+}
+
+template <class Intf>
+static __aicore__ inline void RecordB1WritePattern(Intf* self, const LocalTensor<typename Intf::SrcBT>& buf,
+                                                   uint64_t keyLo, uint64_t keyHi)
+{
+    uint64_t addr = reinterpret_cast<uint64_t>(buf.GetPhyAddr());
     uint32_t slot = (self->ctx.b1ZeroAddr_[0] == addr) ?
                         0 :
                         ((self->ctx.b1ZeroAddr_[1] == addr) ? 1 : ((self->ctx.b1ZeroAddr_[0] == 0) ? 0 : 1));
     self->ctx.b1ZeroAddr_[slot] = addr;
     self->ctx.b1ZeroKeyLo_[slot] = keyLo;
     self->ctx.b1ZeroKeyHi_[slot] = keyHi;
-    return false;
 }
 
 // 尾块不对齐时的空洞清零: 参数赋值完成后调用, 写入模式未变时跳过
@@ -58,16 +64,16 @@ static __aicore__ inline void B1ZeroFillIfNeed(Intf* self, const LocalTensor<typ
                                                uint16_t dstNzC0Stride, uint16_t dstNzNStride,
                                                uint32_t dstNzMatrixStride, uint64_t seedLo = 0, uint64_t seedHi = 0)
 {
-    if (!needFill) {
-        return;
-    }
     uint64_t keyLo = 0;
     uint64_t keyHi = 0;
     ConvBpNzZeroKey(dnOrNdNum, nValue, dValue, dstNzC0Stride, dstNzNStride, dstNzMatrixStride, seedLo, seedHi, 0, keyLo,
                     keyHi);
-    if (!TrySkipB1ZeroFill<Intf>(self, buf, keyLo, keyHi)) {
-        InitZeroValue<Intf, typename Intf::SrcBT>(self, buf);
+    if (needFill) {
+        if (!B1ZeroRecordMatches<Intf>(self, buf, keyLo, keyHi)) {
+            InitZeroValue<Intf, typename Intf::SrcBT>(self, buf);
+        }
     }
+    RecordB1WritePattern<Intf>(self, buf, keyLo, keyHi);
 }
 
 template <class Intf>

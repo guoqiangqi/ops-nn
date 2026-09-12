@@ -1902,12 +1902,17 @@ void Conv3DDXV2InnerProductTiling::SetSingleCoreInfoCore(CoreTilingParams& coreP
     }
 
     // baseM向wi整行对齐: CalFmapH在baseM不整除wi时会多搬首尾两行A1, 对齐后按整行加载消除冗余;
-    // 同时M块边界不再落在行中间, 减少fixpipe/KS路径的首中尾分块搬运。仅做向下对齐且有下限保护
+    // 同时M块边界不再落在行中间, 减少fixpipe/KS路径的首中尾分块搬运。
+    // 对齐目标取lcm(wi, m0): kernel侧Mmad的m参数要求16倍数, 仅对齐wi会破坏该不变量
     const uint32_t wiAlign = static_cast<uint32_t>(runInfo_.dedx_w);
-    if (wiAlign >= BLOCK_CUBE && l0Params.baseM > wiAlign && (l0Params.baseM % wiAlign != 0U)) {
-        uint32_t alignedBaseM = l0Params.baseM / wiAlign * wiAlign;
-        if (alignedBaseM >= BASIC_BLOCK_SIZE_128 && alignedBaseM >= tilingRunInfo_.m0) {
-            l0Params.baseM = alignedBaseM;
+    const uint32_t m0Align = static_cast<uint32_t>(tilingRunInfo_.m0);
+    if (wiAlign >= BLOCK_CUBE && m0Align > 0) {
+        const uint32_t lcmAlign = wiAlign / std::gcd(wiAlign, m0Align) * m0Align;
+        if (l0Params.baseM > lcmAlign && (l0Params.baseM % lcmAlign != 0U)) {
+            uint32_t alignedBaseM = l0Params.baseM / lcmAlign * lcmAlign;
+            if (alignedBaseM >= BASIC_BLOCK_SIZE_128) {
+                l0Params.baseM = alignedBaseM;
+            }
         }
     }
 }
