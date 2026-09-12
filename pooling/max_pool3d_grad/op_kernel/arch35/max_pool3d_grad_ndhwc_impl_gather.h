@@ -92,12 +92,18 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
         }
 
         // === Forward: input → Gather/BigC → argmax ===
+        bool isDbgTile = (nAxisIndex_ == 0 && cAxisIndex_ == 0 && dAxisIndex_ == 2 &&
+                          hAxisIndex_ == 2 && wAxisIndex_ == 0);
         ForwardScalarCompute();
-        DebugPrintScalar(loopNum);   // 调试：标量全打印（开关见 max_pool3d_grad_ndhwc_impl_debug.h）
+        if (isDbgTile) {
+            DebugPrintScalar(loopNum);   // 调试：标量全打印（开关见 max_pool3d_grad_ndhwc_impl_debug.h）
+        }
         ForwardCopyIn();
         Forward();
 
-        DebugPrintArgmax(loopNum);   // 调试：正反向之间 argmax 全量 + 真实坐标
+        if (isDbgTile) {
+            DebugPrintArgmax(loopNum);   // 调试：正反向之间 argmax 全量 + 真实坐标
+        }
 
         // === Backward: grad → Scatter → output ===
         Base::CopyInGrad();
