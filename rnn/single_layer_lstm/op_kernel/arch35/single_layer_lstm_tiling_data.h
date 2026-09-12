@@ -55,13 +55,15 @@ struct __attribute__((aligned(8))) SingleLayerLstmTilingData {
     uint32_t offHAll = 0;   // [T+1, B, H]    slot 0 = init_h
     uint32_t offCAll = 0;   // [T+1, B, H]    slot 0 = init_c
     uint32_t offStore = 0;  // [T, B, 4H]     i, f, j, o post-activation
-    /* [H, 4H] -- the fp32 image of W_hh^T, and ZERO-SIZED IN MOST BUILDS. It exists only when the
-     * caller's dtype is fp16 or bf16 AND hidden_size is past the point where all four gates stay
-     * resident in L1: phase B is fp32 at every dtype, so a narrow weight it can no longer keep on
-     * chip has to be widened into memory both cores can address. At fp32 the cube streams the
-     * caller's own `w` and this is unused; when the gates are resident the AIVs widen straight
-     * into L1 and it is unused as well. One copy for the whole grid, not one per cluster. */
-    uint32_t offWRec = 0;
+    /* THE FP32 IMAGES OF THE TWO SLABS THE CUBE READS, and both are ZERO-SIZED AT FP32 where the
+     * caller's own tensors already are fp32.
+     *   offXF32   [T, B, I]      phase A's A operand
+     *   offWF32   [I+H, 4H]      rows [0, I) are phase A's B operand, rows [I, I+H) are W_hh^T
+     * Mmad's operands must share a width and the recurrence is fp32, so the cube reads fp32
+     * everywhere; at fp16 and bf16 the AIVs widen both slabs into these once per launch, before
+     * either phase starts. One copy for the whole grid, not one per cluster. */
+    uint32_t offXF32 = 0;
+    uint32_t offWF32 = 0;
 };
 
 #endif // OPS_RNN_SINGLE_LAYER_LSTM_TILING_DATA_H

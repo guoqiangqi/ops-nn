@@ -121,11 +121,12 @@ bool SingleLayerLstmSupports(const aclTensor* x, const aclTensor* initH, const c
     if (steps <= 0 || batch <= 0 || inputSize <= 0 || hidden <= 0) {
         return no("every extent of T, B, input_size and hidden_size must be positive");
     }
-    /* The two extents do not share a rule -- see the comment on C0_BYTES above. Say which one broke
-     * and at what width, because "must be a multiple of 8" is wrong half the time here. */
-    if (inputSize % (C0_BYTES / inBytes) != 0) {
-        return no(inBytes == 4 ? "input_size must be a multiple of 8 at float32"
-                               : "input_size must be a multiple of 16 at float16 and bfloat16");
+    /* BOTH EXTENTS NOW SHARE ONE RULE. input_size used to need 16 at the narrow dtypes because
+     * phase A took the caller's width into the cube; it takes fp32 there now, so the fp32 fractal
+     * governs both. */
+    if (inputSize % C0_FP32 != 0) {
+        return no("input_size must be a multiple of 8 at every dtype -- both phases feed the cube "
+                  "float32, whatever the caller's width is");
     }
     if (hidden % C0_FP32 != 0) {
         return no("hidden_size must be a multiple of 8 at every dtype -- the recurrence and the "

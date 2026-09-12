@@ -86,9 +86,13 @@ int64_t WidthOf(c10::ScalarType t)
     return (t == at::kFloat) ? 4 : 2; // callers have already refused everything else
 }
 
+/* input_size's padded width. IT NO LONGER FOLLOWS THE DTYPE: phase A widens x and w[0:I] to fp32
+ * before the cube sees them, so the fp32 fractal governs at all three dtypes. The parameter stays
+ * so the call sites read the same and so a future divergence has a place to live. */
 int64_t InputC0(c10::ScalarType t)
 {
-    return kC0Bytes / WidthOf(t);
+    (void)t;
+    return kC0;
 }
 
 int64_t AlignTo(int64_t n, int64_t c0)
@@ -163,7 +167,14 @@ at::Tensor FuseWeights(const at::Tensor &w_ih, const at::Tensor &w_hh, int64_t i
  * does, converting first would not. */
 at::Tensor FuseBias(const at::Tensor &b_ih, const at::Tensor &b_hh, int64_t hp)
 {
-    auto b = (b_ih + b_hh).to(at::kFloat).contiguous();
+    /* CONVERT FIRST, THEN ADD. `(b_ih + b_hh).to(kFloat)` performs the addition at the CALLER's
+     * width and rounds the sum before the kernel ever sees it -- up to half an fp16 ulp of error in
+     * a value the operator then treats as exact. The float64 reference adds in float64, so that
+     * rounding shows up as a whole ulp on the output: measured with x and the initial state set to
+     * zero, where the gates ARE the bias, 17% of outputs came back one ulp off the correctly
+     * rounded result, and the two arms of the same kernel disagreed at fp16 and fp32. Widening the
+     * cube's operands does not touch it -- the loss is upstream of the cube. */
+    auto b = (b_ih.to(at::kFloat) + b_hh.to(at::kFloat)).contiguous();
     const int64_t H = b.size(0) / kGates;
     if (H == hp) {
         return b;

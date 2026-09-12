@@ -321,12 +321,12 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
      *
      * BATCH carries no such constraint and is handled exactly in-kernel; see the tail contract in
      * cube_helper.h. */
-    const uint32_t c0In = SingleLayerLstmCube::C0_BYTES / inBytes;
-    if (inputSize % c0In != 0) {
+    if (inputSize % SingleLayerLstmFwd::C0F != 0) {
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
-                               "input_size must be a multiple of %u at this dtype (%u-byte elements, 32-byte "
-                               "fractal); got %u. Pad the weights and slice the output instead.",
-                               c0In, inBytes, inputSize);
+                               "input_size must be a multiple of %u at every dtype (the cube reads fp32 in both "
+                               "phases, and C0F elements is one 32-byte fractal); got %u. Pad the weights and "
+                               "slice the output instead.",
+                               SingleLayerLstmFwd::C0F, inputSize);
         return ge::GRAPH_FAILED;
     }
     if (hidden % SingleLayerLstmFwd::C0F != 0) {
@@ -338,10 +338,12 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
     }
 
     /* Batch rows are the ONLY axis the recurrence can be partitioned on -- the only one with no
-     * cross-cluster dependency. mBlk must divide B exactly: a ragged tail would make SplitA's
-     * srcStride differ between the full blocks and the last one. */
+     * cross-cluster dependency. THE SPLIT NEED NOT BE EXACT: each cluster builds its own Layout
+     * from its own row count, so a short last block is self-consistent. Requiring a divisor put
+     * the whole batch on one cluster whenever B had no small factor, which is what refused
+     * B=4097 and B=2049. */
     const uint32_t rowsPerBlock = SingleLayerLstmFwd::PickRowsPerBlock(batch, SingleLayerLstmBudget::MAX_CLUSTERS);
-    if (rowsPerBlock == 0 || batch % rowsPerBlock != 0) {
+    if (rowsPerBlock == 0) {
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "no rows-per-cluster divides batch %u exactly", batch);
         return ge::GRAPH_FAILED;
     }
@@ -378,7 +380,7 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
     tilingData->timeStep = timeStep;
     tilingData->seqLenMax = ResolveSeqLenMax(context, timeStep);
     tilingData->rowsPerBlock = rowsPerBlock;
-    tilingData->blockDim = batch / rowsPerBlock;
+    tilingData->blockDim = SingleLayerLstmCube::CeilDiv(batch, rowsPerBlock);
     tilingData->tChunk = tChunk;
     tilingData->kChunk = kChunk;
     tilingData->projNChunk = projNChunk;
@@ -395,11 +397,14 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
     offset += (timeStep + 1) * batch * hidden;
     tilingData->offStore = offset;
     offset += timeStep * batch * SingleLayerLstmBudget::GATES * hidden;
-    /* The fp32 image of W_hh^T, and USUALLY ZERO ELEMENTS LONG -- only the narrow dtypes past the
-     * L1 residency point need it. The offset is still written when the size is 0, so the kernel
-     * never reads an uninitialised field; nothing dereferences it in that case. */
-    tilingData->offWRec = offset;
-    offset += SingleLayerLstmBudget::RecurrenceWeightImageFloats(batch, hidden, timeStep, rowsPerBlock, inBytes);
+    /* The fp32 images of x and of the fused weight, both ZERO ELEMENTS LONG AT FP32 where the
+     * caller's own tensors are already fp32 and the kernel aliases them. The offsets are still
+     * written in that case, so the kernel never reads an uninitialised field; nothing dereferences
+     * them. */
+    tilingData->offXF32 = offset;
+    offset += SingleLayerLstmBudget::ProjInputImageFloats(timeStep, batch, inputSize, inBytes);
+    tilingData->offWF32 = offset;
+    offset += SingleLayerLstmBudget::WeightImageFloats(inputSize, hidden, inBytes);
 
     context->SetBlockDim(tilingData->blockDim);
     context->SetTilingKey(0);

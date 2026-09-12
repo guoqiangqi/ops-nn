@@ -245,9 +245,26 @@ LstmSingleLayerDirec(const aclTensor* input, const aclTensorList* params, const 
          * SingleLayerLstmSupports() cannot check this -- it is not given the bias -- so dropping
          * this Cast does not fall back to DynamicRNN. Tiling refuses the node instead and the whole
          * aclnnLSTM call fails. */
-        auto biasFp32 = bias;
+        const aclTensor* biasFp32 = bias;
         if (biasFp32->GetDataType() != op::DataType::DT_FLOAT) {
-            biasFp32 = l0op::Cast(bias, op::DataType::DT_FLOAT, executor);
+            /* CONVERT EACH ADDEND, THEN ADD -- not Cast(b_ih + b_hh). PrepareBias summed the two at
+             * the CALLER's width because that is what DynamicRNN takes, and casting that sum keeps
+             * its rounding: up to half a narrow ulp of error in a value this operator then treats
+             * as exact. Measured with x and the initial state zeroed, where the gates ARE the bias,
+             * that put 17% of the outputs one ulp off the correctly rounded result. `b_ih` and
+             * `b_hh` are [4H] and exactly representable in fp32, so their fp32 sum is exact.
+             *
+             * The `!hasBias` arm never gets here with a narrow dtype -- ZerosLike follows the
+             * weight -- but it is handled anyway rather than assumed. */
+            if (hasBias) {
+                auto bIhF32 = l0op::Cast((*params)[paramsOffsets + 2], op::DataType::DT_FLOAT, executor);
+                OP_CHECK_NULL(bIhF32, return nullptrInner);
+                auto bHhF32 = l0op::Cast((*params)[paramsOffsets + 3], op::DataType::DT_FLOAT, executor);
+                OP_CHECK_NULL(bHhF32, return nullptrInner);
+                biasFp32 = l0op::Add(bIhF32, bHhF32, executor);
+            } else {
+                biasFp32 = l0op::Cast(bias, op::DataType::DT_FLOAT, executor);
+            }
             OP_CHECK_NULL(biasFp32, return nullptrInner);
         }
 
