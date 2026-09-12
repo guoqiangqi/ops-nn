@@ -238,7 +238,7 @@ public:
 
             if constexpr (BiasFlag && !IS_FP32_BIAS) {
                 WAIT_FLAG(V, MTE2, EVENT_ID0);
-                uint32_t bias_offset = BiasWithBatch ? b_idx * n_ + n_idx * n0_ : n_idx * n0_;
+                uint64_t bias_offset = BiasWithBatch ? b_idx * n_ + n_idx * n0_ : n_idx * n0_;
                 gm_to_ub<ArchType::ASCEND_V200, BIAS_TYPE>(ub_bias, gm_bias[bias_offset],
                                                            0,                 // sid
                                                            1,                 // nBurst
@@ -385,7 +385,7 @@ public:
                                                    0                              // dstStride
             );
             if constexpr (BiasFlag && IS_FP32_BIAS) {
-                uint32_t bias_offset = BiasWithBatch ? b_idx * n_ + n_idx * n0_ : n_idx * n0_;
+                uint64_t bias_offset = BiasWithBatch ? b_idx * n_ + n_idx * n0_ : n_idx * n0_;
                 gm_to_ub<ArchType::ASCEND_V200, BIAS_TYPE>(ub_bias, gm_bias[bias_offset],
                                                            0,                 // sid
                                                            1,                 // nBurst
