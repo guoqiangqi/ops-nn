@@ -7,8 +7,10 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ============================================================================
 
-set(SUPPORT_COMPUTE_UNIT "ascend950")
-set(SUPPORT_TILING_DIR "arch35")
+# COMPUTE_UNIT 与 TILING_DIR 一一对应（cmake/func.cmake add_modules_sources 约定）：
+#   ascend950/ascend910_96 均复用 arch35 的 kernel 与 tiling（910_96 兼容 arch35 指令集前提）
+set(SUPPORT_COMPUTE_UNIT "ascend950" "ascend910_96")
+set(SUPPORT_TILING_DIR "arch35" "arch35")
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR}
     OPTYPE cross_entropy_sum_exp_and_index_logit ACLNNTYPE aclnn
     COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT}

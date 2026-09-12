@@ -261,7 +261,15 @@ private:
             inParams.blockLen = static_cast<uint32_t>(curV * sizeof(T));
             inParams.srcStride = static_cast<uint32_t>((vLocal_ - curV) * sizeof(T));
             inParams.dstStride = 0;
+#if defined(DAV_920R1)
+            // PreAllocation：末参 enablePreReadIgnoreSync=true，读 GM 越过同步点提前发出填满
+            // outstanding。安全性：logits 为纯输入 tensor（GM 读=输入/写=输出零交集，无同一数据
+            // UB→GM→UB 往返）；UB 目的 buffer 双缓冲复用 WAR 由硬件"数据返回仍维持依赖关系"
+            // 保证。target/gmax 1D 小搬入因 NDDMA+ALIGN_V2 混用判据不开启。
+            DataCopyPad(xin, logitsGm_[baseRow * vLocal_ + vOff], inParams, padParams, true);
+#else
             DataCopyPad(xin, logitsGm_[baseRow * vLocal_ + vOff], inParams, padParams);
+#endif
             inQue_.EnQue(xin);
             xin = inQue_.template DeQue<T>();
 

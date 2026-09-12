@@ -66,7 +66,7 @@ constexpr int64_t ALIGN_BF16 = 16;            // BF16 32B = 16 elem
 constexpr int64_t ALIGN_FP32 = 8;             // FP32 32B = 8 elem
 constexpr int64_t ROW_BLOCK_MIN = 4;          // rowBlock 下界
 constexpr int64_t ROW_BLOCK_MAX = 40;         // rowBlock 上界（与 kernel MAX_ROW_BLOCK 一致）
-constexpr int64_t SMALL_BUF_UB_A5 = 3 * 1024; // A5 纯标量/中间缓存预留（含 10 个 TBuf 小 buffer）
+constexpr int64_t SMALL_BUF_UB_RESERVE = 3 * 1024; // 纯标量/中间缓存预留（含 10 个 TBuf 小 buffer），跨平台保守值
 
 // workspace 预留（本算子无 workspace，占位）
 constexpr int64_t DEFAULT_WORKSPACE_SIZE = 16 * 1024 * 1024;
@@ -354,7 +354,7 @@ bool CrossEntropySumExpAndIndexLogitTiling::CoreSplit()
     int64_t inTSize = (logitsType_ == ge::DT_BF16) ? BF16_SIZE : FP32_SIZE;
     // perRow：logitsInQue(BUFFER_NUM×vTile×inT) + expOutQue(BUFFER_NUM×vTile×FP32)
     int64_t perRow = BUFFER_NUM * V_TILE * inTSize + BUFFER_NUM * V_TILE * FP32_SIZE;
-    int64_t avail = static_cast<int64_t>(ubSize) - SMALL_BUF_UB_A5;
+    int64_t avail = static_cast<int64_t>(ubSize) - SMALL_BUF_UB_RESERVE;
     // ReduceSum(AR) 的 sharedTmpBuffer 随 rows 增大 → 存在 "rowBlock ↔ tmp" 循环依赖。
     //   tmp 完全以官方 GetReduceSumMaxMinTmpSize 为准（QueryReduceSumTmpBytes）。
     //   tmp 对 rows 单调不减 → 从 ROW_BLOCK_MAX 递减找第一个自洽 R：perRow×R + tmp(R) ≤ avail。
