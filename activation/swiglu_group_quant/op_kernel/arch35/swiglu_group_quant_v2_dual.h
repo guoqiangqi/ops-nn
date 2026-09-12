@@ -161,7 +161,7 @@ private:
         } else {
             Prepare<false, false>(u, scale1, invScale1, a, b, weight, rows, cols);
         }
-        SwigluGroupQuant::VFProcessSwigluMxFp8Quant<fp8_e4m3fn_t>(y1, u, invScale1, rows, tiling_->tileCols);
+        QuantizeRoute1AndCollectAxis2Max(y1, u, invScale1, rows, tiling_->tileCols);
         // The second route consumes U, not y1/scale1. Start their MTE3
         // transfers before computing the second route on the vector pipe.
         y1Que_.EnQue(y1);
@@ -179,7 +179,7 @@ private:
             tiling_->scale1RowBytes - scaleCols);
         scale1Que_.FreeTensor(scale1);
 
-        PrepareScale2AndQuantize(u, y2, scale2, rows, tiling_->tileCols);
+        PrepareScale2FromMaxAndQuantize(u, y2, scale2, invScale1, rows, tiling_->tileCols);
         aQue_.FreeTensor(a);
         bQue_.FreeTensor(b);
         if (hasWeight_) {
