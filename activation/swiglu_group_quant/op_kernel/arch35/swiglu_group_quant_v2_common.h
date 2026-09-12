@@ -110,7 +110,7 @@ __aicore__ inline void CopyOutStridedRows(const LocalTensor<T>& local, const Glo
     DataCopyPad(output, local, params);
 }
 
-template <typename T0, typename T1, typename TW, bool hasClamp, bool hasWeight>
+template <typename T0, typename T1, typename TW, bool hasClamp, bool hasWeight, bool prepareScale1 = true>
 __simd_vf__ inline void PrepareUAndScale1Vf(__ubuf__ float* uAddr, __ubuf__ uint8_t* scaleAddr,
                                             __ubuf__ float* invScaleAddr, __ubuf__ T0* aAddr, __ubuf__ T0* bAddr,
                                             __ubuf__ TW* weightAddr, float clampLimit, float alpha, float bias,
@@ -162,16 +162,18 @@ __simd_vf__ inline void PrepareUAndScale1Vf(__ubuf__ float* uAddr, __ubuf__ uint
     MaskReg hasMantissa;
     UnalignRegForStore unaligned;
     Duplicate(one, 1.0f, allF32);
-    if constexpr (IsSameType<T1, fp8_e5m2_t>::value) {
-        Duplicate(coeff, SwigluGroupQuant::INV_FP8_E5M2_MAX_VALUE, allF32);
-    } else {
-        Duplicate(coeff, SwigluGroupQuant::INV_FP8_E4M3_MAX_VALUE, allF32);
+    if constexpr (prepareScale1) {
+        if constexpr (IsSameType<T1, fp8_e5m2_t>::value) {
+            Duplicate(coeff, SwigluGroupQuant::INV_FP8_E5M2_MAX_VALUE, allF32);
+        } else {
+            Duplicate(coeff, SwigluGroupQuant::INV_FP8_E4M3_MAX_VALUE, allF32);
+        }
+        Duplicate(oneU32, static_cast<uint32_t>(1), allF32);
+        Duplicate(zeroU32, static_cast<uint32_t>(0), allF32);
+        Duplicate(mantissaMask, SwigluGroupQuant::FAST_LOG_AND_VALUE2, scaleMask);
+        Duplicate(exponentMask, SwigluGroupQuant::FAST_LOG_AND_VALUE1, scaleMask);
+        Duplicate(bias127, static_cast<int32_t>(127), scaleMask);
     }
-    Duplicate(oneU32, static_cast<uint32_t>(1), allF32);
-    Duplicate(zeroU32, static_cast<uint32_t>(0), allF32);
-    Duplicate(mantissaMask, SwigluGroupQuant::FAST_LOG_AND_VALUE2, scaleMask);
-    Duplicate(exponentMask, SwigluGroupQuant::FAST_LOG_AND_VALUE1, scaleMask);
-    Duplicate(bias127, static_cast<int32_t>(127), scaleMask);
 
     for (uint16_t row = 0; row < rows; ++row) {
         if constexpr (hasWeight) {
@@ -201,39 +203,44 @@ __simd_vf__ inline void PrepareUAndScale1Vf(__ubuf__ float* uAddr, __ubuf__ uint
             SwigluGroupQuant::StoreOutputData<float>(uAddr, y1, allF32,
                                                      row * colAlignFloat + (2 * loop + 1) * SwigluGroupQuant::VL_FP32);
 
-            Abs(y0Layout, y0Layout, allF32);
-            Abs(y1Layout, y1Layout, allF32);
-            Max(max0, y0Layout, y1Layout, allF32);
-            ReduceDataBlock<ReduceType::MAX>(max1, max0, allF32);
-            DeInterleave(maxLayout0, maxLayout1, max1, max1);
-            Max(scale, maxLayout0, maxLayout1, scaleMask);
-            Mul(scale, scale, (RegTensor<float>&)coeff, scaleMask); // no V1 1e-4 floor
-            ShiftRights(exp, (RegTensor<uint32_t>&)scale, static_cast<int16_t>(SwigluGroupQuant::FAST_LOG_SHIFT_BITS),
-                        scaleMask);
-            And(exp, exp, exponentMask, scaleMask);
-            And(mantissa, (RegTensor<uint32_t>&)scale, mantissaMask, scaleMask);
-            Compare<uint32_t, CMPMODE::NE>(hasMantissa, mantissa, zeroU32, scaleMask);
-            Select(increment, oneU32, zeroU32, hasMantissa);
-            Sub(mantissa, exp, (RegTensor<uint32_t>&)bias127, scaleMask);
-            Add((RegTensor<uint32_t>&)unbiased, mantissa, increment, scaleMask);
-            Adds(encoded, unbiased, 127, scaleMask);
-            Cast<uint8_t, int32_t, SwigluGroupQuant::castTraitU32toU8Even>(encodedU8, encoded, scaleMask);
-            Pack(encodedU16, (RegTensor<uint32_t>&)encodedU8);
-            Pack(encodedU8, encodedU16);
-            StoreUnAlign<uint8_t, PostLiteral::POST_MODE_UPDATE>(scaleAddr, encodedU8, unaligned,
-                                                                 loop + 1 == loopCount ? scaleStoreCount : 4);
+            if constexpr (prepareScale1) {
+                Abs(y0Layout, y0Layout, allF32);
+                Abs(y1Layout, y1Layout, allF32);
+                Max(max0, y0Layout, y1Layout, allF32);
+                ReduceDataBlock<ReduceType::MAX>(max1, max0, allF32);
+                DeInterleave(maxLayout0, maxLayout1, max1, max1);
+                Max(scale, maxLayout0, maxLayout1, scaleMask);
+                Mul(scale, scale, (RegTensor<float>&)coeff, scaleMask); // no V1 1e-4 floor
+                ShiftRights(exp, (RegTensor<uint32_t>&)scale,
+                            static_cast<int16_t>(SwigluGroupQuant::FAST_LOG_SHIFT_BITS), scaleMask);
+                And(exp, exp, exponentMask, scaleMask);
+                And(mantissa, (RegTensor<uint32_t>&)scale, mantissaMask, scaleMask);
+                Compare<uint32_t, CMPMODE::NE>(hasMantissa, mantissa, zeroU32, scaleMask);
+                Select(increment, oneU32, zeroU32, hasMantissa);
+                Sub(mantissa, exp, (RegTensor<uint32_t>&)bias127, scaleMask);
+                Add((RegTensor<uint32_t>&)unbiased, mantissa, increment, scaleMask);
+                Adds(encoded, unbiased, 127, scaleMask);
+                Cast<uint8_t, int32_t, SwigluGroupQuant::castTraitU32toU8Even>(encodedU8, encoded, scaleMask);
+                Pack(encodedU16, (RegTensor<uint32_t>&)encodedU8);
+                Pack(encodedU8, encodedU16);
+                StoreUnAlign<uint8_t, PostLiteral::POST_MODE_UPDATE>(scaleAddr, encodedU8, unaligned,
+                                                                     loop + 1 == loopCount ? scaleStoreCount : 4);
 
-            Sub(encoded, bias127, unbiased, scaleMask);
-            ShiftLefts((RegTensor<int32_t>&)invScale, encoded, static_cast<int16_t>(23), scaleMask);
-            Interleave(invScale0, invScale1, invScale, invScale);
-            Interleave(invScale1, invScale, invScale0, invScale0);
-            SwigluGroupQuant::StoreOutputData<float>(invScaleAddr, invScale1, invMask, row * invScaleAlign + loop * 16);
+                Sub(encoded, bias127, unbiased, scaleMask);
+                ShiftLefts((RegTensor<int32_t>&)invScale, encoded, static_cast<int16_t>(23), scaleMask);
+                Interleave(invScale0, invScale1, invScale, invScale);
+                Interleave(invScale1, invScale, invScale0, invScale0);
+                SwigluGroupQuant::StoreOutputData<float>(invScaleAddr, invScale1, invMask,
+                                                         row * invScaleAlign + loop * 16);
+            }
         }
-        StoreUnAlignPost(scaleAddr, unaligned, 0);
+        if constexpr (prepareScale1) {
+            StoreUnAlignPost(scaleAddr, unaligned, 0);
+        }
     }
 }
 
-template <typename T0, typename T1, typename TW, bool hasClamp, bool hasWeight>
+template <typename T0, typename T1, typename TW, bool hasClamp, bool hasWeight, bool prepareScale1 = true>
 __aicore__ inline void PrepareUAndScale1(const LocalTensor<float>& u, const LocalTensor<uint8_t>& scale,
                                          const LocalTensor<float>& invScale, const LocalTensor<T0>& a,
                                          const LocalTensor<T0>& b, const LocalTensor<TW>& weight, float clampLimit,
@@ -246,7 +253,7 @@ __aicore__ inline void PrepareUAndScale1(const LocalTensor<float>& u, const Loca
     const uint32_t colAlignFloat = SwigluGroupQuant::RoundUp<float>(storageCols);
     const uint32_t invScaleAlign = SwigluGroupQuant::RoundUp<float>(SwigluGroupQuant::CeilDiv(storageCols, 8));
     const uint32_t scaleStoreCount = 2 * SwigluGroupQuant::CeilDiv(validCols, 64);
-    AscendC::VF_CALL<PrepareUAndScale1Vf<T0, T1, TW, hasClamp, hasWeight>>(
+    AscendC::VF_CALL<PrepareUAndScale1Vf<T0, T1, TW, hasClamp, hasWeight, prepareScale1>>(
         (__ubuf__ float*)u.GetPhyAddr(), (__ubuf__ uint8_t*)scale.GetPhyAddr(), (__ubuf__ float*)invScale.GetPhyAddr(),
         (__ubuf__ T0*)a.GetPhyAddr(), (__ubuf__ T0*)b.GetPhyAddr(),
         hasWeight ? (__ubuf__ TW*)weight.GetPhyAddr() : nullptr, clampLimit, alpha, bias, rows, loops, colAlignT,

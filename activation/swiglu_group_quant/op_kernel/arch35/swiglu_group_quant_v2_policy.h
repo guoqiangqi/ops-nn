@@ -56,7 +56,10 @@ struct V2MxPolicy {
                                           const LocalTensor<TW>& weight, float clampLimit, float alpha, float bias,
                                           uint16_t rows, uint32_t cols, uint32_t storageCols)
     {
-        SwigluGroupQuantV2Kernel::PrepareUAndScale1<T0, T1, TW, hasClampLimit, hasWeight>(
+        // FP4 derives its own scale from U below; skip the unused FP8 scale work.
+        constexpr bool prepareScale1 =
+            !(IsSameType<T1, fp4x2_e2m1_t>::value || IsSameType<T1, fp4x2_e1m2_t>::value);
+        SwigluGroupQuantV2Kernel::PrepareUAndScale1<T0, T1, TW, hasClampLimit, hasWeight, prepareScale1>(
             u, scale, invScale, a, b, weight, clampLimit, alpha, bias, rows, storageCols, cols);
     }
 
