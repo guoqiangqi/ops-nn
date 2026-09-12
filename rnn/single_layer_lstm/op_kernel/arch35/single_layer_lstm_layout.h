@@ -244,10 +244,12 @@ struct Layout {
      *
      * FOUR SIZES, NOT ONE, AND THE NAMES ARE KEPT APART ON PURPOSE -- they were a single number
      * back when a whole gate went to L0B in one piece, and that is exactly what capped H at 128.
-     *   aElems      the L1 A tile, [m, H] WHOLE. The feedback writes h_{t-1} once per timestep and
-     *               every k-chunk then reads a column range of it, so it is never chunked in L1.
-     *   aL0Elems    what A costs in L0A: the whole tile when it fits there (SplitA once per step,
-     *               which is the schedule that shipped), one [m, kChunk] chunk otherwise.
+     *   aElems      the WHOLE [m, H] A tile, which is what the resident schedule puts in L1 and in
+     *               L0A alike. Kept as its own name because the residency test is written against
+     *               it even when the buffers end up holding a chunk instead.
+     *   aChunkElems one [m, kChunk] chunk of it.
+     *   aTileElems  what A actually costs in L1 and in L0A -- one of the two above, per
+     *               `aResident`. It is ONE number for BOTH buffers on purpose; see `aResident`.
      *   bElems      the L1 region ONE GATE occupies -- the whole [H, H] when the weights are
      *               resident for the sweep, one [kChunk, nChunk] staging tile when they are
      *               streamed from GM.
@@ -256,7 +258,7 @@ struct Layout {
      *               whole K axis -- that is where the partial sums stay. */
     uint32_t kChunk, kChunks;
     uint32_t nChunk, nChunks;
-    uint32_t aElems, aL1Elems, aL0Elems, aChunkElems, bElems, bChunkElems, cElems;
+    uint32_t aElems, aTileElems, aChunkElems, bElems, bChunkElems, cElems;
     /* RESIDENCY IS AN OPTIMISATION, NOT THE DESIGN -- THREE TIMES OVER, AND EACH ONE DEGRADES INTO
      * A STREAM RATHER THAN INTO A REFUSAL. That is the whole reason hidden_size has no ceiling: no
      * buffer here has to grow with it, so a shape that outgrows a buffer changes schedule instead
@@ -265,13 +267,24 @@ struct Layout {
      *               into one and is why the persistent form beat per-timestep launches. Needs
      *               4*H*H*4 bytes, so it stops near H=176; past that the [kChunk, nChunk] tiles come
      *               from GM each timestep.
-     *   aL1Resident h_{t-1} held whole in L1 as [m, H], written there by the AIVs. Needs
-     *               CeilAlign(m,16)*H*4 and shares L1 with the weight tiles. Past that the cube
-     *               reads [m, kChunk] out of hAll in workspace -- where the AIVs write h_t anyway,
-     *               for the backward -- and the UB->L1 feedback is simply not issued.
-     *   aResident   the same tile held whole in L0A, so SplitA is issued once per timestep rather
-     *               than once per k-chunk. Only meaningful while aL1Resident holds. */
-    bool aResident, aL1Resident, wResident;
+     *   aResident   h_{t-1} held whole in L1 as [m, H] AND split into L0A in one go per timestep.
+     *               Needs CeilAlign(m,16)*H*4 in each. Otherwise the cube reads [m, kChunk] out of
+     *               hAll in workspace -- where the AIVs write h_t anyway, for the backward -- and
+     *               the UB->L1 feedback is not issued at all.
+     *
+     * THE L1 AND L0A HALVES OF `aResident` ARE ONE FLAG, NOT TWO, AND THAT IS A CORRECTNESS
+     * CONSTRAINT RATHER THAN A SIMPLIFICATION. Splitting them gives a third mode -- A in L1 but not
+     * in L0A -- in which SplitA re-reads the L1 tile once per column chunk. By the second chunk the
+     * AIVs have already written that timestep's h_t over the leading columns of the very tile the
+     * cube is still reading h_{t-1} from, so every chunk after the first multiplies by the wrong
+     * A. Measured before the two were joined: at B=1024 H=512 fp32 the first 96 output columns (one
+     * chunk) were correct and columns 96..511 were wrong, and it reproduced with x set to zero,
+     * which is what places it in the recurrence operand rather than in the projection.
+     * Holding A whole in L0A is what makes the L1 copy safe: the cube reads all of it at chunk 0,
+     * before it signals the AIVs for the first time in that timestep, so nothing can overwrite it
+     * mid-use. The streaming path is safe for the same kind of reason and not the same one: it
+     * reads hAll SLOT s while the AIVs write slot s+1. */
+    bool aResident, wResident;
     uint32_t bOff[GATES], cOff[GATES], l1Bytes;
     uint32_t cub[GATES];
     uint32_t gi, gf, gg, go, cc, hh, co, t1, t2, t3, t4, msk, ubBytes;
@@ -358,6 +371,9 @@ struct Layout {
          *
          * Once A streams, nothing in L1 scales with hidden_size at all: the A pad is [m, kChunk]
          * and the weight pads are [kChunk, nChunk]. */
+        /* L0A first: A cannot stay in L1 unless it also fits L0A whole -- see the note on
+         * `aResident` above for the failure the split modes produce. */
+        const bool aFitsL0A = (static_cast<uint64_t>(aElems) * sizeof(float) <= SingleLayerLstmCube::CAP_L0A);
         if (!wResident && kChunk != 0 && nChunk != 0) {
             SingleLayerLstmCube::Bump minPads;
             for (uint32_t g = 0; g < GATES; ++g) {
@@ -366,13 +382,13 @@ struct Layout {
             /* uint64 for the same reason: the A tile is CeilAlign(m,16)*H*4 bytes and a large
              * enough product would wrap into a value that looks like it fits. */
             const uint64_t aBytes = static_cast<uint64_t>(aElems) * sizeof(float);
-            aL1Resident = (aBytes + minPads.cur <= SingleLayerLstmCube::CAP_L1);
+            aResident = aFitsL0A && (aBytes + minPads.cur <= SingleLayerLstmCube::CAP_L1);
 
             for (;;) {
                 const uint32_t kAl = SingleLayerLstmCube::CeilAlign(kChunk, SingleLayerLstmCube::CUBE_BLOCK);
                 SingleLayerLstmCube::Bump l1try;
-                l1try.TakeT<float>(aL1Resident ? aElems
-                                               : SingleLayerLstmCube::CeilDiv(kChunk, C0F) * mAligned * C0F);
+                l1try.TakeT<float>(aResident ? aElems
+                                             : SingleLayerLstmCube::CeilDiv(kChunk, C0F) * mAligned * C0F);
                 for (uint32_t g = 0; g < GATES; ++g) {
                     l1try.TakeT<float>(SingleLayerLstmCube::CeilDiv(nChunk, C0F) * kAl * C0F);
                 }
@@ -390,7 +406,9 @@ struct Layout {
                 }
             }
         } else {
-            aL1Resident = true; // resident weights were probed with the whole A tile beside them
+            /* Resident weights were probed with the whole A tile beside them, so L1 is settled;
+             * L0A still has to take it, or the cube would re-read L1 per chunk. */
+            aResident = aFitsL0A;
         }
 
         /* The ALLOCATION size of one UB plane, padded to a vector repeat. The logical width the
@@ -405,15 +423,14 @@ struct Layout {
         cElems = mAligned * SingleLayerLstmCube::CeilAlign(nChunk, SingleLayerLstmCube::CUBE_BLOCK);
 
         bElems = wResident ? bFullElems : bChunkElems;
-        aL1Elems = aL1Resident ? aElems : aChunkElems;
-        /* SplitA can only be hoisted out of the k loop when the tile it reads IS the whole A. */
-        aResident = aL1Resident && (aElems * sizeof(float) <= SingleLayerLstmCube::CAP_L0A);
-        aL0Elems = aResident ? aElems : aChunkElems;
+        /* ONE SIZE FOR BOTH BUFFERS. Resident: the whole [m, H] tile, in L1 and in L0A. Streaming:
+         * a [m, kChunk] landing pad in L1 and the same extent in L0A. */
+        aTileElems = aResident ? aElems : aChunkElems;
 
         SingleLayerLstmCube::Bump l1;
         /* h_{t-1} at offset 0: the whole [m, H] tile when it is resident, one [m, kChunk] landing
          * pad refilled from hAll otherwise. */
-        l1.TakeT<float>(aL1Elems);
+        l1.TakeT<float>(aTileElems);
         for (uint32_t g = 0; g < GATES; ++g) {
             /* Resident: W_hh^T gate by gate, loaded once for the sweep. Streaming: the landing pad
              * for gate g's CURRENT [kChunk, nChunk] tile, refilled from GM every Mmad. Four pads
