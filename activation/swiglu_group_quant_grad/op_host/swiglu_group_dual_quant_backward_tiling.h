@@ -1,9 +1,9 @@
-#ifndef SWIGLU_GROUP_QUANT_GRAD_MX_TILING_ARCH35_H
-#define SWIGLU_GROUP_QUANT_GRAD_MX_TILING_ARCH35_H
+#ifndef SWIGLU_GROUP_DUAL_QUANT_BACKWARD_TILING_ARCH35_H
+#define SWIGLU_GROUP_DUAL_QUANT_BACKWARD_TILING_ARCH35_H
 
 #include <cstdint>
 #include "register/op_impl_registry.h"
-#include "../op_kernel/swiglu_group_quant_grad_mx_tilingdata.h"
+#include "../op_kernel/swiglu_group_dual_quant_backward_tilingdata.h"
 
 namespace optiling {
 
