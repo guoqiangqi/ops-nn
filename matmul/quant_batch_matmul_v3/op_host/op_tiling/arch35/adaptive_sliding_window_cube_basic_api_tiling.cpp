@@ -26,6 +26,9 @@
 
 namespace {
 constexpr uint32_t STEP_K_TWO = 2U;
+// The operand whose larger K tile is flattened needs roughly 128 KiB of in-flight payload to amortize the extra
+// GM-to-L1 copy issue/synchronization cost. Deeper buffering lowers the required payload of one buffer proportionally.
+constexpr uint64_t MTE2_PIPELINE_PAYLOAD_BYTES = 128UL * 1024UL;
 // Keep A full-load if repeated A reads exceed this share of estimated non-full-load A/B traffic.
 constexpr double REPEAT_A_LOAD_RATIO_THRESHOLD = 0.20;
 constexpr double MTE2_BW_UTILIZATION = 0.9;
@@ -257,7 +260,8 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::CalculateNBufferNum()
                                                static_cast<uint64_t>(stepK) * tilingData_.matmulTiling.baseK;
     const CubeL1EstimateParams currentParams = BuildL1EstimateParams(currentKL1);
     const bool isCurrentTwoBufferNotOverK = currentKL1 * qmmv3_tiling_const::L1_TWO_BUFFER < inputParams_.kSize;
-    if (CanFitL1BufferNum(currentParams, qmmv3_tiling_const::L1_FOUR_BUFFER)) {
+    if (CanFitL1BufferNum(currentParams, qmmv3_tiling_const::L1_FOUR_BUFFER) &&
+        !ShouldKeepAsymmetricTwoBuffer(currentKAL1, currentKBL1, currentParams, qmmv3_tiling_const::L1_FOUR_BUFFER)) {
         ApplyMultiBufferL1Tiling(currentParams, qmmv3_tiling_const::L1_FOUR_BUFFER);
         return;
     }
@@ -268,7 +272,9 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::CalculateNBufferNum()
     CubeL1EstimateParams stepKTwoParams = currentParams;
     if (canReduceStepK) {
         stepKTwoParams = BuildL1EstimateParams(stepKTwoKL1);
-        if (CanFitL1BufferNum(stepKTwoParams, qmmv3_tiling_const::L1_FOUR_BUFFER)) {
+        if (CanFitL1BufferNum(stepKTwoParams, qmmv3_tiling_const::L1_FOUR_BUFFER) &&
+            !ShouldKeepAsymmetricTwoBuffer(currentKAL1, currentKBL1, stepKTwoParams,
+                                           qmmv3_tiling_const::L1_FOUR_BUFFER)) {
             ApplyMultiBufferL1Tiling(stepKTwoParams, qmmv3_tiling_const::L1_FOUR_BUFFER);
             return;
         }
@@ -279,12 +285,14 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::CalculateNBufferNum()
                                            IsCubeMte2Bound(
                                                qmmv3_tiling_const::ASCEND_950_MAX_HBM_BW_TBPS * MTE2_BW_UTILIZATION,
                                                qmmv3_tiling_const::ASCEND_950_MAX_L2_BW_TBPS * MTE2_BW_UTILIZATION));
-    if (canUseCurrentThreeBuffer && CanFitL1BufferNum(currentParams, qmmv3_tiling_const::L1_THREE_BUFFER)) {
+    if (canUseCurrentThreeBuffer && CanFitL1BufferNum(currentParams, qmmv3_tiling_const::L1_THREE_BUFFER) &&
+        !ShouldKeepAsymmetricTwoBuffer(currentKAL1, currentKBL1, currentParams, qmmv3_tiling_const::L1_THREE_BUFFER)) {
         ApplyMultiBufferL1Tiling(currentParams, qmmv3_tiling_const::L1_THREE_BUFFER);
         return;
     }
     if (canReduceStepK && canUseCurrentThreeBuffer &&
-        CanFitL1BufferNum(stepKTwoParams, qmmv3_tiling_const::L1_THREE_BUFFER)) {
+        CanFitL1BufferNum(stepKTwoParams, qmmv3_tiling_const::L1_THREE_BUFFER) &&
+        !ShouldKeepAsymmetricTwoBuffer(currentKAL1, currentKBL1, stepKTwoParams, qmmv3_tiling_const::L1_THREE_BUFFER)) {
         ApplyMultiBufferL1Tiling(stepKTwoParams, qmmv3_tiling_const::L1_THREE_BUFFER);
         return;
     }
@@ -353,6 +361,45 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::ApplyMultiBufferL1Tiling(const Cub
     tilingData_.matmulTiling.kAL1 = static_cast<uint32_t>(params.kL1);
     tilingData_.matmulTiling.kBL1 = tilingData_.matmulTiling.kAL1;
     tilingData_.matmulTiling.nBufferNum = static_cast<uint8_t>(l1BufferNum);
+}
+
+bool AdaptiveSlidingWindowCubeBasicAPITiling::ShouldKeepAsymmetricTwoBuffer(uint64_t currentKAL1, uint64_t currentKBL1,
+                                                                            const CubeL1EstimateParams& candidateParams,
+                                                                            uint32_t candidateBufferNum) const
+{
+    // Only the two-buffer kernel preserves independent A/B K tiles. Multi-buffer kernels flatten both sides to the
+    // candidate K tile, so protect this path only when there is an actual asymmetric traversal to lose.
+    if (isAFullLoad_ || candidateBufferNum <= qmmv3_tiling_const::L1_TWO_BUFFER || currentKAL1 == currentKBL1) {
+        return false;
+    }
+
+    const bool isAFragmented = currentKAL1 > currentKBL1;
+    const uint64_t currentLargeK = std::min(inputParams_.kSize, isAFragmented ? currentKAL1 : currentKBL1);
+    const uint64_t candidateK = std::min(inputParams_.kSize, candidateParams.kL1);
+    if (candidateK == 0UL || candidateK >= currentLargeK ||
+        ops::CeilDiv(inputParams_.kSize, candidateK) <= ops::CeilDiv(inputParams_.kSize, currentLargeK)) {
+        return false;
+    }
+
+    const uint64_t tileM = std::min(inputParams_.mSize, candidateParams.baseM);
+    const uint64_t tileN = std::min(inputParams_.nSize, candidateParams.baseN);
+    // The smaller-K operand remains the streaming side of the asymmetric traversal. A short physical burst on that
+    // side cannot be hidden well merely by adding L1 stages. Use the normalized physical M/N tile here.
+    const uint64_t streamingBurstElements = isAFragmented ? (inputParams_.transB ? candidateK : tileN) :
+                                                            (inputParams_.transA ? tileM : candidateK);
+    const ge::DataType streamingDtype = isAFragmented ? inputParams_.bDtype : inputParams_.aDtype;
+    const uint64_t streamingBurstBytes = GetSizeWithDataType(streamingBurstElements, streamingDtype);
+    if (streamingBurstBytes >= qmmv3_tiling_const::MTE2_ADDRESS_ALIGN_SIZE) {
+        return false;
+    }
+
+    const uint64_t minTilePayload = ops::CeilDiv(MTE2_PIPELINE_PAYLOAD_BYTES,
+                                                 static_cast<uint64_t>(candidateBufferNum));
+    const uint64_t fragmentedTileBytes = isAFragmented ? GetSizeWithDataType(tileM * candidateK, inputParams_.aDtype) :
+                                                         GetSizeWithDataType(tileN * candidateK, inputParams_.bDtype);
+    // Require the operand fragmented by K flattening to cross the proportional pipeline knee before accepting the
+    // extra copy rounds. Aggregate A+B bytes are not sufficient when the streaming side also consists of tiny bursts.
+    return fragmentedTileBytes < minTilePayload;
 }
 
 bool AdaptiveSlidingWindowCubeBasicAPITiling::CanReduceStepKToTwo(uint64_t stepKTwoKL1) const

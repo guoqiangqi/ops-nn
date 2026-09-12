@@ -318,7 +318,7 @@ bool BaseBlockCalculator::OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode
     }
     switch (compileInfo_.npuArch) {
         case NpuArch::DAV_3510:
-            return mode == BaseBlockMode::PERBLOCK ? AdjustBaseBlockPerblock() : AdjustBaseBlockDefault();
+            return mode == BaseBlockMode::PERBLOCK ? AdjustBaseBlockPerblock() : AdjustBaseBlockDefault(mode);
         case NpuArch::DAV_RESV:
             return AdjustBaseBlockMmadS8S4(oriBlock);
         default:
@@ -449,7 +449,7 @@ uint64_t BaseBlockCalculator::GetLastRoundBlockCnt(uint64_t baseM, uint64_t base
     return tailBlockCnt == 0UL ? aicNum : tailBlockCnt;
 }
 
-bool BaseBlockCalculator::AdjustBaseBlockDefault()
+bool BaseBlockCalculator::AdjustBaseBlockDefault(BaseBlockMode mode)
 {
     uint64_t baseMAlignNum = inputParams_.transA ?
                                  GetShapeWithDataType(qmmv3_tiling_const::L2_ALIGN_SIZE, inputParams_.aDtype) :
@@ -510,7 +510,7 @@ bool BaseBlockCalculator::AdjustBaseBlockDefault()
         mCore = MathUtil::CeilDivision(inputParams_.mSize, tempBaseM);
         nCore = MathUtil::CeilDivision(inputParams_.nSize, tempBaseN);
     }
-    TrySwapBaseMNForMxFalseTrue(tempBaseM, tempBaseN);
+    TrySwapBaseMNForFalseTrue(tempBaseM, tempBaseN, mode);
     uint64_t kValueAlign = ops::CeilAlign(inputParams_.kSize, baseKAlignNum);
     uint64_t kValueMax = GetShapeWithDataType(compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM,
                                               inputParams_.aDtype) /
@@ -528,11 +528,12 @@ bool BaseBlockCalculator::AdjustBaseBlockDefault()
     return true;
 }
 
-void BaseBlockCalculator::TrySwapBaseMNForMxFalseTrue(uint64_t& baseM, uint64_t& baseN) const
+void BaseBlockCalculator::TrySwapBaseMNForFalseTrue(uint64_t& baseM, uint64_t& baseN, BaseBlockMode mode) const
 {
-    // MX false/true can end up with a narrow unaligned N tile. In single-round cases, try swapping M/N so baseN
-    // becomes 128-aligned without reducing core utilization.
-    if (!inputParams_.isMxPerGroup || inputParams_.transA || !inputParams_.transB ||
+    // MX and pure Cube false/true can end up with an unfavorable M/N orientation. In single-round cases, try the
+    // transposed base shape when it improves core-shape balance or turns baseN into a 128-aligned tile.
+    const bool isMxOrCube = inputParams_.isMxPerGroup || mode == BaseBlockMode::CUBE_BASIC;
+    if (!isMxOrCube || inputParams_.transA || !inputParams_.transB ||
         baseN % qmmv3_tiling_const::BASIC_BLOCK_SIZE_128 == 0UL) {
         return;
     }

@@ -76,8 +76,8 @@ private:
     bool ShouldSkipLoadBalanceCandidate(uint64_t curBaseM, uint64_t curBaseN, uint64_t originLastRoundUsedCore,
                                         double originMemoryComputeScore) const;
     void TryApplyLoadBalanceBase(uint64_t bestBaseM, uint64_t bestBaseN);
-    bool AdjustBaseBlockDefault();
-    void TrySwapBaseMNForMxFalseTrue(uint64_t& baseM, uint64_t& baseN) const;
+    bool AdjustBaseBlockDefault(BaseBlockMode mode);
+    void TrySwapBaseMNForFalseTrue(uint64_t& baseM, uint64_t& baseN, BaseBlockMode mode) const;
     bool AdjustBaseBlockPerblock();
     bool AdjustBaseBlockPertile(uint64_t coreNumMN);
     bool AdjustBaseBlockMmadS8S4(uint64_t oriBlock);

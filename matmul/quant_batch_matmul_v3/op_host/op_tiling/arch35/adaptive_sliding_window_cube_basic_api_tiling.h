@@ -42,6 +42,8 @@ private:
     void CalculateLegacyNBufferNum();
     CubeL1EstimateParams BuildL1EstimateParams(uint64_t kL1) const;
     void ApplyMultiBufferL1Tiling(const CubeL1EstimateParams& params, uint32_t l1BufferNum);
+    bool ShouldKeepAsymmetricTwoBuffer(uint64_t currentKAL1, uint64_t currentKBL1,
+                                       const CubeL1EstimateParams& candidateParams, uint32_t candidateBufferNum) const;
     bool CanReduceStepKToTwo(uint64_t stepKTwoKL1) const;
     bool CanFitL1BufferNum(const CubeL1EstimateParams& params, uint32_t l1BufferNum) const;
     uint32_t SelectL1BufferNum(const CubeL1EstimateParams& params) const;
