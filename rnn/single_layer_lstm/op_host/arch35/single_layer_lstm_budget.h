@@ -274,14 +274,15 @@ inline bool RecurrenceFits(uint32_t batch, uint32_t hid, uint32_t steps, uint32_
      * hidden_size at 128: bElems is the L1 region, which is a whole gate whenever the weights are
      * resident and is then four to sixteen times the L0 tile.
      *
-     * L0A LIKEWISE HOLDS `aL0Elems`, not `aElems`: the whole A tile when it fits there and one
-     * [m, kChunk] chunk when it does not.
+     * L0A LIKEWISE HOLDS `aTileElems`, not `aElems`: the whole A tile when it is resident and one
+     * [m, kChunk] chunk when it is streamed. The same number sizes the L1 tile -- the two buffers
+     * are resident or streamed together, and single_layer_lstm_layout.h says why they must be.
      *
      * L0C IS FOUR TILES, NOT ONE. cOff[] takes four of them from the same bump, and this line
      * compared a single tile against the whole capacity -- an under-count by 4x that never bit
      * because a gate-sized tile at H=128 is 32 KB against 256 KB. It is spelled out now because the
      * chunking changes what cElems means and a stale factor here would be invisible. */
-    return L.aL0Elems * sizeof(float) <= SingleLayerLstmCube::CAP_L0A &&
+    return L.aTileElems * sizeof(float) <= SingleLayerLstmCube::CAP_L0A &&
            L.bChunkElems * sizeof(float) <= SingleLayerLstmCube::CAP_L0B &&
            GATES * L.cElems * sizeof(float) <= SingleLayerLstmCube::CAP_L0C &&
            L.l1Bytes <= SingleLayerLstmCube::CAP_L1 && L.ubBytes <= SingleLayerLstmCube::CAP_UB;

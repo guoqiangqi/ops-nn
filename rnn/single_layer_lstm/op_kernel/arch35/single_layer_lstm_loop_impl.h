@@ -197,8 +197,8 @@ template <typename TIn>
 __aicore__ inline void CubeLoop(AscendC::GlobalTensor<float> wRecGM, AscendC::GlobalTensor<float> hAllGM,
                                 uint32_t blockBase, const Layout& L)
 {
-    AscendC::LocalTensor<float> a1(AscendC::TPosition::A1, 0, L.aL1Elems);
-    AscendC::LocalTensor<float> a2(AscendC::TPosition::A2, 0, L.aL0Elems);
+    AscendC::LocalTensor<float> a1(AscendC::TPosition::A1, 0, L.aTileElems);
+    AscendC::LocalTensor<float> a2(AscendC::TPosition::A2, 0, L.aTileElems);
     AscendC::LocalTensor<float> b2(AscendC::TPosition::B2, 0, L.bChunkElems);
 
     /* `wRecGM` IS ALWAYS THE FP32 IMAGE OF W_hh^T, [H, 4H] row-major, whatever the operator's
@@ -278,20 +278,20 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<float> wRecGM, AscendC::Gl
                 const uint32_t kOff = kc * L.kChunk;
                 const uint32_t kCur = (L.k - kOff < L.kChunk) ? (L.k - kOff) : L.kChunk;
 
-                /* Where h_{t-1} comes from. Resident: the AIVs laid the whole [m, H] NZ tile into
-                 * L1 and this is a column range of it. Streaming: hAll slot s IS h_{s-1} -- the
+                /* Where h_{t-1} comes from when it is NOT resident: hAll slot s IS h_{s-1} -- the
                  * AIVs write it there every timestep for the backward, so the cube reads the same
                  * bytes rather than a second copy, and the UB->L1 feedback is not issued at all.
                  * The rows one cluster owns are contiguous in that [T+1, B, H] buffer, so the load
-                 * is one Nd2Nz with the history's row pitch. */
-                if (!L.aL1Resident) {
+                 * is one Nd2Nz with the history's row pitch.
+                 *
+                 * IT IS SLOT s, WHILE THE AIVs ARE WRITING SLOT s+1 -- that separation is what
+                 * makes re-reading A once per chunk safe here, and it is exactly what an L1 copy
+                 * re-read per chunk would not have: see the note on `aResident`. */
+                if (!L.aResident) {
                     SingleLayerLstmCube::CopyInNd2Nz<float>(a1, hAllGM[(s * L.mAll + blockBase) * L.hid + kOff], L.m,
                                                             kCur, L.hid, L.m);
                     SingleLayerLstmSync::WaitMte2ToMte1();
-                }
-                if (!L.aResident) {
-                    const uint32_t aSrc = L.aL1Resident ? (kOff * mAligned) : 0;
-                    SingleLayerLstmCube::SplitA<float>(a2, a1[aSrc], L.m, kCur);
+                    SingleLayerLstmCube::SplitA<float>(a2, a1, L.m, kCur);
                 }
 
                 /* STREAMING: refill the four staging pads. All four loads are issued before any of
@@ -313,6 +313,8 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<float> wRecGM, AscendC::Gl
                     const uint32_t bIn = L.wResident ? (nOff * bRowsAligned + kOff * C0F) : 0;
                     SingleLayerLstmCube::SplitB<float>(b2, b1[bIn], kCur, nCur, bParentK);
                     SingleLayerLstmSync::WaitMte1ToM();
+                    /* Resident: index into the whole tile already in L0A. Streaming: the pad holds
+                     * this k-chunk and nothing else. */
                     const AscendC::LocalTensor<float> aIn = L.aResident ? a2[kOff * mAligned] : a2;
                     if (kc == 0) {
                         SingleLayerLstmCube::MmadPlain(c, aIn, b2, L.m, nCur, kCur);
@@ -406,7 +408,7 @@ __aicore__ inline void VectorLoop(const SingleLayerLstmCube::RowStripe& stripe, 
     AscendC::LocalTensor<float> t3(AscendC::TPosition::VECCALC, L.t3, L.plane);
     AscendC::LocalTensor<float> t4(AscendC::TPosition::VECCALC, L.t4, L.plane);
     AscendC::LocalTensor<uint8_t> msk(AscendC::TPosition::VECCALC, L.msk, L.mskElems);
-    AscendC::LocalTensor<float> a1(AscendC::TPosition::A1, 0, L.aL1Elems);
+    AscendC::LocalTensor<float> a1(AscendC::TPosition::A1, 0, L.aTileElems);
     /* One staging plane serves both directions of the dtype boundary here, because they never
      * overlap: init_h / init_c are widened once before the sweep, and tanhc is narrowed inside it.
      * Unread at fp32. */
@@ -456,7 +458,7 @@ __aicore__ inline void VectorLoop(const SingleLayerLstmCube::RowStripe& stripe, 
          *
          * Skipped entirely when the A tile no longer fits L1: the cube then reads h_{t-1} out of
          * hAll, which the StoreStripe above has just written. */
-        if (L.aL1Resident) {
+        if (L.aResident) {
             SingleLayerLstmVec::FeedbackToL1<float>(a1, hh, aLay, nCur, nOff / C0F, stripe);
         }
         AscendC::PipeBarrier<PIPE_ALL>();
@@ -538,7 +540,7 @@ __aicore__ inline void VectorLoop(const SingleLayerLstmCube::RowStripe& stripe, 
              * ordering -- and the cube's SplitA reads the whole A tile only at ch == 0 of the next
              * timestep, by which point every chunk has been written. The StoreStripe into hAll
              * above is the streaming mode's version of this same write. */
-            if (L.aL1Resident) {
+            if (L.aResident) {
                 SingleLayerLstmVec::FeedbackToL1<float>(a1, hh, aLay, nCur, nOff / C0F, stripe);
             }
         }
