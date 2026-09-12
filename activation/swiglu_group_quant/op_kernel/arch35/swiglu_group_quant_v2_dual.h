@@ -73,11 +73,9 @@ public:
             const int64_t count = hasGroup_ ? groupGm_.GetValue(group) : tiling_->keep;
             const int64_t rowPairs = SwigluGroupQuant::CeilDiv(count, kV2DualRows);
             const int64_t work = rowPairs * colTiles;
-            for (int64_t task = 0; task < work; ++task) {
-                const int64_t owner = colTiles < cores ? (task + rotate) % cores : task % cores;
-                if (owner != core) {
-                    continue;
-                }
+            // Preserve task ownership and order without scanning other cores' tasks.
+            const int64_t firstTask = colTiles < cores ? (core + cores - rotate) % cores : core;
+            for (int64_t task = firstTask; task < work; task += cores) {
                 const int64_t rowPair = task / colTiles;
                 const int64_t colTile = task % colTiles;
                 const int64_t rowStart = groupStart + rowPair * kV2DualRows;
