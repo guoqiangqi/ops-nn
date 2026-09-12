@@ -46,7 +46,7 @@ const char* const kInplaceAddLayerNorm = "InplaceAddLayerNorm";
 
 class ZInplaceAddLayerNormFusionPassTest : public testing::Test {
 protected:
-    // 9.2.0 环境无 es::Relu，额外消费者统一用 es::Cast 构造。
+    // 部分 CANN 环境未提供 es::Relu，额外消费者统一用 es::Cast 构造。
     // GNode 是轻量句柄，与图内节点共享底层对象，故可跨改图操作保留并观察接线变化。
     GNode extraConsumer_;
 
