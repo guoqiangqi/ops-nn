@@ -49,6 +49,7 @@ class AivFwdTransformer {
 public:
     static constexpr uint8_t BUF_CNT = BlockConfig::SingleTransformBufCnt<TilingT>();
 
+    // 持有transformer副本而非引用: d折叠后k步进过程中需要经UpdateGm切换输入D切片
     __aicore__ inline AivFwdTransformer(const WinoFmapFwdTransformer<T, TilingT>& fmapFwd,
                                         const WinoDyFwdTransformer<T, TilingT>& dyFwd)
         : fmapFwd_(fmapFwd), dyFwd_(dyFwd)
@@ -84,7 +85,8 @@ public:
     __aicore__ inline void IterateK(const CoutCinRange& localBlock, SegmentTileKIterator<TilingT>& kIter,
                                     FwdTransformGM2L1Queue<T>& gm2l1Que, FwdTransformUB2L1Queue<T>& ub2l1Que,
                                     uint32_t watermarkResidentC, uint32_t residentCBound,
-                                    uint16_t residentKGroupStartCoreIdx, uint16_t residentKGroupCoreNum)
+                                    uint16_t residentKGroupStartCoreIdx, uint16_t residentKGroupCoreNum,
+                                    const WinoDChunkInfo<T>& dChunk)
     {
         using BlockConfig::InputTensor;
         constexpr InputTensor ResidentTarget = BlockConfig::ResidentTarget<TilingT>();
@@ -102,8 +104,11 @@ public:
         while (kIter.More()) {
             HWBox tile = kIter.TileBox();
 
+            UpdateDSlice(kIter.DIdx(), dChunk);
+
             if (residentCBound > watermarkResidentC) {
-                typename TransformFunctions::GM2L1Ctx gm2l1Ctx = {kIter.BatchIdx(), kIter.TileKIdx(), {gm2l1Que}};
+                typename TransformFunctions::GM2L1Ctx gm2l1Ctx = {
+                    kIter.BatchIdx(), kIter.NIdx(), kIter.TileKIdx(), {gm2l1Que}};
                 gm2l1Que.WaitSlot();
 
                 ProcessResidentTransform<TensorT1>(tile, gm2l1Ctx, residentT1, residentTaskOffset,
@@ -112,7 +117,8 @@ public:
                 gm2l1Que.EnQue();
             }
 
-            typename TransformFunctions::UB2L1Ctx ub2l1Ctx = {kIter.BatchIdx(), kIter.TileKIdx(), {ub2l1Que, 0}};
+            typename TransformFunctions::UB2L1Ctx ub2l1Ctx = {
+                kIter.BatchIdx(), kIter.NIdx(), kIter.TileKIdx(), {ub2l1Que, 0}};
             ub2l1Que.WaitSlot();
 
             ProcessStreamingTransform<TensorT1>(tile, ub2l1Ctx, streamT1);
@@ -191,6 +197,8 @@ private:
         template <typename L1Method>
         struct Context {
             uint32_t batchIdx = 0;
+            // d折叠后staging的n维为dIdx*batch+batchIdx, CopyIn用真实batchIdx(切片基址已按d切换)
+            uint32_t nIdx = 0;
             uint32_t kIdx = 0;
             L1Method l1method;
 
@@ -220,7 +228,7 @@ private:
                                               Context<L1Method>& ctx, LocalTensor<T>& transformFwdOutVBuf)
         {
             NK1C1K0C0::CopyK0Params ckp;
-            ckp.batchIdx = ctx.batchIdx;
+            ckp.batchIdx = ctx.nIdx;
             ckp.k1Idx = ctx.kIdx;
             transformer.SetNK1C1K0C0CopyParams(ckp, box);
 
@@ -370,13 +378,21 @@ private:
     }
 
     template <BlockConfig::InputTensor t>
-    __aicore__ inline auto& GetTransformer() const
+    __aicore__ inline const auto& GetTransformer() const
     {
         if constexpr (t == BlockConfig::InputTensor::FMAP) {
             return fmapFwd_;
-        } else if (t == BlockConfig::InputTensor::DY) {
+        } else if constexpr (t == BlockConfig::InputTensor::DY) {
             return dyFwd_;
         }
+    }
+
+    // 每个k步进前将两个transformer的输入基址切换到当前d对应的D切片
+    // 不能缓存dIdx做跳过: kdIdx切换后dIdx相同但基址不同(不同kdIdx的合法区间与fmapDBegin不同)
+    __aicore__ inline void UpdateDSlice(uint32_t dIdx, const WinoDChunkInfo<T>& dChunk)
+    {
+        fmapFwd_.UpdateGm(dChunk.fmapBase + static_cast<uint64_t>(dChunk.fmapDBegin + dIdx) * dChunk.fmapSliceElems);
+        dyFwd_.UpdateGm(dChunk.dyBase + static_cast<uint64_t>(dChunk.dyDBegin + dIdx) * dChunk.dySliceElems);
     }
 
     struct TransformVFlag {
@@ -397,8 +413,8 @@ private:
     static constexpr uint16_t TaskPerSingleResidentC = ConstexprMaths::CeilDiv(SingleShapeResidentC,
                                                                                SingleShapeTransformC);
 
-    const WinoFmapFwdTransformer<T, TilingT>& fmapFwd_;
-    const WinoDyFwdTransformer<T, TilingT>& dyFwd_;
+    WinoFmapFwdTransformer<T, TilingT> fmapFwd_;
+    WinoDyFwdTransformer<T, TilingT> dyFwd_;
 
     LocalTensor<T> transformFwdTmpVBuf_;
     LocalTensor<T> transformFwdSrcVBuf_;
@@ -474,7 +490,7 @@ private:
             HWBox tiles = iter.TileBox();
 
             // ================= 阶段 1: Prologue (预载入第一轮数据) =================
-            MmadLoadResident<NotIdle>(tiles, gm2l1, iter.BatchIdx(), iter.TileKIdx(), residentC1Idx, residentC1Length,
+            MmadLoadResident<NotIdle>(tiles, gm2l1, iter.NIdx(), iter.TileKIdx(), residentC1Idx, residentC1Length,
                                       waitResidentTransform, loadPingPong_);
 
             iter.Next();
@@ -504,7 +520,7 @@ private:
                 //   Compute Pong
                 HWBox nextTiles = iter.TileBox();
 
-                MmadLoadResident<NotIdle>(nextTiles, gm2l1, iter.BatchIdx(), iter.TileKIdx(), residentC1Idx,
+                MmadLoadResident<NotIdle>(nextTiles, gm2l1, iter.NIdx(), iter.TileKIdx(), residentC1Idx,
                                           residentC1Length, waitResidentTransform, loadPingPong_);
 
                 MmadCompute<NotIdle>(tiles, ub2l1, cRange.coutLength, coutC1Length, cRange.cinLength, cinC1Length,
@@ -523,7 +539,7 @@ private:
     }
 
     template <bool NotIdle>
-    __aicore__ inline void MmadLoadResident(const HWBox& tiles, FwdTransformGM2L1Queue<T>& gm2l1, uint32_t batchIdx,
+    __aicore__ inline void MmadLoadResident(const HWBox& tiles, FwdTransformGM2L1Queue<T>& gm2l1, uint32_t nIdx,
                                             uint32_t k1Idx, uint32_t c1Idx, uint32_t c1Length,
                                             bool waitResidentFinished, bool& l1PingPongFlag)
     {
@@ -534,7 +550,7 @@ private:
         if constexpr (NotIdle) {
             NK1C1K0C0::CopyK0Params params;
             params.tiles = tiles.elements;
-            params.batchIdx = batchIdx;
+            params.batchIdx = nIdx;
             params.k1Idx = k1Idx;
             params.c1Idx = c1Idx;
             params.c1Length = c1Length;

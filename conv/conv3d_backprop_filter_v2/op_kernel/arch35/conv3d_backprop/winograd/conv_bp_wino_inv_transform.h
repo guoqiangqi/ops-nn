@@ -61,6 +61,12 @@ public:
         tailGm_.SetGlobalBuffer(tailGm);
     }
 
+    __aicore__ inline void SetKdInfo(uint32_t kdIdx, uint32_t kdTotal)
+    {
+        kdIdx_ = kdIdx;
+        kdTotal_ = kdTotal;
+    }
+
     __aicore__ inline void Init()
     {
         TPipe* pipe = GetTPipePtr();
@@ -202,6 +208,11 @@ public:
         WaitFlag<HardEvent::V_MTE3>(v2mte3_);
 
         CopyOut<false>(localBlock, coutLength, localBlock.coutIdx + coutOffset, cinSrc, accumulateBuf);
+
+        // CopyOut(MTE3)读取accumulateBuf/inBuf的UB区域, 而下一kd切片的AccumulateTailData会以MTE2装载
+        // 和Duplicate清零复用同一区域; MTE3与MTE2/V间无默认顺序, 不等搬出完成就复用会读到被覆盖的源数据
+        SetFlag<HardEvent::MTE3_MTE2>(mte32mte2_);
+        WaitFlag<HardEvent::MTE3_MTE2>(mte32mte2_);
     }
 
     __aicore__ inline void BlockMTE2ByMTE3() const
@@ -271,17 +282,44 @@ private:
         return accumulateBuf;
     }
 
-    // HasGap=true: UB上行步长为alignedCin*9(有空隙), 需用LoopMode跳过空隙
-    // HasGap=false: UB上行步长为cin*9(无空隙, 紧凑), 用原始DataCopy逻辑
     template <bool HasGap = true>
     __aicore__ inline void CopyOut(const CoutCinRange& localBlock, uint32_t processCoutLength, uint32_t coutIdx,
                                    uint32_t cinSrc, const LocalTensor<DstT>& buf)
     {
-        uint64_t gmOffset = (static_cast<uint64_t>(coutIdx) * cinSrc + localBlock.cinIdx) * KERNEL_3x3;
-        if constexpr (HasGap) {
+        const uint32_t kernelElems = (kdTotal_ > 1) ? KERNEL_3x3x3 : KERNEL_3x3;
+        const uint32_t kdOffset = kdIdx_ * KERNEL_3x3;
+        // y的GM布局: (cout, cinSrc, kd*9)，本kdIdx切片整体偏移kdIdx*9，行内kdIdx切片为每ci位置9个连续元素
+        uint64_t gmOffset = (static_cast<uint64_t>(coutIdx) * cinSrc + localBlock.cinIdx) * kernelElems + kdOffset;
+        if (kdTotal_ > 1) {
+            // kd>1时每次只需搬出逆变换结果中当前kdIdx的9元素切片，无法复用kd=1的整行搬运:
+            // 1) 不能用LoopMode: UB_TO_OUT方向srcStride要求32B对齐，而fp32下单切片仅36B；
+            //    且Compact模式srcStride被底层忽略(要求src连续)，行距36B无法表达
+            // 2) 因此拆成按co行循环: 同一co内各ci的9元素切片在UB中连续(每ci占9个)，
+            //    可用单条DataCopyPad(blockCount=cinLength, srcStride=0)搬出，
+            //    dst侧相邻ci块间隔=(kd*9-9)*sizeof(DstT)，远小于16bit dstStride字段上限65535B
+            // ubCinPitch区分两种UB行距: 主路径(HasGap)逆变换UB按16元素对齐有padding空隙；
+            // TailInterleaveWrite传入的是紧凑布局accumulateBuf(无padding)，行距=cinLength，
+            // 若不区分会导致后续co行源地址偏移错误
+            uint32_t ubCinPitch = HasGap ? Ops::Base::CeilAlign(localBlock.cinLength, C0<float>()) :
+                                           localBlock.cinLength;
+
+            DataCopyExtParams params;
+            // block=一个ci位置的kdIdx切片(9元素)；src连续填零区间，dst相邻块间隔=(kd*9-9)元素
+            params.blockCount = localBlock.cinLength;
+            params.blockLen = KERNEL_3x3 * sizeof(DstT);
+            params.srcStride = 0;
+            params.dstStride = static_cast<int64_t>(kernelElems - KERNEL_3x3) * sizeof(DstT);
+
+            uint64_t ubRowStride = static_cast<uint64_t>(ubCinPitch) * KERNEL_3x3;
+            uint64_t gmRowStride = static_cast<uint64_t>(cinSrc) * kernelElems;
+            for (uint32_t co = 0; co < processCoutLength; co++) {
+                DataCopyPad<DstT, PaddingMode::Compact>(yGm_[gmOffset + static_cast<uint64_t>(co) * gmRowStride],
+                                                        buf[co * ubRowStride], params);
+            }
+        } else if constexpr (HasGap) {
             uint32_t alignedCin = Ops::Base::CeilAlign(localBlock.cinLength, C0<float>());
             uint32_t ubRowBytes = alignedCin * KERNEL_3x3 * sizeof(DstT);
-            uint64_t gmRowBytes = static_cast<uint64_t>(cinSrc) * KERNEL_3x3 * sizeof(DstT);
+            uint64_t gmRowBytes = static_cast<uint64_t>(cinSrc) * kernelElems * sizeof(DstT);
 
             DataCopyExtParams params;
             params.blockCount = 1;
@@ -305,13 +343,16 @@ private:
             params.blockCount = processCoutLength;
             params.blockLen = localBlock.cinLength * KERNEL_3x3 * sizeof(DstT);
             params.srcStride = 0;
-            params.dstStride = (static_cast<uint64_t>(cinSrc) - localBlock.cinLength) * KERNEL_3x3 * sizeof(DstT);
+            params.dstStride = (static_cast<uint64_t>(cinSrc) * kernelElems -
+                                static_cast<uint64_t>(localBlock.cinLength) * KERNEL_3x3) *
+                               sizeof(DstT);
             DataCopyPad<DstT, PaddingMode::Compact>(yGm_[gmOffset], buf, params);
         }
     }
 
     static constexpr uint32_t KERNEL_3 = 3;
     static constexpr uint32_t KERNEL_3x3 = 9;
+    static constexpr uint32_t KERNEL_3x3x3 = 27;
 
     __simd_vf__ static inline void Accumulate(__ubuf__ float* buf, __ubuf__ float* accBuf, uint16_t blockCnt,
                                               uint32_t blockLength, uint16_t blockLoopCnt)
@@ -505,6 +546,8 @@ private:
     TEventID mte22v_;
     TEventID v2mte2_[2];
     uint8_t bufIdx_ = 0;
+    uint32_t kdIdx_ = 0;
+    uint32_t kdTotal_ = 1;
     GlobalTensor<DstT> yGm_;
     GlobalTensor<float> tailGm_;
 };

@@ -43,6 +43,10 @@ public:
           dwInv_(yGm, tailGm)
     {}
 
+    __aicore__ inline void SetKdInfo(uint32_t kdIdx, uint32_t kdTotal) { dwInv_.SetKdInfo(kdIdx, kdTotal); }
+
+    __aicore__ inline void SetDChunk(const WinoDChunkInfo<SrcT>& dChunk) { dChunk_ = dChunk; }
+
     inline void __aicore__ Init()
     {
         if ASCEND_IS_AIV {
@@ -71,7 +75,8 @@ public:
         constexpr BlockIterDirection BasicBlockIterDir = ResidentFmap ? COUT : CIN;
 
         constexpr uint32_t singleShapeTileH = BlockConfig::SingleShapeTileH<TilingT>();
-        uint32_t cuttableK = batch_ * Ops::Base::CeilDiv(tilesH_, singleShapeTileH);
+        // dout作为归约轴折叠进k轴: 单次IterateAll覆盖kdIdx合法区间内全部d
+        uint32_t cuttableK = dChunk_.dCount * batch_ * Ops::Base::CeilDiv(tilesH_, singleShapeTileH);
         BlockConfig::RtTiling tiling;
         BlockConfig::CalRtSingleShapeBlock<TilingT>(tiling, cout_, cin_);
 
@@ -88,7 +93,7 @@ public:
             blockIter.GetClusterBlockUpperBound(clusterCoutBound, clusterCinBound);
             uint32_t residentCBound = ResidentFmap ? clusterCinBound : clusterCoutBound;
 
-            BatchTileKIterator<TilingT> kIter(batch_, tilesH_, tilesW_, 0, cuttableK);
+            BatchTileKIterator<TilingT> kIter(dChunk_.dCount, batch_, tilesH_, tilesW_, 0, cuttableK);
             // 主轮不切K，cout整个轴在搬出时不做交织切分
             IterateK(localBlock, kIter, residentCBound, watermarkResidentC, {}, false);
 
@@ -109,7 +114,8 @@ public:
         tailIter.GetLocalBlock(localBlock, splitKState);
         uint32_t residentCBound = ResidentFmap ? cin_ : cout_;
 
-        BatchTileKIterator<TilingT> kIter(batch_, tilesH_, tilesW_, splitKState.kBegin, splitKState.kLength);
+        BatchTileKIterator<TilingT> kIter(dChunk_.dCount, batch_, tilesH_, tilesW_, splitKState.kBegin,
+                                          splitKState.kLength);
 
         IterateK<true>(localBlock, kIter, residentCBound, watermarkResidentC, splitKState,
                        // 切k不均衡时要补一轮同步
@@ -157,7 +163,7 @@ private:
             if ASCEND_IS_AIV {
                 dwFwd_.IterateK(localBlock, segmentKIter, gm2l1_, ub2l1_, watermarkResidentC, residentCBound,
                                 IsTailSplitK ? splitKState.kGroupStartCoreId : 0,
-                                IsTailSplitK ? splitKState.kGroupCoreNum : GetBlockNum());
+                                IsTailSplitK ? splitKState.kGroupCoreNum : GetBlockNum(), dChunk_);
 
                 if (appendTailKSync && segmentKIter.AllSegmentsHasDone()) {
                     for (uint32_t i = 0; i != kIter.StepInSingleK(); i++) {
@@ -208,6 +214,7 @@ private:
     WinoDetail::AivFwdTransformer<SrcT, TilingT> dwFwd_;
     WinoDetail::AicMmadComputer<SrcT, TilingT> dwMmad_;
     WinoInvTransformer<DstT, TilingT> dwInv_;
+    WinoDChunkInfo<SrcT> dChunk_ = {};
 };
 
 #endif // CONV_BP_WINO_H
