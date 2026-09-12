@@ -6,12 +6,16 @@
 
 
 struct SwigluGroupQuantGradMxTilingData {
-    int64_t usedCoreNum;
-    int64_t totalRows;
-    int64_t keepRows;
-    int64_t dimN;
-    int64_t numGroups;
-    int64_t quantMode;
+    uint32_t usedCoreNum;
+    uint32_t totalRows;
+    uint32_t keepRows;
+    uint32_t dimN;
+    uint32_t numGroups;
+    uint32_t quantMode;
+    uint32_t tileM;
+    uint32_t tileN;
+    uint32_t nTiles;
+    uint32_t scale1PairStride;
     float alpha;
     float clampLimit;
     float bias;

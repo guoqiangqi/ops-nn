@@ -102,10 +102,10 @@ private:
                                                  __ubuf__ float* weightAddr, __ubuf__ xDtype* gradXAddr,
                                                  uint32_t rowWidth);
     __aicore__ inline void ProcessGradWeight();
-    static __simd_vf__ inline void ComputeGradWeightProduct(__ubuf__ xDtype* gradYAddr,
+    static __aicore__ inline void ComputeGradWeightProduct(__ubuf__ xDtype* gradYAddr,
                                                              __ubuf__ xDtype* yOriginAddr,
                                                              __ubuf__ float* productAddr, uint32_t count);
-    static __simd_vf__ inline void ComputePairwiseLeafVf(__ubuf__ float* dataAddr, int64_t start, int64_t count);
+    static __aicore__ inline void ComputePairwiseLeafVf(__ubuf__ float* dataAddr, int64_t start, int64_t count);
     static __aicore__ inline float NumpyPairwiseSumLeaf(__ubuf__ float* dataAddr, int64_t start, int64_t count);
     static __aicore__ inline float NumpyPairwiseSumVectorized(__ubuf__ float* dataAddr, int64_t count);
     static __aicore__ inline float NumpyPairwiseSum(__ubuf__ float* dataAddr, int64_t count);
@@ -199,9 +199,9 @@ __aicore__ inline void
 SwigluGroupQuantGradMxBase<xDtype, y1Dtype, isGroupIdx, isWeight>::InitParams()
 {
     blockIdx_ = GetBlockIdx();
-    ubRowLen_ = TILE_N;
-    ubRowLenTail_ = tilingData_->dimN % TILE_N == 0 ? TILE_N : tilingData_->dimN % TILE_N;
-    ubRowCount_ = TILE_M;
+    ubRowLen_ = tilingData_->tileN;
+    ubRowLenTail_ = tilingData_->dimN % ubRowLen_ == 0 ? ubRowLen_ : tilingData_->dimN % ubRowLen_;
+    ubRowCount_ = tilingData_->tileM;
     alpha_ = tilingData_->alpha;
     limit_ = tilingData_->clampLimit < 0.0f ? FLOAT_MAX : tilingData_->clampLimit;
     bias_ = tilingData_->bias;
@@ -289,29 +289,26 @@ SwigluGroupQuantGradMxBase<xDtype, y1Dtype, isGroupIdx, isWeight>::Process()
     const int64_t numGroups = isGroupIdx == 1 ? tilingData_->numGroups : 1;
     const int64_t keepRows = tilingData_->keepRows;
     dimNeg1ScaleNum_ = ops::CeilDiv(dimGradX_, DOUBLE_BLOCK_SIZE) * DIGIT_TWO;
-    const int64_t dimNBlockNum = ops::CeilDiv(dimN_, TILE_N);
+    const int64_t dimNBlockNum = tilingData_->nTiles;
     const int64_t totalCoreNum = tilingData_->usedCoreNum;
     if (blockIdx_ >= totalCoreNum) {
         return;
     }
 
     int64_t coreRotateOffset = 0;
-    int64_t groupStart = 0;
-    int64_t scale2PairRowOffset = 0;
     for (int64_t g = 0; g < numGroups; ++g) {
+        int64_t groupStart = 0;
         int64_t groupEnd = keepRows;
         if constexpr (isGroupIdx == 1) {
-            int64_t count = groupIndexGm_.GetValue(g);
-            count = count < 0 ? 0 : count;
-            groupEnd = groupStart + count;
-            groupEnd = groupEnd > keepRows ? keepRows : groupEnd;
+            groupStart = g > 0 ? groupIndexGm_.GetValue(g - 1) : 0;
+            groupEnd = groupIndexGm_.GetValue(g);
         }
         const int64_t groupRows = groupEnd - groupStart;
         if (groupRows <= 0) {
-            groupStart = groupEnd;
             continue;
         }
-        const int64_t scale2GmRowOffset = scale2PairRowOffset * DIGIT_TWO;
+        const int64_t scale2GmRowOffset =
+            (isGroupIdx == 1 ? groupStart / DOUBLE_BLOCK_SIZE + g : 0) * DIGIT_TWO;
         const int64_t dimMSplitG = ops::CeilDiv(groupRows, ubRowCount_);
         const int64_t blockCountG = dimMSplitG * dimNBlockNum;
 
@@ -414,8 +411,6 @@ SwigluGroupQuantGradMxBase<xDtype, y1Dtype, isGroupIdx, isWeight>::Process()
             CopyOut(outOffsetA, outOffsetB, scale1Offset, scale2OffsetA, scale2OffsetB, calcRow,
                     calcPadRowAlign, calcColAB, rowWidth);
         }
-        groupStart = groupEnd;
-        scale2PairRowOffset += ops::CeilDiv(groupRows, DOUBLE_BLOCK_SIZE);
     }
     if constexpr (isWeight == 1) {
         ProcessGradWeight();
@@ -528,12 +523,13 @@ SwigluGroupQuantGradMxBase<xDtype, y1Dtype, isGroupIdx, isWeight>::ComputeSwiglu
         Reg::Duplicate(regNegLimit, negClampLimit);
         Reg::Duplicate(regZero, scalarZero);
 
+        const uint16_t dim1LoopCount = static_cast<uint16_t>(dim1VfTimes + dim1TailTimes);
         for (uint16_t dim0vfLoopIdx = 0; dim0vfLoopIdx < dim0VfTimes; dim0vfLoopIdx++) {
             if constexpr (isWeight == static_cast<uint64_t>(1)) {
                 Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(regWeight, weightAddr + dim0vfLoopIdx);
             }
             uint32_t length = dataLenAB;
-            for (uint16_t dim1vfLoopIdx = 0; dim1vfLoopIdx < dim1VfTimes + dim1TailTimes; dim1vfLoopIdx++) {
+            for (uint16_t dim1vfLoopIdx = 0; dim1vfLoopIdx < dim1LoopCount; dim1vfLoopIdx++) {
                 mask = Reg::UpdateMask<float>(length);
                 Reg::AddrReg srcIdxOffset = Reg::CreateAddrReg<xDtype>(dim0vfLoopIdx, alignDim1In, dim1vfLoopIdx,
                                                                        VF_LEN_FP32);
@@ -598,57 +594,64 @@ SwigluGroupQuantGradMxBase<xDtype, y1Dtype, isGroupIdx, isWeight>::ComputeSwiglu
 }
 
 template <typename xDtype, typename y1Dtype, uint64_t isGroupIdx, uint64_t isWeight>
-__simd_vf__ inline void
+__aicore__ inline void
 SwigluGroupQuantGradMxBase<xDtype, y1Dtype, isGroupIdx, isWeight>::ComputeGradWeightProduct(
     __ubuf__ xDtype* gradYAddr, __ubuf__ xDtype* yOriginAddr, __ubuf__ float* productAddr, uint32_t count)
 {
-    Reg::RegTensor<xDtype> packed;
-    Reg::RegTensor<float> gradY;
-    Reg::RegTensor<float> yOrigin;
-    Reg::RegTensor<float> product;
-    Reg::MaskReg mask;
-    uint16_t repeats = static_cast<uint16_t>((count + VF_LEN_FP32 - 1) / VF_LEN_FP32);
-    uint32_t remaining = count;
-    for (uint16_t i = 0; i < repeats; ++i) {
-        mask = Reg::UpdateMask<float>(remaining);
-        Reg::AddrReg offset16 = Reg::CreateAddrReg<xDtype>(i, VF_LEN_FP32);
-        Reg::DataCopy<xDtype, Reg::LoadDist::DIST_UNPACK_B16>(packed, gradYAddr, offset16);
-        Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(gradY, packed, mask);
-        Reg::DataCopy<xDtype, Reg::LoadDist::DIST_UNPACK_B16>(packed, yOriginAddr, offset16);
-        Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(yOrigin, packed, mask);
-        Reg::Mul(product, gradY, yOrigin, mask);
-        Reg::StoreAlign(productAddr + i * VF_LEN_FP32, product, mask);
+    __VEC_SCOPE__
+    {
+        Reg::RegTensor<xDtype> packed;
+        Reg::RegTensor<float> gradY;
+        Reg::RegTensor<float> yOrigin;
+        Reg::RegTensor<float> product;
+        Reg::MaskReg mask;
+        uint16_t repeats = static_cast<uint16_t>((count + VF_LEN_FP32 - 1) / VF_LEN_FP32);
+        uint32_t remaining = count;
+        for (uint16_t i = 0; i < repeats; ++i) {
+            mask = Reg::UpdateMask<float>(remaining);
+            Reg::AddrReg offset16 = Reg::CreateAddrReg<xDtype>(i, VF_LEN_FP32);
+            Reg::DataCopy<xDtype, Reg::LoadDist::DIST_UNPACK_B16>(packed, gradYAddr, offset16);
+            Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(gradY, packed, mask);
+            Reg::DataCopy<xDtype, Reg::LoadDist::DIST_UNPACK_B16>(packed, yOriginAddr, offset16);
+            Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(yOrigin, packed, mask);
+            Reg::Mul(product, gradY, yOrigin, mask);
+            Reg::StoreAlign(productAddr + i * VF_LEN_FP32, product, mask);
+        }
     }
 }
 
 template <typename xDtype, typename y1Dtype, uint64_t isGroupIdx, uint64_t isWeight>
-__simd_vf__ inline void
+__aicore__ inline void
 SwigluGroupQuantGradMxBase<xDtype, y1Dtype, isGroupIdx, isWeight>::ComputePairwiseLeafVf(
     __ubuf__ float* dataAddr, int64_t start, int64_t count)
 {
-    uint32_t count8 = 8;
-    uint32_t count4 = 4;
-    uint32_t count2 = 2;
-    uint32_t count1 = 1;
-    Reg::MaskReg mask8 = Reg::UpdateMask<float>(count8);
-    Reg::MaskReg mask4 = Reg::UpdateMask<float>(count4);
-    Reg::MaskReg mask2 = Reg::UpdateMask<float>(count2);
-    Reg::MaskReg mask1 = Reg::UpdateMask<float>(count1);
-    Reg::RegTensor<float> accumulator;
-    Reg::RegTensor<float> current;
-    Reg::RegTensor<float> reduced4;
-    Reg::RegTensor<float> reduced2;
-    Reg::RegTensor<float> reduced1;
-    Reg::LoadAlign<float, Reg::DataCopyMode::DATA_BLOCK_COPY>(accumulator, dataAddr + start, 1, mask8);
-    int64_t alignedCount = count - count % FP32_BLOCK_ELEMENTS;
-    for (int64_t offset = FP32_BLOCK_ELEMENTS; offset < alignedCount; offset += FP32_BLOCK_ELEMENTS) {
-        Reg::LoadAlign<float, Reg::DataCopyMode::DATA_BLOCK_COPY>(current, dataAddr + start + offset, 1, mask8);
-        Reg::Add(accumulator, accumulator, current, mask8);
+    __VEC_SCOPE__
+    {
+        uint32_t count8 = 8;
+        uint32_t count4 = 4;
+        uint32_t count2 = 2;
+        uint32_t count1 = 1;
+        Reg::MaskReg mask8 = Reg::UpdateMask<float>(count8);
+        Reg::MaskReg mask4 = Reg::UpdateMask<float>(count4);
+        Reg::MaskReg mask2 = Reg::UpdateMask<float>(count2);
+        Reg::MaskReg mask1 = Reg::UpdateMask<float>(count1);
+        Reg::RegTensor<float> accumulator;
+        Reg::RegTensor<float> current;
+        Reg::RegTensor<float> reduced4;
+        Reg::RegTensor<float> reduced2;
+        Reg::RegTensor<float> reduced1;
+        Reg::LoadAlign<float, Reg::DataCopyMode::DATA_BLOCK_COPY>(accumulator, dataAddr + start, 1, mask8);
+        const uint16_t blockCount = static_cast<uint16_t>(count / FP32_BLOCK_ELEMENTS);
+        for (uint16_t blockIdx = 1; blockIdx < blockCount; ++blockIdx) {
+            const int64_t offset = static_cast<int64_t>(blockIdx) * FP32_BLOCK_ELEMENTS;
+            Reg::LoadAlign<float, Reg::DataCopyMode::DATA_BLOCK_COPY>(current, dataAddr + start + offset, 1, mask8);
+            Reg::Add(accumulator, accumulator, current, mask8);
+        }
+        Reg::PairReduceElem<Reg::PairReduce::SUM>(reduced4, accumulator, mask8);
+        Reg::PairReduceElem<Reg::PairReduce::SUM>(reduced2, reduced4, mask4);
+        Reg::PairReduceElem<Reg::PairReduce::SUM>(reduced1, reduced2, mask2);
+        Reg::StoreAlign(dataAddr + start, reduced1, mask1);
     }
-    Reg::PairReduceElem<Reg::PairReduce::SUM>(reduced4, accumulator, mask8);
-    Reg::PairReduceElem<Reg::PairReduce::SUM>(reduced2, reduced4, mask4);
-    Reg::PairReduceElem<Reg::PairReduce::SUM>(reduced1, reduced2, mask2);
-    Reg::StoreAlign(dataAddr + start, reduced1, mask1);
 }
 
 template <typename xDtype, typename y1Dtype, uint64_t isGroupIdx, uint64_t isWeight>
@@ -1064,7 +1067,9 @@ SwigluGroupQuantGradMxBase<xDtype, y1Dtype, isGroupIdx, isWeight>::ComputeScaleC
         Reg::Duplicate(fp8NanReg32, MAX_EXP_FOR_FP8_IN_FP32);
         Reg::Arange(indexShiftS8, static_cast<int8_t>(scale1BIdx));
 
-        for (uint16_t slotIdx = 0; slotIdx < blockCount / BLOCK_SIZE; slotIdx++) {
+        constexpr uint16_t blockSize = static_cast<uint16_t>(BLOCK_SIZE);
+        const uint16_t slotCount = blockCount / blockSize;
+        for (uint16_t slotIdx = 0; slotIdx < slotCount; slotIdx++) {
             __ubuf__ uint16_t* slotScale2Addr = mxScale2ReciprocalAddr + slotIdx * dataLen;
             __ubuf__ uint16_t* tempMaxAddr = slotScale2Addr;
             __ubuf__ xDtype* xAddrBase = xAddr;
@@ -1073,7 +1078,7 @@ SwigluGroupQuantGradMxBase<xDtype, y1Dtype, isGroupIdx, isWeight>::ComputeScaleC
             Reg::Duplicate(absMax1Dim2, static_cast<uint16_t>(0));
             Reg::Duplicate(absMax2Dim2, static_cast<uint16_t>(0));
 
-            for (uint16_t i = 0; i < BLOCK_SIZE; i++) {
+            for (uint16_t i = 0; i < blockSize; i++) {
                 Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
                     regA, regB, xAddr, dataLen);
 
@@ -1170,7 +1175,7 @@ SwigluGroupQuantGradMxBase<xDtype, y1Dtype, isGroupIdx, isWeight>::ComputeScaleC
             __ubuf__ xDtype* xReadAddr = xAddrBase;
             __ubuf__ uint16_t* recipReadAddr = recipBase;
 
-            for (uint16_t i = 0; i < BLOCK_SIZE; i++) {
+            for (uint16_t i = 0; i < blockSize; i++) {
                 Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
                     regA, regB, xReadAddr, dataLen);
                 Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_E2B_B16>(
@@ -1445,4 +1450,3 @@ SwigluGroupQuantGradMxBase<xDtype, y1Dtype, isGroupIdx, isWeight>::CopyOut(
 } // namespace SwigluGroupQuantGradMx
 
 #endif // OPS_NN_SWIGLU_GROUP_QUANT_GRAD_MX_REGBASE_H
-

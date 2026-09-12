@@ -39,7 +39,7 @@ constexpr int64_t QUANT_DUAL_AXIS_MX = 5;
 constexpr int64_t FP8_E5M2 = 35;
 constexpr int64_t FP8_E4M3FN = 36;
 constexpr int64_t UNKNOWN_SHAPE_DIM = -1;
-constexpr size_t SPLIT_NUM = 2;
+constexpr int64_t SPLIT_NUM = 2;
 
 void SetEmpty(gert::Shape* shape)
 {
@@ -218,6 +218,9 @@ static ge::graphStatus InferMxShape(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, y2);
     OP_CHECK_NULL_WITH_CONTEXT(context, scale2);
     *gradX = *x;
+    if (CheckGradYAndXShape(gradY, x) != GRAPH_SUCCESS) {
+        return GRAPH_FAILED;
+    }
 
     auto weight = context->GetOptionalInputShape(INPUT_WEIGHT);
     if (weight != nullptr && gradWeight != nullptr) {
@@ -231,10 +234,10 @@ static ge::graphStatus InferMxShape(gert::InferShapeContext* context)
     auto dimAttr = attrs->GetAttrPointer<int64_t>(ATTR_DIM);
     OP_CHECK_NULL_WITH_CONTEXT(context, dimAttr);
     int64_t rank = x->GetDimNum();
-    int64_t dim = *dimAttr < 0 ? *dimAttr + rank : *dimAttr;
-    if (rank < 1 || dim < 0 || dim >= rank) {
+    if (rank < 1 || *dimAttr != -1) {
         return ge::GRAPH_FAILED;
     }
+    int64_t dim = rank - 1;
     int64_t after = 1;
     for (int64_t i = dim + 1; i < rank; ++i) {
         if (x->GetDim(i) == UNKNOWN_SHAPE_DIM) {
@@ -259,8 +262,13 @@ static ge::graphStatus InferMxShape(gert::InferShapeContext* context)
     scale1->SetDim(2, 2);
     scale2->SetDimNum(3);
     auto groupIndex = context->GetOptionalInputShape(INPUT_GROUP_INDEX);
-    scale2->SetDim(0, groupIndex == nullptr && keep != UNKNOWN_SHAPE_DIM ? Ops::Base::CeilDiv(keep, int64_t{64}) :
-                                                                  UNKNOWN_SHAPE_DIM);
+    if (groupIndex != nullptr && CheckGroupIndexShape(groupIndex) != GRAPH_SUCCESS) {
+        return GRAPH_FAILED;
+    }
+    const int64_t scale2Rows = keep == UNKNOWN_SHAPE_DIM ? UNKNOWN_SHAPE_DIM :
+        (groupIndex == nullptr ? Ops::Base::CeilDiv(keep, int64_t{64}) :
+         keep / 64 + groupIndex->GetDim(0));
+    scale2->SetDim(0, scale2Rows);
     scale2->SetDim(1, width);
     scale2->SetDim(2, 2);
     return ge::GRAPH_SUCCESS;
@@ -296,6 +304,12 @@ static ge::graphStatus InferDataTypeForSwigluGroupQuantGrad(gert::InferDataTypeC
 
     auto gradYDtype = context->GetInputDataType(INPUT_GRAD_Y);
     auto xDtype = context->GetInputDataType(INPUT_X);
+
+    if (gradYDtype != xDtype) {
+        D_OP_LOGE("SwigluGroupQuantGrad", "input gradY and x dtype must be same.");
+        return GRAPH_FAILED;
+    }
+
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     auto quantMode = attrs->GetAttrPointer<int64_t>(ATTR_QUANT_MODE);
@@ -303,17 +317,14 @@ static ge::graphStatus InferDataTypeForSwigluGroupQuantGrad(gert::InferDataTypeC
     OP_CHECK_NULL_WITH_CONTEXT(context, quantMode);
     OP_CHECK_NULL_WITH_CONTEXT(context, dstType);
 
-    if (gradYDtype != xDtype) {
-        D_OP_LOGE("SwigluGroupQuantGrad", "input gradY and x dtype must be same.");
-        return GRAPH_FAILED;
-    }
     if (*dstType != FP8_E5M2 && *dstType != FP8_E4M3FN) {
-        D_OP_LOGE("SwigluGroupQuantGrad", "dst_type must be 35 (FLOAT8_E5M2) or 36 (FLOAT8_E4M3FN).");
+        D_OP_LOGE("SwigluGroupQuantGrad",
+                  "dst_type must be 35 (FLOAT8_E5M2) or 36 (FLOAT8_E4M3FN).");
         return GRAPH_FAILED;
     }
     if (*quantMode == QUANT_DUAL_AXIS_MX && xDtype == ge::DT_FLOAT) {
         D_OP_LOGE("SwigluGroupQuantGrad",
-                  "quant_mode=5 MX quantization supports only FLOAT16/BF16; FLOAT32 input is not supported.");
+                  "quant_mode=5 MX quantization supports only FLOAT16/BF16.");
         return GRAPH_FAILED;
     }
 
