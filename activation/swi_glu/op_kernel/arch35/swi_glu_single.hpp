@@ -27,12 +27,20 @@ public:
     {
         singleTiling.GetTilingAndOffset(tiling_gm, sizeof(inType));
         InitGmBuffer(input_gm, beta_gm, output_gm);
-        this->InitUbBuffer(singleTiling.tileLength);
+        if (singleTiling.isRowContig == 1) {
+            // swiglu-r1-rowcontig: inQueueA扩为2*tileLength容纳A|B合并行数据，不再初始化inQueueB，
+            // 队列字节总量与原A+B+C三队列一致，host侧UB记账无需变化
+            this->InitUbBufferRowContig(singleTiling.tileLength);
+        } else {
+            this->InitUbBuffer(singleTiling.tileLength);
+        }
     }
 
     __aicore__ inline void Process()
     {
-        if (singleTiling.is32BAligned == 1) {
+        if (singleTiling.isRowContig == 1) {
+            SWIGLU_SINGLE_PROCESS_ROWCONTIG(singleTiling);
+        } else if (singleTiling.is32BAligned == 1) {
             SWIGLU_SINGLE_PROCESS(singleTiling);
         } else {
             SWIGLU_SINGLE_PROCESS_NON32BALIGNED(singleTiling);
@@ -107,6 +115,35 @@ protected:
         LocalTensor<outType> cLocal = this->outQueueC.template DeQue<outType>();
         // copy progress_th tile from local tensor to global tensor
         DataCopyPad(this->cGm[offsetParam.indepVecGmoffset], cLocal, indepCopyinParams);
+        // free output tensor for reuse
+        this->outQueueC.FreeTensor(cLocal);
+    }
+
+    // swiglu-r1-rowcontig: tile为整数个完整GM行时，A半与B半在GM上连续，
+    // 单条1D连续DataCopy(blockCount=1, 无stride)搬入合并buffer；计算侧按行段取A/B
+    __aicore__ inline void CopyInRowContig(SwiGluSingleTileOffsetParam& offsetParam,
+                                           SwiGluSinlgeTileCopyParam& SwiGluCopyParam)
+    {
+        DataCopyParams contigCopyinParams = {SwiGluCopyParam.splitVecCopyParam.blockCount,
+                                             SwiGluCopyParam.splitVecCopyParam.blockLen, static_cast<uint16_t>(0),
+                                             static_cast<uint16_t>(0)};
+        // Copy A|B combined rows
+        LocalTensor<inType> abLocal = this->inQueueA.template AllocTensor<inType>();
+        DataCopy(abLocal, this->aGm[offsetParam.splitVecGmOffset1], contigCopyinParams);
+        this->inQueueA.EnQue(abLocal);
+    }
+
+    // swiglu-r1-rowcontig: 单条1D连续DataCopy写回R*colLen个输出元素
+    __aicore__ inline void CopyOutRowContig(SwiGluSingleTileOffsetParam& offsetParam,
+                                            SwiGluSinlgeTileCopyParam& SwiGluCopyParam)
+    {
+        DataCopyParams contigCopyoutParams = {SwiGluCopyParam.indepVecCopyParam.blockCount,
+                                              SwiGluCopyParam.indepVecCopyParam.blockLen, static_cast<uint16_t>(0),
+                                              static_cast<uint16_t>(0)};
+        // deque output tensor from VECOUT queue
+        LocalTensor<outType> cLocal = this->outQueueC.template DeQue<outType>();
+        // copy progress_th tile from local tensor to global tensor
+        DataCopy(this->cGm[offsetParam.indepVecGmoffset], cLocal, contigCopyoutParams);
         // free output tensor for reuse
         this->outQueueC.FreeTensor(cLocal);
     }

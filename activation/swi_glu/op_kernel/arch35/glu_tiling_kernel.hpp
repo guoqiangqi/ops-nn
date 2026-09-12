@@ -63,6 +63,10 @@ struct SwigluSingleTilingKernel {
     uint64_t baseRowTileNum = 0; // row的方向一共分为几片，不包含尾块
     uint64_t baseColTileNum = 0; // row的方向一共分为几片，不包含尾块
 
+    // swiglu-r1-rowcontig: 32B对齐且col方向单片(colTileNum==1, 即baseColLen==colLen)时，
+    // 每个tile由整数个完整GM行组成，copy-in/copy-out可用单条1D连续DataCopy描述符搬运
+    uint32_t isRowContig = 0;
+
     // 每一个tile计算的长度，单位:元素个数. 当colLen非32B对齐是，计算的CalLen时colLen需要与32B向上对齐
     uint64_t baseRowBaseColCalLen = 0;
     uint64_t baseRowTailColCalLen = 0;
@@ -111,6 +115,14 @@ struct SwigluSingleTilingKernel {
         rowTileNum = (tailRowLen > 0) ? (baseRowTileNum + 1) : baseRowTileNum;
         colTileNum = (tailColLen > 0) ? (baseColTileNum + 1) : baseColTileNum;
         totalTileNum = rowTileNum * colTileNum;
+        isRowContig = ((is32BAligned == 1) && (colTileNum == 1)) ? 1 : 0;
+        // swiglu-r3-fallbackfix: 多行小tile（baseRowLen>=2 且 totalTileNum<=64，全dtype，无 inputDTypeLen 限定）
+        // 回退原始 split 路径：micro 多行小 tile 上 row-contig 的行循环计算链固定开销按行数放大
+        // （VEC issue/依赖延迟 bound），整 tile 单条计算链可摊薄该开销；bs1 类（baseRowLen==1，
+        // row-contig 合并拷贝纯收益）与 totalTileNum>64 的带宽态保持 row-contig 路径不变。
+        if ((baseRowLen >= 2) && (totalTileNum <= 64)) {
+            isRowContig = 0;
+        }
 
         // 计算每个tile的copy参数，分4个区间
         CaclTileCopyParams(inputDTypeLen);
@@ -133,9 +145,37 @@ struct SwigluSingleTilingKernel {
                                                                     ((colLen - calColLen) * inputDTypeLen / blockUnit);
     }
 
+    // swiglu-r1-rowcontig: colTileNum==1时tile覆盖整数个完整GM行，A|B两半在GM上连续。
+    // copy-in用单条1D连续DataCopy搬calRowLen*combColLen个元素（无stride），copy-out单条连续搬calRowLen*colLen个元素
+    __aicore__ inline void CaclOneTileCopyParamRowContig(uint64_t calRowLen, uint32_t inputDTypeLen,
+                                                         SwiGluSinlgeTileCopyParam& SwiGluCopyParam)
+    {
+        uint64_t contigInLen = calRowLen * combColLen * inputDTypeLen / DEFAULT_MIN_BLOCK_SIZE;
+        uint64_t contigOutLen = calRowLen * colLen * inputDTypeLen / DEFAULT_MIN_BLOCK_SIZE;
+        SwiGluCopyParam.splitVecCopyParam.blockCount = 1;
+        SwiGluCopyParam.splitVecCopyParam.blockLen = static_cast<uint16_t>(contigInLen);
+        SwiGluCopyParam.splitVecCopyParam.stride = 0;
+
+        SwiGluCopyParam.indepVecCopyParam.blockCount = 1;
+        SwiGluCopyParam.indepVecCopyParam.blockLen = static_cast<uint16_t>(contigOutLen);
+        SwiGluCopyParam.indepVecCopyParam.stride = 0;
+    }
+
     // 计算每片（tile）的copy参数，总共分为4类
     __aicore__ inline void CaclTileCopyParams(uint32_t inputDTypeLen)
     {
+        if (isRowContig == 1) {
+            // swiglu-r1-rowcontig: 谓词含is32BAligned==1，CalLen走原对齐公式；
+            // colTileNum==1时col方向无尾块，colTileIdx恒为0，仅(base,base)/(tail,base)两个区间可被选中，
+            // tailCol两区间在本模式下结构不可达、不做计算（结构体字段保持默认值且不会被读取）
+            baseRowBaseColCalLen = baseRowLen * baseColLen;
+            baseRowTailColCalLen = baseRowLen * tailColLen;
+            tailRowBaseColCalLen = tailRowLen * baseColLen;
+            tailRowTailColCalLen = tailRowLen * tailColLen;
+            CaclOneTileCopyParamRowContig(baseRowLen, inputDTypeLen, baseRowBaseColCopyParam);
+            CaclOneTileCopyParamRowContig(tailRowLen, inputDTypeLen, tailRowBaseColCopyParam);
+            return;
+        }
         // 将整个GM区域分为4个区域，分别计算他们的copy参数:
         // zone1:baseRow-baseCol  zone2:baseRow-tailCol  zone3:tailRow-baseCol  zone4:tailRow-tailCol
         // base row , base col
@@ -254,6 +294,25 @@ struct SwigluSingleTilingKernel {
             (kernelTiling).CaclOneTileParam(tileIdx);                                                                 \
             SWIGLU_SINGLE_PROCESS_TILE_NON32BALIGNED((kernelTiling).offsetParam, *((kernelTiling).curTileCopyParam),  \
                                                      (kernelTiling).curCalLen);                                       \
+        }                                                                                                             \
+    } while (0)
+
+// swiglu-r1-rowcontig: is32BAligned==1 && colTileNum==1时，每个tile是整数个完整GM行，
+// copy-in单条1D连续DataCopy进合并buffer，计算按行段读取A/B，copy-out单条连续DataCopy。
+// tile遍历与core分配(GetBlockIdx/GetBlockNum)与原宏一致，核负载均衡不变。
+#define SWIGLU_SINGLE_PROCESS_TILE_ROWCONTIG(offsetParam, SwiGluCopyParam, calLen, colLen) \
+    do {                                                                                   \
+        CopyInRowContig(offsetParam, SwiGluCopyParam);                                     \
+        this->ComputeRowContig(calLen, colLen);                                            \
+        CopyOutRowContig(offsetParam, SwiGluCopyParam);                                    \
+    } while (0)
+#define SWIGLU_SINGLE_PROCESS_ROWCONTIG(kernelTiling)                                                                 \
+    do {                                                                                                              \
+        uint64_t blockNum = GetBlockNum();                                                                            \
+        for (uint64_t tileIdx = AscendC::GetBlockIdx(); tileIdx < (kernelTiling).totalTileNum; tileIdx += blockNum) { \
+            (kernelTiling).CaclOneTileParam(tileIdx);                                                                 \
+            SWIGLU_SINGLE_PROCESS_TILE_ROWCONTIG((kernelTiling).offsetParam, *((kernelTiling).curTileCopyParam),      \
+                                                 (kernelTiling).curCalLen, (kernelTiling).colLen);                    \
         }                                                                                                             \
     } while (0)
 
