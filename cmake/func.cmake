@@ -864,8 +864,10 @@ endfunction()
 # get target dir of different socVersions
 ###################################################################################################
 function(get_target_dir compute_unit_long target_dir)
-  set(compute_unit_long_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "ascend350_355e" "mc62cm12aa")
-  set(target_dir_values "arch22" "arch22" "arch22" "arch35" "arch35")
+  # ascend910_96(910_96xx/960) 复用 arch35 指令集（VF 范式延续）；map_compute_unit 对未登记
+  # 短名原样透传，故此处直接登记 ascend910_96 即可被 ut/custom 场景命中
+  set(compute_unit_long_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend910_96" "ascend950pr_9599" "ascend350_355e" "mc62cm12aa")
+  set(target_dir_values "arch22" "arch22" "arch22" "arch35" "arch35" "arch35")
   list(FIND compute_unit_long_values ${compute_unit_long} index)
   if(NOT index EQUAL -1)
         list(GET target_dir_values ${index} mapped_value)
