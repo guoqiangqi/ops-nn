@@ -2169,16 +2169,6 @@
   </tr>
   <tr>
     <td>index</td>
-    <td><a href="../../index/scatter_max_with_argmax/README.md">scatter_max_with_argmax</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>沿第0维执行scatter max操作，同时记录每个位置最大值来自哪个update(argmax 索引)。</td>
-  </tr>
-  <tr>
-    <td>index</td>
     <td><a href="../../index/scatter_min/README.md">scatter_min</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -5457,16 +5447,6 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>执行带L1/L2正则的近端梯度下降单步更新，显式输出更新后的var_out；本仓提供Ascend950的GE图模式实现，对齐TensorFlow近端梯度下降更新语义。</td>
-  </tr>
-	  <tr>
-    <td>optim</td>
-    <td><a href="../../optim/sparse_apply_adagrad_v2/README.md">sparse_apply_adagrad_v2</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>稀疏版本的AdagradV2优化器算子，根据稀疏梯度和索引向量原地更新参数变量和累加器。</td>
   </tr>
   <tr>
     <td>optim</td>
