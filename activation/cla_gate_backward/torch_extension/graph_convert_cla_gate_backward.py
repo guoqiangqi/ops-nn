@@ -31,43 +31,43 @@ if _TORCHAIR_AVAILABLE:
     )
     def convert_cla_gate_backward(
         grad_merged: Tensor,
-        global_out: Tensor,
-        local_out: Tensor,
+        global_attn: Tensor,
+        local_attn: Tensor,
         global_gate_logits: Tensor,
         local_gate_logits: Tensor,
-        layout: str = "TND",
+        input_attn_layout: str = "TND",
         meta_outputs: TensorSpec = None,
     ):
-        d_global_out, d_local_out, d_global_gate_logits, d_local_gate_logits = ge_op(
+        grad_global_attn_out, grad_local_attn_out, grad_global_gate_logits_out, grad_local_gate_logits_out = ge_op(
             op_type="ClaGateBackward",
             inputs={
                 "grad_merged": grad_merged,
-                "global_out": global_out,
-                "local_out": local_out,
+                "global_attn": global_attn,
+                "local_attn": local_attn,
                 "global_gate_logits": global_gate_logits,
                 "local_gate_logits": local_gate_logits,
             },
-            attrs={"layout": attr.Str(layout)},
+            attrs={"input_attn_layout": attr.Str(input_attn_layout)},
             outputs=[
-                "d_global_out",
-                "d_local_out",
-                "d_global_gate_logits",
-                "d_local_gate_logits",
+                "grad_global_attn_out",
+                "grad_local_attn_out",
+                "grad_global_gate_logits_out",
+                "grad_local_gate_logits_out",
             ],
             ir=IrDef("ClaGateBackward")
             .input("grad_merged", "DT_FLOAT16, DT_BF16")
-            .input("global_out", "DT_FLOAT16, DT_BF16")
-            .input("local_out", "DT_FLOAT16, DT_BF16")
+            .input("global_attn", "DT_FLOAT16, DT_BF16")
+            .input("local_attn", "DT_FLOAT16, DT_BF16")
             .input("global_gate_logits", "DT_FLOAT16, DT_BF16")
             .input("local_gate_logits", "DT_FLOAT16, DT_BF16")
-            .output("d_global_out", "DT_FLOAT16, DT_BF16")
-            .output("d_local_out", "DT_FLOAT16, DT_BF16")
-            .output("d_global_gate_logits", "DT_FLOAT16, DT_BF16")
-            .output("d_local_gate_logits", "DT_FLOAT16, DT_BF16")
-            .attr("layout", attr.Str("TND")),
+            .output("grad_global_attn_out", "DT_FLOAT16, DT_BF16")
+            .output("grad_local_attn_out", "DT_FLOAT16, DT_BF16")
+            .output("grad_global_gate_logits_out", "DT_FLOAT16, DT_BF16")
+            .output("grad_local_gate_logits_out", "DT_FLOAT16, DT_BF16")
+            .attr("input_attn_layout", attr.Str("TND")),
         )
 
-        return d_global_out, d_local_out, d_global_gate_logits, d_local_gate_logits
+        return grad_global_attn_out, grad_local_attn_out, grad_global_gate_logits_out, grad_local_gate_logits_out
 
 else:
 

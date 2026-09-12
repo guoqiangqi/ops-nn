@@ -77,34 +77,34 @@ def _to_numpy(tensor):
     return tensor.numpy()
 
 
-def _cla_gate(global_out, local_out, global_logits, local_logits):
+def _cla_gate(global_attn, local_attn, global_logits, local_logits):
     global_scale = torch.sigmoid(global_logits).unsqueeze(-1)
     local_scale = torch.sigmoid(local_logits).unsqueeze(-1)
-    return global_out * global_scale + local_out * local_scale
+    return global_attn * global_scale + local_attn * local_scale
 
 
-def golden_backward(grad_merged, global_out, local_out, global_logits, local_logits):
+def golden_backward(grad_merged, global_attn, local_attn, global_logits, local_logits):
     """autograd 语义 golden：与需求文档 npu 小算子拼接 golden 完全一致。
 
     前向 merge 后对 (O_g, O_l, z_g, z_l) 求 grad，等价于需求文档 1.2.2.1 的闭式
     公式（见模块 docstring），归约在 FP32 下进行以匹配 kernel 的 FP32 累加。
     """
-    global_out = global_out.detach().requires_grad_(True)
-    local_out = local_out.detach().requires_grad_(True)
+    global_attn = global_attn.detach().requires_grad_(True)
+    local_attn = local_attn.detach().requires_grad_(True)
     global_logits = global_logits.detach().requires_grad_(True)
     local_logits = local_logits.detach().requires_grad_(True)
-    merged = _cla_gate(global_out, local_out, global_logits, local_logits)
+    merged = _cla_gate(global_attn, local_attn, global_logits, local_logits)
     return torch.autograd.grad(
         merged,
-        (global_out, local_out, global_logits, local_logits),
+        (global_attn, local_attn, global_logits, local_logits),
         grad_merged,
     )
 
 
-def _kernel_golden(grad_merged, global_out, local_out, global_logits, local_logits, **kwargs):
+def _kernel_golden(grad_merged, global_attn, local_attn, global_logits, local_logits, **kwargs):
     # autograd golden：输入 numpy → 升 FP32 torch → golden_backward → numpy
     torch_outputs = golden_backward(
-        _to_torch(grad_merged), _to_torch(global_out), _to_torch(local_out),
+        _to_torch(grad_merged), _to_torch(global_attn), _to_torch(local_attn),
         _to_torch(global_logits), _to_torch(local_logits),
     )
     outputs = [_to_numpy(output) for output in torch_outputs]
@@ -122,9 +122,9 @@ def _kernel_golden(grad_merged, global_out, local_out, global_logits, local_logi
     ]
 
 
-def cla_gate_backward_golden(grad_merged, global_out, local_out, global_logits, local_logits, **kwargs):
+def cla_gate_backward_golden(grad_merged, global_attn, local_attn, global_logits, local_logits, **kwargs):
     """Legacy kernel entry backed by the autograd golden."""
-    return _kernel_golden(grad_merged, global_out, local_out, global_logits, local_logits, **kwargs)
+    return _kernel_golden(grad_merged, global_attn, local_attn, global_logits, local_logits, **kwargs)
 
 
 # 【不存在】ACLNN 通路：CMakeLists.txt 显式配置 ACLNNTYPE aclnn_exclude。

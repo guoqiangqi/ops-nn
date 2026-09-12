@@ -5,14 +5,14 @@ PTA 通路（`torch.ops.cann_ops_transformer.cla_gate_backward`）。
 ## 接口
 
 ```
-d_global_out, d_local_out, d_global_gate_logits, d_local_gate_logits =
+grad_global_attn_out, grad_local_attn_out, grad_global_gate_logits_out, grad_local_gate_logits_out =
     torch.ops.cann_ops_transformer.cla_gate_backward(
-        grad_merged, global_out, local_out, global_gate_logits, local_gate_logits)
+        grad_merged, global_attn, local_attn, global_gate_logits, local_gate_logits)
 ```
 
-- grad_merged / global_out / local_out：`[T, N, D]`，BF16/FP16
+- grad_merged / global_attn / local_attn：`[T, N, D]`，BF16/FP16
 - global_gate_logits / local_gate_logits：`[T, N]`，与输入同 dtype
-- 输出 4 路：d_global_out/dL [T,N,D]，d_global_gate_logits/dL [T,N]
+- 输出 4 路：grad_global_attn_out/dL [T,N,D]，grad_global_gate_logits_out/dL [T,N]
 
 ## 文件
 

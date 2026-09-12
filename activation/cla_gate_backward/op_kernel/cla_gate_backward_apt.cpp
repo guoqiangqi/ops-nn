@@ -19,10 +19,11 @@
 using namespace ClaGateBackwardOps;
 
 template <uint64_t KERNEL_MODE>
-__global__ __aicore__ void cla_gate_backward(GM_ADDR grad_merged, GM_ADDR global_out, GM_ADDR local_out,
+__global__ __aicore__ void cla_gate_backward(GM_ADDR grad_merged, GM_ADDR global_attn, GM_ADDR local_attn,
                                              GM_ADDR global_gate_logits, GM_ADDR local_gate_logits,
-                                             GM_ADDR d_global_out, GM_ADDR d_local_out, GM_ADDR d_global_gate_logits,
-                                             GM_ADDR d_local_gate_logits, GM_ADDR workspace, GM_ADDR tiling)
+                                             GM_ADDR grad_global_attn_out, GM_ADDR grad_local_attn_out,
+                                             GM_ADDR grad_global_gate_logits_out, GM_ADDR grad_local_gate_logits_out,
+                                             GM_ADDR workspace, GM_ADDR tiling)
 {
     if (g_coreType == AscendC::AIC || workspace == nullptr) {
         return;
@@ -41,13 +42,13 @@ __global__ __aicore__ void cla_gate_backward(GM_ADDR grad_merged, GM_ADDR global
         // dtype 分支：5 路输入同 dtype，由 DTYPE_GRAD_MERGED 决定模板实例
         if constexpr (std::is_same<DTYPE_GRAD_MERGED, bfloat16_t>::value) {
             ClaGateBackwardKernel<bfloat16_t> op;
-            op.Init(grad_merged, global_out, local_out, global_gate_logits, local_gate_logits, d_global_out,
-                    d_local_out, d_global_gate_logits, d_local_gate_logits, &tilingData, &pipe);
+            op.Init(grad_merged, global_attn, local_attn, global_gate_logits, local_gate_logits, grad_global_attn_out,
+                    grad_local_attn_out, grad_global_gate_logits_out, grad_local_gate_logits_out, &tilingData, &pipe);
             op.Process();
         } else {
             ClaGateBackwardKernel<half> op;
-            op.Init(grad_merged, global_out, local_out, global_gate_logits, local_gate_logits, d_global_out,
-                    d_local_out, d_global_gate_logits, d_local_gate_logits, &tilingData, &pipe);
+            op.Init(grad_merged, global_attn, local_attn, global_gate_logits, local_gate_logits, grad_global_attn_out,
+                    grad_local_attn_out, grad_global_gate_logits_out, grad_local_gate_logits_out, &tilingData, &pipe);
             op.Process();
         }
     }

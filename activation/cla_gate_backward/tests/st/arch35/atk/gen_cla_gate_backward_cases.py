@@ -61,8 +61,8 @@ def build():
         tnd_shape = [t, n, d]
         inputs = [
             _tensor_input("grad_merged", dtype, tnd_shape, -5.0, 5.0),
-            _tensor_input("global_out", dtype, tnd_shape, -5.0, 5.0),
-            _tensor_input("local_out", dtype, tnd_shape, -5.0, 5.0),
+            _tensor_input("global_attn", dtype, tnd_shape, -5.0, 5.0),
+            _tensor_input("local_attn", dtype, tnd_shape, -5.0, 5.0),
             # gate logits：sigmoid 前值，范围可比 value 略大
             _tensor_input("global_gate_logits", dtype, gate_shape, -8.0, 8.0),
             _tensor_input("local_gate_logits", dtype, gate_shape, -8.0, 8.0),

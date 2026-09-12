@@ -57,11 +57,11 @@ void BuildPlatformInfo(fe::PlatFormInfos& platform_info, std::map<std::string, s
 } // namespace
 
 // 驱动一次 arch35 tiling：5 路输入同 dtype，4 路输出。返回 tiling 结果。
-static ge::graphStatus RunTiling(gert::StorageShape& gradShape, gert::StorageShape& globalOutShape,
-                                 gert::StorageShape& localOutShape, gert::StorageShape& globalLogitsShape,
-                                 gert::StorageShape& localLogitsShape, gert::StorageShape& dGlobalOutShape,
-                                 gert::StorageShape& dLocalOutShape, gert::StorageShape& dGlobalLogitsShape,
-                                 gert::StorageShape& dLocalLogitsShape, ge::DataType dtype,
+static ge::graphStatus RunTiling(gert::StorageShape& gradShape, gert::StorageShape& globalAttnShape,
+                                 gert::StorageShape& localAttnShape, gert::StorageShape& globalLogitsShape,
+                                 gert::StorageShape& localLogitsShape, gert::StorageShape& gradGlobalAttnOutShape,
+                                 gert::StorageShape& gradLocalAttnOutShape, gert::StorageShape& gradGlobalGateLogitsOutShape,
+                                 gert::StorageShape& gradLocalGateLogitsOutShape, ge::DataType dtype,
                                  ClaGateBackwardTilingData& outTiling)
 {
     std::string op_type("ClaGateBackward");
@@ -92,8 +92,8 @@ static ge::graphStatus RunTiling(gert::StorageShape& gradShape, gert::StorageSha
                       .SetOpType(op_type)
                       .NodeIoNum(5, 4)
                       .IrInstanceNum({1, 1, 1, 1, 1})
-                      .InputShapes({&gradShape, &globalOutShape, &localOutShape, &globalLogitsShape, &localLogitsShape})
-                      .OutputShapes({&dGlobalOutShape, &dLocalOutShape, &dGlobalLogitsShape, &dLocalLogitsShape})
+                      .InputShapes({&gradShape, &globalAttnShape, &localAttnShape, &globalLogitsShape, &localLogitsShape})
+                      .OutputShapes({&gradGlobalAttnOutShape, &gradLocalAttnOutShape, &gradGlobalGateLogitsOutShape, &gradLocalGateLogitsOutShape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -107,7 +107,7 @@ static ge::graphStatus RunTiling(gert::StorageShape& gradShape, gert::StorageSha
                       .NodeOutputTd(3, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .TilingData(param.get())
                       .Workspace(ws_size)
-                      .NodeAttrs({{"layout", Ops::NN::AnyValue::CreateFrom<std::string>("TND")}})
+                      .NodeAttrs({{"input_attn_layout", Ops::NN::AnyValue::CreateFrom<std::string>("TND")}})
                       .Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
@@ -129,42 +129,43 @@ TEST_F(ClaGateBackwardTiling, cla_gate_backward_tiling_bf16_basic)
 {
     // T=8, N=64, D=256：典型 Pangu V3 单卡 shape（非吸收）
     gert::StorageShape gradShape = {{8, 64, 256}, {8, 64, 256}};
-    gert::StorageShape globalOutShape = {{8, 64, 256}, {8, 64, 256}};
-    gert::StorageShape localOutShape = {{8, 64, 256}, {8, 64, 256}};
+    gert::StorageShape globalAttnShape = {{8, 64, 256}, {8, 64, 256}};
+    gert::StorageShape localAttnShape = {{8, 64, 256}, {8, 64, 256}};
     gert::StorageShape globalLogitsShape = {{8, 64}, {8, 64}};
     gert::StorageShape localLogitsShape = {{8, 64}, {8, 64}};
-    gert::StorageShape dGlobalOutShape = {{8, 64, 256}, {8, 64, 256}};
-    gert::StorageShape dLocalOutShape = {{8, 64, 256}, {8, 64, 256}};
-    gert::StorageShape dGlobalLogitsShape = {{8, 64}, {8, 64}};
-    gert::StorageShape dLocalLogitsShape = {{8, 64}, {8, 64}};
+    gert::StorageShape gradGlobalAttnOutShape = {{8, 64, 256}, {8, 64, 256}};
+    gert::StorageShape gradLocalAttnOutShape = {{8, 64, 256}, {8, 64, 256}};
+    gert::StorageShape gradGlobalGateLogitsOutShape = {{8, 64}, {8, 64}};
+    gert::StorageShape gradLocalGateLogitsOutShape = {{8, 64}, {8, 64}};
 
     ClaGateBackwardTilingData tiling{};
-    ASSERT_EQ(RunTiling(gradShape, globalOutShape, localOutShape, globalLogitsShape, localLogitsShape,
-                        dGlobalOutShape, dLocalOutShape, dGlobalLogitsShape, dLocalLogitsShape, ge::DT_BF16, tiling),
+    ASSERT_EQ(RunTiling(gradShape, globalAttnShape, localAttnShape, globalLogitsShape, localLogitsShape,
+                        gradGlobalAttnOutShape, gradLocalAttnOutShape, gradGlobalGateLogitsOutShape, gradLocalGateLogitsOutShape, ge::DT_BF16, tiling),
               ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.headNum, 64);
     EXPECT_EQ(tiling.headDim, 256);
     EXPECT_EQ(tiling.totalHeads, 8 * 64);
     EXPECT_GT(tiling.usedCoreNum, 0);
-    EXPECT_GT(tiling.batch, 0);
+    EXPECT_GT(tiling.tile, 0);
+    EXPECT_EQ(tiling.batch, tiling.copyRatio * tiling.tile);
 }
 
 TEST_F(ClaGateBackwardTiling, cla_gate_backward_tiling_fp16_head128)
 {
     // T=4, N=128, D=128：吸收场景 shape
     gert::StorageShape gradShape = {{4, 128, 128}, {4, 128, 128}};
-    gert::StorageShape globalOutShape = {{4, 128, 128}, {4, 128, 128}};
-    gert::StorageShape localOutShape = {{4, 128, 128}, {4, 128, 128}};
+    gert::StorageShape globalAttnShape = {{4, 128, 128}, {4, 128, 128}};
+    gert::StorageShape localAttnShape = {{4, 128, 128}, {4, 128, 128}};
     gert::StorageShape globalLogitsShape = {{4, 128}, {4, 128}};
     gert::StorageShape localLogitsShape = {{4, 128}, {4, 128}};
-    gert::StorageShape dGlobalOutShape = {{4, 128, 128}, {4, 128, 128}};
-    gert::StorageShape dLocalOutShape = {{4, 128, 128}, {4, 128, 128}};
-    gert::StorageShape dGlobalLogitsShape = {{4, 128}, {4, 128}};
-    gert::StorageShape dLocalLogitsShape = {{4, 128}, {4, 128}};
+    gert::StorageShape gradGlobalAttnOutShape = {{4, 128, 128}, {4, 128, 128}};
+    gert::StorageShape gradLocalAttnOutShape = {{4, 128, 128}, {4, 128, 128}};
+    gert::StorageShape gradGlobalGateLogitsOutShape = {{4, 128}, {4, 128}};
+    gert::StorageShape gradLocalGateLogitsOutShape = {{4, 128}, {4, 128}};
 
     ClaGateBackwardTilingData tiling{};
-    ASSERT_EQ(RunTiling(gradShape, globalOutShape, localOutShape, globalLogitsShape, localLogitsShape,
-                        dGlobalOutShape, dLocalOutShape, dGlobalLogitsShape, dLocalLogitsShape, ge::DT_FLOAT16, tiling),
+    ASSERT_EQ(RunTiling(gradShape, globalAttnShape, localAttnShape, globalLogitsShape, localLogitsShape,
+                        gradGlobalAttnOutShape, gradLocalAttnOutShape, gradGlobalGateLogitsOutShape, gradLocalGateLogitsOutShape, ge::DT_FLOAT16, tiling),
               ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.headNum, 128);
     EXPECT_EQ(tiling.headDim, 128);
@@ -175,18 +176,18 @@ TEST_F(ClaGateBackwardTiling, cla_gate_backward_tiling_small_shape_shrink_cores)
 {
     // 小 shape：T=1, N=8, D=128 —— 触发核间收缩（4KB 单次搬入下限）
     gert::StorageShape gradShape = {{1, 8, 128}, {1, 8, 128}};
-    gert::StorageShape globalOutShape = {{1, 8, 128}, {1, 8, 128}};
-    gert::StorageShape localOutShape = {{1, 8, 128}, {1, 8, 128}};
+    gert::StorageShape globalAttnShape = {{1, 8, 128}, {1, 8, 128}};
+    gert::StorageShape localAttnShape = {{1, 8, 128}, {1, 8, 128}};
     gert::StorageShape globalLogitsShape = {{1, 8}, {1, 8}};
     gert::StorageShape localLogitsShape = {{1, 8}, {1, 8}};
-    gert::StorageShape dGlobalOutShape = {{1, 8, 128}, {1, 8, 128}};
-    gert::StorageShape dLocalOutShape = {{1, 8, 128}, {1, 8, 128}};
-    gert::StorageShape dGlobalLogitsShape = {{1, 8}, {1, 8}};
-    gert::StorageShape dLocalLogitsShape = {{1, 8}, {1, 8}};
+    gert::StorageShape gradGlobalAttnOutShape = {{1, 8, 128}, {1, 8, 128}};
+    gert::StorageShape gradLocalAttnOutShape = {{1, 8, 128}, {1, 8, 128}};
+    gert::StorageShape gradGlobalGateLogitsOutShape = {{1, 8}, {1, 8}};
+    gert::StorageShape gradLocalGateLogitsOutShape = {{1, 8}, {1, 8}};
 
     ClaGateBackwardTilingData tiling{};
-    ASSERT_EQ(RunTiling(gradShape, globalOutShape, localOutShape, globalLogitsShape, localLogitsShape,
-                        dGlobalOutShape, dLocalOutShape, dGlobalLogitsShape, dLocalLogitsShape, ge::DT_BF16, tiling),
+    ASSERT_EQ(RunTiling(gradShape, globalAttnShape, localAttnShape, globalLogitsShape, localLogitsShape,
+                        gradGlobalAttnOutShape, gradLocalAttnOutShape, gradGlobalGateLogitsOutShape, gradLocalGateLogitsOutShape, ge::DT_BF16, tiling),
               ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.totalHeads, 8);
     EXPECT_LE(tiling.usedCoreNum, 8);
@@ -196,17 +197,17 @@ TEST_F(ClaGateBackwardTiling, cla_gate_backward_tiling_invalid_head_dim)
 {
     // D=64 非法（仅支持 128/256）
     gert::StorageShape gradShape = {{8, 64, 64}, {8, 64, 64}};
-    gert::StorageShape globalOutShape = {{8, 64, 64}, {8, 64, 64}};
-    gert::StorageShape localOutShape = {{8, 64, 64}, {8, 64, 64}};
+    gert::StorageShape globalAttnShape = {{8, 64, 64}, {8, 64, 64}};
+    gert::StorageShape localAttnShape = {{8, 64, 64}, {8, 64, 64}};
     gert::StorageShape globalLogitsShape = {{8, 64}, {8, 64}};
     gert::StorageShape localLogitsShape = {{8, 64}, {8, 64}};
-    gert::StorageShape dGlobalOutShape = {{8, 64, 64}, {8, 64, 64}};
-    gert::StorageShape dLocalOutShape = {{8, 64, 64}, {8, 64, 64}};
-    gert::StorageShape dGlobalLogitsShape = {{8, 64}, {8, 64}};
-    gert::StorageShape dLocalLogitsShape = {{8, 64}, {8, 64}};
+    gert::StorageShape gradGlobalAttnOutShape = {{8, 64, 64}, {8, 64, 64}};
+    gert::StorageShape gradLocalAttnOutShape = {{8, 64, 64}, {8, 64, 64}};
+    gert::StorageShape gradGlobalGateLogitsOutShape = {{8, 64}, {8, 64}};
+    gert::StorageShape gradLocalGateLogitsOutShape = {{8, 64}, {8, 64}};
 
     ClaGateBackwardTilingData tiling{};
-    ASSERT_EQ(RunTiling(gradShape, globalOutShape, localOutShape, globalLogitsShape, localLogitsShape,
-                        dGlobalOutShape, dLocalOutShape, dGlobalLogitsShape, dLocalLogitsShape, ge::DT_BF16, tiling),
+    ASSERT_EQ(RunTiling(gradShape, globalAttnShape, localAttnShape, globalLogitsShape, localLogitsShape,
+                        gradGlobalAttnOutShape, gradLocalAttnOutShape, gradGlobalGateLogitsOutShape, gradLocalGateLogitsOutShape, ge::DT_BF16, tiling),
               ge::GRAPH_FAILED);
 }

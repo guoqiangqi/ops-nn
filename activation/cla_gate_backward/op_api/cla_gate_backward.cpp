@@ -34,50 +34,52 @@ static inline bool IsAiCoreSupport(const aclTensor* gradMerged)
     return CheckType(gradMerged->GetDataType(), AICORE_DTYPE_SUPPORT_LIST);
 }
 
-static inline ClaGateBackwardOut ClaGateBackwardAiCore(const aclTensor* gradMerged, const aclTensor* globalOut,
-                                                       const aclTensor* localOut, const aclTensor* globalGateLogits,
-                                                       const aclTensor* localGateLogits, const char* layout,
-                                                       const aclTensor* dGlobalOut, const aclTensor* dLocalOut,
-                                                       const aclTensor* dGlobalGateLogits,
-                                                       const aclTensor* dLocalGateLogits, aclOpExecutor* executor)
+static inline ClaGateBackwardOut ClaGateBackwardAiCore(const aclTensor* gradMerged, const aclTensor* globalAttn,
+                                                       const aclTensor* localAttn, const aclTensor* globalGateLogits,
+                                                       const aclTensor* localGateLogits, const char* inputAttnLayout,
+                                                       const aclTensor* gradGlobalAttnOut,
+                                                       const aclTensor* gradLocalAttnOut,
+                                                       const aclTensor* gradGlobalGateLogitsOut,
+                                                       const aclTensor* gradLocalGateLogitsOut, aclOpExecutor* executor)
 {
-    L0_DFX(ClaGateBackwardAiCore, gradMerged, globalOut, localOut, globalGateLogits, localGateLogits, layout,
-           dGlobalOut, dLocalOut, dGlobalGateLogits, dLocalGateLogits);
+    L0_DFX(ClaGateBackwardAiCore, gradMerged, globalAttn, localAttn, globalGateLogits, localGateLogits, inputAttnLayout,
+           gradGlobalAttnOut, gradLocalAttnOut, gradGlobalGateLogitsOut, gradLocalGateLogitsOut);
 
-    const char* layoutStr = (layout != nullptr) ? layout : "TND";
+    const char* inputAttnLayoutStr = (inputAttnLayout != nullptr) ? inputAttnLayout : "TND";
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
         ClaGateBackward,
-        OP_INPUT(gradMerged, globalOut, localOut, globalGateLogits, localGateLogits),
-        OP_OUTPUT(dGlobalOut, dLocalOut, dGlobalGateLogits, dLocalGateLogits),
-        OP_ATTR(layoutStr));
+        OP_INPUT(gradMerged, globalAttn, localAttn, globalGateLogits, localGateLogits),
+        OP_OUTPUT(gradGlobalAttnOut, gradLocalAttnOut, gradGlobalGateLogitsOut, gradLocalGateLogitsOut),
+        OP_ATTR(inputAttnLayoutStr));
     if (ret != ACL_SUCCESS) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ClaGateBackwardAiCore ADD_TO_LAUNCHER_LIST_AICORE failed.");
         return {nullptr, nullptr, nullptr, nullptr};
     }
-    return {const_cast<aclTensor*>(dGlobalOut), const_cast<aclTensor*>(dLocalOut),
-            const_cast<aclTensor*>(dGlobalGateLogits), const_cast<aclTensor*>(dLocalGateLogits)};
+    return {const_cast<aclTensor*>(gradGlobalAttnOut), const_cast<aclTensor*>(gradLocalAttnOut),
+            const_cast<aclTensor*>(gradGlobalGateLogitsOut), const_cast<aclTensor*>(gradLocalGateLogitsOut)};
 }
 
-ClaGateBackwardOut ClaGateBackward(const aclTensor* gradMerged, const aclTensor* globalOut, const aclTensor* localOut,
+ClaGateBackwardOut ClaGateBackward(const aclTensor* gradMerged, const aclTensor* globalAttn, const aclTensor* localAttn,
                                    const aclTensor* globalGateLogits, const aclTensor* localGateLogits,
-                                   const char* layout, aclOpExecutor* executor)
+                                   const char* inputAttnLayout, aclOpExecutor* executor)
 {
     // 输出与对应输入同 shape/dtype：分支梯度同 G，logits 梯度同 gate logits
-    auto dGlobalOut = executor->AllocTensor(gradMerged->GetViewShape(), gradMerged->GetDataType());
-    auto dLocalOut = executor->AllocTensor(gradMerged->GetViewShape(), gradMerged->GetDataType());
-    auto dGlobalGateLogits = executor->AllocTensor(globalGateLogits->GetViewShape(),
-                                                   globalGateLogits->GetDataType());
-    auto dLocalGateLogits = executor->AllocTensor(localGateLogits->GetViewShape(),
-                                                   localGateLogits->GetDataType());
-    if (dGlobalOut == nullptr || dLocalOut == nullptr || dGlobalGateLogits == nullptr ||
-        dLocalGateLogits == nullptr) {
+    auto gradGlobalAttnOut = executor->AllocTensor(gradMerged->GetViewShape(), gradMerged->GetDataType());
+    auto gradLocalAttnOut = executor->AllocTensor(gradMerged->GetViewShape(), gradMerged->GetDataType());
+    auto gradGlobalGateLogitsOut = executor->AllocTensor(globalGateLogits->GetViewShape(),
+                                                         globalGateLogits->GetDataType());
+    auto gradLocalGateLogitsOut = executor->AllocTensor(localGateLogits->GetViewShape(),
+                                                        localGateLogits->GetDataType());
+    if (gradGlobalAttnOut == nullptr || gradLocalAttnOut == nullptr || gradGlobalGateLogitsOut == nullptr ||
+        gradLocalGateLogitsOut == nullptr) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "alloc out tensor failed.");
         return {nullptr, nullptr, nullptr, nullptr};
     }
 
     if (IsAiCoreSupport(gradMerged)) {
-        return ClaGateBackwardAiCore(gradMerged, globalOut, localOut, globalGateLogits, localGateLogits, layout,
-                                      dGlobalOut, dLocalOut, dGlobalGateLogits, dLocalGateLogits, executor);
+        return ClaGateBackwardAiCore(gradMerged, globalAttn, localAttn, globalGateLogits, localGateLogits,
+                                     inputAttnLayout, gradGlobalAttnOut, gradLocalAttnOut, gradGlobalGateLogitsOut,
+                                     gradLocalGateLogitsOut, executor);
     }
     OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ClaGateBackward only support AICore on ascend950, unsupported dtype %s.",
             op::ToString(gradMerged->GetDataType()).GetString());

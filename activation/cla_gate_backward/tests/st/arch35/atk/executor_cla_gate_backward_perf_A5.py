@@ -27,14 +27,14 @@ torch.use_deterministic_algorithms(True)
 # Golden Reference: 闭式公式（升 float64 高精度 CPU 实现）
 # =============================================================================
 
-def cla_gate(global_out, local_out, global_gate_logits, local_gate_logits):
+def cla_gate(global_attn, local_attn, global_gate_logits, local_gate_logits):
     global_scale = torch.sigmoid(global_gate_logits).unsqueeze(-1)
     local_scale = torch.sigmoid(local_gate_logits).unsqueeze(-1)
-    return global_out * global_scale + local_out * local_scale
+    return global_attn * global_scale + local_attn * local_scale
 
 
 def golden_backward(
-    grad_merged, global_out, local_out, global_gate_logits, local_gate_logits,
+    grad_merged, global_attn, local_attn, global_gate_logits, local_gate_logits,
 ):
     # """Closed-form backward golden, following readme formulas (lines 150-164).
     #     dO_g = G * s_g
@@ -43,24 +43,24 @@ def golden_backward(
     #     dz_l = (sum_d G*O_l) * s_l * (1 - s_l)
     # """
     # g = grad_merged   # G [T,N,D]
-    # og = global_out   # [T,N,D]
-    # ol = local_out    # [T,N,D]
+    # og = global_attn   # [T,N,D]
+    # ol = local_attn    # [T,N,D]
     # sg = torch.sigmoid(global_gate_logits)  # [T,N]
     # sl = torch.sigmoid(local_gate_logits)   # [T,N]
-    # d_global_out = g * sg.unsqueeze(-1)          # [T,N,D]
-    # d_local_out = g * sl.unsqueeze(-1)           # [T,N,D]
-    # d_global_gate_logits = (g * og).sum(dim=-1) * sg * (1.0 - sg)   # [T,N]
-    # d_local_gate_logits = (g * ol).sum(dim=-1) * sl * (1.0 - sl)    # [T,N]
-    # return d_global_out, d_local_out, d_global_gate_logits, d_local_gate_logits
+    # grad_global_attn_out = g * sg.unsqueeze(-1)          # [T,N,D]
+    # grad_local_attn_out = g * sl.unsqueeze(-1)           # [T,N,D]
+    # grad_global_gate_logits_out = (g * og).sum(dim=-1) * sg * (1.0 - sg)   # [T,N]
+    # grad_local_gate_logits_out = (g * ol).sum(dim=-1) * sl * (1.0 - sl)    # [T,N]
+    # return grad_global_attn_out, grad_local_attn_out, grad_global_gate_logits_out, grad_local_gate_logits_out
 
-    global_out = global_out.detach().requires_grad_(True)
-    local_out = local_out.detach().requires_grad_(True)
+    global_attn = global_attn.detach().requires_grad_(True)
+    local_attn = local_attn.detach().requires_grad_(True)
     global_gate_logits = global_gate_logits.detach().requires_grad_(True)
     local_gate_logits = local_gate_logits.detach().requires_grad_(True)
-    merged = cla_gate(global_out, local_out, global_gate_logits, local_gate_logits)
+    merged = cla_gate(global_attn, local_attn, global_gate_logits, local_gate_logits)
     return torch.autograd.grad(
         merged,
-        (global_out, local_out, global_gate_logits, local_gate_logits),
+        (global_attn, local_attn, global_gate_logits, local_gate_logits),
         grad_merged,
     )
 
@@ -102,13 +102,13 @@ class FunctionClaGateBackward(BaseApi):
         out = None
         if self.device == "npu" and "kernel" in self.name:
             out = torch.ops.cann_ops_nn.cla_gate_backward(
-                self.grad_merged, self.global_out, self.local_out,
+                self.grad_merged, self.global_attn, self.local_attn,
                 self.global_gate_logits, self.local_gate_logits,
             )
 
         elif self.device == "npu" and "bench" in self.name:
             out = golden_backward(
-                self.grad_merged, self.global_out, self.local_out,
+                self.grad_merged, self.global_attn, self.local_attn,
                 self.global_gate_logits, self.local_gate_logits,
             )
 
@@ -117,8 +117,8 @@ class FunctionClaGateBackward(BaseApi):
     def init_by_input_data(self, input_data: InputDataset):
         kw = input_data.kwargs
         self.grad_merged = kw["grad_merged"]
-        self.global_out = kw["global_out"]
-        self.local_out = kw["local_out"]
+        self.global_attn = kw["global_attn"]
+        self.local_attn = kw["local_attn"]
         self.global_gate_logits = kw["global_gate_logits"]
         self.local_gate_logits = kw["local_gate_logits"]
 
@@ -127,7 +127,7 @@ class FunctionClaGateBackward(BaseApi):
             random.seed(self.case_idx)
             pad = random.randint(1, 16)
             self.grad_merged = make_non_contiguous(self.grad_merged, pad=pad)
-            self.global_out = make_non_contiguous(self.global_out, pad=pad)
-            self.local_out = make_non_contiguous(self.local_out, pad=pad)
+            self.global_attn = make_non_contiguous(self.global_attn, pad=pad)
+            self.local_attn = make_non_contiguous(self.local_attn, pad=pad)
             self.global_gate_logits = make_non_contiguous(self.global_gate_logits, pad=pad)
             self.local_gate_logits = make_non_contiguous(self.local_gate_logits, pad=pad)

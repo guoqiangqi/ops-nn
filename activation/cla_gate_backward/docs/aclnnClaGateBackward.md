@@ -48,19 +48,19 @@ $\sigma$ 为 sigmoid 函数；$\sum_d$ 只沿 head_dim $D$ 归约，不能跨 to
   <tbody>
     <tr>
       <td>grad_merged</td>      <td>输入</td>
-      <td>输出投影反传到 gate merge 的梯度，公式中的 G。shape 为 [T, N, D] 或等价 view [T, N×D]。支持非连续 Tensor。</td>
+      <td>输出投影反传到 gate merge 的梯度，公式中的 G。shape 为 [T, N, D]。支持非连续 Tensor。</td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>global_out</td>
+      <td>global_attn</td>
       <td>输入</td>
       <td>前向 Global/CLA 分支 Attention 输出。shape 为 [T, N, D]。</td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>local_out</td>
+      <td>local_attn</td>
       <td>输入</td>
       <td>前向 Local/SWA 分支 Attention 输出。shape 为 [T, N, D]。</td>
       <td>BFLOAT16、FLOAT16</td>
@@ -81,35 +81,35 @@ $\sigma$ 为 sigmoid 函数；$\sum_d$ 只沿 head_dim $D$ 归约，不能跨 to
       <td>ND</td>
     </tr>
     <tr>
-      <td>layout</td>
+      <td>input_attn_layout</td>
       <td>属性</td>
       <td>输入 tensor 的排布格式字符串。当前仅支持 "TND"（ND 存储，逻辑 T,N,D），默认 "TND"。</td>
       <td>STRING</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>d_global_out</td>
+      <td>grad_global_attn_out</td>
       <td>输出</td>
       <td>Global Attention 分支梯度，公式中的 ∂L/∂O_g。shape 为 [T, N, D]。</td>
       <td>与 grad_merged 一致</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>d_local_out</td>
+      <td>grad_local_attn_out</td>
       <td>输出</td>
       <td>Local Attention 分支梯度，公式中的 ∂L/∂O_l。shape 为 [T, N, D]。</td>
       <td>与 grad_merged 一致</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>d_global_gate_logits</td>
+      <td>grad_global_gate_logits_out</td>
       <td>输出</td>
       <td>Global gate 投影反向输入，公式中的 ∂L/∂z_g。shape 为 [T, N]。</td>
       <td>与 gate logits 一致</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>d_local_gate_logits</td>
+      <td>grad_local_gate_logits_out</td>
       <td>输出</td>
       <td>Local gate 投影反向输入，公式中的 ∂L/∂z_l。shape 为 [T, N]。</td>
       <td>与 gate logits 一致</td>
@@ -125,7 +125,7 @@ $\sigma$ 为 sigmoid 函数；$\sum_d$ 只沿 head_dim $D$ 归约，不能跨 to
 
   - 5 个输入的 `N`、`D` 维度必须一致；三路 TND 输入 shape 必须完全相同；
   - gate logits 输入 shape 必须为 [T, N]；
-  - `layout` 属性仅支持 `"TND"`（ND 存储，逻辑 T,N,D）；
+  - `input_attn_layout` 属性仅支持 `"TND"`（ND 存储，逻辑 T,N,D）；
   - 本接口不做梯度量化，输出 dtype 与对应输入一致；
   - 计算确定性，同输入同输出。
 
@@ -141,10 +141,10 @@ $\sigma$ 为 sigmoid 函数；$\sum_d$ 只沿 head_dim $D$ 归约，不能跨 to
   from cann_ops_nn.ops.activation import cla_gate_backward
 
   # 反向融合算子：一次下发算出 4 个梯度
-  d_global_out, d_local_out, d_global_gate_logits, d_local_gate_logits = \
+  grad_global_attn_out, grad_local_attn_out, grad_global_gate_logits_out, grad_local_gate_logits_out = \
       cla_gate_backward(
-          grad_merged, global_out, local_out,
+          grad_merged, global_attn, local_attn,
           global_gate_logits, local_gate_logits,
-          layout="TND",
+          input_attn_layout="TND",
       )
   ```

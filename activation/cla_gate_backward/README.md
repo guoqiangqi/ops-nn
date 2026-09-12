@@ -15,7 +15,7 @@
 
 - 算子功能：CLA（Cross-Layer Attention）+ gated SWA 结构的 **gate 融合反向**。给定输出投影
   反传到 gate merge 的高精度梯度 `grad_merged`，以及前向保存的两路 Attention 输出
-  （`global_out`、`local_out`）和两路 gate logits（`global_gate_logits`、`local_gate_logits`），
+  （`global_attn`、`local_attn`）和两路 gate logits（`global_gate_logits`、`local_gate_logits`），
   一次算子下发同时计算：
 
   1. 两路 Attention 分支的梯度（逐元素，广播乘）；
@@ -65,19 +65,19 @@ head 归约。归约在 FP32 累加。
     <tr>
       <td>grad_merged</td>
       <td>输入</td>
-      <td>输出投影反传到 gate merge 的梯度，对应公式中的 G，shape 为 [T, N, D]（或等价 view [T, N×D]）。</td>
+      <td>输出投影反传到 gate merge 的梯度，对应公式中的 G，shape 为 [T, N, D]。</td>
       <td>BF16、FP16</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>global_out</td>
+      <td>global_attn</td>
       <td>输入</td>
       <td>前向 Global/CLA 分支 Attention 输出，shape 为 [T, N, D]。</td>
       <td>BF16、FP16</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>local_out</td>
+      <td>local_attn</td>
       <td>输入</td>
       <td>前向 Local/SWA 分支 Attention 输出，shape 为 [T, N, D]。</td>
       <td>BF16、FP16</td>
@@ -98,35 +98,35 @@ head 归约。归约在 FP32 累加。
       <td>ND</td>
     </tr>
     <tr>
-      <td>layout</td>
+      <td>input_attn_layout</td>
       <td>属性</td>
       <td>输入 tensor 的排布格式字符串。当前仅支持 "TND"（ND 存储，逻辑 T,N,D），默认 "TND"。</td>
       <td>STRING</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>d_global_out</td>
+      <td>grad_global_attn_out</td>
       <td>输出</td>
       <td>Global Attention 分支梯度，shape 为 [T, N, D]，公式中的 ∂L/∂O_g。</td>
       <td>与 grad_merged 一致</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>d_local_out</td>
+      <td>grad_local_attn_out</td>
       <td>输出</td>
       <td>Local Attention 分支梯度，shape 为 [T, N, D]，公式中的 ∂L/∂O_l。</td>
       <td>与 grad_merged 一致</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>d_global_gate_logits</td>
+      <td>grad_global_gate_logits_out</td>
       <td>输出</td>
       <td>Global gate 投影反向输入，shape 为 [T, N]，公式中的 ∂L/∂z_g。</td>
       <td>与 gate 输入一致</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>d_local_gate_logits</td>
+      <td>grad_local_gate_logits_out</td>
       <td>输出</td>
       <td>Local gate 投影反向输入，shape 为 [T, N]，公式中的 ∂L/∂z_l。</td>
       <td>与 gate 输入一致</td>
@@ -136,10 +136,10 @@ head 归约。归约在 FP32 累加。
 
 ## 约束说明
 
-- 5 个输入的 `N`、`D` 维度必须一致；`global_out`、`local_out`、`grad_merged` 的 shape 必须完全相同；
+- 5 个输入的 `N`、`D` 维度必须一致；`global_attn`、`local_attn`、`grad_merged` 的 shape 必须完全相同；
 - gate logits 的 shape 必须为前两维一致的 [T, N]；
 - 头数 `N` 推荐 64 对齐（需求泛化规格），headdim `D` 取 128/256；
-- 支持非连续 Tensor（`grad_merged` 可为 [T, N×D] 等价 view）；
+- 支持非连续 Tensor；
 - 计算确定性：分核固定、核内归约顺序固定，同输入同输出。
 
 ## 调用示例
@@ -150,10 +150,10 @@ import torch_npu
 from cann_ops_nn.ops.activation import cla_gate_backward
 
 # 反向：等价 golden（autograd 语义）
-d_global_out, d_local_out, d_global_gate_logits, d_local_gate_logits = \
+grad_global_attn_out, grad_local_attn_out, grad_global_gate_logits_out, grad_local_gate_logits_out = \
     cla_gate_backward(
-        grad_merged, global_out, local_out,
+        grad_merged, global_attn, local_attn,
         global_gate_logits, local_gate_logits,
-        layout="TND",
+        input_attn_layout="TND",
     )
 ```

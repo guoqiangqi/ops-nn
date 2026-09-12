@@ -30,8 +30,8 @@ TEST_F(ClaGateBackwardInfershape, cla_gate_backward_infer_shape_tnd)
 {
     ge::op::ClaGateBackward op;
     op.UpdateInputDesc("grad_merged", create_desc({8, 64, 256}, ge::DT_BF16));
-    op.UpdateInputDesc("global_out", create_desc({8, 64, 256}, ge::DT_BF16));
-    op.UpdateInputDesc("local_out", create_desc({8, 64, 256}, ge::DT_BF16));
+    op.UpdateInputDesc("global_attn", create_desc({8, 64, 256}, ge::DT_BF16));
+    op.UpdateInputDesc("local_attn", create_desc({8, 64, 256}, ge::DT_BF16));
     op.UpdateInputDesc("global_gate_logits", create_desc({8, 64}, ge::DT_BF16));
     op.UpdateInputDesc("local_gate_logits", create_desc({8, 64}, ge::DT_BF16));
     EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
@@ -47,8 +47,8 @@ TEST_F(ClaGateBackwardInfershape, cla_gate_backward_infer_shape_view_2d_grad)
     // grad_merged 传 [T, N*D] 等价 view：分支梯度输出与输入同 shape
     ge::op::ClaGateBackward op;
     op.UpdateInputDesc("grad_merged", create_desc({8, 16384}, ge::DT_FLOAT16));
-    op.UpdateInputDesc("global_out", create_desc({8, 64, 256}, ge::DT_FLOAT16));
-    op.UpdateInputDesc("local_out", create_desc({8, 64, 256}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("global_attn", create_desc({8, 64, 256}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("local_attn", create_desc({8, 64, 256}, ge::DT_FLOAT16));
     op.UpdateInputDesc("global_gate_logits", create_desc({8, 64}, ge::DT_FLOAT16));
     op.UpdateInputDesc("local_gate_logits", create_desc({8, 64}, ge::DT_FLOAT16));
     EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
@@ -63,8 +63,8 @@ TEST_F(ClaGateBackwardInfershape, cla_gate_backward_infer_shape_dynamic)
 {
     ge::op::ClaGateBackward op;
     op.UpdateInputDesc("grad_merged", create_desc({-1, -1, -1}, ge::DT_BF16));
-    op.UpdateInputDesc("global_out", create_desc({-1, -1, -1}, ge::DT_BF16));
-    op.UpdateInputDesc("local_out", create_desc({-1, -1, -1}, ge::DT_BF16));
+    op.UpdateInputDesc("global_attn", create_desc({-1, -1, -1}, ge::DT_BF16));
+    op.UpdateInputDesc("local_attn", create_desc({-1, -1, -1}, ge::DT_BF16));
     op.UpdateInputDesc("global_gate_logits", create_desc({-1, -1}, ge::DT_BF16));
     op.UpdateInputDesc("local_gate_logits", create_desc({-1, -1}, ge::DT_BF16));
     EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);

@@ -18,14 +18,14 @@
 using namespace ge;
 namespace ops {
 static constexpr size_t CLA_GATE_BACKWARD_IN_GRAD_MERGED_IDX = 0;
-static constexpr size_t CLA_GATE_BACKWARD_IN_GLOBAL_OUT_IDX = 1;
-static constexpr size_t CLA_GATE_BACKWARD_IN_LOCAL_OUT_IDX = 2;
+static constexpr size_t CLA_GATE_BACKWARD_IN_GLOBAL_ATTN_IDX = 1;
+static constexpr size_t CLA_GATE_BACKWARD_IN_LOCAL_ATTN_IDX = 2;
 static constexpr size_t CLA_GATE_BACKWARD_IN_GLOBAL_LOGITS_IDX = 3;
 static constexpr size_t CLA_GATE_BACKWARD_IN_LOCAL_LOGITS_IDX = 4;
-static constexpr size_t CLA_GATE_BACKWARD_OUT_D_GLOBAL_OUT_IDX = 0;
-static constexpr size_t CLA_GATE_BACKWARD_OUT_D_LOCAL_OUT_IDX = 1;
-static constexpr size_t CLA_GATE_BACKWARD_OUT_D_GLOBAL_LOGITS_IDX = 2;
-static constexpr size_t CLA_GATE_BACKWARD_OUT_D_LOCAL_LOGITS_IDX = 3;
+static constexpr size_t CLA_GATE_BACKWARD_OUT_GRAD_GLOBAL_ATTN_OUT_IDX = 0;
+static constexpr size_t CLA_GATE_BACKWARD_OUT_GRAD_LOCAL_ATTN_OUT_IDX = 1;
+static constexpr size_t CLA_GATE_BACKWARD_OUT_GRAD_GLOBAL_GATE_LOGITS_OUT_IDX = 2;
+static constexpr size_t CLA_GATE_BACKWARD_OUT_GRAD_LOCAL_GATE_LOGITS_OUT_IDX = 3;
 
 // 高进高出：分支梯度 dtype 与 grad_merged 一致，logits 梯度 dtype 与 gate logits 一致。
 // 本算子不做梯度量化，dtype 推导不涉及任何转换。
@@ -34,18 +34,18 @@ static ge::graphStatus InferDataType4ClaGateBackward(gert::InferDataTypeContext*
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4ClaGateBackward");
 
     const ge::DataType gradDtype = context->GetInputDataType(CLA_GATE_BACKWARD_IN_GRAD_MERGED_IDX);
-    const ge::DataType globalOutDtype = context->GetInputDataType(CLA_GATE_BACKWARD_IN_GLOBAL_OUT_IDX);
-    const ge::DataType localOutDtype = context->GetInputDataType(CLA_GATE_BACKWARD_IN_LOCAL_OUT_IDX);
+    const ge::DataType globalAttnDtype = context->GetInputDataType(CLA_GATE_BACKWARD_IN_GLOBAL_ATTN_IDX);
+    const ge::DataType localAttnDtype = context->GetInputDataType(CLA_GATE_BACKWARD_IN_LOCAL_ATTN_IDX);
     const ge::DataType globalLogitsDtype = context->GetInputDataType(CLA_GATE_BACKWARD_IN_GLOBAL_LOGITS_IDX);
     const ge::DataType localLogitsDtype = context->GetInputDataType(CLA_GATE_BACKWARD_IN_LOCAL_LOGITS_IDX);
 
-    OP_CHECK_IF(globalOutDtype != gradDtype || localOutDtype != gradDtype,
+    OP_CHECK_IF(globalAttnDtype != gradDtype || localAttnDtype != gradDtype,
                 OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                    "ClaGateBackward", "grad_merged, global_out, local_out",
-                    (Ops::Base::ToString(gradDtype) + ", " + Ops::Base::ToString(globalOutDtype) + ", " +
-                     Ops::Base::ToString(localOutDtype))
+                    "ClaGateBackward", "grad_merged, global_attn, local_attn",
+                    (Ops::Base::ToString(gradDtype) + ", " + Ops::Base::ToString(globalAttnDtype) + ", " +
+                     Ops::Base::ToString(localAttnDtype))
                         .c_str(),
-                    "grad_merged, global_out and local_out must have the same dtype"),
+                    "grad_merged, global_attn and local_attn must have the same dtype"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(globalLogitsDtype != gradDtype || localLogitsDtype != gradDtype,
                 OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
@@ -54,19 +54,19 @@ static ge::graphStatus InferDataType4ClaGateBackward(gert::InferDataTypeContext*
                     "gate logits dtype must be the same as grad_merged"),
                 return ge::GRAPH_FAILED);
 
-    auto ret = context->SetOutputDataType(CLA_GATE_BACKWARD_OUT_D_GLOBAL_OUT_IDX, gradDtype);
+    auto ret = context->SetOutputDataType(CLA_GATE_BACKWARD_OUT_GRAD_GLOBAL_ATTN_OUT_IDX, gradDtype);
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
-    ret = context->SetOutputDataType(CLA_GATE_BACKWARD_OUT_D_LOCAL_OUT_IDX, gradDtype);
+    ret = context->SetOutputDataType(CLA_GATE_BACKWARD_OUT_GRAD_LOCAL_ATTN_OUT_IDX, gradDtype);
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
-    ret = context->SetOutputDataType(CLA_GATE_BACKWARD_OUT_D_GLOBAL_LOGITS_IDX, gradDtype);
+    ret = context->SetOutputDataType(CLA_GATE_BACKWARD_OUT_GRAD_GLOBAL_GATE_LOGITS_OUT_IDX, gradDtype);
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
-    ret = context->SetOutputDataType(CLA_GATE_BACKWARD_OUT_D_LOCAL_LOGITS_IDX, gradDtype);
+    ret = context->SetOutputDataType(CLA_GATE_BACKWARD_OUT_GRAD_LOCAL_GATE_LOGITS_OUT_IDX, gradDtype);
 
     OP_LOGD(context->GetNodeName(), "End to do InferDataType4ClaGateBackward");
     return ret;

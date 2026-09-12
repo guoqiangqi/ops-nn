@@ -22,14 +22,14 @@ using namespace ge;
 namespace ops {
 namespace {
 constexpr size_t IN_GRAD_MERGED_IDX = 0;
-constexpr size_t IN_GLOBAL_OUT_IDX = 1;
-constexpr size_t IN_LOCAL_OUT_IDX = 2;
+constexpr size_t IN_GLOBAL_ATTN_IDX = 1;
+constexpr size_t IN_LOCAL_ATTN_IDX = 2;
 constexpr size_t IN_GLOBAL_LOGITS_IDX = 3;
 constexpr size_t IN_LOCAL_LOGITS_IDX = 4;
-constexpr size_t OUT_D_GLOBAL_OUT_IDX = 0;
-constexpr size_t OUT_D_LOCAL_OUT_IDX = 1;
-constexpr size_t OUT_D_GLOBAL_LOGITS_IDX = 2;
-constexpr size_t OUT_D_LOCAL_LOGITS_IDX = 3;
+constexpr size_t OUT_GRAD_GLOBAL_ATTN_OUT_IDX = 0;
+constexpr size_t OUT_GRAD_LOCAL_ATTN_OUT_IDX = 1;
+constexpr size_t OUT_GRAD_GLOBAL_GATE_LOGITS_OUT_IDX = 2;
+constexpr size_t OUT_GRAD_LOCAL_GATE_LOGITS_OUT_IDX = 3;
 } // namespace
 
 static ge::graphStatus InferShapeClaGateBackward(gert::InferShapeContext* context)
@@ -38,28 +38,28 @@ static ge::graphStatus InferShapeClaGateBackward(gert::InferShapeContext* contex
 
     const gert::Shape* gradShape = context->GetInputShape(IN_GRAD_MERGED_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
-    const gert::Shape* globalOutShape = context->GetInputShape(IN_GLOBAL_OUT_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, globalOutShape);
-    const gert::Shape* localOutShape = context->GetInputShape(IN_LOCAL_OUT_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, localOutShape);
+    const gert::Shape* globalAttnShape = context->GetInputShape(IN_GLOBAL_ATTN_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, globalAttnShape);
+    const gert::Shape* localAttnShape = context->GetInputShape(IN_LOCAL_ATTN_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, localAttnShape);
     const gert::Shape* globalLogitsShape = context->GetInputShape(IN_GLOBAL_LOGITS_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, globalLogitsShape);
     const gert::Shape* localLogitsShape = context->GetInputShape(IN_LOCAL_LOGITS_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, localLogitsShape);
 
     // 动态 shape（-1/-2）不校验具体维度，直接透传到输出
-    if (!Ops::Base::IsUnknownRank(*gradShape) && !Ops::Base::IsUnknownRank(*globalOutShape) &&
-        !Ops::Base::IsUnknownRank(*localOutShape)) {
-        OP_CHECK_IF(*gradShape != *globalOutShape || *gradShape != *localOutShape,
+    if (!Ops::Base::IsUnknownRank(*gradShape) && !Ops::Base::IsUnknownRank(*globalAttnShape) &&
+        !Ops::Base::IsUnknownRank(*localAttnShape)) {
+        OP_CHECK_IF(*gradShape != *globalAttnShape || *gradShape != *localAttnShape,
                     OP_LOGE(context->GetNodeName(),
-                            "grad_merged, global_out and local_out must have the same shape, but got %s, %s, %s.",
-                            Ops::Base::ToString(*gradShape).c_str(), Ops::Base::ToString(*globalOutShape).c_str(),
-                            Ops::Base::ToString(*localOutShape).c_str()),
+                            "grad_merged, global_attn and local_attn must have the same shape, but got %s, %s, %s.",
+                            Ops::Base::ToString(*gradShape).c_str(), Ops::Base::ToString(*globalAttnShape).c_str(),
+                            Ops::Base::ToString(*localAttnShape).c_str()),
                     return ge::GRAPH_FAILED);
-        OP_CHECK_IF(globalOutShape->GetDimNum() < 2,
+        OP_CHECK_IF(globalAttnShape->GetDimNum() < 2,
                     OP_LOGE(context->GetNodeName(),
-                            "attention outputs must be at least 2D [T, N, D], but global_out rank is %zu.",
-                            globalOutShape->GetDimNum()),
+                            "attention outputs must be at least 2D [T, N, D], but global_attn rank is %zu.",
+                            globalAttnShape->GetDimNum()),
                     return ge::GRAPH_FAILED);
     }
     if (!Ops::Base::IsUnknownRank(*globalLogitsShape) && !Ops::Base::IsUnknownRank(*localLogitsShape)) {
@@ -71,19 +71,19 @@ static ge::graphStatus InferShapeClaGateBackward(gert::InferShapeContext* contex
                     return ge::GRAPH_FAILED);
     }
 
-    gert::Shape* dGlobalOutShape = context->GetOutputShape(OUT_D_GLOBAL_OUT_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, dGlobalOutShape);
-    gert::Shape* dLocalOutShape = context->GetOutputShape(OUT_D_LOCAL_OUT_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, dLocalOutShape);
-    gert::Shape* dGlobalLogitsShape = context->GetOutputShape(OUT_D_GLOBAL_LOGITS_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, dGlobalLogitsShape);
-    gert::Shape* dLocalLogitsShape = context->GetOutputShape(OUT_D_LOCAL_LOGITS_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, dLocalLogitsShape);
+    gert::Shape* gradGlobalAttnOutShape = context->GetOutputShape(OUT_GRAD_GLOBAL_ATTN_OUT_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradGlobalAttnOutShape);
+    gert::Shape* gradLocalAttnOutShape = context->GetOutputShape(OUT_GRAD_LOCAL_ATTN_OUT_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradLocalAttnOutShape);
+    gert::Shape* gradGlobalGateLogitsOutShape = context->GetOutputShape(OUT_GRAD_GLOBAL_GATE_LOGITS_OUT_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradGlobalGateLogitsOutShape);
+    gert::Shape* gradLocalGateLogitsOutShape = context->GetOutputShape(OUT_GRAD_LOCAL_GATE_LOGITS_OUT_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradLocalGateLogitsOutShape);
 
-    *dGlobalOutShape = *gradShape;
-    *dLocalOutShape = *gradShape;
-    *dGlobalLogitsShape = *globalLogitsShape;
-    *dLocalLogitsShape = *globalLogitsShape;
+    *gradGlobalAttnOutShape = *gradShape;
+    *gradLocalAttnOutShape = *gradShape;
+    *gradGlobalGateLogitsOutShape = *globalLogitsShape;
+    *gradLocalGateLogitsOutShape = *globalLogitsShape;
 
     OP_LOGD(context->GetNodeName(), "End to do InferShapeClaGateBackward");
     return ge::GRAPH_SUCCESS;
