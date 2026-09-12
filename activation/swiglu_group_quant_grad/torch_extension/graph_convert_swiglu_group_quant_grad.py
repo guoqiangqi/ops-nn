@@ -83,9 +83,9 @@ if _TORCHAIR_AVAILABLE:
             .attr("block_size", attr.Int(32))
             .output("grad_x", "DT_FLOAT16, DT_BF16, DT_FLOAT")
             .output("grad_weight", "DT_FLOAT")
-            .output("y1", "DT_FLOAT8_E4M3FN")
+            .output("y1", "DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2")
             .output("mxscale1", "DT_FLOAT8_E8M0")
-            .output("y2", "DT_FLOAT8_E4M3FN")
+            .output("y2", "DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2")
             .output("mxscale2", "DT_FLOAT8_E8M0"),
         )
 
@@ -150,9 +150,9 @@ if _TORCHAIR_AVAILABLE:
             .attr("block_size", attr.Int(32))
             .output("grad_x", "DT_FLOAT16, DT_BF16, DT_FLOAT")
             .output("grad_weight", "DT_FLOAT")
-            .output("y1", "DT_FLOAT8_E4M3FN")
+            .output("y1", "DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2")
             .output("mxscale1", "DT_FLOAT8_E8M0")
-            .output("y2", "DT_FLOAT8_E4M3FN")
+            .output("y2", "DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2")
             .output("mxscale2", "DT_FLOAT8_E8M0"),
         )
         if meta_outputs is not None:

@@ -35,6 +35,7 @@ constexpr int64_t ATTR_DST_TYPE = 6;
 constexpr int64_t ATTR_BLOCK_SIZE = 7;
 constexpr int64_t QUANT_DUAL_AXIS_MX = 5;
 constexpr int64_t FP8_E4M3FN = 36;
+constexpr int64_t FP8_E5M2 = 35;
 constexpr int64_t MX_BLOCK_SIZE = 32;
 constexpr int64_t SCALE_PAIR = 2;
 constexpr int64_t TILE_M = 64;
@@ -43,7 +44,7 @@ constexpr int64_t DB = 2;
 
 bool IsFloatInput(ge::DataType dtype)
 {
-    return dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16 || dtype == ge::DT_FLOAT;
+    return dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16;
 }
 
 bool IsFp8Output(ge::DataType dtype)
@@ -103,8 +104,9 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::ParseAttrs()
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(param_.quantMode != QUANT_DUAL_AXIS_MX,
                 OP_LOGE(context_->GetNodeName(), "MX tiling requires quant_mode=5"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(param_.dstType != FP8_E4M3FN,
-                OP_LOGE(context_->GetNodeName(), "dst_type must be FLOAT8_E4M3FN(36)"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(param_.dstType != FP8_E5M2 && param_.dstType != FP8_E4M3FN,
+                OP_LOGE(context_->GetNodeName(), "dst_type must be FLOAT8_E5M2(35) or FLOAT8_E4M3FN(36)"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(*blockSize != 0 && *blockSize != MX_BLOCK_SIZE,
                 OP_LOGE(context_->GetNodeName(), "block_size must be 0 or 32"), return ge::GRAPH_FAILED);
 
@@ -144,7 +146,8 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::CheckDtypes()
     OP_CHECK_NULL_WITH_CONTEXT(context_, gradX);
     auto xType = x->GetDataType();
     OP_CHECK_IF(!IsFloatInput(xType) || gradY->GetDataType() != xType || gradX->GetDataType() != xType,
-                OP_LOGE(context_->GetNodeName(), "grad_y, x and grad_x must have the same floating dtype"),
+                OP_LOGE(context_->GetNodeName(),
+                       "quant_mode=5 MX path supports only matching FLOAT16/BF16 grad_y, x and grad_x"),
                 return ge::GRAPH_FAILED);
 
     auto weight = context_->GetOptionalInputDesc(INPUT_WEIGHT);
@@ -176,8 +179,10 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::CheckDtypes()
     OP_CHECK_NULL_WITH_CONTEXT(context_, scale1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, y2);
     OP_CHECK_NULL_WITH_CONTEXT(context_, scale2);
-    OP_CHECK_IF(!IsFp8Output(y1->GetDataType()) || y2->GetDataType() != ge::DT_FLOAT8_E4M3FN,
-                OP_LOGE(context_->GetNodeName(), "y1/y2 must be FLOAT8_E4M3FN"), return ge::GRAPH_FAILED);
+    const auto expectedYType = param_.dstType == FP8_E5M2 ? ge::DT_FLOAT8_E5M2 : ge::DT_FLOAT8_E4M3FN;
+    OP_CHECK_IF(y1->GetDataType() != expectedYType || y2->GetDataType() != expectedYType,
+                OP_LOGE(context_->GetNodeName(), "y1/y2 dtype must match dst_type (35 or 36)"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(scale1->GetDataType() != ge::DT_FLOAT8_E8M0 || scale2->GetDataType() != ge::DT_FLOAT8_E8M0,
                 OP_LOGE(context_->GetNodeName(), "mxscale1/mxscale2 must be FLOAT8_E8M0"),
                 return ge::GRAPH_FAILED);

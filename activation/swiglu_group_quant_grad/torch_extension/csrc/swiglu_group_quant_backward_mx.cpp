@@ -7,6 +7,7 @@ namespace activation {
 namespace {
 constexpr int64_t QUANT_DUAL_AXIS_MX = 5;
 constexpr int64_t FP8_E4M3FN = 36;
+constexpr int64_t FP8_E5M2 = 35;
 constexpr int64_t MX_BLOCK = 32;
 
 void CheckNpu(const at::Tensor& tensor, const char* name)
@@ -58,7 +59,7 @@ swiglu_group_quant_backward_mx(
     CheckNpu(gradY, "grad_y");
     CheckNpu(x, "x");
     TORCH_CHECK(IsInputType(x.scalar_type()) && gradY.scalar_type() == x.scalar_type(),
-                "grad_y and x must have the same float16, bfloat16 or float32 dtype");
+                "quant_mode=5 MX path requires grad_y and x to have the same float16 or bfloat16 dtype; float32 MX quantization is not supported");
     TORCH_CHECK(x.dim() >= 1 && x.dim() <= 8 && x.numel() > 0 && gradY.numel() > 0,
                 "x and grad_y must be non-empty tensors with rank in [1, 8]");
     int64_t normalizedDim = dim < 0 ? dim + x.dim() : dim;
@@ -77,7 +78,8 @@ swiglu_group_quant_backward_mx(
     TORCH_CHECK(alpha > 0.0, "alpha must be positive");
     TORCH_CHECK(!interleaved, "interleaved=true is not supported in this release");
     TORCH_CHECK(quantMode == QUANT_DUAL_AXIS_MX, "quant_mode must be 5");
-    TORCH_CHECK(dstType == FP8_E4M3FN, "dst_type must be FLOAT8_E4M3FN(36)");
+    TORCH_CHECK(dstType == FP8_E5M2 || dstType == FP8_E4M3FN,
+                "dst_type must be FLOAT8_E5M2(35) or FLOAT8_E4M3FN(36)");
     TORCH_CHECK(blockSize == 0 || blockSize == MX_BLOCK, "block_size must be 0 or 32");
 
     const bool hasWeight = weight.has_value() && weight->defined();
@@ -114,7 +116,9 @@ swiglu_group_quant_backward_mx(
         gradWeight = at::zeros(weight->sizes(), weight->options().dtype(at::kFloat));
     }
 
-    at::ScalarType fp8Type = at::ScalarType::Float8_e4m3fn;
+    const bool useE5M2 = dstType == FP8_E5M2;
+    at::ScalarType fp8Type = useE5M2 ? at::ScalarType::Float8_e5m2 : at::ScalarType::Float8_e4m3fn;
+    const auto fp8AclType = useE5M2 ? ACL_FLOAT8_E5M2 : ACL_FLOAT8_E4M3FN;
     int64_t scale2Rows = GetCompactScaleRows(groupContiguous, keep);
     at::Tensor y1 = at::empty({keep, width}, x.options().dtype(fp8Type));
     at::Tensor scale1 = at::empty({keep, (width + 63) / 64, 2},
@@ -123,9 +127,9 @@ swiglu_group_quant_backward_mx(
     at::Tensor scale2 = at::empty({scale2Rows, width, 2},
                                   x.options().dtype(at::ScalarType::Float8_e8m0fnu));
 
-    TensorWrapper y1Wrapper = {y1, ACL_FLOAT8_E4M3FN};
+    TensorWrapper y1Wrapper = {y1, fp8AclType};
     TensorWrapper scale1Wrapper = {scale1, ACL_FLOAT8_E8M0};
-    TensorWrapper y2Wrapper = {y2, ACL_FLOAT8_E4M3FN};
+    TensorWrapper y2Wrapper = {y2, fp8AclType};
     TensorWrapper scale2Wrapper = {scale2, ACL_FLOAT8_E8M0};
     ACLNN_CMD(aclnnSwigluGroupQuantGrad, gradYContiguous, xContiguous, weightContiguous,
               yOriginContiguous, groupContiguous, clampLimit, dim, alpha, bias, interleaved, quantMode, dstType,

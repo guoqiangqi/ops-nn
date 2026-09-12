@@ -13,6 +13,10 @@ from typing import Optional, Tuple
 import torch
 from torch.library import impl
 
+
+FP8_E5M2 = 35
+FP8_E4M3FN = 36
+
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
 
 
@@ -77,9 +81,11 @@ class SwigluGroupQuantBackwardMxOpBuilder(OpBuilder):
             keep = grad_y.numel() // hidden
             grad_x = x.new_empty(x.shape)
             grad_weight = None if weight is None else x.new_empty(weight.shape, dtype=torch.float32)
-            if quant_mode != 5 or dst_type != 36:
-                raise ValueError("MX path requires quant_mode=5 and dst_type=36")
-            fp8_dtype = torch.float8_e4m3fn
+            if quant_mode != 5 or dst_type not in (FP8_E5M2, FP8_E4M3FN):
+                raise ValueError("MX path requires quant_mode=5 and dst_type in {35, 36}")
+            if x.dtype == torch.float32:
+                raise ValueError("quant_mode=5 MX quantization does not support float32 input")
+            fp8_dtype = torch.float8_e5m2 if dst_type == FP8_E5M2 else torch.float8_e4m3fn
             if group_index is None:
                 scale2_rows = (keep + 63) // 64
             else:
