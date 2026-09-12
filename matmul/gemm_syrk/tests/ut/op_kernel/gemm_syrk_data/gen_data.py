@@ -33,12 +33,16 @@ def _cast_input(arr_fp32, dtype):
     return storage, _bf16_u16_to_fp32(storage)
 
 
-def gen_gemm_syrk_data(m, k, batch, dtype, alpha, beta, output_dir="./", seed=42):
+def gen_gemm_syrk_data(
+    m, k, batch, dtype, alpha, beta, trans, output_dir="./", seed=42
+):
     """Generate gemm_syrk test data: C = alpha * (A @ A^T) + beta * C.
 
-    A is [batch, m, k] row-major. C is [batch, m, m] and must be symmetric on
-    input so that the in-place output stays symmetric. The golden is computed
-    in the fp32 domain from the dtype-rounded inputs, then rounded back.
+    The logical A is [batch, m, k]; with trans the stored input_a.bin is the
+    transposed [batch, k, m] layout (kernel computes alpha * (A^T @ A)).
+    C is [batch, m, m] and must be symmetric on input so that the in-place
+    output stays symmetric. The golden is computed in the fp32 domain from
+    the dtype-rounded inputs, then rounded back.
     """
     os.makedirs(output_dir, exist_ok=True)
     rng = np.random.default_rng(seed)
@@ -59,11 +63,12 @@ def gen_gemm_syrk_data(m, k, batch, dtype, alpha, beta, output_dir="./", seed=42
         else _fp32_to_bf16_u16(golden_fp32)
     )
 
-    a.tofile(os.path.join(output_dir, "input_a.bin"))
+    a_stored = np.transpose(a, (0, 2, 1)) if trans else a
+    a_stored.tofile(os.path.join(output_dir, "input_a.bin"))
     c.tofile(os.path.join(output_dir, "input_c.bin"))
     golden.tofile(os.path.join(output_dir, "golden_c.bin"))
 
-    return a, c, golden
+    return a_stored, c, golden
 
 
 def main():
@@ -76,6 +81,11 @@ def main():
     )
     parser.add_argument("--alpha", type=float, default=1.0, help="Matmul result scale")
     parser.add_argument("--beta", type=float, default=1.0, help="C scale")
+    parser.add_argument(
+        "--trans",
+        action="store_true",
+        help="Store input_a.bin transposed as [batch, k, m]",
+    )
     parser.add_argument("--output_dir", type=str, default="./")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
@@ -87,6 +97,7 @@ def main():
         args.dtype,
         args.alpha,
         args.beta,
+        args.trans,
         args.output_dir,
         args.seed,
     )

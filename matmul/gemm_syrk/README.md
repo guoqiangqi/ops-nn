@@ -26,6 +26,12 @@
   其中 $A$ 的shape为 $(m, k)$ 或 $(batch, m, k)$，$C$ 为 $(m, m)$ 或 $(batch, m, m)$
   的对称矩阵。
 
+- transpose_x 属性为 true 时，$A$ 以转置的 $(k, m)$ 或 $(batch, k, m)$ 布局存储，
+  计算 $C = \alpha \times (A^T @ A) + \beta \times C$（对应 cublas syrk 的 OP_T
+  语义）。kernel 以 DNExt 视图绑定转置存储，单次搬运走 dn2nz 路径，产生与
+  非转置场景字节级相同的双视图 L1 镜像（$NZ(X^T) \equiv ZN(X)$），L0A/L0B
+  装配与双 fixpipe 输出链路完全复用。
+
 - 单次搬运（GM→L1）：利用分形对偶性 $NZ(X)(m,k) \equiv ZN(X^T)(k,m)$（字节级相等），
   每个 A 行块每 k-chunk 仅做一次 `nd2nz CopyGM2L1`，同一份 L1 镜像以 NZ 视图供给
   `CopyL12L0A`（L0A）、以 ZN 视图供给 `CopyL12L0B`（L0B）；对角块（i==j）一次搬运
@@ -53,34 +59,51 @@
 
 | 参数名 | 输入/输出/属性 | 描述 | 数据类型 | 数据格式 |
 | ---- | ---- | ---- | ---- | ---- |
-| a | 输入 | 输入矩阵A，shape为(m, k)或(batch, m, k)。 | FLOAT16, BFLOAT16 | ND |
+| a | 输入 | 输入矩阵A，shape为(m, k)或(batch, m, k)；transpose_x为true时为(k, m)或(batch, k, m)。 | FLOAT16, BFLOAT16 | ND |
 | c | 输入&输出 | 对称矩阵C，shape为(m, m)或(batch, m, m)，输入输出同地址原地更新。 | FLOAT16, BFLOAT16 | ND |
 | alpha | 属性 | 矩阵乘结果的缩放系数，默认1.0。 | FLOAT | - |
 | beta | 属性 | C的缩放系数，默认1.0。 | FLOAT | - |
+| transpose_x | 属性 | 为true时按转置布局解读a，计算C = alpha * (A^T @ A) + beta * C。 | BOOL | - |
+| fill_mode | 属性 | 输出区域模式："full"（完整对称矩阵，默认）/"up"（上三角）/"low"（下三角）。原型支持三值，当前 aclnn/tiling/infershape 仅实现 "full"，其余值报参数错误。 | STRING | - |
 
 ## 约束
 
 - 仅支持 DAV_3510（Ascend 950 / 350）平台，要求 `aivNum == aicNum * 2`（MIX 1:2）。
 - a 与 c 数据类型必须一致（FLOAT16 或 BFLOAT16），格式仅支持 ND。
-- c 的最后两维必须相等且等于 a 的 m 轴；batch 轴必须与 a 一致（原地更新不支持广播）。
+- c 的最后两维必须相等且等于 a 的 m 轴（transpose_x 为 true 时 m 为 a 的最后一维）；
+  batch 轴必须与 a 一致（原地更新不支持广播）。
 - 图模式直接调用算子要求 k ≥ 1；k = 0 场景请使用 aclnn 接口（自动路由为逐元素缩放）。
-- 成对装配 tiling 约束（host 侧已强制）：`mL1`、`nL1` 均 ≤ `min(baseM, baseN)`
-  （每 tile 单 N-chunk、无行截断，保证 AIC fixpipe 与 AIV epilogue 握手配平）、
+- `fill_mode` 原型可配置 "full"/"up"/"low"，当前仅支持 "full"（完整对称矩阵输出）；"up"/"low" 在
+  aclnn/tiling/infershape 层均返回参数错误，待后续实现。
+- 对称方块 tiling 契约（host 侧已强制）：`baseM == baseN == mL1 == nL1`
+  （镜像 tile (j, i) 换轴后由同一对称块尺寸同时满足 epilogue 单 N-chunk 规则
+  与 baseM/baseN 行 clamp，即 `mL1 >= baseM` 取等号；转置存储下 L1 槽位亦对称）、
   `mTailCnt == nTailCnt == 1`（不做核间尾块切分）、
-  `baseM × baseN × 4B ≤ L0C_SIZE / 2` 且 `baseN` 保持 16 对齐
-  （单累加器位于一个 L0C 槽、槽粒度即 L0C/2，NZ 镜像不溢出 L1 slot 容量估计）。
+  `baseM × baseN × 4B ≤ L0C_SIZE / 4` 且 16 对齐
+  （单累加器位于一个 L0C 槽、槽粒度即 L0C/2，UB 需容纳 (i,j) ND 与 (j,i) DN
+  两幅 fp32 镜像及两个 AIV 的 staging；对称块上界为
+  floor16(sqrt(L0C/4/4B))，无需 L0CDB）。
 
 ## 接口
 
 ```c
 aclnnStatus aclnnGemmSyrkGetWorkspaceSize(const aclTensor* a, aclTensor* cRef,
-    const aclScalar* alphaOptional, const aclScalar* betaOptional,
-    uint64_t* workspaceSize, aclOpExecutor** executor);
+    const aclScalar* alphaOptional, const aclScalar* betaOptional, bool transposeX,
+    const char* fillMode, uint64_t* workspaceSize, aclOpExecutor** executor);
 aclnnStatus aclnnGemmSyrk(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
 ```
 
 `cRef` 为原地更新的对称矩阵（[in/out]）；`alphaOptional`/`betaOptional` 为
-`nullptr` 时取默认值 1.0。调用示例见 `examples/arch35/test_aclnn_gemm_syrk.cpp`。
+`nullptr` 时取默认值 1.0；`transposeX` 为 true 时按转置布局解读 a；`fillMode`
+为输出区域模式（"full"/"up"/"low"，当前仅支持 "full"，`nullptr` 默认 "full"）。
+调用示例见 `examples/arch35/test_aclnn_gemm_syrk.cpp`。
+
+torch 侧接口（cann_ops_nn 包）见 `docs/torchapi_gemm_syrk.md`：
+
+```python
+cann_ops_nn.gemm_syrk(a, c, *, alpha=None, beta=None, transpose_x=False, fill_mode="full")
+    -> Tensor   # 原地更新c并返回c本身
+```
 
 ## 目录结构
 
@@ -91,7 +114,11 @@ gemm_syrk/
 ├── op_host/
 │   ├── gemm_syrk_def.cpp                 # OpDef 注册
 │   ├── gemm_syrk_infershape.cpp          # 输出shape/dtype镜像c
-│   ├── op_tiling/arch35/                  # tiling（facade + ASW basic 模板）
+│   ├── op_tiling/arch35/                  # tiling：独立 TilingBaseClass 阶段化实现（仅提取/校验/编排），
+│   │                                      # DoTiling 经 tiling_strategy 优先级分发到 base_tiling
+│   │                                      # （IsCapable + DoOpTiling：BMM ASW basic 计算 + syrk 钳制）
+│   │                                      # + compile_info / tiling_key / simplifiedkey
+│   ├── op_tiling/gemm_syrk_tiling_registry.cpp  # tiling 入口注册（950 分发 + TilingParse）
 │   ├── op_api/                           # aclnn 接口 + l0op 层
 │   └── config/                           # 二进制json（首次构建生成）
 ├── op_kernel/arch35/                     # Blaze kernel（MIX 1:2）

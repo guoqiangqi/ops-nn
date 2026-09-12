@@ -48,10 +48,7 @@ namespace {
 constexpr float ATOL_FP16 = 4e-3F;
 constexpr float RTOL_FP16 = 4e-3F;
 
-float HalfToFloat(half v)
-{
-    return static_cast<float>(v);
-}
+float HalfToFloat(half v) { return static_cast<float>(v); }
 
 bool CompareWithGolden(const half* output, const std::vector<uint16_t>& golden, size_t count, float atol, float rtol,
                        size_t& mismatchIdx)
@@ -76,8 +73,12 @@ bool CompareWithGolden(const half* output, const std::vector<uint16_t>& golden, 
 // same-address binding. The kernel is the single-fetch pair assembly: each A
 // row-block crosses GM->L1 once per (pair, k-chunk) via one nd2nz copy whose
 // NZ image doubles as the ZN image of A^T; upper-triangle slots compute the
-// {(i,j), (j,i)} tile pairs. Verifies the fp32-domain golden and the symmetry
-// of the complete output (both triangles written).
+// {(i,j), (j,i)} tile pairs. With trans the input_a.bin holds the transposed
+// [batch, k, m] storage and the kernel's DNExt view routes the same single
+// fetch through dn2nz (C = alpha * (A^T @ A) + beta * C). Verifies the
+// fp32-domain golden and the symmetry of the complete output (both triangles
+// written). The tiling contract forces one symmetric square block
+// (baseM == baseN == mL1 == nL1 == baseBlock).
 struct GemmSyrkKernelCase {
     uint32_t batch;
     uint32_t m;
@@ -85,10 +86,10 @@ struct GemmSyrkKernelCase {
     uint32_t blockNum;
     float alpha;
     float beta;
-    uint32_t baseM = 16;
-    uint32_t baseN = 16;
-    uint32_t mL1 = 16;
-    uint32_t nL1 = 16;
+    bool trans = false;
+    uint32_t baseBlock = 16;
+    uint32_t baseK = 16;
+    uint32_t kL1 = 16;
 };
 
 static void RunGemmSyrkCase(const GemmSyrkKernelCase& testCase)
@@ -122,9 +123,9 @@ static void RunGemmSyrkCase(const GemmSyrkKernelCase& testCase)
     system("chmod -R 755 ./gemm_syrk_data/");
     system("cd ./gemm_syrk_data/ && rm -rf ./*bin");
     {
-        std::string genCmd = "cd ./gemm_syrk_data/ && python3 gen_data.py --m " + to_string(m) + " --k " + to_string(k) +
-                             " --batch " + to_string(batch) + " --dtype float16 --alpha " + to_string(alpha) +
-                             " --beta " + to_string(beta);
+        std::string genCmd = "cd ./gemm_syrk_data/ && python3 gen_data.py --m " + to_string(m) + " --k " +
+                             to_string(k) + " --batch " + to_string(batch) + " --dtype float16 --alpha " +
+                             to_string(alpha) + " --beta " + to_string(beta) + (testCase.trans ? " --trans" : "");
         ASSERT_EQ(system(genCmd.c_str()), 0) << "gen_data.py failed";
     }
 
@@ -143,44 +144,29 @@ static void RunGemmSyrkCase(const GemmSyrkKernelCase& testCase)
 
     auto* tilingData = reinterpret_cast<GemmSyrkTilingData*>(tiling);
     memset(tilingData, 0, tilingSize);
-    auto& batchTiling = tilingData->matMulTilingData;
-    auto& matmulTiling = batchTiling.matMulTilingData;
-    matmulTiling.usedCoreNum = blockNum;
-    matmulTiling.m = m;
-    matmulTiling.n = m; // syrk: N == M
-    matmulTiling.k = k;
-    matmulTiling.mL1 = testCase.mL1;
-    matmulTiling.nL1 = testCase.nL1;
-    matmulTiling.kL1 = 16;
-    matmulTiling.baseM = testCase.baseM;
-    matmulTiling.baseN = testCase.baseN;
-    matmulTiling.baseK = 16;
-    matmulTiling.skSingleCoreK = k;
-    matmulTiling.mTailCnt = 1;
-    matmulTiling.nTailCnt = 1;
-    matmulTiling.mBaseTailSplitCnt = 1;
-    matmulTiling.nBaseTailSplitCnt = 1;
-    matmulTiling.mTailMain = m;
-    matmulTiling.nTailMain = m;
-    matmulTiling.mmadParam = 0;
-    matmulTiling.l1BufferNum = 1;
-    matmulTiling.l0cDB = 1; // single accumulator in one L0C slot (L0C/2 granularity)
-    matmulTiling.ubDB = 1;
-    matmulTiling.l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT;
-    matmulTiling.sliceM = m;
-    matmulTiling.srcNdStride = 1;
-    matmulTiling.rowStride = 1;
-    matmulTiling.innerBatch = 1;
-    batchTiling.batchDimAll = batch;
-    batchTiling.batchX3 = batch;
+    tilingData->m = m;
+    tilingData->n = m; // syrk: N == M
+    tilingData->k = k;
+    tilingData->batch = batch;
+    tilingData->baseBlock = testCase.baseBlock;
+    tilingData->baseK = testCase.baseK;
+    tilingData->kL1 = testCase.kL1;
+    tilingData->usedCoreNum = blockNum;
     tilingData->alpha = alpha;
     tilingData->beta = beta;
 
     auto gemm_syrk_wrapper = [](GM_ADDR a, GM_ADDR cIn, GM_ADDR c, GM_ADDR ws, GM_ADDR t) {
-        ::gemm_syrk<SYRK_KERNEL_BASIC>(a, cIn, c, ws, t);
+        ::gemm_syrk<SYRK_KERNEL_BASIC, false>(a, cIn, c, ws, t);
+    };
+    auto gemm_syrk_trans_wrapper = [](GM_ADDR a, GM_ADDR cIn, GM_ADDR c, GM_ADDR ws, GM_ADDR t) {
+        ::gemm_syrk<SYRK_KERNEL_BASIC, true>(a, cIn, c, ws, t);
     };
     // cIn and c bind the same buffer: in-place update.
-    ICPU_RUN_KF(gemm_syrk_wrapper, blockNum, aGM, cGM, cGM, workspace, tiling);
+    if (testCase.trans) {
+        ICPU_RUN_KF(gemm_syrk_trans_wrapper, blockNum, aGM, cGM, cGM, workspace, tiling);
+    } else {
+        ICPU_RUN_KF(gemm_syrk_wrapper, blockNum, aGM, cGM, cGM, workspace, tiling);
+    }
 
     // Default mode is a smoke test (kernel exit status only), matching the
     // repo-wide kernel UT convention: on CPU debug hosts whose simulator does
@@ -222,10 +208,7 @@ static void RunGemmSyrkCase(const GemmSyrkKernelCase& testCase)
     free(path_);
 }
 
-TEST_F(gemm_syrk_test, gemm_syrk_basic_16_16_single_core)
-{
-    RunGemmSyrkCase({1, 16, 16, 1, 3.0F, 2.0F});
-}
+TEST_F(gemm_syrk_test, gemm_syrk_basic_16_16_single_core) { RunGemmSyrkCase({1, 16, 16, 1, 3.0F, 2.0F}); }
 
 TEST_F(gemm_syrk_test, gemm_syrk_tail_multi_core)
 {
@@ -234,15 +217,9 @@ TEST_F(gemm_syrk_test, gemm_syrk_tail_multi_core)
     RunGemmSyrkCase({2, 17, 10, 2, 3.687209F, 2.067589F});
 }
 
-TEST_F(gemm_syrk_test, gemm_syrk_alpha_only)
-{
-    RunGemmSyrkCase({1, 8, 4, 1, 2.0F, 1.0F});
-}
+TEST_F(gemm_syrk_test, gemm_syrk_alpha_only) { RunGemmSyrkCase({1, 8, 4, 1, 2.0F, 1.0F}); }
 
-TEST_F(gemm_syrk_test, gemm_syrk_beta_only)
-{
-    RunGemmSyrkCase({2, 3, 8, 1, 1.0F, 2.0F});
-}
+TEST_F(gemm_syrk_test, gemm_syrk_beta_only) { RunGemmSyrkCase({2, 3, 8, 1, 1.0F, 2.0F}); }
 
 TEST_F(gemm_syrk_test, gemm_syrk_m1_sync)
 {
@@ -251,11 +228,16 @@ TEST_F(gemm_syrk_test, gemm_syrk_m1_sync)
     RunGemmSyrkCase({8, 1, 3, 1, 3.687209F, 2.067589F});
 }
 
-TEST_F(gemm_syrk_test, gemm_syrk_asym_base)
+TEST_F(gemm_syrk_test, gemm_syrk_trans_basic)
 {
-    // Asymmetric base (baseM=32 > baseN=16) with mL1=nL1=16=min(baseM, baseN):
-    // covers the pair-mode cross constraints the tiling clamps enforce.
-    // m=32 -> 2x2 grid: (0,0) diagonal, (0,1) pair, (1,1) diagonal.
-    RunGemmSyrkCase({1, 32, 16, 1, 2.0F, 1.0F, 32, 16, 16, 16});
+    // transpose_x: a is stored transposed as (k, m); the kernel's DNExt view
+    // computes C = alpha * (A^T @ A) + beta * C with the same single fetch.
+    RunGemmSyrkCase({1, 16, 16, 1, 3.0F, 2.0F, true});
+}
+
+TEST_F(gemm_syrk_test, gemm_syrk_trans_tail_multi_core)
+{
+    // m tail (17 not aligned to 16) with the transposed storage across two blocks.
+    RunGemmSyrkCase({2, 17, 10, 2, 3.687209F, 2.067589F, true});
 }
 #endif

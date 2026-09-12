@@ -22,17 +22,19 @@ namespace l0op {
 
 OP_TYPE_REGISTER(GemmSyrk);
 
-aclTensor* GemmSyrk(const aclTensor* a, aclTensor* cRef, float alpha, float beta, aclOpExecutor* executor)
+aclTensor* GemmSyrk(const aclTensor* a, aclTensor* cRef, float alpha, float beta, bool transposeX, const char* fillMode,
+                    aclOpExecutor* executor)
 {
-    L0_DFX(GemmSyrk, a, cRef, alpha, beta);
+    L0_DFX(GemmSyrk, a, cRef, alpha, beta, transposeX);
 
-    auto ret = INFER_SHAPE(GemmSyrk, OP_INPUT(a, cRef), OP_OUTPUT(cRef), OP_ATTR(alpha, beta));
+    auto ret = INFER_SHAPE(GemmSyrk, OP_INPUT(a, cRef), OP_OUTPUT(cRef), OP_ATTR(alpha, beta, transposeX, fillMode));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "InferShape failed.");
         return nullptr;
     }
 
-    ret = ADD_TO_LAUNCHER_LIST_AICORE(GemmSyrk, OP_INPUT(a, cRef), OP_OUTPUT(cRef), OP_ATTR(alpha, beta));
+    ret = ADD_TO_LAUNCHER_LIST_AICORE(GemmSyrk, OP_INPUT(a, cRef), OP_OUTPUT(cRef),
+                                      OP_ATTR(alpha, beta, transposeX, fillMode));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ADD_TO_LAUNCHER_LIST_AICORE failed.");
         return nullptr;

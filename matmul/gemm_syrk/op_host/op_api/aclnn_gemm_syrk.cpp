@@ -11,6 +11,7 @@
 #include "aclnn_gemm_syrk.h"
 
 #include <cmath>
+#include <cstring>
 
 #include "opdev/make_op_executor.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -39,6 +40,8 @@ struct GemmSyrkParams {
     aclTensor* cRef{nullptr};
     const aclScalar* alphaOptional{nullptr};
     const aclScalar* betaOptional{nullptr};
+    bool transposeX{false};
+    const char* fillMode{nullptr};
 };
 
 static aclnnStatus CheckNotNull(const GemmSyrkParams& params)
@@ -72,7 +75,8 @@ static aclnnStatus CheckDtype(const GemmSyrkParams& params)
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "a and c must have the same dtype.");
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (!CheckScaleParam(params.alphaOptional, "alphaOptional") || !CheckScaleParam(params.betaOptional, "betaOptional")) {
+    if (!CheckScaleParam(params.alphaOptional, "alphaOptional") ||
+        !CheckScaleParam(params.betaOptional, "betaOptional")) {
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -104,21 +108,36 @@ static aclnnStatus CheckShape(const GemmSyrkParams& params)
                 cDimNum);
         return ACLNN_ERR_PARAM_INVALID;
     }
-    // a: [..., m, k], c: [..., m, m]; the batch-axis must match (no in-place broadcast).
-    for (int64_t i = 0; i + 2 < aDimNum; ++i) {
+    // transposeX = false: a is [..., m, k]; transposeX = true: a is the
+    // transposed [..., k, m] storage. c is the square [..., m, m] in both
+    // cases; the batch-axis must match (no in-place broadcast).
+    for (int64_t i = 0; i + MIN_DIM_NUM < aDimNum; ++i) {
         if (aShape.GetDim(i) != cShape.GetDim(i)) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the batch-axis of a and c must be the same.");
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
-    const int64_t m = aShape.GetDim(aDimNum - 2);
-    if (cShape.GetDim(cDimNum - 2) != m || cShape.GetDim(cDimNum - 1) != m) {
+    const int64_t m = params.transposeX ? aShape.GetDim(aDimNum - 1) : aShape.GetDim(aDimNum - 2);
+    if (cShape.GetDim(cDimNum - MIN_DIM_NUM) != m || cShape.GetDim(cDimNum - 1) != m) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "a must be [..., m, k] and c must be the square matrix [..., m, m], got m %ld.", m);
+                "a must be [..., m, k] (or [..., k, m] with transposeX) and c must be the square matrix "
+                "[..., m, m], got m %ld.",
+                m);
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (m < 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the m-axis of a must not be a negative number.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus CheckFillMode(const GemmSyrkParams& params)
+{
+    const char* fillMode = params.fillMode == nullptr ? "full" : params.fillMode;
+    if (strcmp(fillMode, "full") != 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "fillMode only supports \"full\" currently, \"up\"/\"low\" are not implemented, got %s.", fillMode);
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -130,6 +149,7 @@ static aclnnStatus CheckParams(const GemmSyrkParams& params)
     CHECK_RET(CheckFormat(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckDtype(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckFillMode(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     if (!IsNpuArch3510Series()) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "GemmSyrk only supports Ascend 950 / 350 (DAV_3510).");
         return ACLNN_ERR_PARAM_INVALID;
@@ -143,15 +163,15 @@ static aclnnStatus GemmSyrkGetWorkspaceSizeCommon(const GemmSyrkParams& params, 
 
     const float alphaValue = params.alphaOptional == nullptr ? GEMM_SYRK_DEFAULT_SCALE_VALUE :
                                                                params.alphaOptional->ToFloat();
-    const float betaValue =
-        params.betaOptional == nullptr ? GEMM_SYRK_DEFAULT_SCALE_VALUE : params.betaOptional->ToFloat();
+    const float betaValue = params.betaOptional == nullptr ? GEMM_SYRK_DEFAULT_SCALE_VALUE :
+                                                             params.betaOptional->ToFloat();
 
     const auto& aShape = params.a->GetViewShape();
     const int64_t aDimNum = aShape.GetDimNum();
-    const int64_t m = aShape.GetDim(aDimNum - 2);
-    const int64_t k = aShape.GetDim(aDimNum - 1);
+    const int64_t m = params.transposeX ? aShape.GetDim(aDimNum - 1) : aShape.GetDim(aDimNum - MIN_DIM_NUM);
+    const int64_t k = params.transposeX ? aShape.GetDim(aDimNum - MIN_DIM_NUM) : aShape.GetDim(aDimNum - 1);
     int64_t batch = 1;
-    for (int64_t i = 0; i + 2 < aDimNum; ++i) {
+    for (int64_t i = 0; i + MIN_DIM_NUM < aDimNum; ++i) {
         batch *= aShape.GetDim(i);
     }
     if (m == 0 || batch == 0) {
@@ -166,7 +186,7 @@ static aclnnStatus GemmSyrkGetWorkspaceSizeCommon(const GemmSyrkParams& params, 
     auto cContig = l0op::Contiguous(params.cRef, executor);
     CHECK_RET(cContig != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    if (k == 0) {
+    if (k == 0 || alphaValue == 1.0F) {
         // A @ A^T is the m x m zero matrix: C = beta * C in place.
         auto scaled = l0op::Muls(cContig, betaValue, executor);
         CHECK_RET(scaled != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -177,7 +197,8 @@ static aclnnStatus GemmSyrkGetWorkspaceSizeCommon(const GemmSyrkParams& params, 
 
     // The in-place addend tensor is bound as both the op input and output; drop
     // the const the same way l0op::GemmV3Nd aliases the user's c tensor.
-    auto result = l0op::GemmSyrk(aContig, const_cast<aclTensor*>(cContig), alphaValue, betaValue, executor);
+    auto result = l0op::GemmSyrk(aContig, const_cast<aclTensor*>(cContig), alphaValue, betaValue, params.transposeX,
+                                 params.fillMode == nullptr ? "full" : params.fillMode, executor);
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // result aliases cContig; bind the graph output back to the user tensor
     // (a self-copy no-op when cRef is already the contiguous buffer).
@@ -192,10 +213,10 @@ extern "C" {
 #endif
 
 aclnnStatus aclnnGemmSyrkGetWorkspaceSize(const aclTensor* a, aclTensor* cRef, const aclScalar* alphaOptional,
-                                          const aclScalar* betaOptional, uint64_t* workspaceSize,
-                                          aclOpExecutor** executor)
+                                          const aclScalar* betaOptional, bool transposeX, const char* fillMode,
+                                          uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    GemmSyrkParams params{a, cRef, alphaOptional, betaOptional};
+    GemmSyrkParams params{a, cRef, alphaOptional, betaOptional, transposeX, fillMode};
 
     L2_DFX_PHASE_1(aclnnGemmSyrk, DFX_IN(a, cRef, alphaOptional, betaOptional), DFX_OUT(cRef));
 

@@ -20,8 +20,14 @@ namespace l0op {
  *
  * The same aclTensor* cRef is bound as both the op's c input and c output, so
  * the executor aliases them to one device buffer (in-place update).
+ * transposeX selects a's storage layout: false keeps the row-major (..., m, k)
+ * tensor; true binds the transposed (..., k, m) storage and computes
+ * cRef = alpha * (a^T @ a) + beta * cRef.
+ * fillMode selects the output region ("full"/"up"/"low"); only "full" is
+ * currently supported by the tiling and kernel.
  */
-aclTensor* GemmSyrk(const aclTensor* a, aclTensor* cRef, float alpha, float beta, aclOpExecutor* executor);
+aclTensor* GemmSyrk(const aclTensor* a, aclTensor* cRef, float alpha, float beta, bool transposeX, const char* fillMode,
+                    aclOpExecutor* executor);
 
 } // namespace l0op
 

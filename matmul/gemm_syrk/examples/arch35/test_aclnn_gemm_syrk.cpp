@@ -26,7 +26,7 @@
         if (!(cond)) {                    \
             Finalize(deviceId, stream);   \
             return_expr;                  \
-        }                                  \
+        }                                 \
     } while (0)
 
 #define LOG_PRINT(message, ...)         \
@@ -134,11 +134,12 @@ int AclnnGemmSyrkTest(int32_t deviceId, aclrtStream& stream)
     aclScalar* beta = aclCreateScalar(&betaValue, aclDataType::ACL_FLOAT);
     std::unique_ptr<aclScalar, aclnnStatus (*)(const aclScalar*)> alphaPtr(alpha, aclDestroyScalar);
     std::unique_ptr<aclScalar, aclnnStatus (*)(const aclScalar*)> betaPtr(beta, aclDestroyScalar);
-    CHECK_RET(alpha != nullptr && beta != nullptr, LOG_PRINT("aclCreateScalar failed\n"); return ACL_ERROR_INTERNAL_ERROR);
+    CHECK_RET(alpha != nullptr && beta != nullptr, LOG_PRINT("aclCreateScalar failed\n");
+              return ACL_ERROR_INTERNAL_ERROR);
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnGemmSyrkGetWorkspaceSize(a, cRef, alpha, beta, &workspaceSize, &executor);
+    ret = aclnnGemmSyrkGetWorkspaceSize(a, cRef, alpha, beta, false, "full", &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGemmSyrkGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
     void* workspaceAddr = nullptr;
     std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtr(nullptr, aclrtFree);
@@ -169,12 +170,81 @@ int AclnnGemmSyrkTest(int32_t deviceId, aclrtStream& stream)
     return allMatch ? ACL_SUCCESS : ACL_ERROR_FAILURE;
 }
 
+// transpose_x场景：a以转置的(64, 128)存储（k=64, m=128），计算
+// C = alpha * (A^T @ A) + beta * C。a、C同为全1.0/全2.0，结果同样为66.0。
+int AclnnGemmSyrkTransTest(int32_t deviceId, aclrtStream& stream)
+{
+    auto ret = Init(deviceId, &stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+
+    std::vector<int64_t> aShape = {64, 128};
+    std::vector<int64_t> cShape = {128, 128};
+    void* aDeviceAddr = nullptr;
+    void* cDeviceAddr = nullptr;
+    aclTensor* a = nullptr;
+    aclTensor* cRef = nullptr;
+    std::vector<uint16_t> aHostData(GetShapeSize(aShape), 0b0011110000000000); // fp16的1.0
+    std::vector<uint16_t> cHostData(GetShapeSize(cShape), 0b0100000000000000); // fp16的2.0
+    ret = CreateAclTensor(aHostData, aShape, &aDeviceAddr, aclDataType::ACL_FLOAT16, &a);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> aTensorPtr(a, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> aDeviceAddrPtr(aDeviceAddr, aclrtFree);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(cHostData, cShape, &cDeviceAddr, aclDataType::ACL_FLOAT16, &cRef);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> cTensorPtr(cRef, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> cDeviceAddrPtr(cDeviceAddr, aclrtFree);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    float alphaValue = 1.0f;
+    float betaValue = 1.0f;
+    aclScalar* alpha = aclCreateScalar(&alphaValue, aclDataType::ACL_FLOAT);
+    aclScalar* beta = aclCreateScalar(&betaValue, aclDataType::ACL_FLOAT);
+    std::unique_ptr<aclScalar, aclnnStatus (*)(const aclScalar*)> alphaPtr(alpha, aclDestroyScalar);
+    std::unique_ptr<aclScalar, aclnnStatus (*)(const aclScalar*)> betaPtr(beta, aclDestroyScalar);
+    CHECK_RET(alpha != nullptr && beta != nullptr, LOG_PRINT("aclCreateScalar failed\n");
+              return ACL_ERROR_INTERNAL_ERROR);
+
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+    ret = aclnnGemmSyrkGetWorkspaceSize(a, cRef, alpha, beta, true, "full", &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGemmSyrkGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    void* workspaceAddr = nullptr;
+    std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtr(nullptr, aclrtFree);
+    if (workspaceSize > 0) {
+        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+        workspaceAddrPtr.reset(workspaceAddr);
+    }
+    ret = aclnnGemmSyrk(workspaceAddr, workspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGemmSyrk failed. ERROR: %d\n", ret); return ret);
+
+    ret = aclrtSynchronizeStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+
+    auto size = GetShapeSize(cShape);
+    std::vector<uint16_t> resultData(size, 0);
+    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), cDeviceAddr,
+                      size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+    bool allMatch = true;
+    for (int64_t i = 0; i < size; i++) {
+        if (std::fabs(Fp16ToFloat(resultData[i]) - 66.0f) > 1e-3f) {
+            LOG_PRINT("result[%ld] is: %f, expected 66.0\n", i, Fp16ToFloat(resultData[i]));
+            allMatch = false;
+        }
+    }
+    LOG_PRINT("GemmSyrk transpose_x in-place result check: %s\n", allMatch ? "PASS" : "FAIL");
+    return allMatch ? ACL_SUCCESS : ACL_ERROR_FAILURE;
+}
+
 int main()
 {
     int32_t deviceId = 0;
     aclrtStream stream;
     auto ret = AclnnGemmSyrkTest(deviceId, stream);
     CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("AclnnGemmSyrkTest failed. ERROR: %d\n", ret); return ret);
+
+    ret = AclnnGemmSyrkTransTest(deviceId, stream);
+    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("AclnnGemmSyrkTransTest failed. ERROR: %d\n", ret); return ret);
 
     Finalize(deviceId, stream);
     return 0;

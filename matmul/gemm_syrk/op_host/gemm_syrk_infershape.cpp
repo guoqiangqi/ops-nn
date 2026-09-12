@@ -12,6 +12,7 @@
  * \file gemm_syrk_infershape.cpp
  * \brief GemmSyrk infer shape: output mirrors the in-place c input.
  */
+#include <cstring>
 #include <string>
 
 #include "common/op_host/matmul_common_infershape.h"
@@ -22,6 +23,7 @@
 namespace {
 constexpr uint32_t A_INDEX = 0;
 constexpr uint32_t C_INDEX = 1;
+constexpr uint32_t FILL_MODE_ATTR_INDEX = 3;
 constexpr size_t GEMM_SYRK_MIN_SHAPE_SIZE = 2;
 constexpr size_t GEMM_SYRK_MAX_SHAPE_SIZE = 3;
 constexpr const char* OP_NAME = "GemmSyrk";
@@ -53,6 +55,20 @@ static ge::graphStatus InferShape4GemmSyrk(gert::InferShapeContext* context)
                 OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(opName, "a, c", "null", "a and c can not be null"),
                 return ge::GRAPH_FAILED);
 
+    // fill_mode is declared as "full"/"up"/"low" in the prototype; only the
+    // complete-symmetric-matrix "full" mode is implemented (the output shape
+    // is the full [..., m, m] regardless, so the shape logic itself is
+    // mode-independent).
+    const auto* attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const char* fillMode = attrs->GetAttrPointer<char>(FILL_MODE_ATTR_INDEX);
+    if (fillMode != nullptr && strcmp(fillMode, "full") != 0) {
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(opName, "fill_mode", fillMode,
+                                               "fill_mode only supports \"full\" currently, \"up\"/\"low\" are "
+                                               "not implemented");
+        return ge::GRAPH_FAILED;
+    }
+
     auto shapeA = context->GetInputShape(A_INDEX);
     auto shapeC = context->GetInputShape(C_INDEX);
     const size_t dimA = shapeA->GetDimNum();
@@ -65,20 +81,25 @@ static ge::graphStatus InferShape4GemmSyrk(gert::InferShapeContext* context)
                 "the shape dims of a and c must be the same and within the range [2, 3]");
             return ge::GRAPH_FAILED;
         }
-        // c must be square on the last two dims and consistent with a: a is [..., m, k], c is [..., m, m].
-        const int64_t mFromA = shapeA->GetDim(dimA - 2);
-        const int64_t mFromC = shapeC->GetDim(dimC - 2);
+        // c must be square on the last two dims: c is [..., m, m]. The m axis
+        // is unambiguous from c. a is attr-dependent at tiling time (transpose_x
+        // selects [..., m, k] or the transposed [..., k, m] storage), and the
+        // infer-shape stage has no attr access, so accept m on either of a's
+        // last two axes; the tiling facade re-validates against the attr.
+        const int64_t mFromC = shapeC->GetDim(dimC - GEMM_SYRK_MIN_SHAPE_SIZE);
         const int64_t nFromC = shapeC->GetDim(dimC - 1);
-        if (mFromC != mFromA || nFromC != mFromA) {
+        const int64_t aDimM = shapeA->GetDim(dimA - GEMM_SYRK_MIN_SHAPE_SIZE);
+        const int64_t aDimK = shapeA->GetDim(dimA - 1);
+        if (mFromC != nFromC || (aDimM != mFromC && aDimK != mFromC)) {
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 opName, "a, c",
                 Ops::NN::FormatString("%s, %s", Ops::Base::ToString(*shapeA).c_str(),
                                       Ops::Base::ToString(*shapeC).c_str())
                     .c_str(),
-                "a must be [..., m, k] and c must be the square matrix [..., m, m]");
+                "c must be the square matrix [..., m, m] and a must be [..., m, k] or [..., k, m] with a matching m");
             return ge::GRAPH_FAILED;
         }
-        for (size_t i = 0; i + 2 < dimA; ++i) {
+        for (size_t i = 0; i + GEMM_SYRK_MIN_SHAPE_SIZE < dimA; ++i) {
             if (shapeA->GetDim(i) != shapeC->GetDim(i)) {
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                     opName, "a, c",
@@ -106,7 +127,5 @@ static ge::graphStatus InferDataType4GemmSyrk(gert::InferDataTypeContext* contex
 } // namespace
 
 namespace Ops::NN::MatMul {
-IMPL_OP_INFERSHAPE(GemmSyrk)
-    .InferShape(InferShape4GemmSyrk)
-    .InferDataType(InferDataType4GemmSyrk);
+IMPL_OP_INFERSHAPE(GemmSyrk).InferShape(InferShape4GemmSyrk).InferDataType(InferDataType4GemmSyrk);
 }

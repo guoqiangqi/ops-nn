@@ -10,7 +10,8 @@
 
 /*!
  * \file gemm_syrk_def.cpp
- * \brief GemmSyrk: C = alpha * (A @ A^T) + beta * C, C is the in-place input and output
+ * \brief GemmSyrk: C = alpha * (A @ A^T) + beta * C (alpha * (A^T @ A) when
+ * transpose_x is set), C is the in-place input and output
  * (input "c" and output "c" share the same name, GE aliases them to one device buffer).
  */
 
@@ -39,6 +40,8 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         this->Attr("alpha").AttrType(OPTIONAL).Float(1.0f);
         this->Attr("beta").AttrType(OPTIONAL).Float(1.0f);
+        this->Attr("transpose_x").AttrType(OPTIONAL).Bool(false);
+        this->Attr("fill_mode").AttrType(OPTIONAL).String("full");
         OpAICoreConfig config;
         config.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(true)

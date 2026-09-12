@@ -25,6 +25,8 @@ REG_OP(GemmSyrk)
     .OUTPUT(c, TensorType({DT_FLOAT16, DT_BF16}))
     .ATTR(alpha, Float, 1.0)
     .ATTR(beta, Float, 1.0)
+    .ATTR(transpose_x, Bool, false)
+    .ATTR(fill_mode, String, "full")
     .OP_END_FACTORY_REG(GemmSyrk)
 } // namespace ge
 
