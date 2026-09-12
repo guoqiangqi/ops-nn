@@ -194,8 +194,9 @@ ge::graphStatus TilingTranspose(gert::TilingContext* context, uint64_t numRow, u
     uint64_t rAligned = CeilDiv(numCol, rTileBase) * rTileBase;
     // 按实际 buffer 清单反推单个 A tile 上限。
     uint64_t fixedBufSize = rAligned * (curElementByte + FLOAT_BYTE_SIZE); // gammaQueue + gamma fp32
-    uint64_t perARowBufSize = rAligned * curElementByte * DOUBLE_BUFFER_NUM * QUE_MODE_NORMAL_NUM +
-                              FLOAT_BYTE_SIZE * DOUBLE_BUFFER_NUM; // x1/x2/y/x queues + double-buffered rstd
+    uint64_t perARowBufSize = rAligned * (curElementByte * DOUBLE_BUFFER_NUM * QUE_MODE_NORMAL_NUM + FLOAT_BYTE_SIZE) +
+                              FLOAT_BYTE_SIZE *
+                                  DOUBLE_BUFFER_NUM; // x1/x2/y/x queues + FP32 xAdd + double-buffered rstd
     if (ubSize <= fixedBufSize) {
         return ge::GRAPH_FAILED;
     }
@@ -324,7 +325,7 @@ ge::graphStatus TilingSplitD(gert::TilingContext* context, uint64_t numRow, uint
 
 ge::graphStatus TilingSplitAR(gert::TilingContext* context, uint64_t numRow, uint64_t numCol, uint32_t numCore,
                               uint64_t ubSize, uint32_t curElementByte, uint32_t dataPerBlock, uint64_t ubBlockSize,
-                              uint64_t vlfp32, float epsilon, float avgFactor)
+                              uint64_t vlfp32, uint64_t binaryAddElementMaxLen, float epsilon, float avgFactor)
 {
     if (numRow == 0 || numCore == 0) {
         return ge::GRAPH_FAILED;
@@ -352,6 +353,8 @@ ge::graphStatus TilingSplitAR(gert::TilingContext* context, uint64_t numRow, uin
     uint64_t perElementBufSize = static_cast<uint64_t>(curElementByte) * QUE_NUM * DOUBLE_BUFFER_NUM +
                                  static_cast<uint64_t>(FLOAT_BYTE_SIZE) * NUM_2;
     uint64_t ubFactorMax = (ubSize - fixedBufSize) / perElementBufSize;
+    // 单个 tile 不能超过公共二分归约支持的最大长度；更长的 R 继续由 tile 循环承接。
+    ubFactorMax = std::min(ubFactorMax, binaryAddElementMaxLen);
     ubFactorMax = ubFactorMax / dataPerBlock * dataPerBlock;
     if (ubFactorMax == 0) {
         return ge::GRAPH_FAILED;
@@ -597,7 +600,7 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
     // 还会过滤实际只产生 2/3 block 的同步过渡区。
     if (!enableBatchInvariant && numRow > 0 && numRow <= numCore / SPLIT_AR_MIN_PARALLEL_R_BLOCKS) {
         if (TilingSplitAR(context, numRow, numCol, numCore, ubSize, curElementByte, dataPerBlock, ubBlockSize, vlfp32,
-                          *epsilon, avgFactor) == ge::GRAPH_SUCCESS) {
+                          binaryAddElementMaxLen, *epsilon, avgFactor) == ge::GRAPH_SUCCESS) {
             return ge::GRAPH_SUCCESS;
         }
     }

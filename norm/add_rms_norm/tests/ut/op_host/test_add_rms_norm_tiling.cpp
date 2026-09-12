@@ -74,7 +74,7 @@ struct Arch35TilingResult {
 };
 
 Arch35TilingResult RunArch35Tiling(uint64_t numRow, uint64_t numCol, ge::DataType dataType,
-                                   int32_t deterministicLevel = 0)
+                                   int32_t deterministicLevel = 0, uint64_t ubSizeOverride = 0)
 {
     int64_t row = static_cast<int64_t>(numRow);
     int64_t col = static_cast<int64_t>(numCol);
@@ -128,6 +128,9 @@ Arch35TilingResult RunArch35Tiling(uint64_t numRow, uint64_t numCol, ge::DataTyp
     parseContext->GetPlatformInfo()->SetPlatformRes("version", socVersionInfos);
     parseContext->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
     EXPECT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+    if (ubSizeOverride != 0) {
+        compileInfo.totalUbSize = ubSizeOverride;
+    }
 
     auto param = gert::TilingData::CreateCap(4096);
     auto workspaceSizeHolder = gert::ContinuousVector::Create<size_t>(4096);
@@ -2487,6 +2490,24 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_core_and_static_db_strateg
                       8);
             EXPECT_GE(result.splitAR.numRowAlign, testCase.numRow);
         }
+    }
+}
+
+TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_binary_add_limit)
+{
+    // 放大模拟 UB，验证 ubFactor 仍受公共二分归约的单 tile 上限约束。
+    constexpr uint64_t simulatedUbSize = 2UL * 1024UL * 1024UL;
+    constexpr uint64_t binaryAddElementMaxLen = 4UL * 64UL * 64UL;
+    constexpr uint64_t firstAdmittedR = 4UL * 8UL * binaryAddElementMaxLen;
+    const std::vector<ge::DataType> dataTypes = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT};
+    for (ge::DataType dataType : dataTypes) {
+        SCOPED_TRACE(dataType);
+        Arch35TilingResult result = RunArch35Tiling(1, firstAdmittedR, dataType, 0, simulatedUbSize);
+        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+        ASSERT_EQ(result.tilingKey, 3000);
+        EXPECT_EQ(result.splitAR.ubFactor, binaryAddElementMaxLen);
+        EXPECT_EQ(result.splitAR.binAddQuotient, binaryAddElementMaxLen / 2);
+        EXPECT_EQ(result.splitAR.rBlockNum, 4);
     }
 }
 

@@ -33,6 +33,23 @@ __aicore__ inline uint64_t SplitARCeilDiv(uint64_t value, uint64_t divisor)
     return value / divisor + static_cast<uint64_t>(value % divisor != 0);
 }
 
+// 与 SoftmaxGrad 尾块归约一致，取严格小于 value 的最大 2 的幂。
+__aicore__ inline uint64_t GetReduceFoldPoint(uint64_t value)
+{
+    if (value <= 1) {
+        return 0;
+    }
+    if (value <= 2) {
+        return 1;
+    }
+    if (value <= 4) {
+        return 2;
+    }
+    uint64_t reduced = value - 1;
+    uint64_t power = std::numeric_limits<uint64_t>::digits - 1 - AscendC::ScalarCountLeadingZero(reduced);
+    return static_cast<uint64_t>(1) << power;
+}
+
 // 返回二进制计数器插入第 idx+1 个 partial 时的进位层。
 __aicore__ inline uint16_t GetCacheId(uint64_t idx)
 {
@@ -126,16 +143,12 @@ public:
                                 GM_ADDR workspace, const AddRMSNormRegbaseSplitARTilingData* tiling)
     {
         ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
-        // 三个 quotient 分别用于完整 tile、普通 block 尾和最后 block 尾。
         numRow = tiling->numRow;
         numCol = tiling->numCol;
         rBlockFactor = tiling->rBlockFactor;
         rBlockNum = tiling->rBlockNum;
         tailR = tiling->tailR;
         ubFactor = tiling->ubFactor;
-        binAddQuotient = tiling->binAddQuotient;
-        blockTailBinAddQuotient = tiling->blockTailBinAddQuotient;
-        tailBinAddQuotient = tiling->tailBinAddQuotient;
         basicBlockLoop = tiling->basicBlockLoop;
         mainFoldCount = tiling->mainFoldCount;
         tailBasicBlockLoop = tiling->tailBasicBlockLoop;
@@ -208,23 +221,26 @@ private:
         uint64_t curBasicBlockLoop = isTailRBlock ? tailBasicBlockLoop : basicBlockLoop;
         uint64_t curMainFoldCount = isTailRBlock ? tailMainFoldCount : mainFoldCount;
         uint32_t tileTail = static_cast<uint32_t>(curRLen % ubFactor);
+        uint64_t fullTileFoldPoint = ubFactor / 2;
+        uint64_t tailTileFoldPoint = tileTail == 0 ? fullTileFoldPoint : GetReduceFoldPoint(tileTail);
 
         for (uint64_t row = 0; row < numRow; ++row) {
             if (curBasicBlockLoop == 0) {
-                ProcessPass1Tile(row, 0, static_cast<uint32_t>(curRLen), xFp32, tilePart, workLocal);
+                ProcessPass1Tile(row, 0, static_cast<uint32_t>(curRLen), tailTileFoldPoint, xFp32, tilePart, workLocal);
             } else {
                 for (uint64_t blockIdx = 0; blockIdx < curBasicBlockLoop; ++blockIdx) {
-                    ProcessPass1Tile(row, blockIdx * ubFactor, static_cast<uint32_t>(ubFactor), xFp32, tilePart,
-                                     workLocal);
+                    ProcessPass1Tile(row, blockIdx * ubFactor, static_cast<uint32_t>(ubFactor), fullTileFoldPoint,
+                                     xFp32, tilePart, workLocal);
                     if (blockIdx < curMainFoldCount) {
                         CopyPartial(foldPartPtr, tilePartPtr);
                         ProcessPass1Tile(row, (curBasicBlockLoop + blockIdx) * ubFactor,
-                                         static_cast<uint32_t>(ubFactor), xFp32, tilePart, workLocal);
+                                         static_cast<uint32_t>(ubFactor), fullTileFoldPoint, xFp32, tilePart,
+                                         workLocal);
                         AddPartial(tilePartPtr, foldPartPtr);
                     } else if (blockIdx == curMainFoldCount && tileTail != 0) {
                         CopyPartial(foldPartPtr, tilePartPtr);
-                        ProcessPass1Tile(row, (curBasicBlockLoop + blockIdx) * ubFactor, tileTail, xFp32, tilePart,
-                                         workLocal);
+                        ProcessPass1Tile(row, (curBasicBlockLoop + blockIdx) * ubFactor, tileTail, tailTileFoldPoint,
+                                         xFp32, tilePart, workLocal);
                         AddPartial(tilePartPtr, foldPartPtr);
                     }
                     UpdateCache(cachePtr, tilePartPtr, GetCacheId(blockIdx));
@@ -237,16 +253,12 @@ private:
         partQueue.EnQue(part);
     }
 
-    __aicore__ inline void ProcessPass1Tile(uint64_t row, uint64_t tileOffset, uint32_t curTileLen,
+    __aicore__ inline void ProcessPass1Tile(uint64_t row, uint64_t tileOffset, uint32_t curTileLen, uint64_t foldPoint,
                                             LocalTensor<float>& xFp32, LocalTensor<float>& part,
                                             LocalTensor<float>& workLocal)
     {
         CopyInX(row, tileOffset, curTileLen);
         ComputeAdd(xFp32, curTileLen);
-        uint64_t foldPoint = binAddQuotient;
-        if (curTileLen != ubFactor) {
-            foldPoint = (rBlockIdx == rBlockNum - 1) ? tailBinAddQuotient : blockTailBinAddQuotient;
-        }
         NormCommon::NormCommonRegbase::CalculateSquareReduceSum<float>(xFp32, part, workLocal, 1,
                                                                        static_cast<uint32_t>(ubFactor), curTileLen,
                                                                        static_cast<uint32_t>(foldPoint), BLK_FP32);
@@ -521,9 +533,6 @@ private:
     uint64_t rBlockNum;
     uint64_t tailR;
     uint64_t ubFactor;
-    uint64_t binAddQuotient;
-    uint64_t blockTailBinAddQuotient;
-    uint64_t tailBinAddQuotient;
     uint64_t basicBlockLoop;
     uint64_t mainFoldCount;
     uint64_t tailBasicBlockLoop;
