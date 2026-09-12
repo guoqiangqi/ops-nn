@@ -234,6 +234,10 @@ extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM
     if (blockBase >= B) {
         return; // no rows: this cluster shares no flag with any other, so leaving is safe
     }
+    /* THE ROWS THIS CLUSTER OWNS, WHICH IS NOT ALWAYS mBlk. The split is ceiling division, so the
+     * last cluster can be short. Every on-chip extent below is built from `mThis`, so that block is
+     * self-consistent rather than a special case -- and no cluster reads another's addressing. */
+    const uint32_t mThis = SingleLayerLstmFwd::RowsOfBlock(B, mBlk, blockBase);
 
     /* `workspace` IS THE BASE OF THIS OPERATOR'S OWN AREA, and the offsets in TilingData are
      * relative to it. The framework requests the total from GetWorkspaceSizes, consumes its own
@@ -271,54 +275,63 @@ extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM
     oO.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(out_o));
     oTanhc.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(out_tanhc));
 
-    const SingleLayerLstmProj::Layout<TIn> PL(mBlk, tilingData.tChunk, tilingData.kChunk, tilingData.projNChunk, I, H, B, T);
+    const SingleLayerLstmProj::Layout PL(mThis, tilingData.tChunk, tilingData.kChunk, tilingData.projNChunk, I, H, B, T);
     /* sizeof(TIn) is what sizes the narrow staging planes and the W_hh^T widening chunk. op_host
      * passes the same number to SingleLayerLstmBudget::RecurrenceFits, so the shape this kernel
      * runs was accepted against THIS layout and not against a re-derivation of it. */
-    const SingleLayerLstmFwd::Layout L(B, H, T, mBlk, static_cast<uint32_t>(sizeof(TIn)));
+    const SingleLayerLstmFwd::Layout L(B, H, T, mThis, static_cast<uint32_t>(sizeof(TIn)));
 
-    /* w[I:] is [H, 4H] -- exactly W_hh TRANSPOSED, which is what the recurrence's cube wants, and it
-     * is a contiguous row range of the fused weight. A caller holding a PyTorch-style weight_hh has
-     * to materialise that transpose once; here it is a pointer offset.
+    /* THE TWO SLABS THE CUBE READS, ALWAYS AS FP32. Mmad's operands must share a width and the
+     * recurrence is fp32 at every dtype, so neither phase may take the caller's width into the
+     * cube: at fp32 these alias the caller's own tensors, at fp16 and bf16 they are the workspace
+     * images the AIVs widen in the prologue below.
      *
-     * BOTH HALVES NEED IT NOW. At fp32 the cube loads it; at fp16 and bf16 AIV0 widens it into the
-     * same L1 tiles, because only a vector core can convert. Which of the two runs is decided
-     * inside SingleLayerLstmFwd::CubeLoop / VectorLoop by sizeof(TIn), so the address is computed
-     * once here and handed to both. */
-    AscendC::GlobalTensor<TIn> wHhT;
-    wHhT.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(w) + static_cast<size_t>(I) * SingleLayerLstmFwd::GATES * H);
-
-    /* THE FP32 IMAGE THE RECURRENCE'S CUBE READS, which is the same matrix at a different width.
-     * At fp32 it IS wHhT and costs nothing. At fp16 and bf16 with the gates resident in L1 it is
-     * unused -- the AIVs widen straight into L1 -- and the address below is then never dereferenced
-     * because offWRec is 0 and CubeLoop's resident arm loads nothing. At fp16 and bf16 with the
-     * gates streamed it is the workspace copy the AIVs write before the first timestep.
-     *
-     * Deciding it HERE rather than inside each half is what keeps the cube's load path
-     * dtype-independent: CubeLoop takes an fp32 tensor and never asks where the bytes came from. */
-    AscendC::GlobalTensor<float> wRec;
+     * w[I:] is [H, 4H] -- exactly W_hh TRANSPOSED, which is what the recurrence's cube wants, and
+     * it is a contiguous row range of the fused weight. A caller holding a PyTorch-style weight_hh
+     * has to materialise that transpose once; here it is a pointer offset into the same image. */
+    AscendC::GlobalTensor<float> xF32, wF32, wRec;
     if constexpr (sizeof(TIn) == sizeof(float)) {
-        wRec.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(w) +
-                             static_cast<size_t>(I) * SingleLayerLstmFwd::GATES * H);
+        xF32.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(x));
+        wF32.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(w));
     } else {
-        wRec.SetGlobalBuffer(ws + tilingData.offWRec);
+        xF32.SetGlobalBuffer(ws + tilingData.offXF32);
+        wF32.SetGlobalBuffer(ws + tilingData.offWF32);
     }
+    wRec = wF32[static_cast<size_t>(I) * SingleLayerLstmFwd::GATES * H]; // W_hh^T, rows [I, I+H)
 
+    /* THE WIDENING PROLOGUE, AND THE ONE HANDSHAKE IT COSTS. At fp16 and bf16 neither slab the cube
+     * reads exists yet and only a vector core can convert, so the AIVs build both images, publish
+     * them with a grid barrier, and then signal the cube once. At fp32 both sides skip it and the
+     * round is not exchanged at all -- the guard is the same `if constexpr` on both cores, which is
+     * what keeps the flag counts equal. */
     if ASCEND_IS_AIC {
-        SingleLayerLstmProj::CubeProject<TIn>(xGM, wGM, bGM, blockBase, PL);
+        if constexpr (sizeof(TIn) != sizeof(float)) {
+            SingleLayerLstmSync::CubeWaitVec();
+        }
+        SingleLayerLstmProj::CubeProject(xF32, wF32, bGM, blockBase, PL);
         SingleLayerLstmProj::CubeBoundary();
 #ifndef SINGLE_LAYER_LSTM_ONLY_PHASE_A
         SingleLayerLstmFwd::CubeLoop<TIn>(wRec, hAllGM, blockBase, L);
 #endif
     }
     if ASCEND_IS_AIV {
-        SingleLayerLstmProj::VectorProject<TIn>(igGM, blockBase, PL);
+        /* blockDim and the cluster index come from TilingData, NOT from L.b / L.m: with a ragged
+         * split the last cluster's `m` is short, so deriving the AIV count from it would give that
+         * cluster a different band assignment and leave chunks of the image unwritten. */
+        SingleLayerLstmFwd::WidenInputs<TIn>(xF32, xGM, wF32, wGM,
+                                             static_cast<uint32_t>(T) * B * I,
+                                             (I + H) * SingleLayerLstmFwd::GATES * H,
+                                             cluster, tilingData.blockDim, L);
+        if constexpr (sizeof(TIn) != sizeof(float)) {
+            SingleLayerLstmSync::VecSignalCube();
+        }
+        SingleLayerLstmProj::VectorProject(igGM, blockBase, PL);
         SingleLayerLstmProj::VectorBoundary();
 #ifndef SINGLE_LAYER_LSTM_ONLY_PHASE_A
         const SingleLayerLstmCube::RowStripe stripe = SingleLayerLstmCube::DrainStripe(L.m, SingleLayerLstmFwd::SPLIT, AscendC::GetSubBlockIdx());
         /* wantCo is 1 unconditionally: `tanhc` is a declared output, and an output nobody writes
          * returns whatever was in the caller's buffer. */
-        SingleLayerLstmFwd::VectorLoop<TIn>(stripe, blockBase, igGM, wHhT, wRec, h0GM, c0GM, hAllGM, cAllGM,
+        SingleLayerLstmFwd::VectorLoop<TIn>(stripe, blockBase, igGM, h0GM, c0GM, hAllGM, cAllGM,
                                             storeGM, oTanhc, 1, L);
         AscendC::PipeBarrier<PIPE_ALL>();
         ScatterPlanes<TIn>(stripe, blockBase, hAllGM, cAllGM, storeGM, oY, oH, oC, oI, oJ, oF, oO, L,

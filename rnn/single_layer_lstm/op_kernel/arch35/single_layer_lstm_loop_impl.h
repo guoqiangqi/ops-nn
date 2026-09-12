@@ -106,75 +106,38 @@ __aicore__ inline SingleLayerLstmCube::NzLayout ATileLayout(const Layout& L) { r
 __aicore__ inline SingleLayerLstmCube::NzLayout BTileLayout(const Layout& L) { return SingleLayerLstmCube::NzLayout(L.hid, L.n, C0F, L.hid); }
 
 /* ---------------------------------------------------------------------------------------------
- * The narrow-dtype prologue, on AIV0: W_hh^T [H, 4H] at the caller's width -> fp32 in L1.
+ * THE NARROW-DTYPE PROLOGUE: every slab the cube will read, widened to fp32 in workspace, once.
  *
- * READ AS A FLAT SLAB, ALL FOUR GATES AT ONCE. Rows of the fused weight are contiguous in GM, so
- * `wRows` rows are one unbroken run of wRows*4H elements and the narrow side never needs a strided
- * copy. That is what keeps hidden_size on its multiple-of-8 rule: a strided narrow read would state
- * its row length in 32-byte blocks and would therefore demand H % 16 at fp16 and bf16.
+ * WHY THE CUBE NEVER SEES A NARROW OPERAND. Mmad's two operands must share a width, and phase B is
+ * fp32 so that h_{t-1} is not rounded once per timestep. Phase A used to keep the caller's width --
+ * an fp16 x times an fp16 w is an exact product and L0C accumulates in fp32, so on paper widening
+ * buys nothing. Measured, it buys about 4x: at fp16, feeding the cube the same values as fp32 moves
+ * the operator from 92% of outputs bit-identical to the correctly rounded result to 99.9%, and the
+ * worst element from 8 ulp to under 1. The paper argument is not wrong about the product; what it
+ * misses is that the reduction is not the fp32 one. So both slabs are widened and phase A joins
+ * phase B in computing at one width.
  *
- * The gate split happens on the way OUT, in UB, where gate g is the column range [g*H, (g+1)*H) of
- * a [rows, 4H] plane -- width H against pitch 4H, which is why FeedbackToL1 takes those two
- * separately. Deriving one from the other here would stride by a quarter of a row.
- *
- * `wRows` is a chunk size, not a divisor of H: the row axis of FeedbackToL1 is a blockCount with no
- * alignment rule (the tail contract in cube_helper.h), so the last chunk is simply shorter.
- * ------------------------------------------------------------------------------------------- */
-template <typename TIn>
-__aicore__ inline void WidenHiddenWeightToL1(AscendC::GlobalTensor<TIn> wtGM, const Layout& L)
-{
-    AscendC::LocalTensor<TIn> raw(AscendC::TPosition::VECCALC, L.wraw, L.wStageElems);
-    AscendC::LocalTensor<float> cvt(AscendC::TPosition::VECCALC, L.wcvt, L.wStageElems);
-    const uint32_t gw = GATES * L.hid;
-    const SingleLayerLstmCube::NzLayout bLay = BTileLayout(L);
-
-    for (uint32_t r0 = 0; r0 < L.hid; r0 += L.wRows) {
-        const uint32_t rows = (L.hid - r0 < L.wRows) ? (L.hid - r0) : L.wRows;
-        const uint32_t elems = rows * gw;
-        AscendC::DataCopyExtParams cp(1, elems * static_cast<uint32_t>(sizeof(TIn)), 0, 0, 0);
-        AscendC::DataCopyPadExtParams<TIn> pp(true, 0, 0, 0);
-        AscendC::DataCopyPad(raw, wtGM[r0 * gw], cp, pp);
-        AscendC::PipeBarrier<PIPE_ALL>();
-        AscendC::Cast(cvt, raw, AscendC::RoundMode::CAST_NONE, elems);
-        AscendC::PipeBarrier<PIPE_ALL>();
-
-        const SingleLayerLstmCube::RowStripe chunk = {r0, rows};
-        for (uint32_t g = 0; g < GATES; ++g) {
-            AscendC::LocalTensor<float> b1(AscendC::TPosition::B1, L.bOff[g], L.bElems);
-            SingleLayerLstmVec::FeedbackToL1<float>(b1, cvt[g * L.hid], bLay, L.hid, 0, chunk, gw);
-        }
-        AscendC::PipeBarrier<PIPE_ALL>();
-    }
-}
-
-/* ---------------------------------------------------------------------------------------------
- * The narrow-dtype prologue, STREAMING VARIANT: W_hh^T [H, 4H] at the caller's width -> an fp32
- * copy of the same [H, 4H] slab in workspace, which the cube then streams tile by tile.
- *
- * WHY GM AND NOT L1. This variant runs exactly when the four gates no longer fit in L1 -- there is
- * nowhere on chip to put the fp32 image, and the cube cannot convert, so the image has to be
- * materialised somewhere both cores can address. Widening a tile per Mmad instead would put a
- * vector cast and a cross-core handshake inside the innermost cube loop, on every one of the T
- * timesteps; this pays once per launch.
- *
- * ONE COPY FOR THE WHOLE GRID, NOT ONE PER CLUSTER. Every cluster reads all of W, so a per-cluster
- * copy would cost blockDim times the workspace -- 2.4 GB at H=2048 on 36 clusters, which is a
- * hidden_size ceiling wearing a different hat, and this whole change exists to remove that. The
- * shared copy is written cooperatively by every AIV on the device and needs ONE grid barrier per
- * LAUNCH to publish. That does not contradict the argument at the top of this file: what that
- * argument rules out is a barrier PER TIMESTEP, whose cost scales with T. This one does not.
+ * TWO SLABS, ONE PASS, ONE BARRIER:
+ *   x  [T, B, I]     phase A's A operand
+ *   w  [I+H, 4H]     rows [0, I) are phase A's B operand, rows [I, I+H) are W_hh^T for phase B
+ * Both are flat contiguous ranges, so one routine widens either. The copies are written
+ * cooperatively by every AIV on the device and published with a single SyncAll -- one grid barrier
+ * per LAUNCH, not per timestep, which is the distinction the persistence argument at the top of
+ * this file rests on. One copy for the whole grid: every cluster reads all of w, so a per-cluster
+ * copy would cost blockDim times the workspace.
  *
  * ROUND-ROBIN OVER FIXED-SIZE CHUNKS, so the bands are disjoint by construction and the tail lands
- * on whichever AIV draws it rather than on a designated one. The chunk is a flat element range,
- * not a row range -- see PickWidenElems.
+ * on whichever AIV draws it rather than on a designated one.
  * ------------------------------------------------------------------------------------------- */
 template <typename TIn>
-__aicore__ inline void WidenHiddenWeightToGm(AscendC::GlobalTensor<float> dstGM, AscendC::GlobalTensor<TIn> srcGM,
-                                             uint32_t aivIdx, uint32_t aivNum, const Layout& L)
+__aicore__ inline void WidenSlabToGm(AscendC::GlobalTensor<float> dstGM, AscendC::GlobalTensor<TIn> srcGM,
+                                     uint32_t total, uint32_t aivIdx, uint32_t aivNum, const Layout& L)
 {
+    if (total == 0 || L.wStageElems == 0) {
+        return;
+    }
     AscendC::LocalTensor<TIn> raw(AscendC::TPosition::VECCALC, L.wraw, L.wStageElems);
     AscendC::LocalTensor<float> cvt(AscendC::TPosition::VECCALC, L.wcvt, L.wStageElems);
-    const uint32_t total = GATES * L.hid * L.hid;
     const uint32_t chunks = SingleLayerLstmCube::CeilDiv(total, L.wStageElems);
 
     for (uint32_t ci = aivIdx; ci < chunks; ci += aivNum) {
@@ -182,10 +145,42 @@ __aicore__ inline void WidenHiddenWeightToGm(AscendC::GlobalTensor<float> dstGM,
         const uint32_t elems = (total - off < L.wStageElems) ? (total - off) : L.wStageElems;
         SingleLayerLstmVec::WidenFromGm<TIn>(cvt, raw, srcGM[off], elems);
         AscendC::PipeBarrier<PIPE_ALL>();
-        /* StoreToGm's fp32 arm is a plain DataCopy and wants a multiple of 8 elements. It always
-         * gets one: 4H*H is a multiple of 256 because H is a multiple of 8, and the chunk is a
-         * multiple of 64, so every tail is too. */
+        /* StoreToGm's fp32 arm is a plain DataCopy and wants a multiple of 8 elements. The chunk is
+         * a multiple of 64, so only the LAST one can be short -- and it is `total` minus a multiple
+         * of 64, so the caller has to hand over a total that is itself a multiple of 8. Both slabs
+         * are: 4H*(I+H) with H a multiple of 8, and T*B*I with I a multiple of 8. */
         SingleLayerLstmVec::StoreToGm<float>(dstGM[off], cvt, elems);
+        AscendC::PipeBarrier<PIPE_ALL>();
+    }
+}
+
+/* The whole prologue, on the AIVs. Returns with the images published to the whole grid.
+ * `cluster` and `blockDim` come from the caller rather than being derived from the Layout: an AIV's
+ * GetBlockIdx() is already the flat subcore index on this part but its GetBlockNum() is the AIC
+ * count, and the row split is ragged, so neither the hardware query nor L.b / L.m gives a band
+ * assignment every cluster agrees on. A disagreement leaves chunks of the image unwritten. */
+template <typename TIn>
+__aicore__ inline void WidenInputs(AscendC::GlobalTensor<float> xF32, AscendC::GlobalTensor<TIn> xGM,
+                                   AscendC::GlobalTensor<float> wF32, AscendC::GlobalTensor<TIn> wGM,
+                                   uint32_t xElems, uint32_t wElems, uint32_t cluster, uint32_t blockDim,
+                                   const Layout& L)
+{
+    if constexpr (sizeof(TIn) == sizeof(float)) {
+        (void)xF32; (void)xGM; (void)wF32; (void)wGM; (void)xElems; (void)wElems;
+        (void)cluster; (void)blockDim; (void)L;
+    } else {
+        const uint32_t aivNum = blockDim * (SPLIT ? 2U : 1U);
+        const uint32_t aivIdx = SPLIT ? (cluster * 2U + AscendC::GetSubBlockIdx()) : cluster;
+        WidenSlabToGm<TIn>(xF32, xGM, xElems, aivIdx, aivNum, L);
+        WidenSlabToGm<TIn>(wF32, wGM, wElems, aivIdx, aivNum, L);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        /* FLUSH ON THE PRODUCER, before the barrier that publishes the bands. Every cluster's cube
+         * reads bands this core did not write, so the ordering the V2C flag gives inside a cluster
+         * is not enough on its own -- the same argument phase A's igates rest on, and the same
+         * placement (VectorProject flushes what it wrote, not what it is about to read). */
+        AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(xF32);
+        AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(wF32);
+        AscendC::SyncAll<true>();
         AscendC::PipeBarrier<PIPE_ALL>();
     }
 }
@@ -212,20 +207,18 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<float> wRecGM, AscendC::Gl
      * kernel being persistent. Gate g is the column range [g*H, (g+1)*H) of [H, 4H], so each tile
      * is a compact [k=H, n=H] load carrying the parent's row stride.
      *
-     * At fp16 and bf16 the tile has to be WIDENED on its way to L1 and the cube cannot convert, so
-     * AIV0 has already laid these same tiles down through WidenHiddenWeightToL1 and the cube loads
-     * nothing here -- see the note at the top of this file.
+     * ONE PATH FOR ALL THREE DTYPES. `wRecGM` is fp32 whoever produced it, so the cube loads it
+     * itself here instead of having AIV0 lay the tiles into L1 at the narrow dtypes. That branch,
+     * and the L1 sink it needed, are gone.
      *
      * STREAMING: nothing is preloaded. The four [kChunk, nChunk] tiles are pulled from GM inside
      * the loop below, once per (n-chunk, k-chunk) per timestep. */
     if (L.wResident) {
-        if constexpr (sizeof(TIn) == sizeof(float)) {
-            for (uint32_t g = 0; g < GATES; ++g) {
-                AscendC::LocalTensor<float> b1(AscendC::TPosition::B1, L.bOff[g], L.bElems);
-                SingleLayerLstmCube::CopyInNd2Nz<float>(b1, wRecGM[g * L.hid], L.hid, L.n, wPitch, L.hid);
-            }
-            SingleLayerLstmSync::WaitMte2ToMte1();
+        for (uint32_t g = 0; g < GATES; ++g) {
+            AscendC::LocalTensor<float> b1(AscendC::TPosition::B1, L.bOff[g], L.bElems);
+            SingleLayerLstmCube::CopyInNd2Nz<float>(b1, wRecGM[g * L.hid], L.hid, L.n, wPitch, L.hid);
         }
+        SingleLayerLstmSync::WaitMte2ToMte1();
     }
 
     /* The K extent of whatever L1 tile SplitB reads -- a whole gate when resident, one staging pad
@@ -349,53 +342,11 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<float> wRecGM, AscendC::Gl
  * ------------------------------------------------------------------------------------------- */
 template <typename TIn>
 __aicore__ inline void VectorLoop(const SingleLayerLstmCube::RowStripe& stripe, uint32_t blockBase, AscendC::GlobalTensor<float> igGM,
-                                  AscendC::GlobalTensor<TIn> wtGM, AscendC::GlobalTensor<float> wRecGM,
                                   AscendC::GlobalTensor<TIn> h0GM,
                                   AscendC::GlobalTensor<TIn> c0GM, AscendC::GlobalTensor<float> hAllGM,
                                   AscendC::GlobalTensor<float> cAllGM, AscendC::GlobalTensor<float> storeGM,
                                   AscendC::GlobalTensor<TIn> coGM, uint32_t wantCo, const Layout& L)
 {
-    /* BEFORE ANYTHING ELSE, INCLUDING THE count == 0 EARLY RETURN. At fp16 and bf16 the fp32 image
-     * of W_hh^T the cube reads does not exist yet and only a vector core can convert; the cube is
-     * already blocked on this sweep's first VecSignalCube, so no new handshake is needed, but it
-     * does mean the widening has to be finished before this core reaches one.
-     *
-     * WHERE THE IMAGE GOES FOLLOWS RESIDENCY, AND SO DOES WHO WRITES IT.
-     *
-     * Resident -- AIV0 alone, straight into the cube's four L1 gate tiles. L1 has no write
-     * arbitration, so the two subcores must not both write those tiles, and subcore 0 is the one
-     * DrainStripe never leaves empty. The widening writes on MTE3, the same pipe VecSignalCube is
-     * raised from, so program order is the ordering -- the same argument the h_t feedback at the
-     * bottom of the loop rests on.
-     *
-     * Streaming -- there is no room in L1, so it goes to one workspace copy shared by the whole
-     * grid, written by every AIV and published with a single SyncAll. That barrier is per LAUNCH,
-     * not per timestep, which is the distinction the persistence argument at the top of this file
-     * actually rests on. The cube of any cluster reads the copy only after ITS OWN AIVs have passed
-     * the barrier, so it is transitively ordered after every writer. */
-    if constexpr (sizeof(TIn) != sizeof(float)) {
-        if (L.wResident) {
-            if (AscendC::GetSubBlockIdx() == 0) {
-                WidenHiddenWeightToL1<TIn>(wtGM, L);
-            }
-            AscendC::PipeBarrier<PIPE_ALL>();
-        } else {
-            /* The flat AIV index and count, derived rather than queried: on this part an AIV's
-             * GetBlockIdx() is already the flat subcore index, but its GetBlockNum() is the AIC
-             * count, and mixing the two would give every cluster the same band. blockDim is
-             * batch/rowsPerBlock by construction and SPLIT puts two AIVs on each cluster. */
-            const uint32_t cluster = blockBase / L.m;
-            const uint32_t aivNum = (L.b / L.m) * (SPLIT ? 2U : 1U);
-            const uint32_t aivIdx = SPLIT ? (cluster * 2U + AscendC::GetSubBlockIdx()) : cluster;
-            WidenHiddenWeightToGm<TIn>(wRecGM, wtGM, aivIdx, aivNum, L);
-            AscendC::PipeBarrier<PIPE_ALL>();
-            AscendC::SyncAll<true>();
-            AscendC::PipeBarrier<PIPE_ALL>();
-        }
-    } else {
-        (void)wRecGM;
-    }
-
     AscendC::LocalTensor<float> gi(AscendC::TPosition::VECCALC, L.gi, L.plane);
     AscendC::LocalTensor<float> gf(AscendC::TPosition::VECCALC, L.gf, L.plane);
     AscendC::LocalTensor<float> gg(AscendC::TPosition::VECCALC, L.gg, L.plane);

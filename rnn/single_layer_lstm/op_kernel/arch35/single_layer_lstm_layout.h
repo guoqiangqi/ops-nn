@@ -90,33 +90,14 @@ constexpr uint32_t VEC_SLACK = 16U * 1024;
  * footprint costs nothing at all. */
 constexpr uint32_t WIDEN_STAGE_CAP = 64U * 1024;
 
-/* Rows of the fused [H, 4H] hidden weight one widening chunk carries. All four gates at once:
- * those rows are CONTIGUOUS in GM, so one flat read covers the whole slab and no strided narrow
- * copy is needed -- which is why the narrow dtypes leave hidden_size's multiple-of-8 rule alone
- * rather than raising it to the narrow fractal width of 16.
- * Returns 0 at fp32, where there is nothing to widen. */
-CH_BOTH uint32_t PickWidenRows(uint32_t hid, uint32_t inBytes)
-{
-    if (hid == 0 || inBytes == sizeof(float)) {
-        return 0;
-    }
-    const uint32_t perRow = GATES * hid * (static_cast<uint32_t>(sizeof(float)) + inBytes);
-    uint32_t rows = (perRow == 0) ? 1 : (WIDEN_STAGE_CAP / perRow);
-    if (rows == 0) {
-        rows = 1; // one row always goes, however wide: correctness before chunk count
-    }
-    return (rows > hid) ? hid : rows;
-}
-
-/* Elements of the same slab one widening chunk carries when the sink is GM rather than L1.
+/* Elements one widening chunk carries.
  *
- * NO ROW ALIGNMENT, AND THE DIFFERENCE IS THE SINK. The L1 sink has to split each chunk into four
- * gates, and a gate is a COLUMN range, so a chunk that ended mid-row would stride by a quarter of a
- * row -- hence PickWidenRows. The GM sink writes the fp32 image in the SAME [H, 4H] row-major order
- * it read, so it is one flat copy and any contiguous element range will do. That is what keeps
- * hidden_size unbounded here: a row is 4H elements, and at large H one row no longer fits the
- * staging budget at all, which would make a row-granular chunk impossible rather than merely
- * inefficient.
+ * THE SINK IS ALWAYS GM AND THE CHUNK IS ALWAYS A FLAT ELEMENT RANGE. Both slabs this widens -- x
+ * as [T, B, I] and the fused weight as [I+H, 4H] -- are written to workspace in the SAME row-major
+ * order they were read, so a chunk is one contiguous copy and needs no row alignment. That is what
+ * keeps the extents unbounded: a row of the weight is 4H elements, and at large H one row no longer
+ * fits the staging budget at all, which would make a row-granular chunk impossible rather than
+ * merely inefficient.
  *
  * Rounded to 64 elements so both the narrow read and the fp32 write start on a 32-byte block at
  * either width. */
@@ -209,21 +190,43 @@ CH_BOTH uint32_t PickNChunk(uint32_t hid, uint32_t m, uint32_t kChunk, uint32_t 
     return (n > hid) ? hid : n;
 }
 
-/* Rows per cluster: the largest divisor of B that keeps the cluster count at or below `maxBlocks`
- * and leaves at least 2 rows (one per AIV under the M split). Exact division on purpose -- see
- * Layout. */
+/* Rows per cluster: the batch spread over at most `maxBlocks` clusters, as evenly as it divides.
+ *
+ * THE SPLIT NO LONGER HAS TO BE EXACT, AND THAT IS WHAT MAKES A PRIME BATCH RUNNABLE. It used to
+ * take the largest DIVISOR of B, so a batch whose only small factor is 1 or 3 landed one enormous
+ * block on a single cluster: B=4097 (17 x 241) gave 4097 rows per cluster and B=2049 (3 x 683)
+ * gave 683, and the per-AIV UB planes -- [rowsMax, nChunk] -- then had no chunk narrow enough to
+ * fit. Those shapes were refused. Ceiling division caps rows per cluster at ceil(B/16) instead:
+ * 257 and 129, both well inside the budget.
+ *
+ * WHAT THE OLD RULE WAS PROTECTING, AND WHY IT DOES NOT NEED TO. The concern was that a short last
+ * block makes SplitA's srcStride differ from the full blocks'. It does -- and that is harmless,
+ * because the stride is derived from the Layout each cluster builds for ITSELF, from its OWN row
+ * count. Nothing about one cluster's addressing is read by another; that independence is the same
+ * property the whole single-launch design rests on. What the kernel entry must do is build the
+ * Layout with `min(mBlk, B - blockBase)` rather than with mBlk, and it does.
+ *
+ * `maxBlocks` still caps the cluster count, so rows per cluster grows with B past 16*maxBlocks --
+ * that bound is real and belongs to RecurrenceFits, not here. */
 CH_BOTH uint32_t PickRowsPerBlock(uint32_t b, uint32_t maxBlocks)
 {
-    if (b < 2) {
+    if (b < 2 || maxBlocks == 0) {
         return b;
     }
-    uint32_t hi = (b / 2 < maxBlocks) ? (b / 2) : maxBlocks;
-    for (uint32_t nb = hi; nb >= 1; --nb) {
-        if (b % nb == 0) {
-            return b / nb;
-        }
+    /* At least 2 rows per cluster: the Fixpipe M split hands one to each AIV, and a cluster with a
+     * single row leaves the second subcore idle for the whole sweep. */
+    uint32_t nb = (b / 2 < maxBlocks) ? (b / 2) : maxBlocks;
+    if (nb == 0) {
+        nb = 1;
     }
-    return b;
+    return SingleLayerLstmCube::CeilDiv(b, nb);
+}
+
+/* Rows the cluster starting at `blockBase` actually owns -- mBlk everywhere but the last one. */
+CH_BOTH uint32_t RowsOfBlock(uint32_t b, uint32_t mBlk, uint32_t blockBase)
+{
+    const uint32_t left = (b > blockBase) ? (b - blockBase) : 0;
+    return (left < mBlk) ? left : mBlk;
 }
 
 /* ---------------------------------------------------------------------------------------------
@@ -293,15 +296,11 @@ struct Layout {
      * inBytes == 4 they are never touched. `nzero` is a separate plane rather than a re-Cast of
      * `nbuf` because the zero tail is written on the SAME timesteps as live data on other rows. */
     uint32_t inBytes, nbuf, nzero;
-    /* W_hh^T widening staging: `wraw` takes the narrow slab from GM, `wcvt` holds the fp32 image.
-     * Both are zero-sized at fp32, where there is nothing to widen.
-     *
-     * THE SINK DEPENDS ON RESIDENCY, AND SO DOES THE CHUNK RULE. Resident: the fp32 image goes
-     * straight into the four L1 gate tiles, so a chunk is `wRows` WHOLE ROWS of the [H, 4H] slab
-     * (a gate is a column range, and a chunk ending mid-row could not be split into gates).
-     * Streaming: it goes to a workspace copy in the same [H, 4H] order, one flat copy, so a chunk
-     * is `wStageElems` contiguous ELEMENTS and `wRows` is 0. */
-    uint32_t wRows, wStageElems, wraw, wcvt;
+    /* Widening staging: `wraw` takes a narrow chunk from GM, `wcvt` holds its fp32 image. Both are
+     * zero-sized at fp32, where there is nothing to widen. One pair serves BOTH slabs -- x and the
+     * fused weight -- because the widening is a single flat pass done once per launch, before
+     * either phase starts. */
+    uint32_t wStageElems, wraw, wcvt;
     /* Element count of the uint8 mask plane, SEPARATE from `plane`. A LocalTensor's byte length must
      * be a whole number of 32-byte blocks, and a uint8 tensor of `plane` elements is `plane` BYTES --
      * so at plane = 8 (hidden_size 8 with one row per AIV) it is 8 bytes and the tensor cannot be
@@ -313,8 +312,9 @@ struct Layout {
      * from the batch. A blockDim of 1 was measured at 666 us against the 268 us of per-step
      * launches it replaced, because it used 1 of 36 clusters. Removing launches does not pay if it
      * also removes the machine.
-     * mBlk MUST divide the batch exactly: a ragged tail would make SplitA's srcStride differ
-     * between the full blocks and the last one. op_host picks a divisor instead. */
+     * `mBlk` here is the rows THIS cluster owns, which is PickRowsPerBlock's value everywhere but
+     * possibly the last cluster -- see RowsOfBlock. Every extent below is built from it, so a short
+     * last block is self-consistent rather than a special case. */
     CH_BOTH Layout(uint32_t bIn, uint32_t hIn, uint32_t tIn, uint32_t mBlk,
                    uint32_t inBytesIn = static_cast<uint32_t>(sizeof(float)))
         : b(bIn),
@@ -482,8 +482,7 @@ struct Layout {
          * rather than as two offsets into the first: a plane taken from `ub` here would be live at
          * the same time as the recurrence's, and the allocator exists to keep that distinction
          * visible. */
-        wRows = wResident ? PickWidenRows(hid, inBytes) : 0;
-        wStageElems = (inBytes == sizeof(float)) ? 0U : (wResident ? wRows * GATES * hid : PickWidenElems(inBytes));
+        wStageElems = PickWidenElems(inBytes);
         SingleLayerLstmCube::Bump st;
         wraw = st.TakeT<uint8_t>(wStageElems * inBytes);
         wcvt = st.TakeT<float>(wStageElems);

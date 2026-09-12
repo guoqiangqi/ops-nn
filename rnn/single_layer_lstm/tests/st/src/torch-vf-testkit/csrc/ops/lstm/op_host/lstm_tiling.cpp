@@ -37,10 +37,9 @@ LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t inp
      * cube -- C0 is 32 BYTES, so it is 8 elements at fp32 and 16 at fp16 and bf16. hidden_size is
      * bounded by the fp32 fractal at every dtype, because phase B and the whole epilogue are fp32
      * whatever the caller sent. */
-    const uint32_t c0_in = SingleLayerLstmCube::C0_BYTES / in_bytes;
-    if (input_size % c0_in != 0) {
-        return Refuse("input_size must be a multiple of " + std::to_string(c0_in) + " at " +
-                      std::to_string(in_bytes) + "-byte elements; got " + std::to_string(input_size));
+    if (input_size % SingleLayerLstmFwd::C0F != 0) {
+        return Refuse("input_size must be a multiple of " + std::to_string(SingleLayerLstmFwd::C0F) +
+                      " at every dtype; got " + std::to_string(input_size));
     }
     if (hidden % SingleLayerLstmFwd::C0F != 0) {
         return Refuse("hidden_size must be a multiple of " + std::to_string(SingleLayerLstmFwd::C0F) + "; got " +
@@ -48,8 +47,8 @@ LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t inp
     }
 
     const uint32_t rows_per_block = SingleLayerLstmFwd::PickRowsPerBlock(batch, SingleLayerLstmBudget::MAX_CLUSTERS);
-    if (rows_per_block == 0 || batch % rows_per_block != 0) {
-        return Refuse("no rows-per-cluster divides batch " + std::to_string(batch) + " exactly");
+    if (rows_per_block == 0) {
+        return Refuse("no rows-per-cluster split for batch " + std::to_string(batch));
     }
 
     if (!SingleLayerLstmBudget::RecurrenceFits(batch, hidden, time_step, rows_per_block, in_bytes)) {
@@ -73,7 +72,7 @@ LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t inp
     r.data.timeStep = time_step;
     r.data.seqLenMax = (seq_len_max == 0 || seq_len_max > time_step) ? time_step : seq_len_max;
     r.data.rowsPerBlock = rows_per_block;
-    r.data.blockDim = batch / rows_per_block;
+    r.data.blockDim = SingleLayerLstmCube::CeilDiv(batch, rows_per_block);
     r.data.tChunk = t_chunk;
     r.data.kChunk = k_chunk;
     r.data.projNChunk = proj_n_chunk;
@@ -90,11 +89,12 @@ LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t inp
     offset += (time_step + 1) * batch * hidden;
     r.data.offStore = offset;
     offset += time_step * batch * gates * hidden;
-    /* The fp32 image of W_hh^T -- zero elements except at fp16 / bf16 past the point where the four
-     * gates stop fitting L1. Same helper the operator's own tiling calls, so the two cannot
-     * allocate for different modes. */
-    r.data.offWRec = offset;
-    offset += SingleLayerLstmBudget::RecurrenceWeightImageFloats(batch, hidden, time_step, rows_per_block, in_bytes);
+    /* The fp32 images of x and of the fused weight -- zero elements at fp32. Same helpers the
+     * operator's own tiling calls, so the two cannot allocate differently. */
+    r.data.offXF32 = offset;
+    offset += static_cast<uint32_t>(SingleLayerLstmBudget::ProjInputImageFloats(time_step, batch, input_size, in_bytes));
+    r.data.offWF32 = offset;
+    offset += static_cast<uint32_t>(SingleLayerLstmBudget::WeightImageFloats(input_size, hidden, in_bytes));
 
     r.workspace_floats = offset;
     r.ok = true;
