@@ -540,3 +540,13 @@ aclnnStatus UniqueWithCountsAndSorting(const aclTensor* self, bool sorted, bool 
     return ACLNN_SUCCESS;
 }
 } // namespace l0op
+
+namespace l0op {
+const aclTensor* SortV2(const aclTensor* self, int64_t axis, bool descending, aclOpExecutor* executor)
+{
+    (void)axis;
+    (void)descending;
+    (void)executor;
+    return self;
+}
+} // namespace l0op

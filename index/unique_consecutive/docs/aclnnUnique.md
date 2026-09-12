@@ -396,3 +396,9 @@ int main() {
   return 0;
 }
 ```
+
+## Ascend 950 无索引路径的临时内存
+
+不返回 inverse 时调用单输出 SortV2，省去排序索引；不返回 counts 时仅保留一个元素的 counts 占位。
+SortV2 内部申请排序工作空间，无需调用方提供 scratch。配套 ops-math 的单行 float32 元数据重算优化
+可进一步减少工作空间；return_inverse=true 保持原 Sort 路径。

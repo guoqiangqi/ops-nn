@@ -92,7 +92,7 @@ aclnnStatus ComputeUnique2ViaAicore(const aclTensor* selfContiguous, bool return
 
     auto indicesType = inverseOut->GetDataType();
     UniqueCommon::SortResult sortResult;
-    auto ret = UniqueCommon::FlattenAndSort(selfContiguous, indicesType, executor, sortResult);
+    auto ret = UniqueCommon::FlattenAndSort(selfContiguous, indicesType, executor, sortResult, returnInverse);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // uniqueCons for valueOut
@@ -101,12 +101,13 @@ aclnnStatus ComputeUnique2ViaAicore(const aclTensor* selfContiguous, bool return
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         dummyInverseOut = executor->AllocTensor(inverseOut->GetStorageShape(), inverseOut->GetDataType(),
                                                 Format::FORMAT_ND);
-        dummyCountsOut = executor->AllocTensor(countsOut->GetStorageShape(), countsOut->GetDataType(),
-                                               Format::FORMAT_ND);
+        dummyCountsOut = executor->AllocTensor(returnCounts ? countsOut->GetStorageShape() : Shape{1},
+                                               countsOut->GetDataType(), Format::FORMAT_ND);
     } else {
         dummyInverseOut = executor->AllocTensor(inverseOut->GetStorageShape(), DataType::DT_INT32, Format::FORMAT_ND);
         dummyCountsOut = executor->AllocTensor(countsOut->GetStorageShape(), DataType::DT_INT32, Format::FORMAT_ND);
     }
+    CHECK_RET(dummyInverseOut != nullptr && dummyCountsOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto uniqueConsRet = l0op::UniqueConsecutive(sortResult.sortedValues, RET_INV_UC, returnCounts, NONE_N, valueOut,
                                                  dummyInverseOut, dummyCountsOut, executor);
     CHECK_RET(uniqueConsRet == ACLNN_SUCCESS, uniqueConsRet);

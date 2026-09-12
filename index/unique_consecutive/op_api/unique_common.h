@@ -29,7 +29,7 @@ struct SortResult {
     const aclTensor* sortedIndices;
 };
 aclnnStatus FlattenAndSort(const aclTensor* selfContiguous, op::DataType indicesType, aclOpExecutor* executor,
-                           SortResult& result);
+                           SortResult& result, bool returnInverse = true);
 
 aclnnStatus ComputeInverseIndices(const aclTensor* selfContiguous, const aclTensor* sortedValues,
                                   const aclTensor* sortedIndices, aclTensor* inverseOut, op::DataType indicesType,

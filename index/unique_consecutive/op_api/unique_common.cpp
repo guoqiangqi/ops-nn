@@ -16,6 +16,7 @@
 #include "level0/adjacent_difference.h"
 #include "level0/cumsum.h"
 #include "level0/sort.h"
+#include "level0/sort_v2.h"
 #include "index/scatter_elements_v2/op_api/scatter_elements.h"
 
 #include "aclnn_kernels/cast.h"
@@ -86,11 +87,18 @@ bool SupportAicore4Unique(const aclTensor* self, const std::string& opName)
 }
 
 aclnnStatus FlattenAndSort(const aclTensor* selfContiguous, op::DataType indicesType, aclOpExecutor* executor,
-                           SortResult& result)
+                           SortResult& result, bool returnInverse)
 {
     // 将多维输入flatten成一维
     auto selfFlatten = l0op::Reshape(selfContiguous, GetFlattenShape(selfContiguous, executor), executor);
     OP_CHECK_NULL(selfFlatten, return ACLNN_ERR_INNER_NULLPTR);
+
+    if (!returnInverse) {
+        result.sortedIndices = nullptr;
+        result.sortedValues = l0op::SortV2(selfFlatten, 0, false, executor);
+        OP_CHECK_NULL(result.sortedValues, return ACLNN_ERR_INNER_NULLPTR);
+        return ACLNN_SUCCESS;
+    }
 
     // sort
     auto sortRes = l0op::Sort(selfFlatten, 0, false, true, indicesType, executor);
