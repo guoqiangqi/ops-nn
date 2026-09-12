@@ -1990,6 +1990,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/kth_value/README.md">kth_value</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>返回输入张量在指定维度上的第k个最小值及其在原输入中的索引。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/linear_index/README.md">linear_index</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -2047,6 +2057,26 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+  </tr>
+  <tr>
+    <td>index</td>
+    <td><a href="../../index/median/README.md">median</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>返回输入张量在指定维度上的中位数及其索引，元素个数为偶数时取两个中间值中较小的值。</td>
+  </tr>
+  <tr>
+    <td>index</td>
+    <td><a href="../../index/nan_median/README.md">nan_median</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>忽略NaN，返回输入张量在指定维度上的中位数及其索引；全为NaN时返回NaN。</td>
   </tr>
   <tr>
     <td>index</td>
@@ -3529,6 +3559,16 @@
   </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/centralization/README.md">centralization</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算输入张量在指定轴上的均值，并从输入对应元素中逐元素减去，输出与输入保持相同的shape和数据类型。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/deep_norm/README.md">deep_norm</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4130,6 +4170,16 @@
   </tr>
   <tr>
     <td>optim</td>
+    <td><a href="../../optim/inplace_apply_add_sign/README.md">inplace_apply_add_sign</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现AddSign优化器的inplace参数更新，根据动量累积m、梯度grad及标量参数lr/alpha/sign_decay/beta，原地更新权重参数var和动量累积m，对标TensorFlow的ResourceApplyAddSign接口。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
     <td><a href="../../optim/lamb_apply_optimizer_assign/README.md">lamb_apply_optimizer_assign</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4707,6 +4757,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>正向最大池化MaxPoolGradWithArgmaxV3的反向梯度。</td>
+  </tr>
+  <tr>
+    <td>pooling</td>
+    <td><a href="../../pooling/max_pool_grad/README.md">max_pool_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>正向最大池化的反向传播，将梯度回填到每个窗口最大值的坐标处，相同坐标处累加。</td>
   </tr>
   <tr>
     <td>pooling</td>
@@ -5569,6 +5629,16 @@
     <td>实现带L1/L2正则化的近端梯度下降一步更新，常用于带稀疏正则的优化场景。</td>
 	    <td>实现带L1/L2正则化的近端梯度下降一步更新，常用于带稀疏正则的优化场景。</td>
 	  </tr>
+	  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/inplace_apply_proximal_gradient_descent/README.md">inplace_apply_proximal_gradient_descent</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>执行带L1/L2正则的近端梯度下降单步更新，显式输出更新后的var_out；本仓提供Ascend950的GE图模式实现，对齐TensorFlow近端梯度下降更新语义。</td>
+  </tr>
 	  <tr>
     <td>optim</td>
     <td><a href="../../optim/sparse_apply_adagrad_v2/README.md">sparse_apply_adagrad_v2</a></td>
