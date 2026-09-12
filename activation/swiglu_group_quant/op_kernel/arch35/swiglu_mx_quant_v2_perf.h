@@ -51,7 +51,6 @@ public:
             yGm.SetGlobalBuffer((__gm__ T1*)y);
         }
         scaleGm.SetGlobalBuffer((__gm__ T2*)scale);
-        scaleByteGm.SetGlobalBuffer((__gm__ uint8_t*)scale);
 
         pipe->InitBufPool(tBufPool, Policy::UbSize(tilingData));
         hasGroupIndex_ = Policy::HasGroup(tilingData);
@@ -177,7 +176,11 @@ public:
                 }
 
                 if constexpr (IsSameType<T1, fp4x2_e2m1_t>::value || IsSameType<T1, fp4x2_e1m2_t>::value) {
-                    const uint32_t fp4Cols = CeilAlign(static_cast<int32_t>(curDFactor), MX_BLOCK_SIZE_MXFP4);
+                    const uint32_t fp4Blocks = CeilDiv(curDFactor, MX_BLOCK_SIZE_MXFP4);
+                    // Pad each row to an even block count.  The packed row is then 32-byte aligned,
+                    // and an odd logical block count naturally produces the required zero scale lane.
+                    const uint32_t fp4BlocksPadded = (fp4Blocks + 1U) & ~1U;
+                    const uint32_t fp4Cols = fp4BlocksPadded * MX_BLOCK_SIZE_MXFP4;
                     const uint32_t fp4Elements = curRowFactor * fp4Cols;
                     const uint32_t fp4ElementsAlign = CeilAlign(static_cast<int32_t>(fp4Elements), 256);
                     Duplicate<float>(fp4InputLocal, 0.0f, fp4ElementsAlign);
@@ -212,15 +215,11 @@ public:
                     yByteQue.template EnQue(yByteLocal);
                     yByteLocal = yByteQue.template DeQue<int8_t>();
                     const int64_t validBytes = CeilDiv(curDFactor, FP4_PACK_NUM);
-                    const int64_t localByteStride =
-                        CeilAlign(static_cast<int32_t>(curDFactor), MX_BLOCK_SIZE_MXFP4) / FP4_PACK_NUM;
-                    for (uint16_t row = 0; row < curRowFactor; ++row) {
-                        CopyOut(yByteLocal[row * localByteStride],
-                                yByteGm[curBlockIdx * rowOfFormerBlock * outputByteStride +
-                                        (rowOuterIdx * rowFactor_ + row) * outputByteStride +
-                                        dLoopIdx * (dFactor_ / FP4_PACK_NUM)],
-                                1, validBytes, 0);
-                    }
+                    CopyOut(yByteLocal,
+                            yByteGm[curBlockIdx * rowOfFormerBlock * outputByteStride +
+                                    rowOuterIdx * rowFactor_ * outputByteStride +
+                                    dLoopIdx * (dFactor_ / FP4_PACK_NUM)],
+                            curRowFactor, validBytes, outputByteStride - validBytes);
                     yByteQue.template FreeTensor(yByteLocal);
                 } else {
                     yQue.template EnQue(yLocal);
@@ -234,19 +233,13 @@ public:
                 scaleQue.template EnQue(scaleLocal);
                 scaleLocal = scaleQue.template DeQue<T2>();
                 if constexpr (IsSameType<T1, fp4x2_e2m1_t>::value || IsSameType<T1, fp4x2_e1m2_t>::value) {
-                    scaleDFactor = CeilDiv(curDFactor, PER_MX_FP16);
-                    for (uint16_t row = 0; row < curRowFactor; ++row) {
-                        CopyOut<T2, AscendC::PaddingMode::Compact>(
-                            scaleLocal[row * scaleDFactor],
-                            scaleGm[scaleGmBaseOffset + (rowOuterIdx * rowFactor_ + row) * scaleStride_ +
-                                    dLoopIdx * CeilDiv(dFactor_, PER_MX_FP16)],
-                            1, scaleDFactor, 0);
-                        if (isLastDLoop && (CeilDiv(outputStride_, PER_MX_FP16) & 1) != 0) {
-                            scaleByteGm.SetValue(scaleGmBaseOffset + (rowOuterIdx * rowFactor_ + row) * scaleStride_ +
-                                                     CeilDiv(outputStride_, PER_MX_FP16),
-                                                 static_cast<uint8_t>(0));
-                        }
-                    }
+                    const int64_t fp4Blocks = CeilDiv(curDFactor, PER_MX_FP16);
+                    scaleDFactor = (fp4Blocks + 1) & ~1LL;
+                    CopyOut<T2, AscendC::PaddingMode::Compact>(
+                        scaleLocal,
+                        scaleGm[scaleGmBaseOffset + rowOuterIdx * rowFactor_ * scaleStride_ +
+                                dLoopIdx * CeilDiv(dFactor_, PER_MX_FP16)],
+                        curRowFactor, scaleDFactor, scaleStride_ - scaleDFactor);
                 } else {
                     CopyOut<T2, AscendC::PaddingMode::Compact>(
                         scaleLocal,
@@ -341,7 +334,6 @@ private:
     GlobalTensor<T1> yGm;
     GlobalTensor<int8_t> yByteGm;
     GlobalTensor<T2> scaleGm;
-    GlobalTensor<uint8_t> scaleByteGm;
     GlobalTensor<uint8_t> weightGm;
     GlobalTensor<T0> yOriginGm;
     GlobalTensor<int64_t> groupIndexGm;
