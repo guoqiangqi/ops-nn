@@ -56,7 +56,7 @@ jobs:
             export NB_TASK_TIMEOUT=360
             env|grep NB
             env|grep XCACHE
-            export JOB_NUM=96
+            export JOB_NUM=64
             ls -al "${WORKSPACE}"/third_party || true
             BuildAccelerate bash .gitcode/scripts/compile.sh
             ls -al "${WORKSPACE}"/third_party || true
