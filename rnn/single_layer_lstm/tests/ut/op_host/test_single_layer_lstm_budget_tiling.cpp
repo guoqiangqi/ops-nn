@@ -130,12 +130,14 @@ void CheckForward(uint32_t inBytes)
         Expect(ub <= SingleLayerLstmCube::CAP_UB, label);
 
         /* Phase B, read off the layout object the kernel itself builds. Fp32 at every dtype.
-         * THE L0 EXTENTS ARE THE CHUNKED ONES: aL0Elems is the whole A tile only while it fits
-         * there, bChunkElems is one [kChunk, nChunk] tile rather than the L1 region bElems, and the
+         * THE L0 EXTENTS ARE THE CHUNKED ONES: aTileElems is the whole A tile only while it is
+         * resident, bChunkElems is one [kChunk, nChunk] tile rather than the L1 region bElems, and the
          * four L0C accumulators come out of one bump. Checking bElems here is what let a
          * hidden_size ceiling hide in a passing test. */
         const SingleLayerLstmFwd::Layout L(s.b, s.h, s.t, mBlk, inBytes);
-        Expect(L.aL0Elems * 4U <= SingleLayerLstmCube::CAP_L0A, label);
+        Expect(L.aTileElems * 4U <= SingleLayerLstmCube::CAP_L0A, label);
+        /* L1 and L0A take the same A extent -- the split modes are unrepresentable. */
+        Expect(L.aTileElems == (L.aResident ? L.aElems : L.aChunkElems), label);
         Expect(L.bChunkElems * 4U <= SingleLayerLstmCube::CAP_L0B, label);
         Expect(SingleLayerLstmBudget::GATES * L.cElems * 4U <= SingleLayerLstmCube::CAP_L0C, label);
         Expect(L.l1Bytes <= SingleLayerLstmCube::CAP_L1, label);
@@ -187,12 +189,21 @@ void CheckRefusals()
         const SingleLayerLstmFwd::Layout streamed(16, 184, 8, 16, 4);
         Expect(resident.wResident, "H=176: four gates still resident in L1");
         Expect(!streamed.wResident, "H=184: four gates no longer fit, so they stream");
-        Expect(resident.aL1Resident && streamed.aL1Resident, "h_{t-1} still lives in L1 at both");
+        Expect(resident.aResident && streamed.aResident, "h_{t-1} still lives in L1 at both");
         /* The A tile is CeilAlign(mBlk, 16)*H*4 bytes, so at 16 rows per cluster it fills L1 just
          * past H=8128. Named as a formula rather than as the number, because the number moves with
          * mBlk and the formula does not. */
         const SingleLayerLstmFwd::Layout aStreamed(16, 8192, 8, 16, 4);
-        Expect(!aStreamed.aL1Resident, "H=8192 at 16 rows: h_{t-1} streams out of hAll instead");
+        Expect(!aStreamed.aResident, "H=8192 at 16 rows: h_{t-1} streams out of hAll instead");
+        /* THE CASE THE SPLIT MODES GOT WRONG. At 64 rows per cluster and H=512 the whole A tile is
+         * 128 KB: it fits L1 and does not fit L0A. While those were two flags it stayed in L1 and
+         * SplitA re-read it once per column chunk, by which time the AIVs had overwritten the
+         * leading columns with h_t -- device-measured as columns 96..511 wrong at B=1024 H=512
+         * fp32. It must now come out STREAMED. */
+        const SingleLayerLstmFwd::Layout aSplit(1024, 512, 8, 64, 4);
+        Expect(aSplit.aElems * 4U > SingleLayerLstmCube::CAP_L0A, "B=1024 H=512: A does not fit L0A");
+        Expect(!aSplit.aResident, "... so it does not stay in L1 either");
+        Expect(aSplit.aTileElems == aSplit.aChunkElems, "... and both buffers hold one k-chunk");
         Expect(SingleLayerLstmBudget::RecurrenceFits(16, 8192, 8, 16, 4), "... and the shape is still accepted");
     }
     /* The one thing the narrow dtypes add: an fp32 image of W_hh^T in workspace, and ONLY once the
