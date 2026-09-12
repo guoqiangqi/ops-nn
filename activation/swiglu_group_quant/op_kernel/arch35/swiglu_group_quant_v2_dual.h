@@ -162,25 +162,13 @@ private:
             Prepare<false, false>(u, scale1, invScale1, a, b, weight, rows, cols);
         }
         SwigluGroupQuant::VFProcessSwigluMxFp8Quant<fp8_e4m3fn_t>(y1, u, invScale1, rows, tiling_->tileCols);
-        PrepareScale2AndQuantize(u, y2, scale2, rows, tiling_->tileCols);
-
-        aQue_.FreeTensor(a);
-        bQue_.FreeTensor(b);
-        if (hasWeight_) {
-            weightQue_.FreeTensor(weight);
-        }
+        // The second route consumes U, not y1/scale1. Start their MTE3
+        // transfers before computing the second route on the vector pipe.
         y1Que_.EnQue(y1);
-        y2Que_.EnQue(y2);
         scale1Que_.EnQue(scale1);
-        scale2Que_.EnQue(scale2);
-
         y1 = y1Que_.template DeQue<fp8_e4m3fn_t>();
-        y2 = y2Que_.template DeQue<fp8_e4m3fn_t>();
         CopyOutStridedRows(y1, y1Gm_[rowStart * tiling_->h + colStart], rows, cols, tiling_->tileCols, tiling_->h);
-        CopyOutStridedRows(y2, y2Gm_[rowStart * tiling_->h + colStart], rows, cols, tiling_->tileCols, tiling_->h);
         y1Que_.FreeTensor(y1);
-        y2Que_.FreeTensor(y2);
-
         scale1 = scale1Que_.template DeQue<uint8_t>();
         int64_t scaleCols = SwigluGroupQuant::CeilDiv(cols, 32);
         if (colStart + cols == tiling_->h && (SwigluGroupQuant::CeilDiv(tiling_->h, 32) & 1) != 0) {
@@ -191,6 +179,17 @@ private:
             tiling_->scale1RowBytes - scaleCols);
         scale1Que_.FreeTensor(scale1);
 
+        PrepareScale2AndQuantize(u, y2, scale2, rows, tiling_->tileCols);
+        aQue_.FreeTensor(a);
+        bQue_.FreeTensor(b);
+        if (hasWeight_) {
+            weightQue_.FreeTensor(weight);
+        }
+        y2Que_.EnQue(y2);
+        scale2Que_.EnQue(scale2);
+        y2 = y2Que_.template DeQue<fp8_e4m3fn_t>();
+        CopyOutStridedRows(y2, y2Gm_[rowStart * tiling_->h + colStart], rows, cols, tiling_->tileCols, tiling_->h);
+        y2Que_.FreeTensor(y2);
         scale2 = scale2Que_.template DeQue<uint8_t>();
         const int64_t pair = groupStart / 64 + group + rowPair;
         SwigluGroupQuant::CopyOut(scale2, scale2Gm_[pair * tiling_->h * 2 + colStart * 2], 1, cols * 2,
