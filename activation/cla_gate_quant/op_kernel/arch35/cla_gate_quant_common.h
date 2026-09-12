@@ -12,6 +12,17 @@
  * \file cla_gate_quant_common.h
  * \brief Common building blocks for the ClaGate MX quantization kernel family
  *
+ * Naming convention (keep new code consistent with it):
+ *   - `LocalTensor<T>` variables are named `<what>Tensor` (e.g. rowScaleTensor);
+ *   - `__ubuf__ T *` values are named `<what>Addr`; a pointer kept at a
+ *     streaming region's base is `<what>StartAddr`, while the cursors over that
+ *     region are `<what>WriteAddr` / `<what>ReadAddr`;
+ *   - always name the quantity, never a bare `maxAddr`/`tmpAddr`: use
+ *     `absMaxAddr` (amax scratch) vs `maxExpAddr` (max-exponent scratch);
+ *   - sizes and counts use `...Num` / `...Count`, never `Addr`;
+ *   - a few early helper locals (e.g. `activationInput`, `globalHead0`,
+ *     `mergedResult`) predate this rule - rename them only when touching them.
+ *
  * The operator fuses a CLA gate with MX quantization:
  *   merged = global_attn * sigmoid(global_gate) + local_attn * sigmoid(local_gate)
  * where global_attn/local_attn have shape [T, N, D] and gate logits [T, N].
@@ -81,6 +92,10 @@ constexpr uint32_t VF_LEN_B16 = platform::GetVRegSize() / sizeof(half);
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t DOUBLE_BLOCK_SIZE = 64;
 constexpr int64_t ONCE_ROW_LEN = 256;
+// D=128: one ONCE_ROW_LEN (256 element) tile/segment carries two heads, so a
+// single head spans ONCE_ROW_LEN / 2 = 128 elements, which is exactly one b16
+// vector register on this platform.
+constexpr int64_t D128_HEAD_ELEMS = ONCE_ROW_LEN / DIGIT_TWO;
 constexpr int64_t UB_BLOCK_SIZE = platform::GetUbBlockSize();
 constexpr uint32_t ROW_SCALE_RECIPROCAL_ROW_ELEMS = UB_BLOCK_SIZE / sizeof(uint16_t);
 // DAV_3510 BrcbCommonImpl advances a DIST_E2B_B16 source by this many elements.
@@ -97,6 +112,21 @@ static_assert(ROW_SCALE_RECIPROCAL_ROW_ELEMS * sizeof(uint16_t) == UB_BLOCK_SIZE
 static_assert(E2B_B16_SOURCE_ELEMS * sizeof(uint16_t) <= UB_BLOCK_SIZE,
               "DIST_E2B_B16 must not read beyond one row-scale reciprocal row");
 static_assert(COL_SCALE_BUFFER_BYTES == 896U, "Four overlapping DIST_INTLV_B8 stores must fit in the col-scale buffer");
+
+// One tile of the (row block x column block) grid: its grid coordinate plus how
+// much of the tile is valid.  Keeping these values in one struct stops the
+// prologue, the steady-state loop and the prefetch of the dual-axis kernel from
+// drifting apart, and it removes the risk of a wrong positional argument in
+// CopyInClaGate.
+struct TileDesc {
+    int64_t rowBlockIdx;         // 行块下标（tileRowCount_ 行为一块）
+    int64_t colBlockIdx;         // 列块下标（tileRowLength_ 列为一块）
+    int64_t absRowStart;         // 行方向起点，rowBlockIdx * tileRowCount_
+    int64_t colOffset;           // 行内列方向起点，colBlockIdx * tileRowLength_
+    int64_t calcRow;             // 本 tile 有效行数（尾行块可小于 tileRowCount_）
+    int64_t calcCol;             // 本 tile 有效列数（尾列块可小于 tileRowLength_）
+    int64_t headsPerRowInBlock;  // 本 tile 内每个逻辑行覆盖的 head 数（1 或 2）
+};
 
 static constexpr Reg::CastTrait CAST_X_TO_FP32_ZERO = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
                                                        Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
@@ -140,8 +170,7 @@ protected:
 
     template <uint64_t dualAxisFlag>
     __aicore__ inline void InitParams();
-    __aicore__ inline void CopyInClaGate(int64_t absRowStart, int64_t colOffset, int64_t calcRow, int64_t calcCol,
-                                         int64_t headsThisTile);
+    __aicore__ inline void CopyInClaGate(const TileDesc &tile);
     __aicore__ inline void ComputeClaGateFullTile(__ubuf__ xDtype *globalAddr, __ubuf__ xDtype *localAddr,
                                                   __ubuf__ xDtype *globalGateAddr, __ubuf__ xDtype *localGateAddr,
                                                   __ubuf__ xDtype *outputAddr, uint16_t calcRows);
@@ -201,7 +230,7 @@ protected:
     int64_t rowLength_ = 0;
     int64_t headCount_ = 0;
     int64_t headSize_ = 0;
-    int64_t headsPerTileRow_ = 0; // blockW / headDim, 1 or 2
+    int64_t headsPerTileRow_ = 0; // 每个 256 列块、每个逻辑行覆盖的 head 数 = tileRowLength_ / headSize_（1 或 2）
     int64_t gateSideOffset_ = 0;  // headsPerRow * tileRowCount_
 
     int64_t ubBlockElemCountB16_ = UB_BLOCK_SIZE / sizeof(xDtype);
@@ -325,41 +354,33 @@ __aicore__ inline void ClaGateQuantCommonBase<xDtype, rowDataDtype, roundMode, s
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 __aicore__ inline void ClaGateQuantCommonBase<xDtype, rowDataDtype, roundMode, scaleAlg>::CopyInClaGate(
-    int64_t absRowStart, int64_t colOffset, int64_t calcRow, int64_t calcCol, int64_t headsThisTile)
+    const TileDesc &tile)
 {
-    LocalTensor<xDtype> activationInput = activationInQueue_.template AllocTensor<xDtype>();
-    LocalTensor<xDtype> gateInput = gateInQueue_.template AllocTensor<xDtype>();
     DataCopyPadExtParams<xDtype> pad = {false, 0, 0, 0};
-    int64_t outOffset = absRowStart * rowLength_ + colOffset;
+    int64_t outOffset = tile.absRowStart * rowLength_ + tile.colOffset;
     int64_t rowStride = rowLength_;
-    int64_t headStart = colOffset / headSize_;
+    int64_t headIdx = tile.colOffset / headSize_;
 
-    // DataCopyPad strides: srcStride is in bytes for GM, dstStride is in 32B UB
-    // blocks. The UB tile always stores rows at tileRowLength_ (256) elements, so a
-    // partial-width tile must leave a destination gap after every copied row.
-    uint32_t dstStride = 0;
-    if (calcCol < tileRowLength_) {
-        dstStride = static_cast<uint32_t>((tileRowLength_ - calcCol) / ubBlockElemCountB16_);
-    }
-    DataCopyExtParams outCopy = {static_cast<uint16_t>(calcRow), static_cast<uint32_t>(calcCol * sizeof(xDtype)),
-                                 static_cast<uint32_t>((rowStride - calcCol) * sizeof(xDtype)), dstStride, 0};
-    DataCopyPad(activationInput, globalOutGm_[outOffset], outCopy, pad);
-    DataCopyPad(activationInput[halfBufferElemCount_], localOutGm_[outOffset], outCopy, pad);
-
+    // Gate first, and enqueue it on its own: the scalar gate copy is tiny and the
+    // merge consumes the gate before the activation (sigmoid runs first), so
+    // issuing and releasing it independently lets the vector start on the gate as
+    // soon as it lands instead of waiting behind the two large activation bursts.
+    LocalTensor<xDtype> gateInput = gateInQueue_.template AllocTensor<xDtype>();
     // Per-head gate scalars, one contiguous array per head.
-    for (int64_t h = 0; h < headsThisTile; ++h) {
-        int64_t gateOffset = absRowStart * headCount_ + headStart + h;
+    for (int64_t h = 0; h < tile.headsPerRowInBlock; ++h) {
+        int64_t gateOffset = tile.absRowStart * headCount_ + headIdx + h;
         if (headCount_ == 1) {
             // With a single head, all rows' gate scalars are contiguous in GM.
-            DataCopyExtParams gateCopy = {1, static_cast<uint32_t>(calcRow * sizeof(xDtype)), 0, 0, 0};
+            DataCopyExtParams gateCopy = {1, static_cast<uint32_t>(tile.calcRow * sizeof(xDtype)), 0, 0, 0};
             DataCopyPad<xDtype, AscendC::PaddingMode::Compact>(gateInput[h * tileRowCount_], globalGateGm_[gateOffset],
                                                                gateCopy, pad);
             DataCopyPad<xDtype, AscendC::PaddingMode::Compact>(gateInput[gateSideOffset_ + h * tileRowCount_],
                                                                localGateGm_[gateOffset], gateCopy, pad);
         } else {
             // Same strided copy works for both full and partial column tiles:
-            // each burst fetches the same head's gate value from calcRow rows.
-            DataCopyExtParams gateCopy = {static_cast<uint16_t>(calcRow), static_cast<uint32_t>(sizeof(xDtype)),
+            // each burst fetches the same head's gate value from tile.calcRow rows.
+            DataCopyExtParams gateCopy = {static_cast<uint16_t>(tile.calcRow),
+                                          static_cast<uint32_t>(sizeof(xDtype)),
                                           static_cast<uint32_t>((headCount_ - 1) * sizeof(xDtype)), 0, 0};
             DataCopyPad<xDtype, AscendC::PaddingMode::Compact>(gateInput[h * tileRowCount_], globalGateGm_[gateOffset],
                                                                gateCopy, pad);
@@ -367,11 +388,24 @@ __aicore__ inline void ClaGateQuantCommonBase<xDtype, rowDataDtype, roundMode, s
                                                                localGateGm_[gateOffset], gateCopy, pad);
         }
     }
-
     // Do not wait here. The DeQue() in Process is the consumer-side sync point;
     // with depth=DB_BUFFER, the next MTE2 can overlap the current vector compute.
-    activationInQueue_.template EnQue(activationInput);
     gateInQueue_.template EnQue(gateInput);
+
+    LocalTensor<xDtype> activationInput = activationInQueue_.template AllocTensor<xDtype>();
+    // DataCopyPad strides: srcStride is in bytes for GM, dstStride is in 32B UB
+    // blocks. The UB tile always stores rows at tileRowLength_ (256) elements, so a
+    // partial-width tile must leave a destination gap after every copied row.
+    uint32_t dstStride = 0;
+    if (tile.calcCol < tileRowLength_) {
+        dstStride = static_cast<uint32_t>((tileRowLength_ - tile.calcCol) / ubBlockElemCountB16_);
+    }
+    DataCopyExtParams outCopy = {static_cast<uint16_t>(tile.calcRow),
+                                 static_cast<uint32_t>(tile.calcCol * sizeof(xDtype)),
+                                 static_cast<uint32_t>((rowStride - tile.calcCol) * sizeof(xDtype)), dstStride, 0};
+    DataCopyPad(activationInput, globalOutGm_[outOffset], outCopy, pad);
+    DataCopyPad(activationInput[halfBufferElemCount_], localOutGm_[outOffset], outCopy, pad);
+    activationInQueue_.template EnQue(activationInput);
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
@@ -484,14 +518,14 @@ ClaGateQuantCommonBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeClaGat
             Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(localSigmoidF1,
                                                                localSigmoidUb + tileRowCount_ + row);
 
-            constexpr uint16_t d128VfsPerHead = static_cast<uint16_t>(128U / VF_LEN_FP32);
+            constexpr uint16_t d128VfsPerHead = static_cast<uint16_t>(D128_HEAD_ELEMS / VF_LEN_FP32);
             uint32_t rowOffset = static_cast<uint32_t>(row) * ONCE_ROW_LEN;
             __ubuf__ xDtype *globalHead0 = globalAddr + rowOffset;
-            __ubuf__ xDtype *globalHead1 = globalHead0 + 128;
+            __ubuf__ xDtype *globalHead1 = globalHead0 + D128_HEAD_ELEMS;
             __ubuf__ xDtype *localHead0 = localAddr + rowOffset;
-            __ubuf__ xDtype *localHead1 = localHead0 + 128;
+            __ubuf__ xDtype *localHead1 = localHead0 + D128_HEAD_ELEMS;
             __ubuf__ xDtype *outputHead0 = outputAddr + rowOffset;
-            __ubuf__ xDtype *outputHead1 = outputHead0 + 128;
+            __ubuf__ xDtype *outputHead1 = outputHead0 + D128_HEAD_ELEMS;
             for (uint16_t vf = 0; vf < d128VfsPerHead; ++vf) {
                 uint32_t vfOffset = static_cast<uint32_t>(vf) * VF_LEN_FP32;
                 __ubuf__ xDtype *globalVf0 = globalHead0 + vfOffset;

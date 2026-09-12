@@ -11,6 +11,10 @@
 /*!
  * \file cla_gate_quant_dual_axis.h
  * \brief Dual-axis ClaGate MX quantization implementation.
+ *
+ * Naming convention: see cla_gate_quant_common.h (`...Tensor` for LocalTensor,
+ * `...Addr` / `...StartAddr` / `...WriteAddr` / `...ReadAddr` for `__ubuf__`
+ * pointers, `...Num` / `...Count` for sizes, and always name the quantity).
  */
 
 #ifndef OPS_NN_CLA_GATE_QUANT_DUAL_AXIS_H
@@ -86,6 +90,11 @@ protected:
     using Base::rowDataGm_;
     using Base::colDataGm_;
 
+    // Builds the coordinate/geometry descriptor of one tile of the
+    // (row block x column block) grid.  Either direction may end in a short tail
+    // block, so the descriptor carries the valid extent next to the origin.
+    __aicore__ inline TileDesc MakeTileDesc(int64_t block) const;
+
     __aicore__ inline void ComputeInterleave(__ubuf__ uint8_t *dstAddr, __ubuf__ uint8_t *src0Addr,
                                              __ubuf__ uint8_t *src1Addr);
     __aicore__ inline void ComputeScaleOcp(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *xAddr,
@@ -121,7 +130,6 @@ __aicore__ inline void ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode,
     rowScaleElementsPerRow_ = ops::CeilDiv(rowLength_, DOUBLE_BLOCK_SIZE) * DIGIT_TWO;
     int64_t dimM = tilingData_->dimM;
     int64_t dimMSplit = ops::CeilDiv(dimM, tileRowCount_);
-    int64_t dimMTail = dimM % tileRowCount_ == 0 ? tileRowCount_ : dimM % tileRowCount_;
     int64_t totalBlocks = dimMSplit * tilingData_->dimNBlockNum;
     int64_t totalCoreNum = tilingData_->usedCoreNum;
     if (blockIdx_ >= totalCoreNum || totalBlocks == 0) {
@@ -139,33 +147,17 @@ __aicore__ inline void ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode,
     // Prologue: enqueue the first tile.  Subsequent tiles are prefetched as
     // soon as the current input tensors are released, allowing their MTE2
     // copies to progress while the current tile is quantized and written out.
-    int64_t firstRowBlockIdx = firstBlock / tilingData_->dimNBlockNum;
-    int64_t firstColBlockIdx = firstBlock % tilingData_->dimNBlockNum;
-    int64_t firstAbsRowStart = firstRowBlockIdx * tileRowCount_;
-    int64_t firstColOffset = firstColBlockIdx * tileRowLength_;
-    int64_t firstCalcRow = (firstRowBlockIdx == dimMSplit - 1) ? dimMTail : tileRowCount_;
-    int64_t firstCalcCol =
-        (firstColBlockIdx == tilingData_->dimNBlockNum - 1) ? tileTailLength_ : tileRowLength_;
-    int64_t firstHeadStart = firstColOffset / headSize_;
-    int64_t firstHeadsThisTile =
-        (headCount_ - firstHeadStart < headsPerTileRow_) ? (headCount_ - firstHeadStart) : headsPerTileRow_;
-    CopyInClaGate(firstAbsRowStart, firstColOffset, firstCalcRow, firstCalcCol, firstHeadsThisTile);
+    CopyInClaGate(MakeTileDesc(firstBlock));
 
     for (int64_t i = 0; i < loops; ++i) {
         int64_t block = firstBlock + i;
-        int64_t rowBlockIdx = block / tilingData_->dimNBlockNum;
-        int64_t colBlockIdx = block % tilingData_->dimNBlockNum;
-        int64_t absRowStart = rowBlockIdx * tileRowCount_;
-        int64_t colOffset = colBlockIdx * tileRowLength_;
-        int64_t calcRow = (rowBlockIdx == dimMSplit - 1) ? dimMTail : tileRowCount_;
-        int64_t calcCol = (colBlockIdx == tilingData_->dimNBlockNum - 1) ? tileTailLength_ : tileRowLength_;
+        TileDesc tile = MakeTileDesc(block);
 
-        int64_t headStart = colOffset / headSize_;
-        int64_t headsThisTile =
-            (headCount_ - headStart < headsPerTileRow_) ? (headCount_ - headStart) : headsPerTileRow_;
-
-        LocalTensor<xDtype> activationInput = activationInQueue_.template DeQue<xDtype>();
+        // Mirror the copy-in order: the small gate burst is issued (and therefore
+        // released by EnQue) first, so dequeue it first and let the vector start
+        // on the gate/sigmoid instead of waiting for the activation bursts.
         LocalTensor<xDtype> gateInput = gateInQueue_.template DeQue<xDtype>();
+        LocalTensor<xDtype> activationInput = activationInQueue_.template DeQue<xDtype>();
         LocalTensor<xDtype> mergedResult = mergedClaGateBuf_.template Get<xDtype>();
         auto globalAddr = (__ubuf__ xDtype *)activationInput.GetPhyAddr();
         auto localAddr = (__ubuf__ xDtype *)activationInput[halfBufferElemCount_].GetPhyAddr();
@@ -176,19 +168,20 @@ __aicore__ inline void ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode,
         // A full 256-column D=128 tile holds two complete heads.  Use the
         // fixed two-head implementation; partial-width tails retain the
         // generic path so the existing tail semantics stay unchanged.
-        if (headSize_ == 128 && calcCol == tileRowLength_ && headsThisTile == DIGIT_TWO) {
+        if (headSize_ == D128_HEAD_ELEMS && tile.calcCol == tileRowLength_ &&
+            tile.headsPerRowInBlock == DIGIT_TWO) {
             ComputeClaGateD128TwoHeads(globalAddr, localAddr, globalGateAddr, localGateAddr, mergedAddr,
-                                       static_cast<uint16_t>(calcRow));
+                                       static_cast<uint16_t>(tile.calcRow));
         } else {
             ComputeClaGateFullTile(globalAddr, localAddr, globalGateAddr, localGateAddr, mergedAddr,
-                                   static_cast<uint16_t>(calcRow));
+                                   static_cast<uint16_t>(tile.calcRow));
         }
 
         // For T % 64 != 0, zero-fill merged tail rows after the merge stage so
         // the following 64-row scale/quantization path reads zero-padded rows.
-        if (calcRow < tileRowCount_) {
-            int64_t zeroRows = tileRowCount_ - calcRow;
-            FillZero(mergedAddr + calcRow * tileRowLength_, zeroRows * tileRowLength_);
+        if (tile.calcRow < tileRowCount_) {
+            int64_t zeroRows = tileRowCount_ - tile.calcRow;
+            FillZero(mergedAddr + tile.calcRow * tileRowLength_, zeroRows * tileRowLength_);
         }
 
         activationInQueue_.template FreeTensor(activationInput);
@@ -197,23 +190,11 @@ __aicore__ inline void ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode,
         // Steady state: with one DB input slot released, start the next tile's
         // GM->UB transfer before running this tile's scale/quantization stage.
         if (i + 1 < loops) {
-            int64_t nextBlock = block + 1;
-            int64_t nextRowBlockIdx = nextBlock / tilingData_->dimNBlockNum;
-            int64_t nextColBlockIdx = nextBlock % tilingData_->dimNBlockNum;
-            int64_t nextAbsRowStart = nextRowBlockIdx * tileRowCount_;
-            int64_t nextColOffset = nextColBlockIdx * tileRowLength_;
-            int64_t nextCalcRow = (nextRowBlockIdx == dimMSplit - 1) ? dimMTail : tileRowCount_;
-            int64_t nextCalcCol =
-                (nextColBlockIdx == tilingData_->dimNBlockNum - 1) ? tileTailLength_ : tileRowLength_;
-            int64_t nextHeadStart = nextColOffset / headSize_;
-            int64_t nextHeadsThisTile = (headCount_ - nextHeadStart < headsPerTileRow_) ?
-                                             (headCount_ - nextHeadStart) :
-                                             headsPerTileRow_;
-            CopyInClaGate(nextAbsRowStart, nextColOffset, nextCalcRow, nextCalcCol, nextHeadsThisTile);
+            CopyInClaGate(MakeTileDesc(block + 1));
         }
 
-        int64_t calcRowAligned = ops::CeilDiv(calcRow, tileRowCount_) * tileRowCount_;
-        int64_t calcColAligned = ops::CeilDiv(calcCol, DOUBLE_BLOCK_SIZE) * DOUBLE_BLOCK_SIZE;
+        int64_t calcRowAligned = ops::CeilDiv(tile.calcRow, tileRowCount_) * tileRowCount_;
+        int64_t calcColAligned = ops::CeilDiv(tile.calcCol, DOUBLE_BLOCK_SIZE) * DOUBLE_BLOCK_SIZE;
 
         LocalTensor<uint8_t> rowScaleTensor = rowScaleQueue_.template AllocTensor<uint8_t>();
         LocalTensor<uint8_t> colScaleTensor = colScaleQueue_.template AllocTensor<uint8_t>();
@@ -290,13 +271,39 @@ __aicore__ inline void ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode,
         colScaleQueue_.template EnQue(colScaleTensor);
         colDataQueue_.template EnQue(colDataTensor);
 
-        int64_t rowDataOutOffset = absRowStart * rowLength_ + colOffset;
-        int64_t rowScaleOutOffset = absRowStart * rowScaleElementsPerRow_ + colOffset / BLOCK_SIZE;
-        int64_t colScaleOutOffset = rowBlockIdx * DIGIT_TWO * rowLength_ + colOffset * DIGIT_TWO;
+        int64_t rowDataOutOffset = tile.absRowStart * rowLength_ + tile.colOffset;
+        int64_t rowScaleOutOffset = tile.absRowStart * rowScaleElementsPerRow_ + tile.colOffset / BLOCK_SIZE;
+        int64_t colScaleOutOffset = tile.rowBlockIdx * DIGIT_TWO * rowLength_ + tile.colOffset * DIGIT_TWO;
 
-        CopyOut(rowDataOutOffset, rowScaleOutOffset, colScaleOutOffset, calcRow, calcRowAligned, calcCol,
+        CopyOut(rowDataOutOffset, rowScaleOutOffset, colScaleOutOffset, tile.calcRow, calcRowAligned, tile.calcCol,
                 calcColAligned);
     }
+}
+
+template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+__aicore__ inline TileDesc
+ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode, scaleAlg>::MakeTileDesc(int64_t block) const
+{
+    TileDesc desc;
+    desc.colBlockIdx = block % tilingData_->dimNBlockNum;
+    desc.rowBlockIdx = block / tilingData_->dimNBlockNum;
+    desc.absRowStart = desc.rowBlockIdx * tileRowCount_;
+    desc.colOffset = desc.colBlockIdx * tileRowLength_;
+
+    // The last row block is short when T is not a multiple of tileRowCount_.
+    // min(tileRowCount_, dimM - absRowStart) is the same value the former
+    // dimMTail expression produced for the last row block.
+    int64_t rowRemain = tilingData_->dimM - desc.absRowStart;
+    desc.calcRow = rowRemain < tileRowCount_ ? rowRemain : tileRowCount_;
+    // The last column block is short when K is not a multiple of tileRowLength_
+    // (only D=128 with an odd head count); dimNTail carries its width.
+    desc.calcCol =
+        (desc.colBlockIdx == tilingData_->dimNBlockNum - 1) ? tileTailLength_ : tileRowLength_;
+    // Heads covered by this column block, one set per logical row.  Equivalent to
+    // the former min(headsPerTileRow_, headCount_ - colOffset / headSize_): colOffset
+    // is a multiple of headSize_ and calcCol is capped by K - colOffset.
+    desc.headsPerRowInBlock = desc.calcCol / headSize_;
+    return desc;
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
@@ -583,7 +590,9 @@ ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeScal
     __ubuf__ uint16_t *colScaleReciprocalAddr)
 {
     uint32_t outputDtypeInvMax = outputDtypeInvMax_;
-    __ubuf__ uint16_t *absMaxTempAddr = colScaleReciprocalAddr;
+    // Phase 1 appends one compacted block maximum per row through this cursor.
+    // The col-scale reciprocal buffer is only temporarily reused as absmax scratch.
+    __ubuf__ uint16_t *absMaxWriteAddr = colScaleReciprocalAddr;
     __ubuf__ xDtype *dataStartAddr = xAddr;
     __ubuf__ uint16_t *rowScaleReciprocalStartAddr = rowScaleReciprocalAddr;
     PipeBarrier<PIPE_V>();
@@ -644,7 +653,7 @@ ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeScal
             Reg::And(oddAbs, (Reg::RegTensor<uint16_t> &)oddData, absMask, maskAll);
             Reg::Max(absMaxDim1, evenAbs, oddAbs, maskAll);
             Reg::ReduceDataBlock<AscendC::Reg::ReduceType::MAX>(absMaxDim1, absMaxDim1, maskAll);
-            Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(absMaxTempAddr, absMaxDim1, ureg,
+            Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(absMaxWriteAddr, absMaxDim1, ureg,
                                                                             dataLen / BLOCK_SIZE);
             Reg::Max(colScaleSlot0Part0, colScaleSlot0Part0, evenAbs, maskAll);
             Reg::Max(colScaleSlot0Part1, colScaleSlot0Part1, oddAbs, maskAll);
@@ -656,12 +665,12 @@ ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeScal
             Reg::And(oddAbs, (Reg::RegTensor<uint16_t> &)oddData, absMask, maskAll);
             Reg::Max(absMaxDim1, evenAbs, oddAbs, maskAll);
             Reg::ReduceDataBlock<AscendC::Reg::ReduceType::MAX>(absMaxDim1, absMaxDim1, maskAll);
-            Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(absMaxTempAddr, absMaxDim1, ureg,
+            Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(absMaxWriteAddr, absMaxDim1, ureg,
                                                                             dataLen / BLOCK_SIZE);
             Reg::Max(colScaleSlot1Part0, colScaleSlot1Part0, evenAbs, maskAll);
             Reg::Max(colScaleSlot1Part1, colScaleSlot1Part1, oddAbs, maskAll);
         }
-        Reg::StoreUnAlignPost(absMaxTempAddr, ureg, 0);
+        Reg::StoreUnAlignPost(absMaxWriteAddr, ureg, 0);
 
         Reg::Duplicate(invMax, outputDtypeInvMax);
         Reg::Duplicate(manMaskReg, MAN_MASK_FLOAT);
@@ -900,6 +909,9 @@ ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeColD
         // Load per-column 1/scale
         Reg::LoadAlign<uint16_t, Reg::LoadDist::DIST_NORM>(reversedShareExp, colScaleReciprocalAddr);
 
+        // FP4 packs two values per byte, so the packed column output of one
+        // rowLength row occupies rowLength / 2 bytes.
+        const uint32_t fp4RowBytes = static_cast<uint32_t>(rowLength / DIGIT_TWO);
         for (uint16_t j = 0; j < blockCount; j++) {
             Reg::LoadAlign<xDtype, Reg::LoadDist::DIST_NORM>(x, xAddr + j * rowLength);
 
@@ -938,7 +950,7 @@ ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeColD
                 Reg::Cast<rowDataDtype, bfloat16_t, castTraitBF16toFp4>(packedFp4, xBF16, pregAll16);
             }
 
-            Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_PACK4_B32>(colDataAddr + (j * 128),
+            Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_PACK4_B32>(colDataAddr + (j * fp4RowBytes),
                                                                      (Reg::RegTensor<uint8_t> &)packedFp4, pregAll8);
         }
     }

@@ -11,6 +11,10 @@
 /*!
  * \file cla_gate_quant_single_axis.h
  * \brief Single-axis (tail axis) ClaGate MX quantization implementation.
+ *
+ * Naming convention: see cla_gate_quant_common.h (`...Tensor` for LocalTensor,
+ * `...Addr` / `...StartAddr` / `...WriteAddr` / `...ReadAddr` for `__ubuf__`
+ * pointers, `...Num` / `...Count` for sizes, and always name the quantity).
  */
 
 #ifndef OPS_NN_CLA_GATE_QUANT_SINGLE_AXIS_H
@@ -82,19 +86,15 @@ protected:
     using Base::rowDataGm_;
     using Base::colDataGm_;
 
-    __aicore__ inline void CopyInClaGateBatch(int64_t firstTile, int64_t tileCount);
-    __aicore__ inline void ComputeClaGateFullTileSingleAxis(__ubuf__ xDtype *globalAddr, __ubuf__ xDtype *localAddr,
-                                                            __ubuf__ xDtype *globalGateRow,
-                                                            __ubuf__ xDtype *localGateRow, __ubuf__ xDtype *outputAddr,
-                                                            uint16_t calcRows);
+    __aicore__ inline void CopyInClaGateBatch(int64_t firstSegment, int64_t segmentCount);
     __aicore__ inline void ComputeSigmoidSingleAxis(__ubuf__ xDtype *globalGateRow,
                                                      __ubuf__ xDtype *localGateRow, uint16_t gateCount);
     __aicore__ inline void ComputeClaGateSingleAxisD256(__ubuf__ xDtype *globalAddr, __ubuf__ xDtype *localAddr,
                                                         __ubuf__ xDtype *outputAddr, uint16_t calcRows);
     __aicore__ inline void ComputeClaGateSingleAxisD128(__ubuf__ xDtype *globalAddr, __ubuf__ xDtype *localAddr,
                                                         __ubuf__ xDtype *outputAddr, uint16_t calcRows);
-    __aicore__ inline void ProcessBatchChunk(int64_t firstTile, int64_t tileCount);
-    __aicore__ inline void ProcessPartialTile(int64_t tile, uint16_t validElements);
+    __aicore__ inline void ProcessBatchChunk(int64_t firstSegment, int64_t segmentCount);
+    __aicore__ inline void ProcessTailSegment(int64_t segmentIdx, uint16_t validElements);
     __aicore__ inline void ComputeRowScaleOcpSingleAxis(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *xAddr,
                                                         __ubuf__ uint8_t *rowScaleAddr,
                                                         __ubuf__ uint16_t *rowScaleReciprocalAddr);
@@ -109,11 +109,11 @@ protected:
                                                            __ubuf__ xDtype *xAddr, __ubuf__ uint8_t *rowDataAddr,
                                                            __ubuf__ uint8_t *rowScaleAddr,
                                                            __ubuf__ uint16_t *rowScaleReciprocalAddr,
-                                                           __ubuf__ uint16_t *absMaxTempAddr);
+                                                           __ubuf__ uint16_t *absMaxAddr);
     __aicore__ inline void CopyOutRowOnly(int64_t rowDataOutOffset, int64_t rowScaleOutOffset, int64_t blockCount,
                                           int64_t dataLen);
     __aicore__ inline void CopyOutRowOnlyBatch(int64_t rowDataOutOffset, int64_t rowScaleOutOffset,
-                                               int64_t tileCount);
+                                               int64_t segmentCount);
 };
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
@@ -125,140 +125,158 @@ __aicore__ inline void ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode,
         return;
     }
 
-    int64_t totalTiles = tilingData_->rowTileNum;
-    if (totalTiles <= 0) {
+    int64_t totalSegmentNum = tilingData_->rowTileNum;
+    if (totalSegmentNum <= 0) {
         return;
     }
 
-    int64_t blockPerCore = totalTiles / coreNum;
-    int64_t tailCore = totalTiles % coreNum;
-    int64_t loops = blockPerCore + (blockIdx_ < tailCore ? 1 : 0);
-    int64_t firstBlock = blockIdx_ * blockPerCore + (blockIdx_ < tailCore ? blockIdx_ : tailCore);
-    if (loops <= 0) {
+    int64_t baseSegmentNum = totalSegmentNum / coreNum;   // 每核至少这么多段
+    int64_t extraCoreNum = totalSegmentNum % coreNum;     // 前 extraCoreNum 个核各多一段
+    int64_t coreSegmentNum = baseSegmentNum + (blockIdx_ < extraCoreNum ? 1 : 0);
+    int64_t coreFirstSegment = blockIdx_ * baseSegmentNum + (blockIdx_ < extraCoreNum ? blockIdx_ : extraCoreNum);
+    if (coreSegmentNum <= 0) {
         return;
     }
 
     // UB batch capacity is derived by host tiling.  Repeated batches use a
-    // complete 64-gate sigmoid-VF quantum (64 tiles for D=256, 32 for D=128),
-    // while the last batch may contain fewer tiles.
+    // complete 64-gate sigmoid-VF quantum (64 segments for D=256, 32 for D=128),
+    // while the last batch may contain fewer segments.
     int64_t batchSize = tilingData_->batchSize;
     if (batchSize <= 0) {
-        batchSize = loops < DOUBLE_BLOCK_SIZE ? loops : DOUBLE_BLOCK_SIZE;
+        batchSize = coreSegmentNum < DOUBLE_BLOCK_SIZE ? coreSegmentNum : DOUBLE_BLOCK_SIZE;
     }
 
-    // Tiles are segments of one flattened [T,K] stream, so every full batch
-    // remains contiguous in GM even when it crosses a token boundary.  The
-    // only partial tile, if any, is the final segment of that stream.
-    const int64_t fullTileNum =
-        tilingData_->colTailSize == tilingData_->colBlockSize ? totalTiles : totalTiles - 1;
-    int64_t coreEnd = firstBlock + loops;
-    int64_t fullEnd = coreEnd < fullTileNum ? coreEnd : fullTileNum;
-    for (int64_t tile = firstBlock; tile < fullEnd; tile += batchSize) {
-        int64_t count = fullEnd - tile < batchSize ? fullEnd - tile : batchSize;
-        ProcessBatchChunk(tile, count);
+    // A segment is one tileRowLength_ (256) element slice of the flattened [T, K]
+    // stream and segmentIdx is its index along that stream (not an address), so
+    //     element offset = segmentIdx * tileRowLength_
+    // holds for activation, gate and both row outputs.  Every segment is therefore
+    // full width and a batch stays contiguous in GM even when it crosses a token
+    // boundary.  Only the very last segment of the whole stream may be shorter
+    // (colTailSize): fullSegmentEnd is the right-open end of the batchable range,
+    // and that last segment alone goes through the per-segment safe path below.
+    const int64_t fullSegmentEnd =
+        tilingData_->colTailSize == tilingData_->colBlockSize ? totalSegmentNum : totalSegmentNum - 1;
+
+    int64_t coreSegmentEnd = coreFirstSegment + coreSegmentNum;
+    int64_t batchSegmentEnd = coreSegmentEnd < fullSegmentEnd ? coreSegmentEnd : fullSegmentEnd;
+    for (int64_t segmentIdx = coreFirstSegment; segmentIdx < batchSegmentEnd; segmentIdx += batchSize) {
+        int64_t batchSegmentNum = batchSegmentEnd - segmentIdx < batchSize ? batchSegmentEnd - segmentIdx : batchSize;
+        ProcessBatchChunk(segmentIdx, batchSegmentNum);
     }
 
-    if (firstBlock <= fullTileNum && fullTileNum < coreEnd) {
-        ProcessPartialTile(fullTileNum, static_cast<uint16_t>(tilingData_->colTailSize));
+    if (coreFirstSegment <= fullSegmentEnd && fullSegmentEnd < coreSegmentEnd) {
+        ProcessTailSegment(fullSegmentEnd, static_cast<uint16_t>(tilingData_->colTailSize));
     }
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__aicore__ inline void ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ProcessPartialTile(
-    int64_t tile, uint16_t validElements)
+__aicore__ inline void ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ProcessTailSegment(
+    int64_t segmentIdx, uint16_t validElements)
 {
-        int64_t flatOffset = tile * tileRowLength_;
-        int64_t absRowStart = flatOffset / rowLength_;
-        int64_t colOffset = flatOffset % rowLength_;
-        int64_t calcRow = 1;
-        int64_t calcCol = validElements;
-        int64_t headsThisTile = calcCol / headSize_;
-        CopyInClaGate(absRowStart, colOffset, calcRow, calcCol, headsThisTile);
+    // The single-axis stream is the flattened [T, K] tensor cut into
+    // tileRowLength_ element segments, so the only short segment is the last one
+    // of the whole stream: it never crosses a token boundary and therefore always
+    // covers exactly one logical row.
+    TileDesc desc;
+    desc.rowBlockIdx = segmentIdx;  // 扁平流中的 segment 下标
+    desc.colBlockIdx = 0;
+    desc.absRowStart = (segmentIdx * tileRowLength_) / rowLength_;
+    desc.colOffset = (segmentIdx * tileRowLength_) % rowLength_;
+    desc.calcRow = 1;
+    desc.calcCol = validElements;
+    desc.headsPerRowInBlock = validElements / headSize_;
+    CopyInClaGate(desc);
 
-        LocalTensor<xDtype> activationInput = activationInQueue_.template DeQue<xDtype>();
-        LocalTensor<xDtype> gateInput = gateInQueue_.template DeQue<xDtype>();
-        LocalTensor<xDtype> mergedResult = mergedClaGateBuf_.template Get<xDtype>();
-        auto globalAddr = (__ubuf__ xDtype *)activationInput.GetPhyAddr();
-        auto localAddr = (__ubuf__ xDtype *)activationInput[halfBufferElemCount_].GetPhyAddr();
-        auto globalGateAddr = (__ubuf__ xDtype *)gateInput.GetPhyAddr();
-        auto localGateAddr = (__ubuf__ xDtype *)gateInput[gateSideOffset_].GetPhyAddr();
-        auto mergedAddr = (__ubuf__ xDtype *)mergedResult.GetPhyAddr();
+    // Mirror the copy-in order: the gate lands first and is consumed first.
+    LocalTensor<xDtype> gateInput = gateInQueue_.template DeQue<xDtype>();
+    LocalTensor<xDtype> activationInput = activationInQueue_.template DeQue<xDtype>();
+    LocalTensor<xDtype> mergedResult = mergedClaGateBuf_.template Get<xDtype>();
+    auto globalAddr = (__ubuf__ xDtype *)activationInput.GetPhyAddr();
+    auto localAddr = (__ubuf__ xDtype *)activationInput[halfBufferElemCount_].GetPhyAddr();
+    auto globalGateAddr = (__ubuf__ xDtype *)gateInput.GetPhyAddr();
+    auto localGateAddr = (__ubuf__ xDtype *)gateInput[gateSideOffset_].GetPhyAddr();
+    auto mergedAddr = (__ubuf__ xDtype *)mergedResult.GetPhyAddr();
 
-        ComputeClaGateFullTile(globalAddr, localAddr, globalGateAddr, localGateAddr, mergedAddr,
-                                static_cast<uint16_t>(calcRow));
+    ComputeClaGateFullTile(globalAddr, localAddr, globalGateAddr, localGateAddr, mergedAddr,
+                           static_cast<uint16_t>(desc.calcRow));
 
-        activationInQueue_.template FreeTensor(activationInput);
-        gateInQueue_.template FreeTensor(gateInput);
+    activationInQueue_.template FreeTensor(activationInput);
+    gateInQueue_.template FreeTensor(gateInput);
 
-        if constexpr (scaleAlg == TPL_SCALE_ALG_1) {
-            LocalTensor<uint8_t> rowScaleTensor = rowScaleQueue_.template AllocTensor<uint8_t>();
-            LocalTensor<uint8_t> rowDataTensor = rowDataQueue_.template AllocTensor<uint8_t>();
-            LocalTensor<uint16_t> rowScaleReciprocalTensor = rowScaleReciprocalBuf_.template Get<uint16_t>();
-            LocalTensor<uint16_t> colScaleReciprocalTensor = colScaleReciprocalBuf_.template Get<uint16_t>();
-            auto rowDataAddr = (__ubuf__ uint8_t *)rowDataTensor.GetPhyAddr();
-            auto rowScaleAddr = (__ubuf__ uint8_t *)rowScaleTensor.GetPhyAddr();
-            auto rowScaleReciprocalAddr = (__ubuf__ uint16_t *)rowScaleReciprocalTensor.GetPhyAddr();
-            auto absMaxTempAddr = (__ubuf__ uint16_t *)colScaleReciprocalTensor.GetPhyAddr();
-            ComputeRowScaleCuBLASSingleAxis<false>(
-                static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(calcRow), mergedAddr, rowDataAddr,
-                rowScaleAddr, rowScaleReciprocalAddr, absMaxTempAddr);
-            rowScaleQueue_.template EnQue(rowScaleTensor);
-            rowDataQueue_.template EnQue(rowDataTensor);
+    if constexpr (scaleAlg == TPL_SCALE_ALG_1) {
+        LocalTensor<uint8_t> rowScaleTensor = rowScaleQueue_.template AllocTensor<uint8_t>();
+        LocalTensor<uint8_t> rowDataTensor = rowDataQueue_.template AllocTensor<uint8_t>();
+        LocalTensor<uint16_t> rowScaleReciprocalTensor = rowScaleReciprocalBuf_.template Get<uint16_t>();
+        // Single-axis reuses the (unused) column-reciprocal buffer as the
+        // compact per-MX-block absmax scratch.
+        LocalTensor<uint16_t> absMaxTensor = colScaleReciprocalBuf_.template Get<uint16_t>();
+        auto rowDataAddr = (__ubuf__ uint8_t *)rowDataTensor.GetPhyAddr();
+        auto rowScaleAddr = (__ubuf__ uint8_t *)rowScaleTensor.GetPhyAddr();
+        auto rowScaleReciprocalAddr = (__ubuf__ uint16_t *)rowScaleReciprocalTensor.GetPhyAddr();
+        auto absMaxAddr = (__ubuf__ uint16_t *)absMaxTensor.GetPhyAddr();
+        ComputeRowScaleCuBLASSingleAxis<false>(
+            static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(desc.calcRow), mergedAddr, rowDataAddr,
+            rowScaleAddr, rowScaleReciprocalAddr, absMaxAddr);
+        rowScaleQueue_.template EnQue(rowScaleTensor);
+        rowDataQueue_.template EnQue(rowDataTensor);
 
-            int64_t rowDataOutOffset = absRowStart * rowLength_ + colOffset;
-            int64_t rowScaleOutOffset = absRowStart * rowScaleElementsPerRow_ + colOffset / BLOCK_SIZE;
-            CopyOutRowOnly(rowDataOutOffset, rowScaleOutOffset, calcRow, calcCol);
+        int64_t rowDataOutOffset = desc.absRowStart * rowLength_ + desc.colOffset;
+        int64_t rowScaleOutOffset = desc.absRowStart * rowScaleElementsPerRow_ + desc.colOffset / BLOCK_SIZE;
+        CopyOutRowOnly(rowDataOutOffset, rowScaleOutOffset, desc.calcRow, desc.calcCol);
+    } else {
+        LocalTensor<uint8_t> rowScaleTensor = rowScaleQueue_.template AllocTensor<uint8_t>();
+        LocalTensor<uint8_t> rowDataTensor = rowDataQueue_.template AllocTensor<uint8_t>();
+        LocalTensor<uint16_t> rowScaleReciprocalTensor = rowScaleReciprocalBuf_.template Get<uint16_t>();
+        auto rowDataAddr = (__ubuf__ uint8_t *)rowDataTensor.GetPhyAddr();
+        auto rowScaleAddr = (__ubuf__ uint8_t *)rowScaleTensor.GetPhyAddr();
+        auto rowScaleReciprocalAddr = (__ubuf__ uint16_t *)rowScaleReciprocalTensor.GetPhyAddr();
+        ComputeRowScaleOcpSingleAxis(static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(desc.calcRow),
+                                     mergedAddr, rowScaleAddr, rowScaleReciprocalAddr);
+        if constexpr (IsSameType<rowDataDtype, fp4x2_e2m1_t>::value ||
+                      IsSameType<rowDataDtype, fp4x2_e1m2_t>::value) {
+            ComputeRowDataToFp4(static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(desc.calcRow),
+                                mergedAddr, rowScaleReciprocalAddr, rowDataAddr);
         } else {
-            LocalTensor<uint8_t> rowScaleTensor = rowScaleQueue_.template AllocTensor<uint8_t>();
-            LocalTensor<uint8_t> rowDataTensor = rowDataQueue_.template AllocTensor<uint8_t>();
-            LocalTensor<uint16_t> rowScaleReciprocalTensor = rowScaleReciprocalBuf_.template Get<uint16_t>();
-            auto rowDataAddr = (__ubuf__ uint8_t *)rowDataTensor.GetPhyAddr();
-            auto rowScaleAddr = (__ubuf__ uint8_t *)rowScaleTensor.GetPhyAddr();
-            auto rowScaleReciprocalAddr = (__ubuf__ uint16_t *)rowScaleReciprocalTensor.GetPhyAddr();
-            ComputeRowScaleOcpSingleAxis(static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(calcRow),
-                                            mergedAddr, rowScaleAddr, rowScaleReciprocalAddr);
-            if constexpr (IsSameType<rowDataDtype, fp4x2_e2m1_t>::value ||
-                            IsSameType<rowDataDtype, fp4x2_e1m2_t>::value) {
-                ComputeRowDataToFp4(static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(calcRow),
-                                    mergedAddr, rowScaleReciprocalAddr, rowDataAddr);
-            } else {
-                ComputeRowDataToFp8(static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(calcRow),
-                                    mergedAddr, rowScaleReciprocalAddr, rowDataAddr);
-            }
-            rowScaleQueue_.template EnQue(rowScaleTensor);
-            rowDataQueue_.template EnQue(rowDataTensor);
-
-            int64_t rowDataOutOffset = absRowStart * rowLength_ + colOffset;
-            int64_t rowScaleOutOffset = absRowStart * rowScaleElementsPerRow_ + colOffset / BLOCK_SIZE;
-            CopyOutRowOnly(rowDataOutOffset, rowScaleOutOffset, calcRow, calcCol);
+            ComputeRowDataToFp8(static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(desc.calcRow),
+                                mergedAddr, rowScaleReciprocalAddr, rowDataAddr);
         }
+        rowScaleQueue_.template EnQue(rowScaleTensor);
+        rowDataQueue_.template EnQue(rowDataTensor);
+
+        int64_t rowDataOutOffset = desc.absRowStart * rowLength_ + desc.colOffset;
+        int64_t rowScaleOutOffset = desc.absRowStart * rowScaleElementsPerRow_ + desc.colOffset / BLOCK_SIZE;
+        CopyOutRowOnly(rowDataOutOffset, rowScaleOutOffset, desc.calcRow, desc.calcCol);
+    }
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 __aicore__ inline void ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode, scaleAlg>::CopyInClaGateBatch(
-    int64_t firstTile, int64_t tileCount)
+    int64_t firstSegment, int64_t segmentCount)
 {
-    LocalTensor<xDtype> activationInput = activationInQueue_.template AllocTensor<xDtype>();
-    LocalTensor<xDtype> gateInput = gateInQueue_.template AllocTensor<xDtype>();
     DataCopyPadExtParams<xDtype> pad = {false, 0, 0, 0};
-    int64_t srcOffset = firstTile * tileRowLength_;
-    uint32_t totalBytes = static_cast<uint32_t>(tileCount * tileRowLength_ * sizeof(xDtype));
-    DataCopyExtParams contiguousCopy = {1, totalBytes, 0, 0, 0};
-    DataCopyPad(activationInput, globalOutGm_[srcOffset], contiguousCopy, pad);
-    DataCopyPad(activationInput[halfBufferElemCount_], localOutGm_[srcOffset], contiguousCopy, pad);
-
-    // The gate layout [T,N] is the same flattened order as heads in [T,K].
-    // Each full 256-element tile contains headsPerTileRow_ consecutive gates,
-    // including when the tile straddles two tokens.
-    int64_t firstHead = firstTile * headsPerTileRow_;
-    int64_t gateCount = tileCount * headsPerTileRow_;
+    // Gate first, and enqueue it on its own.  The batch merge consumes the gate
+    // before the activation (the sigmoid stage runs first), so releasing the tiny
+    // gate burst independently lets the vector start on it without waiting for the
+    // two large activation bursts to land.
+    // The gate tensor is [T, N] and one segment covers exactly headsPerTileRow_
+    // heads of that flattened (token, head) order, so gate index =
+    // segment * headsPerTileRow_ stays valid even when a segment crosses a token.
+    LocalTensor<xDtype> gateInput = gateInQueue_.template AllocTensor<xDtype>();
+    int64_t firstHead = firstSegment * headsPerTileRow_;
+    int64_t gateCount = segmentCount * headsPerTileRow_;
     uint32_t gateBytes = static_cast<uint32_t>(gateCount * sizeof(xDtype));
     DataCopyExtParams gateCopy = {1, gateBytes, 0, 0, 0};
     DataCopyPad(gateInput, globalGateGm_[firstHead], gateCopy, pad);
     DataCopyPad(gateInput[gateSideOffset_], localGateGm_[firstHead], gateCopy, pad);
-
-    activationInQueue_.template EnQue(activationInput);
     gateInQueue_.template EnQue(gateInput);
+
+    LocalTensor<xDtype> activationInput = activationInQueue_.template AllocTensor<xDtype>();
+    int64_t srcOffset = firstSegment * tileRowLength_;
+    uint32_t totalBytes = static_cast<uint32_t>(segmentCount * tileRowLength_ * sizeof(xDtype));
+    DataCopyExtParams contiguousCopy = {1, totalBytes, 0, 0, 0};
+    DataCopyPad(activationInput, globalOutGm_[srcOffset], contiguousCopy, pad);
+    DataCopyPad(activationInput[halfBufferElemCount_], localOutGm_[srcOffset], contiguousCopy, pad);
+    activationInQueue_.template EnQue(activationInput);
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
@@ -368,13 +386,13 @@ ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeClaG
 
             uint32_t tileOffset = static_cast<uint32_t>(slot) * ONCE_ROW_LEN;
             __ubuf__ xDtype *globalHead0 = globalAddr + tileOffset;
-            __ubuf__ xDtype *globalHead1 = globalHead0 + 128;
+            __ubuf__ xDtype *globalHead1 = globalHead0 + D128_HEAD_ELEMS;
             __ubuf__ xDtype *localHead0 = localAddr + tileOffset;
-            __ubuf__ xDtype *localHead1 = localHead0 + 128;
+            __ubuf__ xDtype *localHead1 = localHead0 + D128_HEAD_ELEMS;
             __ubuf__ xDtype *outputHead0 = outputAddr + tileOffset;
-            __ubuf__ xDtype *outputHead1 = outputHead0 + 128;
+            __ubuf__ xDtype *outputHead1 = outputHead0 + D128_HEAD_ELEMS;
 
-            constexpr uint16_t d128VfsPerHead = static_cast<uint16_t>(128U / VF_LEN_FP32);
+            constexpr uint16_t d128VfsPerHead = static_cast<uint16_t>(D128_HEAD_ELEMS / VF_LEN_FP32);
             for (uint16_t vf = 0; vf < d128VfsPerHead; ++vf) {
                 uint32_t vfOffset = static_cast<uint32_t>(vf) * VF_LEN_FP32;
                 Reg::LoadAlign<xDtype, Reg::LoadDist::DIST_UNPACK_B16>(globalReg0, globalHead0 + vfOffset);
@@ -402,45 +420,42 @@ ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeClaG
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__aicore__ inline void
-ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeClaGateFullTileSingleAxis(
-    __ubuf__ xDtype *globalAddr, __ubuf__ xDtype *localAddr, __ubuf__ xDtype *globalGateRow,
-    __ubuf__ xDtype *localGateRow, __ubuf__ xDtype *outputAddr, uint16_t calcRows)
-{
-    uint16_t headsPerRow = static_cast<uint16_t>(headsPerTileRow_);
-    ComputeSigmoidSingleAxis(globalGateRow, localGateRow, static_cast<uint16_t>(calcRows * headsPerRow));
-    if (headSize_ == 128) {
-        ComputeClaGateSingleAxisD128(globalAddr, localAddr, outputAddr, calcRows);
-    } else {
-        ComputeClaGateSingleAxisD256(globalAddr, localAddr, outputAddr, calcRows);
-    }
-}
-
-template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 __aicore__ inline void ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ProcessBatchChunk(
-    int64_t firstTile, int64_t tileCount)
+    int64_t firstSegment, int64_t segmentCount)
 {
-    CopyInClaGateBatch(firstTile, tileCount);
+    CopyInClaGateBatch(firstSegment, segmentCount);
+
+    // The gate copy is tiny and the merge consumes the gate first, so dequeue the
+    // gate on its own and run the sigmoid stage while the two activation bursts
+    // are still in flight; only then wait for the activation buffers.
+    LocalTensor<xDtype> gateInput = gateInQueue_.template DeQue<xDtype>();
+    auto globalGateAddr = (__ubuf__ xDtype *)gateInput.GetPhyAddr();
+    auto localGateAddr = (__ubuf__ xDtype *)gateInput[gateSideOffset_].GetPhyAddr();
+    ComputeSigmoidSingleAxis(globalGateAddr, localGateAddr,
+                             static_cast<uint16_t>(segmentCount * headsPerTileRow_));
+    // The sigmoid stage is the only consumer of the gate tensors (the merge reads
+    // the sigmoid scratch), so release the gate slot now: the producer may start
+    // the next batch's gate copy while this batch's merge is still running.
+    gateInQueue_.template FreeTensor(gateInput);
 
     LocalTensor<xDtype> activationInput = activationInQueue_.template DeQue<xDtype>();
-    LocalTensor<xDtype> gateInput = gateInQueue_.template DeQue<xDtype>();
     LocalTensor<xDtype> mergedResult = mergedClaGateBuf_.template Get<xDtype>();
     auto globalAddr = (__ubuf__ xDtype *)activationInput.GetPhyAddr();
     auto localAddr = (__ubuf__ xDtype *)activationInput[halfBufferElemCount_].GetPhyAddr();
-    auto globalGateAddr = (__ubuf__ xDtype *)gateInput.GetPhyAddr();
-    auto localGateAddr = (__ubuf__ xDtype *)gateInput[gateSideOffset_].GetPhyAddr();
     auto mergedAddr = (__ubuf__ xDtype *)mergedResult.GetPhyAddr();
+    if (headSize_ == D128_HEAD_ELEMS) {
+        ComputeClaGateSingleAxisD128(globalAddr, localAddr, mergedAddr, static_cast<uint16_t>(segmentCount));
+    } else {
+        ComputeClaGateSingleAxisD256(globalAddr, localAddr, mergedAddr, static_cast<uint16_t>(segmentCount));
+    }
 
-    ComputeClaGateFullTileSingleAxis(globalAddr, localAddr, globalGateAddr, localGateAddr, mergedAddr,
-                                     static_cast<uint16_t>(tileCount));
     activationInQueue_.template FreeTensor(activationInput);
-    gateInQueue_.template FreeTensor(gateInput);
 
     if constexpr (scaleAlg == TPL_SCALE_ALG_0) {
-        // The full-width batch is contiguous in both merged data and logical
-        // row-scale order.  Process all rows in one VF invocation so constant
-        // setup, queue synchronization and GM copy-out are amortized across
-        // the batch, matching the core strategy used by DynamicMxQuant.
+        // Every segment of a batch is full width, so merged data and row-scale
+        // bytes are contiguous across the whole batch.  Process all segments in
+        // one VF invocation so constant setup, queue synchronization and GM
+        // copy-out are amortized, matching the core strategy used by DynamicMxQuant.
         LocalTensor<uint8_t> rowScaleTensor = rowScaleQueue_.template AllocTensor<uint8_t>();
         LocalTensor<uint8_t> rowDataTensor = rowDataQueue_.template AllocTensor<uint8_t>();
         LocalTensor<uint16_t> rowScaleReciprocalTensor = rowScaleReciprocalBuf_.template Get<uint16_t>();
@@ -448,25 +463,27 @@ __aicore__ inline void ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode,
         auto rowScaleAddr = (__ubuf__ uint8_t *)rowScaleTensor.GetPhyAddr();
         auto rowScaleReciprocalAddr = (__ubuf__ uint16_t *)rowScaleReciprocalTensor.GetPhyAddr();
 
+        // Single-axis reuses the (unused) column-reciprocal buffer as the
+        // compact per-MX-block max-exp scratch.
         LocalTensor<uint16_t> maxExpTensor = colScaleReciprocalBuf_.template Get<uint16_t>();
         auto maxExpAddr = (__ubuf__ uint16_t *)maxExpTensor.GetPhyAddr();
-        ComputeRowScaleOcpBatchCompact(static_cast<uint16_t>(tileCount), mergedAddr, rowScaleAddr,
+        ComputeRowScaleOcpBatchCompact(static_cast<uint16_t>(segmentCount), mergedAddr, rowScaleAddr,
                                         rowScaleReciprocalAddr, maxExpAddr);
         if constexpr (IsSameType<rowDataDtype, fp4x2_e2m1_t>::value ||
                       IsSameType<rowDataDtype, fp4x2_e1m2_t>::value) {
-            ComputeRowDataToFp4(static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(tileCount), mergedAddr,
+            ComputeRowDataToFp4(static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(segmentCount), mergedAddr,
                                 rowScaleReciprocalAddr, rowDataAddr, ONCE_ROW_LEN / BLOCK_SIZE);
         } else {
-            ComputeRowDataToFp8Compact(static_cast<uint16_t>(tileCount), mergedAddr, rowScaleReciprocalAddr,
+            ComputeRowDataToFp8Compact(static_cast<uint16_t>(segmentCount), mergedAddr, rowScaleReciprocalAddr,
                                        rowDataAddr);
         }
 
         rowScaleQueue_.template EnQue(rowScaleTensor);
         rowDataQueue_.template EnQue(rowDataTensor);
 
-        int64_t rowDataOutOffset = firstTile * tileRowLength_;
-        int64_t rowScaleOutOffset = firstTile * (tileRowLength_ / BLOCK_SIZE);
-        CopyOutRowOnlyBatch(rowDataOutOffset, rowScaleOutOffset, tileCount);
+        int64_t rowDataOutOffset = firstSegment * tileRowLength_;
+        int64_t rowScaleOutOffset = firstSegment * (tileRowLength_ / BLOCK_SIZE);
+        CopyOutRowOnlyBatch(rowDataOutOffset, rowScaleOutOffset, segmentCount);
         return;
     }
 
@@ -476,20 +493,22 @@ __aicore__ inline void ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode,
         LocalTensor<uint8_t> rowScaleTensor = rowScaleQueue_.template AllocTensor<uint8_t>();
         LocalTensor<uint8_t> rowDataTensor = rowDataQueue_.template AllocTensor<uint8_t>();
         LocalTensor<uint16_t> rowScaleReciprocalTensor = rowScaleReciprocalBuf_.template Get<uint16_t>();
-        LocalTensor<uint16_t> maxTensor = colScaleReciprocalBuf_.template Get<uint16_t>();
+        // Single-axis reuses the (unused) column-reciprocal buffer as the
+        // compact per-MX-block absmax scratch.
+        LocalTensor<uint16_t> absMaxTensor = colScaleReciprocalBuf_.template Get<uint16_t>();
         auto rowDataAddr = (__ubuf__ uint8_t *)rowDataTensor.GetPhyAddr();
         auto rowScaleAddr = (__ubuf__ uint8_t *)rowScaleTensor.GetPhyAddr();
         auto rowScaleReciprocalAddr = (__ubuf__ uint16_t *)rowScaleReciprocalTensor.GetPhyAddr();
-        auto maxAddr = (__ubuf__ uint16_t *)maxTensor.GetPhyAddr();
+        auto absMaxAddr = (__ubuf__ uint16_t *)absMaxTensor.GetPhyAddr();
         ComputeRowScaleCuBLASSingleAxis<true>(static_cast<uint16_t>(tileRowLength_),
-                                              static_cast<uint16_t>(tileCount), mergedAddr, rowDataAddr, rowScaleAddr,
-                                              rowScaleReciprocalAddr, maxAddr);
+                                              static_cast<uint16_t>(segmentCount), mergedAddr, rowDataAddr, rowScaleAddr,
+                                              rowScaleReciprocalAddr, absMaxAddr);
         rowScaleQueue_.template EnQue(rowScaleTensor);
         rowDataQueue_.template EnQue(rowDataTensor);
 
-        int64_t rowDataOutOffset = firstTile * tileRowLength_;
-        int64_t rowScaleOutOffset = firstTile * (tileRowLength_ / BLOCK_SIZE);
-        CopyOutRowOnlyBatch(rowDataOutOffset, rowScaleOutOffset, tileCount);
+        int64_t rowDataOutOffset = firstSegment * tileRowLength_;
+        int64_t rowScaleOutOffset = firstSegment * (tileRowLength_ / BLOCK_SIZE);
+        CopyOutRowOnlyBatch(rowDataOutOffset, rowScaleOutOffset, segmentCount);
         return;
     }
 
@@ -498,26 +517,26 @@ __aicore__ inline void ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode,
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 __aicore__ inline void
 ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode, scaleAlg>::CopyOutRowOnlyBatch(
-    int64_t rowDataOutOffset, int64_t rowScaleOutOffset, int64_t tileCount)
+    int64_t rowDataOutOffset, int64_t rowScaleOutOffset, int64_t segmentCount)
 {
     LocalTensor<uint8_t> rowDataLocal = rowDataQueue_.template DeQue<uint8_t>();
     LocalTensor<uint8_t> rowScaleLocal = rowScaleQueue_.template DeQue<uint8_t>();
 
-    int64_t dataBytesPerTile = tileRowLength_;
+    int64_t dataBytesPerSegment = tileRowLength_;
     int64_t rowDataOutOffsetNow = rowDataOutOffset;
     if constexpr (IsSameType<rowDataDtype, fp4x2_e2m1_t>::value ||
                   IsSameType<rowDataDtype, fp4x2_e1m2_t>::value) {
-        dataBytesPerTile /= DIGIT_TWO;
+        dataBytesPerSegment /= DIGIT_TWO;
         rowDataOutOffsetNow /= DIGIT_TWO;
     }
 
-    DataCopyExtParams rowDataCopy = {1, static_cast<uint32_t>(tileCount * dataBytesPerTile), 0, 0, 0};
+    DataCopyExtParams rowDataCopy = {1, static_cast<uint32_t>(segmentCount * dataBytesPerSegment), 0, 0, 0};
     DataCopyPad(rowDataGm_[rowDataOutOffsetNow], rowDataLocal, rowDataCopy);
 
-    constexpr uint32_t SCALE_BYTES_PER_TILE = ONCE_ROW_LEN / BLOCK_SIZE;
+    constexpr uint32_t SCALE_BYTES_PER_SEGMENT = ONCE_ROW_LEN / BLOCK_SIZE;
     // Full-width OCP batches produce dense scale bytes for both FP8 and FP4.
     DataCopyExtParams rowScaleCopy = {
-        1, static_cast<uint32_t>(tileCount * SCALE_BYTES_PER_TILE), 0, 0, 0};
+        1, static_cast<uint32_t>(segmentCount * SCALE_BYTES_PER_SEGMENT), 0, 0, 0};
     DataCopyPad(rowScaleGm_[rowScaleOutOffset], rowScaleLocal, rowScaleCopy);
     PipeBarrier<PIPE_MTE3>();
 
@@ -796,12 +815,14 @@ template <bool compactLayout>
 __aicore__ inline void
 ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeRowScaleCuBLASSingleAxis(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *xAddr, __ubuf__ uint8_t *rowDataAddr,
-    __ubuf__ uint8_t *rowScaleAddr, __ubuf__ uint16_t *rowScaleReciprocalAddr, __ubuf__ uint16_t *absMaxTempAddr)
+    __ubuf__ uint8_t *rowScaleAddr, __ubuf__ uint16_t *rowScaleReciprocalAddr, __ubuf__ uint16_t *absMaxAddr)
 {
     uint32_t outputDtypeInvMax = outputDtypeInvMax_;
     __ubuf__ xDtype *dataStartAddr = xAddr;
     __ubuf__ uint16_t *rowScaleReciprocalStartAddr = rowScaleReciprocalAddr;
-    __ubuf__ uint16_t *absMaxTempStartAddr = absMaxTempAddr;
+    // Phase 1 appends one compacted block maximum per row through this cursor;
+    // absMaxAddr itself keeps pointing at the base for the phase-2 read cursor.
+    __ubuf__ uint16_t *absMaxWriteAddr = absMaxAddr;
     PipeBarrier<PIPE_V>();
 
     // Keep the amax, scale/reciprocal and quantization phases in one vector scope,
@@ -826,10 +847,10 @@ ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeRowS
             Reg::And(oddAbs, (Reg::RegTensor<uint16_t> &)oddData, absMask, maskAll);
             Reg::Max(absMaxDim1, evenAbs, oddAbs, maskAll);
             Reg::ReduceDataBlock<AscendC::Reg::ReduceType::MAX>(absMaxDim1, absMaxDim1, maskAll);
-            Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(absMaxTempAddr, absMaxDim1, ureg,
+            Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(absMaxWriteAddr, absMaxDim1, ureg,
                                                                             dataLen / BLOCK_SIZE);
         }
-        Reg::StoreUnAlignPost(absMaxTempAddr, ureg, 0);
+        Reg::StoreUnAlignPost(absMaxWriteAddr, ureg, 0);
         AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
 
         // Phase 2: compute/scatter row scale and reciprocal from the compacted maxima.
@@ -869,13 +890,13 @@ ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeRowS
         Reg::Duplicate(nanReg32, static_cast<uint32_t>(NAN_CUSTOMIZATION));
         Reg::Duplicate(fp8NanReg32, MAX_EXP_FOR_FP8_IN_FP32);
 
-        __ubuf__ uint16_t *absMadataReadAddr = absMaxTempStartAddr;
+        __ubuf__ uint16_t *absMaxReadAddr = absMaxAddr;
         uint16_t scaleCount = dataLen / BLOCK_SIZE;
         uint16_t batchCount =
             ops::CeilDiv(static_cast<uint16_t>(blockCount * scaleCount), static_cast<uint16_t>(VF_LEN_FP32));
         for (uint16_t j = 0; j < batchCount; j++) {
             Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_UNPACK_B16>(
-                absMaxDim1, absMadataReadAddr, VF_LEN_FP32);
+                absMaxDim1, absMaxReadAddr, VF_LEN_FP32);
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>((Reg::RegTensor<float> &)max32,
                                                           (Reg::RegTensor<xDtype> &)absMaxDim1, maskAll);
             Reg::Compare<uint32_t, CMPMODE::LT>(cmpResult, max32, expMaskReg, maskAll32);
@@ -891,7 +912,7 @@ ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeRowS
             Reg::Compares<uint32_t, CMPMODE::GT>(p1, man32, HALF_FOR_MAN, p1);
             Reg::Or(p0, p0, p1, maskAll32);
             Reg::Adds(expAddOne32, exp32, 1, maskAll32);
-            Reg::Select(extractExp, expAddOne32, exp32, p0);
+            Reg::Select<uint32_t>(extractExp, expAddOne32, exp32, p0);
             Reg::Select<uint32_t>(extractExp, extractExp, fp8NanReg32, cmpResult);
             Reg::Select<uint32_t>(extractExp, extractExp, zeroReg32, zeroMask);
             Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(scaleBf16, extractExp);

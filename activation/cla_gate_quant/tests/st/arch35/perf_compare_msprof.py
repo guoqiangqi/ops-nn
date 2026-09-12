@@ -13,6 +13,10 @@ Workflow:
 Usage:
     python3 perf_compare_msprof.py --mode 7 --repeat 20
     python3 perf_compare_msprof.py --mode 7 --shape-index 0 --repeat 20
+    # drive the shape list from a B,T,N,D CSV (overrides the built-in SHAPES)
+    python3 perf_compare_msprof.py --mode 7 --shape-file /data/g00940185/ops-nn/generalized_shapes_with_odd.csv
+    # smoke-test only the first 2 shapes of the selected list
+    python3 perf_compare_msprof.py --mode 7 --limit 2
 
 Available modes are auto-generated from MODES config.
 """
@@ -52,127 +56,283 @@ def _ensure_runtime():
 # ============================================================================
 # User editable configuration
 # ============================================================================
+# Shape list, generated from /data/g00940185/ops-nn/generalized_shapes_with_odd.csv
+# (rows of B,T,N,D with B == 1, kept in file order).  Pass --shape-file to load such a
+# CSV at runtime instead of editing this list.
+#
+# Watch memory: the largest entries (T=32768, N=128, D=256) need 2 GiB per activation
+# tensor, i.e. ~10 GiB peak for the fused run plus the small-op chain temporaries.
 SHAPES = [
-    (1, 24, 128),
-    (1, 24, 256),
+    # T = 1
     (1, 64, 128),
     (1, 64, 256),
+    (1, 16, 128),
+    (1, 16, 256),
     (1, 96, 128),
     (1, 96, 256),
+    (1, 24, 128),
+    (1, 24, 256),
     (1, 128, 128),
     (1, 128, 256),
+    (1, 32, 128),
+    (1, 32, 256),
 
-    (8, 24, 128),
-    (8, 24, 256),
-    (8, 64, 128),
-    (8, 64, 256),
-    (8, 96, 128),
-    (8, 96, 256),
-    (8, 128, 128),
-    (8, 128, 256),
+    # T = 4
+    (4, 64, 128),
+    (4, 64, 256),
+    (4, 16, 128),
+    (4, 16, 256),
+    (4, 96, 128),
+    (4, 96, 256),
+    (4, 24, 128),
+    (4, 24, 256),
+    (4, 128, 128),
+    (4, 128, 256),
+    (4, 32, 128),
+    (4, 32, 256),
 
-    (16, 24, 128),
-    (16, 24, 256),
+    # T = 7
+    (7, 64, 128),
+    (7, 64, 256),
+    (7, 16, 128),
+    (7, 16, 256),
+    (7, 96, 128),
+    (7, 96, 256),
+    (7, 24, 128),
+    (7, 24, 256),
+    (7, 128, 128),
+    (7, 128, 256),
+    (7, 32, 128),
+    (7, 32, 256),
+
+    # T = 16
     (16, 64, 128),
     (16, 64, 256),
+    (16, 16, 128),
+    (16, 16, 256),
     (16, 96, 128),
     (16, 96, 256),
+    (16, 24, 128),
+    (16, 24, 256),
     (16, 128, 128),
     (16, 128, 256),
+    (16, 32, 128),
+    (16, 32, 256),
 
-    (32, 24, 128),
-    (32, 24, 256),
+    # T = 32
     (32, 64, 128),
     (32, 64, 256),
+    (32, 16, 128),
+    (32, 16, 256),
     (32, 96, 128),
     (32, 96, 256),
+    (32, 24, 128),
+    (32, 24, 256),
     (32, 128, 128),
     (32, 128, 256),
+    (32, 32, 128),
+    (32, 32, 256),
 
-    (45, 24, 128),
-    (45, 24, 256),
+    # T = 45
     (45, 64, 128),
     (45, 64, 256),
+    (45, 16, 128),
+    (45, 16, 256),
     (45, 96, 128),
     (45, 96, 256),
+    (45, 24, 128),
+    (45, 24, 256),
     (45, 128, 128),
     (45, 128, 256),
+    (45, 32, 128),
+    (45, 32, 256),
 
-    (64, 24, 128),
-    (64, 24, 256),
+    # T = 64
     (64, 64, 128),
     (64, 64, 256),
+    (64, 16, 128),
+    (64, 16, 256),
     (64, 96, 128),
     (64, 96, 256),
+    (64, 24, 128),
+    (64, 24, 256),
     (64, 128, 128),
     (64, 128, 256),
+    (64, 32, 128),
+    (64, 32, 256),
 
-    (96, 24, 128),
-    (96, 24, 256),
-    (96, 64, 128),
-    (96, 64, 256),
-    (96, 96, 128),
-    (96, 96, 256),
-    (96, 128, 128),
-    (96, 128, 256),
-
-    (128, 24, 128),
-    (128, 24, 256),
+    # T = 128
     (128, 64, 128),
     (128, 64, 256),
+    (128, 16, 128),
+    (128, 16, 256),
     (128, 96, 128),
     (128, 96, 256),
+    (128, 24, 128),
+    (128, 24, 256),
     (128, 128, 128),
     (128, 128, 256),
+    (128, 32, 128),
+    (128, 32, 256),
 
-    (256, 24, 128),
-    (256, 24, 256),
+    # T = 256
     (256, 64, 128),
     (256, 64, 256),
+    (256, 16, 128),
+    (256, 16, 256),
     (256, 96, 128),
     (256, 96, 256),
+    (256, 24, 128),
+    (256, 24, 256),
     (256, 128, 128),
     (256, 128, 256),
+    (256, 32, 128),
+    (256, 32, 256),
 
-    (512, 24, 128),
-    (512, 24, 256),
+    # T = 257
+    (257, 64, 128),
+    (257, 64, 256),
+    (257, 16, 128),
+    (257, 16, 256),
+    (257, 96, 128),
+    (257, 96, 256),
+    (257, 24, 128),
+    (257, 24, 256),
+    (257, 128, 128),
+    (257, 128, 256),
+    (257, 32, 128),
+    (257, 32, 256),
+
+    # T = 512
     (512, 64, 128),
     (512, 64, 256),
+    (512, 16, 128),
+    (512, 16, 256),
     (512, 96, 128),
     (512, 96, 256),
+    (512, 24, 128),
+    (512, 24, 256),
     (512, 128, 128),
     (512, 128, 256),
+    (512, 32, 128),
+    (512, 32, 256),
 
-    (1024, 24, 128),
-    (1024, 24, 256),
+    # T = 1024
     (1024, 64, 128),
     (1024, 64, 256),
+    (1024, 16, 128),
+    (1024, 16, 256),
     (1024, 96, 128),
     (1024, 96, 256),
+    (1024, 24, 128),
+    (1024, 24, 256),
     (1024, 128, 128),
     (1024, 128, 256),
+    (1024, 32, 128),
+    (1024, 32, 256),
 
-    (2048, 24, 128),
-    (2048, 24, 256),
+    # T = 2048
     (2048, 64, 128),
     (2048, 64, 256),
+    (2048, 16, 128),
+    (2048, 16, 256),
     (2048, 96, 128),
     (2048, 96, 256),
+    (2048, 24, 128),
+    (2048, 24, 256),
     (2048, 128, 128),
     (2048, 128, 256),
+    (2048, 32, 128),
+    (2048, 32, 256),
 
-    (4096, 24, 128),
-    (4096, 24, 256),
+    # T = 4096
     (4096, 64, 128),
     (4096, 64, 256),
+    (4096, 16, 128),
+    (4096, 16, 256),
     (4096, 96, 128),
     (4096, 96, 256),
+    (4096, 24, 128),
+    (4096, 24, 256),
     (4096, 128, 128),
     (4096, 128, 256),
+    (4096, 32, 128),
+    (4096, 32, 256),
 
+    # T = 8192
+    (8192, 64, 128),
+    (8192, 64, 256),
+    (8192, 16, 128),
+    (8192, 16, 256),
+    (8192, 96, 128),
+    (8192, 96, 256),
     (8192, 24, 128),
     (8192, 24, 256),
+    (8192, 128, 128),
+    (8192, 128, 256),
+    (8192, 32, 128),
+    (8192, 32, 256),
+
+    # T = 16384
+    (16384, 64, 128),
+    (16384, 64, 256),
+    (16384, 16, 128),
+    (16384, 16, 256),
+    (16384, 96, 128),
+    (16384, 96, 256),
+    (16384, 24, 128),
+    (16384, 24, 256),
+    (16384, 128, 128),
+    (16384, 128, 256),
+    (16384, 32, 128),
+    (16384, 32, 256),
+
+    # T = 32768
+    (32768, 64, 128),
+    (32768, 64, 256),
+    (32768, 16, 128),
+    (32768, 16, 256),
+    (32768, 96, 128),
+    (32768, 96, 256),
+    (32768, 24, 128),
+    (32768, 24, 256),
+    (32768, 128, 128),
+    (32768, 128, 256),
+    (32768, 32, 128),
+    (32768, 32, 256),
 ]
+
+
+def _load_shapes_from_csv(path):
+    """Load a `B,T,N,D[,remark]` shape CSV (e.g. generalized_shapes_with_odd.csv).
+
+    The operator takes a 3D TND input, so a batch column greater than 1 is folded
+    into the token dimension: `(B, T, N, D)` becomes `(B*T, N, D)`.  Header rows,
+    blank rows and comments are skipped; duplicates are removed keeping the file
+    order.
+    """
+    shapes = []
+    seen = set()
+    with open(path, newline="", encoding="utf-8") as f:
+        for row in csv.reader(f):
+            if not row:
+                continue
+            cells = [c.strip() for c in row]
+            if not cells[0] or cells[0].upper() in ("B", "T"):
+                continue
+            try:
+                b, t, n, d = (int(cells[0]), int(cells[1]), int(cells[2]), int(cells[3]))
+            except (IndexError, ValueError):
+                continue
+            shape = (b * t, n, d)
+            if shape in seen:
+                continue
+            seen.add(shape)
+            shapes.append(shape)
+    if not shapes:
+        raise ValueError(f"no shape parsed from {path}")
+    return shapes
+
 
 INPUT_DTYPE = "bf16"
 
@@ -313,10 +473,10 @@ def _make_inputs(shape, device):
 # Inner mode: this code is executed under msprof.
 # ============================================================================
 
-def inner_main(mode, shape_index, repeat, device):
+def inner_main(mode, shapes, shape_index, repeat, device):
     _ensure_runtime()
     torch.npu.set_device(device)
-    shape = SHAPES[shape_index]
+    shape = shapes[shape_index]
     inputs = _make_inputs(shape, device)
     warmup = max(2, repeat // 4)
 
@@ -470,21 +630,35 @@ def main():
                         help="internal flag: run under msprof")
     parser.add_argument("--collect-only", action="store_true",
                         help="do not run msprof; collect/analyze existing PROF results in --work-dir")
+    parser.add_argument("--shape-file", default=None,
+                        help="optional B,T,N,D[,remark] CSV (e.g. generalized_shapes_with_odd.csv); "
+                             "overrides the built-in SHAPES list")
+    parser.add_argument("--limit", type=int, default=0,
+                        help="only profile the first N shapes of the selected list (0 means all)")
     args = parser.parse_args()
 
     mode = next((m for m in MODES if m["mode"] == args.mode), None)
     if mode is None:
         parser.error(f"invalid --mode {args.mode}")
 
+    all_shapes = _load_shapes_from_csv(args.shape_file) if args.shape_file else SHAPES
+
     if args.inner:
         if args.shape_index < 0:
             parser.error("--inner requires --shape-index")
-        inner_main(mode, args.shape_index, args.repeat, args.device)
+        if args.shape_index >= len(all_shapes):
+            parser.error(f"--shape-index {args.shape_index} out of range (0..{len(all_shapes) - 1})")
+        inner_main(mode, all_shapes, args.shape_index, args.repeat, args.device)
         return
 
-    shapes = SHAPES if args.shape_index < 0 else [SHAPES[args.shape_index]]
+    if args.shape_index >= 0:
+        if args.shape_index >= len(all_shapes):
+            parser.error(f"--shape-index {args.shape_index} out of range (0..{len(all_shapes) - 1})")
+        shapes = [all_shapes[args.shape_index]]
+    else:
+        shapes = all_shapes if args.limit <= 0 else all_shapes[:args.limit]
     if not shapes:
-        parser.error("SHAPES is empty")
+        parser.error("shape list is empty")
 
     script = Path(__file__).resolve()
     work_root = Path(args.work_dir) if args.work_dir else Path(tempfile.mkdtemp(prefix="msprof_cla_"))
@@ -581,6 +755,9 @@ def main():
             f"{sys.executable} {script} --inner --mode {args.mode} "
             f"--shape-index {idx} --repeat {args.repeat} --device {args.device}"
         )
+        if args.shape_file:
+            # The inner process re-loads the same file so shape indices stay valid.
+            app_cmd += f" --shape-file {args.shape_file}"
         cmd = [
             "msprof",
             f"--output={prof_output}",

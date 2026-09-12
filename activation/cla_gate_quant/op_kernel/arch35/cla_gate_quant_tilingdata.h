@@ -28,14 +28,14 @@ struct ClaGateQuantTilingData {
     int64_t headNum;      // head 数量 N
     int64_t headDim;      // 每个 head 的 D（128 或 256）
     int64_t dualAxisFlag; // 1: dual-axis, 0: tail-axis single
-    int64_t rowTileNum;   // tail-axis single: 扁平 [T,K] 流的 256 元素 tile 数
+    int64_t rowTileNum;   // tail-axis single: 扁平 [T,K] 流的 segment（256 元素段）总数
     int64_t colTileNum;   // tail-axis single: 保留字段，固定为 1
-    int64_t rowBlockSize; // tail-axis single: 正常行块行数
-    int64_t rowTailSize;  // tail-axis single: 行尾块行数
-    int64_t colBlockSize; // tail-axis single: 正常列块列数
-    int64_t colTailSize;  // tail-axis single: 扁平流最终 tile 的有效元素数
+    int64_t rowBlockSize; // tail-axis single: 保留字段，固定为 1
+    int64_t rowTailSize;  // tail-axis single: 保留字段，固定为 1
+    int64_t colBlockSize; // tail-axis single: segment 宽度（256），整除时 colTailSize 与它相等
+    int64_t colTailSize;  // tail-axis single: 扁平流最后一个 segment 的有效元素数
     int64_t batchCount;   // tail-axis single: 每个核的最大 UB batch 数
-    int64_t batchSize;    // tail-axis single: 每个 UB batch 包含的 256 列块数
+    int64_t batchSize;    // tail-axis single: 每个 UB batch 包含的 segment 数
 };
 
 #endif // OPS_NN_CLA_GATE_QUANT_TILINGDATA_H
