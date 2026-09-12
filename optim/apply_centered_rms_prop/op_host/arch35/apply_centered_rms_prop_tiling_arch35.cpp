@@ -79,8 +79,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
                     return ge::GRAPH_FAILED);
         auto shape = context->GetInputShape(idx);
         OP_CHECK_NULL_WITH_CONTEXT(context, shape);
-        OP_CHECK_IF(shape->GetStorageShape().GetDimNum() > MAX_RANK ||
-                        shape->GetOriginShape().GetDimNum() > MAX_RANK,
+        OP_CHECK_IF(shape->GetStorageShape().GetDimNum() > MAX_RANK || shape->GetOriginShape().GetDimNum() > MAX_RANK,
                     OP_LOGE(context->GetNodeName(), "Input %s rank must not exceed 8.", inputNames[idx]),
                     return ge::GRAPH_FAILED);
     }
@@ -104,12 +103,11 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         auto inputShape = context->GetInputShape(idx);
         OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
         const auto& shape = inputShape->GetStorageShape();
-        OP_CHECK_IF(
-            shape.GetDimNum() > 1 || shape.GetShapeSize() != 1,
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), inputNames[idx],
-                                                   Ops::Base::ToString(shape).c_str(),
-                                                   "The input must be scalar or a one-element vector"),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(shape.GetDimNum() > 1 || shape.GetShapeSize() != 1,
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), inputNames[idx],
+                                                           Ops::Base::ToString(shape).c_str(),
+                                                           "The input must be scalar or a one-element vector"),
+                    return ge::GRAPH_FAILED);
     }
 
     *totalIdx = varShape.GetShapeSize();
@@ -131,11 +129,11 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
                                                           Ops::Base::ToString(dt).c_str(),
                                                           "The dtype must be one of DT_FLOAT16, DT_FLOAT or DT_BF16"),
                     return ge::GRAPH_FAILED);
-        OP_CHECK_IF(dt != *dataType,
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), inputNames[idx],
-                                                          Ops::Base::ToString(dt).c_str(),
-                                                          "The dtype must be the same as var"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            dt != *dataType,
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), inputNames[idx],
+                                                  Ops::Base::ToString(dt).c_str(), "The dtype must be the same as var"),
+            return ge::GRAPH_FAILED);
     }
 
     return ge::GRAPH_SUCCESS;
