@@ -199,7 +199,6 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> swiglu_group_quant_v2(
     TORCH_CHECK(quantMode == kMxQuantMode, "V2 quant_mode must be 1");
     TORCH_CHECK(blockSize == 0 || blockSize == kMxBlockSize, "V2 block_size must be 0 or 32");
     TORCH_CHECK(roundScale, "V2 round_scale must be true");
-    TORCH_CHECK(!outputOrigin, "V2 output_origin=True is not supported");
     TORCH_CHECK(dim == -1, "V2 only supports dim=-1");
     TORCH_CHECK(!interleaved, "V2 interleaved=True is not supported");
     TORCH_CHECK(!scale.has_value() || !scale->defined(), "V2 scale must be None for mode 1");
@@ -231,7 +230,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> swiglu_group_quant_v2(
                              x.options().dtype(GetQuantOutputScalarType(yAclType)));
     at::Tensor yScale = at::empty(GetScaleShape(x, groupIndex, quantMode),
                                   x.options().dtype(GetFp8ScalarType(ACL_FLOAT8_E8M0)));
-    at::Tensor yOrigin = at::empty({0}, x.options());
+    at::Tensor yOrigin = outputOrigin ? at::empty(GetSwigluShape(x), x.options()) : at::empty({0}, x.options());
     TensorWrapper yWrapper{y, yAclType};
     TensorWrapper yScaleWrapper{yScale, ACL_FLOAT8_E8M0};
     TensorWrapper yOriginWrapper{yOrigin, ConvertToAclDataType(yOrigin.scalar_type())};

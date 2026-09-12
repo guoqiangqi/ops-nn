@@ -110,13 +110,14 @@ __aicore__ inline void CopyOutStridedRows(const LocalTensor<T>& local, const Glo
     DataCopyPad(output, local, params);
 }
 
-template <typename T0, typename T1, typename TW, bool hasClamp, bool hasWeight, bool prepareScale1 = true>
+template <typename T0, typename T1, typename TW, bool hasClamp, bool hasWeight, bool prepareScale1 = true,
+          bool outputOrigin = false>
 __simd_vf__ inline void PrepareUAndScale1Vf(__ubuf__ float* uAddr, __ubuf__ uint8_t* scaleAddr,
                                             __ubuf__ float* invScaleAddr, __ubuf__ T0* aAddr, __ubuf__ T0* bAddr,
                                             __ubuf__ TW* weightAddr, float clampLimit, float alpha, float bias,
                                             uint16_t rows, uint16_t loopCount, uint32_t colAlignT,
                                             uint32_t colAlignFloat, uint32_t invScaleAlign, uint16_t vlLen,
-                                            uint32_t scaleStoreCount)
+                                            uint32_t scaleStoreCount, __ubuf__ T0* originAddr)
 {
     RegTensor<float> weight;
     RegTensor<TW> weightPacked;
@@ -193,6 +194,14 @@ __simd_vf__ inline void PrepareUAndScale1Vf(__ubuf__ float* uAddr, __ubuf__ uint
             Cast<float, T0, SwigluGroupQuant::traitB16ToB32Layout1>(b1, bPacked, allB16);
             ActivationV2<T0>(y0Layout, a0, b0, tmp, one, allF32, clampLimit, alpha, bias, hasClamp);
             ActivationV2<T0>(y1Layout, a1, b1, tmp, one, allF32, clampLimit, alpha, bias, hasClamp);
+            // yOrigin is the activation result before applying the row weight.
+            if constexpr (outputOrigin) {
+                Interleave(y0, y1, y0Layout, y1Layout);
+                SwigluGroupQuant::StoreOutputData<T0>(originAddr, y0, allF32,
+                    row * colAlignT + 2 * loop * SwigluGroupQuant::VL_FP32);
+                SwigluGroupQuant::StoreOutputData<T0>(originAddr, y1, allF32,
+                    row * colAlignT + (2 * loop + 1) * SwigluGroupQuant::VL_FP32);
+            }
             if constexpr (hasWeight) {
                 Mul(y0Layout, y0Layout, weight, allF32);
                 Mul(y1Layout, y1Layout, weight, allF32);
@@ -240,12 +249,13 @@ __simd_vf__ inline void PrepareUAndScale1Vf(__ubuf__ float* uAddr, __ubuf__ uint
     }
 }
 
-template <typename T0, typename T1, typename TW, bool hasClamp, bool hasWeight, bool prepareScale1 = true>
+template <typename T0, typename T1, typename TW, bool hasClamp, bool hasWeight, bool prepareScale1 = true,
+          bool outputOrigin = false>
 __aicore__ inline void PrepareUAndScale1(const LocalTensor<float>& u, const LocalTensor<uint8_t>& scale,
                                          const LocalTensor<float>& invScale, const LocalTensor<T0>& a,
                                          const LocalTensor<T0>& b, const LocalTensor<TW>& weight, float clampLimit,
                                          float alpha, float bias, uint16_t rows, uint32_t storageCols,
-                                         uint32_t validCols)
+                                         uint32_t validCols, __ubuf__ T0* originAddr = nullptr)
 {
     const uint16_t vlLen = SwigluGroupQuant::REPEAT_SIZE / sizeof(T0);
     // Only valid vector segments produce U/scale data.  The final unaligned
@@ -256,11 +266,11 @@ __aicore__ inline void PrepareUAndScale1(const LocalTensor<float>& u, const Loca
     const uint32_t invScaleAlign = SwigluGroupQuant::RoundUp<float>(SwigluGroupQuant::CeilDiv(storageCols, 8));
     const uint32_t tailCols = validCols - static_cast<uint32_t>(loops - 1) * vlLen;
     const uint32_t scaleStoreCount = 2 * SwigluGroupQuant::CeilDiv(tailCols, 64);
-    AscendC::VF_CALL<PrepareUAndScale1Vf<T0, T1, TW, hasClamp, hasWeight, prepareScale1>>(
+    AscendC::VF_CALL<PrepareUAndScale1Vf<T0, T1, TW, hasClamp, hasWeight, prepareScale1, outputOrigin>>(
         (__ubuf__ float*)u.GetPhyAddr(), (__ubuf__ uint8_t*)scale.GetPhyAddr(), (__ubuf__ float*)invScale.GetPhyAddr(),
         (__ubuf__ T0*)a.GetPhyAddr(), (__ubuf__ T0*)b.GetPhyAddr(),
         hasWeight ? (__ubuf__ TW*)weight.GetPhyAddr() : nullptr, clampLimit, alpha, bias, rows, loops, colAlignT,
-        colAlignFloat, invScaleAlign, vlLen, scaleStoreCount);
+        colAlignFloat, invScaleAlign, vlLen, scaleStoreCount, originAddr);
 }
 
 __simd_callee__ inline void QuantizeRoute1SegmentAndUpdateMax(

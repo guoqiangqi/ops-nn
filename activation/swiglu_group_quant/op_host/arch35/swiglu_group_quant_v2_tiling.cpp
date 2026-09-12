@@ -96,8 +96,9 @@ ge::graphStatus SwigluGroupQuantV2Tiling::ReadContract()
                 OP_LOGE(context_->GetNodeName(), "V2 block_size must be 0 or 32"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(roundScale == nullptr || !*roundScale,
                 OP_LOGE(context_->GetNodeName(), "V2 round_scale must be true"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(outputOrigin != nullptr && *outputOrigin,
-                OP_LOGE(context_->GetNodeName(), "V2 output_origin=true is not supported"), return ge::GRAPH_FAILED);
+    if (outputOrigin != nullptr && *outputOrigin) {
+        flags_ |= V2_OUTPUT_ORIGIN;
+    }
     OP_CHECK_IF(*dim != -1, OP_LOGE(context_->GetNodeName(), "V2 only supports dim=-1"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(*interleaved, OP_LOGE(context_->GetNodeName(), "V2 interleaved=true is not supported"),
                 return ge::GRAPH_FAILED);
@@ -182,8 +183,8 @@ ge::graphStatus SwigluGroupQuantV2Tiling::ValidateOutputs() const
                 OP_LOGE(context_->GetNodeName(), "V2 y shape is invalid"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(scale.GetShapeSize() != t_ * ((h_ + 63) / 64) * 2,
                 OP_LOGE(context_->GetNodeName(), "V2 y_scale shape is invalid"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(origin.GetShapeSize() != 0,
-                OP_LOGE(context_->GetNodeName(), "V2 y_origin must be an empty placeholder"),
+    OP_CHECK_IF(origin.GetShapeSize() != ((flags_ & V2_OUTPUT_ORIGIN) != 0 ? t_ * h_ : 0),
+                OP_LOGE(context_->GetNodeName(), "V2 y_origin shape does not match output_origin"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -196,6 +197,10 @@ ge::graphStatus SwigluGroupQuantV2Tiling::BuildPlan()
     usedCoreCount_ = (t_ + rowOfFormerBlock_ - 1) / rowOfFormerBlock_;
     rowOfTailBlock_ = t_ - (usedCoreCount_ - 1) * rowOfFormerBlock_;
     rowFactor_ = std::min<int64_t>(rowOfFormerBlock_, 64);
+    // FP4 repacking scratch and optional origin queues do not fit a 64-row tile.
+    if (IsFp4(dstType_) || (flags_ & V2_OUTPUT_ORIGIN) != 0) {
+        rowFactor_ = std::min<int64_t>(rowFactor_, 32);
+    }
     const int64_t inputBytes = 4 * rowFactor_ * dFactor_ * 2;
     const int64_t uBytes = Align32(rowFactor_ * dFactor_ * 4);
     int64_t yBytes = 2 * Align32(rowFactor_ * dFactor_);
@@ -209,7 +214,8 @@ ge::graphStatus SwigluGroupQuantV2Tiling::BuildPlan()
     const int64_t scaleBytes = 2 * Align32(rowFactor_ * ((dFactor_ + 31) / 32 + 1));
     const int64_t invBytes = Align32(rowFactor_ * Align32(((dFactor_ + 7) / 8) * 4));
     const int64_t weightBytes = (flags_ & V2_HAS_WEIGHT) == 0 ? 0 : 2 * Align32(rowFactor_ * 4);
-    plannedBytes_ = inputBytes + uBytes + yBytes + scaleBytes + invBytes + weightBytes + kUbGuardBytes;
+    const int64_t originBytes = (flags_ & V2_OUTPUT_ORIGIN) == 0 ? 0 : 4 * rowFactor_ * dFactor_;
+    plannedBytes_ = inputBytes + uBytes + yBytes + scaleBytes + invBytes + weightBytes + originBytes + kUbGuardBytes;
     OP_CHECK_IF(plannedBytes_ > static_cast<int64_t>(ubSize_),
                 OP_LOGE(context_->GetNodeName(), "V2 UB plan %ld exceeds available %lu", plannedBytes_, ubSize_),
                 return ge::GRAPH_FAILED);
