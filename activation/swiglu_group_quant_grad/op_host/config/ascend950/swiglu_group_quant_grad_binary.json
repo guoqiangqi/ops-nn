@@ -9,6 +9,7 @@
           "index": 0,
           "dtype": "float16",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
@@ -19,6 +20,7 @@
           "index": 1,
           "dtype": "float16",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
@@ -29,6 +31,7 @@
           "index": 2,
           "dtype": "float32",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "optional",
           "shape": [
             -2
@@ -39,6 +42,7 @@
           "index": 3,
           "dtype": "float16",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "optional",
           "shape": [
             -2
@@ -49,6 +53,7 @@
           "index": 4,
           "dtype": "int64",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "optional",
           "shape": [
             -2
@@ -61,6 +66,7 @@
           "index": 0,
           "dtype": "float16",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
@@ -71,6 +77,7 @@
           "index": 1,
           "dtype": "float32",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "optional",
           "shape": [
             -2
@@ -81,6 +88,7 @@
           "index": 2,
           "dtype": "float8_e4m3fn",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
@@ -91,6 +99,7 @@
           "index": 3,
           "dtype": "float8_e8m0",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
@@ -101,6 +110,7 @@
           "index": 4,
           "dtype": "float8_e4m3fn",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
@@ -111,6 +121,7 @@
           "index": 5,
           "dtype": "float8_e8m0",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
@@ -168,6 +179,7 @@
           "index": 0,
           "dtype": "bfloat16",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
@@ -178,6 +190,7 @@
           "index": 1,
           "dtype": "bfloat16",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
@@ -188,6 +201,7 @@
           "index": 2,
           "dtype": "float32",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "optional",
           "shape": [
             -2
@@ -198,6 +212,7 @@
           "index": 3,
           "dtype": "bfloat16",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "optional",
           "shape": [
             -2
@@ -208,6 +223,7 @@
           "index": 4,
           "dtype": "int64",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "optional",
           "shape": [
             -2
@@ -220,6 +236,7 @@
           "index": 0,
           "dtype": "bfloat16",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
@@ -230,6 +247,7 @@
           "index": 1,
           "dtype": "float32",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "optional",
           "shape": [
             -2
@@ -240,6 +258,7 @@
           "index": 2,
           "dtype": "float8_e4m3fn",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
@@ -250,6 +269,7 @@
           "index": 3,
           "dtype": "float8_e8m0",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
@@ -260,6 +280,7 @@
           "index": 4,
           "dtype": "float8_e4m3fn",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
@@ -270,6 +291,7 @@
           "index": 5,
           "dtype": "float8_e8m0",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
@@ -327,6 +349,7 @@
           "index": 0,
           "dtype": "float32",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
@@ -337,6 +360,7 @@
           "index": 1,
           "dtype": "float32",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
@@ -347,6 +371,7 @@
           "index": 2,
           "dtype": "float32",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "optional",
           "shape": [
             -2
@@ -357,6 +382,7 @@
           "index": 3,
           "dtype": "float32",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "optional",
           "shape": [
             -2
@@ -367,6 +393,7 @@
           "index": 4,
           "dtype": "int64",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "optional",
           "shape": [
             -2
@@ -379,6 +406,7 @@
           "index": 0,
           "dtype": "float32",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
@@ -389,6 +417,7 @@
           "index": 1,
           "dtype": "float32",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "optional",
           "shape": [
             -2
@@ -399,6 +428,7 @@
           "index": 2,
           "dtype": "float8_e4m3fn",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
@@ -409,6 +439,7 @@
           "index": 3,
           "dtype": "float8_e8m0",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
@@ -419,6 +450,7 @@
           "index": 4,
           "dtype": "float8_e4m3fn",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
@@ -429,6 +461,7 @@
           "index": 5,
           "dtype": "float8_e8m0",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
@@ -479,62 +512,62 @@
       ]
     },
     {
-      "bin_filename": "SwigluGroupQuantGradMx_float16toe4m3",
+      "bin_filename": "SwigluGroupQuantGrad_float16toe4m3",
       "inputs": [
         {
           "name": "grad_y",
           "index": 0,
           "dtype": "float16",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "x",
           "index": 1,
           "dtype": "float16",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight",
           "index": 2,
           "dtype": "float32",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "y_origin",
           "index": 3,
           "dtype": "float16",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
           "index": 4,
           "dtype": "int64",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -543,66 +576,66 @@
           "index": 0,
           "dtype": "float16",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "grad_weight",
           "index": 1,
           "dtype": "float32",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "y1",
           "index": 2,
           "dtype": "float8_e4m3fn",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "mxscale1",
           "index": 3,
           "dtype": "float8_e8m0",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "y2",
           "index": 4,
           "dtype": "float8_e4m3fn",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "mxscale2",
           "index": 5,
           "dtype": "float8_e8m0",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
@@ -649,62 +682,62 @@
       ]
     },
     {
-      "bin_filename": "SwigluGroupQuantGradMx_bfloat16toe4m3",
+      "bin_filename": "SwigluGroupQuantGrad_bfloat16toe4m3",
       "inputs": [
         {
           "name": "grad_y",
           "index": 0,
           "dtype": "bfloat16",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "x",
           "index": 1,
           "dtype": "bfloat16",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight",
           "index": 2,
           "dtype": "float32",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "y_origin",
           "index": 3,
           "dtype": "bfloat16",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
           "index": 4,
           "dtype": "int64",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -713,66 +746,66 @@
           "index": 0,
           "dtype": "bfloat16",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "grad_weight",
           "index": 1,
           "dtype": "float32",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "y1",
           "index": 2,
           "dtype": "float8_e4m3fn",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "mxscale1",
           "index": 3,
           "dtype": "float8_e8m0",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "y2",
           "index": 4,
           "dtype": "float8_e4m3fn",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "mxscale2",
           "index": 5,
           "dtype": "float8_e8m0",
           "format": "ND",
+          "format_match_mode": "FormatAgnostic",
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
@@ -810,6 +843,346 @@
           "name": "dst_type",
           "dtype": "int",
           "value": 36
+        },
+        {
+          "name": "block_size",
+          "dtype": "int",
+          "value": 32
+        }
+      ]
+    },
+    {
+      "bin_filename": "SwigluGroupQuantGrad_float16toe5m2",
+      "inputs": [
+        {
+          "name": "grad_y",
+          "index": 0,
+          "dtype": "float16",
+          "format": "ND",
+          "format_match_mode": "FormatAgnostic",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "x",
+          "index": 1,
+          "dtype": "float16",
+          "format": "ND",
+          "format_match_mode": "FormatAgnostic",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "weight",
+          "index": 2,
+          "dtype": "float32",
+          "format": "ND",
+          "format_match_mode": "FormatAgnostic",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "y_origin",
+          "index": 3,
+          "dtype": "float16",
+          "format": "ND",
+          "format_match_mode": "FormatAgnostic",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "group_index",
+          "index": 4,
+          "dtype": "int64",
+          "format": "ND",
+          "format_match_mode": "FormatAgnostic",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "grad_x",
+          "index": 0,
+          "dtype": "float16",
+          "format": "ND",
+          "format_match_mode": "FormatAgnostic",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "grad_weight",
+          "index": 1,
+          "dtype": "float32",
+          "format": "ND",
+          "format_match_mode": "FormatAgnostic",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "y1",
+          "index": 2,
+          "dtype": "float8_e5m2",
+          "format": "ND",
+          "format_match_mode": "FormatAgnostic",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "mxscale1",
+          "index": 3,
+          "dtype": "float8_e8m0",
+          "format": "ND",
+          "format_match_mode": "FormatAgnostic",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "y2",
+          "index": 4,
+          "dtype": "float8_e5m2",
+          "format": "ND",
+          "format_match_mode": "FormatAgnostic",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "mxscale2",
+          "index": 5,
+          "dtype": "float8_e8m0",
+          "format": "ND",
+          "format_match_mode": "FormatAgnostic",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "attrs": [
+        {
+          "name": "clamp_limit",
+          "dtype": "float",
+          "value": -1.0
+        },
+        {
+          "name": "dim",
+          "dtype": "int",
+          "value": -1
+        },
+        {
+          "name": "alpha",
+          "dtype": "float",
+          "value": 1.702
+        },
+        {
+          "name": "bias",
+          "dtype": "float",
+          "value": 1.0
+        },
+        {
+          "name": "interleaved",
+          "dtype": "bool",
+          "value": false
+        },
+        {
+          "name": "quant_mode",
+          "dtype": "int",
+          "value": 5
+        },
+        {
+          "name": "dst_type",
+          "dtype": "int",
+          "value": 35
+        },
+        {
+          "name": "block_size",
+          "dtype": "int",
+          "value": 32
+        }
+      ]
+    },
+    {
+      "bin_filename": "SwigluGroupQuantGrad_bfloat16toe5m2",
+      "inputs": [
+        {
+          "name": "grad_y",
+          "index": 0,
+          "dtype": "bfloat16",
+          "format": "ND",
+          "format_match_mode": "FormatAgnostic",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "x",
+          "index": 1,
+          "dtype": "bfloat16",
+          "format": "ND",
+          "format_match_mode": "FormatAgnostic",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "weight",
+          "index": 2,
+          "dtype": "float32",
+          "format": "ND",
+          "format_match_mode": "FormatAgnostic",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "y_origin",
+          "index": 3,
+          "dtype": "bfloat16",
+          "format": "ND",
+          "format_match_mode": "FormatAgnostic",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "group_index",
+          "index": 4,
+          "dtype": "int64",
+          "format": "ND",
+          "format_match_mode": "FormatAgnostic",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "grad_x",
+          "index": 0,
+          "dtype": "bfloat16",
+          "format": "ND",
+          "format_match_mode": "FormatAgnostic",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "grad_weight",
+          "index": 1,
+          "dtype": "float32",
+          "format": "ND",
+          "format_match_mode": "FormatAgnostic",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "y1",
+          "index": 2,
+          "dtype": "float8_e5m2",
+          "format": "ND",
+          "format_match_mode": "FormatAgnostic",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "mxscale1",
+          "index": 3,
+          "dtype": "float8_e8m0",
+          "format": "ND",
+          "format_match_mode": "FormatAgnostic",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "y2",
+          "index": 4,
+          "dtype": "float8_e5m2",
+          "format": "ND",
+          "format_match_mode": "FormatAgnostic",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "mxscale2",
+          "index": 5,
+          "dtype": "float8_e8m0",
+          "format": "ND",
+          "format_match_mode": "FormatAgnostic",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "attrs": [
+        {
+          "name": "clamp_limit",
+          "dtype": "float",
+          "value": -1.0
+        },
+        {
+          "name": "dim",
+          "dtype": "int",
+          "value": -1
+        },
+        {
+          "name": "alpha",
+          "dtype": "float",
+          "value": 1.702
+        },
+        {
+          "name": "bias",
+          "dtype": "float",
+          "value": 1.0
+        },
+        {
+          "name": "interleaved",
+          "dtype": "bool",
+          "value": false
+        },
+        {
+          "name": "quant_mode",
+          "dtype": "int",
+          "value": 5
+        },
+        {
+          "name": "dst_type",
+          "dtype": "int",
+          "value": 35
         },
         {
           "name": "block_size",
