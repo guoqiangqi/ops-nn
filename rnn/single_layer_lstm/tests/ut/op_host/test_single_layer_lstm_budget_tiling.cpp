@@ -56,7 +56,8 @@ const uint32_t IN_BYTES[] = {4U, 2U};
 
 void CheckForward(uint32_t inBytes)
 {
-    const uint32_t c0In = SingleLayerLstmCube::C0_BYTES / inBytes;
+    /* ONE FRACTAL FOR BOTH EXTENTS AND ALL THREE DTYPES: the cube reads fp32 in both phases. */
+    const uint32_t c0In = SingleLayerLstmFwd::C0F;
     for (const Shape& s : SHAPES) {
         char label[160];
         const uint32_t mBlk = SingleLayerLstmFwd::PickRowsPerBlock(s.b, SingleLayerLstmBudget::MAX_CLUSTERS);
@@ -71,10 +72,8 @@ void CheckForward(uint32_t inBytes)
         uint32_t kChunk = 0;
         uint32_t nc = 0; // columns of one gate per cube pass -- phase A's N chunk
         const bool ok = SingleLayerLstmBudget::PickProjTiling(mBlk, s.i, s.h, s.t, inBytes, &tChunk, &kChunk, &nc);
-        /* A shape whose input_size is not a multiple of the NARROW fractal is refused at fp16 and
-         * bf16 and accepted at fp32, and that asymmetry is the point of running the sweep twice:
-         * I=24 is a legal fp32 shape and an illegal fp16 one. Asserting `ok` unconditionally would
-         * have hidden whichever of the two directions was wrong. */
+        /* The sweep still runs at both widths, but input_size's rule no longer separates them --
+         * what `inBytes` still moves is phase B's UB staging and the workspace images. */
         if (s.i % c0In != 0) {
             Expect(!ok, label);
             continue;
@@ -83,20 +82,20 @@ void CheckForward(uint32_t inBytes)
         if (!ok) {
             continue;
         }
-        /* The two divisibility rules the kernel's addressing depends on. tChunk must divide T or the
-         * A tile leaves holes between batch rows; kChunk must divide I or the innermost loop needs a
-         * second fractal count. */
+        /* tChunk must still divide T: the A tile lays row r's timesteps at NZ rows
+         * [r*tChunk, r*tChunk + tc), so a short last chunk would leave GAPS between the batch rows.
+         * kChunk carries no such rule -- its last block is simply narrower. */
         Expect(s.t % tChunk == 0, label);
-        Expect(s.i % kChunk == 0, label);
+        /* kChunk no longer has to divide input_size -- the last block is short. What it must be is
+         * positive, no wider than input_size, and a whole number of fractals. */
+        Expect(kChunk >= 1 && kChunk <= SingleLayerLstmCube::CeilAlign(s.i, c0In) && kChunk % c0In == 0, label);
         /* nChunk has no divisibility rule -- the last chunk is simply shorter, the way phase B's is
          * -- but it must be positive and must not exceed the gate it chunks. */
         Expect(nc >= 1 && nc <= s.h, label);
 
         /* Re-derive phase A's footprints independently of the picker and check them against the
          * capacities, so a picker that returns a too-large chunk is caught here rather than on chip. */
-        /* c0 follows the CALLER's width here, because these are phase A's tiles. The L0C tile and
-         * the drained plane below stay at 4 bytes -- the cube accumulates in fp32 whatever it was
-         * fed, and the epilogue computes in fp32. */
+        /* Everything below is fp32: phase A's operands as well as its L0C tile and drained plane. */
         const uint32_t c0 = c0In;
         const uint32_t m = tChunk * mBlk;
         const uint32_t rows = SingleLayerLstmCube::CeilDiv(mBlk, 2);
@@ -112,20 +111,19 @@ void CheckForward(uint32_t inBytes)
         /* The bias tile is fp32 and sits in L1 beside the A and B tiles. It is in this sum because
          * SingleLayerLstmProj::Layout takes it; leaving it out was an under-count of BtElems(H)*4
          * bytes that only ever bites at the capacity boundary. */
-        const uint32_t l1 = SingleLayerLstmCube::CeilAlign(a1 * inBytes, SingleLayerLstmCube::C0_BYTES) +
-                            SingleLayerLstmCube::CeilAlign(bt * inBytes, SingleLayerLstmCube::C0_BYTES) +
+        const uint32_t l1 = SingleLayerLstmCube::CeilAlign(a1 * 4U, SingleLayerLstmCube::C0_BYTES) +
+                            SingleLayerLstmCube::CeilAlign(bt * 4U, SingleLayerLstmCube::C0_BYTES) +
                             SingleLayerLstmCube::CeilAlign(SingleLayerLstmCube::BtElems(nc) * 4U, SingleLayerLstmCube::C0_BYTES);
         const uint32_t ub = SingleLayerLstmCube::CeilAlign(tChunk * rows * nc * 4U, SingleLayerLstmCube::C0_BYTES) +
                             SingleLayerLstmCube::CeilAlign(SingleLayerLstmBudget::GATES * nc * 4U, SingleLayerLstmCube::C0_BYTES);
-        Expect(a2 * inBytes <= SingleLayerLstmCube::CAP_L0A, label);
-        Expect(bt * inBytes <= SingleLayerLstmCube::CAP_L0B, label);
-        /* HALF THE L0C CAP AT 2-BYTE OPERANDS. Measured on Ascend950PR_9599: phase A raises AICORE
-         * error 171 ("multi-bit ECC error when fixpipe reads L0C") at fp16 above roughly 160 KB,
-         * while fp32 runs 224 KB clean -- see the note on `capL0C` in single_layer_lstm_budget.h.
-         * The bound is unexplained, so it is asserted here rather than left as a comment: a later
-         * change that raises it because "L0C is fp32 and should not care" fails this line. */
-        const uint32_t capL0C = (inBytes < 4U) ? (SingleLayerLstmCube::CAP_L0C / 2) : SingleLayerLstmCube::CAP_L0C;
-        Expect(cc * 4U <= capL0C, label);
+        Expect(a2 * 4U <= SingleLayerLstmCube::CAP_L0A, label);
+        Expect(bt * 4U <= SingleLayerLstmCube::CAP_L0B, label);
+        /* THE WHOLE L0C CAP AT EVERY DTYPE. It was halved at 2-byte operands against a measured,
+         * unexplained fault; the operands are fp32 in this phase now, so the condition cannot be
+         * reached and the halving is gone. If a fault ever appears with fp32 operands, this is the
+         * line to tighten -- and the shape that showed the old one (T=448 B=8 I=16 H=64 fp16) is in
+         * the device sweep. */
+        Expect(cc * 4U <= SingleLayerLstmCube::CAP_L0C, label);
         Expect(l1 <= SingleLayerLstmCube::CAP_L1, label);
         Expect(ub <= SingleLayerLstmCube::CAP_UB, label);
 
@@ -161,15 +159,31 @@ void CheckRefusals()
      * hidden_size is bounded by phase B and the epilogue, which are fp32 whatever the caller sent.
      * Checking only one width would leave either half of that free to be wrong. */
     Expect(SingleLayerLstmBudget::PickProjTiling(8, 24, 64, 8, 4, &a, &b, &nc), "accept I=24 at fp32");
-    Expect(!SingleLayerLstmBudget::PickProjTiling(8, 24, 64, 8, 2, &a, &b, &nc), "refuse I=24 at fp16/bf16");
+    /* AND AT THE NARROW DTYPES TOO. This line read `!...` while phase A took the caller's width;
+     * the cube reads fp32 in both phases now, so input_size follows the fp32 fractal at all three. */
+    Expect(SingleLayerLstmBudget::PickProjTiling(8, 24, 64, 8, 2, &a, &b, &nc), "accept I=24 at fp16/bf16");
     Expect(SingleLayerLstmBudget::PickProjTiling(8, 32, 24, 8, 2, &a, &b, &nc), "accept H=24 at fp16/bf16");
     // H below the fp32 fractal width, at every dtype.
     Expect(!SingleLayerLstmBudget::PickProjTiling(8, 32, 12, 8, 4, &a, &b, &nc), "refuse H=12 at fp32");
     Expect(!SingleLayerLstmBudget::PickProjTiling(8, 32, 12, 8, 2, &a, &b, &nc), "refuse H=12 at fp16/bf16");
     Expect(!SingleLayerLstmBudget::RecurrenceFits(64, 12, 8, 8, 4), "refuse H=12 in the recurrence");
     Expect(!SingleLayerLstmBudget::RecurrenceFits(64, 12, 8, 8, 2), "refuse H=12 in the recurrence at fp16/bf16");
-    // mBlk must divide the batch exactly, or SplitA's srcStride differs on the last block.
-    Expect(!SingleLayerLstmBudget::RecurrenceFits(65, 64, 8, 8, 4), "refuse mBlk that does not divide B");
+    /* mBlk NEED NOT DIVIDE THE BATCH. This line read `!...` while the split had to be exact; each
+     * cluster now builds its Layout from its own row count, so the short last block is
+     * self-consistent -- and requiring a divisor put the whole batch on one cluster whenever B had
+     * no small factor. What is still refused is an mBlk larger than the batch. */
+    Expect(SingleLayerLstmBudget::RecurrenceFits(65, 64, 8, 8, 4), "accept mBlk that does not divide B");
+    Expect(!SingleLayerLstmBudget::RecurrenceFits(65, 64, 8, 66, 4), "refuse mBlk larger than B");
+    /* THE BATCHES THAT USED TO HAVE NO USABLE SPLIT. A prime batch has no divisor at or below the
+     * cluster cap other than 1, so the old rule handed every row to one cluster: B=4097 gave 4097
+     * rows and B=2049 gave 683, and the per-AIV UB planes then had no chunk narrow enough. Ceiling
+     * division caps them at ceil(B/16). */
+    for (uint32_t b : {257U, 513U, 1025U, 2049U, 4097U}) {
+        const uint32_t m = SingleLayerLstmFwd::PickRowsPerBlock(b, SingleLayerLstmBudget::MAX_CLUSTERS);
+        Expect(m == SingleLayerLstmCube::CeilDiv(b, SingleLayerLstmBudget::MAX_CLUSTERS),
+               "a batch with no small divisor still spreads over every cluster");
+        Expect(SingleLayerLstmBudget::RecurrenceFits(b, 512, 2, m, 4), "... and the recurrence fits");
+    }
     /* HIDDEN SIZE ON ITS OWN NO LONGER REFUSES ANYTHING, AND THAT IS THE PROPERTY UNDER TEST.
      * Both axes of the recurrence GEMM are tiled and each of the three residencies degrades into a
      * stream rather than into a refusal, so what H changes is the SCHEDULE. These cases pin the
@@ -206,58 +220,64 @@ void CheckRefusals()
         Expect(aSplit.aTileElems == aSplit.aChunkElems, "... and both buffers hold one k-chunk");
         Expect(SingleLayerLstmBudget::RecurrenceFits(16, 8192, 8, 16, 4), "... and the shape is still accepted");
     }
-    /* The one thing the narrow dtypes add: an fp32 image of W_hh^T in workspace, and ONLY once the
-     * weights stream. One copy for the whole grid, so it does not scale with blockDim. */
-    Expect(SingleLayerLstmBudget::RecurrenceWeightImageFloats(16, 176, 8, 16, 2) == 0,
-           "no weight image while the gates are resident");
-    Expect(SingleLayerLstmBudget::RecurrenceWeightImageFloats(16, 184, 8, 16, 4) == 0,
-           "no weight image at fp32: the cube reads the caller's own weight");
-    Expect(SingleLayerLstmBudget::RecurrenceWeightImageFloats(16, 184, 8, 16, 2) == 4U * 184U * 184U,
-           "one [H, 4H] fp32 image once the gates stream at fp16/bf16");
+    /* What the narrow dtypes add: fp32 images of BOTH slabs the cube reads, unconditionally -- the
+     * cube never takes the caller's width, so residency no longer decides whether an image exists.
+     * One copy for the whole grid, so neither scales with blockDim. */
+    Expect(SingleLayerLstmBudget::ProjInputImageFloats(8, 16, 32, 4) == 0, "no x image at fp32");
+    Expect(SingleLayerLstmBudget::WeightImageFloats(32, 176, 4) == 0, "no weight image at fp32");
+    Expect(SingleLayerLstmBudget::ProjInputImageFloats(8, 16, 32, 2) == 8ULL * 16 * 32,
+           "x image is [T, B, I] at fp16/bf16");
+    Expect(SingleLayerLstmBudget::WeightImageFloats(32, 176, 2) == (32ULL + 176) * 4 * 176,
+           "weight image is [I+H, 4H] at fp16/bf16, both phases' rows in one slab");
+    Expect(SingleLayerLstmBudget::WeightImageFloats(32, 184, 2) == (32ULL + 184) * 4 * 184,
+           "... and residency does not change it");
     // Zero extents.
     Expect(!SingleLayerLstmBudget::PickProjTiling(0, 32, 64, 8, 4, &a, &b, &nc), "refuse mBlk=0");
     Expect(!SingleLayerLstmBudget::PickProjTiling(8, 32, 64, 0, 4, &a, &b, &nc), "refuse T=0");
     Expect(!SingleLayerLstmBudget::PickProjTiling(8, 32, 64, 8, 0, &a, &b, &nc), "refuse inBytes=0");
 
-    /* The L0C cap in action, on the shape that first exposed it. At T=448 B=8 I=16 H=64 both widths
-     * would pick the SAME chunk from the L0A rule -- tChunk 448, m 896, a 224 KB L0C tile -- and on
-     * device only the narrow one faults. So the narrow arm must come back smaller, and "matching
-     * what fp32 chose" is not the rule; the cap is. */
+    /* THE SHAPE THAT FIRST EXPOSED THE NARROW L0C BOUND, kept as a regression anchor. At
+     * T=448 B=8 I=16 H=64 both widths used to pick the same chunk from the L0A rule -- tChunk 448,
+     * m 896, a 224 KB L0C tile -- and on device only the narrow one raised AICORE error 171. The
+     * answer then was to halve the cap for 2-byte operands. Phase A feeds the cube fp32 at every
+     * dtype now, so the two widths pick the SAME tiling here and both are checked against the whole
+     * cap. The device sweep still runs this shape at all three dtypes. */
     uint32_t tc32 = 0, kc32 = 0, nc32 = 0, tc16 = 0, kc16 = 0, nc16 = 0;
     Expect(SingleLayerLstmBudget::PickProjTiling(2, 16, 64, 448, 4, &tc32, &kc32, &nc32), "T=448 I=16 fp32 tiles");
     Expect(SingleLayerLstmBudget::PickProjTiling(2, 16, 64, 448, 2, &tc16, &kc16, &nc16), "T=448 I=16 fp16 tiles");
-    Expect(tc32 == 448, "fp32 takes the whole time axis in one pass here");
-    /* THE L0C TILE IS [m, projNChunk], NOT [m, H]. This line read `tc16 * mBlk * CeilAlign(H,16) * 4`
-     * back when one cube pass produced a whole gate, and it then also measured the wrong thing in a
-     * second way: the M extent is CeilAlign(m, 16), not m. Now that the N axis is tiled the narrow
-     * arm keeps the whole time axis AND stays under the cap, by taking a narrower N -- which is a
-     * better trade than halving tChunk, and is exactly what this assertion must be written against
-     * or it pins a schedule instead of the bound. */
-    Expect(SingleLayerLstmCube::CeilAlign(tc16 * 2U, SingleLayerLstmCube::CUBE_BLOCK) *
-                   SingleLayerLstmCube::CeilAlign(nc16, SingleLayerLstmCube::CUBE_BLOCK) * 4U <=
-               SingleLayerLstmCube::CAP_L0C / 2,
-           "fp16 stays inside half the L0C cap");
+    Expect(tc32 == tc16 && kc32 == kc16 && nc32 == nc16,
+           "the two widths pick the same phase A tiling: the cube sees fp32 either way");
     Expect(SingleLayerLstmCube::CeilAlign(tc32 * 2U, SingleLayerLstmCube::CUBE_BLOCK) *
                    SingleLayerLstmCube::CeilAlign(nc32, SingleLayerLstmCube::CUBE_BLOCK) * 4U <=
                SingleLayerLstmCube::CAP_L0C,
-           "fp32 stays inside the whole L0C cap");
+           "and it stays inside the whole L0C cap");
 }
 
-/* The row split has to be total: for EVERY batch in range the picker must return an mBlk that divides
- * it exactly and leaves the cluster count within bounds. A batch it cannot split is a shape the
- * operator refuses, and SingleLayerLstmSupports() in op_api asks this same picker before choosing the
- * node -- so a hole here becomes an aclnnLSTM call that dies at launch instead of falling back. */
+/* The row split has to be total and it has to COVER: for every batch in range the picker must return
+ * a positive mBlk, the resulting cluster count must stay within bounds, and those clusters together
+ * must account for every row with none left over and none of them empty. Exact division is no
+ * longer required -- the last block may be short -- but a gap or an empty cluster would silently
+ * drop or double-count rows, so both are checked here rather than left to the device. */
 void CheckRowSplit()
 {
-    for (uint32_t batch = 1; batch <= 256; ++batch) {
+    for (uint32_t batch = 1; batch <= 4100; ++batch) {
         const uint32_t mBlk = SingleLayerLstmFwd::PickRowsPerBlock(batch, SingleLayerLstmBudget::MAX_CLUSTERS);
         char label[80];
         std::snprintf(label, sizeof(label), "row split at B=%u", batch);
-        Expect(mBlk != 0 && batch % mBlk == 0, label);
-        if (mBlk == 0 || batch % mBlk != 0) {
+        Expect(mBlk >= 1, label);
+        if (mBlk == 0) {
             continue;
         }
-        Expect(batch / mBlk <= SingleLayerLstmBudget::MAX_CLUSTERS, label);
+        const uint32_t blocks = SingleLayerLstmCube::CeilDiv(batch, mBlk);
+        Expect(blocks <= SingleLayerLstmBudget::MAX_CLUSTERS, label);
+        Expect((blocks - 1) * mBlk < batch, label); // no empty last cluster
+        uint32_t covered = 0;
+        for (uint32_t blk = 0; blk < blocks; ++blk) {
+            const uint32_t rows = SingleLayerLstmFwd::RowsOfBlock(batch, mBlk, blk * mBlk);
+            Expect(rows >= 1 && rows <= mBlk, label);
+            covered += rows;
+        }
+        Expect(covered == batch, label);
     }
 }
 

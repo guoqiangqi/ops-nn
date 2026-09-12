@@ -114,7 +114,7 @@ TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_accepts_a_supported_shape
     ASSERT_GT(tiling->tChunk, 0U);
     ASSERT_GT(tiling->kChunk, 0U);
     EXPECT_EQ(static_cast<uint32_t>(T) % tiling->tChunk, 0U);
-    EXPECT_EQ(static_cast<uint32_t>(I) % tiling->kChunk, 0U);
+    EXPECT_GT(tiling->kChunk, 0U); // kChunk need not divide I: the last block is short
     EXPECT_EQ(tiling->rowsPerBlock * tiling->blockDim, static_cast<uint32_t>(B));
     /* The workspace offsets must be strictly increasing, or two of the four regions alias and the
      * recurrence reads the projection's bytes -- which builds, runs, and returns wrong numbers. */
@@ -204,7 +204,7 @@ TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_accepts_fp16)
     ASSERT_TRUE(ExecuteTiling(para, info));
     ASSERT_GE(info.tilingDataSize, sizeof(SingleLayerLstmTilingData));
     const auto* tiling = reinterpret_cast<const SingleLayerLstmTilingData*>(info.tilingData.get());
-    EXPECT_EQ(static_cast<uint32_t>(I) % tiling->kChunk, 0U);
+    EXPECT_GT(tiling->kChunk, 0U); // kChunk need not divide I: the last block is short
     EXPECT_EQ(static_cast<uint32_t>(T) % tiling->tChunk, 0U);
 }
 
@@ -225,20 +225,28 @@ TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_accepts_bf16)
  * halves are asserted: a check that only ran at one width would leave the other free to be wrong,
  * and both directions of that mistake are silent -- a refused shape reads as "unsupported" and an
  * accepted one reads as a precision bug. */
-TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_input_size_alignment_follows_the_dtype)
+/* I=24 is a multiple of 8 and not of 16. IT IS ACCEPTED AT ALL THREE DTYPES, and this test asserted
+ * the opposite while phase A took the caller's width into the cube: the narrow fractal is 16
+ * elements, so I=24 was an fp32-only shape. Phase A widens x and w[0:I] to fp32 now, so input_size
+ * follows the fp32 fractal like hidden_size does, and the two extents finally share one rule. */
+TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_input_size_alignment_does_not_follow_the_dtype)
 {
-    /* ExecuteTiling, not ExecuteTestCase, for the arms that must SUCCEED: the latter's success path
-     * also compares the workspace list against an expectation, and the default expectation is
-     * empty, so a shape that tiles correctly fails on the one workspace this operator requests. */
+    /* ExecuteTiling, not ExecuteTestCase: the latter's success path also compares the workspace list
+     * against an expectation, and the default expectation is empty, so a shape that tiles correctly
+     * fails on the one workspace this operator requests. */
     TilingInfo info;
     auto fp32 = MakePara(T, B, 24, H, "UNIDIRECTIONAL", "ifjo");
     EXPECT_TRUE(ExecuteTiling(fp32, info)) << "I=24 must tile at fp32";
 
     auto fp16 = MakePara(T, B, 24, H, "UNIDIRECTIONAL", "ifjo", -1, false, ge::DT_FLOAT16);
-    ExecuteTestCase(fp16, ge::GRAPH_FAILED);
+    EXPECT_TRUE(ExecuteTiling(fp16, info)) << "I=24 must tile at fp16 too";
 
     auto bf16 = MakePara(T, B, 24, H, "UNIDIRECTIONAL", "ifjo", -1, false, ge::DT_BF16);
-    ExecuteTestCase(bf16, ge::GRAPH_FAILED);
+    EXPECT_TRUE(ExecuteTiling(bf16, info)) << "I=24 must tile at bf16 too";
+
+    /* 12 is not a multiple of 8 and is refused at every dtype. */
+    auto bad = MakePara(T, B, 12, H, "UNIDIRECTIONAL", "ifjo", -1, false, ge::DT_FLOAT16);
+    ExecuteTestCase(bad, ge::GRAPH_FAILED);
 }
 
 TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_hidden_size_alignment_does_not_follow_the_dtype)
