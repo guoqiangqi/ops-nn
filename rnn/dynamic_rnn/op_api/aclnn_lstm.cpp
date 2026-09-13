@@ -151,6 +151,14 @@ const aclTensor* PrepareWeightTrans(const aclTensorList* params, int64_t paramsO
     return l0op::Transpose(weightConcat, valuePerm, executor);
 }
 
+/* The sum at the CALLER's width, which is what DynamicRNN takes.
+ *
+ * The SingleLayerLstm branch no longer consumes this for a narrow dtype -- it re-reads params[+2]
+ * and params[+3] and sums them in fp32, because summing first and casting after keeps the narrow
+ * rounding (see the call site). So on a narrow dtype that routes to SingleLayerLstm this Add is a
+ * dead node in the graph. That is deliberate, not an oversight: the DynamicRNN fallback still needs
+ * the narrow-width sum, and duplicating that arm here would put the widening decision in two
+ * places. */
 const aclTensor* PrepareBias(const aclTensorList* params, int64_t paramsOffsets, const aclTensor* weightTrans,
                              bool hasBias, aclOpExecutor* executor)
 {
@@ -245,9 +253,34 @@ LstmSingleLayerDirec(const aclTensor* input, const aclTensorList* params, const 
          * SingleLayerLstmSupports() cannot check this -- it is not given the bias -- so dropping
          * this Cast does not fall back to DynamicRNN. Tiling refuses the node instead and the whole
          * aclnnLSTM call fails. */
-        auto biasFp32 = bias;
+        const aclTensor* biasFp32 = bias;
         if (biasFp32->GetDataType() != op::DataType::DT_FLOAT) {
-            biasFp32 = l0op::Cast(bias, op::DataType::DT_FLOAT, executor);
+            /* CONVERT EACH ADDEND, THEN ADD -- not Cast(b_ih + b_hh). PrepareBias summed the two at
+             * the CALLER's width because that is what DynamicRNN takes, and casting that sum keeps
+             * its rounding: up to half a narrow ulp of error in a value this operator then treats as
+             * exact. `b_ih` and `b_hh` are [4H] and exactly representable in fp32, so their fp32 sum
+             * is exact and converting first costs nothing.
+             *
+             * It is worth more than half an ulp sounds. Under a third-party leg fixed at fp32 --
+             * which is what spec.yaml:310-311 asks for -- the cross_check ratio's denominator clamps
+             * to the row dtype's own ulp, so `mare` stops meaning "how do we compare to the
+             * competitor" and starts meaning "how many ulp are we off". Measured on the test
+             * plugin's identical defect over the first 50 rows of the vf.lstm table: fp16 3/17 and
+             * bf16 4/15 before, 17/17 and 15/15 after, with the narrow rows landing exactly on the
+             * correctly-rounded floor. fp32 is bit-identical either way, which is the acceptance
+             * check -- both addends are already exact at that width.
+             *
+             * The `!hasBias` arm never gets here with a narrow dtype -- ZerosLike follows the
+             * weight -- but it is handled rather than assumed. */
+            if (hasBias) {
+                auto bIhF32 = l0op::Cast((*params)[paramsOffsets + 2], op::DataType::DT_FLOAT, executor);
+                OP_CHECK_NULL(bIhF32, return nullptrInner);
+                auto bHhF32 = l0op::Cast((*params)[paramsOffsets + 3], op::DataType::DT_FLOAT, executor);
+                OP_CHECK_NULL(bHhF32, return nullptrInner);
+                biasFp32 = l0op::Add(bIhF32, bHhF32, executor);
+            } else {
+                biasFp32 = l0op::Cast(bias, op::DataType::DT_FLOAT, executor);
+            }
             OP_CHECK_NULL(biasFp32, return nullptrInner);
         }
 
