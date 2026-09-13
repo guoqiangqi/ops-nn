@@ -144,6 +144,7 @@ function(gen_opgraph_symbol)
             c_sec
             -Wl,--no-as-needed
             register
+            acl_rt
             -Wl,--as-needed
             -Wl,--whole-archive
             rt2_registry_static
