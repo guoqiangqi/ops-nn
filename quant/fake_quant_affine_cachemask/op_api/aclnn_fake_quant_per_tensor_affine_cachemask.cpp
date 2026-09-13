@@ -168,7 +168,11 @@ aclnnStatus aclnnFakeQuantPerTensorAffineCachemaskGetWorkspaceSize(const aclTens
         fakeQuantOut = const_cast<aclTensor*>(selfContiguous);
         fakeQuantMask = const_cast<aclTensor*>(GetOutputTensorWithValueTrue(out, uniqueExecutor.get()));
     } else {
-        int64_t tensorSize = (int64_t)(selfContiguous->GetViewShape().GetDim(0));
+        // A scalar (0-dim) self has no dim 0 to index; per-tensor scale/zeroPoint
+        // broadcast over the single element, so its broadcast shape is [1].
+        int64_t tensorSize = selfContiguous->GetViewShape().GetDimNum() > 0
+                                 ? (int64_t)(selfContiguous->GetViewShape().GetDim(0))
+                                 : 1;
         int64_t tensorShape[1] = {tensorSize};
         auto expectShape = uniqueExecutor.get()->AllocIntArray(tensorShape, 1);
         CHECK_RET(expectShape != nullptr, ACLNN_ERR_INNER_NULLPTR);
