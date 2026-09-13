@@ -264,6 +264,8 @@ ge::graphStatus TilingFuncInplaceApplyAdaMax(gert::TilingContext* context)
 
     uint32_t blockDim = (multicore.numCores > 0) ? static_cast<uint32_t>(multicore.numCores) : 1U;
     context->SetBlockDim(blockDim);
+    // Kernel calls SyncAll between Process stages; blocks must run in one wave.
+    context->SetScheduleMode(1);
 
     size_t* ws = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, ws);

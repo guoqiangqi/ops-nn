@@ -108,6 +108,9 @@ ge::graphStatus ClippedSwigluGradTiling::PostTiling()
 {
     context_->SetTilingKey(GetTilingKey());
     context_->SetBlockDim(coreNumAll_);
+    // Kernel calls SyncAll between main loop and the isGroup zero-init tail, so all
+    // blocks must be scheduled in one wave (batch schedule mode).
+    context_->SetScheduleMode(1);
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     return ge::GRAPH_SUCCESS;

@@ -56,6 +56,9 @@ ge::graphStatus AdaptiveMaxPool3dGradTilingSimt::PostTiling()
     blockNum = std::max(blockNum, static_cast<int64_t>(1));
     context_->SetBlockDim(blockNum);
     context_->SetLocalMemorySize(ubSize_ - DCACHE_SIZE);
+    // Kernel's Process() calls SyncAll between zero-init and accumulation, so all
+    // blocks must run in one wave (batch schedule mode), like the normal tiling path.
+    context_->SetScheduleMode(1);
     return ge::GRAPH_SUCCESS;
 }
 

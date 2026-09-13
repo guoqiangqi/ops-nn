@@ -1100,6 +1100,9 @@ ge::graphStatus Tiling4GroupNormSiluQuantRegBase(gert::TilingContext* context)
 
     // block dim, tilingKey
     context->SetBlockDim(tilingData.get_realCoreNum());
+    // The split-reduce kernel calls SyncAll between its two reduction passes;
+    // blocks must run in one wave (batch schedule mode).
+    context->SetScheduleMode(1);
     context->SetTilingKey(tilingData.get_tilingKey());
     size_t* workspaces = context->GetWorkspaceSizes(1);
     workspaces[0] = sysWorkspaceSize + splitUserWs;
