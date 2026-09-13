@@ -38,8 +38,17 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
         OPTIONS OPS_PROTO_SEPARATE 1 OPS_PROJECT_NAME ${prefix} OPS_ACLNN_GEN ${need_gen_aclnn}
         OUT_DIR ${out_src_path}
       )
-      execute_process(COMMAND bash -c "rm -fr ${out_src_path}/*.ini"
-        COMMAND 
+      # 清旧 ini 必须**先于** op_build 完成: 同一个 execute_process 里的多条 COMMAND 是管道,
+      # CMake 并发拉起, 于是 `rm ... *.ini` 的 glob 展开与 op_build 写 ini 抢跑。宿主上 bash
+      # 起得快 (~2ms), rm 抢在写之前, 看不出问题; 容器里 bash 起一次要 ~55ms, 慢过 op_build
+      # 写 ini 的 ~50ms, rm 反手把刚生成的 ini 删了 -- 后面 ascendc_impl_build.py 解析出 0 个
+      # 算子, tbe/dynamic/ 空, 构建挂在 cp 上。改用 CMake 自己的删除, 时序就是确定的。
+      file(GLOB stale_ini ${out_src_path}/*.ini)
+      if(stale_ini)
+        file(REMOVE ${stale_ini})
+      endif()
+      execute_process(
+        COMMAND
           ${CMAKE_COMMAND} -E env OPS_PROTO_SEPARATE=1 OPS_PROJECT_NAME=${prefix} OPS_ACLNN_GEN=${need_gen_aclnn}
           OPS_PRODUCT_NAME=${ASCEND_COMPUTE_UNIT} ${OP_BUILD_TOOL} ${out_src_path}/libascend_all_ops.so ${out_src_path}
       )

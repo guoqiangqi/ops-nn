@@ -183,7 +183,10 @@ function(add_ops_impl_target)
           COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/util/gen_compile_option.sh ${cur_op_pairs}
           COMMAND rm -rf ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
           COMMAND touch ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
-          DEPENDS merge_ini_${compute_unit} ${OPIMPL_OUT_DIR}/.impl_timestamp
+          # gen_kernel_options 写 tbe/config/kernel-options-<soc>.ini, gen_compile_option.sh 读它。
+          # 少了这条依赖两者在 -j 下是平级的: 读方先跑就取不到 options, 生成的 tbe/dynamic/*.py
+          # 落成 '{}', 算子的 kernel 编译宏被静默丢掉 -- 构建照样 0 error, 只是产物不一样。
+          DEPENDS merge_ini_${compute_unit} ${OPIMPL_OUT_DIR}/.impl_timestamp gen_kernel_options
         )
       endif()
       add_custom_target(gen_compile_options_${compute_unit} ALL
