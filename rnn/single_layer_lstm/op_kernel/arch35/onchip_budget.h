@@ -87,6 +87,21 @@ CH_BOTH uint32_t BtElems(uint32_t n)
     return CeilAlign(n * static_cast<uint32_t>(sizeof(float)), BT_ALIGN) / static_cast<uint32_t>(sizeof(float));
 }
 
+/* THE BIAS TABLE IS 4 KB AND IT HOLDS ONE GATE'S ROW, so hidden_size is bounded at
+ * CAP_BT / 4 = 1024 -- for EVERY dtype, because the table takes fp32 and nothing else.
+ *
+ * MEASURED, after it faulted. The persistent path caps hidden_size near 176 on W_hh^T's L1
+ * residency, so this bound sat below that one and was never reached; the T == 1 fast path removes
+ * the residency, and at 2-byte operands its own extents then allow hidden_size up to 2048. Swept on
+ * device: H = 1024 runs clean and H = 1032 -- the next legal value, and the first whose
+ * BtElems(H) * 4 = 4160 exceeds 4096 -- raises 507015 with the exception reported on the AIV. The
+ * boundary is exactly this arithmetic and it moved with nothing else: a stripe carrying 5120 bytes
+ * per AIV at H = 640 runs clean, so it is the TABLE that is full, not a transfer that is too long.
+ *
+ * Raising it needs the N axis of the GEMM blocked, so that one pass computes at most 1024 columns
+ * of a gate and loads only that slice of the bias. That is a different change. */
+CH_BOTH bool BtFits(uint32_t n) { return BtElems(n) * static_cast<uint32_t>(sizeof(float)) <= CAP_BT; }
+
 /* C0 in ELEMENTS for T. This is the one place the fractal's type dependence lives. */
 template <typename T>
 CH_BOTH constexpr uint32_t C0()

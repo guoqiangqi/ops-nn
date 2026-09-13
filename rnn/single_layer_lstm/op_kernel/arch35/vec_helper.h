@@ -99,8 +99,38 @@ __aicore__ inline void SigmoidVec(const AscendC::LocalTensor<float>& dst, const 
  *
  * So: odd polynomial near zero (the result is x*(1 + O(x^2)), so relative precision survives), exp
  * form away from it (no cancellation there -- the answer is not near zero), joined by a Select.
- * Coefficients are the devkit's own minimax set with its 0.55 cutoff: the numerics were already
- * solved there, just not wired to the default. Measured 2 ULP on dav_3510.
+ *
+ * THE COEFFICIENTS ARE NOT THE DEVKIT'S ANY MORE, AND THE REASON IS MEASURED.
+ * tanh_3510_impl.h's SUBSECTION_COMPENSATION set is a degree-3 minimax in x^2 whose worst RELATIVE
+ * error over [0, 0.55] is 1.21e-07 -- 1.02x fp32 eps, i.e. the FIT alone costs up to 2 ULP before a
+ * single rounding happens. Decomposed on the host (the sequence below is pure Mul/Adds, so an fp32
+ * emulation of it is bit-exact, and it reproduces the card's measured 0.555 ULP rms to 3 decimals):
+ * evaluating that same set in infinite precision and rounding ONCE still gives 0.797 rms. The error
+ * is the polynomial, not the arithmetic.
+ *
+ * The set below is a fresh minimax fit of the RELATIVE error of the whole expression x + x^3*P(x^2)
+ * -- not of P, and not of the absolute error -- carried to degree 4, and then refined by coordinate
+ * descent on the fp32 constants against the emulated instruction sequence. Fit error 4.4e-09
+ * (0.04 eps); the remaining ULP is the evaluation's own rounding.
+ *
+ *      |x| in        old ULP (rms / max)     new ULP (rms / max)
+ *      [0.00,0.05)       0.231 / 1              0.039 / 1
+ *      [0.05,0.30)       0.674 / 1              0.109 / 1
+ *      [0.30,0.45)       0.963 / 2              0.186 / 1
+ *      [0.45,0.55)       0.977 / 3              0.279 / 1
+ *      [0.55,9.00)       unchanged -- this is the exp branch
+ *      whole range       0.617 / 3              0.282 / 2
+ *
+ * Degree 4 costs two vector ops (one Adds, one Mul) over degree 3. Degree 5 was measured and buys
+ * nothing (0.1684 vs 0.1706 rms): past degree 4 the fp32 evaluation, not the fit, is the floor.
+ *
+ * THE 0.55 CUTOFF STAYS, AND SO DOES (e^{2x}-1)/(e^{2x}+1) ON THE FAR SIDE. Both alternatives were
+ * measured and both are worse. Rewriting the far branch as 1 - 2/(e^{2x}+1) to dodge the numerator
+ * cancellation makes it WORSE, not better (0.863 vs 0.523 rms): the final subtraction from 1.0
+ * rounds at ulp(1), which is up to 2 ULP of an answer that may be as small as 0.5, and that costs
+ * more than the cancellation it removes. Pushing the cutoff out to 1.0 to shrink the exp branch's
+ * share needs degree 6 (+6 ops) to break even and is then WORSE near zero (0.211 vs 0.171 rms) --
+ * and near zero is where the accuracy is being bought.
  *
  * ALL SIX TENSORS MUST BE ALLOCATED TO AT LEAST CeilAlign(n, CMP_REPEAT_ELEMS) ELEMENTS. Only the
  * Compares call needs the rounded length, but it reads `t1` and writes `msk` over it, so the
@@ -110,14 +140,16 @@ __aicore__ inline void TanhVec(const AscendC::LocalTensor<float>& dst, const Asc
                                const AscendC::LocalTensor<float>& t3, const AscendC::LocalTensor<uint8_t>& msk,
                                uint32_t n)
 {
-    // --- near zero: tanh(x) = x + x^3 * P(x^2), minimax P (tanh_3510_impl.h's constants) --------
+    // --- near zero: tanh(x) = x + x^3 * P(x^2), P degree 4 in x^2, minimax in RELATIVE error -----
     AscendC::Mul(t1, src, src, n); // t1 = x^2
-    AscendC::Muls(t2, t1, static_cast<float>(0.0157296831), n);
-    AscendC::Adds(t2, t2, static_cast<float>(-0.0523029624), n);
+    AscendC::Muls(t2, t1, static_cast<float>(-0.006274179), n);
+    AscendC::Adds(t2, t2, static_cast<float>(0.021071639), n);
     AscendC::Mul(t2, t2, t1, n);
-    AscendC::Adds(t2, t2, static_cast<float>(0.133152977), n);
+    AscendC::Adds(t2, t2, static_cast<float>(-0.0538523), n);
     AscendC::Mul(t2, t2, t1, n);
-    AscendC::Adds(t2, t2, static_cast<float>(-0.333327681), n);
+    AscendC::Adds(t2, t2, static_cast<float>(0.13332586), n);
+    AscendC::Mul(t2, t2, t1, n);
+    AscendC::Adds(t2, t2, static_cast<float>(-0.33333316), n);
     AscendC::Mul(t2, t2, t1, n);  // t2 = x^2 * P
     AscendC::Mul(t2, t2, src, n); // t2 = x^3 * P
     AscendC::Add(t2, t2, src, n); // t2 = x + x^3 * P
@@ -345,6 +377,146 @@ __aicore__ inline void StoreToGm(const AscendC::GlobalTensor<T>& gm, const Ascen
     } else {
         AscendC::DataCopyExtParams cp(1, count * static_cast<uint32_t>(sizeof(T)), 0, 0, 0);
         AscendC::DataCopyPad(gm, src, cp);
+    }
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * A COLUMN RANGE OF A GM PLANE <-> A COMPACT UB PLANE.
+ *
+ * The four above move a CONTIGUOUS run, which is what a full-width pass over [rows, H] is: the rows
+ * of hAll / cAll / init_h are H apart and the pass is H wide, so `rows * H` elements are one run.
+ * Cut the hidden axis into blocks (SingleLayerLstmFwd::Layout::nWide) and that stops being true --
+ * each row contributes only `width` of its `pitch` elements -- so these four carry the two extents
+ * separately.
+ *
+ * `pitch == width` TAKES THE CONTIGUOUS CALL VERBATIM, which is what makes every one of them inert
+ * on a shape that does not use the N block: the branch is a compile-time-shaped scalar test in front
+ * of exactly the instruction that was there.
+ *
+ * THE NARROW PAIR GOES ROW BY ROW AND THE fp32 PAIR DOES NOT, and that asymmetry is a hardware rule
+ * rather than a preference. A strided DataCopy addresses the UB side in whole 32-BYTE BLOCKS, so a
+ * UB row pitch that is not a multiple of 32 bytes is not expressible: the copy silently rounds each
+ * row up and the plane stops being compact. At fp32 `width` is a multiple of 8 (hidden_size's own
+ * rule, which every block width inherits) so `width * 4` is always a multiple of 32 and the strided
+ * form is exact. At 2-byte elements `width * 2` is a multiple of 32 only when width is a multiple of
+ * 16 -- and hidden_size 1032, 2056 and 4104 make the TAIL block 8 wide, where it is not. Rather than
+ * carry two arrangements, the narrow pair always walks rows when it is chunked at all. It costs
+ * nothing where it is reached: the same UB budget that forces the N block holds `rows` to a handful.
+ * ------------------------------------------------------------------------------------------- */
+
+/* UB (compact [rows, width], fp32) -> GM plane of row pitch `pitch`. */
+__aicore__ inline void RowsToGm(const AscendC::GlobalTensor<float>& gm, const AscendC::LocalTensor<float>& src,
+                                uint32_t rows, uint32_t width, uint32_t pitch)
+{
+    if (pitch == width) {
+        AscendC::DataCopy(gm, src, rows * width);
+        return;
+    }
+    AscendC::DataCopyParams cp;
+    cp.blockCount = static_cast<uint16_t>(rows);
+    cp.blockLen = static_cast<uint16_t>(width * sizeof(float) / AscendC::ONE_BLK_SIZE);
+    cp.srcStride = 0;
+    cp.dstStride = static_cast<uint16_t>((pitch - width) * sizeof(float) / AscendC::ONE_BLK_SIZE);
+    AscendC::DataCopy(gm, src, cp);
+}
+
+/* GM plane of row pitch `pitch` -> UB (compact [rows, width], fp32). */
+__aicore__ inline void RowsFromGm(const AscendC::LocalTensor<float>& dst, const AscendC::GlobalTensor<float>& gm,
+                                  uint32_t rows, uint32_t width, uint32_t pitch)
+{
+    if (pitch == width) {
+        AscendC::DataCopy(dst, gm, rows * width);
+        return;
+    }
+    AscendC::DataCopyParams cp;
+    cp.blockCount = static_cast<uint16_t>(rows);
+    cp.blockLen = static_cast<uint16_t>(width * sizeof(float) / AscendC::ONE_BLK_SIZE);
+    cp.srcStride = static_cast<uint16_t>((pitch - width) * sizeof(float) / AscendC::ONE_BLK_SIZE);
+    cp.dstStride = 0;
+    AscendC::DataCopy(dst, gm, cp);
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * THE NARROW STAGING IS ALWAYS TOUCHED AT OFFSET 0, ONE ROW AT A TIME, AND THAT IS A HARDWARE RULE
+ * RATHER THAN A STYLE. A LocalTensor handed to the DataCopy family must start on a 32-BYTE boundary
+ * -- the offset is carried in blocks, so one that is not "shifts by a whole block" (the note on
+ * SingleLayerLstmCube::Bump, which rounds every allocation up for exactly this reason).
+ *
+ * THIS IS NOT A NEW RULE AND THE FILE ALREADY KNEW IT: it is the reason Bump rounds EVERY allocation
+ * up to 32 bytes. New code broke a known rule rather than discovering an unknown one.
+ *
+ * `stage[r * width]` BREAKS IT AT EVERY NARROW WIDTH THAT IS NOT A MULTIPLE OF 16. An N block is a
+ * multiple of C0F (8), so at 2-byte elements a row is 16 bytes and every ODD row starts half a block
+ * in.
+ *
+ * MEASURED, AND THE DTYPE SPLIT IS THE PROOF. T=1 B=1024 I=16 H=1032: at bf16 the picker takes
+ * nWide = 120 (240 bytes a row, NOT a multiple of 32) and the launch is 507015; at fp32 it takes
+ * nWide = 112 (448 bytes, a multiple of 32 for free, as `width * 4` always is when width % 8 == 0)
+ * and the same shape is clean to 1.7e-6. Staging each row at offset 0 instead -- the ONLY thing that
+ * then changed, no GM address and no transfer width -- returns 1.45e-2 at bf16, i.e. that dtype's
+ * own rounding. It also explains the shapes that never saw it: B = 2 gives one row per AIV, so
+ * `r` is 0 and the address was aligned by accident, which is why hidden_size 8 at bf16 has always
+ * run. It costs nothing where it is reached: the fp32 plane it pairs with is indexed at
+ * `r * width * 4`, which IS always a whole number of blocks.
+ *
+ * The fp32 pair above needs none of this and keeps its single block-counted transfer.
+ * ------------------------------------------------------------------------------------------- */
+
+/* GM plane (caller's width, row pitch `pitch`) -> UB as a compact fp32 [rows, width]. */
+template <typename T>
+__aicore__ inline void WidenRowsFromGm(const AscendC::LocalTensor<float>& dst, const AscendC::LocalTensor<T>& stage,
+                                       const AscendC::GlobalTensor<T>& gm, uint32_t rows, uint32_t width,
+                                       uint32_t pitch)
+{
+    if (pitch == width) {
+        WidenFromGm<T>(dst, stage, gm, rows * width);
+        return;
+    }
+    for (uint32_t r = 0; r < rows; ++r) {
+        /* `stage` unindexed; only the fp32 destination moves. The next row's read of `stage` must
+         * not overtake this row's Cast out of it, which is what the trailing barrier orders --
+         * WidenFromGm's own barrier only covers the copy-before-cast inside one row. */
+        WidenFromGm<T>(dst[r * width], stage, gm[r * pitch], width);
+        AscendC::PipeBarrier<PIPE_ALL>();
+    }
+}
+
+/* A COMPACT fp32 UB plane -> a column range of a GM plane at the caller's width, narrowing on the
+ * way. It takes the fp32 source rather than an already-narrowed plane precisely so that the Cast can
+ * land at offset 0 per row; narrowing the whole plane first would put row r at `r * width` narrow
+ * elements, which is the unaligned address this exists to avoid. */
+template <typename T>
+__aicore__ inline void NarrowRowsToGm(const AscendC::GlobalTensor<T>& gm, const AscendC::LocalTensor<T>& stage,
+                                      const AscendC::LocalTensor<float>& src, uint32_t rows, uint32_t width,
+                                      uint32_t pitch)
+{
+    if (pitch == width) {
+        const AscendC::LocalTensor<T> n = Narrowed<T>(stage, src, rows * width);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        StoreToGm<T>(gm, n, rows * width);
+        return;
+    }
+    for (uint32_t r = 0; r < rows; ++r) {
+        const AscendC::LocalTensor<T> n = Narrowed<T>(stage, src[r * width], width);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        StoreToGm<T>(gm[r * pitch], n, width);
+        AscendC::PipeBarrier<PIPE_ALL>(); // the next row's Cast must not overtake this store
+    }
+}
+
+/* ONE narrow UB row, written to EVERY row of a column range. The dead-timestep tail of every output
+ * is this and nothing else, so the one row is narrowed once by the caller and read from offset 0 for
+ * every row here -- which is both the aligned address and the cheap one. */
+template <typename T>
+__aicore__ inline void BroadcastRowToGm(const AscendC::GlobalTensor<T>& gm, const AscendC::LocalTensor<T>& row,
+                                        uint32_t rows, uint32_t width, uint32_t pitch)
+{
+    if (pitch == width) {
+        StoreToGm<T>(gm, row, rows * width); // `row` holds rows*width zeros already -- see the caller
+        return;
+    }
+    for (uint32_t r = 0; r < rows; ++r) {
+        StoreToGm<T>(gm[r * pitch], row, width);
     }
 }
 

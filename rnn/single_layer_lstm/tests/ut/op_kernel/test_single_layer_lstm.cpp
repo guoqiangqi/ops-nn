@@ -192,10 +192,14 @@ void RunShape(const Shape& s, bool fullOutputs)
      * than hard-coded as 4 so that the budget this test asks for is the budget the translation unit
      * it links against was compiled for. */
     constexpr uint32_t kInBytes = static_cast<uint32_t>(sizeof(DTYPE_X));
-    ASSERT_TRUE(SingleLayerLstmBudget::RecurrenceFits(s.b, s.h, s.t, mBlk, kInBytes));
     uint32_t tChunk = 0;
     uint32_t kChunk = 0;
-    ASSERT_TRUE(SingleLayerLstmBudget::PickProjTiling(mBlk, s.i, s.h, s.t, kInBytes, &tChunk, &kChunk));
+    /* The host's own picker, not a re-derivation: rowsPerStripe decides every on-chip extent the
+     * kernel below builds, and a test that chose it differently would be testing a layout the
+     * operator never launches. */
+    const uint32_t mStripe = SingleLayerLstmBudget::PickRowStripe(s.b, mBlk, s.i, s.h, s.t, kInBytes, &tChunk,
+                                                                  &kChunk);
+    ASSERT_GT(mStripe, 0U);
 
     const size_t seqBytes = static_cast<size_t>(s.t) * s.b * s.h * sizeof(float);
     GmBuffer x = AllocGm(static_cast<size_t>(s.t) * s.b * s.i * sizeof(float));
@@ -228,8 +232,20 @@ void RunShape(const Shape& s, bool fullOutputs)
     td->seqLenMax = s.t;
     td->rowsPerBlock = mBlk;
     td->blockDim = s.b / mBlk;
+    td->rowsPerStripe = mStripe;
     td->tChunk = tChunk;
     td->kChunk = kChunk;
+    /* WRITTEN OUT, not left to the allocator. `td` points at raw GM this test never zeroed, and a
+     * stale non-zero here would send the kernel down the T == 1 fast path with a `kChunk` picked
+     * for the persistent one. Both shapes under test have T == 2, so 0 is the only right answer. */
+    td->fused = 0;
+    /* SAME REASON, AND HERE IT IS SHARPER: the kernel DIVIDES by `nWide`
+     * (SingleLayerLstmFwd::NumNChunks) and sizes every UB plane by it, so a stale value out of
+     * unzeroed GM is not a slower kernel -- it is a division by an arbitrary number and a set of
+     * planes that do not match the pass. The persistent path never blocks N and never streams the A
+     * tile, so the full gate width and a resident tile are the only right answers. */
+    td->nWide = s.h;
+    td->aStream = 0;
     uint32_t offset = 0;
     td->offIgates = offset;
     offset += s.t * s.b * kGates * s.h;

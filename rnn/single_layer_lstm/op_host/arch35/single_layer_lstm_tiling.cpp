@@ -346,22 +346,63 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    if (!SingleLayerLstmBudget::RecurrenceFits(batch, hidden, timeStep, rowsPerBlock, inBytes)) {
-        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
-                               "the persistent recurrence does not fit on chip at hidden_size %u. One gate's "
-                               "[H, H] fp32 tile must fit L0B (64 KB), so hidden_size is bounded near 128 -- "
-                               "at every dtype, because this phase is fp32 for all of them.",
-                               hidden);
-        return ge::GRAPH_FAILED;
-    }
+    /* T == 1 FIRST, AND IT IS NOT A FALLBACK. At one timestep h_1 depends only on h_0, so the
+     * operator is a single [B, I+H] x [I+H, 4H] GEMM and the recurrence's resident W_hh^T -- the
+     * thing that bounds hidden_size near 176 -- is not needed at all. Trying it only after the
+     * persistent path refused would leave every T == 1 shape that DOES fit the recurrence paying
+     * for a persistence it cannot use: an igates round trip through GM and a sweep of one step.
+     * If the fused operands do not fit either (its K axis is I+H, which is wider), the persistent
+     * path is still tried below -- so this can only add accepted shapes, never remove one. */
     uint32_t tChunk = 0;
     uint32_t kChunk = 0;
-    if (!SingleLayerLstmBudget::PickProjTiling(rowsPerBlock, inputSize, hidden, timeStep, inBytes, &tChunk, &kChunk)) {
+    uint32_t fused = 0;
+    uint32_t rowsPerStripe = 0;
+    /* `hidden`, NOT 0. This is the full-gate arrangement every path that does not reach the fused
+     * search must carry, and the kernel DIVIDES by it (SingleLayerLstmFwd::NumNChunks) -- a zero
+     * here is not "no block", it is a trap. */
+    uint32_t nWide = hidden;
+    uint32_t aStream = 0;
+    if (timeStep == 1) {
+        /* BOTH OUT-PARAMETERS ARE PASSED, AND THAT IS LOAD-BEARING. PickFusedRowStripe's second pass
+         * refuses rather than hand an N-blocked tiling to a caller that cannot receive the width --
+         * a kernel running the full width against chunk-sized planes is a UB overrun with no
+         * diagnostic, so refusing is the only safe answer there. Omitting them here would leave every
+         * hidden_size > 1024 shape refused. */
+        rowsPerStripe = SingleLayerLstmBudget::PickFusedRowStripe(batch, rowsPerBlock, inputSize, hidden, inBytes,
+                                                                  &kChunk, &nWide, &aStream);
+        if (rowsPerStripe != 0) {
+            tChunk = 1;
+            fused = 1;
+        }
+    }
+    /* ONE CALL FOR BOTH PHASES. The stripe -- the rows a cluster holds on chip at once -- is the M
+     * scale of the projection and of the recurrence alike, so it has to be chosen against both at
+     * once; a value that fits only one of them would be refused by the other on the next line. */
+    if (rowsPerStripe == 0) {
+        rowsPerStripe = SingleLayerLstmBudget::PickRowStripe(batch, rowsPerBlock, inputSize, hidden, timeStep,
+                                                            inBytes, &tChunk, &kChunk);
+    }
+    if (rowsPerStripe == 0) {
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
-                               "the input projection does not fit on chip at (T=%u, B=%u, I=%u, H=%u) with "
-                               "%u-byte elements",
+                               "no row stripe fits on chip at (T=%u, B=%u, I=%u, H=%u) with %u-byte elements. "
+                               "All four gates' [H, H] fp32 tiles of W_hh^T stay resident in L1 (512 KB) for "
+                               "the whole sequence, so hidden_size is bounded near 176 -- at every dtype, "
+                               "because the recurrence is fp32 for all of them. At T=1 that bound does not "
+                               "apply (there is no recurrence to make persistent) and the fused GEMM was "
+                               "tried first, at the full gate width and then with the N axis blocked, "
+                               "so reaching here at T=1 means the [m, I+H] A tile did not fit L1 even "
+                               "streamed one k block at a time, or no N block down to 8 columns fit the "
+                               "L0C tile and the epilogue's fifteen UB planes at any row stripe.",
                                timeStep, batch, inputSize, hidden, inBytes);
         return ge::GRAPH_FAILED;
+    }
+    /* The persistent path blocks neither N nor the A tile, so a shape that fell through to
+     * PickRowStripe carries the full-width, resident arrangement whatever the fused attempt left in
+     * these locals. Reset here rather than at the call site, so the two arms never share a
+     * variable's history. */
+    if (fused == 0) {
+        nWide = hidden;
+        aStream = 0;
     }
 
     tilingData->batch = batch;
@@ -371,8 +412,12 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
     tilingData->seqLenMax = ResolveSeqLenMax(context, timeStep);
     tilingData->rowsPerBlock = rowsPerBlock;
     tilingData->blockDim = batch / rowsPerBlock;
+    tilingData->rowsPerStripe = rowsPerStripe;
     tilingData->tChunk = tChunk;
     tilingData->kChunk = kChunk;
+    tilingData->fused = fused;
+    tilingData->nWide = nWide;
+    tilingData->aStream = aStream;
 
     /* Workspace, in fp32 elements. igates is phase A's output and phase B's input; hAll and cAll
      * carry slot 0 = init_h / init_c so the backward can take h_prev / c_prev as [:-1] and h / c as
@@ -386,6 +431,19 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
     offset += (timeStep + 1) * batch * hidden;
     tilingData->offStore = offset;
     offset += timeStep * batch * SingleLayerLstmBudget::GATES * hidden;
+    /* The widened W_hh^T, and it is reserved on ONE combination: a streamed recurrence at a narrow
+     * dtype. `fused` never runs the recurrence at all, fp32 streams the caller's own weight, and a
+     * resident weight is widened into L1 -- so anything else would be device memory reserved for a
+     * buffer nothing reads. The predicate is the Layout's own `stream`, built from the same scalars
+     * the kernel builds it from, which is what stops the two from disagreeing about whether this
+     * buffer exists. */
+    if (fused == 0 && inBytes != sizeof(float)) {
+        const SingleLayerLstmFwd::Layout recur(batch, hidden, timeStep, rowsPerStripe, inBytes);
+        if (recur.stream != 0) {
+            tilingData->offWhf = offset;
+            offset += SingleLayerLstmBudget::GATES * hidden * hidden;
+        }
+    }
 
     context->SetBlockDim(tilingData->blockDim);
     context->SetTilingKey(0);
@@ -409,10 +467,10 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
     workspaces[0] = ResolveSysWorkspace(context) + static_cast<size_t>(offset) * sizeof(float);
 
     OP_LOGD(context->GetNodeName(),
-            "SingleLayerLstm tiling: T=%u B=%u I=%u H=%u inBytes=%u seqLenMax=%u mBlk=%u blockDim=%u tChunk=%u "
-            "kChunk=%u ws=%zu",
-            timeStep, batch, inputSize, hidden, inBytes, tilingData->seqLenMax, rowsPerBlock, tilingData->blockDim,
-            tChunk, kChunk, workspaces[0]);
+            "SingleLayerLstm tiling: T=%u B=%u I=%u H=%u inBytes=%u seqLenMax=%u mBlk=%u mStripe=%u blockDim=%u "
+            "tChunk=%u kChunk=%u fused=%u nWide=%u aStream=%u ws=%zu",
+            timeStep, batch, inputSize, hidden, inBytes, tilingData->seqLenMax, rowsPerBlock, rowsPerStripe,
+            tilingData->blockDim, tChunk, kChunk, fused, nWide, aStream, workspaces[0]);
     return ge::GRAPH_SUCCESS;
 }
 

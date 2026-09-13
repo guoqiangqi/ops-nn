@@ -173,38 +173,60 @@ __aicore__ inline void SplitA(const AscendC::LocalTensor<T>& l0a, const AscendC:
  * third value. A wrong gap writes one destination half outside the k-block's region, so the Mmad
  * reads L0B bytes THIS launch never wrote -- which is why the wrong settings gave three different
  * scores for one command depending on what ran before. Verified bad=0 on silicon and camodel at
- * N = 16/32/48/64/128 and kFrac = 2/4/8. */
+ * N = 16/32/48/64/128 and kFrac = 2/4/8.
+ *
+ * ONE K SLICE OF A TALLER PARENT, WHICH IS WHY `parentK` IS A SEPARATE ARGUMENT FROM `k`.
+ * `kFrac` above carried TWO meanings that happened to coincide while every caller loaded the whole
+ * tile: how many 512B units this call issues, and how far apart two column blocks of the SOURCE sit.
+ * Only the first is the slice's; the second belongs to the L1 tile the slice is cut from, whose
+ * column-block run is CeilAlign(parentK, 16) rows tall. Deriving the stride from the slice would
+ * step by the slice's height and read another column block's rows -- silently, because every address
+ * involved is inside the tile.
+ *
+ * `k0` IS A ROW OFFSET IN THE PARENT AND MUST BE A MULTIPLE OF CUBE_BLOCK: the load's unit is one
+ * 512B fractal, i.e. 16 rows, and a start that is not on that boundary is not addressable at all. */
 template <typename T>
-__aicore__ inline void SplitB(const AscendC::LocalTensor<T>& l0b, const AscendC::LocalTensor<T>& l1, uint32_t k,
-                              uint32_t n)
+__aicore__ inline void SplitBK(const AscendC::LocalTensor<T>& l0b, const AscendC::LocalTensor<T>& l1, uint32_t k,
+                               uint32_t n, uint32_t parentK, uint32_t k0)
 {
-    const uint32_t kFrac = CeilDiv(k, CUBE_BLOCK);
+    const uint32_t kFrac = CeilDiv(k, CUBE_BLOCK);       // 512B units THIS call issues
+    const uint32_t pFrac = CeilDiv(parentK, CUBE_BLOCK); // ... and per column block of the PARENT
     const uint32_t nRep = CeilDiv(n, CUBE_BLOCK);
     const uint32_t dstOffset = nRep * CUBE_BLOCK * CUBE_BLOCK;
     const uint32_t srcOffset = CUBE_BLOCK * C0<T>(); // one fractal, 512B for every T
+    const uint32_t f0 = k0 / CUBE_BLOCK;             // the slice's first fractal within a column block
     if constexpr (sizeof(T) == 4) {
         AscendC::LoadData2dTransposeParamsV2 p;
         p.startIndex = 0;
         p.repeatTimes = static_cast<uint8_t>(nRep);
-        p.srcStride = 2 * kFrac; // a repeat eats two 512B units, so step by two n-blocks
+        p.srcStride = 2 * pFrac; // a repeat eats two 512B units, so step by two n-blocks
         p.dstGap = 0;
         p.dstFracGap = nRep - 1;  // its two destination halves are nRep-1 units apart
-        p.srcFracGap = kFrac - 1; // ... and its two SOURCE fractals kFrac-1, not adjacent
+        p.srcFracGap = pFrac - 1; // ... and its two SOURCE fractals pFrac-1, not adjacent
         p.addrMode = 0;
         for (uint32_t i = 0; i < kFrac; ++i) {
-            AscendC::LoadDataWithTranspose(l0b[i * dstOffset], l1[i * srcOffset], p);
+            AscendC::LoadDataWithTranspose(l0b[i * dstOffset], l1[(f0 + i) * srcOffset], p);
         }
     } else {
         AscendC::LoadData2DParams p;
         p.startIndex = 0;
         p.repeatTimes = static_cast<uint8_t>(nRep);
-        p.srcStride = kFrac;
+        p.srcStride = pFrac;
         p.dstGap = 0;
         p.ifTranspose = true;
         for (uint32_t i = 0; i < kFrac; ++i) {
-            AscendC::LoadData(l0b[i * dstOffset], l1[i * srcOffset], p);
+            AscendC::LoadData(l0b[i * dstOffset], l1[(f0 + i) * srcOffset], p);
         }
     }
+}
+
+/* The whole tile: the slice whose parent is itself. Bit-identical to what this function was before
+ * SplitBK existed, which is what keeps every caller that does not block K untouched. */
+template <typename T>
+__aicore__ inline void SplitB(const AscendC::LocalTensor<T>& l0b, const AscendC::LocalTensor<T>& l1, uint32_t k,
+                              uint32_t n)
+{
+    SplitBK<T>(l0b, l1, k, n, k, 0);
 }
 
 /* ---------------------------------------------------------------------------------------------
@@ -448,6 +470,27 @@ CH_BOTH RowStripe DrainStripe(uint32_t m, bool splitM, uint32_t subBlockIdx)
     } else {
         s.base = 0;
         s.count = (subBlockIdx == 0) ? m : 0;
+    }
+    return s;
+}
+
+/* The same stripe when the DRAIN was given `mAlloc` rows but only the first `mReal` of them carry
+ * data -- the short tail pass of a cluster whose rows do not divide by the stripe size.
+ *
+ * THE PARTITION COMES FROM mAlloc AND ONLY THE COUNT COMES FROM mReal, and swapping those two is
+ * the whole hazard. Fixpipe splits by the m IT was handed, so AIV1's rows begin at
+ * CeilDiv(mAlloc, 2) whatever the tail carries; re-deriving the base from mReal would point AIV1 at
+ * rows the drain gave to AIV0 -- every row off by a constant, silently, exactly the failure
+ * DrainStripe's own note describes at odd m.
+ *
+ * At mReal == mAlloc this is DrainStripe unchanged, which is what every non-tail pass gets. */
+CH_BOTH RowStripe DrainStripeClamped(uint32_t mAlloc, uint32_t mReal, bool splitM, uint32_t subBlockIdx)
+{
+    RowStripe s = DrainStripe(mAlloc, splitM, subBlockIdx);
+    if (s.base >= mReal) {
+        s.count = 0;
+    } else if (s.End() > mReal) {
+        s.count = mReal - s.base;
     }
     return s;
 }

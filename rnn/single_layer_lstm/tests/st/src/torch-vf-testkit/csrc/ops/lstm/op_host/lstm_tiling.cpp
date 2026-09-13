@@ -52,17 +52,49 @@ LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t inp
         return Refuse("no rows-per-cluster divides batch " + std::to_string(batch) + " exactly");
     }
 
-    if (!SingleLayerLstmBudget::RecurrenceFits(batch, hidden, time_step, rows_per_block, in_bytes)) {
-        return Refuse("the persistent recurrence does not fit on chip at hidden_size " + std::to_string(hidden));
-    }
-
+    /* T == 1 FIRST, AND IT IS NOT A FALLBACK -- same order, and for the same reason, as
+     * SingleLayerLstmTilingFunc: at one timestep the operator is one [B, I+H] x [I+H, 4H] GEMM and
+     * the recurrence's resident W_hh^T is not needed at all. If the fused operands do not fit (its
+     * K axis is the wider one), the persistent path is still tried below. */
     uint32_t t_chunk = 0;
     uint32_t k_chunk = 0;
-    if (!SingleLayerLstmBudget::PickProjTiling(rows_per_block, input_size, hidden, time_step, in_bytes, &t_chunk,
-                                              &k_chunk)) {
-        return Refuse("the input projection does not fit on chip at (T=" + std::to_string(time_step) +
-                      ", B=" + std::to_string(batch) + ", I=" + std::to_string(input_size) +
-                      ", H=" + std::to_string(hidden) + ") with " + std::to_string(in_bytes) + "-byte elements");
+    uint32_t fused = 0;
+    uint32_t rows_per_stripe = 0;
+    /* `hidden` rather than 0, so that the value is the full gate width on EVERY path that never
+     * reaches the fused search -- the persistent one below, and a refusal. The kernel divides by it
+     * (SingleLayerLstmFwd::NumNChunks), so a zero here is not a wider pass, it is a trap. */
+    uint32_t n_wide = hidden;
+    uint32_t a_stream = 0;
+    if (time_step == 1) {
+        /* BOTH OUT-PARAMETERS ARE PASSED, AND THAT IS NOT OPTIONAL HERE. PickFusedRowStripe refuses
+         * outright rather than hand back an N-blocked tiling to a caller that cannot receive the
+         * width -- so omitting them would silently keep every hidden_size > 1024 shape refused in
+         * the testkit while the operator ran it. The census goes through THIS file. */
+        rows_per_stripe = SingleLayerLstmBudget::PickFusedRowStripe(batch, rows_per_block, input_size, hidden,
+                                                                    in_bytes, &k_chunk, &n_wide, &a_stream);
+        if (rows_per_stripe != 0) {
+            t_chunk = 1;
+            fused = 1;
+        }
+    }
+    /* ONE CALL FOR BOTH PHASES. The stripe is the M scale of the projection and of the recurrence
+     * alike, so picking it against only one of them would accept a shape the other cannot hold. */
+    if (rows_per_stripe == 0) {
+        rows_per_stripe = SingleLayerLstmBudget::PickRowStripe(batch, rows_per_block, input_size, hidden, time_step,
+                                                              in_bytes, &t_chunk, &k_chunk);
+    }
+    if (rows_per_stripe == 0) {
+        return Refuse("no row stripe fits on chip at (T=" + std::to_string(time_step) + ", B=" +
+                      std::to_string(batch) + ", I=" + std::to_string(input_size) + ", H=" +
+                      std::to_string(hidden) + ") with " + std::to_string(in_bytes) + "-byte elements");
+    }
+    /* The persistent path does not block N and does not stream the A tile: only the fused search
+     * sets these, and a shape that fell through to PickRowStripe must carry the full-width, resident
+     * arrangement whatever the fused attempt left in the locals. Resetting here rather than at the
+     * call site keeps the two arms from sharing a variable's history. */
+    if (fused == 0) {
+        n_wide = hidden;
+        a_stream = 0;
     }
 
     LstmTilingResult r;
@@ -73,8 +105,12 @@ LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t inp
     r.data.seqLenMax = (seq_len_max == 0 || seq_len_max > time_step) ? time_step : seq_len_max;
     r.data.rowsPerBlock = rows_per_block;
     r.data.blockDim = batch / rows_per_block;
+    r.data.rowsPerStripe = rows_per_stripe;
     r.data.tChunk = t_chunk;
     r.data.kChunk = k_chunk;
+    r.data.fused = fused;
+    r.data.nWide = n_wide;
+    r.data.aStream = a_stream;
 
     /* Workspace in fp32 elements. hAll and cAll carry slot 0 = init_h / init_c so a backward can
      * take h_prev / c_prev as [:-1] and h / c as [1:] without copying. */
@@ -88,6 +124,16 @@ LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t inp
     offset += (time_step + 1) * batch * hidden;
     r.data.offStore = offset;
     offset += time_step * batch * gates * hidden;
+    /* The widened W_hh^T, on the one combination that reads it: a streamed recurrence at a narrow
+     * dtype. Same predicate, same Layout, same order as SingleLayerLstmTilingFunc -- see the note
+     * there. */
+    if (fused == 0 && in_bytes != sizeof(float)) {
+        const SingleLayerLstmFwd::Layout recur(batch, hidden, time_step, rows_per_stripe, in_bytes);
+        if (recur.stream != 0) {
+            r.data.offWhf = offset;
+            offset += gates * hidden * hidden;
+        }
+    }
 
     r.workspace_floats = offset;
     r.ok = true;
