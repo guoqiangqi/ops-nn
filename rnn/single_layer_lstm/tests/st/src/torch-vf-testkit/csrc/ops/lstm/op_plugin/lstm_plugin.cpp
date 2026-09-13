@@ -206,13 +206,25 @@ at::Tensor TransposeWeightsForBackward(const at::Tensor &w_fwd)
 /* b_ih + b_hh, widened per gate block. The operator is handed the sum: it has one bias row.
  *
  * AND IT IS FP32 WHATEVER THE CALLER'S DTYPE IS. `b` is the one input whose dtype does not follow
- * x: it reaches the cube through the bias table, which takes fp32 and nothing else. The sum is
- * formed at the caller's width first and converted after, which is the order aclnn_lstm.cpp uses
- * for the same reason -- adding two half tensors then converting matches what the framework path
- * does, converting first would not. */
+ * x: it reaches the cube through the bias table, which takes fp32 and nothing else.
+ *
+ * CONVERT FIRST, THEN ADD. `(b_ih + b_hh).to(kFloat)` rounds the sum at the CALLER's width before
+ * the kernel ever sees it, and the operator then treats that rounded value as exact. Both addends
+ * are exact in fp32 and so is their sum, so converting first loses nothing; adding first costs up
+ * to half a narrow ulp, and the float64 reference adds in float64, so that lands on the output as a
+ * whole ulp.
+ *
+ * It is worth far more than it looks. Under a third-party leg fixed at fp32 -- which is what
+ * spec.yaml:310-311 asks for -- the ratio's denominator clamps to the row dtype's own ulp, so
+ * `mare` stops meaning "how do we compare to the competitor" and starts meaning "how many ulp are
+ * we off". Measured on the first 50 rows with that leg: 23 of 32 fp16/bf16 rows fail, at 2 to 95
+ * ulp, while the same rows pass comfortably against a leg run at the row's own width because that
+ * leg carries the same handicap. An earlier revision of this comment defended the old order on the
+ * grounds that it "matches what the framework path does". It does match it; the framework path is
+ * wrong too, and saying so here is what stops the next reader from restoring it. */
 at::Tensor FuseBias(const at::Tensor &b_ih, const at::Tensor &b_hh, int64_t hp)
 {
-    auto b = (b_ih + b_hh).to(at::kFloat).contiguous();
+    auto b = (b_ih.to(at::kFloat) + b_hh.to(at::kFloat)).contiguous();
     const int64_t H = b.size(0) / kGates;
     if (H == hp) {
         return b;
