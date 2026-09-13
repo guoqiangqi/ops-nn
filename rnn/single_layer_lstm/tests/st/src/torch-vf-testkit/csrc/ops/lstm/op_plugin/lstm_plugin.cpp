@@ -108,6 +108,30 @@ int64_t AlignHidden(int64_t h, c10::ScalarType t, int64_t num_layers)
     return AlignTo(h, c0);
 }
 
+/* ------------------------------------------------------------------------------------------------
+ * THE INPUT'S PADDED WIDTH, INCLUDING THE ONE CASE WHERE PADDING HAS TO INVENT A COLUMN.
+ *
+ * input_size == 0 is a legal call with a NON-empty answer: output is still [T, B, H], and the
+ * recurrence runs on h0, c0, w_hh and the two biases alone with the input projection identically
+ * zero. The kernel cannot be handed input_size = 0 -- PlanLstmTiling refuses it at
+ * lstm_tiling.cpp:27-29, and rightly, because there is no fractal to load -- so the wrapper widens
+ * the empty input to ONE fractal of zeros. What the cube then computes is x * W with x == 0, which
+ * is the zero the caller asked for exactly, not an approximation of it.
+ *
+ * WRITTEN AS AN EXPLICIT PaddingEnabled() TEST, NOT AS max(c0, AlignTo(n, c0)). AlignTo is the
+ * IDENTITY when padding is off (lstm_plugin.cpp:93-96), so `max(c0, AlignTo(0, c0))` would raise 0
+ * to c0 in BOTH modes, and NPU_VF_TESTKITS_NO_PAD=1 would quietly start computing the very rows it
+ * exists to refuse. The no-pad mode is the counter-proof that this wrapper is not rounding shapes
+ * the operator ought to turn down; a helper that works around it is worse than no helper at all.
+ * ---------------------------------------------------------------------------------------------- */
+int64_t AlignInput(int64_t n, int64_t c0)
+{
+    if (n == 0) {
+        return PaddingEnabled() ? c0 : 0; // 0 goes on to the tiling, which refuses it
+    }
+    return AlignTo(n, c0);
+}
+
 /* Widen the last axis with zeros. */
 at::Tensor PadTail(const at::Tensor &t, int64_t width)
 {
@@ -115,14 +139,17 @@ at::Tensor PadTail(const at::Tensor &t, int64_t width)
     return have == width ? t.contiguous() : at::constant_pad_nd(t, {0, width - have}).contiguous();
 }
 
-/* [.., 4 * from] -> [.., 4 * to], keeping the first `to` columns of each gate block -- the inverse
- * of how a padded weight and bias are laid out, and the shape every gate-wise gradient comes in. */
-at::Tensor NarrowGates(const at::Tensor &t, int64_t to, int64_t from)
+/* 4 * from -> 4 * to along `d`, keeping the first `to` entries of each gate block -- the inverse of
+ * how a padded weight and bias are laid out, and the shape every gate-wise gradient comes in.
+ *
+ * THE AXIS IS A PARAMETER BECAUSE THE TWO WEIGHT LAYOUTS DISAGREE ABOUT IT. The forward's fused
+ * weight is [I + H, 4H], so its gate blocks are COLUMNS; the backward's is [4H, I + H], so its gate
+ * blocks are ROWS. db is 1-D and the axis is 0 either way. */
+at::Tensor NarrowGates(const at::Tensor &t, int64_t to, int64_t from, int64_t d)
 {
     if (to == from) {
         return t;
     }
-    const int64_t d = t.dim() - 1;
     std::vector<at::Tensor> parts;
     parts.reserve(kGates);
     for (int64_t g = 0; g < kGates; ++g) {
@@ -151,6 +178,29 @@ at::Tensor FuseWeights(const at::Tensor &w_ih, const at::Tensor &w_hh, int64_t i
         out.slice(0, ip, ip + H).slice(1, g * hp, g * hp + H).copy_(src.slice(0, I, I + H));
     }
     return out;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * THE BACKWARD READS THE FUSED WEIGHT IN THE OTHER LAYOUT, AND IT IS A TRANSPOSE, NOT A RESHAPE.
+ *
+ * SingleLayerLstm takes w as [I + H, 4H] -- that is what FuseWeights above builds and what the
+ * forward tiling validates. SingleLayerLstmGrad takes the SAME matrix transposed, [4H, I + H]:
+ * single_layer_lstm_grad_regbase_small.h:116-118 sets gates_ = 4H and cols_ = I + H, :203-207 reads
+ * w[:, I:I+H] as `blockCount = gates_` rows of `srcStride = inputSize_` pitch, and :344 addresses
+ * gate `slot` at row offset slot * H. Gate blocks are ROWS here and COLUMNS there.
+ *
+ * Handing the forward's tensor straight to the backward is what this file used to do, and it is the
+ * worst possible bug shape: the two layouts have the same element count and the same last address,
+ * so the kernel reads `W.reshape(4H, I + H)` instead of `W.t()`, computes gradients off a permuted
+ * weight, and NEVER faults. Note that I == 3H is not an exception -- the reshape is the identity
+ * view then, so the kernel gets W itself where it wanted W^T.
+ *
+ * The transpose is materialised rather than elided by fusing it into FuseWeights, because the
+ * forward needs its own layout unchanged and is verified against it.
+ * ---------------------------------------------------------------------------------------------- */
+at::Tensor TransposeWeightsForBackward(const at::Tensor &w_fwd)
+{
+    return w_fwd.t().contiguous(); // [ip + hp, 4hp] -> [4hp, ip + hp]
 }
 
 /* b_ih + b_hh, widened per gate block. The operator is handed the sum: it has one bias row.
@@ -270,7 +320,7 @@ LayerForward RunOneLayer(const at::Tensor &x, const at::Tensor &w, const at::Ten
 }
 
 struct LayerBackward {
-    at::Tensor dw;      // [I + H, 4H]
+    at::Tensor dw;      // [4H, I + H] -- the BACKWARD's layout, transposed from the forward's
     at::Tensor db;      // [4H]
     at::Tensor dx;      // [T, B, I]
     at::Tensor dh_prev; // [B, H]
@@ -291,13 +341,20 @@ LayerBackward RunOneLayerBackward(const at::Tensor &x, const at::Tensor &w, cons
     auto plan = PlanLstmGradTiling(T, B, I, H, /*has_bias=*/true);
     TORCH_CHECK(plan.ok, "npu_vf_testkits.lstm backward: ", plan.why);
 
+    /* The one thing this function cannot check for itself is the one that was wrong: w's layout.
+     * [4H, I + H] and [I + H, 4H] hold the same number of elements, so a size check on the total
+     * would pass either way -- assert the extents. */
+    TORCH_CHECK(w.dim() == 2 && w.size(0) == kGates * H && w.size(1) == I + H,
+                "npu_vf_testkits.lstm backward: w must be [", kGates * H, ", ", I + H,
+                "] (gate blocks are ROWS here, unlike the forward), got ", w.sizes());
+
     /* zeros, not empty. dw and db are accumulated across time steps and across the cores that own
      * different column chunks, so whatever was in the buffer would be added to the answer. dx is
      * written per chunk and dh_prev / dc_prev only on the last step; zeroing all five costs one
      * memset and removes a whole class of "it was right yesterday" bug. */
     const auto opts = x.options();
     LayerBackward r;
-    r.dw = at::zeros({I + H, 4 * H}, opts);
+    r.dw = at::zeros({4 * H, I + H}, opts); // StoreDwChunk / StoreDwChunkTail write 4H rows of pitch I+H
     r.db = at::zeros({4 * H}, opts);
     r.dx = at::zeros({T, B, I}, opts);
     r.dh_prev = at::zeros({B, H}, opts);
@@ -364,8 +421,24 @@ void CheckShapeContract(const at::Tensor &input, at::TensorList hx, at::TensorLi
 
     const int64_t batch = batch_first ? input.size(0) : input.size(1);
     const int64_t input_size = input.size(2);
-    TORCH_CHECK(input.size(0) > 0 && input.size(1) > 0 && input_size > 0,
-                "npu_vf_testkits.lstm: every extent of input must be positive, got ", input.sizes());
+    /* ONLY THE TIME AXIS IS STILL REQUIRED TO BE POSITIVE, and the other two left for a reason.
+     *
+     * B == 0, I == 0 and H == 0 are legal calls that torch computes, and the requirement already
+     * settled where they belong: spec.yaml:214-215 says the main table's 36 empty-tensor rows are
+     * "仅针对VF接口，非本单层内核范围扩展" -- this wrapper's job, not the kernel's. So this file
+     * answers them itself instead of refusing them; see the degenerate branches in lstm_npu and
+     * LstmFunction::forward, and AlignInput for the I == 0 one.
+     *
+     * T == 0 is NOT in that set: torch refuses it too, with "Expected sequence length to be larger
+     * than 0 in RNN" (measured on the CPU leg of both empty_sequence reject rows), so it stays a
+     * shape-contract failure and keeps its two reject rows. The wording here mirrors aten's.
+     *
+     * The axis has to be picked now that only one of the two is checked: T is size(0) normally and
+     * size(1) under batch_first. The old form tested both extents at once and therefore also caught
+     * B == 0 -- by accident, not by design. */
+    const int64_t seq = batch_first ? input.size(1) : input.size(0);
+    TORCH_CHECK(seq > 0, "npu_vf_testkits.lstm: sequence length must be larger than 0, got input ",
+                input.sizes(), batch_first ? " with batch_first" : "");
 
     for (size_t n = 0; n < hx.size(); ++n) {
         const char *what = (n == 0) ? "h0" : "c0";
@@ -378,8 +451,10 @@ void CheckShapeContract(const at::Tensor &input, at::TensorList hx, at::TensorLi
         TORCH_CHECK(hx[n].scalar_type() == input.scalar_type(), "npu_vf_testkits.lstm: ", what,
                     " is ", hx[n].scalar_type(), ", input is ", input.scalar_type());
     }
+    /* hidden_size is no longer required to be positive either -- H == 0 is answered, not refused.
+     * The agreement between h0 and c0 still is: a c0 that disagrees with h0 is malformed at any
+     * width, H == 0 included, and vf_invalid__cell_hidden_width is that row. */
     const int64_t hidden = hx[0].size(2);
-    TORCH_CHECK(hidden > 0, "npu_vf_testkits.lstm: hidden_size must be positive");
     TORCH_CHECK(hx[1].size(2) == hidden, "npu_vf_testkits.lstm: c0 hidden ", hx[1].size(2),
                 " disagrees with h0 hidden ", hidden);
 
@@ -451,11 +526,49 @@ void CheckTestkitScope(const at::Tensor &input, bool needs_backward, bool has_bi
                 "draw a different mask and there is no golden to compare against -- not tested");
 }
 
+/* ------------------------------------------------------------------------------------------------
+ * B == 0 AND H == 0: THE ANSWER IS THREE CORRECTLY SHAPED EMPTY TENSORS, AND NOTHING ELSE.
+ *
+ * Neither a refusal nor a kernel launch. Both zeros sit in every output extent at once -- output is
+ * [T, B, H] (or [B, T, H] under batch_first) and h_n / c_n are [num_layers, B, H] -- so whichever of
+ * the two is zero, all three returns are empty, and that is precisely what torch returns. There is
+ * no recurrence left to run either way: B == 0 leaves no row to run it on, H == 0 no state to carry.
+ *
+ * NOT the same thing as the I == 0 case above it, and the two must not be merged: input_size == 0
+ * has a NON-empty answer and does reach the kernel, widened.
+ *
+ * Called AFTER CheckShapeContract, not instead of it. A malformed call does not stop being
+ * malformed because one of its extents is zero -- vf_invalid__empty_input_weight and its four
+ * siblings are exactly rows whose weights are empty and whose shapes still disagree, and they are
+ * still refused before this branch can answer them.
+ *
+ * zeros rather than empty: the case table judges these rows on shape, dtype and numel and says in
+ * as many words that an empty output is not to be divided through ("空输出不做 max/mean/L2 除法"),
+ * so this is not about the values -- there are none. It is about never handing back a buffer this
+ * file did not write.
+ * ---------------------------------------------------------------------------------------------- */
+std::tuple<at::Tensor, at::Tensor, at::Tensor> DegenerateOutputs(const at::Tensor &input, int64_t batch,
+                                                                 int64_t hidden, int64_t num_layers,
+                                                                 bool batch_first)
+{
+    const int64_t seq = batch_first ? input.size(1) : input.size(0);
+    const auto opts = input.options();
+    auto output = batch_first ? at::zeros({batch, seq, hidden}, opts)
+                              : at::zeros({seq, batch, hidden}, opts);
+    return {output, at::zeros({num_layers, batch, hidden}, opts),
+            at::zeros({num_layers, batch, hidden}, opts)};
+}
+
 } // namespace
 
 /* ------------------------------------------------------------------------------------------------
- * Plain forward. Registered on PrivateUse1, so it runs when autograd is off (inference_mode, or a
- * case that never calls backward).
+ * Plain forward. Registered on PrivateUse1.
+ *
+ * PRIVATEUSE1 IS NOT REACHED BY A CALL THAT MERELY NEVER ASKS FOR GRADIENTS. AutogradPrivateUse1
+ * sits above it and wins whenever it is in the dispatch set, which is always except under
+ * InferenceMode; `requires_grad` does not enter into it. So there are exactly two ways in:
+ * inference_mode, or lstm_autograd forwarding here once it has established that no gradient was
+ * asked for. Why it must FORWARD rather than fall through is written at that call site.
  * ---------------------------------------------------------------------------------------------- */
 std::tuple<at::Tensor, at::Tensor, at::Tensor> lstm_npu(const at::Tensor &input, at::TensorList hx,
                                                         at::TensorList params, bool has_biases,
@@ -467,6 +580,10 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> lstm_npu(const at::Tensor &input,
     CheckShapeContract(input, hx, params, num_layers, batch_first);
 
     const int64_t H = hx[0].size(2);
+    const int64_t B = batch_first ? input.size(0) : input.size(1);
+    if (B == 0 || H == 0) {
+        return DegenerateOutputs(input, B, H, num_layers, batch_first);
+    }
     const int64_t hp = AlignHidden(H, input.scalar_type(), num_layers);
 
     /* Everything below runs at the padded widths. Note what does NOT happen between layers: layer
@@ -474,7 +591,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> lstm_npu(const at::Tensor &input,
      * previous layer already produced. The stack is padded once, at the bottom, and unpadded once,
      * at the top. */
     auto layer_input = PadTail(batch_first ? input.transpose(0, 1) : input,
-                              AlignTo(input.size(2), InputC0(input.scalar_type())));
+                              AlignInput(input.size(2), InputC0(input.scalar_type())));
     std::vector<at::Tensor> hy_layers, cy_layers;
     hy_layers.reserve(num_layers);
     cy_layers.reserve(num_layers);
@@ -531,9 +648,42 @@ public:
         const int64_t hp = AlignTo(H, kC0);
         const int64_t input_size = input.size(2);
 
+        /* ------------------------------------------------------------------------------------
+         * B == 0 / H == 0 HAVE TO BE ANSWERED HERE TOO, AND HERE RATHER THAN IN lstm_autograd.
+         *
+         * Returning early from lstm_autograd -- before LstmFunction::apply -- would hand the
+         * caller three tensors with no grad_fn, and npu_vf_testkits.lstm_train's
+         * `torch.autograd.grad(outs, leaves, ...)` (__init__.py) then raises "one of the
+         * differentiated Tensors appears to not have been used in the graph": the backward rows
+         * of these two families would report as a rejection instead of as an answer. Inside the
+         * Function the node is built, its edges reach every leaf, and this class's own backward
+         * supplies the gradients.
+         *
+         * And every one of those gradients is exactly zero, not approximately: with B == 0 or
+         * H == 0 all three outputs are empty, so any loss built from them is a constant in every
+         * input. The case table asks for the same thing in words -- "非空参数梯度应为零" for the
+         * B == 0 family, "非空dx应为零" for H == 0.
+         *
+         * What is saved is the argument list itself, in the order backward must return it:
+         * input, h0, c0, p0 .. p_{4L-1}. That is the only thing the degenerate backward needs,
+         * because zeros_like is all it does with them. ------------------------------------- */
+        const int64_t B = batch_first ? input.size(0) : input.size(1);
+        ctx->saved_data["degenerate"] = (B == 0 || H == 0);
+        if (B == 0 || H == 0) {
+            std::vector<at::Tensor> args;
+            args.reserve(1 + hx_and_params.size());
+            args.push_back(input);
+            for (const auto &t : hx_and_params) {
+                args.push_back(t);
+            }
+            ctx->save_for_backward(args);
+            auto degenerate = DegenerateOutputs(input, B, H, num_layers, batch_first);
+            return {std::get<0>(degenerate), std::get<1>(degenerate), std::get<2>(degenerate)};
+        }
+
         /* The whole stack, and everything handed to the backward, is kept at the padded widths.
          * Slicing the archives back down here would only mean padding them again on the way in. */
-        auto layer_input = PadTail(batch_first ? input.transpose(0, 1) : input, AlignTo(input_size, kC0));
+        auto layer_input = PadTail(batch_first ? input.transpose(0, 1) : input, AlignInput(input_size, kC0));
         std::vector<at::Tensor> saved, hy_layers, cy_layers;
         saved.reserve(static_cast<size_t>(num_layers) * kSavedPerLayer);
 
@@ -572,6 +722,26 @@ public:
                                                    torch::autograd::variable_list grad_outputs)
     {
         at::AutoDispatchBelowADInplaceOrView guard;
+
+        /* THE DEGENERATE FAMILIES SHORT-CIRCUIT BEFORE ANYTHING ELSE IS READ. forward returned
+         * without running a single layer, so the archive holds the ARGUMENT LIST -- input, h0, c0,
+         * p0 .. p_{4L-1}, already in the order this function must return -- and not the eleven
+         * tensors per layer the loop below indexes. None of the other saved_data keys was set
+         * either, which is why this test comes before them and reads only its own.
+         *
+         * zeros_like, one per saved argument: an empty output makes every loss a constant, so each
+         * gradient is exactly zero at the caller's own shape and dtype. */
+        if (ctx->saved_data["degenerate"].toBool()) {
+            const auto args = ctx->get_saved_variables();
+            torch::autograd::variable_list grads;
+            grads.reserve(args.size() + 2);
+            for (const auto &t : args) {
+                grads.push_back(at::zeros_like(t));
+            }
+            grads.emplace_back(); // num_layers -- not a tensor, but it still occupies a slot
+            grads.emplace_back(); // batch_first
+            return grads;
+        }
 
         const auto saved = ctx->get_saved_variables();
         const int64_t L = ctx->saved_data["num_layers"].toInt();
@@ -617,20 +787,30 @@ public:
             at::Tensor dh = grad_hy.defined() ? PadTail(grad_hy.select(0, l), hp) : zeros_like_y(h0);
             at::Tensor dc = grad_cy.defined() ? PadTail(grad_cy.select(0, l), hp) : zeros_like_y(c0);
 
-            auto g = RunOneLayerBackward(x, w, h0, c0, h, c, dy, dh, dc, gi, gj, gf, go, gt);
+            /* w was saved in the FORWARD's layout, which is not the one this kernel reads. See
+             * TransposeWeightsForBackward. Named, not inlined into the call: the launch holds the
+             * pointer, so the buffer must outlive the expression. */
+            auto w_grad = TransposeWeightsForBackward(w);
+            auto g = RunOneLayerBackward(x, w_grad, h0, c0, h, c, dy, dh, dc, gi, gj, gf, go, gt);
 
             const int64_t ip = x.size(2);            // padded input width of this layer
             const int64_t I = (l == 0) ? input_size : H; // what the caller's weight is shaped by
-            /* dw is [ip + hp, 4hp] laid out like w. PyTorch wants the two halves back apart,
-             * untransposed and at the caller's widths: rows past I (or past ip + H) and columns past
-             * H inside each gate block are the padding's own gradient and are dropped. b_ih and
-             * b_hh both get db: the operator was handed their sum, and d(b_ih + b_hh)/d(b_ih) ==
-             * d(.)/d(b_hh) == 1. */
-            auto dw_ih = NarrowGates(g.dw.slice(0, 0, I), H, hp);       // [I, 4H]
-            auto dw_hh = NarrowGates(g.dw.slice(0, ip, ip + H), H, hp); // [H, 4H]
-            grad_params[static_cast<size_t>(l) * kParamsPerLayer + 0] = dw_ih.t().contiguous();
-            grad_params[static_cast<size_t>(l) * kParamsPerLayer + 1] = dw_hh.t().contiguous();
-            auto db = NarrowGates(g.db, H, hp);
+            /* dw is [4hp, ip + hp] laid out like the w this kernel read: gate blocks are ROWS of hp
+             * each, the input half is columns [0, ip) and the hidden half columns [ip, ip + hp).
+             * That is already PyTorch's own orientation -- w_ih is [4H, I] -- so the two halves come
+             * out with no transpose at all, only the padding dropped: rows past H inside each gate
+             * block, and columns past I (or past ip + H), are the padding's own gradient.
+             *
+             * The same split on the shipping side is aclnn_lstm_backward.cpp:1270-1277, offset {0,0}
+             * size {4H, I} and offset {0, I} size {4H, H}.
+             *
+             * b_ih and b_hh both get db: the operator was handed their sum, and
+             * d(b_ih + b_hh)/d(b_ih) == d(.)/d(b_hh) == 1. */
+            auto dw_ih = NarrowGates(g.dw.slice(1, 0, I), H, hp, /*d=*/0);       // [4H, I]
+            auto dw_hh = NarrowGates(g.dw.slice(1, ip, ip + H), H, hp, /*d=*/0); // [4H, H]
+            grad_params[static_cast<size_t>(l) * kParamsPerLayer + 0] = dw_ih.contiguous();
+            grad_params[static_cast<size_t>(l) * kParamsPerLayer + 1] = dw_hh.contiguous();
+            auto db = NarrowGates(g.db, H, hp, /*d=*/0);
             grad_params[static_cast<size_t>(l) * kParamsPerLayer + 2] = db;
             grad_params[static_cast<size_t>(l) * kParamsPerLayer + 3] = db;
 
@@ -664,6 +844,44 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> lstm_autograd(const at::Tensor &i
                                                              bool bidirectional, bool batch_first)
 {
     const c10::OptionalDeviceGuard guard(input.device());
+
+    /* A CALL THAT ASKS FOR NO GRADIENT IS A PLAIN FORWARD, AND MUST BE ROUTED AS ONE.
+     *
+     * This kernel is reached for every call outside InferenceMode, whatever requires_grad says, so
+     * without this it would impose the BACKWARD's dtype rule on forward-only work: fp16 and bf16
+     * forwards -- which the operator implements and which pass -- came back refused with "the
+     * backward here is fp32 only". Measured: 334 of the 500 forward cases were lost to exactly that.
+     *
+     * FORWARDING TO lstm_npu IS NOT THE SAME AS SKIPPING THE CHECK AND FALLING THROUGH. The two
+     * paths pad differently: lstm_npu aligns input_size to InputC0(dtype) -- 8 at fp32, 16 at fp16
+     * and bf16 -- while LstmFunction::forward hardcodes kC0 = 8 on both axes because the backward it
+     * saves for is fp32 only. Falling through would pad a half-precision I to a multiple of 8 and
+     * then get it refused by tiling's "input_size must be a multiple of 16": same refusal, new
+     * reason. */
+    const bool wants_grad = [&] {
+        if (!at::GradMode::is_enabled()) {
+            return false;
+        }
+        if (input.requires_grad()) {
+            return true;
+        }
+        for (const auto &t : hx) {
+            if (t.requires_grad()) {
+                return true;
+            }
+        }
+        for (const auto &t : params) {
+            if (t.requires_grad()) {
+                return true;
+            }
+        }
+        return false;
+    }();
+    if (!wants_grad) {
+        return lstm_npu(input, hx, params, has_biases, num_layers, dropout, train, bidirectional,
+                        batch_first);
+    }
+
     CheckTestkitScope(input, /*needs_backward=*/true, has_biases, dropout, bidirectional);
     CheckShapeContract(input, hx, params, num_layers, batch_first);
 

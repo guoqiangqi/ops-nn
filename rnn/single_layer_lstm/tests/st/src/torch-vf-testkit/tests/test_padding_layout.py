@@ -78,11 +78,16 @@ def fuse_bias(b, hidden, hp):
     return out
 
 
-def narrow_gates(t, to, frm):
-    """NarrowGates: [.., 4*frm] -> [.., 4*to], first `to` columns of every gate block."""
+def narrow_gates(t, to, frm, d):
+    """NarrowGates: 4*frm -> 4*to along axis `d`, first `to` entries of every gate block.
+
+    THE AXIS IS A PARAMETER BECAUSE THE TWO WEIGHT LAYOUTS DISAGREE ABOUT IT, and the plugin's
+    signature says so too (lstm_plugin.cpp:148). Forward packs [I + H, 4H], so gate blocks are
+    COLUMNS; backward reads and returns [4H, I + H], so they are ROWS. Defaulting the axis is what
+    let the old version of this test pass while asserting the wrong unpack.
+    """
     if to == frm:
         return t
-    d = t.ndim - 1
     return np.concatenate([np.take(t, range(g * frm, g * frm + to), axis=d) for g in range(4)], axis=d)
 
 
@@ -120,11 +125,35 @@ def test_padding_is_exact(t_steps, batch, i_size, hidden, c0_input):
         assert np.abs(c_pad[:, hidden:]).max() == 0.0, "a padded cell moved off zero"
 
 
+LAYOUT_SHAPES = [(1, 1), (7, 9), (17, 17), (25, 33), (300, 100),
+                 (8, 8), (127, 63), (32, 17), (17, 32), (1023, 127)]
+
+# The two shapes the card was actually run on for the backward's unaligned-hidden probe. They are
+# here so the arithmetic this file checks is the arithmetic those rows executed, not a neighbour of
+# it: (T=1, B=11, I=13, H=17) and (T=2, B=9, I=19, H=7).
+LAYOUT_SHAPES += [(13, 17), (19, 7)]
+
+
+def _pack(i_size, hidden, ip, hp):
+    """aten's three parameters, each element unique, packed the way the forward packs them."""
+    w_ih = np.arange(4 * hidden * i_size).reshape(4 * hidden, i_size) + 1.0
+    w_hh = np.arange(4 * hidden * hidden).reshape(4 * hidden, hidden) + 1e6
+    b = np.arange(4 * hidden) + 1e9
+    fused = np.concatenate([w_ih.T, w_hh.T], axis=0)  # FuseWeights' input, [I + H, 4H]
+    return w_ih, w_hh, b, fuse_weights(fused, i_size, hidden, ip, hp), fuse_bias(b, hidden, hp)
+
+
 @pytest.mark.parametrize("c0_input", C0_INPUT)
-@pytest.mark.parametrize("i_size,hidden", [(1, 1), (7, 9), (17, 17), (25, 33), (300, 100),
-                                           (8, 8), (127, 63), (32, 17), (17, 32), (1023, 127)])
+@pytest.mark.parametrize("i_size,hidden", LAYOUT_SHAPES)
 def test_layout_round_trips(i_size, hidden, c0_input):
     """Pack aten's parameters into the padded fused weight, then unpack them the way backward does.
+
+    BACKWARD DOES NOT READ THE FORWARD'S WEIGHT. TransposeWeightsForBackward (lstm_plugin.cpp:201)
+    hands the grad kernel [4hp, ip + hp], and dw comes back in that same layout -- gate blocks are
+    ROWS of hp, the input half is columns [0, ip) and the hidden half columns [ip, ip + hp). That is
+    already aten's own orientation for w_ih / w_hh, so the unpack is a narrow along axis 0 and a
+    column slice, WITH NO TRANSPOSE. Asserting the transpose back, as this test used to, describes
+    the forward's layout and would pass just as happily if backward's were wrong.
 
     Gradients w.r.t. the padded entries are dropped, and that is sound -- the output does not depend
     on them, so the real entries' gradients are exactly the unpadded ones. What can still be wrong
@@ -132,14 +161,36 @@ def test_layout_round_trips(i_size, hidden, c0_input):
     and the round trip must be the identity.
     """
     ip, hp = align(i_size, c0_input), align(hidden)
-    w_ih = np.arange(4 * hidden * i_size).reshape(4 * hidden, i_size) + 1.0
-    w_hh = np.arange(4 * hidden * hidden).reshape(4 * hidden, hidden) + 1e6
-    b = np.arange(4 * hidden) + 1e9
+    w_ih, w_hh, b, packed, packed_b = _pack(i_size, hidden, ip, hp)
 
-    fused = np.concatenate([w_ih.T, w_hh.T], axis=0)
-    packed = fuse_weights(fused, i_size, hidden, ip, hp)
-    packed_b = fuse_bias(b, hidden, hp)
+    dw = packed.T  # the layout the grad kernel reads and returns: [4hp, ip + hp]
+    assert np.array_equal(narrow_gates(dw[:, 0:i_size], hidden, hp, 0), w_ih)
+    assert np.array_equal(narrow_gates(dw[:, ip:ip + hidden], hidden, hp, 0), w_hh)
+    assert np.array_equal(narrow_gates(packed_b, hidden, hp, 0), b)
 
-    assert np.array_equal(narrow_gates(packed[0:i_size], hidden, hp).T, w_ih)
-    assert np.array_equal(narrow_gates(packed[ip:ip + hidden], hidden, hp).T, w_hh)
-    assert np.array_equal(narrow_gates(packed_b, hidden, hp), b)
+
+@pytest.mark.parametrize("c0_input", C0_INPUT)
+@pytest.mark.parametrize("i_size,hidden", LAYOUT_SHAPES)
+def test_backward_unpack_needs_axis_zero(i_size, hidden, c0_input):
+    """The axis argument is load-bearing: narrowing backward's dw along its LAST axis is wrong.
+
+    NarrowGates early-returns at `to == from`, so on an aligned hidden the axis is never read and no
+    shape can tell the two apart. Every case here is therefore required to be unaligned or skipped,
+    which is what stops the coverage gap from reopening silently -- the 2026-09 backward fix added
+    the axis parameter and every probe shape in flight at the time had hp == H.
+    """
+    ip, hp = align(i_size, c0_input), align(hidden)
+    if hp == hidden:
+        pytest.skip("aligned hidden: NarrowGates early-returns and the axis is not read")
+
+    w_ih, _w_hh, _b, packed, _packed_b = _pack(i_size, hidden, ip, hp)
+    dw_ih_block = packed.T[:, 0:i_size]  # [4hp, I]
+
+    assert np.array_equal(narrow_gates(dw_ih_block, hidden, hp, 0), w_ih)
+    # The last axis is I wide, not 4*hp: the wrong axis either runs off the end, or -- when I is big
+    # enough that it does not -- silently keeps input columns where gate rows were meant.
+    try:
+        wrong = narrow_gates(dw_ih_block, hidden, hp, dw_ih_block.ndim - 1)
+    except IndexError:
+        return  # ran off the end; that is already a loud failure, not a wrong answer
+    assert wrong.shape != w_ih.shape or not np.array_equal(wrong, w_ih)
