@@ -283,8 +283,11 @@ int main()
     ret = CreateAclTensor(outHostData, selfShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    // lambd 标量参数（double 类型）
-    double lambd = 0.5;
+    // lambd 标量参数（aclScalar*，由 aclCreateScalar 创建）
+    aclScalar* lambd = nullptr;
+    float lambdValue = 0.5f;
+    lambd = aclCreateScalar(&lambdValue, aclDataType::ACL_FLOAT);
+    CHECK_RET(lambd != nullptr, return ret);
 
     // 3. 调用 aclnnHardShrink 第一段接口
     uint64_t workspaceSize = 0;
@@ -321,6 +324,7 @@ int main()
     // 8. 释放资源
     aclDestroyTensor(self);
     aclDestroyTensor(out);
+    aclDestroyScalar(lambd);
     aclrtFree(selfDeviceAddr);
     aclrtFree(outDeviceAddr);
     if (workspaceSize > static_cast<uint64_t>(0)) {
