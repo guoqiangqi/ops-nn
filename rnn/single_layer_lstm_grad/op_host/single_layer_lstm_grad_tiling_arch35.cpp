@@ -123,8 +123,21 @@ ge::graphStatus TilingSingleLayerLstmGrad4RegbaseSmall(gert::TilingContext* cont
     if (xDesc == nullptr || xShapePtr == nullptr || initHShapePtr == nullptr) {
         return ge::GRAPH_SUCCESS; // legacy path reports the error
     }
+    /* THE DTYPE RELAXATION BELONGS HERE, ON THE ROUTE, AND NOWHERE ELSE.
+     *
+     * This function answers "does path S take this node?" -- a `return GRAPH_SUCCESS` with
+     * handled=false hands the node to the legacy pipeline, it does not reject it. The legacy
+     * pipeline's own dtype list (single_layer_lstm_grad_tiling.cpp, CheckParamsDtype) answers a
+     * different question, "is this node legal at all", and MUST NOT gain DT_BF16 alongside this:
+     * see the comment there.
+     *
+     * bf16 is admitted because path S's kernel is dtype-generic by construction --
+     * LstmGradRegbaseSmall<T> reaches the element type only through LoadF32 / StoreF32
+     * (single_layer_lstm_grad_regbase_small.h:60-85), whose 16-bit arm is written once for
+     * "not float" and is what DT_FLOAT16 already takes. Nothing below this line distinguishes the
+     * two 16-bit types either; dtypeSize is the only thing the dtype feeds. */
     ge::DataType dtype = xDesc->GetDataType();
-    if (dtype != ge::DT_FLOAT && dtype != ge::DT_FLOAT16) {
+    if (dtype != ge::DT_FLOAT && dtype != ge::DT_FLOAT16 && dtype != ge::DT_BF16) {
         return ge::GRAPH_SUCCESS;
     }
     const int64_t dtypeSize = (dtype == ge::DT_FLOAT) ? 4 : 2;

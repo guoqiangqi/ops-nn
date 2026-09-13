@@ -304,7 +304,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输入</td>
       <td>LSTM的定长输入序列，对应公式中的x。</td>
       <td>batch_size表示序列组数；time_step表示时间维度；input_size表示输入的特征数量。</td>
-      <td>FLOAT32、FLOAT16</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td><ul>
       <li>若传入有效batchSizesOptional，为[time_step * batch_size, input_size]</li>
@@ -316,7 +316,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输入</td>
       <td>LSTM每层的初始hidden和cell状态。对应0时刻的h(t-1)与c(t-1)。</td>
       <td><ul><li>列表长度为2，包含h_0和c_0。</li><li>多层双向时每个tensor数据沿第0维按先双向后逐层排布。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>列表内每个tensor shape为[D * num_layers, batch_size, hidden_size]</td>
       <td>√</td>
@@ -327,7 +327,7 @@ aclnnStatus aclnnLstmBackward(
       <td>LSTM每层的权重和偏置张量列表，对应公式中的w与b。</td>
       <td><ul><li>bidirectional为True时`D = 2`，否则`D = 1`，hasBiases为True时`B = 2`，否则`B = 1`。列表长度为D * B * num_layers。</li><li>当bidirectional和hasBias均为True时排布为：[weight_ih_0, weight_hh_0, bias_ih_0, bias_hh_0, weight_ih_reverse_0, weight_hh_reverse_0, bias_ih_reverse_0, bias_hh_reverse_0]。</li>
       <li>hasBias为False时无bias项；bidirectional为False时无reverse项。</li><li>多层时逐层排布。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td><ul><li>weight_ih：[4*hidden_size, cur_input_size]</li><li>weight_hh：[4*hidden_size, hidden_size]</li><li>bias_ih：[4*hidden_size]</li><li>bias_hh：[4*hidden_size]</li></ul></td>
       <td>√</td>
@@ -337,7 +337,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输入</td>
       <td>LSTM正向最后一层输出hidden的梯度。对应公式中的∂L/∂h^(l)。</td>
       <td><ul><li>双向时数据沿最后一维按前后向排布。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td><ul>
       <li>若传入有效batchSizesOptional，为[time_step * batch_size, hidden_size * D]</li>
@@ -349,7 +349,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输入</td>
       <td>LSTM正向每层输出hidden在T时刻从下一个时间步传来的梯度。对应δh_next。</td>
       <td><ul><li>多层双向时数据沿第0维按先双向后逐层排布。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>[numLayers * D, batch_size, hidden_size]</td>
       <td>√</td>
@@ -359,7 +359,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输入</td>
       <td>LSTM每层输出cell在T时刻从下一个时间步传来的梯度。对应δc_next。</td>
       <td><ul><li>多层双向时数据沿第0维按先双向后逐层排布。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>[numLayers * D, batch_size, hidden_size]</td>
       <td>√</td>
@@ -369,7 +369,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输入</td>
       <td>LSTM正向中每层输出的输入门的激活值。对应公式中的i。</td>
       <td><ul><li>列表长度为D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
@@ -379,7 +379,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输入</td>
       <td>LSTM正向中每层输出的候选cell状态的激活值。对应公式中的g。</td>
       <td><ul><li>列表长度为D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
@@ -389,7 +389,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输入</td>
       <td>LSTM正向中每层遗忘门的激活值。对应公式中的f。</td>
       <td><ul><li>列表长度为D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
@@ -399,7 +399,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输入</td>
       <td>LSTM正向中每层输出门的激活值。对应公式中的o。</td>
       <td><ul><li>列表长度为D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
@@ -409,7 +409,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输入</td>
       <td>LSTM正向中每层的隐藏hidden状态。对应公式中的h。</td>
       <td><ul><li>列表长度为D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
@@ -419,7 +419,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输入</td>
       <td>LSTM正向中每层的最终cell状态。对应公式中的c。</td>
       <td><ul><li>列表长度为D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
@@ -429,7 +429,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输入</td>
       <td>LSTM正向中每层最终cell状态经过tanh激活函数后的输出。对应tanh(c)。</td>
       <td><ul><li>列表长度为D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
@@ -519,7 +519,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输出</td>
       <td>输入input上的梯度，对应公式中的δx。</td>
       <td><ul><li>shape与input一致。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>-</td>
       <td>√</td>
@@ -529,7 +529,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输出</td>
       <td>LSTM每层初始hidden的梯度，对应t=0时的δh_prev。</td>
       <td><ul><li>多层双向时数据沿第0维按先双向后逐层排布。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>[D * num_layers, batch_size, hidden_size]</td>
       <td>√</td>
@@ -539,7 +539,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输出</td>
       <td>LSTM每层初始cell的梯度，对应t=0时的δc_prev。</td>
       <td><ul><li>多层双向时数据沿第0维按先双向后逐层排布。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>[D * num_layers, batch_size, hidden_size]</td>
       <td>√</td>
@@ -549,7 +549,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输出</td>
       <td>权重和偏置的梯度张量列表。对应公式中的δw和δb。</td>
       <td><ul><li>列表长度为D * B * num_layers。</li><li>排布与输入params一致。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td><ul><li>dweight_ih：[4*hidden_size, cur_input_size]</li><li>dweight_hh：[4*hidden_size, hidden_size]</li><li>dbias：[4*hidden_size]</li></ul></td>
       <td>√</td>
@@ -657,6 +657,11 @@ aclnnStatus aclnnLstmBackward(
   aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
+
+- BFLOAT16的产品范围与生效窗口：
+  - 上表中的BFLOAT16仅<term>Ascend 950PR/Ascend 950DT</term>支持。承载它的是regbase小shape路径；其余产品上所有节点都走legacy流水线，而legacy的dtype集合到FLOAT16为止。
+  - **在<term>Ascend 950PR/Ascend 950DT</term>上，BFLOAT16也只在regbase小shape路径的窗口内有效**，窗口同时要求：hidden_size不大于64；不传seqLength；该shape的UB布局装得下（随time_step、batch、hidden_size与元素宽度变化）。FLOAT32与FLOAT16在窗口外会回落到legacy流水线继续执行，BFLOAT16不会——它同样被路由到legacy，然后被legacy的dtype集合拒绝。
+  - 失败形态是**明确报错，不是静默出错**：无论是窗外的BFLOAT16，还是其余产品上的BFLOAT16，都在tiling阶段返回GRAPH_FAILED（日志为"check dtype fail."），不产生输出、也不会落到未经验证的实现上。调用方看到的是aclnnLstmBackward第二段接口返回非ACL_SUCCESS。
 
 - 确定性计算：
   - aclnnLstmBackward默认确定性实现。

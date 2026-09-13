@@ -113,8 +113,26 @@ constexpr int64_t INDEX_FOUR = 4;
 // 拼接最大数量
 constexpr size_t CONCAT_MAX_NUM = 32;
 
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
-                                                                       op::DataType::DT_FLOAT16};
+/* 这是三个产品的并集, 不是任何一个产品的 dtype 集合。
+ *
+ * OpDef 是按产品分档的: 全局 22 个参数块只到 DT_FLOAT16 (910B / 910_93 能跑的就是这些),
+ * 另有一个 config_950 把 22 个块重新声明成含 DT_BF16 的三元
+ * (op_host/single_layer_lstm_grad_def.cpp)。这份表没有跟着分档 -- 它是编译期常量, 而 SoC 要到
+ * 运行期才知道 -- 所以它取的是并集, 放行只表示 "dtype 在某个产品上合法", 不表示 "当前这台机器
+ * 上跑得到":
+ *   - 950 上, 窗口内 (hidden <= 64, 无 seq_length, UB 布局装得下) 的 bf16 走 regbase small;
+ *   - 950 上窗口外的 bf16, 以及 910B / 910_93 上的任何 bf16 (那两个产品根本没有 regbase 路径,
+ *     节点全部落到 legacy), 都会在 tiling 层被 legacy 的 dtype 集合拦下, 返回 GRAPH_FAILED
+ *     ("check dtype fail.")。那是有意为之, 原因写在
+ *     op_host/single_layer_lstm_grad_tiling.cpp 的 CheckParamsDtype 上。
+ *
+ * 剩下的这道缝是已知的, 没有在本轮收: 按产品分档要写成运行期判断
+ * (rnn/single_layer_lstm/op_api/single_layer_lstm.cpp:100 有现成写法:
+ * GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950), 那样 910B 上的 bf16 会在
+ * 检查层就拿到干净的 ACLNN_ERR_PARAM_INVALID, 而不是更深一层的 tiling 失败。是笔值得做的账,
+ * 只是本轮没有条件在真机上验证这条分支, 留给下一轮。两种失败都是显式报错, 不会静默出错。 */
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 } // namespace
 
 static const std::initializer_list<op::DataType> BATCH_SIZES_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT64};

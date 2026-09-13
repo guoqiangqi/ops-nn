@@ -339,6 +339,32 @@ struct LayerBackward {
     at::Tensor dc_prev; // [B, H]
 };
 
+/* The backward kernel is built once per element width too, so its launcher is chosen by dtype
+ * exactly as the forward's is -- and getting this one wrong is worse. The forward's three entry
+ * points differ in which binary they invoke; the backward's differ in HOW THE KERNEL TYPES EVERY
+ * POINTER IT IS GIVEN (single_layer_lstm_grad_regbase_small.h:132-149 casts all nineteen GM
+ * arguments to `__gm__ T*`). Hand fp16 buffers to the fp32 instantiation and nothing refuses: it
+ * reads pairs of halves as floats and writes gradients that are wrong without being detectably so.
+ *
+ * nullptr rather than a fp32 fallback, same rule as LaunchFor above. */
+using LstmGradLaunchFn = void (*)(GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR,
+                                  GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR,
+                                  GM_ADDR, GM_ADDR, uint32_t, void *);
+
+LstmGradLaunchFn LstmGradLaunchFor(c10::ScalarType t)
+{
+    switch (t) {
+        case at::kFloat:
+            return &launch_single_layer_lstm_grad_fp32;
+        case at::kHalf:
+            return &launch_single_layer_lstm_grad_fp16;
+        case at::kBFloat16:
+            return &launch_single_layer_lstm_grad_bf16;
+        default:
+            return nullptr;
+    }
+}
+
 LayerBackward RunOneLayerBackward(const at::Tensor &x, const at::Tensor &w, const at::Tensor &h0,
                                   const at::Tensor &c0, const at::Tensor &h, const at::Tensor &c,
                                   const at::Tensor &dy, const at::Tensor &dh, const at::Tensor &dc,
@@ -350,7 +376,19 @@ LayerBackward RunOneLayerBackward(const at::Tensor &x, const at::Tensor &w, cons
     const int64_t I = x.size(2);
     const int64_t H = h0.size(1);
 
-    auto plan = PlanLstmGradTiling(T, B, I, H, /*has_bias=*/true);
+    /* Dtype first, and the three tensors that carry it are checked against each other before
+     * anything is sized from it. Everything below -- which launcher runs, how much UB the plan
+     * claims, what dtype the five outputs are allocated at -- follows x.
+     *
+     * The gate archives (i/j/f/o/tanhc), h, c and the incoming dy/dh/dc come from this file's own
+     * forward and are at x's dtype by construction, so they are not re-checked here. */
+    const auto dt = x.scalar_type();
+    auto *launch = LstmGradLaunchFor(dt);
+    TORCH_CHECK(launch != nullptr, "npu_vf_testkits.lstm backward: no kernel for ", dt);
+    TORCH_CHECK(w.scalar_type() == dt && h0.scalar_type() == dt && c0.scalar_type() == dt,
+                "npu_vf_testkits.lstm backward: w / init_h / init_c must match x's dtype");
+
+    auto plan = PlanLstmGradTiling(T, B, I, H, /*has_bias=*/true, WidthOf(dt));
     TORCH_CHECK(plan.ok, "npu_vf_testkits.lstm backward: ", plan.why);
 
     /* The one thing this function cannot check for itself is the one that was wrong: w's layout.
@@ -378,13 +416,12 @@ LayerBackward RunOneLayerBackward(const at::Tensor &x, const at::Tensor &w, cons
     auto dw = r.dw, db = r.db, dx = r.dx, dhp = r.dh_prev, dcp = r.dc_prev;
 
     auto call = [=]() -> int {
-        launch_single_layer_lstm_grad_fp32(
-            (GM_ADDR)x.data_ptr(), (GM_ADDR)w.data_ptr(), (GM_ADDR)h0.data_ptr(), (GM_ADDR)c0.data_ptr(),
-            (GM_ADDR)h.data_ptr(), (GM_ADDR)c.data_ptr(), (GM_ADDR)dy.data_ptr(), (GM_ADDR)dh.data_ptr(),
-            (GM_ADDR)dc.data_ptr(), (GM_ADDR)gi.data_ptr(), (GM_ADDR)gj.data_ptr(), (GM_ADDR)gf.data_ptr(),
-            (GM_ADDR)go.data_ptr(), (GM_ADDR)gt.data_ptr(), (GM_ADDR)dw.data_ptr(), (GM_ADDR)db.data_ptr(),
-            (GM_ADDR)dx.data_ptr(), (GM_ADDR)dhp.data_ptr(), (GM_ADDR)dcp.data_ptr(),
-            (GM_ADDR)tiling.data_ptr(), block_dim, stream);
+        launch((GM_ADDR)x.data_ptr(), (GM_ADDR)w.data_ptr(), (GM_ADDR)h0.data_ptr(), (GM_ADDR)c0.data_ptr(),
+               (GM_ADDR)h.data_ptr(), (GM_ADDR)c.data_ptr(), (GM_ADDR)dy.data_ptr(), (GM_ADDR)dh.data_ptr(),
+               (GM_ADDR)dc.data_ptr(), (GM_ADDR)gi.data_ptr(), (GM_ADDR)gj.data_ptr(), (GM_ADDR)gf.data_ptr(),
+               (GM_ADDR)go.data_ptr(), (GM_ADDR)gt.data_ptr(), (GM_ADDR)dw.data_ptr(), (GM_ADDR)db.data_ptr(),
+               (GM_ADDR)dx.data_ptr(), (GM_ADDR)dhp.data_ptr(), (GM_ADDR)dcp.data_ptr(),
+               (GM_ADDR)tiling.data_ptr(), block_dim, stream);
         return 0;
     };
     at_npu::native::OpCommand::RunOpApi("SingleLayerLstmGrad", call);
@@ -503,27 +540,36 @@ void CheckShapeContract(const at::Tensor &input, at::TensorList hx, at::TensorLi
 
 /* Legal calls this testkit does not drive. See the header comment above for why none of these is a
  * reject case: torch computes all three. */
-void CheckTestkitScope(const at::Tensor &input, bool needs_backward, bool has_biases, double dropout,
-                       bool bidirectional)
+void CheckTestkitScope(const at::Tensor &input, bool has_biases, double dropout, bool bidirectional)
 {
-    /* THE FORWARD AND THE BACKWARD DO NOT SUPPORT THE SAME SET, and the difference is in the
-     * operators, not in this file.
+    /* THE FORWARD AND THE BACKWARD NOW SUPPORT THE SAME SET, and they did not always.
      *
-     * SingleLayerLstm is built for fp32, fp16 and bf16. SingleLayerLstmGrad declares fp32 and fp16
-     * and no bf16 at all (rnn/single_layer_lstm_grad/op_host/single_layer_lstm_grad_def.cpp), and
-     * the path-S launcher this testkit drives builds one width -- so a call that will need a
-     * backward is fp32 here.
+     * This check used to read `!needs_backward || dt == at::kFloat`, and the reason was never that
+     * the backward computes fp32-only arithmetic -- LstmGradRegbaseSmall is a template and does all
+     * of its arithmetic in fp32 registers at every width, loading and storing through LoadF32 /
+     * StoreF32. The reason was that op_kernel/ built ONE instantiation of it, `<float>`, and the
+     * kernel types every GM pointer it holds as T. So the narrow dtypes had to be refused here or
+     * they would have been reinterpreted there, silently.
      *
-     * Refused rather than run at fp32 and cast back: that would compare a narrow forward against a
-     * gradient nothing narrow produced, and report green for a training path that does not exist. */
+     * What replaced it: three grad translation units (op_kernel/lstm_grad_launch_{fp32,fp16,bf16})
+     * and a dispatch, LstmGradLaunchFor, which returns nullptr rather than defaulting. The gate is
+     * the same shape as the forward's because there is nothing left to distinguish them.
+     *
+     * WHAT THIS DOES NOT PROMISE. Passing this check is not a promise that the row will run --
+     * path S's window is much tighter than the forward's, and PlanLstmGradTiling still turns down
+     * H > 64 and anything whose UB layout does not fit. Of the backward case table's 333 narrow
+     * rows, 119 land inside that window once the budget is costed at the true element width; the
+     * rest get a shaped refusal from the tiling rather than a dtype refusal from here, which is the
+     * distinction the two-function taxonomy above exists to keep.
+     *
+     * 119 IS THE SHAPE-SIDE MEASURED FIGURE AND IT IS THE ONE TO QUOTE FOR REACH. Its partition of
+     * the 333 (130 turned down by H > 64, 76 by the UB budget, 8 degenerate) and its +/- 2 are in
+     * op_host/lstm_grad_tiling.h, above PlanLstmGradTiling, along with why the accuracy-side
+     * figures quoted for this change are not the same measurement. */
     const auto dt = input.scalar_type();
-    const bool forward_ok = (dt == at::kFloat || dt == at::kHalf || dt == at::kBFloat16);
-    TORCH_CHECK(forward_ok, "npu_vf_testkits.lstm: ", dt,
+    const bool dtype_ok = (dt == at::kFloat || dt == at::kHalf || dt == at::kBFloat16);
+    TORCH_CHECK(dtype_ok, "npu_vf_testkits.lstm: ", dt,
                 " is legal for lstm.input; this operator implements fp32, fp16 and bf16");
-    TORCH_CHECK(!needs_backward || dt == at::kFloat, "npu_vf_testkits.lstm: ", dt,
-                " runs forward, but the backward here is fp32 only -- SingleLayerLstmGrad declares "
-                "no bf16 and this testkit's launcher builds one width. Run it under "
-                "torch.inference_mode() to exercise the forward.");
 
     TORCH_CHECK(!bidirectional,
                 "npu_vf_testkits.lstm: bidirectional is legal for lstm.input and in scope for the "
@@ -588,7 +634,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> lstm_npu(const at::Tensor &input,
                                                         bool bidirectional, bool batch_first)
 {
     const c10::OptionalDeviceGuard guard(input.device());
-    CheckTestkitScope(input, /*needs_backward=*/false, has_biases, dropout, bidirectional);
+    CheckTestkitScope(input, has_biases, dropout, bidirectional);
     CheckShapeContract(input, hx, params, num_layers, batch_first);
 
     const int64_t H = hx[0].size(2);
@@ -653,11 +699,25 @@ public:
         const at::Tensor &c0_all = hx_and_params[1];
 
         const int64_t H = h0_all.size(2);
-        /* AlignTo(.., kC0), not AlignHidden: this path is fp32 only. The backward it saves for is
-         * SingleLayerLstmGrad, whose direct-launch wrapper here builds one width -- see
-         * op_kernel/lstm_grad_launch.cpp. CheckShapeContract refuses the narrow dtypes before
-         * this line, so the two rules cannot come apart silently. */
-        const int64_t hp = AlignTo(H, kC0);
+        /* THE SAME TWO PADDING RULES AS lstm_npu, NOT A SIMPLER PAIR. This used to be
+         * AlignTo(H, kC0) with AlignInput(.., kC0) below, justified by "this path is fp32 only" --
+         * true while the backward's launcher built one width, and false the moment it built three.
+         *
+         * Both halves matter and they fail differently. input_size's fractal is 32 BYTES, so it is
+         * 16 elements at fp16 / bf16, and PlanLstmTiling refuses anything else
+         * (op_host/lstm_tiling.cpp:41-47): padding to 8 would have the FORWARD turn the row down
+         * before the backward was ever consulted -- 205 of the backward case table's 333 narrow
+         * rows, measured. hidden_size's fractal stays 8 at every dtype, except that in a multi-layer
+         * stack this width becomes the next layer's input_size and must satisfy the other rule too,
+         * which is the whole of what AlignHidden encodes.
+         *
+         * hp is ARCHIVED rather than recomputed in backward(). It has to match the width the saved
+         * tensors were actually padded to, and AlignHidden is not a pure function of its arguments:
+         * it consults NPU_VF_TESTKITS_NO_PAD on every call, deliberately, so that flipping the
+         * switch takes effect immediately. Flipping it between a forward and its backward would
+         * otherwise slice archives at a width nothing wrote. */
+        const auto dt = input.scalar_type();
+        const int64_t hp = AlignHidden(H, dt, num_layers);
         const int64_t input_size = input.size(2);
 
         /* ------------------------------------------------------------------------------------
@@ -695,7 +755,7 @@ public:
 
         /* The whole stack, and everything handed to the backward, is kept at the padded widths.
          * Slicing the archives back down here would only mean padding them again on the way in. */
-        auto layer_input = PadTail(batch_first ? input.transpose(0, 1) : input, AlignInput(input_size, kC0));
+        auto layer_input = PadTail(batch_first ? input.transpose(0, 1) : input, AlignInput(input_size, InputC0(dt)));
         std::vector<at::Tensor> saved, hy_layers, cy_layers;
         saved.reserve(static_cast<size_t>(num_layers) * kSavedPerLayer);
 
@@ -724,6 +784,7 @@ public:
         ctx->saved_data["batch_first"] = batch_first;
         ctx->saved_data["hidden"] = H;
         ctx->saved_data["input_size"] = input_size;
+        ctx->saved_data["hp"] = hp; // the width the archives above were padded to -- see its comment
 
         auto y = layer_input.slice(2, 0, H);
         auto output = batch_first ? y.transpose(0, 1).contiguous() : y.contiguous();
@@ -760,7 +821,7 @@ public:
         const bool batch_first = ctx->saved_data["batch_first"].toBool();
         const int64_t H = ctx->saved_data["hidden"].toInt();
         const int64_t input_size = ctx->saved_data["input_size"].toInt();
-        const int64_t hp = AlignTo(H, kC0); // fp32 only, as in forward above
+        const int64_t hp = ctx->saved_data["hp"].toInt(); // what forward actually padded to
 
         auto grad_out = grad_outputs[0];
         auto grad_hy = grad_outputs[1];
@@ -857,19 +918,19 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> lstm_autograd(const at::Tensor &i
 {
     const c10::OptionalDeviceGuard guard(input.device());
 
-    /* A CALL THAT ASKS FOR NO GRADIENT IS A PLAIN FORWARD, AND MUST BE ROUTED AS ONE.
+    /* A CALL THAT ASKS FOR NO GRADIENT IS A PLAIN FORWARD, AND IS ROUTED AS ONE.
      *
-     * This kernel is reached for every call outside InferenceMode, whatever requires_grad says, so
-     * without this it would impose the BACKWARD's dtype rule on forward-only work: fp16 and bf16
-     * forwards -- which the operator implements and which pass -- came back refused with "the
-     * backward here is fp32 only". Measured: 334 of the 500 forward cases were lost to exactly that.
+     * This kernel is reached for every call outside InferenceMode, whatever requires_grad says. The
+     * reason this branch was written was a dtype one: it would otherwise impose the BACKWARD's dtype
+     * rule on forward-only work, and fp16 / bf16 forwards -- which the operator implements and which
+     * pass -- came back refused with "the backward here is fp32 only". 334 of the 500 forward cases
+     * were lost to exactly that, measured.
      *
-     * FORWARDING TO lstm_npu IS NOT THE SAME AS SKIPPING THE CHECK AND FALLING THROUGH. The two
-     * paths pad differently: lstm_npu aligns input_size to InputC0(dtype) -- 8 at fp32, 16 at fp16
-     * and bf16 -- while LstmFunction::forward hardcodes kC0 = 8 on both axes because the backward it
-     * saves for is fp32 only. Falling through would pad a half-precision I to a multiple of 8 and
-     * then get it refused by tiling's "input_size must be a multiple of 16": same refusal, new
-     * reason. */
+     * THAT REASON IS GONE AND THE BRANCH IS KEPT. CheckTestkitScope no longer asks whether a
+     * gradient is coming, and LstmFunction::forward now pads by the same two rules lstm_npu does,
+     * so falling through would no longer refuse anything extra -- it would merely be wasteful:
+     * an autograd node nobody will call, and eleven archived tensors per layer held alive by
+     * save_for_backward until the graph is dropped. */
     const bool wants_grad = [&] {
         if (!at::GradMode::is_enabled()) {
             return false;
@@ -894,7 +955,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> lstm_autograd(const at::Tensor &i
                         batch_first);
     }
 
-    CheckTestkitScope(input, /*needs_backward=*/true, has_biases, dropout, bidirectional);
+    CheckTestkitScope(input, has_biases, dropout, bidirectional);
     CheckShapeContract(input, hx, params, num_layers, batch_first);
 
     std::vector<at::Tensor> hx_and_params;

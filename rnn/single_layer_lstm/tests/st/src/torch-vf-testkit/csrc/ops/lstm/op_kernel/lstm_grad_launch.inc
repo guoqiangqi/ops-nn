@@ -1,5 +1,7 @@
 /**
- * <<<>>> launcher for SingleLayerLstmGrad -- path S only. Compiled by bisheng.
+ * The body of every SingleLayerLstmGrad direct-launch translation unit -- path S only. Included once
+ * per element width by lstm_grad_launch_fp32.cpp / _fp16.cpp / _bf16.cpp, each of which defines the
+ * three macros below first. Compiled by bisheng.
  *
  * WHY NOT #include THE GRAD KERNEL THE WAY THE FORWARD DOES.
  *
@@ -18,6 +20,27 @@
  * never been verified on Ascend 950 (their tiling even carries a 950-specific core-count hack whose
  * comment says batch-mode launches fail to schedule there), so quietly running one would report a
  * result nobody can vouch for.
+ *
+ * WHY THERE ARE THREE TRANSLATION UNITS AND NOT ONE, AND WHY ONE WAS A LOADED GUN.
+ *
+ * Every GM buffer the kernel touches is typed T: single_layer_lstm_grad_regbase_small.h:132-149
+ * reinterpret_casts all nineteen of them to `__gm__ T*`, and :701-703 declares them
+ * `GlobalTensor<T>`. So `LstmGradRegbaseSmall<float>` handed fp16 or bf16 memory does not fail, does
+ * not fault and does not warn -- it reads half-width bytes as floats, strides twice as far as the
+ * buffer is long, and returns numbers. That is the whole reason the single-width version was paired
+ * with a host-side gate admitting fp32 only (op_plugin/lstm_plugin.cpp, CheckTestkitScope): with one
+ * instantiation the gate WAS the type check, and relaxing it without adding these two would have
+ * turned a clean refusal into silent corruption.
+ *
+ * Each compile defines the same entry symbol, so SLLG_ENTRY renames it and the three land side by
+ * side in one shared object instead of colliding at link. Same arrangement as the forward's
+ * lstm_launch.inc; the difference is that the forward #includes the operator's .cpp and this one
+ * instantiates the operator's class.
+ *
+ * Required from the includer:
+ *   SLLG_DTYPE    float, half or bfloat16_t
+ *   SLLG_ENTRY    the renamed kernel entry symbol
+ *   SLLG_LAUNCH   the exported launcher symbol
  */
 
 #include "kernel_operator.h"
@@ -34,10 +57,10 @@
 #include "single_layer_lstm_grad_regbase_small.h"
 #endif
 
-extern "C" __global__ __aicore__ void single_layer_lstm_grad_small(
-    GM_ADDR x, GM_ADDR w, GM_ADDR init_h, GM_ADDR init_c, GM_ADDR h, GM_ADDR c, GM_ADDR dy, GM_ADDR dh,
-    GM_ADDR dc, GM_ADDR i, GM_ADDR j, GM_ADDR f, GM_ADDR o, GM_ADDR tanhct, GM_ADDR dw, GM_ADDR db,
-    GM_ADDR dx, GM_ADDR dh_prev, GM_ADDR dc_prev, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void SLLG_ENTRY(GM_ADDR x, GM_ADDR w, GM_ADDR init_h, GM_ADDR init_c, GM_ADDR h,
+                                                 GM_ADDR c, GM_ADDR dy, GM_ADDR dh, GM_ADDR dc, GM_ADDR i, GM_ADDR j,
+                                                 GM_ADDR f, GM_ADDR o, GM_ADDR tanhct, GM_ADDR dw, GM_ADDR db,
+                                                 GM_ADDR dx, GM_ADDR dh_prev, GM_ADDR dc_prev, GM_ADDR tiling)
 {
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
@@ -57,7 +80,7 @@ extern "C" __global__ __aicore__ void single_layer_lstm_grad_small(
     }
 
     AscendC::TPipe pipe;
-    LstmGradRegbase::LstmGradRegbaseSmall<float> op; // fp32 only, like the forward
+    LstmGradRegbase::LstmGradRegbaseSmall<SLLG_DTYPE> op;
     op.Init(x, w, init_h, init_c, h, c, dy, dh, dc, i, j, f, o, tanhct, dw, db, dx, dh_prev, dc_prev, &td, &pipe);
     op.Process();
 #endif
@@ -65,13 +88,11 @@ extern "C" __global__ __aicore__ void single_layer_lstm_grad_small(
 
 extern "C" {
 
-void launch_single_layer_lstm_grad_fp32(GM_ADDR x, GM_ADDR w, GM_ADDR init_h, GM_ADDR init_c, GM_ADDR h,
-                                        GM_ADDR c, GM_ADDR dy, GM_ADDR dh, GM_ADDR dc, GM_ADDR i, GM_ADDR j,
-                                        GM_ADDR f, GM_ADDR o, GM_ADDR tanhct, GM_ADDR dw, GM_ADDR db,
-                                        GM_ADDR dx, GM_ADDR dh_prev, GM_ADDR dc_prev, GM_ADDR tiling,
-                                        uint32_t block_dim, void *stream)
+void SLLG_LAUNCH(GM_ADDR x, GM_ADDR w, GM_ADDR init_h, GM_ADDR init_c, GM_ADDR h, GM_ADDR c, GM_ADDR dy, GM_ADDR dh,
+                 GM_ADDR dc, GM_ADDR i, GM_ADDR j, GM_ADDR f, GM_ADDR o, GM_ADDR tanhct, GM_ADDR dw, GM_ADDR db,
+                 GM_ADDR dx, GM_ADDR dh_prev, GM_ADDR dc_prev, GM_ADDR tiling, uint32_t block_dim, void *stream)
 {
-    single_layer_lstm_grad_small<<<block_dim, nullptr, stream>>>(x, w, init_h, init_c, h, c, dy, dh, dc, i, j, f,
-                                                                 o, tanhct, dw, db, dx, dh_prev, dc_prev, tiling);
+    SLLG_ENTRY<<<block_dim, nullptr, stream>>>(x, w, init_h, init_c, h, c, dy, dh, dc, i, j, f, o, tanhct, dw, db,
+                                               dx, dh_prev, dc_prev, tiling);
 }
 }

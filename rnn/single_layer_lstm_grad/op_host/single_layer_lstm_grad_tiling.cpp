@@ -225,7 +225,32 @@ ge::graphStatus SingleLayerLstmGradTiling::GetMMTilingDataSplit()
 
 bool SingleLayerLstmGradTiling::CheckParamsDtype()
 {
-    // dtype support list
+    /* TWO ENTRIES, NOT THREE, AND DT_BF16 MUST NOT BE ADDED HERE. Read this before "unifying" it
+     * with the arch35 list -- they are deliberately different and the difference is load-bearing.
+     *
+     * WHERE THIS RUNS. Init() is the only caller, and TilingFunc4SingleLayerLstmGrad reaches Init()
+     * only after TilingSingleLayerLstmGrad4RegbaseSmall has declined the node. So by the time
+     * control arrives here, path S has already said no -- H > 64, a UB layout that does not fit, a
+     * seq_length, an unsupported attr -- and this list decides what the LEGACY MIX pipeline accepts.
+     *
+     * WHY THAT PIPELINE DOES NOT GET bf16. Its bf16 arms compile and would run: the legacy kernel's
+     * branches are all present (op_kernel/single_layer_lstm_grad.h:386, 891, 1009, 1127, 1171, 1221,
+     * 1261, CAST_RINT where half takes CAST_NONE). What is missing is not the code, it is the
+     * evidence: nobody has run them on Ascend 950 at any dtype. This same file already carries the
+     * only note anyone has left about how that pipeline behaves on this SoC -- :606-607, "batch-mode
+     * (SyncAll) launches asking for the full MIX core set fail to schedule on Ascend950 with this
+     * runtime" -- which is a workaround, not a verification. Adding DT_BF16 would not produce a
+     * checked answer; it would produce an unchecked one, with no error for the caller to notice.
+     *
+     * The relaxation that DID happen went on the route instead
+     * (single_layer_lstm_grad_tiling_arch35.cpp, the dtype test at the top of
+     * TilingSingleLayerLstmGrad4RegbaseSmall), so a bf16 node INSIDE path S's window runs the
+     * verified kernel, and a bf16 node outside it lands here and gets a clean
+     * GRAPH_FAILED "check dtype fail". A refusal is the correct answer for a shape nobody can
+     * vouch for; a silent legacy launch is not.
+     *
+     * Do NOT reach for `#if __NPU_ARCH__` to exclude the legacy branch either -- that removes it for
+     * fp32 and fp16 as well, and those callers then receive uninitialised gradients. */
     std::vector<ge::DataType> supportDtype = {ge::DT_FLOAT, ge::DT_FLOAT16};
     ge::DataType baseDtype = context_->GetInputDesc(INPUT_X_INDEX)->GetDataType();
 

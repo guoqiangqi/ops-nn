@@ -238,9 +238,16 @@ TEST_F(SingleLayerLstmGradTiling, single_layer_lstm_grad_tilingkey_seq_0)
 
 // Ascend950 (regbase): small shapes go to the AIV-only zero-workspace path (key 20000);
 // seq_length or oversized hidden falls back to the legacy pipeline (key 0).
+//
+// expectStatus IS PART OF THE CONTRACT, NOT A CONVENIENCE. The three dtypes do NOT all have two
+// outcomes. fp32 and fp16 either take path S or fall back to the legacy pipeline and still tile;
+// bf16 takes path S or is REFUSED, because the legacy pipeline's dtype list deliberately stops at
+// DT_FLOAT16 (single_layer_lstm_grad_tiling.cpp, CheckParamsDtype -- the comment there says why).
+// A caller that expects GRAPH_FAILED is asserting that the refusal is still in place.
 void TestSingleLayerLstmGradTilingRegbase(int64_t batch, int64_t timeStep, int64_t inputSize, int64_t hiddenSize,
                                           bool hasSeq, ge::DataType dataType, uint64_t expectTilingKey,
-                                          int64_t expectWorkspace0 = -1)
+                                          int64_t expectWorkspace0 = -1,
+                                          ge::graphStatus expectStatus = ge::GRAPH_SUCCESS)
 {
     gert::StorageShape xShape = {{timeStep, batch, inputSize}, {timeStep, batch, inputSize}};
     gert::StorageShape inith0Shape = {{1, batch, hiddenSize}, {1, batch, hiddenSize}};
@@ -321,7 +328,10 @@ void TestSingleLayerLstmGradTilingRegbase(int64_t batch, int64_t timeStep, int64
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     tilingContext->GetPlatformInfo()->SetPlatformRes("version", socVersion);
 
-    EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(tilingFunc(tilingContext), expectStatus);
+    if (expectStatus != ge::GRAPH_SUCCESS) {
+        return; // nothing was tiled; the tiling key and workspace hold no meaning
+    }
     ASSERT_EQ(tilingContext->GetTilingKey(), expectTilingKey);
     if (expectWorkspace0 >= 0) {
         auto* wsData = reinterpret_cast<const size_t*>(wsSize->GetData());
@@ -337,6 +347,36 @@ TEST_F(SingleLayerLstmGradTiling, single_layer_lstm_grad_regbase_small_fp32)
 TEST_F(SingleLayerLstmGradTiling, single_layer_lstm_grad_regbase_small_fp16)
 {
     TestSingleLayerLstmGradTilingRegbase(49, 2, 998, 10, false, ge::DT_FLOAT16, 20000, 0);
+}
+
+TEST_F(SingleLayerLstmGradTiling, single_layer_lstm_grad_regbase_small_bf16)
+{
+    // Same shape as the fp16 case above: bf16 is admitted by the ROUTE
+    // (single_layer_lstm_grad_tiling_arch35.cpp) and reaches path S's kernel.
+    TestSingleLayerLstmGradTilingRegbase(49, 2, 998, 10, false, ge::DT_BF16, 20000, 0);
+}
+
+// ---------------------------------------------------------------------------------------------
+// THE TWO CASES BELOW ARE THE GUARD ON THE LEGACY DTYPE LIST. Read them together.
+//
+// Each pairs a shape OUTSIDE path S's window with a dtype. fp16 falls through to the legacy MIX
+// pipeline and tiles (key 0). bf16 hits the exact same fallback and must be REFUSED there, because
+// the legacy arms have never been run on this SoC -- see CheckParamsDtype in
+// single_layer_lstm_grad_tiling.cpp.
+//
+// If someone "unifies" that list to three entries, the bf16 case below flips from GRAPH_FAILED to
+// GRAPH_SUCCESS with key 0 and this test fails. That is the point: without it, the same edit would
+// silently route bf16 into an unverified pipeline and nothing would complain.
+// ---------------------------------------------------------------------------------------------
+TEST_F(SingleLayerLstmGradTiling, single_layer_lstm_grad_regbase_big_hidden_fallback_fp16)
+{
+    TestSingleLayerLstmGradTilingRegbase(8, 4, 32, 128, false, ge::DT_FLOAT16, 0);
+}
+
+TEST_F(SingleLayerLstmGradTiling, single_layer_lstm_grad_bf16_outside_window_is_refused)
+{
+    TestSingleLayerLstmGradTilingRegbase(8, 4, 32, 128, false, ge::DT_BF16, /*expectTilingKey=*/0,
+                                         /*expectWorkspace0=*/-1, ge::GRAPH_FAILED);
 }
 
 TEST_F(SingleLayerLstmGradTiling, single_layer_lstm_grad_regbase_seq_fallback)
