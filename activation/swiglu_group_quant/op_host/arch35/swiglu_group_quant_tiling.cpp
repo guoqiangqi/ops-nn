@@ -974,27 +974,21 @@ ge::graphStatus SwigluGroupQuantWithAttrsTiling::ValidateOutputs() const
     const auto* originDesc = context_->GetOutputDesc(2);
     OP_CHECK_NULL_WITH_CONTEXT(context_, yDesc);
     OP_CHECK_NULL_WITH_CONTEXT(context_, scaleDesc);
-    const bool outputOrigin = (flags_ & WITH_ATTRS_OUTPUT_ORIGIN) != 0;
-    OP_CHECK_IF(outputOrigin && originDesc == nullptr,
-                OP_LOGE(context_->GetNodeName(), "V2 y_origin is required when output_origin=true"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(scaleDesc->GetDataType() != ge::DT_FLOAT8_E8M0 ||
-                    (originDesc != nullptr && originDesc->GetDataType() != inputType_),
+    OP_CHECK_NULL_WITH_CONTEXT(context_, originDesc);
+    OP_CHECK_IF(scaleDesc->GetDataType() != ge::DT_FLOAT8_E8M0 || originDesc->GetDataType() != inputType_,
                 OP_LOGE(context_->GetNodeName(), "V2 output dtypes are invalid"), return ge::GRAPH_FAILED);
     const auto& y = context_->GetOutputShape(0)->GetStorageShape();
     const auto& scale = context_->GetOutputShape(1)->GetStorageShape();
-    const auto* originShape = context_->GetOutputShape(2);
+    const auto& origin = context_->GetOutputShape(2)->GetStorageShape();
     // ACLNN's TensorWrapper exposes FP4 output shapes in logical elements even
     // though the backing torch.uint8 tensor is packed two values per byte.
     OP_CHECK_IF(y.GetShapeSize() != t_ * h_,
                 OP_LOGE(context_->GetNodeName(), "V2 y shape is invalid"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(scale.GetShapeSize() != t_ * ((h_ + 63) / 64) * 2,
                 OP_LOGE(context_->GetNodeName(), "V2 y_scale shape is invalid"), return ge::GRAPH_FAILED);
-    if (originShape != nullptr) {
-        OP_CHECK_IF(originShape->GetStorageShape().GetShapeSize() != (outputOrigin ? t_ * h_ : 0),
-                    OP_LOGE(context_->GetNodeName(), "V2 y_origin shape does not match output_origin"),
-                    return ge::GRAPH_FAILED);
-    }
+    OP_CHECK_IF(origin.GetShapeSize() != ((flags_ & WITH_ATTRS_OUTPUT_ORIGIN) != 0 ? t_ * h_ : 0),
+                OP_LOGE(context_->GetNodeName(), "V2 y_origin shape does not match output_origin"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
