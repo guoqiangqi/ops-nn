@@ -493,6 +493,20 @@ inline ge::graphStatus processEmptyTensor(gert::TilingContext* context, const ui
     return ge::GRAPH_SUCCESS;
 }
 
+inline ge::graphStatus SaveTilingResult(gert::TilingContext* context, SwiGluTilingData& tilingData,
+                                        const GluSingleTilingCalculator& tilingCalculator, ge::DataType dataType)
+{
+    tilingData.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
+    context->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
+    context->SetBlockDim(tilingCalculator.totalUsedCoreNum_);
+    context->SetTilingKey(dataType);
+    size_t* userWorkspaceSize = context->GetWorkspaceSizes(1);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, userWorkspaceSize);
+    size_t workspaceSize = WORKSPACE_BUFFER;
+    userWorkspaceSize[0] = workspaceSize;
+    return ge::GRAPH_SUCCESS;
+}
+
 template <GLU_FLAG Glu_Flag>
 ge::graphStatus Tiling4SwiGlu(gert::TilingContext* context)
 {
@@ -544,16 +558,7 @@ ge::graphStatus Tiling4SwiGlu(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    tilingData.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
-    context->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
-    context->SetBlockDim(tilingCalculator.totalUsedCoreNum_);
-    context->SetTilingKey(dataType);
-
-    size_t* userWorkspaceSize = context->GetWorkspaceSizes(1);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, userWorkspaceSize);
-    size_t workspaceSize = WORKSPACE_BUFFER;
-    userWorkspaceSize[0] = workspaceSize;
-    return ge::GRAPH_SUCCESS;
+    return SaveTilingResult(context, tilingData, tilingCalculator, dataType);
 }
 
 struct SwiGluCompileInfo {};
