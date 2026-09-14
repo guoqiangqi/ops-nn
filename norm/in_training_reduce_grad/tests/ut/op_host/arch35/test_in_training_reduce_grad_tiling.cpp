@@ -112,10 +112,33 @@ TEST_F(INTrainingReduceGradTilingTest, Fp16_LargeShape_MultiCore)
     EXPECT_GE(info.blockNum, 1u);
 }
 
-TEST_F(INTrainingReduceGradTilingTest, Reject_EmptyTensor_HW0)
+TEST_F(INTrainingReduceGradTilingTest, EmptyTensor_HW0_ReturnsEmpty)
 {
     TilingInfo info;
-    ASSERT_FALSE(RunOneCase({2, 4, 0, 0}, {2, 4, 1, 1}, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::GRAPH_FAILED, info));
+    ASSERT_TRUE(RunOneCase({2, 4, 0, 0}, {2, 4, 1, 1}, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::GRAPH_SUCCESS, info));
+    EXPECT_EQ(info.blockNum, 1u);
+    EXPECT_NE(info.tilingKey, -1);
+}
+
+TEST_F(INTrainingReduceGradTilingTest, EmptyTensor_W0_ReturnsEmpty)
+{
+    TilingInfo info;
+    ASSERT_TRUE(RunOneCase({2, 4, 8, 0}, {2, 4, 1, 1}, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::GRAPH_SUCCESS, info));
+    EXPECT_EQ(info.blockNum, 1u);
+}
+
+TEST_F(INTrainingReduceGradTilingTest, EmptyTensor_N0_ReturnsEmpty)
+{
+    TilingInfo info;
+    ASSERT_TRUE(RunOneCase({0, 4, 8, 8}, {0, 4, 1, 1}, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::GRAPH_SUCCESS, info));
+    EXPECT_EQ(info.blockNum, 1u);
+}
+
+TEST_F(INTrainingReduceGradTilingTest, EmptyTensor_C0_ReturnsEmpty)
+{
+    TilingInfo info;
+    ASSERT_TRUE(RunOneCase({2, 0, 8, 8}, {2, 0, 1, 1}, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::GRAPH_SUCCESS, info));
+    EXPECT_EQ(info.blockNum, 1u);
 }
 
 TEST_F(INTrainingReduceGradTilingTest, Reject_DyDtypeUnsupported)
