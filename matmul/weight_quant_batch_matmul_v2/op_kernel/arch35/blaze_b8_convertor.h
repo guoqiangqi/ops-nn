@@ -55,7 +55,7 @@ __aicore__ inline void InvokeBlazeB8Kernel(GM_ADDR x, GM_ADDR weight, GM_ADDR an
     static_assert(UB_MTE2_BUF_NUM == 2 || UB_MTE2_BUF_NUM == 4, "Blaze B8 requires 2 or 4 UB buffers");
 
     using DispatchPolicy = Blaze::Gemm::MatmulWithWeightAntiquant<
-        2, UB_MTE2_INNER_SIZE, UB_MTE2_BUF_NUM, TransB, ANTIQUANT_TYPE, HasAntiquantOffset>;
+        2, UB_MTE2_INNER_SIZE, UB_MTE2_BUF_NUM, ANTIQUANT_TYPE, HasAntiquantOffset>;
     using ProblemShape = Te::Shape<int64_t, int64_t, int64_t>;
     using LayoutA = Te::NDExtLayoutPtn;
     using LayoutB = AscendC::Std::conditional_t<TransB, Te::NDExtLayoutPtn, Te::DNExtLayoutPtn>;
