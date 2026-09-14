@@ -8,10 +8,12 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <random>
 #include <vector>
 
 #include "acl/acl.h"
@@ -99,6 +101,50 @@ float Bf16ToFloat(uint16_t h)
     return value;
 }
 
+// Uniformly sample the 33 exactly representable values -2, -1.875, ..., 2.
+void GenerateRandomFp8Data(std::vector<uint8_t>& data, std::mt19937& generator)
+{
+    const uint8_t positiveCodes[] = {
+        0x00, 0x20, 0x28, 0x2c, 0x30, 0x32, 0x34, 0x36, 0x38,
+        0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3e, 0x3f, 0x40};
+    std::uniform_int_distribution<int> distribution(-16, 16);
+    for (auto& value : data) {
+        const int sample = distribution(generator);
+        value = positiveCodes[std::abs(sample)] | (sample < 0 ? 0x80 : 0x00);
+    }
+}
+
+void GenerateRandomScaleData(std::vector<uint8_t>& data, std::mt19937& generator)
+{
+    // E8M0 encodes 2^(code - 127): sample 0.5, 1.0 or 2.0 per K group.
+    std::uniform_int_distribution<int> distribution(126, 128);
+    for (auto& value : data) {
+        value = static_cast<uint8_t>(distribution(generator));
+    }
+}
+
+std::vector<float> DequantizeMxFp8(const std::vector<uint8_t>& data, const std::vector<uint8_t>& scales,
+                                 int64_t rows, int64_t k)
+{
+    std::vector<float> result(data.size());
+    const int64_t scalesPerRow = ((k + 63) / 64) * 2;
+    for (int64_t row = 0; row < rows; ++row) {
+        for (int64_t inner = 0; inner < k; ++inner) {
+            const uint8_t code = data[row * k + inner];
+            const int exponent = (code >> 3) & 0x0f;
+            const int mantissa = code & 0x07;
+            float value = exponent == 0 ? std::ldexp(static_cast<float>(mantissa), -9)
+                                        : std::ldexp(1.0f + mantissa / 8.0f, exponent - 7);
+            if (code & 0x80) {
+                value = -value;
+            }
+            const int scaleExponent = static_cast<int>(scales[row * scalesPerRow + inner / 32]) - 127;
+            result[row * k + inner] = std::ldexp(value, scaleExponent);
+        }
+    }
+    return result;
+}
+
 int AclnnQuantMatmulWeightNzMxFp8Test(int32_t deviceId, aclrtStream& stream)
 {
     auto ret = Init(deviceId, &stream);
@@ -132,12 +178,18 @@ int AclnnQuantMatmulWeightNzMxFp8Test(int32_t deviceId, aclrtStream& stream)
     aclTensor* x2Scale = nullptr;
     aclTensor* out = nullptr;
 
-    // E4M3FN 1.0 = 0x38; each uint8_t stores one FP8 element.
-    std::vector<uint8_t> x1HostData(GetShapeSize(x1Shape), 0x38);
-    std::vector<uint8_t> x2HostData(GetShapeSize(x2Shape), 0x38);
-    // E8M0 1.0 = 0x7f. Each scale covers 32 consecutive K elements.
-    std::vector<uint8_t> x1ScaleHostData(GetShapeSize(x1ScaleShape), 0x7f);
-    std::vector<uint8_t> x2ScaleHostData(GetShapeSize(x2ScaleShape), 0x7f);
+    // Fixed seed makes runs reproducible within the same standard-library implementation.
+    const uint32_t seed = 20260914;
+    std::mt19937 generator(seed);
+    std::vector<uint8_t> x1HostData(GetShapeSize(x1Shape));
+    std::vector<uint8_t> x2HostData(GetShapeSize(x2Shape));
+    std::vector<uint8_t> x1ScaleHostData(GetShapeSize(x1ScaleShape));
+    std::vector<uint8_t> x2ScaleHostData(GetShapeSize(x2ScaleShape));
+    GenerateRandomFp8Data(x1HostData, generator);
+    GenerateRandomFp8Data(x2HostData, generator);
+    GenerateRandomScaleData(x1ScaleHostData, generator);
+    GenerateRandomScaleData(x2ScaleHostData, generator);
+    LOG_PRINT("MXFP8 seed=%u, inputs in [-2, 2] (step 0.125), scales in {0.5, 1, 2}.\n", seed);
     std::vector<uint16_t> outHostData(GetShapeSize(outShape), 0);
 
     int64_t* x2NzStorageShape = nullptr;
@@ -238,14 +290,32 @@ int AclnnQuantMatmulWeightNzMxFp8Test(int32_t deviceId, aclrtStream& stream)
                       resultData.size() * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
 
-    // All inputs and scales are 1.0, so every output must be exactly K = 128.
-    for (size_t i = 0; i < resultData.size(); ++i) {
-        const float actual = Bf16ToFloat(resultData[i]);
-        CHECK_RET(actual == static_cast<float>(k),
-                  LOG_PRINT("result[%zu] mismatch: expected %.6f, got %.6f\n", i, static_cast<float>(k), actual);
-                  return -1);
+    // Compute a CPU reference from the actual FP8 bytes and each 32-element K group's scale.
+    // This full check costs O(M*N*K) CPU work and is not part of NPU performance measurement.
+    const auto x1Reference = DequantizeMxFp8(x1HostData, x1ScaleHostData, m, k);
+    const auto x2Reference = DequantizeMxFp8(x2HostData, x2ScaleHostData, n, k);
+    float maxAbsError = 0.0f;
+    for (int64_t row = 0; row < m; ++row) {
+        for (int64_t col = 0; col < n; ++col) {
+            float expected = 0.0f;
+            for (int64_t inner = 0; inner < k; ++inner) {
+                expected += x1Reference[row * k + inner] * x2Reference[col * k + inner];
+            }
+            const float actual = Bf16ToFloat(resultData[row * n + col]);
+            const float error = std::fabs(actual - expected);
+            // BF16 round-to-nearest has at most 1/256 relative error for normal values.
+            const float tolerance = std::fabs(expected) / 256.0f + 1.0e-6f;
+            CHECK_RET(std::isfinite(actual) && error <= tolerance,
+                      LOG_PRINT("result[%lld, %lld] mismatch: expected %.6f, got %.6f, tolerance %.6f\n",
+                                static_cast<long long>(row), static_cast<long long>(col), expected, actual, tolerance);
+                      return -1);
+            if (error > maxAbsError) {
+                maxAbsError = error;
+            }
+        }
     }
-    LOG_PRINT("MXFP8 M=4096 N=4096 K=128: all %zu outputs equal 128.000000. PASS\n", resultData.size());
+    LOG_PRINT("MXFP8 M=4096 N=4096 K=128: checked %zu outputs, max absolute error %.6f. PASS\n",
+              resultData.size(), maxAbsError);
     return ACL_SUCCESS;
 }
 
