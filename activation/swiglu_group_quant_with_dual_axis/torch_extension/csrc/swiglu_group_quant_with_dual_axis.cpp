@@ -68,7 +68,6 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_gr
     TORCH_CHECK(quantMode == kDual, "quant_mode must be 5");
     TORCH_CHECK(blockSize == 0 || blockSize == 32, "block_size must be 0 or 32");
     TORCH_CHECK(roundScale, "round_scale must be true");
-    TORCH_CHECK(!outputOrigin, "output_origin=True is not supported by V2");
     TORCH_CHECK(!interleaved, "interleaved=True is not supported");
     TORCH_CHECK(!scale.has_value() || !scale->defined(), "scale must be None for V2 MX modes");
     TORCH_CHECK(std::isfinite(alpha) && alpha > 0.0 && std::isfinite(bias) && std::isfinite(dstTypeMax),
@@ -106,7 +105,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_gr
     at::Tensor y2 = at::empty({rows, cols}, yOptions);
     const int64_t scale2Rows = hasGroup ? rows / 64 + groups : (rows + 63) / 64;
     at::Tensor mxScale2 = at::empty({scale2Rows, cols, 2}, scaleOptions);
-    at::Tensor yOrigin = at::empty({0}, x.options());
+    at::Tensor yOrigin = outputOrigin ? at::empty({rows, cols}, x.options()) : at::empty({0}, x.options());
 
     TensorWrapper y1Wrapper{y1, ACL_FLOAT8_E4M3FN};
     TensorWrapper scale1Wrapper{mxScale1, ACL_FLOAT8_E8M0};

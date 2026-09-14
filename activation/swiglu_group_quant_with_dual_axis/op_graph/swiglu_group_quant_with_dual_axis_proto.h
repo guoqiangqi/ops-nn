@@ -20,6 +20,8 @@ namespace ge {
  * defines route-2 group boundaries; SwiGLU and route 1 always process all rows.
  * When present, endpoints are non-negative and non-decreasing, and the final
  * endpoint is T. Repeated endpoints represent empty groups.
+ * y_origin is optional. When output_origin is true, it contains the clipped
+ * SwiGLU activation before applying weight and has shape [T, H].
  */
 REG_OP(SwigluGroupQuantWithDualAxis)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))

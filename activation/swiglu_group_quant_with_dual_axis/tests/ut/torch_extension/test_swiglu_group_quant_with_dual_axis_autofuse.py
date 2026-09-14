@@ -36,10 +36,11 @@ def _npu_available():
         return False
 
 
-def _forward(x, quant_mode=5):
+def _forward(x, quant_mode=5, output_origin=False):
     return torch.ops.cann_ops_nn.swiglu_group_quant_with_dual_axis(
         x,
         quant_mode=quant_mode,
+        output_origin=output_origin,
     )
 
 
@@ -50,13 +51,13 @@ def _forward_grouped(x, group_index):
     )
 
 
-def _assert_output_contract(outputs, rows, cols, quant_mode, input_dtype):
+def _assert_output_contract(outputs, rows, cols, quant_mode, input_dtype, output_origin=False):
     expected_shapes = [
         (rows, cols),
         (rows, (cols + 63) // 64, 2),
         (rows, cols) if quant_mode == 5 else (0,),
         (rows // 64 + 1, cols, 2) if quant_mode == 5 else (0,),
-        (0,),
+        (rows, cols) if output_origin else (0,),
     ]
     expected_dtypes = [
         torch.float8_e4m3fn,
@@ -124,6 +125,20 @@ def test_non_group_exact_64_block_has_no_extra_scale_row():
     assert tuple(outputs[3].shape) == (2, 33, 2)
 
 
+def test_meta_output_origin_uses_input_dtype_and_canonical_shape():
+    _load_package()
+    x = torch.empty((2, 3, 256), dtype=torch.bfloat16, device="meta")
+    outputs = _forward(x, output_origin=True)
+    _assert_output_contract(
+        outputs,
+        rows=6,
+        cols=128,
+        quant_mode=5,
+        input_dtype=torch.bfloat16,
+        output_origin=True,
+    )
+
+
 @pytest.mark.skipif(not _npu_available(), reason="requires an Ascend NPU")
 @pytest.mark.parametrize("quant_mode", [5])
 def test_aot_eager_npu_matches_eager(quant_mode):
@@ -138,6 +153,29 @@ def test_aot_eager_npu_matches_eager(quant_mode):
     actual = compiled(x)
     torch.npu.synchronize()
     assert all(torch.equal(result.cpu(), golden.cpu()) for result, golden in zip(actual, expected))
+
+
+@pytest.mark.skipif(not _npu_available(), reason="requires an Ascend NPU")
+def test_output_origin_is_pre_weight_activation():
+    _load_package()
+    alpha = 1.3
+    bias = 0.7
+    limit = 2.0
+    x = torch.randn((4, 256), dtype=torch.float16, device="npu")
+    weight = torch.randn((4,), dtype=torch.float16, device="npu")
+    outputs = torch.ops.cann_ops_nn.swiglu_group_quant_with_dual_axis(
+        x,
+        weight,
+        output_origin=True,
+        alpha=alpha,
+        bias=bias,
+        clamp_limit=limit,
+    )
+    a, b = x.float().chunk(2, dim=-1)
+    golden = a.clamp(max=limit) * torch.sigmoid(alpha * a.clamp(max=limit))
+    golden = golden * (b.clamp(min=-limit, max=limit) + bias)
+    torch.npu.synchronize()
+    torch.testing.assert_close(outputs[4].float().cpu(), golden.cpu(), rtol=1e-2, atol=1e-2)
 
 
 @pytest.mark.skipif(not _npu_available(), reason="requires an Ascend NPU")
