@@ -10,6 +10,7 @@
 """torch.compile/aot_eager coverage required by the autoFuse entry contract."""
 
 import importlib
+import os
 
 import pytest
 import torch
@@ -17,6 +18,10 @@ import torch
 
 def _load_package():
     """Load either the custom wheel or the in-tree canonical package."""
+    package = os.environ.get("SWIGLU_TORCH_PACKAGE")
+    if package:
+        importlib.import_module(package)
+        return
     try:
         importlib.import_module("cann_ops_nn_custom")
     except ModuleNotFoundError:
@@ -35,6 +40,13 @@ def _forward(x, quant_mode=5):
     return torch.ops.cann_ops_nn.swiglu_group_dual_quant(
         x,
         quant_mode=quant_mode,
+    )
+
+
+def _forward_grouped(x, group_index):
+    return torch.ops.cann_ops_nn.swiglu_group_dual_quant(
+        x,
+        group_index=group_index,
     )
 
 
@@ -89,6 +101,27 @@ def test_aot_eager_fullgraph_uses_meta_contract(quant_mode):
     )
     outputs = compiled(torch.empty((2, 3, 256), dtype=torch.float16, device="meta"))
     _assert_output_contract(outputs, rows=6, cols=128, quant_mode=quant_mode, input_dtype=torch.float16)
+
+
+def test_grouped_meta_shape_does_not_depend_on_group_values():
+    _load_package()
+    x = torch.empty((128, 66), dtype=torch.float16, device="meta")
+    group_index = torch.empty((3,), dtype=torch.int64, device="meta")
+    outputs = _forward_grouped(x, group_index)
+    assert [tuple(output.shape) for output in outputs] == [
+        (128, 33),
+        (128, 1, 2),
+        (128, 33),
+        (5, 33, 2),
+        (0,),
+    ]
+
+
+def test_non_group_exact_64_block_has_no_extra_scale_row():
+    _load_package()
+    x = torch.empty((128, 66), dtype=torch.float16, device="meta")
+    outputs = _forward(x)
+    assert tuple(outputs[3].shape) == (2, 33, 2)
 
 
 @pytest.mark.skipif(not _npu_available(), reason="requires an Ascend NPU")

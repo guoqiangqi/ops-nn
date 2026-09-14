@@ -66,7 +66,8 @@ public:
         int64_t rotate = 0;
         const int64_t groups = hasGroup_ ? tiling_->groupCount : 1;
         for (int64_t group = 0; group < groups; ++group) {
-            const int64_t count = hasGroup_ ? groupGm_.GetValue(group) : tiling_->keep;
+            const int64_t groupEnd = hasGroup_ ? groupGm_.GetValue(group) : tiling_->t;
+            const int64_t count = groupEnd - groupStart;
             const int64_t rowPairs = SwigluGroupQuant::CeilDiv(count, kV2DualRows);
             const int64_t work = rowPairs * colTiles;
             // Preserve task ownership and order without scanning other cores' tasks.
@@ -93,7 +94,7 @@ public:
             }
             // Match GroupedDynamicMxQuantV2: pair-internal padding is produced by the scale computation,
             // while complete physical hole rows between groups are intentionally left untouched.
-            groupStart += count;
+            groupStart = groupEnd;
         }
     }
 
@@ -103,15 +104,15 @@ private:
         if (!hasGroup_) {
             return tiling_->keep == tiling_->t;
         }
-        int64_t prefix = 0;
+        int64_t previous = 0;
         for (int64_t group = 0; group < tiling_->groupCount; ++group) {
-            const int64_t count = groupGm_.GetValue(group);
-            if (count < 0 || count > tiling_->keep - prefix) {
+            const int64_t endpoint = groupGm_.GetValue(group);
+            if (endpoint < previous || endpoint > tiling_->t) {
                 return false;
             }
-            prefix += count;
+            previous = endpoint;
         }
-        return prefix == tiling_->keep;
+        return previous == tiling_->t;
     }
 
     __aicore__ inline void PrefetchTask(int64_t task, int64_t colTiles, int64_t groupStart, int64_t count)

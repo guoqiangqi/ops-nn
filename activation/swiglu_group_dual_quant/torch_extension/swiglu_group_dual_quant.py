@@ -92,10 +92,11 @@ def _validate_static(
     return rows, cols
 
 
-def _output_shapes(keep, cols, groups):
-    y = [keep, cols]
-    scale1 = [keep, (cols + 63) // 64, 2]
-    return y, scale1, y, [keep // 64 + groups, cols, 2], [0]
+def _output_shapes(rows, cols, groups, has_group):
+    y = [rows, cols]
+    scale1 = [rows, (cols + 63) // 64, 2]
+    scale2_rows = rows // 64 + groups if has_group else (rows + 63) // 64
+    return y, scale1, y, [scale2_rows, cols, 2], [0]
 
 
 def _check_forward_only(x, weight):
@@ -155,13 +156,13 @@ class SwigluGroupDualQuantOpBuilder(OpBuilder):
                 bias,
                 interleaved,
             )
-            if group_index is not None:
-                raise RuntimeError(
-                    "SwigluGroupDualQuant dynamic group keep is not available in Meta; "
-                    "use eager execution or a statically preallocated out path"
-                )
             _check_forward_only(x, weight)
-            shapes = _output_shapes(rows, cols, 1)
+            shapes = _output_shapes(
+                rows,
+                cols,
+                group_index.numel() if group_index is not None else 1,
+                group_index is not None,
+            )
             return (
                 x.new_empty(shapes[0], dtype=torch.float8_e4m3fn),
                 x.new_empty(shapes[1], dtype=torch.float8_e8m0fnu),

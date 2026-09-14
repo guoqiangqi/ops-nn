@@ -171,12 +171,10 @@ ge::graphStatus SwigluGroupDualQuantTiling::ReadContract()
     const auto* y1Shape = context_->GetOutputShape(contract::Y1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, y1Shape);
     const auto& y1Storage = y1Shape->GetStorageShape();
-    OP_CHECK_IF(
-        y1Storage.GetDimNum() != 2 || y1Storage.GetDim(0) <= 0 || y1Storage.GetDim(0) > t_ || y1Storage.GetDim(1) != h_,
-        OP_LOGE(context_->GetNodeName(), "y1 must have shape [keep,H] with 1 <= keep <= T"), return ge::GRAPH_FAILED);
-    keep_ = y1Storage.GetDim(0);
-    OP_CHECK_IF((flags_ & V2_HAS_GROUP) == 0 && keep_ != t_,
-                OP_LOGE(context_->GetNodeName(), "without group_index keep must equal T"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(y1Storage.GetDimNum() != 2 || y1Storage.GetDim(0) != t_ || y1Storage.GetDim(1) != h_,
+                OP_LOGE(context_->GetNodeName(), "y1 must have shape [T,H]"), return ge::GRAPH_FAILED);
+    // group_index only partitions route 2. SwiGLU and route 1 always consume all T rows.
+    keep_ = t_;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -198,7 +196,9 @@ ge::graphStatus SwigluGroupDualQuantTiling::ValidateOutputs() const
     const auto& origin = context_->GetOutputShape(contract::Y_ORIGIN)->GetStorageShape();
     OP_CHECK_IF(!ShapeIs(s1, {keep_, (h_ + 63) / 64, 2}) || !ShapeIs(origin, {0}),
                 OP_LOGE(context_->GetNodeName(), "mx_scale1 or y_origin shape is invalid"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!ShapeIs(y2, {keep_, h_}) || !ShapeIs(s2, {keep_ / 64 + groupCount_, h_, 2}),
+    const int64_t scale2Rows = (flags_ & V2_HAS_GROUP) != 0 ? keep_ / 64 + groupCount_ :
+                                                                   (keep_ + 63) / 64;
+    OP_CHECK_IF(!ShapeIs(y2, {keep_, h_}) || !ShapeIs(s2, {scale2Rows, h_, 2}),
                 OP_LOGE(context_->GetNodeName(), "mode 5 y2 or mx_scale2 shape is invalid"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
@@ -249,7 +249,7 @@ void SwigluGroupDualQuantTiling::FillTilingData()
     data_.set_bias(bias_);
     data_.set_clampLimit(clampLimit_);
     data_.set_scale1RowBytes(2 * ((h_ + 63) / 64));
-    data_.set_scale2PairRows(keep_ / 64 + groupCount_);
+    data_.set_scale2PairRows((flags_ & V2_HAS_GROUP) != 0 ? keep_ / 64 + groupCount_ : (keep_ + 63) / 64);
     data_.set_rowOfFormerBlock(rowOfFormerBlock_);
     data_.set_rowOfTailBlock(rowOfTailBlock_);
     data_.set_rowLoopOfFormerBlock((rowOfFormerBlock_ + rowFactor_ - 1) / rowFactor_);
