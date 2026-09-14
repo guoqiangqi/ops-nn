@@ -18,6 +18,7 @@ def conv3d_backprop_filter_v2(n, cin, cout, dout, ho, wo, di, hi, wi, dk, hk, wk
     x_shape = [n, cin, di, hi, wi]
     dedy_shape = [n, cout, dout, ho, wo]
     filter_size = np.array([cout, cin, dk, hk, wk]).astype(np.int32)
+    np.random.seed(42)  # 固定种子：golden 对照/复现调试（CPU mock UT 消费）
     x = np.random.uniform(-5, 5, x_shape).astype(np.float32)
     dedy = np.random.uniform(-5, 5, dedy_shape).astype(np.float32)
 
