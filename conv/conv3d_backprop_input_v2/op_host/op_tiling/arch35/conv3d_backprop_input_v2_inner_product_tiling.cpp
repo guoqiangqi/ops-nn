@@ -80,18 +80,15 @@ LocalWSplitChoice SelectLocalWSplit(uint64_t width, uint64_t baseM, uint64_t m0,
         return best;
     }
 
-    // Effective base block per candidate: SetSingleCoreInfoCore shrinks baseM
-    // down to the m0-aligned tile width whenever a W-tile is narrower than the
-    // initial baseM, so candidates below baseM stay legal.  Bound the search
-    // by a compute-density floor instead of baseM: blocks smaller than the
-    // floor enter the MTE1/scalar-bound region where the per-block overhead
-    // outweighs the extra core occupancy.
+    // 候选的有效基本块：当 W-tile 窄于初始 baseM 时，SetSingleCoreInfoCore 会
+    // 把 baseM 收缩到 m0 对齐的 tile 宽度，因此低于 baseM 的候选依然合法。
+    // 搜索下界取计算密度下限而非 baseM：小于该下限的块进入 MTE1/scalar
+    // bound 区间，块级开销反而抵消多核占用的收益。
     constexpr uint64_t LOCAL_W_SPLIT_TILE_MIN = 256;
     uint64_t searchFloor = std::min(baseM, LOCAL_W_SPLIT_TILE_MIN);
     uint64_t qLimit = Ops::Base::CeilDiv(width, searchFloor);
-    // q is a platform decision, not a case-specific constant.  Searching up
-    // to the actual AIC count is sufficient to expose all useful parallelism:
-    // q beyond that cannot reduce the first scheduling round.
+    // q 是平台级决策而非 case 常量：搜索上限取实际 AIC 核数即可覆盖全部
+    // 有效并行度，更大的 q 无法减少首个调度轮次。
     qLimit = std::min(qLimit, coreNum);
 
     uint64_t baseTileW = Ops::Base::CeilAlign(width, m0);
@@ -99,19 +96,17 @@ LocalWSplitChoice SelectLocalWSplit(uint64_t width, uint64_t baseM, uint64_t m0,
     uint64_t baseRounds = Ops::Base::CeilDiv(parallelWork, coreNum);
     uint64_t baseTileWork = Ops::Base::CeilDiv(baseTileW, baseM);
     uint64_t baseWork = baseRounds * baseTileWork;
-    // The whole-W tile (q=1) is itself a committable candidate: this selector
-    // only runs for the local-W provider, whose payload always exits runtime
-    // HKWK (full Kw fused into K, baseM up to 1024, per-block A1 windows), so
-    // the provider benefit exists even without splitting W. Splitting is a
-    // secondary scheduling improvement and still requires a strictly lower
-    // critical-work estimate to override the whole-W baseline.
+    // 整 W tile（q=1）本身即合法候选：本选择器只在 localW 提供者内运行，其
+    // 载荷总是退出运行时 HKWK（完整 Kw 并入 K、baseM 上限 1024、逐块 A1
+    // 窗口），即使不切 W 也已获得提供者收益。切 W 是二级调度优化，仍需
+    // 严格更小的关键路径估计才能覆盖整 W 基线。
     best.enabled = true;
     best.q = 1;
     best.tileW = baseTileW;
     best.mCnt = baseMCnt;
     best.criticalWork = baseWork;
 
-    // Search a small, shape-independent q domain.
+    // 搜索一个小的、与 shape 无关的 q 域。
     for (uint64_t q = 1; q <= qLimit; ++q) {
         uint64_t rawTileW = Ops::Base::CeilDiv(width, q);
         uint64_t tileW = Ops::Base::CeilAlign(rawTileW, m0);
@@ -121,8 +116,8 @@ LocalWSplitChoice SelectLocalWSplit(uint64_t width, uint64_t baseM, uint64_t m0,
         uint64_t mCnt = Ops::Base::CeilDiv(width, tileW);
         uint64_t taskCount = parallelWork * mCnt;
         uint64_t rounds = Ops::Base::CeilDiv(taskCount, coreNum);
-        // A tile no wider than baseM collapses to a single shrunken base
-        // block (see SetSingleCoreInfoCore); wider tiles keep the baseM loop.
+        // 不宽于 baseM 的 tile 收缩为单个缩小的基本块（见
+        // SetSingleCoreInfoCore）；更宽的 tile 保留 baseM 循环。
         uint64_t candBaseM = std::min(baseM, tileW);
         uint64_t tileWork = Ops::Base::CeilDiv(tileW, candBaseM);
         uint64_t criticalWork = rounds * tileWork;
@@ -160,9 +155,8 @@ BalancedMSplitChoice SelectBalancedMSplit(uint64_t width, uint64_t baseM, uint64
         return best;
     }
 
-    // Select one input-dependent candidate in closed form: target one-wave
-    // core occupancy and compress q values sharing the same tileWork. Commit
-    // only at the theoretical lower bound and with a strict improvement.
+    // 以闭式公式直接选出输入相关的唯一候选：目标单波次打满核，并压缩
+    // tileWork 相同的 q 值。仅在达到理论下界且严格改善时提交。
     const uint64_t qWave = std::min(qLimit, std::max<uint64_t>(1, coreNum / parallelWork));
     uint64_t rawWaveTile = Ops::Base::CeilDiv(width, qWave);
     uint64_t waveTile = Ops::Base::CeilAlign(rawWaveTile, m0);
@@ -184,11 +178,9 @@ BalancedMSplitChoice SelectBalancedMSplit(uint64_t width, uint64_t baseM, uint64
     uint64_t baseBlockCount = Ops::Base::CeilDiv(width, baseM);
     uint64_t totalBaseWork = parallelWork * baseBlockCount;
     uint64_t lowerBound = Ops::Base::CeilDiv(totalBaseWork, coreNum);
-    // Commit at the theoretical lower bound, or on a decisive critical-work
-    // reduction (>= 1.25x).  The strict equality alone rejected near-optimal
-    // splits whenever rounding put the best reachable candidate one or two
-    // blocks above the bound - e.g. a g96 whole-W schedule at critical 18
-    // stayed unbalanced because the best candidate was 5 against a bound of 4.
+    // 达到理论下界即提交，或关键路径有决定性缩减（>=1.25x）时提交。
+    // 仅用严格相等会因取整把最优可达候选拒之门外——例如 g96 整 W 调度
+    // critical 18，最优候选 5 对下界 4 被拒，只能保持不均衡。
     if (candidateCriticalWork < currentCriticalWork &&
         (candidateCriticalWork == lowerBound || candidateCriticalWork * 4 <= currentCriticalWork * 5)) {
         best.enabled = true;
@@ -205,9 +197,8 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 namespace {
-// Shared admission predicates for the 1-D split providers (local-W and
-// balanced-M).  Both providers describe the same strict 1-D business domain,
-// so the topology, format and exclusive-state gates live here once.
+// 1D 切分提供者（localW 与 balancedM）的共享准入谓词。两者面向同一
+// 严格 1D 业务域，拓扑/格式/互斥状态门槛在此只维护一份。
 bool IsStrictOneDimShape(const Conv3dBpInputV2RunInfo& runInfo)
 {
     return runInfo.dedx_d == 1 && runInfo.dedy_d == 1 && runInfo.kernel_d == 1 && runInfo.stride_d == 1 &&
@@ -229,9 +220,9 @@ bool IsExclusiveProviderActive(const TilingRunInfo& tilingRunInfo, uint8_t kerne
            kernelSplitMode != static_cast<uint8_t>(NO_SPLIT_KERNEL);
 }
 
-// local-W g1 n-block admission: the provider re-sweeps the A1 window once per
-// n-block, so large-cin shapes need either a small n-block count or a wide W
-// that amortizes the reloads (two baseM blocks of W per resweep).
+// localW g1 分支的 n 块准入：提供者每 n 块重扫一次 A1 窗口，大 cin
+// shape 需要较小的 n 块数，或足够宽的 W 来摊销重载开销（每轮重扫
+// 对应两个 baseM 块的 W）。
 constexpr uint32_t LOCAL_W_G1_MAX_N_BLOCK = 6;
 constexpr uint32_t LOCAL_W_G1_MAX_N_BLOCK_WIDE = 48;
 constexpr int32_t LOCAL_W_G1_WIDE_MIN_W = 2 * 1024;
@@ -244,8 +235,8 @@ void Conv3DDXV2InnerProductTiling::Reset()
 {
     hasBiasFlag_ = false;
     hasDualOutput_ = false;
-    // A tiling object can be reused across contexts.  Never let a previous
-    // knowledge-bank hit suppress the normal API tiling path of the next one.
+    // tiling 对象可能跨上下文复用，绝不能让上一次的 bank 命中抑制
+    // 下一次的正常 API tiling 路径。
     isGetTilingFromRepo = false;
     enableLocalWSplit_ = false;
     localWSplitQ_ = 1;
@@ -863,8 +854,8 @@ uint64_t Conv3DDXV2InnerProductTiling::GetLocalWSplitL1Width(uint64_t baseM) con
     }
     uint64_t kwDilation = static_cast<uint64_t>(runInfo_.kernel_w - 1) * static_cast<uint64_t>(runInfo_.dilation_w);
     ++kwDilation;
-    // A local-W A1 window covers one basic M block plus the complete Kw halo.
-    // The GM row stride remains global; only the L1-resident expanded row is local.
+    // localW 的 A1 窗口覆盖一个基本 M 块加完整 Kw halo。GM 行 stride
+    // 保持全局，仅 L1 驻留的展开行是局部的。
     return baseM + kwDilation - 1;
 }
 
@@ -918,15 +909,12 @@ bool Conv3DDXV2InnerProductTiling::IsJointLocalWSplitCapable() const
         return false;
     }
 
-    // This provider deliberately has a narrow, topology-based ability domain.
-    // It is reusable for the original 1-D depthwise/no-bias route and for the
-    // BF16/NCDHW groups=1 route with optional bias.  Any initial HkWk mode may
-    // enter, including NO_TILING_HWK where the whole row fits L1: the payload
-    // is recomputed from scratch, so only the W-beyond-one-baseM-block bound
-    // matters.  loadB2Condition_ belongs to the previously selected provider
-    // when this capability test runs; it is recomputed from the local-W L0/L1
-    // winner by SetTilingCondition below and validated before commit, so it
-    // must not be used as an admission prerequisite.
+    // 本提供者刻意保持窄的、基于拓扑的能力域：既服务原始 1D depthwise/
+    // 无 bias 路线，也服务 BF16/NCDHW groups=1 可选 bias 路线。任意初始
+    // HkWk 模式均可进入（含整行可装入 L1 的 NO_TILING_HWK）：载荷从头
+    // 重算，只有"W 超出单个 baseM 块"这一约束起作用。loadB2Condition_
+    // 在本能力测试运行时属于先前选中的提供者，会由下方 SetTilingCondition
+    // 按 localW 的 L0/L1 结果重算并在提交前校验，因此不得作为准入前提。
     const bool isLegalInitialHkWkMode = tilingRunInfo_.tilingHkWkMode == NO_TILING_HWK ||
                                         tilingRunInfo_.tilingHkWkMode == TILING_HK ||
                                         tilingRunInfo_.tilingHkWkMode == TILING_HK_WK;
@@ -953,9 +941,8 @@ bool Conv3DDXV2InnerProductTiling::ChooseLocalWTile(uint32_t baseM, uint64_t par
 bool Conv3DDXV2InnerProductTiling::RunLocalWRecompute(L0TilingParams& l0Params, L1TilingParams& l1Params,
                                                       CoreTilingParams& coreParams)
 {
-    // Re-run the complete L0/L1/core pipeline under the local-W memory model.
-    // Grouped cases cannot use split-K, but invoke the normal decision to keep
-    // the state transition identical to the generic API path.
+    // 在 localW 内存模型下重跑完整的 L0/L1/core 流水。分组 case 不能用
+    // split-K，但仍调用正常决策以保持状态迁移与通用 API 路径一致。
     (void)CalcKSegment();
     InitBaseMNK(l0Params);
     if (l0Params.baseM == 0 || l0Params.baseN == 0) {
@@ -980,8 +967,8 @@ bool Conv3DDXV2InnerProductTiling::RunLocalWRecompute(L0TilingParams& l0Params, 
     if (!IsL1ParamsValid(l1Params, l0Params)) {
         return false;
     }
-    // LegalProtection may shrink the basic block. Re-select q/tileW and then
-    // recompute core/L1 steps so the committed payload is one coherent winner.
+    // LegalProtection 可能收缩基本块：需重选 q/tileW 并重算 core/L1 步进，
+    // 保证最终提交的载荷是一个自洽的胜者。
     if (l0Params.baseM != baseMBeforeProtection) {
         if (!ChooseLocalWTile(l0Params.baseM, parallelWork)) {
             return false;
@@ -1038,10 +1025,9 @@ bool Conv3DDXV2InnerProductTiling::TryJointLocalWSplit()
     if (!IsJointLocalWSplitCapable()) {
         return false;
     }
-    // TilingDef is owning and must not be copied.  Keep tilingData_ unchanged
-    // until every fallible check has passed; SetTilingData below is the single
-    // commit point, so a failed attempt restores the original payload bytes
-    // without a shallow-copy snapshot.
+    // TilingDef 持有所有权、禁止拷贝。所有可失败检查通过前保持 tilingData_
+    // 不变；下方 SetTilingData 是唯一提交点，因此失败的尝试无需浅拷贝快照
+    // 即可恢复原始载荷字节。
     const LocalWAttemptState saved = SnapshotLocalWAttempt();
     auto restore = [&]() { RestoreLocalWAttempt(saved); };
 
@@ -1073,18 +1059,15 @@ bool Conv3DDXV2InnerProductTiling::TryJointLocalWSplit()
 
 bool Conv3DDXV2InnerProductTiling::IsBalancedMBusinessAdmitted() const
 {
-    // Keep this provider on the two existing business identities only:
-    // origin g=1+bias and depthwise group-enlarge.
+    // 本提供者仅保留两个既有业务身份：origin g=1+bias 与 depthwise 组扩维。
     const bool isOriginBias = groupConvMode_ == TILING_GROUP_MODE_ORIGIN &&
                               loadB2Condition_ == B2_TRANSPOSE_AND_REVERSE && runInfo_.groups == 1 &&
                               runInfo_.real_g == 1 && runInfo_.enlarge == 1 && hasBiasFlag_;
-    // real_g is derived as ceil(groups / enlarge), so the last super-group may
-    // be partially filled (e.g. groups=24 with enlarge=16 packs 16+8).  The
-    // strict product equality rejected every tail-partial packing and left
-    // those depthwise shapes on the unbalanced whole-W schedule (blockDim as
-    // small as real_g).  Accept the canonical packing invariant instead.  The
-    // M-split rewrite itself only changes singleCoreM, so the partial tail is
-    // still handled by the existing enlarge kernel scheduling.
+    // real_g 由 ceil(groups / enlarge) 导出，最后一个超级组可能不满（如
+    // groups=24、enlarge=16 打包为 16+8）。原严格乘积相等判定把所有尾部
+    // 不满打包拒之门外，这些 depthwise shape 只能停留在不均衡的整 W 调度
+    // （blockDim 低至 real_g）。改为接受规范的打包不变式。M 切分重写本身
+    // 只改 singleCoreM，尾部不满组仍由既有 enlarge kernel 调度处理。
     const bool validEnlargedGroups = runInfo_.real_g > 0 && runInfo_.enlarge > 1 &&
                                      runInfo_.real_g == (runInfo_.groups + runInfo_.enlarge - 1) / runInfo_.enlarge;
     const bool isEnlargedDepthwise = groupConvMode_ == TILING_GROUP_MODE_ENLARGE &&
@@ -1098,10 +1081,9 @@ bool Conv3DDXV2InnerProductTiling::IsBalancedMBusinessAdmitted() const
 
 bool Conv3DDXV2InnerProductTiling::IsBalancedMRepoPayloadValid()
 {
-    // Knowledge-bank entries bypass DoLibApiTiling.  Only rewrite an already
-    // selected origin/basic/no-split entry; all other bank providers retain
-    // their exact payload.  The no-split/origin/basic device registry only
-    // instantiates transpose+reverse and reverse-only B2 layouts.
+    // bank 载荷绕过 DoLibApiTiling。只重写已选中的 origin/basic/no-split
+    // 载荷，其余 bank 提供者原样保留。no-split/origin/basic 的设备侧注册
+    // 只实例化 transpose+reverse 与 reverse-only 两种 B2 布局。
     return tilingData_.get_enableVecTrans() == 0 && tilingData_.get_enableFullLoad() == 0 &&
            tilingData_.get_enableSplitK() == 0 && tilingData_.get_kSCoutFullLoad() == 0 &&
            tilingData_.get_kSUseWorkSpace() == 0 && tilingData_.get_singleCoreGroup() == 1 &&
@@ -1467,10 +1449,7 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
     TranslateRunInfoData();
     TranslateTilingData(tunerTiling);
     TranslateTilingRunInfo(tunerTiling);
-    // repo 不含 fractal_z 直搬场景，标志清零防残留。
     tilingData_.set_loadB1FractalZ(0);
-    // Bank payloads bypass SetCommonTilingData, so the kernel-side local-W
-    // runtime gate must be derived from the bank loadB1 condition here.
     uint8_t localWFlag[5] = {static_cast<uint8_t>(loadB1Condition_ == ENABLE_LOCAL_W ? 1 : 0), 0, 0, 0, 0};
     tilingData_.set_reserved(localWFlag);
     if (tilingData_.get_enlarge() == 1) {
@@ -1485,8 +1464,8 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
     const uint8_t bankKernelSplitMode = kernelSplitMode_;
     const uint8_t bankGroupConvMode = groupConvMode_;
 
-    // A local-W provider is a complete, key-identified payload. Recompute it
-    // from the pre-bank API state instead of partially rewriting bank fields.
+    // localW 提供者是完整的、key 标识的载荷：从 bank 前的 API 状态整体
+    // 重算，而非在 bank 字段上局部改写。
     tilingRunInfo_ = apiTilingRunInfo;
     tilingData_ = apiTilingData;
     runInfo_.initOutputFlag = apiInitOutputFlag;
@@ -1498,8 +1477,8 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
         return true;
     }
 
-    // If the joint provider is outside its ability domain or cannot fit, keep
-    // the exact bank provider and only retain the old same-mode schedule rewrite.
+    // 若联合提供者不在能力域内或资源放不下，保留原样 bank 载荷，仅保留
+    // 旧的同模板调度重写。
     tilingRunInfo_ = bankTilingRunInfo;
     tilingData_ = bankTilingData;
     loadB1Condition_ = bankLoadB1Condition;
@@ -1808,9 +1787,8 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetWorkspaceSize()
 
 uint64_t Conv3DDXV2InnerProductTiling::GetTilingKey() const
 {
-    // The local-W window is runtime-gated through the tiling-data reserved
-    // byte, so a local-W payload launches the generic GM-to-L1 binary instead
-    // of a dedicated TPL_GM_TO_L1_LOCAL_W key variant.
+    // localW 窗口由 tiling data 的 reserved 字节运行时门控，localW 载荷
+    // 直接命中通用 GM-to-L1 二进制，不再使用独立 key 变体。
     const uint8_t keyLoadB1 = loadB1Condition_ == ENABLE_LOCAL_W ? TPL_GM_TO_L1 : loadB1Condition_;
     const uint64_t tilingKey = GET_TPL_TILING_KEY(loadB2Condition_, 0, groupConvMode_, true, keyLoadB1);
     OP_LOGD(context_->GetNodeName(), "loadB2Condition_, loadB1Condition_, kernelSplitMode_ is: [%u, %u, %u]",
@@ -1972,18 +1950,15 @@ void Conv3DDXV2InnerProductTiling::CloseL0PingPong(L0TilingParams& l0Params)
 
 void Conv3DDXV2InnerProductTiling::InitLocalWBaseMNK(L0TilingParams& l0Params)
 {
-    // The local A1 window removes the whole-W L1 limit. Use the largest M
-    // block that still satisfies L0A/L0C. Depthwise keeps N at one C0 so the
-    // complete Kw dimension is carried by stepKa/stepKb; grouped 1-D shapes
-    // widen N so the A1 window is loaded fewer times per W sweep (orderN keeps
-    // B1 resident, so A1 reloads scale with the n-block count).  Multi-block
-    // widening is verified numerically equivalent to the whole-row providers:
-    // the historical precision failures were L0C overflow (fixed by the clamp
-    // below) plus bf16-vs-fp32-golden tolerance artifacts that fail
-    // identically on the baseline path.
+    // 局部 A1 窗口解除了整行 W 的 L1 限制，M 块取满足 L0A/L0C 的最大值。
+    // depthwise 保持 N 为单个 C0，完整 Kw 维度由 stepKa/stepKb 承载；分组
+    // 1D shape 加宽 N 以减少每轮 W 扫描的 A1 窗口加载次数（orderN 下 B1
+    // 常驻，A1 重载次数随 n 块数缩放）。多块加宽已验证与整行提供者数值
+    // 等价：历史上的精度失败实为 L0C 溢出（由下方钳制修复）叠加
+    // bf16-vs-fp32-golden 容差假阳性（基线路径同样失败）。
     uint64_t widenedBaseN = Ops::Base::CeilAlign(tilingRunInfo_.nValue, static_cast<uint64_t>(tilingRunInfo_.n0));
-    // Debug knob (local experiment, not for product): force the local-W
-    // baseN to expose multi-block N layouts for kernel-side debugging.
+    // 调试旋钮（本地实验用，不随产品发布）：强制 localW 的 baseN，
+    // 用于暴露多块 N 布局做 kernel 侧调试。
     const char* simBaseN = std::getenv("OPSNN_SIM_LW_BASEN");
     if (simBaseN != nullptr) {
         const int32_t forced = std::atoi(simBaseN);
@@ -1993,12 +1968,10 @@ void Conv3DDXV2InnerProductTiling::InitLocalWBaseMNK(L0TilingParams& l0Params)
     }
     l0Params.baseM = MAX_BASE_MN;
     l0Params.baseN = static_cast<uint32_t>(std::min(widenedBaseN, static_cast<uint64_t>(LOCAL_W_BASE_N_CAP)));
-    // AdjustBaseMNCommon only re-derives the L0C budget through the
-    // small-N/small-M shrink trampoline, which never triggers when both
-    // entries already sit at their initial values, so the widened N block
-    // silently overflowed L0C (baseM*baseN*FP32, observed as precision
-    // failures).  Enforce the L0C budget directly here, aligned to n0 and
-    // assuming the L0C pingpong can be turned off by UpdateL0CBufferMode.
+    // AdjustBaseMNCommon 只在 small-N/small-M 收缩蹦床路径上重导 L0C 预算，
+    // 两项均为初始值时该路径不会触发，加宽的 N 块会静默溢出 L0C
+    // （baseM*baseN*FP32，表现为精度失败）。此处直接施加 L0C 预算钳制，
+    // 按 n0 对齐，并假定 UpdateL0CBufferMode 可关闭 L0C pingpong。
     uint32_t l0cMaxNum = platformInfo_.l0_c_size / ge::GetSizeByDataType(ge::DT_FLOAT);
     uint32_t maxL0CBaseM = std::max(l0cMaxNum / l0Params.baseN / tilingRunInfo_.n0, ONE_U32) * tilingRunInfo_.n0;
     l0Params.baseM = std::min(l0Params.baseM, maxL0CBaseM);
