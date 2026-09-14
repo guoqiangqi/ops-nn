@@ -103,8 +103,9 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::ReadContract()
                 OP_LOGE(context_->GetNodeName(), "block_size must be 0 or 32"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(roundScale != nullptr && !*roundScale, OP_LOGE(context_->GetNodeName(), "round_scale must be true"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(outputOrigin != nullptr && *outputOrigin,
-                OP_LOGE(context_->GetNodeName(), "output_origin=true is not supported by V2"), return ge::GRAPH_FAILED);
+    if (outputOrigin != nullptr && *outputOrigin) {
+        flags_ |= V2_OUTPUT_ORIGIN;
+    }
     OP_CHECK_IF(dstTypeMax != nullptr && !std::isfinite(*dstTypeMax),
                 OP_LOGE(context_->GetNodeName(), "dst_type_max must be finite"), return ge::GRAPH_FAILED);
 
@@ -182,20 +183,38 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::ValidateOutputs() const
 {
     const ge::DataType expectedY = ge::DT_FLOAT8_E4M3FN;
     const ge::DataType expectedScale = ge::DT_FLOAT8_E8M0;
-    OP_CHECK_IF(context_->GetOutputDesc(contract::Y1)->GetDataType() != expectedY ||
-                    context_->GetOutputDesc(contract::MX_SCALE1)->GetDataType() != expectedScale ||
-                    context_->GetOutputDesc(contract::Y2)->GetDataType() != expectedY ||
-                    context_->GetOutputDesc(contract::MX_SCALE2)->GetDataType() != expectedScale ||
-                    context_->GetOutputDesc(contract::Y_ORIGIN)->GetDataType() != inputType_,
+    const auto* y1Desc = context_->GetOutputDesc(contract::Y1);
+    const auto* scale1Desc = context_->GetOutputDesc(contract::MX_SCALE1);
+    const auto* y2Desc = context_->GetOutputDesc(contract::Y2);
+    const auto* scale2Desc = context_->GetOutputDesc(contract::MX_SCALE2);
+    const auto* originDesc = context_->GetOutputDesc(contract::Y_ORIGIN);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, y1Desc);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, scale1Desc);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, y2Desc);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, scale2Desc);
+    const bool outputOrigin = (flags_ & V2_OUTPUT_ORIGIN) != 0;
+    OP_CHECK_IF(outputOrigin && originDesc == nullptr,
+                OP_LOGE(context_->GetNodeName(), "y_origin is required when output_origin=true"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(y1Desc->GetDataType() != expectedY || scale1Desc->GetDataType() != expectedScale ||
+                    y2Desc->GetDataType() != expectedY || scale2Desc->GetDataType() != expectedScale ||
+                    (originDesc != nullptr && originDesc->GetDataType() != inputType_),
                 OP_LOGE(context_->GetNodeName(), "V2 output dtypes do not match the five-output contract"),
                 return ge::GRAPH_FAILED);
 
     const auto& s1 = context_->GetOutputShape(contract::MX_SCALE1)->GetStorageShape();
     const auto& y2 = context_->GetOutputShape(contract::Y2)->GetStorageShape();
     const auto& s2 = context_->GetOutputShape(contract::MX_SCALE2)->GetStorageShape();
-    const auto& origin = context_->GetOutputShape(contract::Y_ORIGIN)->GetStorageShape();
-    OP_CHECK_IF(!ShapeIs(s1, {keep_, (h_ + 63) / 64, 2}) || !ShapeIs(origin, {0}),
-                OP_LOGE(context_->GetNodeName(), "mx_scale1 or y_origin shape is invalid"), return ge::GRAPH_FAILED);
+    const auto* originShape = context_->GetOutputShape(contract::Y_ORIGIN);
+    OP_CHECK_IF(!ShapeIs(s1, {keep_, (h_ + 63) / 64, 2}),
+                OP_LOGE(context_->GetNodeName(), "mx_scale1 shape is invalid"), return ge::GRAPH_FAILED);
+    if (originShape != nullptr) {
+        const auto& origin = originShape->GetStorageShape();
+        OP_CHECK_IF(!ShapeIs(origin, outputOrigin ? std::initializer_list<int64_t>{keep_, h_} :
+                                                  std::initializer_list<int64_t>{0}),
+                    OP_LOGE(context_->GetNodeName(), "y_origin shape does not match output_origin"),
+                    return ge::GRAPH_FAILED);
+    }
     const int64_t scale2Rows = (flags_ & V2_HAS_GROUP) != 0 ? keep_ / 64 + groupCount_ :
                                                                    (keep_ + 63) / 64;
     OP_CHECK_IF(!ShapeIs(y2, {keep_, h_}) || !ShapeIs(s2, {scale2Rows, h_, 2}),
@@ -222,12 +241,13 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::BuildPlan()
     const int64_t inv1Bytes = Align32(rowFactor_ * Align32(((dFactor_ + 7) / 8) * 4));
     const int64_t scale2Bytes = Align32(2 * dFactor_);
     const int64_t inv2Bytes = 0;
+    const int64_t originBytes = (flags_ & V2_OUTPUT_ORIGIN) == 0 ? 0 : Align32(rowFactor_ * dFactor_ * 2);
     // Weight stays in its declared dtype in UB and is widened in vector registers.
     const int64_t weightBytes = (flags_ & V2_HAS_WEIGHT) == 0 ?
                                     0 :
                                     Align32(rowFactor_ * 4);
     plannedBytes_ = inputBytes + uBytes + yBytes + scale1Bytes + inv1Bytes + scale2Bytes +
-                    inv2Bytes + weightBytes + kUbGuardBytes;
+                    inv2Bytes + originBytes + weightBytes + kUbGuardBytes;
     OP_CHECK_IF(plannedBytes_ > static_cast<int64_t>(ubSize_),
                 OP_LOGE(context_->GetNodeName(), "V2 UB plan %ld exceeds available %lu", plannedBytes_, ubSize_),
                 return ge::GRAPH_FAILED);

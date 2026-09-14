@@ -41,6 +41,16 @@ TEST(SwigluGroupQuantWithDualAxisInferShape, LastDimCanonicalizesToRowsByH)
     EXPECT_EQ(op.GetOutputDesc(4).GetShape().GetDims(), std::vector<int64_t>({0}));
 }
 
+TEST(SwigluGroupQuantWithDualAxisInferShape, OutputOriginUsesCanonicalRowsByH)
+{
+    ge::op::SwigluGroupQuantWithDualAxis op;
+    SetInput(op, "x", {2, 6, 256}, ge::DT_FLOAT16);
+    op.SetAttr("output_origin", true);
+
+    ASSERT_EQ(InferShapeTest(op, kV2RuntimeParam), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.GetOutputDesc(4).GetShape().GetDims(), std::vector<int64_t>({12, 128}));
+}
+
 TEST(SwigluGroupQuantWithDualAxisInferShape, GroupedOutputsStillCoverAllRows)
 {
     ge::op::SwigluGroupQuantWithDualAxis op;

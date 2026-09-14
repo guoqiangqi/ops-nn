@@ -17,12 +17,14 @@ namespace SwigluGroupQuantWithDualAxisKernel {
 using namespace AscendC;
 using namespace SwigluGroupQuantWithAttrs;
 constexpr int64_t kDualAxisRows = 64;
+constexpr uint32_t kOutputOriginFlag = 1U << 3;
 
-template <typename T0>
+template <typename T0, bool outputOrigin>
 class SwigluGroupQuantWithDualAxis {
 public:
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR scale1, GM_ADDR y2,
-                                GM_ADDR scale2, const SwigluGroupQuantWithDualAxisTilingData* tiling, TPipe* pipe)
+                                GM_ADDR scale2, GM_ADDR yOrigin,
+                                const SwigluGroupQuantWithDualAxisTilingData* tiling, TPipe* pipe)
     {
         tiling_ = tiling;
         pipe_ = pipe;
@@ -31,6 +33,9 @@ public:
         scale1Gm_.SetGlobalBuffer((__gm__ uint8_t*)scale1);
         y2Gm_.SetGlobalBuffer((__gm__ fp8_e4m3fn_t*)y2);
         scale2Gm_.SetGlobalBuffer((__gm__ uint8_t*)scale2);
+        if constexpr (outputOrigin) {
+            yOriginGm_.SetGlobalBuffer((__gm__ T0*)yOrigin);
+        }
         hasWeight_ = (tiling_->flags & (1U << 0)) != 0;
         hasGroup_ = (tiling_->flags & (1U << 1)) != 0;
         hasClamp_ = (tiling_->flags & (1U << 2)) != 0;
@@ -52,6 +57,9 @@ public:
         pipe_->InitBuffer(y2Que_, 1, rows * SwigluGroupQuant::RoundUp<fp8_e4m3fn_t>(cols));
         pipe_->InitBuffer(scale1Que_, 1, SwigluGroupQuant::CeilDiv(rows * ((cols + 31) / 32 + 1), 64L) * 256);
         pipe_->InitBuffer(scale2Que_, 1, SwigluGroupQuant::RoundUp<uint8_t>(2 * cols));
+        if constexpr (outputOrigin) {
+            pipe_->InitBuffer(originQue_, 1, rows * SwigluGroupQuant::RoundUp<T0>(cols) * sizeof(T0));
+        }
         pipe_->InitBuffer(uBuf_, rows * SwigluGroupQuant::RoundUp<float>(cols) * sizeof(float));
         pipe_->InitBuffer(invScale1Buf_, rows * SwigluGroupQuant::RoundUp<float>((cols + 7) / 8) * sizeof(float));
     }
@@ -154,21 +162,31 @@ private:
         LocalTensor<fp8_e4m3fn_t> y2 = y2Que_.template AllocTensor<fp8_e4m3fn_t>();
         LocalTensor<uint8_t> scale1 = scale1Que_.template AllocTensor<uint8_t>();
         LocalTensor<uint8_t> scale2 = scale2Que_.template AllocTensor<uint8_t>();
-        LocalTensor<T0> noOrigin;
+        LocalTensor<T0> origin;
+        if constexpr (outputOrigin) {
+            origin = originQue_.template AllocTensor<T0>();
+        }
 
         if (hasClamp_) {
             if (hasWeight_) {
-                Prepare<true, true>(u, scale1, invScale1, a, b, weight, rows, cols);
+                Prepare<true, true>(u, scale1, invScale1, a, b, weight, origin, rows, cols);
             } else {
-                Prepare<true, false>(u, scale1, invScale1, a, b, weight, rows, cols);
+                Prepare<true, false>(u, scale1, invScale1, a, b, weight, origin, rows, cols);
             }
         } else if (hasWeight_) {
-            Prepare<false, true>(u, scale1, invScale1, a, b, weight, rows, cols);
+            Prepare<false, true>(u, scale1, invScale1, a, b, weight, origin, rows, cols);
         } else {
-            Prepare<false, false>(u, scale1, invScale1, a, b, weight, rows, cols);
+            Prepare<false, false>(u, scale1, invScale1, a, b, weight, origin, rows, cols);
         }
         aQue_.FreeTensor(a);
         bQue_.FreeTensor(b);
+        if constexpr (outputOrigin) {
+            originQue_.EnQue(origin);
+            origin = originQue_.template DeQue<T0>();
+            CopyOutStridedRows(origin, yOriginGm_[rowStart * tiling_->h + colStart], rows, cols,
+                               tiling_->tileCols, tiling_->h);
+            originQue_.FreeTensor(origin);
+        }
         QuantizeRoute1AndCollectAxis2Max(y1, u, invScale1, rows, tiling_->tileCols);
         // The second route consumes U, not y1/scale1. Start their MTE3
         // transfers before computing the second route on the vector pipe.
@@ -209,25 +227,29 @@ private:
     template <bool hasClamp, bool hasWeight>
     __aicore__ inline void Prepare(const LocalTensor<float>& u, const LocalTensor<uint8_t>& scale,
                                    const LocalTensor<float>& invScale, const LocalTensor<T0>& a,
-                                   const LocalTensor<T0>& b, const LocalTensor<uint8_t>& weight, uint16_t rows,
-                                   uint32_t cols)
+                                   const LocalTensor<T0>& b, const LocalTensor<uint8_t>& weight,
+                                   const LocalTensor<T0>& origin, uint16_t rows, uint32_t cols)
     {
+        __ubuf__ T0* originAddr = nullptr;
+        if constexpr (outputOrigin) {
+            originAddr = (__ubuf__ T0*)origin.GetPhyAddr();
+        }
         if constexpr (!hasWeight) {
-            PrepareUAndScale1<T0, fp8_e4m3fn_t, float, hasClamp, false>(
+            PrepareUAndScale1<T0, fp8_e4m3fn_t, float, hasClamp, false, true, outputOrigin>(
                 u, scale, invScale, a, b, weight.template ReinterpretCast<float>(), tiling_->clampLimit,
-                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
+                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols, originAddr);
         } else if (tiling_->weightType == 0) {
-            PrepareUAndScale1<T0, fp8_e4m3fn_t, half, hasClamp, true>(
+            PrepareUAndScale1<T0, fp8_e4m3fn_t, half, hasClamp, true, true, outputOrigin>(
                 u, scale, invScale, a, b, weight.template ReinterpretCast<half>(), tiling_->clampLimit,
-                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
+                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols, originAddr);
         } else if (tiling_->weightType == 1) {
-            PrepareUAndScale1<T0, fp8_e4m3fn_t, bfloat16_t, hasClamp, true>(
+            PrepareUAndScale1<T0, fp8_e4m3fn_t, bfloat16_t, hasClamp, true, true, outputOrigin>(
                 u, scale, invScale, a, b, weight.template ReinterpretCast<bfloat16_t>(), tiling_->clampLimit,
-                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
+                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols, originAddr);
         } else {
-            PrepareUAndScale1<T0, fp8_e4m3fn_t, float, hasClamp, true>(
+            PrepareUAndScale1<T0, fp8_e4m3fn_t, float, hasClamp, true, true, outputOrigin>(
                 u, scale, invScale, a, b, weight.template ReinterpretCast<float>(), tiling_->clampLimit,
-                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
+                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols, originAddr);
         }
     }
 
@@ -237,6 +259,7 @@ private:
     GlobalTensor<uint8_t> scale1Gm_;
     GlobalTensor<fp8_e4m3fn_t> y2Gm_;
     GlobalTensor<uint8_t> scale2Gm_;
+    GlobalTensor<T0> yOriginGm_;
     TQue<QuePosition::VECIN, 2> aQue_;
     TQue<QuePosition::VECIN, 2> bQue_;
     TQue<QuePosition::VECIN, 1> weightQue_;
@@ -244,6 +267,7 @@ private:
     TQue<QuePosition::VECOUT, 1> y2Que_;
     TQue<QuePosition::VECOUT, 1> scale1Que_;
     TQue<QuePosition::VECOUT, 1> scale2Que_;
+    TQue<QuePosition::VECOUT, 1> originQue_;
     TBuf<QuePosition::VECCALC> uBuf_;
     TBuf<QuePosition::VECCALC> invScale1Buf_;
     bool hasWeight_ = false;
