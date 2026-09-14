@@ -18,7 +18,7 @@
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 #include "op_host/tiling_base.h"
-#include "rnn/gru_grad/op_kernel/gru_grad_tiling_data.h"
+#include "rnn/gru_grad/op_kernel/gru_grad_tiling_data.h" // a3/a5 公用 TilingData（struct GruGradTilingData）
 #include "rnn/gru_grad/op_kernel/gru_grad_tiling_key.h"
 
 namespace optiling {

@@ -18,7 +18,7 @@
 
 #include "kernel_operator.h"
 #include "lib/matmul_intf.h"
-#include "gru_grad_tiling_data.h"
+#include "../gru_grad_tiling_data.h" // a3/a5 公用 TilingData（struct GruGradTilingData + CutBatchTiling，a3 只消费前段字段）
 using namespace AscendC;
 
 constexpr int64_t GRU_GATE_SIZE = 3;
