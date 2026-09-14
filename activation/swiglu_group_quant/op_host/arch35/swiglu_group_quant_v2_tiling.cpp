@@ -211,7 +211,9 @@ ge::graphStatus SwigluGroupQuantV2Tiling::BuildPlan()
         const int64_t fp4ScaleScratchBytes = 2 * Align32((rowFactor_ * blocks + 8) * 2);
         yBytes = packedYBytes + compactFp32Bytes + fp4ScaleScratchBytes;
     }
-    const int64_t scaleBytes = 2 * Align32(rowFactor_ * ((dFactor_ + 31) / 32 + 1));
+    const int64_t scaleElements = rowFactor_ * ((dFactor_ + 31) / 32 + 1);
+    const int64_t scaleBytes = IsFp4(dstType_) ? 2 * Align32(scaleElements) :
+        2 * ((scaleElements + 63) / 64) * 256;
     const int64_t invBytes = Align32(rowFactor_ * Align32(((dFactor_ + 7) / 8) * 4));
     const int64_t weightBytes = (flags_ & V2_HAS_WEIGHT) == 0 ? 0 : 2 * Align32(rowFactor_ * 4);
     const int64_t originBytes = (flags_ & V2_OUTPUT_ORIGIN) == 0 ? 0 : 4 * rowFactor_ * dFactor_;

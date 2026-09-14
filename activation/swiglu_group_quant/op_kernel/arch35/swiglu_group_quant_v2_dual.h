@@ -52,7 +52,7 @@ public:
         }
         pipe_->InitBuffer(y1Que_, 1, rows * SwigluGroupQuant::RoundUp<fp8_e4m3fn_t>(cols));
         pipe_->InitBuffer(y2Que_, 1, rows * SwigluGroupQuant::RoundUp<fp8_e4m3fn_t>(cols));
-        pipe_->InitBuffer(scale1Que_, 1, SwigluGroupQuant::RoundUp<uint8_t>(rows * ((cols + 31) / 32 + 1)));
+        pipe_->InitBuffer(scale1Que_, 1, SwigluGroupQuant::CeilDiv(rows * ((cols + 31) / 32 + 1), 64L) * 256);
         pipe_->InitBuffer(scale2Que_, 1, SwigluGroupQuant::RoundUp<uint8_t>(2 * cols));
         pipe_->InitBuffer(uBuf_, rows * SwigluGroupQuant::RoundUp<float>(cols) * sizeof(float));
         pipe_->InitBuffer(invScale1Buf_, rows * SwigluGroupQuant::RoundUp<float>((cols + 7) / 8) * sizeof(float));
