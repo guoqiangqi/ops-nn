@@ -7,14 +7,14 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef OPS_NN_SWIGLU_GROUP_QUANT_V2_BASE_COMPAT_H
-#define OPS_NN_SWIGLU_GROUP_QUANT_V2_BASE_COMPAT_H
+#ifndef OPS_NN_SWIGLU_GROUP_QUANT_WITH_DUAL_AXIS_LEGACY_TILING_COMPAT_H
+#define OPS_NN_SWIGLU_GROUP_QUANT_WITH_DUAL_AXIS_LEGACY_TILING_COMPAT_H
 
 #include <cstdint>
 
-// The unchanged V1 base header contains non-template tiling helpers after the numerical primitives used by V2.
-// A V2 kernel build does not generate the V1 tiling-data declaration, so provide its declaration locally only to
-// parse those unused helpers. No object of this type is created and V2 continues to use SwigluGroupQuantV2TilingData.
+// The legacy base header contains non-template tiling helpers after the numerical primitives used by the dual path.
+// A dual-axis kernel build does not generate the legacy tiling-data declaration, so provide it locally only to
+// parse those unused helpers. No object of this type is created by the dual-axis kernel.
 struct SwigluGroupQuantTilingData {
     int64_t bs;
     int64_t d;

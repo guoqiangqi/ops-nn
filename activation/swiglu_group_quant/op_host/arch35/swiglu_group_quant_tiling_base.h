@@ -77,6 +77,30 @@ END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(SwigluGroupQuant, SwigluGroupQuantTilingData)
 
+BEGIN_TILING_DATA_DEF(SwigluGroupQuantWithAttrsTilingData)
+TILING_DATA_FIELD_DEF(uint32_t, weightType);
+TILING_DATA_FIELD_DEF(uint32_t, flags);
+TILING_DATA_FIELD_DEF(int64_t, h);
+TILING_DATA_FIELD_DEF(float, alpha);
+TILING_DATA_FIELD_DEF(float, bias);
+TILING_DATA_FIELD_DEF(float, clampLimit);
+TILING_DATA_FIELD_DEF(int64_t, scale1RowBytes);
+TILING_DATA_FIELD_DEF(int64_t, rowOfFormerBlock);
+TILING_DATA_FIELD_DEF(int64_t, rowOfTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, rowLoopOfFormerBlock);
+TILING_DATA_FIELD_DEF(int64_t, rowLoopOfTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, rowFactor);
+TILING_DATA_FIELD_DEF(int64_t, tailRowFactorOfFormerBlock);
+TILING_DATA_FIELD_DEF(int64_t, tailRowFactorOfTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, dLoop);
+TILING_DATA_FIELD_DEF(int64_t, dFactor);
+TILING_DATA_FIELD_DEF(int64_t, tailDFactor);
+TILING_DATA_FIELD_DEF(int64_t, usedCoreCount);
+TILING_DATA_FIELD_DEF(uint64_t, ubUserBytes);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(SwigluGroupQuant_5000, SwigluGroupQuantWithAttrsTilingData)
+
 BEGIN_TILING_DATA_DEF(SwigluGroupQuantHifp8TilingData)
 TILING_DATA_FIELD_DEF(int64_t, totalTokens);
 TILING_DATA_FIELD_DEF(int64_t, dim2H);

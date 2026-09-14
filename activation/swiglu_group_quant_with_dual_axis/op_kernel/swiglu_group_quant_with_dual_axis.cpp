@@ -7,8 +7,8 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#include "../swiglu_group_quant/arch35/swiglu_group_quant_v2_base_compat.h"
-#include "../swiglu_group_quant/arch35/swiglu_group_quant_v2_dual.h"
+#include "arch35/swiglu_group_quant_with_dual_axis_legacy_tiling_compat.h"
+#include "arch35/swiglu_group_quant_with_dual_axis_kernel.h"
 
 using namespace AscendC;
 
@@ -29,7 +29,7 @@ extern "C" __global__ __aicore__ void swiglu_group_quant_with_dual_axis(GM_ADDR 
     const int64_t originalOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
     TPipe pipe;
     if (TILING_KEY_IS(5)) {
-        SwigluGroupQuantV2Kernel::DualAxisV2<DTYPE_X> op;
+        SwigluGroupQuantWithDualAxisKernel::SwigluGroupQuantWithDualAxis<DTYPE_X> op;
         op.Init(x, weight, groupIndex, y1, mxScale1, y2, mxScale2, &tilingData, &pipe);
         op.Process();
     }

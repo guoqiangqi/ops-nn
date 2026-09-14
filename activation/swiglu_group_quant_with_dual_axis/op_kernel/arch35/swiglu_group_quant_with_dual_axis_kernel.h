@@ -7,17 +7,19 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef OPS_NN_SWIGLU_GROUP_QUANT_V2_DUAL_H
-#define OPS_NN_SWIGLU_GROUP_QUANT_V2_DUAL_H
+#ifndef OPS_NN_SWIGLU_GROUP_QUANT_WITH_DUAL_AXIS_KERNEL_H
+#define OPS_NN_SWIGLU_GROUP_QUANT_WITH_DUAL_AXIS_KERNEL_H
 
-#include "swiglu_group_quant_v2_common.h"
+#include "../../../swiglu_group_quant/op_kernel/arch35/swiglu_group_quant_base.h"
+#include "swiglu_group_quant_with_dual_axis_axis2.h"
 
-namespace SwigluGroupQuantV2Kernel {
+namespace SwigluGroupQuantWithDualAxisKernel {
 using namespace AscendC;
-constexpr int64_t kV2DualRows = 64;
+using namespace SwigluGroupQuantWithAttrs;
+constexpr int64_t kDualAxisRows = 64;
 
 template <typename T0>
-class DualAxisV2 {
+class SwigluGroupQuantWithDualAxis {
 public:
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR scale1, GM_ADDR y2,
                                 GM_ADDR scale2, const SwigluGroupQuantWithDualAxisTilingData* tiling, TPipe* pipe)
@@ -39,7 +41,7 @@ public:
             groupGm_.SetGlobalBuffer((__gm__ int64_t*)groupIndex);
         }
 
-        const int64_t rows = kV2DualRows;
+        const int64_t rows = kDualAxisRows;
         const int64_t cols = tiling_->tileCols;
         pipe_->InitBuffer(aQue_, 2, rows * SwigluGroupQuant::RoundUp<T0>(cols) * sizeof(T0));
         pipe_->InitBuffer(bQue_, 2, rows * SwigluGroupQuant::RoundUp<T0>(cols) * sizeof(T0));
@@ -68,7 +70,7 @@ public:
         for (int64_t group = 0; group < groups; ++group) {
             const int64_t groupEnd = hasGroup_ ? groupGm_.GetValue(group) : tiling_->t;
             const int64_t count = groupEnd - groupStart;
-            const int64_t rowPairs = SwigluGroupQuant::CeilDiv(count, kV2DualRows);
+            const int64_t rowPairs = SwigluGroupQuant::CeilDiv(count, kDualAxisRows);
             const int64_t work = rowPairs * colTiles;
             // Preserve task ownership and order without scanning other cores' tasks.
             const int64_t firstTask = colTiles < cores ? (core + cores - rotate) % cores : core;
@@ -81,11 +83,11 @@ public:
                 }
                 const int64_t rowPair = task / colTiles;
                 const int64_t colTile = task % colTiles;
-                const int64_t rowStart = groupStart + rowPair * kV2DualRows;
+                const int64_t rowStart = groupStart + rowPair * kDualAxisRows;
                 const int64_t colStart = colTile * tiling_->tileCols;
-                const int64_t remainingRows = count - rowPair * kV2DualRows;
+                const int64_t remainingRows = count - rowPair * kDualAxisRows;
                 const int64_t remainingCols = tiling_->h - colStart;
-                const int64_t realRows = remainingRows < kV2DualRows ? remainingRows : kV2DualRows;
+                const int64_t realRows = remainingRows < kDualAxisRows ? remainingRows : kDualAxisRows;
                 const int64_t realCols = remainingCols < tiling_->tileCols ? remainingCols : tiling_->tileCols;
                 ProcessTile(group, groupStart, rowPair, rowStart, colStart, realRows, realCols);
             }
@@ -117,10 +119,10 @@ private:
 
     __aicore__ inline void PrefetchTask(int64_t task, int64_t colTiles, int64_t groupStart, int64_t count)
     {
-        const int64_t rowOffset = (task / colTiles) * kV2DualRows;
+        const int64_t rowOffset = (task / colTiles) * kDualAxisRows;
         const int64_t rowStart = groupStart + rowOffset;
         const int64_t colStart = (task % colTiles) * tiling_->tileCols;
-        const int64_t rows = count - rowOffset < kV2DualRows ? count - rowOffset : kV2DualRows;
+        const int64_t rows = count - rowOffset < kDualAxisRows ? count - rowOffset : kDualAxisRows;
         const int64_t cols = tiling_->h - colStart < tiling_->tileCols ? tiling_->h - colStart : tiling_->tileCols;
         auto a = aQue_.template AllocTensor<T0>();
         auto b = bQue_.template AllocTensor<T0>();
@@ -248,6 +250,6 @@ private:
     bool hasGroup_ = false;
     bool hasClamp_ = false;
 };
-} // namespace SwigluGroupQuantV2Kernel
+} // namespace SwigluGroupQuantWithDualAxisKernel
 
 #endif
