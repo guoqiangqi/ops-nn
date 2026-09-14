@@ -5,7 +5,7 @@
  */
 
 /*!
- * \file blaze_b8_convertor.h
+ * \file weight_quant_batch_matmul_v2_blaze.h
  * \brief ops-nn adapter that maps WQMMV2 B8 tiling data to assembled Blaze components.
  */
 #pragma once
@@ -67,7 +67,7 @@ __aicore__ inline void InvokeBlazeB8Kernel(GM_ADDR x, GM_ADDR weight, GM_ADDR an
     using BiasType = AscendC::Std::conditional_t<IsBiasFp32, float, DTYPE_X>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, DTYPE_X, LayoutA, BTypes, BLayouts, DTYPE_Y,
                                                     LayoutC, BiasType, LayoutBias>;
-    using Scheduler = Blaze::Gemm::Block::BlockSchedulerTailResplitExpanded<ProblemShape>;
+    using Scheduler = Blaze::Gemm::Block::BlockSchedulerWqmmTailResplit<ProblemShape>;
     using Kernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, void, Scheduler>;
 
     GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams, tilingDataIn, tiling);
