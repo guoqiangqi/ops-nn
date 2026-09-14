@@ -29,18 +29,31 @@ struct __attribute__((aligned(8))) SingleLayerLstmTilingData {
     uint32_t timeStep = 0;   // T
     uint32_t seqLenMax = 0;  // <= T; steps beyond it are zero-filled in every output
 
-    uint32_t rowsPerBlock = 0; // batch rows owned by one cluster (mBlk). THE ONLY partitioning axis.
-    uint32_t blockDim = 0;     // B / rowsPerBlock
+    /* Batch rows one cluster holds ON CHIP at a time (mBlk). THE ONLY partitioning axis -- it is
+     * the only one with no cross-cluster dependency.
+     *
+     * IT IS NOT THE ROWS A CLUSTER OWNS. h_{t-1} is [rowsPerBlock, H] held whole in L1, so this
+     * number cannot grow with the batch: at B=16384 spreading over 16 clusters alone gave 1024 rows
+     * and a 2 MB A tile against L1's 512 KB, and those shapes were refused. The grid instead walks
+     * the batch in blocks of this size, striding by blockDim * rowsPerBlock, and a cluster runs the
+     * whole T-step recurrence once per block. See SingleLayerLstmBudget::PickRowChunk. */
+    uint32_t rowsPerBlock = 0;
+    /* min(CeilDiv(B, rowsPerBlock), MAX_CLUSTERS) -- the number of blocks when they fit on the
+     * part, and the cluster count when they do not. Every launched cluster gets at least one
+     * block, which both the stride loop and the widening prologue's band assignment assume. */
+    uint32_t blockDim = 0;
 
     /* Input projection, phase A. `tChunk` timesteps are projected per cube pass, so the A tile is
-     * [tChunk * rowsPerBlock, I]. Chunking is over TIME, never over batch rows: a cluster must end
-     * up holding the projection for exactly the rows it will then recur over, or phase B would need
-     * to read another cluster's bytes and the whole design would need a grid barrier. */
+     * [tChunk * rowsPerBlock, I]. Chunking is over TIME, never over batch rows WITHIN A BLOCK: a
+     * block must end up holding the projection for exactly the rows it will then recur over, or
+     * phase B would need to read bytes another block produced. Phase A rides the same block loop as
+     * phase B for that reason, so the two always see the same rows. */
     uint32_t tChunk = 0;
     /* K IS BLOCKED TOO, and that is not optional: the projection's B operand is [I, H], which at
      * I=256 H=128 is 128 KB against L0B's 64 KB. I is an INPUT dimension, not something the shapes
-     * that happen to get tested keep small. kChunk divides I exactly -- a ragged K tail would need a
-     * second fractal count in the innermost loop. */
+     * that happen to get tested keep small. kChunk NEED NOT divide I: the last block is simply
+     * shorter, and the innermost loop carries the second fractal count that costs. Requiring a
+     * divisor collapsed kChunk to the fractal width whenever input_size had no large factor. */
     uint32_t kChunk = 0;
     /* Columns of ONE GATE per cube pass and per cross-core round. Phase A's B tile is
      * [kChunk, projNChunk], its L0C accumulator [tChunk*rowsPerBlock, projNChunk] and its drained UB
@@ -64,6 +77,19 @@ struct __attribute__((aligned(8))) SingleLayerLstmTilingData {
      * either phase starts. One copy for the whole grid, not one per cluster. */
     uint32_t offXF32 = 0;
     uint32_t offWF32 = 0;
+
+    /* PHASE A ON THE VECTOR UNITS INSTEAD OF THE CUBE. 1 selects it; 0 leaves phase A on the cube.
+     *
+     * Chosen on the host, for shapes where the cube is both wasteful and imprecise: at
+     * m = timeStep * rowsPerBlock <= PROJ_VEC_MAX_ROWS the cube's M is mostly padding, and at
+     * input_size >= PROJ_VEC_MIN_K its single fp32 accumulation chain over K costs enough rounding
+     * to show. SingleLayerLstmProj::VectorProjectDirect says what the two thresholds are for.
+     *
+     * BOTH HALVES MUST AGREE. The cube half skips phase A entirely when this is 1, so the vector
+     * half must skip the cross-core rounds too or the handshake counts diverge and the launch
+     * hangs. */
+    uint32_t projVec = 0;
+    uint32_t projVecKTile = 0; // w rows staged in UB per burst on that path
 };
 
 #endif // OPS_RNN_SINGLE_LAYER_LSTM_TILING_DATA_H

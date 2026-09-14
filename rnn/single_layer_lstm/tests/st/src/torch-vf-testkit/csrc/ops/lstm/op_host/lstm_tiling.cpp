@@ -4,6 +4,7 @@
  */
 
 #include "lstm_tiling.h"
+#include <cstdint>
 
 #include "single_layer_lstm_budget.h" // also pulls single_layer_lstm_layout.h -> onchip_budget.h
 
@@ -46,13 +47,18 @@ LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t inp
                       std::to_string(hidden));
     }
 
-    const uint32_t rows_per_block = SingleLayerLstmFwd::PickRowsPerBlock(batch, SingleLayerLstmBudget::MAX_CLUSTERS);
+    /* The rows one cluster holds ON CHIP, not the rows it owns: the grid strides over the batch by
+     * blockDim * rows_per_block. Mirrors SingleLayerLstmTilingFunc. Zero means not even one row
+     * fits, and the two tests below then report which of them failed at one row. */
+    uint32_t rows_per_block =
+        SingleLayerLstmBudget::PickRowChunk(batch, hidden, time_step, input_size, in_bytes);
     if (rows_per_block == 0) {
-        return Refuse("no rows-per-cluster split for batch " + std::to_string(batch));
+        rows_per_block = 1;
     }
 
     if (!SingleLayerLstmBudget::RecurrenceFits(batch, hidden, time_step, rows_per_block, in_bytes)) {
-        return Refuse("the persistent recurrence does not fit on chip at hidden_size " + std::to_string(hidden));
+        return Refuse("the persistent recurrence does not fit on chip at hidden_size " + std::to_string(hidden) +
+                      ", even with one batch row on chip");
     }
 
     uint32_t t_chunk = 0;
@@ -73,28 +79,46 @@ LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t inp
     r.data.seqLenMax = (seq_len_max == 0 || seq_len_max > time_step) ? time_step : seq_len_max;
     r.data.rowsPerBlock = rows_per_block;
     r.data.blockDim = SingleLayerLstmCube::CeilDiv(batch, rows_per_block);
+    if (r.data.blockDim > SingleLayerLstmBudget::MAX_CLUSTERS) {
+        r.data.blockDim = SingleLayerLstmBudget::MAX_CLUSTERS;
+    }
     r.data.tChunk = t_chunk;
     r.data.kChunk = k_chunk;
     r.data.projNChunk = proj_n_chunk;
+    /* Phase A on the vector units where the cube is both wasteful and imprecise; inert otherwise.
+     * The same function the operator's own tiling calls, so both hosts pick the same path. */
+    uint32_t proj_vec_ktile = 0;
+    r.data.projVec = SingleLayerLstmBudget::PickVecProj(rows_per_block, batch, input_size, hidden, time_step,
+                                                        &proj_vec_ktile) ? 1U : 0U;
+    r.data.projVecKTile = proj_vec_ktile;
 
     /* Workspace in fp32 elements. hAll and cAll carry slot 0 = init_h / init_c so a backward can
      * take h_prev / c_prev as [:-1] and h / c as [1:] without copying. */
-    const uint32_t gates = SingleLayerLstmBudget::GATES;
-    uint32_t offset = 0;
-    r.data.offIgates = offset;
-    offset += time_step * batch * gates * hidden;
-    r.data.offHAll = offset;
-    offset += (time_step + 1) * batch * hidden;
-    r.data.offCAll = offset;
-    offset += (time_step + 1) * batch * hidden;
-    r.data.offStore = offset;
-    offset += time_step * batch * gates * hidden;
-    /* The fp32 images of x and of the fused weight -- zero elements at fp32. Same helpers the
-     * operator's own tiling calls, so the two cannot allocate differently. */
-    r.data.offXF32 = offset;
-    offset += static_cast<uint32_t>(SingleLayerLstmBudget::ProjInputImageFloats(time_step, batch, input_size, in_bytes));
-    r.data.offWF32 = offset;
-    offset += static_cast<uint32_t>(SingleLayerLstmBudget::WeightImageFloats(input_size, hidden, in_bytes));
+    /* uint64 AND CHECKED, BECAUSE THE FIELDS ARE uint32 -- mirrors SingleLayerLstmTilingFunc.
+     * T*B*4H alone passes 4 G at T=4, B=16384, H=4096, a shape this operator now accepts; in uint32
+     * the running total wraps and every later offset points inside another buffer. */
+    const uint64_t gates = SingleLayerLstmBudget::GATES;
+    uint64_t offset = 0;
+    const uint64_t ig_elems = static_cast<uint64_t>(time_step) * batch * gates * hidden;
+    const uint64_t hc_elems = static_cast<uint64_t>(time_step + 1) * batch * hidden;
+    r.data.offIgates = static_cast<uint32_t>(offset);
+    offset += ig_elems;
+    r.data.offHAll = static_cast<uint32_t>(offset);
+    offset += hc_elems;
+    r.data.offCAll = static_cast<uint32_t>(offset);
+    offset += hc_elems;
+    r.data.offStore = static_cast<uint32_t>(offset);
+    offset += ig_elems;
+    /* The fp32 image of the fused weight -- zero elements at fp32. Same helper the operator's own
+     * tiling calls, so the two cannot allocate differently. x has no image: it is fp32 at every
+     * operator width, so the cube reads the caller's tensor directly. */
+    r.data.offXF32 = static_cast<uint32_t>(offset); // retained, always zero-length
+    r.data.offWF32 = static_cast<uint32_t>(offset);
+    offset += SingleLayerLstmBudget::WeightImageFloats(input_size, hidden, in_bytes);
+    if (offset > static_cast<uint64_t>(UINT32_MAX)) {
+        return Refuse("the workspace this shape needs is " + std::to_string(offset) +
+                      " fp32 elements, past what a uint32 offset field can address");
+    }
 
     r.workspace_floats = offset;
     r.ok = true;

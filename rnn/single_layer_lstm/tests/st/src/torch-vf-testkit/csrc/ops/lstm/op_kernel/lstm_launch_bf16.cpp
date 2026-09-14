@@ -6,7 +6,7 @@
  * because it reaches the cube through the bias table. The plugin converts it before the call.
  */
 
-#define DTYPE_X bfloat16_t
+#define DTYPE_W bfloat16_t
 #define SLL_ENTRY single_layer_lstm_bf16
 #define SLL_LAUNCH launch_single_layer_lstm_bf16
 

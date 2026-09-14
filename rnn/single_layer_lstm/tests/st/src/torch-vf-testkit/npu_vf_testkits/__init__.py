@@ -93,10 +93,23 @@ def _grad_seed(like: torch.Tensor, phase: float) -> torch.Tensor:
     RNG. It also must not be constant: `ones` makes every column of dW the same sum and would hide a
     column permutation, which is precisely the kind of bug the fused [I+H, 4H] weight invites. A
     cosine ramp is cheap, sign-varied, and a pure function of (shape, phase).
+
+    THE RAMP IS BUILT IN float64 AND THEN CAST, WHICH IS WHAT MAKES IT THE SAME RAMP ON EVERY LEG.
+    It used to be built at `like.dtype`, so this leg computed `arange * 0.017` and `cos` at the
+    case dtype while the golden did it at float64 and the third party at float32 -- three different
+    upstream gradients, and so three different problems. Measured at n=2048, float16: this leg's
+    seed was 2.6e-2 from the exact ramp where rounding the exact ramp to float16 is 2.4e-4, a
+    factor of 107; bfloat16 was 0.1996 against 1.95e-3. float16's `arange` is not even exact past
+    2048, and the gap grows with the tensor, which is why the gradient ratios grew with T, B and H.
+
+    Casting to `like.dtype` rather than leaving it wide: this leg can only hold the case dtype, so
+    the upstream gradient in the problem statement has to be the one that dtype can represent --
+    the same treatment x, w and h0 already get, where the case supplies one value and each leg
+    widens it. No threshold is touched by this.
     """
     n = like.numel()
-    ramp = torch.arange(n, device=like.device, dtype=like.dtype) * 0.017 + phase
-    return torch.cos(ramp).reshape(like.shape)
+    ramp = torch.arange(n, dtype=torch.float64) * 0.017 + phase
+    return torch.cos(ramp).to(dtype=like.dtype, device=like.device).reshape(like.shape)
 
 
 def lstm_train(
@@ -132,8 +145,18 @@ def lstm_train(
     # backward as something other than zero -- they are separate kernel inputs and a case that only
     # seeds `output` never exercises them.
     outs = (output, hy, cy)
-    seeds = tuple(_grad_seed(o, phase) for o, phase in zip(outs, (0.0, 1.3, 2.6)))
-    grads = torch.autograd.grad(outs, [x, *hx_leaves, *p_leaves], grad_outputs=seeds)
+    leaves = [x, *hx_leaves, *p_leaves]
+    if not any(o.requires_grad for o in outs):
+        # An empty result -- batch 0 or hidden 0. The forward skips the autograd node entirely for
+        # those (see the note at the IsEmptyResult check in lstm_plugin.cpp), so there is no graph
+        # to differentiate and torch.autograd.grad would raise. Every gradient is zero there and
+        # some of them are themselves empty: with no batch rows nothing contributes to dw and db,
+        # and with no hidden units nothing downstream depends on x. Returning zeros of each leaf's
+        # own shape is the same answer the float64 golden leg produces, slot for slot.
+        grads = tuple(torch.zeros_like(t) for t in leaves)
+    else:
+        seeds = tuple(_grad_seed(o, phase) for o, phase in zip(outs, (0.0, 1.3, 2.6)))
+        grads = torch.autograd.grad(outs, leaves, grad_outputs=seeds)
 
     return (output.detach(), hy.detach(), cy.detach(), *grads)
 

@@ -188,10 +188,10 @@ void RunShape(const Shape& s, bool fullOutputs)
     const uint32_t mBlk = SingleLayerLstmFwd::PickRowsPerBlock(s.b, SingleLayerLstmBudget::MAX_CLUSTERS);
     ASSERT_GT(mBlk, 0U);
     ASSERT_EQ(s.b % mBlk, 0U);
-    /* sizeof(DTYPE_X), which this test fixes at float through its CMakeLists. Written out rather
+    /* sizeof(DTYPE_W), which this test fixes at float through its CMakeLists. Written out rather
      * than hard-coded as 4 so that the budget this test asks for is the budget the translation unit
      * it links against was compiled for. */
-    constexpr uint32_t kInBytes = static_cast<uint32_t>(sizeof(DTYPE_X));
+    constexpr uint32_t kInBytes = static_cast<uint32_t>(sizeof(DTYPE_W));
     ASSERT_TRUE(SingleLayerLstmBudget::RecurrenceFits(s.b, s.h, s.t, mBlk, kInBytes));
     uint32_t tChunk = 0;
     uint32_t kChunk = 0;

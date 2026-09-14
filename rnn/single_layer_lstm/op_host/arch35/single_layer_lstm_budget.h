@@ -22,6 +22,7 @@
 #ifndef OPS_RNN_SINGLE_LAYER_LSTM_BUDGET_H
 #define OPS_RNN_SINGLE_LAYER_LSTM_BUDGET_H
 
+#include <cstdlib>
 #include "../../op_kernel/arch35/single_layer_lstm_layout.h"
 
 namespace SingleLayerLstmBudget {
@@ -73,6 +74,68 @@ constexpr uint32_t MAX_CLUSTERS = 16;
  * Sets *tChunk, *kChunk and *nChunk and returns true, or returns false -- in which case the caller
  * must REFUSE. Clamping to something that does not fit is the failure this file exists to avoid.
  */
+/* PHASE A ON THE VECTOR UNITS: is this shape one of them, and how many w rows fit a staging burst.
+ *
+ * Two conditions, and both are about the cube rather than about the test:
+ *   - m = steps * mBlk is at most PROJ_VEC_MAX_ROWS. The cube pads M to 16, so below that most of
+ *     its rows are padding; measured at T=4 B=1 I=705 H=982 the projection ran at 10 M
+ *     multiply-adds/ms against 152 at B=16.
+ *   - input_size is at least PROJ_VEC_MIN_K. Under that the cube's single fp32 chain over K is
+ *     short enough that its rounding is at the floor anyway, and the vector path would only cost.
+ * The UB plan must also fit, which is what the arithmetic below checks. SingleLayerLstmProj::
+ * VectorProjectDirect holds the measurements behind both thresholds. */
+constexpr uint32_t PROJ_VEC_MAX_ROWS = 8;
+constexpr uint32_t PROJ_VEC_MIN_K = 256;
+constexpr uint32_t PROJ_VEC_MIN_KTILE = 8;
+constexpr uint32_t PROJ_VEC_MAX_KTILE = 256;
+
+inline bool PickVecProj(uint32_t mBlk, uint32_t batch, uint32_t inSize, uint32_t hid, uint32_t steps,
+                        uint32_t* kTile)
+{
+    constexpr uint32_t FSZ = static_cast<uint32_t>(sizeof(float));
+    *kTile = 0;
+    if (mBlk == 0 || batch == 0 || inSize == 0 || hid == 0 || steps == 0) {
+        return false;
+    }
+    /* THE THRESHOLD IS ON THE WHOLE PROBLEM, NOT ON ONE BLOCK. This path reads all of w once per
+     * batch block, so a shape that is split into many blocks pays that read many times over --
+     * measured at T=4 B=16 input_size=705 hidden_size=982, where rowsPerBlock is 1 and a per-block
+     * test therefore let it through: the projection went from 2.792 ms to 3.504 ms. Gating on
+     * steps * batch keeps the path to shapes that run as a single block, which is also the only
+     * place the cube is wasteful enough to be worth replacing. */
+    if (steps * batch > PROJ_VEC_MAX_ROWS || inSize < PROJ_VEC_MIN_K) {
+        return false;
+    }
+    /* TEST SCAFFOLDING, INERT WHEN UNSET. LSTM_FWD_VECPROJ=0 forces phase A back onto the cube for
+     * a shape this function would otherwise take, so the two paths can be compared on one binary
+     * and one input draw. No production path sets it. */
+    if (const char* env = std::getenv("LSTM_FWD_VECPROJ")) {
+        if (env[0] == '0') {
+            return false;
+        }
+    }
+    const uint32_t m = steps * mBlk;
+    const uint32_t gw = GATES * hid;
+    const uint32_t cw = SingleLayerLstmCube::CeilAlign(SingleLayerLstmCube::CeilDiv(gw, 2U), 8U);
+    /* The regions VectorProjectDirect allocates, in the order it allocates them; each is rounded to
+     * the same 32 bytes Bump rounds to, so this total is the one the kernel will ask for. */
+    auto region = [](uint32_t elems) {
+        return SingleLayerLstmCube::CeilAlign(elems * FSZ, SingleLayerLstmCube::C0_BYTES);
+    };
+    const uint32_t fixed = region(m * cw) * 2 + region(cw) * 3 + region(m * inSize);
+    const uint32_t budget = SingleLayerLstmCube::CAP_UB - 8U * 1024;
+    if (fixed >= budget) {
+        return false;
+    }
+    for (uint32_t kt = PROJ_VEC_MAX_KTILE; kt >= PROJ_VEC_MIN_KTILE; kt /= 2) {
+        if (fixed + region(kt * cw) <= budget) {
+            *kTile = (kt < inSize) ? kt : inSize;
+            return true;
+        }
+    }
+    return false;
+}
+
 inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_t steps, uint32_t inBytes,
                            uint32_t* tChunk, uint32_t* kChunk, uint32_t* nChunk)
 {
@@ -134,13 +197,16 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
         const uint32_t m = tc * mBlk;
         const uint32_t mAl = SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK);
         const uint32_t rowsMax = SingleLayerLstmFwd::SPLIT ? SingleLayerLstmCube::CeilDiv(m, 2) : m;
-        /* A IN L1: the whole [m, I] when it fits, so one pass of x serves every gate and every
-         * column chunk; otherwise one [m, kChunk] block, reloaded inside the k loop. The second
-         * form is what makes a large input_size runnable at all -- at I=2056 with 80 aligned rows
-         * the whole tile is 658 KB against L1's 512, and that shape used to be refused here.
-         * SingleLayerLstmProj::Layout makes the same choice from the same expression. */
-        const uint32_t aWhole = SingleLayerLstmCube::CeilDiv(inSize, c0) * mAl * c0;
-        const bool aResident = (static_cast<uint64_t>(aWhole) * FSZ <= SingleLayerLstmCube::CAP_L1);
+        /* A IN L1: the whole [m, I] when it fits ALONGSIDE the B tile and the bias table, so one
+         * pass of x serves every gate and every column chunk; otherwise one [m, kChunk] block,
+         * reloaded inside the k loop. The second form is what makes a large input_size runnable at
+         * all -- at I=2056 with 80 aligned rows the whole tile is 658 KB against L1's 512.
+         *
+         * THE CHOICE IS NOT MADE HERE. It depends on nChunk, which is picked further down, so
+         * SingleLayerLstmFwd::ProjAResident makes it from (m, inSize, kChunk, nChunk) and
+         * SingleLayerLstmProj::Layout calls the same function with the same four numbers. This
+         * function only has to make sure the STREAMED tile fits, because that is the smaller of the
+         * two and therefore the binding constraint either way. */
 
         /* K NEEDS NO DIVISOR ANY MORE -- the last block is simply shorter, the way both of phase B's
          * axes already are. Requiring one made kChunk collapse to the fractal width whenever
@@ -149,16 +215,42 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
          * the one on which a ragged batch produced wrong results -- one row per cluster, one C0
          * block of columns, and not the same rows twice. The mechanism there is NOT diagnosed; what
          * is established is that the shapes reaching it now pick kChunk in the hundreds instead. */
-        for (uint32_t k = SingleLayerLstmCube::CeilAlign(inSize, c0); k >= c0; k -= c0) {
+        /* TEST SCAFFOLDING, INERT WHEN UNSET. LSTM_FWD_KCHUNK caps the K block so that one shape
+         * can be run with a different number of k blocks while everything else stays fixed.
+         *
+         * WHAT IT ESTABLISHED, SO THAT NOBODY REPEATS IT: the K-block count does not change the
+         * NUMBERS AT ALL. Measured at T=1 B=1 input_size=840 hidden_size=847 float32, capping the
+         * block at 512, 256, 128 and 64 moved the projection's device time from 1.613 ms to
+         * 0.980 ms -- so the schedule really did change -- while `y` came back bit-identical in
+         * every case, 3.1948e-07 from the float64 reference each time. The accumulation order over
+         * K is the cube's and the L0C accumulation across blocks is exactly its continuation, so
+         * there is no accuracy lever here. Capping downward only. No production path sets it. */
+        uint32_t kStart = SingleLayerLstmCube::CeilAlign(inSize, c0);
+        if (const char* env = std::getenv("LSTM_FWD_KCHUNK")) {
+            const long v = std::atol(env);
+            if (v >= static_cast<long>(c0)) {
+                const uint32_t cap = static_cast<uint32_t>(v) / c0 * c0;
+                if (cap < kStart) {
+                    kStart = cap;
+                }
+            }
+        }
+        for (uint32_t k = kStart; k >= c0; k -= c0) {
             const uint32_t kAl = SingleLayerLstmCube::CeilAlign(k, SingleLayerLstmCube::CUBE_BLOCK);
             const uint32_t a2Elems = SingleLayerLstmCube::CeilDiv(k, c0) * mAl * c0;
             if (a2Elems * FSZ > SingleLayerLstmCube::CAP_L0A) {
                 continue;
             }
-            /* The L1 A tile follows the same k block when it is not resident, so it is sized here
-             * rather than outside the loop. */
-            const uint32_t a1Bytes = SingleLayerLstmCube::CeilAlign((aResident ? aWhole : a2Elems) * FSZ,
-                                                                    SingleLayerLstmCube::C0_BYTES);
+            /* THE STREAMED TILE IS WHAT L1 HAS TO HOLD, WHICHEVER MODE IS CHOSEN. Residency is
+             * decided by SingleLayerLstmFwd::ProjAResident once nChunk is known, and that function
+             * returns true only when the WHOLE tile plus this chunk's B tile and bias table fit --
+             * so the binding constraint is always the smaller of the two, [m, kChunk].
+             *
+             * Sizing this against the whole [m, I] tile instead is what refused I=8192 H=8192 B=2:
+             * that tile is exactly L1's 512 KB, every k block was rejected here before any column
+             * chunk was tried, and the operator turned a shape away that streams A perfectly well. */
+            const uint32_t a1Bytes =
+                SingleLayerLstmCube::CeilAlign(a2Elems * FSZ, SingleLayerLstmCube::C0_BYTES);
             if (a1Bytes >= SingleLayerLstmCube::CAP_L1) {
                 continue;
             }
@@ -177,8 +269,11 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
                 n = hAl;
             }
             n = n / SingleLayerLstmCube::CUBE_BLOCK * SingleLayerLstmCube::CUBE_BLOCK;
-            /* L1 last, and it can only make n smaller. A is fixed for this tc, so the B tile and
-             * the bias tile take what is left. */
+            /* L1 last, and it can only make n smaller. The A tile sized above is the STREAMED
+             * one; if the whole tile also fits alongside this B tile the kernel will hold it
+             * resident instead, and SingleLayerLstmFwd::ProjAResident -- which the kernel's Layout
+             * calls with these very numbers -- is what says so. Either way this total is the one
+             * that has to fit. */
             while (n >= SingleLayerLstmCube::CUBE_BLOCK) {
                 const uint32_t bElems = SingleLayerLstmCube::CeilDiv(n, c0) * kAl * c0;
                 const uint32_t l1Bytes =
@@ -247,12 +342,61 @@ inline bool RecurrenceFits(uint32_t batch, uint32_t hid, uint32_t steps, uint32_
            L.l1Bytes <= SingleLayerLstmCube::CAP_L1 && L.ubBytes <= SingleLayerLstmCube::CAP_UB;
 }
 
-/* Workspace, in fp32 ELEMENTS, for the two images the cube reads: x as [T, B, I] and the fused
- * weight as [I+H, 4H]. BOTH ARE ZERO AT FP32, where the caller's own tensors already are fp32 and
- * the kernel aliases them.
+/* Batch rows one cluster puts on chip at a time -- AND THE STRIDE THE GRID WALKS THE BATCH WITH.
  *
- * ONE COPY FOR THE WHOLE GRID. Every cluster reads all of w and its own rows of x, so a per-cluster
- * copy would multiply this by blockDim and put a shape ceiling back into workspace. The weight
+ * SingleLayerLstmFwd::PickRowsPerBlock spreads the batch over at most MAX_CLUSTERS clusters, which
+ * is the right number whenever the result fits on chip. IT DOES NOT ALWAYS FIT. Rows per cluster
+ * grows without bound past 16 * MAX_CLUSTERS, and h_{t-1} is [rows, H] held whole in L1, so B=16384
+ * gave 1024 rows and a 2 MB A tile against L1's 512 KB. The operator refused those shapes -- "the
+ * persistent recurrence does not fit on chip at hidden_size 512", on a shape whose hidden_size is
+ * small and whose batch is merely large. Five of them are in the forward case set.
+ *
+ * THE ANSWER IS A SECOND LOOP, NOT A BIGGER BUFFER. Batch rows carry no dependency on one another:
+ * row r's h_t depends on row r's h_{t-1} and on nothing else. So a cluster can run the whole T-step
+ * recurrence for one block of rows and then run it again for the next block, and phase A can be
+ * lifted into the same loop because it is partitioned on exactly the same rows. This function
+ * returns the block size; the kernel strides over the batch by blockDim * rowChunk, which keeps
+ * every cluster's blocks disjoint and leaves the ragged tail to SingleLayerLstmFwd::RowsOfBlock
+ * exactly as a short last cluster already did.
+ *
+ * WHAT THAT COSTS. The weights are re-read per block whenever they are not L1-resident, and the
+ * widening prologue is NOT repeated -- it runs once per launch, before this loop, and both images
+ * are whole-grid. So the cost is proportional to the number of blocks, and the number of blocks is
+ * 1 for every shape that fitted before this function existed.
+ *
+ * Halving rather than decrementing: both feasibility tests are monotone in the row count, every
+ * value visited is a multiple of CUBE_BLOCK until it falls below it, and the whole search is a
+ * dozen calls. Returns 0 when even a single row does not fit -- the caller then re-runs the two
+ * tests at one row so that the refusal names which of them failed. */
+inline uint32_t PickRowChunk(uint32_t batch, uint32_t hid, uint32_t steps, uint32_t inSize, uint32_t inBytes)
+{
+    uint32_t rows = SingleLayerLstmFwd::PickRowsPerBlock(batch, MAX_CLUSTERS);
+    while (rows != 0) {
+        uint32_t tc = 0;
+        uint32_t kc = 0;
+        uint32_t nc = 0;
+        if (RecurrenceFits(batch, hid, steps, rows, inBytes) &&
+            PickProjTiling(rows, inSize, hid, steps, inBytes, &tc, &kc, &nc)) {
+            return rows;
+        }
+        if (rows == 1) {
+            break;
+        }
+        rows = SingleLayerLstmCube::CeilDiv(rows, 2);
+    }
+    return 0;
+}
+
+/* Workspace, in fp32 ELEMENTS, for the image the cube reads: the fused weight as [I+H, 4H]. IT IS
+ * ZERO AT FP32, where the caller's own tensor already is fp32 and the kernel aliases it.
+ *
+ * x NO LONGER HAS AN IMAGE. It is fp32 at every operator width -- in a stacked LSTM layer l+1's x
+ * is layer l's h, which this operator hands over at fp32, and narrowing it in between is an
+ * intermediate rounding the reference does not do. ProjInputImageFloats is kept because the unit
+ * tests pin its arithmetic, and both tiling paths now add zero for it.
+ *
+ * ONE COPY FOR THE WHOLE GRID. Every cluster reads all of w, so a per-cluster copy would multiply
+ * this by blockDim and put a shape ceiling back into workspace. The weight
  * image is the larger of the two whenever 4H*(I+H) exceeds T*B*I, which is the usual case at small
  * T; it doubles the memory the weights occupy while the kernel runs.
  *

@@ -140,6 +140,13 @@ __aicore__ inline void TanhVec(const AscendC::LocalTensor<float>& dst, const Asc
     if (cmpCount > n) {
         AscendC::Duplicate(t1[n], static_cast<float>(0.0), cmpCount - n);
     }
+    /* NaN NEEDS NO SPECIAL ROUTING HERE, AND THAT WAS MEASURED RATHER THAN ASSUMED. A NaN input
+     * compares false against 0.55 and so takes the exp arm, whose clamp is Mins(2x, 20) -- which
+     * looks like it would turn NaN into 20 (IEEE minNum returns the non-NaN operand) and hand back
+     * tanh(NaN) = 1.0. It does not: this Mins PROPAGATES NaN. Built both spellings of the join and
+     * ran c_0 = NaN with the gates arranged so o is finite -- 64 of 64 elements of c_n and of y
+     * came back NaN either way. Do not "fix" this by swapping the arms; there is nothing to fix,
+     * and the swap is what a plausible-sounding IEEE argument leads to. */
     AscendC::Compares(msk, t1, static_cast<float>(0.55), AscendC::CMPMODE::LT, cmpCount);
     AscendC::Select(dst, msk, t2, t3, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
 }

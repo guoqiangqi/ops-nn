@@ -97,7 +97,15 @@ public:
     ge::graphStatus GetMMTilingDataSplit();
     ge::graphStatus GetMMDgateTiling();
     ge::graphStatus GetMMDwTiling();
-    ge::graphStatus GetMMTilingData();
+    /* EVERYTHING THIS TILING DOES THAT DOES NOT TOUCH THE CONTEXT.
+     *
+     * Assumes rnnParams_ (shape, attrs, platform numbers), inputDSize_, alignedPara_ and
+     * isRegbase_ are already set, and leaves tilingData_, tilingKey_ and workspaceSize_ filled.
+     * Init() calls it after reading the context; PlanSingleLayerLstmGrad() calls it after a caller
+     * that already has the shapes fills the same fields directly. Both therefore produce the same
+     * bytes by construction rather than by two implementations agreeing. */
+    ge::graphStatus ComputePlan();
+    void FillTilingData();
     void SetTilingData();
     void SetScalarTilingData();
     void SetCutBatchTilingData(CutBatchTiling& tiling, const CutBatchTilingParam& param);
@@ -132,11 +140,15 @@ private:
     int64_t alignedPara_ = DEFAULT_ALIGNED_FP32;
     int64_t inputDSize_ = FP32_BYTES;
     int64_t tilingKey_ = 0;
+    int64_t workspaceSize_ = 0;
     bool isRegbase_ = false;
     CutBatchTilingParam dxhInputParam_;
     CutBatchTilingParam dxhHiddenParam_;
     CutBatchTilingParam xhInputParam_;
     CutBatchTilingParam xhHiddenParam_;
+
+    friend ge::graphStatus PlanSingleLayerLstmGrad(const SingleLayerLstmGradPlanRequest& req, void* tilingBuffer,
+                                                  size_t tilingCapacity, SingleLayerLstmGradPlanResult& result);
 };
 
 ge::graphStatus SingleLayerLstmGradTiling::GetMMDgateTiling()
@@ -433,16 +445,6 @@ ge::graphStatus SingleLayerLstmGradTiling::CheckAttrOps()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SingleLayerLstmGradTiling::GetMMTilingData()
-{
-    auto dataType = context_->GetInputDesc(INPUT_X_INDEX)->GetDataType();
-    inputDSize_ = dataType == ge::DT_FLOAT ? FP32_BYTES : FP32_BYTES / AIV_DOUBLE;
-    alignedPara_ = dataType == ge::DT_FLOAT ? DEFAULT_ALIGNED_FP32 : DEFAULT_ALIGNED_FP16;
-    auto ret = GetMMTilingDataSplit();
-
-    return ret;
-}
-
 void SingleLayerLstmGradTiling::VectorBlockCalculate()
 {
     int64_t hiddenUbNum = rnnParams_.isSeqLength ? HIDDEN_UB_NUM_WITH_SEQ : HIDDEN_UB_NUM_WITHOUT_SEQ;
@@ -606,35 +608,53 @@ ge::graphStatus SingleLayerLstmGradTiling::Init()
     rnnParams_.ubSize = isRegbase_ ? static_cast<int64_t>(ubSizePlatForm) - REGBASE_DCACHE_SIZE :
                                      static_cast<int64_t>(ubSizePlatForm);
     // get matmul tiling data
-    OP_TILING_CHECK(GetMMTilingData() != ge::GRAPH_SUCCESS,
+    auto dataType = context_->GetInputDesc(INPUT_X_INDEX)->GetDataType();
+    inputDSize_ = dataType == ge::DT_FLOAT ? FP32_BYTES : FP32_BYTES / AIV_DOUBLE;
+    alignedPara_ = dataType == ge::DT_FLOAT ? DEFAULT_ALIGNED_FP32 : DEFAULT_ALIGNED_FP16;
+    OP_TILING_CHECK(ComputePlan() != ge::GRAPH_SUCCESS,
                     VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "get matmul tiling data fail."),
                     return ge::GRAPH_FAILED);
+
+    SetTilingData();
+    context_->SetBlockDim(rnnParams_.sysAicCoreNum);
+    context_->SetTilingKey(tilingKey_);
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    currentWorkspace[0] = static_cast<size_t>(workspaceSize_) + sysWorkspaceSize;
+    PrintTilingData();
+    return ge::GRAPH_SUCCESS;
+}
+
+/* The operator's whole tiling arithmetic, with nothing read from and nothing written to the
+ * context. `sysWorkspaceSize` is deliberately NOT included in workspaceSize_ -- it is a platform
+ * number the caller adds, and the framework path adds it in Init() just as it did before. */
+ge::graphStatus SingleLayerLstmGradTiling::ComputePlan()
+{
+    auto ret = GetMMTilingDataSplit();
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
 
     VectorBlockCalculate();
     ReduceBlockCalculate();
     SplitDxhBlockCalculate();
     ConcatXhBlockCalculate();
+    FillTilingData();
 
-    SetTilingData();
-    context_->SetBlockDim(rnnParams_.sysAicCoreNum);
     int64_t mmGateKeyFlag = rnnParams_.hiddenSize * GATES_NUM > GM2L1_CHECK ? 1 : 0;
     int64_t mmWeightKeyFlag = rnnParams_.timeStep * rnnParams_.batch > GM2L1_CHECK ? MM_WEIGHT_KEY_FACTOR : 0;
     tilingKey_ = tilingKey_ + mmGateKeyFlag + mmWeightKeyFlag;
-    context_->SetTilingKey(tilingKey_);
-    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+
     // wFp32 + dwFp32 + dhPrevFp32 + dcPrevFp32
     int64_t workspaceFp32 = GATES_NUM * rnnParams_.hiddenSize * (rnnParams_.hiddenSize + rnnParams_.inputSize) *
                                 FP32_BYTES * WORKSPACE_FP32_MULTIPLIER +
                             rnnParams_.batch * rnnParams_.hiddenSize * FP32_BYTES * WORKSPACE_FP32_MULTIPLIER;
 
-    // dgate + xh + dxh + sys
-    currentWorkspace[0] = rnnParams_.timeStep * rnnParams_.batch * GATES_NUM * rnnParams_.hiddenSize * FP32_BYTES +
-                          rnnParams_.timeStep * rnnParams_.batch * (rnnParams_.hiddenSize + rnnParams_.inputSize) *
-                              FP32_BYTES +
-                          rnnParams_.batch * (rnnParams_.hiddenSize + rnnParams_.inputSize) * FP32_BYTES +
-                          sysWorkspaceSize;
-    currentWorkspace[0] = inputDSize_ == FP32_BYTES ? currentWorkspace[0] : currentWorkspace[0] + workspaceFp32;
-    PrintTilingData();
+    // dgate + xh + dxh
+    workspaceSize_ = rnnParams_.timeStep * rnnParams_.batch * GATES_NUM * rnnParams_.hiddenSize * FP32_BYTES +
+                     rnnParams_.timeStep * rnnParams_.batch * (rnnParams_.hiddenSize + rnnParams_.inputSize) *
+                         FP32_BYTES +
+                     rnnParams_.batch * (rnnParams_.hiddenSize + rnnParams_.inputSize) * FP32_BYTES;
+    workspaceSize_ = inputDSize_ == FP32_BYTES ? workspaceSize_ : workspaceSize_ + workspaceFp32;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -685,14 +705,18 @@ void SingleLayerLstmGradTiling::SetCutBatchTilingData(CutBatchTiling& tiling, co
     tiling.set_splitPreCore(param.splitPreCore);
 }
 
-void SingleLayerLstmGradTiling::SetTilingData()
+void SingleLayerLstmGradTiling::FillTilingData()
 {
     SetScalarTilingData();
     SetCutBatchTilingData(tilingData_.dxhInputTiling, dxhInputParam_);
     SetCutBatchTilingData(tilingData_.dxhHiddenTiling, dxhHiddenParam_);
     SetCutBatchTilingData(tilingData_.xhInputTiling, xhInputParam_);
     SetCutBatchTilingData(tilingData_.xhHiddenTiling, xhHiddenParam_);
+}
 
+void SingleLayerLstmGradTiling::SetTilingData()
+{
+    FillTilingData();
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
 }
@@ -750,6 +774,60 @@ void SingleLayerLstmGradTiling::PrintTilingData()
     OP_LOGD(nodeName_, "tiling end running");
 }
 
+/* THE CONTEXT-FREE ENTRY. Declared in single_layer_lstm_grad_tiling.h; see the comment there.
+ *
+ * It runs the same ComputePlan() the framework path runs, so the tiling bytes, the key and the
+ * workspace size are the same values by construction. The shape, dtype and attribute CHECKS are
+ * not run here -- they read the context, and a caller of this entry has the shapes in hand and is
+ * responsible for them. */
+ge::graphStatus PlanSingleLayerLstmGrad(const SingleLayerLstmGradPlanRequest& req, void* tilingBuffer,
+                                        size_t tilingCapacity, SingleLayerLstmGradPlanResult& result)
+{
+    SingleLayerLstmGradTiling tiling(nullptr);
+    tiling.rnnParams_.timeStep = req.timeStep;
+    tiling.rnnParams_.batch = req.batch;
+    tiling.rnnParams_.inputSize = req.inputSize;
+    tiling.rnnParams_.hiddenSize = req.hiddenSize;
+    tiling.rnnParams_.isBias = req.isBias;
+    tiling.rnnParams_.isSeqLength = req.isSeqLength;
+    tiling.rnnParams_.gateOrder = req.gateOrder;
+    tiling.rnnParams_.direction = req.direction;
+    tiling.rnnParams_.cellClip = req.cellClip;
+    tiling.rnnParams_.forgetBias = req.forgetBias;
+
+    int64_t aicCoreNum = req.aicCoreNum;
+    if (req.isRegbase && aicCoreNum > static_cast<int64_t>(REGBASE_FALLBACK_AIC_NUM)) {
+        aicCoreNum = static_cast<int64_t>(REGBASE_FALLBACK_AIC_NUM);
+    }
+    if (aicCoreNum <= 0) {
+        return ge::GRAPH_FAILED;
+    }
+    tiling.isRegbase_ = req.isRegbase;
+    tiling.rnnParams_.sysAicCoreNum = aicCoreNum;
+    tiling.rnnParams_.sysAivCoreNum = aicCoreNum * AIV_DOUBLE;
+    if (req.isRegbase && req.ubSizePlatForm <= REGBASE_DCACHE_SIZE) {
+        return ge::GRAPH_FAILED;
+    }
+    tiling.rnnParams_.ubSize = req.isRegbase ? req.ubSizePlatForm - REGBASE_DCACHE_SIZE : req.ubSizePlatForm;
+    tiling.inputDSize_ = req.elemBytes;
+    tiling.alignedPara_ = req.elemBytes == FP32_BYTES ? DEFAULT_ALIGNED_FP32 : DEFAULT_ALIGNED_FP16;
+
+    auto ret = tiling.ComputePlan();
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+
+    result.tilingDataSize = tiling.tilingData_.GetDataSize();
+    if (tilingBuffer == nullptr || tilingCapacity < result.tilingDataSize) {
+        return ge::GRAPH_FAILED;
+    }
+    tiling.tilingData_.SaveToBuffer(tilingBuffer, tilingCapacity);
+    result.tilingKey = tiling.tilingKey_;
+    result.blockDim = tiling.rnnParams_.sysAicCoreNum;
+    result.workspaceSize = static_cast<size_t>(tiling.workspaceSize_) + static_cast<size_t>(req.sysWorkspaceSize);
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus TilingFunc4SingleLayerLstmGrad(gert::TilingContext* context)
 {
     if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
@@ -757,6 +835,22 @@ static ge::graphStatus TilingFunc4SingleLayerLstmGrad(gert::TilingContext* conte
         ge::graphStatus ret = TilingSingleLayerLstmGrad4RegbaseSmall(context, handled);
         if (handled || ret != ge::GRAPH_SUCCESS) {
             return ret;
+        }
+        /* THE LEGACY PATH IS fp32-ONLY UNDER THIS OpDef, so a narrow call that the regbase path
+         * declined is refused here rather than computed wrongly.
+         *
+         * x, dy, dx, init_h, init_c and the seven saved planes are DT_FLOAT in all three dtype
+         * rows -- everything the operator keeps to itself is fp32 -- while w, dw, db, dh, dc,
+         * dh_prev and dc_prev carry the caller's width. The legacy implementation takes ONE
+         * element type for every tensor (RNNGrad<DTYPE_X>, and Init() reads inputDSize_ from x
+         * alone), so it is consistent only where the two widths coincide, which is fp32. Letting
+         * a half call through would produce a shape-correct result read at the wrong width. */
+        auto wDescCheck = context->GetInputDesc(1); // IDX_W
+        if (wDescCheck != nullptr && wDescCheck->GetDataType() != ge::DT_FLOAT) {
+            OP_LOGE(context->GetNodeName(),
+                    "SingleLayerLstmGrad: this shape does not fit the regbase path, and the legacy path only "
+                    "supports float32 weights.");
+            return ge::GRAPH_FAILED;
         }
     }
     SingleLayerLstmGradTiling tilingObject(context);

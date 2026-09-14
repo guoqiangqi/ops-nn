@@ -18,11 +18,11 @@ if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     # scored on hardware instead. See the note at the top of test_single_layer_lstm.cpp.
     # The test fills TilingData by calling the host pickers directly -- those are header only, so no
     # tiling translation unit is needed here.
-    # -DDTYPE_X names the caller's element width, the same way the ops packaging does for each entry
+    # -DDTYPE_W names the caller's element width, the same way the ops packaging does for each entry
     # of config/ascend950/single_layer_lstm_binary.json. The kernel has no default for it on purpose:
     # a build that omits it must fail to compile rather than silently produce an fp32 kernel behind
     # an fp16 signature. float here because this case is scored against an fp32 oracle; the fp16 and
     # bf16 paths are scored on hardware through tests/st.
     AddOpTestCase(single_layer_lstm "ascend950pr_9599"
-                  "-DENABLE_CV_COMM_VIA_SSBUF=1 -D__MIX_CORE_AIC_RATION__=2 -DSINGLE_LAYER_LSTM_ONLY_PHASE_A=1 -DDTYPE_X=float")
+                  "-DENABLE_CV_COMM_VIA_SSBUF=1 -D__MIX_CORE_AIC_RATION__=2 -DSINGLE_LAYER_LSTM_ONLY_PHASE_A=1 -DDTYPE_W=float")
 endif()

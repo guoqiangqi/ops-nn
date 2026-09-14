@@ -23,6 +23,7 @@
 #include "kernel_run_context_facker.h"
 #include "tiling_case_executor.h"
 #include "../../../op_kernel/arch35/single_layer_lstm_tiling_data.h"
+#include "../../../op_kernel/arch35/single_layer_lstm_layout.h" // RowsOfBlock: the kernel's own block walk
 
 namespace {
 
@@ -98,10 +99,7 @@ TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_accepts_a_supported_shape
     auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo");
     TilingInfo info;
     ASSERT_TRUE(ExecuteTiling(para, info));
-    /* blockDim is B / rowsPerBlock and rowsPerBlock must divide B exactly, so a blockDim that does
-     * not divide the batch would mean the row split silently disagreed with the kernel's. */
     EXPECT_GT(info.blockNum, 0U);
-    EXPECT_EQ(B % static_cast<int64_t>(B / static_cast<int64_t>(info.blockNum)), 0);
     ASSERT_GE(info.tilingDataSize, sizeof(SingleLayerLstmTilingData));
     const auto* tiling = reinterpret_cast<const SingleLayerLstmTilingData*>(info.tilingData.get());
     EXPECT_EQ(tiling->batch, static_cast<uint32_t>(B));
@@ -115,7 +113,30 @@ TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_accepts_a_supported_shape
     ASSERT_GT(tiling->kChunk, 0U);
     EXPECT_EQ(static_cast<uint32_t>(T) % tiling->tChunk, 0U);
     EXPECT_GT(tiling->kChunk, 0U); // kChunk need not divide I: the last block is short
-    EXPECT_EQ(tiling->rowsPerBlock * tiling->blockDim, static_cast<uint32_t>(B));
+    /* rowsPerBlock * blockDim IS NOT THE BATCH, and asserting that it was encoded a rule the
+     * operator no longer has. rowsPerBlock is an ON-CHIP extent; the grid walks the batch in blocks
+     * of it, striding by blockDim * rowsPerBlock, so the product is the rows covered by ONE sweep
+     * of the grid and B may take several. What has to hold is that the walk reaches every row and
+     * covers none twice -- which is what this replays, the same loop the kernel runs. */
+    ASSERT_GT(tiling->rowsPerBlock, 0U);
+    ASSERT_GT(tiling->blockDim, 0U);
+    EXPECT_LE(tiling->blockDim, 16U); // MAX_CLUSTERS
+    {
+        std::vector<uint32_t> visits(static_cast<size_t>(B), 0U);
+        for (uint32_t cluster = 0; cluster < tiling->blockDim; ++cluster) {
+            for (uint32_t base = cluster * tiling->rowsPerBlock; base < static_cast<uint32_t>(B);
+                 base += tiling->blockDim * tiling->rowsPerBlock) {
+                const uint32_t rows =
+                    SingleLayerLstmFwd::RowsOfBlock(static_cast<uint32_t>(B), tiling->rowsPerBlock, base);
+                for (uint32_t r = 0; r < rows; ++r) {
+                    visits[base + r] += 1U;
+                }
+            }
+        }
+        for (int64_t r = 0; r < B; ++r) {
+            ASSERT_EQ(visits[static_cast<size_t>(r)], 1U) << "row " << r << " visited " << visits[r] << " times";
+        }
+    }
     /* The workspace offsets must be strictly increasing, or two of the four regions alias and the
      * recurrence reads the projection's bytes -- which builds, runs, and returns wrong numbers. */
     EXPECT_LT(tiling->offIgates, tiling->offHAll);
@@ -266,6 +287,38 @@ TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_hidden_size_alignment_doe
  *
  * aclnn_lstm.cpp converts it before the call. This case is what fails if that conversion is ever
  * dropped. */
+/* THE WORKSPACE OFFSETS ARE uint32 ELEMENT COUNTS, AND A BIG ENOUGH SHAPE OVERFLOWS THEM.
+ *
+ * This pair is a boundary, not a ceiling. T=8 B=16384 H=4096 passes every on-chip test -- the batch
+ * is walked in blocks and both axes of the recurrence GEMM are tiled, so nothing about the chip
+ * turns it away -- and it needs 5.5 G fp32 elements of workspace. igates alone is 2^31 of them, so
+ * the running total wraps in uint32 and offStore, offXF32 and offWF32 then point INSIDE earlier
+ * buffers: the kernel writes the caller's outputs from bytes the projection owns, which is a
+ * shape-correct result with wrong numbers. The tiling refuses instead.
+ *
+ * The second case is the same batch one eighth as long, at 2.8 G elements, and IS accepted -- so
+ * what the check bounds is the workspace, not the batch this operator can take. */
+TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_refuses_a_workspace_it_cannot_address)
+{
+    auto para = MakePara(8, 16384, 32, 4096, "UNIDIRECTIONAL", "ifjo");
+    ExecuteTestCase(para, ge::GRAPH_FAILED);
+}
+
+TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_accepts_a_large_batch_whose_workspace_fits)
+{
+    auto para = MakePara(4, 16384, 32, 4096, "UNIDIRECTIONAL", "ifjo");
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(para, info));
+    ASSERT_GE(info.tilingDataSize, sizeof(SingleLayerLstmTilingData));
+    const auto* tiling = reinterpret_cast<const SingleLayerLstmTilingData*>(info.tilingData.get());
+    /* The batch does not fit one sweep of the grid: this is the case the block walk exists for. */
+    EXPECT_LT(tiling->rowsPerBlock * tiling->blockDim, 16384U);
+    EXPECT_LE(tiling->blockDim, 16U);
+    EXPECT_LT(tiling->offIgates, tiling->offHAll);
+    EXPECT_LT(tiling->offHAll, tiling->offCAll);
+    EXPECT_LT(tiling->offCAll, tiling->offStore);
+}
+
 TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_refuses_a_narrow_bias)
 {
     auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo", -1, false, ge::DT_FLOAT16, ge::DT_FLOAT16);
