@@ -21,7 +21,6 @@
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
-#include "op_common/op_host/util/platform_util.h"
 #include "tiling/tiling_api.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "rnn/dynamic_augru_grad/op_kernel/arch35/dynamic_augru_grad_tiling_data.h"
@@ -35,20 +34,20 @@ namespace {
 constexpr int64_t GATE_NUM = 3;
 constexpr int64_t FP32_BYTES = 4;
 constexpr int64_t FP32_ALIGN = 8; // fp32向量32B块对齐元素数
-/* 向量阶段fp32 UB缓冲个数（VF操作数9 + VF结果6），合计15 */
+// 向量阶段fp32 UB缓冲个数（VF操作数9 + VF结果6），合计15
 constexpr int64_t NUM_VEC_BUFFERS = 15;
 constexpr int64_t UB_RESERVE_BYTES = 16384; // TPipe元数据与matmul预留UB
 constexpr int64_t B32_REPEAT_ELEMS = 64;    // 一个向量repeat的fp32元素数(256B)，与kernel侧一致
 constexpr int64_t MAX_ROW_ACC = 512;        // kernel侧vbRowAcc_/vbRowSum_元素数（bTile上限）
 constexpr int64_t REDUCE_TMP_ROWS = 64;     // kernel侧vbReduceTmp_行数（行x64列）
 constexpr int64_t MAX_UB_SEQ_BYTES = 65536; // seq_length本核分片UB上限，与kernel侧一致
-/* 辅助缓冲字节（与kernel侧InitBuffer逐项对账）：rowAcc(512*4)+rowSum(512*4)+reduceTmp(64*64*4) */
+// 辅助缓冲字节（与kernel侧InitBuffer逐项对账）：rowAcc(512*4)+rowSum(512*4)+reduceTmp(64*64*4)
 constexpr int64_t AUX_BUF_BYTES = (2 * MAX_ROW_ACC + REDUCE_TMP_ROWS * B32_REPEAT_ELEMS) * FP32_BYTES;
 constexpr int64_t MAX_UB_LENGTH = 2048;      // 单缓冲元素上限
 constexpr int64_t DEFAULT_BUFFER_SPACE = -1; // matmul L1/L0缓冲由lib自动分配
 constexpr int64_t REDUCE_N_LIMIT = 128;      // bias归约单核列数上限（启发式）
 
-/* 输入索引：x/wi/wh/att/y/init_h/h/dy/dh/update/update_att/reset/new/hidden_new/seq_length/mask */
+// 输入索引：x/wi/wh/att/y/init_h/h/dy/dh/update/update_att/reset/new/hidden_new/seq_length/mask
 constexpr int64_t IDX_X = 0;
 constexpr int64_t IDX_WI = 1;
 constexpr int64_t IDX_WH = 2;
@@ -436,6 +435,8 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = static_cast<size_t>(userWsBytes + static_cast<int64_t>(sysWorkspaceSize));
 
+    OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS, OP_LOGE(context, "Failed to set ScheduleMode!"),
+                return ge::GRAPH_FAILED);
     context->SetBlockDim(aicCoreNum);
     return ge::GRAPH_SUCCESS;
 }

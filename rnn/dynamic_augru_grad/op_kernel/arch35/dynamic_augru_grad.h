@@ -642,29 +642,6 @@ private:
         SyncM3toV();
     }
 
-    // ---- UB fp32[ubOffset起] -> GM fp32 [rows,len] ----
-    __aicore__ inline void CopyOutTileFOff(GlobalTensor<float>& gm, LocalTensor<float>& ub, int64_t ubOffset,
-                                           int64_t gmOffset, int64_t rows, int64_t len, int64_t gmRowStride,
-                                           int64_t ubRowStride)
-    {
-        SyncVtoM3();
-        if (rows > 1 && (len * FP32_BYTES) % B32_BYTES != 0) {
-            DataCopyExtParams cp(1, static_cast<uint32_t>(len * FP32_BYTES),
-                                 static_cast<uint32_t>((ubRowStride - len) * FP32_BYTES),
-                                 static_cast<uint32_t>((gmRowStride - len) * FP32_BYTES), 0);
-            for (int64_t r = 0; r < rows; r++) {
-                DataCopyPad(gm[gmOffset + r * gmRowStride], ub[ubOffset + r * ubRowStride], cp);
-            }
-            SyncM3toV();
-            return;
-        }
-        DataCopyExtParams cp(static_cast<uint16_t>(rows), static_cast<uint32_t>(len * FP32_BYTES),
-                             static_cast<uint32_t>((ubRowStride - len) * FP32_BYTES),
-                             static_cast<uint32_t>((gmRowStride - len) * FP32_BYTES), 0);
-        DataCopyPad(gm[gmOffset], ub[ubOffset], cp);
-        SyncM3toV();
-    }
-
     __aicore__ inline bool GetCoreRows(int64_t& mStart, int64_t& mCnt)
     {
         int64_t blockDim = GetBlockNum();

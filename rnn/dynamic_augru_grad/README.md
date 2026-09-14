@@ -79,7 +79,7 @@
     <tr><td>num_proj</td><td>属性</td><td>仅支持0（无投影）。</td><td>INT</td><td>-</td></tr>
     <tr><td>time_major</td><td>属性</td><td>仅支持true。</td><td>BOOL</td><td>-</td></tr>
     <tr><td>gate_order</td><td>属性</td><td>权重/梯度中门的排列顺序，"zrh"（默认）或"rzh"。</td><td>STRING</td><td>-</td></tr>
-    <tr><td>reset_after</td><td>属性</td><td>占位（默认true）。</td><td>BOOL</td><td>-</td></tr>
+    <tr><td>reset_after</td><td>属性</td><td>仅支持true（默认），传false报错。</td><td>BOOL</td><td>-</td></tr>
   </tbody></table>
 
 ## 约束说明

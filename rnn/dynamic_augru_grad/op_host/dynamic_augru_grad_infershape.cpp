@@ -103,11 +103,12 @@ static ge::graphStatus InferShapeDynamicAUGRUGrad(gert::InferShapeContext* conte
                 OP_LOGE(context, "The shape of dh should be [%lld, %lld].", b, hSize), return GRAPH_FAILED);
 
     // [T, B, H]门控输入与weight_att/y检查
+    static const size_t kTbhIdx[] = {IDX_3, IDX_4, IDX_6, IDX_7, IDX_9, IDX_10, IDX_11, IDX_12, IDX_13};
     static const char* kTbhNames[] = {"weight_att", "y",     "h",   "dy",        "update",
                                       "update_att", "reset", "new", "hidden_new"};
-    for (size_t idx : {IDX_3, IDX_4, IDX_6, IDX_7, IDX_9, IDX_10, IDX_11, IDX_12, IDX_13}) {
-        const char* name = kTbhNames[idx - IDX_3];
-        OP_CHECK_IF(CheckTbhShape(context, static_cast<int64_t>(idx), name, t, b, hSize) != GRAPH_SUCCESS,
+    for (size_t i = 0; i < sizeof(kTbhIdx) / sizeof(kTbhIdx[0]); i++) {
+        const char* name = kTbhNames[i];
+        OP_CHECK_IF(CheckTbhShape(context, static_cast<int64_t>(kTbhIdx[i]), name, t, b, hSize) != GRAPH_SUCCESS,
                     OP_LOGE(context, "The shape of %s is invalid.", name), return GRAPH_FAILED);
     }
 

@@ -19,21 +19,21 @@
 #include <cstdint>
 #include "kernel_tiling/kernel_tiling.h"
 
-/* gate_order取值：zrh(z,r,n)为默认门序，rzh(r,z,n)为备选 */
+// gate_order取值：zrh(z,r,n)为默认门序，rzh(r,z,n)为备选
 constexpr int64_t DYNAMIC_AUGRU_GRAD_GATE_ZRH = 0;
 constexpr int64_t DYNAMIC_AUGRU_GRAD_GATE_RZH = 1;
 
 struct DynamicAUGRUGradTilingData {
-    /* H按16对齐后的值（HPad = Ceil(H,16)*16），workspace中dGi/dGh/hPrev的
-       行距分别为3*HPad/3*HPad/HPad，pad区恒0对matmul无贡献 */
+    // H按16对齐后的值（HPad = Ceil(H,16)*16），workspace中dGi/dGh/hPrev的
+    // 行距分别为3*HPad/3*HPad/HPad，pad区恒0对matmul无贡献
     int64_t hPad = 0;
-    /* 每时间步 dh_prev = dgate_h[t] @ w_hidden^T：M=B, N=H, K=3H（B转置） */
+    // 每时间步 dh_prev = dgate_h[t] @ w_hidden^T：M=B, N=H, K=3H（B转置）
     TCubeTiling dgateMMParam;
-    /* dw_input = x^T @ dgate_x：M=I, N=3H, K=TB（A转置） */
+    // dw_input = x^T @ dgate_x：M=I, N=3H, K=TB（A转置）
     TCubeTiling dwInputMMParam;
-    /* dw_hidden = h_prev^T @ dgate_h：M=H, N=3H, K=TB（A转置） */
+    // dw_hidden = h_prev^T @ dgate_h：M=H, N=3H, K=TB（A转置）
     TCubeTiling dwHiddenMMParam;
-    /* dx = dgate_x @ w_input^T：M=TB, N=I, K=3H（B转置） */
+    // dx = dgate_x @ w_input^T：M=TB, N=I, K=3H（B转置）
     TCubeTiling dxMMParam;
 
     int64_t timeStep = 0;    // T
@@ -47,17 +47,17 @@ struct DynamicAUGRUGradTilingData {
     int64_t hTile = 0;    // 向量阶段单tile列数（hidden方向，不超过H）
     int64_t ubLength = 0; // 单个fp32 UB缓冲的元素容量
 
-    /* 单tile流水开关：fp32且单tile时置1，kernel侧BPTT循环改为
-        dgateMM异步IterateAll -> 预取下一时间步操作数 -> WaitIterateAll */
+    // 单tile流水开关：fp32且单tile时置1，kernel侧BPTT循环改为
+    // dgateMM异步IterateAll -> 预取下一时间步操作数 -> WaitIterateAll
     int64_t enablePipeline = 0;
 
-    /* db归约内联开关：BPTT循环内把dGi/dGh各槽列和累加进每核UB累加器，
-       收尾仅对各核partial[blockDim,3H]小表做列归约（替代重读全量dGi/dGh）。
-       启用条件：扣全部固定占用（含seq_length UB分片）后余量装得下两个[3HPad]累加器 */
+    // db归约内联开关：BPTT循环内把dGi/dGh各槽列和累加进每核UB累加器，
+    // 收尾仅对各核partial[blockDim,3H]小表做列归约（替代重读全量dGi/dGh）。
+    // 启用条件：扣全部固定占用（含seq_length UB分片）后余量装得下两个[3HPad]累加器
     int64_t enableDbInline = 0;
 
-    /* db_input/db_hidden按列归约的切分：单核负责的列块宽度（列块由kernel按
-       blockIdx跨核循环覆盖全部列） */
+    // db_input/db_hidden按列归约的切分：单核负责的列块宽度（列块由kernel按
+    // blockIdx跨核循环覆盖全部列）
     int64_t singleCoreReduceN = 0;
 };
 
