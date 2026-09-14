@@ -27,7 +27,8 @@ __simd_callee__ inline void QuantizeRoute1SegmentAndUpdateMax(RegTensor<float>& 
 
 template <typename T1>
 __simd_vf__ inline void QuantizeRoute1AndCollectAxis2MaxVf(__ubuf__ T1* yAddr, __ubuf__ float* uAddr,
-                                                           __ubuf__ float* invScaleAndMaxAddr, uint16_t rows,
+                                                           __ubuf__ float* invScaleAddr, __ubuf__ float* axis2MaxAddr,
+                                                           uint16_t rows,
                                                            uint32_t uStride, uint32_t yStride, uint32_t invScaleStride)
 {
     RegTensor<float> value;
@@ -49,41 +50,39 @@ __simd_vf__ inline void QuantizeRoute1AndCollectAxis2MaxVf(__ubuf__ T1* yAddr, _
     // intact for route 2.
     const uint16_t firstHalfRows = rows < 32 ? rows : 32;
     for (uint16_t row = 0; row < firstHalfRows; ++row) {
-        QuantizeRoute1SegmentAndUpdateMax<T1>(value, invScale, absValue, firstHalfMax0, uAddr, invScaleAndMaxAddr,
+        QuantizeRoute1SegmentAndUpdateMax<T1>(value, invScale, absValue, firstHalfMax0, uAddr, invScaleAddr,
                                               yAddr, all, row * uStride, row * invScaleStride, row * yStride);
-        QuantizeRoute1SegmentAndUpdateMax<T1>(value, invScale, absValue, firstHalfMax1, uAddr, invScaleAndMaxAddr,
+        QuantizeRoute1SegmentAndUpdateMax<T1>(value, invScale, absValue, firstHalfMax1, uAddr, invScaleAddr,
                                               yAddr, all, row * uStride + SwigluGroupQuant::VL_FP32,
                                               row * invScaleStride + 8, row * yStride + SwigluGroupQuant::VL_FP32);
     }
     for (uint16_t row = 32; row < rows; ++row) {
-        QuantizeRoute1SegmentAndUpdateMax<T1>(value, invScale, absValue, secondHalfMax0, uAddr, invScaleAndMaxAddr,
+        QuantizeRoute1SegmentAndUpdateMax<T1>(value, invScale, absValue, secondHalfMax0, uAddr, invScaleAddr,
                                               yAddr, all, row * uStride, row * invScaleStride, row * yStride);
-        QuantizeRoute1SegmentAndUpdateMax<T1>(value, invScale, absValue, secondHalfMax1, uAddr, invScaleAndMaxAddr,
+        QuantizeRoute1SegmentAndUpdateMax<T1>(value, invScale, absValue, secondHalfMax1, uAddr, invScaleAddr,
                                               yAddr, all, row * uStride + SwigluGroupQuant::VL_FP32,
                                               row * invScaleStride + 8, row * yStride + SwigluGroupQuant::VL_FP32);
     }
 
-    // Every route-1 inv-scale has been consumed. Reuse that dead buffer as two
-    // contiguous [uStride] max rows for the two 32-row halves.
-    LocalMemBar<MemType::VEC_LOAD, MemType::VEC_STORE>();
-    SwigluGroupQuant::StoreOutputData<float>(invScaleAndMaxAddr, firstHalfMax0, all, 0);
-    SwigluGroupQuant::StoreOutputData<float>(invScaleAndMaxAddr, secondHalfMax0, all, uStride);
-    SwigluGroupQuant::StoreOutputData<float>(invScaleAndMaxAddr, firstHalfMax1, all, SwigluGroupQuant::VL_FP32);
-    SwigluGroupQuant::StoreOutputData<float>(invScaleAndMaxAddr, secondHalfMax1, all,
+    SwigluGroupQuant::StoreOutputData<float>(axis2MaxAddr, firstHalfMax0, all, 0);
+    SwigluGroupQuant::StoreOutputData<float>(axis2MaxAddr, secondHalfMax0, all, uStride);
+    SwigluGroupQuant::StoreOutputData<float>(axis2MaxAddr, firstHalfMax1, all, SwigluGroupQuant::VL_FP32);
+    SwigluGroupQuant::StoreOutputData<float>(axis2MaxAddr, secondHalfMax1, all,
                                              uStride + SwigluGroupQuant::VL_FP32);
 }
 
 template <typename T1>
 __aicore__ inline void QuantizeRoute1AndCollectAxis2Max(const LocalTensor<T1>& y, const LocalTensor<float>& u,
-                                                        const LocalTensor<float>& invScaleAndMax, uint16_t rows,
+                                                        const LocalTensor<float>& invScale,
+                                                        const LocalTensor<float>& axis2Max, uint16_t rows,
                                                         uint32_t cols)
 {
     const uint32_t uStride = SwigluGroupQuant::RoundUp<float>(cols);
     const uint32_t yStride = SwigluGroupQuant::RoundUp<T1>(cols);
     const uint32_t invScaleStride = SwigluGroupQuant::RoundUp<float>(SwigluGroupQuant::CeilDiv(cols, 8));
     AscendC::VF_CALL<QuantizeRoute1AndCollectAxis2MaxVf<T1>>(
-        (__ubuf__ T1*)y.GetPhyAddr(), (__ubuf__ float*)u.GetPhyAddr(), (__ubuf__ float*)invScaleAndMax.GetPhyAddr(),
-        rows, uStride, yStride, invScaleStride);
+        (__ubuf__ T1*)y.GetPhyAddr(), (__ubuf__ float*)u.GetPhyAddr(), (__ubuf__ float*)invScale.GetPhyAddr(),
+        (__ubuf__ float*)axis2Max.GetPhyAddr(), rows, uStride, yStride, invScaleStride);
 }
 
 template <typename T1, bool shortRows>

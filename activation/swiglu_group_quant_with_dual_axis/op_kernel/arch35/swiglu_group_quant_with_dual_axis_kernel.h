@@ -62,6 +62,7 @@ public:
         }
         pipe_->InitBuffer(uBuf_, rows * SwigluGroupQuant::RoundUp<float>(cols) * sizeof(float));
         pipe_->InitBuffer(invScale1Buf_, rows * SwigluGroupQuant::RoundUp<float>((cols + 7) / 8) * sizeof(float));
+        pipe_->InitBuffer(axis2MaxBuf_, 2 * SwigluGroupQuant::RoundUp<float>(cols) * sizeof(float));
     }
 
     __aicore__ inline void Process()
@@ -203,6 +204,7 @@ private:
 
         LocalTensor<float> u = uBuf_.template Get<float>();
         LocalTensor<float> invScale1 = invScale1Buf_.template Get<float>();
+        LocalTensor<float> axis2Max = axis2MaxBuf_.template Get<float>();
         LocalTensor<T1> y1 = y1Que_.template AllocTensor<T1>();
         LocalTensor<T1> y2 = y2Que_.template AllocTensor<T1>();
         LocalTensor<uint8_t> scale1 = scale1Que_.template AllocTensor<uint8_t>();
@@ -232,7 +234,7 @@ private:
                                tiling_->h);
             originQue_.FreeTensor(origin);
         }
-        QuantizeRoute1AndCollectAxis2Max<T1>(y1, u, invScale1, rows, tiling_->tileCols);
+        QuantizeRoute1AndCollectAxis2Max<T1>(y1, u, invScale1, axis2Max, rows, tiling_->tileCols);
         // The second route consumes U, not y1/scale1. Start their MTE3
         // transfers before computing the second route on the vector pipe.
         y1Que_.EnQue(y1);
@@ -250,7 +252,7 @@ private:
             tiling_->scale1RowBytes - scaleCols);
         scale1Que_.FreeTensor(scale1);
 
-        PrepareScale2FromMaxAndQuantize<T1>(u, y2, scale2, invScale1, rows, tiling_->tileCols);
+        PrepareScale2FromMaxAndQuantize<T1>(u, y2, scale2, axis2Max, rows, tiling_->tileCols);
         if (hasWeight_) {
             weightQue_.FreeTensor(weight);
         }
@@ -315,6 +317,7 @@ private:
     TQue<QuePosition::VECOUT, 1> originQue_;
     TBuf<QuePosition::VECCALC> uBuf_;
     TBuf<QuePosition::VECCALC> invScale1Buf_;
+    TBuf<QuePosition::VECCALC> axis2MaxBuf_;
     bool hasWeight_ = false;
     bool hasGroup_ = false;
     bool hasClamp_ = false;
