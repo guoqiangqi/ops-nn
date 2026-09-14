@@ -37,7 +37,7 @@ using Shape = std::vector<int64_t>;
 enum LocalDataType {
     DT_FLOAT = 0,
     DT_FLOAT16 = 1,
-    DT_BF16 = 3,
+    DT_BF16 = 27, // 对齐 ge::DataType 实际枚举值（原 3 为错误值）
 };
 
 static constexpr size_t VAR_INDEX = 0;

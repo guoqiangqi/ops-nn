@@ -75,6 +75,14 @@ struct MultiCoreResult {
 static MultiCoreResult ComputeMultiCoreSplit(int64_t totalElements, int64_t coreNum, int64_t ubBlockSize)
 {
     MultiCoreResult r;
+    // 对齐真实 tiling 的空 tensor 早退守卫（InplaceApplyProximalAdagradTilingFunc 中
+    // totalElements == 0 时直接 SetBlockDim(1) 返回，不进入本函数）；
+    // 无守卫时 CeilDiv(0, blockFactor=0) 整数除零触发 SIGFPE。
+    if (totalElements == 0) {
+        r.blockFactor = 0;
+        r.usedCoreNum = 0;
+        return r;
+    }
     r.blockFactor = CeilAlign(CeilDiv(totalElements, coreNum), ubBlockSize);
     r.usedCoreNum = CeilDiv(totalElements, r.blockFactor);
     return r;
