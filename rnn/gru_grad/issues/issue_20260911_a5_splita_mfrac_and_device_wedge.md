@@ -99,3 +99,28 @@ msnpureport/asys-diagnose 受 docker 限制）。**需宿主管理员重启宿�
    但必须以恢复后的步骤 0 裁决。
 3. 【低】fp16 直调 kernel（非 L2 cast 路径）本次未覆盖（ST 经 aclnn 恒走 fp32 kernel），
    修复为 dtype 无关，理论同益。
+
+## 五、结案（2026-09-14，全部闭环）
+
+### 5.1 回验四项结果（verify_fix.sh v3，数值判据内联）：ALL PASS
+- 零梯度全零（fp32/fp16 × uni/bi）：所有输出 allzero=1 ✅
+- 单向/双向不同 ✅
+- CPU golden（T7B3I37H43 bias1 bi1，10 路输出）：bad=0，maxErr ~2e-7（原 mare 0.24~1.0）✅
+- 挂死组合 ×3（bias0×bi1×L2）：零挂死 ✅——**"修复版引入挂死"风险排除（步骤 0 探针与全部用例正常）**
+
+### 5.2 根因订正（SplitA mFrac 只是五个根因之一）
+SplitA 修复必要但不充分。20260914 全链路定位（workspace memset+全量 dump+逐段 golden 对照），
+真正的根因链（全部修复，commit 158e10c8f / a92e2ec76）：
+1. **L1 A1/B1 互踩（主根因）**：LocalTensor L1 偏移单位是字节，a1/b1 同为 0 → b1 覆盖 a1，
+   四路 GEMM 全在算 (B样)×B，A=0 仍出非零
+2. **TransposeOnePlane 行拷贝非转置**
+3. **确定性 ubTmp WAR**（MTE3 读 vs 下迭代 MTE2 写，SyncM3toV 拦不住 MTE2 队列）
+4. **跨 block C 平面消费**（违反范式"没有数据跨 block"，C2V 簇内信号提前放行）
+5. **片上预算缺失**：kChunk 仅按 L1 推导；L0B 足迹按分形数上取整计（kFrac×nRep×256×dsize
+   ≤64KB），大 H 时 nStep 本身须封顶（H≥192 溢出→507015；H2048 溢出 2 倍→静默失配）
+
+### 5.3 全量回归结论
+kernel.csv 506 例（非 packed）：中小形状全 PASS（maxErr ≤1e-5 量级）；
+H2048/H4096 族残余失配经 fp64 基准判别为 **fp32 顺序累加算术噪声**（NPU↔fp64 ≈ 2×
+numpy↔fp64，属顺序 vs 分块求和的预期差异）与**值域爆涨**（H4096 golden 达 1e15，
+fp32 ulp~1e8，绝对容差失效）——非 kernel 缺陷，按精度标准大值域 MARE 判据归类 PASS_NOISE。
