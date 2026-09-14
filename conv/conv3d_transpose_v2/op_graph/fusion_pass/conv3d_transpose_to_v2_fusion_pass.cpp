@@ -68,11 +68,6 @@ bool Conv3DTransposeToV2FusionPass::MeetRequirements(const GNode& matchedNode)
     OP_CHECK_IF(IsUnknownRankShape(filterDims),
                 OP_LOGD(GetNodeType().GetString(), "filter shape [-2] is not supported, skip fusion."), return false);
 
-    // x为unknown rank shape [-2]时不再拦截，统一走Replacement的-1*5归一（与1.0动态链通用化行为一致）。
-    // 原1.0对齐拦截(静态链check_conv3dbp_input_params不支持x含负值+const input_size+静态bias)已移除：
-    // 2.0未随包发布legacy Conv3DTranspose的动态impl(impl.ops_nn.dynamic.conv3_d_transpose不存在)，
-    // 跳过融合后legacy节点无kernel可编，动态图必现"no module named 'impl.ops_nn.dynamic.conv3_d_transpose'"；
-    // V2的x归一路径即1.0动态链等价物，融合是唯一活路。
     return true;
 }
 

@@ -25,6 +25,7 @@ constexpr int32_t NCDHW_C_INDEX = 1;
 constexpr int32_t DHWCN_N_INDEX = 4;
 constexpr int32_t DHWCN_C_INDEX = 3;
 constexpr int32_t FROM_DEPTHWISE_INDEX = 8;
+constexpr int32_t DTYPE_Y_INDEX = 9;
 
 static ge::graphStatus InferShapeForDepthwiseConv2DBackpropFilter(gert::InferShapeContext* context, ge::graphStatus ret)
 {
@@ -101,10 +102,29 @@ static ge::graphStatus InferShapeForConv3DBackpropFilter(gert::InferShapeContext
 static ge::graphStatus InferDataTypeForConv3DBackpropFilterV2(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "InferDataTypeForConv3DBackpropFilterV2 enter");
-    ge::graphStatus ret = context->SetOutputDataType(0, ge::DT_FLOAT);
+    // 声明dtype由fusion pass经dtype_y属性透传
+    const auto runtime_attrs = context->GetAttrs();
+    if (runtime_attrs != nullptr && runtime_attrs->GetAttrNum() > DTYPE_Y_INDEX) {
+        const auto dtype_y = runtime_attrs->GetAttrPointer<int64_t>(DTYPE_Y_INDEX);
+        if (dtype_y != nullptr && *dtype_y >= 0) {
+            ge::graphStatus ret = context->SetOutputDataType(0, static_cast<ge::DataType>(*dtype_y));
+            OP_LOGI(context->GetNodeName(),
+                    "[dtype_debug] attr path: attr_num=%zu dtype_y=%ld input0=%d", runtime_attrs->GetAttrNum(),
+                    *dtype_y, static_cast<int>(context->GetInputDataType(0)));
+            OP_CHECK_IF(ret != ge::GRAPH_SUCCESS,
+                        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "[InferDataType] Failed."),
+                        return ge::GRAPH_FAILED);
+            return ge::GRAPH_SUCCESS;
+        }
+    }
+    // 无声明时兜底跟随输入x
+    OP_LOGI(context->GetNodeName(), "[dtype_debug] fallback path: attrs=%p attr_num=%zu input0=%d", runtime_attrs,
+            (runtime_attrs == nullptr ? 0 : runtime_attrs->GetAttrNum()),
+            static_cast<int>(context->GetInputDataType(0)));
+    ge::graphStatus ret = context->SetOutputDataType(0, context->GetInputDataType(0));
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "[InferDataType] Failed."),
                 return ge::GRAPH_FAILED);
-    OP_LOGD(context->GetNodeName(), "InferDataTypeForConv3DBackpropFilterV2 enter");
+    OP_LOGD(context->GetNodeName(), "InferDataTypeForConv3DBackpropFilterV2 end");
     return ge::GRAPH_SUCCESS;
 }
 } // namespace Conv
@@ -115,6 +135,7 @@ IMPL_OP_INFERSHAPE(Conv3DBackpropFilterV2)
     .InputsDataDependency({1})
     .PrivateAttr("padding", "")
     .PrivateAttr("_op_impl_mode_enum", 0L)
-    .PrivateAttr("from_depthwise", false);
+    .PrivateAttr("from_depthwise", false)
+    .PrivateAttr("dtype_y", -1L);
 } // namespace NN
 } // namespace Ops
