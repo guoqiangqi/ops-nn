@@ -30,7 +30,6 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 
-// Direct FZG storage（前置不转置）: [Gopt * C1 * D * H * W, N1, N0, C0].
 constexpr size_t kDirectFzgDim = 4;
 constexpr size_t kGoptC1DhwDirectFzgIdx = 0;
 constexpr size_t kN1DirectFzgIdx = 1;
@@ -59,7 +58,6 @@ static bool IsFilterDxStorageNcdhw(const gert::TilingContext* context)
 static bool IsDirectFzEnabled(const gert::TilingContext* context, const ge::Format filterFormat, 
     const ge::DataType xDtype, const ge::DataType wDtype)
 {
-    // Direct FZ 仅支持 A16W8：前置 TransData 已完成组内 C/N 转置布局。
     const bool isA16W8 = xDtype == ge::DT_FLOAT16 && wDtype == ge::DT_INT8;
     return IsSocVersionFuse(context) && isA16W8 &&
            filterFormat == ge::FORMAT_FRACTAL_Z;
@@ -399,12 +397,11 @@ void GetNCDHWShape(const T& origin_shape, Shape& ncdhw_shape, const ge::Format& 
         ncdhw_shape.w = origin_shape[2];     // 2: W
     } else if (origin_format == ge::FORMAT_NCHW) {
         if (isCnhwSemantics) {
-            // A16W8 Direct FZ：前置 TransData 已完成组内 C/N 转置，origin shape 为 [C_total, N_per_group, H, W]，
-            // 恢复全局语义：batch 为 Cout 总数，c 为每组的 Cin。
+            // A16W8 Direct FZ
+            // 前置 TransData 已完成组内 C/N 转置，origin shape 为 [C_total, N_per_group, H, W]
             ncdhw_shape.batch = origin_shape[1] * oriGroups; // 1: N(每组)
             ncdhw_shape.c = origin_shape[0] / oriGroups;     // 0: C(总数)
         } else {
-            // ExtendConvTranspose Direct FZ 的 filter origin shape 为 [N, C, H, W]。
             ncdhw_shape.batch = origin_shape[0]; // 0: N
             ncdhw_shape.c = origin_shape[1];     // 1: C
         }
@@ -662,19 +659,18 @@ void ExtractStorageShapeInfo(const gert::TilingContext* context, size_t filter_i
 
     otherParams.a_shape.batch = out_backprop_shape->GetStorageShape().GetDim(kNDimNDC1HWC0Idx);
     otherParams.c_shape.batch = y_shape->GetStorageShape().GetDim(kNDimNDC1HWC0Idx);
+    otherParams.filter_gdkci1ghw = filter_shape->GetStorageShape().GetDim(kDkCin1HkWkFRACTALZ3DIdx);
+    // NOTE only support shape of filter is (g'*dk*ci1_g'*hk*wk, co1', co0, ci0)
+    otherParams.co1g = filter_shape->GetStorageShape().GetDim(kCo1FRACTALZ3DIdx);
     if ((!IsArchAfter35(context) && !IsSocVersionFuse(context)) &&
         ge::GetPrimaryFormat(context->GetInputDesc(filter_input_index)->GetStorageFormat()) != ge::FORMAT_NCDHW) {
-        // 仅旧架构解析 FRACTAL_Z_3D 的折叠 storage。
-        otherParams.filter_gdkci1ghw = filter_shape->GetStorageShape().GetDim(kDkCin1HkWkFRACTALZ3DIdx);
         otherParams.co1g = filter_shape->GetStorageShape().GetDim(kCo1FRACTALZ3DIdx);
         if (context->GetOutputDesc(Y_INDEX)->GetDataType() == ge::DT_FLOAT && runInfoV2.groups > 1) {
             otherParams.co1g *= 2; // 2: BLOCK_NUM / FP32_C0
         }
         otherParams.filter_co0 = filter_shape->GetStorageShape().GetDim(kCo0FRACTALZ3DIdx);
         otherParams.filter_ci0 = filter_shape->GetStorageShape().GetDim(kCin0FRACTALZ3DIdx);
-        otherParams.co1g_reduce = otherParams.co1g;
     } else {
-        // Arch35/Fuse 的 co1g 由 CalRealG 计算。
         otherParams.filter_co0 = BYTE_BLOCK / runInfoV2.b_dtype_bytes;
         otherParams.filter_ci0 = kBlockSize;
     }

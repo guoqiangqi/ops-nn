@@ -370,8 +370,6 @@ bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelDimensions() const
     if (runInfo_.groups == 1) {
         return true;
     }
-    // A16W8 Direct FZ 多组：Gopt 循环映射到 nIdx 维度（nCnt = Gopt），任意 enlarge
-    // （1 ≤ E ≤ groups）由 kernel 每段独立 A1 加载 + mmad + CopyOut，Gopt>1 时 E 必为 lcm 对齐
     return IsDirectFz() &&
            static_cast<uint64_t>(runInfo_.dedx_cin) * ge::GetSizeByDataType(ge::DT_INT64) <= 65535U;
 }
@@ -493,7 +491,7 @@ bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
         !HasSupportedSmallKernelPadding() || !HasSmallKernelComputationBudget()) {
         return false;
     }
-    // 单核场景优化
+    // 单核场景优化: kernel_split 硬准入可接手时退出, 避免抢占 kernel_split 适用算子
     if (Has1CoreKernelSplitAlternative()) {
         return false;
     }
