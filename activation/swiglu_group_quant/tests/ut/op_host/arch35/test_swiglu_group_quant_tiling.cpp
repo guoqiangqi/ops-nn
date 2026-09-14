@@ -49,6 +49,7 @@ struct TilingCase {
     bool hasWeight = false;
     bool hasGroupIndex = false;
     bool hasScale = false;
+    bool hasYOrigin = true;
     ge::graphStatus status = ge::GRAPH_SUCCESS;
 };
 
@@ -123,13 +124,12 @@ void ExecuteTilingCase(const TilingCase& tc)
         .NodeIoNum(4, 3)
         .IrInstanceNum(inputInstanceNum)
         .InputShapes(inputShapes)
-        .OutputShapes({&yShape, &scaleShape, &yOriginShape})
+        .OutputShapes({&yShape, &scaleShape, tc.hasYOrigin ? &yOriginShape : nullptr})
         .CompileInfo(&compileInfo)
         .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
         .NodeInputTd(0, tc.xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeOutputTd(0, tc.yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeOutputTd(1, tc.scaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(2, tc.yOriginDtype, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeAttrs({{"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(tc.dstType)},
                     {"quant_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(tc.quantMode)},
                     {"block_size", Ops::NN::AnyValue::CreateFrom<int64_t>(tc.blockSize)},
@@ -147,6 +147,9 @@ void ExecuteTilingCase(const TilingCase& tc)
     }
     if (tc.hasScale) {
         contextFaker.NodeInputTd(3, tc.scaleDtype, ge::FORMAT_ND, ge::FORMAT_ND);
+    }
+    if (tc.hasYOrigin) {
+        contextFaker.NodeOutputTd(2, tc.yOriginDtype, ge::FORMAT_ND, ge::FORMAT_ND);
     }
 
     auto holder = contextFaker.Build();
@@ -431,6 +434,36 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_hifp8_dynamic_output_origin)
     tc.quantMode = 3;
     tc.dstTypeMax = 15.0f;
     tc.outputOrigin = true;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_hifp8_dynamic_without_y_origin_output)
+{
+    TilingCase tc;
+    tc.yDtype = ge::DT_HIFLOAT8;
+    tc.scaleDtype = ge::DT_FLOAT;
+    tc.yShape = {{8, 128, 4096}, {8, 128, 4096}};
+    tc.scaleShape = {{1}, {1}};
+    tc.dstType = ge::DT_HIFLOAT8;
+    tc.quantMode = 3;
+    tc.dstTypeMax = 15.0f;
+    tc.hasYOrigin = false;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_error_requested_y_origin_is_missing)
+{
+    TilingCase tc;
+    tc.yDtype = ge::DT_HIFLOAT8;
+    tc.scaleDtype = ge::DT_FLOAT;
+    tc.yShape = {{8, 128, 4096}, {8, 128, 4096}};
+    tc.scaleShape = {{1}, {1}};
+    tc.dstType = ge::DT_HIFLOAT8;
+    tc.quantMode = 3;
+    tc.dstTypeMax = 15.0f;
+    tc.outputOrigin = true;
+    tc.hasYOrigin = false;
+    tc.status = ge::GRAPH_FAILED;
     ExecuteTilingCase(tc);
 }
 

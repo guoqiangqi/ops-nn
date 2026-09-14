@@ -53,12 +53,13 @@ graphStatus InferShape4SwigluGroupQuant(gert::InferShapeContext* context)
     gert::Shape* yScaleShape = context->GetOutputShape(OUTPUT_IDX_Y_SCALE);
     OP_CHECK_NULL_WITH_CONTEXT(context, yScaleShape);
     gert::Shape* yOriginShape = context->GetOutputShape(OUTPUT_IDX_Y_ORIGIN);
-    OP_CHECK_NULL_WITH_CONTEXT(context, yOriginShape);
 
     if (Ops::Base::IsUnknownRank(*xShape)) {
         Ops::Base::SetUnknownRank(*yShape);
         Ops::Base::SetUnknownRank(*yScaleShape);
-        Ops::Base::SetUnknownRank(*yOriginShape);
+        if (yOriginShape != nullptr) {
+            Ops::Base::SetUnknownRank(*yOriginShape);
+        }
         return ge::GRAPH_SUCCESS;
     }
 
@@ -70,7 +71,9 @@ graphStatus InferShape4SwigluGroupQuant(gert::InferShapeContext* context)
 
     if (xShape->GetDim(splitDim) == UNKNOWN_DIM_VALUE) {
         *yShape = *xShape;
-        *yOriginShape = *xShape;
+        if (yOriginShape != nullptr) {
+            *yOriginShape = *xShape;
+        }
         yScaleShape->SetDimNum(0);
         for (int64_t i = 0; i < xRank - 1; ++i) {
             yScaleShape->AppendDim(xShape->GetDim(i));
@@ -97,8 +100,10 @@ graphStatus InferShape4SwigluGroupQuant(gert::InferShapeContext* context)
     int64_t swigluLastDim = xShape->GetDim(splitDim) / NUM_TWO;
     yShape->SetDim(splitDim, swigluLastDim);
 
-    *yOriginShape = *xShape;
-    yOriginShape->SetDim(splitDim, swigluLastDim);
+    if (yOriginShape != nullptr) {
+        *yOriginShape = *xShape;
+        yOriginShape->SetDim(splitDim, swigluLastDim);
+    }
 
     yScaleShape->SetDimNum(0);
     if (isStaticHif8Quant) {

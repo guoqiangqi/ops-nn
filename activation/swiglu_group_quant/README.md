@@ -521,7 +521,7 @@ $$
     <tr>
       <td>y_origin</td>
       <td>输出</td>
-      <td>weight加权前的SwiGLU结果。shape为[...,D/2]。数据类型需与x一致。不支持空指针。quantMode为0或1时支持空Tensor；quantMode为2或3不支持空Tensor。</td>
+      <td>可选输出。weight加权前的SwiGLU结果。shape为[...,D/2]，数据类型需与x一致。output_origin为false时支持空指针；为true时必须提供。quantMode为0或1时支持空Tensor；quantMode为2或3不支持空Tensor。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -548,7 +548,7 @@ $$
 
 单轴 `aclnnSwigluGroupQuantV2` 支持 `output_origin=true`：第三个输出为乘 weight 之前的激活
 结果（包含 Clamp、alpha、bias 的效果），dtype 与 x 相同，shape 为 x 最后一维减半。量化仍使用加权后的 FP32 中间值，
-不受该输出转换影响。关闭时 Torch 返回 shape `[0]` 的空张量。
+不受该输出转换影响。ACLNN 关闭时可不传该输出；Torch 为保持固定三元组返回，仍返回 shape `[0]` 的空张量。
 group_index 为 count 模式时，仅前 `keep=sum(group_index)` 行有效，与单轴量化输出一致。
 Torch 通过 V2 可选参数选中 V2 路径，例如
 `swiglu_group_quant(x, quant_mode=1, alpha=1.702, bias=1.0, output_origin=True)`。
