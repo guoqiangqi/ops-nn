@@ -1,0 +1,39 @@
+"""
+GemmSyrk golden spec for TTK E2E path (ops-test-kit, torch direct invoke).
+
+api_name: torch.ops.cann_ops_nn.gemm_syrk (cann_ops_nn torch extension, in-place on c).
+
+The extension is registered by the cann_ops_nn package (torch_extension/); TTK's
+TorchOpsPackageLoader imports cann_ops_nn on demand when resolving
+"torch.ops.cann_ops_nn.gemm_syrk".
+
+TTK e2e calling convention (ParamPlan.build_args):
+    - customize_inputs / golden receive (a, c) positionally, alpha/beta as kwargs
+      (keyword-only schema params fed from CSV attributes).
+    - Tensors arrive as CPU torch.Tensor.
+    - customize_inputs modifies tensors in place and returns nothing.
+    - golden returns a list of output tensors.
+
+The input c must be symmetric per the syrk contract (the JI region of the
+result is written as the transposed mirror of the IJ region), so the input is
+symmetrized in-place before the launch. The golden is computed in float32
+(matching the kernel's fp32 accumulator) and cast back to the input dtype.
+"""
+import torch
+
+__spec__ = {"torch.ops.cann_ops_nn.gemm_syrk": "E2eGemmSyrkTestSpec"}
+
+
+class E2eGemmSyrkTestSpec:
+    @staticmethod
+    def customize_inputs(a, c, **kwargs):
+        # Positional args: (a, c); alpha/beta arrive as kwargs from attributes.
+        c_sym = ((c.float() + c.float().transpose(-1, -2)) / 2).to(c.dtype)
+        c.copy_(c_sym)
+
+    @staticmethod
+    def golden(a, c, alpha=1.0, beta=1.0, **kwargs):
+        a_t = a.float()
+        c_t = c.float()
+        out = alpha * torch.matmul(a_t, a_t.transpose(-1, -2)) + beta * c_t
+        return [out.to(a.dtype)]
