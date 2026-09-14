@@ -182,11 +182,11 @@
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_quant_matmul_v3](examples/test_aclnn_quant_matmul_v3_at.cpp) | 通过<br>[aclnnQuantMatmulV3](docs/aclnnQuantMatmulV3.md)<br>[aclnnQuantMatmulV4](docs/aclnnQuantMatmulV4.md)<br>[aclnnQuantMatmulWeightNz](docs/aclnnQuantMatmulWeightNz.md)<br>[aclnnQuantMatmulV5](../quant_batch_matmul_v4/docs/aclnnQuantMatmulV5.md)<br>等方式调用QuantBatchMatmulV3算子。 |
 
-### Arch35 MXFP8 示例
+### Arch35 MXFP8 ND 示例
 
-[test_aclnn_quant_matmul_weight_nz_mxfp8.cpp](examples/arch35/test_aclnn_quant_matmul_weight_nz_mxfp8.cpp) 演示 Ascend 950PR/Ascend 950DT 上 M=4096、N=4096、K=128 的 MXFP8 全量化矩阵乘：
+[test_aclnn_quant_matmul_v5_mxfp8_nd.cpp](examples/arch35/test_aclnn_quant_matmul_v5_mxfp8_nd.cpp) 演示 Ascend 950PR/Ascend 950DT 上 M=4096、N=4096、K=128 的 MXFP8 全量化矩阵乘：
 
-- x1 为 ND 格式 `[4096, 128]`，x2 从 ND 格式 `[4096, 128]` 转为 NZ 格式，`transposeX1=false`、`transposeX2=true`。
+- 通过 [aclnnQuantMatmulV5](../quant_batch_matmul_v4/docs/aclnnQuantMatmulV5.md) 调用，x1、x2 均直接使用 ND 格式 `[4096, 128]`，`transposeX1=false`、`transposeX2=true`。
 - x1、x2 使用 `FLOAT8_E4M3FN`；x1Scale、x2Scale 使用 `FLOAT8_E8M0`，shape 均为 `[4096, 2, 2]`；`groupSizeM/N/K = 1/1/32`。
 - 使用 `std::mt19937` 和固定种子 `20260914`，在同一标准库实现中可复现。x1、x2 从 `[-2, 2]`、步长 `0.125` 的 33 个 E4M3FN 可精确表示的数值中均匀抽样；每个 K 分组的 scale 从 `{0.5, 1.0, 2.0}` 中均匀抽样，反量化后的输入范围为 `[-4, 4]`。
 - 输出为 BF16 `[4096, 4096]`。CPU 从实际 FP8 数据及分组 scale 计算参考结果，逐项检查全部输出，容差为 `abs(reference) / 256 + 1e-6`，并拒绝非有限值。成功打印最大绝对误差及 `PASS`，失败返回非零状态；全量 CPU 校验开销为 `O(M*N*K)`，不应计入 NPU 性能耗时。

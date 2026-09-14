@@ -17,8 +17,7 @@
 #include <vector>
 
 #include "acl/acl.h"
-#include "aclnnop/aclnn_npu_format_cast.h"
-#include "aclnnop/aclnn_quant_matmul_weight_nz.h"
+#include "aclnnop/aclnn_quant_matmul_v5.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \
@@ -61,9 +60,8 @@ int Init(int32_t deviceId, aclrtStream* stream)
 }
 
 template <typename T>
-int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, const int64_t* storageShape,
-                    int64_t storageShapeSize, void** deviceAddr, aclDataType dataType, aclTensor** tensor,
-                    aclFormat format = aclFormat::ACL_FORMAT_ND)
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape,
+                    void** deviceAddr, aclDataType dataType, aclTensor** tensor)
 {
     auto size = static_cast<uint64_t>(hostData.size() * sizeof(T));
     auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
@@ -77,8 +75,8 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
         strides[i] = shape[i + 1] * strides[i + 1];
     }
 
-    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, format, storageShape,
-                              storageShapeSize, *deviceAddr);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                              shape.data(), shape.size(), *deviceAddr);
     CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return -1);
     return ACL_SUCCESS;
 }
@@ -145,12 +143,12 @@ std::vector<float> DequantizeMxFp8(const std::vector<uint8_t>& data, const std::
     return result;
 }
 
-int AclnnQuantMatmulWeightNzMxFp8Test(int32_t deviceId, aclrtStream& stream)
+int AclnnQuantMatmulV5MxFp8NdTest(int32_t deviceId, aclrtStream& stream)
 {
     auto ret = Init(deviceId, &stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-    // MXFP8 full quantization: [4096, 128] @ [4096, 128]^T, x2 uses NZ format.
+    // MXFP8 full quantization: [4096, 128] @ [4096, 128]^T, both inputs use ND format.
     const int64_t m = 4096;
     const int64_t n = 4096;
     const int64_t k = 128;
@@ -166,14 +164,12 @@ int AclnnQuantMatmulWeightNzMxFp8Test(int32_t deviceId, aclrtStream& stream)
 
     void* x1DeviceAddr = nullptr;
     void* x2DeviceAddr = nullptr;
-    void* x2NzDeviceAddr = nullptr;
     void* x1ScaleDeviceAddr = nullptr;
     void* x2ScaleDeviceAddr = nullptr;
     void* outDeviceAddr = nullptr;
 
     aclTensor* x1 = nullptr;
     aclTensor* x2 = nullptr;
-    aclTensor* x2Nz = nullptr;
     aclTensor* x1Scale = nullptr;
     aclTensor* x2Scale = nullptr;
     aclTensor* out = nullptr;
@@ -192,35 +188,31 @@ int AclnnQuantMatmulWeightNzMxFp8Test(int32_t deviceId, aclrtStream& stream)
     LOG_PRINT("MXFP8 seed=%u, inputs in [-2, 2] (step 0.125), scales in {0.5, 1, 2}.\n", seed);
     std::vector<uint16_t> outHostData(GetShapeSize(outShape), 0);
 
-    int64_t* x2NzStorageShape = nullptr;
-    uint64_t x2NzStorageShapeSize = 0;
-    int actualFormat = 0;
-
-    ret = CreateAclTensor(x1HostData, x1Shape, x1Shape.data(), x1Shape.size(), &x1DeviceAddr,
+    ret = CreateAclTensor(x1HostData, x1Shape, &x1DeviceAddr,
                           aclDataType::ACL_FLOAT8_E4M3FN, &x1);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x1TensorPtr(x1, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> x1DeviceAddrPtr(x1DeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    ret = CreateAclTensor(x2HostData, x2Shape, x2Shape.data(), x2Shape.size(), &x2DeviceAddr,
+    ret = CreateAclTensor(x2HostData, x2Shape, &x2DeviceAddr,
                           aclDataType::ACL_FLOAT8_E4M3FN, &x2);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2TensorPtr(x2, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> x2DeviceAddrPtr(x2DeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    ret = CreateAclTensor(x1ScaleHostData, x1ScaleShape, x1ScaleShape.data(), x1ScaleShape.size(), &x1ScaleDeviceAddr,
+    ret = CreateAclTensor(x1ScaleHostData, x1ScaleShape, &x1ScaleDeviceAddr,
                           aclDataType::ACL_FLOAT8_E8M0, &x1Scale);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x1ScaleTensorPtr(x1Scale, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> x1ScaleDeviceAddrPtr(x1ScaleDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    ret = CreateAclTensor(x2ScaleHostData, x2ScaleShape, x2ScaleShape.data(), x2ScaleShape.size(), &x2ScaleDeviceAddr,
+    ret = CreateAclTensor(x2ScaleHostData, x2ScaleShape, &x2ScaleDeviceAddr,
                           aclDataType::ACL_FLOAT8_E8M0, &x2Scale);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2ScaleTensorPtr(x2Scale, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> x2ScaleDeviceAddrPtr(x2ScaleDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    ret = CreateAclTensor(outHostData, outShape, outShape.data(), outShape.size(), &outDeviceAddr,
+    ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr,
                           aclDataType::ACL_BF16, &out);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> outTensorPtr(out, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> outDeviceAddrPtr(outDeviceAddr, aclrtFree);
@@ -229,46 +221,10 @@ int AclnnQuantMatmulWeightNzMxFp8Test(int32_t deviceId, aclrtStream& stream)
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    ret = aclnnNpuFormatCastCalculateSizeAndFormat(x2, static_cast<int>(aclFormat::ACL_FORMAT_FRACTAL_NZ),
-                                                   aclDataType::ACL_FLOAT8_E4M3FN, &x2NzStorageShape, &x2NzStorageShapeSize,
-                                                   &actualFormat);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastCalculateSizeAndFormat failed. ERROR: %d\n", ret);
-              return ret);
-
-    CHECK_RET(x2NzStorageShape != nullptr && x2NzStorageShapeSize > 0,
-              LOG_PRINT("Invalid NZ storage shape.\n"); return -1);
-
-    // Allocate from the returned physical storage shape, including NZ padding.
-    std::vector<int64_t> nzStorageShape(x2NzStorageShape, x2NzStorageShape + x2NzStorageShapeSize);
-    std::vector<uint8_t> x2NzHostData(GetShapeSize(nzStorageShape), 0);
-    ret = CreateAclTensor(x2NzHostData, x2Shape, x2NzStorageShape, static_cast<int64_t>(x2NzStorageShapeSize),
-                          &x2NzDeviceAddr, aclDataType::ACL_FLOAT8_E4M3FN, &x2Nz, static_cast<aclFormat>(actualFormat));
-    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2NzTensorPtr(x2Nz, aclDestroyTensor);
-    std::unique_ptr<void, aclError (*)(void*)> x2NzDeviceAddrPtr(x2NzDeviceAddr, aclrtFree);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Create x2Nz tensor failed. ERROR: %d\n", ret); return ret);
-
-    ret = aclnnNpuFormatCastGetWorkspaceSize(x2, x2Nz, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-    void* workspaceNzAddr = nullptr;
-    std::unique_ptr<void, aclError (*)(void*)> workspaceNzAddrPtr(nullptr, aclrtFree);
-    if (workspaceSize > 0) {
-        ret = aclrtMalloc(&workspaceNzAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate NZ workspace failed. ERROR: %d\n", ret); return ret);
-        workspaceNzAddrPtr.reset(workspaceNzAddr);
-    }
-
-    ret = aclnnNpuFormatCast(workspaceNzAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCast failed. ERROR: %d\n", ret); return ret);
-    ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream after NpuFormatCast failed. ERROR: %d\n", ret);
-              return ret);
-
-    workspaceSize = 0;
-    executor = nullptr;
-    ret = aclnnQuantMatmulWeightNzGetWorkspaceSize(x1, x2Nz, x1Scale, x2Scale, nullptr, nullptr, nullptr, nullptr,
-                                                   nullptr, transposeX1, transposeX2, groupSize, out, &workspaceSize,
-                                                   &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret);
+    ret = aclnnQuantMatmulV5GetWorkspaceSize(x1, x2, x1Scale, x2Scale, nullptr, nullptr, nullptr, nullptr,
+                                             nullptr, transposeX1, transposeX2, groupSize, out, &workspaceSize,
+                                             &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulV5GetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
 
     void* workspaceAddr = nullptr;
@@ -279,8 +235,8 @@ int AclnnQuantMatmulWeightNzMxFp8Test(int32_t deviceId, aclrtStream& stream)
         workspaceAddrPtr.reset(workspaceAddr);
     }
 
-    ret = aclnnQuantMatmulWeightNz(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulWeightNz failed. ERROR: %d\n", ret); return ret);
+    ret = aclnnQuantMatmulV5(workspaceAddr, workspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulV5 failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream after matmul failed. ERROR: %d\n", ret);
               return ret);
@@ -323,8 +279,8 @@ int main()
 {
     int32_t deviceId = 0;
     aclrtStream stream = nullptr;
-    auto ret = AclnnQuantMatmulWeightNzMxFp8Test(deviceId, stream);
-    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("AclnnQuantMatmulWeightNzMxFp8Test failed. ERROR: %d\n", ret);
+    auto ret = AclnnQuantMatmulV5MxFp8NdTest(deviceId, stream);
+    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("AclnnQuantMatmulV5MxFp8NdTest failed. ERROR: %d\n", ret);
                    return ret);
 
     Finalize(deviceId, stream);
