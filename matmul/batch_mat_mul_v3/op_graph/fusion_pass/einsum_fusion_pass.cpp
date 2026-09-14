@@ -3841,7 +3841,15 @@ GraphUniqPtr EinsumPass::SplitOpInFuzzScene(const std::string& equation,
     } else if (!bmmInputNodes_[0].empty()) {
         lastNode = bmmInputNodes_[0].back();
     } else {
-        lastNode = *subgraphInputHolders_[0].GetProducer();
+        // Passthrough (identity equation like abc->abc): the input Data node cannot serve
+        // as the replacement graph output; bridge with an identity Cast node (same dtype,
+        // guaranteed by the Einsum op infershape which forces output dtype = input dtype).
+        GNode inputProducer = *subgraphInputHolders_[0].GetProducer();
+        TensorDesc inputDesc;
+        FUSION_PASS_CHECK(inputProducer.GetOutputDesc(0, inputDesc) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName.c_str(), "Failed to get passthrough input desc."), return nullptr);
+        lastNode = CreateCastNode(graphPtr_, "identity_bridge_cast", inputDesc.GetDataType());
+        AddEdgeAndUpdatePeerDesc(*graphPtr_, inputProducer, 0, lastNode, 0);
     }
     lastNode.UpdateOutputDesc(0, outputDesc);
 
@@ -4006,7 +4014,15 @@ GraphUniqPtr EinsumPass::SplitDynamicFuzzScene(const std::string& equation,
     } else if (!bmmInputNodes_[0].empty()) {
         lastNode = bmmInputNodes_[0].back();
     } else {
-        lastNode = *subgraphInputHolders_[0].GetProducer();
+        // Passthrough (identity equation like abc->abc): the input Data node cannot serve
+        // as the replacement graph output; bridge with an identity Cast node (same dtype,
+        // guaranteed by the Einsum op infershape which forces output dtype = input dtype).
+        GNode inputProducer = *subgraphInputHolders_[0].GetProducer();
+        TensorDesc inputDesc;
+        FUSION_PASS_CHECK(inputProducer.GetOutputDesc(0, inputDesc) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName.c_str(), "Failed to get passthrough input desc."), return nullptr);
+        lastNode = CreateCastNode(graphPtr_, "identity_bridge_cast", inputDesc.GetDataType());
+        AddEdgeAndUpdatePeerDesc(*graphPtr_, inputProducer, 0, lastNode, 0);
     }
     TensorDesc outputDesc;
     FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,

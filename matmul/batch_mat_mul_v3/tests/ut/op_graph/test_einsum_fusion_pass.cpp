@@ -1486,6 +1486,110 @@ TEST_F(EinsumPassTest, checkAllNodesHaveOutputDesc)
     }
 }
 
+// === Identity equation abc->abc (single input, zero-node passthrough): the framework
+// rewriter rejects a replacement graph whose output is the input Data node itself,
+// so an identity Cast bridge node is inserted to keep the output boundary valid. ===
+TEST_F(EinsumPassTest, identityAbc2AbcStaticSuccess)
+{
+    auto graph = BuildEinsumGraph("identity_static", "abc->abc", 1, {{10, 20, 30}}, {10, 20, 30}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(status, GRAPH_SUCCESS);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    EXPECT_EQ(CountNodes(graph, "Cast"), 1);
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {10, 20, 30}));
+}
+
+TEST_F(EinsumPassTest, identityAbc2AbcDynamicSuccess)
+{
+    auto graph = BuildEinsumGraphDynamic("identity_dyn", "abc->abc", 1, {{-1, 20, 30}}, {{{5, 10}, {20, 20}, {30, 30}}},
+                                         {-1, 20, 30}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(status, GRAPH_SUCCESS);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    EXPECT_EQ(CountNodes(graph, "Cast"), 1);
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {-1, 20, 30}));
+}
+
+// Dtype-mismatch identity graphs are artificial (the Einsum op infershape forces
+// output dtype = input dtype), kept here to pin the structural behavior: the bridge
+// Cast uses the INPUT dtype, keeping the replacement graph structurally valid.
+TEST_F(EinsumPassTest, identityAbc2AbcDtypeMismatchStructuralSuccess)
+{
+    // static
+    {
+        auto graphBuilder = es::EsGraphBuilder("identity_static_dtypes");
+        auto* rawGraph = graphBuilder.GetCGraphBuilder()->GetGraph();
+        auto inDesc = MakeTensorDesc({10, 20, 30}, DT_FLOAT16);
+        auto input0 = graphBuilder.CreateInput(0, "x0", DT_FLOAT16, FORMAT_ND, {10, 20, 30});
+        input0.GetProducer()->UpdateOutputDesc(0, inDesc);
+        CompliantNodeBuilder builder(rawGraph);
+        builder.OpType("Einsum").Name("identity_static_dtypes");
+        builder.IrDefInputs({{"x1", CompliantNodeBuilder::kEsIrInputRequired, ""}});
+        builder.IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+            .IrDefAttrs({
+                {"equation", CompliantNodeBuilder::kEsAttrRequired, "String", CreateFrom(AscendString("abc->abc"))},
+                {"N", CompliantNodeBuilder::kEsAttrRequired, "Int", CreateFrom(static_cast<int64_t>(1))},
+            });
+        auto einsumNode = builder.Build();
+        AddEdgeAndUpdatePeerDesc(*rawGraph, *input0.GetProducer(), 0, einsumNode, 0);
+        einsumNode.UpdateInputDesc(0, inDesc);
+        einsumNode.UpdateOutputDesc(0, MakeTensorDesc({10, 20, 30}, DT_FLOAT));
+        auto output = EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(einsumNode, 0));
+        std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({output});
+
+        CustomPassContext passContext;
+        passContext.SetPassName(kPassName);
+        EinsumPass pass;
+        Status status = pass.Run(graph, passContext);
+        EXPECT_EQ(status, GRAPH_SUCCESS);
+        EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+        EXPECT_EQ(CountNodes(graph, "Cast"), 1);
+    }
+    // dynamic
+    {
+        auto graphBuilder = es::EsGraphBuilder("identity_dyn_dtypes");
+        auto* rawGraph = graphBuilder.GetCGraphBuilder()->GetGraph();
+        auto inDesc = MakeTensorDesc({-1, 20, 30}, DT_FLOAT16);
+        inDesc.SetShapeRange({{{5, 10}, {20, 20}, {30, 30}}});
+        auto input0 = graphBuilder.CreateInput(0, "x0", DT_FLOAT16, FORMAT_ND, {-1, 20, 30});
+        input0.GetProducer()->UpdateOutputDesc(0, inDesc);
+        CompliantNodeBuilder builder(rawGraph);
+        builder.OpType("Einsum").Name("identity_dyn_dtypes");
+        builder.IrDefInputs({{"x1", CompliantNodeBuilder::kEsIrInputRequired, ""}});
+        builder.IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+            .IrDefAttrs({
+                {"equation", CompliantNodeBuilder::kEsAttrRequired, "String", CreateFrom(AscendString("abc->abc"))},
+                {"N", CompliantNodeBuilder::kEsAttrRequired, "Int", CreateFrom(static_cast<int64_t>(1))},
+            });
+        auto einsumNode = builder.Build();
+        AddEdgeAndUpdatePeerDesc(*rawGraph, *input0.GetProducer(), 0, einsumNode, 0);
+        einsumNode.UpdateInputDesc(0, inDesc);
+        einsumNode.UpdateOutputDesc(0, MakeTensorDesc({-1, 20, 30}, DT_FLOAT));
+        auto output = EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(einsumNode, 0));
+        std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({output});
+
+        CustomPassContext passContext;
+        passContext.SetPassName(kPassName);
+        EinsumPass pass;
+        Status status = pass.Run(graph, passContext);
+        EXPECT_EQ(status, GRAPH_SUCCESS);
+        EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+        EXPECT_EQ(CountNodes(graph, "Cast"), 1);
+    }
+}
+
 TEST_F(EinsumPassTest, unsupported3InputsFail)
 {
     auto graph = BuildEinsumGraph("three_inputs", "abc,cde,abe->abcd", 3, {{10, 20, 30}, {30, 40, 50}, {10, 20, 50}},
