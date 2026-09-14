@@ -238,10 +238,17 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling()
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
     const bool isGeluOp = (opType == "gelu_erf" || opType == "gelu_tanh");
     if (isGeluOp) {
-        // AIV epilogue ops share ASWT tiling, but use different kernel epilogues.
-        OP_TILING_CHECK((MatMulV3AswTiling::DoOpTiling() != ge::GRAPH_SUCCESS),
-                        CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed in FusedMatMul."),
-                        return ge::GRAPH_FAILED);
+        MatMulV3Args tilingArgs = args_;
+        const auto& aShape = context_->GetInputShape(0)->GetOriginShape();
+        const auto& bShape = context_->GetInputShape(1)->GetOriginShape();
+        if (aShape.GetDimNum() == NUM_TWO && bShape.GetDimNum() == NUM_TWO) {
+            // A 2D FusedMatMul is equivalent to MatMul and should use the same non-batch tiling constraints.
+            tilingArgs.batchInfo = nullptr;
+        }
+        MatMulV3TilingHelper::ResetBase(compileInfo_, tilingArgs, runInfo_);
+        MatMulV3TilingHelper::GetRebalanceBlock(compileInfo_, tilingArgs, runInfo_, context_);
+        CalcTailBasicBlock();
+        MatMulV3TilingHelper::CalL1Tiling(compileInfo_, tilingArgs, runInfo_);
         if (isGeluOp) {
             if (IsSmallNShape(args_, opType)) {
                 // For small-N GELU, increase baseM to reduce data movement bound.
