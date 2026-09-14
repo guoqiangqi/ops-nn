@@ -38,7 +38,9 @@
  * primitive is needed, which is just as well because AscendC has none at this shape.
  *
  * K IS BLOCKED. B is [I, H] and I is an input dimension: at I=256 H=128 that tile is 128 KB against
- * L0B's 64 KB. `kChunk` divides I exactly -- see op_host/arch35/single_layer_lstm_budget.h.
+ * L0B's 64 KB. `kChunk` steps by C0 and NEED NOT DIVIDE I: the last block is short, and every extent
+ * downstream reads that block's own `kc` rather than `kChunk` -- see the loop below and
+ * op_host/arch35/single_layer_lstm_budget.h.
  *
  * THIS IS THE ONLY PHASE THE OPERATOR'S DTYPE REACHES: x and w[0:I] enter the cube at the caller's
  * width, and L0C, the bias table and everything downstream are fp32 regardless. Why it is arranged
