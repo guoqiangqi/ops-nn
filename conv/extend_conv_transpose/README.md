@@ -13,11 +13,11 @@
 
 ## 功能说明
 
-- 算子功能：计算三维卷积的转置（反卷积）相对于输入的梯度。
+- 算子功能：计算三维转置卷积（反卷积），用于量化推理场景。
 
 - 计算公式：
 
-  假定输入的shape为($N,C_{in},D_{in},H_{in},W_{in}$)、输出的shape为($N,C_{out},D_{out},H_{out},W_{out}$)，那么它们与卷积步长($stride$)、填充($pads$)、卷积核大小($kernel\_size，kD,kH,kW$)、膨胀参数($dilation$)的关系是：
+  假定输入的shape为($N,C_{in},D_{in},H_{in},W_{in}$)、输出的shape为($N,C_{out},D_{out},H_{out},W_{out}$)，那么它们与卷积步长($stride$)、填充($pads$)、卷积核大小($kernel\_size$, kD, kH, kW)、膨胀参数($dilation$)的关系是：
 
   $$
     D_{out}=(D_{in} - 1) * stride[0] - (pads[0] + pads[1]) + dilation[0] * (kernel\_size[0] - 1) + output\_padding[0] + 1
@@ -42,7 +42,7 @@
 | scale | 可选输入 | <ul><li>一个1D张量，与输出对应的通道维量化/反量化参数（channelwise）。</li></ul> | UINT64                                          | ND                                  |
 | strides | 必填属性 | <ul><li>一个包含5个整数的元组或列表，用于指定滑动窗口在输入张量'x'每个维度上的步长。</li><li>轴顺序与特征图格式一致。</li></ul> | -                                               | -                                   |
 | pads | 必填属性 | <ul><li>一个包含6个整数的元组或列表，用于指定各方向的填充量，相当于公式中的pads[0]～pads[5]。</li></ul> | -                                               | -                                   |
-| dilations | 可选属性 | <ul><li>一个包含5个整数的元组或列表，表示输入各维度的膨胀（空洞）因子，相当于公式中的dilation[0]、dilation[1]、dilation[2]</li><li>默认值为[1,1,1,1,1]。</li><li>轴顺序与特征图格式一致。</li></ul>| -                                               | -                                   |
+| dilations | 可选属性 | <ul><li>一个包含5个整数的元组或列表，表示输入各维度的膨胀（空洞）因子，相当于公式中的dilation[0]、dilation[1]、dilation[2]。</li><li>默认值为[1,1,1,1,1]。</li><li>轴顺序与特征图格式一致。</li></ul>| -                                               | -                                   |
 | groups | 可选属性 | <ul><li>整数，范围为[1,65535]，默认1。</li><li>表示从$c_{in}$到$c_{out}$的分组连接数。</li><li>$c_{in}$与$c_{out}$必须能被'groups'整除。</li></ul> | INT                                             | -                                   |
 | data_format | 可选属性 | <ul><li>字符串，当前仅支持取值"NCDHW"。对应关系为：batch(N)、channels(C)、depth(D)、height(H)、width(W)。</li><li>指定'x'与'y'的数据排布格式。</li></ul> | STRING                                          | -                                   |
 | output_padding | 可选属性 | <ul><li>将在输出形状末尾额外增加的尺寸，默认值为[0,0,0,0,0]。</li><li>相当于公式中的output_padding[0]、output_padding[1]、output_padding[2]。</li></ul> | -                                   | -                                   |
