@@ -236,7 +236,8 @@ protected:
         if (CheckMatMulStreamK(tiling.tilingKey)) {
             context_->SetScheduleMode(1);
         }
-        if (tiling.workspaceSize.size() > 0) {
+        if (tiling.workspaceSize.size() >= 0) {
+            OP_LOGD("xxxjgx_workspace=0xxxxxx.");
             size_t* workspaces = context_->GetWorkspaceSizes(1); // set workspace
             OP_TILING_CHECK(workspaces == nullptr,
                             CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "workspace is nullptr"),
