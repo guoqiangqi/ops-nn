@@ -15,8 +15,10 @@ struct SwigluGroupQuantGradMxTilingParam {
     int64_t keepRows = 0;
     int64_t dimN = 0;
     int64_t numGroups = 1;
-    int64_t isGroupIdx = 0;
-    int64_t isWeight = 0;
+    int64_t hasGroupIndex = 0;
+    int64_t hasWeight = 0;
+    int64_t hasYOrigin = 0;
+    int64_t hasClampLimit = 0;
     int64_t quantMode = 5;
     int64_t dstType = 36;
     float alpha = 1.702f;
