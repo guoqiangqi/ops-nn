@@ -29,7 +29,6 @@ const int DTYPE_POS = 3;
 const int INCLUDE_BATCH_IN_INDEX_POS = 4;
 const int DATA_FORMAT_POS = 5;
 const int NAN_PROP_POS = 6;
-const int WS_SYS_SIZE = 16 * 1024 * 1024;
 static const int MP_MAX_2D_DIM_ZERO = 0;
 static const int MP_MAX_2D_DIM_ONE = 1;
 static const int MP_MAX_2D_DIM_TWO = 2;
@@ -312,10 +311,10 @@ uint64_t MaxPoolWithArgmaxBaseTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetWorkspaceSize()
 {
-    auto sys_workspace = WS_SYS_SIZE;
+    // Ascend950/arch35 kernel 不使用 workspace，不预留系统 workspace。
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = sys_workspace;
+    currentWorkspace[0] = 0;
 
     return ge::GRAPH_SUCCESS;
 }

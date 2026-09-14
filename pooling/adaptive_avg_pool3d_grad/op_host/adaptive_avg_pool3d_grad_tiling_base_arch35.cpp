@@ -252,10 +252,11 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingBaseV35::GetPlatformInfo()
 
 ge::graphStatus AdaptiveAvgPool3dGradTilingBaseV35::GetWorkspaceSize()
 {
-    auto sys_workspace = WS_SYS_SIZE;
+    // Ascend950/arch35 kernel 不使用 workspace（arch35 模板均不绑定 workspaceGm），
+    // workspaceGm 绑定仅存在于 legacy nc_large 模板，故不预留系统 workspace。
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = sys_workspace;
+    currentWorkspace[0] = 0;
     return ge::GRAPH_SUCCESS;
 }
 

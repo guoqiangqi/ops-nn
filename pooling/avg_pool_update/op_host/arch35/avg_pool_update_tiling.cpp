@@ -438,13 +438,15 @@ static void DumpTilingData(gert::TilingContext* context, const AvgPoolUpdateTili
             tiling->padR, tiling->isNhwc, tiling->outC);
 }
 
-// sysWorkspaceSize 由 GetPlatformInfo 统一获取后传入
+// Ascend950/arch35 kernel（avg_pool_update_simt.h:174 Process）不使用 workspace 形参，
+// 故不预留系统 workspace；WS_ARRAY_SIZE 用户区保持不变。
 static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context, uint64_t sysWorkspaceSize)
 {
+    (void)sysWorkspaceSize;
     size_t userWorkspaceSize = WS_ARRAY_SIZE;
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = userWorkspaceSize + sysWorkspaceSize;
+    currentWorkspace[0] = userWorkspaceSize;
     return ge::GRAPH_SUCCESS;
 }
 

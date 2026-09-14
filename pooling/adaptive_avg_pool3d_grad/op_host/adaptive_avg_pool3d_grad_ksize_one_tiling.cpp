@@ -25,7 +25,6 @@ static constexpr int64_t UB_RESERVED_SIZE = 1024;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t MIN_DATA_SIZE = 1024;
 static constexpr int64_t ALIGN_LENTH = 512;
-constexpr int64_t WORKSPACE_SIZE = 16 * 1024 * 1024;
 constexpr int64_t MAX_INT32 = 2147483647;
 
 bool AdaptiveAvgPool3dGradTilingKsizeOne::IsCapable()
@@ -85,9 +84,10 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingKsizeOne::DoOpTiling()
 
 ge::graphStatus AdaptiveAvgPool3dGradTilingKsizeOne::GetWorkspaceSize()
 {
+    // Ascend950/arch35 kernel 不使用 workspace，不预留系统 workspace。
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = WORKSPACE_SIZE;
+    workspaces[0] = 0;
     return ge::GRAPH_SUCCESS;
 }
 

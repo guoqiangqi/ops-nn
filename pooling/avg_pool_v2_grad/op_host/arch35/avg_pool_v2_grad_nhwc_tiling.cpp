@@ -21,7 +21,6 @@ using namespace AvgPoolV2Grad;
 
 static constexpr uint64_t TILING_KEY_NHWC = 2;
 static constexpr uint64_t FORMAT_NHWC = 1;
-static constexpr int64_t ASCENDC_TOOLS_WORKSPACE = 16 * 1024 * 1024;
 static constexpr int64_t FLOAT32_SIZE = 4;
 static constexpr int64_t DOUBLE_SIZE = 8;
 static constexpr int64_t INT32_SIZE = 4;
@@ -343,7 +342,8 @@ ge::graphStatus AvgPoolV2GradCommonNHWCTiling::DoLibApiTiling() { return ge::GRA
 
 ge::graphStatus AvgPoolV2GradCommonNHWCTiling::GetWorkspaceSize()
 {
-    auto sysWorkspace = ASCENDC_TOOLS_WORKSPACE;
+    // Ascend950/arch35 kernel 不使用 workspace，不预留系统 workspace。
+    int64_t sysWorkspace = 0;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = sysWorkspace;

@@ -61,10 +61,11 @@ ge::graphStatus AdaptiveMaxPool3dGradTilingSimt::PostTiling()
 
 ge::graphStatus AdaptiveMaxPool3dGradTilingSimt::GetWorkspaceSize()
 {
-    constexpr int64_t WS_SYS_SIZE = 16 * 1024 * 1024;
+    // Ascend950/arch35 SIMT kernel 不使用 workspace（adaptive_max_pool3d_grad_simt.h:132-136 仅绑定
+    // y/grad/argmax；:172 SyncAll 走硬件同步不占 GM），故不预留系统 workspace。
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = static_cast<size_t>(WS_SYS_SIZE);
+    currentWorkspace[0] = 0;
     return ge::GRAPH_SUCCESS;
 }
 

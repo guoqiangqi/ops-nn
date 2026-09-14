@@ -57,7 +57,8 @@ ge::graphStatus AvgPoolCommonNHWCBigKernelTiling::DoLibApiTiling() { return ge::
 
 ge::graphStatus AvgPoolCommonNHWCBigKernelTiling::GetWorkspaceSize()
 {
-    uint32_t sysWorkspace = WS_SYS_SIZE;
+    // Ascend950/arch35 kernel 不使用 workspace，不预留系统 workspace。
+    uint32_t sysWorkspace = 0;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = sysWorkspace;
