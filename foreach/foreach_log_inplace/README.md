@@ -59,9 +59,3 @@
 ## 约束说明
 
 - 入参`x`单个Tensor列表包含的Tensor数量不超过256个。
-
-## 调用说明
-
-| 调用方式 | 样例代码 | 说明 |
-| --- | --- | --- |
-| aclnn接口 | [test_aclnn_foreach_log_inplace](examples/arch35/test_aclnn_foreach_log_inplace.cpp) | 通过[aclnnForeachLogInplace](docs/aclnnForeachLogInplace.md)接口方式调用ForeachLogInplace算子。 |
