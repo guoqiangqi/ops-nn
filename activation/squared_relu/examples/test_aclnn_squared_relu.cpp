@@ -41,7 +41,7 @@ void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr)
                            size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return );
     for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("mean result[%ld] is: %f\n", i, resultData[i]);
+        LOG_PRINT("output[%ld] is: %f\n", i, resultData[i]);
     }
 }
 
@@ -53,7 +53,7 @@ void PrintInResult(std::vector<int64_t>& shape, void** deviceAddr)
                            size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return );
     for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("mean input[%ld] is: %f\n", i, resultData[i]);
+        LOG_PRINT("input[%ld] is: %f\n", i, resultData[i]);
     }
 }
 
@@ -125,7 +125,7 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 3. 调用CANN算子库API，需要修改为具体的Api名称
-    uint64_t workspaceSize = 16 * 1024 * 1024;
+    uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
 
     PrintInResult(inputShape, &inputDeviceAddr);

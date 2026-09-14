@@ -30,7 +30,7 @@
 ```cpp
 aclnnStatus aclnnHardShrinkGetWorkspaceSize(
     const aclTensor  *self,
-    const aclScalar  *lambd,
+    double            lambd,
     aclTensor        *out,
     uint64_t         *workspaceSize,
     aclOpExecutor    **executor)
@@ -81,11 +81,11 @@ aclnnStatus aclnnHardShrink(
       <td>√</td>
     </tr>
     <tr>
-      <td>lambd（aclScalar*）</td>
+      <td>lambd（double）</td>
       <td>输入</td>
       <td>阈值参数，对应公式中的λ，默认值为0.5。</td>
-      <td><ul><li>不支持空指针。</li></ul></td>
-      <td>FLOAT</td>
+      <td><ul><li>标量属性参数，以double类型按值直接传入，无需构造aclScalar。</li></ul></td>
+      <td>DOUBLE</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -144,7 +144,7 @@ aclnnStatus aclnnHardShrink(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>self、lambd、out存在空指针。</td>
+      <td>self、out存在空指针。</td>
     </tr>
     <tr>
       <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>

@@ -110,7 +110,7 @@ int main()
     // 创建x aclTensor
     ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_BF16, &x);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建scale aclTensor
+    // 创建smoothScales aclTensor
     ret = CreateAclTensor(smoothScalesHostData, smoothScalesShape, &smoothScalesDeviceAddr, aclDataType::ACL_FLOAT,
                           &smoothScales);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
