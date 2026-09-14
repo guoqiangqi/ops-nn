@@ -481,15 +481,17 @@ __aicore__ inline void StoreDhPrev()
 // 每任务写完即对本块 DataCacheCleanAndInvalid（cv-sync 纪律 5：生产者侧刷新）。
 // ------------------------------------------------------------------------------------------------
 __aicore__ inline void TransposeOnePlane(GlobalTensor<DTYPE>& srcGm, GlobalTensor<DTYPE>& dstGm, int64_t rows,
-                                         int64_t cols, int64_t localIdx, int64_t pairStride)
+                                         int64_t cols, int64_t colStart, int64_t colEnd, int64_t localIdx,
+                                         int64_t pairStride)
 {
-    // 簇内归属：仅本平面所属 AIC block 的 AIV 对参与（task 空间按对内序号跨步），
-    // 保证"生产者 ⊆ 本簇、消费者 = 本簇 AIC"，C2V/V2C 簇内信号即完备（范式"没有数据跨 block"）。
+    // 列带归属：本簇仅处理源列 [colStart, colEnd)（= dst 行带），生产/消费同簇闭环，
+    // 全簇并行且不跨 block（范式"没有数据跨 block"）。
     const int64_t groups = (rows + TRANS_GROUP - 1) / TRANS_GROUP;
-    const int64_t totalTasks = groups * cols;
+    const int64_t bandCols = colEnd - colStart;
+    const int64_t totalTasks = groups * bandCols;
     for (int64_t task = localIdx; task < totalTasks; task += pairStride) {
-        const int64_t g = task / cols;
-        const int64_t m = task % cols;
+        const int64_t g = task / bandCols;
+        const int64_t m = colStart + task % bandCols;
         const int64_t r0 = g * TRANS_GROUP;
         const int64_t rCnt = (rows - r0 < TRANS_GROUP) ? (rows - r0) : TRANS_GROUP;
         // 按列收集：源 [rows, cols] 的第 m 列 [r0..r0+rCnt) -> ubTmp[r*8]（fp32 行距 alignPara）
@@ -513,11 +515,14 @@ __aicore__ inline void TransposeGiGhT()
     const int64_t cols = this->H * GRU_GATE_SIZE;
     const int64_t cluster = static_cast<int64_t>(GetBlockIdx()) / AIV_PER_AIC;
     const int64_t localIdx = static_cast<int64_t>(GetBlockIdx()) % AIV_PER_AIC;
-    // dGiT 归 block0（dwIh 的 A 侧）、dGhT 归 block1（dwHh 的 A 侧），与消费 GEMM 同簇
-    if (cluster == 0) {
-        this->TransposeOnePlane(this->workGm.dGiGm, this->dGiTGm, ts, cols, localIdx, AIV_PER_AIC);
-    } else if (cluster == 1) {
-        this->TransposeOnePlane(this->workGm.dGhGm, this->dGhTGm, ts, cols, localIdx, AIV_PER_AIC);
+    // 行带分簇：cluster c 处理列带 [c*band,(c+1)*band)——与 RunBatchedGmms 的 dwI/dwH 行带一致
+    const int64_t numClusters = static_cast<int64_t>(GetBlockNum());
+    const int64_t band = (cols + numClusters - 1) / numClusters;
+    const int64_t c0 = cluster * band;
+    if (c0 < cols) {
+        const int64_t c1 = (cols - c0 < band) ? cols : (c0 + band);
+        this->TransposeOnePlane(this->workGm.dGiGm, this->dGiTGm, ts, cols, c0, c1, localIdx, AIV_PER_AIC);
+        this->TransposeOnePlane(this->workGm.dGhGm, this->dGhTGm, ts, cols, c0, c1, localIdx, AIV_PER_AIC);
     }
 }
 
@@ -526,10 +531,11 @@ __aicore__ inline void TransposeGiGhT()
 // 按 AIV 行切片；每行 CopyInRow(fp32) + CopyOutRow(DTYPE)。
 // ------------------------------------------------------------------------------------------------
 __aicore__ inline void ConvertOnePlane(GlobalTensor<float>& srcGm, GlobalTensor<DTYPE>& dstGm, int64_t rows,
-                                       int64_t cols, int64_t localIdx, int64_t pairStride)
+                                       int64_t cols, int64_t rowStart, int64_t rowEnd, int64_t localIdx,
+                                       int64_t pairStride)
 {
-    // 簇内归属：本平面由同簇 AIC block 独占产出（RunBatchedGmms），AIV 对消费
-    for (int64_t r = localIdx; r < rows; r += pairStride) {
+    // 行带归属：与 RunBatchedGmms 的 C 平面行带一致，同簇生产同簇消费
+    for (int64_t r = rowStart + localIdx; r < rowEnd; r += pairStride) {
         CopyInRow(srcGm, this->ubTmp, r * cols, 1, cols, cols, 0);
         SyncM2toV();
         CopyOutRow(dstGm, this->ubTmp, r * cols, 1, cols, 0, cols);
@@ -545,13 +551,23 @@ __aicore__ inline void ConvertOutputs()
     const int64_t cols3H = this->H * GRU_GATE_SIZE;
     const int64_t cluster = static_cast<int64_t>(GetBlockIdx()) / AIV_PER_AIC;
     const int64_t localIdx = static_cast<int64_t>(GetBlockIdx()) % AIV_PER_AIC;
-    // 平面归属与 RunBatchedGmms 的 block 归属一一对应：block0=dwI / block1=dwH / block2=dx
-    if (cluster == 0) {
-        this->ConvertOnePlane(this->dwIF32Gm, this->outputGm.dwInputGm, cols3H, this->I, localIdx, AIV_PER_AIC);
-    } else if (cluster == 1) {
-        this->ConvertOnePlane(this->dwHF32Gm, this->outputGm.dwHiddenGm, cols3H, this->H, localIdx, AIV_PER_AIC);
-    } else if (cluster == 2) {
-        this->ConvertOnePlane(this->dxF32Gm, this->outputGm.dxGm, this->totalSteps_, this->I, localIdx, AIV_PER_AIC);
+    // 行带分簇：与 RunBatchedGmms 的 C 平面行带一致（dwI/dwH 沿 3H、dx 沿 TS）
+    const int64_t numClusters = static_cast<int64_t>(GetBlockNum());
+    const int64_t band3H = (cols3H + numClusters - 1) / numClusters;
+    const int64_t r0 = cluster * band3H;
+    if (r0 < cols3H) {
+        const int64_t r1 = (cols3H - r0 < band3H) ? cols3H : (r0 + band3H);
+        this->ConvertOnePlane(this->dwIF32Gm, this->outputGm.dwInputGm, cols3H, this->I, r0, r1, localIdx,
+                              AIV_PER_AIC);
+        this->ConvertOnePlane(this->dwHF32Gm, this->outputGm.dwHiddenGm, cols3H, this->H, r0, r1, localIdx,
+                              AIV_PER_AIC);
+    }
+    const int64_t TS = this->totalSteps_;
+    const int64_t bandTS = (TS + numClusters - 1) / numClusters;
+    const int64_t d0 = cluster * bandTS;
+    if (d0 < TS) {
+        const int64_t d1 = (TS - d0 < bandTS) ? TS : (d0 + bandTS);
+        this->ConvertOnePlane(this->dxF32Gm, this->outputGm.dxGm, TS, this->I, d0, d1, localIdx, AIV_PER_AIC);
     }
 }
 

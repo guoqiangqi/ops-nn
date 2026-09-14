@@ -457,25 +457,33 @@ private:
 
     __aicore__ inline void RunBatchedGmms()
     {
-        const int64_t blockIdx = static_cast<int64_t>(GetBlockIdx());
         // 范式铁律（rnn-cv-sync-rounds.md §四）："轮数能塌缩的前提是没有数据跨 block"。C2V 是
-        // 簇内信号：若把三路 GEMM 的 C tile 分摊到多个 AIC block，消费者 AIV 会在别的 block 尚未
-        // 写完其 C tile 时被本 block 的 C2V 提前放行（20260914 实证 dxOUT=[dW行0,行1,0,0]）。
-        // 故每路 GEMM 独占一个 block（blockDim = aicCoreNum >= 3 恒成立）。
-        // dw_ih = dGi^T[3H,TS] x x[TS,I] -> dwIF32[3H,I]
-        if (blockIdx == 0) {
+        // 簇内信号：C 平面跨 block 分摊会让消费者被别的 block 的 C2V 提前放行（20260914 实证
+        // dxOUT=[dW行0,行1,0,0]）。改用【行带分簇】：cluster c 独占 dwI/dwH 的 [c*band,(c+1)*band)
+        // 行带与 dx 的行带——生产（转置/GEMM）与消费（回投）在同一簇内闭环，全 32 簇并行。
+        // dGi/dGh/x/w 等读侧为输入或 AIV 步内写（终轮 V2C 前有全局 SyncAll 覆盖，逐任务 DCCI）。
+        const int64_t blockIdx = static_cast<int64_t>(GetBlockIdx());
+        const int64_t numClusters = static_cast<int64_t>(GetBlockNum());
+        const int64_t M3H = this->H * GRU_GATE_SIZE;
+        const int64_t band3H = (M3H + numClusters - 1) / numClusters;
+        const int64_t m0 = blockIdx * band3H;
+        if (m0 < M3H) {
+            const int64_t mExt = (M3H - m0 < band3H) ? (M3H - m0) : band3H;
+            // dw_ih = dGi^T[3H,TS] x x[TS,I] -> dwIF32[3H,I]
             RunGemmTiles(this->dwIhPlan, this->dGiTGm, this->totalSteps_, this->inputGm.xGm, this->I,
-                         this->dwIF32Gm, this->I, 0, 0, this->dwIhPlan.M, this->dwIhPlan.N);
-        }
-        if (blockIdx == 1) {
+                         this->dwIF32Gm, this->I, m0, 0, mExt, this->dwIhPlan.N);
             // dw_hh = dGh^T[3H,TS] x hPrev[TS,H] -> dwHF32[3H,H]
             RunGemmTiles(this->dwHhPlan, this->dGhTGm, this->totalSteps_, this->workGm.hPrevWsGm, this->H,
-                         this->dwHF32Gm, this->H, 0, 0, this->dwHhPlan.M, this->dwHhPlan.N);
+                         this->dwHF32Gm, this->H, m0, 0, mExt, this->dwHhPlan.N);
         }
-        if (blockIdx == 2) {
-            // dx = dGi[TS,3H] x w_ih[3H,I] -> dxF32[TS,I]
-            RunGemmTiles(this->dxPlan, this->workGm.dGiGm, this->H * GRU_GATE_SIZE, this->inputGm.wInputGm, this->I,
-                         this->dxF32Gm, this->I, 0, 0, this->dxPlan.M, this->dxPlan.N);
+        // dx = dGi[TS,3H] x w_ih[3H,I] -> dxF32[TS,I]（行带沿 TS）
+        const int64_t TS = this->totalSteps_;
+        const int64_t bandTS = (TS + numClusters - 1) / numClusters;
+        const int64_t dx0 = blockIdx * bandTS;
+        if (dx0 < TS) {
+            const int64_t dxExt = (TS - dx0 < bandTS) ? (TS - dx0) : bandTS;
+            RunGemmTiles(this->dxPlan, this->workGm.dGiGm, M3H, this->inputGm.wInputGm, this->I,
+                         this->dxF32Gm, this->I, dx0, 0, dxExt, this->dxPlan.N);
         }
     }
 
