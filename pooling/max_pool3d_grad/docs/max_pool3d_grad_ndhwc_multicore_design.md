@@ -274,3 +274,21 @@ IsCapable 验过的预算与 kernel 实拿的 buffer 严格一致。
 - 首块直写 = avg_pool3d atomicAddNum 思想（静态独占判断，非动态首写者）；
   升级循环线性 +1 vs 库的二分（CalcSplitMaxRows）——线性最坏 1e6 次纯
   算术 host 侧毫秒级，保守保留（二分依赖贪心分布单调性，未证）。
+
+## 14. M3 ST 终态：全绿（2026-09-14 三案闭环）
+
+M3 上机三轮迭代，三个"未切分隐形"案全部指纹定位-一行级修复-复测闭环：
+
+| 案 | 位置 | 隐形条件 | 指纹 |
+|---|---|---|---|
+| M3a（A3 布局量） | ComputeMultiWindowArgmax rowStride/planeStride | rfW==wOutput（D-only） | H/W 切分 gather 错位 |
+| M3b（winBase flat 减法） | ForwardWholeTile 三处 winBase/tileElemBase | rfH==hOutput && rfW==wOutput | 97.6%→99.9%，grad 整份错位 |
+| M3c（CopyOut GM 行映射） | CopyOut 六处行地址 + CopyInGrad loop 结构 | rfH==hOutput（D-only） | 99.9%→100%，(d,h+rfH)↔(d+1,h) |
+
+**坑账第七定律（本案族总结论）：tile 本地 ↔ GM 映射禁止线性假设与 flat 算术，
+必须显式逐轴分解**——布局量（stride/origin）和映射量（行地址/区间）都要按
+tile 实际三维 RF 重算。A3 布局量/winBase/CopyOut 行映射三次不同表象同一根源。
+
+- case 98-101 全绿（H/W 切分 64 核 / 三轴混合 72 blocks）
+- 二分方法论（A3 关闭 debug 分支）一次锁定 M3c 在 backward/CopyOut
+- 验证矩阵终态：101 case（0-101，历史缺口 14/44）
