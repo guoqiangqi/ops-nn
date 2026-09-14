@@ -20,7 +20,7 @@
 #include "cmct/utils/gemm_type.h"
 #include "cmct/utils/constant.h"
 #if defined(WEIGHT_ND) && (defined(WQBMMV2_S8) || defined(WEIGHT_F8_INPUT))
-#include "blaze_b8_convertor.h"
+#include "weight_quant_batch_matmul_v2_blaze.h"
 #define WQBMMV2_BLAZE_B8_AVAILABLE
 #endif
 
