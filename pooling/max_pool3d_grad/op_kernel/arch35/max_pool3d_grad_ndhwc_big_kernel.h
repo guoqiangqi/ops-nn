@@ -420,17 +420,21 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     vlT1_ = 256 / sizeof(T);       // VReg 容量（以 T 元素数计）
     argmaxBufferSize_ = tilingData_.base.argmaxBufferSize;
 
-    // 整图驻留判定：inputBufferSize == wholeTileBytes（tiling 驻留覆写生效的等值
-    // 判定；尾 tile cAligned 更小 → 等值失败 → 逐窗回退）。
-    // P0-26 已破案关闭（2026-09-11）：原 N==1/单 loop 安全门因 ForwardWholeTile
-    // 的 n 偏移少乘 dOutput 而设——N>1 时 argmax 读错平面、值对位置错；一行修复
-    // 后 N∈{2,8,64(跨loop)}×20 全绿，门整体删除，N>1 全量升级驻留路径。
-    // P0-39 M1: 切分 tile 的输入暂存按逐窗口口径（kv×cAligned），驻留整图 DMA
-    // 覆写已跳过 → 等值自然失败；显式加 !isPlaneSplit_ 防御 k=输入 等巧合等值。
+    // 驻留判定（两档等值编码，tiling TryPlaneSplit 写入 inputBufferSize）：
+    //   未切分: inputBufferSize == 整平面 DHW×cAligned×bytes（A1 历史语义）
+    //   切分(M2): inputBufferSize == rfWorst×H×W×cAligned×bytes（halo 驻留档）；
+    //             不等值 → 逐窗档（kvWindowBytes，M1 语义）
+    // 判定用本 tile 实际 rfD（尾 tile 更小 → 等值失败 → 逐窗回退，正确降级）。
+    // P0-26 已破案关闭：N==1/单 loop 安全门随一行修复删除（详见 §16）。
     if (isBigKernel_) {
-        const int64_t wholeTileBytes = tilingData_.base.dOutput * tilingData_.base.hOutput *
-                                       tilingData_.base.wOutput * cOutputAligned_ * sizeof(T);
-        isWholeTileResident_ = (tilingData_.base.inputBufferSize == wholeTileBytes) && !isPlaneSplit_ ? 1 : 0;
+        const int64_t planeBytes = tilingData_.base.dOutput * tilingData_.base.hOutput *
+                                   tilingData_.base.wOutput * cOutputAligned_ * sizeof(T);
+        const int64_t rfBytes = (rfDEnd_ - rfDStart_) * tilingData_.base.hOutput * tilingData_.base.wOutput *
+                                cOutputAligned_ * sizeof(T);
+        isWholeTileResident_ = (tilingData_.base.inputBufferSize == planeBytes ||
+                                tilingData_.base.inputBufferSize == rfBytes) ?
+                                   1 :
+                                   0;
     }
 }
 
@@ -740,12 +744,24 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         // 而隐形；N>1 驻留时 core 1 从 flat=H*W 处读 x → argmax 全错位——
         // 指纹：diff 全在 n≥1 区、值对位置错、58=2×29 通道、99.5804% 精确吻合）
         const int64_t nOffset = (nAxisIndex_ * nOutputActual_ + nIdx) * tilingData_.base.dOutput * inHw;
-        const int64_t tileInOffset = nOffset * cDim_ + cAxisGradOffset_;
+        // P0-39 M2: 驻留范围 = 本 tile 感受野 [rfDStart_, rfDEnd_)（未切分
+        // rfDStart_=0/rfDEnd_=dOutput 与历史整平面语义逐字节一致）。
+        // tile 布局 [rfD][H][W][cAligned]，DMA loopD=rfD、GM 基址 D 项=rfDStart_。
+        const int64_t rfD = rfDEnd_ - rfDStart_;
+        // P0-39 M2b 修复：nOffset 为 flat 单位（×dOutput×inHw），rfDStart_ 为平面
+        // 索引 —— 相加必须先 ×inHw（原少乘：tile0 的 rfDStart_=0 隐形，rfDStart_>0
+        // 的 tile DMA 从平面内错误偏移读数 → argmax 全位移；case93 指纹：首个
+        // diff 恰在 d=rfDStart_(tile1)、值对位置错、fp16/fp32 同构）
+        const int64_t tileInOffset = (nOffset + rfDStart_ * inHw) * cDim_ + cAxisGradOffset_;
         // 整 tile 当作一个"全尺寸窗口"走已验证的 LoopMode DMA（字节精确行距，
         // 兼容 C 非 32B 块对齐；CopyInMultiRows_3D 的 dst 行距 = blockLen*cOutputAligned_）
-        CopyInMultiRows_3D(tileInOffset, tilingData_.base.wOutput, tilingData_.base.hOutput, tilingData_.base.dOutput);
+        CopyInMultiRows_3D(tileInOffset, tilingData_.base.wOutput, tilingData_.base.hOutput, rfD);
         LocalTensor<T> xLocal = inputQue_.template DeQue<T>();
         __local_mem__ T* xTileAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
+        // 命题6（P0-26 纪律）：扫描寻址 = tile 本地 flat（全局 origin −
+        // rfDStart_·inHw）；argmax 存储值 = 全局 flat（反向 gather 依赖）。
+        // 未切分 rfDStart_=0 → 本地 == 全局，历史路径逐值不变。
+        const int64_t rfBase = rfDStart_ * inHw;
         for (int64_t dIdx = 0; dIdx < dArgmaxActual_; dIdx++) {
             for (int64_t hIdx = 0; hIdx < hArgmaxActual_; hIdx++) {
                 if (a3On) {
@@ -765,7 +781,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                             const int64_t storeBase = ((nIdx * dArgmaxActual_ + dIdx) * hArgmaxActual_ + hIdx) *
                                                           wArgmaxActual_ +
                                                       wBase;
-                            ComputeMultiWindowArgmax((__ubuf__ T*)xTileAddr, curOriginIndex * cOutputAligned_,
+                            ComputeMultiWindowArgmax((__ubuf__ T*)xTileAddr, (curOriginIndex - rfBase) * cOutputAligned_,
                                                       curOriginIndex, curKW, curKH, curKD, wFactor,
                                                       storeBase * cOutputActual_);
                             continue;
@@ -784,7 +800,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                                                        wArgmaxActual_ +
                                                    wIdx;
                             bufferOffset = bufferOffset * cOutputActual_;
-                            __local_mem__ T* winBase = xTileAddr + curOriginIndex * cOutputAligned_;
+                            __local_mem__ T* winBase = xTileAddr + (curOriginIndex - rfBase) * cOutputAligned_;
                             ComputeSingleArgmax<false>(winBase, rowStride, planeStride, curKW, curKH, curKD,
                                                        curOriginIndex, bufferOffset);
                         }
@@ -804,7 +820,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                     int64_t bufferOffset = ((nIdx * dArgmaxActual_ + dIdx) * hArgmaxActual_ + hIdx) * wArgmaxActual_ +
                                            wIdx;
                     bufferOffset = bufferOffset * cOutputActual_;
-                    __local_mem__ T* winBase = xTileAddr + curOriginIndex * cOutputAligned_;
+                    __local_mem__ T* winBase = xTileAddr + (curOriginIndex - rfBase) * cOutputAligned_;
                     ComputeSingleArgmax<false>(winBase, rowStride, planeStride, curKW, curKH, curKD, curOriginIndex,
                                                bufferOffset);
                 }
