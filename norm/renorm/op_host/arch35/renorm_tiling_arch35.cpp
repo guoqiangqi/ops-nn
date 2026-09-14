@@ -342,7 +342,7 @@ static ge::graphStatus GetScalarParams(gert::TilingContext* context, float& p, f
                 return ge::GRAPH_FAILED);
 
     // 确定 normMode
-    if (maxNorm == 0.0f) {
+    if (IsFloatEqual(maxNorm, 0.0f)) {
         normMode = NORM_MODE_MAXNORM_ZERO;
     } else if (IsFloatEqual(p, 0.0f)) {
         normMode = NORM_MODE_P_ZERO;
@@ -583,7 +583,7 @@ static bool IsPInfMaxFallbackShape(const RenormShape& shape)
 static bool IsBatchedRaIntegerPowerShape(const RenormShape& shape)
 {
     const bool integerPower = std::isfinite(shape.p) && shape.p >= 3.0f && shape.p <= 9.0f &&
-                              shape.p == std::floor(shape.p);
+                              IsFloatEqual(shape.p, std::floor(shape.p));
     const int64_t rowBytes = shape.sliceCount * static_cast<int64_t>(sizeof(float));
     return shape.dataType == ge::DT_FLOAT && shape.normMode == NORM_MODE_P_POSITIVE && shape.blockSize == 1 &&
            integerPower && shape.sliceCount >= 8 && shape.sliceCount <= 32 && shape.numBlocks >= (1LL << 16) &&
@@ -598,7 +598,7 @@ static bool IsBatchedRaIntegerPowerShape(const RenormShape& shape)
 static bool NeedsCompensatedIntegerPowerTile(const RenormShape& shape)
 {
     const bool integerPower = std::isfinite(shape.p) && shape.p >= 7.0f && shape.p <= 16.0f &&
-                              shape.p == std::floor(shape.p);
+                              IsFloatEqual(shape.p, std::floor(shape.p));
     return shape.dataType == ge::DT_FLOAT && shape.normMode == NORM_MODE_P_POSITIVE && shape.blockSize == 1 &&
            shape.sliceCount >= 8 && shape.sliceCount <= 32 && shape.numBlocks >= (1LL << 20) &&
            shape.totalElements >= (1LL << 24) && integerPower;
@@ -923,7 +923,7 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
                                     numBlocks == 1 && totalElements == 488376000;
     bool needInnerSplitCopyKernel = needInnerSplitTemplate && dataType == ge::DT_FLOAT16 &&
                                     normMode == NORM_MODE_P_INF && sliceCount == 16 && blockSize == 2076928 &&
-                                    numBlocks == 1 && maxNorm == 74.0f;
+                                    numBlocks == 1 && IsFloatEqual(maxNorm, 74.0f);
     // The isolated H3 key reduces max(abs(x)) in FP16 and casts only one
     // scalar per tile. The source is FP16, so this preserves the exact p=inf
     // maximum while avoiding a full-tile FP32 expansion.
@@ -1127,7 +1127,7 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
                                        (p >= 90.0f && sliceCount <= 16 && blockSize <= 16 && numBlocks >= 50000 &&
                                         totalElements >= 4000000));
     bool needDensePositiveIntegerPowerKernel = needDensePositivePackedKernel && normMode == NORM_MODE_P_POSITIVE &&
-                                               p >= 3.0f && p <= 100.0f && p == std::floor(p) &&
+                                               p >= 3.0f && p <= 100.0f && IsFloatEqual(p, std::floor(p)) &&
                                                totalReduceCount >= coreNum * 8 &&
                                                (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) &&
                                                (sliceCount * blockSize) <= 512 &&
@@ -1154,7 +1154,7 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
                                    IsFloatEqual(p, 90.0f) && sliceCount == 16 && blockSize == 7 && numBlocks == 86352 &&
                                    totalElements == 9671424;
     bool needCompactIntegerPower = needCase310IntegerPower ||
-                                   (normMode == NORM_MODE_P_POSITIVE && p == std::floor(p) &&
+                                   (normMode == NORM_MODE_P_POSITIVE && IsFloatEqual(p, std::floor(p)) &&
                                     ((dataType == ge::DT_FLOAT &&
                                       ((IsFloatEqual(p, 9.0f) && sliceCount == 20 && blockSize == 9 &&
                                         numBlocks == 30583 && totalElements == 5504940) ||
@@ -1190,7 +1190,7 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
                                              totalElements >= DENSE_P_INF_MIN_TOTAL_ELEMENTS &&
                                              totalElements <= 8000000 && totalReduceCount >= coreNum * 8 &&
                                              canUseTemplateC;
-    bool needPackedB1IntegerPowerKernel = needPackedB1MediumDirectPowKernel && p == std::floor(p);
+    bool needPackedB1IntegerPowerKernel = needPackedB1MediumDirectPowKernel && IsFloatEqual(p, std::floor(p));
     bool needPackedB1ContiguousIntegerPowerKernel = needPackedB1IntegerPowerKernel && sliceCount >= 8 &&
                                                     sliceCount <= 9 && sliceCount * typeSize < MIN_UB_ALIGN;
     // A5's vector Log/Exp pipeline is faster than the generic integer-power
