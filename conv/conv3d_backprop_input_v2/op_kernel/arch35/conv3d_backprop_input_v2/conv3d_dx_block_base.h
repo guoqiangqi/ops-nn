@@ -72,9 +72,9 @@ protected:
     static constexpr Convolution3DBackprop::CubeFormat yCubeFormat = GetFormat(yFormat);
     static constexpr Convolution3DBackprop::CubeFormat biasCubeFormat = GetFormat(biasFormat);
     // Direct FZ 不执行 AIV transdata。
-    static constexpr bool isDirectFzLoadB1 = Convolution3DBackprop::IsDirectFzLoadB1(b1Condition);
+    static constexpr bool isDirectFzLoadB1 = (b1Condition == TPL_FZ_GM_TO_L1);
     static constexpr bool needRuntimeGroupTransdata =
-        Convolution3DBackprop::NeedRuntimeGroupTransdata(groupMode, b1Condition);
+        (groupMode == TPL_GROUP_MODE_ENLARGE && b1Condition != TPL_FZ_GM_TO_L1);
     using filterDxType = Convolution3DBackprop::ConvType<TPosition::GM, filterCubeFormat, filterType>;
     using inputSizeDxType = Convolution3DBackprop::ConvType<TPosition::GM, Convolution3DBackprop::CubeFormat::ND,
                                                             int32_t>;
