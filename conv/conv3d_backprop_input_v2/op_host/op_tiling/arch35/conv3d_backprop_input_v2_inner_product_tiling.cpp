@@ -404,7 +404,7 @@ bool Conv3DDXV2InnerProductTiling::IsDirectFz() const
     // Direct FZ 仅支持 A16W8（前置 TransData 已完成组内 C/N 转置布局）。
     const bool isA16W8 = dtypeByteL0a_ == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
                          dtypeByteL0b_ == ge::GetSizeByDataType(ge::DT_INT8);
-    return isA16W8 && IsSocVersionFuse(context_) &&
+    return IsSocVersionFuse(context_) && isA16W8 &&
            static_cast<ge::Format>(ge::GetPrimaryFormat(runInfo_.filterFormat)) == ge::FORMAT_FRACTAL_Z;
 }
 
@@ -1398,8 +1398,7 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
     }
 
     uint64_t bL1Size = 0;
-    const bool isDirectFz = IsSocVersionFuse(context_) && IsDirectFz();
-    if (isDirectFz) {
+    if (IsDirectFz()) {
         uint64_t bMatrixByteSize = 0;
         if (!ValidateDirectFzB1Copy(l1Params, l0Params, bMatrixByteSize)) {
             return false;
@@ -1438,10 +1437,6 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
                                          ge::GetSizeByDataType(ge::DT_INT32) :
                                          ge::GetSizeByDataType(ge::DT_FLOAT);
         biasSize = Ops::Base::CeilAlign(dtypeByteBtBuffer * l0Params.baseN, static_cast<uint64_t>(BYTE_64));
-    }
-    if (isDirectFz) {
-        // 校验 Direct FZ 的 L1 总占用。
-        return aL1Size + bL1Size + biasSize + scaleSize <= platformInfo_.l1_size;
     }
     // 移除 IsSocVersionFuse 条件，统一在所有场景下计算
     return aL1Size + bL1Size + biasSize + scaleSize < platformInfo_.l1_size;
