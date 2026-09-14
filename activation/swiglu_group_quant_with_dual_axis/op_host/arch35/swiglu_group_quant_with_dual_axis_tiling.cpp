@@ -221,13 +221,14 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::BuildPlan()
     const int64_t scale1Unit = ((rowFactor_ * ((dFactor_ + 31) / 32 + 1) + 63) / 64) * 256;
     const int64_t scale1Bytes = scale1Unit;
     const int64_t inv1Bytes = Align32(rowFactor_ * Align32(((dFactor_ + 7) / 8) * 4));
+    const int64_t axis2MaxBytes = Align32(2 * dFactor_ * 4);
     const int64_t scale2Bytes = Align32(2 * dFactor_);
     const int64_t inv2Bytes = 0;
     const int64_t originBytes = (flags_ & V2_OUTPUT_ORIGIN) == 0 ? 0 : Align32(rowFactor_ * dFactor_ * 2);
     // Weight stays in its declared dtype in UB and is widened in vector registers.
     const int64_t weightBytes = (flags_ & V2_HAS_WEIGHT) == 0 ? 0 : Align32(rowFactor_ * 4);
-    plannedBytes_ = inputBytes + uBytes + yBytes + scale1Bytes + inv1Bytes + scale2Bytes + inv2Bytes + originBytes +
-                    weightBytes + kUbGuardBytes;
+    plannedBytes_ = inputBytes + uBytes + yBytes + scale1Bytes + inv1Bytes + axis2MaxBytes + scale2Bytes + inv2Bytes +
+                    originBytes + weightBytes + kUbGuardBytes;
     OP_CHECK_IF(plannedBytes_ > static_cast<int64_t>(ubSize_),
                 OP_LOGE(context_->GetNodeName(), "V2 UB plan %ld exceeds available %lu", plannedBytes_, ubSize_),
                 return ge::GRAPH_FAILED);
