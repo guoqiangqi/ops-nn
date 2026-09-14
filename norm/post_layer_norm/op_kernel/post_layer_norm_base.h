@@ -37,7 +37,7 @@ public:
         colNum_ = tilingData.numLastDim;
         // TTK 第2轮修复: fast 模式 UB 行布局按 32B 对齐（fp16 16 元素），
         // 消除 rid×colNum 行首偏移非对齐导致的向量指令崩溃（numCol%16!=0 场景）
-        ubRowStride_ = RoundUp(colNum_);
+        ubRowStride_ = ops::CeilAlign(colNum_, 16U);
         uint32_t rowNumPerCore = tilingData.nlFirstdimPerCore;
         uint32_t rowNumLastCore = tilingData.lFirstdimPerCore;
         uint32_t rowNumPerTimes = tilingData.firstDimPerTimes;
@@ -62,12 +62,12 @@ public:
         gammaGm.SetGlobalBuffer((__gm__ T*)gamma);
         betaGm.SetGlobalBuffer((__gm__ T*)beta);
 
-        pipe.InitBuffer(xQue, BUFFER_NUM, rowNumPerStep_ * RoundUp(sliceSize_) * sizeof(T));
-        pipe.InitBuffer(yQue, BUFFER_NUM, rowNumPerStep_ * RoundUp(sliceSize_) * sizeof(T));
-        pipe.InitBuffer(betaQue, BUFFER_NUM, RoundUp(sliceSize_) * sizeof(T));
-        pipe.InitBuffer(gammaQue, BUFFER_NUM, RoundUp(sliceSize_) * sizeof(T));
-        pipe.InitBuffer(xBufFp32, RoundUp(sliceSize_) * sizeof(float));
-        pipe.InitBuffer(yBufFp32, RoundUp(sliceSize_) * sizeof(float));
+        pipe.InitBuffer(xQue, BUFFER_NUM, rowNumPerStep_ * ops::CeilAlign(sliceSize_, 16U) * sizeof(T));
+        pipe.InitBuffer(yQue, BUFFER_NUM, rowNumPerStep_ * ops::CeilAlign(sliceSize_, 16U) * sizeof(T));
+        pipe.InitBuffer(betaQue, BUFFER_NUM, ops::CeilAlign(sliceSize_, 16U) * sizeof(T));
+        pipe.InitBuffer(gammaQue, BUFFER_NUM, ops::CeilAlign(sliceSize_, 16U) * sizeof(T));
+        pipe.InitBuffer(xBufFp32, ops::CeilAlign(sliceSize_, 16U) * sizeof(float));
+        pipe.InitBuffer(yBufFp32, ops::CeilAlign(sliceSize_, 16U) * sizeof(float));
         yLocalFp32 = yBufFp32.Get<float>();
         xLocalFp32 = xBufFp32.Get<float>();
         xLocalFp16 = xBufFp32.Get<T>();
