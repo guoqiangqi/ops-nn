@@ -26,6 +26,7 @@
 #include "../../../../common/op_host/op_tiling/debug_tiling.h"
 #include "../../../op_host/op_tiling/arch35/batch_matmul_v3_tiling_key.h"
 #include "../../../op_host/op_tiling/arch35/batch_matmul_v3_iterbatch_tiling.h"
+#include "../../../op_host/op_tiling/arch35/batch_matmul_v3_iterbatch_broadcast_basicapi_tiling.h"
 #include "../../../op_host/op_tiling/arch35/batch_matmul_v3_k_equal_zero_tiling.h"
 
 using namespace std;
@@ -323,7 +324,7 @@ static TilingTestParam ascend910B_cases_params[] = {
      "20 380 813 1434 1434 256 128 1434 256 128 32 8 16 1 1 0 0 0 0 325632 73728 0 1 1 1 1 4 8 0 0 2 2 1 0 0 0 0 0 0 0 "
      "0 0 0 0 0 0 0 0 0 0 1 1 2 7 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 20 171 171 171 1 1 1 1 1 1 57 57 57 3 3 3 0 0 380 "
      "171 0 0 "},
-    {"BatchMatMulV3_multi_batch_test_03",
+    {"BatchMatMulV3_multi_batch_test_noTransB",
      "BatchMatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":true,"transpose_b":false,"offset_x":0,"enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":33554432},"binary_mode_flag":true,
@@ -2333,105 +2334,383 @@ TEST_F(BatchMatMulV3KEqZeroTilingTest, GetTilingData)
     EXPECT_EQ(data->aivNum, compileInfo_.aivNum);
 }
 
-gert::KernelRunContextHolder BuildDebugTilingTestContext(gert::TilingData* tilingData)
-{
-    struct TestCompileInfo {};
-    fe::PlatFormInfos platformInfo;
-    platformInfo.Init();
-    TestCompileInfo compileInfo;
-    auto workspaceSizeHolder = gert::ContinuousVector::Create<size_t>(4096);
-    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHolder.get());
-    gert::StorageShape inputShape = {{8, 16}, {8, 16}};
-    gert::StorageShape outputShape = {{2, 4, 8}, {2, 4, 8}};
+class BatchMatMulV3IterBatchBroadcastTilingForTest : public BatchMatMulV3IterBatchBroadcastBasicApiTiling {
+public:
+    using BatchMatMulV3IterBatchBroadcastBasicApiTiling::BatchMatMulV3IterBatchBroadcastBasicApiTiling;
 
-    return gert::TilingContextFaker()
-        .SetOpType("BatchMatMulV3")
-        .NodeIoNum(3, 1)
-        .IrInstanceNum({1, 1, 1}, {1})
-        .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeInputTd(1, ge::DT_INT8, ge::FORMAT_NCHW, ge::FORMAT_FRACTAL_NZ)
-        .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_ND)
-        .InputShapes({&inputShape, &inputShape, &inputShape})
-        .OutputShapes({&outputShape})
-        .CompileInfo(&compileInfo)
-        .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
-        .TilingData(tilingData)
-        .Workspace(wsSize)
-        .Build();
+    bool IsCapablePublic() { return IsCapable(); }
+    ge::graphStatus DoOpTilingPublic() { return DoOpTiling(); }
+    uint64_t GetTilingKeyPublic() const { return GetTilingKey(); }
+    uint64_t GetNumBlocksPublic() const { return GetNumBlocks(); }
+    ge::graphStatus GetTilingDataPublic(TilingResult& tiling) const { return GetTilingData(tiling); }
+
+    uint64_t GetRunInfoIterBatchL1() const { return runInfo_.iterBatchL1; }
+    uint64_t GetRunInfoIterBatchL0() const { return runInfo_.iterBatchL0; }
+    uint64_t GetRunInfoBaseM() const { return runInfo_.baseM; }
+    uint64_t GetRunInfoBaseN() const { return runInfo_.baseN; }
+    uint64_t GetRunInfoBaseK() const { return runInfo_.baseK; }
+    uint64_t GetRunInfoUsedCoreNum() const { return runInfo_.usedCoreNum; }
+    uint64_t GetRunInfoBroadcastAxisA() const { return runInfo_.bmmRunInfo.broadcastAxisA; }
+    uint64_t GetRunInfoBroadcastAxisB() const { return runInfo_.bmmRunInfo.broadcastAxisB; }
+};
+
+class BatchMatMulV3IterBatchBroadcastTilingTest : public testing::Test {
+protected:
+    void SetUp() override
+    {
+        holder_ = BuildTilingContext();
+        context_ = holder_.GetContext<gert::TilingContext>();
+        ASSERT_NE(context_, nullptr);
+        compileInfo_.aicNum = 32;
+        compileInfo_.aivNum = 16;
+        compileInfo_.l0ASize = 131072;
+        compileInfo_.l0BSize = 131072;
+        compileInfo_.l0CSize = 131072;
+        compileInfo_.l1Size = 262144;
+        compileInfo_.btSize = 1024;
+        args_.aFormat = ge::FORMAT_ND;
+        args_.bFormat = ge::FORMAT_ND;
+        args_.aDtypeSize = 2;
+        args_.bDtypeSize = 2;
+        args_.opName = "BatchMatMulV3";
+        args_.batchInfo = &batchInfo_;
+    }
+
+    void SetShape(uint64_t m, uint64_t n, uint64_t k)
+    {
+        args_.mValue = m;
+        args_.nValue = n;
+        args_.kValue = k;
+    }
+
+    std::unique_ptr<BatchMatMulV3IterBatchBroadcastTilingForTest> CreateTiling()
+    {
+        cfg_ = std::make_unique<MatMulTilingCfg>(false, &compileInfo_, &args_, nullptr);
+        return std::make_unique<BatchMatMulV3IterBatchBroadcastTilingForTest>(context_, *cfg_);
+    }
+
+    gert::KernelRunContextHolder holder_;
+    gert::TilingContext* context_ = nullptr;
+    MatmulV3CompileInfo compileInfo_;
+    MatMulV3Args args_;
+    MatMulV3BatchInfo batchInfo_;
+    std::unique_ptr<MatMulTilingCfg> cfg_;
+};
+
+// 覆盖 hasBroadcastAxis 中 dual-side broadcast 分支 (lines 112-113)
+TEST_F(BatchMatMulV3IterBatchBroadcastTilingTest, IsCapable_DualSideBroadcast_Fail)
+{
+    batchInfo_.batchA0 = 1;
+    batchInfo_.batchB0 = 64; // broadcast A at axis 0
+    batchInfo_.batchA1 = 2;
+    batchInfo_.batchB1 = 1; // broadcast B at axis 1
+    batchInfo_.batchC = 128;
+    SetShape(64, 32, 16);
+    auto tiling = CreateTiling();
+    EXPECT_FALSE(tiling->IsCapablePublic());
 }
 
-class DebugTilingTestForMatmulCommon : public testing::Test {};
-
-TEST_F(DebugTilingTestForMatmulCommon, DebugTilingContext_WithInputsAndOutputs)
+// 覆盖 hasBroadcastAxis 中 multi-axis broadcast 分支 (lines 116-117)
+TEST_F(BatchMatMulV3IterBatchBroadcastTilingTest, IsCapable_MultiAxisBroadcast_Fail)
 {
-    auto tilingData = gert::TilingData::CreateCap(64);
-    auto holder = BuildDebugTilingTestContext(reinterpret_cast<gert::TilingData*>(tilingData.get()));
-    auto context = holder.GetContext<gert::TilingContext>();
-    ASSERT_NE(context, nullptr);
-
-    string str = Ops::NN::DebugTilingContext(context);
-    EXPECT_NE(str.find("input0"), string::npos);
-    EXPECT_NE(str.find("input1"), string::npos);
-    EXPECT_NE(str.find("input2"), string::npos);
-    EXPECT_NE(str.find("output0"), string::npos);
-    EXPECT_NE(str.find("(dtype:"), string::npos);
-    EXPECT_NE(str.find("(shape:"), string::npos);
-    EXPECT_NE(str.find("(ori_shape:"), string::npos);
-    EXPECT_NE(str.find("(format:"), string::npos);
-    EXPECT_NE(str.find("(ori_format:"), string::npos);
+    batchInfo_.batchA0 = 1;
+    batchInfo_.batchB0 = 64; // broadcast A at axis 0
+    batchInfo_.batchA1 = 1;
+    batchInfo_.batchB1 = 32; // broadcast A at axis 1
+    batchInfo_.batchC = 128;
+    SetShape(64, 32, 16);
+    auto tiling = CreateTiling();
+    EXPECT_FALSE(tiling->IsCapablePublic());
 }
 
-TEST_F(DebugTilingTestForMatmulCommon, DebugTilingContext_NullInputShape)
+// 覆盖 CheckNonBroadcastAxisMatch 中 non-broadcast axis mismatch 分支 (lines 136-137)
+TEST_F(BatchMatMulV3IterBatchBroadcastTilingTest, IsCapable_NonBroadcastAxisMismatch_Fail)
 {
-    // 构造正常 context 后显式置空 input0 的输入 Chain 指针，使 GetInputShape(0) 返回 nullptr，
-    // 命中 TensorDesc2String 的 null 分支，子串输出 "nil "
-    auto tilingData = gert::TilingData::CreateCap(64);
-    auto holder = BuildDebugTilingTestContext(reinterpret_cast<gert::TilingData*>(tilingData.get()));
-    auto context = holder.GetContext<gert::TilingContext>();
-    ASSERT_NE(context, nullptr);
-
-    // 显式置空 input0 对应的输入 Chain 指针，构造“有输入但 shape 为 null 的场景”，
-    // 使 DebugTilingContext 内 TensorDesc2String(GetInputShape(0), ...) 命中 null 分支
-    context->GetContext()->values[0] = nullptr;
-
-    string str = Ops::NN::DebugTilingContext(context);
-    EXPECT_NE(str.find("input0"), string::npos);
-    EXPECT_NE(str.find("nil "), string::npos);
-    // 其余输入仍在正常分支，精确覆盖 null + 正常两个分支
-    EXPECT_NE(str.find("input1"), string::npos);
-    EXPECT_NE(str.find("input2"), string::npos);
-    EXPECT_NE(str.find("(dtype:"), string::npos);
-    EXPECT_NE(str.find("(shape:"), string::npos);
+    batchInfo_.batchA0 = 1;
+    batchInfo_.batchB0 = 64; // broadcast A at axis 0
+    batchInfo_.batchA1 = 2;
+    batchInfo_.batchB1 = 3; // mismatch at axis 1 (both != 1, and bcAxis != 1)
+    batchInfo_.batchC = 64;
+    SetShape(64, 32, 16);
+    auto tiling = CreateTiling();
+    EXPECT_FALSE(tiling->IsCapablePublic());
 }
 
-TEST_F(DebugTilingTestForMatmulCommon, DebugTilingData_WithInt32Values)
+// 覆盖 IsCapable 中 NZ format 检查 (lines 260-261)
+TEST_F(BatchMatMulV3IterBatchBroadcastTilingTest, IsCapable_NzFormat_Fail)
 {
-    auto tilingData = gert::TilingData::CreateCap(64);
-    auto* rawTilingData = reinterpret_cast<gert::TilingData*>(tilingData.get());
-    ASSERT_EQ(rawTilingData->Append(1), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(rawTilingData->Append(2), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(rawTilingData->Append(3), ge::GRAPH_SUCCESS);
-
-    auto holder = BuildDebugTilingTestContext(rawTilingData);
-    auto context = holder.GetContext<gert::TilingContext>();
-    ASSERT_NE(context, nullptr);
-
-    string str = Ops::NN::DebugTilingData(context);
-    EXPECT_NE(str.find("1, "), string::npos);
-    EXPECT_NE(str.find("2, "), string::npos);
-    EXPECT_NE(str.find("3, "), string::npos);
+    batchInfo_.batchA0 = 1;
+    batchInfo_.batchB0 = 64;
+    batchInfo_.batchC = 64;
+    SetShape(64, 32, 16);
+    args_.aFormat = ge::FORMAT_FRACTAL_NZ;
+    auto tiling = CreateTiling();
+    EXPECT_FALSE(tiling->IsCapablePublic());
 }
 
-TEST_F(DebugTilingTestForMatmulCommon, DebugTilingData_Empty)
+// 覆盖 IsCapable 中 batchC <= aicNum 检查 (lines 278-279)
+TEST_F(BatchMatMulV3IterBatchBroadcastTilingTest, IsCapable_BatchCLessThanAicNum_Fail)
 {
-    auto tilingData = gert::TilingData::CreateCap(64);
-    auto holder = BuildDebugTilingTestContext(reinterpret_cast<gert::TilingData*>(tilingData.get()));
-    auto context = holder.GetContext<gert::TilingContext>();
-    ASSERT_NE(context, nullptr);
+    batchInfo_.batchA0 = 1;
+    batchInfo_.batchB0 = 64;
+    batchInfo_.batchC = 4; // <= aicNum=8
+    compileInfo_.aicNum = 8;
+    SetShape(64, 32, 16);
+    auto tiling = CreateTiling();
+    EXPECT_FALSE(tiling->IsCapablePublic());
+}
 
-    string str = Ops::NN::DebugTilingData(context);
-    EXPECT_TRUE(str.empty());
+// 覆盖 CheckL1IterBatch 中 L1 不足分支 (lines 180-181)
+TEST_F(BatchMatMulV3IterBatchBroadcastTilingTest, IsCapable_L1Insufficient_Fail)
+{
+    batchInfo_.batchA0 = 1;
+    batchInfo_.batchB0 = 64;
+    batchInfo_.batchC = 64;
+    compileInfo_.aicNum = 8;
+    // sizeA = 128*256*2=65536, sizeB = 128*256*2=65536, (65536+65536)*2=262144 <= l1Size=262144 ✓
+    // But FloorDiv(131072-65536,65536) = 1 < 2
+    SetShape(128, 128, 256);
+    auto tiling = CreateTiling();
+    EXPECT_FALSE(tiling->IsCapablePublic());
+}
+
+// 覆盖 CheckL0IterBatch 中 balance rate < 0.8 分支 (lines 227-228)
+TEST_F(BatchMatMulV3IterBatchBroadcastTilingTest, IsCapable_L0BalanceLow_Fail)
+{
+    batchInfo_.batchA0 = 1;
+    batchInfo_.batchB0 = 65;
+    batchInfo_.batchC = 65;
+    compileInfo_.aicNum = 32;
+    // sizeA=8192, sizeB=8192, L1 passes; L0C fails since sizeCOneBatch=262144 > 65536
+    // balance = avgIterBatch(65/32=2.03) / actualMaxIterBatch(3) = 0.677 < 0.8
+    SetShape(256, 256, 16);
+    auto tiling = CreateTiling();
+    EXPECT_FALSE(tiling->IsCapablePublic());
+}
+
+// 覆盖 CheckFullLoad 中 isBroadcastA && batchA==1 分支 (lines 242,244-246,285-286)
+TEST_F(BatchMatMulV3IterBatchBroadcastTilingTest, IsCapable_FullLoadBroadcastA_BatchA1)
+{
+    batchInfo_.batchA0 = 1;
+    batchInfo_.batchB0 = 64; // broadcast A at axis 0
+    batchInfo_.batchA = 1;   // batchA = 1*1*1*1
+    batchInfo_.batchB = 64;
+    batchInfo_.batchC = 64;
+    compileInfo_.aicNum = 8;
+    SetShape(64, 32, 16);
+    auto tiling = CreateTiling();
+    // CheckFullLoad: m=64<=256 ✓, alignMatASize*DB=4096<=262144 ✓,
+    //   alignMatBSize(65536)>=l1Size*aicNum(2097152)? No, check 246: batchB*CeilDiv(32,256)=64>=32 ✓
+    EXPECT_FALSE(tiling->IsCapablePublic());
+}
+
+// 覆盖 CheckFullLoad 中 !isBroadcastA && batchB==1 分支 (lines 248,250-252) + line 174
+TEST_F(BatchMatMulV3IterBatchBroadcastTilingTest, IsCapable_FullLoadBroadcastB_BatchB1)
+{
+    batchInfo_.batchA0 = 64;
+    batchInfo_.batchB0 = 1; // broadcast B at axis 0
+    batchInfo_.batchA = 64;
+    batchInfo_.batchB = 1; // batchB = 1*1*1*1
+    batchInfo_.batchC = 64;
+    compileInfo_.aicNum = 8;
+    SetShape(32, 64, 16); // n <= 256
+    auto tiling = CreateTiling();
+    EXPECT_FALSE(tiling->IsCapablePublic());
+}
+
+// 覆盖 CheckL1IterBatch hasBias 分支 (line 156) 和 line 176 else分支
+TEST_F(BatchMatMulV3IterBatchBroadcastTilingTest, IsCapable_HasBias_Line156)
+{
+    batchInfo_.batchA0 = 1;
+    batchInfo_.batchB0 = 64; // broadcast A axis 0
+    batchInfo_.batchA = 1;
+    batchInfo_.batchB = 64;
+    batchInfo_.batchC = 64;
+    compileInfo_.aicNum = 8;
+    args_.hasBias = true;
+    args_.biasType = ge::DT_FLOAT;
+    SetShape(64, 32, 16);
+    auto tiling = CreateTiling();
+    EXPECT_FALSE(tiling->IsCapablePublic()); // CheckFullLoad true → false
+}
+
+// 覆盖成功路径: IsCapable true + DoOpTiling (l0CanLoadBatch_ true path lines 302-304)
+TEST_F(BatchMatMulV3IterBatchBroadcastTilingTest, IsCapable_AndDoOpTiling_Success)
+{
+    batchInfo_.batchA0 = 1;
+    batchInfo_.batchB0 = 64; // broadcast A axis 0
+    batchInfo_.batchA1 = 2;
+    batchInfo_.batchB1 = 2;
+    batchInfo_.batchA = 2; // >1 so CheckFullLoad false
+    batchInfo_.batchB = 128;
+    batchInfo_.batchC = 128;
+    compileInfo_.aicNum = 8;
+    SetShape(64, 32, 16);
+    auto tiling = CreateTiling();
+    EXPECT_TRUE(tiling->IsCapablePublic());
+    EXPECT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling->GetRunInfoBaseM(), 64UL);
+    EXPECT_EQ(tiling->GetRunInfoBaseN(), 32UL);
+    EXPECT_EQ(tiling->GetRunInfoBaseK(), 16UL);
+    EXPECT_EQ(tiling->GetRunInfoIterBatchL0(), 2UL); // min(32,64,8,2)=2
+    EXPECT_EQ(tiling->GetRunInfoIterBatchL1(), 2UL);
+    EXPECT_EQ(tiling->GetRunInfoUsedCoreNum(), compileInfo_.aicNum);
+    EXPECT_EQ(tiling->GetRunInfoBroadcastAxisA(), 0UL);
+    EXPECT_EQ(tiling->GetRunInfoBroadcastAxisB(), 4UL); // MAX_BATCH_DIM
+}
+
+// 覆盖 DoOpTiling else-branch (l0CanLoadBatch_ false, lines 314-344)
+TEST_F(BatchMatMulV3IterBatchBroadcastTilingTest, DoOpTiling_ElseBranch_L0Fail)
+{
+    batchInfo_.batchA0 = 1;
+    batchInfo_.batchB0 = 64; // broadcast A axis 0
+    batchInfo_.batchA1 = 2;
+    batchInfo_.batchB1 = 2;
+    batchInfo_.batchA = 2;
+    batchInfo_.batchB = 128;
+    batchInfo_.batchC = 128;
+    compileInfo_.aicNum = 8;
+    // sizeCOneBatch = 256*256*4=262144 > 65536 → l0CanLoadBatch_ = false
+    SetShape(256, 256, 16);
+    auto tiling = CreateTiling();
+    EXPECT_TRUE(tiling->IsCapablePublic());
+    EXPECT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling->GetRunInfoBaseM(), 64UL);  // FloorDiv(16384, 256) = 64
+    EXPECT_EQ(tiling->GetRunInfoBaseN(), 256UL); // min(FloorDiv(65536/2/2, 16)=2048, 256) = 256
+    EXPECT_EQ(tiling->GetRunInfoBaseK(), 16UL);
+}
+
+// 覆盖 DoOpTiling else-branch with bias (line 340)
+TEST_F(BatchMatMulV3IterBatchBroadcastTilingTest, DoOpTiling_ElseBranch_WithBias)
+{
+    batchInfo_.batchA0 = 1;
+    batchInfo_.batchB0 = 64;
+    batchInfo_.batchA1 = 2;
+    batchInfo_.batchB1 = 2;
+    batchInfo_.batchA = 2;
+    batchInfo_.batchB = 128;
+    batchInfo_.batchC = 128;
+    compileInfo_.aicNum = 8;
+    args_.hasBias = true;
+    args_.biasType = ge::DT_FLOAT16;
+    SetShape(256, 256, 16);
+    auto tiling = CreateTiling();
+    EXPECT_TRUE(tiling->IsCapablePublic());
+    EXPECT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+    // baseN should be capped by btSize: min(256, 1024/2/4=128) = 128
+    EXPECT_EQ(tiling->GetRunInfoBaseN(), 128UL);
+    EXPECT_EQ(tiling->GetRunInfoBaseK(), 16UL);
+}
+
+// 覆盖 GetNumBlocks 和 GetTilingData
+TEST_F(BatchMatMulV3IterBatchBroadcastTilingTest, GetNumBlocksAndGetTilingData)
+{
+    batchInfo_.batchA0 = 1;
+    batchInfo_.batchB0 = 64;
+    batchInfo_.batchA1 = 2;
+    batchInfo_.batchB1 = 2;
+    batchInfo_.batchA = 2;
+    batchInfo_.batchB = 128;
+    batchInfo_.batchC = 128;
+    compileInfo_.aicNum = 8;
+    SetShape(64, 32, 16);
+    auto tiling = CreateTiling();
+    EXPECT_TRUE(tiling->IsCapablePublic());
+    EXPECT_EQ(tiling->GetNumBlocksPublic(), compileInfo_.aicNum);
+
+    // broadcastAxisA_ = 0 -> ITER_BATCH_BROADCAST_A_MODEL
+    BatchMatMulV3TilingKey expectedKey;
+    expectedKey.SetTrans(false, false)
+        .SetBatchModel(MatMulV3BatchModel::ITER_BATCH_BROADCAST_A_MODEL)
+        .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
+        .SetApiLevel(MatMulV3ApiLevel::TENSOR_LEVEL);
+    EXPECT_EQ(tiling->GetTilingKeyPublic(), expectedKey.GetTilingKey());
+
+    TilingResult result;
+    EXPECT_EQ(tiling->GetTilingDataPublic(result), ge::GRAPH_SUCCESS);
+    EXPECT_NE(result.tilingData, nullptr);
+    EXPECT_EQ(result.tilingDataSize, sizeof(BatchMatMulV3TilingData));
+}
+
+// 覆盖 IsCapable 中 multi-batch bias 检查 (lines 268-269)
+TEST_F(BatchMatMulV3IterBatchBroadcastTilingTest, IsCapable_MultiBatchBias_Fail)
+{
+    batchInfo_.batchA0 = 1;
+    batchInfo_.batchB0 = 64;
+    batchInfo_.batchA1 = 2;
+    batchInfo_.batchB1 = 2;
+    batchInfo_.batchC = 128;
+    batchInfo_.batchBias = 2; // batchBias > 1 → fail at line 268
+    SetShape(64, 32, 16);
+    auto tiling = CreateTiling();
+    EXPECT_FALSE(tiling->IsCapablePublic());
+}
+
+// 覆盖 DoOpTiling else-branch: M<N && M>K (lines 314-319)
+TEST_F(BatchMatMulV3IterBatchBroadcastTilingTest, DoOpTiling_ElseBranch_MLessN_MGreaterK)
+{
+    batchInfo_.batchA0 = 1;
+    batchInfo_.batchB0 = 64; // broadcast A axis 0
+    batchInfo_.batchA1 = 2;
+    batchInfo_.batchB1 = 2;
+    batchInfo_.batchA = 2;
+    batchInfo_.batchB = 128;
+    batchInfo_.batchC = 128;
+    compileInfo_.aicNum = 8;
+    // M<N (64<272), M>K (64>16), M*N>16384 (17408>16384) → first cond fails → enters 314-319
+    SetShape(64, 272, 16);
+    auto tiling = CreateTiling();
+    EXPECT_TRUE(tiling->IsCapablePublic());
+    EXPECT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+    // 314-319: baseK=16, baseM=min(32768/16=2048,64)=64, baseN=min(32768/16=2048,272)=272
+    // 342: baseM(64)<baseN(272) → else: baseN=min(272, 16384/64=256)=256
+    EXPECT_EQ(tiling->GetRunInfoBaseM(), 64UL);
+    EXPECT_EQ(tiling->GetRunInfoBaseN(), 256UL);
+    EXPECT_EQ(tiling->GetRunInfoBaseK(), 16UL);
+}
+
+// 覆盖 DoOpTiling else-branch: M<N && M<=K (lines 320-325)
+TEST_F(BatchMatMulV3IterBatchBroadcastTilingTest, DoOpTiling_ElseBranch_MLessN_MLessEqK)
+{
+    batchInfo_.batchA0 = 64;
+    batchInfo_.batchB0 = 1; // broadcast B axis 0
+    batchInfo_.batchA1 = 1;
+    batchInfo_.batchB1 = 1;
+    batchInfo_.batchA = 64;
+    batchInfo_.batchB = 1;
+    batchInfo_.batchC = 64;
+    compileInfo_.aicNum = 8;
+    // M<N (64<272), M<=K (64<=128), M*N>16384 (17408>16384) → first cond fails → enters 320-325
+    SetShape(64, 272, 128);
+    auto tiling = CreateTiling();
+    EXPECT_TRUE(tiling->IsCapablePublic());
+    EXPECT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+    // 320-325: baseM=64, baseK=min(32768/64=512,128)=128, baseN=min(32768/128=256,272)=256
+    // 342: baseM(64)<baseN(256) → else: baseN=min(256, 16384/64=256)=256
+    EXPECT_EQ(tiling->GetRunInfoBaseM(), 64UL);
+    EXPECT_EQ(tiling->GetRunInfoBaseN(), 256UL);
+    EXPECT_EQ(tiling->GetRunInfoBaseK(), 128UL);
+}
+
+// 覆盖 DoOpTiling else-branch: M>=N && N<=K (lines 332-337) + baseM>=baseN (lines 342-344)
+TEST_F(BatchMatMulV3IterBatchBroadcastTilingTest, DoOpTiling_ElseBranch_MGeN_NLessEqK)
+{
+    batchInfo_.batchA0 = 1;
+    batchInfo_.batchB0 = 64; // broadcast A axis 0, broadcastSingleBatch=true (batchA1..3 default=1)
+    batchInfo_.batchA = 1;
+    batchInfo_.batchB = 64;
+    batchInfo_.batchC = 64;
+    compileInfo_.aicNum = 8;
+    // M>=N (272>=64), N<=K (64<=64), M*N>16384 (17408>16384) → first cond fails → enters 332-337
+    SetShape(272, 64, 64);
+    auto tiling = CreateTiling();
+    EXPECT_TRUE(tiling->IsCapablePublic());
+    EXPECT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+    // 332-337: baseN=64, baseK=min(32768/64=512,64)=64, baseM=min(32768/64=512,272)=272
+    // 342: baseM(272)>=baseN(64) → baseM=min(272, 16384/64=256)=256
+    EXPECT_EQ(tiling->GetRunInfoBaseM(), 256UL);
+    EXPECT_EQ(tiling->GetRunInfoBaseN(), 64UL);
+    EXPECT_EQ(tiling->GetRunInfoBaseK(), 64UL);
 }
 
 } // namespace

@@ -1772,3 +1772,174 @@ TEST_F(l2_batch_matmul_test, aclnnBatchMatMulWeightNzExecute)
         delete executor;
     }
 }
+
+// ===== Legacy V2 路径覆盖测试（触发 BatchMatMulNzFp162Fp16 / BatchMatMulNdFp162Fp32 / BatchMatMulNzFp162Fp32）=====
+// 测试原理: 在非 DAV_2201 / 非 3510 平台上, CheckAscendCScenario 因 npuArch != DAV_2201 直接返回 false,
+// bmm16In32OutRorA2 也为 false, 从而走 legacy V2 分支。self_format 由 SetMmSupportFormat 路由:
+//   - shape 全 16 对齐 + FP16 → IsFormatSupportNd = true → ND
+//   - shape 非 16 对齐 → IsFormatSupportNd = false → NZ
+// 使用 ASCEND310P (NpuArch::DAV_2002) 作为测试平台。
+
+// BatchMatMulNzFp162Fp16: NZ + FP16→FP16 (batch_matmul.cpp:90, batch_matmul_util.cpp:442)
+// 触发条件: CheckAscendCScenario=false, self_dtype=FP16, output_dtype≠FLOAT, self_format=NZ
+TEST_F(l2_batch_matmul_test, legacyNzFp162Fp16_ascend310p)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND310P); // DAV_2002
+    auto self = TensorDesc({8, 3, 64}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto mat2 = TensorDesc({8, 64, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto out = TensorDesc({8, 3, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
+    int8_t cube_math_type = 1;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(self, mat2), OUTPUT(out), cube_math_type);
+    uint64_t ws = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&ws), ACLNN_SUCCESS);
+}
+
+// BatchMatMulNdFp162Fp32: ND + FP16→FP32 (batch_matmul.cpp:109, batch_matmul_util.cpp:448)
+// 触发条件: CheckAscendCScenario=false, self_dtype=FP16, output_dtype=FLOAT, self_format=ND
+// 注: 该分支在 DAV_2201 上因 bmm16In32OutRorA2=true 被拦截到 v3, 需在非 2201 平台测试.
+TEST_F(l2_batch_matmul_test, legacyNdFp162Fp32_ascend310p)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND310P); // DAV_2002
+    auto self = TensorDesc({8, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto mat2 = TensorDesc({8, 32, 64}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto out = TensorDesc({8, 16, 64}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
+    int8_t cube_math_type = 1;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(self, mat2), OUTPUT(out), cube_math_type);
+    uint64_t ws = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&ws), ACLNN_SUCCESS);
+}
+
+// BatchMatMulNzFp162Fp32: NZ + FP16→FP32 (batch_matmul.cpp:128, batch_matmul_util.cpp:451)
+// 触发条件: CheckAscendCScenario=false, self_dtype=FP16, output_dtype=FLOAT, self_format=NZ
+TEST_F(l2_batch_matmul_test, legacyNzFp162Fp32_ascend310p)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND310P); // DAV_2002
+    auto self = TensorDesc({8, 3, 64}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto mat2 = TensorDesc({8, 64, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto out = TensorDesc({8, 3, 16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
+    int8_t cube_math_type = 1;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(self, mat2), OUTPUT(out), cube_math_type);
+    uint64_t ws = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&ws), ACLNN_SUCCESS);
+}
+
+// ===== DAV_3510 (ASCEND950) k=1 场景覆盖：CheckArchIfBatchMatMulToMulDav3510 / CheckShapeEqualToMul =====
+// 测试原理: k=1 且无 bias、dtype 一致时, ProcessEqual1Cases 中 IfKEqual1 为 true,
+// 会调用 CheckArchIfBatchMatMulToMul -> (3510 func map) CheckArchIfBatchMatMulToMulDav3510 -> CheckShapeEqualToMul。
+// 该路径在 3510 上经 CheckAscendCScenario 恒 true 后仍会走到 BatchMatMulV3Nd / Mul 计算, 返回 ACLNN_SUCCESS。
+
+// CheckShapeEqualToMul 全通过路径: batch>=128, n=8(fp16, 256B 不对齐, n%(256/ds)=8%128!=0)
+// -> fitBatchMatMulToMul=true -> CheckArchIfBatchMatMulToMulDav3510 返回 false -> ifKEqual1=false -> BatchMatMulV3Nd
+TEST_F(l2_batch_matmul_test, ascend950_k1_fp16_large_batch)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto tensor_1_desc = TensorDesc({256, 64, 1}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto tensor_2_desc = TensorDesc({256, 1, 8}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto out_tensor_desc = TensorDesc({256, 64, 8}, ACL_FLOAT16, ACL_FORMAT_ND)
+                               .ValueRange(-2, 2)
+                               .Precision(0.005, 0.005);
+    int8_t cube_math_type = 1;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// CheckShapeEqualToMul batchNum<MIN_BATCH_NUM(128) 分支: batch=4
+// -> fitBatchMatMulToMul=false; fitIterBatch 因 batch<=aicoreNum 为 false
+// -> CheckArchIfBatchMatMulToMulDav3510 返回 true -> ifKEqual1=true -> Mul 路径
+TEST_F(l2_batch_matmul_test, ascend950_k1_fp16_small_batch)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto tensor_1_desc = TensorDesc({4, 64, 1}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto tensor_2_desc = TensorDesc({4, 1, 8}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto out_tensor_desc = TensorDesc({4, 64, 8}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
+    int8_t cube_math_type = 1;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// CheckShapeEqualToMul fp32 分支 (dataSize=4, c0=8): batch>=128, n=2 不在 (8,64] 区间且 2%64!=0 -> 全通过
+// -> fitBatchMatMulToMul=true -> CheckArchIfBatchMatMulToMulDav3510 返回 false -> BatchMatMulV3Nd
+TEST_F(l2_batch_matmul_test, ascend950_k1_fp32_large_batch)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto tensor_1_desc = TensorDesc({256, 64, 1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto tensor_2_desc = TensorDesc({256, 1, 2}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto out_tensor_desc = TensorDesc({256, 64, 2}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
+    int8_t cube_math_type = 1;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// CheckShapeEqualToMul nDim==1 分支: batch>=128, n=1 -> 直接返回 false
+// fitIterBatch 因 batch>aicoreNum 且 L0/L1 满足通常为 true -> CheckArchIfBatchMatMulToMulDav3510 返回 false ->
+// BatchMatMulV3Nd
+TEST_F(l2_batch_matmul_test, ascend950_k1_fp16_n1_large_batch)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto tensor_1_desc = TensorDesc({256, 64, 1}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto tensor_2_desc = TensorDesc({256, 1, 1}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto out_tensor_desc = TensorDesc({256, 64, 1}, ACL_FLOAT16, ACL_FORMAT_ND)
+                               .ValueRange(-2, 2)
+                               .Precision(0.005, 0.005);
+    int8_t cube_math_type = 1;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// CheckShapeEqualToMul 256B 对齐分支: batch>=128, n=256(fp16, n%(256/ds)=256%128==0) -> 末尾返回 false
+// fitIterBatch 通常为 true -> CheckArchIfBatchMatMulToMulDav3510 返回 false -> BatchMatMulV3Nd
+TEST_F(l2_batch_matmul_test, ascend950_k1_fp16_aligned_n_large_batch)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto tensor_1_desc = TensorDesc({256, 64, 1}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto tensor_2_desc = TensorDesc({256, 1, 256}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto out_tensor_desc = TensorDesc({256, 64, 256}, ACL_FLOAT16, ACL_FORMAT_ND)
+                               .ValueRange(-2, 2)
+                               .Precision(0.005, 0.005);
+    int8_t cube_math_type = 1;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// bf16 + 小 batch: CheckNpuArchIsSupportBf16=true(3510), batch<128 -> fitBatchMatMulToMul=false
+// -> CheckArchIfBatchMatMulToMulDav3510 返回 true -> ifKEqual1=true -> Mul 路径
+TEST_F(l2_batch_matmul_test, ascend950_k1_bf16_small_batch)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto tensor_1_desc = TensorDesc({4, 64, 1}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto tensor_2_desc = TensorDesc({4, 1, 8}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto out_tensor_desc = TensorDesc({4, 64, 8}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
+    int8_t cube_math_type = 1;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// 4 维输入 + k=1: aclnnBatchMatMul 不支持 4D 输入 (仅支持 2D/3D),
+// 校验阶段返回 ACLNN_ERR_PARAM_INVALID(161002), 属预期行为。
+// k=1 的 3D 场景已由上方 ascend950_k1_fp16_large_batch 等用例覆盖。
+TEST_F(l2_batch_matmul_test, ascend950_k1_fp16_rank4_large_batch)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto tensor_1_desc = TensorDesc({16, 16, 64, 1}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto tensor_2_desc = TensorDesc({16, 16, 1, 8}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto out_tensor_desc = TensorDesc({16, 16, 64, 8}, ACL_FLOAT16, ACL_FORMAT_ND)
+                               .ValueRange(-2, 2)
+                               .Precision(0.005, 0.005);
+    int8_t cube_math_type = 1;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}

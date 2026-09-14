@@ -1270,3 +1270,22 @@ TEST_F(l2_mm_test, mm_V2_BF16_BF16_FP32_KEEP_DTYPE)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
+
+// 覆盖 matmul_util.cpp 公共 CheckShapeValid（MatmulCommonProcess 调用链，行 175-197 正常逻辑）
+// 950(DAV_3510) 上 self 为 2D 非连续 K-slice，IsSliceNonContiguous 返回 true，
+// isSlice=true 且 selfDims==2，验证公共 CheckShapeValid 的 2D slice 路径
+TEST_F(l2_mm_test, mm_950_fp16_2d_slice_self_common_shape_valid)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::SetCubeCoreNum(32U);
+    // self: view [16, 32], storage [16, 64], K-slice fp16 -> K*dtype=64 bytes >= 32
+    auto tensor_1_desc = TensorDesc({16, 32}, ACL_FLOAT16, ACL_FORMAT_ND, {64, 1}, 0, {1024}).ValueRange(0, 2);
+    auto tensor_2_desc = TensorDesc({32, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto out_tensor_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2).Precision(0.005, 0.005);
+    int8_t cube_math_type = KEEP_DTYPE;
+    auto ut = OP_API_UT(aclnnMm, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
