@@ -34,6 +34,8 @@ namespace ggcube {
 constexpr uint32_t CUBE_BLOCK = 16;   // M 侧分形边长（元素，不随类型变）
 constexpr uint32_t C0_BYTES = 32;     // 分形 C0 字节数恒为 32；C0(元素) = 32/sizeof(T)
 constexpr uint32_t L1_BUDGET = 448 * 1024;  // L1 512KB，留 64KB 余量给 A1 常驻段与对齐垫
+constexpr uint32_t L0A_BYTES = 64 * 1024;   // L0A 物理容量（范式 onchip_budget.h 实测）
+constexpr uint32_t L0B_BYTES = 64 * 1024;   // L0B 物理容量（同上；溢出无报错——错数/挂死）
 constexpr uint32_t L0C_ELEMS = 64 * 1024;   // L0C 256KB / 4B
 
 __aicore__ inline uint32_t CeilDiv(uint32_t a, uint32_t b) { return (a + b - 1) / b; }

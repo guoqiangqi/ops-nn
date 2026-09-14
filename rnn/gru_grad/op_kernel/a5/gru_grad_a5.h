@@ -245,10 +245,29 @@ private:
         p.mStep = mStep;
         p.nStep = nStep;
 
+        constexpr int64_t dSize = static_cast<int64_t>(sizeof(DTYPE));
         constexpr int64_t c0 = static_cast<int64_t>(32 / sizeof(DTYPE));
-        int64_t mAl = (mStep + 15) / 16 * 16;
-        int64_t nAl = (nStep + 15) / 16 * 16;
-        int64_t kC = ggcube::L1_BUDGET / (static_cast<int64_t>(sizeof(DTYPE)) * (mAl + nAl));
+        // ⚠ 片上预算封顶（范式 onchip_budget.h：L0A/L0B 各 64KB）。历史缺陷（20260914）：
+        // kChunk 仅按 L1(448KB) 推导，大 H 时 L0B 溢出 → AIC 507015 或静默失配
+        // （范式明示"溢出无报错，读作错数或挂死"）。
+        // L0B 足迹按【分形数上取整】计：kFrac×nRep×256×dsize，其中 kFrac=CeilDiv(k,16)、
+        // nRep=CeilDiv(n,16)——kChunk<16 仍占满一个 16 行 k 分形块（H2048 族 0.25% 失配实证）。
+        // 故 nStep 先按"kFrac=1 时"封顶：nStep16 ≤ L0B/(256×dsize)（fp32≤1024/fp16≤2048），
+        // 再按剩余 kFrac 名额封 kChunk。
+        const int64_t nRepCap = static_cast<int64_t>(ggcube::L0B_BYTES) / (256 * dSize);
+        if (nStep > nRepCap * ggcube::CUBE_BLOCK) {
+            nStep = nRepCap * ggcube::CUBE_BLOCK;
+        }
+        p.nStep = nStep;
+        const int64_t mAl = (mStep + 15) / 16 * 16;
+        const int64_t nAl = (nStep + 15) / 16 * 16;
+        const int64_t nRep = (nStep + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK;
+        const int64_t kFracCap = static_cast<int64_t>(ggcube::L0B_BYTES) / (256 * dSize * nRep);
+        int64_t kC = ggcube::L1_BUDGET / (dSize * (mAl + nAl));
+        // L0A: kC * mAl * dSize <= 64KB（足迹对 kC 线性）
+        kC = kC < ggcube::L0A_BYTES / (dSize * mAl) ? kC : ggcube::L0A_BYTES / (dSize * mAl);
+        // L0B: kFrac(kC) * nRep * 256 * dSize <= 64KB
+        kC = kC < kFracCap * ggcube::CUBE_BLOCK ? kC : kFracCap * ggcube::CUBE_BLOCK;
         kC = (kC / c0) * c0;
         if (kC < c0) {
             kC = c0;
@@ -257,9 +276,9 @@ private:
             kC = p.K;
         }
         if (kC < p.K) {
-            kC = (kC / c0) * c0; // 尾块单独处理，非尾块保持 c0 对齐
-            if (kC < c0) {
-                kC = c0;
+            kC = (kC / 16) * 16; // 尾块单独处理，非尾块保持 16 对齐（兼 c0 对齐）
+            if (kC < 16) {
+                kC = 16;
             }
         }
         p.kChunk = kC;
@@ -337,7 +356,12 @@ private:
                     // B 侧装载 K 填充到 16 倍数：范式 SplitB 的 L1 布局公式仅在被 16 整除的 K 上实测
                     // （k=32/64/128/256）；非整除 K（如 3H=24、TS=21）的分组跨步落在未测区。
                     // Mmad 仍用真实 kSub——"k 恰好按值采用，pad 通道不贡献"（范式实测）。
-                    const int64_t kLoad = (kSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK;
+                    // ⚠ 仅 k>16 时填充：k≤16 的单分形形态已被小 TS 用例实测通过；若强制 16 对齐，
+                    // 大 N（如 H=2048 → kChunk 被 L0B 预算压至 8）时 L0B 足迹 n16*k16*dsize 会
+                    // 突破 64KB——H2048 族 0.25% 元素失配实证（20260914）。
+                    const int64_t kLoad = (kSub > ggcube::CUBE_BLOCK)
+                        ? (kSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK
+                        : kSub;
                     // GM -> L1（NZ）：srcDValue = 行起点距（元素，实现内部转 gap）
                     ggcube::CopyInNd2Nz<DTYPE>(a1, aGm[(m0 + mSub0) * aRowPitch + k0], mSub, kSub, aRowPitch, mSub);
                     ggcube::CopyInNd2Nz<DTYPE>(b1, bGm[k0 * bRowPitch + n0 + nSub0], kLoad, nSub, bRowPitch, kLoad);
