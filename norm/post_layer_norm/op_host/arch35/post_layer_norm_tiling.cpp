@@ -24,6 +24,9 @@
  * 适配点 A8: 新增 SetLocalMemorySize（950 构建族要求，canndev 910b 无此调用）
  *
  * tiling 算法逻辑（核数划分/UB 划分/slice 判定/字段值）与 canndev 原实现保持一致。
+ * TTK 性能优化（numCol=1 场景，2026-09-14）: 新增 numCol==1 特判切换 schMode=2
+ * （POST_LAYER_NORM_SCH_MODE_COL1）批量 elementwise 快速路径，见下方 col1 分支注释；
+ * numCol!=1 的 fast/slice 判定逻辑零改动。
  */
 
 #include "log/log.h"
@@ -35,6 +38,7 @@
 #include "../../op_kernel/arch35/post_layer_norm_tiling_key.h"
 
 #include <climits>
+#include <string>
 
 namespace optiling {
 
@@ -59,6 +63,11 @@ constexpr uint32_t TPIPE_UB_RESERVE_SIZE = 4 * 1024;
 constexpr uint32_t FP32_BUF_NUM = 2;             // 2: temp fp32 Buffer x, y
 constexpr uint32_t FP16_BUF_NUM = 2;             // 2: beta & gamma
 constexpr uint32_t FP16_BUF_NUM_FOR_MUL_ROW = 3; // 3: in, resIn, output
+// TTK 性能优化（numCol=1 场景）: col1 批量 elementwise 路径 UB 预算——每元素开销 =
+// x/res_in/z 三个 fp16 queue（6B）+ r/d/t 与 var/std 两个 fp32 计算 buf（8B）
+constexpr uint32_t COL1_FP16_QUEUE_NUM = 3; // 3: x, res_in, z
+constexpr uint32_t COL1_FP32_BUF_NUM = 2;   // 2: r/d/t 链, var/std 链
+constexpr uint32_t COL1_BYTES_PER_ELEM = COL1_FP16_QUEUE_NUM * sizeof(uint16_t) + COL1_FP32_BUF_NUM * sizeof(float);
 
 // canndev Tiling4PostLayerNormCompileInfo（TilingParse 填充，运行时 GetPlatformInfo 为空时使用）
 struct Tiling4PostLayerNormCompileInfo {
@@ -139,17 +148,23 @@ static ge::graphStatus PostLayerNormPtrFunc(PostLayerNormTilingData* tilingDataP
     auto dimsSize = x_shape->GetStorageShape().GetDimNum();
 
     OP_CHECK_IF(dimsSize <= 0 || dimsSize > MAX_DIM_NUM,
-                OP_LOGE(context, "PostLayerNorm dimsSize %zu is invalid!", dimsSize), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", std::to_string(dimsSize), "[1, 8]"),
+                return ge::GRAPH_FAILED);
     for (size_t i = 0; i < dimsSize - 1; i++) {
         int64_t dimVal = x_shape->GetStorageShape().GetDim(i);
         OP_CHECK_IF(dimVal <= 0 || tmpNumRow > INT_MAX / dimVal,
-                    OP_LOGE(context, "PostLayerNorm tmpNumRow is invalid!"), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_SHAPE(context->GetNodeName(), "x", std::to_string(dimVal),
+                                              "each dim of x (except the last) must be positive and the row product "
+                                              "must not exceed INT_MAX"),
+                    return ge::GRAPH_FAILED);
         tmpNumRow *= dimVal;
     }
 
     ptrCon.numRow = static_cast<uint32_t>(tmpNumRow);
     int64_t lastDim = x_shape->GetStorageShape().GetDim(dimsSize - 1);
-    OP_CHECK_IF(lastDim <= 0 || lastDim > INT_MAX, OP_LOGE(context, "PostLayerNorm numCol is invalid!"),
+    OP_CHECK_IF(lastDim <= 0 || lastDim > INT_MAX,
+                OP_LOGE_FOR_INVALID_SHAPE(context->GetNodeName(), "x", std::to_string(lastDim),
+                                          "the last dim of x must be in (0, INT_MAX]"),
                 return ge::GRAPH_FAILED);
     ptrCon.numCol = static_cast<uint32_t>(lastDim);
 
@@ -209,12 +224,38 @@ static ge::graphStatus PostLayerNormTiling(gert::TilingContext* context)
     // 实际 InitBuffer 超出 UB；溢出保护同步按对齐后列宽校验
     uint32_t numColAligned = RoundUpHost(numCol, DATA_COPY_BLOCK_ELEM);
     OP_CHECK_IF(numColAligned > (UINT_MAX / (singleRowSizePerElem + multiRowSizePerElem)),
-                OP_LOGE(context, "PostLayerNorm RowBufferSize invalid!"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPE(context->GetNodeName(), "x", std::to_string(numCol),
+                                          "the last dim of x is too large, row buffer size overflows uint32"),
+                return ge::GRAPH_FAILED);
     uint32_t singleRowBufferSize = singleRowSizePerElem * numColAligned;
     uint32_t multiRowBufferSize = multiRowSizePerElem * numColAligned;
 
-    // 适配点 A6: tiling key 由 TPL schMode 编码（0=fast, 1=slice），删除 canndev BF16 +2 逻辑
-    if (maxUbSize < (singleRowBufferSize + multiRowBufferSize)) {
+    // 适配点 A6: tiling key 由 TPL schMode 编码（0=fast, 1=slice, 2=col1），删除 canndev BF16 +2 逻辑
+    // TTK 性能优化（numCol=1 场景）: numCol=1 时 golden(torch) 退化为逐元素序列
+    // （mean=r/1 精确、d=r-r、var=d*d/1、y=gamma*d/sqrt(var+eps)+beta，N=1 求和平凡，
+    // 无行内归约），逐行 fast 路径每行 2 次标量搬运 + 多次归约硬同步（实测
+    // ~1400 cycles/核/行）极慢，特判切换 schMode=2 批量 elementwise 快速路径
+    // （kernel 侧 PostLayerNormCol1）。
+    // 核划分复用 PostLayerNormPtrFunc：numCol=1 时 rowGran=16/Gcd(1,16)=16，核边界
+    // 16 元素（32B）对齐，天然满足跨核 line 隔离，保持不变。
+    // tiling data 复用现有字段（struct 布局 44B 零改动）：numCol=1 时每行 1 元素，
+    // nl/lFirstdimPerCore 的每核行数语义 = 每核元素数；firstDimPerTimes = 单 tile 元素数
+    // （UB 预算每元素 14B，tile 取 16 元素粒度，上限不超过末核元素数的 16 粒度上界，
+    // 保证非末核多 tile 场景 tile 步进 32B 对齐）；sliceNum/sliceSize/tailSliceSize
+    // 填 1 兜底（col1 模式不使用）。numRow=1（总 1 元素）与 numRow<核数 等小 shape
+    // 由 PtrFunc 核划分天然归并到单核/末核路径，firstDimPerTimes 下界 16 兜底。
+    if (numCol == 1) {
+        uint32_t tileBudget = RoundDownHost(maxUbSize / COL1_BYTES_PER_ELEM, DATA_COPY_BLOCK_ELEM);
+        OP_CHECK_IF(tileBudget == 0,
+                    OP_LOGE(context, "PostLayerNorm col1 tileBudget is 0, ubSize %u too small!", maxUbSize),
+                    return ge::GRAPH_FAILED);
+        uint32_t lFirstdimAligned = RoundUpHost(tilingDataPtr->lFirstdimPerCore, DATA_COPY_BLOCK_ELEM);
+        tilingDataPtr->firstDimPerTimes = (tileBudget < lFirstdimAligned) ? tileBudget : lFirstdimAligned;
+        tilingDataPtr->sliceNum = 1;
+        tilingDataPtr->sliceSize = 1;
+        tilingDataPtr->tailSliceSize = 1;
+        context->SetTilingKey(GET_TPL_TILING_KEY(POST_LAYER_NORM_SCH_MODE_COL1));
+    } else if (maxUbSize < (singleRowBufferSize + multiRowBufferSize)) {
         uint32_t elemSize = RoundDownHost(maxUbSize / (singleRowSizePerElem + multiRowSizePerElem),
                                           ONE_REPEAT_ELEM_COUNT);
         OP_CHECK_IF(elemSize == 0,

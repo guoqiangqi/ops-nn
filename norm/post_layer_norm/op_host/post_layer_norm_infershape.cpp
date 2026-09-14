@@ -80,12 +80,18 @@ static ge::graphStatus InferShape4PostLayerNorm(gert::InferShapeContext* context
     }
 
     // canndev 语义: x 与 res_in rank 相同且逐维相等（-1 未知维与任意值兼容）
-    OP_CHECK_IF(!IsDimsCompatible(*xShape, *resInShape),
-                OP_LOGE(context->GetNodeName(), "input_x_shape are not equal to input_res_in_shape"),
-                return GRAPH_FAILED);
+    OP_CHECK_IF(
+        !IsDimsCompatible(*xShape, *resInShape),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, res_in",
+                                               (Ops::Base::ToString(*xShape) + ", " + Ops::Base::ToString(*resInShape)),
+                                               "The shapes of x and res_in must be the same"),
+        return GRAPH_FAILED);
     // canndev 语义: gamma 与 beta rank 相同且逐维相等（-1 未知维与任意值兼容）
     OP_CHECK_IF(!IsDimsCompatible(*gammaShape, *betaShape),
-                OP_LOGE(context->GetNodeName(), "intput_gamma_shape are not equal to intput_beta_shape"),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "gamma, beta",
+                    (Ops::Base::ToString(*gammaShape) + ", " + Ops::Base::ToString(*betaShape)),
+                    "The shapes of gamma and beta must be the same"),
                 return GRAPH_FAILED);
 
     OP_LOGD(context->GetNodeName(), "End to do PostLayerNormInferShape");

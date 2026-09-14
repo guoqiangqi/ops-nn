@@ -11,21 +11,20 @@
 
 /*!
  * \file utils.h
- * \brief Common utilities of PostLayerNorm kernel（复用试验：canndev 910b 原样搬运，零改动）
+ * \brief Common utilities of PostLayerNorm kernel（RoundUp/CeilDiv 已收敛到
+ *        common/inc/op_kernel/kernel_utils.h 的 ops::CeilAlign/ops::CeilDiv，
+ *        Min 无库内等价接口，保留本地实现）
  */
 #ifndef UTILS_H
 #define UTILS_H
 #include "kernel_operator.h"
+// 仓内公共头 common/inc/op_kernel/kernel_utils.h（构建时拷至 build/tbe/ascendc/inc/）。
+// 不可直接 #include "kernel_utils.h"：会被 950 编译链内建的 CANN internal 同名头
+// （asc/impl/basic_api/kernel_utils.h）遮蔽，导致 ops:: 未定义；../inc/ 相对路径
+// 从本文件所在目录（build/tbe/ascendc/<op>/）解析，与 batch_norm 等 950 算子一致
+#include "../inc/kernel_utils.h"
 using AscendC::HardEvent;
 __aicore__ inline uint32_t Min(uint32_t x, uint32_t y) { return x < y ? x : y; }
-__aicore__ inline uint32_t RoundUp(uint32_t x, uint32_t y = 16)
-{
-    if (y == 0) {
-        return x;
-    }
-    return (x + y - 1) / y * y;
-}
-__aicore__ inline uint32_t CeilDiv(uint32_t x, uint32_t y) { return y == 0 ? 0 : ((x + y - 1) / y); }
 
 // ══ TTK 第2轮修复（numCol%16!=0 崩溃/低精度）══
 // 950 DataCopy 要求搬运字节数 32B 对齐（canndev 910b 语义差异），非对齐 count 报 VEC_ERROR
@@ -366,7 +365,7 @@ __aicore__ inline void ComputeMean(const AscendC::LocalTensor<T>& out, const Asc
 __aicore__ inline void CopyGmTilingToUb(__ubuf__ uint8_t* tilingInUb, const __gm__ uint8_t* tilingInGm,
                                         size_t tilingSize, AscendC::TPipe* pipe)
 {
-    uint32_t roundTilingSize = RoundUp(tilingSize, 32);
+    uint32_t roundTilingSize = ops::CeilAlign<uint32_t>(tilingSize, 32U);
     AscendC::TBuf<AscendC::TPosition::VECCALC> tilingBuf;
     AscendC::GlobalTensor<uint8_t> tilingGm;
 

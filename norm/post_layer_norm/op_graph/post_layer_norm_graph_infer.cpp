@@ -25,7 +25,7 @@ static constexpr int64_t IDX_0 = 0;
 
 static ge::graphStatus InferDataType4PostLayerNorm(gert::InferDataTypeContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "1111111 Begin to do InferDataType4PostLayerNorm");
+    OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4PostLayerNorm");
 
     // canndev 语义: result.dtype = x.dtype
     ge::DataType resultDtype = context->GetInputDataType(IDX_0);
