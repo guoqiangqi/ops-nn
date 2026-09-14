@@ -56,7 +56,42 @@ TEST_F(l2_avgpool3dbackward_test, Ascend910B2_case_1)
     // SAMPLE: only test GetWorkspaceSize
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-    //  EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    //  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// stride>1 且 grad shape != self shape: gradOutput=[1,1,1,4,1], self=[1,1,1,128,1], ksize=[1], stride=[24,35,35]
+// 对应 op_host 侧 UT base_stride_gt1_grad_shape_ne_self 场景，验证 aclnn 链路下 tiling 校验通过
+// 注: op_api UT 平台 stub 默认 910B，此处用 SocVersionManager RAII 切到 Ascend950（IsRegbase=true，
+//     op_api 层走 950 语义: 不走 DHWNC Transpose 分支）
+TEST_F(l2_avgpool3dbackward_test, Ascend950_case_15_stride_gt1_grad_shape_ne_self)
+{
+    SocVersionManager socVersionManager(SocVersion::ASCEND950);
+
+    int64_t divisor_override = 1;
+    bool count_include_pad = false;
+    bool ceil_mode = false;
+
+    vector<int64_t> vector_grad_output = {1, 1, 1, 4, 1};
+    vector<int64_t> vector_kernel_size = {1};
+    vector<int64_t> vector_stride = {24, 35, 35};
+    vector<int64_t> vector_padding = {0, 0, 0};
+    vector<int64_t> vector_grad_input = {1, 1, 1, 128, 1};
+    vector<int64_t> vector_output = {1, 1, 1, 128, 1};
+
+    auto grad_output_desc = TensorDesc(vector_grad_output, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto kernel_size_desc = IntArrayDesc(vector_kernel_size);
+    auto stride_desc = IntArrayDesc(vector_stride);
+    auto padding_desc = IntArrayDesc(vector_padding);
+    auto grad_input_desc = TensorDesc(vector_grad_input, ACL_FLOAT, ACL_FORMAT_ND);
+    auto output = TensorDesc(vector_output, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnAvgPool3dBackward,
+                        INPUT(grad_output_desc, grad_input_desc, kernel_size_desc, stride_desc, padding_desc,
+                              ceil_mode, count_include_pad, divisor_override),
+                        OUTPUT(output));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
 // gradoutput 为空指针

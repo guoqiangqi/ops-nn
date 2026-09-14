@@ -467,7 +467,8 @@ aclnnStatus aclnnAvgPool3dBackwardGetWorkspaceSize(const aclTensor* gradOutput, 
     CHECK_RET(shapeOrigInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // 调用l0op
     std::string dataFormat = (isOnlyT || enableBlock || isRegbase) ? NCDHW_FORMAT : NDHWC_FORMAT;
-    OP_LOGD("aclnnAvgPool3dBackward: dataFormat=%s, needTranspose=%d", dataFormat.c_str(), (!isOnlyT && !enableBlock && !isRegbase));
+    OP_LOGD("aclnnAvgPool3dBackward: dataFormat=%s, needTranspose=%d", dataFormat.c_str(),
+            (!isOnlyT && !enableBlock && !isRegbase));
     auto avgPool3dBackwardResult = l0op::AvgPool3DGrad(selfContiguous, shapeOrigInput, gradTrans, ksizeFill,
                                                        stridesFill, padsFill, ceilMode, countIncludePad,
                                                        divisorOverride, dataFormat, uniqueExecutor.get());
