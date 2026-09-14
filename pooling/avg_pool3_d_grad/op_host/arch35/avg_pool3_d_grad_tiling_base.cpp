@@ -226,13 +226,22 @@ ge::graphStatus AvgPool3DGradTilingBase::SetInputParams()
     OP_CHECK_NULL_WITH_CONTEXT(context_, shapeTensor);
     auto shapeValue = shapeTensor->GetData<int32_t>();
     if (shapeValue == nullptr) {
+        OP_LOGI(context_->GetNodeName(), "SetInputParams: shapeValue is nullptr");
         return ge::GRAPH_FAILED;
     }
     auto shapeDim = shapeTensor->GetOriginShape().GetShapeSize();
     const bool is5d = (shapeDim == NCDHW_DIMS_);
+    OP_LOGI(context_->GetNodeName(), "SetInputParams: shapeDim=%d, is5d=%d, shapeValue=[", shapeDim, is5d);
+    for (int32_t i = 0; i < shapeDim; i++) { OP_LOGI(context_->GetNodeName(), "%d%s", shapeValue[i], i + 1 < shapeDim ? "," : ""); }
+    OP_LOGI(context_->GetNodeName(), "]");
 
     auto gradShape = context_->GetInputShape(GRAD_INDEX)->GetStorageShape();
     auto outShape = context_->GetOutputShape(OUTPUT_INDEX)->GetStorageShape();
+    OP_LOGI(context_->GetNodeName(), "SetInputParams: gradShape dimNum=%zu [", gradShape.GetDimNum());
+    for (size_t i = 0; i < gradShape.GetDimNum(); i++) { OP_LOGI(context_->GetNodeName(), "%ld%s", gradShape.GetDim(i), i + 1 < gradShape.GetDimNum() ? "," : ""); }
+    OP_LOGI(context_->GetNodeName(), "], outShape dimNum=%zu [", outShape.GetDimNum());
+    for (size_t i = 0; i < outShape.GetDimNum(); i++) { OP_LOGI(context_->GetNodeName(), "%ld%s", outShape.GetDim(i), i + 1 < outShape.GetDimNum() ? "," : ""); }
+    OP_LOGI(context_->GetNodeName(), "]");
 
     // backward 的输出即输入梯度：output 秩必须与 orig_input_shape 描述的原始输入秩一致
     if (shapeDim != outShape.GetDimNum()) {
@@ -244,27 +253,49 @@ ge::graphStatus AvgPool3DGradTilingBase::SetInputParams()
     // orig_input_shape 值序恒随 data_format，确定性解析维度映射
     AvgPool3DCommon origDims;
     SetGradDims(inputData.inputFormat, shapeDim, origDims);
+    OP_LOGI(context_->GetNodeName(), "SetInputParams: origDims={n=%ld,c=%ld,d=%ld,h=%ld,w=%ld}",
+            origDims.nDim, origDims.cDim, origDims.dDim, origDims.hDim, origDims.wDim);
 
     // The grads storage shape follows the runtime data_format for its own rank, so it may
     // have a different rank than the size list (e.g. 4D input vs 5D NDHWC transposed grads).
     AvgPool3DCommon gradDims;
     SetGradDims(inputData.inputFormat, gradShape.GetDimNum(), gradDims);
+    OP_LOGI(context_->GetNodeName(), "SetInputParams: gradDims={n=%ld,c=%ld,d=%ld,h=%ld,w=%ld}",
+            gradDims.nDim, gradDims.cDim, gradDims.dDim, gradDims.hDim, gradDims.wDim);
 
     AvgPool3DCommon outDimsFmt;
     SetGradDims(inputData.inputFormat, outShape.GetDimNum(), outDimsFmt);
     AvgPool3DCommon outDims = outDimsFmt;
+    OP_LOGI(context_->GetNodeName(), "SetInputParams: outDims={n=%ld,c=%ld,d=%ld,h=%ld,w=%ld}",
+            outDims.nDim, outDims.cDim, outDims.dDim, outDims.hDim, outDims.wDim);
+    OP_LOGI(context_->GetNodeName(),
+            "SetInputParams: OutShapeMatches check: shapeValue[c=%ld]=%d vs outShape[c=%ld]=%ld, "
+            "shapeValue[d=%ld]=%d vs outShape[d=%ld]=%ld, shapeValue[h=%ld]=%d vs outShape[h=%ld]=%ld, "
+            "shapeValue[w=%ld]=%d vs outShape[w=%ld]=%ld, is5d=%d, outDimNum=%zu",
+            origDims.cDim, shapeValue[origDims.cDim], outDims.cDim, outShape.GetDim(outDims.cDim),
+            origDims.dDim, shapeValue[origDims.dDim], outDims.dDim, outShape.GetDim(outDims.dDim),
+            origDims.hDim, shapeValue[origDims.hDim], outDims.hDim, outShape.GetDim(outDims.hDim),
+            origDims.wDim, shapeValue[origDims.wDim], outDims.wDim, outShape.GetDim(outDims.wDim),
+            is5d, outShape.GetDimNum());
     if (!OutShapeMatches(shapeValue, origDims, is5d, outShape, outDimsFmt)) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "orig_input_shape and output", "shape mismatch",
                                                "orig_input_shape should be the same as output shape");
         return ge::GRAPH_FAILED;
     }
+    OP_LOGI(context_->GetNodeName(), "SetInputParams: OutShapeMatches PASSED");
 
     SetBatchChannelInfo(inputData.inputFormat, is5d, shapeValue, origDims);
+    OP_LOGI(context_->GetNodeName(), "SetInputParams: batches=%ld, channels=%ld", inputData.batches, inputData.channels);
 
     inputData.inputShape = {shapeValue[origDims.dDim], shapeValue[origDims.hDim], shapeValue[origDims.wDim]};
     inputData.gradShape = {gradShape.GetDim(gradDims.dDim), gradShape.GetDim(gradDims.hDim),
                            gradShape.GetDim(gradDims.wDim)};
     inputData.outShape = {outShape.GetDim(outDims.dDim), outShape.GetDim(outDims.hDim), outShape.GetDim(outDims.wDim)};
+    OP_LOGI(context_->GetNodeName(),
+            "SetInputParams: final inputShape=[%ld,%ld,%ld], gradShape=[%ld,%ld,%ld], outShape=[%ld,%ld,%ld]",
+            inputData.inputShape[D_DIM], inputData.inputShape[H_DIM], inputData.inputShape[W_DIM],
+            inputData.gradShape[D_DIM], inputData.gradShape[H_DIM], inputData.gradShape[W_DIM],
+            inputData.outShape[D_DIM], inputData.outShape[H_DIM], inputData.outShape[W_DIM]);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -378,6 +409,8 @@ ge::graphStatus AvgPool3DGradTilingBase::SetAttrParams()
     const char* inputFormat = runtimeAttrs->GetAttrPointer<char>(FORMAT_POS);
     std::string formatStr = (inputFormat != nullptr) ? std::string(inputFormat) : "NDHWC";
     inputData.inputFormat = (formatStr == "NCDHW") ? ge::Format::FORMAT_NCDHW : ge::Format::FORMAT_NDHWC;
+    OP_LOGI(context_->GetNodeName(), "SetAttrParams: formatStr=%s, inputFormat=%s",
+            formatStr.c_str(), inputData.inputFormat == ge::Format::FORMAT_NCDHW ? "NCDHW" : "NDHWC");
     AvgPool3DCommon commInfo;
     SetGradDims(inputData.inputFormat, NCDHW_DIMS_, commInfo);
 
@@ -385,6 +418,15 @@ ge::graphStatus AvgPool3DGradTilingBase::SetAttrParams()
     SetStrideInfo(runtimeAttrs, commInfo);
     SetPadInfo(runtimeAttrs);
     SetMiscAttrs(runtimeAttrs);
+    OP_LOGI(context_->GetNodeName(),
+            "SetAttrParams: kernelSize=[%ld,%ld,%ld], stride=[%ld,%ld,%ld], "
+            "pad=[%ld,%ld,%ld,%ld,%ld,%ld], ceilMode=%d, countIncludePad=%d, divisorOverride=%ld",
+            inputData.kernelSize[D_DIM], inputData.kernelSize[H_DIM], inputData.kernelSize[W_DIM],
+            inputData.stride[D_DIM], inputData.stride[H_DIM], inputData.stride[W_DIM],
+            inputData.pad[FRONT_PAD_INDEX], inputData.pad[BACKEND_PAD_INDEX],
+            inputData.pad[TOP_PAD_INDEX], inputData.pad[BOTTOM_PAD_INDEX],
+            inputData.pad[LEFT_PAD_INDEX], inputData.pad[RIGHT_PAD_INDEX],
+            inputData.ceilMode, inputData.countIncludePad, inputData.divisorOverride);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -422,6 +464,16 @@ void AvgPool3DGradTilingBase::ComputeExpectedShape(int64_t& expectedD, int64_t& 
                  inputData.pad[RIGHT_PAD_INDEX] + (inputData.ceilMode ? inputData.stride[W_DIM] - 1 : 0)) /
                     inputData.stride[W_DIM] +
                 1;
+    OP_LOGI(context_->GetNodeName(),
+            "ComputeExpectedShape: inputShape=[%ld,%ld,%ld], kernelSize=[%ld,%ld,%ld], stride=[%ld,%ld,%ld], "
+            "pad=[%ld,%ld,%ld,%ld,%ld,%ld], ceilMode=%d -> expected=[%ld,%ld,%ld]",
+            inputData.inputShape[D_DIM], inputData.inputShape[H_DIM], inputData.inputShape[W_DIM],
+            inputData.kernelSize[D_DIM], inputData.kernelSize[H_DIM], inputData.kernelSize[W_DIM],
+            inputData.stride[D_DIM], inputData.stride[H_DIM], inputData.stride[W_DIM],
+            inputData.pad[FRONT_PAD_INDEX], inputData.pad[BACKEND_PAD_INDEX],
+            inputData.pad[TOP_PAD_INDEX], inputData.pad[BOTTOM_PAD_INDEX],
+            inputData.pad[LEFT_PAD_INDEX], inputData.pad[RIGHT_PAD_INDEX],
+            inputData.ceilMode, expectedD, expectedH, expectedW);
     if (!inputData.ceilMode) {
         return;
     }
@@ -455,6 +507,10 @@ ge::graphStatus AvgPool3DGradTilingBase::CheckGradValid()
     int64_t expectedH = 0;
     int64_t expectedW = 0;
     ComputeExpectedShape(expectedD, expectedH, expectedW);
+    OP_LOGI(context_->GetNodeName(),
+            "CheckGradValid: gradShape=[%ld,%ld,%ld], expected=[%ld,%ld,%ld]",
+            inputData.gradShape[D_DIM], inputData.gradShape[H_DIM], inputData.gradShape[W_DIM],
+            expectedD, expectedH, expectedW);
     if (inputData.gradShape[D_DIM] != expectedD || inputData.gradShape[H_DIM] != expectedH ||
         inputData.gradShape[W_DIM] != expectedW) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
@@ -470,8 +526,16 @@ ge::graphStatus AvgPool3DGradTilingBase::CheckGradValid()
 
 void AvgPool3DGradTilingBase::SetOtherInputParams()
 {
-    inputData.isInt32Meet = IsGreaterThanInt32Max() ? 0 : ONE;
+    int64_t totalSize = inputData.batches * inputData.channels * inputData.inputShape[D_DIM] *
+                        inputData.inputShape[H_DIM] * inputData.inputShape[W_DIM];
+    inputData.isInt32Meet = totalSize > static_cast<int64_t>(INT32_MAX) ? 0 : ONE;
     inputData.hasDivisor = inputData.divisorOverride ? ONE : 0;
+    OP_LOGI(context_->GetNodeName(),
+            "SetOtherInputParams: totalSize=%ld (batches=%ld * channels=%ld * D=%ld * H=%ld * W=%ld), "
+            "isInt32Meet=%ld, hasDivisor=%ld",
+            totalSize, inputData.batches, inputData.channels,
+            inputData.inputShape[D_DIM], inputData.inputShape[H_DIM], inputData.inputShape[W_DIM],
+            inputData.isInt32Meet, inputData.hasDivisor);
 }
 
 ge::graphStatus AvgPool3DGradTilingBase::GetPlatformInfo()
@@ -496,21 +560,45 @@ ge::graphStatus AvgPool3DGradTilingBase::GetPlatformInfo()
 
 ge::graphStatus AvgPool3DGradTilingBase::GetShapeAttrsInfo()
 {
+    OP_LOGI(context_->GetNodeName(), "GetShapeAttrsInfo: step CheckInputDtype");
     OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckInputDtype(), OP_LOGE(context_->GetNodeName(), "The input dtype is invalid."),
                 return ge::GRAPH_FAILED);
+    OP_LOGI(context_->GetNodeName(), "GetShapeAttrsInfo: step CheckInputShape");
     OP_CHECK_IF(!CheckInputShape(), OP_LOGE(context_->GetNodeName(), "The input relationship is invalid."),
                 return ge::GRAPH_FAILED);
+    OP_LOGI(context_->GetNodeName(), "GetShapeAttrsInfo: step CheckAttrShape");
     OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckAttrShape(), OP_LOGE(context_->GetNodeName(), "The attr shape is invalid."),
                 return ge::GRAPH_FAILED);
+    OP_LOGI(context_->GetNodeName(), "GetShapeAttrsInfo: step CheckAttrVal");
     OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckAttrVal(), OP_LOGE(context_->GetNodeName(), "The attr value is invalid."),
                 return ge::GRAPH_FAILED);
+    OP_LOGI(context_->GetNodeName(), "GetShapeAttrsInfo: step SetAttrParams");
     OP_CHECK_IF(ge::GRAPH_SUCCESS != SetAttrParams(), OP_LOGE(context_->GetNodeName(), "Set attr params failed."),
                 return ge::GRAPH_FAILED);
+    OP_LOGI(context_->GetNodeName(), "GetShapeAttrsInfo: step SetInputParams");
     OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(context_->GetNodeName(), "Set input params failed."),
                 return ge::GRAPH_FAILED);
+    OP_LOGI(context_->GetNodeName(), "GetShapeAttrsInfo: step CheckGradValid");
     OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckGradValid(), OP_LOGE(context_->GetNodeName(), "The grad shape is invalid."),
                 return ge::GRAPH_FAILED);
     SetOtherInputParams();
+    OP_LOGI(context_->GetNodeName(),
+            "GetShapeAttrsInfo: final inputData: batches=%ld, channels=%ld, inputShape=[%ld,%ld,%ld], "
+            "gradShape=[%ld,%ld,%ld], outShape=[%ld,%ld,%ld], kernelSize=[%ld,%ld,%ld], stride=[%ld,%ld,%ld], "
+            "pad=[%ld,%ld,%ld,%ld,%ld,%ld], ceilMode=%d, countIncludePad=%d, divisorOverride=%ld, "
+            "isInt32Meet=%ld, hasDivisor=%ld, format=%s",
+            inputData.batches, inputData.channels,
+            inputData.inputShape[D_DIM], inputData.inputShape[H_DIM], inputData.inputShape[W_DIM],
+            inputData.gradShape[D_DIM], inputData.gradShape[H_DIM], inputData.gradShape[W_DIM],
+            inputData.outShape[D_DIM], inputData.outShape[H_DIM], inputData.outShape[W_DIM],
+            inputData.kernelSize[D_DIM], inputData.kernelSize[H_DIM], inputData.kernelSize[W_DIM],
+            inputData.stride[D_DIM], inputData.stride[H_DIM], inputData.stride[W_DIM],
+            inputData.pad[FRONT_PAD_INDEX], inputData.pad[BACKEND_PAD_INDEX],
+            inputData.pad[TOP_PAD_INDEX], inputData.pad[BOTTOM_PAD_INDEX],
+            inputData.pad[LEFT_PAD_INDEX], inputData.pad[RIGHT_PAD_INDEX],
+            inputData.ceilMode, inputData.countIncludePad, inputData.divisorOverride,
+            inputData.isInt32Meet, inputData.hasDivisor,
+            inputData.inputFormat == ge::Format::FORMAT_NCDHW ? "NCDHW" : "NDHWC");
     return ge::GRAPH_SUCCESS;
 }
 
