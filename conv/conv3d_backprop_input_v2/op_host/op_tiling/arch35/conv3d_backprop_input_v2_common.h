@@ -49,6 +49,11 @@ constexpr uint32_t B2_TRANSPOSE_ONLY = 3;
 constexpr uint32_t B2_REVERSE_ONLY = 2;
 constexpr uint32_t B2_NO_TRANSPOSE_NO_REVERSE = 0;
 
+// 灰度开关: baseM向wi/splitWi的lcm对齐(消除CalFmapH跨行冗余搬运与fixpipe首中尾分块)。
+// 精度问题定位期间临时关闭: 该优化会改变mIter/tailM形态(baseM缩小使mIter 1->2),
+// 两个transpose失败用例的tiling diff均含此变化, 二分定位第一步先隔离该变量
+constexpr bool ENABLE_BASEM_WI_ALIGN = false;
+
 struct L0TilingParams {
     uint8_t al0Pbuffer = 1;
     uint8_t bl0Pbuffer = 1;

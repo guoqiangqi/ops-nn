@@ -895,13 +895,15 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
         // baseM向splitWi对齐: KS-HW下wiUsed=2*splitWi, baseM为splitWi整数倍时2*baseM恰对齐wiUsed,
         // 消除fixpipe出数的首/中/尾分块搬运与A1搬运算子的跨行冗余(子kernel压缩M空间的行宽为splitWi)。
         // 对齐目标取lcm(splitWi, m0): kernel侧Mmad的m参数要求16倍数, 仅对齐splitWi会破坏该不变量
-        const uint32_t m0Align = static_cast<uint32_t>(tilingRunInfo_.m0);
-        if (splitWi >= BLOCK_CUBE && m0Align > 0) {
-            const uint32_t lcmAlign = splitWi / std::gcd(splitWi, m0Align) * m0Align;
-            if (l0Params.baseM > lcmAlign && (l0Params.baseM % lcmAlign != 0U)) {
-                uint32_t alignedBaseM = l0Params.baseM / lcmAlign * lcmAlign;
-                if (alignedBaseM >= BASIC_BLOCK_SIZE_128) {
-                    l0Params.baseM = alignedBaseM;
+        if constexpr (ENABLE_BASEM_WI_ALIGN) {
+            const uint32_t m0Align = static_cast<uint32_t>(tilingRunInfo_.m0);
+            if (splitWi >= BLOCK_CUBE && m0Align > 0) {
+                const uint32_t lcmAlign = splitWi / std::gcd(splitWi, m0Align) * m0Align;
+                if (l0Params.baseM > lcmAlign && (l0Params.baseM % lcmAlign != 0U)) {
+                    uint32_t alignedBaseM = l0Params.baseM / lcmAlign * lcmAlign;
+                    if (alignedBaseM >= BASIC_BLOCK_SIZE_128) {
+                        l0Params.baseM = alignedBaseM;
+                    }
                 }
             }
         }
