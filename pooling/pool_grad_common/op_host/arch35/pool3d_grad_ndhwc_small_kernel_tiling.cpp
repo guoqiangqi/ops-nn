@@ -31,6 +31,14 @@ void Pool3DGradNDHWCSmallKernelCommonTiling::InitializationVars(gert::TilingCont
     baseData.inputBytes = inputData->inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE;
     baseData.indexBytes = INT32_SIZE;
     baseData.availableUb = ubSize - UB_RESERVED_SIZE;
+    // P0-39 clamp（VEC_ERROR 修复）：真机 ST 平台 GetCoreMemSize(UB) 读数与
+    // device AIV 实际可用 UB 不一致（case 00077: 预算 323KB 被放行 → kernel
+    // 越界 → VEC_ERROR）。以 ST 真机已验证的安全上界（101 case 全过的
+    // 196608-5120）clamp，超界的 shape 由升级循环自动加深切分或回退 SIMT。
+    constexpr int64_t UB_SAFETY_CAP = 196608 - 5120;
+    if (baseData.availableUb > UB_SAFETY_CAP) {
+        baseData.availableUb = UB_SAFETY_CAP;
+    }
     baseData.totalCoreNum = coreNum;
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
 
