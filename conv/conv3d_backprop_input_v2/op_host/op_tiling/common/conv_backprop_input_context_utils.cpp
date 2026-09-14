@@ -55,8 +55,8 @@ static bool IsFilterDxStorageNcdhw(const gert::TilingContext* context)
            ge::FORMAT_NCDHW;
 }
 
-static bool IsDirectFzEnabled(const gert::TilingContext* context, const ge::Format filterFormat,
-                              const ge::DataType xDtype, const ge::DataType wDtype)
+static bool EnableLoadB1FractalZ(const gert::TilingContext* context, const ge::Format filterFormat,
+                                 const ge::DataType xDtype, const ge::DataType wDtype)
 {
     const bool isA16W8 = xDtype == ge::DT_FLOAT16 && wDtype == ge::DT_INT8;
     // FZ 子格式（GetFormatFromSub）按 primary format 归一化后识别。
@@ -553,8 +553,8 @@ bool CheckStorageFormat(const gert::TilingContext* context, size_t filter_input_
     auto filter_format = static_cast<ge::Format>(ge::GetPrimaryFormat(filter_desc->GetStorageFormat()));
     auto y_format = static_cast<ge::Format>(ge::GetPrimaryFormat(y_desc->GetStorageFormat()));
     const auto op_name = context->GetNodeName();
-    const bool isDirectFz = IsDirectFzEnabled(context, filter_desc->GetStorageFormat(),
-                                              out_backprop_desc->GetDataType(), filter_desc->GetDataType());
+    const bool enableFractalZ = EnableLoadB1FractalZ(context, filter_desc->GetStorageFormat(),
+                                                     out_backprop_desc->GetDataType(), filter_desc->GetDataType());
 
     std::unordered_set<ge::Format> valid_out_bp_format;
     if ((IsArchAfter35(context) || IsSocVersionFuse(context)) &&
@@ -574,7 +574,7 @@ bool CheckStorageFormat(const gert::TilingContext* context, size_t filter_input_
     } else {
         valid_filter_format = {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC, ge::FORMAT_DHWCN};
     }
-    if (isDirectFz) {
+    if (enableFractalZ) {
         valid_filter_format.insert(ge::FORMAT_FRACTAL_Z);
     }
 
@@ -679,7 +679,7 @@ void ExtractStorageShapeInfo(const gert::TilingContext* context, size_t filter_i
 
 static bool ValidateOriginShapeDims(const gert::TilingContext* context, const gert::Shape& out_backprop_ori_shape,
                                     const gert::Shape& filter_ori_shape, const gert::Shape& y_ori_shape,
-                                    const ge::Format filterOriFormat, const bool isDirectFz)
+                                    const ge::Format filterOriFormat, const bool enableFractalZ)
 {
     const auto op_name = context->GetNodeName();
     OP_CHECK_IF(out_backprop_ori_shape.GetDimNum() != K_ORI_SHAPE_DIM_3D,
@@ -687,8 +687,8 @@ static bool ValidateOriginShapeDims(const gert::TilingContext* context, const ge
                                              std::to_string(out_backprop_ori_shape.GetDimNum()).c_str(),
                                              std::to_string(K_ORI_SHAPE_DIM_3D).c_str()),
                 return false);
-    const bool isDirectFz4D = isDirectFz && filterOriFormat == ge::FORMAT_NCHW;
-    const size_t expectedFilterDim = isDirectFz4D ? K_ORI_SHAPE_DIM_2D : K_ORI_SHAPE_DIM_3D;
+    const bool enableFractalZ4D = enableFractalZ && filterOriFormat == ge::FORMAT_NCHW;
+    const size_t expectedFilterDim = enableFractalZ4D ? K_ORI_SHAPE_DIM_2D : K_ORI_SHAPE_DIM_3D;
     OP_CHECK_IF(filter_ori_shape.GetDimNum() != expectedFilterDim,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(op_name, "filter", std::to_string(filter_ori_shape.GetDimNum()).c_str(),
                                              std::to_string(expectedFilterDim).c_str()),
@@ -723,14 +723,14 @@ static bool CalShapeInfoFromDesc(const gert::TilingContext* context, size_t filt
     const auto& y_ori_shape = y_shape->GetOriginShape();
     const auto op_name = context->GetNodeName();
 
-    const bool isDirectFz = IsDirectFzEnabled(context, filter_desc->GetStorageFormat(),
-                                              out_backprop_desc->GetDataType(), filter_desc->GetDataType());
+    const bool enableFractalZ = EnableLoadB1FractalZ(context, filter_desc->GetStorageFormat(),
+                                                     out_backprop_desc->GetDataType(), filter_desc->GetDataType());
     if (!ValidateOriginShapeDims(context, out_backprop_ori_shape, filter_ori_shape, y_ori_shape, filter_ori_format,
-                                 isDirectFz)) {
+                                 enableFractalZ)) {
         return false;
     }
     // A16W8 的前置 TransData 已完成组内 C/N 转置，origin shape 语义为 [C, N, H, W]。
-    const bool isA16W8 = isDirectFz && filter_desc->GetDataType() == ge::DT_INT8 &&
+    const bool isA16W8 = enableFractalZ && filter_desc->GetDataType() == ge::DT_INT8 &&
                          out_backprop_desc->GetDataType() == ge::DT_FLOAT16;
 
     Shape out_backprop_shape_ncdhw;
@@ -776,8 +776,8 @@ bool GetShapeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
     auto out_backprop_ori_format = out_backprop_desc->GetOriginFormat();
     auto filter_ori_format = filter_desc->GetOriginFormat();
     auto y_ori_format = y_desc->GetOriginFormat();
-    const bool isDirectFz = IsDirectFzEnabled(context, filter_desc->GetStorageFormat(),
-                                              out_backprop_desc->GetDataType(), filter_desc->GetDataType());
+    const bool enableFractalZ = EnableLoadB1FractalZ(context, filter_desc->GetStorageFormat(),
+                                                     out_backprop_desc->GetDataType(), filter_desc->GetDataType());
     if (!IsSocVersionFuse(context)) {
         OP_CHECK_IF(
             out_backprop_ori_format != y_ori_format,
@@ -794,12 +794,13 @@ bool GetShapeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
                                            "NDHWC or NCDHW"),
                 return false);
     if (IsArchAfter35(context) || IsSocVersionFuse(context)) {
-        OP_CHECK_IF(filter_ori_format != ge::FORMAT_NDHWC && filter_ori_format != ge::FORMAT_NCDHW &&
-                        filter_ori_format != ge::FORMAT_DHWCN && !(isDirectFz && filter_ori_format == ge::FORMAT_NCHW),
-                    OP_LOGE_FOR_INVALID_FORMAT(
-                        op_name, "filter", ge::TypeUtils::FormatToSerialString(filter_ori_format).c_str(),
-                        isDirectFz ? "NDHWC or NCDHW or DHWCN or NCHW" : "NDHWC or NCDHW or DHWCN"),
-                    return false);
+        OP_CHECK_IF(
+            filter_ori_format != ge::FORMAT_NDHWC && filter_ori_format != ge::FORMAT_NCDHW &&
+                filter_ori_format != ge::FORMAT_DHWCN && !(enableFractalZ && filter_ori_format == ge::FORMAT_NCHW),
+            OP_LOGE_FOR_INVALID_FORMAT(op_name, "filter",
+                                       ge::TypeUtils::FormatToSerialString(filter_ori_format).c_str(),
+                                       enableFractalZ ? "NDHWC or NCDHW or DHWCN or NCHW" : "NDHWC or NCDHW or DHWCN"),
+            return false);
         OP_CHECK_IF(!CheckStorageFormat(context, filter_input_index, out_backprop_input_index, op_type),
                     OP_LOGE(op_name, "Check storage format From Desc fail."), return false);
     } else {
@@ -1171,10 +1172,10 @@ static bool CheckFilterFractalShape(const gert::TilingContext* context, const Co
     return true;
 }
 
-static bool ValidateDirectFzStorageShape(const gert::TilingContext* context, const Conv3dBpInputV2RunInfo& runInfoV2,
+static bool ValidateFractalZStorageShape(const gert::TilingContext* context, const Conv3dBpInputV2RunInfo& runInfoV2,
                                          const OtherParams& otherParams, const optiling::OpTypeV2 opType)
 {
-    if (!IsDirectFzEnabled(context, runInfoV2.filterFormat, otherParams.a_dtype, otherParams.b_dtype)) {
+    if (!EnableLoadB1FractalZ(context, runInfoV2.filterFormat, otherParams.a_dtype, otherParams.b_dtype)) {
         return true;
     }
 
@@ -1199,17 +1200,17 @@ static bool ValidateDirectFzStorageShape(const gert::TilingContext* context, con
 static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, OtherParams& otherParams,
                      const optiling::OpTypeV2 opType)
 {
-    const bool isDirectFz = IsDirectFzEnabled(context, runInfoV2.filterFormat, otherParams.a_dtype,
-                                              otherParams.b_dtype);
-    const bool isDirectGroupFz = isDirectFz && runInfoV2.groups > 1;
+    const bool enableFractalZ = EnableLoadB1FractalZ(context, runInfoV2.filterFormat, otherParams.a_dtype,
+                                                     otherParams.b_dtype);
+    const bool enableFractalZGroup = enableFractalZ && runInfoV2.groups > 1;
     // A16W8 fractal_z 当前仅支持 filter 的逻辑 D=1。
-    OP_CHECK_IF(isDirectFz && otherParams.b_shape.d != 1,
+    OP_CHECK_IF(enableFractalZ && otherParams.b_shape.d != 1,
                 CUBE_INNER_ERR_REPORT(context->GetNodeName(),
                                       "FRACTAL_Z filter only supports kernel_d == 1, but got kernel_d = %ld.",
                                       otherParams.b_shape.d),
                 return false);
     // A16W8 fractal_z 仅支持完整加载 Hk/Wk。
-    OP_CHECK_IF(isDirectFz && IsNeedTilingHkWk(context, runInfoV2, otherParams),
+    OP_CHECK_IF(enableFractalZ && IsNeedTilingHkWk(context, runInfoV2, otherParams),
                 CUBE_INNER_ERR_REPORT(context->GetNodeName(), "FRACTAL_Z filter does not support tiling Hk/Wk."),
                 return false);
 
@@ -1223,8 +1224,8 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
             FormatString("The value of out_backporp of C must be at least group(%d)", runInfoV2.groups).c_str()),
         return false);
     // A16W8 fractal_z 的 N 轴（output-per-group）按 N0=16 对齐，K 轴（input-per-group）按 filter C0 对齐。
-    const int64_t dxAlign = isDirectFz ? kBlockSize : otherParams.c_shape.c0;
-    const int64_t dyAlign = isDirectFz ? otherParams.b_shape.c0 : kBlockSize;
+    const int64_t dxAlign = enableFractalZ ? kBlockSize : otherParams.c_shape.c0;
+    const int64_t dyAlign = enableFractalZ ? otherParams.b_shape.c0 : kBlockSize;
     int32_t dx_c_extend = MathUtil::Lcm(otherParams.b_shape.c, dxAlign) / otherParams.b_shape.c;
     int32_t dy_c_extend = MathUtil::Lcm(static_cast<int64_t>(dy_c_ori), dyAlign) / dy_c_ori;
     otherParams.multiple_extend = std::min(MathUtil::Lcm(dx_c_extend, dy_c_extend),
@@ -1243,7 +1244,7 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
         otherParams.co1g = Ops::Base::CeilDiv(
             otherParams.multiple_extend * otherParams.b_shape.batch / runInfoV2.groups, otherParams.b_shape.c0);
 
-        if (!isDirectGroupFz) {
+        if (!enableFractalZGroup) {
             size_t filter_input_idx = static_cast<size_t>(FILTER_INDEX);
             size_t out_backprop_input_idx = static_cast<size_t>(OUT_BACKPROP_INDEX);
             const auto out_backprop_desc = context->GetInputDesc(out_backprop_input_idx);
@@ -1279,7 +1280,7 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
         !CheckFilterFractalShape(context, runInfoV2, otherParams, co1g)) {
         return false;
     }
-    OP_CHECK_IF(!ValidateDirectFzStorageShape(context, runInfoV2, otherParams, opType),
+    OP_CHECK_IF(!ValidateFractalZStorageShape(context, runInfoV2, otherParams, opType),
                 OP_LOGW(context->GetNodeName(), "Validate Direct FRACTAL_Z storage shape failed."), return false);
     return true;
 }

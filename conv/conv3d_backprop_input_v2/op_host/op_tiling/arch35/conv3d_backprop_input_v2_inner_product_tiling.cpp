@@ -1289,10 +1289,6 @@ bool Conv3DDXV2InnerProductTiling::ValidateLoadB1Copy(const L1TilingParams& l1Pa
     constexpr uint64_t dataCopyAlignBytes = ONE_BLOCK_SIZE;
 
     const uint64_t cinG = static_cast<uint64_t>(runInfo_.dedx_cin_g);
-    const uint64_t coutG = static_cast<uint64_t>(runInfo_.dedy_cout_g);
-    const uint64_t totalCin = static_cast<uint64_t>(runInfo_.dedx_cin);
-    const uint64_t totalCout = static_cast<uint64_t>(runInfo_.dedy_cout);
-    const uint64_t realG = static_cast<uint64_t>(runInfo_.real_g);
     const uint64_t c0 = static_cast<uint64_t>(blockSize_);
     const uint64_t kernelHW = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
     const uint64_t plannedKbL1Size = static_cast<uint64_t>(l1Params.stepKb) * l0Params.baseK;
@@ -1302,30 +1298,9 @@ bool Conv3DDXV2InnerProductTiling::ValidateLoadB1Copy(const L1TilingParams& l1Pa
         return false;
     }
 
-    const uint64_t tailGroupCin = totalCin - cinG * (realG - 1);
-    const uint64_t tailGroupCout = totalCout - coutG * (realG - 1);
-    if (tailGroupCin > cinG || tailGroupCout > coutG) {
-        return false;
-    }
     const uint64_t physicalCinG = Ops::Base::CeilAlign(cinG, static_cast<uint64_t>(BLOCK_CUBE));
-
-    // 结构守卫（逐物理段）：K 尾块容量须覆盖一个 Cout 平面，且尾块起点不得落入 c0 padding 区。
-    const uint64_t groupCoutList[2] = {coutG, tailGroupCout};
-    const uint32_t groupShapeCount = realG > 1 ? 2 : 1;
-    for (uint32_t groupShapeIdx = 0; groupShapeIdx < groupShapeCount; ++groupShapeIdx) {
-        const uint64_t actualTotalK = Ops::Base::CeilAlign(groupCoutList[groupShapeIdx], c0) * kernelHW;
-        const uint64_t kIter = Ops::Base::CeilDiv(actualTotalK, static_cast<uint64_t>(l0Params.baseK));
-        const uint64_t kChunkCount = Ops::Base::CeilDiv(kIter, static_cast<uint64_t>(l1Params.stepKb));
-        const uint64_t tailChunkStartIter = (kChunkCount - 1) * l1Params.stepKb;
-        const uint64_t tailK = actualTotalK - (kIter - 1) * l0Params.baseK;
-        const uint64_t tailKbL1Size = (kIter - tailChunkStartIter - 1) * l0Params.baseK + tailK;
-        if (tailKbL1Size < kernelHW || tailChunkStartIter * l0Params.baseK / kernelHW >= groupCoutList[groupShapeIdx]) {
-            return false;
-        }
-    }
-
-    // 部分 Cin 载入的最坏拷贝形态上界（全载单块形态被 copyDstBytes 覆盖）。
-    const uint64_t maxCout = std::min(plannedKbL1Size / kernelHW, coutG);
+    const uint64_t physicalCoutG = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedy_cout_g), c0);
+    const uint64_t maxCout = std::min(plannedKbL1Size / kernelHW, physicalCoutG);
     const uint64_t alignedMaxCout = Ops::Base::CeilAlign(maxCout, c0);
     const uint64_t blockCount = Ops::Base::CeilDiv(alignedMaxCout * kernelHW, c0);
     const uint64_t blockLen = Ops::Base::CeilAlign(std::min(static_cast<uint64_t>(l0Params.baseN), cinG),

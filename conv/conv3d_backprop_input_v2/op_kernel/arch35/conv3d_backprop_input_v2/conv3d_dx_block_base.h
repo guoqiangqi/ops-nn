@@ -175,10 +175,9 @@ protected:
         if (unlikely(tiling->group > 1)) {
             groupStrideA_ = coutStrideA_ * tiling->coutG;
             if (tiling->LoadB1FractalZ == 1) {
-                // A16W8 fractal_z：Gopt 物理段布局。
-                const uint64_t physicalCinG = Convolution3DBackpropFunc::AlignUp16(tiling->cinG);
-                const uint64_t physicalCoutG = AlignUp(tiling->coutG, tiling->c0);
-                groupStrideB_ = physicalCoutG * tiling->hk * tiling->wk * physicalCinG;
+                const uint64_t cinFractalZG = Convolution3DBackpropFunc::AlignUp16(tiling->cinG);
+                const uint64_t coutFractalZG = AlignUp(tiling->coutG, tiling->c0);
+                groupStrideB_ = coutFractalZG * tiling->hk * tiling->wk * cinFractalZG;
             } else if constexpr (filterCubeFormat == Convolution3DBackprop::CubeFormat::NCDHW) {
                 if constexpr (groupMode == TPL_GROUP_MODE_ENLARGE) {
                     groupStrideB_ = static_cast<uint64_t>(tiling->coutG) * tiling->cinG / tiling->enlarge * cinStrideB_;
