@@ -344,3 +344,56 @@ TEST_F(AvgPool3DGradTiling, simt_overlap_divisor)
     RunTiling(origInput, gradsShape, outputShape, {4, 4, 4}, {4, 4, 4}, {0, 0, 0}, false, false, 5, "NDHWC",
               ge::DT_FLOAT, 4370);
 }
+
+// ============================ stride>1 grad!=self shape ============================
+
+// 复现场景: gradOutput=[1,1,1,4,1], self=[1,1,1,128,1], ksize=[1], stride=[24,35,35]
+// 验证 tiling base SetInputParams 在 stride>1 导致 grad shape != self shape 时是否通过
+TEST_F(AvgPool3DGradTiling, base_stride_gt1_grad_shape_ne_self)
+{
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    auto platform_info = InitPlatformInfo(soc_infos, aicore_spec, intrinsics);
+    auto compile_info = optiling::AvgPool3DGradCompileInfo();
+    std::string op_type("AvgPool3DGrad");
+
+    // orig_input_shape = self = [1,1,1,128,1]
+    int32_t shape_data[5] = {1, 1, 1, 128, 1};
+    std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
+    SetConstInput(0, DT_INT32, shape_data, 5, const_tensors);
+    gert::StorageShape input_0 = {{5}, {5}};
+
+    // grads = [1,1,1,4,1] (forward output gradient, H=4 due to stride=35 on H=128)
+    gert::StorageShape gradsShape = {{1, 1, 1, 4, 1}, {1, 1, 1, 4, 1}};
+    // output = [1,1,1,128,1] (= self shape)
+    gert::StorageShape outputShape = {{1, 1, 1, 128, 1}, {1, 1, 1, 128, 1}};
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&input_0, &gradsShape})
+                      .OutputShapes({&outputShape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1})},
+                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({24, 35, 35})},
+                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0})},
+                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"count_include_pad", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"divisor_override", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")}})
+                      .TilingData(param.get())
+                      .ConstInput(const_tensors)
+                      .Build();
+
+    // Step 1: 验证 tiling base 校验是否通过
+    optiling::AvgPool3DGradTilingBase base(holder.GetContext<gert::TilingContext>());
+    auto baseResult = base.GetShapeAttrsInfo();
+    EXPECT_EQ(baseResult, ge::GRAPH_SUCCESS) << "SetInputParams/CheckGradValid failed for stride>1 case";
+}
