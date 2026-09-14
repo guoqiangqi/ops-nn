@@ -137,8 +137,6 @@ public:
     Pool3DGradNCDHWBaseInfo& GetBaseData();
     void DoBufferCalculate();
 
-protected:
-
 private:
     void DoUBTiling();
     bool TrySplitNC();
