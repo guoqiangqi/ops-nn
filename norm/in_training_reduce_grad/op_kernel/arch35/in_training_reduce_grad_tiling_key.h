@@ -17,6 +17,9 @@
  * 模板参数 RANK：编译时维度选择
  *   - RANK=4: 1-4D 张量
  *   - RANK=8: 5-8D 张量
+ * 模板参数 EMPTY：空 tensor 识别
+ *   - EMPTY=0: 非空输入，正常计算
+ *   - EMPTY=1: 任一维为 0 的空输入，kernel 直接返回空输出
  * 通过 ASCENDC_TPL 宏声明模板参数，构建系统为每种组合生成独立 kernel 二进制
  */
 
@@ -38,6 +41,8 @@
 // ---------------------------------------------------------------------------
 #define IN_TRAINING_REDUCE_GRAD_RANK_4 4
 #define IN_TRAINING_REDUCE_GRAD_RANK_8 8
+#define IN_TRAINING_REDUCE_GRAD_NOT_EMPTY 0
+#define IN_TRAINING_REDUCE_GRAD_EMPTY 1
 
 // ---------------------------------------------------------------------------
 // ASCENDC_TPL_ARGS_DECL — declares compile-time template arguments
@@ -46,19 +51,29 @@
 //   INTrainingReduceGrad  → operator type name (used as namespace/prefix for generated code)
 //   ASCENDC_TPL_UINT_DECL(RANK, 8, ASCENDC_TPL_UI_LIST, IN_TRAINING_REDUCE_GRAD_RANK_4, IN_TRAINING_REDUCE_GRAD_RANK_8)
 //     → declares a template parameter "RANK" of type uint
-//     → default value: 8
+//     → bit width: 8
 //     → list type: ASCENDC_TPL_UI_LIST (uint-list)
 //     → allowed values: IN_TRAINING_REDUCE_GRAD_RANK_4 (4) and IN_TRAINING_REDUCE_GRAD_RANK_8 (8)
+//   ASCENDC_TPL_UINT_DECL(EMPTY, 1, ASCENDC_TPL_UI_LIST, IN_TRAINING_REDUCE_GRAD_NOT_EMPTY,
+//   IN_TRAINING_REDUCE_GRAD_EMPTY)
+//     → declares a template parameter "EMPTY" of type uint
+//     → bit width: 1
+//     → list type: ASCENDC_TPL_UI_LIST (uint-list)
+//     → allowed values: IN_TRAINING_REDUCE_GRAD_NOT_EMPTY (0) and IN_TRAINING_REDUCE_GRAD_EMPTY (1)
 //
 // To create FooBar:
 //   ASCENDC_TPL_ARGS_DECL(FooBar,
 //       ASCENDC_TPL_UINT_DECL(RANK, 8, ASCENDC_TPL_UI_LIST,
-//           FOO_BAR_RANK_4, FOO_BAR_RANK_8)
+//           FOO_BAR_RANK_4, FOO_BAR_RANK_8),
+//       ASCENDC_TPL_UINT_DECL(EMPTY, 1, ASCENDC_TPL_UI_LIST,
+//           FOO_BAR_NOT_EMPTY, FOO_BAR_EMPTY)
 //   );
 // ---------------------------------------------------------------------------
 ASCENDC_TPL_ARGS_DECL(INTrainingReduceGrad,
                       ASCENDC_TPL_UINT_DECL(RANK, 8, ASCENDC_TPL_UI_LIST, IN_TRAINING_REDUCE_GRAD_RANK_4,
-                                            IN_TRAINING_REDUCE_GRAD_RANK_8));
+                                            IN_TRAINING_REDUCE_GRAD_RANK_8),
+                      ASCENDC_TPL_UINT_DECL(EMPTY, 1, ASCENDC_TPL_UI_LIST, IN_TRAINING_REDUCE_GRAD_NOT_EMPTY,
+                                            IN_TRAINING_REDUCE_GRAD_EMPTY));
 
 // ---------------------------------------------------------------------------
 // ASCENDC_TPL_SEL — generates template specialization selectors
@@ -67,18 +82,26 @@ ASCENDC_TPL_ARGS_DECL(INTrainingReduceGrad,
 // of template parameter values. The compiler will generate separate kernel
 // binaries for each specialization.
 //
-// Line 1: ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ..., IN_TRAINING_REDUCE_GRAD_RANK_4))
-//   → specialization for RANK=4
-// Line 2: ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ..., IN_TRAINING_REDUCE_GRAD_RANK_8))
-//   → specialization for RANK=8
+// Line 1: (RANK=4, EMPTY=0) → normal path for 1-4D tensors
+// Line 2: (RANK=4, EMPTY=1) → empty tensor fast path (kernel returns directly)
+// Line 3: (RANK=8, EMPTY=0) → normal path for 5-8D tensors
 //
 // To create FooBar:
 //   ASCENDC_TPL_SEL(
-//       ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ASCENDC_TPL_UI_LIST, FOO_BAR_RANK_4)),
-//       ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ASCENDC_TPL_UI_LIST, FOO_BAR_RANK_8))
+//       ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ASCENDC_TPL_UI_LIST, FOO_BAR_RANK_4),
+//                            ASCENDC_TPL_UINT_SEL(EMPTY, ASCENDC_TPL_UI_LIST, FOO_BAR_NOT_EMPTY)),
+//       ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ASCENDC_TPL_UI_LIST, FOO_BAR_RANK_4),
+//                            ASCENDC_TPL_UINT_SEL(EMPTY, ASCENDC_TPL_UI_LIST, FOO_BAR_EMPTY)),
+//       ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ASCENDC_TPL_UI_LIST, FOO_BAR_RANK_8),
+//                            ASCENDC_TPL_UINT_SEL(EMPTY, ASCENDC_TPL_UI_LIST, FOO_BAR_NOT_EMPTY))
 //   );
 // ---------------------------------------------------------------------------
-ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ASCENDC_TPL_UI_LIST, IN_TRAINING_REDUCE_GRAD_RANK_4)),
-                ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ASCENDC_TPL_UI_LIST, IN_TRAINING_REDUCE_GRAD_RANK_8)));
+ASCENDC_TPL_SEL(
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ASCENDC_TPL_UI_LIST, IN_TRAINING_REDUCE_GRAD_RANK_4),
+                         ASCENDC_TPL_UINT_SEL(EMPTY, ASCENDC_TPL_UI_LIST, IN_TRAINING_REDUCE_GRAD_NOT_EMPTY)),
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ASCENDC_TPL_UI_LIST, IN_TRAINING_REDUCE_GRAD_RANK_4),
+                         ASCENDC_TPL_UINT_SEL(EMPTY, ASCENDC_TPL_UI_LIST, IN_TRAINING_REDUCE_GRAD_EMPTY)),
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ASCENDC_TPL_UI_LIST, IN_TRAINING_REDUCE_GRAD_RANK_8),
+                         ASCENDC_TPL_UINT_SEL(EMPTY, ASCENDC_TPL_UI_LIST, IN_TRAINING_REDUCE_GRAD_NOT_EMPTY)));
 
 #endif // __IN_TRAINING_REDUCE_GRAD_TILING_KEY_H__

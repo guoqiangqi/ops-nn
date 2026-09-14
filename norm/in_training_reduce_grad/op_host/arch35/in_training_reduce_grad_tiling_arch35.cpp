@@ -20,9 +20,9 @@
  *   Step 3: 校验 format（仅 NCHW / NHWC，输入与输出一致）
  *   Step 4: 校验 dtype（dy/x fp16|fp32 且一致，variance/mean/res_gamma/res_beta/gamma fp32，pd_x 与 dy 一致）
  *   Step 5: 校验 shape（dy==x, variance 空间维=1, rank==4, N/C维匹配dy）
- *   Step 6: 空 tensor 短路（num=H*W=0）
+ *   Step 6: 空 tensor 短路（任一维为 0 → 设置 EMPTY tiling key，BlockDim=1，直接返回空输出）
  *   Step 7: PadAndSqueeze + FindSplitAxis + MultiCoreSplit + FillTilingData
- *   Step 8: SetBlockDim + ASCENDC_TPL_SEL_PARAM(RANK_4)
+ *   Step 8: SetBlockDim + ASCENDC_TPL_SEL_PARAM(RANK_4, NOT_EMPTY)
  */
 
 #include "register/op_def_registry.h"
@@ -238,17 +238,19 @@ public:
         if (ValidateShape() != ge::GRAPH_SUCCESS)
             return ge::GRAPH_FAILED;
 
-        int64_t dyRank = (int64_t)rawInputShapes_[0].size();
-        int64_t num = ComputeNumElements(dyRank);
-        if (num == 0) {
-            OP_LOGE(ctx_->GetNodeName(), "training_reduce_grad invalid dim value 0. (num=H*W=0)");
-            return ge::GRAPH_FAILED;
+        if (IsEmptyTensor()) {
+            OP_LOGI(ctx_->GetNodeName(), "empty tensor detected (some dim is 0), return empty output directly");
+            ctx_->SetBlockDim(1);
+            ASCENDC_TPL_SEL_PARAM(ctx_, IN_TRAINING_REDUCE_GRAD_RANK_4, IN_TRAINING_REDUCE_GRAD_EMPTY);
+            return ge::GRAPH_SUCCESS;
         }
 
+        int64_t dyRank = (int64_t)rawInputShapes_[0].size();
+        int64_t num = ComputeNumElements(dyRank);
         auto ret = DoTilingAndSet<RANK_4>(num);
         if (ret != ge::GRAPH_SUCCESS)
             return ret;
-        ASCENDC_TPL_SEL_PARAM(ctx_, IN_TRAINING_REDUCE_GRAD_RANK_4);
+        ASCENDC_TPL_SEL_PARAM(ctx_, IN_TRAINING_REDUCE_GRAD_RANK_4, IN_TRAINING_REDUCE_GRAD_NOT_EMPTY);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -414,6 +416,17 @@ private:
         }
 
         return ge::GRAPH_SUCCESS;
+    }
+
+    // 空 tensor 判定：dy 任一维为 0（x/variance 等 shape 已在 ValidateShape 中校验一致）
+    bool IsEmptyTensor() const
+    {
+        for (int64_t d : rawInputShapes_[0]) {
+            if (d == 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     int64_t ComputeNumElements(int64_t dyRank)

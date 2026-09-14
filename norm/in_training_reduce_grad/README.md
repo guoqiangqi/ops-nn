@@ -61,7 +61,7 @@
 - variance、mean、res_gamma、res_beta、gamma 的 shape 必须一致，且为通道维度张量：NCHW 格式下 shape 为 [N, C, 1, 1]，NHWC 格式下 shape 为 [N, 1, 1, C]。
 - 输入 rank 必须为 4（仅支持 4D NCHW/NHWC）。
 - FP16 输入时，内部计算提升到 FP32 进行，输出再转回 FP16（CAST_RINT），以保证梯度计算精度。
-- 不支持空 Tensor（H×W=0，即 num=0），此时 Tiling 阶段报错并返回 GRAPH_FAILED。
+- 支持空 Tensor（任一维度为 0，含 N/C/H/W=0）：Tiling 阶段识别空输入后设置空 tensor 专用 TilingKey，BlockDim=1，kernel 不执行计算，直接返回空输出。
 - 算子默认确定性实现，相同输入产生相同输出。
 
 ## 调用说明

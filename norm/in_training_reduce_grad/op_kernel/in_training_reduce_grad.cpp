@@ -15,6 +15,7 @@
  * \brief INTrainingReduceGrad 算子 kernel 入口（arch35 架构）
  *
  * 模板参数 RANK 由 ASCENDC_TPL_UINT_DECL 定义（4=≤4D, 8=5-8D）
+ * 模板参数 EMPTY 由 ASCENDC_TPL_UINT_DECL 定义（0=非空, 1=空 tensor 直接返回）
  * dtype 由 def 文件 DataType 列表驱动，构建系统注入 DTYPE_DY 编译宏
  *
  * 核函数签名契约：参数顺序须与 op_def I/O 一致（输入→输出→workspace→tiling）
@@ -23,22 +24,28 @@
 #include "kernel_operator.h"
 #include "arch35/in_training_reduce_grad.h"
 
-template <int RANK>
+template <int RANK, int EMPTY>
 __global__ __aicore__ void in_training_reduce_grad(GM_ADDR dy, GM_ADDR x, GM_ADDR variance, GM_ADDR mean,
                                                    GM_ADDR res_gamma, GM_ADDR res_beta, GM_ADDR gamma, GM_ADDR pd_x,
                                                    GM_ADDR workspace, GM_ADDR tiling)
 {
     AscendC::InitSocState();
-    GM_ADDR ins[MAX_INPUT_SLOTS] = {dy, x, variance, mean, res_gamma, res_beta, gamma};
-    GM_ADDR outs[MAX_OUTPUT_SLOTS] = {pd_x};
     REGISTER_NONE_TILING;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
-    if constexpr (RANK == IN_TRAINING_REDUCE_GRAD_RANK_4) {
+    if constexpr (EMPTY == IN_TRAINING_REDUCE_GRAD_EMPTY) {
+        // 空 tensor：输出无元素，无需计算；仅声明 tiling struct 指针以注册该变体的 tiling 元信息（不读取 tiling 数据）
+        GET_TILING_DATA_PTR_WITH_STRUCT(INTrainingReduceGradTilingData<IN_TRAINING_REDUCE_GRAD_RANK_4>, tdPtr, tiling);
+        (void)tdPtr;
+    } else if constexpr (RANK == IN_TRAINING_REDUCE_GRAD_RANK_4) {
+        GM_ADDR ins[MAX_INPUT_SLOTS] = {dy, x, variance, mean, res_gamma, res_beta, gamma};
+        GM_ADDR outs[MAX_OUTPUT_SLOTS] = {pd_x};
         GET_TILING_DATA_WITH_STRUCT(INTrainingReduceGradTilingData<IN_TRAINING_REDUCE_GRAD_RANK_4>, td, tiling);
         INTrainingReduceGradKernel<DTYPE_DY, IN_TRAINING_REDUCE_GRAD_RANK_4> kernel;
         kernel.Init(ins, outs, &td);
         kernel.Process();
     } else {
+        GM_ADDR ins[MAX_INPUT_SLOTS] = {dy, x, variance, mean, res_gamma, res_beta, gamma};
+        GM_ADDR outs[MAX_OUTPUT_SLOTS] = {pd_x};
         GET_TILING_DATA_WITH_STRUCT(INTrainingReduceGradTilingData<IN_TRAINING_REDUCE_GRAD_RANK_8>, td, tiling);
         INTrainingReduceGradKernel<DTYPE_DY, IN_TRAINING_REDUCE_GRAD_RANK_8> kernel;
         kernel.Init(ins, outs, &td);
