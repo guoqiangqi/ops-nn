@@ -92,6 +92,7 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::ParseAttrs()
     OP_CHECK_NULL_WITH_CONTEXT(context_, blockSize);
 
     param_.clampLimit = *clampLimit;
+    param_.hasClampLimit = param_.clampLimit > 0.0f ? 1 : 0;
     param_.alpha = *alpha;
     param_.bias = *bias;
     param_.quantMode = *quantMode;
@@ -148,13 +149,18 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::CheckDtypes()
 
     auto weight = context_->GetOptionalInputDesc(INPUT_WEIGHT);
     auto yOrigin = context_->GetOptionalInputDesc(INPUT_Y_ORIGIN);
-    param_.isWeight = weight == nullptr ? 0 : 1;
-    OP_CHECK_IF((weight == nullptr) != (yOrigin == nullptr),
-                OP_LOGE(context_->GetNodeName(), "weight and y_origin must be provided together"),
+    param_.hasWeight = weight == nullptr ? 0 : 1;
+    param_.hasYOrigin = yOrigin == nullptr ? 0 : 1;
+    OP_CHECK_IF(weight != nullptr && yOrigin == nullptr,
+                OP_LOGE(context_->GetNodeName(), "y_origin must be provided when weight exists"),
                 return ge::GRAPH_FAILED);
+    if (yOrigin != nullptr) {
+        OP_CHECK_IF(yOrigin->GetDataType() != xType,
+                    OP_LOGE(context_->GetNodeName(), "y_origin dtype must match x"), return ge::GRAPH_FAILED);
+    }
     if (weight != nullptr) {
-        OP_CHECK_IF(weight->GetDataType() != ge::DT_FLOAT || yOrigin->GetDataType() != xType,
-                    OP_LOGE(context_->GetNodeName(), "weight must be float32 and y_origin must match x"),
+        OP_CHECK_IF(weight->GetDataType() != ge::DT_FLOAT,
+                    OP_LOGE(context_->GetNodeName(), "weight must be float32"),
                     return ge::GRAPH_FAILED);
         auto gradWeight = context_->GetOutputDesc(OUTPUT_GRAD_WEIGHT);
         OP_CHECK_NULL_WITH_CONTEXT(context_, gradWeight);
@@ -163,7 +169,7 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::CheckDtypes()
     }
 
     auto groupIndex = context_->GetOptionalInputDesc(INPUT_GROUP_INDEX);
-    param_.isGroupIdx = groupIndex == nullptr ? 0 : 1;
+    param_.hasGroupIndex = groupIndex == nullptr ? 0 : 1;
     OP_CHECK_IF(groupIndex != nullptr && groupIndex->GetDataType() != ge::DT_INT64,
                 OP_LOGE(context_->GetNodeName(), "group_index must be int64"), return ge::GRAPH_FAILED);
 
@@ -223,14 +229,18 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::CheckShapes()
                     return ge::GRAPH_FAILED);
     }
 
+    auto yOrigin = context_->GetOptionalInputShape(INPUT_Y_ORIGIN);
+    if (yOrigin != nullptr) {
+        OP_CHECK_IF(yOrigin->GetStorageShape() != gradY->GetStorageShape(),
+                    OP_LOGE(context_->GetNodeName(), "y_origin shape must equal grad_y shape"),
+                    return ge::GRAPH_FAILED);
+    }
     auto weight = context_->GetOptionalInputShape(INPUT_WEIGHT);
     if (weight != nullptr) {
-        auto yOrigin = context_->GetOptionalInputShape(INPUT_Y_ORIGIN);
         auto gradWeight = context_->GetOutputShape(OUTPUT_GRAD_WEIGHT);
         OP_CHECK_NULL_WITH_CONTEXT(context_, yOrigin);
         OP_CHECK_NULL_WITH_CONTEXT(context_, gradWeight);
         OP_CHECK_IF(weight->GetStorageShape().GetShapeSize() != param_.totalRows ||
-                        yOrigin->GetStorageShape().GetShapeSize() != gradYSize ||
                         gradWeight->GetStorageShape() != weight->GetStorageShape(),
                     OP_LOGE(context_->GetNodeName(), "weight/y_origin/grad_weight shape is invalid"),
                     return ge::GRAPH_FAILED);
@@ -271,13 +281,23 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::ComputeTiling()
     int64_t nTiles = Ops::Base::CeilDiv(param_.dimN, TILE_N);
     int64_t workBlocks = Ops::Base::CeilDiv(param_.keepRows, TILE_M) * nTiles;
     param_.usedCoreNum = std::min(param_.totalCoreNum, std::max<int64_t>(1, workBlocks));
-    if (param_.isGroupIdx != 0) {
+    if (param_.hasGroupIndex != 0) {
         param_.usedCoreNum = param_.totalCoreNum;
     }
-    int64_t elementBytes = context_->GetInputDesc(INPUT_X)->GetDataType() == ge::DT_FLOAT ? 4 : 2;
-    int64_t halfTile = TILE_M * TILE_N;
-    int64_t quantBytes = halfTile * 4 + TILE_M * 128 + TILE_N * 12 + halfTile * elementBytes * 2;
-    int64_t needUb = halfTile * elementBytes * 6 + TILE_M * sizeof(float) + quantBytes;
+    const int64_t elementBytes = context_->GetInputDesc(INPUT_X)->GetDataType() == ge::DT_FLOAT ? 4 : 2;
+    const int64_t halfTile = TILE_M * TILE_N;
+    const int64_t inputQueueBytes = halfTile * elementBytes * (DB * 2 + DB);
+    const int64_t weightQueueBytes = param_.hasWeight == 0 ? 0 : TILE_M * sizeof(float) * DB;
+    const int64_t gradXScratchBytes = halfTile * SCALE_PAIR * elementBytes;
+    const int64_t quantOutputQueueBytes = halfTile * SCALE_PAIR * DB * 2;
+    const int64_t scale1Bytes = TILE_M * MX_BLOCK_SIZE;
+    const int64_t scale1QueueBytes = scale1Bytes * SCALE_PAIR * DB;
+    const int64_t scale2Bytes = TILE_N * SCALE_PAIR * (TILE_M / (MX_BLOCK_SIZE * SCALE_PAIR) * 3) + 128;
+    const int64_t scale2QueueBytes = scale2Bytes * DB;
+    const int64_t scale2ReciprocalBytes = TILE_N * SCALE_PAIR *
+        (TILE_M / (MX_BLOCK_SIZE * SCALE_PAIR) * SCALE_PAIR) * elementBytes;
+    const int64_t needUb = inputQueueBytes + weightQueueBytes + gradXScratchBytes + quantOutputQueueBytes +
+        scale1QueueBytes + scale2QueueBytes + scale1Bytes + scale2ReciprocalBytes;
     OP_CHECK_IF(needUb > param_.ubSize,
                 OP_LOGE(context_->GetNodeName(), "MX base tile exceeds UB: need=%ld, ub=%ld", needUb, param_.ubSize),
                 return ge::GRAPH_FAILED);
@@ -286,8 +306,10 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::ComputeTiling()
 
 void SwigluGroupQuantGradMxTiling::SetTilingKey()
 {
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(TPL_MX_MODE, static_cast<uint32_t>(param_.isGroupIdx),
-                                                  static_cast<uint32_t>(param_.isWeight));
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(TPL_MX_MODE, static_cast<uint32_t>(param_.hasGroupIndex),
+                                                  static_cast<uint32_t>(param_.hasWeight),
+                                                  static_cast<uint32_t>(param_.hasYOrigin),
+                                                  static_cast<uint32_t>(param_.hasClampLimit));
     context_->SetTilingKey(tilingKey);
     context_->SetBlockDim(param_.usedCoreNum);
 }
