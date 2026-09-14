@@ -40,7 +40,7 @@ static std::vector<const gert::Tensor*> getIndicesWithMask(std::vector<const ger
         } else if (mask[i] == 1) {
             indicesList.emplace_back(indices[i - numZeros]);
         } else {
-            OP_LOGE("aclnnfallback", "Illegal value of mask[%zu]: %d.", i, static_cast<int>(mask[i]));
+            OP_LOGE("aclnnfallback", "Illegal value of mask[%ld]: %d.", i, static_cast<int32_t>(mask[i]));
         }
     }
 
