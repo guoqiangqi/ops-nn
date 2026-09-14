@@ -2556,8 +2556,6 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, direct_fz_b1_enumerates_last_physica
     });
 }
 
-// A16W16/A8W8 不再适配 FRACTAL_Z：FZ 仅保留 A16W8 Direct FZ 路由，
-// 全流程 FZ 用例（4D storage 契约、kernel_d/HkWk 约束、ENLARGE 路由）由 extend_conv_transpose UT 覆盖。
 TEST_F(Conv3DBackpropInputV2TilingRunTime3, group_load_route_keys_normal)
 {
     TestOneParamCase(cases_params_950[0], [](gert::TilingContext* context) {
@@ -2600,7 +2598,7 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, group_load_route_keys_a16w8)
         tiling.dtypeByteL0a_ = 2;
         tiling.dtypeByteL0b_ = 1;
 
-        // A16W8 Direct FZ 路由（ORIGIN/ENLARGE，均为 NO_TRANSPOSE_NO_REVERSE）。
+        // A16W8 fractal_z 路由（ORIGIN/ENLARGE，均为 NO_TRANSPOSE_NO_REVERSE）。
         for (const auto& route :
              {std::pair<uint8_t, uint64_t>{Ops::NN::Conv::TILING_GROUP_MODE_ORIGIN, 0x0B000000ULL},
               std::pair<uint8_t, uint64_t>{Ops::NN::Conv::TILING_GROUP_MODE_ENLARGE, 0x0B010000ULL}}) {

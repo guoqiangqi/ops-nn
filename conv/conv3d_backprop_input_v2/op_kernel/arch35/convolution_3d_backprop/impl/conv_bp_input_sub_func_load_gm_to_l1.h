@@ -442,7 +442,7 @@ __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkI
     // 1982 kernel gm shape: (cout, cin, dk, hk, wk)
     // because l1 not cut hk and wk, so,
     // srcAddrOffset = coutIdx * coutStride + cinIdx * cinStride + dkIdx *  dkStride
-    // Direct FZ 仅由 Host 对 A16W8（filter INT8）路由；其余 dtype 实例化走通用分支
+    // A16W8 fractal_z 仅在 filter 为 INT8 时由 Host 路由；其余 dtype 实例化走通用分支
     if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_FZ_GM_TO_L1 &&
                   std::is_same<typename Intf::SrcBT, int8_t>::value) {
         // A16W8：前置 TransData 已完成组内 C/N 转置，GM 即 [N1][DHW][C1][C0][N0]，直接搬运。
@@ -518,7 +518,7 @@ __aicore__ inline void LoadToB1(Intf* self, uint64_t kIdx, uint32_t curDkIdx, bo
         self->ctx.c04LoadToB1IterIdx_ += 1;
     } else {
         if ASCEND_IS_AIC_SCALAR {
-            // Direct FZ 由 AIC 从 GM 直搬到 L1。
+            // A16W8 fractal_z 由 AIC 从 GM 直搬到 L1。
             LoadGmDataToB1<Intf, typename Intf::SrcBT, ksCoutFullLoad>(self, kIdx, curDkIdx);
         }
     }

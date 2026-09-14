@@ -397,7 +397,7 @@ void GetNCDHWShape(const T& origin_shape, Shape& ncdhw_shape, const ge::Format& 
         ncdhw_shape.w = origin_shape[2];     // 2: W
     } else if (origin_format == ge::FORMAT_NCHW) {
         if (isCnhwSemantics) {
-            // A16W8 Direct FZ
+            // A16W8 fractal_z
             // 前置 TransData 已完成组内 C/N 转置，origin shape 为 [C_total, N_per_group, H, W]
             ncdhw_shape.batch = origin_shape[1] * oriGroups; // 1: N(每组)
             ncdhw_shape.c = origin_shape[0] / oriGroups;     // 0: C(总数)
@@ -1202,13 +1202,13 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
     const bool isDirectFz =
         IsDirectFzEnabled(context, runInfoV2.filterFormat, otherParams.a_dtype, otherParams.b_dtype);
     const bool isDirectGroupFz = isDirectFz && runInfoV2.groups > 1;
-    // Direct FZ 当前仅支持 filter 的逻辑 D=1。
+    // A16W8 fractal_z 当前仅支持 filter 的逻辑 D=1。
     OP_CHECK_IF(isDirectFz && otherParams.b_shape.d != 1,
                 CUBE_INNER_ERR_REPORT(context->GetNodeName(),
                                       "FRACTAL_Z filter only supports kernel_d == 1, but got kernel_d = %ld.",
                                       otherParams.b_shape.d),
                 return false);
-    // Direct FZ 仅支持完整加载 Hk/Wk。
+    // A16W8 fractal_z 仅支持完整加载 Hk/Wk。
     OP_CHECK_IF(isDirectFz && IsNeedTilingHkWk(context, runInfoV2, otherParams),
                 CUBE_INNER_ERR_REPORT(context->GetNodeName(), "FRACTAL_Z filter does not support tiling Hk/Wk."),
                 return false);
@@ -1222,7 +1222,7 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
             (std::to_string(otherParams.a_shape.c) + " and " + std::to_string(runInfoV2.groups)).c_str(),
             FormatString("The value of out_backporp of C must be at least group(%d)", runInfoV2.groups).c_str()),
         return false);
-    // Direct FZ 的 N 轴（output-per-group）按 N0=16 对齐，K 轴（input-per-group）按 filter C0 对齐。
+    // A16W8 fractal_z 的 N 轴（output-per-group）按 N0=16 对齐，K 轴（input-per-group）按 filter C0 对齐。
     const int64_t dxAlign = isDirectFz ? kBlockSize : otherParams.c_shape.c0;
     const int64_t dyAlign = isDirectFz ? otherParams.b_shape.c0 : kBlockSize;
     int32_t dx_c_extend = MathUtil::Lcm(otherParams.b_shape.c, dxAlign) / otherParams.b_shape.c;

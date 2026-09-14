@@ -1038,7 +1038,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      "1 1 1 1 1 1 8 2 2 1 2 1 1 32 4 5 1 0 0 1 0 0 2 4 64 256 64 256 8 4 8 4 1 40 32 1 80 64 1 2 2 1 1 1 2 2 0 0 0 0 0 "
      "0 0 1 1 1 1 1 1 1 1 256 64 1 512 32 64 1 1 1 1 512 0 0 0 0 0 0 0 0 0 2 2 79 63 4 4 13 "},
 
-    // A16W8 Direct FZ E=1（Gopt=groups，每组一物理段）走 small kernel 段循环路由。
+    // A16W8 fractal_z E=1（Gopt=groups，每组一物理段）走 small kernel 段循环路由。
     // 注：DAV_3510 预编译 binary 暂不含 half x int8 组合（工具链 mad intrinsic 限制），
     // 上板走 JIT/仿真编译，此处仅校验 Host Tiling 路由与段切分字段。
     {"direct_fz_a16w8_origin_axis",
@@ -1082,7 +1082,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      false,
      {true, 1, 2, 2, 16, 32}},
 
-    // A16W8 Direct FZ 走 small kernel 路由：前置已转置布局 + SMALL_KERNEL/NO_TRANSPOSE 直搬。
+    // A16W8 fractal_z 走 small kernel 路由：前置已转置布局 + SMALL_KERNEL/NO_TRANSPOSE 直搬。
     {"direct_fz_a16w8_small_kernel",
      "SOC_L1_1024",
      "SOC_L1_1024",
@@ -1124,7 +1124,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      false,
      {}},
 
-    // A16W8 Direct FZ 多组走 small kernel：FZG 单物理段对角块整块直搬（enlarge==groups）。
+    // A16W8 fractal_z 多组走 small kernel：FZG 单物理段对角块整块直搬（enlarge==groups）。
     {"direct_fz_a16w8_small_kernel_groups2",
      "SOC_L1_1024",
      "SOC_L1_1024",
@@ -1166,7 +1166,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      false,
      {true, 2, 1, 2, 32, 32}},
 
-    // A16W8 Direct FZ 多组 1<E<groups（E=2, groups=4, Gopt=2）走 small kernel 段循环。
+    // A16W8 fractal_z 多组 1<E<groups（E=2, groups=4, Gopt=2）走 small kernel 段循环。
     {"direct_fz_a16w8_small_kernel_enlarge2_groups4",
      "SOC_L1_1024",
      "SOC_L1_1024",
@@ -1208,7 +1208,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      false,
      {true, 2, 2, 4, 16, 64}},
 
-    // A16W8 Direct FZ 多组 E∤groups 尾段（E=4, groups=6, Gopt=2，尾段有效通道 < 段物理宽）。
+    // A16W8 fractal_z 多组 E∤groups 尾段（E=4, groups=6, Gopt=2，尾段有效通道 < 段物理宽）。
     {"direct_fz_a16w8_small_kernel_tail_group",
      "SOC_L1_1024",
      "SOC_L1_1024",
@@ -1250,7 +1250,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      false,
      {true, 4, 2, 6, 64, 32}},
 
-    // A16W8 Direct FZ capped E==groups（Gopt=1 单段含 N/K 双向对齐 padding，段宽 > 有效通道）。
+    // A16W8 fractal_z capped E==groups（Gopt=1 单段含 N/K 双向对齐 padding，段宽 > 有效通道）。
     {"direct_fz_a16w8_small_kernel_capped_padding",
      "SOC_L1_1024",
      "SOC_L1_1024",
@@ -1292,7 +1292,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      false,
      {true, 3, 1, 3, 24, 24}},
 
-    // A16W8 Direct FZ 全量 Cin 超 bias/scale 全量驻留上限（cin*8B > 65535）时回退主路径。
+    // A16W8 fractal_z 全量 Cin 超 bias/scale 全量驻留上限（cin*8B > 65535）时回退主路径。
     {"direct_fz_a16w8_inner_product_cin_overflow",
      "SOC_L1_1024",
      "SOC_L1_1024",
@@ -1334,7 +1334,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      false,
      {true, 1, 512, 512, 16, 32}},
 
-    // A16W8 Direct FZ 子格式（FRACTAL_Z_SUB）：primary format 归一化后走 small kernel 直搬路由。
+    // A16W8 fractal_z 子格式（FRACTAL_Z_SUB）：primary format 归一化后走 small kernel 直搬路由。
     {"direct_fz_a16w8_group1_subformat",
      "SOC_L1_1024",
      "SOC_L1_1024",
@@ -1376,7 +1376,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      false,
      {}},
 
-    // A16W8 Direct FZ 的 filter storage 必须为 4D [Gopt*C1*D*H*W, N1, N0, C0]，8D 展开拒绝。
+    // A16W8 fractal_z 的 filter storage 必须为 4D [Gopt*C1*D*H*W, N1, N0, C0]，8D 展开拒绝。
     {"direct_fz_rejects_expanded_8d_storage",
      "SOC_L1_1024",
      "SOC_L1_1024",
@@ -1415,7 +1415,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      0,
      ""},
 
-    // A16W8 Direct FZ 仅支持 kernel_d == 1。
+    // A16W8 fractal_z 仅支持 kernel_d == 1。
     {"direct_fz_rejects_kernel_depth_greater_than_one",
      "SOC_L1_1024",
      "SOC_L1_1024",
