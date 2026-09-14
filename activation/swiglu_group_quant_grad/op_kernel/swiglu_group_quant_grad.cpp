@@ -30,6 +30,24 @@ __aicore__ inline void RunMx(
 #endif
 }
 
+#define INVOKE_SWIGLU_GROUP_QUANT_GRAD_LEGACY()                                               \
+    do {                                                                                      \
+        SwigluGroupQuantGrad<DTYPE_X> op;                                                     \
+        op.Init(gradY, x, weight, yOrigin, groupIndex, gradX, gradWeight, workspace, tiling); \
+        op.Process();                                                                         \
+    } while (0)
+
+#if ORIG_DTYPE_X != DT_FLOAT
+#define INVOKE_SWIGLU_GROUP_DUAL_QUANT_BACKWARD(isGroupIdx, isWeight)                         \
+    do {                                                                                      \
+        RunMx<isGroupIdx, isWeight>(gradY, x, weight, yOrigin, groupIndex, gradX, gradWeight, \
+                                    y1, mxScale1, y2, mxScale2, tiling);                       \
+    } while (0)
+#else
+// MX mode only supports float16/bfloat16. Host tiling never selects an MX key for float kernels.
+#define INVOKE_SWIGLU_GROUP_DUAL_QUANT_BACKWARD(isGroupIdx, isWeight) do { } while (0)
+#endif
+
 template <uint64_t quantMode = TPL_LEGACY_MODE, uint64_t isGroupIdx = TPL_NO_GROUP_INDEX,
           uint64_t isWeight = TPL_NO_WEIGHT>
 __global__ __aicore__ void swiglu_group_quant_grad(
@@ -38,11 +56,8 @@ __global__ __aicore__ void swiglu_group_quant_grad(
     GM_ADDR tiling)
 {
     if constexpr (quantMode == TPL_LEGACY_MODE) {
-        SwigluGroupQuantGrad<DTYPE_X> op;
-        op.Init(gradY, x, weight, yOrigin, groupIndex, gradX, gradWeight, workspace, tiling);
-        op.Process();
-    } else if constexpr (!AscendC::IsSameType<DTYPE_X, float>::value) {
-        RunMx<isGroupIdx, isWeight>(gradY, x, weight, yOrigin, groupIndex, gradX, gradWeight, y1, mxScale1, y2,
-                                   mxScale2, tiling);
+        INVOKE_SWIGLU_GROUP_QUANT_GRAD_LEGACY();
+    } else if constexpr (quantMode == TPL_MX_MODE) {
+        INVOKE_SWIGLU_GROUP_DUAL_QUANT_BACKWARD(isGroupIdx, isWeight);
     }
 }
