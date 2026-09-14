@@ -525,10 +525,21 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::CopyInGrad()
 {
+    // P039 修复（00075/R1/R3 根因，dump v3 实锤）：切分路径多 block DataCopyPad 的
+    // block1 在 GM 读收于 grad tensor 末尾时整行未写入 UB（block0 全 99999、block1
+    // 全 garbage，散射前后一致 → MTE 问题与散射无关）。触发组合 = 多 block +
+    // GM 侧小 blockLen(=C·4B 非 32B 倍数) + 末 block 贴 tensor 末尾；非切分路径
+    // 101 案集实证安全（case27 C=100 同构末尾组合通过），按零回归原则保留原样。
+    // 切分路径改逐窗 blockCount=1 循环，库内同语义形态：
+    //   avg_pool3_d_grad_base.h:168 CopyIn（逐 pooled 窗 blockCount=1）
+    //   max_pool3d_grad_ncdhw_impl_big_kernel.h:244 CopyInSingleRow_3D（同 op）
+    //   max_pool_grad_nchw_big_kernel.h:235 CopyInSingleRow
+    // UB 布局不变：行 (d,h,w) 槽位 = ((d·hA+h)·wA+w)·cA，行距 cOutputAligned_，
+    // 与 BackwardCompute 的 gradBase 分解链逐值一致。
     LocalTensor<T> gLocal = gradQue_.template AllocTensor<T>();
     DataCopyPadExtParams<T> padExtParams = {false, 0, 0, 0};
     DataCopyExtParams extParams;
-    extParams.blockCount = static_cast<uint32_t>(wArgmaxActual_);
+    extParams.blockCount = 1;
     // P0-38: 行宽 = 本 tile 的 C chunk；GM 侧 srcStride（字节）跳过行内其余通道
     // （DataCopyPad GM 侧跨距单位 = 字节，UB 侧 = 32B 块，见 dav_3510 CopyGmToUbufAlignV2）
     extParams.blockLen = static_cast<uint32_t>(cOutputActual_ * sizeof(T));
@@ -536,25 +547,47 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     extParams.dstStride = static_cast<uint32_t>((cOutputAligned_ - cOutputActual_) * sizeof(T)) /
                           platform::GetUbBlockSize();
     extParams.rsv = 0;
-    LoopModeParams loopParams;
-    // M3c 修复（第六案同族）：pooled GM 行 (d,h) 线性 = d·hArgmax+h —— tile 行
-    // 间距均匀当且仅当 hA==hArgmax（D-only 隐形）；H 切分 tile 的 d 平面跳跃
-    // = (hArgmax-hA) 行，单一 loop1 周期覆盖不了 → 重构 loop2=d/loop1=h 两级
-    //（未切分/仅 D 切分时与原式等价：loop2SrcStride=hArgmax*wArgmax 即原线性周期）
-    loopParams.loop2Size = static_cast<uint32_t>(dArgmaxActual_);
-    loopParams.loop1Size = static_cast<uint32_t>(hArgmaxActual_);
-    loopParams.loop1SrcStride = static_cast<uint32_t>(tilingData_.base.wArgmax * cDim_ * sizeof(T));
-    loopParams.loop1DstStride = static_cast<uint32_t>(wArgmaxActual_ * cOutputAligned_ * sizeof(T));
-    loopParams.loop2SrcStride = static_cast<uint32_t>(tilingData_.base.hArgmax * tilingData_.base.wArgmax * cDim_ *
-                                                      sizeof(T));
-    loopParams.loop2DstStride = static_cast<uint32_t>(hArgmaxActual_ * wArgmaxActual_ * cOutputAligned_ * sizeof(T));
-    SetLoopModePara(loopParams, DataCopyMVType::OUT_TO_UB);
-    int64_t gmOff = ((nAxisIndex_ * tilingData_.base.dArgmax + dArgmaxActualStart_) * tilingData_.base.hArgmax +
-                     hArgmaxActualStart_) *
-                        tilingData_.base.wArgmax * cDim_ +
-                    wArgmaxActualStart_ * cDim_ + cAxisGradOffset_;
-    DataCopyPad<T>(gLocal, gradGm_[gmOff], extParams, padExtParams);
-    ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
+    if (isPlaneSplit_) {
+        const int64_t tileRowBase =
+            ((nAxisIndex_ * tilingData_.base.dArgmax + dArgmaxActualStart_) * tilingData_.base.hArgmax +
+             hArgmaxActualStart_) *
+                tilingData_.base.wArgmax * cDim_ +
+            wArgmaxActualStart_ * cDim_ + cAxisGradOffset_;
+        const int64_t wRowPitch = tilingData_.base.wArgmax * cDim_;
+        const int64_t hRowPitch = tilingData_.base.hArgmax * wRowPitch;
+        for (int64_t dIdx = 0; dIdx < dArgmaxActual_; ++dIdx) {
+            for (int64_t hIdx = 0; hIdx < hArgmaxActual_; ++hIdx) {
+                const int64_t rowGmBase = tileRowBase + dIdx * hRowPitch + hIdx * wRowPitch;
+                const int64_t rowUbBase = (dIdx * hArgmaxActual_ + hIdx) * wArgmaxActual_ * cOutputAligned_;
+                for (int64_t wIdx = 0; wIdx < wArgmaxActual_; ++wIdx) {
+                    DataCopyPad<T>(gLocal[rowUbBase + wIdx * cOutputAligned_], gradGm_[rowGmBase + wIdx * cDim_],
+                                   extParams, padExtParams);
+                }
+            }
+        }
+    } else {
+        extParams.blockCount = static_cast<uint32_t>(wArgmaxActual_);
+        LoopModeParams loopParams;
+        // M3c 修复（第六案同族）：pooled GM 行 (d,h) 线性 = d·hArgmax+h —— tile 行
+        // 间距均匀当且仅当 hA==hArgmax（D-only 隐形）；H 切分 tile 的 d 平面跳跃
+        // = (hArgmax-hA) 行，单一 loop1 周期覆盖不了 → 重构 loop2=d/loop1=h 两级
+        //（未切分/仅 D 切分时与原式等价：loop2SrcStride=hArgmax*wArgmax 即原线性周期）
+        loopParams.loop2Size = static_cast<uint32_t>(dArgmaxActual_);
+        loopParams.loop1Size = static_cast<uint32_t>(hArgmaxActual_);
+        loopParams.loop1SrcStride = static_cast<uint32_t>(tilingData_.base.wArgmax * cDim_ * sizeof(T));
+        loopParams.loop1DstStride = static_cast<uint32_t>(wArgmaxActual_ * cOutputAligned_ * sizeof(T));
+        loopParams.loop2SrcStride = static_cast<uint32_t>(tilingData_.base.hArgmax * tilingData_.base.wArgmax * cDim_ *
+                                                          sizeof(T));
+        loopParams.loop2DstStride = static_cast<uint32_t>(hArgmaxActual_ * wArgmaxActual_ * cOutputAligned_ *
+                                                          sizeof(T));
+        SetLoopModePara(loopParams, DataCopyMVType::OUT_TO_UB);
+        int64_t gmOff = ((nAxisIndex_ * tilingData_.base.dArgmax + dArgmaxActualStart_) * tilingData_.base.hArgmax +
+                         hArgmaxActualStart_) *
+                            tilingData_.base.wArgmax * cDim_ +
+                        wArgmaxActualStart_ * cDim_ + cAxisGradOffset_;
+        DataCopyPad<T>(gLocal, gradGm_[gmOff], extParams, padExtParams);
+        ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
+    }
     PipeBarrier<PIPE_ALL>();
     gradQue_.template EnQue<T>(gLocal);
 }
@@ -1368,95 +1401,9 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     __local_mem__ T* gradAddr = (__local_mem__ T*)gradLocal.GetPhyAddr();
     __local_mem__ INDEX_T* argmaxAddr = (__local_mem__ INDEX_T*)argmaxLocal.GetPhyAddr();
 
-    // ==================== P039-DBG v3 pre-dump（临时，勿合入）====================
-    // CopyInGrad DMA 之后、任何散射之前，抢拍 grad UB 行 0/1 原值 → yLocal 行 1/2。
-    // 判定树：
-    //   pre 行1(w=125) garbage（与 post 行3 同值）→ CopyInGrad DMA 没写对（2-block+GM 末尾组合）
-    //   pre 行1 干净(99999) + post 行3 garbage   → BackwardCompute 内 OOB 散射污染 grad UB
-    //   （注意：窗10 argmax 若命中 w=125/126 会用干净值覆盖 pre-dump 个别通道，
-    //     表现为 garbage 行里混 1-2 个 99999——不影响 garbage 存在性判定）
-    if (isPlaneSplit_ && std::is_same<T, float>::value && tilingData_.pWOuter > 1 &&
-        wAxisIndex_ == tilingData_.pWOuter - 1 && wArgmaxActual_ >= 2) {
-        const int64_t cADbgP = cOutputAligned_;
-        const int64_t cCntDbgP = cOutputActual_;
-        const int64_t yTotalFloatsP = static_cast<int64_t>(tilingData_.base.outputBufferSize) / sizeof(float);
-        if (3 * cADbgP + cCntDbgP <= yTotalFloatsP) {
-            for (int64_t i = 0; i < cCntDbgP; ++i) {
-                yLocal.SetValue(1 * cADbgP + i,
-                                static_cast<float>(gradLocal.GetValue((wArgmaxActual_ - 1) * cADbgP + i)));
-                yLocal.SetValue(2 * cADbgP + i, static_cast<float>(gradLocal.GetValue(i)));
-            }
-            PipeBarrier<PIPE_ALL>();
-        }
-    }
-    // ==================== P039-DBG v3 pre end ====================
-
     BackwardCompute(yAddr, gradAddr, argmaxAddr);
 
     PipeBarrier<PIPE_ALL>();
-    // ==================== P039-DBG 临时取证 dump（R1/R3 精度问题定位，勿合入）====================
-    // 目的：借比对日志的 Expected/Actual 通道读出末 tile 的内部状态。
-    // 判定树：
-    //   argmax 行 garbage       → 前向（右裁剪窗）argmax 错
-    //   argmax 干净 + yLocal 行 garbage → 反向散射加了 garbage（grad 行再分：grad 坏=UB污染，grad 干净=分解/ gather 错）
-    //   argmax + yLocal + grad 全干净 → CopyOut/atomic 路径问题
-    // 编码（对抗 tile5 真实贡献 ±99999k 的污染）：
-    //   argmax*1000+500000：解码时试 {0,±99999,±199998} 偏移，取唯一落在 [0,2000) 的整数
-    //   yLocal 值+0.5：非 .5 结尾即有污染；清浊判定只需区分 0/±99999k vs 天文数字
-    // dump 落点 = y-tile (d0,h0) 行 w-local 0..5 → GM w = rfWStart..+5（在 garbage 区之前，
-    // 日志打印按 index 序 dump 行在前）。
-    if (isPlaneSplit_ && std::is_same<T, float>::value) {
-        const int64_t cADbg = cOutputAligned_;
-        const int64_t yTotalFloats = static_cast<int64_t>(tilingData_.base.outputBufferSize) / sizeof(float);
-        const int64_t rfWDbg = rfWEnd_ - rfWStart_;
-        // ---- 探针1（无 tile 条件）：每个 fp32 切分 tile 写标记 777+wAxisIndex_
-        //      → GM w = rfWStart+6, (d0,h0,c0)。出现=新kernel已部署且走大kernel切分；
-        //      标记位置直接打印真机 rfWStart(t)，标记值直接打印 wAxisIndex_ —— 兼做 tiling 探针
-        if (6 * cADbg < yTotalFloats && rfWDbg > 6) {
-            yLocal.SetValue(6 * cADbg, 777.0f + static_cast<float>(wAxisIndex_));
-        }
-        // ---- 探针2：末 W-tile 取证 dump（v3 布局）
-        //   行0(w=124): argmax 末窗 ×1000+500000
-        //   行1(w=125): pre-dump grad 末窗行（v3 pre 块写入，此处不动）
-        //   行2(w=126): pre-dump grad 次末窗行（同上）
-        //   行3(w=127): post-Backward grad 末窗行（原值）
-        //   行4/5: tiling 自述标量
-        if (tilingData_.pWOuter > 1 && wAxisIndex_ == tilingData_.pWOuter - 1 && wArgmaxActual_ >= 1) {
-            const int64_t inHwDbg = tilingData_.base.hOutput * tilingData_.base.wOutput;
-            const int64_t lastOriginW =
-                (tilingData_.base.wArgmax - 1) * tilingData_.base.wStride - tilingData_.base.padW;
-            const int64_t cCntDbg = cOutputActual_;
-            if (4 * cADbg + 8 <= yTotalFloats) {
-                for (int64_t i = 0; i < cCntDbg; ++i) {
-                    // 行0: 末窗 argmax（每通道）
-                    float amLast = static_cast<float>(argmaxLocal.GetValue((wArgmaxActual_ - 1) * cCntDbg + i));
-                    yLocal.SetValue(i, amLast * 1000.0f + 500000.0f);
-                    // 行3: post-Backward grad 末窗行（原值）
-                    yLocal.SetValue(3 * cADbg + i, static_cast<float>(gradLocal.GetValue((wArgmaxActual_ - 1) * cADbg + i)));
-                    // 行4 头部: rfWStart/rfW 交错
-                    if (i < 4) {
-                        yLocal.SetValue(4 * cADbg + i * 2, static_cast<float>(rfWStart_));
-                        yLocal.SetValue(4 * cADbg + i * 2 + 1, static_cast<float>(rfWDbg));
-                    }
-                }
-                const int64_t flatBaseDbg = rfDStart_ * inHwDbg + rfHStart_ * tilingData_.base.wOutput + rfWStart_;
-                const int64_t curKWLast = tilingData_.base.wOutput - lastOriginW < tilingData_.base.wKernel ?
-                                              tilingData_.base.wOutput - lastOriginW :
-                                              tilingData_.base.wKernel;
-                yLocal.SetValue(5 * cADbg + 0, static_cast<float>(tilingData_.pWOuter));
-                yLocal.SetValue(5 * cADbg + 1, static_cast<float>(tilingData_.pWInner));
-                yLocal.SetValue(5 * cADbg + 2, static_cast<float>(wArgmaxActual_));
-                yLocal.SetValue(5 * cADbg + 3, static_cast<float>(wArgmaxActualStart_));
-                yLocal.SetValue(5 * cADbg + 4, static_cast<float>(flatBaseDbg));
-                yLocal.SetValue(5 * cADbg + 5, static_cast<float>(curKWLast));
-                yLocal.SetValue(5 * cADbg + 6, static_cast<float>(maxCount_));
-                yLocal.SetValue(5 * cADbg + 7, static_cast<float>(isWholeTileResident_));
-                PipeBarrier<PIPE_ALL>();
-            }
-        }
-    }
-    // ==================== P039-DBG end ====================
-
     // P0-39 M1: b16 切分保持 fp32 域原子累加（CopyOut 直写 fp32 workspace，
     // 尾遍 CastWorkspaceToOutput 统一 cast）——halo 区多核贡献在 fp32 合并，
     // 免 fp16 域多次舍入（容差 0.001 打不过 fp16@|100| 的 ULP=0.125）
