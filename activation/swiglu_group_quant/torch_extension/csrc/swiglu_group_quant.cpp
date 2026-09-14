@@ -9,7 +9,6 @@
  */
 
 #include <torch/extension.h>
-#include <cmath>
 #include "aclnn_common.h"
 
 namespace cann_ops_nn {
@@ -36,14 +35,6 @@ void CheckOptionalNpuTensor(const c10::optional<at::Tensor>& tensor, const char*
     if (tensor.has_value() && tensor.value().defined()) {
         CheckNpuTensor(tensor.value(), name);
     }
-}
-
-c10::optional<at::Tensor> ContiguousOptional(const c10::optional<at::Tensor>& tensor)
-{
-    if (!tensor.has_value() || !tensor->defined()) {
-        return c10::nullopt;
-    }
-    return tensor->contiguous();
 }
 
 int64_t CeilDiv(int64_t value, int64_t factor)
@@ -154,24 +145,37 @@ aclDataType GetOutputAclType(int64_t dstType, int64_t quantMode)
 
 std::tuple<at::Tensor, at::Tensor, at::Tensor> swiglu_group_quant(
     const at::Tensor& x, const c10::optional<at::Tensor>& weight, const c10::optional<at::Tensor>& group_index,
-    const c10::optional<at::Tensor>& scale, int64_t dst_type, int64_t quant_mode, int64_t block_size, bool round_scale,
-    double clamp_limit, double dst_type_max, bool output_origin)
+    const c10::optional<at::Tensor>& scale, int64_t dst_type, const c10::optional<int64_t>& quant_mode,
+    const c10::optional<int64_t>& block_size, const c10::optional<bool>& round_scale, double clamp_limit,
+    double dst_type_max, bool output_origin, const c10::optional<int64_t>& dim, const c10::optional<double>& alpha,
+    const c10::optional<double>& bias, const c10::optional<bool>& interleaved)
 {
     CheckNpuTensor(x, "x");
     CheckOptionalNpuTensor(weight, "weight");
     CheckOptionalNpuTensor(group_index, "group_index");
     CheckOptionalNpuTensor(scale, "scale");
-    TORCH_CHECK(quant_mode >= kBlockFp8QuantMode && quant_mode <= kDynamicHifp8QuantMode,
-                "quant_mode should be 0, 1, 2 or 3, but got ", quant_mode);
 
-    const aclDataType yAclType = GetOutputAclType(dst_type, quant_mode);
-    at::Tensor y = at::empty(GetQuantOutputShape(x, yAclType, quant_mode),
+    const bool hasLowPrecisionWeight = weight.has_value() && weight->defined() &&
+        (weight->scalar_type() == at::ScalarType::Half || weight->scalar_type() == at::ScalarType::BFloat16);
+    const bool useV2 = dim.has_value() || alpha.has_value() || bias.has_value() || interleaved.has_value() ||
+        hasLowPrecisionWeight;
+    const int64_t resolvedQuantMode = quant_mode.value_or(useV2 ? kMxQuantMode : kBlockFp8QuantMode);
+    const int64_t resolvedBlockSize = block_size.value_or(useV2 ? kMxBlockSize : 0);
+    const bool resolvedRoundScale = round_scale.value_or(useV2);
+    const int64_t resolvedDim = dim.value_or(-1);
+    const double resolvedAlpha = alpha.value_or(1.702);
+    const double resolvedBias = bias.value_or(1.0);
+    const bool resolvedInterleaved = interleaved.value_or(false);
+
+    const aclDataType yAclType = GetOutputAclType(dst_type, resolvedQuantMode);
+    at::Tensor y = at::empty(GetQuantOutputShape(x, yAclType, resolvedQuantMode),
                              x.options().dtype(GetQuantOutputScalarType(yAclType)));
 
-    const bool isMxQuant = quant_mode == kMxQuantMode;
+    const bool isMxQuant = resolvedQuantMode == kMxQuantMode;
     const aclDataType yScaleAclType = isMxQuant ? ACL_FLOAT8_E8M0 : ACL_FLOAT;
     const at::ScalarType yScaleScalarType = isMxQuant ? GetFp8ScalarType(ACL_FLOAT8_E8M0) : at::ScalarType::Float;
-    at::Tensor yScale = at::empty(GetScaleShape(x, group_index, quant_mode), x.options().dtype(yScaleScalarType));
+    at::Tensor yScale =
+        at::empty(GetScaleShape(x, group_index, resolvedQuantMode), x.options().dtype(yScaleScalarType));
 
     at::Tensor yOrigin = at::empty({0}, x.options());
     if (output_origin) {
@@ -181,63 +185,15 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> swiglu_group_quant(
     TensorWrapper yWrapper{y, yAclType};
     TensorWrapper yScaleWrapper{yScale, yScaleAclType};
     TensorWrapper yOriginWrapper{yOrigin, ConvertToAclDataType(yOrigin.scalar_type())};
-    ACLNN_CMD(aclnnSwigluGroupQuant, x, weight, group_index, scale, yAclType, quant_mode, block_size, round_scale,
-              clamp_limit, dst_type_max, output_origin, yWrapper, yScaleWrapper, yOriginWrapper);
-    return std::make_tuple(y, yScale, yOrigin);
-}
-
-std::tuple<at::Tensor, at::Tensor, at::Tensor> swiglu_group_quant_v2(
-    const at::Tensor& x, const c10::optional<at::Tensor>& weight, const c10::optional<at::Tensor>& groupIndex,
-    const c10::optional<at::Tensor>& scale, int64_t dstType, int64_t quantMode, int64_t blockSize, bool roundScale,
-    double clampLimit, double dstTypeMax, bool outputOrigin, int64_t dim, double alpha, double bias, bool interleaved)
-{
-    CheckNpuTensor(x, "x");
-    TORCH_CHECK(!x.requires_grad() && (!weight.has_value() || !weight->defined() || !weight->requires_grad()),
-                "swiglu_group_quant.v2 is forward-only and does not support autograd");
-    TORCH_CHECK(x.scalar_type() == at::ScalarType::Half || x.scalar_type() == at::ScalarType::BFloat16,
-                "V2 x must be float16 or bfloat16");
-    TORCH_CHECK(quantMode == kMxQuantMode, "V2 quant_mode must be 1");
-    TORCH_CHECK(blockSize == 0 || blockSize == kMxBlockSize, "V2 block_size must be 0 or 32");
-    TORCH_CHECK(roundScale, "V2 round_scale must be true");
-    TORCH_CHECK(dim == -1, "V2 only supports dim=-1");
-    TORCH_CHECK(!interleaved, "V2 interleaved=True is not supported");
-    TORCH_CHECK(!scale.has_value() || !scale->defined(), "V2 scale must be None for mode 1");
-    TORCH_CHECK(std::isfinite(alpha) && alpha > 0.0 && std::isfinite(bias) && std::isfinite(dstTypeMax),
-                "V2 alpha must be positive and alpha/bias/dst_type_max must be finite");
-    TORCH_CHECK(std::isfinite(clampLimit) && (clampLimit == -1.0 || clampLimit > 0.0),
-                "V2 clamp_limit must be -1 or positive");
-
-    const aclDataType yAclType = GetOutputAclType(dstType, quantMode);
-    auto xContiguous = x.contiguous();
-    auto weightContiguous = ContiguousOptional(weight);
-    auto groupContiguous = ContiguousOptional(groupIndex);
-    if (weightContiguous.has_value()) {
-        CheckNpuTensor(*weightContiguous, "weight");
-        const auto weightType = weightContiguous->scalar_type();
-        TORCH_CHECK((weightType == at::ScalarType::Half || weightType == at::ScalarType::BFloat16 ||
-                     weightType == at::ScalarType::Float) &&
-                        weightContiguous->numel() == x.numel() / x.size(-1),
-                    "V2 weight must be float16, bfloat16 or float32 with T elements");
+    if (useV2) {
+        ACLNN_CMD(aclnnSwigluGroupQuantV2, x, weight, group_index, scale, yAclType, resolvedQuantMode,
+                  resolvedBlockSize, resolvedRoundScale, clamp_limit, dst_type_max, output_origin, resolvedDim,
+                  resolvedAlpha, resolvedBias, resolvedInterleaved, yWrapper, yScaleWrapper, yOriginWrapper);
+    } else {
+        ACLNN_CMD(aclnnSwigluGroupQuant, x, weight, group_index, scale, yAclType, resolvedQuantMode,
+                  resolvedBlockSize, resolvedRoundScale, clamp_limit, dst_type_max, output_origin, yWrapper,
+                  yScaleWrapper, yOriginWrapper);
     }
-    if (groupContiguous.has_value()) {
-        CheckNpuTensor(*groupContiguous, "group_index");
-        TORCH_CHECK(groupContiguous->scalar_type() == at::ScalarType::Long && groupContiguous->dim() == 1 &&
-                        groupContiguous->numel() > 0,
-                    "V2 group_index must be a non-empty int64 vector");
-    }
-
-    at::Tensor y = at::empty(GetQuantOutputShape(x, yAclType, quantMode),
-                             x.options().dtype(GetQuantOutputScalarType(yAclType)));
-    at::Tensor yScale = at::empty(GetScaleShape(x, groupIndex, quantMode),
-                                  x.options().dtype(GetFp8ScalarType(ACL_FLOAT8_E8M0)));
-    at::Tensor yOrigin = outputOrigin ? at::empty(GetSwigluShape(x), x.options()) : at::empty({0}, x.options());
-    TensorWrapper yWrapper{y, yAclType};
-    TensorWrapper yScaleWrapper{yScale, ACL_FLOAT8_E8M0};
-    TensorWrapper yOriginWrapper{yOrigin, ConvertToAclDataType(yOrigin.scalar_type())};
-    const c10::optional<at::Tensor> noScale = c10::nullopt;
-    ACLNN_CMD(aclnnSwigluGroupQuantV2, xContiguous, weightContiguous, groupContiguous, noScale, yAclType, quantMode,
-              blockSize, roundScale, clampLimit, dstTypeMax, outputOrigin, dim, alpha, bias, interleaved, yWrapper,
-              yScaleWrapper, yOriginWrapper);
     return std::make_tuple(y, yScale, yOrigin);
 }
 
@@ -247,6 +203,4 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> swiglu_group_quant_v2(
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
 {
     m.def("swiglu_group_quant", &cann_ops_nn::activation::swiglu_group_quant, "SwigluGroupQuant on NPU");
-    m.def("swiglu_group_quant_v2", &cann_ops_nn::activation::swiglu_group_quant_v2,
-          "SwigluGroupQuant ACLNN V2 on NPU");
 }
