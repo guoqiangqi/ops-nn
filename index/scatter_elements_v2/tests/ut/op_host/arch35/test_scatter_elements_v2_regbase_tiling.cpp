@@ -52,6 +52,17 @@ static string to_string(const std::stringstream& tiling_data)
     return result;
 }
 
+static std::vector<int64_t> ParseTilingData(const std::string& tilingData)
+{
+    std::vector<int64_t> fields;
+    std::stringstream stream(tilingData);
+    int64_t field = 0;
+    while (stream >> field) {
+        fields.push_back(field);
+    }
+    return fields;
+}
+
 template <typename T>
 static string to_string(void* buf, size_t size)
 {
@@ -168,7 +179,17 @@ static void ExecuteTestCase(ge::DataType data_dtype, ge::DataType indices_dtype,
     // These legacy cases do not enter adaptive add. Dedicated public-tiling
     // tests cover the enabled flag; all older tiling fields stay unchanged.
     expectTilingData += "0 ";
-    EXPECT_EQ(tiling_data_result, expectTilingData);
+    auto actualFields = ParseTilingData(tiling_data_result);
+    auto expectedFields = ParseTilingData(expectTilingData);
+    // Slot 34 packs rank/dim in the low 32 bits and the SortLib-owned temporary-buffer size in the high 32 bits.
+    // The latter is allowed to vary between CANN versions, so compare the operator-owned fields only.
+    constexpr size_t rankDimSortTmpSlot = 34;
+    ASSERT_GT(actualFields.size(), rankDimSortTmpSlot);
+    ASSERT_GT(expectedFields.size(), rankDimSortTmpSlot);
+    constexpr int64_t rankDimMask = 0xFFFFFFFFLL;
+    actualFields[rankDimSortTmpSlot] &= rankDimMask;
+    expectedFields[rankDimSortTmpSlot] &= rankDimMask;
+    EXPECT_EQ(actualFields, expectedFields);
 }
 
 TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_int8_int64_dim1)
