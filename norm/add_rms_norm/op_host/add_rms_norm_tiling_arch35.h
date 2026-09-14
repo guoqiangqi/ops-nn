@@ -95,10 +95,12 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
     auto ptrCompileInfo = reinterpret_cast<const AddRmsNormCompileInfo*>(context->GetCompileInfo());
     uint32_t numCore;
     uint64_t ubSize;
+    size_t sysWorkspaceSize = 16UL * 1024UL * 1024UL;
     if (nullptr == ptrCompileInfo) {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
         numCore = ascendcPlatform.GetCoreNumAiv();
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+        sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     } else {
         numCore = ptrCompileInfo->totalCoreNum;
         ubSize = ptrCompileInfo->totalUbSize;
@@ -129,7 +131,6 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
     auto dataType = context->GetInputDesc(0)->GetDataType();
     uint32_t dtypeKey = DTYPE_KEY_FP16;
     size_t usrSize = 256;
-    size_t sysWorkspaceSize = 16UL * 1024UL * 1024UL;
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     currentWorkspace[0] = usrSize + sysWorkspaceSize;
     uint32_t numColAlign = 0;
