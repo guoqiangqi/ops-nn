@@ -132,8 +132,12 @@ protected:
         this->mCoreTail_ = this->kSM_ - (this->mCnt_ - 1) * this->singleShapeM_;
 
         uint64_t n = this->tiling_->cinG;
+        // cin 无法被 group 整除时, 最后一组 cin 与其余组不同, 需单独记录其尾块
+        uint64_t tailN = static_cast<uint64_t>(this->tiling_->cin) - n * (this->tiling_->group - 1);
         this->nCnt_ = DivCeil(n, this->singleShapeN_);
+        this->nTailCnt_ = DivCeil(tailN, this->singleShapeN_);
         this->nCoreTail_ = n - (this->nCnt_ - 1) * this->singleShapeN_;
+        this->nGroupCoreTail_ = tailN % this->singleShapeN_;
 
         if (this->singleShapeDin_ > 1) {
             this->dinCnt_ = DivCeil(this->tiling_->di, this->singleShapeDin_);
@@ -181,12 +185,31 @@ protected:
         uint64_t mnCnt = this->mCnt_ * this->nCnt_;
         uint64_t depthMNCnt = this->dinCnt_ * mnCnt;
         if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_H) {
-            uint64_t batchDepthMNCnt = static_cast<uint64_t>(this->tiling_->batch) * depthMNCnt;
-            this->kSCoreIdx_ = basicBlockIdx / batchDepthMNCnt;
-            basicBlockIdx -= this->kSCoreIdx_ * batchDepthMNCnt;
+            // totalCnt_ = kSCnt(strideH) * batch * group * depthMNCnt
+            // 分解顺序: kS(最外) -> batch -> group -> depth/m/n(最内)
+            // group>1 时除数需含 group, 否则 group 维度会被折叠进 batchCoreIdx_ 导致组间地址错乱
+            if (unlikely(this->tiling_->group > 1)) {
+                uint64_t groupDepthMNCnt = static_cast<uint64_t>(this->tiling_->group) * depthMNCnt;
+                uint64_t batchGroupDepthMNCnt = static_cast<uint64_t>(this->tiling_->batch) * groupDepthMNCnt;
+                this->kSCoreIdx_ = basicBlockIdx / batchGroupDepthMNCnt;
+                basicBlockIdx -= this->kSCoreIdx_ * batchGroupDepthMNCnt;
+                this->batchCoreIdx_ = basicBlockIdx / groupDepthMNCnt;
+                basicBlockIdx -= this->batchCoreIdx_ * groupDepthMNCnt;
+                this->groupCoreIdx_ = basicBlockIdx / depthMNCnt;
+                basicBlockIdx -= this->groupCoreIdx_ * depthMNCnt;
+            } else {
+                uint64_t batchDepthMNCnt = static_cast<uint64_t>(this->tiling_->batch) * depthMNCnt;
+                this->kSCoreIdx_ = basicBlockIdx / batchDepthMNCnt;
+                basicBlockIdx -= this->kSCoreIdx_ * batchDepthMNCnt;
+                this->batchCoreIdx_ = basicBlockIdx / depthMNCnt;
+                basicBlockIdx -= this->batchCoreIdx_ * depthMNCnt;
+                this->groupCoreIdx_ = 0;
+            }
+        } else {
+            this->batchCoreIdx_ = basicBlockIdx / depthMNCnt;
+            basicBlockIdx -= this->batchCoreIdx_ * depthMNCnt;
+            this->groupCoreIdx_ = 0;
         }
-        this->batchCoreIdx_ = basicBlockIdx / depthMNCnt;
-        basicBlockIdx -= this->batchCoreIdx_ * depthMNCnt;
         if (this->loopDirect_ == LOOP_MDN) {
             uint64_t depthNcnt = this->dinCnt_ * this->nCnt_;
             this->mCoreIdx_ = basicBlockIdx / depthNcnt;
@@ -219,7 +242,6 @@ protected:
             basicBlockIdx -= this->nCoreIdx_ * this->mCnt_;
             this->mCoreIdx_ = basicBlockIdx;
         }
-        this->groupCoreIdx_ = 0;
     }
 
     static __aicore__ inline int32_t CalcSubKernelBackPadUp(int32_t kernelSize, int32_t stride, int32_t backPad,
@@ -274,7 +296,10 @@ protected:
             kernelSplitStrideB_ = this->tiling_->wk *
                                   (((this->tiling_->cin + BLOCK_CUBE - 1) >> 4) << 4); // 4 : 2的4次方
         } else if (this->filterCubeFormat == Convolution3DBackprop::CubeFormat::NDHWC) {
-            kernelSplitStrideB_ = this->tiling_->wk * this->tiling_->cin;
+            // NDHWC filter 布局为 (cout, dk, hk, wk, cinG), 组内相邻 hk 平面的 GM 距离为 wk*cinG。
+            // 子 kernel 起始偏移必须按 cinG 计算; 用总 cin 时 group>1 会跳到其他 group 的 filter 数据
+            // (groups==1 时 cin==cinG, 行为不变)。与 LoadToB1Nd2NzForKernelSplit 内部的 cinG 步长保持一致。
+            kernelSplitStrideB_ = this->tiling_->wk * this->tiling_->cinG;
         } else {
             kernelSplitStrideB_ = this->tiling_->wk;
         }
@@ -290,17 +315,33 @@ protected:
         }
     }
 
-    __aicore__ inline void SetIterateParams(uint64_t mCoreUse, uint32_t splitBaseHk, uint32_t baseHkIter,
+    __aicore__ inline bool SetIterateParams(uint64_t mCoreUse, uint32_t splitBaseHk, uint32_t baseHkIter,
                                             uint32_t splitTailHk, uint32_t kernelIdx)
     {
         uint64_t nCoreUse = (this->nCoreIdx_ == (this->nCnt_ - 1)) ? this->nCoreTail_ : this->singleShapeN_;
         uint64_t dinCoreUse = (this->dCoreIdx_ == (this->dinCnt_ - 1)) ? this->dinCoreTail_ : this->singleShapeDin_;
+        // group>1 时最后一组的 cout/cin 可能与其余组不同, 需按 groupCoreIdx_ 取尾块
+        // 与父类 CalBasicBlockCore(rowc_block.h:376-386) 的 per-group tail 对齐
+        uint64_t coutCoreUse = this->singleShapeK_;
+        const uint32_t group = this->tiling_->group;
+        if (unlikely(group > 1)) {
+            coutCoreUse = (this->groupCoreIdx_ == (group - 1)) ? this->coutGroupTail_ : coutCoreUse;
+            if (unlikely(this->tiling_->cin % this->tiling_->cinG != 0 && this->groupCoreIdx_ == (group - 1))) {
+                // 最后一组 cin 不足 cinG 时 n 维块数较少, 越界块需跳过(等价父类 continue)
+                if (this->nCoreIdx_ > this->nTailCnt_ - 1) {
+                    return false;
+                }
+                if (this->nCoreIdx_ == this->nTailCnt_ - 1) {
+                    nCoreUse = this->nGroupCoreTail_;
+                }
+            }
+        }
         uint32_t curSplitHk = this->kSCoreIdx_ < baseHkIter ? splitBaseHk : splitTailHk;
         int32_t curBackpropPadUp = CalcSubKernelBackPadUp(this->tiling_->hk, this->tiling_->strideH,
                                                           this->tiling_->backpropPadUp, this->kSCoreIdx_);
 
         this->dedx_.SetSingleShapeParams(curSplitHk, curBackpropPadUp);
-        this->dedx_.SetSingleShape(mCoreUse, this->singleShapeK_, nCoreUse, dinCoreUse);
+        this->dedx_.SetSingleShape(mCoreUse, coutCoreUse, nCoreUse, dinCoreUse);
         this->dedx_.SetStartIdx(this->dCoreIdx_ * this->singleShapeDin_, this->mCoreIdx_ * this->tiling_->singleCoreM,
                                 this->nCoreIdx_ * this->tiling_->singleCoreCin, 0);
         this->CalBasicBlockOffset();
@@ -322,6 +363,7 @@ protected:
             }
         }
 #endif
+        return true;
     }
 
     __aicore__ inline void CalBasicBlockCoreForSplitH(uint64_t blockIdx, uint64_t blockNum)
@@ -339,6 +381,7 @@ protected:
         bool firstloadbias = false;
         for (uint64_t j = 0; j < this->calRound_; ++j) {
             CalBasicBlockIdx(j * blockNum + blockIdx);
+            this->dedx_.SetBatchCoreIdx(this->batchCoreIdx_);
             uint32_t kernelIdx = this->kSCoreIdx_ + kernelStartIdx;
             if (kernelIdx >= this->tiling_->strideH) {
                 // 等于strideH时，说明此时输出位置在首地址处
@@ -354,7 +397,9 @@ protected:
             } else {
                 mCoreUse = (this->mCoreIdx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
             }
-            this->SetIterateParams(mCoreUse, splitBaseHk, baseHkIter, splitTailHk, kernelIdx);
+            if (!this->SetIterateParams(mCoreUse, splitBaseHk, baseHkIter, splitTailHk, kernelIdx)) {
+                continue; // 最后一组 n 维越界块, 跳过本块计算
+            }
 
             if (unlikely(this->hasBias_)) {
                 this->IterateAllForBias(firstloadbias);
