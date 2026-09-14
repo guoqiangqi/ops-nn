@@ -58,8 +58,8 @@ if _TORCHAIR_AVAILABLE:
             or not round_scale
         ):
             raise RuntimeError("invalid SwigluGroupQuantWithDualAxis MX attributes")
-        if output_origin or scale is not None:
-            raise RuntimeError("V2 requires output_origin=False and scale=None")
+        if scale is not None:
+            raise RuntimeError("V2 requires scale=None")
         if dim != -1 or interleaved:
             raise RuntimeError("V2 requires dim=-1 and interleaved=False")
 

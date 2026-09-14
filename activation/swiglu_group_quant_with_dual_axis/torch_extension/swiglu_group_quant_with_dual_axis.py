@@ -63,8 +63,6 @@ def _validate_static(
         raise RuntimeError("block_size must be 0 or 32")
     if not round_scale:
         raise RuntimeError("round_scale must be true")
-    if output_origin:
-        raise RuntimeError("output_origin=True is not supported by V2")
     if interleaved:
         raise RuntimeError("interleaved=True is not supported")
     if scale is not None:
@@ -92,11 +90,11 @@ def _validate_static(
     return rows, cols
 
 
-def _output_shapes(rows, cols, groups, has_group):
+def _output_shapes(rows, cols, groups, has_group, output_origin):
     y = [rows, cols]
     scale1 = [rows, (cols + 63) // 64, 2]
     scale2_rows = rows // 64 + groups if has_group else (rows + 63) // 64
-    return y, scale1, y, [scale2_rows, cols, 2], [0]
+    return y, scale1, y, [scale2_rows, cols, 2], y if output_origin else [0]
 
 
 def _check_forward_only(x, weight):
@@ -162,6 +160,7 @@ class SwigluGroupQuantWithDualAxisOpBuilder(OpBuilder):
                 cols,
                 group_index.numel() if group_index is not None else 1,
                 group_index is not None,
+                output_origin,
             )
             return (
                 x.new_empty(shapes[0], dtype=torch.float8_e4m3fn),

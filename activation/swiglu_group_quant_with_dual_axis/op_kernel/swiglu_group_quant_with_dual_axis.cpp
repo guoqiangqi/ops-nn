@@ -19,7 +19,6 @@ extern "C" __global__ __aicore__ void swiglu_group_quant_with_dual_axis(GM_ADDR 
                                                                          GM_ADDR workspace, GM_ADDR tiling)
 {
     (void)scale;
-    (void)yOrigin;
     (void)workspace;
     GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantWithDualAxisTilingData, tilingData, tiling);
     if (tilingData.version != 2) {
@@ -29,9 +28,15 @@ extern "C" __global__ __aicore__ void swiglu_group_quant_with_dual_axis(GM_ADDR 
     const int64_t originalOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
     TPipe pipe;
     if (TILING_KEY_IS(5)) {
-        SwigluGroupQuantWithDualAxisKernel::SwigluGroupQuantWithDualAxis<DTYPE_X> op;
-        op.Init(x, weight, groupIndex, y1, mxScale1, y2, mxScale2, &tilingData, &pipe);
-        op.Process();
+        if ((tilingData.flags & SwigluGroupQuantWithDualAxisKernel::kOutputOriginFlag) != 0) {
+            SwigluGroupQuantWithDualAxisKernel::SwigluGroupQuantWithDualAxis<DTYPE_X, true> op;
+            op.Init(x, weight, groupIndex, y1, mxScale1, y2, mxScale2, yOrigin, &tilingData, &pipe);
+            op.Process();
+        } else {
+            SwigluGroupQuantWithDualAxisKernel::SwigluGroupQuantWithDualAxis<DTYPE_X, false> op;
+            op.Init(x, weight, groupIndex, y1, mxScale1, y2, mxScale2, yOrigin, &tilingData, &pipe);
+            op.Process();
+        }
     }
     AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(originalOverflowMode);
 }

@@ -52,6 +52,7 @@ enum SwigluGroupQuantWithDualAxisFlag : uint32_t {
     V2_HAS_WEIGHT = 1U << 0,
     V2_HAS_GROUP = 1U << 1,
     V2_HAS_CLAMP = 1U << 2,
+    V2_OUTPUT_ORIGIN = 1U << 3,
 };
 
 class SwigluGroupQuantWithDualAxisTiling {

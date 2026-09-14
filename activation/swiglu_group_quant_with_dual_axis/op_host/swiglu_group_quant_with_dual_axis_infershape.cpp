@@ -63,7 +63,6 @@ ge::graphStatus InferShape4SwigluGroupQuantWithDualAxis(gert::InferShapeContext*
     OP_CHECK_NULL_WITH_CONTEXT(context, scale1);
     OP_CHECK_NULL_WITH_CONTEXT(context, y2);
     OP_CHECK_NULL_WITH_CONTEXT(context, scale2);
-    OP_CHECK_NULL_WITH_CONTEXT(context, origin);
 
     const int64_t* modeAttr = attrs->GetAttrPointer<int64_t>(v2::QUANT_MODE);
     const int64_t mode = modeAttr == nullptr ? v2::kDualAxisMode : *modeAttr;
@@ -75,13 +74,21 @@ ge::graphStatus InferShape4SwigluGroupQuantWithDualAxis(gert::InferShapeContext*
     const bool* interleavedAttr = attrs->GetAttrPointer<bool>(v2::INTERLEAVED);
     OP_CHECK_IF(interleavedAttr != nullptr && *interleavedAttr,
                 OP_LOGE(context->GetNodeName(), "interleaved=true is not supported"), return ge::GRAPH_FAILED);
+    const bool* outputOriginAttr = attrs->GetAttrPointer<bool>(v2::OUTPUT_ORIGIN);
+    const bool outputOrigin = outputOriginAttr != nullptr && *outputOriginAttr;
 
     if (Ops::Base::IsUnknownRank(*xShape)) {
         Ops::Base::SetUnknownRank(*y1);
         Ops::Base::SetUnknownRank(*scale1);
         Ops::Base::SetUnknownRank(*y2);
         Ops::Base::SetUnknownRank(*scale2);
-        SetEmpty(*origin);
+        if (origin != nullptr) {
+            if (outputOrigin) {
+                Ops::Base::SetUnknownRank(*origin);
+            } else {
+                SetEmpty(*origin);
+            }
+        }
         return ge::GRAPH_SUCCESS;
     }
 
@@ -131,7 +138,13 @@ ge::graphStatus InferShape4SwigluGroupQuantWithDualAxis(gert::InferShapeContext*
         (hasGroup ? rows / 64 + groups : (rows + 63) / 64));
     scale2->AppendDim(h);
     scale2->AppendDim(v2::kScalePair);
-    SetEmpty(*origin);
+    if (origin != nullptr) {
+        if (outputOrigin) {
+            SetYShape(*origin, rows, h);
+        } else {
+            SetEmpty(*origin);
+        }
+    }
     return ge::GRAPH_SUCCESS;
 }
 
