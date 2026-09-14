@@ -110,7 +110,9 @@ public:
         blockMmadOp.Init(problemShape_, tileL1, tileL0, isBias_, tilingData->l1BufferNum, tilingData->l0cDB > 1,
                          tilingData->shiftValue);
         if constexpr (BlockMmadOp::antiQuantMode == WqbmmAntiQuantMode::PER_TENSOR) {
-            blockMmadOp.CacheQuantScalar(LoadQuantScalarFromGm(params.mmadParams.scaleGM));
+            // 仅透传 GM 地址，标量由 block 推迟到首个 tile 的 M_FIX 等待前加载，
+            // 避免 kernel 头部的 GM 标量读阻塞后续搬运/cube 指令发射
+            blockMmadOp.SetQuantScalarGm(params.mmadParams.scaleGM);
         }
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
             // ASW stepM/stepN 恒为 1，L1 tile 内不再迭代 m/n

@@ -101,7 +101,8 @@ public:
     constexpr static uint16_t BIAS_L1_FLAG_BASE = 4;   // MTE1_MTE2: 4/5 为 bias L1 双缓冲
     constexpr static uint16_t L0_M_MTE1_FLAG = 6;      // M_MTE1: 6/7 为 L0 双缓冲
     constexpr static uint16_t L0_MTE1_M_FLAG = 6;      // MTE1_M: 6/7 为 L0 双缓冲
-    constexpr static uint16_t SCALE_FIX_MTE2_FLAG = 0; // FIX_MTE2 / MTE2_FIX: 0/1 为 scale L1 双缓冲
+    constexpr static uint16_t SCALE_FIX_MTE2_FLAG = 0; // FIX_MTE2: 0/1 为 scale L1 双缓冲
+    constexpr static uint16_t M_STEP_MIN_VAL_B8 = 2;   // int8 转置加载 mStep 最小为 2
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
     constexpr static uint8_t FIX_SHIFT_VAL_LEN_A16W8 = 29;
 #endif
@@ -175,7 +176,9 @@ public:
         biasL1Base_ = scaleL1Base_ + scaleL1BufBytes_ * DOUBLE_BUFFER_COUNT;
     }
 
-    __aicore__ inline void CacheQuantScalar(uint64_t quantScalar) { quantScalar_ = quantScalar; }
+    // per-tensor 标量不在 kernel 头部预读（GM 标量读会阻塞后续搬运/cube 指令发射），
+    // 只保存 GM 地址，推迟到首个 tile 的 M_FIX 等待前加载，使读延迟与 Mmad 执行重叠
+    __aicore__ inline void SetQuantScalarGm(GM_ADDR scaleGm) { scaleGmAddr_ = scaleGm; }
 
     // 每个 L1 tile 调用一次：K 方向循环累加后 Fixpipe 搬出
     __aicore__ inline void operator()(const AscendC::GlobalTensor<C_T>& cGlobal,
@@ -189,17 +192,14 @@ public:
         uint64_t curNL1 = static_cast<uint64_t>(Get<MNK_N>(tileShape));
         uint64_t curML0 = static_cast<uint64_t>(Get<MNK_M0>(tileShape));
         uint64_t curNL0 = static_cast<uint64_t>(Get<MNK_N0>(tileShape));
-        // 等待上一轮该半区 L0C 的 fixpipe 完成，L0C 可复用
         uint64_t l0cOffset = (l0cPingPong_ & 0x1) * HALF_L0C_ELEMS;
         uint16_t l0cFlag = enableL0cPingPong_ ? static_cast<uint16_t>(l0cPingPong_ & 0x1) : 0;
-        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cFlag);
-        // per-channel scale：随 tile 的 nOffset 滚动加载（GM 地址已带 nOffset），双缓冲
+        // per-channel scale：随 tile 的 nOffset 滚动加载（GM 地址已带 nOffset），双缓冲。
+        // 与 A/B 同属 MTE2 pipe，到数由本轮首个 MTE2_MTE1 flag 的同 pipe 顺序保证，不再单独等待
         uint16_t scaleBufId = scaleLoopCnt_ & 0x1;
         if constexpr (perChannelScale) {
             AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG + scaleBufId);
             CopyScaleL1(scaleGlobal, curNL1, scaleBufId);
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_FIX>(SCALE_FIX_MTE2_FLAG + scaleBufId);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(SCALE_FIX_MTE2_FLAG + scaleBufId);
         }
         // bias：每 tile 加载一次到 L1，双缓冲
         uint16_t biasBufId = biasLoopCnt_ & 0x1;
@@ -207,6 +207,12 @@ public:
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_L1_FLAG_BASE + biasBufId);
             CopyBiasL1(biasGlobal, curNL1, biasBufId);
         }
+
+        // L0 加载参数中只依赖 tile shape 的字段每 tile 预填一次，K 迭代内只改随 curKL1/curK0 变化的部分
+        AscendC::LoadData2DParamsV2 a2Params;
+        AscendC::LoadData2DParamsV2 b2Params;
+        PrepareA2Params(a2Params, curML1, curML0);
+        PrepareB2Params(b2Params, curNL1, curNL0);
 
         uint64_t kL1 = Min(k_, kL1_);
         uint64_t curKL1Iter = kL1Iter_;
@@ -228,6 +234,13 @@ public:
                     curKL1 = kL1 - kL1OffsetLength;
                 }
             }
+            // srcStride 随 curKL1 变化，在 MTE2 到数等待前更新
+            if constexpr (transA) {
+                a2Params.srcStride = CeilDiv(curKL1, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
+            }
+            if constexpr (!transB) {
+                b2Params.srcStride = CeilDiv(curKL1, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
+            }
             uint64_t l1BufId = abL1LoopCnt_ & (l1BufNum_ - 1);
             uint64_t aL1ByteOffset = aL1Bytes_ * l1BufId;
             uint64_t bL1ByteOffset = bL1Base_ + bL1Bytes_ * l1BufId;
@@ -237,7 +250,7 @@ public:
             uint64_t offsetB = transB ? kL1OffsetLength : kL1OffsetLength * n_;
             CopyInA1(aGlobal[offsetA], aL1ByteOffset, curML1, curKL1);
             CopyInB1(bGlobal[offsetB], bL1ByteOffset, curNL1, curKL1);
-            // 同 pipe 顺序保证 bias L1 加载也在此 flag 之前完成
+            // 同 pipe 顺序保证 scale/bias L1 加载也在此 flag 之前完成
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(L1_BUF_FLAG_BASE + l1BufId);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(L1_BUF_FLAG_BASE + l1BufId);
             // L1 -> L0 -> Mmad，L0 双缓冲
@@ -248,16 +261,16 @@ public:
                 uint64_t l0Parity = l0PingPong_ & 0x1;
                 uint16_t mte1Flag = L0_M_MTE1_FLAG + l0Parity;
                 AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(mte1Flag);
-                CopyInA2(l0aLocal_[l0Parity * HALF_L0A_ELEMS], aL1ByteOffset, kL1Offset, curML1, curKL1, curML0, curK0);
+                CopyInA2(l0aLocal_[l0Parity * HALF_L0A_ELEMS], a2Params, aL1ByteOffset, kL1Offset, curML1, curK0);
                 bool needBias = isBias_ && iter0 == 0 && iter1 == 0;
                 if (needBias) {
                     CopyBiasBt(biasBufId, Align(curNL0, static_cast<uint64_t>(AscendC::BLOCK_CUBE)));
                     // bias 在 L1 上的空间随 MTE1 读完成即可释放
                     AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_L1_FLAG_BASE + biasBufId);
                 }
-                CopyInB2(l0bLocal_[l0Parity * HALF_L0B_ELEMS], bL1ByteOffset, kL1Offset, curNL1, curKL1, curNL0, curK0);
-                AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(L0_MTE1_M_FLAG + l0Parity);
-                AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(L0_MTE1_M_FLAG + l0Parity);
+                CopyInB2(l0bLocal_[l0Parity * HALF_L0B_ELEMS], b2Params, bL1ByteOffset, kL1Offset, curNL1, curNL0,
+                         curK0);
+                // MmadParams 在等待 MTE1 到数前填好，wait 通过后立即发射 Mmad
                 AscendC::MmadParams mmadParams;
                 mmadParams.m = curML0;
                 mmadParams.n = curNL0;
@@ -269,6 +282,13 @@ public:
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
                 mmadParams.fixShiftVal = shiftValue_;
 #endif
+                AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(L0_MTE1_M_FLAG + l0Parity);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(L0_MTE1_M_FLAG + l0Parity);
+                if (iter0 == 0 && iter1 == 0) {
+                    // L0C 仅被 Mmad 写，半区复用等待压到首个 Mmad 前，
+                    // 本 tile 的 MTE2/MTE1 发射不被上上轮该半区的 fixpipe 阻塞
+                    AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cFlag);
+                }
                 MmadCompute(mmadParams, l0cOffset, l0Parity, biasBufId, needBias);
                 AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(mte1Flag);
                 l0PingPong_++;
@@ -279,11 +299,33 @@ public:
             abL1LoopCnt_++;
             kL1OffsetLength += curKL1;
         }
+        // Fixpipe 参数（deqScalar 除外）在 Mmad 等待前填好，Mmad 一完成即可发射
+        AscendC::FixpipeParamsC310 fixpipeParams;
+        fixpipeParams.nSize = curNL0;
+        fixpipeParams.mSize = curML0;
+        fixpipeParams.dstStride = n_;
+        fixpipeParams.srcStride = Align(curML0, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
+        fixpipeParams.quantPre = FixpipeQuantMode<perChannelScale, C_T>::value;
+        fixpipeParams.unitFlag = 0;
+        fixpipeParams.params = {1, 1, 1};
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+        if constexpr (AscendC::IsSameType<A_T, half>::value && AscendC::IsSameType<B_T, half>::value) {
+            fixpipeParams.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W8 - shiftValue_;
+        }
+#endif
         // 等待全部 Mmad 完成
         AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cFlag);
+        if constexpr (!perChannelScale) {
+            // per-tensor deqScalar 仅首个 tile 从 GM 读一次并缓存，读延迟与 Mmad 执行重叠
+            if (!quantScalarCached_) {
+                quantScalar_ = LoadQuantScalarFromGm(scaleGmAddr_);
+                quantScalarCached_ = true;
+            }
+            fixpipeParams.deqScalar = quantScalar_;
+        }
         AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cFlag);
         // Fixpipe L0C -> GM，随路反量化
-        CopyOut(cGlobal, l0cOffset, curML0, curNL0, scaleBufId);
+        CopyOut(cGlobal, l0cOffset, fixpipeParams, scaleBufId);
         if constexpr (perChannelScale) {
             // scale 已被 fixpipe 读取，释放 L1 空间
             AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG + scaleBufId);
@@ -353,65 +395,81 @@ private:
         AscendC::DataCopyPad(biasL1Local_[biasL1ByteOffset / sizeof(Bias_T)], biasGlobal, biasParam, padParams);
     }
 
-    __aicore__ inline void CopyInA2(const AscendC::LocalTensor<A_T>& a2Local, uint64_t aL1ByteOffset,
-                                    uint64_t kL1Offset, uint64_t curML1, uint64_t curKL1, uint64_t curML0,
-                                    uint64_t curK0)
+    // L0 加载参数中只依赖 tile shape 的字段每 tile 预填一次，K 迭代内只改随 curKL1/curK0 变化的部分
+    __aicore__ inline void PrepareA2Params(AscendC::LoadData2DParamsV2& loadDataParams, uint64_t curML1,
+                                           uint64_t curML0)
     {
-        uint64_t mL1Align = Align(curML1, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
-        AscendC::LoadData2DParamsV2 loadDataParams;
         loadDataParams.mStartPosition = 0;
         loadDataParams.kStartPosition = 0;
-        uint64_t aL1Offset = aL1ByteOffset / sizeof(A_T);
         if constexpr (!transA) {
             // (M, K)
             loadDataParams.mStep = CeilDiv(curML0, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
-            loadDataParams.kStep = CeilDiv(curK0, static_cast<uint64_t>(C0_SIZE_A));
             loadDataParams.srcStride = CeilDiv(curML1, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
             loadDataParams.dstStride = loadDataParams.mStep;
             loadDataParams.ifTranspose = false;
-            aL1Offset += kL1Offset * mL1Align;
+        } else {
+            // (K, M)，srcStride 随 curKL1 变化，在进入 L0 迭代前更新
+            loadDataParams.kStep = CeilDiv(curML0, static_cast<uint64_t>(C0_SIZE_A));
+            loadDataParams.dstStride = loadDataParams.kStep;
+            loadDataParams.ifTranspose = true;
+        }
+    }
+
+    __aicore__ inline void PrepareB2Params(AscendC::LoadData2DParamsV2& loadDataParams, uint64_t curNL1,
+                                           uint64_t curNL0)
+    {
+        loadDataParams.mStartPosition = 0;
+        loadDataParams.kStartPosition = 0;
+        if constexpr (transB) {
+            // (N, K)
+            loadDataParams.mStep = CeilDiv(curNL0, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
+            loadDataParams.srcStride = CeilDiv(curNL1, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
+            loadDataParams.dstStride = loadDataParams.mStep;
+            loadDataParams.ifTranspose = false;
+        } else {
+            // (K, N)，srcStride 随 curKL1 变化，在进入 L0 迭代前更新
+            loadDataParams.kStep = CeilDiv(curNL0, static_cast<uint64_t>(C0_SIZE_W));
+            loadDataParams.dstStride = CeilDiv(curNL0, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
+            loadDataParams.ifTranspose = true;
+            if constexpr (AscendC::IsSameType<B_T, int8_t>::value || AscendC::IsSameType<B_T, uint8_t>::value) {
+                loadDataParams.mStep = M_STEP_MIN_VAL_B8;
+            }
+        }
+    }
+
+    __aicore__ inline void CopyInA2(const AscendC::LocalTensor<A_T>& a2Local,
+                                    AscendC::LoadData2DParamsV2& loadDataParams, uint64_t aL1ByteOffset,
+                                    uint64_t kL1Offset, uint64_t curML1, uint64_t curK0)
+    {
+        uint64_t aL1Offset = aL1ByteOffset / sizeof(A_T);
+        if constexpr (!transA) {
+            // (M, K)
+            loadDataParams.kStep = CeilDiv(curK0, static_cast<uint64_t>(C0_SIZE_A));
+            aL1Offset += kL1Offset * Align(curML1, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
         } else {
             // (K, M)
             loadDataParams.mStep = CeilDiv(curK0, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
-            loadDataParams.kStep = CeilDiv(curML0, static_cast<uint64_t>(C0_SIZE_A));
-            loadDataParams.srcStride = CeilDiv(curKL1, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
-            loadDataParams.dstStride = loadDataParams.kStep;
-            loadDataParams.ifTranspose = true;
             aL1Offset += kL1Offset * C0_SIZE_A;
         }
         AscendC::LoadData<A_T>(a2Local, aL1Local_[aL1Offset], loadDataParams);
     }
 
-    __aicore__ inline void CopyInB2(const AscendC::LocalTensor<B_T>& b2Local, uint64_t bL1ByteOffset,
-                                    uint64_t kL1Offset, uint64_t curNL1, uint64_t curKL1, uint64_t curNL0,
-                                    uint64_t curK0)
+    __aicore__ inline void CopyInB2(const AscendC::LocalTensor<B_T>& b2Local,
+                                    AscendC::LoadData2DParamsV2& loadDataParams, uint64_t bL1ByteOffset,
+                                    uint64_t kL1Offset, uint64_t curNL1, uint64_t curNL0, uint64_t curK0)
     {
-        uint64_t nL1Align = Align(curNL1, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
-        AscendC::LoadData2DParamsV2 loadDataParams;
-        loadDataParams.mStartPosition = 0;
-        loadDataParams.kStartPosition = 0;
         uint64_t bL1Offset = bL1ByteOffset / sizeof(B_T);
         if constexpr (transB) {
             // (N, K)
-            loadDataParams.mStep = CeilDiv(curNL0, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
             loadDataParams.kStep = CeilDiv(curK0, static_cast<uint64_t>(C0_SIZE_W));
-            loadDataParams.srcStride = CeilDiv(curNL1, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
-            loadDataParams.dstStride = loadDataParams.mStep;
-            loadDataParams.ifTranspose = false;
-            bL1Offset += kL1Offset * nL1Align;
+            bL1Offset += kL1Offset * Align(curNL1, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
             AscendC::LoadData<B_T>(b2Local, bL1Local_[bL1Offset], loadDataParams);
         } else {
             // (K, N)
-            loadDataParams.kStep = CeilDiv(curNL0, static_cast<uint64_t>(C0_SIZE_W));
-            loadDataParams.srcStride = CeilDiv(curKL1, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
-            loadDataParams.dstStride = CeilDiv(curNL0, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
-            loadDataParams.ifTranspose = true;
-            uint16_t fullMStep = static_cast<uint16_t>(CeilDiv(curK0, static_cast<uint64_t>(AscendC::BLOCK_CUBE)));
             if constexpr (AscendC::IsSameType<B_T, int8_t>::value || AscendC::IsSameType<B_T, uint8_t>::value) {
                 // int8 转置加载 mStep 最小为 2，按 2 个分型为步长循环加载
-                constexpr uint16_t M_STEP_MIN_VAL_B8 = 2;
+                uint16_t fullMStep = static_cast<uint16_t>(CeilDiv(curK0, static_cast<uint64_t>(AscendC::BLOCK_CUBE)));
                 uint16_t l0BLoop = CeilDiv(static_cast<uint64_t>(fullMStep), static_cast<uint64_t>(M_STEP_MIN_VAL_B8));
-                loadDataParams.mStep = M_STEP_MIN_VAL_B8;
                 uint64_t dstOffset = 0;
                 uint64_t dstAddrStride = Align(curNL0, static_cast<uint64_t>(AscendC::BLOCK_CUBE)) * BLOCK_BYTE_SIZE;
                 uint16_t oriMstartPos = static_cast<uint16_t>(
@@ -422,7 +480,8 @@ private:
                     dstOffset += dstAddrStride;
                 }
             } else {
-                loadDataParams.mStep = fullMStep;
+                loadDataParams.mStep = static_cast<uint16_t>(
+                    CeilDiv(curK0, static_cast<uint64_t>(AscendC::BLOCK_CUBE)));
                 bL1Offset += kL1Offset * C0_SIZE_W;
                 AscendC::LoadData<B_T>(b2Local, bL1Local_[bL1Offset], loadDataParams);
             }
@@ -454,25 +513,9 @@ private:
         }
     }
 
-    __aicore__ inline void CopyOut(const AscendC::GlobalTensor<C_T>& cGlobal, uint64_t l0cOffset, uint64_t curML0,
-                                   uint64_t curNL0, uint16_t scaleBufId)
+    __aicore__ inline void CopyOut(const AscendC::GlobalTensor<C_T>& cGlobal, uint64_t l0cOffset,
+                                   const AscendC::FixpipeParamsC310& fixpipeParams, uint16_t scaleBufId)
     {
-        AscendC::FixpipeParamsC310 fixpipeParams;
-        fixpipeParams.nSize = curNL0;
-        fixpipeParams.mSize = curML0;
-        fixpipeParams.dstStride = n_;
-        fixpipeParams.srcStride = Align(curML0, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
-        fixpipeParams.quantPre = FixpipeQuantMode<perChannelScale, C_T>::value;
-        if constexpr (!perChannelScale) {
-            fixpipeParams.deqScalar = quantScalar_;
-        }
-        fixpipeParams.unitFlag = 0;
-        fixpipeParams.params = {1, 1, 1};
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-        if constexpr (AscendC::IsSameType<A_T, half>::value && AscendC::IsSameType<B_T, half>::value) {
-            fixpipeParams.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W8 - shiftValue_;
-        }
-#endif
         if constexpr (perChannelScale) {
             uint64_t scaleL1ByteOffset = scaleL1Base_ + scaleBufId * scaleL1BufBytes_;
             AscendC::Fixpipe(cGlobal, cL0Local_[l0cOffset], scaleL1Local_[scaleL1ByteOffset / sizeof(uint64_t)],
@@ -497,6 +540,8 @@ private:
     bool isBias_{false};
     bool enableL0cPingPong_{false};
     uint64_t quantScalar_{0};
+    GM_ADDR scaleGmAddr_{nullptr};
+    bool quantScalarCached_{false};
     uint64_t aL1Bytes_{0};
     uint64_t bL1Bytes_{0};
     uint64_t bL1Base_{0};

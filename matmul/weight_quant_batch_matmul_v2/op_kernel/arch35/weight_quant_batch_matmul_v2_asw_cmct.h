@@ -34,56 +34,19 @@
 
 namespace WeightQuantBatchMatmulV2::Arch35 {
 
-#define LOCAL_TEMPLATE_CLASS_PARAMS                                                                        \
-    template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans, \
-              QuantType antiQuantType, bool hasAntiQuantOffset, QuantType quantType>
-#define LOCAL_TEMPLATE_FUNC_PARAMS \
-    xType, wType, biasType, yType, aTrans, bTrans, antiQuantType, hasAntiQuantOffset, quantType
-
-LOCAL_TEMPLATE_CLASS_PARAMS
-class WeightQuantBatchMatmulV2AswCmctKernel {
-
-public:
-    __aicore__ inline WeightQuantBatchMatmulV2AswCmctKernel() {}
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset,
-                                GM_ADDR quantScale, GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
-                                const void* tilingData);
-    __aicore__ inline void Process();
-
-protected:
-    const wqbmmv2_tiling::WqbmmV2AswTilingData* tiling_ = nullptr;
-    GM_ADDR xGm_ = nullptr;
-    GM_ADDR weightGm_ = nullptr;
-    GM_ADDR antiquantScaleGm_ = nullptr;
-    GM_ADDR biasGm_ = nullptr;
-    GM_ADDR yGm_ = nullptr;
-};
-
-// 初始化接口
-LOCAL_TEMPLATE_CLASS_PARAMS
-__aicore__ inline void WeightQuantBatchMatmulV2AswCmctKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::Init(
+template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+          QuantType antiQuantType, bool hasAntiQuantOffset, QuantType quantType>
+__aicore__ inline void WeightQuantBatchMatmulV2AswCmctKernel(
     GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset, GM_ADDR quantScale, GM_ADDR quantOffset,
     GM_ADDR bias, GM_ADDR y, GM_ADDR workspace, const void* tilingData)
 {
     if ASCEND_IS_AIV {
         return;
     }
-    tiling_ = static_cast<const wqbmmv2_tiling::WqbmmV2AswTilingData*>(tilingData);
-    xGm_ = x;
-    weightGm_ = weight;
-    antiquantScaleGm_ = antiquantScale;
-    biasGm_ = bias;
-    yGm_ = y;
-}
-
-LOCAL_TEMPLATE_CLASS_PARAMS
-__aicore__ inline void WeightQuantBatchMatmulV2AswCmctKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::Process()
-{
-    if ASCEND_IS_AIV {
-        return;
-    }
     // mmad 不实现 antiquantOffset 路径，host 侧保证 ASW 场景无 offset
     static_assert(!hasAntiQuantOffset, "WQBMMV2 ASW cmct kernel does not support antiquantOffset");
+    const wqbmmv2_tiling::WqbmmV2AswTilingData* tiling =
+        static_cast<const wqbmmv2_tiling::WqbmmV2AswTilingData*>(tilingData);
     // antiQuantType 映射 AntiQuantMode
     static constexpr Cmct::Gemm::WqbmmAntiQuantMode antiQuantMode = (antiQuantType == QuantType::PER_TENSOR) ?
                                                                         Cmct::Gemm::WqbmmAntiQuantMode::PER_TENSOR :
@@ -105,7 +68,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2AswCmctKernel<LOCAL_TEMPLATE_FUNC
     using MatmulKernel = Cmct::Gemm::Kernel::WqbmmKernelMatmul<Cmct::Gemm::MatmulShape, BlockMmad, BlockScheduler,
                                                                L1TileShape, L0TileShape>;
     using Params = typename MatmulKernel::template Params<wqbmmv2_tiling::WqbmmV2AswBasicTilingData>;
-    const wqbmmv2_tiling::WqbmmV2AswBasicTilingData& basicTiling = tiling_->matMulTilingData;
+    const wqbmmv2_tiling::WqbmmV2AswBasicTilingData& basicTiling = tiling->matMulTilingData;
     // L2 cache 关闭枚举 -> bool（比较逻辑留在算子侧，公共库不依赖本算子枚举类型）
     using L2Mode = wqbmmv2_tiling::L2CacheMode;
     const auto l2CacheDisable = basicTiling.l2CacheDisable;
@@ -114,8 +77,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2AswCmctKernel<LOCAL_TEMPLATE_FUNC
     const bool bL2CacheDisable = (l2CacheDisable == L2Mode::ALL_L2_CACHE_DISABLE ||
                                   l2CacheDisable == L2Mode::B_L2_CACHE_DISABLE);
     Params params = {{static_cast<int64_t>(basicTiling.m), static_cast<int64_t>(basicTiling.n),
-                      static_cast<int64_t>(basicTiling.k), static_cast<int64_t>(tiling_->batchDimAll)}, // shape
-                     {xGm_, weightGm_, yGm_, biasGm_, antiquantScaleGm_},                               // gm addr
+                      static_cast<int64_t>(basicTiling.k), static_cast<int64_t>(tiling->batchDimAll)}, // shape
+                     {x, weight, y, bias, antiquantScale},                                             // gm addr
                      {&basicTiling, aL2CacheDisable, bL2CacheDisable}}; // scheduler params
     MatmulKernel mm;
     mm(params);
