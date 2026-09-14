@@ -41,6 +41,41 @@ constexpr int64_t MX_SCALE_ALIGN_FACTOR = 2;
 
 static const std::initializer_list<ge::DataType> Y_SUPPORT_DTYPE_SET = {
     ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2, ge::DT_HIFLOAT8};
+
+void SetUnknownLastDimShape(const gert::Shape& xShape, gert::Shape& yShape, gert::Shape& yScaleShape,
+                            gert::Shape& yOriginShape, int64_t xRank)
+{
+    yShape = xShape;
+    yOriginShape = xShape;
+    yScaleShape.SetDimNum(0);
+    for (int64_t i = 0; i < xRank - 1; ++i) {
+        yScaleShape.AppendDim(xShape.GetDim(i));
+    }
+    yScaleShape.AppendDim(UNKNOWN_DIM_VALUE);
+}
+
+void SetYScaleShape(const gert::Shape& xShape, gert::Shape& yScaleShape, int64_t xRank, int64_t swigluLastDim,
+                    bool isMxQuant, bool isDynamicHif8Quant, bool isStaticHif8Quant, const gert::Shape* groupIndexShape)
+{
+    yScaleShape.SetDimNum(0);
+    if (isStaticHif8Quant) {
+        yScaleShape.AppendDim(0);
+    } else if (isDynamicHif8Quant) {
+        yScaleShape.AppendDim(groupIndexShape == nullptr ? 1 : groupIndexShape->GetDim(0));
+    } else {
+        for (int64_t i = 0; i < xRank - 1; ++i) {
+            yScaleShape.AppendDim(xShape.GetDim(i));
+        }
+    }
+    if (isMxQuant) {
+        int64_t tailDim = (swigluLastDim + PER_MX_FP16 - 1) / PER_MX_FP16;
+        tailDim = (tailDim + MX_SCALE_ALIGN_FACTOR - 1) / MX_SCALE_ALIGN_FACTOR;
+        yScaleShape.AppendDim(tailDim);
+        yScaleShape.AppendDim(MX_SCALE_ALIGN_FACTOR);
+    } else if (!isDynamicHif8Quant && !isStaticHif8Quant) {
+        yScaleShape.AppendDim((swigluLastDim + PER_BLOCK_FP16 - 1) / PER_BLOCK_FP16);
+    }
+}
 } // namespace
 
 graphStatus InferShape4SwigluGroupQuant(gert::InferShapeContext* context)
@@ -69,13 +104,7 @@ graphStatus InferShape4SwigluGroupQuant(gert::InferShapeContext* context)
     int64_t splitDim = xRank - 1;
 
     if (xShape->GetDim(splitDim) == UNKNOWN_DIM_VALUE) {
-        *yShape = *xShape;
-        *yOriginShape = *xShape;
-        yScaleShape->SetDimNum(0);
-        for (int64_t i = 0; i < xRank - 1; ++i) {
-            yScaleShape->AppendDim(xShape->GetDim(i));
-        }
-        yScaleShape->AppendDim(UNKNOWN_DIM_VALUE);
+        SetUnknownLastDimShape(*xShape, *yShape, *yScaleShape, *yOriginShape, xRank);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -100,26 +129,9 @@ graphStatus InferShape4SwigluGroupQuant(gert::InferShapeContext* context)
     *yOriginShape = *xShape;
     yOriginShape->SetDim(splitDim, swigluLastDim);
 
-    yScaleShape->SetDimNum(0);
-    if (isStaticHif8Quant) {
-        yScaleShape->AppendDim(0);
-    } else if (isDynamicHif8Quant) {
-        const gert::Shape* groupIndexShape = context->GetOptionalInputShape(INPUT_IDX_GROUP_INDEX);
-        yScaleShape->AppendDim(groupIndexShape == nullptr ? 1 : groupIndexShape->GetDim(0));
-    } else {
-        for (int64_t i = 0; i < xRank - 1; ++i) {
-            yScaleShape->AppendDim(xShape->GetDim(i));
-        }
-    }
-    if (isMxQuant) {
-        int64_t tailDim = (swigluLastDim + PER_MX_FP16 - 1) / PER_MX_FP16;
-        tailDim = (tailDim + MX_SCALE_ALIGN_FACTOR - 1) / MX_SCALE_ALIGN_FACTOR;
-        yScaleShape->AppendDim(tailDim);
-        yScaleShape->AppendDim(MX_SCALE_ALIGN_FACTOR);
-    } else if (!isDynamicHif8Quant && !isStaticHif8Quant) {
-        int64_t tailDim = (swigluLastDim + PER_BLOCK_FP16 - 1) / PER_BLOCK_FP16;
-        yScaleShape->AppendDim(tailDim);
-    }
+    const gert::Shape* groupIndexShape = context->GetOptionalInputShape(INPUT_IDX_GROUP_INDEX);
+    SetYScaleShape(*xShape, *yScaleShape, xRank, swigluLastDim, isMxQuant, isDynamicHif8Quant, isStaticHif8Quant,
+                   groupIndexShape);
 
     OP_LOGD(context->GetNodeName(), "End to do InferShape4SwigluGroupQuant.");
     return ge::GRAPH_SUCCESS;

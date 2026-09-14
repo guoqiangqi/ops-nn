@@ -92,100 +92,110 @@ public:
         int64_t yGmBaseOffset = curBlockIdx * rowOfFormerBlock * tilingData->splitD;
         int64_t scaleGmBaseOffset = curBlockIdx * rowOfFormerBlock * tilingData->scaleCol;
         int64_t weightGmBaseOffset = curBlockIdx * rowOfFormerBlock;
-        for (int64_t rowOuterIdx = 0; rowOuterIdx < rowOuterLoop; rowOuterIdx++) {
+        for (int64_t rowOuterIdx = 0; rowOuterIdx < rowOuterLoop; ++rowOuterIdx) {
             int64_t curRowFactor = (rowOuterIdx == rowOuterLoop - 1) ? tailRowFactor : tilingData->rowFactor;
-            // copy in weight
+            ProcessRow(curBlockIdx, rowOuterIdx, curRowFactor, x0GmBaseOffset, x1GmBaseOffset, yGmBaseOffset,
+                       scaleGmBaseOffset, weightGmBaseOffset);
+        }
+    }
+
+private:
+    __aicore__ inline void ProcessRow(int64_t curBlockIdx, int64_t rowOuterIdx, int64_t curRowFactor,
+                                      int64_t x0GmBaseOffset, int64_t x1GmBaseOffset, int64_t yGmBaseOffset,
+                                      int64_t scaleGmBaseOffset, int64_t weightGmBaseOffset)
+    {
+        if (hasWeight_) {
+            weightLocal = weightQue.template AllocTensor<float>();
+            CopyIn(weightGm[weightGmBaseOffset + rowOuterIdx * tilingData->rowFactor], weightLocal, 1, curRowFactor);
+            weightQue.template EnQue(weightLocal);
+            weightLocal = weightQue.template DeQue<float>();
+        }
+        for (int64_t dLoopIdx = 0; dLoopIdx < tilingData->dLoop; ++dLoopIdx) {
+            ProcessD(curBlockIdx, rowOuterIdx, curRowFactor, dLoopIdx, x0GmBaseOffset, x1GmBaseOffset, yGmBaseOffset,
+                     scaleGmBaseOffset);
+        }
+        if (hasWeight_) {
+            weightQue.template FreeTensor(weightLocal);
+        }
+    }
+
+    __aicore__ inline void ProcessD(int64_t curBlockIdx, int64_t rowOuterIdx, int64_t curRowFactor, int64_t dLoopIdx,
+                                    int64_t x0GmBaseOffset, int64_t x1GmBaseOffset, int64_t yGmBaseOffset,
+                                    int64_t scaleGmBaseOffset)
+    {
+        int64_t curDFactor = (dLoopIdx == tilingData->dLoop - 1) ? tilingData->tailDFactor : tilingData->dFactor;
+        int64_t scaleDFactor = CeilDiv(curDFactor, PER_MX_FP16);
+        int64_t xBaseOffset = rowOuterIdx * tilingData->rowFactor * tilingData->d + dLoopIdx * tilingData->dFactor;
+        x0Local = x0Que.template AllocTensor<T0>();
+        CopyIn(xGm[x0GmBaseOffset + xBaseOffset], x0Local, curRowFactor, curDFactor, tilingData->d - curDFactor);
+        x0Que.template EnQue(x0Local);
+        x0Local = x0Que.template DeQue<T0>();
+
+        x1Local = x1Que.template AllocTensor<T0>();
+        CopyIn(xGm[x1GmBaseOffset + xBaseOffset], x1Local, curRowFactor, curDFactor, tilingData->d - curDFactor);
+        x1Que.template EnQue(x1Local);
+        x1Local = x1Que.template DeQue<T0>();
+
+        if constexpr (outputOrigin) {
+            yOriginLocal = yOriginQue.template AllocTensor<T0>();
+        }
+
+        yLocal = yQue.template AllocTensor<T1>();
+        scaleLocal = scaleQue.template AllocTensor<T2>();
+        if (hasClampLimit_) {
             if (hasWeight_) {
-                weightLocal = weightQue.template AllocTensor<float>();
-                CopyIn(weightGm[weightGmBaseOffset + rowOuterIdx * tilingData->rowFactor], weightLocal, 1,
-                       curRowFactor);
-                weightQue.template EnQue(weightLocal);
-                weightLocal = weightQue.template DeQue<float>();
+                VFProcessSwigluMxFp8InvScale<T0, T1, true, outputOrigin, true>(
+                    yOriginLocal, yFp32Local, scaleLocal.template ReinterpretCast<uint8_t>(), invScaleLocal, x0Local,
+                    x1Local, weightLocal, clampLimit_, curRowFactor, curDFactor);
+            } else {
+                VFProcessSwigluMxFp8InvScale<T0, T1, true, outputOrigin, false>(
+                    yOriginLocal, yFp32Local, scaleLocal.template ReinterpretCast<uint8_t>(), invScaleLocal, x0Local,
+                    x1Local, weightLocal, clampLimit_, curRowFactor, curDFactor);
             }
-
-            for (int64_t dLoopIdx = 0; dLoopIdx < tilingData->dLoop; dLoopIdx++) {
-                int64_t curDFactor = (dLoopIdx == tilingData->dLoop - 1) ? tilingData->tailDFactor :
-                                                                           tilingData->dFactor;
-                int64_t scaleDFactor = CeilDiv(curDFactor, PER_MX_FP16);
-                int64_t xBaseOffset = rowOuterIdx * tilingData->rowFactor * tilingData->d +
-                                      dLoopIdx * tilingData->dFactor;
-                x0Local = x0Que.template AllocTensor<T0>();
-                CopyIn(xGm[x0GmBaseOffset + xBaseOffset], x0Local, curRowFactor, curDFactor,
-                       tilingData->d - curDFactor);
-                x0Que.template EnQue(x0Local);
-                x0Local = x0Que.template DeQue<T0>();
-
-                x1Local = x1Que.template AllocTensor<T0>();
-                CopyIn(xGm[x1GmBaseOffset + xBaseOffset], x1Local, curRowFactor, curDFactor,
-                       tilingData->d - curDFactor);
-                x1Que.template EnQue(x1Local);
-                x1Local = x1Que.template DeQue<T0>();
-
-                if constexpr (outputOrigin) {
-                    yOriginLocal = yOriginQue.template AllocTensor<T0>();
-                }
-
-                yLocal = yQue.template AllocTensor<T1>();
-                scaleLocal = scaleQue.template AllocTensor<T2>();
-                if (hasClampLimit_) {
-                    if (hasWeight_) {
-                        VFProcessSwigluMxFp8InvScale<T0, T1, true, outputOrigin, true>(
-                            yOriginLocal, yFp32Local, scaleLocal.template ReinterpretCast<uint8_t>(), invScaleLocal,
-                            x0Local, x1Local, weightLocal, clampLimit_, curRowFactor, curDFactor);
-                    } else {
-                        VFProcessSwigluMxFp8InvScale<T0, T1, true, outputOrigin, false>(
-                            yOriginLocal, yFp32Local, scaleLocal.template ReinterpretCast<uint8_t>(), invScaleLocal,
-                            x0Local, x1Local, weightLocal, clampLimit_, curRowFactor, curDFactor);
-                    }
-                } else {
-                    if (hasWeight_) {
-                        VFProcessSwigluMxFp8InvScale<T0, T1, false, outputOrigin, true>(
-                            yOriginLocal, yFp32Local, scaleLocal.template ReinterpretCast<uint8_t>(), invScaleLocal,
-                            x0Local, x1Local, weightLocal, clampLimit_, curRowFactor, curDFactor);
-                    } else {
-                        VFProcessSwigluMxFp8InvScale<T0, T1, false, outputOrigin, false>(
-                            yOriginLocal, yFp32Local, scaleLocal.template ReinterpretCast<uint8_t>(), invScaleLocal,
-                            x0Local, x1Local, weightLocal, clampLimit_, curRowFactor, curDFactor);
-                    }
-                }
-
-                VFProcessSwigluMxFp8Quant<T1>(yLocal, yFp32Local, invScaleLocal, curRowFactor, curDFactor);
-
-                x0Que.template FreeTensor(x0Local);
-                x1Que.template FreeTensor(x1Local);
-
-                yQue.template EnQue(yLocal);
-                yLocal = yQue.template DeQue<T1>();
-                CopyOut(yLocal,
-                        yGm[yGmBaseOffset + rowOuterIdx * tilingData->rowFactor * tilingData->splitD +
-                            dLoopIdx * tilingData->dFactor],
-                        curRowFactor, curDFactor, tilingData->splitD - curDFactor);
-                yQue.template FreeTensor(yLocal);
-
-                scaleQue.template EnQue(scaleLocal);
-                scaleLocal = scaleQue.template DeQue<T2>();
-                CopyOut<T2, AscendC::PaddingMode::Compact>(
-                    scaleLocal,
-                    scaleGm[scaleGmBaseOffset + rowOuterIdx * tilingData->rowFactor * tilingData->scaleCol +
-                            dLoopIdx * CeilDiv(tilingData->dFactor, PER_MX_FP16)],
-                    curRowFactor, scaleDFactor, tilingData->scaleCol - scaleDFactor);
-                scaleQue.template FreeTensor(scaleLocal);
-
-                // copy yOrigin to gm
-                if constexpr (outputOrigin) {
-                    int64_t yOriginGmBaseOffset = curBlockIdx * rowOfFormerBlock * tilingData->splitD;
-                    yOriginQue.template EnQue(yOriginLocal);
-                    yOriginLocal = yOriginQue.template DeQue<T0>();
-                    CopyOut(yOriginLocal,
-                            yOriginGm[yOriginGmBaseOffset + rowOuterIdx * tilingData->rowFactor * tilingData->splitD +
-                                      dLoopIdx * tilingData->dFactor],
-                            curRowFactor, curDFactor, tilingData->splitD - curDFactor);
-                    yOriginQue.template FreeTensor(yOriginLocal);
-                }
-            }
+        } else {
             if (hasWeight_) {
-                weightQue.template FreeTensor(weightLocal);
+                VFProcessSwigluMxFp8InvScale<T0, T1, false, outputOrigin, true>(
+                    yOriginLocal, yFp32Local, scaleLocal.template ReinterpretCast<uint8_t>(), invScaleLocal, x0Local,
+                    x1Local, weightLocal, clampLimit_, curRowFactor, curDFactor);
+            } else {
+                VFProcessSwigluMxFp8InvScale<T0, T1, false, outputOrigin, false>(
+                    yOriginLocal, yFp32Local, scaleLocal.template ReinterpretCast<uint8_t>(), invScaleLocal, x0Local,
+                    x1Local, weightLocal, clampLimit_, curRowFactor, curDFactor);
             }
+        }
+
+        VFProcessSwigluMxFp8Quant<T1>(yLocal, yFp32Local, invScaleLocal, curRowFactor, curDFactor);
+
+        x0Que.template FreeTensor(x0Local);
+        x1Que.template FreeTensor(x1Local);
+
+        yQue.template EnQue(yLocal);
+        yLocal = yQue.template DeQue<T1>();
+        CopyOut(yLocal,
+                yGm[yGmBaseOffset + rowOuterIdx * tilingData->rowFactor * tilingData->splitD +
+                    dLoopIdx * tilingData->dFactor],
+                curRowFactor, curDFactor, tilingData->splitD - curDFactor);
+        yQue.template FreeTensor(yLocal);
+
+        scaleQue.template EnQue(scaleLocal);
+        scaleLocal = scaleQue.template DeQue<T2>();
+        CopyOut<T2, AscendC::PaddingMode::Compact>(
+            scaleLocal,
+            scaleGm[scaleGmBaseOffset + rowOuterIdx * tilingData->rowFactor * tilingData->scaleCol +
+                    dLoopIdx * CeilDiv(tilingData->dFactor, PER_MX_FP16)],
+            curRowFactor, scaleDFactor, tilingData->scaleCol - scaleDFactor);
+        scaleQue.template FreeTensor(scaleLocal);
+
+        // copy yOrigin to gm
+        if constexpr (outputOrigin) {
+            int64_t yOriginGmBaseOffset = curBlockIdx * rowOfFormerBlock * tilingData->splitD;
+            yOriginQue.template EnQue(yOriginLocal);
+            yOriginLocal = yOriginQue.template DeQue<T0>();
+            CopyOut(yOriginLocal,
+                    yOriginGm[yOriginGmBaseOffset + rowOuterIdx * tilingData->rowFactor * tilingData->splitD +
+                              dLoopIdx * tilingData->dFactor],
+                    curRowFactor, curDFactor, tilingData->splitD - curDFactor);
+            yOriginQue.template FreeTensor(yOriginLocal);
         }
     }
 
