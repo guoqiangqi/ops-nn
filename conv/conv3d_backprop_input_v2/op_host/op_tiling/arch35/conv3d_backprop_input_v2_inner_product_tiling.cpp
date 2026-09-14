@@ -1915,23 +1915,6 @@ void Conv3DDXV2InnerProductTiling::SetSingleCoreInfoCore(CoreTilingParams& coreP
     if (coreParams.singleCoreM < l0Params.baseM) {
         l0Params.baseM = Ops::Base::CeilAlign(coreParams.singleCoreM, static_cast<uint64_t>(tilingRunInfo_.m0));
     }
-
-    // baseM向wi整行对齐: CalFmapH在baseM不整除wi时会多搬首尾两行A1, 对齐后按整行加载消除冗余;
-    // 同时M块边界不再落在行中间, 减少fixpipe/KS路径的首中尾分块搬运。
-    // 对齐目标取lcm(wi, m0): kernel侧Mmad的m参数要求16倍数, 仅对齐wi会破坏该不变量
-    if constexpr (ENABLE_BASEM_WI_ALIGN) {
-        const uint32_t wiAlign = static_cast<uint32_t>(runInfo_.dedx_w);
-        const uint32_t m0Align = static_cast<uint32_t>(tilingRunInfo_.m0);
-        if (wiAlign >= BLOCK_CUBE && m0Align > 0) {
-            const uint32_t lcmAlign = wiAlign / std::gcd(wiAlign, m0Align) * m0Align;
-            if (l0Params.baseM > lcmAlign && (l0Params.baseM % lcmAlign != 0U)) {
-                uint32_t alignedBaseM = l0Params.baseM / lcmAlign * lcmAlign;
-                if (alignedBaseM >= BASIC_BLOCK_SIZE_128) {
-                    l0Params.baseM = alignedBaseM;
-                }
-            }
-        }
-    }
 }
 
 void Conv3DDXV2InnerProductTiling::SetSingleCoreInfo(CoreTilingParams& coreParams, L0TilingParams& l0Params)
