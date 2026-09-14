@@ -48,11 +48,13 @@ namespace {
  * stay resident in L1 (4*H*H*4 <= 512 KB). Both axes of that GEMM are now tiled and the weights
  * stream GM -> L1 -> L0B when residency stops being possible, so no buffer's footprint grows with
  * hidden_size on its own any more. What still does is h_{t-1}, held whole in L1 as
- * [rowsPerBlock, H], and at the narrow dtypes the UB chunk that widens W_hh^T -- both of which
- * RecurrenceFits measures exactly, with the rows one cluster owns. A constant here could not
- * express either, which is why there is no longer one.
+ * [rowsPerBlock, H], and at the narrow dtypes the UB chunk that widens W_hh^T -- and rowsPerBlock
+ * is itself chosen against those, because the grid walks the batch in blocks rather than handing
+ * one cluster a share proportional to B. A constant here could not express any of that, which is
+ * why there is no longer one.
  *
- * This is a COARSE gate; RecurrenceFits does the exact test. */
+ * This is a COARSE gate; SingleLayerLstmBudget::PickRowChunk does the exact test, and it does it by
+ * calling the same two feasibility functions the tiling will. */
 constexpr int64_t C0_BYTES = 32;
 constexpr int64_t C0_FP32 = 8;
 constexpr int64_t MIN_HIDDEN = 8;
@@ -98,12 +100,16 @@ bool SingleLayerLstmSupports(const aclTensor* x, const aclTensor* initH, const c
     if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950) {
         return no("this operator is implemented for ascend950 only");
     }
-    const int64_t inBytes = WidthOf(x->GetDataType());
+    /* THE OPERATOR'S WIDTH IS initH's, NOT x's. x is DT_FLOAT in every combination the OpDef
+     * declares -- in a stacked LSTM it is the previous layer's h, which this operator hands over at
+     * fp32, and narrowing it in between is an intermediate rounding the reference does not do. What
+     * follows sizes the cube's tiles by the width of the weights and of y, and initH carries it. */
+    const int64_t inBytes = WidthOf(initH->GetDataType());
     if (inBytes == 0) {
-        return no("x must be float32, float16 or bfloat16");
+        return no("initH must be float32, float16 or bfloat16");
     }
-    if (initH->GetDataType() != x->GetDataType()) {
-        return no("initH must have the same dtype as x");
+    if (x->GetDataType() != DataType::DT_FLOAT) {
+        return no("x must be float32 -- it is the inter-layer activation and is never narrowed");
     }
     if (strcmp(direction, "UNIDIRECTIONAL") != 0) {
         return no("only UNIDIRECTIONAL is implemented");
@@ -137,15 +143,16 @@ bool SingleLayerLstmSupports(const aclTensor* x, const aclTensor* initH, const c
         return no("hidden_size must be at least 8 -- one float32 fractal");
     }
 
-    const uint32_t rowsPerBlock =
-        SingleLayerLstmFwd::PickRowsPerBlock(static_cast<uint32_t>(batch), SingleLayerLstmBudget::MAX_CLUSTERS);
+    /* THE ROWS ONE CLUSTER HOLDS ON CHIP, NOT THE ROWS IT OWNS. The grid walks the batch in blocks
+     * of this size, so a large batch no longer has to fit a proportionally large h_{t-1} tile in
+     * L1 -- which is what used to turn B=16384 away at hidden_size 512. Zero means not even one row
+     * fits, and that is a genuine refusal. SingleLayerLstmTilingFunc makes the same call. */
+    const uint32_t rowsPerBlock = SingleLayerLstmBudget::PickRowChunk(
+        static_cast<uint32_t>(batch), static_cast<uint32_t>(hidden), static_cast<uint32_t>(steps),
+        static_cast<uint32_t>(inputSize), static_cast<uint32_t>(inBytes));
     if (rowsPerBlock == 0) {
-        return no("no rows-per-cluster split divides this batch exactly");
-    }
-    if (!SingleLayerLstmBudget::RecurrenceFits(static_cast<uint32_t>(batch), static_cast<uint32_t>(hidden),
-                                               static_cast<uint32_t>(steps), rowsPerBlock,
-                                               static_cast<uint32_t>(inBytes))) {
-        return no("the persistent recurrence does not fit on chip at this batch, hidden_size and T");
+        return no("the persistent recurrence does not fit on chip at this hidden_size and T, even with "
+                  "one batch row per cluster");
     }
     return true;
 }

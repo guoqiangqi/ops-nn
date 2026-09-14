@@ -111,6 +111,34 @@ CH_BOTH uint32_t PickWidenElems(uint32_t inBytes)
     return (e == 0) ? 64U : e;
 }
 
+/* Does phase A's WHOLE [m, I] A tile stay in L1 for the chunk, or is one [m, kChunk] block
+ * reloaded inside the k loop?
+ *
+ * RESIDENT IS NOT "THE TILE FITS L1". It shares L1 with the [kChunk, nChunk] B tile and the bias
+ * table, so a tile that fills L1 on its own leaves no column chunk runnable at all -- which is a
+ * refusal, not a slow schedule. Measured: I=8192 H=8192 B=2 puts [16, 8192] fp32 at exactly L1's
+ * 512 KB, every column chunk was then rejected for want of room, and the operator turned the shape
+ * away. Streaming A costs one x re-read per (gate, column chunk) and runs it.
+ *
+ * HOST AND KERNEL BOTH CALL THIS, AND THEY MUST. The two modes give L1 different totals, and the
+ * host picked kChunk under one of them; a kernel that re-derived the other would size its Bump
+ * against a budget nobody checked. SingleLayerLstmBudget::PickProjTiling and
+ * SingleLayerLstmProj::Layout are the two callers. */
+CH_BOTH bool ProjAResident(uint32_t m, uint32_t inSize, uint32_t kChunk, uint32_t nChunk)
+{
+    if (m == 0 || inSize == 0 || kChunk == 0 || nChunk == 0) {
+        return false;
+    }
+    constexpr uint32_t FSZ = static_cast<uint32_t>(sizeof(float));
+    const uint32_t mAl = SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK);
+    const uint32_t nAl = SingleLayerLstmCube::CeilAlign(nChunk, SingleLayerLstmCube::CUBE_BLOCK);
+    const uint32_t kAl = SingleLayerLstmCube::CeilAlign(kChunk, SingleLayerLstmCube::CUBE_BLOCK);
+    const uint64_t aWhole = static_cast<uint64_t>(SingleLayerLstmCube::CeilDiv(inSize, C0F)) * mAl * C0F;
+    const uint64_t bTile = static_cast<uint64_t>(SingleLayerLstmCube::CeilDiv(nAl, C0F)) * kAl * C0F;
+    const uint64_t bias = SingleLayerLstmCube::BtElems(nChunk);
+    return (aWhole + bTile + bias) * FSZ <= SingleLayerLstmCube::CAP_L1;
+}
+
 /* ---------------------------------------------------------------------------------------------
  * THE RECURRENCE GEMM IS TILED ON BOTH K AND N, AND THE K TILING MUST NOT CHANGE THE NUMBERS.
  *

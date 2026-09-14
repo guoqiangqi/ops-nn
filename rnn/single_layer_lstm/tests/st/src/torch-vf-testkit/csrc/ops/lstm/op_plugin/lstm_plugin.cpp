@@ -113,6 +113,23 @@ int64_t AlignHidden(int64_t h, c10::ScalarType t, int64_t num_layers)
     return AlignTo(h, c0);
 }
 
+/* input_size's padded width, WITH A FLOOR OF ONE C0 BLOCK.
+ *
+ * AlignTo(0, c0) is 0, and an operand with no columns has no fractal at all -- the tiling refuses
+ * it. input_size 0 is a shape torch computes, though: the input projection contributes nothing and
+ * the gates are h @ W_hh + b. Padding to one block of zeros gives the cube a well-formed operand
+ * whose product with the likewise zero-padded w_ih is the zero that contribution should be, so the
+ * degenerate case runs down the ordinary path with no branch anywhere below this line.
+ *
+ * Both forwards call this -- lstm_npu and LstmFunction::forward -- because either can be the one a
+ * given call reaches, and a width they disagreed on would be a silently wrong projection. */
+int64_t PaddedInputWidth(int64_t input_size, c10::ScalarType t)
+{
+    const int64_t c0 = InputC0(t);
+    const int64_t w = AlignTo(input_size, c0);
+    return (w == 0) ? c0 : w;
+}
+
 /* Widen the last axis with zeros. */
 at::Tensor PadTail(const at::Tensor &t, int64_t width)
 {
@@ -195,8 +212,12 @@ template <typename T> at::Tensor StructToDevice(const T &s, const at::Tensor &li
 }
 
 struct LayerForward {
-    at::Tensor y;     // [T, B, H]  == h for every step
-    at::Tensor c;     // [T, B, H]
+    at::Tensor y; // [T, B, H] at the operator's width -- the layer's result
+    /* The saved state, fp32 at every operator width. `h` is the same quantity as `y`; the kernel
+     * writes both, one narrowed and one not, because the backward reads this one. See the
+     * allocation in RunOneLayerForward for why it stays wide. */
+    at::Tensor h;
+    at::Tensor c;
     at::Tensor i, j, f, o, tanhc;
 };
 
@@ -229,11 +250,13 @@ LayerForward RunOneLayer(const at::Tensor &x, const at::Tensor &w, const at::Ten
     const int64_t I = x.size(2);
     const int64_t H = h0.size(1);
 
-    const auto dt = x.scalar_type();
+    /* THE OPERATOR'S WIDTH IS w's, NOT x's. x arrives fp32 at every width (see the note at the
+     * launch below), so reading the dtype off it would pick the fp32 kernel for a half layer. */
+    const auto dt = w.scalar_type();
     auto *launch = LaunchFor(dt);
     TORCH_CHECK(launch != nullptr, "npu_vf_testkits.lstm: no kernel for ", dt);
-    TORCH_CHECK(w.scalar_type() == dt && h0.scalar_type() == dt && c0.scalar_type() == dt,
-                "npu_vf_testkits.lstm: w / init_h / init_c must match x's dtype");
+    TORCH_CHECK(h0.scalar_type() == dt && c0.scalar_type() == dt,
+                "npu_vf_testkits.lstm: init_h / init_c must match w's dtype");
     /* The bias is the exception, and it is checked rather than converted here: converting at the
      * launch site would hide a caller that forgot, and FuseBias is where the conversion belongs. */
     TORCH_CHECK(b.scalar_type() == at::kFloat, "npu_vf_testkits.lstm: b must be fp32, got ", b.scalar_type());
@@ -243,16 +266,27 @@ LayerForward RunOneLayer(const at::Tensor &x, const at::Tensor &w, const at::Ten
                                static_cast<uint32_t>(WidthOf(dt)));
     TORCH_CHECK(plan.ok, "npu_vf_testkits.lstm: ", plan.why);
 
-    const auto opts = x.options();
+    const auto opts = w.options();
+    /* THE SAVED PLANES ARE fp32 AT EVERY OPERATOR WIDTH, AND THE OPERATOR DECLARES THEM SO.
+     *
+     * `y` is the result and follows x. output_h, output_c and the five gate planes are the state
+     * SingleLayerLstmGrad reads back; they are fp32 in the recurrence and the kernel now writes
+     * them out without narrowing. Allocating them at x's width instead would hand the kernel half
+     * the bytes it writes.
+     *
+     * The reason they stay wide is measured, not stylistic: with fp32 state the backward's worst
+     * mare over all five gradients is 0.82 - 0.99 against the L2 limit of 2.0, and with the state
+     * narrowed to the operator's own width it is 13 - 105, at both half and bfloat16. */
+    const auto save_opts = opts.dtype(at::kFloat);
     LayerForward r;
     r.y = at::empty({T, B, H}, opts);
-    auto out_h = at::empty({T, B, H}, opts); // identical to y; the kernel writes both
-    r.c = at::empty({T, B, H}, opts);
-    r.i = at::empty({T, B, H}, opts);
-    r.j = at::empty({T, B, H}, opts);
-    r.f = at::empty({T, B, H}, opts);
-    r.o = at::empty({T, B, H}, opts);
-    r.tanhc = at::empty({T, B, H}, opts);
+    r.h = at::empty({T, B, H}, save_opts); // the same quantity as y, kept wide
+    r.c = at::empty({T, B, H}, save_opts);
+    r.i = at::empty({T, B, H}, save_opts);
+    r.j = at::empty({T, B, H}, save_opts);
+    r.f = at::empty({T, B, H}, save_opts);
+    r.o = at::empty({T, B, H}, save_opts);
+    r.tanhc = at::empty({T, B, H}, save_opts);
 
     /* Direct launch hands the kernel our buffer as the base of its own area -- there is no runtime
      * reserve in front of it, unlike the aclnn path.
@@ -266,11 +300,16 @@ LayerForward RunOneLayer(const at::Tensor &x, const at::Tensor &w, const at::Ten
 
     auto stream = c10_npu::getCurrentNPUStream().stream(false);
     const uint32_t block_dim = plan.data.blockDim;
-    auto y = r.y, c = r.c, gi = r.i, gj = r.j, gf = r.f, go = r.o, gt = r.tanhc;
+    auto y = r.y, out_h = r.h, c = r.c, gi = r.i, gj = r.j, gf = r.f, go = r.o, gt = r.tanhc;
 
+    /* x REACHES THE KERNEL AS fp32, WHATEVER THE OPERATOR'S WIDTH IS. In a stacked LSTM layer
+     * l+1's x is layer l's h, which comes back fp32 already; layer 0's is an exact widening of the
+     * caller's own tensor. See the note at xF32 in the kernel for what the narrowing used to cost.
+     * The cast is a no-op when x is already fp32. */
+    auto x_f32 = x.to(at::kFloat).contiguous();
     auto call = [=]() -> int {
         launch(
-            (GM_ADDR)x.data_ptr(), (GM_ADDR)w.data_ptr(), (GM_ADDR)b.data_ptr(), (GM_ADDR)h0.data_ptr(),
+            (GM_ADDR)x_f32.data_ptr(), (GM_ADDR)w.data_ptr(), (GM_ADDR)b.data_ptr(), (GM_ADDR)h0.data_ptr(),
             (GM_ADDR)c0.data_ptr(), /*seq_length=*/nullptr, (GM_ADDR)y.data_ptr(), (GM_ADDR)out_h.data_ptr(),
             (GM_ADDR)c.data_ptr(), (GM_ADDR)gi.data_ptr(), (GM_ADDR)gj.data_ptr(), (GM_ADDR)gf.data_ptr(),
             (GM_ADDR)go.data_ptr(), (GM_ADDR)gt.data_ptr(), (GM_ADDR)workspace.data_ptr(),
@@ -300,37 +339,106 @@ LayerBackward RunOneLayerBackward(const at::Tensor &x, const at::Tensor &w, cons
     const int64_t I = x.size(2);
     const int64_t H = h0.size(1);
 
-    auto plan = PlanLstmGradTiling(T, B, I, H, /*has_bias=*/true);
+    const int64_t elem_bytes = static_cast<int64_t>(c10::elementSize(w.scalar_type())); // w, not x -- x is fp32
+    auto plan = PlanLstmGradTiling(T, B, I, H, /*has_bias=*/true, elem_bytes);
     TORCH_CHECK(plan.ok, "npu_vf_testkits.lstm backward: ", plan.why);
+
+    /* THE SAVED STATE REACHES THE KERNEL AS fp32; x, w, dy, dh, dc AND THE OUTPUTS DO NOT.
+     *
+     * The seven planes already arrive wide -- the forward writes them that way. init_h and init_c
+     * are the caller's own tensors and arrive at the caller's width, so they are widened here; the
+     * cast is exact and invents nothing, and it puts them in the same region the kernel fills from
+     * the h and c histories when a time block's predecessor is inside the sequence rather than at
+     * its start. */
+    for (const auto &pl : {h, c, gi, gj, gf, go, gt}) {
+        TORCH_CHECK(pl.scalar_type() == at::kFloat,
+                    "npu_vf_testkits.lstm backward: the saved state must be float32, got ", pl.scalar_type());
+    }
+    auto h0_f32 = h0.to(at::kFloat).contiguous();
+    auto c0_f32 = c0.to(at::kFloat).contiguous();
+    auto x_f32 = x.to(at::kFloat).contiguous();   // exact; see r.dx
+    auto dy_f32 = dy.to(at::kFloat).contiguous(); // the layer above's dx, or the caller's grad_output
 
     /* zeros, not empty. dw and db are accumulated across time steps and across the cores that own
      * different column chunks, so whatever was in the buffer would be added to the answer. dx is
      * written per chunk and dh_prev / dc_prev only on the last step; zeroing all five costs one
      * memset and removes a whole class of "it was right yesterday" bug. */
-    const auto opts = x.options();
+    const auto opts = w.options(); // the operator's width; x and dy are fp32
     LayerBackward r;
-    r.dw = at::zeros({I + H, 4 * H}, opts);
+    /* THE BACKWARD TAKES w AND PRODUCES dw AS [4H, I+H] -- THE TRANSPOSE OF THE FORWARD'S FUSED
+     * WEIGHT, AND THE TWO KERNELS REALLY DO DISAGREE ABOUT THIS.
+     *
+     * The forward wants [I+H, 4H] because its rows [I, I+H) ARE W_hh already transposed, which its
+     * cube reads with a pointer offset. The backward's regbase kernel reads 4H ROWS of pitch
+     * (I+H) -- `single_layer_lstm_grad_regbase_small.h` says so at the w staging copy, "w[:, I:I+H]:
+     * 4H rows of H cols out of a (I+H)-pitched GM matrix", and every stride there is built from
+     * `cols_ = inputSize_ + hidden_`.
+     *
+     * Feeding it the forward's layout is silent: the shapes multiply out, the kernel runs, the
+     * FORWARD outputs stay correct because they never touch this buffer, and every gradient comes
+     * back wrong. Measured against a float64 autograd reference at T=4 B=3 I=17 H=16 fp32, the
+     * forward outputs agreed to 2.7e-8 while dx, dh0, dc0, dw and db were off by 0.25 to 2.0
+     * absolute -- and our dw_hh came back holding dw_ih's value range, which is the transpose
+     * showing through.
+     *
+     * The transpose is done HERE rather than at the call sites so that `LayerBackward::dw` keeps
+     * one meaning -- the forward's layout -- for everything downstream. */
+    auto w_bwd = w.t().contiguous();               // [4H, I+H], what the backward reads
+    auto dw_bwd = at::zeros({4 * H, I + H}, opts); // [4H, I+H], what the backward writes
     r.db = at::zeros({4 * H}, opts);
-    r.dx = at::zeros({T, B, I}, opts);
+    /* dx IS fp32: it is the layer below's dy, and only the bottom layer's reaches the caller,
+     * which narrows it there. Same argument as x -- see the note at Init in the kernel. */
+    r.dx = at::zeros({T, B, I}, opts.dtype(at::kFloat));
     r.dh_prev = at::zeros({B, H}, opts);
     r.dc_prev = at::zeros({B, H}, opts);
 
     auto tiling = StructToDevice(plan.data, x);
+    /* ZEROS, AND fp32 WHATEVER x IS. The per-time-block partial sums of dw and db are atomic-added
+     * into this; see the note on LstmGradTilingResult::workspace_floats. Empty at float32, where
+     * the outputs are their own accumulators -- an empty tensor's data_ptr is null and the kernel
+     * never dereferences it there. */
+    auto ws = at::zeros({plan.workspace_floats}, opts.dtype(at::kFloat));
     auto stream = c10_npu::getCurrentNPUStream().stream(false);
     const uint32_t block_dim = plan.block_dim;
-    auto dw = r.dw, db = r.db, dx = r.dx, dhp = r.dh_prev, dcp = r.dc_prev;
+    auto dw = dw_bwd, db = r.db, dx = r.dx, dhp = r.dh_prev, dcp = r.dc_prev;
+    auto ih = h0_f32, ic = c0_f32, xf = x_f32, dyf = dy_f32;
+
+    /* Chosen by dtype, not passed one -- the same discipline LaunchFor uses for the forward, and
+     * for the same reason: a testkit that quietly ran the fp32 binary for a half call would report
+     * green for a width it never exercised. */
+    using LstmGradLaunchFn = void (*)(GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR,
+                                      GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR,
+                                      GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, uint32_t, void *);
+    LstmGradLaunchFn launch = nullptr;
+    switch (w.scalar_type()) {
+        case at::kFloat:
+            launch = &launch_single_layer_lstm_grad_fp32;
+            break;
+        case at::kHalf:
+            launch = &launch_single_layer_lstm_grad_fp16;
+            break;
+        case at::kBFloat16:
+            launch = &launch_single_layer_lstm_grad_bf16;
+            break;
+        default:
+            break;
+    }
+    TORCH_CHECK(launch != nullptr, "npu_vf_testkits.lstm backward: ", w.scalar_type(),
+                " has no SingleLayerLstmGrad binary -- the OpDef declares {float32, float16, bfloat16}");
 
     auto call = [=]() -> int {
-        launch_single_layer_lstm_grad_fp32(
-            (GM_ADDR)x.data_ptr(), (GM_ADDR)w.data_ptr(), (GM_ADDR)h0.data_ptr(), (GM_ADDR)c0.data_ptr(),
-            (GM_ADDR)h.data_ptr(), (GM_ADDR)c.data_ptr(), (GM_ADDR)dy.data_ptr(), (GM_ADDR)dh.data_ptr(),
+        launch(
+            (GM_ADDR)xf.data_ptr(), (GM_ADDR)w_bwd.data_ptr(), (GM_ADDR)ih.data_ptr(), (GM_ADDR)ic.data_ptr(),
+            (GM_ADDR)h.data_ptr(), (GM_ADDR)c.data_ptr(), (GM_ADDR)dyf.data_ptr(), (GM_ADDR)dh.data_ptr(),
             (GM_ADDR)dc.data_ptr(), (GM_ADDR)gi.data_ptr(), (GM_ADDR)gj.data_ptr(), (GM_ADDR)gf.data_ptr(),
             (GM_ADDR)go.data_ptr(), (GM_ADDR)gt.data_ptr(), (GM_ADDR)dw.data_ptr(), (GM_ADDR)db.data_ptr(),
             (GM_ADDR)dx.data_ptr(), (GM_ADDR)dhp.data_ptr(), (GM_ADDR)dcp.data_ptr(),
-            (GM_ADDR)tiling.data_ptr(), block_dim, stream);
+            (GM_ADDR)ws.data_ptr(), (GM_ADDR)tiling.data_ptr(), block_dim, stream);
         return 0;
     };
     at_npu::native::OpCommand::RunOpApi("SingleLayerLstmGrad", call);
+    /* Back to the forward's layout, so `LayerBackward::dw` means the same thing as `w` does. */
+    r.dw = dw_bwd.t().contiguous();
     return r;
 }
 
@@ -376,8 +484,18 @@ void CheckShapeContract(const at::Tensor &input, at::TensorList hx, at::TensorLi
 
     const int64_t batch = batch_first ? input.size(0) : input.size(1);
     const int64_t input_size = input.size(2);
-    TORCH_CHECK(input.size(0) > 0 && input.size(1) > 0 && input_size > 0,
-                "npu_vf_testkits.lstm: every extent of input must be positive, got ", input.sizes());
+    /* ONLY THE TIME AXIS HAS TO BE POSITIVE, and the other two are not an oversight.
+     *   batch 0     torch._VF.lstm returns (T, 0, H), (1, 0, H), (1, 0, H) -- an empty result, not
+     *               an error, and a caller that slices a batch to nothing gets it routinely.
+     *   input_size 0 torch computes it too: the input projection contributes nothing and the gates
+     *               are h @ W_hh + b. The shape is legal; only the arithmetic degenerates.
+     *   hidden 0    every output is empty, so there is nothing to compute and nothing to refuse.
+     * A zero-length SEQUENCE is different: torch itself raises "Expected sequence length to be
+     * larger than 0 in RNN", so refusing it is matching the reference rather than narrowing it.
+     * The axis that carries time depends on batch_first, which is why this is not input.size(0). */
+    const int64_t seq_len = batch_first ? input.size(1) : input.size(0);
+    TORCH_CHECK(seq_len > 0, "npu_vf_testkits.lstm: every extent of input must be positive, got ",
+                input.sizes());
 
     for (size_t n = 0; n < hx.size(); ++n) {
         const char *what = (n == 0) ? "h0" : "c0";
@@ -390,8 +508,9 @@ void CheckShapeContract(const at::Tensor &input, at::TensorList hx, at::TensorLi
         TORCH_CHECK(hx[n].scalar_type() == input.scalar_type(), "npu_vf_testkits.lstm: ", what,
                     " is ", hx[n].scalar_type(), ", input is ", input.scalar_type());
     }
+    /* NO LOWER BOUND ON hidden_size. Zero is legal and yields empty outputs -- see the note on the
+     * input extents. What still has to agree is h0's hidden against c0's. */
     const int64_t hidden = hx[0].size(2);
-    TORCH_CHECK(hidden > 0, "npu_vf_testkits.lstm: hidden_size must be positive");
     TORCH_CHECK(hx[1].size(2) == hidden, "npu_vf_testkits.lstm: c0 hidden ", hx[1].size(2),
                 " disagrees with h0 hidden ", hidden);
 
@@ -431,25 +550,25 @@ void CheckShapeContract(const at::Tensor &input, at::TensorList hx, at::TensorLi
 void CheckTestkitScope(const at::Tensor &input, bool needs_backward, bool has_biases, double dropout,
                        bool bidirectional)
 {
-    /* THE FORWARD AND THE BACKWARD DO NOT SUPPORT THE SAME SET, and the difference is in the
-     * operators, not in this file.
+    /* FORWARD AND BACKWARD NOW TAKE THE SAME THREE WIDTHS, and getting there was a change to the
+     * OPERATOR as well as to this file.
      *
-     * SingleLayerLstm is built for fp32, fp16 and bf16. SingleLayerLstmGrad declares fp32 and fp16
-     * and no bf16 at all (rnn/single_layer_lstm_grad/op_host/single_layer_lstm_grad_def.cpp), and
-     * the path-S launcher this testkit drives builds one width -- so a call that will need a
-     * backward is fp32 here.
+     * SingleLayerLstm was always built for fp32, fp16 and bf16. SingleLayerLstmGrad declared
+     * {DT_FLOAT, DT_FLOAT16} and its ascend950 binary config carried two entries, so bf16 had no
+     * declaration and no binary -- while the shipped class had been width-generic all along
+     * (LoadF32<T> casts up, StoreF32<T> casts down with CAST_RINT, layout_.Fill takes sizeof(T)).
+     * The change added DT_BF16 to all 22 tensors of the OpDef, a third entry to the binary config,
+     * and a third instantiation to this testkit's launcher. The class itself was not edited.
      *
-     * Refused rather than run at fp32 and cast back: that would compare a narrow forward against a
-     * gradient nothing narrow produced, and report green for a training path that does not exist. */
+     * What this file contributed to the old restriction was its own: a check here that pinned the
+     * backward to fp32, a launcher hardcoded to <float>, and a tiling that passed 4 bytes whatever
+     * the caller's width was. All three were testkit bugs wearing the operator's name. */
     const auto dt = input.scalar_type();
     const bool forward_ok = (dt == at::kFloat || dt == at::kHalf || dt == at::kBFloat16);
     TORCH_CHECK(forward_ok, "npu_vf_testkits.lstm: ", dt,
                 " is legal for lstm.input; this operator implements fp32, fp16 and bf16");
-    TORCH_CHECK(!needs_backward || dt == at::kFloat, "npu_vf_testkits.lstm: ", dt,
-                " runs forward, but the backward here is fp32 only -- SingleLayerLstmGrad declares "
-                "no bf16 and this testkit's launcher builds one width. This call has an input that "
-                "requires grad under an enabled grad mode, so a backward is reachable; detach the "
-                "inputs or run under torch.inference_mode() to exercise the forward.");
+    TORCH_CHECK(!needs_backward || forward_ok, "npu_vf_testkits.lstm: ", dt,
+                " is not one of the widths SingleLayerLstmGrad declares.");
 
     TORCH_CHECK(!bidirectional,
                 "npu_vf_testkits.lstm: bidirectional is legal for lstm.input and in scope for the "
@@ -462,6 +581,33 @@ void CheckTestkitScope(const at::Tensor &input, bool needs_backward, bool has_bi
                 "npu_vf_testkits.lstm: dropout is legal and never reaches this operator (aten applies "
                 "it between layers), but it draws from the global RNG, so the three legs would each "
                 "draw a different mask and there is no golden to compare against -- not tested");
+}
+
+/* THE RESULT WHEN THERE IS NOTHING TO COMPUTE: batch 0 or hidden_size 0. Both make every one of
+ * the three outputs empty, so there is no kernel to launch and no tiling to pick -- and launching
+ * one would be worse than pointless, since every on-chip extent is derived from a row count or a
+ * column count that is zero here.
+ *
+ * THE SHAPES STILL HAVE TO BE RIGHT. An empty tensor carries extents, and a caller that stacks or
+ * concatenates the result reads them: y is [T, B, H] (transposed under batch_first), h_n and c_n
+ * are [num_layers, B, H]. torch._VF.lstm returns exactly these, which is what this matches.
+ *
+ * input_size 0 is NOT handled here. That case has real work to do -- the gates are h @ W_hh + b and
+ * the recurrence runs over every timestep -- so it goes down the ordinary path, where
+ * PaddedInputWidth gives it one C0 block of zeros to project. */
+bool IsEmptyResult(int64_t batch, int64_t hidden)
+{
+    return batch == 0 || hidden == 0;
+}
+
+std::tuple<at::Tensor, at::Tensor, at::Tensor> EmptyResult(const at::Tensor &input, int64_t num_layers,
+                                                           int64_t batch, int64_t hidden, bool batch_first)
+{
+    const int64_t seq = batch_first ? input.size(1) : input.size(0);
+    auto y = batch_first ? at::empty({batch, seq, hidden}, input.options())
+                         : at::empty({seq, batch, hidden}, input.options());
+    return {y, at::empty({num_layers, batch, hidden}, input.options()),
+            at::empty({num_layers, batch, hidden}, input.options())};
 }
 
 } // namespace
@@ -480,6 +626,10 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> lstm_npu(const at::Tensor &input,
     CheckShapeContract(input, hx, params, num_layers, batch_first);
 
     const int64_t H = hx[0].size(2);
+    const int64_t B = batch_first ? input.size(0) : input.size(1);
+    if (IsEmptyResult(B, H)) {
+        return EmptyResult(input, num_layers, B, H, batch_first);
+    }
     const int64_t hp = AlignHidden(H, input.scalar_type(), num_layers);
 
     /* Everything below runs at the padded widths. Note what does NOT happen between layers: layer
@@ -487,10 +637,11 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> lstm_npu(const at::Tensor &input,
      * previous layer already produced. The stack is padded once, at the bottom, and unpadded once,
      * at the top. */
     auto layer_input = PadTail(batch_first ? input.transpose(0, 1) : input,
-                              AlignTo(input.size(2), InputC0(input.scalar_type())));
+                               PaddedInputWidth(input.size(2), input.scalar_type()));
     std::vector<at::Tensor> hy_layers, cy_layers;
     hy_layers.reserve(num_layers);
     cy_layers.reserve(num_layers);
+    at::Tensor last_y; // the top layer's narrowed output -- what the caller gets back
 
     /* aten's apply_layer_stack, one layer at a time: the previous layer's outputs become the next
      * layer's inputs, so layer 0 consumes input_size and every later layer consumes hidden_size.
@@ -502,12 +653,19 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> lstm_npu(const at::Tensor &input,
         auto h0 = PadTail(hx[0].select(0, l), hp);
         auto c0 = PadTail(hx[1].select(0, l), hp);
         auto out = RunOneLayer(layer_input, w, b, h0, c0);
-        layer_input = out.y;
+        /* THE NEXT LAYER CONSUMES THE fp32 h; THE CALLER GETS THE NARROWED y. Both hold the same
+         * numbers. The inter-layer tensor is internal to the stack and the reference evaluates the
+         * whole stack at one width, so narrowing it would be an approximation error the reference
+         * does not make -- but `output` is the caller's own tensor and follows the caller's width. */
+        layer_input = out.h;
+        last_y = out.y;
         hy_layers.push_back(out.y.select(0, out.y.size(0) - 1).slice(1, 0, H).contiguous());
-        cy_layers.push_back(out.c.select(0, out.c.size(0) - 1).slice(1, 0, H).contiguous());
+        // c_n is a result and follows the caller's width; out.c is the saved copy and is fp32.
+        cy_layers.push_back(
+            out.c.select(0, out.c.size(0) - 1).slice(1, 0, H).to(out.y.scalar_type()).contiguous());
     }
 
-    auto y = layer_input.slice(2, 0, H);
+    auto y = last_y.slice(2, 0, H);
     auto output = batch_first ? y.transpose(0, 1).contiguous() : y.contiguous();
     return {output, at::stack(hy_layers, 0), at::stack(cy_layers, 0)};
 }
@@ -554,8 +712,9 @@ public:
         /* The whole stack, and everything handed to the backward, is kept at the padded widths.
          * Slicing the archives back down here would only mean padding them again on the way in. */
         auto layer_input = PadTail(batch_first ? input.transpose(0, 1) : input,
-                                   AlignTo(input_size, InputC0(dt_)));
+                                   PaddedInputWidth(input_size, dt_));
         std::vector<at::Tensor> saved, hy_layers, cy_layers;
+        at::Tensor last_y; // the top layer's narrowed output
         saved.reserve(static_cast<size_t>(num_layers) * kSavedPerLayer);
 
         for (int64_t l = 0; l < num_layers; ++l) {
@@ -568,14 +727,22 @@ public:
             auto c0 = PadTail(c0_all.select(0, l), hp);
             auto out = RunOneLayer(layer_input, w, b, h0, c0);
 
-            /* Everything the backward reads. h is out.y -- the kernel writes y and output_h from the
-             * same buffer, so there is nothing else to keep. */
-            saved.insert(saved.end(), {layer_input, w, h0, c0, out.y, out.c, out.i, out.j, out.f, out.o,
+            /* Everything the backward reads. `out.h` rather than `out.y`: the two hold the same
+             * quantity, and the backward needs the fp32 one. */
+            saved.insert(saved.end(), {layer_input, w, h0, c0, out.h, out.c, out.i, out.j, out.f, out.o,
                                        out.tanhc});
 
-            layer_input = out.y;
+            /* THE NEXT LAYER CONSUMES THE fp32 h, NOT THE NARROWED y. Both hold the same numbers;
+              * the inter-layer tensor is internal to the stack and the reference evaluates the
+              * whole stack at one width, so narrowing here would be an approximation error the
+              * reference does not make. Measured at T=3 B=5 I=33 H=17 float16, two layers: mare on
+              * the upper layer's dw_ih is 26.7 when this narrows and 0.97 when it does not. */
+            layer_input = out.h;
+            last_y = out.y; // the caller's `output` is the narrowed one
             hy_layers.push_back(out.y.select(0, out.y.size(0) - 1).slice(1, 0, H).contiguous());
-            cy_layers.push_back(out.c.select(0, out.c.size(0) - 1).slice(1, 0, H).contiguous());
+            /* c_n is a result and follows the caller's width; out.c is the saved copy and is fp32. */
+            cy_layers.push_back(
+                out.c.select(0, out.c.size(0) - 1).slice(1, 0, H).to(out.y.scalar_type()).contiguous());
         }
 
         ctx->save_for_backward(saved);
@@ -584,7 +751,7 @@ public:
         ctx->saved_data["hidden"] = H;
         ctx->saved_data["input_size"] = input_size;
 
-        auto y = layer_input.slice(2, 0, H);
+        auto y = last_y.slice(2, 0, H);
         auto output = batch_first ? y.transpose(0, 1).contiguous() : y.contiguous();
         return {output, at::stack(hy_layers, 0), at::stack(cy_layers, 0)};
     }
@@ -666,7 +833,9 @@ public:
             dy = g.dx;
         }
 
-        auto dx = dy.slice(2, 0, input_size);
+        /* The bottom layer's dx is the only one the caller sees, and it is the only place the
+         * chain narrows -- every dy above it stayed fp32. */
+        auto dx = dy.slice(2, 0, input_size).to(x0.scalar_type());
         auto grad_input = batch_first ? dx.transpose(0, 1).contiguous() : dx.contiguous();
 
         torch::autograd::variable_list grads;
@@ -710,6 +879,17 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> lstm_autograd(const at::Tensor &i
 
     CheckTestkitScope(input, /*needs_backward=*/grad_reachable, has_biases, dropout, bidirectional);
     CheckShapeContract(input, hx, params, num_layers, batch_first);
+
+    /* Before the autograd node, not inside it: with no rows or no hidden units there is no kernel
+     * to differentiate, and LstmFunction would have to carry a saved-tensor set for a graph whose
+     * every gradient is empty. */
+    {
+        const int64_t B = batch_first ? input.size(0) : input.size(1);
+        const int64_t H = hx[0].size(2);
+        if (IsEmptyResult(B, H)) {
+            return EmptyResult(input, num_layers, B, H, batch_first);
+        }
+    }
 
     std::vector<at::Tensor> hx_and_params;
     hx_and_params.reserve(2 + params.size());

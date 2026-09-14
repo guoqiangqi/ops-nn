@@ -28,7 +28,7 @@ extern "C" {
  * takes nothing else -- so a caller with a half-precision bias converts it first.
  *
  * They exist as three symbols rather than one dtype argument because the kernel is compiled once
- * per width (DTYPE_X), the same way the ops packaging builds one binary per entry of the operator's
+ * per width (DTYPE_W), the same way the ops packaging builds one binary per entry of the operator's
  * binary config. See op_kernel/lstm_launch.inc.
  */
 #define SLL_DECLARE_LAUNCH(suffix)                                                                      \

@@ -36,12 +36,19 @@ import npu_vf_testkits
 
 
 def _ours():
-    """The registered operator, or a skip if `_C` is not importable here."""
+    """The registered operator's schema, or a skip if `_C` is not importable here.
+
+    `torch.ops.<ns>.<op>` is an OpOverloadPacket. Older torch exposed `_schema` on the packet
+    itself; current torch does not, and reading it raises AttributeError rather than skipping --
+    which would leave the contract unchecked while looking like a broken contract. The schema
+    lives on the single overload, so ask for it there.
+    """
     try:
         npu_vf_testkits._ensure_registered()
     except ImportError as exc:
         pytest.skip(f"_C not importable, contract unchecked on this box: {exc}")
-    return torch.ops.npu_vf_testkits.lstm
+    packet = torch.ops.npu_vf_testkits.lstm
+    return getattr(packet, "_schema", None) or packet.default._schema
 
 
 def _arguments(schema):
@@ -53,7 +60,7 @@ def _returns(schema):
 
 
 def test_lstm_schema_matches_aten_lstm_input():
-    ours = _ours()._schema
+    ours = _ours()
     theirs = torch.ops.aten.lstm.input._schema
 
     assert _arguments(ours) == _arguments(theirs), (
@@ -74,7 +81,7 @@ def test_python_entry_points_take_the_same_arguments():
     `lstm_train` is a plain Python function -- it has no schema of its own to keep it honest, and it
     is the entry point every backward row goes through.
     """
-    expected = [name for name, _ in _arguments(_ours()._schema)]
+    expected = [name for name, _ in _arguments(_ours())]
 
     for entry in (npu_vf_testkits.lstm, npu_vf_testkits.lstm_train):
         got = list(inspect.signature(entry).parameters)
