@@ -251,3 +251,26 @@ IsCapable 验过的预算与 kernel 实拿的 buffer 严格一致。
   首版 shape 踩 H/W<8 门 → 改 (11,11,11) 全轴过门）；ST case 98-101。
 - 排查过程抓到 M2 注释错误（totalTry=1 实为默认启发式而非整平面）——
   行为正确注释撒谎，已修正。
+
+## 13. M3 库内对照复审（2026-09-14，§11 纪律执行）
+
+用户要求逐项对照库内写法复审，抓到并修复：
+
+- **A3 内部布局量未 tile 化（真 bug，第四案"未切分隐形"）**：
+  ComputeMultiWindowArgmax 内部重算的 rowStride/planeStride 原用全平面
+  inW/hOutput——D-only 切分时 rfW==wOutput 隐形，H/W 切分下 gather 寻址
+  错位。修复为 rfW/rfH（与 ForwardWholeTile 同源）。A3 的 pat（窗口间
+  wStride 间距）与 flat（全局 argmax 值）两套量审计确认无需改——前者是
+  W 方向 1:1 相对寻址（与 rfW 无关），后者必须保持全局。
+- **独占区间跨 tile 不相交已证**：excl_k = [rfDEnd_{k-1}, rfDStart_{k+1})，
+  相邻独占区间交 = [rfDEnd_k, rfDStart_{k+1}) 在 overlap 模式下恒空
+  （rfDStart_{k+1} < rfDEnd_k ⟺ kD > s）；halo 区双方均原子 ✓。
+- **贪心轴序 vs 库风格**：库（pool_3d NCDHW DoUBTilingSingle）是固定
+  阶梯 N→D→H→W（外层优先、保 W 连续）；本实现是 pooled 维降序贪心
+  （tie-break D>H>W）。差异理由：库的动机是搬运连续性（正向逐窗读），
+  我们的 LoopMode 3D DMA 切 W 不破坏段内连续性，贪心按 halo 占比
+  （(k-1)/pooledInner 最小者先切）更优。avg_pool3d 的形状驱动模式选择
+  （split_w/c/multi_w/reduce_d）是"形状驱动选路"的库内先例。
+- 首块直写 = avg_pool3d atomicAddNum 思想（静态独占判断，非动态首写者）；
+  升级循环线性 +1 vs 库的二分（CalcSplitMaxRows）——线性最坏 1e6 次纯
+  算术 host 侧毫秒级，保守保留（二分依赖贪心分布单调性，未证）。

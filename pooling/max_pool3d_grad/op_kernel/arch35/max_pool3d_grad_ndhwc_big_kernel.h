@@ -936,9 +936,11 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     __local_mem__ INDEX_T* argmaxAddr = (__local_mem__ INDEX_T*)argmaxLocal.GetPhyAddr();
     const int64_t inHw = tilingData_.base.hOutput * tilingData_.base.wOutput;
     const int64_t inW = tilingData_.base.wOutput;
-    // P0-38: 驻留 tile 行距按 tile C 的 cOutputAligned_（调用方 rowStride 同源）
-    const int64_t rowStride = inW * cOutputAligned_;
-    const int64_t planeStride = tilingData_.base.hOutput * rowStride;
+    // P0-39 M3 修复：驻留 tile 是三维 RF 盒 [rfD][rfH][rfW][cAligned] ——
+    // gather 寻址的行距/平面距必须按 tile 的 rfW/rfH（原用全平面 inW/hOutput，
+    // D-only 切分时 rfW==wOutput 隐形；H/W 切分下寻址错位。"未切分隐形"P0-26 第四案）
+    const int64_t rowStride = (rfWEnd_ - rfWStart_) * cOutputAligned_;
+    const int64_t planeStride = (rfHEnd_ - rfHStart_) * rowStride;
     const uint32_t count = static_cast<uint32_t>(groupW * cOutputActual_);
     // 模式生成走 shipped 路径（v3 small_c 同款）：tensor 级 GenGatherIndexTwoDim 写
     // helpBuf，扫描 scope 内 LoadAlign 装载。寄存器域 Arange/Div 链在本上下文实测
