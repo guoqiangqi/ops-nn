@@ -170,17 +170,17 @@ aclnnStatus aclnnClippedSwigluV2(
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>-</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>groupIndexOptional（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的输入group_index，表示分组的情况。</td>
-      <td><ul><li>支持空指针。</li><li>不为空指针时，维度要求为1维，长度不超过8192，且元素需大于等于0。第i个元素代表第i组需要处理x的batch数量。</li><li>不支持空Tensor。</li></ul></td>
+      <td><ul><li>支持空指针。</li><li>不为空指针时，维度要求为1维，元素需大于等于0。第i个元素代表第i组需要处理x的batch数量。</li><li>支持的group分组数量由UB空间大小决定。</li><li>不支持空Tensor。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
-      <td>-</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>dim（int64_t）</td>
@@ -250,7 +250,7 @@ aclnnStatus aclnnClippedSwigluV2(
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>-</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -300,15 +300,26 @@ aclnnStatus aclnnClippedSwigluV2(
       <td>传入的x、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
       <td>输入或输出的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
-      <td>输入或输出的参数维度不在支持的范围内。</td>
+      <td rowspan="5">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="5">561002</td>
+      <td>输入或输出的shape不在支持的范围内。</td>
     </tr>
     <tr>
-      <td>dim或clamp_mode不在指定的取值范围内。</td>
+      <td>groupIndexOptional的数据类型或shape大小不在支持的范围内。</td>
+    </tr>
+    <tr>
+      <td>dim不在输入x支持的维度范围内。</td>
+    </tr>
+    <tr>
+      <td>limit小于等于0。</td>
+    </tr>
+    <tr>
+      <td>clampMode既不是0也不是1。</td>
     </tr>
   </tbody>
   </table>
@@ -357,7 +368,8 @@ aclnnStatus aclnnClippedSwigluV2(
 
 ## 约束说明
 
-确定性计算：aclnnClippedSwigluV2默认为确定性实现，暂不支持非确定性实现，即便通过确定性计算配置也不会生效。
+- 确定性计算：aclnnClippedSwigluV2默认为确定性实现，暂不支持非确定性实现，即便通过确定性计算配置也不会生效。
+- 输出out超出groupIndexOptional所有元素之和的部分未进行清理处理，该部分内存为垃圾数据。
 
 ## 调用示例
 

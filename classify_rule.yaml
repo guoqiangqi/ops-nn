@@ -94,6 +94,9 @@ HPTG1@ops-nn:
                 - ops/ops-nn/norm/add_layer_norm_quant/op_host/add_layer_norm_quant_tiling_arch35.cpp
                 - ops/ops-nn/norm/add_layer_norm_quant/op_host/config/ascend950/
                 - ops/ops-nn/norm/add_layer_norm_quant/op_kernel/arch35/
+                - ops/ops-nn/norm/quantize_add_layer_norm/op_host/quantize_add_layer_norm_tiling_arch35.cpp
+                - ops/ops-nn/norm/quantize_add_layer_norm/op_host/config/ascend950/
+                - ops/ops-nn/norm/quantize_add_layer_norm/op_kernel/arch35/
                 - ops/ops-nn/norm/add_rms_norm/op_host/add_rms_norm_tiling_arch35.h
                 - ops/ops-nn/norm/add_rms_norm/op_kernel/arch35/
                 - ops/ops-nn/common/src/framework/unique_onnx_plugin.cpp
@@ -433,6 +436,7 @@ convolution_backprop@ops-nn:
         - ops/ops-nn/conv/convolution_backward/op_api/
         - ops/ops-nn/conv/common/op_host/conv_backprop_infershape.cpp
         - ops/ops-nn/conv/extend_conv_transpose/op_host/
+        - ops/ops-nn/conv/extend_conv_transpose_v2/op_host/
       opensource_style: null
       kernel_style: null
     unrelease:
@@ -450,6 +454,9 @@ convolution_backprop@ops-nn:
       - ops/ops-nn/conv/extend_conv_transpose/op_host/*.h
       - ops/ops-nn/conv/extend_conv_transpose/op_host/*/*.h
       - ops/ops-nn/conv/extend_conv_transpose/op_host/extend_conv_transpose_def.cpp
+      - ops/ops-nn/conv/extend_conv_transpose_v2/op_host/*.h
+      - ops/ops-nn/conv/extend_conv_transpose_v2/op_host/*/*.h
+      - ops/ops-nn/conv/extend_conv_transpose_v2/op_kernel/
 activation-c@ops-nn:
   src:
     release:
@@ -1116,7 +1123,10 @@ matmul@ops-nn:
         - ops/ops-nn/matmul/batch_mat_mul_v3/op_kernel/arch35/
         - ops/ops-nn/matmul/common/
         - ops/ops-nn/matmul/fused_mat_mul/
-        - ops/ops-nn/matmul/matmul_emu_split_weight/
+        - ops/ops-nn/matmul/matmul_emu_split_weight/op_api/
+        - ops/ops-nn/matmul/matmul_emu_split_weight/op_graph/
+        - ops/ops-nn/matmul/matmul_emu_split_weight/op_host/op_tiling/arch35/
+        - ops/ops-nn/matmul/matmul_emu_split_weight/op_kernel/arch35/
         - ops/ops-nn/matmul/gemm_v3/op_kernel/arch35/
         - ops/ops-nn/matmul/gemm_v3/op_host/op_tiling/arch35/
         - ops/ops-nn/matmul/mat_mul_v3/op_graph/
@@ -1162,6 +1172,9 @@ matmul@ops-nn:
       - ops/ops-nn/matmul/*/examples/
       - ops/ops-nn/matmul/*/tests/
       - ops/ops-nn/matmul/*/op_kernel/
+      - ops/ops-nn/matmul/fused_mat_mul/torch_extension/
+      - ops/ops-nn/matmul/matmul_emu_split_weight/torch_extension/
+      - ops/ops-nn/matmul/flat_quant/torch_extension/
       - ops/ops-nn/common/src/framework/matmul_onnx_plugin.cpp
 
 matmul-quant@ops-nn:
@@ -1366,7 +1379,7 @@ norm-c@ops-nn:
         - ops/ops-nn/norm/add_rms_norm_quant/op_host/op_api/add_rms_norm_quant.cpp
         - ops/ops-nn/norm/add_rms_norm_quant/op_host/op_api/add_rms_norm_quant.h
         - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant.cpp
-        - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant.h
+        - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant_kernel.h
         - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant_base.h
         - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant_single_n.h
         - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant_split_d.h
@@ -1436,7 +1449,7 @@ norm-c@ops-nn:
         - ops/ops-nn/norm/group_norm_grad/op_host/op_api/group_norm_grad.cpp
         - ops/ops-nn/norm/group_norm_grad/op_host/op_api/group_norm_grad.h
         - ops/ops-nn/norm/group_norm_grad/op_kernel/group_norm_grad.cpp
-        - ops/ops-nn/norm/group_norm_grad/op_kernel/group_norm_grad.h
+        - ops/ops-nn/norm/group_norm_grad/op_kernel/group_norm_grad_kernel.h
         - ops/ops-nn/norm/inplace_add_layer_norm/
         - ops/ops-nn/norm/inplace_add_rms_norm/op_graph/inplace_add_rms_norm_proto.h
         - ops/ops-nn/norm/inplace_add_rms_norm/op_host/inplace_add_rms_norm_def.cpp
@@ -1767,7 +1780,6 @@ loss-c@ops-nn:
         - ops/ops-nn/loss/binary_cross_entropy_grad/README.md
         - ops/ops-nn/loss/binary_cross_entropy_grad/op_api/
         - ops/ops-nn/loss/binary_cross_entropy_grad/op_graph/
-        - ops/ops-nn/loss/chamfer_distance/
         - ops/ops-nn/loss/chamfer_distance_grad/
         - ops/ops-nn/loss/cross_entropy_loss/docs/
         - ops/ops-nn/loss/cross_entropy_loss/README.md
@@ -1825,7 +1837,7 @@ loss-c@ops-nn:
         - ops/ops-nn/loss/mse_loss_grad/op_graph/
         - ops/ops-nn/loss/mse_loss_grad_v2/
         - ops/ops-nn/loss/mse_loss_v2/
-        - ops/ops-nn/loss/multilabel_margin_loss/
+        - ops/ops-nn/loss/multilabel_margin_loss/op_api/
         - ops/ops-nn/loss/nll_loss/docs/
         - ops/ops-nn/loss/nll_loss/README.md
         - ops/ops-nn/loss/nll_loss/op_api/
@@ -1847,8 +1859,8 @@ loss-c@ops-nn:
         - ops/ops-nn/loss/smooth_l1_loss_v2/README.md
         - ops/ops-nn/loss/smooth_l1_loss_v2/op_api/
         - ops/ops-nn/loss/smooth_l1_loss_v2/op_graph/
-        - ops/ops-nn/loss/soft_margin_loss/
-        - ops/ops-nn/loss/soft_margin_loss_grad/
+        - ops/ops-nn/loss/soft_margin_loss/op_api/
+        - ops/ops-nn/loss/soft_margin_loss_grad/op_api/
         - ops/ops-nn/optim/apply_adam_w_quant/docs/
         - ops/ops-nn/optim/apply_adam_w_quant/README.md
         - ops/ops-nn/optim/apply_adam_w_quant/op_host/
@@ -1889,6 +1901,8 @@ loss-c@ops-nn:
         - ops/ops-nn/loss/chamfer_distance/tests/
         - ops/ops-nn/loss/chamfer_distance_grad/examples/
         - ops/ops-nn/loss/chamfer_distance_grad/tests/
+        - ops/ops-nn/loss/chamfer_distance_grad/op_kernel/arch35/
+        - ops/ops-nn/loss/chamfer_distance_grad/op_host/arch35/
         - ops/ops-nn/loss/cross_entropy_loss/examples/
         - ops/ops-nn/loss/cross_entropy_loss/tests/
         - ops/ops-nn/loss/cross_entropy_loss_grad/examples/
@@ -1922,6 +1936,8 @@ loss-c@ops-nn:
         - ops/ops-nn/loss/mse_loss_grad_v2/tests/
         - ops/ops-nn/loss/mse_loss_v2/examples/
         - ops/ops-nn/loss/mse_loss_v2/tests/
+        - ops/ops-nn/loss/mse_loss_v2/op_kernel/arch35/
+        - ops/ops-nn/loss/mse_loss_v2/op_host/arch35/
         - ops/ops-nn/loss/multilabel_margin_loss/examples/
         - ops/ops-nn/loss/multilabel_margin_loss/tests/
         - ops/ops-nn/loss/nll_loss/examples/
@@ -2523,6 +2539,9 @@ sort@ops-nn:
   src:
     release:
       style:
+        - ops/ops-nn/index/kth_value/
+        - ops/ops-nn/index/median/
+        - ops/ops-nn/index/nan_median/
         - ops/ops-nn/index/unique_consecutive/op_api/aclnn_unique.cpp
         - ops/ops-nn/index/unique_consecutive/op_api/aclnn_unique.h
         - ops/ops-nn/index/unique_consecutive/op_api/aclnn_unique2.cpp

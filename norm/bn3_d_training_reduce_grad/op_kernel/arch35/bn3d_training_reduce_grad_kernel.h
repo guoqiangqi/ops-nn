@@ -128,7 +128,7 @@ __simd_vf__ inline void ChainSVF(__ubuf__ T* dst, __ubuf__ T* src, T eps, int64_
         int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(VL);
         mask = AscendC::Reg::UpdateMask<T>(remaining); // remaining 自动递减, 不可再手动递减
         AscendC::Reg::LoadAlign(rDst, src + off);
-        AscendC::Reg::Adds(rDst, rDst, eps, mask); // bv + eps（ε 经参数传入, 禁止硬编码）
+        AscendC::Reg::Adds(rDst, rDst, eps, mask); // bv + eps（ε 经参数传入, 禁止使用固定值）
         AscendC::Reg::Sqrt(rDst, rDst, mask);      // sqrt(...)
         AscendC::Reg::StoreAlign(dst + off, rDst, mask);
     }
@@ -745,7 +745,7 @@ class BN3DTrainingReduceGradKernel {
     int64_t nddmaParamOuterIters_[NUM_PARAM_INPUTS];
     int64_t nddmaDims_;
     float invNum_; // 1/num
-    float eps_;    // attr epsilon（TilingData 传入, 禁止硬编码）
+    float eps_;    // attr epsilon（TilingData 传入, 禁止使用固定值）
 
 public:
     __aicore__ inline void Init(GM_ADDR inputs[MAX_INPUT_SLOTS], GM_ADDR outputs[MAX_OUTPUT_SLOTS],
@@ -794,7 +794,7 @@ __aicore__ inline void BN3DTrainingReduceGradKernel<T, RANK>::Init(GM_ADDR input
         gmOut_[i].SetGlobalBuffer((__gm__ T*)outputs[i]);
     // TBuf 分配: PHYS_NODES=8 个槽位（批量 CopyIn 扁平布局）+ 1 个 256B scratch
     // （suspect 幅值标量专用; 256B=64 f32 使 LoadAlign 续读不越界）；perBufBytes
-    //   由 host 按 (UB − 320)/8 预留 scratch 与 masked 块过读余量后下发
+    //   由 host 按 (UB − 1024)/8 预留 scratch 与 masked 块过读余量后下发
     for (int i = 0; i < PHYS_NODES; i++)
         pipe_.InitBuffer(buf_[i], td_->perBufBytes);
     pipe_.InitBuffer(scratchBuf_, 256);
@@ -825,7 +825,8 @@ __aicore__ inline void BN3DTrainingReduceGradKernel<T, RANK>::Init(GM_ADDR input
             if (C >= 12 && C % kAlignElems == 0 && 5 * C * 4 <= td_->perBufBytes) {
                 p1Enabled_ = true;
                 p1C_ = C;
-                p1CB_ = (C + 63) / 64;
+                constexpr int64_t kCBlockElems = 64; // Pass1 c-block 大小：64 通道元素/块
+                p1CB_ = (C + (kCBlockElems - 1)) / kCBlockElems;
             }
         }
     }
@@ -833,7 +834,7 @@ __aicore__ inline void BN3DTrainingReduceGradKernel<T, RANK>::Init(GM_ADDR input
     nddmaDims_ = (RANK - td_->split.axis <= ND) ? (RANK - td_->split.axis) : ND;
     InitNddmaGroup<T>(nddmaParams_, nddmaOuterIters_, IN_GRADS, NUM_DATA_INPUTS);
     InitNddmaGroup<float>(nddmaParamParams_, nddmaParamOuterIters_, IN_DIFF_SCALE, NUM_PARAM_INPUTS);
-    // 标量预计算: ·inv_num 替代 ÷num; eps 来自 TilingData（禁止硬编码）
+    // 标量预计算: ·inv_num 替代 ÷num; eps 来自 TilingData（禁止使用固定值）
     invNum_ = 1.0f / static_cast<float>(td_->num);
     eps_ = td_->epsilon;
     // 多核场景刷新 NDDMA Cache

@@ -16,7 +16,7 @@
 #define QUANT_MATMUL_ACTIVATION_QUANT_HELPER_H
 
 #include <cstdint>
-#include "matmul/common/op_host/op_tiling/tiling_type.h"
+#include "matmul/common/op_host/op_tiling/tiling_type_mm.h"
 #include "error_util.h"
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
@@ -53,11 +53,11 @@ protected:
 
     bool IsMxQuant() const;
 
-    bool CheckParamsForMxQuant(const gert::Shape& x1Shape, const gert::Shape& x1ScaleShape,
+    bool CheckParamsForMxQuant(const gert::Shape& x1Shape, const gert::Shape& x2Shape, const gert::Shape& x1ScaleShape,
                                const gert::Shape& x2ScaleShape) const;
     bool CheckShapeValid(const gert::Shape& x1Shape, const gert::Shape& x2Shape) const;
     bool InitMatmulSize(const gert::Shape& x1Shape, const gert::Shape& x2Shape);
-    bool ValidateQuantParams(const gert::Shape& x1Shape, const gert::Shape& x1ScaleShape,
+    bool ValidateQuantParams(const gert::Shape& x1Shape, const gert::Shape& x2Shape, const gert::Shape& x1ScaleShape,
                              const gert::Shape& scaleShape);
     uint64_t GetBatchCoreCnt() const override;
     void SetQuantParams(QMMAQ::QuantMatmulActivationQuantTilingData& tilingData);

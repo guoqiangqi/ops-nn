@@ -64,13 +64,14 @@ protected:
     bool ConvFusionReplaceImpl(ge::GraphPtr& graph, ge::GNode& convNode, ge::CustomPassContext& passContext) override;
 
 private:
+    bool CheckPadDynamicShape() const;
     bool GetPaddingsFromConst();
     bool ExtractPaddingByFormat();
     bool CheckPaddingRange() const;
     bool CheckFilterVsPadding(const ge::GNode& convNode) const;
     bool CheckPadOutputsAllDepthwise() const;
     bool BuildPadsVector();
-    bool IsAscend950();
+    bool IsAscend950() const;
 
     ge::GNodePtr padNode = nullptr;
     ge::GNodePtr padXProducer = nullptr;

@@ -47,8 +47,7 @@ constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = 16777216; // 16 * 1024 * 1024;
 ge::graphStatus Tiling4InitEmbeddingHashTable(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Tiling4InitEmbeddingHashTable begins");
-    const InitEmbeddingHashTableCompileInfo* compileInfo = reinterpret_cast<const InitEmbeddingHashTableCompileInfo*>(
-        context->GetCompileInfo());
+    const InitEmbeddingHashTableCompileInfo* compileInfo = context->GetCompileInfo<InitEmbeddingHashTableCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     InitEmbeddingHashTableTilingData tiling;
 
@@ -90,7 +89,7 @@ ge::graphStatus Tiling4InitEmbeddingHashTable(gert::TilingContext* context)
     auto* constantValue = attrs->GetAttrPointer<float>(ATTR_CONSTANT_VALUE_IDX);
     if (strcmp(initializerMode, "random") == 0) {
         mode = RANDOM_MODE;
-        auto sampledValuesShapePtr = context->GetInputShape(OPTIONAL_INPUT_SAMPLED_VALUES_IDX);
+        auto sampledValuesShapePtr = context->GetOptionalInputShape(OPTIONAL_INPUT_SAMPLED_VALUES_IDX);
         OP_CHECK_NULL_WITH_CONTEXT(context, sampledValuesShapePtr);
         auto sampledValuesShape = sampledValuesShapePtr->GetStorageShape();
         int64_t sampledValuesShapeSize = sampledValuesShape.GetShapeSize();
