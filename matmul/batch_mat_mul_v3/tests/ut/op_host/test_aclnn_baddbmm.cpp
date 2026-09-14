@@ -372,6 +372,60 @@ TEST_F(l2_baddbmm_test, case_self_nullptr)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
 }
 
+// 覆盖 CheckShape 中 selfIsEmpty=true, matIsEmpty=false 分支（self empty but batch not empty）
+TEST_F(l2_baddbmm_test, case_self_empty_mat_not_empty)
+{
+    auto self = TensorDesc({2, 3, 0}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({2, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch2 = TensorDesc({2, 4, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto out = TensorDesc({2, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
+
+    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// 覆盖 CheckBroadCast 中 BroadcastInferShape 失败分支（self shape 无法与 bmm shape 广播）
+TEST_F(l2_baddbmm_test, case_broadcast_infer_shape_fail)
+{
+    auto self = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch2 = TensorDesc({1, 4, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto out = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
+
+    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// 覆盖 CheckBroadCast 中 batch 广播规则违反分支（batch1/batch2 batch=1 但 broadcast batch>1）
+TEST_F(l2_baddbmm_test, case_broadcast_batch_rule_violation)
+{
+    auto self = TensorDesc({2, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch2 = TensorDesc({1, 4, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto out = TensorDesc({2, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
+
+    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
 TEST_F(l2_baddbmm_test, case_batch1_nullptr)
 {
     auto self = TensorDesc({2, 3, 5}, ACL_FLOAT, ACL_FORMAT_NCL).ValueRange(0, 2);
@@ -1196,6 +1250,8 @@ TEST_F(l2_baddbmm_test, aclnnBaddbmmExecute)
                                             &executor);
     EXPECT_TRUE(ret == ACLNN_SUCCESS || ret == ACLNN_ERR_INNER_NULLPTR);
     if (executor != nullptr) {
+        auto execRet = aclnnBaddbmm(nullptr, 0, executor, nullptr);
+        EXPECT_TRUE(execRet == ACLNN_SUCCESS || execRet == ACLNN_ERR_INNER_NULLPTR);
         delete executor;
     }
 }
@@ -1216,6 +1272,102 @@ TEST_F(l2_baddbmm_test, aclnnInplaceBaddbmmExecute)
                                             &executor);
     EXPECT_TRUE(ret == ACLNN_SUCCESS || ret == ACLNN_ERR_INNER_NULLPTR);
     if (executor != nullptr) {
+        auto execRet = aclnnInplaceBaddbmm(nullptr, 0, executor, nullptr);
+        EXPECT_TRUE(execRet == ACLNN_SUCCESS || execRet == ACLNN_ERR_INNER_NULLPTR);
         delete executor;
     }
+}
+
+// 覆盖 CheckBroadCast 中 broadcastShape != out shape 分支
+TEST_F(l2_baddbmm_test, case_broadcast_out_shape_mismatch)
+{
+    auto self = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch2 = TensorDesc({1, 4, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto out = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
+
+    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// 覆盖 CheckFormat 中 batch1/batch2/out format 不一致分支
+TEST_F(l2_baddbmm_test, case_baddbmm_format_mismatch)
+{
+    auto self = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_NCL).ValueRange(0, 2);
+    auto batch2 = TensorDesc({1, 4, 5}, ACL_FLOAT, ACL_FORMAT_NCL).ValueRange(0, 2);
+    auto out = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
+
+    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// 覆盖 BaddbmmSelfMulsBeta 中 self 为 BF16 时的 Cast 到 FP32 分支（alpha == 0 且 beta != 0）
+TEST_F(l2_baddbmm_test, baddbmm_910B_bf16_self_alpha0_beta_not0)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto self = TensorDesc({1, 3, 5}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({1, 3, 4}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch2 = TensorDesc({1, 4, 5}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto out = TensorDesc({1, 3, 5}, ACL_BF16, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(0.0f);
+    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
+
+    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+// 覆盖 BaddbmmMatmulGraph::BuildSelfMulBeta 中 enable16In32Out 路径（Cast 到 output dtype）
+// 使用 ASCEND950 (DAV_3510) 使 isSupportNpuArch=false, 绕过 GemmV3 路径，
+// 但仍满足 enable16In32Out=true (FP16输入 + FP32输出 + 3510 series)
+TEST_F(l2_baddbmm_test, baddbmm_16in32out_build_self_mul_beta)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto self = TensorDesc({1, 16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({1, 16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch2 = TensorDesc({1, 16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto out = TensorDesc({1, 16, 16}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto beta = ScalarDesc(2.0f);
+    auto alpha = ScalarDesc(2.0f);
+    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
+
+    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+// 覆盖 BaddbmmMatmulGraph::BuildAddOut 中 alpha != 1 且 axpyInplace 路径
+TEST_F(l2_baddbmm_test, baddbmm_build_add_out_axpy_inplace)
+{
+    auto self = TensorDesc({1, 4, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({1, 4, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch2 = TensorDesc({1, 4, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto out = TensorDesc({1, 4, 4}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto beta = ScalarDesc(2.0f);
+    auto alpha = ScalarDesc(2.0f); // alpha != 1, triggers axpy path
+    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
+
+    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }

@@ -704,4 +704,27 @@ TEST_F(TestMatMulV3InferShape, X1OneDimWithBias)
     auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
     ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expect_output_shape));
 }
+
+// ====== 覆盖 dimNumX1 < 2 || > 4 失败分支 (mat_mul_v3_infershape.cpp:155-158) ======
+TEST_F(TestMatMulV3InferShape, InvalidDimNum)
+{
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->infer_shape;
+
+    // 5D 输入: dimNum=5 > MATMUL_MAX_SHAPE_SIZE(4) → GRAPH_FAILED
+    gert::Shape x1_shape = {2, 4, 6, 8, 10};
+    gert::Shape x2_shape = {10, 12};
+
+    gert::Shape output_shape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&x1_shape, &x2_shape})
+                      .OutputShapes({&output_shape})
+                      .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .Build();
+
+    ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
 } // namespace

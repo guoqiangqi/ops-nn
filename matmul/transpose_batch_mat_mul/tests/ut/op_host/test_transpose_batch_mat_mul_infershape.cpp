@@ -666,6 +666,11 @@ TEST_F(TransposeBatchMatMulInferShape, InvalidPermY)
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
 
+// 注意: infershape.cpp line 36-37 (TransposeShape perm size == 0) 不可达。
+// 原因: TransposeShape 仅在 InferShapeForTransposeBatchMatMul 中被调用，
+// 而在调用前 CheckPermForTransposeBatchMatMul 已校验 perm size 必须为 3，
+// 因此 perm.GetSize() == 0 的分支永远无法命中。
+
 // 覆盖 line 162: k-axis mismatch after transpose
 TEST_F(TransposeBatchMatMulInferShape, KMismatch)
 {

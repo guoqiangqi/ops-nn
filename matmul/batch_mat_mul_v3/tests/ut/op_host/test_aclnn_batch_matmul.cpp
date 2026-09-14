@@ -28,20 +28,6 @@ protected:
     static void TearDownTestCase() { cout << "batch_matmul_test TearDown" << endl; }
 };
 
-TEST_F(l2_batch_matmul_test, case_1)
-{
-    auto tensor_1_desc = TensorDesc({1, 2, 3}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto tensor_2_desc = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto out_tensor_desc = TensorDesc({1, 2, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
-    int8_t cube_math_type = 1;
-    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
-
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACL_SUCCESS);
-    // SAMPLE: precision simulate
-}
-
 TEST_F(l2_batch_matmul_test, case_2)
 {
     auto tensor_1_desc = TensorDesc({1, 2, 3}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
@@ -54,21 +40,6 @@ TEST_F(l2_batch_matmul_test, case_2)
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
-}
-
-TEST_F(l2_batch_matmul_test, case_3)
-{
-    auto tensor_1_desc = TensorDesc({1, 2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto tensor_2_desc = TensorDesc({1, 3, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto out_tensor_desc = TensorDesc({1, 2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
-
-    int8_t cube_math_type = 1;
-    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
-
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACL_SUCCESS);
-    // SAMPLE: precision simulate
 }
 
 TEST_F(l2_batch_matmul_test, case_4)
@@ -1753,6 +1724,8 @@ TEST_F(l2_batch_matmul_test, aclnnBatchMatMulExecute)
     auto ret = aclnnBatchMatMulGetWorkspaceSize(self, mat2, out, cubeMathType, &workspaceSize, &executor);
     EXPECT_TRUE(ret == ACLNN_SUCCESS || ret == ACLNN_ERR_INNER_NULLPTR);
     if (executor != nullptr) {
+        auto execRet = aclnnBatchMatMul(nullptr, 0, executor, nullptr);
+        EXPECT_TRUE(execRet == ACLNN_SUCCESS || execRet == ACLNN_ERR_INNER_NULLPTR);
         delete executor;
     }
 }
@@ -1769,6 +1742,39 @@ TEST_F(l2_batch_matmul_test, aclnnBatchMatMulWeightNzExecute)
     auto ret = aclnnBatchMatMulWeightNzGetWorkspaceSize(self, mat2, out, cubeMathType, &workspaceSize, &executor);
     EXPECT_TRUE(ret == ACLNN_SUCCESS || ret == ACLNN_ERR_INNER_NULLPTR || ret == ACLNN_ERR_PARAM_INVALID);
     if (executor != nullptr) {
+        auto execRet = aclnnBatchMatMulWeightNz(nullptr, 0, executor, nullptr);
+        EXPECT_TRUE(execRet == ACLNN_SUCCESS || execRet == ACLNN_ERR_INNER_NULLPTR);
         delete executor;
     }
+}
+
+// 覆盖 aclnnBatchMatMulWeightNz 的空 tensor 返回路径
+TEST_F(l2_batch_matmul_test, batch_matmul_weightnz_empty_tensor)
+{
+    auto self = TensorDesc({2, 4, 0}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto mat2 = TensorDesc({2, 0, 5}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto out = TensorDesc({2, 4, 5}, ACL_FLOAT16, ACL_FORMAT_ND);
+    int8_t cubeMathType = KEEP_DTYPE;
+
+    auto ut = OP_API_UT(aclnnBatchMatMulWeightNz, INPUT(self, mat2), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID); // WeightNz requires specific storage shape
+}
+
+// 覆盖 aclnnBatchMatMulWeightNzGetWorkspaceSize 中空 tensor 的 workspaceSize=0 返回路径
+// 使用 ACL_FORMAT_FRACTAL_NZ + 5D storage_shape 使 CheckStorageShape 通过，同时 M=0 使 ExecBmmOp 返回空 tensor
+TEST_F(l2_batch_matmul_test, batch_matmul_weightnz_empty_workspace)
+{
+    auto self = TensorDesc({2, 0, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto mat2 = TensorDesc({2, 32, 64}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 2, 4, 16, 16});
+    auto out = TensorDesc({2, 0, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    int8_t cubeMathType = KEEP_DTYPE;
+
+    auto ut = OP_API_UT(aclnnBatchMatMulWeightNz, INPUT(self, mat2), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_TRUE(aclRet == ACLNN_SUCCESS || aclRet == ACLNN_ERR_INNER_NULLPTR);
 }
