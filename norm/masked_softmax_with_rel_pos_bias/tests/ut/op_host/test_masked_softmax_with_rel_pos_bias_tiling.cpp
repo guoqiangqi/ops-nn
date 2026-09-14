@@ -12,6 +12,7 @@
 #include <fstream>
 #include <vector>
 #include <string>
+#include <limits>
 #include "array_ops.h"
 #include <gtest/gtest.h>
 #include "log/log.h"
@@ -408,7 +409,7 @@ TEST_F(MaskedSoftmaxWithRelPosBiasTiling, B_tiling_40)
     gert::StorageShape atten_mask_shape = {{W, S1, S2}, {W, S1, S2}};
     gert::StorageShape bias_shape = {{N, S1, S2}, {N, S1, S2}};
     gert::StorageShape y_shape = {{B, W, N, S1, S2}, {B, W, N, S1, S2}};
-    //因为要根据此处的tilingdata来进行kernel的UT, scaleValue固定为1.0和2.0，勿改
+    // 因为要根据此处的tilingdata来进行kernel的UT, scaleValue固定为1.0和2.0，勿改
     testTiling(x_shape, atten_mask_shape, bias_shape, y_shape, 2.0, true, 401);
     testTiling(x_shape, atten_mask_shape, bias_shape, y_shape, 1.0, true, 402);
     testTiling(x_shape, atten_mask_shape, bias_shape, y_shape, 2.0, false, 403);
@@ -422,7 +423,7 @@ TEST_F(MaskedSoftmaxWithRelPosBiasTiling, B_tiling_41)
     int32_t N = 1;
     int32_t S1 = 8;
     int32_t S2 = 8;
-    //因为要根据此处的tilingdata来进行kernel的UT, scaleValue固定为1.0和2.0，勿改
+    // 因为要根据此处的tilingdata来进行kernel的UT, scaleValue固定为1.0和2.0，勿改
     gert::StorageShape x_shape = {{B, W, N, S1, S2}, {B, W, N, S1, S2}};
     gert::StorageShape atten_mask_shape = {{W, S1, S2}, {W, S1, S2}};
     gert::StorageShape bias_shape = {{N, S1, S2}, {N, S1, S2}};
@@ -440,7 +441,7 @@ TEST_F(MaskedSoftmaxWithRelPosBiasTiling, B_tiling_42)
     int32_t N = 5;
     int32_t S1 = 8;
     int32_t S2 = 7;
-    //因为要根据此处的tilingdata来进行kernel的UT, scaleValue固定为1.0和2.0，勿改
+    // 因为要根据此处的tilingdata来进行kernel的UT, scaleValue固定为1.0和2.0，勿改
     gert::StorageShape x_shape = {{B, W, N, S1, S2}, {B, W, N, S1, S2}};
     gert::StorageShape atten_mask_shape = {{W, S1, S2}, {W, S1, S2}};
     gert::StorageShape bias_shape = {{N, S1, S2}, {N, S1, S2}};
@@ -552,7 +553,7 @@ TEST_F(MaskedSoftmaxWithRelPosBiasTiling, B_tiling_20_12)
     gert::StorageShape atten_mask_shape = {{W, S1, S2}, {W, S1, S2}};
     gert::StorageShape bias_shape = {{N, S1, S2}, {N, S1, S2}};
     gert::StorageShape y_shape = {{B, W, N, S1, S2}, {B, W, N, S1, S2}};
-    //因为要根据此处的tilingdata来进行kernel的UT, scaleValue固定为1.0和2.0，勿改
+    // 因为要根据此处的tilingdata来进行kernel的UT, scaleValue固定为1.0和2.0，勿改
     testTiling(x_shape, atten_mask_shape, bias_shape, y_shape, 2.0, true, 201);
     testTiling(x_shape, atten_mask_shape, bias_shape, y_shape, 1.0, true, 202);
 }
@@ -593,7 +594,7 @@ TEST_F(MaskedSoftmaxWithRelPosBiasTiling, B_tiling_21_12)
     gert::StorageShape atten_mask_shape = {{W, S1, S2}, {W, S1, S2}};
     gert::StorageShape bias_shape = {{N, S1, S2}, {N, S1, S2}};
     gert::StorageShape y_shape = {{B, W, N, S1, S2}, {B, W, N, S1, S2}};
-    //因为要根据此处的tilingdata来进行kernel的UT, scaleValue固定为1.0和2.0，勿改
+    // 因为要根据此处的tilingdata来进行kernel的UT, scaleValue固定为1.0和2.0，勿改
     testTiling(x_shape, atten_mask_shape, bias_shape, y_shape, 2.0, true, 201);
     testTiling(x_shape, atten_mask_shape, bias_shape, y_shape, 1.0, true, 202);
 }
@@ -637,7 +638,7 @@ TEST_F(MaskedSoftmaxWithRelPosBiasTiling, tiling_4_dim)
     gert::StorageShape atten_mask_shape = {{W, S1, S2}, {W, S1, S2}};
     gert::StorageShape bias_shape = {{N, S1, S2}, {N, S1, S2}};
     gert::StorageShape y_shape = {{B, W, N, S1, S2}, {B, W, N, S1, S2}};
-    //因为要根据此处的tilingdata来进行kernel的UT, scaleValue固定为1.0和2.0，勿改
+    // 因为要根据此处的tilingdata来进行kernel的UT, scaleValue固定为1.0和2.0，勿改
     testTiling(x_shape, atten_mask_shape, bias_shape, y_shape, 2.0, true, 401);
 }
 
@@ -652,7 +653,7 @@ TEST_F(MaskedSoftmaxWithRelPosBiasTiling, B_tiling_ShapeCheckFailed)
     gert::StorageShape atten_mask_shape = {{W, S1, S2}, {W, S1, S2}};
     gert::StorageShape bias_shape = {{N, S1, S2}, {N, S1, S2}};
     gert::StorageShape y_shape = {{B, W, N, S1, S2}, {B, W, N, S1, S2}};
-    //校验xshpae中有0的场景
+    // 校验xshpae中有0的场景
     testTilingShapeCheckFailed(x_shape, atten_mask_shape, bias_shape, y_shape);
 
     N = 3;
@@ -809,7 +810,7 @@ TEST_F(MaskedSoftmaxWithRelPosBiasTiling, B_tiling_s2_1)
     gert::StorageShape atten_mask_shape = {{W, S1, S2}, {W, S1, S2}};
     gert::StorageShape bias_shape = {{N, S1, S2}, {N, S1, S2}};
     gert::StorageShape y_shape = {{B, W, N, S1, S2}, {B, W, N, S1, S2}};
-    //因为要根据此处的tilingdata来进行kernel的UT, scaleValue固定为1.0和2.0，勿改
+    // 因为要根据此处的tilingdata来进行kernel的UT, scaleValue固定为1.0和2.0，勿改
     testTiling(x_shape, atten_mask_shape, bias_shape, y_shape, 1.0, true, 402);
 }
 
@@ -938,4 +939,142 @@ TEST_F(MaskedSoftmaxWithRelPosBiasTiling, B_tiling_310p_20)
     gert::StorageShape y_shape = {{B, W, N, S1, S2}, {B, W, N, S1, S2}};
     test310PTiling(x_shape, atten_mask_shape, bias_shape, y_shape, 2.0, false, 203);
     test310PTiling(x_shape, atten_mask_shape, bias_shape, y_shape, 1.0, false, 204);
+}
+
+// 输入/输出dtype合法性、dtype一致性、format、属性值域校验的负向用例（对应 host tiling
+// CheckDtypeAndFormatConsistency 与 GetShapeAttrsInfo 中的属性值域校验）
+void testTilingCheckFailed(gert::StorageShape& x_shape, gert::StorageShape& atten_mask_shape,
+                           gert::StorageShape& bias_shape, gert::StorageShape& y_shape, ge::DataType xDtype,
+                           ge::DataType attDtype, ge::DataType biasDtype, ge::DataType yDtype, ge::Format originFmt,
+                           ge::Format storageFmt, float scaleValue, int64_t ipmValue)
+{
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    string compileInfoStr = R"({
+        "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "0",
+                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": 196352, "L2_SIZE": 33554432, "L1_SIZE": 524032,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,"CORE_NUM": 24,
+                          "cube_core_cnt": 24, "vector_core_cnt": 48, "core_type_list": "CubeCore,VectorCore"}
+                          })";
+    GetPlatFormInfos(compileInfoStr.c_str(), socInfos, aicoreSpec, intrinsics);
+    // platform info
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    // compile info
+    struct MaskedSoftmaxWithRelPosBiasCompileInfo {};
+    MaskedSoftmaxWithRelPosBiasCompileInfo compile_info;
+    std::string op_type("MaskedSoftmaxWithRelPosBias");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    // tilingFunc simulate
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    ASSERT_NE(param, nullptr);
+    gert::KernelRunContextHolder holder = gert::TilingContextFaker()
+                                              .NodeIoNum(3, 1)
+                                              .IrInstanceNum({1, 1, 1})
+                                              .InputShapes({&x_shape, &atten_mask_shape, &bias_shape})
+                                              .OutputShapes({&y_shape})
+                                              .CompileInfo(&compile_info)
+                                              .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                                              .NodeInputTd(0, xDtype, originFmt, storageFmt)
+                                              .NodeInputTd(1, attDtype, originFmt, storageFmt)
+                                              .NodeInputTd(2, biasDtype, originFmt, storageFmt)
+                                              .NodeOutputTd(0, yDtype, originFmt, storageFmt)
+                                              .NodeAttrs({
+                                                  {"scale_value", Ops::NN::AnyValue::CreateFrom<float>(scaleValue)},
+                                                  {"inner_precision_mode",
+                                                   Ops::NN::AnyValue::CreateFrom<int64_t>(ipmValue)},
+                                              })
+                                              .TilingData(param.get())
+                                              .Workspace(ws_size)
+                                              .SetOpType(op_type)
+                                              .Build();
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    ASSERT_EQ(Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(tiling_context), ge::GRAPH_FAILED);
+}
+
+TEST_F(MaskedSoftmaxWithRelPosBiasTiling, check_failed_dtype_illegal)
+{
+    int32_t B = 2;
+    int32_t W = 2;
+    int32_t N = 2;
+    int32_t S1 = 4;
+    int32_t S2 = 16;
+    gert::StorageShape x_shape = {{B, W, N, S1, S2}, {B, W, N, S1, S2}};
+    gert::StorageShape atten_mask_shape = {{W, S1, S2}, {W, S1, S2}};
+    gert::StorageShape bias_shape = {{N, S1, S2}, {N, S1, S2}};
+    gert::StorageShape y_shape = {{B, W, N, S1, S2}, {B, W, N, S1, S2}};
+    // x/atten_mask/relative_pos_bias/y 为 INT32，不在支持的数据类型内
+    testTilingCheckFailed(x_shape, atten_mask_shape, bias_shape, y_shape, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32,
+                          ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND, 1.0, 0);
+}
+
+TEST_F(MaskedSoftmaxWithRelPosBiasTiling, check_failed_dtype_mismatch)
+{
+    int32_t B = 2;
+    int32_t W = 2;
+    int32_t N = 2;
+    int32_t S1 = 4;
+    int32_t S2 = 16;
+    gert::StorageShape x_shape = {{B, W, N, S1, S2}, {B, W, N, S1, S2}};
+    gert::StorageShape atten_mask_shape = {{W, S1, S2}, {W, S1, S2}};
+    gert::StorageShape bias_shape = {{N, S1, S2}, {N, S1, S2}};
+    gert::StorageShape y_shape = {{B, W, N, S1, S2}, {B, W, N, S1, S2}};
+    // atten_mask 与 x dtype 不一致
+    testTilingCheckFailed(x_shape, atten_mask_shape, bias_shape, y_shape, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16,
+                          ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND, 1.0, 0);
+    // relative_pos_bias 与 x dtype 不一致
+    testTilingCheckFailed(x_shape, atten_mask_shape, bias_shape, y_shape, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_BF16,
+                          ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND, 1.0, 0);
+    // y 与 x dtype 不一致
+    testTilingCheckFailed(x_shape, atten_mask_shape, bias_shape, y_shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                          ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND, 1.0, 0);
+}
+
+TEST_F(MaskedSoftmaxWithRelPosBiasTiling, check_failed_format_illegal)
+{
+    int32_t B = 2;
+    int32_t W = 2;
+    int32_t N = 2;
+    int32_t S1 = 4;
+    int32_t S2 = 16;
+    gert::StorageShape x_shape = {{B, W, N, S1, S2}, {B, W, N, S1, S2}};
+    gert::StorageShape atten_mask_shape = {{W, S1, S2}, {W, S1, S2}};
+    gert::StorageShape bias_shape = {{N, S1, S2}, {N, S1, S2}};
+    gert::StorageShape y_shape = {{B, W, N, S1, S2}, {B, W, N, S1, S2}};
+    // format 非 ND
+    testTilingCheckFailed(x_shape, atten_mask_shape, bias_shape, y_shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                          ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NCHW, 1.0, 0);
+}
+
+TEST_F(MaskedSoftmaxWithRelPosBiasTiling, check_failed_attr_value_domain)
+{
+    int32_t B = 2;
+    int32_t W = 2;
+    int32_t N = 2;
+    int32_t S1 = 4;
+    int32_t S2 = 16;
+    gert::StorageShape x_shape = {{B, W, N, S1, S2}, {B, W, N, S1, S2}};
+    gert::StorageShape atten_mask_shape = {{W, S1, S2}, {W, S1, S2}};
+    gert::StorageShape bias_shape = {{N, S1, S2}, {N, S1, S2}};
+    gert::StorageShape y_shape = {{B, W, N, S1, S2}, {B, W, N, S1, S2}};
+    // scale_value 为 NaN / +Inf / -Inf
+    testTilingCheckFailed(x_shape, atten_mask_shape, bias_shape, y_shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                          ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND, std::numeric_limits<float>::quiet_NaN(), 0);
+    testTilingCheckFailed(x_shape, atten_mask_shape, bias_shape, y_shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                          ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND, std::numeric_limits<float>::infinity(), 0);
+    testTilingCheckFailed(x_shape, atten_mask_shape, bias_shape, y_shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                          ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND, -std::numeric_limits<float>::infinity(), 0);
+    // inner_precision_mode 非 0（保留字段仅支持 0）
+    testTilingCheckFailed(x_shape, atten_mask_shape, bias_shape, y_shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                          ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND, 1.0, 1);
 }

@@ -36,7 +36,7 @@ protected:
 
 void run_masked_softmax_with_rel_pos_bias_case(uint32_t BS, uint32_t W, uint32_t N, uint32_t S1, uint32_t S2,
                                                std::string& dtype, uint32_t dtypeSize, uint32_t tiling_key,
-                                               uint32_t shape_index)
+                                               uint32_t shape_index, bool special = false)
 {
     system("cp -r "
            "../../../../norm/masked_softmax_with_rel_pos_bias/tests/ut/op_kernel/"
@@ -49,6 +49,9 @@ void run_masked_softmax_with_rel_pos_bias_case(uint32_t BS, uint32_t W, uint32_t
                                std::to_string(N) + std::string(" ") + std::to_string(S1) + std::string(" ") +
                                std::to_string(S2) + std::string(" ") + dtype + std::string(" ") +
                                std::to_string(tiling_key);
+    if (special) {
+        gen_data_cmd += std::string(" special");
+    }
     system(gen_data_cmd.c_str());
 
     std::string gen_tiling_cmd = "cd ./masked_softmax_with_rel_pos_bias_data/ && python3 gen_tiling.py " +
@@ -357,4 +360,22 @@ TEST_F(masked_softmax_with_rel_pos_bias_test, test_case_s2_1)
     run_masked_softmax_with_rel_pos_bias_case(BS, W, N, S1, S2, dtype, sizeof(half), 110, 0);
     dtype = "bfloat16";
     run_masked_softmax_with_rel_pos_bias_case(BS, W, N, S1, S2, dtype, sizeof(bfloat16_t), 120, 0);
+}
+
+// 特殊值/边界值覆盖：±0 全零行、dtype 最大/最小边界值行、孤立 -Inf、NaN 行、-10000 大负数掩码位
+// （scale=1.0、mask 存在，对齐 tilingkey%10==2 的分支语义）
+TEST_F(masked_softmax_with_rel_pos_bias_test, test_case_special_value)
+{
+    uint32_t BS = 48;
+    uint32_t W = 1;
+    uint32_t N = 1;
+    uint32_t S1 = 16;
+    uint32_t S2 = 16;
+
+    std::string dtype = "float32";
+    run_masked_softmax_with_rel_pos_bias_case(BS, W, N, S1, S2, dtype, sizeof(float), 5002, 0, true);
+    dtype = "half";
+    run_masked_softmax_with_rel_pos_bias_case(BS, W, N, S1, S2, dtype, sizeof(half), 5012, 0, true);
+    dtype = "bfloat16";
+    run_masked_softmax_with_rel_pos_bias_case(BS, W, N, S1, S2, dtype, sizeof(bfloat16_t), 5022, 0, true);
 }
