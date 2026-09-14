@@ -25,7 +25,7 @@ constexpr uint64_t NUM_TWO = 2;
 constexpr uint64_t NUM_TEN = 10;
 constexpr uint64_t BASE_KEY = 700U;
 
-constexpr uint32_t SYS_WORKSPACESIZE = 16 * 1024 * 1024;
+// constexpr uint32_t SYS_WORKSPACESIZE = 16 * 1024 * 1024;
 constexpr uint32_t NORMAL_UB_SIZE = 128 * 1024;
 constexpr uint32_t NEED_UB_SIZE = 188 * 1024;
 constexpr uint32_t OTHERS_UB_SIZE = 3 * 1024;

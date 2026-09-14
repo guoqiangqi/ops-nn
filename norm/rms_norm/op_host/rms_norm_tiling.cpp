@@ -53,7 +53,7 @@ constexpr uint32_t MODE_SINGLE_ROW = 3;
 constexpr size_t MAX_DIM_NUM = 8;
 constexpr size_t MIN_DIM_X = 1;
 constexpr size_t MIN_DIM_GAMMA = 1;
-constexpr size_t SYS_WORKSPACE_SIZE = static_cast<size_t>(16 * 1024 * 1024);
+// constexpr size_t SYS_WORKSPACE_SIZE = static_cast<size_t>(16 * 1024 * 1024);
 constexpr int32_t MOV_2 = 2;
 constexpr int32_t MOV_4 = 4;
 constexpr int32_t MOV_8 = 8;
@@ -642,7 +642,9 @@ void SetDefaultTiling()
 void setWorkSize(gert::TilingContext* context)
 {
     size_t usrSize = 256;
-    size_t sysWorkspaceSize = SYS_WORKSPACE_SIZE;
+    auto platformInfo = context->GetPlatformInfo();
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    size_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     currentWorkspace[0] = usrSize + sysWorkspaceSize;
 }
