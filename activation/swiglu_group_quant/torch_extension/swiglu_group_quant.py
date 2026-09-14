@@ -99,7 +99,7 @@ class SwigluGroupQuantOpBuilder(OpBuilder):
             "swiglu_group_quant(Tensor x, Tensor? weight=None, Tensor? group_index=None, Tensor? scale=None, *, "
             "int dst_type=291, int? quant_mode=None, int? block_size=None, bool? round_scale=None, "
             "float clamp_limit=-1.0, float dst_type_max=15.0, bool output_origin=False, "
-            "int? dim=None, float? alpha=None, float? bias=None, bool? interleaved=None) -> (Tensor, Tensor, Tensor)",
+            "float? alpha=None, float? bias=None) -> (Tensor, Tensor, Tensor)",
         ]
 
     def register_meta(self):
@@ -117,12 +117,10 @@ class SwigluGroupQuantOpBuilder(OpBuilder):
             clamp_limit=-1.0,
             dst_type_max=15.0,
             output_origin=False,
-            dim=None,
             alpha=None,
             bias=None,
-            interleaved=None,
         ):
-            use_v2 = any(value is not None for value in (dim, alpha, bias, interleaved)) or (
+            use_v2 = any(value is not None for value in (alpha, bias)) or (
                 weight is not None and weight.dtype in (torch.float16, torch.bfloat16)
             )
             quant_mode = (MX_QUANT_MODE if use_v2 else BLOCK_FP8_QUANT_MODE) if quant_mode is None else quant_mode
@@ -158,12 +156,10 @@ def _swiglu_group_quant_npu(
     clamp_limit=-1.0,
     dst_type_max=15.0,
     output_origin=False,
-    dim=None,
     alpha=None,
     bias=None,
-    interleaved=None,
 ):
-    use_v2 = any(value is not None for value in (dim, alpha, bias, interleaved)) or (
+    use_v2 = any(value is not None for value in (alpha, bias)) or (
         weight is not None and weight.dtype in (torch.float16, torch.bfloat16)
     )
     if use_v2 and (x.requires_grad or (weight is not None and weight.requires_grad)):
@@ -180,10 +176,8 @@ def _swiglu_group_quant_npu(
         clamp_limit,
         dst_type_max,
         output_origin,
-        dim,
         alpha,
         bias,
-        interleaved,
     )
     if use_v2:
         return tuple(output.detach() for output in outputs)
@@ -204,16 +198,13 @@ def swiglu_group_quant(
     clamp_limit=-1.0,
     dst_type_max=15.0,
     output_origin=False,
-    dim=None,
     alpha=None,
     bias=None,
-    interleaved=None,
 ):
     return torch.ops.cann_ops_nn.swiglu_group_quant.default(
         x, weight, group_index, scale, dst_type=dst_type, quant_mode=quant_mode,
         block_size=block_size, round_scale=round_scale, clamp_limit=clamp_limit,
-        dst_type_max=dst_type_max, output_origin=output_origin,
-        dim=dim, alpha=alpha, bias=bias, interleaved=interleaved,
+        dst_type_max=dst_type_max, output_origin=output_origin, alpha=alpha, bias=bias,
     )
 
 

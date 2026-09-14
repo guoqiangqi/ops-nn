@@ -147,8 +147,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> swiglu_group_quant(
     const at::Tensor& x, const c10::optional<at::Tensor>& weight, const c10::optional<at::Tensor>& group_index,
     const c10::optional<at::Tensor>& scale, int64_t dst_type, const c10::optional<int64_t>& quant_mode,
     const c10::optional<int64_t>& block_size, const c10::optional<bool>& round_scale, double clamp_limit,
-    double dst_type_max, bool output_origin, const c10::optional<int64_t>& dim, const c10::optional<double>& alpha,
-    const c10::optional<double>& bias, const c10::optional<bool>& interleaved)
+    double dst_type_max, bool output_origin, const c10::optional<double>& alpha, const c10::optional<double>& bias)
 {
     CheckNpuTensor(x, "x");
     CheckOptionalNpuTensor(weight, "weight");
@@ -156,16 +155,14 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> swiglu_group_quant(
     CheckOptionalNpuTensor(scale, "scale");
 
     const bool hasLowPrecisionWeight = weight.has_value() && weight->defined() &&
-        (weight->scalar_type() == at::ScalarType::Half || weight->scalar_type() == at::ScalarType::BFloat16);
-    const bool useV2 = dim.has_value() || alpha.has_value() || bias.has_value() || interleaved.has_value() ||
-        hasLowPrecisionWeight;
+                                       (weight->scalar_type() == at::ScalarType::Half ||
+                                        weight->scalar_type() == at::ScalarType::BFloat16);
+    const bool useV2 = alpha.has_value() || bias.has_value() || hasLowPrecisionWeight;
     const int64_t resolvedQuantMode = quant_mode.value_or(useV2 ? kMxQuantMode : kBlockFp8QuantMode);
     const int64_t resolvedBlockSize = block_size.value_or(useV2 ? kMxBlockSize : 0);
     const bool resolvedRoundScale = round_scale.value_or(useV2);
-    const int64_t resolvedDim = dim.value_or(-1);
-    const double resolvedAlpha = alpha.value_or(1.702);
-    const double resolvedBias = bias.value_or(1.0);
-    const bool resolvedInterleaved = interleaved.value_or(false);
+    const double resolvedAlpha = alpha.value_or(1.0);
+    const double resolvedBias = bias.value_or(0.0);
 
     const aclDataType yAclType = GetOutputAclType(dst_type, resolvedQuantMode);
     at::Tensor y = at::empty(GetQuantOutputShape(x, yAclType, resolvedQuantMode),
@@ -174,8 +171,8 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> swiglu_group_quant(
     const bool isMxQuant = resolvedQuantMode == kMxQuantMode;
     const aclDataType yScaleAclType = isMxQuant ? ACL_FLOAT8_E8M0 : ACL_FLOAT;
     const at::ScalarType yScaleScalarType = isMxQuant ? GetFp8ScalarType(ACL_FLOAT8_E8M0) : at::ScalarType::Float;
-    at::Tensor yScale =
-        at::empty(GetScaleShape(x, group_index, resolvedQuantMode), x.options().dtype(yScaleScalarType));
+    at::Tensor yScale = at::empty(GetScaleShape(x, group_index, resolvedQuantMode),
+                                  x.options().dtype(yScaleScalarType));
 
     at::Tensor yOrigin = at::empty({0}, x.options());
     if (output_origin) {
@@ -187,12 +184,12 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> swiglu_group_quant(
     TensorWrapper yOriginWrapper{yOrigin, ConvertToAclDataType(yOrigin.scalar_type())};
     if (useV2) {
         ACLNN_CMD(aclnnSwigluGroupQuantV2, x, weight, group_index, scale, yAclType, resolvedQuantMode,
-                  resolvedBlockSize, resolvedRoundScale, clamp_limit, dst_type_max, output_origin, resolvedDim,
-                  resolvedAlpha, resolvedBias, resolvedInterleaved, yWrapper, yScaleWrapper, yOriginWrapper);
+                  resolvedBlockSize, resolvedRoundScale, clamp_limit, dst_type_max, output_origin, resolvedAlpha,
+                  resolvedBias, yWrapper, yScaleWrapper, yOriginWrapper);
     } else {
-        ACLNN_CMD(aclnnSwigluGroupQuant, x, weight, group_index, scale, yAclType, resolvedQuantMode,
-                  resolvedBlockSize, resolvedRoundScale, clamp_limit, dst_type_max, output_origin, yWrapper,
-                  yScaleWrapper, yOriginWrapper);
+        ACLNN_CMD(aclnnSwigluGroupQuant, x, weight, group_index, scale, yAclType, resolvedQuantMode, resolvedBlockSize,
+                  resolvedRoundScale, clamp_limit, dst_type_max, output_origin, yWrapper, yScaleWrapper,
+                  yOriginWrapper);
     }
     return std::make_tuple(y, yScale, yOrigin);
 }

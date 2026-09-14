@@ -19,19 +19,19 @@ using namespace SwigluGroupQuantWithAttrs;
 constexpr int64_t kDualAxisRows = 64;
 constexpr uint32_t kOutputOriginFlag = 1U << 3;
 
-template <typename T0, bool outputOrigin>
+template <typename T0, typename T1, bool outputOrigin>
 class SwigluGroupQuantWithDualAxis {
 public:
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR scale1, GM_ADDR y2,
-                                GM_ADDR scale2, GM_ADDR yOrigin,
-                                const SwigluGroupQuantWithDualAxisTilingData* tiling, TPipe* pipe)
+                                GM_ADDR scale2, GM_ADDR yOrigin, const SwigluGroupQuantWithDualAxisTilingData* tiling,
+                                TPipe* pipe)
     {
         tiling_ = tiling;
         pipe_ = pipe;
         xGm_.SetGlobalBuffer((__gm__ T0*)x);
-        y1Gm_.SetGlobalBuffer((__gm__ fp8_e4m3fn_t*)y1);
+        y1Gm_.SetGlobalBuffer((__gm__ T1*)y1);
         scale1Gm_.SetGlobalBuffer((__gm__ uint8_t*)scale1);
-        y2Gm_.SetGlobalBuffer((__gm__ fp8_e4m3fn_t*)y2);
+        y2Gm_.SetGlobalBuffer((__gm__ T1*)y2);
         scale2Gm_.SetGlobalBuffer((__gm__ uint8_t*)scale2);
         if constexpr (outputOrigin) {
             yOriginGm_.SetGlobalBuffer((__gm__ T0*)yOrigin);
@@ -53,8 +53,8 @@ public:
         if (hasWeight_) {
             pipe_->InitBuffer(weightQue_, 1, SwigluGroupQuant::RoundUp<uint8_t>(rows * sizeof(float)));
         }
-        pipe_->InitBuffer(y1Que_, 1, rows * SwigluGroupQuant::RoundUp<fp8_e4m3fn_t>(cols));
-        pipe_->InitBuffer(y2Que_, 1, rows * SwigluGroupQuant::RoundUp<fp8_e4m3fn_t>(cols));
+        pipe_->InitBuffer(y1Que_, 1, rows * SwigluGroupQuant::RoundUp<T1>(cols));
+        pipe_->InitBuffer(y2Que_, 1, rows * SwigluGroupQuant::RoundUp<T1>(cols));
         pipe_->InitBuffer(scale1Que_, 1, SwigluGroupQuant::CeilDiv(rows * ((cols + 31) / 32 + 1), 64L) * 256);
         pipe_->InitBuffer(scale2Que_, 1, SwigluGroupQuant::RoundUp<uint8_t>(2 * cols));
         if constexpr (outputOrigin) {
@@ -66,8 +66,15 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (tiling_->version != 2 || GetBlockIdx() >= tiling_->usedCoreCount || !ValidateGroups()) {
+        if (tiling_->version != 2 || GetBlockIdx() >= tiling_->usedCoreCount) {
             return;
+        }
+        if (!ValidateGroups()) {
+            Trap();
+            return;
+        }
+        if (GetBlockIdx() == 0) {
+            ClearScale2Padding();
         }
         const int64_t core = GetBlockIdx();
         const int64_t cores = tiling_->usedCoreCount;
@@ -102,8 +109,6 @@ public:
             if (colTiles < cores) {
                 rotate = (rotate + work) % cores;
             }
-            // Match GroupedDynamicMxQuantV2: pair-internal padding is produced by the scale computation,
-            // while complete physical hole rows between groups are intentionally left untouched.
             groupStart = groupEnd;
         }
     }
@@ -123,6 +128,46 @@ private:
             previous = endpoint;
         }
         return previous == tiling_->t;
+    }
+
+    __aicore__ inline void ClearScale2Rows(int64_t rowBegin, int64_t rowEnd)
+    {
+        if (rowBegin >= rowEnd) {
+            return;
+        }
+        LocalTensor<uint8_t> zero = scale2Que_.template AllocTensor<uint8_t>();
+        Duplicate<uint8_t>(zero, static_cast<uint8_t>(0), 2 * tiling_->tileCols);
+        scale2Que_.EnQue(zero);
+        zero = scale2Que_.template DeQue<uint8_t>();
+        const int64_t colTiles = SwigluGroupQuant::CeilDiv(tiling_->h, tiling_->tileCols);
+        for (int64_t row = rowBegin; row < rowEnd; ++row) {
+            for (int64_t tile = 0; tile < colTiles; ++tile) {
+                const int64_t colStart = tile * tiling_->tileCols;
+                const int64_t cols = tiling_->h - colStart < tiling_->tileCols ? tiling_->h - colStart :
+                                                                                 tiling_->tileCols;
+                SwigluGroupQuant::CopyOut(zero, scale2Gm_[row * tiling_->h * 2 + colStart * 2], 1, cols * 2);
+            }
+        }
+        scale2Que_.FreeTensor(zero);
+    }
+
+    __aicore__ inline void ClearScale2Padding()
+    {
+        if (!hasGroup_) {
+            if (tiling_->t % kDualAxisRows == 0) {
+                ClearScale2Rows(tiling_->t / kDualAxisRows, tiling_->t / kDualAxisRows + 1);
+            }
+            return;
+        }
+        int64_t groupStart = 0;
+        for (int64_t group = 0; group < tiling_->groupCount; ++group) {
+            const int64_t groupEnd = groupGm_.GetValue(group);
+            const int64_t firstRow = groupStart / kDualAxisRows + group;
+            const int64_t usedRows = SwigluGroupQuant::CeilDiv(groupEnd - groupStart, kDualAxisRows);
+            const int64_t nextRow = groupEnd / kDualAxisRows + group + 1;
+            ClearScale2Rows(firstRow + usedRows, nextRow);
+            groupStart = groupEnd;
+        }
     }
 
     __aicore__ inline void PrefetchTask(int64_t task, int64_t colTiles, int64_t groupStart, int64_t count)
@@ -158,8 +203,8 @@ private:
 
         LocalTensor<float> u = uBuf_.template Get<float>();
         LocalTensor<float> invScale1 = invScale1Buf_.template Get<float>();
-        LocalTensor<fp8_e4m3fn_t> y1 = y1Que_.template AllocTensor<fp8_e4m3fn_t>();
-        LocalTensor<fp8_e4m3fn_t> y2 = y2Que_.template AllocTensor<fp8_e4m3fn_t>();
+        LocalTensor<T1> y1 = y1Que_.template AllocTensor<T1>();
+        LocalTensor<T1> y2 = y2Que_.template AllocTensor<T1>();
         LocalTensor<uint8_t> scale1 = scale1Que_.template AllocTensor<uint8_t>();
         LocalTensor<uint8_t> scale2 = scale2Que_.template AllocTensor<uint8_t>();
         LocalTensor<T0> origin;
@@ -183,16 +228,16 @@ private:
         if constexpr (outputOrigin) {
             originQue_.EnQue(origin);
             origin = originQue_.template DeQue<T0>();
-            CopyOutStridedRows(origin, yOriginGm_[rowStart * tiling_->h + colStart], rows, cols,
-                               tiling_->tileCols, tiling_->h);
+            CopyOutStridedRows(origin, yOriginGm_[rowStart * tiling_->h + colStart], rows, cols, tiling_->tileCols,
+                               tiling_->h);
             originQue_.FreeTensor(origin);
         }
-        QuantizeRoute1AndCollectAxis2Max(y1, u, invScale1, rows, tiling_->tileCols);
+        QuantizeRoute1AndCollectAxis2Max<T1>(y1, u, invScale1, rows, tiling_->tileCols);
         // The second route consumes U, not y1/scale1. Start their MTE3
         // transfers before computing the second route on the vector pipe.
         y1Que_.EnQue(y1);
         scale1Que_.EnQue(scale1);
-        y1 = y1Que_.template DeQue<fp8_e4m3fn_t>();
+        y1 = y1Que_.template DeQue<T1>();
         CopyOutStridedRows(y1, y1Gm_[rowStart * tiling_->h + colStart], rows, cols, tiling_->tileCols, tiling_->h);
         y1Que_.FreeTensor(y1);
         scale1 = scale1Que_.template DeQue<uint8_t>();
@@ -205,13 +250,13 @@ private:
             tiling_->scale1RowBytes - scaleCols);
         scale1Que_.FreeTensor(scale1);
 
-        PrepareScale2FromMaxAndQuantize(u, y2, scale2, invScale1, rows, tiling_->tileCols);
+        PrepareScale2FromMaxAndQuantize<T1>(u, y2, scale2, invScale1, rows, tiling_->tileCols);
         if (hasWeight_) {
             weightQue_.FreeTensor(weight);
         }
         y2Que_.EnQue(y2);
         scale2Que_.EnQue(scale2);
-        y2 = y2Que_.template DeQue<fp8_e4m3fn_t>();
+        y2 = y2Que_.template DeQue<T1>();
         CopyOutStridedRows(y2, y2Gm_[rowStart * tiling_->h + colStart], rows, cols, tiling_->tileCols, tiling_->h);
         y2Que_.FreeTensor(y2);
         scale2 = scale2Que_.template DeQue<uint8_t>();
@@ -235,29 +280,29 @@ private:
             originAddr = (__ubuf__ T0*)origin.GetPhyAddr();
         }
         if constexpr (!hasWeight) {
-            PrepareUAndScale1<T0, fp8_e4m3fn_t, float, hasClamp, false, true, outputOrigin>(
-                u, scale, invScale, a, b, weight.template ReinterpretCast<float>(), tiling_->clampLimit,
-                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols, originAddr);
+            PrepareUAndScale1<T0, T1, float, hasClamp, false, true, outputOrigin>(
+                u, scale, invScale, a, b, weight.template ReinterpretCast<float>(), tiling_->clampLimit, tiling_->alpha,
+                tiling_->bias, rows, tiling_->tileCols, cols, originAddr);
         } else if (tiling_->weightType == 0) {
-            PrepareUAndScale1<T0, fp8_e4m3fn_t, half, hasClamp, true, true, outputOrigin>(
-                u, scale, invScale, a, b, weight.template ReinterpretCast<half>(), tiling_->clampLimit,
-                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols, originAddr);
+            PrepareUAndScale1<T0, T1, half, hasClamp, true, true, outputOrigin>(
+                u, scale, invScale, a, b, weight.template ReinterpretCast<half>(), tiling_->clampLimit, tiling_->alpha,
+                tiling_->bias, rows, tiling_->tileCols, cols, originAddr);
         } else if (tiling_->weightType == 1) {
-            PrepareUAndScale1<T0, fp8_e4m3fn_t, bfloat16_t, hasClamp, true, true, outputOrigin>(
+            PrepareUAndScale1<T0, T1, bfloat16_t, hasClamp, true, true, outputOrigin>(
                 u, scale, invScale, a, b, weight.template ReinterpretCast<bfloat16_t>(), tiling_->clampLimit,
                 tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols, originAddr);
         } else {
-            PrepareUAndScale1<T0, fp8_e4m3fn_t, float, hasClamp, true, true, outputOrigin>(
-                u, scale, invScale, a, b, weight.template ReinterpretCast<float>(), tiling_->clampLimit,
-                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols, originAddr);
+            PrepareUAndScale1<T0, T1, float, hasClamp, true, true, outputOrigin>(
+                u, scale, invScale, a, b, weight.template ReinterpretCast<float>(), tiling_->clampLimit, tiling_->alpha,
+                tiling_->bias, rows, tiling_->tileCols, cols, originAddr);
         }
     }
 
     GlobalTensor<uint8_t> weightGm_;
     GlobalTensor<int64_t> groupGm_;
-    GlobalTensor<fp8_e4m3fn_t> y1Gm_;
+    GlobalTensor<T1> y1Gm_;
     GlobalTensor<uint8_t> scale1Gm_;
-    GlobalTensor<fp8_e4m3fn_t> y2Gm_;
+    GlobalTensor<T1> y2Gm_;
     GlobalTensor<uint8_t> scale2Gm_;
     GlobalTensor<T0> yOriginGm_;
     TQue<QuePosition::VECIN, 2> aQue_;

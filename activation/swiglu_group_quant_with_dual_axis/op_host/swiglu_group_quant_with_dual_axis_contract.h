@@ -14,24 +14,13 @@
 #include <cstdint>
 
 namespace ops::swiglu_group_quant_with_dual_axis {
-enum InputIndex : size_t { X = 0, WEIGHT = 1, GROUP_INDEX = 2, SCALE = 3 };
+enum InputIndex : size_t { X = 0, WEIGHT = 1, GROUP_INDEX = 2 };
 enum OutputIndex : size_t { Y1 = 0, MX_SCALE1 = 1, Y2 = 2, MX_SCALE2 = 3, Y_ORIGIN = 4 };
-enum AttrIndex : size_t {
-    DST_TYPE = 0,
-    QUANT_MODE = 1,
-    BLOCK_SIZE = 2,
-    ROUND_SCALE = 3,
-    CLAMP_LIMIT = 4,
-    DST_TYPE_MAX = 5,
-    OUTPUT_ORIGIN = 6,
-    DIM = 7,
-    ALPHA = 8,
-    BIAS = 9,
-    INTERLEAVED = 10
-};
+enum AttrIndex : size_t { DST_TYPE = 0, QUANT_MODE = 1, CLAMP_LIMIT = 2, OUTPUT_ORIGIN = 3, ALPHA = 4, BIAS = 5 };
 
+constexpr int64_t kDstTypeE5M2 = 35;
 constexpr int64_t kDstTypeE4M3Fn = 36;
-constexpr int64_t kDualAxisMode = 5;
+constexpr int64_t kDualAxisMode = 1;
 constexpr int64_t kMxBlockSize = 32;
 constexpr int64_t kScalePair = 2;
 constexpr int64_t kScalePairElements = 64;

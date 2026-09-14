@@ -1,11 +1,6 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * Licensed under the CANN Open Software License Agreement Version 2.0.
  */
 #include <cmath>
 #include <limits>
@@ -14,8 +9,8 @@
 
 namespace cann_ops_nn::activation {
 namespace {
-constexpr int64_t kDstType = 36;
-constexpr int64_t kDual = 5;
+constexpr int64_t kMxQuantMode = 1;
+constexpr int64_t kMinRank = 2;
 constexpr int64_t kMaxRank = 8;
 
 int64_t CheckedMul(int64_t lhs, int64_t rhs)
@@ -25,10 +20,9 @@ int64_t CheckedMul(int64_t lhs, int64_t rhs)
     return lhs * rhs;
 }
 
-std::pair<int64_t, int64_t> CanonicalGeometry(const at::Tensor& x, int64_t dim)
+std::pair<int64_t, int64_t> CanonicalGeometry(const at::Tensor& x)
 {
-    TORCH_CHECK(x.dim() > 0 && x.dim() <= kMaxRank, "x rank must be in [1,8]");
-    TORCH_CHECK(dim == -1, "only dim=-1 is supported");
+    TORCH_CHECK(x.dim() >= kMinRank && x.dim() <= kMaxRank, "x rank must be in [2,8]");
     int64_t rows = 1;
     for (int64_t i = 0; i < x.dim(); ++i) {
         TORCH_CHECK(x.size(i) > 0, "x dimensions must be positive");
@@ -36,8 +30,10 @@ std::pair<int64_t, int64_t> CanonicalGeometry(const at::Tensor& x, int64_t dim)
             rows = CheckedMul(rows, x.size(i));
         }
     }
-    TORCH_CHECK(x.size(-1) % 2 == 0, "x split dimension must be even");
-    return {rows, x.size(-1) / 2};
+    TORCH_CHECK(x.size(-1) % 64 == 0, "x split dimension must be divisible by 64");
+    const int64_t cols = x.size(-1) / 2;
+    TORCH_CHECK(cols >= 32, "H must be at least 32");
+    return {rows, cols};
 }
 
 void CheckNpu(const at::Tensor& tensor, const char* name)
@@ -52,37 +48,43 @@ c10::optional<at::Tensor> ContiguousOptional(const c10::optional<at::Tensor>& te
     }
     return tensor->contiguous();
 }
+
+at::ScalarType GetOutputScalarType(aclDataType dtype)
+{
+    if (dtype == ACL_FLOAT8_E5M2) {
+        return at::ScalarType::Float8_e5m2;
+    }
+    TORCH_CHECK(dtype == ACL_FLOAT8_E4M3FN, "dst_type must select FLOAT8_E5M2 or FLOAT8_E4M3FN");
+    return at::ScalarType::Float8_e4m3fn;
+}
 } // namespace
 
 std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_group_quant_with_dual_axis(
     const at::Tensor& x, const c10::optional<at::Tensor>& weight, const c10::optional<at::Tensor>& groupIndex,
-    const c10::optional<at::Tensor>& scale, int64_t dstType, int64_t quantMode, int64_t blockSize, bool roundScale,
-    double clampLimit, double dstTypeMax, bool outputOrigin, int64_t dim, double alpha, double bias, bool interleaved)
+    int64_t dstType, int64_t quantMode, double clampLimit, bool outputOrigin, double alpha, double bias)
 {
     CheckNpu(x, "x");
     TORCH_CHECK(!x.requires_grad() && (!weight.has_value() || !weight->defined() || !weight->requires_grad()),
                 "swiglu_group_quant_with_dual_axis is forward-only and does not support autograd");
     TORCH_CHECK(x.scalar_type() == at::ScalarType::Half || x.scalar_type() == at::ScalarType::BFloat16,
                 "x must be float16 or bfloat16");
-    TORCH_CHECK(dstType == kDstType, "dst_type must be 36 (FLOAT8_E4M3FN)");
-    TORCH_CHECK(quantMode == kDual, "quant_mode must be 5");
-    TORCH_CHECK(blockSize == 0 || blockSize == 32, "block_size must be 0 or 32");
-    TORCH_CHECK(roundScale, "round_scale must be true");
-    TORCH_CHECK(!interleaved, "interleaved=True is not supported");
-    TORCH_CHECK(!scale.has_value() || !scale->defined(), "scale must be None for V2 MX modes");
-    TORCH_CHECK(std::isfinite(alpha) && alpha > 0.0 && std::isfinite(bias) && std::isfinite(dstTypeMax),
-                "alpha must be positive and alpha/bias/dst_type_max must be finite");
+    TORCH_CHECK(quantMode == kMxQuantMode, "quant_mode must be 1");
+    TORCH_CHECK(std::isfinite(alpha) && alpha > 0.0 && std::isfinite(bias),
+                "alpha must be positive and alpha/bias must be finite");
     TORCH_CHECK(std::isfinite(clampLimit) && (clampLimit == -1.0 || clampLimit > 0.0),
                 "clamp_limit must be -1 or positive");
 
-    const auto [rows, cols] = CanonicalGeometry(x, dim);
+    const aclDataType outputAclType = GetAclDataType(dstType);
+    const auto outputScalarType = GetOutputScalarType(outputAclType);
+    const auto [rows, cols] = CanonicalGeometry(x);
     auto xContiguous = x.contiguous();
     auto weightContiguous = ContiguousOptional(weight);
     if (weightContiguous.has_value()) {
         CheckNpu(*weightContiguous, "weight");
         const auto weightType = weightContiguous->scalar_type();
         TORCH_CHECK((weightType == at::ScalarType::Half || weightType == at::ScalarType::BFloat16 ||
-                     weightType == at::ScalarType::Float) && weightContiguous->numel() == rows,
+                     weightType == at::ScalarType::Float) &&
+                        weightContiguous->numel() == rows,
                     "weight must be float16, bfloat16 or float32 with T elements");
     }
 
@@ -97,28 +99,25 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_gr
         groups = groupContiguous->numel();
         hasGroup = true;
     }
-    TORCH_CHECK(!weightContiguous.has_value() || hasGroup,
-                "weight is only supported when group_index is provided");
+    TORCH_CHECK(!weightContiguous.has_value() || hasGroup, "weight is only supported when group_index is provided");
 
-    auto yOptions = x.options().dtype(at::ScalarType::Float8_e4m3fn);
+    auto yOptions = x.options().dtype(outputScalarType);
     auto scaleOptions = x.options().dtype(at::ScalarType::Float8_e8m0fnu);
     at::Tensor y1 = at::empty({rows, cols}, yOptions);
     at::Tensor mxScale1 = at::empty({rows, (cols + 63) / 64, 2}, scaleOptions);
     at::Tensor y2 = at::empty({rows, cols}, yOptions);
-    const int64_t scale2Rows = hasGroup ? rows / 64 + groups : (rows + 63) / 64;
+    const int64_t scale2Rows = hasGroup ? rows / 64 + groups : rows / 64 + 1;
     at::Tensor mxScale2 = at::empty({scale2Rows, cols, 2}, scaleOptions);
     at::Tensor yOrigin = outputOrigin ? at::empty({rows, cols}, x.options()) : at::empty({0}, x.options());
 
-    TensorWrapper y1Wrapper{y1, ACL_FLOAT8_E4M3FN};
+    TensorWrapper y1Wrapper{y1, outputAclType};
     TensorWrapper scale1Wrapper{mxScale1, ACL_FLOAT8_E8M0};
-    TensorWrapper y2Wrapper{y2, ACL_FLOAT8_E4M3FN};
+    TensorWrapper y2Wrapper{y2, outputAclType};
     TensorWrapper scale2Wrapper{mxScale2, ACL_FLOAT8_E8M0};
     TensorWrapper originWrapper{yOrigin, ConvertToAclDataType(yOrigin.scalar_type())};
-    const c10::optional<at::Tensor> noScale = c10::nullopt;
-    aclDataType dstTypeAcl = ACL_FLOAT8_E4M3FN;
-    ACLNN_CMD(aclnnSwigluGroupQuantWithDualAxis, xContiguous, weightContiguous, groupContiguous, noScale, dstTypeAcl,
-              quantMode, blockSize, roundScale, clampLimit, dstTypeMax, outputOrigin, dim, alpha, bias, interleaved,
-              y1Wrapper, scale1Wrapper, y2Wrapper, scale2Wrapper, originWrapper);
+    ACLNN_CMD(aclnnSwigluGroupQuantWithDualAxis, xContiguous, weightContiguous, groupContiguous, outputAclType,
+              quantMode, clampLimit, outputOrigin, alpha, bias, y1Wrapper, scale1Wrapper, y2Wrapper, scale2Wrapper,
+              originWrapper);
     return {y1, mxScale1, y2, mxScale2, yOrigin};
 }
 } // namespace cann_ops_nn::activation

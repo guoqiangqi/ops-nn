@@ -19,8 +19,8 @@ def test_one_torch_schema_exposes_optional_v2_arguments():
     schema = str(packet.default._schema)
     assert packet.overloads() == ["default"]
     assert "int? quant_mode=None" in schema and "bool? round_scale=None" in schema
-    assert "int? dim=None" in schema and "float? alpha=None" in schema
-    assert "float? bias=None" in schema and "bool? interleaved=None" in schema
+    assert "float? alpha=None" in schema and "float? bias=None" in schema
+    assert "dim" not in schema and "interleaved" not in schema
 
 
 @pytest.mark.parametrize(
