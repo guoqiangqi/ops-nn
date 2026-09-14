@@ -16,6 +16,9 @@
 #include "register/op_def_registry.h"
 #include "swiglu_group_quant_grad_tiling_utils.h"
 #include "swiglu_group_dual_quant_backward_tiling.h"
+#include "activation/swiglu_group_quant_grad/op_kernel/swiglu_group_quant_grad_tiling_key.h"
+
+using namespace SwigluGroupQuantGradOp;
 
 namespace optiling {
 
@@ -59,6 +62,8 @@ static ge::graphStatus Tiling4SwigluGroupQuantGrad(gert::TilingContext* context)
     uint32_t usedCoreNum = (totalTokens < coreNumAll) ? totalTokens : coreNumAll;
 
     context->SetBlockDim(usedCoreNum);
+    context->SetTilingKey(
+        GET_TPL_TILING_KEY(TPL_LEGACY_MODE, TPL_NO_GROUP_INDEX, TPL_NO_WEIGHT));
 
     size_t* workspaces = context->GetWorkspaceSizes(1);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
