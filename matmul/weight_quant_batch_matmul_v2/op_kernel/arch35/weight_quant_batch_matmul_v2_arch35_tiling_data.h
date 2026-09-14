@@ -132,6 +132,7 @@ struct WqbmmV2AswBasicTilingData {
     uint32_t sliceM = 1;                                        // 非连续场景m轴
     uint32_t srcNdStride = 1;                                   // 非连续场景m轴stride
     uint32_t innerBatch = 1;                                    // 非连续transpose场景内轴batch值
+    uint32_t batchDimAll = 1; // batchC，仅支持 batchA == batchB == batchC，由 scheduler 直接读取
 };
 #pragma pack(pop)
 
@@ -139,7 +140,6 @@ struct WqbmmV2AswBasicTilingData {
 // ASW cmct kernel 的完整 tiling 结构
 struct WqbmmV2AswTilingData {
     WqbmmV2AswBasicTilingData matMulTilingData;
-    uint32_t batchDimAll = 1; // batchC，仅支持 batchA == batchB == batchC
     uint32_t batchX3 = 1;
 };
 #pragma pack(pop)

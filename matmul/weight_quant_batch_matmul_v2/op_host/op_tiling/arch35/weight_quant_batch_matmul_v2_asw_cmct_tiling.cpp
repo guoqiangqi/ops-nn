@@ -601,7 +601,7 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAswCmct::SetTilingData()
     basicTiling.sliceM = 1;
     basicTiling.srcNdStride = 1;
     basicTiling.innerBatch = 1;
-    tilingData_->batchDimAll = static_cast<uint32_t>(matmulInfoPtr_->batchY);
+    basicTiling.batchDimAll = static_cast<uint32_t>(matmulInfoPtr_->batchY);
     tilingData_->batchX3 = static_cast<uint32_t>(matmulInfoPtr_->batchY3);
     PrintTilingDataJson();
     return ge::GRAPH_SUCCESS;
@@ -628,7 +628,7 @@ void WeightQuantBatchMatmulV2TilingAswCmct::PrintTilingDataJson() const
             basicTiling.mTailMain, basicTiling.nTailMain, static_cast<uint32_t>(basicTiling.shiftValue),
             static_cast<uint32_t>(basicTiling.l1BufferNum), static_cast<uint32_t>(basicTiling.l0cDB),
             static_cast<uint32_t>(basicTiling.ubDB), static_cast<uint32_t>(basicTiling.l2CacheDisable),
-            basicTiling.sliceM, basicTiling.srcNdStride, basicTiling.innerBatch, tilingData_->batchDimAll,
+            basicTiling.sliceM, basicTiling.srcNdStride, basicTiling.innerBatch, basicTiling.batchDimAll,
             tilingData_->batchX3);
 }
 

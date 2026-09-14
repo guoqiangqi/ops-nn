@@ -27,6 +27,10 @@
 
 namespace Cmct::Gemm::Block {
 
+// l2CacheDisable 位掩码：bit0 关 A 侧 L2，bit1 关 B 侧 L2
+constexpr uint32_t L2_CACHE_DISABLE_A_MASK = 0x1;
+constexpr uint32_t L2_CACHE_DISABLE_B_MASK = 0x2;
+
 template <class ProblemShape_, class L1TileShape_, class L0TileShape_>
 class WqbmmBlockSchedulerAswt {
 public:
@@ -74,12 +78,11 @@ public:
     using BlockCoord = AscendC::Coord<int64_t, int64_t, int64_t, int64_t>;
     using ProblemShape = ProblemShape_;
 
-    // tiling 数据指针 + L2 cache 关闭标记（枚举到 bool 的映射由调用方完成，保持本头与算子解耦）
+    // tiling 数据指针，batch/L2 cache 关闭标记由本类从 tiling 直接读取（bit0 关 A 侧 L2，bit1 关 B 侧 L2，
+    // 位掩码约定与算子侧 L2CacheMode 枚举值一致，本头不依赖具体枚举类型）
     template <class TilingData>
     struct Params {
         const TilingData* tilingData = nullptr;
-        bool aL2CacheDisable{false};
-        bool bL2CacheDisable{false};
     };
 
 public:
@@ -89,10 +92,11 @@ public:
         : blockIdx_(blockIdx), blockNum_(blockNum)
     {
         const TilingData* tilingData = params.tilingData;
-        aL2CacheDisable_ = params.aL2CacheDisable;
-        bL2CacheDisable_ = params.bL2CacheDisable;
+        const uint32_t l2CacheDisable = static_cast<uint32_t>(tilingData->l2CacheDisable);
+        aL2CacheDisable_ = (l2CacheDisable & L2_CACHE_DISABLE_A_MASK) != 0;
+        bL2CacheDisable_ = (l2CacheDisable & L2_CACHE_DISABLE_B_MASK) != 0;
         k_ = shape.k;
-        batch_ = Max(shape.b, 1L);
+        batch_ = Max(static_cast<int64_t>(tilingData->batchDimAll), 1L);
         mL1_ = tilingData->mL1;
         nL1_ = tilingData->nL1;
         kL1_ = tilingData->kL1;

@@ -69,17 +69,12 @@ __aicore__ inline void WeightQuantBatchMatmulV2AswCmctKernel(
                                                                L1TileShape, L0TileShape>;
     using Params = typename MatmulKernel::template Params<wqbmmv2_tiling::WqbmmV2AswBasicTilingData>;
     const wqbmmv2_tiling::WqbmmV2AswBasicTilingData& basicTiling = tiling->matMulTilingData;
-    // L2 cache 关闭枚举 -> bool（比较逻辑留在算子侧，公共库不依赖本算子枚举类型）
-    using L2Mode = wqbmmv2_tiling::L2CacheMode;
-    const auto l2CacheDisable = basicTiling.l2CacheDisable;
-    const bool aL2CacheDisable = (l2CacheDisable == L2Mode::ALL_L2_CACHE_DISABLE ||
-                                  l2CacheDisable == L2Mode::A_L2_CACHE_DISABLE);
-    const bool bL2CacheDisable = (l2CacheDisable == L2Mode::ALL_L2_CACHE_DISABLE ||
-                                  l2CacheDisable == L2Mode::B_L2_CACHE_DISABLE);
+    // shape 第 4 维置 0：batch 由 scheduler 从 tiling.batchDimAll 直接读取，
+    // l2CacheDisable 同样下沉到 scheduler 解析，入口不再额外读 tiling 字段
     Params params = {{static_cast<int64_t>(basicTiling.m), static_cast<int64_t>(basicTiling.n),
-                      static_cast<int64_t>(basicTiling.k), static_cast<int64_t>(tiling->batchDimAll)}, // shape
-                     {x, weight, y, bias, antiquantScale},                                             // gm addr
-                     {&basicTiling, aL2CacheDisable, bL2CacheDisable}}; // scheduler params
+                      static_cast<int64_t>(basicTiling.k), 0}, // shape
+                     {x, weight, y, bias, antiquantScale},     // gm addr
+                     {&basicTiling}};                          // scheduler params
     MatmulKernel mm;
     mm(params);
 }

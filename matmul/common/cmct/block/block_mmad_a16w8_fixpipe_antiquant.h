@@ -514,7 +514,7 @@ private:
     }
 
     __aicore__ inline void CopyOut(const AscendC::GlobalTensor<C_T>& cGlobal, uint64_t l0cOffset,
-                                   const AscendC::FixpipeParamsC310& fixpipeParams, uint16_t scaleBufId)
+                                   const AscendC::FixpipeParamsC310<>& fixpipeParams, uint16_t scaleBufId)
     {
         if constexpr (perChannelScale) {
             uint64_t scaleL1ByteOffset = scaleL1Base_ + scaleBufId * scaleL1BufBytes_;
