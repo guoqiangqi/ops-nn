@@ -1,5 +1,6 @@
 /** Copyright (c) 2026 Huawei Technologies Co., Ltd. */
-#include "swiglu_group_dual_quant_backward_tiling.h"
+#include "swiglu_group_quant_grad_with_dual_axis_tiling.h"
+#include "register/op_def_registry.h"
 
 #include <algorithm>
 #include <cstring>
@@ -7,10 +8,10 @@
 #include "log/log.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "util/math_util.h"
-#include "activation/swiglu_group_quant_grad/op_kernel/swiglu_group_quant_grad_tiling_key.h"
+#include "activation/swiglu_group_quant_grad_with_dual_axis/op_kernel/swiglu_group_quant_grad_with_dual_axis_tiling_key.h"
 
 using namespace ge;
-using namespace SwigluGroupQuantGradOp;
+using namespace SwigluGroupQuantGradWithDualAxisOp;
 
 namespace optiling {
 namespace {
@@ -19,12 +20,11 @@ constexpr int64_t INPUT_X = 1;
 constexpr int64_t INPUT_WEIGHT = 2;
 constexpr int64_t INPUT_Y_ORIGIN = 3;
 constexpr int64_t INPUT_GROUP_INDEX = 4;
-constexpr int64_t OUTPUT_GRAD_X = 0;
-constexpr int64_t OUTPUT_GRAD_WEIGHT = 1;
-constexpr int64_t OUTPUT_Y1 = 2;
-constexpr int64_t OUTPUT_SCALE1 = 3;
-constexpr int64_t OUTPUT_Y2 = 4;
-constexpr int64_t OUTPUT_SCALE2 = 5;
+constexpr int64_t OUTPUT_Y1 = 0;
+constexpr int64_t OUTPUT_SCALE1 = 1;
+constexpr int64_t OUTPUT_Y2 = 2;
+constexpr int64_t OUTPUT_SCALE2 = 3;
+constexpr int64_t OUTPUT_GRAD_WEIGHT = 4;
 constexpr int64_t ATTR_CLAMP_LIMIT = 0;
 constexpr int64_t ATTR_DIM = 1;
 constexpr int64_t ATTR_ALPHA = 2;
@@ -33,7 +33,7 @@ constexpr int64_t ATTR_INTERLEAVED = 4;
 constexpr int64_t ATTR_QUANT_MODE = 5;
 constexpr int64_t ATTR_DST_TYPE = 6;
 constexpr int64_t ATTR_BLOCK_SIZE = 7;
-constexpr int64_t QUANT_DUAL_AXIS_MX = 5;
+constexpr int64_t QUANT_DUAL_AXIS_MX = 1;
 constexpr int64_t FP8_E4M3FN = 36;
 constexpr int64_t FP8_E5M2 = 35;
 constexpr int64_t MX_BLOCK_SIZE = 32;
@@ -53,7 +53,7 @@ bool IsFp8Output(ge::DataType dtype)
 }
 } // namespace
 
-ge::graphStatus SwigluGroupQuantGradMxTiling::GetPlatformInfo()
+ge::graphStatus SwigluGroupQuantGradWithDualAxisMxTiling::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
@@ -70,7 +70,7 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluGroupQuantGradMxTiling::ParseAttrs()
+ge::graphStatus SwigluGroupQuantGradWithDualAxisMxTiling::ParseAttrs()
 {
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
@@ -104,7 +104,7 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::ParseAttrs()
     OP_CHECK_IF(*interleaved, OP_LOGE(context_->GetNodeName(), "interleaved=true is not supported"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(param_.quantMode != QUANT_DUAL_AXIS_MX,
-                OP_LOGE(context_->GetNodeName(), "MX tiling requires quant_mode=5"), return ge::GRAPH_FAILED);
+                OP_LOGE(context_->GetNodeName(), "MX tiling requires quant_mode=1"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(param_.dstType != FP8_E5M2 && param_.dstType != FP8_E4M3FN,
                 OP_LOGE(context_->GetNodeName(), "dst_type must be FLOAT8_E5M2(35) or FLOAT8_E4M3FN(36)"),
                 return ge::GRAPH_FAILED);
@@ -133,24 +133,25 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::ParseAttrs()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluGroupQuantGradMxTiling::CheckDtypes()
+ge::graphStatus SwigluGroupQuantGradWithDualAxisMxTiling::CheckDtypes()
 {
     auto gradY = context_->GetInputDesc(INPUT_GRAD_Y);
     auto x = context_->GetInputDesc(INPUT_X);
-    auto gradX = context_->GetOutputDesc(OUTPUT_GRAD_X);
     OP_CHECK_NULL_WITH_CONTEXT(context_, gradY);
     OP_CHECK_NULL_WITH_CONTEXT(context_, x);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, gradX);
     auto xType = x->GetDataType();
-    OP_CHECK_IF(!IsFloatInput(xType) || gradY->GetDataType() != xType || gradX->GetDataType() != xType,
+    OP_CHECK_IF(!IsFloatInput(xType) || gradY->GetDataType() != xType,
                 OP_LOGE(context_->GetNodeName(),
-                        "quant_mode=5 supports only matching FLOAT16/BF16 grad_y, x and grad_x"),
+                        "quant_mode=1 supports only matching FLOAT16/BF16 grad_y and x"),
                 return ge::GRAPH_FAILED);
 
     auto weight = context_->GetOptionalInputDesc(INPUT_WEIGHT);
     auto yOrigin = context_->GetOptionalInputDesc(INPUT_Y_ORIGIN);
     param_.hasWeight = weight == nullptr ? 0 : 1;
     param_.hasYOrigin = yOrigin == nullptr ? 0 : 1;
+    OP_CHECK_IF(param_.hasWeight != param_.hasYOrigin,
+                OP_LOGE(context_->GetNodeName(), "weight and y_origin must be provided together"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(weight != nullptr && yOrigin == nullptr,
                 OP_LOGE(context_->GetNodeName(), "y_origin must be provided when weight exists"),
                 return ge::GRAPH_FAILED);
@@ -170,6 +171,9 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::CheckDtypes()
 
     auto groupIndex = context_->GetOptionalInputDesc(INPUT_GROUP_INDEX);
     param_.hasGroupIndex = groupIndex == nullptr ? 0 : 1;
+    OP_CHECK_IF(groupIndex == nullptr && (weight != nullptr || yOrigin != nullptr),
+                OP_LOGE(context_->GetNodeName(), "weight and y_origin require group_index"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(groupIndex != nullptr && groupIndex->GetDataType() != ge::DT_INT64,
                 OP_LOGE(context_->GetNodeName(), "group_index must be int64"), return ge::GRAPH_FAILED);
 
@@ -191,20 +195,16 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::CheckDtypes()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluGroupQuantGradMxTiling::CheckShapes()
+ge::graphStatus SwigluGroupQuantGradWithDualAxisMxTiling::CheckShapes()
 {
     auto x = context_->GetInputShape(INPUT_X);
     auto gradY = context_->GetInputShape(INPUT_GRAD_Y);
-    auto gradX = context_->GetOutputShape(OUTPUT_GRAD_X);
     OP_CHECK_NULL_WITH_CONTEXT(context_, x);
     OP_CHECK_NULL_WITH_CONTEXT(context_, gradY);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, gradX);
     const auto& xShape = x->GetStorageShape();
     OP_CHECK_IF(xShape.GetDimNum() < 1 || xShape.GetDimNum() > 8 || xShape.GetShapeSize() <= 0,
                 OP_LOGE(context_->GetNodeName(), "x rank must be in [1, 8] and x must be non-empty"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(gradX->GetStorageShape() != xShape,
-                OP_LOGE(context_->GetNodeName(), "grad_x shape must equal x shape"), return ge::GRAPH_FAILED);
     int64_t gradYSize = gradY->GetStorageShape().GetShapeSize();
     OP_CHECK_IF(gradYSize <= 0 || gradYSize % param_.dimN != 0,
                 OP_LOGE(context_->GetNodeName(), "grad_y cannot be reshaped to [keep, H]"),
@@ -212,7 +212,7 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::CheckShapes()
     param_.keepRows = gradYSize / param_.dimN;
     OP_CHECK_IF(param_.keepRows != param_.totalRows,
                 OP_LOGE(context_->GetNodeName(),
-                        "quant_mode=5 requires grad_y to cover all T rows; group_index only groups MX quantization"),
+                        "quant_mode=1 requires grad_y to cover all T rows; group_index only groups MX quantization"),
                 return ge::GRAPH_FAILED);
 
     auto groupIndex = context_->GetOptionalInputShape(INPUT_GROUP_INDEX);
@@ -223,6 +223,21 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::CheckShapes()
                     OP_LOGE(context_->GetNodeName(), "group_index must be a non-empty 1D tensor"),
                     return ge::GRAPH_FAILED);
         param_.numGroups = shape.GetDim(0);
+        const gert::Tensor* groupIndexTensor = context_->GetOptionalInputTensor(INPUT_GROUP_INDEX);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, groupIndexTensor);
+        const int64_t* groupEnds = groupIndexTensor->GetData<int64_t>();
+        OP_CHECK_NULL_WITH_CONTEXT(context_, groupEnds);
+        int64_t previous = 0;
+        for (int64_t i = 0; i < param_.numGroups; ++i) {
+            OP_CHECK_IF(groupEnds[i] <= previous || groupEnds[i] > param_.totalRows,
+                        OP_LOGE(context_->GetNodeName(),
+                                "group_index must contain strictly increasing cumsum endpoints in (0, T]"),
+                        return ge::GRAPH_FAILED);
+            previous = groupEnds[i];
+        }
+        OP_CHECK_IF(previous != param_.totalRows,
+                    OP_LOGE(context_->GetNodeName(), "the last group_index endpoint must equal T"),
+                    return ge::GRAPH_FAILED);
     } else {
         OP_CHECK_IF(param_.keepRows != param_.totalRows,
                     OP_LOGE(context_->GetNodeName(), "without group_index, grad_y must cover all T rows"),
@@ -276,7 +291,7 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::CheckShapes()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluGroupQuantGradMxTiling::ComputeTiling()
+ge::graphStatus SwigluGroupQuantGradWithDualAxisMxTiling::ComputeTiling()
 {
     int64_t nTiles = Ops::Base::CeilDiv(param_.dimN, TILE_N);
     int64_t workBlocks = Ops::Base::CeilDiv(param_.keepRows, TILE_M) * nTiles;
@@ -304,7 +319,7 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::ComputeTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-void SwigluGroupQuantGradMxTiling::SetTilingKey()
+void SwigluGroupQuantGradWithDualAxisMxTiling::SetTilingKey()
 {
     const uint64_t tilingKey = GET_TPL_TILING_KEY(TPL_MX_MODE, static_cast<uint32_t>(param_.hasGroupIndex),
                                                   static_cast<uint32_t>(param_.hasWeight),
@@ -314,9 +329,9 @@ void SwigluGroupQuantGradMxTiling::SetTilingKey()
     context_->SetBlockDim(param_.usedCoreNum);
 }
 
-ge::graphStatus SwigluGroupQuantGradMxTiling::SaveTiling()
+ge::graphStatus SwigluGroupQuantGradWithDualAxisMxTiling::SaveTiling()
 {
-    SwigluGroupQuantGradMxTilingData tilingData{};
+    SwigluGroupQuantGradWithDualAxisMxTilingData tilingData{};
     tilingData.usedCoreNum = param_.usedCoreNum;
     tilingData.totalRows = param_.totalRows;
     tilingData.keepRows = param_.keepRows;
@@ -342,7 +357,7 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::SaveTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluGroupQuantGradMxTiling::DoTiling()
+ge::graphStatus SwigluGroupQuantGradWithDualAxisMxTiling::DoTiling()
 {
     if (GetPlatformInfo() != ge::GRAPH_SUCCESS) { return ge::GRAPH_FAILED; }
     if (ParseAttrs() != ge::GRAPH_SUCCESS) { return ge::GRAPH_FAILED; }
@@ -353,12 +368,29 @@ ge::graphStatus SwigluGroupQuantGradMxTiling::DoTiling()
     return SaveTiling();
 }
 
-ge::graphStatus TilingForSwigluGroupQuantGradMx(gert::TilingContext* context)
+ge::graphStatus TilingForSwigluGroupQuantGradWithDualAxisMx(gert::TilingContext* context)
 {
-    OP_CHECK_IF(context == nullptr, OP_LOGE("SwigluGroupQuantGradMx", "tiling context is null"),
+    OP_CHECK_IF(context == nullptr, OP_LOGE("SwigluGroupQuantGradWithDualAxisMx", "tiling context is null"),
                 return ge::GRAPH_FAILED);
-    SwigluGroupQuantGradMxTiling tiling(context);
+    SwigluGroupQuantGradWithDualAxisMxTiling tiling(context);
     return tiling.DoTiling();
 }
+
+
+static ge::graphStatus Tiling4SwigluGroupQuantGradWithDualAxis(gert::TilingContext* context)
+{
+    return TilingForSwigluGroupQuantGradWithDualAxisMx(context);
+}
+
+static ge::graphStatus TilingPrepare4SwigluGroupQuantGradWithDualAxis(gert::TilingParseContext* context)
+{
+    (void)context;
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_OPTILING(SwigluGroupQuantGradWithDualAxis)
+    .Tiling(Tiling4SwigluGroupQuantGradWithDualAxis)
+    .TilingParse<CoreCompileInfo>(TilingPrepare4SwigluGroupQuantGradWithDualAxis)
+    .TilingInputsDataDependency({INPUT_GROUP_INDEX});
 
 } // namespace optiling
