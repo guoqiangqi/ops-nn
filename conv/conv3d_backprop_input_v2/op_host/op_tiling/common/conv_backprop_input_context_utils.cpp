@@ -55,12 +55,13 @@ static bool IsFilterDxStorageNcdhw(const gert::TilingContext* context)
            ge::FORMAT_NCDHW;
 }
 
-static bool IsDirectFzEnabled(const gert::TilingContext* context, const ge::Format filterFormat, 
-    const ge::DataType xDtype, const ge::DataType wDtype)
+static bool IsDirectFzEnabled(const gert::TilingContext* context, const ge::Format filterFormat,
+                              const ge::DataType xDtype, const ge::DataType wDtype)
 {
     const bool isA16W8 = xDtype == ge::DT_FLOAT16 && wDtype == ge::DT_INT8;
+    // FZ 子格式（GetFormatFromSub）按 primary format 归一化后识别。
     return IsSocVersionFuse(context) && isA16W8 &&
-           filterFormat == ge::FORMAT_FRACTAL_Z;
+           static_cast<ge::Format>(ge::GetPrimaryFormat(filterFormat)) == ge::FORMAT_FRACTAL_Z;
 }
 
 bool IsSupportedDtypeForOutputPadding(const ge::DataType dtype)
@@ -553,7 +554,7 @@ bool CheckStorageFormat(const gert::TilingContext* context, size_t filter_input_
     auto y_format = static_cast<ge::Format>(ge::GetPrimaryFormat(y_desc->GetStorageFormat()));
     const auto op_name = context->GetNodeName();
     const bool isDirectFz = IsDirectFzEnabled(context, filter_desc->GetStorageFormat(),
-                                             out_backprop_desc->GetDataType(), filter_desc->GetDataType());
+                                              out_backprop_desc->GetDataType(), filter_desc->GetDataType());
 
     std::unordered_set<ge::Format> valid_out_bp_format;
     if ((IsArchAfter35(context) || IsSocVersionFuse(context)) &&
@@ -794,8 +795,7 @@ bool GetShapeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
                 return false);
     if (IsArchAfter35(context) || IsSocVersionFuse(context)) {
         OP_CHECK_IF(filter_ori_format != ge::FORMAT_NDHWC && filter_ori_format != ge::FORMAT_NCDHW &&
-                        filter_ori_format != ge::FORMAT_DHWCN &&
-                        !(isDirectFz && filter_ori_format == ge::FORMAT_NCHW),
+                        filter_ori_format != ge::FORMAT_DHWCN && !(isDirectFz && filter_ori_format == ge::FORMAT_NCHW),
                     OP_LOGE_FOR_INVALID_FORMAT(
                         op_name, "filter", ge::TypeUtils::FormatToSerialString(filter_ori_format).c_str(),
                         isDirectFz ? "NDHWC or NCDHW or DHWCN or NCHW" : "NDHWC or NCDHW or DHWCN"),
@@ -893,10 +893,10 @@ bool CalGroups(gert::TilingContext* context, OtherParams& otherParams, Conv3dBpI
         return false);
 
     if (IsArchAfter35(context) || IsSocVersionFuse(context)) {
-        bool invalidFilterFormat = runInfoV2.filterFormat != ge::FORMAT_NCDHW &&
-                                   runInfoV2.filterFormat != ge::FORMAT_NDHWC &&
-                                   runInfoV2.filterFormat != ge::FORMAT_DHWCN &&
-                                   runInfoV2.filterFormat != ge::FORMAT_FRACTAL_Z;
+        const auto filterPrimaryFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(runInfoV2.filterFormat));
+        bool invalidFilterFormat = filterPrimaryFormat != ge::FORMAT_NCDHW && filterPrimaryFormat != ge::FORMAT_NDHWC &&
+                                   filterPrimaryFormat != ge::FORMAT_DHWCN &&
+                                   filterPrimaryFormat != ge::FORMAT_FRACTAL_Z;
         bool invalidOutBackpropFormat = runInfoV2.outBackpropFormat != ge::FORMAT_NCDHW &&
                                         runInfoV2.outBackpropFormat != ge::FORMAT_NDHWC;
         bool invalidYFormat = runInfoV2.yFormat != ge::FORMAT_NCDHW && runInfoV2.yFormat != ge::FORMAT_NDHWC;
@@ -1199,8 +1199,8 @@ static bool ValidateDirectFzStorageShape(const gert::TilingContext* context, con
 static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, OtherParams& otherParams,
                      const optiling::OpTypeV2 opType)
 {
-    const bool isDirectFz =
-        IsDirectFzEnabled(context, runInfoV2.filterFormat, otherParams.a_dtype, otherParams.b_dtype);
+    const bool isDirectFz = IsDirectFzEnabled(context, runInfoV2.filterFormat, otherParams.a_dtype,
+                                              otherParams.b_dtype);
     const bool isDirectGroupFz = isDirectFz && runInfoV2.groups > 1;
     // A16W8 fractal_z 当前仅支持 filter 的逻辑 D=1。
     OP_CHECK_IF(isDirectFz && otherParams.b_shape.d != 1,
@@ -1254,9 +1254,9 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
             bool disableGroupEnlarge = static_cast<uint64_t>(ENLARGE_BUFFER_NUM) *
                                                (otherParams.co1g * otherParams.b_shape.h * otherParams.b_shape.w *
                                                 otherParams.ci1g * kBlockSize * otherParams.b_shape.c0) *
-                                           runInfoV2.b_dtype_bytes +
-                                       REG_SIZE >
-                                   context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->ub_size;
+                                               runInfoV2.b_dtype_bytes +
+                                           REG_SIZE >
+                                       context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->ub_size;
 
             bool nonExtendedDtype = (filter_desc->GetDataType() == ge::DT_FLOAT8_E4M3FN ||
                                      filter_desc->GetDataType() == ge::DT_HIFLOAT8 ||

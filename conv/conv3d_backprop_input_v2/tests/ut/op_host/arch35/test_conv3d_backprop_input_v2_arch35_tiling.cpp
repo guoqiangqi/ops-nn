@@ -2523,7 +2523,7 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, direct_fz_b1_full_k_capacity_need_no
         uint64_t bMatrixByteSize = 0;
 
         // A16W8（int8 filter，c0=32）：L1 容量 320 可覆盖实际 K=288（CeilAlign(32,32)*9）。
-        EXPECT_TRUE(tiling.ValidateDirectFzB1Copy(l1Params, l0Params, bMatrixByteSize));
+        EXPECT_TRUE(tiling.ValidateLoadB1Copy(l1Params, l0Params, bMatrixByteSize));
         EXPECT_EQ(bMatrixByteSize, 5120);
     });
 }
@@ -2551,7 +2551,7 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, direct_fz_b1_enumerates_last_physica
         uint64_t bMatrixByteSize = 0;
 
         // 覆盖普通组 Cin=32 和尾组 Cin=16。
-        EXPECT_TRUE(tiling.ValidateDirectFzB1Copy(l1Params, l0Params, bMatrixByteSize));
+        EXPECT_TRUE(tiling.ValidateLoadB1Copy(l1Params, l0Params, bMatrixByteSize));
         EXPECT_EQ(bMatrixByteSize, 1024);
     });
 }
@@ -2589,7 +2589,8 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, group_load_route_keys_normal)
 TEST_F(Conv3DBackpropInputV2TilingRunTime3, group_load_route_keys_a16w8)
 {
     TestOneParamCase(cases_params_950[0], [](gert::TilingContext* context) {
-        constexpr uint32_t directFzGmToL1 = 5;
+        // A16W8 fractal_z 复用 GM_TO_L1 既有 tilingKey 路由（不新增选择子），kernel 侧由 LoadB1FractalZ 区分。
+        constexpr uint32_t gmToL1 = 0;
         Ops::NN::Conv::Conv3DDXV2InnerProductTiling tiling(context);
         tiling.opType_ = optiling::OpTypeV2::kExtendConvTranspose;
         Ops::NN::Conv::L0TilingParams l0Params;
@@ -2600,12 +2601,12 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, group_load_route_keys_a16w8)
 
         // A16W8 fractal_z 路由（ORIGIN/ENLARGE，均为 NO_TRANSPOSE_NO_REVERSE）。
         for (const auto& route :
-             {std::pair<uint8_t, uint64_t>{Ops::NN::Conv::TILING_GROUP_MODE_ORIGIN, 0x0B000000ULL},
-              std::pair<uint8_t, uint64_t>{Ops::NN::Conv::TILING_GROUP_MODE_ENLARGE, 0x0B010000ULL}}) {
+             {std::pair<uint8_t, uint64_t>{Ops::NN::Conv::TILING_GROUP_MODE_ORIGIN, 0x1000000ULL},
+              std::pair<uint8_t, uint64_t>{Ops::NN::Conv::TILING_GROUP_MODE_ENLARGE, 0x1010000ULL}}) {
             tiling.groupConvMode_ = route.first;
             tiling.loadB1Condition_ = tiling.GetLoadB1Condition();
             tiling.loadB2Condition_ = tiling.GetLoadB2Condition(l1Params, l0Params);
-            EXPECT_EQ(tiling.loadB1Condition_, directFzGmToL1);
+            EXPECT_EQ(tiling.loadB1Condition_, gmToL1);
             EXPECT_EQ(tiling.loadB2Condition_, Ops::NN::Conv::B2_NO_TRANSPOSE_NO_REVERSE);
             EXPECT_EQ(tiling.groupConvMode_, route.first);
             EXPECT_EQ(tiling.GetTilingKey(), route.second);

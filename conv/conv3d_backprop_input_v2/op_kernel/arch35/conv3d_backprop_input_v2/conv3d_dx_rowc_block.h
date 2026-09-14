@@ -43,7 +43,7 @@ public:
     {
         InitTilingData(tilingData);
 
-        if (!enableC04Flag && !this->needRuntimeGroupTransdata && !this->useUbAccumForSplitK_) {
+        if (!enableC04Flag && !this->EnableVecGroupEnlarge() && !this->useUbAccumForSplitK_) {
             if ASCEND_IS_AIV_SHOULD_RETURN {
                 return;
             }
@@ -101,7 +101,7 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (!enableC04Flag && !this->needRuntimeGroupTransdata && !this->useUbAccumForSplitK_) {
+        if (!enableC04Flag && !this->EnableVecGroupEnlarge() && !this->useUbAccumForSplitK_) {
             if ASCEND_IS_AIV_SHOULD_RETURN {
                 return;
             }
@@ -279,7 +279,7 @@ protected:
         const auto* tiling = this->tiling_;
         this->singleShapeM_ = tiling->singleCoreM;
         if (unlikely(tiling->group > 1)) {
-            if constexpr (b1Condition == TPL_GM_TO_L1 || b1Condition == TPL_FZ_GM_TO_L1) {
+            if constexpr (b1Condition == TPL_GM_TO_L1) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->coutG) * tiling->hk * tiling->wk;
             } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->coutG) * tiling->wk;
@@ -287,7 +287,7 @@ protected:
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->coutG);
             }
         } else {
-            if constexpr (b1Condition == TPL_GM_TO_L1 || b1Condition == TPL_FZ_GM_TO_L1) {
+            if constexpr (b1Condition == TPL_GM_TO_L1) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->cout) * tiling->hk * tiling->wk;
             } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->cout) * tiling->wk;
@@ -297,7 +297,7 @@ protected:
         }
         // 开启 split cout 同时 split Hk 或 split HkWk 时 Cout 置为 1
         if (tiling->enableSplitK) {
-            if constexpr (b1Condition == TPL_GM_TO_L1 || b1Condition == TPL_FZ_GM_TO_L1) {
+            if constexpr (b1Condition == TPL_GM_TO_L1) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->kSegment) * tiling->hk * tiling->wk;
             } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->kSegment) * tiling->wk;
