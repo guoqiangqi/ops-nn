@@ -9,8 +9,8 @@
  *  2. **CPU 仿真的 512 KB L1 下成立。** 仿真把 L1 截在 512 KB
  *     （kernel_utils_mode_cpu.h:283），比真机的 1 MB 紧一倍。这里全部按 512 KB 选，
  *     真机上只会更宽松。
- *  3. **golden 的算量可控。** 每个 case 的 MAC 都在千万级以内，28 个加起来约
- *     2.3 亿 —— CPU golden 几秒钟跑完。大形状（288x112 那种）留给上板的
+ *  3. **golden 的算量可控。** 每个 case 的 MAC 都在千万级以内，整表的
+ *     CPU golden 可在单次 UT 中完成。大形状（288x112 那种）留给上板的
  *     harness，那边不需要 CPU golden 逐点比。
  *  4. **覆盖每一个会改变代码路径的维度：**
  *       kernel      1x1 / 2x2 / 3x3 / 5x5 / 7x7 / 1x3 / 3x1 / 3x5
@@ -78,6 +78,11 @@ inline const std::vector<Case>& AllCases()
         // conv2 的 stride 大于 kernel，一个 chunk 只出一行输出的一段列。
         {"按 W 分核 c2=2",      1,  32,  5, 200,   32,    2,  3, 3,  1, 7,   0,  0,  0,  0,  true,  true},
         {"按 W 分核 c2=32",     1,  32,  5, 200,   32,   32,  3, 3,  1, 7,   0,  0,  0,  0,  false, true},
+        // Each W segment produces three 31-position conv1 rows.  Splitting the
+        // old 93-position tile as 16/77 keeps the same 96 aligned M positions,
+        // gives both Fixpipe writes 512-byte-aligned starts, and exposes a 3/5-row
+        // fmap load pipeline.
+        {"W-split fmap pipeline", 1,  32,  5, 278,   32,    2,  3, 3,  1, 7,   0,  0,  0,  0,  true,  true},
     };
     return kCases;
 }

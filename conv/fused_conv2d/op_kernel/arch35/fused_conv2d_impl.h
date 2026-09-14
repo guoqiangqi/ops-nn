@@ -53,14 +53,15 @@
  *
  * MTE2 的排布
  * ----------
- * MTE2 是一条**顺序**流水，所以「什么时候发」等价于「谁排在谁前面」。一个 chunk
- * 要搬三样：fm（本 band 的输入）、w1、w2。conv1 只等 fm 和 w1，conv2 才要 w2 ——
- * 于是 w2 排在 fm 后面、用自己的 MTE2->MTE1 事件，整个 conv1 期间它一直在飞，
- * 到 conv2 开头才落地。w2 占一个 chunk 全部 MTE2 搬运的 26%~46%（随形状），
- * 上一版把它放在前缀里，等于让 conv1 先干等它搬完。
+ * W-split 且 w1 常驻 L0B 时，tiling 把原来的单个 conv1 M tile 切成两拍。切点是
+ * 16 个 M 位置对齐的，因此不增加 Cube 的对齐后计算量，同时第二拍 Fixpipe 的
+ * L1 目的地址也是 512 B 对齐。kernel 只搬第一拍需要的输入行，然后在这拍的
+ * MTE1/Cube 期间预取剩余行；每个输入字节和每个输出位置仍只处理一次。
  *
- * 还没盖住的是 fm 自己（每 chunk 最大的一笔）。要盖它得把它按 conv1 的 M 分块
- * 切成几段边搬边算，或者双缓冲 —— 后者要多一份 fm 的 L1，而 L1 已经占到 91%。
+ * w2 和第二拍 fmap 由一条 MTE1->MTE2 反向事件启动：第一条 img2col 退役后
+ * 才允许这两笔 MTE2 开始。仅在 C++ 里把 MTE2->MTE1 wait 写到 w2 之前不够，
+ * ccec 会合法地把互相独立的 w2 MTE2 重排到该 wait 之前；反向硬件事件才能
+ * 把「conv1 已经开始」变成编译器不能跨过的真依赖。
  *
  * bias 走 BT
  * ----------
@@ -86,6 +87,40 @@ __aicore__ inline void MmadBarrier()
 #if FC2D_MBARRIER
     PipeBarrier<PIPE_M>();
 #endif
+}
+
+// A conv1 M tile may cover one or more complete output rows.  Return the
+// number of real fmap rows that must have arrived for its last output row.
+// Padding is virtual and therefore does not trigger a GM load.
+__aicore__ inline int FmRowsForConv1Tile(const S::BandLite& bd, const S::TileSpec& tiles, int tile,
+                                        int stride1, int kh)
+{
+    const int mLast = S::TileRow0(tiles, tile) + S::TileRows(tiles, tile) - 1;
+    const int outRowLast = mLast / bd.wSub;
+    const int rows = outRowLast * stride1 - bd.padT1 + kh;
+    return Min(bd.xRows, Max(0, rows));
+}
+
+// Load a previously-unloaded row interval into its final NC1HWC0 position.
+// The destination C1 stride always describes the whole band, so later rows can
+// be appended without moving or rewriting the prefix already consumed by MTE1.
+template <typename T>
+__aicore__ inline void LoadFmRows(LocalTensor<T> fm, GlobalTensor<T> x, int xImgBase, const S::BandLite& bd,
+                                 int ci, int hi, int wi, int c0, int row0, int rows)
+{
+    if (rows <= 0) {
+        return;
+    }
+    const int posAll = bd.xRows * bd.wIn;
+    if (bd.wIn == wi) {
+        GM2L1_DN2NZ(fm[row0 * bd.wIn * c0], x[xImgBase + (bd.xRow0 + row0) * wi], ci, rows * wi, hi * wi,
+                    posAll);
+        return;
+    }
+    for (int r = row0; r < row0 + rows; ++r) {
+        GM2L1_DN2NZ(fm[r * bd.wIn * c0], x[xImgBase + (bd.xRow0 + r) * wi + bd.xCol0], ci, bd.wIn,
+                    hi * wi, posAll);
+    }
 }
 
 // tiling 下发给 kernel 的全部东西：一份算好的几何 + 逐层的量化配置。
@@ -174,7 +209,10 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     SEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_L1FREE0> l1Free0;
     SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY0> l1Ready0;
     SEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_L1FREE1> l1Free1;
-    SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY1> l1Ready1;
+    // Reverse edge used once per streamed chunk: MTE2 may enqueue w2/next-fmap
+    // only after conv1's first img2col has actually reached MTE1.
+    SEvent<PIPE_MTE1, PIPE_MTE2, false, EVID_MTE2LAUNCH> mte2Launch;
+    DEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY1_A, EVID_L1READY1_B> l1Ready1;
     // w2 单独一个 MTE2->MTE1 事件：conv1 不等它，conv2 才等。见下面灌 w2 那段。
     SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READYW2> l1ReadyW2;
     SEvent<PIPE_M, PIPE_MTE1, true, EVID_L0FREE0> l0Free0;
@@ -345,46 +383,29 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // 的图读。两者必须是同一个量 —— 见 geometry.h 顶部那段布局恒等式。
         const int midM = bd.m1;
 
-        // ---- A 相位：把这个 chunk 要的那块 x 从 GM(NCHW) 排进 L1(NC1HWC0) ----
-        // nValue 是通道内连续的位置数；dValue = ci 是通道数，源跨度是一整个通道
-        // 平面 hi*wi。dstNzC0Stride 决定两条 C1 strip 相距多远，必须等于这块 L1
-        // 图的**全部**位置数 —— 和下面 img2col 传的 l1H x l1W 是同一个数。
+        // ---- A phase: publish only the fmap prefix required by conv1 tile 0 ----
+        // Two-beat W-split tiles use a monotonic prefix.  Other geometries keep
+        // the original one-shot load, so row-only/folded-weight cases are unchanged.
         l1Free1.wait();
-        if (bd.wIn == wi) {
-            // 整幅宽度：一行接一行本来就是连续的，一条就够。
-            GM2L1_DN2NZ(fm, x[xImgBase + bd.xRow0 * wi], ci, bd.xRows * wi, hi * wi);
-        } else {
-            // 切了列：一行里只要 [xCol0, xCol0+wIn) 这一段，而行与行之间在 GM 里
-            // 隔着整整 wi —— 不连续，只能一行一条。dstNzC0Stride 仍然按整块给。
-            const int posAll = bd.xRows * bd.wIn;
-            for (int r = 0; r < bd.xRows; ++r) {
-                GM2L1_DN2NZ(fm[r * bd.wIn * c0], x[xImgBase + (bd.xRow0 + r) * wi + bd.xCol0],
-                            ci, bd.wIn, hi * wi, posAll);
-            }
+        const bool streamFm = bd.t1.splitFirst != 0;
+        int fmRowsLoaded = streamFm ? FmRowsForConv1Tile(bd, bd.t1, 0, stride1, kh) : bd.xRows;
+        LoadFmRows(fm, x, xImgBase, bd, ci, hi, wi, c0, 0, fmRowsLoaded);
+        if (fmRowsLoaded > 0) {
+            l1Ready1.set();
+            // Emit the consumer wait immediately.  Placing w2 before this wait made
+            // the real 5102 front end drain w2 before conv1 became runnable.
+            l1Ready1.wait();
         }
-        l1Ready1.set();
-        // ---- w2：唯一一次，排在 fm 后面，让 conv1 把它盖住 ----------------
-        // 这一段的位置是**算出来的，不是随手放的**，三个约束卡死了它：
-        //
-        //   1. MTE2 是一条顺序流水。放在前缀里（fm 之前）不是「提前搬」，是
-        //      「插队」—— conv1 要等的是 fm，而 fm 排在 w2 后面，等于白等一次
-        //      w2 的搬运时间。上一版就是这样，w2 占每个 chunk 全部 MTE2 搬运的
-        //      26%~46%（形状不同），而且一点没被盖住。
-        //   2. conv1 不能等它。所以 w2 用**自己的** MTE2->MTE1 事件，
-        //      l1Ready1 只管 fm；MTE1 拿到 fm 就去做 img2col，MTE2 这边继续搬 w2。
-        //   3. conv2 的第一条 L0NZ2NZ 之前必须等到。就在下面 conv2 相位开头。
-        //
-        // 只在本核第一个 chunk 灌：w2l1 那段 L1 之后谁也不会去写。更早的一版是
-        // 每个 chunk 重灌一次（为了盖延迟），那对第一个 chunk 有意义，对后面
-        // 每一个都是白搬 —— 现在两头都占上了。
-        //
-        // 信用账：set 和 wait 都只在 chunk == cLo 这一支，各一次。上面那个
-        // 「t1.n == 0 就 break」在这两行之前，所以不会出现 set 了没 wait。
-        if (chunk == cLo) {
+        bool fmRowsPending = false;
+
+        // If conv1 has no work beyond its first img2col, there is nothing with
+        // which w2 could overlap.  Keep that degenerate case as an eager load;
+        // otherwise a reverse MTE1->MTE2 edge below launches it after img2col 0.
+        const bool delayW2 = chunk == cLo && bd.t1.n * l0bChunks1 * tilesPerChunk1 > 1;
+        if (chunk == cLo && !delayW2) {
             GM2L1(w2l1, w2, 1, g.w2Elems * ELEM_BYTES / 32, 0, 0);
             l1ReadyW2.set();
         }
-        l1Ready1.wait();
 
         midFree.wait();
 
@@ -422,6 +443,13 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             const int m0_1 = S::TileRow0(bd.t1, ct);
             const int mCt = S::TileRows(bd.t1, ct);
 
+            // The previous tile issued this wait's producer while its own
+            // MTE1/Cube chain was running.  Two alternating event IDs prevent a
+            // fast MTE2 producer from overwriting an unconsumed credit.
+            if (rep1 == 0 && fmRowsPending) {
+                l1Ready1.wait();
+                fmRowsPending = false;
+            }
             for (int hc = 0; hc < l0bChunks1; ++hc) {
                 if (!w1Resident) {
                     if (l0bFirst) {
@@ -452,6 +480,29 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                     // padT1 / padB1 补，左右是整宽灌进来的 —— 全在 ix1 里。
                     IMG2COL_RUN<FmT>(ix1, l0a.get(sl), fm, k0, m0_1, tileK1, mCt);
                     l0Ready1.set();
+
+                    // Source order alone was insufficient: ccec legally moved the
+                    // independent w2 MTE2 ahead of the earlier MTE1 wait.  This
+                    // reverse event is a real hardware dependency, so both w2 and
+                    // the remaining fmap rows start only after img2col 0 retires.
+                    if (rep1 == 0 && ct == 0 && hc == 0 && t == 0 && (delayW2 || streamFm)) {
+                        mte2Launch.set();
+                        mte2Launch.wait();
+                        if (delayW2) {
+                            GM2L1(w2l1, w2, 1, g.w2Elems * ELEM_BYTES / 32, 0, 0);
+                            l1ReadyW2.set();
+                        }
+                        if (streamFm && bd.t1.n > 1) {
+                            const int rowsNeeded = FmRowsForConv1Tile(bd, bd.t1, 1, stride1, kh);
+                            if (rowsNeeded > fmRowsLoaded) {
+                                LoadFmRows(fm, x, xImgBase, bd, ci, hi, wi, c0, fmRowsLoaded,
+                                           rowsNeeded - fmRowsLoaded);
+                                fmRowsLoaded = rowsNeeded;
+                                l1Ready1.set();
+                                fmRowsPending = true;
+                            }
+                        }
+                    }
                     l0Ready1.wait();
                     if (hc == 0 && t == 0) {
                         // 每个子块的第一条 mmad 负责给 L0C 定初值 —— 它们是各自独立的

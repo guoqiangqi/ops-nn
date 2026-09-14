@@ -152,13 +152,18 @@ struct TileSpec {
     int base;  // 每块至少几个单位
     int extra; // 前 extra 块各多一个单位
     int gran;  // 一个单位几行
+    // splitFirst != 0 is the two-beat fmap pipeline form.  The first M extent
+    // is 16-position aligned so the second Fixpipe destination starts on a
+    // 512-byte boundary (one M position is always 32 bytes in NC1HWC0).
+    int splitFirst;
+    int total;
 };
 
 FC2D_GEOM_CE TileSpec MakeTileSpec(int total, int maxRows, int gran)
 {
     // 聚合初始化，不是先声明再赋值：constexpr 函数里默认初始化的局部量
     // 「永远产生不了常量表达式」，clang 直接把整个函数判成非法的 constexpr。
-    TileSpec s = {0, 0, 0, gran};
+    TileSpec s = {0, 0, 0, gran, 0, total};
     if (total <= 0 || gran <= 0 || maxRows < gran || (total % gran) != 0) {
         return s;
     }
@@ -175,8 +180,20 @@ FC2D_GEOM_CE TileSpec MakeTileSpec(int total, int maxRows, int gran)
 }
 
 // 第 i 块有几行 / 从第几行开始。device 侧就用这两个，不建表。
-FC2D_GEOM_CE int TileRows(const TileSpec& s, int i) { return (s.base + (i < s.extra ? 1 : 0)) * s.gran; }
-FC2D_GEOM_CE int TileRow0(const TileSpec& s, int i) { return (s.base * i + MinI(i, s.extra)) * s.gran; }
+FC2D_GEOM_CE int TileRows(const TileSpec& s, int i)
+{
+    if (s.splitFirst != 0) {
+        return i == 0 ? s.splitFirst : s.total - s.splitFirst;
+    }
+    return (s.base + (i < s.extra ? 1 : 0)) * s.gran;
+}
+FC2D_GEOM_CE int TileRow0(const TileSpec& s, int i)
+{
+    if (s.splitFirst != 0) {
+        return i == 0 ? 0 : s.splitFirst;
+    }
+    return (s.base * i + MinI(i, s.extra)) * s.gran;
+}
 
 // 展开的表。**只有 host 和 UT 用**（tiling 的逐 band 校验、golden 对账）。
 // 它必须和 TileRows/TileRow0 逐项相等 —— 这一条由 UT 钉住，不靠人看。
@@ -186,9 +203,8 @@ struct TileTable {
     int row0[MAX_M_TILES];
 };
 
-FC2D_GEOM_FN TileTable MakeTiles(int total, int maxRows, int gran)
+FC2D_GEOM_FN TileTable ExpandTiles(const TileSpec& s)
 {
-    const TileSpec s = MakeTileSpec(total, maxRows, gran);
     TileTable t;
     t.n = s.n;
     for (int i = 0; i < MAX_M_TILES; ++i) {
@@ -196,6 +212,33 @@ FC2D_GEOM_FN TileTable MakeTiles(int total, int maxRows, int gran)
         t.row0[i] = (i < s.n) ? TileRow0(s, i) : 0;
     }
     return t;
+}
+
+FC2D_GEOM_FN TileTable MakeTiles(int total, int maxRows, int gran)
+{
+    return ExpandTiles(MakeTileSpec(total, maxRows, gran));
+}
+
+// Select conv1 M tiles.  The original flat-position split remains the fallback
+// for row-only decomposition, folded L0B weights, and shapes whose complete M
+// rectangle does not fit one L0A/L0C tile.  In the eligible W-split case the
+// old geometry has exactly one tile.  Split that tile once, at the last
+// 16-position boundary in the first output row.  This gives the first beat a
+// strict fmap-row prefix while preserving both the logical and aligned Cube M
+// work.  The aligned split also makes the second mid Fixpipe address legal.
+FC2D_GEOM_CE TileSpec MakeConv1TileSpec(int midReal, int wSub, int mMax1, int l0bChunks1, int nwseg)
+{
+    const int total = midReal * wSub;
+    TileSpec s = MakeTileSpec(total, mMax1, 1);
+    if (nwseg > 1 && l0bChunks1 == 1 && midReal > 1 && total <= mMax1 && wSub >= MMAD_M0) {
+        const int split = wSub / MMAD_M0 * MMAD_M0;
+        if (split > 0 && split < total &&
+            Align(split, MMAD_M0) + Align(total - split, MMAD_M0) == Align(total, MMAD_M0)) {
+            s.n = 2;
+            s.splitFirst = split;
+        }
+    }
+    return s;
 }
 
 // ---------------------------------------------------------------------------
@@ -635,7 +678,7 @@ FC2D_GEOM_FN void MakeBandLite(const FlatGeom& f, int band, int wg, BandLite& b)
     // conv1 的 M 空间：midReal 行 x wSub 列的**全部位置**，可以切到行内 —— mid 在
     // L1 里就是这么连续排的（行距 wSub），所以扁平区间直接对应一块矩形。
     b.m1 = b.midReal * b.wSub;
-    b.t1 = MakeTileSpec(b.m1, f.mMax1, 1);
+    b.t1 = MakeConv1TileSpec(b.midReal, b.wSub, f.mMax1, f.l0bChunks1, f.nwseg);
 
     b.rowsPerRun = (b.outCols == f.wo2) ? f.hb : 1;
     b.mRun = b.rowsPerRun * b.outCols;
@@ -714,7 +757,7 @@ FC2D_GEOM_FN Band MakeBand(const Geometry& g, int chunk)
     b.mRun = lb.mRun;
     b.nRun = lb.nRun;
     b.m1 = lb.m1;
-    b.t1 = MakeTiles(lb.m1, g.mMax1, 1);
+    b.t1 = ExpandTiles(lb.t1);
     b.t2 = MakeTiles(lb.mRun, g.mMax2, 1);
     return b;
 }
@@ -834,7 +877,7 @@ FC2D_GEOM_FN int DeriveWith(const Params& p, int hb, int nwseg, int l1Budget, Ge
         if (midReal <= 0) {
             return RJ_MIDROWS;
         }
-        if (MakeTileSpec(midReal * g.wSubMax, g.mMax1, 1).n == 0) {
+        if (MakeConv1TileSpec(midReal, g.wSubMax, g.mMax1, g.l0bChunks1, g.nwseg).n == 0) {
             return RJ_M_TILES;
         }
     }
