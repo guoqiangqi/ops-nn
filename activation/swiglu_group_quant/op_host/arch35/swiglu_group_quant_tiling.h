@@ -99,5 +99,46 @@ private:
     platform_ascendc::SocVersion socVersion_ = platform_ascendc::SocVersion::ASCEND910B;
 };
 
+enum SwigluGroupQuantWithAttrsFlag : uint32_t {
+    WITH_ATTRS_HAS_WEIGHT = 1U << 0,
+    WITH_ATTRS_HAS_CLAMP = 1U << 2,
+    WITH_ATTRS_OUTPUT_ORIGIN = 1U << 3,
+};
+
+class SwigluGroupQuantWithAttrsTiling {
+public:
+    explicit SwigluGroupQuantWithAttrsTiling(gert::TilingContext* context) : context_(context) {}
+    ge::graphStatus DoOpTiling();
+
+private:
+    ge::graphStatus ReadPlatform();
+    ge::graphStatus ReadContract();
+    ge::graphStatus ValidateOutputs() const;
+    ge::graphStatus BuildPlan();
+    ge::graphStatus Commit();
+    void FillTilingData();
+
+    gert::TilingContext* context_ = nullptr;
+    SwigluGroupQuantWithAttrsTilingData data_;
+    uint64_t coreCount_ = 0;
+    uint64_t ubSize_ = 0;
+    uint64_t workspaceSize_ = 0;
+    ge::DataType inputType_ = ge::DT_UNDEFINED;
+    ge::DataType weightType_ = ge::DT_FLOAT;
+    ge::DataType dstType_ = ge::DT_UNDEFINED;
+    int64_t t_ = 0;
+    int64_t h_ = 0;
+    float alpha_ = 1.702f;
+    float bias_ = 1.0f;
+    float clampLimit_ = -1.0f;
+    uint32_t flags_ = 0;
+    int64_t rowOfFormerBlock_ = 0;
+    int64_t rowOfTailBlock_ = 0;
+    int64_t rowFactor_ = 1;
+    int64_t dFactor_ = 0;
+    int64_t plannedBytes_ = 0;
+    int64_t usedCoreCount_ = 0;
+};
+
 } // namespace optiling
 #endif // SWIGLU_GROUP_QUANT_TILING_H
