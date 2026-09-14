@@ -456,6 +456,7 @@ __aicore__ inline void QuantizeRoute1AndCollectAxis2Max(const LocalTensor<fp8_e4
         (__ubuf__ float*)invScaleAndMax.GetPhyAddr(), rows, uStride, yStride, invScaleStride);
 }
 
+template <bool shortRows>
 __simd_vf__ inline void PrepareScale2FromMaxAndQuantizeVf(
     __ubuf__ float* uAddr, __ubuf__ fp8_e4m3fn_t* yAddr, __ubuf__ uint8_t* scaleAddr,
     __ubuf__ float* axis2MaxAddr, uint16_t rows, uint32_t cols, uint32_t uStride, uint32_t yStride)
@@ -522,7 +523,7 @@ __simd_vf__ inline void PrepareScale2FromMaxAndQuantizeVf(
         Select(reciprocalBits, zero, reciprocalBits, zeroMax);
         Or(reciprocal0, reciprocalBits, zero, all);
 
-        if (rows <= 32) {
+        if constexpr (shortRows) {
             // A short final row-pair has no second 32-row half.  Quantize the real half while reciprocal0 is live
             // and materialize the unused scale lane as zero; carrying reciprocal0 across the full max1 path made
             // single-row group tails intermittently consume the zero reciprocal intended for the absent half.
@@ -587,9 +588,17 @@ __aicore__ inline void PrepareScale2FromMaxAndQuantize(const LocalTensor<float>&
 {
     const uint32_t uStride = SwigluGroupQuant::RoundUp<float>(cols);
     const uint32_t yStride = SwigluGroupQuant::RoundUp<fp8_e4m3fn_t>(cols);
-    AscendC::VF_CALL<PrepareScale2FromMaxAndQuantizeVf>(
-        (__ubuf__ float*)u.GetPhyAddr(), (__ubuf__ fp8_e4m3fn_t*)y.GetPhyAddr(), (__ubuf__ uint8_t*)scale.GetPhyAddr(),
-        (__ubuf__ float*)axis2Max.GetPhyAddr(), rows, cols, uStride, yStride);
+    if (rows <= 32) {
+        AscendC::VF_CALL<PrepareScale2FromMaxAndQuantizeVf<true>>(
+            (__ubuf__ float*)u.GetPhyAddr(), (__ubuf__ fp8_e4m3fn_t*)y.GetPhyAddr(),
+            (__ubuf__ uint8_t*)scale.GetPhyAddr(), (__ubuf__ float*)axis2Max.GetPhyAddr(), rows, cols, uStride,
+            yStride);
+    } else {
+        AscendC::VF_CALL<PrepareScale2FromMaxAndQuantizeVf<false>>(
+            (__ubuf__ float*)u.GetPhyAddr(), (__ubuf__ fp8_e4m3fn_t*)y.GetPhyAddr(),
+            (__ubuf__ uint8_t*)scale.GetPhyAddr(), (__ubuf__ float*)axis2Max.GetPhyAddr(), rows, cols, uStride,
+            yStride);
+    }
 }
 } // namespace SwigluGroupQuantV2Kernel
 

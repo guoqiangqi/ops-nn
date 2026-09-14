@@ -101,13 +101,13 @@ uses a V2-only FP32 numerical policy so optional row weights are not silently
 cast to the dtype of `x`. Its shared exponent follows the preserved Golden's BF16-rounded amax rule,
 and exact input negative zero is canonicalized like the Golden.
 
-At the worst single-axis FP4 tile (`64 x 128`, with weight), Host plans 155,072
-bytes of UB: 65,536 input queues, 32,768 FP32 U, 43,328 packed-output/FP32/FP4
-scratch, 640 scale queue, 4,096 reciprocal scratch, 512 weight queue and 8,192
-guard bytes. The weight allowance covers the worst-case double-buffered FP32
-queue; B16 weights need only the smaller B16 queue and are widened in registers.
-Host rejects a plan larger than the platform UB. Single-axis never
-allocates route-2 resources.
+With the final `32 x 512` FP8 single-axis tile and FP32 weight, Host plans
+250,624 bytes of UB: 131,072 input queues, 65,536 FP32 U, 32,768 output queues,
+4,608 scale queue, 8,192 reciprocal scratch, 256 weight queue and 8,192 guard
+bytes. The FP4/output-origin row cap is 16; its worst combined FP4 + origin +
+weight plan is 187,392 bytes. The dual `64 x 128` task with double-buffered
+inputs and FP32 weight plans 128,768 bytes. Host rejects a plan larger than the
+platform UB. Single-axis never allocates route-2 resources.
 
 Optional-input dtypes are absent from the packaged `simplifiedKey`. Separate
 FP16/BF16/FP32-weight binaries would therefore collide and could dispatch an
@@ -130,6 +130,38 @@ became an overload of `SwigluGroupQuant`; `dim` and `interleaved` were narrowed 
 `-1` and `false`; and the single-axis destination set was expanded from the r2
 E4-only text to all V1 mode-1 types at the user's direction. P01-P09 remain design
 choices pending upstream confirmation, not author-confirmed requirements.
+
+## Performance tuning on A5-222
+
+All values below are `msprof` AICore task duration, averaged over the last 10
+calls after 3 warmups on physical device 1. Each retained candidate was profiled
+twice. Comparisons are against the same-device pre-tuning package, not against a
+small-operator chain.
+
+| Path and output shape | Baseline (us) | Final two-run mean (us) | Change |
+|---|---:|---:|---:|
+| single `[512,4096]` | 10.928 | 10.089 | -7.7% |
+| single `[2048,4096]` | 26.577 | 25.488 | -4.1% |
+| single `[512,16384]` | 30.735 | 27.185 | -11.5% |
+| dual `[512,4096]` | 17.507 | 17.261 | -1.4% |
+| dual `[2048,4096]` | 40.861 | 39.833 | -2.5% |
+| dual `[512,16384]` | 38.556 | 37.078 | -3.8% |
+
+Retained changes are: widen the single-axis tile from 256 to 512 columns while
+reducing its row factor to fit the measured UB budget; double-buffer and
+prefetch dual input tasks; and dispatch the dual route-2 short-row case outside
+VF to `<shortRows=true/false>` implementations so the VF branch is
+`if constexpr`.
+
+Rejected punctures were also built and measured: dead-register cleanup was
+mixed/noise-level; a global 256-column dual tile improved the smallest case by
+about 10% but regressed larger cases by 15-21%; single input prefetch regressed
+1.5-6.9%; removing final input-dtype rounding was 5-7% faster but changed 125
+precision outputs and some scales; tail-scale batching regressed aligned main
+shapes by 3-4%; low-precision U storage regressed 5-8%; and compact reciprocal
+storage regressed 7-8%. The last two lost more to Cast/load/store/broadcast
+instructions than they saved in UB traffic. None of these rejected changes is
+present in the final diff.
 
 ## Verification
 
@@ -154,10 +186,16 @@ choices pending upstream confirmation, not author-confirmed requirements.
   18 tests passed from `/dev/shm` (the repository's top-level `activation` package
   has an unrelated pytest import collision when collected in-place).
 - Pure-CPU dual contract: 8 tests passed. Python syntax checks passed.
+- Final A5-222 regression after tuning: FP8 single/dual matrix 24 cases with 0
+  differing outputs; weight/dtype matrix 120 cases passed; FP4 Golden 128 cases
+  with 0 packed or scale mismatches; isolated Torch suite 139 passed; V1 binary
+  output comparison 32 cases passed.
+- Final performance profiling: run on A5-222; retained two-run means and rejected
+  punctures are recorded above.
 
-Not run for this final split: a fresh TorchAir/GE backend execution, V1 numerical
-comparison against a pre-change binary, V1 performance regression, and V2/dual
-performance profiling. CPU checks are not counted as NPU operator acceptance.
+Not run for this final tuning pass: a fresh TorchAir/GE backend execution, a
+separate V1 performance regression, and end-to-end graph performance. CPU checks
+are not counted as NPU operator acceptance.
 
 ## M0-M6 status
 
@@ -169,4 +207,4 @@ performance profiling. CPU checks are not counted as NPU operator acceptance.
 | M3 | Frozen V1 evidence complete; pre-change binary comparison not run. |
 | M4 | Complete: dual task and shared route 1 pass NPU precision checks. |
 | M5 | Eager and Meta/autoFuse checks pass; fresh TorchAir run not run. |
-| M6 | Performance profiling/tuning not run. |
+| M6 | Complete for AICore task profiling and retained tuning; graph performance not run. |
