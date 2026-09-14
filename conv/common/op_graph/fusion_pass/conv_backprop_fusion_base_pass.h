@@ -37,6 +37,7 @@ struct ConvBackpropAttrs {
     bool hf32 = false;
     bool from_depthwise = false;
     ge::AscendString padding = "";
+    int64_t dtypeY = -1;
 
     void Reset()
     {
@@ -50,6 +51,7 @@ struct ConvBackpropAttrs {
         hf32 = false;
         from_depthwise = false;
         padding = "";
+        dtypeY = -1;
     }
 };
 

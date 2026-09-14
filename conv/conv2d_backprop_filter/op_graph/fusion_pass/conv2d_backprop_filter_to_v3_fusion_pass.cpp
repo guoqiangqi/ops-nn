@@ -91,6 +91,9 @@ void Conv2DBackpropFilterToV3FusionPass::SetConv3DBackpropFilterAttrsAndDescs(
 {
     SetNodeAttrs(outNode);
     outNode.SetAttr("from_depthwise", convBpAttr.from_depthwise);
+    // 声明dtype经属性透传给后续V2节点InferDataType，支撑x=fp16/y=fp16与x=fp16/y=fp32
+    int64_t dtypeY = static_cast<int64_t>(outputDesc.GetDataType());
+    outNode.SetAttr("dtype_y", dtypeY);
 
     outNode.UpdateInputDesc(X_INDEX, unsqueezeXOutDesc);
     outNode.UpdateInputDesc(FILTER_SIZE_INDEX, input1Desc);

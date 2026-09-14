@@ -141,7 +141,7 @@ static const int64_t* GetFilterGroupsAttr(const gert::InferShapeContext* context
     return runtime_attrs->GetAttrPointer<int64_t>(3);
 }
 
-// filter_size的const数据在编译期不可见(动态图)时，1.0并非裸输出全-1，而是把结构上可确定的维度填回：
+// filter_size的const数据在编译期不可见(动态图)时，把结构上可确定的维度填回：
 // y的C维=x的C维/groups(cin/groups)、y的N维=out_backprop的C维(cout)，其余维度保持-1交给运行时；
 // from_depthwise场景(depthwise dw的C/N语义不同)由调用方跳过。
 ge::graphStatus PartialInferFilterShapeWhenConstInvisible(gert::InferShapeContext* context)
@@ -257,7 +257,7 @@ ge::graphStatus InferDataTypeForConv2DBackpropFilter(gert::InferDataTypeContext*
     ge::graphStatus ret = context->SetOutputDataType(0, ge::DT_FLOAT);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "[InferDataType] Failed."),
                 return ge::GRAPH_FAILED);
-    OP_LOGD(context->GetNodeName(), "InferDataTypeForConv2DBackpropFilterV2 enter");
+    OP_LOGD(context->GetNodeName(), "InferDataTypeForConv2DBackpropFilterV2 end");
     return ge::GRAPH_SUCCESS;
 }
 // Conv2DBackpropInputV2 和 Conv3DBackpropInputV2 共用

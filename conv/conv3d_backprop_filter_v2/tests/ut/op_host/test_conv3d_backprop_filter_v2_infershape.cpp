@@ -103,6 +103,104 @@ TEST_F(Conv3DBackpropFilterV2ProtoTest, base_dtype)
     ASSERT_EQ(inferDtypeFunc(context), ge::GRAPH_SUCCESS);
     ASSERT_NE(context, nullptr);
 
+    // 无dtype_y属性声明(如L0直接调用)时维持fp32
+    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT);
+}
+
+// 声明dtype经dtype_y属性透传: x=fp16/y=fp16
+TEST_F(Conv3DBackpropFilterV2ProtoTest, dtype_y_attr_fp16)
+{
+    vector<int64_t> strides({1, 1, 1, 1, 1});
+    vector<int64_t> pads({1, 1, 1, 1, 1});
+    vector<int64_t> dilations({1, 1, 1, 1, 1});
+    int64_t groups = 1;
+    string data_format("NDHWC");
+    bool enable_hf32 = false;
+    string padding("");
+    int64_t opImplModeEnum = 0;
+    bool from_depthwise = false;
+    int64_t dtype_y = static_cast<int64_t>(ge::DT_FLOAT16);
+
+    ge::DataType xDtype = ge::DT_FLOAT16;
+    ge::DataType filter_sizeDtype = ge::DT_INT64;
+    ge::DataType out_backpropDtype = ge::DT_FLOAT16;
+    ge::DataType yDtype = ge::DT_FLOAT16;
+
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
+                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
+                                  {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
+                                  {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(groups)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)},
+                                  {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(enable_hf32)},
+                                  {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(padding)},
+                                  {"_op_impl_mode_enum", Ops::NN::AnyValue::CreateFrom<int64_t>(opImplModeEnum)},
+                                  {"from_depthwise", Ops::NN::AnyValue::CreateFrom<bool>(from_depthwise)},
+                                  {"dtype_y", Ops::NN::AnyValue::CreateFrom<int64_t>(dtype_y)}})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
+                      .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
+                      .InputDataTypes({&xDtype, &filter_sizeDtype, &out_backpropDtype})
+                      .OutputDataTypes({&yDtype})
+                      .Build();
+
+    auto inferDtypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DBackpropFilterV2")->infer_datatype;
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_EQ(inferDtypeFunc(context), ge::GRAPH_SUCCESS);
+    ASSERT_NE(context, nullptr);
+
+    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT16);
+}
+
+// 声明dtype经dtype_y属性透传: x=fp16/y=fp32经典dedw组合
+TEST_F(Conv3DBackpropFilterV2ProtoTest, dtype_y_attr_fp32)
+{
+    vector<int64_t> strides({1, 1, 1, 1, 1});
+    vector<int64_t> pads({1, 1, 1, 1, 1});
+    vector<int64_t> dilations({1, 1, 1, 1, 1});
+    int64_t groups = 1;
+    string data_format("NDHWC");
+    bool enable_hf32 = false;
+    string padding("");
+    int64_t opImplModeEnum = 0;
+    bool from_depthwise = false;
+    int64_t dtype_y = static_cast<int64_t>(ge::DT_FLOAT);
+
+    ge::DataType xDtype = ge::DT_FLOAT16;
+    ge::DataType filter_sizeDtype = ge::DT_INT64;
+    ge::DataType out_backpropDtype = ge::DT_FLOAT16;
+    ge::DataType yDtype = ge::DT_FLOAT;
+
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
+                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
+                                  {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
+                                  {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(groups)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)},
+                                  {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(enable_hf32)},
+                                  {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(padding)},
+                                  {"_op_impl_mode_enum", Ops::NN::AnyValue::CreateFrom<int64_t>(opImplModeEnum)},
+                                  {"from_depthwise", Ops::NN::AnyValue::CreateFrom<bool>(from_depthwise)},
+                                  {"dtype_y", Ops::NN::AnyValue::CreateFrom<int64_t>(dtype_y)}})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
+                      .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
+                      .InputDataTypes({&xDtype, &filter_sizeDtype, &out_backpropDtype})
+                      .OutputDataTypes({&yDtype})
+                      .Build();
+
+    auto inferDtypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DBackpropFilterV2")->infer_datatype;
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_EQ(inferDtypeFunc(context), ge::GRAPH_SUCCESS);
+    ASSERT_NE(context, nullptr);
+
+    // 声明fp32时不跟随输入x的fp16
     EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT);
 }
 
