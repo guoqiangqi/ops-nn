@@ -15,10 +15,6 @@
 
 #include "register/op_def_registry.h"
 #include "swiglu_group_quant_grad_tiling_utils.h"
-#include "swiglu_group_dual_quant_backward_tiling.h"
-#include "activation/swiglu_group_quant_grad/op_kernel/swiglu_group_quant_grad_tiling_key.h"
-
-using namespace SwigluGroupQuantGradOp;
 
 namespace optiling {
 
@@ -27,17 +23,8 @@ constexpr uint32_t BATCH_MODE = 1;
 static ge::graphStatus Tiling4SwigluGroupQuantGrad(gert::TilingContext* context)
 {
     OP_LOGD(context, "Tiling4SwigluGroupQuantGrad start.");
-    auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    auto quantMode = attrs->GetAttrPointer<int64_t>(5);
-    OP_CHECK_NULL_WITH_CONTEXT(context, quantMode);
-    if (*quantMode == 5) {
-        return TilingForSwigluGroupQuantGradMx(context);
-    }
-    OP_CHECK_IF(*quantMode != -1, OP_LOGE(context->GetNodeName(), "quant_mode must be -1 or 5"),
-                return ge::GRAPH_FAILED);
-
     context->SetScheduleMode(BATCH_MODE);
+
     SwigluGroupQuantGradCompileInfo compileInfo;
     SwigluGroupQuantGradTilingData tilingData;
     if (GetCompileInfo(context, compileInfo) != ge::GRAPH_SUCCESS) {
@@ -62,8 +49,6 @@ static ge::graphStatus Tiling4SwigluGroupQuantGrad(gert::TilingContext* context)
     uint32_t usedCoreNum = (totalTokens < coreNumAll) ? totalTokens : coreNumAll;
 
     context->SetBlockDim(usedCoreNum);
-    context->SetTilingKey(GET_TPL_TILING_KEY(TPL_LEGACY_MODE, TPL_NO_GROUP_INDEX, TPL_NO_WEIGHT,
-                                            TPL_NO_Y_ORIGIN, TPL_NO_CLAMP));
 
     size_t* workspaces = context->GetWorkspaceSizes(1);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());

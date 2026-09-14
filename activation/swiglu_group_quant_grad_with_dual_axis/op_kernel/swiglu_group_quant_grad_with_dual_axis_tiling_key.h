@@ -1,15 +1,14 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0.
  */
 
-#ifndef SWIGLU_GROUP_QUANT_GRAD_TILING_KEY_H
-#define SWIGLU_GROUP_QUANT_GRAD_TILING_KEY_H
+#ifndef SWIGLU_GROUP_QUANT_GRAD_WITH_DUAL_AXIS_TILING_KEY_H
+#define SWIGLU_GROUP_QUANT_GRAD_WITH_DUAL_AXIS_TILING_KEY_H
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-#define TPL_LEGACY_MODE 0
 #define TPL_MX_MODE 1
 #define TPL_NO_GROUP_INDEX 0
 #define TPL_GROUP_INDEX 1
@@ -20,10 +19,10 @@
 #define TPL_NO_CLAMP 0
 #define TPL_CLAMP 1
 
-namespace SwigluGroupQuantGradOp {
+namespace SwigluGroupQuantGradWithDualAxisOp {
 ASCENDC_TPL_ARGS_DECL(
-    SwigluGroupQuantGrad,
-    ASCENDC_TPL_UINT_DECL(quantMode, 1, ASCENDC_TPL_UI_LIST, TPL_LEGACY_MODE, TPL_MX_MODE),
+    SwigluGroupQuantGradWithDualAxis,
+    ASCENDC_TPL_UINT_DECL(quantMode, 1, ASCENDC_TPL_UI_LIST, TPL_MX_MODE),
     ASCENDC_TPL_UINT_DECL(hasGroupIndex, 1, ASCENDC_TPL_UI_LIST, TPL_NO_GROUP_INDEX, TPL_GROUP_INDEX),
     ASCENDC_TPL_UINT_DECL(hasWeight, 1, ASCENDC_TPL_UI_LIST, TPL_NO_WEIGHT, TPL_WEIGHT),
     ASCENDC_TPL_UINT_DECL(hasYOrigin, 1, ASCENDC_TPL_UI_LIST, TPL_NO_Y_ORIGIN, TPL_Y_ORIGIN),
@@ -31,23 +30,23 @@ ASCENDC_TPL_ARGS_DECL(
 
 ASCENDC_TPL_SEL(
     ASCENDC_TPL_ARGS_SEL(
-        ASCENDC_TPL_UINT_SEL(quantMode, ASCENDC_TPL_UI_LIST, TPL_LEGACY_MODE),
+        ASCENDC_TPL_UINT_SEL(quantMode, ASCENDC_TPL_UI_LIST, TPL_MX_MODE),
         ASCENDC_TPL_UINT_SEL(hasGroupIndex, ASCENDC_TPL_UI_LIST, TPL_NO_GROUP_INDEX),
         ASCENDC_TPL_UINT_SEL(hasWeight, ASCENDC_TPL_UI_LIST, TPL_NO_WEIGHT),
         ASCENDC_TPL_UINT_SEL(hasYOrigin, ASCENDC_TPL_UI_LIST, TPL_NO_Y_ORIGIN),
-        ASCENDC_TPL_UINT_SEL(hasClampLimit, ASCENDC_TPL_UI_LIST, TPL_NO_CLAMP)),
-    ASCENDC_TPL_ARGS_SEL(
-        ASCENDC_TPL_UINT_SEL(quantMode, ASCENDC_TPL_UI_LIST, TPL_MX_MODE),
-        ASCENDC_TPL_UINT_SEL(hasGroupIndex, ASCENDC_TPL_UI_LIST, TPL_NO_GROUP_INDEX, TPL_GROUP_INDEX),
-        ASCENDC_TPL_UINT_SEL(hasWeight, ASCENDC_TPL_UI_LIST, TPL_NO_WEIGHT),
-        ASCENDC_TPL_UINT_SEL(hasYOrigin, ASCENDC_TPL_UI_LIST, TPL_NO_Y_ORIGIN, TPL_Y_ORIGIN),
         ASCENDC_TPL_UINT_SEL(hasClampLimit, ASCENDC_TPL_UI_LIST, TPL_NO_CLAMP, TPL_CLAMP)),
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_UINT_SEL(quantMode, ASCENDC_TPL_UI_LIST, TPL_MX_MODE),
-        ASCENDC_TPL_UINT_SEL(hasGroupIndex, ASCENDC_TPL_UI_LIST, TPL_NO_GROUP_INDEX, TPL_GROUP_INDEX),
+        ASCENDC_TPL_UINT_SEL(hasGroupIndex, ASCENDC_TPL_UI_LIST, TPL_GROUP_INDEX),
+        ASCENDC_TPL_UINT_SEL(hasWeight, ASCENDC_TPL_UI_LIST, TPL_NO_WEIGHT),
+        ASCENDC_TPL_UINT_SEL(hasYOrigin, ASCENDC_TPL_UI_LIST, TPL_NO_Y_ORIGIN),
+        ASCENDC_TPL_UINT_SEL(hasClampLimit, ASCENDC_TPL_UI_LIST, TPL_NO_CLAMP, TPL_CLAMP)),
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_UINT_SEL(quantMode, ASCENDC_TPL_UI_LIST, TPL_MX_MODE),
+        ASCENDC_TPL_UINT_SEL(hasGroupIndex, ASCENDC_TPL_UI_LIST, TPL_GROUP_INDEX),
         ASCENDC_TPL_UINT_SEL(hasWeight, ASCENDC_TPL_UI_LIST, TPL_WEIGHT),
         ASCENDC_TPL_UINT_SEL(hasYOrigin, ASCENDC_TPL_UI_LIST, TPL_Y_ORIGIN),
         ASCENDC_TPL_UINT_SEL(hasClampLimit, ASCENDC_TPL_UI_LIST, TPL_NO_CLAMP, TPL_CLAMP)));
-} // namespace SwigluGroupQuantGradOp
+} // namespace SwigluGroupQuantGradWithDualAxisOp
 
-#endif // SWIGLU_GROUP_QUANT_GRAD_TILING_KEY_H
+#endif // SWIGLU_GROUP_QUANT_GRAD_WITH_DUAL_AXIS_TILING_KEY_H
