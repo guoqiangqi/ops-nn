@@ -283,35 +283,35 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
         DataCopyPad(gradLocal[static_cast<uint32_t>(ubOffset)], gradGm_[gmOffset], copyParam, padExtParams);
         ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
     }
-    if (nAxisIndex_ == 0 && cAxisIndex_ == 0 && dAxisIndex_ == 2 && hAxisIndex_ == 2 && wAxisIndex_ == 0) {
-        PipeBarrier<PIPE_ALL>();
-        int32_t total = static_cast<int32_t>(batchElt);
-        AscendC::PRINTF("[GD]\n");
-        for (int32_t s = 0; s < total; s += 16) {
-            for (int32_t i = s; i < s + 4 && i < total; i++) {
-                AscendC::PRINTF(" %d\n", DbgToInt(gradLocal.GetValue(i)));
-            }
-        }
-        AscendC::PRINTF("\n");
-        AscendC::PRINTF("[GRADIN] gmBase=%d cDim=%d C=%d cAligned=%d slots=%dx%dx%d\n",
-                        static_cast<int32_t>(gradBase), static_cast<int32_t>(cDim_), static_cast<int32_t>(C),
-                        static_cast<int32_t>(cAligned_), static_cast<int32_t>(dArgmaxActual_),
-                        static_cast<int32_t>(hArgmaxActual_), static_cast<int32_t>(wArgmaxActual_));
-        for (int32_t d = 0; d < static_cast<int32_t>(dArgmaxActual_); d++) {
-            for (int32_t h = 0; h < static_cast<int32_t>(hArgmaxActual_); h++) {
-                for (int32_t w = 0; w < static_cast<int32_t>(wArgmaxActual_); w++) {
-                    int32_t slot = (d * static_cast<int32_t>(hArgmaxActual_) + h) *
-                                       static_cast<int32_t>(wArgmaxActual_) + w;
-                    AscendC::PRINTF("[GRADIN] d%d h%d w%d ->", d, h, w);
-                    for (int32_t c = 0; c < static_cast<int32_t>(C); c++) {
-                        AscendC::PRINTF(
-                            " %d", DbgToInt(gradLocal.GetValue(slot * static_cast<int32_t>(cAligned_) + c)));
-                    }
-                    AscendC::PRINTF("\n");
-                }
-            }
-        }
-    }
+    // if (nAxisIndex_ == 0 && cAxisIndex_ == 0 && dAxisIndex_ == 2 && hAxisIndex_ == 2 && wAxisIndex_ == 0) {
+    //     PipeBarrier<PIPE_ALL>();
+    //     int32_t total = static_cast<int32_t>(batchElt);
+    //     AscendC::PRINTF("[GD]\n");
+    //     for (int32_t s = 0; s < total; s += 16) {
+    //         for (int32_t i = s; i < s + 4 && i < total; i++) {
+    //             AscendC::PRINTF(" %d\n", DbgToInt(gradLocal.GetValue(i)));
+    //         }
+    //     }
+    //     AscendC::PRINTF("\n");
+    //     AscendC::PRINTF("[GRADIN] gmBase=%d cDim=%d C=%d cAligned=%d slots=%dx%dx%d\n",
+    //                     static_cast<int32_t>(gradBase), static_cast<int32_t>(cDim_), static_cast<int32_t>(C),
+    //                     static_cast<int32_t>(cAligned_), static_cast<int32_t>(dArgmaxActual_),
+    //                     static_cast<int32_t>(hArgmaxActual_), static_cast<int32_t>(wArgmaxActual_));
+    //     for (int32_t d = 0; d < static_cast<int32_t>(dArgmaxActual_); d++) {
+    //         for (int32_t h = 0; h < static_cast<int32_t>(hArgmaxActual_); h++) {
+    //             for (int32_t w = 0; w < static_cast<int32_t>(wArgmaxActual_); w++) {
+    //                 int32_t slot = (d * static_cast<int32_t>(hArgmaxActual_) + h) *
+    //                                    static_cast<int32_t>(wArgmaxActual_) + w;
+    //                 AscendC::PRINTF("[GRADIN] d%d h%d w%d ->", d, h, w);
+    //                 for (int32_t c = 0; c < static_cast<int32_t>(C); c++) {
+    //                     AscendC::PRINTF(
+    //                         " %d", DbgToInt(gradLocal.GetValue(slot * static_cast<int32_t>(cAligned_) + c)));
+    //                 }
+    //                 AscendC::PRINTF("\n");
+    //             }
+    //         }
+    //     }
+    // }
     gradQue_.EnQue(gradLocal);
 }
 
@@ -322,16 +322,16 @@ template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::CopyOut()
 {
     LocalTensor<T> yLocal = outputQue_.DeQue<T>();
-    if (nAxisIndex_ == 0 && cAxisIndex_ == 0 && dAxisIndex_ == 2 && hAxisIndex_ == 2 && wAxisIndex_ == 0) {
-        PipeBarrier<PIPE_ALL>();
-        for (int32_t r = 0; r < 8; r++) {
-            AscendC::PRINTF("[YU] r%d: \n", r);
-            for (int32_t i = 0; i < 16; i++) {
-                AscendC::PRINTF(" %d\n", DbgToInt(yLocal.GetValue(r * 16 + i)));
-            }
-            AscendC::PRINTF("\n");
-        }
-    }
+    // if (nAxisIndex_ == 0 && cAxisIndex_ == 0 && dAxisIndex_ == 2 && hAxisIndex_ == 2 && wAxisIndex_ == 0) {
+    //     PipeBarrier<PIPE_ALL>();
+    //     for (int32_t r = 0; r < 8; r++) {
+    //         AscendC::PRINTF("[YU] r%d: \n", r);
+    //         for (int32_t i = 0; i < 16; i++) {
+    //             AscendC::PRINTF(" %d\n", DbgToInt(yLocal.GetValue(r * 16 + i)));
+    //         }
+    //         AscendC::PRINTF("\n");
+    //     }
+    // }
     const int64_t C = cOutputActual_;
     const int64_t rowElt = wOutputActual_ * cAligned_;
     const int64_t planeElt = hOutputActual_ * rowElt;
@@ -398,6 +398,53 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     Duplicate(yLocal, 0.f, calcCount);
     LocalTensor<T> gradLocal = gradQue_.DeQue<T>();
     LocalTensor<INDEX_T> argmaxLocal = argmaxBuff_.Get<INDEX_T>();
+
+    // 调试：反向计算前 dump UB 中全部 argmax/grad 及全局坐标（所有 tile）
+    PipeBarrier<PIPE_ALL>();
+    {
+        const int32_t C = static_cast<int32_t>(cOutputActual_);
+        const int32_t dA = static_cast<int32_t>(dArgmaxActual_);
+        const int32_t hA = static_cast<int32_t>(hArgmaxActual_);
+        const int32_t wA = static_cast<int32_t>(wArgmaxActual_);
+        const int32_t gStrideW = static_cast<int32_t>(cAligned_);       // grad per-W 步长(对齐)
+        const int32_t aStrideW = static_cast<int32_t>(cOutputActual_);  // argmax per-W 步长(未对齐)
+        const int32_t wIn = static_cast<int32_t>(tilingData_.base.wOutput);
+        const int32_t hwIn = static_cast<int32_t>(tilingData_.base.hOutput) * wIn;
+        const int32_t gn0 = static_cast<int32_t>(nAxisIndex_ * tilingData_.base.highAxisInner);
+        const int32_t gd0 = static_cast<int32_t>(dArgmaxActualStart_);
+        const int32_t gh0 = static_cast<int32_t>(hArgmaxActualStart_);
+        const int32_t gw0 = static_cast<int32_t>(wArgmaxActualStart_);
+        AscendC::PRINTF("[BWD] blk=%d tile(n%lld,c%lld,d%lld,h%lld,w%lld) pooled0(d%d,h%d,w%d) c0=%d shape=%dx%dx%dxC%d cAligned=%d\n",
+                        static_cast<int32_t>(blockIdx_),
+                        static_cast<long long>(nAxisIndex_), static_cast<long long>(cAxisIndex_),
+                        static_cast<long long>(dAxisIndex_), static_cast<long long>(hAxisIndex_),
+                        static_cast<long long>(wAxisIndex_),
+                        gd0, gh0, gw0, static_cast<int32_t>(cAxisGradOffset_),
+                        dA, hA, wA, C, static_cast<int32_t>(cAligned_));
+        for (int32_t n = 0; n < static_cast<int32_t>(nOutputActual_); n++) {
+            for (int32_t d = 0; d < dA; d++) {
+                for (int32_t h = 0; h < hA; h++) {
+                    for (int32_t w = 0; w < wA; w++) {
+                        int32_t lin = (n * dA + d) * hA * wA + h * wA + w;
+                        int32_t gBase = lin * gStrideW;
+                        int32_t aBase = lin * aStrideW;
+                        for (int32_t c = 0; c < C; c++) {
+                            int32_t amVal = static_cast<int32_t>(argmaxLocal.GetValue(aBase + c));
+                            int32_t dIn = amVal / hwIn;
+                            int32_t hIn = (amVal % hwIn) / wIn;
+                            int32_t wIn2 = amVal % wIn;
+                            AscendC::PRINTF("[BWD] gn=%d gd=%d gh=%d gw=%d gc=%d grad=%d argmax=%d x(d%d,h%d,w%d)%s\n",
+                                            gn0 + n, gd0 + d, gh0 + h, gw0 + w,
+                                            static_cast<int32_t>(cAxisGradOffset_) + c,
+                                            DbgToInt(gradLocal.GetValue(gBase + c)),
+                                            amVal, dIn, hIn, wIn2,
+                                            amVal < 0 ? " (uninit)" : "");
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     BackwardCompute((__ubuf__ float*)yLocal.GetPhyAddr(),
                     (__ubuf__ T*)gradLocal.GetPhyAddr(),
@@ -529,7 +576,9 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
         AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::RegTensor<int32_t> cIncReg;
 
-        for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
+                __local_mem__ uint32_t* helpUbU = (__local_mem__ uint32_t*)helpBuf_.Get<uint32_t>().GetPhyAddr();
+    __local_mem__ float* helpF = (__local_mem__ float*)helpUbU;
+for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
             uint32_t nGradOffset = nIdx * dArgmaxActual * hArgmaxActual * wArgmaxActual * cStride;
             uint32_t nArgmaxOffset = nIdx * dArgmaxActual * hArgmaxActual * wArgmaxActual * cActual;
             // argmax 值解码用全量维度 (hwInput/wInput); y 写偏移在 tile 口径下计算 (baseOffset 按 tile 步长扣除原点)
@@ -556,7 +605,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                 computeSizeFP32, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                                 static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                                 baseOffset, cOutputAligned, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg,
-                                hUpperReg, wUpperReg);
+                                hUpperReg, wUpperReg, helpUbU);
                         }
                         if (cRemain > 0) {
                             uint32_t cOffset = cRepeatimes * computeSizeFP32;
@@ -571,7 +620,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                 cRemain, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                                 static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                                 baseOffset, cOutputAligned, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg,
-                                hUpperReg, wUpperReg);
+                                hUpperReg, wUpperReg, helpUbU);
                         }
                     }
                 }
@@ -648,7 +697,9 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     AscendC::PRINTF("[MultipleLineHwProcessVF] dOutputActual=%d dhOutputActual=%d baseOffsetConst=%d\n",
                     dOutputActual, dhOutputActual, baseOffsetConst);
 
-    for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
+        __local_mem__ uint32_t* helpUbU = (__local_mem__ uint32_t*)helpBuf_.Get<uint32_t>().GetPhyAddr();
+    __local_mem__ float* helpF = (__local_mem__ float*)helpUbU;
+for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
         uint32_t nGradOffset = nIdx * dArgmaxActual * hArgmaxActual * wArgmaxActual * cStride;
         uint32_t nArgmaxOffset = nIdx * dArgmaxActual * hArgmaxActual * wArgmaxActual * cActual;
         int32_t baseOffset = int32_t(nIdx * dOutputActual * dhOutputActual * cStride) + baseOffsetConst;
@@ -708,7 +759,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                 magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                                 static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                                 baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
-                                wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                                wLowerReg, dUpperReg, hUpperReg, wUpperReg, helpUbU);
                         }
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
@@ -724,7 +775,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                             baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
-                            wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                            wLowerReg, dUpperReg, hUpperReg, wUpperReg, helpUbU);
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
                         uint32_t offset = (wBatchIdx + wRemainBatch * wProBatchSize +
@@ -741,7 +792,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                             baseOffset, cOutputAligned, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg,
-                            hUpperReg, wUpperReg);
+                            hUpperReg, wUpperReg, helpUbU);
                     }
                 }
             }
@@ -829,7 +880,9 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     AscendC::PRINTF("[MultipleLineDhwProcessVF] dOutputActual=%d dhOutputActual=%d baseOffsetConst=%d\n",
                     dOutputActual, dhOutputActual, baseOffsetConst);
 
-    for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
+        __local_mem__ uint32_t* helpUbU = (__local_mem__ uint32_t*)helpBuf_.Get<uint32_t>().GetPhyAddr();
+    __local_mem__ float* helpF = (__local_mem__ float*)helpUbU;
+for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
         uint32_t nGradOffset = nIdx * dArgmaxActual * hArgmaxActual * wArgmaxActual * cStride;
         uint32_t nArgmaxOffset = nIdx * dArgmaxActual * hArgmaxActual * wArgmaxActual * cActual;
         int32_t baseOffset = int32_t(nIdx * dOutputActual * dhOutputActual * cStride) + baseOffsetConst;
@@ -900,7 +953,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                 maskBlock, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                                 static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                                 baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
-                                wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                                wLowerReg, dUpperReg, hUpperReg, wUpperReg, helpUbU);
                         }
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
                             uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
@@ -919,7 +972,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                 blockOne, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                                 static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                                 baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
-                                wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                                wLowerReg, dUpperReg, hUpperReg, wUpperReg, helpUbU);
                         }
                     }
                 }
@@ -939,7 +992,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             maskRemainBatch, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                             baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
-                            wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                            wLowerReg, dUpperReg, hUpperReg, wUpperReg, helpUbU);
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
                         uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
@@ -958,7 +1011,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             remainBatchOne, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                             baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
-                            wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                            wLowerReg, dUpperReg, hUpperReg, wUpperReg, helpUbU);
                     }
                 }
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; ++hProBatchIdx) {
@@ -979,7 +1032,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             maskRemainTail, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                             baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
-                            wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                            wLowerReg, dUpperReg, hUpperReg, wUpperReg, helpUbU);
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
                         uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
@@ -1003,7 +1056,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             remainTailOne, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                             baseOffset, cOutputAligned, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg,
-                            hUpperReg, wUpperReg);
+                            hUpperReg, wUpperReg, helpUbU);
                     }
                 }
             }
@@ -1198,11 +1251,28 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
         }
     }
 
-    for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
+        __local_mem__ uint32_t* helpUbU = (__local_mem__ uint32_t*)helpBuf_.Get<uint32_t>().GetPhyAddr();
+    __local_mem__ float* helpF = (__local_mem__ float*)helpUbU;
+    __local_mem__ float* helpUbF = (__local_mem__ float*)helpBuf_.Get<float>().GetPhyAddr();
+for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
         uint32_t nGradOffset = nIdx * dArgmaxActual * hArgmaxActual * wArgmaxActual * cStride;
         uint32_t nArgmaxOffset = nIdx * dArgmaxActual * hArgmaxActual * wArgmaxActual * cActual;
         int32_t baseOffset = int32_t(nIdx * dOutputActual * dhOutputActual * cStride) + baseOffsetConst;
-        __VEC_SCOPE__
+            // ========== D 主块 ==========
+            for (uint16_t dIdx = 0; dIdx < dBlockConcurrentCount; ++dIdx) {
+                for (uint16_t dProBatchIdx = 0; dProBatchIdx < dProBatchSize; ++dProBatchIdx) {
+                    // --- H full ---
+                    for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
+                        for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
+                            uint32_t offset = (wBatchIdx + hProBatchIdx * wArgmaxActual +
+                                               dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                               dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual *
+                                                   dConcurrentCount) * cStride + nGradOffset;
+                            uint32_t argmaxOff = (wBatchIdx + hProBatchIdx * wArgmaxActual +
+                                                  dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                                  dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual *
+                                                      dConcurrentCount) * cActual + nArgmaxOffset;
+                                                             __VEC_SCOPE__
         {
             AscendC::Reg::RegTensor<int32_t> dLowerReg;
             AscendC::Reg::RegTensor<int32_t> wLowerReg;
@@ -1294,30 +1364,37 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
             AscendC::Reg::Arange(cIncReg, 0);
             AscendC::Reg::MaskReg allMaskU32 =
                 AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-
-            // ========== D 主块 ==========
-            for (uint16_t dIdx = 0; dIdx < dBlockConcurrentCount; ++dIdx) {
-                for (uint16_t dProBatchIdx = 0; dProBatchIdx < dProBatchSize; ++dProBatchIdx) {
-                    // --- H full ---
-                    for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
-                        for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
-                            uint32_t offset = (wBatchIdx + hProBatchIdx * wArgmaxActual +
-                                               dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                               dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual *
-                                                   dConcurrentCount) * cStride + nGradOffset;
-                            uint32_t argmaxOff = (wBatchIdx + hProBatchIdx * wArgmaxActual +
-                                                  dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                                  dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual *
-                                                      dConcurrentCount) * cActual + nArgmaxOffset;
                             AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(offset), allMaskU32);
                             AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmax, static_cast<int32_t>(argmaxOff), allMaskU32);
+                            
                             DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
                                 (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
                                 (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask0,
                                 magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                                 static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                                 baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
-                                wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                                wLowerReg, dUpperReg, hUpperReg, wUpperReg, helpUbU);
+        }
+                                                        PipeBarrier<PIPE_ALL>();
+                                                        int32_t linPooled = offset / cStride;
+                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
+                                int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
+for (uint16_t x = 0; x < mask0; x++) {
+                                int32_t amVal = (int32_t)helpUbU[x];
+                                    int32_t cC = x % cOutputActual + cAxisGradOffset_;
+                            int32_t dIn = amVal / hwInput;
+                            int32_t hIn = (amVal % hwInput) / wInput;
+                            int32_t wIn = amVal % wInput;
+                            int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
+                                           ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
+                                           (int64_t)amVal * cDim_ + cC;
+                            AscendC::PRINTF("[VF2][mask0] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                                            (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
+                            AscendC::PRINTF("[IDX][mask0] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                        }
                         }
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
                             uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
@@ -1330,6 +1407,98 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                                   dProBatchIdx * hArgmaxActual * wArgmaxActual +
                                                   dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual *
                                                       dConcurrentCount) * cActual + nArgmaxOffset;
+                                                             __VEC_SCOPE__
+        {
+            AscendC::Reg::RegTensor<int32_t> dLowerReg;
+            AscendC::Reg::RegTensor<int32_t> wLowerReg;
+            AscendC::Reg::RegTensor<int32_t> hLowerReg;
+            AscendC::Reg::RegTensor<int32_t> dUpperReg;
+            AscendC::Reg::RegTensor<int32_t> hUpperReg;
+            AscendC::Reg::RegTensor<int32_t> wUpperReg;
+            if constexpr (IS_CHECK_RANGE == 1) {
+                AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
+                AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
+                AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
+                AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
+                AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
+                AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
+            }
+            AscendC::Reg::RegTensor<uint32_t> magicHWReg;
+            AscendC::Reg::RegTensor<uint32_t> magicWReg;
+            AscendC::Reg::Duplicate(magicHWReg, magicHW);
+            AscendC::Reg::Duplicate(magicWReg, magicW);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndex;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex,
+                                     dBatchStride, hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmax,
+                                     dBatchStrideA, hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne,
+                                     hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxOne,
+                                     hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            // DHWC "tail" (single D batch, single W position): 2D index = (H_batch, C)
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexTail,
+                                     hBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxTail,
+                                     hBatchStrideA, cOutputActual, divC);
+            // DHWC "one tail" (single D batch, single H batch, single W position): 1D index = arange
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOneTail;
+            PoolGradCommon::Gen2DIndexOne(
+                (AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOneTail, 1, 1);
+            // DHWC "W tail" (multiple D×H batch, single W position): 3D index = (D_batch, H_batch, C)
+            // 用于 D 主块的 W tail 段. 注意 NDHWC 的 C 在 lane 内, 不能用 Gen3DIndexOneFast(无 C 维, NCDHW 专用),
+            // 参考 avg_pool3_d_grad Gen4DIndexOneForNDHWC 的 lane 布局: lane = D*(hF*C) + H*C + c
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWTail,
+                                     dBatchStride, hBatchStride,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWTail,
+                                     dBatchStrideA, hBatchStrideA,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            // DHWC "H tail W tail" (multiple D batch, single H+W position): 2D index = (D_batch, C)
+            // 用于 D 主块的 H tail W tail 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexDHTail,
+                                     dhTailStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxDHTail,
+                                     dhTailStrideA, cOutputActual, divC);
+            // DHWC "W batch" (single D+H position, multiple W batch): 2D index = (W_batch, C)
+            // 用于 D 余 tail 的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWBatch,
+                                     wBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWBatch,
+                                     wBatchStrideA, cOutputActual, divC);
+            // DHWC "H tail" (multiple D×W batch, single H position): 3D index = (D_batch, W_batch, C)
+            // 用于 D 主块的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexHTail,
+                                     dBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxHTail,
+                                     dBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
+            AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
+            AscendC::Reg::RegTensor<int32_t> cIncReg;
+            AscendC::Reg::Arange(cIncReg, 0);
+            AscendC::Reg::MaskReg allMaskU32 =
+                AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
                             AscendC::Reg::Adds(parallelRegIndex, initialRegIndexWTail, static_cast<int32_t>(offset), allMaskU32);
                             AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxWTail, static_cast<int32_t>(argmaxOff), allMaskU32);
                             DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
@@ -1338,7 +1507,28 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                 magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                                 static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                                 baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
-                                wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                                wLowerReg, dUpperReg, hUpperReg, wUpperReg, helpUbU);
+        }
+                                                        PipeBarrier<PIPE_ALL>();
+                                                        int32_t linPooled = offset / cStride;
+                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
+                                int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
+for (uint16_t x = 0; x < mask1; x++) {
+                                int32_t amVal = (int32_t)helpUbU[x];
+                                    int32_t cC = x % cOutputActual + cAxisGradOffset_;
+                            int32_t dIn = amVal / hwInput;
+                            int32_t hIn = (amVal % hwInput) / wInput;
+                            int32_t wIn = amVal % wInput;
+                            int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
+                                           ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
+                                           (int64_t)amVal * cDim_ + cC;
+                            AscendC::PRINTF("[VF2][mask1] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                                            (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
+                            AscendC::PRINTF("[IDX][mask1] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                        }
                         }
                     }
                     // --- H 余 batch ---
@@ -1354,6 +1544,98 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                                   dProBatchIdx * hArgmaxActual * wArgmaxActual +
                                                   dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual *
                                                       dConcurrentCount) * cActual + nArgmaxOffset;
+                                                             __VEC_SCOPE__
+        {
+            AscendC::Reg::RegTensor<int32_t> dLowerReg;
+            AscendC::Reg::RegTensor<int32_t> wLowerReg;
+            AscendC::Reg::RegTensor<int32_t> hLowerReg;
+            AscendC::Reg::RegTensor<int32_t> dUpperReg;
+            AscendC::Reg::RegTensor<int32_t> hUpperReg;
+            AscendC::Reg::RegTensor<int32_t> wUpperReg;
+            if constexpr (IS_CHECK_RANGE == 1) {
+                AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
+                AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
+                AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
+                AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
+                AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
+                AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
+            }
+            AscendC::Reg::RegTensor<uint32_t> magicHWReg;
+            AscendC::Reg::RegTensor<uint32_t> magicWReg;
+            AscendC::Reg::Duplicate(magicHWReg, magicHW);
+            AscendC::Reg::Duplicate(magicWReg, magicW);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndex;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex,
+                                     dBatchStride, hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmax,
+                                     dBatchStrideA, hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne,
+                                     hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxOne,
+                                     hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            // DHWC "tail" (single D batch, single W position): 2D index = (H_batch, C)
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexTail,
+                                     hBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxTail,
+                                     hBatchStrideA, cOutputActual, divC);
+            // DHWC "one tail" (single D batch, single H batch, single W position): 1D index = arange
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOneTail;
+            PoolGradCommon::Gen2DIndexOne(
+                (AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOneTail, 1, 1);
+            // DHWC "W tail" (multiple D×H batch, single W position): 3D index = (D_batch, H_batch, C)
+            // 用于 D 主块的 W tail 段. 注意 NDHWC 的 C 在 lane 内, 不能用 Gen3DIndexOneFast(无 C 维, NCDHW 专用),
+            // 参考 avg_pool3_d_grad Gen4DIndexOneForNDHWC 的 lane 布局: lane = D*(hF*C) + H*C + c
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWTail,
+                                     dBatchStride, hBatchStride,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWTail,
+                                     dBatchStrideA, hBatchStrideA,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            // DHWC "H tail W tail" (multiple D batch, single H+W position): 2D index = (D_batch, C)
+            // 用于 D 主块的 H tail W tail 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexDHTail,
+                                     dhTailStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxDHTail,
+                                     dhTailStrideA, cOutputActual, divC);
+            // DHWC "W batch" (single D+H position, multiple W batch): 2D index = (W_batch, C)
+            // 用于 D 余 tail 的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWBatch,
+                                     wBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWBatch,
+                                     wBatchStrideA, cOutputActual, divC);
+            // DHWC "H tail" (multiple D×W batch, single H position): 3D index = (D_batch, W_batch, C)
+            // 用于 D 主块的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexHTail,
+                                     dBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxHTail,
+                                     dBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
+            AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
+            AscendC::Reg::RegTensor<int32_t> cIncReg;
+            AscendC::Reg::Arange(cIncReg, 0);
+            AscendC::Reg::MaskReg allMaskU32 =
+                AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
                             AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(offset), allMaskU32);
                             AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmax, static_cast<int32_t>(argmaxOff), allMaskU32);
                             DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
@@ -1362,7 +1644,28 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                 magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                                 static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                                 baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
-                                wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                                wLowerReg, dUpperReg, hUpperReg, wUpperReg, helpUbU);
+        }
+                                                        PipeBarrier<PIPE_ALL>();
+                                                        int32_t linPooled = offset / cStride;
+                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
+                                int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
+for (uint16_t x = 0; x < mask2; x++) {
+                                int32_t amVal = (int32_t)helpUbU[x];
+                                    int32_t cC = x % cOutputActual + cAxisGradOffset_;
+                            int32_t dIn = amVal / hwInput;
+                            int32_t hIn = (amVal % hwInput) / wInput;
+                            int32_t wIn = amVal % wInput;
+                            int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
+                                           ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
+                                           (int64_t)amVal * cDim_ + cC;
+                            AscendC::PRINTF("[VF2][mask2] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                                            (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
+                            AscendC::PRINTF("[IDX][mask2] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                        }
                         }
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
                             uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
@@ -1375,6 +1678,98 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                                   dProBatchIdx * hArgmaxActual * wArgmaxActual +
                                                   dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual *
                                                       dConcurrentCount) * cActual + nArgmaxOffset;
+                                                             __VEC_SCOPE__
+        {
+            AscendC::Reg::RegTensor<int32_t> dLowerReg;
+            AscendC::Reg::RegTensor<int32_t> wLowerReg;
+            AscendC::Reg::RegTensor<int32_t> hLowerReg;
+            AscendC::Reg::RegTensor<int32_t> dUpperReg;
+            AscendC::Reg::RegTensor<int32_t> hUpperReg;
+            AscendC::Reg::RegTensor<int32_t> wUpperReg;
+            if constexpr (IS_CHECK_RANGE == 1) {
+                AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
+                AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
+                AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
+                AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
+                AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
+                AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
+            }
+            AscendC::Reg::RegTensor<uint32_t> magicHWReg;
+            AscendC::Reg::RegTensor<uint32_t> magicWReg;
+            AscendC::Reg::Duplicate(magicHWReg, magicHW);
+            AscendC::Reg::Duplicate(magicWReg, magicW);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndex;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex,
+                                     dBatchStride, hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmax,
+                                     dBatchStrideA, hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne,
+                                     hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxOne,
+                                     hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            // DHWC "tail" (single D batch, single W position): 2D index = (H_batch, C)
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexTail,
+                                     hBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxTail,
+                                     hBatchStrideA, cOutputActual, divC);
+            // DHWC "one tail" (single D batch, single H batch, single W position): 1D index = arange
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOneTail;
+            PoolGradCommon::Gen2DIndexOne(
+                (AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOneTail, 1, 1);
+            // DHWC "W tail" (multiple D×H batch, single W position): 3D index = (D_batch, H_batch, C)
+            // 用于 D 主块的 W tail 段. 注意 NDHWC 的 C 在 lane 内, 不能用 Gen3DIndexOneFast(无 C 维, NCDHW 专用),
+            // 参考 avg_pool3_d_grad Gen4DIndexOneForNDHWC 的 lane 布局: lane = D*(hF*C) + H*C + c
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWTail,
+                                     dBatchStride, hBatchStride,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWTail,
+                                     dBatchStrideA, hBatchStrideA,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            // DHWC "H tail W tail" (multiple D batch, single H+W position): 2D index = (D_batch, C)
+            // 用于 D 主块的 H tail W tail 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexDHTail,
+                                     dhTailStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxDHTail,
+                                     dhTailStrideA, cOutputActual, divC);
+            // DHWC "W batch" (single D+H position, multiple W batch): 2D index = (W_batch, C)
+            // 用于 D 余 tail 的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWBatch,
+                                     wBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWBatch,
+                                     wBatchStrideA, cOutputActual, divC);
+            // DHWC "H tail" (multiple D×W batch, single H position): 3D index = (D_batch, W_batch, C)
+            // 用于 D 主块的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexHTail,
+                                     dBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxHTail,
+                                     dBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
+            AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
+            AscendC::Reg::RegTensor<int32_t> cIncReg;
+            AscendC::Reg::Arange(cIncReg, 0);
+            AscendC::Reg::MaskReg allMaskU32 =
+                AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
                             AscendC::Reg::Adds(parallelRegIndex, initialRegIndexWTail, static_cast<int32_t>(offset), allMaskU32);
                             AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxWTail, static_cast<int32_t>(argmaxOff), allMaskU32);
                             DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
@@ -1383,7 +1778,28 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                 magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                                 static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                                 baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
-                                wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                                wLowerReg, dUpperReg, hUpperReg, wUpperReg, helpUbU);
+        }
+                                                        PipeBarrier<PIPE_ALL>();
+                                                        int32_t linPooled = offset / cStride;
+                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
+                                int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
+for (uint16_t x = 0; x < mask3; x++) {
+                                int32_t amVal = (int32_t)helpUbU[x];
+                                    int32_t cC = x % cOutputActual + cAxisGradOffset_;
+                            int32_t dIn = amVal / hwInput;
+                            int32_t hIn = (amVal % hwInput) / wInput;
+                            int32_t wIn = amVal % wInput;
+                            int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
+                                           ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
+                                           (int64_t)amVal * cDim_ + cC;
+                            AscendC::PRINTF("[VF2][mask3] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                                            (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
+                            AscendC::PRINTF("[IDX][mask3] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                        }
                         }
                     }
                     // --- H 余 tail ---
@@ -1401,6 +1817,98 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                                   dProBatchIdx * hArgmaxActual * wArgmaxActual +
                                                   dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual *
                                                       dConcurrentCount) * cActual + nArgmaxOffset;
+                                                             __VEC_SCOPE__
+        {
+            AscendC::Reg::RegTensor<int32_t> dLowerReg;
+            AscendC::Reg::RegTensor<int32_t> wLowerReg;
+            AscendC::Reg::RegTensor<int32_t> hLowerReg;
+            AscendC::Reg::RegTensor<int32_t> dUpperReg;
+            AscendC::Reg::RegTensor<int32_t> hUpperReg;
+            AscendC::Reg::RegTensor<int32_t> wUpperReg;
+            if constexpr (IS_CHECK_RANGE == 1) {
+                AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
+                AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
+                AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
+                AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
+                AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
+                AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
+            }
+            AscendC::Reg::RegTensor<uint32_t> magicHWReg;
+            AscendC::Reg::RegTensor<uint32_t> magicWReg;
+            AscendC::Reg::Duplicate(magicHWReg, magicHW);
+            AscendC::Reg::Duplicate(magicWReg, magicW);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndex;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex,
+                                     dBatchStride, hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmax,
+                                     dBatchStrideA, hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne,
+                                     hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxOne,
+                                     hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            // DHWC "tail" (single D batch, single W position): 2D index = (H_batch, C)
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexTail,
+                                     hBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxTail,
+                                     hBatchStrideA, cOutputActual, divC);
+            // DHWC "one tail" (single D batch, single H batch, single W position): 1D index = arange
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOneTail;
+            PoolGradCommon::Gen2DIndexOne(
+                (AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOneTail, 1, 1);
+            // DHWC "W tail" (multiple D×H batch, single W position): 3D index = (D_batch, H_batch, C)
+            // 用于 D 主块的 W tail 段. 注意 NDHWC 的 C 在 lane 内, 不能用 Gen3DIndexOneFast(无 C 维, NCDHW 专用),
+            // 参考 avg_pool3_d_grad Gen4DIndexOneForNDHWC 的 lane 布局: lane = D*(hF*C) + H*C + c
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWTail,
+                                     dBatchStride, hBatchStride,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWTail,
+                                     dBatchStrideA, hBatchStrideA,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            // DHWC "H tail W tail" (multiple D batch, single H+W position): 2D index = (D_batch, C)
+            // 用于 D 主块的 H tail W tail 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexDHTail,
+                                     dhTailStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxDHTail,
+                                     dhTailStrideA, cOutputActual, divC);
+            // DHWC "W batch" (single D+H position, multiple W batch): 2D index = (W_batch, C)
+            // 用于 D 余 tail 的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWBatch,
+                                     wBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWBatch,
+                                     wBatchStrideA, cOutputActual, divC);
+            // DHWC "H tail" (multiple D×W batch, single H position): 3D index = (D_batch, W_batch, C)
+            // 用于 D 主块的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexHTail,
+                                     dBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxHTail,
+                                     dBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
+            AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
+            AscendC::Reg::RegTensor<int32_t> cIncReg;
+            AscendC::Reg::Arange(cIncReg, 0);
+            AscendC::Reg::MaskReg allMaskU32 =
+                AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
                             AscendC::Reg::Adds(parallelRegIndex, initialRegIndexHTail, static_cast<int32_t>(offset), allMaskU32);
                             AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxHTail, static_cast<int32_t>(argmaxOff), allMaskU32);
                             DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
@@ -1409,7 +1917,28 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                 magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                                 static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                                 baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
-                                wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                                wLowerReg, dUpperReg, hUpperReg, wUpperReg, helpUbU);
+        }
+                                                        PipeBarrier<PIPE_ALL>();
+                                                        int32_t linPooled = offset / cStride;
+                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
+                                int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
+for (uint16_t x = 0; x < mask4; x++) {
+                                int32_t amVal = (int32_t)helpUbU[x];
+                                    int32_t cC = x % cOutputActual + cAxisGradOffset_;
+                            int32_t dIn = amVal / hwInput;
+                            int32_t hIn = (amVal % hwInput) / wInput;
+                            int32_t wIn = amVal % wInput;
+                            int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
+                                           ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
+                                           (int64_t)amVal * cDim_ + cC;
+                            AscendC::PRINTF("[VF2][mask4] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                                            (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
+                            AscendC::PRINTF("[IDX][mask4] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                        }
                         }
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
                             uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
@@ -1424,6 +1953,98 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                                   dProBatchIdx * hArgmaxActual * wArgmaxActual +
                                                   dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual *
                                                       dConcurrentCount) * cActual + nArgmaxOffset;
+                                                             __VEC_SCOPE__
+        {
+            AscendC::Reg::RegTensor<int32_t> dLowerReg;
+            AscendC::Reg::RegTensor<int32_t> wLowerReg;
+            AscendC::Reg::RegTensor<int32_t> hLowerReg;
+            AscendC::Reg::RegTensor<int32_t> dUpperReg;
+            AscendC::Reg::RegTensor<int32_t> hUpperReg;
+            AscendC::Reg::RegTensor<int32_t> wUpperReg;
+            if constexpr (IS_CHECK_RANGE == 1) {
+                AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
+                AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
+                AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
+                AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
+                AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
+                AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
+            }
+            AscendC::Reg::RegTensor<uint32_t> magicHWReg;
+            AscendC::Reg::RegTensor<uint32_t> magicWReg;
+            AscendC::Reg::Duplicate(magicHWReg, magicHW);
+            AscendC::Reg::Duplicate(magicWReg, magicW);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndex;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex,
+                                     dBatchStride, hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmax,
+                                     dBatchStrideA, hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne,
+                                     hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxOne,
+                                     hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            // DHWC "tail" (single D batch, single W position): 2D index = (H_batch, C)
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexTail,
+                                     hBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxTail,
+                                     hBatchStrideA, cOutputActual, divC);
+            // DHWC "one tail" (single D batch, single H batch, single W position): 1D index = arange
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOneTail;
+            PoolGradCommon::Gen2DIndexOne(
+                (AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOneTail, 1, 1);
+            // DHWC "W tail" (multiple D×H batch, single W position): 3D index = (D_batch, H_batch, C)
+            // 用于 D 主块的 W tail 段. 注意 NDHWC 的 C 在 lane 内, 不能用 Gen3DIndexOneFast(无 C 维, NCDHW 专用),
+            // 参考 avg_pool3_d_grad Gen4DIndexOneForNDHWC 的 lane 布局: lane = D*(hF*C) + H*C + c
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWTail,
+                                     dBatchStride, hBatchStride,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWTail,
+                                     dBatchStrideA, hBatchStrideA,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            // DHWC "H tail W tail" (multiple D batch, single H+W position): 2D index = (D_batch, C)
+            // 用于 D 主块的 H tail W tail 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexDHTail,
+                                     dhTailStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxDHTail,
+                                     dhTailStrideA, cOutputActual, divC);
+            // DHWC "W batch" (single D+H position, multiple W batch): 2D index = (W_batch, C)
+            // 用于 D 余 tail 的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWBatch,
+                                     wBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWBatch,
+                                     wBatchStrideA, cOutputActual, divC);
+            // DHWC "H tail" (multiple D×W batch, single H position): 3D index = (D_batch, W_batch, C)
+            // 用于 D 主块的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexHTail,
+                                     dBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxHTail,
+                                     dBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
+            AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
+            AscendC::Reg::RegTensor<int32_t> cIncReg;
+            AscendC::Reg::Arange(cIncReg, 0);
+            AscendC::Reg::MaskReg allMaskU32 =
+                AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
                             AscendC::Reg::Adds(parallelRegIndex, initialRegIndexDHTail, static_cast<int32_t>(offset), allMaskU32);
                             AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxDHTail, static_cast<int32_t>(argmaxOff), allMaskU32);
                             DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
@@ -1432,7 +2053,28 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                 magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                                 static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                                 baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
-                                wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                                wLowerReg, dUpperReg, hUpperReg, wUpperReg, helpUbU);
+        }
+                                                        PipeBarrier<PIPE_ALL>();
+                                                        int32_t linPooled = offset / cStride;
+                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
+                                int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
+for (uint16_t x = 0; x < mask5; x++) {
+                                int32_t amVal = (int32_t)helpUbU[x];
+                                    int32_t cC = x % cOutputActual + cAxisGradOffset_;
+                            int32_t dIn = amVal / hwInput;
+                            int32_t hIn = (amVal % hwInput) / wInput;
+                            int32_t wIn = amVal % wInput;
+                            int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
+                                           ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
+                                           (int64_t)amVal * cDim_ + cC;
+                            AscendC::PRINTF("[VF2][mask5] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                                            (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
+                            AscendC::PRINTF("[IDX][mask5] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                        }
                         }
                     }
                 }
@@ -1451,6 +2093,98 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                               dProBatchIdx * hArgmaxActual * wArgmaxActual +
                                               dBlockConcurrentCount * dConcurrentCount * dProBatchSize *
                                                   hArgmaxActual * wArgmaxActual) * cActual + nArgmaxOffset;
+                                                         __VEC_SCOPE__
+        {
+            AscendC::Reg::RegTensor<int32_t> dLowerReg;
+            AscendC::Reg::RegTensor<int32_t> wLowerReg;
+            AscendC::Reg::RegTensor<int32_t> hLowerReg;
+            AscendC::Reg::RegTensor<int32_t> dUpperReg;
+            AscendC::Reg::RegTensor<int32_t> hUpperReg;
+            AscendC::Reg::RegTensor<int32_t> wUpperReg;
+            if constexpr (IS_CHECK_RANGE == 1) {
+                AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
+                AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
+                AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
+                AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
+                AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
+                AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
+            }
+            AscendC::Reg::RegTensor<uint32_t> magicHWReg;
+            AscendC::Reg::RegTensor<uint32_t> magicWReg;
+            AscendC::Reg::Duplicate(magicHWReg, magicHW);
+            AscendC::Reg::Duplicate(magicWReg, magicW);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndex;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex,
+                                     dBatchStride, hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmax,
+                                     dBatchStrideA, hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne,
+                                     hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxOne,
+                                     hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            // DHWC "tail" (single D batch, single W position): 2D index = (H_batch, C)
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexTail,
+                                     hBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxTail,
+                                     hBatchStrideA, cOutputActual, divC);
+            // DHWC "one tail" (single D batch, single H batch, single W position): 1D index = arange
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOneTail;
+            PoolGradCommon::Gen2DIndexOne(
+                (AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOneTail, 1, 1);
+            // DHWC "W tail" (multiple D×H batch, single W position): 3D index = (D_batch, H_batch, C)
+            // 用于 D 主块的 W tail 段. 注意 NDHWC 的 C 在 lane 内, 不能用 Gen3DIndexOneFast(无 C 维, NCDHW 专用),
+            // 参考 avg_pool3_d_grad Gen4DIndexOneForNDHWC 的 lane 布局: lane = D*(hF*C) + H*C + c
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWTail,
+                                     dBatchStride, hBatchStride,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWTail,
+                                     dBatchStrideA, hBatchStrideA,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            // DHWC "H tail W tail" (multiple D batch, single H+W position): 2D index = (D_batch, C)
+            // 用于 D 主块的 H tail W tail 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexDHTail,
+                                     dhTailStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxDHTail,
+                                     dhTailStrideA, cOutputActual, divC);
+            // DHWC "W batch" (single D+H position, multiple W batch): 2D index = (W_batch, C)
+            // 用于 D 余 tail 的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWBatch,
+                                     wBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWBatch,
+                                     wBatchStrideA, cOutputActual, divC);
+            // DHWC "H tail" (multiple D×W batch, single H position): 3D index = (D_batch, W_batch, C)
+            // 用于 D 主块的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexHTail,
+                                     dBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxHTail,
+                                     dBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
+            AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
+            AscendC::Reg::RegTensor<int32_t> cIncReg;
+            AscendC::Reg::Arange(cIncReg, 0);
+            AscendC::Reg::MaskReg allMaskU32 =
+                AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
                         AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(offset), allMaskU32);
                         AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmax, static_cast<int32_t>(argmaxOff), allMaskU32);
                         DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
@@ -1459,7 +2193,28 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                             baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
-                            wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                            wLowerReg, dUpperReg, hUpperReg, wUpperReg, helpUbU);
+        }
+                                                        PipeBarrier<PIPE_ALL>();
+                                                        int32_t linPooled = offset / cStride;
+                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
+                                int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
+for (uint16_t x = 0; x < mask6; x++) {
+                                int32_t amVal = (int32_t)helpUbU[x];
+                                    int32_t cC = x % cOutputActual + cAxisGradOffset_;
+                            int32_t dIn = amVal / hwInput;
+                            int32_t hIn = (amVal % hwInput) / wInput;
+                            int32_t wIn = amVal % wInput;
+                            int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
+                                           ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
+                                           (int64_t)amVal * cDim_ + cC;
+                            AscendC::PRINTF("[VF2][mask6] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                                            (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
+                            AscendC::PRINTF("[IDX][mask6] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                        }
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
                         uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
@@ -1472,6 +2227,98 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                               dProBatchIdx * hArgmaxActual * wArgmaxActual +
                                               dBlockConcurrentCount * dConcurrentCount * dProBatchSize *
                                                   hArgmaxActual * wArgmaxActual) * cActual + nArgmaxOffset;
+                                                         __VEC_SCOPE__
+        {
+            AscendC::Reg::RegTensor<int32_t> dLowerReg;
+            AscendC::Reg::RegTensor<int32_t> wLowerReg;
+            AscendC::Reg::RegTensor<int32_t> hLowerReg;
+            AscendC::Reg::RegTensor<int32_t> dUpperReg;
+            AscendC::Reg::RegTensor<int32_t> hUpperReg;
+            AscendC::Reg::RegTensor<int32_t> wUpperReg;
+            if constexpr (IS_CHECK_RANGE == 1) {
+                AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
+                AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
+                AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
+                AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
+                AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
+                AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
+            }
+            AscendC::Reg::RegTensor<uint32_t> magicHWReg;
+            AscendC::Reg::RegTensor<uint32_t> magicWReg;
+            AscendC::Reg::Duplicate(magicHWReg, magicHW);
+            AscendC::Reg::Duplicate(magicWReg, magicW);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndex;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex,
+                                     dBatchStride, hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmax,
+                                     dBatchStrideA, hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne,
+                                     hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxOne,
+                                     hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            // DHWC "tail" (single D batch, single W position): 2D index = (H_batch, C)
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexTail,
+                                     hBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxTail,
+                                     hBatchStrideA, cOutputActual, divC);
+            // DHWC "one tail" (single D batch, single H batch, single W position): 1D index = arange
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOneTail;
+            PoolGradCommon::Gen2DIndexOne(
+                (AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOneTail, 1, 1);
+            // DHWC "W tail" (multiple D×H batch, single W position): 3D index = (D_batch, H_batch, C)
+            // 用于 D 主块的 W tail 段. 注意 NDHWC 的 C 在 lane 内, 不能用 Gen3DIndexOneFast(无 C 维, NCDHW 专用),
+            // 参考 avg_pool3_d_grad Gen4DIndexOneForNDHWC 的 lane 布局: lane = D*(hF*C) + H*C + c
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWTail,
+                                     dBatchStride, hBatchStride,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWTail,
+                                     dBatchStrideA, hBatchStrideA,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            // DHWC "H tail W tail" (multiple D batch, single H+W position): 2D index = (D_batch, C)
+            // 用于 D 主块的 H tail W tail 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexDHTail,
+                                     dhTailStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxDHTail,
+                                     dhTailStrideA, cOutputActual, divC);
+            // DHWC "W batch" (single D+H position, multiple W batch): 2D index = (W_batch, C)
+            // 用于 D 余 tail 的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWBatch,
+                                     wBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWBatch,
+                                     wBatchStrideA, cOutputActual, divC);
+            // DHWC "H tail" (multiple D×W batch, single H position): 3D index = (D_batch, W_batch, C)
+            // 用于 D 主块的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexHTail,
+                                     dBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxHTail,
+                                     dBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
+            AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
+            AscendC::Reg::RegTensor<int32_t> cIncReg;
+            AscendC::Reg::Arange(cIncReg, 0);
+            AscendC::Reg::MaskReg allMaskU32 =
+                AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
                         AscendC::Reg::Adds(parallelRegIndex, initialRegIndexWTail, static_cast<int32_t>(offset), allMaskU32);
                         AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxWTail, static_cast<int32_t>(argmaxOff), allMaskU32);
                         DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
@@ -1480,7 +2327,28 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                             baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
-                            wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                            wLowerReg, dUpperReg, hUpperReg, wUpperReg, helpUbU);
+        }
+                                                        PipeBarrier<PIPE_ALL>();
+                                                        int32_t linPooled = offset / cStride;
+                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
+                                int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
+for (uint16_t x = 0; x < mask7; x++) {
+                                int32_t amVal = (int32_t)helpUbU[x];
+                                    int32_t cC = x % cOutputActual + cAxisGradOffset_;
+                            int32_t dIn = amVal / hwInput;
+                            int32_t hIn = (amVal % hwInput) / wInput;
+                            int32_t wIn = amVal % wInput;
+                            int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
+                                           ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
+                                           (int64_t)amVal * cDim_ + cC;
+                            AscendC::PRINTF("[VF2][mask7] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                                            (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
+                            AscendC::PRINTF("[IDX][mask7] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                        }
                     }
                 }
                 // --- H 余 batch ---
@@ -1496,6 +2364,98 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                               dProBatchIdx * hArgmaxActual * wArgmaxActual +
                                               dBlockConcurrentCount * dConcurrentCount * dProBatchSize *
                                                   hArgmaxActual * wArgmaxActual) * cActual + nArgmaxOffset;
+                                                         __VEC_SCOPE__
+        {
+            AscendC::Reg::RegTensor<int32_t> dLowerReg;
+            AscendC::Reg::RegTensor<int32_t> wLowerReg;
+            AscendC::Reg::RegTensor<int32_t> hLowerReg;
+            AscendC::Reg::RegTensor<int32_t> dUpperReg;
+            AscendC::Reg::RegTensor<int32_t> hUpperReg;
+            AscendC::Reg::RegTensor<int32_t> wUpperReg;
+            if constexpr (IS_CHECK_RANGE == 1) {
+                AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
+                AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
+                AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
+                AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
+                AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
+                AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
+            }
+            AscendC::Reg::RegTensor<uint32_t> magicHWReg;
+            AscendC::Reg::RegTensor<uint32_t> magicWReg;
+            AscendC::Reg::Duplicate(magicHWReg, magicHW);
+            AscendC::Reg::Duplicate(magicWReg, magicW);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndex;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex,
+                                     dBatchStride, hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmax,
+                                     dBatchStrideA, hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne,
+                                     hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxOne,
+                                     hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            // DHWC "tail" (single D batch, single W position): 2D index = (H_batch, C)
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexTail,
+                                     hBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxTail,
+                                     hBatchStrideA, cOutputActual, divC);
+            // DHWC "one tail" (single D batch, single H batch, single W position): 1D index = arange
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOneTail;
+            PoolGradCommon::Gen2DIndexOne(
+                (AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOneTail, 1, 1);
+            // DHWC "W tail" (multiple D×H batch, single W position): 3D index = (D_batch, H_batch, C)
+            // 用于 D 主块的 W tail 段. 注意 NDHWC 的 C 在 lane 内, 不能用 Gen3DIndexOneFast(无 C 维, NCDHW 专用),
+            // 参考 avg_pool3_d_grad Gen4DIndexOneForNDHWC 的 lane 布局: lane = D*(hF*C) + H*C + c
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWTail,
+                                     dBatchStride, hBatchStride,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWTail,
+                                     dBatchStrideA, hBatchStrideA,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            // DHWC "H tail W tail" (multiple D batch, single H+W position): 2D index = (D_batch, C)
+            // 用于 D 主块的 H tail W tail 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexDHTail,
+                                     dhTailStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxDHTail,
+                                     dhTailStrideA, cOutputActual, divC);
+            // DHWC "W batch" (single D+H position, multiple W batch): 2D index = (W_batch, C)
+            // 用于 D 余 tail 的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWBatch,
+                                     wBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWBatch,
+                                     wBatchStrideA, cOutputActual, divC);
+            // DHWC "H tail" (multiple D×W batch, single H position): 3D index = (D_batch, W_batch, C)
+            // 用于 D 主块的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexHTail,
+                                     dBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxHTail,
+                                     dBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
+            AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
+            AscendC::Reg::RegTensor<int32_t> cIncReg;
+            AscendC::Reg::Arange(cIncReg, 0);
+            AscendC::Reg::MaskReg allMaskU32 =
+                AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
                         AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(offset), allMaskU32);
                         AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmax, static_cast<int32_t>(argmaxOff), allMaskU32);
                         DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
@@ -1504,7 +2464,28 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                             baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
-                            wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                            wLowerReg, dUpperReg, hUpperReg, wUpperReg, helpUbU);
+        }
+                                                        PipeBarrier<PIPE_ALL>();
+                                                        int32_t linPooled = offset / cStride;
+                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
+                                int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
+for (uint16_t x = 0; x < mask8; x++) {
+                                int32_t amVal = (int32_t)helpUbU[x];
+                                    int32_t cC = x % cOutputActual + cAxisGradOffset_;
+                            int32_t dIn = amVal / hwInput;
+                            int32_t hIn = (amVal % hwInput) / wInput;
+                            int32_t wIn = amVal % wInput;
+                            int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
+                                           ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
+                                           (int64_t)amVal * cDim_ + cC;
+                            AscendC::PRINTF("[VF2][mask8] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                                            (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
+                            AscendC::PRINTF("[IDX][mask8] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                        }
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
                         uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
@@ -1517,6 +2498,98 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                               dProBatchIdx * hArgmaxActual * wArgmaxActual +
                                               dBlockConcurrentCount * dConcurrentCount * dProBatchSize *
                                                   hArgmaxActual * wArgmaxActual) * cActual + nArgmaxOffset;
+                                                         __VEC_SCOPE__
+        {
+            AscendC::Reg::RegTensor<int32_t> dLowerReg;
+            AscendC::Reg::RegTensor<int32_t> wLowerReg;
+            AscendC::Reg::RegTensor<int32_t> hLowerReg;
+            AscendC::Reg::RegTensor<int32_t> dUpperReg;
+            AscendC::Reg::RegTensor<int32_t> hUpperReg;
+            AscendC::Reg::RegTensor<int32_t> wUpperReg;
+            if constexpr (IS_CHECK_RANGE == 1) {
+                AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
+                AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
+                AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
+                AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
+                AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
+                AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
+            }
+            AscendC::Reg::RegTensor<uint32_t> magicHWReg;
+            AscendC::Reg::RegTensor<uint32_t> magicWReg;
+            AscendC::Reg::Duplicate(magicHWReg, magicHW);
+            AscendC::Reg::Duplicate(magicWReg, magicW);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndex;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex,
+                                     dBatchStride, hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmax,
+                                     dBatchStrideA, hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne,
+                                     hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxOne,
+                                     hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            // DHWC "tail" (single D batch, single W position): 2D index = (H_batch, C)
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexTail,
+                                     hBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxTail,
+                                     hBatchStrideA, cOutputActual, divC);
+            // DHWC "one tail" (single D batch, single H batch, single W position): 1D index = arange
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOneTail;
+            PoolGradCommon::Gen2DIndexOne(
+                (AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOneTail, 1, 1);
+            // DHWC "W tail" (multiple D×H batch, single W position): 3D index = (D_batch, H_batch, C)
+            // 用于 D 主块的 W tail 段. 注意 NDHWC 的 C 在 lane 内, 不能用 Gen3DIndexOneFast(无 C 维, NCDHW 专用),
+            // 参考 avg_pool3_d_grad Gen4DIndexOneForNDHWC 的 lane 布局: lane = D*(hF*C) + H*C + c
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWTail,
+                                     dBatchStride, hBatchStride,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWTail,
+                                     dBatchStrideA, hBatchStrideA,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            // DHWC "H tail W tail" (multiple D batch, single H+W position): 2D index = (D_batch, C)
+            // 用于 D 主块的 H tail W tail 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexDHTail,
+                                     dhTailStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxDHTail,
+                                     dhTailStrideA, cOutputActual, divC);
+            // DHWC "W batch" (single D+H position, multiple W batch): 2D index = (W_batch, C)
+            // 用于 D 余 tail 的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWBatch,
+                                     wBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWBatch,
+                                     wBatchStrideA, cOutputActual, divC);
+            // DHWC "H tail" (multiple D×W batch, single H position): 3D index = (D_batch, W_batch, C)
+            // 用于 D 主块的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexHTail,
+                                     dBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxHTail,
+                                     dBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
+            AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
+            AscendC::Reg::RegTensor<int32_t> cIncReg;
+            AscendC::Reg::Arange(cIncReg, 0);
+            AscendC::Reg::MaskReg allMaskU32 =
+                AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
                         AscendC::Reg::Adds(parallelRegIndex, initialRegIndexWTail, static_cast<int32_t>(offset), allMaskU32);
                         AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxWTail, static_cast<int32_t>(argmaxOff), allMaskU32);
                         DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
@@ -1525,7 +2598,28 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                             baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
-                            wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                            wLowerReg, dUpperReg, hUpperReg, wUpperReg, helpUbU);
+        }
+                                                        PipeBarrier<PIPE_ALL>();
+                                                        int32_t linPooled = offset / cStride;
+                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
+                                int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
+for (uint16_t x = 0; x < mask9; x++) {
+                                int32_t amVal = (int32_t)helpUbU[x];
+                                    int32_t cC = x % cOutputActual + cAxisGradOffset_;
+                            int32_t dIn = amVal / hwInput;
+                            int32_t hIn = (amVal % hwInput) / wInput;
+                            int32_t wIn = amVal % wInput;
+                            int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
+                                           ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
+                                           (int64_t)amVal * cDim_ + cC;
+                            AscendC::PRINTF("[VF2][mask9] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                                            (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
+                            AscendC::PRINTF("[IDX][mask9] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                        }
                     }
                 }
                 // --- H 余 tail ---
@@ -1543,6 +2637,98 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                               dProBatchIdx * hArgmaxActual * wArgmaxActual +
                                               dBlockConcurrentCount * dConcurrentCount * dProBatchSize *
                                                   hArgmaxActual * wArgmaxActual) * cActual + nArgmaxOffset;
+                                                         __VEC_SCOPE__
+        {
+            AscendC::Reg::RegTensor<int32_t> dLowerReg;
+            AscendC::Reg::RegTensor<int32_t> wLowerReg;
+            AscendC::Reg::RegTensor<int32_t> hLowerReg;
+            AscendC::Reg::RegTensor<int32_t> dUpperReg;
+            AscendC::Reg::RegTensor<int32_t> hUpperReg;
+            AscendC::Reg::RegTensor<int32_t> wUpperReg;
+            if constexpr (IS_CHECK_RANGE == 1) {
+                AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
+                AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
+                AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
+                AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
+                AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
+                AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
+            }
+            AscendC::Reg::RegTensor<uint32_t> magicHWReg;
+            AscendC::Reg::RegTensor<uint32_t> magicWReg;
+            AscendC::Reg::Duplicate(magicHWReg, magicHW);
+            AscendC::Reg::Duplicate(magicWReg, magicW);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndex;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex,
+                                     dBatchStride, hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmax,
+                                     dBatchStrideA, hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne,
+                                     hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxOne,
+                                     hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            // DHWC "tail" (single D batch, single W position): 2D index = (H_batch, C)
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexTail,
+                                     hBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxTail,
+                                     hBatchStrideA, cOutputActual, divC);
+            // DHWC "one tail" (single D batch, single H batch, single W position): 1D index = arange
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOneTail;
+            PoolGradCommon::Gen2DIndexOne(
+                (AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOneTail, 1, 1);
+            // DHWC "W tail" (multiple D×H batch, single W position): 3D index = (D_batch, H_batch, C)
+            // 用于 D 主块的 W tail 段. 注意 NDHWC 的 C 在 lane 内, 不能用 Gen3DIndexOneFast(无 C 维, NCDHW 专用),
+            // 参考 avg_pool3_d_grad Gen4DIndexOneForNDHWC 的 lane 布局: lane = D*(hF*C) + H*C + c
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWTail,
+                                     dBatchStride, hBatchStride,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWTail,
+                                     dBatchStrideA, hBatchStrideA,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            // DHWC "H tail W tail" (multiple D batch, single H+W position): 2D index = (D_batch, C)
+            // 用于 D 主块的 H tail W tail 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexDHTail,
+                                     dhTailStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxDHTail,
+                                     dhTailStrideA, cOutputActual, divC);
+            // DHWC "W batch" (single D+H position, multiple W batch): 2D index = (W_batch, C)
+            // 用于 D 余 tail 的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWBatch,
+                                     wBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWBatch,
+                                     wBatchStrideA, cOutputActual, divC);
+            // DHWC "H tail" (multiple D×W batch, single H position): 3D index = (D_batch, W_batch, C)
+            // 用于 D 主块的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexHTail,
+                                     dBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxHTail,
+                                     dBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
+            AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
+            AscendC::Reg::RegTensor<int32_t> cIncReg;
+            AscendC::Reg::Arange(cIncReg, 0);
+            AscendC::Reg::MaskReg allMaskU32 =
+                AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
                         AscendC::Reg::Adds(parallelRegIndex, initialRegIndexHTail, static_cast<int32_t>(offset), allMaskU32);
                         AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxHTail, static_cast<int32_t>(argmaxOff), allMaskU32);
                         DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
@@ -1551,7 +2737,28 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                             baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
-                            wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                            wLowerReg, dUpperReg, hUpperReg, wUpperReg, helpUbU);
+        }
+                                                        PipeBarrier<PIPE_ALL>();
+                                                        int32_t linPooled = offset / cStride;
+                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
+                                int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
+for (uint16_t x = 0; x < mask10; x++) {
+                                int32_t amVal = (int32_t)helpUbU[x];
+                                    int32_t cC = x % cOutputActual + cAxisGradOffset_;
+                            int32_t dIn = amVal / hwInput;
+                            int32_t hIn = (amVal % hwInput) / wInput;
+                            int32_t wIn = amVal % wInput;
+                            int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
+                                           ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
+                                           (int64_t)amVal * cDim_ + cC;
+                            AscendC::PRINTF("[VF2][mask10] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                                            (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
+                            AscendC::PRINTF("[IDX][mask10] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                        }
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
                         uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
@@ -1566,6 +2773,98 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                               dProBatchIdx * hArgmaxActual * wArgmaxActual +
                                               dBlockConcurrentCount * dConcurrentCount * dProBatchSize *
                                                   hArgmaxActual * wArgmaxActual) * cActual + nArgmaxOffset;
+                                                         __VEC_SCOPE__
+        {
+            AscendC::Reg::RegTensor<int32_t> dLowerReg;
+            AscendC::Reg::RegTensor<int32_t> wLowerReg;
+            AscendC::Reg::RegTensor<int32_t> hLowerReg;
+            AscendC::Reg::RegTensor<int32_t> dUpperReg;
+            AscendC::Reg::RegTensor<int32_t> hUpperReg;
+            AscendC::Reg::RegTensor<int32_t> wUpperReg;
+            if constexpr (IS_CHECK_RANGE == 1) {
+                AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
+                AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
+                AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
+                AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
+                AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
+                AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
+            }
+            AscendC::Reg::RegTensor<uint32_t> magicHWReg;
+            AscendC::Reg::RegTensor<uint32_t> magicWReg;
+            AscendC::Reg::Duplicate(magicHWReg, magicHW);
+            AscendC::Reg::Duplicate(magicWReg, magicW);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndex;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex,
+                                     dBatchStride, hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmax,
+                                     dBatchStrideA, hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne,
+                                     hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxOne,
+                                     hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            // DHWC "tail" (single D batch, single W position): 2D index = (H_batch, C)
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexTail,
+                                     hBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxTail,
+                                     hBatchStrideA, cOutputActual, divC);
+            // DHWC "one tail" (single D batch, single H batch, single W position): 1D index = arange
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOneTail;
+            PoolGradCommon::Gen2DIndexOne(
+                (AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOneTail, 1, 1);
+            // DHWC "W tail" (multiple D×H batch, single W position): 3D index = (D_batch, H_batch, C)
+            // 用于 D 主块的 W tail 段. 注意 NDHWC 的 C 在 lane 内, 不能用 Gen3DIndexOneFast(无 C 维, NCDHW 专用),
+            // 参考 avg_pool3_d_grad Gen4DIndexOneForNDHWC 的 lane 布局: lane = D*(hF*C) + H*C + c
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWTail,
+                                     dBatchStride, hBatchStride,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWTail,
+                                     dBatchStrideA, hBatchStrideA,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            // DHWC "H tail W tail" (multiple D batch, single H+W position): 2D index = (D_batch, C)
+            // 用于 D 主块的 H tail W tail 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexDHTail,
+                                     dhTailStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxDHTail,
+                                     dhTailStrideA, cOutputActual, divC);
+            // DHWC "W batch" (single D+H position, multiple W batch): 2D index = (W_batch, C)
+            // 用于 D 余 tail 的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWBatch,
+                                     wBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWBatch,
+                                     wBatchStrideA, cOutputActual, divC);
+            // DHWC "H tail" (multiple D×W batch, single H position): 3D index = (D_batch, W_batch, C)
+            // 用于 D 主块的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexHTail,
+                                     dBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxHTail,
+                                     dBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
+            AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
+            AscendC::Reg::RegTensor<int32_t> cIncReg;
+            AscendC::Reg::Arange(cIncReg, 0);
+            AscendC::Reg::MaskReg allMaskU32 =
+                AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
                         AscendC::Reg::Adds(parallelRegIndex, initialRegIndexDHTail, static_cast<int32_t>(offset), allMaskU32);
                         AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxDHTail, static_cast<int32_t>(argmaxOff), allMaskU32);
                         DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
@@ -1574,7 +2873,28 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                             baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
-                            wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                            wLowerReg, dUpperReg, hUpperReg, wUpperReg, helpUbU);
+        }
+                                                        PipeBarrier<PIPE_ALL>();
+                                                        int32_t linPooled = offset / cStride;
+                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
+                                int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
+for (uint16_t x = 0; x < mask11; x++) {
+                                int32_t amVal = (int32_t)helpUbU[x];
+                                    int32_t cC = x % cOutputActual + cAxisGradOffset_;
+                            int32_t dIn = amVal / hwInput;
+                            int32_t hIn = (amVal % hwInput) / wInput;
+                            int32_t wIn = amVal % wInput;
+                            int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
+                                           ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
+                                           (int64_t)amVal * cDim_ + cC;
+                            AscendC::PRINTF("[VF2][mask11] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                                            (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
+                            AscendC::PRINTF("[IDX][mask11] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                        }
                     }
                 }
             }
@@ -1594,6 +2914,98 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                               (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) *
                                                   dProBatchSize * hArgmaxActual * wArgmaxActual) * cActual +
                                               nArgmaxOffset;
+                                                     __VEC_SCOPE__
+        {
+            AscendC::Reg::RegTensor<int32_t> dLowerReg;
+            AscendC::Reg::RegTensor<int32_t> wLowerReg;
+            AscendC::Reg::RegTensor<int32_t> hLowerReg;
+            AscendC::Reg::RegTensor<int32_t> dUpperReg;
+            AscendC::Reg::RegTensor<int32_t> hUpperReg;
+            AscendC::Reg::RegTensor<int32_t> wUpperReg;
+            if constexpr (IS_CHECK_RANGE == 1) {
+                AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
+                AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
+                AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
+                AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
+                AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
+                AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
+            }
+            AscendC::Reg::RegTensor<uint32_t> magicHWReg;
+            AscendC::Reg::RegTensor<uint32_t> magicWReg;
+            AscendC::Reg::Duplicate(magicHWReg, magicHW);
+            AscendC::Reg::Duplicate(magicWReg, magicW);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndex;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex,
+                                     dBatchStride, hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmax,
+                                     dBatchStrideA, hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne,
+                                     hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxOne,
+                                     hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            // DHWC "tail" (single D batch, single W position): 2D index = (H_batch, C)
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexTail,
+                                     hBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxTail,
+                                     hBatchStrideA, cOutputActual, divC);
+            // DHWC "one tail" (single D batch, single H batch, single W position): 1D index = arange
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOneTail;
+            PoolGradCommon::Gen2DIndexOne(
+                (AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOneTail, 1, 1);
+            // DHWC "W tail" (multiple D×H batch, single W position): 3D index = (D_batch, H_batch, C)
+            // 用于 D 主块的 W tail 段. 注意 NDHWC 的 C 在 lane 内, 不能用 Gen3DIndexOneFast(无 C 维, NCDHW 专用),
+            // 参考 avg_pool3_d_grad Gen4DIndexOneForNDHWC 的 lane 布局: lane = D*(hF*C) + H*C + c
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWTail,
+                                     dBatchStride, hBatchStride,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWTail,
+                                     dBatchStrideA, hBatchStrideA,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            // DHWC "H tail W tail" (multiple D batch, single H+W position): 2D index = (D_batch, C)
+            // 用于 D 主块的 H tail W tail 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexDHTail,
+                                     dhTailStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxDHTail,
+                                     dhTailStrideA, cOutputActual, divC);
+            // DHWC "W batch" (single D+H position, multiple W batch): 2D index = (W_batch, C)
+            // 用于 D 余 tail 的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWBatch,
+                                     wBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWBatch,
+                                     wBatchStrideA, cOutputActual, divC);
+            // DHWC "H tail" (multiple D×W batch, single H position): 3D index = (D_batch, W_batch, C)
+            // 用于 D 主块的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexHTail,
+                                     dBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxHTail,
+                                     dBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
+            AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
+            AscendC::Reg::RegTensor<int32_t> cIncReg;
+            AscendC::Reg::Arange(cIncReg, 0);
+            AscendC::Reg::MaskReg allMaskU32 =
+                AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
                         AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, static_cast<int32_t>(offset), allMaskU32);
                         AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxOne, static_cast<int32_t>(argmaxOff), allMaskU32);
                         DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
@@ -1602,7 +3014,28 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                             baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
-                            wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                            wLowerReg, dUpperReg, hUpperReg, wUpperReg, helpUbU);
+        }
+                                                        PipeBarrier<PIPE_ALL>();
+                                                        int32_t linPooled = offset / cStride;
+                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
+                                int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
+for (uint16_t x = 0; x < mask12; x++) {
+                                int32_t amVal = (int32_t)helpUbU[x];
+                                    int32_t cC = x % cOutputActual + cAxisGradOffset_;
+                            int32_t dIn = amVal / hwInput;
+                            int32_t hIn = (amVal % hwInput) / wInput;
+                            int32_t wIn = amVal % wInput;
+                            int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
+                                           ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
+                                           (int64_t)amVal * cDim_ + cC;
+                            AscendC::PRINTF("[VF2][mask12] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                                            (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
+                            AscendC::PRINTF("[IDX][mask12] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                        }
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
                         uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
@@ -1617,6 +3050,98 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                               (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) *
                                                   dProBatchSize * hArgmaxActual * wArgmaxActual) * cActual +
                                               nArgmaxOffset;
+                                                     __VEC_SCOPE__
+        {
+            AscendC::Reg::RegTensor<int32_t> dLowerReg;
+            AscendC::Reg::RegTensor<int32_t> wLowerReg;
+            AscendC::Reg::RegTensor<int32_t> hLowerReg;
+            AscendC::Reg::RegTensor<int32_t> dUpperReg;
+            AscendC::Reg::RegTensor<int32_t> hUpperReg;
+            AscendC::Reg::RegTensor<int32_t> wUpperReg;
+            if constexpr (IS_CHECK_RANGE == 1) {
+                AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
+                AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
+                AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
+                AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
+                AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
+                AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
+            }
+            AscendC::Reg::RegTensor<uint32_t> magicHWReg;
+            AscendC::Reg::RegTensor<uint32_t> magicWReg;
+            AscendC::Reg::Duplicate(magicHWReg, magicHW);
+            AscendC::Reg::Duplicate(magicWReg, magicW);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndex;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex,
+                                     dBatchStride, hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmax,
+                                     dBatchStrideA, hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne,
+                                     hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxOne,
+                                     hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            // DHWC "tail" (single D batch, single W position): 2D index = (H_batch, C)
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexTail,
+                                     hBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxTail,
+                                     hBatchStrideA, cOutputActual, divC);
+            // DHWC "one tail" (single D batch, single H batch, single W position): 1D index = arange
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOneTail;
+            PoolGradCommon::Gen2DIndexOne(
+                (AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOneTail, 1, 1);
+            // DHWC "W tail" (multiple D×H batch, single W position): 3D index = (D_batch, H_batch, C)
+            // 用于 D 主块的 W tail 段. 注意 NDHWC 的 C 在 lane 内, 不能用 Gen3DIndexOneFast(无 C 维, NCDHW 专用),
+            // 参考 avg_pool3_d_grad Gen4DIndexOneForNDHWC 的 lane 布局: lane = D*(hF*C) + H*C + c
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWTail,
+                                     dBatchStride, hBatchStride,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWTail,
+                                     dBatchStrideA, hBatchStrideA,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            // DHWC "H tail W tail" (multiple D batch, single H+W position): 2D index = (D_batch, C)
+            // 用于 D 主块的 H tail W tail 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexDHTail,
+                                     dhTailStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxDHTail,
+                                     dhTailStrideA, cOutputActual, divC);
+            // DHWC "W batch" (single D+H position, multiple W batch): 2D index = (W_batch, C)
+            // 用于 D 余 tail 的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWBatch,
+                                     wBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWBatch,
+                                     wBatchStrideA, cOutputActual, divC);
+            // DHWC "H tail" (multiple D×W batch, single H position): 3D index = (D_batch, W_batch, C)
+            // 用于 D 主块的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexHTail,
+                                     dBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxHTail,
+                                     dBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
+            AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
+            AscendC::Reg::RegTensor<int32_t> cIncReg;
+            AscendC::Reg::Arange(cIncReg, 0);
+            AscendC::Reg::MaskReg allMaskU32 =
+                AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
                         AscendC::Reg::Adds(parallelRegIndex, initialRegIndexTail, static_cast<int32_t>(offset), allMaskU32);
                         AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxTail, static_cast<int32_t>(argmaxOff), allMaskU32);
                         DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
@@ -1625,7 +3150,28 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                             baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
-                            wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                            wLowerReg, dUpperReg, hUpperReg, wUpperReg, helpUbU);
+        }
+                                                        PipeBarrier<PIPE_ALL>();
+                                                        int32_t linPooled = offset / cStride;
+                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
+                                int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
+for (uint16_t x = 0; x < mask13; x++) {
+                                int32_t amVal = (int32_t)helpUbU[x];
+                                    int32_t cC = x % cOutputActual + cAxisGradOffset_;
+                            int32_t dIn = amVal / hwInput;
+                            int32_t hIn = (amVal % hwInput) / wInput;
+                            int32_t wIn = amVal % wInput;
+                            int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
+                                           ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
+                                           (int64_t)amVal * cDim_ + cC;
+                            AscendC::PRINTF("[VF2][mask13] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                                            (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
+                            AscendC::PRINTF("[IDX][mask13] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                        }
                     }
                 }
                 // --- H 余 batch ---
@@ -1643,6 +3189,98 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                               (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) *
                                                   dProBatchSize * hArgmaxActual * wArgmaxActual) * cActual +
                                               nArgmaxOffset;
+                                                     __VEC_SCOPE__
+        {
+            AscendC::Reg::RegTensor<int32_t> dLowerReg;
+            AscendC::Reg::RegTensor<int32_t> wLowerReg;
+            AscendC::Reg::RegTensor<int32_t> hLowerReg;
+            AscendC::Reg::RegTensor<int32_t> dUpperReg;
+            AscendC::Reg::RegTensor<int32_t> hUpperReg;
+            AscendC::Reg::RegTensor<int32_t> wUpperReg;
+            if constexpr (IS_CHECK_RANGE == 1) {
+                AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
+                AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
+                AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
+                AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
+                AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
+                AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
+            }
+            AscendC::Reg::RegTensor<uint32_t> magicHWReg;
+            AscendC::Reg::RegTensor<uint32_t> magicWReg;
+            AscendC::Reg::Duplicate(magicHWReg, magicHW);
+            AscendC::Reg::Duplicate(magicWReg, magicW);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndex;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex,
+                                     dBatchStride, hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmax,
+                                     dBatchStrideA, hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne,
+                                     hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxOne,
+                                     hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            // DHWC "tail" (single D batch, single W position): 2D index = (H_batch, C)
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexTail,
+                                     hBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxTail,
+                                     hBatchStrideA, cOutputActual, divC);
+            // DHWC "one tail" (single D batch, single H batch, single W position): 1D index = arange
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOneTail;
+            PoolGradCommon::Gen2DIndexOne(
+                (AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOneTail, 1, 1);
+            // DHWC "W tail" (multiple D×H batch, single W position): 3D index = (D_batch, H_batch, C)
+            // 用于 D 主块的 W tail 段. 注意 NDHWC 的 C 在 lane 内, 不能用 Gen3DIndexOneFast(无 C 维, NCDHW 专用),
+            // 参考 avg_pool3_d_grad Gen4DIndexOneForNDHWC 的 lane 布局: lane = D*(hF*C) + H*C + c
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWTail,
+                                     dBatchStride, hBatchStride,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWTail,
+                                     dBatchStrideA, hBatchStrideA,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            // DHWC "H tail W tail" (multiple D batch, single H+W position): 2D index = (D_batch, C)
+            // 用于 D 主块的 H tail W tail 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexDHTail,
+                                     dhTailStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxDHTail,
+                                     dhTailStrideA, cOutputActual, divC);
+            // DHWC "W batch" (single D+H position, multiple W batch): 2D index = (W_batch, C)
+            // 用于 D 余 tail 的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWBatch,
+                                     wBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWBatch,
+                                     wBatchStrideA, cOutputActual, divC);
+            // DHWC "H tail" (multiple D×W batch, single H position): 3D index = (D_batch, W_batch, C)
+            // 用于 D 主块的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexHTail,
+                                     dBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxHTail,
+                                     dBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
+            AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
+            AscendC::Reg::RegTensor<int32_t> cIncReg;
+            AscendC::Reg::Arange(cIncReg, 0);
+            AscendC::Reg::MaskReg allMaskU32 =
+                AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
                         AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, static_cast<int32_t>(offset), allMaskU32);
                         AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxOne, static_cast<int32_t>(argmaxOff), allMaskU32);
                         DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
@@ -1651,7 +3289,28 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                             baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
-                            wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                            wLowerReg, dUpperReg, hUpperReg, wUpperReg, helpUbU);
+        }
+                                                        PipeBarrier<PIPE_ALL>();
+                                                        int32_t linPooled = offset / cStride;
+                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
+                                int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
+for (uint16_t x = 0; x < mask14; x++) {
+                                int32_t amVal = (int32_t)helpUbU[x];
+                                    int32_t cC = x % cOutputActual + cAxisGradOffset_;
+                            int32_t dIn = amVal / hwInput;
+                            int32_t hIn = (amVal % hwInput) / wInput;
+                            int32_t wIn = amVal % wInput;
+                            int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
+                                           ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
+                                           (int64_t)amVal * cDim_ + cC;
+                            AscendC::PRINTF("[VF2][mask14] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                                            (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
+                            AscendC::PRINTF("[IDX][mask14] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                        }
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
                         uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
@@ -1666,6 +3325,98 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                               (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) *
                                                   dProBatchSize * hArgmaxActual * wArgmaxActual) * cActual +
                                               nArgmaxOffset;
+                                                     __VEC_SCOPE__
+        {
+            AscendC::Reg::RegTensor<int32_t> dLowerReg;
+            AscendC::Reg::RegTensor<int32_t> wLowerReg;
+            AscendC::Reg::RegTensor<int32_t> hLowerReg;
+            AscendC::Reg::RegTensor<int32_t> dUpperReg;
+            AscendC::Reg::RegTensor<int32_t> hUpperReg;
+            AscendC::Reg::RegTensor<int32_t> wUpperReg;
+            if constexpr (IS_CHECK_RANGE == 1) {
+                AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
+                AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
+                AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
+                AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
+                AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
+                AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
+            }
+            AscendC::Reg::RegTensor<uint32_t> magicHWReg;
+            AscendC::Reg::RegTensor<uint32_t> magicWReg;
+            AscendC::Reg::Duplicate(magicHWReg, magicHW);
+            AscendC::Reg::Duplicate(magicWReg, magicW);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndex;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex,
+                                     dBatchStride, hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmax,
+                                     dBatchStrideA, hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne,
+                                     hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxOne,
+                                     hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            // DHWC "tail" (single D batch, single W position): 2D index = (H_batch, C)
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexTail,
+                                     hBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxTail,
+                                     hBatchStrideA, cOutputActual, divC);
+            // DHWC "one tail" (single D batch, single H batch, single W position): 1D index = arange
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOneTail;
+            PoolGradCommon::Gen2DIndexOne(
+                (AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOneTail, 1, 1);
+            // DHWC "W tail" (multiple D×H batch, single W position): 3D index = (D_batch, H_batch, C)
+            // 用于 D 主块的 W tail 段. 注意 NDHWC 的 C 在 lane 内, 不能用 Gen3DIndexOneFast(无 C 维, NCDHW 专用),
+            // 参考 avg_pool3_d_grad Gen4DIndexOneForNDHWC 的 lane 布局: lane = D*(hF*C) + H*C + c
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWTail,
+                                     dBatchStride, hBatchStride,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWTail,
+                                     dBatchStrideA, hBatchStrideA,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            // DHWC "H tail W tail" (multiple D batch, single H+W position): 2D index = (D_batch, C)
+            // 用于 D 主块的 H tail W tail 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexDHTail,
+                                     dhTailStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxDHTail,
+                                     dhTailStrideA, cOutputActual, divC);
+            // DHWC "W batch" (single D+H position, multiple W batch): 2D index = (W_batch, C)
+            // 用于 D 余 tail 的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWBatch,
+                                     wBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWBatch,
+                                     wBatchStrideA, cOutputActual, divC);
+            // DHWC "H tail" (multiple D×W batch, single H position): 3D index = (D_batch, W_batch, C)
+            // 用于 D 主块的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexHTail,
+                                     dBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxHTail,
+                                     dBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
+            AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
+            AscendC::Reg::RegTensor<int32_t> cIncReg;
+            AscendC::Reg::Arange(cIncReg, 0);
+            AscendC::Reg::MaskReg allMaskU32 =
+                AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
                         AscendC::Reg::Adds(parallelRegIndex, initialRegIndexTail, static_cast<int32_t>(offset), allMaskU32);
                         AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxTail, static_cast<int32_t>(argmaxOff), allMaskU32);
                         DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
@@ -1674,7 +3425,28 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                             baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
-                            wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                            wLowerReg, dUpperReg, hUpperReg, wUpperReg, helpUbU);
+        }
+                                                        PipeBarrier<PIPE_ALL>();
+                                                        int32_t linPooled = offset / cStride;
+                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
+                                int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
+for (uint16_t x = 0; x < mask15; x++) {
+                                int32_t amVal = (int32_t)helpUbU[x];
+                                    int32_t cC = x % cOutputActual + cAxisGradOffset_;
+                            int32_t dIn = amVal / hwInput;
+                            int32_t hIn = (amVal % hwInput) / wInput;
+                            int32_t wIn = amVal % wInput;
+                            int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
+                                           ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
+                                           (int64_t)amVal * cDim_ + cC;
+                            AscendC::PRINTF("[VF2][mask15] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                                            (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
+                            AscendC::PRINTF("[IDX][mask15] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                        }
                     }
                 }
                 // --- H 余 tail ---
@@ -1694,6 +3466,98 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                               (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) *
                                                   dProBatchSize * hArgmaxActual * wArgmaxActual) * cActual +
                                               nArgmaxOffset;
+                                                     __VEC_SCOPE__
+        {
+            AscendC::Reg::RegTensor<int32_t> dLowerReg;
+            AscendC::Reg::RegTensor<int32_t> wLowerReg;
+            AscendC::Reg::RegTensor<int32_t> hLowerReg;
+            AscendC::Reg::RegTensor<int32_t> dUpperReg;
+            AscendC::Reg::RegTensor<int32_t> hUpperReg;
+            AscendC::Reg::RegTensor<int32_t> wUpperReg;
+            if constexpr (IS_CHECK_RANGE == 1) {
+                AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
+                AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
+                AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
+                AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
+                AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
+                AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
+            }
+            AscendC::Reg::RegTensor<uint32_t> magicHWReg;
+            AscendC::Reg::RegTensor<uint32_t> magicWReg;
+            AscendC::Reg::Duplicate(magicHWReg, magicHW);
+            AscendC::Reg::Duplicate(magicWReg, magicW);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndex;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex,
+                                     dBatchStride, hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmax,
+                                     dBatchStrideA, hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne,
+                                     hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxOne,
+                                     hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            // DHWC "tail" (single D batch, single W position): 2D index = (H_batch, C)
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexTail,
+                                     hBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxTail,
+                                     hBatchStrideA, cOutputActual, divC);
+            // DHWC "one tail" (single D batch, single H batch, single W position): 1D index = arange
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOneTail;
+            PoolGradCommon::Gen2DIndexOne(
+                (AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOneTail, 1, 1);
+            // DHWC "W tail" (multiple D×H batch, single W position): 3D index = (D_batch, H_batch, C)
+            // 用于 D 主块的 W tail 段. 注意 NDHWC 的 C 在 lane 内, 不能用 Gen3DIndexOneFast(无 C 维, NCDHW 专用),
+            // 参考 avg_pool3_d_grad Gen4DIndexOneForNDHWC 的 lane 布局: lane = D*(hF*C) + H*C + c
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWTail,
+                                     dBatchStride, hBatchStride,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWTail,
+                                     dBatchStrideA, hBatchStrideA,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            // DHWC "H tail W tail" (multiple D batch, single H+W position): 2D index = (D_batch, C)
+            // 用于 D 主块的 H tail W tail 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexDHTail,
+                                     dhTailStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxDHTail,
+                                     dhTailStrideA, cOutputActual, divC);
+            // DHWC "W batch" (single D+H position, multiple W batch): 2D index = (W_batch, C)
+            // 用于 D 余 tail 的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWBatch,
+                                     wBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWBatch,
+                                     wBatchStrideA, cOutputActual, divC);
+            // DHWC "H tail" (multiple D×W batch, single H position): 3D index = (D_batch, W_batch, C)
+            // 用于 D 主块的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexHTail,
+                                     dBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxHTail,
+                                     dBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
+            AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
+            AscendC::Reg::RegTensor<int32_t> cIncReg;
+            AscendC::Reg::Arange(cIncReg, 0);
+            AscendC::Reg::MaskReg allMaskU32 =
+                AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
                         AscendC::Reg::Adds(parallelRegIndex, initialRegIndexWBatch, static_cast<int32_t>(offset), allMaskU32);
                         AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxWBatch, static_cast<int32_t>(argmaxOff), allMaskU32);
                         DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
@@ -1702,7 +3566,28 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                             baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
-                            wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                            wLowerReg, dUpperReg, hUpperReg, wUpperReg, helpUbU);
+        }
+                                                        PipeBarrier<PIPE_ALL>();
+                                                        int32_t linPooled = offset / cStride;
+                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
+                                int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
+for (uint16_t x = 0; x < mask16; x++) {
+                                int32_t amVal = (int32_t)helpUbU[x];
+                                    int32_t cC = x % cOutputActual + cAxisGradOffset_;
+                            int32_t dIn = amVal / hwInput;
+                            int32_t hIn = (amVal % hwInput) / wInput;
+                            int32_t wIn = amVal % wInput;
+                            int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
+                                           ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
+                                           (int64_t)amVal * cDim_ + cC;
+                            AscendC::PRINTF("[VF2][mask16] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                                            (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
+                            AscendC::PRINTF("[IDX][mask16] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                        }
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
                         uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
@@ -1719,6 +3604,98 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                               (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) *
                                                   dProBatchSize * hArgmaxActual * wArgmaxActual) * cActual +
                                               nArgmaxOffset;
+                                                     __VEC_SCOPE__
+        {
+            AscendC::Reg::RegTensor<int32_t> dLowerReg;
+            AscendC::Reg::RegTensor<int32_t> wLowerReg;
+            AscendC::Reg::RegTensor<int32_t> hLowerReg;
+            AscendC::Reg::RegTensor<int32_t> dUpperReg;
+            AscendC::Reg::RegTensor<int32_t> hUpperReg;
+            AscendC::Reg::RegTensor<int32_t> wUpperReg;
+            if constexpr (IS_CHECK_RANGE == 1) {
+                AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
+                AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
+                AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
+                AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
+                AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
+                AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
+            }
+            AscendC::Reg::RegTensor<uint32_t> magicHWReg;
+            AscendC::Reg::RegTensor<uint32_t> magicWReg;
+            AscendC::Reg::Duplicate(magicHWReg, magicHW);
+            AscendC::Reg::Duplicate(magicWReg, magicW);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndex;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex,
+                                     dBatchStride, hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
+            GenInitial4DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmax,
+                                     dBatchStrideA, hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount),
+                                     cOutputActual, divHWC, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne,
+                                     hBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxOne,
+                                     hBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            // DHWC "tail" (single D batch, single W position): 2D index = (H_batch, C)
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexTail,
+                                     hBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxTail,
+                                     hBatchStrideA, cOutputActual, divC);
+            // DHWC "one tail" (single D batch, single H batch, single W position): 1D index = arange
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOneTail;
+            PoolGradCommon::Gen2DIndexOne(
+                (AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOneTail, 1, 1);
+            // DHWC "W tail" (multiple D×H batch, single W position): 3D index = (D_batch, H_batch, C)
+            // 用于 D 主块的 W tail 段. 注意 NDHWC 的 C 在 lane 内, 不能用 Gen3DIndexOneFast(无 C 维, NCDHW 专用),
+            // 参考 avg_pool3_d_grad Gen4DIndexOneForNDHWC 的 lane 布局: lane = D*(hF*C) + H*C + c
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWTail,
+                                     dBatchStride, hBatchStride,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWTail,
+                                     dBatchStrideA, hBatchStrideA,
+                                     static_cast<int32_t>(hFullBatchCount), cOutputActual, divHC, divC);
+            // DHWC "H tail W tail" (multiple D batch, single H+W position): 2D index = (D_batch, C)
+            // 用于 D 主块的 H tail W tail 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexDHTail,
+                                     dhTailStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxDHTail,
+                                     dhTailStrideA, cOutputActual, divC);
+            // DHWC "W batch" (single D+H position, multiple W batch): 2D index = (W_batch, C)
+            // 用于 D 余 tail 的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexWBatch,
+                                     wBatchStride, cOutputActual, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
+            GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxWBatch,
+                                     wBatchStrideA, cOutputActual, divC);
+            // DHWC "H tail" (multiple D×W batch, single H position): 3D index = (D_batch, W_batch, C)
+            // 用于 D 主块的 H tail W full 段
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexHTail,
+                                     dBatchStride, wBatchStride,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
+            GenInitial3DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)initialRegArgmaxHTail,
+                                     dBatchStrideA, wBatchStrideA,
+                                     static_cast<int32_t>(wFullBatchCount), cOutputActual, divWC, divC);
+            AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
+            AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
+            AscendC::Reg::RegTensor<int32_t> cIncReg;
+            AscendC::Reg::Arange(cIncReg, 0);
+            AscendC::Reg::MaskReg allMaskU32 =
+                AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
                         AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOneTail, static_cast<int32_t>(offset), allMaskU32);
                         AscendC::Reg::Adds(parallelRegArgmax, initialRegIndexOneTail, static_cast<int32_t>(argmaxOff), allMaskU32);
                         DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
@@ -1727,8 +3704,28 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
                             baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
-                            wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                            wLowerReg, dUpperReg, hUpperReg, wUpperReg, helpUbU);
                     }
+                                                        PipeBarrier<PIPE_ALL>();
+                                                        int32_t linPooled = offset / cStride;
+                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
+                                int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
+for (uint16_t x = 0; x < mask17; x++) {
+                                int32_t amVal = (int32_t)helpUbU[x];
+                                    int32_t cC = x % cOutputActual + cAxisGradOffset_;
+                            int32_t dIn = amVal / hwInput;
+                            int32_t hIn = (amVal % hwInput) / wInput;
+                            int32_t wIn = amVal % wInput;
+                            int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
+                                           ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
+                                           (int64_t)amVal * cDim_ + cC;
+                            AscendC::PRINTF("[VF2][mask17] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                                            (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
+                            AscendC::PRINTF("[IDX][mask17] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                        }
                 }
             }
         }
