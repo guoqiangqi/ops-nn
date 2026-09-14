@@ -118,7 +118,9 @@ torch.ops.cann_ops_nn.cla_gate_backward(
           input_attn_layout="TND",
       )
   print(grad_global_attn_out.shape, grad_global_attn_out.dtype)
+  print(grad_local_attn_out.shape, grad_local_attn_out.dtype)
   print(grad_global_gate_logits_out.shape, grad_global_gate_logits_out.dtype)
+  print(grad_local_gate_logits_out.shape, grad_local_gate_logits_out.dtype)
   ```
 
 - 图模式（torchair）调用：
@@ -144,5 +146,10 @@ torch.ops.cann_ops_nn.cla_gate_backward(
   local_attn = torch.randn(8, 64, 256, dtype=torch.bfloat16).npu()
   global_gate_logits = torch.randn(8, 64, dtype=torch.bfloat16).npu()
   local_gate_logits = torch.randn(8, 64, dtype=torch.bfloat16).npu()
-  outputs = model(grad_merged, global_attn, local_attn, global_gate_logits, local_gate_logits)
+  grad_global_attn_out, grad_local_attn_out, grad_global_gate_logits_out, grad_local_gate_logits_out = \
+      model(grad_merged, global_attn, local_attn, global_gate_logits, local_gate_logits)
+  print(grad_global_attn_out.shape, grad_global_attn_out.dtype)
+  print(grad_local_attn_out.shape, grad_local_attn_out.dtype)
+  print(grad_global_gate_logits_out.shape, grad_global_gate_logits_out.dtype)
+  print(grad_local_gate_logits_out.shape, grad_local_gate_logits_out.dtype)
   ```
