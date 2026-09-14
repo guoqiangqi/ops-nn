@@ -14,6 +14,7 @@
  */
 #include "repeat_interleave_tiling_arch35.h"
 #include "repeat_interleave_tiling_normal.h"
+#include "repeat_interleave_tiling_simt.h"
 #include "log/log.h"
 #include "register/tilingdata_base.h"
 #include "../../../../matmul/common/op_host/op_tiling/tiling_cache.h"
@@ -33,8 +34,14 @@ ge::graphStatus RepeatInterleaveTilingForAscendC(gert::TilingContext* context)
 {
     OP_CHECK_IF((context == nullptr), OP_LOGE("RepeatInterleave", "context should not be nullptr."),
                 return ge::GRAPH_FAILED);
-    RepeatInterleaveTilingKernelNorm tiling(context);
-    return tiling.DoTiling();
+    // 非连续视图输入优先走 SIMT 路径; 连续输入回退原有 VF 路径
+    RepeatInterleaveTilingKernelSimt simtTiling(context);
+    auto simtRet = simtTiling.DoTiling();
+    if (simtRet == ge::GRAPH_PARAM_INVALID) {
+        RepeatInterleaveTilingKernelNorm tiling(context);
+        return tiling.DoTiling();
+    }
+    return simtRet;
 }
 
 ge::graphStatus TilingPrepareRepeatInterleaveForAscendC(gert::TilingParseContext* context)
