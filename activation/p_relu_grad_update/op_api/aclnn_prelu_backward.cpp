@@ -92,8 +92,11 @@ static inline bool CheckShape(const aclTensor* gradOutput, const aclTensor* self
             return false;
         }
 
-        op::Shape expectGradWeightShape = {channelSize};
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(gradWeight, expectGradWeightShape, return false);
+        // gradWeight的shape与weight的shape保持一致，或为一维[channelSize]
+        if (gradWeight->GetViewShape() != weight->GetViewShape()) {
+            op::Shape expectGradWeightShape = {channelSize};
+            OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(gradWeight, expectGradWeightShape, return false);
+        }
     } else {
         OP_CHECK_SHAPE_NOT_EQUAL(weight, gradWeight, return false);
     }

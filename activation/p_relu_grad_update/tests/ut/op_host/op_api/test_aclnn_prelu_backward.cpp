@@ -640,3 +640,22 @@ TEST_F(l2_prelu_backward_test, prelu_backward_testcase_033_value_range)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
+
+// CheckShape, weight为多维时, gradWeight的shape与weight的shape保持一致
+TEST_F(l2_prelu_backward_test, prelu_backward_testcase_034_weight_multi_dim_grad_weight_same_shape)
+{
+    auto gradOutputDesc = TensorDesc({1, 1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto selfDesc = TensorDesc({1, 45000}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto weightDesc = TensorDesc({1, 45000}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto gradInputDesc = TensorDesc({1, 45000}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    auto gradWeightDesc = TensorDesc({1, 45000}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+
+    auto ut = OP_API_UT(aclnnPreluBackward, INPUT(gradOutputDesc, selfDesc, weightDesc),
+                        OUTPUT(gradInputDesc, gradWeightDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+
+    ut.TestPrecision();
+}
