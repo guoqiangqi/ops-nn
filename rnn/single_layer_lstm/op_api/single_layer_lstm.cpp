@@ -43,21 +43,22 @@ namespace {
  * epilogue are fp32 whatever the caller's width is: every strided UB copy there states its row
  * pitch in 32-byte blocks, and 8 floats is exactly one block.
  *
- * MAX_HIDDEN does not move with the dtype either, for the same reason: what bounds it is W_hh^T,
- * and W_hh^T is fp32 at fp16 and bf16 too.
+ * THERE IS NO MAX_HIDDEN CONSTANT HERE, AND WRITING ONE BACK IS A REGRESSION. There was: 176, from
+ * W_hh^T's residency in L1 (4 * H * CeilAlign(H, 16) * 4 <= 512 KB, the largest multiple of 8 under
+ * it). That bound was real while phase B took a full-width [H, H] tile per gate. It is not real now:
+ * the recurrence blocks its N axis too, so the four ceilings that used to stop at 176 (the bias
+ * table, phase A's and phase B's L0B, the four L0C planes) are all sized by nCube rather than by H,
+ * and PickRowStripe accepts H up to 3648 at fp32 and 3904 at 2-byte inputs.
  *
- * WHAT BOUNDS MAX_HIDDEN IS L1 RESIDENCY, NOT L0B. It was L0B: phase B fed the cube one whole
- * [H, H] fp32 tile per gate, so H * H * 4 <= 64 KB gave exactly 128. Phase B now blocks its K axis
- * the way phase A always has (SingleLayerLstmFwd::PickKChunk), so L0B takes a SLICE and the whole
- * tiles stay in L1 -- where all four gates are resident for the entire sequence, which is the point
- * of the kernel being persistent. What is left is 4 * H * CeilAlign(H, 16) * 4 bytes against L1's
- * 512 KB, and the largest multiple of 8 under it is 176: 506880 bytes at the friendliest stripe,
- * against 577024 at 184. Measured, not derived, by sweeping H through
- * SingleLayerLstmBudget::PickRowStripe at B=2, T=1, at both widths. */
+ * The ceiling is therefore not a constant at all -- it moves with input_size, batch and T, exactly
+ * as the fused path's does (see the comment at the steps == 1 branch below). Measured against the
+ * picker at five shapes spanning T=2..128 and I=8..512, the 176 constant refused 434 legal
+ * hidden_size values at fp32 and 466 at fp16 that the tiling accepts -- and on ascend950 this gate
+ * refusing is a reported error, not a fallback, so every one of those was a working shape turned
+ * into a failed aclnnLSTM call. ASK THE PICKER. */
 constexpr int64_t C0_BYTES = 32;
 constexpr int64_t C0_FP32 = 8;
 constexpr int64_t MIN_HIDDEN = 8;
-constexpr int64_t MAX_HIDDEN = 176;
 
 /* Element width in bytes, or 0 for a dtype this operator does not implement. */
 int64_t WidthOf(DataType dt)
@@ -136,18 +137,6 @@ bool SingleLayerLstmSupports(const aclTensor* x, const aclTensor* initH, const c
     if (hidden < MIN_HIDDEN) {
         return no("hidden_size must be at least 8");
     }
-    /* THE 176 CEILING IS W_hh^T's RESIDENCY IN L1, AND AT T == 1 THERE IS NO RESIDENCY. One timestep
-     * is not a recurrence -- h_1 depends only on the GIVEN h_0 -- so the operator degenerates to a
-     * single [B, I+H] x [I+H, 4H] GEMM and nothing has to stay in L1 across steps. What replaces
-     * this bound is the fused GEMM's own, and that one is not a constant: it depends on input_size
-     * as well as hidden_size, so it is asked of PickFusedRowStripe below rather than written here
-     * as a number. */
-    if (steps > 1 && hidden > MAX_HIDDEN) {
-        return no("hidden_size must be within [8, 176] at T > 1: all four gates' [H, H] tiles of "
-                  "W_hh^T stay resident in L1 (512 KB) for the whole sequence, and they are float32 "
-                  "at every dtype");
-    }
-
     const uint32_t rowsPerBlock =
         SingleLayerLstmFwd::PickRowsPerBlock(static_cast<uint32_t>(batch), SingleLayerLstmBudget::MAX_CLUSTERS);
     if (rowsPerBlock == 0) {
@@ -169,8 +158,9 @@ bool SingleLayerLstmSupports(const aclTensor* x, const aclTensor* initH, const c
     uint32_t aStream = 0;
     /* And `nCube` for the persistent path, for exactly the same reason: PickRowStripe's second pass
      * refuses rather than hand an N-blocked tiling to a caller that cannot receive the width, so a
-     * call without it asks a NARROWER question than the tiling asks. MAX_HIDDEN above is what
-     * decides those shapes today -- this keeps the two pickers in step whatever that bound becomes. */
+     * call without it asks a NARROWER question than the tiling asks. Since the 176 constant went
+     * away, this pass IS what decides those shapes -- there is no longer a number above it that
+     * would have refused them first. */
     uint32_t nCube = 0;
     if (steps == 1 && SingleLayerLstmBudget::PickFusedRowStripe(
                           static_cast<uint32_t>(batch), rowsPerBlock, static_cast<uint32_t>(inputSize),
@@ -182,7 +172,13 @@ bool SingleLayerLstmSupports(const aclTensor* x, const aclTensor* initH, const c
                                              static_cast<uint32_t>(inputSize), static_cast<uint32_t>(hidden),
                                              static_cast<uint32_t>(steps), static_cast<uint32_t>(inBytes), &tChunk,
                                              &kChunk, &nCube) == 0) {
-        return no("no row stripe fits on chip at this batch, input_size, hidden_size and T");
+        /* NO NUMBER IN THIS MESSAGE. It is the one refusal whose bound is a function of all four
+         * extents at once, so any figure written here is stale the moment a budget moves -- which is
+         * precisely how the 176 constant came to refuse 434 shapes the tiling accepted. Name the
+         * knobs, not the ceiling. */
+        return no("no row stripe fits on chip at this batch, input_size, hidden_size and T -- "
+                  "hidden_size is usually the binding one, but the bound it hits depends on the "
+                  "other three, so it is not a fixed maximum");
     }
     return true;
 }
