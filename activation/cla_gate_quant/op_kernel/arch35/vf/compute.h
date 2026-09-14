@@ -640,11 +640,11 @@ __simd_vf__ inline void ComputeScaleOcpVF(
 
         // ---- axis=-1 scale computation ----
         Reg::Compare<uint16_t, CMPMODE::NE>(infMask, expMaxDim1, expMaskBF16, maskAll);
-        Reg::Compare<uint16_t, CMPMODE::NE>(zeroMask, expMaxDim1, zero, maskAll);
         Reg::Compare<uint16_t, CMPMODE::LE>(invalidDataMask, expMaxDim1, yMaxExp, maskAll);
         Reg::Select<uint16_t>(expMaxDim1, yMaxExp, expMaxDim1, invalidDataMask);
 
         Reg::Sub(expMaxDim1, expMaxDim1, yMaxExp, maskAll);
+        Reg::Compare<uint16_t, CMPMODE::NE>(zeroMask, expMaxDim1, zero, maskAll);
         Reg::ShiftRights(mxScale1B16, expMaxDim1, SHR_NUM_FOR_BF16, maskAll);
         Reg::Select<uint16_t>(mxScale1B16, mxScale1B16, nanE8M0, infMask);
         Reg::Select<uint16_t>(mxScale1B16, mxScale1B16, zero, zeroMask);
@@ -665,10 +665,10 @@ __simd_vf__ inline void ComputeScaleOcpVF(
 
     // ---- axis=-2 scale computation (interleaved part 1: even rows) ----
     Reg::Compare<uint16_t, CMPMODE::NE>(infMask, colEvenMaxExp, expMaskBF16, maskAll);
-    Reg::Compare<uint16_t, CMPMODE::NE>(zeroMask, colEvenMaxExp, zero, maskAll);
     Reg::Compare<uint16_t, CMPMODE::LE>(invalidDataMask, colEvenMaxExp, yMaxExp, maskAll);
     Reg::Select<uint16_t>(colEvenMaxExp, yMaxExp, colEvenMaxExp, invalidDataMask);
     Reg::Sub(colEvenMaxExp, colEvenMaxExp, yMaxExp, maskAll);
+    Reg::Compare<uint16_t, CMPMODE::NE>(zeroMask, colEvenMaxExp, zero, maskAll);
     Reg::ShiftRights(mxScale2ZeroB16, colEvenMaxExp, SHR_NUM_FOR_BF16, maskAll);
     Reg::Select<uint16_t>(mxScale2ZeroB16, mxScale2ZeroB16, nanE8M0, infMask);
     Reg::Select<uint16_t>(mxScale2ZeroB16, mxScale2ZeroB16, zero, zeroMask);
@@ -685,10 +685,10 @@ __simd_vf__ inline void ComputeScaleOcpVF(
 
     // ---- axis=-2 scale computation (interleaved part 2: odd rows) ----
     Reg::Compare<uint16_t, CMPMODE::NE>(infMask, colOddMaxExp, expMaskBF16, maskAll);
-    Reg::Compare<uint16_t, CMPMODE::NE>(zeroMask, colOddMaxExp, zero, maskAll);
     Reg::Compare<uint16_t, CMPMODE::LE>(invalidDataMask, colOddMaxExp, yMaxExp, maskAll);
     Reg::Select<uint16_t>(colOddMaxExp, yMaxExp, colOddMaxExp, invalidDataMask);
     Reg::Sub(colOddMaxExp, colOddMaxExp, yMaxExp, maskAll);
+    Reg::Compare<uint16_t, CMPMODE::NE>(zeroMask, colOddMaxExp, zero, maskAll);
     Reg::ShiftRights(mxScale2OneB16, colOddMaxExp, SHR_NUM_FOR_BF16, maskAll);
     Reg::Select<uint16_t>(mxScale2OneB16, mxScale2OneB16, nanE8M0, infMask);
     Reg::Select<uint16_t>(mxScale2OneB16, mxScale2OneB16, zero, zeroMask);
@@ -1634,8 +1634,9 @@ __simd_vf__ inline void ComputeRowScaleOcpSingleAxisVF(
     Reg::RegTensor<uint8_t> mxScale1B8;
     Reg::RegTensor<uint16_t> reversedShareExp1;
     Reg::MaskReg infMask;
-    Reg::MaskReg zeroMask;
-    Reg::MaskReg invalidDataMask;
+    Reg::MaskReg clampMask;
+    Reg::MaskReg nonZeroMask;
+    Reg::MaskReg specialMask;
     Reg::MaskReg evenInfNanMask;
     Reg::MaskReg oddInfNanMask;
     Reg::MaskReg maskAll = Reg::CreateMask<xDtype, Reg::MaskPattern::ALL>();
@@ -1673,21 +1674,24 @@ __simd_vf__ inline void ComputeRowScaleOcpSingleAxisVF(
         Reg::ReduceDataBlock<AscendC::Reg::ReduceType::MAX>(expMaxDim1, expMaxDim1, maskAll);
 
         Reg::Compare<uint16_t, CMPMODE::NE>(infMask, expMaxDim1, expMaskBF16, maskAll);
-        Reg::Compare<uint16_t, CMPMODE::NE>(zeroMask, expMaxDim1, zero, maskAll);
-        Reg::Compare<uint16_t, CMPMODE::LE>(invalidDataMask, expMaxDim1, yMaxExp, maskAll);
-        Reg::Select<uint16_t>(expMaxDim1, yMaxExp, expMaxDim1, invalidDataMask);
+        Reg::Compare<uint16_t, CMPMODE::LE>(clampMask, expMaxDim1, yMaxExp, maskAll);
+        Reg::Select<uint16_t>(expMaxDim1, yMaxExp, expMaxDim1, clampMask);
         Reg::Sub(expMaxDim1, expMaxDim1, yMaxExp, maskAll);
+        // Recompute on sharedExp after clamping.  sharedExp == 0 means the
+        // block is below the output dtype's normal range and must use a zero
+        // reciprocal, matching the batch compact OCP path.
+        Reg::Compare<uint16_t, CMPMODE::NE>(nonZeroMask, expMaxDim1, zero, maskAll);
+        Reg::Compare<uint16_t, CMPMODE::EQ>(specialMask, expMaxDim1, biasE8M0, maskAll);
         Reg::ShiftRights(mxScale1B16, expMaxDim1, SHR_NUM_FOR_BF16, maskAll);
         Reg::Select<uint16_t>(mxScale1B16, mxScale1B16, nanE8M0, infMask);
-        Reg::Select<uint16_t>(mxScale1B16, mxScale1B16, zero, zeroMask);
+        Reg::Select<uint16_t>(mxScale1B16, mxScale1B16, zero, nonZeroMask);
         Reg::Pack<uint8_t, uint16_t, Reg::HighLowPart::LOWEST>(mxScale1B8, mxScale1B16);
         Reg::StoreAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE>(rowScaleAddr, mxScale1B8, UB_BLOCK_SIZE,
                                                                      maskReduceB8);
-        Reg::Compare<uint16_t, CMPMODE::EQ>(invalidDataMask, expMaxDim1, biasE8M0, maskAll);
         Reg::Sub(reversedShareExp1, biasE8M0, expMaxDim1, maskAll);
         Reg::Select<uint16_t>(reversedShareExp1, reversedShareExp1, nanBF16, infMask);
-        Reg::Select<uint16_t>(reversedShareExp1, reversedShareExp1, zero, zeroMask);
-        Reg::Select<uint16_t>(reversedShareExp1, specialExp, reversedShareExp1, invalidDataMask);
+        Reg::Select<uint16_t>(reversedShareExp1, reversedShareExp1, zero, nonZeroMask);
+        Reg::Select<uint16_t>(reversedShareExp1, specialExp, reversedShareExp1, specialMask);
         Reg::StoreAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
             rowScaleReciprocalAddr, reversedShareExp1, ROW_SCALE_RECIPROCAL_ROW_ELEMS, maskReduceB16);
     }
