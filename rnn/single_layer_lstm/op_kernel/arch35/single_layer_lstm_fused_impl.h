@@ -348,7 +348,7 @@ __aicore__ inline void CubeFused(AscendC::GlobalTensor<TIn> xGM, AscendC::Global
                         AscendC::PipeBarrier<PIPE_ALL>();
                     }
                     SingleLayerLstmSync::WaitMToFix();
-                    AscendC::LocalTensor<float> cub(AscendC::TPosition::VECOUT, UL.cub[g], UL.plane);
+                    AscendC::LocalTensor<float> cub(AscendC::TPosition::VECOUT, UL.cub[g], UL.cubElems);
                     SingleLayerLstmCube::DrainToUB(cub, c, L.m, ncNow, SingleLayerLstmFwd::SPLIT);
                     /* The NEXT gate re-seeds this same L0C tile. Without this the seed can overtake
                      * the drain's read and gate g comes back holding gate g+1's product. */
@@ -388,10 +388,12 @@ __aicore__ inline void VectorFused(uint32_t blockBase, uint32_t mBlk, AscendC::G
     AscendC::LocalTensor<float> t3(AscendC::TPosition::VECCALC, L.t3, L.plane);
     AscendC::LocalTensor<uint8_t> msk(AscendC::TPosition::VECCALC, L.msk, L.mskElems);
     AscendC::LocalTensor<TIn> nstage(AscendC::TPosition::VECCALC, L.nbuf, L.plane);
-    AscendC::LocalTensor<float> u0(AscendC::TPosition::VECOUT, L.cub[0], L.plane);
-    AscendC::LocalTensor<float> u1(AscendC::TPosition::VECOUT, L.cub[1], L.plane);
-    AscendC::LocalTensor<float> u2(AscendC::TPosition::VECOUT, L.cub[2], L.plane);
-    AscendC::LocalTensor<float> u3(AscendC::TPosition::VECOUT, L.cub[3], L.plane);
+    /* `cubElems` is `plane` on this path -- one chunk per round, folded before the next -- and is
+     * read from the Layout rather than assumed, so the drain area has one description. */
+    AscendC::LocalTensor<float> u0(AscendC::TPosition::VECOUT, L.cub[0], L.cubElems);
+    AscendC::LocalTensor<float> u1(AscendC::TPosition::VECOUT, L.cub[1], L.cubElems);
+    AscendC::LocalTensor<float> u2(AscendC::TPosition::VECOUT, L.cub[2], L.cubElems);
+    AscendC::LocalTensor<float> u3(AscendC::TPosition::VECOUT, L.cub[3], L.cubElems);
 
     const uint32_t nStripe = SingleLayerLstmFwd::NumStripes(mBlk, L.m);
     /* Same function, same two extents as CubeFused's own nChunks. It is a BARRIER ROUND COUNT, so

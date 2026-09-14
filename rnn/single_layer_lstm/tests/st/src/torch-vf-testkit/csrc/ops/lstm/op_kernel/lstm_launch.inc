@@ -69,7 +69,7 @@ void SLL_LAUNCH(GM_ADDR x, GM_ADDR w, GM_ADDR b, GM_ADDR init_h, GM_ADDR init_c,
                 GM_ADDR output_h, GM_ADDR output_c, GM_ADDR out_i, GM_ADDR out_j, GM_ADDR out_f, GM_ADDR out_o,
                 GM_ADDR out_tanhc, GM_ADDR workspace, GM_ADDR tiling, uint32_t block_dim, void *stream)
 {
-    /* block_dim is tilingData.blockDim = batch / rowsPerBlock, decided on the host. The kernel reads
+    /* block_dim is tilingData.blockDim = ceil(batch / rowsPerBlock), decided on the host. The kernel reads
      * the same number back out of the tiling buffer, so the two must agree; passing anything else
      * gives clusters that index rows nobody owns. */
     SLL_ENTRY<<<block_dim, nullptr, stream>>>(x, w, b, init_h, init_c, seq_length, y, output_h, output_c, out_i,

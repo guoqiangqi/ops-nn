@@ -47,9 +47,12 @@ LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t inp
                       std::to_string(hidden));
     }
 
+    /* An UPPER BOUND, not a divisor: the last cluster may own fewer rows and sizes every extent from
+     * its own count (SingleLayerLstmFwd::RowsOfBlock). Requiring exact division put the whole batch on
+     * one cluster at B = 4097 and refused the shape. */
     const uint32_t rows_per_block = SingleLayerLstmFwd::PickRowsPerBlock(batch, SingleLayerLstmBudget::MAX_CLUSTERS);
-    if (rows_per_block == 0 || batch % rows_per_block != 0) {
-        return Refuse("no rows-per-cluster divides batch " + std::to_string(batch) + " exactly");
+    if (rows_per_block == 0) {
+        return Refuse("no rows-per-cluster for batch " + std::to_string(batch));
     }
 
     /* T == 1 FIRST, AND IT IS NOT A FALLBACK -- same order, and for the same reason, as
@@ -65,6 +68,9 @@ LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t inp
      * (SingleLayerLstmFwd::NumNChunks), so a zero here is not a wider pass, it is a trap. */
     uint32_t n_wide = hidden;
     uint32_t a_stream = 0;
+    /* The CUBE's pass width on the persistent path -- a second axis from `n_wide`, which cuts the
+     * epilogue. `hidden` rather than 0 for the same reason: the kernel divides by it. */
+    uint32_t n_cube = hidden;
     if (time_step == 1) {
         /* BOTH OUT-PARAMETERS ARE PASSED, AND THAT IS NOT OPTIONAL HERE. PickFusedRowStripe refuses
          * outright rather than hand back an N-blocked tiling to a caller that cannot receive the
@@ -80,8 +86,12 @@ LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t inp
     /* ONE CALL FOR BOTH PHASES. The stripe is the M scale of the projection and of the recurrence
      * alike, so picking it against only one of them would accept a shape the other cannot hold. */
     if (rows_per_stripe == 0) {
+        /* `&n_cube` IS NOT OPTIONAL -- PickRowStripe's second pass refuses rather than hand an
+         * N-blocked tiling to a caller that cannot receive the width, so omitting it would keep every
+         * hidden_size > 1024 shape at T > 1 refused in the testkit while the operator ran it. The
+         * census goes through THIS file. */
         rows_per_stripe = SingleLayerLstmBudget::PickRowStripe(batch, rows_per_block, input_size, hidden, time_step,
-                                                              in_bytes, &t_chunk, &k_chunk);
+                                                              in_bytes, &t_chunk, &k_chunk, &n_cube);
     }
     if (rows_per_stripe == 0) {
         return Refuse("no row stripe fits on chip at (T=" + std::to_string(time_step) + ", B=" +
@@ -95,6 +105,8 @@ LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t inp
     if (fused == 0) {
         n_wide = hidden;
         a_stream = 0;
+    } else {
+        n_cube = hidden; // the fused path runs no recurrence; its cube width is `n_wide`
     }
 
     LstmTilingResult r;
@@ -104,13 +116,14 @@ LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t inp
     r.data.timeStep = time_step;
     r.data.seqLenMax = (seq_len_max == 0 || seq_len_max > time_step) ? time_step : seq_len_max;
     r.data.rowsPerBlock = rows_per_block;
-    r.data.blockDim = batch / rows_per_block;
+    r.data.blockDim = SingleLayerLstmCube::CeilDiv(batch, rows_per_block);
     r.data.rowsPerStripe = rows_per_stripe;
     r.data.tChunk = t_chunk;
     r.data.kChunk = k_chunk;
     r.data.fused = fused;
     r.data.nWide = n_wide;
     r.data.aStream = a_stream;
+    r.data.nCube = n_cube;
 
     /* Workspace in fp32 elements. hAll and cAll carry slot 0 = init_h / init_c so a backward can
      * take h_prev / c_prev as [:-1] and h / c as [1:] without copying. */
@@ -128,7 +141,7 @@ LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t inp
      * dtype. Same predicate, same Layout, same order as SingleLayerLstmTilingFunc -- see the note
      * there. */
     if (fused == 0 && in_bytes != sizeof(float)) {
-        const SingleLayerLstmFwd::Layout recur(batch, hidden, time_step, rows_per_stripe, in_bytes);
+        const SingleLayerLstmFwd::Layout recur(batch, hidden, time_step, rows_per_stripe, in_bytes, 0, n_cube);
         if (recur.stream != 0) {
             r.data.offWhf = offset;
             offset += gates * hidden * hidden;

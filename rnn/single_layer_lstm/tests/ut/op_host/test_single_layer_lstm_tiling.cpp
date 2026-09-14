@@ -98,24 +98,31 @@ TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_accepts_a_supported_shape
     auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo");
     TilingInfo info;
     ASSERT_TRUE(ExecuteTiling(para, info));
-    /* blockDim is B / rowsPerBlock and rowsPerBlock must divide B exactly, so a blockDim that does
-     * not divide the batch would mean the row split silently disagreed with the kernel's. */
+    /* blockDim is ceil(B / rowsPerBlock). rowsPerBlock is an UPPER BOUND, not a divisor -- the last
+     * cluster may own fewer rows -- so what must hold is that the clusters COVER the batch and that
+     * none of them is empty. Either failure is the row split silently disagreeing with the kernel's. */
     EXPECT_GT(info.blockNum, 0U);
-    EXPECT_EQ(B % static_cast<int64_t>(B / static_cast<int64_t>(info.blockNum)), 0);
     ASSERT_GE(info.tilingDataSize, sizeof(SingleLayerLstmTilingData));
     const auto* tiling = reinterpret_cast<const SingleLayerLstmTilingData*>(info.tilingData.get());
     EXPECT_EQ(tiling->batch, static_cast<uint32_t>(B));
     EXPECT_EQ(tiling->inputSize, static_cast<uint32_t>(I));
     EXPECT_EQ(tiling->hiddenSize, static_cast<uint32_t>(H));
     EXPECT_EQ(tiling->timeStep, static_cast<uint32_t>(T));
-    /* tChunk must divide T and kChunk must divide I: the A tile lays each batch row's timesteps at a
-     * fixed NZ row offset, so a short last chunk would leave holes between rows, and a ragged K tail
-     * would need a second fractal count in the innermost loop. */
+    /* tChunk must divide T: the A tile lays each batch row's timesteps at a fixed NZ row offset, so a
+     * short last chunk would leave holes between rows. kChunk need only be a multiple of the fractal
+     * width -- a ragged K tail is carried in the innermost loop, which is what lets input_size 1032
+     * run in two blocks instead of 129. */
     ASSERT_GT(tiling->tChunk, 0U);
     ASSERT_GT(tiling->kChunk, 0U);
     EXPECT_EQ(static_cast<uint32_t>(T) % tiling->tChunk, 0U);
-    EXPECT_EQ(static_cast<uint32_t>(I) % tiling->kChunk, 0U);
-    EXPECT_EQ(tiling->rowsPerBlock * tiling->blockDim, static_cast<uint32_t>(B));
+    EXPECT_EQ(tiling->kChunk % 8U, 0U); // fp32 here; the narrow cases are checked below
+    EXPECT_LE(tiling->kChunk, static_cast<uint32_t>(I));
+    // The clusters cover the batch exactly once, with none left empty.
+    EXPECT_GE(tiling->rowsPerBlock * tiling->blockDim, static_cast<uint32_t>(B));
+    EXPECT_LT(tiling->rowsPerBlock * (tiling->blockDim - 1), static_cast<uint32_t>(B));
+    // The cube's pass width is the full gate unless the recurrence had to block it.
+    EXPECT_GT(tiling->nCube, 0U);
+    EXPECT_LE(tiling->nCube, tiling->hiddenSize);
     /* The workspace offsets must be strictly increasing, or two of the four regions alias and the
      * recurrence reads the projection's bytes -- which builds, runs, and returns wrong numbers. */
     EXPECT_LT(tiling->offIgates, tiling->offHAll);
@@ -198,7 +205,8 @@ TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_accepts_fp16)
     ASSERT_TRUE(ExecuteTiling(para, info));
     ASSERT_GE(info.tilingDataSize, sizeof(SingleLayerLstmTilingData));
     const auto* tiling = reinterpret_cast<const SingleLayerLstmTilingData*>(info.tilingData.get());
-    EXPECT_EQ(static_cast<uint32_t>(I) % tiling->kChunk, 0U);
+    EXPECT_EQ(tiling->kChunk % 16U, 0U); // the narrow fractal is 16 elements
+    EXPECT_LE(tiling->kChunk, static_cast<uint32_t>(I));
     EXPECT_EQ(static_cast<uint32_t>(T) % tiling->tChunk, 0U);
 }
 

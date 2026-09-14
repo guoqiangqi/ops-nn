@@ -90,28 +90,50 @@ CH_BOTH uint32_t PickWidenRows(uint32_t hid, uint32_t inBytes)
     return (rows > hid) ? hid : rows;
 }
 
-/* Rows per cluster: the largest divisor of B that keeps the cluster count at or below `maxBlocks`
- * and leaves at least 2 rows (one per AIV under the M split). Exact division on purpose -- see
- * Layout.
+/* Rows per cluster: an UPPER BOUND, ceil(B / clusters), where the cluster count is at most
+ * `maxBlocks` and leaves at least 2 rows per cluster (one per AIV under the M split). The LAST
+ * cluster may own fewer -- see RowsOfBlock.
  *
- * IT CAN DEGENERATE, AND THAT IS NOT A CAPACITY DECISION. A batch with no divisor in [2, maxBlocks]
- * -- 163, 635, 799, 914, 1009 all the way up to any prime -- falls out of this loop at nb == 1, so
- * ONE cluster owns the whole batch. Nothing here knows how much on-chip room that asks for. The
- * split between "which rows a cluster owns" and "how many of them it can hold at once" is what
- * `mStripe` below exists for: this function keeps picking the ownership, and the host then picks a
- * stripe that fits. Raising maxBlocks would not help -- 1009 has no divisor at any bound. */
+ * IT USED TO REQUIRE EXACT DIVISION, AND THAT IS WHAT THIS REPLACES. Taking the largest divisor of B
+ * bounded by maxBlocks degenerates the moment B has none in [2, maxBlocks]: 163, 635, 799, 914, 1009
+ * and every prime fall through to nb == 1, so ONE cluster owns the whole batch. B = 4097 = 17 * 241
+ * is the shape that forced the change -- with all 4097 rows on one cluster, no stripe narrow enough
+ * to fit the epilogue's planes also leaves the cube a legal M, and the shape was refused for an
+ * ownership decision that knows nothing about capacity.
+ *
+ * A SHORT LAST BLOCK IS SELF-CONSISTENT, NOT A SPECIAL CASE, and that is the whole argument for
+ * ceiling division being safe here. Each cluster derives its own row count from its own base
+ * (RowsOfBlock) and every extent it builds is derived from THAT, so no cluster reads or writes a row
+ * another cluster owns; the recurrence is per-row independent, so there is nothing to reconcile
+ * between them. The cross-core flags are per-cluster, so two clusters running a different number of
+ * stripe passes is not a protocol difference either.
+ *
+ * IT NEVER HANDS BACK MORE ROWS THAN THE DIVISOR RULE DID. At every B where the old rule found a
+ * divisor it found the one at nb = min(B/2, maxBlocks), and ceil(B / nb) is that same quotient; at
+ * every other B the old rule fell to a SMALLER nb and therefore a LARGER block. So this can only
+ * shrink a cluster's footprint, never grow it. */
 CH_BOTH uint32_t PickRowsPerBlock(uint32_t b, uint32_t maxBlocks)
 {
-    if (b < 2) {
+    if (b < 2 || maxBlocks == 0) {
         return b;
     }
-    uint32_t hi = (b / 2 < maxBlocks) ? (b / 2) : maxBlocks;
-    for (uint32_t nb = hi; nb >= 1; --nb) {
-        if (b % nb == 0) {
-            return b / nb;
-        }
+    uint32_t nb = (b / 2 < maxBlocks) ? (b / 2) : maxBlocks;
+    if (nb == 0) {
+        nb = 1;
     }
-    return b;
+    return SingleLayerLstmCube::CeilDiv(b, nb);
+}
+
+/* Rows the cluster starting at `blockBase` actually owns -- `mBlk` everywhere but the last one.
+ *
+ * EVERY DOWNSTREAM USE OF mBlk MUST BE THIS VALUE, NOT THE TILING FIELD. The kernel's only guard
+ * used to be `blockBase >= B`, which was sound while mBlk divided B exactly; under ceiling division
+ * the last cluster's nominal block runs PAST the batch, and a stripe loop sized by the nominal value
+ * would read x and write hAll / cAll / the outputs for rows that do not exist. */
+CH_BOTH uint32_t RowsOfBlock(uint32_t b, uint32_t mBlk, uint32_t blockBase)
+{
+    const uint32_t left = (b > blockBase) ? (b - blockBase) : 0;
+    return (left < mBlk) ? left : mBlk;
 }
 
 /* ---------------------------------------------------------------------------------------------
@@ -222,10 +244,14 @@ CH_BOTH uint32_t L0bSliceElems(uint32_t n, uint32_t kc)
            SingleLayerLstmCube::CeilAlign(n, SingleLayerLstmCube::CUBE_BLOCK);
 }
 
-/* Largest K block of phase B that fits BOTH L0A and L0B at this stripe width. Returns the smallest
- * candidate when none fits, so that the Layout built from it fails its own capacity check and the
- * shape is REFUSED -- rather than returning 0 and then dividing by it. */
-CH_BOTH uint32_t PickKChunk(uint32_t hid, uint32_t m)
+/* Largest K block of phase B that fits BOTH L0A and L0B at this stripe width and this N block.
+ * Returns the smallest candidate when none fits, so that the Layout built from it fails its own
+ * capacity check and the shape is REFUSED -- rather than returning 0 and then dividing by it.
+ *
+ * `nWide` IS THE N EXTENT OF THE L0B SLICE, and at nWide == hid every line below is the function
+ * that was here. Only a shape whose whole gate is too wide for L0B at the NARROWEST k block ever
+ * passes anything else -- see SingleLayerLstmBudget::PickCubeNWide. */
+CH_BOTH uint32_t PickKChunk(uint32_t hid, uint32_t m, uint32_t nWide)
 {
     constexpr uint32_t FSZ = static_cast<uint32_t>(sizeof(float));
     /* hid == 0 is refused upstream, but Layout stays CONSTRUCTIBLE at every input the way it always
@@ -234,7 +260,7 @@ CH_BOTH uint32_t PickKChunk(uint32_t hid, uint32_t m)
         return 1;
     }
     if (L0aSliceElems(m, hid) * FSZ <= SingleLayerLstmCube::CAP_L0A &&
-        L0bSliceElems(hid, hid) * FSZ <= SingleLayerLstmCube::CAP_L0B) {
+        L0bSliceElems(nWide, hid) * FSZ <= SingleLayerLstmCube::CAP_L0B) {
         return hid; // the whole K axis: one Mmad, exactly as before K was blocked at all
     }
     uint32_t last = hid;
@@ -243,7 +269,7 @@ CH_BOTH uint32_t PickKChunk(uint32_t hid, uint32_t m)
          kc >= SingleLayerLstmCube::CUBE_BLOCK; kc -= SingleLayerLstmCube::CUBE_BLOCK) {
         last = kc;
         if (L0aSliceElems(m, kc) * FSZ <= SingleLayerLstmCube::CAP_L0A &&
-            L0bSliceElems(hid, kc) * FSZ <= SingleLayerLstmCube::CAP_L0B) {
+            L0bSliceElems(nWide, kc) * FSZ <= SingleLayerLstmCube::CAP_L0B) {
             return kc;
         }
     }
@@ -278,7 +304,32 @@ struct Layout {
      * arrangement StripeRows makes on the row axis. A short chunk uses a prefix of each plane.
      * ---------------------------------------------------------------------------------------- */
     uint32_t nWide;
+    /* ------------------------------------------------------------------------------------------
+     * THE RECURRENCE'S CUBE PASS WIDTH -- columns of ONE gate one Mmad, and one L0C tile, covers in
+     * phase B. A SECOND AXIS FROM `nWide`, and they are deliberately not the same number.
+     *
+     * `nWide` cuts the EPILOGUE, which is why the persistent path can never use it: c and h live in
+     * UB across the whole sweep, so their planes have to be the full hidden width whatever the cube
+     * is doing. `nRec` cuts the CUBE, whose four ceilings at phase B are the [kChunk, N] L0B slice
+     * and the four [m, N] L0C tiles -- both of which bind at hidden_size 1032 (66560 against L0B's
+     * 65536, and 266240 against L0C's 262144) however far the row stripe retreats, because neither
+     * has an m in it that matters. One `nRec` lifts both.
+     *
+     * THE HANDSHAKE DOES NOT MOVE, AND THAT IS THE POINT. All `recChunks` chunks are computed and
+     * drained INSIDE one CubeWaitVec / CubeSignalVec pair -- one round per timestep, exactly as
+     * before -- into `recChunks` separate compact regions of each gate's drain area, which the
+     * vector half then gathers into its full-width gate plane. So h_t still reaches L1 once per
+     * timestep, strictly after the only round of that step: the A tile the cube reads is constant
+     * for the whole step, and the "SplitA re-reads L1 while the vector half has already written part
+     * of h_t back into it" window that a per-chunk handshake opens does not exist here.
+     *
+     * AT nRec == hid EVERY EXPRESSION BELOW IS THE ONE THAT WAS HERE: recChunks is 1, `cubElems`
+     * collapses to `plane`, and the cube runs its single full-width pass. ---------------------- */
+    uint32_t nRec, recChunks;
     uint32_t rowsMax, plane; // per-AIV allocation
+    /* Elements of ONE gate's drain area -- `plane` unless the recurrence is N-blocked, in which case
+     * it holds all `recChunks` chunks side by side, chunk ni at `ni * rowsMax * nRec`. */
+    uint32_t cubElems;
     /* aElems / bElems are the L1 tiles. The L0 operands are one K SLICE of each, and those are the
      * extents the 64 KB caps bind. Keeping the two pairs apart is the whole content of the K
      * blocking: it is a slice, not a smaller tile.
@@ -346,7 +397,8 @@ struct Layout {
      * costs and why it is safe. What it does have to be is at least 2 whenever the cluster owns 2
      * or more, because Mmad's m == 1 silently returns garbage (SingleLayerLstmCube::MmadM). */
     CH_BOTH Layout(uint32_t bIn, uint32_t hIn, uint32_t tIn, uint32_t mStripe,
-                   uint32_t inBytesIn = static_cast<uint32_t>(sizeof(float)), uint32_t nWideIn = 0)
+                   uint32_t inBytesIn = static_cast<uint32_t>(sizeof(float)), uint32_t nWideIn = 0,
+                   uint32_t nRecIn = 0)
         : b(bIn),
           hid(hIn),
           steps(tIn),
@@ -366,17 +418,24 @@ struct Layout {
                                                    ((nWideIn == 0 || nWideIn > hIn) ? hIn : nWideIn),
                                                VEC_REPEAT_ELEMS))
     {
+        /* Clamped exactly as `nWide` is: 0 means "the whole hidden axis", which is what every caller
+         * that does not block the recurrence passes by omission. */
+        nRec = (nRecIn == 0 || nRecIn > hid) ? hid : nRecIn;
+        recChunks = NumNChunks(hid, nRec);
+
         aElems = SingleLayerLstmCube::CeilDiv(hid, C0F) * SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * C0F; // [m, H]
-        cElems = SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * SingleLayerLstmCube::CeilAlign(n, SingleLayerLstmCube::CUBE_BLOCK);
+        cElems = SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * SingleLayerLstmCube::CeilAlign(nRec, SingleLayerLstmCube::CUBE_BLOCK);
 
         /* THE K BLOCK IS DERIVED HERE, NOT PASSED IN, and that is what keeps the host and the two
          * cores in step: all three build this Layout from the same five scalars, so none of them can
          * hold a different kChunk than the other two. It is deliberately NOT a TilingData field for
-         * the same reason -- a field can be stale, a derivation cannot. */
-        kChunk = PickKChunk(hid, m);
+         * the same reason -- a field can be stale, a derivation cannot. (`nRec` IS a field, because
+         * it is not derivable from these scalars alone: phase A has to agree with it, and phase A's
+         * own ceilings -- the bias table and a narrow-dtype L0B -- are not visible here.) */
+        kChunk = PickKChunk(hid, m, nRec);
         kBlocks = SingleLayerLstmCube::CeilDiv(hid, kChunk);
         aL0Elems = L0aSliceElems(m, kChunk);
-        bL0Elems = L0bSliceElems(n, kChunk);
+        bL0Elems = L0bSliceElems(nRec, kChunk);
 
         /* -----------------------------------------------------------------------------------------
          * RESIDENT IF IT FITS, STREAMED IF IT DOES NOT -- AND THE CHOICE IS DERIVED, NOT PASSED IN,
@@ -402,7 +461,12 @@ struct Layout {
          * compares SMALL, i.e. it would call the one shape that cannot possibly be resident resident.
          * --------------------------------------------------------------------------------------- */
         const uint32_t bResident = SingleLayerLstmCube::CeilDiv(n, C0F) * SingleLayerLstmCube::CeilAlign(hid, SingleLayerLstmCube::CUBE_BLOCK) * C0F;  // [H, H]
-        const uint32_t bStreamed = SingleLayerLstmCube::CeilDiv(n, C0F) * SingleLayerLstmCube::CeilAlign(kChunk, SingleLayerLstmCube::CUBE_BLOCK) * C0F; // [kChunk, H]
+        /* [kChunk, nRec], NOT [kChunk, H]. The streamed tile is re-read from GM per k block anyway,
+         * so it is re-read per (N block, k block) instead and holds only the block's columns -- which
+         * costs no extra traffic (recChunks * nRec is hid, to the alignment) and lets SplitBK read
+         * this tile from offset 0, exactly as it already does for the k axis on this arm. The
+         * RESIDENT tile stays the whole gate, and there the N block is a column-block offset into it. */
+        const uint32_t bStreamed = SingleLayerLstmCube::CeilDiv(nRec, C0F) * SingleLayerLstmCube::CeilAlign(kChunk, SingleLayerLstmCube::CUBE_BLOCK) * C0F;
         constexpr uint32_t L1_FLOATS = SingleLayerLstmCube::CAP_L1 / sizeof(float);
         const bool resident = (aElems <= L1_FLOATS) && (bResident <= (L1_FLOATS - aElems) / GATES);
         stream = resident ? 0U : 1U;
@@ -424,9 +488,21 @@ struct Layout {
             cOff[g] = l0c.TakeT<float>(cElems);
         }
 
+        /* THE DRAIN AREA HOLDS EVERY CHUNK THE CUBE PRODUCES BETWEEN TWO CONSECUTIVE VECTOR READS,
+         * and that count is what the two paths differ in: the recurrence hands over all `recChunks`
+         * of them in ONE round, while the fused path hands over one `nWide` chunk per round and the
+         * vector half folds it immediately. Written as one expression so the two cannot drift.
+         *
+         * AT nRec == hid IT IS `plane`, TO THE BYTE -- one chunk of `nWide` columns, padded to a
+         * vector repeat, which is the expression `plane` itself is. So no shape that ran before this
+         * field existed sees a different UB offset for anything. */
+        const uint32_t drainChunks = (nRec < hid) ? recChunks : 1U;
+        const uint32_t drainWidth = (nRec < hid) ? nRec : nWide;
+        cubElems = SingleLayerLstmCube::CeilAlign(drainChunks * rowsMax * drainWidth, VEC_REPEAT_ELEMS);
+
         SingleLayerLstmCube::Bump ub;
         for (uint32_t g = 0; g < GATES; ++g) {
-            cub[g] = ub.TakeT<float>(plane); // drain destinations, one per gate
+            cub[g] = ub.TakeT<float>(cubElems); // drain destinations, one per gate
         }
         gi = ub.TakeT<float>(plane);
         gf = ub.TakeT<float>(plane);

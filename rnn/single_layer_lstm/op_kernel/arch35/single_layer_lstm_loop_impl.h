@@ -133,6 +133,34 @@ __aicore__ inline void StoreGatePlane(const AscendC::GlobalTensor<float>& gm, co
  * H must be a multiple of C0F or the feedback's column blocks do not line up. */
 __aicore__ inline SingleLayerLstmCube::NzLayout ATileLayout(const Layout& L) { return SingleLayerLstmCube::NzLayout(L.m, L.hid, C0F, L.m); }
 
+/* The four gate planes out of the drain area the cube just filled.
+ *
+ * THE CUBE FILLED IT ONE N CHUNK AT A TIME and the epilogue wants one row-major [rows, H] plane, so
+ * this is a gather: chunk ni is a COMPACT [rowsMax, ncNow] block at `ni * rowsMax * nRec`, and it
+ * belongs at column `ni * nRec` of a plane whose row pitch is H. Both extents are multiples of C0F
+ * (hidden_size's own rule, which every chunk width inherits), so every length and stride below is a
+ * whole number of 32-byte blocks.
+ *
+ * AT recChunks == 1 IT IS THE CONTIGUOUS DataCopy THAT WAS AT THE CALL SITE, character for
+ * character -- one chunk at the full width, whose source and destination are both compact. */
+__aicore__ inline void GatherDrain(const AscendC::LocalTensor<float>& dst, const AscendC::LocalTensor<float>& src,
+                                   uint32_t rows, const Layout& L)
+{
+    if (L.recChunks == 1) {
+        AscendC::DataCopy(dst, src, rows * L.hid);
+        return;
+    }
+    for (uint32_t ni = 0; ni < L.recChunks; ++ni) {
+        const uint32_t nc = ChunkWidth(L.hid, L.nRec, ni);
+        AscendC::DataCopyParams cp;
+        cp.blockCount = static_cast<uint16_t>(rows);
+        cp.blockLen = static_cast<uint16_t>(nc * sizeof(float) / AscendC::ONE_BLK_SIZE);
+        cp.srcStride = 0;
+        cp.dstStride = static_cast<uint16_t>((L.hid - nc) * sizeof(float) / AscendC::ONE_BLK_SIZE);
+        AscendC::DataCopy(dst[ni * L.nRec], src[ni * L.rowsMax * L.nRec], cp);
+    }
+}
+
 /* The L1 tile W_hh^T gate g occupies: [k=L.bTileK, n=H] NZ, compact, fp32. Shared by the cube's own
  * fp32 load and by the AIV widening, so the two cannot disagree about where a gate starts.
  *
@@ -282,76 +310,118 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<TIn> wtGM, AscendC::Global
      * on which rows are running -- that is the whole reason the stripe axis is affordable. The cube
      * runs the FULL L.m rows on every stripe including a short tail one: see StripeRows. */
     const uint32_t nStripe = NumStripes(mBlk, L.m);
+    const SingleLayerLstmCube::NzLayout bLay = BTileLayout(L);
     for (uint32_t si = 0; si < nStripe; ++si) {
         for (uint32_t s = 0; s < L.steps; ++s) {
             SingleLayerLstmSync::CubeWaitVec(); // h_{t-1} has landed in L1 (and the AIVs are done reading the drain)
 
-            /* K OUTSIDE, GATE INSIDE, AND THE ORDER IS THE POINT. A is the SAME for all four gates
-             * and depends only on the k block, so this nesting issues SplitA once per k block --
-             * which at kBlocks == 1 is once per timestep, the "ONCE, not per gate" this loop has
-             * always had. Gate outside would issue it GATES times per block for nothing.
+            /* THE N BLOCK, AND IT IS ENTIRELY INSIDE THE ROUND. Every chunk of this timestep is
+             * computed and drained between the CubeWaitVec above and the single CubeSignalVec below,
+             * so the timestep still costs ONE handshake and the vector half still writes h_t back to
+             * L1 exactly once, after that one signal. That ordering is what keeps the A tile constant
+             * for the whole step: a handshake PER CHUNK would let the vector half write h_t's first
+             * columns into the same L1 tile the next chunk's SplitA is about to re-read.
              *
-             * The four L0C tiles are separate and all four stay live across the k loop, so each gate
-             * accumulates its own k blocks in place: block 0 SEEDS (MmadPlain) and every later block
-             * ADDS (MmadAccum). Picking MmadPlain for a later block is not a build error -- it
-             * silently keeps only the last block. */
+             * At L.recChunks == 1 this loop runs once with n0 == 0 and ncNow == L.n, and every line
+             * below is the line that was here. */
             const uint32_t aStride = SingleLayerLstmCube::CeilAlign(L.m, SingleLayerLstmCube::CUBE_BLOCK);
-            for (uint32_t kb = 0; kb < L.kBlocks; ++kb) {
-                const uint32_t k0 = kb * L.kChunk;
-                const uint32_t kc = (L.hid - k0 < L.kChunk) ? (L.hid - k0) : L.kChunk;
+            for (uint32_t ni = 0; ni < L.recChunks; ++ni) {
+                const uint32_t n0 = ni * L.nRec;
+                const uint32_t ncNow = ChunkWidth(L.hid, L.nRec, ni);
 
-                /* THE STREAMED ARM'S ONE EXTRA INSTRUCTION. Rows [k0, k0+kc) of W_hh^T, columns
-                 * [g*H, +H), straight into the tile at bOff[g] -- the SAME call phase A makes for
-                 * its own B operand, at the same shape, with I+k0 rather than k0 as the row base
-                 * (whfGM is already offset to row I). Four loads rather than one over [kc, 4H]
-                 * because this shape is the one that is already proven on device.
+                /* K OUTSIDE, GATE INSIDE, AND THE ORDER IS THE POINT. A is the SAME for all four
+                 * gates and depends only on the k block, so this nesting issues SplitA once per k
+                 * block -- which at kBlocks == 1 is once per timestep, the "ONCE, not per gate" this
+                 * loop has always had. Gate outside would issue it GATES times per block for
+                 * nothing. (The N block is OUTSIDE k rather than inside for the opposite reason: the
+                 * four L0C tiles hold one chunk between them, so a chunk has to be finished and
+                 * drained before the next one may seed them.)
                  *
-                 * `L.bTileK` IS THE PARENT HEIGHT AND `kc` IS WHAT IS LOADED, and the last block is
-                 * where those differ: the tile is allocated for a full kChunk so its column-block
-                 * stride never moves, and a short last block simply leaves the far rows stale. Mmad
-                 * honours `kc` exactly and pad lanes do not contribute (the K tail note in
-                 * cube_helper.h) -- the same licence the resident arm's own ragged tail runs on. */
-                if (L.stream != 0) {
+                 * The four L0C tiles are separate and all four stay live across the k loop, so each
+                 * gate accumulates its own k blocks in place: block 0 SEEDS (MmadPlain) and every
+                 * later block ADDS (MmadAccum). Picking MmadPlain for a later block is not a build
+                 * error -- it silently keeps only the last block. */
+                for (uint32_t kb = 0; kb < L.kBlocks; ++kb) {
+                    const uint32_t k0 = kb * L.kChunk;
+                    const uint32_t kc = (L.hid - k0 < L.kChunk) ? (L.hid - k0) : L.kChunk;
+
+                    /* THE STREAMED ARM'S ONE EXTRA INSTRUCTION. Rows [k0, k0+kc) of W_hh^T, columns
+                     * [g*H + n0, +ncNow), straight into the tile at bOff[g] -- the SAME call phase A
+                     * makes for its own B operand, at the same shape (whfGM is already offset to row
+                     * I). Four loads rather than one over [kc, 4H] because this shape is the one
+                     * that is already proven on device.
+                     *
+                     * `L.bTileK` IS THE PARENT HEIGHT AND `kc` IS WHAT IS LOADED, and the last block
+                     * is where those differ: the tile is allocated for a full kChunk so its
+                     * column-block stride never moves, and a short last block simply leaves the far
+                     * rows stale. Mmad honours `kc` exactly and pad lanes do not contribute (the K
+                     * tail note in cube_helper.h) -- the same licence the resident arm's own ragged
+                     * tail runs on. The N chunk is cut on the GM side here, so the tile holds this
+                     * block's columns and nothing else. */
+                    if (L.stream != 0) {
+                        for (uint32_t g = 0; g < GATES; ++g) {
+                            AscendC::LocalTensor<float> b1(AscendC::TPosition::B1, L.bOff[g], L.bElems);
+                            SingleLayerLstmCube::CopyInNd2Nz<float>(b1, whfGM[k0 * GATES * L.hid + g * L.hid + n0], kc,
+                                                                    ncNow, GATES * L.hid, L.bTileK);
+                        }
+                        SingleLayerLstmSync::WaitMte2ToMte1();
+                    }
+
+                    /* The A slice is column block k0/C0F of the NZ tile, i.e. k0 * rowsAligned
+                     * elements in. L.m, not the slice, sets SplitA's stride: that stride belongs to
+                     * the PARENT L1 tile. Same arithmetic phase A does at its own kb. The A tile has
+                     * no N axis at all, so this is re-issued per chunk unchanged. */
+                    SingleLayerLstmCube::SplitA<float>(a2, a1[k0 * aStride], L.m, kc);
+
                     for (uint32_t g = 0; g < GATES; ++g) {
                         AscendC::LocalTensor<float> b1(AscendC::TPosition::B1, L.bOff[g], L.bElems);
-                        SingleLayerLstmCube::CopyInNd2Nz<float>(b1, whfGM[k0 * GATES * L.hid + g * L.hid], kc, L.n,
-                                                                GATES * L.hid, L.bTileK);
+                        AscendC::LocalTensor<float> c(AscendC::TPosition::CO1, L.cOff[g], L.cElems);
+                        /* L.bTileK is the PARENT's K extent -- the row height of the L1 tile these
+                         * `kc` rows are cut from -- and it is what the source strides are derived
+                         * from. Passing kc there would step by the slice and read the wrong column
+                         * block. `k0` is the slice's row offset INSIDE that parent, which is k0
+                         * while the whole gate is resident and 0 once the tile holds this block and
+                         * nothing else.
+                         *
+                         * AND THE SAME SPLIT APPLIES TO THE N OFFSET. The resident tile is the whole
+                         * [H, H] gate, so this chunk is the column-block range starting at n0 --
+                         * which is why `nRec` is a multiple of CUBE_BLOCK and not merely of C0F: at
+                         * fp32 one LoadDataWithTranspose repeat eats TWO C0F column blocks, so a
+                         * base that is not on a 16-column boundary is not a repeat boundary. The
+                         * streamed tile already holds only this chunk, so its base is 0. */
+                        const uint32_t bBase = (L.stream != 0) ? 0U : bLay.ColBlock(n0 / C0F);
+                        SingleLayerLstmCube::SplitBK<float>(b2, b1[bBase], kc, ncNow, L.bTileK,
+                                                            (L.stream != 0) ? 0U : k0);
+                        SingleLayerLstmSync::WaitMte1ToM();
+                        if (kb == 0) {
+                            SingleLayerLstmCube::MmadPlain(c, a2, b2, L.m, ncNow, kc);
+                        } else {
+                            SingleLayerLstmCube::MmadAccum(c, a2, b2, L.m, ncNow, kc);
+                        }
+                        /* The next gate -- and the next k block -- reuse L0A/L0B, so their MTE1 loads
+                         * must not overtake this Mmad's reads. Without this the last one silently
+                         * wins parts of the earlier ones. */
+                        AscendC::PipeBarrier<PIPE_ALL>();
                     }
-                    SingleLayerLstmSync::WaitMte2ToMte1();
                 }
 
-                /* The A slice is column block k0/C0F of the NZ tile, i.e. k0 * rowsAligned elements
-                 * in. L.m, not the slice, sets SplitA's stride: that stride belongs to the PARENT
-                 * L1 tile. Same arithmetic phase A does at its own kb. */
-                SingleLayerLstmCube::SplitA<float>(a2, a1[k0 * aStride], L.m, kc);
-
+                SingleLayerLstmSync::WaitMToFix();
                 for (uint32_t g = 0; g < GATES; ++g) {
-                    AscendC::LocalTensor<float> b1(AscendC::TPosition::B1, L.bOff[g], L.bElems);
                     AscendC::LocalTensor<float> c(AscendC::TPosition::CO1, L.cOff[g], L.cElems);
-                    /* L.bTileK is the PARENT's K extent -- the row height of the L1 tile these `kc`
-                     * rows are cut from -- and it is what the source strides are derived from.
-                     * Passing kc there would step by the slice and read the wrong column block.
-                     * `k0` is the slice's row offset INSIDE that parent, which is k0 while the whole
-                     * gate is resident and 0 once the tile holds this block and nothing else. */
-                    SingleLayerLstmCube::SplitBK<float>(b2, b1, kc, L.n, L.bTileK, (L.stream != 0) ? 0U : k0);
-                    SingleLayerLstmSync::WaitMte1ToM();
-                    if (kb == 0) {
-                        SingleLayerLstmCube::MmadPlain(c, a2, b2, L.m, L.n, kc);
-                    } else {
-                        SingleLayerLstmCube::MmadAccum(c, a2, b2, L.m, L.n, kc);
-                    }
-                    /* The next gate -- and the next k block -- reuse L0A/L0B, so their MTE1 loads
-                     * must not overtake this Mmad's reads. Without this the last one silently wins
-                     * parts of the earlier ones. */
-                    AscendC::PipeBarrier<PIPE_ALL>();
+                    /* Chunk ni's own compact region of gate g's drain area -- `plane` and offset 0
+                     * when there is one chunk. GatherDrain reads back with exactly this arithmetic. */
+                    AscendC::LocalTensor<float> cUB(AscendC::TPosition::VECOUT,
+                                                    L.cub[g] + ni * L.rowsMax * L.nRec *
+                                                                   static_cast<uint32_t>(sizeof(float)),
+                                                    L.rowsMax * L.nRec);
+                    SingleLayerLstmCube::DrainToUB(cUB, c, L.m, ncNow, SPLIT);
                 }
-            }
-
-            SingleLayerLstmSync::WaitMToFix();
-            for (uint32_t g = 0; g < GATES; ++g) {
-                AscendC::LocalTensor<float> c(AscendC::TPosition::CO1, L.cOff[g], L.cElems);
-                AscendC::LocalTensor<float> cUB(AscendC::TPosition::VECOUT, L.cub[g], L.plane);
-                SingleLayerLstmCube::DrainToUB(cUB, c, L.m, L.n, SPLIT);
+                /* The NEXT chunk re-seeds these same four L0C tiles. Without this the seed can
+                 * overtake the drain's read and chunk ni comes back holding chunk ni+1's product --
+                 * the same hazard the fused path's per-gate serialisation carries. */
+                if (ni + 1 < L.recChunks) {
+                    SingleLayerLstmSync::WaitFixToM();
+                }
             }
             SingleLayerLstmSync::CubeSignalVec();
         }
@@ -469,14 +539,16 @@ __aicore__ inline void VectorLoop(uint32_t blockBase, uint32_t mBlk, AscendC::Gl
             const uint32_t oOff = ((t + 1) * L.mAll + gRow) * L.hid;   // history slot t+1
             const uint32_t cOff = (t * L.mAll + gRow) * L.hid;         // tanhc is [T,B,H]: no slot 0
 
-            AscendC::LocalTensor<float> u0(AscendC::TPosition::VECOUT, L.cub[0], L.plane);
-            AscendC::LocalTensor<float> u1(AscendC::TPosition::VECOUT, L.cub[1], L.plane);
-            AscendC::LocalTensor<float> u2(AscendC::TPosition::VECOUT, L.cub[2], L.plane);
-            AscendC::LocalTensor<float> u3(AscendC::TPosition::VECOUT, L.cub[3], L.plane);
-            AscendC::DataCopy(gi, u0, work);
-            AscendC::DataCopy(gf, u1, work);
-            AscendC::DataCopy(gg, u2, work);
-            AscendC::DataCopy(go, u3, work);
+            AscendC::LocalTensor<float> u0(AscendC::TPosition::VECOUT, L.cub[0], L.cubElems);
+            AscendC::LocalTensor<float> u1(AscendC::TPosition::VECOUT, L.cub[1], L.cubElems);
+            AscendC::LocalTensor<float> u2(AscendC::TPosition::VECOUT, L.cub[2], L.cubElems);
+            AscendC::LocalTensor<float> u3(AscendC::TPosition::VECOUT, L.cub[3], L.cubElems);
+            /* The cube delivered this timestep's gates as L.recChunks compact column blocks; these
+             * four calls are the plain contiguous copies they were whenever there is one of them. */
+            GatherDrain(gi, u0, stripe.count, L);
+            GatherDrain(gf, u1, stripe.count, L);
+            GatherDrain(gg, u2, stripe.count, L);
+            GatherDrain(go, u3, stripe.count, L);
             LoadGatePlane(t1, igGM[sOff], stripe.count, L.hid, 0);
             LoadGatePlane(t2, igGM[sOff], stripe.count, L.hid, 1);
             LoadGatePlane(t3, igGM[sOff], stripe.count, L.hid, 2);

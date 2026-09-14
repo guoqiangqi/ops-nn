@@ -89,6 +89,27 @@ struct __attribute__((aligned(8))) SingleLayerLstmTilingData {
      * weight itself costs. Zero on the persistent path, which does not build this tile. */
     uint32_t aStream = 0;
 
+    /* ------------------------------------------------------------------------------------------
+     * COLUMNS OF ONE GATE A SINGLE CUBE PASS COMPUTES ON THE PERSISTENT PATH. A SECOND AXIS FROM
+     * `nWide`, and the two are not interchangeable.
+     *
+     * `nWide` cuts the EPILOGUE, and the persistent path can never use it: c and h live in UB for the
+     * whole sweep, so their planes must be the full hidden width. `nCube` cuts the CUBE alone -- the
+     * bias table and the L0B tile in phase A, the L0B slice and the four L0C tiles in phase B -- all
+     * four of which bind at hidden_size 1032 however narrow the row stripe gets, because none of them
+     * has an m in it that matters. The host picks it in SingleLayerLstmBudget::PickCubeNWide and only
+     * there.
+     *
+     * IT IS `hiddenSize` ON EVERY SHAPE THAT PREDATES IT, which is what makes the field inert:
+     * SingleLayerLstmFwd::NumNChunks is then 1 and both phases run their single full-width pass.
+     *
+     * THE RECURRENCE'S HANDSHAKE DOES NOT MOVE WITH IT. All of a timestep's N chunks are computed and
+     * drained inside ONE CubeWaitVec / CubeSignalVec pair, so h_t still reaches L1 exactly once per
+     * step and strictly after that round -- which is what keeps the L1 A tile constant for the whole
+     * step. Phase A has no feedback at all and takes one round per (chunk, gate), as it already took
+     * one per gate. */
+    uint32_t nCube = 0;
+
     /* Workspace offsets in ELEMENTS (fp32), from the start of the operator's own area. */
     uint32_t offIgates = 0; // [T, B, 4H]     phase A's output, phase B's input
     uint32_t offHAll = 0;   // [T+1, B, H]    slot 0 = init_h

@@ -167,6 +167,11 @@ bool SingleLayerLstmSupports(const aclTensor* x, const aclTensor* initH, const c
      * on every hidden_size past 1024 at T == 1 while the operator ran it perfectly well. */
     uint32_t nWide = 0;
     uint32_t aStream = 0;
+    /* And `nCube` for the persistent path, for exactly the same reason: PickRowStripe's second pass
+     * refuses rather than hand an N-blocked tiling to a caller that cannot receive the width, so a
+     * call without it asks a NARROWER question than the tiling asks. MAX_HIDDEN above is what
+     * decides those shapes today -- this keeps the two pickers in step whatever that bound becomes. */
+    uint32_t nCube = 0;
     if (steps == 1 && SingleLayerLstmBudget::PickFusedRowStripe(
                           static_cast<uint32_t>(batch), rowsPerBlock, static_cast<uint32_t>(inputSize),
                           static_cast<uint32_t>(hidden), static_cast<uint32_t>(inBytes), &kChunk, &nWide,
@@ -176,7 +181,7 @@ bool SingleLayerLstmSupports(const aclTensor* x, const aclTensor* initH, const c
     if (SingleLayerLstmBudget::PickRowStripe(static_cast<uint32_t>(batch), rowsPerBlock,
                                              static_cast<uint32_t>(inputSize), static_cast<uint32_t>(hidden),
                                              static_cast<uint32_t>(steps), static_cast<uint32_t>(inBytes), &tChunk,
-                                             &kChunk) == 0) {
+                                             &kChunk, &nCube) == 0) {
         return no("no row stripe fits on chip at this batch, input_size, hidden_size and T");
     }
     return true;

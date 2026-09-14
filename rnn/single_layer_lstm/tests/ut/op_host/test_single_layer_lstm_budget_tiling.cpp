@@ -78,11 +78,13 @@ void CheckForward(uint32_t inBytes)
         if (!ok) {
             continue;
         }
-        /* The two divisibility rules the kernel's addressing depends on. tChunk must divide T or the
-         * A tile leaves holes between batch rows; kChunk must divide I or the innermost loop needs a
-         * second fractal count. */
+        /* tChunk must divide T or the A tile leaves holes between batch rows. kChunk NEED NOT divide
+         * I -- what the addressing needs is a multiple of c0, because the A tile's column blocks are
+         * c0 wide and a boundary inside one is not expressible, while a short LAST block costs
+         * nothing (Mmad honours its k exactly). Asking for a divisor was a REFUSAL: at I = 1032 the
+         * only multiples of 8 that divide it are 8, 24, 344 and 1032. */
         Expect(s.t % tChunk == 0, label);
-        Expect(s.i % kChunk == 0, label);
+        Expect(kChunk % c0In == 0 && kChunk <= s.i, label);
 
         /* Re-derive phase A's footprints independently of the picker and check them against the
          * capacities, so a picker that returns a too-large chunk is caught here rather than on chip. */
@@ -94,7 +96,12 @@ void CheckForward(uint32_t inBytes)
         const uint32_t rows = SingleLayerLstmCube::CeilDiv(mBlk, 2);
         const uint32_t a1 = SingleLayerLstmCube::CeilDiv(s.i, c0) * SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * c0;
         const uint32_t a2 = SingleLayerLstmCube::CeilDiv(kChunk, c0) * SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * c0;
+        /* THE L1 IMAGE AND THE L0B SLICE ARE TWO DIFFERENT COUNTS OF ONE TILE, and re-deriving only
+         * the L1 one here is why this test did not catch the 507015 at H = 72 fp32. L1 is NZ, so its
+         * N extent rounds to c0; L0B is ZN and the transpose emits whole 16x16 blocks, so its N
+         * extent rounds to CUBE_BLOCK. They differ at fp32 whenever H % 16 == 8. */
         const uint32_t bt = SingleLayerLstmCube::CeilDiv(s.h, c0) * SingleLayerLstmCube::CeilAlign(kChunk, SingleLayerLstmCube::CUBE_BLOCK) * c0;
+        const uint32_t bL0 = SingleLayerLstmFwd::L0bSliceElems(s.h, kChunk);
         const uint32_t cc = SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * SingleLayerLstmCube::CeilAlign(s.h, SingleLayerLstmCube::CUBE_BLOCK);
         /* The bias tile is fp32 and sits in L1 beside the A and B tiles. It is in this sum because
          * SingleLayerLstmProj::Layout takes it; leaving it out was an under-count of BtElems(H)*4
@@ -105,7 +112,7 @@ void CheckForward(uint32_t inBytes)
         const uint32_t ub = SingleLayerLstmCube::CeilAlign(tChunk * rows * s.h * 4U, SingleLayerLstmCube::C0_BYTES) +
                             SingleLayerLstmCube::CeilAlign(SingleLayerLstmBudget::GATES * s.h * 4U, SingleLayerLstmCube::C0_BYTES);
         Expect(a2 * inBytes <= SingleLayerLstmCube::CAP_L0A, label);
-        Expect(bt * inBytes <= SingleLayerLstmCube::CAP_L0B, label);
+        Expect(bL0 * inBytes <= SingleLayerLstmCube::CAP_L0B, label);
         /* THE BYTE CAP AND THE FILL BOUND ARE TWO DIFFERENT ASSERTIONS, AND BOTH ARE MADE. At
          * 2-byte operands phase A raises AICORE error 171 ("multi-bit ECC error when fixpipe reads
          * L0C") -- or silently answers wrong -- at (m, H) pairs that sit far inside the byte cap,
@@ -468,21 +475,35 @@ void CheckFused()
     }
 }
 
-/* The row split has to be total: for EVERY batch in range the picker must return an mBlk that divides
- * it exactly and leaves the cluster count within bounds. A batch it cannot split is a shape the
- * operator refuses, and SingleLayerLstmSupports() in op_api asks this same picker before choosing the
- * node -- so a hole here becomes an aclnnLSTM call that dies at launch instead of falling back. */
+/* The row split has to be total, and it has to COVER: for EVERY batch in range the picker must return
+ * an mBlk that leaves the cluster count within bounds, that reaches every row, and that leaves no
+ * cluster empty. It no longer has to divide -- the last cluster may own fewer rows and sizes its own
+ * extents from SingleLayerLstmFwd::RowsOfBlock -- so what is checked is the three properties the
+ * kernel's indexing actually rests on. A batch it cannot split is a shape the operator refuses, and
+ * SingleLayerLstmSupports() in op_api asks this same picker before choosing the node -- so a hole here
+ * becomes an aclnnLSTM call that dies at launch instead of falling back. */
 void CheckRowSplit()
 {
-    for (uint32_t batch = 1; batch <= 256; ++batch) {
+    for (uint32_t batch = 1; batch <= 4200; ++batch) {
         const uint32_t mBlk = SingleLayerLstmFwd::PickRowsPerBlock(batch, SingleLayerLstmBudget::MAX_CLUSTERS);
         char label[80];
         std::snprintf(label, sizeof(label), "row split at B=%u", batch);
-        Expect(mBlk != 0 && batch % mBlk == 0, label);
-        if (mBlk == 0 || batch % mBlk != 0) {
+        Expect(mBlk != 0, label);
+        if (mBlk == 0) {
             continue;
         }
-        Expect(batch / mBlk <= SingleLayerLstmBudget::MAX_CLUSTERS, label);
+        const uint32_t blocks = SingleLayerLstmCube::CeilDiv(batch, mBlk);
+        Expect(blocks <= SingleLayerLstmBudget::MAX_CLUSTERS, label);
+        Expect(blocks * mBlk >= batch, label);          // every row is owned
+        Expect((blocks - 1) * mBlk < batch, label);     // ... and no cluster owns none
+        /* Every cluster's own row count, as the kernel derives it, sums back to the batch. */
+        uint32_t sum = 0;
+        for (uint32_t k = 0; k < blocks; ++k) {
+            const uint32_t rows = SingleLayerLstmFwd::RowsOfBlock(batch, mBlk, k * mBlk);
+            Expect(rows != 0 && rows <= mBlk, label);
+            sum += rows;
+        }
+        Expect(sum == batch, label);
     }
 }
 

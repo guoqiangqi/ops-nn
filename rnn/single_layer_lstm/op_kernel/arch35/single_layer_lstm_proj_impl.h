@@ -156,9 +156,19 @@ __aicore__ inline void CubeProject(AscendC::GlobalTensor<TIn> xGM, AscendC::Glob
     AscendC::LocalTensor<float> cub(AscendC::TPosition::VECOUT, L.cubOff, L.plane);
 
     const uint32_t nChunk = SingleLayerLstmCube::CeilDiv(L.steps, L.tChunk);
-    const uint32_t kBlocks = L.inSize / L.kChunk;
+    /* CeilDiv, NOT `inSize / kChunk`. The K block no longer has to divide input_size -- see
+     * SingleLayerLstmBudget::PickProjTiling -- and an exact division there would SILENTLY DROP the
+     * last, short block's columns: the loop would run one block too few, every element of igates
+     * would be missing that block's contribution, and nothing would report it. */
+    const uint32_t kBlocks = SingleLayerLstmCube::CeilDiv(L.inSize, L.kChunk);
     const uint32_t gw = SingleLayerLstmFwd::GATES * L.hid; // row stride of w, in elements
     const uint32_t nStripe = SingleLayerLstmFwd::NumStripes(mBlk, L.mStripe);
+    /* THE N BLOCK. One pass computes columns [n0, n0+ncNow) of one gate, and it is the N extent of
+     * the bias table, the L0B tile, the L0C tile and the drained UB plane at once. At
+     * nWide == hid this runs once at the full width and every line below is the line that was here.
+     * The vector half derives the same count from the same two extents at its own call site -- the
+     * round count is a BARRIER count, so a disagreement is a deadlock, not a wrong number. */
+    const uint32_t nBlocks = SingleLayerLstmFwd::NumNChunks(L.hid, L.nWide);
 
     for (uint32_t si = 0; si < nStripe; ++si) {
         /* Rows this pass really carries. THE CUBE STILL COMPUTES L.m OF THEM: Mmad's L0A geometry is
@@ -188,57 +198,73 @@ __aicore__ inline void CubeProject(AscendC::GlobalTensor<TIn> xGM, AscendC::Glob
             }
             SingleLayerLstmSync::WaitMte2ToMte1();
 
-            for (uint32_t g = 0; g < SingleLayerLstmFwd::GATES; ++g) {
-                /* EXACTLY L.hid ELEMENTS FROM GM, NOT SingleLayerLstmCube::BtElems(L.nWide). The bias-table burst is
-                 * 64-byte granular, so the L1 tile and the BT slot are both allocated at BtElems(H) --
-                 * but the SOURCE is `b[4H]`, where gate g owns only H floats. Using the padded count as
-                 * the read length walks off the end of `b` for every gate whenever H*4 < 64, i.e. H < 16:
-                 * at H = 8 each gate reads 8 floats past its slice, and gate 3 reads past the tensor.
-                 * H is a multiple of 8, so H*4 is always a whole number of 32-byte blocks and the exact
-                 * length is expressible.
-                 * The BT pad beyond H may then hold stale L1 bytes. That is harmless and not an
-                 * oversight: Mmad's n is CeilAlign(H, 16) to match the L0C footprint, so the pad columns
-                 * are computed but the drain is given the REAL H and never reads them -- the same
-                 * arrangement as the M pad row that MmadM's floor of 2 produces. */
-                SingleLayerLstmCube::CopyInFlat<float>(bl1, bGM[g * L.hid], L.hid);
-                SingleLayerLstmSync::WaitMte2ToMte1();
-                SingleLayerLstmCube::LoadBiasToBT(bt, bl1, L.hid);
-
-                for (uint32_t kb = 0; kb < kBlocks; ++kb) {
-                    /* w rows [kb*kChunk, +kChunk), columns [g*H, +H). A row range of an [I+H, 4H]
-                     * matrix -- contiguous rows, stride 4H. */
-                    SingleLayerLstmCube::CopyInNd2Nz<TIn>(b1, wGM[(kb * L.kChunk) * gw + g * L.hid], L.kChunk, L.hid, gw, L.kChunk);
+            for (uint32_t ni = 0; ni < nBlocks; ++ni) {
+                const uint32_t n0 = ni * L.nWide;
+                const uint32_t ncNow = SingleLayerLstmFwd::ChunkWidth(L.hid, L.nWide, ni);
+                for (uint32_t g = 0; g < SingleLayerLstmFwd::GATES; ++g) {
+                    /* EXACTLY `ncNow` ELEMENTS FROM GM, NOT SingleLayerLstmCube::BtElems(L.nWide). The
+                     * bias-table burst is 64-byte granular, so the L1 tile and the BT slot are both
+                     * allocated at BtElems(nWide) -- but the SOURCE is `b[4H]`, where gate g owns only H
+                     * floats. Using the padded count as the read length walks off the end of `b` for
+                     * every gate whenever H*4 < 64, i.e. H < 16: at H = 8 each gate reads 8 floats past
+                     * its slice, and gate 3 reads past the tensor. H and every block width are multiples
+                     * of 8, so the exact length is always a whole number of 32-byte blocks.
+                     * The BT pad beyond the block may then hold stale L1 bytes. That is harmless and not
+                     * an oversight: Mmad's n is CeilAlign(ncNow, 16) to match the L0C footprint, so the
+                     * pad columns are computed but the drain is given the REAL width and never reads
+                     * them -- the same arrangement as the M pad row that MmadM's floor of 2 produces. */
+                    SingleLayerLstmCube::CopyInFlat<float>(bl1, bGM[g * L.hid + n0], ncNow);
                     SingleLayerLstmSync::WaitMte2ToMte1();
-                    /* L.m, not mNow: SplitA derives its srcStride from the `m` it is given, and that
-                     * stride belongs to the PARENT L1 tile, which is always allocated for L.m rows.
-                     * Handing it a smaller m makes it stride by the wrong amount and read the wrong
-                     * rows -- silently. Mmad below is the one that gets the real extent. */
-                    SingleLayerLstmCube::SplitA<TIn>(a2, a1[SingleLayerLstmCube::CeilAlign(L.m, SingleLayerLstmCube::CUBE_BLOCK) * kb * L.kChunk], L.m, L.kChunk);
-                    SingleLayerLstmCube::SplitB<TIn>(b2, b1, L.kChunk, L.hid);
-                    SingleLayerLstmSync::WaitMte1ToM();
-                    if (kb == 0) {
-                        SingleLayerLstmCube::MmadBias(c, a2, b2, bt, mNow, L.hid, L.kChunk); // bias seeds L0C
-                    } else {
-                        SingleLayerLstmCube::MmadAccum(c, a2, b2, mNow, L.hid, L.kChunk);
+                    SingleLayerLstmCube::LoadBiasToBT(bt, bl1, ncNow);
+
+                    for (uint32_t kb = 0; kb < kBlocks; ++kb) {
+                        const uint32_t k0 = kb * L.kChunk;
+                        /* THE LAST BLOCK MAY BE SHORT, and `kc` rather than L.kChunk is what every
+                         * extent below is then given. Mmad's k is honoured exactly and pad lanes do not
+                         * contribute (the K tail note in cube_helper.h), and the B tile is re-loaded
+                         * from GM at this block's own height so its NZ layout and SplitB's parent stride
+                         * agree -- the same arrangement the fused path already runs on. Leaving
+                         * L.kChunk here instead would read `kChunk - kc` columns of w PAST input_size,
+                         * i.e. the first rows of the HIDDEN half of the fused weight, and add them into
+                         * igates. */
+                        const uint32_t kc = (L.inSize - k0 < L.kChunk) ? (L.inSize - k0) : L.kChunk;
+                        /* w rows [k0, k0+kc), columns [g*H + n0, +ncNow). A row range of an [I+H, 4H]
+                         * matrix -- contiguous rows, stride 4H. */
+                        SingleLayerLstmCube::CopyInNd2Nz<TIn>(b1, wGM[k0 * gw + g * L.hid + n0], kc, ncNow, gw, kc);
+                        SingleLayerLstmSync::WaitMte2ToMte1();
+                        /* L.m, not mNow: SplitA derives its srcStride from the `m` it is given, and that
+                         * stride belongs to the PARENT L1 tile, which is always allocated for L.m rows.
+                         * Handing it a smaller m makes it stride by the wrong amount and read the wrong
+                         * rows -- silently. Mmad below is the one that gets the real extent. */
+                        SingleLayerLstmCube::SplitA<TIn>(
+                            a2, a1[SingleLayerLstmCube::CeilAlign(L.m, SingleLayerLstmCube::CUBE_BLOCK) * k0], L.m, kc);
+                        SingleLayerLstmCube::SplitB<TIn>(b2, b1, kc, ncNow);
+                        SingleLayerLstmSync::WaitMte1ToM();
+                        if (kb == 0) {
+                            SingleLayerLstmCube::MmadBias(c, a2, b2, bt, mNow, ncNow, kc); // bias seeds L0C
+                        } else {
+                            SingleLayerLstmCube::MmadAccum(c, a2, b2, mNow, ncNow, kc);
+                        }
+                        /* The next k block reuses L0A/L0B, so its MTE1 loads must not overtake this
+                         * Mmad's reads. Without this the last block silently wins parts of the earlier
+                         * ones. */
+                        AscendC::PipeBarrier<PIPE_ALL>();
                     }
-                    /* The next k block reuses L0A/L0B, so its MTE1 loads must not overtake this Mmad's
-                     * reads. Without this the last block silently wins parts of the earlier ones. */
-                    AscendC::PipeBarrier<PIPE_ALL>();
+                    SingleLayerLstmSync::WaitMToFix();
+                    /* Not before the FIRST drain of all: nothing has been handed to the AIVs yet, so
+                     * there is no round to wait for. Every later drain must wait, or it overwrites a UB
+                     * tile the AIVs are still reading -- the V2C round is a write-after-read barrier as
+                     * much as a data-ready signal.
+                     * "FIRST OF ALL" IS ACROSS THE STRIPE LOOP TOO. Making it per-stripe balances the
+                     * round count just as well and is still wrong: stripe si+1's opening drain would
+                     * land on the tile stripe si's last round left the AIVs reading, because that round
+                     * is exactly the one whose signal is skipped below. */
+                    if (!(si == 0 && ci == 0 && ni == 0 && g == 0)) {
+                        SingleLayerLstmSync::CubeWaitVec();
+                    }
+                    SingleLayerLstmCube::DrainToUB(cub, c, mNow, ncNow, SingleLayerLstmFwd::SPLIT);
+                    SingleLayerLstmSync::CubeSignalVec();
                 }
-                SingleLayerLstmSync::WaitMToFix();
-                /* Not before the FIRST drain of all: nothing has been handed to the AIVs yet, so there
-                 * is no round to wait for. Every later drain must wait, or it overwrites a UB tile the
-                 * AIVs are still reading -- the V2C round is a write-after-read barrier as much as a
-                 * data-ready signal.
-                 * "FIRST OF ALL" IS ACROSS THE STRIPE LOOP TOO. Making it per-stripe balances the round
-                 * count just as well and is still wrong: stripe si+1's opening drain would land on the
-                 * tile stripe si's last round left the AIVs reading, because that round is exactly the
-                 * one whose signal is skipped below. */
-                if (!(si == 0 && ci == 0 && g == 0)) {
-                    SingleLayerLstmSync::CubeWaitVec();
-                }
-                SingleLayerLstmCube::DrainToUB(cub, c, mNow, L.hid, SingleLayerLstmFwd::SPLIT);
-                SingleLayerLstmSync::CubeSignalVec();
             }
         }
     }
@@ -254,6 +280,10 @@ __aicore__ inline void VectorProject(AscendC::GlobalTensor<float> igGM, uint32_t
     const uint32_t nChunk = SingleLayerLstmCube::CeilDiv(L.steps, L.tChunk);
     const uint32_t gw = SingleLayerLstmFwd::GATES * L.hid;
     const uint32_t nStripe = SingleLayerLstmFwd::NumStripes(mBlk, L.mStripe);
+    /* Same function, same two extents as CubeProject's own `nBlocks`. It is a BARRIER ROUND COUNT,
+     * so neither side is told it and both derive it -- a disagreement here is a deadlock, not a
+     * wrong number. */
+    const uint32_t nBlocks = SingleLayerLstmFwd::NumNChunks(L.hid, L.nWide);
 
     for (uint32_t si = 0; si < nStripe; ++si) {
         const uint32_t rowsNow = SingleLayerLstmFwd::StripeRows(mBlk, L.mStripe, si);
@@ -268,23 +298,33 @@ __aicore__ inline void VectorProject(AscendC::GlobalTensor<float> igGM, uint32_t
              * `r >= rowsNow` test below instead -- a count, never a base. */
             const SingleLayerLstmCube::RowStripe stripe = SingleLayerLstmCube::DrainStripe(mNow, SingleLayerLstmFwd::SPLIT, AscendC::GetSubBlockIdx());
 
-            for (uint32_t g = 0; g < SingleLayerLstmFwd::GATES; ++g) {
-                SingleLayerLstmSync::VecWaitCube();
-                AscendC::PipeBarrier<PIPE_ALL>();
-                /* A subcore owning no rows still rides EVERY round: the V2C flag is a barrier and
-                 * needs both subcores, or the cube waits forever. */
-                for (uint32_t i = 0; i < stripe.count; ++i) {
-                    const uint32_t row = stripe.base + i; // (r, t) flattened, r-major
-                    const uint32_t r = row / L.tChunk;
-                    const uint32_t t = row % L.tChunk;
-                    if (t >= tc || r >= rowsNow) {
-                        continue; // L0C padding at odd m, and the tail stripe's unowned rows
+            for (uint32_t ni = 0; ni < nBlocks; ++ni) {
+                const uint32_t n0 = ni * L.nWide;
+                const uint32_t ncNow = SingleLayerLstmFwd::ChunkWidth(L.hid, L.nWide, ni);
+                for (uint32_t g = 0; g < SingleLayerLstmFwd::GATES; ++g) {
+                    SingleLayerLstmSync::VecWaitCube();
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    /* A subcore owning no rows still rides EVERY round: the V2C flag is a barrier and
+                     * needs both subcores, or the cube waits forever. */
+                    for (uint32_t i = 0; i < stripe.count; ++i) {
+                        const uint32_t row = stripe.base + i; // (r, t) flattened, r-major
+                        const uint32_t r = row / L.tChunk;
+                        const uint32_t t = row % L.tChunk;
+                        if (t >= tc || r >= rowsNow) {
+                            continue; // L0C padding at odd m, and the tail stripe's unowned rows
+                        }
+                        /* The drained plane is COMPACT at this block's width, so row i starts at
+                         * i*ncNow; its destination is the column range [n0, n0+ncNow) of gate g's
+                         * slice of igates, whose row pitch is 4H. At ncNow == hid both collapse to the
+                         * expression that was here. */
+                        AscendC::DataCopy(igGM[((t0 + t) * L.batch + rowBase + r) * gw + g * L.hid + n0],
+                                          cub[i * ncNow], ncNow);
                     }
-                    AscendC::DataCopy(igGM[((t0 + t) * L.batch + rowBase + r) * gw + g * L.hid], cub[i * L.hid], L.hid);
-                }
-                AscendC::PipeBarrier<PIPE_ALL>();
-                if (!(si == nStripe - 1 && ci == nChunk - 1 && g == SingleLayerLstmFwd::GATES - 1)) {
-                    SingleLayerLstmSync::VecSignalCube();
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    if (!(si == nStripe - 1 && ci == nChunk - 1 && ni == nBlocks - 1 &&
+                          g == SingleLayerLstmFwd::GATES - 1)) {
+                        SingleLayerLstmSync::VecSignalCube();
+                    }
                 }
             }
         }

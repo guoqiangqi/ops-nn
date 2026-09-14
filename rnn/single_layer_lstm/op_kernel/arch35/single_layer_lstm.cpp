@@ -287,8 +287,7 @@ extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM
     const uint32_t I = tilingData.inputSize;
     const uint32_t H = tilingData.hiddenSize;
     const uint32_t T = tilingData.timeStep;
-    const uint32_t mBlk = tilingData.rowsPerBlock;
-    /* Rows on chip at once, at most mBlk. See SingleLayerLstmTilingData::rowsPerStripe. */
+    /* Rows on chip at once, at most rowsPerBlock. See SingleLayerLstmTilingData::rowsPerStripe. */
     const uint32_t mStripe = tilingData.rowsPerStripe;
 
     /* ascend950 core-index convention, NOT the Atlas A2 one: an AIV's GetBlockIdx() is ALREADY the
@@ -300,10 +299,22 @@ extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM
     } else {
         cluster = AscendC::GetBlockIdx();
     }
-    const uint32_t blockBase = cluster * mBlk;
+    const uint32_t blockBase = cluster * tilingData.rowsPerBlock;
     if (blockBase >= B) {
         return; // no rows: this cluster shares no flag with any other, so leaving is safe
     }
+    /* THE ROWS THIS CLUSTER OWNS, WHICH IS NOT ALWAYS THE TILING FIELD. `rowsPerBlock` is an UPPER
+     * BOUND -- ceil(B / clusters) -- so the last cluster's nominal block runs past the batch whenever
+     * the two do not divide. Every loop below is sized by THIS value: a stripe loop sized by the
+     * nominal one would read x and write hAll / cAll / the eight outputs for rows that do not exist,
+     * past the end of the caller's tensors. The `blockBase >= B` guard above is not enough on its
+     * own; it only removes a cluster with NO rows.
+     *
+     * NOTHING CROSSES A CLUSTER BOUNDARY BECAUSE OF THIS. Both halves of a cluster derive the same
+     * number from the same two scalars, so the round count still matches; the cross-core flags are
+     * per-cluster, so two clusters running a different number of stripe passes is not a protocol
+     * difference; and the recurrence is per-row independent, so there is nothing to reconcile. */
+    const uint32_t mBlk = SingleLayerLstmFwd::RowsOfBlock(B, tilingData.rowsPerBlock, blockBase);
 
     /* `workspace` IS THE BASE OF THIS OPERATOR'S OWN AREA, and the offsets in TilingData are
      * relative to it. The framework requests the total from GetWorkspaceSizes, consumes its own
@@ -349,7 +360,11 @@ extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM
      * AIVs must hold the same number or the drain lands somewhere the AIVs are not reading. The host
      * writes `hiddenSize` into it on every path that does not block N, which is what keeps this
      * expression inert. */
-    const SingleLayerLstmFwd::Layout L(B, H, T, mStripe, static_cast<uint32_t>(sizeof(TIn)), tilingData.nWide);
+    /* `nCube` is the SECOND width and it comes from tiling for the same reason: it is the N extent of
+     * phase B's L0B slice and of its four L0C tiles, and the host chose it against phase A's bias
+     * table at the same time. It is `hiddenSize` on every path that does not block the cube. */
+    const SingleLayerLstmFwd::Layout L(B, H, T, mStripe, static_cast<uint32_t>(sizeof(TIn)), tilingData.nWide,
+                                       tilingData.nCube);
 
     /* w[I:] is [H, 4H] -- exactly W_hh TRANSPOSED, which is what the recurrence's cube wants, and it
      * is a contiguous row range of the fused weight. A caller holding a PyTorch-style weight_hh has
@@ -392,7 +407,10 @@ extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM
                                                       tilingData.aStream);
             SingleLayerLstmFused::CubeFused<TIn>(xGM, wGM, bGM, h0GM, blockBase, mBlk, I, FL, L);
         } else {
-            const SingleLayerLstmProj::Layout<TIn> PL(mStripe, tilingData.tChunk, tilingData.kChunk, I, H, B, T);
+            /* `nCube` reaches phase A as its own N block -- the SAME width phase B's cube uses, because
+             * the block is a column range of the gate and igates is the buffer the two exchange. */
+            const SingleLayerLstmProj::Layout<TIn> PL(mStripe, tilingData.tChunk, tilingData.kChunk, I, H, B, T,
+                                                      tilingData.nCube);
             SingleLayerLstmProj::CubeProject<TIn>(xGM, wGM, bGM, blockBase, mBlk, PL);
             SingleLayerLstmProj::CubeBoundary();
 #ifndef SINGLE_LAYER_LSTM_ONLY_PHASE_A
@@ -407,7 +425,10 @@ extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM
             SingleLayerLstmFused::VectorFused<TIn>(blockBase, mBlk, h0GM, c0GM, hAllGM, cAllGM, storeGM, oTanhc,
                                                    SingleLayerLstmFused::FusedKSplit<TIn>(I, H), L);
         } else {
-            const SingleLayerLstmProj::Layout<TIn> PL(mStripe, tilingData.tChunk, tilingData.kChunk, I, H, B, T);
+            /* `nCube` reaches phase A as its own N block -- the SAME width phase B's cube uses, because
+             * the block is a column range of the gate and igates is the buffer the two exchange. */
+            const SingleLayerLstmProj::Layout<TIn> PL(mStripe, tilingData.tChunk, tilingData.kChunk, I, H, B, T,
+                                                      tilingData.nCube);
             SingleLayerLstmProj::VectorProject<TIn>(igGM, blockBase, mBlk, PL);
             SingleLayerLstmProj::VectorBoundary();
 #ifndef SINGLE_LAYER_LSTM_ONLY_PHASE_A

@@ -338,11 +338,14 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
     }
 
     /* Batch rows are the ONLY axis the recurrence can be partitioned on -- the only one with no
-     * cross-cluster dependency. mBlk must divide B exactly: a ragged tail would make SplitA's
-     * srcStride differ between the full blocks and the last one. */
+     * cross-cluster dependency. mBlk is an UPPER BOUND, not a divisor: the last cluster may own fewer
+     * rows and derives every extent from its own count (SingleLayerLstmFwd::RowsOfBlock), so the
+     * clusters stay self-consistent without sharing anything. Requiring exact division instead put
+     * the whole batch on one cluster at B = 4097 and refused the shape for an ownership decision that
+     * knows nothing about capacity. */
     const uint32_t rowsPerBlock = SingleLayerLstmFwd::PickRowsPerBlock(batch, SingleLayerLstmBudget::MAX_CLUSTERS);
-    if (rowsPerBlock == 0 || batch % rowsPerBlock != 0) {
-        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "no rows-per-cluster divides batch %u exactly", batch);
+    if (rowsPerBlock == 0) {
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "no rows-per-cluster for batch %u", batch);
         return ge::GRAPH_FAILED;
     }
 
@@ -362,6 +365,9 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
      * here is not "no block", it is a trap. */
     uint32_t nWide = hidden;
     uint32_t aStream = 0;
+    /* `hidden`, NOT 0, for the same reason `nWide` is: the kernel divides by it. It is the CUBE's
+     * pass width on the persistent path and is left at the full gate everywhere else. */
+    uint32_t nCube = hidden;
     if (timeStep == 1) {
         /* BOTH OUT-PARAMETERS ARE PASSED, AND THAT IS LOAD-BEARING. PickFusedRowStripe's second pass
          * refuses rather than hand an N-blocked tiling to a caller that cannot receive the width --
@@ -379,8 +385,12 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
      * scale of the projection and of the recurrence alike, so it has to be chosen against both at
      * once; a value that fits only one of them would be refused by the other on the next line. */
     if (rowsPerStripe == 0) {
+        /* `&nCube` IS NOT OPTIONAL. PickRowStripe's second pass refuses rather than hand an N-blocked
+         * tiling to a caller that cannot receive the width -- a kernel running the full width against
+         * chunk-sized L0 tiles is an overflow with no diagnostic -- so omitting it would leave every
+         * hidden_size > 1024 shape at T > 1 refused. */
         rowsPerStripe = SingleLayerLstmBudget::PickRowStripe(batch, rowsPerBlock, inputSize, hidden, timeStep,
-                                                            inBytes, &tChunk, &kChunk);
+                                                            inBytes, &tChunk, &kChunk, &nCube);
     }
     if (rowsPerStripe == 0) {
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
@@ -392,17 +402,26 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
                                "tried first, at the full gate width and then with the N axis blocked, "
                                "so reaching here at T=1 means the [m, I+H] A tile did not fit L1 even "
                                "streamed one k block at a time, or no N block down to 8 columns fit the "
-                               "L0C tile and the epilogue's fifteen UB planes at any row stripe.",
+                               "L0C tile and the epilogue's fifteen UB planes at any row stripe. At T>1 "
+                               "the recurrence's own N axis was blocked too, down to 16 columns, so "
+                               "reaching here means the bound is the epilogue's full-width UB planes "
+                               "(hidden_size 3648 at fp32, 3904 at 2-byte outputs) or the [m, H] "
+                               "feedback tile in L1, neither of which any N block can cut.",
                                timeStep, batch, inputSize, hidden, inBytes);
         return ge::GRAPH_FAILED;
     }
-    /* The persistent path blocks neither N nor the A tile, so a shape that fell through to
-     * PickRowStripe carries the full-width, resident arrangement whatever the fused attempt left in
-     * these locals. Reset here rather than at the call site, so the two arms never share a
-     * variable's history. */
+    /* The persistent path blocks neither the EPILOGUE's N nor the fused A tile, so a shape that fell
+     * through to PickRowStripe carries the full-width, resident arrangement whatever the fused attempt
+     * left in these locals. Reset here rather than at the call site, so the two arms never share a
+     * variable's history. (`nCube` is the persistent path's OWN block and is not reset with them.) */
     if (fused == 0) {
         nWide = hidden;
         aStream = 0;
+    } else {
+        /* And symmetrically: the fused path runs no recurrence, so its cube pass width is the one it
+         * already carries in `nWide` and this field must not send the kernel a second, different
+         * chunking of the same axis. */
+        nCube = hidden;
     }
 
     tilingData->batch = batch;
@@ -411,13 +430,16 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
     tilingData->timeStep = timeStep;
     tilingData->seqLenMax = ResolveSeqLenMax(context, timeStep);
     tilingData->rowsPerBlock = rowsPerBlock;
-    tilingData->blockDim = batch / rowsPerBlock;
+    /* CeilDiv, not `batch / rowsPerBlock`: rowsPerBlock is an upper bound now, so an exact division
+     * would drop the short last cluster and leave its rows computed by nobody. */
+    tilingData->blockDim = SingleLayerLstmCube::CeilDiv(batch, rowsPerBlock);
     tilingData->rowsPerStripe = rowsPerStripe;
     tilingData->tChunk = tChunk;
     tilingData->kChunk = kChunk;
     tilingData->fused = fused;
     tilingData->nWide = nWide;
     tilingData->aStream = aStream;
+    tilingData->nCube = nCube;
 
     /* Workspace, in fp32 elements. igates is phase A's output and phase B's input; hAll and cAll
      * carry slot 0 = init_h / init_c so the backward can take h_prev / c_prev as [:-1] and h / c as
@@ -438,7 +460,7 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
      * the kernel builds it from, which is what stops the two from disagreeing about whether this
      * buffer exists. */
     if (fused == 0 && inBytes != sizeof(float)) {
-        const SingleLayerLstmFwd::Layout recur(batch, hidden, timeStep, rowsPerStripe, inBytes);
+        const SingleLayerLstmFwd::Layout recur(batch, hidden, timeStep, rowsPerStripe, inBytes, 0, nCube);
         if (recur.stream != 0) {
             tilingData->offWhf = offset;
             offset += SingleLayerLstmBudget::GATES * hidden * hidden;
@@ -468,9 +490,9 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
 
     OP_LOGD(context->GetNodeName(),
             "SingleLayerLstm tiling: T=%u B=%u I=%u H=%u inBytes=%u seqLenMax=%u mBlk=%u mStripe=%u blockDim=%u "
-            "tChunk=%u kChunk=%u fused=%u nWide=%u aStream=%u ws=%zu",
+            "tChunk=%u kChunk=%u fused=%u nWide=%u nCube=%u aStream=%u ws=%zu",
             timeStep, batch, inputSize, hidden, inBytes, tilingData->seqLenMax, rowsPerBlock, rowsPerStripe,
-            tilingData->blockDim, tChunk, kChunk, fused, nWide, aStream, workspaces[0]);
+            tilingData->blockDim, tChunk, kChunk, fused, nWide, nCube, aStream, workspaces[0]);
     return ge::GRAPH_SUCCESS;
 }
 
