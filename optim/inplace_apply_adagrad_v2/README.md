@@ -89,7 +89,7 @@
   <tr>
     <td>use_locking</td>
     <td>属性</td>
-    <td>是否在更新时加锁。默认false。当前实现不强制互斥锁，仅作语义占位。</td>
+    <td>是否在更新时加锁。默认false。当前实现不支持设置为true，仅支持false。</td>
     <td>BOOL</td>
     <td>-</td>
   </tr>
@@ -114,7 +114,6 @@
 - 输入张量var、accum、grad必须具有相同的形状和数据类型
 - 支持空Tensor
 - 支持的维度范围为0-8维
-- 支持动态 shape 和动态 rank；Host Def 声明动态能力，InferShape 输出 shape 与 var/accum 输入一致。
 
 ## 调用说明
 

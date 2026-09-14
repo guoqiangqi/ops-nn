@@ -50,8 +50,8 @@ namespace ge {
  * @li update_slots: An optional bool. Defaults to "True".
  * If "True", "accum" will be updated
  * @li use_locking: An optional bool. Defaults to "False".
- * If "True", updating of the "var" tensor is protected by a lock;
- * otherwise the behavior is undefined, but may exhibit less contention.
+ * The current implementation supports only "False"; setting it to "True"
+ * is not supported.
  *
  * @par Outputs:
  * @li var: A mutable tensor. Has the same type as input "var".
