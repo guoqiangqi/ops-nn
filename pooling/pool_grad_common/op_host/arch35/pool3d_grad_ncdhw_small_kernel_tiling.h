@@ -128,7 +128,7 @@ public:
 
     // 约定: IsMeetUBSize / IsMeetTargetCoreNum 需公开, 供 pool_grad_tiling_split_helper 模板调用
     bool IsMeetTargetCoreNum() const;
-    bool IsMeetUBSize();
+    virtual bool IsMeetUBSize() = 0;
 
     void InitializationVars(gert::TilingContext* context_, int64_t ubSize_, int64_t coreNum_);
     ge::graphStatus DoOpTiling(gert::TilingContext* context);
@@ -137,7 +137,6 @@ public:
     Pool3DGradNCDHWBaseInfo& GetBaseData();
 
 protected:
-    virtual bool IsMeetUBSize() = 0;
 
 private:
     void DoUBTiling();
