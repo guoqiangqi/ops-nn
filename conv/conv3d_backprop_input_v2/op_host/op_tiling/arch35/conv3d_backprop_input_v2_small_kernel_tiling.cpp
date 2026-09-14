@@ -302,7 +302,6 @@ uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelA1Size(uint64_t baseM) cons
 {
     uint64_t hoExpand = (static_cast<uint64_t>(runInfo_.dedy_h) - 1) * runInfo_.stride_h + 1;
     uint64_t woExpand = (static_cast<uint64_t>(runInfo_.dedy_w) - 1) * runInfo_.stride_w + 1;
-    // A1 按段加载（每段仅本段 Cout 通道），Cout 取每物理段视角。
     uint64_t coutAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedy_cout_g),
                                               static_cast<uint64_t>(tilingRunInfo_.k0));
     uint64_t localHo = Ops::Base::CeilDiv(baseM + runInfo_.dedx_w - 1, static_cast<uint64_t>(runInfo_.dedx_w)) +
@@ -313,8 +312,8 @@ uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelA1Size(uint64_t baseM) cons
 
 uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelL1FixedSize() const
 {
-    // B1 为整 FZG 驻留（Gopt 段在 GM 连续，一次直搬）：Gopt * 段内 [CoutPhys][HkWk][CinPhys]。
-    // 单组时 group=1、cin_g/cout_g 即全量，公式自然退化为原全量形式。
+    // B1驻留,支持 group>=1
+    // 实际搬运大小Gopt * [CoutPhys][HkWk][CinPhys]
     uint64_t coutPhys = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedy_cout_g),
                                              static_cast<uint64_t>(tilingRunInfo_.k0));
     uint64_t cinPhys = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
@@ -367,11 +366,12 @@ bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelDimensions() const
     if (runInfo_.kernel_d != 1 || runInfo_.dedx_d != 1 || runInfo_.dedy_d != 1) {
         return false;
     }
+
     if (runInfo_.groups == 1) {
         return true;
     }
-    return IsDirectFz() &&
-           static_cast<uint64_t>(runInfo_.dedx_cin) * ge::GetSizeByDataType(ge::DT_INT64) <= 65535U;
+
+    return IsDirectFz() && static_cast<uint64_t>(runInfo_.dedx_cin) * ge::GetSizeByDataType(ge::DT_INT64) <= 65535U;
 }
 
 bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelFormats() const

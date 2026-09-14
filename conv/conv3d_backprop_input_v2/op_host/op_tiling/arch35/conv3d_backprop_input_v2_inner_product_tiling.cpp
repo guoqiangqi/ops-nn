@@ -789,8 +789,7 @@ bool Conv3DDXV2InnerProductTiling::CheckVecTransEnable(const CoreTilingParams& c
 uint32_t Conv3DDXV2InnerProductTiling::GetLoadB1Condition()
 {
     if (IsDirectFz()) {
-        // 逻辑格式仍为 NCDHW，使用独立模板态标识 Direct FZ。
-        return TPL_FZ_GM_TO_L1;
+        return TPL_FZ_GM_TO_L1; // 表示为A16W8支持FZ格式输入，直接搬入L1
     } else if (tilingRunInfo_.enableC04Flag) {
         return ENABLE_C04;
     } else if (tilingRunInfo_.tilingHkWkMode == TILING_HK) {
@@ -806,12 +805,8 @@ uint32_t Conv3DDXV2InnerProductTiling::GetLoadB1Condition()
 uint32_t Conv3DDXV2InnerProductTiling::GetLoadB2Condition(const L1TilingParams& l1Params,
                                                           const L0TilingParams& l0Params)
 {
-    // A16W8 FZ场景
-    if (IsDirectFz()) {
-        return B2_NO_TRANSPOSE_NO_REVERSE;
-    }
-
-    if (IsSocVersionFuse(context_) && runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z && runInfo_.groups == 1) {
+    if (IsSocVersionFuse(context_) && runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z) {
+        // A16W8场景支持前置转置逆序(fussion pass)，格式为fractal_z
         return B2_NO_TRANSPOSE_NO_REVERSE;
     }
 
