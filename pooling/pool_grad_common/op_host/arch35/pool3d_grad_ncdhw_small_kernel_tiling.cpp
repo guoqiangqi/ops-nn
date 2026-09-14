@@ -198,7 +198,7 @@ void Pool3DGradNCDHWSmallKernelCommonTiling::SearchBestTiling()
 void Pool3DGradNCDHWSmallKernelCommonTiling::DoUBTiling()
 {
     SearchBestTiling();
-    DoBufferCalculate();
+    IsMeetUBSize();
     PoolGradTiling::CalcAxisOuterTail(inputData->wX, splitData.wOutputInner, splitData.wOutputOuter,
                                       splitData.wOutputTail);
     PoolGradTiling::CalcAxisOuterTail(inputData->hX, splitData.hOutputInner, splitData.hOutputOuter,
