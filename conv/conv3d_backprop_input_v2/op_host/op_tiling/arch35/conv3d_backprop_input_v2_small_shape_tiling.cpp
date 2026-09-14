@@ -35,10 +35,6 @@ bool Conv3DDXV2SmallShapeTiling::IsCapable()
         return false;
     }
 
-    if (Conv3DDXV2InnerProductTiling::GetTilingFromRepo()) {
-        isGetTilingFromRepo = true;
-    }
-
     // 不支持超大kernel
     if (tilingRunInfo_.tilingHkWkMode != 0) {
         return false;
@@ -77,13 +73,6 @@ bool Conv3DDXV2SmallShapeTiling::IsCapable()
 ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
 {
     OP_LOGD(opName_, "Enable small shape tiling");
-
-    if (isGetTilingFromRepo) {
-        OP_LOGD(context_->GetNodeName(),
-                "Conv3DBackpropInputV2 AscendC: SmallShape get tiling from knowledge_tiling success.");
-        PrintTilingSummary();
-        return ge::GRAPH_SUCCESS;
-    }
 
     // 入口状态与内积模板完全一致（此处未覆写 GetShapeAttrsInfo/
     // DoOpTiling），因此可以先以相同语义尝试 localW 提供者。失败时其

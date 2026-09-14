@@ -49,9 +49,6 @@ bool Conv3DDXV2SmallKernelTiling::IsCapable()
         return false;
     }
 
-    if (Conv3DDXV2InnerProductTiling::GetTilingFromRepo()) {
-        isGetTilingFromRepo = true;
-    }
     return true;
 }
 
@@ -59,13 +56,6 @@ ge::graphStatus Conv3DDXV2SmallKernelTiling::DoLibApiTiling()
 {
     OP_LOGD(opName_, "Enable small kernel tiling");
     tilingRunInfo_.enableSmallKernel = true;
-
-    if (isGetTilingFromRepo) {
-        OP_LOGD(context_->GetNodeName(),
-                "Conv3DBackpropInputV2 AscendC: SmallKernel get tiling from knowledge_tiling success.");
-        PrintTilingSummary();
-        return ge::GRAPH_SUCCESS;
-    }
 
     CoreTilingParams coreParams;
     L0TilingParams l0Params;

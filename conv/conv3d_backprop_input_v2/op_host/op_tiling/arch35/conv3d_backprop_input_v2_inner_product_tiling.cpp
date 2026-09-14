@@ -25,7 +25,6 @@
 #include "error_util.h"
 #include "conv/common/op_host/op_tiling/conv_platform_util.h"
 #include "conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h"
-#include "runtime_kb_api.h"
 #include "conv/common/op_host/op_tiling/conv_math_util.h"
 #include "conv/common/op_host/op_tiling/convbp_tiling_debug_util.h"
 
@@ -235,9 +234,6 @@ void Conv3DDXV2InnerProductTiling::Reset()
 {
     hasBiasFlag_ = false;
     hasDualOutput_ = false;
-    // tiling 对象可能跨上下文复用，绝不能让上一次的 bank 命中抑制
-    // 下一次的正常 API tiling 路径。
-    isGetTilingFromRepo = false;
     enableLocalWSplit_ = false;
     localWSplitQ_ = 1;
     localWSplitTileW_ = 0;
@@ -1070,25 +1066,7 @@ bool Conv3DDXV2InnerProductTiling::IsBalancedMBusinessAdmitted() const
     return isOriginBias || isEnlargedDepthwise;
 }
 
-bool Conv3DDXV2InnerProductTiling::IsBalancedMRepoPayloadValid()
-{
-    // bank 载荷绕过 DoLibApiTiling。只重写已选中的 origin/basic/no-split
-    // 载荷，其余 bank 提供者原样保留。no-split/origin/basic 的设备侧注册
-    // 只实例化 transpose+reverse 与 reverse-only 两种 B2 布局。
-    return tilingData_.get_enableVecTrans() == 0 && tilingData_.get_enableFullLoad() == 0 &&
-           tilingData_.get_enableSplitK() == 0 && tilingData_.get_kSCoutFullLoad() == 0 &&
-           tilingData_.get_kSUseWorkSpace() == 0 && tilingData_.get_singleCoreGroup() == 1 &&
-           tilingData_.get_singleCoreBatch() == 1 && tilingData_.get_singleCoreDin() == 1 &&
-           tilingData_.get_singleCoreM() != 0 && tilingData_.get_singleCoreCin() != 0 && tilingData_.get_baseM() != 0 &&
-           tilingData_.get_group() == static_cast<uint32_t>(runInfo_.real_g) &&
-           tilingData_.get_oriGroup() == static_cast<uint32_t>(runInfo_.groups) &&
-           tilingData_.get_enlarge() == static_cast<uint32_t>(runInfo_.enlarge) &&
-           tilingData_.get_cinG() == static_cast<uint32_t>(runInfo_.dedx_cin_g) &&
-           tilingData_.get_coutG() == static_cast<uint32_t>(runInfo_.dedy_cout_g) && tilingData_.get_coreNum() != 0 &&
-           tilingData_.get_coreNum() <= static_cast<uint64_t>(coreNum_);
-}
-
-bool Conv3DDXV2InnerProductTiling::IsBalancedMSplitCapable(bool fromRepo)
+bool Conv3DDXV2InnerProductTiling::IsBalancedMSplitCapable()
 {
     const bool isNormalRowCMode = (tilingRunInfo_.tilingHkWkMode == NO_TILING_HWK &&
                                    loadB1Condition_ == TPL_GM_TO_L1) ||
@@ -1100,10 +1078,7 @@ bool Conv3DDXV2InnerProductTiling::IsBalancedMSplitCapable(bool fromRepo)
         IsExclusiveProviderActive(tilingRunInfo_, kernelSplitMode_) || runInfo_.offsetX != 0) {
         return false;
     }
-    if (!IsBalancedMBusinessAdmitted()) {
-        return false;
-    }
-    return !fromRepo || IsBalancedMRepoPayloadValid();
+    return IsBalancedMBusinessAdmitted();
 }
 
 bool Conv3DDXV2InnerProductTiling::ApplyBalancedMSplit(CoreTilingParams& coreParams, const L0TilingParams& l0Params)
@@ -1136,48 +1111,11 @@ bool Conv3DDXV2InnerProductTiling::ApplyBalancedMSplit(CoreTilingParams& corePar
     return true;
 }
 
-bool Conv3DDXV2InnerProductTiling::ApplyBalancedMSplitFromRepo()
-{
-    if (!IsBalancedMSplitCapable(true)) {
-        return false;
-    }
-
-    const uint64_t singleCoreCin = tilingData_.get_singleCoreCin();
-    uint64_t nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, singleCoreCin);
-    uint64_t parallelWork = static_cast<uint64_t>(runInfo_.batch_n) * static_cast<uint64_t>(runInfo_.real_g);
-    parallelWork *= nCnt;
-
-    BalancedMSplitChoice choice = SelectBalancedMSplit(static_cast<uint64_t>(runInfo_.dedx_w), tilingData_.get_baseM(),
-                                                       tilingRunInfo_.m0, parallelWork, static_cast<uint64_t>(coreNum_),
-                                                       tilingData_.get_singleCoreM());
-    if (!choice.enabled) {
-        return false;
-    }
-
-    uint64_t totalCnt = parallelWork * choice.mCnt;
-
-    const uint64_t oldTileM = tilingData_.get_singleCoreM();
-    tilingData_.set_singleCoreM(choice.tileW);
-    tilingData_.set_coreNum(std::min(totalCnt, static_cast<uint64_t>(coreNum_)));
-    OP_LOGW(context_->GetNodeName(),
-            "Rewrite bank tiling with balanced M split for %s: W=%ld, oldTileM=%ld, tileM=%ld, mCnt=%ld, P=%ld, "
-            "baseM=%u, coreNum=%ld, criticalWork=%ld",
-            groupConvMode_ == TILING_GROUP_MODE_ENLARGE ? "group-enlarge" : "origin-bias",
-            static_cast<int64_t>(runInfo_.dedx_w), static_cast<int64_t>(oldTileM), static_cast<int64_t>(choice.tileW),
-            static_cast<int64_t>(choice.mCnt), static_cast<int64_t>(parallelWork), tilingData_.get_baseM(),
-            static_cast<int64_t>(tilingData_.get_coreNum()), static_cast<int64_t>(choice.criticalWork));
-    return true;
-}
-
 bool Conv3DDXV2InnerProductTiling::IsCapable()
 {
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510 &&
         !IsSocVersionFuse(context_)) {
         return false;
-    }
-
-    if (Conv3DDXV2InnerProductTiling::GetTilingFromRepo()) {
-        isGetTilingFromRepo = true;
     }
 
     return true;
@@ -1413,273 +1351,9 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(const CoreTilingParams& corePar
     tilingData_.set_coreNum(std::min(totalCnt, static_cast<uint64_t>(coreNum_)));
 }
 
-bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
-{
-    std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = GetKnowledgeTiling();
-    if (tuningTiling == nullptr) {
-        return false;
-    }
-
-    auto tunerTiling = std::static_pointer_cast<tuningtiling::Conv3DBackpropInputTunerTiling>(tuningTiling);
-    if (tunerTiling == nullptr) {
-        return false;
-    }
-
-    const TilingRunInfo apiTilingRunInfo = tilingRunInfo_;
-    const optiling::Conv3DBackpropInputArch35TilingData apiTilingData = tilingData_;
-    const int32_t apiInitOutputFlag = runInfo_.initOutputFlag;
-    const uint8_t apiLoadB1Condition = loadB1Condition_;
-    const uint8_t apiLoadB2Condition = loadB2Condition_;
-    const uint8_t apiKernelSplitMode = kernelSplitMode_;
-    const uint8_t apiGroupConvMode = groupConvMode_;
-
-    TranslateRunInfoData();
-    TranslateTilingData(tunerTiling);
-    TranslateTilingRunInfo(tunerTiling);
-    // bank 载荷绕过 SetCommonTilingData，kernel 侧 localW 运行时门控位
-    // 必须在此按 bank 的 loadB1 条件补设。
-    uint8_t localWFlag[5] = {static_cast<uint8_t>(loadB1Condition_ == ENABLE_LOCAL_W ? 1 : 0), 0, 0, 0, 0};
-    tilingData_.set_reserved(localWFlag);
-    if (tilingData_.get_enlarge() == 1) {
-        groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
-    } else {
-        groupConvMode_ = TILING_GROUP_MODE_ENLARGE;
-    }
-    const TilingRunInfo bankTilingRunInfo = tilingRunInfo_;
-    const optiling::Conv3DBackpropInputArch35TilingData bankTilingData = tilingData_;
-    const uint8_t bankLoadB1Condition = loadB1Condition_;
-    const uint8_t bankLoadB2Condition = loadB2Condition_;
-    const uint8_t bankKernelSplitMode = kernelSplitMode_;
-    const uint8_t bankGroupConvMode = groupConvMode_;
-
-    // localW 提供者是完整的、key 标识的载荷：从 bank 前的 API 状态整体
-    // 重算，而非在 bank 字段上局部改写。
-    tilingRunInfo_ = apiTilingRunInfo;
-    tilingData_ = apiTilingData;
-    runInfo_.initOutputFlag = apiInitOutputFlag;
-    loadB1Condition_ = apiLoadB1Condition;
-    loadB2Condition_ = apiLoadB2Condition;
-    kernelSplitMode_ = apiKernelSplitMode;
-    groupConvMode_ = apiGroupConvMode;
-    if (TryJointLocalWSplit()) {
-        return true;
-    }
-
-    // 若联合提供者不在能力域内或资源放不下，保留原样 bank 载荷，仅保留
-    // 旧的同模板调度重写。
-    tilingRunInfo_ = bankTilingRunInfo;
-    tilingData_ = bankTilingData;
-    loadB1Condition_ = bankLoadB1Condition;
-    loadB2Condition_ = bankLoadB2Condition;
-    kernelSplitMode_ = bankKernelSplitMode;
-    groupConvMode_ = bankGroupConvMode;
-    ApplyBalancedMSplitFromRepo();
-    return true;
-}
-
-std::shared_ptr<tuningtiling::TuningTilingDef> Conv3DDXV2InnerProductTiling::GetKnowledgeTiling()
-{
-    std::shared_ptr<void> inputArgs = nullptr;
-    std::size_t inputArgsSize = 0;
-    if (!GetTilingInputArgs(inputArgs, inputArgsSize)) {
-        return nullptr;
-    }
-
-    std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = nullptr;
-    auto compileInfo = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>();
-    OP_TILING_CHECK(compileInfo == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropInputV2", "compileInfo is null"),
-                    return nullptr);
-    const std::string& socVersion = compileInfo->soc_version;
-    const std::string& socVersionFuse = "FUSE";
-
-    OP_LOGD(context_, "socVersion = %s, coreNum_ = %d", socVersion.c_str(), coreNum_);
-    uint32_t ret = -1;
-    if (IsSocVersionFuse(context_)) {
-        ret = Ops::NN::QueryBank(inputArgs.get(), inputArgsSize, "ExtendConvTranspose", socVersionFuse, coreNum_,
-                                 tuningTiling);
-    } else {
-        ret = Ops::NN::QueryBank(inputArgs.get(), inputArgsSize, "Conv3DBackpropInputV2", socVersion, coreNum_,
-                                 tuningTiling);
-    }
-    if (ret != 0) {
-        OP_LOGD(context_->GetNodeName(),
-                "Conv3DBackpropInputV2 AscendC: get tiling from knowledge_tiling failed, ret = %d.", ret);
-        return nullptr;
-    }
-    if (tuningTiling == nullptr) {
-        OP_LOGD(context_->GetNodeName(),
-                "Conv3DBackpropInputV2 AscendC: get tiling from knowledge_tiling failed, tuningTiling is null.");
-        return nullptr;
-    }
-
-    return tuningTiling;
-}
-
-bool Conv3DDXV2InnerProductTiling::GetTilingInputArgs(std::shared_ptr<void>& inputArgs, std::size_t& inputArgsSize)
-{
-    std::shared_ptr<tuningtiling::Conv3DBackpropInputArgs> conv3DBackpropInput = nullptr;
-    try {
-        conv3DBackpropInput = std::make_shared<tuningtiling::Conv3DBackpropInputArgs>();
-    } catch (const std::bad_alloc& e) {
-        OP_LOGD(context_, "Failed to allocate memory for Conv3DBackpropInputArgs, error: %s", e.what());
-        return false;
-    }
-
-    conv3DBackpropInput->batch_n = runInfo_.batch_n;
-    conv3DBackpropInput->groups = runInfo_.groups;
-    conv3DBackpropInput->dedx_d = runInfo_.dedx_d;
-    conv3DBackpropInput->dedx_cin = runInfo_.dedx_cin;
-    conv3DBackpropInput->dedx_h = runInfo_.dedx_h;
-    conv3DBackpropInput->dedx_w = runInfo_.dedx_w;
-    conv3DBackpropInput->dedy_d = runInfo_.dedy_d;
-    conv3DBackpropInput->dedy_cout = runInfo_.dedy_cout;
-    conv3DBackpropInput->dedy_h = runInfo_.dedy_h;
-    conv3DBackpropInput->dedy_w = runInfo_.dedy_w;
-    conv3DBackpropInput->kernel_d = runInfo_.kernel_d;
-    conv3DBackpropInput->kernel_h = runInfo_.kernel_h;
-    conv3DBackpropInput->kernel_w = runInfo_.kernel_w;
-    conv3DBackpropInput->stride_d = runInfo_.stride_d;
-    conv3DBackpropInput->stride_h = runInfo_.stride_h;
-    conv3DBackpropInput->stride_w = runInfo_.stride_w;
-    conv3DBackpropInput->pad_h = runInfo_.pad_h;
-    conv3DBackpropInput->pad_t = runInfo_.pad_t;
-    conv3DBackpropInput->pad_u = runInfo_.pad_u;
-    conv3DBackpropInput->pad_d = runInfo_.pad_d;
-    conv3DBackpropInput->pad_l = runInfo_.pad_l;
-    conv3DBackpropInput->pad_r = runInfo_.pad_r;
-    conv3DBackpropInput->dilation_d = runInfo_.dilation_d;
-    conv3DBackpropInput->dilation_h = runInfo_.dilation_h;
-    conv3DBackpropInput->dilation_w = runInfo_.dilation_w;
-    conv3DBackpropInput->backprop_pad_h = runInfo_.backprop_pad_h;
-    conv3DBackpropInput->backprop_pad_t = runInfo_.backprop_pad_t;
-    conv3DBackpropInput->backprop_pad_u = runInfo_.backprop_pad_u;
-    conv3DBackpropInput->backprop_pad_d = runInfo_.backprop_pad_d;
-    conv3DBackpropInput->backprop_pad_l = runInfo_.backprop_pad_l;
-    conv3DBackpropInput->backprop_pad_r = runInfo_.backprop_pad_r;
-    conv3DBackpropInput->hf32_flag = runInfo_.hf32_flag;
-    conv3DBackpropInput->a_dtype_bytes = runInfo_.a_dtype_bytes;
-    conv3DBackpropInput->b_dtype_bytes = runInfo_.b_dtype_bytes;
-    conv3DBackpropInput->c_dtype_bytes = runInfo_.c_dtype_bytes;
-    conv3DBackpropInput->outBackpropFormat = runInfo_.outBackpropFormat;
-    conv3DBackpropInput->filterFormat = runInfo_.filterFormat;
-    conv3DBackpropInput->yFormat = runInfo_.yFormat;
-
-    inputArgs = conv3DBackpropInput;
-    inputArgsSize = sizeof(tuningtiling::Conv3DBackpropInputArgs);
-
-    return true;
-}
-
-void Conv3DDXV2InnerProductTiling::TranslateRunInfoData()
-{
-    auto& dxt = tilingData_;
-    dxt.set_hf32Flag(runInfo_.hf32_flag);
-    dxt.set_batch(runInfo_.batch_n);
-    dxt.set_cin(runInfo_.dedx_cin);
-    dxt.set_cout(runInfo_.dedy_cout);
-    dxt.set_dout(runInfo_.dedy_d);
-    dxt.set_ho(runInfo_.dedy_h);
-    dxt.set_wo(runInfo_.dedy_w);
-    dxt.set_di(runInfo_.dedx_d);
-    dxt.set_hi(runInfo_.dedx_h);
-    dxt.set_wi(runInfo_.dedx_w);
-    dxt.set_dk(runInfo_.kernel_d);
-    dxt.set_hk(runInfo_.kernel_h);
-    dxt.set_wk(runInfo_.kernel_w);
-    dxt.set_group(runInfo_.real_g);
-    dxt.set_oriGroup(runInfo_.groups);
-    dxt.set_strideD(runInfo_.stride_d);
-    dxt.set_strideH(runInfo_.stride_h);
-    dxt.set_strideW(runInfo_.stride_w);
-    dxt.set_padFront(runInfo_.pad_h);
-    dxt.set_padBack(runInfo_.pad_t);
-    dxt.set_padUp(runInfo_.pad_u);
-    dxt.set_padDown(runInfo_.pad_d);
-    dxt.set_padLeft(runInfo_.pad_l);
-    dxt.set_padRight(runInfo_.pad_r);
-    dxt.set_dilationD(runInfo_.dilation_d);
-    dxt.set_dilationH(runInfo_.dilation_h);
-    dxt.set_dilationW(runInfo_.dilation_w);
-}
-
-void Conv3DDXV2InnerProductTiling::TranslateTilingData(
-    std::shared_ptr<tuningtiling::Conv3DBackpropInputTunerTiling> tunerTiling)
-{
-    auto& dxt = tilingData_;
-    dxt.set_al0Pbuffer(tunerTiling->al0Pbuffer);
-    dxt.set_bl0Pbuffer(tunerTiling->bl0Pbuffer);
-    dxt.set_cl0Pbuffer(tunerTiling->cl0Pbuffer);
-    dxt.set_al1Pbuffer(tunerTiling->al1Pbuffer);
-    dxt.set_bl1Pbuffer(tunerTiling->bl1Pbuffer);
-    dxt.set_iterateOrder(tunerTiling->iterateOrder);
-    dxt.set_c0(tunerTiling->c0);
-    dxt.set_c0BitsA(tunerTiling->c0BitsA);
-    dxt.set_c0BitsB(tunerTiling->c0BitsB);
-    dxt.set_enlarge(tunerTiling->enlarge);
-    dxt.set_initOutputFlag(tunerTiling->initOutputFlag);
-    dxt.set_isBiasFullLoad(tunerTiling->isBiasFullLoad);
-    dxt.set_enableVecTrans(tunerTiling->enableVecTrans);
-    dxt.set_enableFullLoad(tunerTiling->enableFullLoad);
-    dxt.set_quantMode0(tunerTiling->quantMode0);
-    dxt.set_cinG(tunerTiling->cinG);
-    dxt.set_coutG(tunerTiling->coutG);
-    dxt.set_cout1(tunerTiling->cout1);
-    dxt.set_cin1(tunerTiling->cin1);
-    dxt.set_cout1G(tunerTiling->cout1G);
-    dxt.set_cin1G(tunerTiling->cin1G);
-    dxt.set_backpropPadTail(tunerTiling->backpropPadTail);
-    dxt.set_backpropPadUp(tunerTiling->backpropPadUp);
-    dxt.set_backpropPadDown(tunerTiling->backpropPadDown);
-    dxt.set_backpropPadLeft(tunerTiling->backpropPadLeft);
-    dxt.set_backpropPadRight(tunerTiling->backpropPadRight);
-    dxt.set_singleCoreGroup(tunerTiling->singleCoreGroup);
-    dxt.set_singleCoreCout(tunerTiling->singleCoreCout);
-    dxt.set_singleCoreCin(tunerTiling->singleCoreCin);
-    dxt.set_singleCoreDin(tunerTiling->singleCoreDin);
-    dxt.set_baseM(tunerTiling->baseM);
-    dxt.set_baseK(tunerTiling->baseK);
-    dxt.set_baseN(tunerTiling->baseN);
-    dxt.set_stepKa(tunerTiling->stepKa);
-    dxt.set_stepKb(tunerTiling->stepKb);
-    dxt.set_singleIterateDk(tunerTiling->singleIterateDk);
-    dxt.set_singleCoreBatch(tunerTiling->singleCoreBatch);
-    dxt.set_singleCoreM(tunerTiling->singleCoreM);
-    dxt.set_enRelu0(tunerTiling->enRelu0);
-    dxt.set_kSegment(tunerTiling->kSegment);
-    dxt.set_kSegmentTail(tunerTiling->kSegmentTail);
-    dxt.set_kValueSegment(tunerTiling->kValueSegment);
-    dxt.set_enableSplitK(tunerTiling->enableSplitK);
-    dxt.set_useUbAccumForSplitK(tunerTiling->useUbAccumForSplitK);
-    tilingData_.set_coreNum(tunerTiling->coreNum);
-    tilingData_.set_kSCoutFullLoad(tunerTiling->kSCoutFullLoad);
-    tilingData_.set_kSUseWorkSpace(tunerTiling->kSUseWorkSpace);
-}
-
-void Conv3DDXV2InnerProductTiling::TranslateTilingRunInfo(
-    std::shared_ptr<tuningtiling::Conv3DBackpropInputTunerTiling> tunerTiling)
-{
-    loadB1Condition_ = tunerTiling->loadB1Condition;
-    loadB2Condition_ = tunerTiling->loadB2Condition;
-    kernelSplitMode_ = tunerTiling->kernelSplitMode;
-    tilingRunInfo_.enableC04Flag = tunerTiling->enableC04Flag;
-    tilingRunInfo_.enableFullLoadTiling = tunerTiling->enableFullLoadTiling;
-    tilingRunInfo_.enableVecTransFlag = tunerTiling->enableVecTransFlag;
-    tilingRunInfo_.enableSplitKernelFlag = tunerTiling->enableSplitKernelFlag;
-    tilingRunInfo_.tilingHkWkMode = tunerTiling->tilingHkWkMode;
-    tilingRunInfo_.enableSplitK = tunerTiling->enableSplitK;
-    tilingRunInfo_.useUbAccumForSplitK = tunerTiling->useUbAccumForSplitK;
-}
-
 ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
 {
     OP_LOGD(opName_, "Enable inneProduct tiling");
-    if (isGetTilingFromRepo) {
-        OP_LOGD(context_->GetNodeName(),
-                "Conv3DBackpropInputV2 AscendC: InnerProduct get tiling from knowledge_tiling success.");
-        PrintTilingSummary();
-        return ge::GRAPH_SUCCESS;
-    }
-
     if (TryJointLocalWSplit()) {
         PrintTilingSummary();
         return ge::GRAPH_SUCCESS;

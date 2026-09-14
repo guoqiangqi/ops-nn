@@ -90,8 +90,6 @@ protected:
     uint64_t usrSpaceSizeForKernelSplit_ = 0;
     KernelSplitPara kernelSplitPara_ = {};
 
-    bool GetTilingFromRepo();
-    void TranslateTilingRunInfo(std::shared_ptr<tuningtiling::Conv3DBackpropInputTunerTiling> tunerTiling);
     void PrintTilingRunInfo();
     void PrintTilingSummary();
 

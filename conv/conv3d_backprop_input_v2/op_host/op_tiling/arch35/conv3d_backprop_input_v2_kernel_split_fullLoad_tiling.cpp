@@ -35,10 +35,6 @@ bool Conv3DDXV2KernelSplitFullLoadTiling::IsCapable()
         return false;
     }
 
-    if (Conv3DDXV2KernelSplitFullLoadTiling::GetTilingFromRepo()) {
-        isGetTilingFromRepo = true;
-    }
-
     if (!tilingRunInfo_.enableSplitKernelFlag) {
         return false;
     }
@@ -59,13 +55,6 @@ bool Conv3DDXV2KernelSplitFullLoadTiling::IsCapable()
 ge::graphStatus Conv3DDXV2KernelSplitFullLoadTiling::DoLibApiTiling()
 {
     OP_LOGD(opName_, "Enable kernel split full load tiling");
-    if (isGetTilingFromRepo) {
-        OP_LOGD(context_->GetNodeName(),
-                "Conv3DBackpropInputV2 AscendC: KernelSplitFullLoad get tiling from knowledge_tiling success.");
-        PrintTilingSummary();
-        return ge::GRAPH_SUCCESS;
-    }
-
     // 更新并设置L0基本块
     L0TilingParams l0Params;
     InitBaseMNK(l0Params);
