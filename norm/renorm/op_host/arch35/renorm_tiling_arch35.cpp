@@ -444,7 +444,7 @@ static bool ChooseAtomic(int64_t sliceCount, int64_t totalOutputCount, int64_t t
 //   3. reduceProduct >= coreNum * REDUCE_PRODUCT_COEFFICIENT(64) (R 轴足够大)
 // renorm 简化: commonProductExceptLastA = 1 (只有 sliceCount*blockSize 一个 A 轴)
 // 对应 Template F (BM-VG)
-static bool ChooseGroupAxis(int64_t totalOutputCount, int64_t totalReduceCount, int64_t coreNum)
+static bool ChooseGroupAxis(int64_t totalReduceCount, int64_t coreNum)
 {
     // renorm: commonProductExceptLastA = 1 (单 A 轴), 恒 < coreNum/2
     // AR group: reduceProduct >= coreNum * 64
@@ -864,7 +864,7 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
     bool needPackedTemplateC = !needHighPrecision && !needAtomic && normMode == NORM_MODE_P_POSITIVE &&
                                p >= HIGH_P_GLOBAL_THRESHOLD && (typeSize == 2) && blockSize == 8 &&
                                sliceCount == PACKED_TARGET_SLICE_COUNT && totalReduceCount >= coreNum * 8;
-    bool needGroup = !needHighPrecision && !needAtomic && ChooseGroupAxis(totalOutputCount, totalReduceCount, coreNum);
+    bool needGroup = !needHighPrecision && !needAtomic && ChooseGroupAxis(totalReduceCount, coreNum);
     // Template D is intentionally single-buffered for short reductions.  At a
     // very large sliceCount, however, each core processes many UB tiles even
     // when the reduction axis is small.  Route only this FP32 envelope to an
@@ -2025,7 +2025,7 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         sliceTileLength = FloorAlign(sliceTileLength, CMP_ALIGN_ELEMENTS);
         sliceTileLength = std::min(sliceTileLength, sliceCount);
 
-        auto templateBBufferBytes = [&](int64_t logicalTile, int64_t& batchSize) {
+        auto templateBBufferBytes = [typeSize, availableUb, sliceCount](int64_t logicalTile, int64_t& batchSize) {
             int64_t alignElems = MIN_UB_ALIGN / typeSize;
             int64_t alignedTile = CeilDiv(logicalTile, alignElems) * alignElems;
             int64_t atomicTile = CeilDiv(logicalTile, ATOMIC_ALIGN_ELEMENTS) * ATOMIC_ALIGN_ELEMENTS;
