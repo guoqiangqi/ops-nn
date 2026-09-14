@@ -748,7 +748,11 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         // rfDStart_=0/rfDEnd_=dOutput 与历史整平面语义逐字节一致）。
         // tile 布局 [rfD][H][W][cAligned]，DMA loopD=rfD、GM 基址 D 项=rfDStart_。
         const int64_t rfD = rfDEnd_ - rfDStart_;
-        const int64_t tileInOffset = (nOffset + rfDStart_) * cDim_ + cAxisGradOffset_;
+        // P0-39 M2b 修复：nOffset 为 flat 单位（×dOutput×inHw），rfDStart_ 为平面
+        // 索引 —— 相加必须先 ×inHw（原少乘：tile0 的 rfDStart_=0 隐形，rfDStart_>0
+        // 的 tile DMA 从平面内错误偏移读数 → argmax 全位移；case93 指纹：首个
+        // diff 恰在 d=rfDStart_(tile1)、值对位置错、fp16/fp32 同构）
+        const int64_t tileInOffset = (nOffset + rfDStart_ * inHw) * cDim_ + cAxisGradOffset_;
         // 整 tile 当作一个"全尺寸窗口"走已验证的 LoopMode DMA（字节精确行距，
         // 兼容 C 非 32B 块对齐；CopyInMultiRows_3D 的 dst 行距 = blockLen*cOutputAligned_）
         CopyInMultiRows_3D(tileInOffset, tilingData_.base.wOutput, tilingData_.base.hOutput, rfD);
