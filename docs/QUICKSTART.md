@@ -52,7 +52,7 @@
 以AddExample算子为例，编译命令如下：
 
 ```bash
-bash build.sh --pkg --soc=${soc_version} --ops=add_example -j16
+bash build.sh --pkg --soc=${soc_version} --ops=add_example -j8
 ```
 
 产品名对应的${soc_version}取值如下，请按实际场景传参。
@@ -141,7 +141,7 @@ __aicore__ inline void AddExample<T>::Compute(int32_t progress)
     先回到项目根目录，编译命令如下：
 
     ```bash
-    bash build.sh --pkg --soc=${soc_version} --ops=add_example -j16
+    bash build.sh --pkg --soc=${soc_version} --ops=add_example -j8
     ```
 
 2. **重新安装**：

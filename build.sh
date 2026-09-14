@@ -169,7 +169,7 @@ usage() {
         echo "                           Specify kernel template input arguments (semicolon-separated for multiple)"
         echo $dotted_line
         echo "Examples:"
-        echo "    bash build.sh --pkg --soc=ascend910b --vendor_name=customize -j16 -O3"
+        echo "    bash build.sh --pkg --soc=ascend910b --vendor_name=customize -j8 -O3"
         echo "    bash build.sh --pkg --ops=transpose_batch_mat_mul,fatrelu_mul --build-type=Debug"
         echo "    bash build.sh --pkg --soc=ascend910b --ops=transpose_batch_mat_mul --oom"
         echo "    bash build.sh --pkg --experimental --soc=ascend910b --ops=\${experimental_op}"
@@ -249,7 +249,7 @@ usage() {
         echo "    --build-type=<TYPE>    Specify build type (TYPE options: Release/Debug), Default: Release"
         echo $dotted_line
         echo "Examples:"
-        echo "    bash build.sh --ophost -j16 -O3"
+        echo "    bash build.sh --ophost -j8 -O3"
         echo "    bash build.sh --ophost --build-type=Debug"
         return
         ;;
@@ -262,7 +262,7 @@ usage() {
         echo "    --build-type=<TYPE>    Specify build type (TYPE options: Release/Debug), Default: Release"
         echo $dotted_line
         echo "Examples:"
-        echo "    bash build.sh --onnxplugin -j16 -O3"
+        echo "    bash build.sh --onnxplugin -j8 -O3"
         echo "    bash build.sh --onnxplugin --build-type=Debug"
         return
         ;;
@@ -275,7 +275,7 @@ usage() {
         echo "    --build-type=<TYPE>    Specify build type (TYPE options: Release/Debug), Default: Release"
         echo $dotted_line
         echo "Examples:"
-        echo "    bash build.sh --tfplugin -j16 -O3"
+        echo "    bash build.sh --tfplugin -j8 -O3"
         echo "    bash build.sh --tfplugin --build-type=Debug"
         return
         ;;
@@ -288,7 +288,7 @@ usage() {
         echo "    --build-type=<TYPE>    Specify build type (TYPE options: Release/Debug), Default: Release"
         echo $dotted_line
         echo "Examples:"
-        echo "    bash build.sh --opgraph -j16 -O3"
+        echo "    bash build.sh --opgraph -j8 -O3"
         echo "    bash build.sh --opgraph --build-type=Debug"
         return
         ;;
@@ -301,7 +301,7 @@ usage() {
         echo "    --build-type=<TYPE>    Specify build type (TYPE options: Release/Debug), Default: Release"
         echo $dotted_line
         echo "Examples:"
-        echo "    bash build.sh --opapi -j16 -O3"
+        echo "    bash build.sh --opapi -j8 -O3"
         echo "    bash build.sh --opapi --build-type=Debug"
         return
         ;;
