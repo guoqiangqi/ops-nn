@@ -266,6 +266,93 @@ ge::graphStatus SwigluGroupQuantTiling::CheckGroupIndexInfo()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus SwigluGroupQuantTiling::CheckYScaleShape(const gert::Shape& xStorageShape, int64_t xDimNum)
+{
+    // Check y_scale shape.
+    auto yScaleShape = context_->GetOutputShape(OUTPUT_INDEX_Y_SCALE);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, yScaleShape);
+    auto yScaleStorageShape = yScaleShape->GetStorageShape();
+    if (quantMode_ == MX_QUANT) {
+        // [..., ceil(ceil((D/2)/32)/2), 2]
+        OP_CHECK_IF((yScaleStorageShape.GetDimNum() != static_cast<size_t>(xDimNum + 1)),
+                    OP_LOGE(context_->GetNodeName(),
+                            "output y_scale dim num should be %ld when quant_mode is 1, "
+                            "got %zu.",
+                            xDimNum + 1, yScaleStorageShape.GetDimNum()),
+                    return ge::GRAPH_FAILED);
+        for (int64_t i = 0; i < xDimNum - 1; ++i) {
+            OP_CHECK_IF((yScaleStorageShape.GetDim(i) != xStorageShape.GetDim(i)),
+                        OP_LOGE(context_->GetNodeName(),
+                                "output y_scale dim[%ld] should be equal to input x "
+                                "dim[%ld], got y_scale dim %ld, x dim %ld.",
+                                i, i, yScaleStorageShape.GetDim(i), xStorageShape.GetDim(i)),
+                        return ge::GRAPH_FAILED);
+        }
+        int64_t expectedMxTailDim = CeilDiv(scaleCol_, MX_SCALE_ALIGN_FACTOR);
+        OP_CHECK_IF((yScaleStorageShape.GetDim(xDimNum - 1) != expectedMxTailDim ||
+                     yScaleStorageShape.GetDim(xDimNum) != MX_SCALE_ALIGN_FACTOR),
+                    OP_LOGE(context_->GetNodeName(),
+                            "output y_scale last two dims should be [%ld, %ld] when "
+                            "quant_mode is 1, got [%ld, %ld].",
+                            expectedMxTailDim, MX_SCALE_ALIGN_FACTOR, yScaleStorageShape.GetDim(xDimNum - 1),
+                            yScaleStorageShape.GetDim(xDimNum)),
+                    return ge::GRAPH_FAILED);
+    } else {
+        // [..., ceil((D/2)/128)]
+        OP_CHECK_IF((yScaleStorageShape.GetDimNum() != static_cast<size_t>(xDimNum)),
+                    OP_LOGE(context_->GetNodeName(),
+                            "output y_scale dim num should be %ld when quant_mode is 0, "
+                            "got %zu.",
+                            xDimNum, yScaleStorageShape.GetDimNum()),
+                    return ge::GRAPH_FAILED);
+        for (int64_t i = 0; i < xDimNum - 1; ++i) {
+            OP_CHECK_IF((yScaleStorageShape.GetDim(i) != xStorageShape.GetDim(i)),
+                        OP_LOGE(context_->GetNodeName(),
+                                "output y_scale dim[%ld] should be equal to input x "
+                                "dim[%ld], got y_scale dim %ld, x dim %ld.",
+                                i, i, yScaleStorageShape.GetDim(i), xStorageShape.GetDim(i)),
+                        return ge::GRAPH_FAILED);
+        }
+        OP_CHECK_IF((yScaleStorageShape.GetDim(xDimNum - 1) != scaleCol_),
+                    OP_LOGE(context_->GetNodeName(),
+                            "output y_scale last dim should be %ld when quant_mode is 0, "
+                            "got %ld.",
+                            scaleCol_, yScaleStorageShape.GetDim(xDimNum - 1)),
+                    return ge::GRAPH_FAILED);
+    }
+
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus SwigluGroupQuantTiling::CheckYOriginShape(const gert::Shape& xStorageShape, int64_t xDimNum)
+{
+    if (outputOrigin_) {
+        // Check y_origin shape: [..., D/2].
+        auto yOriginShape = context_->GetOutputShape(OUTPUT_INDEX_Y_ORIGIN);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, yOriginShape);
+        auto yOriginStorageShape = yOriginShape->GetStorageShape();
+        OP_CHECK_IF((yOriginStorageShape.GetDimNum() != static_cast<size_t>(xDimNum)),
+                    OP_LOGE(context_->GetNodeName(),
+                            "output y_origin dim num should be same as input x, got y_origin "
+                            "dim num %zu, x dim num %zu.",
+                            yOriginStorageShape.GetDimNum(), xStorageShape.GetDimNum()),
+                    return ge::GRAPH_FAILED);
+        for (int64_t i = 0; i < xDimNum - 1; ++i) {
+            OP_CHECK_IF((yOriginStorageShape.GetDim(i) != xStorageShape.GetDim(i)),
+                        OP_LOGE(context_->GetNodeName(),
+                                "output y_origin dim[%ld] should be equal to input x dim[%ld], "
+                                "got y_origin dim %ld, x dim %ld.",
+                                i, i, yOriginStorageShape.GetDim(i), xStorageShape.GetDim(i)),
+                        return ge::GRAPH_FAILED);
+        }
+        OP_CHECK_IF((yOriginStorageShape.GetDim(xDimNum - 1) != splitD_),
+                    OP_LOGE(context_->GetNodeName(), "output y_origin last dim should be %ld, got %ld.", splitD_,
+                            yOriginStorageShape.GetDim(xDimNum - 1)),
+                    return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus SwigluGroupQuantTiling::CheckOutputInfo(ge::DataType xDtype, const gert::Shape& xStorageShape)
 {
     auto yDesc = context_->GetOutputDesc(OUTPUT_INDEX_Y);
@@ -325,96 +412,26 @@ ge::graphStatus SwigluGroupQuantTiling::CheckOutputInfo(ge::DataType xDtype, con
                         yStorageShape.GetDim(xDimNum - 1)),
                 return ge::GRAPH_FAILED);
 
-    // Check y_scale shape.
-    auto yScaleShape = context_->GetOutputShape(OUTPUT_INDEX_Y_SCALE);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, yScaleShape);
-    auto yScaleStorageShape = yScaleShape->GetStorageShape();
-    if (quantMode_ == MX_QUANT) {
-        // [..., ceil(ceil((D/2)/32)/2), 2]
-        OP_CHECK_IF((yScaleStorageShape.GetDimNum() != static_cast<size_t>(xDimNum + 1)),
-                    OP_LOGE(context_->GetNodeName(),
-                            "output y_scale dim num should be %ld when quant_mode is 1, "
-                            "got %zu.",
-                            xDimNum + 1, yScaleStorageShape.GetDimNum()),
-                    return ge::GRAPH_FAILED);
-        for (int64_t i = 0; i < xDimNum - 1; ++i) {
-            OP_CHECK_IF((yScaleStorageShape.GetDim(i) != xStorageShape.GetDim(i)),
-                        OP_LOGE(context_->GetNodeName(),
-                                "output y_scale dim[%ld] should be equal to input x "
-                                "dim[%ld], got y_scale dim %ld, x dim %ld.",
-                                i, i, yScaleStorageShape.GetDim(i), xStorageShape.GetDim(i)),
-                        return ge::GRAPH_FAILED);
-        }
-        int64_t expectedMxTailDim = CeilDiv(scaleCol_, MX_SCALE_ALIGN_FACTOR);
-        OP_CHECK_IF((yScaleStorageShape.GetDim(xDimNum - 1) != expectedMxTailDim ||
-                     yScaleStorageShape.GetDim(xDimNum) != MX_SCALE_ALIGN_FACTOR),
-                    OP_LOGE(context_->GetNodeName(),
-                            "output y_scale last two dims should be [%ld, %ld] when "
-                            "quant_mode is 1, got [%ld, %ld].",
-                            expectedMxTailDim, MX_SCALE_ALIGN_FACTOR, yScaleStorageShape.GetDim(xDimNum - 1),
-                            yScaleStorageShape.GetDim(xDimNum)),
-                    return ge::GRAPH_FAILED);
-    } else {
-        // [..., ceil((D/2)/128)]
-        OP_CHECK_IF((yScaleStorageShape.GetDimNum() != static_cast<size_t>(xDimNum)),
-                    OP_LOGE(context_->GetNodeName(),
-                            "output y_scale dim num should be %ld when quant_mode is 0, "
-                            "got %zu.",
-                            xDimNum, yScaleStorageShape.GetDimNum()),
-                    return ge::GRAPH_FAILED);
-        for (int64_t i = 0; i < xDimNum - 1; ++i) {
-            OP_CHECK_IF((yScaleStorageShape.GetDim(i) != xStorageShape.GetDim(i)),
-                        OP_LOGE(context_->GetNodeName(),
-                                "output y_scale dim[%ld] should be equal to input x "
-                                "dim[%ld], got y_scale dim %ld, x dim %ld.",
-                                i, i, yScaleStorageShape.GetDim(i), xStorageShape.GetDim(i)),
-                        return ge::GRAPH_FAILED);
-        }
-        OP_CHECK_IF((yScaleStorageShape.GetDim(xDimNum - 1) != scaleCol_),
-                    OP_LOGE(context_->GetNodeName(),
-                            "output y_scale last dim should be %ld when quant_mode is 0, "
-                            "got %ld.",
-                            scaleCol_, yScaleStorageShape.GetDim(xDimNum - 1)),
-                    return ge::GRAPH_FAILED);
+    if (CheckYScaleShape(xStorageShape, xDimNum) == ge::GRAPH_FAILED) {
+        return ge::GRAPH_FAILED;
     }
 
-    if (outputOrigin_) {
-        // Check y_origin shape: [..., D/2].
-        auto yOriginShape = context_->GetOutputShape(OUTPUT_INDEX_Y_ORIGIN);
-        OP_CHECK_NULL_WITH_CONTEXT(context_, yOriginShape);
-        auto yOriginStorageShape = yOriginShape->GetStorageShape();
-        OP_CHECK_IF((yOriginStorageShape.GetDimNum() != static_cast<size_t>(xDimNum)),
-                    OP_LOGE(context_->GetNodeName(),
-                            "output y_origin dim num should be same as input x, got y_origin "
-                            "dim num %zu, x dim num %zu.",
-                            yOriginStorageShape.GetDimNum(), xStorageShape.GetDimNum()),
-                    return ge::GRAPH_FAILED);
-        for (int64_t i = 0; i < xDimNum - 1; ++i) {
-            OP_CHECK_IF((yOriginStorageShape.GetDim(i) != xStorageShape.GetDim(i)),
-                        OP_LOGE(context_->GetNodeName(),
-                                "output y_origin dim[%ld] should be equal to input x dim[%ld], "
-                                "got y_origin dim %ld, x dim %ld.",
-                                i, i, yOriginStorageShape.GetDim(i), xStorageShape.GetDim(i)),
-                        return ge::GRAPH_FAILED);
-        }
-        OP_CHECK_IF((yOriginStorageShape.GetDim(xDimNum - 1) != splitD_),
-                    OP_LOGE(context_->GetNodeName(), "output y_origin last dim should be %ld, got %ld.", splitD_,
-                            yOriginStorageShape.GetDim(xDimNum - 1)),
-                    return ge::GRAPH_FAILED);
+    if (CheckYOriginShape(xStorageShape, xDimNum) == ge::GRAPH_FAILED) {
+        return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluGroupQuantTiling::GetShapeAttrsInfoInner()
+ge::graphStatus SwigluGroupQuantTiling::CheckInputInfo(ge::DataType& xDtype, gert::Shape& xStorageShape)
 {
     // (b, s, hc_mix)
     auto shapeX = context_->GetInputShape(INPUT_INDEX_X);
     OP_CHECK_NULL_WITH_CONTEXT(context_, shapeX);
 
-    auto xStorageShape = shapeX->GetStorageShape();
+    xStorageShape = shapeX->GetStorageShape();
     auto xDesc = context_->GetInputDesc(INPUT_INDEX_X);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xDesc);
-    auto xDtype = xDesc->GetDataType();
+    xDtype = xDesc->GetDataType();
     OP_CHECK_IF((xDtype != ge::DT_FLOAT16 && xDtype != ge::DT_BF16),
                 OP_LOGE(context_->GetNodeName(), "input x dtype only supports FLOAT16 or BFLOAT16, got %s.",
                         ge::TypeUtils::DataTypeToSerialString(xDtype).c_str()),
@@ -441,6 +458,18 @@ ge::graphStatus SwigluGroupQuantTiling::GetShapeAttrsInfoInner()
                         "input x last dim should be greater than or equal to %ld and divisible by %ld, got %ld.",
                         D_LIMIT, D_LIMIT, d_),
                 return ge::GRAPH_FAILED);
+
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus SwigluGroupQuantTiling::GetShapeAttrsInfoInner()
+{
+    ge::DataType xDtype;
+    gert::Shape xStorageShape;
+    if (CheckInputInfo(xDtype, xStorageShape) == ge::GRAPH_FAILED) {
+        return ge::GRAPH_FAILED;
+    }
+    auto xDimNum = xStorageShape.GetDimNum();
 
     if (CheckWeightInfo() == ge::GRAPH_FAILED || CheckGroupIndexInfo() == ge::GRAPH_FAILED) {
         return ge::GRAPH_FAILED;
