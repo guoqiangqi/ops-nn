@@ -13,12 +13,10 @@
 using namespace AscendC;
 
 extern "C" __global__ __aicore__ void swiglu_group_quant_with_dual_axis(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex,
-                                                                         GM_ADDR scale, GM_ADDR y1,
-                                                                         GM_ADDR mxScale1, GM_ADDR y2,
-                                                                         GM_ADDR mxScale2, GM_ADDR yOrigin,
-                                                                         GM_ADDR workspace, GM_ADDR tiling)
+                                                                        GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2,
+                                                                        GM_ADDR mxScale2, GM_ADDR yOrigin,
+                                                                        GM_ADDR workspace, GM_ADDR tiling)
 {
-    (void)scale;
     (void)workspace;
     GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantWithDualAxisTilingData, tilingData, tiling);
     if (tilingData.version != 2) {
@@ -27,13 +25,13 @@ extern "C" __global__ __aicore__ void swiglu_group_quant_with_dual_axis(GM_ADDR 
 
     const int64_t originalOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
     TPipe pipe;
-    if (TILING_KEY_IS(5)) {
+    if (TILING_KEY_IS(1)) {
         if ((tilingData.flags & SwigluGroupQuantWithDualAxisKernel::kOutputOriginFlag) != 0) {
-            SwigluGroupQuantWithDualAxisKernel::SwigluGroupQuantWithDualAxis<DTYPE_X, true> op;
+            SwigluGroupQuantWithDualAxisKernel::SwigluGroupQuantWithDualAxis<DTYPE_X, DTYPE_Y1, true> op;
             op.Init(x, weight, groupIndex, y1, mxScale1, y2, mxScale2, yOrigin, &tilingData, &pipe);
             op.Process();
         } else {
-            SwigluGroupQuantWithDualAxisKernel::SwigluGroupQuantWithDualAxis<DTYPE_X, false> op;
+            SwigluGroupQuantWithDualAxisKernel::SwigluGroupQuantWithDualAxis<DTYPE_X, DTYPE_Y1, false> op;
             op.Init(x, weight, groupIndex, y1, mxScale1, y2, mxScale2, yOrigin, &tilingData, &pipe);
             op.Process();
         }

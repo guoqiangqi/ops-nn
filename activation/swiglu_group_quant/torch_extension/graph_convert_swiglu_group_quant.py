@@ -110,21 +110,17 @@ if _TORCHAIR_AVAILABLE:
         clamp_limit: float = -1.0,
         dst_type_max: float = 15.0,
         output_origin: bool = False,
-        dim: Optional[int] = None,
         alpha: Optional[float] = None,
         bias: Optional[float] = None,
-        interleaved: Optional[bool] = None,
         meta_outputs: TensorSpec = None,
     ):
         has_low_precision_weight = weight is not None and weight.dtype in (DataType.DT_FLOAT16, DataType.DT_BF16)
-        use_v2 = any(value is not None for value in (dim, alpha, bias, interleaved)) or has_low_precision_weight
+        use_v2 = any(value is not None for value in (alpha, bias)) or has_low_precision_weight
         quant_mode = (MX_QUANT_MODE if use_v2 else BLOCK_FP8_QUANT_MODE) if quant_mode is None else quant_mode
         block_size = (32 if use_v2 else 0) if block_size is None else block_size
         round_scale = use_v2 if round_scale is None else round_scale
-        dim = (-1 if use_v2 else -2) if dim is None else dim
-        alpha = 1.702 if alpha is None else alpha
-        bias = 1.0 if bias is None else bias
-        interleaved = False if interleaved is None else interleaved
+        alpha = 1.0 if alpha is None else alpha
+        bias = 0.0 if bias is None else bias
         y_dtype = _resolve_dst_type(dst_type, quant_mode)
 
         inputs = {"x": x}
@@ -146,10 +142,8 @@ if _TORCHAIR_AVAILABLE:
                 "clamp_limit": attr.Float(clamp_limit),
                 "dst_type_max": attr.Float(dst_type_max),
                 "output_origin": attr.Bool(output_origin),
-                "dim": attr.Int(dim),
                 "alpha": attr.Float(alpha),
                 "bias": attr.Float(bias),
-                "interleaved": attr.Bool(interleaved),
             },
             outputs=["y", "y_scale", "y_origin"],
             ir=IrDef("SwigluGroupQuant")
@@ -164,10 +158,8 @@ if _TORCHAIR_AVAILABLE:
             .attr("clamp_limit", attr.Float(-1.0))
             .attr("dst_type_max", attr.Float(15.0))
             .attr("output_origin", attr.Bool(False))
-            .attr("dim", attr.Int(-2))
-            .attr("alpha", attr.Float(1.702))
-            .attr("bias", attr.Float(1.0))
-            .attr("interleaved", attr.Bool(False))
+            .attr("alpha", attr.Float(1.0))
+            .attr("bias", attr.Float(0.0))
             .output(
                 "y",
                 "DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_HIFLOAT8",

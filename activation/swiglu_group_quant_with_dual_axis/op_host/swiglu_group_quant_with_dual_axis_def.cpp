@@ -15,37 +15,50 @@ class SwigluGroupQuantWithDualAxis : public OpDef {
 public:
     explicit SwigluGroupQuantWithDualAxis(const char* name) : OpDef(name)
     {
-        const std::vector<ge::DataType> xTypes{ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
-                                               ge::DT_BF16, ge::DT_BF16, ge::DT_BF16};
-        const std::vector<ge::DataType> weightTypes{ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT,
-                                                    ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT};
-        const std::vector<ge::DataType> floatTypes(xTypes.size(), ge::DT_FLOAT);
+        const std::vector<ge::DataType> xTypes{ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+                                               ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_BF16,
+                                               ge::DT_BF16,    ge::DT_BF16,    ge::DT_BF16,    ge::DT_BF16};
+        const std::vector<ge::DataType> weightTypes{ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT,   ge::DT_FLOAT16,
+                                                    ge::DT_BF16,    ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_BF16,
+                                                    ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT};
         const std::vector<ge::DataType> indexTypes(xTypes.size(), ge::DT_INT64);
-        const std::vector<ge::DataType> yTypes(xTypes.size(), ge::DT_FLOAT8_E4M3FN);
+        const std::vector<ge::DataType> yTypes{ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN,
+                                               ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2,
+                                               ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN,
+                                               ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2};
         const std::vector<ge::DataType> scaleTypes(xTypes.size(), ge::DT_FLOAT8_E8M0);
         const std::vector<ge::Format> formats(xTypes.size(), ge::FORMAT_ND);
 
-        this->Input("x").ParamType(REQUIRED).DataType(xTypes).Format(formats).UnknownShapeFormat(formats);
-        this->Input("weight").ParamType(OPTIONAL).DataType(weightTypes).Format(formats).UnknownShapeFormat(formats);
-        this->Input("group_index").ParamType(OPTIONAL).DataType(indexTypes).Format(formats).UnknownShapeFormat(formats);
-        this->Input("scale").ParamType(OPTIONAL).DataType(floatTypes).Format(formats).UnknownShapeFormat(formats);
+        this->Input("x")
+            .ParamType(REQUIRED)
+            .DataType(xTypes)
+            .Format(formats)
+            .UnknownShapeFormat(formats)
+            .AutoContiguous();
+        this->Input("weight")
+            .ParamType(OPTIONAL)
+            .DataType(weightTypes)
+            .Format(formats)
+            .UnknownShapeFormat(formats)
+            .AutoContiguous();
+        this->Input("group_index")
+            .ParamType(OPTIONAL)
+            .DataType(indexTypes)
+            .Format(formats)
+            .UnknownShapeFormat(formats)
+            .AutoContiguous();
         this->Output("y1").ParamType(REQUIRED).DataType(yTypes).Format(formats).UnknownShapeFormat(formats);
         this->Output("mx_scale1").ParamType(REQUIRED).DataType(scaleTypes).Format(formats).UnknownShapeFormat(formats);
         this->Output("y2").ParamType(REQUIRED).DataType(yTypes).Format(formats).UnknownShapeFormat(formats);
         this->Output("mx_scale2").ParamType(REQUIRED).DataType(scaleTypes).Format(formats).UnknownShapeFormat(formats);
-        this->Output("y_origin").ParamType(OPTIONAL).DataType(xTypes).Format(formats).UnknownShapeFormat(formats);
+        this->Output("y_origin").ParamType(REQUIRED).DataType(xTypes).Format(formats).UnknownShapeFormat(formats);
 
         this->Attr("dst_type").AttrType(OPTIONAL).Int(ge::DT_FLOAT8_E4M3FN);
-        this->Attr("quant_mode").AttrType(OPTIONAL).Int(5);
-        this->Attr("block_size").AttrType(OPTIONAL).Int(32);
-        this->Attr("round_scale").AttrType(OPTIONAL).Bool(true);
+        this->Attr("quant_mode").AttrType(OPTIONAL).Int(1);
         this->Attr("clamp_limit").AttrType(OPTIONAL).Float(-1.0f);
-        this->Attr("dst_type_max").AttrType(OPTIONAL).Float(15.0f);
         this->Attr("output_origin").AttrType(OPTIONAL).Bool(false);
-        this->Attr("dim").AttrType(OPTIONAL).Int(-1);
-        this->Attr("alpha").AttrType(OPTIONAL).Float(1.702f);
-        this->Attr("bias").AttrType(OPTIONAL).Float(1.0f);
-        this->Attr("interleaved").AttrType(OPTIONAL).Bool(false);
+        this->Attr("alpha").AttrType(OPTIONAL).Float(1.0f);
+        this->Attr("bias").AttrType(OPTIONAL).Float(0.0f);
 
         this->AICore().LaunchWithZeroEleOutputTensors(true);
         OpAICoreConfig config;

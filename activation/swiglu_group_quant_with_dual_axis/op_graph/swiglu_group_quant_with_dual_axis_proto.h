@@ -20,30 +20,24 @@ namespace ge {
  * defines route-2 group boundaries; SwiGLU and route 1 always process all rows.
  * When present, endpoints are non-negative and non-decreasing, and the final
  * endpoint is T. Repeated endpoints represent empty groups.
- * y_origin is optional. When output_origin is true, it contains the clipped
- * SwiGLU activation before applying weight and has shape [T, H].
+ * y_origin contains the clipped SwiGLU activation before applying weight and
+ * has shape [T, H] when output_origin is true; otherwise it is a [0] placeholder.
  */
 REG_OP(SwigluGroupQuantWithDualAxis)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(weight, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
     .OPTIONAL_INPUT(group_index, TensorType({DT_INT64}))
-    .OPTIONAL_INPUT(scale, TensorType({DT_FLOAT}))
-    .OUTPUT(y1, TensorType({DT_FLOAT8_E4M3FN}))
+    .OUTPUT(y1, TensorType({DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))
     .OUTPUT(mx_scale1, TensorType({DT_FLOAT8_E8M0}))
-    .OUTPUT(y2, TensorType({DT_FLOAT8_E4M3FN}))
+    .OUTPUT(y2, TensorType({DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))
     .OUTPUT(mx_scale2, TensorType({DT_FLOAT8_E8M0}))
     .OUTPUT(y_origin, TensorType({DT_FLOAT16, DT_BF16}))
     .ATTR(dst_type, Int, DT_FLOAT8_E4M3FN)
-    .ATTR(quant_mode, Int, 5)
-    .ATTR(block_size, Int, 32)
-    .ATTR(round_scale, Bool, true)
+    .ATTR(quant_mode, Int, 1)
     .ATTR(clamp_limit, Float, -1.0f)
-    .ATTR(dst_type_max, Float, 15.0f)
     .ATTR(output_origin, Bool, false)
-    .ATTR(dim, Int, -1)
-    .ATTR(alpha, Float, 1.702f)
-    .ATTR(bias, Float, 1.0f)
-    .ATTR(interleaved, Bool, false)
+    .ATTR(alpha, Float, 1.0f)
+    .ATTR(bias, Float, 0.0f)
     .OP_END_FACTORY_REG(SwigluGroupQuantWithDualAxis)
 } // namespace ge
 
