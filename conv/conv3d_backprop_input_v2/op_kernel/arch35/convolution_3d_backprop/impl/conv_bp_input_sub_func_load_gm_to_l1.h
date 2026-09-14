@@ -442,7 +442,7 @@ __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkI
     // 1982 kernel gm shape: (cout, cin, dk, hk, wk)
     // because l1 not cut hk and wk, so,
     // srcAddrOffset = coutIdx * coutStride + cinIdx * cinStride + dkIdx *  dkStride
-    if constexpr (Convolution3DBackprop::IsDirectFzLoadB1(Intf::conv3dConfig.loadB1Condition)) {
+    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_FZ_GM_TO_L1) {
         // A16W8：前置 TransData 已完成组内 C/N 转置，GM 即 [N1][DHW][C1][C0][N0]，直接搬运。
         const uint64_t physicalCinG = AlignUp16(self->ctx.tiling_->cinG);
         uint64_t out2B1SrcAddrOffset =
@@ -502,7 +502,8 @@ __aicore__ inline void LoadToB1(Intf* self, uint64_t kIdx, uint32_t curDkIdx, bo
         return;
     }
 
-    if constexpr (Convolution3DBackprop::NeedRuntimeGroupTransdata<Intf>()) {
+    if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE &&
+                  Intf::conv3dConfig.loadB1Condition != TPL_FZ_GM_TO_L1) {
         if ASCEND_IS_AIV_SCALAR {
             GroupTransdataWeight<Intf>(self, kIdx, curDkIdx);
         }

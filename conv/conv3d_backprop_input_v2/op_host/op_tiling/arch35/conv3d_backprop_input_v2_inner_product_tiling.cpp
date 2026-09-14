@@ -14,8 +14,6 @@
  */
 
 #include "conv3d_backprop_input_v2_inner_product_tiling.h"
-#include <array>
-#include <limits>
 #include <map>
 #include <numeric>
 #include <log/log.h>
@@ -1320,7 +1318,7 @@ bool Conv3DDXV2InnerProductTiling::ValidateDirectFzB1Copy(const L1TilingParams& 
     const uint64_t plannedKbL1Size = static_cast<uint64_t>(l1Params.stepKb) * l0Params.baseK;
 
     bMatrixByteSize = static_cast<uint64_t>(l0Params.baseN) * plannedKbL1Size * dtypeByteL0b_;
-    if (bMatrixByteSize > std::numeric_limits<uint32_t>::max()) {
+    if (bMatrixByteSize > UINT32_MAX) {
         return false;
     }
 
@@ -1330,15 +1328,16 @@ bool Conv3DDXV2InnerProductTiling::ValidateDirectFzB1Copy(const L1TilingParams& 
         return false;
     }
 
-    const std::array<uint64_t, 2> groupCinList = {cinG, tailGroupCin};
-    const std::array<uint64_t, 2> groupCoutList = {coutG, tailGroupCout};
+    const uint64_t groupCinList[2] = {cinG, tailGroupCin};
+    const uint64_t groupCoutList[2] = {coutG, tailGroupCout};
+    const uint64_t physicalCinG = Ops::Base::CeilAlign(cinG, static_cast<uint64_t>(BLOCK_CUBE));
     const uint32_t groupShapeCount = realG > 1 ? 2 : 1;
     for (uint32_t groupShapeIdx = 0; groupShapeIdx < groupShapeCount; ++groupShapeIdx) {
         const uint64_t groupCin = groupCinList[groupShapeIdx];
         const uint64_t groupCout = groupCoutList[groupShapeIdx];
         const uint64_t nIter = Ops::Base::CeilDiv(groupCin, static_cast<uint64_t>(l0Params.baseN));
         const uint64_t tailCin = groupCin - (nIter - 1) * l0Params.baseN;
-        const std::array<uint64_t, 2> curCinList = {static_cast<uint64_t>(l0Params.baseN), tailCin};
+        const uint64_t curCinList[2] = {static_cast<uint64_t>(l0Params.baseN), tailCin};
         const uint32_t cinShapeCount = nIter > 1 ? 2 : 1;
 
         const uint64_t actualTotalK = Ops::Base::CeilAlign(groupCout, c0) * kernelHW;
@@ -1348,8 +1347,8 @@ bool Conv3DDXV2InnerProductTiling::ValidateDirectFzB1Copy(const L1TilingParams& 
         const uint64_t tailK = actualTotalK - (kIter - 1) * l0Params.baseK;
         const uint64_t stepKbTail = kIter - tailChunkStartIter;
         const uint64_t tailKbL1Size = (stepKbTail - 1) * l0Params.baseK + tailK;
-        const std::array<uint64_t, 2> kbL1SizeList = {plannedKbL1Size, tailKbL1Size};
-        const std::array<uint64_t, 2> kStartIterList = {0, tailChunkStartIter};
+        const uint64_t kbL1SizeList[2] = {plannedKbL1Size, tailKbL1Size};
+        const uint64_t kStartIterList[2] = {0, tailChunkStartIter};
         const uint32_t kShapeCount = kChunkCount > 1 ? 2 : 1;
 
         for (uint32_t cinShapeIdx = 0; cinShapeIdx < cinShapeCount; ++cinShapeIdx) {
@@ -1370,7 +1369,6 @@ bool Conv3DDXV2InnerProductTiling::ValidateDirectFzB1Copy(const L1TilingParams& 
                 uint64_t blockLen = 0;
                 uint64_t srcStride = 0;
                 // A16W8 前置已转置布局 [N1][DHW][C1][C0][N0]：Cout 块外层、Cin 对齐段连续。
-                const uint64_t physicalCinG = Ops::Base::CeilAlign(cinG, static_cast<uint64_t>(BLOCK_CUBE));
                 const uint64_t alignedCurCin = Ops::Base::CeilAlign(curCin, static_cast<uint64_t>(BLOCK_CUBE));
                 if (curCin == cinG) {
                     blockLen = physicalCinG * alignedCurCout * kernelHW * dtypeByteL0b_;
@@ -1380,21 +1378,13 @@ bool Conv3DDXV2InnerProductTiling::ValidateDirectFzB1Copy(const L1TilingParams& 
                     srcStride = (physicalCinG - alignedCurCin) * c0 * dtypeByteL0b_;
                 }
 
-                if (blockCount == 0 || blockCount > dataCopyBlockCountMax || blockLen == 0 ||
-                    blockLen > dataCopyBlockLenMax || srcStride > dataCopySrcStrideMax ||
-                    srcStride % dataCopyAlignBytes != 0) {
+                const uint64_t copyDstBytes = blockCount * Ops::Base::CeilAlign(blockLen, dataCopyAlignBytes);
+                if (blockCount > dataCopyBlockCountMax || blockLen > dataCopyBlockLenMax ||
+                    srcStride > dataCopySrcStrideMax || copyDstBytes > bMatrixByteSize) {
                     OP_LOGD(context_->GetNodeName(),
-                            "Direct FZ DataCopyPad参数越界: blockCount=%lu, blockLen=%lu, srcStride=%lu",
-                            blockCount, blockLen, srcStride);
-                    return false;
-                }
-
-                const uint64_t alignedBlockLen = Ops::Base::CeilAlign(blockLen, dataCopyAlignBytes);
-                const uint64_t copyDstBytes = blockCount * alignedBlockLen;
-                if (copyDstBytes > bMatrixByteSize) {
-                    OP_LOGD(context_->GetNodeName(),
-                            "Direct FZ B1容量非法: copyDstBytes=%lu, bMatrixByteSize=%lu", copyDstBytes,
-                            bMatrixByteSize);
+                            "Direct FZ DataCopyPad invalid: blockCount=%lu, blockLen=%lu, srcStride=%lu, "
+                            "copyDstBytes=%lu, bMatrixByteSize=%lu",
+                            blockCount, blockLen, srcStride, copyDstBytes, bMatrixByteSize);
                     return false;
                 }
             }

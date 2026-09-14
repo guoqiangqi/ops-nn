@@ -46,7 +46,8 @@ __aicore__ inline void InitUbByteSize(Intf* self)
         } else {
             self->ctx.pipe_.InitBuffer(self->ctx.vecBuf_, UB_SIZE);
         }
-    } else if constexpr (Convolution3DBackprop::NeedRuntimeGroupTransdata<Intf>()) {
+    } else if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE &&
+                         Intf::conv3dConfig.loadB1Condition != TPL_FZ_GM_TO_L1) {
         if ASCEND_IS_AIV_SCALAR {
             constexpr uint32_t GROUP_UB_BUF_SIZE = (UB_SIZE - AscendC::VECTOR_REG_WIDTH) / HALF_FACTOR;
             self->ctx.pipe_.InitBuffer(self->ctx.ndVecBuf_, GROUP_UB_BUF_SIZE);
