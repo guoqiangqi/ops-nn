@@ -63,7 +63,8 @@
  *
  * THREE DTYPES, ALL IMPLEMENTED, AND THE ARITHMETIC IS FP32 IN ALL THREE. aclnnLSTM's callers are
  * not all fp32, so half precision is part of what taking over this node means, not a later phase.
- * One binary is built per combination; the kernel reads the width as DTYPE_X. Which parts of the
+ * One binary is built per combination; the kernel reads the width as DTYPE_W -- w, not x, because
+ * x is DT_FLOAT in all three combinations (see the note on Input("x") below). Which parts of the
  * kernel see that width and which stay fp32 -- and why -- is stated once, in
  * op_kernel/arch35/single_layer_lstm_layout.h. The consequence visible HERE is the dtype lists
  * below, plus input_size's alignment rule, which follows the width where hidden_size's does not.
@@ -108,7 +109,17 @@ public:
                 .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         };
 
-        input("x"); // [T, B, I]
+        /* x IS DT_FLOAT IN EVERY COMBINATION, like `b` and like the saved outputs below. In a
+         * stacked LSTM layer l+1's x is layer l's h, which this operator hands over at fp32, and
+         * layer 0's is an exact widening of the caller's tensor; materialising it at the operator's
+         * width in between is an intermediate rounding the reference does not do. The kernel reads
+         * it straight into the cube at every width, so it also removes the x half of the widening
+         * prologue. Three entries, not one: the lists are positional. */
+        this->Input("x")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND}); // [T, B, I]
         input("w"); // [I+H, 4H]  fused, input rows first, hidden rows already transposed
 
         /* b [4H] = b_ih + b_hh, DT_FLOAT in every combination -- see the note on `b` above.
@@ -152,15 +163,32 @@ public:
             .ValueDepend(OPTIONAL);
 
         /* Eight outputs, same names and same order as DynamicRNN, so that the aclnnLSTM dispatch
-         * point differs in one l0op call and in nothing else. */
-        output("y");        // [T, B, H]   == output_h
-        output("output_h"); // [T, B, H]
-        output("output_c"); // [T, B, H]
-        output("i");        // [T, B, H]   sigmoid(input gate)
-        output("j");        // [T, B, H]   tanh(cell input gate)
-        output("f");        // [T, B, H]   sigmoid(forget gate)
-        output("o");        // [T, B, H]   sigmoid(output gate)
-        output("tanhc");    // [T, B, H]   tanh(c_t)
+         * point differs in one l0op call and in nothing else.
+         *
+         * ONLY `y` FOLLOWS x's WIDTH. The other seven are the state SingleLayerLstmGrad reads back,
+         * and they are DT_FLOAT in every combination, exactly as `b` is: the recurrence computes
+         * them in fp32 and narrowing them on the way out costs precision the backward cannot get
+         * back. Measured with the project's L2 cross-check, the backward's worst mare over its five
+         * gradients is 0.82 - 0.99 against a limit of 2.0 with fp32 state, and 13 - 105 with the
+         * state narrowed to x's width, at both float16 and bfloat16.
+         *
+         * Three entries each, not one: the lists are positional (see the note above the input
+         * lambda), so a shorter one is indexed past its end during the package build. */
+        auto saved = [this](const char* n) -> OpParamDef& {
+            return this->Output(n)
+                .ParamType(REQUIRED)
+                .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
+                .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+                .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+        };
+        output("y");       // [T, B, H]   the layer's result, at x's width
+        saved("output_h"); // [T, B, H]   the same quantity as y, kept fp32 for the backward
+        saved("output_c"); // [T, B, H]
+        saved("i");        // [T, B, H]   sigmoid(input gate)
+        saved("j");        // [T, B, H]   tanh(cell input gate)
+        saved("f");        // [T, B, H]   sigmoid(forget gate)
+        saved("o");        // [T, B, H]   sigmoid(output gate)
+        saved("tanhc");    // [T, B, H]   tanh(c_t)
 
         /* Two attributes, both OPTIONAL, both REFUSED rather than ignored when they differ from the
          * default. A silently ignored non-default trains a plausible wrong model; a refusal costs the

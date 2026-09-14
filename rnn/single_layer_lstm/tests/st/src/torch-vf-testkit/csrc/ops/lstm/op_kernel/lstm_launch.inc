@@ -22,7 +22,8 @@
  *
  * WHY THERE ARE THREE TRANSLATION UNITS AND NOT ONE.
  *
- * The kernel names its element type DTYPE_X, which the ops packaging injects once per entry of
+ * The kernel names its element type DTYPE_W -- w's width, not x's, because x is DT_FLOAT in
+ * all three combinations -- which the ops packaging injects once per entry of
  * config/ascend950/single_layer_lstm_binary.json. Direct launch has no packaging, so each width
  * needs its own compile -- and each compile defines the same entry symbol. SLL_ENTRY renames it, so
  * the three land side by side in one shared object instead of colliding at link.
@@ -31,12 +32,12 @@
  * lines: a quoted header name is not macro-expanded.
  *
  * Required from the includer:
- *   DTYPE_X       float, half or bfloat16_t
+ *   DTYPE_W       float, half or bfloat16_t
  *   SLL_ENTRY     the renamed kernel entry symbol
  *   SLL_LAUNCH    the exported launcher symbol
  *
  * Consequence: single_layer_lstm.cpp must NOT be listed in LSTM_KERNEL_SRCS, or it would be
- * compiled a fourth time with no DTYPE_X at all.
+ * compiled a fourth time with no DTYPE_W at all.
  */
 
 #include "kernel_operator.h"

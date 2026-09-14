@@ -112,7 +112,11 @@ struct Layout {
         const uint32_t mAl = SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK);
         const uint32_t aWhole = SingleLayerLstmCube::CeilDiv(inSize, c0) * mAl * c0;   // [m, I]
         const uint32_t aChunk = SingleLayerLstmCube::CeilDiv(kChunk, c0) * mAl * c0;   // [m, kChunk]
-        aResident = (static_cast<uint64_t>(aWhole) * sizeof(float) <= SingleLayerLstmCube::CAP_L1);
+        /* THE B TILE AND THE BIAS TABLE SHARE L1 WITH IT, so "the tile fits L1" is not the test --
+         * SingleLayerLstmFwd::ProjAResident is, and op_host calls the same function while it is
+         * choosing kChunk. A tile that fills L1 on its own leaves no column chunk runnable, which
+         * is how I=8192 H=8192 B=2 came to be refused outright rather than run by streaming A. */
+        aResident = SingleLayerLstmFwd::ProjAResident(m, inSize, kChunk, nChunk);
         a1Elems = aResident ? aWhole : aChunk;
         /* [kChunk, nChunk], NOT [kChunk, H]. THE N AXIS IS TILED HERE TOO. This tile, the L0C
          * accumulator and the drained UB plane below were the three things in phase A that grew
@@ -325,6 +329,136 @@ __aicore__ inline void VectorProject(AscendC::GlobalTensor<float> igGM, uint32_t
     /* Flush on the PRODUCER, for the buffer this core wrote. Phase B's row split is not this
      * phase's M split, so an AIV can read igates rows a DIFFERENT core produced. Doing this on the
      * consumer instead has been measured, repeatedly, to be worse than doing nothing. */
+    AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(igGM);
+}
+
+/* ============================ Phase A on the vector units ============================
+ *
+ * WHY A SECOND IMPLEMENTATION OF ONE MATMUL EXISTS.
+ *
+ * The cube accumulates the K axis in one fp32 chain whose order is fixed in hardware, so the
+ * projection's error grows as sqrt(K). Measured against the correctly rounded result (float64
+ * rounded to fp32) at batch 1: 4.55x the rounding floor at K = 64, 7.86x at 256, 13.04x at 1024
+ * and 21.48x at 1687. That order is NOT tunable from here -- capping the K block at 512, 256, 128
+ * and 64 moved the device time from 1.613 ms to 0.980 ms, so the schedule genuinely changed, and
+ * `y` came back BIT-IDENTICAL every time. The L0C accumulation across k blocks is exactly the
+ * continuation of the cube's own order, not a second level.
+ *
+ * Compensated (Neumaier) summation removes that growth, and it needs the individual products,
+ * which only the vector units can see. Measured at fp32 against a float64 reference over 30 draws
+ * of a 2008-term reduction: four interleaved partial sums cut the error 1.64x, sixteen 2.98x,
+ * two-level blocking 3.75x, compensation 12.78x.
+ *
+ * WHY ONLY AT SMALL M, AND WHY ONLY PHASE A.
+ *
+ * The cube's M is padded to 16, so at m <= 8 more than half its rows are padding: measured at
+ * T=4 B=1 input_size=705 hidden_size=982 the projection reached 10 M multiply-adds/ms against
+ * 152 at B=16, a factor of 15 -- the time is the weight stream, not the arithmetic, and moving
+ * that arithmetic to the vector units costs little. Above that the cube is both faster and, per
+ * output element, no less accurate, so this path is not offered.
+ *
+ * Phase B (h @ W_hh^T) keeps the cube. Its error contribution was isolated on device by zeroing
+ * one weight matrix at a time on T=4 B=1 I=705 H=982: with W_hh zeroed the error was 2.80e-07 and
+ * with W_ih zeroed 8.23e-08, against 3.15e-07 for the pair -- phase A carries it. `h` is bounded
+ * by tanh and sigmoid while `x` is not, so phase B's products are the smaller ones.
+ *
+ * THE TWO AIVs SPLIT THE 4H COLUMNS AND SHARE NOTHING. Each owns a half, reads the whole of x for
+ * this block's rows, and writes its own columns of igates. There is no cross-core round in this
+ * path at all, which is why the cube half must skip phase A whenever this one runs -- the
+ * handshake counts have to stay equal. */
+struct VecLayout {
+    uint32_t mBlk, inSize, hid, batch, steps, gw, m;
+    uint32_t cBase, cw, kTile;
+    uint32_t accOff, cmpOff, prdOff, yOff, tmpOff, wOff, xOff;
+    uint32_t ubBytes;
+
+    __aicore__ inline VecLayout(uint32_t mBlkIn, uint32_t iIn, uint32_t hIn, uint32_t bIn, uint32_t tIn,
+                                uint32_t kTileIn, uint32_t sub)
+        : mBlk(mBlkIn), inSize(iIn), hid(hIn), batch(bIn), steps(tIn)
+    {
+        gw = SingleLayerLstmFwd::GATES * hid;
+        m = steps * mBlk;
+        kTile = kTileIn;
+        /* Halved on a 32-byte boundary so that both halves stay burst-aligned; the second AIV takes
+         * whatever is left, which may be shorter and may be nothing at all. */
+        const uint32_t half = SingleLayerLstmCube::CeilAlign(SingleLayerLstmCube::CeilDiv(gw, 2U), 8U);
+        cBase = sub * half;
+        cw = (cBase >= gw) ? 0U : ((gw - cBase < half) ? (gw - cBase) : half);
+
+        SingleLayerLstmCube::Bump ub;
+        accOff = ub.TakeT<float>(m * cw);
+        cmpOff = ub.TakeT<float>(m * cw);
+        prdOff = ub.TakeT<float>(cw);
+        yOff = ub.TakeT<float>(cw);
+        tmpOff = ub.TakeT<float>(cw);
+        wOff = ub.TakeT<float>(kTile * cw);
+        xOff = ub.TakeT<float>(m * inSize);
+        ubBytes = ub.cur;
+    }
+};
+
+/* igates[t, b, :] = bias + sum_k x[t, b, k] * w[k, :], for the rows of one batch block, with the
+ * sum compensated. `comp` carries what each addition could not represent and is subtracted from
+ * the next term; the final `acc - comp` folds the last of it back in. */
+__aicore__ inline void VectorProjectDirect(AscendC::GlobalTensor<float> xGM, AscendC::GlobalTensor<float> wGM,
+                                           AscendC::GlobalTensor<float> bGM, AscendC::GlobalTensor<float> igGM,
+                                           uint32_t blockBase, const VecLayout& V)
+{
+    if (V.cw == 0) {
+        return; // this AIV owns no columns; 4H < 16 puts everything on the first
+    }
+    AscendC::LocalTensor<float> acc(AscendC::TPosition::VECCALC, V.accOff, V.m * V.cw);
+    AscendC::LocalTensor<float> cmp(AscendC::TPosition::VECCALC, V.cmpOff, V.m * V.cw);
+    AscendC::LocalTensor<float> prd(AscendC::TPosition::VECCALC, V.prdOff, V.cw);
+    AscendC::LocalTensor<float> yv(AscendC::TPosition::VECCALC, V.yOff, V.cw);
+    AscendC::LocalTensor<float> tmp(AscendC::TPosition::VECCALC, V.tmpOff, V.cw);
+    AscendC::LocalTensor<float> wst(AscendC::TPosition::VECCALC, V.wOff, V.kTile * V.cw);
+    AscendC::LocalTensor<float> xst(AscendC::TPosition::VECCALC, V.xOff, V.m * V.inSize);
+
+    /* x for every row this block owns, once. The rows are (t, r) flattened t-major, which is the
+     * order the store at the end walks as well. */
+    for (uint32_t t = 0; t < V.steps; ++t) {
+        for (uint32_t r = 0; r < V.mBlk; ++r) {
+            AscendC::DataCopy(xst[(t * V.mBlk + r) * V.inSize],
+                              xGM[((t * V.batch) + blockBase + r) * V.inSize], V.inSize);
+        }
+    }
+    for (uint32_t i = 0; i < V.m; ++i) {
+        AscendC::DataCopy(acc[i * V.cw], bGM[V.cBase], V.cw); // the bias seeds the accumulator
+    }
+    AscendC::PipeBarrier<PIPE_ALL>();
+    AscendC::Duplicate(cmp, static_cast<float>(0.0), V.m * V.cw);
+
+    for (uint32_t k0 = 0; k0 < V.inSize; k0 += V.kTile) {
+        const uint32_t kc = (V.inSize - k0 < V.kTile) ? (V.inSize - k0) : V.kTile;
+        /* w rows [k0, k0+kc) restricted to this AIV's columns. One burst of kc blocks, striding by
+         * the full 4H row pitch. */
+        SingleLayerLstmVec::LoadStripe(wst, wGM[k0 * V.gw + V.cBase], kc, V.cw, V.gw);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        for (uint32_t i = 0; i < V.m; ++i) {
+            for (uint32_t kk = 0; kk < kc; ++kk) {
+                const float xv = xst.GetValue(i * V.inSize + k0 + kk);
+                AscendC::Muls(prd, wst[kk * V.cw], xv, V.cw);
+                AscendC::Sub(yv, prd, cmp[i * V.cw], V.cw);
+                AscendC::Add(tmp, acc[i * V.cw], yv, V.cw);
+                AscendC::Sub(cmp[i * V.cw], tmp, acc[i * V.cw], V.cw);
+                AscendC::Sub(cmp[i * V.cw], cmp[i * V.cw], yv, V.cw);
+                /* Adds by zero, not a DataCopy: the copy is a move pipe and would need a barrier
+                 * against the vector writes on either side of it. */
+                AscendC::Adds(acc[i * V.cw], tmp, static_cast<float>(0.0), V.cw);
+            }
+        }
+        AscendC::PipeBarrier<PIPE_ALL>();
+    }
+    AscendC::Sub(acc, acc, cmp, V.m * V.cw);
+    AscendC::PipeBarrier<PIPE_ALL>();
+    for (uint32_t t = 0; t < V.steps; ++t) {
+        for (uint32_t r = 0; r < V.mBlk; ++r) {
+            AscendC::DataCopy(igGM[((t * V.batch) + blockBase + r) * V.gw + V.cBase],
+                              acc[(t * V.mBlk + r) * V.cw], V.cw);
+        }
+    }
+    AscendC::PipeBarrier<PIPE_ALL>();
     AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(igGM);
 }
 

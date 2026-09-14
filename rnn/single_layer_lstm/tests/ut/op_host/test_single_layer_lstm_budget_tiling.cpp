@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <gtest/gtest.h>
 #include <iostream>
+#include <vector>
 
 #include "rnn/single_layer_lstm/op_host/arch35/single_layer_lstm_budget.h"
 
@@ -281,6 +282,73 @@ void CheckRowSplit()
     }
 }
 
+/* THE BLOCK WALK, WHICH IS WHAT MAKES A LARGE BATCH RUNNABLE AT ALL. `PickRowChunk` returns the
+ * rows one cluster holds ON CHIP; the kernel then strides over the batch by blockDim * rowChunk.
+ * Three things have to hold together or rows are silently dropped or computed twice:
+ *   - both feasibility tests pass AT the returned chunk (not at some larger one),
+ *   - blockDim stays within the cluster bound,
+ *   - the strided walk covers every row of the batch EXACTLY once.
+ * The last one is checked by replaying the kernel's own loop -- `for (base = cluster * mBlk;
+ * base < B; base += blockDim * mBlk)` -- and counting how many times each row is visited.
+ *
+ * The shapes are the ones the forward case set refused before this existed: B=16384 at H=4096 put
+ * 1024 rows on one cluster and a 2 MB h_{t-1} tile against L1's 512 KB. */
+void CheckBlockWalk()
+{
+    struct Shape {
+        uint32_t t, b, i, h;
+    };
+    static const Shape SHAPES[] = {
+        {1, 16384, 32, 4096},  {1, 16384, 40, 4096}, {1, 16384, 4104, 512}, {1, 8192, 40, 8192},
+        {1, 8192, 32, 512},    {3, 4097, 32, 128},   {8, 1024, 64, 1024},   {1, 2, 8192, 8192},
+        {1, 2, 16384, 4096},   {2, 2, 16, 32},       {1, 8, 4096, 16384},   {32, 64, 128, 128},
+    };
+    for (uint32_t inBytes : IN_BYTES) {
+        for (const Shape& s : SHAPES) {
+            char label[128];
+            std::snprintf(label, sizeof(label), "block walk T=%u B=%u I=%u H=%u %uB", s.t, s.b, s.i, s.h, inBytes);
+            const uint32_t rows = SingleLayerLstmBudget::PickRowChunk(s.b, s.h, s.t, s.i, inBytes);
+            Expect(rows >= 1 && rows <= s.b, label);
+            if (rows == 0) {
+                continue;
+            }
+            uint32_t tChunk = 0;
+            uint32_t kChunk = 0;
+            uint32_t nChunk = 0;
+            Expect(SingleLayerLstmBudget::RecurrenceFits(s.b, s.h, s.t, rows, inBytes), label);
+            Expect(SingleLayerLstmBudget::PickProjTiling(rows, s.i, s.h, s.t, inBytes, &tChunk, &kChunk, &nChunk),
+                   label);
+
+            uint32_t blockDim = SingleLayerLstmCube::CeilDiv(s.b, rows);
+            if (blockDim > SingleLayerLstmBudget::MAX_CLUSTERS) {
+                blockDim = SingleLayerLstmBudget::MAX_CLUSTERS;
+            }
+            Expect(blockDim >= 1 && blockDim <= SingleLayerLstmBudget::MAX_CLUSTERS, label);
+
+            /* Replay the kernel's stride loop. A row visited twice is two clusters writing the same
+             * output; a row visited never is a caller's buffer left at whatever it held. */
+            std::vector<uint32_t> visits(s.b, 0U);
+            for (uint32_t cluster = 0; cluster < blockDim; ++cluster) {
+                for (uint32_t base = cluster * rows; base < s.b; base += blockDim * rows) {
+                    const uint32_t n = SingleLayerLstmFwd::RowsOfBlock(s.b, rows, base);
+                    Expect(n >= 1 && n <= rows, label);
+                    for (uint32_t r = 0; r < n; ++r) {
+                        visits[base + r] += 1U;
+                    }
+                }
+            }
+            bool covered = true;
+            for (uint32_t r = 0; r < s.b; ++r) {
+                if (visits[r] != 1U) {
+                    covered = false;
+                    break;
+                }
+            }
+            Expect(covered, label);
+        }
+    }
+}
+
 } // namespace
 
 class SingleLayerLstmBudgetTest : public testing::Test {
@@ -300,3 +368,5 @@ TEST_F(SingleLayerLstmBudgetTest, forward_pickers_return_tilings_that_fit)
 TEST_F(SingleLayerLstmBudgetTest, unsupported_shapes_are_refused_not_clamped) { CheckRefusals(); }
 
 TEST_F(SingleLayerLstmBudgetTest, every_batch_in_range_has_a_row_split) { CheckRowSplit(); }
+
+TEST_F(SingleLayerLstmBudgetTest, the_block_walk_covers_every_row_exactly_once) { CheckBlockWalk(); }

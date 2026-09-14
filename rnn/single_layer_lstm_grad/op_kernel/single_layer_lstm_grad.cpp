@@ -59,13 +59,19 @@ extern "C" __global__ __aicore__ void single_layer_lstm_grad(GM_ADDR x, GM_ADDR 
         }
         GET_TILING_DATA_WITH_STRUCT(LstmGradRegbaseSmallTilingData, tilingDataSmall, rnnGradTiling);
         TPipe pipeSmall;
-        LstmGradRegbase::LstmGradRegbaseSmall<DTYPE_X> op;
+        /* DTYPE_W, NOT DTYPE_X. x is DT_FLOAT in all three dtype rows of the OpDef -- see the note
+         * in the arch35 tiling -- and T here is the width of w, dw, db and the state tensors. */
+        LstmGradRegbase::LstmGradRegbaseSmall<DTYPE_W> op;
         op.Init(x, w, init_h, init_c, h, c, dy, dh, dc, i, j, f, o, tanhct, dw, db, dx, dh_prev, dc_prev,
-                &tilingDataSmall, &pipeSmall);
+                workspace, &tilingDataSmall, &pipeSmall);
         op.Process();
         return;
     }
 #endif
+    /* THE LEGACY ARMS BELOW ARE fp32-ONLY UNDER THIS OpDef, and `DTYPE_X` is float in all three
+     * combinations, so RNNGrad<DTYPE_X> is the fp32 instantiation in every binary. The host refuses
+     * a narrow call that path S declined rather than reaching here -- see the note at the end of
+     * TilingFunc4SingleLayerLstmGrad in op_host/single_layer_lstm_grad_tiling.cpp. */
     GET_TILING_DATA(tiling_data, rnnGradTiling);
     const SingleLayerLstmGradTilingData* __restrict tilingData = &tiling_data;
     const TCubeTiling* __restrict dwMMTiling = &(tilingData->dwMMParam);

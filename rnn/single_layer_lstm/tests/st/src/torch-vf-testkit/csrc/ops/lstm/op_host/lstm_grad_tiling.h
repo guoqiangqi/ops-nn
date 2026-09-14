@@ -18,20 +18,33 @@ namespace npu_vf_testkits {
 struct LstmGradTilingResult {
     LstmGradRegbaseSmallTilingData data{};
     uint32_t block_dim = 0;
+    /* fp32 ACCUMULATORS FOR dw AND db, IN ELEMENTS. Zero at float, where the outputs already are
+     * the accumulators; [4H, I+H] + [4H] at half and bfloat16.
+     *
+     * The time sum for dw and db is split across time blocks, so each block contributes a partial
+     * sum that has to be added in. Adding it at the operator's own width rounds every partial, and
+     * the error grows with the block count: measured at T=64 B=2 I=128 H=128, mare reached 11.4 on
+     * dw and 14.9 on db at bfloat16 against a limit of 2.0, while the same shape at float32 passed.
+     * The paradigm's rule for this part is "fp16 operands, fp32 accumulation"; the library's own
+     * general path allocates the same pair of fp32 workspaces for the same reason. The narrowing
+     * then happens once, at the end, per column chunk.
+     *
+     * The caller must hand this buffer ZEROED -- the partial sums are atomic-added into it. */
+    int64_t workspace_floats = 0;
     bool ok = false;
     std::string why;
 };
 
 /* Plan the backward of one FullLayer.
  *
- * Path S's window is much tighter than the forward's. `hidden > 64` is refused outright ("one
- * vector register row per gate" -- 256 bytes / 4 = 64 fp32), and past that the UB layout is measured
- * and refused if it does not fit, which at fp32 puts the real ceiling near H <= 32 with T*B <= 63.
- * Refusing is the point: the operator would fall back to a legacy pipeline that has never been
- * verified on this SoC, and this testkit will not launch code it cannot vouch for.
+ * There is no constant ceiling on hidden_size any more -- the kernel walks the hidden axis one
+ * vector register at a time and streams w[:, I:I+H] instead of holding it -- so the only thing that
+ * refuses a shape here is the measured UB layout. Refusing is the point: the operator would
+ * otherwise fall back to a legacy pipeline that has never been verified on this SoC, and this
+ * testkit will not launch code it cannot vouch for.
  */
 LstmGradTilingResult PlanLstmGradTiling(int64_t time_step, int64_t batch, int64_t input_size, int64_t hidden,
-                                        bool has_bias);
+                                        bool has_bias, int64_t elem_bytes);
 
 } // namespace npu_vf_testkits
 

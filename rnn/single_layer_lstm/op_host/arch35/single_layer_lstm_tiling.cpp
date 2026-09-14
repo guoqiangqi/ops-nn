@@ -25,6 +25,7 @@
  */
 
 #include "register/op_def_registry.h"
+#include <cstdint>
 #include <cstring>
 #include <string>
 #include "op_common/log/log.h"
@@ -125,15 +126,15 @@ const char* NameOf(ge::DataType dt)
     }
 }
 
-/* Resolves the ONE width x, w, init_h, init_c and the eight outputs share, and writes it to
- * *inBytes. The kernel is built once per dtype combination -- DTYPE_X, from the entries of
- * config/ascend950/single_layer_lstm_binary.json -- so a node whose tensors disagree would run a
- * binary compiled for one of them and reinterpret the rest.
+/* Resolves the ONE width w, init_h, init_c and y share, and writes it to *inBytes. The kernel is
+ * built once per dtype combination -- DTYPE_W, from the entries of
+ * config/ascend950/single_layer_lstm_binary.json -- so a node whose narrow tensors disagree would
+ * run a binary compiled for one of them and reinterpret the rest.
  *
- * `b` IS DT_FLOAT IN ALL THREE COMBINATIONS, and it is checked separately for that reason rather
- * than being folded into the loop. The bias table takes fp32 and nothing else, and [4H] is small
- * enough that converting it at the aclnn level costs less than a cross-core widening round inside
- * phase A's handshake. See the note on `b` in single_layer_lstm_def.cpp.
+ * IT IS w's WIDTH, NOT x's. x, b and the seven saved outputs are DT_FLOAT in all three
+ * combinations -- see the notes on Input("x") and on the `saved` lambda in
+ * single_layer_lstm_def.cpp -- so x's dtype no longer distinguishes an fp16 node from an fp32 one,
+ * and w is the first tensor in IR order that still carries the caller's declared dtype.
  *
  * The def's dtype lists are POSITIONAL, so the framework has already matched a combination before
  * this runs; this catches the case where it matched one that this build does not implement, and
@@ -141,48 +142,55 @@ const char* NameOf(ge::DataType dt)
 ge::graphStatus ResolveDtype(gert::TilingContext* context, uint32_t* inBytes)
 {
     *inBytes = 0;
-    const auto* xDesc = context->GetInputDesc(IDX_IN_X);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
-    const ge::DataType xDt = xDesc->GetDataType();
-    const uint32_t width = WidthOf(xDt);
+    const auto* wDesc = context->GetInputDesc(IDX_IN_W);
+    OP_CHECK_NULL_WITH_CONTEXT(context, wDesc);
+    const ge::DataType wDt = wDesc->GetDataType();
+    const uint32_t width = WidthOf(wDt);
     if (width == 0) {
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
-                               "x is dtype %d; this operator implements DT_FLOAT, DT_FLOAT16 and DT_BF16",
-                               static_cast<int32_t>(xDt));
+                               "w is dtype %d; this operator implements DT_FLOAT, DT_FLOAT16 and DT_BF16",
+                               static_cast<int32_t>(wDt));
         return ge::GRAPH_FAILED;
     }
 
-    const size_t sameAsX[] = {IDX_IN_W, IDX_IN_INIT_H, IDX_IN_INIT_C};
-    const char* inNames[] = {"w", "init_h", "init_c"};
-    for (size_t k = 0; k < sizeof(sameAsX) / sizeof(sameAsX[0]); ++k) {
-        const auto* desc = context->GetInputDesc(sameAsX[k]);
+    /* init_h and init_c are the caller's own state tensors and follow w. */
+    const size_t sameAsW[] = {IDX_IN_INIT_H, IDX_IN_INIT_C};
+    const char* narrowNames[] = {"init_h", "init_c"};
+    for (size_t k = 0; k < sizeof(sameAsW) / sizeof(sameAsW[0]); ++k) {
+        const auto* desc = context->GetInputDesc(sameAsW[k]);
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
-        if (desc->GetDataType() != xDt) {
+        if (desc->GetDataType() != wDt) {
             OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
-                                   "input '%s' is %s but x is %s; they must agree, because the kernel is built "
-                                   "once per dtype and reads them all at x's width",
-                                   inNames[k], NameOf(desc->GetDataType()), NameOf(xDt));
+                                   "input '%s' is %s but w is %s; they must agree, because the kernel is built "
+                                   "once per dtype and reads them all at w's width",
+                                   narrowNames[k], NameOf(desc->GetDataType()), NameOf(wDt));
+            return ge::GRAPH_FAILED;
+        }
+    }
+
+    /* x and b are DT_FLOAT in every combination: x because a stacked layer's input is the previous
+     * layer's fp32 output_h, b because the bias table takes fp32 and nothing else. */
+    const size_t alwaysFp32[] = {IDX_IN_X, IDX_IN_B};
+    const char* wideNames[] = {"x", "b"};
+    for (size_t k = 0; k < sizeof(alwaysFp32) / sizeof(alwaysFp32[0]); ++k) {
+        const auto* desc = context->GetInputDesc(alwaysFp32[k]);
+        OP_CHECK_NULL_WITH_CONTEXT(context, desc);
+        if (desc->GetDataType() != ge::DT_FLOAT) {
+            OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                                   "input '%s' is %s; it must be DT_FLOAT for every w dtype. Widen it before "
+                                   "the call.",
+                                   wideNames[k], NameOf(desc->GetDataType()));
             return ge::GRAPH_FAILED;
         }
     }
 
     /* THE EIGHT OUTPUTS ARE NOT CHECKED HERE, AND THEY ARE BOUND ALL THE SAME. Entry k of every
      * DataType list in the def describes the k-th supported combination, and the framework has
-     * matched one before this function runs -- so an output whose dtype differs from x's is not a
+     * matched one before this function runs -- so an output whose dtype differs is not a
      * combination this operator declares and never reaches tiling. Reading them back would also not
      * work: the tiling context carries compute-node tensor descriptors for INPUTS, and
      * GetOutputDesc faults on a node whose output descriptors were never populated. The declaration
      * in single_layer_lstm_def.cpp is what holds this, and it holds it earlier. */
-
-    const auto* bDesc = context->GetInputDesc(IDX_IN_B);
-    OP_CHECK_NULL_WITH_CONTEXT(context, bDesc);
-    if (bDesc->GetDataType() != ge::DT_FLOAT) {
-        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
-                               "b is %s; it must be DT_FLOAT for every x dtype, because the bias table takes "
-                               "fp32 and nothing else. Convert the [4H] bias before the call.",
-                               NameOf(bDesc->GetDataType()));
-        return ge::GRAPH_FAILED;
-    }
 
     *inBytes = width;
     return ge::GRAPH_SUCCESS;
@@ -341,25 +349,35 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
      * cross-cluster dependency. THE SPLIT NEED NOT BE EXACT: each cluster builds its own Layout
      * from its own row count, so a short last block is self-consistent. Requiring a divisor put
      * the whole batch on one cluster whenever B had no small factor, which is what refused
-     * B=4097 and B=2049. */
-    const uint32_t rowsPerBlock = SingleLayerLstmFwd::PickRowsPerBlock(batch, SingleLayerLstmBudget::MAX_CLUSTERS);
+     * B=4097 and B=2049.
+     *
+     * AND IT NEED NOT COVER THE BATCH IN ONE PASS. `rowsPerBlock` is the rows one cluster holds ON
+     * CHIP, not the rows it owns: the grid strides over the batch by blockDim * rowsPerBlock and a
+     * cluster runs the whole T-step recurrence once per block. Spreading B over MAX_CLUSTERS alone
+     * left 1024 rows per cluster at B=16384, and h_{t-1} is [rows, H] whole in L1 -- 2 MB against
+     * 512 KB. Those shapes were refused; SingleLayerLstmBudget::PickRowChunk is what makes them run.
+     *
+     * ZERO MEANS NOT EVEN ONE ROW FITS. The two feasibility tests below are then re-run at one row
+     * so the refusal names which of them failed, rather than reporting a row count nobody asked
+     * for. */
+    uint32_t rowsPerBlock = SingleLayerLstmBudget::PickRowChunk(batch, hidden, timeStep, inputSize, inBytes);
     if (rowsPerBlock == 0) {
-        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "no rows-per-cluster divides batch %u exactly", batch);
-        return ge::GRAPH_FAILED;
+        rowsPerBlock = 1;
     }
 
     if (!SingleLayerLstmBudget::RecurrenceFits(batch, hidden, timeStep, rowsPerBlock, inBytes)) {
-        /* NOT A hidden_size CEILING. Both axes of the recurrence GEMM are tiled and the weights
-         * stream from GM when L1 cannot hold them, so H alone no longer exhausts anything. What is
-         * still proportional to H is h_{t-1}: it is [rowsPerBlock, H], it stays whole in L1 because
-         * every k-chunk reads a column range of it, and at fp16 and bf16 the UB chunk that widens
-         * W_hh^T is proportional to H as well. A refusal here is those two, i.e. rows-per-cluster
-         * against hidden_size, not hidden_size on its own. */
+        /* REACHED ONLY AT ONE ROW ON CHIP, because PickRowChunk already tried every larger block
+         * and halved its way down to 1. So this IS a hidden_size ceiling now, and a much higher one
+         * than the operator used to have: both axes of the recurrence GEMM are tiled and the
+         * weights stream from GM when L1 cannot hold them, leaving h_{t-1} -- [1, H] whole in L1,
+         * because every k-chunk reads a column range of it -- and, at fp16 and bf16, the UB chunk
+         * that widens W_hh^T. Those two are what a refusal here names. */
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
-                               "the persistent recurrence does not fit on chip at (B=%u, H=%u) with %u-byte "
-                               "elements and %u batch rows per cluster: h_{t-1} is held whole in L1 as "
-                               "[%u, %u] fp32 and the narrow dtypes stage the weight widening in UB.",
-                               batch, hidden, inBytes, rowsPerBlock, rowsPerBlock, hidden);
+                               "the persistent recurrence does not fit on chip at hidden_size %u with %u-byte "
+                               "elements, even with ONE batch row on chip: h_{t-1} is held whole in L1 as "
+                               "[1, %u] fp32 and the narrow dtypes stage the weight widening in UB. The batch "
+                               "(%u) is not what refuses this -- the grid walks it in blocks.",
+                               hidden, inBytes, hidden, batch);
         return ge::GRAPH_FAILED;
     }
     uint32_t tChunk = 0;
@@ -380,31 +398,65 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
     tilingData->timeStep = timeStep;
     tilingData->seqLenMax = ResolveSeqLenMax(context, timeStep);
     tilingData->rowsPerBlock = rowsPerBlock;
+    /* CAPPED AT MAX_CLUSTERS, because rowsPerBlock is now an on-chip extent and no longer scales
+     * with the batch: at B=16384 with 32 rows on chip the batch needs 512 blocks, and the part has
+     * 16 clusters to run them on. Every cluster below the cap gets at least one block, which is
+     * what the kernel's stride loop and the widening prologue's band assignment both assume. */
     tilingData->blockDim = SingleLayerLstmCube::CeilDiv(batch, rowsPerBlock);
+    if (tilingData->blockDim > SingleLayerLstmBudget::MAX_CLUSTERS) {
+        tilingData->blockDim = SingleLayerLstmBudget::MAX_CLUSTERS;
+    }
     tilingData->tChunk = tChunk;
     tilingData->kChunk = kChunk;
     tilingData->projNChunk = projNChunk;
+    /* Phase A on the vector units where the cube is both wasteful and imprecise. Inert (0) for
+     * every other shape; see SingleLayerLstmBudget::PickVecProj. */
+    uint32_t projVecKTile = 0;
+    tilingData->projVec =
+        SingleLayerLstmBudget::PickVecProj(rowsPerBlock, batch, inputSize, hidden, timeStep, &projVecKTile) ? 1U : 0U;
+    tilingData->projVecKTile = projVecKTile;
 
     /* Workspace, in fp32 elements. igates is phase A's output and phase B's input; hAll and cAll
      * carry slot 0 = init_h / init_c so the backward can take h_prev / c_prev as [:-1] and h / c as
-     * [1:] without a copy. */
-    uint32_t offset = 0;
-    tilingData->offIgates = offset;
-    offset += timeStep * batch * SingleLayerLstmBudget::GATES * hidden;
-    tilingData->offHAll = offset;
-    offset += (timeStep + 1) * batch * hidden;
-    tilingData->offCAll = offset;
-    offset += (timeStep + 1) * batch * hidden;
-    tilingData->offStore = offset;
-    offset += timeStep * batch * SingleLayerLstmBudget::GATES * hidden;
-    /* The fp32 images of x and of the fused weight, both ZERO ELEMENTS LONG AT FP32 where the
-     * caller's own tensors are already fp32 and the kernel aliases them. The offsets are still
-     * written in that case, so the kernel never reads an uninitialised field; nothing dereferences
-     * them. */
-    tilingData->offXF32 = offset;
-    offset += SingleLayerLstmBudget::ProjInputImageFloats(timeStep, batch, inputSize, inBytes);
-    tilingData->offWF32 = offset;
+     * [1:] without a copy.
+     *
+     * ACCUMULATED IN uint64 AND CHECKED, BECAUSE THE FIELDS ARE uint32. The running total is four
+     * buffers of T*B*4H and 2*(T+1)*B*H elements, and T*B*4H alone passes 4 G at T=4, B=16384,
+     * H=4096 -- a shape this operator now ACCEPTS, since the batch ceiling that used to hide the
+     * arithmetic went away with SingleLayerLstmBudget::PickRowChunk. In uint32 that wraps, every
+     * offset after it points inside another buffer, and the kernel writes the caller's outputs from
+     * whatever it finds there: a shape-correct result with wrong numbers, which is the failure this
+     * file's header says a tiling must never produce. A shape whose workspace cannot be ADDRESSED
+     * by these fields is refused instead. */
+    uint64_t offset = 0;
+    const uint64_t igElems = static_cast<uint64_t>(timeStep) * batch * SingleLayerLstmBudget::GATES * hidden;
+    const uint64_t hcElems = static_cast<uint64_t>(timeStep + 1) * batch * hidden;
+    tilingData->offIgates = static_cast<uint32_t>(offset);
+    offset += igElems;
+    tilingData->offHAll = static_cast<uint32_t>(offset);
+    offset += hcElems;
+    tilingData->offCAll = static_cast<uint32_t>(offset);
+    offset += hcElems;
+    tilingData->offStore = static_cast<uint32_t>(offset);
+    offset += igElems;
+    /* The fp32 image of the fused weight, ZERO ELEMENTS LONG AT FP32 where the caller's own tensor
+     * is already fp32 and the kernel aliases it. The offset is still written in that case, so the
+     * kernel never reads an uninitialised field; nothing dereferences it.
+     *
+     * x HAS NO IMAGE ANY MORE: it is fp32 at every operator width -- see the note at xF32 in the
+     * kernel -- so the cube reads the caller's tensor directly whatever the dtype. */
+    tilingData->offXF32 = static_cast<uint32_t>(offset); // retained, always zero-length
+    tilingData->offWF32 = static_cast<uint32_t>(offset);
     offset += SingleLayerLstmBudget::WeightImageFloats(inputSize, hidden, inBytes);
+    if (offset > static_cast<uint64_t>(UINT32_MAX)) {
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                               "the workspace this shape needs is %lu fp32 elements, past the %u an offset "
+                               "field can address. T=%u B=%u H=%u puts %lu elements in igates alone; the "
+                               "four intermediates are 2*(T*B*4H) + 2*((T+1)*B*H).",
+                               static_cast<unsigned long>(offset), UINT32_MAX, timeStep, batch, hidden,
+                               static_cast<unsigned long>(igElems));
+        return ge::GRAPH_FAILED;
+    }
 
     context->SetBlockDim(tilingData->blockDim);
     context->SetTilingKey(0);

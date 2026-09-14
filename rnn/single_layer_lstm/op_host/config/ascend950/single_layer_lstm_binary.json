@@ -166,7 +166,7 @@
         {
           "name": "x",
           "index": 0,
-          "dtype": "float16",
+          "dtype": "float32",
           "format": "ND",
           "paramType": "required",
           "shape": [
@@ -238,7 +238,7 @@
         {
           "name": "output_h",
           "index": 1,
-          "dtype": "float16",
+          "dtype": "float32",
           "format": "ND",
           "paramType": "required",
           "shape": [
@@ -248,7 +248,7 @@
         {
           "name": "output_c",
           "index": 2,
-          "dtype": "float16",
+          "dtype": "float32",
           "format": "ND",
           "paramType": "required",
           "shape": [
@@ -258,7 +258,7 @@
         {
           "name": "i",
           "index": 3,
-          "dtype": "float16",
+          "dtype": "float32",
           "format": "ND",
           "paramType": "required",
           "shape": [
@@ -268,7 +268,7 @@
         {
           "name": "j",
           "index": 4,
-          "dtype": "float16",
+          "dtype": "float32",
           "format": "ND",
           "paramType": "required",
           "shape": [
@@ -278,7 +278,7 @@
         {
           "name": "f",
           "index": 5,
-          "dtype": "float16",
+          "dtype": "float32",
           "format": "ND",
           "paramType": "required",
           "shape": [
@@ -288,7 +288,7 @@
         {
           "name": "o",
           "index": 6,
-          "dtype": "float16",
+          "dtype": "float32",
           "format": "ND",
           "paramType": "required",
           "shape": [
@@ -298,7 +298,7 @@
         {
           "name": "tanhc",
           "index": 7,
-          "dtype": "float16",
+          "dtype": "float32",
           "format": "ND",
           "paramType": "required",
           "shape": [
@@ -325,7 +325,7 @@
         {
           "name": "x",
           "index": 0,
-          "dtype": "bfloat16",
+          "dtype": "float32",
           "format": "ND",
           "paramType": "required",
           "shape": [
@@ -397,7 +397,7 @@
         {
           "name": "output_h",
           "index": 1,
-          "dtype": "bfloat16",
+          "dtype": "float32",
           "format": "ND",
           "paramType": "required",
           "shape": [
@@ -407,7 +407,7 @@
         {
           "name": "output_c",
           "index": 2,
-          "dtype": "bfloat16",
+          "dtype": "float32",
           "format": "ND",
           "paramType": "required",
           "shape": [
@@ -417,7 +417,7 @@
         {
           "name": "i",
           "index": 3,
-          "dtype": "bfloat16",
+          "dtype": "float32",
           "format": "ND",
           "paramType": "required",
           "shape": [
@@ -427,7 +427,7 @@
         {
           "name": "j",
           "index": 4,
-          "dtype": "bfloat16",
+          "dtype": "float32",
           "format": "ND",
           "paramType": "required",
           "shape": [
@@ -437,7 +437,7 @@
         {
           "name": "f",
           "index": 5,
-          "dtype": "bfloat16",
+          "dtype": "float32",
           "format": "ND",
           "paramType": "required",
           "shape": [
@@ -447,7 +447,7 @@
         {
           "name": "o",
           "index": 6,
-          "dtype": "bfloat16",
+          "dtype": "float32",
           "format": "ND",
           "paramType": "required",
           "shape": [
@@ -457,7 +457,7 @@
         {
           "name": "tanhc",
           "index": 7,
-          "dtype": "bfloat16",
+          "dtype": "float32",
           "format": "ND",
           "paramType": "required",
           "shape": [
