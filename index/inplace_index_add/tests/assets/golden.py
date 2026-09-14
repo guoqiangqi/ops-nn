@@ -43,7 +43,43 @@ def inplace_index_add_golden(x, index, src, alpha=None, *, axis=0, **kwargs):
     return tensor_x.numpy()
 
 
-def aclnnIndexAdd_golden(selfT, dim, index, source, alphaTensor, out, **kwargs):
+_MAX_SORT_SHAPE_DIM = 2139095040
+
+
+def _deterministic_enabled():
+    """当前确定性计算开关是否打开。"""
+    try:
+        import torch
+
+        return bool(torch.are_deterministic_algorithms_enabled())
+    except Exception:
+        return False
+
+
+def _use_new_op(selfT, dim, index):
+    """是否走进 DoIndexAddWithSorted（算子内部升 fp32 计算）的判定条件。
+
+    对应 aclnnIndexAddGetWorkspaceSize 中的 useNewOp：
+        dim == 0 && self.dim0 < MAX_SORT_SHAPE_DIM
+        && self.dtype in {BF16, FLOAT16}
+        && 确定性计算开关打开
+        && !(self.dimNum == 0 && index.shapeSize == 1)
+    """
+    import torch
+
+    if dim != 0 or selfT.dtype not in (torch.bfloat16, torch.float16):
+        return False
+    if not _deterministic_enabled():
+        return False
+    dim0 = selfT.shape[0] if selfT.dim() > 0 else 1
+    if dim0 >= _MAX_SORT_SHAPE_DIM:
+        return False
+    if selfT.dim() == 0 and index.numel() == 1:
+        return False
+    return True
+
+
+def aclnnIndexAdd_golden(selfT, dim, index, source, alphaTensor, out=None, **kwargs):
     """
     Golden function for aclnnIndexAdd.
     All the parameters (names and order) follow function 'aclnnIndexAddGetWorkSpace' in \
@@ -57,7 +93,23 @@ def aclnnIndexAdd_golden(selfT, dim, index, source, alphaTensor, out, **kwargs):
     Returns:
         Output tensor
     """
+    import torch
 
-    alpha_value = alphaTensor.item()
+    dim = int(dim)
+    alpha_value = alphaTensor.item() if alphaTensor is not None else 1
+
+    # 走 DoIndexAddWithSorted 时算子内部升 fp32 计算，golden 同步升 fp32；
+    # .to(fp32) 顺带把 stride-0（broadcast）输入实体化为连续内存，避免原地写别名报错。
+    if _use_new_op(selfT, dim, index):
+        idx = (
+            index.to(torch.int64).reshape(-1)
+            if isinstance(index, torch.Tensor)
+            else index
+        )
+        result = selfT.to(torch.float32).clone()
+        result.index_add_(dim, idx, source.to(torch.float32), alpha=alpha_value)
+        return result.to(selfT.dtype)
+
+    # 其它情况保持原逻辑
     selfT.index_add_(dim, index, source, alpha=alpha_value)
     return selfT
