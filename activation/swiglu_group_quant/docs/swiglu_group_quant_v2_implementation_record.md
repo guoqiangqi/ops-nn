@@ -9,8 +9,8 @@
 - The original V1 operator stays in `activation/swiglu_group_quant/`.
 - Single-axis extensions are an ACLNN V2 interface of the same OpType
   `SwigluGroupQuant`; there is no second single-axis OpType.
-- Dual-axis quantization is the new OpType `SwigluGroupDualQuant` in
-  `activation/swiglu_group_dual_quant/`.
+- Dual-axis quantization is the new OpType `SwigluGroupQuantWithDualAxis` in
+  `activation/swiglu_group_quant_with_dual_axis/`.
 - No repository-wide CMake helper or `func.cmake` was changed. Both operator
   directories use the repository's normal dynamic source discovery/package path.
 
@@ -46,8 +46,8 @@ The V2 overload still returns three outputs:
 
 ### Dual axis
 
-`SwigluGroupDualQuant` has generated `aclnnSwigluGroupDualQuant`, a separate Torch
-function `swiglu_group_dual_quant`, GE converter, Meta/Fake registration, shape,
+`SwigluGroupQuantWithDualAxis` has generated `aclnnSwigluGroupQuantWithDualAxis`, a separate Torch
+function `swiglu_group_quant_with_dual_axis`, GE converter, Meta/Fake registration, shape,
 tiling and kernel entry. It returns:
 
 `x, weight?, group_index?, scale? -> y1, mx_scale1, y2, mx_scale2, y_origin`
@@ -77,14 +77,16 @@ on group tensor values, so Meta/Fake supports a non-null group tensor.
   is a legacy-dispatch sentinel; V2 frontends explicitly pass their public
   `dim=-1`. Tiling key `5000` is explicitly bound by the existing
   `SwigluGroupQuant` kernel entry.
-- `SwigluGroupDualQuant` has its own `REG_OP`, `OP_ADD`, shape/tiling and explicit
+- `SwigluGroupQuantWithDualAxis` has its own `REG_OP`, `OP_ADD`, shape/tiling and explicit
   kernel entry. It reuses computation headers, not the public single-axis operator.
-- Combined packaging on A5-234 exports one copy each of
-  `aclnnSwigluGroupQuant`, `aclnnSwigluGroupQuantV2`, and
-  `aclnnSwigluGroupDualQuant` (plus their workspace-size functions).
-- The combined command completed successfully:
-  `bash build.sh --pkg --soc=ascend950 --ops=swiglu_group_quant,swiglu_group_dual_quant`.
-  Final log: `/home/l00947498/swiglu_split_both_build_20260911_r6.log`.
+- Fresh isolated packaging on A5-222 exports one copy of
+  `aclnnSwigluGroupQuantWithDualAxis` and its workspace-size function. The
+  installed library contains no symbol using the earlier development name.
+- The rename-validation command completed successfully:
+  `bash build.sh --pkg --soc=ascend950 --ops=swiglu_group_quant_with_dual_axis -j32`.
+  Build log: `/home/l00947498/swiglu_dual_axis_rename_build_20260914_r2.log`;
+  isolated install root:
+  `/home/l00947498/swiglu_validation_20260914/install_dual_axis_name_r1`.
 
 ## R0 / V1 isolation evidence
 
@@ -124,13 +126,13 @@ single-axis binary entries are unchanged.
 ## Golden preservation and adaptations
 
 The r2 §1.2.1.3 source text is retained verbatim as
-`activation/swiglu_group_dual_quant/tests/assets/swiglu_group_quant_v2_golden_original.md`;
+`activation/swiglu_group_quant_with_dual_axis/tests/assets/swiglu_group_quant_v2_golden_original.md`;
 its pre/post-rename Git blob is
 `0c6462f86041a55ace05a22c31e61f73425f2d43`, and its full-file SHA-256 is
 `ddadbbae2b1a117a4b929638a49cc5f9880c92d169ee00922761c154f051e5c0`.
 
 Adaptations are explicit: mode 4 became mode 5 due to mainline allocation; the
-five-output operator was renamed to `SwigluGroupDualQuant`; the three-output V2
+five-output operator was renamed to `SwigluGroupQuantWithDualAxis`; the three-output V2
 became an overload of `SwigluGroupQuant`; `dim` and `interleaved` were narrowed to
 `-1` and `false`; and the single-axis destination set was expanded from the r2
 E4-only text to all V1 mode-1 types at the user's direction. P01-P09 remain design
@@ -210,6 +212,11 @@ present in the final diff.
 - Fresh Torch eager/Meta/autoFuse-targeted suite: 10 tests passed. Fresh Host
   InferShape UT: 6 tests passed. Pure-CPU dual contract: 9 tests passed. Python
   syntax checks passed.
+- After the public rename, the fresh A5-222 Torch eager/Meta/Fake/AOT/NPU suite
+  again passed 10 tests. The cumsum NPU validation passed 24 grouped cases and
+  the non-group `T=128` case with 0 differences. The renamed Host InferShape UT
+  passed all 6 tests. Host UT log:
+  `/home/l00947498/swiglu_dual_axis_rename_host_ut_20260914_r1.log`.
 - Final A5-222 regression after tuning: FP8 single/dual matrix 24 cases with 0
   differing outputs; weight/dtype matrix 120 cases passed; FP4 Golden 128 cases
   with 0 packed or scale mismatches; isolated Torch suite 139 passed; V1 binary

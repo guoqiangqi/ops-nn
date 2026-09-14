@@ -7,7 +7,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
-"""Torch registration for the forward-only SwigluGroupDualQuant operator."""
+"""Torch registration for the forward-only SwigluGroupQuantWithDualAxis operator."""
 
 import math
 import torch
@@ -101,19 +101,19 @@ def _output_shapes(rows, cols, groups, has_group):
 
 def _check_forward_only(x, weight):
     if x.requires_grad or (weight is not None and weight.requires_grad):
-        raise RuntimeError("swiglu_group_dual_quant is forward-only and does not support autograd")
+        raise RuntimeError("swiglu_group_quant_with_dual_axis is forward-only and does not support autograd")
 
 
-class SwigluGroupDualQuantOpBuilder(OpBuilder):
+class SwigluGroupQuantWithDualAxisOpBuilder(OpBuilder):
     def __init__(self):
-        super().__init__("swiglu_group_dual_quant")
+        super().__init__("swiglu_group_quant_with_dual_axis")
 
     def sources(self):
-        return [self.resolve_source("swiglu_group_dual_quant.cpp")]
+        return [self.resolve_source("swiglu_group_quant_with_dual_axis.cpp")]
 
     def schema(self):
         return (
-            "swiglu_group_dual_quant(Tensor x, Tensor? weight=None, Tensor? group_index=None, Tensor? scale=None, *, "
+            "swiglu_group_quant_with_dual_axis(Tensor x, Tensor? weight=None, Tensor? group_index=None, Tensor? scale=None, *, "
             "int dst_type=36, int quant_mode=5, int block_size=32, bool round_scale=True, "
             "float clamp_limit=-1.0, float dst_type_max=15.0, bool output_origin=False, int dim=-1, "
             "float alpha=1.702, float bias=1.0, bool interleaved=False) -> (Tensor, Tensor, Tensor, Tensor, Tensor)"
@@ -121,7 +121,7 @@ class SwigluGroupDualQuantOpBuilder(OpBuilder):
 
     def register_meta(self):
         @impl(get_as_library(), self.name, "Meta")
-        def swiglu_group_dual_quant_meta(
+        def swiglu_group_quant_with_dual_axis_meta(
             x,
             weight=None,
             group_index=None,
@@ -172,12 +172,12 @@ class SwigluGroupDualQuantOpBuilder(OpBuilder):
             )
 
 
-builder = SwigluGroupDualQuantOpBuilder()
+builder = SwigluGroupQuantWithDualAxisOpBuilder()
 builder._ensure_initialized()
 
 
 @impl(get_as_library(), builder.name, "PrivateUse1")
-def _swiglu_group_dual_quant_npu(
+def _swiglu_group_quant_with_dual_axis_npu(
     x,
     weight=None,
     group_index=None,
@@ -196,7 +196,7 @@ def _swiglu_group_dual_quant_npu(
     interleaved=False,
 ):
     _check_forward_only(x, weight)
-    outputs = builder.load().swiglu_group_dual_quant(
+    outputs = builder.load().swiglu_group_quant_with_dual_axis(
         x,
         weight,
         group_index,
@@ -216,7 +216,7 @@ def _swiglu_group_dual_quant_npu(
     return tuple(output.detach() for output in outputs)
 
 
-def swiglu_group_dual_quant(
+def swiglu_group_quant_with_dual_axis(
     x,
     weight=None,
     group_index=None,
@@ -236,7 +236,7 @@ def swiglu_group_dual_quant(
 ):
     """Dispatch through torch.library so Meta/Fake and GE conversion remain visible."""
     _check_forward_only(x, weight)
-    return torch.ops.cann_ops_nn.swiglu_group_dual_quant.default(
+    return torch.ops.cann_ops_nn.swiglu_group_quant_with_dual_axis.default(
         x,
         weight,
         group_index,

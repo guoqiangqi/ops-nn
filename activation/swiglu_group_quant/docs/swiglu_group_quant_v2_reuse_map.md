@@ -2,8 +2,8 @@
 
 | Component | Legacy single axis | Single V2 | Dual axis |
 |---|---|---|---|
-| Public OpType | `SwigluGroupQuant` | same `SwigluGroupQuant`, Version(2) attrs | `SwigluGroupDualQuant` |
-| ACLNN | `aclnnSwigluGroupQuant` | `aclnnSwigluGroupQuantV2` | `aclnnSwigluGroupDualQuant` |
+| Public OpType | `SwigluGroupQuant` | same `SwigluGroupQuant`, Version(2) attrs | `SwigluGroupQuantWithDualAxis` |
+| ACLNN | `aclnnSwigluGroupQuant` | `aclnnSwigluGroupQuantV2` | `aclnnSwigluGroupQuantWithDualAxis` |
 | Scheduler | frozen `SwigluMxQuantPerf` | `SwigluMxQuantV2Perf` | dual task |
 | Stage-1 activation/weight | frozen V1 helpers | `PrepareUAndScale1` | same `PrepareUAndScale1` |
 | Route-1 quant | frozen V1 path | V2 FP8/FP4 policy | same V2 route-1 policy |

@@ -7,13 +7,13 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef OPS_NN_SWIGLU_GROUP_DUAL_QUANT_CONTRACT_H
-#define OPS_NN_SWIGLU_GROUP_DUAL_QUANT_CONTRACT_H
+#ifndef OPS_NN_SWIGLU_GROUP_QUANT_WITH_DUAL_AXIS_CONTRACT_H
+#define OPS_NN_SWIGLU_GROUP_QUANT_WITH_DUAL_AXIS_CONTRACT_H
 
 #include <cstddef>
 #include <cstdint>
 
-namespace ops::swiglu_group_dual_quant {
+namespace ops::swiglu_group_quant_with_dual_axis {
 enum InputIndex : size_t { X = 0, WEIGHT = 1, GROUP_INDEX = 2, SCALE = 3 };
 enum OutputIndex : size_t { Y1 = 0, MX_SCALE1 = 1, Y2 = 2, MX_SCALE2 = 3, Y_ORIGIN = 4 };
 enum AttrIndex : size_t {
@@ -36,6 +36,6 @@ constexpr int64_t kMxBlockSize = 32;
 constexpr int64_t kScalePair = 2;
 constexpr int64_t kScalePairElements = 64;
 constexpr int64_t kUnknownDim = -1;
-} // namespace ops::swiglu_group_dual_quant
+} // namespace ops::swiglu_group_quant_with_dual_axis
 
 #endif

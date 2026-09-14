@@ -16,9 +16,9 @@ import torch_npu
 
 package = os.environ.get("SWIGLU_TORCH_PACKAGE", "cann_ops_nn_custom")
 module = importlib.import_module(
-    f"{package}.ops.activation.swiglu_group_dual_quant.swiglu_group_dual_quant"
+    f"{package}.ops.activation.swiglu_group_quant_with_dual_axis.swiglu_group_quant_with_dual_axis"
 )
-swiglu_group_dual_quant = module.swiglu_group_dual_quant
+swiglu_group_quant_with_dual_axis = module.swiglu_group_quant_with_dual_axis
 
 
 def same_bytes(actual, expected):
@@ -56,7 +56,7 @@ def main():
         x = record["x"].npu()
         counts = torch.tensor(record["counts"], dtype=torch.int64)
         endpoints = counts.cumsum(0).npu()
-        outputs = swiglu_group_dual_quant(
+        outputs = swiglu_group_quant_with_dual_axis(
             x,
             group_index=endpoints,
             alpha=record["alpha"],
@@ -84,7 +84,7 @@ def main():
     reference = torch_npu.npu_dynamic_mx_quant_with_dual_axis(
         non_group["u"].npu(), dst_type=torch.float8_e4m3fn, scale_alg=1
     )
-    actual = swiglu_group_dual_quant(
+    actual = swiglu_group_quant_with_dual_axis(
         non_group["x"].npu(),
         alpha=non_group["alpha"],
         bias=non_group["bias"],

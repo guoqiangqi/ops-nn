@@ -8,7 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 #!/usr/bin/env python3
-"""Pure-CPU shape and physical-scale contract for SwigluGroupDualQuant."""
+"""Pure-CPU shape and physical-scale contract for SwigluGroupQuantWithDualAxis."""
 
 from typing import NamedTuple, Optional, Sequence, Tuple
 

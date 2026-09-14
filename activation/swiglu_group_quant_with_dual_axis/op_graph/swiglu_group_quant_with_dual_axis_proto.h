@@ -7,8 +7,8 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef OPS_NN_SWIGLU_GROUP_DUAL_QUANT_PROTO_H
-#define OPS_NN_SWIGLU_GROUP_DUAL_QUANT_PROTO_H
+#ifndef OPS_NN_SWIGLU_GROUP_QUANT_WITH_DUAL_AXIS_PROTO_H
+#define OPS_NN_SWIGLU_GROUP_QUANT_WITH_DUAL_AXIS_PROTO_H
 
 #include "graph/operator_reg.h"
 
@@ -21,7 +21,7 @@ namespace ge {
  * When present, endpoints are non-negative and non-decreasing, and the final
  * endpoint is T. Repeated endpoints represent empty groups.
  */
-REG_OP(SwigluGroupDualQuant)
+REG_OP(SwigluGroupQuantWithDualAxis)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(weight, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
     .OPTIONAL_INPUT(group_index, TensorType({DT_INT64}))
@@ -42,7 +42,7 @@ REG_OP(SwigluGroupDualQuant)
     .ATTR(alpha, Float, 1.702f)
     .ATTR(bias, Float, 1.0f)
     .ATTR(interleaved, Bool, false)
-    .OP_END_FACTORY_REG(SwigluGroupDualQuant)
+    .OP_END_FACTORY_REG(SwigluGroupQuantWithDualAxis)
 } // namespace ge
 
 #endif

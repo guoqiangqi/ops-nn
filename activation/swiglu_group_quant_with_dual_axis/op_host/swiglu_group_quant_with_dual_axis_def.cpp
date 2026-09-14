@@ -11,9 +11,9 @@
 #include <vector>
 
 namespace ops {
-class SwigluGroupDualQuant : public OpDef {
+class SwigluGroupQuantWithDualAxis : public OpDef {
 public:
-    explicit SwigluGroupDualQuant(const char* name) : OpDef(name)
+    explicit SwigluGroupQuantWithDualAxis(const char* name) : OpDef(name)
     {
         const std::vector<ge::DataType> xTypes{ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
                                                ge::DT_BF16, ge::DT_BF16, ge::DT_BF16};
@@ -55,12 +55,12 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(false)
-            .ExtendCfgInfo("opFile.value", "swiglu_group_dual_quant")
-            .ExtendCfgInfo("kernelSrc.value", "swiglu_group_dual_quant")
-            .ExtendCfgInfo("opInterface.value", "swiglu_group_dual_quant");
+            .ExtendCfgInfo("opFile.value", "swiglu_group_quant_with_dual_axis")
+            .ExtendCfgInfo("kernelSrc.value", "swiglu_group_quant_with_dual_axis")
+            .ExtendCfgInfo("opInterface.value", "swiglu_group_quant_with_dual_axis");
         this->AICore().AddConfig("ascend950", config);
     }
 };
 
-OP_ADD(SwigluGroupDualQuant);
+OP_ADD(SwigluGroupQuantWithDualAxis);
 } // namespace ops
