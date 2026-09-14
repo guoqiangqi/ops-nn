@@ -23,9 +23,11 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "relu_grad_v3_tiling_data.h"
-#include "relu_grad_v3_normal.h"
+#include "relu_grad_v3_common.h"
 
 namespace NsReluGradV3 {
+
+using namespace AscendC;
 
 template <typename T>
 class ReluGradV3Broadcast {
@@ -174,9 +176,9 @@ private:
     }
 
     TPipe* pipe;
-    TQue<QuePosition::VECIN, 1> xQueue;
-    TQue<QuePosition::VECIN, 1> yQueue;
-    TQue<QuePosition::VECOUT, 1> zQueue;
+    TQue<QuePosition::VECIN, RELU_GRAD_V3_BUFFER_NUM> xQueue;
+    TQue<QuePosition::VECIN, RELU_GRAD_V3_BUFFER_NUM> yQueue;
+    TQue<QuePosition::VECOUT, RELU_GRAD_V3_BUFFER_NUM> zQueue;
     TBuf<QuePosition::VECCALC> tmpBuf0;
     TBuf<QuePosition::VECCALC> bufXFloat;
     TBuf<QuePosition::VECCALC> bufYFloat;

@@ -16,7 +16,7 @@
 
 namespace NsHingeLoss {
 using namespace AscendC;
-constexpr int32_t BUFFER_NUM = 2;
+constexpr int32_t BUFFER_NUM = 1;
 constexpr uint64_t BLOCK_SIZE = 32;
 
 __aicore__ inline uint64_t AlignUp(uint64_t value, uint64_t align) { return (value + align - 1) / align * align; }
@@ -33,9 +33,9 @@ private:
     __aicore__ inline void Compute();
     __aicore__ inline void CopyOut(uint64_t progress);
 
-    TQue<QuePosition::VECIN, 1> predictQueue;
-    TQue<QuePosition::VECIN, 1> targetQueue;
-    TQue<QuePosition::VECOUT, 1> lossQueue;
+    TQue<QuePosition::VECIN, BUFFER_NUM> predictQueue;
+    TQue<QuePosition::VECIN, BUFFER_NUM> targetQueue;
+    TQue<QuePosition::VECOUT, BUFFER_NUM> lossQueue;
     TBuf<QuePosition::VECCALC> tmpBuf;
     TBuf<QuePosition::VECCALC> castPredictBuf;
     TBuf<QuePosition::VECCALC> castTargetBuf;

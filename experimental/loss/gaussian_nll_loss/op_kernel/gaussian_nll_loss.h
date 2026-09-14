@@ -17,7 +17,7 @@
 
 namespace NsGaussianNllLoss {
 using namespace AscendC;
-constexpr uint32_t kBufferDepth = 2;
+constexpr uint32_t kBufferDepth = 1;
 constexpr uint32_t kNoBroadcast = 0;
 constexpr uint32_t kAxisBroadcast = 1;
 constexpr uint32_t kTrailingBroadcast = 1;
@@ -269,8 +269,8 @@ private:
     }
 
     TPipe* pipe_ = nullptr;
-    TQue<QuePosition::VECIN, 1> inputQueue_, targetQueue_, varQueue_;
-    TQue<QuePosition::VECOUT, 1> lossQueue_;
+    TQue<QuePosition::VECIN, kBufferDepth> inputQueue_, targetQueue_, varQueue_;
+    TQue<QuePosition::VECOUT, kBufferDepth> lossQueue_;
     TQue<QuePosition::VECIN, 1> allCorePartialQueue_;
     TBuf<TPosition::VECCALC> inputFloatBuf_, targetFloatBuf_, varFloatBuf_;
     TBuf<TPosition::VECCALC> resultFloatBuf_, temporaryFloatBuf_, partialSumBuf_;
