@@ -483,10 +483,12 @@ bool TryFuseOneChain(const GraphPtr& graph, GNode& node, CustomPassContext& pass
 Status MatmulReshapeTransposeFusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
 {
     OPS_LOG_D(kPassName, "Enter MatmulReshapeTransposeFusionPass.");
-    passContext.SetPassName(kPassName);
 
+    // D4 兼容: SetPassName 出生 9.0.0，先做运行时版本守卫，避免旧运行时调用 NULL 弱符号。
     FUSION_PASS_CHECK(GetGeCompilerVersionNum() < kGeCompilerVersion900,
                       OPS_LOG_D(kPassName, "GE runtime < 9.0.0, skip fusion."), return GRAPH_NOT_CHANGED);
+
+    passContext.SetPassName(kPassName);
 
     FUSION_PASS_CHECK(!CheckPlatformSupport(), OPS_LOG_D(kPassName, "Platform not supported, skip fusion."),
                       return GRAPH_NOT_CHANGED);
