@@ -37,6 +37,10 @@ cla_gate_quant 精度测试 —— 泛化 shape 全场景。
   python test_precision_generalized_shapes.py --range-name tiny
   python test_precision_generalized_shapes.py --range-name positive,negative
 
+  # 只跑一个指定 case
+  python test_precision_generalized_shapes.py \
+    --case-name ClaGateQuant_dual_bfloat16_e5m2_alg0_rint_T129_N1_D128
+
   # 也可以手动指定其他泛化 shape 文件
   python test_precision_generalized_shapes.py --shape-file my_shapes.csv
 

@@ -56,6 +56,10 @@ cla_gate_quant 精度测试 —— 典型 shape 全场景
   # 只跑特殊值 block range
   python test_precision_typical_shapes.py \
     --range-name special_block_mix,special_gate
+
+  # 只跑指定 case 名
+  python test_precision_typical_shapes.py \
+    --case-name ClaGateQuant_dual_bfloat16_e5m2_alg0_rint_T1_N64_D128
 """
 
 import argparse
@@ -518,6 +522,8 @@ def _describe(args, shapes, cases):
     print("=" * 100)
     print(f"shape file  : {args.shape_file}")
     print(f"category    : {args.category}")
+    if args.case_name:
+        print(f"case filter : {args.case_name}")
     if any(s.get("category") for s in shapes):
         category_counts = {}
         for shape in shapes:
@@ -590,6 +596,8 @@ def main():
                         help="只取前 N 个 shape（0=全部）")
     parser.add_argument("--limit", type=int, default=0,
                         help="只跑前 N 个用例（0=全部）")
+    parser.add_argument("--case-name", default="",
+                        help="只跑指定 case 名，多个用逗号分隔；先精确匹配，再子串匹配")
     parser.add_argument("--max-elems", type=int, default=0,
                         help="跳过元素数超过该值的用例（0=不限制）")
     parser.add_argument("--device", type=int, default=6, help="NPU device id")
@@ -679,6 +687,16 @@ def main():
         shapes = shapes[:args.shape_limit]
 
     cases = build_cases(shapes, args.axis_list, dst_types, dtype_names, alg_filter, round_filter)
+
+    if args.case_name.strip():
+        wanted = [x.strip() for x in args.case_name.split(",") if x.strip()]
+        exact = [c for c in cases if c["name"] in wanted]
+        if exact:
+            cases = exact
+        else:
+            cases = [c for c in cases if any(w in c["name"] for w in wanted)]
+        if not cases:
+            raise SystemExit(f"[ERROR] --case-name={args.case_name} 没有匹配到任何用例")
 
     # 元素数过滤 / 告警
     for c in cases:

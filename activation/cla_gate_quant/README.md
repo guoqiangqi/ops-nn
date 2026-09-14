@@ -90,5 +90,6 @@
 
 | 调用方式 | 调用样例 | 说明 |
 | :------- | :------- | :--- |
-| aclnn 调用 | [test_aclnn_cla_gate_quant](./examples/arch35/test_aclnn_cla_gate_quant.cpp) | 通过 [aclnnClaGateQuant](./docs/aclnnClaGateQuant算子aclnn接口.md) 接口方式调用 ClaGateQuant 算子。 |
-| 图模式 | - | 通过算子 IR 构图方式调用 ClaGateQuant 算子。 |
+| aclnn 调用 | [test_aclnn_cla_gate_quant](./examples/arch35/test_aclnn_cla_gate_quant.cpp) | 通过 [aclnnClaGateQuant](./docs/aclnnClaGateQuant.md) 接口方式调用 ClaGateQuant 算子。 |
+| 图模式 | [cla_gate_quant_proto.h](./op_graph/cla_gate_quant_proto.h) | 通过 [ClaGateQuant](./op_graph/cla_gate_quant_proto.h) 算子 IR 原型构图方式调用 ClaGateQuant 算子。 |
+| PyTorch API | [cla_gate_quant.py](./torch_extension/cla_gate_quant.py) | 通过 [cla_gate_quant](./docs/torchapi_cla_gate_quant.md) Torch Extension 接口调用 ClaGateQuant 算子（支持单算子模式与 TorchAir 图模式）。 |

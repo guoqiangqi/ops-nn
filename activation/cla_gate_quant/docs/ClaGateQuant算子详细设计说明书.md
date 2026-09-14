@@ -204,21 +204,32 @@ cla_gate_quant/
 │   ├── cla_gate_quant_def.cpp
 │   ├── cla_gate_quant_infershape.cpp
 │   └── arch35/cla_gate_quant_tiling_arch35.{h,cpp}
+├── op_graph/
+│   ├── cla_gate_quant_proto.h          # IR 原型（REG_OP 定义）
+│   └── CMakeLists.txt
 ├── op_api/
 │   ├── aclnn_cla_gate_quant.{h,cpp}
 │   └── cla_gate_quant.{h,cpp}
 ├── op_kernel/
-│   ├── cla_gate_quant_apt.cpp
+│   ├── cla_gate_quant_apt.cpp          # kernel 入口，按 TilingKey 分派
 │   └── arch35/
-│       ├── cla_gate_quant_common.h
-│       ├── cla_gate_quant_single_axis.h
-│       ├── cla_gate_quant_dual_axis.h
+│       ├── cla_gate_quant_common.h      # 公共调度层（常量、搬入、门控融合编排）
+│       ├── cla_gate_quant_single_axis.h # 单轴调度层
+│       ├── cla_gate_quant_dual_axis.h   # 双轴调度层
+│       ├── vf/compute.h                 # 全部 RegBase 向量函数（__simd_vf__）
 │       ├── cla_gate_quant_tilingdata.h
 │       └── cla_gate_quant_tiling_key.h
 ├── torch_extension/、examples/
 ├── tests/
 └── docs/
 ```
+
+> 说明：三个调度头文件只保留 GM/UB 搬运、参数计算与流程编排；所有原 `__VEC_SCOPE__`
+> 寄存器级向量内核统一提取到 `arch35/vf/compute.h`，并以 `__simd_vf__` 自由函数的形式
+> 由调度层通过 `asc_vf_call<XxxVF<...>>(...)` 调用（与
+> `loss/cross_entropy_sum_exp_and_index_logit` 的 `arch35/vf/compute.h` 约定一致）。
+> `__simd_vf__` 内不能访问类成员、不能调用非 `__simd_vf__` 函数，故需要复用的寄存器级
+> 辅助（如 FP4 打包预处理、cuBLAS slot 处理）同样在该文件中以 `__simd_vf__` 提供。
 
 ## 3.3 TilingKey 设计
 
@@ -943,9 +954,14 @@ CPU 标杆应严格复现以下顺序：
 | TilingData | `op_kernel/arch35/cla_gate_quant_tilingdata.h` |
 | TilingKey | `op_kernel/arch35/cla_gate_quant_tiling_key.h` |
 | Kernel 入口 | `op_kernel/cla_gate_quant_apt.cpp` |
-| 公共搬运、门控融合与 MX 基础函数 | `op_kernel/arch35/cla_gate_quant_common.h` |
-| 单轴实现 | `op_kernel/arch35/cla_gate_quant_single_axis.h` |
-| 双轴实现 | `op_kernel/arch35/cla_gate_quant_dual_axis.h` |
+| 公共搬运、门控融合与 MX 基础函数（调度） | `op_kernel/arch35/cla_gate_quant_common.h` |
+| 单轴实现（调度） | `op_kernel/arch35/cla_gate_quant_single_axis.h` |
+| 双轴实现（调度） | `op_kernel/arch35/cla_gate_quant_dual_axis.h` |
+| 全部 RegBase 向量函数（`__simd_vf__`） | `op_kernel/arch35/vf/compute.h` |
+| IR 原型 | `op_graph/cla_gate_quant_proto.h` |
+| aclnn 接口文档 | `docs/aclnnClaGateQuant.md` |
+| Torch Extension 实现 | `torch_extension/cla_gate_quant.py`、`torch_extension/csrc/cla_gate_quant.cpp` |
+| Torch Extension 接口文档 | `docs/torchapi_cla_gate_quant.md` |
 | 接口定义 | `op_host/`、`op_api/`、`op_graph/`、`op_proto/`、`op_plugin/` |
 | 用例 | `tests/` |
 

@@ -432,7 +432,7 @@ aclnnStatus aclnnClaGateQuant(
 #include <memory>
 #include <vector>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_cla_gate_mx_quant_with_dual_axis.h"
+#include "aclnnop/aclnn_cla_gate_quant.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \
