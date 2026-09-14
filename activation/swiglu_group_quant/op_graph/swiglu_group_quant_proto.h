@@ -58,8 +58,8 @@ namespace ge {
  * quant modes. FP4 physical storage packs two values in one byte via its dtype, so it occupies D/4 bytes.
  * @li y_scale: Scale tensor. float32 for Block FP8, HiFloat8 static and HiFloat8 dynamic quantization,
  * float8_e8m0 for MX.
- * @li y_origin: Optional output. SwiGLU result before quantization, with the same dtype and rank as x,
- * the same dims as x except that the last dimension is halved. It is required when output_origin is true.
+ * @li y_origin: SwiGLU result before quantization, with the same dtype and rank as x, the same dims as x
+ * except that the last dimension is halved.
  *
  * @par Third-party framework compatibility
  * It is a custom operator. It has no corresponding operator in Caffe, ONNX, TensorFlow, or PyTorch.
