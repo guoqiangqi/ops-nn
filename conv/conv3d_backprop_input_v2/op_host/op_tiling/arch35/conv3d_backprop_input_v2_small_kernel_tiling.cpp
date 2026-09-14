@@ -466,20 +466,66 @@ bool Conv3DDXV2SmallKernelTiling::Has1CoreKernelSplitAlternative() const
 
 bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
 {
-    if (!IsSocVersionFuse(context_)) {
+    // if (!IsSocVersionFuse(context_)) {
+    //     return false;
+    // }
+    OP_LOGD(opName_, "[SmallKernel] === CheckSmallKernelEnable START ===");
+    OP_LOGD(opName_, "[SmallKernel] dedy: N=%d, C=%d, D=%d, H=%d, W=%d",
+            runInfo_.batch_n, runInfo_.dedy_cout, runInfo_.dedy_d, runInfo_.dedy_h, runInfo_.dedy_w);
+    OP_LOGD(opName_, "[SmallKernel] dedx: C=%d, D=%d, H=%d, W=%d",
+            runInfo_.dedx_cin, runInfo_.dedx_d, runInfo_.dedx_h, runInfo_.dedx_w);
+    OP_LOGD(opName_, "[SmallKernel] kernel: D=%d, H=%d, W=%d, stride: %d/%d/%d, groups=%d",
+            runInfo_.kernel_d, runInfo_.kernel_h, runInfo_.kernel_w,
+            runInfo_.stride_d, runInfo_.stride_h, runInfo_.stride_w, runInfo_.groups);
+    OP_LOGD(opName_, "[SmallKernel] format: outBackprop=%d, filter=%d, y=%d",
+            static_cast<int32_t>(runInfo_.outBackpropFormat),
+            static_cast<int32_t>(runInfo_.filterFormat),
+            static_cast<int32_t>(runInfo_.yFormat));
+
+    bool dimOk = HasSupportedSmallKernelDimensions();
+    OP_LOGD(opName_, "[SmallKernel] HasSupportedSmallKernelDimensions: %s", dimOk ? "PASS" : "FAIL");
+    if (!dimOk) {
+        OP_LOGD(opName_, "[SmallKernel] === CheckSmallKernelEnable END (dim failed) ===");
         return false;
     }
-    // 维度要求: D=1, group=1
-    // format要求: outBackprop/y=NCDHW, filter=NDHWC
-    if (!HasSupportedSmallKernelDimensions() || !HasSupportedSmallKernelFormats() ||
-        !HasSupportedSmallKernelPadding() || !HasSmallKernelComputationBudget()) {
+
+    bool fmtOk = HasSupportedSmallKernelFormats();
+    OP_LOGD(opName_, "[SmallKernel] HasSupportedSmallKernelFormats: %s", fmtOk ? "PASS" : "FAIL");
+    if (!fmtOk) {
+        OP_LOGD(opName_, "[SmallKernel] === CheckSmallKernelEnable END (format failed) ===");
         return false;
     }
-    // 单核场景优化: kernel_split 硬准入可接手时退出, 避免抢占 kernel_split 适用算子
-    if (Has1CoreKernelSplitAlternative()) {
+
+    bool padOk = HasSupportedSmallKernelPadding();
+    OP_LOGD(opName_, "[SmallKernel] HasSupportedSmallKernelPadding: %s (pad_l=%d, pad_r=%d, pad_u=%d, pad_d=%d)",
+            padOk ? "PASS" : "FAIL",
+            runInfo_.backprop_pad_l, runInfo_.backprop_pad_r,
+            runInfo_.backprop_pad_u, runInfo_.backprop_pad_d);
+    if (!padOk) {
+        OP_LOGD(opName_, "[SmallKernel] === CheckSmallKernelEnable END (padding failed) ===");
         return false;
     }
-    return HasSmallKernelBufferBudget();
+
+    bool compOk = HasSmallKernelComputationBudget();
+    uint64_t computation = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w * runInfo_.kernel_h *
+                           runInfo_.kernel_w * runInfo_.dedy_cout_g * runInfo_.dedx_cin_g;
+    OP_LOGD(opName_, "[SmallKernel] HasSmallKernelComputationBudget: %s (computation=%lu, threshold=%lu)",
+            compOk ? "PASS" : "FAIL", computation, SMALL_KERNEL_COMPUTE_THRESHOLD);
+    if (!compOk) {
+        OP_LOGD(opName_, "[SmallKernel] === CheckSmallKernelEnable END (computation failed) ===");
+        return false;
+    }
+
+    bool bufOk = HasSmallKernelBufferBudget();
+    OP_LOGD(opName_, "[SmallKernel] HasSmallKernelBufferBudget: %s (coreNum=%u, n0=%u, m0=%u)",
+            bufOk ? "PASS" : "FAIL", coreNum_, tilingRunInfo_.n0, tilingRunInfo_.m0);
+    if (!bufOk) {
+        OP_LOGD(opName_, "[SmallKernel] === CheckSmallKernelEnable END (buffer failed) ===");
+        return false;
+    }
+
+    OP_LOGD(opName_, "[SmallKernel] === CheckSmallKernelEnable ALL PASSED ===");
+    return true;
 }
 
 REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DDXV2SmallKernelTiling, 96);
