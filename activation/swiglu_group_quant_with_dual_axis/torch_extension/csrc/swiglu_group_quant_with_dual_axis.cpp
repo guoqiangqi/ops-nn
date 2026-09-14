@@ -97,6 +97,8 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_gr
         groups = groupContiguous->numel();
         hasGroup = true;
     }
+    TORCH_CHECK(!weightContiguous.has_value() || hasGroup,
+                "weight is only supported when group_index is provided");
 
     auto yOptions = x.options().dtype(at::ScalarType::Float8_e4m3fn);
     auto scaleOptions = x.options().dtype(at::ScalarType::Float8_e8m0fnu);

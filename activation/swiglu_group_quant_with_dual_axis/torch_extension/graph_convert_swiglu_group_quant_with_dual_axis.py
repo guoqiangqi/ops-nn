@@ -62,6 +62,8 @@ if _TORCHAIR_AVAILABLE:
             raise RuntimeError("V2 requires scale=None")
         if dim != -1 or interleaved:
             raise RuntimeError("V2 requires dim=-1 and interleaved=False")
+        if weight is not None and group_index is None:
+            raise RuntimeError("weight is only supported when group_index is provided")
 
         inputs = {"x": x}
         if weight is not None:
