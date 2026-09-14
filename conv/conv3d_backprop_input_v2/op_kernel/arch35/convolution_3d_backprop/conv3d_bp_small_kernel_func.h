@@ -108,7 +108,7 @@ __aicore__ inline void LoadWeightL1(const LocalTensor<filterType>& b1, uint32_t 
     InitL1ZeroFilter(b1);
     uint64_t srcOffset = static_cast<uint64_t>(nStart);
     if constexpr (filterFormat == FORMAT_FRACTAL_Z) {
-        // A16W8 Direct FZ：整 FZG 一次直搬（Gopt 段在 GM 连续，段内 [CoutPhys][HkWk][CinPhys]，
+        // A16W8 fractal_z：整 FZG 一次直搬（Gopt 段在 GM 连续，段内 [CoutPhys][HkWk][CinPhys]，
         // 块内 [C0行, N0最内] 即 L0B 契约序），段寻址由 LoadBL0 按段基址完成；nStart 恒 0。
         // 单组时 group=1、段宽即全量，与原全量公式一致。
         DataCopyPadExtParams<filterType> padParams;

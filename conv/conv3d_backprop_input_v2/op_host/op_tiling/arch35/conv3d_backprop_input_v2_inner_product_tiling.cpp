@@ -400,7 +400,7 @@ bool Conv3DDXV2InnerProductTiling::GetShapeFormatInfo()
 
 bool Conv3DDXV2InnerProductTiling::IsDirectFz() const
 {
-    // Direct FZ 仅支持 A16W8
+    // A16W8 fractal_z
     const bool isA16W8 = dtypeByteL0a_ == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
                          dtypeByteL0b_ == ge::GetSizeByDataType(ge::DT_INT8);
     return IsSocVersionFuse(context_) && isA16W8 &&

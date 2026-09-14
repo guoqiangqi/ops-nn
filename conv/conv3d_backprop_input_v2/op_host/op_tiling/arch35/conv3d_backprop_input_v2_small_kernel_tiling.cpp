@@ -390,7 +390,7 @@ bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelPadding() const
 
 bool Conv3DDXV2SmallKernelTiling::HasSmallKernelComputationBudget() const
 {
-    // A16W8 Direct FZ 多组按每物理段 mmad 求和计预算：Gopt * [CoutPhys * CinPhys]。
+    // A16W8 fractal_z 多组按每物理段 mmad 求和计预算：Gopt * [CoutPhys * CinPhys]。
     uint64_t coutPhys = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedy_cout_g),
                                              static_cast<uint64_t>(tilingRunInfo_.k0));
     uint64_t cinPhys = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),

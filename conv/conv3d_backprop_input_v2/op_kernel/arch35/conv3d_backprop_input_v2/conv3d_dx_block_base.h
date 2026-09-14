@@ -71,7 +71,6 @@ protected:
     static constexpr Convolution3DBackprop::CubeFormat dedyCubeFormat = GetFormat(dedyFormat);
     static constexpr Convolution3DBackprop::CubeFormat yCubeFormat = GetFormat(yFormat);
     static constexpr Convolution3DBackprop::CubeFormat biasCubeFormat = GetFormat(biasFormat);
-    // Direct FZ 不执行 AIV transdata。
     static constexpr bool isDirectFzLoadB1 = (b1Condition == TPL_FZ_GM_TO_L1);
     static constexpr bool needRuntimeGroupTransdata =
         (groupMode == TPL_GROUP_MODE_ENLARGE && b1Condition != TPL_FZ_GM_TO_L1);
@@ -150,7 +149,6 @@ protected:
             batchStrideA_ = static_cast<uint64_t>(tiling->dout) * tiling->ho * tiling->wo * tiling->cout;
         }
         if constexpr (isDirectFzLoadB1) {
-            // A16W8：前置已转置（[N1][DHW][C1][C0][N0]），Cin 方向连续粒度为 N0。
             cinStrideB_ = static_cast<uint64_t>(tiling->c0);
         } else if (this->enableVecTrans_) {
             cinStrideB_ = 1;
@@ -178,7 +176,6 @@ protected:
             if constexpr (isDirectFzLoadB1) {
                 const uint64_t physicalCinG = Convolution3DBackpropFunc::AlignUp16(tiling->cinG);
                 const uint64_t physicalCoutG = AlignUp(tiling->coutG, tiling->c0);
-                // 物理组按 Cin/Cout 双向补齐。
                 groupStrideB_ = physicalCoutG * tiling->hk * tiling->wk * physicalCinG;
             } else if constexpr (filterCubeFormat == Convolution3DBackprop::CubeFormat::NCDHW) {
                 if constexpr (groupMode == TPL_GROUP_MODE_ENLARGE) {
@@ -228,10 +225,9 @@ protected:
     __aicore__ inline void CalcBlockOffsetB()
     {
         if constexpr (needRuntimeGroupTransdata) {
-            // AIV transdata 自行计算源偏移。
             offsetB_ = 0;
         } else {
-            // Direct FZ 保留 N 方向核内偏移。
+            // A16W8 fractal_z 保留 N 方向核内偏移。
             offsetB_ = cinStrideB_ * nCoreIdx_ * tiling_->singleCoreCin;
         }
     }
