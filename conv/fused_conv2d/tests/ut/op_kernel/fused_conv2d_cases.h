@@ -78,11 +78,10 @@ inline const std::vector<Case>& AllCases()
         // conv2 的 stride 大于 kernel，一个 chunk 只出一行输出的一段列。
         {"按 W 分核 c2=2",      1,  32,  5, 200,   32,    2,  3, 3,  1, 7,   0,  0,  0,  0,  true,  true},
         {"按 W 分核 c2=32",     1,  32,  5, 200,   32,   32,  3, 3,  1, 7,   0,  0,  0,  0,  false, true},
-        // Each W segment produces three 31-position conv1 rows.  Splitting the
-        // old 93-position tile as 16/77 keeps the same 96 aligned M positions,
-        // gives both Fixpipe writes 512-byte-aligned starts, and exposes a 3/5-row
-        // fmap load pipeline.
-        {"W-split fmap pipeline", 1,  32,  5, 278,   32,    2,  3, 3,  1, 7,   0,  0,  0,  0,  true,  true},
+        // The large per-segment M selects tileK1 < ci.  MTE2 can therefore
+        // publish the first K tile's channel prefix, then append the remaining
+        // C1 strips while the unchanged full-M MMAD is running.
+        {"W-split channel fmap pipeline", 1, 128,  5, 1000, 32,    2,  3, 3,  1, 7,   0,  0,  0,  0,  true,  true},
     };
     return kCases;
 }

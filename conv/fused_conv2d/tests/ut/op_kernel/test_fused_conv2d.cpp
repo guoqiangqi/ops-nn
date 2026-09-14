@@ -593,12 +593,13 @@ TEST_F(FusedConv2dKernelTest, geometry_is_single_sourced)
     }
 }
 
-// wide1790 is the target profile shape.  Its old geometry produced one
-// conv1 M tile per W segment, which forced all five fmap rows to finish MTE2
-// before any img2col/mmad could start.  The new schedule exposes three
-// two 512-byte-aligned Fixpipe destinations and a strictly increasing 3/5-row
-// readiness prefix, without adding aligned Cube M work.
-TEST_F(FusedConv2dKernelTest, wide1790_exposes_row_streamed_conv1)
+// wide1790 is the target profile shape.  Keep its original single 660-position
+// conv1 M tile and all 18 K tiles.  Only the fmap MTE2 load is split: channels
+// [0, 32) feed K tile 0, then [32, 64) arrive while that full-M MMAD runs.
+// These assertions pin the exact MMAD call count, aligned M*K*N work, and
+// once-only fmap channel coverage so a future pipeline change cannot silently
+// trade overlap for duplicate Cube work again.
+TEST_F(FusedConv2dKernelTest, wide1790_streams_channels_without_extra_conv1_work)
 {
     S::Params p{/*n*/ 1, /*ci*/ 64, /*hi*/ 5, /*wi*/ 1790, /*cout1*/ 64, /*cout2*/ 2,
                 /*kh*/ 3, /*kw*/ 3, /*stride1*/ 1, /*stride2*/ 7,
@@ -616,27 +617,35 @@ TEST_F(FusedConv2dKernelTest, wide1790_exposes_row_streamed_conv1)
         S::BandLite bd;
         S::MakeBandLite(flat, 0, wg, bd);
         ASSERT_EQ(bd.midReal, 3) << "W segment " << wg;
-        ASSERT_EQ(bd.t1.n, 2) << "W segment " << wg;
-        ASSERT_EQ(bd.t1.splitFirst, 208) << "W segment " << wg;
+        ASSERT_EQ(bd.m1, 660) << "W segment " << wg;
+        ASSERT_EQ(bd.t1.n, 1) << "W segment " << wg;
+        ASSERT_EQ(S::TileRow0(bd.t1, 0), 0) << "W segment " << wg;
+        ASSERT_EQ(S::TileRows(bd.t1, 0), 660) << "W segment " << wg;
+        ASSERT_EQ(g.tileK1, 32);
+        ASSERT_EQ(g.tilesPerChunk1, 18);
 
-        int coveredM = 0;
-        int paddedM = 0;
-        int readyRows = 0;
-        for (int tile = 0; tile < bd.t1.n; ++tile) {
-            const int m0 = S::TileRow0(bd.t1, tile);
-            const int m = S::TileRows(bd.t1, tile);
-            EXPECT_EQ(m0 % S::MMAD_M0, 0) << "W segment " << wg << " tile " << tile;
-            EXPECT_EQ(m0, coveredM) << "W segment " << wg << " tile " << tile;
-            coveredM += m;
-            paddedM += S::Align(m, S::MMAD_M0);
+        const S::FmLoadSpec load = S::MakeFmLoadSpec(p.ci, g.c0, g.tileK1, g.l0bChunks1,
+                                                     g.nwseg, bd.t1.n);
+        ASSERT_EQ(load.n, 2);
+        ASSERT_EQ(load.firstC, 32);
 
-            const int lastOutRow = (m0 + m - 1) / bd.wSub;
-            const int rows = S::MinI(bd.xRows, S::MaxI(0, lastOutRow * p.stride1 - bd.padT1 + p.kh));
-            EXPECT_GT(rows, readyRows) << "W segment " << wg << " tile " << tile;
-            readyRows = rows;
+        std::vector<int> channelLoads((size_t)p.ci, 0);
+        for (int c = 0; c < load.firstC; ++c) {
+            ++channelLoads[(size_t)c];
         }
-        EXPECT_EQ(coveredM, bd.m1) << "W segment " << wg;
-        EXPECT_EQ(paddedM, S::Align(bd.m1, S::MMAD_M0)) << "W segment " << wg;
-        EXPECT_EQ(readyRows, bd.xRows) << "W segment " << wg;
+        for (int c = load.firstC; c < p.ci; ++c) {
+            ++channelLoads[(size_t)c];
+        }
+        for (int c = 0; c < p.ci; ++c) {
+            EXPECT_EQ(channelLoads[(size_t)c], 1) << "input channel " << c;
+        }
+
+        const int conv1MmadCalls = bd.t1.n * g.l0bChunks1 * g.tilesPerChunk1;
+        EXPECT_EQ(conv1MmadCalls, 18) << "W segment " << wg;
+        const long long scheduledMacs = (long long)S::Align(S::TileRows(bd.t1, 0), S::MMAD_M0) *
+                                        g.k1 * S::Align(p.cout1, S::MMAD_M0);
+        const long long originalMacs = (long long)S::Align(bd.m1, S::MMAD_M0) *
+                                       g.k1 * S::Align(p.cout1, S::MMAD_M0);
+        EXPECT_EQ(scheduledMacs, originalMacs) << "W segment " << wg;
     }
 }

@@ -53,12 +53,12 @@
  *
  * MTE2 的排布
  * ----------
- * W-split 且 w1 常驻 L0B 时，tiling 把原来的单个 conv1 M tile 切成两拍。切点是
- * 16 个 M 位置对齐的，因此不增加 Cube 的对齐后计算量，同时第二拍 Fixpipe 的
- * L1 目的地址也是 512 B 对齐。kernel 只搬第一拍需要的输入行，然后在这拍的
- * MTE1/Cube 期间预取剩余行；每个输入字节和每个输出位置仍只处理一次。
+ * W-split 且 w1 常驻 L0B 时，MTE2 按输入通道/K 切 fmap，不切 conv1 的 M。
+ * K 的最内层是输入通道，因此先搬 tileK1 个通道正好够第一条 img2col/MMAD；
+ * 第一条仍使用原来的完整 M，运行期间再搬剩余通道。这样 conv1 的 M tile 数、
+ * img2col/MMAD 数和对齐后的 Cube 工作量都与优化前完全相同，fmap 字节也只搬一次。
  *
- * w2 和第二拍 fmap 由一条 MTE1->MTE2 反向事件启动：第一条 img2col 退役后
+ * w2 和剩余 fmap 通道由一条 MTE1->MTE2 反向事件启动：第一条 img2col 退役后
  * 才允许这两笔 MTE2 开始。仅在 C++ 里把 MTE2->MTE1 wait 写到 w2 之前不够，
  * ccec 会合法地把互相独立的 w2 MTE2 重排到该 wait 之前；反向硬件事件才能
  * 把「conv1 已经开始」变成编译器不能跨过的真依赖。
@@ -89,37 +89,29 @@ __aicore__ inline void MmadBarrier()
 #endif
 }
 
-// A conv1 M tile may cover one or more complete output rows.  Return the
-// number of real fmap rows that must have arrived for its last output row.
-// Padding is virtual and therefore does not trigger a GM load.
-__aicore__ inline int FmRowsForConv1Tile(const S::BandLite& bd, const S::TileSpec& tiles, int tile,
-                                        int stride1, int kh)
-{
-    const int mLast = S::TileRow0(tiles, tile) + S::TileRows(tiles, tile) - 1;
-    const int outRowLast = mLast / bd.wSub;
-    const int rows = outRowLast * stride1 - bd.padT1 + kh;
-    return Min(bd.xRows, Max(0, rows));
-}
-
-// Load a previously-unloaded row interval into its final NC1HWC0 position.
-// The destination C1 stride always describes the whole band, so later rows can
-// be appended without moving or rewriting the prefix already consumed by MTE1.
+// Load a disjoint input-channel interval into its final NC1HWC0 C1 strips.
+// cBegin/channels are C0 aligned.  The source advances by a complete NCHW
+// channel plane while the destination advances by the complete band position
+// count, so a second call appends C1 strips without touching the first prefix.
 template <typename T>
-__aicore__ inline void LoadFmRows(LocalTensor<T> fm, GlobalTensor<T> x, int xImgBase, const S::BandLite& bd,
-                                 int ci, int hi, int wi, int c0, int row0, int rows)
+__aicore__ inline void LoadFmChannels(LocalTensor<T> fm, GlobalTensor<T> x, int xImgBase,
+                                     const S::BandLite& bd, int hi, int wi, int c0,
+                                     int cBegin, int channels)
 {
-    if (rows <= 0) {
+    if (channels <= 0) {
         return;
     }
     const int posAll = bd.xRows * bd.wIn;
+    const int dstC1Base = cBegin / c0 * posAll * c0;
+    const int srcCBase = xImgBase + cBegin * hi * wi;
     if (bd.wIn == wi) {
-        GM2L1_DN2NZ(fm[row0 * bd.wIn * c0], x[xImgBase + (bd.xRow0 + row0) * wi], ci, rows * wi, hi * wi,
+        GM2L1_DN2NZ(fm[dstC1Base], x[srcCBase + bd.xRow0 * wi], channels, bd.xRows * wi, hi * wi,
                     posAll);
         return;
     }
-    for (int r = row0; r < row0 + rows; ++r) {
-        GM2L1_DN2NZ(fm[r * bd.wIn * c0], x[xImgBase + (bd.xRow0 + r) * wi + bd.xCol0], ci, bd.wIn,
-                    hi * wi, posAll);
+    for (int r = 0; r < bd.xRows; ++r) {
+        GM2L1_DN2NZ(fm[dstC1Base + r * bd.wIn * c0],
+                    x[srcCBase + (bd.xRow0 + r) * wi + bd.xCol0], channels, bd.wIn, hi * wi, posAll);
     }
 }
 
@@ -209,7 +201,8 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     SEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_L1FREE0> l1Free0;
     SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY0> l1Ready0;
     SEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_L1FREE1> l1Free1;
-    // Reverse edge used once per streamed chunk: MTE2 may enqueue w2/next-fmap
+    // Reverse edge used once per streamed chunk: MTE2 may enqueue the remaining
+    // fmap channel strips and w2
     // only after conv1's first img2col has actually reached MTE1.
     SEvent<PIPE_MTE1, PIPE_MTE2, false, EVID_MTE2LAUNCH> mte2Launch;
     DEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY1_A, EVID_L1READY1_B> l1Ready1;
@@ -383,20 +376,18 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // 的图读。两者必须是同一个量 —— 见 geometry.h 顶部那段布局恒等式。
         const int midM = bd.m1;
 
-        // ---- A phase: publish only the fmap prefix required by conv1 tile 0 ----
-        // Two-beat W-split tiles use a monotonic prefix.  Other geometries keep
-        // the original one-shot load, so row-only/folded-weight cases are unchanged.
+        // ---- A phase: publish only the channels needed by conv1 K tile 0 ----
+        // The M tile remains unchanged.  Other geometries keep the original
+        // one-shot fmap load, so their instruction stream is unchanged.
         l1Free1.wait();
-        const bool streamFm = bd.t1.splitFirst != 0;
-        int fmRowsLoaded = streamFm ? FmRowsForConv1Tile(bd, bd.t1, 0, stride1, kh) : bd.xRows;
-        LoadFmRows(fm, x, xImgBase, bd, ci, hi, wi, c0, 0, fmRowsLoaded);
-        if (fmRowsLoaded > 0) {
-            l1Ready1.set();
-            // Emit the consumer wait immediately.  Placing w2 before this wait made
-            // the real 5102 front end drain w2 before conv1 became runnable.
-            l1Ready1.wait();
-        }
-        bool fmRowsPending = false;
+        const S::FmLoadSpec fmLoad = S::MakeFmLoadSpec(ci, c0, tileK1, l0bChunks1, nwseg, bd.t1.n);
+        const bool streamFm = fmLoad.n == 2;
+        LoadFmChannels(fm, x, xImgBase, bd, hi, wi, c0, 0, fmLoad.firstC);
+        l1Ready1.set();
+        // Emit the consumer wait immediately.  Placing w2 before this wait made
+        // the real 5102 front end drain w2 before conv1 became runnable.
+        l1Ready1.wait();
+        bool fmChannelsPending = false;
 
         // If conv1 has no work beyond its first img2col, there is nothing with
         // which w2 could overlap.  Keep that degenerate case as an eager load;
@@ -443,13 +434,6 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             const int m0_1 = S::TileRow0(bd.t1, ct);
             const int mCt = S::TileRows(bd.t1, ct);
 
-            // The previous tile issued this wait's producer while its own
-            // MTE1/Cube chain was running.  Two alternating event IDs prevent a
-            // fast MTE2 producer from overwriting an unconsumed credit.
-            if (rep1 == 0 && fmRowsPending) {
-                l1Ready1.wait();
-                fmRowsPending = false;
-            }
             for (int hc = 0; hc < l0bChunks1; ++hc) {
                 if (!w1Resident) {
                     if (l0bFirst) {
@@ -466,6 +450,14 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                 for (int t = 0; t < tilesPerChunk1; ++t) {
                     const int kLocal = t * tileK1;                  // L0B 里的偏移（本段之内）
                     const int k0 = hc * l0bChunkK1 + kLocal;        // 全局 K 偏移，给 img2col
+                    const bool firstConv1Op = rep1 == 0 && ct == 0 && hc == 0 && t == 0;
+                    // K tile 1 is the first consumer of the remaining channel
+                    // strips.  Its wait can overlap the first full-M MMAD.  The
+                    // DEvent alternates IDs for the prefix/remainder credits.
+                    if (fmChannelsPending && !firstConv1Op) {
+                        l1Ready1.wait();
+                        fmChannelsPending = false;
+                    }
                     // 「除了本 chunk 的第一次」才 set。写成「除了 t == 0」的话每进
                     // 一个 ct 就欠一个信用，很快把 preset 的 2 个耗尽，MTE1 流水永久
                     // 挂死 —— 8 个核整齐地停在同一条指令上，表现为 aicore timeout 而
@@ -484,23 +476,22 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                     // Source order alone was insufficient: ccec legally moved the
                     // independent w2 MTE2 ahead of the earlier MTE1 wait.  This
                     // reverse event is a real hardware dependency, so both w2 and
-                    // the remaining fmap rows start only after img2col 0 retires.
+                    // the remaining fmap channels start only after img2col 0 retires.
                     if (rep1 == 0 && ct == 0 && hc == 0 && t == 0 && (delayW2 || streamFm)) {
                         mte2Launch.set();
                         mte2Launch.wait();
+                        // Keep conv1's dependency first on the sequential MTE2
+                        // pipe.  MTE1 may consume the remainder-ready credit while
+                        // the following w2 transfer continues in parallel.
+                        if (streamFm) {
+                            LoadFmChannels(fm, x, xImgBase, bd, hi, wi, c0, fmLoad.firstC,
+                                           ci - fmLoad.firstC);
+                            l1Ready1.set();
+                            fmChannelsPending = true;
+                        }
                         if (delayW2) {
                             GM2L1(w2l1, w2, 1, g.w2Elems * ELEM_BYTES / 32, 0, 0);
                             l1ReadyW2.set();
-                        }
-                        if (streamFm && bd.t1.n > 1) {
-                            const int rowsNeeded = FmRowsForConv1Tile(bd, bd.t1, 1, stride1, kh);
-                            if (rowsNeeded > fmRowsLoaded) {
-                                LoadFmRows(fm, x, xImgBase, bd, ci, hi, wi, c0, fmRowsLoaded,
-                                           rowsNeeded - fmRowsLoaded);
-                                fmRowsLoaded = rowsNeeded;
-                                l1Ready1.set();
-                                fmRowsPending = true;
-                            }
                         }
                     }
                     l0Ready1.wait();
