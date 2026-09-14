@@ -845,6 +845,8 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
     uint32_t blockLen = curSingleN * sizeof(mmT);
     extParams.blockLen = blockLen;
     padExtParams.leftPadding = 0;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+    // A5 (arch35) 独有路径：float mmT 直写偏移 0 免 Cast；A2/A3 的 mmT 仅 half/bf16，直接走公共路径
     if constexpr (IsSameType<mmT, float>::value) {
         // float mmT: DataCopyPad writes directly to offset 0, no Cast needed (float->float is identity).
         // The original half/bf16 path writes to [mmOutputOffset] then Cast in-place to [0],
@@ -855,7 +857,9 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
         DataCopyPad(vocabParallelLogitsOutTensor.template ReinterpretCast<mmT>(), mmOutTensor_[outOffset], extParams,
                     padExtParams);
         PIPE_MTE2_V();
-    } else {
+    } else
+#endif
+    {
         // half/bf16 mmT: DataCopyPad to upper half of buffer, then Cast (16-bit->32-bit) to lower half.
         LocalTensor<uint16_t> tmpTensor = vocabParallelLogitsOutTensor
                                               .template ReinterpretCast<uint16_t>()[mmOutputOffset];
