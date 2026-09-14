@@ -3,9 +3,17 @@
 """
 cla_gate_quant 精度测试 —— 典型 shape 全场景
 
-用例 shape 来自同目录 `典型shape.csv`
-（列: T,N,D,size_MB,类别,range_name,out_low,out_high,gate_low,gate_high,备注），
-其余入参自动组合:
+用例 shape 来自同目录 `典型shape.csv`，字段：
+
+    T,N,D,size_MB,类别,range_name,out_low,out_high,gate_low,gate_high,备注
+
+每个 shape 会按 `range_name / out_low / out_high / gate_low / gate_high`
+构造输入；没有 range 列的旧 CSV 会回退到默认：
+
+    out  : (-2.0, 2.0)
+    gate : (-8.0, 8.0)
+
+合法通路：
 
     axis         : dual(双轴)   / single(单轴)
     quant        : fp8(35=e5m2, 36=e4m3fn) / fp4(40=e2m1, 41=e1m2)
@@ -13,10 +21,44 @@ cla_gate_quant 精度测试 —— 典型 shape 全场景
     scale_alg    : fp8 -> {0,1};   fp4 -> {0}
     round_mode   : fp8 -> {rint};  fp4 -> {rint, floor, round}
 
-其中 scale_alg / round_mode 的可选值按 dst_type 自动裁剪（依据 TTK general CSV
-里实际存在的组合），因此不会产生非法组合。
+其中 scale_alg / round_mode 的可选值按 dst_type 自动裁剪，
+因此不会产生非法组合。
 
-不带任何参数时 = 跑全部场景（单轴+双轴 × FP8+FP4）。
+默认通路策略为“交叉轮转”，避免每个 shape 都做 40 路全交叉：
+
+    --path-mode rotate
+    --paths-per-shape 4
+
+即：
+
+  * 每个 shape 只跑 4 条通路
+  * 通路参数在不同 shape 间轮转
+  * 全部 shape 合并后仍覆盖全部 40 条合法通路
+  * 典型 shape 默认 204 × 4 = 816 个用例
+  * 泛化 shape 默认 816 × 4 = 3264 个用例
+
+如果需要每个 shape 都跑全部合法通路：
+
+    --path-mode full
+
+随机种子默认按 case 名稳定生成：
+
+    --seed-mode name
+
+因此同一个 case 在“单跑 / 全量 / 过滤后”输入数据一致，方便复现问题。
+旧行为按用例顺序生成 seed，可用：
+
+    --seed-mode index
+
+如果要强制指定实际 seed（常用于单 case 复现）：
+
+    --case-seed 20281905
+
+特殊值 range：
+
+  * `special_block_mix`：同一 tensor 内 row/col 32 block 同时包含
+    “单异常 block”和“多异常 block”，异常值为 inf/-inf/nan
+  * `special_gate`：只注入 gate 前 32 个元素，覆盖 inf/-inf/nan/0/-0
 
 对每个用例:
   1. 融合算子实现:
@@ -31,8 +73,19 @@ cla_gate_quant 精度测试 —— 典型 shape 全场景
 摘要、首次差异详情以及本次运行的汇总字段，方便保存记录和直接阅读/筛选。
 也可以用 --report 指定固定路径，或传一个目录自动在目录内生成时间戳文件。
 
+如果需要保存输入和输出张量用于离线分析，加 --dump-dir，例如：
+
+    --dump-dir ./dump_T129_N17_D128
+
+会为每个用例生成：
+
+    inputs.pt
+    fused_outputs.pt
+    golden_outputs.pt
+    meta.json
+
 用法示例:
-  # 全场景（默认）
+  # 默认交叉轮转（每 shape 4 条通路）
   python test_precision_typical_shapes.py
 
   # 只看要跑多少用例，不执行
@@ -57,6 +110,12 @@ cla_gate_quant 精度测试 —— 典型 shape 全场景
   python test_precision_typical_shapes.py \
     --range-name special_block_mix,special_gate
 
+  # 默认每个 shape 交叉跑 4 条通路，减少用例量
+  python test_precision_typical_shapes.py --paths-per-shape 4
+
+  # 每个 shape 跑全部 40 条合法通路
+  python test_precision_typical_shapes.py --path-mode full
+
   # 只跑指定 case 名
   python test_precision_typical_shapes.py \
     --case-name ClaGateQuant_dual_bfloat16_e5m2_alg0_rint_T1_N64_D128
@@ -64,6 +123,9 @@ cla_gate_quant 精度测试 —— 典型 shape 全场景
 
 import argparse
 import csv
+import hashlib
+import json
+import re
 import sys
 import time
 from datetime import datetime
@@ -398,6 +460,82 @@ def _mismatch_brief(mismatches):
     return "; ".join(parts)
 
 
+def _tensor_info(tensor):
+    return {
+        "shape": list(tensor.shape),
+        "dtype": str(tensor.dtype),
+    }
+
+
+def _safe_case_name(case_name):
+    return re.sub(r"[^0-9A-Za-z_.-]+", "_", case_name)
+
+
+def _dump_case_data(dump_root, idx, case, seed, device, inputs, fused, golden,
+                    mismatches, error):
+    """把单个用例的输入、融合输出、golden 输出保存到磁盘。
+
+    目录结构：
+      <dump_root>/<idx:04d>_<case_name>/
+        inputs.pt
+        fused_outputs.pt
+        golden_outputs.pt
+        meta.json
+    """
+    dump_root = Path(dump_root)
+    case_dir = dump_root / f"{idx:04d}_{_safe_case_name(case['name'])}"
+    case_dir.mkdir(parents=True, exist_ok=True)
+
+    input_names = ("global_out", "local_out", "global_gate_logits", "local_gate_logits")
+    input_data = {"case": case["name"], "seed": seed}
+    for name, tensor in zip(input_names, inputs):
+        input_data[name] = tensor.detach().cpu()
+
+    torch.save(input_data, str(case_dir / "inputs.pt"))
+
+    output_names = ("row_data", "row_scale", "col_data", "col_scale")
+    if fused is not None:
+        torch.save(
+            {name: tensor.detach().cpu() for name, tensor in zip(output_names, fused)},
+            str(case_dir / "fused_outputs.pt"),
+        )
+    if golden is not None:
+        torch.save(
+            {name: tensor.detach().cpu() for name, tensor in zip(output_names, golden)},
+            str(case_dir / "golden_outputs.pt"),
+        )
+
+    meta = {
+        "case": case["name"],
+        "index": idx,
+        "seed": seed,
+        "device": device,
+        "axis": case.get("axis"),
+        "dual_axis_flag": case.get("dual_axis_flag"),
+        "input_dtype": case.get("input_dtype"),
+        "dst_type": case.get("dst_type"),
+        "scale_alg": case.get("scale_alg"),
+        "round_mode": case.get("round_mode"),
+        "T": case.get("T"), "N": case.get("N"), "D": case.get("D"),
+        "K": (case.get("N") or 0) * (case.get("D") or 0),
+        "range_name": case.get("range_name"),
+        "out_range": list(case.get("out_range", [])),
+        "gate_range": list(case.get("gate_range", [])),
+        "inputs": {name: _tensor_info(t) for name, t in zip(input_names, inputs)},
+        "fused": ({name: _tensor_info(t) for name, t in zip(output_names, fused)}
+                  if fused is not None else None),
+        "golden": ({name: _tensor_info(t) for name, t in zip(output_names, golden)}
+                   if golden is not None else None),
+        "status": "ERROR" if error else ("FAIL" if mismatches else "PASS"),
+        "mismatch_brief": _mismatch_brief(mismatches) if mismatches else "",
+        "error": str(error) if error else "",
+    }
+    with open(case_dir / "meta.json", "w", encoding="utf-8") as f:
+        json.dump(meta, f, ensure_ascii=False, indent=2)
+
+    return case_dir
+
+
 def _resolve_report_path(raw_report, script_dir, shape_file, run_id):
     """Resolve the result CSV path.
 
@@ -479,40 +617,113 @@ def load_shapes(shape_file):
     return shapes
 
 
-def build_cases(shapes, axes, dst_types, dtype_names, alg_filter, round_filter):
-    """按 shape × 参数矩阵展开用例。"""
-    cases = []
-    for sh in shapes:
-        t, n, d = sh["T"], sh["N"], sh["D"]
-        for axis in axes:
-            dual = (axis == "dual")
-            for dst_type in dst_types:
-                attrs = SUPPORTED_ATTRS[dst_type]
-                for dtype_name in dtype_names:
-                    for alg in attrs["scale_alg"]:
-                        if alg_filter is not None and alg not in alg_filter:
+def _build_valid_paths(axes, dst_types, dtype_names, alg_filter, round_filter):
+    paths = []
+    for axis in axes:
+        dual = (axis == "dual")
+        for dst_type in dst_types:
+            attrs = SUPPORTED_ATTRS[dst_type]
+            for dtype_name in dtype_names:
+                for alg in attrs["scale_alg"]:
+                    if alg_filter is not None and alg not in alg_filter:
+                        continue
+                    for rm in attrs["round_mode"]:
+                        if round_filter is not None and rm not in round_filter:
                             continue
-                        for rm in attrs["round_mode"]:
-                            if round_filter is not None and rm not in round_filter:
-                                continue
-                            cases.append({
-                                "name": (f"ClaGateQuant_{axis}_{dtype_name}_"
-                                         f"{DST_NAME[dst_type]}_alg{alg}_{rm}"
-                                         f"_T{t}_N{n}_D{d}"),
-                                "axis": axis,
-                                "dual_axis_flag": dual,
-                                "input_dtype": dtype_name,
-                                "dst_type": dst_type,
-                                "scale_alg": alg,
-                                "round_mode": rm,
-                                "T": t, "N": n, "D": d,
-                                "note": sh["note"],
-                                "category": sh.get("category", ""),
-                                "size_MB": sh.get("size_MB", ""),
-                                "range_name": sh.get("range_name", "default"),
-                                "out_range": sh.get("out_range", DEFAULT_RANGES["out"]),
-                                "gate_range": sh.get("gate_range", DEFAULT_RANGES["gate"]),
-                            })
+                        paths.append({
+                            "axis": axis,
+                            "dual_axis_flag": dual,
+                            "input_dtype": dtype_name,
+                            "dst_type": dst_type,
+                            "scale_alg": alg,
+                            "round_mode": rm,
+                        })
+    return paths
+
+
+def _select_rotated_paths(paths, shape_index, paths_per_shape):
+    """从合法路径池里为单个 shape 选一组交叉轮转路径。
+
+    取路径下标为：
+
+        (shape_index + k * step) % total,  step = total // paths_per_shape
+
+    这样保证：
+      1. 同一个 shape 内尽量不重复选同一条路径；
+      2. 不同 shape 的起始下标错开；
+      3. 全部 shape 合并后覆盖 paths 池中的全部合法通路。
+    """
+    total = len(paths)
+    count = min(max(1, paths_per_shape), total)
+    step = max(1, total // count)
+    selected, seen = [], set()
+    k = 0
+    while len(selected) < count and k < total * 2 + 2:
+        idx = (shape_index + k * step) % total
+        if idx not in seen:
+            seen.add(idx)
+            selected.append(paths[idx])
+        k += 1
+    return selected
+
+
+def _case_seed(base_seed, case_name, case_index, seed_mode):
+    """生成用例随机种子。
+
+    seed_mode=name:
+      由 case 名做稳定 hash，和用例顺序、单跑/全量/过滤条件无关，
+      同一个 case 在任何运行方式下输入数据一致。
+
+    seed_mode=index:
+      旧行为，base_seed + index*1000；用例顺序或过滤条件变化时输入会变。
+    """
+    if seed_mode == "index":
+        return base_seed + case_index * 1000
+    digest = hashlib.sha256(case_name.encode("utf-8")).digest()
+    offset = int.from_bytes(digest[:8], "big") % (2 ** 31 - 1)
+    return (base_seed + offset) % (2 ** 31 - 1)
+
+
+def build_cases(shapes, axes, dst_types, dtype_names, alg_filter, round_filter,
+                path_mode="rotate", paths_per_shape=4):
+    """按 shape × 通路展开用例。
+
+    path_mode:
+      full   : 每个 shape 都跑全部合法通路（原始行为）
+      rotate : 每个 shape 只跑 paths_per_shape 条通路，参数值在不同 shape
+               间交叉轮转；全量 shape 合并后仍覆盖全部合法通路。
+    """
+    valid_paths = _build_valid_paths(axes, dst_types, dtype_names, alg_filter, round_filter)
+    if not valid_paths:
+        return []
+
+    cases = []
+    for shape_index, sh in enumerate(shapes):
+        t, n, d = sh["T"], sh["N"], sh["D"]
+        if path_mode == "full":
+            selected_paths = valid_paths
+        else:
+            selected_paths = _select_rotated_paths(valid_paths, shape_index, paths_per_shape)
+
+        for path in selected_paths:
+            cases.append({
+                "name": (f"ClaGateQuant_{path['axis']}_{path['input_dtype']}_"
+                         f"{DST_NAME[path['dst_type']]}_alg{path['scale_alg']}_"
+                         f"{path['round_mode']}_T{t}_N{n}_D{d}"),
+                "axis": path["axis"],
+                "dual_axis_flag": path["dual_axis_flag"],
+                "input_dtype": path["input_dtype"],
+                "dst_type": path["dst_type"],
+                "scale_alg": path["scale_alg"],
+                "round_mode": path["round_mode"],
+                "T": t, "N": n, "D": d,
+                "note": sh["note"],
+                "category": sh.get("category", ""),
+                "size_MB": sh.get("size_MB", ""),
+                "range_name": sh.get("range_name", "default"),
+                "out_range": sh.get("out_range", DEFAULT_RANGES["out"]),
+                "gate_range": sh.get("gate_range", DEFAULT_RANGES["gate"]),
+            })
     return cases
 
 
@@ -536,6 +747,13 @@ def _describe(args, shapes, cases):
     print(f"input dtype : {', '.join(args.dtype_list)}")
     print(f"scale_alg   : {args.scale_alg if args.scale_alg is not None else '按 dst_type 自动裁剪'}")
     print(f"round_mode  : {args.round_mode if args.round_mode is not None else '按 dst_type 自动裁剪'}")
+    effective_path_mode = getattr(args, "effective_path_mode", args.path_mode)
+    print(f"path mode   : {effective_path_mode}"
+          + (f" ({args.paths_per_shape} paths/shape)" if effective_path_mode == "rotate" else ""))
+    if args.case_seed >= 0:
+        print(f"seed mode   : case-seed={args.case_seed} (forced)")
+    else:
+        print(f"seed mode   : {args.seed_mode} (base={args.seed})")
     def _range_text(name, out_range, gate_range):
         if name == "special_block_mix":
             return f"{name}:out 32-block single+multi=inf/-inf/nan, gate{gate_range}"
@@ -574,7 +792,7 @@ def main():
     parser.add_argument("--quant", choices=("fp8", "fp4", "all"), default="all",
                         help="量化输出类型 fp8/fp4/全部，默认 all")
 
-    # ---- 其余入参（默认自动组合）----
+    # ---- 其余通路入参（rotate 模式下在不同 shape 间交叉轮转）----
     parser.add_argument("--input-dtype", choices=("bf16", "fp16", "all"), default="all",
                         help="输入 dtype，默认 all (bf16+fp16)")
     parser.add_argument("--dst-type", default="all",
@@ -596,17 +814,28 @@ def main():
                         help="只取前 N 个 shape（0=全部）")
     parser.add_argument("--limit", type=int, default=0,
                         help="只跑前 N 个用例（0=全部）")
+    parser.add_argument("--path-mode", choices=("full", "rotate"), default="rotate",
+                        help="full=每个 shape 跑全部合法通路；rotate=每个 shape 按路径池交叉轮转")
+    parser.add_argument("--paths-per-shape", type=int, default=4,
+                        help="rotate 模式下每个 shape 跑的通路数（默认 4）")
     parser.add_argument("--case-name", default="",
                         help="只跑指定 case 名，多个用逗号分隔；先精确匹配，再子串匹配")
     parser.add_argument("--max-elems", type=int, default=0,
                         help="跳过元素数超过该值的用例（0=不限制）")
     parser.add_argument("--device", type=int, default=6, help="NPU device id")
     parser.add_argument("--seed", type=int, default=20260905, help="随机种子基数")
+    parser.add_argument("--seed-mode", choices=("name", "index"), default="name",
+                        help="name=按 case 名稳定生成 seed，单跑/全量一致；"
+                             "index=旧行为，按用例序号生成 seed")
+    parser.add_argument("--case-seed", type=int, default=-1,
+                        help="强制指定实际随机种子；配合 --case-name 单 case 复现，-1=不强制")
     parser.add_argument("--fail-fast", action="store_true", help="遇到第一个失败即停止")
     parser.add_argument("--quiet", action="store_true", help="只打印失败用例")
     parser.add_argument("--report", default="",
                         help="结果 CSV 路径；默认 <script_dir>/cla_gate_quant_precision_<shape>_<时间戳>.csv，"
                              "可传目录以自动生成时间戳文件名")
+    parser.add_argument("--dump-dir", default="",
+                        help="保存输入/融合输出/golden输出到目录（建议配合 --case-name 单用例使用）")
     parser.add_argument("--dry-run", action="store_true",
                         help="只打印用例矩阵和数量，不执行（不需要 NPU）")
 
@@ -686,7 +915,11 @@ def main():
     if args.shape_limit > 0:
         shapes = shapes[:args.shape_limit]
 
-    cases = build_cases(shapes, args.axis_list, dst_types, dtype_names, alg_filter, round_filter)
+    # case-name 可能来自 full 矩阵；指定 case-name 时临时用 full 展开，之后再过滤。
+    build_path_mode = "full" if args.case_name.strip() else args.path_mode
+    args.effective_path_mode = build_path_mode
+    cases = build_cases(shapes, args.axis_list, dst_types, dtype_names, alg_filter, round_filter,
+                        path_mode=build_path_mode, paths_per_shape=args.paths_per_shape)
 
     if args.case_name.strip():
         wanted = [x.strip() for x in args.case_name.split(",") if x.strip()]
@@ -740,7 +973,8 @@ def main():
     failures = []
     for idx, case in enumerate(cases, 1):
         case_start = time.perf_counter()
-        seed = args.seed + idx * 1000
+        seed = args.case_seed if args.case_seed >= 0 else _case_seed(
+            args.seed, case["name"], idx, args.seed_mode)
         global_out, local_out, global_gate, local_gate = _make_case_inputs(case, seed)
         go = global_out.to(device)
         lo = local_out.to(device)
@@ -749,6 +983,8 @@ def main():
 
         status, detail = "PASS", ""
         failed_outputs, mismatch_brief = "", ""
+        fused = golden = mismatches = None
+        case_error = None
         try:
             fused = cann_ops_nn.cla_gate_quant(
                 go, lo, gg, lg,
@@ -783,8 +1019,19 @@ def main():
         except Exception as exc:  # noqa: BLE001
             status, detail = "ERROR", f"exception: {exc}"
             failed_outputs = "EXCEPTION"
+            case_error = exc
             failures.append((case, detail))
             print(f"[ERROR] ({idx}/{len(cases)}) {case['name']}: {exc}")
+
+        if args.dump_dir:
+            try:
+                case_dir = _dump_case_data(
+                    args.dump_dir, idx, case, seed, device,
+                    (global_out, local_out, global_gate, local_gate),
+                    fused, golden, mismatches, case_error)
+                print(f"[INFO] 用例数据已保存: {case_dir}")
+            except Exception as exc:  # noqa: BLE001
+                print(f"[WARN] 保存用例数据失败: {exc}")
 
         case_range_name = case.get("range_name", "")
         if case_range_name == "special_block_mix":

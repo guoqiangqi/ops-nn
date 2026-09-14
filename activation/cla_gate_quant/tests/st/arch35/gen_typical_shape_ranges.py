@@ -6,11 +6,15 @@
 行为：
   * 读取同目录 典型shape.csv 的 T,N,D,备注
   * 按泛化 range 池轮流分配 range_name / out range / gate range
-  * 新增 size_MB,类别 列
+  * 输出列：T,N,D,size_MB,类别,range_name,out_low,out_high,gate_low,gate_high,备注
   * 直接覆盖写回 典型shape.csv（可另存）
 
 之后 test_precision_typical_shapes.py 会自动读取这些 range 列，
 无需再固定使用 out(-2,2) / gate(-8,8)。
+
+默认测试通路使用 test_precision_typical_shapes.py 的 rotate 模式，
+即每个 shape 跑 4 条通路、不同 shape 交叉覆盖全部合法通路；
+需要全通路时使用 `--path-mode full`。
 
 用法:
     python gen_typical_shape_ranges.py

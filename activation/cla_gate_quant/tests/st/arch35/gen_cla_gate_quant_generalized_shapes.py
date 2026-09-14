@@ -47,8 +47,9 @@ EDGE_PAIRS = (
     ("多 row split，N 最大", ((129, 128, 128), (129, 128, 256))),
 )
 
-# 输入 range 泛化池。每个 shape 轮流分配一个 range，因此全量跑时会覆盖
-# 小值、极小值、大值、宽动态、全正、全负和非对称 range。
+# 输入 range 泛化池。每个 shape 轮流分配一个 range；默认 rotate 通路模式下，
+# 全部 shape 合并后仍覆盖小值、极小值、大值、宽动态、全正、全负、
+# 非对称以及 special_block_mix / special_gate。
 # 格式: (range_name, out_range, gate_range)
 RANGE_POOLS = (
     ("standard", (-2.0, 2.0), (-8.0, 8.0)),

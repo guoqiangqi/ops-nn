@@ -392,28 +392,24 @@ __aicore__ inline void ClaGateQuantCommonBase<xDtype, rowDataDtype, roundMode, s
     // issuing and releasing it independently lets the vector start on the gate as
     // soon as it lands instead of waiting behind the two large activation bursts.
     LocalTensor<xDtype> gateInput = gateInQueue_.template AllocTensor<xDtype>();
-    // Per-head gate scalars, one contiguous array per head.
-    for (int64_t h = 0; h < tile.headsPerRowInBlock; ++h) {
-        int64_t gateOffset = tile.absRowStart * headCount_ + headIdx + h;
-        if (headCount_ == 1) {
-            // With a single head, all rows' gate scalars are contiguous in GM.
-            DataCopyExtParams gateCopy = {1, static_cast<uint32_t>(tile.calcRow * sizeof(xDtype)), 0, 0, 0};
-            DataCopyPad<xDtype, AscendC::PaddingMode::Compact>(gateInput[h * tileRowCount_], globalGateGm_[gateOffset],
-                                                               gateCopy, pad);
-            DataCopyPad<xDtype, AscendC::PaddingMode::Compact>(gateInput[gateSideOffset_ + h * tileRowCount_],
-                                                               localGateGm_[gateOffset], gateCopy, pad);
-        } else {
-            // Same strided copy works for both full and partial column tiles:
-            // each burst fetches the same head's gate value from tile.calcRow rows.
-            DataCopyExtParams gateCopy = {static_cast<uint16_t>(tile.calcRow),
-                                          static_cast<uint32_t>(sizeof(xDtype)),
-                                          static_cast<uint32_t>((headCount_ - 1) * sizeof(xDtype)), 0, 0};
-            DataCopyPad<xDtype, AscendC::PaddingMode::Compact>(gateInput[h * tileRowCount_], globalGateGm_[gateOffset],
-                                                               gateCopy, pad);
-            DataCopyPad<xDtype, AscendC::PaddingMode::Compact>(gateInput[gateSideOffset_ + h * tileRowCount_],
-                                                               localGateGm_[gateOffset], gateCopy, pad);
-        }
+    // The tile covers one D=256 head or one/two D=128 heads.  Copy all heads
+    // covered by a row together, preserving GM's row-major gate order in UB:
+    // [row0_head0, row0_head1, row1_head0, row1_head1, ...].  This turns a full
+    // D=128 tile from two MTE2 commands per side into one; its dedicated VF
+    // consumes the interleaved layout directly, so no UB transpose is needed.
+    int64_t gateOffset = tile.absRowStart * headCount_ + headIdx;
+    uint32_t headsBytes = static_cast<uint32_t>(tile.headsPerRowInBlock * sizeof(xDtype));
+    DataCopyExtParams gateCopy;
+    if (headCount_ == tile.headsPerRowInBlock) {
+        // The tile covers every head, hence all selected rows are contiguous.
+        gateCopy = {1, static_cast<uint32_t>(tile.calcRow) * headsBytes, 0, 0, 0};
+    } else {
+        gateCopy = {static_cast<uint16_t>(tile.calcRow), headsBytes,
+                    static_cast<uint32_t>((headCount_ - tile.headsPerRowInBlock) * sizeof(xDtype)), 0, 0};
     }
+    DataCopyPad<xDtype, AscendC::PaddingMode::Compact>(gateInput, globalGateGm_[gateOffset], gateCopy, pad);
+    DataCopyPad<xDtype, AscendC::PaddingMode::Compact>(gateInput[gateSideOffset_], localGateGm_[gateOffset], gateCopy,
+                                                       pad);
     // Do not wait here. The DeQue() in Process is the consumer-side sync point;
     // with depth=DB_BUFFER, the next MTE2 can overlap the current vector compute.
     gateInQueue_.template EnQue(gateInput);
@@ -452,7 +448,7 @@ ClaGateQuantCommonBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeClaGat
     __ubuf__ xDtype *localGateAddr, __ubuf__ xDtype *outputAddr, uint16_t calcRows)
 {
     asc_vf_call<ComputeClaGateD128TwoHeadsVF<xDtype, rowDataDtype, roundMode, scaleAlg>>(
-        globalAddr, localAddr, globalGateAddr, localGateAddr, outputAddr, calcRows, tileRowCount_,
+        globalAddr, localAddr, globalGateAddr, localGateAddr, outputAddr, calcRows,
         (__ubuf__ uint8_t *)sigmoidBroadcastBuf_.Get<float>().GetPhyAddr(), gateSideOffset_);
 }
 
