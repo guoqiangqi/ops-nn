@@ -15,7 +15,8 @@
 ## 使用约束
 
 - 该融合规则在满足以下条件时对format为NDHWC/DHWCN且shape已知的输出新增Transpose算子：
-- Din\*Cout\*Cin不大于核数\*32\*32\*4。
+- Din等于1时，Din\*Cout\*Cin不大于核数/2\*32\*32。
+- Din大于1时，Din\*Cout\*Cin不大于核数\*32\*32\*4。
 - 该融合规则不能关闭。
 
 ## 支持的型号
