@@ -159,6 +159,13 @@ __aicore__ inline void InitFullLoadFlag(Intf* self)
         self->ctx.isA1FullLoadFlag_ = false;
         return;
     }
+    if (UseLocalWWindow<Intf>(self)) {
+        // The dedicated local-W key short-circuits here as well; windowed A1
+        // payloads keep both full-load flags off.
+        self->ctx.isB1FullLoadFlag_ = false;
+        self->ctx.isA1FullLoadFlag_ = false;
+        return;
+    }
     bool isDoutDkFullLoad = self->ctx.tiling_->dk == 1 || self->ctx.tiling_->dout == 1;
     bool baseB1Cond = self->ctx.tiling_->baseN >= self->ctx.tiling_->singleCoreCin && self->ctx.tiling_->enlarge == 1;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
@@ -371,15 +378,14 @@ __aicore__ inline void CalcMatrixByteSize(Intf* self, uint32_t& aMatrixByteSize,
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
             aMatrixByteSize = hoSize * self->ctx.tiling_->wo * self->ctx.tiling_->strideW * C04_COUT_SIZE *
                               sizeof(typename Intf::SrcAT);
-        } else if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_LOCAL_W) {
-            uint32_t localL1W = self->ctx.tiling_->baseM + self->ctx.tiling_->kwDilation - 1;
-            aMatrixByteSize = localL1W *
-                              DivHkWk<Intf>(self, self->ctx.curStepKa_ * self->ctx.tiling_->baseK) *
-                              sizeof(typename Intf::SrcAT);
         } else if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
             // 不加载L1不加载完整的hkwk时, wo无需搬一整行
             aMatrixByteSize = self->ctx.tiling_->baseM *
                               DivHkWk<Intf>(self, self->ctx.curStepKa_ * self->ctx.tiling_->baseK) *
+                              sizeof(typename Intf::SrcAT);
+        } else if (UseLocalWWindow<Intf>(self)) {
+            uint32_t localL1W = self->ctx.tiling_->baseM + self->ctx.tiling_->kwDilation - 1;
+            aMatrixByteSize = localL1W * DivHkWk<Intf>(self, self->ctx.curStepKa_ * self->ctx.tiling_->baseK) *
                               sizeof(typename Intf::SrcAT);
         } else {
             aMatrixByteSize = hoSize * self->ctx.tiling_->wo * self->ctx.tiling_->strideW *
@@ -658,7 +664,7 @@ static __aicore__ inline void UpdateCurHoSize(Intf* self)
                    (hiCal + (self->ctx.splitHkList_[self->ctx.splitIndex_] - 1) * self->ctx.tiling_->dilationH);
     }
     UpdateCurHoSizeCore<Intf>(self, endHoIdx);
-    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_LOCAL_W) {
+    if (UseLocalWWindow<Intf>(self)) {
         UpdateLocalWLoadInfo<Intf>(self, curMIdx);
     }
 }
@@ -873,6 +879,9 @@ struct Init {
 #endif
         // kernel侧通过ctx持有tiling指针，供后续全流程访问，避免向kernel内部逐层传递引用
         self->ctx.tiling_ = &(tiling);
+        // Runtime local-W gate for payloads launched through the generic
+        // GM-to-L1 key: reserved[0] is set by the host tiling.
+        self->ctx.isLocalW_ = self->ctx.tiling_->reserved[0] == 1;
         self->ctx.curEnableFullLoad_ = self->ctx.tiling_->enableFullLoad;
         if (self->ctx.tiling_->hf32Flag) {
             SetHF32Mode(true);
