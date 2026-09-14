@@ -19,7 +19,6 @@
 #include "log/log.h"
 #include "swiglu_group_quant_tiling.h"
 #include "swiglu_group_quant_hifp8_tiling.h"
-#include "swiglu_group_quant_v2_tiling.h"
 
 using namespace ge;
 namespace optiling {
@@ -45,7 +44,7 @@ ge::graphStatus TilingForSwigluGroupQuant(gert::TilingContext* context)
     if (attrs != nullptr) {
         const auto* v2Dim = attrs->GetAttrPointer<int64_t>(ATTR_INDEX_V2_DIM);
         if (v2Dim != nullptr && *v2Dim == -1) {
-            SwigluGroupQuantV2Tiling tilingObj(context);
+            SwigluGroupQuantWithAttrsTiling tilingObj(context);
             return tilingObj.DoOpTiling();
         }
         auto quantModeAttr = attrs->GetAttrPointer<int64_t>(ATTR_INDEX_QUANT_MODE);
