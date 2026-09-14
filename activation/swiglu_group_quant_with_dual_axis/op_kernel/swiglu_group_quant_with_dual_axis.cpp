@@ -12,15 +12,16 @@
 
 using namespace AscendC;
 
-extern "C" __global__ __aicore__ void swiglu_group_dual_quant(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex,
-                                                            GM_ADDR scale, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2,
-                                                            GM_ADDR mxScale2, GM_ADDR yOrigin, GM_ADDR workspace,
-                                                            GM_ADDR tiling)
+extern "C" __global__ __aicore__ void swiglu_group_quant_with_dual_axis(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex,
+                                                                         GM_ADDR scale, GM_ADDR y1,
+                                                                         GM_ADDR mxScale1, GM_ADDR y2,
+                                                                         GM_ADDR mxScale2, GM_ADDR yOrigin,
+                                                                         GM_ADDR workspace, GM_ADDR tiling)
 {
     (void)scale;
     (void)yOrigin;
     (void)workspace;
-    GET_TILING_DATA_WITH_STRUCT(SwigluGroupDualQuantTilingData, tilingData, tiling);
+    GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantWithDualAxisTilingData, tilingData, tiling);
     if (tilingData.version != 2) {
         return;
     }

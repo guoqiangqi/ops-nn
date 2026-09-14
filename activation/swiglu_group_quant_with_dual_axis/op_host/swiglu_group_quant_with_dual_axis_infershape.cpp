@@ -11,10 +11,10 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "util/shape_util.h"
-#include "swiglu_group_dual_quant_contract.h"
+#include "swiglu_group_quant_with_dual_axis_contract.h"
 
 namespace ops {
-namespace v2 = swiglu_group_dual_quant;
+namespace v2 = swiglu_group_quant_with_dual_axis;
 namespace {
 bool CheckedMul(int64_t lhs, int64_t rhs, int64_t& result)
 {
@@ -47,7 +47,7 @@ void SetEmpty(gert::Shape& shape)
 }
 } // namespace
 
-ge::graphStatus InferShape4SwigluGroupDualQuant(gert::InferShapeContext* context)
+ge::graphStatus InferShape4SwigluGroupQuantWithDualAxis(gert::InferShapeContext* context)
 {
     const gert::Shape* xShape = context->GetInputShape(v2::X);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
@@ -135,7 +135,7 @@ ge::graphStatus InferShape4SwigluGroupDualQuant(gert::InferShapeContext* context
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus InferDtype4SwigluGroupDualQuant(gert::InferDataTypeContext* context)
+ge::graphStatus InferDtype4SwigluGroupQuantWithDualAxis(gert::InferDataTypeContext* context)
 {
     context->SetOutputDataType(v2::Y1, ge::DT_FLOAT8_E4M3FN);
     context->SetOutputDataType(v2::MX_SCALE1, ge::DT_FLOAT8_E8M0);
@@ -145,7 +145,7 @@ ge::graphStatus InferDtype4SwigluGroupDualQuant(gert::InferDataTypeContext* cont
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(SwigluGroupDualQuant)
-    .InferShape(InferShape4SwigluGroupDualQuant)
-    .InferDataType(InferDtype4SwigluGroupDualQuant);
+IMPL_OP_INFERSHAPE(SwigluGroupQuantWithDualAxis)
+    .InferShape(InferShape4SwigluGroupQuantWithDualAxis)
+    .InferDataType(InferDtype4SwigluGroupQuantWithDualAxis);
 } // namespace ops

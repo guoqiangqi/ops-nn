@@ -37,14 +37,14 @@ def _npu_available():
 
 
 def _forward(x, quant_mode=5):
-    return torch.ops.cann_ops_nn.swiglu_group_dual_quant(
+    return torch.ops.cann_ops_nn.swiglu_group_quant_with_dual_axis(
         x,
         quant_mode=quant_mode,
     )
 
 
 def _forward_grouped(x, group_index):
-    return torch.ops.cann_ops_nn.swiglu_group_dual_quant(
+    return torch.ops.cann_ops_nn.swiglu_group_quant_with_dual_axis(
         x,
         group_index=group_index,
     )
@@ -71,7 +71,7 @@ def _assert_output_contract(outputs, rows, cols, quant_mode, input_dtype):
 
 def test_dispatcher_schema_defaults_to_mode_five():
     _load_package()
-    schema = str(torch.ops.cann_ops_nn.swiglu_group_dual_quant.default._schema)
+    schema = str(torch.ops.cann_ops_nn.swiglu_group_quant_with_dual_axis.default._schema)
     assert "int quant_mode=5" in schema
 
 
@@ -87,7 +87,7 @@ def test_meta_accepts_all_weight_types(weight_dtype):
     _load_package()
     x = torch.empty((3, 256), dtype=torch.float16, device="meta")
     weight = torch.empty((3,), dtype=weight_dtype, device="meta")
-    outputs = torch.ops.cann_ops_nn.swiglu_group_dual_quant(x, weight)
+    outputs = torch.ops.cann_ops_nn.swiglu_group_quant_with_dual_axis(x, weight)
     assert tuple(outputs[0].shape) == (3, 128)
 
 

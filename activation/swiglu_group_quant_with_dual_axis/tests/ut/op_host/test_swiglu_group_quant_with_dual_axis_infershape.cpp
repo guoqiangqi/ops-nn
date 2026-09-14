@@ -11,13 +11,13 @@
 #include <gtest/gtest.h>
 #include "infershape_test_util.h"
 #include "ut_op_common.h"
-#include "../../../op_graph/swiglu_group_dual_quant_proto.h"
+#include "../../../op_graph/swiglu_group_quant_with_dual_axis_proto.h"
 
 namespace {
 const Runtime2TestParam kV2RuntimeParam{{"dst_type", "quant_mode", "block_size", "round_scale", "clamp_limit",
                                          "dst_type_max", "output_origin", "dim", "alpha", "bias", "interleaved"}};
 
-void SetInput(ge::op::SwigluGroupDualQuant& op, const char* name, const std::vector<int64_t>& dims, ge::DataType dtype)
+void SetInput(ge::op::SwigluGroupQuantWithDualAxis& op, const char* name, const std::vector<int64_t>& dims, ge::DataType dtype)
 {
     ge::TensorDesc desc;
     ge::Shape shape(dims);
@@ -27,9 +27,9 @@ void SetInput(ge::op::SwigluGroupDualQuant& op, const char* name, const std::vec
     op.UpdateInputDesc(name, desc);
 }
 
-TEST(SwigluGroupDualQuantInferShape, LastDimCanonicalizesToRowsByH)
+TEST(SwigluGroupQuantWithDualAxisInferShape, LastDimCanonicalizesToRowsByH)
 {
-    ge::op::SwigluGroupDualQuant op;
+    ge::op::SwigluGroupQuantWithDualAxis op;
     SetInput(op, "x", {2, 6, 256}, ge::DT_FLOAT16);
     op.SetAttr("quant_mode", static_cast<int64_t>(5));
 
@@ -41,9 +41,9 @@ TEST(SwigluGroupDualQuantInferShape, LastDimCanonicalizesToRowsByH)
     EXPECT_EQ(op.GetOutputDesc(4).GetShape().GetDims(), std::vector<int64_t>({0}));
 }
 
-TEST(SwigluGroupDualQuantInferShape, GroupedOutputsStillCoverAllRows)
+TEST(SwigluGroupQuantWithDualAxisInferShape, GroupedOutputsStillCoverAllRows)
 {
-    ge::op::SwigluGroupDualQuant op;
+    ge::op::SwigluGroupQuantWithDualAxis op;
     SetInput(op, "x", {128, 66}, ge::DT_BF16);
     // InferShapeTest compacts disconnected optional descriptors. Connect the
     // preceding optional input so group_index keeps its production IR index 2.
@@ -57,35 +57,35 @@ TEST(SwigluGroupDualQuantInferShape, GroupedOutputsStillCoverAllRows)
     EXPECT_EQ(op.GetOutputDesc(3).GetShape().GetDims(), std::vector<int64_t>({5, 33, 2}));
 }
 
-TEST(SwigluGroupDualQuantInferShape, NonGroupExactBlockDoesNotAddPaddingRow)
+TEST(SwigluGroupQuantWithDualAxisInferShape, NonGroupExactBlockDoesNotAddPaddingRow)
 {
-    ge::op::SwigluGroupDualQuant op;
+    ge::op::SwigluGroupQuantWithDualAxis op;
     SetInput(op, "x", {128, 66}, ge::DT_FLOAT16);
 
     ASSERT_EQ(InferShapeTest(op, kV2RuntimeParam), ge::GRAPH_SUCCESS);
     EXPECT_EQ(op.GetOutputDesc(3).GetShape().GetDims(), std::vector<int64_t>({2, 33, 2}));
 }
 
-TEST(SwigluGroupDualQuantInferShape, RejectsSingleAxisMode)
+TEST(SwigluGroupQuantWithDualAxisInferShape, RejectsSingleAxisMode)
 {
-    ge::op::SwigluGroupDualQuant op;
+    ge::op::SwigluGroupQuantWithDualAxis op;
     SetInput(op, "x", {65, 66}, ge::DT_FLOAT16);
     op.SetAttr("quant_mode", static_cast<int64_t>(1));
 
     EXPECT_EQ(InferShapeTest(op, kV2RuntimeParam), ge::GRAPH_FAILED);
 }
 
-TEST(SwigluGroupDualQuantInferShape, RejectsNonLastDim)
+TEST(SwigluGroupQuantWithDualAxisInferShape, RejectsNonLastDim)
 {
-    ge::op::SwigluGroupDualQuant op;
+    ge::op::SwigluGroupQuantWithDualAxis op;
     SetInput(op, "x", {4, 256}, ge::DT_FLOAT16);
     op.SetAttr("dim", static_cast<int64_t>(0));
     EXPECT_EQ(InferShapeTest(op, kV2RuntimeParam), ge::GRAPH_FAILED);
 }
 
-TEST(SwigluGroupDualQuantInferShape, RejectsInterleaved)
+TEST(SwigluGroupQuantWithDualAxisInferShape, RejectsInterleaved)
 {
-    ge::op::SwigluGroupDualQuant op;
+    ge::op::SwigluGroupQuantWithDualAxis op;
     SetInput(op, "x", {4, 256}, ge::DT_FLOAT16);
     op.SetAttr("interleaved", true);
     EXPECT_EQ(InferShapeTest(op, kV2RuntimeParam), ge::GRAPH_FAILED);

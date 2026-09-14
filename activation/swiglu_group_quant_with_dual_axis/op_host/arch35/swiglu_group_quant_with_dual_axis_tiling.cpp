@@ -7,17 +7,17 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#include "swiglu_group_dual_quant_tiling.h"
+#include "swiglu_group_quant_with_dual_axis_tiling.h"
 
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
 #include <limits>
-#include "../swiglu_group_dual_quant_contract.h"
+#include "../swiglu_group_quant_with_dual_axis_contract.h"
 #include "../../../swiglu_group_quant/op_host/arch35/swiglu_group_quant_tiling.h"
 
 namespace optiling {
-namespace contract = ops::swiglu_group_dual_quant;
+namespace contract = ops::swiglu_group_quant_with_dual_axis;
 namespace {
 constexpr int64_t kMaxRank = 8;
 constexpr int64_t kDualRows = 64;
@@ -51,7 +51,7 @@ bool ShapeIs(const gert::Shape& shape, std::initializer_list<int64_t> dims)
 }
 } // namespace
 
-ge::graphStatus SwigluGroupDualQuantTiling::ReadPlatform()
+ge::graphStatus SwigluGroupQuantWithDualAxisTiling::ReadPlatform()
 {
     OP_CHECK_IF(SwigluGroupQuantTiling::GetPlatformInfoCommon(context_, coreCount_, ubSize_) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context_->GetNodeName(), "failed to query AIV/UB platform data"), return ge::GRAPH_FAILED);
@@ -65,7 +65,7 @@ ge::graphStatus SwigluGroupDualQuantTiling::ReadPlatform()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluGroupDualQuantTiling::ReadContract()
+ge::graphStatus SwigluGroupQuantWithDualAxisTiling::ReadContract()
 {
     const auto* xDesc = context_->GetInputDesc(contract::X);
     const auto* xShapeInfo = context_->GetInputShape(contract::X);
@@ -178,7 +178,7 @@ ge::graphStatus SwigluGroupDualQuantTiling::ReadContract()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluGroupDualQuantTiling::ValidateOutputs() const
+ge::graphStatus SwigluGroupQuantWithDualAxisTiling::ValidateOutputs() const
 {
     const ge::DataType expectedY = ge::DT_FLOAT8_E4M3FN;
     const ge::DataType expectedScale = ge::DT_FLOAT8_E8M0;
@@ -204,7 +204,7 @@ ge::graphStatus SwigluGroupDualQuantTiling::ValidateOutputs() const
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluGroupDualQuantTiling::BuildPlan()
+ge::graphStatus SwigluGroupQuantWithDualAxisTiling::BuildPlan()
 {
     // V2 numerical helpers intentionally run a full vector tile. Tail lanes are
     // zero padded and only valid columns are copied out.
@@ -234,7 +234,7 @@ ge::graphStatus SwigluGroupDualQuantTiling::BuildPlan()
     return ge::GRAPH_SUCCESS;
 }
 
-void SwigluGroupDualQuantTiling::FillTilingData()
+void SwigluGroupQuantWithDualAxisTiling::FillTilingData()
 {
     data_.set_version(2);
     data_.set_quantMode(mode_);
@@ -269,7 +269,7 @@ void SwigluGroupDualQuantTiling::FillTilingData()
     data_.set_ubPlannedBytes(plannedBytes_);
 }
 
-ge::graphStatus SwigluGroupDualQuantTiling::Commit()
+ge::graphStatus SwigluGroupQuantWithDualAxisTiling::Commit()
 {
     FillTilingData();
     context_->SetTilingKey(mode_);
@@ -282,9 +282,9 @@ ge::graphStatus SwigluGroupDualQuantTiling::Commit()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluGroupDualQuantTiling::DoOpTiling()
+ge::graphStatus SwigluGroupQuantWithDualAxisTiling::DoOpTiling()
 {
-    OP_CHECK_IF(context_ == nullptr, OP_LOGE("SwigluGroupDualQuant", "tiling context is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context_ == nullptr, OP_LOGE("SwigluGroupQuantWithDualAxis", "tiling context is null"), return ge::GRAPH_FAILED);
     if (ReadPlatform() != ge::GRAPH_SUCCESS || ReadContract() != ge::GRAPH_SUCCESS ||
         ValidateOutputs() != ge::GRAPH_SUCCESS || BuildPlan() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
@@ -292,19 +292,19 @@ ge::graphStatus SwigluGroupDualQuantTiling::DoOpTiling()
     return Commit();
 }
 
-ge::graphStatus TilingForSwigluGroupDualQuant(gert::TilingContext* context)
+ge::graphStatus TilingForSwigluGroupQuantWithDualAxis(gert::TilingContext* context)
 {
-    SwigluGroupDualQuantTiling tiling(context);
+    SwigluGroupQuantWithDualAxisTiling tiling(context);
     return tiling.DoOpTiling();
 }
 
-ge::graphStatus TilingPrepareForSwigluGroupDualQuant(gert::TilingParseContext* context)
+ge::graphStatus TilingPrepareForSwigluGroupQuantWithDualAxis(gert::TilingParseContext* context)
 {
     (void)context;
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(SwigluGroupDualQuant)
-    .Tiling(TilingForSwigluGroupDualQuant)
-    .TilingParse<SwigluGroupQuantCompileInfo>(TilingPrepareForSwigluGroupDualQuant);
+IMPL_OP_OPTILING(SwigluGroupQuantWithDualAxis)
+    .Tiling(TilingForSwigluGroupQuantWithDualAxis)
+    .TilingParse<SwigluGroupQuantCompileInfo>(TilingPrepareForSwigluGroupQuantWithDualAxis);
 } // namespace optiling

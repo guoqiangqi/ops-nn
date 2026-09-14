@@ -13,15 +13,15 @@ from pathlib import Path
 import unittest
 
 
-MODULE_PATH = Path(__file__).with_name("swiglu_group_dual_quant_contract.py")
+MODULE_PATH = Path(__file__).with_name("swiglu_group_quant_with_dual_axis_contract.py")
 SPEC = importlib.util.spec_from_file_location(
-    "swiglu_group_dual_quant_contract", MODULE_PATH
+    "swiglu_group_quant_with_dual_axis_contract", MODULE_PATH
 )
 contract = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(contract)
 
 
-class SwigluGroupDualQuantContractTest(unittest.TestCase):
+class SwigluGroupQuantWithDualAxisContractTest(unittest.TestCase):
     def test_last_dim_flattens_leading_axes(self):
         self.assertEqual(
             contract.canonical_geometry((2, 6, 256), -1), contract.Geometry(2, 12, 128)
