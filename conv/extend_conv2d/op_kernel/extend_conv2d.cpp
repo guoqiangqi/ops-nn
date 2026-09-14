@@ -137,7 +137,10 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
             }
         }
 
-        if (isParallelism) {
+        // Diagnostic A/B: keep NHWC group convolution in the small-kernel path,
+        // but bypass the Parallelism Cin/K split to isolate its accuracy impact.
+        bool useParallelism = isParallelism && !(isNHWCin && tilingData.groups > 1);
+        if (useParallelism) {
             Conv2dSmallKernelParallelism<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, output1Type, isNHWCin, isNHWCout,
                                          isHw>
                 op;

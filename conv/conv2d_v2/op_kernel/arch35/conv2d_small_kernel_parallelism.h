@@ -778,6 +778,7 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
                                                       uint32_t batchBufBase, bool firstCinPrefetched, event_t batchEv)
 {
     // HW-mode: nested Ho/Wo-chunk loop; each chunk accumulates over all cin blocks.
+    bool needRowSplit = (this->actualWo_ < static_cast<uint32_t>(this->tiling_->wout));
     bool firstChunk = true;
     for (uint32_t hoOff = 0; hoOff < this->actualHo_; hoOff += this->hoL0_) {
         uint32_t curHo = this->hoL0_;
@@ -813,7 +814,6 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
 
             uint32_t outOff = (this->hoIdxStart_ + hoOff) * static_cast<uint32_t>(this->tiling_->wout) +
                               this->woIdxStart_ + woOff;
-            bool needRowSplit = curHo > 1 && curWo < static_cast<uint32_t>(this->tiling_->wout);
             uint32_t fpMSize = needRowSplit ? curWo : curM;
             uint32_t fpDnNum = needRowSplit ? curHo : 1;
             uint32_t fpDstDnStride = needRowSplit ? static_cast<uint32_t>(this->tiling_->wout) :
