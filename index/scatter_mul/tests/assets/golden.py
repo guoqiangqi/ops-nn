@@ -12,7 +12,7 @@
 
 """TTK custom golden plugin for scatter_mul (kernel mode).
 
-Compute formula (docs/aclnnScatterMul.md, 计算公式节):
+Compute formula (README.md, 计算公式节):
     varRef[indices[i], ...] = varRef[indices[i], ...] * updates[i, ...]
 若多个 updates 作用到同一切片，则在该切片上连乘。
 索引越界（idx < 0 或 idx >= var.shape[0]）按 kernel 语义跳过。
@@ -137,8 +137,8 @@ def _scatter_noop(var, updates):
     合法入参下 updates 为空 <=> indices 为空(shape 约束 updates = indices + var[1:],
     且此时 var[1:] 全非 0), 两种情形都是 no-op, 故本判据既充分也不会误伤。
 
-    kernel 通路那份 golden 早有这道短路(sliceSize==0 直接返回原 var), 是 aclnn spec
-    与三方腿新增时漏带。算子侧同样是 no-op: scatter_reduce_common_tiling.cpp 对空张量
+    kernel 通路那份 golden 早有这道短路(sliceSize==0 直接返回原 var), 是三方腿
+    新增时漏带。算子侧同样是 no-op: scatter_reduce_common_tiling.cpp 对空张量
     按结构合法放行, scatter_reduce_common_simt.h 的 Init/Process 在 tiling_.sliceSize == 0
     时直接 return。
     """
@@ -327,69 +327,13 @@ class ScatterMulE2eSpec:
 __spec__ = {
     "scatter_mul": "ScatterMulKernelSpec",
     "tf.compat.v1.scatter_mul": "ScatterMulE2eSpec",
-    "aclnnScatterMul": "ScatterMulAclnnSpec",
 }
 
 
-def _tp_one(t):
-    """aclnn 通路三方腿入参: **不替 torch 决定精度**, 原样交给它。
-
-    三方腿的输入 dtype 与 NPU 一致, torch 算完自然就是同一 dtype, 无需人为抬档或回 cast;
-    是否在内部抬到 fp32 由 torch 的算子实现自行决定。此前无条件把 fp16/bf16 抬到 fp32,
-    会让三方与走 Promote(fp32) 的 golden 逐位相等 —— 双标杆塌成单标杆, 三比值分母夹到
-    §4.5.1 的 err, 有量纲的 RMSE 比值随输出量级线性放大而假红。
-
-    【预留】TTK 的 aclnn 通路当前不取用 third_party(仅 kernel/GEIR 取用), 此处写法不生效
-    也无副作用; 待该通路支持三方后自动接上, 口径与 kernel/GEIR 腿保持一致。
-    """
-    return t if isinstance(t, torch.Tensor) else torch.as_tensor(t)
-
-
-def _keep_dtype(res, ref):
-    """golden 输出 dtype 必须与算子输出一致: 比对按 dtype 判定, fp16/bf16 提到 fp32
-    算完必须还原, 否则 binary_equal 直接判 "dtype 不可比"(实测 GOLD 0%)。
-    golden_mode=Promote 时入参本身已是 fp32, 此处是恒等操作。"""
-    refs = ref if isinstance(ref, (list, tuple)) else [ref] * len(res)
-    return [
-        t.to(r.dtype)
-        if isinstance(t, torch.Tensor) and isinstance(r, torch.Tensor)
-        else t
-        for t, r in zip(res, refs)
-    ]
-
-
-class ScatterMulAclnnSpec:
-    """aclnn 通路 spec。golden 由 TTK 按 aclnn 头文件形参**位置**下发
-    (AclnnParamPlan.build_args), 故签名逐项对齐 aclnnScatterMulGetWorkspaceSize 的
-    形参 varRef/indices/updates/useLocking;
-    third_party 走按名绑定(pool 的 key 取自头文件形参名), 用适配类把头文件的
-    varRef 接到 kernel 通路竞品类的 def 注册名 var 上。"""
-
-    @staticmethod
-    def golden(varRef, indices, updates, useLocking=None, **kwargs):
-        work = _tp_one(varRef).clone()
-        if _scatter_noop(work, updates):
-            return _keep_dtype([work], varRef)
-        upd = _tp_one(updates).reshape((-1,) + tuple(work.shape[1:]))
-        it = indices if isinstance(indices, torch.Tensor) else torch.as_tensor(indices)
-        idx = it.reshape(-1).to(torch.int64)
-        valid = (idx >= 0) & (idx < work.shape[0])
-        idx = idx[valid]
-        if idx.numel() > 0:
-            work = work.index_reduce(0, idx, upd[valid], "prod", include_self=True)
-        return _keep_dtype([work], varRef)
-
-    class _Compose:
-        def __call__(self, varRef, indices, updates, **kwargs):
-            return _ScatterMulCompose()(varRef, indices, updates, **kwargs)
-
-    third_party = {"torch": _Compose}
-    tolerance = _TOL_KERNEL
-
-
 # 通路交付情况
-# 已注册: kernel + GEIR(复用 kernel spec) + aclnn
+# 已注册: kernel + GEIR(复用 kernel spec)
 # 未在 __spec__ 中注册:
+# aclnn: 未交付——A2/A3 无该接口, 本算子支持面与其对齐。
 # TensorFlow: 算子目录下有 framework 的 tf_plugin(OriginOpType "ScatterMul")。
 #   三方标杆(精度/性能)已补: third_party["tf"] = _ScatterMulTfCompose, 跑 --provider tf。
 #   通路连通(ⓐ)未注册: TTK 的 tf 通路是 e2e 前端(api_name 写 TF API), NPU 侧需要

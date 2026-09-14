@@ -15,7 +15,7 @@
 
 namespace ops {
 // Inplace: x = log(x). Input and Output share the name "x" so opbuild pairs them as a ref
-// parameter, which is what makes the generated aclnn write results back to a non-contiguous x.
+// parameter, so the op writes results back to x in place.
 class ForeachLogInplace : public OpDef {
 public:
     explicit ForeachLogInplace(const char* name) : OpDef(name)

@@ -78,4 +78,4 @@
 
 | 调用方式 | 样例代码 | 说明 |
 | --- | --- | --- |
-| aclnn接口 | [test_aclnn_foreach_add_list_inplace](examples/arch35/test_aclnn_foreach_add_list_inplace.cpp) | 通过[aclnnForeachAddListInplace](docs/aclnnForeachAddListInplace.md)接口方式调用ForeachAddListInplace算子。 |
+| 图模式调用 | [test_geir_foreach_add_list_inplace](./examples/test_geir_foreach_add_list_inplace.cpp) | 通过[算子IR](./op_graph/foreach_add_list_inplace_proto.h)构图方式调用ForeachAddListInplace算子。 |

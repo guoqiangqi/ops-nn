@@ -108,24 +108,6 @@ def _tp_list(xs):
     ]
 
 
-def _tp_scalar(x, ref=None):
-    """三方标量: **不转 Python float**(那是 fp64, 会触发 torch 类型提升把整条链抬档);
-    整型标量过 float 还会把 >2^24 的 int32 抹掉低位。
-
-    ⚠️ 必须落在 **CPU**: torch._foreach_* 的 scalars 形参要求在 CPU 上, 三方腿在 GPU 上跑,
-    标量跟着上 cuda 会报 "Expected scalars to be on CPU, got cuda:0"。
-    """
-    t = x if isinstance(x, torch.Tensor) else _tp_bf16_carrier(np.asarray(x))
-    if ref is not None:
-        rd = (
-            ref.dtype
-            if isinstance(ref, torch.Tensor)
-            else torch.as_tensor(np.asarray(ref)).dtype
-        )
-        t = t.to(rd)
-    return t.reshape(-1).cpu()
-
-
 _GOLDEN_FN = __golden_foreach_log_inplace
 
 
@@ -208,62 +190,11 @@ class ForeachLogInplaceKernelSpec:
 
 __spec__ = {
     "foreach_log_inplace": "ForeachLogInplaceKernelSpec",
-    "aclnnForeachLogInplace": "ForeachLogInplaceAclnnSpec",
 }
 
 
-def _tp_one(t):
-    """aclnn 通路三方腿入参: **不替 torch 决定精度**, 原样交给它(口径同 _tp_list)。
-
-    aclnn 通路同样取用 third_party(按名绑定), 见下方 _TpAclnn。
-    """
-    return t if isinstance(t, torch.Tensor) else torch.as_tensor(t)
-
-
-def _keep_dtype(res, ref):
-    """golden 输出 dtype 必须与算子输出一致: 比对按 dtype 判定, fp16/bf16 提到 fp32
-    算完必须还原, 否则 binary_equal 直接判 "dtype 不可比"(实测 GOLD 0%)。
-    golden_mode=Promote 时入参本身已是 fp32, 此处是恒等操作。"""
-    refs = ref if isinstance(ref, (list, tuple)) else [ref] * len(res)
-    return [
-        t.to(r.dtype)
-        if isinstance(t, torch.Tensor) and isinstance(r, torch.Tensor)
-        else t
-        for t, r in zip(res, refs)
-    ]
-
-
-class _TpAclnn:
-    """aclnn 通路三方腿适配: 头文件形参名与 kernel 通路的 def 注册名**不同**。
-
-    inplace 算子的 aclnn 头文件把首个(被原地改写的)形参写作 `xRef`, 而 def 注册名是
-    `x`。服务端对 third_party 按名绑定(remote/server/execution_container.py::
-    bind_params), pool 的 key 取自头文件形参名; 直接复用 kernel 通路的竞品类会因
-    形参 `x` 不在 pool 中而抛 UnknownParamError, 三方腿整条起不来, cross_check
-    随即 GOLDEN_FAILURE。故按头文件形参名另立适配类, 内部转调同一个竞品类。
-    """
-
-    def __call__(self, xRef, **kwargs):
-        return _TpKernelFaithful()(xRef)
-
-
-class ForeachLogInplaceAclnnSpec:
-    """aclnn 通路 spec。golden 收设备侧 torch.Tensor(README: ACLNN 传入已 H2D 的
-    torch.Tensor), 由 TTK 按 aclnn 头文件形参**位置**下发(AclnnParamPlan.build_args),
-    故签名逐项对齐 aclnnForeachLogInplaceGetWorkspaceSize 的形参;
-    third_party 走按名绑定(pool 的 key 取自头文件形参名), 因该名与 def 注册名不同,
-    另由 _TpAclnn 适配后转调同一个竞品类。"""
-
-    @staticmethod
-    def golden(x, **kwargs):
-        return _keep_dtype(torch._foreach_log([_tp_one(t) for t in x]), x)
-
-    third_party = {"torch": _TpAclnn}
-    tolerance = _TOL_KERNEL
-
-
 # 通路交付情况
-# 已注册: kernel + GEIR(复用 kernel spec) + aclnn
+# 已注册: kernel + GEIR(复用 kernel spec)
 # 未在 __spec__ 中注册:
-# e2e / TensorFlow / ONNX / 融合 pass: 均未交付——算子目录下无 framework/ 插件、
-# 无 graph pass, 也未发现 torch_npu eager/aten 绑定到该 aclnn 接口。
+# aclnn: 未交付——A2/A3 无该接口, 本算子支持面与其对齐。
+# e2e / TensorFlow / ONNX / 融合 pass: 均未交付——算子目录下无 framework/ 插件、无 graph pass。
