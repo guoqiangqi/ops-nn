@@ -10,4 +10,4 @@
 
 message(STATUS "=== Debug: start ops.foreach.foreach_sub_scalar_inplace.op_host.CMakeLists.txt ")
 
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE foreach_sub_scalar_inplace ACLNNTYPE aclnn DEPENDENCIES foreach_utils)
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE foreach_sub_scalar_inplace ACLNNTYPE aclnn_exclude DEPENDENCIES foreach_utils)

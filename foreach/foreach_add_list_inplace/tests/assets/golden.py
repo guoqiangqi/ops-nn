@@ -11,7 +11,7 @@
 """
 TTK custom golden for foreach_add_list_inplace.
 
-Compute formula (docs/aclnnForeachAddListInplace.md:25):
+Compute formula (README.md:25):
     x1_i = x1_i + alpha * x2_i   (i = 0, 1, ..., n-1)
 
 Inplace output: x1 list (n sub-tensors). Output order == x1 sub-tensor order.
@@ -277,73 +277,11 @@ class ForeachAddListInplaceKernelSpec:
 
 __spec__ = {
     "foreach_add_list_inplace": "ForeachAddListInplaceKernelSpec",
-    "aclnnForeachAddListInplace": "ForeachAddListInplaceAclnnSpec",
 }
 
 
-def _tp_one(t):
-    """aclnn 通路三方腿入参: **不替 torch 决定精度**, 原样交给它(口径同 _tp_list)。
-
-    aclnn 通路同样取用 third_party(按名绑定), 见下方 _TpAclnn。
-    """
-    return t if isinstance(t, torch.Tensor) else torch.as_tensor(t)
-
-
-def _tp_num(v):
-    if isinstance(v, torch.Tensor):
-        return float(v.reshape(-1)[0])
-    return float(v)
-
-
-def _keep_dtype(res, ref):
-    """golden 输出 dtype 必须与算子输出一致: 比对按 dtype 判定, fp16/bf16 提到 fp32
-    算完必须还原, 否则 binary_equal 直接判 "dtype 不可比"(实测 GOLD 0%)。
-    golden_mode=Promote 时入参本身已是 fp32, 此处是恒等操作。"""
-    refs = ref if isinstance(ref, (list, tuple)) else [ref] * len(res)
-    return [
-        t.to(r.dtype)
-        if isinstance(t, torch.Tensor) and isinstance(r, torch.Tensor)
-        else t
-        for t, r in zip(res, refs)
-    ]
-
-
-class _TpAclnn:
-    """aclnn 通路三方腿适配: 头文件形参名与 kernel 通路的 def 注册名**不同**。
-
-    inplace 算子的 aclnn 头文件把首个(被原地改写的)形参写作 `x1Ref`, 而 def 注册名是
-    `x1`。服务端对 third_party 按名绑定(remote/server/execution_container.py::
-    bind_params), pool 的 key 取自头文件形参名; 直接复用 kernel 通路的竞品类会因
-    形参 `x1` 不在 pool 中而抛 UnknownParamError, 三方腿整条起不来, cross_check
-    随即 GOLDEN_FAILURE。故按头文件形参名另立适配类, 内部转调同一个竞品类。
-    """
-
-    def __call__(self, x1Ref, x2, alpha, **kwargs):
-        return _TpKernelFaithful()(x1Ref, x2, alpha)
-
-
-class ForeachAddListInplaceAclnnSpec:
-    """aclnn 通路 spec。golden 收设备侧 torch.Tensor(README: ACLNN 传入已 H2D 的
-    torch.Tensor), 由 TTK 按 aclnn 头文件形参**位置**下发(AclnnParamPlan.build_args),
-    故签名逐项对齐 aclnnForeachAddListInplaceGetWorkspaceSize 的形参;
-    third_party 走按名绑定(pool 的 key 取自头文件形参名), 因该名与 def 注册名不同,
-    另由 _TpAclnn 适配后转调同一个竞品类。"""
-
-    @staticmethod
-    def golden(x1, x2, alpha, **kwargs):
-        a = [_tp_one(t) for t in x1]
-        b = [_tp_one(t) for t in x2]
-        # 两步拼接, 不用 alpha= 的 FMA 单次舍入形式
-        return _keep_dtype(
-            torch._foreach_add(a, torch._foreach_mul(b, _tp_num(alpha))), x1
-        )
-
-    third_party = {"torch": _TpAclnn}
-    tolerance = _TOL_KERNEL
-
-
 # 通路交付情况
-# 已注册: kernel + GEIR(复用 kernel spec) + aclnn
+# 已注册: kernel + GEIR(复用 kernel spec)
 # 未在 __spec__ 中注册:
-# e2e / TensorFlow / ONNX / 融合 pass: 均未交付——算子目录下无 framework/ 插件、
-# 无 graph pass, 也未发现 torch_npu eager/aten 绑定到该 aclnn 接口。
+# aclnn: 未交付——A2/A3 无该接口, 本算子支持面与其对齐。
+# e2e / TensorFlow / ONNX / 融合 pass: 均未交付——算子目录下无 framework/ 插件、无 graph pass。
