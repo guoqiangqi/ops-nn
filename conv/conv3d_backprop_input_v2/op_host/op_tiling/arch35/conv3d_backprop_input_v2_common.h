@@ -50,8 +50,12 @@ constexpr uint32_t B2_REVERSE_ONLY = 2;
 constexpr uint32_t B2_NO_TRANSPOSE_NO_REVERSE = 0;
 
 // 灰度开关: baseM向wi/splitWi的lcm对齐(消除CalFmapH跨行冗余搬运与fixpipe首中尾分块)。
-// 精度问题定位期间临时关闭: 该优化会改变mIter/tailM形态(baseM缩小使mIter 1->2),
-// 两个transpose失败用例的tiling diff均含此变化, 二分定位第一步先隔离该变量
+// 根因结论(真机二分确认): 该对齐使baseM缩小导致mIter 1->2(尾块出现), 两个transpose用例
+// (fp32/SplitK/bias尾块16行 与 KS-HW/vecTrans尾块176行)在尾块路径出现精度问题; 关闭后
+// (tiling与master一致或仅#4差异)用例通过。尾块路径的合法性审计(Mmad.m对齐/fixpipe
+// srcStride/bias注入时序/UpdateCurHoSize)未定位到指令级根因。
+// 重新启用前置条件: 真机补充mIter=2形态的ST精度用例(覆盖NO_SPLIT+SplitK+bias与KS-HW
+// 的尾块组合)并通过后, 方可将本开关置回true
 constexpr bool ENABLE_BASEM_WI_ALIGN = false;
 
 struct L0TilingParams {
