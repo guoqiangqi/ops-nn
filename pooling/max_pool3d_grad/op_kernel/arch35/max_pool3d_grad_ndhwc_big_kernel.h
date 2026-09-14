@@ -1368,6 +1368,29 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     __local_mem__ T* gradAddr = (__local_mem__ T*)gradLocal.GetPhyAddr();
     __local_mem__ INDEX_T* argmaxAddr = (__local_mem__ INDEX_T*)argmaxLocal.GetPhyAddr();
 
+    // ==================== P039-DBG v3 pre-dump（临时，勿合入）====================
+    // CopyInGrad DMA 之后、任何散射之前，抢拍 grad UB 行 0/1 原值 → yLocal 行 1/2。
+    // 判定树：
+    //   pre 行1(w=125) garbage（与 post 行3 同值）→ CopyInGrad DMA 没写对（2-block+GM 末尾组合）
+    //   pre 行1 干净(99999) + post 行3 garbage   → BackwardCompute 内 OOB 散射污染 grad UB
+    //   （注意：窗10 argmax 若命中 w=125/126 会用干净值覆盖 pre-dump 个别通道，
+    //     表现为 garbage 行里混 1-2 个 99999——不影响 garbage 存在性判定）
+    if (isPlaneSplit_ && std::is_same<T, float>::value && tilingData_.pWOuter > 1 &&
+        wAxisIndex_ == tilingData_.pWOuter - 1 && wArgmaxActual_ >= 2) {
+        const int64_t cADbgP = cOutputAligned_;
+        const int64_t cCntDbgP = cOutputActual_;
+        const int64_t yTotalFloatsP = static_cast<int64_t>(tilingData_.base.outputBufferSize) / sizeof(float);
+        if (3 * cADbgP + cCntDbgP <= yTotalFloatsP) {
+            for (int64_t i = 0; i < cCntDbgP; ++i) {
+                yLocal.SetValue(1 * cADbgP + i,
+                                static_cast<float>(gradLocal.GetValue((wArgmaxActual_ - 1) * cADbgP + i)));
+                yLocal.SetValue(2 * cADbgP + i, static_cast<float>(gradLocal.GetValue(i)));
+            }
+            PipeBarrier<PIPE_ALL>();
+        }
+    }
+    // ==================== P039-DBG v3 pre end ====================
+
     BackwardCompute(yAddr, gradAddr, argmaxAddr);
 
     PipeBarrier<PIPE_ALL>();
@@ -1392,24 +1415,23 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         if (6 * cADbg < yTotalFloats && rfWDbg > 6) {
             yLocal.SetValue(6 * cADbg, 777.0f + static_cast<float>(wAxisIndex_));
         }
-        // ---- 探针2：末 W-tile 取证 dump（gate 放宽：去掉 D/H 独占与 ≥2 窗限制）
+        // ---- 探针2：末 W-tile 取证 dump（v3 布局）
+        //   行0(w=124): argmax 末窗 ×1000+500000
+        //   行1(w=125): pre-dump grad 末窗行（v3 pre 块写入，此处不动）
+        //   行2(w=126): pre-dump grad 次末窗行（同上）
+        //   行3(w=127): post-Backward grad 末窗行（原值）
+        //   行4/5: tiling 自述标量
         if (tilingData_.pWOuter > 1 && wAxisIndex_ == tilingData_.pWOuter - 1 && wArgmaxActual_ >= 1) {
             const int64_t inHwDbg = tilingData_.base.hOutput * tilingData_.base.wOutput;
             const int64_t lastOriginW =
                 (tilingData_.base.wArgmax - 1) * tilingData_.base.wStride - tilingData_.base.padW;
-            const int64_t rowLocal = lastOriginW - rfWStart_;
             const int64_t cCntDbg = cOutputActual_;
-            if (rowLocal >= 0 && (rowLocal + 1) * cADbg <= yTotalFloats && 5 * cADbg + 8 <= yTotalFloats) {
-                const int64_t rowB = (rowLocal + 10 < rfWDbg) ? rowLocal + 10 : rowLocal;
+            if (4 * cADbg + 8 <= yTotalFloats) {
                 for (int64_t i = 0; i < cCntDbg; ++i) {
                     // 行0: 末窗 argmax（每通道）
                     float amLast = static_cast<float>(argmaxLocal.GetValue((wArgmaxActual_ - 1) * cCntDbg + i));
                     yLocal.SetValue(i, amLast * 1000.0f + 500000.0f);
-                    // 行1: 反向后 yLocal 末窗 origin 行实况
-                    yLocal.SetValue(cADbg + i, yLocal.GetValue(rowLocal * cADbg + i) + 0.5f);
-                    // 行2: yLocal 末窗 origin+10 行实况
-                    yLocal.SetValue(2 * cADbg + i, yLocal.GetValue(rowB * cADbg + i) + 0.5f);
-                    // 行3: 末窗 grad 行（原值）
+                    // 行3: post-Backward grad 末窗行（原值）
                     yLocal.SetValue(3 * cADbg + i, static_cast<float>(gradLocal.GetValue((wArgmaxActual_ - 1) * cADbg + i)));
                     // 行4 头部: rfWStart/rfW 交错
                     if (i < 4) {
