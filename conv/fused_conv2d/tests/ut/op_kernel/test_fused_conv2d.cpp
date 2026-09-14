@@ -1,5 +1,5 @@
 /*
- * fused_conv2d 的 kernel UT —— **28 个泛化 shape，两条通路各跑一遍**。
+ * fused_conv2d 的 kernel UT —— 泛化 shape 表覆盖全部数据通路。
  *
  * ===========================================================================
  * 先说清楚每条通路验的是什么、验不了什么
@@ -555,7 +555,8 @@ TEST_F(FusedConv2dKernelTest, geometry_is_single_sourced)
                 EXPECT_LE(bd.xRows, host.xRows) << c.Text() << " chunk " << ch;
                 EXPECT_LE(bd.wIn, host.wInMax) << c.Text() << " chunk " << ch;
                 EXPECT_LE(bd.wSub, host.wSubMax) << c.Text() << " chunk " << ch;
-                // 分块的单位是**位置**，不是行。要查的就两条：首尾相接、正好铺满。
+                // 普通路径按扁平位置切；W-split 流水路径按完整输出行切。
+                // 两者都必须首尾相接、正好铺满，且不得超过原 M 上限。
                 int acc = 0;
                 for (int i = 0; i < bd.t1.n; ++i) {
                     EXPECT_EQ(bd.t1.row0[i], acc) << c.Text() << " conv1 第 " << i << " 块没接上";
@@ -589,5 +590,53 @@ TEST_F(FusedConv2dKernelTest, geometry_is_single_sourced)
                 EXPECT_EQ(covered[(size_t)i], 1) << c.Text() << " 输出位置 " << i << " 没人算";
             }
         }
+    }
+}
+
+// wide1790 is the target profile shape.  Its old geometry produced one
+// conv1 M tile per W segment, which forced all five fmap rows to finish MTE2
+// before any img2col/mmad could start.  The new schedule exposes three
+// two 512-byte-aligned Fixpipe destinations and a strictly increasing 3/5-row
+// readiness prefix, without adding aligned Cube M work.
+TEST_F(FusedConv2dKernelTest, wide1790_exposes_row_streamed_conv1)
+{
+    S::Params p{/*n*/ 1, /*ci*/ 64, /*hi*/ 5, /*wi*/ 1790, /*cout1*/ 64, /*cout2*/ 2,
+                /*kh*/ 3, /*kw*/ 3, /*stride1*/ 1, /*stride2*/ 7,
+                /*padH1*/ 0, /*padW1*/ 0, /*padH2*/ 0, /*padW2*/ 0,
+                /*elemBytes*/ 1, /*hasDeqScale2*/ 1};
+    S::Geometry g;
+    ASSERT_EQ(S::PickHb(p, 8, L1_BUDGET_SIM, g), S::RJ_OK);
+    ASSERT_EQ(g.nwseg, 8);
+    ASSERT_EQ(g.nchunk, 1);
+    ASSERT_EQ(g.l0bChunks1, 1);
+
+    S::FlatGeom flat;
+    S::Flatten(g, 1, flat);
+    for (int wg = 0; wg < g.nwseg; ++wg) {
+        S::BandLite bd;
+        S::MakeBandLite(flat, 0, wg, bd);
+        ASSERT_EQ(bd.midReal, 3) << "W segment " << wg;
+        ASSERT_EQ(bd.t1.n, 2) << "W segment " << wg;
+        ASSERT_EQ(bd.t1.splitFirst, 208) << "W segment " << wg;
+
+        int coveredM = 0;
+        int paddedM = 0;
+        int readyRows = 0;
+        for (int tile = 0; tile < bd.t1.n; ++tile) {
+            const int m0 = S::TileRow0(bd.t1, tile);
+            const int m = S::TileRows(bd.t1, tile);
+            EXPECT_EQ(m0 % S::MMAD_M0, 0) << "W segment " << wg << " tile " << tile;
+            EXPECT_EQ(m0, coveredM) << "W segment " << wg << " tile " << tile;
+            coveredM += m;
+            paddedM += S::Align(m, S::MMAD_M0);
+
+            const int lastOutRow = (m0 + m - 1) / bd.wSub;
+            const int rows = S::MinI(bd.xRows, S::MaxI(0, lastOutRow * p.stride1 - bd.padT1 + p.kh));
+            EXPECT_GT(rows, readyRows) << "W segment " << wg << " tile " << tile;
+            readyRows = rows;
+        }
+        EXPECT_EQ(coveredM, bd.m1) << "W segment " << wg;
+        EXPECT_EQ(paddedM, S::Align(bd.m1, S::MMAD_M0)) << "W segment " << wg;
+        EXPECT_EQ(readyRows, bd.xRows) << "W segment " << wg;
     }
 }
