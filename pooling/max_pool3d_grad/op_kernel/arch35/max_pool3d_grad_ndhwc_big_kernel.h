@@ -537,12 +537,17 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                           platform::GetUbBlockSize();
     extParams.rsv = 0;
     LoopModeParams loopParams;
-    loopParams.loop2Size = 1;
-    loopParams.loop1Size = static_cast<uint32_t>(dArgmaxActual_ * hArgmaxActual_);
+    // M3c 修复（第六案同族）：pooled GM 行 (d,h) 线性 = d·hArgmax+h —— tile 行
+    // 间距均匀当且仅当 hA==hArgmax（D-only 隐形）；H 切分 tile 的 d 平面跳跃
+    // = (hArgmax-hA) 行，单一 loop1 周期覆盖不了 → 重构 loop2=d/loop1=h 两级
+    //（未切分/仅 D 切分时与原式等价：loop2SrcStride=hArgmax*wArgmax 即原线性周期）
+    loopParams.loop2Size = static_cast<uint32_t>(dArgmaxActual_);
+    loopParams.loop1Size = static_cast<uint32_t>(hArgmaxActual_);
     loopParams.loop1SrcStride = static_cast<uint32_t>(tilingData_.base.wArgmax * cDim_ * sizeof(T));
     loopParams.loop1DstStride = static_cast<uint32_t>(wArgmaxActual_ * cOutputAligned_ * sizeof(T));
-    loopParams.loop2SrcStride = 0;
-    loopParams.loop2DstStride = 0;
+    loopParams.loop2SrcStride = static_cast<uint32_t>(tilingData_.base.hArgmax * tilingData_.base.wArgmax * cDim_ *
+                                                      sizeof(T));
+    loopParams.loop2DstStride = static_cast<uint32_t>(hArgmaxActual_ * wArgmaxActual_ * cOutputAligned_ * sizeof(T));
     SetLoopModePara(loopParams, DataCopyMVType::OUT_TO_UB);
     int64_t gmOff = ((nAxisIndex_ * tilingData_.base.dArgmax + dArgmaxActualStart_) * tilingData_.base.hArgmax +
                      hArgmaxActualStart_) *
@@ -585,9 +590,14 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                             tilingData_.base.wOutput * cDim_ +
                         rfWStart_ * cDim_ + cAxisGradOffset_;
         // 逐行普通 DataCopyPad + 原子（adaptive/avg_pool 库内形态）
+        // M3c 修复（第六案）：UB 行 r = d·rfH + h，GM 位置必须按 (d,h) 分解映射
+        //（原线性 gmOff+r·pitch 仅在 rfH==hOutput 时成立——D-only 切分隐形，
+        // H/W 切分下 r=7(d=1,h=0) 写到 GM(0,h=7)。指纹 (d,h+rfH)↔(d+1,h)）。
+        // 修正量：每进入新 d 平面（r/rfH），GM 需额外跳 (hOutput-rfH) 行。
         const int64_t rowCnt = rfD * rfH;
         const int64_t ubRowPitch = rfW * cOutputAligned_;            // fp32 元素
         const int64_t gmRowPitch = tilingData_.base.wOutput * cDim_; // fp32 元素
+        const int64_t dPlaneJump = (tilingData_.base.hOutput - rfH) * gmRowPitch;
         // M3-3: D 向独占行 = 本 tile RF 与相邻 tile RF 均不交叠的行区间
         // [prevRfEnd, nextRfStart)（局部坐标）；首 tile 前界=0，末 tile 后界=rfD。
         // 独占行直写（免原子），前后 halo 行原子加（与相邻核合并）。
@@ -632,27 +642,27 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
             LocalTensor<float> yLocalF = yLocal.template ReinterpretCast<float>();
             // 独占行直写（免原子）
             for (int64_t r = exclRowStart; r < exclRowEnd; ++r) {
-                DataCopyPad(workspaceGm_[gmOff + r * gmRowPitch], yLocalF[r * ubRowPitch], extParams);
+                DataCopyPad(workspaceGm_[gmOff + r * gmRowPitch + (r / rfH) * dPlaneJump], yLocalF[r * ubRowPitch], extParams);
             }
             // 前后 halo 行原子加（与相邻核合并）
             SetAtomicAdd<float>();
             for (int64_t r = 0; r < exclRowStart; ++r) {
-                DataCopyPad(workspaceGm_[gmOff + r * gmRowPitch], yLocalF[r * ubRowPitch], extParams);
+                DataCopyPad(workspaceGm_[gmOff + r * gmRowPitch + (r / rfH) * dPlaneJump], yLocalF[r * ubRowPitch], extParams);
             }
             for (int64_t r = exclRowEnd; r < rowCnt; ++r) {
-                DataCopyPad(workspaceGm_[gmOff + r * gmRowPitch], yLocalF[r * ubRowPitch], extParams);
+                DataCopyPad(workspaceGm_[gmOff + r * gmRowPitch + (r / rfH) * dPlaneJump], yLocalF[r * ubRowPitch], extParams);
             }
             SetAtomicNone();
         } else {
             for (int64_t r = exclRowStart; r < exclRowEnd; ++r) {
-                DataCopyPad(yGm_[gmOff + r * gmRowPitch], yLocal[r * ubRowPitch], extParams);
+                DataCopyPad(yGm_[gmOff + r * gmRowPitch + (r / rfH) * dPlaneJump], yLocal[r * ubRowPitch], extParams);
             }
             SetAtomicAdd<T>();
             for (int64_t r = 0; r < exclRowStart; ++r) {
-                DataCopyPad(yGm_[gmOff + r * gmRowPitch], yLocal[r * ubRowPitch], extParams);
+                DataCopyPad(yGm_[gmOff + r * gmRowPitch + (r / rfH) * dPlaneJump], yLocal[r * ubRowPitch], extParams);
             }
             for (int64_t r = exclRowEnd; r < rowCnt; ++r) {
-                DataCopyPad(yGm_[gmOff + r * gmRowPitch], yLocal[r * ubRowPitch], extParams);
+                DataCopyPad(yGm_[gmOff + r * gmRowPitch + (r / rfH) * dPlaneJump], yLocal[r * ubRowPitch], extParams);
             }
             SetAtomicNone();
         }
