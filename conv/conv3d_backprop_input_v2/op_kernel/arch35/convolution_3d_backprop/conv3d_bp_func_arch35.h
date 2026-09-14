@@ -160,8 +160,7 @@ __aicore__ inline void InitFullLoadFlag(Intf* self)
         return;
     }
     if (UseLocalWWindow<Intf>(self)) {
-        // The dedicated local-W key short-circuits here as well; windowed A1
-        // payloads keep both full-load flags off.
+        // 窗口化 A1 载荷在此同样短路，两个 full-load 标志保持关闭。
         self->ctx.isB1FullLoadFlag_ = false;
         self->ctx.isA1FullLoadFlag_ = false;
         return;
@@ -592,8 +591,7 @@ static __aicore__ inline void Compute(Intf* self)
     LocalTensor<typename Intf::L0cT> l0c;
     ComputeStart<Intf>(self, l0c);
     uint8_t l0PingPongFlag = self->ctx.l0PingPongFlag_;
-    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 ||
-                  Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_LOCAL_W) {
+    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1) {
         ComputeForNoTilingHWk<Intf, hasBias>(self, l0a, l0b, l0c, l0PingPongFlag);
     } else {
         ComputeForTilingHkWk<Intf, hasBias>(self, l0a, l0b, l0c, l0PingPongFlag);
@@ -616,8 +614,8 @@ static __aicore__ inline void UpdateLocalWLoadInfo(Intf* self, uint64_t globalMS
     int64_t lastWo = (clippedEnd + strideW - 1) / strideW;
     firstWo = firstWo < wo ? firstWo : wo - 1;
     lastWo = lastWo <= wo ? lastWo : wo;
-    // The provider gate requires effective Kw >= strideW, so every non-empty
-    // M block intersects at least one real expanded-W point.
+    // 提供者门槛要求有效 Kw >= strideW，因此每个非空 M 块至少与一个
+    // 真实展开 W 点相交。
     lastWo = lastWo > firstWo ? lastWo : firstWo + 1;
 
     const int64_t realWo = lastWo - firstWo;
@@ -692,8 +690,7 @@ static __aicore__ inline void UpdateKComputeStatus(Intf* self)
     }
 
     self->ctx.needComputeFlag_ = isKNeedCompute;
-    if constexpr (Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1 &&
-                  Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1_LOCAL_W) {
+    if constexpr (Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1) {
         UpdateHkComputeStatus<Intf>(self);
     }
 }
@@ -879,8 +876,8 @@ struct Init {
 #endif
         // kernel侧通过ctx持有tiling指针，供后续全流程访问，避免向kernel内部逐层传递引用
         self->ctx.tiling_ = &(tiling);
-        // Runtime local-W gate for payloads launched through the generic
-        // GM-to-L1 key: reserved[0] is set by the host tiling.
+        // 通用 GM-to-L1 key 载荷的 localW 运行时门控位：reserved[0]
+        // 由 host tiling 写入。
         self->ctx.isLocalW_ = self->ctx.tiling_->reserved[0] == 1;
         self->ctx.curEnableFullLoad_ = self->ctx.tiling_->enableFullLoad;
         if (self->ctx.tiling_->hf32Flag) {

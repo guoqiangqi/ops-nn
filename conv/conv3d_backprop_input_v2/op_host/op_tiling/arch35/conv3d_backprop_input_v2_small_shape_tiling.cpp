@@ -85,10 +85,9 @@ ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
         return ge::GRAPH_SUCCESS;
     }
 
-    // Entry state equals the inner-product template (no GetShapeAttrsInfo /
-    // DoOpTiling override here), so the local-W provider can be tried first
-    // with identical semantics.  On failure its restore lambda rewinds every
-    // tiling field and the small-shape flow below runs unchanged.
+    // 入口状态与内积模板完全一致（此处未覆写 GetShapeAttrsInfo/
+    // DoOpTiling），因此可以先以相同语义尝试 localW 提供者。失败时其
+    // 恢复逻辑回滚全部 tiling 字段，下方 small-shape 流程原样执行。
     if (Conv3DDXV2InnerProductTiling::TryJointLocalWSplit()) {
         PrintTilingSummary();
         return ge::GRAPH_SUCCESS;
