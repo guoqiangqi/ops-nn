@@ -37,11 +37,6 @@ constexpr size_t kN1DirectFzgIdx = 1;
 constexpr size_t kN0DirectFzgIdx = 2;
 constexpr size_t kC0DirectFzgIdx = 3;
 
-static ge::Format NormalizePrimaryFormat(const ge::Format format)
-{
-    return static_cast<ge::Format>(ge::GetPrimaryFormat(format));
-}
-
 bool CheckRangeInt64(int64_t value, int32_t value_low, int32_t value_up)
 {
     if (value < value_low || value > value_up) {
@@ -66,8 +61,8 @@ static bool IsDirectFzEnabled(const gert::TilingContext* context, const ge::Form
 {
     // Direct FZ 仅支持 A16W8：前置 TransData 已完成组内 C/N 转置布局。
     const bool isA16W8 = xDtype == ge::DT_FLOAT16 && wDtype == ge::DT_INT8;
-    return isA16W8 && IsSocVersionFuse(context) &&
-           NormalizePrimaryFormat(filterFormat) == ge::FORMAT_FRACTAL_Z;
+    return IsSocVersionFuse(context) && isA16W8 &&
+           filterFormat == ge::FORMAT_FRACTAL_Z;
 }
 
 bool IsSupportedDtypeForOutputPadding(const ge::DataType dtype)
@@ -1722,15 +1717,15 @@ bool GetInputOutputFormat(const gert::TilingContext* context, Conv3dBpInputV2Run
 
     const auto out_backprop_desc = context->GetInputDesc(aMatrixIndex);
     OP_CHECK_IF(out_backprop_desc == nullptr, CUBE_INNER_ERR_REPORT(opName, "out_backprop_desc is null"), return false);
-    ge::Format outBackpropFormat = NormalizePrimaryFormat(out_backprop_desc->GetStorageFormat());
+    ge::Format outBackpropFormat = out_backprop_desc->GetStorageFormat();
 
     const auto filter_desc = context->GetInputDesc(bMatrixIndex);
     OP_CHECK_IF(filter_desc == nullptr, CUBE_INNER_ERR_REPORT(opName, "filter_desc is null"), return false);
-    ge::Format filterFormat = NormalizePrimaryFormat(filter_desc->GetStorageFormat());
+    ge::Format filterFormat = filter_desc->GetStorageFormat();
 
     const auto y_desc = context->GetOutputDesc(Y_INDEX);
     OP_CHECK_IF(y_desc == nullptr, CUBE_INNER_ERR_REPORT(opName, "y_desc is null"), return false);
-    ge::Format yFormat = NormalizePrimaryFormat(y_desc->GetStorageFormat());
+    ge::Format yFormat = y_desc->GetStorageFormat();
 
     runInfoV2.outBackpropFormat = outBackpropFormat;
     runInfoV2.filterFormat = filterFormat;

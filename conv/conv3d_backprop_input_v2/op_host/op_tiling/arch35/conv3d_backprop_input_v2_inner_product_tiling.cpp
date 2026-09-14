@@ -386,26 +386,25 @@ bool Conv3DDXV2InnerProductTiling::GetShapeFormatInfo()
     const auto out_backprop_desc = context_->GetInputDesc(aMatrixIndex);
     OP_TILING_CHECK(out_backprop_desc == nullptr, CUBE_INNER_ERR_REPORT(opName_, "out_backprop_desc is null"),
                     return false);
-    runInfo_.outBackpropFormat =
-        static_cast<ge::Format>(ge::GetPrimaryFormat(out_backprop_desc->GetStorageFormat()));
+    runInfo_.outBackpropFormat = out_backprop_desc->GetStorageFormat();
 
     const auto filter_desc = context_->GetInputDesc(bMatrixIndex);
     OP_TILING_CHECK(filter_desc == nullptr, CUBE_INNER_ERR_REPORT(opName_, "filter_desc is null"), return false);
-    runInfo_.filterFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(filter_desc->GetStorageFormat()));
+    runInfo_.filterFormat = filter_desc->GetStorageFormat();
 
     const auto y_desc = context_->GetOutputDesc(Y_INDEX);
     OP_TILING_CHECK(y_desc == nullptr, CUBE_INNER_ERR_REPORT(opName_, "y_desc is null"), return false);
-    runInfo_.yFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(y_desc->GetStorageFormat()));
+    runInfo_.yFormat = y_desc->GetStorageFormat();
     return true;
 }
 
 bool Conv3DDXV2InnerProductTiling::IsDirectFz() const
 {
-    // Direct FZ 仅支持 A16W8（前置 TransData 已完成组内 C/N 转置布局）。
+    // Direct FZ 仅支持 A16W8
     const bool isA16W8 = dtypeByteL0a_ == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
                          dtypeByteL0b_ == ge::GetSizeByDataType(ge::DT_INT8);
     return IsSocVersionFuse(context_) && isA16W8 &&
-           static_cast<ge::Format>(ge::GetPrimaryFormat(runInfo_.filterFormat)) == ge::FORMAT_FRACTAL_Z;
+           runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z;
 }
 
 bool Conv3DDXV2InnerProductTiling::AnalyzeFuseDtype(const DtypeFlags flags, const ge::DataType outputBackpropDtype,
