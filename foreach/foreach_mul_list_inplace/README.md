@@ -66,9 +66,3 @@
 ## 约束说明
 
 - 入参`x1`与`x2`中Tensor的数量必须相同，且单个Tensor列表包含的Tensor数量不超过256个。
-
-## 调用说明
-
-| 调用方式 | 样例代码 | 说明 |
-| --- | --- | --- |
-| aclnn接口 | [test_aclnn_foreach_mul_list_inplace](examples/arch35/test_aclnn_foreach_mul_list_inplace.cpp) | 通过[aclnnForeachMulListInplace](docs/aclnnForeachMulListInplace.md)接口方式调用ForeachMulListInplace算子。 |

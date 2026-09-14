@@ -66,9 +66,3 @@
 ## 约束说明
 
 - 入参`x`单个Tensor列表包含的Tensor数量不超过256个。
-
-## 调用说明
-
-| 调用方式 | 样例代码 | 说明 |
-| --- | --- | --- |
-| aclnn接口 | [test_aclnn_foreach_mul_scalar_inplace](examples/arch35/test_aclnn_foreach_mul_scalar_inplace.cpp) | 通过[aclnnForeachMulScalarInplace](docs/aclnnForeachMulScalarInplace.md)接口方式调用ForeachMulScalarInplace算子。 |
