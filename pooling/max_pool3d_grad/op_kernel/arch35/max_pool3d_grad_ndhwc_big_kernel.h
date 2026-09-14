@@ -124,10 +124,6 @@ private:
 
     // Pipe
     TPipe pipe_;
-    TBuf<QuePosition::VECCALC> dbgBuf_;  // P039-DBG v6 临时
-    int64_t dbgGradAddr_ = 0;   // P039-DBG v6 临时
-    int64_t dbgYAddr_ = 0;      // P039-DBG v6 临时
-    int64_t dbgXAddr_ = 0;      // P039-DBG v6 临时
 
     // Global tensors
     GlobalTensor<T> xGm_;
@@ -257,30 +253,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     argmaxGm_.SetGlobalBuffer((__gm__ INDEX_T*)origY);
 
     cDim_ = tilingData_.cDim;
-
-    // ==================== P039-DBG v6（临时，勿合入）====================
-    // Init 期抢拍：GM 地址差 + grad 末行快照 —— 必须在 InitGlobalMemory 等
-    // 任何 kernel GM 写之前执行。行2 若 garbage → 进 kernel 前就脏（框架侧）。
-    dbgGradAddr_ = static_cast<int64_t>(reinterpret_cast<uintptr_t>(grad));
-    dbgYAddr_ = static_cast<int64_t>(reinterpret_cast<uintptr_t>(y));
-    dbgXAddr_ = static_cast<int64_t>(reinterpret_cast<uintptr_t>(origX));
-    pipe_.InitBuffer(dbgBuf_, 128);
-    if constexpr (std::is_same<T, float>::value) {
-        const int64_t totalGradRowsDbg = tilingData_.base.highAxisOuter * tilingData_.base.dArgmax *
-                                         tilingData_.base.hArgmax * tilingData_.base.wArgmax;
-        const int64_t lastGradElemDbg = (totalGradRowsDbg - 1) * cDim_;
-        DataCopyPadExtParams<T> padExtDbgInit = {false, 0, 0, 0};
-        DataCopyExtParams extDbgInit;
-        extDbgInit.blockCount = 1;
-        extDbgInit.blockLen = static_cast<uint32_t>(cDim_ * sizeof(T));
-        extDbgInit.srcStride = 0;
-        extDbgInit.dstStride = 0;
-        extDbgInit.rsv = 0;
-        DataCopyPad<T>(dbgBuf_.Get<float>(), gradGm_[lastGradElemDbg], extDbgInit, padExtDbgInit);
-        PipeBarrier<PIPE_ALL>();
-    }
-    // ==================== P039-DBG v6 init snapshot end ====================
-
     curCoreProcessNum_ = (static_cast<int64_t>(blockIdx_) == tilingData_.base.usedCoreNum - 1) ?
                              tilingData_.base.tailCoreProcessNum :
                              tilingData_.base.normalCoreProcessNum;
@@ -553,21 +525,10 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::CopyInGrad()
 {
-    // P039 修复（00075/R1/R3 根因，dump v3 实锤）：切分路径多 block DataCopyPad 的
-    // block1 在 GM 读收于 grad tensor 末尾时整行未写入 UB（block0 全 99999、block1
-    // 全 garbage，散射前后一致 → MTE 问题与散射无关）。触发组合 = 多 block +
-    // GM 侧小 blockLen(=C·4B 非 32B 倍数) + 末 block 贴 tensor 末尾；非切分路径
-    // 101 案集实证安全（case27 C=100 同构末尾组合通过），按零回归原则保留原样。
-    // 切分路径改逐窗 blockCount=1 循环，库内同语义形态：
-    //   avg_pool3_d_grad_base.h:168 CopyIn（逐 pooled 窗 blockCount=1）
-    //   max_pool3d_grad_ncdhw_impl_big_kernel.h:244 CopyInSingleRow_3D（同 op）
-    //   max_pool_grad_nchw_big_kernel.h:235 CopyInSingleRow
-    // UB 布局不变：行 (d,h,w) 槽位 = ((d·hA+h)·wA+w)·cA，行距 cOutputAligned_，
-    // 与 BackwardCompute 的 gradBase 分解链逐值一致。
     LocalTensor<T> gLocal = gradQue_.template AllocTensor<T>();
     DataCopyPadExtParams<T> padExtParams = {false, 0, 0, 0};
     DataCopyExtParams extParams;
-    extParams.blockCount = 1;
+    extParams.blockCount = static_cast<uint32_t>(wArgmaxActual_);
     // P0-38: 行宽 = 本 tile 的 C chunk；GM 侧 srcStride（字节）跳过行内其余通道
     // （DataCopyPad GM 侧跨距单位 = 字节，UB 侧 = 32B 块，见 dav_3510 CopyGmToUbufAlignV2）
     extParams.blockLen = static_cast<uint32_t>(cOutputActual_ * sizeof(T));
@@ -575,47 +536,25 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     extParams.dstStride = static_cast<uint32_t>((cOutputAligned_ - cOutputActual_) * sizeof(T)) /
                           platform::GetUbBlockSize();
     extParams.rsv = 0;
-    if (isPlaneSplit_) {
-        const int64_t tileRowBase =
-            ((nAxisIndex_ * tilingData_.base.dArgmax + dArgmaxActualStart_) * tilingData_.base.hArgmax +
-             hArgmaxActualStart_) *
-                tilingData_.base.wArgmax * cDim_ +
-            wArgmaxActualStart_ * cDim_ + cAxisGradOffset_;
-        const int64_t wRowPitch = tilingData_.base.wArgmax * cDim_;
-        const int64_t hRowPitch = tilingData_.base.hArgmax * wRowPitch;
-        for (int64_t dIdx = 0; dIdx < dArgmaxActual_; ++dIdx) {
-            for (int64_t hIdx = 0; hIdx < hArgmaxActual_; ++hIdx) {
-                const int64_t rowGmBase = tileRowBase + dIdx * hRowPitch + hIdx * wRowPitch;
-                const int64_t rowUbBase = (dIdx * hArgmaxActual_ + hIdx) * wArgmaxActual_ * cOutputAligned_;
-                for (int64_t wIdx = 0; wIdx < wArgmaxActual_; ++wIdx) {
-                    DataCopyPad<T>(gLocal[rowUbBase + wIdx * cOutputAligned_], gradGm_[rowGmBase + wIdx * cDim_],
-                                   extParams, padExtParams);
-                }
-            }
-        }
-    } else {
-        extParams.blockCount = static_cast<uint32_t>(wArgmaxActual_);
-        LoopModeParams loopParams;
-        // M3c 修复（第六案同族）：pooled GM 行 (d,h) 线性 = d·hArgmax+h —— tile 行
-        // 间距均匀当且仅当 hA==hArgmax（D-only 隐形）；H 切分 tile 的 d 平面跳跃
-        // = (hArgmax-hA) 行，单一 loop1 周期覆盖不了 → 重构 loop2=d/loop1=h 两级
-        //（未切分/仅 D 切分时与原式等价：loop2SrcStride=hArgmax*wArgmax 即原线性周期）
-        loopParams.loop2Size = static_cast<uint32_t>(dArgmaxActual_);
-        loopParams.loop1Size = static_cast<uint32_t>(hArgmaxActual_);
-        loopParams.loop1SrcStride = static_cast<uint32_t>(tilingData_.base.wArgmax * cDim_ * sizeof(T));
-        loopParams.loop1DstStride = static_cast<uint32_t>(wArgmaxActual_ * cOutputAligned_ * sizeof(T));
-        loopParams.loop2SrcStride = static_cast<uint32_t>(tilingData_.base.hArgmax * tilingData_.base.wArgmax * cDim_ *
-                                                          sizeof(T));
-        loopParams.loop2DstStride = static_cast<uint32_t>(hArgmaxActual_ * wArgmaxActual_ * cOutputAligned_ *
-                                                          sizeof(T));
-        SetLoopModePara(loopParams, DataCopyMVType::OUT_TO_UB);
-        int64_t gmOff = ((nAxisIndex_ * tilingData_.base.dArgmax + dArgmaxActualStart_) * tilingData_.base.hArgmax +
-                         hArgmaxActualStart_) *
-                            tilingData_.base.wArgmax * cDim_ +
-                        wArgmaxActualStart_ * cDim_ + cAxisGradOffset_;
-        DataCopyPad<T>(gLocal, gradGm_[gmOff], extParams, padExtParams);
-        ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
-    }
+    LoopModeParams loopParams;
+    // M3c 修复（第六案同族）：pooled GM 行 (d,h) 线性 = d·hArgmax+h —— tile 行
+    // 间距均匀当且仅当 hA==hArgmax（D-only 隐形）；H 切分 tile 的 d 平面跳跃
+    // = (hArgmax-hA) 行，单一 loop1 周期覆盖不了 → 重构 loop2=d/loop1=h 两级
+    //（未切分/仅 D 切分时与原式等价：loop2SrcStride=hArgmax*wArgmax 即原线性周期）
+    loopParams.loop2Size = static_cast<uint32_t>(dArgmaxActual_);
+    loopParams.loop1Size = static_cast<uint32_t>(hArgmaxActual_);
+    loopParams.loop1SrcStride = static_cast<uint32_t>(tilingData_.base.wArgmax * cDim_ * sizeof(T));
+    loopParams.loop1DstStride = static_cast<uint32_t>(wArgmaxActual_ * cOutputAligned_ * sizeof(T));
+    loopParams.loop2SrcStride = static_cast<uint32_t>(tilingData_.base.hArgmax * tilingData_.base.wArgmax * cDim_ *
+                                                      sizeof(T));
+    loopParams.loop2DstStride = static_cast<uint32_t>(hArgmaxActual_ * wArgmaxActual_ * cOutputAligned_ * sizeof(T));
+    SetLoopModePara(loopParams, DataCopyMVType::OUT_TO_UB);
+    int64_t gmOff = ((nAxisIndex_ * tilingData_.base.dArgmax + dArgmaxActualStart_) * tilingData_.base.hArgmax +
+                     hArgmaxActualStart_) *
+                        tilingData_.base.wArgmax * cDim_ +
+                    wArgmaxActualStart_ * cDim_ + cAxisGradOffset_;
+    DataCopyPad<T>(gLocal, gradGm_[gmOff], extParams, padExtParams);
+    ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
     PipeBarrier<PIPE_ALL>();
     gradQue_.template EnQue<T>(gLocal);
 }
@@ -1428,56 +1367,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     __local_mem__ float* yAddr = (__local_mem__ float*)yLocal.GetPhyAddr();
     __local_mem__ T* gradAddr = (__local_mem__ T*)gradLocal.GetPhyAddr();
     __local_mem__ INDEX_T* argmaxAddr = (__local_mem__ INDEX_T*)argmaxLocal.GetPhyAddr();
-
-    // ==================== P039-DBG v6（临时，勿合入）====================
-    // 行0 c0-c12: [888,6,pWOuter,pWInner,wA,wAstart,rfWStart,rfW,gradUBphy,gmLastRow,
-    //             gradY地址差,gradX地址差,yX地址差]
-    // 行1: grad buffer 末窗行现状（CopyInGrad DMA 后）
-    // 行2: Init 期 grad 末行 GM 快照（任何 kernel 写之前）—— 脏=框架侧问题
-    // 行3: 现场重拷 grad 末行（GM 当前状态）—— 与行2 对比定位污染时点
-    if constexpr (std::is_same<T, float>::value) {
-        if (isPlaneSplit_ && tilingData_.pWOuter > 1 && wAxisIndex_ == tilingData_.pWOuter - 1) {
-            const int64_t cADbg = cOutputAligned_;
-            const int64_t cCntDbg = cOutputActual_;
-            const int64_t yTotalFloats = static_cast<int64_t>(tilingData_.base.outputBufferSize) / sizeof(float);
-            if (4 * cADbg + cCntDbg <= yTotalFloats) {
-                const int64_t srcRow = (wArgmaxActual_ - 1) * cADbg;
-                for (int64_t i = 0; i < cCntDbg; ++i) {
-                    yLocal.SetValue(1 * cADbg + i, static_cast<float>(gradLocal.GetValue(srcRow + i)));
-                    yLocal.SetValue(2 * cADbg + i, dbgBuf_.Get<float>().GetValue(i));
-                }
-                const int64_t gmLastRow =
-                    ((nAxisIndex_ * tilingData_.base.dArgmax + dArgmaxActualStart_) * tilingData_.base.hArgmax +
-                     hArgmaxActualStart_) *
-                        tilingData_.base.wArgmax * cDim_ +
-                    (wArgmaxActualStart_ + wArgmaxActual_ - 1) * cDim_ + cAxisGradOffset_;
-                DataCopyPadExtParams<T> padExtDbg = {false, 0, 0, 0};
-                DataCopyExtParams extDbg76;
-                extDbg76.blockCount = 1;
-                extDbg76.blockLen = static_cast<uint32_t>(cCntDbg * sizeof(T));
-                extDbg76.srcStride = 0;
-                extDbg76.dstStride = 0;
-                extDbg76.rsv = 0;
-                DataCopyPad<T>(yLocal[3 * cADbg], gradGm_[gmLastRow], extDbg76, padExtDbg);
-                PipeBarrier<PIPE_ALL>();
-                yLocal.SetValue(0, 888.0f);
-                yLocal.SetValue(1, 6.0f);
-                yLocal.SetValue(2, static_cast<float>(tilingData_.pWOuter));
-                yLocal.SetValue(3, static_cast<float>(tilingData_.pWInner));
-                yLocal.SetValue(4, static_cast<float>(wArgmaxActual_));
-                yLocal.SetValue(5, static_cast<float>(wArgmaxActualStart_));
-                yLocal.SetValue(6, static_cast<float>(rfWStart_));
-                yLocal.SetValue(7, static_cast<float>(rfWEnd_ - rfWStart_));
-                yLocal.SetValue(8, static_cast<float>(gradLocal.GetPhyAddr()));
-                yLocal.SetValue(9, static_cast<float>(gmLastRow));
-                yLocal.SetValue(10, static_cast<float>(dbgGradAddr_ - dbgYAddr_));
-                yLocal.SetValue(11, static_cast<float>(dbgGradAddr_ - dbgXAddr_));
-                yLocal.SetValue(12, static_cast<float>(dbgYAddr_ - dbgXAddr_));
-                PipeBarrier<PIPE_ALL>();
-            }
-        }
-    }
-    // ==================== P039-DBG v6 end ====================
 
     BackwardCompute(yAddr, gradAddr, argmaxAddr);
 
