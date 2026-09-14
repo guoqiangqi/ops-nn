@@ -104,7 +104,7 @@ __aicore__ inline void DoMulCNdhwc(__local_mem__ computeType* yAddr, __local_mem
                                    AscendC::MicroAPI::RegTensor<T3, Trait>& tmplWRegIdxT3)
 {
     AscendC::MicroAPI::RegTensor<int32_t> tmplWRegIdx;
-    if constexpr (sizeof(T3) == 8) {
+    if constexpr (std::is_same<T3, int64_t>::value) {
         AscendC::MicroAPI::MaskReg
             allMaskI32 = AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
         AscendC::MicroAPI::Cast<int32_t, T3, castTraitI64I32>(tmplWRegIdx, tmplWRegIdxT3, allMaskI32);
@@ -220,7 +220,7 @@ __aicore__ inline void ComputeOutDHWIndex(MicroAPI::RegTensor<int32_t>& wIndexRe
     AscendC::MicroAPI::Adds(wIndexRegT, outWStart, static_cast<T>(-(curWIndex + padW) * cOutputAligned), maskT);
     AscendC::MicroAPI::Adds(hIndexRegT, outHStart, static_cast<T>(-curHIndex - padH), maskT);
     AscendC::MicroAPI::Adds(dIndexRegT, outDStart, static_cast<T>(-curDIndex - padD), maskT);
-    if constexpr (sizeof(T) == 8) {
+    if constexpr (std::is_same<T, int64_t>::value) {
         AscendC::MicroAPI::Cast<int32_t, T, castTraitI64I32>(wIndexReg, wIndexRegT, maskT);
         AscendC::MicroAPI::Cast<int32_t, T, castTraitI64I32>(hIndexReg, hIndexRegT, maskT);
         AscendC::MicroAPI::Cast<int32_t, T, castTraitI64I32>(dIndexReg, dIndexRegT, maskT);

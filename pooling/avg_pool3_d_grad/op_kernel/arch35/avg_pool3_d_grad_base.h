@@ -17,6 +17,8 @@
 #ifndef AVG_POOL3_D_GRAD_BASE_H_
 #define AVG_POOL3_D_GRAD_BASE_H_
 
+#include <type_traits>
+
 #include "kernel_operator.h"
 
 namespace AvgPool3DGrad {
@@ -91,8 +93,7 @@ __aicore__ inline void ComputeDivisor1D(MicroAPI::RegTensor<int32_t>& divisorAxi
     }
 
     AscendC::MicroAPI::Sub(divisorAxisT, endReg, startReg, maskT);
-    if constexpr (sizeof(T) == 8) {
-        static_assert(Trait.REG_NUM == 2, "int64 divisor tensor must use RegTraitNumTwo to cover all lanes");
+    if constexpr (std::is_same<T, int64_t>::value) {
         AscendC::MicroAPI::RegTensor<int32_t> divisorAxisI32;
         AscendC::MicroAPI::Cast<int32_t, T, castTraitI64I32>(divisorAxisI32, divisorAxisT, maskT);
         divisorAxis = divisorAxisI32;
@@ -351,8 +352,7 @@ __aicore__ inline void ComputeOutDHWIndex(MicroAPI::RegTensor<int32_t>& dIndexRe
     AscendC::MicroAPI::Adds(dIndexRegTwo, outDStart, static_cast<T>(-curDIndex - padD), maskT);
     AscendC::MicroAPI::Adds(hIndexRegTwo, outHStart, static_cast<T>(-curHIndex - padH), maskT);
     AscendC::MicroAPI::Adds(wIndexRegTwo, outWStart, static_cast<T>(-curWIndex - padW), maskT);
-    if constexpr (sizeof(T) == 8) {
-        static_assert(Trait.REG_NUM == 2, "int64 index tensor must use RegTraitNumTwo to cover all lanes");
+    if constexpr (std::is_same<T, int64_t>::value) {
         AscendC::MicroAPI::Cast<int32_t, T, castTraitI64I32>(dIndexReg, dIndexRegTwo, maskT);
         AscendC::MicroAPI::Cast<int32_t, T, castTraitI64I32>(hIndexReg, hIndexRegTwo, maskT);
         AscendC::MicroAPI::Cast<int32_t, T, castTraitI64I32>(wIndexReg, wIndexRegTwo, maskT);
@@ -372,7 +372,7 @@ __aicore__ inline void ComputeOutWIndex(MicroAPI::RegTensor<int32_t>& wIndexReg,
     uint32_t numT = count;
     AscendC::MicroAPI::MaskReg maskT = AscendC::MicroAPI::UpdateMask<T, Trait>(numT);
     AscendC::MicroAPI::Adds(wIndexRegTwo, outWStart, static_cast<T>(-curWIndex - padW), maskT);
-    if constexpr (sizeof(T) == 8) {
+    if constexpr (std::is_same<T, int64_t>::value) {
         AscendC::MicroAPI::Cast<int32_t, T, castTraitI64I32>(wIndexReg, wIndexRegTwo, maskT);
     } else {
         wIndexReg = (AscendC::MicroAPI::RegTensor<int32_t>&)wIndexRegTwo.reg[0];
@@ -392,7 +392,7 @@ __aicore__ inline void ComputeOutWHIndex(MicroAPI::RegTensor<int32_t>& wIndexReg
     AscendC::MicroAPI::MaskReg maskT = AscendC::MicroAPI::UpdateMask<T, Trait>(numT);
     AscendC::MicroAPI::Adds(wIndexRegTwo, outWStart, static_cast<T>(-curWIndex - padW), maskT);
     AscendC::MicroAPI::Adds(hIndexRegTwo, outHStart, static_cast<T>(-curHIndex - padH), maskT);
-    if constexpr (sizeof(T) == 8) {
+    if constexpr (std::is_same<T, int64_t>::value) {
         AscendC::MicroAPI::Cast<int32_t, T, castTraitI64I32>(wIndexReg, wIndexRegTwo, maskT);
         AscendC::MicroAPI::Cast<int32_t, T, castTraitI64I32>(hIndexReg, hIndexRegTwo, maskT);
     } else {
