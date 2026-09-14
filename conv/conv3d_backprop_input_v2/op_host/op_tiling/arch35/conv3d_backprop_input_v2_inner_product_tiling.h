@@ -162,10 +162,35 @@ protected:
     size_t GetSysWorkspaceSize();
 
     bool GetTilingFromRepo();
+    struct LocalWAttemptState {
+        TilingRunInfo tilingRunInfo;
+        int32_t initOutputFlag;
+        uint8_t loadB1Condition;
+        uint8_t loadB2Condition;
+        uint8_t kernelSplitMode;
+        uint8_t groupConvMode;
+        bool a1DbFlag;
+        bool b1DbFlag;
+        int32_t isBiasFullLoad;
+        uint32_t singleIterateDk;
+        bool enableLocalWSplit;
+        uint64_t localWSplitQ;
+        uint64_t localWSplitTileW;
+    };
+    LocalWAttemptState SnapshotLocalWAttempt() const;
+    void RestoreLocalWAttempt(const LocalWAttemptState& state);
     bool IsJointLocalWSplitCapable() const;
+    bool IsLocalWWAxisBoundsValid() const;
+    bool IsLocalWDepthwiseAdmitted() const;
+    bool IsLocalWGroupOneAdmitted() const;
+    bool ChooseLocalWTile(uint32_t baseM, uint64_t parallelWork);
+    bool RunLocalWRecompute(L0TilingParams& l0Params, L1TilingParams& l1Params, CoreTilingParams& coreParams);
     bool TryJointLocalWSplit();
     uint64_t GetLocalWSplitL1Width(uint64_t baseM) const;
     bool IsBalancedMSplitCapable(bool fromRepo);
+    bool IsBalancedMBusinessAdmitted() const;
+    bool IsBalancedMRepoPayloadValid();
+    void InitLocalWBaseMNK(L0TilingParams& l0Params);
     bool ApplyBalancedMSplit(CoreTilingParams& coreParams, const L0TilingParams& l0Params);
     bool ApplyBalancedMSplitFromRepo();
     std::shared_ptr<tuningtiling::TuningTilingDef> GetKnowledgeTiling();
