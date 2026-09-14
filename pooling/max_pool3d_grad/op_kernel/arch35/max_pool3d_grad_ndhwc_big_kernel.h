@@ -1371,6 +1371,63 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     BackwardCompute(yAddr, gradAddr, argmaxAddr);
 
     PipeBarrier<PIPE_ALL>();
+    // ==================== P039-DBG 临时取证 dump（R1/R3 精度问题定位，勿合入）====================
+    // 目的：借比对日志的 Expected/Actual 通道读出末 tile 的内部状态。
+    // 判定树：
+    //   argmax 行 garbage       → 前向（右裁剪窗）argmax 错
+    //   argmax 干净 + yLocal 行 garbage → 反向散射加了 garbage（grad 行再分：grad 坏=UB污染，grad 干净=分解/ gather 错）
+    //   argmax + yLocal + grad 全干净 → CopyOut/atomic 路径问题
+    // 编码（对抗 tile5 真实贡献 ±99999k 的污染）：
+    //   argmax*1000+500000：解码时试 {0,±99999,±199998} 偏移，取唯一落在 [0,2000) 的整数
+    //   yLocal 值+0.5：非 .5 结尾即有污染；清浊判定只需区分 0/±99999k vs 天文数字
+    // dump 落点 = y-tile (d0,h0) 行 w-local 0..5 → GM w = rfWStart..+5（在 garbage 区之前，
+    // 日志打印按 index 序 dump 行在前）。
+    if (isPlaneSplit_ && std::is_same<T, float>::value && tilingData_.pWOuter > 1 &&
+        wAxisIndex_ == tilingData_.pWOuter - 1 && pDOuter_ == 1 && tilingData_.pHOuter == 1 &&
+        wArgmaxActual_ >= 2) {
+        const int64_t inHwDbg = tilingData_.base.hOutput * tilingData_.base.wOutput;
+        const int64_t lastOriginW =
+            (tilingData_.base.wArgmax - 1) * tilingData_.base.wStride - tilingData_.base.padW;
+        const int64_t rowLocal = lastOriginW - rfWStart_;
+        const int64_t rfWDbg = rfWEnd_ - rfWStart_;
+        const int64_t cCntDbg = cOutputActual_;
+        const int64_t cADbg = cOutputAligned_;
+        const int64_t yTotalFloats = static_cast<int64_t>(tilingData_.base.outputBufferSize) / sizeof(float);
+        if (rowLocal >= 0 && (rowLocal + 1) * cADbg <= yTotalFloats && 6 * cADbg <= yTotalFloats) {
+            const int64_t rowB = (rowLocal + 10 < rfWDbg) ? rowLocal + 10 : rowLocal;
+            for (int64_t i = 0; i < cCntDbg; ++i) {
+                // 行0: 末窗 argmax（每通道）
+                float amLast = static_cast<float>(argmaxLocal.GetValue((wArgmaxActual_ - 1) * cCntDbg + i));
+                yLocal.SetValue(i, amLast * 1000.0f + 500000.0f);
+                // 行1: 反向后 yLocal 末窗 origin 行实况
+                yLocal.SetValue(cADbg + i, yLocal.GetValue(rowLocal * cADbg + i) + 0.5f);
+                // 行2: yLocal 末窗 origin+10 行实况
+                yLocal.SetValue(2 * cADbg + i, yLocal.GetValue(rowB * cADbg + i) + 0.5f);
+                // 行3: 末窗 grad 行（原值）
+                yLocal.SetValue(3 * cADbg + i, static_cast<float>(gradLocal.GetValue((wArgmaxActual_ - 1) * cADbg + i)));
+                // 行4 头部 + 行5 头部: tiling 自述标量
+                if (i < 4) {
+                    yLocal.SetValue(4 * cADbg + i * 2, static_cast<float>(rfWStart_));
+                    yLocal.SetValue(4 * cADbg + i * 2 + 1, static_cast<float>(rfWDbg));
+                }
+            }
+            const int64_t flatBaseDbg = rfDStart_ * inHwDbg + rfHStart_ * tilingData_.base.wOutput + rfWStart_;
+            const int64_t curKWLast = tilingData_.base.wOutput - lastOriginW < tilingData_.base.wKernel ?
+                                          tilingData_.base.wOutput - lastOriginW :
+                                          tilingData_.base.wKernel;
+            yLocal.SetValue(5 * cADbg + 0, static_cast<float>(tilingData_.pWOuter));
+            yLocal.SetValue(5 * cADbg + 1, static_cast<float>(tilingData_.pWInner));
+            yLocal.SetValue(5 * cADbg + 2, static_cast<float>(wArgmaxActual_));
+            yLocal.SetValue(5 * cADbg + 3, static_cast<float>(wArgmaxActualStart_));
+            yLocal.SetValue(5 * cADbg + 4, static_cast<float>(flatBaseDbg));
+            yLocal.SetValue(5 * cADbg + 5, static_cast<float>(curKWLast));
+            yLocal.SetValue(5 * cADbg + 6, static_cast<float>(maxCount_));
+            yLocal.SetValue(5 * cADbg + 7, static_cast<float>(isWholeTileResident_));
+            PipeBarrier<PIPE_ALL>();
+        }
+    }
+    // ==================== P039-DBG end ====================
+
     // P0-39 M1: b16 切分保持 fp32 域原子累加（CopyOut 直写 fp32 workspace，
     // 尾遍 CastWorkspaceToOutput 统一 cast）——halo 区多核贡献在 fp32 合并，
     // 免 fp16 域多次舍入（容差 0.001 打不过 fp16@|100| 的 ULP=0.125）
