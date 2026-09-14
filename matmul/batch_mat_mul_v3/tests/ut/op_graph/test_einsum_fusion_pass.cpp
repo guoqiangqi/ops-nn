@@ -460,6 +460,9 @@ TEST_F(EinsumPassTest, staticShapeFuzzSingleInputReduceSuccess)
 
 TEST_F(EinsumPassTest, staticShapeFuzzBroadcastSuccess)
 {
+    // Note: "..." in "q...ciwd" matches 0 dims (5 labels, 5 dims) — this case exercises the
+    // ellipsis *syntax* with a full-reduce fuzz decomposition, not the broadcast alignment
+    // branch. True broadcast coverage lives in the ellipsisBroadcast* cases below.
     auto graph = BuildEinsumGraph("fuzz_broadcast", "nl,q...ciwd->wq", 2, {{30, 41}, {17, 60, 13, 8, 6}}, {8, 17},
                                   DT_FLOAT16);
     CustomPassContext passContext;
@@ -470,6 +473,55 @@ TEST_F(EinsumPassTest, staticShapeFuzzBroadcastSuccess)
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
     EXPECT_GE(CountNodes(graph, "ReduceSumD") + CountNodes(graph, "ReduceSum"), 1);
     EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "BatchMatMulV2") + CountNodes(graph, "BatchMatMul"), 1);
+}
+
+// === True ellipsis broadcast coverage ("..." expands >= 1 dim in at least one input) ===
+
+// Two-input broadcast alignment: "..." expands to [4] vs [1] -> broadcast to [4]
+TEST_F(EinsumPassTest, ellipsisBroadcastTwoInputSuccess)
+{
+    auto graph = BuildEinsumGraph("ell_bcast_2in", "...ab,...a->...b", 2, {{4, 2, 3}, {1, 2}}, {4, 3}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {4, 3}));
+}
+
+// Single-input broadcast dim preserved: "..." expands to [2], kept in output
+TEST_F(EinsumPassTest, ellipsisBroadcastSingleInputPreservedSuccess)
+{
+    auto graph = BuildEinsumGraph("ell_bcast_keep", "...abc->...ac", 1, {{2, 4, 2, 3}}, {2, 4, 3}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    EXPECT_GE(CountNodes(graph, "ReduceSumD") + CountNodes(graph, "ReduceSum"), 1);
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {2, 4, 3}));
+}
+
+// Single-input broadcast dim reduced: "..." expands to [4], eliminated by output equation.
+// Note: BROAD_CAST dims are folded via reshape (not ReduceSum which handles REDUCE type).
+TEST_F(EinsumPassTest, ellipsisBroadcastSingleInputReducedSuccess)
+{
+    auto graph = BuildEinsumGraph("ell_bcast_reduce", "...ab->ab", 1, {{4, 2, 3}}, {2, 3}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {2, 3}));
 }
 
 TEST_F(EinsumPassTest, staticShapeStrideInputFail)
