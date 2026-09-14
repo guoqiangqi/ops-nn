@@ -11,15 +11,6 @@
 /*!
  * \file test_cla_gate_backward_tiling.cpp
  * \brief cla_gate_backward tiling UT for ascend950 (arch35)
- *
- * 覆盖 op_host/arch35/cla_gate_backward_tiling_arch35.cpp 中 TilingForClaGateBackward 的各个分支：
- *   - 算子注册 / tiling_parse；
- *   - GetPlatformInfo 失败（核数 <= 0）；
- *   - dtype 校验（非法 dtype、5 路输入 dtype 不一致）；
- *   - input_attn_layout 属性校验（缺省 / "TND" / 非法值）；
- *   - ValidateShapeAndGetHeads 的全部 shape 校验分支；
- *   - 空 Tensor 兜底分支；
- *   - 常规路径：核间切分、核内切分、x=1 / x=2、tile 对齐、UB 预算拦截。
  */
 
 #include <iostream>
@@ -54,6 +45,11 @@ namespace {
 constexpr const char* kOpType = "ClaGateBackward";
 constexpr int64_t kDefaultUbSize = 245760;
 constexpr int64_t kDefaultCoreNum = 64;
+
+int64_t CeilDivRef(int64_t a, int64_t b)
+{
+    return b <= 0 ? 0 : (a + b - 1) / b;
+}
 
 // 平台信息字符串：UB_SIZE / CORE_NUM 可按用例覆盖，用于触发 UB 预算与核数分支。
 std::string MakeCompileInfoString(int64_t ubSize, int64_t coreNum)
@@ -178,6 +174,28 @@ ge::graphStatus RunTilingStandard(int64_t t, int64_t n, int64_t d, ClaGateBackwa
                      MakeShape({t, n}), outTiling, opt);
 }
 
+// 校验 tiling 结果的内部一致性（不依赖 ReduceSum tmp 的具体数值）。
+void ExpectTilingConsistent(const ClaGateBackwardTilingData& d)
+{
+    EXPECT_GT(d.usedCoreNum, 0);
+    EXPECT_LE(d.usedCoreNum, kDefaultCoreNum);
+    EXPECT_EQ(d.baseCoreHeads, d.totalHeads / d.usedCoreNum);
+    EXPECT_EQ(d.extraCoreCount, d.totalHeads % d.usedCoreNum);
+
+    const int64_t headCoreHeads = d.baseCoreHeads + (d.extraCoreCount > 0 ? 1 : 0);
+    const int64_t tailCoreHeads = d.baseCoreHeads;
+    EXPECT_GT(d.batch, 0);
+    EXPECT_LE(d.batch, headCoreHeads); // batch 不超过单核最大 TN 数
+
+    EXPECT_EQ(d.headCoreLoopCount, CeilDivRef(headCoreHeads, d.batch));
+    EXPECT_EQ(d.headCoreHeadsPerLoop,
+              d.headCoreLoopCount > 0 ? CeilDivRef(headCoreHeads, d.headCoreLoopCount) : 0);
+    EXPECT_EQ(d.tailCoreLoopCount, CeilDivRef(tailCoreHeads, d.batch));
+    EXPECT_EQ(d.tailCoreHeadsPerLoop,
+              d.tailCoreLoopCount > 0 ? CeilDivRef(tailCoreHeads, d.tailCoreLoopCount) : 0);
+    EXPECT_GE(d.reduceTmpSize, 0);
+}
+
 } // namespace
 
 // ---------------- 注册 ----------------
@@ -190,9 +208,30 @@ TEST_F(ClaGateBackwardTiling, tiling_registered)
     ASSERT_NE(opImpl->tiling_parse, nullptr);
 }
 
+// tiling_parse：正常上下文返回成功。
+TEST_F(ClaGateBackwardTiling, tiling_parse_success)
+{
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(kOpType);
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->tiling_parse, nullptr);
+
+    std::string compileInfoString = MakeCompileInfoString(kDefaultUbSize, kDefaultCoreNum);
+    optiling::ClaGateBackwardCompileInfo compileInfo;
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+
+    auto holder = gert::KernelRunContextFaker()
+                      .KernelIONum(1, 1)
+                      .Inputs({const_cast<char*>(compileInfoString.c_str()), reinterpret_cast<void*>(&platformInfo)})
+                      .Outputs({&compileInfo})
+                      .Build();
+    ASSERT_NE(holder.GetContext<gert::KernelContext>(), nullptr);
+    EXPECT_EQ(opImpl->tiling_parse(holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+}
+
 // ---------------- 正向：常规核间 / 核内切分 ----------------
 
-// T=8, N=64, D=256：大规模 shape，用满 64 核，D=256 下进入 x=2 通路。
+// T=8, N=64, D=256：大规模 shape，用满 64 核，batch 被 coreHeadsMax 截断为 8。
 TEST_F(ClaGateBackwardTiling, bf16_tnd_basic)
 {
     ClaGateBackwardTilingData tiling{};
@@ -203,10 +242,12 @@ TEST_F(ClaGateBackwardTiling, bf16_tnd_basic)
     EXPECT_EQ(tiling.usedCoreNum, 64);
     EXPECT_EQ(tiling.baseCoreHeads, 8);
     EXPECT_EQ(tiling.extraCoreCount, 0);
-    EXPECT_EQ(tiling.copyRatio, 2);
-    EXPECT_GT(tiling.tile, 0);
-    EXPECT_EQ(tiling.batch, tiling.copyRatio * tiling.tile);
-    EXPECT_LE(tiling.batch, tiling.baseCoreHeads + (tiling.extraCoreCount > 0 ? 1 : 0));
+    EXPECT_EQ(tiling.batch, 8);
+    EXPECT_EQ(tiling.headCoreLoopCount, 1);
+    EXPECT_EQ(tiling.headCoreHeadsPerLoop, 8);
+    EXPECT_EQ(tiling.tailCoreLoopCount, 1);
+    EXPECT_EQ(tiling.tailCoreHeadsPerLoop, 8);
+    ExpectTilingConsistent(tiling);
 }
 
 // T=4, N=128, D=128，FP16：核数被 coresByCopy 收缩到 32。
@@ -222,6 +263,8 @@ TEST_F(ClaGateBackwardTiling, fp16_head128)
     EXPECT_EQ(tiling.usedCoreNum, 32);
     EXPECT_EQ(tiling.baseCoreHeads, 16);
     EXPECT_EQ(tiling.extraCoreCount, 0);
+    EXPECT_EQ(tiling.batch, 16);
+    ExpectTilingConsistent(tiling);
 }
 
 // grad_merged 传 [T, N*D] 等价 view（rank=2，元素数一致）。
@@ -233,6 +276,7 @@ TEST_F(ClaGateBackwardTiling, grad_merged_2d_view)
               ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.totalHeads, 8 * 64);
     EXPECT_EQ(tiling.headDim, 256);
+    ExpectTilingConsistent(tiling);
 }
 
 // gate logits 支持 [T, N, 1] 三维形态。
@@ -243,6 +287,7 @@ TEST_F(ClaGateBackwardTiling, gate_logits_3d)
                         MakeShape({8, 64, 1}), MakeShape({8, 64, 1}), tiling),
               ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.totalHeads, 8 * 64);
+    ExpectTilingConsistent(tiling);
 }
 
 // input_attn_layout 缺省（未挂属性）时按 "TND" 处理。
@@ -253,25 +298,10 @@ TEST_F(ClaGateBackwardTiling, attrs_omitted_default_tnd)
     opt.setAttrs = false;
     ASSERT_EQ(RunTilingStandard(8, 64, 256, tiling, opt), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.totalHeads, 8 * 64);
+    ExpectTilingConsistent(tiling);
 }
 
-// 空 Tensor：totalHeads==0，走单核兜底分支。
-TEST_F(ClaGateBackwardTiling, empty_tensor)
-{
-    ClaGateBackwardTilingData tiling{};
-    ASSERT_EQ(RunTiling(MakeShape({0, 64, 256}), MakeShape({0, 64, 256}), MakeShape({0, 64, 256}),
-                        MakeShape({0, 64}), MakeShape({0, 64}), tiling),
-              ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.totalHeads, 0);
-    EXPECT_EQ(tiling.usedCoreNum, 1);
-    EXPECT_EQ(tiling.baseCoreHeads, 0);
-    EXPECT_EQ(tiling.extraCoreCount, 0);
-    EXPECT_EQ(tiling.tile, 1);
-    EXPECT_EQ(tiling.batch, 1);
-    EXPECT_EQ(tiling.copyRatio, 1);
-}
-
-// 小 shape：T=1, N=8, D=128，核数收缩到 1，并因单次搬运不足 16KB 进入 x=2。
+// 小 shape：T=1, N=8, D=128，核数收缩到 1。
 TEST_F(ClaGateBackwardTiling, small_shape_shrink_cores)
 {
     ClaGateBackwardTilingData tiling{};
@@ -279,12 +309,12 @@ TEST_F(ClaGateBackwardTiling, small_shape_shrink_cores)
     EXPECT_EQ(tiling.totalHeads, 8);
     EXPECT_EQ(tiling.usedCoreNum, 1);
     EXPECT_EQ(tiling.baseCoreHeads, 8);
-    EXPECT_EQ(tiling.copyRatio, 2);
-    EXPECT_EQ(tiling.batch, tiling.copyRatio * tiling.tile);
-    EXPECT_LE(tiling.batch, 8);
+    EXPECT_EQ(tiling.extraCoreCount, 0);
+    EXPECT_EQ(tiling.batch, 8);
+    ExpectTilingConsistent(tiling);
 }
 
-// 核数未用满且有余数：T=257, N=4, D=128 -> usedCoreNum=64, base=16, extra=4。
+// 核数用满且有余数：T=257, N=4, D=128 -> usedCoreNum=64, base=16, extra=4（头核 17 / 尾核 16）。
 TEST_F(ClaGateBackwardTiling, extra_core_count_d128)
 {
     ClaGateBackwardTilingData tiling{};
@@ -293,42 +323,65 @@ TEST_F(ClaGateBackwardTiling, extra_core_count_d128)
     EXPECT_EQ(tiling.usedCoreNum, 64);
     EXPECT_EQ(tiling.baseCoreHeads, 16);
     EXPECT_EQ(tiling.extraCoreCount, 4);
+    EXPECT_EQ(tiling.batch, 17);
+    EXPECT_EQ(tiling.headCoreLoopCount, 1);
+    EXPECT_EQ(tiling.headCoreHeadsPerLoop, 17);
+    EXPECT_EQ(tiling.tailCoreLoopCount, 1);
+    EXPECT_EQ(tiling.tailCoreHeadsPerLoop, 16);
+    ExpectTilingConsistent(tiling);
 }
 
-// D=128 大 shape：x=2 分支内 tileX2 对齐后仍 > 0。
-TEST_F(ClaGateBackwardTiling, large_shape_d128_copy_ratio2)
+// 核内循环 > 1：T=33, N=64, D=256 -> coreHeadsMax=33，batch 被 UB 复核降到 32，
+// 每核 33 行需 2 轮，每轮 17 行。
+TEST_F(ClaGateBackwardTiling, intra_core_multi_loop)
 {
     ClaGateBackwardTilingData tiling{};
-    ASSERT_EQ(RunTilingStandard(128, 64, 128, tiling), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.totalHeads, 128 * 64);
+    ASSERT_EQ(RunTilingStandard(33, 64, 256, tiling), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling.totalHeads, 33 * 64);
+    EXPECT_EQ(tiling.usedCoreNum, 64);
+    EXPECT_EQ(tiling.baseCoreHeads, 33);
+    EXPECT_EQ(tiling.extraCoreCount, 0);
+    EXPECT_LE(tiling.batch, tiling.baseCoreHeads);
+    EXPECT_EQ(tiling.headCoreLoopCount, 2);
+    EXPECT_EQ(tiling.headCoreHeadsPerLoop, 17);
+    EXPECT_EQ(tiling.tailCoreLoopCount, 2);
+    EXPECT_EQ(tiling.tailCoreHeadsPerLoop, 17);
+    ExpectTilingConsistent(tiling);
+}
+
+// 头核 / 尾核循环数不同：缩小 UB 预算使 batch 落到 1，每核循环次数即单核 TN 数。
+// T=257, N=4, D=256 -> usedCoreNum=64, base=16, extra=4（头核 17 / 尾核 16）。
+TEST_F(ClaGateBackwardTiling, head_tail_core_loop_diff)
+{
+    ClaGateBackwardTilingData tiling{};
+    TilingOptions opt;
+    opt.ubSize = 20192; // ubBudget = 12000，可容纳 batch=1 但容不下 batch=2
+    ASSERT_EQ(RunTilingStandard(257, 4, 256, tiling, opt), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling.totalHeads, 257 * 4);
+    EXPECT_EQ(tiling.usedCoreNum, 64);
+    EXPECT_EQ(tiling.baseCoreHeads, 16);
+    EXPECT_EQ(tiling.extraCoreCount, 4);
+    EXPECT_EQ(tiling.batch, 1);
+    EXPECT_EQ(tiling.headCoreLoopCount, 17);
+    EXPECT_EQ(tiling.headCoreHeadsPerLoop, 1);
+    EXPECT_EQ(tiling.tailCoreLoopCount, 16);
+    EXPECT_EQ(tiling.tailCoreHeadsPerLoop, 1);
+    ExpectTilingConsistent(tiling);
+}
+
+// 极大 UB 预算：batch 不再被 UB 复核削减（仍受 coreHeadsMax 截断）。
+TEST_F(ClaGateBackwardTiling, large_ub_budget)
+{
+    ClaGateBackwardTilingData tiling{};
+    TilingOptions opt;
+    opt.ubSize = 1048576;
+    ASSERT_EQ(RunTilingStandard(128, 64, 256, tiling, opt), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.usedCoreNum, 64);
     EXPECT_EQ(tiling.baseCoreHeads, 128);
-    EXPECT_EQ(tiling.copyRatio, 2);
-    EXPECT_EQ(tiling.batch, tiling.copyRatio * tiling.tile);
-}
-
-// 极小 UB 预算：x=1 求得 tile>0，x=2 复核后 tileX2<=0，最终保留 x=1。
-TEST_F(ClaGateBackwardTiling, small_ub_keeps_copy_ratio_one)
-{
-    ClaGateBackwardTilingData tiling{};
-    TilingOptions opt;
-    opt.ubSize = 24576; // ubBudget=16384，tile=1，x=2 复核后 tileX2=0
-    ASSERT_EQ(RunTilingStandard(1, 8, 256, tiling, opt), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.copyRatio, 1);
-    EXPECT_EQ(tiling.tile, 1);
-    EXPECT_EQ(tiling.batch, 1);
-}
-
-// 大 UB 预算：一次搬运 batch*D*2B 达到 16KB，x=2 条件为 false，保持 x=1。
-TEST_F(ClaGateBackwardTiling, large_ub_keeps_copy_ratio_one)
-{
-    ClaGateBackwardTilingData tiling{};
-    TilingOptions opt;
-    opt.ubSize = 1048576; // 放大 UB 预算，使 x=1 求得的 tile >= 32
-    ASSERT_EQ(RunTilingStandard(128, 64, 256, tiling, opt), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.copyRatio, 1);
-    EXPECT_EQ(tiling.batch, tiling.tile);
-    EXPECT_GE(tiling.tile, 32);
+    EXPECT_EQ(tiling.batch, 128);
+    EXPECT_EQ(tiling.headCoreLoopCount, 1);
+    EXPECT_EQ(tiling.headCoreHeadsPerLoop, 128);
+    ExpectTilingConsistent(tiling);
 }
 
 // ---------------- 反向：dtype / 属性 ----------------
@@ -455,7 +508,16 @@ TEST_F(ClaGateBackwardTiling, reject_logits_tn_mismatch)
               ge::GRAPH_FAILED);
 }
 
-// ---------------- 反向：平台 / UB 预算 ----------------
+// ---------------- 反向：空 Tensor / 平台 / UB 预算 ----------------
+
+// 空 Tensor：totalHeads == 0 直接拦截（本算子不支持空 Tensor）。
+TEST_F(ClaGateBackwardTiling, reject_empty_tensor)
+{
+    ClaGateBackwardTilingData tiling{};
+    EXPECT_EQ(RunTiling(MakeShape({0, 64, 256}), MakeShape({0, 64, 256}), MakeShape({0, 64, 256}),
+                        MakeShape({0, 64}), MakeShape({0, 64}), tiling),
+              ge::GRAPH_FAILED);
+}
 
 // 核数 <= 0：GetPlatformInfo 失败。
 TEST_F(ClaGateBackwardTiling, reject_core_num_zero)
@@ -475,11 +537,11 @@ TEST_F(ClaGateBackwardTiling, reject_ub_budget_not_positive)
     EXPECT_EQ(RunTilingStandard(8, 64, 256, tiling, opt), ge::GRAPH_FAILED);
 }
 
-// ubBudget > 0 但小于单份 tile 上界，闭式解 tile==0，拦截。
-TEST_F(ClaGateBackwardTiling, reject_tile_zero_after_solve)
+// ubBudget > 0 但连 batch=1 都放不下，UB 复核后 batch <= 0，拦截。
+TEST_F(ClaGateBackwardTiling, reject_batch_zero_after_solve)
 {
     ClaGateBackwardTilingData tiling{};
     TilingOptions opt;
-    opt.ubSize = 12288; // ubBudget = 4096 < 32*256+24 -> tile=0
+    opt.ubSize = 12000; // ubBudget = 3808，UbBytes(1, 256) 远大于该预算
     EXPECT_EQ(RunTilingStandard(8, 64, 256, tiling, opt), ge::GRAPH_FAILED);
 }
