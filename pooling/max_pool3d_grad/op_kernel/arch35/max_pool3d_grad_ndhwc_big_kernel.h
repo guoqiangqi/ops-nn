@@ -845,10 +845,13 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         CopyInMultiRows_3D(tileInOffset, rfW, rfH, rfD);
         LocalTensor<T> xLocal = inputQue_.template DeQue<T>();
         __local_mem__ T* xTileAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
-        // 命题6（P0-26 纪律）：扫描寻址 = tile 本地 flat（全局 origin − 三维 rfBase）；
-        // argmax 存储值 = 全局 flat（反向 gather 依赖）。
-        // 未切分 rfBase=0 → 本地 == 全局，历史路径逐值不变。
-        const int64_t rfBase = rfDStart_ * inHw + rfHStart_ * inW + rfWStart_;
+        // 命题6（P0-26 纪律，第五案修正）：扫描寻址 = tile 本地 flat —— 必须逐轴
+        // 重组（全局 origin 各轴减 rfXStart 后按 tile 步长 rfH·rfW/rfW 重排），
+        // 不能做 flat 减法（隐含全局步长 inHw/inW，D-only 时 rfH==hOutput 隐形，
+        // H/W 切分下 winBase 指向错误行 → 扫描错数据 → argmax 全错）。
+        // argmax 存储值 = 全局 flat（反向 gather 依赖）。未切分时 rf 步长 ==
+        // 全局步长 → 本地 == 全局，历史路径逐值不变。
+        const int64_t tilePlane = rfH * rfW; // tile 内 D 平面步长（区别于全局 inHw）
         for (int64_t dIdx = 0; dIdx < dArgmaxActual_; dIdx++) {
             for (int64_t hIdx = 0; hIdx < hArgmaxActual_; hIdx++) {
                 if (a3On) {
@@ -868,7 +871,12 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                             const int64_t storeBase = ((nIdx * dArgmaxActual_ + dIdx) * hArgmaxActual_ + hIdx) *
                                                           wArgmaxActual_ +
                                                       wBase;
-                            ComputeMultiWindowArgmax((__ubuf__ T*)xTileAddr, (curOriginIndex - rfBase) * cOutputAligned_,
+                            const int64_t oD0 = curOriginIndex / inHw;
+                            const int64_t rem0 = curOriginIndex % inHw;
+                            const int64_t tileElemBase =
+                                ((oD0 - rfDStart_) * rfH + (rem0 / inW - rfHStart_)) * rfW +
+                                (rem0 % inW - rfWStart_);
+                            ComputeMultiWindowArgmax((__ubuf__ T*)xTileAddr, tileElemBase * cOutputAligned_,
                                                       curOriginIndex, curKW, curKH, curKD, wFactor,
                                                       storeBase * cOutputActual_);
                             continue;
@@ -887,7 +895,11 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                                                        wArgmaxActual_ +
                                                    wIdx;
                             bufferOffset = bufferOffset * cOutputActual_;
-                            __local_mem__ T* winBase = xTileAddr + (curOriginIndex - rfBase) * cOutputAligned_;
+                            const int64_t oD1 = curOriginIndex / inHw;
+                            const int64_t rem1 = curOriginIndex % inHw;
+                            const int64_t winLocal1 =
+                                ((oD1 - rfDStart_) * rfH + (rem1 / inW - rfHStart_)) * rfW + (rem1 % inW - rfWStart_);
+                            __local_mem__ T* winBase = xTileAddr + winLocal1 * cOutputAligned_;
                             ComputeSingleArgmax<false>(winBase, rowStride, planeStride, curKW, curKH, curKD,
                                                        curOriginIndex, bufferOffset);
                         }
@@ -907,7 +919,11 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                     int64_t bufferOffset = ((nIdx * dArgmaxActual_ + dIdx) * hArgmaxActual_ + hIdx) * wArgmaxActual_ +
                                            wIdx;
                     bufferOffset = bufferOffset * cOutputActual_;
-                    __local_mem__ T* winBase = xTileAddr + (curOriginIndex - rfBase) * cOutputAligned_;
+                    const int64_t oD2 = curOriginIndex / inHw;
+                    const int64_t rem2 = curOriginIndex % inHw;
+                    const int64_t winLocal2 =
+                        ((oD2 - rfDStart_) * rfH + (rem2 / inW - rfHStart_)) * rfW + (rem2 % inW - rfWStart_);
+                    __local_mem__ T* winBase = xTileAddr + winLocal2 * cOutputAligned_;
                     ComputeSingleArgmax<false>(winBase, rowStride, planeStride, curKW, curKH, curKD, curOriginIndex,
                                                bufferOffset);
                 }
