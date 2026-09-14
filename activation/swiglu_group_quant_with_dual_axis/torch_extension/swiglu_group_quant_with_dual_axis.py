@@ -87,6 +87,8 @@ def _validate_static(
         or group_index.numel() == 0
     ):
         raise RuntimeError("group_index must be a non-empty int64 vector")
+    if weight is not None and group_index is None:
+        raise RuntimeError("weight is only supported when group_index is provided")
     return rows, cols
 
 

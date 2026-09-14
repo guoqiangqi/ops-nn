@@ -168,6 +168,9 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::ReadContract()
         groupCount_ = storage.GetDim(0);
         flags_ |= V2_HAS_GROUP;
     }
+    OP_CHECK_IF(weightDesc != nullptr && groupDesc == nullptr,
+                OP_LOGE(context_->GetNodeName(), "weight is only supported when group_index is provided"),
+                return ge::GRAPH_FAILED);
 
     const auto* y1Shape = context_->GetOutputShape(contract::Y1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, y1Shape);
