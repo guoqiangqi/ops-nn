@@ -46,7 +46,7 @@ constexpr const char* kCompileInfoString = R"({
     }
 })";
 
-// Drive ScatterDiv tiling once. withCompileInfo=false exercises the aclnn path
+// Drive ScatterDiv tiling once. withCompileInfo=false exercises the no-compile-info path
 // (tiling reads the platform directly because GetCompileInfo() is null).
 // Returns the tiling status; writes the tiling key to outKey on success.
 ge::graphStatus RunScatterDivTiling(gert::StorageShape varShape, gert::StorageShape indicesShape,
@@ -153,9 +153,8 @@ TEST_F(ScatterDivTiling, test_tiling_int32)
     EXPECT_EQ(key, 0);
 }
 
-// NOTE: the aclnn path (compileInfo == nullptr -> platform fallback in ResolveCoreNumAndUbSize)
+// NOTE: the no-compile-info path (compileInfo == nullptr -> platform fallback in ResolveCoreNumAndUbSize)
 // is not exercised here: the UT platform faker does not back PlatformAscendC::GetCoreNumAiv().
-// That branch is covered end-to-end by the TTK aclnn precision test instead.
 
 // indicesNum > coreNum -> block split capped at coreNum
 TEST_F(ScatterDivTiling, test_tiling_indices_gt_cores)
