@@ -16,7 +16,7 @@
  * 对齐 CANNDEV 官方 nn_training_ops.h（ApplyAdagradV2D）：
  * - 输入：var, accum, lr, grad（4 输入，lr 为标量 Tensor）
  * - 输出：var, accum（2 输出）
- * - 属性：epsilon(Float, REQUIRED_ATTR), update_slots(Bool), use_locking(Bool)
+ * - 属性：epsilon(Float, REQUIRED_ATTR), update_slots(Bool, OPTIONAL), use_locking(Bool, OPTIONAL)
  *
  * dtype 声明用 TensorType::NumberType()（图编译期宽泛放行），
  * 实际支持的 dtype 由 def.cpp OpDef 限定（var/accum/grad=FP32/FP16/BF16，lr=FP32）。

@@ -114,6 +114,7 @@
 - 输入张量var、accum、grad必须具有相同的形状和数据类型
 - 支持空Tensor
 - 支持的维度范围为0-8维
+- 支持动态 shape 和动态 rank；Host Def 声明动态能力，InferShape 输出 shape 与 var/accum 输入一致。
 
 ## 调用说明
 
