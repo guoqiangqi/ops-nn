@@ -376,11 +376,13 @@ TEST_F(Conv3DTransposeToV2FusionPassTest, unknownRankFilterFail)
     EXPECT_FALSE(CheckNodeExists(graph, "Conv3DTransposeV2"));
 }
 
-// Test: 对齐1.0 TBE静态链拦截：input_size为const、x为unknown rank shape [-2]、
-// bias为静态shape时不融合（静态实现check_conv3dbp_input_params不支持x含负值）
-TEST_F(Conv3DTransposeToV2FusionPassTest, unknownRankXConstInputSizeStaticBiasFail)
+// Test: x为unknown rank shape [-2]、input_size为const、bias为静态shape时融合成功。
+// 原1.0对齐拦截(静态链check_conv3dbp_input_params不支持x含负值)已移除：2.0未发布legacy动态impl
+// (impl.ops_nn.dynamic.conv3_d_transpose不存在)，跳过融合后legacy节点无kernel可编；
+// 融合后V2节点x输入归一为-1*5(与1.0动态链通用化行为一致)，复现GEIR动态图现场用例
+TEST_F(Conv3DTransposeToV2FusionPassTest, unknownRankXConstInputSizeStaticBiasNormalizeSuccess)
 {
-    auto builder = es::EsGraphBuilder("unknownRankXConstInputSizeStaticBiasFail");
+    auto builder = es::EsGraphBuilder("unknownRankXConstInputSizeStaticBiasNormalizeSuccess");
     // 注意：图输入索引需从0连续编号(CreateInput)，CreateConst不占图输入索引
     auto x = builder.CreateInput(0, "x", DT_FLOAT16, FORMAT_NCDHW, {-2});
     auto filter = builder.CreateInput(1, "filter", DT_FLOAT16, FORMAT_NCDHW, {32, 64, 3, 3, 3});
@@ -394,8 +396,8 @@ TEST_F(Conv3DTransposeToV2FusionPassTest, unknownRankXConstInputSizeStaticBiasFa
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
     ops::Conv3DTransposeToV2FusionPass pass({AscendString("Conv3DTranspose")});
-    EXPECT_EQ(pass.Run(graph, ctx), GRAPH_NOT_CHANGED);
-    EXPECT_FALSE(CheckNodeExists(graph, "Conv3DTransposeV2"));
+    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
+    EXPECT_TRUE(CheckNodeExists(graph, "Conv3DTransposeV2"));
 }
 
 // Test: 对齐1.0 TBE动态链行为：x为unknown rank shape [-2]且bias含-1时

@@ -162,3 +162,79 @@ TEST_F(Conv2DBackpropFilterRuntimeInferShape, dynamicFilterSizeStaticXOutBackpro
                                                 ge::FORMAT_NCHW),
               ge::GRAPH_SUCCESS);
 }
+
+// filter_size const不可见时，y的C维=x的C维/groups、N维=out_backprop的C维，其余保持-1
+// 现场用例形态：x=[1,2,2,2]静态、dedy全-1、groups=1 → 期望y=[-1,2,-1,-1]
+TEST_F(Conv2DBackpropFilterRuntimeInferShape, dynamicFilterSizeStaticXPartialInferSuccess)
+{
+    std::unique_ptr<uint8_t[]> tensor_holder;
+    gert::StorageShape x_shape = {{1, 2, 2, 2}, {1, 2, 2, 2}};
+    gert::StorageShape dedy_shape = {{-1, -1, -1, -1}, {-1, -1, -1, -1}};
+    auto holder = BuildConv2DBackpropFilterContext(tensor_holder, false, {}, x_shape, dedy_shape, ge::FORMAT_NCHW);
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DBackpropFilter")->infer_shape;
+    EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)),
+              "[-1, 2, -1, -1]");
+}
+
+// 部分推导：dedy的C维已知时N维同步补全；groups=2时C维=x_C/groups
+TEST_F(Conv2DBackpropFilterRuntimeInferShape, dynamicFilterSizePartialInferWithDedyCGroups2Success)
+{
+    std::unique_ptr<uint8_t[]> tensor_holder;
+    gert::StorageShape x_shape = {{1, 4, 2, 2}, {1, 4, 2, 2}};
+    gert::StorageShape dedy_shape = {{-1, 8, -1, -1}, {-1, 8, -1, -1}};
+    gert::StorageShape output_shape = {{}, {}};
+    gert::InferShapeContextFaker faker;
+    faker.NodeIoNum(3, 1)
+        .IrInstanceNum({1, 1, 1})
+        .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+        .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+        .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+        .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                    {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
+                    {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                    {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(2)},
+                    {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                    {"padding", Ops::NN::AnyValue::CreateFrom<std::string>("")},
+                    {"from_depthwise", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"_op_impl_mode_enum", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}});
+    gert::StorageShape filter_size_shape = {{kFilterSizeEleNum}, {kFilterSizeEleNum}};
+    auto holder = faker.InputShapes({&x_shape, &filter_size_shape, &dedy_shape})
+                      .OutputShapes({&output_shape})
+                      .Build();
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DBackpropFilter")->infer_shape;
+    EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)),
+              "[8, 2, -1, -1]");
+}
+
+// 部分推导守卫(与1.0一致)：x的C维无法整除groups时拦截
+TEST_F(Conv2DBackpropFilterRuntimeInferShape, dynamicFilterSizeXChannelNotDivisibleByGroupsFail)
+{
+    std::unique_ptr<uint8_t[]> tensor_holder;
+    gert::StorageShape x_shape = {{1, 3, 2, 2}, {1, 3, 2, 2}};
+    gert::StorageShape dedy_shape = {{-1, -1, -1, -1}, {-1, -1, -1, -1}};
+    gert::StorageShape output_shape = {{}, {}};
+    gert::InferShapeContextFaker faker;
+    faker.NodeIoNum(3, 1)
+        .IrInstanceNum({1, 1, 1})
+        .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+        .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+        .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+        .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                    {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
+                    {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                    {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(2)},
+                    {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                    {"padding", Ops::NN::AnyValue::CreateFrom<std::string>("")},
+                    {"from_depthwise", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"_op_impl_mode_enum", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}});
+    gert::StorageShape filter_size_shape = {{kFilterSizeEleNum}, {kFilterSizeEleNum}};
+    auto holder = faker.InputShapes({&x_shape, &filter_size_shape, &dedy_shape})
+                      .OutputShapes({&output_shape})
+                      .Build();
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DBackpropFilter")->infer_shape;
+    EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
