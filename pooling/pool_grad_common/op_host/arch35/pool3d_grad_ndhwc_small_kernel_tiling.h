@@ -81,10 +81,17 @@ struct Pool3DGradNDHWCSplitInfo {
 
     // P0-39 M1: pooled-D 平面切分（窗口归属唯一：pooled o ∈ [tileStart, tileEnd)）
     // isPlaneSplit=0 时其余 pD* 字段无效，走整平面现状路径
+    // M3: H/W 轴同构
     int64_t isPlaneSplit{0};
     int64_t pDOuter{1};
     int64_t pDInner{0};
     int64_t pDTail{0};
+    int64_t pHOuter{1};
+    int64_t pHInner{0};
+    int64_t pHTail{0};
+    int64_t pWOuter{1};
+    int64_t pWInner{0};
+    int64_t pWTail{0};
 };
 
 class Pool3DGradNDHWCSmallKernelCommonTiling {

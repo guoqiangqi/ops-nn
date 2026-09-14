@@ -44,7 +44,7 @@ static void RunBigTilingCase(gert::StorageShape& xShape, gert::StorageShape& ySh
                              int64_t expectTotalBlocks = -1, int64_t expectCInner = -1, int64_t expectCTail = -1,
                              int64_t expectInputBytes = -1, int64_t expectGradBytes = -1,
                              int64_t expectOutputBytes = -1, int64_t expectPDOuter = -1,
-                             int64_t expectWorkspace = -1)
+                             int64_t expectWorkspace = -1, int64_t expectPHOuter = -1, int64_t expectPWOuter = -1)
 {
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
@@ -148,7 +148,13 @@ static void RunBigTilingCase(gert::StorageShape& xShape, gert::StorageShape& ySh
     // P0-39 M1: 平面切分字段（未切分 case 断言 pDOuter==1 防意外激活）
     if (expectPDOuter > 0) {
         EXPECT_EQ(tilingData->pDOuter, expectPDOuter);
-        EXPECT_EQ(tilingData->isPlaneSplit, expectPDOuter > 1 ? 1 : 0);
+        EXPECT_EQ(tilingData->isPlaneSplit, expectPDOuter > 1 || (expectPHOuter > 1) || (expectPWOuter > 1) ? 1 : 0);
+    }
+    if (expectPHOuter > 0) {
+        EXPECT_EQ(tilingData->pHOuter, expectPHOuter);
+    }
+    if (expectPWOuter > 0) {
+        EXPECT_EQ(tilingData->pWOuter, expectPWOuter);
     }
     if (expectWorkspace >= 0) {
         // GetWorkspaceSize: usr = split&&b16 ? N*DHW*C*4 : 0（TilingContextFaker 的
@@ -409,6 +415,44 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_escalate_max_still_simt)
     gert::StorageShape dxShape = {{1, 32, 6, 6, 128}, {1, 32, 6, 6, 128}};
     auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
     RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 1, 1, 0, 0), false);
+}
+
+// ==================== P0-39 M3: H/W 轴切分 ====================
+// (1,6,24,24,32) fp16 k=(6,6,6) s=1: pooled (1,19,19) —— 浅 D 宽 H/W 家族
+//   canD=1<8 ✗；canH/canW ✓ cap=10 各；needed=64
+//   贪心: H 拿 10（needed→7）、W 拿 7（needed→1）
+//   pHInner=2 pHOuter=10 pHTail=1；pWInner=3 pWOuter=7 pWTail=1
+//   rfD=kD=6（pooled D=1 单窗）、rfH=7、rfW=8
+//   output=6*7*8*32*4=43008; grad=1*2*3*32*2=384; argmax=768
+//   input(驻留)=6*7*8*32*2=21504；totalBlocks=1*1*1*10*7=70
+
+TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_hw_split_wide_h_w_fp16)
+{
+    gert::StorageShape xShape = {{1, 6, 24, 24, 32}, {1, 6, 24, 24, 32}};
+    gert::StorageShape yShape = {{1, 1, 19, 19, 32}, {1, 1, 19, 19, 32}};
+    gert::StorageShape dxShape = {{1, 6, 24, 24, 32}, {1, 6, 24, 24, 32}};
+    auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
+    RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
+                     1 * 2 * 3 * 32 * 4 /* argmax=768 */, 70, 32, 32, 6 * 7 * 8 * 32 * 2 /* input=21504(RF驻留) */,
+                     384 /* grad */, 6 * 7 * 8 * 32 * 4 /* output=43008 */, 1 /* pDOuter */, -1, 10 /* pHOuter */,
+                     7 /* pWOuter */);
+}
+
+// (1,16,16,16,32) fp16 k=(6,6,6) s=1: pooled (11,11,11) —— 三轴混合（全轴≥8 过门）
+//   caps: D=6 H=6 W=6；needed=64 → D=6(needed→11)、H=6(needed→2)、W=2
+//   pDOuter=6 pHOuter=6 pWInner=6 pWOuter=2 pWTail=5；blocks=6*6*2=72
+//   rfD=7 rfH=7 rfW=11 → output=7*7*11*32*4=68992; grad=2*2*6*32*2=1536; argmax=3072
+//   整平面 524288 超 UB → 升级循环解锁（H/W 参与切分才够细）
+TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_tri_axis_split_fp16)
+{
+    gert::StorageShape xShape = {{1, 16, 16, 16, 32}, {1, 16, 16, 16, 32}};
+    gert::StorageShape yShape = {{1, 11, 11, 11, 32}, {1, 11, 11, 11, 32}};
+    gert::StorageShape dxShape = {{1, 16, 16, 16, 32}, {1, 16, 16, 16, 32}};
+    auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
+    RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
+                     2 * 2 * 6 * 32 * 4 /* argmax=3072 */, 72, 32, 32, 7 * 7 * 11 * 32 * 2 /* input=34496 */,
+                     1536 /* grad */, 7 * 7 * 11 * 32 * 4 /* output=68992 */, 6 /* pDOuter */, -1, 6 /* pHOuter */,
+                     2 /* pWOuter */);
 }
 
 TEST_F(MaxPool3DGradNdhwcBigTiling, reject_small_ksize_falls_to_simt)

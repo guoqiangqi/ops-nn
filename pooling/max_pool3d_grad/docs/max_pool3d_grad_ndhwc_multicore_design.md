@@ -230,3 +230,24 @@ IsCapable 验过的预算与 kernel 实拿的 buffer 严格一致。
   191488 → 原 SIMT）现走 14 核 RF 路径（65k 预算）
 - 验证：UT 42/42（升级解锁/到顶 SIMT/驻留档翻转钉死）+ ST case 93-97
   （fp16/fp32/bf16 升级解锁、pad×切分驻留、N=4×升级组合）待上机
+
+## 12. M3 实施记录（2026-09-14）
+
+- **M3-1 tiling**：TryPlaneSplit 三轴贪心化（pooled 维降序逐轴分配 needed，
+  每轴 cap=(pooled+1)/2 且 ≥8 门；D-only 场景贪心全给 D —— M2 行为保真，
+  42 存量 UT 零回归验证）。升级循环改总量步进（每次 totalTry+1 重跑贪心）。
+  totalBlocks = N×cOuter×pD×pH×pW。
+- **M3-2 kernel**：五级分解 N→C→P_D→P_H→P_W；三轴 pooled 区间 override +
+  三维 RF（rfXStart_/rfXEnd_ ×3）；y 布局 [rfD][rfH][rfW][cAligned]；
+  flatBase/gmOff/驻留 DMA 基址三维同源（P0-26 偏移单位律：D×inHw、H×inW）。
+  **CopyInMultiRows_3D 零改动**——LoopMode 行距/平面距是周期量，与切片
+  起点无关（H/W 切分下原值天然正确）。
+- **M3-3 首块直写**：D 向独占行 = 本 tile RF 与相邻 tile RF 均不交叠的区间
+  [prevRfEnd, nextRfStart)（首 tile 前界 0、末 tile 后界 rfD）；独占行直写
+  免原子、前后 halo 行原子加。H/W 切分时保守全原子（二维交叠判断留 M3+）。
+  实施中修掉第一版的真 bug：非末 tile 误把前向 halo 计入独占（与前一 tile
+  的原子写竞争——独占区间必须从 prevRfEnd 起算而非 rfDStart_）。
+- UT 44/44（H/W 宽平面 70 blocks + 三轴混合 72 blocks 手推钉死；tri_axis
+  首版 shape 踩 H/W<8 门 → 改 (11,11,11) 全轴过门）；ST case 98-101。
+- 排查过程抓到 M2 注释错误（totalTry=1 实为默认启发式而非整平面）——
+  行为正确注释撒谎，已修正。

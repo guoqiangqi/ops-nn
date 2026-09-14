@@ -136,11 +136,17 @@ void MaxPool3DGradNDHWCTilingImpl::SetTilingData(gert::TilingContext* context)
     tilingData->cOutputInner = splitData.cOutputInner;
     tilingData->cOutputTail = splitData.cOutputTail;
     tilingData->cOutputOuter = splitData.cOutputOuter;
-    // P0-39 M1: pooled-D 平面切分字段透传
+    // P0-39 M1: pooled-D 平面切分字段透传；M3: H/W 轴
     tilingData->isPlaneSplit = splitData.isPlaneSplit;
     tilingData->pDOuter = splitData.pDOuter;
     tilingData->pDInner = splitData.pDInner;
     tilingData->pDTail = splitData.pDTail;
+    tilingData->pHOuter = splitData.pHOuter;
+    tilingData->pHInner = splitData.pHInner;
+    tilingData->pHTail = splitData.pHTail;
+    tilingData->pWOuter = splitData.pWOuter;
+    tilingData->pWInner = splitData.pWInner;
+    tilingData->pWTail = splitData.pWTail;
 
     int64_t kernelVolume = inputData->dKernel * inputData->hKernel * inputData->wKernel;
     // P0-38: C 任意值可走 big kernel（cX > vReg/bytes 时 tiling 按 C 轴 tile），只看 kv

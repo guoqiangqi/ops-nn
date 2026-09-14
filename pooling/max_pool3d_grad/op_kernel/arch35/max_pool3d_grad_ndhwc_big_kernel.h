@@ -185,11 +185,16 @@ private:
     // NDHWC 专属
     int64_t cDim_ = 0;
 
-    // P0-39 M1: pooled-D 平面切分状态（isPlaneSplit=0 时 rfD* 无效/退化为整平面）
+    // P0-39 M1: pooled-D 平面切分状态（isPlaneSplit=0 时 rfX* 无效/退化为整平面）
+    // M3: 三轴 RF——y-tile/驻留 tile/散射/CopyOut 全部按此三维感受野口径
     int64_t isPlaneSplit_ = 0;
     int64_t pDOuter_ = 1;
-    int64_t rfDStart_ = 0; // 本 tile 感受野 D 区间 [rfDStart_, rfDEnd_)，y-tile/散射/CopyOut 均按此口径
+    int64_t rfDStart_ = 0; // 本 tile 感受野 D 区间 [rfDStart_, rfDEnd_)
     int64_t rfDEnd_ = 0;
+    int64_t rfHStart_ = 0; // 同上，H 轴
+    int64_t rfHEnd_ = 0;
+    int64_t rfWStart_ = 0; // 同上，W 轴
+    int64_t rfWEnd_ = 0;
 
     // 大 kernel 专属
     int64_t isBigKernel_ = 0;
@@ -344,12 +349,12 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 {
     int64_t baseBlockIdx = blockIdx_ * tilingData_.base.normalCoreProcessNum + loopNum;
 
-    // 5D 分解: N → C → P(pooled-D tile, 占 D 位) → H → W
-    // P0-39: 未切分时 pDOuter_==1 且 dAxisIndex_ 恒 0 —— 与历史五级分解逐值一致
+    // 5D 分解: N → C → P_D → P_H → P_W（三轴 pooled tile，M3）
+    // P0-39: 未切分时三 pOuter==1 且索引恒 0 —— 与历史五级分解逐值一致
     int64_t cOuter = tilingData_.cOutputOuter;
     int64_t dOuter = pDOuter_;
-    int64_t hOuter = tilingData_.base.hOutputOuter;
-    int64_t wOuter = tilingData_.base.wOutputOuter;
+    int64_t hOuter = isPlaneSplit_ ? tilingData_.pHOuter : tilingData_.base.hOutputOuter;
+    int64_t wOuter = isPlaneSplit_ ? tilingData_.pWOuter : tilingData_.base.wOutputOuter;
 
     nAxisIndex_ = baseBlockIdx / (cOuter * dOuter * hOuter * wOuter);
     int64_t rem1 = baseBlockIdx % (cOuter * dOuter * hOuter * wOuter);
@@ -366,9 +371,12 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     cOutputActual_ = (cAxisIndex_ == cOuter - 1) ? tilingData_.cOutputTail : tilingData_.cOutputInner;
     const int64_t ubBlockElems = platform::GetUbBlockSize() / sizeof(T);
     cOutputAligned_ = (cOutputActual_ + ubBlockElems - 1) / ubBlockElems * ubBlockElems;
-    dOutputActual_ = (dAxisIndex_ == dOuter - 1) ? tilingData_.base.dOutputTail : tilingData_.base.dOutputInner;
-    hOutputActual_ = (hAxisIndex_ == hOuter - 1) ? tilingData_.base.hOutputTail : tilingData_.base.hOutputInner;
-    wOutputActual_ = (wAxisIndex_ == wOuter - 1) ? tilingData_.base.wOutputTail : tilingData_.base.wOutputInner;
+    dOutputActual_ = (dAxisIndex_ == tilingData_.base.dOutputOuter - 1) ? tilingData_.base.dOutputTail :
+                                                                          tilingData_.base.dOutputInner;
+    hOutputActual_ = (hAxisIndex_ == tilingData_.base.hOutputOuter - 1) ? tilingData_.base.hOutputTail :
+                                                                          tilingData_.base.hOutputInner;
+    wOutputActual_ = (wAxisIndex_ == tilingData_.base.wOutputOuter - 1) ? tilingData_.base.wOutputTail :
+                                                                          tilingData_.base.wOutputInner;
 
     // 从输出反推输入范围
     dArgmaxActualStart_ = PStart(dAxisIndex_ * tilingData_.base.dOutputInner, tilingData_.base.padD,
@@ -388,26 +396,47 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     hArgmaxActual_ = hArgmaxActualEnd_ - hArgmaxActualStart_;
     wArgmaxActual_ = wArgmaxActualEnd_ - wArgmaxActualStart_;
 
-    // P0-39 M1: 切分时覆盖 pooled-D 归属区间（按 pooled tile 边界直取，
-    // 窗口归属唯一；PStart/PEnd 反推是"输入区间→窗口集合"语义，切分后不再适用）。
-    // dArgmaxActualStart_/End_ 被前向窗口循环 / CopyInGrad / BackwardCompute
-    // 全链复用 —— 语义自此处起统一为"本核拥有的 pooled-D 区间"。
+    // P0-39 M3: 切分时覆盖三轴 pooled 归属区间（按 tile 边界直取，窗口归属唯一）。
+    // dArgmaxActualStart_/End_ 等被前向窗口循环 / CopyInGrad / BackwardCompute
+    // 全链复用 —— 语义统一为"本核拥有的 pooled 区间"。
+    // 三轴 RF（感受野）同源计算：rfXStart_ 同时用于 flatBase（散射重定基）与
+    // CopyOut gmOff（GM 写出基址）—— P0-26 纪律（偏移单位律：平面索引×inHw）
     if (isPlaneSplit_) {
         dArgmaxActualStart_ = dAxisIndex_ * tilingData_.pDInner;
         int64_t pDActual = (dAxisIndex_ == pDOuter_ - 1) ? tilingData_.pDTail : tilingData_.pDInner;
         dArgmaxActualEnd_ = dArgmaxActualStart_ + pDActual;
         dArgmaxActual_ = pDActual;
-        // 感受野 = 本 tile 全部窗口的输入 D 可达范围（原点可越界到 pad，clip 到 [0,dX)）
-        // P0-26 同类风险点：rfDStart_ 同时用于 flatBase（散射重定基）与
-        // CopyOut gmOff（GM 写出基址）—— 两者必须同源
-        int64_t oFirst = dArgmaxActualStart_ * tilingData_.base.dStride - tilingData_.base.padD;
-        int64_t oLastEnd =
+        hArgmaxActualStart_ = hAxisIndex_ * tilingData_.pHInner;
+        int64_t pHActual = (hAxisIndex_ == tilingData_.pHOuter - 1) ? tilingData_.pHTail : tilingData_.pHInner;
+        hArgmaxActualEnd_ = hArgmaxActualStart_ + pHActual;
+        hArgmaxActual_ = pHActual;
+        wArgmaxActualStart_ = wAxisIndex_ * tilingData_.pWInner;
+        int64_t pWActual = (wAxisIndex_ == tilingData_.pWOuter - 1) ? tilingData_.pWTail : tilingData_.pWInner;
+        wArgmaxActualEnd_ = wArgmaxActualStart_ + pWActual;
+        wArgmaxActual_ = pWActual;
+        // 三轴感受野（窗口原点可越界到 pad，clip 到 [0, dim)）
+        int64_t oDFirst = dArgmaxActualStart_ * tilingData_.base.dStride - tilingData_.base.padD;
+        int64_t oDLastEnd =
             (dArgmaxActualEnd_ - 1) * tilingData_.base.dStride - tilingData_.base.padD + tilingData_.base.dKernel;
-        rfDStart_ = oFirst > 0 ? oFirst : 0;
-        rfDEnd_ = oLastEnd < tilingData_.base.dOutput ? oLastEnd : tilingData_.base.dOutput;
+        rfDStart_ = oDFirst > 0 ? oDFirst : 0;
+        rfDEnd_ = oDLastEnd < tilingData_.base.dOutput ? oDLastEnd : tilingData_.base.dOutput;
+        int64_t oHFirst = hArgmaxActualStart_ * tilingData_.base.hStride - tilingData_.base.padH;
+        int64_t oHLastEnd =
+            (hArgmaxActualEnd_ - 1) * tilingData_.base.hStride - tilingData_.base.padH + tilingData_.base.hKernel;
+        rfHStart_ = oHFirst > 0 ? oHFirst : 0;
+        rfHEnd_ = oHLastEnd < tilingData_.base.hOutput ? oHLastEnd : tilingData_.base.hOutput;
+        int64_t oWFirst = wArgmaxActualStart_ * tilingData_.base.wStride - tilingData_.base.padW;
+        int64_t oWLastEnd =
+            (wArgmaxActualEnd_ - 1) * tilingData_.base.wStride - tilingData_.base.padW + tilingData_.base.wKernel;
+        rfWStart_ = oWFirst > 0 ? oWFirst : 0;
+        rfWEnd_ = oWLastEnd < tilingData_.base.wOutput ? oWLastEnd : tilingData_.base.wOutput;
     } else {
         rfDStart_ = 0;
         rfDEnd_ = tilingData_.base.dOutput;
+        rfHStart_ = 0;
+        rfHEnd_ = tilingData_.base.hOutput;
+        rfWStart_ = 0;
+        rfWEnd_ = tilingData_.base.wOutput;
     }
 
     // C 轴偏移
@@ -429,7 +458,9 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     if (isBigKernel_) {
         const int64_t planeBytes = tilingData_.base.dOutput * tilingData_.base.hOutput *
                                    tilingData_.base.wOutput * cOutputAligned_ * sizeof(T);
-        const int64_t rfBytes = (rfDEnd_ - rfDStart_) * tilingData_.base.hOutput * tilingData_.base.wOutput *
+        // M3: RF 等值判定用本 tile 三维感受野（尾 tile 任一轴更小 → 等值失败
+        // → 逐窗回退，正确降级；tiling 写入的是满 tile rfWorst 三轴乘积）
+        const int64_t rfBytes = (rfDEnd_ - rfDStart_) * (rfHEnd_ - rfHStart_) * (rfWEnd_ - rfWStart_) *
                                 cOutputAligned_ * sizeof(T);
         isWholeTileResident_ = (tilingData_.base.inputBufferSize == planeBytes ||
                                 tilingData_.base.inputBufferSize == rfBytes) ?
@@ -526,46 +557,101 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::CopyOut()
 {
-    // P0-39 M1 三分支：
+    // P0-39 M3 四分支：
     //   非切分 —— 原路径逐字节保留（86 case 零回归；P0-26 教训：不动已验证公式）
     //   splitF32 —— y-tile(fp32) 原子加 yGm_（fp32 域无损合并）
     //   splitB16 —— y-tile(fp32) 原子加 fp32 workspace（尾遍统一 cast）
-    // 切分行数 = 感受野 D(rfD) × 全平面 H；GM 基址 D 项 = rfDStart_（与 flatBase
-    // 同源，P0-26 同类风险点）；y-tile 布局两种口径同为 [d][h][w][cAligned]，
-    // 切分时按 fp32 元素编址（行距/块隙与原式同构，仅 bytes 换 4）。
+    // 切分行数 = rfD × rfH × rfW 行；GM 基址 = 三维 RF 起点（与 flatBase 同源，
+    // P0-26 偏移单位律）；y-tile 布局 [rfD][rfH][rfW][cAligned]。
+    // M3-3 首块直写免原子（avg_pool3d atomicAddNum 同款思想）：行组
+    // [rfDStart_, 下一 tile 的 RF 起点) 为本核 D 向独占（无人交叠）→ 直写；
+    // 其余行（D 向 halo 交叠 + H/W 切分交叠）→ 原子。末 tile 的 D 独占区为
+    // [prevRFEnd, rfDEnd_)。
     const bool splitF32 = isPlaneSplit_ && std::is_same<T, float>::value;
     const bool splitB16 = isPlaneSplit_ && !std::is_same<T, float>::value;
     LocalTensor<T> yLocal = outputQue_.template DeQue<T>();
     if (splitF32 || splitB16) {
         DataCopyExtParams extParams;
         const int64_t rfD = rfDEnd_ - rfDStart_;
-        extParams.blockCount = static_cast<uint32_t>(wOutputActual_);
+        const int64_t rfH = rfHEnd_ - rfHStart_;
+        const int64_t rfW = rfWEnd_ - rfWStart_;
+        extParams.blockCount = static_cast<uint32_t>(rfW);
         extParams.blockLen = static_cast<uint32_t>(cOutputActual_ * sizeof(float));
         extParams.srcStride = static_cast<uint32_t>((cOutputAligned_ - cOutputActual_) * sizeof(float)) /
                               platform::GetUbBlockSize();
         extParams.dstStride = static_cast<uint32_t>((cDim_ - cOutputActual_) * sizeof(float));
         extParams.rsv = 0;
-        int64_t gmOff = ((nAxisIndex_ * tilingData_.base.dOutput + rfDStart_) * tilingData_.base.hOutput +
-                         hAxisIndex_ * hOutputActual_) *
+        int64_t gmOff = ((nAxisIndex_ * tilingData_.base.dOutput + rfDStart_) * tilingData_.base.hOutput + rfHStart_) *
                             tilingData_.base.wOutput * cDim_ +
-                        wAxisIndex_ * wOutputActual_ * cDim_ + cAxisGradOffset_;
-        // 逐行普通 DataCopyPad + 原子（adaptive_max_pool3d_grad/avg_pool3d 分裂族
-        // 的库内验证形态）—— 原子×LoopMode 组合无库内先例，不赌
-        const int64_t rowCnt = rfD * hOutputActual_;
-        const int64_t ubRowPitch = wOutputActual_ * cOutputAligned_;   // fp32 元素
-        const int64_t gmRowPitch = tilingData_.base.wOutput * cDim_;   // fp32 元素
+                        rfWStart_ * cDim_ + cAxisGradOffset_;
+        // 逐行普通 DataCopyPad + 原子（adaptive/avg_pool 库内形态）
+        const int64_t rowCnt = rfD * rfH;
+        const int64_t ubRowPitch = rfW * cOutputAligned_;            // fp32 元素
+        const int64_t gmRowPitch = tilingData_.base.wOutput * cDim_; // fp32 元素
+        // M3-3: D 向独占行 = 本 tile RF 与相邻 tile RF 均不交叠的行区间
+        // [prevRfEnd, nextRfStart)（局部坐标）；首 tile 前界=0，末 tile 后界=rfD。
+        // 独占行直写（免原子），前后 halo 行原子加（与相邻核合并）。
+        // H/W 切分时交叠判断需二维，保守仅 D 轴免原子（H/W halo 占比小）。
+        int64_t exclStart = 0;
+        int64_t exclEnd = 0;
+        const bool dSplit = pDOuter_ > 1;
+        const bool hwSplit = tilingData_.pHOuter > 1 || tilingData_.pWOuter > 1;
+        if (dSplit && !hwSplit) {
+            const int64_t sD = tilingData_.base.dStride;
+            const int64_t padD = tilingData_.base.padD;
+            if (dAxisIndex_ > 0) {
+                // 前界 = 前一 tile RF 终点（= 本 tile 首窗前一窗的输入终点，clip）
+                int64_t prevRfEnd = (dArgmaxActualStart_ - 1) * sD - padD + tilingData_.base.dKernel;
+                prevRfEnd = prevRfEnd < tilingData_.base.dOutput ? prevRfEnd : tilingData_.base.dOutput;
+                exclStart = prevRfEnd - rfDStart_;
+                if (exclStart > rfD) {
+                    exclStart = rfD;
+                }
+                if (exclStart < 0) {
+                    exclStart = 0;
+                }
+            }
+            if (dAxisIndex_ < pDOuter_ - 1) {
+                // 后界 = 下一 tile RF 起点
+                int64_t nextRfStart = (dArgmaxActualStart_ + dArgmaxActual_) * sD - padD;
+                nextRfStart = nextRfStart > 0 ? nextRfStart : 0;
+                exclEnd = nextRfStart - rfDStart_;
+                if (exclEnd > rfD) {
+                    exclEnd = rfD;
+                }
+            } else {
+                exclEnd = rfD;
+            }
+            if (exclEnd < exclStart) {
+                exclEnd = exclStart;
+            }
+        }
+        const int64_t exclRowStart = exclStart * rfH;
+        const int64_t exclRowEnd = exclEnd * rfH;
         if (splitB16) {
-            // b16: y-tile 以 fp32 视图原子加 workspace（T!=float 编译期保证类型安全）
             LocalTensor<float> yLocalF = yLocal.template ReinterpretCast<float>();
+            // 独占行直写（免原子）
+            for (int64_t r = exclRowStart; r < exclRowEnd; ++r) {
+                DataCopyPad(workspaceGm_[gmOff + r * gmRowPitch], yLocalF[r * ubRowPitch], extParams);
+            }
+            // 前后 halo 行原子加（与相邻核合并）
             SetAtomicAdd<float>();
-            for (int64_t r = 0; r < rowCnt; ++r) {
+            for (int64_t r = 0; r < exclRowStart; ++r) {
+                DataCopyPad(workspaceGm_[gmOff + r * gmRowPitch], yLocalF[r * ubRowPitch], extParams);
+            }
+            for (int64_t r = exclRowEnd; r < rowCnt; ++r) {
                 DataCopyPad(workspaceGm_[gmOff + r * gmRowPitch], yLocalF[r * ubRowPitch], extParams);
             }
             SetAtomicNone();
         } else {
-            // fp32: yLocal 本就是 float 视图，直接原子加 yGm_
+            for (int64_t r = exclRowStart; r < exclRowEnd; ++r) {
+                DataCopyPad(yGm_[gmOff + r * gmRowPitch], yLocal[r * ubRowPitch], extParams);
+            }
             SetAtomicAdd<T>();
-            for (int64_t r = 0; r < rowCnt; ++r) {
+            for (int64_t r = 0; r < exclRowStart; ++r) {
+                DataCopyPad(yGm_[gmOff + r * gmRowPitch], yLocal[r * ubRowPitch], extParams);
+            }
+            for (int64_t r = exclRowEnd; r < rowCnt; ++r) {
                 DataCopyPad(yGm_[gmOff + r * gmRowPitch], yLocal[r * ubRowPitch], extParams);
             }
             SetAtomicNone();
@@ -590,10 +676,9 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     loopParams.loop2SrcStride = 0;
     loopParams.loop2DstStride = 0;
     SetLoopModePara(loopParams, DataCopyMVType::UB_TO_OUT);
-    int64_t gmOff = ((nAxisIndex_ * tilingData_.base.dOutput + rfDStart_) * tilingData_.base.hOutput +
-                     hAxisIndex_ * hOutputActual_) *
+    int64_t gmOff = ((nAxisIndex_ * tilingData_.base.dOutput + rfDStart_) * tilingData_.base.hOutput + rfHStart_) *
                         tilingData_.base.wOutput * cDim_ +
-                    wAxisIndex_ * wOutputActual_ * cDim_ + cAxisGradOffset_;
+                    rfWStart_ * cDim_ + cAxisGradOffset_;
     DataCopyPad(yGm_[gmOff], yLocal, extParams);
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
     PipeBarrier<PIPE_ALL>();
@@ -724,10 +809,15 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::ForwardWholeTile()
 {
-    // P0-38: 驻留 tile 布局按本 tile 的 C（cOutputAligned_）；GM 跨距仍按全量 cDim_。
-    const int64_t rowStride = tilingData_.base.wOutput * cOutputAligned_;
-    const int64_t planeStride = tilingData_.base.hOutput * rowStride;
+    // P0-39 M3: 驻留 tile 布局 = 三维 RF [rfD][rfH][rfW][cAligned]；
+    // 未切分 rfX == 全平面 dims —— 与历史值恒等（零回归）。GM 跨距仍按全量 cDim_。
+    const int64_t rowStride = (rfWEnd_ - rfWStart_) * cOutputAligned_;
+    const int64_t planeStride = (rfHEnd_ - rfHStart_) * rowStride;
     const int64_t inHw = tilingData_.base.hOutput * tilingData_.base.wOutput;
+    const int64_t inW = tilingData_.base.wOutput;
+    const int64_t rfD = rfDEnd_ - rfDStart_;
+    const int64_t rfH = rfHEnd_ - rfHStart_;
+    const int64_t rfW = rfWEnd_ - rfWStart_;
 
     // 多窗打包（A3，P0-35 复活后全 dtype 验证通过）：模式生成走 shipped
     // GenGatherIndexTwoDim + LoadAlign，掩码一律 CreateMask<ALL>（坑账 #12：
@@ -744,24 +834,21 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         // 而隐形；N>1 驻留时 core 1 从 flat=H*W 处读 x → argmax 全错位——
         // 指纹：diff 全在 n≥1 区、值对位置错、58=2×29 通道、99.5804% 精确吻合）
         const int64_t nOffset = (nAxisIndex_ * nOutputActual_ + nIdx) * tilingData_.base.dOutput * inHw;
-        // P0-39 M2: 驻留范围 = 本 tile 感受野 [rfDStart_, rfDEnd_)（未切分
-        // rfDStart_=0/rfDEnd_=dOutput 与历史整平面语义逐字节一致）。
-        // tile 布局 [rfD][H][W][cAligned]，DMA loopD=rfD、GM 基址 D 项=rfDStart_。
-        const int64_t rfD = rfDEnd_ - rfDStart_;
-        // P0-39 M2b 修复：nOffset 为 flat 单位（×dOutput×inHw），rfDStart_ 为平面
-        // 索引 —— 相加必须先 ×inHw（原少乘：tile0 的 rfDStart_=0 隐形，rfDStart_>0
-        // 的 tile DMA 从平面内错误偏移读数 → argmax 全位移；case93 指纹：首个
-        // diff 恰在 d=rfDStart_(tile1)、值对位置错、fp16/fp32 同构）
-        const int64_t tileInOffset = (nOffset + rfDStart_ * inHw) * cDim_ + cAxisGradOffset_;
+        // P0-39 M3: 驻留范围 = 三维感受野盒 [rfDStart_,rfDEnd_)×[rfHStart_,rfHEnd_)
+        // ×[rfWStart_,rfWEnd_)。tile 布局 [rfD][rfH][rfW][cAligned]，DMA 三轴
+        // 参数 = rfD/rfH/rfW，GM 基址 = 三维 RF 起点（P0-26 偏移单位律：
+        // D 项 ×inHw、H 项 ×inW、W 项直取）。
+        const int64_t tileInOffset =
+            (nOffset + rfDStart_ * inHw + rfHStart_ * inW + rfWStart_) * cDim_ + cAxisGradOffset_;
         // 整 tile 当作一个"全尺寸窗口"走已验证的 LoopMode DMA（字节精确行距，
         // 兼容 C 非 32B 块对齐；CopyInMultiRows_3D 的 dst 行距 = blockLen*cOutputAligned_）
-        CopyInMultiRows_3D(tileInOffset, tilingData_.base.wOutput, tilingData_.base.hOutput, rfD);
+        CopyInMultiRows_3D(tileInOffset, rfW, rfH, rfD);
         LocalTensor<T> xLocal = inputQue_.template DeQue<T>();
         __local_mem__ T* xTileAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
-        // 命题6（P0-26 纪律）：扫描寻址 = tile 本地 flat（全局 origin −
-        // rfDStart_·inHw）；argmax 存储值 = 全局 flat（反向 gather 依赖）。
-        // 未切分 rfDStart_=0 → 本地 == 全局，历史路径逐值不变。
-        const int64_t rfBase = rfDStart_ * inHw;
+        // 命题6（P0-26 纪律）：扫描寻址 = tile 本地 flat（全局 origin − 三维 rfBase）；
+        // argmax 存储值 = 全局 flat（反向 gather 依赖）。
+        // 未切分 rfBase=0 → 本地 == 全局，历史路径逐值不变。
+        const int64_t rfBase = rfDStart_ * inHw + rfHStart_ * inW + rfWStart_;
         for (int64_t dIdx = 0; dIdx < dArgmaxActual_; dIdx++) {
             for (int64_t hIdx = 0; hIdx < hArgmaxActual_; hIdx++) {
                 if (a3On) {
@@ -1292,16 +1379,16 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         concW32 = 1;
     }
     int64_t concW = concW32;
-    int32_t yPlaneHw = static_cast<int32_t>(wOutputActual_ * cOutputAligned_);
-    int32_t yPlaneD = static_cast<int32_t>(hOutputActual_ * yPlaneHw);
+    // P0-39 M3: y-tile 布局 = 三维感受野 [rfD][rfH][rfW][cAligned]。
+    // 未切分时 rfD/H/W == 全平面 dims —— 与历史值恒等（零回归）。
+    int32_t yPlaneHw = static_cast<int32_t>((rfWEnd_ - rfWStart_) * cOutputAligned_);
+    int32_t yPlaneD = static_cast<int32_t>((rfHEnd_ - rfHStart_) * yPlaneHw);
     int32_t inHw = static_cast<int32_t>(tilingData_.base.hOutput * tilingData_.base.wOutput);
     int32_t inW = static_cast<int32_t>(tilingData_.base.wOutput);
-    // P0-39 M1: flatBase = y-tile 原点的输入 flat 位置（切分时 D 项 = rfDStart_，
-    // H/W 恒整平面为 0）——argmax 全局 flat 减去它得 y-tile 本地偏移，Div 分解链
-    // 以下全部不变（d 分量 = d - rfDStart_ ∈ [0, rfD)，h/w 分量不变）。
-    // 未切分 rfDStart_=0、dAxisIndex_=0 —— 与历史值恒等（86 case 零回归）。
-    int32_t flatBase = static_cast<int32_t>(rfDStart_ * inHw +
-                                            (hAxisIndex_ * hOutputActual_) * inW + wAxisIndex_ * wOutputActual_);
+    // P0-39 M3: flatBase = y-tile 原点的输入 flat 位置（三维 RF 起点）——
+    // argmax 全局 flat 减去它得 y-tile 本地偏移，Div 分解链以下全部不变
+    //（d/h/w 分量各减对应 rfXStart_ ∈ [0, rfX)）。P0-26 纪律：三处同源。
+    int32_t flatBase = static_cast<int32_t>(rfDStart_ * inHw + rfHStart_ * inW + rfWStart_);
     int32_t yTilePerN = static_cast<int32_t>(static_cast<uint32_t>(tilingData_.base.outputBufferSize) /
                                              static_cast<uint32_t>(sizeof(float)) /
                                              static_cast<uint32_t>(nOutputActual_));

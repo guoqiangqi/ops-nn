@@ -100,6 +100,13 @@ struct Pool3DGradNDHWCTilingData {
     int64_t pDOuter = 1;   // pooled-D tile 数
     int64_t pDInner = 0;   // 每 tile pooled-D 数（尾 tile = pDTail）
     int64_t pDTail = 0;    // 尾 tile pooled-D 数
+    // P0-39 M3: H/W 轴切分（一次加全避免二次出包）
+    int64_t pHOuter = 1;
+    int64_t pHInner = 0;
+    int64_t pHTail = 0;
+    int64_t pWOuter = 1;
+    int64_t pWInner = 0;
+    int64_t pWTail = 0;
 };
 
 struct MaxPool3DGradSimtTilingData {
