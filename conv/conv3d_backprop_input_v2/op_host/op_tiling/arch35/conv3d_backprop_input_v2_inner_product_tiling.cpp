@@ -54,6 +54,11 @@ const int32_t groupIndex = 3;
 constexpr uint8_t SINGLE_CORE_DIN_SIZE = 1;
 constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL = 42;
 constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL_A16W8 = 13;
+// DataCopyPad 硬件约束
+// 详情见：https://asc.gitcode.com/api/SIMD-API/basic_api/cube_compute_ISASI/cube_compute_load/DataCopyPad_GMToL1.html
+constexpr uint64_t MAX_DATA_COPY_BLOCK_COUNT = 4095;         // blockCount: 2^12 - 1
+constexpr uint64_t MAX_DATA_COPY_BLOCK_LEN = 2097151;        // blockLen(bytes): 2^21 - 1
+constexpr uint64_t MAX_DATA_COPY_SRC_STRIDE = (1ULL << 40) - 1;
 } // namespace
 
 namespace Ops {
@@ -1292,10 +1297,7 @@ bool Conv3DDXV2InnerProductTiling::ValidateDirectFzB1Copy(const L1TilingParams& 
                                                           const L0TilingParams& l0Params,
                                                           uint64_t& bMatrixByteSize) const
 {
-    constexpr uint64_t dataCopyBlockCountMax = 4095;
-    constexpr uint64_t dataCopyBlockLenMax = 2097151;
-    constexpr uint64_t dataCopySrcStrideMax = (1ULL << 40) - 1;
-    constexpr uint64_t dataCopyAlignBytes = 32;
+    constexpr uint64_t dataCopyAlignBytes = ONE_BLOCK_SIZE;
 
     if (runInfo_.dedx_cin <= 0 || runInfo_.dedx_cin_g <= 0 || runInfo_.dedy_cout <= 0 ||
         runInfo_.dedy_cout_g <= 0 || runInfo_.real_g <= 0 || runInfo_.kernel_h <= 0 ||
@@ -1375,8 +1377,8 @@ bool Conv3DDXV2InnerProductTiling::ValidateDirectFzB1Copy(const L1TilingParams& 
                 }
 
                 const uint64_t copyDstBytes = blockCount * Ops::Base::CeilAlign(blockLen, dataCopyAlignBytes);
-                if (blockCount > dataCopyBlockCountMax || blockLen > dataCopyBlockLenMax ||
-                    srcStride > dataCopySrcStrideMax || copyDstBytes > bMatrixByteSize) {
+                if (blockCount > MAX_DATA_COPY_BLOCK_COUNT || blockLen > MAX_DATA_COPY_BLOCK_LEN ||
+                    srcStride > MAX_DATA_COPY_SRC_STRIDE || copyDstBytes > bMatrixByteSize) {
                     OP_LOGD(context_->GetNodeName(),
                             "Direct FZ DataCopyPad invalid: blockCount=%lu, blockLen=%lu, srcStride=%lu, "
                             "copyDstBytes=%lu, bMatrixByteSize=%lu",
