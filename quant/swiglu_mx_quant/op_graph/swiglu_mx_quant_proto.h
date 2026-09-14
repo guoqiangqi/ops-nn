@@ -31,6 +31,8 @@ namespace ge {
 * Supports 2-7 dimensional tensors.
 * @li group_index: An optional tensor. Must be one of the following types: int32, int64.
 * If provided, group_index must be 1-dimensional and its shape must be less than or equal to 256.
+* Each element must be a non-negative integer, and the sum of all elements must not exceed the
+* total number of rows of x to be quantized.
 
 * @par Attributes:
 * @li activate_dim: An optional int. Dimension along which to split input for SwiGLU.
@@ -82,6 +84,8 @@ namespace ge {
 * @li When dst_type is FP4_E2M1 (40) or FP4_E1M2 (41), round_mode supports "rint", "floor", "round".
 * @li When activate_dim or axis is not the last axis, if group_index is provided, input x shape must be 2-dimensional.
 * @li If group_index is provided, it must be 1-dimensional and its shape must be less than or equal to 256.
+* Each element must be a non-negative integer, and the sum of all elements must not exceed
+* the total number of rows of x to be quantized.
 * @li When dst_type is FP4 (40 or 41), scale_alg must be 0.
 * @li When activate_dim is not the last axis, swiglu_mode must be 0.
 * @li When swiglu_mode is 2 or 3, axis must be -1.

@@ -68,7 +68,7 @@
     <tr>
       <td>group_index</td>
       <td>可选输入</td>
-      <td>shape必须为1维，且shape[0]大于0且小于等于256。</td>
+      <td>shape必须为1维，且shape[0]大于0且小于等于256；data的每个值必须为大于等于0的整数，且所有值的和必须小于等于需要量化的x的总行数。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
     </tr>
@@ -181,7 +181,7 @@
 - 当activate_dim = -2 或者axis = -2, group_index存在时，输入x必须为2维。
 - 当dst_type为FP4类型时，输出shape的最后一维必须能被2整除。
 - 当dst_type为FP4类型时，scale_alg必须为0。
-- group_index存在时，必须为1维，且shape[0]大于0且小于等于256。
+- group_index存在时，必须为1维，且shape[0]大于0且小于等于256；data的每个值必须为大于等于0的整数，且所有值的和必须小于等于需要量化的x的总行数。
 - FP8输出类型仅支持"rint"舍入模式。
 
 ## 调用说明
