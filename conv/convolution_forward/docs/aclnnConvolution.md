@@ -36,7 +36,7 @@
   \text{output}(N_i, C_{\text{out}_j}, D_{\text{out}}, H_{\text{out}}, W_{\text{out}}) = \sum_{k = 0}^{C_{\text{in}} - 1} \text{weight}(C_{\text{out}_j}, k) \star \text{input}(N_i, k) + \text{bias}(C_{\text{out}_j})
   $$
 
-  其中，$\star$ 表示卷积计算，根据卷积输入的维度，卷积的类型（空洞卷积、分组卷积）而定。$N$ 代表批次大小（batch size），$C$ 代表通道数，$D$、$H$ 和 $W$ 分别代表深度、高度和宽度，相应输出维度的计算公式如下：
+  其中，$\star$ 表示卷积计算，根据卷积输入的维度，卷积的类型（空洞卷积（`dilations` > 1）、分组卷积（`groups` > 1））而定。$N$ 代表批次大小（batch size），$C$ 代表通道数，$D$、$H$ 和 $W$ 分别代表深度、高度和宽度，相应输出维度的计算公式如下：
 
   - 对于入参`transposed = False`时：
 
@@ -145,7 +145,7 @@ aclnnStatus aclnnConvolution(
   <td>padding（aclIntArray*）</td>
   <td>输入</td>
   <td>对input的填充。</td>
-  <td>数组长度：conv1d非转置为1或2；conv1d转置为1；conv2d为2或4；conv3d为3。值应该大于等于0。</td>
+  <td>当input的维度为3且transposed=false时，padding数组长度需等于1或2。当input的维度为3且transposed=true时，padding数组长度需等于1。当input的维度为4时，padding数组长度需等于2或4。当input的维度为5时，padding数组长度需等于3。padding值应大于等于0。</td>
   <td>INT64</td>
   <td>-</td>
   <td>-</td>
@@ -194,7 +194,7 @@ aclnnStatus aclnnConvolution(
   <tr>
   <td>output（aclTensor*）</td>
   <td>输出</td>
-  <td>公式中的out，表示卷积输出。</td>
+  <td>表示卷积输出。</td>
   <td><ul><li>支持空Tensor。</li><li>数据类型需要与input与weight推导之后的数据类型保持一致。</li><li>通道数等于weight第一维，其他维度≥0。</li></ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN</td>
   <td>NCL、NCHW、NCDHW</td>
@@ -272,8 +272,8 @@ aclnnStatus aclnnConvolution(
   <tr><td align="left">output的shape不满足infershape结果。</td></tr>
   <tr><td align="left">outputPadding值不满足要求。</td></tr>
   <tr><td align="left">input、weight、bias、output传入的空Tensor中部分维度为零的不满足要求。</td></tr>
-  <tr><td align="left">input空间尺度在padding操作后小于weight（经过dilation扩张（如存在dilation>1的情况））的空间尺度（非transpose模式下）。</td></tr>
-  <tr><td align="left">transpose模式下bias的shape不为1。</td></tr>
+  <tr><td align="left">transposed=false时，input空间尺度在padding操作后小于weight（经过dilation扩张（如存在dilation>1的情况））的空间尺度。</td></tr>
+  <tr><td align="left">transposed=true时，bias的shape不为1。</td></tr>
   <tr><td align="left">stride、dilation小于0情况下不满足要求。</td></tr>
   <tr><td align="left">当前处理器不支持卷积。</td></tr>
   <tr>
@@ -491,7 +491,7 @@ aclnnStatus aclnnConvolution(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <memory>
 #include <vector>

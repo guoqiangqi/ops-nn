@@ -240,7 +240,7 @@ aclnnStatus aclnnGeluMul(
 - 确定性计算：
   - aclnnGeluMul默认确定性实现。
 
-- 典型场景尾轴为16的倍数，当尾轴为非32B对齐时，建议走小算子拼接逻辑。
+- 典型场景尾轴为16的倍数，当尾轴为非32 Byte对齐时，建议走小算子拼接逻辑。
 
 ## 调用示例
 
@@ -279,7 +279,7 @@ void PrintOutResult(std::vector<int64_t> &shape, void** deviceAddr) {
                          *deviceAddr, size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return);
   for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("mean result[%ld] is: %f\n", i, resultData[i]);
+    LOG_PRINT("aclnnGeluMul result[%ld] is: %f\n", i, resultData[i]);
   }
 }
 
