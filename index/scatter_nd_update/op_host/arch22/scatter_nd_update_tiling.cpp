@@ -216,6 +216,13 @@ inline void ScatterNdUpdateArch22Tiling::Tiling4HpCorePartition(uint64_t indexRo
     if (hpCoreNum_ == 0) {
         hpCoreNum_ = 1;
     }
+    if (indexRow <= 8) {
+        hpCoreNum_ = 1;
+    } else if (indexRow <= 64) {
+        hpCoreNum_ = std::min(hpCoreNum_, static_cast<uint64_t>(4));
+    } else if (indexRow <= 256) {
+        hpCoreNum_ = std::min(hpCoreNum_, static_cast<uint64_t>(8));
+    }
     hpTailIndexNum_ = indexRow / hpCoreNum_;
     hpFrontIndexNum_ = hpTailIndexNum_ + 1;
     hpFrontCoreNum_ = indexRow % hpCoreNum_;
@@ -306,7 +313,7 @@ inline void ScatterNdUpdateArch22Tiling::GetDtypeSize()
 
 ge::graphStatus ScatterNdUpdateArch22Tiling::SetKernelTiling()
 {
-    tilingContext_->SetBlockDim(coreNum_);
+    tilingContext_->SetBlockDim(hpCoreNum_);
     tilingData_.linearIndexTiling.set_indexDim(indexDim_);
     tilingData_.linearIndexTiling.set_ubSize(ubSize_);
     tilingData_.linearIndexTiling.set_indicesMask(indicesMask_);
