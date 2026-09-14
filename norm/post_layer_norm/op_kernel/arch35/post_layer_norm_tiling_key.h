@@ -18,6 +18,7 @@
  * 950 构建族标准机制为 TPL 编译期模板分发（参照 circular_pad/dilation2_d_backprop_input）：
  *   schMode (UINT 2-bit): 0 = FastCompute（多行整行处理，canndev tiling key 0）
  *                         1 = SliceCompute（行内切片处理，canndev tiling key 1）
+ *                         2 = Col1Compute（numCol=1 批量 elementwise 快速路径，性能优化新增）
  */
 
 #ifndef POST_LAYER_NORM_TILING_KEY_H_
@@ -27,16 +28,23 @@
 
 #define POST_LAYER_NORM_SCH_MODE_FAST 0
 #define POST_LAYER_NORM_SCH_MODE_SLICE 1
+// TTK 性能优化（numCol=1 场景）: numCol=1 时归一化退化为逐元素计算
+// （N=1 求和平凡），逐行 fast 路径每行 2 次标量搬运 + 多次归约硬同步
+// （实测 ~1400 cycles/核/行）极慢；新增批量 elementwise 快速路径
+#define POST_LAYER_NORM_SCH_MODE_COL1 2
 
 ASCENDC_TPL_ARGS_DECL(PostLayerNorm,
                       ASCENDC_TPL_UINT_DECL(schMode, 2, ASCENDC_TPL_UI_LIST, POST_LAYER_NORM_SCH_MODE_FAST,
-                                            POST_LAYER_NORM_SCH_MODE_SLICE));
+                                            POST_LAYER_NORM_SCH_MODE_SLICE, POST_LAYER_NORM_SCH_MODE_COL1));
 
 ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
                                      ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, POST_LAYER_NORM_SCH_MODE_FAST),
                                      ASCENDC_TPL_TILING_STRUCT_SEL(PostLayerNormTilingData)),
                 ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
                                      ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, POST_LAYER_NORM_SCH_MODE_SLICE),
+                                     ASCENDC_TPL_TILING_STRUCT_SEL(PostLayerNormTilingData)),
+                ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
+                                     ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, POST_LAYER_NORM_SCH_MODE_COL1),
                                      ASCENDC_TPL_TILING_STRUCT_SEL(PostLayerNormTilingData)));
 
 #endif // POST_LAYER_NORM_TILING_KEY_H_
