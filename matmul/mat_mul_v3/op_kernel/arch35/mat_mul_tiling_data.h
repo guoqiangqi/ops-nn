@@ -131,6 +131,7 @@ struct MatMulV3BasicTilingData {
     uint32_t srcNdStride;                                       // 非连续3d slice场景b轴stride
     uint32_t rowStride = 1;                                     // 非连续场景m轴stride
     uint32_t innerBatch = 1;                                    // 非连续transpose场景内轴batch值
+    uint8_t splitM = 0; // fixpipe场景fp32输出m轴切分拷出标记，默认false
 };
 #pragma pack(pop)
 

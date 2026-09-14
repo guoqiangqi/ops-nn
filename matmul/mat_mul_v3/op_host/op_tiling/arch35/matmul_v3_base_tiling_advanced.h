@@ -446,6 +446,7 @@ protected:
         tilingData.srcNdStride = sliceInfo.srcNdStride;
         tilingData.rowStride = sliceInfo.rowStride;
         tilingData.innerBatch = runInfo_.innerBatch;
+        tilingData.splitM = runInfo_.splitM;
         return ge::GRAPH_SUCCESS;
     };
 
