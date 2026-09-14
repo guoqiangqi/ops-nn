@@ -39,6 +39,20 @@ except ImportError:
 _INT_DTYPES = {"int32", "int8", "uint8"}
 
 
+def _int_trunc_div(row, denom):
+    """整型截断除(向零), 除数为 0 保持原值。全程 torch, 停留在入参 dtype。
+
+    除数为 -1 时改用 neg: torch 的原生整型除法遇 INT_MIN/-1 会触发 SIGFPE 硬件陷阱,
+    而回绕语义下 x / -1 恒等于 -x(INT_MIN 处 neg 同样回绕为 INT_MIN), 逐位等价。
+    """
+    nz = denom != 0
+    neg = denom == -1
+    safe = torch.where(nz & ~neg, denom, torch.ones_like(denom))
+    q = torch.div(row, safe, rounding_mode="trunc")
+    q = torch.where(neg, torch.neg(row), q)
+    return torch.where(nz, q, row)
+
+
 def __golden_scatter_div(*input_arrays, **kwargs):
     var, indices, updates = input_arrays[0], input_arrays[1], input_arrays[2]
 
@@ -53,23 +67,22 @@ def __golden_scatter_div(*input_arrays, **kwargs):
     slice_shape = var.shape[1:]
     slice_size = int(np.prod(slice_shape)) if slice_shape else 1
 
-    # 工作 dtype: 整型走 int64 防连除溢出; 浮点**跟随 TTK 下发的 dtype, 只向上兜底不向下砍**。
-    # golden 在 cross_check 下收到的是 Promote 后的入参(fp16/bf16 -> fp32, fp32 -> float64),
-    # 若无条件 astype(np.float32) 就把 fp32 档的 float64 真值砍回 fp32 —— 等于撤销 Promote,
-    # 使 golden 与三方腿逼近逐位相等, 三比值分母被夹到精度标准 §4.5.1 的 err, RMSE 比值假红。
-    # bf16 无 numpy 原生类型, 只有它需要向上桥接到 fp32。
-    def _wd(a):
-        return (
-            np.float32 if a.dtype.kind == "V" or a.dtype.name == "bfloat16" else a.dtype
-        )
+    # 计算 dtype 一律**跟随 NPU 的 AccT**, 唯一例外是"浮点 + 三方": 那时 TTK 已按
+    # golden_mode=Promote 把入参抬档下发(fp16/bf16->fp32、fp32->fp64), golden 零 cast 直接算
+    # 即为高精度真值; 自行 cast 会撤销 Promote, 真值塌到与三方腿同精度, 三比值分母被夹,
+    # RMSE 比值假红。其余情形(整型恒是两方; 浮点在两方泛化下)TTK 不提升, 必须由 golden 自己
+    # 复刻内核: AccT 对 fp16/bf16 是 float、对 int8/uint8 是 int32、对 fp32/int32 原生, 出口
+    # 再复刻 NarrowStore 窄回。判 Promote 用 TTK 下发的 golden_mode, 不靠 dtype 猜。
+    promoted = kwargs.get("golden_mode") == "Promote"
+    sub_int = np.issubdtype(var.dtype, np.integer) and var.dtype.itemsize < 4
+    narrow_fp = (not promoted) and var.dtype == np.float16
+    need_narrow = sub_int or narrow_fp
+    acc = torch.int32 if sub_int else (torch.float32 if narrow_fp else None)
 
-    if is_int:
-        work = torch.from_numpy(var.astype(np.int64).reshape(var_first, slice_size))
-        upd = torch.from_numpy(updates.astype(np.int64).reshape(-1, slice_size))
-    else:
-        wdt = np.promote_types(_wd(var), _wd(updates))
-        work = torch.from_numpy(var.astype(wdt).reshape(var_first, slice_size))
-        upd = torch.from_numpy(updates.astype(wdt).reshape(-1, slice_size))
+    work = torch.from_numpy(var.reshape(var_first, slice_size).copy())
+    upd = torch.from_numpy(updates.reshape(-1, slice_size))
+    if acc is not None:
+        work, upd = work.to(acc), upd.to(acc)
 
     idx_flat = indices.reshape(-1).astype(np.int64)
     n = idx_flat.shape[0]
@@ -80,31 +93,30 @@ def __golden_scatter_div(*input_arrays, **kwargs):
             continue  # out-of-bound skip
         row = work.index_select(0, torch.tensor([idv]))
         if is_int:
-            # C++ integer division (truncation toward zero)
-            denom = upd[m : m + 1]
-            nonzero = denom != 0
-            # match C++ UB conservatively: leave unchanged is not defined;
-            # use trunc-toward-zero with denom guarded to avoid a division by zero.
-            safe = torch.where(nonzero, denom, torch.ones_like(denom))
-            res = torch.where(nonzero, torch.div(row, safe, rounding_mode="trunc"), row)
+            res = _int_trunc_div(row, upd[m : m + 1])
         else:
             res = torch.div(row, upd[m : m + 1])
         work.index_copy_(0, torch.tensor([idv]), res)
 
-    np_dtype = {
-        "float16": np.float16,
-        "float32": np.float32,
-        "bfloat16": np.float32,
-        "int32": np.int32,
-        "int8": np.int8,
-        "uint8": np.uint8,
-    }.get(out_dt_str, var.dtype)
-
-    out = work.numpy().reshape(var.shape).astype(np_dtype)
-    return [out]
+    # 浮点出口不 cast —— TTK 负责窄回; 自行 astype 会把 Promote 出来的高精度真值砍回去。
+    # 整型没有 Promote, TTK 也不会窄回, 故由本函数复刻内核的 NarrowStore(仅 int8/uint8 需要)。
+    out = work.numpy()
+    if need_narrow:
+        out = out.astype(var.dtype)  # 复刻 NarrowStore
+    return [out.reshape(var.shape)]
 
 
-__golden__ = {"kernel": {"scatter_div": "__golden_scatter_div"}}
+def __golden_scatter_div_e2e(var, indices, updates, use_locking=None, **kwargs):
+    def _np(x):
+        return x.numpy() if hasattr(x, "numpy") else np.asarray(x)
+
+    return __golden_scatter_div(_np(var), _np(indices), _np(updates))
+
+
+__golden__ = {
+    "kernel": {"scatter_div": "__golden_scatter_div"},
+    "e2e": {"tf.compat.v1.scatter_div": "__golden_scatter_div_e2e"},
+}
 
 # ----------------------------------------------------------------------------
 # TTK 新版 spec 注册（kernel 通路）: 保留原 golden，补三方标杆与自定义输入。
@@ -117,6 +129,8 @@ _TOL_KERNEL = {
     "bfloat16": {"standard": "cross_check", "level": "L1"},
     "int32": {"standard": "binary_equal"},
     "int64": {"standard": "binary_equal"},
+    "int8": {"standard": "binary_equal"},
+    "uint8": {"standard": "binary_equal"},
 }
 
 
@@ -200,12 +214,33 @@ def scatter_div_input(var, indices, updates, **kwargs):
     return [var, indices, updates]
 
 
+def _tp_widen(t):
+    """加宽到内核的累加类型(fp16/bf16 按 fp32 累算), 与内核同算法: 链式相除整条链
+    都在加宽类型上做, 只在出口窄一次。整型不涉及: 整型判据是 binary_equal, need_3party=False, TTK 不执行 GPU 腿。"""
+    if t.dtype in (torch.float16, torch.bfloat16):
+        return t.float()
+    if t.dtype in (torch.int8, torch.uint8):
+        return t.to(
+            torch.int32
+        )  # 内核 AccT 对 1 字节类型提升到 int32(SubwordWidenToI32)
+    return t
+
+
+def _tp_narrow(outs, dt):
+    """算完窄回算子输出 dtype, 必须与 _tp_widen 成对。"""
+    # 整型也要窄回: torch 在整型路径上会把中间量升到 int32, 只窄浮点会让 int8/uint8
+    # 出参漏成 int32。三方腿出口必须与算子 dtype 一致(复刻内核 NarrowStore)。
+    return [o.to(dt) for o in outs]
+
+
 class _ScatterDivCompose:
     def __call__(self, var, indices, updates, **kwargs):
-        work = _tp_t(var)
-        if _scatter_noop(work, updates):
-            return [work]
-        upd = _tp_t(updates).reshape((-1,) + tuple(work.shape[1:]))
+        work0 = _tp_t(var)
+        if _scatter_noop(work0, updates):
+            return [work0]
+        _dt = work0.dtype
+        work = _tp_widen(work0)
+        upd = _tp_widen(_tp_t(updates)).reshape((-1,) + tuple(work.shape[1:]))
         it = (
             indices
             if isinstance(indices, torch.Tensor)
@@ -220,18 +255,36 @@ class _ScatterDivCompose:
         # 不用 dtype.is_floating_point 泛判, 避免与 golden 的分支口径分叉。
         # _INT_DTYPES = {int32, int8, uint8}（def 注册的整型面）的 torch 对应;
         # 不能用 work.numpy() 反查——CUDA 张量转不了 numpy。
-        is_int = work.dtype in (torch.int32, torch.int8, torch.uint8)
-        for k in range(idx.numel()):
-            i = int(idx[k])
-            if is_int:
-                denom = upd[k]
-                nonzero = denom != 0
-                safe = torch.where(nonzero, denom, torch.ones_like(denom))
-                q = torch.div(work[i], safe, rounding_mode="trunc")
-                work[i] = torch.where(nonzero, q, work[i])
-            else:
-                work[i] = torch.div(work[i], upd[k])
-        return [work]
+        is_int = _dt in (torch.int32, torch.int8, torch.uint8)
+        # 分层向量化: 串行依赖只在同一行内部, 不同行互相独立。按作用次序分层、层内
+        # 批量相除, 循环次数由索引数降为单行最大重复次数; stable 排序保证同行内仍按
+        # 原顺序, 与逐条相除逐位一致。
+        n = int(idx.numel())
+        if n:
+            ix = idx.cpu().numpy()
+            order = np.argsort(ix, kind="stable")
+            s = ix[order]
+            rank = np.arange(n) - np.searchsorted(s, s, side="left")
+            lay = np.argsort(rank, kind="stable")
+            sel_all = torch.as_tensor(order[lay], device=idx.device)
+            row_all = torch.as_tensor(ix[order[lay]], device=idx.device).to(torch.int64)
+            rk = rank[lay]
+            bounds = np.searchsorted(rk, np.arange(int(rk.max()) + 2))
+            for r in range(len(bounds) - 1):
+                a, b = int(bounds[r]), int(bounds[r + 1])
+                if a == b:
+                    continue
+                sel, rows = sel_all[a:b], row_all[a:b]
+                d = upd.index_select(0, sel)
+                cur = work.index_select(0, rows)
+                if is_int:
+                    nonzero = d != 0
+                    safe = torch.where(nonzero, d, torch.ones_like(d))
+                    q = torch.div(cur, safe, rounding_mode="trunc")
+                    work[rows] = torch.where(nonzero, q, cur)
+                else:
+                    work[rows] = torch.div(cur, d)
+        return _tp_narrow([work], _dt)
 
 
 # ---------------------------------------------------------------------------
@@ -371,8 +424,43 @@ class ScatterDivKernelSpec:
     tolerance = _TOL_KERNEL
 
 
+# e2e(TF 前端)通路判据: 与 kernel 腿同口径。不声明则回落默认的绝对容差判据,
+# 输出量级接近 dtype 上限时 1 ULP 即超限。
+_TOL_E2E = {
+    "float32": {"standard": "cross_check", "level": "L1"},
+    "float16": {"standard": "cross_check", "level": "L1"},
+    "bfloat16": {"standard": "cross_check", "level": "L1"},
+    "int32": {"standard": "binary_equal"},
+    "int8": {"standard": "binary_equal"},
+    "uint8": {"standard": "binary_equal"},
+}
+
+
+class _TpE2eDiv:
+    """e2e 三方腿适配: 该通路按框架 API 形参名下发, 与 def 注册名不同, 故另立适配类
+    按位置转调同一竞品类, 不改变竞品语义。"""
+
+    def __call__(self, ref, indices, updates, use_locking=None, **kwargs):
+        return _ScatterDivCompose()(ref, indices, updates)
+
+
+class _TpE2eDivTf:
+    """同上, tf provider 腿。"""
+
+    def __call__(self, ref, indices, updates, use_locking=None, **kwargs):
+        return _ScatterDivTfCompose()(ref, indices, updates)
+
+
+class ScatterDivE2eSpec:
+    """e2e 通路 spec: 三方腿与判据。"""
+
+    third_party = {"torch": _TpE2eDiv, "tf": _TpE2eDivTf}
+    tolerance = _TOL_E2E
+
+
 __spec__ = {
     "scatter_div": "ScatterDivKernelSpec",
+    "tf.compat.v1.scatter_div": "ScatterDivE2eSpec",
     "aclnnScatterDiv": "ScatterDivAclnnSpec",
 }
 
