@@ -1188,7 +1188,7 @@ static bool ValidateDirectFzStorageShape(const gert::TilingContext* context, con
     }
 
     size_t filterInputIndex = FILTER_INDEX;
-    if (opType == optiling::OpTypeV2::kConv3DTransposeV2 || opType == optiling::OpTypeV2::kExtendConvTranspose) {
+    if (opType == optiling::OpTypeV2::kExtendConvTranspose) {
         filterInputIndex = OUT_BACKPROP_INDEX;
     }
     const auto filterShape = context->GetInputShape(filterInputIndex);
@@ -1252,9 +1252,7 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
         otherParams.co1g = Ops::Base::CeilDiv(
             otherParams.multiple_extend * otherParams.b_shape.batch / runInfoV2.groups, otherParams.b_shape.c0);
 
-        if (isDirectGroupFz) {
-            // Direct FZ 的 E 与 GM 布局一致，不再回退。
-        } else {
+        if (!isDirectGroupFz) {
             size_t filter_input_idx = static_cast<size_t>(FILTER_INDEX);
             size_t out_backprop_input_idx = static_cast<size_t>(OUT_BACKPROP_INDEX);
             const auto out_backprop_desc = context->GetInputDesc(out_backprop_input_idx);

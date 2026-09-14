@@ -442,7 +442,9 @@ __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkI
     // 1982 kernel gm shape: (cout, cin, dk, hk, wk)
     // because l1 not cut hk and wk, so,
     // srcAddrOffset = coutIdx * coutStride + cinIdx * cinStride + dkIdx *  dkStride
-    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_FZ_GM_TO_L1) {
+    // Direct FZ 仅由 Host 对 A16W8（filter INT8）路由；其余 dtype 实例化走通用分支
+    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_FZ_GM_TO_L1 &&
+                  std::is_same<typename Intf::SrcBT, int8_t>::value) {
         // A16W8：前置 TransData 已完成组内 C/N 转置，GM 即 [N1][DHW][C1][C0][N0]，直接搬运。
         const uint64_t physicalCinG = AlignUp16(self->ctx.tiling_->cinG);
         uint64_t out2B1SrcAddrOffset =
