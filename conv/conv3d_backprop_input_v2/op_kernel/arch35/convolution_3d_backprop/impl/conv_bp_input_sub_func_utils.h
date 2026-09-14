@@ -89,6 +89,22 @@ static __aicore__ inline uint32_t DivHkWk(Intf* self, uint32_t a)
     }
 }
 
+// The local-W A1 window is selected either by the dedicated
+// TPL_GM_TO_L1_LOCAL_W template key or, for payloads launched through the
+// generic GM-to-L1 key, by the tiling-data reserved byte set at host tiling
+// time.  Every other loadB1 layout keeps the whole-row A1 model.
+template <class Intf>
+static __aicore__ inline bool UseLocalWWindow(const Intf* self)
+{
+    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_LOCAL_W) {
+        return true;
+    } else if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1) {
+        return self->ctx.isLocalW_;
+    } else {
+        return false;
+    }
+}
+
 template <class Intf>
 static __aicore__ inline uint32_t DivCeilHkWk(Intf* self, uint32_t a)
 {

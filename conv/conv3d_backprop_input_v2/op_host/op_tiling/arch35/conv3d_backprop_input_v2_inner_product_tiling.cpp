@@ -1393,6 +1393,10 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(const CoreTilingParams& c
     dxt.set_iterateOrder(l1Params.iterateOrder);
     dxt.set_enableVecTrans(tilingRunInfo_.enableVecTransFlag);
     dxt.set_enableFullLoad(tilingRunInfo_.enableFullLoadTiling);
+    // reserved[0] is the kernel-side runtime gate for the local-W A1 window
+    // on payloads launched through the generic GM-to-L1 key.
+    uint8_t localWFlag[5] = {static_cast<uint8_t>(enableLocalWSplit_ ? 1 : 0), 0, 0, 0, 0};
+    dxt.set_reserved(localWFlag);
     if (enableLocalWSplit_ || tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK || runInfo_.stride_d > runInfo_.kernel_d) {
         dxt.set_initOutputFlag(runInfo_.initOutputFlag);
     }
@@ -1450,6 +1454,10 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
     TranslateRunInfoData();
     TranslateTilingData(tunerTiling);
     TranslateTilingRunInfo(tunerTiling);
+    // Bank payloads bypass SetCommonTilingData, so the kernel-side local-W
+    // runtime gate must be derived from the bank loadB1 condition here.
+    uint8_t localWFlag[5] = {static_cast<uint8_t>(loadB1Condition_ == ENABLE_LOCAL_W ? 1 : 0), 0, 0, 0, 0};
+    tilingData_.set_reserved(localWFlag);
     if (tilingData_.get_enlarge() == 1) {
         groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     } else {
@@ -1777,7 +1785,11 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetWorkspaceSize()
 
 uint64_t Conv3DDXV2InnerProductTiling::GetTilingKey() const
 {
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(loadB2Condition_, 0, groupConvMode_, true, loadB1Condition_);
+    // The local-W window is runtime-gated through the tiling-data reserved
+    // byte, so a local-W payload launches the generic GM-to-L1 binary instead
+    // of a dedicated TPL_GM_TO_L1_LOCAL_W key variant.
+    const uint8_t keyLoadB1 = loadB1Condition_ == ENABLE_LOCAL_W ? TPL_GM_TO_L1 : loadB1Condition_;
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(loadB2Condition_, 0, groupConvMode_, true, keyLoadB1);
     OP_LOGD(context_->GetNodeName(), "loadB2Condition_, loadB1Condition_, kernelSplitMode_ is: [%u, %u, %u]",
             loadB2Condition_, loadB1Condition_, kernelSplitMode_);
     return tilingKey;
