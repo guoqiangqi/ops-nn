@@ -88,8 +88,17 @@ def test_meta_accepts_all_weight_types(weight_dtype):
     _load_package()
     x = torch.empty((3, 256), dtype=torch.float16, device="meta")
     weight = torch.empty((3,), dtype=weight_dtype, device="meta")
-    outputs = torch.ops.cann_ops_nn.swiglu_group_quant_with_dual_axis(x, weight)
+    group_index = torch.empty((1,), dtype=torch.int64, device="meta")
+    outputs = torch.ops.cann_ops_nn.swiglu_group_quant_with_dual_axis(x, weight, group_index)
     assert tuple(outputs[0].shape) == (3, 128)
+
+
+def test_meta_rejects_weight_without_group_index():
+    _load_package()
+    x = torch.empty((3, 256), dtype=torch.float16, device="meta")
+    weight = torch.empty((3,), dtype=torch.float16, device="meta")
+    with pytest.raises(RuntimeError, match="weight is only supported when group_index is provided"):
+        torch.ops.cann_ops_nn.swiglu_group_quant_with_dual_axis(x, weight)
 
 
 @pytest.mark.parametrize("quant_mode", [5])
@@ -163,9 +172,11 @@ def test_output_origin_is_pre_weight_activation():
     limit = 2.0
     x = torch.randn((4, 256), dtype=torch.float16, device="npu")
     weight = torch.randn((4,), dtype=torch.float16, device="npu")
+    group_index = torch.tensor([4], dtype=torch.int64, device="npu")
     outputs = torch.ops.cann_ops_nn.swiglu_group_quant_with_dual_axis(
         x,
         weight,
+        group_index,
         output_origin=True,
         alpha=alpha,
         bias=bias,
