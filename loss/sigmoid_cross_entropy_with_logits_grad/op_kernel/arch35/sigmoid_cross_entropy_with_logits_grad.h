@@ -24,10 +24,18 @@ public:
     __aicore__ inline SigmoidBceGradKernel() {}
 
     __aicore__ inline void Init(GM_ADDR predict, GM_ADDR target, GM_ADDR dout, GM_ADDR gradient, uint64_t totalLength,
-                                uint32_t tileNum)
+                                uint64_t blockFactor, uint32_t tileNum)
     {
         this->totalLength_ = totalLength;
         this->tileNum_ = tileNum;
+
+        // 多核切分：本核处理 [coreOffset_, coreOffset_ + coreLength_)，空闲核 coreLength_ <= 0 直接返回
+        int64_t blockIdx = AscendC::GetBlockIdx();
+        this->coreOffset_ = blockIdx * static_cast<int64_t>(blockFactor);
+        this->coreLength_ = static_cast<int64_t>(totalLength) - this->coreOffset_;
+        if (this->coreLength_ > static_cast<int64_t>(blockFactor)) {
+            this->coreLength_ = static_cast<int64_t>(blockFactor);
+        }
 
         predictGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(predict), totalLength);
         targetGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(target), totalLength);
@@ -39,25 +47,31 @@ public:
         pipe_.InitBuffer(inQueueTarget_, BUFFER_NUM, tileSize * sizeof(T));
         pipe_.InitBuffer(inQueueDout_, BUFFER_NUM, tileSize * sizeof(T));
         pipe_.InitBuffer(outQueue_, BUFFER_NUM, tileSize * sizeof(T));
-        pipe_.InitBuffer(tmpBufA_, tileSize * sizeof(float));
-        pipe_.InitBuffer(tmpBufB_, tileSize * sizeof(float));
-        pipe_.InitBuffer(tmpBufC_, tileSize * sizeof(float));
-        pipe_.InitBuffer(tmpBufD_, tileSize * sizeof(float));
+        // Cast 临时缓冲仅半精度路径使用（fp32 实例不分配，避免 UB 闲置占用）；tmpBufE_ 全 dtype 使用
+        if constexpr (!std::is_same_v<T, float>) {
+            pipe_.InitBuffer(tmpBufA_, tileSize * sizeof(float));
+            pipe_.InitBuffer(tmpBufB_, tileSize * sizeof(float));
+            pipe_.InitBuffer(tmpBufC_, tileSize * sizeof(float));
+            pipe_.InitBuffer(tmpBufD_, tileSize * sizeof(float));
+        }
         pipe_.InitBuffer(tmpBufE_, tileSize * sizeof(float));
     }
 
     __aicore__ inline void Process()
     {
-        int64_t loopCount = static_cast<int64_t>(totalLength_) / tileNum_;
+        if (coreLength_ <= 0) {
+            return;
+        }
+        int64_t loopCount = coreLength_ / tileNum_;
+        int64_t offset = coreOffset_;
         for (int64_t i = 0; i < loopCount; i++) {
-            int64_t offset = i * static_cast<int64_t>(tileNum_);
             CopyIn(offset, static_cast<int32_t>(tileNum_));
             Compute(static_cast<int32_t>(tileNum_));
             CopyOut(offset, static_cast<int32_t>(tileNum_));
+            offset += static_cast<int64_t>(tileNum_);
         }
-        int32_t remainder = static_cast<int32_t>(static_cast<int64_t>(totalLength_) % tileNum_);
+        int32_t remainder = static_cast<int32_t>(coreLength_ % tileNum_);
         if (remainder > 0) {
-            int64_t offset = loopCount * static_cast<int64_t>(tileNum_);
             CopyIn(offset, remainder);
             Compute(remainder);
             CopyOut(offset, remainder);
@@ -111,8 +125,8 @@ private:
 
     // dx = (sigmoid(predict) - target) * dout
     template <typename CT>
-    __aicore__ inline void ComputeCore(AscendC::LocalTensor<CT>& predict, AscendC::LocalTensor<CT>& target,
-                                       AscendC::LocalTensor<CT>& dout, AscendC::LocalTensor<CT>& out, int32_t len)
+    __aicore__ inline void ComputeCore(const AscendC::LocalTensor<CT>& predict, const AscendC::LocalTensor<CT>& target,
+                                       const AscendC::LocalTensor<CT>& dout, AscendC::LocalTensor<CT>& out, int32_t len)
     {
         AscendC::LocalTensor<CT> sig = tmpBufE_.Get<CT>();
         Sigmoid<CT>(predict, sig, len);
@@ -121,7 +135,7 @@ private:
     }
 
     template <typename CT>
-    __aicore__ inline void Sigmoid(AscendC::LocalTensor<CT>& input, AscendC::LocalTensor<CT>& output, int32_t len)
+    __aicore__ inline void Sigmoid(const AscendC::LocalTensor<CT>& input, AscendC::LocalTensor<CT>& output, int32_t len)
     {
         AscendC::Muls(output, input, static_cast<CT>(-1.0f), len);
         AscendC::Exp(output, output, len);
@@ -137,8 +151,10 @@ private:
         outQueue_.FreeTensor(outLocal);
     }
 
-    uint64_t totalLength_;
-    uint32_t tileNum_;
+    uint64_t totalLength_ = 0;
+    uint32_t tileNum_ = 0;
+    int64_t coreOffset_ = 0;
+    int64_t coreLength_ = 0;
 
     AscendC::TPipe pipe_;
     AscendC::GlobalTensor<T> predictGm_;
@@ -146,10 +162,10 @@ private:
     AscendC::GlobalTensor<T> doutGm_;
     AscendC::GlobalTensor<T> gradientGm_;
 
-    AscendC::TQue<AscendC::QuePosition::VECIN, 1> inQueuePredict_;
-    AscendC::TQue<AscendC::QuePosition::VECIN, 1> inQueueTarget_;
-    AscendC::TQue<AscendC::QuePosition::VECIN, 1> inQueueDout_;
-    AscendC::TQue<AscendC::QuePosition::VECOUT, 1> outQueue_;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueuePredict_;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueueTarget_;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueueDout_;
+    AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> outQueue_;
     AscendC::TBuf<AscendC::TPosition::VECCALC> tmpBufA_;
     AscendC::TBuf<AscendC::TPosition::VECCALC> tmpBufB_;
     AscendC::TBuf<AscendC::TPosition::VECCALC> tmpBufC_;
