@@ -128,8 +128,8 @@ private:
     ge::DataType dstType_ = ge::DT_UNDEFINED;
     int64_t t_ = 0;
     int64_t h_ = 0;
-    float alpha_ = 1.702f;
-    float bias_ = 1.0f;
+    float alpha_ = 1.0f;
+    float bias_ = 0.0f;
     float clampLimit_ = -1.0f;
     uint32_t flags_ = 0;
     int64_t rowOfFormerBlock_ = 0;

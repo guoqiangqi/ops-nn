@@ -75,13 +75,14 @@ private:
     uint64_t workspaceSize_ = 0;
     ge::DataType inputType_ = ge::DT_UNDEFINED;
     ge::DataType weightType_ = ge::DT_FLOAT;
-    int64_t mode_ = 5;
+    int64_t mode_ = 1;
     int64_t t_ = 0;
     int64_t h_ = 0;
     int64_t keep_ = 0;
     int64_t groupCount_ = 1;
-    float alpha_ = 1.702f;
-    float bias_ = 1.0f;
+    float alpha_ = 1.0f;
+    float bias_ = 0.0f;
+    ge::DataType outputType_ = ge::DT_FLOAT8_E4M3FN;
     float clampLimit_ = -1.0f;
     uint32_t flags_ = 0;
     int64_t rowOfFormerBlock_ = 0;

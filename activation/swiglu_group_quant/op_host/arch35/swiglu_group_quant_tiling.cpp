@@ -831,10 +831,8 @@ constexpr size_t kBlockSize = 2;
 constexpr size_t kRoundScale = 3;
 constexpr size_t kClampLimit = 4;
 constexpr size_t kOutputOrigin = 6;
-constexpr size_t kDim = 7;
-constexpr size_t kAlpha = 8;
-constexpr size_t kBias = 9;
-constexpr size_t kInterleaved = 10;
+constexpr size_t kAlpha = 7;
+constexpr size_t kBias = 8;
 constexpr int64_t kMxMode = 1;
 constexpr int64_t kMxBlockSize = 32;
 constexpr int64_t kTileCols = 512;
@@ -892,14 +890,10 @@ ge::graphStatus SwigluGroupQuantWithAttrsTiling::ReadContract()
     const bool* roundScale = attrs->GetAttrPointer<bool>(kRoundScale);
     const float* clamp = attrs->GetAttrPointer<float>(kClampLimit);
     const bool* outputOrigin = attrs->GetAttrPointer<bool>(kOutputOrigin);
-    const int64_t* dim = attrs->GetAttrPointer<int64_t>(kDim);
     const float* alpha = attrs->GetAttrPointer<float>(kAlpha);
     const float* bias = attrs->GetAttrPointer<float>(kBias);
-    const bool* interleaved = attrs->GetAttrPointer<bool>(kInterleaved);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, dim);
     OP_CHECK_NULL_WITH_CONTEXT(context_, alpha);
     OP_CHECK_NULL_WITH_CONTEXT(context_, bias);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, interleaved);
     OP_CHECK_IF(dstType == nullptr || !IsSupportedDstType(*dstType),
                 OP_LOGE(context_->GetNodeName(), "V2 dst_type must be E4M3FN, E5M2, FP4_E2M1 or FP4_E1M2"),
                 return ge::GRAPH_FAILED);
@@ -908,21 +902,17 @@ ge::graphStatus SwigluGroupQuantWithAttrsTiling::ReadContract()
                 OP_LOGE(context_->GetNodeName(), "V2 quant_mode must be 1"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(blockSize != nullptr && *blockSize != 0 && *blockSize != kMxBlockSize,
                 OP_LOGE(context_->GetNodeName(), "V2 block_size must be 0 or 32"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(roundScale == nullptr || !*roundScale,
-                OP_LOGE(context_->GetNodeName(), "V2 round_scale must be true"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(roundScale == nullptr || !*roundScale, OP_LOGE(context_->GetNodeName(), "V2 round_scale must be true"),
+                return ge::GRAPH_FAILED);
     if (outputOrigin != nullptr && *outputOrigin) {
         flags_ |= WITH_ATTRS_OUTPUT_ORIGIN;
     }
-    OP_CHECK_IF(*dim != -1, OP_LOGE(context_->GetNodeName(), "V2 only supports dim=-1"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(*interleaved, OP_LOGE(context_->GetNodeName(), "V2 interleaved=true is not supported"),
-                return ge::GRAPH_FAILED);
     alpha_ = *alpha;
     bias_ = *bias;
     clampLimit_ = clamp == nullptr ? -1.0f : *clamp;
     OP_CHECK_IF(!std::isfinite(alpha_) || alpha_ <= 0.0f || !std::isfinite(bias_) || !std::isfinite(clampLimit_) ||
                     (clampLimit_ != -1.0f && clampLimit_ <= 0.0f),
-                OP_LOGE(context_->GetNodeName(), "V2 alpha/bias/clamp_limit are invalid"),
-                return ge::GRAPH_FAILED);
+                OP_LOGE(context_->GetNodeName(), "V2 alpha/bias/clamp_limit are invalid"), return ge::GRAPH_FAILED);
     if (clampLimit_ != -1.0f) {
         flags_ |= WITH_ATTRS_HAS_CLAMP;
     }
@@ -982,8 +972,8 @@ ge::graphStatus SwigluGroupQuantWithAttrsTiling::ValidateOutputs() const
     const auto& origin = context_->GetOutputShape(2)->GetStorageShape();
     // ACLNN's TensorWrapper exposes FP4 output shapes in logical elements even
     // though the backing torch.uint8 tensor is packed two values per byte.
-    OP_CHECK_IF(y.GetShapeSize() != t_ * h_,
-                OP_LOGE(context_->GetNodeName(), "V2 y shape is invalid"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(y.GetShapeSize() != t_ * h_, OP_LOGE(context_->GetNodeName(), "V2 y shape is invalid"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(scale.GetShapeSize() != t_ * ((h_ + 63) / 64) * 2,
                 OP_LOGE(context_->GetNodeName(), "V2 y_scale shape is invalid"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(origin.GetShapeSize() != ((flags_ & WITH_ATTRS_OUTPUT_ORIGIN) != 0 ? t_ * h_ : 0),
@@ -1015,8 +1005,7 @@ ge::graphStatus SwigluGroupQuantWithAttrsTiling::BuildPlan()
         yBytes = packedYBytes + compactFp32Bytes + fp4ScaleScratchBytes;
     }
     const int64_t scaleElements = rowFactor_ * ((dFactor_ + 31) / 32 + 1);
-    const int64_t scaleBytes = IsFp4(dstType_) ? 2 * Align32(scaleElements) :
-        2 * ((scaleElements + 63) / 64) * 256;
+    const int64_t scaleBytes = IsFp4(dstType_) ? 2 * Align32(scaleElements) : 2 * ((scaleElements + 63) / 64) * 256;
     const int64_t invBytes = Align32(rowFactor_ * Align32(((dFactor_ + 7) / 8) * 4));
     const int64_t weightBytes = (flags_ & WITH_ATTRS_HAS_WEIGHT) == 0 ? 0 : 2 * Align32(rowFactor_ * 4);
     const int64_t originBytes = (flags_ & WITH_ATTRS_OUTPUT_ORIGIN) == 0 ? 0 : 4 * rowFactor_ * dFactor_;
@@ -1042,7 +1031,7 @@ void SwigluGroupQuantWithAttrsTiling::FillTilingData()
     data_.set_rowLoopOfTailBlock((rowOfTailBlock_ + rowFactor_ - 1) / rowFactor_);
     data_.set_rowFactor(rowFactor_);
     data_.set_tailRowFactorOfFormerBlock(rowOfFormerBlock_ % rowFactor_ == 0 ? rowFactor_ :
-                                                                                  rowOfFormerBlock_ % rowFactor_);
+                                                                               rowOfFormerBlock_ % rowFactor_);
     data_.set_tailRowFactorOfTailBlock(rowOfTailBlock_ % rowFactor_ == 0 ? rowFactor_ : rowOfTailBlock_ % rowFactor_);
     data_.set_dLoop((h_ + dFactor_ - 1) / dFactor_);
     data_.set_dFactor(dFactor_);

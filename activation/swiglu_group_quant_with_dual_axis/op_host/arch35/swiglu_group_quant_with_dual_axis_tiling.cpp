@@ -77,44 +77,31 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::ReadContract()
 
     const auto& xShape = xShapeInfo->GetStorageShape();
     const int64_t rank = static_cast<int64_t>(xShape.GetDimNum());
-    OP_CHECK_IF(rank < 1 || rank > kMaxRank, OP_LOGE(context_->GetNodeName(), "x rank must be in [1, %ld]", kMaxRank),
+    OP_CHECK_IF(rank < 2 || rank > kMaxRank, OP_LOGE(context_->GetNodeName(), "x rank must be in [2, %ld]", kMaxRank),
                 return ge::GRAPH_FAILED);
 
     const auto* attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     const int64_t* dstType = attrs->GetAttrPointer<int64_t>(contract::DST_TYPE);
     const int64_t* quantMode = attrs->GetAttrPointer<int64_t>(contract::QUANT_MODE);
-    const int64_t* blockSize = attrs->GetAttrPointer<int64_t>(contract::BLOCK_SIZE);
-    const bool* roundScale = attrs->GetAttrPointer<bool>(contract::ROUND_SCALE);
     const float* clamp = attrs->GetAttrPointer<float>(contract::CLAMP_LIMIT);
-    const float* dstTypeMax = attrs->GetAttrPointer<float>(contract::DST_TYPE_MAX);
     const bool* outputOrigin = attrs->GetAttrPointer<bool>(contract::OUTPUT_ORIGIN);
-    const int64_t* dim = attrs->GetAttrPointer<int64_t>(contract::DIM);
     const float* alpha = attrs->GetAttrPointer<float>(contract::ALPHA);
     const float* bias = attrs->GetAttrPointer<float>(contract::BIAS);
-    const bool* interleaved = attrs->GetAttrPointer<bool>(contract::INTERLEAVED);
 
-    OP_CHECK_IF(dstType != nullptr && *dstType != contract::kDstTypeE4M3Fn,
-                OP_LOGE(context_->GetNodeName(), "dst_type must be 36 (FLOAT8_E4M3FN)"), return ge::GRAPH_FAILED);
+    const int64_t resolvedDstType = dstType == nullptr ? contract::kDstTypeE4M3Fn : *dstType;
+    OP_CHECK_IF(resolvedDstType != contract::kDstTypeE4M3Fn && resolvedDstType != contract::kDstTypeE5M2,
+                OP_LOGE(context_->GetNodeName(), "dst_type must be 35 (FLOAT8_E5M2) or 36 (FLOAT8_E4M3FN)"),
+                return ge::GRAPH_FAILED);
+    outputType_ = resolvedDstType == contract::kDstTypeE5M2 ? ge::DT_FLOAT8_E5M2 : ge::DT_FLOAT8_E4M3FN;
     mode_ = quantMode == nullptr ? contract::kDualAxisMode : *quantMode;
-    OP_CHECK_IF(mode_ != contract::kDualAxisMode,
-                OP_LOGE(context_->GetNodeName(), "quant_mode must be 5"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(blockSize != nullptr && *blockSize != 0 && *blockSize != contract::kMxBlockSize,
-                OP_LOGE(context_->GetNodeName(), "block_size must be 0 or 32"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(roundScale != nullptr && !*roundScale, OP_LOGE(context_->GetNodeName(), "round_scale must be true"),
+    OP_CHECK_IF(mode_ != contract::kDualAxisMode, OP_LOGE(context_->GetNodeName(), "quant_mode must be 1"),
                 return ge::GRAPH_FAILED);
     if (outputOrigin != nullptr && *outputOrigin) {
         flags_ |= V2_OUTPUT_ORIGIN;
     }
-    OP_CHECK_IF(dstTypeMax != nullptr && !std::isfinite(*dstTypeMax),
-                OP_LOGE(context_->GetNodeName(), "dst_type_max must be finite"), return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF(dim != nullptr && *dim != -1,
-                OP_LOGE(context_->GetNodeName(), "only dim=-1 is supported"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(interleaved != nullptr && *interleaved,
-                OP_LOGE(context_->GetNodeName(), "interleaved=true is not supported"), return ge::GRAPH_FAILED);
-    alpha_ = alpha == nullptr ? 1.702f : *alpha;
-    bias_ = bias == nullptr ? 1.0f : *bias;
+    alpha_ = alpha == nullptr ? 1.0f : *alpha;
+    bias_ = bias == nullptr ? 0.0f : *bias;
     clampLimit_ = clamp == nullptr ? -1.0f : *clamp;
     OP_CHECK_IF(!std::isfinite(alpha_) || alpha_ <= 0.0f || !std::isfinite(bias_) || !std::isfinite(clampLimit_) ||
                     (clampLimit_ != -1.0f && clampLimit_ <= 0.0f),
@@ -136,9 +123,10 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::ReadContract()
         }
     }
     const int64_t lastDim = xShape.GetDim(rank - 1);
-    OP_CHECK_IF((lastDim & 1) != 0,
-                OP_LOGE(context_->GetNodeName(), "x split dimension must be even"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(lastDim % 64 != 0, OP_LOGE(context_->GetNodeName(), "x split dimension must be divisible by 64"),
+                return ge::GRAPH_FAILED);
     h_ = lastDim / 2;
+    OP_CHECK_IF(h_ < 32, OP_LOGE(context_->GetNodeName(), "H must be at least 32"), return ge::GRAPH_FAILED);
 
     const auto* weightDesc = context_->GetOptionalInputDesc(contract::WEIGHT);
     if (weightDesc != nullptr) {
@@ -152,9 +140,6 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::ReadContract()
                     OP_LOGE(context_->GetNodeName(), "weight element count must equal T"), return ge::GRAPH_FAILED);
         flags_ |= V2_HAS_WEIGHT;
     }
-    OP_CHECK_IF(context_->GetOptionalInputDesc(contract::SCALE) != nullptr,
-                OP_LOGE(context_->GetNodeName(), "scale must be absent for V2 MX modes"), return ge::GRAPH_FAILED);
-
     const auto* groupDesc = context_->GetOptionalInputDesc(contract::GROUP_INDEX);
     if (groupDesc != nullptr) {
         OP_CHECK_IF(groupDesc->GetDataType() != ge::DT_INT64,
@@ -184,7 +169,7 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::ReadContract()
 
 ge::graphStatus SwigluGroupQuantWithDualAxisTiling::ValidateOutputs() const
 {
-    const ge::DataType expectedY = ge::DT_FLOAT8_E4M3FN;
+    const ge::DataType expectedY = outputType_;
     const ge::DataType expectedScale = ge::DT_FLOAT8_E8M0;
     const auto* y1Desc = context_->GetOutputDesc(contract::Y1);
     const auto* scale1Desc = context_->GetOutputDesc(contract::MX_SCALE1);
@@ -195,13 +180,11 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::ValidateOutputs() const
     OP_CHECK_NULL_WITH_CONTEXT(context_, scale1Desc);
     OP_CHECK_NULL_WITH_CONTEXT(context_, y2Desc);
     OP_CHECK_NULL_WITH_CONTEXT(context_, scale2Desc);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, originDesc);
     const bool outputOrigin = (flags_ & V2_OUTPUT_ORIGIN) != 0;
-    OP_CHECK_IF(outputOrigin && originDesc == nullptr,
-                OP_LOGE(context_->GetNodeName(), "y_origin is required when output_origin=true"),
-                return ge::GRAPH_FAILED);
     OP_CHECK_IF(y1Desc->GetDataType() != expectedY || scale1Desc->GetDataType() != expectedScale ||
                     y2Desc->GetDataType() != expectedY || scale2Desc->GetDataType() != expectedScale ||
-                    (originDesc != nullptr && originDesc->GetDataType() != inputType_),
+                    originDesc->GetDataType() != inputType_,
                 OP_LOGE(context_->GetNodeName(), "V2 output dtypes do not match the five-output contract"),
                 return ge::GRAPH_FAILED);
 
@@ -211,18 +194,14 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::ValidateOutputs() const
     const auto* originShape = context_->GetOutputShape(contract::Y_ORIGIN);
     OP_CHECK_IF(!ShapeIs(s1, {keep_, (h_ + 63) / 64, 2}),
                 OP_LOGE(context_->GetNodeName(), "mx_scale1 shape is invalid"), return ge::GRAPH_FAILED);
-    if (originShape != nullptr) {
-        const auto& origin = originShape->GetStorageShape();
-        OP_CHECK_IF(!ShapeIs(origin, outputOrigin ? std::initializer_list<int64_t>{keep_, h_} :
-                                                  std::initializer_list<int64_t>{0}),
-                    OP_LOGE(context_->GetNodeName(), "y_origin shape does not match output_origin"),
-                    return ge::GRAPH_FAILED);
-    }
-    const int64_t scale2Rows = (flags_ & V2_HAS_GROUP) != 0 ? keep_ / 64 + groupCount_ :
-                                                                   (keep_ + 63) / 64;
+    OP_CHECK_NULL_WITH_CONTEXT(context_, originShape);
+    const auto& origin = originShape->GetStorageShape();
+    OP_CHECK_IF(
+        !ShapeIs(origin, outputOrigin ? std::initializer_list<int64_t>{keep_, h_} : std::initializer_list<int64_t>{0}),
+        OP_LOGE(context_->GetNodeName(), "y_origin shape does not match output_origin"), return ge::GRAPH_FAILED);
+    const int64_t scale2Rows = (flags_ & V2_HAS_GROUP) != 0 ? keep_ / 64 + groupCount_ : keep_ / 64 + 1;
     OP_CHECK_IF(!ShapeIs(y2, {keep_, h_}) || !ShapeIs(s2, {scale2Rows, h_, 2}),
-                OP_LOGE(context_->GetNodeName(), "mode 5 y2 or mx_scale2 shape is invalid"),
-                return ge::GRAPH_FAILED);
+                OP_LOGE(context_->GetNodeName(), "mode 1 y2 or mx_scale2 shape is invalid"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -246,11 +225,9 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::BuildPlan()
     const int64_t inv2Bytes = 0;
     const int64_t originBytes = (flags_ & V2_OUTPUT_ORIGIN) == 0 ? 0 : Align32(rowFactor_ * dFactor_ * 2);
     // Weight stays in its declared dtype in UB and is widened in vector registers.
-    const int64_t weightBytes = (flags_ & V2_HAS_WEIGHT) == 0 ?
-                                    0 :
-                                    Align32(rowFactor_ * 4);
-    plannedBytes_ = inputBytes + uBytes + yBytes + scale1Bytes + inv1Bytes + scale2Bytes +
-                    inv2Bytes + originBytes + weightBytes + kUbGuardBytes;
+    const int64_t weightBytes = (flags_ & V2_HAS_WEIGHT) == 0 ? 0 : Align32(rowFactor_ * 4);
+    plannedBytes_ = inputBytes + uBytes + yBytes + scale1Bytes + inv1Bytes + scale2Bytes + inv2Bytes + originBytes +
+                    weightBytes + kUbGuardBytes;
     OP_CHECK_IF(plannedBytes_ > static_cast<int64_t>(ubSize_),
                 OP_LOGE(context_->GetNodeName(), "V2 UB plan %ld exceeds available %lu", plannedBytes_, ubSize_),
                 return ge::GRAPH_FAILED);
@@ -272,7 +249,7 @@ void SwigluGroupQuantWithDualAxisTiling::FillTilingData()
     data_.set_bias(bias_);
     data_.set_clampLimit(clampLimit_);
     data_.set_scale1RowBytes(2 * ((h_ + 63) / 64));
-    data_.set_scale2PairRows((flags_ & V2_HAS_GROUP) != 0 ? keep_ / 64 + groupCount_ : (keep_ + 63) / 64);
+    data_.set_scale2PairRows((flags_ & V2_HAS_GROUP) != 0 ? keep_ / 64 + groupCount_ : keep_ / 64 + 1);
     data_.set_rowOfFormerBlock(rowOfFormerBlock_);
     data_.set_rowOfTailBlock(rowOfTailBlock_);
     data_.set_rowLoopOfFormerBlock((rowOfFormerBlock_ + rowFactor_ - 1) / rowFactor_);
@@ -307,7 +284,8 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::Commit()
 
 ge::graphStatus SwigluGroupQuantWithDualAxisTiling::DoOpTiling()
 {
-    OP_CHECK_IF(context_ == nullptr, OP_LOGE("SwigluGroupQuantWithDualAxis", "tiling context is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context_ == nullptr, OP_LOGE("SwigluGroupQuantWithDualAxis", "tiling context is null"),
+                return ge::GRAPH_FAILED);
     if (ReadPlatform() != ge::GRAPH_SUCCESS || ReadContract() != ge::GRAPH_SUCCESS ||
         ValidateOutputs() != ge::GRAPH_SUCCESS || BuildPlan() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;

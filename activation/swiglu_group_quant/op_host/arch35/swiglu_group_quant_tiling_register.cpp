@@ -27,7 +27,11 @@ constexpr int64_t BLOCK_QUANT = 0;
 constexpr int64_t STATIC_HIFP8_QUANT = 2;
 constexpr int64_t DYNAMIC_HIFP8_QUANT = 3;
 constexpr size_t ATTR_INDEX_QUANT_MODE = 1;
-constexpr size_t ATTR_INDEX_V2_DIM = 7;
+constexpr size_t ATTR_INDEX_OUTPUT_ORIGIN = 6;
+constexpr size_t ATTR_INDEX_ALPHA = 7;
+constexpr size_t ATTR_INDEX_BIAS = 8;
+constexpr size_t INPUT_INDEX_WEIGHT = 1;
+constexpr size_t INPUT_INDEX_GROUP_INDEX = 2;
 } // namespace
 
 ge::graphStatus TilingPrepareForSwigluGroupQuant([[maybe_unused]] gert::TilingParseContext* context)
@@ -42,14 +46,21 @@ ge::graphStatus TilingForSwigluGroupQuant(gert::TilingContext* context)
     auto* attrs = context->GetAttrs();
     int64_t quantMode = BLOCK_QUANT;
     if (attrs != nullptr) {
-        const auto* v2Dim = attrs->GetAttrPointer<int64_t>(ATTR_INDEX_V2_DIM);
-        if (v2Dim != nullptr && *v2Dim == -1) {
-            SwigluGroupQuantWithAttrsTiling tilingObj(context);
-            return tilingObj.DoOpTiling();
-        }
-        auto quantModeAttr = attrs->GetAttrPointer<int64_t>(ATTR_INDEX_QUANT_MODE);
+        const auto* quantModeAttr = attrs->GetAttrPointer<int64_t>(ATTR_INDEX_QUANT_MODE);
         if (quantModeAttr != nullptr) {
             quantMode = *quantModeAttr;
+        }
+        const auto* alpha = attrs->GetAttrPointer<float>(ATTR_INDEX_ALPHA);
+        const auto* bias = attrs->GetAttrPointer<float>(ATTR_INDEX_BIAS);
+        const auto* outputOrigin = attrs->GetAttrPointer<bool>(ATTR_INDEX_OUTPUT_ORIGIN);
+        const auto* weightDesc = context->GetOptionalInputDesc(INPUT_INDEX_WEIGHT);
+        const auto* groupDesc = context->GetOptionalInputDesc(INPUT_INDEX_GROUP_INDEX);
+        const bool hasLowPrecisionWeight = weightDesc != nullptr && weightDesc->GetDataType() != ge::DT_FLOAT;
+        const bool hasExtendedActivation = (alpha != nullptr && *alpha != 1.0f) || (bias != nullptr && *bias != 0.0f);
+        const bool hasMxOrigin = quantMode == 1 && outputOrigin != nullptr && *outputOrigin && groupDesc == nullptr;
+        if (hasLowPrecisionWeight || hasExtendedActivation || hasMxOrigin) {
+            SwigluGroupQuantWithAttrsTiling tilingObj(context);
+            return tilingObj.DoOpTiling();
         }
     }
 

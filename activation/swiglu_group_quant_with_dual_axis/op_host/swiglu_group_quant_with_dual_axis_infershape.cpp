@@ -63,17 +63,12 @@ ge::graphStatus InferShape4SwigluGroupQuantWithDualAxis(gert::InferShapeContext*
     OP_CHECK_NULL_WITH_CONTEXT(context, scale1);
     OP_CHECK_NULL_WITH_CONTEXT(context, y2);
     OP_CHECK_NULL_WITH_CONTEXT(context, scale2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, origin);
 
     const int64_t* modeAttr = attrs->GetAttrPointer<int64_t>(v2::QUANT_MODE);
     const int64_t mode = modeAttr == nullptr ? v2::kDualAxisMode : *modeAttr;
-    OP_CHECK_IF(mode != v2::kDualAxisMode,
-                OP_LOGE(context->GetNodeName(), "quant_mode must be 5, got %ld", mode), return ge::GRAPH_FAILED);
-    const int64_t* dimAttr = attrs->GetAttrPointer<int64_t>(v2::DIM);
-    const int64_t dim = dimAttr == nullptr ? -1 : *dimAttr;
-    OP_CHECK_IF(dim != -1, OP_LOGE(context->GetNodeName(), "only dim=-1 is supported"), return ge::GRAPH_FAILED);
-    const bool* interleavedAttr = attrs->GetAttrPointer<bool>(v2::INTERLEAVED);
-    OP_CHECK_IF(interleavedAttr != nullptr && *interleavedAttr,
-                OP_LOGE(context->GetNodeName(), "interleaved=true is not supported"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(mode != v2::kDualAxisMode, OP_LOGE(context->GetNodeName(), "quant_mode must be 1, got %ld", mode),
+                return ge::GRAPH_FAILED);
     const bool* outputOriginAttr = attrs->GetAttrPointer<bool>(v2::OUTPUT_ORIGIN);
     const bool outputOrigin = outputOriginAttr != nullptr && *outputOriginAttr;
 
@@ -82,18 +77,17 @@ ge::graphStatus InferShape4SwigluGroupQuantWithDualAxis(gert::InferShapeContext*
         Ops::Base::SetUnknownRank(*scale1);
         Ops::Base::SetUnknownRank(*y2);
         Ops::Base::SetUnknownRank(*scale2);
-        if (origin != nullptr) {
-            if (outputOrigin) {
-                Ops::Base::SetUnknownRank(*origin);
-            } else {
-                SetEmpty(*origin);
-            }
+        if (outputOrigin) {
+            Ops::Base::SetUnknownRank(*origin);
+        } else {
+            SetEmpty(*origin);
         }
         return ge::GRAPH_SUCCESS;
     }
 
     const int64_t rank = static_cast<int64_t>(xShape->GetDimNum());
-    OP_CHECK_IF(rank < 1, OP_LOGE(context->GetNodeName(), "x rank must be at least one"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(rank < 2 || rank > 8, OP_LOGE(context->GetNodeName(), "x rank must be in [2,8]"),
+                return ge::GRAPH_FAILED);
 
     int64_t t = 1;
     bool unknownT = false;
@@ -111,11 +105,13 @@ ge::graphStatus InferShape4SwigluGroupQuantWithDualAxis(gert::InferShapeContext*
         t = next;
     }
     const int64_t cut = xShape->GetDim(rank - 1);
-    OP_CHECK_IF(cut != v2::kUnknownDim && (cut & 1) != 0,
-                OP_LOGE(context->GetNodeName(), "x split dimension must be even"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(cut != v2::kUnknownDim && cut <= 0,
-                OP_LOGE(context->GetNodeName(), "x dimensions must be positive"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(cut != v2::kUnknownDim && cut % 64 != 0,
+                OP_LOGE(context->GetNodeName(), "x split dimension must be divisible by 64"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(cut != v2::kUnknownDim && cut <= 0, OP_LOGE(context->GetNodeName(), "x dimensions must be positive"),
+                return ge::GRAPH_FAILED);
     const int64_t h = cut == v2::kUnknownDim ? v2::kUnknownDim : cut / 2;
+    OP_CHECK_IF(h != v2::kUnknownDim && h < 32, OP_LOGE(context->GetNodeName(), "H must be at least 32"),
+                return ge::GRAPH_FAILED);
 
     const gert::Shape* groupShape = context->GetOptionalInputShape(v2::GROUP_INDEX);
     int64_t groups = 1;
@@ -134,25 +130,30 @@ ge::graphStatus InferShape4SwigluGroupQuantWithDualAxis(gert::InferShapeContext*
     SetScale1Shape(*scale1, rows, h);
     SetYShape(*y2, rows, h);
     scale2->SetDimNum(0);
-    scale2->AppendDim(rows < 0 || groups < 0 ? v2::kUnknownDim :
-        (hasGroup ? rows / 64 + groups : (rows + 63) / 64));
+    scale2->AppendDim(rows < 0 || groups < 0 ? v2::kUnknownDim : (hasGroup ? rows / 64 + groups : rows / 64 + 1));
     scale2->AppendDim(h);
     scale2->AppendDim(v2::kScalePair);
-    if (origin != nullptr) {
-        if (outputOrigin) {
-            SetYShape(*origin, rows, h);
-        } else {
-            SetEmpty(*origin);
-        }
+    if (outputOrigin) {
+        SetYShape(*origin, rows, h);
+    } else {
+        SetEmpty(*origin);
     }
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus InferDtype4SwigluGroupQuantWithDualAxis(gert::InferDataTypeContext* context)
 {
-    context->SetOutputDataType(v2::Y1, ge::DT_FLOAT8_E4M3FN);
+    const auto* attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const int64_t* dstTypeAttr = attrs->GetAttrPointer<int64_t>(v2::DST_TYPE);
+    const int64_t dstTypeValue = dstTypeAttr == nullptr ? v2::kDstTypeE4M3Fn : *dstTypeAttr;
+    OP_CHECK_IF(dstTypeValue != v2::kDstTypeE4M3Fn && dstTypeValue != v2::kDstTypeE5M2,
+                OP_LOGE(context->GetNodeName(), "dst_type must be FLOAT8_E4M3FN or FLOAT8_E5M2"),
+                return ge::GRAPH_FAILED);
+    const auto dstType = dstTypeValue == v2::kDstTypeE5M2 ? ge::DT_FLOAT8_E5M2 : ge::DT_FLOAT8_E4M3FN;
+    context->SetOutputDataType(v2::Y1, dstType);
     context->SetOutputDataType(v2::MX_SCALE1, ge::DT_FLOAT8_E8M0);
-    context->SetOutputDataType(v2::Y2, ge::DT_FLOAT8_E4M3FN);
+    context->SetOutputDataType(v2::Y2, dstType);
     context->SetOutputDataType(v2::MX_SCALE2, ge::DT_FLOAT8_E8M0);
     context->SetOutputDataType(v2::Y_ORIGIN, context->GetInputDataType(v2::X));
     return ge::GRAPH_SUCCESS;

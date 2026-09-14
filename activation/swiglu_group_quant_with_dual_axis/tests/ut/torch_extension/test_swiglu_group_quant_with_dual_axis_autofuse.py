@@ -36,7 +36,7 @@ def _npu_available():
         return False
 
 
-def _forward(x, quant_mode=5, output_origin=False):
+def _forward(x, quant_mode=1, output_origin=False):
     return torch.ops.cann_ops_nn.swiglu_group_quant_with_dual_axis(
         x,
         quant_mode=quant_mode,
@@ -55,8 +55,8 @@ def _assert_output_contract(outputs, rows, cols, quant_mode, input_dtype, output
     expected_shapes = [
         (rows, cols),
         (rows, (cols + 63) // 64, 2),
-        (rows, cols) if quant_mode == 5 else (0,),
-        (rows // 64 + 1, cols, 2) if quant_mode == 5 else (0,),
+        (rows, cols),
+        (rows // 64 + 1, cols, 2),
         (rows, cols) if output_origin else (0,),
     ]
     expected_dtypes = [
@@ -70,17 +70,17 @@ def _assert_output_contract(outputs, rows, cols, quant_mode, input_dtype, output
     assert [output.dtype for output in outputs] == expected_dtypes
 
 
-def test_dispatcher_schema_defaults_to_mode_five():
+def test_dispatcher_schema_defaults_to_mode_one():
     _load_package()
     schema = str(torch.ops.cann_ops_nn.swiglu_group_quant_with_dual_axis.default._schema)
-    assert "int quant_mode=5" in schema
+    assert "int quant_mode=1" in schema
 
 
-def test_retired_mode_four_is_rejected_by_meta():
+def test_retired_mode_five_is_rejected_by_meta():
     _load_package()
     x = torch.empty((4, 256), dtype=torch.float16, device="meta")
-    with pytest.raises(RuntimeError, match="quant_mode must be 5"):
-        _forward(x, 4)
+    with pytest.raises(RuntimeError, match="quant_mode must be 1"):
+        _forward(x, 5)
 
 
 @pytest.mark.parametrize("weight_dtype", [torch.float16, torch.bfloat16, torch.float32])
@@ -101,7 +101,7 @@ def test_meta_rejects_weight_without_group_index():
         torch.ops.cann_ops_nn.swiglu_group_quant_with_dual_axis(x, weight)
 
 
-@pytest.mark.parametrize("quant_mode", [5])
+@pytest.mark.parametrize("quant_mode", [1])
 def test_aot_eager_fullgraph_uses_meta_contract(quant_mode):
     _load_package()
     compiled = torch.compile(
@@ -115,23 +115,23 @@ def test_aot_eager_fullgraph_uses_meta_contract(quant_mode):
 
 def test_grouped_meta_shape_does_not_depend_on_group_values():
     _load_package()
-    x = torch.empty((128, 66), dtype=torch.float16, device="meta")
+    x = torch.empty((128, 128), dtype=torch.float16, device="meta")
     group_index = torch.empty((3,), dtype=torch.int64, device="meta")
     outputs = _forward_grouped(x, group_index)
     assert [tuple(output.shape) for output in outputs] == [
-        (128, 33),
+        (128, 64),
         (128, 1, 2),
-        (128, 33),
-        (5, 33, 2),
+        (128, 64),
+        (5, 64, 2),
         (0,),
     ]
 
 
-def test_non_group_exact_64_block_has_no_extra_scale_row():
+def test_non_group_exact_64_block_has_padding_scale_row():
     _load_package()
-    x = torch.empty((128, 66), dtype=torch.float16, device="meta")
+    x = torch.empty((128, 128), dtype=torch.float16, device="meta")
     outputs = _forward(x)
-    assert tuple(outputs[3].shape) == (2, 33, 2)
+    assert tuple(outputs[3].shape) == (3, 64, 2)
 
 
 def test_meta_output_origin_uses_input_dtype_and_canonical_shape():
@@ -142,14 +142,14 @@ def test_meta_output_origin_uses_input_dtype_and_canonical_shape():
         outputs,
         rows=6,
         cols=128,
-        quant_mode=5,
+        quant_mode=1,
         input_dtype=torch.bfloat16,
         output_origin=True,
     )
 
 
 @pytest.mark.skipif(not _npu_available(), reason="requires an Ascend NPU")
-@pytest.mark.parametrize("quant_mode", [5])
+@pytest.mark.parametrize("quant_mode", [1])
 def test_aot_eager_npu_matches_eager(quant_mode):
     _load_package()
     x = torch.randn((4, 256), dtype=torch.float16, device="npu")
@@ -193,14 +193,14 @@ def test_output_origin_is_pre_weight_activation():
 def test_aot_eager_dynamic_symbolic_shapes_match_eager():
     _load_package()
     compiled = torch.compile(
-        lambda x: _forward(x, 5),
+        lambda x: _forward(x, 1),
         backend="aot_eager",
         fullgraph=True,
         dynamic=True,
     )
     for shape in ((4, 256), (6, 384)):
         x = torch.randn(shape, dtype=torch.float16, device="npu")
-        expected = _forward(x, 5)
+        expected = _forward(x, 1)
         actual = compiled(x)
         torch.npu.synchronize()
         assert all(torch.equal(result.cpu(), golden.cpu()) for result, golden in zip(actual, expected))
