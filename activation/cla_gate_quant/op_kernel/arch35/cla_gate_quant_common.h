@@ -200,10 +200,16 @@ protected:
     // One full FP32 register slot per row. Sigmoid is calculated only in lane 0;
     // StoreAlign + LoadAlign(DIST_BRC_B32) expands that scalar for the D lanes.
     TBuf<TPosition::VECCALC> sigmoidBroadcastBuf_;
+    // Output queues are shared by both axes.  The dual axis folds its column
+    // result into the row queue instead of adding two more VECOUT queues:
+    //   rowDataQueue_  : row_data bytes, then col_data bytes (dual axis)
+    //   rowScaleQueue_ : row_scale bytes, then col_scale bytes (dual axis)
+    // Four independently double-buffered VECOUT queues would take 8 event IDs
+    // on top of the 4 already held by the two VECIN queues, but a pipe only owns
+    // 8.  Merging keeps the output side at 2 x DB_BUFFER = 4 event IDs, exactly
+    // the budget the single-axis path already proves usable.
     TQue<QuePosition::VECOUT, DB_BUFFER> rowDataQueue_;
-    TQue<QuePosition::VECOUT, DB_BUFFER> colDataQueue_;
     TQue<QuePosition::VECOUT, DB_BUFFER> rowScaleQueue_;
-    TQue<QuePosition::VECOUT, DB_BUFFER> colScaleQueue_;
     TBuf<TPosition::VECCALC> rowScaleReciprocalBuf_;
     TBuf<TPosition::VECCALC> colScaleReciprocalBuf_;
 
@@ -232,6 +238,11 @@ protected:
     int64_t headSize_ = 0;
     int64_t headsPerTileRow_ = 0; // 每个 256 列块、每个逻辑行覆盖的 head 数 = tileRowLength_ / headSize_（1 或 2）
     int64_t gateSideOffset_ = 0;  // headsPerRow * tileRowCount_
+
+    // Byte offsets of the column outputs inside the merged VECOUT queues.
+    // Only used by the dual axis; zero for the single axis.
+    int64_t colDataOffsetInOutQueue_ = 0;
+    int64_t colScaleOffsetInOutQueue_ = 0;
 
     int64_t ubBlockElemCountB16_ = UB_BLOCK_SIZE / sizeof(xDtype);
     int64_t ubBlockElemCountB8_ = UB_BLOCK_SIZE / sizeof(uint8_t);
@@ -338,16 +349,22 @@ __aicore__ inline void ClaGateQuantCommonBase<xDtype, rowDataDtype, roundMode, s
     pipe_->InitBuffer(mergedClaGateBuf_, inBufferSize);
     // Sigmoid scratch: one gateSideOffset_-element FP32 region per global/local side.
     pipe_->InitBuffer(sigmoidBroadcastBuf_, DIGIT_TWO * gateSideOffset_ * sizeof(float));
-    pipe_->InitBuffer(rowDataQueue_, DB_BUFFER, halfBufferElemCount_);
-    pipe_->InitBuffer(rowScaleQueue_, DB_BUFFER, mxScale1BufferSize);
+    // Merged output queues: the single axis only needs the row regions, the dual
+    // axis appends the column regions to the very same double buffer.
+    int64_t rowDataFrameBytes = halfBufferElemCount_;
+    int64_t rowScaleFrameBytes = mxScale1BufferSize;
     if constexpr (dualAxisFlag == TPL_DUAL_AXIS) {
         int64_t mxScale2BufferSize = tileRowLength_ * DIGIT_THREE;
         if constexpr (scaleAlg != TPL_SCALE_ALG_0) {
             mxScale2BufferSize = COL_SCALE_BUFFER_BYTES;
         }
-        pipe_->InitBuffer(colDataQueue_, DB_BUFFER, halfBufferElemCount_);
-        pipe_->InitBuffer(colScaleQueue_, DB_BUFFER, mxScale2BufferSize);
+        colDataOffsetInOutQueue_ = rowDataFrameBytes;
+        colScaleOffsetInOutQueue_ = rowScaleFrameBytes;
+        rowDataFrameBytes += halfBufferElemCount_;  // row_data + col_data
+        rowScaleFrameBytes += mxScale2BufferSize;   // row_scale + col_scale
     }
+    pipe_->InitBuffer(rowDataQueue_, DB_BUFFER, rowDataFrameBytes);
+    pipe_->InitBuffer(rowScaleQueue_, DB_BUFFER, rowScaleFrameBytes);
     pipe_->InitBuffer(rowScaleReciprocalBuf_, mxScale1BufferSize);
     pipe_->InitBuffer(colScaleReciprocalBuf_, tmpScale2BufferSize); // 后续检查下这些ub大小是否正确
 }

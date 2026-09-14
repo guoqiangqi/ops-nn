@@ -15,16 +15,25 @@ For each case:
 
 The two outputs are compared byte-by-byte.
 
+Besides the TTK CSV, every loaded case is also re-run with +Inf and -Inf
+inputs so all shapes get special-value coverage.  A compact generated set
+additionally covers NaN, +0/-0 and gate +/-Inf paths.  Disable all generated
+cases with --no-special-cases, or run only generated cases with
+--no-csv-cases.
+
 Examples:
   python test_precision_more_cases.py
   python test_precision_more_cases.py --dtype bf16
   python test_precision_more_cases.py --dtype fp16 --scale-alg 1 --limit 20
   python test_precision_more_cases.py --dtype all --limit 6
+  python test_precision_more_cases.py --no-csv-cases
+  python test_precision_more_cases.py --no-special-cases
 """
 
 import argparse
 import ast
 import csv
+import math
 import sys
 from pathlib import Path
 
@@ -65,6 +74,51 @@ def _dst_scalar_type(dst_type):
         raise ValueError(f"unsupported dst_type: {dst_type}")
     return mapping[dst_type]
 
+
+class _SpecialValueNodeTransformer(ast.NodeTransformer):
+    """Rewrite inf/nan tokens and float('...') calls to numeric constants."""
+
+    _NAMES = {
+        "inf": float("inf"),
+        "nan": float("nan"),
+    }
+
+    def visit_Name(self, node):
+        if node.id in self._NAMES:
+            return ast.copy_location(ast.Constant(value=self._NAMES[node.id]), node)
+        return node
+
+    def visit_Call(self, node):
+        self.generic_visit(node)
+        func = node.func
+        if (isinstance(func, ast.Name) and func.id == "float" and
+                len(node.args) == 1 and not node.keywords):
+            arg = node.args[0]
+            if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                try:
+                    value = float(arg.value)
+                except ValueError:
+                    return node
+                return ast.copy_location(ast.Constant(value=value), node)
+        return node
+
+
+def _literal_eval_special(text):
+    """ast.literal_eval with support for inf, nan and float('inf') tokens."""
+    try:
+        return ast.literal_eval(text)
+    except (ValueError, SyntaxError):
+        pass
+
+    try:
+        tree = ast.parse(text, mode="eval")
+        tree = _SpecialValueNodeTransformer().visit(tree)
+        ast.fix_missing_locations(tree)
+        return ast.literal_eval(tree)
+    except (ValueError, SyntaxError) as exc:
+        raise ValueError(f"unsupported literal: {text!r}") from exc
+
+
 def _small_op(global_out, local_out, global_gate_logits, local_gate_logits, *,
               scale_alg=1, dst_type=36, round_mode="rint", quant_mode=1):
     """Unfused NPU small-op reference; this is the only golden used here."""
@@ -102,9 +156,86 @@ def _small_op(global_out, local_out, global_gate_logits, local_gate_logits, *,
     )
 
 
+# Special-value pools used by the generated cases.  The fused operator and
+# npu_dynamic_mx_quant must agree on this path: a block containing +/-Inf or
+# NaN yields the E8M0 NaN scale marker and the quantized data is flushed to
+# zero.  The pools are tiled over each shape so every 32-element quantization
+# block sees special values, while finite and signed-zero entries keep the
+# non-special branches in the same run.
+SPECIAL_OUT_INF = (
+    float("inf"),
+    float("-inf"),
+    0.0,
+    -0.0,
+    1.0,
+    -1.0,
+)
+SPECIAL_OUT_NAN = (
+    float("nan"),
+    float("inf"),
+    float("-inf"),
+    0.0,
+    -0.0,
+    1.0,
+    -1.0,
+)
+SPECIAL_FINITE = (
+    0.0,
+    -0.0,
+    1.0,
+    -1.0,
+)
+SPECIAL_GATE_INF = (
+    float("inf"),
+    float("-inf"),
+    0.0,
+    -0.0,
+)
+SPECIAL_ZERO = (
+    0.0,
+    -0.0,
+)
+
+
+def _special_tensor(shape, values, dtype):
+    """Tile `values` over `shape` and cast the result to the input dtype."""
+    values = tuple(values)
+    if not values:
+        raise ValueError("special value pool must not be empty")
+    tiled = np.resize(np.asarray(values, dtype=np.float64), shape)
+    return torch.tensor(tiled, dtype=dtype)
+
+
+def _special_values_for_range(low, high):
+    """Best-effort special-value pool for an unbounded CSV range.
+
+    Handles exact infinities as well as rows such as (-1e1000, 1e1000), which
+    ast.literal_eval turns into -inf/+inf.  Finite/nan entries are kept so a
+    range with one infinite side still exercises mixed finite/special blocks.
+    """
+    values = []
+    if math.isnan(low) or math.isnan(high):
+        values.append(float("nan"))
+    if low == float("-inf"):
+        values.append(float("-inf"))
+    if high == float("inf"):
+        values.append(float("inf"))
+    if not values:
+        values.extend((low, high))
+
+    values.extend((0.0, -0.0, 1.0, -1.0))
+    if math.isfinite(low):
+        values.append(low)
+    if math.isfinite(high):
+        values.append(high)
+    return tuple(values)
+
+
 def _rand_tensor(gen, shape, low, high, dtype):
     if low == high:
         return torch.full(shape, low, dtype=dtype)
+    if not math.isfinite(low) or not math.isfinite(high):
+        return _special_tensor(shape, _special_values_for_range(low, high), dtype)
     return (torch.rand(shape, generator=gen, dtype=torch.float32) * (high - low) + low).to(dtype)
 
 
@@ -119,7 +250,7 @@ def _load_ttk_cases(case_file):
             input_dtypes = ast.literal_eval(row["input_dtypes"])
             shapes = ast.literal_eval(row["input_ori_shapes"])
             attrs = ast.literal_eval(row["attributes"])
-            ranges = ast.literal_eval(row["input_data_ranges"])
+            ranges = _literal_eval_special(row["input_data_ranges"])
             cases.append({
                 "name": row["testcase_name"],
                 "input_dtype": input_dtypes[0],
@@ -136,6 +267,101 @@ def _load_ttk_cases(case_file):
         return cases
 
 
+def _make_special_case(name, dtype_name, shape, dst_type, scale_alg, *,
+                       round_mode="rint", dual_axis_flag=True,
+                       global_out_values=SPECIAL_OUT_INF,
+                       local_out_values=None,
+                       global_gate_values=SPECIAL_FINITE,
+                       local_gate_values=None):
+    """Build one generated case whose tensors are filled from special pools."""
+    if local_out_values is None:
+        local_out_values = global_out_values
+    if local_gate_values is None:
+        local_gate_values = global_gate_values
+    t, n, d = shape
+    return {
+        "name": f"Special_{name}",
+        "input_dtype": dtype_name,
+        "global_out_shape": (t, n, d),
+        "local_out_shape": (t, n, d),
+        "global_gate_shape": (t, n),
+        "local_gate_shape": (t, n),
+        "dst_type": dst_type,
+        "scale_alg": scale_alg,
+        "round_mode": round_mode,
+        "dual_axis_flag": dual_axis_flag,
+        # Kept for compatibility/logging; the special-input branch below
+        # ignores these bounds and uses `special_inputs` instead.
+        "ranges": [(-2, 2), (-2, 2), (-8, 8), (-8, 8)],
+        "special_inputs": {
+            "global_out": tuple(global_out_values),
+            "local_out": tuple(local_out_values),
+            "global_gate": tuple(global_gate_values),
+            "local_gate": tuple(local_gate_values),
+        },
+    }
+
+
+def _make_special_value_cases():
+    """Generated +/-Inf, NaN and signed-zero coverage.
+
+    The finite TTK ranges cannot reach the special-value scale branches, so a
+    compact set is appended to every run.  Both dual-axis and single-axis
+    modes, both input dtypes, FP8/FP4 outputs, both scale algorithms and
+    several rounding modes are represented.
+    """
+    specs = (
+        dict(name="OutNanInf_Bf16_E4M3_Alg1_Dual",
+             dtype_name="bfloat16", shape=(2, 8, 128), dst_type=36,
+             scale_alg=1, round_mode="rint", dual_axis_flag=True,
+             global_out_values=SPECIAL_OUT_NAN, local_out_values=SPECIAL_OUT_NAN,
+             global_gate_values=SPECIAL_FINITE, local_gate_values=SPECIAL_FINITE),
+        dict(name="OutNanInf_Fp16_E4M3_Alg0_Single",
+             dtype_name="float16", shape=(2, 4, 128), dst_type=36,
+             scale_alg=0, round_mode="rint", dual_axis_flag=False,
+             global_out_values=SPECIAL_OUT_NAN, local_out_values=SPECIAL_OUT_NAN,
+             global_gate_values=SPECIAL_FINITE, local_gate_values=SPECIAL_FINITE),
+        dict(name="GatePosNegInf_Fp16_E4M3_Alg0_Dual",
+             dtype_name="float16", shape=(3, 4, 128), dst_type=36,
+             scale_alg=0, round_mode="rint", dual_axis_flag=True,
+             global_out_values=SPECIAL_FINITE, local_out_values=SPECIAL_FINITE,
+             global_gate_values=SPECIAL_GATE_INF, local_gate_values=SPECIAL_GATE_INF),
+        dict(name="GatePosNegInf_Bf16_E4M3_Alg0_Single",
+             dtype_name="bfloat16", shape=(2, 4, 256), dst_type=36,
+             scale_alg=0, round_mode="rint", dual_axis_flag=False,
+             global_out_values=SPECIAL_FINITE, local_out_values=SPECIAL_FINITE,
+             global_gate_values=SPECIAL_GATE_INF, local_gate_values=SPECIAL_GATE_INF),
+        dict(name="ZeroNegZero_Bf16_E2M1_Alg0_Dual",
+             dtype_name="bfloat16", shape=(2, 4, 128), dst_type=40,
+             scale_alg=0, round_mode="rint", dual_axis_flag=True,
+             global_out_values=SPECIAL_ZERO, local_out_values=SPECIAL_ZERO,
+             global_gate_values=SPECIAL_FINITE, local_gate_values=SPECIAL_FINITE),
+    )
+    return [_make_special_case(**spec) for spec in specs]
+
+
+def _make_inf_variants(case):
+    """Return +Inf and -Inf variants of one loaded TTK case.
+
+    The shape, dtype, dst_type, scale_alg, round_mode and dual_axis_flag are
+    preserved.  The output tensors are set to a constant infinity while the
+    gates stay finite, so the merged value is exactly +/-Inf rather than
+    `Inf * 0 = NaN`; gate +/-Inf is covered by the generated gate cases.
+    """
+    variants = []
+    for tag, value in (("inf", float("inf")), ("neg_inf", float("-inf"))):
+        variant = dict(case)
+        variant["name"] = f"{case['name']}_{tag}"
+        variant["special_inputs"] = {
+            "global_out": (value,),
+            "local_out": (value,),
+            "global_gate": SPECIAL_FINITE,
+            "local_gate": SPECIAL_FINITE,
+        }
+        variants.append(variant)
+    return variants
+
+
 def _make_case_inputs(case, seed):
     gen = torch.Generator(device="cpu").manual_seed(seed)
     dtype_name = case["input_dtype"]
@@ -145,6 +371,18 @@ def _make_case_inputs(case, seed):
         dtype = torch.float16
     else:
         raise ValueError(f"unsupported TTK input dtype: {dtype_name}")
+
+    special_inputs = case.get("special_inputs")
+    if special_inputs:
+        global_out = _special_tensor(
+            case["global_out_shape"], special_inputs["global_out"], dtype)
+        local_out = _special_tensor(
+            case["local_out_shape"], special_inputs["local_out"], dtype)
+        global_gate = _special_tensor(
+            case["global_gate_shape"], special_inputs["global_gate"], dtype)
+        local_gate = _special_tensor(
+            case["local_gate_shape"], special_inputs["local_gate"], dtype)
+        return global_out, local_out, global_gate, local_gate
 
     go_low, go_high = case["ranges"][0]
     lo_low, lo_high = case["ranges"][1]
@@ -230,12 +468,23 @@ def main():
     parser.add_argument("--case-file", default=default_case_file,
                         help="TTK kernel CSV used as the case list")
     parser.add_argument("--limit", type=int, default=0,
-                        help="limit number of cases (0 means all)")
+                        help="limit number of final cases after special-value expansion (0 means all)")
     parser.add_argument("--device", type=int, default=6, help="NPU device id")
     parser.add_argument("--seed", type=int, default=20260905, help="random seed base")
+    parser.add_argument("--no-csv-cases", action="store_true",
+                        help="skip the TTK CSV cases and run generated special-value cases only")
+    parser.add_argument("--no-special-cases", action="store_true",
+                        help="do not append generated +/-Inf/NaN/zero special-value cases")
     args = parser.parse_args()
 
-    cases = _load_ttk_cases(args.case_file)
+    base_cases = [] if args.no_csv_cases else _load_ttk_cases(args.case_file)
+    cases = []
+    for case in base_cases:
+        cases.append(case)
+        if not args.no_special_cases:
+            cases.extend(_make_inf_variants(case))
+    if not args.no_special_cases:
+        cases.extend(_make_special_value_cases())
     if args.dtype != "all":
         dtype_map = {"bf16": "bfloat16", "fp16": "float16"}
         cases = [c for c in cases if c["input_dtype"] == dtype_map[args.dtype]]
@@ -244,7 +493,7 @@ def main():
     if args.limit > 0:
         cases = cases[:args.limit]
     if not cases:
-        parser.error("No TTK case matched the current filters")
+        parser.error("No case matched the current filters")
 
     torch.npu.set_device(args.device)
     device = f"npu:{args.device}"

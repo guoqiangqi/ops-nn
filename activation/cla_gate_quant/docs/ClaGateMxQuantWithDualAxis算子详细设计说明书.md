@@ -576,15 +576,13 @@ ONCE_ROW_LEN     = 256
 | gate input queue | 双缓冲；单轴 global/local 每侧按完整 64-scalar VF 扩展物理跨度 | 搬入 gate，并保证 MTE/向量尾写对齐 |
 | merged buffer | 双轴 `64×256`；单轴 `batchSize×256` | 保存融合结果 |
 | sigmoid scratch | 双轴保持原布局；单轴 global/local 每侧按 64 个 FP32 标量向上对齐 | FP32 Sigmoid 与广播中转 |
-| row data queue | 双缓冲；双轴为 `64×256`，单轴为 `batchSize×256` | row FP8/FP4 输出数据 |
-| col data queue | 双缓冲；仅双轴申请 | col FP8/FP4 输出数据 |
-| row scale buffer | 双缓冲；按 `tileRowCount_` 个 32B 槽位分配 | row E8M0 scale |
-| col scale buffer | 双缓冲；仅双轴申请，覆盖 256 列和两个 32 行槽位 | col E8M0 scale |
+| row data queue | 双缓冲；单轴为 `batchSize×256`；双轴在其后追加 col data 区（`64×256`） | row FP8/FP4 输出数据（双轴同队列承载 col data） |
+| row scale buffer | 双缓冲；单轴按 `tileRowCount_` 个 32B 槽位分配；双轴在其后追加 col scale 区 | row E8M0 scale（双轴同队列承载 col scale） |
 | reciprocal buffers | row reciprocal 始终申请；`colScaleReciprocalBuf_` 在单轴复用为紧凑 max-exp scratch | 量化乘法的倒数 scale / 单轴归约暂存 |
 
 流水按 `CopyIn -> Merge -> Scale/Quant -> CopyOut` 组织；输入/输出队列双缓冲用于隐藏 GM/UB 搬运与向量计算延迟。单轴的 `tileRowCount_` 取 Host 下发的动态 `batchSize`；双轴仍固定为 64。gate/sigmoid 的额外 VF padding 也只在单轴生效，双轴 UB 布局不变。
 
-单轴只产生 row 方向结果，故不申请 `colDataQueue_` 与 `colScaleQueue_`；`CalcTailAxisUbBytes` 也只计入单轴实际分配的 row 队列及两个 reciprocal/scratch Buffer。以 FP8、`batchSize=64` 为例，省去的双缓冲 col data 队列为 `2×64×256=32768B`，另省去 col scale 队列：OCP 为 `1536B`，cuBLAS 为 `1792B`。释放的 UB 可直接提高 Host 推导出的原始 `ubBatchSize`；若任务需重复分批，`batchSize` 仍按完整 Sigmoid VF 的 Tile 粒度取整。双轴路径不受此改动影响。
+单轴只产生 row 方向结果；双轴产生 row/col 两路结果。一个 pipe 只有 8 个 event ID，而 `activationInQueue_` 与 `gateInQueue_` 已占用 4 个，因此输出侧只保留 `rowDataQueue_` 与 `rowScaleQueue_` 两个双缓冲队列（共 4 个 event ID）：双轴把 col data / col scale 追加在同一对队列的同一块双缓冲内，以字节偏移切分出子 tensor，不再单独申请 `colDataQueue_` 与 `colScaleQueue_`。这样双轴与单轴一样恰好占用 8 个 event ID，且 UB 占用、MTE3 搬运量与双缓冲深度与拆分方案完全一致。`CalcTailAxisUbBytes` 只计入单轴实际分配的 row 队列及两个 reciprocal/scratch Buffer。以 FP8、`batchSize=64` 为例，单轴省去的双缓冲 col data 为 `2×64×256=32768B`，另省去 col scale：OCP 为 `1536B`，cuBLAS 为 `1792B`。释放的 UB 可直接提高 Host 推导出的原始 `ubBatchSize`；若任务需重复分批，`batchSize` 仍按完整 Sigmoid VF 的 Tile 粒度取整。双轴固定 64 行 tile，不依赖该容量推导。
 
 ## 5.4 双轴 Kernel 流程
 

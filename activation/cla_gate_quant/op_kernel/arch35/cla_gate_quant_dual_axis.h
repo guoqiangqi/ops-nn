@@ -76,11 +76,11 @@ protected:
     using Base::rowScaleGm_;
     using Base::colScaleGm_;
     using Base::rowScaleQueue_;
-    using Base::colScaleQueue_;
     using Base::ubBlockElemCountB16_;
     using Base::ubBlockElemCountB8_;
     using Base::rowDataQueue_;
-    using Base::colDataQueue_;
+    using Base::colDataOffsetInOutQueue_;
+    using Base::colScaleOffsetInOutQueue_;
     using Base::pipe_;
     using Base::sigmoidBroadcastBuf_;
     using Base::tilingData_;
@@ -197,9 +197,11 @@ __aicore__ inline void ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode,
         int64_t calcColAligned = ops::CeilDiv(tile.calcCol, DOUBLE_BLOCK_SIZE) * DOUBLE_BLOCK_SIZE;
 
         LocalTensor<uint8_t> rowScaleTensor = rowScaleQueue_.template AllocTensor<uint8_t>();
-        LocalTensor<uint8_t> colScaleTensor = colScaleQueue_.template AllocTensor<uint8_t>();
         LocalTensor<uint8_t> rowDataTensor = rowDataQueue_.template AllocTensor<uint8_t>();
-        LocalTensor<uint8_t> colDataTensor = colDataQueue_.template AllocTensor<uint8_t>();
+        // The column outputs share the row double buffers; expose them as
+        // sub-tensors so the existing address-based primitives stay unchanged.
+        LocalTensor<uint8_t> colScaleTensor = rowScaleTensor[colScaleOffsetInOutQueue_];
+        LocalTensor<uint8_t> colDataTensor = rowDataTensor[colDataOffsetInOutQueue_];
         LocalTensor<uint16_t> rowScaleReciprocalTensor = rowScaleReciprocalBuf_.template Get<uint16_t>();
         LocalTensor<uint16_t> colScaleReciprocalTensor = colScaleReciprocalBuf_.template Get<uint16_t>();
         auto rowDataAddr = (__ubuf__ uint8_t *)rowDataTensor.GetPhyAddr();
@@ -268,8 +270,6 @@ __aicore__ inline void ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode,
 
         rowScaleQueue_.template EnQue(rowScaleTensor);
         rowDataQueue_.template EnQue(rowDataTensor);
-        colScaleQueue_.template EnQue(colScaleTensor);
-        colDataQueue_.template EnQue(colDataTensor);
 
         int64_t rowDataOutOffset = tile.absRowStart * rowLength_ + tile.colOffset;
         int64_t rowScaleOutOffset = tile.absRowStart * rowScaleElementsPerRow_ + tile.colOffset / BLOCK_SIZE;
@@ -1001,25 +1001,19 @@ __aicore__ inline void ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode,
         static_cast<uint32_t>(dataLen * DIGIT_TWO * sizeof(uint8_t)), static_cast<uint32_t>(scaleSrcStride),
         static_cast<uint32_t>(DIGIT_TWO * (rowLength_ - dataLen) * sizeof(uint8_t)), static_cast<uint32_t>(0)};
 
-    // Dequeue and copy row_data
+    // Dequeue and copy row_data + col_data; both live in the same double buffer.
     LocalTensor<uint8_t> rowDataLocal = rowDataQueue_.template DeQue<uint8_t>();
+    LocalTensor<uint8_t> colDataLocal = rowDataLocal[colDataOffsetInOutQueue_];
     DataCopyPad(rowDataGm_[rowDataOutOffsetNow], rowDataLocal, rowDataCopyOutParams);
+    DataCopyPad(colDataGm_[rowDataOutOffsetNow], colDataLocal, rowDataCopyOutParams);
     rowDataQueue_.FreeTensor(rowDataLocal);
 
-    // Dequeue and copy col_data
-    LocalTensor<uint8_t> colDataLocal = colDataQueue_.template DeQue<uint8_t>();
-    DataCopyPad(colDataGm_[rowDataOutOffsetNow], colDataLocal, rowDataCopyOutParams);
-    colDataQueue_.FreeTensor(colDataLocal);
-
-    // Dequeue and copy row_scale (axis=-1)
+    // Dequeue and copy row_scale + col_scale; both live in the same double buffer.
     LocalTensor<uint8_t> rowScaleLocal = rowScaleQueue_.template DeQue<uint8_t>();
+    LocalTensor<uint8_t> colScaleLocal = rowScaleLocal[colScaleOffsetInOutQueue_];
     DataCopyPad(rowScaleGm_[rowScaleOutOffset], rowScaleLocal, rowScaleCopyOutParams);
-    rowScaleQueue_.FreeTensor(rowScaleLocal);
-
-    // Dequeue and copy col_scale (axis=-2)
-    LocalTensor<uint8_t> colScaleLocal = colScaleQueue_.template DeQue<uint8_t>();
     DataCopyPad(colScaleGm_[colScaleOutOffset], colScaleLocal, colScaleCopyOutParams);
-    colScaleQueue_.FreeTensor(colScaleLocal);
+    rowScaleQueue_.FreeTensor(rowScaleLocal);
 }
 } // namespace ClaGateQuant
 

@@ -598,12 +598,11 @@ ONCE_ROW_LEN     = 256
 | gate input queue | 双缓冲；单轴 global/local 每侧按完整 64-scalar VF 扩展物理跨度 | 搬入 gate，并保证 MTE/向量尾写对齐 |
 | merged buffer | 双轴 `64×256`；单轴 `batchSize×256` | 保存融合结果 |
 | sigmoid scratch | 双轴保持原布局；单轴 global/local 每侧按 64 个 FP32 标量向上对齐 | FP32 Sigmoid 与广播中转 |
-| row/col data queue | 双缓冲 | FP8/FP4 输出数据 |
-| row scale buffer | 按 64 行、每行 scale block 分配 | row E8M0 scale |
-| col scale buffer | 覆盖 256 列和两个 32 行槽位 | col E8M0 scale |
+| row/col data queue | 双缓冲；单轴仅装 row data，双轴在 row data 区之后追加 col data 区 | FP8/FP4 输出数据 |
+| row scale buffer | 单轴按 `tileRowCount_` 个 32B 槽位分配；双轴在其后追加覆盖 256 列、两个 32 行槽位的 col scale 区 | row E8M0 scale（双轴同队列承载 col scale） |
 | reciprocal buffers | 与 row/col scale 对应 | 量化乘法使用的倒数 scale |
 
-流水按 `CopyIn -> Merge -> Scale/Quant -> CopyOut` 组织；输入/输出队列双缓冲用于隐藏 GM/UB 搬运与向量计算延迟。单轴的 `tileRowCount_` 取 Host 下发的动态 `batchSize`；双轴仍固定为 64。gate/sigmoid 的额外 VF padding 也只在 `dualAxisFlag=0` 生效，双轴 UB 布局不变。单轴路径虽然复用公共类，但只产生 row 方向有效结果。
+流水按 `CopyIn -> Merge -> Scale/Quant -> CopyOut` 组织；输入/输出队列双缓冲用于隐藏 GM/UB 搬运与向量计算延迟。一个 pipe 只有 8 个 event ID，`activationInQueue_` 与 `gateInQueue_` 已占用 4 个，因此输出侧只保留 `rowDataQueue_`/`rowScaleQueue_` 两个双缓冲队列（4 个 event ID），双轴的 col data / col scale 以字节偏移追加在同一对队列的同一块双缓冲内，不再单独申请 `colDataQueue_`/`colScaleQueue_`。单轴的 `tileRowCount_` 取 Host 下发的动态 `batchSize`；双轴仍固定为 64。gate/sigmoid 的额外 VF padding 也只在 `dualAxisFlag=0` 生效。单轴路径虽然复用公共类，但只产生 row 方向有效结果。
 
 ## 5.4 双轴 Kernel 流程
 

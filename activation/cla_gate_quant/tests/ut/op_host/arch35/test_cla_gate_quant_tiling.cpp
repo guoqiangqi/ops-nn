@@ -55,7 +55,8 @@ constexpr int64_t SCALE_LAST_DIM = 2;
 //   col_scale  : [ceil(T/64), N*D, 2] when dual_axis_flag == true, otherwise [0]
 static void ExecuteTestCase(ge::DataType xDtype, ge::DataType outDtype, int64_t t, int64_t n, int64_t d,
                             const string &round_mode, int64_t dst_type, int64_t scale_alg, bool dual_axis_flag,
-                            const string &input_attn_layout, ge::graphStatus status = ge::GRAPH_SUCCESS)
+                            const string &input_attn_layout, ge::graphStatus status = ge::GRAPH_SUCCESS,
+                            int64_t colScaleDim0Delta = 0)
 {
     string compile_info_string = R"({
          "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -114,8 +115,8 @@ static void ExecuteTestCase(ge::DataType xDtype, ge::DataType outDtype, int64_t 
     gert::StorageShape colDataShape = dual_axis_flag ? gert::StorageShape({t, k}, {t, k})
                                                      : gert::StorageShape({0}, {0});
     gert::StorageShape colScaleShape = dual_axis_flag
-                                           ? gert::StorageShape({colScaleNum, k, SCALE_LAST_DIM},
-                                                                {colScaleNum, k, SCALE_LAST_DIM})
+                                           ? gert::StorageShape({colScaleNum + colScaleDim0Delta, k, SCALE_LAST_DIM},
+                                                                {colScaleNum + colScaleDim0Delta, k, SCALE_LAST_DIM})
                                            : gert::StorageShape({0}, {0});
 
     auto param = gert::TilingData::CreateCap(4096);
@@ -219,4 +220,45 @@ TEST_F(ClaGateQuantTilingTest, test_tiling_invalid_input_attn_layout)
 TEST_F(ClaGateQuantTilingTest, test_tiling_invalid_n)
 {
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, 4, 256, 128, "rint", 36, 0, true, "TND", ge::GRAPH_FAILED);
+}
+
+// "round" is the third valid round_mode; it selects the TPL_ROUND tiling key.
+TEST_F(ClaGateQuantTilingTest, test_tiling_fp4_round_mode)
+{
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT4_E2M1, 8, 16, 128, "round", 40, 0, true, "TND", ge::GRAPH_SUCCESS);
+}
+
+TEST_F(ClaGateQuantTilingTest, test_tiling_single_axis_round_mode)
+{
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT4_E1M2, 4, 8, 256, "round", 41, 0, false, "TND", ge::GRAPH_SUCCESS);
+}
+
+// Tiny single-axis input: inputBytes/4096/2 rounds down to 0, so the core hint
+// is clamped to 1 and only a single core is used.
+TEST_F(ClaGateQuantTilingTest, test_tiling_single_axis_tiny_shape)
+{
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, 1, 1, 128, "rint", 36, 1, false, "TND",
+                    ge::GRAPH_SUCCESS);
+}
+
+// Wide single-axis workload: many 1x256 tiles per core while the UB-derived
+// batch capacity is smaller, exercising the sigmoid-tile-quantum rounding.
+TEST_F(ClaGateQuantTilingTest, test_tiling_single_axis_batch_quantum)
+{
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, 8192, 1, 256, "rint", 35, 0, false, "TND",
+                    ge::GRAPH_SUCCESS);
+}
+
+TEST_F(ClaGateQuantTilingTest, test_tiling_single_axis_batch_quantum_d128)
+{
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, 4096, 1, 128, "rint", 36, 1, false, "TND",
+                    ge::GRAPH_SUCCESS);
+}
+
+// Dual-axis with a col_scale whose first dim does not match ceil(T/64):
+// CheckOutputShapes must reject it.
+TEST_F(ClaGateQuantTilingTest, test_tiling_invalid_col_scale_shape)
+{
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, 4, 16, 128, "rint", 36, 0, true, "TND",
+                    ge::GRAPH_FAILED, 1);
 }
