@@ -53,17 +53,22 @@ tiling and kernel entry. It returns:
 `x, weight?, group_index?, scale? -> y1, mx_scale1, y2, mx_scale2, y_origin`
 
 It accepts the same input and weight dtypes and numerical attributes as single-axis V2, but
-only `dst_type=FLOAT8_E4M3FN` and `quant_mode=5`. With counts `c[g]`,
-`keep=sum(c)`, and its exact eager output shapes are:
+only `dst_type=FLOAT8_E4M3FN` and `quant_mode=5`. The updated Golden makes
+`group_index` a cumsum vector used only to partition the second quantization
+route. SwiGLU, optional row weight, route 1 and both quantized outputs always
+cover all `T` rows. With `G=group_index.numel()`, the exact output shapes are:
 
-- `y1`, `y2`: `[keep,H]`;
-- `mx_scale1`: `[keep,ceil(H/64),2]`;
-- `mx_scale2`: `[keep/64 + G,H,2]`;
+- `y1`, `y2`: `[T,H]`;
+- `mx_scale1`: `[T,ceil(H/64),2]`;
+- grouped `mx_scale2`: `[floor(T/64) + G,H,2]`;
+- non-grouped `mx_scale2`: `[ceil(T/64),H,2]`;
 - `y_origin`: `[0]`.
 
-`group_index=None` is supported and acts as one group with `keep=T`. An empty
-tensor is rejected. Meta/Fake rejects a non-null group tensor because `keep`
-depends on its runtime values.
+When present, cumsum endpoints must be non-negative and non-decreasing, and the
+last endpoint must equal `T`; repeated endpoints represent empty groups.
+`group_index=None` is supported and selects the
+non-grouped route. An empty tensor is rejected. Output shapes no longer depend
+on group tensor values, so Meta/Fake supports a non-null group tensor.
 
 ## Registration and build facts
 
@@ -131,6 +136,11 @@ became an overload of `SwigluGroupQuant`; `dim` and `interleaved` were narrowed 
 E4-only text to all V1 mode-1 types at the user's direction. P01-P09 remain design
 choices pending upstream confirmation, not author-confirmed requirements.
 
+The 2026-09-14 Golden update is applied as a later contract revision without
+overwriting the preserved r2 source: SwiGLU no longer filters rows by
+`group_index`; the grouped quantization input is already a cumsum endpoint
+vector; and route 1 remains the ordinary dynamic MX quantization of all rows.
+
 ## Performance tuning on A5-222
 
 All values below are `msprof` AICore task duration, averaged over the last 10
@@ -175,17 +185,31 @@ present in the final diff.
   FP4 E2M1, FP4 E1M2.
 - Weighted FP4 randomized Golden: seeds 0-7, FP16/BF16 and both FP4 formats all
   byte-exact, including scale bytes.
-- Single/dual route-1 equality: byte-exact for FP16/BF16, aligned/tail columns,
-  row tails and count-mode grouped keep.
+- Single/dual route-1 equality before the 2026-09-14 grouping revision:
+  byte-exact for FP16/BF16 and aligned/tail columns. This remains historical
+  evidence; the revised cumsum contract was tested separately below.
 - Legacy public Torch call and direct `.default` overload: output bytes match;
   both stay on the old Host tiling/kernel route.
-- Dual route 2 had previously passed the generalized small-op matrix for FP16/
-  BF16, H=32/33/63/64/65/96/127/128/129/257 and grouped tails; valid outputs are
-  byte-exact and scale padding follows the small operator's physical writes.
+- Dual route 2 had previously passed the generalized small-op matrix under the
+  superseded count-mode adapter. This remains historical evidence only.
 - Torch schema, Meta/Fake and `torch.compile(backend="aot_eager", fullgraph=True)`:
   18 tests passed from `/dev/shm` (the repository's top-level `activation` package
   has an unrelated pytest import collision when collected in-place).
-- Pure-CPU dual contract: 8 tests passed. Python syntax checks passed.
+- Fresh 2026-09-14 cumsum validation on A5-222: 24 grouped FP16/BF16 cases,
+  including aligned/tail columns and repeated endpoints for empty groups, passed
+  with 0 differences. `y1`, `mx_scale1`, `y2`, and every defined physical row of
+  `mx_scale2` were byte-exact against the actual small-op chain
+  `clipped SwiGLU -> npu_dynamic_mx_quant + npu_grouped_dynamic_mx_quant`.
+  Undefined complete padding-hole rows from the grouped primitive were excluded.
+- Fresh non-group `T=128` validation: all four outputs were byte-exact against
+  `npu_dynamic_mx_quant_with_dual_axis`; in particular `mx_scale2` has exactly
+  two rows, with no extra padding row for an exact 64-row multiple.
+- Fresh ascend950 package build and isolated install passed. Build log:
+  `/home/l00947498/swiglu_cumsum_build_20260914_r2.log`; isolated install root:
+  `/home/l00947498/swiglu_validation_20260914/install_cumsum_r1`.
+- Fresh Torch eager/Meta/autoFuse-targeted suite: 10 tests passed. Fresh Host
+  InferShape UT: 6 tests passed. Pure-CPU dual contract: 9 tests passed. Python
+  syntax checks passed.
 - Final A5-222 regression after tuning: FP8 single/dual matrix 24 cases with 0
   differing outputs; weight/dtype matrix 120 cases passed; FP4 Golden 128 cases
   with 0 packed or scale mismatches; isolated Torch suite 139 passed; V1 binary

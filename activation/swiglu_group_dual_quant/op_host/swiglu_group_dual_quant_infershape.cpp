@@ -112,21 +112,23 @@ ge::graphStatus InferShape4SwigluGroupDualQuant(gert::InferShapeContext* context
 
     const gert::Shape* groupShape = context->GetOptionalInputShape(v2::GROUP_INDEX);
     int64_t groups = 1;
-    int64_t keep = unknownT ? v2::kUnknownDim : t;
+    const int64_t rows = unknownT ? v2::kUnknownDim : t;
+    bool hasGroup = false;
     if (groupShape != nullptr) {
         OP_CHECK_IF(groupShape->GetDimNum() != 1,
                     OP_LOGE(context->GetNodeName(), "group_index must be one-dimensional"), return ge::GRAPH_FAILED);
         groups = groupShape->GetDim(0);
         OP_CHECK_IF(groups == 0 || groups < v2::kUnknownDim,
                     OP_LOGE(context->GetNodeName(), "group_index must be non-empty"), return ge::GRAPH_FAILED);
-        keep = v2::kUnknownDim;
+        hasGroup = true;
     }
 
-    SetYShape(*y1, keep, h);
-    SetScale1Shape(*scale1, keep, h);
-    SetYShape(*y2, keep, h);
+    SetYShape(*y1, rows, h);
+    SetScale1Shape(*scale1, rows, h);
+    SetYShape(*y2, rows, h);
     scale2->SetDimNum(0);
-    scale2->AppendDim(keep < 0 || groups < 0 ? v2::kUnknownDim : keep / 64 + groups);
+    scale2->AppendDim(rows < 0 || groups < 0 ? v2::kUnknownDim :
+        (hasGroup ? rows / 64 + groups : (rows + 63) / 64));
     scale2->AppendDim(h);
     scale2->AppendDim(v2::kScalePair);
     SetEmpty(*origin);

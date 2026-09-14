@@ -22,8 +22,9 @@
 - Single V2 and dual route 1 use the same V2 preparation and conversion code;
   their exercised outputs are byte-identical for equal inputs.
 - Single V2 allocates no `y2`, `mx_scale2` or route-2 reciprocal resources.
-- Dual route 2 reuses V2 stage 1, then applies its independent grouped-column
-  scale layout `[keep/64 + G,H,2]`.
+- Dual route 2 reuses V2 stage 1. `group_index` is a cumsum vector used only for
+  its group boundaries; SwiGLU and route 1 always cover all `T` rows. Its scale
+  layout is `[floor(T/64)+G,H,2]` with groups and `[ceil(T/64),H,2]` without.
 - Runtime task shape selection is performed in the AICore wrapper; VF mode
   selection uses `if constexpr` and contains no runtime short-row branch.
 - FP4 weighted quantization is isolated in `swiglu_group_quant_v2_fp4.h`; it

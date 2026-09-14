@@ -20,7 +20,7 @@ class Geometry(NamedTuple):
 
 
 class Grouping(NamedTuple):
-    keep: int
+    rows: int
     groups: int
 
 
@@ -72,56 +72,52 @@ def canonical_geometry(shape: Sequence[int], dim: int) -> Geometry:
     return Geometry(rank - 1, rows, shape[-1] // 2)
 
 
-def grouping(rows: int, counts: Optional[Sequence[int]]) -> Grouping:
+def grouping(rows: int, endpoints: Optional[Sequence[int]]) -> Grouping:
     if rows <= 0:
         raise ValueError("rows must be positive")
-    if counts is None:
+    if endpoints is None:
         return Grouping(rows, 1)
-    if not counts:
+    if not endpoints:
         raise ValueError("group_index must be non-empty")
-    keep = 0
-    for count in counts:
-        if not isinstance(count, int) or count < 0:
-            raise ValueError("group counts must be non-negative integers")
-        if count > rows - keep:
-            raise ValueError("sum(group_index) must not exceed canonical rows")
-        keep += count
-    if keep == 0:
-        raise ValueError("sum(group_index) must be positive")
-    return Grouping(keep, len(counts))
+    previous = 0
+    for endpoint in endpoints:
+        if not isinstance(endpoint, int) or endpoint < previous or endpoint > rows:
+            raise ValueError("group_index must contain non-decreasing cumsum endpoints")
+        previous = endpoint
+    if previous != rows:
+        raise ValueError("the final group_index endpoint must equal canonical rows")
+    return Grouping(rows, len(endpoints))
 
 
-def scale2_pair_rows(keep: int, groups: int) -> int:
-    if keep <= 0 or groups <= 0:
-        raise ValueError("keep and groups must be positive")
-    return keep // 64 + groups
+def scale2_pair_rows(rows: int, groups: int, has_group: bool) -> int:
+    if rows <= 0 or groups <= 0:
+        raise ValueError("rows and groups must be positive")
+    return rows // 64 + groups if has_group else (rows + 63) // 64
 
 
-def scale2_group_offsets(counts: Sequence[int]) -> Tuple[int, ...]:
+def scale2_group_offsets(endpoints: Sequence[int]) -> Tuple[int, ...]:
     offsets = []
     start = 0
-    for group, count in enumerate(counts):
-        if not isinstance(count, int) or count < 0:
-            raise ValueError("group counts must be non-negative integers")
+    for group, endpoint in enumerate(endpoints):
+        if not isinstance(endpoint, int) or endpoint < start:
+            raise ValueError("group endpoints must be non-decreasing integers")
         offsets.append(start // 64 + group)
-        if count > (1 << 63) - 1 - start:
-            raise OverflowError("group prefix exceeds int64")
-        start += count
+        start = endpoint
     return tuple(offsets)
 
 
-def output_shapes(keep: int, cols: int, groups: int, quant_mode: int) -> OutputShapes:
-    if keep <= 0 or cols <= 0 or groups <= 0:
-        raise ValueError("keep, cols and groups must be positive")
+def output_shapes(rows: int, cols: int, groups: int, quant_mode: int, *, has_group: bool = True) -> OutputShapes:
+    if rows <= 0 or cols <= 0 or groups <= 0:
+        raise ValueError("rows, cols and groups must be positive")
     if quant_mode != 5:
         raise ValueError("quant_mode must be 5")
-    y_shape = (keep, cols)
-    scale1_shape = (keep, (cols + 63) // 64, 2)
+    y_shape = (rows, cols)
+    scale1_shape = (rows, (cols + 63) // 64, 2)
     return OutputShapes(
         y_shape,
         scale1_shape,
         y_shape,
-        (scale2_pair_rows(keep, groups), cols, 2),
+        (scale2_pair_rows(rows, groups, has_group), cols, 2),
         (0,),
     )
 
@@ -134,15 +130,14 @@ def ub_budget(quant_mode: int, *, weight: bool, rows: int = 64, cols: int = 128)
     def align32(value: int) -> int:
         return (value + 31) // 32 * 32
 
-    single = quant_mode == 1
     return UbBudget(
-        input_queues=(4 if single else 2) * rows * cols * 2,
+        input_queues=4 * rows * cols * 2,
         fp32_u=align32(rows * cols * 4),
         y_queues=2 * align32(rows * cols),
-        scale1_queue=(2 if single else 1) * align32(rows * ((cols + 31) // 32 + 1)),
+        scale1_queue=((rows * ((cols + 31) // 32 + 1) + 63) // 64) * 256,
         reciprocal1=align32(rows * align32(((cols + 7) // 8) * 4)),
-        scale2_queue=0 if single else align32(2 * cols),
+        scale2_queue=align32(2 * cols),
         reciprocal2=0,
-        weight_queue=(2 if single else 1) * align32(rows * 4) if weight else 0,
+        weight_queue=align32(rows * 4) if weight else 0,
         guard=8192,
     )
