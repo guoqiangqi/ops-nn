@@ -11,21 +11,15 @@
 
 /*!
  * \file post_layer_norm.cpp
- * \brief Kernel entry for post_layer_norm operator（复用试验：canndev 910b AscendC 实现）
+ * \brief Kernel entry for post_layer_norm operator
  *
- * 适配点 A2: canndev 入口用 GET_TILING_DATA 老宏（950 CANN 已移除），
- *   改为 REGISTER_TILING_DEFAULT + GET_TILING_DATA_WITH_STRUCT（950 标准机制）。
- * 适配点 A3: canndev 入口用运行时 TILING_KEY_IS(0)/TILING_KEY_IS(1) 分发 + extern "C"，
- *   改为 TPL 编译期模板 schMode 分发（950 标准机制，参照骨架仓 circular_pad/dilation2_d）：
- *     schMode = 0 (POST_LAYER_NORM_SCH_MODE_FAST):  PostLayerNorm<true>  多行整行处理
- *     schMode = 1 (POST_LAYER_NORM_SCH_MODE_SLICE): PostLayerNorm<false> 行内切片处理
- *
- * PostLayerNorm 模板类与 PostLayerNormBase<half>/utils.h 均为 canndev 原样搬运（未改动）。
+ * TPL 编译期模板 schMode 分发：
+ *   schMode = 0 (POST_LAYER_NORM_SCH_MODE_FAST):  PostLayerNorm<true>  多行整行处理
+ *   schMode = 1 (POST_LAYER_NORM_SCH_MODE_SLICE): PostLayerNorm<false> 行内切片处理
+ *   schMode = 2 (POST_LAYER_NORM_SCH_MODE_COL1):  PostLayerNormCol1    numCol=1 批量 elementwise
  */
 
-// 适配点 A4（补充）: canndev 910b 编译时 opc 会自动注入 tiling data 头（REGISTER_TILING_DATA_CLASS
-// 注册机制），base.h 无需显式 include 即可见 PostLayerNormTilingData 类型；950 无此注入机制，
-// 必须在 base.h 之前显式 include tiling_data.h（InitBase 签名依赖该类型）。
+// tiling_data.h 须在 base.h 之前显式 include（InitBase 签名依赖 PostLayerNormTilingData 类型）
 #include "arch35/post_layer_norm_tiling_data.h"
 #include "post_layer_norm_base.h"
 #include "arch35/post_layer_norm_tiling_key.h"
@@ -40,7 +34,7 @@ public:
     {
         InitBase(x, y, gamma, beta, tilingData);
         zGm.SetGlobalBuffer((__gm__ half*)z + gmOffset_);
-        pipe.InitBuffer(zQue, BUFFER_NUM, rowNumPerStep_ * RoundUp(sliceSize_) * sizeof(half));
+        pipe.InitBuffer(zQue, BUFFER_NUM, rowNumPerStep_ * ops::CeilAlign(sliceSize_, 16U) * sizeof(half));
     }
 
     __aicore__ inline void Process()
@@ -55,8 +49,8 @@ public:
 private:
     __aicore__ inline void SliceCompute()
     {
-        // TTK 第2轮修复: 行循环倒序——相邻行尾段/头段共享 32B line，正序时下一行的标量
-        // RMW 旧快照会覆盖上一行尾段（实测 [2,16381] 尾块偶发丢失）；倒序写保证正确。
+        // 行循环倒序——相邻行尾段/头段共享 32B line，正序时下一行的标量
+        // RMW 旧快照会覆盖上一行尾段；倒序写保证正确。
         // mean/std 前两遍与行序无关，统一倒序保持简单
         for (int32_t rowIdx = static_cast<int32_t>(rowNumCurrCore_) - 1; rowIdx >= 0; rowIdx--) {
             float mean = ComputeRowMean(static_cast<uint64_t>(rowIdx));
@@ -74,12 +68,12 @@ private:
 
     __aicore__ inline void FastCompute()
     {
-        uint32_t StepNum = CeilDiv(rowNumCurrCore_, rowNumPerStep_);
+        uint32_t StepNum = ops::CeilDiv(rowNumCurrCore_, rowNumPerStep_);
         for (uint64_t i = 0; i < StepNum; ++i) {
             uint32_t rowNum = (i < StepNum - 1) ? rowNumPerStep_ : rowNumLastStep_;
-            CopyInMultiRow(i, rowNum); // TTK 修复: 传行数（逐行对齐搬运）
+            CopyInMultiRow(i, rowNum);
             Compute(rowNum);
-            CopyOutMultiRow(i, rowNum); // TTK 修复: 传行数（逐行对齐搬出）
+            CopyOutMultiRow(i, rowNum);
         }
     }
 
@@ -92,7 +86,7 @@ private:
         AscendC::LocalTensor<half> gamma = gammaQue.DeQue<half>();
         AscendC::LocalTensor<half> zLocal = zQue.AllocTensor<half>();
         for (int32_t rid = 0; rid < rowNum; ++rid) {
-            // TTK 第2轮修复: 行首偏移按 UB 对齐 stride（原 rid×colNum_ 非 32B 对齐致向量指令崩溃）
+            // 行首偏移按 UB 对齐 stride
             const AscendC::LocalTensor<half>& zLocalInner = zLocal[rid * ubRowStride_];
             ComputeRes(rid, xLocal, yLocal);
             ComputeRowLayernorm(gamma, beta);
@@ -105,11 +99,6 @@ private:
         zQue.EnQue(zLocal);
     }
 
-    // TTK 第2轮修复: 参数由总元素数改为行数，按行搬出到 GM 连续区（非对齐尾段标量写出）
-    // TTK 第3轮修复: 非对齐 numCol（%16!=0）时行起始 GM 地址非 32B 对齐，MTE3 DataCopy
-    // 写入不可靠（[16,17] 实测整段/跨 line 部分丢失且牵连对齐 dst），改逐行 DataCopyPad
-    // （950 MTE3 pad 模式 GM 侧 1 字节粒度，CANN 内部 NZ2ND 同款路径）；对齐场景保持
-    // DataCopy 快路径零回归
     __aicore__ inline void CopyOutMultiRow(uint64_t procId, int32_t rowNum)
     {
         uint64_t offset = procId * rowNumPerStep_ * colNum_;
@@ -125,7 +114,155 @@ private:
     AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> zQue;
 };
 
-// 适配点 A2/A3: TPL 模板入口（替代 canndev 的 extern "C" + TILING_KEY_IS 运行时分发）
+// ══ numCol=1 批量 elementwise 快速路径 ══
+class PostLayerNormCol1 {
+public:
+    __aicore__ inline PostLayerNormCol1() {}
+
+    __aicore__ inline void Init(__gm__ uint8_t* x, __gm__ uint8_t* resIn, __gm__ uint8_t* gamma, __gm__ uint8_t* beta,
+                                __gm__ uint8_t* z, const PostLayerNormTilingData& tilingData)
+    {
+        zoomScale_ = tilingData.zoomScale;
+        eps_ = tilingData.epsStr;
+        uint32_t coreNum = tilingData.numCore;
+        // numCol=1: 每行恰 1 元素，tiling 的每核行数字段语义 = 每核元素数
+        uint32_t elemPerCore = tilingData.nlFirstdimPerCore;
+        uint32_t elemLastCore = tilingData.lFirstdimPerCore;
+        uint32_t tileBudget = tilingData.firstDimPerTimes;
+        uint32_t elemNumCurrCore = elemPerCore;
+        if (AscendC::GetBlockIdx() == coreNum - 1) {
+            elemNumCurrCore = elemLastCore;
+        }
+        // tile 大小 = Min(预算, 本核元素数)：elemNum >= tileBudget（16 倍数）时多 tile 且
+        // tile 步进 offset 恒 32B 对齐；elemNum < tileBudget 时单 tile（offset=0 恒对齐）
+        elemNumCurrCore_ = elemNumCurrCore;
+        tileElem_ = Min(tileBudget, elemNumCurrCore);
+        // 末 tile 元素数（与 fast 模式 rowNumLastStep_ 同式）
+        elemNumLastStep_ = (elemNumCurrCore_ % tileElem_ == 0) ? tileElem_ : (elemNumCurrCore_ % tileElem_);
+        // 核起始元素偏移（核边界 16 元素对齐，跨核 32B line 隔离由 tiling 保证）
+        uint64_t gmOffset = static_cast<uint64_t>(elemPerCore) * AscendC::GetBlockIdx();
+        xGm.SetGlobalBuffer((__gm__ half*)x + gmOffset);
+        resGm.SetGlobalBuffer((__gm__ half*)resIn + gmOffset);
+        gammaGm.SetGlobalBuffer((__gm__ half*)gamma);
+        betaGm.SetGlobalBuffer((__gm__ half*)beta);
+        zGm.SetGlobalBuffer((__gm__ half*)z + gmOffset);
+        // UB 布局（tile 16 元素对齐，32B 粒度）：三 fp16 queue + 两 fp32 计算 buf
+        uint32_t tileUbElem = ops::CeilAlign(tileElem_, DATA_COPY_BLOCK_ELEM);
+        pipe.InitBuffer(xQue, BUFFER_NUM, tileUbElem * sizeof(half));
+        pipe.InitBuffer(resQue, BUFFER_NUM, tileUbElem * sizeof(half));
+        pipe.InitBuffer(zQue, BUFFER_NUM, tileUbElem * sizeof(half));
+        pipe.InitBuffer(rBuf, tileUbElem * sizeof(float));
+        pipe.InitBuffer(varBuf, tileUbElem * sizeof(float));
+        rLocal = rBuf.Get<float>();
+        varLocal = varBuf.Get<float>();
+    }
+
+    __aicore__ inline void Process()
+    {
+        // gamma/beta 长度 1：每核标量读一次（S 管道 GM 单点读，读后 S_V 同步一次）
+        gammaVal_ = static_cast<float>(gammaGm.GetValue(0));
+        betaVal_ = static_cast<float>(betaGm.GetValue(0));
+        AscendC::SetFlag<HardEvent::S_V>(EVENT_ID0);
+        AscendC::WaitFlag<HardEvent::S_V>(EVENT_ID0);
+        uint32_t stepNum = ops::CeilDiv(elemNumCurrCore_, tileElem_);
+        for (uint32_t i = 0; i < stepNum; ++i) {
+            uint32_t count = (i < stepNum - 1) ? tileElem_ : elemNumLastStep_;
+            CopyInTile(i, count);
+            ComputeTile(count);
+            CopyOutTile(i, count);
+        }
+    }
+
+private:
+    __aicore__ inline void CopyInTile(uint64_t tileIdx, uint32_t count)
+    {
+        uint64_t offset = tileIdx * tileElem_;
+        CopyIn(xGm, xQue, offset, count);     // utils.h: 对齐段 DataCopy + 尾标量
+        CopyIn(resGm, resQue, offset, count); // 一次 tile 至多一个尾段（硬同步每 tile 一次）
+    }
+
+    // 批量 elementwise 计算序列（与 golden(torch) 逐步同序，见类头注释）
+    __aicore__ inline void ComputeTile(uint32_t count)
+    {
+        AscendC::LocalTensor<half> xLocal = xQue.DeQue<half>();
+        AscendC::LocalTensor<half> resLocal = resQue.DeQue<half>();
+        AscendC::LocalTensor<half> zLocal = zQue.AllocTensor<half>();
+        // r = fp32(x) + zoomScale * fp32(res_in)（var buf 暂存缩放后的 fp32(res_in)）
+        CastFrom16To32(rLocal, xLocal, count);
+        CastFrom16To32(varLocal, resLocal, count);
+        Muls(varLocal, varLocal, zoomScale_, count);
+        AscendC::PipeBarrier<PIPE_V>();
+        Add(rLocal, rLocal, varLocal, count);
+        AscendC::PipeBarrier<PIPE_V>();
+        // d = r - r（N=1: mean=r 精确；NaN/Inf 传播与逐行路径一致）
+        Sub(varLocal, rLocal, rLocal, count);
+        AscendC::PipeBarrier<PIPE_V>();
+        // t = gamma * d（golden: γ·(r−μ) 先乘后除，与逐行 fast 路径顺序一致）
+        Muls(rLocal, varLocal, gammaVal_, count);
+        AscendC::PipeBarrier<PIPE_V>();
+        // var = d * d（N=1: Σd²/1 = d²，除 1 精确）
+        Mul(varLocal, varLocal, varLocal, count);
+        AscendC::PipeBarrier<PIPE_V>();
+        // std = sqrt(var + eps)（eps 加在方差上、开方号内，对齐 golden）
+        Adds(varLocal, varLocal, eps_, count);
+        AscendC::PipeBarrier<PIPE_V>();
+        Sqrt(varLocal, varLocal, count);
+        AscendC::PipeBarrier<PIPE_V>();
+        // y = t / std + beta
+        Div(rLocal, rLocal, varLocal, count);
+        AscendC::PipeBarrier<PIPE_V>();
+        Adds(rLocal, rLocal, betaVal_, count);
+        AscendC::PipeBarrier<PIPE_V>();
+        // out = fp16(y)（CAST_NONE，round-to-nearest-even，与 golden .to(fp16) 一致）
+        CastFrom32To16(zLocal, rLocal, count);
+        xQue.FreeTensor(xLocal);
+        resQue.FreeTensor(resLocal);
+        zQue.EnQue(zLocal);
+    }
+
+    // 对齐段 DataCopy（dst 恒 32B 对齐：核边界/tile 步进均 16 元素对齐）+ 尾段单 burst
+    // DataCopyPad（GM 侧 1 字节粒度，参照 utils.h CopyOutRowsPad/Cast16AndCopyOut），
+    // 全 MTE3 块写无标量 RMW，无同 line 覆盖问题；末尾 MTE3_S 等待保证落盘
+    __aicore__ inline void CopyOutTile(uint64_t tileIdx, uint32_t count)
+    {
+        uint64_t offset = tileIdx * tileElem_;
+        AscendC::LocalTensor<half> zLocal = zQue.DeQue<half>();
+        uint32_t alignedCount = count / DATA_COPY_BLOCK_ELEM * DATA_COPY_BLOCK_ELEM;
+        if (alignedCount > 0) {
+            DataCopy(zGm[offset], zLocal, alignedCount);
+        }
+        if (alignedCount != count) {
+            uint32_t blockLenBytes = (count - alignedCount) * sizeof(half);
+            DataCopyPad(zGm[offset + alignedCount], zLocal[alignedCount],
+                        AscendC::DataCopyExtParams(1, blockLenBytes, 0, 0, 0));
+        }
+        AscendC::SetFlag<HardEvent::MTE3_S>(EVENT_ID0);
+        AscendC::WaitFlag<HardEvent::MTE3_S>(EVENT_ID0);
+        zQue.FreeTensor(zLocal);
+    }
+
+private:
+    static constexpr int32_t BUFFER_NUM = 1;
+
+    AscendC::TPipe pipe;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> xQue;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> resQue;
+    AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> zQue;
+    AscendC::TBuf<AscendC::TPosition::VECCALC> rBuf;
+    AscendC::TBuf<AscendC::TPosition::VECCALC> varBuf;
+    AscendC::LocalTensor<float> rLocal;
+    AscendC::LocalTensor<float> varLocal;
+    AscendC::GlobalTensor<half> xGm, resGm, gammaGm, betaGm, zGm;
+
+    uint32_t elemNumCurrCore_{0};
+    uint32_t tileElem_{0};
+    uint32_t elemNumLastStep_{0};
+    float eps_{0};
+    float zoomScale_{0};
+    float gammaVal_{0};
+    float betaVal_{0};
+};
+
 template <uint32_t schMode>
 __global__ __aicore__ void post_layer_norm(GM_ADDR x, GM_ADDR res_in, GM_ADDR gamma, GM_ADDR beta, GM_ADDR result,
                                            GM_ADDR workspace, GM_ADDR tiling)
@@ -139,6 +276,11 @@ __global__ __aicore__ void post_layer_norm(GM_ADDR x, GM_ADDR res_in, GM_ADDR ga
         op.Process();
     } else if constexpr (schMode == POST_LAYER_NORM_SCH_MODE_SLICE) {
         PostLayerNorm<false> op;
+        op.Init(x, res_in, gamma, beta, result, tiling_data);
+        op.Process();
+    } else if constexpr (schMode == POST_LAYER_NORM_SCH_MODE_COL1) {
+        // numCol==1 特判切换的批量 elementwise 快速路径
+        PostLayerNormCol1 op;
         op.Init(x, res_in, gamma, beta, result, tiling_data);
         op.Process();
     }

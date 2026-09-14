@@ -13,11 +13,10 @@
  * \file post_layer_norm_tiling_key.h
  * \brief Tiling key declaration for post_layer_norm operator
  *
- * 适配点 A3/A6: canndev 用运行时 TILING_KEY_IS(0)/TILING_KEY_IS(1) 分发 FastCompute/SliceCompute，
- * 并用 BF16 tiling key +2（kernel 无对应分支，950 仅注册 FP16 故删除）。
- * 950 构建族标准机制为 TPL 编译期模板分发（参照 circular_pad/dilation2_d_backprop_input）：
- *   schMode (UINT 2-bit): 0 = FastCompute（多行整行处理，canndev tiling key 0）
- *                         1 = SliceCompute（行内切片处理，canndev tiling key 1）
+ * TPL 编译期模板分发（schMode, UINT 2-bit）：
+ *   0 = FastCompute（多行整行处理）
+ *   1 = SliceCompute（行内切片处理）
+ *   2 = Col1Compute（numCol=1 批量 elementwise 快速路径）
  */
 
 #ifndef POST_LAYER_NORM_TILING_KEY_H_
@@ -27,16 +26,20 @@
 
 #define POST_LAYER_NORM_SCH_MODE_FAST 0
 #define POST_LAYER_NORM_SCH_MODE_SLICE 1
+#define POST_LAYER_NORM_SCH_MODE_COL1 2
 
 ASCENDC_TPL_ARGS_DECL(PostLayerNorm,
                       ASCENDC_TPL_UINT_DECL(schMode, 2, ASCENDC_TPL_UI_LIST, POST_LAYER_NORM_SCH_MODE_FAST,
-                                            POST_LAYER_NORM_SCH_MODE_SLICE));
+                                            POST_LAYER_NORM_SCH_MODE_SLICE, POST_LAYER_NORM_SCH_MODE_COL1));
 
 ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
                                      ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, POST_LAYER_NORM_SCH_MODE_FAST),
                                      ASCENDC_TPL_TILING_STRUCT_SEL(PostLayerNormTilingData)),
                 ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
                                      ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, POST_LAYER_NORM_SCH_MODE_SLICE),
+                                     ASCENDC_TPL_TILING_STRUCT_SEL(PostLayerNormTilingData)),
+                ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
+                                     ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, POST_LAYER_NORM_SCH_MODE_COL1),
                                      ASCENDC_TPL_TILING_STRUCT_SEL(PostLayerNormTilingData)));
 
 #endif // POST_LAYER_NORM_TILING_KEY_H_

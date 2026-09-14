@@ -13,11 +13,9 @@
  * \file post_layer_norm_infershape.cpp
  * \brief Infershape implementation for post_layer_norm operator
  *
- * 适配点 A7: canndev 老风格 REG_OP_INFERSHAPE（LocalInferShapeParams，op_proto/runtime/
- * post_layer_norm.cc）改为骨架仓 IMPL_OP_INFERSHAPE 风格；本文件仅承载 InferShape 注册，
- * dtype 推导（result.dtype = x.dtype）已迁移至 op_graph/post_layer_norm_graph_infer.cpp。
- * 校验语义与 canndev 一致并补充动态 shape 支持（对齐 def 的 DynamicRankSupportFlag/
- * DynamicShapeSupportFlag 声明，参照本仓 add_layer_norm/layer_norm_v4 范式）：
+ * 本文件仅承载 InferShape 注册，dtype 推导（result.dtype = x.dtype）在
+ * op_graph/post_layer_norm_graph_infer.cpp。校验语义（含动态 shape 支持，
+ * 对齐 def 的 DynamicRankSupportFlag/DynamicShapeSupportFlag 声明）：
  *   - x 与 res_in rank 相同且逐维相等（-1 未知维与任意值兼容）
  *   - gamma 与 beta rank 相同且逐维相等（-1 未知维与任意值兼容）
  *   - 任一输入为 unknown rank（[-2]）时跳过逐维校验，result shape = x shape
@@ -79,13 +77,19 @@ static ge::graphStatus InferShape4PostLayerNorm(gert::InferShapeContext* context
         return GRAPH_SUCCESS;
     }
 
-    // canndev 语义: x 与 res_in rank 相同且逐维相等（-1 未知维与任意值兼容）
-    OP_CHECK_IF(!IsDimsCompatible(*xShape, *resInShape),
-                OP_LOGE(context->GetNodeName(), "input_x_shape are not equal to input_res_in_shape"),
-                return GRAPH_FAILED);
-    // canndev 语义: gamma 与 beta rank 相同且逐维相等（-1 未知维与任意值兼容）
+    // x 与 res_in rank 相同且逐维相等（-1 未知维与任意值兼容）
+    OP_CHECK_IF(
+        !IsDimsCompatible(*xShape, *resInShape),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, res_in",
+                                               (Ops::Base::ToString(*xShape) + ", " + Ops::Base::ToString(*resInShape)),
+                                               "The shapes of x and res_in must be the same"),
+        return GRAPH_FAILED);
+    // gamma 与 beta rank 相同且逐维相等（-1 未知维与任意值兼容）
     OP_CHECK_IF(!IsDimsCompatible(*gammaShape, *betaShape),
-                OP_LOGE(context->GetNodeName(), "intput_gamma_shape are not equal to intput_beta_shape"),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "gamma, beta",
+                    (Ops::Base::ToString(*gammaShape) + ", " + Ops::Base::ToString(*betaShape)),
+                    "The shapes of gamma and beta must be the same"),
                 return GRAPH_FAILED);
 
     OP_LOGD(context->GetNodeName(), "End to do PostLayerNormInferShape");

@@ -11,33 +11,25 @@
 
 /*!
  * \file utils.h
- * \brief Common utilities of PostLayerNorm kernel（复用试验：canndev 910b 原样搬运，零改动）
+ * \brief Common utilities of PostLayerNorm kernel（RoundUp/CeilDiv 已收敛到
+ *        common/inc/op_kernel/kernel_utils.h 的 ops::CeilAlign/ops::CeilDiv，
+ *        Min 无库内等价接口，保留本地实现）
  */
 #ifndef UTILS_H
 #define UTILS_H
 #include "kernel_operator.h"
+// 仓内公共头 common/inc/op_kernel/kernel_utils.h（构建时拷至 build/tbe/ascendc/inc/）。
+// 不可直接 #include "kernel_utils.h"：会被 950 编译链内建的 CANN internal 同名头
+// （asc/impl/basic_api/kernel_utils.h）遮蔽，导致 ops:: 未定义；../inc/ 相对路径
+// 从本文件所在目录（build/tbe/ascendc/<op>/）解析，与 batch_norm 等 950 算子一致
+#include "../inc/kernel_utils.h"
 using AscendC::HardEvent;
 __aicore__ inline uint32_t Min(uint32_t x, uint32_t y) { return x < y ? x : y; }
-__aicore__ inline uint32_t RoundUp(uint32_t x, uint32_t y = 16)
-{
-    if (y == 0) {
-        return x;
-    }
-    return (x + y - 1) / y * y;
-}
-__aicore__ inline uint32_t CeilDiv(uint32_t x, uint32_t y) { return y == 0 ? 0 : ((x + y - 1) / y); }
 
-// ══ TTK 第2轮修复（numCol%16!=0 崩溃/低精度）══
-// 950 DataCopy 要求搬运字节数 32B 对齐（canndev 910b 语义差异），非对齐 count 报 VEC_ERROR
-// 或静默截断。修复方式：对齐段走 DataCopy，非对齐尾段（< 32B）改标量搬运（GetValue/SetValue），
-// 读侧不越界、写侧不多写；标量 UB 访问与向量管道间用 HardEvent 显式同步（S_V / V_S）。
-// TTK 第2轮修复: 标量 GM 访问分批同步粒度——实测大量标量 GM 读/写（>~512 次连续发起）
-// 会触发 aivec 报错（errcode 80/264），推测 S 管道 GM 访问缓冲深度有限，
-// 每 128 次插入一次硬事件同步推进管道
 constexpr uint32_t SCALAR_GM_SYNC_BATCH = 128;
 constexpr uint32_t DATA_COPY_BLOCK_BYTES = 32U; // DataCopy 32B 对齐粒度
-// TTK 第3轮修复: 32B 对齐粒度的 fp16 元素数（fast 模式写出路径分支判据，
-// kernel 侧与 tiling.cpp 的 DATA_COPY_BLOCK_ELEM 对应）
+// 32B 对齐粒度的 fp16 元素数（fast 模式写出路径分支判据，
+// 与 tiling.cpp 的 DATA_COPY_BLOCK_ELEM 对应）
 constexpr uint32_t DATA_COPY_BLOCK_ELEM = DATA_COPY_BLOCK_BYTES / sizeof(uint16_t);
 
 // GM → UB：对齐段 DataCopy（GM 源可为非对齐地址，MTE2 源无对齐要求）+ 尾段标量读
@@ -67,30 +59,6 @@ __aicore__ inline void CopyBlockAligned(const AscendC::LocalTensor<T>& dst, cons
     }
 }
 
-// UB → GM：对齐中段 DataCopy + 非对齐头/尾标量搬运（src 首地址须 32B 对齐）
-// 注 1: gm 为非 const 引用——GlobalTensor::SetValue 为非 const 成员函数（TTK 修复）
-// 注 2: TTK 第2轮修复——950 MTE3 DataCopy 目的地址非 32B 对齐时写入无效（实测 [2,17]
-// 行 1 目的 34B 时整段对齐数据丢失、actual 全 0），且标量写 GM 与 MTE3 块写无同 line
-// 一致性保障。修复为三段式：
-//   head: [offset, bodyStart)             —— 标量写（目的非对齐）
-//   body: [bodyStart, bodyEnd)            —— DataCopy（目的 32B 对齐，可靠路径）
-//   tail: [bodyEnd, offset+count)         —— 标量写（长度非对齐）
-// 注 3: 头/尾标量写前须等 MTE3 落盘 + V 写完成（SetFlag/WaitFlag<MTE3_S>+<V_S>，参照
-// CANN 内部 copy_cube_out_utils.h 模式），防止标量 RMW 旧快照写回覆盖 DataCopy 数据；
-// 跨核同 line 竞争由 tiling 核边界 32B 对齐消除（见 post_layer_norm_tiling.cpp）
-// UB → GM：对齐段 DataCopy + 尾段标量搬运（src 首地址须 32B 对齐）
-// 注 1: gm 为非 const 引用——GlobalTensor::SetValue 为非 const 成员函数（TTK 修复）
-// 注 2: TTK 第2轮修复——950 上标量写 GM 与 MTE3 块写无同 line 一致性保障：
-//   ① 标量 RMW 若在 DataCopy 落盘前取 line 快照，写回时会用旧值覆盖对齐段，
-//      故标量写之前必须等 MTE3 完成（SetFlag/WaitFlag<MTE3_S>，参照 CANN 内部
-//      copy_cube_out_utils.h 的 CopyLocal2GMNZ2NDDeQue 模式）；
-//   ② 跨核同 line 竞争由 tiling 核边界 32B 对齐消除（见 post_layer_norm_tiling.cpp）；
-//   ③ 相邻行尾/头共享 line 的核内竞争由 CopyOutRows/SliceCompute 行倒序消除
-//   ④ 标量循环分批插入 PipeBarrier<PIPE_ALL>（大量连续标量 GM 访问实测触发 aivec 报错）
-// 注 3: 标量读 UB 前需 V→S 同步（Cast 等向量写完成后）
-// 注 4: 已知限制（TTK 第2轮遗留）：大行数 × 非对齐 numCol 的 fast 模式下，非对齐目的
-// 地址的 body DataCopy 写入无效（errcode 80 语义），输出部分丢失——待下轮用 UB 内
-// packed 重排或 SIMT 混合路径彻底解决
 template <typename T>
 __aicore__ inline void CopyBlockAlignedOut(AscendC::GlobalTensor<T>& gm, const AscendC::LocalTensor<T>& src,
                                            uint64_t offset, uint32_t count)
@@ -140,19 +108,19 @@ template <typename T, typename Q>
 __aicore__ inline void CopyIn(const AscendC::GlobalTensor<T>& gm, Q& queue, uint64_t offset, uint32_t count)
 {
     AscendC::LocalTensor<T> local = queue.template AllocTensor<T>();
-    CopyBlockAligned(local, gm, offset, count); // TTK 修复: 非对齐尾段安全搬运
+    CopyBlockAligned(local, gm, offset, count);
     queue.EnQue(local);
 }
 template <typename T, typename Q>
 __aicore__ inline void CopyOut(AscendC::GlobalTensor<T>& gm, Q& queue, uint64_t offset, uint32_t count)
 {
     AscendC::LocalTensor<T> local = queue.template DeQue<T>();
-    CopyBlockAlignedOut(gm, local, offset, count); // TTK 修复: 非对齐尾段安全写出
+    CopyBlockAlignedOut(gm, local, offset, count);
     queue.FreeTensor(local);
 }
 // GM 连续多行 → UB 行对齐布局（行 stride 为 32B 对齐元素数，fast 模式专用）
-// TTK 第2轮修复: 原整块连续搬运在 numCol%16!=0 时 UB 行首偏移（rid×numCol）非 32B 对齐，
-// 向量指令访问非对齐 UB 地址崩溃；改为逐行搬运 + UB 行 stride 对齐布局
+// 整块连续搬运在 numCol%16!=0 时 UB 行首偏移（rid×numCol）非 32B 对齐，向量指令
+// 访问非对齐 UB 地址崩溃；故逐行搬运 + UB 行 stride 对齐布局
 template <typename T, typename Q>
 __aicore__ inline void CopyInRows(const AscendC::GlobalTensor<T>& gm, Q& queue, uint64_t baseOffset, uint32_t rowNum,
                                   uint32_t colNum, uint32_t rowStride)
@@ -164,9 +132,9 @@ __aicore__ inline void CopyInRows(const AscendC::GlobalTensor<T>& gm, Q& queue, 
     queue.EnQue(local);
 }
 // UB 行对齐布局 → GM 连续多行（fast 模式专用）
-// TTK 第2轮修复: 行循环倒序——相邻行的尾段/头段共享 32B line，正序写时下一行的标量 RMW
+// 行循环倒序——相邻行的尾段/头段共享 32B line，正序写时下一行的标量 RMW
 // 会用旧快照覆盖上一行尾段；倒序使后写行的 RMW 先执行，先写行的快照包含后写行数据。
-// 跨核无此问题（tiling 核边界 32B 对齐使下核首行 head 段为空）
+// 跨核无此问题（tiling 核边界 32B 对齐使下核首行头段为空）
 template <typename T, typename Q>
 __aicore__ inline void CopyOutRows(AscendC::GlobalTensor<T>& gm, Q& queue, uint64_t baseOffset, uint32_t rowNum,
                                    uint32_t colNum, uint32_t rowStride)
@@ -178,17 +146,7 @@ __aicore__ inline void CopyOutRows(AscendC::GlobalTensor<T>& gm, Q& queue, uint6
     }
     queue.FreeTensor(local);
 }
-// TTK 第3轮修复: 非对齐 numCol 的 fast 模式多行写出（逐行 DataCopyPad）
-// 上轮 CopyOutRows 的 body DataCopy 目的地址非 32B 对齐，950 MTE3 普通模式写入不可靠
-// （[16,17] 实测 fail=129/272：部分行整段丢失/跨 line 尾段丢失且牵连对齐 dst）；
-// DataCopyPad（950 专有 MTE3 重载，DataCopyExtParams）GM 侧 1 字节粒度（实现见
-// dav_3510/kernel_operator_data_copy_impl.h CopyUbufToGmAlignV2 isDataCopyPad=true，
-// CANN 内部 copy_cube_out NZ2ND 同款），支持任意 dst 地址/长度。每行单 burst：
-//   dst = gm[baseOffset + r*colNum]（行起始，任意字节地址）
-//   src = local[r*rowStride]（UB 行起点，32B 对齐）
-//   blockLen = colNum*sizeof(T)（非对齐字节长度）
-// 行间无标量 RMW（pad 模式按字节写，无同 line 覆盖问题）；跨核 line 共享由 tiling
-// 核边界 32B 对齐消除。末尾 MTE3_S 等待保证 kernel 退出前落盘。
+
 template <typename T, typename Q>
 __aicore__ inline void CopyOutRowsPad(AscendC::GlobalTensor<T>& gm, Q& queue, uint64_t baseOffset, uint32_t rowNum,
                                       uint32_t colNum, uint32_t rowStride)
@@ -228,7 +186,7 @@ __aicore__ inline T ComputeSum(const AscendC::LocalTensor<T>& in, const AscendC:
         if (repeatTimes > 0) {
             AscendC::AscendCUtils::SetMask<T>(elementNumPerRep);
             vcadd((__ubuf__ T*)tmp.GetPhyAddr(), (__ubuf__ T*)src.GetPhyAddr(), repeatTimes, 1, 1, 8);
-            AscendC::SetFlag<HardEvent::V_S>(EVENT_ID0); // PipeBarrier(PIPE_V)?
+            AscendC::SetFlag<HardEvent::V_S>(EVENT_ID0);
             AscendC::WaitFlag<HardEvent::V_S>(EVENT_ID0);
         }
 
@@ -291,11 +249,7 @@ __aicore__ inline void Cast16AndCopyOut(const AscendC::LocalTensor<float>& in, A
     queue.FreeTensor(src);
     AscendC::PipeBarrier<PIPE_V>();
 }
-// TTK 第4轮修复（l1_18/l1_89 每用例 1 元素精度）: 逐操作对齐 golden(torch) 运算顺序——
-// golden: var = Σ(r−μ)²/num_col（先求和后除 N）；y = (γ·(r−μ))/std + β（先乘 γ 后除 std）。
-// 原实现 Σ((r−μ)²×(1/N)) 且 ((r−μ)/std)×γ，fp32 舍入路径与 golden 不同：相消点
-// （|y| ≲ γ_norm·2^-12）分歧 ~ulp(γ·d)/std 超 rtol=1e-3。buffer 复用说明：
-// out 先存 g=fp32(γ)（mean 已被 Sub 消费），t=g·d 存 out 后 d 才平方求和（golden 同序）
+
 template <typename T>
 __aicore__ inline void ComputeLayerNorm(const AscendC::LocalTensor<float>& out, const AscendC::LocalTensor<float>& in,
                                         const AscendC::LocalTensor<float>& mean, float eps,
@@ -344,11 +298,6 @@ __aicore__ inline void CastFromF16ToI8(const AscendC::LocalTensor<int8_t>& out, 
     AscendC::PipeBarrier<PIPE_V>();
 }
 
-// TTK 第4轮修复（l1_18/l1_89 每用例 1 元素精度）: 逐操作对齐 golden(torch) 运算顺序——
-// golden mean = r.sum(-1)/num_col（先求和后除 N）。原实现 Σ(r×(1/N))（先乘倒数后求和），
-// fp32 舍入路径与 golden 不同；当 y=γ·(r−μ)/std+β 相消到 |y| ≲ γ_norm·2^-12 时，
-// 分歧超 rtol=1e-3（l1_18 [2,2,2] boundary 实测 golden=-0.003906 vs kernel=0）。
-// 先 ReduceSum(Σr) 再标量除 count，与 golden 逐步同序（消除先乘后和分歧）
 template <typename T>
 __aicore__ inline void ComputeMean(const AscendC::LocalTensor<T>& out, const AscendC::LocalTensor<T>& in,
                                    uint32_t count)
@@ -366,7 +315,7 @@ __aicore__ inline void ComputeMean(const AscendC::LocalTensor<T>& out, const Asc
 __aicore__ inline void CopyGmTilingToUb(__ubuf__ uint8_t* tilingInUb, const __gm__ uint8_t* tilingInGm,
                                         size_t tilingSize, AscendC::TPipe* pipe)
 {
-    uint32_t roundTilingSize = RoundUp(tilingSize, 32);
+    uint32_t roundTilingSize = ops::CeilAlign<uint32_t>(tilingSize, 32U);
     AscendC::TBuf<AscendC::TPosition::VECCALC> tilingBuf;
     AscendC::GlobalTensor<uint8_t> tilingGm;
 

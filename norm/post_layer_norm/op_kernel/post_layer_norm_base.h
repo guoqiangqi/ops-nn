@@ -11,8 +11,7 @@
 
 /*!
  * \file post_layer_norm_base.h
- * \brief Base class of PostLayerNorm kernel（复用试验：canndev 910b 原样搬运，
- *        仅 InitBase 签名加 const——适配点 A2 延伸）
+ * \brief Base class of PostLayerNorm kernel
  */
 #ifndef ASDOPS_POST_LAYER_NORM_BASE
 #define ASDOPS_POST_LAYER_NORM_BASE
@@ -27,17 +26,15 @@ class PostLayerNormBase {
 public:
     __aicore__ inline PostLayerNormBase() {}
 
-    // 适配点 A2 延伸: tilingData 加 const（950 GET_TILING_DATA_WITH_STRUCT 生成 const 实例，
-    // canndev 910b GET_TILING_DATA 老宏生成可变实例）
     __aicore__ inline void InitBase(__gm__ uint8_t* x, __gm__ uint8_t* y, __gm__ uint8_t* gamma, __gm__ uint8_t* beta,
                                     const PostLayerNormTilingData& tilingData)
     {
         zoomScale_ = tilingData.zoomScale;
         coreNum_ = tilingData.numCore;
         colNum_ = tilingData.numLastDim;
-        // TTK 第2轮修复: fast 模式 UB 行布局按 32B 对齐（fp16 16 元素），
-        // 消除 rid×colNum 行首偏移非对齐导致的向量指令崩溃（numCol%16!=0 场景）
-        ubRowStride_ = RoundUp(colNum_);
+        // fast 模式 UB 行布局按 32B 对齐（fp16 16 元素），消除行首偏移（rid×colNum）
+        // 非对齐导致的向量指令访问异常（numCol%16!=0 场景）
+        ubRowStride_ = ops::CeilAlign(colNum_, 16U);
         uint32_t rowNumPerCore = tilingData.nlFirstdimPerCore;
         uint32_t rowNumLastCore = tilingData.lFirstdimPerCore;
         uint32_t rowNumPerTimes = tilingData.firstDimPerTimes;
@@ -62,19 +59,18 @@ public:
         gammaGm.SetGlobalBuffer((__gm__ T*)gamma);
         betaGm.SetGlobalBuffer((__gm__ T*)beta);
 
-        pipe.InitBuffer(xQue, BUFFER_NUM, rowNumPerStep_ * RoundUp(sliceSize_) * sizeof(T));
-        pipe.InitBuffer(yQue, BUFFER_NUM, rowNumPerStep_ * RoundUp(sliceSize_) * sizeof(T));
-        pipe.InitBuffer(betaQue, BUFFER_NUM, RoundUp(sliceSize_) * sizeof(T));
-        pipe.InitBuffer(gammaQue, BUFFER_NUM, RoundUp(sliceSize_) * sizeof(T));
-        pipe.InitBuffer(xBufFp32, RoundUp(sliceSize_) * sizeof(float));
-        pipe.InitBuffer(yBufFp32, RoundUp(sliceSize_) * sizeof(float));
+        pipe.InitBuffer(xQue, BUFFER_NUM, rowNumPerStep_ * ops::CeilAlign(sliceSize_, 16U) * sizeof(T));
+        pipe.InitBuffer(yQue, BUFFER_NUM, rowNumPerStep_ * ops::CeilAlign(sliceSize_, 16U) * sizeof(T));
+        pipe.InitBuffer(betaQue, BUFFER_NUM, ops::CeilAlign(sliceSize_, 16U) * sizeof(T));
+        pipe.InitBuffer(gammaQue, BUFFER_NUM, ops::CeilAlign(sliceSize_, 16U) * sizeof(T));
+        pipe.InitBuffer(xBufFp32, ops::CeilAlign(sliceSize_, 16U) * sizeof(float));
+        pipe.InitBuffer(yBufFp32, ops::CeilAlign(sliceSize_, 16U) * sizeof(float));
         yLocalFp32 = yBufFp32.Get<float>();
         xLocalFp32 = xBufFp32.Get<float>();
         xLocalFp16 = xBufFp32.Get<T>();
     }
 
-    // TTK 第2轮修复: 参数由总元素数（rowNum×colNum）改为行数，逐行搬运到 UB 行对齐布局
-    // （原整块连续搬运在 numCol%16!=0 时 GM 起址/长度非 32B 对齐，950 DataCopy 报 VEC_ERROR）
+    // 参数为行数，逐行搬运到 UB 行对齐布局
     __aicore__ inline void CopyInMultiRow(uint64_t procId, int32_t rowNum)
     {
         uint64_t offset = procId * rowNumPerStep_ * colNum_;
@@ -145,13 +141,6 @@ public:
         Adds(yLocalFp32, xLocalFp32, -mean, size);
         AscendC::PipeBarrier<PIPE_V>();
         if (std == 0.0f) {
-            // TTK 第5轮修复（L1_094）: var+eps==0 时 golden 语义为 y=γ·(d/0)+β（d≡0 ⇒ 0/0=NaN；
-            // 若负 eps 使 var+eps==0 且 d≠0 则为 ±inf）。canndev 原样搬运的 std==0 早退直接把
-            // d=0 落盘为输出，与 golden（torch 0/0=NaN）不符（L1_094: x≡res≡65504、eps=0 实证
-            // 全量 NaN/Inf mismatch）。改用硬件向量 Div 构造 d/0（IEEE：0/0=NaN、±x/0=±inf），
-            // 与 FAST 模式 ComputeLayerNorm 的 Div 路径及 golden 逐步同义，规避标量 1/0
-            // 语义不确定性；r 已被上方 Adds 消费，xLocalFp32 复用作 0 向量安全（后续 gamma
-            // CopyInAndCastF32 会覆写）。γ/β 仿射走公共路径：γ=0×±inf=NaN 等传播与 golden 一致
             Duplicate(xLocalFp32, 0.0f, size);
             AscendC::PipeBarrier<PIPE_V>();
             Div(yLocalFp32, yLocalFp32, xLocalFp32, size);
@@ -171,7 +160,7 @@ public:
     __aicore__ inline void ComputeRes(uint32_t rid, const AscendC::LocalTensor<T>& xLocal,
                                       const AscendC::LocalTensor<T>& yLocal)
     {
-        // TTK 第2轮修复: 行首偏移按 UB 对齐 stride（原 rid×colNum_ 在 numCol%16!=0 时非 32B 对齐）
+        // 行首偏移按 UB 对齐 stride
         const AscendC::LocalTensor<T>& xLocalInner = xLocal[rid * ubRowStride_];
         const AscendC::LocalTensor<T>& yLocalInner = yLocal[rid * ubRowStride_];
         CastFrom16To32(xLocalFp32, xLocalInner, colNum_);
@@ -183,8 +172,6 @@ public:
 
     __aicore__ inline void ComputeRowLayernorm(const AscendC::LocalTensor<T> gamma, const AscendC::LocalTensor<T> beta)
     {
-        // TTK 第4轮修复: mean/var/仿射逐操作对齐 golden(torch) 顺序（先求和后除 N、
-        // (γ·(r−μ))/std），消除相消点 fp32 舍入路径分歧（l1_18/l1_89 每用例 1 元素）
         ComputeMean(yLocalFp32, xLocalFp32, colNum_);
         ComputeLayerNorm(yLocalFp32, xLocalFp32, yLocalFp32, eps_, gamma, beta, colNum_);
     }
@@ -217,7 +204,7 @@ protected:
     uint32_t sliceNum_{0};
     uint32_t sliceSize_{0};
     uint32_t tailSliceSize_{0};
-    uint32_t ubRowStride_{0}; // TTK 第2轮修复: UB 行布局对齐 stride（fast 模式，fp16 16 元素对齐）
+    uint32_t ubRowStride_{0};
     uint64_t gmOffset_{0};
 };
 #endif

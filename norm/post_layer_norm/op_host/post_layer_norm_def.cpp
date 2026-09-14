@@ -11,11 +11,8 @@
 
 /*!
  * \file post_layer_norm_def.cpp
- * \brief Operator definition for post_layer_norm operator（复用试验：canndev 910b AscendC 实现）
+ * \brief Operator definition for post_layer_norm operator
  *
- * 适配点 A1: canndev def（op_host/post_layer_norm.cpp）注册 910b/910_93(FP16+BF16)/310P(FP16)，
- * 本文件按骨架仓 950 构建族改写，dtype 仅注册 FP16（canndev kernel 为 PostLayerNormBase<half>
- * 硬编码 half，tiling key 2/3 的 BF16 分支在 kernel 入口中不存在）。
  */
 
 #include "register/op_def_registry.h"
@@ -25,7 +22,7 @@ class PostLayerNorm : public OpDef {
 public:
     explicit PostLayerNorm(const char* name) : OpDef(name)
     {
-        // 原型对齐 canndev: INPUT x/res_in/gamma/beta + OUTPUT result + ATTR epsilon/zoomScaleValue
+        // 原型: INPUT x/res_in/gamma/beta + OUTPUT result + ATTR epsilon/zoomScaleValue
         this->Input("x")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16})
@@ -56,11 +53,11 @@ public:
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
-        // canndev 原型: ATTR(epsilon, Float) / ATTR(zoomScaleValue, Float)，均为 OPTIONAL
+        // ATTR(epsilon, Float) / ATTR(zoomScaleValue, Float)，均为 OPTIONAL
         this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-5);
         this->Attr("zoomScaleValue").AttrType(OPTIONAL).Float(1.0);
 
-        // ascend950 配置（骨架仓 950 构建族写法）
+        // ascend950 配置
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)

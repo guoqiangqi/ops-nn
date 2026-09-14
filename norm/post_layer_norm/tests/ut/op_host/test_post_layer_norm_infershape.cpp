@@ -19,10 +19,6 @@
  *   - gamma 与 beta rank 相同且逐维相等，违反报 GRAPH_FAILED
  *   - result.shape = x.shape
  * 输入：x/res_in/gamma/beta（FP16），输出 result shape 置空由推导决定。
- *
- * 迁移说明（math → nn）：骨架仓 InfershapeContextPara + ExecuteTestCase 框架改写为
- * InferShapeContextFaker（Builder）+ 直接调用 infer_shape 函数，期望值语义不变；
- * faker 生命周期内完成全部断言。
  */
 
 #include <cstdint>

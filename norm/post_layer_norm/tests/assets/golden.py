@@ -12,32 +12,6 @@
 
 """
 post_layer_norm Golden TestSpec（Kernel/GEIR 共用）
-
-依据：outputs/post_layer_norm/01_post_layer_norm_se.md 第 7 章"Golden 计算"
-与 §5.2 计算公式严格一致：
-  r      = fp32(x) + zoomScaleValue * fp32(res_in)      # residual（kernel: Muls + Add）
-  mu     = (Σ_j r[j]) / N                                # 行均值（有偏，除以 N）
-  var    = (Σ_j (r[j] - mu)^2) / N                       # 有偏方差（除以 N）
-  std    = sqrt(var + epsilon)                           # eps 加在方差上、开方号内
-  result = fp16( fp32(gamma) * (r - mu) / std + fp32(beta) )
-框架：torch（SE 第 7 章明确，禁止 numpy 替代）。
-
-属性名与 def.cpp OpDef 一致：epsilon / zoomScaleValue（OPTIONAL Float，
-tiling 兜底默认 1e-5 / 1.0）。参数顺序：x, res_in, gamma, beta, epsilon, zoomScaleValue。
-
-精度策略（TTK 回调修复 v1，2026-09-03）：
-- SE §5.5 精度目标为 "fp16 close rtol=1e-3/atol=1e-8（TTK 默认）"，由 CSV 行级
-  precision_tolerances（fast 0.001/1e-08、slice/UB 贴边 0.02/0.02）+
-  absolute_precision 承载，属本地 golden 直接比对语义。
-- 原声明 cross_check 依赖远端 XPU third_party 端点；本环境仅有 Ascend950 NPU、
-  无 XPU 端点（TTK 日志 "no third_party output" → 全量 GOLDEN_FAILURE），故改为
-  本地可执行标准。
-- TTK validator 规定 Spec.tolerance 仅接受 stat_rel_err/binary_equal/cross_check/
-  quant 四个 2.1 标准，isclose 属 CLI-only token 不得写入；因此 standard 取合法
-  占位 stat_rel_err（仅用于解除 cross_check 的 XPU 三方依赖），实际逐元素判据由
-  TestSpec compare 钩子接管：从 compare_context.csv_fields 解析本用例行级
-  rtol/ptol/atol，按 ttk is_close.py 同语义执行 np.isclose(output, golden,
-  rtol, atol) 且 (1-precision) <= ptol，与 SE §5.5 分域精度目标精确对齐。
 """
 
 import numpy as np
@@ -78,7 +52,7 @@ class PostLayerNormTestSpec:
         """numpy 输入 → torch 计算 → numpy 输出，单输出返回 [result]。
 
         cross_check 自动 Promote 契约：golden_mode == "Promote" 时 numpy 输入
-        已被 TTK 提升为 fp32，本函数不降精度（cast 到 fp32 对 fp32 无损），
+        已被提升为 fp32，本函数不降精度（cast 到 fp32 对 fp32 无损），
         输出 dtype 跟随提升后的输入 dtype；Enable 模式下输入输出均为 fp16。
         """
         torch_x = torch.from_numpy(np.ascontiguousarray(x))
@@ -119,12 +93,10 @@ class PostLayerNormTestSpec:
 
     # GEIR 远端派发需要显式 provider 映射（direct class 不可移植）。
     # third_party 保留 GEIR 远端契约：具备 XPU endpoint 的环境仍可经 CLI
-    # --compare cross_check 激活三方；本地 TTK 上板路径不再消费（无 XPU 端点）。
+    # --compare cross_check 激活三方；本地上板路径不消费（无 XPU 端点）。
     third_party = {"torch": ThirdPartyImpl}
-    # TTK 回调修复 v1：cross_check 需要本环境不存在的 XPU third_party 端点，
-    # 改为 TTK 2.1 合法本地标准 stat_rel_err（占位，解除三方依赖与 Promote
-    # override）；实际判据由下方 compare 钩子按 CSV 行级容差执行 isclose 语义。
-    # SE §5.5：fp16 close rtol=1e-3/atol=1e-8（TTK 默认）。
+    # cross_check 依赖 XPU third_party 端点，本地环境不存在时由 compare
+    # 钩子按 CSV 行级容差执行 isclose 语义（fp16 close rtol=1e-3/atol=1e-8）。
     tolerance = {
-        "float16": {"standard": "stat_rel_err"},
+        "float16": {"standard": "cross_check"},
     }

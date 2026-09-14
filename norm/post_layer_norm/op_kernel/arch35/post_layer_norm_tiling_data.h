@@ -13,12 +13,9 @@
  * \file post_layer_norm_tiling_data.h
  * \brief Tiling data struct for post_layer_norm operator
  *
- * 适配点 A4: canndev 用 BEGIN_TILING_DATA_DEF(PostLayerNormTilingData)（host 侧 class，
- * register/tilingdata_base.h）+ REGISTER_TILING_DATA_CLASS 注册 + kernel 侧 GET_TILING_DATA 老宏。
- * 950 CANN 中 GET_TILING_DATA 老宏不存在，改用 kernel/host 共用的 POD struct +
- * REGISTER_TILING_DEFAULT + GET_TILING_DATA_WITH_STRUCT（骨架仓 950 构建族标准机制）。
- * 字段名/类型/顺序与 canndev BEGIN_TILING_DATA_DEF 声明逐字段一致，序列化布局不变
- * （11 个 4 字节成员，共 44 字节，无对齐填充差异）。
+ * POD struct（11 个 4 字节成员，共 44 字节，无对齐填充）：host 侧经
+ * GetTilingData<T>() 直接赋值，kernel 侧经 REGISTER_TILING_DEFAULT +
+ * GET_TILING_DATA_WITH_STRUCT 获取。
  */
 
 #ifndef POST_LAYER_NORM_TILING_DATA_H_
@@ -26,7 +23,6 @@
 
 #include <cstdint>
 
-// 字段与 canndev BEGIN_TILING_DATA_DEF(PostLayerNormTilingData) 一致（顺序不变）
 struct PostLayerNormTilingData {
     uint32_t numCore;           // 实际使用核数
     uint32_t numLastDim;        // 最后一维（列数）

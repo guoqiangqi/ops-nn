@@ -20,10 +20,6 @@
  * 校验方式：PostLayerNormTilingData 为 11×4B POD（44B），faker 生命周期内直接调用 tiling 函数后逐字段校验。
  * 公共参数：coreNum=64、ubSize=262144（tiling 内部扣除 TPipe 4KB 余量后可用 258048，
  * 单行 12B/elem + 批行 6B/elem = 18B/elem）。
- *
- * 迁移说明（math → nn）：骨架仓 ExecuteTiling/TilingContextPara 框架改写为
- * TilingContextFaker（Builder）+ 直接调用 tiling/tiling_parse 函数，期望值语义不变；
- * 1d 缺省属性用例在 nn 框架下显式传入缺省值（epsilon=1e-5、zoomScaleValue=1.0）。
  */
 
 #include <cstdint>
@@ -227,7 +223,7 @@ TEST_F(PostLayerNormTiling, post_layer_norm_tiling_8d_custom_attrs_fp16)
     RunPostLayerNormTiling({2, 2, 2, 2, 2, 2, 2, 1024}, {1024}, 1e-3f, 0.5f, ge::GRAPH_SUCCESS, &expect);
 }
 
-// 小列宽核边界对齐（TTK 修复路径）：x=(64,2)（numRow=64, numCol=2）
+// 小列宽核边界对齐：x=(64,2)（numRow=64, numCol=2）
 // numCol 非 16 倍数：rowGran=16/Gcd(2,16)=8 → rowWork=RoundUp(1,8)=8，核数 64→CeilDiv(64,8)=8
 // UB 预算对齐化：numColAligned=RoundUp(2,16)=16，singleRow=192、multiRow=96
 // fast：firstDimPerTimes=(258048-192)/96=2686
