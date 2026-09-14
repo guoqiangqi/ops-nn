@@ -7,13 +7,13 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef OPS_NN_SWIGLU_GROUP_DUAL_QUANT_TILING_H
-#define OPS_NN_SWIGLU_GROUP_DUAL_QUANT_TILING_H
+#ifndef OPS_NN_SWIGLU_GROUP_QUANT_WITH_DUAL_AXIS_TILING_H
+#define OPS_NN_SWIGLU_GROUP_QUANT_WITH_DUAL_AXIS_TILING_H
 
 #include "../../../swiglu_group_quant/op_host/arch35/swiglu_group_quant_tiling_base.h"
 
 namespace optiling {
-BEGIN_TILING_DATA_DEF(SwigluGroupDualQuantTilingData)
+BEGIN_TILING_DATA_DEF(SwigluGroupQuantWithDualAxisTilingData)
 TILING_DATA_FIELD_DEF(uint32_t, version);
 TILING_DATA_FIELD_DEF(uint32_t, quantMode);
 TILING_DATA_FIELD_DEF(uint32_t, inputType);
@@ -46,17 +46,17 @@ TILING_DATA_FIELD_DEF(uint64_t, ubUserBytes);
 TILING_DATA_FIELD_DEF(uint64_t, ubPlannedBytes);
 END_TILING_DATA_DEF;
 
-REGISTER_TILING_DATA_CLASS(SwigluGroupDualQuant, SwigluGroupDualQuantTilingData)
+REGISTER_TILING_DATA_CLASS(SwigluGroupQuantWithDualAxis, SwigluGroupQuantWithDualAxisTilingData)
 
-enum SwigluGroupDualQuantFlag : uint32_t {
+enum SwigluGroupQuantWithDualAxisFlag : uint32_t {
     V2_HAS_WEIGHT = 1U << 0,
     V2_HAS_GROUP = 1U << 1,
     V2_HAS_CLAMP = 1U << 2,
 };
 
-class SwigluGroupDualQuantTiling {
+class SwigluGroupQuantWithDualAxisTiling {
 public:
-    explicit SwigluGroupDualQuantTiling(gert::TilingContext* context) : context_(context) {}
+    explicit SwigluGroupQuantWithDualAxisTiling(gert::TilingContext* context) : context_(context) {}
     ge::graphStatus DoOpTiling();
 
 private:
@@ -68,7 +68,7 @@ private:
     void FillTilingData();
 
     gert::TilingContext* context_ = nullptr;
-    SwigluGroupDualQuantTilingData data_;
+    SwigluGroupQuantWithDualAxisTilingData data_;
     uint64_t coreCount_ = 0;
     uint64_t ubSize_ = 0;
     uint64_t workspaceSize_ = 0;

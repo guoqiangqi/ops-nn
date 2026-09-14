@@ -7,7 +7,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
-"""GE converter for the forward-only SwigluGroupDualQuant operator."""
+"""GE converter for the forward-only SwigluGroupQuantWithDualAxis operator."""
 
 try:
     from typing import Optional
@@ -31,8 +31,8 @@ except ImportError:
 
 if _TORCHAIR_AVAILABLE:
 
-    @register_fx_node_ge_converter(torch.ops.cann_ops_nn.swiglu_group_dual_quant.default)
-    def convert_swiglu_group_dual_quant(
+    @register_fx_node_ge_converter(torch.ops.cann_ops_nn.swiglu_group_quant_with_dual_axis.default)
+    def convert_swiglu_group_quant_with_dual_axis(
         x: Tensor,
         weight: Optional[Tensor] = None,
         group_index: Optional[Tensor] = None,
@@ -57,7 +57,7 @@ if _TORCHAIR_AVAILABLE:
             or block_size not in (0, 32)
             or not round_scale
         ):
-            raise RuntimeError("invalid SwigluGroupDualQuant MX attributes")
+            raise RuntimeError("invalid SwigluGroupQuantWithDualAxis MX attributes")
         if output_origin or scale is not None:
             raise RuntimeError("V2 requires output_origin=False and scale=None")
         if dim != -1 or interleaved:
@@ -70,7 +70,7 @@ if _TORCHAIR_AVAILABLE:
             inputs["group_index"] = group_index
 
         outputs = ge_op(
-            op_type="SwigluGroupDualQuant",
+            op_type="SwigluGroupQuantWithDualAxis",
             inputs=inputs,
             attrs={
                 "dst_type": attr.Int(DataType.DT_FLOAT8_E4M3FN),
@@ -86,7 +86,7 @@ if _TORCHAIR_AVAILABLE:
                 "interleaved": attr.Bool(interleaved),
             },
             outputs=["y1", "mx_scale1", "y2", "mx_scale2", "y_origin"],
-            ir=IrDef("SwigluGroupDualQuant")
+            ir=IrDef("SwigluGroupQuantWithDualAxis")
             .input("x", "DT_FLOAT16, DT_BF16")
             .optional_input("weight", "DT_FLOAT16, DT_BF16, DT_FLOAT")
             .optional_input("group_index", "DT_INT64")
@@ -117,7 +117,7 @@ if _TORCHAIR_AVAILABLE:
         return y1, mx_scale1, y2, mx_scale2, y_origin
 else:
 
-    def convert_swiglu_group_dual_quant(*args, **kwargs):
+    def convert_swiglu_group_quant_with_dual_axis(*args, **kwargs):
         raise RuntimeError(
-            "SwigluGroupDualQuant graph converter: torchair is not available"
+            "SwigluGroupQuantWithDualAxis graph converter: torchair is not available"
         )

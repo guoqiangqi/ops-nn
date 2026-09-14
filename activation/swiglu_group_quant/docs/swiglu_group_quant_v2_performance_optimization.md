@@ -1,8 +1,8 @@
-# SwigluGroupQuant V2 / SwigluGroupDualQuant 性能优化记录
+# SwigluGroupQuant V2 / SwigluGroupQuantWithDualAxis 性能优化记录
 
 ## 1. 文档范围
 
-本文记录 `SwigluGroupQuant` 单轴 V2 路径和 `SwigluGroupDualQuant` 双轴路径已经实施的性能优化、实测收益、具体代码修改，以及穿刺实验中未保留的方案。
+本文记录 `SwigluGroupQuant` 单轴 V2 路径和 `SwigluGroupQuantWithDualAxis` 双轴路径已经实施的性能优化、实测收益、具体代码修改，以及穿刺实验中未保留的方案。
 
 本文只讨论本融合算子自身的优化结果，不把小算子拼接耗时作为验收基线。原 V1 Kernel 的以下两个文件保持不变：
 
@@ -148,7 +148,7 @@ if (IsFp4(dstType_) || outputOrigin) {
 修改文件：
 
 - `activation/swiglu_group_quant/op_kernel/arch35/swiglu_group_quant_v2_dual.h`
-- `activation/swiglu_group_dual_quant/op_host/arch35/swiglu_group_dual_quant_tiling.cpp`
+- `activation/swiglu_group_quant_with_dual_axis/op_host/arch35/swiglu_group_quant_with_dual_axis_tiling.cpp`
 
 具体修改：
 

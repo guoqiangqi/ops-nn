@@ -1,4 +1,4 @@
-# SwigluGroupDualQuant Golden revision (2026-09-14)
+# SwigluGroupQuantWithDualAxis Golden revision (2026-09-14)
 
 This file records the later Golden contract supplied for the split dual-axis
 operator. It does not replace or rewrite `swiglu_group_quant_v2_golden_original.md`.

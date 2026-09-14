@@ -54,14 +54,14 @@ c10::optional<at::Tensor> ContiguousOptional(const c10::optional<at::Tensor>& te
 }
 } // namespace
 
-std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_group_dual_quant(
+std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_group_quant_with_dual_axis(
     const at::Tensor& x, const c10::optional<at::Tensor>& weight, const c10::optional<at::Tensor>& groupIndex,
     const c10::optional<at::Tensor>& scale, int64_t dstType, int64_t quantMode, int64_t blockSize, bool roundScale,
     double clampLimit, double dstTypeMax, bool outputOrigin, int64_t dim, double alpha, double bias, bool interleaved)
 {
     CheckNpu(x, "x");
     TORCH_CHECK(!x.requires_grad() && (!weight.has_value() || !weight->defined() || !weight->requires_grad()),
-                "swiglu_group_dual_quant is forward-only and does not support autograd");
+                "swiglu_group_quant_with_dual_axis is forward-only and does not support autograd");
     TORCH_CHECK(x.scalar_type() == at::ScalarType::Half || x.scalar_type() == at::ScalarType::BFloat16,
                 "x must be float16 or bfloat16");
     TORCH_CHECK(dstType == kDstType, "dst_type must be 36 (FLOAT8_E4M3FN)");
@@ -115,15 +115,15 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_gr
     TensorWrapper originWrapper{yOrigin, ConvertToAclDataType(yOrigin.scalar_type())};
     const c10::optional<at::Tensor> noScale = c10::nullopt;
     aclDataType dstTypeAcl = ACL_FLOAT8_E4M3FN;
-    ACLNN_CMD(aclnnSwigluGroupDualQuant, xContiguous, weightContiguous, groupContiguous, noScale, dstTypeAcl, quantMode,
-              blockSize, roundScale, clampLimit, dstTypeMax, outputOrigin, dim, alpha, bias, interleaved, y1Wrapper,
-              scale1Wrapper, y2Wrapper, scale2Wrapper, originWrapper);
+    ACLNN_CMD(aclnnSwigluGroupQuantWithDualAxis, xContiguous, weightContiguous, groupContiguous, noScale, dstTypeAcl,
+              quantMode, blockSize, roundScale, clampLimit, dstTypeMax, outputOrigin, dim, alpha, bias, interleaved,
+              y1Wrapper, scale1Wrapper, y2Wrapper, scale2Wrapper, originWrapper);
     return {y1, mxScale1, y2, mxScale2, yOrigin};
 }
 } // namespace cann_ops_nn::activation
 
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
 {
-    m.def("swiglu_group_dual_quant", &cann_ops_nn::activation::swiglu_group_dual_quant,
-          "SwigluGroupDualQuant forward on NPU");
+    m.def("swiglu_group_quant_with_dual_axis", &cann_ops_nn::activation::swiglu_group_quant_with_dual_axis,
+          "SwigluGroupQuantWithDualAxis forward on NPU");
 }
