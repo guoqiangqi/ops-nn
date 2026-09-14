@@ -386,8 +386,7 @@ __aicore__ inline void LoadGmDataToB1ForFz(Intf* self, uint32_t curCinSize, uint
     const uint64_t alignedCout = AlignUp(curCoutSize, self->ctx.tiling_->c0);
     if (self->ctx.tiling_->cinG == curCinSize) {
         dataCopyParams.blockCount = 1;
-        dataCopyParams.blockLen = physicalCinG * alignedCout * self->ctx.tiling_->hkWk *
-                                  sizeof(typename Intf::SrcBT);
+        dataCopyParams.blockLen = physicalCinG * alignedCout * self->ctx.tiling_->hkWk * sizeof(typename Intf::SrcBT);
         dataCopyParams.srcStride = 0;
     } else {
         dataCopyParams.blockCount = DivCeil(alignedCout * self->ctx.tiling_->hkWk, self->ctx.tiling_->c0);
@@ -442,18 +441,22 @@ __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkI
     // 1982 kernel gm shape: (cout, cin, dk, hk, wk)
     // because l1 not cut hk and wk, so,
     // srcAddrOffset = coutIdx * coutStride + cinIdx * cinStride + dkIdx *  dkStride
-    // A16W8 fractal_z 仅在 filter 为 INT8 时由 Host 路由；其余 dtype 实例化走通用分支
-    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_FZ_GM_TO_L1 &&
-                  std::is_same<typename Intf::SrcBT, int8_t>::value) {
-        // A16W8：前置 TransData 已完成组内 C/N 转置，GM 即 [N1][DHW][C1][C0][N0]，直接搬运。
-        const uint64_t physicalCinG = AlignUp16(self->ctx.tiling_->cinG);
-        uint64_t out2B1SrcAddrOffset =
-            static_cast<uint64_t>(curCoutIdx) * self->ctx.tiling_->hkWk * physicalCinG +
-            (self->ctx.curHkIdx_ * self->ctx.tiling_->wk + self->ctx.curWkIdx_) * physicalCinG *
-                self->ctx.tiling_->c0 +
-            curCinIdx * self->ctx.tiling_->c0;
-        LoadGmDataToB1ForFz(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
-    } else if (self->ctx.tiling_->enableVecTrans) {
+    // A16W8 fractal_z: only INT8 filter instantiations compile the DataCopyPad branch.
+    if constexpr (std::is_same<typename Intf::SrcBT, int8_t>::value) {
+        if (self->ctx.tiling_->LoadB1FractalZ == 1) {
+            // A16W8: the preceding TransData has already transposed C/N in-group,
+            // GM format [N1][DHW][C1][C0][N0]
+            const uint64_t physicalCinG = AlignUp16(self->ctx.tiling_->cinG);
+            uint64_t out2B1SrcAddrOffset = static_cast<uint64_t>(curCoutIdx) * self->ctx.tiling_->hkWk * physicalCinG +
+                                           (self->ctx.curHkIdx_ * self->ctx.tiling_->wk + self->ctx.curWkIdx_) *
+                                               physicalCinG * self->ctx.tiling_->c0 +
+                                           curCinIdx * self->ctx.tiling_->c0;
+            LoadGmDataToB1ForFz(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
+            self->ctx.inQueL1B_.EnQue(useB1Buf);
+            return;
+        }
+    }
+    if (self->ctx.tiling_->enableVecTrans) {
         uint64_t out2B1SrcAddrOffset = static_cast<uint64_t>(curCoutIdx) * AlignUp16(self->ctx.tiling_->cinG) *
                                            self->ctx.tiling_->dkHkWk +
                                        curCinIdx +
@@ -504,12 +507,10 @@ __aicore__ inline void LoadToB1(Intf* self, uint64_t kIdx, uint32_t curDkIdx, bo
         return;
     }
 
-    if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE &&
-                  Intf::conv3dConfig.loadB1Condition != TPL_FZ_GM_TO_L1) {
+    if (EnableVecGroupEnlarge(self)) {
         if ASCEND_IS_AIV_SCALAR {
             GroupTransdataWeight<Intf>(self, kIdx, curDkIdx);
         }
-        // 更新 AIV transdata 迭代器。
         self->ctx.groupIterIdx_ += 1;
     } else if constexpr (Intf::conv3dConfig.enableC04Flag) {
         if ASCEND_IS_AIV_SCALAR {
@@ -518,7 +519,6 @@ __aicore__ inline void LoadToB1(Intf* self, uint64_t kIdx, uint32_t curDkIdx, bo
         self->ctx.c04LoadToB1IterIdx_ += 1;
     } else {
         if ASCEND_IS_AIC_SCALAR {
-            // A16W8 fractal_z 由 AIC 从 GM 直搬到 L1。
             LoadGmDataToB1<Intf, typename Intf::SrcBT, ksCoutFullLoad>(self, kIdx, curDkIdx);
         }
     }

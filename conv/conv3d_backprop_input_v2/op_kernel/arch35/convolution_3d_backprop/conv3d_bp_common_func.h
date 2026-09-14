@@ -62,8 +62,7 @@ __aicore__ inline uint32_t CalFmapH(Intf* self, uint32_t mL1Size)
         curHk = self->ctx.splitHkList_[0];
     }
 
-    if constexpr (Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1 &&
-                  Intf::conv3dConfig.loadB1Condition != TPL_FZ_GM_TO_L1) {
+    if constexpr (Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1) {
         curHk = 1;
     }
 
@@ -225,9 +224,7 @@ static __aicore__ inline void ComputeL0B(Intf* self, uint32_t l0bKIdx, uint64_t 
         UpdateLoadToB2ParamsK<Intf>(self, l0bKIdx);
     }
 
-    if constexpr ((Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE ||
-                   Intf::conv3dConfig.loadB1Condition == TPL_FZ_GM_TO_L1) &&
-                  !Intf::conv3dConfig.enableC04Flag) {
+    if (!EnableVecGroupEnlarge(self) && !Intf::conv3dConfig.enableC04Flag) {
         if ASCEND_IS_AIV_SHOULD_RETURN {
             return;
         }

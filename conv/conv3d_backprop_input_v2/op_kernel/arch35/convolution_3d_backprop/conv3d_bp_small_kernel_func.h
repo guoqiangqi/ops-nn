@@ -71,11 +71,15 @@ __aicore__ inline void LoadDedyL1(const LocalTensor<dedyType>& a1, uint32_t batc
                                   uint32_t localHoStart, uint32_t localHoSize)
 {
     InitL1ZeroDedy(a1);
-
-    uint32_t coutStart = nIdx * tiling_->coutG;
-    uint32_t curCout = tiling_->coutG;
-    if (coutStart + curCout > tiling_->cout) {
-        curCout = tiling_->cout - coutStart;
+    uint32_t coutStart = 0;
+    uint32_t curCout = tiling_->cout;
+    if constexpr (IS_A16W8_FZ) {
+        // A16W8 fractal_z：按物理段加载本段有效 Cout 通道，padding 保持零初始化。
+        coutStart = nIdx * tiling_->coutG;
+        curCout = tiling_->coutG;
+        if (coutStart + curCout > tiling_->cout) {
+            curCout = tiling_->cout - coutStart;
+        }
     }
     uint32_t srcHoStart = DivCeil(localHoStart, tiling_->strideH);
     uint32_t srcHoEnd = DivCeil(localHoStart + localHoSize, tiling_->strideH);
@@ -95,8 +99,7 @@ __aicore__ inline void LoadDedyL1(const LocalTensor<dedyType>& a1, uint32_t batc
     params.dstNzNStride = tiling_->strideW;
     params.dstNzMatrixStride = static_cast<uint32_t>(tiling_->strideH * woExpand_) << tiling_->c0BitsA;
     uint64_t srcOffset = static_cast<uint64_t>(batchIdx) * tiling_->cout * doHoWo_ +
-                         static_cast<uint64_t>(coutStart) * doHoWo_ +
-                         static_cast<uint64_t>(srcHoStart) * tiling_->wo;
+                         static_cast<uint64_t>(coutStart) * doHoWo_ + static_cast<uint64_t>(srcHoStart) * tiling_->wo;
     uint32_t dstHoStart = srcHoStart * tiling_->strideH - localHoStart;
     uint64_t dstOffset = (static_cast<uint64_t>(dstHoStart) * woExpand_) << tiling_->c0BitsA;
     DataCopy(a1[dstOffset], dedyGm_[srcOffset], params);
@@ -108,13 +111,16 @@ __aicore__ inline void LoadWeightL1(const LocalTensor<filterType>& b1, uint32_t 
     InitL1ZeroFilter(b1);
     uint64_t srcOffset = static_cast<uint64_t>(nStart);
     if constexpr (filterFormat == FORMAT_FRACTAL_Z) {
-        // A16W8 fractal_z：整 FZG 一次直搬（Gopt 段在 GM 连续，段内 [CoutPhys][HkWk][CinPhys]，
-        // 块内 [C0行, N0最内] 即 L0B 契约序），段寻址由 LoadBL0 按段基址完成；nStart 恒 0。
-        // 单组时 group=1、段宽即全量，与原全量公式一致。
         DataCopyPadExtParams<filterType> padParams;
         DataCopyExtParams dataCopyParams;
         dataCopyParams.blockCount = 1;
-        dataCopyParams.blockLen = static_cast<uint64_t>(b1ElemCount_) * sizeof(filterType);
+        if constexpr (IS_A16W8_FZ) {
+            // A16W8 fractal_z：整 FZG 一次直搬，段寻址由 LoadBL0 完成。
+            dataCopyParams.blockLen = static_cast<uint64_t>(b1ElemCount_) * sizeof(filterType);
+        } else {
+            dataCopyParams.blockLen = static_cast<uint64_t>(Convolution3DBackpropFunc::AlignUp16(tiling_->cin)) *
+                                      AlignUp(tiling_->cout, tiling_->c0) * hkWk_ * sizeof(filterType);
+        }
         dataCopyParams.srcStride = 0;
         DataCopyPad<filterType>(b1, filterGm_[srcOffset], dataCopyParams, padParams);
     } else {
@@ -154,14 +160,16 @@ __aicore__ inline void LoadBiasScaleL1(uint32_t nStart, uint32_t curN)
     }
     if constexpr (GetScaleFormat(scale0Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
         if (tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-            LocalTensor<scale0Type> scaleL1(TPosition::A1, GetScale0L1OffBytes(), tiling_->cin);
+            LocalTensor<scale0Type> scaleL1(TPosition::A1, GetScale0L1OffBytes(),
+                                            IS_A16W8_FZ ? tiling_->cin : tiling_->singleCoreCin);
             LoadChannelWiseL1<scale0Type>(scaleL1, scale0Gm_[nStart], curN);
         }
     }
     if constexpr (GetScaleFormat(scale1Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
         if (hasSecondOutput_ &&
             tiling_->quantMode1 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-            LocalTensor<scale1Type> scale1L1(TPosition::A1, GetScale1L1OffBytes(), tiling_->cin);
+            LocalTensor<scale1Type> scale1L1(TPosition::A1, GetScale1L1OffBytes(),
+                                             IS_A16W8_FZ ? tiling_->cin : tiling_->singleCoreCin);
             LoadChannelWiseL1<scale1Type>(scale1L1, scale1Gm_[nStart], curN);
         }
     }
@@ -234,12 +242,15 @@ __aicore__ inline void LoadBL0(LocalTensor<filterType>& b0, const LocalTensor<fi
 
     uint32_t srcBlockBaseN = blockBaseN;
     if constexpr (filterFormat == FORMAT_FRACTAL_Z) {
-        srcBlockBaseN = segCinPhys_ >> 4;
+        if constexpr (IS_A16W8_FZ) {
+            // 源侧按物理宽 CinPhys/16 寻址，读取量按尾段有效宽 curNAlign。
+            srcBlockBaseN = segCinPhys_ >> 4;
+        }
         params.srcStride = static_cast<int32_t>(srcBlockBaseN);
     } else {
         params.srcStride = -static_cast<int32_t>(blockBaseN);
     }
-    
+
     uint32_t hkWk = static_cast<uint32_t>(hkWk_);
     uint32_t kStartPos = kOff >> tiling_->c0BitsB;
     uint32_t kEndPos = kStartPos + DivCeil(curK, tiling_->c0);
@@ -328,8 +339,9 @@ __aicore__ inline void CopyOut(const LocalTensor<L0cT>& c0, uint32_t batchIdx, u
     uint64_t dstOffset = batchOffset + static_cast<uint64_t>(nStart) * diHiWi_ + mStart;
     if (GetScaleFormat(scale0Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
         tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-        // scale L1 全量 Cin 驻留，按当前段 nStart 切片（nStart 恒 16 对齐，满足 64B 对齐）。
-        LocalTensor<scale0Type> scaleL1(TPosition::A1, GetScale0L1OffBytes(), tiling_->cin);
+        // A16W8 fractal_z：scale 全量 Cin 驻留，按段 nStart 切片。
+        LocalTensor<scale0Type> scaleL1(TPosition::A1, GetScale0L1OffBytes(),
+                                        IS_A16W8_FZ ? tiling_->cin : tiling_->singleCoreCin);
         Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(yGm_[dstOffset], c0, scaleL1[nStart], params);
     } else {
         Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(yGm_[dstOffset], c0, params);
@@ -343,7 +355,8 @@ __aicore__ inline void CopyOut(const LocalTensor<L0cT>& c0, uint32_t batchIdx, u
 #endif
         if (GetScaleFormat(scale1Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
             tiling_->quantMode1 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-            LocalTensor<scale1Type> scale1L1(TPosition::A1, GetScale1L1OffBytes(), tiling_->cin);
+            LocalTensor<scale1Type> scale1L1(TPosition::A1, GetScale1L1OffBytes(),
+                                             IS_A16W8_FZ ? tiling_->cin : tiling_->singleCoreCin);
             Fixpipe<y1Type, L0cT, CFG_COLUMN_MAJOR>(y1Gm_[dstOffset], c0, scale1L1[nStart], params1);
         } else {
             Fixpipe<y1Type, L0cT, CFG_COLUMN_MAJOR>(y1Gm_[dstOffset], c0, params1);

@@ -54,11 +54,6 @@ const int32_t groupIndex = 3;
 constexpr uint8_t SINGLE_CORE_DIN_SIZE = 1;
 constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL = 42;
 constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL_A16W8 = 13;
-// DataCopyPad 硬件约束
-// 详情见：https://asc.gitcode.com/api/SIMD-API/basic_api/cube_compute_ISASI/cube_compute_load/DataCopyPad_GMToL1.html
-constexpr uint64_t MAX_DATA_COPY_BLOCK_COUNT = 4095;         // blockCount: 2^12 - 1
-constexpr uint64_t MAX_DATA_COPY_BLOCK_LEN = 2097151;        // blockLen(bytes): 2^21 - 1
-constexpr uint64_t MAX_DATA_COPY_SRC_STRIDE = (1ULL << 40) - 1;
 } // namespace
 
 namespace Ops {
@@ -398,13 +393,13 @@ bool Conv3DDXV2InnerProductTiling::GetShapeFormatInfo()
     return true;
 }
 
-bool Conv3DDXV2InnerProductTiling::IsDirectFz() const
+bool Conv3DDXV2InnerProductTiling::IsLoadB1FractalZ() const
 {
     // A16W8 fractal_z
     const bool isA16W8 = dtypeByteL0a_ == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
                          dtypeByteL0b_ == ge::GetSizeByDataType(ge::DT_INT8);
     return IsSocVersionFuse(context_) && isA16W8 &&
-           runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z;
+           static_cast<ge::Format>(ge::GetPrimaryFormat(runInfo_.filterFormat)) == ge::FORMAT_FRACTAL_Z;
 }
 
 bool Conv3DDXV2InnerProductTiling::AnalyzeFuseDtype(const DtypeFlags flags, const ge::DataType outputBackpropDtype,
@@ -788,9 +783,7 @@ bool Conv3DDXV2InnerProductTiling::CheckVecTransEnable(const CoreTilingParams& c
 
 uint32_t Conv3DDXV2InnerProductTiling::GetLoadB1Condition()
 {
-    if (IsDirectFz()) {
-        return TPL_FZ_GM_TO_L1; // 表示为A16W8支持FZ格式输入，直接搬入L1
-    } else if (tilingRunInfo_.enableC04Flag) {
+    if (tilingRunInfo_.enableC04Flag) {
         return ENABLE_C04;
     } else if (tilingRunInfo_.tilingHkWkMode == TILING_HK) {
         return ENABLE_TILING_HK; // 表示load2b1时只加载wk
@@ -805,7 +798,8 @@ uint32_t Conv3DDXV2InnerProductTiling::GetLoadB1Condition()
 uint32_t Conv3DDXV2InnerProductTiling::GetLoadB2Condition(const L1TilingParams& l1Params,
                                                           const L0TilingParams& l0Params)
 {
-    if (IsSocVersionFuse(context_) && runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z) {
+    if (IsSocVersionFuse(context_) &&
+        static_cast<ge::Format>(ge::GetPrimaryFormat(runInfo_.filterFormat)) == ge::FORMAT_FRACTAL_Z) {
         // A16W8场景支持前置转置逆序(fussion pass)，格式为fractal_z
         return B2_NO_TRANSPOSE_NO_REVERSE;
     }
@@ -883,6 +877,7 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(const CoreTilingParams& c
     dxt.set_iterateOrder(l1Params.iterateOrder);
     dxt.set_enableVecTrans(tilingRunInfo_.enableVecTransFlag);
     dxt.set_enableFullLoad(tilingRunInfo_.enableFullLoadTiling);
+    dxt.set_LoadB1FractalZ(IsLoadB1FractalZ());
     if (tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK || runInfo_.stride_d > runInfo_.kernel_d) {
         dxt.set_initOutputFlag(runInfo_.initOutputFlag);
     }
@@ -919,7 +914,7 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(const CoreTilingParams& corePar
 
 bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
 {
-    if (IsDirectFz()) {
+    if (IsLoadB1FractalZ()) {
         OP_LOGD(context_->GetNodeName(), "skip knowledge tiling for direct FRACTAL_Z.");
         return false;
     }
@@ -936,6 +931,8 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
     TranslateRunInfoData();
     TranslateTilingData(tunerTiling);
     TranslateTilingRunInfo(tunerTiling);
+    // repo 不含 fractal_z 直搬场景，标志清零防残留。
+    tilingData_.set_LoadB1FractalZ(0);
     if (tilingData_.get_enlarge() == 1) {
         groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     } else {
@@ -1286,18 +1283,10 @@ void Conv3DDXV2InnerProductTiling::CalcBL1Size(const L1TilingParams& l1Params, c
     bL1Size = l1Params.bl1Pbuffer * dtypeByteL0b_ * l0Params.baseN * copyLine * tilingRunInfo_.lenHkWkC0;
 }
 
-bool Conv3DDXV2InnerProductTiling::ValidateDirectFzB1Copy(const L1TilingParams& l1Params,
-                                                          const L0TilingParams& l0Params,
-                                                          uint64_t& bMatrixByteSize) const
+bool Conv3DDXV2InnerProductTiling::ValidateLoadB1Copy(const L1TilingParams& l1Params, const L0TilingParams& l0Params,
+                                                      uint64_t& bMatrixByteSize) const
 {
     constexpr uint64_t dataCopyAlignBytes = ONE_BLOCK_SIZE;
-
-    if (runInfo_.dedx_cin <= 0 || runInfo_.dedx_cin_g <= 0 || runInfo_.dedy_cout <= 0 ||
-        runInfo_.dedy_cout_g <= 0 || runInfo_.real_g <= 0 || runInfo_.kernel_h <= 0 ||
-        runInfo_.kernel_w <= 0 || blockSize_ <= 0 || dtypeByteL0b_ == 0 || l0Params.baseN == 0 ||
-        l0Params.baseK == 0 || l1Params.stepKb == 0) {
-        return false;
-    }
 
     const uint64_t cinG = static_cast<uint64_t>(runInfo_.dedx_cin_g);
     const uint64_t coutG = static_cast<uint64_t>(runInfo_.dedy_cout_g);
@@ -1318,68 +1307,39 @@ bool Conv3DDXV2InnerProductTiling::ValidateDirectFzB1Copy(const L1TilingParams& 
     if (tailGroupCin > cinG || tailGroupCout > coutG) {
         return false;
     }
-
-    const uint64_t groupCinList[2] = {cinG, tailGroupCin};
-    const uint64_t groupCoutList[2] = {coutG, tailGroupCout};
     const uint64_t physicalCinG = Ops::Base::CeilAlign(cinG, static_cast<uint64_t>(BLOCK_CUBE));
+
+    // 结构守卫（逐物理段）：K 尾块容量须覆盖一个 Cout 平面，且尾块起点不得落入 c0 padding 区。
+    const uint64_t groupCoutList[2] = {coutG, tailGroupCout};
     const uint32_t groupShapeCount = realG > 1 ? 2 : 1;
     for (uint32_t groupShapeIdx = 0; groupShapeIdx < groupShapeCount; ++groupShapeIdx) {
-        const uint64_t groupCin = groupCinList[groupShapeIdx];
-        const uint64_t groupCout = groupCoutList[groupShapeIdx];
-        const uint64_t nIter = Ops::Base::CeilDiv(groupCin, static_cast<uint64_t>(l0Params.baseN));
-        const uint64_t tailCin = groupCin - (nIter - 1) * l0Params.baseN;
-        const uint64_t curCinList[2] = {static_cast<uint64_t>(l0Params.baseN), tailCin};
-        const uint32_t cinShapeCount = nIter > 1 ? 2 : 1;
-
-        const uint64_t actualTotalK = Ops::Base::CeilAlign(groupCout, c0) * kernelHW;
+        const uint64_t actualTotalK = Ops::Base::CeilAlign(groupCoutList[groupShapeIdx], c0) * kernelHW;
         const uint64_t kIter = Ops::Base::CeilDiv(actualTotalK, static_cast<uint64_t>(l0Params.baseK));
         const uint64_t kChunkCount = Ops::Base::CeilDiv(kIter, static_cast<uint64_t>(l1Params.stepKb));
         const uint64_t tailChunkStartIter = (kChunkCount - 1) * l1Params.stepKb;
         const uint64_t tailK = actualTotalK - (kIter - 1) * l0Params.baseK;
-        const uint64_t stepKbTail = kIter - tailChunkStartIter;
-        const uint64_t tailKbL1Size = (stepKbTail - 1) * l0Params.baseK + tailK;
-        const uint64_t kbL1SizeList[2] = {plannedKbL1Size, tailKbL1Size};
-        const uint64_t kStartIterList[2] = {0, tailChunkStartIter};
-        const uint32_t kShapeCount = kChunkCount > 1 ? 2 : 1;
-
-        for (uint32_t cinShapeIdx = 0; cinShapeIdx < cinShapeCount; ++cinShapeIdx) {
-            // 分别校验普通块和尾块。
-            const uint64_t cinListIdx = nIter > 1 ? cinShapeIdx : 1;
-            const uint64_t curCin = curCinList[cinListIdx];
-            for (uint32_t kShapeIdx = 0; kShapeIdx < kShapeCount; ++kShapeIdx) {
-                const uint64_t listIdx = kChunkCount > 1 ? kShapeIdx : 1;
-                const uint64_t kbL1Size = kbL1SizeList[listIdx];
-                const uint64_t kStart = kStartIterList[listIdx] * l0Params.baseK;
-                const uint64_t curCoutIdx = kStart / kernelHW;
-                if (kbL1Size < kernelHW || curCoutIdx >= groupCout) {
-                    return false;
-                }
-                const uint64_t curCout = std::min(kbL1Size / kernelHW, groupCout - curCoutIdx);
-                const uint64_t alignedCurCout = Ops::Base::CeilAlign(curCout, c0);
-                uint64_t blockCount = 1;
-                uint64_t blockLen = 0;
-                uint64_t srcStride = 0;
-                // A16W8 前置已转置布局 [N1][DHW][C1][C0][N0]：Cout 块外层、Cin 对齐段连续。
-                const uint64_t alignedCurCin = Ops::Base::CeilAlign(curCin, static_cast<uint64_t>(BLOCK_CUBE));
-                if (curCin == cinG) {
-                    blockLen = physicalCinG * alignedCurCout * kernelHW * dtypeByteL0b_;
-                } else {
-                    blockCount = Ops::Base::CeilDiv(alignedCurCout * kernelHW, c0);
-                    blockLen = alignedCurCin * c0 * dtypeByteL0b_;
-                    srcStride = (physicalCinG - alignedCurCin) * c0 * dtypeByteL0b_;
-                }
-
-                const uint64_t copyDstBytes = blockCount * Ops::Base::CeilAlign(blockLen, dataCopyAlignBytes);
-                if (blockCount > MAX_DATA_COPY_BLOCK_COUNT || blockLen > MAX_DATA_COPY_BLOCK_LEN ||
-                    srcStride > MAX_DATA_COPY_SRC_STRIDE || copyDstBytes > bMatrixByteSize) {
-                    OP_LOGD(context_->GetNodeName(),
-                            "Direct FZ DataCopyPad invalid: blockCount=%lu, blockLen=%lu, srcStride=%lu, "
-                            "copyDstBytes=%lu, bMatrixByteSize=%lu",
-                            blockCount, blockLen, srcStride, copyDstBytes, bMatrixByteSize);
-                    return false;
-                }
-            }
+        const uint64_t tailKbL1Size = (kIter - tailChunkStartIter - 1) * l0Params.baseK + tailK;
+        if (tailKbL1Size < kernelHW || tailChunkStartIter * l0Params.baseK / kernelHW >= groupCoutList[groupShapeIdx]) {
+            return false;
         }
+    }
+
+    // 部分 Cin 载入的最坏拷贝形态上界（全载单块形态被 copyDstBytes 覆盖）。
+    const uint64_t maxCout = std::min(plannedKbL1Size / kernelHW, coutG);
+    const uint64_t alignedMaxCout = Ops::Base::CeilAlign(maxCout, c0);
+    const uint64_t blockCount = Ops::Base::CeilDiv(alignedMaxCout * kernelHW, c0);
+    const uint64_t blockLen = Ops::Base::CeilAlign(std::min(static_cast<uint64_t>(l0Params.baseN), cinG),
+                                                   static_cast<uint64_t>(BLOCK_CUBE)) *
+                              c0 * dtypeByteL0b_;
+    const uint64_t srcStride = (physicalCinG - static_cast<uint64_t>(BLOCK_CUBE)) * c0 * dtypeByteL0b_;
+    const uint64_t copyDstBytes = blockCount * Ops::Base::CeilAlign(blockLen, dataCopyAlignBytes);
+    if (blockCount > MAX_DATA_COPY_BLOCK_COUNT || blockLen > MAX_DATA_COPY_BLOCK_LEN ||
+        srcStride > MAX_DATA_COPY_SRC_STRIDE || copyDstBytes > bMatrixByteSize) {
+        OP_LOGD(context_->GetNodeName(),
+                "LoadB1FractalZ DataCopyPad invalid: blockCount=%lu, blockLen=%lu, srcStride=%lu, "
+                "copyDstBytes=%lu, bMatrixByteSize=%lu",
+                blockCount, blockLen, srcStride, copyDstBytes, bMatrixByteSize);
+        return false;
     }
     return true;
 }
@@ -1391,9 +1351,9 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
     }
 
     uint64_t bL1Size = 0;
-    if (IsDirectFz()) {
+    if (IsLoadB1FractalZ()) {
         uint64_t bMatrixByteSize = 0;
-        if (!ValidateDirectFzB1Copy(l1Params, l0Params, bMatrixByteSize)) {
+        if (!ValidateLoadB1Copy(l1Params, l0Params, bMatrixByteSize)) {
             return false;
         }
         bL1Size = bMatrixByteSize * l1Params.bl1Pbuffer;
@@ -1420,8 +1380,7 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
     uint64_t scaleSize = 0;
     const uint32_t vectorScaleCount = GetVectorScaleCount();
     if (vectorScaleCount != 0U) {
-        scaleSize = Ops::Base::CeilAlign(static_cast<uint64_t>(ge::GetSizeByDataType(ge::DT_INT64)) *
-                                             l0Params.baseN,
+        scaleSize = Ops::Base::CeilAlign(static_cast<uint64_t>(ge::GetSizeByDataType(ge::DT_INT64)) * l0Params.baseN,
                                          static_cast<uint64_t>(ONE_BLOCK_SIZE)) *
                     vectorScaleCount;
     }

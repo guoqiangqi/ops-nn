@@ -71,9 +71,11 @@ protected:
     static constexpr Convolution3DBackprop::CubeFormat dedyCubeFormat = GetFormat(dedyFormat);
     static constexpr Convolution3DBackprop::CubeFormat yCubeFormat = GetFormat(yFormat);
     static constexpr Convolution3DBackprop::CubeFormat biasCubeFormat = GetFormat(biasFormat);
-    static constexpr bool isDirectFzLoadB1 = (b1Condition == TPL_FZ_GM_TO_L1);
-    static constexpr bool needRuntimeGroupTransdata =
-        (groupMode == TPL_GROUP_MODE_ENLARGE && b1Condition != TPL_FZ_GM_TO_L1);
+    // ENLARGE 且非 fractal_z 直搬时需 AIV 组内转置。
+    __aicore__ inline bool EnableVecGroupEnlarge() const
+    {
+        return groupMode == TPL_GROUP_MODE_ENLARGE && tiling_ != nullptr && tiling_->LoadB1FractalZ == 0;
+    }
     using filterDxType = Convolution3DBackprop::ConvType<TPosition::GM, filterCubeFormat, filterType>;
     using inputSizeDxType = Convolution3DBackprop::ConvType<TPosition::GM, Convolution3DBackprop::CubeFormat::ND,
                                                             int32_t>;
@@ -148,9 +150,8 @@ protected:
         } else {
             batchStrideA_ = static_cast<uint64_t>(tiling->dout) * tiling->ho * tiling->wo * tiling->cout;
         }
-        if constexpr (isDirectFzLoadB1) {
-            cinStrideB_ = static_cast<uint64_t>(tiling->c0);
-        } else if (this->enableVecTrans_) {
+        // FZ 直搬与通用 FRACTALZ 的 cinStrideB_ 同为 c0，统一走格式分支。
+        if (this->enableVecTrans_) {
             cinStrideB_ = 1;
         } else {
             if constexpr (filterCubeFormat == Convolution3DBackprop::CubeFormat::NCDHW) {
@@ -173,7 +174,8 @@ protected:
 
         if (unlikely(tiling->group > 1)) {
             groupStrideA_ = coutStrideA_ * tiling->coutG;
-            if constexpr (isDirectFzLoadB1) {
+            if (tiling->LoadB1FractalZ == 1) {
+                // A16W8 fractal_z：Gopt 物理段布局。
                 const uint64_t physicalCinG = Convolution3DBackpropFunc::AlignUp16(tiling->cinG);
                 const uint64_t physicalCoutG = AlignUp(tiling->coutG, tiling->c0);
                 groupStrideB_ = physicalCoutG * tiling->hk * tiling->wk * physicalCinG;
@@ -224,7 +226,7 @@ protected:
 
     __aicore__ inline void CalcBlockOffsetB()
     {
-        if constexpr (needRuntimeGroupTransdata) {
+        if (EnableVecGroupEnlarge()) {
             offsetB_ = 0;
         } else {
             // A16W8 fractal_z 保留 N 方向核内偏移。

@@ -1328,7 +1328,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      true,
      true,
      0,
-     0x0B000000ULL,
+     0x1000000ULL,
      "",
      "",
      false,
