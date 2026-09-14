@@ -29,6 +29,7 @@ struct WeightQuantMxSwatPlatformParam {
     uint64_t l0aSize = 0UL;
     uint64_t l0bSize = 0UL;
     uint64_t l0cSize = 0UL;
+    uint64_t l2Size = 0UL; // Zero means the platform capacity is unavailable.
 };
 
 struct WeightQuantMxSwatShapeParam {
@@ -68,6 +69,17 @@ private:
         uint64_t nTailMain = 0UL;
     };
 
+    struct GeometryWork {
+        uint64_t maxTileCount = 0UL;
+        uint64_t maxWeightN = 0UL;
+        uint64_t maxMNArea = 0UL;
+    };
+
+    bool InputsFitL2() const;
+    void RebuildBasicBlock(uint64_t baseM, uint64_t baseN, uint64_t baseK);
+    GeometryWork GetGeometryWork() const;
+    void OptimizeCubeGeometry();
+    void SelectDecodeBuffer();
     bool Init(const WeightQuantMxSwatPlatformParam& platform, const WeightQuantMxSwatShapeParam& shape,
               std::string& reason);
     bool CalcBasicBlock(std::string& reason);
@@ -97,7 +109,8 @@ private:
     WeightQuantMxSwatShapeParam shape_;
     WeightQuantMxSwatPlatformParam platform_;
     RunInfo runInfo_;
-    uint64_t targetL1BufferNum_ = 2UL;
+    const uint64_t configuredL1BufferNum_;
+    uint64_t l1BufferNum_ = 2UL;
     bool allowConservativeFallback_ = false;
     bool hasBias_ = false;
     bool weightNz_ = false;

@@ -20,6 +20,7 @@
 
 #include "error_util.h"
 #include "log/log.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.h"
 
 namespace optiling {
@@ -112,6 +113,11 @@ ge::graphStatus QuantBatchMatmulV4WeightQuantMxSwatTiling::DoOpTiling()
                                                aicoreParams_.l0aSize,
                                                aicoreParams_.l0bSize,
                                                aicoreParams_.l0cSize};
+    auto* platformInfo = context_->GetPlatformInfo();
+    if (platformInfo != nullptr) {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, platform.l2Size);
+    }
     WeightQuantMxSwatShapeParam shape = {inputParams_.mSize, inputParams_.nSize, inputParams_.kSize};
     std::string reason;
     WeightQuantMxSwatTilingSolver doubleBufferSolver(DB_SIZE);
@@ -164,7 +170,8 @@ void QuantBatchMatmulV4WeightQuantMxSwatTiling::DumpSwatTilingDataToLog(bool deb
        << tilingData_.nBaseTailSplitCnt << " mTailMain/nTailMain: " << tilingData_.mTailMain << "/"
        << tilingData_.nTailMain << " nBubSize/kBubSize: " << tilingData_.nBubSize << "/" << tilingData_.kBubSize
        << " groupSize: " << tilingData_.groupSize << " weightNz: " << tilingData_.weightNz
-       << " hasBias: " << tilingData_.hasBias << " l1BufferNum: " << tilingData_.l1BufferNum;
+       << " hasBias: " << tilingData_.hasBias << " l1BufferNum: " << tilingData_.l1BufferNum
+       << " disableWeightL2: " << tilingData_.disableWeightL2;
     if (debugLevel) {
         OPS_LOG_D(inputParams_.opName, "SWAT tiling data: %s", ss.str().c_str());
     } else {
