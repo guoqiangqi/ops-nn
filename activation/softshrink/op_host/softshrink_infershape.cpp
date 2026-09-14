@@ -19,36 +19,19 @@
  * \file softshrink_infershape.cpp
  * \brief Softshrink 算子形状推导实现
  *
- * Softshrink 是逐元素算子：输出 shape = 输入 shape，输出 dtype = 输入 dtype
+ * 输出 shape = 输入 shape。canndev 仓原 InferShape 逻辑保留不删，长尾算子仍使用。
  */
 
+#include "infershape_elewise_util.h"
 #include "register/op_impl_registry.h"
-#include "exe_graph/runtime/infer_shape_context.h"
+#include "log/log.h"
 
 using namespace ge;
-
 namespace ops {
-
 static ge::graphStatus InferShape4Softshrink(gert::InferShapeContext* context)
 {
-    // 获取输入 x 的形状
-    const gert::Shape* inputShape = context->GetInputShape(0);
-    if (inputShape == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-
-    // 获取输出 y 的形状
-    gert::Shape* outputShape = context->GetOutputShape(0);
-    if (outputShape == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-
-    // 输出 shape = 输入 shape
-    *outputShape = *inputShape;
-
-    return ge::GRAPH_SUCCESS;
+    return Ops::Base::InferShape4Elewise(context);
 }
 
 IMPL_OP_INFERSHAPE(Softshrink).InferShape(InferShape4Softshrink);
-
 } // namespace ops

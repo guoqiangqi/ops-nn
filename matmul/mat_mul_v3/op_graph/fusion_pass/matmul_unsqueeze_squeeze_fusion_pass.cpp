@@ -156,6 +156,9 @@ int64_t GetIrInputNum(const GNode& node)
     if (node.GetType(opType) != GRAPH_SUCCESS) {
         return kFourInputNum;
     }
+    if (node.GetInputsSize() == kBatchMatMulIrInputNum) {
+        return static_cast<int64_t>(kBatchMatMulIrInputNum);
+    }
     if (opType == kOpTypeMatMul) {
         return std::max(static_cast<int64_t>(node.GetInputsSize()), static_cast<int64_t>(kMatMulIrInputNum));
     }
@@ -391,6 +394,10 @@ EsTensorHolder BuildMatMulNode(EsGraphBuilder& builder, const GNode& matchedMatm
     bool transX2 = params.transX2;
     matmulNode.SetAttr(transAttr1, transX1);
     matmulNode.SetAttr(transAttr2, transX2);
+    int64_t offsetX = 0;
+    if (matchedMatmulNode.GetAttr(kAttrOffsetX, offsetX) == GRAPH_SUCCESS) {
+        matmulNode.SetAttr(kAttrOffsetX, offsetX);
+    }
     CopyOtherAttrs(matchedMatmulNode, matmulNode, kPassName);
     return rMatMul;
 }

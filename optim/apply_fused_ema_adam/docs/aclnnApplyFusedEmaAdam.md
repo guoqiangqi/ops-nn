@@ -143,7 +143,7 @@ aclnnStatus aclnnApplyFusedEmaAdam(
       <td class="tg-0pky">FLOAT16、BFLOAT16、FLOAT32</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">varRef（aclTensor*）</td>
@@ -153,7 +153,7 @@ aclnnStatus aclnnApplyFusedEmaAdam(
       <td class="tg-0pky">与grad保持一致</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">mRef（aclTensor*）</td>
@@ -163,7 +163,7 @@ aclnnStatus aclnnApplyFusedEmaAdam(
       <td class="tg-0pky">与grad保持一致</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">vRef（aclTensor*）</td>
@@ -173,7 +173,7 @@ aclnnStatus aclnnApplyFusedEmaAdam(
       <td class="tg-0pky">与grad保持一致</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">sRef（aclTensor*）</td>
@@ -183,7 +183,7 @@ aclnnStatus aclnnApplyFusedEmaAdam(
       <td class="tg-0pky">与grad保持一致</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">step（aclTensor*）</td>
@@ -193,7 +193,7 @@ aclnnStatus aclnnApplyFusedEmaAdam(
       <td class="tg-0pky">INT64</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">lr（double）</td>
@@ -528,7 +528,7 @@ int main() {
   uint64_t workspaceSize = 0;
   aclOpExecutor *executor;
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   // 调用aclnnApplyFusedEmaAdam第一段接口
   ret = aclnnApplyFusedEmaAdamGetWorkspaceSize(grad, var, m, v, s, step, lr, emaDecay, beta1, beta2, eps,
                                                mode, bias, weightDecay, &workspaceSize, &executor);

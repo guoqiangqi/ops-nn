@@ -14,8 +14,8 @@
  * \file relu6.cpp
  * \brief Relu6 Kernel 入口（arch35 = Ascend950）
  *
- * 模板参数说明（与 relu6_tiling_key.h 中 ASCENDC_TPL_ARGS_DECL 定义对应）：
- *   - D_T: 数据类型，由 ASCENDC_TPL_DATATYPE_DECL 定义
+ * dtype 驱动方式：def 文件声明 DataType 列表，构建系统注入 DTYPE_X 宏，
+ * Kernel 直接使用 DTYPE_X 获取输入 x 的实际 C++ 类型，无需 TilingKey 编码 dtype。
  *
  * 核函数参数顺序（固定）：
  *   GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling
@@ -23,12 +23,11 @@
 
 #include "arch35/relu6.h"
 
-template <typename D_T>
 __global__ __aicore__ void relu6(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(Relu6TilingData);
     GET_TILING_DATA_WITH_STRUCT(Relu6TilingData, tilingData, tiling);
-    NsRelu6::Relu6<D_T> op;
+    NsRelu6::Relu6<DTYPE_X> op;
     op.Init(x, y, &tilingData);
     op.Process();
 }

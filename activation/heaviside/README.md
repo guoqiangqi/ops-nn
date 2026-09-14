@@ -4,7 +4,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
@@ -74,7 +74,9 @@
 
 ## 约束说明
 
-无
+- input、values、out的数据类型必须一致。
+- input支持1~8维
+- values为标量（单元素）或与input的shape相同，kernel内部不广播，按相同线性偏移读取values。
 
 ## 调用说明
 

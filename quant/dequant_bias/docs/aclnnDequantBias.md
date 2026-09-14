@@ -5,7 +5,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：不支持
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
@@ -294,12 +294,12 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape) {
 
 void PrintOutResult(std::vector<int64_t> &shape, void** deviceAddr) {
   auto size = GetShapeSize(shape);
-  std::vector<int8_t> resultData(size, 0);
+  std::vector<int16_t> resultData(size, 0);
   auto ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]),
                          *deviceAddr, size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return);
   for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("mean result[%ld] is: %d\n", i, resultData[i]);
+    LOG_PRINT("result[%ld] is: %d\n", i, resultData[i]);
   }
 }
 
@@ -351,10 +351,10 @@ int main() {
   std::vector<int64_t> activationShape = {40};
   std::vector<int64_t> biasShape = {256};
 
-  std::vector<int16_t> inputHostData(40*256, 1);
-  std::vector<int32_t> weightHostData(256, 2);
-  std::vector<int32_t> activationHostData(40, 2);
-  std::vector<int32_t> biasHostData(256, 2);
+  std::vector<int32_t> inputHostData(40*256, 1);
+  std::vector<float> weightHostData(256, 2.0f);
+  std::vector<float> activationHostData(40, 2.0f);
+  std::vector<float> biasHostData(256, 2.0f);
 
   void* inputDeviceAddr = nullptr;
   void* weightDeviceAddr = nullptr;
@@ -385,13 +385,13 @@ int main() {
   ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, aclDataType::ACL_FLOAT16, &y);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
 
   // 调用aclnnDequantBias第一段接口
   ret = aclnnDequantBiasGetWorkspaceSize(input, weight, activation, bias,
-      true, y, &workspaceSize, &executor);
+      1, y, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDequantBiasGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
   // 根据第一段接口计算出的workspaceSize申请device内存

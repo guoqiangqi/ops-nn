@@ -23,8 +23,11 @@
 
 ## 功能说明
 
-- 接口功能：完成张量self与张量mat2的矩阵乘计算（支持1维到6维作为输入的矩阵乘）。
+- 接口功能：完成张量self与张量mat2的矩阵乘计算。（支持1维到6维作为输入的矩阵乘）。
   相似接口有aclnnMm（支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatmul（仅支持3维的矩阵乘，其中第1维为batch）。
+  <!-- npu="A3,910b" id14 -->
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持1维到8维作为输入的矩阵乘。
+  <!-- end id14 -->
 - 计算公式：
 
   $$
@@ -162,6 +165,7 @@ aclnnStatus aclnnMatmul(
     - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
     - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
     - cubeMathType=4，当输入数据类型为FLOAT32且k轴大于2048时，会使用分组累加进行计算，当输入为其他数据类型或k轴小于2048时不做处理。
+    - 支持1维到8维作为输入的矩阵乘。
   <!-- end id8 -->
   <!-- npu="950" id9 -->
   - <term>Ascend 950PR/Ascend 950DT</term>：
@@ -269,7 +273,7 @@ aclnnStatus aclnnMatmul(
 
   <!-- npu="910,310p" id12 -->
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：
-    - 当开启强一致性计算功能时，计算结果时确定的，多次执行将产生相同的输出。此外，计算结果与数据的位置无关。
+    - 当开启强一致性计算功能时，计算结果是确定的，多次执行将产生相同的输出。此外，计算结果与数据的位置无关。
     - aclnnMatmul默认非一致性实现，支持通过aclrtCtxSetSysParamOpt开启一致性。
     - 例如，在进行矩阵乘时，不同基本块的累加顺序可能不同，这可能会导致相同数据在不同行的计算结果出现细微差异。然而，在开启强一致性计算的情况下，即使在不同的行中，只要输入相同，计算结果也将相同。
 
@@ -382,7 +386,7 @@ int main() {
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   int8_t cubeMathType = 1;
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor = nullptr;

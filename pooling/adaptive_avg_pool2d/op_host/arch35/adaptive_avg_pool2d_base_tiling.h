@@ -84,7 +84,7 @@ struct CommonComputeInfo {
     uint64_t resQue2Size{0};
 };
 
-struct BaseInput {
+struct AdaptivePool2dBaseInput {
     uint64_t coreNum{0};
     uint64_t ubSize{0};
     ge::DataType xDtype{ge::DT_FLOAT};
@@ -108,7 +108,7 @@ public:
     explicit AdaptivePool2dBaseTiling(gert::TilingContext* context) : TilingBaseClass(context) {}
     ~AdaptivePool2dBaseTiling() override {}
 
-    BaseInput input_;
+    AdaptivePool2dBaseInput input_;
     std::string nodeName = "";
 
 protected:
@@ -161,11 +161,15 @@ protected:
         return true;
     }
 
+    // Shrink hoFactor while it buys core occupancy without growing blockFactor.
+    // maxTotalOuter caps the search for callers that must not let it run away on large hOut
+    // (UpsampleH passes coreNum * slack); the default is unbounded, i.e. the plain loop.
     template <typename ComputeT>
-    void OptimizeHoFactorForCores(ComputeT& computeInfo)
+    void OptimizeHoFactorForCores(ComputeT& computeInfo, uint64_t maxTotalOuter = UINT64_MAX)
     {
         CalUbBlockFactor(computeInfo);
-        while (computeInfo.useCoreNum < input_.coreNum && computeInfo.hoFactor > 1) {
+        while (computeInfo.useCoreNum < input_.coreNum && computeInfo.hoFactor > 1 &&
+               computeInfo.totalOuter <= maxTotalOuter) {
             uint64_t lastBlockFactor = computeInfo.blockFactor;
             computeInfo.hoFactor--;
             CalUbBlockFactor(computeInfo);
@@ -323,7 +327,7 @@ protected:
 };
 
 template <typename TilingDataT>
-ge::graphStatus FillCommonTilingData(gert::TilingContext* context, const BaseInput& input,
+ge::graphStatus FillCommonTilingData(gert::TilingContext* context, const AdaptivePool2dBaseInput& input,
                                      const CommonComputeInfo& computeInfo)
 {
     TilingDataT* tilingData = context->GetTilingData<TilingDataT>();
@@ -348,7 +352,7 @@ ge::graphStatus FillCommonTilingData(gert::TilingContext* context, const BaseInp
     return ge::GRAPH_SUCCESS;
 }
 
-inline void PrintCommonTilingData(gert::TilingContext* context, const BaseInput& input,
+inline void PrintCommonTilingData(gert::TilingContext* context, const AdaptivePool2dBaseInput& input,
                                   const CommonComputeInfo& computeInfo)
 {
     std::ostringstream info;
@@ -403,8 +407,12 @@ void BinarySearchMaxHoFactor(CommonComputeInfo& ci, uint64_t maxHo, MeetUbFunc m
     }
 }
 
+// Retry at half ncFactor and keep it only if it bought a larger hoFactor.
+// origFits tells whether the incoming (full ncFactor) configuration still fits UB: when it does
+// not, the half-nc result must be kept even if hoFactor did not grow, because there is nothing
+// valid to fall back to. Callers whose incoming config is known to fit leave it at the default.
 template <typename MeetUbFunc>
-void TryHalfNcFactor(CommonComputeInfo& ci, uint64_t maxHo, MeetUbFunc meetUb)
+void TryHalfNcFactor(CommonComputeInfo& ci, uint64_t maxHo, MeetUbFunc meetUb, bool origFits = true)
 {
     uint64_t origNcFactor = ci.ncFactor;
     uint64_t origHiFactor = ci.hiFactor;
@@ -412,7 +420,7 @@ void TryHalfNcFactor(CommonComputeInfo& ci, uint64_t maxHo, MeetUbFunc meetUb)
     ci.ncFactor = ci.vfLen / TILING_DOUBLE;
     ShrinkHiFactor(ci, meetUb);
     BinarySearchMaxHoFactor(ci, maxHo, meetUb);
-    if (ci.hoFactor <= origHoFactor) {
+    if (ci.hoFactor <= origHoFactor && origFits) {
         ci.ncFactor = origNcFactor;
         ci.hiFactor = origHiFactor;
         ci.hoFactor = origHoFactor;
@@ -435,7 +443,7 @@ void TryHalfNcFactor(CommonComputeInfo& ci, uint64_t maxHo, MeetUbFunc meetUb)
         ge::graphStatus SetTilingData();                                                        \
         void PrintTilingData() const;                                                           \
         ComputeInfoType computeInfo_;                                                           \
-    };
+    }
 
 } // namespace optiling
 

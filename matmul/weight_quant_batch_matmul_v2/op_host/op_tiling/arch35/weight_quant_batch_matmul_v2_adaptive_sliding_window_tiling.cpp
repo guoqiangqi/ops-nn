@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -17,7 +17,7 @@
 
 #include "../weight_quant_batch_matmul_v2_tiling_key.h"
 #include "matmul/weight_quant_batch_matmul_v2/op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_data.h"
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 #include "../../../op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_key.h"
 
 using namespace platform_ascendc;
@@ -35,7 +35,7 @@ constexpr uint32_t NUM_HALF = 2;
 constexpr uint32_t DB_SIZE = 2;
 constexpr uint32_t DATA_SIZE_L0C = 4;
 constexpr uint64_t WORKSPACE_SIZE = 16 * 1024 * 1024;
-constexpr int32_t ASW_PRIORITY = 10;
+constexpr int32_t ASW_PRIORITY = 11;
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingASW::DoOpTiling()
 {
@@ -160,13 +160,13 @@ void WeightQuantBatchMatmulV2TilingASW::CalcTailBasicBlock()
     auto& secSplitValid = adaptiveWin_.mTail >= adaptiveWin_.nTail ? nTile : mTile;
     while (CalUsedCoreNum(preSplit + 1, secSplit) <= compileInfoPtr_->aicNum) {
         preSplit += 1UL;
-        if (IsValidWeighNzTailSplit(preSplit, true)) {
+        if (IsValidWeightNzTailSplit(preSplit, true)) {
             preSplitValid = preSplit;
         }
 
         if (CalUsedCoreNum(preSplit, secSplit + 1) <= compileInfoPtr_->aicNum) {
             secSplit += 1UL;
-            if (IsValidWeighNzTailSplit(secSplit, false)) {
+            if (IsValidWeightNzTailSplit(secSplit, false)) {
                 secSplitValid = secSplit;
             }
         }
@@ -175,7 +175,7 @@ void WeightQuantBatchMatmulV2TilingASW::CalcTailBasicBlock()
     adaptiveWin_.nTailTile = nTile;
 }
 
-bool WeightQuantBatchMatmulV2TilingASW::IsValidWeighNzTailSplit(uint64_t splitCnt, bool isPreSplit) const
+bool WeightQuantBatchMatmulV2TilingASW::IsValidWeightNzTailSplit(uint64_t splitCnt, bool isPreSplit) const
 {
     if (matmulInfoPtr_->bFormat != ge::FORMAT_FRACTAL_NZ ||
         (((isPreSplit && adaptiveWin_.mTail >= adaptiveWin_.nTail) ||

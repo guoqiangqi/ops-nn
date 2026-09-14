@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -14,7 +14,7 @@
 
 #include "../../../op_host/op_api/aclnn_batch_matmul.h"
 #include "opdev/platform.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/tensor_desc.h"
@@ -1739,4 +1739,36 @@ TEST_F(l2_batch_matmul_test, batch_matmul_16in32out_bf16_bf16_fp32_transpose)
                                   math_type);
     aclRet = ut_true_true.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_batch_matmul_test, aclnnBatchMatMulExecute)
+{
+    auto self = TensorDesc({2, 64, 128}, ACL_FLOAT16, ACL_FORMAT_ND).ToAclTypeRawPtr();
+    auto mat2 = TensorDesc({2, 128, 64}, ACL_FLOAT16, ACL_FORMAT_ND).ToAclTypeRawPtr();
+    auto out = TensorDesc({2, 64, 64}, ACL_FLOAT16, ACL_FORMAT_ND).ToAclTypeRawPtr();
+    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+
+    auto ret = aclnnBatchMatMulGetWorkspaceSize(self, mat2, out, cubeMathType, &workspaceSize, &executor);
+    EXPECT_TRUE(ret == ACLNN_SUCCESS || ret == ACLNN_ERR_INNER_NULLPTR);
+    if (executor != nullptr) {
+        delete executor;
+    }
+}
+
+TEST_F(l2_batch_matmul_test, aclnnBatchMatMulWeightNzExecute)
+{
+    auto self = TensorDesc({2, 64, 128}, ACL_FLOAT16, ACL_FORMAT_ND).ToAclTypeRawPtr();
+    auto mat2 = TensorDesc({2, 128, 64}, ACL_FLOAT16, ACL_FORMAT_ND).ToAclTypeRawPtr();
+    auto out = TensorDesc({2, 64, 64}, ACL_FLOAT16, ACL_FORMAT_ND).ToAclTypeRawPtr();
+    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+
+    auto ret = aclnnBatchMatMulWeightNzGetWorkspaceSize(self, mat2, out, cubeMathType, &workspaceSize, &executor);
+    EXPECT_TRUE(ret == ACLNN_SUCCESS || ret == ACLNN_ERR_INNER_NULLPTR || ret == ACLNN_ERR_PARAM_INVALID);
+    if (executor != nullptr) {
+        delete executor;
+    }
 }

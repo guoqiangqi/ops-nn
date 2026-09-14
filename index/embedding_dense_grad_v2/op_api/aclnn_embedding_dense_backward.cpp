@@ -115,7 +115,7 @@ static bool CheckDimension(const aclTensor* grad, const aclTensor* indices)
         indicesShapeSum *= indicesShape.GetDim(i);
     }
     if (indicesShapeSum != gradShapeSum) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "grad shape [%s] is not match with indices shape [%s].",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "grad shape %s does not match indices shape %s.",
                 op::ToString(grad->GetViewShape()).GetString(), op::ToString(indices->GetViewShape()).GetString());
         return false;
     }
@@ -133,7 +133,7 @@ static bool CheckOutShape(const aclTensor* out, const aclTensor* grad, const uin
     }
     if (static_cast<uint64_t>(outShape.GetDim(0)) != numWeights ||
         outShape.GetDim(1) != gradShape.GetDim(gradShape.GetDimNum() - 1)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "outshape [%s] is not match with infershape {%lu, %ld}.",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out shape %s does not match infershape {%lu, %ld}.",
                 op::ToString(out->GetViewShape()).GetString(), numWeights, gradShape.GetDim(gradShape.GetDimNum() - 1));
         return false;
     }
@@ -383,7 +383,9 @@ aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(const aclTensor* grad, c
             auto sortIndice = result.first;
             auto posIdx = result.second;
             CHECK_RET(sortIndice != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            auto outZero = l0op::ZerosLike(outs, uniqueExecutor.get());
+            auto outZero = (is950 && reinterpret_cast<void*>(l0op::InplaceZerosLike) != nullptr) ?
+                               l0op::InplaceZerosLike(outs, uniqueExecutor.get()) :
+                               l0op::ZerosLike(outs, uniqueExecutor.get());
             CHECK_RET(outZero != nullptr, ACLNN_ERR_INNER_NULLPTR);
             embeddingDenseBackwardResult = l0op::EmbeddingDenseGradV2(
                 gradCasted, sortIndice, posIdx, outZero, numWeights, paddingIdx, scaleGradByFreq, uniqueExecutor.get());

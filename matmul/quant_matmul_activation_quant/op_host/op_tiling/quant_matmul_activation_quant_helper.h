@@ -16,7 +16,7 @@
 #define QUANT_MATMUL_ACTIVATION_QUANT_HELPER_H
 
 #include <cstdint>
-#include "matmul/common/op_host/op_tiling/tiling_type.h"
+#include "matmul/common/op_host/op_tiling/tiling_type_mm.h"
 #include "error_util.h"
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
@@ -49,6 +49,7 @@ protected:
     const char* GetDefaultOpName() const override;
     bool CalcBasicBlock() override;
     bool IsFp8Dtype(const ge::DataType dtype) const;
+    bool IsFp4Dtype(const ge::DataType dtype) const;
 
     bool IsMxQuant() const;
 
@@ -65,9 +66,10 @@ protected:
                                   DequantBmm::QuantBatchMatmulV3BasicAPITilingData& dst);
     uint64_t GetBaseNAlignSize(uint64_t innerAlignSize) const override;
     void CalcTailBasicBlockAfullLoad() override;
-    bool CanIncreaseTailSplit(bool isPreSplitM, bool isPreSplit, uint64_t preSplit, uint64_t secSplit,
-                              uint64_t splitMax) override;
-    bool IsAligned32(uint64_t value);
+    uint64_t GetTailSplitState(bool isPreSplitM, bool isPreSplit, uint64_t split, uint64_t splitSize) const override;
+    void GetOuterNAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain) override;
+    void CalculateCurrentPerf(uint64_t mergeLen, uint64_t nTail, uint64_t& newTailMain, uint64_t& curPerf) override;
+    bool IsAligned32(uint64_t value) const;
 
 private:
     QMMAQ::GeluAlg activationType_ = QMMAQ::GeluAlg::TANH;

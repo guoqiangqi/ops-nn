@@ -277,7 +277,7 @@ aclnnStatus aclnnMaxUnpool3d(
     <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnLogAddExpGetWorkspaceSize获取。</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnMaxUnpool3dGetWorkspaceSize获取。</td>
     </tr>
     <tr>
       <td>executor</td>
@@ -408,7 +408,7 @@ int main() {
   const aclIntArray *padding = aclCreateIntArray(arraySize2.data(), arraySize2.size());
   CHECK_RET(padding != nullptr, return ACL_ERROR_INTERNAL_ERROR);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnMaxUnpool3d第一段接口

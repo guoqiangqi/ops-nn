@@ -461,14 +461,13 @@ int main() {
   std::vector<int32_t> deqOffsetHostData(deqOffsetData, deqOffsetData + deqOffsetSize);
 
   // Get deqScale
-  uint64_t deqScaleSize = mulScaleSize;
-  uint64_t *deqScaleData = (uint64_t *)calloc(deqScaleSize, sizeof(uint64_t));
-  for (int64_t i = 0; i < deqScaleSize; i++) {
-    mulScaleData[i] = mulScaleData[i] * antiquantScale;
-  }
+  uint64_t deqScaleSize = 0;
+  uint64_t *deqScaleData = nullptr;
+  ret = aclnnTransQuantParam(mulScaleData, mulScaleSize, addOffsetData, addOffsetSize, &deqScaleData, &deqScaleSize);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransQuantParam failed. ERROR: %d\n", ret); return ret);
   std::vector<uint64_t> deqScaleHostData(deqScaleData, deqScaleData + deqScaleSize);
 
-  // creat aclTensor
+  // create aclTensor
   aclTensor* x1 = nullptr;
   aclTensor* x2 = nullptr;
   aclTensor* addOffset = nullptr;
@@ -519,7 +518,7 @@ int main() {
   ret = CreateAclTensor(outHostData, outShape, &outFp16DeviceAddr, aclDataType::ACL_FLOAT16, &outFp16);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   // aclnnWeightQuantBatchMatmul接口调用示例
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;

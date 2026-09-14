@@ -23,15 +23,15 @@
 
 namespace BatchNormV3Ops {
 using namespace AscendC;
-using AscendC::MicroAPI::CreateMask;
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::LocalMemBar;
-using AscendC::MicroAPI::MaskPattern;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::MemType;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
-using AscendC::MicroAPI::UpdateMask;
+using AscendC::Reg::CreateMask;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::LocalMemBar;
+using AscendC::Reg::MaskPattern;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::MemType;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreDist;
+using AscendC::Reg::UpdateMask;
 
 template <typename T, typename T_GAMMA, typename T_RUNNING_MEAN>
 class BatchNormV3RARBlockSplitR {
@@ -156,8 +156,8 @@ public:
         pipe.InitBuffer(batchRstdQueue, 1, tilingData->patternAAlign * sizeof(float));
         // running mean/var 的 in 对、out 对各自同生命周期,分别合并为一个 que;var 在 mean 之上对齐偏移
         runningHalf = aTRunningMeanAlign;
-        pipe.InitBuffer(runningMeanVarInQueue, 1, 2 * aTRunningMeanAlign * sizeof(T_RUNNING_MEAN));
-        pipe.InitBuffer(runningMeanVarOutQueue, 1, 2 * aTRunningMeanAlign * sizeof(T_RUNNING_MEAN));
+        pipe.InitBuffer(runningMeanVarInQueue, 1, MERGED_QUE_NODE_NUM * aTRunningMeanAlign * sizeof(T_RUNNING_MEAN));
+        pipe.InitBuffer(runningMeanVarOutQueue, 1, MERGED_QUE_NODE_NUM * aTRunningMeanAlign * sizeof(T_RUNNING_MEAN));
         pipe.InitBuffer(tmpTbuf1, tilingData->ubFactor * sizeof(float));
         pipe.InitBuffer(tmpTbuf2, tilingData->ubFactor * sizeof(float));
 
@@ -517,7 +517,7 @@ private:
                 MaskReg mask0;
                 uint32_t sreg0 = processR0Num * processR1Num;
                 for (uint16_t i = 0; i < loopCount; i++) {
-                    mask0 = AscendC::MicroAPI::UpdateMask<float>(sreg0);
+                    mask0 = AscendC::Reg::UpdateMask<float>(sreg0);
                     LoadOneTensorForDtypeT(xTensorAddr, x1, mask0, a_idx * processRAlignNum + i * VL_F32);
                     LoadAlign(tmpMean, meanTensorAddr + a_idx * formerRAlignNum + i * VL_F32);
                     LoadAlign(tmpM2, m2TensorAddr + a_idx * formerRAlignNum + i * VL_F32);
@@ -632,7 +632,7 @@ private:
                     Mul(xReg2, xReg2, tailCount, pregLoop);
                     Muls(xReg2, xReg2, numScale, pregLoop);
                     Add(addReg, xReg1, xReg2, pregFull);
-                    Reduce<ReduceType::SUM>(sumReg, addReg, pregFull);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, addReg, pregFull);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                         tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + j), sumReg, pregOne);
                 }
@@ -644,7 +644,7 @@ private:
                         count3, tmpCountLocal + (firstFlodAddLoops * VL_F32) + static_cast<uint32_t>(j * VL_F32));
                     Mul(xReg3, xReg3, count3, pregFull);
                     Muls(xReg3, xReg3, numScale, pregFull);
-                    Reduce<ReduceType::SUM>(sumReg3, xReg3, pregFull);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(sumReg3, xReg3, pregFull);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                         tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + firstFlodAddLoops + j),
                         sumReg3, pregOne);
@@ -658,7 +658,7 @@ private:
                 MaskReg pregLast = UpdateMask<float>(sregSecondReduce);
                 for (uint16_t i = 0; i < curAloops; i++) {
                     LoadAlign(xReg1, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
-                    Reduce<ReduceType::SUM>(sumReg, xReg1, pregLast);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, xReg1, pregLast);
                     Muls(sumReg, sumReg, scaleCorrection, pregOne);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchMeanInUbAddr + i, sumReg, pregOne);
                 }
@@ -672,7 +672,7 @@ private:
                     ShiftLefts((RegTensor<uint32_t>&)shiftLeft, (RegTensor<uint32_t>&)xReg2, static_cast<int16_t>(0),
                                pregLast);
                     Add(addReg, xReg1, shiftLeft, pregFull);
-                    Reduce<ReduceType::SUM>(sumReg, addReg, pregFull);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, addReg, pregFull);
                     Muls(sumReg, sumReg, scaleCorrection, pregOne);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchMeanInUbAddr + i, sumReg, pregOne);
                 }
@@ -757,7 +757,7 @@ private:
                     Muls(xReg2, xReg2, numScale, pregLoop);
 
                     Add(addReg, xReg1, xReg2, pregFull);
-                    Reduce<ReduceType::SUM>(sumReg, addReg, pregFull);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, addReg, pregFull);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                         tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + j), sumReg, pregOne);
                 }
@@ -774,7 +774,7 @@ private:
                                                                    static_cast<uint32_t>(i * rNumAlign + j * VL_F32));
                     Add(xReg3, rM2, xReg3, pregFull);
                     Muls(xReg3, xReg3, numScale, pregFull);
-                    Reduce<ReduceType::SUM>(sumReg3, xReg3, pregFull);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(sumReg3, xReg3, pregFull);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                         tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + firstFlodAddLoops + j),
                         sumReg3, pregOne);
@@ -788,7 +788,7 @@ private:
                 MaskReg pregLast = UpdateMask<float>(sregSecondReduce);
                 for (uint16_t i = 0; i < curAloops; i++) {
                     LoadAlign(xReg1, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
-                    Reduce<ReduceType::SUM>(sumReg, xReg1, pregLast);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, xReg1, pregLast);
                     Muls(sumReg, sumReg, scaleCorrection, pregOne);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchRstdInUbAddr + i, sumReg, pregOne);
                 }
@@ -802,7 +802,7 @@ private:
                     ShiftLefts((RegTensor<uint32_t>&)shiftLeft, (RegTensor<uint32_t>&)xReg2, static_cast<int16_t>(0),
                                pregLast);
                     Add(addReg, xReg1, shiftLeft, pregFull);
-                    Reduce<ReduceType::SUM>(sumReg, addReg, pregFull);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, addReg, pregFull);
                     Muls(sumReg, sumReg, scaleCorrection, pregOne);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchRstdInUbAddr + i, sumReg, pregOne);
                 }
@@ -958,7 +958,7 @@ private:
                 MaskReg mask0;
                 uint32_t sreg0 = processRNum;
                 for (uint16_t i = 0; i < numLoop; i++) {
-                    mask0 = AscendC::MicroAPI::UpdateMask<float>(sreg0);
+                    mask0 = AscendC::Reg::UpdateMask<float>(sreg0);
                     LoadOneNumberTensorForDtypeT(gamma, gammaTensorAddr, mask0, aStartIdx + j);
                     LoadOneNumberTensorForDtypeT(beta, betaTensorAddr, mask0, aStartIdx + j);
 
@@ -1081,7 +1081,7 @@ private:
     static constexpr uint32_t ROW_FOUR_OFFSET = 4;
     static constexpr int32_t NUM_ONE = 1;
     static constexpr int32_t NUM_TWO = 2;
-    static constexpr uint32_t FIRST_VCADD_RESULT_MAX_NUM = 128;
+    static constexpr uint32_t FIRST_VCADD_RESULT_MAX_NUM = 2 * VL_F32;
     /* ascendc variable */
     TQue<QuePosition::VECIN, 1> xQueue;
     TQue<QuePosition::VECIN, 1> gammaQueue;

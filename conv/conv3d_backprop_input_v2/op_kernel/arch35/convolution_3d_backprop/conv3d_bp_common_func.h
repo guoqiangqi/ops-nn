@@ -16,7 +16,7 @@
 #ifndef CONV3D_BP_COMMON_FUNC_ADVANCE_H
 #define CONV3D_BP_COMMON_FUNC_ADVANCE_H
 
-#include "conv3d_bp_util.h"
+#include "conv3d_bp_util_arch35.h"
 #include "basic_api/kernel_basic_intf.h"
 #include "../../conv3d_backprop_input_v2_arch35_tiling_key.h"
 #include "../../../inc/macro.h"
@@ -281,6 +281,7 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
 
             l0PingPongFlag ^= self->ctx.enableL0PingPong_;
         }
+
         CalcL0KIdx(l0aKIdx, l0bKIdx, curStepKa, curStepKb);
     }
 }
