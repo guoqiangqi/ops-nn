@@ -67,7 +67,7 @@ public:
         this->Input("scale").ParamType(OPTIONAL).DataType(floatTypes).Format(formats).UnknownShapeFormat(formats);
         this->Output("y").ParamType(REQUIRED).DataType(yTypes).Format(formats).UnknownShapeFormat(formats);
         this->Output("y_scale").ParamType(REQUIRED).DataType(scaleTypes).Format(formats).UnknownShapeFormat(formats);
-        this->Output("y_origin").ParamType(OPTIONAL).DataType(xTypes).Format(formats).UnknownShapeFormat(formats);
+        this->Output("y_origin").ParamType(REQUIRED).DataType(xTypes).Format(formats).UnknownShapeFormat(formats);
 
         this->Attr("dst_type").AttrType(OPTIONAL).Int(ge::DT_FLOAT8_E4M3FN);
         this->Attr("quant_mode").AttrType(OPTIONAL).Int(0);

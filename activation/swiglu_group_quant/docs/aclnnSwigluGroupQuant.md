@@ -611,7 +611,7 @@ aclnnStatus aclnnSwigluGroupQuant(
       <td>yOriginOut（aclTensor*）</td>
       <td>输出</td>
       <td>weight加权前的SwiGLU结果。</td>
-      <td><ul><li>可选输出。</li><li>shape为[...,D/2]。</li><li>数据类型需与x一致。</li><li>outputOrigin为false时支持空指针；为true时不支持空指针。</li><li>quantMode为0或1时支持空Tensor；quantMode为2或3不支持空Tensor。</li></ul></td>
+      <td><ul><li>shape为[...,D/2]。</li><li>数据类型需与x一致。</li><li>不支持空指针。</li><li>quantMode为0或1时支持空Tensor；quantMode为2或3不支持空Tensor。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -661,7 +661,7 @@ aclnnStatus aclnnSwigluGroupQuant(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>x、yOut、yScaleOut、workspaceSize或executor存在空指针，或outputOrigin为true时yOriginOut为空指针。</td>
+      <td>x、yOut、yScaleOut、yOriginOut、workspaceSize或executor存在空指针。</td>
     </tr>
     <tr>
       <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
