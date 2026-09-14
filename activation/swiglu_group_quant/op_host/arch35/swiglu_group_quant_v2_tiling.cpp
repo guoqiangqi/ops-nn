@@ -23,7 +23,7 @@ constexpr size_t kBias = 9;
 constexpr size_t kInterleaved = 10;
 constexpr int64_t kMxMode = 1;
 constexpr int64_t kMxBlockSize = 32;
-constexpr int64_t kTileCols = 256;
+constexpr int64_t kTileCols = 512;
 constexpr int64_t kUbGuardBytes = 8192;
 
 int64_t Align32(int64_t value) { return (value + 31) / 32 * 32; }
@@ -196,10 +196,10 @@ ge::graphStatus SwigluGroupQuantV2Tiling::BuildPlan()
     rowOfFormerBlock_ = (t_ + usedCoreCount_ - 1) / usedCoreCount_;
     usedCoreCount_ = (t_ + rowOfFormerBlock_ - 1) / rowOfFormerBlock_;
     rowOfTailBlock_ = t_ - (usedCoreCount_ - 1) * rowOfFormerBlock_;
-    rowFactor_ = std::min<int64_t>(rowOfFormerBlock_, 64);
+    rowFactor_ = std::min<int64_t>(rowOfFormerBlock_, 32);
     // FP4 repacking scratch and optional origin queues do not fit a 64-row tile.
     if (IsFp4(dstType_) || (flags_ & V2_OUTPUT_ORIGIN) != 0) {
-        rowFactor_ = std::min<int64_t>(rowFactor_, 32);
+        rowFactor_ = std::min<int64_t>(rowFactor_, 16);
     }
     const int64_t inputBytes = 4 * rowFactor_ * dFactor_ * 2;
     const int64_t uBytes = Align32(rowFactor_ * dFactor_ * 4);

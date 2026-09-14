@@ -7,7 +7,7 @@
 | Scheduler | frozen `SwigluMxQuantPerf` | `SwigluMxQuantV2Perf` | dual task |
 | Stage-1 activation/weight | frozen V1 helpers | `PrepareUAndScale1` | same `PrepareUAndScale1` |
 | Route-1 quant | frozen V1 path | V2 FP8/FP4 policy | same V2 route-1 policy |
-| Route-2 quant | none | none | grouped column task only |
+| Route-2 quant | none | none | grouped column task; short/full rows use compile-time VF policies |
 | Tiling data | unchanged V1 layout | key 5000, new V2 layout | independent dual layout |
 
 ## Guarantees
@@ -24,6 +24,8 @@
 - Single V2 allocates no `y2`, `mx_scale2` or route-2 reciprocal resources.
 - Dual route 2 reuses V2 stage 1, then applies its independent grouped-column
   scale layout `[keep/64 + G,H,2]`.
+- Runtime task shape selection is performed in the AICore wrapper; VF mode
+  selection uses `if constexpr` and contains no runtime short-row branch.
 - FP4 weighted quantization is isolated in `swiglu_group_quant_v2_fp4.h`; it
   preserves FP32 weighted U and does not alter the legacy FP4 helper.
 - FP16/BF16 weights are widened to FP32 in new-path VF registers; FP32 weights

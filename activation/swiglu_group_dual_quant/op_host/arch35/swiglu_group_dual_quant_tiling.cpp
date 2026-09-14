@@ -214,7 +214,7 @@ ge::graphStatus SwigluGroupDualQuantTiling::BuildPlan()
     rowOfTailBlock_ = keep_;
     rowFactor_ = kDualRows;
 
-    const int64_t inputBytes = 2 * rowFactor_ * dFactor_ * 2;
+    const int64_t inputBytes = 4 * rowFactor_ * dFactor_ * 2;
     const int64_t uBytes = Align32(rowFactor_ * dFactor_ * 4);
     const int64_t yBytes = 2 * Align32(rowFactor_ * dFactor_);
     const int64_t scale1Unit = ((rowFactor_ * ((dFactor_ + 31) / 32 + 1) + 63) / 64) * 256;

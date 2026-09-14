@@ -41,12 +41,8 @@ public:
 
         const int64_t rows = kV2DualRows;
         const int64_t cols = tiling_->tileCols;
-        // A dual-axis task consumes one complete 64-row slab before advancing;
-        // unlike the row-streaming legacy loop it cannot overlap two slabs.
-        // Single-buffering these task-local queues is sufficient because tasks
-        // do not overlap.
-        pipe_->InitBuffer(aQue_, 1, rows * SwigluGroupQuant::RoundUp<T0>(cols) * sizeof(T0));
-        pipe_->InitBuffer(bQue_, 1, rows * SwigluGroupQuant::RoundUp<T0>(cols) * sizeof(T0));
+        pipe_->InitBuffer(aQue_, 2, rows * SwigluGroupQuant::RoundUp<T0>(cols) * sizeof(T0));
+        pipe_->InitBuffer(bQue_, 2, rows * SwigluGroupQuant::RoundUp<T0>(cols) * sizeof(T0));
         if (hasWeight_) {
             pipe_->InitBuffer(weightQue_, 1, SwigluGroupQuant::RoundUp<uint8_t>(rows * sizeof(float)));
         }
@@ -75,7 +71,13 @@ public:
             const int64_t work = rowPairs * colTiles;
             // Preserve task ownership and order without scanning other cores' tasks.
             const int64_t firstTask = colTiles < cores ? (core + cores - rotate) % cores : core;
+            if (firstTask < work) {
+                PrefetchTask(firstTask, colTiles, groupStart, count);
+            }
             for (int64_t task = firstTask; task < work; task += cores) {
+                if (task + cores < work) {
+                    PrefetchTask(task + cores, colTiles, groupStart, count);
+                }
                 const int64_t rowPair = task / colTiles;
                 const int64_t colTile = task % colTiles;
                 const int64_t rowStart = groupStart + rowPair * kV2DualRows;
@@ -112,27 +114,28 @@ private:
         return prefix == tiling_->keep;
     }
 
-    __aicore__ inline void LoadTile(int64_t rowStart, int64_t colStart, int64_t rows, int64_t cols, LocalTensor<T0>& a,
-                                    LocalTensor<T0>& b)
+    __aicore__ inline void PrefetchTask(int64_t task, int64_t colTiles, int64_t groupStart, int64_t count)
     {
-        a = aQue_.template AllocTensor<T0>();
-        b = bQue_.template AllocTensor<T0>();
+        const int64_t rowOffset = (task / colTiles) * kV2DualRows;
+        const int64_t rowStart = groupStart + rowOffset;
+        const int64_t colStart = (task % colTiles) * tiling_->tileCols;
+        const int64_t rows = count - rowOffset < kV2DualRows ? count - rowOffset : kV2DualRows;
+        const int64_t cols = tiling_->h - colStart < tiling_->tileCols ? tiling_->h - colStart : tiling_->tileCols;
+        auto a = aQue_.template AllocTensor<T0>();
+        auto b = bQue_.template AllocTensor<T0>();
         const int64_t inputRowStride = 2 * tiling_->h;
         CopyInPaddedRows(xGm_[rowStart * inputRowStride + colStart], a, inputRowStride, rows, cols, tiling_->tileCols);
         CopyInPaddedRows(xGm_[rowStart * inputRowStride + tiling_->h + colStart], b, inputRowStride, rows, cols,
                          tiling_->tileCols);
         aQue_.EnQue(a);
         bQue_.EnQue(b);
-        a = aQue_.template DeQue<T0>();
-        b = bQue_.template DeQue<T0>();
     }
 
     __aicore__ inline void ProcessTile(int64_t group, int64_t groupStart, int64_t rowPair, int64_t rowStart,
                                        int64_t colStart, int64_t rows, int64_t cols)
     {
-        LocalTensor<T0> a;
-        LocalTensor<T0> b;
-        LoadTile(rowStart, colStart, rows, cols, a, b);
+        LocalTensor<T0> a = aQue_.template DeQue<T0>();
+        LocalTensor<T0> b = bQue_.template DeQue<T0>();
         LocalTensor<uint8_t> weight;
         if (hasWeight_) {
             const uint32_t weightBytes = tiling_->weightType == 2 ? sizeof(float) : sizeof(uint16_t);
@@ -161,6 +164,8 @@ private:
         } else {
             Prepare<false, false>(u, scale1, invScale1, a, b, weight, rows, cols);
         }
+        aQue_.FreeTensor(a);
+        bQue_.FreeTensor(b);
         QuantizeRoute1AndCollectAxis2Max(y1, u, invScale1, rows, tiling_->tileCols);
         // The second route consumes U, not y1/scale1. Start their MTE3
         // transfers before computing the second route on the vector pipe.
@@ -180,8 +185,6 @@ private:
         scale1Que_.FreeTensor(scale1);
 
         PrepareScale2FromMaxAndQuantize(u, y2, scale2, invScale1, rows, tiling_->tileCols);
-        aQue_.FreeTensor(a);
-        bQue_.FreeTensor(b);
         if (hasWeight_) {
             weightQue_.FreeTensor(weight);
         }
@@ -231,8 +234,8 @@ private:
     GlobalTensor<uint8_t> scale1Gm_;
     GlobalTensor<fp8_e4m3fn_t> y2Gm_;
     GlobalTensor<uint8_t> scale2Gm_;
-    TQue<QuePosition::VECIN, 1> aQue_;
-    TQue<QuePosition::VECIN, 1> bQue_;
+    TQue<QuePosition::VECIN, 2> aQue_;
+    TQue<QuePosition::VECIN, 2> bQue_;
     TQue<QuePosition::VECIN, 1> weightQue_;
     TQue<QuePosition::VECOUT, 1> y1Que_;
     TQue<QuePosition::VECOUT, 1> y2Que_;
