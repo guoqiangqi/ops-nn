@@ -19,10 +19,9 @@ namespace ops {
 
 static ge::graphStatus InferDataType4AdamApplyOneAssign(gert::InferDataTypeContext* context)
 {
-    const ge::DataType dtype = context->GetInputDataType(0);
-    context->SetOutputDataType(0, dtype);
-    context->SetOutputDataType(1, dtype);
-    context->SetOutputDataType(2, dtype);
+    context->SetOutputDataType(0, context->GetInputDataType(1));
+    context->SetOutputDataType(1, context->GetInputDataType(2));
+    context->SetOutputDataType(2, context->GetInputDataType(3));
     return GRAPH_SUCCESS;
 }
 
