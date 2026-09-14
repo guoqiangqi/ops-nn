@@ -51,11 +51,6 @@ bool IsUnknownRankShape(const std::vector<int64_t>& dims)
 {
     return dims.size() == 1 && dims[0] == -2;
 }
-
-bool ContainsUnknownDim(const std::vector<int64_t>& dims)
-{
-    return std::find(dims.begin(), dims.end(), -1) != dims.end();
-}
 } // namespace
 
 bool Conv3DTransposeToV2FusionPass::MeetRequirements(const GNode& matchedNode)
@@ -66,40 +61,18 @@ bool Conv3DTransposeToV2FusionPass::MeetRequirements(const GNode& matchedNode)
                 OP_LOGD(GetNodeType().GetString(), "Base MeetRequirements failed."), return false);
 
     // filter的shape必须为5维，unknown rank shape [-2]不支持
-    TensorDesc filterDescForCheck;
-    OP_CHECK_IF(matchedNode.GetInputDesc(FILTER_INDEX, filterDescForCheck) != GRAPH_SUCCESS,
+    TensorDesc filterDesc;
+    OP_CHECK_IF(matchedNode.GetInputDesc(FILTER_INDEX, filterDesc) != GRAPH_SUCCESS,
                 OP_LOGD(GetNodeType().GetString(), "Get filter desc failed."), return false);
-    const auto& filterDims = filterDescForCheck.GetShape().GetDims();
+    const auto& filterDims = filterDesc.GetShape().GetDims();
     OP_CHECK_IF(IsUnknownRankShape(filterDims),
                 OP_LOGD(GetNodeType().GetString(), "filter shape [-2] is not supported, skip fusion."), return false);
 
-    // 与1.0 TBE保持一致：input_size为const且x为unknown rank shape [-2]且bias为静态shape时，
-    // 静态实现链(check_conv3dbp_input_params)不支持x含负值，不融合；
-    // bias为动态(-1/-2)时走动态链归一，放行
-    TensorDesc xDescForCheck;
-    OP_CHECK_IF(matchedNode.GetInputDesc(X_INDEX, xDescForCheck) != GRAPH_SUCCESS,
-                OP_LOGD(GetNodeType().GetString(), "Get x desc failed."), return false);
-    if (IsUnknownRankShape(xDescForCheck.GetShape().GetDims())) {
-        // 通过生产者节点类型判断input_size是否为Const，等价1.0 GetInputConstData的const感知
-        auto inputSizeProducer = matchedNode.GetInDataNodesAndPortIndexs(INPUT_SIZE_INDEX);
-        AscendString producerType;
-        bool isInputSizeConst = inputSizeProducer.first != nullptr &&
-                                inputSizeProducer.first->GetType(producerType) == GRAPH_SUCCESS &&
-                                std::string(producerType.GetString()) == "Const";
-        TensorDesc biasDescForCheck;
-        bool hasStaticBias = false;
-        if (matchedNode.GetInputsSize() > BIAS_INDEX &&
-            matchedNode.GetInputDesc(BIAS_INDEX, biasDescForCheck) == GRAPH_SUCCESS) {
-            const auto& biasDims = biasDescForCheck.GetShape().GetDims();
-            hasStaticBias = !IsUnknownRankShape(biasDims) && !ContainsUnknownDim(biasDims) && !biasDims.empty();
-        }
-        if (isInputSizeConst && hasStaticBias) {
-            OP_LOGD(GetNodeType().GetString(),
-                    "x shape [-2] with const input_size and static bias is not supported, skip fusion.");
-            return false;
-        }
-    }
-
+    // x为unknown rank shape [-2]时不再拦截，统一走Replacement的-1*5归一（与1.0动态链通用化行为一致）。
+    // 原1.0对齐拦截(静态链check_conv3dbp_input_params不支持x含负值+const input_size+静态bias)已移除：
+    // 2.0未随包发布legacy Conv3DTranspose的动态impl(impl.ops_nn.dynamic.conv3_d_transpose不存在)，
+    // 跳过融合后legacy节点无kernel可编，动态图必现"no module named 'impl.ops_nn.dynamic.conv3_d_transpose'"；
+    // V2的x归一路径即1.0动态链等价物，融合是唯一活路。
     return true;
 }
 

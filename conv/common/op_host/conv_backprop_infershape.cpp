@@ -96,6 +96,124 @@ ge::graphStatus InferShapeForConvBackprop(gert::InferShapeContext* context, size
     return ge::GRAPH_SUCCESS;
 }
 
+// 按format(4D/5D)定位C/N维下标，无法识别的format返回false
+static bool GetFilterCnDimIndex(const ge::Format& format, size_t dimNum, size_t& cIdx, size_t& nIdx)
+{
+    if (dimNum == kConv2dDimSizeLimit) {
+        if (format == ge::FORMAT_NCHW) {
+            cIdx = 1;
+            nIdx = 0;
+        } else if (format == ge::FORMAT_NHWC) {
+            cIdx = 3;
+            nIdx = 0;
+        } else if (format == ge::FORMAT_HWCN) {
+            cIdx = 2;
+            nIdx = 3;
+        } else {
+            return false;
+        }
+    } else if (dimNum == kConv3dDimSizeLimit) {
+        if (format == ge::FORMAT_NCDHW) {
+            cIdx = 1;
+            nIdx = 0;
+        } else if (format == ge::FORMAT_NDHWC) {
+            cIdx = 4;
+            nIdx = 0;
+        } else if (format == ge::FORMAT_DHWCN) {
+            cIdx = 3;
+            nIdx = 4;
+        } else {
+            return false;
+        }
+    } else {
+        return false;
+    }
+    return true;
+}
+
+// bpf家族(groups attr idx: 3，输入序x(0)/filter_size(1)/out_backprop(2))的groups读取
+static const int64_t* GetFilterGroupsAttr(const gert::InferShapeContext* context)
+{
+    const auto runtime_attrs = context->GetAttrs();
+    if (runtime_attrs == nullptr || runtime_attrs->GetAttrNum() <= 3) {
+        return nullptr;
+    }
+    return runtime_attrs->GetAttrPointer<int64_t>(3);
+}
+
+// filter_size的const数据在编译期不可见(动态图)时，1.0并非裸输出全-1，而是把结构上可确定的维度填回：
+// y的C维=x的C维/groups(cin/groups)、y的N维=out_backprop的C维(cout)，其余维度保持-1交给运行时；
+// from_depthwise场景(depthwise dw的C/N语义不同)由调用方跳过。
+ge::graphStatus PartialInferFilterShapeWhenConstInvisible(gert::InferShapeContext* context)
+{
+    const auto op_name = context->GetNodeName();
+    auto y_shape = context->GetOutputShape(0);
+    OP_CHECK_IF(y_shape == nullptr, CUBE_INNER_ERR_REPORT(op_name, "Get %s failed", "y shape"),
+                return ge::GRAPH_FAILED);
+    // 仅在输出全未知(const不可见)时补推；const可见或已部分推导的场景直接返回
+    bool allUnknown = true;
+    for (size_t idx = 0; idx < y_shape->GetDimNum(); ++idx) {
+        if (y_shape->GetDim(idx) >= 0) {
+            allUnknown = false;
+            break;
+        }
+    }
+    if (!allUnknown) {
+        return ge::GRAPH_SUCCESS;
+    }
+
+    const int64_t* groups = GetFilterGroupsAttr(context);
+    OP_CHECK_IF(groups == nullptr || *groups <= 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "groups",
+                                                      (groups == nullptr ? "0" : std::to_string(*groups)).c_str(),
+                                                      "The value of groups must be a positive integer"),
+                return ge::GRAPH_FAILED);
+
+    const auto y_desc = context->GetOutputDesc(0);
+    OP_CHECK_IF(y_desc == nullptr, CUBE_INNER_ERR_REPORT(op_name, "Get %s failed", "y desc"), return ge::GRAPH_FAILED);
+    size_t yCIdx = 0;
+    size_t yNIdx = 0;
+    if (!GetFilterCnDimIndex(y_desc->GetOriginFormat(), y_shape->GetDimNum(), yCIdx, yNIdx)) {
+        return ge::GRAPH_SUCCESS;
+    }
+
+    // y的C维 = x的C维/groups
+    const auto x_desc = context->GetInputDesc(0);
+    const auto x_shape = context->GetInputShape(0);
+    if (x_desc != nullptr && x_shape != nullptr) {
+        size_t xCIdx = 0;
+        size_t xNIdx = 0;
+        if (GetFilterCnDimIndex(x_desc->GetOriginFormat(), x_shape->GetDimNum(), xCIdx, xNIdx)) {
+            const int64_t xC = x_shape->GetDim(xCIdx);
+            if (xC > 0) {
+                OP_CHECK_IF(xC % *groups != 0,
+                            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                                op_name, "x channel", std::to_string(xC).c_str(),
+                                ("The channel of x must be divisible by groups " + std::to_string(*groups)).c_str()),
+                            return ge::GRAPH_FAILED);
+                y_shape->SetDim(yCIdx, xC / *groups);
+            }
+        }
+    }
+
+    // y的N维 = out_backprop的C维
+    const auto dedy_desc = context->GetInputDesc(2);
+    const auto dedy_shape = context->GetInputShape(2);
+    if (dedy_desc != nullptr && dedy_shape != nullptr) {
+        size_t dedyCIdx = 0;
+        size_t dedyNIdx = 0;
+        if (GetFilterCnDimIndex(dedy_desc->GetOriginFormat(), dedy_shape->GetDimNum(), dedyCIdx, dedyNIdx)) {
+            const int64_t dedyC = dedy_shape->GetDim(dedyCIdx);
+            if (dedyC > 0) {
+                y_shape->SetDim(yNIdx, dedyC);
+            }
+        }
+    }
+
+    OP_LOGD(op_name, "partial inferred y_shape: %s", Ops::Base::ToString(*y_shape).c_str());
+    return ge::GRAPH_SUCCESS;
+}
+
 // Conv2DBackpropFilterV2 和 Conv2DBackpropFilterV3 共用
 ge::graphStatus InferShapeForConv2DBackpropFilter(gert::InferShapeContext* context)
 {
@@ -109,7 +227,7 @@ ge::graphStatus InferShapeForConv2DBackpropFilter(gert::InferShapeContext* conte
                 return ge::GRAPH_FAILED);
     const auto from_depthwise = runtime_attrs->GetBool(6); // from_depthwise attr idx: 6
     if (from_depthwise == nullptr || !*from_depthwise) {
-        return ge::GRAPH_SUCCESS;
+        return PartialInferFilterShapeWhenConstInvisible(context);
     }
 
     OP_LOGD(context->GetNodeName(), "transfer from DepthwiseConv2DBackpropFilter, need to reset y shape");
