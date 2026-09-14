@@ -1389,6 +1389,13 @@ __simd_vf__ inline void PrepareUAndScale1Vf(__ubuf__ float* uAddr, __ubuf__ uint
             if constexpr (hasWeight) {
                 Mul(y0Layout, y0Layout, weight, allF32);
                 Mul(y1Layout, y1Layout, weight, allF32);
+                // Match x1 * weight in the decomposed graph. Equal low-precision
+                // dtypes keep that dtype; mixed FP16/BF16 and FP32 weights promote
+                // the product to FP32. Keep the choice compile-time inside the VF.
+                if constexpr (IsSameType<T0, TW>::value) {
+                    RoundToInput<T0>(y0Layout, allF32);
+                    RoundToInput<T0>(y1Layout, allF32);
+                }
             }
             Interleave(y0, y1, y0Layout, y1Layout);
             SwigluGroupQuant::StoreOutputData<float>(uAddr, y0, allF32,
