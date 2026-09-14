@@ -287,6 +287,13 @@ __aicore__ inline void ProcessVectorHTile(int64_t tIdx, int64_t gateIdx, int64_t
     int64_t hAligned = ((hLen + this->alignMask) / this->alignPara) * this->alignPara; // dtype 感知行距
     int64_t blkAligned = bRows * hAligned;
 
+    // ⚠ hTiles>=2（H>4096）时的跨 tile WAR：本 tile 的 MTE2 装载（写 ubGradH/ubTmp/ubUpdate 等）
+    // 与上一 tile 仍在 V 管线排队的计算（读/写同名 UB）无序——V 标志链只护 MTE3 不护 MTE2。
+    // 实证（20260914 H4097/4104）：上一 tile 的 V 写晚到覆盖本 tile 的 dh 装载（ubTmp 写写冲突）
+    // → tile-1 全域输出错；上一 tile 的 V 读被本 tile 装载提前覆盖 → tile-0 区 h=0..7 散点错。
+    // 单 tile（H<=4096）不跨 tile 故从未触发；步进循环有 SyncAll 全栅栏护住。
+    SyncVtoM2();
+
     int64_t ghOff, gmOffGi;
     if (this->tiling->isSeqLength) {
         ghOff = (compactGateRow + mStart + bOff) * H + hOff;
@@ -315,6 +322,8 @@ __aicore__ inline void StoreHPrevHTile(int64_t tIdx, int64_t gateIdx, int64_t mS
     }
     int64_t hAligned = ((hLen + this->alignMask) / this->alignPara) * this->alignPara;
 
+    // 跨 tile WAR（同上）：本 tile Duplicate(V 写 ubTmp2) 需等上一 tile CopyOutRow(MTE3 读 ubTmp2) 排空
+    SyncM3toV();
     Duplicate(this->ubTmp2, 0.0f, bRows * hAligned);
     SyncVtoM2();
     this->ReadHPrev(tIdx, mStart, bOff, bRows, hOff, hLen, hAligned, this->ubTmp2);
