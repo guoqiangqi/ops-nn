@@ -223,21 +223,6 @@ ge::graphStatus SwigluGroupQuantGradWithDualAxisMxTiling::CheckShapes()
                     OP_LOGE(context_->GetNodeName(), "group_index must be a non-empty 1D tensor"),
                     return ge::GRAPH_FAILED);
         param_.numGroups = shape.GetDim(0);
-        const gert::Tensor* groupIndexTensor = context_->GetOptionalInputTensor(INPUT_GROUP_INDEX);
-        OP_CHECK_NULL_WITH_CONTEXT(context_, groupIndexTensor);
-        const int64_t* groupEnds = groupIndexTensor->GetData<int64_t>();
-        OP_CHECK_NULL_WITH_CONTEXT(context_, groupEnds);
-        int64_t previous = 0;
-        for (int64_t i = 0; i < param_.numGroups; ++i) {
-            OP_CHECK_IF(groupEnds[i] <= previous || groupEnds[i] > param_.totalRows,
-                        OP_LOGE(context_->GetNodeName(),
-                                "group_index must contain strictly increasing cumsum endpoints in (0, T]"),
-                        return ge::GRAPH_FAILED);
-            previous = groupEnds[i];
-        }
-        OP_CHECK_IF(previous != param_.totalRows,
-                    OP_LOGE(context_->GetNodeName(), "the last group_index endpoint must equal T"),
-                    return ge::GRAPH_FAILED);
     } else {
         OP_CHECK_IF(param_.keepRows != param_.totalRows,
                     OP_LOGE(context_->GetNodeName(), "without group_index, grad_y must cover all T rows"),
@@ -390,7 +375,6 @@ static ge::graphStatus TilingPrepare4SwigluGroupQuantGradWithDualAxis(gert::Tili
 
 IMPL_OP_OPTILING(SwigluGroupQuantGradWithDualAxis)
     .Tiling(Tiling4SwigluGroupQuantGradWithDualAxis)
-    .TilingParse<CoreCompileInfo>(TilingPrepare4SwigluGroupQuantGradWithDualAxis)
-    .TilingInputsDataDependency({INPUT_GROUP_INDEX});
+    .TilingParse<CoreCompileInfo>(TilingPrepare4SwigluGroupQuantGradWithDualAxis);
 
 } // namespace optiling
