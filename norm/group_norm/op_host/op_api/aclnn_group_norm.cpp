@@ -374,9 +374,6 @@ aclnnStatus aclnnGroupNormGetWorkspaceSize(const aclTensor* self, const aclTenso
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     // 空tensor支持
     if (self->IsEmpty()) {
-        if (!self->IsEmpty()) {
-            return false;
-        }
         // 空Tensor情况下，meanOut输出0, rstdOut输出NAN
         ret = FillScalar(meanOut, 0, uniqueExecutor.get());
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
