@@ -272,21 +272,23 @@ static bool isEvalAndNotSupportNcdhw(bool training, size_t dimNum)
 }
 }; // namespace
 
-static bool HandleBatchNormEmptyTensor(const aclTensor* input, aclTensor* saveMean, aclTensor* saveInvstd,
-                                       aclOpExecutor* executor)
+static aclnnStatus HandleBatchNormEmptyTensor(const aclTensor* input, aclTensor* saveMean, aclTensor* saveInvstd,
+                                              aclOpExecutor* executor, bool& emptyHandled)
 {
-    if (input->IsEmpty()) {
-        if (saveMean != nullptr) {
-            auto ret = op::ProcessEmptyTensorWithValue(saveMean, 0, executor);
-            CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        }
-        if (saveInvstd != nullptr) {
-            auto ret = op::ProcessEmptyTensorWithValue(saveInvstd, std::numeric_limits<float>::quiet_NaN(), executor);
-            CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        }
-        return true;
+    emptyHandled = false;
+    if (!input->IsEmpty()) {
+        return ACLNN_SUCCESS;
     }
-    return false;
+    if (saveMean != nullptr) {
+        auto ret = op::ProcessEmptyTensorWithValue(saveMean, 0, executor);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    }
+    if (saveInvstd != nullptr) {
+        auto ret = op::ProcessEmptyTensorWithValue(saveInvstd, std::numeric_limits<float>::quiet_NaN(), executor);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    }
+    emptyHandled = true;
+    return ACLNN_SUCCESS;
 }
 
 aclnnStatus aclnnBatchNormGetWorkspaceSize(const aclTensor* input, const aclTensor* weight, const aclTensor* bias,
@@ -302,7 +304,10 @@ aclnnStatus aclnnBatchNormGetWorkspaceSize(const aclTensor* input, const aclTens
 
     CHECK_RET(CheckNotNull(input, output, saveMean, saveInvstd, training), ACLNN_ERR_PARAM_NULLPTR);
 
-    if (HandleBatchNormEmptyTensor(input, saveMean, saveInvstd, uniqueExecutor.get())) {
+    bool emptyHandled = false;
+    auto emptyRet = HandleBatchNormEmptyTensor(input, saveMean, saveInvstd, uniqueExecutor.get(), emptyHandled);
+    CHECK_RET(emptyRet == ACLNN_SUCCESS, emptyRet);
+    if (emptyHandled) {
         *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
