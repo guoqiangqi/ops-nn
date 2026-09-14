@@ -308,13 +308,20 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
         }
     }
 
-    // ===== 3. Tensor shape equality: var and accum must have identical shapes =====
+    // ===== 3. Tensor shape equality: var/accum/x1 must have identical shapes =====
     if (numInputs >= 2) {
         auto varShape = ctx_->GetInputShape(0)->GetStorageShape();
         auto accumShape = ctx_->GetInputShape(1)->GetStorageShape();
         if (varShape != accumShape) {
             OP_LOGE(opName, "var and accum shapes must be identical");
             return ge::GRAPH_FAILED;
+        }
+        if (numInputs >= 4) {
+            auto x1Shape = ctx_->GetInputShape(3)->GetStorageShape();
+            if (varShape != x1Shape) {
+                OP_LOGE(opName, "var and x1 shapes must be identical");
+                return ge::GRAPH_FAILED;
+            }
         }
     }
 

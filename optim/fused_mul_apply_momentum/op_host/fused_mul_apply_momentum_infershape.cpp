@@ -14,6 +14,8 @@
  * \brief InferShape and InferDataType for FusedMulApplyMomentum.
  *        Logic aligned with canndev runtime/fused_mul_apply_momentum.cc:
  *        output[0]=input[0], output[1]=input[0] via InferShape4InIdxAndOutVector(ctx, 0, {0,1}).
+ *        Shape consistency var/accum/x1 checked like canndev CheckInputDtypeAndShape
+ *        (unknown dims -1/-2 tolerated, only known-and-different dims reject).
  */
 #include "util/shape_util.h"
 #include "log/log.h"
@@ -22,12 +24,53 @@
 using namespace ge;
 
 namespace ops {
+
+// rank-unknown shape: (-2,) single negative dim
+static bool IsUnknownRankShape(const gert::Shape& s) { return s.GetDimNum() == 1 && s.GetDim(0) < 0; }
+
+// consistent when ranks equal (or either unknown) and every dim pair equal (or either unknown)
+static bool ShapeConsistentWithVar(const gert::Shape& varShape, const gert::Shape& other)
+{
+    if (IsUnknownRankShape(varShape) || IsUnknownRankShape(other)) {
+        return true;
+    }
+    if (varShape.GetDimNum() != other.GetDimNum()) {
+        return false;
+    }
+    for (size_t i = 0; i < varShape.GetDimNum(); ++i) {
+        const int64_t dimVar = varShape.GetDim(i);
+        const int64_t dimOther = other.GetDim(i);
+        if (dimVar >= 0 && dimOther >= 0 && dimVar != dimOther) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static ge::graphStatus InferShapeForFusedMulApplyMomentum(gert::InferShapeContext* context)
 {
     OP_LOGD(context, "InferShapeForFusedMulApplyMomentum begin.");
     const auto inShape = context->GetInputShape(0);
     if (inShape == nullptr) {
         OP_LOGE(context, "input[0] shape is null");
+        return ge::GRAPH_FAILED;
+    }
+    const auto accumShape = context->GetInputShape(1);
+    const auto x1Shape = context->GetInputShape(3);
+    if (accumShape == nullptr) {
+        OP_LOGE(context, "input[1] shape is null");
+        return ge::GRAPH_FAILED;
+    }
+    if (x1Shape == nullptr) {
+        OP_LOGE(context, "input[3] shape is null");
+        return ge::GRAPH_FAILED;
+    }
+    if (!ShapeConsistentWithVar(*inShape, *accumShape)) {
+        OP_LOGE(context, "the op shape of param var must equal with param accum");
+        return ge::GRAPH_FAILED;
+    }
+    if (!ShapeConsistentWithVar(*inShape, *x1Shape)) {
+        OP_LOGE(context, "the op shape of param var must equal with param x1");
         return ge::GRAPH_FAILED;
     }
     static const std::vector<int64_t> outIdxs{0, 1};
