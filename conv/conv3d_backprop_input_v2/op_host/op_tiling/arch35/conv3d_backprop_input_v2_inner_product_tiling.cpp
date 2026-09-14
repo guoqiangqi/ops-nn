@@ -54,6 +54,11 @@ const int32_t groupIndex = 3;
 constexpr uint8_t SINGLE_CORE_DIN_SIZE = 1;
 constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL = 42;
 constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL_A16W8 = 13;
+// DataCopyPad 硬件约束
+// 详情见：https://asc.gitcode.com/api/SIMD-API/basic_api/cube_compute_ISASI/cube_compute_load/DataCopyPad_GMToL1.html
+constexpr uint64_t MAX_DATA_COPY_BLOCK_COUNT = 4095;         // blockCount: 2^12 - 1
+constexpr uint64_t MAX_DATA_COPY_BLOCK_LEN = 2097151;        // blockLen(bytes): 2^21 - 1
+constexpr uint64_t MAX_DATA_COPY_SRC_STRIDE = (1ULL << 40) - 1;
 } // namespace
 
 namespace Ops {
@@ -381,30 +386,25 @@ bool Conv3DDXV2InnerProductTiling::GetShapeFormatInfo()
     const auto out_backprop_desc = context_->GetInputDesc(aMatrixIndex);
     OP_TILING_CHECK(out_backprop_desc == nullptr, CUBE_INNER_ERR_REPORT(opName_, "out_backprop_desc is null"),
                     return false);
-    runInfo_.outBackpropFormat =
-        static_cast<ge::Format>(ge::GetPrimaryFormat(out_backprop_desc->GetStorageFormat()));
+    runInfo_.outBackpropFormat = out_backprop_desc->GetStorageFormat();
 
     const auto filter_desc = context_->GetInputDesc(bMatrixIndex);
     OP_TILING_CHECK(filter_desc == nullptr, CUBE_INNER_ERR_REPORT(opName_, "filter_desc is null"), return false);
-    runInfo_.filterFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(filter_desc->GetStorageFormat()));
+    runInfo_.filterFormat = filter_desc->GetStorageFormat();
 
     const auto y_desc = context_->GetOutputDesc(Y_INDEX);
     OP_TILING_CHECK(y_desc == nullptr, CUBE_INNER_ERR_REPORT(opName_, "y_desc is null"), return false);
-    runInfo_.yFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(y_desc->GetStorageFormat()));
+    runInfo_.yFormat = y_desc->GetStorageFormat();
     return true;
 }
 
 bool Conv3DDXV2InnerProductTiling::IsDirectFz() const
 {
-    const bool isSupportedOp = opType_ == optiling::OpTypeV2::kConv3DBackpropInputV2 ||
-                               opType_ == optiling::OpTypeV2::kExtendConvTranspose;
-    const auto compileInfo = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>();
-    const bool isArch35 = compileInfo != nullptr && compileInfo->npuArch == NpuArch::DAV_3510;
-    // Direct FZ 仅支持 A16W8（前置 TransData 已完成组内 C/N 转置布局）。
+    // Direct FZ 仅支持 A16W8
     const bool isA16W8 = dtypeByteL0a_ == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
                          dtypeByteL0b_ == ge::GetSizeByDataType(ge::DT_INT8);
-    return isSupportedOp && isA16W8 && (isArch35 || IsSocVersionFuse(context_)) &&
-           static_cast<ge::Format>(ge::GetPrimaryFormat(runInfo_.filterFormat)) == ge::FORMAT_FRACTAL_Z;
+    return IsSocVersionFuse(context_) && isA16W8 &&
+           runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z;
 }
 
 bool Conv3DDXV2InnerProductTiling::AnalyzeFuseDtype(const DtypeFlags flags, const ge::DataType outputBackpropDtype,
@@ -584,7 +584,6 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetShapeAttrsInfoBase()
 void Conv3DDXV2InnerProductTiling::SetGroupConvMode(optiling::Conv3DBackpropInputArch35TilingData& dxt)
 {
     if (dxt.get_enlarge() == 1) {
-        // Direct FZ：E=1 使用 ORIGIN，E>1 使用 ENLARGE。
         groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     } else {
         groupConvMode_ = TILING_GROUP_MODE_ENLARGE;
@@ -790,8 +789,7 @@ bool Conv3DDXV2InnerProductTiling::CheckVecTransEnable(const CoreTilingParams& c
 uint32_t Conv3DDXV2InnerProductTiling::GetLoadB1Condition()
 {
     if (IsDirectFz()) {
-        // 逻辑格式仍为 NCDHW，使用独立模板态标识 Direct FZ。
-        return TPL_FZ_GM_TO_L1;
+        return TPL_FZ_GM_TO_L1; // 表示为A16W8支持FZ格式输入，直接搬入L1
     } else if (tilingRunInfo_.enableC04Flag) {
         return ENABLE_C04;
     } else if (tilingRunInfo_.tilingHkWkMode == TILING_HK) {
@@ -807,12 +805,9 @@ uint32_t Conv3DDXV2InnerProductTiling::GetLoadB1Condition()
 uint32_t Conv3DDXV2InnerProductTiling::GetLoadB2Condition(const L1TilingParams& l1Params,
                                                           const L0TilingParams& l0Params)
 {
-    if (IsDirectFz()) {
-        // A16W8 前置 TransData 已完成组内 C/N 转置：GM 即 [N1][DHW][C1][C0][N0]，L1→L0B 不转置不逆序。
+    if (IsSocVersionFuse(context_) && runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z) {
+        // A16W8场景支持前置转置逆序(fussion pass)，格式为fractal_z
         return B2_NO_TRANSPOSE_NO_REVERSE;
-    }
-    if (IsSocVersionFuse(context_) && runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z && runInfo_.groups == 1) {
-        return B2_NO_TRANSPOSE_NO_REVERSE; // 非 Extend 的单 group FZ 保持原有预处理契约。
     }
 
     a1DbFlag_ = l1Params.al1Pbuffer == DB_ON;
@@ -925,8 +920,7 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(const CoreTilingParams& corePar
 bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
 {
     if (IsDirectFz()) {
-        // Direct FZ 的布局字段使用实时 tiling 结果。
-        OP_LOGD(context_->GetNodeName(), "Skip knowledge tiling for direct FRACTAL_Z.");
+        OP_LOGD(context_->GetNodeName(), "skip knowledge tiling for direct FRACTAL_Z.");
         return false;
     }
     std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = GetKnowledgeTiling();
@@ -1296,10 +1290,7 @@ bool Conv3DDXV2InnerProductTiling::ValidateDirectFzB1Copy(const L1TilingParams& 
                                                           const L0TilingParams& l0Params,
                                                           uint64_t& bMatrixByteSize) const
 {
-    constexpr uint64_t dataCopyBlockCountMax = 4095;
-    constexpr uint64_t dataCopyBlockLenMax = 2097151;
-    constexpr uint64_t dataCopySrcStrideMax = (1ULL << 40) - 1;
-    constexpr uint64_t dataCopyAlignBytes = 32;
+    constexpr uint64_t dataCopyAlignBytes = ONE_BLOCK_SIZE;
 
     if (runInfo_.dedx_cin <= 0 || runInfo_.dedx_cin_g <= 0 || runInfo_.dedy_cout <= 0 ||
         runInfo_.dedy_cout_g <= 0 || runInfo_.real_g <= 0 || runInfo_.kernel_h <= 0 ||
@@ -1379,8 +1370,8 @@ bool Conv3DDXV2InnerProductTiling::ValidateDirectFzB1Copy(const L1TilingParams& 
                 }
 
                 const uint64_t copyDstBytes = blockCount * Ops::Base::CeilAlign(blockLen, dataCopyAlignBytes);
-                if (blockCount > dataCopyBlockCountMax || blockLen > dataCopyBlockLenMax ||
-                    srcStride > dataCopySrcStrideMax || copyDstBytes > bMatrixByteSize) {
+                if (blockCount > MAX_DATA_COPY_BLOCK_COUNT || blockLen > MAX_DATA_COPY_BLOCK_LEN ||
+                    srcStride > MAX_DATA_COPY_SRC_STRIDE || copyDstBytes > bMatrixByteSize) {
                     OP_LOGD(context_->GetNodeName(),
                             "Direct FZ DataCopyPad invalid: blockCount=%lu, blockLen=%lu, srcStride=%lu, "
                             "copyDstBytes=%lu, bMatrixByteSize=%lu",
@@ -1400,8 +1391,7 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
     }
 
     uint64_t bL1Size = 0;
-    const bool isDirectFz = IsDirectFz();
-    if (isDirectFz) {
+    if (IsDirectFz()) {
         uint64_t bMatrixByteSize = 0;
         if (!ValidateDirectFzB1Copy(l1Params, l0Params, bMatrixByteSize)) {
             return false;
@@ -1421,7 +1411,7 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
     uint64_t a1PixelNum = static_cast<uint64_t>(CalFmapH(l0Params.baseM, isL1SplitHk)) * runInfo_.dedy_w *
                           runInfo_.stride_w * coutNum;
     if (tilingRunInfo_.tilingHkWkMode == TILING_HK_WK) {
-        // HkWk 切分的 A1 上限为 256 个像素。
+        // 切hkwk时, 无需加载完整wo, 且此时最大baseM为256,切hk时，wi=1特殊场景
         a1PixelNum = BASIC_BLOCK_SIZE_256 * coutNum;
     }
     uint64_t aL1Size = a1PixelNum * dtypeByteL0a_ * l1Params.al1Pbuffer;
@@ -1440,10 +1430,6 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
                                          ge::GetSizeByDataType(ge::DT_INT32) :
                                          ge::GetSizeByDataType(ge::DT_FLOAT);
         biasSize = Ops::Base::CeilAlign(dtypeByteBtBuffer * l0Params.baseN, static_cast<uint64_t>(BYTE_64));
-    }
-    if (isDirectFz) {
-        // 校验 Direct FZ 的 L1 总占用。
-        return aL1Size + bL1Size + biasSize + scaleSize <= platformInfo_.l1_size;
     }
     // 移除 IsSocVersionFuse 条件，统一在所有场景下计算
     return aL1Size + bL1Size + biasSize + scaleSize < platformInfo_.l1_size;

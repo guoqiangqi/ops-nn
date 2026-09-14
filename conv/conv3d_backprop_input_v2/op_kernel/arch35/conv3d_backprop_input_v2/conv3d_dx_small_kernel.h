@@ -117,8 +117,6 @@ private:
     uint32_t coutAlign_ = 0;
     uint32_t kTotal_ = 0;
     uint32_t kIter_ = 0;
-    // A16W8 Direct FZ 多组：每物理段物理宽（Cout 对齐 c0、Cin 对齐 16）与段元素数，
-    // 单组时 coutG/cinG 即全量，与原全量公式一致。
     uint32_t segCoutPhys_ = 0;
     uint32_t segCinPhys_ = 0;
     uint32_t segElemCount_ = 0;
@@ -140,8 +138,6 @@ private:
         hoExpand_ = (static_cast<uint64_t>(tiling_->ho) - 1) * tiling_->strideH + 1;
         woExpand_ = (static_cast<uint64_t>(tiling_->wo) - 1) * tiling_->strideW + 1;
         hkWk_ = static_cast<uint64_t>(tiling_->hk) * tiling_->wk;
-        // A16W8 Direct FZ 多组：A1/K 均按段规格化（A1 每段仅加载本段 Cout 通道），
-        // B1 为整 FZG（Gopt 段连续）驻留，LoadBL0 按段基址读取。
         segCoutPhys_ = static_cast<uint32_t>(AlignUp(tiling_->coutG, tiling_->c0));
         segCinPhys_ = Convolution3DBackpropFunc::AlignUp16(tiling_->cinG);
         segElemCount_ = static_cast<uint32_t>(static_cast<uint64_t>(segCoutPhys_) * hkWk_ * segCinPhys_);
@@ -150,7 +146,6 @@ private:
         kTotal_ = static_cast<uint32_t>(static_cast<uint64_t>(segCoutPhys_) * tiling_->hk * tiling_->wk);
         kIter_ = static_cast<uint32_t>(DivCeil(static_cast<uint64_t>(kTotal_), static_cast<uint64_t>(tiling_->baseK)));
         mCnt_ = DivCeil(hiWi_, tiling_->singleCoreM);
-        // 多组时 singleCoreCin 为段宽，nCnt_ 即物理段数 Gopt；单组时恒 1。
         nCnt_ = DivCeil(static_cast<uint64_t>(tiling_->cin), static_cast<uint64_t>(tiling_->singleCoreCin));
         uint64_t smallTotalCnt = static_cast<uint64_t>(tiling_->batch) * mCnt_ * nCnt_;
         usedCoreNum_ = min(smallTotalCnt, tiling_->coreNum);
@@ -216,7 +211,7 @@ private:
     __aicore__ inline void InitStaticL1()
     {
         // B1 整 FZG 直搬（Gopt 段在 GM 连续）+ bias/scale 全量 Cin 驻留，均与 nIdx 无关；
-        // NDHWC 单组时 nStart 恒 0、curN 为全量，行为不变。
+        // NDHWC 单组时 nStart 恒 0、curN 为全量
         LocalTensor<filterType> b1(TPosition::B1, b1OffBytes_, b1ElemCount_);
         LoadWeightL1(b1, 0, tiling_->cin, Convolution3DBackpropFunc::AlignUp16(tiling_->cin));
         LoadBiasScaleL1(0, tiling_->cin);
@@ -344,7 +339,6 @@ private:
     __aicore__ inline void PrepareSmallBlockChannelWise(uint32_t curN, uint32_t nStart)
     {
         if (hasBias_) {
-            // bias L1 全量 Cin 驻留，按当前段 nStart 切片（nStart 恒 16 对齐，满足 64B 对齐）。
             LoadBiasToBT(curN, nStart);
         }
         bool hasVectorScale = tiling_->quantMode0 ==
@@ -362,7 +356,6 @@ private:
                                              uint32_t localMStart, uint32_t curMAlign, uint32_t curNAlign,
                                              uint32_t curN, uint32_t nIdx, event_t a1EventId, bool needReuseA1)
     {
-        // 多组 A16W8 Direct FZ：B1 为整 FZG 驻留，本段基址 = nIdx * 段元素数。
         const LocalTensor<filterType> b1Seg = b1[static_cast<uint32_t>(nIdx) * segElemCount_];
         MmadParams mmCommand;
         mmCommand.m = curMAlign;

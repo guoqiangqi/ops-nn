@@ -71,8 +71,7 @@ __aicore__ inline void LoadDedyL1(const LocalTensor<dedyType>& a1, uint32_t batc
                                   uint32_t localHoStart, uint32_t localHoSize)
 {
     InitL1ZeroDedy(a1);
-    // 多组 A16W8 Direct FZ 按物理段切片：仅加载本段有效 Cout 通道（尾段裁剪），
-    // 物理 padding 通道（[有效Cout, CoutPhys)）保持零初始化供 load3d/mmad 使用。
+
     uint32_t coutStart = nIdx * tiling_->coutG;
     uint32_t curCout = tiling_->coutG;
     if (coutStart + curCout > tiling_->cout) {
@@ -179,7 +178,6 @@ __aicore__ inline void LoadBiasToBT(uint32_t curN, uint32_t nStart)
         dataCopyParams.fixShiftVal = SHIFT_VALUE_LEN - static_cast<uint8_t>(tiling_->fixedShiftVal);
     }
 #endif
-    // bias L1 全量 Cin 驻留，按当前段 nStart 切片（nStart 恒 16 对齐，32B 搬运对齐满足）。
     DataCopy(biasBT, biasL1[nStart], dataCopyParams);
 }
 
@@ -233,8 +231,7 @@ __aicore__ inline void LoadBL0(LocalTensor<filterType>& b0, const LocalTensor<fi
     params.ifTranspose = 0;
     params.mStep = blockBaseN;
     params.dstStride = blockBaseN;
-    // A16W8 Direct FZ 多组：B1 段内物理平面高为 CinPhys/16（源侧寻址按物理宽），
-    // 读取量（mStep/dstStride）按尾段有效宽 curNAlign（目的侧推进）；Gopt=1 或非尾段时两者相等。
+
     uint32_t srcBlockBaseN = blockBaseN;
     if constexpr (filterFormat == FORMAT_FRACTAL_Z) {
         srcBlockBaseN = segCinPhys_ >> 4;
@@ -242,6 +239,7 @@ __aicore__ inline void LoadBL0(LocalTensor<filterType>& b0, const LocalTensor<fi
     } else {
         params.srcStride = -static_cast<int32_t>(blockBaseN);
     }
+    
     uint32_t hkWk = static_cast<uint32_t>(hkWk_);
     uint32_t kStartPos = kOff >> tiling_->c0BitsB;
     uint32_t kEndPos = kStartPos + DivCeil(curK, tiling_->c0);

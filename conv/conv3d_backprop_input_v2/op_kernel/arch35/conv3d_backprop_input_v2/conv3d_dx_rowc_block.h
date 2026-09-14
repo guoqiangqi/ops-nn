@@ -43,7 +43,6 @@ public:
     {
         InitTilingData(tilingData);
 
-        // 无 AIV 任务时退出 Vector 核。
         if (!enableC04Flag && !this->needRuntimeGroupTransdata && !this->useUbAccumForSplitK_) {
             if ASCEND_IS_AIV_SHOULD_RETURN {
                 return;
@@ -102,7 +101,6 @@ public:
 
     __aicore__ inline void Process()
     {
-        // 无 AIV 任务时退出 Vector 核。
         if (!enableC04Flag && !this->needRuntimeGroupTransdata && !this->useUbAccumForSplitK_) {
             if ASCEND_IS_AIV_SHOULD_RETURN {
                 return;

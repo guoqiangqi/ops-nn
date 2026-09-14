@@ -43,8 +43,6 @@ bool Conv3DDXV2SmallKernelTiling::IsCapable()
         return false;
     }
 
-    // 多组 A16W8 Direct FZ 按物理段宽度（cin_g）切分：cinAlign 为段内物理 Cin 上界，
-    // Gopt>1 时段宽即有效宽（E 为 lcm 对齐），Gopt=1 时退化全量。
     uint64_t cinAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
                                              static_cast<uint64_t>(tilingRunInfo_.n0));
     if (cinAlign > MAX_BASE_MN) {
@@ -132,8 +130,6 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
 {
     enableA1Db_ = false;
     coreParams.singleCoreDin = ONE_U32;
-    // A16W8 Direct FZ 多组：singleCoreCout/Cin 取每物理段（cin_g/cout_g）视角，
-    // kernel 侧 nCnt = DivCeil(cin, singleCoreCin) = Gopt，段间由 nIdx 循环支撑。
     coreParams.singleCoreCout = static_cast<uint32_t>(runInfo_.dedy_cout_g);
 
     uint64_t cinAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
@@ -306,7 +302,6 @@ uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelA1Size(uint64_t baseM) cons
 {
     uint64_t hoExpand = (static_cast<uint64_t>(runInfo_.dedy_h) - 1) * runInfo_.stride_h + 1;
     uint64_t woExpand = (static_cast<uint64_t>(runInfo_.dedy_w) - 1) * runInfo_.stride_w + 1;
-    // A1 按段加载（每段仅本段 Cout 通道），Cout 取每物理段视角。
     uint64_t coutAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedy_cout_g),
                                               static_cast<uint64_t>(tilingRunInfo_.k0));
     uint64_t localHo = Ops::Base::CeilDiv(baseM + runInfo_.dedx_w - 1, static_cast<uint64_t>(runInfo_.dedx_w)) +
@@ -317,8 +312,8 @@ uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelA1Size(uint64_t baseM) cons
 
 uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelL1FixedSize() const
 {
-    // B1 为整 FZG 驻留（Gopt 段在 GM 连续，一次直搬）：Gopt * 段内 [CoutPhys][HkWk][CinPhys]。
-    // 单组时 group=1、cin_g/cout_g 即全量，公式自然退化为原全量形式。
+    // B1驻留,支持 group>=1
+    // 实际搬运大小Gopt * [CoutPhys][HkWk][CinPhys]
     uint64_t coutPhys = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedy_cout_g),
                                              static_cast<uint64_t>(tilingRunInfo_.k0));
     uint64_t cinPhys = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
@@ -330,14 +325,13 @@ uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelL1FixedSize() const
         uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
                                          ge::GetSizeByDataType(ge::DT_INT32) :
                                          ge::GetSizeByDataType(ge::DT_FLOAT);
-        // bias L1 区按 64B 对齐且全量 Cin 驻留（kernel 侧 GetBiasL1SizeBytes 按 cin 计），
-        // 与 kernel 侧保持一致（scale 起始地址需 64B 对齐，否则 AIC error）。
+        // bias L1 区按 64B 对齐且全量 Cin 驻留
         biasSize = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin) * dtypeByteBtBuffer, BYTE_64);
     }
     uint64_t scaleSize = 0;
     const uint32_t vectorScaleCount = GetVectorScaleCount();
     if (vectorScaleCount != 0U) {
-        // scale 同样全量 Cin 驻留，kernel 侧按段 nStart 切片。
+        // scale 全量 Cin 驻留，kernel 侧按段 nStart 切片
         scaleSize = static_cast<uint64_t>(runInfo_.dedx_cin) * ge::GetSizeByDataType(ge::DT_INT64) *
                     vectorScaleCount;
     }
@@ -372,16 +366,12 @@ bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelDimensions() const
     if (runInfo_.kernel_d != 1 || runInfo_.dedx_d != 1 || runInfo_.dedy_d != 1) {
         return false;
     }
+
     if (runInfo_.groups == 1) {
         return true;
     }
-    // A16W8 Direct FZ 多组：物理段（Gopt 段）循环映射到 nIdx 维度（nCnt = Gopt），任意 enlarge
-    // （1 ≤ E ≤ groups，含 E∤groups 尾段）由 kernel 每段独立 A1 加载 + mmad + CopyOut 支撑。
-    // Gopt>1 时 E 必为 lcm 对齐（段宽即物理宽、无段内 padding 错位），Gopt=1 时段宽退化为全量，
-    // 均无需额外对齐约束；bias/scale 全量 Cin 驻留 L1，受 kernel 侧 LoadChannelWiseL1 的
-    // uint16 字节数上限约束（cin * 8B ≤ 65535），不满足时由主路径（InnerProduct）兜底。
-    return IsDirectFz() &&
-           static_cast<uint64_t>(runInfo_.dedx_cin) * ge::GetSizeByDataType(ge::DT_INT64) <= 65535U;
+
+    return IsDirectFz() && static_cast<uint64_t>(runInfo_.dedx_cin) * ge::GetSizeByDataType(ge::DT_INT64) <= 65535U;
 }
 
 bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelFormats() const
@@ -493,9 +483,6 @@ bool Conv3DDXV2SmallKernelTiling::Has1CoreKernelSplitAlternative() const
 
 bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
 {
-    // A16W8 Direct FZ：前置 TransData 已完成组内转置，GM 布局与 fuse FZ 一致，
-    // 复用 small kernel 的 FZ 直搬路径（LoadWeightL1/LoadBL0 均为 NO_TRANSPOSE）；
-    // 多组任意 enlarge 由物理段循环（nIdx 维度）支撑。
     if (!IsSocVersionFuse(context_)) {
         return false;
     }
