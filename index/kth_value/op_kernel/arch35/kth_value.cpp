@@ -30,7 +30,17 @@ __global__ __aicore__ void kth_value(GM_ADDR x, GM_ADDR y1, GM_ADDR y2, GM_ADDR 
     KERNEL_TASK_TYPE(KTH_VALUE_MERGE_MORE_CORE_TILING_KEY, KERNEL_TYPE_MIX_AIV_1_0);
     KERNEL_TASK_TYPE(KTH_VALUE_RADIX_SELECT_TILING_KEY, KERNEL_TYPE_MIX_AIV_1_0);
     REGISTER_TILING_DEFAULT(KthValueTilingData);
-    GET_TILING_DATA_WITH_STRUCT(KthValueTilingData, tilingData, tiling);
     TPipe pipe;
-    KthValue::Dispatch<false, schId, isInt32>(x, y1, y2, workspace, &tilingData, &pipe);
+    if constexpr (schId == KTH_VALUE_SCHID_MERGE_SORT || schId == KTH_VALUE_SCHID_SORT32_SMALL_AXIS) {
+        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 256 || TILING_KEY_VAR == 264", KthValueMergeOneCoreTilingData);
+        GET_TILING_DATA_WITH_STRUCT(KthValueMergeOneCoreTilingData, tilingData, tiling);
+        KthValue::Dispatch<false, schId, isInt32>(x, y1, y2, workspace, &tilingData, &pipe);
+    } else if constexpr (schId == KTH_VALUE_SCHID_RADIX_ONE_CORE) {
+        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 257", KthValueRadixOneCoreTilingData);
+        GET_TILING_DATA_WITH_STRUCT(KthValueRadixOneCoreTilingData, tilingData, tiling);
+        KthValue::Dispatch<false, schId, isInt32>(x, y1, y2, workspace, &tilingData, &pipe);
+    } else {
+        GET_TILING_DATA_WITH_STRUCT(KthValueTilingData, tilingData, tiling);
+        KthValue::Dispatch<false, schId, isInt32>(x, y1, y2, workspace, &tilingData, &pipe);
+    }
 }

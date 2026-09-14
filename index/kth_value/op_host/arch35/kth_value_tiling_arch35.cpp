@@ -352,9 +352,9 @@ static ge::graphStatus SetRadixMoreCoreTiling(gert::TilingContext* context, Sort
 }
 
 static ge::graphStatus SetKthValueMergeSortTiling(gert::TilingContext* context, SortKthTileInfo& info,
-                                                  uint32_t& blockDim, uint64_t& schId)
+                                                  uint32_t& blockDim, uint64_t& schId, bool compactOutput)
 {
-    OP_CHECK_IF(!ComputeMergeSortTiling(context, info, static_cast<uint32_t>(sizeof(uint32_t))),
+    OP_CHECK_IF(!ComputeMergeSortTiling(context, info, static_cast<uint32_t>(sizeof(uint32_t)), compactOutput),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "ComputeMergeSortTiling", "false",
                                                       "The value of ComputeMergeSortTiling must be true."),
                 return ge::GRAPH_FAILED);
@@ -376,7 +376,8 @@ static ge::graphStatus SetMergeMoreCoreTiling(gert::TilingContext* context, Sort
                                                       "The value of ComputeMergeMoreCoreTiling must be true."),
                 return ge::GRAPH_FAILED);
     blockDim = info.coreNumNeed;
-    OP_LOGI("KthValueMergeMoreCoreTiling", "maxDealingNum: %u", info.keyParams0);
+    OP_LOGI("KthValueMergeMoreCoreTiling", "maxDealingNum: %u, syncMergeBlockSize: %u", info.keyParams0,
+            info.keyParams1);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -588,7 +589,48 @@ static bool TryRadixOneCore(gert::TilingContext* context, const SortKthTileInfo&
     return true;
 }
 
-static bool IsRadixSelectProfitable(const SortKthTileInfo& info, int64_t kthIndex)
+// Empirical route policy. UB feasibility is checked separately by each tiling builder.
+namespace KthRoutePolicy {
+constexpr int64_t RESIDENT_MIN_AXIS = 4096;
+constexpr int64_t RESIDENT_MAX_AXIS = 16384;
+constexpr uint64_t RADIX_SELECT_MAX_TILE_ELEMS = 32768UL;
+constexpr int64_t INT32_RESIDENT_MIN_AXIS = 1024;
+constexpr int64_t INT16_MERGE_MIN_AXIS = 192;
+constexpr int64_t INT16_MERGE_MAX_AXIS = 512;
+// KthValue batches wider byte rows than Sort. Keep its policy explicit rather
+// than copying and patching the shared Sort rule at runtime.
+// Signed and unsigned byte keys use the same one-byte radix pipeline.
+constexpr SmallAxisRule BYTE_SMALL_AXIS_RULES[] = {
+    {ge::DT_INT8, 8, 384, {{4, 2}, {8, 7}, {0, 0}}, {{3, 8}, {64, 7}, {384, 16}, {0, 0}}},
+    {ge::DT_UINT8, 8, 384, {{4, 2}, {8, 7}, {0, 0}}, {{3, 8}, {64, 7}, {384, 16}, {0, 0}}},
+};
+} // namespace KthRoutePolicy
+
+static bool IsResidentIntegerSelect(const SortKthTileInfo& info)
+{
+    using namespace KthRoutePolicy;
+    if (info.dataType == ge::DT_INT32 && info.lastAxis >= INT32_RESIDENT_MIN_AXIS &&
+        info.lastAxis < RESIDENT_MIN_AXIS) {
+        return true;
+    }
+    // Int16 rows can use the full existing tile capacity; the tiling builder
+    // still limits allocation by available UB before selecting the kernel.
+    int64_t maxResidentAxis = info.dataType == ge::DT_INT16 ? static_cast<int64_t>(RADIX_SELECT_MAX_TILE_ELEMS) :
+                                                              RESIDENT_MAX_AXIS;
+    return (info.dataType == ge::DT_INT16 || info.dataType == ge::DT_INT32 || info.dataType == ge::DT_UINT32 ||
+            info.dataType == ge::DT_INT64 || info.dataType == ge::DT_UINT64) &&
+           info.lastAxis >= RESIDENT_MIN_AXIS && info.lastAxis <= maxResidentAxis;
+}
+
+static bool IsResidentFloatSelect(const SortKthTileInfo& info, uint32_t medianMode)
+{
+    // Resident rows avoid full-sort traffic. NaN propagation keeps its existing multi-core schedule.
+    using namespace KthRoutePolicy;
+    return info.dataType == ge::DT_FLOAT && (info.unsortedDim == 1 || medianMode != MEDIAN_MODE_PROPAGATE_NAN) &&
+           info.lastAxis > RESIDENT_MIN_AXIS && info.lastAxis <= RESIDENT_MAX_AXIS;
+}
+
+static bool IsRadixSelectProfitable(const SortKthTileInfo& info, int64_t kthIndex, uint32_t medianMode)
 {
     if (kthIndex < 0 || info.lastAxis <= 0 || info.unsortedDim <= 0) {
         return false;
@@ -597,6 +639,11 @@ static bool IsRadixSelectProfitable(const SortKthTileInfo& info, int64_t kthInde
     uint64_t kth = static_cast<uint64_t>(kthIndex);
     if (kth >= axisLen) {
         return false;
+    }
+
+    // Retained rows can select in UB without scattering a complete sorted row.
+    if (IsResidentIntegerSelect(info) || IsResidentFloatSelect(info, medianMode)) {
+        return true;
     }
 
     constexpr uint64_t radixSelectMinAxis = 65536UL;
@@ -666,15 +713,16 @@ static uint64_t GetRadixSelectFixedBytes()
 
 static bool ComputeRadixSelectTileElems(const SortKthTileInfo& info, uint64_t& tileElems)
 {
-    constexpr uint64_t radixSelectMaxTileElems = 32768UL;
     constexpr uint64_t radixSelectMinAlignElems = 256UL;
     uint64_t usableUb = ComputeUbAfterSimtReserve(info.ubSize);
-    uint64_t bytesPerElem = static_cast<uint64_t>(info.dtypeSize) * 2UL;
+    // Retain the established slice/core plan outside the resident integer range.
+    // A larger tile there can reduce cores per row and lose parallelism.
+    uint64_t bytesPerElem = static_cast<uint64_t>(info.dtypeSize) * (IsResidentIntegerSelect(info) ? 1UL : 2UL);
     uint64_t fixedBytes = GetRadixSelectFixedBytes();
     if (bytesPerElem == 0U || usableUb <= fixedBytes) {
         return false;
     }
-    tileElems = std::min<uint64_t>((usableUb - fixedBytes) / bytesPerElem, radixSelectMaxTileElems);
+    tileElems = std::min<uint64_t>((usableUb - fixedBytes) / bytesPerElem, KthRoutePolicy::RADIX_SELECT_MAX_TILE_ELEMS);
     uint64_t alignElems = std::max<uint64_t>(radixSelectMinAlignElems, info.blockUbSize / info.dtypeSize);
     tileElems = tileElems / alignElems * alignElems;
     tileElems = std::min<uint64_t>(tileElems, static_cast<uint64_t>(std::numeric_limits<uint32_t>::max()));
@@ -722,12 +770,18 @@ static bool ComputeRadixSelectWorkspace(const SortKthTileInfo& info, RadixSelect
 static bool TryRadixSelect(gert::TilingContext* context, SortKthTileInfo& info, KthValueTilingData* tilingData,
                            uint32_t& blockDim, uint64_t& schId)
 {
-    if (!IsRadixSelectProfitable(info, tilingData->kthIndex) || info.isNonLastAxis ||
-        info.lastAxis <= static_cast<int64_t>(SMALL_AXIS_THRESHOLD) || info.maxCoreNum == 0U) {
+    if (info.isNonLastAxis || info.lastAxis <= static_cast<int64_t>(SMALL_AXIS_THRESHOLD) || info.maxCoreNum == 0U) {
         return false;
     }
     RadixSelectPlan plan;
     if (!ComputeRadixSelectPlan(info, plan) || !ComputeRadixSelectWorkspace(info, plan)) {
+        return false;
+    }
+    // A single B64 row can skip common prefix bytes across its cooperating cores when
+    // every slice remains in UB. Streaming rows retain the established routing policy.
+    bool retainedB64Row = (info.dataType == ge::DT_INT64 || info.dataType == ge::DT_UINT64) && info.unsortedDim == 1 &&
+                          plan.coresPerRow > 1U && plan.tileCount <= plan.coresPerRow;
+    if (!IsRadixSelectProfitable(info, tilingData->kthIndex, tilingData->medianMode) && !retainedB64Row) {
         return false;
     }
     size_t* userWorkspaceSize = context->GetWorkspaceSizes(1);
@@ -787,6 +841,16 @@ static bool TrySmallAxisShortRankSelect(const SortKthTileInfo& info, KthValueTil
     return true;
 }
 
+static bool SelectKthSmallAxisRoute(const SortKthTileInfo& info, SmallAxisRoutePlan& plan)
+{
+    for (const auto& rule : KthRoutePolicy::BYTE_SMALL_AXIS_RULES) {
+        if (info.dataType == rule.dtype) {
+            return SelectSmallAxisRoute(info, plan, &rule);
+        }
+    }
+    return SelectSmallAxisRoute(info, plan);
+}
+
 static bool TrySmallAxis(gert::TilingContext* context, SortKthTileInfo& info, KthValueTilingData* tilingData,
                          uint32_t& blockDim, uint64_t& schId)
 {
@@ -803,7 +867,7 @@ static bool TrySmallAxis(gert::TilingContext* context, SortKthTileInfo& info, Kt
         return true;
     }
     SmallAxisRoutePlan plan;
-    bool selected = info.isNonLastAxis ? SelectNonLastSmallAxisRoute(info, plan) : SelectSmallAxisRoute(info, plan);
+    bool selected = info.isNonLastAxis ? SelectNonLastSmallAxisRoute(info, plan) : SelectKthSmallAxisRoute(info, plan);
     if (!selected) {
         return false;
     }
@@ -819,18 +883,53 @@ static bool TrySmallAxis(gert::TilingContext* context, SortKthTileInfo& info, Kt
     return true;
 }
 
+static bool FitsInt16MergeUb(const SortKthTileInfo& info)
+{
+    uint64_t rows = info.keyParams0;
+    uint64_t alignedAxis = info.keyParams3;
+    uint64_t buffers = info.keyParams4 == 0U ? 1U : info.keyParams4;
+    uint64_t compactValues = Ops::Base::CeilAlign(rows * sizeof(int16_t), static_cast<uint64_t>(info.blockUbSize));
+    uint64_t compactIndices = Ops::Base::CeilAlign(rows * sizeof(int64_t), static_cast<uint64_t>(info.blockUbSize));
+    // Input/value/index queues and compact outputs, two proposal buffers, source
+    // indices, and the exact int16-to-float cast batch mirror Kernel::Init.
+    uint64_t queues = buffers * (2UL * info.keyParams1 + info.keyParams2 + compactValues + compactIndices);
+    uint64_t proposalsAndIndices = alignedAxis * (2UL * MERGE_SORT_DATA_BYTES + sizeof(uint32_t));
+    uint64_t castBatch = alignedAxis * rows * sizeof(float);
+    return queues + proposalsAndIndices + castBatch <= info.ubSize;
+}
+
+static bool PreferKthMergeMoreCore(const SortKthTileInfo& info)
+{
+    // Splitting every row needs at least two cores per row. Beyond that budget,
+    // prefer the existing row-parallel plan when its UB and occupancy checks pass.
+    constexpr uint32_t minCoresPerSplitRow = 2U;
+    bool canSplitEveryRow = info.unsortedDim <= static_cast<int64_t>(info.maxCoreNum / minCoresPerSplitRow);
+    return IsMergeMoreCoreProfitable(info.dataType, info.lastAxis, info.unsortedDim, info.maxCoreNum) &&
+           (canSplitEveryRow ||
+            !IsMergeIntraCoreSupported(info.dataType, info.lastAxis, info.unsortedDim, info.maxCoreNum, info.ubSize));
+}
+
 static bool TryMerge(gert::TilingContext* context, SortKthTileInfo& info, KthValueTilingData* tilingData,
                      uint32_t& blockDim, uint64_t& schId)
 {
-    if (IsMergeSortSupported(info.dataType, info.lastAxis)) {
+    // int16 is exactly representable in float. Batch medium short rows through
+    // the merge hardware instead of paying two radix passes and scalar waits per row.
+    bool useInt16Merge = info.dataType == ge::DT_INT16 && info.lastAxis > KthRoutePolicy::INT16_MERGE_MIN_AXIS &&
+                         info.lastAxis <= KthRoutePolicy::INT16_MERGE_MAX_AXIS &&
+                         info.unsortedDim >= static_cast<int64_t>(info.maxCoreNum);
+    if (useInt16Merge || IsMergeSortSupported(info.dataType, info.lastAxis)) {
         SortKthTileInfo candidate = info;
-        if (SetKthValueMergeSortTiling(context, candidate, blockDim, schId) == ge::GRAPH_SUCCESS) {
+        if (SetKthValueMergeSortTiling(context, candidate, blockDim, schId,
+                                       tilingData->medianMode == MEDIAN_MODE_STATIC) == ge::GRAPH_SUCCESS) {
+            if (useInt16Merge && !FitsInt16MergeUb(candidate)) {
+                return false;
+            }
             info = candidate;
             PlanToTilingData(info, tilingData);
             return true;
         }
     }
-    if (IsMergeMoreCoreSupported(info.dataType, info.lastAxis, info.unsortedDim, info.maxCoreNum)) {
+    if (PreferKthMergeMoreCore(info)) {
         SortKthTileInfo candidate = info;
         if (SetMergeMoreCoreTiling(context, candidate, blockDim) == ge::GRAPH_SUCCESS) {
             info = candidate;
@@ -888,6 +987,12 @@ static ge::graphStatus SelectKthValueRoute(gert::TilingContext* context, SortKth
             context->GetNodeName(), "sortAxis", std::to_string(info.sortAxis).c_str(),
             "The value of sortAxis must be the last axis or meet no-transpose schedule constraints.");
         return ge::GRAPH_FAILED;
+    }
+    // Priority: small/non-last axes, resident select, merge, radix-one,
+    // general select, intra-core merge, then radix-more as the fallback.
+    if ((IsResidentIntegerSelect(info) || IsResidentFloatSelect(info, tilingData->medianMode)) &&
+        TryRadixSelect(context, info, tilingData, blockDim, schId)) {
+        return ge::GRAPH_SUCCESS;
     }
     if (TryMerge(context, info, tilingData, blockDim, schId) || TryRadixOneCore(context, info, tilingData, schId) ||
         TryRadixSelect(context, info, tilingData, blockDim, schId) ||
@@ -1016,6 +1121,44 @@ static ge::graphStatus AddMedianWorkspace(gert::TilingContext* context, const So
     return ge::GRAPH_SUCCESS;
 }
 
+// Serialize the selected layout only after routing and workspace planning have completed.
+static void StoreKthValueTiling(gert::TilingContext* context, uint64_t schId, const KthValueTilingData& data)
+{
+    if (schId == KTH_VALUE_SCHID_MERGE_SORT || schId == KTH_VALUE_SCHID_SORT32_SMALL_AXIS) {
+        KthValueMergeOneCoreTilingData compact{};
+        compact.kthIndex = data.kthIndex;
+        compact.unsortedDimNum = data.unsortedDimNum;
+        compact.numTileDataSize = data.numTileDataSize;
+        compact.unsortedDimParallel = data.unsortedDimParallel;
+        compact.sortLoopTimes = data.sortLoopTimes;
+        compact.keyParams0 = data.keyParams0;
+        compact.keyParams1 = data.keyParams1;
+        compact.keyParams2 = data.keyParams2;
+        compact.keyParams3 = data.keyParams3;
+        compact.keyParams4 = data.keyParams4;
+        compact.medianMode = data.medianMode;
+        // Capacity was already checked for the larger common layout.
+        *context->GetTilingData<KthValueMergeOneCoreTilingData>() = compact;
+    } else if (schId == KTH_VALUE_SCHID_RADIX_ONE_CORE) {
+        KthValueRadixOneCoreTilingData compact{};
+        compact.kthIndex = data.kthIndex;
+        compact.lastAxisNum = data.lastAxisNum;
+        compact.unsortedDimNum = data.unsortedDimNum;
+        compact.numTileDataSize = data.numTileDataSize;
+        compact.unsortedDimParallel = data.unsortedDimParallel;
+        compact.keyParams0 = data.keyParams0;
+        compact.keyParams1 = data.keyParams1;
+        compact.keyParams3 = data.keyParams3;
+        compact.keyParams4 = data.keyParams4;
+        compact.tmpUbSize = data.tmpUbSize;
+        compact.medianMode = data.medianMode;
+        // Capacity was already checked for the larger common layout.
+        *context->GetTilingData<KthValueRadixOneCoreTilingData>() = compact;
+    } else {
+        *context->GetTilingData<KthValueTilingData>() = data;
+    }
+}
+
 static ge::graphStatus SelectAndFinalizeKthValueRoute(gert::TilingContext* context,
                                                       const platform_ascendc::PlatformAscendC& ascendcPlatform,
                                                       SortKthTileInfo& info, KthValueTilingData* tilingData,
@@ -1038,7 +1181,7 @@ static ge::graphStatus SelectAndFinalizeKthValueRoute(gert::TilingContext* conte
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "AddMedianWorkspace", "GRAPH_FAILED",
                                               "The value of AddMedianWorkspace must be GRAPH_SUCCESS."),
         return ge::GRAPH_FAILED);
-    *tilingData = candidateTilingData;
+    StoreKthValueTiling(context, schId, candidateTilingData);
     OP_LOGI(context->GetNodeName(),
             "KthValueTiling: schId=%lu, blockDim=%u, lastAxis=%ld, unsortedDim=%ld, "
             "isNonLastAxis=%d, dtypeSize=%u",

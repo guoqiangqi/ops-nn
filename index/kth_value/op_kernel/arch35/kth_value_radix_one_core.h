@@ -25,8 +25,8 @@ using namespace AscendC;
 template <typename T, bool EnableMedian = false>
 class KthValueRadixOneCore {
 public:
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR values, GM_ADDR indices, const KthValueTilingData* tiling,
-                                TPipe* pipe);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR values, GM_ADDR indices,
+                                const KthValueRadixOneCoreTilingData* tiling, TPipe* pipe);
     __aicore__ inline void Process();
 
 private:
@@ -46,7 +46,7 @@ private:
     GlobalTensor<int64_t> indicesGm_;
 
     TPipe* pipe_{nullptr};
-    const KthValueTilingData* tiling_{nullptr};
+    const KthValueRadixOneCoreTilingData* tiling_{nullptr};
     TQue<QuePosition::VECIN, 1> inQueueX_;
     TQue<QuePosition::VECOUT, 1> outValueQueue_;
     TQue<QuePosition::VECOUT, 1> outIndexQueue_;
@@ -73,7 +73,8 @@ private:
 
 template <typename T, bool EnableMedian>
 __aicore__ inline void KthValueRadixOneCore<T, EnableMedian>::Init(GM_ADDR x, GM_ADDR values, GM_ADDR indices,
-                                                                   const KthValueTilingData* tiling, TPipe* pipe)
+                                                                   const KthValueRadixOneCoreTilingData* tiling,
+                                                                   TPipe* pipe)
 {
     if (tiling == nullptr || pipe == nullptr) {
         return;

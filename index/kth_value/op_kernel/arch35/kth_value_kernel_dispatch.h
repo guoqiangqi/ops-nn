@@ -30,10 +30,11 @@ namespace KthValue {
 using namespace AscendC;
 
 template <bool EnableMedian, uint64_t schId>
-__aicore__ inline void RunMergeSortRoute(GM_ADDR x, GM_ADDR y1, GM_ADDR y2, KthValueTilingData* tilingData, TPipe* pipe)
+__aicore__ inline void RunMergeSortRoute(GM_ADDR x, GM_ADDR y1, GM_ADDR y2, KthValueMergeOneCoreTilingData* tilingData,
+                                         TPipe* pipe)
 {
     constexpr uint64_t isSort32SmallAxis = (schId == KTH_VALUE_SCHID_SORT32_SMALL_AXIS);
-    if constexpr (IsSameType<bfloat16_t, DTYPE_X>::value) {
+    if constexpr (IsSameType<bfloat16_t, DTYPE_X>::value || IsSameType<int16_t, DTYPE_X>::value) {
         KthValueMergeSortOneCore<DTYPE_X, float, isSort32SmallAxis, EnableMedian> op;
         op.Init(x, y1, y2, tilingData, pipe);
         op.Process();
@@ -158,8 +159,8 @@ __aicore__ inline void RunAxisOneCopyRoute(GM_ADDR x, GM_ADDR y1, GM_ADDR y2, GM
 }
 
 template <bool EnableMedian>
-__aicore__ inline void RunRadixOneCoreRoute(GM_ADDR x, GM_ADDR y1, GM_ADDR y2, KthValueTilingData* tilingData,
-                                            TPipe* pipe)
+__aicore__ inline void RunRadixOneCoreRoute(GM_ADDR x, GM_ADDR y1, GM_ADDR y2,
+                                            KthValueRadixOneCoreTilingData* tilingData, TPipe* pipe)
 {
     constexpr bool enableNanMode = EnableMedian && IS_MEDIAN_FLOAT_TYPE<DTYPE_X>;
     KthValueRadixOneCore<DTYPE_X, enableNanMode> op;
@@ -232,8 +233,8 @@ __aicore__ inline bool TryRunSmallAxisRoute(GM_ADDR x, GM_ADDR y1, GM_ADDR y2, K
 
 // EnableMedian selects the shared Median/NanMedian behavior. tilingData->medianMode
 // distinguishes propagate-NaN Median from ignore-NaN NanMedian at runtime.
-template <bool EnableMedian, uint64_t schId, uint64_t isInt32>
-__aicore__ inline void Dispatch(GM_ADDR x, GM_ADDR y1, GM_ADDR y2, GM_ADDR workspace, KthValueTilingData* tilingData,
+template <bool EnableMedian, uint64_t schId, uint64_t isInt32, typename TilingData>
+__aicore__ inline void Dispatch(GM_ADDR x, GM_ADDR y1, GM_ADDR y2, GM_ADDR workspace, TilingData* tilingData,
                                 TPipe* pipe)
 {
     GM_ADDR userWorkspace = AscendC::GetUserWorkspace(workspace);

@@ -39,6 +39,7 @@ struct KthValueTilingData {
     // small_axis_insertion/two_stage: batchNum_
     // non_last_small_axis: inputValueAxisBytes_ (bf16 merge)
     // axis_one_copy: loopTimes_
+    // merge_more_core: sort_sync_merge_sort 逻辑块大小，0 表示普通 more-core
     uint32_t keyParams1;
     // radix: 清零的一次 ub 数据量
     // merge_sort_one_core: y2OutQue 的 ub 大小
@@ -69,6 +70,35 @@ struct KthValueTilingData {
     uint32_t valueAxisBytes; // non-last-axis: value轴字节数
     uint32_t indexAxisBytes; // non-last-axis: index轴字节数
     // 0: KthValue, 1: Median (propagate NaN), 2: NanMedian (ignore NaN).
+    uint32_t medianMode;
+};
+
+// Single-core routes transfer only the fields consumed by their kernels.
+struct KthValueMergeOneCoreTilingData {
+    int64_t kthIndex;
+    int64_t unsortedDimNum;
+    uint32_t numTileDataSize;
+    uint32_t unsortedDimParallel;
+    uint32_t sortLoopTimes;
+    uint32_t keyParams0;
+    uint32_t keyParams1;
+    uint32_t keyParams2;
+    uint32_t keyParams3;
+    uint32_t keyParams4;
+    uint32_t medianMode;
+};
+
+struct KthValueRadixOneCoreTilingData {
+    int64_t kthIndex;
+    int64_t lastAxisNum;
+    int64_t unsortedDimNum;
+    uint32_t numTileDataSize;
+    uint32_t unsortedDimParallel;
+    uint32_t keyParams0;
+    uint32_t keyParams1;
+    uint32_t keyParams3;
+    uint32_t keyParams4;
+    uint32_t tmpUbSize;
     uint32_t medianMode;
 };
 
