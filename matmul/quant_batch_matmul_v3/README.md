@@ -181,3 +181,13 @@
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_quant_matmul_v3](examples/test_aclnn_quant_matmul_v3_at.cpp) | 通过<br>[aclnnQuantMatmulV3](docs/aclnnQuantMatmulV3.md)<br>[aclnnQuantMatmulV4](docs/aclnnQuantMatmulV4.md)<br>[aclnnQuantMatmulWeightNz](docs/aclnnQuantMatmulWeightNz.md)<br>[aclnnQuantMatmulV5](../quant_batch_matmul_v4/docs/aclnnQuantMatmulV5.md)<br>等方式调用QuantBatchMatmulV3算子。 |
+
+### Arch35 MXFP8 示例
+
+[test_aclnn_quant_matmul_weight_nz_mxfp8.cpp](examples/arch35/test_aclnn_quant_matmul_weight_nz_mxfp8.cpp) 演示 Ascend 950PR/Ascend 950DT 上 M=4096、N=4096、K=128 的 MXFP8 全量化矩阵乘：
+
+- x1 为 ND 格式 `[4096, 128]`，x2 从 ND 格式 `[4096, 128]` 转为 NZ 格式，`transposeX1=false`、`transposeX2=true`。
+- x1、x2 使用 `FLOAT8_E4M3FN`；x1Scale、x2Scale 使用 `FLOAT8_E8M0`，shape 均为 `[4096, 2, 2]`；`groupSizeM/N/K = 1/1/32`。
+- 输入和 scale 均为 1.0，输出为 BF16 `[4096, 4096]`。程序校验全部输出等于 128，成功打印 `PASS`，失败返回非零状态。
+
+编译与运行请参考[编译与运行样例](../../docs/zh/context/compile_and_run_sample.md)，将示例源文件替换为上述文件。
