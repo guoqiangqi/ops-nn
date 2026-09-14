@@ -125,8 +125,8 @@ ge::graphStatus TilingTranspose(gert::TilingContext* context, uint64_t numRow, u
                                 uint64_t ubSize, uint32_t curElementByte, uint64_t ubBlockSize, uint64_t vlfp32,
                                 float epsilon, float avgFactor);
 ge::graphStatus TilingSplitD(gert::TilingContext* context, uint64_t numRow, uint64_t numCol, uint32_t numCore,
-                             uint64_t ubSize, ge::DataType dataType, uint32_t curElementByte, uint64_t ubBlockSize,
-                             uint64_t vlfp32, float epsilon, float avgFactor);
+                             uint64_t ubSize, ge::DataType dataType, uint32_t curElementByte, uint64_t vlfp32,
+                             float epsilon, float avgFactor);
 ge::graphStatus TilingSplitAR(gert::TilingContext* context, uint64_t numRow, uint64_t numCol, uint32_t numCore,
                               uint64_t ubSize, uint32_t curElementByte, uint32_t dataPerBlock, uint64_t ubBlockSize,
                               uint64_t vlfp32, uint64_t binaryAddElementMaxLen, float epsilon, float avgFactor);

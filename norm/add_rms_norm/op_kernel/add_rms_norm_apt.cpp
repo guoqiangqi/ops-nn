@@ -25,7 +25,9 @@ using namespace AddRmsNorm;
 extern "C" __global__ __aicore__ void add_rms_norm(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd,
                                                    GM_ADDR x, GM_ADDR workspace, GM_ADDR tiling)
 {
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+    // 仅 SplitAR 使用跨核同步。
+    KERNEL_TASK_TYPE(3000, KERNEL_TYPE_MIX_AIV_1_0);
     TPipe aptPipe;
     if (TILING_KEY_IS(1000)) {
         GET_TILING_DATA_WITH_STRUCT(AddRMSNormRegbaseRFullLoadTilingData, aptTilingDataIn, tiling);

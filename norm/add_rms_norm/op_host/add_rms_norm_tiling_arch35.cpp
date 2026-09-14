@@ -253,8 +253,8 @@ ge::graphStatus TilingTranspose(gert::TilingContext* context, uint64_t numRow, u
 }
 
 ge::graphStatus TilingSplitD(gert::TilingContext* context, uint64_t numRow, uint64_t numCol, uint32_t numCore,
-                             uint64_t ubSize, ge::DataType dataType, uint32_t curElementByte, uint64_t ubBlockSize,
-                             uint64_t vlfp32, float epsilon, float avgFactor)
+                             uint64_t ubSize, ge::DataType dataType, uint32_t curElementByte, uint64_t vlfp32,
+                             float epsilon, float avgFactor)
 {
     constexpr uint64_t uint32Max = std::numeric_limits<uint32_t>::max();
     OP_CHECK_IF(numRow == 0 || numCol == 0 || numCore == 0 || curElementByte == 0,
@@ -520,11 +520,7 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
         }
     }
     uint64_t blockFactor;
-    uint64_t ubFactor;
     uint64_t rowFactor = 0;
-    uint32_t ubLoop{0};
-    uint64_t colBuferLength{0};
-    uint64_t multiNNum{0};
 
     bool enableBatchInvariant = (context->GetDeterministicLevel() == BATCH_INVARIANT_LEVEL);
     OP_LOGD(context, " TilingAddRmsNormRegbase enableBatchInvariant: %d", enableBatchInvariant);
@@ -605,8 +601,8 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
         }
     }
     // 切 R fallback
-    return TilingSplitD(context, numRow, numCol, numCore, ubSize, dataType, curElementByte, ubBlockSize, vlfp32,
-                        *epsilon, avgFactor);
+    return TilingSplitD(context, numRow, numCol, numCore, ubSize, dataType, curElementByte, vlfp32, *epsilon,
+                        avgFactor);
 }
 } // namespace addRmsNormRegbase
 } // namespace optiling
