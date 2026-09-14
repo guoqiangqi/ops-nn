@@ -86,15 +86,8 @@ bool ConvBackpropFusionBasePass::GetNodeAttrs(const GNode& node)
     }
 
     if (node.GetAttr("padding", convBpAttr.padding) != GRAPH_SUCCESS) {
-        OP_LOGD(GetNodeType().GetString(), "Get padding attrs from %s failed, set default value",
-                name.GetString());
+        OP_LOGD(GetNodeType().GetString(), "Get padding attrs from %s failed, set default value", name.GetString());
         convBpAttr.padding = "";
-    }
-
-    if (node.GetAttr("dtype_y", convBpAttr.dtypeY) != GRAPH_SUCCESS) {
-        OP_LOGD(GetNodeType().GetString(), "Get dtype_y attrs from %s failed, set default value",
-                name.GetString());
-        convBpAttr.dtypeY = -1;
     }
 
     convBpAttr.dataFormat = std::string(format.GetString());

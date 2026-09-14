@@ -10,6 +10,7 @@
 
 #include "conv3d_backprop_filter_to_v2_fusion_pass.h"
 
+#include "es_math_ops.h"
 #include "es_nn_ops.h"
 #include "log/log.h"
 #include "register/register_custom_pass.h"
@@ -141,8 +142,8 @@ bool Conv3DBackpropFilterToV2FusionPass::CreateOutputWithTranspose(EsGraphBuilde
                        yShapeVec[H_DIM_DHWCN_INDEX], yShapeVec[W_DIM_DHWCN_INDEX]};
     }
 
-    ncdhwDesc.SetShape(Shape(yShapeNcdhw));
-    ncdhwDesc.SetOriginShape(Shape(yShapeNcdhw));
+    ncdhwDesc.SetShape(ge::Shape(yShapeNcdhw));
+    ncdhwDesc.SetOriginShape(ge::Shape(yShapeNcdhw));
     ncdhwDesc.SetFormat(Format::FORMAT_NCDHW);
     ncdhwDesc.SetOriginFormat(Format::FORMAT_NCDHW);
     conv3dBackpropFilterV2Node->UpdateOutputDesc(OUTPUT_INDEX, ncdhwDesc);
@@ -177,7 +178,6 @@ GraphUniqPtr Conv3DBackpropFilterToV2FusionPass::Replacement(const GNode& convBp
     auto conv3dBackpropFilterV2 = Conv3DBackpropFilterV2(x, filterSize, outBackprop, convBpAttr.strides,
                                                          convBpAttr.pads, convBpAttr.dilations, convBpAttr.groups,
                                                          convBpAttr.dataFormat.c_str(), convBpAttr.hf32);
-
     auto* conv3dBackpropFilterV2Node = conv3dBackpropFilterV2.GetProducer();
     OP_CHECK_IF(conv3dBackpropFilterV2Node == nullptr,
                 OP_LOGE(GetNodeType().GetString(), "Create Conv3DBackpropFilterV2 node failed"), return nullptr);
@@ -185,8 +185,15 @@ GraphUniqPtr Conv3DBackpropFilterToV2FusionPass::Replacement(const GNode& convBp
     conv3dBackpropFilterV2Node->SetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum);
     conv3dBackpropFilterV2Node->SetAttr("from_depthwise", convBpAttr.from_depthwise);
     conv3dBackpropFilterV2Node->SetAttr("padding", convBpAttr.padding);
-    // 声明dtype经dtype_y属性透传给InferDataType(读上游attr而非outputDesc，后者可能已被中间节点InferDataType覆盖)
-    conv3dBackpropFilterV2Node->SetAttr("dtype_y", convBpAttr.dtypeY);
+
+    // V2 kernel仅注册fp32-y组合：声明dtype非fp32时，V2输出desc固定fp32，由输出侧Cast恢复声明dtype
+    const auto origDtype = outputDesc.GetDataType();
+    if (origDtype != ge::DT_FLOAT) {
+        TensorDesc fp32OutDesc(outputDesc);
+        fp32OutDesc.SetDataType(ge::DT_FLOAT);
+        outputDesc = fp32OutDesc;
+    }
+
     OP_CHECK_IF(!UpdateNodeInputDescInfo(conv3dBackpropFilterV2Node),
                 OP_LOGE(GetNodeType().GetString(), "Update conv3dBackpropFilterV2Node DescInfo failed"),
                 return nullptr);
@@ -196,6 +203,13 @@ GraphUniqPtr Conv3DBackpropFilterToV2FusionPass::Replacement(const GNode& convBp
     if (needTranspose) {
         OP_CHECK_IF(!CreateOutputWithTranspose(builder, conv3dBackpropFilterV2, conv3dBackpropFilterV2Node, finalY),
                     OP_LOGE(GetNodeType().GetString(), "Create y with transpose failed"), return nullptr);
+    }
+
+    if (origDtype != ge::DT_FLOAT) {
+        auto castOutput = es::Cast(finalY, static_cast<int64_t>(origDtype));
+        OP_CHECK_IF(castOutput.GetProducer() == nullptr, OP_LOGE(GetNodeType().GetString(), "Create Cast node failed"),
+                    return nullptr);
+        finalY = castOutput;
     }
 
     return builder.BuildAndReset(std::vector<EsTensorHolder>{finalY});

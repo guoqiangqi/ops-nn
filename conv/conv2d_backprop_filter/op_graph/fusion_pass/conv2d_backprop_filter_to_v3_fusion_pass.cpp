@@ -10,6 +10,8 @@
 
 #include "conv2d_backprop_filter_to_v3_fusion_pass.h"
 
+#include "es_math_ops.h"
+
 namespace ops {
 namespace {
 constexpr size_t X_INDEX = 0;
@@ -91,9 +93,6 @@ void Conv2DBackpropFilterToV3FusionPass::SetConv3DBackpropFilterAttrsAndDescs(
 {
     SetNodeAttrs(outNode);
     outNode.SetAttr("from_depthwise", convBpAttr.from_depthwise);
-    // 声明dtype经属性透传给后续V2节点InferDataType，支撑x=fp16/y=fp16与x=fp16/y=fp32
-    int64_t dtypeY = static_cast<int64_t>(outputDesc.GetDataType());
-    outNode.SetAttr("dtype_y", dtypeY);
 
     outNode.UpdateInputDesc(X_INDEX, unsqueezeXOutDesc);
     outNode.UpdateInputDesc(FILTER_SIZE_INDEX, input1Desc);
@@ -135,8 +134,24 @@ GraphUniqPtr Conv2DBackpropFilterToV3FusionPass::Replacement(const GNode& convBp
                                                nodeNamePrefix, conv3dBpFilterNode, output3DDesc),
                 OP_LOGE(GetNodeType().GetString(), "Build Conv3DBackpropFilter node failed"), return nullptr);
 
+    GNode squeezeInputNode = conv3dBpFilterNode;
+    const auto origDtype = outputDesc.GetDataType();
+    if (origDtype != ge::DT_FLOAT) {
+        // V2 kernel仅注册fp32-y组合：中间节点输出desc固定fp32，声明dtype由Cast节点恢复
+        TensorDesc fp32OutDesc(output3DDesc);
+        fp32OutDesc.SetDataType(ge::DT_FLOAT);
+        OP_CHECK_IF(conv3dBpFilterNode.UpdateOutputDesc(OUTPUT_INDEX, fp32OutDesc) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(GetNodeType().GetString(), "Update fp32 output desc failed"), return nullptr);
+        auto conv3dOut = EsTensorHolder(
+            builder.GetCGraphBuilder()->GetTensorHolderFromNode(conv3dBpFilterNode, OUTPUT_INDEX));
+        auto castOutput = es::Cast(conv3dOut, static_cast<int64_t>(origDtype));
+        OP_CHECK_IF(castOutput.GetProducer() == nullptr, OP_LOGE(GetNodeType().GetString(), "Create Cast node failed"),
+                    return nullptr);
+        squeezeInputNode = *castOutput.GetProducer();
+    }
+
     GNode squeezeNode;
-    OP_CHECK_IF(!ConvBackpropFusionUtilsPass::BuildSqueezeNode(builder, conv3dBpFilterNode, output3DDesc, outputDesc,
+    OP_CHECK_IF(!ConvBackpropFusionUtilsPass::BuildSqueezeNode(builder, squeezeInputNode, output3DDesc, outputDesc,
                                                                nodeNamePrefix, squeezeNode, GetNodeType()),
                 OP_LOGE(GetNodeType().GetString(), "Build Squeeze node failed"), return nullptr);
 
