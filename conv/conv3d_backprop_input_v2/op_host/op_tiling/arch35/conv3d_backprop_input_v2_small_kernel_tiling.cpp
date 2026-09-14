@@ -479,7 +479,11 @@ bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
     if (Has1CoreKernelSplitAlternative()) {
         return false;
     }
-    return HasSmallKernelBufferBudget();
+    bool res = HasSmallKernelBufferBudget();
+    if (res) {
+        OP_LOGD(opName_, "CheckSmallKernelEnable  is True");
+    }
+    return res;
 }
 
 REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DDXV2SmallKernelTiling, 96);
