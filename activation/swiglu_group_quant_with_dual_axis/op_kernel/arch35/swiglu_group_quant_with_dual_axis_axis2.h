@@ -5,7 +5,7 @@
 #ifndef OPS_NN_SWIGLU_GROUP_QUANT_WITH_DUAL_AXIS_AXIS2_H
 #define OPS_NN_SWIGLU_GROUP_QUANT_WITH_DUAL_AXIS_AXIS2_H
 
-#include "../../../swiglu_group_quant/op_kernel/arch35/swiglu_group_quant_base.h"
+#include "../../swiglu_group_quant/arch35/swiglu_group_quant_base.h"
 
 namespace SwigluGroupQuantWithDualAxisKernel {
 using namespace AscendC;
@@ -122,8 +122,8 @@ __simd_vf__ inline void PrepareScale2FromMaxAndQuantizeVf(
     MaskReg zeroMax;
     MaskReg nonFinite;
     Duplicate(zero, static_cast<uint32_t>(0), all);
-    Duplicate(mantissaMask, kFp32MantissaMask, all);
-    Duplicate(exponentMask, kFp32ExponentMask, all);
+    Duplicate(mantissaMask, SwigluGroupQuantWithAttrs::kFp32MantissaMask, all);
+    Duplicate(exponentMask, SwigluGroupQuantWithAttrs::kFp32ExponentMask, all);
     Duplicate(invMax, SwigluGroupQuant::INV_FP8_E4M3_MAX_VALUE, all);
     Duplicate(bias254, static_cast<uint32_t>(254), all);
 
@@ -136,17 +136,19 @@ __simd_vf__ inline void PrepareScale2FromMaxAndQuantizeVf(
         ShiftRights(exponent, (RegTensor<uint32_t>&)scaled, static_cast<int16_t>(23), all);
         And(mantissa, (RegTensor<uint32_t>&)scaled, mantissaMask, all);
         Compares<uint32_t, CMPMODE::GT>(normalExponent, exponent, static_cast<uint32_t>(0), all);
-        Compares<uint32_t, CMPMODE::LT>(normalExponent, exponent, kExponent254, normalExponent);
+        Compares<uint32_t, CMPMODE::LT>(normalExponent, exponent,
+                                        SwigluGroupQuantWithAttrs::kExponent254, normalExponent);
         Compares<uint32_t, CMPMODE::GT>(nonZeroMantissa, mantissa, static_cast<uint32_t>(0), normalExponent);
         Compares<uint32_t, CMPMODE::EQ>(subnormalRound, exponent, static_cast<uint32_t>(0), all);
-        Compares<uint32_t, CMPMODE::GT>(subnormalRound, mantissa, kHalfMantissa, subnormalRound);
+        Compares<uint32_t, CMPMODE::GT>(subnormalRound, mantissa,
+                                        SwigluGroupQuantWithAttrs::kHalfMantissa, subnormalRound);
         Or(roundUp, nonZeroMantissa, subnormalRound, all);
         Adds(plusOne, exponent, 1, all);
         Select(roundedExponent, plusOne, exponent, roundUp);
         Compare<uint32_t, CMPMODE::EQ>(zeroMax, (RegTensor<uint32_t>&)max0, zero, all);
         Compare<uint32_t, CMPMODE::GE>(nonFinite, (RegTensor<uint32_t>&)max0, exponentMask, all);
         Select(roundedExponent, zero, roundedExponent, zeroMax);
-        Duplicate(nanCode, kExponent255, all);
+        Duplicate(nanCode, SwigluGroupQuantWithAttrs::kExponent255, all);
         Select(roundedExponent, nanCode, roundedExponent, nonFinite);
         Pack<uint16_t, uint32_t, HighLowPart::LOWEST>(scale16, roundedExponent);
         Pack<uint8_t, uint16_t, HighLowPart::LOWEST>(scale0, scale16);
@@ -178,10 +180,12 @@ __simd_vf__ inline void PrepareScale2FromMaxAndQuantizeVf(
         ShiftRights(exponent, (RegTensor<uint32_t>&)scaled, static_cast<int16_t>(23), all);
         And(mantissa, (RegTensor<uint32_t>&)scaled, mantissaMask, all);
         Compares<uint32_t, CMPMODE::GT>(normalExponent, exponent, static_cast<uint32_t>(0), all);
-        Compares<uint32_t, CMPMODE::LT>(normalExponent, exponent, kExponent254, normalExponent);
+        Compares<uint32_t, CMPMODE::LT>(normalExponent, exponent,
+                                        SwigluGroupQuantWithAttrs::kExponent254, normalExponent);
         Compares<uint32_t, CMPMODE::GT>(nonZeroMantissa, mantissa, static_cast<uint32_t>(0), normalExponent);
         Compares<uint32_t, CMPMODE::EQ>(subnormalRound, exponent, static_cast<uint32_t>(0), all);
-        Compares<uint32_t, CMPMODE::GT>(subnormalRound, mantissa, kHalfMantissa, subnormalRound);
+        Compares<uint32_t, CMPMODE::GT>(subnormalRound, mantissa,
+                                        SwigluGroupQuantWithAttrs::kHalfMantissa, subnormalRound);
         Or(roundUp, nonZeroMantissa, subnormalRound, all);
         Adds(plusOne, exponent, 1, all);
         Select(roundedExponent, plusOne, exponent, roundUp);

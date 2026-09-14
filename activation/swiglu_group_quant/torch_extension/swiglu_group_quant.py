@@ -8,7 +8,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-import math
 import torch
 from torch.library import impl
 
@@ -98,12 +97,9 @@ class SwigluGroupQuantOpBuilder(OpBuilder):
     def schema(self):
         return [
             "swiglu_group_quant(Tensor x, Tensor? weight=None, Tensor? group_index=None, Tensor? scale=None, *, "
-            "int dst_type=291, int quant_mode=0, int block_size=0, bool round_scale=False, "
-            "float clamp_limit=-1.0, float dst_type_max=15.0, bool output_origin=False) -> (Tensor, Tensor, Tensor)",
-            "swiglu_group_quant.v2(Tensor x, Tensor? weight=None, Tensor? group_index=None, Tensor? scale=None, *, "
-            "int dst_type=291, int quant_mode=1, int block_size=32, bool round_scale=True, "
+            "int dst_type=291, int? quant_mode=None, int? block_size=None, bool? round_scale=None, "
             "float clamp_limit=-1.0, float dst_type_max=15.0, bool output_origin=False, "
-            "int dim=-1, float alpha=1.702, float bias=1.0, bool interleaved=False) -> (Tensor, Tensor, Tensor)",
+            "int? dim=None, float? alpha=None, float? bias=None, bool? interleaved=None) -> (Tensor, Tensor, Tensor)",
         ]
 
     def register_meta(self):
@@ -115,13 +111,21 @@ class SwigluGroupQuantOpBuilder(OpBuilder):
             scale=None,
             *,
             dst_type=291,
-            quant_mode=0,
-            block_size=0,
-            round_scale=False,
+            quant_mode=None,
+            block_size=None,
+            round_scale=None,
             clamp_limit=-1.0,
             dst_type_max=15.0,
             output_origin=False,
+            dim=None,
+            alpha=None,
+            bias=None,
+            interleaved=None,
         ):
+            use_v2 = any(value is not None for value in (dim, alpha, bias, interleaved)) or (
+                weight is not None and weight.dtype in (torch.float16, torch.bfloat16)
+            )
+            quant_mode = (MX_QUANT_MODE if use_v2 else BLOCK_FP8_QUANT_MODE) if quant_mode is None else quant_mode
             y = x.new_empty(
                 _quant_output_shape(x, dst_type, quant_mode),
                 dtype=_quant_output_dtype(dst_type, quant_mode),
@@ -134,52 +138,6 @@ class SwigluGroupQuantOpBuilder(OpBuilder):
             )
             y_origin = x.new_empty(_swiglu_shape(x) if output_origin else [0])
             return y, y_scale, y_origin
-
-        @impl(get_as_library(), self.name + ".v2", "Meta")
-        def swiglu_group_quant_v2_meta(
-            x,
-            weight=None,
-            group_index=None,
-            scale=None,
-            *,
-            dst_type=291,
-            quant_mode=1,
-            block_size=32,
-            round_scale=True,
-            clamp_limit=-1.0,
-            dst_type_max=15.0,
-            output_origin=False,
-            dim=-1,
-            alpha=1.702,
-            bias=1.0,
-            interleaved=False,
-        ):
-            if x.requires_grad or (weight is not None and weight.requires_grad):
-                raise RuntimeError("swiglu_group_quant.v2 is forward-only and does not support autograd")
-            if x.dtype not in (torch.float16, torch.bfloat16):
-                raise RuntimeError("V2 x must be float16 or bfloat16")
-            if quant_mode != MX_QUANT_MODE:
-                raise RuntimeError("V2 quant_mode must be 1")
-            if block_size not in (0, MX_BLOCK_SIZE) or not round_scale:
-                raise RuntimeError("V2 requires block_size 0 or 32 and round_scale=True")
-            if dim != -1 or interleaved:
-                raise RuntimeError("V2 requires dim=-1 and interleaved=False")
-            if scale is not None:
-                raise RuntimeError("V2 scale must be None")
-            if not math.isfinite(alpha) or alpha <= 0 or not math.isfinite(bias):
-                raise RuntimeError("V2 alpha must be positive and alpha/bias must be finite")
-            _check_not_empty_tensor(weight, "weight")
-            if weight is not None and weight.dtype not in (torch.float16, torch.bfloat16, torch.float32):
-                raise RuntimeError("V2 weight must be float16, bfloat16 or float32")
-            _check_not_empty_tensor(group_index, "group_index")
-            y = x.new_empty(
-                _quant_output_shape(x, dst_type, quant_mode),
-                dtype=_quant_output_dtype(dst_type, quant_mode),
-            )
-            y_scale = x.new_empty(
-                _scale_shape(x, group_index, quant_mode), dtype=torch.float8_e8m0fnu
-            )
-            return y, y_scale, x.new_empty(_swiglu_shape(x) if output_origin else [0])
 
 
 builder = SwigluGroupQuantOpBuilder()
@@ -194,15 +152,23 @@ def _swiglu_group_quant_npu(
     scale=None,
     *,
     dst_type=291,
-    quant_mode=0,
-    block_size=0,
-    round_scale=False,
+    quant_mode=None,
+    block_size=None,
+    round_scale=None,
     clamp_limit=-1.0,
     dst_type_max=15.0,
     output_origin=False,
+    dim=None,
+    alpha=None,
+    bias=None,
+    interleaved=None,
 ):
-    op_module = builder.load()
-    y, y_scale, y_origin = op_module.swiglu_group_quant(
+    use_v2 = any(value is not None for value in (dim, alpha, bias, interleaved)) or (
+        weight is not None and weight.dtype in (torch.float16, torch.bfloat16)
+    )
+    if use_v2 and (x.requires_grad or (weight is not None and weight.requires_grad)):
+        raise RuntimeError("SwigluGroupQuant ACLNN V2 is forward-only and does not support autograd")
+    outputs = builder.load().swiglu_group_quant(
         x,
         weight,
         group_index,
@@ -214,38 +180,15 @@ def _swiglu_group_quant_npu(
         clamp_limit,
         dst_type_max,
         output_origin,
+        dim,
+        alpha,
+        bias,
+        interleaved,
     )
-    y = y.detach()
-    y_scale = y_scale.detach()
-    return y, y_scale, y_origin
-
-
-@impl(get_as_library(), builder.name + ".v2", "PrivateUse1")
-def _swiglu_group_quant_v2_npu(
-    x,
-    weight=None,
-    group_index=None,
-    scale=None,
-    *,
-    dst_type=291,
-    quant_mode=1,
-    block_size=32,
-    round_scale=True,
-    clamp_limit=-1.0,
-    dst_type_max=15.0,
-    output_origin=False,
-    dim=-1,
-    alpha=1.702,
-    bias=1.0,
-    interleaved=False,
-):
-    if x.requires_grad or (weight is not None and weight.requires_grad):
-        raise RuntimeError("swiglu_group_quant.v2 is forward-only and does not support autograd")
-    outputs = builder.load().swiglu_group_quant_v2(
-        x, weight, group_index, scale, dst_type, quant_mode, block_size, round_scale,
-        clamp_limit, dst_type_max, output_origin, dim, alpha, bias, interleaved
-    )
-    return tuple(output.detach() for output in outputs)
+    if use_v2:
+        return tuple(output.detach() for output in outputs)
+    y, y_scale, y_origin = outputs
+    return y.detach(), y_scale.detach(), y_origin
 
 
 def swiglu_group_quant(
@@ -261,32 +204,16 @@ def swiglu_group_quant(
     clamp_limit=-1.0,
     dst_type_max=15.0,
     output_origin=False,
+    dim=None,
     alpha=None,
     bias=None,
-    dim=None,
     interleaved=None,
 ):
-    use_v2 = any(value is not None for value in (alpha, bias, dim, interleaved))
-    if not use_v2:
-        quant_mode = 0 if quant_mode is None else quant_mode
-        block_size = 0 if block_size is None else block_size
-        round_scale = False if round_scale is None else round_scale
-        return torch.ops.cann_ops_nn.swiglu_group_quant.default(
-            x, weight, group_index, scale, dst_type=dst_type, quant_mode=quant_mode,
-            block_size=block_size, round_scale=round_scale, clamp_limit=clamp_limit,
-            dst_type_max=dst_type_max, output_origin=output_origin
-        )
-    quant_mode = 1 if quant_mode is None else quant_mode
-    block_size = 32 if block_size is None else block_size
-    round_scale = True if round_scale is None else round_scale
-    return torch.ops.cann_ops_nn.swiglu_group_quant.v2(
+    return torch.ops.cann_ops_nn.swiglu_group_quant.default(
         x, weight, group_index, scale, dst_type=dst_type, quant_mode=quant_mode,
         block_size=block_size, round_scale=round_scale, clamp_limit=clamp_limit,
         dst_type_max=dst_type_max, output_origin=output_origin,
-        dim=-1 if dim is None else dim,
-        alpha=1.702 if alpha is None else alpha,
-        bias=1.0 if bias is None else bias,
-        interleaved=False if interleaved is None else interleaved,
+        dim=dim, alpha=alpha, bias=bias, interleaved=interleaved,
     )
 
 
