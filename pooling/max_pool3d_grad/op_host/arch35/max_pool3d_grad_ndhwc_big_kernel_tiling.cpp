@@ -47,62 +47,130 @@ uint64_t MaxPool3DGradNDHWCBigKernelTiling::GetTilingKey() const
     return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, ndhwcBase->GetSplitData().isCheckRange, useINT64Index);
 }
 
-// ==================== P0-39 M2: 切分决策纯函数 ====================
-// 命题5 同源：IsCapable 与 DoOpTiling 都经此函数，杜绝双算漂移。
-// 职责：pTarget → pD* → RF 口径 buffer（含驻留/逐窗两档选择）→ 预算判定。
-// 预算不等式（设计文档 §10）：RF 口径 ≤ 整平面；随 pTarget 单调不增；
-// 驻留档 input ≥ 逐窗档 → 三级阶梯（驻留→逐窗→增 pTarget→SIMT）。
-bool MaxPool3DGradNDHWCBigKernelTiling::TryPlaneSplit(int64_t pTargetForce)
+// ==================== P0-39 M3: 三轴贪心切分决策纯函数 ====================
+// 命题5 同源：IsCapable 与 DoOpTiling 都经此函数。totalTarget>0 时跳过默认
+// 启发式用给定总切分数（升级循环用）。贪心分配（pool_3d SearchBestTiling
+// 同款思路）：按 pooled 维降序逐轴分配 needed，每轴上限 = min(维长, 2窗约束)。
+// 预算口径（M2 命题推广）：三轴 RF worst 各自 (pInner-1)*s+k clip 维长；
+// output = rfD*rfH*rfW*cAligned*4；grad/argmax 按 pInner 三轴乘积。
+bool MaxPool3DGradNDHWCBigKernelTiling::TryPlaneSplit(int64_t totalTarget)
 {
     auto& split = ndhwcBase->GetSplitData();
     const auto& baseData = ndhwcBase->GetBaseData();
     const int64_t dArgmax = inputData.dGrad;
+    const int64_t hArgmax = inputData.hGrad;
+    const int64_t wArgmax = inputData.wGrad;
     const int64_t blocksBefore = inputData.nX * split.cOutputOuter;
     const int64_t cAligned = Ops::Base::CeilAlign(split.cOutputInner, baseData.maxDataNumInOneBlock);
 
-    // ---- 默认 pTarget 启发式（M1 同款：空闲核摊派 + 每 tile >= 2 窗）----
-    int64_t pTarget = 1;
-    if (pTargetForce > 1) {
-        pTarget = pTargetForce;
-    } else if (dArgmax >= P039_MIN_PDARGMAX && blocksBefore < coreNum_) {
-        int64_t byCore = (coreNum_ + blocksBefore - 1) / blocksBefore;
-        int64_t byWindow = (dArgmax + 1) / 2;
-        pTarget = byCore < byWindow ? byCore : byWindow;
-        pTarget = pTarget < dArgmax ? pTarget : dArgmax;
+    // ---- 三轴上限（每轴 >=2 窗，M1 约束推广；<2 窗的轴不参与）----
+    const int64_t capD = (dArgmax + 1) / 2 >= 1 ? (dArgmax + 1) / 2 : 1;
+    const int64_t capH = (hArgmax + 1) / 2 >= 1 ? (hArgmax + 1) / 2 : 1;
+    const int64_t capW = (wArgmax + 1) / 2 >= 1 ? (wArgmax + 1) / 2 : 1;
+    const bool canD = dArgmax >= P039_MIN_PDARGMAX;
+    const bool canH = hArgmax >= P039_MIN_PDARGMAX;
+    const bool canW = wArgmax >= P039_MIN_PDARGMAX;
+
+    // ---- 默认总目标：铺满空闲核 ----
+    int64_t targetTotal = 1;
+    if (totalTarget > 1) {
+        targetTotal = totalTarget;
+    } else if ((canD || canH || canW) && blocksBefore < coreNum_) {
+        targetTotal = (coreNum_ + blocksBefore - 1) / blocksBefore;
     }
-    if (pTarget <= 1) {
+
+    if (targetTotal <= 1 || (!canD && !canH && !canW)) {
         split.isPlaneSplit = 0;
         split.pDOuter = 1;
         split.pDInner = dArgmax;
         split.pDTail = dArgmax;
-        // 不切分 = 整平面口径：buffer 由调用方先经 DoBufferCalculate 计算
-        //（M1 语义），此处自查预算（M2：IsCapable 不再有独立预算检查）
+        split.pHOuter = 1; split.pHInner = hArgmax; split.pHTail = hArgmax;
+        split.pWOuter = 1; split.pWInner = wArgmax; split.pWTail = wArgmax;
+        // 不切分 = 整平面口径：buffer 由调用方先经 DoBufferCalculate 计算，
+        // 此处自查预算（M2：IsCapable 不再有独立预算检查）
         return split.totalBufferSize <= baseData.availableUb;
     }
 
-    split.pDInner = (dArgmax + pTarget - 1) / pTarget;
+    // ---- 贪心分配（pooled 维降序；宽 D case 全给 D，M2 行为保真）----
+    struct AxisCap {
+        int64_t pooled;
+        int64_t cap;
+    };
+    AxisCap axes[3] = {{canD ? dArgmax : 0, canD ? capD : 1}, {canH ? hArgmax : 0, canH ? capH : 1},
+                       {canW ? wArgmax : 0, canW ? capW : 1}};
+    // 简单排序：降序（轴数=3，手工三交换）
+    for (int i = 0; i < 2; ++i) {
+        for (int j = i + 1; j < 3; ++j) {
+            if (axes[j].pooled > axes[i].pooled) {
+                AxisCap tmp = axes[i];
+                axes[i] = axes[j];
+                axes[j] = tmp;
+            }
+        }
+    }
+    int64_t take[3] = {1, 1, 1};
+    int64_t needed = targetTotal;
+    for (int i = 0; i < 3; ++i) {
+        if (needed <= 1) {
+            break;
+        }
+        take[i] = axes[i].cap < needed ? axes[i].cap : needed;
+        needed = (needed + take[i] - 1) / take[i];
+    }
+    // take[] 按 axes 排序序对应轴；映射回 D/H/W
+    int64_t tD = 1, tH = 1, tW = 1;
+    const int64_t dims[3] = {dArgmax, hArgmax, wArgmax};
+    const int64_t caps[3] = {canD ? capD : 1, canH ? capH : 1, canW ? capW : 1};
+    bool used[3] = {false, false, false};
+    for (int i = 0; i < 3; ++i) {
+        int64_t best = -1;
+        for (int a = 0; a < 3; ++a) {
+            if (used[a]) {
+                continue;
+            }
+            if (best < 0 || dims[a] > dims[best] || (dims[a] == dims[best] && a < best)) {
+                best = a;
+            }
+        }
+        used[best] = true;
+        int64_t t = take[i];
+        t = t < caps[best] ? t : caps[best];
+        if (best == 0) {
+            tD = t;
+        } else if (best == 1) {
+            tH = t;
+        } else {
+            tW = t;
+        }
+    }
+
+    split.pDInner = (dArgmax + tD - 1) / tD;
     split.pDOuter = (dArgmax + split.pDInner - 1) / split.pDInner;
     split.pDTail = dArgmax - (split.pDOuter - 1) * split.pDInner;
+    split.pHInner = (hArgmax + tH - 1) / tH;
+    split.pHOuter = (hArgmax + split.pHInner - 1) / split.pHInner;
+    split.pHTail = hArgmax - (split.pHOuter - 1) * split.pHInner;
+    split.pWInner = (wArgmax + tW - 1) / tW;
+    split.pWOuter = (wArgmax + split.pWInner - 1) / split.pWInner;
+    split.pWTail = wArgmax - (split.pWOuter - 1) * split.pWInner;
     split.isPlaneSplit = 1;
 
-    // ---- RF 口径 buffer（命题2/4：per-tile 实际 <= rfWorst 口径）----
-    const int64_t rfWorst = std::min(inputData.dX, (split.pDInner - 1) * inputData.dStride + inputData.dKernel);
-    split.outputBufferSize = split.nOutputInner * rfWorst * inputData.hX * inputData.wX * cAligned * FLOAT32_SIZE;
-    split.gradBufferSize = split.nOutputInner * split.pDInner * inputData.hGrad * inputData.wGrad * cAligned *
+    // ---- 三轴 RF 口径 buffer ----
+    const int64_t rfD = std::min(inputData.dX, (split.pDInner - 1) * inputData.dStride + inputData.dKernel);
+    const int64_t rfH = std::min(inputData.hX, (split.pHInner - 1) * inputData.hStride + inputData.hKernel);
+    const int64_t rfW = std::min(inputData.wX, (split.pWInner - 1) * inputData.wStride + inputData.wKernel);
+    split.outputBufferSize = split.nOutputInner * rfD * rfH * rfW * cAligned * FLOAT32_SIZE;
+    split.gradBufferSize = split.nOutputInner * split.pDInner * split.pHInner * split.pWInner * cAligned *
                            baseData.inputBytes;
-    split.argmaxBufferSize = split.nOutputInner * split.pDInner * inputData.hGrad * inputData.wGrad *
+    split.argmaxBufferSize = split.nOutputInner * split.pDInner * split.pHInner * split.pWInner *
                              split.cOutputInner * baseData.indexBytes;
-    // ---- 前向两档（命题3：驻留 input = rfWorst·H·W ≥ 逐窗 input = kv）----
-    // M2: 驻留档优先（一次整块 RF DMA，省逐窗搬运）；预算不过自动降逐窗。
-    // 用 inputBufferSize 编码档位：== rfTileBytes → kernel 开 halo 驻留；
-    // == kv·cAligned·bytes → 逐窗（M1 语义）。
+    // ---- 前向两档（驻留优先，inputBufferSize 编码档位）----
     const int64_t kv = inputData.dKernel * inputData.hKernel * inputData.wKernel;
     const int64_t kvWindowBytes = kv * cAligned * baseData.inputBytes;
-    const int64_t rfTileBytes = rfWorst * inputData.hX * inputData.wX * cAligned * baseData.inputBytes;
+    const int64_t rfTileBytes = rfD * rfH * rfW * cAligned * baseData.inputBytes;
     const int64_t mergeFloats = cAligned > 64 ? cAligned : 64;
     const int64_t backwardSize = split.gradBufferSize * DOUBLE_BUFFER + split.outputBufferSize * DOUBLE_BUFFER;
     const int64_t fwdResident = rfTileBytes * DOUBLE_BUFFER + mergeFloats * FLOAT32_SIZE;
-    const int64_t fwdPerWindow = kvWindowBytes * DOUBLE_BUFFER + mergeFloats * FLOAT32_SIZE;
     if (fwdResident <= backwardSize || fwdResident <= baseData.availableUb - split.argmaxBufferSize) {
         split.inputBufferSize = rfTileBytes;
     } else {
@@ -169,41 +237,42 @@ bool MaxPool3DGradNDHWCBigKernelTiling::IsCapable()
     split.cOutputOuter = (inputData.cX + cChunk - 1) / cChunk;
     split.cOutputTail = inputData.cX - (split.cOutputOuter - 1) * cChunk;
 
-    // ==================== P0-39 M2: RF 口径预算 + 升级循环 ====================
-    // 命题2：预算随 pTarget 单调不增 → 逐级加切分直到过门或到顶（SIMT）。
-    // 整平面（pTarget=1）超 UB 的深 D 大 shape 在此被解锁——RF 口径下
-    // y-tile 从整平面缩到感受野，一批原掉 SIMT 的 shape 进多核路径。
-    // 命题5：与 DoOpTiling 同走 TryPlaneSplit，预算与 kernel 实拿一致。
-    const int64_t dArgmax = inputData.dGrad;
+    // ==================== P0-39 M3: 三轴 RF 预算 + 总量升级循环 ====================
+    // 命题2 推广：三轴预算随总切分数单调不增 → 总量逐级 +1 直到过门或到顶。
+    // 整平面超 UB 的 shape（任意轴向深）在此被解锁。命题5：与 DoOpTiling
+    // 同走 TryPlaneSplit。到顶 = 三轴各自 pInner=1（RF=kernel 尺寸）仍超 → SIMT。
+    const int64_t pooledTotal = inputData.dGrad * inputData.hGrad * inputData.wGrad;
     const auto& baseData = ndhwcBase->GetBaseData();
     // 整平面口径 buffer（DoBufferCalculate）——不切分档的预算基线；
     // 切分档的 RF buffer 由 TryPlaneSplit 覆写
     ndhwcBase->DoBufferCalculate();
-    int64_t pTargetTry = 1; // 先试整平面（不切分，M1 语义）
+    // totalTry=1 = 默认启发式（铺满空闲核的贪心切分；预算过即用）；
+    // 失败才逐级 +totalTry 升级（更细切分）。整平面档仅当贪心本就不切
+    //（三轴全 <8 或核已满）时经 TryPlaneSplit 的 unsplit 分支自查预算。
+    int64_t totalTry = 1;
     bool budgetOk = false;
     while (true) {
-        budgetOk = TryPlaneSplit(pTargetTry);
+        budgetOk = TryPlaneSplit(totalTry);
         if (budgetOk) {
             break;
         }
-        // 预算未过：切更细重试（单调不增保证收敛）。步进：直接跳到能改变
-        // pDInner 的下一个 pTarget（避免无效重试）。
-        int64_t dArgmaxNow = dArgmax;
-        int64_t nextInner = (dArgmaxNow + pTargetTry - 1) / pTargetTry - 1;
-        if (nextInner < 1 || pTargetTry >= dArgmaxNow) {
-            break; // 到顶（pDInner=1, rfWorst=kD）仍超 → SIMT 回退
+        if (totalTry >= pooledTotal) {
+            break; // 到顶（三轴 pInner=1，RF=kD×kH×kW）仍超 → SIMT 回退
         }
-        pTargetTry = (dArgmaxNow + nextInner - 1) / nextInner;
-        OP_LOGI("MaxPool3DGrad", "P039 escalate: pTarget=%ld -> %ld (budget %ld > ub %ld)", pTargetTry,
-                (dArgmaxNow + nextInner - 1) / nextInner, split.totalBufferSize, baseData.availableUb);
+        ++totalTry; // 总量步进（贪心内部自动把增量分给最划算的轴）
+        OP_LOGI("MaxPool3DGrad", "P039 escalate: totalTarget=%ld (budget %ld > ub %ld)", totalTry,
+                split.totalBufferSize, baseData.availableUb);
     }
     if (!budgetOk) {
         OP_LOGI("IsCapable", "RF-budget exceeds availableUb even at max split: totalBufferSize:%ld availableUb:%ld",
                 split.totalBufferSize, baseData.availableUb);
         return false;
     }
-    OP_LOGI("MaxPool3DGrad", "P039 capable: split=%ld pDOuter=%ld pDInner=%ld total=%ld", split.isPlaneSplit,
-            split.pDOuter, split.pDInner, split.totalBufferSize);
+    OP_LOGI("MaxPool3DGrad",
+            "P039 capable: split=%ld pD=%ld/%ld pDOuter=%ld pHOuter=%ld pWOuter=%ld blocks=%ld total=%ld",
+            split.isPlaneSplit, split.pDInner, split.pDOuter, split.pHOuter, split.pWOuter,
+            inputData.nX * split.cOutputOuter * split.pDOuter * split.pHOuter * split.pWOuter,
+            split.totalBufferSize);
 
     int64_t hwPlaneBytes = splitData2HwPlaneBytes(split);
     if (hwPlaneBytes * 2 > baseData.availableUb) {
@@ -216,13 +285,14 @@ bool MaxPool3DGradNDHWCBigKernelTiling::IsCapable()
 int64_t MaxPool3DGradNDHWCBigKernelTiling::splitData2HwPlaneBytes(const Pool3DGradNDHWCSplitInfo& split) const
 {
     // P0-38: 逐 tile 检查（grad 行距 = cAligned(chunk)，argmax 行距 = chunk 原值）
-    // P0-39 M2: 切分时窗口数按 pDInner（backward 实际驻存的 pooled 数），
-    // 与 RF 口径一致；未切分保持整平面（历史语义）
+    // P0-39 M3: 切分时窗口数按三轴 pInner 乘积（backward 实际驻存量），RF 口径
     const auto& baseData = ndhwcBase->GetBaseData();
-    const int64_t winCount = split.isPlaneSplit ? split.pDInner : inputData.dGrad;
+    const int64_t winCount = split.isPlaneSplit ?
+                                 split.pDInner * split.pHInner * split.pWInner :
+                                 inputData.dGrad * inputData.hGrad * inputData.wGrad;
     int64_t cAligned = Ops::Base::CeilAlign(split.cOutputInner, baseData.maxDataNumInOneBlock);
-    int64_t gradBytes = winCount * inputData.hGrad * inputData.wGrad * cAligned * baseData.inputBytes;
-    int64_t indexBytes = winCount * inputData.hGrad * inputData.wGrad * split.cOutputInner * baseData.indexBytes;
+    int64_t gradBytes = winCount * cAligned * baseData.inputBytes;
+    int64_t indexBytes = winCount * split.cOutputInner * baseData.indexBytes;
     return gradBytes + indexBytes;
 }
 
@@ -282,12 +352,13 @@ ge::graphStatus MaxPool3DGradNDHWCBigKernelTiling::DoOpTiling()
         }
     }
     OP_LOGI("MaxPool3DGrad",
-            "P039 final: split=%ld pDOuter=%ld pDInner=%ld pDTail=%ld inBuf=%ld outBuf=%ld totalBlocks=%ld",
-            split.isPlaneSplit, split.pDOuter, split.pDInner, split.pDTail, split.inputBufferSize,
-            split.outputBufferSize, inputData.nX * split.cOutputOuter * split.pDOuter);
-    // P0-38: totalBlocks 含 C 轴 tile 数；P0-39: 含 pooled-D 平面 tile 数
-    // （block 分解顺序 N → C → P(占 D 位) → H → W）
-    int64_t totalBlocks = inputData.nX * split.cOutputOuter * split.pDOuter;
+            "P039 final: split=%ld pD=%ld/%ld/%ld pH=%ld/%ld/%ld pW=%ld/%ld/%ld inBuf=%ld outBuf=%ld totalBlocks=%ld",
+            split.isPlaneSplit, split.pDOuter, split.pDInner, split.pDTail, split.pHOuter, split.pHInner, split.pHTail,
+            split.pWOuter, split.pWInner, split.pWTail, split.inputBufferSize, split.outputBufferSize,
+            inputData.nX * split.cOutputOuter * split.pDOuter * split.pHOuter * split.pWOuter);
+    // P0-38: totalBlocks 含 C 轴 tile 数；P0-39 M3: 含三轴 pooled 平面 tile 数
+    // （block 分解顺序 N → C → P_D → P_H → P_W）
+    int64_t totalBlocks = inputData.nX * split.cOutputOuter * split.pDOuter * split.pHOuter * split.pWOuter;
     split.normalCoreProcessNum = (totalBlocks + coreNum_ - 1) / coreNum_;
     split.usedCoreNum = (totalBlocks + split.normalCoreProcessNum - 1) / split.normalCoreProcessNum;
     split.tailCoreProcessNum = totalBlocks - split.normalCoreProcessNum * (split.usedCoreNum - 1);
