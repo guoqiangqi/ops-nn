@@ -135,6 +135,7 @@ public:
     ge::graphStatus PostTiling(gert::TilingContext* context_, uint64_t key);
     Pool3DGradNCDHWSplitInfo& GetSplitData();
     Pool3DGradNCDHWBaseInfo& GetBaseData();
+    void DoBufferCalculate();
 
 protected:
 
