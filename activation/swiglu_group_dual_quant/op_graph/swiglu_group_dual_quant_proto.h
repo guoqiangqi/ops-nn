@@ -13,6 +13,14 @@
 #include "graph/operator_reg.h"
 
 namespace ge {
+/**
+ * @brief Fuses clipped SwiGLU with ordinary and grouped MX quantization.
+ *
+ * group_index is an optional one-dimensional INT64 cumsum vector. It only
+ * defines route-2 group boundaries; SwiGLU and route 1 always process all rows.
+ * When present, endpoints are non-negative and non-decreasing, and the final
+ * endpoint is T. Repeated endpoints represent empty groups.
+ */
 REG_OP(SwigluGroupDualQuant)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(weight, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))

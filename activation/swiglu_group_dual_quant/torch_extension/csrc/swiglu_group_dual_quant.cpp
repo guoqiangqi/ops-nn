@@ -87,26 +87,25 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_gr
                     "weight must be float16, bfloat16 or float32 with T elements");
     }
 
-    int64_t keep = rows;
     int64_t groups = 1;
+    bool hasGroup = false;
     auto groupContiguous = ContiguousOptional(groupIndex);
     if (groupContiguous.has_value()) {
         CheckNpu(*groupContiguous, "group_index");
         TORCH_CHECK(groupContiguous->scalar_type() == at::ScalarType::Long && groupContiguous->dim() == 1 &&
                         groupContiguous->numel() > 0,
                     "group_index must be a non-empty int64 vector");
-        // Output allocation depends on the valid prefix. Do not add device-value
-        // validation here: each additional reduction/item synchronizes the stream.
-        keep = groupContiguous->sum().item<int64_t>();
         groups = groupContiguous->numel();
+        hasGroup = true;
     }
 
     auto yOptions = x.options().dtype(at::ScalarType::Float8_e4m3fn);
     auto scaleOptions = x.options().dtype(at::ScalarType::Float8_e8m0fnu);
-    at::Tensor y1 = at::empty({keep, cols}, yOptions);
-    at::Tensor mxScale1 = at::empty({keep, (cols + 63) / 64, 2}, scaleOptions);
-    at::Tensor y2 = at::empty({keep, cols}, yOptions);
-    at::Tensor mxScale2 = at::empty({keep / 64 + groups, cols, 2}, scaleOptions);
+    at::Tensor y1 = at::empty({rows, cols}, yOptions);
+    at::Tensor mxScale1 = at::empty({rows, (cols + 63) / 64, 2}, scaleOptions);
+    at::Tensor y2 = at::empty({rows, cols}, yOptions);
+    const int64_t scale2Rows = hasGroup ? rows / 64 + groups : (rows + 63) / 64;
+    at::Tensor mxScale2 = at::empty({scale2Rows, cols, 2}, scaleOptions);
     at::Tensor yOrigin = at::empty({0}, x.options());
 
     TensorWrapper y1Wrapper{y1, ACL_FLOAT8_E4M3FN};

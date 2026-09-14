@@ -31,15 +31,15 @@ class SwigluGroupDualQuantContractTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "dim=-1"):
             contract.canonical_geometry((2, 6, 256), 1)
 
-    def test_group_counts_keep_empty_groups(self):
+    def test_group_cumsum_covers_all_rows(self):
         self.assertEqual(
-            contract.grouping(128, (0, 40, 0, 24)), contract.Grouping(64, 4)
+            contract.grouping(128, (0, 40, 40, 128)), contract.Grouping(128, 4)
         )
 
-    def test_invalid_counts_are_rejected(self):
-        for counts in ((), (0, 0), (2, -1), (65,)):
-            with self.subTest(counts=counts), self.assertRaises(ValueError):
-                contract.grouping(64, counts)
+    def test_invalid_cumsum_endpoints_are_rejected(self):
+        for endpoints in ((), (-1, 64), (33, 32, 64), (32, 65), (32, 63)):
+            with self.subTest(endpoints=endpoints), self.assertRaises(ValueError):
+                contract.grouping(64, endpoints)
 
     def test_physical_scale_layout(self):
         shapes = contract.output_shapes(65, 33, 1, 5)
@@ -48,12 +48,17 @@ class SwigluGroupDualQuantContractTest(unittest.TestCase):
         self.assertEqual(shapes.origin, (0,))
 
     def test_scale2_offsets_retain_holes(self):
-        self.assertEqual(contract.scale2_group_offsets((63, 1, 64)), (0, 1, 3))
-        self.assertEqual(contract.scale2_pair_rows(128, 3), 5)
+        self.assertEqual(contract.scale2_group_offsets((63, 64, 64, 128)), (0, 1, 3, 4))
+        self.assertEqual(contract.scale2_pair_rows(128, 3, True), 5)
+
+    def test_non_group_scale2_uses_ceil_rows(self):
+        self.assertEqual(contract.scale2_pair_rows(128, 1, False), 2)
+        shapes = contract.output_shapes(128, 33, 1, 5, has_group=False)
+        self.assertEqual(shapes.scale2, (2, 33, 2))
 
     def test_ub_budget_matches_queue_depths(self):
         dual = contract.ub_budget(5, weight=True)
-        self.assertEqual(dual.total, 95_040)
+        self.assertEqual(dual.total, 128_768)
         self.assertLessEqual(dual.total, 253_952)
 
     def test_retired_mode_four_is_rejected(self):

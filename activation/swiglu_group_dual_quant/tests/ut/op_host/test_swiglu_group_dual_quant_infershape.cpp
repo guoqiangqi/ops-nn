@@ -37,20 +37,33 @@ TEST(SwigluGroupDualQuantInferShape, LastDimCanonicalizesToRowsByH)
     EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), std::vector<int64_t>({12, 128}));
     EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), std::vector<int64_t>({12, 2, 2}));
     EXPECT_EQ(op.GetOutputDesc(2).GetShape().GetDims(), std::vector<int64_t>({12, 128}));
-    EXPECT_EQ(op.GetOutputDesc(3).GetShape().GetDims(), std::vector<int64_t>({13, 128, 2}));
+    EXPECT_EQ(op.GetOutputDesc(3).GetShape().GetDims(), std::vector<int64_t>({1, 128, 2}));
     EXPECT_EQ(op.GetOutputDesc(4).GetShape().GetDims(), std::vector<int64_t>({0}));
 }
 
-TEST(SwigluGroupDualQuantInferShape, GroupedKeepRemainsDataDependent)
+TEST(SwigluGroupDualQuantInferShape, GroupedOutputsStillCoverAllRows)
 {
     ge::op::SwigluGroupDualQuant op;
     SetInput(op, "x", {128, 66}, ge::DT_BF16);
+    // InferShapeTest compacts disconnected optional descriptors. Connect the
+    // preceding optional input so group_index keeps its production IR index 2.
+    SetInput(op, "weight", {128}, ge::DT_FLOAT);
     SetInput(op, "group_index", {3}, ge::DT_INT64);
 
     ASSERT_EQ(InferShapeTest(op, kV2RuntimeParam), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), std::vector<int64_t>({-1, 33}));
-    EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), std::vector<int64_t>({-1, 1, 2}));
-    EXPECT_EQ(op.GetOutputDesc(3).GetShape().GetDims(), std::vector<int64_t>({-1, 33, 2}));
+    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), std::vector<int64_t>({128, 33}));
+    EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), std::vector<int64_t>({128, 1, 2}));
+    EXPECT_EQ(op.GetOutputDesc(2).GetShape().GetDims(), std::vector<int64_t>({128, 33}));
+    EXPECT_EQ(op.GetOutputDesc(3).GetShape().GetDims(), std::vector<int64_t>({5, 33, 2}));
+}
+
+TEST(SwigluGroupDualQuantInferShape, NonGroupExactBlockDoesNotAddPaddingRow)
+{
+    ge::op::SwigluGroupDualQuant op;
+    SetInput(op, "x", {128, 66}, ge::DT_FLOAT16);
+
+    ASSERT_EQ(InferShapeTest(op, kV2RuntimeParam), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.GetOutputDesc(3).GetShape().GetDims(), std::vector<int64_t>({2, 33, 2}));
 }
 
 TEST(SwigluGroupDualQuantInferShape, RejectsSingleAxisMode)
