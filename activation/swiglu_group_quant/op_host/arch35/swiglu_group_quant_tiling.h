@@ -48,7 +48,10 @@ private:
     ge::graphStatus GetClampLimitAttr(const gert::RuntimeAttrs* attrs);
     ge::graphStatus CheckWeightInfo();
     ge::graphStatus CheckGroupIndexInfo();
+    ge::graphStatus CheckInputInfo(ge::DataType& xDtype, gert::Shape& xStorageShape);
     ge::graphStatus CheckOutputInfo(ge::DataType xDtype, const gert::Shape& xStorageShape);
+    ge::graphStatus CheckYScaleShape(const gert::Shape& xStorageShape, int64_t xDimNum);
+    ge::graphStatus CheckYOriginShape(const gert::Shape& xStorageShape, int64_t xDimNum);
     void InitCoreTiling();
     void CalcDAndRowFactorTiling(int64_t rowOnceLoop, int64_t dStep, TotalSizeFunc calcTotalSize);
     void SetFullDTiling();

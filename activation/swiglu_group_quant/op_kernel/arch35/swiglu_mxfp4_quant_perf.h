@@ -90,95 +90,118 @@ public:
         int64_t topkWeightGmBaseOffset = curBlockIdx * rowOfFormerBlock;
         for (int64_t rowOuterIdx = 0; rowOuterIdx < rowOuterLoop; rowOuterIdx++) {
             int64_t curRowFactor = (rowOuterIdx == rowOuterLoop - 1) ? tailRowFactor : tilingData->rowFactor;
-            // copy in topkWeight
-            if (hasTopkWeight_) {
-                topkWeightLocal = topkWeightQue.template AllocTensor<float>();
-                CopyIn(topkWeightGm[topkWeightGmBaseOffset + rowOuterIdx * tilingData->rowFactor], topkWeightLocal, 1,
-                       curRowFactor);
-                topkWeightQue.template EnQue(topkWeightLocal);
-                topkWeightLocal = topkWeightQue.template DeQue<float>();
+            ProcessRow(rowOuterIdx, curRowFactor, x0GmBaseOffset, x1GmBaseOffset, yGmBaseOffset, scaleGmBaseOffset,
+                       topkWeightGmBaseOffset);
+        }
+    }
+
+private:
+    __aicore__ inline void ProcessRow(int64_t rowOuterIdx, int64_t curRowFactor, int64_t x0GmBaseOffset,
+                                      int64_t x1GmBaseOffset, int64_t yGmBaseOffset, int64_t scaleGmBaseOffset,
+                                      int64_t topkWeightGmBaseOffset)
+    {
+        if (hasTopkWeight_) {
+            topkWeightLocal = topkWeightQue.template AllocTensor<float>();
+            CopyIn(topkWeightGm[topkWeightGmBaseOffset + rowOuterIdx * tilingData->rowFactor], topkWeightLocal, 1,
+                   curRowFactor);
+            topkWeightQue.template EnQue(topkWeightLocal);
+            topkWeightLocal = topkWeightQue.template DeQue<float>();
+        }
+        for (int64_t dLoopIdx = 0; dLoopIdx < tilingData->dLoop; dLoopIdx++) {
+            ProcessD(rowOuterIdx, dLoopIdx, curRowFactor, x0GmBaseOffset, x1GmBaseOffset, yGmBaseOffset,
+                     scaleGmBaseOffset);
+        }
+        if (hasTopkWeight_) {
+            topkWeightQue.template FreeTensor(topkWeightLocal);
+        }
+    }
+
+    __aicore__ inline void ProcessD(int64_t rowOuterIdx, int64_t dLoopIdx, int64_t curRowFactor, int64_t x0GmBaseOffset,
+                                    int64_t x1GmBaseOffset, int64_t yGmBaseOffset, int64_t scaleGmBaseOffset)
+    {
+        int64_t curDFactor = (dLoopIdx == tilingData->dLoop - 1) ? tilingData->tailDFactor : tilingData->dFactor;
+        int64_t xBaseOffset = rowOuterIdx * tilingData->rowFactor * tilingData->d + dLoopIdx * tilingData->dFactor;
+        xLocal = xQue.template AllocTensor<T0>();
+        CopyIn(xGm[x0GmBaseOffset + xBaseOffset], xLocal, curRowFactor, curDFactor, tilingData->d - curDFactor);
+        CopyIn(xGm[x1GmBaseOffset + xBaseOffset], xLocal[curRowFactor * RoundUp<T0>(tilingData->dFactor)], curRowFactor,
+               curDFactor, tilingData->d - curDFactor);
+        xQue.template EnQue(xLocal);
+        xLocal = xQue.template DeQue<T0>();
+        ComputeSwiglu(curRowFactor, curDFactor);
+        ComputeAndCopyScale(rowOuterIdx, dLoopIdx, curRowFactor, curDFactor, scaleGmBaseOffset);
+        ComputeAndCopyY(rowOuterIdx, dLoopIdx, curRowFactor, curDFactor, yGmBaseOffset);
+        xQue.template FreeTensor(xLocal);
+    }
+
+    __aicore__ inline void ComputeSwiglu(int64_t curRowFactor, int64_t curDFactor)
+    {
+        if (hasTopkWeight_) {
+            if (hasClampValue_) {
+                VFProcessSwiglu<T0, true, true>(swigluLocal, xLocal,
+                                                xLocal[curRowFactor * RoundUp<T0>(tilingData->dFactor)],
+                                                topkWeightLocal, curRowFactor, curDFactor, clampValue_);
+            } else {
+                VFProcessSwiglu<T0, true, false>(swigluLocal, xLocal,
+                                                 xLocal[curRowFactor * RoundUp<T0>(tilingData->dFactor)],
+                                                 topkWeightLocal, curRowFactor, curDFactor, clampValue_);
             }
-            for (int64_t dLoopIdx = 0; dLoopIdx < tilingData->dLoop; dLoopIdx++) {
-                int64_t curDFactor = (dLoopIdx == tilingData->dLoop - 1) ? tilingData->tailDFactor :
-                                                                           tilingData->dFactor;
-                int64_t scaleDFactor = CeilDiv(curDFactor, PER_MX_FP16);
-                int64_t xBaseOffset = rowOuterIdx * tilingData->rowFactor * tilingData->d +
-                                      dLoopIdx * tilingData->dFactor;
-                xLocal = xQue.template AllocTensor<T0>();
-                CopyIn(xGm[x0GmBaseOffset + xBaseOffset], xLocal, curRowFactor, curDFactor, tilingData->d - curDFactor);
-
-                CopyIn(xGm[x1GmBaseOffset + xBaseOffset], xLocal[curRowFactor * RoundUp<T0>(tilingData->dFactor)],
-                       curRowFactor, curDFactor, tilingData->d - curDFactor);
-                xQue.template EnQue(xLocal);
-                xLocal = xQue.template DeQue<T0>();
-                if (hasTopkWeight_) {
-                    if (hasClampValue_) {
-                        VFProcessSwiglu<T0, true, true>(swigluLocal, xLocal,
-                                                        xLocal[curRowFactor * RoundUp<T0>(tilingData->dFactor)],
-                                                        topkWeightLocal, curRowFactor, curDFactor, clampValue_);
-                    } else {
-                        VFProcessSwiglu<T0, true, false>(swigluLocal, xLocal,
-                                                         xLocal[curRowFactor * RoundUp<T0>(tilingData->dFactor)],
-                                                         topkWeightLocal, curRowFactor, curDFactor, clampValue_);
-                    }
-                } else {
-                    if (hasClampValue_) {
-                        VFProcessSwiglu<T0, false, true>(swigluLocal, xLocal,
-                                                         xLocal[curRowFactor * RoundUp<T0>(tilingData->dFactor)],
-                                                         topkWeightLocal, curRowFactor, curDFactor, clampValue_);
-                    } else {
-                        VFProcessSwiglu<T0, false, false>(swigluLocal, xLocal,
-                                                          xLocal[curRowFactor * RoundUp<T0>(tilingData->dFactor)],
-                                                          topkWeightLocal, curRowFactor, curDFactor, clampValue_);
-                    }
-                }
-                VFComputeMaxExpMXFP4(swigluLocal, maxExpLocal, curRowFactor, curDFactor);
-                scaleLocal = scaleQue.template AllocTensor<T2>();
-                VFComputeScaleMXFP4(maxExpLocal, scaleLocal.template ReinterpretCast<uint16_t>(), invScaleLocal,
-                                    curRowFactor, curDFactor, maxValue);
-
-                scaleQue.template EnQue(scaleLocal);
-                scaleLocal = scaleQue.template DeQue<T2>();
-                // e8m0 scale is written contiguously (packed, scaleDFactor bytes/row, not 32B-aligned) in UB,
-                // so it must be copied out with PaddingMode::Compact (same as the fp8-mx path). Default
-                // (Normal) mode assumes each row starts at a 32B UB block boundary and misreads rows > 0.
-                CopyOut<T2, AscendC::PaddingMode::Compact>(
-                    scaleLocal,
-                    scaleGm[scaleGmBaseOffset + rowOuterIdx * tilingData->rowFactor * tilingData->scaleCol +
-                            dLoopIdx * CeilDiv(tilingData->dFactor, PER_MX_FP16)],
-                    curRowFactor, scaleDFactor, tilingData->scaleCol - scaleDFactor);
-                scaleQue.template FreeTensor(scaleLocal);
-
-                yLocal = yQue.template AllocTensor<T1>();
-                if constexpr (IsSameType<T1, fp4x2_e2m1_t>::value) {
-                    VFComputeDataMXFP4<T0, fp4x2_e2m1_t>(swigluLocal, invScaleLocal,
-                                                         yLocal.template ReinterpretCast<int8_t>(), curRowFactor,
-                                                         curDFactor);
-                } else {
-                    VFComputeDataMXFP4<T0, fp4x2_e1m2_t>(swigluLocal, invScaleLocal,
-                                                         yLocal.template ReinterpretCast<int8_t>(), curRowFactor,
-                                                         curDFactor);
-                }
-
-                xQue.template FreeTensor(xLocal);
-                yQue.template EnQue(yLocal);
-
-                yLocal = yQue.template DeQue<T1>();
-                // fp4 output is packed two values per byte: lengths/strides are halved. The GM tensor and
-                // CopyOut must be addressed in BYTES (int8): fp4x2_e2m1_t/fp4x2_e1m2_t have sizeof()==2, so
-                // indexing yGm as T1 would double every offset/length and overrun adjacent rows. The
-                // official swiglu_mx_quant uses a uint8 y GM for exactly this reason.
-                CopyOut(yLocal.template ReinterpretCast<int8_t>(),
-                        yGm[yGmBaseOffset + rowOuterIdx * tilingData->rowFactor * (tilingData->splitD / FP4_PACK_NUM) +
-                            dLoopIdx * (tilingData->dFactor / FP4_PACK_NUM)],
-                        curRowFactor, CeilDiv(curDFactor, FP4_PACK_NUM),
-                        tilingData->splitD / FP4_PACK_NUM - CeilDiv(curDFactor, FP4_PACK_NUM));
-                yQue.template FreeTensor(yLocal);
-            }
-            if (hasTopkWeight_) {
-                topkWeightQue.template FreeTensor(topkWeightLocal);
+        } else {
+            if (hasClampValue_) {
+                VFProcessSwiglu<T0, false, true>(swigluLocal, xLocal,
+                                                 xLocal[curRowFactor * RoundUp<T0>(tilingData->dFactor)],
+                                                 topkWeightLocal, curRowFactor, curDFactor, clampValue_);
+            } else {
+                VFProcessSwiglu<T0, false, false>(swigluLocal, xLocal,
+                                                  xLocal[curRowFactor * RoundUp<T0>(tilingData->dFactor)],
+                                                  topkWeightLocal, curRowFactor, curDFactor, clampValue_);
             }
         }
+    }
+
+    __aicore__ inline void ComputeAndCopyScale(int64_t rowOuterIdx, int64_t dLoopIdx, int64_t curRowFactor,
+                                               int64_t curDFactor, int64_t scaleGmBaseOffset)
+    {
+        int64_t scaleDFactor = CeilDiv(curDFactor, PER_MX_FP16);
+        VFComputeMaxExpMXFP4(swigluLocal, maxExpLocal, curRowFactor, curDFactor);
+        scaleLocal = scaleQue.template AllocTensor<T2>();
+        VFComputeScaleMXFP4(maxExpLocal, scaleLocal.template ReinterpretCast<uint16_t>(), invScaleLocal, curRowFactor,
+                            curDFactor, maxValue);
+        scaleQue.template EnQue(scaleLocal);
+        scaleLocal = scaleQue.template DeQue<T2>();
+        // e8m0 scale is written contiguously (packed, scaleDFactor bytes/row, not 32B-aligned) in UB,
+        // so it must be copied out with PaddingMode::Compact (same as the fp8-mx path). Default
+        // (Normal) mode assumes each row starts at a 32B UB block boundary and misreads rows > 0.
+        CopyOut<T2, AscendC::PaddingMode::Compact>(
+            scaleLocal,
+            scaleGm[scaleGmBaseOffset + rowOuterIdx * tilingData->rowFactor * tilingData->scaleCol +
+                    dLoopIdx * CeilDiv(tilingData->dFactor, PER_MX_FP16)],
+            curRowFactor, scaleDFactor, tilingData->scaleCol - scaleDFactor);
+        scaleQue.template FreeTensor(scaleLocal);
+    }
+
+    __aicore__ inline void ComputeAndCopyY(int64_t rowOuterIdx, int64_t dLoopIdx, int64_t curRowFactor,
+                                           int64_t curDFactor, int64_t yGmBaseOffset)
+    {
+        yLocal = yQue.template AllocTensor<T1>();
+        if constexpr (IsSameType<T1, fp4x2_e2m1_t>::value) {
+            VFComputeDataMXFP4<T0, fp4x2_e2m1_t>(swigluLocal, invScaleLocal, yLocal.template ReinterpretCast<int8_t>(),
+                                                 curRowFactor, curDFactor);
+        } else {
+            VFComputeDataMXFP4<T0, fp4x2_e1m2_t>(swigluLocal, invScaleLocal, yLocal.template ReinterpretCast<int8_t>(),
+                                                 curRowFactor, curDFactor);
+        }
+        yQue.template EnQue(yLocal);
+        yLocal = yQue.template DeQue<T1>();
+        // fp4 output is packed two values per byte: lengths/strides are halved. The GM tensor and
+        // CopyOut must be addressed in BYTES (int8): fp4x2_e2m1_t/fp4x2_e1m2_t have sizeof()==2, so
+        // indexing yGm as T1 would double every offset/length and overrun adjacent rows. The
+        // official swiglu_mx_quant uses a uint8 y GM for exactly this reason.
+        CopyOut(yLocal.template ReinterpretCast<int8_t>(),
+                yGm[yGmBaseOffset + rowOuterIdx * tilingData->rowFactor * (tilingData->splitD / FP4_PACK_NUM) +
+                    dLoopIdx * (tilingData->dFactor / FP4_PACK_NUM)],
+                curRowFactor, CeilDiv(curDFactor, FP4_PACK_NUM),
+                tilingData->splitD / FP4_PACK_NUM - CeilDiv(curDFactor, FP4_PACK_NUM));
+        yQue.template FreeTensor(yLocal);
     }
 
     __aicore__ inline void SetMaxValue()
