@@ -175,6 +175,7 @@ template <int8_t BATCH_API_LEVEL, int8_t BATCH_A_TRANS, int8_t BATCH_B_TRANS, in
 __global__ __aicore__ void batch_mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR offsetWGM, GM_ADDR cGM,
                                             GM_ADDR workspaceGM, GM_ADDR tilingGM)
 {
+    AscendC::printf("gz print batch_mat_mul_v3!\n");
     AscendC::InitSocState();
     __gm__ uint8_t* user = GetUserWorkspace(workspaceGM);
 
@@ -326,6 +327,7 @@ __global__ __aicore__ void batch_mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bi
     } else if constexpr (BATCH_API_LEVEL == MAT_MUL_TENSOR_LEVEL && BMODEL == MAT_MUL_BASIC_SPLIT_K &&
                          BATCH_FULL_LOAD == MAT_MUL_NO_FULL_LOAD && BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY &&
                          BATCH_ITER_MODEL == MAT_MUL_FOR_BATCH) {
+        AscendC::printf("gz print MAT_MUL_BASIC_SPLIT_K!\n");
         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
 #if IS_BLAZE
         MatmulV3Advanced::MatMulBasicSplitKKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, layoutC>(
