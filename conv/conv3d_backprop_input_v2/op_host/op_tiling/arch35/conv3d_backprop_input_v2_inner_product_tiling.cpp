@@ -396,14 +396,10 @@ bool Conv3DDXV2InnerProductTiling::GetShapeFormatInfo()
 
 bool Conv3DDXV2InnerProductTiling::IsDirectFz() const
 {
-    const bool isSupportedOp = opType_ == optiling::OpTypeV2::kConv3DBackpropInputV2 ||
-                               opType_ == optiling::OpTypeV2::kExtendConvTranspose;
-    const auto compileInfo = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>();
-    const bool isArch35 = compileInfo != nullptr && compileInfo->npuArch == NpuArch::DAV_3510;
     // Direct FZ 仅支持 A16W8（前置 TransData 已完成组内 C/N 转置布局）。
     const bool isA16W8 = dtypeByteL0a_ == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
                          dtypeByteL0b_ == ge::GetSizeByDataType(ge::DT_INT8);
-    return isSupportedOp && isA16W8 && (isArch35 || IsSocVersionFuse(context_)) &&
+    return isA16W8 && IsSocVersionFuse(context_) &&
            static_cast<ge::Format>(ge::GetPrimaryFormat(runInfo_.filterFormat)) == ge::FORMAT_FRACTAL_Z;
 }
 
@@ -584,7 +580,6 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetShapeAttrsInfoBase()
 void Conv3DDXV2InnerProductTiling::SetGroupConvMode(optiling::Conv3DBackpropInputArch35TilingData& dxt)
 {
     if (dxt.get_enlarge() == 1) {
-        // Direct FZ：E=1 使用 ORIGIN，E>1 使用 ENLARGE。
         groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     } else {
         groupConvMode_ = TILING_GROUP_MODE_ENLARGE;
@@ -807,12 +802,13 @@ uint32_t Conv3DDXV2InnerProductTiling::GetLoadB1Condition()
 uint32_t Conv3DDXV2InnerProductTiling::GetLoadB2Condition(const L1TilingParams& l1Params,
                                                           const L0TilingParams& l0Params)
 {
+    // A16W8 FZ场景
     if (IsDirectFz()) {
-        // A16W8 前置 TransData 已完成组内 C/N 转置：GM 即 [N1][DHW][C1][C0][N0]，L1→L0B 不转置不逆序。
         return B2_NO_TRANSPOSE_NO_REVERSE;
     }
+
     if (IsSocVersionFuse(context_) && runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z && runInfo_.groups == 1) {
-        return B2_NO_TRANSPOSE_NO_REVERSE; // 非 Extend 的单 group FZ 保持原有预处理契约。
+        return B2_NO_TRANSPOSE_NO_REVERSE;
     }
 
     a1DbFlag_ = l1Params.al1Pbuffer == DB_ON;
@@ -925,8 +921,7 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(const CoreTilingParams& corePar
 bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
 {
     if (IsDirectFz()) {
-        // Direct FZ 的布局字段使用实时 tiling 结果。
-        OP_LOGD(context_->GetNodeName(), "Skip knowledge tiling for direct FRACTAL_Z.");
+        OP_LOGD(context_->GetNodeName(), "skip knowledge tiling for direct FRACTAL_Z.");
         return false;
     }
     std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = GetKnowledgeTiling();
@@ -1401,7 +1396,7 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
     }
 
     uint64_t bL1Size = 0;
-    const bool isDirectFz = IsDirectFz();
+    const bool isDirectFz = IsSocVersionFuse(context_) && IsDirectFz();
     if (isDirectFz) {
         uint64_t bMatrixByteSize = 0;
         if (!ValidateDirectFzB1Copy(l1Params, l0Params, bMatrixByteSize)) {
@@ -1422,7 +1417,7 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
     uint64_t a1PixelNum = static_cast<uint64_t>(CalFmapH(l0Params.baseM, isL1SplitHk)) * runInfo_.dedy_w *
                           runInfo_.stride_w * coutNum;
     if (tilingRunInfo_.tilingHkWkMode == TILING_HK_WK) {
-        // HkWk 切分的 A1 上限为 256 个像素。
+        // 切hkwk时, 无需加载完整wo, 且此时最大baseM为256,切hk时，wi=1特殊场景
         a1PixelNum = BASIC_BLOCK_SIZE_256 * coutNum;
     }
     uint64_t aL1Size = a1PixelNum * dtypeByteL0a_ * l1Params.al1Pbuffer;
