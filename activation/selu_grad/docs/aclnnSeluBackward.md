@@ -96,7 +96,7 @@ aclnnStatus aclnnSeluBackward(
       <td>输入</td>
       <td>表示Selu计算输出的梯度，公式中的∂E/∂X。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型、shape需要与result，gradInput一致。</li></ul></td>
-      <td>FLOAT、FLOAT16、INT32、INT8、UINT8、BFLOAT16</td>
+      <td>FLOAT、FLOAT16、INT32、INT8、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
       <td>√</td>
@@ -106,7 +106,7 @@ aclnnStatus aclnnSeluBackward(
       <td>输入</td>
       <td>表示Selu计算的正向输出，公式中的y。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型、shape需要与gradOutput，gradInput一致。</li></ul></td>
-      <td>FLOAT、FLOAT16、INT32、INT8、UINT8、BFLOAT16</td>
+      <td>FLOAT、FLOAT16、INT32、INT8、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
       <td>√</td>
@@ -116,7 +116,7 @@ aclnnStatus aclnnSeluBackward(
       <td>输出</td>
       <td>表示Selu计算输入的梯度，公式中的∂E/∂X。</td>
       <td>数据类型、shape需要与gradOutput，result一致。</td>
-      <td>FLOAT、FLOAT16、INT32、INT8、UINT8、BFLOAT16</td>
+      <td>FLOAT、FLOAT16、INT32、INT8、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
       <td>√</td>
@@ -147,10 +147,6 @@ aclnnStatus aclnnSeluBackward(
    <!-- npu="910,310p" id7 -->
    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16、INT32、INT8。
    <!-- end id7 -->
-
-   <!-- npu="950" id8 -->
-   - <term>Ascend 950PR/Ascend 950DT</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16、INT32、INT8、UINT8。
-   <!-- end id8 -->
 
 - **返回值：**
 

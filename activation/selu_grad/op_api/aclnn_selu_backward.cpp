@@ -20,7 +20,6 @@
 #include "opdev/platform.h"
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
-#include "op_api/aclnn_util.h"
 
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
@@ -39,15 +38,9 @@ static inline const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT32, op::DataType::DT_INT8,
     op::DataType::DT_BF16};
 
-static inline const std::initializer_list<op::DataType> ASCEND950_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16,
-    op::DataType::DT_INT32, op::DataType::DT_INT8, op::DataType::DT_UINT8};
-
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
-        return ASCEND950_DTYPE_SUPPORT_LIST;
-    } else if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
+    if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
         GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
         return ASCEND910B_DTYPE_SUPPORT_LIST;
     } else {

@@ -30,7 +30,7 @@ protected:
 
 TEST_F(selu_backward_test, test_selubackward_dataType_error)
 {
-    vector<aclDataType> ValidList = {ACL_DT_UNDEFINED, ACL_INT16,  ACL_INT64,
+    vector<aclDataType> ValidList = {ACL_DT_UNDEFINED, ACL_INT16,  ACL_INT64,     ACL_UINT8,
                                      ACL_UINT16,       ACL_UINT32, ACL_UINT64,    ACL_DOUBLE,
                                      ACL_BOOL,         ACL_STRING, ACL_COMPLEX64, ACL_COMPLEX128};
 
@@ -226,18 +226,6 @@ TEST_F(selu_backward_test, test_selubackward_INT8)
     aclnnStatus getWorkspaceout = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(getWorkspaceout, ACLNN_SUCCESS);
     // ut.TestPrecision();
-}
-
-TEST_F(selu_backward_test, test_selubackward_UINT8)
-{
-    auto gradoutput = TensorDesc({2, 16}, ACL_UINT8, ACL_FORMAT_ND).ValueRange(0, 5);
-    auto result = TensorDesc({2, 16}, ACL_UINT8, ACL_FORMAT_ND).Precision(0.001, 0.001);
-    auto gradinput = TensorDesc({2, 16}, ACL_UINT8, ACL_FORMAT_ND);
-
-    auto ut = OP_API_UT(aclnnSeluBackward, INPUT(gradoutput, result), OUTPUT(gradinput));
-    uint64_t workspaceSize = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
 TEST_F(selu_backward_test, test_selubackward_larger_than_8_dim)
