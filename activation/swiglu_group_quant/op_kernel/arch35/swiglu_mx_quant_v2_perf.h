@@ -99,7 +99,11 @@ public:
         }
         // scale 在ub内连续写，拷出时采用Compact模式进行搬出
         int64_t scaleColNum = Policy::ScaleBufferCols(tilingData);
-        tBufPool.InitBuffer(scaleQue, DOUBLE_BUFFER_NUM, RoundUp<T2>(rowFactor_ * scaleColNum) * sizeof(T2));
+        if constexpr (IsSameType<T1, fp4x2_e2m1_t>::value || IsSameType<T1, fp4x2_e1m2_t>::value) {
+            tBufPool.InitBuffer(scaleQue, DOUBLE_BUFFER_NUM, RoundUp<T2>(rowFactor_ * scaleColNum) * sizeof(T2));
+        } else {
+            tBufPool.InitBuffer(scaleQue, DOUBLE_BUFFER_NUM, CeilDiv(rowFactor_ * scaleColNum, 64L) * 256);
+        }
 
         tBufPool.InitBuffer(yFp32Buf, rowFactor_ * RoundUp<float>(dFactor_) * sizeof(float));
         tBufPool.InitBuffer(invScaleBuf,
