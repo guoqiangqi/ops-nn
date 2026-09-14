@@ -2,14 +2,14 @@
 
 ## 产品支持情况
 
-| 产品                                              | 是否支持 |
-|:------------------------------------------------| :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>          |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>    |    ×     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>    |    ×     |
-| <term>Atlas 200I/500 A2 推理产品</term>             |    ×     |
-| <term>Atlas 推理系列产品</term>                       |    ×     |
-| <term>Atlas 训练系列产品</term>                       |    ×     |
+|产品             |  是否支持  |
+|:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     ×    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     ×    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>     |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
@@ -26,32 +26,33 @@
 
 - 计算公式：
 
-设 `T` 为本 rank token 数，`N` 为 attention head 数，`D` 为 value head dim，`K = N×D`。
+  设 `T` 为本 rank token 数，`N` 为 attention head 数，`D` 为 value head dim，$\sigma$ 为 sigmoid 函数。
 
-$$
-s_g=\sigma(z_g),\qquad s_l=\sigma(z_l),\qquad \sigma(z)=\frac{1}{1+e^{-z}}
-$$
+  $$
+  s_g=\sigma(z_g),\qquad s_l=\sigma(z_l)
+  $$
 
-$$
-\frac{\partial L}{\partial O_g}=G\odot s_g,\qquad \frac{\partial L}{\partial O_l}=G\odot s_l
-$$
+  $$
+  \frac{\partial L}{\partial O_g}=G\odot s_g,\qquad \frac{\partial L}{\partial O_l}=G\odot s_l
+  $$
 
-$$
-\frac{\partial L}{\partial z_g}=\Bigl(\sum_d G\odot O_g\Bigr)\odot s_g\odot(1-s_g),\qquad
-\frac{\partial L}{\partial z_l}=\Bigl(\sum_d G\odot O_l\Bigr)\odot s_l\odot(1-s_l)
-$$
+  $$
+  \frac{\partial L}{\partial z_g}=\Bigl(\sum_d G\odot O_g\Bigr)\odot s_g\odot(1-s_g),\qquad
+  \frac{\partial L}{\partial z_l}=\Bigl(\sum_d G\odot O_l\Bigr)\odot s_l\odot(1-s_l)
+  $$
 
-其中上游梯度 $G=\partial L/\partial O$，`sum_d` **只沿 head_dim `D` 归约**，不能跨 token 或
-head 归约。归约在 FP32 累加。
+  其中上游梯度 $G=\partial L/\partial O$ 为 `grad_merged`，$z_g$、$z_l$ 为 gate logits，
+  $O_g$、$O_l$ 为两路 Attention 输出；`sum_d` **只沿 head_dim `D` 归约**，不能跨 token 或
+  head 归约。归约在 FP32 累加。
 
 ## 参数说明
 
-<table style="table-layout: fixed; width: 1200px"><colgroup>
-  <col style="width: 100px">
-  <col style="width: 150px">
-  <col style="width: 420px">
+<table style="undefined;table-layout: fixed; width: 1200px"><colgroup>
+  <col style="width: 170px">
   <col style="width: 120px">
-  <col style="width: 410px">
+  <col style="width: 500px">
+  <col style="width: 180px">
+  <col style="width: 90px">
   </colgroup>
   <thead>
     <tr>
@@ -66,35 +67,35 @@ head 归约。归约在 FP32 累加。
       <td>grad_merged</td>
       <td>输入</td>
       <td>输出投影反传到 gate merge 的梯度，对应公式中的 G，shape 为 [T, N, D]。</td>
-      <td>BF16、FP16</td>
+      <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>global_attn</td>
       <td>输入</td>
       <td>前向 Global/CLA 分支 Attention 输出，shape 为 [T, N, D]。</td>
-      <td>BF16、FP16</td>
+      <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>local_attn</td>
       <td>输入</td>
       <td>前向 Local/SWA 分支 Attention 输出，shape 为 [T, N, D]。</td>
-      <td>BF16、FP16</td>
+      <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>global_gate_logits</td>
       <td>输入</td>
       <td>前向 Global gate 的 logits（Sigmoid 前值），shape 为 [T, N]。</td>
-      <td>BF16、FP16</td>
+      <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>local_gate_logits</td>
       <td>输入</td>
       <td>前向 Local gate 的 logits（Sigmoid 前值），shape 为 [T, N]。</td>
-      <td>BF16、FP16</td>
+      <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -142,18 +143,10 @@ head 归约。归约在 FP32 累加。
 - 支持非连续 Tensor；
 - 计算确定性：分核固定、核内归约顺序固定，同输入同输出。
 
-## 调用示例
+## 调用说明
 
-```python
-import torch
-import torch_npu
-from cann_ops_nn.ops.activation import cla_gate_backward
-
-# 反向：等价 golden（autograd 语义）
-grad_global_attn_out, grad_local_attn_out, grad_global_gate_logits_out, grad_local_gate_logits_out = \
-    cla_gate_backward(
-        grad_merged, global_attn, local_attn,
-        global_gate_logits, local_gate_logits,
-        input_attn_layout="TND",
-    )
-```
+| 调用方式 | 调用样例 | 说明 |
+|---|---|---|
+| aclnn调用 | [test_aclnn_cla_gate_backward](./examples/test_aclnn_cla_gate_backward.cpp) | 通过[aclnnClaGateBackward](./docs/aclnnClaGateBackward.md)接口方式调用ClaGateBackward算子。 |
+| 图模式调用 | - | 通过[算子IR](./op_graph/cla_gate_backward_proto.h)构图方式调用ClaGateBackward算子。 |
+| PyTorch API | - | 通过[cla_gate_backward](./docs/torchapi_cla_gate_backward.md)接口调用ClaGateBackward算子。 |
