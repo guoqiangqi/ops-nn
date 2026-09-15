@@ -43,10 +43,9 @@ static inline ClaGateBackwardOut ClaGateBackwardAiCore(const aclTensor* gradMerg
         OP_INPUT(gradMerged, globalAttn, localAttn, globalGateLogits, localGateLogits),
         OP_OUTPUT(gradGlobalAttnOut, gradLocalAttnOut, gradGlobalGateLogitsOut, gradLocalGateLogitsOut),
         OP_ATTR(inputAttnLayoutStr));
-    if (ret != ACL_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ClaGateBackwardAiCore ADD_TO_LAUNCHER_LIST_AICORE failed.");
-        return {nullptr, nullptr, nullptr, nullptr};
-    }
+    OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACL_SUCCESS,
+                                         return (ClaGateBackwardOut{nullptr, nullptr, nullptr, nullptr}),
+                                         "ClaGateBackwardAiCore ADD_TO_LAUNCHER_LIST_AICORE failed.");
     return {const_cast<aclTensor*>(gradGlobalAttnOut), const_cast<aclTensor*>(gradLocalAttnOut),
             const_cast<aclTensor*>(gradGlobalGateLogitsOut), const_cast<aclTensor*>(gradLocalGateLogitsOut)};
 }
@@ -62,13 +61,11 @@ ClaGateBackwardOut ClaGateBackward(const aclTensor* gradMerged, const aclTensor*
                                                          globalGateLogits->GetDataType());
     auto gradLocalGateLogitsOut = executor->AllocTensor(localGateLogits->GetViewShape(),
                                                         localGateLogits->GetDataType());
-    if (gradGlobalAttnOut == nullptr || gradLocalAttnOut == nullptr || gradGlobalGateLogitsOut == nullptr ||
-        gradLocalGateLogitsOut == nullptr) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "alloc out tensor failed.");
-        return {nullptr, nullptr, nullptr, nullptr};
-    }
+    OP_CHECK_NULL(gradGlobalAttnOut, return (ClaGateBackwardOut{nullptr, nullptr, nullptr, nullptr}));
+    OP_CHECK_NULL(gradLocalAttnOut, return (ClaGateBackwardOut{nullptr, nullptr, nullptr, nullptr}));
+    OP_CHECK_NULL(gradGlobalGateLogitsOut, return (ClaGateBackwardOut{nullptr, nullptr, nullptr, nullptr}));
+    OP_CHECK_NULL(gradLocalGateLogitsOut, return (ClaGateBackwardOut{nullptr, nullptr, nullptr, nullptr}));
 
-    // 本算子仅交付 A5/ascend950 AICore，无 AICPU fallback；dtype 已由 aclnn 层校验。
     return ClaGateBackwardAiCore(gradMerged, globalAttn, localAttn, globalGateLogits, localGateLogits,
                                  inputAttnLayout, gradGlobalAttnOut, gradLocalAttnOut, gradGlobalGateLogitsOut,
                                  gradLocalGateLogitsOut, executor);

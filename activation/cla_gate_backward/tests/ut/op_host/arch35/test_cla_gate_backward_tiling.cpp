@@ -267,27 +267,22 @@ TEST_F(ClaGateBackwardTiling, fp16_head128)
     ExpectTilingConsistent(tiling);
 }
 
-// grad_merged 传 [T, N*D] 等价 view（rank=2，元素数一致）。
-TEST_F(ClaGateBackwardTiling, grad_merged_2d_view)
+// grad_merged 仅支持 [T, N, D]：传 [T, N*D] 等价 view（rank=2）应被拦截。
+TEST_F(ClaGateBackwardTiling, reject_grad_merged_2d_view)
 {
     ClaGateBackwardTilingData tiling{};
     ASSERT_EQ(RunTiling(MakeShape({8, 16384}), MakeShape({8, 64, 256}), MakeShape({8, 64, 256}), MakeShape({8, 64}),
                         MakeShape({8, 64}), tiling),
-              ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.totalHeads, 8 * 64);
-    EXPECT_EQ(tiling.headDim, 256);
-    ExpectTilingConsistent(tiling);
+              ge::GRAPH_FAILED);
 }
 
-// gate logits 支持 [T, N, 1] 三维形态。
-TEST_F(ClaGateBackwardTiling, gate_logits_3d)
+// gate logits 仅支持 [T, N] 二维：[T, N, 1] 应被拦截。
+TEST_F(ClaGateBackwardTiling, gate_logits_3d_rejected)
 {
     ClaGateBackwardTilingData tiling{};
     ASSERT_EQ(RunTiling(MakeShape({8, 64, 256}), MakeShape({8, 64, 256}), MakeShape({8, 64, 256}),
                         MakeShape({8, 64, 1}), MakeShape({8, 64, 1}), tiling),
-              ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.totalHeads, 8 * 64);
-    ExpectTilingConsistent(tiling);
+              ge::GRAPH_FAILED);
 }
 
 // input_attn_layout 缺省（未挂属性）时按 "TND" 处理。

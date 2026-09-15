@@ -10,7 +10,7 @@
 
 /*!
  * \file aclnn_cla_gate_backward.cpp
- * \brief ClaGateBackward level2 aclnn entry.
+ * \brief
  */
 #include "aclnn_cla_gate_backward.h"
 #include "cla_gate_backward.h"
@@ -35,17 +35,9 @@ extern "C" {
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-constexpr const char* LAYOUT_TND = "TND";
-
-static bool CheckLayoutValid(const char* inputAttnLayout)
-{
-    // inputAttnLayout 当前仅支持 "TND"。
-    if (inputAttnLayout == nullptr || std::strcmp(inputAttnLayout, LAYOUT_TND) == 0) {
-        return true;
-    }
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "inputAttnLayout only supports \"TND\", but got %s.", inputAttnLayout);
-    return false;
-}
+// 输入张量维度：三路 attention 为 [T, N, D]，gate logits 为 [T, N]。
+constexpr size_t TND_DIM_NUM = 3;
+constexpr size_t GATE_LOGITS_DIM_NUM = 2;
 
 static bool CheckNotNull(const aclTensor* gradMerged, const aclTensor* globalAttn, const aclTensor* localAttn,
                          const aclTensor* globalGateLogits, const aclTensor* localGateLogits,
@@ -77,17 +69,14 @@ static bool CheckDtypeValid(const aclTensor* gradMerged, const aclTensor* global
     OP_CHECK_DTYPE_NOT_SUPPORT(localGateLogits, DTYPE_SUPPORT_LIST, return false);
 
     // 高进高出：5 路输入同 dtype，输出与对应输入一致
-    auto gradDtype = gradMerged->GetDataType();
-    OP_CHECK(globalAttn->GetDataType() == gradDtype && localAttn->GetDataType() == gradDtype &&
-                 globalGateLogits->GetDataType() == gradDtype &&
-                 localGateLogits->GetDataType() == gradDtype,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "all input dtype must be the same as gradMerged."),
-             return false);
-    OP_CHECK(gradGlobalAttnOut->GetDataType() == gradDtype && gradLocalAttnOut->GetDataType() == gradDtype &&
-                 gradGlobalGateLogitsOut->GetDataType() == gradDtype &&
-                 gradLocalGateLogitsOut->GetDataType() == gradDtype,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "all output dtype must be the same as gradMerged."),
-             return false);
+    OP_CHECK_DTYPE_NOT_SAME(globalAttn, gradMerged, return false);
+    OP_CHECK_DTYPE_NOT_SAME(localAttn, gradMerged, return false);
+    OP_CHECK_DTYPE_NOT_SAME(globalGateLogits, gradMerged, return false);
+    OP_CHECK_DTYPE_NOT_SAME(localGateLogits, gradMerged, return false);
+    OP_CHECK_DTYPE_NOT_SAME(gradGlobalAttnOut, gradMerged, return false);
+    OP_CHECK_DTYPE_NOT_SAME(gradLocalAttnOut, gradMerged, return false);
+    OP_CHECK_DTYPE_NOT_SAME(gradGlobalGateLogitsOut, globalGateLogits, return false);
+    OP_CHECK_DTYPE_NOT_SAME(gradLocalGateLogitsOut, localGateLogits, return false);
     return true;
 }
 
@@ -97,19 +86,14 @@ static bool CheckShapeValid(const aclTensor* gradMerged, const aclTensor* global
                             const aclTensor* gradGlobalGateLogitsOut, const aclTensor* gradLocalGateLogitsOut)
 {
     // gradMerged 必须为 3 维 [T, N, D]
-    OP_CHECK(gradMerged->GetViewShape().GetDimNum() == 3,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradMerged must be 3D [T, N, D]."), return false);
+    OP_CHECK_WRONG_DIMENSION(gradMerged, TND_DIM_NUM, return false);
     // 三路 TND 输入 shape 必须完全相同
     OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(globalAttn, gradMerged->GetViewShape(), return false);
     OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(localAttn, gradMerged->GetViewShape(), return false);
 
     // gate logits 必须为 2 维 [T, N]
-    OP_CHECK(globalGateLogits->GetViewShape().GetDimNum() == 2,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "globalGateLogits must be 2D [T, N]."), return false);
+    OP_CHECK_WRONG_DIMENSION(globalGateLogits, GATE_LOGITS_DIM_NUM, return false);
     OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(localGateLogits, globalGateLogits->GetViewShape(), return false);
-    OP_CHECK(globalGateLogits->GetViewShape().GetDim(0) == gradMerged->GetViewShape().GetDim(0) &&
-                 globalGateLogits->GetViewShape().GetDim(1) == gradMerged->GetViewShape().GetDim(1),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gate logits [T, N] must match gradMerged."), return false);
 
     // 输出 shape 与对应输入一致
     OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(gradGlobalAttnOut, gradMerged->GetViewShape(), return false);
@@ -122,7 +106,7 @@ static bool CheckShapeValid(const aclTensor* gradMerged, const aclTensor* global
 
 static aclnnStatus CheckParams(const aclTensor* gradMerged, const aclTensor* globalAttn, const aclTensor* localAttn,
                               const aclTensor* globalGateLogits, const aclTensor* localGateLogits,
-                              const char* inputAttnLayout, const aclTensor* gradGlobalAttnOut,
+                              const aclTensor* gradGlobalAttnOut,
                               const aclTensor* gradLocalAttnOut, const aclTensor* gradGlobalGateLogitsOut,
                               const aclTensor* gradLocalGateLogitsOut)
 {
@@ -135,12 +119,6 @@ static aclnnStatus CheckParams(const aclTensor* gradMerged, const aclTensor* glo
     CHECK_RET(CheckShapeValid(gradMerged, globalAttn, localAttn, globalGateLogits, localGateLogits, gradGlobalAttnOut,
                               gradLocalAttnOut, gradGlobalGateLogitsOut, gradLocalGateLogitsOut),
               ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckLayoutValid(inputAttnLayout), ACLNN_ERR_PARAM_INVALID);
-
-    // 不支持空 Tensor
-    OP_CHECK(!gradMerged->IsEmpty() && !globalAttn->IsEmpty() && !localAttn->IsEmpty() &&
-                 !globalGateLogits->IsEmpty() && !localGateLogits->IsEmpty(),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ClaGateBackward does not support empty tensor."), return ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
@@ -157,7 +135,7 @@ aclnnStatus aclnnClaGateBackwardGetWorkspaceSize(
                    DFX_IN(gradMerged, globalAttn, localAttn, globalGateLogits, localGateLogits, inputAttnLayout),
                    DFX_OUT(gradGlobalAttnOut, gradLocalAttnOut, gradGlobalGateLogitsOut, gradLocalGateLogitsOut));
 
-    auto ret = CheckParams(gradMerged, globalAttn, localAttn, globalGateLogits, localGateLogits, inputAttnLayout,
+    auto ret = CheckParams(gradMerged, globalAttn, localAttn, globalGateLogits, localGateLogits,
                            gradGlobalAttnOut, gradLocalAttnOut, gradGlobalGateLogitsOut, gradLocalGateLogitsOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 

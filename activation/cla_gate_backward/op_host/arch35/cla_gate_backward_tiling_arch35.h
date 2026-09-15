@@ -10,9 +10,7 @@
 
 /*!
  * \file cla_gate_backward_tiling_arch35.h
- * \brief Host-side tiling declarations for ClaGateBackward (arch35 / Ascend950)
- *
- * 所有 tiling 相关函数与变量封装在 ClaGateBackwardTiling 类中（不继承 TilingBase）。
+ * \brief
  */
 
 #ifndef CLA_GATE_BACKWARD_TILING_ARCH35_H
@@ -58,7 +56,6 @@ struct ClaGateBackwardTilingParam {
     int64_t tailCoreHeadsPerLoop{0};
     int64_t reduceTmpSize{0};
     int64_t workspaceSize{0};
-    int64_t dtypeSize{2};
 };
 
 class ClaGateBackwardTiling {
@@ -108,20 +105,47 @@ private:
     static constexpr int64_t ATTR_INPUT_ATTN_LAYOUT = 0;
     static constexpr const char* LAYOUT_TND = "TND";
 
-    static constexpr int64_t MIN_RANK = 2;
-    static constexpr int64_t MAX_RANK = 8;
-
-    // 4KB 单次搬入下限（详设第一节）。
+    // 4KB 单次搬入下限。
     static constexpr int64_t MIN_COPY_BYTES = 4 * 1024;
-    // UB 预留（详设按 248KB 预算，对应 UB=256KB 预留 8KB）。
+    // UB 预留。
     static constexpr int64_t UB_RESERVED_BYTES = 8 * 1024;
     // 256B（向量寄存器宽度）对齐粒度。
     static constexpr int64_t ALIGN_BYTES = 256;
+    // 32B 对齐粒度（与 kernel AlignUpI(..., 32) 一致）。
+    static constexpr int64_t ALIGN_BYTES_32B = 32;
     // ReduceSum(AR) tmp 最小分配字节数。
     static constexpr int64_t MIN_REDUCE_TMP_BYTES = 32;
     // FP32 lane 数 = 256B / 4B。
     static constexpr int64_t VEC_LANES_FP32 = 64;
     static constexpr int64_t SYSTEM_WORKSPACE = 16 * 1024 * 1024;
+
+    // BF16/FP16 元素字节数（与 kernel sizeof(T) 一致）。
+    static constexpr int64_t DTYPE_BYTES = 2;
+    // 支持的 head_dim（归约轴 D）。
+    static constexpr int64_t HEAD_DIM_128 = 128;
+    static constexpr int64_t HEAD_DIM_256 = 256;
+    // 输入张量维度：三路 attention 为 [T, N, D]，gate logits 为 [T, N]。
+    static constexpr size_t TND_DIM_NUM = 3;
+    static constexpr size_t GATE_LOGITS_DIM_NUM = 2;
+    // [T, N, D] / [T, N] 各维下标。
+    static constexpr size_t DIM_T = 0;
+    static constexpr size_t DIM_N = 1;
+    static constexpr size_t DIM_D = 2;
+
+    // UB 预算系数（与 kernel Init 的 InitBuffer 一一对应）：
+    //   TND 区：10 个 b16 buffer（inQueGradMerge 2 + inQueO 4 + outQueGradO 4）
+    //           + 2 个 fp32 buffer（gradMergeFp32 + outFp32）；
+    //   标量区：4 个 b16 buffer（inQueZ/outQueGradZ 各 2 半段）
+    //           + 4 个 fp32 buffer（sigmoidG/L、reduceG/L）。
+    static constexpr int64_t TND_B16_BUF_NUM = 10;
+    static constexpr int64_t TND_FP32_BUF_NUM = 2;
+    static constexpr int64_t SCALAR_B16_BUF_NUM = 4;
+    static constexpr int64_t SCALAR_FP32_BUF_NUM = 4;
+    // batch 初值系数（忽略对齐与 reduceTmp 的下界，由 buffer 系数折算）。
+    static constexpr int64_t BATCH_INIT_TND_COEF =
+        TND_B16_BUF_NUM * DTYPE_BYTES + TND_FP32_BUF_NUM * static_cast<int64_t>(sizeof(float));
+    static constexpr int64_t BATCH_INIT_SCALAR_COEF =
+        SCALAR_B16_BUF_NUM * DTYPE_BYTES + SCALAR_FP32_BUF_NUM * static_cast<int64_t>(sizeof(float));
 
     static const std::set<ge::DataType> INPUT_SUPPORT_DTYPE_SET;
 
