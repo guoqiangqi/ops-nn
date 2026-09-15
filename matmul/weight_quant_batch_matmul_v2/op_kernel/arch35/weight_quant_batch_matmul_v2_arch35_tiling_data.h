@@ -106,7 +106,7 @@ struct WeightQuantBatchMatmulV2ASWTilingDataParams {
 
 #pragma pack(push, 8)
 // ASW cmct kernel 的基础 tiling 结构
-struct WqbmmV2AswBasicTilingData {
+struct alignas(8) WqbmmV2AswBasicTilingData {
     uint32_t usedCoreNum = 0;
     uint32_t m = 0;
     uint32_t n = 0;
