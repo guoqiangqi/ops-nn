@@ -126,4 +126,4 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| 图模式调用 | [test_geir_layer_norm](./examples/test_geir_layer_norm.cpp)   | 通过[算子IR](./op_graph/layer_norm_proto.h)构图方式调用LayerNorm算子。 |
+| 图模式调用 | [test_geir_layer_norm](./examples/test_geir_layer_norm.cpp)   | 通过[Ascend IR](./docs/ascendirLayerNorm.md)构图方式调用LayerNorm算子。 |
