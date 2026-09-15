@@ -26,15 +26,13 @@ extern "C" __global__ __aicore__ void swiglu_group_quant_with_dual_axis(GM_ADDR 
     const int64_t originalOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
     TPipe pipe;
     if (TILING_KEY_IS(1)) {
-        if ((tilingData.flags & SwigluGroupQuantWithDualAxisKernel::kOutputOriginFlag) != 0) {
-            SwigluGroupQuantWithDualAxisKernel::SwigluGroupQuantWithDualAxis<DTYPE_X, DTYPE_Y1, true> op;
-            op.Init(x, weight, groupIndex, y1, mxScale1, y2, mxScale2, yOrigin, &tilingData, &pipe);
-            op.Process();
-        } else {
-            SwigluGroupQuantWithDualAxisKernel::SwigluGroupQuantWithDualAxis<DTYPE_X, DTYPE_Y1, false> op;
-            op.Init(x, weight, groupIndex, y1, mxScale1, y2, mxScale2, yOrigin, &tilingData, &pipe);
-            op.Process();
-        }
+        SwigluGroupQuantWithDualAxisKernel::SwigluGroupQuantWithDualAxis<DTYPE_X, DTYPE_Y1, false> op;
+        op.Init(x, weight, groupIndex, y1, mxScale1, y2, mxScale2, yOrigin, &tilingData, &pipe);
+        op.Process();
+    } else if (TILING_KEY_IS(2)) {
+        SwigluGroupQuantWithDualAxisKernel::SwigluGroupQuantWithDualAxis<DTYPE_X, DTYPE_Y1, true> op;
+        op.Init(x, weight, groupIndex, y1, mxScale1, y2, mxScale2, yOrigin, &tilingData, &pipe);
+        op.Process();
     }
     AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(originalOverflowMode);
 }
