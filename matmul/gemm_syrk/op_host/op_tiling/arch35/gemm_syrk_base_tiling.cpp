@@ -68,29 +68,65 @@ ge::graphStatus GemmSyrkBaseTiling::DoOpTiling()
     //      (nL1Iter == 1, no handshake mismatch) and its baseM/baseN row
     //      clamps for both tiles, and keeps the L1 slot sizing symmetric for
     //      the transposed (transpose_x) storage.
-    //   2. baseM * baseN * sizeof(float) <= l0cSize / 4: the UB epilogue area
-    //      hosts TWO fp32 accumulator images of the single L0C slot -- the
-    //      (i, j) ND image for AIV sub-block 0 and the (j, i) DN-transposed
-    //      image for sub-block 1 (both fixpiped from one L0C half-slot) -- so
-    //      one accumulator footprint must fit a quarter of L0C to leave UB
-    //      room for both AIVs' staging. With baseM == baseN this bounds the
-    //      symmetric block by floor16(sqrt(l0cSize / 4 / sizeof(float))).
+    //   2. baseM * baseN * sizeof(float) <= l0cSize / 2: the single L0C
+    //      accumulator lives in one L0C half-slot (BufferManager<4,4,2> slots,
+    //      same per-slot budget as the fmm matmul block). The two fp32 UB
+    //      images (ND for AIV sub-block 0, DN-transposed for sub-block 1) are
+    //      per-sub-block: each fixpipe targets its own sub via
+    //      l0c_to_ub_params.sub_block_id, so one AIV's UB only hosts ONE
+    //      image -- the binding UB budget is image + epilogue staging + 2KB
+    //      scratch <= TOTAL_UB_SIZE (248KB on DAV_3510), which a 176x176 fp32
+    //      image (121KB) + 126KB staging satisfies. With baseM == baseN this
+    //      bounds the symmetric block by floor16(sqrt(l0cSize / 2 / sizeof(float))).
     //   3. mTailCnt == nTailCnt == 1: no per-core tail splitting of a pair tile.
     //   4. The block stays 16-aligned so the padded NZ images match the L1
-    //      slot size estimates. No L0C double buffering is needed: each
+    //      slot size estimates (A+B per L1 stage: 2 * baseBlock * kL1 * 2B
+    //      must fit an L1 half). No L0C double buffering is needed: each
     //      slot's single L0C accumulator is fixpiped out twice (nz2nd +
     //      nz2dn) to the two AIV sub-blocks.
     constexpr uint64_t syrkBlockAlign = 16UL;
     const uint64_t mAlign = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16);
     const uint64_t nAlign = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
-    const uint64_t mL1Now = std::min(mAlign, runInfo_.baseM * runInfo_.stepM);
-    const uint64_t nL1Now = std::min(nAlign, runInfo_.baseN * runInfo_.stepN);
-    const uint64_t l0cQuarterElems = compileInfo_.l0CSize / 4UL / sizeof(float);
+    const uint64_t l0cHalfSlotElems = compileInfo_.l0CSize / 2UL / sizeof(float);
     uint64_t l0cBlockCap = syrkBlockAlign;
-    while ((l0cBlockCap + syrkBlockAlign) * (l0cBlockCap + syrkBlockAlign) <= l0cQuarterElems) {
+    while ((l0cBlockCap + syrkBlockAlign) * (l0cBlockCap + syrkBlockAlign) <= l0cHalfSlotElems) {
         l0cBlockCap += syrkBlockAlign;
     }
-    uint64_t syrkBase = std::min({runInfo_.baseM, runInfo_.baseN, mL1Now, nL1Now, l0cBlockCap});
+    // The ASW baseM/baseN reflect the generic matmul's asymmetric trans
+    // heuristics (e.g. baseM=256 / baseN=128 for the both-trans case, chosen
+    // for L0-cache locality of the dense B operand) and are NOT syrk
+    // constraints: the symmetric square contract reshapes the layout anyway
+    // (stepM == stepN == 1, single nd2nz dual-view fetch). Bound the block by
+    // the real budgets instead:
+    //   - L0C half-slot accumulator: l0cBlockCap (above);
+    //   - L0A/L0B slot: one L0 step loads baseBlock x baseK A-tile and
+    //     baseK x baseBlock B-tile, each must fit one half of the 64KB L0A
+    //     (resp. L0B): baseBlock * baseK <= l0aSize / 2 / dtypeSize. The ASW
+    //     baseK varies per shape (64/128/256); without this clamp a relaxed
+    //     baseBlock overflows the L0 slot and faults the aicore.
+    //   - L1 stage budget: SYRK_L1_STAGES == 2, one stage hosts the A+B pair
+    //     images (2 * baseBlock * kL1 * dtype) within an L1 half.
+    constexpr uint64_t syrkDtypeBytes = 2UL; // A is fp16/bf16
+    const uint64_t kL1ForBudget = std::max<uint64_t>(runInfo_.baseK * runInfo_.stepKa, syrkBlockAlign);
+    uint64_t l1BlockCap = compileInfo_.l1Size / 2UL / (2UL * syrkDtypeBytes * kL1ForBudget);
+    l1BlockCap = (l1BlockCap / syrkBlockAlign) * syrkBlockAlign;
+    uint64_t l0BlockCap = compileInfo_.l0ASize / 2UL / syrkDtypeBytes / runInfo_.baseK;
+    l0BlockCap = (l0BlockCap / syrkBlockAlign) * syrkBlockAlign;
+    //   - Wave-aware bound: the upper-triangle slot count is nB*(nB+1)/2 with
+    //     nB = ceil(m/block). Enlarging the block past the one-wave point only
+    //     idles AICs (bigger per-slot cube, fewer busy cores), while shrinking
+    //     below it tips into a second wave. Take the largest nB whose slot
+    //     count still fits usedCoreNum and the smallest 16-aligned block for
+    //     that nB: most busy cores at the minimum one-wave slot cube.
+    uint64_t waveN = 1;
+    while ((waveN + 1) * (waveN + 2) / 2 <= runInfo_.usedCoreNum) {
+        ++waveN;
+    }
+    uint64_t waveBlockCap = ops::CeilAlign(ops::CeilDiv(mAlign, waveN), syrkBlockAlign);
+    OP_LOGI("GemmSyrk", "syrk clamp inputs: baseM=%lu baseN=%lu stepM=%lu stepN=%lu baseK=%lu kL1=%lu l0cBlockCap=%lu l1BlockCap=%lu l0BlockCap=%lu waveBlockCap=%lu",
+            runInfo_.baseM, runInfo_.baseN, runInfo_.stepM, runInfo_.stepN, runInfo_.baseK, kL1ForBudget,
+            l0cBlockCap, l1BlockCap, l0BlockCap, waveBlockCap);
+    uint64_t syrkBase = std::min({mAlign, nAlign, l0cBlockCap, l1BlockCap, l0BlockCap, waveBlockCap});
     syrkBase -= syrkBase % syrkBlockAlign;
     syrkBase = std::max(syrkBase, syrkBlockAlign);
     runInfo_.baseM = syrkBase;
