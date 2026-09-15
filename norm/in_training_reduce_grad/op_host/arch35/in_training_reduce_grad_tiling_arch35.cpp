@@ -52,8 +52,9 @@ static bool CheckGroupDim(const std::vector<std::vector<int64_t>>& group, int64_
         if (ref == -1) {
             ref = v;
         } else if (v != ref) {
-            OP_LOGE("PadAndSqueeze", "dim %d broadcast incompatible: %s[%d] size %d != %d", (int)dimIdx, tag, (int)i,
-                    (int)v, (int)ref);
+            OP_LOGE("PadAndSqueeze", "dim %d broadcast incompatible: %s[%d] size %d != %d",
+                    static_cast<int32_t>(dimIdx), tag, static_cast<int32_t>(i), static_cast<int32_t>(v),
+                    static_cast<int32_t>(ref));
             return false;
         }
     }
@@ -77,7 +78,7 @@ static std::vector<std::vector<int64_t>> PadFront(const std::vector<std::vector<
 {
     std::vector<std::vector<int64_t>> out(shapes.size());
     for (size_t i = 0; i < shapes.size(); i++) {
-        out[i].assign(maxRank - (int64_t)shapes[i].size(), 1);
+        out[i].assign(maxRank - static_cast<int64_t>(shapes[i].size()), 1);
         out[i].insert(out[i].end(), shapes[i].begin(), shapes[i].end());
     }
     return out;
@@ -115,13 +116,13 @@ bool PadAndSqueeze(const std::vector<std::vector<int64_t>>& inputShapes,
                    std::vector<std::vector<int64_t>>& normalInputShapes,
                    std::vector<std::vector<int64_t>>& normalOutputShapes)
 {
-    int64_t numInputs = (int64_t)inputShapes.size();
-    int64_t numOutputs = (int64_t)outputShapes.size();
+    int64_t numInputs = static_cast<int64_t>(inputShapes.size());
+    int64_t numOutputs = static_cast<int64_t>(outputShapes.size());
     int64_t maxRank = 0;
     for (auto& s : inputShapes)
-        maxRank = std::max(maxRank, (int64_t)s.size());
+        maxRank = std::max(maxRank, static_cast<int64_t>(s.size()));
     for (auto& s : outputShapes)
-        maxRank = std::max(maxRank, (int64_t)s.size());
+        maxRank = std::max(maxRank, static_cast<int64_t>(s.size()));
     auto paddedIn = PadFront(inputShapes, maxRank);
     auto paddedOut = PadFront(outputShapes, maxRank);
     if (!CheckBroadcastShape(paddedIn, paddedOut, maxRank))
@@ -149,7 +150,7 @@ bool FindSplitAxis(const std::vector<int64_t>& maxBroShape, int64_t ubPerCore, i
     }
     int64_t perBufBytes = (ubPerCore / physNodes) & ~(ALIGN_BYTES - 1);
     int64_t perBufElems = perBufBytes / FLOAT_SIZE;
-    int64_t rank = (int64_t)maxBroShape.size();
+    int64_t rank = static_cast<int64_t>(maxBroShape.size());
     int64_t inner = 1;
     for (int64_t k = rank - 1; k >= 0; k--) {
         if (maxBroShape[k] * inner > perBufElems) {
@@ -191,7 +192,7 @@ bool MultiCoreSplit(const std::vector<int64_t>& maxBroShape, const SplitResult& 
 
 bool PrecomputeStrides(const std::vector<int64_t>& s, std::vector<int64_t>& strides)
 {
-    int64_t rank = (int64_t)s.size();
+    int64_t rank = static_cast<int64_t>(s.size());
     strides.assign(rank, 0);
     for (int64_t d = rank - 1; d >= 0; d--) {
         if (s[d] == 1) {
@@ -245,7 +246,7 @@ public:
             return ge::GRAPH_SUCCESS;
         }
 
-        int64_t dyRank = (int64_t)rawInputShapes_[0].size();
+        int64_t dyRank = static_cast<int64_t>(rawInputShapes_[0].size());
         int64_t num = ComputeNumElements(dyRank);
         auto ret = DoTilingAndSet<RANK_4>(num);
         if (ret != ge::GRAPH_SUCCESS)
@@ -332,27 +333,30 @@ private:
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, dyDesc);
         ge::DataType dyDtype = dyDesc->GetDataType();
         if (dyDtype != ge::DT_FLOAT16 && dyDtype != ge::DT_FLOAT) {
-            OP_LOGE(ctx_->GetNodeName(), "Unsupported dy dtype: %d", (int)dyDtype);
+            OP_LOGE(ctx_->GetNodeName(), "Unsupported dy dtype: %d", static_cast<int32_t>(dyDtype));
             return ge::GRAPH_FAILED;
         }
         auto xDesc = ctx_->GetInputDesc(1);
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, xDesc);
         if (xDesc->GetDataType() != dyDtype) {
-            OP_LOGE(ctx_->GetNodeName(), "x dtype (%d) != dy dtype (%d)", (int)xDesc->GetDataType(), (int)dyDtype);
+            OP_LOGE(ctx_->GetNodeName(), "x dtype (%d) != dy dtype (%d)", static_cast<int32_t>(xDesc->GetDataType()),
+                    static_cast<int32_t>(dyDtype));
             return ge::GRAPH_FAILED;
         }
         for (int i = 2; i < MAX_INPUT_SLOTS; i++) {
             auto desc = ctx_->GetInputDesc(i);
             OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
             if (desc->GetDataType() != ge::DT_FLOAT) {
-                OP_LOGE(ctx_->GetNodeName(), "Input %d dtype must be fp32, got %d", i, (int)desc->GetDataType());
+                OP_LOGE(ctx_->GetNodeName(), "Input %d dtype must be fp32, got %d", i,
+                        static_cast<int32_t>(desc->GetDataType()));
                 return ge::GRAPH_FAILED;
             }
         }
         auto pdxDesc = ctx_->GetOutputDesc(0);
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, pdxDesc);
         if (pdxDesc->GetDataType() != dyDtype) {
-            OP_LOGE(ctx_->GetNodeName(), "pd_x dtype (%d) != dy dtype (%d)", (int)pdxDesc->GetDataType(), (int)dyDtype);
+            OP_LOGE(ctx_->GetNodeName(), "pd_x dtype (%d) != dy dtype (%d)",
+                    static_cast<int32_t>(pdxDesc->GetDataType()), static_cast<int32_t>(dyDtype));
             return ge::GRAPH_FAILED;
         }
         dyDtype_ = dyDtype;
@@ -363,7 +367,7 @@ private:
     {
         auto& dy = rawInputShapes_[0];
         auto& x = rawInputShapes_[1];
-        int64_t dyRank = (int64_t)dy.size();
+        int64_t dyRank = static_cast<int64_t>(dy.size());
 
         if (dyRank != RANK_4) {
             OP_LOGE(ctx_->GetNodeName(), "rank(dy)=%ld, only rank=4 (NCHW/NHWC) is supported", dyRank);
@@ -376,8 +380,9 @@ private:
         }
 
         auto& varShape = rawInputShapes_[2];
-        if ((int64_t)varShape.size() != dyRank) {
-            OP_LOGE(ctx_->GetNodeName(), "variance rank (%d) != dy rank (%ld)", (int)varShape.size(), dyRank);
+        if (static_cast<int64_t>(varShape.size()) != dyRank) {
+            OP_LOGE(ctx_->GetNodeName(), "variance rank (%d) != dy rank (%ld)", static_cast<int32_t>(varShape.size()),
+                    dyRank);
             return ge::GRAPH_FAILED;
         }
         for (int i = 2; i < MAX_INPUT_SLOTS; i++) {
@@ -467,7 +472,7 @@ private:
         auto* tiling = ctx_->GetTilingData<INTrainingReduceGradTilingData<R>>();
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, tiling);
 
-        int64_t ubPerCore = (int64_t)ubSize_;
+        int64_t ubPerCore = static_cast<int64_t>(ubSize_);
         int64_t perBufBytes = (ubPerCore / PHYS_NODES) & ~(ALIGN_BYTES - 1);
 
         if (!in_training_reduce_grad::PadAndSqueeze(rawInputShapes_, rawOutputShapes_, maxBroShape_, normalInputShapes_,
@@ -475,7 +480,7 @@ private:
             OP_LOGE(ctx_->GetNodeName(), "PadAndSqueeze failed");
             return ge::GRAPH_FAILED;
         }
-        rank_ = (int64_t)maxBroShape_.size();
+        rank_ = static_cast<int64_t>(maxBroShape_.size());
         if (rank_ > R) {
             OP_LOGE(ctx_->GetNodeName(), "effective rank(%ld) > template rank(%ld)", rank_, R);
             return ge::GRAPH_FAILED;
@@ -486,7 +491,7 @@ private:
             return ge::GRAPH_FAILED;
         }
 
-        if (!in_training_reduce_grad::MultiCoreSplit(maxBroShape_, tiling->split, (int64_t)coreNum_,
+        if (!in_training_reduce_grad::MultiCoreSplit(maxBroShape_, tiling->split, static_cast<int64_t>(coreNum_),
                                                      tiling->multicore)) {
             OP_LOGE(ctx_->GetNodeName(), "MultiCoreSplit failed");
             return ge::GRAPH_FAILED;
@@ -496,8 +501,8 @@ private:
         tiling->numElements = num;
         tiling->format = format_;
 
-        int64_t numIn = (int64_t)normalInputShapes_.size();
-        int64_t numOut = (int64_t)normalOutputShapes_.size();
+        int64_t numIn = static_cast<int64_t>(normalInputShapes_.size());
+        int64_t numOut = static_cast<int64_t>(normalOutputShapes_.size());
 
         std::vector<std::vector<int64_t>> inStrides(numIn), outStrides(numOut);
         for (int64_t i = 0; i < numIn; i++)
@@ -529,10 +534,10 @@ private:
                 "maxBroShape=%s "
                 "split(axis=%ld aI=%ld aO=%ld aITail=%ld) "
                 "multi(cores=%ld tiles=%ld main=%ld coreTail=%ld) numIn=%ld numOut=%ld",
-                tiling->perBufBytes, tiling->numElements, rank_, (int)R, Arr2String(tiling->maxBroShape, R).c_str(),
-                tiling->split.axis, tiling->split.aI, tiling->split.aO, tiling->split.aITail,
-                tiling->multicore.numCores, tiling->multicore.totalTiles, tiling->multicore.tilesMain,
-                tiling->multicore.coresTail, numIn, numOut);
+                tiling->perBufBytes, tiling->numElements, rank_, static_cast<int32_t>(R),
+                Arr2String(tiling->maxBroShape, R).c_str(), tiling->split.axis, tiling->split.aI, tiling->split.aO,
+                tiling->split.aITail, tiling->multicore.numCores, tiling->multicore.totalTiles,
+                tiling->multicore.tilesMain, tiling->multicore.coresTail, numIn, numOut);
 
         return ge::GRAPH_SUCCESS;
     }
