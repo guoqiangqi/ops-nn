@@ -33,6 +33,8 @@ TILING_DATA_FIELD_DEF(int64_t, repeatAxisSize);
 TILING_DATA_FIELD_DEF(int64_t, totalRepeatSum);
 TILING_DATA_FIELD_DEF(int64_t, totalOutSize);
 TILING_DATA_FIELD_DEF(int64_t, isRepeatScalar);
+TILING_DATA_FIELD_DEF(int64_t, prefixInUb);
+TILING_DATA_FIELD_DEF(int64_t, ubPrefixN);
 TILING_DATA_FIELD_DEF(int64_t, scanChunkTotal);
 TILING_DATA_FIELD_DEF(int64_t, scanChunkRows);
 TILING_DATA_FIELD_DEF(int64_t, prefixOffset);
@@ -64,6 +66,7 @@ private:
     bool IsStrideContiguous();
     void CalcMainCopyPartition();
     void CalcScanPartition();
+    void CalcSmallMPartition();
     void CalcOutStrides();
 
 private:
@@ -76,6 +79,8 @@ private:
     int64_t usedCoreNum_{0};
     int64_t threadNum_{0};
     int64_t isRepeatScalar_{0};
+    int64_t prefixInUb_{0};
+    int64_t ubPrefixN_{0};
     int64_t scanChunkTotal_{0};
     int64_t scanChunkRows_{0};
     int64_t prefixOffset_{0};

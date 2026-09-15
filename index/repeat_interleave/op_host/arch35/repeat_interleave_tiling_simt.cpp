@@ -34,6 +34,12 @@ constexpr int64_t THREAD_NUM_MID = 1024;
 constexpr int64_t THREAD_NUM_MIN = 512;
 constexpr int64_t RANK_MID = 5;
 constexpr int64_t RANK_SMALL = 3;
+// 小M快速路径: prefix 冗余驻留 UB 的 M 上限(见方案一文档 §12)
+constexpr int64_t SMALL_M_PREFIX_UB_MAX = 2048;
+// warp 宽度(与 kernel 侧 SIMT_WARP_SIZE / 编译器内置 warpSize 一致)
+constexpr int64_t SIMT_WARP_SIZE = 32;
+// UB 中为参数区等预留的字节数(≥ kernel SIMT_PARAM_BUF_SIZE=128)
+constexpr int64_t SIMT_UB_RESERVED = 256;
 
 inline int64_t CeilDivInt64(int64_t a, int64_t b)
 {
@@ -192,6 +198,16 @@ void RepeatInterleaveTilingKernelSimt::CalcScanPartition()
     isRepeatScalar_ = (repeatShape_.GetDimNum() == 0 || repeatShape_.GetShapeSize() <= 1) ? 1 : 0;
 }
 
+void RepeatInterleaveTilingKernelSimt::CalcSmallMPartition()
+{
+    // 小M快速路径门控: prefix 每核冗余驻留 UB(buf M+1 项 + groupSums W 项), 见方案一文档 §12
+    int64_t warpNum = (threadNum_ + SIMT_WARP_SIZE - 1) / SIMT_WARP_SIZE;
+    int64_t ubNeed = (inputShape_.GetDim(axis_) + 1 + warpNum) * static_cast<int64_t>(sizeof(int64_t));
+    bool fitUb = (inputShape_.GetDim(axis_) <= SMALL_M_PREFIX_UB_MAX) && (ubNeed + SIMT_UB_RESERVED <= ubSize_);
+    prefixInUb_ = fitUb ? 1 : 0;
+    ubPrefixN_ = fitUb ? (inputShape_.GetDim(axis_) + 1) : 0;
+}
+
 ge::graphStatus RepeatInterleaveTilingKernelSimt::DoOpTiling()
 {
     OP_CHECK_IF(rank_ < 1 || rank_ > REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM,
@@ -211,6 +227,7 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::DoOpTiling()
     CalcOutStrides();
     CalcMainCopyPartition();
     CalcScanPartition();
+    CalcSmallMPartition();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -223,17 +240,25 @@ uint64_t RepeatInterleaveTilingKernelSimt::GetTilingKey() const
 
 ge::graphStatus RepeatInterleaveTilingKernelSimt::GetWorkspaceSize()
 {
-    // 用户区: [partials: G*8B] [prefix: (M+1)*8B] [rowMap: R*4B], 均 32B 对齐
-    int64_t partialsSize = AlignUpInt64(scanChunkTotal_ * static_cast<int64_t>(sizeof(int64_t)), ALIGN_32);
-    int64_t prefixSize = AlignUpInt64((inputShape_.GetDim(axis_) + 1) * static_cast<int64_t>(sizeof(int64_t)),
-                                      ALIGN_32);
     int64_t rowMapSize = AlignUpInt64(yShape_.GetDim(axis_) * static_cast<int64_t>(sizeof(int32_t)), ALIGN_32);
-    partialsOffset_ = 0;
-    prefixOffset_ = partialsSize;
-    rowMapOffset_ = partialsSize + prefixSize;
+    int64_t userSize = 0;
+    if (prefixInUb_ != 0) {
+        // 小M快速路径: prefix 每核驻留 UB, GM 用户区仅 rowMap
+        rowMapOffset_ = 0;
+        userSize = rowMapSize;
+    } else {
+        // 大M路径: [partials: G*8B] [prefix: (M+1)*8B] [rowMap: R*4B], 均 32B 对齐
+        int64_t partialsSize = AlignUpInt64(scanChunkTotal_ * static_cast<int64_t>(sizeof(int64_t)), ALIGN_32);
+        int64_t prefixSize = AlignUpInt64((inputShape_.GetDim(axis_) + 1) * static_cast<int64_t>(sizeof(int64_t)),
+                                          ALIGN_32);
+        partialsOffset_ = 0;
+        prefixOffset_ = partialsSize;
+        rowMapOffset_ = partialsSize + prefixSize;
+        userSize = partialsSize + prefixSize + rowMapSize;
+    }
 
     uint64_t totalWorkspace = SYS_WORKSPACE_SIZE + static_cast<uint64_t>(totalCoreNum_) * CACHELINE_SIZE +
-                              static_cast<uint64_t>(partialsSize + prefixSize + rowMapSize);
+                              static_cast<uint64_t>(userSize);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = totalWorkspace;
@@ -259,6 +284,8 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::PostTiling()
     kernelTilingData_.set_isRepeatScalar(isRepeatScalar_);
     kernelTilingData_.set_scanChunkTotal(scanChunkTotal_);
     kernelTilingData_.set_scanChunkRows(scanChunkRows_);
+    kernelTilingData_.set_prefixInUb(prefixInUb_);
+    kernelTilingData_.set_ubPrefixN(ubPrefixN_);
     kernelTilingData_.set_prefixOffset(prefixOffset_);
     kernelTilingData_.set_rowMapOffset(rowMapOffset_);
     kernelTilingData_.set_partialsOffset(partialsOffset_);
@@ -285,6 +312,8 @@ void RepeatInterleaveTilingKernelSimt::DumpTilingInfo()
     info << ", isRepeatScalar: " << isRepeatScalar_;
     info << ", scanChunkTotal: " << scanChunkTotal_;
     info << ", scanChunkRows: " << scanChunkRows_;
+    info << ", prefixInUb: " << prefixInUb_;
+    info << ", ubPrefixN: " << ubPrefixN_;
     info << ", prefixOffset: " << prefixOffset_;
     info << ", rowMapOffset: " << rowMapOffset_;
     info << ", partialsOffset: " << partialsOffset_;

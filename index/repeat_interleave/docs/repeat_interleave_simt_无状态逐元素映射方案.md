@@ -4,6 +4,7 @@
 > "阶段3 填 prefix[M+1] → 阶段4 按行粒度展开 rowMap"两步，主拷贝保持无状态逐元素映射；
 > v1 融合式构建见提交 7e815813a；方案二（里程计）见分支 simt-odometer
 > （`repeat_interleave_simt_里程计方案.md`）。
+> 另：M ≤ 2048 的 UB 快速路径（层级 warp-scans + `asc_shfl_up`）**已实施**，见 §12。
 
 ## 1. 背景与目标
 
@@ -101,7 +102,8 @@ repeat 语义：`y[..., r, ...] = x[..., i, ...]`，其中 `i` 满足 `prefix[i]
 
 - 块数 `G = min(4096, M)`，`chunkRows = ceil(M / G)`，串行扫描规模 ≤ 4096 次（微秒级）；
 - 阶段 1/3 对 repeats 两遍读、prefix 一遍写(M)、rowMap 一遍写(R)，均为 O(M)/O(R)，远小于主拷贝 O(totalOut)；
-- rowMap 展开按行粒度认领（v1 按块粒度，长尾更明显），单行巨量 rep 仍受限于单线程（已知取舍，见 §9）。
+- rowMap 展开按行粒度认领（v1 按块粒度，长尾更明显），单行巨量 rep 仍受限于单线程（已知取舍，见 §9）；
+- M ≤ 2048 时本流程退化（G=M 每块 1 行，阶段 1/3 沦为搬运），规划中的 UB 快速路径见 §12。
 
 ## 6. 分核方式（全部在 tiling 阶段决定）
 
@@ -204,3 +206,103 @@ tiling 层:
 | `op_kernel/repeat_interleave_apt.cpp` | 修改：TILING_KEY 301 分支 |
 | `op_api/aclnn_repeat_interleave.cpp` | 修改：WithDim/IntWithDim 视图分支 |
 | `tests/st/aclnnRepeatInterleaveWithDimNonContiguous/` | 新增：非连续 st 用例 |
+
+## 12. 小 M UB 快速路径（层级 warp-scans + asc_shfl_up）— 已实施
+
+> 门控 `repeatAxisSize(M) ≤ 2048` 时启用，与 §5 五阶段**双路径共存**（tiling 以
+> `prefixInUb` 标志路由；M > 2048 仍走五阶段）。前置研究结论：Ascend950 系映射
+> `dav-3510`（`__NPU_ARCH__ == 3510`），`asc_shfl_up`（int64 原生重载）经 ccec
+> 编译级验证可在 `__simt_vf__` 内使用（需显式 `#include "simt_api/device_warp_functions.h"`，
+> 该头不被 asc_simt.h 默认引入）；`warpSize = 32` 为编译器内置常量。
+
+### 12.1 动机
+
+M ≤ 2048 时五阶段退化：`G = min(4096, M) = M`、每块 1 行，阶段 1/3 沦为逐元素搬运，
+真正的计算全压在阶段 2 核 0 单线程上，却仍要付满 4 次 SyncAll 与 partials/prefix 的
+GM 往返——小形状场景下这些固定开销是主要成本。
+
+### 12.2 结构（2 次 VF + 1 次 SyncAll）
+
+每核**冗余**计算完整 prefix 到自己的 UB（(M+1+W)×8B ≤ ~17KB，W = threadNum/32 ≤ 64），
+prefix 部分跨核零同步：
+
+```
+┌─ VF_A: SmallMPrefixExpand（每核独立，核内 3 次 asc_syncthreads）:
+│   ① 分块载入+寄存器归约（连续段，线程号序 = 元素序）
+│   ② warp 内 5 轮 asc_shfl_up 扫描（纯寄存器，零 barrier）
+│   ③ 末 lane 写组总和 → 线程0 小扫描组基 → 各线程加基串行写 prefix
+│   ④ 行粒度发牌展开 rowMap（读 UB prefix，写 GM rowMap，同 §5 阶段4）
+└─ SyncAll                                    ← 全 kernel 仅此一次跨核同步（rowMap 需全员完成）
+VF_B: 主拷贝（不变，两路径共用）
+```
+
+对比五阶段（5 VF + 4 SyncAll）：GM workspace 仅剩 rowMap（R×4B），partials/prefix
+区间消失；每核冗余读 M×8B（≤16KB×核数，可忽略）。
+
+### 12.3 核内层级 warp-scans 算法（CUB BLOCK_SCAN_WARP_SCANS 结构）
+
+```cpp
+// ① 分块载入 + 寄存器归约: chunk = ⌈M/threadNum⌉（rank≤3 恒 1, rank>3 ≤ 4）
+//    线程 t 认领连续段 [t*chunk, min((t+1)*chunk, M)); 空段 local=0, 全员参与无分支
+uint64_t local = 0;
+for (j = lo; j < hi; j++) local += rep[j];            // GM→寄存器, isRepeatScalar 统一读 [0]
+// ② warp 内 Hillis-Steele: 5 轮 asc_shfl_up + lane>=d guard, 纯寄存器零 barrier
+uint64_t inc = local;
+for (d = 1; d < 32; d <<= 1)
+    if (lane >= d) inc += asc_shfl_up(inc, d);        // int64 原生重载
+// ③ 末 lane 写组总和(inclusive 即组内总和) → 线程0 原位独占扫描 W ≤ 64 项 → 组基
+// ④ 各线程: 段基 = 组基 + (inc - local) —— 本 warp 内先于我的线程局部和, 全寄存器;
+//    串行写 prefix: running += rep[j]; buf[j+1] = running
+//    (buf[0]=0 由线程0补写; buf[M]=R 由末线程自然落笔; 值复读 GM, DCache 热)
+// ⑤ 行粒度发牌展开 rowMap: gid = threadIdx*coreNum + coreIdx, 区间 [buf[i], buf[i+1]) 填 i
+```
+
+四个关键细节（实施时最易错处，均经 host 仿真验证）：
+
+1. **warp 扫的是"每线程段和"而非"每元素"**——partial warp/非 32 整除全部消解
+   （空段贡献 0），chunked 连续段映射使 threadNum=512 < M ≤ 2048 同样成立；
+2. **段必须按线程号连续切**（lane 序 = 元素序），warp 间才能直接用"前缀 warp 总和"作基；
+3. **段基 = 组基 + (inc − local)**，漏掉后半项是本方案特有 bug（仿真首轮即捕获：
+   M=2 时 prefix[2] 少加 rep[0]）——"加到自己的扫描结果上"的准确含义；
+4. **barrier 精确计数：核内 3 次 asc_syncthreads**（③组总和后 / ④组基后 / ⑤prefix写完后）。
+
+### 12.4 同构回退项（未实施，留作真机异常时的逃生舱）
+
+结构完全不变，仅 ② 的"warp 内 shfl 扫描"替换实现：
+
+- **层级-UB**：组内 5 轮 Hillis-Steele 走 UB ping-pong（每轮 1 次 syncthreads，约 +5 barrier）；
+- **Raking-lite**：前 64 线程私有连续段串行归约 + 段和小数组 + 单线程 64 项扫描（4 barrier）。
+
+均为 ~20 行局部替换，不触碰 ①④⑤ 与门控/路由。
+
+### 12.5 门控与边界
+
+- 门控（tiling `CalcSmallMPartition`）：`repeatAxisSize ≤ 2048`（SMALL_M_PREFIX_UB_MAX）且
+  `(M+1+W)×8B + 256B ≤ ubSize_`；经 `prefixInUb`/`ubPrefixN`(=M+1) 下发，
+  PostTiling 两条路径均显式 set（大 M 置 0，防未初始化值进 kernel）；
+- 该路径 workspace 只申请 rowMap；isRepeatScalar 统一读 repeats[0]；
+- M=1：chunk=1 仅线程 0 有活，其余 local=0 参与扫描，成立；
+- **st 用例**：现有用例 M 全 ≤ 2048 走新路径，id 14（M=5000）保五阶段路径覆盖。
+
+### 12.6 与各扫描方案对照（M = 2048，threadNum = 2048）
+
+| 方案 | 新接口 | barrier | 串行深度 | 备注 |
+|---|---|---|---|---|
+| 现行五阶段（小 M 退化） | 无 | 4 次 SyncAll | M（核0 单线程） | 阶段 1/3 沦为搬运 |
+| 预载 + 单线程 UB 扫描 | 无 | 2 | ~2048 | 最简备选（~15 行） |
+| 全宽 Hillis-Steele | 无 | ~11 | log₂M | sparse_slice 先例；barrier 吃掉深度优势 |
+| Raking-lite（§12.4 回退） | 无 | 4 | ~130 | warp 原语不可用时首选回退 |
+| **层级 warp-scans + shfl（已实施）** | asc_shfl_up | **3+1 SyncAll** | **~65（仅 W 项小扫描）** | L1 纯寄存器零 barrier，全员参与 |
+
+选型结论：小扫描段是**延迟受限**而非吞吐受限，以"串行深度 × barrier × UB 流量"组合择优；
+warp 原语经编译级验证可用后，层级 warp-scans 即最优（曾担心的接口风险由
+"编译验证 + 仿真 + 同构回退"三层兜底）。
+
+### 12.7 实施记录
+
+- host 仿真（/tmp/opencode/smallm_sim）：shfl_up 语义数组模拟，Part A 前缀和聚焦
+  （M ∈ {1..2048} 16 档边界 × threadNum {512,1024,2048} × 4 rep 模式）+ Part B 端到端
+  （rank/axis/形状/strides 穷举），共 **1836 用例全过**（首轮捕获段基漏加 bug，见 12.3 细节3）；
+- 构建：`build.sh --pkg --soc=ascend950` 全过（ophost/binary/package），asc_shfl_up
+  在真实 kernel 构建链中编译通过；
+- 真机 st：15 用例待跑（14 例走新路径 + id 14 大 M 走五阶段）。
