@@ -141,7 +141,7 @@ uint64_t AdaptiveSlidingWindowMixBasicAPITiling::GetBaseMAlignSize() const
 
 bool AdaptiveSlidingWindowMixBasicAPITiling::InitBaseBlockOptimizeInfo(BaseBlockOptimizeInfo& info)
 {
-    info.baseMAlign = GetBaseMAlignSize();
+    info.baseMAlign = inputParams_.transA ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype) : CUBE_BLOCK;
     info.baseNAlign = inputParams_.transB ? CUBE_BLOCK : GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.bDtype);
     info.baseKAlign = (inputParams_.transA && !inputParams_.transB) ?
                           GetShapeWithDataType(BASIC_BLOCK_SIZE_32, inputParams_.aDtype) :
