@@ -1319,6 +1319,11 @@ __aicore__ inline void KthValueRadixSelect<T, UT, EnableMedian>::WriteOutput(int
 {
     LocalTensor<T> outputValue = outputValueBuf_.Get<T>();
     LocalTensor<int64_t> outputIndex = outputIndexBuf_.Get<int64_t>();
+    // Wait for the previous row's DMA before scalar stores reuse either buffer.
+    // Waiting here lets that DMA overlap the current row's selection work.
+    event_t outputDone = static_cast<event_t>(pipe_->FetchEventID(HardEvent::MTE3_S));
+    SetFlag<HardEvent::MTE3_S>(outputDone);
+    WaitFlag<HardEvent::MTE3_S>(outputDone);
     outputValue.SetValue(0, value);
     outputIndex.SetValue(0, index);
     event_t eventId = static_cast<event_t>(pipe_->FetchEventID(HardEvent::S_MTE3));
