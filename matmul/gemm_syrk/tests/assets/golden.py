@@ -1,24 +1,51 @@
 """
-GemmSyrk golden spec for TTK (ops-test-kit).
+GemmSyrk golden spec for TTK (ops-test-kit, kernel pathway).
 
-GemmSyrk: C = alpha * (A @ A^T) + beta * C
-  - a: (m, k) or (batch, m, k), fp16/bf16, ND
+GemmSyrk: C = alpha * (A @ A^T) + beta * C   (transpose_x = False, a is (m, k))
+          C = alpha * (A^T @ A) + beta * C   (transpose_x = True, a is the transposed (k, m) storage)
+  - a: (m, k) or (batch, m, k) / (k, m) or (batch, k, m) when transposed, fp16/bf16, ND
   - c: (m, m) or (batch, m, m), symmetric input, in-place input/output
 
-The golden computes in float32 (matching the fp32 accumulator of the kernel)
-and casts back to the input dtype.
+The kernel pathway feeds the golden numpy arrays (bfloat16 arrives as
+ml_dtypes.bfloat16, which torch.from_numpy cannot ingest — bridge through the
+bit-identical uint16 view). The golden computes in float32 (matching the fp32
+accumulator of the kernel) and casts back to the input dtype. Attributes
+(alpha, beta, transpose_x, fill_mode) arrive as keyword arguments.
 """
 import numpy
 import torch
+from ml_dtypes import bfloat16 as ml_bfloat16
 
 __spec__ = {"gemm_syrk": "GemmSyrkTestSpec"}
 
 
-def gemm_syrk_golden(a, c, alpha=1.0, beta=1.0, **kwargs):
-    a_t = torch.from_numpy(numpy.ascontiguousarray(a)).float()
-    c_t = torch.from_numpy(numpy.ascontiguousarray(c)).float()
-    out = alpha * torch.matmul(a_t, a_t.transpose(-1, -2)) + beta * c_t
-    return [out.to(torch.from_numpy(numpy.ascontiguousarray(a)).dtype).numpy()]
+def _np_to_torch(x):
+    x = numpy.ascontiguousarray(x)
+    if x.dtype == ml_bfloat16:
+        # ml_dtypes.bfloat16 is bit-identical to torch.bfloat16 (2 bytes).
+        return torch.from_numpy(x.view(numpy.uint16)).view(torch.bfloat16)
+    return torch.from_numpy(x)
+
+
+def _torch_to_np_like(t, ref):
+    ref_np = numpy.asarray(ref)
+    if ref_np.dtype == ml_bfloat16:
+        return t.contiguous().view(torch.uint16).numpy().view(ml_bfloat16)
+    return t.numpy()
+
+
+def _matmul_syrk(a_t, transpose_x):
+    if transpose_x:
+        return torch.matmul(a_t.transpose(-1, -2), a_t)
+    return torch.matmul(a_t, a_t.transpose(-1, -2))
+
+
+def gemm_syrk_golden(a, c, alpha=1.0, beta=1.0, transpose_x=False, fill_mode="full", **kwargs):
+    a_t = _np_to_torch(a).float()
+    c_t = _np_to_torch(c).float()
+    out = alpha * _matmul_syrk(a_t, transpose_x) + beta * c_t
+    out = out.to(_np_to_torch(a).dtype)
+    return [_torch_to_np_like(out, a)]
 
 
 def gemm_syrk_customize_inputs(a, c, **kwargs):

@@ -186,7 +186,7 @@ static aclnnStatus GemmSyrkGetWorkspaceSizeCommon(const GemmSyrkParams& params, 
     auto cContig = l0op::Contiguous(params.cRef, executor);
     CHECK_RET(cContig != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    if (k == 0 || alphaValue == 1.0F) {
+    if (k == 0 || alphaValue == 0.0F) {
         // A @ A^T is the m x m zero matrix: C = beta * C in place.
         auto scaled = l0op::Muls(cContig, betaValue, executor);
         CHECK_RET(scaled != nullptr, ACLNN_ERR_INNER_NULLPTR);

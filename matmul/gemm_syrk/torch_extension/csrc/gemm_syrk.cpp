@@ -23,6 +23,7 @@
 #include <torch/extension.h>
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "aclnn_common.h"
@@ -60,7 +61,7 @@ aclTensor* CreateAclTensorND(const at::Tensor& tensor)
                            storageDims.data(), storageDims.size(), const_cast<void*>(tensor.storage().data()));
 }
 
-void CheckGemmSyrkInputs(const at::Tensor& a, const at::Tensor& c)
+void CheckGemmSyrkInputs(const at::Tensor& a, const at::Tensor& c, bool transposeX)
 {
     TORCH_CHECK(a.device().type() == at::kPrivateUse1, "gemm_syrk: a must be on NPU device");
     TORCH_CHECK(c.device().type() == at::kPrivateUse1, "gemm_syrk: c must be on NPU device");
@@ -71,7 +72,10 @@ void CheckGemmSyrkInputs(const at::Tensor& a, const at::Tensor& c)
                 "gemm_syrk: a must be 2D (m, k) or 3D (batch, m, k), got ", a.dim(), " dims");
     TORCH_CHECK(a.dim() == c.dim(), "gemm_syrk: a and c must have the same number of dims");
     TORCH_CHECK(c.size(-1) == c.size(-2), "gemm_syrk: c must be a square matrix (m, m) or (batch, m, m)");
-    TORCH_CHECK(a.size(-2) == c.size(-2), "gemm_syrk: m axis of a and c must match");
+    // transpose_x = false: a 是 [..., m, k]，m 为倒数第二维；
+    // transpose_x = true: a 是转置的 [..., k, m] 存储，m 为最后一维。
+    const int64_t m = transposeX ? a.size(-1) : a.size(-2);
+    TORCH_CHECK(c.size(-2) == m, "gemm_syrk: m axis of a and c must match (m = a.size(-1) when transpose_x)");
     if (a.dim() == MAX_DIM_NUM) {
         TORCH_CHECK(a.size(0) == c.size(0), "gemm_syrk: batch axis of a and c must match (no broadcast)");
     }
@@ -80,12 +84,13 @@ void CheckGemmSyrkInputs(const at::Tensor& a, const at::Tensor& c)
 
 } // namespace
 
-// GemmSyrk: C = alpha * (A @ A^T) + beta * C，原地写回 c 并返回 c。
-// a: (m, k) 或 (batch, m, k)，fp16/bf16；c: (m, m) 或 (batch, m, m) 对称矩阵（输入输出同地址）。
+// GemmSyrk: C = alpha * (A @ A^T) + beta * C（transpose_x=True 时 C = alpha * (A^T @ A) + beta * C），
+// 原地写回 c 并返回 c。a: (m, k)/(batch, m, k) 或转置 (k, m)/(batch, k, m)，fp16/bf16；
+// c: (m, m)/(batch, m, m) 对称矩阵（输入输出同地址）。
 at::Tensor gemm_syrk(const at::Tensor& a, const at::Tensor& c, const c10::optional<double>& alpha,
-                     const c10::optional<double>& beta)
+                     const c10::optional<double>& beta, bool transposeX, const std::string& fillMode)
 {
-    CheckGemmSyrkInputs(a, c);
+    CheckGemmSyrkInputs(a, c, transposeX);
 
     const c10::OptionalDeviceGuard device_guard(a.device());
     static const auto getWorkspaceSizeAddr = GetOpApiFuncAddr("aclnnGemmSyrkGetWorkspaceSize");
@@ -106,6 +111,7 @@ at::Tensor gemm_syrk(const at::Tensor& a, const at::Tensor& c, const c10::option
     aclTensor* aclC = CreateAclTensorND(c);
     aclScalar* alphaScalar = CreateOptionalFloatScalar(alpha);
     aclScalar* betaScalar = CreateOptionalFloatScalar(beta);
+    const char* fillModeCStr = fillMode.c_str();
 
     InitHugeMemThreadLocal initMemFunc = reinterpret_cast<InitHugeMemThreadLocal>(initMemAddr);
     UnInitHugeMemThreadLocal unInitMemFunc = reinterpret_cast<UnInitHugeMemThreadLocal>(unInitMemAddr);
@@ -116,9 +122,11 @@ at::Tensor gemm_syrk(const at::Tensor& a, const at::Tensor& c, const c10::option
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    using GetWorkspaceSizeFunc = int (*)(aclTensor*, aclTensor*, aclScalar*, aclScalar*, uint64_t*, aclOpExecutor**);
+    using GetWorkspaceSizeFunc = int (*)(aclTensor*, aclTensor*, aclScalar*, aclScalar*, bool, const char*, uint64_t*,
+                                         aclOpExecutor**);
     auto getWorkspaceSizeFunc = reinterpret_cast<GetWorkspaceSizeFunc>(getWorkspaceSizeAddr);
-    auto workspaceStatus = getWorkspaceSizeFunc(aclA, aclC, alphaScalar, betaScalar, &workspaceSize, &executor);
+    auto workspaceStatus = getWorkspaceSizeFunc(aclA, aclC, alphaScalar, betaScalar, transposeX, fillModeCStr,
+                                                &workspaceSize, &executor);
     if (workspaceStatus != 0) {
         Release(aclA);
         Release(aclC);

@@ -1,13 +1,16 @@
 """
 GemmSyrk golden spec for TTK aclnn path (ops-test-kit, aclnnGemmSyrk C API direct invoke).
 
-aclnnGemmSyrk(a, cRef, alphaOptional, betaOptional):
-    C = alpha * (A @ A^T) + beta * C, in-place on cRef (a and cRef share one device buffer).
+aclnnGemmSyrkGetWorkspaceSize(a, cRef, alphaOptional, betaOptional, transposeX, fillMode, ws, exec):
+    C = alpha * (A @ A^T) + beta * C (transposeX=false, a is (m, k)),
+    C = alpha * (A^T @ A) + beta * C (transposeX=true, a is the transposed (k, m) storage),
+    in-place on cRef (a and cRef share one device buffer).
 
 TTK aclnn calling convention (AclnnParamPlan.build_args):
-    - customize_inputs / golden receive tensors and scalars POSITIONALLY in C header
-      order: (a, cRef, alpha, beta); use *args to capture and avoid the attributes
-      kwargs collision.
+    - customize_inputs / golden receive parameters POSITIONALLY in C header
+      order: (a, cRef, alpha, beta, transposeX, fillMode) — tensors, then scalars,
+      then non-tensor params filled from CSV attributes; use *args to capture and
+      avoid the context kwargs collision.
     - Tensors arrive as torch.Tensor (fp16/bf16 are torch-native dtypes).
     - customize_inputs modifies tensors in place and returns nothing.
     - golden returns a list of output tensors.
@@ -28,10 +31,18 @@ def _to_torch(x):
     return torch.from_numpy(x)
 
 
+def _matmul_syrk(a_t, transpose_x):
+    # transpose_x=false: a is (..., m, k) -> C = a @ a^T
+    # transpose_x=true:  a is (..., k, m) -> C = a^T @ a
+    if transpose_x:
+        return torch.matmul(a_t.transpose(-1, -2), a_t)
+    return torch.matmul(a_t, a_t.transpose(-1, -2))
+
+
 class AclnnGemmSyrkTestSpec:
     @staticmethod
     def customize_inputs(*args, **kwargs):
-        # Positional args in C header order: (a, cRef, alpha, beta).
+        # Positional args in C header order: (a, cRef, alpha, beta, transposeX, fillMode).
         a, c = args[0], args[1]
         c_t = _to_torch(c)
         c_sym = ((c_t.float() + c_t.float().transpose(-1, -2)) / 2).to(c_t.dtype)
@@ -45,7 +56,8 @@ class AclnnGemmSyrkTestSpec:
         a, c = _to_torch(args[0]), _to_torch(args[1])
         alpha = float(args[2]) if len(args) > 2 and args[2] is not None else float(kwargs.get("alpha", 1.0))
         beta = float(args[3]) if len(args) > 3 and args[3] is not None else float(kwargs.get("beta", 1.0))
+        transpose_x = bool(args[4]) if len(args) > 4 and args[4] is not None else bool(kwargs.get("transposeX", False))
         a_t = a.float()
         c_t = c.float()
-        out = alpha * torch.matmul(a_t, a_t.transpose(-1, -2)) + beta * c_t
+        out = alpha * _matmul_syrk(a_t, transpose_x) + beta * c_t
         return [out.to(a.dtype)]
