@@ -17,6 +17,10 @@ constexpr uint32_t MEDIAN_MODE_STATIC = 0U;
 constexpr uint32_t MEDIAN_MODE_PROPAGATE_NAN = 1U;
 constexpr uint32_t MEDIAN_MODE_IGNORE_NAN = 2U;
 
+constexpr uint32_t KTH_INT16_MERGE_BATCH_ROWS = 8U;
+constexpr uint32_t KTH_INT16_MERGE_BATCH_MIN_AXIS = 128U;
+constexpr uint32_t KTH_INT16_MERGE_BATCH_MAX_AXIS = 512U;
+
 struct KthValueTilingData {
     uint32_t numTileDataSize;     // h轴ub一次处理个数
     uint32_t unsortedDimParallel; // b轴使用的核数

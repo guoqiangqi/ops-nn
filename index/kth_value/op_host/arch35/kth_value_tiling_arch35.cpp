@@ -979,7 +979,19 @@ static bool FitsInt16MergeUb(const SortKthTileInfo& info)
     uint64_t queues = buffers * (2UL * info.keyParams1 + info.keyParams2 + compactValues + compactIndices);
     uint64_t proposalsAndIndices = alignedAxis * (2UL * MERGE_SORT_DATA_BYTES + sizeof(uint32_t));
     uint64_t castBatch = alignedAxis * rows * sizeof(float);
-    return queues + proposalsAndIndices + castBatch <= info.ubSize;
+    uint64_t fullOutputUb = queues + proposalsAndIndices + castBatch;
+    uint64_t mergeBatchRows = alignedAxis >= KTH_INT16_MERGE_BATCH_MIN_AXIS &&
+                                      alignedAxis <= KTH_INT16_MERGE_BATCH_MAX_AXIS &&
+                                      rows >= KTH_INT16_MERGE_BATCH_ROWS ?
+                                  KTH_INT16_MERGE_BATCH_ROWS :
+                                  1U;
+    // Non-median int16 keeps only one Sort32 block per output row. The freed
+    // space holds per-row proposals and repeated source indices for batched merging.
+    uint64_t compactRowBytes = SORT32_SMALL_AXIS_THRESHOLD * (sizeof(int16_t) + sizeof(uint32_t));
+    uint64_t compactQueues = buffers * (info.keyParams1 + rows * compactRowBytes + compactValues + compactIndices);
+    uint64_t compactOutputUb = compactQueues + proposalsAndIndices * mergeBatchRows + castBatch;
+    // Median retains full outputs, so validate both kernel layouts before accepting the route.
+    return std::max(fullOutputUb, compactOutputUb) <= info.ubSize;
 }
 
 static bool PreferKthMergeMoreCore(const SortKthTileInfo& info)
