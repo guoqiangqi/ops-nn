@@ -31,7 +31,7 @@ extern "C" {
  *   m_u = I(-c < u < c)（开区间约定）
  *   dg = gradY · silu'(g̃) · ũ · w_t · m_g · m_r
  *   du = gradY · f · w_t · m_u · m_r
- *   dw = Σ(gradY · yOrigin) along hidden（不含 clamp/group_index mask）
+ *   dw = Σ(gradY · yOrigin) along hidden，再乘 m_r（不含 clamp mask）
  *
  * @param [in] gradY: 上游梯度，shape (T, H)或(B, S, H)，dtype BF16/FP16/FP32。
  * @param [in] x: 前向输入，shape (T, 2H)或(B, S, 2H)，dtype 同gradY。
