@@ -162,6 +162,7 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
     if (!this->coreActive_ || this->actualCo_ == 0 || this->singleCoreBatch_ == 0) {
         return;
     }
+    this->fmapX_ = x;
 
     // kL0 from tiling directly (N axis fullload L0: nl0 = nbl1, no per-chunk recomputation).
     uint32_t kL0 = this->tiling_->kL0;
@@ -220,15 +221,19 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
             this->SetFmapGmBatch(x, this->curBatchIdx_, 0);
 
             ProcessOneBatch(kL0, kL0Iters, kernelHxW, mmadN, hwOut, y, extendParams, bl1Full, true, bias, needLoadBias);
-            if (this->innerBatchIter_ + 1 < this->singleCoreBatch_) {
-                uint32_t savedBatchIdx = this->curBatchIdx_;
-                this->curBatchIdx_ = this->batchStart_ + this->innerBatchIter_ + 1;
-                this->SetFmapGmBatch(x, this->curBatchIdx_, 0);
-                uint32_t nextBatchBuf = this->l1Pingpong_ % 2;
-                this->PrefetchFirstCinBlock(kernelHxW, firstCurHi, firstHiLoadOff, firstCurWi, firstWiLoadOff,
-                                            nextBatchBuf, false);
-                this->curBatchIdx_ = savedBatchIdx;
-                this->SetFmapGmBatch(x, this->curBatchIdx_, 0);
+            // HW-mode keeps the caller-side cross-batch prefetch (the in-loop cross-batch
+            // preload in ProcessCinBlocks is M-mode only).
+            if constexpr (IsHwMode) {
+                if (this->innerBatchIter_ + 1 < this->singleCoreBatch_) {
+                    uint32_t savedBatchIdx = this->curBatchIdx_;
+                    this->curBatchIdx_ = this->batchStart_ + this->innerBatchIter_ + 1;
+                    this->SetFmapGmBatch(x, this->curBatchIdx_, 0);
+                    uint32_t nextBatchBuf = this->l1Pingpong_ % 2;
+                    this->PrefetchFirstCinBlock(kernelHxW, firstCurHi, firstHiLoadOff, firstCurWi, firstWiLoadOff,
+                                                nextBatchBuf, false);
+                    this->curBatchIdx_ = savedBatchIdx;
+                    this->SetFmapGmBatch(x, this->curBatchIdx_, 0);
+                }
             }
         }
     }
