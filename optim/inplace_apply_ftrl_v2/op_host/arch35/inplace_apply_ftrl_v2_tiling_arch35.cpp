@@ -21,9 +21,7 @@
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
-#include "op_common/op_host/util/platform_util.h"
 #include "graph/utils/type_utils.h"
-#include "op_host/tiling_util.h"
 #include "../../op_kernel/arch35/inplace_apply_ftrl_v2_tiling_data.h"
 
 namespace optiling {
@@ -33,7 +31,9 @@ using Ops::Base::CeilDiv;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr size_t WORKSPACE_NUM = 1;
-constexpr uint32_t ELEM_ALIGN_FACTOR = 512; // 512 elements, vector compute alignment on arch35
+// [general] tiling granularity (tuning choice): keeps block/ub factors multiples
+// of 512 elements for balanced multi-core split; not a hardware-mandated alignment.
+constexpr uint32_t ELEM_ALIGN_FACTOR = 512;
 constexpr uint32_t UB_ALIGN_BITS = 256 * 8; // 256-byte UB alignment, in bits
 constexpr uint32_t UB_USAGE_PERCENT = 90;   // reserve 90% of UB for tiling buffers
 constexpr uint32_t PERCENTAGE_BASE = 100;
@@ -117,7 +117,7 @@ static ge::graphStatus ValidateScalarInputs(gert::TilingContext* context, const 
 
 static ge::graphStatus ValidateInputDtypes(gert::TilingContext* context, const char* opName, ge::DataType* dataType)
 {
-    auto inputDesc = context->GetInputDesc(0);
+    auto inputDesc = context->GetInputDesc(INPUT_INDEX_VAR);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     *dataType = inputDesc->GetDataType();
 
@@ -182,7 +182,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
 {
     const char* opName = context->GetNodeName();
 
-    auto inputVar = context->GetInputShape(0);
+    auto inputVar = context->GetInputShape(INPUT_INDEX_VAR);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputVar);
     auto varShape = inputVar->GetStorageShape();
     *totalElements = varShape.GetShapeSize();
