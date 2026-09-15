@@ -166,6 +166,11 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::SetInputParams()
     }
     tilingParams.numM = numM;
     tilingParams.numN = numN;
+    OP_CHECK_IF(numM > 0U && numN == 0U,
+                OP_LOGE(nodeName.c_str(),
+                        "The empty tensor case where the non-Norm dimension element count is greater than 0 and the "
+                        "Norm dimension element count is 0 is currently not supported."),
+                return ge::GRAPH_FAILED);
 
     // Set input dtype
     auto xDataType = context_->GetInputTensor(X1_INDEX)->GetDataType();

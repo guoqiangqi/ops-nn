@@ -49,6 +49,12 @@ constexpr size_t MAX_DIM_NUM = 8;
 constexpr size_t MIN_DIM_X = 1;
 constexpr size_t MIN_DIM_GAMMA = 1;
 
+static bool IsArch3510(const gert::TilingContext* context)
+{
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    return ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510;
+}
+
 static void SetByDtype(ge::DataType dataType, uint32_t& dtypeTey, uint32_t& dataPerBlock)
 {
     switch (dataType) {
@@ -121,17 +127,23 @@ static bool CheckX1X2YShapes(const gert::TilingContext* context, const gert::Sto
 {
     for (uint32_t i = 0; i < x1DimNum; i++) {
         if (x1_shape->GetStorageShape().GetDim(i) == 0) {
-            if (!rstdEmpty) {
-                OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
-                    context->GetNodeName(), "x1 and rstd",
-                    ("0 and " + std::to_string(rstd_shape->GetStorageShape().GetShapeSize())).c_str(),
-                    "When x1 shape size is 0, rstd shape size should be 0 too");
+            // On DAV_3510, a positive non-Norm dimension element count and a zero Norm dimension element count produce
+            // a non-empty rstd with a valid inferred shape. Let this shape pass the common validation; the A5 tiling
+            // rejects the currently unsupported execution scenario explicitly.
+            const bool allowA5EmptyReductionShape = IsArch3510(context) && !rstdEmpty;
+            if (!allowA5EmptyReductionShape) {
+                if (!rstdEmpty) {
+                    OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
+                        context->GetNodeName(), "x1 and rstd",
+                        ("0 and " + std::to_string(rstd_shape->GetStorageShape().GetShapeSize())).c_str(),
+                        "When x1 shape size is 0, rstd shape size should be 0 too");
+                    return false;
+                }
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x1",
+                                                      Ops::Base::ToString(x1_shape->GetStorageShape()).c_str(),
+                                                      "x1 can not be empty tensor");
                 return false;
             }
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x1",
-                                                  Ops::Base::ToString(x1_shape->GetStorageShape()).c_str(),
-                                                  "x1 can not be empty tensor");
-            return false;
         }
         OP_CHECK_IF(x2_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(i),
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x2 and x1",
