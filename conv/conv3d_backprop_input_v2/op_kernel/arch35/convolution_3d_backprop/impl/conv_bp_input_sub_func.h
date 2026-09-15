@@ -94,17 +94,15 @@ static __aicore__ inline void MmadLocal(Intf* self, const LocalTensor<typename I
 }
 
 template <class Intf>
-static __aicore__ inline void UpdateL1KParams(Intf* self, const uint64_t kIdx, uint32_t& curStepKa, uint32_t& curStepKb,
-                                              const uint64_t kIter, const uint32_t tailK, const uint32_t kIterStepKaTail,
-                                              const uint32_t kIterStepKbTail)
+static __aicore__ inline void UpdateL1KParams(Intf* self, const uint64_t kIdx, uint32_t& curStepKa, uint32_t& curStepKb)
 {
-    if (kIter == 1) {
+    if (self->ctx.kIter_ == 1) {
         self->ctx.baseUseK_ = self->ctx.tailK_;
         self->ctx.load3d_.kExtension = self->ctx.tailK_;
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
-            self->ctx.mmad_.k = AlignUp(tailK, self->ctx.tiling_->c0);
+            self->ctx.mmad_.k = AlignUp(self->ctx.tailK_, self->ctx.tiling_->c0);
         } else {
-            self->ctx.mmad_.k = tailK;
+            self->ctx.mmad_.k = self->ctx.tailK_;
         }
         self->ctx.curLoadKbl1_ = self->ctx.tailK_;
         curStepKa = self->ctx.stepKaTail;
@@ -119,23 +117,23 @@ static __aicore__ inline void UpdateL1KParams(Intf* self, const uint64_t kIdx, u
         self->ctx.mmad_.k = self->ctx.tiling_->baseK;
     }
 
-    if (unlikely(kIdx + 1 == kIter)) {
-        self->ctx.baseUseK_ = tailK;
-        self->ctx.load3d_.kExtension = tailK;
+    if (unlikely(kIdx + 1 == self->ctx.kIter_)) {
+        self->ctx.baseUseK_ = self->ctx.tailK_;
+        self->ctx.load3d_.kExtension = self->ctx.tailK_;
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
-            self->ctx.mmad_.k = AlignUp(tailK, self->ctx.tiling_->c0); // C04场景尾块不一定对齐到c0
+            self->ctx.mmad_.k = AlignUp(self->ctx.tailK_, self->ctx.tiling_->c0); // C04场景尾块不一定对齐到c0
         } else {
-            self->ctx.mmad_.k = tailK;
+            self->ctx.mmad_.k = self->ctx.tailK_;
         }
     }
 
-    if (unlikely(kIdx == kIterStepKaTail)) {
+    if (unlikely(kIdx == self->ctx.kIterStepKaTail)) {
         curStepKa = self->ctx.stepKaTail;
     }
 
-    if (unlikely(kIdx == kIterStepKbTail)) {
+    if (unlikely(kIdx == self->ctx.kIterStepKbTail)) {
         curStepKb = self->ctx.stepKbTail;
-        self->ctx.curLoadKbl1_ = (curStepKb - 1) * self->ctx.tiling_->baseK + tailK;
+        self->ctx.curLoadKbl1_ = (curStepKb - 1) * self->ctx.tiling_->baseK + self->ctx.tailK_;
     }
 }
 
