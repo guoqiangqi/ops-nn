@@ -215,7 +215,7 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
             this->CalcChunkFmap(0, firstCurM, firstCurHi, firstPadTop, firstPadBottom, firstHiLoadOff);
         }
 
-        this->PrefetchFirstCinBlock(kernelHxW, firstCurHi, firstHiLoadOff, firstCurWi, firstWiLoadOff, 0, false);
+        this->PrefetchCinBlock(0, kernelHxW, firstCurHi, firstHiLoadOff, firstCurWi, firstWiLoadOff, 0, false);
         for (this->innerBatchIter_ = 0; this->innerBatchIter_ < this->singleCoreBatch_; this->innerBatchIter_++) {
             this->curBatchIdx_ = this->batchStart_ + this->innerBatchIter_;
             this->SetFmapGmBatch(x, this->curBatchIdx_, 0);
@@ -229,8 +229,8 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
                     this->curBatchIdx_ = this->batchStart_ + this->innerBatchIter_ + 1;
                     this->SetFmapGmBatch(x, this->curBatchIdx_, 0);
                     uint32_t nextBatchBuf = this->l1Pingpong_ % 2;
-                    this->PrefetchFirstCinBlock(kernelHxW, firstCurHi, firstHiLoadOff, firstCurWi, firstWiLoadOff,
-                                                nextBatchBuf, false);
+                    this->PrefetchCinBlock(0, kernelHxW, firstCurHi, firstHiLoadOff, firstCurWi, firstWiLoadOff,
+                                           nextBatchBuf, false);
                     this->curBatchIdx_ = savedBatchIdx;
                     this->SetFmapGmBatch(x, this->curBatchIdx_, 0);
                 }
