@@ -41,6 +41,8 @@ constexpr int64_t MAX_REDUCE_REPEAT = 248;
 constexpr int64_t MAX_ROW_ACC = 512; // bTile上限
 constexpr int64_t REDUCE_TMP_ROWS = 64;
 constexpr int64_t MAX_UB_SEQ_BYTES = 65536; // seq_length本核分片UB上限（超限回退GM直读）
+// n门（候选门）槽位：zrh/rzh下z/r互换，n恒为第3段（与canndev参考实现一致）
+constexpr int64_t SLOT_NEW_GATE = 2;
 
 struct MMOffsets {
     int64_t aOffset = 0;
@@ -104,9 +106,11 @@ public:
         threeHPad_ = GATE_NUM * hPad_;
         tb_ = T_ * B_;
         padH_ = (hPad_ != H_);
-        tbPad_ = Ceil(tb_, static_cast<int64_t>(16)) * 16; // K维防越界pad行数
-        zSlot_ = (tilingData->gateOrder == DYNAMIC_AUGRU_GRAD_GATE_ZRH) ? 0 : 1;
-        rSlot_ = 1 - zSlot_;
+        tbPad_ = Ceil(tb_, MM_DIM_ALIGN) * MM_DIM_ALIGN; // K维防越界pad行数
+        // 门梯度写出槽位=门序取值本身：zrh时z在ZRH槽(0)/r在RZH槽(1)，rzh时互换
+        zSlot_ = (tilingData->gateOrder == DYNAMIC_AUGRU_GRAD_GATE_ZRH) ? DYNAMIC_AUGRU_GRAD_GATE_ZRH :
+                                                                          DYNAMIC_AUGRU_GRAD_GATE_RZH;
+        rSlot_ = DYNAMIC_AUGRU_GRAD_GATE_ZRH + DYNAMIC_AUGRU_GRAD_GATE_RZH - zSlot_;
         // BPTT循环内不变量：H分块数与核内batch行划分，一次性预计算
         hTiles_ = Ceil(H_, hTile_);
         coreValid_ = GetCoreRows(coreMStart_, coreMCnt_);
@@ -1226,8 +1230,8 @@ private:
             CopyOutTileFRaw(dhFromHGm_, ubFromH_, bhOff, bRows, hLen, H_, hAligned);
         }
         CopyOutTileFRaw(hPrevGm_, ubHPrev_, (t * B_ + bStart) * hPad_ + hOff, bRows, hLen, hPad_, hAligned);
-        CopyOutTileFRaw(dGiGm_, ubDNT_, giRowOff + 2 * giSlotStride, bRows, hLen, threeHPad_, hAligned);
-        CopyOutTileFRaw(dGhGm_, ubTmp2_, giRowOff + 2 * giSlotStride, bRows, hLen, threeHPad_, hAligned);
+        CopyOutTileFRaw(dGiGm_, ubDNT_, giRowOff + SLOT_NEW_GATE * giSlotStride, bRows, hLen, threeHPad_, hAligned);
+        CopyOutTileFRaw(dGhGm_, ubTmp2_, giRowOff + SLOT_NEW_GATE * giSlotStride, bRows, hLen, threeHPad_, hAligned);
         CopyOutTileFRaw(dGiGm_, ubTmp3_, giRowOff + rSlot_ * giSlotStride, bRows, hLen, threeHPad_, hAligned);
         CopyOutTileFRaw(dGhGm_, ubTmp3_, giRowOff + rSlot_ * giSlotStride, bRows, hLen, threeHPad_, hAligned);
         CopyOutTileFRaw(dGiGm_, ubDz_, giRowOff + zSlot_ * giSlotStride, bRows, hLen, threeHPad_, hAligned);
@@ -1240,8 +1244,8 @@ private:
             DbAccumulate(ubDbGh_, ubDz_, zSlot_ * hPad_ + hOff, bRows, hAligned);
             DbAccumulate(ubDbGi_, ubTmp3_, rSlot_ * hPad_ + hOff, bRows, hAligned);
             DbAccumulate(ubDbGh_, ubTmp3_, rSlot_ * hPad_ + hOff, bRows, hAligned);
-            DbAccumulate(ubDbGi_, ubDNT_, 2 * hPad_ + hOff, bRows, hAligned);
-            DbAccumulate(ubDbGh_, ubTmp2_, 2 * hPad_ + hOff, bRows, hAligned);
+            DbAccumulate(ubDbGi_, ubDNT_, SLOT_NEW_GATE * hPad_ + hOff, bRows, hAligned);
+            DbAccumulate(ubDbGh_, ubTmp2_, SLOT_NEW_GATE * hPad_ + hOff, bRows, hAligned);
         }
 
         // 5. dw_att行归约累加（wa已在VF内取负；gap列恒0无需清零）

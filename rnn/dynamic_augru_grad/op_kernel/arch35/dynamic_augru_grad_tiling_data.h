@@ -23,9 +23,12 @@
 constexpr int64_t DYNAMIC_AUGRU_GRAD_GATE_ZRH = 0;
 constexpr int64_t DYNAMIC_AUGRU_GRAD_GATE_RZH = 1;
 
+// matmul M/N/K维最小对齐粒度：HPad/tbPad按此对齐（host与kernel两侧共用）
+constexpr int64_t MM_DIM_ALIGN = 16;
+
 struct DynamicAUGRUGradTilingData {
-    // H按16对齐后的值（HPad = Ceil(H,16)*16），workspace中dGi/dGh/hPrev的
-    // 行距分别为3*HPad/3*HPad/HPad，pad区恒0对matmul无贡献
+    // H按MM_DIM_ALIGN对齐后的值（HPad = Ceil(H,MM_DIM_ALIGN)*MM_DIM_ALIGN），workspace中
+    // dGi/dGh/hPrev的行距分别为3*HPad/3*HPad/HPad，pad区恒0对matmul无贡献
     int64_t hPad = 0;
     // 每时间步 dh_prev = dgate_h[t] @ w_hidden^T：M=B, N=H, K=3H（B转置）
     TCubeTiling dgateMMParam;

@@ -19,18 +19,20 @@
 namespace ops {
 using namespace ge;
 
+static constexpr size_t IDX_X = 0;
 static constexpr size_t FLOAT_INPUT_NUM = 14; // x~hidden_new，不含seq_length(INT32)/mask(UINT8)
 static constexpr const char* K_FLOAT_INPUT_NAMES[FLOAT_INPUT_NUM] = {
     "x",  "weight_input", "weight_hidden", "weight_att", "y",     "init_h", "h",
     "dy", "dh",           "update",        "update_att", "reset", "new",    "hidden_new"};
+static constexpr size_t FLOAT_OUTPUT_NUM = 7; // 全部7个输出dtype与x一致
 
 static ge::graphStatus InferDataTypeDynamicAUGRUGrad(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeDynamicAUGRUGrad");
     // 浮点输入dtype必须与x一致（proto契约）；混用会被GE precision_reduce自动cast
     // 产生静默精度劣化，须在推导阶段显式拒绝。seq_length为INT32、mask为UINT8不参与
-    ge::DataType xDtype = context->GetInputDataType(0);
-    for (size_t i = 1; i < FLOAT_INPUT_NUM; i++) {
+    ge::DataType xDtype = context->GetInputDataType(IDX_X);
+    for (size_t i = IDX_X + 1; i < FLOAT_INPUT_NUM; i++) {
         ge::DataType dtype = context->GetInputDataType(i);
         OP_CHECK_IF(
             dtype != xDtype,
@@ -41,8 +43,8 @@ static ge::graphStatus InferDataTypeDynamicAUGRUGrad(gert::InferDataTypeContext*
             return GRAPH_FAILED);
     }
     // 全部浮点输出与x保持一致（seq_length为INT32不参与）
-    for (size_t i = 0; i < 7; i++) {
-        context->SetOutputDataType(i, context->GetInputDataType(0));
+    for (size_t i = 0; i < FLOAT_OUTPUT_NUM; i++) {
+        context->SetOutputDataType(i, context->GetInputDataType(IDX_X));
     }
     OP_LOGD(context->GetNodeName(), "End to do InferDataTypeDynamicAUGRUGrad");
     return GRAPH_SUCCESS;

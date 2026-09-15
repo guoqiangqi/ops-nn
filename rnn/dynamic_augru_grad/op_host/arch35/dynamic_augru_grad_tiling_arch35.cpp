@@ -44,8 +44,21 @@ constexpr int64_t MAX_UB_SEQ_BYTES = 65536; // seq_length本核分片UB上限，
 // 辅助缓冲字节（与kernel侧InitBuffer逐项对账）：rowAcc(512*4)+rowSum(512*4)+reduceTmp(64*64*4)
 constexpr int64_t AUX_BUF_BYTES = (2 * MAX_ROW_ACC + REDUCE_TMP_ROWS * B32_REPEAT_ELEMS) * FP32_BYTES;
 constexpr int64_t MAX_UB_LENGTH = 2048;      // 单缓冲元素上限
+constexpr int64_t MIN_UB_LENGTH = 16;        // 单缓冲最小元素数（过小无法承载最小tile）
 constexpr int64_t DEFAULT_BUFFER_SPACE = -1; // matmul L1/L0缓冲由lib自动分配
 constexpr int64_t REDUCE_N_LIMIT = 128;      // bias归约单核列数上限（启发式）
+constexpr int64_t GRAD_SIDE_NUM = 2;         // 门梯度两侧：dGi(输入侧)/dGh(隐状态侧)
+constexpr int64_t STAGING_QUEUE_NUM = 2;     // fp16 staging in/out两条暂存队列
+
+// 属性索引（与proto/def定义序一致）
+constexpr int64_t ATTR_DIRECTION = 0;
+constexpr int64_t ATTR_CELL_DEPTH = 1;
+constexpr int64_t ATTR_KEEP_PROB = 2;
+constexpr int64_t ATTR_CELL_CLIP = 3;
+constexpr int64_t ATTR_NUM_PROJ = 4;
+constexpr int64_t ATTR_TIME_MAJOR = 5;
+constexpr int64_t ATTR_GATE_ORDER = 6;
+constexpr int64_t ATTR_RESET_AFTER = 7;
 
 // 输入索引：x/wi/wh/att/y/init_h/h/dy/dh/update/update_att/reset/new/hidden_new/seq_length/mask
 constexpr int64_t IDX_X = 0;
@@ -87,7 +100,7 @@ static ge::graphStatus GetMatmulTilings(gert::TilingContext* context, DynamicAUG
     // 使用padded维：K=3*HPad、dw_hidden的A列距=HPad、C行距=3*HPad
     auto mmDataType = matmul_tiling::DataType::DT_FLOAT;
     int64_t tb = tSize * bSize;
-    int64_t hPad = CeilDiv(hSize, static_cast<int64_t>(16)) * 16;
+    int64_t hPad = CeilDiv(hSize, MM_DIM_ALIGN) * MM_DIM_ALIGN;
     int64_t threeHPad = GATE_NUM * hPad;
     // L1统一限制128KB：auto（-1）时mmlib静态构建产物在大M/N/K组合下会选出
     // 片上地址越界的分块参数（EZ9999 aicore 263，缺陷单已提交mmlib），限L1后
@@ -248,8 +261,8 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
     auto inputDesc = context->GetInputDesc(IDX_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     ge::DataType dataType = inputDesc->GetDataType();
-    // H任意：workspace按HPad=Ceil(H,16)*16 padded布局，pad区恒0
-    int64_t hPad = CeilDiv(hSize, static_cast<int64_t>(16)) * 16;
+    // H任意：workspace按HPad=Ceil(H,MM_DIM_ALIGN)*MM_DIM_ALIGN padded布局，pad区恒0
+    int64_t hPad = CeilDiv(hSize, MM_DIM_ALIGN) * MM_DIM_ALIGN;
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16};
     OP_CHECK_IF(supportedDtype.count(dataType) == 0, OP_LOGE(context, "invalid dtype of x"), return ge::GRAPH_FAILED);
     // 其余浮点输入需与x的dtype一致
@@ -264,14 +277,12 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
 
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    // 属性索引：direction(0) cell_depth(1) keep_prob(2) cell_clip(3) num_proj(4)
-    //           time_major(5) gate_order(6) reset_after(7)
-    const char* directionStr = attrs->GetStr(0);
+    const char* directionStr = attrs->GetStr(ATTR_DIRECTION);
     OP_CHECK_NULL_WITH_CONTEXT(context, directionStr);
     OP_CHECK_IF(strcmp(directionStr, "UNIDIRECTIONAL") != 0,
                 OP_LOGE(context, "direction should be UNIDIRECTIONAL, but %s was obtained.", directionStr),
                 return ge::GRAPH_FAILED);
-    const char* gateOrderStr = attrs->GetStr(6);
+    const char* gateOrderStr = attrs->GetStr(ATTR_GATE_ORDER);
     OP_CHECK_NULL_WITH_CONTEXT(context, gateOrderStr);
     int64_t gateOrder = DYNAMIC_AUGRU_GRAD_GATE_ZRH;
     if (strcmp(gateOrderStr, "rzh") == 0) {
@@ -282,27 +293,27 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
                     return ge::GRAPH_FAILED);
     }
     // 当前实现语义：单层（cell_depth=1）无投影（num_proj=0）time_major恒真
-    const int64_t* cellDepthPtr = attrs->GetAttrPointer<int64_t>(1);
+    const int64_t* cellDepthPtr = attrs->GetAttrPointer<int64_t>(ATTR_CELL_DEPTH);
     OP_CHECK_NULL_WITH_CONTEXT(context, cellDepthPtr);
     OP_CHECK_IF(*cellDepthPtr != 1, OP_LOGE(context, "cell_depth should be 1, but %lld was obtained.", *cellDepthPtr),
                 return ge::GRAPH_FAILED);
-    const int64_t* numProjPtr = attrs->GetAttrPointer<int64_t>(4);
+    const int64_t* numProjPtr = attrs->GetAttrPointer<int64_t>(ATTR_NUM_PROJ);
     OP_CHECK_NULL_WITH_CONTEXT(context, numProjPtr);
     OP_CHECK_IF(*numProjPtr != 0, OP_LOGE(context, "num_proj should be 0, but %lld was obtained.", *numProjPtr),
                 return ge::GRAPH_FAILED);
-    const bool* timeMajorPtr = attrs->GetAttrPointer<bool>(5);
+    const bool* timeMajorPtr = attrs->GetAttrPointer<bool>(ATTR_TIME_MAJOR);
     OP_CHECK_NULL_WITH_CONTEXT(context, timeMajorPtr);
     OP_CHECK_IF(*timeMajorPtr != true, OP_LOGE(context, "time_major should be true."), return ge::GRAPH_FAILED);
     // keep_prob/cell_clip承载dropout/clip语义但当前实现不生效（与遗留实现
     // dynamic_augru.py一致仅接受"关闭"取值），静默接受会产生错误数值，显式拒绝；
     // keep_prob=1.0为TF侧缺省，-1.0为proto缺省，均表示无dropout
-    const float* keepProbPtr = attrs->GetAttrPointer<float>(2);
+    const float* keepProbPtr = attrs->GetAttrPointer<float>(ATTR_KEEP_PROB);
     OP_CHECK_NULL_WITH_CONTEXT(context, keepProbPtr);
     OP_CHECK_IF(*keepProbPtr != 1.0f && *keepProbPtr != -1.0f,
                 OP_LOGE(context, "keep_prob should be 1.0 or -1.0 (dropout is not supported), but %f was obtained.",
                         *keepProbPtr),
                 return ge::GRAPH_FAILED);
-    const float* cellClipPtr = attrs->GetAttrPointer<float>(3);
+    const float* cellClipPtr = attrs->GetAttrPointer<float>(ATTR_CELL_CLIP);
     OP_CHECK_NULL_WITH_CONTEXT(context, cellClipPtr);
     OP_CHECK_IF(
         *cellClipPtr != -1.0f,
@@ -310,7 +321,7 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED);
     // reset_after数学上硬编码为reset后语义（False走reset_before公式应得不同结果，
     // 静默接受会产生错误数值），显式拒绝
-    const bool* resetAfterPtr = attrs->GetAttrPointer<bool>(7);
+    const bool* resetAfterPtr = attrs->GetAttrPointer<bool>(ATTR_RESET_AFTER);
     OP_CHECK_NULL_WITH_CONTEXT(context, resetAfterPtr);
     OP_CHECK_IF(*resetAfterPtr != true, OP_LOGE(context, "reset_after should be true."), return ge::GRAPH_FAILED);
 
@@ -347,9 +358,10 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(ubBudget <= static_cast<int64_t>(FP32_ALIGN * NUM_VEC_BUFFERS * FP32_BYTES),
                 OP_LOGE(context, "ub size is too small."), return ge::GRAPH_FAILED);
     int64_t ubLength = std::min(MAX_UB_LENGTH, ubBudget / (NUM_VEC_BUFFERS * FP32_BYTES));
-    // 向下对齐到64元素：fp16暂存区起始地址32B对齐 + VF全宽装载块上取整
-    ubLength = FloorDiv(ubLength, static_cast<int64_t>(64)) * 64;
-    OP_CHECK_IF(ubLength < 16, OP_LOGE(context, "ub size is too small."), return ge::GRAPH_FAILED);
+    // 向下对齐到一个向量repeat宽度（B32_REPEAT_ELEMS个fp32元素）：fp16暂存区起始
+    // 地址32B对齐 + VF全宽装载块上取整
+    ubLength = FloorDiv(ubLength, B32_REPEAT_ELEMS) * B32_REPEAT_ELEMS;
+    OP_CHECK_IF(ubLength < MIN_UB_LENGTH, OP_LOGE(context, "ub size is too small."), return ge::GRAPH_FAILED);
     int64_t hAligned = CeilDiv(hSize, FP32_ALIGN) * FP32_ALIGN;
     int64_t bTile = 1;
     int64_t hTile = 0;
@@ -376,10 +388,10 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
     // 全量重读路径。预算与kernel侧InitBuffer逐项对账：15个向量缓冲 + rowAcc/
     // rowSum/reduceTmp辅助缓冲（AUX_BUF_BYTES） + fp16暂存队列 + seq_length UB分片
     // （曾试ubLength收缩换累加器容量：向量tile翻倍的损失实测大于bias重读节省，弃用）
-    int64_t dbInlineBytes = 2 * GATE_NUM * hPad * FP32_BYTES;
+    int64_t dbInlineBytes = GRAD_SIDE_NUM * GATE_NUM * hPad * FP32_BYTES;
     int64_t dbRemainBytes = ubBudget - NUM_VEC_BUFFERS * ubLength * FP32_BYTES - AUX_BUF_BYTES;
     if (dataType == ge::DT_FLOAT16) {
-        dbRemainBytes -= 2 * ubLength * static_cast<int64_t>(sizeof(uint16_t));
+        dbRemainBytes -= STAGING_QUEUE_NUM * ubLength * static_cast<int64_t>(sizeof(uint16_t));
     }
     if (isSeqLength == 1) {
         // kernel侧LoadSeqToUb的seq_length分片：Ceil(bPerCore,8)*8个int32；
@@ -409,9 +421,9 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
     int64_t tb = tSize * bSize;
     bool needPad = (hPad != hSize);
     bool needCast = (dataType == ge::DT_FLOAT16);
-    int64_t tbPad = CeilDiv(tb, static_cast<int64_t>(16)) * 16;
+    int64_t tbPad = CeilDiv(tb, MM_DIM_ALIGN) * MM_DIM_ALIGN;
     int64_t threeHPad = GATE_NUM * hPad;
-    int64_t userWsFloats = 2 * tbPad * threeHPad + tbPad * hPad + bSize * hPad + bSize * hSize;
+    int64_t userWsFloats = GRAD_SIDE_NUM * tbPad * threeHPad + tbPad * hPad + bSize * hPad + bSize * hSize;
     // 权重副本[wHidden: HPad行,3HPad]/[wInput: I行,3HPad]：fp16（cast）或
     // H非对齐（行距3H!=3HPad）时需要
     if (needCast || needPad) {
@@ -426,7 +438,7 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
     }
     if (tiling->enableDbInline == 1) {
         // db内联partial表：dbPartialGi/Gh[blockDim,3H]
-        userWsFloats += 2 * aicCoreNum * threeH;
+        userWsFloats += GRAD_SIDE_NUM * aicCoreNum * threeH;
     }
     int64_t userWsBytes = userWsFloats * FP32_BYTES;
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
