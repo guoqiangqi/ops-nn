@@ -76,8 +76,8 @@ bool CheckWinoAttrs(const Conv3dBpFilterV2RunInfo& runInfo, const char* opName)
 
 bool CheckWinoShape(const Conv3dBpFilterV2RunInfo& runInfo, const char* opName)
 {
-    // kd=3的3D场景当前仅放通D=H=W=6的立方体shape: 该shape真机实测收益明确;
-    // 其余3D shape(如3x3x3小空间)有效tile占比低存在劣化风险且workspace布局未逐一验证, 先拦截退回stream_k
+    // kd=3的3D场景当前仅放通D=H=W=6的shape，该shape实测收益明确;
+    // 其余3D shape(如3x3x3小空间)有效tile占比低存在劣化风险，先拦截
     if (runInfo.kd != 1) {
         constexpr uint32_t WINO_3D_CUBE_SIZE = 6;
         bool isCube6 = runInfo.dout == WINO_3D_CUBE_SIZE && runInfo.ho == WINO_3D_CUBE_SIZE &&
@@ -102,23 +102,10 @@ bool CheckWinoShape(const Conv3dBpFilterV2RunInfo& runInfo, const char* opName)
         return false;
     }
 
-    // Winograd当前无法跳过全pad tile，当pad占比过高时计算密度优势会被无效开销抵消
-    // 有效fmap区域(不含pad)对应的tile数与总tile数(含pad)的比值需达标
-    // 有效输出尺寸 = fmap尺寸 - (kernel - 1)，stride=1时有效ho = hi - 2
-    int32_t validHo = runInfo.hi - (runInfo.kh - 1);
-    int32_t validWo = runInfo.wi - (runInfo.kw - 1);
-    if (validHo <= 0 || validWo <= 0) {
-        OP_LOGD(opName, "valid fmap area is too small for winograd");
-        return false;
-    }
-    uint64_t validTileH = Ops::Base::CeilDiv(validHo, 2);
-    uint64_t validTileW = Ops::Base::CeilDiv(validWo, 2);
-    uint64_t validTiles = validTileH * validTileW;
-    uint64_t totalTiles = tileH * tileW;
-    float validRatio = static_cast<float>(validTiles) / static_cast<float>(totalTiles);
-    if (validRatio < Conv3DBackpropFilterV2WinogradTiling::RECOMMEND_FMAP_VALID_TILE_RATIO) {
-        OP_LOGD(opName, "fmap pad ratio is too high (validRatio=%f, threshold=%f) for winograd", validRatio,
-                Conv3DBackpropFilterV2WinogradTiling::RECOMMEND_FMAP_VALID_TILE_RATIO);
+    // Winograd当前无法跳过全pad tile: pad小于kernel时输入侧任意滑窗内至少含1个有效元素, 不会产生全pad tile;
+    // pad不小于kernel时边缘窗口整体落在pad区, 无法跳过的无效计算占比过高, 退回基本块kernel
+    if (runInfo.kh <= runInfo.pad_u || runInfo.kw <= runInfo.pad_l) {
+        OP_LOGD(opName, "Winograd tiling requires pad smaller than kernel");
         return false;
     }
     return true;
