@@ -2361,26 +2361,26 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_performance_template_boundaries)
         {"trans_fp32_large_at", ge::DT_FLOAT, 28672, 8, 4000},
         {"trans_fp32_multi_tile", ge::DT_FLOAT, 100000, 8, 4000},
 
-        // SplitAR 要求 A<=numCore/4、至少四个 R block，且每核跨 A 累计至少八个 DB tile。
+        // SplitAR 要求 A<=numCore/2、至少两个 R block，且每核跨 A 累计至少八个 DB tile。
         {"split_fp16_full_last", ge::DT_FLOAT16, 1, 11424, 1000},
-        {"split_fp16_before", ge::DT_FLOAT16, 1, 262143, 2000},
-        {"split_fp16_at", ge::DT_FLOAT16, 1, 262144, 3000},
-        {"split_fp16_last_a", ge::DT_FLOAT16, 14, 262144, 3000},
-        {"split_fp16_a_out", ge::DT_FLOAT16, 15, 262144, 2000},
+        {"split_fp16_before", ge::DT_FLOAT16, 1, 131071, 2000},
+        {"split_fp16_at", ge::DT_FLOAT16, 1, 131072, 3000},
+        {"split_fp16_last_a", ge::DT_FLOAT16, 28, 131072, 3000},
+        {"split_fp16_a_out", ge::DT_FLOAT16, 29, 131072, 2000},
         {"split_fp16_large_r", ge::DT_FLOAT16, 1, 1048577, 3000},
         {"split_bf16_full_last", ge::DT_BF16, 1, 11424, 1000},
-        {"split_bf16_before", ge::DT_BF16, 1, 262143, 2000},
-        {"split_bf16_at", ge::DT_BF16, 1, 262144, 3000},
-        {"split_bf16_last_a", ge::DT_BF16, 14, 262144, 3000},
+        {"split_bf16_before", ge::DT_BF16, 1, 131071, 2000},
+        {"split_bf16_at", ge::DT_BF16, 1, 131072, 3000},
+        {"split_bf16_last_a", ge::DT_BF16, 28, 131072, 3000},
         {"split_bf16_large_r", ge::DT_BF16, 3, 1048577, 3000},
-        {"split_bf16_a_out", ge::DT_BF16, 15, 262144, 2000},
+        {"split_bf16_a_out", ge::DT_BF16, 29, 131072, 2000},
         {"split_fp32_full_last", ge::DT_FLOAT, 1, 6288, 1000},
-        {"split_fp32_before", ge::DT_FLOAT, 1, 131071, 2000},
-        {"split_fp32_at", ge::DT_FLOAT, 1, 131072, 3000},
-        {"split_fp32_last_a", ge::DT_FLOAT, 14, 131072, 3000},
-        {"split_fp32_plus_one", ge::DT_FLOAT, 1, 131073, 3000},
+        {"split_fp32_before", ge::DT_FLOAT, 1, 65535, 2000},
+        {"split_fp32_at", ge::DT_FLOAT, 1, 65536, 3000},
+        {"split_fp32_last_a", ge::DT_FLOAT, 28, 65536, 3000},
+        {"split_fp32_plus_one", ge::DT_FLOAT, 1, 65537, 3000},
         {"split_fp32_large_r", ge::DT_FLOAT, 5, 1048577, 3000},
-        {"split_fp32_a_out", ge::DT_FLOAT, 15, 131072, 2000},
+        {"split_fp32_a_out", ge::DT_FLOAT, 29, 65536, 2000},
     };
 
     for (const auto& testCase : cases) {
@@ -2461,16 +2461,16 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_core_and_static_db_strateg
         uint64_t expectedUbFactor;
     };
     const std::vector<StrategyCase> cases = {
-        // FP32：单个 DB tile 为 4096 元素，四个 8-tile R block 从 131072 开始。
-        {ge::DT_FLOAT, 1, 131071, 2000, 0, 0},
-        {ge::DT_FLOAT, 1, 131072, 3000, 4, 4096},
-        {ge::DT_FLOAT, 14, 131072, 3000, 56, 4096},
-        // FP16/BF16：单个 DB tile 为 8192 元素，对应整行边界为 262144。
-        {ge::DT_FLOAT16, 1, 262143, 2000, 0, 0},
-        {ge::DT_FLOAT16, 1, 262144, 3000, 4, 8192},
-        {ge::DT_BF16, 14, 262144, 3000, 56, 8192},
-        // A=15 无法在 56 核上为每行提供四个并行 block。
-        {ge::DT_FLOAT16, 15, 524288, 2000, 0, 0},
+        // FP32：单个 DB tile 为 4096 元素，两个 8-tile R block 从 65536 开始。
+        {ge::DT_FLOAT, 1, 65535, 2000, 0, 0},
+        {ge::DT_FLOAT, 1, 65536, 3000, 2, 4096},
+        {ge::DT_FLOAT, 28, 65536, 3000, 56, 4096},
+        {ge::DT_FLOAT, 29, 65536, 2000, 0, 0},
+        // FP16/BF16：单个 DB tile 为 8192 元素，对应整行边界为 131072。
+        {ge::DT_FLOAT16, 1, 131071, 2000, 0, 0},
+        {ge::DT_FLOAT16, 1, 131072, 3000, 2, 8192},
+        {ge::DT_BF16, 28, 131072, 3000, 56, 8192},
+        {ge::DT_FLOAT16, 29, 131072, 2000, 0, 0},
         // R 没有上限型门槛，超长行继续按固定 DB tile 循环。
         {ge::DT_FLOAT16, 1, 1048577, 3000, 16, 8192},
         {ge::DT_FLOAT, 1, 1048577, 3000, 32, 4096},
@@ -2484,7 +2484,7 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_core_and_static_db_strateg
         if (testCase.expectedKey == 3000) {
             EXPECT_EQ(result.blockDim, testCase.expectedBlockDim);
             EXPECT_EQ(result.splitAR.ubFactor, testCase.expectedUbFactor);
-            EXPECT_GE(result.splitAR.rBlockNum, 4);
+            EXPECT_GE(result.splitAR.rBlockNum, 2);
             EXPECT_GE(testCase.numRow *
                           ((result.splitAR.rBlockFactor + result.splitAR.ubFactor - 1) / result.splitAR.ubFactor),
                       8);
@@ -2498,7 +2498,7 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_binary_add_limit)
     // 放大模拟 UB，验证 ubFactor 仍受公共二分归约的单 tile 上限约束。
     constexpr uint64_t simulatedUbSize = 2UL * 1024UL * 1024UL;
     constexpr uint64_t binaryAddElementMaxLen = 4UL * 64UL * 64UL;
-    constexpr uint64_t firstAdmittedR = 4UL * 8UL * binaryAddElementMaxLen;
+    constexpr uint64_t firstAdmittedR = 2UL * 8UL * binaryAddElementMaxLen;
     const std::vector<ge::DataType> dataTypes = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT};
     for (ge::DataType dataType : dataTypes) {
         SCOPED_TRACE(dataType);
@@ -2507,7 +2507,7 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_binary_add_limit)
         ASSERT_EQ(result.tilingKey, 3000);
         EXPECT_EQ(result.splitAR.ubFactor, binaryAddElementMaxLen);
         EXPECT_EQ(result.splitAR.binAddQuotient, binaryAddElementMaxLen / 2);
-        EXPECT_EQ(result.splitAR.rBlockNum, 4);
+        EXPECT_EQ(result.splitAR.rBlockNum, 2);
     }
 }
 

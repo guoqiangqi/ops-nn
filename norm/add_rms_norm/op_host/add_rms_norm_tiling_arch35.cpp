@@ -50,9 +50,8 @@ constexpr uint32_t NDDMA_BETTER_STAGE = 512;
 // 小 A 端最多让旧 FullLoad 每核处理 3 行；大 A 端要求每核至少 8 个 FP32 VL。
 constexpr uint32_t TRANS_PHYSICAL_CONTINUOUS_MAX_ROWS_PER_CORE = 3;
 constexpr uint32_t TRANS_PHYSICAL_LARGE_MIN_VL_PER_CORE = 8;
-// 跨核 SplitAR 至少使用 4 个 R block 才能稳定摊薄一次 SyncAll 的固定开销；同一个值
-// 也用于约束 A 的准入上界。
-constexpr uint32_t SPLIT_AR_MIN_PARALLEL_R_BLOCKS = 4;
+// SplitAR 至少保留两路 R 向并行；同一个值也约束 A 的准入上界。
+constexpr uint32_t SPLIT_AR_MIN_PARALLEL_R_BLOCKS = 2;
 // 静态双缓冲要求每核在所有 A 行上累计至少处理 8 个 UB tile。
 constexpr uint32_t SPLIT_AR_MIN_DB_TILES_PER_CORE = 8;
 constexpr uint32_t AR_CACHE_LEVEL_COUNT = std::numeric_limits<uint64_t>::digits;
@@ -364,7 +363,7 @@ ge::graphStatus TilingSplitAR(gert::TilingContext* context, uint64_t numRow, uin
                 OP_LOGE(context, "The SplitAR DB tile threshold overflows uint64."), return ge::GRAPH_FAILED);
     uint64_t perCoreWorkMin = ubFactor * SPLIT_AR_MIN_DB_TILES_PER_CORE;
 
-    // 沿用已验证的 R 性能下界：单行至少容纳 4 份“每核 8 tile”的工作。
+    // 单行至少容纳两份“每核 8 tile”的工作。
     // 新切核再把这些工作按 A 摊到更多 R 核，使总核数与原 [A,rBlock] 网格基本一致。
     uint64_t rBlocksPerRowByWork = numCol / perCoreWorkMin;
     if (rBlocksPerRowByWork < SPLIT_AR_MIN_PARALLEL_R_BLOCKS) {
@@ -592,8 +591,7 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
         context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
         return ge::GRAPH_SUCCESS;
     }
-    // RFullLoad 无法全载后，仅在每行至少具备 4 个 R block 容量时尝试 SplitAR；函数内部
-    // 还会过滤实际只产生 2/3 block 的同步过渡区。
+    // RFullLoad 无法全载后，仅在每行至少具备两个 R block 容量时尝试 SplitAR。
     if (!enableBatchInvariant && numRow > 0 && numRow <= numCore / SPLIT_AR_MIN_PARALLEL_R_BLOCKS) {
         if (TilingSplitAR(context, numRow, numCol, numCore, ubSize, curElementByte, dataPerBlock, ubBlockSize, vlfp32,
                           binaryAddElementMaxLen, *epsilon, avgFactor) == ge::GRAPH_SUCCESS) {
