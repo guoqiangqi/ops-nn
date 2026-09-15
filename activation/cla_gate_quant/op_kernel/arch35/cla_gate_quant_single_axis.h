@@ -120,13 +120,13 @@ __aicore__ inline void ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode,
         return;
     }
 
-    int64_t totalSegmentNum = tilingData_->rowTileNum;
+    int64_t baseSegmentNum = tilingData_->taskNumPerCore;
+    int64_t extraCoreNum = tilingData_->extraTaskCoreNum;
+    int64_t totalSegmentNum = baseSegmentNum * coreNum + extraCoreNum;
     if (totalSegmentNum <= 0) {
         return;
     }
 
-    int64_t baseSegmentNum = totalSegmentNum / coreNum;   // 每核至少这么多段
-    int64_t extraCoreNum = totalSegmentNum % coreNum;     // 前 extraCoreNum 个核各多一段
     int64_t coreSegmentNum = baseSegmentNum + (blockIdx_ < extraCoreNum ? 1 : 0);
     int64_t coreFirstSegment = blockIdx_ * baseSegmentNum + (blockIdx_ < extraCoreNum ? blockIdx_ : extraCoreNum);
     if (coreSegmentNum <= 0) {
@@ -137,9 +137,6 @@ __aicore__ inline void ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode,
     // complete 64-gate sigmoid-VF quantum (64 segments for D=256, 32 for D=128),
     // while the last batch may contain fewer segments.
     int64_t batchSize = tilingData_->batchSize;
-    if (batchSize <= 0) {
-        batchSize = coreSegmentNum < DOUBLE_BLOCK_SIZE ? coreSegmentNum : DOUBLE_BLOCK_SIZE;
-    }
 
     // A segment is one tileRowLength_ (256) element slice of the flattened [T, K]
     // stream and segmentIdx is its index along that stream (not an address), so
@@ -150,7 +147,7 @@ __aicore__ inline void ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode,
     // (colTailSize): fullSegmentEnd is the right-open end of the batchable range,
     // and that last segment alone goes through the per-segment safe path below.
     const int64_t fullSegmentEnd =
-        tilingData_->colTailSize == tilingData_->colBlockSize ? totalSegmentNum : totalSegmentNum - 1;
+        tilingData_->colTailSize == ONCE_ROW_LEN ? totalSegmentNum : totalSegmentNum - 1;
 
     int64_t coreSegmentEnd = coreFirstSegment + coreSegmentNum;
     int64_t batchSegmentEnd = coreSegmentEnd < fullSegmentEnd ? coreSegmentEnd : fullSegmentEnd;

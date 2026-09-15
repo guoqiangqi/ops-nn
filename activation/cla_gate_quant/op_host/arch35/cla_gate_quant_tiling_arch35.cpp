@@ -333,11 +333,7 @@ void ClaGateQuantTiling::CalcTailAxisTiling()
     int64_t totalElements = rowCount * columnCount;
     int64_t tileWidth = FULL_COL_BLOCK;
     int64_t totalTileNum = Ops::Base::CeilDiv(totalElements, tileWidth);
-    tilingParams_.rowBlockSize = 1;
-    tilingParams_.colBlockSize = tileWidth;
     tilingParams_.rowTileNum = totalTileNum;
-    tilingParams_.colTileNum = 1;
-    tilingParams_.rowTailSize = 1;
     tilingParams_.colTailSize = totalElements - (totalTileNum - 1) * tileWidth;
     if (tilingParams_.colTailSize <= 0) {
         tilingParams_.colTailSize = tileWidth;
@@ -347,7 +343,7 @@ void ClaGateQuantTiling::CalcTailAxisTiling()
     // the buffers allocated by CommonBase::Init.  This may be smaller or larger
     // than 64 on a different product/configuration; the final batch is allowed
     // to be smaller than the selected capacity.
-    int64_t totalTiles = tilingParams_.rowTileNum * tilingParams_.colTileNum;
+    int64_t totalTiles = tilingParams_.rowTileNum;
     int64_t maxTilesPerCore = Ops::Base::CeilDiv(totalTiles, tilingParams_.usedCoreNum);
     int64_t availableUb = std::max<int64_t>(0, tilingParams_.ubSize - RESERVED_UB_BYTES);
     int64_t ubBatchSize = 1;
@@ -374,23 +370,25 @@ void ClaGateQuantTiling::CalcTailAxisTiling()
         selectedBatchSize = (ubBatchSize / sigmoidTileQuantum) * sigmoidTileQuantum;
     }
     tilingParams_.batchSize = std::max<int64_t>(1, selectedBatchSize);
-    tilingParams_.batchCount = Ops::Base::CeilDiv(maxTilesPerCore, tilingParams_.batchSize);
 }
 
 ge::graphStatus ClaGateQuantTiling::ComputeTiling()
 {
     tilingParams_.dimNBlockNum = Ops::Base::CeilDiv(tilingParams_.dimN, tilingParams_.blockW);
-    tilingParams_.dimNTail = tilingParams_.dimN % tilingParams_.blockW == 0 ?
-                                 tilingParams_.blockW :
-                                 tilingParams_.dimN % tilingParams_.blockW;
+    int64_t dimNTail = tilingParams_.dimN % tilingParams_.blockW;
+    tilingParams_.dimNTail = dimNTail == 0 ? tilingParams_.blockW : dimNTail;
 
+    int64_t totalTaskCount;
     if (tilingParams_.dualAxisFlag == 0) {
         CalcTailAxisTiling();
+        totalTaskCount = tilingParams_.rowTileNum;
     } else {
         int64_t rowSplitCount = Ops::Base::CeilDiv(tilingParams_.dimM, tilingParams_.splitBlockH);
-        int64_t totalTaskCount = rowSplitCount * tilingParams_.dimNBlockNum;
+        totalTaskCount = rowSplitCount * tilingParams_.dimNBlockNum;
         tilingParams_.usedCoreNum = std::min(tilingParams_.totalCoreNum, totalTaskCount);
     }
+    tilingParams_.taskNumPerCore = totalTaskCount / tilingParams_.usedCoreNum;
+    tilingParams_.extraTaskCoreNum = totalTaskCount % tilingParams_.usedCoreNum;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -406,24 +404,16 @@ ge::graphStatus ClaGateQuantTiling::SetTilingData()
     OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData_);
     *tilingData_ = {};
     tilingData_->usedCoreNum = tilingParams_.usedCoreNum;
-    tilingData_->dstType = tilingParams_.dstType;
     tilingData_->dimM = tilingParams_.dimM;
     tilingData_->dimN = tilingParams_.dimN;
-    tilingData_->blockW = tilingParams_.blockW;
-    tilingData_->splitBlockH = tilingParams_.splitBlockH;
     tilingData_->dimNBlockNum = tilingParams_.dimNBlockNum;
     tilingData_->dimNTail = tilingParams_.dimNTail;
     tilingData_->headNum = tilingParams_.dimHeadNum;
     tilingData_->headDim = tilingParams_.dimHeadSize;
-    tilingData_->dualAxisFlag = tilingParams_.dualAxisFlag;
-    tilingData_->rowTileNum = tilingParams_.rowTileNum;
-    tilingData_->colTileNum = tilingParams_.colTileNum;
-    tilingData_->rowBlockSize = tilingParams_.rowBlockSize;
-    tilingData_->rowTailSize = tilingParams_.rowTailSize;
-    tilingData_->colBlockSize = tilingParams_.colBlockSize;
     tilingData_->colTailSize = tilingParams_.colTailSize;
-    tilingData_->batchCount = tilingParams_.batchCount;
     tilingData_->batchSize = tilingParams_.batchSize;
+    tilingData_->taskNumPerCore = tilingParams_.taskNumPerCore;
+    tilingData_->extraTaskCoreNum = tilingParams_.extraTaskCoreNum;
 
     size_t *workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
@@ -435,10 +425,10 @@ void ClaGateQuantTiling::PrintTilingData() const
 {
     OP_LOGI(context_->GetNodeName(),
             "ClaGateQuant tiling: usedCoreNum=%ld, dstType=%ld, dimM=%ld, dimN=%ld, dualAxisFlag=%ld, "
-            "dimNBlockNum=%ld, dimNTail=%ld, batchCount=%ld, batchSize=%ld",
+            "dimNBlockNum=%ld, dimNTail=%ld, taskNumPerCore=%ld, extraTaskCoreNum=%ld, batchSize=%ld",
             tilingParams_.usedCoreNum, tilingParams_.dstType, tilingParams_.dimM, tilingParams_.dimN,
             tilingParams_.dualAxisFlag, tilingParams_.dimNBlockNum, tilingParams_.dimNTail,
-            tilingParams_.batchCount, tilingParams_.batchSize);
+            tilingParams_.taskNumPerCore, tilingParams_.extraTaskCoreNum, tilingParams_.batchSize);
 }
 
 ge::graphStatus ClaGateQuantTiling::DoTiling()

@@ -56,13 +56,10 @@ struct ClaGateQuantTilingParam {
     int64_t dtypeSize{2};
     int64_t dualAxisFlag{1}; // 1: dual-axis, 0: tail-axis single
     int64_t rowTileNum{0};
-    int64_t colTileNum{0};
-    int64_t rowBlockSize{0};
-    int64_t rowTailSize{0};
-    int64_t colBlockSize{0};
     int64_t colTailSize{0};
-    int64_t batchCount{0};
     int64_t batchSize{0};
+    int64_t taskNumPerCore{0};
+    int64_t extraTaskCoreNum{0};
     ge::DataType yDtype{ge::DT_UNDEFINED};
 };
 
