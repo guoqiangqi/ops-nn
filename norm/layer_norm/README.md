@@ -91,7 +91,7 @@
     <tr>
       <td>epsilon</td>
       <td>可选属性</td>
-      <td><ul><li>添加到分母中的值，以确保数值稳定。</li><li>默认值为1e-12。</li></ul></td>
+      <td><ul><li>添加到分母中的值，以确保数值稳定。</li><li>GE IR默认值为1e-7。</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
@@ -126,4 +126,4 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| 图模式调用 | [test_geir_layer_norm](./examples/test_geir_layer_norm.cpp)   | 通过[算子IR](./op_graph/layer_norm_proto.h)构图方式调用LayerNorm算子。 |
+| 图模式调用 | [test_geir_layer_norm](./examples/test_geir_layer_norm.cpp)   | 通过[Ascend IR](./docs/ascendirLayerNorm.md)构图方式调用LayerNorm算子。 |
