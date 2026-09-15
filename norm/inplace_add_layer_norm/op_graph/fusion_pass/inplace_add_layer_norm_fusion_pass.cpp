@@ -41,7 +41,7 @@ using GetOptionValueFn = graphStatus (*)(const void*, const AscendString&, Ascen
 // GE 库以 RTLD_GLOBAL 加载，故查全局符号表；
 GetOptionValueFn ResolveGetOptionValue()
 {
-    static GetOptionValueFn fn = []() {
+    static GetOptionValueFn fn = []() -> GetOptionValueFn {
         void* symbol = dlsym(RTLD_DEFAULT, kGetOptionValueSymbol);
         GetOptionValueFn resolved = nullptr;
         if (symbol != nullptr) {
