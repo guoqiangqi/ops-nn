@@ -125,7 +125,8 @@
 ## 约束说明
 
 - 支持`float32` / `float16` / `bfloat16`三种数据类型；所有tensor（var / accum / lr / l1 / l2 / grad）数据类型必须严格一致。
-- `var`、`accum`、`grad`三者shape必须完全一致，且均为连续排布的ND Tensor，维度不超过8维（rank ≤ 8）。
+- `var`、`accum`、`grad`三者shape必须完全一致，维度不超过8维（rank ≤ 8）。
+- 支持非连续输入：`var`/`accum`/`grad`可为非连续排布的ND Tensor，经def注册的AutoContiguous由框架自动转连续后参与计算。
 - `lr`、`l1`、`l2`必须为0-D或1元素1-D的标量Tensor。
 - 调用方需保证`accum ≥ 0`、`lr > 0`、`l1 ≥ 0`、`l2 ≥ 0`；算子内部不做运行时值域校验。
 - `accum + grad^2 == 0`时`rsqrt`输出Inf/NaN，行为与PyTorch / TensorFlow原生实现一致，需由上游调用方规避。
