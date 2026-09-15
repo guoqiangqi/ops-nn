@@ -182,7 +182,7 @@ protected:
     bool IsLocalWWAxisBoundsValid() const;
     bool IsLocalWDepthwiseAdmitted() const;
     bool IsLocalWGroupOneAdmitted() const;
-    bool ChooseLocalWTile(uint32_t baseM, uint64_t parallelWork);
+    bool ChooseLocalWTile(const L0TilingParams& l0Params);
     bool RunLocalWRecompute(L0TilingParams& l0Params, L1TilingParams& l1Params, CoreTilingParams& coreParams);
     bool TryJointLocalWSplit();
     uint64_t GetLocalWSplitL1Width(uint64_t baseM) const;
