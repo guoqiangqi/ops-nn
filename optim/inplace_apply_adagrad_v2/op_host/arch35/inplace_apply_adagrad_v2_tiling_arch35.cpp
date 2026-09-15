@@ -219,8 +219,8 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
                 OP_LOGE(context, "ValidateDtypeAndScalar error"), return ge::GRAPH_FAILED);
 
     // 读取属性
-    OP_CHECK_IF(ReadAttrs(context, epsilonVal, updateSlots) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "ReadAttrs error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ReadAttrs(context, epsilonVal, updateSlots) != ge::GRAPH_SUCCESS, OP_LOGE(context, "ReadAttrs error"),
+                return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }

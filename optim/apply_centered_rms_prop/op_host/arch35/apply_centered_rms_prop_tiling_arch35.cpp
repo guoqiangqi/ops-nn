@@ -227,8 +227,7 @@ static ge::graphStatus ApplyCenteredRMSPropTilingFunc(gert::TilingContext* conte
     const int64_t maxElements = FloorDiv(static_cast<int64_t>(ubSize), bytesPerElem);
     const int64_t tileElements = FloorAlign(maxElements, elemAlign);
     OP_CHECK_IF(tileElements <= 0,
-                OP_LOGE(context,
-                        "UB size %lu is insufficient for one aligned tile: bytesPerElem=%ld elemAlign=%ld",
+                OP_LOGE(context, "UB size %lu is insufficient for one aligned tile: bytesPerElem=%ld elemAlign=%ld",
                         ubSize, bytesPerElem, elemAlign),
                 return ge::GRAPH_FAILED);
 
