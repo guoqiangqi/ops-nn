@@ -5,11 +5,11 @@
 | 产品 | 是否支持 |
 |:-----|:-------:|
 | <term>Ascend 950PR/Ascend 950DT</term> | √ |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | × |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | × |
-| <term>Atlas 200I/500 A2 推理产品</term> | × |
-| <term>Atlas 推理系列产品</term> | × |
-| <term>Atlas 训练系列产品</term> | × |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | √ |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | √ |
+| <term>Atlas 200I/500 A2 推理产品</term> | √ |
+| <term>Atlas 推理系列产品</term> | √ |
+| <term>Atlas 训练系列产品</term> | √ |
 
 ## 功能说明
 
@@ -60,6 +60,7 @@
 - dy 和 x 的 shape 和数据类型必须完全一致。
 - variance、mean、res_gamma、res_beta、gamma 的 shape 必须一致，且为通道维度张量：NCHW 格式下 shape 为 [N, C, 1, 1]，NHWC 格式下 shape 为 [N, 1, 1, C]。
 - 输入 rank 必须为 4（仅支持 4D NCHW/NHWC）。
+- 支持动态 shape（-1 未知维，含动态 rank 图 -2 场景）：Tiling 阶段运行时读取实际 shape 进行校验与切分，InferShape 输出 shape 随输入自适应；rank 固定为 4，非 4D 输入报错返回。
 - FP16 输入时，内部计算提升到 FP32 进行，输出再转回 FP16（CAST_RINT），以保证梯度计算精度。
 - 支持空 Tensor（任一维度为 0，含 N/C/H/W=0）：Tiling 阶段识别空输入后设置空 tensor 专用 TilingKey，BlockDim=1，kernel 不执行计算，直接返回空输出。
 - 算子默认确定性实现，相同输入产生相同输出。
