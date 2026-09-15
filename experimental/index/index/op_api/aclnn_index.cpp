@@ -84,12 +84,13 @@ bool HasIndicesBeyondSelfRank(const aclTensor* self, const aclTensorList* indice
 bool CheckFormat(const aclTensor* self, const aclTensorList* indices, const aclTensor* out)
 {
     if (IsPrivateFormat(self->GetStorageFormat()) || IsPrivateFormat(out->GetStorageFormat())) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Index does not support private format for self or out.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Index does not support private format for self or out, self format: %d, out format: %d.",
+                static_cast<int32_t>(self->GetStorageFormat()), static_cast<int32_t>(out->GetStorageFormat()));
         return false;
     }
     for (uint64_t i = 0; i < indices->Size(); ++i) {
         if (IsPrivateFormat((*indices)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Index does not support private format for indices.");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Index does not support private format for indices, format: %d.", static_cast<int32_t>((*indices)[i]->GetStorageFormat()));
             return false;
         }
     }
@@ -103,7 +104,7 @@ bool BroadcastShape(const aclTensorList* indices, ShapeVector& indexShape)
         maxRank = std::max(maxRank, (*indices)[i]->GetViewShape().GetDimNum());
     }
     if (maxRank > MAX_DIM_LEN) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "indices rank must be <= %zu.", MAX_DIM_LEN);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "indices rank %zu must be <= %zu.", maxRank, MAX_DIM_LEN);
         return false;
     }
     indexShape.assign(maxRank, 1);
@@ -117,7 +118,7 @@ bool BroadcastShape(const aclTensorList* indices, ShapeVector& indexShape)
                 return false;
             }
             if (indexShape[i] != 1 && dim != 1 && indexShape[i] != dim) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "indices shapes can not broadcast.");
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "indices shapes can not broadcast, indexShape[%zu] is %ld, but dim is %ld.", i, indexShape[i], dim);
                 return false;
             }
             indexShape[i] = std::max(indexShape[i], dim);
@@ -239,7 +240,8 @@ aclnnStatus CheckParams(const aclTensor* self, const aclTensorList* indices, con
     }
     CHECK_RET(InferOutputShape(self, indices, outputShape), ACLNN_ERR_PARAM_INVALID);
     if (!ShapeEqual(outputShape, out->GetViewShape())) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out shape must match inferred Index output shape.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out shape must match inferred Index output shape, out dim num: %zu, inferred dim num: %zu.",
+                out->GetViewShape().GetDimNum(), outputShape.GetDimNum());
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;

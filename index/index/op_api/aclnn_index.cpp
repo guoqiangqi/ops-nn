@@ -142,18 +142,18 @@ static bool CheckFormat(const aclTensor* self, const aclTensorList* indices, con
 {
     // 如果输入格式是私有格式，记录日志，直接报错
     if (op::IsPrivateFormat(self->GetStorageFormat())) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "self doesn't support private format.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "self doesn't support private format, format: %d.", static_cast<int32_t>(self->GetStorageFormat()));
         return false;
     }
 
     if (op::IsPrivateFormat(out->GetStorageFormat())) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out doesn't support private format.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out doesn't support private format, format: %d.", static_cast<int32_t>(out->GetStorageFormat()));
         return false;
     }
 
     for (size_t i = 0; i < indices->Size(); i++) {
         if (op::IsPrivateFormat((*indices)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "indices doesn't support private format.");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "indices doesn't support private format, format: %d.", static_cast<int32_t>((*indices)[i]->GetStorageFormat()));
             return false;
         }
     }
