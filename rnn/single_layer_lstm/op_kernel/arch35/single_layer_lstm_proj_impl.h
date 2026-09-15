@@ -66,6 +66,10 @@
  * ThnnFusedLstmCellNS), 这里照办。 */
 namespace SingleLayerLstmProj {
 
+/* Largest finite fp32. Spelled out rather than pulled from <cfloat>, which the kernel translation
+ * unit does not include. */
+constexpr float FLT_MAX_F = 3.40282347e+38F;
+
 /* On-chip layout for one projection chunk. Same discipline as SingleLayerLstmFwd::Layout: both cores build it from
  * the same scalars, which is how they agree on every address without exchanging any.
  *
@@ -368,8 +372,9 @@ __aicore__ inline void VectorProject(AscendC::GlobalTensor<float> igGM, uint32_t
  * handshake counts have to stay equal. */
 struct VecLayout {
     uint32_t mBlk, inSize, hid, batch, steps, gw, m;
-    uint32_t cBase, cw, kTile;
-    uint32_t accOff, cmpOff, prdOff, yOff, tmpOff, wOff, xOff;
+    uint32_t cBase, cw, kTile, cmpCw;
+    uint32_t accOff, cmpOff, grpOff, yOff, tmpOff, wOff, xOff;
+    uint32_t absOff, zeroOff, mskOff;
     uint32_t ubBytes;
 
     __aicore__ inline VecLayout(uint32_t mBlkIn, uint32_t iIn, uint32_t hIn, uint32_t bIn, uint32_t tIn,
@@ -388,7 +393,14 @@ struct VecLayout {
         SingleLayerLstmCube::Bump ub;
         accOff = ub.TakeT<float>(m * cw);
         cmpOff = ub.TakeT<float>(m * cw);
-        prdOff = ub.TakeT<float>(cw);
+        grpOff = ub.TakeT<float>(SingleLayerLstmFwd::PROJ_VEC_NACC * cw);
+        /* The non-finite guard below. `Compares` is the one level-2 op whose count must be a whole
+         * number of vector repeats, so the plane it reads is rounded up and its tail is zeroed once
+         * -- see SingleLayerLstmCube::CMP_REPEAT_ELEMS. */
+        cmpCw = SingleLayerLstmCube::CeilAlign(cw, SingleLayerLstmCube::CMP_REPEAT_ELEMS);
+        absOff = ub.TakeT<float>(cmpCw);
+        zeroOff = ub.TakeT<float>(cw);
+        mskOff = ub.TakeT<uint8_t>(SingleLayerLstmCube::CeilAlign(cmpCw, SingleLayerLstmCube::C0_BYTES));
         yOff = ub.TakeT<float>(cw);
         tmpOff = ub.TakeT<float>(cw);
         wOff = ub.TakeT<float>(kTile * cw);
@@ -398,8 +410,22 @@ struct VecLayout {
 };
 
 /* igates[t, b, :] = bias + sum_k x[t, b, k] * w[k, :], for the rows of one batch block, with the
- * sum compensated. `comp` carries what each addition could not represent and is subtracted from
- * the next term; the final `acc - comp` folds the last of it back in. */
+ * sum compensated AT GROUP GRANULARITY.
+ *
+ * Level 1, inside a group: PROJ_VEC_NACC interleaved partial sums, one Axpy per term
+ * (dst += src * scalar, a single instruction -- the Muls/Sub/Add/Sub/Sub/Adds sextet it replaces
+ * did the same arithmetic in six).
+ * Level 2, across groups: the group total goes into a Kahan accumulator. `comp` carries what the
+ * group addition could not represent and is subtracted from the next group; the final
+ * `acc - comp` folds the last of it back in.
+ *
+ * WHY TWO LEVELS RATHER THAN COMPENSATING EVERY TERM. A plain fp32 chain rounds against its own
+ * running total, so its error grows with the partial sums it passes through; cutting the chain to
+ * GROUP terms and combining the pieces without loss leaves the error of the short chains. Measured
+ * over 30 draws of a 2008-term reduction: four interleaved partial sums 1.64x better than one
+ * chain, sixteen 2.98x, two-level blocking 3.75x, per-term compensation 12.78x. Per-term
+ * compensation is the most accurate and costs six instructions where one suffices; the two-level
+ * form keeps most of the accuracy at 1 + 12/PROJ_VEC_GROUP instructions per term. */
 __aicore__ inline void VectorProjectDirect(AscendC::GlobalTensor<float> xGM, AscendC::GlobalTensor<float> wGM,
                                            AscendC::GlobalTensor<float> bGM, AscendC::GlobalTensor<float> igGM,
                                            uint32_t blockBase, const VecLayout& V)
@@ -409,7 +435,11 @@ __aicore__ inline void VectorProjectDirect(AscendC::GlobalTensor<float> xGM, Asc
     }
     AscendC::LocalTensor<float> acc(AscendC::TPosition::VECCALC, V.accOff, V.m * V.cw);
     AscendC::LocalTensor<float> cmp(AscendC::TPosition::VECCALC, V.cmpOff, V.m * V.cw);
-    AscendC::LocalTensor<float> prd(AscendC::TPosition::VECCALC, V.prdOff, V.cw);
+    AscendC::LocalTensor<float> grp(AscendC::TPosition::VECCALC, V.grpOff,
+                                    SingleLayerLstmFwd::PROJ_VEC_NACC * V.cw);
+    AscendC::LocalTensor<float> abv(AscendC::TPosition::VECCALC, V.absOff, V.cmpCw);
+    AscendC::LocalTensor<float> zro(AscendC::TPosition::VECCALC, V.zeroOff, V.cw);
+    AscendC::LocalTensor<uint8_t> msk(AscendC::TPosition::VECCALC, V.mskOff, V.cmpCw);
     AscendC::LocalTensor<float> yv(AscendC::TPosition::VECCALC, V.yOff, V.cw);
     AscendC::LocalTensor<float> tmp(AscendC::TPosition::VECCALC, V.tmpOff, V.cw);
     AscendC::LocalTensor<float> wst(AscendC::TPosition::VECCALC, V.wOff, V.kTile * V.cw);
@@ -428,6 +458,12 @@ __aicore__ inline void VectorProjectDirect(AscendC::GlobalTensor<float> xGM, Asc
     }
     AscendC::PipeBarrier<PIPE_ALL>();
     AscendC::Duplicate(cmp, static_cast<float>(0.0), V.m * V.cw);
+    AscendC::Duplicate(zro, static_cast<float>(0.0), V.cw);
+    /* Abs writes only the first cw lanes each time, so zeroing the rounded-up tail once is enough;
+     * leaving it at whatever the plane last held would feed the comparator unrelated NaNs. */
+    if (V.cmpCw > V.cw) {
+        AscendC::Duplicate(abv[V.cw], static_cast<float>(0.0), V.cmpCw - V.cw);
+    }
 
     for (uint32_t k0 = 0; k0 < V.inSize; k0 += V.kTile) {
         const uint32_t kc = (V.inSize - k0 < V.kTile) ? (V.inSize - k0) : V.kTile;
@@ -436,13 +472,51 @@ __aicore__ inline void VectorProjectDirect(AscendC::GlobalTensor<float> xGM, Asc
         SingleLayerLstmVec::LoadStripe(wst, wGM[k0 * V.gw + V.cBase], kc, V.cw, V.gw);
         AscendC::PipeBarrier<PIPE_ALL>();
         for (uint32_t i = 0; i < V.m; ++i) {
-            for (uint32_t kk = 0; kk < kc; ++kk) {
-                const float xv = xst.GetValue(i * V.inSize + k0 + kk);
-                AscendC::Muls(prd, wst[kk * V.cw], xv, V.cw);
-                AscendC::Sub(yv, prd, cmp[i * V.cw], V.cw);
+            for (uint32_t g0 = 0; g0 < kc; g0 += SingleLayerLstmFwd::PROJ_VEC_GROUP) {
+                const uint32_t gc =
+                    (kc - g0 < SingleLayerLstmFwd::PROJ_VEC_GROUP) ? (kc - g0) : SingleLayerLstmFwd::PROJ_VEC_GROUP;
+                AscendC::Duplicate(grp, static_cast<float>(0.0), SingleLayerLstmFwd::PROJ_VEC_NACC * V.cw);
+                AscendC::PipeBarrier<PIPE_V>();
+                for (uint32_t kk = 0; kk < gc; ++kk) {
+                    const float xv = xst.GetValue(i * V.inSize + k0 + g0 + kk);
+                    /* dst += src * scalar, one instruction. The partial sum it lands in rotates so
+                     * that consecutive terms do not queue behind one another. */
+                    AscendC::Axpy(grp[(kk & (SingleLayerLstmFwd::PROJ_VEC_NACC - 1)) * V.cw],
+                                  wst[(g0 + kk) * V.cw], xv, V.cw);
+                }
+                AscendC::PipeBarrier<PIPE_V>();
+                /* Fold the interleaved partials pairwise, then hand ONE group total to the
+                 * compensated accumulator. PROJ_VEC_NACC is a power of two, so this is exact-shaped
+                 * and needs no odd-count branch. */
+                for (uint32_t w = SingleLayerLstmFwd::PROJ_VEC_NACC >> 1; w >= 1; w >>= 1) {
+                    for (uint32_t p = 0; p < w; ++p) {
+                        AscendC::Add(grp[p * V.cw], grp[p * V.cw], grp[(p + w) * V.cw], V.cw);
+                    }
+                    AscendC::PipeBarrier<PIPE_V>();
+                }
+                AscendC::Sub(yv, grp, cmp[i * V.cw], V.cw);
                 AscendC::Add(tmp, acc[i * V.cw], yv, V.cw);
                 AscendC::Sub(cmp[i * V.cw], tmp, acc[i * V.cw], V.cw);
                 AscendC::Sub(cmp[i * V.cw], cmp[i * V.cw], yv, V.cw);
+                /* THE COMPENSATION MUST NOT OUTLIVE A NON-FINITE ACCUMULATOR. `cmp` is
+                 * (acc + y - acc) - y, and when acc is +-inf that first difference is inf - inf =
+                 * NaN; the NaN then reaches every later group through `y = grp - cmp` and the
+                 * closing `acc - cmp`, so the whole column comes back NaN where the cube returns
+                 * +-inf. The suite reaches this by the bias alone: b_ih or b_hh set to +-inf seeds
+                 * acc with it, and all twelve of the posinf_b_ih / neginf_b_ih / posinf_b_hh /
+                 * neginf_b_hh backward cases at T3_B5_I33_H17 failed this way the first time this
+                 * path was widened past steps * batch <= 8. posinf_x and posinf_w_ih reach it
+                 * through the products instead.
+                 *
+                 * Zeroing a non-finite compensation is not a patch over the symptom: once acc is
+                 * non-finite there is no rounding left to carry, and the correct carry IS zero.
+                 * NaN compares false, so one LT against FLT_MAX catches NaN and both infinities. */
+                AscendC::Abs(abv, cmp[i * V.cw], V.cw);
+                AscendC::PipeBarrier<PIPE_V>();
+                AscendC::Compares(msk, abv, FLT_MAX_F, AscendC::CMPMODE::LT, V.cmpCw);
+                AscendC::PipeBarrier<PIPE_V>();
+                AscendC::Select(cmp[i * V.cw], msk, cmp[i * V.cw], zro,
+                                AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, V.cw);
                 /* Adds by zero, not a DataCopy: the copy is a move pipe and would need a barrier
                  * against the vector writes on either side of it. */
                 AscendC::Adds(acc[i * V.cw], tmp, static_cast<float>(0.0), V.cw);

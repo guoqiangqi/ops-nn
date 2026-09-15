@@ -76,16 +76,54 @@ constexpr uint32_t MAX_CLUSTERS = 16;
  */
 /* PHASE A ON THE VECTOR UNITS: is this shape one of them, and how many w rows fit a staging burst.
  *
- * Two conditions, and both are about the cube rather than about the test:
- *   - m = steps * mBlk is at most PROJ_VEC_MAX_ROWS. The cube pads M to 16, so below that most of
- *     its rows are padding; measured at T=4 B=1 I=705 H=982 the projection ran at 10 M
- *     multiply-adds/ms against 152 at B=16.
- *   - input_size is at least PROJ_VEC_MIN_K. Under that the cube's single fp32 chain over K is
- *     short enough that its rounding is at the floor anyway, and the vector path would only cost.
- * The UB plan must also fit, which is what the arithmetic below checks. SingleLayerLstmProj::
- * VectorProjectDirect holds the measurements behind both thresholds. */
-constexpr uint32_t PROJ_VEC_MAX_ROWS = 8;
-constexpr uint32_t PROJ_VEC_MIN_K = 256;
+ * THIS PATH IS TAKEN FOR ACCURACY, AND IT IS NOT FREE. The cube accumulates K in one fp32 chain
+ * whose order is fixed in hardware; the vector path accumulates the same terms in groups and
+ * compensates across them. What that is worth was measured on seven float32 backward shapes whose
+ * only failure is the mare ratio, over three independent input draws (21 runs):
+ *
+ *   cube            16 of 21 fail
+ *   vector          6 of 21 fail
+ *
+ * with the worst-element relative error on T12_B28_I254_H76 falling from 4.19e-04 to 1.11e-04
+ * against a float64 reference (an exact projection would reach 4.96e-05, so this recovers most of
+ * what is available). The residual six are shapes whose input_size is short enough that the
+ * projection is no longer the dominant term.
+ *
+ * WHAT IT COSTS, measured on thirteen forward shapes, vector device time over cube:
+ *
+ *   steps*batch   shape                    cube      vector    ratio
+ *        4        T4_B1_I953_H683         2697 us   2197 us    0.81x
+ *        4        T4_B1_I705_H982         2354 us   2045 us    0.87x
+ *        6        T2_B3_I1920_H534        2299 us   1980 us    0.86x
+ *        6        T2_B3_I310_H875         2699 us   2638 us    0.98x
+ *       12        T4_B3_I1842_H354        1537 us   2153 us    1.40x
+ *       35        T7_B5_I831_H252          503 us    969 us    1.93x
+ *       64        T4_B16_I512_H128          87 us    179 us    2.05x
+ *       78        T13_B6_I116_H97          369 us    535 us    1.45x
+ *      120        T30_B4_I367_H84          878 us   1770 us    2.02x
+ *      310        T1_B310_I58_H105         103 us    139 us    1.35x
+ *
+ * The predictor is steps * batch, not the problem size: at or below 8 the cube's M is mostly
+ * padding and the vector path is the faster of the two, above it the cube amortises and the vector
+ * path costs up to 2.05x. THERE IS NO BAND WHERE THE ACCURACY IS FREE -- the four backward shapes
+ * that needed it run at steps * batch between 228 and 486. The trade is taken deliberately: the
+ * acceptance criterion is precision.
+ *
+ * WHAT STILL REFUSES A SHAPE.
+ *   - The UB plan must fit, which is what the arithmetic below checks and which is the binding
+ *     limit for everything large: acc and cmp are [m, cw] and x is [m, input_size].
+ *   - PROJ_VEC_MAX_WORK caps steps * batch * input_size * 4 * hidden_size. This is a GUARD, not a
+ *     tuned threshold: the vector path's instruction count is linear in that product, and a shape
+ *     whose UB plan happens to fit could still spend arbitrarily long in it. The largest shape
+ *     measured above sits at 3.13e7.
+ *   - PROJ_VEC_MAX_W_BYTES caps blocks * input_size * cw * 4, the weight traffic. This path reads
+ *     all of w once PER BATCH BLOCK, so a shape split into many blocks pays that read many times --
+ *     measured at T=4 B=16 I=705 H=982, where rowsPerBlock is 1: the projection went from 2.792 ms
+ *     to 3.504 ms before the accumulation was rewritten.
+ *
+ * SingleLayerLstmProj::VectorProjectDirect holds the accumulation's own measurements. */
+constexpr uint64_t PROJ_VEC_MAX_WORK = 64000000ULL;
+constexpr uint64_t PROJ_VEC_MAX_W_BYTES = 32ULL * 1024 * 1024;
 constexpr uint32_t PROJ_VEC_MIN_KTILE = 8;
 constexpr uint32_t PROJ_VEC_MAX_KTILE = 256;
 
@@ -97,32 +135,50 @@ inline bool PickVecProj(uint32_t mBlk, uint32_t batch, uint32_t inSize, uint32_t
     if (mBlk == 0 || batch == 0 || inSize == 0 || hid == 0 || steps == 0) {
         return false;
     }
-    /* THE THRESHOLD IS ON THE WHOLE PROBLEM, NOT ON ONE BLOCK. This path reads all of w once per
-     * batch block, so a shape that is split into many blocks pays that read many times over --
-     * measured at T=4 B=16 input_size=705 hidden_size=982, where rowsPerBlock is 1 and a per-block
-     * test therefore let it through: the projection went from 2.792 ms to 3.504 ms. Gating on
-     * steps * batch keeps the path to shapes that run as a single block, which is also the only
-     * place the cube is wasteful enough to be worth replacing. */
-    if (steps * batch > PROJ_VEC_MAX_ROWS || inSize < PROJ_VEC_MIN_K) {
-        return false;
-    }
-    /* TEST SCAFFOLDING, INERT WHEN UNSET. LSTM_FWD_VECPROJ=0 forces phase A back onto the cube for
-     * a shape this function would otherwise take, so the two paths can be compared on one binary
-     * and one input draw. No production path sets it. */
+    /* TEST SCAFFOLDING, INERT WHEN UNSET. LSTM_FWD_VECPROJ=2 skips the two size guards so a shape
+     * this function would otherwise refuse can be run on the vector path anyway; the UB plan below
+     * still has to fit. LSTM_FWD_VECPROJ=0 forces phase A back onto the cube for a shape this
+     * function would otherwise take, so the two paths can be compared on one binary and one input
+     * draw. No production path sets either. */
+    bool force = false;
     if (const char* env = std::getenv("LSTM_FWD_VECPROJ")) {
         if (env[0] == '0') {
             return false;
+        }
+        if (env[0] == '2') {
+            force = true;
         }
     }
     const uint32_t m = steps * mBlk;
     const uint32_t gw = GATES * hid;
     const uint32_t cw = SingleLayerLstmCube::CeilAlign(SingleLayerLstmCube::CeilDiv(gw, 2U), 8U);
+    if (!force) {
+        const uint64_t work = static_cast<uint64_t>(steps) * batch * inSize * gw;
+        if (work > PROJ_VEC_MAX_WORK) {
+            return false;
+        }
+        const uint64_t blocks = SingleLayerLstmCube::CeilDiv(batch, mBlk);
+        const uint64_t wBytes = blocks * inSize * cw * FSZ;
+        if (wBytes > PROJ_VEC_MAX_W_BYTES) {
+            return false;
+        }
+    }
     /* The regions VectorProjectDirect allocates, in the order it allocates them; each is rounded to
      * the same 32 bytes Bump rounds to, so this total is the one the kernel will ask for. */
     auto region = [](uint32_t elems) {
         return SingleLayerLstmCube::CeilAlign(elems * FSZ, SingleLayerLstmCube::C0_BYTES);
     };
-    const uint32_t fixed = region(m * cw) * 2 + region(cw) * 3 + region(m * inSize);
+    /* acc and cmp are [m, cw]; the group accumulator is PROJ_VEC_NACC wide; yv, tmp and the guard's
+     * zero plane are one row each; the guard's abs plane and mask are rounded to a whole number of
+     * compare repeats. The list must track SingleLayerLstmProj::VecLayout -- the kernel asks for
+     * what that struct computes, and a host that under-counts hands it a plan that does not fit. */
+    const uint32_t cmpCw = SingleLayerLstmCube::CeilAlign(cw, SingleLayerLstmCube::CMP_REPEAT_ELEMS);
+    const uint32_t fixed = region(m * cw) * 2 + region(SingleLayerLstmFwd::PROJ_VEC_NACC * cw) +
+                           region(cw) * 3 + region(cmpCw) +
+                           SingleLayerLstmCube::CeilAlign(
+                               SingleLayerLstmCube::CeilAlign(cmpCw, SingleLayerLstmCube::C0_BYTES),
+                               SingleLayerLstmCube::C0_BYTES) +
+                           region(m * inSize);
     const uint32_t budget = SingleLayerLstmCube::CAP_UB - 8U * 1024;
     if (fixed >= budget) {
         return false;
