@@ -515,9 +515,10 @@ __aicore__ inline void LoadToA1ForNd2Nz(Intf* self, LocalTensor<typename Intf::S
 }
 
 template <class Intf, class src0_T, bool ksCoutFullLoad>
-__aicore__ inline void LoadToA1(Intf* self, uint32_t kIdx, uint32_t curDoutIdx, bool loadFlag, uint8_t pingPongFlag)
+__aicore__ inline void LoadToA1(Intf* self, uint32_t kIdx, uint32_t curDoutIdx, bool loadFlag, uint8_t pingPongFlag,
+                                bool isA1FullLoad)
 {
-    if (!loadFlag || unlikely(kIdx >= self->ctx.kIter_ || (self->ctx.isA1FullLoadFlag_ && !self->ctx.isLoadA1_))) {
+    if (!loadFlag || unlikely(kIdx >= self->ctx.kIter_ || (isA1FullLoad && !self->ctx.isLoadA1_))) {
         return;
     }
     LocalTensor<typename Intf::SrcAT> useA1Buf = GetA1TbufByFlag<Intf>(self, pingPongFlag);
