@@ -12,6 +12,7 @@
 #define OP_HOST_NPU_ARCH_UTIL_H_
 
 #include <string>
+#include "log/log.h"
 #include "runtime/runtime/base.h"
 
 namespace ops {
@@ -26,8 +27,10 @@ inline bool IsDav3510Arch()
     constexpr uint32_t kMaxLen = 32;
     char npuArchStr[kMaxLen] = {};
     if (rtGetSocSpec("version", "NpuArch", npuArchStr, kMaxLen) != 0) {
+        OP_LOGW("IsDav3510Arch", "rtGetSocSpec failed, cannot get NpuArch.");
         return false;
     }
+    OP_LOGI("IsDav3510Arch", "Current NpuArch: %s", npuArchStr);
     return std::string(npuArchStr) == "3510";
 }
 
