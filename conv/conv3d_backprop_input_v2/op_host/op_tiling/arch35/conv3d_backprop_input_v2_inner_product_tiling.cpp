@@ -1079,25 +1079,7 @@ bool Conv3DDXV2InnerProductTiling::IsBalancedMBusinessAdmitted() const
     return isOriginBias || isEnlargedDepthwise;
 }
 
-bool Conv3DDXV2InnerProductTiling::IsBalancedMRepoPayloadValid()
-{
-    // bank 载荷绕过 DoLibApiTiling。只重写已选中的 origin/basic/no-split
-    // 载荷，其余 bank 提供者原样保留。no-split/origin/basic 的设备侧注册
-    // 只实例化 transpose+reverse 与 reverse-only 两种 B2 布局。
-    return tilingData_.get_enableVecTrans() == 0 && tilingData_.get_enableFullLoad() == 0 &&
-           tilingData_.get_enableSplitK() == 0 && tilingData_.get_kSCoutFullLoad() == 0 &&
-           tilingData_.get_kSUseWorkSpace() == 0 && tilingData_.get_singleCoreGroup() == 1 &&
-           tilingData_.get_singleCoreBatch() == 1 && tilingData_.get_singleCoreDin() == 1 &&
-           tilingData_.get_singleCoreM() != 0 && tilingData_.get_singleCoreCin() != 0 && tilingData_.get_baseM() != 0 &&
-           tilingData_.get_group() == static_cast<uint32_t>(runInfo_.real_g) &&
-           tilingData_.get_oriGroup() == static_cast<uint32_t>(runInfo_.groups) &&
-           tilingData_.get_enlarge() == static_cast<uint32_t>(runInfo_.enlarge) &&
-           tilingData_.get_cinG() == static_cast<uint32_t>(runInfo_.dedx_cin_g) &&
-           tilingData_.get_coutG() == static_cast<uint32_t>(runInfo_.dedy_cout_g) && tilingData_.get_coreNum() != 0 &&
-           tilingData_.get_coreNum() <= static_cast<uint64_t>(coreNum_);
-}
-
-bool Conv3DDXV2InnerProductTiling::IsBalancedMSplitCapable(bool fromRepo)
+bool Conv3DDXV2InnerProductTiling::IsBalancedMSplitCapable()
 {
     const bool isNormalRowCMode = (tilingRunInfo_.tilingHkWkMode == NO_TILING_HWK &&
                                    loadB1Condition_ == TPL_GM_TO_L1) ||
@@ -1109,15 +1091,12 @@ bool Conv3DDXV2InnerProductTiling::IsBalancedMSplitCapable(bool fromRepo)
         IsExclusiveProviderActive(tilingRunInfo_, kernelSplitMode_) || runInfo_.offsetX != 0) {
         return false;
     }
-    if (!IsBalancedMBusinessAdmitted()) {
-        return false;
-    }
-    return !fromRepo || IsBalancedMRepoPayloadValid();
+    return IsBalancedMBusinessAdmitted();
 }
 
 bool Conv3DDXV2InnerProductTiling::ApplyBalancedMSplit(CoreTilingParams& coreParams, const L0TilingParams& l0Params)
 {
-    if (!IsBalancedMSplitCapable(false) || coreParams.singleCoreM == 0 || coreParams.singleCoreCin == 0 ||
+    if (!IsBalancedMSplitCapable() || coreParams.singleCoreM == 0 || coreParams.singleCoreCin == 0 ||
         l0Params.baseM == 0) {
         return false;
     }
@@ -1142,39 +1121,6 @@ bool Conv3DDXV2InnerProductTiling::ApplyBalancedMSplit(CoreTilingParams& corePar
             static_cast<int64_t>(runInfo_.dedx_w), static_cast<int64_t>(oldTileM), static_cast<int64_t>(choice.tileW),
             static_cast<int64_t>(choice.mCnt), static_cast<int64_t>(parallelWork), l0Params.baseM,
             static_cast<int64_t>(choice.criticalWork));
-    return true;
-}
-
-bool Conv3DDXV2InnerProductTiling::ApplyBalancedMSplitFromRepo()
-{
-    if (!IsBalancedMSplitCapable(true)) {
-        return false;
-    }
-
-    const uint64_t singleCoreCin = tilingData_.get_singleCoreCin();
-    uint64_t nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, singleCoreCin);
-    uint64_t parallelWork = static_cast<uint64_t>(runInfo_.batch_n) * static_cast<uint64_t>(runInfo_.real_g);
-    parallelWork *= nCnt;
-
-    BalancedMSplitChoice choice = SelectBalancedMSplit(static_cast<uint64_t>(runInfo_.dedx_w), tilingData_.get_baseM(),
-                                                       tilingRunInfo_.m0, parallelWork, static_cast<uint64_t>(coreNum_),
-                                                       tilingData_.get_singleCoreM());
-    if (!choice.enabled) {
-        return false;
-    }
-
-    uint64_t totalCnt = parallelWork * choice.mCnt;
-
-    const uint64_t oldTileM = tilingData_.get_singleCoreM();
-    tilingData_.set_singleCoreM(choice.tileW);
-    tilingData_.set_coreNum(std::min(totalCnt, static_cast<uint64_t>(coreNum_)));
-    OP_LOGW(context_->GetNodeName(),
-            "Rewrite bank tiling with balanced M split for %s: W=%ld, oldTileM=%ld, tileM=%ld, mCnt=%ld, P=%ld, "
-            "baseM=%u, coreNum=%ld, criticalWork=%ld",
-            groupConvMode_ == TILING_GROUP_MODE_ENLARGE ? "group-enlarge" : "origin-bias",
-            static_cast<int64_t>(runInfo_.dedx_w), static_cast<int64_t>(oldTileM), static_cast<int64_t>(choice.tileW),
-            static_cast<int64_t>(choice.mCnt), static_cast<int64_t>(parallelWork), tilingData_.get_baseM(),
-            static_cast<int64_t>(tilingData_.get_coreNum()), static_cast<int64_t>(choice.criticalWork));
     return true;
 }
 
@@ -1438,14 +1384,6 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
         return false;
     }
 
-    const TilingRunInfo apiTilingRunInfo = tilingRunInfo_;
-    const optiling::Conv3DBackpropInputArch35TilingData apiTilingData = tilingData_;
-    const int32_t apiInitOutputFlag = runInfo_.initOutputFlag;
-    const uint8_t apiLoadB1Condition = loadB1Condition_;
-    const uint8_t apiLoadB2Condition = loadB2Condition_;
-    const uint8_t apiKernelSplitMode = kernelSplitMode_;
-    const uint8_t apiGroupConvMode = groupConvMode_;
-
     TranslateRunInfoData();
     TranslateTilingData(tunerTiling);
     TranslateTilingRunInfo(tunerTiling);
@@ -1457,35 +1395,6 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
     } else {
         groupConvMode_ = TILING_GROUP_MODE_ENLARGE;
     }
-    const TilingRunInfo bankTilingRunInfo = tilingRunInfo_;
-    const optiling::Conv3DBackpropInputArch35TilingData bankTilingData = tilingData_;
-    const uint8_t bankLoadB1Condition = loadB1Condition_;
-    const uint8_t bankLoadB2Condition = loadB2Condition_;
-    const uint8_t bankKernelSplitMode = kernelSplitMode_;
-    const uint8_t bankGroupConvMode = groupConvMode_;
-
-    // localW 提供者是完整的、key 标识的载荷：从 bank 前的 API 状态整体
-    // 重算，而非在 bank 字段上局部改写。
-    tilingRunInfo_ = apiTilingRunInfo;
-    tilingData_ = apiTilingData;
-    runInfo_.initOutputFlag = apiInitOutputFlag;
-    loadB1Condition_ = apiLoadB1Condition;
-    loadB2Condition_ = apiLoadB2Condition;
-    kernelSplitMode_ = apiKernelSplitMode;
-    groupConvMode_ = apiGroupConvMode;
-    if (TryJointLocalWSplit()) {
-        return true;
-    }
-
-    // 若联合提供者不在能力域内或资源放不下，保留原样 bank 载荷，仅保留
-    // 旧的同模板调度重写。
-    tilingRunInfo_ = bankTilingRunInfo;
-    tilingData_ = bankTilingData;
-    loadB1Condition_ = bankLoadB1Condition;
-    loadB2Condition_ = bankLoadB2Condition;
-    kernelSplitMode_ = bankKernelSplitMode;
-    groupConvMode_ = bankGroupConvMode;
-    ApplyBalancedMSplitFromRepo();
     return true;
 }
 

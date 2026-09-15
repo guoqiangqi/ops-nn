@@ -187,12 +187,10 @@ protected:
     bool RunLocalWRecompute(L0TilingParams& l0Params, L1TilingParams& l1Params, CoreTilingParams& coreParams);
     bool TryJointLocalWSplit();
     uint64_t GetLocalWSplitL1Width(uint64_t baseM) const;
-    bool IsBalancedMSplitCapable(bool fromRepo);
+    bool IsBalancedMSplitCapable();
     bool IsBalancedMBusinessAdmitted() const;
-    bool IsBalancedMRepoPayloadValid();
     void InitLocalWBaseMNK(L0TilingParams& l0Params);
     bool ApplyBalancedMSplit(CoreTilingParams& coreParams, const L0TilingParams& l0Params);
-    bool ApplyBalancedMSplitFromRepo();
     std::shared_ptr<tuningtiling::TuningTilingDef> GetKnowledgeTiling();
     bool GetTilingInputArgs(std::shared_ptr<void>& inputArgs, std::size_t& inputArgsSize);
     void TranslateRunInfoData();
