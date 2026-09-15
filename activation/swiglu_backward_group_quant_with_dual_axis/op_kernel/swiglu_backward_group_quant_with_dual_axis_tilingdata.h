@@ -1,14 +1,11 @@
 /** Copyright (c) 2026 Huawei Technologies Co., Ltd. */
-#ifndef SWIGLU_GROUP_QUANT_GRAD_WITH_DUAL_AXIS_TILINGDATA_H
-#define SWIGLU_GROUP_QUANT_GRAD_WITH_DUAL_AXIS_TILINGDATA_H
-
+#ifndef SWIGLU_BACKWARD_GROUP_QUANT_WITH_DUAL_AXIS_TILINGDATA_H
+#define SWIGLU_BACKWARD_GROUP_QUANT_WITH_DUAL_AXIS_TILINGDATA_H
 #include <cstdint>
 
-
-struct SwigluGroupQuantGradWithDualAxisMxTilingData {
+struct SwigluBackwardGroupQuantWithDualAxisMxTilingData {
     uint32_t usedCoreNum;
     uint32_t totalRows;
-    uint32_t keepRows;
     uint32_t dimN;
     uint32_t numGroups;
     uint32_t quantMode;
@@ -20,5 +17,4 @@ struct SwigluGroupQuantGradWithDualAxisMxTilingData {
     float clampLimit;
     float bias;
 };
-
 #endif

@@ -3,7 +3,7 @@
 接口位于独立的新算子 Python 包：
 
 ```python
-from cann_ops_nn_custom.ops.activation.swiglu_group_quant_grad_with_dual_axis import (
+from cann_ops_nn_custom.ops.activation.swiglu_backward_group_quant_with_dual_axis import (
     swiglu_group_dual_quant_backward,
 )
 ```

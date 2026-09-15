@@ -8,5 +8,5 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-message(STATUS "=== Debug: start activation.swiglu_group_quant_grad_with_dual_axis.op_host.CMakeLists.txt ")
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE swiglu_group_quant_grad_with_dual_axis ACLNNTYPE aclnn)
+message(STATUS "=== Debug: start ops.activation.swiglu_backward_group_quant_with_dual_axis.graph_plugin.CMakeLists.txt ")
+add_graph_plugin_sources()

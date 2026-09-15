@@ -1,4 +1,4 @@
-# SwigluGroupQuantGradWithDualAxis
+# SwigluBackwardGroupQuantWithDualAxis
 
 ## 产品支持情况
 
@@ -17,4 +17,4 @@
 - group场景：`group_index` 使用严格递增、末值为 `T` 的 cumsum 端点；支持成对传入 `weight` 和 `y_origin`，输出再增加 `grad_weight`。
 - SwiGLU 反向处理全部 `T` 行，`group_index` 只参与第 -2 轴分组 MX 量化。
 - 支持 FP16/BF16 输入、FP8 E4M3FN/E5M2 输出、`dim=-1`、`interleaved=false` 和 block size 32。
-Torch 接口名为 `swiglu_group_dual_quant_backward`；ACLNN 接口为 `aclnnSwigluGroupQuantGradWithDualAxis`。
+Torch 接口名为 `swiglu_group_dual_quant_backward`；ACLNN 接口为 `aclnnSwigluBackwardGroupQuantWithDualAxis`。
