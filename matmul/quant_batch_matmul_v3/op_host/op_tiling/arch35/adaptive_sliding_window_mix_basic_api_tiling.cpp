@@ -134,11 +134,6 @@ const void* AdaptiveSlidingWindowMixBasicAPITiling::GetTilingData() const
                                         static_cast<const void*>(&tilingData_);
 }
 
-uint64_t AdaptiveSlidingWindowMixBasicAPITiling::GetBaseMAlignSize() const
-{
-    return inputParams_.transA ? GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.aDtype) : CUBE_BLOCK;
-}
-
 bool AdaptiveSlidingWindowMixBasicAPITiling::InitBaseBlockOptimizeInfo(BaseBlockOptimizeInfo& info)
 {
     info.baseMAlign = inputParams_.transA ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype) : CUBE_BLOCK;
@@ -391,10 +386,11 @@ void AdaptiveSlidingWindowMixBasicAPITiling::CalculateNBufferNum4Mix()
 void AdaptiveSlidingWindowMixBasicAPITiling::UpdateAFullLoadStatus()
 {
     uint64_t realBaseMSize = adaptiveWin_.mBaseTailSplitCnt == 1UL ? adaptiveWin_.baseM : adaptiveWin_.mTailMain;
+    const uint64_t alignedM = ops::CeilAlign(
+        realBaseMSize, inputParams_.transA ? GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.aDtype) : CUBE_BLOCK);
     if (inputParams_.transA) {
-        realBaseMSize = ops::CeilAlign(realBaseMSize, GetBaseMAlignSize());
+        realBaseMSize = alignedM;
     }
-    const uint64_t alignedM = ops::CeilAlign(realBaseMSize, GetBaseMAlignSize());
     const uint64_t alignedK = ops::CeilAlign(
         inputParams_.kSize,
         inputParams_.transA ? CUBE_BLOCK : GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.aDtype));
