@@ -171,41 +171,41 @@ aclnnStatus aclnnClaGateBackward(
       <td>gradGlobalAttnOut（aclTensor*）</td>
       <td>输出</td>
       <td>Global Attention 分支梯度，公式中的 $\partial L/\partial O_g$。</td>
-      <td><ul><li>shape=[T, N, D]，与globalAttn一致。</li><li>数据类型与globalAttn一致。</li><li>不支持空Tensor。</li></ul></td>
+      <td><ul><li>shape=[T, N, D]，与globalAttn一致。</li><li>数据类型与globalAttn一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
       <td>3</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>gradLocalAttnOut（aclTensor*）</td>
       <td>输出</td>
       <td>Local Attention 分支梯度，公式中的 $\partial L/\partial O_l$。</td>
-      <td><ul><li>shape=[T, N, D]，与localAttn一致。</li><li>数据类型与localAttn一致。</li><li>不支持空Tensor。</li></ul></td>
+      <td><ul><li>shape=[T, N, D]，与localAttn一致。</li><li>数据类型与localAttn一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
       <td>3</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>gradGlobalGateLogitsOut（aclTensor*）</td>
       <td>输出</td>
       <td>Global gate logits梯度，对应公式中的 $\partial L/\partial z_g$。</td>
-      <td><ul><li>shape=[T, N]，与globalGateLogits一致。</li><li>数据类型与globalGateLogits一致。</li><li>不支持空Tensor。</li></ul></td>
+      <td><ul><li>shape=[T, N]，与globalGateLogits一致。</li><li>数据类型与globalGateLogits一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
       <td>2</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>gradLocalGateLogitsOut（aclTensor*）</td>
       <td>输出</td>
       <td>Local gate logits梯度，对应公式中的 $\partial L/\partial z_l$。</td>
-      <td><ul><li>shape=[T, N]，与localGateLogits一致。</li><li>数据类型与localGateLogits一致。</li><li>不支持空Tensor。</li></ul></td>
+      <td><ul><li>shape=[T, N]，与localGateLogits一致。</li><li>数据类型与localGateLogits一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
       <td>2</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>

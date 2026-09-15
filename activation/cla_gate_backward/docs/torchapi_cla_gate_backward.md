@@ -64,11 +64,11 @@ cann_ops_nn.cla_gate_backward(
 
 | 参数名 | 参数类型 | 可选/必选 | 描述 | 数据类型 | 维度(shape) |
 | --- | --- | --- | --- | --- | --- |
-| `grad_merged` | Tensor | 必选 | 输出投影反传到 gate merge 的梯度，对应公式中的 $G$。 | `torch.float16`、`torch.bfloat16` | 3维 `[T, N, D]`，`D` 仅支持 128 或 256 |
-| `global_attn` | Tensor | 必选 | 前向 Global/CLA 分支 Attention 输出，对应公式中的 $O_g$。 | `torch.float16`、`torch.bfloat16` | 3维 `[T, N, D]`，与 `grad_merged` 完全一致 |
-| `local_attn` | Tensor | 必选 | 前向 Local/SWA 分支 Attention 输出，对应公式中的 $O_l$。 | `torch.float16`、`torch.bfloat16` | 3维 `[T, N, D]`，与 `grad_merged` 完全一致 |
-| `global_gate_logits` | Tensor | 必选 | 前向 Global gate logits（Sigmoid 前值），对应公式中的 $z_g$。 | `torch.float16`、`torch.bfloat16` | 2维 `[T, N]`，`T`、`N` 与三路 TND 输入的前两维一致 |
-| `local_gate_logits` | Tensor | 必选 | 前向 Local gate logits（Sigmoid 前值），对应公式中的 $z_l$。 | `torch.float16`、`torch.bfloat16` | 2维 `[T, N]`，与 `global_gate_logits` 完全一致 |
+| `grad_merged` | Tensor | 必选 | 输出投影反传到 gate merge 的梯度，对应公式中的 $G$。支持非连续 Tensor，不支持空 Tensor。 | `torch.float16`、`torch.bfloat16` | 3维 `[T, N, D]`，`D` 仅支持 128 或 256 |
+| `global_attn` | Tensor | 必选 | 前向 Global/CLA 分支 Attention 输出，对应公式中的 $O_g$。支持非连续 Tensor，不支持空 Tensor。 | `torch.float16`、`torch.bfloat16` | 3维 `[T, N, D]`，与 `grad_merged` 完全一致 |
+| `local_attn` | Tensor | 必选 | 前向 Local/SWA 分支 Attention 输出，对应公式中的 $O_l$。支持非连续 Tensor，不支持空 Tensor。 | `torch.float16`、`torch.bfloat16` | 3维 `[T, N, D]`，与 `grad_merged` 完全一致 |
+| `global_gate_logits` | Tensor | 必选 | 前向 Global gate logits（Sigmoid 前值），对应公式中的 $z_g$。支持非连续 Tensor，不支持空 Tensor。 | `torch.float16`、`torch.bfloat16` | 2维 `[T, N]`，`T`、`N` 与三路 TND 输入的前两维一致 |
+| `local_gate_logits` | Tensor | 必选 | 前向 Local gate logits（Sigmoid 前值），对应公式中的 $z_l$。支持非连续 Tensor，不支持空 Tensor。 | `torch.float16`、`torch.bfloat16` | 2维 `[T, N]`，与 `global_gate_logits` 完全一致 |
 | `input_attn_layout` | str | 可选 | 输入 tensor 的排布格式字符串，当前仅支持 `"TND"`。默认值 `"TND"`。 | - | - |
 
 ## 返回值说明
@@ -84,7 +84,8 @@ cann_ops_nn.cla_gate_backward(
 
 - 该接口支持训练场景下使用。
 - 该接口支持单算子模式调用。
-- 不支持空 Tensor；支持非连续 Tensor。
+- 算子不支持空 Tensor；支持非连续 Tensor。
+- `D` 取值仅支持 128 或 256。
 
 ## 确定性计算
 
