@@ -292,6 +292,14 @@ static bool CheckShape(const aclTensor* input, const aclTensorList* params, cons
     auto timeStep = batchFirst ? input->GetViewShape().GetDim(1) : input->GetViewShape().GetDim(0);
     auto batchSize = batchFirst ? input->GetViewShape().GetDim(0) : input->GetViewShape().GetDim(1);
     auto inputSize = input->GetViewShape().GetDim(2);
+    //  序列长度（T）必须大于 0：对齐 PyTorch aten::gru 的 seq_len>0 硬校验。
+    //  T=0 空 tensor 历史行为为 IsEmpty 短路成功（与 GPU 三方语义不一致，cross_check 无法对拍，
+    //  20260915 定案改为参数拦截报错）；B=0/I=0 仍走 IsEmpty 短路（GPU 接受空 batch）。
+    if (timeStep <= 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The sequence length (timeStep) of input should be greater than 0, but %ld was obtained.", timeStep);
+        return false;
+    }
     //  W_ih[0] = 3H
     auto hiddenSize = (*params)[0]->GetViewShape().GetDim(0) / GRU_GATE_NUM;
     auto curLayerInputSize = inputSize;

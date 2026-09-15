@@ -318,7 +318,8 @@ aclnnStatus aclnnGRU(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 - 特殊行为说明：
-  - 当input为空Tensor时，第一段接口直接返回成功且workspaceSize为0，不执行计算，output/hy及训练模式门控输出不会被写入。output参数本身不支持传入空Tensor。
+  - 当input为空Tensor（B=0或I=0，且T>0）时，第一段接口直接返回成功且workspaceSize为0，不执行计算，output/hy及训练模式门控输出不会被写入。output参数本身不支持传入空Tensor。
+  - input的序列长度T（batchFirst=false时为第0维，batchFirst=true时为第1维）必须大于0：T=0时第一段接口返回161002参数错误（与PyTorch aten::gru的seq_len>0校验对齐），不再走空Tensor短路。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -356,6 +357,9 @@ aclnnStatus aclnnGRU(
     </tr>
     <tr>
       <td>input维度与模式不匹配：batchSizes为空指针（定长模式）时input必须为3维，batchSizes非空指针（不定长模式）时input必须为2维。</td>
+    </tr>
+    <tr>
+      <td>input的序列长度T小于等于0（定长模式下T=0空Tensor返回参数错误，与PyTorch seq_len&gt;0校验对齐；B=0/I=0仍走空Tensor短路成功）。</td>
     </tr>
     <tr>
       <td>params中权重维度不是2维，或偏置维度不是1维。</td>
