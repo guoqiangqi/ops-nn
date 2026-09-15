@@ -46,20 +46,42 @@ class AscendFunctionRepeatInterleaveWithDimNonContiguousApi(BaseApi):
             return x[::2]
         return x
 
+    @staticmethod
+    def make_repeats(repeats: torch.Tensor, repeat_type: int) -> torch.Tensor:
+        """按 repeatType 构造里程计边界用例的 repeats 模式"""
+        if repeat_type == 1:
+            # 全 1: 每个输出元素都换行(最大换行频率)
+            return torch.ones_like(repeats)
+        if repeat_type == 2 and repeats.numel() >= 3:
+            # 首/中/尾零: rep=0 空行 + prefix 二分跳过
+            r = repeats.clone()
+            r[0] = 0
+            r[r.numel() // 2] = 0
+            r[-1] = 0
+            return r
+        if repeat_type == 3 and repeats.numel() >= 1:
+            # 首行巨量 + 其余全零: wrap 复位/firstRow 关键路径
+            r = torch.zeros_like(repeats)
+            r[0] = 57
+            return r
+        return repeats
+
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         x = self.make_view(input_data.kwargs["self"], input_data.kwargs["viewType"])
-        output = torch.repeat_interleave(
-            x, input_data.kwargs["repeats"], input_data.kwargs["dim"]
+        repeats = self.make_repeats(
+            input_data.kwargs["repeats"], input_data.kwargs.get("repeatType", 0)
         )
+        output = torch.repeat_interleave(x, repeats, input_data.kwargs["dim"])
         return output
 
     def init_by_input_data(self, input_data: InputDataset):
         x = self.make_view(
             input_data.kwargs["self"].cpu(), input_data.kwargs["viewType"]
         )
-        output = torch.repeat_interleave(
-            x, input_data.kwargs["repeats"].cpu(), input_data.kwargs["dim"]
+        repeats = self.make_repeats(
+            input_data.kwargs["repeats"].cpu(), input_data.kwargs.get("repeatType", 0)
         )
+        output = torch.repeat_interleave(x, repeats, input_data.kwargs["dim"])
         input_data.kwargs["outputSize"] = output.shape[input_data.kwargs["dim"]]
 
     def get_cpp_func_signature_type(self):

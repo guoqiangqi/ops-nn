@@ -147,49 +147,17 @@ bool RepeatInterleaveTilingKernelSimt::IsCapable()
     return false; // 仅带偏移的连续视图, 老路径可直接处理
 }
 
-void RepeatInterleaveTilingKernelSimt::CalcMagicAndShift(uint64_t divisor, uint64_t& magic, uint64_t& shift)
-{
-    // 与设备端 GetUintDivMagicAndShift 算法一致(含末尾+1), 供 Simt::UintDiv 使用:
-    //   UintDiv(n, magic, shift) = (n + umulhi(n, magic)) >> shift
-    if (divisor <= 1) {
-        magic = 1;
-        shift = 0;
-        return;
-    }
-    int64_t pos = 0;
-    uint64_t v = divisor;
-    while (v != 0) {
-        pos++;
-        v >>= 1;
-    }
-    int64_t cntOne = 0;
-    v = divisor;
-    while (v != 0) {
-        cntOne += static_cast<int64_t>(v & 1UL);
-        v >>= 1;
-    }
-    shift = static_cast<uint64_t>(cntOne == 1 ? pos - 1 : pos);
-    uint64_t dividend = (shift == 64UL) ? (0UL - divisor) : ((1UL << shift) - divisor);
-    unsigned __int128 magic128 = (static_cast<unsigned __int128>(dividend) << 64) / divisor;
-    magic = static_cast<uint64_t>(magic128) + 1UL;
-    return;
-}
-
-void RepeatInterleaveTilingKernelSimt::CalcOutStridesAndMagic()
+void RepeatInterleaveTilingKernelSimt::CalcOutStrides()
 {
     // 输出行主序 strides: 除 axis 维替换为 R 外, 其余与输入形状一致
+    // outDims 即输出形状(axis 维为 R), 供 kernel 里程计进位比较使用
+    for (int64_t k = 0; k < rank_; k++) {
+        outDims_[k] = yShape_.GetDim(k);
+    }
     outStrides_[rank_ - 1] = 1;
     for (int64_t k = rank_ - 2; k >= 0; k--) {
         int64_t dim = (k == axis_) ? yShape_.GetDim(axis_) : inputShape_.GetDim(k + 1);
         outStrides_[k] = outStrides_[k + 1] * dim;
-    }
-    // 坐标分解只对 k ∈ [0, rank-2) 除以 outStrides[k], 最后一维直接取余数
-    for (int64_t k = 0; k + 1 < rank_; k++) {
-        uint64_t magic = 0;
-        uint64_t shift = 0;
-        CalcMagicAndShift(static_cast<uint64_t>(outStrides_[k]), magic, shift);
-        divMagic_[k] = static_cast<int64_t>(magic);
-        divShift_[k] = static_cast<int64_t>(shift);
     }
 }
 
@@ -244,7 +212,7 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::DoOpTiling()
                                                       std::to_string(inputShape_.GetDim(axis_)).c_str(),
                                                       "simt path requires repeat axis size not greater than INT32_MAX"),
                 return ge::GRAPH_FAILED);
-    CalcOutStridesAndMagic();
+    CalcOutStrides();
     CalcMainCopyPartition();
     CalcScanPartition();
     return ge::GRAPH_SUCCESS;
@@ -259,14 +227,15 @@ uint64_t RepeatInterleaveTilingKernelSimt::GetTilingKey() const
 
 ge::graphStatus RepeatInterleaveTilingKernelSimt::GetWorkspaceSize()
 {
-    // 用户区: [partials: G*8B] [rowMap: R*4B], 均 32B 对齐
+    // 用户区: [partials: G*8B] [prefix: (M+1)*8B], 均 32B 对齐
     int64_t partialsSize = AlignUpInt64(scanChunkTotal_ * static_cast<int64_t>(sizeof(int64_t)), ALIGN_32);
-    int64_t rowMapSize = AlignUpInt64(yShape_.GetDim(axis_) * static_cast<int64_t>(sizeof(int32_t)), ALIGN_32);
+    int64_t prefixSize = AlignUpInt64((inputShape_.GetDim(axis_) + 1) * static_cast<int64_t>(sizeof(int64_t)),
+                                      ALIGN_32);
     partialsOffset_ = 0;
-    rowMapOffset_ = partialsSize;
+    prefixOffset_ = partialsSize;
 
     uint64_t totalWorkspace = SYS_WORKSPACE_SIZE + static_cast<uint64_t>(totalCoreNum_) * CACHELINE_SIZE +
-                              static_cast<uint64_t>(partialsSize + rowMapSize);
+                              static_cast<uint64_t>(partialsSize + prefixSize);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = totalWorkspace;
@@ -292,12 +261,11 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::PostTiling()
     kernelTilingData_.set_isRepeatScalar(isRepeatScalar_);
     kernelTilingData_.set_scanChunkTotal(scanChunkTotal_);
     kernelTilingData_.set_scanChunkRows(scanChunkRows_);
-    kernelTilingData_.set_rowMapOffset(rowMapOffset_);
+    kernelTilingData_.set_prefixOffset(prefixOffset_);
     kernelTilingData_.set_partialsOffset(partialsOffset_);
     kernelTilingData_.set_outStrides(outStrides_);
+    kernelTilingData_.set_outDims(outDims_);
     kernelTilingData_.set_xStrides(xStrides_);
-    kernelTilingData_.set_divMagic(divMagic_);
-    kernelTilingData_.set_divShift(divShift_);
     kernelTilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(),
                                    context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(kernelTilingData_.GetDataSize());
@@ -319,7 +287,7 @@ void RepeatInterleaveTilingKernelSimt::DumpTilingInfo()
     info << ", isRepeatScalar: " << isRepeatScalar_;
     info << ", scanChunkTotal: " << scanChunkTotal_;
     info << ", scanChunkRows: " << scanChunkRows_;
-    info << ", rowMapOffset: " << rowMapOffset_;
+    info << ", prefixOffset: " << prefixOffset_;
     info << ", partialsOffset: " << partialsOffset_;
     info << ", tilingKey: " << GetTilingKey();
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());

@@ -1,7 +1,7 @@
 # RepeatInterleave SIMT 非连续输入支持 — 方案二：里程计（增量进位）
 
-> 状态：设计文档（备选方案，未实施）。覆盖场景与方案一相同，可作为主拷贝阶段的后继优化，
-> 对外 tiling/kernel 接口不变时可直接替换方案一的主拷贝 VF 函数。
+> 状态：**已实施**（分支 simt-odometer，tiling key 301 主拷贝 v2）。覆盖场景与方案一相同，
+> 已替换方案一的阶段3（rowMap）与阶段4（无状态主拷贝）；阶段1/2（分块和/段扫描）与路由、aclnn 分支沿用。
 
 ## 1. 核心思想
 
@@ -77,16 +77,27 @@ prefix 的 GM 读总次数 ≈ M + 线程数，与输出规模无关；稳态零
 - **rank == 1**：唯一一轮即 repeat 轮；
 - **线程区间起点落在某源行中间**：初始化用 div/mod + 查表，正确性不受影响。
 
-## 6. 前缀和阶段
+## 6. 前缀和阶段（实施形态）
 
-与方案一完全共用（rowMap 可不构建，改为构建 prefix[M+1]，或保留 rowMap 仅用于初始化查表）：
+阶段1/2 与方案一完全共用；阶段3 由"填 rowMap"改为"填 prefix[M+1]"（块内以 partials[g] 为起点，
+最后一块补 prefix[M]=R；M 次写，比 rowMap 的 R 次写更便宜；rep=0 空行 prefix 前后相等，
+初始化二分"最后满足 prefix[i] ≤ rAxis"天然跳过）：
 
 ```
-VF_CALL(分段和) → SyncAll → VF_CALL(扫描段偏移) → SyncAll → VF_CALL(填 prefix) → SyncAll → VF_CALL(主拷贝)
+VF_CALL(分段和) → SyncAll → VF_CALL(扫描段偏移) → SyncAll → VF_CALL(填 prefix) → SyncAll → VF_CALL(里程计主拷贝)
 ```
 
-## 7. 实施建议
+workspace 由 R×4B(rowMap) 降为 (M+1)×8B(prefix)；UB 参数区增补 outDims（进位比较用），
+线程连续区间划分参数（chunk/rem）由 Process 预计算经 VF 参数下发。
 
-作为二期优化独立实施：替换 `RepeatInterleaveSimtCopy` 主拷贝函数与 tiling 中的
-`outStrides/divMagic` 字段（改为 `xStrides + D[8] + prefix 偏移`），其余链路（路由、扫描阶段、
-aclnn 分支）不变。建议先以方案一上线建立正确性基线，再用 perf 数据决定是否切换。
+与 §2-3 的两处实施偏差：初始化用真实除法（每线程一次，不引入魔数）；换行连跳带
+`i+1 < M` 防御边界（前提 R==Σrepeats 被破坏时防 prefix OOB 读，对应方案一 rowMap 的
+`r<totalRepeatSum` 守卫）。热路径（最快轮）全标量寄存器，仅外层进位（冷路径）访问 coord 数组。
+
+## 7. 实施记录
+
+已于分支 simt-odometer 作为 tiling key 301 的主拷贝 v2 实施（方案一 v1 建立正确性基线后切换）。
+正确性验证：host 侧状态机仿真测试（穷举 rank 1..4 × 全 axis × 含 D=1 形状 × rep 模式
+[全1/随机含0/首巨量尾零/边零/M=1] × 随机 strides × 分核/线程划分，8040 用例对朴素参考实现
+全过）；构建 `--pkg --soc=ascend950` 全过；真机 st 待跑（含零 rep/全 1/单行巨量/axis 覆盖
+边界用例，见 tests/st/aclnnRepeatInterleaveWithDimNonContiguous）。

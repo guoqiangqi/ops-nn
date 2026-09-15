@@ -307,7 +307,7 @@ static const aclTensor* IntToTensor(int64_t repeats, aclOpExecutor* executor)
 
 // 非连续视图输入走 SIMT 路径的判定:
 // 1. x 视图 stride 非连续; 2. 无零 stride(broadcast/expand 视图回退老路径);
-// 3. repeat 轴大小与 outputSize 在 int32 范围内(rowMap 为 int32 索引)
+// 3. repeat 轴大小与 outputSize 在 int32 范围内(kernel prefix/二分下标的保守上界)
 static bool IsSimtNonContiguousPath(const aclTensor* self, int64_t axis, int64_t outputSize)
 {
     if (op::IsContiguous(self)) {

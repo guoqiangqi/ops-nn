@@ -35,12 +35,11 @@ TILING_DATA_FIELD_DEF(int64_t, totalOutSize);
 TILING_DATA_FIELD_DEF(int64_t, isRepeatScalar);
 TILING_DATA_FIELD_DEF(int64_t, scanChunkTotal);
 TILING_DATA_FIELD_DEF(int64_t, scanChunkRows);
-TILING_DATA_FIELD_DEF(int64_t, rowMapOffset);
+TILING_DATA_FIELD_DEF(int64_t, prefixOffset);
 TILING_DATA_FIELD_DEF(int64_t, partialsOffset);
 TILING_DATA_FIELD_DEF_ARR(int64_t, REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM, outStrides);
+TILING_DATA_FIELD_DEF_ARR(int64_t, REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM, outDims);
 TILING_DATA_FIELD_DEF_ARR(int64_t, REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM, xStrides);
-TILING_DATA_FIELD_DEF_ARR(int64_t, REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM, divMagic);
-TILING_DATA_FIELD_DEF_ARR(int64_t, REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM, divShift);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(RepeatInterleave_301, RepeatInterleaveTilingKernelDataSimt)
@@ -63,16 +62,14 @@ protected:
 
 private:
     bool IsStrideContiguous();
-    void CalcMagicAndShift(uint64_t divisor, uint64_t& magic, uint64_t& shift);
     void CalcMainCopyPartition();
     void CalcScanPartition();
-    void CalcOutStridesAndMagic();
+    void CalcOutStrides();
 
 private:
     int64_t xStrides_[REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM] = {0};
     int64_t outStrides_[REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM] = {0};
-    int64_t divMagic_[REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM] = {0};
-    int64_t divShift_[REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM] = {0};
+    int64_t outDims_[REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM] = {0};
     int64_t rank_{0};
     int64_t totalOutSize_{0};
     int64_t formerCoreOutNum_{0};
@@ -82,7 +79,7 @@ private:
     int64_t isRepeatScalar_{0};
     int64_t scanChunkTotal_{0};
     int64_t scanChunkRows_{0};
-    int64_t rowMapOffset_{0};
+    int64_t prefixOffset_{0};
     int64_t partialsOffset_{0};
     bool isView_{false};
     RepeatInterleaveTilingKernelDataSimt kernelTilingData_;

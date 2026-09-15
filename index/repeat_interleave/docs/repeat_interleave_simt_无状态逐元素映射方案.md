@@ -31,7 +31,7 @@ RepeatInterleave 现有实现基于 VF（向量）指令，要求输入连续：
 正确性按构造成立：每个元素的坐标分解与地址计算相互独立，无进位链、无状态初始化问题，
 任意划分方式（按核分块、grid-stride）均正确，负载按输出元素数天然均衡。
 
-## 3. 坐标分解（与魔数除法）
+## 3. 坐标分解
 
 输出 shape 与输入相同，仅 axis 维替换为 `R = Σ repeats`。记输出各行主序 stride：
 
@@ -39,28 +39,22 @@ RepeatInterleave 现有实现基于 VF（向量）指令，要求输入连续：
 outStride[k] = ∏_{j>k} outDims[j]     （outDims[axis] = R，其余 = inDims[k]）
 ```
 
-则分解为（rank-1 次除法，最后一维直接取余数）：
+则分解为（rank-1 次整数除法，最后一维直接取余数，coord存的就是每一维的坐标）：
 
 ```cpp
 uint64_t rem = out;
 for (k = 0; k + 1 < rank; k++) {
-    coord[k] = Simt::UintDiv(rem, magic[k], shift[k]);   // 除以 outStride[k]
+    coord[k] = rem / outStride[k];
     rem -= coord[k] * outStride[k];
 }
 coord[rank-1] = rem;
 ```
 
-`Simt::UintDiv(n, magic, shift) = (n + umulhi(n, magic)) >> shift`，其中魔数由 tiling（host 侧）
-按下式预计算（与 CANN 设备端 `GetUintDivMagicAndShift` 算法逐位一致，已含末尾 +1）：
-
-```
-pos   = bitlen(d)                       // d 的有效位宽
-shift = is_pow2(d) ? pos - 1 : pos
-dividend = (2^shift - d) mod 2^64       // shift == 64 时取 2^64 - d
-magic = floor(dividend · 2^64 / d) + 1  // host 用 unsigned __int128 计算
-```
-
-边界验证：`d = 1 → magic = 1, shift = 0`（UintDiv 返回 n）；`d = 2^k → magic = 1, shift = k`（即 n >> k）。
+普通整数除法即可满足正确性（bisheng 对 64 位除法生成软件模拟，约几十条指令）。
+若后续 profiling 显示主拷贝 ALU 受限，可升级为魔数快除
+（`Simt::UintDiv(n, magic, shift) = (n + umulhi(n, magic)) >> shift`，仅 3 条指令，
+魔数由 tiling 按 `magic = floor((2^s−d)·2^64/d)+1` 预计算，与设备端
+`GetUintDivMagicAndShift` 算法逐位一致），属于局部可替换优化。
 
 ## 4. r → i 源行映射（rowMap）
 
@@ -83,12 +77,12 @@ rowMap[r] = i    对每个源行 i，其重复区间 [prefix[i], prefix[i]+repea
 ## 5. 分阶段流程（多阶段 VF_CALL + SyncAll）
 
 ```
-┌─ 阶段1  分块求和    所有核的线程组并行，把 repeats 按 G 块求段和 → partials[g]
+┌─ 阶段1  分块求和    所有核的线程组并行，把 repeats 按 G 块求段和 → partials[g]    聚合成64个数，每核的repeat核
 │         （g = coreIdx·threadNum + threadIdx，按 stride 轮转认领块）
    SyncAll
-├─ 阶段2  扫描段偏移   仅核 0 单线程，对 partials[0..G) 做不含自身扫描（原位）
+├─ 阶段2  扫描段偏移   仅核 0 单线程，对 partials[0..G) 做不含自身扫描（原位）        还是64个数，变成了每核在输出的起始偏移
    SyncAll
-├─ 阶段3  填 rowMap    各线程重扫自己的块，以 partials[g]（已变为基础偏移）为起点填 rowMap
+├─ 阶段3  填 rowMap    各线程重扫自己的块，以 partials[g]（已变为基础偏移）为起点填 rowMap    核内再遍历输入的repeat，每个repeat  填repeat个格子
    SyncAll
 └─ 阶段4  主拷贝       按核分块并行，线程组遍历本核输出区间，逐元素"分解→查表→拷贝"
 ```
@@ -117,12 +111,11 @@ tailCoreOutNum   = totalOut - formerCoreOutNum × (usedCoreNum - 1)
 | 类别 | 字段 |
 |---|---|
 | 形状/stride | `rank, axis, outStrides[8], xStrides[8], repeatAxisSize(M), totalRepeatSum(R), totalOutSize` |
-| 魔数 | `divMagic[8], divShift[8]`（除以 outStrides[k]，host 侧 `__int128` 计算） |
 | 分核 | `usedCoreNum, formerCoreOutNum, tailCoreOutNum, threadNum` |
 | 扫描 | `scanChunkTotal(G), scanChunkRows, isRepeatScalar` |
 | workspace | `rowMapOffset, partialsOffset`（userWs 内字节偏移，32B 对齐） |
 
-kernel 侧把这些数组一次性装入 256B 的 UB 参数区（`TBuf<VECCALC>` + `DataSyncBarrier`，
+kernel 侧把这些数组一次性装入 128B 的 UB 参数区（`TBuf<VECCALC>` + `DataSyncBarrier`，
 参考 gather_elements_no_contiguos.h 的 B64 变体），VF 内经 `__ubuf__ uint64_t*` 访问。
 
 workspace 布局（用户区）：
@@ -136,15 +129,16 @@ workspace 布局（用户区）：
 ```cpp
 __simt_vf__ __aicore__ LAUNCH_BOUND(2048) inline void MainCopy(
     __gm__ T* xGm, __gm__ int32_t* rowMap, __gm__ T* yGm /*已带核偏移*/,
-    __ubuf__ uint64_t* params /*outStrides/xStrides/magic/shift*/,
+    __ubuf__ uint64_t* params /*outStrides/xStrides*/,
     uint64_t outBase, uint64_t coreOutNum, uint64_t rank, uint64_t axis)
 {
     for (uint64_t local = threadIdx.x; local < coreOutNum; local += blockDim.x) {
         uint64_t out = outBase + local;          // 全局编号（用于分解）
         uint64_t rem = out, addr = 0;
         for (uint64_t k = 0; k + 1 < rank; k++) {
-            uint64_t c = Simt::UintDiv(rem, params[MAGIC + k], params[SHIFT + k]);
-            rem -= c * params[OUTSTRIDE + k];
+            uint64_t stride = params[OUTSTRIDE + k];
+            uint64_t c = rem / stride;            // 坐标分解
+            rem -= c * stride;
             uint64_t src = (k == axis) ? (uint64_t)rowMap[c] : c;   // repeat 轴换源行
             addr += src * params[XSTRIDE + k];
         }
@@ -157,8 +151,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(2048) inline void MainCopy(
 
 ## 9. 成本与已知取舍
 
-每元素摊销：`2×(rank-1)` 次乘移（分解）+ `rank` 次乘加（点积）+ 1 次 rowMap 读 + 1 读 1 写。
-相比方案二（里程计，~3 次 ALU/元素）慢约 1.5~3 倍，但：
+每元素摊销：`rank-1` 次整数除法（软件模拟，约几十条指令）+ `rank` 次乘加（点积）
++ 1 次 rowMap 读 + 1 读 1 写。
+相比方案二（里程计，~3 次 ALU/元素）慢，但：
 
 - 无跨元素状态，无进位链边界条件，正确性易于审计；
 - 任意划分/任意起点都正确，免初始化；
