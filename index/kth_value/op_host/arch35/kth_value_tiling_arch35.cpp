@@ -872,20 +872,32 @@ static bool SelectKthSmallAxisRoute(const SortKthTileInfo& info, SmallAxisRouteP
     return SelectSmallAxisRoute(info, plan);
 }
 
-static bool SetByteSelectBatch(const SortKthTileInfo& info, uint32_t medianMode, SmallAxisRoutePlan& plan)
+static bool SetNarrowSelectBatch(const SortKthTileInfo& info, uint32_t medianMode, SmallAxisRoutePlan& plan)
 {
     constexpr int64_t maxByteAxis = 384;
+    constexpr int64_t maxSignedByteAxis = 512;
+    constexpr int64_t minFloatAxis = 32;
+    constexpr int64_t maxFloatAxis = 256;
     constexpr uint64_t rowsPerWave = 32UL;
-    constexpr uint64_t maxInputBytes = 65536UL;
-    if (info.isNonLastAxis || medianMode != MEDIAN_MODE_STATIC || info.lastAxis <= 0 || info.lastAxis > maxByteAxis ||
-        info.maxCoreNum == 0U || (info.dataType != ge::DT_INT8 && info.dataType != ge::DT_UINT8) ||
-        plan.kind != SmallAxisRouteKind::TWO_STAGE ||
-        info.unsortedDim < static_cast<int64_t>(info.maxCoreNum * rowsPerWave)) {
+    constexpr uint64_t maxInputBytes = 131072UL;
+    bool isByte = info.dataType == ge::DT_INT8 || info.dataType == ge::DT_UINT8;
+    bool isFloat = info.dataType == ge::DT_FLOAT16 || info.dataType == ge::DT_BF16;
+    if (info.isNonLastAxis || medianMode != MEDIAN_MODE_STATIC || info.lastAxis <= 0 || info.maxCoreNum == 0U ||
+        (!isByte && !isFloat) || info.unsortedDim < static_cast<int64_t>(info.maxCoreNum * rowsPerWave)) {
+        return false;
+    }
+    int64_t maxAxis = isFloat ? maxFloatAxis : (info.dataType == ge::DT_INT8 ? maxSignedByteAxis : maxByteAxis);
+    if (info.lastAxis > maxAxis || (isFloat && info.lastAxis < minFloatAxis) ||
+        (isByte && info.lastAxis <= maxByteAxis && plan.kind != SmallAxisRouteKind::TWO_STAGE)) {
+        return false;
+    }
+    uint64_t elementBytes = isByte ? sizeof(uint8_t) : sizeof(uint16_t);
+    if (info.dtypeSize != elementBytes) {
         return false;
     }
     uint64_t inputBytes = std::min<uint64_t>(ComputeUbAfterSimtReserve(info.ubSize), maxInputBytes);
     inputBytes = inputBytes / rowsPerWave * rowsPerWave;
-    uint64_t capacity = inputBytes / static_cast<uint64_t>(info.lastAxis);
+    uint64_t capacity = inputBytes / (static_cast<uint64_t>(info.lastAxis) * elementBytes);
     if (capacity == 0U) {
         return false;
     }
@@ -899,6 +911,7 @@ static bool SetByteSelectBatch(const SortKthTileInfo& info, uint32_t medianMode,
     plan.batchNum = static_cast<uint32_t>(batches);
     plan.blockDim = std::min<uint32_t>(plan.batchNum, info.maxCoreNum);
     plan.tmpUbSize = 0;
+    plan.kind = SmallAxisRouteKind::TWO_STAGE;
     return true;
 }
 
@@ -919,20 +932,20 @@ static bool TrySmallAxis(gert::TilingContext* context, SortKthTileInfo& info, Kt
     }
     SmallAxisRoutePlan plan;
     bool selected = info.isNonLastAxis ? SelectNonLastSmallAxisRoute(info, plan) : SelectKthSmallAxisRoute(info, plan);
-    if (!selected) {
+    bool narrowSelect = !isMedianOp && SetNarrowSelectBatch(info, tilingData->medianMode, plan);
+    if (!selected && !narrowSelect) {
         return false;
     }
-    bool byteSelect = !isMedianOp && SetByteSelectBatch(info, tilingData->medianMode, plan);
     if (info.isNonLastAxis) {
         if (!FillNonLastSmallAxisTiling(tilingData, plan, info, blockDim)) {
             return false;
         }
     } else {
         FillSmallAxisTiling(tilingData, plan, static_cast<uint32_t>(info.lastAxis), blockDim);
-        if (byteSelect) {
-            // Small-axis keyParams3 selects the byte value-domain kernel and its input-only UB layout.
-            constexpr uint32_t byteSelectMode = 1U;
-            tilingData->keyParams3 = byteSelectMode;
+        if (narrowSelect) {
+            // Small-axis keyParams3 selects the narrow-key value-domain kernel and its input-only UB layout.
+            constexpr uint32_t narrowSelectMode = 1U;
+            tilingData->keyParams3 = narrowSelectMode;
         }
     }
     schId = plan.kind == SmallAxisRouteKind::TWO_STAGE ? KTH_VALUE_SCHID_SMALL_AXIS_TWO_STAGE :
