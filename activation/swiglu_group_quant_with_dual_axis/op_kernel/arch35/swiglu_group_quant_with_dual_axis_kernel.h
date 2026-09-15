@@ -49,7 +49,7 @@ public:
         const int64_t rows = kDualAxisRows;
         const int64_t cols = tiling_->tileCols;
         pipe_->InitBuffer(aQue_, 2, rows * SwigluGroupQuant::RoundUp<T0>(cols) * sizeof(T0));
-        pipe_->InitBuffer(bQue_, 2, rows * SwigluGroupQuant::RoundUp<T0>(cols) * sizeof(T0));
+        pipe_->InitBuffer(bQue_, outputOrigin ? 1 : 2, rows * SwigluGroupQuant::RoundUp<T0>(cols) * sizeof(T0));
         if (hasWeight_) {
             pipe_->InitBuffer(weightQue_, 1, SwigluGroupQuant::RoundUp<uint8_t>(rows * sizeof(float)));
         }
@@ -57,6 +57,9 @@ public:
         pipe_->InitBuffer(y2Que_, 1, rows * SwigluGroupQuant::RoundUp<T1>(cols));
         pipe_->InitBuffer(scale1Que_, 1, SwigluGroupQuant::CeilDiv(rows * ((cols + 31) / 32 + 1), 64L) * 256);
         pipe_->InitBuffer(scale2Que_, 1, SwigluGroupQuant::RoundUp<uint8_t>(2 * cols));
+        if constexpr (outputOrigin) {
+            pipe_->InitBuffer(originQue_, 1, rows * SwigluGroupQuant::RoundUp<T0>(cols) * sizeof(T0));
+        }
         pipe_->InitBuffer(uBuf_, rows * SwigluGroupQuant::RoundUp<float>(cols) * sizeof(float));
         pipe_->InitBuffer(invScale1Buf_, rows * SwigluGroupQuant::RoundUp<float>((cols + 7) / 8) * sizeof(float));
         pipe_->InitBuffer(axis2MaxBuf_, 2 * SwigluGroupQuant::RoundUp<float>(cols) * sizeof(float));
@@ -73,15 +76,6 @@ public:
         }
         if (GetBlockIdx() == 0) {
             ClearScale2Padding();
-        }
-        if constexpr (outputOrigin) {
-            originVToMte3Event_ = static_cast<event_t>(pipe_->AllocEventID<HardEvent::V_MTE3>());
-            originReuseEvents_[0] = static_cast<event_t>(pipe_->AllocEventID<HardEvent::MTE3_MTE2>());
-            originReuseEvents_[1] = static_cast<event_t>(pipe_->AllocEventID<HardEvent::MTE3_MTE2>());
-            SetFlag<HardEvent::MTE3_MTE2>(originReuseEvents_[0]);
-            SetFlag<HardEvent::MTE3_MTE2>(originReuseEvents_[1]);
-            prefetchSlot_ = 0;
-            processSlot_ = 0;
         }
         const int64_t core = GetBlockIdx();
         const int64_t cores = tiling_->usedCoreCount;
@@ -100,8 +94,14 @@ public:
                 PrefetchTask(firstTask, colTiles, groupStart, count);
             }
             for (int64_t task = firstTask; task < work; task += cores) {
-                if (task + cores < work) {
-                    PrefetchTask(task + cores, colTiles, groupStart, count);
+                const int64_t nextTask = task + cores;
+                const bool hasNextTask = nextTask < work;
+                if (hasNextTask) {
+                    if constexpr (outputOrigin) {
+                        PrefetchATask(nextTask, colTiles, groupStart, count);
+                    } else {
+                        PrefetchTask(nextTask, colTiles, groupStart, count);
+                    }
                 }
                 const int64_t rowPair = task / colTiles;
                 const int64_t colTile = task % colTiles;
@@ -111,19 +111,13 @@ public:
                 const int64_t remainingCols = tiling_->h - colStart;
                 const int64_t realRows = remainingRows < kDualAxisRows ? remainingRows : kDualAxisRows;
                 const int64_t realCols = remainingCols < tiling_->tileCols ? remainingCols : tiling_->tileCols;
-                ProcessTile(group, groupStart, rowPair, rowStart, colStart, realRows, realCols);
+                ProcessTile(group, groupStart, rowPair, rowStart, colStart, realRows, realCols, hasNextTask,
+                            nextTask, colTiles, count);
             }
             if (colTiles < cores) {
                 rotate = (rotate + work) % cores;
             }
             groupStart = groupEnd;
-        }
-        if constexpr (outputOrigin) {
-            WaitFlag<HardEvent::MTE3_MTE2>(originReuseEvents_[0]);
-            WaitFlag<HardEvent::MTE3_MTE2>(originReuseEvents_[1]);
-            pipe_->ReleaseEventID<HardEvent::V_MTE3>(originVToMte3Event_);
-            pipe_->ReleaseEventID<HardEvent::MTE3_MTE2>(originReuseEvents_[0]);
-            pipe_->ReleaseEventID<HardEvent::MTE3_MTE2>(originReuseEvents_[1]);
         }
     }
 
@@ -193,10 +187,6 @@ private:
         const int64_t cols = tiling_->h - colStart < tiling_->tileCols ? tiling_->h - colStart : tiling_->tileCols;
         auto a = aQue_.template AllocTensor<T0>();
         auto b = bQue_.template AllocTensor<T0>();
-        if constexpr (outputOrigin) {
-            WaitFlag<HardEvent::MTE3_MTE2>(originReuseEvents_[prefetchSlot_]);
-            prefetchSlot_ ^= 1;
-        }
         const int64_t inputRowStride = 2 * tiling_->h;
         CopyInPaddedRows(xGm_[rowStart * inputRowStride + colStart], a, inputRowStride, rows, cols, tiling_->tileCols);
         CopyInPaddedRows(xGm_[rowStart * inputRowStride + tiling_->h + colStart], b, inputRowStride, rows, cols,
@@ -205,8 +195,36 @@ private:
         bQue_.EnQue(b);
     }
 
+    __aicore__ inline void PrefetchATask(int64_t task, int64_t colTiles, int64_t groupStart, int64_t count)
+    {
+        const int64_t rowOffset = (task / colTiles) * kDualAxisRows;
+        const int64_t rowStart = groupStart + rowOffset;
+        const int64_t colStart = (task % colTiles) * tiling_->tileCols;
+        const int64_t rows = count - rowOffset < kDualAxisRows ? count - rowOffset : kDualAxisRows;
+        const int64_t cols = tiling_->h - colStart < tiling_->tileCols ? tiling_->h - colStart : tiling_->tileCols;
+        auto a = aQue_.template AllocTensor<T0>();
+        const int64_t inputRowStride = 2 * tiling_->h;
+        CopyInPaddedRows(xGm_[rowStart * inputRowStride + colStart], a, inputRowStride, rows, cols, tiling_->tileCols);
+        aQue_.EnQue(a);
+    }
+
+    __aicore__ inline void PrefetchBTask(int64_t task, int64_t colTiles, int64_t groupStart, int64_t count)
+    {
+        const int64_t rowOffset = (task / colTiles) * kDualAxisRows;
+        const int64_t rowStart = groupStart + rowOffset;
+        const int64_t colStart = (task % colTiles) * tiling_->tileCols;
+        const int64_t rows = count - rowOffset < kDualAxisRows ? count - rowOffset : kDualAxisRows;
+        const int64_t cols = tiling_->h - colStart < tiling_->tileCols ? tiling_->h - colStart : tiling_->tileCols;
+        auto b = bQue_.template AllocTensor<T0>();
+        const int64_t inputRowStride = 2 * tiling_->h;
+        CopyInPaddedRows(xGm_[rowStart * inputRowStride + tiling_->h + colStart], b, inputRowStride, rows, cols,
+                         tiling_->tileCols);
+        bQue_.EnQue(b);
+    }
+
     __aicore__ inline void ProcessTile(int64_t group, int64_t groupStart, int64_t rowPair, int64_t rowStart,
-                                       int64_t colStart, int64_t rows, int64_t cols)
+                                       int64_t colStart, int64_t rows, int64_t cols, bool hasNextTask,
+                                       int64_t nextTask, int64_t colTiles, int64_t groupRows)
     {
         LocalTensor<T0> a = aQue_.template DeQue<T0>();
         LocalTensor<T0> b = bQue_.template DeQue<T0>();
@@ -228,7 +246,7 @@ private:
         LocalTensor<uint8_t> scale2 = scale2Que_.template AllocTensor<uint8_t>();
         LocalTensor<T0> origin;
         if constexpr (outputOrigin) {
-            origin = a;
+            origin = originQue_.template AllocTensor<T0>();
         }
 
         if (hasClamp_) {
@@ -242,16 +260,20 @@ private:
         } else {
             Prepare<false, false>(u, scale1, invScale1, a, b, weight, origin, rows, cols);
         }
+        aQue_.FreeTensor(a);
         bQue_.FreeTensor(b);
         if constexpr (outputOrigin) {
-            SetFlag<HardEvent::V_MTE3>(originVToMte3Event_);
-            WaitFlag<HardEvent::V_MTE3>(originVToMte3Event_);
+            originQue_.EnQue(origin);
+            origin = originQue_.template DeQue<T0>();
             CopyOutStridedRows(origin, yOriginGm_[rowStart * tiling_->h + colStart], rows, cols, tiling_->tileCols,
                                tiling_->h);
-            SetFlag<HardEvent::MTE3_MTE2>(originReuseEvents_[processSlot_]);
-            processSlot_ ^= 1;
+            originQue_.FreeTensor(origin);
         }
-        aQue_.FreeTensor(a);
+        if constexpr (outputOrigin) {
+            if (hasNextTask) {
+                PrefetchBTask(nextTask, colTiles, groupStart, groupRows);
+            }
+        }
         QuantizeRoute1AndCollectAxis2Max<T1>(y1, u, invScale1, axis2Max, rows, tiling_->tileCols);
         // The second route consumes U, not y1/scale1. Start their MTE3
         // transfers before computing the second route on the vector pipe.
@@ -332,16 +354,13 @@ private:
     TQue<QuePosition::VECOUT, 1> y2Que_;
     TQue<QuePosition::VECOUT, 1> scale1Que_;
     TQue<QuePosition::VECOUT, 1> scale2Que_;
+    TQue<QuePosition::VECOUT, 1> originQue_;
     TBuf<QuePosition::VECCALC> uBuf_;
     TBuf<QuePosition::VECCALC> invScale1Buf_;
     TBuf<QuePosition::VECCALC> axis2MaxBuf_;
     bool hasWeight_ = false;
     bool hasGroup_ = false;
     bool hasClamp_ = false;
-    event_t originVToMte3Event_ = EVENT_ID0;
-    event_t originReuseEvents_[2] = {EVENT_ID0, EVENT_ID1};
-    uint32_t prefetchSlot_ = 0;
-    uint32_t processSlot_ = 0;
 };
 } // namespace SwigluGroupQuantWithDualAxisKernel
 
