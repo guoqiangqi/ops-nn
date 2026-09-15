@@ -86,10 +86,11 @@ for dt, cW, cH in ((F16, 8, 4), (F32, 19, 16), (BF16, 16, 8)):
     add(f"bk_hdeep_valid_{dt}", dt, 1, (3, 550, 6), cH, (2, 52, 4), (3, 42, 5), "VALID")
     add(f"bk_ddeep_valid_{dt}", dt, 1, (550, 5, 6), 2 if dt == F16 else cH, (60, 4, 4), (42, 3, 3), "VALID")
     add(f"bk_wdeep_valid_tail_{dt}", dt, 1, (6, 2, 213), cW, (4, 2, 68), (6, 2, 15), "VALID")
-# E. CALC 对称 (p=1..5)
+# E. CALC 对称 (op 契约: 前pad*2 ≤ k 各轴 — simt_tiling:185 终端兜底硬校验)
 for dt, cW in ((F16, 8), (F32, 16), (BF16, 16)):
-    for p in (1, 2, 3, 5):
-        add(f"bk_wdeep_calc{p}_{dt}", dt, 1, (6, 2, 190), cW, (4, 2, 68), (6, 2, 15), "CALCULATED", [p]*6)
+    for p in (1, 2, 3):
+        add(f"bk_wdeep_calc{p}_{dt}", dt, 1, (6, 6, 190), cW, (6, 6, 68), (6, 6, 15), "CALCULATED", [p]*6)
+    add(f"bk_wdeep_calc5_{dt}", dt, 1, (6, 6, 190), cW, (13, 13, 20), (6, 4, 15), "CALCULATED", [5]*6)
 # F. kv=128 边界 (统一 W-deep 几何)
 KV128 = [(2, 8, 8), (8, 4, 4), (4, 4, 8), (2, 4, 16), (16, 4, 2), (2, 2, 32), (32, 2, 2), (4, 2, 16), (1, 8, 16), (8, 2, 8), (16, 2, 4), (4, 16, 2)]
 for i, k in enumerate(KV128):
@@ -160,8 +161,8 @@ LARGE = [
     ("w2100_valid_fp32", F32, 1, (6, 2, 2100), 16, (4, 2, 68), (6, 2, 15), "VALID", None),
     ("h1100_valid_fp32", F32, 1, (3, 1100, 6), 16, (2, 52, 4), (3, 42, 5), "VALID", None),
     ("d1100_valid_bf16", BF16, 1, (1100, 5, 6), 8, (60, 4, 4), (42, 3, 3), "VALID", None),
-    ("w1000_calc2_fp32", F32, 1, (6, 2, 1000), 16, (4, 2, 68), (6, 2, 15), "CALCULATED", [2]*6),
-    ("h1008_calc3_fp32", F32, 1, (3, 1008, 6), 16, (2, 52, 4), (3, 42, 5), "CALCULATED", [3]*3+[3]*3),
+    ("w1000_calc2_fp32", F32, 1, (6, 6, 1000), 16, (6, 6, 68), (6, 6, 15), "CALCULATED", [2]*6),
+    ("h1008_calc3_fp32", F32, 1, (9, 1008, 9), 16, (7, 20, 7), (3, 15, 5), "CALCULATED", [3]*6),
     ("triple70_fp32", F32, 1, (70, 70, 70), 8, (6, 6, 6), (5, 8, 8), "SAME", None),
 ]
 for name, dt, N, dims, C, k, s, mode, pads in LARGE:
@@ -290,6 +291,8 @@ add("bk_combo_wdeep_ctile_bf16", BF16, 1, (2, 2, 60), 144, (2, 2, 32), (1, 1, 8)
 
 ok, dropped = [], []
 for name, dtype, N, dims, C, k, s, mode, pads in CAND:
+    if mode == "CALCULATED":
+        assert pads[0]*2 <= k[0] and pads[2]*2 <= k[1] and pads[4]*2 <= k[2], f"{name}: 前pad*2>k 违反simt契约"
     r, err = simulate(dtype, N, *dims, C, k, s, mode, pads)
     (ok if r else dropped).append((name, dtype, N, dims, C, k, s, mode, pads, r) if r else (name, err))
 print(f"候选 {len(CAND)} → 通过 {len(ok)} → 淘汰 {len(dropped)}")
