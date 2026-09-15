@@ -169,7 +169,11 @@ bool MaxPool3DGradNDHWCBigKernelTiling::TryPlaneSplit(int64_t totalTarget)
     const int64_t kvWindowBytes = kv * cAligned * baseData.inputBytes;
     const int64_t rfTileBytes = rfD * rfH * rfW * cAligned * baseData.inputBytes;
     const int64_t mergeFloats = cAligned > 64 ? cAligned : 64;
-    const int64_t backwardSize = split.gradBufferSize * DOUBLE_BUFFER + split.outputBufferSize * DOUBLE_BUFFER;
+    // P0-39: backward 队列深度 1（kernel InitBackwardStageBuffers 同步单份）——
+    // backward 循环严格串行，深度 2 第二缓冲为死保留（00072 根因：134KB 死保留
+    // 致总池 274KB 越界 VEC_ERROR）。前向 inputQue_ 保留双缓冲（MTE2∥VEC 跨迭代
+    // 重叠真实存在），故 forwardSize 仍按双份计。
+    const int64_t backwardSize = split.gradBufferSize + split.outputBufferSize;
     const int64_t fwdResident = rfTileBytes * DOUBLE_BUFFER + mergeFloats * FLOAT32_SIZE;
     if (fwdResident <= backwardSize || fwdResident <= baseData.availableUb - split.argmaxBufferSize) {
         split.inputBufferSize = rfTileBytes;

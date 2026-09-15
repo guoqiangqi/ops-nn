@@ -301,8 +301,13 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                                                                           : MERGE_BUF_MIN_FLOATS;
     // forward 阶段实际占用 = 输入缓冲 + merge 缓冲（两者都从池里分，须计入池容量）
     int64_t forwardSize = tilingData_.base.inputBufferSize * forwardBufNum + mergeFloats * sizeof(float);
-    int64_t backwardSize = tilingData_.base.gradBufferSize * BUFFER_NUM +
-                           tilingData_.base.outputBufferSize * BUFFER_NUM;
+    // P0-39: backward 两队列为深度 1 —— 本 kernel 的 backward 循环严格串行
+    //（Alloc→散射→EnQue→DeQue→CopyOut→Free 同迭代完成，无跨迭代缓冲复用需求），
+    // 深度 2 的第二缓冲为纯死保留（00072: y-tile 第二缓冲 134KB 致总池 274KB 越
+    // 界 VEC_ERROR）。深度 1 先例：arch22 max_pool3d_grad_scatter_base 的
+    // TQue<...,1>；本文件 CastWorkspaceToOutput 尾遍（b16 101 案硅验）。
+    // inputQue_（前向窗口循环）保留深度 2 —— 其跨迭代 MTE2∥VEC 重叠真实存在。
+    int64_t backwardSize = tilingData_.base.gradBufferSize + tilingData_.base.outputBufferSize;
     totalStageBufferSize_ = (forwardSize > backwardSize) ? forwardSize : backwardSize;
 
     pipe_.InitBufPool(forwardBufPool_, static_cast<uint32_t>(totalStageBufferSize_));
@@ -518,8 +523,9 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::InitBackwardStageBuffers()
 {
-    backwardBufPool_.InitBuffer(outputQue_, BUFFER_NUM, static_cast<uint32_t>(tilingData_.base.outputBufferSize));
-    backwardBufPool_.InitBuffer(gradQue_, BUFFER_NUM, static_cast<uint32_t>(tilingData_.base.gradBufferSize));
+    // P0-39: 深度 1（预算记账同步改单份；死保留第二缓冲移除，见 Init 处注释）
+    backwardBufPool_.InitBuffer(outputQue_, 1, static_cast<uint32_t>(tilingData_.base.outputBufferSize));
+    backwardBufPool_.InitBuffer(gradQue_, 1, static_cast<uint32_t>(tilingData_.base.gradBufferSize));
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
