@@ -261,6 +261,33 @@ add("bk_a3deep_244x46x48_bf16", BF16, 1, (244, 46, 48), 4, (4, 4, 8), (10, 6, 6)
 add("bk_a3deep_388x74x48_valid_fp32", F32, 1, (392, 80, 52), 8, (4, 4, 8), (16, 10, 6), "VALID")
 add("bk_a3deep_292x74x48_fp32", F32, 1, (292, 74, 48), 8, (4, 4, 8), (12, 10, 6), "SAME")    # vol 1.04M
 
+# X. 门拒绝负面用例 (验证 IsCapable 拒绝→SIMT 兜底, 精度同样必须过)
+#   走 SIMT 路径, 不进大kernel预算模拟 — 形状合法性 + arange 限制单独校验
+NEG = [
+    ("bk_gate_kv4096_simt_fp32", F32, 1, (128, 128, 128), 8, (16, 16, 16), (8, 8, 8), "SAME", None),   # kv=4096 恰在门外
+    ("bk_gate_kv4352_simt_fp32", F32, 1, (64, 64, 64), 8, (16, 16, 17), (8, 8, 8), "SAME", None),     # kv=4352 门外
+    ("bk_gate_nooverlap_simt_fp32", F32, 1, (64, 64, 16), 8, (8, 8, 2), (8, 8, 2), "SAME", None),     # kv=128 但 k≤s 全轴 → isOverlap=0
+    ("bk_gate_nooverlap_valid_fp32", F32, 1, (66, 66, 18), 8, (8, 8, 2), (8, 8, 2), "VALID", None),   # 同上 VALID 变体
+]
+NEG_OK = []
+for name, dt, N, dims, C, k, ss, mode, pads in NEG:
+    D,H,W = dims; kd,kh,kw = k; sd,sh,sw = ss
+    if mode == "VALID":
+        assert D>=kd and H>=kh and W>=kw, name
+        pd = ((D-kd)//sd+1, (H-kh)//sh+1, (W-kw)//sw+1)
+    else:
+        pd = (-(-D//sd), -(-H//sh), -(-W//sw))
+    assert min(pd) >= 1, name
+    assert N*D*H*W*C <= 65504 or dt != F16, name
+    assert kd*kh*kw >= 4096 or not (kd>sd or kh>sh or kw>sw), name  # 确实会被门拒绝
+    NEG_OK.append((name, dt, N, dims, C, k, ss, mode, pads or [0]*6))
+
+# Y. 组合缺口补齐
+add("bk_combo_ctile_n2_split_fp16", F16, 2, (2, 2, 60), 129, (2, 2, 32), (1, 1, 8), "SAME")      # split×C-tile×N>1
+add("bk_combo_hdeep_ctile_fp32", F32, 1, (3, 505, 5), 65, (2, 52, 4), (3, 42, 5), "SAME")       # H深×C-tile(fp32 cLimit=64)
+add("bk_combo_ddeep_ctile_fp32", F32, 1, (505, 3, 5), 33, (60, 4, 4), (42, 3, 3), "SAME")       # D深×C-tile
+add("bk_combo_wdeep_ctile_bf16", BF16, 1, (2, 2, 60), 144, (2, 2, 32), (1, 1, 8), "SAME")       # W深×C-tile(bf16)
+
 ok, dropped = [], []
 for name, dtype, N, dims, C, k, s, mode, pads in CAND:
     r, err = simulate(dtype, N, *dims, C, k, s, mode, pads)
@@ -296,9 +323,31 @@ for name, dtype, N, dims, C, k, s, mode, pads, r in ok:
         f'"(({xs}), ({ys}), ({ys}))","(\'{dtype}\',)","(({xs}),)",'
         f'"(\'ND\',)","(\'ND\',)",'
         f'"((-100, 100),)",,{ABSP[dtype]},')
+def csv_line(name, dtype, N, dims, C, k, s, mode, pads):
+    D, H, W = dims
+    b = {"float32":4,"float16":2,"bfloat16":2}[dtype]
+    if mode == "VALID":
+        dA,hA,wA = (D-k[0])//s[0]+1, (H-k[1])//s[1]+1, (W-k[2])//s[2]+1
+    elif mode == "SAME":
+        dA,hA,wA = -(-D//s[0]), -(-H//s[1]), -(-W//s[2])
+    else:
+        dA = (D+pads[0]+pads[1]-k[0])//s[0]+1; hA = (H+pads[2]+pads[3]-k[1])//s[1]+1; wA = (W+pads[4]+pads[5]-k[2])//s[2]+1
+    xs = f"({N}, {D}, {H}, {W}, {C})"; ys = f"({N}, {dA}, {hA}, {wA}, {C})"
+    attrs = (f"{{'ksize': [1, {k[0]}, {k[1]}, {k[2]}, 1], 'strides': [1, {s[0]}, {s[1]}, {s[2]}, 1], "
+             f"'padding': '{mode}', 'pads': [{pads[0]}, {pads[1]}, {pads[2]}, {pads[3]}, {pads[4]}, {pads[5]}], "
+             f"'data_format': 'NDHWC'}}")
+    return (f'{name},max_pool3d_grad,"(\'{dtype}\', \'{dtype}\', \'{dtype}\')",'
+        f'"(({xs}), ({ys}), ({ys}))","(({xs}),)",'
+        f'"(\'ND\', \'ND\', \'ND\')","(\'ND\',)",'
+        f'"{attrs}",'
+        f'"(({xs}), ({ys}), ({ys}))","(\'{dtype}\',)","(({xs}),)",'
+        f'"(\'ND\',)","(\'ND\',)",'
+        f'"((-100, 100),)",,{ABSP[dtype]},')
+for neg in NEG_OK:
+    lines.append(csv_line(*neg))
 out = "/mnt/workspace/gitCode/cann/ops-nn/pooling/max_pool3d_grad/tests/st/arch35/ttk_kernel_max_pool3d_grad_st_bigkernel.csv"
 with open(out, "w") as f: f.write("\n".join(lines) + "\n")
-print(f"\n写出 {len(lines)-1} 条 → {out}")
+print(f"\n写出 {len(lines)-1} 条 (大kernel {len(lines)-1-len(NEG_OK)} + 门拒绝SIMT {len(NEG_OK)}) → {out}")
 import csv
 bad = [i for i, r in enumerate(csv.reader(open(out))) if len(r) != 17]
 print("17列校验:", "OK" if not bad else f"BAD {bad[:5]}")
