@@ -10,14 +10,39 @@
 namespace SwigluGroupQuantWithDualAxisKernel {
 using namespace AscendC;
 using namespace AscendC::Reg;
-template <typename T1>
+template <typename T0, typename TW, bool hasWeight>
+__simd_callee__ inline void LoadWeightedActivation(RegTensor<float>& value, RegTensor<float>& weight,
+                                                    RegTensor<TW>& weightPacked, __ubuf__ T0* activationAddr,
+                                                    __ubuf__ TW* weightAddr, MaskReg& all, uint32_t valueOffset,
+                                                    uint16_t row)
+{
+    SwigluGroupQuant::LoadInputData<T0>(value, activationAddr, all, valueOffset);
+    if constexpr (hasWeight) {
+        if constexpr (IsSameType<TW, float>::value) {
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(weight, weightAddr + row);
+        } else {
+            LoadAlign<TW, LoadDist::DIST_BRC_B16>(weightPacked, weightAddr + row);
+            Cast<float, TW, SwigluGroupQuant::traitB16ToB32Layout0>(weight, weightPacked, all);
+        }
+        Mul(value, value, weight, all);
+        if constexpr (IsSameType<T0, TW>::value) {
+            SwigluGroupQuantWithAttrs::RoundToInput<T0>(value, all);
+        }
+    }
+}
+
+template <typename T0, typename T1, typename TW, bool hasWeight>
 __simd_callee__ inline void QuantizeRoute1SegmentAndUpdateMax(RegTensor<float>& value, RegTensor<float>& invScale,
                                                               RegTensor<float>& absValue, RegTensor<float>& maxValue,
-                                                              __ubuf__ float* uAddr, __ubuf__ float* invScaleAddr,
-                                                              __ubuf__ T1* yAddr, MaskReg& all, uint32_t uOffset,
-                                                              uint32_t invScaleOffset, uint32_t yOffset)
+                                                              RegTensor<float>& weight, RegTensor<TW>& weightPacked,
+                                                              __ubuf__ T0* activationAddr,
+                                                              __ubuf__ float* invScaleAddr, __ubuf__ TW* weightAddr,
+                                                              __ubuf__ T1* yAddr, MaskReg& all,
+                                                              uint32_t activationOffset, uint32_t invScaleOffset,
+                                                              uint32_t yOffset, uint16_t row)
 {
-    SwigluGroupQuant::LoadInputData<float>(value, uAddr, all, uOffset);
+    LoadWeightedActivation<T0, TW, hasWeight>(value, weight, weightPacked, activationAddr, weightAddr, all,
+                                              activationOffset, row);
     Abs(absValue, value, all);
     Max(maxValue, maxValue, absValue, all);
     LoadAlign<float, LoadDist::DIST_E2B_B32>(invScale, invScaleAddr + invScaleOffset);
@@ -25,17 +50,19 @@ __simd_callee__ inline void QuantizeRoute1SegmentAndUpdateMax(RegTensor<float>& 
     SwigluGroupQuant::StoreOutputData<T1>(yAddr, value, all, yOffset);
 }
 
-template <typename T1, uint16_t segmentCount>
-__simd_vf__ inline void QuantizeRoute1AndCollectAxis2MaxVf(__ubuf__ T1* yAddr, __ubuf__ float* uAddr,
-                                                           __ubuf__ float* invScaleAddr, __ubuf__ float* axis2MaxAddr,
-                                                           uint16_t rows,
-                                                           uint32_t uStride, uint32_t yStride, uint32_t invScaleStride)
+template <typename T0, typename T1, typename TW, bool hasWeight, uint16_t segmentCount>
+__simd_vf__ inline void QuantizeRoute1AndCollectAxis2MaxVf(
+    __ubuf__ T1* yAddr, __ubuf__ T0* activationAddr, __ubuf__ float* invScaleAddr,
+    __ubuf__ float* axis2MaxAddr, __ubuf__ TW* weightAddr, uint16_t rows, uint32_t activationStride,
+    uint32_t yStride, uint32_t invScaleStride)
 {
     RegTensor<float> value;
     RegTensor<float> invScale;
     RegTensor<float> absValue;
     RegTensor<float> firstHalfMax;
     RegTensor<float> secondHalfMax;
+    RegTensor<float> weight;
+    RegTensor<TW> weightPacked;
     MaskReg all = CreateMask<float, MaskPattern::ALL>();
 
     // segmentCount is selected outside the VF. Keep every segment's Max chain in
@@ -47,47 +74,55 @@ __simd_vf__ inline void QuantizeRoute1AndCollectAxis2MaxVf(__ubuf__ T1* yAddr, _
         const uint32_t valueOffset = segment * SwigluGroupQuant::VL_FP32;
         const uint32_t scaleOffset = segment * 8;
         for (uint16_t row = 0; row < firstHalfRows; ++row) {
-            QuantizeRoute1SegmentAndUpdateMax<T1>(
-                value, invScale, absValue, firstHalfMax, uAddr, invScaleAddr, yAddr, all,
-                row * uStride + valueOffset, row * invScaleStride + scaleOffset, row * yStride + valueOffset);
+            QuantizeRoute1SegmentAndUpdateMax<T0, T1, TW, hasWeight>(
+                value, invScale, absValue, firstHalfMax, weight, weightPacked, activationAddr, invScaleAddr,
+                weightAddr, yAddr, all, row * activationStride + valueOffset,
+                row * invScaleStride + scaleOffset, row * yStride + valueOffset, row);
         }
         for (uint16_t row = 32; row < rows; ++row) {
-            QuantizeRoute1SegmentAndUpdateMax<T1>(
-                value, invScale, absValue, secondHalfMax, uAddr, invScaleAddr, yAddr, all,
-                row * uStride + valueOffset, row * invScaleStride + scaleOffset, row * yStride + valueOffset);
+            QuantizeRoute1SegmentAndUpdateMax<T0, T1, TW, hasWeight>(
+                value, invScale, absValue, secondHalfMax, weight, weightPacked, activationAddr, invScaleAddr,
+                weightAddr, yAddr, all, row * activationStride + valueOffset,
+                row * invScaleStride + scaleOffset, row * yStride + valueOffset, row);
         }
         SwigluGroupQuant::StoreOutputData<float>(axis2MaxAddr, firstHalfMax, all, valueOffset);
-        SwigluGroupQuant::StoreOutputData<float>(axis2MaxAddr, secondHalfMax, all, uStride + valueOffset);
+        SwigluGroupQuant::StoreOutputData<float>(axis2MaxAddr, secondHalfMax, all,
+                                                 activationStride + valueOffset);
     }
 }
 
-template <typename T1>
-__aicore__ inline void QuantizeRoute1AndCollectAxis2Max(const LocalTensor<T1>& y, const LocalTensor<float>& u,
-                                                        const LocalTensor<float>& invScale,
-                                                        const LocalTensor<float>& axis2Max, uint16_t rows,
-                                                        uint32_t cols)
+template <typename T0, typename T1, typename TW, bool hasWeight>
+__aicore__ inline void QuantizeRoute1AndCollectAxis2Max(
+    const LocalTensor<T1>& y, const LocalTensor<T0>& activation, const LocalTensor<float>& invScale,
+    const LocalTensor<float>& axis2Max, const LocalTensor<TW>& weight, uint16_t rows, uint32_t cols)
 {
-    const uint32_t uStride = SwigluGroupQuant::RoundUp<float>(cols);
+    const uint32_t activationStride = SwigluGroupQuant::RoundUp<T0>(cols);
     const uint32_t yStride = SwigluGroupQuant::RoundUp<T1>(cols);
     const uint32_t invScaleStride = SwigluGroupQuant::RoundUp<float>(SwigluGroupQuant::CeilDiv(cols, 8));
     if (cols == 256) {
-        AscendC::VF_CALL<QuantizeRoute1AndCollectAxis2MaxVf<T1, 4>>(
-            (__ubuf__ T1*)y.GetPhyAddr(), (__ubuf__ float*)u.GetPhyAddr(), (__ubuf__ float*)invScale.GetPhyAddr(),
-            (__ubuf__ float*)axis2Max.GetPhyAddr(), rows, uStride, yStride, invScaleStride);
+        AscendC::VF_CALL<QuantizeRoute1AndCollectAxis2MaxVf<T0, T1, TW, hasWeight, 4>>(
+            (__ubuf__ T1*)y.GetPhyAddr(), (__ubuf__ T0*)activation.GetPhyAddr(),
+            (__ubuf__ float*)invScale.GetPhyAddr(), (__ubuf__ float*)axis2Max.GetPhyAddr(),
+            hasWeight ? (__ubuf__ TW*)weight.GetPhyAddr() : nullptr, rows, activationStride, yStride,
+            invScaleStride);
     } else {
-        AscendC::VF_CALL<QuantizeRoute1AndCollectAxis2MaxVf<T1, 2>>(
-            (__ubuf__ T1*)y.GetPhyAddr(), (__ubuf__ float*)u.GetPhyAddr(), (__ubuf__ float*)invScale.GetPhyAddr(),
-            (__ubuf__ float*)axis2Max.GetPhyAddr(), rows, uStride, yStride, invScaleStride);
+        AscendC::VF_CALL<QuantizeRoute1AndCollectAxis2MaxVf<T0, T1, TW, hasWeight, 2>>(
+            (__ubuf__ T1*)y.GetPhyAddr(), (__ubuf__ T0*)activation.GetPhyAddr(),
+            (__ubuf__ float*)invScale.GetPhyAddr(), (__ubuf__ float*)axis2Max.GetPhyAddr(),
+            hasWeight ? (__ubuf__ TW*)weight.GetPhyAddr() : nullptr, rows, activationStride, yStride,
+            invScaleStride);
     }
 }
 
-template <typename T1, bool shortRows>
-__simd_vf__ inline void PrepareScale2FromMaxAndQuantizeVf(__ubuf__ float* uAddr, __ubuf__ T1* yAddr,
-                                                          __ubuf__ uint8_t* scaleAddr, __ubuf__ float* axis2MaxAddr,
-                                                          uint16_t rows, uint32_t cols, uint32_t uStride,
-                                                          uint32_t yStride)
+template <typename T0, typename T1, typename TW, bool hasWeight, bool shortRows>
+__simd_vf__ inline void PrepareScale2FromMaxAndQuantizeVf(
+    __ubuf__ T0* activationAddr, __ubuf__ T1* yAddr, __ubuf__ uint8_t* scaleAddr,
+    __ubuf__ float* axis2MaxAddr, __ubuf__ TW* weightAddr, uint16_t rows, uint32_t cols,
+    uint32_t activationStride, uint32_t yStride)
 {
     RegTensor<float> value;
+    RegTensor<float> weight;
+    RegTensor<TW> weightPacked;
     RegTensor<float> max0;
     RegTensor<float> max1;
     RegTensor<float> scaled;
@@ -160,8 +195,9 @@ __simd_vf__ inline void PrepareScale2FromMaxAndQuantizeVf(__ubuf__ float* uAddr,
             StoreAlign<uint8_t, StoreDist::DIST_INTLV_B8>(scaleAddr + 2 * loop * SwigluGroupQuant::VL_FP32, scale0,
                                                           scale1, allU8);
             for (uint16_t row = 0; row < rows; ++row) {
-                SwigluGroupQuant::LoadInputData<float>(value, uAddr, all,
-                                                       row * uStride + loop * SwigluGroupQuant::VL_FP32);
+                LoadWeightedActivation<T0, TW, hasWeight>(
+                    value, weight, weightPacked, activationAddr, weightAddr, all,
+                    row * activationStride + loop * SwigluGroupQuant::VL_FP32, row);
                 Mul(value, value, (RegTensor<float>&)reciprocal0, all);
                 SwigluGroupQuant::StoreOutputData<T1>(yAddr, value, all,
                                                       row * yStride + loop * SwigluGroupQuant::VL_FP32);
@@ -169,7 +205,8 @@ __simd_vf__ inline void PrepareScale2FromMaxAndQuantizeVf(__ubuf__ float* uAddr,
             continue;
         }
 
-        SwigluGroupQuant::LoadInputData<float>(max1, axis2MaxAddr, all, uStride + loop * SwigluGroupQuant::VL_FP32);
+        SwigluGroupQuant::LoadInputData<float>(max1, axis2MaxAddr, all,
+                                               activationStride + loop * SwigluGroupQuant::VL_FP32);
         Mul(scaled, max1, (RegTensor<float>&)invMax, all);
         ShiftRights(exponent, (RegTensor<uint32_t>&)scaled, static_cast<int16_t>(23), all);
         And(mantissa, (RegTensor<uint32_t>&)scaled, mantissaMask, all);
@@ -196,33 +233,39 @@ __simd_vf__ inline void PrepareScale2FromMaxAndQuantizeVf(__ubuf__ float* uAddr,
         StoreAlign<uint8_t, StoreDist::DIST_INTLV_B8>(scaleAddr + 2 * loop * SwigluGroupQuant::VL_FP32, scale0, scale1,
                                                       allU8);
         for (uint16_t row = 0; row < 32; ++row) {
-            SwigluGroupQuant::LoadInputData<float>(value, uAddr, all, row * uStride + loop * SwigluGroupQuant::VL_FP32);
+            LoadWeightedActivation<T0, TW, hasWeight>(
+                value, weight, weightPacked, activationAddr, weightAddr, all,
+                row * activationStride + loop * SwigluGroupQuant::VL_FP32, row);
             Mul(value, value, (RegTensor<float>&)reciprocal0, all);
             SwigluGroupQuant::StoreOutputData<T1>(yAddr, value, all, row * yStride + loop * SwigluGroupQuant::VL_FP32);
         }
         for (uint16_t row = 32; row < rows; ++row) {
-            SwigluGroupQuant::LoadInputData<float>(value, uAddr, all, row * uStride + loop * SwigluGroupQuant::VL_FP32);
+            LoadWeightedActivation<T0, TW, hasWeight>(
+                value, weight, weightPacked, activationAddr, weightAddr, all,
+                row * activationStride + loop * SwigluGroupQuant::VL_FP32, row);
             Mul(value, value, (RegTensor<float>&)reciprocal1, all);
             SwigluGroupQuant::StoreOutputData<T1>(yAddr, value, all, row * yStride + loop * SwigluGroupQuant::VL_FP32);
         }
     }
 }
 
-template <typename T1>
-__aicore__ inline void PrepareScale2FromMaxAndQuantize(const LocalTensor<float>& u, const LocalTensor<T1>& y,
-                                                       const LocalTensor<uint8_t>& scale,
-                                                       const LocalTensor<float>& axis2Max, uint16_t rows, uint32_t cols)
+template <typename T0, typename T1, typename TW, bool hasWeight>
+__aicore__ inline void PrepareScale2FromMaxAndQuantize(
+    const LocalTensor<T0>& activation, const LocalTensor<T1>& y, const LocalTensor<uint8_t>& scale,
+    const LocalTensor<float>& axis2Max, const LocalTensor<TW>& weight, uint16_t rows, uint32_t cols)
 {
-    const uint32_t uStride = SwigluGroupQuant::RoundUp<float>(cols);
+    const uint32_t activationStride = SwigluGroupQuant::RoundUp<T0>(cols);
     const uint32_t yStride = SwigluGroupQuant::RoundUp<T1>(cols);
     if (rows <= 32) {
-        AscendC::VF_CALL<PrepareScale2FromMaxAndQuantizeVf<T1, true>>(
-            (__ubuf__ float*)u.GetPhyAddr(), (__ubuf__ T1*)y.GetPhyAddr(), (__ubuf__ uint8_t*)scale.GetPhyAddr(),
-            (__ubuf__ float*)axis2Max.GetPhyAddr(), rows, cols, uStride, yStride);
+        AscendC::VF_CALL<PrepareScale2FromMaxAndQuantizeVf<T0, T1, TW, hasWeight, true>>(
+            (__ubuf__ T0*)activation.GetPhyAddr(), (__ubuf__ T1*)y.GetPhyAddr(),
+            (__ubuf__ uint8_t*)scale.GetPhyAddr(), (__ubuf__ float*)axis2Max.GetPhyAddr(),
+            hasWeight ? (__ubuf__ TW*)weight.GetPhyAddr() : nullptr, rows, cols, activationStride, yStride);
     } else {
-        AscendC::VF_CALL<PrepareScale2FromMaxAndQuantizeVf<T1, false>>(
-            (__ubuf__ float*)u.GetPhyAddr(), (__ubuf__ T1*)y.GetPhyAddr(), (__ubuf__ uint8_t*)scale.GetPhyAddr(),
-            (__ubuf__ float*)axis2Max.GetPhyAddr(), rows, cols, uStride, yStride);
+        AscendC::VF_CALL<PrepareScale2FromMaxAndQuantizeVf<T0, T1, TW, hasWeight, false>>(
+            (__ubuf__ T0*)activation.GetPhyAddr(), (__ubuf__ T1*)y.GetPhyAddr(),
+            (__ubuf__ uint8_t*)scale.GetPhyAddr(), (__ubuf__ float*)axis2Max.GetPhyAddr(),
+            hasWeight ? (__ubuf__ TW*)weight.GetPhyAddr() : nullptr, rows, cols, activationStride, yStride);
     }
 }
 } // namespace SwigluGroupQuantWithDualAxisKernel
