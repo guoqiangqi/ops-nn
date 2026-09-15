@@ -833,7 +833,7 @@ uint32_t Conv3DDXV2InnerProductTiling::GetLoadB2ConditionByFormatAndKernel(const
 void Conv3DDXV2InnerProductTiling::SetTilingCondition(const CoreTilingParams& coreParams,
                                                       const L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
-    tilingRunInfo_.enableVecTransFlag = CheckVecTransEnable(coreParams, l1Params, l0Params);
+    tilingRunInfo_.enableVecTransFlag = false;
     loadB1Condition_ = GetLoadB1Condition();
     loadB2Condition_ = GetLoadB2Condition(l1Params, l0Params);
 }
