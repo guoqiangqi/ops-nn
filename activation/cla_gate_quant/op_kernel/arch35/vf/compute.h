@@ -1236,6 +1236,7 @@ __simd_vf__ inline void ComputeRowScaleOcpBatchCompactVF(uint16_t blockCount, __
         validMask = Reg::UpdateMask<uint16_t>(totalScale);
         Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(maxExp, maxExpAddr, VF_LEN_B16);
         Reg::Compare<uint16_t, CMPMODE::NE>(infMask, maxExp, expMask, validMask);
+        Reg::Compare<uint16_t, CMPMODE::NE>(nonZeroMask, maxExp, zero, validMask);
         Reg::Compare<uint16_t, CMPMODE::LE>(clampMask, maxExp, dtypeMax, validMask);
         Reg::Select<uint16_t>(maxExp, dtypeMax, maxExp, clampMask);
         Reg::Sub(sharedExp, maxExp, dtypeMax, validMask);
@@ -1244,9 +1245,6 @@ __simd_vf__ inline void ComputeRowScaleOcpBatchCompactVF(uint16_t blockCount, __
         Reg::StoreAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::StoreDist::DIST_PACK_B16>(
             packedScaleAddr, scale, VF_LEN_FP32, validMask);
 
-        // A zero shared exponent selects a zero reciprocal for all-zero and
-        // scale-underflow blocks.
-        Reg::Compare<uint16_t, CMPMODE::NE>(nonZeroMask, sharedExp, zero, validMask);
         Reg::Compare<uint16_t, CMPMODE::EQ>(specialMask, sharedExp, bias, validMask);
         Reg::Sub(reciprocal, bias, sharedExp, validMask);
         Reg::Select<uint16_t>(reciprocal, reciprocal, nanReciprocal, infMask);
