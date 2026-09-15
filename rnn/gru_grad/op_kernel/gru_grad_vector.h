@@ -420,7 +420,6 @@ __aicore__ inline void StoreDhPrev()
     }
 }
 
-// 仿照 reduce_sum_v2_ara.h 的 ARA 模板: 二分法找到 <= num 的最大 2 的幂
 __aicore__ inline int64_t FindReduceCutPoint(int64_t num)
 {
     int64_t point = 1;
@@ -430,7 +429,6 @@ __aicore__ inline int64_t FindReduceCutPoint(int64_t num)
     return point >> 1;
 }
 
-// 仿照 ARA BinaryReduceSum<RA>: 二叉树规约, rows 行 -> 1 行, 原地折叠
 __aicore__ inline void BinaryReduceBiasInPlace(LocalTensor<float>& cache, int64_t rows,
                                                 int64_t cols, int64_t alignA)
 {
@@ -442,49 +440,49 @@ __aicore__ inline void BinaryReduceBiasInPlace(LocalTensor<float>& cache, int64_
         int64_t point = FindReduceCutPoint(reduceNum);
         int64_t remain = reduceNum - point;
         for (int64_t i = 0; i < remain; i++) {
-            Add(cache[i * alignA], cache[i * alignA], cache[(point + i) * alignA], cols);
+            Add(cache[i * alignA], cache[i * alignA], cache[(point + i) * alignA], alignA);
         }
         reduceNum = point;
     }
-    Add(cache[0], cache[0], cache[alignA], cols);
+    Add(cache[0], cache[0], cache[alignA], alignA);
 }
 
-// 仿照 ARA CopyIn: 多行批量搬入 + fp16->fp32 Cast, 每行 pad 到 cAligned
 __aicore__ inline void CopyInBiasBatch(GlobalTensor<DTYPE>& srcGm, LocalTensor<float>& cache,
                                         int64_t gmOff, int64_t batchRows, int64_t cCnt,
                                         int64_t cols, int64_t cAligned)
 {
     uint8_t padNum = static_cast<uint8_t>(cAligned - cCnt);
-    DataCopyExtParams cp(static_cast<uint16_t>(batchRows),
-                         static_cast<uint32_t>(cCnt * sizeof(DTYPE)),
-                         static_cast<uint32_t>((cols - cCnt) * sizeof(DTYPE)), 0, 0);
     if constexpr (sizeof(DTYPE) == 2) {
         auto tmpUb = this->ubTmp2.template ReinterpretCast<DTYPE>();
-        DataCopyPadExtParams<DTYPE> pp(true, 0, padNum, 0);
-        DataCopyPad(tmpUb, srcGm[gmOff], cp, pp);
+        for (int64_t r = 0; r < batchRows; r++) {
+            DataCopyExtParams cp(1, static_cast<uint32_t>(cCnt * sizeof(DTYPE)), 0, 0, 0);
+            DataCopyPadExtParams<DTYPE> pp(true, 0, padNum, 0);
+            DataCopyPad(tmpUb[r * cAligned], srcGm[gmOff + r * cols], cp, pp);
+        }
         SyncM2toV();
-        Cast(cache, tmpUb, RoundMode::CAST_NONE, batchRows * cAligned);
+        for (int64_t r = 0; r < batchRows; r++) {
+            Cast(cache[r * cAligned], tmpUb[r * cAligned], RoundMode::CAST_NONE, cAligned);
+        }
         PipeBarrier<PIPE_V>();
     } else {
+        DataCopyExtParams cp(static_cast<uint16_t>(batchRows),
+                             static_cast<uint32_t>(cCnt * sizeof(DTYPE)),
+                             static_cast<uint32_t>((cols - cCnt) * sizeof(DTYPE)), 0, 0);
         DataCopyPadExtParams<DTYPE> pp(true, 0, padNum, 0);
         DataCopyPad(cache, srcGm[gmOff], cp, pp);
         SyncM2toV();
     }
 }
 
-// 仿照 ARA Process: 多行批量搬入 -> 缓存内二叉树规约 -> 累加到 accumulator
 __aicore__ inline void ProcessBiasReduce(GlobalTensor<DTYPE>& srcGm, GlobalTensor<DTYPE>& dstGm,
                                          int64_t rows, int64_t cols)
 {
-    // 偏置规约仅由 AIV 核执行: nReduceCnt 按 AIV 核数设计, AIC 核进入会执行向量指令触发 MTE 越界
     if (g_coreType == AIC) {
         return;
     }
     SyncM3toV();
     int64_t nReduceCnt = this->tiling->nReduceCnt;
     int64_t singleCoreReduceN = this->tiling->singleCoreReduceN;
-    // 融合核中 AIV 的 blockIdx 在 AIV 网格内独立编号(0~aivCoreNum-1), 直接映射规约槽位
-    // (与 GetCoreRows 及 LSTM grad ProcessReduce 的标准编号方式一致)
     int64_t aivIdx = GetBlockIdx();
     if (nReduceCnt <= 0 || aivIdx < 0 || aivIdx >= nReduceCnt) {
         return;
@@ -498,8 +496,8 @@ __aicore__ inline void ProcessBiasReduce(GlobalTensor<DTYPE>& srcGm, GlobalTenso
     if (nStart + nCnt > cols) {
         nCnt = cols - nStart;
     }
-    // 行距必须 32B 对齐: 二分规约会以行中间为基地址发向量指令, fp16 行距还需 16 个元素(32B/2B)对齐
-    int64_t cAligned = ((nCnt + 15) / 16) * 16;
+    int64_t alignMask = (sizeof(DTYPE) == 2) ? 127 : 7;
+    int64_t cAligned = ((nCnt + alignMask) / (alignMask + 1)) * (alignMask + 1);
     int64_t maxRowsInCache = allocLength / cAligned;
     if (maxRowsInCache < 1) {
         maxRowsInCache = 1;
