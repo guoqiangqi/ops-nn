@@ -141,6 +141,7 @@ struct WqbmmV2AswBasicTilingData {
 struct WqbmmV2AswTilingData {
     WqbmmV2AswBasicTilingData matMulTilingData;
     uint32_t batchX3 = 1;
+    uint32_t reserved = 1;
 };
 #pragma pack(pop)
 
