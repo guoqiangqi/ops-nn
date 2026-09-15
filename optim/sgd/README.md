@@ -13,6 +13,14 @@
 
 > 上表写的是SGD在各产品形态上的**可得性**，不是本次交付的架构范围。本仓的Ascend C实现只适配 <term>Ascend 950PR/Ascend 950DT</term>（`sgd_def.cpp`中仅`AddConfig("ascend950")`）；其余产品形态上的SGD由CANN内置的TBE实现提供，语义一致，但不由本算子承载。
 
+### 产品契约差异
+
+- Ascend 950（本仓实现）：与CANN 9.2.0的`aic-ascend950-ops-info-nn.json`
+  一致，parameters/gradient/learning_rate/accum/momentum/stat及输出均只注册ND。
+- Atlas A2/A3（CANN内置实现）：历史TBE契约对大张量还注册NC1HWC0、NDC1HWC0、
+  FRACTAL_Z和FRACTAL_Z_3D。这些私有格式不在本仓arch35实现范围内，调用方应使用
+  对应产品的CANN内置实现，不应将这些format下发到Ascend 950的本实现。
+
 ## 功能说明
 
 - **算子功能**：带动量的随机梯度下降（SGD）优化器更新算子，训练迭代中就地更新一组权重。
@@ -62,6 +70,8 @@
 - **计算精度**：中间计算在float32域进行，结果按就近偶数舍入（round-half-to-even）回目标数据类型。`learningRate`与`momentum`与`parameters`同数据类型，故float16/bfloat16下这两个标量本身已被量化。
 
 ## 参数说明
+
+下表及后续约束针对本仓Ascend 950实现；其他产品使用对应CANN内置实现的接口契约。
 
 <table style="table-layout: auto; width: 100%">
 <thead>
