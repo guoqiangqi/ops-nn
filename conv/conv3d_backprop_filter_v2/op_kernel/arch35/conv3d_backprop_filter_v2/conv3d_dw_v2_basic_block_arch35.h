@@ -194,7 +194,7 @@ protected:
         uint64_t kCoreTail = this->k_ - (kCnt - 1) * singleShapeK_;
         kCoreTail = kCoreTail > this->tiling_->wo ? kCoreTail : this->tiling_->wo;
         uint64_t kCoreUse = ((this->kCoreIndx_ == (kCnt - 1)) && isCompute) ? kCoreTail : singleShapeK_;
-        this->dw_.SetSingleShape(mCoreUse, nCoreUse, kCoreUse, ciCoreUse, this->singleShapeBatch_);
+        this->dw_.SetSingleShape(mCoreUse, nCoreUse, kCoreUse / this->tiling_->wo, ciCoreUse, this->singleShapeBatch_);
     }
 
     __aicore__ inline void CalcIterate(uint64_t batchDoutIdx, uint64_t batchdoutCurrentCore, uint32_t groupIdx,
@@ -296,8 +296,7 @@ protected:
                     this->dw_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
                     this->dw_.SetStartIdx(curbatchDoutIdx, hoIdx, dkIdx);
                     this->dw_.SetFmap(this->xGm_[this->offsetB_]);
-                    this->dw_.SetSingleShapeK(AscendC::Std::min(hoCoreUse - hoOffset, reduceSegmentsH) *
-                                              this->tiling_->wo);
+                    this->dw_.SetSingleShapeHo(AscendC::Std::min(hoCoreUse - hoOffset, reduceSegmentsH));
                 }
                 if (isComputeInner) {
                     this->dw_.Compute(out2L1Params);
@@ -380,9 +379,8 @@ protected:
                 }
 
                 this->dw_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
-                uint64_t singleShapeK = AscendC::Std::min(this->tiling_->ho - hoIdx, reduceSegmentsH) *
-                                        this->tiling_->wo;
-                this->dw_.SetSingleShape(mCoreUse, nCoreUse, singleShapeK, ciCoreUse, batchCoreUse);
+                uint64_t singleShapeHo = AscendC::Std::min(this->tiling_->ho - hoIdx, reduceSegmentsH);
+                this->dw_.SetSingleShape(mCoreUse, nCoreUse, singleShapeHo, ciCoreUse, batchCoreUse);
                 this->dw_.SetStartIdx(batchDoutIdx, hoIdx, dkIdx);
                 this->dw_.SetFmap(this->xGm_[this->offsetB_]);
                 this->dw_.IterateAll(this->yGm_[this->offsetC_], 1);
