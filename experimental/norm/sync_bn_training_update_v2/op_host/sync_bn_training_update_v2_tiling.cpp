@@ -1,21 +1,11 @@
 /**
- * This file is part of the OpenBOAT project at Harbin Institute of Technology (HIT)
- * and is contributed to the CANN Open Software.
- *
- * Copyright (c) 2025 AISS Group, Harbin Institute of Technology (HIT).
- * All Rights Reserved.
- *
- * Authors (accounts):
- * - Shi Xiangyang <@shi-xiangyang225>
- * - Su Tonghua <@sutonghua>
- *
- * This program is free software: you can redistribute it and/or modify it.
- * Licensed under the CANN Open Software License Agreement Version 2.0 (the "License").
- * You may not use this file except in compliance with the License.
- * See the LICENSE file at the root of the repository for the full text of the License.
- *
- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED,
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -152,17 +142,17 @@ static ge::graphStatus SyncBnTrainingUpdateV2TilingFunc(gert::TilingContext* con
     OP_CHECK_IF(
         memset_s(tiling, sizeof(SyncBnTrainingUpdateV2TilingData), 0, sizeof(SyncBnTrainingUpdateV2TilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-    //获取平台运行信息
+    // 获取平台运行信息
     uint64_t ubSize;
     int64_t coreNum;
     ge::graphStatus ret = GetPlatformInfo(context, ubSize, coreNum);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
-    //获取输入数据信息
+    // 获取输入数据信息
     SyncBnTrainingUpdateV2ShapeInfo shapeInfo;
     shapeInfo.blockSize = Ops::Base::GetUbBlockSize(context);
     ret = GetShapeAttrsInfo(context, ubSize, shapeInfo);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
-    //计算coreNum
+    // 计算coreNum
     if (shapeInfo.tileDataNum >= shapeInfo.inputNum) {
         coreNum = 1;
     } else {
@@ -172,10 +162,10 @@ static ge::graphStatus SyncBnTrainingUpdateV2TilingFunc(gert::TilingContext* con
                       coreNum :
                       shapeInfo.inputLengthAlign32 / shapeInfo.blockSize;
     }
-    //计算每个core处理的数据块数
+    // 计算每个core处理的数据块数
     ret = CalculateCoreBlockNums(coreNum, shapeInfo, context);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "CalculateCoreBlockNums is error"), return ret);
-    //设置tiling数据
+    // 设置tiling数据
     tiling->smallCoreDataNum = static_cast<uint32_t>(shapeInfo.smallCoreDataNum);
     tiling->bigCoreDataNum = static_cast<uint32_t>(shapeInfo.bigCoreDataNum);
     tiling->tileDataNum = static_cast<uint32_t>(shapeInfo.tileDataNum);
@@ -191,7 +181,7 @@ static ge::graphStatus SyncBnTrainingUpdateV2TilingFunc(gert::TilingContext* con
     tiling->Hdim = static_cast<uint32_t>(shapeInfo.Hdim);
     tiling->Wdim = static_cast<uint32_t>(shapeInfo.Wdim);
 
-    //计算workspace大小
+    // 计算workspace大小
     OP_CHECK_IF(GetWorkspaceSize(context, shapeInfo) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
                 return ge::GRAPH_FAILED);
     context->SetBlockDim(coreNum);

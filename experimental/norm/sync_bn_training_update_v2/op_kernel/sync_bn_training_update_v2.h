@@ -1,21 +1,11 @@
 /**
- * This file is part of the OpenBOAT project at Harbin Institute of Technology (HIT)
- * and is contributed to the CANN Open Software.
- *
- * Copyright (c) 2025 AISS Group, Harbin Institute of Technology (HIT).
- * All Rights Reserved.
- *
- * Authors (accounts):
- * - Shi Xiangyang <@shi-xiangyang225>
- * - Su Tonghua <@sutonghua>
- *
- * This program is free software: you can redistribute it and/or modify it.
- * Licensed under the CANN Open Software License Agreement Version 2.0 (the "License").
- * You may not use this file except in compliance with the License.
- * See the LICENSE file at the root of the repository for the full text of the License.
- *
- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED,
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
  * \file sync_bn_training_update_v2.h
@@ -61,8 +51,8 @@ private:
 
 private:
     TPipe pipe;
-    TQue<QuePosition::VECIN, BUFFER_NUM> inQueueX1;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> outQueueY1;
+    TQue<QuePosition::VECIN, 1> inQueueX1;
+    TQue<QuePosition::VECOUT, 1> outQueueY1;
     TBuf<QuePosition::VECCALC> TmpBuf;
     TBuf<QuePosition::VECCALC> SyncSumBuf;
     TBuf<QuePosition::VECCALC> LocalSumBuf;
@@ -191,7 +181,7 @@ __aicore__ inline void SyncBnTrainingUpdateV2<T>::ReduceU(uint32_t progress)
     LocalTensor<T> tileLocal = inQueueX1.DeQue<T>();
     LocalTensor<T> subLocal = MathBuf.Get<T>();
     LocalTensor<float> ReduceLocal = ReduceBuf.Get<float>();
-    const uint32_t shape[] = {1, this->Hdim * this->Wdim}; //只支持二维数组
+    const uint32_t shape[] = {1, this->Hdim * this->Wdim}; // 只支持二维数组
     uint32_t remainder = this->processDataNum;
     uint32_t off = 0;
     AscendC::TEventID eventID = GetTPipePtr()->AllocEventID<AscendC::HardEvent::V_S>();
@@ -274,11 +264,11 @@ __aicore__ inline void SyncBnTrainingUpdateV2<T>::ReduceV(uint32_t progress)
         uint64_t rsvdCnt = 0; // GatherMask参数，输出数量
         AscendC::GatherMask(tmpLocal, tileLocal[off * ALIGN32_NEED], this->gatherPattern, true, mask, params, rsvdCnt);
         PipeBarrier<PIPE_V>();
-        Duplicate(subLocal, workGm.GetValue(channelIdx * SLOT), vecSize); //全局均值
+        Duplicate(subLocal, workGm.GetValue(channelIdx * SLOT), vecSize); // 全局均值
         PipeBarrier<PIPE_V>();
-        Sub(tmpLocal, tmpLocal, subLocal, vecSize); //减去均值
+        Sub(tmpLocal, tmpLocal, subLocal, vecSize); // 减去均值
         PipeBarrier<PIPE_V>();
-        Power(tmpLocal, tmpLocal, 2.0f, vecSize); //平方
+        Power(tmpLocal, tmpLocal, 2.0f, vecSize); // 平方
         PipeBarrier<PIPE_V>();
         ReduceSum<float, Pattern::Reduce::AR, isReuse>(ReduceLocal, tmpLocal, shape, true);
 

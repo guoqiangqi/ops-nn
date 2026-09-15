@@ -23,9 +23,11 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "relu_grad_v3_tiling_data.h"
-#include "relu_grad_v3_normal.h"
+#include "relu_grad_v3_common.h"
 
 namespace NsReluGradV3 {
+
+using namespace AscendC;
 
 template <typename T>
 class ReluGradV3Broadcast {
