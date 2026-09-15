@@ -156,6 +156,13 @@ __aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1Tbuf(Intf* self, const 
     return useB1Tbuf;
 }
 
+template <class Intf>
+__aicore__ inline bool EnableVecGroupEnlarge(Intf* self)
+{
+    // ENLARGE 且非 fractal_z 直搬时需 AIV 组内转置。
+    return Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE && self->ctx.tiling_->loadB1FractalZ == 0;
+}
+
 } // namespace Convolution3DBackpropFunc
 
 #endif
