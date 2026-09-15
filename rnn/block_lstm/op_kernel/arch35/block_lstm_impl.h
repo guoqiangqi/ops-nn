@@ -1724,108 +1724,6 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<T> wtGM, const Layout& L)
 }
 
 /* ---------------------------------------------------------------------------------------------
- * EXPERIMENT (temporary, TF-structure alignment for the 305 investigation): the merged
- * Phase A/B. Per timestep ONE concat GEMM [x_t | h_{t-1}] @ W + b with K = padI + padH --
- * exactly TF's per-step xh*W, accumulated in ONE L0C tile per gate (x segment in kChunk
- * blocks, then the h segment as a single padH block), so the old "A + B" vector Add (the
- * NaN birthplace in the +-1e30 domain) no longer exists. The AIV half is unchanged
- * (VectorLoop with concatAB=1 skips the igates load + Add); the h tile still arrives via
- * the same FeedbackToL1 / round handshake. B tiles stream per (step, gate, k-block) from
- * the padded w copy (or the user w under wDirect) -- same addressing as proj::CubeProject,
- * with the h segment reading rows [padI, padI+padH). Revert together with the host flag.
- * ------------------------------------------------------------------------------------------- */
-template <typename T>
-__aicore__ inline void CubeLoopConcat(AscendC::GlobalTensor<T> xSrc,
-                                      AscendC::GlobalTensor<T> wSrc,
-                                      AscendC::GlobalTensor<T> bSrc,
-                                      const Layout& L, uint32_t padI, uint32_t kChunk,
-                                      uint32_t blockBase)
-{
-    const uint32_t m = L.m;          /* mBlk: rows per cluster, same as CubeLoop */
-    const uint32_t hid = L.hid;      /* padH */
-    const uint32_t inX = padI;
-    const uint32_t kBlocksX = inX / kChunk;
-    const uint32_t gw = GATES * L.hid;
-    const uint32_t c0f = ch::C0<T>();
-
-    /* ⚠ A1/B1 SHARE ONE PHYSICAL L1 -- the B tile must sit AFTER both A tiles
-     * (the proven proj/fwd Layouts Bump-allocate exactly this way). The v1 of
-     * this loop put b1 at B1:0 and the B-tile copy silently overwrote a1h/a1x
-     * (measured: z degenerated to bias + W-fractal noise, 92.7% row*col
-     * interaction, uncorrelated with every input). */
-    const uint32_t a1hElems = L.aElems;
-    const uint32_t a1xElems = CeilDiv(inX, c0f) * CeilAlign(m, CUBE_BLOCK) * c0f;
-    const uint32_t b1Elems = CeilDiv(hid, c0f) * CeilAlign(kChunk, CUBE_BLOCK) * c0f;
-    const uint32_t hB1Elems = CeilDiv(hid, c0f) * CeilAlign(hid, CUBE_BLOCK) * c0f;
-    const uint32_t b1Alloc = b1Elems > hB1Elems ? b1Elems : hB1Elems;
-    const uint32_t sliceElems = CeilDiv((kChunk > hid ? kChunk : hid), c0f) *
-                                CeilAlign(m, CUBE_BLOCK) * c0f;
-    const uint32_t a1hBytes = a1hElems * sizeof(T);
-    const uint32_t a1xBytes = a1xElems * sizeof(T);
-    const uint32_t b1Bytes = b1Alloc * sizeof(T);
-    AscendC::LocalTensor<T> a1h(AscendC::TPosition::A1, 0, a1hElems);
-    AscendC::LocalTensor<T> a1x(AscendC::TPosition::A1, a1hBytes, a1xElems);
-    AscendC::LocalTensor<T> b1(AscendC::TPosition::B1, a1hBytes + a1xBytes, b1Alloc);
-    AscendC::LocalTensor<T> bl1(AscendC::TPosition::B1, a1hBytes + a1xBytes + b1Bytes,
-                                BtElems(hid));
-    AscendC::LocalTensor<T> a2(AscendC::TPosition::A2, 0, sliceElems);
-    AscendC::LocalTensor<T> b2(AscendC::TPosition::B2, 0, hB1Elems);
-    AscendC::LocalTensor<float> bt(AscendC::TPosition::C2, 0, BtElems(hid));
-
-    for (uint32_t s = 0; s < L.steps; ++s) {
-        sh::CubeWaitVec();   /* h_{t-1} landed in a1h; AIVs done reading the planes */
-
-        /* x_t rows for this cluster: [s*B + blockBase, +mBlk) -- contiguous in
-         * [T, B, padI], so one Nd2Nz covers the whole x segment of the A tile. */
-        ch::CopyInNd2Nz<T>(a1x, xSrc[(size_t)(s * L.mAll + blockBase) * inX], m, inX, inX, m);
-        sh::WaitMte2ToMte1();
-
-        for (uint32_t g = 0; g < GATES; ++g) {
-            AscendC::LocalTensor<float> c(AscendC::TPosition::CO1, L.cOff[g], L.cElems);
-            ch::CopyInFlat<T>(bl1, bSrc[g * hid], BtElems(hid));
-            sh::WaitMte2ToMte1();
-            ch::LoadBiasToBT(bt, bl1, hid);
-
-            /* x segment: kBlocksX blocks of kChunk, sliced out of a1x. */
-            for (uint32_t kb = 0; kb < kBlocksX; ++kb) {
-                ch::CopyInNd2Nz<T>(b1, wSrc[(size_t)(kb * kChunk) * gw + g * hid],
-                                   kChunk, hid, gw, kChunk);
-                sh::WaitMte2ToMte1();
-                ch::SplitA<T>(a2, a1x[CeilAlign(m, CUBE_BLOCK) * kb * kChunk], m, kChunk);
-                ch::SplitB<T>(b2, b1, kChunk, hid);
-                sh::WaitMte1ToM();
-                if (kb == 0) {
-                    ch::MmadBias(c, a2, b2, bt, m, hid, kChunk);
-                } else {
-                    ch::MmadAccum(c, a2, b2, m, hid, kChunk);
-                }
-                AscendC::PipeBarrier<PIPE_ALL>();
-            }
-
-            /* h segment: ONE padH block, sourced from the AIV-fed a1h tile and the
-             * W rows [padI, padI+padH). Same L0C accumulator -- the concat is the
-             * K-axis sequence, not a physical contiguous A tile. */
-            ch::CopyInNd2Nz<T>(b1, wSrc[(size_t)inX * gw + g * hid], hid, hid, gw, hid);
-            sh::WaitMte2ToMte1();
-            ch::SplitA<T>(a2, a1h, m, hid);
-            ch::SplitB<T>(b2, b1, hid, hid);
-            sh::WaitMte1ToM();
-            ch::MmadAccum(c, a2, b2, m, hid, hid);
-            AscendC::PipeBarrier<PIPE_ALL>();
-        }
-
-        sh::WaitMToFix();
-        for (uint32_t g = 0; g < GATES; ++g) {
-            AscendC::LocalTensor<float> c(AscendC::TPosition::CO1, L.cOff[g], L.cElems);
-            AscendC::LocalTensor<float> cUB(AscendC::TPosition::VECOUT, L.cub[g], L.plane);
-            ch::DrainToF32(cUB, c, m, L.n, SPLIT);
-        }
-        AscendC::PipeBarrier<PIPE_ALL>();
-        sh::CubeSignalVec();
-    }
-}
-
-/* ---------------------------------------------------------------------------------------------
  * Vector half. Gate order is PyTorch's i, f, g, o; `store` holds them POST-activation, which is
  * exactly what bwd_loop_impl.h reads back.
  * ⚠ hidReal: the GM tensors h_prev/cs_prev keep the REAL H, so their seed reads and the co
@@ -1847,7 +1745,7 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
                                   AscendC::GlobalTensor<T> wciGM, AscendC::GlobalTensor<T> wcfGM,
                                   AscendC::GlobalTensor<T> wcoGM,
                                   float forgetBias, float cellClip, uint32_t usePeephole,
-                                  uint32_t gateOrder, uint32_t hidReal, uint32_t concatAB)
+                                  uint32_t gateOrder, uint32_t hidReal)
 {
     /* ⚠ THE VECTOR CHAIN IS ALWAYS FP32 (repo convention: bidirection_lstm's fp16 kernel and
      * dynamic_rnn's LstmFP16 compute gates/state in fp32; L0C already accumulates fp32). GM, WS
@@ -2093,35 +1991,26 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
             // ICFO (V1): plane 1 = g(ci), plane 2 = f
             AscendC::DataCopy(gg, u1, work);
             AscendC::DataCopy(gf, u2, work);
-            if (!concatAB) {
-                LoadGatePlane(t1, igGM[sOff], stripe.count, L.hid, 0);
-                LoadGatePlane(t3, igGM[sOff], stripe.count, L.hid, 1);
-                LoadGatePlane(t2, igGM[sOff], stripe.count, L.hid, 2);
-                LoadGatePlane(t4, igGM[sOff], stripe.count, L.hid, 3);
-            }
+            LoadGatePlane(t1, igGM[sOff], stripe.count, L.hid, 0);
+            LoadGatePlane(t3, igGM[sOff], stripe.count, L.hid, 1);
+            LoadGatePlane(t2, igGM[sOff], stripe.count, L.hid, 2);
+            LoadGatePlane(t4, igGM[sOff], stripe.count, L.hid, 3);
         } else {
             // IFCO (V2): plane 1 = f, plane 2 = g(ci)
             AscendC::DataCopy(gf, u1, work);
             AscendC::DataCopy(gg, u2, work);
-            if (!concatAB) {
-                LoadGatePlane(t1, igGM[sOff], stripe.count, L.hid, 0);
-                LoadGatePlane(t2, igGM[sOff], stripe.count, L.hid, 1);
-                LoadGatePlane(t3, igGM[sOff], stripe.count, L.hid, 2);
-                LoadGatePlane(t4, igGM[sOff], stripe.count, L.hid, 3);
-            }
+            LoadGatePlane(t1, igGM[sOff], stripe.count, L.hid, 0);
+            LoadGatePlane(t2, igGM[sOff], stripe.count, L.hid, 1);
+            LoadGatePlane(t3, igGM[sOff], stripe.count, L.hid, 2);
+            LoadGatePlane(t4, igGM[sOff], stripe.count, L.hid, 3);
         }
         AscendC::PipeBarrier<PIPE_ALL>();
 
-        /* EXPERIMENT (concatAB): the drained planes already hold the FULL z
-         * ([x|h]@W+b in one L0C) -- the old A+B merge (NaN birthplace in the
-         * +-1e30 domain) is skipped entirely. */
-        if (!concatAB) {
-            AscendC::Add(gi, gi, t1, work);
-            AscendC::Add(gf, gf, t2, work);
-            AscendC::Add(gg, gg, t3, work);
-            AscendC::Add(go, go, t4, work);
-            AscendC::PipeBarrier<PIPE_ALL>();
-        }
+        AscendC::Add(gi, gi, t1, work);
+        AscendC::Add(gf, gf, t2, work);
+        AscendC::Add(gg, gg, t3, work);
+        AscendC::Add(go, go, t4, work);
+        AscendC::PipeBarrier<PIPE_ALL>();
 
         vh::LstmGatesFull(gi, gf, gg, go, cc, hh, co, wciUB, wcfUB, wcoUB,
                           forgetBias, cellClip, usePeephole, t1, t2, t3, msk, work,

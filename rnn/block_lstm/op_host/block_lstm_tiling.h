@@ -392,12 +392,6 @@ struct BlockLstmTilingData {
     uint32_t rowChunkB;    // Phase B: batch rows per chunk (chunks tile the cluster stripe)
     uint32_t hSlabB;       // Phase B: hidden slab width (< padH -> slabbed recurrence)
     uint32_t kTileB;       // Phase B: K block for the W_hh B-tiles (< padH -> streamed)
-    // EXPERIMENT (temporary, TF-structure alignment for the 305 investigation): 1 = the
-    // resident fp32 path replaces "Phase A x@Wx + Phase B h@Wh + vector Add" with TF's
-    // per-step concat GEMM [x_t | h_{t-1}] @ W (K = padI+padH, ONE L0C accumulation,
-    // bias seeded) -- the A+B merge point (the NaN birthplace in the +-1e30 domain)
-    // disappears. Revert with the kernel-side CubeLoopConcat dispatch.
-    uint32_t concatAB;
 };
 
 #endif  // BLOCK_LSTM_TILING_H
