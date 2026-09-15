@@ -29,14 +29,12 @@
  * ThnnFusedLstmCellNS), 这里照办。 */
 namespace SingleLayerLstmVec {
 
-/* Elements of fp32 in one vector repeat. `Compare` / `Compares` / `CompareScalar` are the only level-2
- * vector APIs whose contract requires `count * sizeof(T)` to be a whole number of repeats
- * (kernel_operator_vec_cmpsel_intf_impl.h); every other op used here takes an arbitrary count. The
- * check is compiled out on device, so a violating call runs on hardware and only fails under
- * ASCENDC_CPU_DEBUG -- which is exactly the kind of contract breach that survives a
- * hardware-only test campaign. TanhVec therefore rounds its compare length up, and its callers must
- * allocate the tensors to at least that rounded length. */
-constexpr uint32_t CMP_REPEAT_ELEMS = 256U / sizeof(float);
+/* Defined in onchip_budget.h so the host's UB planner can see it too. The check it exists for is
+ * compiled out on device, so a violating call runs on hardware and only fails under
+ * ASCENDC_CPU_DEBUG -- exactly the kind of contract breach that survives a hardware-only test
+ * campaign. TanhVec therefore rounds its compare length up, and its callers must allocate the
+ * tensors to at least that rounded length. */
+using SingleLayerLstmCube::CMP_REPEAT_ELEMS;
 
 /* ---------------------------------------------------------------------------------------------
  * Activations
