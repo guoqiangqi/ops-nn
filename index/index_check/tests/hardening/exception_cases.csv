@@ -1,0 +1,10 @@
+testcase_name,op_name,input_shapes,input_dtypes,input_formats,output_shapes,output_dtypes,output_formats,input_data_ranges,precision_tolerances,absolute_precision
+valid_i32_upper_edge,index_check,"((1,),((1,),))","('int64',('int32',))","('ND',('ND',))","((1,),)","('int32',)","('ND',)","((4,4),((3,3),))","((0,0),)",0
+valid_i32_negative_edge,index_check,"((1,),((1,),))","('int64',('int32',))","('ND',('ND',))","((1,),)","('int32',)","('ND',)","((4,4),((-4,-4),))","((0,0),)",0
+valid_i32_float_precision_edge,index_check,"((1,),((32,),))","('int64',('int32',))","('ND',('ND',))","((1,),)","('int32',)","('ND',)","((16777217,16777217),((16777216,16777216),))","((0,0),)",0
+invalid_i32_upper_scalar,index_check,"((1,),((1,),))","('int64',('int32',))","('ND',('ND',))","((1,),)","('int32',)","('ND',)","((4,4),((4,4),))","((0,0),)",0
+invalid_i32_lower_scalar,index_check,"((1,),((1,),))","('int64',('int32',))","('ND',('ND',))","((1,),)","('int32',)","('ND',)","((4,4),((-5,-5),))","((0,0),)",0
+invalid_i32_upper_batch,index_check,"((1,),((32,),))","('int64',('int32',))","('ND',('ND',))","((1,),)","('int32',)","('ND',)","((4,4),((4,4),))","((0,0),)",0
+invalid_i32_lower_batch,index_check,"((1,),((32,),))","('int64',('int32',))","('ND',('ND',))","((1,),)","('int32',)","('ND',)","((4,4),((-5,-5),))","((0,0),)",0
+valid_i64_above_int32,index_check,"((1,),((32,),))","('int64',('int64',))","('ND',('ND',))","((1,),)","('int32',)","('ND',)","((3000000000,3000000000),((2500000000,2500000000),))","((0,0),)",0
+invalid_i64_above_int32,index_check,"((1,),((32,),))","('int64',('int64',))","('ND',('ND',))","((1,),)","('int32',)","('ND',)","((3000000000,3000000000),((3000000000,3000000000),))","((0,0),)",0
