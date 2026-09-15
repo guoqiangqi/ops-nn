@@ -169,6 +169,17 @@ bool AdaptiveSlidingWindowMixBasicAPITiling::InitBaseBlockOptimizeInfo(BaseBlock
     return info.hasSmallMTail || info.hasSmallNTail || info.blockCnt < info.coreNumMN;
 }
 
+uint64_t AdaptiveSlidingWindowMixBasicAPITiling::GetMaxBaseK(uint64_t baseM, uint64_t baseN) const
+{
+    if (baseM == 0UL || baseN == 0UL) {
+        return 0UL;
+    }
+    // A and B must each fit their own L0 double-buffer allocation.
+    const uint64_t maxKA = GetShapeWithDataType(compileInfo_.l0aSize / DB_SIZE, inputParams_.aDtype) / baseM;
+    const uint64_t maxKB = GetShapeWithDataType(compileInfo_.l0bSize / DB_SIZE, inputParams_.bDtype) / baseN;
+    return ops::FloorAlign(std::min(maxKA, maxKB), CUBE_REDUCE_BLOCK);
+}
+
 // Calculate score for a baseMN configuration.
 uint64_t AdaptiveSlidingWindowMixBasicAPITiling::CalcBaseBlockScore(uint64_t baseM, uint64_t baseN,
                                                                     const BaseBlockOptimizeInfo& info)
@@ -208,8 +219,7 @@ void AdaptiveSlidingWindowMixBasicAPITiling::TryUpdateBaseBlockCandidate(uint64_
         return;
     }
 
-    uint64_t kValueMax = GetShapeWithDataType(compileInfo_.l0aSize / DB_SIZE, inputParams_.aDtype) /
-                         std::max(candBaseM, candBaseN);
+    uint64_t kValueMax = GetMaxBaseK(candBaseM, candBaseN);
     if (kValueMax < info.baseKAlign) {
         return;
     }
@@ -282,19 +292,11 @@ bool AdaptiveSlidingWindowMixBasicAPITiling::CalcBasicBlock()
     adaptiveWin_.baseM = baseBlockRes.baseM;
     adaptiveWin_.baseN = baseBlockRes.baseN;
     adaptiveWin_.baseK = baseBlockRes.baseK;
-    if (inputParams_.transA) {
-        // Transposed A occupies a C0-aligned M extent in L1/L0, even when logical M is smaller.
-        adaptiveWin_.baseM = ops::CeilAlign(adaptiveWin_.baseM, GetBaseMAlignSize());
-        const uint64_t maxK = GetShapeWithDataType(compileInfo_.l0aSize / DB_SIZE / adaptiveWin_.baseM,
-                                                   inputParams_.aDtype);
-        adaptiveWin_.baseK = std::min(adaptiveWin_.baseK, ops::FloorAlign(maxK, CUBE_REDUCE_BLOCK));
-        if (adaptiveWin_.baseK == 0UL) {
-            return false;
-        }
-    }
     OptimizeBaseBlock();
+    // The calculator already aligns M/N; validate both L0 operands after the final M/N selection.
+    adaptiveWin_.baseK = std::min(adaptiveWin_.baseK, GetMaxBaseK(adaptiveWin_.baseM, adaptiveWin_.baseN));
     adaptiveWin_.useTailWinLogic = baseBlockRes.useTailWinLogic;
-    return true;
+    return adaptiveWin_.baseK != 0UL;
 }
 
 bool AdaptiveSlidingWindowMixBasicAPITiling::CalL1Tiling()

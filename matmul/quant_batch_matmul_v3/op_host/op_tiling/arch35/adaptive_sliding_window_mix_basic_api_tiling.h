@@ -65,6 +65,7 @@ protected:
     uint64_t GetKernelType() const override;
     const void* GetTilingData() const override;
     uint64_t GetBaseMAlignSize() const;
+    uint64_t GetMaxBaseK(uint64_t baseM, uint64_t baseN) const;
     void OptimizeBaseBlock();
     bool CalcBasicBlock() override;
     void AnalyseFullLoadInfo() override;
