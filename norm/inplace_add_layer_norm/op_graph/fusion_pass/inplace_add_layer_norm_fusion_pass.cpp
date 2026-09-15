@@ -45,7 +45,7 @@ GetOptionValueFn ResolveGetOptionValue()
         void* symbol = dlsym(RTLD_DEFAULT, kGetOptionValueSymbol);
         GetOptionValueFn resolved = nullptr;
         if (symbol != nullptr) {
-            auto memRet = memcpy_s(&resolved, sizeof(resolved), &symbol, sizeof(resolved));
+            auto memRet = memcpy_s(&resolved, sizeof(GetOptionValueFn), &symbol, sizeof(GetOptionValueFn));
             if (memRet != EOK) {
                 return nullptr;
             }
