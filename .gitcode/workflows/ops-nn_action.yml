@@ -359,4 +359,4 @@ post:
   jobs:
     job_post:
       name: Test_post
-      uses: cann/.gitcode/.gitcode/workflows/post_action.yml@master
+      uses: tanghaoran7/.gitcode/.gitcode/workflows/post_action.yml@master
