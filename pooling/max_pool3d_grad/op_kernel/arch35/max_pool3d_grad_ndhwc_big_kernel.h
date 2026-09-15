@@ -88,6 +88,11 @@ private:
                                           int64_t& curOriginIndex);
     __aicore__ inline void NoSplitKernelProcess(int64_t curKD, int64_t curKH, int64_t curKW, int64_t curInOffset,
                                                 int64_t curOriginIndex, int64_t argmaxOffset);
+    __aicore__ inline void PackedKernelProcess(int64_t curKD, int64_t curKH, int64_t curKW, int64_t curInOffset,
+                                               int64_t curOriginIndex, int64_t concW, int64_t argmaxOffset);
+    __aicore__ inline void ComputePackedArgmax(__local_mem__ T* xSpanAddr, int64_t spanRowStride,
+                                               int64_t spanPlaneStride, int64_t curKW, int64_t curKH, int64_t curKD,
+                                               int64_t curOriginIndex, int64_t concW, int64_t argmaxStoreBase);
     __aicore__ inline void SplitKernelProcess(int64_t curKD, int64_t curKH, int64_t curKW, int64_t curInOffset,
                                               int64_t curOriginIndex, int64_t argmaxOffset);
     template <bool MERGE>
@@ -713,11 +718,55 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 
     // SE 对齐：M2 驻留前向已删（性能实测代价 <10%，主力族无感，e2c5b2231 对照数据）
     // —— 恒走逐窗流式（库形态，avg_pool/max_pool_v3 同构）。ForwardWholeTile/
-    // ComputeMultiWindowArgmax(A3)/isWholeTileResident_ 全部移除。
+    // ComputeMultiWindowArgmax(旧A3)/isWholeTileResident_ 全部移除。
+    // A3'（P039 重做）：VALID + 相邻窗口同形时，concW 个 w 窗打包到
+    // [concW windows][C] ≤ 64 lane 的寄存器批 —— union span 单次 DMA
+    //（重叠数据只拷一遍），一次扫描算 concW 窗的 argmax。
+    constexpr int64_t A3_LANE_CAP = 64; // b32 lane 密度（argmax int32 Select 域）
+    const int64_t sW = tilingData_.base.wStride;
+    const int64_t a3Base = A3_LANE_CAP / cOutputActual_;
+    const bool a3Shape = (!isPad_) && (a3Base >= 2) && (curCoreProcessNum_ > 0);
+    (void)a3Shape;
     for (int64_t nIdx = 0; nIdx < nOutputActual_; nIdx++) {
         for (int64_t dIdx = 0; dIdx < dArgmaxActual_; dIdx++) {
             for (int64_t hIdx = 0; hIdx < hArgmaxActual_; hIdx++) {
-                for (int64_t wIdx = 0; wIdx < wArgmaxActual_; wIdx++) {
+                int64_t wIdx = 0;
+                while (wIdx < wArgmaxActual_) {
+                    // A3' 打包尝试：剩余窗口 ≥2 且 a3 通道条件满足
+                    if (a3Shape && (wArgmaxActual_ - wIdx) >= 2) {
+                        const int64_t wRemain = wArgmaxActual_ - wIdx;
+                        int64_t concW = wRemain < a3Base ? wRemain : a3Base;
+                        const int64_t spanW = (concW - 1) * sW + tilingData_.base.wKernel;
+                        // 用 CalcKernelSize 检查首窗口形状, A3' 只在无裁剪时生效
+                        int64_t curKD = 0;
+                        int64_t curKH = 0;
+                        int64_t curKW = 0;
+                        int64_t curInOffset = 0;
+                        int64_t curOriginIndex = 0;
+                        CalcKernelSize(nIdx, dIdx, hIdx, wIdx, curKD, curKH, curKW, curInOffset, curOriginIndex);
+                        if (curKD > 0 && curKH > 0 && curKW > 0 &&
+                            curKW == tilingData_.base.wKernel &&
+                            (curKD * curKH * spanW * cOutputActual_) <= maxCount_) {
+                            // 验证窗口 wIdx+concW-1 也在界内（无右裁剪）
+                            int64_t endKD = 0;
+                            int64_t endKH = 0;
+                            int64_t endKW = 0;
+                            int64_t endOff = 0;
+                            int64_t endOrig = 0;
+                            CalcKernelSize(nIdx, dIdx, hIdx, wIdx + concW - 1, endKD, endKH, endKW, endOff, endOrig);
+                            if (endKD == curKD && endKH == curKH && endKW == curKW) {
+                                int64_t bufferOffset =
+                                    ((nIdx * dArgmaxActual_ + dIdx) * hArgmaxActual_ + hIdx) * wArgmaxActual_ + wIdx;
+                                bufferOffset = bufferOffset * cOutputActual_;
+                                PackedKernelProcess(curKD, curKH, curKW, curInOffset, curOriginIndex, concW,
+                                                    bufferOffset);
+                                wIdx += concW;
+                                PipeBarrier<PIPE_ALL>();
+                                continue;
+                            }
+                        }
+                    }
+                    // 单窗回退（原路径）
                     int64_t curKD = 0;
                     int64_t curKH = 0;
                     int64_t curKW = 0;
@@ -725,6 +774,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                     int64_t curOriginIndex = 0;
                     CalcKernelSize(nIdx, dIdx, hIdx, wIdx, curKD, curKH, curKW, curInOffset, curOriginIndex);
                     if (curKD <= 0 || curKH <= 0 || curKW <= 0) {
+                        wIdx++;
                         continue;
                     }
                     int64_t bufferOffset = ((nIdx * dArgmaxActual_ + dIdx) * hArgmaxActual_ + hIdx) * wArgmaxActual_ +
@@ -736,6 +786,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                         SplitKernelProcess(curKD, curKH, curKW, curInOffset, curOriginIndex, bufferOffset);
                     }
                     PipeBarrier<PIPE_ALL>();
+                    wIdx++;
                 }
             }
         }
@@ -855,6 +906,120 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     const int64_t rowStride = curKW * cOutputAligned_;
     ComputeSingleArgmax<false>(xLocalAddr, rowStride, curKH * rowStride, curKW, curKH, curKD, curOriginIndex,
                                argmaxOffset);
+    inputQue_.template FreeTensor<T>(xLocal);
+}
+
+// ==================== ComputePackedArgmax (A3' 逐窗多窗打包) ====================
+// lanes = [concW 个相邻 w 窗][C 通道] ≤ 64（b32 密度）。前提：VALID + 相邻窗口同形
+//（无 pad 裁剪），窗口 w 的数据在 span 内偏移 (w*sW)*cA 处 — 单次 DMA 拷 union span
+// ((concW-1)*sW+kW 列)，一次 (d,h,w) 扫描同时算 concW 个窗口的 argmax。
+// 模式生成与 gather 三件套（GenGatherIndexTwoDim + u16 Cast+Pack）与已删 A3 同源，
+// 基址改为逐窗 Adds 标量（窗口 w 基 = tileElemBase + w*sW*cA）。坑账 #12 语义：
+// 不满组（count<64）谓词从 CreateMask<ALL> 改 UpdateMask<count>，真机验证谓词语义。
+
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::ComputePackedArgmax(
+    __local_mem__ T* xSpanAddr, int64_t spanRowStride, int64_t spanPlaneStride, int64_t curKW, int64_t curKH,
+    int64_t curKD, int64_t curOriginIndex, int64_t concW, int64_t argmaxStoreBase)
+{
+    LocalTensor<INDEX_T> argmaxLocal = argmaxBuff_.template Get<INDEX_T>();
+    __local_mem__ INDEX_T* argmaxAddr = (__local_mem__ INDEX_T*)argmaxLocal.GetPhyAddr();
+    const int64_t inHw = tilingData_.base.hOutput * tilingData_.base.wOutput;
+    const int64_t inW = tilingData_.base.wOutput;
+    const int64_t sW = tilingData_.base.wStride;
+    const int64_t cA = cOutputAligned_;
+    const int64_t cCnt = cOutputActual_;
+    const uint32_t count = static_cast<uint32_t>(concW * cCnt);
+    // 模式生成走 shipped 路径（v3 small_c 同款）
+    LocalTensor<uint32_t> patTensor = helpBuf_.Get<uint32_t>()[0];
+    LocalTensor<uint32_t> flatTensor = helpBuf_.Get<uint32_t>()[64];
+    GatherIndexImpl::GenGatherIndexTwoDim<uint32_t>(
+        static_cast<uint32_t>(cCnt), static_cast<uint32_t>(sW * cA), 1, 1, patTensor, 1);
+    GatherIndexImpl::GenGatherIndexTwoDim<uint32_t>(
+        static_cast<uint32_t>(cCnt), static_cast<uint32_t>(sW), 1, 0, flatTensor, 1);
+    PipeBarrier<PIPE_ALL>();
+    __VEC_SCOPE__
+    {
+        // 坑账 #12 核心：满组(count==64)用 CreateMask<ALL>；不满组用 UpdateMask<count>
+        // —— 原因：谓词语义在部分激活时需精确到 lane。真机验证项（_58 系列复用）。
+        Reg::MaskReg computeT;
+        if (count == 64) {
+            computeT = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
+        } else {
+            uint32_t maskCount = count;
+            computeT = Reg::UpdateMask<T>(maskCount);
+        }
+        Reg::MaskReg maskU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+        Reg::MaskReg maskI32 = Reg::CreateMask<int32_t, Reg::MaskPattern::ALL>();
+        Reg::RegTensor<T> xReg, maxReg;
+        Reg::RegTensor<uint32_t> gatherIdx;
+        Reg::RegTensor<uint16_t> gatherIdxU16;
+        Reg::RegTensor<int32_t> idxReg, candIdx;
+        Reg::RegTensor<uint32_t> patLocal, flatLocal;
+        Reg::MaskReg gtMask, nanMask, updMask;
+        PoolUtils::Compute::DuplicateNegInfReg<T>(maxReg);
+        Reg::LoadAlign(patLocal, (__ubuf__ uint32_t*)patTensor.GetPhyAddr());
+        Reg::LoadAlign(flatLocal, (__ubuf__ uint32_t*)flatTensor.GetPhyAddr());
+        // 起始 argmax 候选 = 各窗口原点 flat（窗口 w = origin + w*sW）
+        Reg::Adds(idxReg, (Reg::RegTensor<int32_t>&)flatLocal, static_cast<int32_t>(curOriginIndex), maskI32);
+        for (uint16_t d = 0; d < static_cast<uint16_t>(curKD); d++) {
+            for (uint16_t h = 0; h < static_cast<uint16_t>(curKH); h++) {
+                for (uint16_t w = 0; w < static_cast<uint16_t>(curKW); w++) {
+                    const int64_t elemOff = d * spanPlaneStride + h * spanRowStride + w * cA;
+                    Reg::Adds(gatherIdx, patLocal, static_cast<uint32_t>(elemOff), maskU32);
+                    if constexpr (std::negation<std::is_same<T, float>>::value) {
+                        // u16 gather 三件套：index 寄存器算完立即消费，不得跨语句存活
+                        AscendC::Reg::Cast<uint16_t, uint32_t, castTraitU32U16>(gatherIdxU16, gatherIdx, maskU32);
+                        AscendC::Reg::Pack(gatherIdxU16, (AscendC::Reg::RegTensor<uint32_t>&)gatherIdxU16);
+                        AscendC::Reg::Gather(xReg, xSpanAddr, gatherIdxU16, computeT);
+                    } else {
+                        AscendC::Reg::Gather(xReg, xSpanAddr, gatherIdx, computeT);
+                    }
+                    Reg::Compare<T, CMPMODE::NE>(nanMask, xReg, xReg, computeT);
+                    Reg::Compare<T, CMPMODE::GT>(gtMask, xReg, maxReg, computeT);
+                    Reg::MaskXor(updMask, gtMask, nanMask, computeT);
+                    // 值更新走 Reg::Max（v3 GatherImpl:119 同款，免谓词参与）
+                    Reg::Max(maxReg, xReg, maxReg, computeT);
+                    // 候选 idx = 窗口原点 flat + d*inHw + h*inW + w（各窗口共享 d/h/w 偏移）
+                    Reg::Adds(candIdx, (Reg::RegTensor<int32_t>&)flatLocal,
+                              static_cast<int32_t>(curOriginIndex + d * inHw + h * inW + w), maskI32);
+                    if constexpr (sizeof(int32_t) / sizeof(T) == 2) {
+                        Reg::MaskReg updMaskB32;
+                        Reg::UnPack(updMaskB32, updMask);
+                        Reg::Select(idxReg, candIdx, idxReg, updMaskB32);
+                    } else {
+                        Reg::Select(idxReg, candIdx, idxReg, updMask);
+                    }
+                }
+            }
+        }
+        Reg::UnalignRegForStore u0;
+        Reg::RegTensor<uint32_t>& idxStoreU32 = (Reg::RegTensor<uint32_t>&)idxReg;
+        __ubuf__ uint32_t* idxDst = (__ubuf__ uint32_t*)(argmaxAddr + argmaxStoreBase);
+        Reg::StoreUnAlign<uint32_t>(idxDst, idxStoreU32, u0, count);
+        Reg::StoreUnAlignPost<uint32_t>(idxDst, u0, 0);
+    }
+    PipeBarrier<PIPE_ALL>();
+}
+
+// ==================== PackedKernelProcess (A3' 逐窗打包入口) ====================
+// gate（调用方 ForwardBigKernel 已判定）: VALID + concW≥2 + union span ≤ maxCount_
+// + concW*cCnt ≤ 64（b32 lane 密度限）。union span 单次 DMA（跨 concW 窗口重叠数据
+// 只拷一遍），argmax store 基址 = 首窗口 bufferOffset（布局 [concW][cCnt] 连续）。
+
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::PackedKernelProcess(
+    int64_t curKD, int64_t curKH, int64_t curKW, int64_t curInOffset, int64_t curOriginIndex, int64_t concW,
+    int64_t argmaxOffset)
+{
+    const int64_t sW = tilingData_.base.wStride;
+    const int64_t spanW = (concW - 1) * sW + curKW;
+    CopyInMultiRows_3D(curInOffset, spanW, curKH, curKD);
+    LocalTensor<T> xLocal = inputQue_.template DeQue<T>();
+    __local_mem__ T* xSpanAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
+    const int64_t spanRowStride = spanW * cOutputAligned_;
+    ComputePackedArgmax(xSpanAddr, spanRowStride, curKH * spanRowStride, curKW, curKH, curKD, curOriginIndex, concW,
+                        argmaxOffset);
     inputQue_.template FreeTensor<T>(xLocal);
 }
 
