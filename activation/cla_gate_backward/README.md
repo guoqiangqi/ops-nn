@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：CLA（Cross-Layer Attention）+ gated SWA 结构的 **gate 融合反向**。给定输出投影
+- 算子功能：CLA（Cross-Layer Attention）+ gated SWA 结构的 gate 融合反向。给定输出投影
   反传到 gate merge 的高精度梯度 `grad_merged`，以及前向保存的两路 Attention 输出
   （`global_attn`、`local_attn`）和两路 gate logits（`global_gate_logits`、`local_gate_logits`），
   一次算子下发同时计算：
