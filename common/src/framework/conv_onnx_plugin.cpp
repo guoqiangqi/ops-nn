@@ -10,6 +10,7 @@
 
 #include "onnx_common.h"
 #include "op_nn_proto_extend.h"
+#include "conv/conv2d/op_graph/conv2d_proto.h"
 
 namespace domi {
 
