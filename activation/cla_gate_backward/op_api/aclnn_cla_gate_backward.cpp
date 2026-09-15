@@ -35,7 +35,6 @@ extern "C" {
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-static const int64_t MAX_SUPPORT_DIM = 8;
 constexpr const char* LAYOUT_TND = "TND";
 
 static bool CheckLayoutValid(const char* inputAttnLayout)
@@ -92,17 +91,6 @@ static bool CheckDtypeValid(const aclTensor* gradMerged, const aclTensor* global
     return true;
 }
 
-static bool CheckMaxDimension(const aclTensor* gradMerged, const aclTensor* globalAttn, const aclTensor* localAttn,
-                              const aclTensor* globalGateLogits, const aclTensor* localGateLogits)
-{
-    OP_CHECK_MAX_DIM(gradMerged, MAX_SUPPORT_DIM, return false);
-    OP_CHECK_MAX_DIM(globalAttn, MAX_SUPPORT_DIM, return false);
-    OP_CHECK_MAX_DIM(localAttn, MAX_SUPPORT_DIM, return false);
-    OP_CHECK_MAX_DIM(globalGateLogits, MAX_SUPPORT_DIM, return false);
-    OP_CHECK_MAX_DIM(localGateLogits, MAX_SUPPORT_DIM, return false);
-    return true;
-}
-
 static bool CheckShapeValid(const aclTensor* gradMerged, const aclTensor* globalAttn, const aclTensor* localAttn,
                             const aclTensor* globalGateLogits, const aclTensor* localGateLogits,
                             const aclTensor* gradGlobalAttnOut, const aclTensor* gradLocalAttnOut,
@@ -144,8 +132,6 @@ static aclnnStatus CheckParams(const aclTensor* gradMerged, const aclTensor* glo
     CHECK_RET(CheckDtypeValid(gradMerged, globalAttn, localAttn, globalGateLogits, localGateLogits, gradGlobalAttnOut,
                               gradLocalAttnOut, gradGlobalGateLogitsOut, gradLocalGateLogitsOut),
               ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckMaxDimension(gradMerged, globalAttn, localAttn, globalGateLogits, localGateLogits),
-              ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShapeValid(gradMerged, globalAttn, localAttn, globalGateLogits, localGateLogits, gradGlobalAttnOut,
                               gradLocalAttnOut, gradGlobalGateLogitsOut, gradLocalGateLogitsOut),
               ACLNN_ERR_PARAM_INVALID);
@@ -156,13 +142,6 @@ static aclnnStatus CheckParams(const aclTensor* gradMerged, const aclTensor* glo
                  !globalGateLogits->IsEmpty() && !localGateLogits->IsEmpty(),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ClaGateBackward does not support empty tensor."), return ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
-}
-
-static void CheckFormat(const aclTensor* gradMerged)
-{
-    if (gradMerged->GetStorageFormat() == ge::Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGW("aclnnClaGateBackward doesn't support format NZ.");
-    }
 }
 
 aclnnStatus aclnnClaGateBackwardGetWorkspaceSize(
@@ -181,8 +160,6 @@ aclnnStatus aclnnClaGateBackwardGetWorkspaceSize(
     auto ret = CheckParams(gradMerged, globalAttn, localAttn, globalGateLogits, localGateLogits, inputAttnLayout,
                            gradGlobalAttnOut, gradLocalAttnOut, gradGlobalGateLogitsOut, gradLocalGateLogitsOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-
-    CheckFormat(gradMerged);
 
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);

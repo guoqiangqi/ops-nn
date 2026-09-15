@@ -8,7 +8,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-__all__ = ["cla_gate_backward", "convert_cla_gate_backward"]
+__all__ = ["cla_gate_backward"]
 
 from .cla_gate_backward import cla_gate_backward
-from .graph_convert_cla_gate_backward import convert_cla_gate_backward

@@ -9,6 +9,7 @@
  */
 
 #include <torch/extension.h>
+#include <iostream>
 #include <string>
 #include "aclnn_common.h"
 
@@ -30,6 +31,21 @@ void CheckSameDevice(const at::Tensor& ref, const at::Tensor& other, const char*
 void CheckShapeMatch(const at::Tensor& ref, const at::Tensor& other, const char* ref_name, const char* other_name)
 {
     TORCH_CHECK(other.sizes() == ref.sizes(), other_name, " shape must match ", ref_name);
+}
+
+// 调试用：打印 tensor 是否连续、shape 与 stride。
+void PrintTensorLayout(const at::Tensor& tensor, const char* name)
+{
+    std::cout << "[ClaGateBackward] " << name
+              << " is_contiguous=" << (tensor.is_contiguous() ? "true" : "false") << " shape=[";
+    for (int64_t i = 0; i < tensor.dim(); ++i) {
+        std::cout << (i > 0 ? ", " : "") << tensor.size(i);
+    }
+    std::cout << "] stride=[";
+    for (int64_t i = 0; i < tensor.dim(); ++i) {
+        std::cout << (i > 0 ? ", " : "") << tensor.stride(i);
+    }
+    std::cout << "] storage_offset=" << tensor.storage_offset() << std::endl;
 }
 
 } // namespace
@@ -91,11 +107,11 @@ cla_gate_backward(
 
     TORCH_CHECK(input_attn_layout == "TND", "input_attn_layout only supports \"TND\", but got ", input_attn_layout);
 
-    // 高进高出：输出与对应输入同 shape/dtype
-    at::Tensor grad_global_attn_out = at::empty_like(global_attn);
-    at::Tensor grad_local_attn_out = at::empty_like(local_attn);
-    at::Tensor grad_global_gate_logits_out = at::empty_like(global_gate_logits);
-    at::Tensor grad_local_gate_logits_out = at::empty_like(local_gate_logits);
+    // 高进高出：输出与对应输入同 shape/dtype。
+    at::Tensor grad_global_attn_out = at::empty(global_attn.sizes(), global_attn.options());
+    at::Tensor grad_local_attn_out = at::empty(local_attn.sizes(), local_attn.options());
+    at::Tensor grad_global_gate_logits_out = at::empty(global_gate_logits.sizes(), global_gate_logits.options());
+    at::Tensor grad_local_gate_logits_out = at::empty(local_gate_logits.sizes(), local_gate_logits.options());
 
     ACLNN_CMD(aclnnClaGateBackward,
               grad_merged, global_attn, local_attn, global_gate_logits, local_gate_logits, input_attn_layout,

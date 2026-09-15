@@ -15,19 +15,6 @@ from cann_ops_nn.op_builder import OpBuilder, get_as_library
 
 
 class ClaGateBackwardOpBuilder(OpBuilder):
-    """ClaGateBackward 五输入反向 Torch Extension 构建器。
-
-    接口：
-        grad_global_attn_out, grad_local_attn_out, \
-        grad_global_gate_logits_out, grad_local_gate_logits_out = \
-            cla_gate_backward(
-                grad_merged, global_attn, local_attn,
-                global_gate_logits, local_gate_logits,
-                input_attn_layout="TND",
-            )
-    高进高出：5 路输入同 dtype（BF16/FP16），4 路输出 dtype 与对应输入一致，不做量化。
-    """
-
     def __init__(self):
         super().__init__("cla_gate_backward")
 
@@ -91,7 +78,7 @@ class ClaGateBackwardOpBuilder(OpBuilder):
             )
 
             # dtype 校验：5 路同 dtype（BF16/FP16）
-            input_dtype = global_attn.scalar_type()
+            input_dtype = global_attn.dtype
             torch._check(
                 input_dtype in (torch.float16, torch.bfloat16),
                 lambda: f"global_attn dtype must be float16 or bfloat16, but got {input_dtype}",
@@ -103,7 +90,7 @@ class ClaGateBackwardOpBuilder(OpBuilder):
                 ("local_gate_logits", local_gate_logits),
             ]:
                 torch._check(
-                    tensor.scalar_type() == input_dtype,
+                    tensor.dtype == input_dtype,
                     lambda: f"{name} dtype must match global_attn dtype ({input_dtype})",
                 )
 
@@ -116,11 +103,19 @@ class ClaGateBackwardOpBuilder(OpBuilder):
 
             torch._check(input_attn_layout == "TND", lambda: f"input_attn_layout only supports 'TND', but got {input_attn_layout}")
 
-            # 高进高出：输出与对应输入同 shape/dtype
-            grad_global_attn_out = torch.empty_like(global_attn)
-            grad_local_attn_out = torch.empty_like(local_attn)
-            grad_global_gate_logits_out = torch.empty_like(global_gate_logits)
-            grad_local_gate_logits_out = torch.empty_like(local_gate_logits)
+            # 高进高出：输出与对应输入同 shape/dtype。
+            grad_global_attn_out = torch.empty(
+                global_attn.size(), dtype=global_attn.dtype, device=global_attn.device
+            )
+            grad_local_attn_out = torch.empty(
+                local_attn.size(), dtype=local_attn.dtype, device=local_attn.device
+            )
+            grad_global_gate_logits_out = torch.empty(
+                global_gate_logits.size(), dtype=global_gate_logits.dtype, device=global_gate_logits.device
+            )
+            grad_local_gate_logits_out = torch.empty(
+                local_gate_logits.size(), dtype=local_gate_logits.dtype, device=local_gate_logits.device
+            )
             return grad_global_attn_out, grad_local_attn_out, grad_global_gate_logits_out, grad_local_gate_logits_out
 
 

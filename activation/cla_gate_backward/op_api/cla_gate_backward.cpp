@@ -26,14 +26,6 @@ using namespace op;
 namespace l0op {
 OP_TYPE_REGISTER(ClaGateBackward);
 
-static const std::initializer_list<DataType> AICORE_DTYPE_SUPPORT_LIST = {
-    DataType::DT_FLOAT16, DataType::DT_BF16};
-
-static inline bool IsAiCoreSupport(const aclTensor* gradMerged)
-{
-    return CheckType(gradMerged->GetDataType(), AICORE_DTYPE_SUPPORT_LIST);
-}
-
 static inline ClaGateBackwardOut ClaGateBackwardAiCore(const aclTensor* gradMerged, const aclTensor* globalAttn,
                                                        const aclTensor* localAttn, const aclTensor* globalGateLogits,
                                                        const aclTensor* localGateLogits, const char* inputAttnLayout,
@@ -76,13 +68,9 @@ ClaGateBackwardOut ClaGateBackward(const aclTensor* gradMerged, const aclTensor*
         return {nullptr, nullptr, nullptr, nullptr};
     }
 
-    if (IsAiCoreSupport(gradMerged)) {
-        return ClaGateBackwardAiCore(gradMerged, globalAttn, localAttn, globalGateLogits, localGateLogits,
-                                     inputAttnLayout, gradGlobalAttnOut, gradLocalAttnOut, gradGlobalGateLogitsOut,
-                                     gradLocalGateLogitsOut, executor);
-    }
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ClaGateBackward only support AICore on ascend950, unsupported dtype %s.",
-            op::ToString(gradMerged->GetDataType()).GetString());
-    return {nullptr, nullptr, nullptr, nullptr};
+    // 本算子仅交付 A5/ascend950 AICore，无 AICPU fallback；dtype 已由 aclnn 层校验。
+    return ClaGateBackwardAiCore(gradMerged, globalAttn, localAttn, globalGateLogits, localGateLogits,
+                                 inputAttnLayout, gradGlobalAttnOut, gradLocalAttnOut, gradGlobalGateLogitsOut,
+                                 gradLocalGateLogitsOut, executor);
 }
 }  // namespace l0op
