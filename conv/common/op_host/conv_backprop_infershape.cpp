@@ -254,6 +254,23 @@ ge::graphStatus InferShapeForConv2DBackpropFilter(gert::InferShapeContext* conte
 ge::graphStatus InferDataTypeForConv2DBackpropFilter(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "InferDataTypeForConv2DBackpropFilterV2 enter");
+    // 从输出desc读声明dtype透传：desc与InferDataType推导槽位独立存储
+    // 推导槽位不预填充声明值(读GetOutputDataType拿不到)，硬编码fp32会污染desc
+    // 导致后续to_v3/to_v2 pass读不到声明dtype而跳过Cast插入
+    const auto y_desc = context->GetOutputDesc(0);
+    if (y_desc != nullptr) {
+        const auto declared = y_desc->GetDataType();
+        if (declared == ge::DT_FLOAT || declared == ge::DT_FLOAT16 || declared == ge::DT_BF16) {
+            OP_LOGD(context->GetNodeName(), "[dtype_debug] bpf keep declared dtype=%d", static_cast<int>(declared));
+            ge::graphStatus ret = context->SetOutputDataType(0, declared);
+            OP_CHECK_IF(ret != ge::GRAPH_SUCCESS,
+                        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "[InferDataType] Failed."),
+                        return ge::GRAPH_FAILED);
+            return ge::GRAPH_SUCCESS;
+        }
+    }
+    // 无有效声明(如L0直调，输出恒为fp32)时维持fp32
+    OP_LOGD(context->GetNodeName(), "[dtype_debug] bpf fallback fp32");
     ge::graphStatus ret = context->SetOutputDataType(0, ge::DT_FLOAT);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "[InferDataType] Failed."),
                 return ge::GRAPH_FAILED);

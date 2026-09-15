@@ -78,6 +78,8 @@ bool ConvBackpropFusionBasePass::GetNodeAttrs(const GNode& node)
     if (node.GetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum) != GRAPH_SUCCESS) {
         OP_LOGD(GetNodeType().GetString(), "Get _op_impl_mode_enum attrs from %s failed, set default value",
                 name.GetString());
+        // 读失败必须重置：pass对象跨用例复用时，上个HF32用例的残留会误开启后续fp32用例的hf32
+        convBpAttr.opImplModeEnum = 0;
     }
 
     if (node.GetAttr("from_depthwise", convBpAttr.from_depthwise) != GRAPH_SUCCESS) {
