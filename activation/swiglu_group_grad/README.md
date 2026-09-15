@@ -26,6 +26,8 @@
 
   $$grad\_weight = \Sigma(grad\_y \cdot y\_origin) \text{ along hidden dim}$$
 
+  $$grad\_weight[t] = grad\_weight[t] \cdot \mathbb{I}(t < trunc)$$
+
   其中I为开区间指示函数（边界值时mask=0），m_r为group_index mask，w_t为weight的broadcast。
 
   **约束**：weight和y_origin必须同时提供或同时为空；成对提供时计算grad_weight。
