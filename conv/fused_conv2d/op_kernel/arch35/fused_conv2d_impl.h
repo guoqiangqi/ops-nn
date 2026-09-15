@@ -123,7 +123,6 @@ struct KernelArgs {
     uint8_t fixedShift1, fixedShift2;
     bool hasBias1, hasBias2;
     bool relu1, relu2;
-    uint64_t quantScale1, quantScale2;
 };
 
 // C 是一条通路的全部 dtype 决策（geometry.h 里的 Cfg<>）。出包时由
@@ -131,7 +130,7 @@ struct KernelArgs {
 // 就能把 int8 的数值和 fp16 的搬运都跑完。
 template <typename C>
 __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, GM_ADDR w2_, GM_ADDR b2_,
-                                         GM_ADDR dq2_, GM_ADDR y_, const KernelArgs& args)
+                                         GM_ADDR dq2_, GM_ADDR q1_, GM_ADDR q2_, GM_ADDR y_, const KernelArgs& args)
 {
     using XT = typename C::XT;
     using FmT = typename C::FmT;
@@ -140,8 +139,11 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     using OutT = typename C::OutT;
     using AccT = typename C::AccT;
     using BiasT = typename C::BiasT;
-    constexpr bool IS_FP16 = C::IS_FP16;
-    constexpr int ELEM_BYTES = C::ELEM_BYTES;
+    constexpr bool MID_IS_FP16 = C::MID_IS_FP16;
+    constexpr int X_BYTES = C::ELEM_BYTES;
+    constexpr int WEIGHT_BYTES = C::WEIGHT_ELEM_BYTES;
+    constexpr int MID_BYTES = C::MID_ELEM_BYTES;
+    constexpr int BIAS_BYTES = C::BIAS_ELEM_BYTES;
 
     TPipe pipe;
     (void)pipe; // 不再需要 UB，留着只是因为框架要求 kernel 里有一个
@@ -152,6 +154,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     const S::FlatGeom& g = args.g;
 
     const int c0 = g.c0;
+    const int midC0 = g.midC0;
     const int ci = g.ci;
     const int hi = g.hi;
     const int wi = g.wi;
@@ -189,10 +192,12 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     // L1 地址表按错误的 C0 排 —— 与其算出一堆错数，不如什么都不做。
     // 这是 kernel 侧唯一剩下的几何校验：别的每一条都在 host 的 tiling 里查过了，
     // 在这里重查一遍只会在两边对 L1 大小的认知不同时制造一个更难查的分歧。
-    if (g.elemBytes != ELEM_BYTES || nwseg <= 0 || g.mMax2 <= 0) {
+    if (g.elemBytes != X_BYTES || g.weightElemBytes != WEIGHT_BYTES ||
+        g.midElemBytes != MID_BYTES || g.biasElemBytes != BIAS_BYTES || nwseg <= 0 || g.mMax2 <= 0) {
 #if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
-        printf("[fused-conv2d] tiling 说 elemBytes=%d / nwseg=%d / mMax2=%d，本二进制编的是 %d\n",
-               g.elemBytes, nwseg, g.mMax2, ELEM_BYTES);
+        printf("[fused-conv2d] tiling dtype bytes x/w/mid/bias=%d/%d/%d/%d, binary=%d/%d/%d/%d\n",
+               g.elemBytes, g.weightElemBytes, g.midElemBytes, g.biasElemBytes,
+               X_BYTES, WEIGHT_BYTES, MID_BYTES, BIAS_BYTES);
 #endif
         return;
     }
@@ -233,6 +238,10 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     // 通道 fp32 系数的位型）。只有 int8 进 / fp16 出这条通路用得上。
     GlobalTensor<uint64_t> dq2;
     dq2.SetGlobalBuffer((__gm__ uint64_t*)dq2_);
+    GlobalTensor<uint64_t> q1;
+    q1.SetGlobalBuffer((__gm__ uint64_t*)q1_);
+    GlobalTensor<uint64_t> q2;
+    q2.SetGlobalBuffer((__gm__ uint64_t*)q2_);
     GlobalTensor<OutT> y;
     y.SetGlobalBuffer((__gm__ OutT*)y_);
 
@@ -241,13 +250,17 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     //   conv2d_small_kernel.h:937   cp.fixShiftVal = 58 - fixedShiftValue   (L1->BT)
     //   conv2d_small_kernel.h:1111  fp.fixShiftVal = 58 - fixedShiftValue   (fixpipe)
     // 写反了不报错，只是数值差一个 2 的幂 —— 这是最容易静默出错的地方。
-    const uint8_t fixShiftIn1 = args.fixedShift1;
-    const uint8_t fixShiftIn2 = args.fixedShift2;
-    // 下面两个补值只有 fp16 定点通路用得上。int8 通路的缩放走 REQ8 的 deqScalar，
+    const uint8_t fixShiftIn1 = C::CONV1_USES_FIX_SHIFT ? args.fixedShift1 : 0;
+    const uint8_t fixShiftIn2 = C::CONV2_USES_FIX_SHIFT ? args.fixedShift2 : 0;
+    // 下面两个补值只有 fp16 定点通路用得上。int8 通路的缩放走 VREQ8 的 L1 表，
     // 而 int8 的 mmad（s8s8->s32）根本不看 fixShiftVal —— MmadCal 的通用分支把它
     // 写死成 0，所以传下去也是无害的。
-    const uint8_t fixShiftOut1 = (uint8_t)(FIX_SHIFT_LEN_A16W16 - (int)args.fixedShift1);
-    const uint8_t fixShiftOut2 = (uint8_t)(FIX_SHIFT_LEN_A16W16 - (int)args.fixedShift2);
+    const uint8_t fixShiftOut1 = C::MID_IS_FP16
+        ? (uint8_t)(FIX_SHIFT_LEN_A16W16 - (int)args.fixedShift1) : 0;
+    const uint8_t fixShiftOut2 = C::CONV2_USES_FIX_SHIFT
+        ? (uint8_t)(FIX_SHIFT_LEN_A16W16 - (int)args.fixedShift2) : 0;
+    const uint8_t biasShift1 = C::BIAS_IS_FP16 ? fixShiftOut1 : 0;
+    const uint8_t biasShift2 = C::BIAS_IS_FP16 ? fixShiftOut2 : 0;
 
     // 全部按运行期字节地址直接构造，零次 TPipe::InitBuffer。地址表由 host 的
     // tiling 排好下发，「不重叠 / 不越界 / 对齐」由 DeriveWithHb 保证。
@@ -271,9 +284,17 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     // 反量化表也常驻 L1 —— fixpipe 取的是 L1 地址。不走这条通路时 dq2Bytes 是 0，
     // 这个张量不会被碰。
     LocalTensor<uint64_t> dq2l1 = TensorAt<TPosition::A1, uint64_t>(g.dq2Addr, dq2Elems);
+    const int q1Elems = S::Align(cout1 * (int)sizeof(uint64_t), SEG_TENSOR_ALIGN) / (int)sizeof(uint64_t);
+    LocalTensor<uint64_t> q1l1 = TensorAt<TPosition::A1, uint64_t>(g.q1Addr, q1Elems);
+    const int q2Elems = S::Align(cout2 * (int)sizeof(uint64_t), SEG_TENSOR_ALIGN) / (int)sizeof(uint64_t);
+    LocalTensor<uint64_t> q2l1 = TensorAt<TPosition::A1, uint64_t>(g.q2Addr, q2Elems);
 
-    DBuff<FmT, TPosition::A2> l0a;
-    l0a.InitAt(L0A_S0_ADDR, C::L0A_SLOT_ELEMS);
+    // The same physical ping-pong slots have two typed views.  Conv1 consumes
+    // fp16 A tiles on A16W8, while conv2 consumes the int8 fused mid.
+    DBuff<FmT, TPosition::A2> l0a1;
+    l0a1.InitAt(L0A_S0_ADDR, C::L0A1_SLOT_ELEMS);
+    DBuff<MidT, TPosition::A2> l0a2;
+    l0a2.InitAt(L0A_S0_ADDR, C::L0A2_SLOT_ELEMS);
     LocalTensor<WtT> l0b = TensorAt<TPosition::B2, WtT>(L0B_ADDR, g.l0bElems);
     LocalTensor<AccT> l0c = TensorAt<TPosition::CO1, AccT>(L0C_ADDR, g.l0cElems);
     // BT 的**目的类型必须是 int32_t**，源是 bias 的原类型 —— 不能两边都写 half。
@@ -293,7 +314,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     // **w2 不在这里灌**，它挪到了第一个 chunk 的 MTE2 相位、排在 fm 后面。理由见
     // 那一段：MTE2 是一条**顺序**流水，把 w2 放在这里等于让 conv1 先干等它搬完。
     l1Free0.wait();
-    GM2L1(w1l1, w1, 1, g.w1Elems * ELEM_BYTES / 32, 0, 0);
+    GM2L1(w1l1, w1, 1, g.w1Elems * WEIGHT_BYTES / 32, 0, 0);
     // bias 是可选的。不带 bias 时这两条搬运和下面的 L1->BT 都不发 —— 累加初值
     // 改由 mmad 的 cmatrixInitVal 清零提供。
     // bias1 一定够 32 字节（cout1 是 C0 的整数倍，C0 >= 16，最窄也有 32 字节），
@@ -315,16 +336,22 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // 同上：cout2 = 2 时这张表只有 16 字节。
         GM2L1PAD(dq2l1, dq2, 1, cout2 * (int)sizeof(uint64_t), 0, 0);
     }
+    if constexpr (C::NEEDS_Q1_TABLE) {
+        GM2L1PAD(q1l1, q1, 1, cout1 * (int)sizeof(uint64_t), 0, 0);
+    }
+    if constexpr (C::NEEDS_Q2_TABLE) {
+        GM2L1PAD(q2l1, q2, 1, cout2 * (int)sizeof(uint64_t), 0, 0);
+    }
     l1Ready0.set();
     l1Ready0.wait();
 
     l0Free0.wait();
     // bias 必须和乘积摆在同一个二进制小数点上 —— 传补值，和 fixpipe 一致。
     if (args.hasBias1) {
-        L1_TO_BT(bt.get(0), b1l1, cout1, fixShiftOut1);
+        L1_TO_BT(bt.get(0), b1l1, cout1, biasShift1);
     }
     if (args.hasBias2) {
-        L1_TO_BT(bt.get(1), b2l1, cout2, fixShiftOut2);
+        L1_TO_BT(bt.get(1), b2l1, cout2, biasShift2);
     }
     l0Ready0.set();
     l0Ready0.wait();
@@ -394,7 +421,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // otherwise a reverse MTE1->MTE2 edge below launches it after img2col 0.
         const bool delayW2 = chunk == cLo && bd.t1.n * l0bChunks1 * tilesPerChunk1 > 1;
         if (chunk == cLo && !delayW2) {
-            GM2L1(w2l1, w2, 1, g.w2Elems * ELEM_BYTES / 32, 0, 0);
+            GM2L1(w2l1, w2, 1, g.w2Elems * WEIGHT_BYTES / 32, 0, 0);
             l1ReadyW2.set();
         }
 
@@ -470,7 +497,13 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                     const int sl = l0Slot++;
                     // l1H 是 bd.xRows（本 band 实际灌进来的行数），上下缺的由
                     // padT1 / padB1 补，左右是整宽灌进来的 —— 全在 ix1 里。
-                    IMG2COL_RUN<FmT>(ix1, l0a.get(sl), fm, k0, m0_1, tileK1, mCt);
+                    if constexpr (C::IS_A16W8) {
+                        // A16W8 mirrors CANN conv2d_v2: A uses k0FmapTail=16,
+                        // B uses k0=32, so currentKL0 is issued as one LoadData3D.
+                        IMG2COL_RUN_WHOLE_K<FmT>(ix1, l0a1.get(sl), fm, k0, m0_1, tileK1, mCt);
+                    } else {
+                        IMG2COL_RUN<FmT>(ix1, l0a1.get(sl), fm, k0, m0_1, tileK1, mCt);
+                    }
                     l0Ready1.set();
 
                     // Source order alone was insufficient: ccec legally moved the
@@ -490,7 +523,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                             fmChannelsPending = true;
                         }
                         if (delayW2) {
-                            GM2L1(w2l1, w2, 1, g.w2Elems * ELEM_BYTES / 32, 0, 0);
+                            GM2L1(w2l1, w2, 1, g.w2Elems * WEIGHT_BYTES / 32, 0, 0);
                             l1ReadyW2.set();
                         }
                     }
@@ -504,14 +537,14 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                         // 整个 K 只能初始化一次，所以条件是 hc == 0 && t == 0，不是 t == 0。
                         fixFree.wait();
                         if (args.hasBias1) {
-                            MMAD_BIAS(l0c, l0a.get(sl), l0b[kLocal * cout1A], bt.get(0), mCt, tileK1, cout1A,
+                            MMAD_BIAS(l0c, l0a1.get(sl), l0b[kLocal * cout1A], bt.get(0), mCt, tileK1, cout1A,
                                       fixShiftIn1);
                         } else {
-                            MMAD(l0c, l0a.get(sl), l0b[kLocal * cout1A], mCt, tileK1, cout1A,
+                            MMAD(l0c, l0a1.get(sl), l0b[kLocal * cout1A], mCt, tileK1, cout1A,
                                  /*cmatrixInitVal*/ true, fixShiftIn1);
                         }
                     } else {
-                        MMAD(l0c, l0a.get(sl), l0b[kLocal * cout1A], mCt, tileK1, cout1A, false, fixShiftIn1);
+                        MMAD(l0c, l0a1.get(sl), l0b[kLocal * cout1A], mCt, tileK1, cout1A, false, fixShiftIn1);
                     }
                     MmadBarrier();
                 }
@@ -519,20 +552,20 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
 
             // ---- 融合点：int32 L0C -> 量化 + 可选 ReLU -> mid（L1）----
             // 出来的 [cout1/C0][m][C0] 正好是 conv2 的 img2col 要的 NC1HWC0。
-            // 两条通路只在量化模式上分岔，寻址和 relu 完全一样：
+            // 通路只在量化模式上分岔，寻址和 relu 完全一样：
             //   fp16  DEQF16，反缩放由 fixShiftVal 完成（deqScalar 被硬件忽略）
-            //   int8  REQ8，标量重量化，缩放由属性给的 deqScalar 决定
+            //   int8  VREQ8，缩放由 q1l1 的 per-channel 表决定
             fixReady.set();
             fixReady.wait();
-            if constexpr (IS_FP16) {
+            if constexpr (C::NEEDS_Q1_TABLE) {
+                L0C2L1_VREQ8(mid[m0_1 * midC0], l0c, q1l1, mCt, cout1, midM, mCt,
+                              args.relu1, /*unitFlag*/ 0, /*nzStride*/ midM);
+            } else if constexpr (MID_IS_FP16) {
                 // nzStride 传 midM（**不是** align16(midM)）：conv2 的 img2col 算出来的
                 // C1 跨距是 l1H*l1W = midReal*wSub = midM，两边必须是同一个数。
                 // midM 不是 16 的整数倍时这两者会差几个位置，那就是融合点错位。
-                L0C2L1_DEQF16(mid[m0_1 * c0], l0c, mCt, cout1, midM, mCt, fixShiftOut1, args.relu1,
+                L0C2L1_DEQF16(mid[m0_1 * midC0], l0c, mCt, cout1, midM, mCt, fixShiftOut1, args.relu1,
                               /*unitFlag*/ 0, /*nzStride*/ midM);
-            } else {
-                L0C2L1_REQ8(mid[m0_1 * c0], l0c, mCt, cout1, midM, mCt, args.quantScale1, args.relu1,
-                            /*unitFlag*/ 0, /*nzStride*/ midM);
             }
             fixFree.set();
         }
@@ -601,20 +634,20 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                     // mStartPt 是**这一段虚拟图像里**的扁平输出下标：这张图 midReal
                     // 行 x wSub 列，卷出来是 hb 行 x outCols 列，所以第 run*rowsPerRun
                     // 行的第 mOff 个位置就是 run*mRun + mOff。
-                    IMG2COL_RUN<MidT>(ix2, l0a.get(sl), mid, k0, run * bd.mRun + mOff, tileK2, mQ);
+                    IMG2COL_RUN<MidT>(ix2, l0a2.get(sl), mid, k0, run * bd.mRun + mOff, tileK2, mQ);
                     l0Ready1.set();
                     l0Ready1.wait();
                     if (hc == 0 && t == 0) {
                         fixFree.wait();
                         if (args.hasBias2) {
-                            MMAD_BIAS(l0c, l0a.get(sl), l0b[kLocal * cout2A], bt.get(1), mQ, tileK2, cout2A,
+                            MMAD_BIAS(l0c, l0a2.get(sl), l0b[kLocal * cout2A], bt.get(1), mQ, tileK2, cout2A,
                                       fixShiftIn2);
                         } else {
-                            MMAD(l0c, l0a.get(sl), l0b[kLocal * cout2A], mQ, tileK2, cout2A,
+                            MMAD(l0c, l0a2.get(sl), l0b[kLocal * cout2A], mQ, tileK2, cout2A,
                                  /*cmatrixInitVal*/ true, fixShiftIn2);
                         }
                     } else {
-                        MMAD(l0c, l0a.get(sl), l0b[kLocal * cout2A], mQ, tileK2, cout2A, false, fixShiftIn2);
+                        MMAD(l0c, l0a2.get(sl), l0b[kLocal * cout2A], mQ, tileK2, cout2A, false, fixShiftIn2);
                     }
                     MmadBarrier();
                 }
@@ -630,14 +663,14 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             // 这个式子退化成老的 outRow0*wo2 + mOff（mOff 可以跨行，因为整幅宽度下
             // 跨行也是连续的）；切了列时 rowsPerRun = 1，一个 run 就锁在一行里。
             const int yOff = yImgBase + (bd.outRow0 + run * bd.rowsPerRun) * wo2 + bd.outCol0 + mOff;
-            // 三条出口，按 **Y** 分派（conv1 的出口按 X 分派，两者不是一回事）：
+            // 三条出口，按 **Y** 分派：
             if constexpr (C::NEEDS_DEQ_TABLE) {
                 // int8 进 / fp16 出：int32 累加器按通道反量化成 fp16。
                 L0C2GM_NZ2DN_VDEQF16(y[yOff], l0c, dq2l1, mQ, cout2, yPlaneM, mQ, args.relu2);
-            } else if constexpr (IS_FP16) {
+            } else if constexpr (MID_IS_FP16) {
                 L0C2GM_NZ2DN_DEQF16(y[yOff], l0c, mQ, cout2, yPlaneM, mQ, fixShiftOut2, args.relu2);
             } else {
-                L0C2GM_NZ2DN_REQ8(y[yOff], l0c, mQ, cout2, yPlaneM, mQ, args.quantScale2, args.relu2);
+                L0C2GM_NZ2DN_VREQ8(y[yOff], l0c, q2l1, mQ, cout2, yPlaneM, mQ, args.relu2);
             }
             fixFree.set();
         }

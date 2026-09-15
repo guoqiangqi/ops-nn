@@ -12,10 +12,10 @@
  * \file fused_conv2d_tiling_def.h
  * \brief hand-built mirror of optiling::FusedConv2dTilingData for the kernel UT
  *
- * MIRROR of optiling::FusedConv2dTilingData。几何那 56 个字段**不是手抄的**：
+ * MIRROR of optiling::FusedConv2dTilingData。几何字段**不是手抄的**：
  * 它们和 op_host/fused_conv2d_tiling.h、和 tiling 的下发、和 kernel 的解包，
  * 四处都由共用头里的 FC2D_FLAT_FIELDS 展开，漏一个或错一个名字都编不过。
- * 剩下的 9 个（blockDim 和量化配置）仍然是手抄的，那边加删挪要同步。
+ * 剩下的 7 个（blockDim、shift、bias、relu）仍然是手抄的，那边加删挪要同步。
  *
  * 为什么手写而不是生成：cmake/ut.cmake 的 AddOpTestCase 在
  * ${UT_DIR}/${opName}_tiling_def.h 存在时强制包含它，不存在才去用刚编出来的
@@ -49,8 +49,6 @@ struct FusedConv2dTilingData {
     uint32_t hasBias2 = 0;
     uint32_t relu1 = 0; // fixpipe 的 reluEn
     uint32_t relu2 = 0;
-    uint32_t quantScale1 = 0; // int8 通路的标量重量化系数（float 的位型）
-    uint32_t quantScale2 = 0;
 };
 
 #pragma pack()

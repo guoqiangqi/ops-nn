@@ -109,6 +109,9 @@ namespace S = FusedConv2dShape;
 #ifndef DTYPE_FILTER1
 #define DTYPE_FILTER1 DTYPE_X
 #endif
+#ifndef DTYPE_FILTER2
+#define DTYPE_FILTER2 DTYPE_FILTER1
+#endif
 #ifndef DTYPE_Y
 #define DTYPE_Y DTYPE_X
 #endif
@@ -129,64 +132,81 @@ template <typename T, typename F> struct Choose<false, T, F> { using type = F; }
 // 上一版这些是 namespace 作用域的 using，于是**一个编译单元只能有一条通路**。
 // 出包时那是对的（binary.json 每个 dtype 组合各出一个二进制），但 UT 就麻烦了：
 // 想在同一个 UT 里既跑 int8 的数值又跑 fp16 的搬运，只能靠 CMake 编两个二进制。
-// 改成模板之后 kernel 本体一份，两条通路各实例化一次，UT 一个进程跑完两条。
+// 改成模板之后 kernel 本体一份，各通路按需实例化，UT 一个进程即可覆盖全部组合。
 //
 // 出包侧没有任何变化：fused_conv2d.cpp 用 DefaultCfg 实例化，而 DefaultCfg 就是
-// 构建按 binary.json 定义的那对 DTYPE_X / DTYPE_Y。
+// 构建按 binary.json 定义的 DTYPE_X / DTYPE_FILTER1 / DTYPE_FILTER2 / DTYPE_Y。
 // ---------------------------------------------------------------------------
-template <typename X_, typename Y_>
+template <typename X_, typename W_, typename Mid_, typename Y_>
 struct Cfg {
     using XT = X_;          // GM 输入，NCHW
     using FmT = X_;         // L1 里的 fmap，NC1HWC0（MTE2 的 Dn2Nz 直接排好）
-    using WtT = X_;         // 权重，FRACTAL_Z，GM->L1 原样拷
-    using MidT = X_;        // 融合的中间结果，留在 L1，和输入同宽
+    using WtT = W_;         // 两层权重，FRACTAL_Z，GM->L1 原样拷
+    using MidT = Mid_;      // 融合的中间结果，留在 L1
     using OutT = Y_;        // GM 输出，NCHW
     using AccT = int32_t;   // L0C —— 5102 的 cube 只有整型累加器
 
-    // 两条通路只在三处分岔：bias 的宽度、mmad 的定标、出口的量化模式。
-    static constexpr bool IS_FP16 = geom_detail::SameT<X_, half>::value;
-    // bias：fp16 通路是 half（经 BT 时由 MTE1 转成 int32），int8 通路本来就是 int32。
-    using BiasT = typename geom_detail::Choose<IS_FP16, half, int32_t>::type;
+    static constexpr bool INPUT_IS_FP16 = geom_detail::SameT<X_, half>::value;
+    static constexpr bool WEIGHT_IS_FP16 = geom_detail::SameT<W_, half>::value;
+    static constexpr bool MID_IS_FP16 = geom_detail::SameT<Mid_, half>::value;
+    // Only the all-fp16 path accepts half bias.  A16W8 uses an int32 bias that
+    // is already expressed in the accumulator's fixed-point domain.
+    static constexpr bool BIAS_IS_FP16 = INPUT_IS_FP16 && WEIGHT_IS_FP16 && MID_IS_FP16;
+    using BiasT = typename geom_detail::Choose<BIAS_IS_FP16, half, int32_t>::type;
 
-    static constexpr int ELEM_BYTES = (int)sizeof(X_);
+    static constexpr int ELEM_BYTES = (int)sizeof(X_); // legacy name: x/fmap bytes
+    static constexpr int WEIGHT_ELEM_BYTES = (int)sizeof(W_);
+    static constexpr int MID_ELEM_BYTES = (int)sizeof(Mid_);
+    static constexpr int BIAS_ELEM_BYTES = (int)sizeof(BiasT);
     static constexpr int C0 = 32 / ELEM_BYTES;
-    static constexpr int L0A_SLOT_ELEMS = S::L0A_SLOT_BYTES / ELEM_BYTES;
-    static constexpr int L0B_ELEMS = S::L0B_BYTES / ELEM_BYTES;
+    static constexpr int WEIGHT_C0 = 32 / WEIGHT_ELEM_BYTES;
+    static constexpr int MID_C0 = 32 / MID_ELEM_BYTES;
+    static constexpr int L0A1_SLOT_ELEMS = S::L0A_SLOT_BYTES / ELEM_BYTES;
+    static constexpr int L0A2_SLOT_ELEMS = S::L0A_SLOT_BYTES / MID_ELEM_BYTES;
+    static constexpr int L0B_ELEMS = S::L0B_BYTES / WEIGHT_ELEM_BYTES;
 
-    // 出口 dtype 由 **Y** 决定，和入口分开。三条合法组合：
-    //   Cfg<half,   half>    fp16 定点   出口 DEQF16   定标由 fixShiftVal 给（2 的幂）
-    //   Cfg<int8_t, int8_t>  int8 量化   出口 REQ8     per-tensor 重量化
-    //   Cfg<int8_t, half>    int8 进 / fp16 出  出口 VDEQF16  per-channel 反量化
+    // 出口 dtype 由 **Y** 决定，和入口分开。四条合法组合：
+    //   Cfg<half,half,half,half>       fp16 定点
+    //   Cfg<int8,int8,int8,int8>       int8 量化
+    //   Cfg<int8,int8,int8,half>       int8 进 / fp16 出
+    //   Cfg<half,int8,int8,half>       A16W8 + per-channel int8 mid / fp16 y
     //
-    // 第三条的依据：dav_m510 的 fixpipe 把 DEQF16 / VDEQF16 硬断言成
+    // fp16 出口的依据：dav_m510 的 fixpipe 把 DEQF16 / VDEQF16 硬断言成
     // SrcT = int32_t、DstT = half（kernel_operator_fixpipe_impl.h:573），而
     // CANN 自己的 conv 在 GetQuantPreInt32 里对 OutputT == half 给的正是这两个
     // （conv/common/op_kernel/arch35/conv_instr_impl.h:309）。也就是说
     // 「int8 乘累加出 int32，再反量化成 fp16」是硬件本来就有的一条出口。
     static constexpr bool OUT_IS_FP16 = geom_detail::SameT<Y_, half>::value;
-    // 只有 int8 进 / fp16 出这条要 per-channel 反量化表（cout2 个 uint64，常驻 L1）。
-    static constexpr bool NEEDS_DEQ_TABLE = OUT_IS_FP16 && !IS_FP16;
+    static constexpr bool IS_A16W8 = INPUT_IS_FP16 && !WEIGHT_IS_FP16;
+    static constexpr bool NEEDS_Q1_TABLE = !MID_IS_FP16;
+    static constexpr bool NEEDS_Q2_TABLE = !OUT_IS_FP16;
+    // conv2 is int8 whenever MidT is int8; fp16 output then requires VDEQF16.
+    static constexpr bool NEEDS_DEQ_TABLE = OUT_IS_FP16 && !MID_IS_FP16;
+    static constexpr bool CONV1_USES_FIX_SHIFT = INPUT_IS_FP16;
+    static constexpr bool CONV2_USES_FIX_SHIFT = MID_IS_FP16;
 
-    static_assert(IS_FP16 || geom_detail::SameT<X_, int8_t>::value,
+    static_assert(INPUT_IS_FP16 || geom_detail::SameT<X_, int8_t>::value,
         "入口只有两种：fp16 定点，或 int8 量化");
+    static_assert(WEIGHT_IS_FP16 || geom_detail::SameT<W_, int8_t>::value,
+        "权重只有两种：fp16 或 int8");
+    static_assert(MID_IS_FP16 || geom_detail::SameT<Mid_, int8_t>::value,
+        "中间结果只有两种：fp16 或 int8");
     static_assert(OUT_IS_FP16 || geom_detail::SameT<Y_, int8_t>::value,
         "出口只有两种：fp16 或 int8");
-    // fp16 进 / int8 出没有实现：那要求 conv2 的出口再量化一次成 int8，而 fp16
-    // 通路的 L0C 定标是 2 的幂（fixShiftVal），和 int8 的 per-tensor scale 对不上。
-    static_assert(!(IS_FP16 && !OUT_IS_FP16), "fp16 进 / int8 出这条通路没有实现");
-    static_assert(ELEM_BYTES == 1 || ELEM_BYTES == 2, "特征图只能是 1 或 2 字节宽");
-    // 共用头按 elemBytes 算 bias 段的长度，这里钉住两者一致 —— int8 的 bias 是
-    // int32，cout=256 就要 1024 字节，共用头要是按 2 算就会短一半。
-    static_assert(S::BiasElemBytes(ELEM_BYTES) == (int)sizeof(BiasT), "bias 宽度和共用头算的对不上");
+    static_assert(geom_detail::SameT<W_, Mid_>::value,
+        "filter2 dtype must match the fused mid dtype");
+    static_assert(!(MID_IS_FP16 && !OUT_IS_FP16), "fp16 conv2 input / int8 output is not implemented");
 };
 
-using CfgF16 = Cfg<half, half>;
-using CfgS8 = Cfg<int8_t, int8_t>;
+using CfgF16 = Cfg<half, half, half, half>;
+using CfgS8 = Cfg<int8_t, int8_t, int8_t, int8_t>;
 // int8 进 / fp16 出：conv1 和 conv2 都是 int8 乘累加，conv2 的出口 per-channel
 // 反量化成 fp16。mid 仍然是 int8（L1 占用和 CfgS8 完全一样），多出来的只有一张
 // cout2 x uint64 的表。
-using CfgS8F16 = Cfg<int8_t, half>;
-using DefaultCfg = Cfg<DTYPE_X, DTYPE_Y>;
+using CfgS8F16 = Cfg<int8_t, int8_t, int8_t, half>;
+// A16W8: fp16 fmap, int8 filters, per-channel VREQ8 int8 mid, VDEQF16 output.
+using CfgF16S8F16 = Cfg<half, int8_t, int8_t, half>;
+using DefaultCfg = Cfg<DTYPE_X, DTYPE_FILTER1, DTYPE_FILTER2, DTYPE_Y>;
 
 // 旧名保留成 DefaultCfg 的别名 —— 搬运探针和别的调用点不用改。
 using XT = DefaultCfg::XT;
@@ -198,14 +218,13 @@ using AccT = DefaultCfg::AccT;
 using BiasT = DefaultCfg::BiasT;
 using Bias1T = BiasT;
 using Bias2T = BiasT;
-constexpr bool IS_FP16 = DefaultCfg::IS_FP16;
+constexpr bool IS_FP16 = DefaultCfg::MID_IS_FP16;
 constexpr int ELEM_BYTES = DefaultCfg::ELEM_BYTES;
-
-static_assert(geom_detail::SameT<DefaultCfg::WtT, DefaultCfg::XT>::value, "权重和输入必须同类型");
 
 // ---------------------------------------------------------------------------
 // 定点通路的配置量。fixedShiftValue 决定 fp16 操作数转成定点后二进制小数点的
-// 位置 —— 一个以 2 为底的 per-tensor 缩放，按每层数值范围标定，由算子属性传入。
+// 位置 —— 这是 fp16 定点通路的层级二进制小数点，由算子属性传入；
+// 它不是 int8 量化通路的 quant_scale。
 // 范围 [0, 58]（A16W16），见 conv/common/op_kernel/arch35/conv_util.h:153。
 //
 // 三个消费者，方向不一样，写反了只是数值不对、不报任何错：
@@ -239,7 +258,7 @@ constexpr int L0C_BYTES = S::L0C_BYTES;
 constexpr int BT_BYTES = S::BT_BYTES;
 
 constexpr int L0A_SLOT_BYTES = S::L0A_SLOT_BYTES;      // 32,768，双缓冲
-constexpr int L0A_SLOT_ELEMS = DefaultCfg::L0A_SLOT_ELEMS;
+constexpr int L0A_SLOT_ELEMS = DefaultCfg::L0A1_SLOT_ELEMS;
 constexpr int L0A_S0_ADDR = 0;
 constexpr int L0A_S1_ADDR = L0A_S0_ADDR + L0A_SLOT_BYTES;
 constexpr int L0B_ADDR = 0;

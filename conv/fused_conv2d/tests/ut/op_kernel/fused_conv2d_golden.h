@@ -343,7 +343,7 @@ using int8path::Inputs;
 
 struct Golden {
     std::vector<uint16_t> y; // fp16 的位型
-    float scale1 = 0;        // conv1 出口的 per-tensor 重量化系数
+    float scale1 = 0;        // 测试采用同值逐通道表；这是其中单个通道的系数
     std::vector<uint64_t> deq; // 下发给算子的表，一个通道一个
     long yNonZero = 0;
 };

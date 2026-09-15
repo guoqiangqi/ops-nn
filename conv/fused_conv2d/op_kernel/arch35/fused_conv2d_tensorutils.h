@@ -5,18 +5,17 @@
  * \brief thin AscendC wrappers used by fused_conv2d_impl.h
  *
  * Vendored from the EasyASC code generator's runtime header and cut down to
- * exactly what fused_conv2d_impl.h reaches: ten wrappers (GM2L1, GM2L1_ND2NZ,
+ * exactly what fused_conv2d_impl.h reaches, including GM/L1/L0 movement,
  * GM2L1PAD, L1_TO_BT, L12L0A_IMG2COL, L0NZ2NZ, MMAD, MMAD_BIAS, L0C2L1_VREQ8,
- * L0C2GM_NZ2ND_VREQ8), the SEvent/DEvent/DBuff plumbing they need, and nothing
+ * L0C2GM_NZ2DN_VREQ8 and VDEQF16, plus the SEvent/DEvent/DBuff plumbing, and nothing
  * else. Everything here is written for MC62 / 5102 alone -- the vendored
  * header's a2/V220, A5/C310 and MX branches are gone, and the #error below
  * refuses any other __NPU_ARCH__ rather than letting those branches vanish
  * silently.
  *
- * The two _VREQ8 stores are ADDITIONS to the vendored set: the int8
+ * The _VREQ8 stores are ADDITIONS to the vendored set: the int8
  * fused_conv2d needs a per-channel requantising fixpipe on both hops, and the
- * vendored L0C -> L1 / L0C -> GM stores only carried the scalar-quant
- * (deqScalar) form.
+ * vendored L0C -> L1 / L0C -> GM stores originally carried only scalar quant.
  *
  * It is vendored rather than re-derived because L12L0A_IMG2COL encodes three
  * register writes (SetFmatrix, SetLoadDataPaddingValue, SetLoadDataRepeat) that
@@ -531,6 +530,23 @@ __aicore__ inline void IMG2COL_RUN(Img2ColCtx<T>& ctx, LocalTensor<T> dst, Local
     }
 }
 
+// A16W8 must follow CANN's conv2d_v2 path: k0FmapTail=16 while weight k0=32,
+// and LoadAL0 issues one img2col with currentKL0 rather than two independent
+// 16-element instructions.  The single instruction lets the hardware form the
+// f16 A fragments in the layout consumed by MMAD.f16s8.  Splitting at the fmap
+// C0 boundary is equivalent for A16W16, but is not a valid assumption when the
+// B-side K0 differs.
+template <typename T>
+__aicore__ inline void IMG2COL_RUN_WHOLE_K(Img2ColCtx<T>& ctx, LocalTensor<T> dst, LocalTensor<T> src,
+                                           int k0, int m0, int kExt, int mExt)
+{
+    ctx.bp.SetKExtension((uint16_t)kExt);
+    ctx.bp.SetMExtension((uint16_t)mExt);
+    ctx.bp.SetKStartPt((uint16_t)k0);
+    ctx.bp.SetMStartPt((uint16_t)m0);
+    LoadData<TPosition::A2, TPosition::A1, T>(dst, src, ctx.bp);
+}
+
 // 一次性的形式，BEGIN + 一条 RUN。**只给探针和 UT 用** —— 热路径上每条指令重发
 // 三个寄存器正是上面要去掉的东西。
 template<typename T>
@@ -664,14 +680,11 @@ __aicore__ inline void L1_TO_BT(LocalTensor<TDst> dstC2, LocalTensor<TSrc> srcL1
 //
 // nSize must be a multiple of 16 -- the NZ fixpipe asserts it.
 //
-// DEVICE-COMPILE GAP (CANN 9.2.0): ccec rejects the parameterised
-// copy_matrix_cc_to_cbuf builtin for --cce-aicore-arch=dav-510r2 in every dtype
-// pair and arity, while accepting the identical call for dav-c310-cube. The part
-// HAS this fixpipe, so this is a toolchain/call-shape gap. The CPU simulation
-// runs it correctly and is the verification target. The proven device-side
-// workaround is the two-hop detour L0C --fixpipe VREQ8--> int8 in UB
-// --DataCopy--> int8 in L1 (copy_matrix_cc_to_ub and copy_ubuf_to_cbuf both
-// compile on dav-510r2); it is deliberately not implemented here.
+// CANN 9.2.0 originally exposed the wrong copy_matrix_cc_to_cbuf arity for
+// dav-510r2.  env/setup_mc62_sim.sh installs the project-local compatibility
+// patch; with that patch this direct L0C -> L1 VREQ8 form is device-compiled as
+// part of all four MC62 binaries.  Keep the direct path: the alternative
+// L0C -> UB -> L1 detour would require vector resources and break AIC_ONLY.
 template <typename T, typename T2>
 __aicore__ inline void L0C2L1_VREQ8(LocalTensor<T> dst, LocalTensor<T2> src, LocalTensor<uint64_t> scaleL1,
                                     int m, int n, int dst_M, int nz_M, bool reluEn = false, uint8_t unitFlag = 0, int nzStride = 0){
@@ -733,6 +746,35 @@ __aicore__ inline void L0C2GM_NZ2ND_VREQ8(GlobalTensor<T> dst, LocalTensor<T2> s
     p.params.srcNdStride = 0;
     p.params.dstNdStride = (uint32_t)N;
     Fixpipe<T, T2, CFG_ROW_MAJOR>(dst, src, scaleL1, p);
+}
+
+// Per-channel VREQ8 with COLUMN_MAJOR output: dst[channel][position], i.e.
+// NCHW.  This is the int8 counterpart of L0C2GM_NZ2DN_VDEQF16 below.
+template <typename T, typename T2>
+__aicore__ inline void L0C2GM_NZ2DN_VREQ8(GlobalTensor<T> dst, LocalTensor<T2> src,
+                                          LocalTensor<uint64_t> scaleL1, int m, int n, int N, int nz_M,
+                                          bool reluEn = false, uint8_t unitFlag = 0)
+{
+    static_assert(sizeof(T) == 1 && std::is_integral<T>::value,
+        "L0C2GM_NZ2DN_VREQ8: VREQ8 destination must be int8_t or uint8_t");
+    static_assert(std::is_integral<T2>::value && sizeof(T2) == 4,
+        "L0C2GM_NZ2DN_VREQ8: source must be an int32 accumulator");
+    FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR> p;
+    p.nSize = (uint16_t)n;
+    p.mSize = (uint16_t)m;
+    p.srcStride = (uint16_t)((nz_M + 15) / 16 * 16);
+    p.dstStride = (uint32_t)N;
+    p.quantPre = QuantMode_t::VREQ8;
+    p.preReluMode = ReluMode::NO_RELU;
+    p.preClipReluMode = ClipReluMode::NOCLIP_RELU;
+    p.reluEn = reluEn;
+    p.unitFlag = unitFlag;
+    p.isChannelSplit = false;
+    p.params.dnNum = 1;
+    p.params.srcNzMatrixStride = 0;
+    p.params.dstDnMatrixStride = 0;
+    p.params.srcNzC0Stride = 1;
+    Fixpipe<T, T2, CFG_COLUMN_MAJOR>(dst, src, scaleL1, p);
 }
 
 
@@ -1047,100 +1089,6 @@ constexpr uint64_t FIXED_POINT_ONE = 1065353216ULL;
 // 否则 fixShiftVal 不会被送进硬件，出来的数会差一个 2 的幂。
 constexpr FixpipeConfig CFG_NZ_FIXED = {CO2Layout::NZ, false, true};
 constexpr FixpipeConfig CFG_COLUMN_MAJOR_FIXED = {CO2Layout::COLUMN_MAJOR, false, true};
-// int8 通路用的两个：不带 enableFixVal（那是 fp16 定点专用的第三个字段）。
-constexpr FixpipeConfig CFG_NZ_PLAIN = {CO2Layout::NZ, false};
-constexpr FixpipeConfig CFG_COLUMN_MAJOR_PLAIN = {CO2Layout::COLUMN_MAJOR, false};
-
-// ---------------------------------------------------------------------------
-// int8 量化通路的出口：标量 REQ8（per-tensor 重量化）。
-//
-// 为什么是标量而不是逐通道：conv2d_v2 两种都支持，由 tiling 的 quantMode 选
-// （conv/common/op_kernel/arch35/conv_instr_impl.h:336）。标量这条不需要 L1 里
-// 的表、不需要 GM->L1 搬运，deqScalar 直接由算子属性给，一个输入都不用加。
-//
-// deqScalar 的位型就是一个 float 的位型（低 32 位）。fixpipe 在 REQ8 模式下还会
-// 按 fixShiftVal 调它的指数（dav_m510/kernel_operator_fixpipe_impl.h:91）：
-//     newBits = (原指数 - shiftVal) & 0xFF
-// 也就是实际缩放 = deqScalar * 2^-shiftVal。这里传 shiftVal = 0，缩放完全由
-// 属性给的那个 float 决定，语义最直白。
-// ---------------------------------------------------------------------------
-// REQ8 的 deqScalar 不是裸 float，是带位域的。编码在 L0C2L1_VREQ8 那段注释里
-// （5102 上逐位实测）：
-//     [31:13]  scale 的 fp32 位型，低 13 位尾数被丢弃
-//     [45:37]  9 位有符号偏移，加在**取整之后**的整数上
-//     [46]     1 = 有符号饱和到 [-128,127]；0 = 无符号饱和到 [0,255]
-//
-// **bit 46 硬件不从目的类型推。** 传 int8_t 目的却忘了置它，负数会全部变成 0，
-// 不报任何错 —— 在板上长得像"relu 没关掉"。实测过：1024 个点里 520 个负数被
-// 清零，正好等于负数的个数。所以这一位由包装替调用方设，调用方只管给 scale。
-template <typename T>
-__aicore__ inline uint64_t PackReq8Scalar(uint64_t scaleFloatBits)
-{
-    constexpr uint64_t SIGNED_SAT_BIT = 1ULL << 46;
-    return (scaleFloatBits & 0xFFFFFFFFULL) | (std::is_signed<T>::value ? SIGNED_SAT_BIT : 0ULL);
-}
-
-template <typename T, typename T2>
-__aicore__ inline void L0C2L1_REQ8(LocalTensor<T> dst, LocalTensor<T2> src, int m, int n, int dst_M, int nz_M,
-                                   uint64_t deqScalar, bool reluEn = false, uint8_t unitFlag = 0, int nzStride = 0)
-{
-    static_assert(sizeof(T) == 1 && std::is_integral<T>::value,
-        "L0C2L1_REQ8: REQ8 是 int32 -> 8 位的重量化，L1 目的必须是 int8_t/uint8_t");
-    static_assert(std::is_integral<T2>::value && sizeof(T2) == 4,
-        "L0C2L1_REQ8: L0C 源必须是 int32 累加器");
-    FixpipeParamsArch3510<CO2Layout::NZ> p;
-    p.nSize = (uint16_t)n;
-    p.mSize = (uint16_t)m;
-    p.srcStride = (uint16_t)((nz_M + 15) / 16 * 16);
-    // NZ 目的的行距以 C0 为单位；int8 的 C0 是 32。
-    // nzStride != 0 时用调用方给的 strip 跨距（元素数），否则按 align16(dst_M) 排。
-    // 这个口子是为「dst_M 本身不是 16 的整数倍」开的：那时 conv2 的 img2col 算出来的
-    // C1 跨距是 l1H*l1W = dst_M，和 align16(dst_M) 差几个位置，两边就对不上了。
-    p.dstStride = (uint32_t)((nzStride != 0 ? nzStride : (dst_M + 15) / 16 * 16) * (32 / (int)sizeof(T)));
-    p.quantPre = QuantMode_t::REQ8;
-    p.deqScalar = PackReq8Scalar<T>(deqScalar);
-    p.fixShiftVal = 0;
-    p.preReluMode = ReluMode::NO_RELU;
-    p.preClipReluMode = ClipReluMode::NOCLIP_RELU;
-    p.reluEn = reluEn;
-    p.unitFlag = unitFlag;
-    p.isChannelSplit = false;
-    Fixpipe<T, T2, CFG_NZ_PLAIN>(dst, src, p);
-}
-
-// L0C -> GM，COLUMN_MAJOR，也就是 dst[n][m] = [通道, 位置] = **NCHW**。
-//
-// 现成的 L0C2GM_NZ2ND_VREQ8 走的是 ROW_MAJOR（NHWC），那是旧 int8 版的排布。
-// 这里刻意和 fp16 通路取齐：一个算子的输出排布随 dtype 变，调用方迟早踩坑。
-template <typename T, typename T2>
-__aicore__ inline void L0C2GM_NZ2DN_REQ8(GlobalTensor<T> dst, LocalTensor<T2> src, int m, int n, int N, int nz_M,
-                                         uint64_t deqScalar, bool reluEn = false, uint8_t unitFlag = 0)
-{
-    static_assert(sizeof(T) == 1 && std::is_integral<T>::value,
-        "L0C2GM_NZ2DN_REQ8: REQ8 的 GM 目的必须是 int8_t/uint8_t");
-    static_assert(std::is_integral<T2>::value && sizeof(T2) == 4,
-        "L0C2GM_NZ2DN_REQ8: L0C 源必须是 int32 累加器");
-    FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR> p;
-    p.nSize = (uint16_t)n;
-    p.mSize = (uint16_t)m;
-    p.srcStride = (uint16_t)((nz_M + 15) / 16 * 16);
-    p.dstStride = (uint32_t)N;
-    p.quantPre = QuantMode_t::REQ8;
-    p.deqScalar = PackReq8Scalar<T>(deqScalar);
-    p.fixShiftVal = 0;
-    p.preReluMode = ReluMode::NO_RELU;
-    p.preClipReluMode = ClipReluMode::NOCLIP_RELU;
-    p.reluEn = reluEn;
-    p.unitFlag = unitFlag;
-    p.isChannelSplit = false;
-    p.params.dnNum = 1;
-    p.params.srcNzMatrixStride = 0;
-    p.params.dstDnMatrixStride = 0;
-    p.params.srcNzC0Stride = 1;
-    Fixpipe<T, T2, CFG_COLUMN_MAJOR_PLAIN>(dst, src, p);
-}
-
-
 // GM 的 NCHW -> L1 的 NC1HWC0，MTE2 随路重排，不碰向量单元。
 //
 // 这是「fp16 进 + 不经过 vector」唯一走得通的路。nd2nz 不行：它只能读行连续的
