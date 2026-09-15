@@ -100,6 +100,16 @@ private:
     static __aicore__ inline void SynchronizeVectorToScalar() { Synchronize<HardEvent::V_S>(); }
     static __aicore__ inline void SynchronizeScalarToVector() { Synchronize<HardEvent::S_V>(); }
     static __aicore__ inline void SynchronizeScalarToMte3() { Synchronize<HardEvent::S_MTE3>(); }
+    // The kernel reaches queue buffers directly through GetPhyAddr and drives them with the Scalar
+    // pipeline. TQue only carries V<->MTE events, so the Scalar side needs these explicit flags:
+    //   S_MTE2  - Scalar finished reading a buffer before MTE2 refills it (WAR on the next tile).
+    //   MTE3_S  - MTE3 finished draining a buffer before Scalar overwrites it (WAR on reuse).
+    //   MTE2_S  - MTE2 finished filling a buffer before Scalar reads it (RAW).
+    //   MTE3_MTE2 - MTE3 finished draining a buffer before MTE2 refills it (WAR on reuse).
+    static __aicore__ inline void SynchronizeScalarToMte2() { Synchronize<HardEvent::S_MTE2>(); }
+    static __aicore__ inline void SynchronizeMte3ToScalar() { Synchronize<HardEvent::MTE3_S>(); }
+    static __aicore__ inline void SynchronizeMte2ToScalar() { Synchronize<HardEvent::MTE2_S>(); }
+    static __aicore__ inline void SynchronizeMte3ToMte2() { Synchronize<HardEvent::MTE3_MTE2>(); }
     __aicore__ inline int64_t ComputeChunkElementCount(int64_t chunkOffset) const;
     __aicore__ inline int64_t GetScratchFloatOffset(int64_t rowIndex) const;
     __aicore__ inline void CopyWeightScalarIn(LocalTensor<float>& weightLocal, int64_t rowIndex);
@@ -660,6 +670,10 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
                                                                               int64_t floatOffset, float value)
 {
     LocalTensor<float> local = gradXQueue_.AllocTensor<float>();
+    // AllocTensor only waits the queue's MTE3->V free event, which unblocks the Vector pipeline.
+    // This buffer is filled by Scalar, so fence MTE3->S as well: the previous CopyChunkOut /
+    // CopyUltraWideChunkOut may still be draining the very same UB block.
+    SynchronizeMte3ToScalar();
     __ubuf__ float* address = (__ubuf__ float*)local.GetPhyAddr();
     address[0] = value;
     SynchronizeScalarToMte3();
@@ -689,6 +703,10 @@ template <typename DataType, uint64_t HAS_CLAMP, uint64_t HAS_WEIGHT, uint64_t H
 __aicore__ inline float SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN,
                                             HAS_GROUP_INDEX>::NumpyPairwiseSumFast(__ubuf__ float* dataAddr)
 {
+    // The caller may have produced dataAddr with the Scalar pipeline (for example the per-chunk
+    // partial array assembled in ProcessHiddenChunks). Mirror NumpyPairwiseSumVectorized and fence
+    // Scalar->Vector before the leaf reduction reads the buffer.
+    SynchronizeScalarToVector();
     ComputeFastPairwiseLeavesVf<NUMPY_PAIRWISE_LEAF_COUNT>(dataAddr);
     SynchronizeVectorToScalar();
     float leafSum0 = dataAddr[0];
@@ -1485,6 +1503,9 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
         __ubuf__ float* gradWeightAddress = nullptr;
         if constexpr (HAS_WEIGHT) {
             gradWeightLocal = gradWeightQueue_.AllocTensor<float>();
+            // The reduction results below are stored by Scalar, but AllocTensor only released the
+            // Vector pipeline. The previous tile's CopyTileOut may still be reading this buffer.
+            SynchronizeMte3ToScalar();
             gradWeightAddress = (__ubuf__ float*)gradWeightLocal.GetPhyAddr();
         }
 
@@ -1519,6 +1540,10 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
                 for (int64_t row = 0; row < currentTileRows; row++) {
                     gradWeightAddress[row] = NumpyPairwiseSum(gradYAddress + row * alignedHiddenSize_, hiddenSize_);
                 }
+                // The reduction above read gradYQueue_ with Scalar. FreeTensor only raises the
+                // queue's V_MTE2 free event, so the next tile's DataCopyPad would be free to refill
+                // this buffer through MTE2 while Scalar is still reading it.
+                SynchronizeScalarToMte2();
             }
             gradYQueue_.FreeTensor(gradYLocal);
             inputQueue_.FreeTensor(inputLocal);
@@ -1579,6 +1604,10 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
                                                  NumpyPairwiseSumFast(gradWeightProductAddress) :
                                                  NumpyPairwiseSum(gradWeightProductAddress, hiddenSize_);
                 }
+                // The products live in inputFloatBuffer_, a TBuf without any implicit event. The
+                // next tile's CastTileToFloat rewrites it from the Vector pipeline, so close the
+                // Scalar read window here.
+                SynchronizeScalarToVector();
             }
         }
         gradXQueue_.EnQue(gradXLocal);
@@ -1665,7 +1694,7 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
 
     // Every subtree partial was written by MTE3, not by Scalar/DCache. Finish
     // all outstanding DMA writes before any core starts loading the scratch.
-    PipeBarrier<PIPE_ALL>();
+    PipeBarrier<PIPE_MTE3>();
     AscendC::SyncAll();
 
     // One core owns the short output row vector. This avoids different cores
@@ -1681,11 +1710,14 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
         for (int64_t rowIndex = 0; rowIndex < tilingData_->totalRows; ++rowIndex) {
             int64_t scratchFloatOffset = GetScratchFloatOffset(rowIndex);
             DataCopyPad(partialLocal, gradWeightScratchGlobal_[scratchFloatOffset], partialCopyParams, noPadParams);
-            PipeBarrier<PIPE_ALL>();
+            // MTE2 fills the partial array, Scalar merges it in place.
+            SynchronizeMte2ToScalar();
             partialAddress[0] = MergeUltraWidePartials(partialAddress);
             SynchronizeScalarToMte3();
             DataCopyPad(gradWeightGlobal_[rowIndex], partialLocal, gradWeightCopyParams);
-            PipeBarrier<PIPE_ALL>();
+            // The next iteration refills the same TBuf through MTE2 while this MTE3 store may
+            // still be draining it.
+            SynchronizeMte3ToMte2();
         }
     }
     AscendC::SyncAll();
@@ -1728,6 +1760,9 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
                      taskElementCountU32);
         SynchronizeVectorToScalar();
         partialValue = NumpyPairwiseSum(gradYAddress, taskElementCount);
+        // The reduction read gradYQueue_ from Scalar. FreeTensor only raises V_MTE2, so fence
+        // Scalar->MTE2 before the next task's CopyChunkIn refills the same buffer.
+        SynchronizeScalarToMte2();
         gradYQueue_.FreeTensor(gradYLocal);
         inputQueue_.FreeTensor(inputLocal);
         yOriginQueue_.FreeTensor(yOriginLocal);
@@ -1756,6 +1791,9 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
                      taskElementCountU32);
         SynchronizeVectorToScalar();
         partialValue = NumpyPairwiseSum(gradYAddress, taskElementCount);
+        // gradYFloatBuffer_ is a TBuf with no implicit event. The next task's CastChunkToFloat
+        // rewrites it from the Vector pipeline, so close the Scalar read window here.
+        SynchronizeScalarToVector();
         gradXQueue_.EnQue(gradXLocal);
     }
 
@@ -1973,6 +2011,10 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
                                                clampLimit_, static_cast<uint32_t>(chunkElementCount));
                     SynchronizeVectorToScalar();
                     gradWeightPartialsAddress[validChunkCount] = NumpyPairwiseSum(gradYAddress, chunkElementCount);
+                    // The reduction read gradYQueue_ from Scalar. FreeTensor only raises V_MTE2,
+                    // so fence Scalar->MTE2 before the next chunk's CopyGradWeightChunkIn refills
+                    // the same buffer.
+                    SynchronizeScalarToMte2();
                     gradYQueue_.FreeTensor(gradYLocal);
                     if constexpr (!HAS_Y_ORIGIN) {
                         inputQueue_.FreeTensor(inputLocal);
@@ -2028,6 +2070,10 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
                                                                      NumpyPairwiseSumFast(gradWeightProductAddress) :
                                                                      NumpyPairwiseSum(gradWeightProductAddress,
                                                                                       chunkElementCount);
+                    // The products live in gradYFloatBuffer_ / inputFloatBuffer_, TBufs without any
+                    // implicit event. The next chunk rewrites them from the Vector pipeline, so
+                    // close the Scalar read window here.
+                    SynchronizeScalarToVector();
                 }
                 validChunkCount++;
             }
