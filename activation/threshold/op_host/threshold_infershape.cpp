@@ -24,7 +24,7 @@ static constexpr int64_t IDX_0 = 0;
 
 static ge::graphStatus InferShapeThreshold(gert::InferShapeContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeThreshold");
+    OP_LOGD(context->GetNodeName(), "Enter InferShapeThreshold");
 
     // Get input shape
     const gert::Shape* xShape = context->GetInputShape(IDX_0);
@@ -40,14 +40,6 @@ static ge::graphStatus InferShapeThreshold(gert::InferShapeContext* context)
     for (size_t i = 0; i < xShapeSize; i++) {
         yShape->SetDim(i, xShape->GetDim(i));
     }
-
-    // Set output dtype = input dtype
-    auto computeNodeInfo = context->GetComputeNodeInfo();
-    auto inputDesc = computeNodeInfo->GetInputTdInfo(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    auto outputDesc = computeNodeInfo->MutableOutputTdInfo(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
-    outputDesc->SetDataType(inputDesc->GetDataType());
 
     OP_LOGD(context->GetNodeName(), "End to do InferShapeThreshold");
     return GRAPH_SUCCESS;

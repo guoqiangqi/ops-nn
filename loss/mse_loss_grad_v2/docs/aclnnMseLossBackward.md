@@ -54,6 +54,7 @@ aclnnStatus aclnnMseLossBackwardGetWorkspaceSize(
     aclTensor*       out,
     uint64_t*        workspaceSize,
     aclOpExecutor**  executor)
+```
 
 ```Cpp
 aclnnStatus aclnnMseLossBackward(
@@ -360,7 +361,7 @@ int main() {
   // 创建reduction
   int64_t reduction = 1;
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnMseLossBackward第一段接口

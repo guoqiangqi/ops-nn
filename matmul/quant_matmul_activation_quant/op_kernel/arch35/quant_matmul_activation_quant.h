@@ -42,7 +42,7 @@ __aicore__ inline void QuantMatmulActivationQuantKernel(GM_ADDR x1, GM_ADDR x2, 
     using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueGeluMxQuant<OutType, MatmulOutType>;
 
     // 定义shape的形状，tuple保存 m n k batch
-    using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
+    using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
 
     // 定义scheduler类型 来自block_scheduler_policy.h
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout,
@@ -86,7 +86,8 @@ __aicore__ inline void QuantMatmulActivationQuantKernel(GM_ADDR x1, GM_ADDR x2, 
         {y, y_scale, matmulTiling.baseM, matmulTiling.baseN,
          static_cast<Blaze::Epilogue::Block::GeluAlg>(static_cast<uint8_t>(qmmaqTilingData_->activationType)),
          static_cast<Blaze::Epilogue::Block::QuantAlg>(static_cast<uint8_t>(qmmaqTilingData_->scaleAlg)),
-         static_cast<Blaze::Epilogue::Block::ROUND_MODE_FP4>(static_cast<uint8_t>(qmmaqTilingData_->roundMode))},
+         static_cast<Blaze::Epilogue::Block::ROUND_MODE_FP4>(static_cast<uint8_t>(qmmaqTilingData_->roundMode)),
+         qmmaqTilingData_->dstTypeMax},
         {matmulTiling.kBL1, matmulTiling.scaleKL1, matmulTiling.nBufferNum},
         {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile, slidingWindowParams.nTailTile,
          slidingWindowParams.mBaseTailSplitCnt, slidingWindowParams.nBaseTailSplitCnt, slidingWindowParams.mTailMain,

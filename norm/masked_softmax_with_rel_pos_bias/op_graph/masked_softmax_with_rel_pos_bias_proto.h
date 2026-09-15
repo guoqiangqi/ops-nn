@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file kv_rms_norm_rope_cache_proto.h
+ * \file masked_softmax_with_rel_pos_bias_proto.h
  * \brief
  */
-#ifndef OPS_OP_PROTO_INC_KV_RMS_NORM_ROPE_CACHE_H_
-#define OPS_OP_PROTO_INC_KV_RMS_NORM_ROPE_CACHE_H_
+#ifndef OPS_OP_PROTO_INC_MASKED_SOFTMAX_WITH_REL_POS_BIAS_H_
+#define OPS_OP_PROTO_INC_MASKED_SOFTMAX_WITH_REL_POS_BIAS_H_
 
 #include "graph/operator_reg.h"
 #include "graph/types.h"
@@ -40,6 +40,8 @@ namespace ge {
 * @li y: An ND Tensor. Must be one of the following types: float16, float, bfloat16,
          the shape should be same with x.
 */
+#ifndef OPS_PROTO_DEF_MASKEDSOFTMAXWITHRELPOSBIAS
+#define OPS_PROTO_DEF_MASKEDSOFTMAXWITHRELPOSBIAS
 REG_OP(MaskedSoftmaxWithRelPosBias)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BFLOAT16, DT_FLOAT}))
     .OPTIONAL_INPUT(atten_mask, TensorType({DT_FLOAT16, DT_BFLOAT16, DT_FLOAT}))
@@ -48,6 +50,7 @@ REG_OP(MaskedSoftmaxWithRelPosBias)
     .ATTR(scale_value, Float, 1.0)
     .ATTR(inner_precision_mode, Int, 0)
     .OP_END_FACTORY_REG(MaskedSoftmaxWithRelPosBias)
+#endif
 } // namespace ge
 
-#endif // OPS_OP_PROTO_INC_KV_RMS_NORM_ROPE_CACHE_H_
+#endif // OPS_OP_PROTO_INC_MASKED_SOFTMAX_WITH_REL_POS_BIAS_H_

@@ -45,8 +45,9 @@ static const size_t AXIS_LIMIT = 8; // 底层算子不支持超过8维
 
 static inline bool CheckSocVersionIsSupportBf16(void)
 {
-    return GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-           GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E;
+    return (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
+            GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) ||
+           Ops::NN::AclnnUtil::IsRegbase();
 }
 
 static bool CheckDtypeValid(const aclTensor* gradOutput, const aclTensor* output)
@@ -77,7 +78,7 @@ static bool CheckDim(const aclTensor* self, int64_t dim)
     return true;
 }
 
-static bool CheckShape(const aclTensor* gradOutput, const aclTensor* output, aclTensor* out)
+static bool CheckShape(const aclTensor* gradOutput, const aclTensor* output, const aclTensor* out)
 {
     if (gradOutput->GetViewShape().GetDimNum() > AXIS_LIMIT || output->GetViewShape().GetDimNum() > AXIS_LIMIT) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim of input tensor can't be greater than 8.");

@@ -18,6 +18,28 @@
 #include "kernel_operator.h"
 #include "lib/matmul_intf.h"
 
+#if defined(__NPU_ARCH__) && \
+    (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 5102 || __NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113)
+#define DYNAMIC_RNN_HIACC_GEMM_INPUT 1
+#else
+#define DYNAMIC_RNN_HIACC_GEMM_INPUT 0
+#endif
+
+// 累加策略：0=Kahan 补偿累加；1=普通顺序 fp32 累加
+#ifndef DYNAMIC_RNN_HIACC_PLAIN
+#define DYNAMIC_RNN_HIACC_PLAIN 0
+#endif
+
+// 累加次序：0=沿 K 正序累加；1=沿 K 逆序累加。
+#ifndef DYNAMIC_RNN_HIACC_REVK_INPUT
+#define DYNAMIC_RNN_HIACC_REVK_INPUT 0
+#endif
+
+constexpr int64_t HIACC_MM_CHUNK = 1024; // 高精度GEMM 单次列分块大小(fp32元素)
+constexpr int64_t HIACC_UB_BUDGET = 192 * 1024;
+constexpr int64_t HIACC_ROWS_MAX = 16; // 同一核驻留的输入行数上限((s,b) 行)
+constexpr int64_t HIACC_WBLK_MAX = 8;  // 单次预取 W 行数上限(K 方向分块)
+
 constexpr int64_t LSTM_GATE_SIZE = 4;
 constexpr int64_t DEFAULT_QUEUE_BUFFE_SIZE = 2;
 constexpr int64_t SIZE_256 = 256;
@@ -130,6 +152,14 @@ public:
                                        GM_ADDR outputY, GM_ADDR outputH, GM_ADDR outputC, GM_ADDR outputI,
                                        GM_ADDR outputJ, GM_ADDR outputF, GM_ADDR outputO, GM_ADDR outputTanhC,
                                        GM_ADDR workspace);
+    __aicore__ inline void InitBuffersOffsets();
+    __aicore__ inline void SetInputGmBuffers(GM_ADDR inputX, GM_ADDR weight, GM_ADDR bias, GM_ADDR seqLength,
+                                             GM_ADDR initH, GM_ADDR initC);
+    __aicore__ inline void SetInputGmBuffersV2(GM_ADDR inputX, GM_ADDR weightInput, GM_ADDR weightHidden, GM_ADDR bias,
+                                               GM_ADDR seqLength, GM_ADDR initH, GM_ADDR initC);
+    __aicore__ inline void SetOutputGmBuffers(GM_ADDR outputY, GM_ADDR outputH, GM_ADDR outputC, GM_ADDR outputI,
+                                              GM_ADDR outputJ, GM_ADDR outputF, GM_ADDR outputO, GM_ADDR outputTanhC,
+                                              GM_ADDR workspace);
     __aicore__ inline void InitVars();
     __aicore__ inline void InitQue();
     __aicore__ inline void Init(GM_ADDR inputX, GM_ADDR weight, GM_ADDR bias, GM_ADDR seqLength, GM_ADDR initH,
@@ -187,7 +217,10 @@ public:
     AscendC::TQue<AscendC::QuePosition::VECIN, 1> qidVecIn;
     AscendC::TQue<AscendC::QuePosition::VECIN, 1> qidVecIn2;
     AscendC::TQue<AscendC::QuePosition::VECOUT, 1> qidVecOut;
+    // 高精度输入GEMM: W 行分块双缓冲；同步靠 TQue 深度=2 的 EnQue/DeQue 事件与 PIPE_V/PIPE_ALL barrier。
+    AscendC::TQue<AscendC::QuePosition::VECIN, 2> hiaccWQue;
     AscendC::TBuf<AscendC::TPosition::VECCALC> calcBuf;
+    AscendC::TBuf<AscendC::TPosition::VECCALC> hiaccBuf;
 
     // LocalTensor
     AscendC::LocalTensor<float> ubLocal1, ubLocal2, ubLocal3, ubLocal4;
@@ -243,6 +276,10 @@ public:
     int64_t calcM;
     int64_t calcN;
     int64_t coreCalcM;
+    int64_t hiaccCch;  // 高精度输入GEMM 单次列分块宽度(对齐后 fp32 元素数)
+    int64_t hiaccKAl;  // 输入 K(inputSize) 对齐后的长度(fp32 元素数)
+    int64_t hiaccRows; // 输入 GEMM 行批处理行数(同一核驻留的 (s,b) 行数)
+    int64_t hiaccKB;   // 每次预取的 W 行数(K 方向分块)
 };
 
 template <typename T>
@@ -284,12 +321,7 @@ __aicore__ inline void LstmMmSplitNDNDBase<T>::CalcGMOffset(TCubeTiling& param, 
 }
 
 template <typename T>
-__aicore__ inline void LstmMmSplitNDNDBase<T>::InitBuffers(GM_ADDR inputX, GM_ADDR weight, GM_ADDR bias,
-                                                           GM_ADDR seqLength, GM_ADDR initH, GM_ADDR initC, GM_ADDR wCi,
-                                                           GM_ADDR wCf, GM_ADDR wCo, GM_ADDR mask, GM_ADDR outputY,
-                                                           GM_ADDR outputH, GM_ADDR outputC, GM_ADDR outputI,
-                                                           GM_ADDR outputJ, GM_ADDR outputF, GM_ADDR outputO,
-                                                           GM_ADDR outputTanhC, GM_ADDR workspace)
+__aicore__ inline void LstmMmSplitNDNDBase<T>::InitBuffersOffsets()
 {
     this->CalcGMOffset(this->hiddenMMTiling, this->hiddenOffsets, this->hiddenTail,
                        static_cast<int32_t>(this->tiling->hiddenSize));
@@ -299,7 +331,12 @@ __aicore__ inline void LstmMmSplitNDNDBase<T>::InitBuffers(GM_ADDR inputX, GM_AD
     this->allCellSize = this->oneCellSize * LSTM_GATE_SIZE;
     this->oriHiddenOffsets = this->hiddenOffsets;
     this->oriInputOffsets = this->inputOffsets;
+}
 
+template <typename T>
+__aicore__ inline void LstmMmSplitNDNDBase<T>::SetInputGmBuffers(GM_ADDR inputX, GM_ADDR weight, GM_ADDR bias,
+                                                                 GM_ADDR seqLength, GM_ADDR initH, GM_ADDR initC)
+{
     this->inputGm.xGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(inputX),
                                       this->tiling->timeStep * this->tiling->batch * this->tiling->inputSize);
     this->inputGm.weightInputGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(weight),
@@ -323,6 +360,14 @@ __aicore__ inline void LstmMmSplitNDNDBase<T>::InitBuffers(GM_ADDR inputX, GM_AD
         this->inputGm.initCGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(initC),
                                               this->tiling->batch * this->tiling->hiddenSize);
     }
+}
+
+template <typename T>
+__aicore__ inline void LstmMmSplitNDNDBase<T>::SetOutputGmBuffers(GM_ADDR outputY, GM_ADDR outputH, GM_ADDR outputC,
+                                                                  GM_ADDR outputI, GM_ADDR outputJ, GM_ADDR outputF,
+                                                                  GM_ADDR outputO, GM_ADDR outputTanhC,
+                                                                  GM_ADDR workspace)
+{
     this->outputGm.outYGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(outputY),
                                           this->tiling->timeStep * this->tiling->batch * this->tiling->hiddenSize);
     this->outputGm.outHGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(outputH),
@@ -345,6 +390,19 @@ __aicore__ inline void LstmMmSplitNDNDBase<T>::InitBuffers(GM_ADDR inputX, GM_AD
     this->outputGm.workspace.SetGlobalBuffer(
         reinterpret_cast<__gm__ float*>(workspace),
         this->tiling->timeStep * this->tiling->batch * LSTM_GATE_SIZE * this->tiling->hiddenSize);
+}
+
+template <typename T>
+__aicore__ inline void LstmMmSplitNDNDBase<T>::InitBuffers(GM_ADDR inputX, GM_ADDR weight, GM_ADDR bias,
+                                                           GM_ADDR seqLength, GM_ADDR initH, GM_ADDR initC, GM_ADDR wCi,
+                                                           GM_ADDR wCf, GM_ADDR wCo, GM_ADDR mask, GM_ADDR outputY,
+                                                           GM_ADDR outputH, GM_ADDR outputC, GM_ADDR outputI,
+                                                           GM_ADDR outputJ, GM_ADDR outputF, GM_ADDR outputO,
+                                                           GM_ADDR outputTanhC, GM_ADDR workspace)
+{
+    this->InitBuffersOffsets();
+    this->SetInputGmBuffers(inputX, weight, bias, seqLength, initH, initC);
+    this->SetOutputGmBuffers(outputY, outputH, outputC, outputI, outputJ, outputF, outputO, outputTanhC, workspace);
 }
 
 template <typename T>
@@ -399,6 +457,58 @@ __aicore__ inline void LstmMmSplitNDNDBase<T>::InitQue()
     this->pipe.InitBuffer(this->qidVecIn, 1, this->baseVector * sizeof(float));
     this->pipe.InitBuffer(this->qidVecOut, 1, this->baseVector * sizeof(T));
     this->pipe.InitBuffer(this->calcBuf, 4 * this->baseVector * sizeof(float));
+    if constexpr (std::is_same<T, float>::value) {
+#if DYNAMIC_RNN_HIACC_GEMM_INPUT
+        int64_t hiaccCchTmp = this->Ceil(this->tiling->hiddenSize * LSTM_GATE_SIZE, this->calBlockSize) *
+                              this->calBlockSize;
+        if (hiaccCchTmp > HIACC_MM_CHUNK) {
+            hiaccCchTmp = HIACC_MM_CHUNK;
+        }
+        if (hiaccCchTmp < this->calBlockSize) {
+            hiaccCchTmp = this->calBlockSize;
+        }
+        this->hiaccCch = hiaccCchTmp;
+        int64_t hiaccKAlTmp = this->Ceil(this->tiling->inputSize, this->calBlockSize) * this->calBlockSize;
+        if (hiaccKAlTmp < this->calBlockSize) {
+            hiaccKAlTmp = this->calBlockSize;
+        }
+        this->hiaccKAl = hiaccKAlTmp;
+        // 新路径预算(fp32 元素数)= HIACC_UB_BUDGET 扣除既有队列 24*baseVector 字节。
+        const int64_t hiaccBudgetF = (HIACC_UB_BUDGET - 24 * this->baseVector) / sizeof(float);
+        int64_t hiaccKBTmp = HIACC_WBLK_MAX;
+        const int64_t hiaccKEnd = this->tiling->inputSize;
+        if (hiaccKBTmp > hiaccKEnd) {
+            hiaccKBTmp = hiaccKEnd;
+        }
+        if (hiaccKBTmp < 1) {
+            hiaccKBTmp = 1;
+        }
+        // W 双缓冲与 scratch 若超出预算，先收缩 K 分块
+        while (hiaccKBTmp > 1 && 2 * hiaccKBTmp * hiaccCchTmp + 2 * hiaccCchTmp > hiaccBudgetF) {
+            hiaccKBTmp = hiaccKBTmp / 2;
+        }
+        // 每行 UB 需求 = accA/accB/corr(3*cch) + x(kAl) + pBuf(cch) + blkBuf(cch)，另加 bias scratch(cch)。
+        const int64_t hiaccPerRowF = 5 * hiaccCchTmp + hiaccKAlTmp;
+        int64_t hiaccRowsTmp = (hiaccBudgetF - 2 * hiaccKBTmp * hiaccCchTmp - hiaccCchTmp) / hiaccPerRowF;
+        if (hiaccRowsTmp < 1) {
+            hiaccRowsTmp = 1;
+        }
+        if (hiaccRowsTmp > HIACC_ROWS_MAX) {
+            hiaccRowsTmp = HIACC_ROWS_MAX;
+        }
+        // 输入 GEMM 行空间覆盖全部 (s,b) 行，按启动核数切分。
+        const int64_t hiaccCores = (GetBlockNum() > 0) ? GetBlockNum() : 1;
+        const int64_t hiaccMaxRowsCore = this->Ceil(this->tiling->timeStep * this->tiling->batch, hiaccCores);
+        if (hiaccRowsTmp > hiaccMaxRowsCore) {
+            hiaccRowsTmp = hiaccMaxRowsCore;
+        }
+        this->hiaccKB = hiaccKBTmp;
+        this->hiaccRows = hiaccRowsTmp;
+        const int64_t hiaccBufFloats = hiaccRowsTmp * hiaccPerRowF + hiaccCchTmp;
+        this->pipe.InitBuffer(this->hiaccWQue, 2, hiaccKBTmp * hiaccCchTmp * sizeof(float));
+        this->pipe.InitBuffer(this->hiaccBuf, hiaccBufFloats * sizeof(float));
+#endif
+    }
     if constexpr (!std::is_same<T, float>::value) {
         this->pipe.InitBuffer(this->qidCIn, 1, this->baseVector * sizeof(T));
         this->pipe.InitBuffer(this->qidVecIn2, 1, this->baseVector * sizeof(float));
@@ -428,23 +538,10 @@ __aicore__ inline void LstmMmSplitNDNDBase<T>::Init(GM_ADDR inputX, GM_ADDR weig
 }
 
 template <typename T>
-__aicore__ inline void LstmMmSplitNDNDBase<T>::InitBuffersV2(GM_ADDR inputX, GM_ADDR weightInput, GM_ADDR weightHidden,
-                                                             GM_ADDR bias, GM_ADDR seqLength, GM_ADDR initH,
-                                                             GM_ADDR initC, GM_ADDR wCi, GM_ADDR wCf, GM_ADDR wCo,
-                                                             GM_ADDR mask, GM_ADDR outputY, GM_ADDR outputH,
-                                                             GM_ADDR outputC, GM_ADDR outputI, GM_ADDR outputJ,
-                                                             GM_ADDR outputF, GM_ADDR outputO, GM_ADDR outputTanhC,
-                                                             GM_ADDR workspace)
+__aicore__ inline void LstmMmSplitNDNDBase<T>::SetInputGmBuffersV2(GM_ADDR inputX, GM_ADDR weightInput,
+                                                                   GM_ADDR weightHidden, GM_ADDR bias,
+                                                                   GM_ADDR seqLength, GM_ADDR initH, GM_ADDR initC)
 {
-    this->CalcGMOffset(this->hiddenMMTiling, this->hiddenOffsets, this->hiddenTail,
-                       static_cast<int32_t>(this->tiling->hiddenSize));
-    this->CalcGMOffset(this->inputMMTiling, this->inputOffsets, this->inputTail,
-                       static_cast<int32_t>(this->tiling->inputSize));
-    this->oneCellSize = this->tiling->batch * this->tiling->hiddenSize;
-    this->allCellSize = this->oneCellSize * LSTM_GATE_SIZE;
-    this->oriHiddenOffsets = this->hiddenOffsets;
-    this->oriInputOffsets = this->inputOffsets;
-
     this->inputGm.xGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(inputX),
                                       this->tiling->timeStep * this->tiling->batch * this->tiling->inputSize);
     this->inputGm.weightInputGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(weightInput),
@@ -467,28 +564,20 @@ __aicore__ inline void LstmMmSplitNDNDBase<T>::InitBuffersV2(GM_ADDR inputX, GM_
         this->inputGm.initCGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(initC),
                                               this->tiling->batch * this->tiling->hiddenSize);
     }
-    this->outputGm.outYGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(outputY),
-                                          this->tiling->timeStep * this->tiling->batch * this->tiling->hiddenSize);
-    this->outputGm.outHGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(outputH),
-                                          this->tiling->timeStep * this->tiling->batch * this->tiling->hiddenSize);
-    this->outputGm.outCGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(outputC),
-                                          this->tiling->timeStep * this->tiling->batch * this->tiling->hiddenSize);
-    if (this->tiling->isTraining == 1) {
-        this->outputGm.outIGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(outputI),
-                                              this->tiling->timeStep * this->tiling->batch * this->tiling->hiddenSize);
-        this->outputGm.outJGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(outputJ),
-                                              this->tiling->timeStep * this->tiling->batch * this->tiling->hiddenSize);
-        this->outputGm.outFGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(outputF),
-                                              this->tiling->timeStep * this->tiling->batch * this->tiling->hiddenSize);
-        this->outputGm.outOGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(outputO),
-                                              this->tiling->timeStep * this->tiling->batch * this->tiling->hiddenSize);
-        this->outputGm.outTanhCGm.SetGlobalBuffer(
-            reinterpret_cast<__gm__ T*>(outputTanhC),
-            this->tiling->timeStep * this->tiling->batch * this->tiling->hiddenSize);
-    }
-    this->outputGm.workspace.SetGlobalBuffer(
-        reinterpret_cast<__gm__ float*>(workspace),
-        this->tiling->timeStep * this->tiling->batch * LSTM_GATE_SIZE * this->tiling->hiddenSize);
+}
+
+template <typename T>
+__aicore__ inline void LstmMmSplitNDNDBase<T>::InitBuffersV2(GM_ADDR inputX, GM_ADDR weightInput, GM_ADDR weightHidden,
+                                                             GM_ADDR bias, GM_ADDR seqLength, GM_ADDR initH,
+                                                             GM_ADDR initC, GM_ADDR wCi, GM_ADDR wCf, GM_ADDR wCo,
+                                                             GM_ADDR mask, GM_ADDR outputY, GM_ADDR outputH,
+                                                             GM_ADDR outputC, GM_ADDR outputI, GM_ADDR outputJ,
+                                                             GM_ADDR outputF, GM_ADDR outputO, GM_ADDR outputTanhC,
+                                                             GM_ADDR workspace)
+{
+    this->InitBuffersOffsets();
+    this->SetInputGmBuffersV2(inputX, weightInput, weightHidden, bias, seqLength, initH, initC);
+    this->SetOutputGmBuffers(outputY, outputH, outputC, outputI, outputJ, outputF, outputO, outputTanhC, workspace);
 }
 
 template <typename T>

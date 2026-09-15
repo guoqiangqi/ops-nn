@@ -204,11 +204,12 @@ bool QuantMatmulActivationQuantHelper<BaseT>::InitMatmulSize(const gert::Shape& 
 
 template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::ValidateQuantParams(const gert::Shape& x1Shape,
+                                                                  const gert::Shape& x2Shape,
                                                                   const gert::Shape& x1ScaleShape,
                                                                   const gert::Shape& scaleShape)
 {
     if (this->inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0) {
-        return CheckParamsForMxQuant(x1Shape, x1ScaleShape, scaleShape);
+        return CheckParamsForMxQuant(x1Shape, x2Shape, x1ScaleShape, scaleShape);
     } else {
         return false;
     }
@@ -317,9 +318,10 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeAttrs()
                                                       "scaleAlg can not be null"),
                 return false);
     OP_CHECK_IF(!(static_cast<QMMAQ::QuantAlg>(*scaleAlg) == QMMAQ::QuantAlg::OCP ||
-                  static_cast<QMMAQ::QuantAlg>(*scaleAlg) == QMMAQ::QuantAlg::BLAS),
+                  static_cast<QMMAQ::QuantAlg>(*scaleAlg) == QMMAQ::QuantAlg::BLAS ||
+                  static_cast<QMMAQ::QuantAlg>(*scaleAlg) == QMMAQ::QuantAlg::DYN_DTYPE_RANGE),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "scaleAlg", std::to_string(*scaleAlg),
-                                                      "scaleAlg optional values are 0/1"),
+                                                      "scaleAlg optional values are 0/1/2"),
                 return false);
     scaleAlg_ = static_cast<QMMAQ::QuantAlg>(*scaleAlg);
 
@@ -378,9 +380,16 @@ bool QuantMatmulActivationQuantHelper<BaseT>::IsFp8Dtype(const ge::DataType dtyp
 }
 
 template <typename BaseT>
+bool QuantMatmulActivationQuantHelper<BaseT>::IsFp4Dtype(const ge::DataType dtype) const
+{
+    return dtype == ge::DT_FLOAT4_E2M1;
+}
+
+template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::IsMxQuant() const
 {
-    return IsFp8Dtype(this->inputParams_.aDtype) && IsFp8Dtype(this->inputParams_.bDtype) &&
+    return ((IsFp8Dtype(this->inputParams_.aDtype) && IsFp8Dtype(this->inputParams_.bDtype)) ||
+            (IsFp4Dtype(this->inputParams_.aDtype) && IsFp4Dtype(this->inputParams_.bDtype))) &&
            this->inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 &&
            this->inputParams_.perTokenScaleDtype == ge::DT_FLOAT8_E8M0 && this->inputParams_.isMxPerGroup;
 }
@@ -393,41 +402,49 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckDtype() const
     auto yDtype = outDesc->GetDataType();
     auto yScaleDtype = outScaleDesc->GetDataType();
 
-    // 校验y的Dtype
-    OP_CHECK_IF(yDtype != ge::DT_FLOAT8_E4M3FN && yDtype != ge::DT_FLOAT8_E5M2,
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(this->inputParams_.opName, "y",
-                                                      ge::TypeUtils::DataTypeToSerialString(yDtype).c_str(),
-                                                      "the dtype of output y must be FLOAT8_E4M3FN/FLOAT8_E5M2"),
-                return false);
-    // 校验yScale的Dtype
-    OP_CHECK_IF(yScaleDtype != ge::DT_FLOAT8_E8M0,
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(this->inputParams_.opName, "yScale",
-                                                      ge::TypeUtils::DataTypeToSerialString(yScaleDtype).c_str(),
-                                                      "the dtype of output yScale must be FLOAT8_E8M0"),
-                return false);
     bool isFp8 = IsFp8Dtype(this->inputParams_.aDtype) && IsFp8Dtype(this->inputParams_.bDtype);
+    bool isFp4 = IsFp4Dtype(this->inputParams_.aDtype) && IsFp4Dtype(this->inputParams_.bDtype);
+
+    // 校验y的Dtype
     if (isFp8) {
-        OP_CHECK_IF(
-            this->inputParams_.scaleDtype != ge::DT_FLOAT8_E8M0 ||
-                this->inputParams_.perTokenScaleDtype != ge::DT_FLOAT8_E8M0,
-            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                this->inputParams_.opName, "x1Scale, x2Scale",
-                FormatString("%s, %s",
-                             ge::TypeUtils::DataTypeToSerialString(this->inputParams_.perTokenScaleDtype).c_str(),
-                             ge::TypeUtils::DataTypeToSerialString(this->inputParams_.scaleDtype).c_str())
-                    .c_str(),
-                "when the dtype of x1 and x2 is FLOAT8_E4M3FN/FLOAT8_E5M2, the dtype of x1Scale and x2Scale must be "
-                "FLOAT8_E8M0"),
-            return false);
+        OP_CHECK_IF(yDtype != ge::DT_FLOAT8_E4M3FN && yDtype != ge::DT_FLOAT8_E5M2,
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(this->inputParams_.opName, "y",
+                                                          ge::TypeUtils::DataTypeToSerialString(yDtype).c_str(),
+                                                          "the dtype of output y must be FLOAT8_E4M3FN/FLOAT8_E5M2 "
+                                                          "when x1 and x2 are FLOAT8"),
+                    return false);
+    } else if (isFp4) {
+        OP_CHECK_IF(yDtype != ge::DT_FLOAT4_E2M1,
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(this->inputParams_.opName, "y",
+                                                          ge::TypeUtils::DataTypeToSerialString(yDtype).c_str(),
+                                                          "the dtype of output y must be FLOAT4_E2M1 "
+                                                          "when x1 and x2 are FLOAT4_E2M1"),
+                    return false);
     } else {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             this->inputParams_.opName, "x1, x2",
             FormatString("%s, %s", ge::TypeUtils::DataTypeToSerialString(this->inputParams_.aDtype).c_str(),
                          ge::TypeUtils::DataTypeToSerialString(this->inputParams_.bDtype).c_str())
                 .c_str(),
-            "the dtypes of x1 and x2 must both be FLOAT8_E4M3FN/FLOAT8_E5M2");
+            "the dtypes of x1 and x2 must both be FLOAT8_E4M3FN/FLOAT8_E5M2 or both be FLOAT4_E2M1");
         return false;
     }
+    // 校验yScale的Dtype
+    OP_CHECK_IF(yScaleDtype != ge::DT_FLOAT8_E8M0,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(this->inputParams_.opName, "yScale",
+                                                      ge::TypeUtils::DataTypeToSerialString(yScaleDtype).c_str(),
+                                                      "the dtype of output yScale must be FLOAT8_E8M0"),
+                return false);
+    OP_CHECK_IF(
+        this->inputParams_.scaleDtype != ge::DT_FLOAT8_E8M0 ||
+            this->inputParams_.perTokenScaleDtype != ge::DT_FLOAT8_E8M0,
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            this->inputParams_.opName, "x1Scale, x2Scale",
+            FormatString("%s, %s", ge::TypeUtils::DataTypeToSerialString(this->inputParams_.perTokenScaleDtype).c_str(),
+                         ge::TypeUtils::DataTypeToSerialString(this->inputParams_.scaleDtype).c_str())
+                .c_str(),
+            "when the quantization mode is mx, the dtype of x1Scale and x2Scale must be FLOAT8_E8M0"),
+        return false);
 
     auto attrs = this->context_->GetAttrs();
     OP_CHECK_IF(
@@ -462,15 +479,20 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckShapeValid(const gert::Shape&
                 return false);
 
     // K 维取最后两维中的对应位置，以跳过 batch 前缀（与 InitMatmulSize 保持一致）
-    auto x2KDimValue = static_cast<uint64_t>(this->inputParams_.transB ?
-                                                 x2Shape.GetDim(x2ShapeLength - LAST_FIRST_DIM_INDEX) :
-                                                 x2Shape.GetDim(x2ShapeLength - LAST_SECOND_DIM_INDEX));
-    auto x1KDimValue = static_cast<uint64_t>(this->inputParams_.transA ?
-                                                 x1Shape.GetDim(x1ShapeLength - LAST_SECOND_DIM_INDEX) :
-                                                 x1Shape.GetDim(x1ShapeLength - LAST_FIRST_DIM_INDEX));
+    constexpr int64_t UNKNOWN_DIM = -1;
+    auto x2KDimValue = this->inputParams_.transB ? x2Shape.GetDim(x2ShapeLength - LAST_FIRST_DIM_INDEX) :
+                                                   x2Shape.GetDim(x2ShapeLength - LAST_SECOND_DIM_INDEX);
+    auto x1KDimValue = this->inputParams_.transA ? x1Shape.GetDim(x1ShapeLength - LAST_SECOND_DIM_INDEX) :
+                                                   x1Shape.GetDim(x1ShapeLength - LAST_FIRST_DIM_INDEX);
+    OP_CHECK_IF(x1KDimValue == UNKNOWN_DIM || x2KDimValue == UNKNOWN_DIM,
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(this->inputParams_.opName, "x1K, x2K",
+                                                       FormatString("%ld, %ld", x1KDimValue, x2KDimValue).c_str(),
+                                                       "dynamic shape is not supported, the K dimension of x1 and x2 "
+                                                       "must not be unknown (-1)"),
+                return false);
     OP_CHECK_IF(x1KDimValue != x2KDimValue,
                 OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(this->inputParams_.opName, "x1K, x2K",
-                                                       FormatString("%lu, %lu", x1KDimValue, x2KDimValue).c_str(),
+                                                       FormatString("%ld, %ld", x1KDimValue, x2KDimValue).c_str(),
                                                        "the K dimension of x1 must be equal to the K dimension of x2"),
                 return false);
     return true;
@@ -478,49 +500,55 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckShapeValid(const gert::Shape&
 
 template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::CheckParamsForMxQuant(const gert::Shape& x1Shape,
+                                                                    const gert::Shape& x2Shape,
                                                                     const gert::Shape& x1ScaleShape,
                                                                     const gert::Shape& x2ScaleShape) const
 {
-    // scale 由固定 3 维（M/K/2 或 K/N/2）加上与 x1 一致的 batch 维度组成
     auto x1DimNum = x1Shape.GetDimNum();
+    auto x2DimNum = x2Shape.GetDimNum();
     size_t x1BatchDimNum = (x1DimNum > LAST_SECOND_DIM_INDEX) ? (x1DimNum - LAST_SECOND_DIM_INDEX) : 0;
-    size_t expectedScaleDimNum = static_cast<size_t>(MX_X1_SCALE_DIM) + x1BatchDimNum;
+    size_t x2BatchDimNum = (x2DimNum > LAST_SECOND_DIM_INDEX) ? (x2DimNum - LAST_SECOND_DIM_INDEX) : 0;
+    size_t expectedX1ScaleDimNum = static_cast<size_t>(MX_X1_SCALE_DIM) + x1BatchDimNum;
+    size_t expectedX2ScaleDimNum = static_cast<size_t>(MX_X2_SCALE_DIM) + x2BatchDimNum;
 
     auto x1ScaleDimNum = x1ScaleShape.GetDimNum();
     auto x2ScaleDimNum = x2ScaleShape.GetDimNum();
-    OP_CHECK_IF(x1ScaleDimNum != expectedScaleDimNum,
+    OP_CHECK_IF(x1ScaleDimNum != expectedX1ScaleDimNum,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                     this->inputParams_.opName, "x1Scale", FormatString("%zuD", x1ScaleDimNum).c_str(),
                     FormatString("when the quant mode is mx, the shape dim of x1Scale must be %zu "
-                                 "(batch dim of x1 %zu + fixed dim %u)",
-                                 expectedScaleDimNum, x1BatchDimNum, MX_X1_SCALE_DIM)
+                                 "(x1 batch dim %zu + fixed dim %u)",
+                                 expectedX1ScaleDimNum, x1BatchDimNum, MX_X1_SCALE_DIM)
                         .c_str()),
                 return false);
-    OP_CHECK_IF(x2ScaleDimNum != expectedScaleDimNum,
+    OP_CHECK_IF(x2ScaleDimNum != expectedX2ScaleDimNum,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                     this->inputParams_.opName, "x2Scale", FormatString("%zuD", x2ScaleDimNum).c_str(),
                     FormatString("when the quant mode is mx, the shape dim of x2Scale must be %zu "
-                                 "(batch dim of x1 %zu + fixed dim %u)",
-                                 expectedScaleDimNum, x1BatchDimNum, MX_X2_SCALE_DIM)
+                                 "(x2 batch dim %zu + fixed dim %u)",
+                                 expectedX2ScaleDimNum, x2BatchDimNum, MX_X2_SCALE_DIM)
                         .c_str()),
                 return false);
 
-    // batch 维度值逐一校验，与 x1 保持一致
+    // batch 维度值逐一校验，x1Scale与x1保持一致，x2Scale与x2保持一致
     for (size_t i = 0; i < x1BatchDimNum; ++i) {
         auto x1BatchDim = static_cast<int64_t>(x1Shape.GetDim(i));
         auto x1ScaleBatchDim = static_cast<int64_t>(x1ScaleShape.GetDim(i));
-        auto x2ScaleBatchDim = static_cast<int64_t>(x2ScaleShape.GetDim(i));
         OP_CHECK_IF(x1ScaleBatchDim != x1BatchDim,
                     OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
                         this->inputParams_.opName, "dimIndex, x1Batch, x1ScaleBatch",
                         FormatString("%zu, %ld, %ld", i, x1BatchDim, x1ScaleBatchDim).c_str(),
                         "when the quant mode is mx, the batch dimension of x1Scale must be equal to that of x1"),
                     return false);
-        OP_CHECK_IF(x2ScaleBatchDim != x1BatchDim,
+    }
+    for (size_t i = 0; i < x2BatchDimNum; ++i) {
+        auto x2BatchDim = static_cast<int64_t>(x2Shape.GetDim(i));
+        auto x2ScaleBatchDim = static_cast<int64_t>(x2ScaleShape.GetDim(i));
+        OP_CHECK_IF(x2ScaleBatchDim != x2BatchDim,
                     OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                        this->inputParams_.opName, "dimIndex, x1Batch, x2ScaleBatch",
-                        FormatString("%zu, %ld, %ld", i, x1BatchDim, x2ScaleBatchDim).c_str(),
-                        "when the quant mode is mx, the batch dimension of x2Scale must be equal to that of x1"),
+                        this->inputParams_.opName, "dimIndex, x2Batch, x2ScaleBatch",
+                        FormatString("%zu, %ld, %ld", i, x2BatchDim, x2ScaleBatchDim).c_str(),
+                        "when the quant mode is mx, the batch dimension of x2Scale must be equal to that of x2"),
                     return false);
     }
 
@@ -615,8 +643,8 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
                     return false);
 
     // 验证量化参数
-    if (!this->SetQuantMode(scaleShape, pertokenShape) || !ValidateQuantParams(x1Shape, x1ScaleShape, scaleShape) ||
-        !CheckShapeValid(x1Shape, x2Shape)) {
+    if (!this->SetQuantMode(scaleShape, pertokenShape) ||
+        !ValidateQuantParams(x1Shape, x2Shape, x1ScaleShape, scaleShape) || !CheckShapeValid(x1Shape, x2Shape)) {
         return false;
     }
     OP_LOGD(this->inputParams_.opName, "batchA: %lu, batchB: %lu, batchC: %lu, isPerTensor: %s, isPertoken: %s",

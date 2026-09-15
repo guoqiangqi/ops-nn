@@ -11,8 +11,15 @@
 # ----------------------------------------------------------------------------
 
 import numpy as np
+import torch
 
-__golden__ = {"kernel": {"dynamic_quant": "dynamic_quant_golden"}}
+__golden__ = {
+    "aclnn": {
+        "aclnnDynamicQuantV3": "aclnn_dynamic_quant_v3_golden",
+        "aclnnDynamicQuant": "aclnn_dynamic_quant_golden",
+    },
+    "kernel": {"dynamic_quant": "dynamic_quant_golden"},
+}
 
 
 def _dynamic_quant_common(
@@ -247,3 +254,120 @@ def dynamic_quant_golden(
         is_symmetrical,
         output_dtype_str,
     )
+
+
+def aclnn_dynamic_quant_golden(
+    x, smoothScalesOptional, yOut=None, scaleOut=None, **kwargs
+):
+    """
+    Aclnn golden for aclnnDynamicQuant.
+    Parameters follow @aclnnDynamicQuantGetWorkspaceSize without workspaceSize & executor.
+    All the input Tensors are torch.Tensor.
+    """
+    import numpy as np
+
+    x_np = x.to(torch.float32).numpy()
+    smooth_np = (
+        smoothScalesOptional.to(torch.float32).numpy()
+        if smoothScalesOptional is not None
+        else None
+    )
+
+    output_dtype_str = str(kwargs.get("output_dtypes", ["int8"])[0])
+    quant_mode = "perToken"
+    is_symmetrical = True
+
+    if quant_mode == "perchannel":
+        result = _dynamic_quant_perchannel(
+            x_np,
+            smooth_np,
+            None,
+            2,
+            quant_mode,
+            is_symmetrical,
+            output_dtype_str,
+        )
+    else:
+        result = _dynamic_quant_common(
+            x_np,
+            smooth_np,
+            None,
+            2,
+            quant_mode,
+            is_symmetrical,
+            output_dtype_str,
+        )
+
+    y_torch = torch.from_numpy(np.array(result[0])).to(torch.int8)
+    scale_torch = torch.from_numpy(np.array(result[1])).to(torch.float32)
+    return [y_torch, scale_torch]
+
+
+def aclnn_dynamic_quant_v3_golden(
+    x,
+    smoothScalesOptional,
+    groupIndexOptional,
+    dstType,
+    isSymmetrical,
+    quantMode,
+    yOut,
+    scaleOut,
+    offsetOut,
+    **kwargs,
+):
+    """
+    Aclnn golden for aclnnDynamicQuantV3.
+    Parameters follow @aclnnDynamicQuantV3GetWorkspaceSize without workspaceSize & executor.
+    All the input Tensors are torch.Tensor.
+    """
+    import numpy as np
+
+    if hasattr(dstType, "item"):
+        dstType = dstType.item()
+    if hasattr(isSymmetrical, "item"):
+        isSymmetrical = bool(isSymmetrical.item())
+    if isinstance(quantMode, bytes):
+        quantMode = quantMode.decode()
+    elif hasattr(quantMode, "item"):
+        quantMode = quantMode.item()
+
+    x_np = x.to(torch.float32).numpy()
+    smooth_np = (
+        smoothScalesOptional.to(torch.float32).numpy()
+        if smoothScalesOptional is not None
+        else None
+    )
+    group_np = groupIndexOptional.numpy() if groupIndexOptional is not None else None
+
+    output_dtype_str = str(kwargs.get("output_dtypes", ["int8"])[0])
+
+    if quantMode == "perchannel":
+        result = _dynamic_quant_perchannel(
+            x_np,
+            smooth_np,
+            group_np,
+            dstType,
+            quantMode,
+            isSymmetrical,
+            output_dtype_str,
+        )
+    else:
+        result = _dynamic_quant_common(
+            x_np,
+            smooth_np,
+            group_np,
+            dstType,
+            quantMode if isinstance(quantMode, str) else "pertoken",
+            isSymmetrical,
+            output_dtype_str,
+        )
+
+    y_torch = torch.from_numpy(np.array(result[0]))
+    if dstType == 2:
+        y_torch = y_torch.to(torch.int8)
+    scale_torch = torch.from_numpy(np.array(result[1])).to(torch.float32)
+    if len(result) > 2 and result[2] is not None:
+        offset_torch = torch.from_numpy(np.array(result[2])).to(torch.float32)
+    else:
+        offset_torch = torch.zeros_like(scale_torch)
+    return [y_torch, scale_torch, offset_torch]
