@@ -276,6 +276,11 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
             SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
             WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
             CalcParamsMmad<Intf>(self, kIdx, isFirstDk);
+            printf("[DIAG][MMAD] blk=%u kIdx=%lu/%u mmadK=%u baseUseK=%u kExt=%u chSize=%u l0aKIdx=%u l0bKIdx=%u "
+                   "l0PPF=%u\n",
+                   static_cast<uint32_t>(GetAicBlockIdx()), static_cast<uint64_t>(kIdx), self->ctx.kIter_,
+                   self->ctx.mmad_.k, self->ctx.baseUseK_, self->ctx.load3d_.kExtension, self->ctx.load3d_.channelSize,
+                   l0aKIdx, l0bKIdx, l0PingPongFlag);
             MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
             SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
 
