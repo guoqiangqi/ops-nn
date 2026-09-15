@@ -32,6 +32,7 @@ constexpr uint64_t HP_INDEX_TILE_MAX = 4096;
 constexpr uint64_t HP_INDEX_TILE_ALIGN = 32;
 constexpr uint64_t HP_UPDATE_UB_RATIO = 2;
 constexpr uint64_t HP_DOUBLE_BUFFER = 2;
+constexpr uint64_t HP_MIN_ROWS_PER_CORE = 16;
 constexpr uint64_t HP_ROWS_PER_BATCH_MAX = 256;
 constexpr uint64_t INDEX_TYPE_INT32 = 1;
 constexpr uint64_t INDEX_TYPE_INT64 = 2;
@@ -216,13 +217,7 @@ inline void ScatterNdUpdateArch22Tiling::Tiling4HpCorePartition(uint64_t indexRo
     if (hpCoreNum_ == 0) {
         hpCoreNum_ = 1;
     }
-    if (indexRow <= 8) {
-        hpCoreNum_ = 1;
-    } else if (indexRow <= 64) {
-        hpCoreNum_ = std::min(hpCoreNum_, static_cast<uint64_t>(4));
-    } else if (indexRow <= 256) {
-        hpCoreNum_ = std::min(hpCoreNum_, static_cast<uint64_t>(8));
-    }
+    hpCoreNum_ = std::max(uint64_t(1), std::min(hpCoreNum_, indexRow / HP_MIN_ROWS_PER_CORE));
     hpTailIndexNum_ = indexRow / hpCoreNum_;
     hpFrontIndexNum_ = hpTailIndexNum_ + 1;
     hpFrontCoreNum_ = indexRow % hpCoreNum_;
