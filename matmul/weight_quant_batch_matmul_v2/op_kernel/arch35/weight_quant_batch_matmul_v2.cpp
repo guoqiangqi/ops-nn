@@ -134,9 +134,9 @@ static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_5 = VEC_ANTIQUANT_CONFI
 // cmct 风格 ASW kernel（SUB_ALGO_ASW_CMCT，仅承接 batchA == batchB == batchC 场景）
 #define INVOKE_WEIGHT_QUANT_BMM_OP_ASW_CMCT_IMPL(kernelFunc, ...)                                                    \
     do {                                                                                                             \
-        GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WqbmmV2AswTilingData, tilingDataIn, tiling);                     \
+        GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WqbmmV2AswBasicTilingData, tilingDataIn, tiling);                \
         kernelFunc<DTYPE_X, DTYPE_WEIGHT, DTYPE_BIAS, DTYPE_Y, __VA_ARGS__>(                                         \
-            x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, userWS, &tilingDataIn);    \
+            x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, userWS, tilingDataIn);     \
     } while (0)
 
 #define INVOKE_WEIGHT_QUANT_BMM_ITERBATCH_IMPL(templateClass, ...)                                                   \

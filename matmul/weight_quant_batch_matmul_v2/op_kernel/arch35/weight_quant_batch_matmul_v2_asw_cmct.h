@@ -38,15 +38,13 @@ template <typename xType, typename wType, typename biasType, typename yType, boo
           QuantType antiQuantType, bool hasAntiQuantOffset, QuantType quantType>
 __aicore__ inline void WeightQuantBatchMatmulV2AswCmctKernel(
     GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset, GM_ADDR quantScale, GM_ADDR quantOffset,
-    GM_ADDR bias, GM_ADDR y, GM_ADDR workspace, const void* tilingData)
+    GM_ADDR bias, GM_ADDR y, GM_ADDR workspace, const wqbmmv2_tiling::WqbmmV2AswBasicTilingData& tilingData)
 {
     if ASCEND_IS_AIV {
         return;
     }
     // mmad 不实现 antiquantOffset 路径，host 侧保证 ASW 场景无 offset
     static_assert(!hasAntiQuantOffset, "WQBMMV2 ASW cmct kernel does not support antiquantOffset");
-    const wqbmmv2_tiling::WqbmmV2AswTilingData* tiling =
-        static_cast<const wqbmmv2_tiling::WqbmmV2AswTilingData*>(tilingData);
     // antiQuantType 映射 AntiQuantMode
     static constexpr Cmct::Gemm::WqbmmAntiQuantMode antiQuantMode = (antiQuantType == QuantType::PER_TENSOR) ?
                                                                         Cmct::Gemm::WqbmmAntiQuantMode::PER_TENSOR :
@@ -68,13 +66,12 @@ __aicore__ inline void WeightQuantBatchMatmulV2AswCmctKernel(
     using MatmulKernel = Cmct::Gemm::Kernel::WqbmmKernelMatmul<Cmct::Gemm::MatmulShape, BlockMmad, BlockScheduler,
                                                                L1TileShape, L0TileShape>;
     using Params = typename MatmulKernel::template Params<wqbmmv2_tiling::WqbmmV2AswBasicTilingData>;
-    const wqbmmv2_tiling::WqbmmV2AswBasicTilingData& basicTiling = tiling->matMulTilingData;
     // shape 第 4 维置 0：batch 由 scheduler 从 tiling.batchDimAll 直接读取，
     // l2CacheDisable 同样下沉到 scheduler 解析，入口不再额外读 tiling 字段
-    Params params = {{static_cast<int64_t>(basicTiling.m), static_cast<int64_t>(basicTiling.n),
-                      static_cast<int64_t>(basicTiling.k), 0}, // shape
-                     {x, weight, y, bias, antiquantScale},     // gm addr
-                     {&basicTiling}};                          // scheduler params
+    Params params = {{static_cast<int64_t>(tilingData.m), static_cast<int64_t>(tilingData.n),
+                      static_cast<int64_t>(tilingData.k), 0}, // shape
+                     {x, weight, y, bias, antiquantScale},    // gm addr
+                     {&tilingData}};                          // scheduler params
     MatmulKernel mm;
     mm(params);
 }

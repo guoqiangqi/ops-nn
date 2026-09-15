@@ -60,8 +60,8 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
 
-    std::unique_ptr<wqbmmv2_tiling::WqbmmV2AswTilingData> tilingData_;
-    size_t tilingDataSize_ = sizeof(wqbmmv2_tiling::WqbmmV2AswTilingData);
+    std::unique_ptr<wqbmmv2_tiling::WqbmmV2AswBasicTilingData> tilingData_;
+    size_t tilingDataSize_ = sizeof(wqbmmv2_tiling::WqbmmV2AswBasicTilingData);
     AswBasicRunInfo runInfo_;
 
     ge::graphStatus InstantiateTilingData();

@@ -137,15 +137,6 @@ struct WqbmmV2AswBasicTilingData {
 #pragma pack(pop)
 
 #pragma pack(push, 8)
-// ASW cmct kernel 的完整 tiling 结构
-struct WqbmmV2AswTilingData {
-    WqbmmV2AswBasicTilingData matMulTilingData;
-    uint32_t batchX3 = 1;
-    uint32_t reserved = 1;
-};
-#pragma pack(pop)
-
-#pragma pack(push, 8)
 // 8 means 8 bytes aligned
 struct alignas(8) WeightQuantBatchMatmulV2TilingData {
     uint8_t vecBlockDimN;
