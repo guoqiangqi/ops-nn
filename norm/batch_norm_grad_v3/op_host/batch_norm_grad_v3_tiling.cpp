@@ -449,14 +449,7 @@ ge::graphStatus BatchNormGradV3TilingBase::DoLibApiTiling() { return ge::GRAPH_S
 bool BatchNormGradV3RARFullLoadTilingBase::IsCapable()
 {
     if (r0Dim == 1) {
-        // C=1 时 [R, 1] 与 [1, 1, R] 的线性地址完全一致。
-        // 将连续 R 交给 RAR 全载，避免 RA 每行只有一个有效元素却按 block 补齐。
-        // 至少一个 fp32 VL 才尝试转换；是否全载仍由下面的实际 UB 预算决定。
-        if (aDim != 1 || r1Dim < vlFp32) {
-            return false;
-        }
-        r0Dim = r1Dim;
-        r1Dim = 1;
+        return false;
     }
     int64_t dtypeSize = dyDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
     int64_t weightDtypeSize = weightDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
