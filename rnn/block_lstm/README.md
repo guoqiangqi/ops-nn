@@ -229,8 +229,7 @@
 
 - 仅支持Ascend 950系列产品。
 - 所有输入、输出参数的数据类型需保持一致，支持FLOAT和FLOAT16。
-- 输入维度需满足约束：w的shape为(I+H, 4H)，b的shape为(4H)，wci/wcf/wco的shape为(H)。
-- I和H须为C0对齐（即8的倍数，fp32；16的倍数，fp16）。
+- 输入维度约束：x仅支持3维，shape为(T, B, I)；cs_prev/h_prev仅支持2维，shape为(B, H)；w为2维(I+H, 4H)；wci/wcf/wco为1维(H)；b为1维(4H)。维度或shape不符时算子拒绝执行（与TF BlockLSTM/BlockLSTMV2一致：x必须为3维、cs_prev必须为2维）。
 - seq_len_max须满足 0 <= seq_len_max <= T，超出T的时间步输出置零。
 - wci/wcf/wco在use_peephole=false时须传入全零向量。
 
