@@ -367,4 +367,3 @@ REGISTER_TILING_TEMPLATE_WITH_ARCH(WeightQuantBatchMatmulV2, WeightQuantBatchMat
                                    static_cast<int32_t>(NpuArch::DAV_3510), ANTI_REG_PRIORITY);
 
 } // namespace optiling
-
