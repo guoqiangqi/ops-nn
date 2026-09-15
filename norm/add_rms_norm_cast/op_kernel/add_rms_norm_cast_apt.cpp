@@ -17,6 +17,7 @@
 #include "arch35/add_rms_norm_cast_regbase_spilt_reduce.h"
 #include "arch35/add_rms_norm_cast_regbase_single_n.h"
 #include "arch35/add_rms_norm_cast_regbase_high_performance.h"
+#include "arch35/add_rms_norm_cast_regbase_reduce_empty.h"
 
 using namespace AscendC;
 using namespace AddRmsNormCast;
@@ -46,8 +47,12 @@ extern "C" __global__ __aicore__ void add_rms_norm_cast(GM_ADDR x1, GM_ADDR x2, 
         KernelAddRmsNormCastRegBaseHighPerformance<DTYPE_X1> op(&pipe);
         op.Init(x1, x2, gamma, y1, y2, rstd, x, workspace, tilingData);
         op.Process();
+    } else if (TILING_KEY_IS(104)) {
+        KernelAddRmsNormCastRegBaseReduceEmpty op(&pipe);
+        op.Init(rstd, tilingData);
+        op.Process();
     } else if (TILING_KEY_IS(199)) {
-        // Empty kernel
+        // M is zero, so every output is empty.
     }
 #endif
 }
