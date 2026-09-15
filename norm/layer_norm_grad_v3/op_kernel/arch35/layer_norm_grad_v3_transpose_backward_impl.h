@@ -235,7 +235,7 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::Compute(co
     LocalTensor<T> dxOut = outQueueDx.template AllocTensor<T>();
     LocalTensor<float> sumBufferTensor = sumBuffer.Get<float>();
     LocalTensor<float> sum1 = sumBufferTensor;               // sum(dy*gamma)
-    LocalTensor<float> sum2 = sumBufferTensor[MfactorAlign]; // sum(x_norm*dy*gamma)
+    LocalTensor<float> sum2 = sumBufferTensor[MfactorAlign]; // sum(((dy*gamma)*(x-mean))*rstd)
 
     // ReduceSum RA模式 tmp复用dxOut空间
     uint32_t srcShape[2] = {static_cast<uint32_t>(N), static_cast<uint32_t>(MfactorAlign)};
@@ -304,7 +304,8 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::ComputeDyM
                 Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
                 Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xNormReg, tmpReg, rstdReg, pMask);
                 StoreAlign(xNorm + i * outerLoopStride, xNormReg, pMask);
-                Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xNormReg, dygReg, pMask);
+                Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, dygReg, tmpReg, pMask);
+                Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, rstdReg, pMask);
                 StoreAlign(xMain + i * outerLoopStride, xMainReg, pMask);
             }
         }
@@ -337,7 +338,8 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::ComputeDyM
                     Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xNormReg, tmpReg, rstdReg, pMask);
                     StoreAlign(xNorm + i * outerLoopStride + j * innerLoopStride, xNormReg, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xNormReg, dygReg, pMask);
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, dygReg, tmpReg, pMask);
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, rstdReg, pMask);
                     StoreAlign(xMain + i * outerLoopStride + j * innerLoopStride, xMainReg, pMask);
                 }
             }
@@ -385,8 +387,8 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::ComputeDx(
                 Neg<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, pMask);
                 MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg1, xReg, sum2Reg, pMask);
                 Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg4, Reg1, sum1Reg, pMask);
-                Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg5, Reg4, reciprocalN, pMask);
-                Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, Reg5, rstdReg, pMask);
+                Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg5, rstdReg, reciprocalN, pMask);
+                Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, Reg4, Reg5, pMask);
                 StoreTensorForDtypeT<T>(dst, dxReg, pMask, i * outerLoopStride);
             }
         }
@@ -417,8 +419,8 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::ComputeDx(
                     Neg<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, pMask);
                     MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg1, xReg, sum2Reg, pMask);
                     Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg4, Reg1, sum1Reg, pMask);
-                    Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg5, Reg4, reciprocalN, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, Reg5, rstdReg, pMask);
+                    Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg5, rstdReg, reciprocalN, pMask);
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, Reg4, Reg5, pMask);
                     StoreTensorForDtypeT<T>(dst, dxReg, pMask, i * outerLoopStride + j * innerLoopStride);
                 }
             }
