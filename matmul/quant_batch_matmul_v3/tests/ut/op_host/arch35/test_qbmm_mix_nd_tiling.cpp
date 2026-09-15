@@ -25,6 +25,22 @@ public:
         inputParams_ = saved;
         return result;
     }
+    bool CalculateBlock(const optiling::QuantBatchMatmulInfo& info, uint64_t l0aSize, uint64_t l0bSize,
+                        optiling::AdaptiveSlidingWindow& block, uint32_t coreNum = 1)
+    {
+        const auto saved = inputParams_;
+        inputParams_ = info;
+        compileInfo_ = {};
+        compileInfo_.npuArch = NpuArch::DAV_3510;
+        compileInfo_.aicNum = coreNum;
+        compileInfo_.l0aSize = l0aSize;
+        compileInfo_.l0bSize = l0bSize;
+        aicoreParams_.l0cSize = 128UL * 1024;
+        const bool result = CalcBasicBlock();
+        block = adaptiveWin_;
+        inputParams_ = saved;
+        return result;
+    }
 };
 
 optiling::QuantBatchMatmulInfo MakeNdMixInfo()
@@ -41,6 +57,68 @@ optiling::QuantBatchMatmulInfo MakeNdMixInfo()
     return info;
 }
 } // namespace
+
+TEST(QbmmMixNdTiling, AlignedBlocksFitBothOperandsForEveryTranspose)
+{
+    MixCapabilityProbe tiling;
+    for (auto dtype : {ge::DT_INT8, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2, ge::DT_HIFLOAT8}) {
+        for (int transA : {0, 1}) {
+            for (int transB : {0, 1}) {
+                for (uint64_t m : {1UL, 17UL, 33UL, 129UL, 513UL}) {
+                    for (uint64_t n : {1UL, 31UL, 65UL, 129UL, 769UL}) {
+                        auto info = MakeNdMixInfo();
+                        info.aDtype = info.bDtype = dtype;
+                        info.transA = transA;
+                        info.transB = transB;
+                        info.mSize = m;
+                        info.nSize = n;
+                        info.kSize = 8193;
+                        info.batchC = 1;
+                        for (uint32_t cores : {1U, 32U}) {
+                            optiling::AdaptiveSlidingWindow block;
+                            ASSERT_TRUE(tiling.CalculateBlock(info, 65536, 32768, block, cores));
+                            EXPECT_EQ(block.baseM % (transA ? 32UL : 16UL), 0UL);
+                            EXPECT_EQ(block.baseN % (transB ? 16UL : 32UL), 0UL);
+                            EXPECT_GT(block.baseK, 0UL);
+                            EXPECT_EQ(block.baseK % 32UL, 0UL);
+                            EXPECT_LE(block.baseM * block.baseK * 2, 65536UL);
+                            EXPECT_LE(block.baseN * block.baseK * 2, 32768UL);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST(QbmmMixNdTiling, EitherOperandCanLimitBaseKWithoutTransposedA)
+{
+    MixCapabilityProbe tiling;
+    auto info = MakeNdMixInfo();
+    info.mSize = info.nSize = 256;
+    info.kSize = 4096;
+    info.batchC = 1;
+    info.transA = info.transB = false;
+    optiling::AdaptiveSlidingWindow block;
+    ASSERT_TRUE(tiling.CalculateBlock(info, 65536, 32768, block));
+    EXPECT_EQ(block.baseK, 64UL);
+    ASSERT_TRUE(tiling.CalculateBlock(info, 32768, 65536, block));
+    EXPECT_EQ(block.baseK, 64UL);
+    ASSERT_TRUE(tiling.CalculateBlock(info, 65536, 65536, block));
+    EXPECT_EQ(block.baseK, 128UL);
+}
+
+TEST(QbmmMixNdTiling, RejectsCapacityBelowOneKBlock)
+{
+    MixCapabilityProbe tiling;
+    auto info = MakeNdMixInfo();
+    info.mSize = info.nSize = 256;
+    info.kSize = 4096;
+    info.batchC = 1;
+    optiling::AdaptiveSlidingWindow block;
+    EXPECT_FALSE(tiling.CalculateBlock(info, 65536, 16383, block));
+    EXPECT_FALSE(tiling.CalculateBlock(info, 16383, 65536, block));
+}
 
 TEST(QbmmMixNdCapability, OrdinaryMixUsesBlazeForEveryTranspose)
 {
