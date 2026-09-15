@@ -31,11 +31,24 @@ void Pool3DGradNDHWCSmallKernelCommonTiling::InitializationVars(gert::TilingCont
     baseData.inputBytes = inputData->inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE;
     baseData.indexBytes = INT32_SIZE;
     baseData.availableUb = ubSize - UB_RESERVED_SIZE;
-    // P0-39 clamp（VEC_ERROR 修复）：真机 ST 平台 GetCoreMemSize(UB) 读数与
-    // device AIV 实际可用 UB 不一致（case 00077: 预算 323KB 被放行 → kernel
-    // 越界 → VEC_ERROR）。以 ST 真机已验证的安全上界（101 case 全过的
-    // 196608-5120）clamp，超界的 shape 由升级循环自动加深切分或回退 SIMT。
-    constexpr int64_t UB_SAFETY_CAP = 196608 - 5120;
+    // P0-39 clamp（VEC_ERROR 修复，证据链完整闭环）：
+    //   ① 架构真值：Ascend950 全 34 型 soc ini（PR/DT，dav-c310-vec）
+    //     VectorCoreSpec/AICoreSpec ub_size=253952 一致（262144 物理 − 8192 系统）。
+    //   ② 硬件错误解码：aivec error (263,82) subErrType=0x4 "MTE2 to write UB
+    //     is out of bounds" —— 00072 预算 274176B > 253952，DMA 写池尾越界。
+    //   ③ gate 无洞：totalBufferSize = argmax + max(fwd,bwd)（双缓冲全计入），
+    //     越界根因是 GetCoreMemSize(UB) 在 ST 运行时过报（~512KB 级，放行了
+    //     269056 预算）。
+    //   ④ 库内惯例：库上大 kernel 从不按原值预算（max_pool_with_argmax_v3
+    //     (ub−12KB)/2、avg_pool (ub−dtype·1KB)/2−256、adaptive_grad ub−4.6KB），
+    //     但折半形态在 API 过报 2×时仍可能超界（(524288−12288)/2=256000>253952）
+    //     —— 库上折半门的是窗口 buffer 而非总量池；本 op 预算的就是总量池，
+    //     故按 soc ini 架构值 clamp。
+    // kernel 实际 UB 占用 = totalBufferSize + helpBuf(UB_RESERVED_SIZE)，
+    // 故上限 = 253952 − 5120；超界 shape 由升级循环加深切分
+    // （00072: tH=2→3，预算 269056→182784）或回退 SIMT。
+    constexpr int64_t AIV_UB_ARCH_SIZE = 253952; // Ascend950 soc ini VectorCoreSpec ub_size
+    constexpr int64_t UB_SAFETY_CAP = AIV_UB_ARCH_SIZE - UB_RESERVED_SIZE;
     if (baseData.availableUb > UB_SAFETY_CAP) {
         baseData.availableUb = UB_SAFETY_CAP;
     }

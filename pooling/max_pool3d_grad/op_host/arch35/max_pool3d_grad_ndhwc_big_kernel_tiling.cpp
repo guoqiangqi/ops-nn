@@ -269,10 +269,10 @@ bool MaxPool3DGradNDHWCBigKernelTiling::IsCapable()
         return false;
     }
     OP_LOGI("MaxPool3DGrad",
-            "P039 capable: split=%ld pD=%ld/%ld pDOuter=%ld pHOuter=%ld pWOuter=%ld blocks=%ld total=%ld",
+            "P039 capable: split=%ld pD=%ld/%ld pDOuter=%ld pHOuter=%ld pWOuter=%ld blocks=%ld total=%ld ubRaw=%ld ubAvail=%ld",
             split.isPlaneSplit, split.pDInner, split.pDOuter, split.pHOuter, split.pWOuter,
             inputData.nX * split.cOutputOuter * split.pDOuter * split.pHOuter * split.pWOuter,
-            split.totalBufferSize);
+            split.totalBufferSize, ubSize_, baseData.availableUb);
 
     int64_t hwPlaneBytes = splitData2HwPlaneBytes(split);
     if (hwPlaneBytes * 2 > baseData.availableUb) {
