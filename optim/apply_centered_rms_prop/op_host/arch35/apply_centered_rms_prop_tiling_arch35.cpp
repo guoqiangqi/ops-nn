@@ -217,17 +217,24 @@ static ge::graphStatus ApplyCenteredRMSPropTilingFunc(gert::TilingContext* conte
     int64_t typeSize = (dataType == ge::DT_FLOAT) ? 4 : 2;
 
     // Total bytes per element = T_QUEUE_COUNT * typeSize + FP32_QUEUE_COUNT * 4
-    int64_t bytesPerElem = T_QUEUE_COUNT * typeSize + FP32_QUEUE_COUNT * 4;
-    int64_t tileElements = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize), bytesPerElem), ubBlockSize);
+    const int64_t bytesPerElem = T_QUEUE_COUNT * typeSize + FP32_QUEUE_COUNT * 4;
+    OP_CHECK_IF(bytesPerElem <= 0, OP_LOGE(context, "invalid UB bytes per element"), return ge::GRAPH_FAILED);
 
-    // Ensure tileElements >= 1
-    if (tileElements < 1) {
-        tileElements = 1;
-    }
+    // ubBlockSize is measured in bytes while tileElements is measured in elements.
+    // Convert the hardware alignment before rounding; otherwise small UB values can
+    // round to zero and the fallback tile would under-allocate the queues.
+    const int64_t elemAlign = std::max<int64_t>(1, ubBlockSize / typeSize);
+    const int64_t maxElements = FloorDiv(static_cast<int64_t>(ubSize), bytesPerElem);
+    const int64_t tileElements = FloorAlign(maxElements, elemAlign);
+    OP_CHECK_IF(tileElements <= 0,
+                OP_LOGE(context,
+                        "UB size %lu is insufficient for one aligned tile: bytesPerElem=%ld elemAlign=%ld",
+                        ubSize, bytesPerElem, elemAlign),
+                return ge::GRAPH_FAILED);
 
     // 6. Multi-core split
     tiling->totalNum = totalIdx;
-    tiling->blockFactor = CeilAlign(CeilDiv(totalIdx, coreNum), ubBlockSize);
+    tiling->blockFactor = CeilAlign(CeilDiv(totalIdx, coreNum), elemAlign);
     tiling->ubFactor = tileElements;
 
     int64_t usedCoreNum = CeilDiv(totalIdx, tiling->blockFactor);
