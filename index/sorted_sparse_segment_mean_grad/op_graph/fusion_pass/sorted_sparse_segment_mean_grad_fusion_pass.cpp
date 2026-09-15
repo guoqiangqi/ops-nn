@@ -35,8 +35,6 @@
 #include "ge/es_graph_builder.h"
 #include "ge/ge_utils.h"
 #include "platform/platform_info.h"
-#include "platform/soc_spec.h"
-#include "runtime/runtime/base.h"
 #include "common/inc/op_host/npu_arch_util.h"
 
 using namespace ge;
