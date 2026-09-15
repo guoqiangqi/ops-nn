@@ -29,11 +29,12 @@ def simulate(dtype, N, D, H, W, C, k, s, mode, pads):
     pooledL = [dA, hA, wA]
     if not any(can) or blocksBefore >= 64:
         plane = D*H*W
-        nOut = max(1, -(-N*cOuter // 64))
+        # 本op big kernel tiling恒置nOutputInner=1(IsCapable:238/DoOpTiling:308)
+        # → 大N=更多block=核内循环, 预算与N无关
         inB = kv * cA * b
-        gradB = nOut * dA*hA*wA * cA * b
-        outB = nOut * plane * cA * 4
-        argB = nOut * dA*hA*wA * cInner * 4
+        gradB = dA*hA*wA * cA * b
+        outB = plane * cA * 4
+        argB = dA*hA*wA * cInner * 4
         budget = argB + max(inB*2 + merge, gradB*2 + outB*2)
         tag = "unsplit"; detail = (1, 1, 1)
     else:
@@ -200,6 +201,39 @@ add("bk_budge_w_c88_fp32", F32, 1, (6, 2, 180), 88, (4, 2, 68), (6, 2, 15), "SAM
 add("bk_budge_d_c40_fp32", F32, 1, (505, 3, 5), 40, (60, 4, 4), (42, 3, 3), "SAME")
 add("bk_budge_h_c40_bf16", BF16, 1, (3, 505, 5), 40, (2, 52, 4), (3, 42, 5), "SAME")
 add("bk_budge_w_c32_bf16", BF16, 1, (6, 2, 180), 32, (4, 2, 68), (6, 2, 15), "SAME")
+
+# Q. 大N族 (unsplit, 预算N无关; fp16控x.size, bf16控grads幅值, fp32无限制)
+add("bk_bign250_fp16", F16, 250, (6, 2, 20), 1, (4, 2, 68), (6, 2, 15), "SAME")
+add("bk_bign500_bf16", BF16, 500, (6, 2, 100), 1, (4, 2, 68), (6, 2, 15), "SAME")
+add("bk_bign1000_fp32", F32, 1000, (6, 2, 180), 1, (4, 2, 68), (6, 2, 15), "SAME")
+add("bk_bign2000_fp32", F32, 2000, (6, 2, 180), 2, (4, 2, 68), (6, 2, 15), "SAME")
+add("bk_bign5000_fp32", F32, 5000, (6, 2, 180), 1, (4, 2, 68), (6, 2, 15), "SAME")
+add("bk_bign10000_fp32", F32, 10000, (6, 2, 180), 1, (4, 2, 68), (6, 2, 15), "SAME")
+add("bk_bign600_bf16", BF16, 600, (6, 2, 100), 1, (4, 2, 68), (6, 2, 15), "SAME")
+add("bk_bign500_valid_fp32", F32, 500, (6, 2, 212), 1, (4, 2, 68), (6, 2, 15), "VALID")
+add("bk_bign2000_calc1_fp32", F32, 2000, (6, 2, 190), 1, (4, 2, 68), (6, 2, 15), "CALCULATED", [1]*6)
+# R. N×C-tile
+add("bk_bign100_c200_fp32", F32, 100, (4, 2, 25), 200, (2, 2, 32), (1, 1, 8), "SAME")
+add("bk_bign50_c300_fp32", F32, 50, (4, 2, 25), 300, (2, 2, 32), (1, 1, 8), "SAME")
+add("bk_bign30_c600_fp32", F32, 30, (4, 2, 25), 600, (2, 2, 32), (1, 1, 8), "SAME")
+# S. 超大空间维
+add("bk_w8000_fp32", F32, 1, (6, 2, 8000), 8, (4, 2, 68), (6, 2, 15), "SAME")
+add("bk_w16000_fp32", F32, 1, (6, 2, 16000), 8, (4, 2, 68), (6, 2, 15), "SAME")
+add("bk_w32000_fp32", F32, 1, (6, 2, 32000), 8, (4, 2, 68), (6, 2, 15), "SAME")
+add("bk_h8064_fp32", F32, 1, (3, 8064, 5), 8, (2, 52, 4), (3, 42, 5), "SAME")
+add("bk_h16000_fp32", F32, 1, (3, 16000, 5), 8, (2, 52, 4), (3, 42, 5), "SAME")
+add("bk_d8064_fp32", F32, 1, (8064, 3, 5), 8, (60, 4, 4), (42, 3, 3), "SAME")
+add("bk_w8000_bf16", BF16, 1, (6, 2, 8000), 4, (4, 2, 68), (6, 2, 15), "SAME")
+# T. 杂项边界
+add("bk_kv3808_fp32", F32, 1, (6, 2, 190), 8, (14, 16, 17), (3, 2, 15), "SAME")
+add("bk_ctile_c255_fp16", F16, 1, (2, 2, 60), 255, (2, 2, 32), (1, 1, 8), "SAME")
+add("bk_ctile_c257_fp16", F16, 1, (2, 2, 60), 257, (2, 2, 32), (1, 1, 8), "SAME")
+add("bk_pool8_gate_fp32", F32, 1, (6, 2, 120), 16, (8, 2, 8), (3, 2, 15), "SAME")
+add("bk_pool7_gate_fp32", F32, 1, (6, 2, 105), 16, (8, 2, 8), (3, 2, 15), "SAME")
+add("bk_nc63_fp32", F32, 63, (6, 2, 180), 1, (4, 2, 68), (6, 2, 15), "SAME")
+add("bk_nc64_fp32", F32, 64, (6, 2, 180), 1, (4, 2, 68), (6, 2, 15), "SAME")
+add("bk_nc65_fp32", F32, 65, (6, 2, 180), 1, (4, 2, 68), (6, 2, 15), "SAME")
+add("bk_nc32c2_fp32", F32, 32, (6, 2, 180), 2, (4, 2, 68), (6, 2, 15), "SAME")
 
 ok, dropped = [], []
 for name, dtype, N, dims, C, k, s, mode, pads in CAND:
