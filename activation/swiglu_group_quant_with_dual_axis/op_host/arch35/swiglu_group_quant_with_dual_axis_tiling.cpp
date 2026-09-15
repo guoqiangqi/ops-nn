@@ -22,6 +22,7 @@ namespace {
 constexpr int64_t kMaxRank = 8;
 constexpr int64_t kDualRows = 64;
 constexpr int64_t kTileCols = 128;
+constexpr int64_t kWideTileCols = 256;
 constexpr int64_t kGroupChunk = 256;
 constexpr int64_t kUbGuardBytes = 8192;
 
@@ -209,7 +210,7 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::BuildPlan()
 {
     // V2 numerical helpers intentionally run a full vector tile. Tail lanes are
     // zero padded and only valid columns are copied out.
-    dFactor_ = kTileCols;
+    dFactor_ = (flags_ & V2_OUTPUT_ORIGIN) == 0 && h_ >= kWideTileCols ? kWideTileCols : kTileCols;
     usedCoreCount_ = static_cast<int64_t>(coreCount_);
     rowOfFormerBlock_ = keep_;
     rowOfTailBlock_ = keep_;
