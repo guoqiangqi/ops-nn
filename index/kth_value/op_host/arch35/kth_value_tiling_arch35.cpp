@@ -597,6 +597,7 @@ constexpr uint64_t RADIX_SELECT_MAX_TILE_ELEMS = 32768UL;
 constexpr int64_t INT32_RESIDENT_MIN_AXIS = 1024;
 constexpr int64_t FLOAT_SELECT_MIN_AXIS = 1024;
 constexpr int64_t RESIDENT_HISTOGRAM_MAX_AXIS = 2048;
+constexpr int64_t RESIDENT_HISTOGRAM_SINGLE_WAVE_MAX_AXIS = 8192;
 constexpr int64_t RESIDENT_HISTOGRAM_MIN_ROWS_PER_CORE = 8;
 constexpr uint64_t HALF_SELECT_MAX_TILE_ELEMS = 49152UL;
 constexpr int64_t INT16_MERGE_MIN_AXIS = 192;
@@ -826,14 +827,17 @@ static bool TryRadixSelect(gert::TilingContext* context, SortKthTileInfo& info, 
     info = candidate;
     blockDim = plan.blockDim;
     PlanToTilingData(info, tilingData);
-    // Keep the original binary for latency-sensitive rows; the local-histogram
-    // variant amortizes its setup over batched, medium-length FP16 rows.
+    // Use local histograms for batched medium rows or longer rows that fit in one core wave.
+    bool batchedResidentHistogram = info.lastAxis >= KthRoutePolicy::FLOAT_SELECT_MIN_AXIS &&
+                                    info.lastAxis <= KthRoutePolicy::RESIDENT_HISTOGRAM_MAX_AXIS &&
+                                    info.unsortedDim >= static_cast<int64_t>(info.maxCoreNum) *
+                                                            KthRoutePolicy::RESIDENT_HISTOGRAM_MIN_ROWS_PER_CORE;
+    bool singleWaveResidentHistogram = info.lastAxis > KthRoutePolicy::RESIDENT_MIN_AXIS &&
+                                       info.lastAxis <= KthRoutePolicy::RESIDENT_HISTOGRAM_SINGLE_WAVE_MAX_AXIS &&
+                                       info.unsortedDim <= static_cast<int64_t>(info.maxCoreNum);
     bool useResidentHistogram = tilingData->medianMode == MEDIAN_MODE_STATIC && info.dataType == ge::DT_FLOAT16 &&
-                                info.lastAxis >= KthRoutePolicy::FLOAT_SELECT_MIN_AXIS &&
-                                info.lastAxis <= KthRoutePolicy::RESIDENT_HISTOGRAM_MAX_AXIS &&
-                                info.unsortedDim >= static_cast<int64_t>(info.maxCoreNum) *
-                                                        KthRoutePolicy::RESIDENT_HISTOGRAM_MIN_ROWS_PER_CORE &&
-                                plan.coresPerRow == 1U && plan.tileCount == 1U;
+                                (batchedResidentHistogram || singleWaveResidentHistogram) && plan.coresPerRow == 1U &&
+                                plan.tileCount == 1U;
     schId = useResidentHistogram ? KTH_VALUE_SCHID_RESIDENT_HISTOGRAM : KTH_VALUE_SCHID_RADIX_SELECT;
     userWorkspaceSize[0] = static_cast<size_t>(WORK_SPACE_SIZE + plan.workspace);
     context->SetScheduleMode(1);

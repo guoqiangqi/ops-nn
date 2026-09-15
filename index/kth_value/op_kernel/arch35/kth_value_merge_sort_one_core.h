@@ -283,15 +283,23 @@ __aicore__ inline void KthValueMergeSortOneCore<T, CONVERT_TYPE, isSort32SmallAx
     }
     // MergeSort sorts sign-flipped ascending keys. Flip before Sort/Sort32 and flip back after Extract.
     FlipSignBit(xSortLocal, 0, alignSize_ * rowNum);
+    // Kthvalue needs only the Sort32-sized block containing k, including its original indices.
+    constexpr bool compactExtract = !EnableMedian && IsSameType<T, int16_t>::value;
+    uint32_t outputStride = compactExtract ? DEALING_SORT_NUM_ONCE : alignSize_;
     for (uint32_t row = 0, offset = 0; row < rowNum; ++row, offset += alignSize_) {
         bool resultInPing = PingPongMergeSortCommon::SortToProposal(sortedLocal, sortTmp, xSortLocal[offset],
                                                                     indexLocal_, sortRepeatTimes);
-        Extract(sortedValueCast[offset], sortedIndexLocal[offset], resultInPing ? sortedLocal : sortTmp,
-                isSort32SmallAxis == 1 ? 1 : sortRepeatTimes);
+        // Packed results overwrite only rows whose input has already been consumed.
+        LocalTensor<CONVERT_TYPE> proposal = resultInPing ? sortedLocal : sortTmp;
+        uint32_t proposalOffset = compactExtract ? GetSortOffset<CONVERT_TYPE>(kthIndex_ / DEALING_SORT_NUM_ONCE *
+                                                                               DEALING_SORT_NUM_ONCE) :
+                                                   0U;
+        Extract(sortedValueCast[row * outputStride], sortedIndexLocal[row * outputStride], proposal[proposalOffset],
+                compactExtract || isSort32SmallAxis == 1 ? 1 : sortRepeatTimes);
     }
-    FlipSignBit(sortedValueCast, 0, alignSize_ * rowNum);
+    FlipSignBit(sortedValueCast, 0, outputStride * rowNum);
     if constexpr (!IsSameType<T, CONVERT_TYPE>::value) {
-        Cast(sortedValueLocal, sortedValueCast, RoundMode::CAST_RINT, alignSize_ * rowNum);
+        Cast(sortedValueLocal, sortedValueCast, RoundMode::CAST_RINT, outputStride * rowNum);
     }
 }
 
@@ -302,6 +310,9 @@ __aicore__ inline void KthValueMergeSortOneCore<T, CONVERT_TYPE, isSort32SmallAx
     LocalTensor<T> sortedValueLocal = outValueQueue_.DeQue<T>();
     LocalTensor<uint32_t> sortedIndexLocal = outIndexQueue_.DeQue<uint32_t>();
 
+    constexpr bool compactExtract = !EnableMedian && IsSameType<T, int16_t>::value;
+    uint32_t outputStride = compactExtract ? DEALING_SORT_NUM_ONCE : alignSize_;
+    uint32_t outputK = compactExtract ? kthIndex_ % DEALING_SORT_NUM_ONCE : kthIndex_;
     constexpr uint32_t gatherLanes = Ops::Base::GetVRegSize() / sizeof(uint32_t);
     constexpr uint32_t minGatherRows = 8U;
     constexpr uint32_t maxGatherStride = std::numeric_limits<uint16_t>::max() / gatherLanes;
@@ -319,11 +330,11 @@ __aicore__ inline void KthValueMergeSortOneCore<T, CONVERT_TYPE, isSort32SmallAx
     if (useGather) {
         LocalTensor<int16_t> sourceValues = sortedValueLocal.template ReinterpretCast<int16_t>();
         LocalTensor<int16_t> targetValues = compactValue.template ReinterpretCast<int16_t>();
-        GatherKthInt16(sourceValues, sortedIndexLocal, targetValues, compactIndex, rowNum, alignSize_, kthIndex_);
+        GatherKthInt16(sourceValues, sortedIndexLocal, targetValues, compactIndex, rowNum, outputStride, outputK);
     } else {
         for (uint32_t row = 0; row < rowNum; ++row) {
-            uint32_t rowOffset = row * alignSize_;
-            uint32_t selectedK = kthIndex_;
+            uint32_t rowOffset = row * outputStride;
+            uint32_t selectedK = outputK;
             if constexpr (EnableMedian && IS_MEDIAN_FLOAT_TYPE<T>) {
                 uint32_t nonNanCount = CountNonNan(sortedValueLocal[rowOffset], numTileData_, sortTmpBuf_.Get<float>(),
                                                    pipe_);
