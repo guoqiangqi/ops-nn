@@ -114,7 +114,7 @@ private:
                                    LocalTensor<uint8_t>& bufferTensor);
     __aicore__ inline void CopyOut(uint32_t offset, int64_t dataCount, bool isRemainder);
     __aicore__ inline __gm__ T* GetTensorAddr(GM_ADDR TensorsPtr, uint16_t index, int64_t offset);
-    __aicore__ inline __gm__ uint64_t GetTmpBufferUBSize();
+    __aicore__ inline uint64_t GetTmpBufferUBSize();
 
 private:
     TPipe pipe;
@@ -311,7 +311,7 @@ __aicore__ inline __gm__ T* ForeachPowList<T>::GetTensorAddr(GM_ADDR TensorsPtr,
     return (reinterpret_cast<__gm__ T*>(*(tensorPtr + index))) + offset;
 }
 template <typename T>
-__aicore__ inline __gm__ uint64_t ForeachPowList<T>::GetTmpBufferUBSize()
+__aicore__ inline uint64_t ForeachPowList<T>::GetTmpBufferUBSize()
 {
     if (std::is_same<T, float>::value) {
         return POW_TENSOR_TENSOR_FLOAT_BUFFER_NUM;
