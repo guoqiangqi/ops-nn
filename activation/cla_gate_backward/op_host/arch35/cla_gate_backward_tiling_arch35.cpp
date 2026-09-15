@@ -36,9 +36,6 @@ int64_t ClaGateBackwardTiling::MaxI(int64_t a, int64_t b) { return a > b ? a : b
 
 int64_t ClaGateBackwardTiling::CeilDiv(int64_t a, int64_t b) { return b <= 0 ? 0 : (a + b - 1) / b; }
 
-// A(bytes)：256 字节对齐。
-int64_t ClaGateBackwardTiling::AlignBytesA(int64_t bytes) { return AlignUp(bytes, ALIGN_BYTES); }
-
 // 沿 D 做 ReduceSum(AR) 所需 tmp 字节数。
 int64_t ClaGateBackwardTiling::ReduceTmpBytes(int64_t rows, int64_t headDim)
 {
@@ -59,22 +56,20 @@ int64_t ClaGateBackwardTiling::ReduceTmpAllocBytes(int64_t rows, int64_t headDim
     return AlignUp(MaxI(ReduceTmpBytes(rows, headDim), MIN_REDUCE_TMP_BYTES), MIN_REDUCE_TMP_BYTES);
 }
 
-// logits 每半段：与 kernel 一致，VL 对齐 + 尾部预留一个 VL（256B），防整向量读越界。
-int64_t ClaGateBackwardTiling::ZHalfBytes(int64_t batch)
-{
-    return AlignUp(AlignUp(batch, VEC_LANES_FP32) * DTYPE_BYTES, ALIGN_BYTES_32B) + ALIGN_BYTES;
-}
+// logits 每半段：与 kernel 一致，batch 按 64 lane 对齐后的字节数。
+int64_t ClaGateBackwardTiling::ZHalfBytes(int64_t batch) { return AlignUp(batch, VEC_LANES_FP32) * DTYPE_BYTES; }
 
 int64_t ClaGateBackwardTiling::Fp32BatchBytes(int64_t batch)
 {
-    return MaxI(AlignUp(batch, VEC_LANES_FP32) * static_cast<int64_t>(sizeof(float)), ALIGN_BYTES);
+    // 64 lane 对齐后 *4B 天然为 256B 的整数倍。
+    return AlignUp(batch, VEC_LANES_FP32) * static_cast<int64_t>(sizeof(float));
 }
 
 int64_t ClaGateBackwardTiling::TndUbBytes(int64_t batch, int64_t headDim)
 {
     const int64_t tndElems = batch * headDim;
-    return TND_B16_BUF_NUM * AlignBytesA(tndElems * DTYPE_BYTES) +
-           TND_FP32_BUF_NUM * AlignBytesA(tndElems * static_cast<int64_t>(sizeof(float)));
+    // D=128/256 时 batch*D*sizeof(T) 与 batch*D*sizeof(float) 均天然 256B 对齐，无需再对齐。
+    return TND_B16_BUF_NUM * tndElems * DTYPE_BYTES + TND_FP32_BUF_NUM * tndElems * static_cast<int64_t>(sizeof(float));
 }
 
 int64_t ClaGateBackwardTiling::LogitsUbBytes(int64_t batch)
@@ -190,6 +185,10 @@ ge::graphStatus ClaGateBackwardTiling::ValidateShapeAndGetHeads()
         OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "head_dim", std::to_string(d).c_str(),
                                   (std::to_string(HEAD_DIM_128) + " or " + std::to_string(HEAD_DIM_256)).c_str()),
         return ge::GRAPH_FAILED);
+    OP_CHECK_IF(n > HEAD_NUM_MAX,
+                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "head_num", std::to_string(d).c_str(),
+                                          (std::to_string(HEAD_NUM_MAX)).c_str()),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(t < 0 || n < 0,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "T/N",
                                                       (std::to_string(t) + "," + std::to_string(n)).c_str(),

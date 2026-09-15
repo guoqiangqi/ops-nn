@@ -86,7 +86,6 @@ private:
     static int64_t AlignUp(int64_t value, int64_t align);
     static int64_t MaxI(int64_t a, int64_t b);
     static int64_t CeilDiv(int64_t a, int64_t b);
-    static int64_t AlignBytesA(int64_t bytes);
     static int64_t ReduceTmpBytes(int64_t rows, int64_t headDim);
     static int64_t ReduceTmpAllocBytes(int64_t rows, int64_t headDim);
     static int64_t ZHalfBytes(int64_t batch);
@@ -109,10 +108,6 @@ private:
     static constexpr int64_t MIN_COPY_BYTES = 4 * 1024;
     // UB 预留。
     static constexpr int64_t UB_RESERVED_BYTES = 8 * 1024;
-    // 256B（向量寄存器宽度）对齐粒度。
-    static constexpr int64_t ALIGN_BYTES = 256;
-    // 32B 对齐粒度（与 kernel AlignUpI(..., 32) 一致）。
-    static constexpr int64_t ALIGN_BYTES_32B = 32;
     // ReduceSum(AR) tmp 最小分配字节数。
     static constexpr int64_t MIN_REDUCE_TMP_BYTES = 32;
     // FP32 lane 数 = 256B / 4B。
@@ -124,6 +119,7 @@ private:
     // 支持的 head_dim（归约轴 D）。
     static constexpr int64_t HEAD_DIM_128 = 128;
     static constexpr int64_t HEAD_DIM_256 = 256;
+    static constexpr int64_t HEAD_NUM_MAX = 128;
     // 输入张量维度：三路 attention 为 [T, N, D]，gate logits 为 [T, N]。
     static constexpr size_t TND_DIM_NUM = 3;
     static constexpr size_t GATE_LOGITS_DIM_NUM = 2;

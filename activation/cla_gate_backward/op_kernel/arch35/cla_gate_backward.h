@@ -11,36 +11,6 @@
 /*!
  * \file cla_gate_backward.h
  * \brief ClaGateBackward RegBase kernel for Ascend 950 (DAV3510 / arch35).
- *
- * 完全对齐《详设》第一节（核内切分：batch 同时是搬运与计算粒度，无搬运比 x）与第二节（buffer 设计）：
- *
- *   buffer 清单（batch 为一次搬运/计算的 TN，D 为 head_dim）：
- *     inQueZ（上 Zg / 下 Zl，不开 db）：        2 * (batch * 2B)，VL 对齐 + 预留一个 VL
- *     inQueGradMerge（开 db）：                 2db * batch * D * 2B
- *     inQueO（上 Og / 下 Ol，开 db）：           2 * 2db * batch * D * 2B
- *     outQueGradO（上 dOg / 下 dOl，开 db）：    2 * 2db * batch * D * 2B
- *     outQueGradZ（上 dZg / 下 dZl，不开 db）：  2 * (batch * 2B)，VL 对齐 + 预留一个 VL
- *     sigmoidBuf0 / sigmoidBuf1：               batch * 4B
- *     gradMergeFp32：                           batch * D * 4B
- *     OutFp32（Og/Ol 的 cast 与 G*O 串行复用）：  batch * D * 4B
- *     globalReduceResBuf / localReduceResBuf：  batch * 4B
- *     reduceTmpBuf（g/l 串行复用一份）：          GetReduceSumMaxMinTmpSize(batch)
- *
- *   执行逻辑（详设第二节）：
- *     for 核内循环次数（头核/尾核各由 tiling 下发一套 loopCount 与每轮 TN）:
- *       搬入 G[batch*D]、zg[batch]、zl[batch]、Og[batch*D]、Ol[batch*D]
- *       gradMergeFp32 = cast(inQueGradMerge)              # 整 batch
- *       sigmoidBuf0/1 = sigmoid(zg/zl)                    # 整 batch，算子内重算
- *       outQueGradO[0:half] = cast(gradMergeFp32 * brc(sigmoidBuf0))   # g 路
- *       outQueGradO[half:  ] = cast(gradMergeFp32 * brc(sigmoidBuf1))  # l 路
- *       搬出 outQueGradO                                  # 提前搬出，与后续 reduce 计算重叠
- *       OutFp32 = cast(Og); OutFp32 *= gradMergeFp32; globalReduceResBuf = ReduceSum(OutFp32)
- *       OutFp32 = cast(Ol); OutFp32 *= gradMergeFp32; localReduceResBuf  = ReduceSum(OutFp32)
- *       outQueGradZ[0:half] = cast((1-sigmoidBuf0) * sigmoidBuf0 * globalReduceResBuf)
- *       outQueGradZ[half:  ] = cast((1-sigmoidBuf1) * sigmoidBuf1 * localReduceResBuf)
- *       搬出 outQueGradZ（两个）
- *
- * 全程 FP32 域计算；D 维归约固定顺序（ReduceSum AR），保证确定性。
  */
 
 #ifndef CLA_GATE_BACKWARD_ARCH35_H_
@@ -52,14 +22,8 @@
 namespace ClaGateBackwardOps {
 using namespace AscendC;
 
-// double buffer 的开与不开由 pipe->InitBuffer 的 buffer 数决定（2=双缓冲，1=单缓冲）；
-// TQue 模板的第二个参数是队列深度（可同时 EnQue 的元素个数），与 db 无关，这里统一取 1。
 constexpr int64_t DB_BUFFER = 2;
 constexpr int64_t SINGLE_BUFFER = 1;
-// 一个向量寄存器宽度（arch35: 256B）。小 buffer（logits / sigmoid / reduce）必须放大到
-// 至少一个 VL，否则底层整向量访问会越界 UB。
-constexpr int64_t MIN_VEC_BYTES = 256;
-// FP32 lane 数 = 256B / 4B。
 constexpr int64_t VEC_LANES_FP32 = 64;
 
 #ifdef __CCE_AICORE__
@@ -101,22 +65,14 @@ public:
         gradGlobalGateLogitsOutGm_.SetGlobalBuffer((__gm__ T*)gradGlobalGateLogitsOut, gateTotal);
         gradLocalGateLogitsOutGm_.SetGlobalBuffer((__gm__ T*)gradLocalGateLogitsOut, gateTotal);
 
-        // 队列每半段（上/下）元素数与字节数；tndHalfElems_ 同时是上/下半段的数组步长。
-        tndHalfElems_ = batch_ * headDim_; // batch*D
-        const int64_t tndHalfBytes = AlignUpI(tndHalfElems_ * (int64_t)sizeof(T), 32);
-        // RegBase 整向量访问：FP32 lane 数按 VL(=64) 上取整，buffer 至少一个向量寄存器宽度。
+        tndHalfElems_ = batch_ * headDim_;
+        const int64_t tndHalfBytes = tndHalfElems_ * (int64_t)sizeof(T);
         const int64_t batchVecElems = AlignUpI(batch_, VEC_LANES_FP32);
-        // logits 每半段：VL 对齐 + 尾部预留一个 VL（DIST_UNPACK_B16 整向量访问），
-        // 保证第二路起点 32B 对齐且最后一次整向量读不越界。
-        const int64_t zHalfBytes = AlignUpI(batchVecElems * (int64_t)sizeof(T), 32) + MIN_VEC_BYTES;
+        const int64_t zHalfBytes = batchVecElems * (int64_t)sizeof(T);
         zHalfElems_ = zHalfBytes / (int64_t)sizeof(T);
-        // FP32 细算区 / 结果区：VL 对齐且至少一个 VL。
-        const int64_t fp32BatchBytes = MaxI(batchVecElems * (int64_t)sizeof(float), MIN_VEC_BYTES);
-        const int64_t tndFp32BatchBytes = AlignUpI(batch_ * headDim_ * (int64_t)sizeof(float), 32);
+        const int64_t fp32BatchBytes = batchVecElems * (int64_t)sizeof(float);
+        const int64_t tndFp32BatchBytes = batch_ * headDim_ * (int64_t)sizeof(float);
 
-        // 搬入 / 搬出队列。db 开关由 InitBuffer 的 buffer 数控制，按详设：
-        //   开 db：inQueGradMerge / inQueO / outQueGradO（DB_BUFFER=2）
-        //   不开 db：inQueZ / outQueGradZ（SINGLE_BUFFER=1）
         pipe->InitBuffer(inQueGradMerge_, DB_BUFFER, tndHalfBytes);
         pipe->InitBuffer(inQueO_, DB_BUFFER, tndHalfBytes * 2);
         pipe->InitBuffer(inQueZ_, SINGLE_BUFFER, zHalfBytes * 2);
@@ -125,12 +81,11 @@ public:
 
         // 计算用 buffer。
         pipe->InitBuffer(gradMergeFp32_, tndFp32BatchBytes); // 整 batch cast 结果
-        pipe->InitBuffer(outFp32_, tndFp32BatchBytes);  // Og/Ol cast 与 G*O 串行复用（详设单份 OutFp32）
-        pipe->InitBuffer(sigmoidGBuf_, fp32BatchBytes); // s_g
-        pipe->InitBuffer(sigmoidLBuf_, fp32BatchBytes); // s_l
-        pipe->InitBuffer(reduceGBuf_, fp32BatchBytes);  // Σ_d G*Og
-        pipe->InitBuffer(reduceLBuf_, fp32BatchBytes);  // Σ_d G*Ol
-        // ReduceSum(AR) 的 tmp 空间：g/l 两路归约串行复用同一份（详设单份 reduceTmpBuf）。
+        pipe->InitBuffer(outFp32_, tndFp32BatchBytes);       // Og/Ol cast 与 G*O 串行复用
+        pipe->InitBuffer(sigmoidGBuf_, fp32BatchBytes);      // s_g
+        pipe->InitBuffer(sigmoidLBuf_, fp32BatchBytes);      // s_l
+        pipe->InitBuffer(reduceGBuf_, fp32BatchBytes);       // Σ_d G*Og
+        pipe->InitBuffer(reduceLBuf_, fp32BatchBytes);       // Σ_d G*Ol
         reduceTmpBytes_ = AlignUpI(MaxI(tilingData_->reduceTmpSize, 32), 32);
         pipe->InitBuffer(reduceTmpBuf_, reduceTmpBytes_);
     }
@@ -150,7 +105,6 @@ public:
             return;
         }
 
-        // 详设第一节：核内循环次数与每轮 TN 数由 tiling 下发，头核（多 1 个 TN）与尾核各一套。
         const bool isHeadCore = blockIdx_ < extraCoreCount;
         const int64_t loopCount = isHeadCore ? tilingData_->headCoreLoopCount : tilingData_->tailCoreLoopCount;
         const int64_t perLoop = isHeadCore ? tilingData_->headCoreHeadsPerLoop : tilingData_->tailCoreHeadsPerLoop;
@@ -158,10 +112,6 @@ public:
             return;
         }
 
-        // 详设第二节执行逻辑：核内循环，每轮 搬入 → 算 dO → 搬出 dO → reduce/算 dZ → 搬出 dZ。
-        // double buffer 由 InitBuffer 的 buffer 数自动开启（TND 队列 2、logits 队列 1），
-        // 不需要显式 preload；框架在相邻阶段/轮次之间自动重叠 MTE2/V/MTE3。
-        // 按详设把 outQueGradO 的搬出提前到 reduce 之前，使 MTE3(dO) 与 V(reduce+dZ) 重叠。
         int64_t off = coreStart;
         for (int64_t i = 0; i < loopCount; ++i) {
             const int64_t cur = MinI(perLoop, coreHeads - i * perLoop);
@@ -178,7 +128,6 @@ public:
     }
 
 private:
-    // 详设第二节：一轮搬入 G[xTND]、zg[xTN]、zl[xTN]、Og[xTND]、Ol[xTND]。
     __aicore__ inline void CopyIn(int64_t headOffset, int64_t curHeads)
     {
         CopyInTnd(headOffset, curHeads);
@@ -217,8 +166,6 @@ private:
         inQueZ_.EnQue(zInput);
     }
 
-    // 详设第二节：算 dO 并【提前搬出】outQueGradO（在 reduce 循环之前）。
-    // ① gradMergeFp32 = cast(G)；② 算子内重算 sigmoid；③ 广播乘得两路 dO 并 EnQue 供 MTE3 搬出。
     __aicore__ inline void ComputeGradO(int64_t curBatch)
     {
         LocalTensor<T> gradLocal = inQueGradMerge_.DeQue<T>();
@@ -234,26 +181,21 @@ private:
         LocalTensor<float> sigmoidG = sigmoidGBuf_.Get<float>();
         LocalTensor<float> sigmoidL = sigmoidLBuf_.Get<float>();
 
-        // ① gradMergeFp32 = cast(G)，整 batch 一次。
         Cast(gradFp32, gradLocal, RoundMode::CAST_NONE, static_cast<uint32_t>(curBatch * headDim_));
 
-        // ② 算子内重算 sigmoid：s_g / s_l，整 batch 一次。
         SigmoidImpl(sigmoidG, sigmoidL, globalLogitsLocal, localLogitsLocal, static_cast<uint32_t>(curBatch));
         PipeBarrier<PIPE_V>();
 
-        // ③ d_O 支路：整 batch 广播乘并 cast 回输入 dtype。
         BroadcastMulCast(gradGlobalAttnOutLocal, gradFp32, sigmoidG, curBatch);
         BroadcastMulCast(gradLocalAttnOutLocal, gradFp32, sigmoidL, curBatch);
         PipeBarrier<PIPE_V>();
 
-        // 搬出 outQueGradO：提前 EnQue，使 MTE3(dO) 与后续 reduce 的向量计算重叠。
         outQueGradO_.EnQue(dOut);
 
         inQueGradMerge_.FreeTensor(gradLocal);
         inQueZ_.FreeTensor(zInput);
     }
 
-    // 详设第二节：④ cast O → 乘 G → 沿 D 归约（g/l 串行复用同一份 OutFp32 与 reduceTmp）；⑤ 组合 dZ 并 EnQue。
     __aicore__ inline void ComputeGradZ(int64_t curBatch)
     {
         LocalTensor<T> outInput = inQueO_.DeQue<T>();
@@ -284,7 +226,7 @@ private:
         AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, false>(reduceG, outFp32, workBuf, srcShape, false);
         PipeBarrier<PIPE_V>();
 
-        // l 路（复用 OutFp32 与 workBuf）
+        // l 路
         Cast(outFp32, localAttnLocal, RoundMode::CAST_NONE, cntElems);
         PipeBarrier<PIPE_V>();
         Mul(outFp32, outFp32, gradFp32, cntElems);
@@ -292,7 +234,6 @@ private:
         AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, false>(reduceL, outFp32, workBuf, srcShape, false);
         PipeBarrier<PIPE_V>();
 
-        // ⑤ d_z 支路：整 batch 组合 (1-s)*s*r 并 cast 回输入 dtype。
         WriteGateGrad(gradGlobalGateLogitsOutLocal, gradLocalGateLogitsOutLocal, sigmoidG, sigmoidL, reduceG, reduceL,
                       static_cast<uint32_t>(curBatch));
         PipeBarrier<PIPE_V>();
@@ -301,8 +242,6 @@ private:
         inQueO_.FreeTensor(outInput);
     }
 
-    // 搬出 dO（由 Process 在
-    //  之前调用，与 reduce 重叠）。
     __aicore__ inline void CopyOutGradO(int64_t headOffset, int64_t curHeads)
     {
         LocalTensor<T> dOut = outQueGradO_.DeQue<T>();
@@ -314,7 +253,6 @@ private:
         outQueGradO_.FreeTensor(dOut);
     }
 
-    // 搬出 dZ。
     __aicore__ inline void CopyOutGradZ(int64_t headOffset, int64_t curHeads)
     {
         LocalTensor<T> dZOut = outQueGradZ_.DeQue<T>();
@@ -325,8 +263,6 @@ private:
         outQueGradZ_.FreeTensor(dZOut);
     }
 
-    // SigmoidImpl：RegBase 实现 s = 1 / (1 + exp(-z))，FP32 域。z 为 T，解包为 FP32 lane。
-    // s_g / s_l 分别写 sigmoidG / sigmoidL（各自 32B 对齐 base，避免非对齐第二路越界）。
     __aicore__ inline void SigmoidImpl(LocalTensor<float>& sigmoidG, LocalTensor<float>& sigmoidL,
                                        LocalTensor<T>& globalLogitsLocal, LocalTensor<T>& localLogitsLocal,
                                        uint32_t logitsCount)
