@@ -94,10 +94,6 @@ private:
     __aicore__ inline void ComputeSingleArgmax(__local_mem__ T* xSrcBase, int64_t rowStride, int64_t planeStride,
                                                int64_t curKW, int64_t curKH, int64_t curKD, int64_t curOriginIndex,
                                                int64_t argmaxOffset);
-    __aicore__ inline void ForwardWholeTile();
-    __aicore__ inline void ComputeMultiWindowArgmax(__ubuf__ T* xTileAddr, int64_t tileElemBase, int64_t flatBase,
-                                                    int64_t curKW, int64_t curKH, int64_t curKD, int64_t groupW,
-                                                    int64_t argmaxStoreBase);
     __aicore__ inline void InitMergeBuffer(int64_t argmaxOffset, int64_t initIndex);
     __aicore__ inline void CopyInMultiRows_3D(int64_t offset, int64_t blockLen, int64_t blockCount, int64_t loopD);
     __aicore__ inline void CopyInSingleRow_3D(int64_t offset, int64_t blockLen);
@@ -200,7 +196,6 @@ private:
     int64_t isBigKernel_ = 0;
     int64_t maxCount_ = 0;
     // 整图驻留：前向每 n 一次整图 DMA，窗口直接在驻留 tile 上寻址
-    int64_t isWholeTileResident_ = 0;
 
     // 正向阶段偏移
     int64_t highInputOffset_ = 0;
@@ -295,7 +290,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     if (isBigKernel_) {
         maxCount_ = tilingData_.base.inputBufferSize / sizeof(T);
     }
-    isWholeTileResident_ = 0;
     // P0-39: inputQue_ 亦深度 1 —— 驻留档每 tile 仅一次拷贝、逐窗档每窗一次，
     // Alloc→EnQue→DeQue→compute→Free 同迭代串行完成；与 backward 同理死保留
     // 移除（先例同 CastWorkspaceToOutput 尾遍）。逐窗档跨窗 MTE2∥VEC 重叠的
@@ -458,24 +452,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     vlT1_ = 256 / sizeof(T);       // VReg 容量（以 T 元素数计）
     argmaxBufferSize_ = tilingData_.base.argmaxBufferSize;
 
-    // 驻留判定（两档等值编码，tiling TryPlaneSplit 写入 inputBufferSize）：
-    //   未切分: inputBufferSize == 整平面 DHW×cAligned×bytes（A1 历史语义）
-    //   切分(M2): inputBufferSize == rfWorst×H×W×cAligned×bytes（halo 驻留档）；
-    //             不等值 → 逐窗档（kvWindowBytes，M1 语义）
-    // 判定用本 tile 实际 rfD（尾 tile 更小 → 等值失败 → 逐窗回退，正确降级）。
-    // P0-26 已破案关闭：N==1/单 loop 安全门随一行修复删除（详见 §16）。
-    if (isBigKernel_) {
-        const int64_t planeBytes = tilingData_.base.dOutput * tilingData_.base.hOutput *
-                                   tilingData_.base.wOutput * cOutputAligned_ * sizeof(T);
-        // M3: RF 等值判定用本 tile 三维感受野（尾 tile 任一轴更小 → 等值失败
-        // → 逐窗回退，正确降级；tiling 写入的是满 tile rfWorst 三轴乘积）
-        const int64_t rfBytes = (rfDEnd_ - rfDStart_) * (rfHEnd_ - rfHStart_) * (rfWEnd_ - rfWStart_) *
-                                cOutputAligned_ * sizeof(T);
-        isWholeTileResident_ = (tilingData_.base.inputBufferSize == planeBytes ||
-                                tilingData_.base.inputBufferSize == rfBytes) ?
-                                   1 :
-                                   0;
-    }
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
@@ -608,73 +584,18 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         const int64_t ubRowPitch = rfW * cOutputAligned_;            // fp32 元素
         const int64_t gmRowPitch = tilingData_.base.wOutput * cDim_; // fp32 元素
         const int64_t dPlaneJump = (tilingData_.base.hOutput - rfH) * gmRowPitch;
-        // M3-3: D 向独占行 = 本 tile RF 与相邻 tile RF 均不交叠的行区间
-        // [prevRfEnd, nextRfStart)（局部坐标）；首 tile 前界=0，末 tile 后界=rfD。
-        // 独占行直写（免原子），前后 halo 行原子加（与相邻核合并）。
-        // H/W 切分时交叠判断需二维，保守仅 D 轴免原子（H/W halo 占比小）。
-        // SE 对齐实验（可回退）：M3-3 独占行直写禁用 —— 全部行原子加（库形态）。
-        // exclStart/exclEnd 置 0 → 下方两个直写循环体为空 → 全行走原子循环。
-        // 独占区推导逻辑保留（对照/回退只需删此行短路）。
-        int64_t exclStart = 0;
-        int64_t exclEnd = 0;
-        const bool dSplit = pDOuter_ > 1;
-        const bool hwSplit = tilingData_.pHOuter > 1 || tilingData_.pWOuter > 1;
-        if (dSplit && !hwSplit && false) {
-            const int64_t sD = tilingData_.base.dStride;
-            const int64_t padD = tilingData_.base.padD;
-            if (dAxisIndex_ > 0) {
-                // 前界 = 前一 tile RF 终点（= 本 tile 首窗前一窗的输入终点，clip）
-                int64_t prevRfEnd = (dArgmaxActualStart_ - 1) * sD - padD + tilingData_.base.dKernel;
-                prevRfEnd = prevRfEnd < tilingData_.base.dOutput ? prevRfEnd : tilingData_.base.dOutput;
-                exclStart = prevRfEnd - rfDStart_;
-                if (exclStart > rfD) {
-                    exclStart = rfD;
-                }
-                if (exclStart < 0) {
-                    exclStart = 0;
-                }
-            }
-            if (dAxisIndex_ < pDOuter_ - 1) {
-                // 后界 = 下一 tile RF 起点
-                int64_t nextRfStart = (dArgmaxActualStart_ + dArgmaxActual_) * sD - padD;
-                nextRfStart = nextRfStart > 0 ? nextRfStart : 0;
-                exclEnd = nextRfStart - rfDStart_;
-                if (exclEnd > rfD) {
-                    exclEnd = rfD;
-                }
-            } else {
-                exclEnd = rfD;
-            }
-            if (exclEnd < exclStart) {
-                exclEnd = exclStart;
-            }
-        }
-        const int64_t exclRowStart = exclStart * rfH;
-        const int64_t exclRowEnd = exclEnd * rfH;
+        // SE 对齐：M3-3 独占行直写已删（性能实测代价 <7%，e2c5b2231 对照数据）
+        // —— 全部行原子加（库形态，adaptive_max_pool3d_grad_normal.h:509 同款）。
         if (splitB16) {
             LocalTensor<float> yLocalF = yLocal.template ReinterpretCast<float>();
-            // 独占行直写（免原子）
-            for (int64_t r = exclRowStart; r < exclRowEnd; ++r) {
-                DataCopyPad(workspaceGm_[gmOff + r * gmRowPitch + (r / rfH) * dPlaneJump], yLocalF[r * ubRowPitch], extParams);
-            }
-            // 前后 halo 行原子加（与相邻核合并）
             SetAtomicAdd<float>();
-            for (int64_t r = 0; r < exclRowStart; ++r) {
-                DataCopyPad(workspaceGm_[gmOff + r * gmRowPitch + (r / rfH) * dPlaneJump], yLocalF[r * ubRowPitch], extParams);
-            }
-            for (int64_t r = exclRowEnd; r < rowCnt; ++r) {
+            for (int64_t r = 0; r < rowCnt; ++r) {
                 DataCopyPad(workspaceGm_[gmOff + r * gmRowPitch + (r / rfH) * dPlaneJump], yLocalF[r * ubRowPitch], extParams);
             }
             SetAtomicNone();
         } else {
-            for (int64_t r = exclRowStart; r < exclRowEnd; ++r) {
-                DataCopyPad(yGm_[gmOff + r * gmRowPitch + (r / rfH) * dPlaneJump], yLocal[r * ubRowPitch], extParams);
-            }
             SetAtomicAdd<T>();
-            for (int64_t r = 0; r < exclRowStart; ++r) {
-                DataCopyPad(yGm_[gmOff + r * gmRowPitch + (r / rfH) * dPlaneJump], yLocal[r * ubRowPitch], extParams);
-            }
-            for (int64_t r = exclRowEnd; r < rowCnt; ++r) {
+            for (int64_t r = 0; r < rowCnt; ++r) {
                 DataCopyPad(yGm_[gmOff + r * gmRowPitch + (r / rfH) * dPlaneJump], yLocal[r * ubRowPitch], extParams);
             }
             SetAtomicNone();
@@ -790,15 +711,9 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                        static_cast<uint32_t>(argmaxBufferSize_ / sizeof(INDEX_T)));
     PipeBarrier<PIPE_ALL>();
 
-    // SE 对齐实验（可回退）：M2 驻留前向路径禁用 —— 恒走逐窗流式（库形态）。
-    // tiling 侧两档编码不动（inputBufferSize 可能发驻留档的 rfTileBytes，
-    // 逐窗路径用超大 buffer 依然正确：maxCount_ 更宽松只是更多窗口走 NoSplit；
-    // 池 sizing 由 backward y-tile 主导，不变）。性能对照后决定去留。
-    if (false && isWholeTileResident_) {
-        ForwardWholeTile();
-        return;
-    }
-
+    // SE 对齐：M2 驻留前向已删（性能实测代价 <10%，主力族无感，e2c5b2231 对照数据）
+    // —— 恒走逐窗流式（库形态，avg_pool/max_pool_v3 同构）。ForwardWholeTile/
+    // ComputeMultiWindowArgmax(A3)/isWholeTileResident_ 全部移除。
     for (int64_t nIdx = 0; nIdx < nOutputActual_; nIdx++) {
         for (int64_t dIdx = 0; dIdx < dArgmaxActual_; dIdx++) {
             for (int64_t hIdx = 0; hIdx < hArgmaxActual_; hIdx++) {
@@ -826,235 +741,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         }
     }
 }
-
-// ==================== ForwardWholeTile ====================
-// A1/A2 整图驻留：每个 n 只做一次整图 DMA（[D][H][W][cAligned] 布局，逐行 C 对齐
-// padding），窗口扫描直接在驻留 tile 上寻址 —— 砍掉逐窗搬运（overlap 因子冗余）
-// 与逐窗 PipeBarrier。窗口必为 tile 子集（CalcKernelSize 已按输入裁剪），恒走
-// NoSplit 语义（MERGE=false）。
-
-template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::ForwardWholeTile()
-{
-    // P0-39 M3: 驻留 tile 布局 = 三维 RF [rfD][rfH][rfW][cAligned]；
-    // 未切分 rfX == 全平面 dims —— 与历史值恒等（零回归）。GM 跨距仍按全量 cDim_。
-    const int64_t rowStride = (rfWEnd_ - rfWStart_) * cOutputAligned_;
-    const int64_t planeStride = (rfHEnd_ - rfHStart_) * rowStride;
-    const int64_t inHw = tilingData_.base.hOutput * tilingData_.base.wOutput;
-    const int64_t inW = tilingData_.base.wOutput;
-    const int64_t rfD = rfDEnd_ - rfDStart_;
-    const int64_t rfH = rfHEnd_ - rfHStart_;
-    const int64_t rfW = rfWEnd_ - rfWStart_;
-
-    // 多窗打包（A3，P0-35 复活后全 dtype 验证通过）：模式生成走 shipped
-    // GenGatherIndexTwoDim + LoadAlign，掩码一律 CreateMask<ALL>（坑账 #12：
-    // b16 域 UpdateMask 打包路径失效）。
-    constexpr int64_t vlIdxA3 = platform::GetVRegSize() / sizeof(int32_t);
-    const int64_t wFactorRaw = vlIdxA3 / cOutputActual_;
-    // P0-36 扩展档 3：+C=16（wFactor=4）——P0-32 的 4 窗失败属坏掩码时代，
-    // CreateMask 后复测。门控收敛为：VALID + 满组（wFactorRaw*C == 64）+ 多窗。
-    const bool a3On = (!isPad_) && (wFactorRaw * cOutputActual_ == vlIdxA3) && (wArgmaxActual_ >= 2);
-    const int64_t wFactor = a3On ? wFactorRaw : 1;
-
-    for (int64_t nIdx = 0; nIdx < nOutputActual_; nIdx++) {
-        // P0-26 根因修复：n 步长 = D×H×W（原误用 inHw=H×W，N==1 时 nOffset 恒 0
-        // 而隐形；N>1 驻留时 core 1 从 flat=H*W 处读 x → argmax 全错位——
-        // 指纹：diff 全在 n≥1 区、值对位置错、58=2×29 通道、99.5804% 精确吻合）
-        const int64_t nOffset = (nAxisIndex_ * nOutputActual_ + nIdx) * tilingData_.base.dOutput * inHw;
-        // P0-39 M3: 驻留范围 = 三维感受野盒 [rfDStart_,rfDEnd_)×[rfHStart_,rfHEnd_)
-        // ×[rfWStart_,rfWEnd_)。tile 布局 [rfD][rfH][rfW][cAligned]，DMA 三轴
-        // 参数 = rfD/rfH/rfW，GM 基址 = 三维 RF 起点（P0-26 偏移单位律：
-        // D 项 ×inHw、H 项 ×inW、W 项直取）。
-        const int64_t tileInOffset =
-            (nOffset + rfDStart_ * inHw + rfHStart_ * inW + rfWStart_) * cDim_ + cAxisGradOffset_;
-        // 整 tile 当作一个"全尺寸窗口"走已验证的 LoopMode DMA（字节精确行距，
-        // 兼容 C 非 32B 块对齐；CopyInMultiRows_3D 的 dst 行距 = blockLen*cOutputAligned_）
-        CopyInMultiRows_3D(tileInOffset, rfW, rfH, rfD);
-        LocalTensor<T> xLocal = inputQue_.template DeQue<T>();
-        __local_mem__ T* xTileAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
-        // 命题6（P0-26 纪律，第五案修正）：扫描寻址 = tile 本地 flat —— 必须逐轴
-        // 重组（全局 origin 各轴减 rfXStart 后按 tile 步长 rfH·rfW/rfW 重排），
-        // 不能做 flat 减法（隐含全局步长 inHw/inW，D-only 时 rfH==hOutput 隐形，
-        // H/W 切分下 winBase 指向错误行 → 扫描错数据 → argmax 全错）。
-        // argmax 存储值 = 全局 flat（反向 gather 依赖）。未切分时 rf 步长 ==
-        // 全局步长 → 本地 == 全局，历史路径逐值不变。
-        const int64_t tilePlane = rfH * rfW; // tile 内 D 平面步长（区别于全局 inHw）
-        for (int64_t dIdx = 0; dIdx < dArgmaxActual_; dIdx++) {
-            for (int64_t hIdx = 0; hIdx < hArgmaxActual_; hIdx++) {
-                if (a3On) {
-                    // 满组走多窗打包；不满组（count<64）部分激活谓词语义未验证，
-                    // 尾组逐窗回退单窗路径（见 review 文档）
-                    for (int64_t wBase = 0; wBase < wArgmaxActual_; wBase += wFactor) {
-                        if (wArgmaxActual_ - wBase >= wFactor) {
-                            int64_t curKD = 0;
-                            int64_t curKH = 0;
-                            int64_t curKW = 0;
-                            int64_t curInOffset = 0;
-                            int64_t curOriginIndex = 0;
-                            CalcKernelSize(nIdx, dIdx, hIdx, wBase, curKD, curKH, curKW, curInOffset, curOriginIndex);
-                            if (curKD <= 0 || curKH <= 0 || curKW <= 0) {
-                                continue;
-                            }
-                            const int64_t storeBase = ((nIdx * dArgmaxActual_ + dIdx) * hArgmaxActual_ + hIdx) *
-                                                          wArgmaxActual_ +
-                                                      wBase;
-                            const int64_t oD0 = curOriginIndex / inHw;
-                            const int64_t rem0 = curOriginIndex % inHw;
-                            const int64_t tileElemBase =
-                                ((oD0 - rfDStart_) * rfH + (rem0 / inW - rfHStart_)) * rfW +
-                                (rem0 % inW - rfWStart_);
-                            ComputeMultiWindowArgmax((__ubuf__ T*)xTileAddr, tileElemBase * cOutputAligned_,
-                                                      curOriginIndex, curKW, curKH, curKD, wFactor,
-                                                      storeBase * cOutputActual_);
-                            continue;
-                        }
-                        for (int64_t wIdx = wBase; wIdx < wArgmaxActual_; wIdx++) {
-                            int64_t curKD = 0;
-                            int64_t curKH = 0;
-                            int64_t curKW = 0;
-                            int64_t curInOffset = 0;
-                            int64_t curOriginIndex = 0;
-                            CalcKernelSize(nIdx, dIdx, hIdx, wIdx, curKD, curKH, curKW, curInOffset, curOriginIndex);
-                            if (curKD <= 0 || curKH <= 0 || curKW <= 0) {
-                                continue;
-                            }
-                            int64_t bufferOffset = ((nIdx * dArgmaxActual_ + dIdx) * hArgmaxActual_ + hIdx) *
-                                                       wArgmaxActual_ +
-                                                   wIdx;
-                            bufferOffset = bufferOffset * cOutputActual_;
-                            const int64_t oD1 = curOriginIndex / inHw;
-                            const int64_t rem1 = curOriginIndex % inHw;
-                            const int64_t winLocal1 =
-                                ((oD1 - rfDStart_) * rfH + (rem1 / inW - rfHStart_)) * rfW + (rem1 % inW - rfWStart_);
-                            __local_mem__ T* winBase = xTileAddr + winLocal1 * cOutputAligned_;
-                            ComputeSingleArgmax<false>(winBase, rowStride, planeStride, curKW, curKH, curKD,
-                                                       curOriginIndex, bufferOffset);
-                        }
-                    }
-                    continue;
-                }
-                for (int64_t wIdx = 0; wIdx < wArgmaxActual_; wIdx++) {
-                    int64_t curKD = 0;
-                    int64_t curKH = 0;
-                    int64_t curKW = 0;
-                    int64_t curInOffset = 0;
-                    int64_t curOriginIndex = 0;
-                    CalcKernelSize(nIdx, dIdx, hIdx, wIdx, curKD, curKH, curKW, curInOffset, curOriginIndex);
-                    if (curKD <= 0 || curKH <= 0 || curKW <= 0) {
-                        continue;
-                    }
-                    int64_t bufferOffset = ((nIdx * dArgmaxActual_ + dIdx) * hArgmaxActual_ + hIdx) * wArgmaxActual_ +
-                                           wIdx;
-                    bufferOffset = bufferOffset * cOutputActual_;
-                    const int64_t oD2 = curOriginIndex / inHw;
-                    const int64_t rem2 = curOriginIndex % inHw;
-                    const int64_t winLocal2 =
-                        ((oD2 - rfDStart_) * rfH + (rem2 / inW - rfHStart_)) * rfW + (rem2 % inW - rfWStart_);
-                    __local_mem__ T* winBase = xTileAddr + winLocal2 * cOutputAligned_;
-                    ComputeSingleArgmax<false>(winBase, rowStride, planeStride, curKW, curKH, curKD, curOriginIndex,
-                                               bufferOffset);
-                }
-            }
-        }
-        inputQue_.template FreeTensor<T>(xLocal);
-        PipeBarrier<PIPE_ALL>();
-    }
-}
-
-// ==================== ComputeMultiWindowArgmax ====================
-// A3 多窗口打包（库内参照 max_pool_with_argmax_v3_nhwc_small_c.h GatherImpl）：
-// lanes = [groupW 个相邻输出 w 窗][C]，一次 kD×kH×kW 扫描同时算 groupW 个窗口的
-// argmax。基址模式寄存器（gatherPat/flatPat）在本函数内生成并消费（RegTensor&
-// 不得跨函数传参，bisheng 前端会 SEGV）；扫描内每元素仅
-// Adds(标量)；argmax 按 (H,W) 分离跟踪（零 Div），组末一次 StoreUnAlign
-// （组内 [seg][c] 与 argmax 缓存 [w][c] 布局天然一致）。
-// 仅 VALID（无右缘裁剪 → 组内窗口同尺寸）+ 驻留路径调用。
-
-template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::ComputeMultiWindowArgmax(
-    __ubuf__ T* xTileAddr, int64_t tileElemBase, int64_t flatBase, int64_t curKW, int64_t curKH, int64_t curKD,
-    int64_t groupW, int64_t argmaxStoreBase)
-{
-    LocalTensor<INDEX_T> argmaxLocal = argmaxBuff_.template Get<INDEX_T>();
-    __local_mem__ INDEX_T* argmaxAddr = (__local_mem__ INDEX_T*)argmaxLocal.GetPhyAddr();
-    const int64_t inHw = tilingData_.base.hOutput * tilingData_.base.wOutput;
-    const int64_t inW = tilingData_.base.wOutput;
-    // P0-39 M3 修复：驻留 tile 是三维 RF 盒 [rfD][rfH][rfW][cAligned] ——
-    // gather 寻址的行距/平面距必须按 tile 的 rfW/rfH（原用全平面 inW/hOutput，
-    // D-only 切分时 rfW==wOutput 隐形；H/W 切分下寻址错位。"未切分隐形"P0-26 第四案）
-    const int64_t rowStride = (rfWEnd_ - rfWStart_) * cOutputAligned_;
-    const int64_t planeStride = (rfHEnd_ - rfHStart_) * rowStride;
-    const uint32_t count = static_cast<uint32_t>(groupW * cOutputActual_);
-    // 模式生成走 shipped 路径（v3 small_c 同款）：tensor 级 GenGatherIndexTwoDim 写
-    // helpBuf，扫描 scope 内 LoadAlign 装载。寄存器域 Arange/Div 链在本上下文实测
-    // 产出全零（探针 111/112），弃用。
-    //   pat  = seg*wStride*cAlignedC + c  ← TwoDim(cOutputActual_, wStride*cAlignedC, 1, 1)
-    //   flat = seg*wStride               ← TwoDim(cOutputActual_, wStride, 1, 0)
-    LocalTensor<uint32_t> patTensor = helpBuf_.Get<uint32_t>()[0];
-    LocalTensor<uint32_t> flatTensor = helpBuf_.Get<uint32_t>()[64];
-    GatherIndexImpl::GenGatherIndexTwoDim<uint32_t>(
-        static_cast<uint32_t>(cOutputActual_), static_cast<uint32_t>(tilingData_.base.wStride * cOutputAligned_), 1,
-        1, patTensor, 1);
-    GatherIndexImpl::GenGatherIndexTwoDim<uint32_t>(
-        static_cast<uint32_t>(cOutputActual_), static_cast<uint32_t>(tilingData_.base.wStride), 1, 0, flatTensor, 1);
-    PipeBarrier<PIPE_ALL>();
-    __VEC_SCOPE__
-    {
-        // P0-35 根因：UpdateMask<T-b16>(count) 掩码语义在此路径失效（坑账 #3 第三次），
-        // 满组 count==64 时必须用 CreateMask<ALL>（与单窗已验证路径一致，实测 _58 由
-        // FAIL 转 PASS）
-        Reg::MaskReg computeT = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
-        Reg::MaskReg maskU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
-        Reg::MaskReg maskI32 = Reg::CreateMask<int32_t, Reg::MaskPattern::ALL>();
-        Reg::RegTensor<T> xReg, maxReg;
-        Reg::RegTensor<uint32_t> gatherIdx;
-        Reg::RegTensor<uint16_t> gatherIdxU16;
-        Reg::RegTensor<int32_t> idxReg, candIdx;
-        Reg::RegTensor<uint32_t> patLocal, flatLocal;
-        Reg::MaskReg gtMask, nanMask, updMask;
-        PoolUtils::Compute::DuplicateNegInfReg<T>(maxReg);
-        Reg::LoadAlign(patLocal, (__ubuf__ uint32_t*)patTensor.GetPhyAddr());
-        Reg::LoadAlign(flatLocal, (__ubuf__ uint32_t*)flatTensor.GetPhyAddr());
-        Reg::Adds(idxReg, (Reg::RegTensor<int32_t>&)flatLocal, static_cast<int32_t>(flatBase), maskI32);
-        for (uint16_t d = 0; d < static_cast<uint16_t>(curKD); d++) {
-            for (uint16_t h = 0; h < static_cast<uint16_t>(curKH); h++) {
-                for (uint16_t w = 0; w < static_cast<uint16_t>(curKW); w++) {
-                    const int64_t elemOff = d * planeStride + h * rowStride + w * cOutputAligned_;
-                    Reg::Adds(gatherIdx, patLocal, static_cast<uint32_t>(tileElemBase + elemOff), maskU32);
-                    if constexpr (std::negation<std::is_same<T, float>>::value) {
-                        // u16 gather 三件套：index 寄存器算完立即消费，不得跨语句存活
-                        AscendC::Reg::Cast<uint16_t, uint32_t, castTraitU32U16>(gatherIdxU16, gatherIdx, maskU32);
-                        AscendC::Reg::Pack(gatherIdxU16, (AscendC::Reg::RegTensor<uint32_t>&)gatherIdxU16);
-                        AscendC::Reg::Gather(xReg, xTileAddr, gatherIdxU16, computeT);
-                    } else {
-                        AscendC::Reg::Gather(xReg, xTileAddr, gatherIdx, computeT);
-                    }
-                    Reg::Compare<T, CMPMODE::NE>(nanMask, xReg, xReg, computeT);
-                    Reg::Compare<T, CMPMODE::GT>(gtMask, xReg, maxReg, computeT);
-                    Reg::MaskXor(updMask, gtMask, nanMask, computeT);
-                    // 值更新走 Reg::Max（v3 GatherImpl:119 同款，免谓词参与）
-                    Reg::Max(maxReg, xReg, maxReg, computeT);
-                    Reg::Adds(candIdx, (Reg::RegTensor<int32_t>&)flatLocal,
-                              static_cast<int32_t>(flatBase + d * inHw + h * inW + w), maskI32);
-                    if constexpr (sizeof(int32_t) / sizeof(T) == 2) {
-                        Reg::MaskReg updMaskB32;
-                        Reg::UnPack(updMaskB32, updMask);
-                        Reg::Select(idxReg, candIdx, idxReg, updMaskB32);
-                    } else {
-                        Reg::Select(idxReg, candIdx, idxReg, updMask);
-                    }
-                }
-            }
-        }
-        Reg::UnalignRegForStore u0;
-        Reg::RegTensor<uint32_t>& idxStoreU32 = (Reg::RegTensor<uint32_t>&)idxReg;
-        __ubuf__ uint32_t* idxDst = (__ubuf__ uint32_t*)(argmaxAddr + argmaxStoreBase);
-        Reg::StoreUnAlign<uint32_t>(idxDst, idxStoreU32, u0, count);
-        Reg::StoreUnAlignPost<uint32_t>(idxDst, u0, 0);
-    }
-    PipeBarrier<PIPE_ALL>();
-}
-
 // ==================== CalcKernelSize ====================
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
