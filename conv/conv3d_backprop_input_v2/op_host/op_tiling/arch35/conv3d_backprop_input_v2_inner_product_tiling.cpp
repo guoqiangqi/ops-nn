@@ -848,11 +848,18 @@ bool Conv3DDXV2InnerProductTiling::IsJointLocalWSplitCapable() const
     return IsLocalWDepthwiseAdmitted() || IsLocalWGroupOneAdmitted();
 }
 
-bool Conv3DDXV2InnerProductTiling::ChooseLocalWTile(uint32_t baseM, uint64_t parallelWork)
+bool Conv3DDXV2InnerProductTiling::ChooseLocalWTile(const L0TilingParams& l0Params)
 {
-    MSplitChoice choice = SelectLocalWSplit(static_cast<uint64_t>(runInfo_.dedx_w), baseM, tilingRunInfo_.m0,
+    if (l0Params.baseM == 0 || l0Params.baseN == 0) {
+        return false;
+    }
+    const uint64_t nCnt = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_cin_g),
+                                             static_cast<uint64_t>(l0Params.baseN));
+    const uint64_t parallelWork = static_cast<uint64_t>(runInfo_.batch_n) * static_cast<uint64_t>(runInfo_.real_g) *
+                                  nCnt;
+    MSplitChoice choice = SelectLocalWSplit(static_cast<uint64_t>(runInfo_.dedx_w), l0Params.baseM, tilingRunInfo_.m0,
                                             parallelWork, static_cast<uint64_t>(coreNum_));
-    if (!choice.enabled || GetLocalWSplitL1Width(baseM) == 0) {
+    if (!choice.enabled || GetLocalWSplitL1Width(l0Params.baseM) == 0) {
         return false;
     }
     localWSplitTileW_ = choice.tileW;
@@ -866,14 +873,7 @@ bool Conv3DDXV2InnerProductTiling::RunLocalWRecompute(L0TilingParams& l0Params, 
     // split-K，但仍调用正常决策以保持状态迁移与通用 API 路径一致。
     (void)CalcKSegment();
     InitBaseMNK(l0Params);
-    if (l0Params.baseM == 0 || l0Params.baseN == 0) {
-        return false;
-    }
-    uint64_t nCnt = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_cin_g),
-                                       static_cast<uint64_t>(l0Params.baseN));
-    uint64_t parallelWork = static_cast<uint64_t>(runInfo_.batch_n) * static_cast<uint64_t>(runInfo_.real_g);
-    parallelWork *= nCnt;
-    if (!ChooseLocalWTile(l0Params.baseM, parallelWork)) {
+    if (!ChooseLocalWTile(l0Params)) {
         return false;
     }
     if (!InitL1Params(l1Params, l0Params)) {
@@ -882,16 +882,17 @@ bool Conv3DDXV2InnerProductTiling::RunLocalWRecompute(L0TilingParams& l0Params, 
     SetSingleCoreInfo(coreParams, l0Params);
     CalStepK(l1Params, l0Params);
     const uint32_t baseMBeforeProtection = l0Params.baseM;
+    const uint32_t baseNBeforeProtection = l0Params.baseN;
     if (!IsL1ParamsValid(l1Params, l0Params)) {
         LegalProtection(l1Params, l0Params);
     }
     if (!IsL1ParamsValid(l1Params, l0Params)) {
         return false;
     }
-    // LegalProtection 可能收缩基本块：需重选 q/tileW 并重算 core/L1 步进，
-    // 保证最终提交的载荷是一个自洽的胜者。
-    if (l0Params.baseM != baseMBeforeProtection) {
-        if (!ChooseLocalWTile(l0Params.baseM, parallelWork)) {
+    // LegalProtection 可能收缩 M/N 基本块：需按最终 baseN 更新并行任务数，
+    // 重选 tileW 并重算 core/L1 步进，保证最终提交的载荷自洽。
+    if (l0Params.baseM != baseMBeforeProtection || l0Params.baseN != baseNBeforeProtection) {
+        if (!ChooseLocalWTile(l0Params)) {
             return false;
         }
         SetSingleCoreInfo(coreParams, l0Params);
