@@ -77,9 +77,15 @@ private:
 
 bool BatchNormGradV3RARSplitCoreR1::IsCapable()
 {
-    // 走RA模板
     if (r0Dim == CONST_ONE) {
-        return false;
+        // 单通道的 R 个元素连续，可等价看成 [coreNum, 1, R/coreNum]。
+        // 每核获得连续 R 段，复用现有归约及 dx kernel；不改变 tensor 的物理布局。
+        // 只接受整除且每段超过一个元素的形态，后续仍检查原有规模和 UB 条件。
+        if (aDim != CONST_ONE || r1Dim % coreNum != 0 || r1Dim / coreNum <= CONST_ONE) {
+            return false;
+        }
+        r0Dim = r1Dim / coreNum;
+        r1Dim = coreNum;
     }
 
     // a轴开核大于1/4
