@@ -9,15 +9,12 @@
  */
 
 #include <iostream>
-#include <vector>
-#include "log/log.h"
 #include <gtest/gtest.h>
 #include "register/op_impl_registry.h"
 #include "platform/platform_infos_def.h"
 #include "ut_op_common.h"
 #include "ut_op_util.h"
-#include "kernel_run_context_facker.h"
-#include "test_cube_util.h"
+#include "kernel_run_context_faker.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "../../../../op_graph/inplace_apply_ftrl_v2_proto.h"
@@ -28,6 +25,7 @@ using namespace ut_util;
 class InplaceApplyFtrlV2TilingTest : public testing::Test {
 protected:
     static void SetUpTestCase() { std::cout << "InplaceApplyFtrlV2TilingTest SetUp" << std::endl; }
+
     static void TearDownTestCase() { std::cout << "InplaceApplyFtrlV2TilingTest TearDown" << std::endl; }
 };
 
@@ -58,7 +56,7 @@ static void DoTilingTest(ge::DataType varDtype, gert::StorageShape& varShape, ge
     auto param = gert::TilingData::CreateCap(8192);
     ASSERT_NE(param, nullptr);
     auto wsHolder = gert::ContinuousVector::Create<size_t>(32);
-    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
+    auto* wsSize = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
     ge::Format fmt = format;
     ge::DataType outDtype = outputDtype == ge::DT_UNDEFINED ? varDtype : outputDtype;
     InplaceApplyFtrlV2UtCompileInfo compileInfo;
