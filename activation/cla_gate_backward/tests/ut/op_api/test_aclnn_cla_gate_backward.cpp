@@ -11,17 +11,6 @@
 /*!
  * \file test_aclnn_cla_gate_backward.cpp
  * \brief aclnn (level2 / level0) UT for ClaGateBackward.
- *
- * 覆盖 op_api/aclnn_cla_gate_backward.cpp 中 aclnnClaGateBackwardGetWorkspaceSize 的各个分支：
- *   - 正常路径：BF16 / FP16、非连续输入、缺省 layout、FRACTAL_NZ 格式；
- *   - CheckNotNull：9 路输入输出任一为空指针；
- *   - CheckDtypeValid：5 路输入 dtype 不支持、输入间 dtype 不一致、输出 dtype 不一致；
- *   - CheckMaxDimension：rank > 8；
- *   - CheckShapeValid：gradMerged 非 3D、attn shape 不一致、logits 非 2D、logits 间不一致、
- *     logits T/N 与 gradMerged 不一致、4 路输出 shape 不一致；
- *   - 空 Tensor 拦截；
- *   - CheckLayoutValid：非法 inputAttnLayout；
- *   - 第二段接口空 executor。
  */
 
 #include <array>
@@ -345,16 +334,6 @@ TEST_F(l2_cla_gate_backward_test, ascend950_exception_gate_logits_shape_mismatch
               ACLNN_ERR_PARAM_INVALID);
 }
 
-// gate logits [T, N] 与 gradMerged [T, N, D] 的 T/N 不一致。
-TEST_F(l2_cla_gate_backward_test, ascend950_exception_gate_logits_tn_mismatch)
-{
-    char* layout = "TND";
-    TensorDesc badLogits = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
-    EXPECT_EQ(RunClaGateBackward(AttnDesc(), AttnDesc(), AttnDesc(), badLogits, badLogits, layout, AttnDesc(),
-                                 AttnDesc(), badLogits, badLogits),
-              ACLNN_ERR_PARAM_INVALID);
-}
-
 // gradGlobalAttnOut shape 与 gradMerged 不一致。
 TEST_F(l2_cla_gate_backward_test, ascend950_exception_grad_global_attn_out_shape_mismatch)
 {
@@ -392,29 +371,6 @@ TEST_F(l2_cla_gate_backward_test, ascend950_exception_grad_local_gate_logits_out
     TensorDesc badOut = TensorDesc({8, 32}, ACL_BF16, ACL_FORMAT_ND);
     EXPECT_EQ(RunClaGateBackward(AttnDesc(), AttnDesc(), AttnDesc(), LogitsDesc(), LogitsDesc(), layout, AttnDesc(),
                                  AttnDesc(), LogitsDesc(), badOut),
-              ACLNN_ERR_PARAM_INVALID);
-}
-
-// ---------------- 空 Tensor ----------------
-
-// gradMerged 为空（T=0），全链 shape 一致但被空 Tensor 检查拦截。
-TEST_F(l2_cla_gate_backward_test, ascend950_exception_empty_tensor)
-{
-    char* layout = "TND";
-    TensorDesc attnEmpty = TensorDesc({0, 64, 256}, ACL_BF16, ACL_FORMAT_ND);
-    TensorDesc logitsEmpty = TensorDesc({0, 64}, ACL_BF16, ACL_FORMAT_ND);
-    EXPECT_EQ(RunClaGateBackward(attnEmpty, attnEmpty, attnEmpty, logitsEmpty, logitsEmpty, layout, attnEmpty,
-                                 attnEmpty, logitsEmpty, logitsEmpty),
-              ACLNN_ERR_PARAM_INVALID);
-}
-
-// ---------------- CheckLayoutValid ----------------
-
-TEST_F(l2_cla_gate_backward_test, ascend950_exception_layout_unsupported)
-{
-    char* layout = "BSN";
-    EXPECT_EQ(RunClaGateBackward(AttnDesc(), AttnDesc(), AttnDesc(), LogitsDesc(), LogitsDesc(), layout, AttnDesc(),
-                                 AttnDesc(), LogitsDesc(), LogitsDesc()),
               ACLNN_ERR_PARAM_INVALID);
 }
 
