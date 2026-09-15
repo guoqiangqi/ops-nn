@@ -24,7 +24,7 @@
 #include "compliant_node_builder.h"
 #include "common/inc/error_util.h"
 #include "platform/platform_info.h"
-#include "common/inc/op_host/npu_arch_util.h"
+#include "op_host/npu_arch_util.h"
 #include "ge/ge_utils.h"
 #include "ge/es_graph_builder.h"
 #include "version/ge-compiler_version.h"
@@ -50,7 +50,7 @@ bool IsTargetPlatform()
     OP_LOGE_IF(PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
                false, PASS_NAME.c_str(), "Get platformInfo failed.");
     const std::string soc = platformInfo.str_info.short_soc_version;
-    bool isSupported = (soc == "MC62" || ops::IsDav3510Arch());
+    bool isSupported = (soc == "MC62" || soc == "Ascend950" || ops::IsDav3510Arch());
     if (!isSupported) {
         OPS_LOG_D(PASS_NAME.c_str(), "Platform %s is not supported.", soc.c_str());
         return false;

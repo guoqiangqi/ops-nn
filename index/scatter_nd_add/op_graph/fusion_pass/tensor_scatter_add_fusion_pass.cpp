@@ -27,7 +27,8 @@
 #include "es_nn_ops.h"
 #include "compliant_node_builder.h"
 #include "common/inc/error_util.h"
-#include "common/inc/op_host/npu_arch_util.h"
+#include "platform/platform_info.h"
+#include "op_host/npu_arch_util.h"
 #include "ge/ge_utils.h"
 #include "ge/es_graph_builder.h"
 #include <set>
@@ -49,6 +50,17 @@ constexpr int32_t kPortUpdates = 2;
 // ---------------------------------------------------------------------------
 // 工具函数
 // ---------------------------------------------------------------------------
+
+static bool IsAscend950()
+{
+    PlatformInfo platformInfo;
+    OptionalInfo optionalInfo;
+    if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS) {
+        OPS_LOG_D(PASS_NAME.c_str(), "Get platformInfo failed.");
+        return false;
+    }
+    return platformInfo.str_info.short_soc_version == "Ascend950" || ops::IsDav3510Arch();
+}
 
 static void GetInputsInfo(const std::vector<SubgraphInput>& subgraphInputs, std::vector<Shape>& inputShapes,
                           std::vector<DataType>& inputDtypes, std::vector<Format>& inputFormats)
@@ -129,7 +141,7 @@ std::vector<PatternUniqPtr> TensorScatterAddFusionPass::Patterns()
     OPS_LOG_D(PASS_NAME.c_str(), "Enter Patterns for TensorScatterAddFusionPass");
     std::vector<PatternUniqPtr> patterns;
     patterns.emplace_back(MakePattern("TensorScatterAdd"));
-    if (!ops::IsDav3510Arch()) {
+    if (!IsAscend950()) {
         patterns.emplace_back(MakePattern("ScatterNonAliasingAdd"));
     }
     return patterns;
