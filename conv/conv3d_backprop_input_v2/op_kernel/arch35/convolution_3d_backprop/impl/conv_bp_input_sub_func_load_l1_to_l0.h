@@ -204,6 +204,11 @@ static __aicore__ inline void LoadToB2ReverseOnlyCommon(Intf* self, const LocalT
         self->ctx.load2dv2_.kStep = kStepEnd - kStepStart;
         self->ctx.load2dv2_.kStartPosition = curHWkStart;
         self->ctx.load2dv2_.mStartPosition = (curHWkEnd - 1 - kStepStart) * self->ctx.blockBaseN_;
+        printf("[DIAG][B2Rev] blk=%u kPos=%u rep=%u/%u kSt=%u kEd=%u kStep=%u kStartPos=%u mStartPos=%u "
+               "curHkWkS=%u curHkWkE=%u blkBaseN=%u srcOff=%u dstOff=%u splitIdx=%u\n",
+               static_cast<uint32_t>(GetAicBlockIdx()), kPos, i, curKRepeat, kStepStart, kStepEnd,
+               self->ctx.load2dv2_.kStep, self->ctx.load2dv2_.kStartPosition, self->ctx.load2dv2_.mStartPosition,
+               curHWkStart, curHWkEnd, self->ctx.blockBaseN_, srcB1Offset, dstB2Offset, self->ctx.splitIndex_);
         LoadData(l0b[dstB2Offset], l1B1Matrix[srcB1Offset], self->ctx.load2dv2_);
         dstB2Offset += (kStepEnd - kStepStart) * self->ctx.blockBaseN_ * blockSize;
     }

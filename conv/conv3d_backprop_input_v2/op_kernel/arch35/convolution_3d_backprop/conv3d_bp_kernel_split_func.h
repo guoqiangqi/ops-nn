@@ -194,6 +194,11 @@ static __aicore__ inline void InitParamsForKernelSplitH(Intf* self)
     uint32_t curChannelSize = self->ctx.curStepKa_ * self->ctx.tiling_->baseK / self->ctx.splitHkWkList_[0];
     uint32_t alignedCout = AlignUpC0<Intf>(self, self->ctx.tiling_->singleCoreCout);
     self->ctx.channelSize_ = curChannelSize > alignedCout ? alignedCout : curChannelSize;
+    printf("[DIAG][InitKS-H] blk=%u stepKa=%u baseK=%u splitHkWk=%u curCh=%u alignedCout=%u chSize=%u sCout=%u "
+           "c0BitsA=%u c0BitsB=%u\n",
+           static_cast<uint32_t>(GetAicBlockIdx()), self->ctx.curStepKa_, self->ctx.tiling_->baseK,
+           self->ctx.splitHkWkList_[0], curChannelSize, alignedCout, self->ctx.channelSize_,
+           self->ctx.tiling_->singleCoreCout, self->ctx.tiling_->c0BitsA, self->ctx.tiling_->c0BitsB);
     self->ctx.coutChannelSize_ = self->ctx.curStepKb_ * self->ctx.tiling_->baseK / self->ctx.splitHkWkList_[0];
     uint32_t mL1Size = self->ctx.tiling_->baseM;
     mL1Size = mL1Size > self->ctx.tiling_->singleCoreM ? self->ctx.tiling_->singleCoreM : mL1Size;

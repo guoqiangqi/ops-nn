@@ -121,6 +121,10 @@ __aicore__ inline void InitStepKParams(Intf* self)
     }
     self->ctx.kIter_ = DivCeil(tmpSingleCoreK, self->ctx.tiling_->baseK);
     self->ctx.tailK_ = tmpSingleCoreK - (self->ctx.kIter_ - 1) * self->ctx.tiling_->baseK;
+    printf("[DIAG][StepK] blk=%u kS=%lu kIter=%u tailK=%u baseK=%u stepKa=%u chSize=%u hWk=%u\n",
+           static_cast<uint32_t>(GetAicBlockIdx()), static_cast<uint64_t>(tmpSingleCoreK), self->ctx.kIter_,
+           self->ctx.tailK_, self->ctx.tiling_->baseK, self->ctx.curStepKa_, self->ctx.channelSize_,
+           self->ctx.singleShapeHWk_);
     self->ctx.kIterStepKaTail = (DivCeil(self->ctx.kIter_, self->ctx.curStepKa_) - 1) * self->ctx.curStepKa_;
     self->ctx.kIterStepKbTail = (DivCeil(self->ctx.kIter_, self->ctx.curStepKb_) - 1) * self->ctx.curStepKb_;
     self->ctx.stepKaTail = self->ctx.kIter_ - self->ctx.kIterStepKaTail;
@@ -275,6 +279,11 @@ static __aicore__ inline void InitParamsForNormal(Intf* self)
         uint32_t curChannelSize = DivHkWk<Intf>(self, self->ctx.curStepKa_ * self->ctx.tiling_->baseK);
         uint32_t alignedCout = AlignUpC0<Intf>(self, self->ctx.tiling_->singleCoreCout);
         self->ctx.channelSize_ = curChannelSize > alignedCout ? alignedCout : curChannelSize;
+        printf("[DIAG][InitNormal] blk=%u stepKa=%u baseK=%u hWk=%u curCh=%u alignedCout=%u chSize=%u sCout=%u "
+               "c0BitsA=%u c0BitsB=%u\n",
+               static_cast<uint32_t>(GetAicBlockIdx()), self->ctx.curStepKa_, self->ctx.tiling_->baseK,
+               self->ctx.singleShapeHWk_, curChannelSize, alignedCout, self->ctx.channelSize_,
+               self->ctx.tiling_->singleCoreCout, self->ctx.tiling_->c0BitsA, self->ctx.tiling_->c0BitsB);
     }
     uint32_t mL1Size = self->ctx.tiling_->baseM;
     mL1Size = mL1Size > self->ctx.tiling_->singleCoreM ? self->ctx.tiling_->singleCoreM : mL1Size;

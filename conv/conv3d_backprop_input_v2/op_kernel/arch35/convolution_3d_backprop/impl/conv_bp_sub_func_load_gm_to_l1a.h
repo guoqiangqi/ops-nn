@@ -335,6 +335,13 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams(Intf* self, Dn2NzParams& d
     }
 
     CalcSetFmatrixParams(self, curHoSize, woExpand);
+    printf("[DIAG][A1Dn2Nz] blk=%u dV=%u nV=%u dnNum=%u dstNzNStride=%u dstNzC0Stride=%u dstNzMStride=%u "
+           "chSize=%u fW=%u fH=%u padL=%u padR=%u l1W=%u l1H=%u mExt=%u kExt=%u\n",
+           static_cast<uint32_t>(GetAicBlockIdx()), dn2NzParams.dValue, dn2NzParams.nValue, dn2NzParams.dnNum,
+           dn2NzParams.dstNzNStride, dn2NzParams.dstNzC0Stride, dn2NzParams.dstNzMatrixStride,
+           self->ctx.load3d_.channelSize, self->ctx.load3d_.filterW, self->ctx.load3d_.filterH,
+           self->ctx.load3d_.padList[0], self->ctx.load3d_.padList[1], self->ctx.load3d_.l1W, self->ctx.load3d_.l1H,
+           self->ctx.load3d_.mExtension, self->ctx.load3d_.kExtension);
 }
 
 template <class Intf, class src0_T>
@@ -393,6 +400,13 @@ static __aicore__ inline void CalcLoadToA1Nd2NzParams(Intf* self, Nd2NzParams& n
     }
 
     CalcSetFmatrixParams(self, curHoSize, woExpand);
+    printf("[DIAG][A1Nd2Nz] blk=%u dV=%u nV=%u ndNum=%u dstNzNStride=%u dstNzC0Stride=%u dstNzMStride=%u "
+           "curCoutIdx=%u curCoutSize=%u chSize=%u fW=%u fH=%u padL=%u padR=%u l1W=%u l1H=%u mExt=%u kExt=%u\n",
+           static_cast<uint32_t>(GetAicBlockIdx()), nd2NzParams.dValue, nd2NzParams.nValue, nd2NzParams.ndNum,
+           nd2NzParams.dstNzNStride, nd2NzParams.dstNzC0Stride, nd2NzParams.dstNzMatrixStride, curCoutIdx, curCoutSize,
+           self->ctx.load3d_.channelSize, self->ctx.load3d_.filterW, self->ctx.load3d_.filterH,
+           self->ctx.load3d_.padList[0], self->ctx.load3d_.padList[1], self->ctx.load3d_.l1W, self->ctx.load3d_.l1H,
+           self->ctx.load3d_.mExtension, self->ctx.load3d_.kExtension);
 }
 
 template <class Intf, class src0_T, bool ksCoutFullLoad>
