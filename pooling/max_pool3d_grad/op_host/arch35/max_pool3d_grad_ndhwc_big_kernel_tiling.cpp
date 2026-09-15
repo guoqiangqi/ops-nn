@@ -174,13 +174,15 @@ bool MaxPool3DGradNDHWCBigKernelTiling::TryPlaneSplit(int64_t totalTarget)
     // 致总池 274KB 越界 VEC_ERROR）。前向 inputQue_ 保留双缓冲（MTE2∥VEC 跨迭代
     // 重叠真实存在），故 forwardSize 仍按双份计。
     const int64_t backwardSize = split.gradBufferSize + split.outputBufferSize;
-    const int64_t fwdResident = rfTileBytes * DOUBLE_BUFFER + mergeFloats * FLOAT32_SIZE;
+    // P0-39: inputQue_ 深度 1（kernel InitForwardStageBuffers 同步单份）——
+    // 驻留档每 tile 一次拷贝，第二缓冲为死保留；逐窗档同理。
+    const int64_t fwdResident = rfTileBytes + mergeFloats * FLOAT32_SIZE;
     if (fwdResident <= backwardSize || fwdResident <= baseData.availableUb - split.argmaxBufferSize) {
         split.inputBufferSize = rfTileBytes;
     } else {
         split.inputBufferSize = kvWindowBytes;
     }
-    const int64_t forwardSize = split.inputBufferSize * DOUBLE_BUFFER + mergeFloats * FLOAT32_SIZE;
+    const int64_t forwardSize = split.inputBufferSize + mergeFloats * FLOAT32_SIZE;
     const int64_t sharedSize = forwardSize > backwardSize ? forwardSize : backwardSize;
     split.totalBufferSize = split.argmaxBufferSize + sharedSize;
     return split.totalBufferSize <= baseData.availableUb;

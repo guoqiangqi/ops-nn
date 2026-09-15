@@ -296,7 +296,11 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         maxCount_ = tilingData_.base.inputBufferSize / sizeof(T);
     }
     isWholeTileResident_ = 0;
-    int64_t forwardBufNum = BUFFER_NUM;
+    // P0-39: inputQue_ 亦深度 1 —— 驻留档每 tile 仅一次拷贝、逐窗档每窗一次，
+    // Alloc→EnQue→DeQue→compute→Free 同迭代串行完成；与 backward 同理死保留
+    // 移除（先例同 CastWorkspaceToOutput 尾遍）。逐窗档跨窗 MTE2∥VEC 重叠的
+    // 损失在性能阶段以软件流水找回（TODO），当前以正确性优先。
+    int64_t forwardBufNum = 1;
     int64_t mergeFloats = tilingData_.cOutputInner > MERGE_BUF_MIN_FLOATS ? tilingData_.cOutputInner
                                                                           : MERGE_BUF_MIN_FLOATS;
     // forward 阶段实际占用 = 输入缓冲 + merge 缓冲（两者都从池里分，须计入池容量）
@@ -513,7 +517,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::InitForwardStageBuffers()
 {
-    forwardBufPool_.InitBuffer(inputQue_, BUFFER_NUM, static_cast<uint32_t>(tilingData_.base.inputBufferSize));
+    forwardBufPool_.InitBuffer(inputQue_, 1, static_cast<uint32_t>(tilingData_.base.inputBufferSize));
     // P0-38: merge 容量按 chunk（与 Init 的池容量计算同源）—— 本 tile 实际 C ≤ chunk
     int64_t mergeFloats = tilingData_.cOutputInner > MERGE_BUF_MIN_FLOATS ? tilingData_.cOutputInner
                                                                           : MERGE_BUF_MIN_FLOATS;
