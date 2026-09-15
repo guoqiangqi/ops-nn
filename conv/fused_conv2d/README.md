@@ -27,26 +27,35 @@ x --conv1--> int32 --量化/反量化 + 可选 ReLU--> mid（全程留在 L1）
   --conv2--> int32 --量化/反量化 + 可选 ReLU--> y（NCHW，直接到 GM）
 ```
 
-**三条通路。入口由 x 的 dtype 选，出口由「传没传 `dequant_scale2`」选：**
+**四条通路。入口、两张 filter 和出口 dtype 必须组成下表中的一种合法组合；
+三张 scale tensor 在接口上可选，但在使用它们的 dtype 通路上条件必传：**
 
 | | x / filter | mid | y | bias | conv2 出口 |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | fp16 定点 | float16 | fp16 | float16 | float16（可选） | DEQF16，定标 `fixed_shift2`（2 的幂） |
-| int8 量化 | int8 | int8 | int8 | int32（可选） | REQ8，`quant_scale2`，per-tensor |
+| int8 量化 | int8 | int8 | int8 | int32（可选） | VREQ8，`quant_scale2[Cout2]`，per-channel |
 | **int8 进 / fp16 出** | int8 | int8 | **float16** | int32（可选） | **VDEQF16，`dequant_scale2`，per-channel** |
+| **fp16×int8 / fp16 出** | x=float16，filter=int8 | **int8** | **float16** | int32（可选） | conv1 **VREQ8，`quant_scale1`，per-channel**；conv2 VDEQF16 |
 
-第三条的 conv1 和第二条**一模一样**（REQ8 出 int8 的 mid，`quant_scale1`），只有
+第三条的 conv1 和第二条**一模一样**（VREQ8 出 int8 的 mid，`quant_scale1[Cout1]`），只有
 conv2 的出口不同：int32 累加器按通道乘一个 fp32 系数、转成 fp16。L1 占用也只多
 一张 `Cout2 × uint64` 的表。
+
+第四条使用 5102 的 A16W8 Cube：conv1 是 `fp16 × int8 -> int32`，随后通过
+`quant_scale1[Cout1]` 的 VREQ8 在 Fixpipe 中逐通道量化成 int8 mid；conv2 再执行
+`int8 × int8 -> int32`，最后通过 `dequant_scale2[Cout2]` 的 VDEQF16 逐通道转成 fp16。
+两张 scale 表都常驻 L1，中间张量仍不落 GM。A16W8 的硬件 shift 范围是 `[0, 29]`，
+由独立属性 `a16w8_shift1` 控制，避免改变原 fp16×fp16 通路的 `fixed_shift1=42` 契约。
 
 依据不是推测：dav_m510 的 fixpipe 把 DEQF16 / VDEQF16 硬断言成 `SrcT = int32_t`、
 `DstT = half`（`kernel_operator_fixpipe_impl.h:573`），而 CANN 自己的 conv 在
 `GetQuantPreInt32` 里对 `OutputT == half` 给的正是这两个
 （`conv/common/op_kernel/arch35/conv_instr_impl.h:309`）。
 
-**通路由输入的有无来选，不是属性。** `InferDataType` 用
-`GetOptionalInputDataType(5)` 判 `dequant_scale2` 有没有实例化就够了 —— 属性列表
-一个字都不用动，而那是 100024（「算子没找到」）的高发区。
+**通路由 dtype 组合和可选输入共同选择。** `dequant_scale2`、`quant_scale1`、
+`quant_scale2` 分别是输入 5、6、7。纯 fp16 不传表；int8→int8 必须传 q1+q2；
+int8→fp16 和 A16W8 必须传 q1+dq2。缺表、多传表或长度不是对应 Cout，host tiling
+都会拒绝。原来的两个 per-tensor float quant_scale attr 已删除。
 
 两个 bias 都经 BT（C2）表在第一条 mmad 之前进 L0C，也就是加在**累加器的量纲**上，
 落在量化和 ReLU 之前 —— 正好是 conv + bias → quant → relu。两次 ReLU 由 Fixpipe 的
@@ -74,8 +83,8 @@ fp16 通路的定标语义是 **累加器 = 真值 × 2^(58 − S)**，S 就是�
 
 | 约束 | 说明 |
 | :-- | :-- |
-| **L1 装得下** | `fm + mid + w1 + w2 + bias` 全部常驻 L1。这是「中间结果不落 GM」的代价，也是形状范围的主约束。 |
-| `Ci % C0 == 0`，`Cout1 % C0 == 0` | C0 = 32/元素宽度，即 fp16 16、int8 32。 |
+| **L1 装得下** | `fm + mid + w1 + w2 + bias + scale tables` 全部常驻 L1。这是「中间结果不落 GM」的代价，也是形状范围的主约束。 |
+| 输入/权重/mid 各自满足 C0 对齐 | C0 = 32/该张量元素宽度。常规通路三者相同；A16W8 通路的 x C0=16，而两张 int8 filter 和 mid 的 C0=32，因此 `Ci` 必须同时可被 16、32 整除，`Cout1` 可被 32 整除。 |
 | `Cout1 % 16 == 0` | mid 要被 conv2 当 NC1HWC0 读，通道必须整分成 C0 一组。**`Cout2` 没有这条** —— 它只出现在 conv2 的出口，fixpipe 给多少写多少。 |
 | `Cout1 <= 512`，`Cout2 <= 512` | 一个 BT 槽 512 个 entry。 |
 | ~~M 的 16 对齐~~ | **这条没有了。** M 按扁平位置切，可以切到行内 —— 见下面「M 切到行内」。`Ho2 = Wo2 = 14` 这类以前无解的形状现在能跑。 |
@@ -172,29 +181,55 @@ conv2 的一个 run 缩成一行之后 mmad 的 M 也变小。所以 `PickHb()` 
 
 ```
 x        [N, Ci, Hi, Wi]                        float16 / int8   ND（字节序就是 NCHW）
-filter1  [Ci/C0*kh*kw, Cout1/16, 16, C0]        float16 / int8   ND（字节序就是 FRACTAL_Z）
+filter1  [Ci/WC0*kh*kw, Cout1/16, 16, WC0]      float16 / int8   ND（字节序就是 FRACTAL_Z）
 bias1    [Cout1]                     可选        float16 / int32
-filter2  [Cout1/C0*kh*kw, Cout2/16, 16, C0]     float16 / int8   ND
+filter2  [Cout1/WC0*kh*kw, Cout2/16, 16, WC0]   float16 / int8   ND
 bias2    [Cout2]                     可选        float16 / int32
 dequant_scale2 [Cout2]               可选        uint64（低 32 位是该通道 fp32 系数的位型）
+quant_scale1   [Cout1]                可选        uint64（低 32 位是该通道 fp32 系数的位型）
+quant_scale2   [Cout2]                可选        uint64（低 32 位是该通道 fp32 系数的位型）
    ->
 y        [N, Cout2, Ho2, Wo2]                   float16 / int8   ND（字节序就是 NCHW）
-         dtype：带了 dequant_scale2 就是 fp16，否则和 x 同
+         dtype：必须匹配上面的四种通路之一
 ```
+
+其中 `WC0 = 32 / sizeof(filter element)`。A16W8 通路的两张 filter 都是 int8，
+所以 `WC0=32`；x 自身的 Dn2Nz 搬运仍按 fp16 的 C0=16。
 
 所有张量声明成 `FORMAT_ND` 是**刻意的**：kernel 依赖的正是这个确切的字节排布，
 声明成 `FORMAT_NCHW` / `FORMAT_FRACTAL_Z` 会给框架插入布局变换的机会，一插就全错。
 
-属性（全部 OPTIONAL，缺省值就是这个算子上一版写死的那套，老调用方不用改）：
+属性（全部 OPTIONAL）如下。注意：旧 int8 调用方必须迁移，原先的两个
+per-tensor float `quant_scale1/2` attr 已不在属性列表中，需改为上面的
+per-channel uint64 scale 张量。
 
 | 属性 | 类型 | 缺省 | 说明 |
 | :-- | :-- | :-- | :-- |
 | `fixed_shift1` / `fixed_shift2` | int | 42 | fp16 定点通路的定标 S，范围 [0, 58] |
+| `a16w8_shift1` | int | 29 | A16W8 conv1 的 Cube shift，范围 [0, 29]；仅新混合通路使用 |
 | `relu1` / `relu2` | bool | true | 每层的 ReLU 开关 |
-| `quant_scale1` / `quant_scale2` | float | 1.0 | int8 通路的 per-tensor 重量化系数。**1.0 是不安全的缺省**：累加器量级在 1e6~1e7，用 1.0 会让输出整片贴在 ±127 上。调用方必须按自己数据的动态范围标定。 |
 | `kernel_size` | list_int | [3, 3] | [kh, kw]，两层共用 |
 | `strides` | list_int | [1, 2] | [stride1, stride2] |
 | `pads` | list_int | [1, 1] | [p1, p2]，或 [padH1, padW1, padH2, padW2]。非方核必须用长度 4 的那种。 |
+
+### A16W8 目标 shape 的 tiling
+
+目标 shape 两层都是 3×3、stride=2、pad=1、dilation=1。按 5102 的 1 MiB L1
+约束，host tiling 选择：
+
+```text
+hb=4, nwseg=1, chunkTotal=22, chunksPerCore<=3
+midRows=9, tileK1=32, tileK2=32
+l0bChunks1=1, l0bChunks2=1
+L1=1,019,904 / 1,048,576 bytes
+```
+
+这是全宽行带，不切 W，因此没有列 halo，也不会把 conv2 的输出拆成逐行 Fixpipe；
+22 个 row-band 均匀分给 8 个 AIC，每核 2～3 个 chunk。两张 filter 各自在对应卷积
+相位整套驻留 L0B（共享同一 L0B，非同时驻留）；每个 band 的 x、int8 mid、bias 与
+两张 per-channel scale 表都在 L1 内完成复用。
+CPU 仿真环境按 512 KiB L1 建模，会保守退化为 `hb=1, nwseg=1, chunkTotal=88`；
+测试分别钉住仿真几何与板侧 1 MiB 策略，避免把仿真资源上限误当成硬件策略。
 
 ## 实现要点
 
@@ -275,30 +310,36 @@ bash build.sh -u --opkernel --ops=fused_conv2d --soc=mc62 --ut_mode=fast --ut_ti
 bash build.sh          --ops=fused_conv2d --soc=mc62 -j8     # 出包（设备侧编译）
 ```
 
-**两条通路在 CPU 仿真里的地位完全不同，这一点必须先说清楚：**
+**四条通路在 CPU 仿真里的数值覆盖不同，这一点必须先说清楚：**
 
 - **int8 通路数值可验，而且是逐位可验。** `s8×s8→s32` 的 mad 和 `int32→int8` 的
-  fixpipe(REQ8) 在 CANN 的 CPU 模型里都有实现，整条链能跑完并和 golden 逐字节比。
-  `int8_all_shapes_bitexact` 在 28 个泛化形状上做这件事。
+  fixpipe(VREQ8) 在 CANN 的 CPU 模型里都有实现，整条链能跑完并和 golden 逐字节比。
+  `int8_all_shapes_bitexact` 在 33 个泛化形状上做这件事。
 - **fp16 通路数值验不了。** f162s32 在这个 CANN 里根本没有 CPU 模型 —— 翻遍所有
   `libcpudebug.so`，int32 目的的 mad 只配 int8 源。符号能链上（stubreg 里有同名追踪桩），
   但注册表槽为空时**静默跳过**。所以 `MMAD` 在仿真下遇到 half 操作数时显式跳过并计数，
   而不是假装算。`fp16_all_shapes_plumbing` 因此只验「输出一个都不漏写」。
   **fp16 的数值必须上板验**（harness 的 `fc2d.py`）。
+- **A16W8 混合通路也没有完整 Cube 数值模型。** 目标 shape 会完整执行所有搬运、
+  事件、两张 scale 表、两次 Fixpipe 和输出覆盖；conv1 的 f16×s8 MMAD 在 CPU 仿真中
+  显式跳过。`per_channel_vreq8_to_l1_nz` 另行构造已知 L0C 累加器，逐元素验证
+  per-channel VREQ8 数值及 NZ 布局。完整卷积数值仍需上板验证。
 
-两条通路共用同一套搬运、同一张 L1 地址表、同一个分带，只有 C0 和 fixpipe 的量化模式
-不同。所以 int8 逐位相等 = 这些形状的**寻址**被验过了；fp16 再跑一遍覆盖的是另一套
-strip 划分下的地址。
+四条通路共用同一套搬运框架、L1 地址表和分带逻辑；元素宽度、C0、filter 布局与
+Fixpipe 模式由各通路参数化。int8/s8f16 的逐位相等验证了泛化 shape 的数值和寻址；
+fp16 与 A16W8 测试覆盖各自独立的 strip、scale 表和输出路径。
 
 | 测试 | 覆盖 |
 | :-- | :-- |
-| `int8_all_shapes_bitexact` | 28 个形状，整条链逐位相等 |
-| `s8f16_all_shapes_bitexact` | 同样 28 个形状，int8 进 / fp16 出**也是逐位相等**（乘累加还是 s8s8→s32，CPU 模型有；出口 VDEQF16 也验得了）|
-| `fp16_all_shapes_plumbing` | 同样 28 个形状，输出无漏写 |
+| `int8_all_shapes_bitexact` | 33 个形状，整条链逐位相等 |
+| `s8f16_all_shapes_bitexact` | 同样 33 个形状，int8 进 / fp16 出**也是逐位相等**（乘累加还是 s8s8→s32，CPU 模型有；出口 VDEQF16 也验得了）|
+| `fp16_all_shapes_plumbing` | 同样 33 个形状，输出无漏写 |
+| `a16w8_target_shape_plumbing` | 目标 shape：`[1,32,352,640] -> [1,64,176,320] -> [1,64,88,160]`，完整通路无漏写 |
+| `FusedConv2dMovement.per_channel_vreq8_to_l1_nz` | 逐通道 VREQ8 数值和 L1 NZ 排布逐元素精确比对 |
 | `real_entry_abi` | 走出包用的那个入口，钉住 tiling 结构体的解包代码 |
 | `geometry_is_single_sourced` | 摊平那条路（`Flatten` + `MakeBandLite` + `TileRows`）和展开那条路（`Geometry` + `MakeBand` + `MakeTiles`）逐字段相等，逐 band 校验覆盖/对齐 |
-| `FusedConv2dMovement.*` | 8 个搬运探针（Dn2Nz / img2col K 序 / 权重路径 / fixpipe / L0C→GM / mmad 参数 / int8 语义 / REQ8） |
-| `FusedConv2dTiling.*` | 14 个：28 形状 × 2 dtype 全部接受且几何一致，外加 9 类拒绝 |
-| `FusedConv2dTiling.flat_geometry_round_trips` | 下发的 56 个几何字段逐个回读，钉住 host 那张手写的 `TILING_DATA_FIELD_DEF` 清单和 `FC2D_FLAT_FIELDS` 一致 |
+| `FusedConv2dMovement.*` | 9 个搬运/指令探针，含 q1 的 L1 NZ 与 q2 的 NCHW per-channel VREQ8 精确检查 |
+| `FusedConv2dTiling.*` | 16 个：33 个泛化 shape、A16W8 目标 shape、scale 条件必传、几何一致性和拒绝用例 |
+| `FusedConv2dTiling.flat_geometry_round_trips` | 下发的 63 个几何字段逐个回读，钉住 host `TILING_DATA_FIELD_DEF` 清单和 `FC2D_FLAT_FIELDS` 一致 |
 
 形状清单在 `tests/ut/op_kernel/fused_conv2d_cases.h`，kernel UT 和 tiling UT 共用同一份。

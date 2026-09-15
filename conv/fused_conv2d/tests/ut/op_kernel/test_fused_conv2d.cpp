@@ -19,10 +19,14 @@
  *   fp16 这边能验的是：跑得完、不越界、**输出一个都不漏写**。
  *   数值必须上板（harness 的 build_case.sh + run_fused_conv2d.py）。
  *
- * 为什么两条都要跑：它们共用同一套搬运、同一张 L1 地址表、同一个分带，但
- * **C0 不同**（int8 32 / fp16 16），于是 C1、strip 划分、FRACTAL_Z 的维度、L1
- * 占用全不一样。int8 验数值等于把这些 shape 的寻址验了；fp16 再跑一遍，覆盖的
- * 是另一套 strip 划分下「地址算得对不对」。
+ * **A16W8 通路：完整流水和写覆盖可验，conv1 数值验不了。**
+ *   CPU 模型同样缺少 f16xs8->s32。目标 shape 仍完整覆盖 x/filter 的独立 C0、
+ *   单条 currentKL0 LoadData3D、两张 per-channel 表、VREQ8/VDEQF16 和全部输出；
+ *   VREQ8 数值由 movement UT 的独立 L0C 探针逐元素验证。
+ *
+ * 四条通路共用搬运框架和分带逻辑，但 x/filter/mid 的 C0 可以不同。原 int8 与
+ * s8f16 路径负责逐位数值覆盖，fp16/A16W8 覆盖各自独立的 strip 和 scale-table
+ * 地址；完整的 half-source Cube 数值都必须上板验证。
  *
  * ===========================================================================
  * host / device 的几何一致性
@@ -49,11 +53,11 @@
 namespace S = FusedConv2dShape;
 namespace G = fc2d_golden;
 
-// 出包用的那个入口。它按构建给的 DTYPE_X / DTYPE_Y 实例化（UT 构建不传，落到
-// 缺省的 fp16），下面 real_entry_abi 那个用例专门走它，确保 ABI 和 tiling 结构体
-// 的字段顺序没有漂。
+// 出包用的入口按构建给的 X/filter1/filter2/Y dtype 实例化（UT 构建不传时落到
+// 全 fp16）。real_entry_abi 专门钉住 ABI 和 tiling 结构体字段顺序。
 extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1, GM_ADDR filter2,
-                                                   GM_ADDR bias2, GM_ADDR dequant_scale2, GM_ADDR y,
+                                                   GM_ADDR bias2, GM_ADDR dequant_scale2, GM_ADDR quant_scale1,
+                                                   GM_ADDR quant_scale2, GM_ADDR y,
                                                    GM_ADDR workspace, GM_ADDR tiling);
 
 // UT 自己的两个入口：kernel 本体是模板，两条通路各实例化一次，于是**一个进程
@@ -62,7 +66,8 @@ extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filter1, G
 namespace {
 template <typename CFG>
 __aicore__ inline void UtRun(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1, GM_ADDR filter2, GM_ADDR bias2,
-                             GM_ADDR dequant_scale2, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+                             GM_ADDR dequant_scale2, GM_ADDR quant_scale1, GM_ADDR quant_scale2, GM_ADDR y,
+                             GM_ADDR workspace, GM_ADDR tiling)
 {
     if (workspace == nullptr) {
         return;
@@ -80,33 +85,40 @@ __aicore__ inline void UtRun(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1, GM_ADDR 
     a.hasBias2 = td.hasBias2 != 0;
     a.relu1 = td.relu1 != 0;
     a.relu2 = td.relu2 != 0;
-    a.quantScale1 = (uint64_t)td.quantScale1;
-    a.quantScale2 = (uint64_t)td.quantScale2;
-    FusedConv2d::FusedConv2dKernel<CFG>(x, filter1, bias1, filter2, bias2, dequant_scale2, y, a);
+    FusedConv2d::FusedConv2dKernel<CFG>(x, filter1, bias1, filter2, bias2,
+                                       dequant_scale2, quant_scale1, quant_scale2, y, a);
 }
 } // namespace
 
 extern "C" __global__ __aicore__ void fc2d_ut_int8(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1,
                                                    GM_ADDR filter2, GM_ADDR bias2, GM_ADDR dq2,
-                                                   GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+                                                   GM_ADDR q1, GM_ADDR q2, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
-    UtRun<FusedConv2d::CfgS8>(x, filter1, bias1, filter2, bias2, dq2, y, workspace, tiling);
+    UtRun<FusedConv2d::CfgS8>(x, filter1, bias1, filter2, bias2, dq2, q1, q2, y, workspace, tiling);
 }
 
 // 第三条：int8 进 / fp16 出。conv1 还是 REQ8 出 int8 的 mid，conv2 的出口换成
 // VDEQF16 —— int32 累加器按通道反量化成 fp16。
 extern "C" __global__ __aicore__ void fc2d_ut_s8f16(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1,
                                                     GM_ADDR filter2, GM_ADDR bias2, GM_ADDR dq2,
-                                                    GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+                                                    GM_ADDR q1, GM_ADDR q2, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
-    UtRun<FusedConv2d::CfgS8F16>(x, filter1, bias1, filter2, bias2, dq2, y, workspace, tiling);
+    UtRun<FusedConv2d::CfgS8F16>(x, filter1, bias1, filter2, bias2, dq2, q1, q2, y, workspace, tiling);
 }
 
 extern "C" __global__ __aicore__ void fc2d_ut_fp16(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1,
                                                    GM_ADDR filter2, GM_ADDR bias2, GM_ADDR dq2,
-                                                   GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+                                                   GM_ADDR q1, GM_ADDR q2, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
-    UtRun<FusedConv2d::CfgF16>(x, filter1, bias1, filter2, bias2, dq2, y, workspace, tiling);
+    UtRun<FusedConv2d::CfgF16>(x, filter1, bias1, filter2, bias2, dq2, q1, q2, y, workspace, tiling);
+}
+
+extern "C" __global__ __aicore__ void fc2d_ut_f16s8f16(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1,
+                                                        GM_ADDR filter2, GM_ADDR bias2, GM_ADDR dq2,
+                                                        GM_ADDR q1, GM_ADDR q2, GM_ADDR y, GM_ADDR workspace,
+                                                        GM_ADDR tiling)
+{
+    UtRun<FusedConv2d::CfgF16S8F16>(x, filter1, bias1, filter2, bias2, dq2, q1, q2, y, workspace, tiling);
 }
 
 namespace {
@@ -122,8 +134,7 @@ constexpr uint8_t Y_SENTINEL_BYTE = 0x7F;
 
 // host 的 tiling 会做的事，原样复制到 tiling 结构体里。
 // **不在这里另算任何几何** —— 全部来自 Flatten()，也就是 tiling 用的那一份。
-void FillTiling(FusedConv2dTilingData* td, const S::Geometry& g, uint32_t blockDim, const G::Case& c,
-                uint32_t qs1Bits, uint32_t qs2Bits)
+void FillTiling(FusedConv2dTilingData* td, const S::Geometry& g, uint32_t blockDim, const G::Case& c)
 {
     const uint32_t chunksPerCore = ((uint32_t)g.chunkTotal + blockDim - 1U) / blockDim;
     S::FlatGeom flat;
@@ -138,8 +149,6 @@ void FillTiling(FusedConv2dTilingData* td, const S::Geometry& g, uint32_t blockD
     td->hasBias2 = c.bias ? 1U : 0U;
     td->relu1 = c.relu ? 1U : 0U;
     td->relu2 = c.relu ? 1U : 0U;
-    td->quantScale1 = qs1Bits;
-    td->quantScale2 = qs2Bits;
 }
 
 uint32_t FloatBits(float f)
@@ -147,6 +156,12 @@ uint32_t FloatBits(float f)
     uint32_t b = 0;
     std::memcpy(&b, &f, sizeof(b));
     return b;
+}
+
+std::vector<uint64_t> VreqTable(int channels, float scale)
+{
+    const uint64_t entry = (uint64_t)FloatBits(scale) | (1ULL << 46); // signed int8 saturation
+    return std::vector<uint64_t>((size_t)channels, entry);
 }
 
 struct Bufs {
@@ -191,6 +206,8 @@ TEST_F(FusedConv2dKernelTest, int8_all_shapes_bitexact)
     for (const G::Case& c : G::AllCases()) {
         S::Params p{c.n, c.ci,      c.hi,      c.wi,    c.cout1, c.cout2, c.kh, c.kw,
                     c.stride1, c.stride2, c.padH1, c.padW1, c.padH2, c.padW2, /*elemBytes*/ 1};
+        p.hasQuantScale1 = 1;
+        p.hasQuantScale2 = 1;
         S::Geometry g;
         const int rc = S::PickHb(p, 8, L1_BUDGET_SIM, g);
         ASSERT_EQ(rc, S::RJ_OK) << c.Text() << " —— 用例表里的形状必须都成立: " << S::RejectText(rc);
@@ -206,22 +223,30 @@ TEST_F(FusedConv2dKernelTest, int8_all_shapes_bitexact)
         uint8_t* b1Buf = b.New(in.b1.size() * 4);
         uint8_t* w2Buf = b.New(in.w2Dev.size());
         uint8_t* b2Buf = b.New(in.b2.size() * 4);
+        uint8_t* q1Buf = b.New((size_t)c.cout1 * sizeof(uint64_t));
+        uint8_t* q2Buf = b.New((size_t)c.cout2 * sizeof(uint64_t));
         uint8_t* yBuf = b.New(yElems, Y_SENTINEL_BYTE);
         uint8_t* wsBuf = b.New(WORKSPACE_BYTES);
         uint8_t* tilingBuf = b.New(sizeof(FusedConv2dTilingData) + 64);
         ASSERT_NE(xBuf, nullptr);
+        ASSERT_NE(q1Buf, nullptr);
+        ASSERT_NE(q2Buf, nullptr);
         ASSERT_NE(tilingBuf, nullptr);
         std::memcpy(xBuf, in.xNchw.data(), in.xNchw.size());
         std::memcpy(w1Buf, in.w1Dev.data(), in.w1Dev.size());
         std::memcpy(w2Buf, in.w2Dev.data(), in.w2Dev.size());
         std::memcpy(b1Buf, in.b1.data(), in.b1.size() * 4);
         std::memcpy(b2Buf, in.b2.data(), in.b2.size() * 4);
+        const std::vector<uint64_t> q1 = VreqTable(c.cout1, gold.scale1);
+        const std::vector<uint64_t> q2 = VreqTable(c.cout2, gold.scale2);
+        std::memcpy(q1Buf, q1.data(), q1.size() * sizeof(uint64_t));
+        std::memcpy(q2Buf, q2.data(), q2.size() * sizeof(uint64_t));
 
         const uint32_t blockDim = (uint32_t)(g.chunkTotal < 8 ? g.chunkTotal : 8);
-        FillTiling(reinterpret_cast<FusedConv2dTilingData*>(tilingBuf), g, blockDim, c,
-                   FloatBits(gold.scale1), FloatBits(gold.scale2));
+        FillTiling(reinterpret_cast<FusedConv2dTilingData*>(tilingBuf), g, blockDim, c);
 
-        ICPU_RUN_KF(fc2d_ut_int8, blockDim, xBuf, w1Buf, b1Buf, w2Buf, b2Buf, nullptr, yBuf, wsBuf, tilingBuf);
+        ICPU_RUN_KF(fc2d_ut_int8, blockDim, xBuf, w1Buf, b1Buf, w2Buf, b2Buf,
+                    nullptr, q1Buf, q2Buf, yBuf, wsBuf, tilingBuf);
 
         const int8_t* got = reinterpret_cast<const int8_t*>(yBuf);
         size_t mism = 0;
@@ -271,6 +296,7 @@ TEST_F(FusedConv2dKernelTest, s8f16_all_shapes_bitexact)
         S::Params p{c.n,       c.ci,      c.hi,    c.wi,    c.cout1, c.cout2, c.kh, c.kw,
                     c.stride1, c.stride2, c.padH1, c.padW1, c.padH2, c.padW2, /*elemBytes*/ 1,
                     /*hasDeqScale2*/ 1};
+        p.hasQuantScale1 = 1;
         S::Geometry g;
         const int rc = S::PickHb(p, 8, L1_BUDGET_SIM, g);
         ASSERT_EQ(rc, S::RJ_OK) << c.Text() << " —— 用例表里的形状必须都成立: " << S::RejectText(rc);
@@ -288,11 +314,13 @@ TEST_F(FusedConv2dKernelTest, s8f16_all_shapes_bitexact)
         uint8_t* w2Buf = b.New(in.w2Dev.size());
         uint8_t* b2Buf = b.New(in.b2.size() * 4);
         uint8_t* dqBuf = b.New(gold.deq.size() * 8);
+        uint8_t* q1Buf = b.New((size_t)c.cout1 * sizeof(uint64_t));
         uint8_t* yBuf = b.New(yElems * 2, Y_SENTINEL_BYTE);
         uint8_t* wsBuf = b.New(WORKSPACE_BYTES);
         uint8_t* tilingBuf = b.New(sizeof(FusedConv2dTilingData) + 64);
         ASSERT_NE(xBuf, nullptr);
         ASSERT_NE(dqBuf, nullptr);
+        ASSERT_NE(q1Buf, nullptr);
         ASSERT_NE(tilingBuf, nullptr);
         std::memcpy(xBuf, in.xNchw.data(), in.xNchw.size());
         std::memcpy(w1Buf, in.w1Dev.data(), in.w1Dev.size());
@@ -300,14 +328,14 @@ TEST_F(FusedConv2dKernelTest, s8f16_all_shapes_bitexact)
         std::memcpy(b1Buf, in.b1.data(), in.b1.size() * 4);
         std::memcpy(b2Buf, in.b2.data(), in.b2.size() * 4);
         std::memcpy(dqBuf, gold.deq.data(), gold.deq.size() * 8);
+        const std::vector<uint64_t> q1 = VreqTable(c.cout1, gold.scale1);
+        std::memcpy(q1Buf, q1.data(), q1.size() * sizeof(uint64_t));
 
         const uint32_t blockDim = (uint32_t)(g.chunkTotal < 8 ? g.chunkTotal : 8);
-        // quantScale2 这条通路不用（缩放全在那张表里），下发 1.0 只是别留个 0。
-        FillTiling(reinterpret_cast<FusedConv2dTilingData*>(tilingBuf), g, blockDim, c,
-                   FloatBits(gold.scale1), FloatBits(1.0f));
+        FillTiling(reinterpret_cast<FusedConv2dTilingData*>(tilingBuf), g, blockDim, c);
 
-        ICPU_RUN_KF(fc2d_ut_s8f16, blockDim, xBuf, w1Buf, b1Buf, w2Buf, b2Buf, dqBuf, yBuf, wsBuf,
-                    tilingBuf);
+        ICPU_RUN_KF(fc2d_ut_s8f16, blockDim, xBuf, w1Buf, b1Buf, w2Buf, b2Buf, dqBuf, q1Buf, nullptr,
+                    yBuf, wsBuf, tilingBuf);
 
         const uint16_t* got = reinterpret_cast<const uint16_t*>(yBuf);
         size_t mism = 0;
@@ -374,10 +402,10 @@ TEST_F(FusedConv2dKernelTest, fp16_all_shapes_plumbing)
         std::memcpy(b2Buf, in.b2.data(), in.b2.size() * 2);
 
         const uint32_t blockDim = (uint32_t)(g.chunkTotal < 8 ? g.chunkTotal : 8);
-        FillTiling(reinterpret_cast<FusedConv2dTilingData*>(tilingBuf), g, blockDim, c, FloatBits(1.0f),
-                   FloatBits(1.0f));
+        FillTiling(reinterpret_cast<FusedConv2dTilingData*>(tilingBuf), g, blockDim, c);
 
-        ICPU_RUN_KF(fc2d_ut_fp16, blockDim, xBuf, w1Buf, b1Buf, w2Buf, b2Buf, nullptr, yBuf, wsBuf, tilingBuf);
+        ICPU_RUN_KF(fc2d_ut_fp16, blockDim, xBuf, w1Buf, b1Buf, w2Buf, b2Buf,
+                    nullptr, nullptr, nullptr, yBuf, wsBuf, tilingBuf);
 
         // 唯一的硬判据：一个输出都不能漏写。它证明的是 fixpipe 的 COLUMN_MAJOR
         // 地址、每个核的 chunk 区间、以及整条同步链都通了 —— 这些恰好是历史上
@@ -400,6 +428,74 @@ TEST_F(FusedConv2dKernelTest, fp16_all_shapes_plumbing)
     }
     EXPECT_GE(ran, 20) << "题面要求至少 20 个泛化 shape";
     std::cout << "fp16 通路：" << ran << " 个 shape 的输出全部写满（数值未验，见上）" << std::endl;
+}
+
+// A16W8 target requested for the fourth dtype combination:
+//   fp16 x int8 -> int32 -> per-channel VREQ8 int8 mid
+//   int8 x int8 -> int32 -> per-channel VDEQF16 fp16 y.
+// CANN 9.2's CPU model has no f16xs8->s32 implementation, so the first-stage
+// MMAD is explicitly skipped by tensorutils just like f16xf16.  This test is
+// therefore a full-size plumbing/lifetime test; the independent VREQ8 probe
+// covers the per-channel conversion numerically.
+TEST_F(FusedConv2dKernelTest, a16w8_target_shape_plumbing)
+{
+    AscendC::SetKernelMode(KernelMode::AIC_MODE);
+    const G::Case c{"A16W8 target", 1, 32, 352, 640, 64, 64, 3, 3, 2, 2,
+                    1, 1, 1, 1, true, true};
+    S::Params p{/*n*/1, /*ci*/32, /*hi*/352, /*wi*/640, /*cout1*/64, /*cout2*/64,
+                /*kh*/3, /*kw*/3, /*stride1*/2, /*stride2*/2,
+                /*padH1*/1, /*padW1*/1, /*padH2*/1, /*padW2*/1,
+                /*x bytes*/2, /*has dq2*/1, /*weight bytes*/1, /*mid bytes*/1,
+                /*bias bytes*/4, /*has q1*/1};
+    S::Geometry g;
+    const int rc = S::PickHb(p, 8, L1_BUDGET_SIM, g);
+    ASSERT_EQ(rc, S::RJ_OK) << S::RejectText(rc);
+    ASSERT_LE(g.l1Used, L1_BUDGET_SIM);
+    ASSERT_GT(g.q1Bytes, 0);
+    ASSERT_GT(g.dq2Bytes, 0);
+
+    const size_t xElems = (size_t)c.n * c.ci * c.hi * c.wi;
+    const size_t yElems = (size_t)c.n * c.cout2 * c.Ho2() * c.Wo2();
+    Bufs b;
+    uint8_t* xBuf = b.New(xElems * 2);
+    uint8_t* w1Buf = b.New((size_t)g.w1Elems);
+    uint8_t* b1Buf = b.New((size_t)c.cout1 * 4);
+    uint8_t* w2Buf = b.New((size_t)g.w2Elems);
+    uint8_t* b2Buf = b.New((size_t)c.cout2 * 4);
+    uint8_t* dqBuf = b.New((size_t)c.cout2 * 8);
+    uint8_t* q1Buf = b.New((size_t)c.cout1 * 8);
+    uint8_t* yBuf = b.New(yElems * 2, Y_SENTINEL_BYTE);
+    uint8_t* wsBuf = b.New(WORKSPACE_BYTES);
+    uint8_t* tilingBuf = b.New(sizeof(FusedConv2dTilingData) + 64);
+    ASSERT_NE(xBuf, nullptr);
+    ASSERT_NE(q1Buf, nullptr);
+    ASSERT_NE(dqBuf, nullptr);
+    ASSERT_NE(tilingBuf, nullptr);
+
+    std::vector<uint64_t> q1((size_t)c.cout1, (uint64_t)FloatBits(1.0f) | (1ULL << 46));
+    std::vector<uint64_t> dq2((size_t)c.cout2, (uint64_t)FloatBits(1.0f / 1024.0f));
+    std::memcpy(q1Buf, q1.data(), q1.size() * sizeof(uint64_t));
+    std::memcpy(dqBuf, dq2.data(), dq2.size() * sizeof(uint64_t));
+
+    const uint32_t blockDim = (uint32_t)(g.chunkTotal < 8 ? g.chunkTotal : 8);
+    FillTiling(reinterpret_cast<FusedConv2dTilingData*>(tilingBuf), g, blockDim, c);
+    reinterpret_cast<FusedConv2dTilingData*>(tilingBuf)->fixedShift1 = 29U;
+
+    ICPU_RUN_KF(fc2d_ut_f16s8f16, blockDim, xBuf, w1Buf, b1Buf, w2Buf, b2Buf,
+                dqBuf, q1Buf, nullptr, yBuf, wsBuf, tilingBuf);
+
+    const uint16_t* got = reinterpret_cast<const uint16_t*>(yBuf);
+    size_t unwritten = 0;
+    for (size_t i = 0; i < yElems; ++i) {
+        if (got[i] == 0x7F7Fu) {
+            ++unwritten;
+        }
+    }
+    EXPECT_EQ(unwritten, 0U) << unwritten << "/" << yElems << " outputs were not written";
+    std::cout << "A16W8 target: hb=" << g.hb << " nwseg=" << g.nwseg
+              << " chunks=" << g.chunkTotal << " chunks/core="
+              << S::CeilDiv(g.chunkTotal, (int)blockDim) << " L1=" << g.l1Used
+              << " outputs=" << yElems << " all written" << std::endl;
 }
 
 // ===========================================================================
@@ -442,10 +538,10 @@ TEST_F(FusedConv2dKernelTest, real_entry_abi)
     std::memcpy(b2Buf, in.b2.data(), in.b2.size() * 2);
 
     const uint32_t blockDim = (uint32_t)(g.chunkTotal < 8 ? g.chunkTotal : 8);
-    FillTiling(reinterpret_cast<FusedConv2dTilingData*>(tilingBuf), g, blockDim, c, FloatBits(1.0f),
-               FloatBits(1.0f));
+    FillTiling(reinterpret_cast<FusedConv2dTilingData*>(tilingBuf), g, blockDim, c);
 
-    ICPU_RUN_KF(fused_conv2d, blockDim, xBuf, w1Buf, b1Buf, w2Buf, b2Buf, nullptr, yBuf, wsBuf, tilingBuf);
+    ICPU_RUN_KF(fused_conv2d, blockDim, xBuf, w1Buf, b1Buf, w2Buf, b2Buf,
+                nullptr, nullptr, nullptr, yBuf, wsBuf, tilingBuf);
 
     const uint16_t* got = reinterpret_cast<const uint16_t*>(yBuf);
     size_t unwritten = 0;
@@ -605,6 +701,7 @@ TEST_F(FusedConv2dKernelTest, wide1790_streams_channels_without_extra_conv1_work
                 /*kh*/ 3, /*kw*/ 3, /*stride1*/ 1, /*stride2*/ 7,
                 /*padH1*/ 0, /*padW1*/ 0, /*padH2*/ 0, /*padW2*/ 0,
                 /*elemBytes*/ 1, /*hasDeqScale2*/ 1};
+    p.hasQuantScale1 = 1;
     S::Geometry g;
     ASSERT_EQ(S::PickHb(p, 8, L1_BUDGET_SIM, g), S::RJ_OK);
     ASSERT_EQ(g.nwseg, 8);

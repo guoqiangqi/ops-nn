@@ -115,10 +115,9 @@ struct TilingBlob {
     uint32_t fixedShift1, fixedShift2;
     uint32_t hasBias1, hasBias2;
     uint32_t relu1, relu2;
-    uint32_t quantScale1, quantScale2;
 };
 #pragma pack()
-static_assert(sizeof(TilingBlob) == 64 * sizeof(uint32_t), "TilingBlob must be packed");
+static_assert(sizeof(TilingBlob) == 69 * sizeof(uint32_t), "TilingBlob must be packed");
 
 struct TilingResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
@@ -140,7 +139,12 @@ struct Invocation {
     // 传了 dequant_scale2 就是「int8 进 / fp16 出」那条通路 —— 通路由输入的有无选。
     bool hasDeq = false;
     int64_t deqLen = 96; // = cout2
+    bool hasQ1 = false;
+    int64_t q1Len = 64; // = cout1
+    bool hasQ2 = false;
+    int64_t q2Len = 96; // = cout2
     ge::DataType dtype = ge::DT_FLOAT16;
+    ge::DataType filterDtype = ge::DT_UNDEFINED; // undefined = same as x
     ge::DataType biasDtype = ge::DT_FLOAT16;
     // y 的 dtype。DT_UNDEFINED = 按规则自己算（带 deq 就 fp16，否则和 x 同）。
     ge::DataType yDtype = ge::DT_UNDEFINED;
@@ -167,9 +171,14 @@ Invocation FromCase(const G::Case& c, int elemBytes)
     iv.y = {c.n, c.cout2, c.Ho2(), c.Wo2()};
     iv.bias1Len = c.cout1;
     iv.bias2Len = c.cout2;
+    iv.q1Len = c.cout1;
+    iv.q2Len = c.cout2;
+    iv.deqLen = c.cout2;
     iv.hasBias = c.bias;
     iv.dtype = (elemBytes == 2) ? ge::DT_FLOAT16 : ge::DT_INT8;
     iv.biasDtype = (elemBytes == 2) ? ge::DT_FLOAT16 : ge::DT_INT32;
+    iv.hasQ1 = elemBytes == 1;
+    iv.hasQ2 = elemBytes == 1;
     iv.kernelSize = {c.kh, c.kw};
     iv.strides = {c.stride1, c.stride2};
     iv.pads = {c.padH1, c.padW1, c.padH2, c.padW2};
@@ -186,6 +195,8 @@ TilingResult RunTiling(const Invocation& iv)
     gert::StorageShape f2 = MakeShape(iv.f2);
     gert::StorageShape b2 = MakeShape({iv.bias2Len});
     gert::StorageShape dq = MakeShape({iv.deqLen});
+    gert::StorageShape q1 = MakeShape({iv.q1Len});
+    gert::StorageShape q2 = MakeShape({iv.q2Len});
     gert::StorageShape y = MakeShape(iv.y);
 
     // ABI 顺序钉死：x, filter1, bias1, filter2, bias2 -> y。
@@ -201,7 +212,7 @@ TilingResult RunTiling(const Invocation& iv)
     inputDtypes.push_back(iv.dtype);
     inputShapes.push_back(&f1);
     irNum.push_back(1);
-    inputDtypes.push_back(iv.dtype);
+    inputDtypes.push_back(iv.filterDtype == ge::DT_UNDEFINED ? iv.dtype : iv.filterDtype);
     if (iv.hasBias) {
         inputShapes.push_back(&b1);
         irNum.push_back(1);
@@ -211,7 +222,7 @@ TilingResult RunTiling(const Invocation& iv)
     }
     inputShapes.push_back(&f2);
     irNum.push_back(1);
-    inputDtypes.push_back(iv.dtype);
+    inputDtypes.push_back(iv.filterDtype == ge::DT_UNDEFINED ? iv.dtype : iv.filterDtype);
     if (iv.hasBias) {
         inputShapes.push_back(&b2);
         irNum.push_back(1);
@@ -221,6 +232,20 @@ TilingResult RunTiling(const Invocation& iv)
     }
     if (iv.hasDeq) {
         inputShapes.push_back(&dq);
+        irNum.push_back(1);
+        inputDtypes.push_back(ge::DT_UINT64);
+    } else {
+        irNum.push_back(0);
+    }
+    if (iv.hasQ1) {
+        inputShapes.push_back(&q1);
+        irNum.push_back(1);
+        inputDtypes.push_back(ge::DT_UINT64);
+    } else {
+        irNum.push_back(0);
+    }
+    if (iv.hasQ2) {
+        inputShapes.push_back(&q2);
         irNum.push_back(1);
         inputDtypes.push_back(ge::DT_UINT64);
     } else {
@@ -262,11 +287,10 @@ TilingResult RunTiling(const Invocation& iv)
         attrs.emplace_back("fixed_shift2", Ops::NN::AnyValue::CreateFrom<int64_t>(iv.shift2));
         attrs.emplace_back("relu1", Ops::NN::AnyValue::CreateFrom<bool>(true));
         attrs.emplace_back("relu2", Ops::NN::AnyValue::CreateFrom<bool>(true));
-        attrs.emplace_back("quant_scale1", Ops::NN::AnyValue::CreateFrom<float>(1.0f));
-        attrs.emplace_back("quant_scale2", Ops::NN::AnyValue::CreateFrom<float>(1.0f));
         attrs.emplace_back("kernel_size", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.kernelSize));
         attrs.emplace_back("strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.strides));
         attrs.emplace_back("pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.pads));
+        attrs.emplace_back("a16w8_shift1", Ops::NN::AnyValue::CreateFrom<int64_t>(29));
     }
 
     // TilingContextFaker 不可拷贝（拷贝构造是 deleted），链式调用返回的又是引用，
@@ -326,6 +350,38 @@ Invocation BaseInt8()
     return FromCase(c, 1);
 }
 
+Invocation BaseS8F16()
+{
+    Invocation iv = BaseInt8();
+    iv.hasQ2 = false;
+    iv.hasDeq = true;
+    return iv;
+}
+
+Invocation MixedTarget()
+{
+    Invocation iv;
+    iv.x = {1, 32, 352, 640};
+    iv.f1 = {9, 4, 16, 32};
+    iv.f2 = {18, 4, 16, 32};
+    iv.y = {1, 64, 88, 160};
+    iv.bias1Len = 64;
+    iv.bias2Len = 64;
+    iv.q1Len = 64;
+    iv.deqLen = 64;
+    iv.hasBias = true;
+    iv.hasQ1 = true;
+    iv.hasDeq = true;
+    iv.dtype = ge::DT_FLOAT16;
+    iv.filterDtype = ge::DT_INT8;
+    iv.biasDtype = ge::DT_INT32;
+    iv.yDtype = ge::DT_FLOAT16;
+    iv.kernelSize = {3, 3};
+    iv.strides = {2, 2};
+    iv.pads = {1, 1};
+    return iv;
+}
+
 } // namespace
 
 class FusedConv2dTiling : public testing::Test {
@@ -356,6 +412,8 @@ TEST_F(FusedConv2dTiling, accepts_every_generalised_shape)
             // tiling 只做一个决定：hb。它必须和共用头在同样的输入下算出来的一样。
             S::Params p{c.n,       c.ci,      c.hi,    c.wi,    c.cout1, c.cout2, c.kh, c.kw,
                         c.stride1, c.stride2, c.padH1, c.padW1, c.padH2, c.padW2, eb};
+            p.hasQuantScale1 = eb == 1 ? 1 : 0;
+            p.hasQuantScale2 = eb == 1 ? 1 : 0;
             S::Geometry g;
             ASSERT_EQ(S::PickHb(p, AIC_NUM_5102, L1_BUDGET_BOARD, g), S::RJ_OK) << c.Text();
 
@@ -399,6 +457,8 @@ TEST_F(FusedConv2dTiling, flat_geometry_round_trips)
 
             S::Params p{c.n,       c.ci,      c.hi,    c.wi,    c.cout1, c.cout2, c.kh, c.kw,
                         c.stride1, c.stride2, c.padH1, c.padW1, c.padH2, c.padW2, eb};
+            p.hasQuantScale1 = eb == 1 ? 1 : 0;
+            p.hasQuantScale2 = eb == 1 ? 1 : 0;
             S::Geometry g;
             ASSERT_EQ(S::PickHb(p, AIC_NUM_5102, L1_BUDGET_BOARD, g), S::RJ_OK) << c.Text();
             S::FlatGeom flat;
@@ -415,13 +475,12 @@ TEST_F(FusedConv2dTiling, flat_geometry_round_trips)
 // ===========================================================================
 // 第三条通路：int8 进 / fp16 出，由 dequant_scale2 传没传来选。
 //
-// 这一组钉的是「通路选择器就在输入列表里」这件事本身 —— 不看属性，所以属性列表
-// 一个字都不用动（ACL 按属性值匹配 .om，中间插一个会报 100024）。
+// 这一组钉的是「通路选择器就在输入列表里」这件事本身：不再依赖旧的
+// per-tensor quant_scale float attr。
 // ===========================================================================
 TEST_F(FusedConv2dTiling, int8_with_dequant_scale_gives_fp16_out)
 {
-    Invocation iv = BaseInt8();
-    iv.hasDeq = true; // y 的 dtype 由 RunTiling 按规则算成 fp16
+    Invocation iv = BaseS8F16();
     const TilingResult r = RunTiling(iv);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(r.data.elemBytes, 1U) << "入口还是 int8，L1 几何按 C0=32 排";
@@ -432,6 +491,73 @@ TEST_F(FusedConv2dTiling, int8_with_dequant_scale_gives_fp16_out)
     ASSERT_EQ(r0.status, ge::GRAPH_SUCCESS);
     EXPECT_GT(r.data.dq2Addr + 96U * 8U, r0.data.dq2Addr)
         << "带表和不带表的 L1 末尾应该差出一段（96 个通道 x 8 字节）";
+}
+
+TEST_F(FusedConv2dTiling, a16w8_target_shape_uses_mixed_precision_geometry)
+{
+    const Invocation iv = MixedTarget();
+    const TilingResult r = RunTiling(iv);
+    ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
+    ASSERT_GE(r.rawSize, sizeof(TilingBlob));
+
+    S::Params p{/*n*/1, /*ci*/32, /*hi*/352, /*wi*/640, /*cout1*/64, /*cout2*/64,
+                /*kh*/3, /*kw*/3, /*stride1*/2, /*stride2*/2,
+                /*padH1*/1, /*padW1*/1, /*padH2*/1, /*padW2*/1,
+                /*x bytes*/2, /*has dq2*/1, /*weight bytes*/1, /*mid bytes*/1,
+                /*bias bytes*/4, /*has q1*/1};
+    S::Geometry g;
+    ASSERT_EQ(S::PickHb(p, AIC_NUM_5102, L1_BUDGET_BOARD, g), S::RJ_OK);
+    EXPECT_EQ(r.data.elemBytes, 2U);
+    EXPECT_EQ(r.data.weightElemBytes, 1U);
+    EXPECT_EQ(r.data.midElemBytes, 1U);
+    EXPECT_EQ(r.data.biasElemBytes, 4U);
+    EXPECT_EQ(r.data.c0, 16U);
+    EXPECT_EQ(r.data.weightC0, 32U);
+    EXPECT_EQ(r.data.midC0, 32U);
+    EXPECT_EQ(r.data.ho1, 176U);
+    EXPECT_EQ(r.data.wo1, 320U);
+    EXPECT_EQ(r.data.ho2, 88U);
+    EXPECT_EQ(r.data.wo2, 160U);
+    EXPECT_EQ(r.data.q1Addr, (uint32_t)g.q1Addr);
+    EXPECT_EQ(r.data.dq2Addr, (uint32_t)g.dq2Addr);
+    EXPECT_EQ(r.data.blockDim, 8U);
+    EXPECT_GT(r.data.chunksPerCore, 1U) << "must stress same-core buffer/event reuse";
+    // Board L1 (1 MiB) can keep a four-output-row full-width band plus both
+    // filters and both scale tables resident.  This avoids W halo recompute,
+    // keeps one contiguous Dn2Nz per chunk, and gives 22 chunks / 8 cores.
+    EXPECT_EQ(r.data.hb, 4U);
+    EXPECT_EQ(r.data.nwseg, 1U);
+    EXPECT_EQ(r.data.chunkTotal, 22U);
+    EXPECT_EQ(r.data.chunksPerCore, 3U);
+    EXPECT_EQ(r.data.midRows, 9U);
+    EXPECT_EQ(r.data.tileK1, 32U);
+    EXPECT_EQ(r.data.tileK2, 32U);
+    EXPECT_EQ(r.data.l0bChunks1, 1U);
+    EXPECT_EQ(r.data.l0bChunks2, 1U);
+    EXPECT_EQ(g.l1Used, 1019904);
+}
+
+TEST_F(FusedConv2dTiling, per_channel_scale_inputs_are_conditionally_required)
+{
+    Invocation int8NoQ1 = BaseInt8();
+    int8NoQ1.hasQ1 = false;
+    EXPECT_EQ(RunTiling(int8NoQ1).status, ge::GRAPH_FAILED);
+
+    Invocation int8NoQ2 = BaseInt8();
+    int8NoQ2.hasQ2 = false;
+    EXPECT_EQ(RunTiling(int8NoQ2).status, ge::GRAPH_FAILED);
+
+    Invocation int8ShortQ2 = BaseInt8();
+    int8ShortQ2.q2Len = 95;
+    EXPECT_EQ(RunTiling(int8ShortQ2).status, ge::GRAPH_FAILED);
+
+    Invocation s8f16NoQ1 = BaseS8F16();
+    s8f16NoQ1.hasQ1 = false;
+    EXPECT_EQ(RunTiling(s8f16NoQ1).status, ge::GRAPH_FAILED);
+
+    Invocation mixedNoQ1 = MixedTarget();
+    mixedNoQ1.hasQ1 = false;
+    EXPECT_EQ(RunTiling(mixedNoQ1).status, ge::GRAPH_FAILED);
 }
 
 // fp16 通路不认这张表：那条的出口定标是 fixed_shift 给的 2 的幂，没有
@@ -446,8 +572,7 @@ TEST_F(FusedConv2dTiling, rejects_dequant_scale_on_fp16_path)
 // y 的 dtype 必须和「传没传表」一致，三条规则各查一遍。
 TEST_F(FusedConv2dTiling, rejects_mismatched_output_dtype)
 {
-    Invocation a = BaseInt8();
-    a.hasDeq = true;
+    Invocation a = BaseS8F16();
     a.yDtype = ge::DT_INT8; // 带了表却说 y 是 int8
     EXPECT_EQ(RunTiling(a).status, ge::GRAPH_FAILED);
 
@@ -459,8 +584,7 @@ TEST_F(FusedConv2dTiling, rejects_mismatched_output_dtype)
 // 表短了是唯一不会自行暴露的 shape 错误 —— kernel 无论如何都搬固定的字节数。
 TEST_F(FusedConv2dTiling, rejects_short_dequant_scale_table)
 {
-    Invocation iv = BaseInt8();
-    iv.hasDeq = true;
+    Invocation iv = BaseS8F16();
     iv.deqLen = 64; // cout2 是 96
     EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
 }
@@ -609,6 +733,10 @@ TEST_F(FusedConv2dTiling, accepts_very_wide_fmap_with_narrow_cout2)
     iv.bias1Len = 64;
     iv.bias2Len = 2;
     iv.hasBias = true;
+    iv.hasQ1 = true;
+    iv.q1Len = 64;
+    iv.hasQ2 = true;
+    iv.q2Len = 2;
     iv.dtype = ge::DT_INT8;
     iv.biasDtype = ge::DT_INT32;
     iv.kernelSize = {3, 3};
@@ -635,6 +763,9 @@ TEST_F(FusedConv2dTiling, very_wide_fmap_with_dequant_to_fp16)
     iv.bias1Len = 64;
     iv.bias2Len = 2;
     iv.hasBias = true;
+    iv.hasQ1 = true;
+    iv.q1Len = 64;
+    iv.hasQ2 = false;
     iv.hasDeq = true;
     iv.deqLen = 2;
     iv.dtype = ge::DT_INT8;

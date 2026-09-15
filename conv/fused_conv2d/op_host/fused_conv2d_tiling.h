@@ -51,12 +51,17 @@ TILING_DATA_FIELD_DEF(uint32_t, padH1);
 TILING_DATA_FIELD_DEF(uint32_t, padW1);
 TILING_DATA_FIELD_DEF(uint32_t, padH2);
 TILING_DATA_FIELD_DEF(uint32_t, padW2);
-// 2 = fp16 定点，1 = int8 量化。kernel 会拿它和自己编译期的 sizeof(FmT) 核对 ——
-// 对不上说明 binary.json 的 dtype 组合选错了，L1 地址表会按错误的 C0 排。
+// x/filter/mid/bias 各自的元素宽度。旧三条通路相同或可由 elemBytes 推出；A16W8
+// 分别是 2/1/1/4。kernel 会和编译期模板逐项核对，避免按错误 C0 解释 L1。
 TILING_DATA_FIELD_DEF(uint32_t, elemBytes);
+TILING_DATA_FIELD_DEF(uint32_t, weightElemBytes);
+TILING_DATA_FIELD_DEF(uint32_t, midElemBytes);
+TILING_DATA_FIELD_DEF(uint32_t, biasElemBytes);
 
 // ---- 派生几何 ----
 TILING_DATA_FIELD_DEF(uint32_t, c0);
+TILING_DATA_FIELD_DEF(uint32_t, weightC0);
+TILING_DATA_FIELD_DEF(uint32_t, midC0);
 TILING_DATA_FIELD_DEF(uint32_t, ho1);
 TILING_DATA_FIELD_DEF(uint32_t, wo1);
 TILING_DATA_FIELD_DEF(uint32_t, ho2);
@@ -99,9 +104,12 @@ TILING_DATA_FIELD_DEF(uint32_t, w2Addr);
 TILING_DATA_FIELD_DEF(uint32_t, w2Elems);
 TILING_DATA_FIELD_DEF(uint32_t, b1Addr);
 TILING_DATA_FIELD_DEF(uint32_t, b2Addr);
-// conv2 的 per-channel 反量化表（int8 进 / fp16 出那条通路）。不带这条通路时
-// 这一段长度为 0，dq2Addr 只是 b2 段的末尾地址，kernel 不会去碰。
+// conv2 的 per-channel 反量化表（s8f16 和 A16W8 通路）。不带时长度为 0。
 TILING_DATA_FIELD_DEF(uint32_t, dq2Addr);
+// 所有 int8 mid 通路的 conv1 per-channel VREQ8 表；仅全 fp16 通路长度为 0。
+TILING_DATA_FIELD_DEF(uint32_t, q1Addr);
+// int8 y 通路的 per-channel VREQ8 表；其他通路长度为 0。
+TILING_DATA_FIELD_DEF(uint32_t, q2Addr);
 // GM 侧一张图的元素数 + 一张输出图的位置数
 TILING_DATA_FIELD_DEF(uint32_t, xPlane);
 TILING_DATA_FIELD_DEF(uint32_t, yPlane);
@@ -111,9 +119,8 @@ TILING_DATA_FIELD_DEF(uint32_t, yPlaneM);
 TILING_DATA_FIELD_DEF(uint32_t, blockDim);
 
 // ---- 逐层的量化配置（和形状无关）----
-// 定点定标，每层一个，来自算子属性 fixed_shift1 / fixed_shift2，范围 [0, 58]。
-// kernel 用原值发 mmad，用 58-它 发 fixpipe 和 L1->BT（三个方向不一样，写反了
-// 不报错只是数值差一个 2 的幂）。只有 fp16 通路用得上。
+// 定点定标。A16W16 来自 fixed_shift1/2，范围 [0,58]；A16W8 conv1 的
+// fixedShift1 来自 a16w8_shift1，范围 [0,29]。kernel 按模板选择对应语义。
 TILING_DATA_FIELD_DEF(uint32_t, fixedShift1);
 TILING_DATA_FIELD_DEF(uint32_t, fixedShift2);
 // bias 是可选输入；relu 是可选属性。都按 0/1 下发，kernel 侧转成 bool。
@@ -121,10 +128,6 @@ TILING_DATA_FIELD_DEF(uint32_t, hasBias1);
 TILING_DATA_FIELD_DEF(uint32_t, hasBias2);
 TILING_DATA_FIELD_DEF(uint32_t, relu1);
 TILING_DATA_FIELD_DEF(uint32_t, relu2);
-// int8 量化通路的标量重量化系数（一个 float 的位型）。fp16 通路不用 —— 那边的
-// 缩放全由 fixedShift 完成，fixpipe 在 DEQF16 模式下根本不看 deqScalar。
-TILING_DATA_FIELD_DEF(uint32_t, quantScale1);
-TILING_DATA_FIELD_DEF(uint32_t, quantScale2);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(FusedConv2d, FusedConv2dTilingData)

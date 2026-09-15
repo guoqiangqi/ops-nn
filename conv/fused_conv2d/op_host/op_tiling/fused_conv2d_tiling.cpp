@@ -55,13 +55,13 @@ constexpr size_t ATTR_FIXED_SHIFT1 = 0;
 constexpr size_t ATTR_FIXED_SHIFT2 = 1;
 constexpr size_t ATTR_RELU1 = 2;
 constexpr size_t ATTR_RELU2 = 3;
-constexpr size_t ATTR_QUANT_SCALE1 = 4;
-constexpr size_t ATTR_QUANT_SCALE2 = 5;
-constexpr size_t ATTR_KERNEL_SIZE = 6; // [kh, kw]
-constexpr size_t ATTR_STRIDES = 7;     // [stride1, stride2]
-constexpr size_t ATTR_PADS = 8;        // [p1,p2] 或 [padH1,padW1,padH2,padW2]
+constexpr size_t ATTR_KERNEL_SIZE = 4; // [kh, kw]
+constexpr size_t ATTR_STRIDES = 5;     // [stride1, stride2]
+constexpr size_t ATTR_PADS = 6;        // [p1,p2] 或 [padH1,padW1,padH2,padW2]
+constexpr size_t ATTR_A16W8_SHIFT1 = 7;
 
 constexpr int DEFAULT_FIXED_SHIFT = 42; // 厂商在 5102 上的工作点，见 def.cpp
+constexpr int DEFAULT_A16W8_SHIFT = 29;
 
 int64_t DimOr(const gert::StorageShape* s, size_t i)
 {
@@ -136,22 +136,27 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    // 走哪条通路由 x 的 dtype 决定。两条通路的 C0 不同（fp16 16 / int8 32），
-    // 于是 FRACTAL_Z 的四个维度和 L1 占用都不一样。
-    const auto* xDesc = context->GetInputDesc(0);
-    if (xDesc == nullptr) {
+    // 通路由 x/filter/y dtype 与两张可选 scale 表共同决定。A16W8 的 x C0=16，
+    // filter/mid C0=32，因此几何必须分别携带各类张量的元素宽度。
+    const auto* xDesc = context->GetRequiredInputDesc(0);
+    const auto* f1Desc = context->GetRequiredInputDesc(1);
+    const auto* f2Desc = context->GetRequiredInputDesc(3);
+    if (xDesc == nullptr || f1Desc == nullptr || f2Desc == nullptr) {
         return ge::GRAPH_FAILED;
     }
     const ge::DataType xDtype = xDesc->GetDataType();
+    const ge::DataType f1Dtype = f1Desc->GetDataType();
+    const ge::DataType f2Dtype = f2Desc->GetDataType();
     if (xDtype != ge::DT_FLOAT16 && xDtype != ge::DT_INT8) {
         return ge::GRAPH_FAILED;
     }
     const int elemBytes = (xDtype == ge::DT_FLOAT16) ? 2 : 1;
 
-    // ---- 三条通路的合法组合。y 的 dtype 由 dequant_scale2 传没传决定 ----------
+    // ---- 四条通路的合法组合。y 的 dtype 由 dequant_scale2 传没传决定 ----------
     //   x fp16                        -> y fp16   出口 DEQF16（定标 fixed_shift）
-    //   x int8，不带 dequant_scale2   -> y int8   出口 REQ8（quant_scale2）
+    //   x int8，不带 dequant_scale2   -> y int8   出口 VREQ8（quant_scale2）
     //   x int8，带  dequant_scale2    -> y fp16   出口 VDEQF16（per-channel）
+    //   x fp16 + filter int8，同时带 q1/dq2 -> int8 mid / fp16 y（A16W8）
     // 别的组合当场拒 —— 悄悄接受一个服务不了的组合，产出的是错数。
     const auto* yDesc = context->GetOutputDesc(0);
     if (yDesc == nullptr) {
@@ -160,7 +165,8 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     const ge::DataType yDtype = yDesc->GetDataType();
 
     // 输入顺序钉死（fused_conv2d_def.cpp）：
-    //   0 x, 1 filter1, 2 bias1, 3 filter2, 4 bias2  ->  y
+    //   0 x, 1 filter1, 2 bias1, 3 filter2, 4 bias2,
+    //   5 dequant_scale2, 6 quant_scale1, 7 quant_scale2  ->  y
     //
     // **必须用 GetRequiredInputShape，不能用 GetInputShape。** 两者的下标语义不同：
     //   GetInputShape(i)          i 是**实际传进来的**输入的序号
@@ -176,6 +182,10 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     const gert::StorageShape* b2Shape = context->GetOptionalInputShape(4);
     // 传了它就是「int8 进 / fp16 出」那条通路 —— 通路由输入的有无来选，不另加属性。
     const gert::StorageShape* dq2Shape = context->GetOptionalInputShape(5);
+    // conv1 的逐通道 VREQ8 表；所有 int8 mid 路径都必须传入。
+    const gert::StorageShape* q1Shape = context->GetOptionalInputShape(6);
+    // int8 y 的逐通道 VREQ8 表；只在全 int8 路径存在。
+    const gert::StorageShape* q2Shape = context->GetOptionalInputShape(7);
     const gert::StorageShape* yShape = context->GetOutputShape(0);
     if (xShape == nullptr || f1Shape == nullptr || f2Shape == nullptr || yShape == nullptr) {
         return ge::GRAPH_FAILED;
@@ -183,25 +193,43 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     const bool hasBias1 = (b1Shape != nullptr);
     const bool hasBias2 = (b2Shape != nullptr);
     const bool hasDeqScale2 = (dq2Shape != nullptr);
+    const bool hasQuantScale1 = (q1Shape != nullptr);
+    const bool hasQuantScale2 = (q2Shape != nullptr);
 
-    if (hasDeqScale2 && xDtype != ge::DT_INT8) {
+    const bool allFp16 = xDtype == ge::DT_FLOAT16 && f1Dtype == ge::DT_FLOAT16 &&
+                         f2Dtype == ge::DT_FLOAT16 && yDtype == ge::DT_FLOAT16 &&
+                         !hasQuantScale1 && !hasQuantScale2 && !hasDeqScale2;
+    const bool allInt8 = xDtype == ge::DT_INT8 && f1Dtype == ge::DT_INT8 &&
+                         f2Dtype == ge::DT_INT8 && yDtype == ge::DT_INT8 &&
+                         hasQuantScale1 && hasQuantScale2 && !hasDeqScale2;
+    const bool s8f16 = xDtype == ge::DT_INT8 && f1Dtype == ge::DT_INT8 &&
+                       f2Dtype == ge::DT_INT8 && yDtype == ge::DT_FLOAT16 &&
+                       hasQuantScale1 && !hasQuantScale2 && hasDeqScale2;
+    const bool a16w8 = xDtype == ge::DT_FLOAT16 && f1Dtype == ge::DT_INT8 &&
+                       f2Dtype == ge::DT_INT8 && yDtype == ge::DT_FLOAT16 &&
+                       hasQuantScale1 && !hasQuantScale2 && hasDeqScale2;
+    if (!allFp16 && !allInt8 && !s8f16 && !a16w8) {
         OP_LOGE(context->GetNodeName(),
-            "fused_conv2d: dequant_scale2 只属于 int8 进 / fp16 出那条通路，而 x 是 fp16。"
-            "fp16 通路的出口定标由 fixed_shift2 给（2 的幂），没有 per-channel 的位置。");
+            "fused_conv2d: unsupported dtype/input combination x=%d f1=%d f2=%d y=%d q1=%d q2=%d dq2=%d",
+            static_cast<int>(xDtype), static_cast<int>(f1Dtype), static_cast<int>(f2Dtype),
+            static_cast<int>(yDtype), hasQuantScale1 ? 1 : 0, hasQuantScale2 ? 1 : 0,
+            hasDeqScale2 ? 1 : 0);
         return ge::GRAPH_FAILED;
     }
-    const ge::DataType wantY = (xDtype == ge::DT_INT8 && !hasDeqScale2) ? ge::DT_INT8 : ge::DT_FLOAT16;
-    if (yDtype != wantY) {
-        OP_LOGE(context->GetNodeName(),
-            "fused_conv2d: y 的 dtype 应该是 %d，实际是 %d。规则：x 是 fp16 -> y fp16；"
-            "x 是 int8 且不带 dequant_scale2 -> y int8；x 是 int8 且带 dequant_scale2 -> y fp16。",
-            static_cast<int>(wantY), static_cast<int>(yDtype));
+
+    const ge::DataType wantBias = allFp16 ? ge::DT_FLOAT16 : ge::DT_INT32;
+    const auto* b1Desc = context->GetOptionalInputDesc(2);
+    const auto* b2Desc = context->GetOptionalInputDesc(4);
+    if ((b1Desc != nullptr && b1Desc->GetDataType() != wantBias) ||
+        (b2Desc != nullptr && b2Desc->GetDataType() != wantBias)) {
+        OP_LOGE(context->GetNodeName(), "fused_conv2d: bias dtype must be %d for this path",
+                static_cast<int>(wantBias));
         return ge::GRAPH_FAILED;
     }
 
     auto attrs = context->GetAttrs();
     // 属性对象本身必须在，但**不能**要求「至少 N 个」—— 属性全是 OPTIONAL，一个
-    // 都不传是合法的（int8 通路不用 fixed_shift，fp16 通路不用 quant_scale）。
+    // 都不传是合法的：int8 通路不用 fixed_shift，fp16 通路不用 scale 张量。
     if (attrs == nullptr) {
         return ge::GRAPH_FAILED;
     }
@@ -212,9 +240,13 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     const int64_t* fs2p = attrs->GetAttrNum() > ATTR_FIXED_SHIFT2 ? attrs->GetInt(ATTR_FIXED_SHIFT2) : nullptr;
     const int64_t fs1v = (fs1p == nullptr) ? DEFAULT_FIXED_SHIFT : *fs1p;
     const int64_t fs2v = (fs2p == nullptr) ? DEFAULT_FIXED_SHIFT : *fs2p;
-    if (fs1v < 0 || fs1v > S::FIX_SHIFT_LEN_A16W16 || fs2v < 0 || fs2v > S::FIX_SHIFT_LEN_A16W16) {
+    const int64_t* a16w8p = attrs->GetAttrNum() > ATTR_A16W8_SHIFT1 ? attrs->GetInt(ATTR_A16W8_SHIFT1) : nullptr;
+    const int64_t a16w8Shift = (a16w8p == nullptr) ? DEFAULT_A16W8_SHIFT : *a16w8p;
+    const int64_t useFs1 = a16w8 ? a16w8Shift : fs1v;
+    const int64_t fs1Limit = a16w8 ? 29 : S::FIX_SHIFT_LEN_A16W16;
+    if (useFs1 < 0 || useFs1 > fs1Limit || fs2v < 0 || fs2v > S::FIX_SHIFT_LEN_A16W16) {
         OP_LOGE(context->GetNodeName(), "fused_conv2d: fixed_shift 越界（%ld / %ld），合法区间是 [0, %d]",
-                static_cast<long>(fs1v), static_cast<long>(fs2v), S::FIX_SHIFT_LEN_A16W16);
+                static_cast<long>(useFs1), static_cast<long>(fs2v), static_cast<int>(fs1Limit));
         return ge::GRAPH_FAILED;
     }
     // relu 是可选属性，缺省视为开。GetBool 在属性没给时返回 nullptr。
@@ -222,18 +254,6 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     const bool* r2 = attrs->GetAttrNum() > ATTR_RELU2 ? attrs->GetBool(ATTR_RELU2) : nullptr;
     const bool relu1 = (r1 == nullptr) ? true : *r1;
     const bool relu2 = (r2 == nullptr) ? true : *r2;
-    // int8 通路的标量重量化系数。属性给的是真实的 float，这里打包成 deqScalar
-    // 的位型（低 32 位就是那个 float 的位型）。缺省 1.0。
-    const float* qs1 = attrs->GetAttrNum() > ATTR_QUANT_SCALE1 ? attrs->GetFloat(ATTR_QUANT_SCALE1) : nullptr;
-    const float* qs2 = attrs->GetAttrNum() > ATTR_QUANT_SCALE2 ? attrs->GetFloat(ATTR_QUANT_SCALE2) : nullptr;
-    auto packFloat = [](const float* v) -> uint32_t {
-        const float f = (v == nullptr) ? 1.0f : *v;
-        uint32_t bits = 0;
-        static_assert(sizeof(bits) == sizeof(f), "float 和 uint32 必须同宽");
-        std::memcpy(&bits, &f, sizeof(bits));
-        return bits;
-    };
-
     // 卷积超参。缺省值就是这个算子上一版写死的那一套（3x3，stride 1/2，pad 1/1），
     // 所以不传属性的老调用方行为完全不变。
     int kh = 0, kw = 0, stride1 = 0, stride2 = 0;
@@ -247,7 +267,8 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
         OP_LOGE(context->GetNodeName(), "fused_conv2d: x / filter1 / filter2 / y 都必须是 4 维");
         return ge::GRAPH_FAILED;
     }
-    const int64_t c0 = 32 / elemBytes;
+    const int weightElemBytes = (f1Dtype == ge::DT_FLOAT16) ? 2 : 1;
+    const int64_t c0 = 32 / weightElemBytes;
     // filter 是 FRACTAL_Z：[Cin1*kh*kw, ceil(Cout/16), 16, C0] —— **N 方向向上补齐
     // 到 16**。所以第 1 维只能推出 ceil(Cout/16)，推不出 Cout 本身：cout2 = 2 和
     // cout2 = 16 打出来的 filter shape 一模一样。
@@ -274,6 +295,11 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     p.padH2 = padH2;
     p.padW2 = padW2;
     p.elemBytes = elemBytes;
+    p.weightElemBytes = weightElemBytes;
+    p.midElemBytes = allFp16 ? 2 : 1;
+    p.biasElemBytes = allFp16 ? 2 : 4;
+    p.hasQuantScale1 = hasQuantScale1 ? 1 : 0;
+    p.hasQuantScale2 = hasQuantScale2 ? 1 : 0;
 
     // L1 装不装得下，在这里问平台，不要假定。这个算子把 fm / mid / w1 / w2 / bias
     // 全常驻 L1，band 高度就是按这个预算选的。以前不校验，结果是按 1 MB 排的几何
@@ -309,6 +335,8 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
         DimOr(f2Shape, 3) == c0 &&
         (!hasBias1 || DimOr(b1Shape, 0) == p.cout1) && (!hasBias2 || DimOr(b2Shape, 0) == p.cout2) &&
         (!hasDeqScale2 || DimOr(dq2Shape, 0) == p.cout2) &&
+        (!hasQuantScale1 || DimOr(q1Shape, 0) == p.cout1) &&
+        (!hasQuantScale2 || DimOr(q2Shape, 0) == p.cout2) &&
         DimOr(yShape, 0) == p.n && DimOr(yShape, 1) == p.cout2 && DimOr(yShape, 2) == g.ho2 &&
         DimOr(yShape, 3) == g.wo2;
     if (!ok) {
@@ -352,15 +380,12 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
 #undef FC2D_SET_FIELD
 
     tilingData.set_blockDim(blockDim);
-    tilingData.set_fixedShift1(static_cast<uint32_t>(fs1v));
+    tilingData.set_fixedShift1(static_cast<uint32_t>(useFs1));
     tilingData.set_fixedShift2(static_cast<uint32_t>(fs2v));
     tilingData.set_hasBias1(hasBias1 ? 1U : 0U);
     tilingData.set_hasBias2(hasBias2 ? 1U : 0U);
     tilingData.set_relu1(relu1 ? 1U : 0U);
     tilingData.set_relu2(relu2 ? 1U : 0U);
-    tilingData.set_quantScale1(packFloat(qs1));
-    tilingData.set_quantScale2(packFloat(qs2));
-
     OP_LOGI(context->GetNodeName(),
         "fused_conv2d tiling: hb=%d nchunk=%d wseg=%d nwseg=%d chunkTotal=%u blockDim=%u/%u | "
         "mid %d 行 x %d 列, staging %d 行 x %d 列 | tileK %d/%d, M 子块上限 %d/%d 个位置, "
@@ -442,8 +467,9 @@ static ge::graphStatus InferDataTypeForFusedConv2d(gert::InferDataTypeContext* c
 {
     // y 的 dtype 由**有没有传 dequant_scale2** 决定，不看属性：
     //   x fp16                      -> y fp16
-    //   x int8，不带 dequant_scale2 -> y int8   （出口 REQ8，per-tensor 重量化）
+    //   x int8，不带 dequant_scale2 -> y int8   （出口 VREQ8，per-channel 重量化）
     //   x int8，带  dequant_scale2  -> y fp16   （出口 VDEQF16，per-channel 反量化）
+    //   x fp16 + int8 filters，带两张表 -> y fp16（A16W8 mixed）
     //
     // GetOptionalInputDataType 的下标是 **IR 原型里的**下标，而且在该输入没有
     // 实例化时返回 DT_UNDEFINED（infer_datatype_context.h:43）—— 「传没传」这件事

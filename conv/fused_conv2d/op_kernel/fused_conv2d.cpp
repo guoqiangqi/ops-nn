@@ -15,15 +15,17 @@
  * ABI（op_host/fused_conv2d_def.cpp 是同一份声明）：
  *
  *   x        [N, Ci, Hi, Wi]                       fp16 或 int8，NCHW 字节序
- *   filter1  [C1*kh*kw, Cout1/16, 16, C0]          FRACTAL_Z of [Cout1, Ci, kh, kw]
+ *   filter1  [Ci/WC0*kh*kw, Cout1/16, 16, WC0]     FRACTAL_Z of [Cout1, Ci, kh, kw]
  *   bias1    [Cout1]        可选                    fp16 通路 fp16 / int8 通路 int32
- *   filter2  [MidC1*kh*kw, Cout2/16, 16, C0]       FRACTAL_Z of [Cout2, Cout1, kh, kw]
+ *   filter2  [Cout1/WC0*kh*kw, Cout2/16, 16, WC0]  FRACTAL_Z of [Cout2, Cout1, kh, kw]
  *   bias2    [Cout2]        可选
  *   dequant_scale2  [Cout2]  可选               uint64，per-channel 反量化系数
+ *   quant_scale1    [Cout1]  可选               uint64，int8 mid 的 per-channel VREQ8
+ *   quant_scale2    [Cout2]  可选               uint64，int8 y 的 per-channel VREQ8
  *   y        [N, Cout2, Ho2, Wo2]                  NCHW 字节序。dtype：带了
  *                                                  dequant_scale2 就是 fp16，否则和 x 同
  *
- * C0 = 32 / sizeof(元素)，也就是 fp16 16、int8 32。C1 = Ci / C0。
+ * WC0 = 32 / sizeof(filter element)。A16W8 的 x C0=16，而 int8 filter/mid 的 C0=32。
  *
  * 形状是**运行期**的，但**几何是 host 算好的**：tiling 里存的就是
  * FusedConv2dShape::FlatGeom 的每一个字段，这个入口原样抄过来，kernel 直接用。
@@ -48,7 +50,8 @@ using namespace AscendC;
 KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
 
 extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1, GM_ADDR filter2,
-                                                   GM_ADDR bias2, GM_ADDR dequant_scale2, GM_ADDR y,
+                                                   GM_ADDR bias2, GM_ADDR dequant_scale2, GM_ADDR quant_scale1,
+                                                   GM_ADDR quant_scale2, GM_ADDR y,
                                                    GM_ADDR workspace, GM_ADDR tiling)
 {
     if (workspace == nullptr) {
@@ -71,9 +74,7 @@ extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filter1, G
     a.hasBias2 = tilingData.hasBias2 != 0;
     a.relu1 = tilingData.relu1 != 0;
     a.relu2 = tilingData.relu2 != 0;
-    a.quantScale1 = (uint64_t)tilingData.quantScale1;
-    a.quantScale2 = (uint64_t)tilingData.quantScale2;
-
-    // DefaultCfg 就是构建按 binary.json 给的那对 DTYPE_X / DTYPE_Y。
-    FusedConv2d::FusedConv2dKernel<FusedConv2d::DefaultCfg>(x, filter1, bias1, filter2, bias2, dequant_scale2, y, a);
+    // DefaultCfg 按 binary.json 的 DTYPE_X / DTYPE_FILTER1 / DTYPE_FILTER2 / DTYPE_Y 实例化。
+    FusedConv2d::FusedConv2dKernel<FusedConv2d::DefaultCfg>(
+        x, filter1, bias1, filter2, bias2, dequant_scale2, quant_scale1, quant_scale2, y, a);
 }

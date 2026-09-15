@@ -81,7 +81,8 @@ namespace {
 //
 // 取的就是这个算子最早那一版写死的那组（32->64->96, 288x112, 3x3, s1/s2, pad1），
 // band 高度取 6 —— CPU 仿真的 512 KB L1 装得下。泛化 shape 的覆盖不在这个文件里，
-// 在 test_fused_conv2d.cpp 的 28 个 case（int8 逐位 + fp16 不漏写）。
+// 在 test_fused_conv2d.cpp 的 33 个泛化 case（int8/s8f16 逐位 + fp16 不漏写）
+// 和 A16W8 目标 shape 用例。
 // ---------------------------------------------------------------------------
 inline S::Params ProbeParams()
 {
@@ -211,7 +212,7 @@ constexpr int STRIDE[NCASE] = {16, 12, 16};
 constexpr int SLOT = 16 * COUT;         // 每组在输出里占这么多字节
 } // namespace nz_probe
 
-extern "C" __global__ __aicore__ void fc2d_probe_nz_stride(GM_ADDR acc, GM_ADDR out)
+extern "C" __global__ __aicore__ void fc2d_probe_nz_stride(GM_ADDR acc, GM_ADDR scaleIn, GM_ADDR out)
 {
     using namespace nz_probe;
     TPipe pipe;
@@ -220,9 +221,13 @@ extern "C" __global__ __aicore__ void fc2d_probe_nz_stride(GM_ADDR acc, GM_ADDR 
     ag.SetGlobalBuffer((__gm__ int32_t*)acc);
     GlobalTensor<int8_t> og;
     og.SetGlobalBuffer((__gm__ int8_t*)out);
+    GlobalTensor<uint64_t> sg;
+    sg.SetGlobalBuffer((__gm__ uint64_t*)scaleIn);
 
     LocalTensor<int32_t> l0c = TensorAt<TPosition::CO1, int32_t>(K::L0C_ADDR, NZ_M * COUT);
     LocalTensor<int8_t> mid = TensorAt<TPosition::A1, int8_t>(0, SLOT + 1024);
+    LocalTensor<uint64_t> scale = TensorAt<TPosition::A1, uint64_t>(4096, COUT);
+    GM2L1PAD(scale, sg, 1, COUT * (int)sizeof(uint64_t), 0, 0);
 
 #if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
     // 直接把 L0C 摆好 —— 探的是出口那一步，不是怎么算出来的。
@@ -230,15 +235,9 @@ extern "C" __global__ __aicore__ void fc2d_probe_nz_stride(GM_ADDR acc, GM_ADDR 
 #endif
     PipeBarrier<PIPE_ALL>();
 
-    // 缩放取 1.0，让 REQ8 退化成一次饱和取整：探的是寻址不是数值。
-    const float one = 1.0f;
-    uint64_t oneBits = 0;
-    for (int i = 0; i < 4; ++i) {
-        ((uint8_t*)&oneBits)[i] = ((const uint8_t*)&one)[i];
-    }
     for (int i = 0; i < NCASE; ++i) {
-        L0C2L1_REQ8(mid, l0c, MSIZE[i], COUT, MSIZE[i], NZ_M, oneBits, /*reluEn*/ false,
-                    /*unitFlag*/ 0, /*nzStride*/ STRIDE[i]);
+        L0C2L1_VREQ8(mid, l0c, scale, MSIZE[i], COUT, MSIZE[i], NZ_M, /*reluEn*/ false,
+                     /*unitFlag*/ 0, /*nzStride*/ STRIDE[i]);
         PipeBarrier<PIPE_ALL>();
 #if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
         std::memcpy((void*)og.GetPhyAddr((size_t)i * SLOT), (const void*)mid.GetPhyAddr(), (size_t)SLOT);
@@ -333,13 +332,23 @@ TEST_F(FusedConv2dMovement, nz_stride_and_msize_alignment)
         }
     }
     uint8_t* aBuf = (uint8_t*)AscendC::GmAlloc(acc.size() * 4);
+    std::vector<uint64_t> scales((size_t)COUT, 0);
+    const float one = 1.0f;
+    uint32_t oneBits = 0;
+    std::memcpy(&oneBits, &one, sizeof(oneBits));
+    for (uint64_t& scale : scales) {
+        scale = (uint64_t)oneBits | (1ULL << 46);
+    }
+    uint8_t* sBuf = (uint8_t*)AscendC::GmAlloc(scales.size() * sizeof(uint64_t));
     uint8_t* oBuf = (uint8_t*)AscendC::GmAlloc((size_t)NCASE * SLOT);
     ASSERT_NE(aBuf, nullptr);
+    ASSERT_NE(sBuf, nullptr);
     ASSERT_NE(oBuf, nullptr);
     std::memcpy(aBuf, acc.data(), acc.size() * 4);
+    std::memcpy(sBuf, scales.data(), scales.size() * sizeof(uint64_t));
     std::memset(oBuf, 0x7F, (size_t)NCASE * SLOT);
 
-    ICPU_RUN_KF(fc2d_probe_nz_stride, 1, aBuf, oBuf);
+    ICPU_RUN_KF(fc2d_probe_nz_stride, 1, aBuf, sBuf, oBuf);
 
     const char* label[NCASE] = {"对照（全对齐）", "跨距不对齐", "mSize 不对齐"};
     bool ctrlOk = true;
@@ -377,6 +386,9 @@ TEST_F(FusedConv2dMovement, nz_stride_and_msize_alignment)
     if (ctrlOk) {
         std::cout << "  （对照组通过，另外两组的结论才作数）" << std::endl;
     }
+    AscendC::GmFree(aBuf);
+    AscendC::GmFree(sBuf);
+    AscendC::GmFree(oBuf);
 }
 
 TEST_F(FusedConv2dMovement, img2col_unaligned_m_start_and_extent)
@@ -1004,7 +1016,7 @@ TEST_F(FusedConv2dMovement, mmad_params_assembly)
 // 三件事，都是 fp16 通路至今没验证过的：
 //   1. cmatrixInitVal 到底清不清零 L0C
 //   2. cmatrixSource = 1 时 bias 有没有真的从 BT 进 L0C   <- a50e136a 那个 bug
-//   3. 标量 REQ8 的缩放语义，以及新写的 NCHW 出口
+//   3. per-channel VREQ8 的缩放语义，以及 NCHW 出口
 // ===========================================================================
 namespace {
 constexpr int Q_M = 32;  // 探测用的 M（16 对齐）
@@ -1161,15 +1173,15 @@ TEST_F(FusedConv2dMovement, int8_mmad_and_bias_semantics)
 }
 
 // ===========================================================================
-// 探针 7：int8 通路的出口 —— 标量 REQ8 + NCHW 排布。
+// 探针 7：int8 通路的出口 —— per-channel VREQ8 + NCHW 排布。
 //
 // 验两件事：
-//   缩放语义   out = saturate_int8( round( acc * scale ) )，scale 由 deqScalar
-//              （一个 float 的位型）给，fixShiftVal 传 0
+//   缩放语义   out = saturate_int8( round( acc * scale[channel] ) )
 //   排布       COLUMN_MAJOR 写出来是 dst[c][pos]，也就是 NCHW —— 这是新写的
-//              L0C2GM_NZ2DN_REQ8，和 fp16 通路取齐，没有沿用旧版的 NHWC
+//              L0C2GM_NZ2DN_VREQ8，和 fp16 通路取齐，没有沿用旧版的 NHWC
 //
-// scale 取 1/64，acc 全部取 64 的整数倍，这样结果精确、不受舍入方向影响；
+// scale 在 1/32、1/64、1/128、1/256 间逐通道变化，acc 取对应分母的整数倍，
+// 这样同时验证通道索引和数值，且不受舍入方向影响；
 // 另有一组刻意不整除的，用来看饱和和舍入，但不作硬判据。
 // ===========================================================================
 namespace {
@@ -1186,25 +1198,29 @@ extern "C" __global__ __aicore__ void fc2d_probe_req8(GM_ADDR accIn, GM_ADDR out
     ag.SetGlobalBuffer((__gm__ int32_t*)accIn);
     GlobalTensor<int8_t> og;
     og.SetGlobalBuffer((__gm__ int8_t*)out);
-    GlobalTensor<uint32_t> sg;
-    sg.SetGlobalBuffer((__gm__ uint32_t*)scaleBits);
+    GlobalTensor<uint64_t> sg;
+    sg.SetGlobalBuffer((__gm__ uint64_t*)scaleBits);
 
     LocalTensor<int32_t> l0c = TensorAt<TPosition::CO1, int32_t>(K::L0C_ADDR, R_L0C_ELEMS);
-    uint64_t deqScalar = 0;
+    LocalTensor<uint64_t> scale = TensorAt<TPosition::A1, uint64_t>(0, R_N);
+    GM2L1PAD(scale, sg, 1, R_N * (int)sizeof(uint64_t), 0, 0);
 #if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
     std::memcpy((void*)l0c.GetPhyAddr(), (const void*)ag.GetPhyAddr(0), (size_t)R_L0C_ELEMS * sizeof(int32_t));
-    deqScalar = (uint64_t)(*(const __gm__ uint32_t*)sg.GetPhyAddr(0));
 #endif
     PipeBarrier<PIPE_ALL>();
-    L0C2GM_NZ2DN_REQ8(og, l0c, R_M, R_N, R_PLANE, R_M, deqScalar, /*reluEn*/false);
+    L0C2GM_NZ2DN_VREQ8(og, l0c, scale, R_M, R_N, R_PLANE, R_M, /*reluEn*/false);
     PipeBarrier<PIPE_ALL>();
 }
 
-TEST_F(FusedConv2dMovement, int8_req8_scale_and_nchw)
+TEST_F(FusedConv2dMovement, int8_vreq8_per_channel_and_nchw)
 {
-    const float scale = 1.0f / 64.0f;
-    uint32_t scaleBits = 0;
-    std::memcpy(&scaleBits, &scale, sizeof(scaleBits));
+    std::vector<uint64_t> scales((size_t)R_N, 0);
+    for (int n = 0; n < R_N; ++n) {
+        const float scale = 1.0f / (float)(32 << (n % 4));
+        uint32_t bits = 0;
+        std::memcpy(&bits, &scale, sizeof(bits));
+        scales[(size_t)n] = (uint64_t)bits | (1ULL << 46);
+    }
 
     std::vector<int32_t> acc((size_t)R_L0C_ELEMS, 0);
     // L0C 是 NZ [n1][m][16]
@@ -1212,9 +1228,10 @@ TEST_F(FusedConv2dMovement, int8_req8_scale_and_nchw)
         acc[(size_t)(n / 16) * R_M * 16 + (size_t)m * 16 + (n % 16)] = v;
     };
     auto want = [&](int m, int n) -> int {
-        // 前一半取 64 的整数倍 -> 精确；后一半刻意不整除，只观察不判死
+        const int factor = 32 << (n % 4);
+        // 前一半取对应分母的整数倍；后一半刻意不整除，只观察不判死。
         const int q = (m * R_N + n) % 251 - 125;
-        return (m < R_M / 2) ? q * 64 : q * 64 + 17;
+        return (m < R_M / 2) ? q * factor : q * factor + 17;
     };
     for (int m = 0; m < R_M; ++m) {
         for (int n = 0; n < R_N; ++n) accSet(m, n, want(m, n));
@@ -1222,10 +1239,10 @@ TEST_F(FusedConv2dMovement, int8_req8_scale_and_nchw)
 
     uint8_t* aBuf = (uint8_t*)AscendC::GmAlloc((size_t)R_L0C_ELEMS * sizeof(int32_t));
     uint8_t* oBuf = (uint8_t*)AscendC::GmAlloc((size_t)R_N * R_PLANE);
-    uint8_t* sBuf = (uint8_t*)AscendC::GmAlloc(sizeof(uint32_t));
+    uint8_t* sBuf = (uint8_t*)AscendC::GmAlloc(scales.size() * sizeof(uint64_t));
     ASSERT_NE(oBuf, nullptr);
     std::memcpy(aBuf, acc.data(), (size_t)R_L0C_ELEMS * sizeof(int32_t));
-    std::memcpy(sBuf, &scaleBits, sizeof(scaleBits));
+    std::memcpy(sBuf, scales.data(), scales.size() * sizeof(uint64_t));
     std::memset(oBuf, 0x7F, (size_t)R_N * R_PLANE);
 
     ICPU_RUN_KF(fc2d_probe_req8, 1, aBuf, oBuf, sBuf);
@@ -1236,7 +1253,8 @@ TEST_F(FusedConv2dMovement, int8_req8_scale_and_nchw)
     for (int c = 0; c < R_N; ++c) {
         for (int m = 0; m < R_M; ++m) {
             const int a = want(m, c);
-            int ref = a / 64; // 前一半精确
+            const int factor = 32 << (c % 4);
+            int ref = a / factor; // 前一半精确
             if (ref > 127) ref = 127;
             if (ref < -128) ref = -128;
             const int got = (int)out[(size_t)c * R_PLANE + m];
@@ -1251,20 +1269,91 @@ TEST_F(FusedConv2dMovement, int8_req8_scale_and_nchw)
             if ((uint8_t)out[(size_t)c * R_PLANE + i] != 0x7F) ++touchedBeyond;
         }
     }
-    std::printf("[int8] REQ8 缩放 scale=1/64，精确的那一半: 不符 %ld / %d", badExact, R_N * R_M / 2);
+    std::printf("[int8] VREQ8 per-channel，精确的那一半: 不符 %ld / %d", badExact, R_N * R_M / 2);
     if (firstBad >= 0) {
         const int c = (int)(firstBad / R_PLANE), m = (int)(firstBad % R_PLANE);
-        std::printf("   首个 c%d m%d: got %d want %d", c, m, (int)out[firstBad], want(m, c) / 64);
+        std::printf("   首个 c%d m%d: got %d want %d", c, m, (int)out[firstBad],
+                    want(m, c) / (32 << (c % 4)));
     }
-    std::printf("\n[int8] REQ8 排布 NCHW：平面内 m >= %d 的位置被写过 %ld 个（应为 0）\n", R_M, touchedBeyond);
+    std::printf("\n[int8] VREQ8 排布 NCHW：平面内 m >= %d 的位置被写过 %ld 个（应为 0）\n", R_M,
+                touchedBeyond);
     std::printf("[int8] 不整除的那一半与截断模型不同的有 %ld / %d 个（只观察，舍入方向未判定）\n",
                 roundOff, R_N * R_M / 2);
 
     AscendC::GmFree(aBuf);
     AscendC::GmFree(oBuf);
     AscendC::GmFree(sBuf);
-    EXPECT_EQ(badExact, 0) << "REQ8 的缩放语义和 out = acc * scale 对不上";
+    EXPECT_EQ(badExact, 0) << "VREQ8 的逐通道缩放语义和 out = acc * scale[channel] 对不上";
     EXPECT_EQ(touchedBeyond, 0) << "COLUMN_MAJOR 的通道行距不对 —— 写出界了，排布不是 NCHW";
+}
+
+extern "C" __global__ __aicore__ void fc2d_probe_vreq8_l1(GM_ADDR accIn, GM_ADDR scaleIn, GM_ADDR out)
+{
+    TPipe pipe;
+    GlobalTensor<int32_t> ag;
+    ag.SetGlobalBuffer((__gm__ int32_t*)accIn);
+    GlobalTensor<uint64_t> sg;
+    sg.SetGlobalBuffer((__gm__ uint64_t*)scaleIn);
+    GlobalTensor<int8_t> og;
+    og.SetGlobalBuffer((__gm__ int8_t*)out);
+
+    LocalTensor<uint64_t> scale = TensorAt<TPosition::A1, uint64_t>(0, R_N);
+    LocalTensor<int8_t> mid = TensorAt<TPosition::A1, int8_t>(512, R_M * R_N);
+    LocalTensor<int32_t> l0c = TensorAt<TPosition::CO1, int32_t>(K::L0C_ADDR, R_L0C_ELEMS);
+    GM2L1PAD(scale, sg, 1, R_N * (int)sizeof(uint64_t), 0, 0);
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+    std::memcpy((void*)l0c.GetPhyAddr(), (const void*)ag.GetPhyAddr(0),
+                (size_t)R_L0C_ELEMS * sizeof(int32_t));
+#endif
+    PipeBarrier<PIPE_ALL>();
+    L0C2L1_VREQ8(mid, l0c, scale, R_M, R_N, R_M, R_M,
+                  /*reluEn*/false, /*unitFlag*/0, /*nzStride*/R_M);
+    PipeBarrier<PIPE_ALL>();
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+    std::memcpy((void*)og.GetPhyAddr(0), (const void*)mid.GetPhyAddr(), (size_t)R_M * R_N);
+#endif
+}
+
+TEST_F(FusedConv2dMovement, per_channel_vreq8_to_l1_nz)
+{
+    std::vector<int32_t> acc((size_t)R_L0C_ELEMS, 0);
+    std::vector<uint64_t> scales((size_t)R_N, 0);
+    std::vector<int8_t> want((size_t)R_M * R_N, 0);
+    for (int n = 0; n < R_N; ++n) {
+        const int factor = 32 << (n % 4);
+        const float scale = 1.0f / (float)factor;
+        uint32_t bits = 0;
+        std::memcpy(&bits, &scale, sizeof(bits));
+        scales[(size_t)n] = (uint64_t)bits | (1ULL << 46); // signed int8 saturation
+        for (int m = 0; m < R_M; ++m) {
+            const int q = (m * R_N + n) % 127 - 63;
+            const size_t nz = (size_t)(n / 32) * R_M * 32 + (size_t)m * 32 + (n % 32);
+            acc[(size_t)(n / 16) * R_M * 16 + (size_t)m * 16 + (n % 16)] = q * factor;
+            want[nz] = (int8_t)q;
+        }
+    }
+
+    uint8_t* aBuf = (uint8_t*)AscendC::GmAlloc(acc.size() * sizeof(int32_t));
+    uint8_t* sBuf = (uint8_t*)AscendC::GmAlloc(scales.size() * sizeof(uint64_t));
+    uint8_t* oBuf = (uint8_t*)AscendC::GmAlloc(want.size());
+    ASSERT_NE(aBuf, nullptr);
+    ASSERT_NE(sBuf, nullptr);
+    ASSERT_NE(oBuf, nullptr);
+    std::memcpy(aBuf, acc.data(), acc.size() * sizeof(int32_t));
+    std::memcpy(sBuf, scales.data(), scales.size() * sizeof(uint64_t));
+    std::memset(oBuf, 0x7F, want.size());
+
+    ICPU_RUN_KF(fc2d_probe_vreq8_l1, 1, aBuf, sBuf, oBuf);
+    size_t mismatches = 0;
+    for (size_t i = 0; i < want.size(); ++i) {
+        if ((int8_t)oBuf[i] != want[i]) {
+            ++mismatches;
+        }
+    }
+    AscendC::GmFree(aBuf);
+    AscendC::GmFree(sBuf);
+    AscendC::GmFree(oBuf);
+    EXPECT_EQ(mismatches, 0U) << "per-channel VREQ8 scale or NZ stride is incorrect";
 }
 
 // ===========================================================================
