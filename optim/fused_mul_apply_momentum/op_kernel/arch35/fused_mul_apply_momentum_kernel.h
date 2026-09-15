@@ -83,6 +83,7 @@ class FusedMulApplyMomentumKernel {
     AscendC::GlobalTensor<T> gmIn_[kMaxInputSlots];
     AscendC::GlobalTensor<T> gmOut_[kMaxOutputSlots];
     AscendC::TBuf<AscendC::TPosition::VECCALC> buf_[kPhysNodes];
+    AscendC::TBuf<AscendC::TPosition::VECCALC> scalarBuf_;
     AscendC::MultiCopyParams<T, ND> nddmaParams_[kMaxInputSlots];
     int64_t nddmaOuterIters_[kMaxInputSlots];
     int64_t nddma_dims_;
@@ -98,6 +99,7 @@ public:
             gmOut_[i].SetGlobalBuffer((__gm__ T*)outputs[i]);
         for (int i = 0; i < kPhysNodes; i++)
             pipe_.InitBuffer(buf_[i], td_->per_buf_bytes);
+        pipe_.InitBuffer(scalarBuf_, kScalarBufBytes);
 
         const int64_t* dstShape = td_->max_bro_shape;
         int64_t k = td_->split.axis;
@@ -205,6 +207,8 @@ private:
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
         AscendC::Mul(buf_[UB2].template Get<T>(), buf_[UB0].template Get<T>(), buf_[UB1].template Get<T>(), count);
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
 
         // S2: accum_new = accum * momentum + grad
         CopyInBrc(coord, IN_ACCUM, UB0, a_i_seg);
@@ -359,6 +363,8 @@ private:
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
         AscendC::Mul(buf_[UB2].template Get<T>(), buf_[UB0].template Get<T>(), buf_[UB1].template Get<T>(), count);
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
 
         // S2: acc_new = accum * momentum + grad -> UB1
         CopyInBrc(coord, IN_ACCUM, UB1, a_i_seg);
@@ -503,7 +509,12 @@ private:
     __aicore__ inline void ReadScalar(const int64_t* coord, int inputIdx, T& val)
     {
         int64_t off = CalcOffset(coord, td_->input_strides[inputIdx], RANK);
-        val = gmIn_[inputIdx][off].GetValue(0);
+        auto scalarTensor = scalarBuf_.Get<T>();
+        AscendC::DataCopyExtParams scalarCopy{1, static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
+        AscendC::DataCopyPadExtParams<T> scalarPad{false, 0, 0, T(0)};
+        AscendC::DataCopyPad(scalarTensor, gmIn_[inputIdx][off], scalarCopy, scalarPad);
+        AscendC::PipeBarrier<AscendC::PIPE_MTE2>();
+        val = scalarTensor.GetValue(0);
     }
 
     __aicore__ inline void CopyInBrc(const int64_t* coord, int inputIdx, int slot, int64_t a_i_seg)
