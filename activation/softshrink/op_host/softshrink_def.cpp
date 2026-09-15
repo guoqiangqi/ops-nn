@@ -25,6 +25,7 @@
  *   - CANN 构建系统强约束：kernel 入口函数名必须 = OP_TYPE 类名的 snake-split (Softshrink → softshrink)
  */
 #include "register/op_def_registry.h"
+#include "../op_kernel/arch35/softshrink_tiling_data.h"
 
 namespace ops {
 class Softshrink : public OpDef {
@@ -45,7 +46,7 @@ public:
             .AutoContiguous();
 
         // lambd 作为 Attr 传递到 Tiling（PyTorch 语义默认值 0.5，aclnn 校验 >= 0）
-        this->Attr("lambd").AttrType(OPTIONAL).Float(0.5f);
+        this->Attr("lambd").AttrType(OPTIONAL).Float(SOFTSHRINK_DEFAULT_LAMBD);
 
         OpAICoreConfig aiCoreConfig;
         aiCoreConfig.DynamicCompileStaticFlag(true)

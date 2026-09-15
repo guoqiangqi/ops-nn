@@ -13,7 +13,6 @@
  * \brief
  */
 #include "modulate_grad_tiling.h"
-#include <cassert>
 #include "log/log.h"
 #include "platform/platform_infos_def.h"
 #include "platform/platform_info.h"
@@ -23,13 +22,17 @@
 #include "util/math_util.h"
 
 namespace optiling {
+constexpr uint32_t DATA_TYPE_FP32 = 2;
+constexpr uint32_t FP32_SIZE_BYTES = 4;
+constexpr uint32_t SPLIT_BALANCE_FACTOR = 2;
+
 struct ModulateGradTilingData {
     uint64_t B;
     uint64_t L;
     uint64_t D;
-    uint32_t dataType = 2;
+    uint32_t dataType = DATA_TYPE_FP32;
     uint32_t block_dim;
-    uint32_t dataTypeSize = 4;
+    uint32_t dataTypeSize = FP32_SIZE_BYTES;
 
     uint32_t splitB;
     uint32_t coresPerB;
@@ -42,13 +45,7 @@ struct ModulateGradTilingData {
     uint32_t has_shift;
 };
 
-constexpr uint32_t DATA_TYPE_SIZE[] = {2, 2, 4};
-constexpr uint32_t BLOCK_SIZE = 32;
-constexpr uint32_t BUFFER_NUM = 2;
-constexpr uint32_t UB_BLOCK_NUM = 384;
-constexpr uint32_t MAX_AVAILABLE_UB_BLOCK_NUM = UB_BLOCK_NUM / BUFFER_NUM * BUFFER_NUM;
-
-void PrintTilingData(gert::TilingContext* context, ModulateGradTilingData& tiling)
+void PrintTilingData(gert::TilingContext* context, const ModulateGradTilingData& tiling)
 {
     OP_LOGD(context, "B:%lu.", tiling.B);
     OP_LOGD(context, "L:%lu", tiling.L);
@@ -65,7 +62,7 @@ void PrintTilingData(gert::TilingContext* context, ModulateGradTilingData& tilin
     OP_LOGD(context, "has_scale:%u.", tiling.has_scale);
     OP_LOGD(context, "has_shift:%u.", tiling.has_shift);
 }
-void GenerateTilingData(ModulateGradTilingData* tiling, uint32_t numBlocks)
+void GenerateTilingData(uint32_t numBlocks, ModulateGradTilingData* tiling)
 {
     uint64_t B = tiling->B;
     uint64_t D = tiling->D;
@@ -73,7 +70,7 @@ void GenerateTilingData(ModulateGradTilingData* tiling, uint32_t numBlocks)
         return;
     }
     numBlocks = numBlocks < B * D ? numBlocks : B * D;
-    uint32_t splitBlock = numBlocks / 2;
+    uint32_t splitBlock = numBlocks / SPLIT_BALANCE_FACTOR;
     tiling->splitB = (B < splitBlock) ? 1 : 0;
 
     if (tiling->splitB) {
@@ -102,15 +99,21 @@ void GenerateTilingData(ModulateGradTilingData* tiling, uint32_t numBlocks)
 }
 static ge::graphStatus TilingFunc(gert::TilingContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for ModulateGrad");
     constexpr uint32_t INPUT_INDEX = 1;
     constexpr uint32_t SCALE_INDEX = 2;
     constexpr uint32_t SHIFT_INDEX = 3;
+    constexpr uint32_t DIM_NUM = 3;
     uint32_t has_scale = 0;
     uint32_t has_shift = 0;
     ModulateGradTiling tilingData;
-    ModulateGradTilingData tiling;
+    ModulateGradTilingData tiling{};
     const gert::StorageShape* input_shape = context->GetInputShape(INPUT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, input_shape);
+    OP_CHECK_IF(input_shape->GetStorageShape().GetDimNum() != DIM_NUM,
+                OP_LOGE(context, "The dim num of input must be 3, got %zu",
+                        input_shape->GetStorageShape().GetDimNum()),
+                return ge::GRAPH_FAILED);
     auto scale_input = context->GetOptionalInputShape(SCALE_INDEX);
     auto shift_input = context->GetOptionalInputShape(SHIFT_INDEX);
     if (scale_input != nullptr && scale_input->GetStorageShape().GetDimNum() > 0) {
@@ -127,11 +130,22 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     tiling.D = D;
     tiling.has_scale = has_scale;
     tiling.has_shift = has_shift;
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    auto platformInfo = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     const uint32_t block_dim = ascendcPlatform.GetCoreNumAiv();
+    if (block_dim == 0) {
+        OP_LOGE(context, "totalCoreNum is 0, platform config is invalid");
+        return ge::GRAPH_FAILED;
+    }
     OP_LOGD(context, "ascendcPlatform CoreNum: %u.", block_dim);
     tiling.block_dim = block_dim;
-    GenerateTilingData(&tiling, block_dim);
+    const bool isEmptyTensor = (B == 0 || L == 0 || D == 0);
+    if (!isEmptyTensor) {
+        GenerateTilingData(block_dim, &tiling);
+    } else {
+        tiling.usedCores = 1;
+    }
     context->SetBlockDim(tiling.usedCores);
 
     tilingData.set_B(tiling.B);
@@ -155,6 +169,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     context->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = ascendcPlatform.GetLibApiWorkSpaceSize();
     return ge::GRAPH_SUCCESS;
 }
@@ -168,7 +183,7 @@ ge::graphStatus TilingPrepareForModulateGrad(gert::TilingParseContext* context)
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     if (compileInfo->totalCoreNum == 0) {
-        OP_LOGE(context, "coreNum %u", compileInfo->totalCoreNum);
+        OP_LOGE(context, "totalCoreNum is 0, platform config is invalid");
         return ge::GRAPH_FAILED;
     }
     uint64_t ubSizePlatForm;
