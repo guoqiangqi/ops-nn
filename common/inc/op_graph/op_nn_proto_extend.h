@@ -3593,8 +3593,6 @@ currently supported.
     .REQUIRED_ATTR(N, Int)
     .OP_END_FACTORY_REG(Einsum)
 
-/* ===== 950回退算子原型补充（宏隔离） ===== */
-
 #ifndef OPS_PROTO_DEF_ADDROWRANGES
 #define OPS_PROTO_DEF_ADDROWRANGES
         REG_OP(AddRowRanges)
