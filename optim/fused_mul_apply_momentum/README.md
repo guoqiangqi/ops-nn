@@ -6,10 +6,10 @@
 |:-----|:-------:|
 | <term>Ascend 950PR/Ascend 950DT</term> | √ |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | √ |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | √ |
-| <term>Atlas 200I/500 A2 推理产品</term> | √ |
-| <term>Atlas 推理系列产品</term> | √ |
-| <term>Atlas 训练系列产品</term> | √ |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | × |
+| <term>Atlas 200I/500 A2 推理产品</term> | × |
+| <term>Atlas 推理系列产品</term> | × |
+| <term>Atlas 训练系列产品</term> | × |
 
 ## 功能说明
 
@@ -50,8 +50,8 @@
 | x2 | 输入 | 梯度缩放因子，对应公式中 x<sub>2</sub>，标量。 | FLOAT、FLOAT16 | ND |
 | use_nesterov | 属性 | <ul><li>Nesterov 模式开关。</li><li>默认值为 false。</li></ul> | BOOL | - |
 | use_locking | 属性 | <ul><li>锁控制（TensorFlow 兼容保留，不使用）。</li><li>默认值为 false。</li></ul> | BOOL | - |
-| outVar | 输出 | 更新后的模型参数，对应公式中 var<sub>t</sub>。shape 和 dtype 与 var 一致。 | FLOAT、FLOAT16 | ND |
-| outAccum | 输出 | 更新后的动量累积器，对应公式中 accum<sub>t</sub>。shape 和 dtype 与 var 一致。 | FLOAT、FLOAT16 | ND |
+| var | 输出 | 更新后的模型参数，对应公式中 var<sub>t</sub>。inplace 复用输入 var 端口（输出端口名与输入相同）。shape 和 dtype 与 var 一致。 | FLOAT、FLOAT16 | ND |
+| accum | 输出 | 更新后的动量累积器，对应公式中 accum<sub>t</sub>。inplace 复用输入 accum 端口（输出端口名与输入相同）。shape 和 dtype 与 var 一致。 | FLOAT、FLOAT16 | ND |
 
 ## 约束说明
 

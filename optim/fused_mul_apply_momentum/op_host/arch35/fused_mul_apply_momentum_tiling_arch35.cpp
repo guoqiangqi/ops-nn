@@ -38,8 +38,10 @@ bool CheckBroadcastShape(const std::vector<std::vector<int64_t>>& padded_in,
                 if (ref == -1)
                     ref = padded_in[i][d];
                 else if (padded_in[i][d] != ref) {
-                    OP_LOGE("CheckBroadcastShape", "dim %d broadcast incompatible: input[%d] size %d != %d", (int)d,
-                            (int)i, (int)padded_in[i][d], (int)ref);
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        "FusedMulApplyMomentum", ("input[" + std::to_string(i) + "]").c_str(),
+                        ("dim " + std::to_string(d) + " size " + std::to_string(padded_in[i][d])).c_str(),
+                        ("broadcast incompatible with reference size " + std::to_string(ref)).c_str());
                     return false;
                 }
             }
@@ -49,8 +51,10 @@ bool CheckBroadcastShape(const std::vector<std::vector<int64_t>>& padded_in,
                 if (ref == -1)
                     ref = padded_out[i][d];
                 else if (padded_out[i][d] != ref) {
-                    OP_LOGE("CheckBroadcastShape", "dim %d broadcast incompatible: output[%d] size %d != %d", (int)d,
-                            (int)i, (int)padded_out[i][d], (int)ref);
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        "FusedMulApplyMomentum", ("output[" + std::to_string(i) + "]").c_str(),
+                        ("dim " + std::to_string(d) + " size " + std::to_string(padded_out[i][d])).c_str(),
+                        ("broadcast incompatible with reference size " + std::to_string(ref)).c_str());
                     return false;
                 }
             }
@@ -131,11 +135,14 @@ bool PadAndSqueeze(const std::vector<std::vector<int64_t>>& input_shapes,
 bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape, int64_t dtype_size, int64_t ub_per_core,
                    int64_t phys_nodes, SplitResult& out)
 {
-    int64_t per_buf_bytes = (ub_per_core / phys_nodes) & ~(kUBAlignBytes - 1);
+    int64_t per_buf_bytes = ((ub_per_core - kScalarBufBytes) / phys_nodes) & ~(kUBAlignBytes - 1);
     int64_t per_buf_elems = per_buf_bytes / dtype_size;
     constexpr int64_t MAX_COUNT = 4096;
     if (per_buf_elems > MAX_COUNT) {
         per_buf_elems = MAX_COUNT;
+    }
+    if (per_buf_elems < 1) {
+        per_buf_elems = 1;
     }
     int64_t rank = (int64_t)max_bro_shape.size();
     int64_t inner = 1;
@@ -168,6 +175,9 @@ bool MultiCoreSplit(const std::vector<int64_t>& max_bro_shape, const SplitResult
         outer_prod *= max_bro_shape[j];
     out.total_tiles = outer_prod * ub_split.a_o;
     out.num_cores = (out.total_tiles < max_cores) ? out.total_tiles : max_cores;
+    if (out.num_cores <= 0) {
+        return false;
+    }
     out.tiles_main = out.total_tiles / out.num_cores;
     out.cores_tail = out.total_tiles % out.num_cores;
     return true;
@@ -303,7 +313,9 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
         auto storageShape = shape->GetStorageShape();
         if (storageShape.GetDimNum() > MAX_DIM_NUM) {
-            OP_LOGE(opName, "input[%zu] dim_num=%zu exceeds maximum %zu", i, storageShape.GetDimNum(), MAX_DIM_NUM);
+            OP_LOGE_FOR_INVALID_SHAPEDIM(opName, ("input[" + std::to_string(i) + "]").c_str(),
+                                         ("dim_num " + std::to_string(storageShape.GetDimNum())).c_str(),
+                                         ("max " + std::to_string(MAX_DIM_NUM)).c_str());
             return ge::GRAPH_FAILED;
         }
     }
@@ -313,15 +325,27 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
         auto varShape = ctx_->GetInputShape(0)->GetStorageShape();
         auto accumShape = ctx_->GetInputShape(1)->GetStorageShape();
         if (varShape != accumShape) {
-            OP_LOGE(opName, "var and accum shapes must be identical");
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName, "var, accum", "var shape != accum shape",
+                                                   "var, accum and x1 must have identical shapes");
             return ge::GRAPH_FAILED;
         }
         if (numInputs >= 4) {
             auto x1Shape = ctx_->GetInputShape(3)->GetStorageShape();
             if (varShape != x1Shape) {
-                OP_LOGE(opName, "var and x1 shapes must be identical");
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName, "var, x1", "var shape != x1 shape",
+                                                       "var, accum and x1 must have identical shapes");
                 return ge::GRAPH_FAILED;
             }
+        }
+    }
+
+    // ===== 3.5 Empty tensor check: 0-element inputs are not supported =====
+    {
+        auto varShape = ctx_->GetInputShape(0)->GetStorageShape();
+        if (varShape.GetShapeSize() == 0) {
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(opName, "var", "shape_size 0",
+                                                      "empty tensor (0 elements) is not supported");
+            return ge::GRAPH_FAILED;
         }
     }
 
@@ -348,7 +372,8 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
         auto fmt = desc->GetFormat().GetStorageFormat();
         if (fmt != ge::FORMAT_ND) {
-            OP_LOGE(opName, "input[%zu] format must be ND, got %d", i, static_cast<int32_t>(fmt));
+            OP_LOGE_FOR_INVALID_FORMAT(opName, ("input[" + std::to_string(i) + "]").c_str(),
+                                       ("format id " + std::to_string(static_cast<int32_t>(fmt))).c_str(), "ND");
             return ge::GRAPH_FAILED;
         }
     }
@@ -374,19 +399,20 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
     }
     dtypeSize_ = static_cast<int64_t>(dtypeSize);
 
-    // ===== 8. Scalar constraint: lr(2), momentum(4) must be scalar or size=1 =====
+    // ===== 8. Scalar constraint: lr(2), momentum(4), x2(5) must be scalar or size=1 =====
     {
-        const size_t scalarIdx[] = {2, 4};
-        const char* scalarNames[] = {"lr", "momentum"};
-        for (size_t k = 0; k < 2; ++k) {
+        const size_t scalarIdx[] = {2, 4, 5};
+        const char* scalarNames[] = {"lr", "momentum", "x2"};
+        for (size_t k = 0; k < 3; ++k) {
             if (scalarIdx[k] >= numInputs)
                 continue;
             auto shape = ctx_->GetInputShape(scalarIdx[k]);
             OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
             auto storageShape = shape->GetStorageShape();
             if (!storageShape.IsScalar() && storageShape.GetShapeSize() != SCALAR_ELEM_SIZE) {
-                OP_LOGE(opName, "%s must be scalar or size=1, got shape_size=%ld", scalarNames[k],
-                        storageShape.GetShapeSize());
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                    opName, scalarNames[k], ("shape_size " + std::to_string(storageShape.GetShapeSize())).c_str(),
+                    "must be scalar or size=1");
                 return ge::GRAPH_FAILED;
             }
         }
@@ -434,11 +460,15 @@ ge::graphStatus FusedMulApplyMomentumTiling::DoTilingAndSet()
 
     auto* compileInfo = reinterpret_cast<const FusedMulApplyMomentumCompileInfo*>(ctx_->GetCompileInfo());
     int64_t ub_per_core = (int64_t)compileInfo->ubSize;
-    int64_t per_buf_bytes = (ub_per_core / kPhysNodes) & ~(kUBAlignBytes - 1);
+    int64_t per_buf_bytes = ((ub_per_core - kScalarBufBytes) / kPhysNodes) & ~(kUBAlignBytes - 1);
 
     int64_t comp_dtype_size = kCompDtypeSize;
     FindSplitAxis(maxBroShape_, comp_dtype_size, ub_per_core, kPhysNodes, tiling->split);
-    MultiCoreSplit(maxBroShape_, tiling->split, (int64_t)compileInfo->coreNum, tiling->multicore);
+    if (!MultiCoreSplit(maxBroShape_, tiling->split, (int64_t)compileInfo->coreNum, tiling->multicore)) {
+        OP_LOGE(ctx_->GetNodeName(), "MultiCoreSplit failed: coreNum(%ld) must be positive",
+                (int64_t)compileInfo->coreNum);
+        return ge::GRAPH_FAILED;
+    }
     tiling->per_buf_bytes = per_buf_bytes;
     tiling->per_buf_elems = per_buf_bytes / comp_dtype_size;
 
@@ -493,7 +523,7 @@ static ge::graphStatus TilingFuncFusedMulApplyMomentum(gert::TilingContext* cont
 {
     OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     if (context == nullptr) {
-        OP_LOGE("FusedMulApplyMomentum", "Tiling context is null");
+        OP_LOGE_WITH_INVALID_INPUT("FusedMulApplyMomentum", "tilingContext");
         return ge::GRAPH_FAILED;
     }
     OP_LOGI(context->GetNodeName(), "Enter FusedMulApplyMomentumTilingFunc");
@@ -511,7 +541,7 @@ static ge::graphStatus TilingFuncFusedMulApplyMomentum(gert::TilingContext* cont
 ge::graphStatus TilingPrepareForFusedMulApplyMomentum(gert::TilingParseContext* context)
 {
     if (context == nullptr) {
-        OP_LOGE("FusedMulApplyMomentum", "TilingParse context is null");
+        OP_LOGE_WITH_INVALID_INPUT("FusedMulApplyMomentum", "tilingParseContext");
         return ge::GRAPH_FAILED;
     }
     fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
@@ -521,6 +551,14 @@ ge::graphStatus TilingPrepareForFusedMulApplyMomentum(gert::TilingParseContext* 
     auto ap = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ap.GetCoreNumAiv();
     ap.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize);
+    if (compileInfo->coreNum <= 0) {
+        OP_LOGE(context, "coreNum is %d, must be positive", compileInfo->coreNum);
+        return ge::GRAPH_FAILED;
+    }
+    if (compileInfo->ubSize <= 0) {
+        OP_LOGE(context, "ubSize is %lu, must be positive", compileInfo->ubSize);
+        return ge::GRAPH_FAILED;
+    }
     return GRAPH_SUCCESS;
 }
 

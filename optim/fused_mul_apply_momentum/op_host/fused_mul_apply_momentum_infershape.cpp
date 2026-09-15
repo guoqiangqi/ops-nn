@@ -52,32 +52,34 @@ static ge::graphStatus InferShapeForFusedMulApplyMomentum(gert::InferShapeContex
     OP_LOGD(context, "InferShapeForFusedMulApplyMomentum begin.");
     const auto inShape = context->GetInputShape(0);
     if (inShape == nullptr) {
-        OP_LOGE(context, "input[0] shape is null");
+        OP_LOGE_WITH_INVALID_INPUT("FusedMulApplyMomentum", "input[0] shape");
         return ge::GRAPH_FAILED;
     }
     const auto accumShape = context->GetInputShape(1);
     const auto x1Shape = context->GetInputShape(3);
     if (accumShape == nullptr) {
-        OP_LOGE(context, "input[1] shape is null");
+        OP_LOGE_WITH_INVALID_INPUT("FusedMulApplyMomentum", "input[1] shape");
         return ge::GRAPH_FAILED;
     }
     if (x1Shape == nullptr) {
-        OP_LOGE(context, "input[3] shape is null");
+        OP_LOGE_WITH_INVALID_INPUT("FusedMulApplyMomentum", "input[3] shape");
         return ge::GRAPH_FAILED;
     }
     if (!ShapeConsistentWithVar(*inShape, *accumShape)) {
-        OP_LOGE(context, "the op shape of param var must equal with param accum");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("FusedMulApplyMomentum", "var, accum", "var shape != accum shape",
+                                               "var, accum and x1 must have identical shapes");
         return ge::GRAPH_FAILED;
     }
     if (!ShapeConsistentWithVar(*inShape, *x1Shape)) {
-        OP_LOGE(context, "the op shape of param var must equal with param x1");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("FusedMulApplyMomentum", "var, x1", "var shape != x1 shape",
+                                               "var, accum and x1 must have identical shapes");
         return ge::GRAPH_FAILED;
     }
     static const std::vector<int64_t> outIdxs{0, 1};
     for (int64_t idx : outIdxs) {
         auto outShape = context->GetOutputShape(idx);
         if (outShape == nullptr) {
-            OP_LOGE(context, "output[%ld] shape is null", idx);
+            OP_LOGE_WITH_INVALID_INPUT("FusedMulApplyMomentum", ("output[" + std::to_string(idx) + "] shape").c_str());
             return ge::GRAPH_FAILED;
         }
         *outShape = *inShape;
