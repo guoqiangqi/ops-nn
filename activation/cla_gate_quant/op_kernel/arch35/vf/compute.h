@@ -257,6 +257,54 @@ __simd_vf__ inline void ComputeRowDataToFp8VF(uint16_t dataLen, uint16_t blockCo
     }
 }
 
+template <typename rowDataDtype, AscendC::RoundMode roundMode>
+__simd_callee__ inline void FixFp4NegativeZero(Reg::RegTensor<float>& value)
+{
+    Reg::MaskReg pregAll32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+    Reg::MaskReg zeroMask;
+    Reg::MaskReg specialMask;
+    Reg::MaskReg negInfMask;
+
+    Reg::RegTensor<int32_t> negZero;
+    Reg::RegTensor<int32_t> maxExpFP32;
+    Reg::RegTensor<int32_t> exp0FP32;
+    Reg::RegTensor<int32_t> exp1FP32;
+
+    Reg::Duplicate(negZero, NEG_ZERO);
+
+    Reg::Compare<int32_t, CMPMODE::EQ>(negInfMask, (Reg::RegTensor<int32_t>&)value, negZero, pregAll32);
+    if constexpr (IsSameType<rowDataDtype, fp4x2_e1m2_t>::value) {
+        // E1M2: multiply by 4, truncate, divide by 4
+        Reg::Muls(value, value, FOUR, pregAll32);
+        Reg::Compares<float, CMPMODE::LT>(specialMask, value, 0, pregAll32);
+        Reg::Truncate<float, roundMode>(value, value, pregAll32);
+        Reg::Muls(value, value, ONE_FOURTH, pregAll32);
+    } else {
+        // E2M1: bit-level exponent manipulation for correct rounding
+        Reg::Duplicate(maxExpFP32, MAX_EXP_FOR_FP32);
+        Reg::And(exp0FP32, (Reg::RegTensor<int32_t>&)value, maxExpFP32, pregAll32);
+        Reg::ShiftRights(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
+        Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS_NEG, pregAll32);
+        Reg::Maxs(exp0FP32, exp0FP32, 0, pregAll32);
+        Reg::Adds(exp0FP32, exp0FP32, NEG_ONE, pregAll32);
+        Reg::Muls(exp1FP32, exp0FP32, NEG_ONE, pregAll32);
+        Reg::Adds(exp1FP32, exp1FP32, FP32_BIAS, pregAll32);
+        Reg::ShiftLefts(exp1FP32, exp1FP32, SHR_NUM_FOR_FP32, pregAll32);
+
+        Reg::Mul(value, value, (Reg::RegTensor<float>&)exp1FP32, pregAll32);
+        Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS, pregAll32);
+        Reg::ShiftLefts(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
+        Reg::Compares<float, CMPMODE::LT>(specialMask, value, 0, pregAll32);
+        Reg::Truncate<float, roundMode>(value, value, pregAll32);
+        Reg::Mul(value, value, (Reg::RegTensor<float>&)exp0FP32, pregAll32);
+    }
+    // Handle negative zero
+    Reg::Compares<float, CMPMODE::EQ>(zeroMask, value, 0, pregAll32);
+    Reg::And(zeroMask, specialMask, zeroMask, pregAll32);
+    Reg::Or(zeroMask, negInfMask, zeroMask, pregAll32);
+    Reg::Select<int32_t>((Reg::RegTensor<int32_t>&)value, negZero, (Reg::RegTensor<int32_t>&)value, zeroMask);
+}
+
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 __simd_vf__ inline void ComputeRowDataToFp4VF(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
                                               __ubuf__ uint16_t* rowScaleReciprocalAddr, __ubuf__ uint8_t* rowDataAddr,
@@ -305,100 +353,8 @@ __simd_vf__ inline void ComputeRowDataToFp4VF(uint16_t dataLen, uint16_t blockCo
 
             Reg::Mul(evenZeroFp32, scaleForMulZeroFP32, evenZeroFp32, dataMaskB32);
             Reg::Mul(evenOneFp32, scaleForMulZeroFP32, evenOneFp32, dataMaskB32);
-            {
-                Reg::MaskReg pregAll32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
-                Reg::MaskReg zeroMask;
-                Reg::MaskReg specialMask;
-                Reg::MaskReg negInfMask;
-
-                Reg::RegTensor<int32_t> negZero;
-                Reg::RegTensor<int32_t> maxExpFP32;
-                Reg::RegTensor<int32_t> exp0FP32;
-                Reg::RegTensor<int32_t> exp1FP32;
-
-                Reg::Duplicate(negZero, NEG_ZERO);
-
-                Reg::Compare<int32_t, CMPMODE::EQ>(negInfMask, (Reg::RegTensor<int32_t>&)evenZeroFp32, negZero,
-                                                   pregAll32);
-                if constexpr (IsSameType<rowDataDtype, fp4x2_e1m2_t>::value) {
-                    // E1M2: multiply by 4, truncate, divide by 4
-                    Reg::Muls(evenZeroFp32, evenZeroFp32, FOUR, pregAll32);
-                    Reg::Compares<float, CMPMODE::LT>(specialMask, evenZeroFp32, 0, pregAll32);
-                    Reg::Truncate<float, roundMode>(evenZeroFp32, evenZeroFp32, pregAll32);
-                    Reg::Muls(evenZeroFp32, evenZeroFp32, ONE_FOURTH, pregAll32);
-                } else {
-                    // E2M1: bit-level exponent manipulation for correct rounding
-                    Reg::Duplicate(maxExpFP32, MAX_EXP_FOR_FP32);
-                    Reg::And(exp0FP32, (Reg::RegTensor<int32_t>&)evenZeroFp32, maxExpFP32, pregAll32);
-                    Reg::ShiftRights(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
-                    Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS_NEG, pregAll32);
-                    Reg::Maxs(exp0FP32, exp0FP32, 0, pregAll32);
-                    Reg::Adds(exp0FP32, exp0FP32, NEG_ONE, pregAll32);
-                    Reg::Muls(exp1FP32, exp0FP32, NEG_ONE, pregAll32);
-                    Reg::Adds(exp1FP32, exp1FP32, FP32_BIAS, pregAll32);
-                    Reg::ShiftLefts(exp1FP32, exp1FP32, SHR_NUM_FOR_FP32, pregAll32);
-
-                    Reg::Mul(evenZeroFp32, evenZeroFp32, (Reg::RegTensor<float>&)exp1FP32, pregAll32);
-                    Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS, pregAll32);
-                    Reg::ShiftLefts(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
-                    Reg::Compares<float, CMPMODE::LT>(specialMask, evenZeroFp32, 0, pregAll32);
-                    Reg::Truncate<float, roundMode>(evenZeroFp32, evenZeroFp32, pregAll32);
-                    Reg::Mul(evenZeroFp32, evenZeroFp32, (Reg::RegTensor<float>&)exp0FP32, pregAll32);
-                }
-                // Handle negative zero
-                Reg::Compares<float, CMPMODE::EQ>(zeroMask, evenZeroFp32, 0, pregAll32);
-                Reg::And(zeroMask, specialMask, zeroMask, pregAll32);
-                Reg::Or(zeroMask, negInfMask, zeroMask, pregAll32);
-                Reg::Select<int32_t>((Reg::RegTensor<int32_t>&)evenZeroFp32, negZero,
-                                     (Reg::RegTensor<int32_t>&)evenZeroFp32, zeroMask);
-            }
-            {
-                Reg::MaskReg pregAll32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
-                Reg::MaskReg zeroMask;
-                Reg::MaskReg specialMask;
-                Reg::MaskReg negInfMask;
-
-                Reg::RegTensor<int32_t> negZero;
-                Reg::RegTensor<int32_t> maxExpFP32;
-                Reg::RegTensor<int32_t> exp0FP32;
-                Reg::RegTensor<int32_t> exp1FP32;
-
-                Reg::Duplicate(negZero, NEG_ZERO);
-
-                Reg::Compare<int32_t, CMPMODE::EQ>(negInfMask, (Reg::RegTensor<int32_t>&)evenOneFp32, negZero,
-                                                   pregAll32);
-                if constexpr (IsSameType<rowDataDtype, fp4x2_e1m2_t>::value) {
-                    // E1M2: multiply by 4, truncate, divide by 4
-                    Reg::Muls(evenOneFp32, evenOneFp32, FOUR, pregAll32);
-                    Reg::Compares<float, CMPMODE::LT>(specialMask, evenOneFp32, 0, pregAll32);
-                    Reg::Truncate<float, roundMode>(evenOneFp32, evenOneFp32, pregAll32);
-                    Reg::Muls(evenOneFp32, evenOneFp32, ONE_FOURTH, pregAll32);
-                } else {
-                    // E2M1: bit-level exponent manipulation for correct rounding
-                    Reg::Duplicate(maxExpFP32, MAX_EXP_FOR_FP32);
-                    Reg::And(exp0FP32, (Reg::RegTensor<int32_t>&)evenOneFp32, maxExpFP32, pregAll32);
-                    Reg::ShiftRights(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
-                    Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS_NEG, pregAll32);
-                    Reg::Maxs(exp0FP32, exp0FP32, 0, pregAll32);
-                    Reg::Adds(exp0FP32, exp0FP32, NEG_ONE, pregAll32);
-                    Reg::Muls(exp1FP32, exp0FP32, NEG_ONE, pregAll32);
-                    Reg::Adds(exp1FP32, exp1FP32, FP32_BIAS, pregAll32);
-                    Reg::ShiftLefts(exp1FP32, exp1FP32, SHR_NUM_FOR_FP32, pregAll32);
-
-                    Reg::Mul(evenOneFp32, evenOneFp32, (Reg::RegTensor<float>&)exp1FP32, pregAll32);
-                    Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS, pregAll32);
-                    Reg::ShiftLefts(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
-                    Reg::Compares<float, CMPMODE::LT>(specialMask, evenOneFp32, 0, pregAll32);
-                    Reg::Truncate<float, roundMode>(evenOneFp32, evenOneFp32, pregAll32);
-                    Reg::Mul(evenOneFp32, evenOneFp32, (Reg::RegTensor<float>&)exp0FP32, pregAll32);
-                }
-                // Handle negative zero
-                Reg::Compares<float, CMPMODE::EQ>(zeroMask, evenOneFp32, 0, pregAll32);
-                Reg::And(zeroMask, specialMask, zeroMask, pregAll32);
-                Reg::Or(zeroMask, negInfMask, zeroMask, pregAll32);
-                Reg::Select<int32_t>((Reg::RegTensor<int32_t>&)evenOneFp32, negZero,
-                                     (Reg::RegTensor<int32_t>&)evenOneFp32, zeroMask);
-            }
+            FixFp4NegativeZero<rowDataDtype, roundMode>(evenZeroFp32);
+            FixFp4NegativeZero<rowDataDtype, roundMode>(evenOneFp32);
             Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(evenZeroBf16, evenZeroFp32, dataMaskB32);
             Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(evenOneBf16, evenOneFp32, dataMaskB32);
             Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)evenZeroBf16,
@@ -413,100 +369,8 @@ __simd_vf__ inline void ComputeRowDataToFp4VF(uint16_t dataLen, uint16_t blockCo
 
             Reg::Mul(oddZeroFp32, scaleForMulZeroFP32, oddZeroFp32, dataMaskB32);
             Reg::Mul(oddOneFp32, scaleForMulZeroFP32, oddOneFp32, dataMaskB32);
-            {
-                Reg::MaskReg pregAll32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
-                Reg::MaskReg zeroMask;
-                Reg::MaskReg specialMask;
-                Reg::MaskReg negInfMask;
-
-                Reg::RegTensor<int32_t> negZero;
-                Reg::RegTensor<int32_t> maxExpFP32;
-                Reg::RegTensor<int32_t> exp0FP32;
-                Reg::RegTensor<int32_t> exp1FP32;
-
-                Reg::Duplicate(negZero, NEG_ZERO);
-
-                Reg::Compare<int32_t, CMPMODE::EQ>(negInfMask, (Reg::RegTensor<int32_t>&)oddZeroFp32, negZero,
-                                                   pregAll32);
-                if constexpr (IsSameType<rowDataDtype, fp4x2_e1m2_t>::value) {
-                    // E1M2: multiply by 4, truncate, divide by 4
-                    Reg::Muls(oddZeroFp32, oddZeroFp32, FOUR, pregAll32);
-                    Reg::Compares<float, CMPMODE::LT>(specialMask, oddZeroFp32, 0, pregAll32);
-                    Reg::Truncate<float, roundMode>(oddZeroFp32, oddZeroFp32, pregAll32);
-                    Reg::Muls(oddZeroFp32, oddZeroFp32, ONE_FOURTH, pregAll32);
-                } else {
-                    // E2M1: bit-level exponent manipulation for correct rounding
-                    Reg::Duplicate(maxExpFP32, MAX_EXP_FOR_FP32);
-                    Reg::And(exp0FP32, (Reg::RegTensor<int32_t>&)oddZeroFp32, maxExpFP32, pregAll32);
-                    Reg::ShiftRights(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
-                    Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS_NEG, pregAll32);
-                    Reg::Maxs(exp0FP32, exp0FP32, 0, pregAll32);
-                    Reg::Adds(exp0FP32, exp0FP32, NEG_ONE, pregAll32);
-                    Reg::Muls(exp1FP32, exp0FP32, NEG_ONE, pregAll32);
-                    Reg::Adds(exp1FP32, exp1FP32, FP32_BIAS, pregAll32);
-                    Reg::ShiftLefts(exp1FP32, exp1FP32, SHR_NUM_FOR_FP32, pregAll32);
-
-                    Reg::Mul(oddZeroFp32, oddZeroFp32, (Reg::RegTensor<float>&)exp1FP32, pregAll32);
-                    Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS, pregAll32);
-                    Reg::ShiftLefts(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
-                    Reg::Compares<float, CMPMODE::LT>(specialMask, oddZeroFp32, 0, pregAll32);
-                    Reg::Truncate<float, roundMode>(oddZeroFp32, oddZeroFp32, pregAll32);
-                    Reg::Mul(oddZeroFp32, oddZeroFp32, (Reg::RegTensor<float>&)exp0FP32, pregAll32);
-                }
-                // Handle negative zero
-                Reg::Compares<float, CMPMODE::EQ>(zeroMask, oddZeroFp32, 0, pregAll32);
-                Reg::And(zeroMask, specialMask, zeroMask, pregAll32);
-                Reg::Or(zeroMask, negInfMask, zeroMask, pregAll32);
-                Reg::Select<int32_t>((Reg::RegTensor<int32_t>&)oddZeroFp32, negZero,
-                                     (Reg::RegTensor<int32_t>&)oddZeroFp32, zeroMask);
-            }
-            {
-                Reg::MaskReg pregAll32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
-                Reg::MaskReg zeroMask;
-                Reg::MaskReg specialMask;
-                Reg::MaskReg negInfMask;
-
-                Reg::RegTensor<int32_t> negZero;
-                Reg::RegTensor<int32_t> maxExpFP32;
-                Reg::RegTensor<int32_t> exp0FP32;
-                Reg::RegTensor<int32_t> exp1FP32;
-
-                Reg::Duplicate(negZero, NEG_ZERO);
-
-                Reg::Compare<int32_t, CMPMODE::EQ>(negInfMask, (Reg::RegTensor<int32_t>&)oddOneFp32, negZero,
-                                                   pregAll32);
-                if constexpr (IsSameType<rowDataDtype, fp4x2_e1m2_t>::value) {
-                    // E1M2: multiply by 4, truncate, divide by 4
-                    Reg::Muls(oddOneFp32, oddOneFp32, FOUR, pregAll32);
-                    Reg::Compares<float, CMPMODE::LT>(specialMask, oddOneFp32, 0, pregAll32);
-                    Reg::Truncate<float, roundMode>(oddOneFp32, oddOneFp32, pregAll32);
-                    Reg::Muls(oddOneFp32, oddOneFp32, ONE_FOURTH, pregAll32);
-                } else {
-                    // E2M1: bit-level exponent manipulation for correct rounding
-                    Reg::Duplicate(maxExpFP32, MAX_EXP_FOR_FP32);
-                    Reg::And(exp0FP32, (Reg::RegTensor<int32_t>&)oddOneFp32, maxExpFP32, pregAll32);
-                    Reg::ShiftRights(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
-                    Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS_NEG, pregAll32);
-                    Reg::Maxs(exp0FP32, exp0FP32, 0, pregAll32);
-                    Reg::Adds(exp0FP32, exp0FP32, NEG_ONE, pregAll32);
-                    Reg::Muls(exp1FP32, exp0FP32, NEG_ONE, pregAll32);
-                    Reg::Adds(exp1FP32, exp1FP32, FP32_BIAS, pregAll32);
-                    Reg::ShiftLefts(exp1FP32, exp1FP32, SHR_NUM_FOR_FP32, pregAll32);
-
-                    Reg::Mul(oddOneFp32, oddOneFp32, (Reg::RegTensor<float>&)exp1FP32, pregAll32);
-                    Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS, pregAll32);
-                    Reg::ShiftLefts(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
-                    Reg::Compares<float, CMPMODE::LT>(specialMask, oddOneFp32, 0, pregAll32);
-                    Reg::Truncate<float, roundMode>(oddOneFp32, oddOneFp32, pregAll32);
-                    Reg::Mul(oddOneFp32, oddOneFp32, (Reg::RegTensor<float>&)exp0FP32, pregAll32);
-                }
-                // Handle negative zero
-                Reg::Compares<float, CMPMODE::EQ>(zeroMask, oddOneFp32, 0, pregAll32);
-                Reg::And(zeroMask, specialMask, zeroMask, pregAll32);
-                Reg::Or(zeroMask, negInfMask, zeroMask, pregAll32);
-                Reg::Select<int32_t>((Reg::RegTensor<int32_t>&)oddOneFp32, negZero,
-                                     (Reg::RegTensor<int32_t>&)oddOneFp32, zeroMask);
-            }
+            FixFp4NegativeZero<rowDataDtype, roundMode>(oddZeroFp32);
+            FixFp4NegativeZero<rowDataDtype, roundMode>(oddOneFp32);
             Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(oddZeroBf16, oddZeroFp32, dataMaskB32);
             Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(oddOneBf16, oddOneFp32, dataMaskB32);
             Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)oddZeroBf16,
@@ -698,6 +562,61 @@ __simd_vf__ inline void ComputeScaleOcpVF(uint16_t dataLen, uint16_t blockCount,
                                                               reversedShareExp2One, maskAll);
 }
 
+template <typename xDtype>
+__simd_callee__ inline void ComputeCuBLASSecondLastSlot(
+    __ubuf__ uint16_t* slotAddr, Reg::RegTensor<uint8_t>& scale8Slot, Reg::RegTensor<uint32_t>& invMax,
+    Reg::RegTensor<uint32_t>& manMaskReg, Reg::RegTensor<uint32_t>& expMaskReg, Reg::RegTensor<uint32_t>& zero32Reg,
+    Reg::RegTensor<uint32_t>& scaleBiasReg, Reg::RegTensor<uint32_t>& nan32Reg, Reg::RegTensor<uint32_t>& fp8Nan32Reg,
+    Reg::MaskReg& maskAll, Reg::MaskReg& maskAll32, Reg::MaskReg& maskB16)
+{
+    Reg::RegTensor<uint16_t> max16Reg;
+    Reg::RegTensor<uint32_t> max32Reg;
+    Reg::RegTensor<uint32_t> exp32Reg;
+    Reg::RegTensor<uint32_t> man32Reg;
+    Reg::RegTensor<uint32_t> expOne32Reg;
+    Reg::RegTensor<uint32_t> extractExp;
+    Reg::RegTensor<uint32_t> halfScale;
+    Reg::RegTensor<uint16_t> scaleBf16;
+    Reg::RegTensor<uint16_t> recip16;
+    Reg::MaskReg cmpResult;
+    Reg::MaskReg zeroMask;
+    Reg::MaskReg p0;
+    Reg::MaskReg p1;
+
+    // The reciprocal is stored back over the very 32B slot the maximum was read from,
+    // so keep a separate write base: slotAddr is post-incremented by the load.
+    __ubuf__ uint16_t* slotWriteAddr = slotAddr;
+    Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_UNPACK_B16>(max16Reg, slotAddr,
+                                                                                                 VF_LEN_FP32);
+    Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>((Reg::RegTensor<float>&)max32Reg, (Reg::RegTensor<xDtype>&)max16Reg,
+                                                  maskAll);
+    Reg::Compare<uint32_t, CMPMODE::LT>(cmpResult, max32Reg, expMaskReg, maskAll32);
+    Reg::Compare<uint32_t, CMPMODE::NE>(zeroMask, max32Reg, zero32Reg, maskAll32);
+    Reg::Mul((Reg::RegTensor<float>&)max32Reg, (Reg::RegTensor<float>&)max32Reg, (Reg::RegTensor<float>&)invMax,
+             maskAll32);
+    Reg::ShiftRights(exp32Reg, max32Reg, SHR_NUM_FOR_FP32, maskAll32);
+    Reg::And(man32Reg, max32Reg, manMaskReg, maskAll32);
+    Reg::Compares<uint32_t, CMPMODE::GT>(p0, exp32Reg, static_cast<uint32_t>(0), maskAll32);
+    Reg::Compares<uint32_t, CMPMODE::LT>(p0, exp32Reg, EXP_254, p0);
+    Reg::Compares<uint32_t, CMPMODE::GT>(p0, man32Reg, static_cast<uint32_t>(0), p0);
+    Reg::Compares<uint32_t, CMPMODE::EQ>(p1, exp32Reg, static_cast<uint32_t>(0), maskAll32);
+    Reg::Compares<uint32_t, CMPMODE::GT>(p1, man32Reg, HALF_FOR_MAN, p1);
+    Reg::Or(p0, p0, p1, maskAll32);
+    Reg::Adds(expOne32Reg, exp32Reg, 1, maskAll32);
+    Reg::Select(extractExp, expOne32Reg, exp32Reg, p0);
+    Reg::Select<uint32_t>(extractExp, extractExp, fp8Nan32Reg, cmpResult);
+    Reg::Select<uint32_t>(extractExp, extractExp, zero32Reg, zeroMask);
+    Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(scaleBf16, extractExp);
+    Reg::Pack<uint8_t, uint16_t, Reg::HighLowPart::LOWEST>(scale8Slot, scaleBf16);
+
+    Reg::ShiftLefts(extractExp, extractExp, SHR_NUM_FOR_BF16, maskAll32);
+    Reg::Sub(halfScale, scaleBiasReg, extractExp, maskAll32);
+    Reg::Select<uint32_t>(halfScale, halfScale, nan32Reg, cmpResult);
+    Reg::Select<uint32_t>(halfScale, halfScale, zero32Reg, zeroMask);
+    Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(recip16, halfScale);
+    Reg::StoreAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(slotWriteAddr, recip16, VF_LEN_FP32, maskB16);
+}
+
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 __simd_vf__ inline void ComputeScaleCuBLASSecondLastVF(uint16_t dataLen, uint32_t outputDtypeInvMax,
                                                        __ubuf__ uint16_t* colScaleReciprocalAddr,
@@ -729,102 +648,10 @@ __simd_vf__ inline void ComputeScaleCuBLASSecondLastVF(uint16_t dataLen, uint32_
         uint16_t colOffset = i * VF_LEN_FP32;
         __ubuf__ uint16_t* slot0Addr = colScaleReciprocalAddr + colOffset;
         __ubuf__ uint16_t* slot1Addr = colScaleReciprocalAddr + dataLen + colOffset;
-        {
-            Reg::RegTensor<uint16_t> max16Reg;
-            Reg::RegTensor<uint32_t> max32Reg;
-            Reg::RegTensor<uint32_t> exp32Reg;
-            Reg::RegTensor<uint32_t> man32Reg;
-            Reg::RegTensor<uint32_t> expOne32Reg;
-            Reg::RegTensor<uint32_t> extractExp;
-            Reg::RegTensor<uint32_t> halfScale;
-            Reg::RegTensor<uint16_t> scaleBf16;
-            Reg::RegTensor<uint16_t> recip16;
-            Reg::MaskReg cmpResult;
-            Reg::MaskReg zeroMask;
-            Reg::MaskReg p0;
-            Reg::MaskReg p1;
-
-            // The reciprocal is stored back over the very 32B slot the maximum was read from,
-            // so keep a separate write base: slot0Addr is post-incremented by the load.
-            __ubuf__ uint16_t* slot0WriteAddr = slot0Addr;
-            Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_UNPACK_B16>(
-                max16Reg, slot0Addr, VF_LEN_FP32);
-            Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>((Reg::RegTensor<float>&)max32Reg,
-                                                          (Reg::RegTensor<xDtype>&)max16Reg, maskAll);
-            Reg::Compare<uint32_t, CMPMODE::LT>(cmpResult, max32Reg, expMaskReg, maskAll32);
-            Reg::Compare<uint32_t, CMPMODE::NE>(zeroMask, max32Reg, zero32Reg, maskAll32);
-            Reg::Mul((Reg::RegTensor<float>&)max32Reg, (Reg::RegTensor<float>&)max32Reg, (Reg::RegTensor<float>&)invMax,
-                     maskAll32);
-            Reg::ShiftRights(exp32Reg, max32Reg, SHR_NUM_FOR_FP32, maskAll32);
-            Reg::And(man32Reg, max32Reg, manMaskReg, maskAll32);
-            Reg::Compares<uint32_t, CMPMODE::GT>(p0, exp32Reg, static_cast<uint32_t>(0), maskAll32);
-            Reg::Compares<uint32_t, CMPMODE::LT>(p0, exp32Reg, EXP_254, p0);
-            Reg::Compares<uint32_t, CMPMODE::GT>(p0, man32Reg, static_cast<uint32_t>(0), p0);
-            Reg::Compares<uint32_t, CMPMODE::EQ>(p1, exp32Reg, static_cast<uint32_t>(0), maskAll32);
-            Reg::Compares<uint32_t, CMPMODE::GT>(p1, man32Reg, HALF_FOR_MAN, p1);
-            Reg::Or(p0, p0, p1, maskAll32);
-            Reg::Adds(expOne32Reg, exp32Reg, 1, maskAll32);
-            Reg::Select(extractExp, expOne32Reg, exp32Reg, p0);
-            Reg::Select<uint32_t>(extractExp, extractExp, fp8Nan32Reg, cmpResult);
-            Reg::Select<uint32_t>(extractExp, extractExp, zero32Reg, zeroMask);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(scaleBf16, extractExp);
-            Reg::Pack<uint8_t, uint16_t, Reg::HighLowPart::LOWEST>(scale8Slot0, scaleBf16);
-
-            Reg::ShiftLefts(extractExp, extractExp, SHR_NUM_FOR_BF16, maskAll32);
-            Reg::Sub(halfScale, scaleBiasReg, extractExp, maskAll32);
-            Reg::Select<uint32_t>(halfScale, halfScale, nan32Reg, cmpResult);
-            Reg::Select<uint32_t>(halfScale, halfScale, zero32Reg, zeroMask);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(recip16, halfScale);
-            Reg::StoreAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(slot0WriteAddr, recip16, VF_LEN_FP32,
-                                                                          maskB16);
-        }
-        {
-            Reg::RegTensor<uint16_t> max16Reg;
-            Reg::RegTensor<uint32_t> max32Reg;
-            Reg::RegTensor<uint32_t> exp32Reg;
-            Reg::RegTensor<uint32_t> man32Reg;
-            Reg::RegTensor<uint32_t> expOne32Reg;
-            Reg::RegTensor<uint32_t> extractExp;
-            Reg::RegTensor<uint32_t> halfScale;
-            Reg::RegTensor<uint16_t> scaleBf16;
-            Reg::RegTensor<uint16_t> recip16;
-            Reg::MaskReg cmpResult;
-            Reg::MaskReg zeroMask;
-            Reg::MaskReg p0;
-            Reg::MaskReg p1;
-
-            __ubuf__ uint16_t* slot1WriteAddr = slot1Addr;
-            Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_UNPACK_B16>(
-                max16Reg, slot1Addr, VF_LEN_FP32);
-            Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>((Reg::RegTensor<float>&)max32Reg,
-                                                          (Reg::RegTensor<xDtype>&)max16Reg, maskAll);
-            Reg::Compare<uint32_t, CMPMODE::LT>(cmpResult, max32Reg, expMaskReg, maskAll32);
-            Reg::Compare<uint32_t, CMPMODE::NE>(zeroMask, max32Reg, zero32Reg, maskAll32);
-            Reg::Mul((Reg::RegTensor<float>&)max32Reg, (Reg::RegTensor<float>&)max32Reg, (Reg::RegTensor<float>&)invMax,
-                     maskAll32);
-            Reg::ShiftRights(exp32Reg, max32Reg, SHR_NUM_FOR_FP32, maskAll32);
-            Reg::And(man32Reg, max32Reg, manMaskReg, maskAll32);
-            Reg::Compares<uint32_t, CMPMODE::GT>(p0, exp32Reg, static_cast<uint32_t>(0), maskAll32);
-            Reg::Compares<uint32_t, CMPMODE::LT>(p0, exp32Reg, EXP_254, p0);
-            Reg::Compares<uint32_t, CMPMODE::GT>(p0, man32Reg, static_cast<uint32_t>(0), p0);
-            Reg::Compares<uint32_t, CMPMODE::EQ>(p1, exp32Reg, static_cast<uint32_t>(0), maskAll32);
-            Reg::Compares<uint32_t, CMPMODE::GT>(p1, man32Reg, HALF_FOR_MAN, p1);
-            Reg::Or(p0, p0, p1, maskAll32);
-            Reg::Adds(expOne32Reg, exp32Reg, 1, maskAll32);
-            Reg::Select(extractExp, expOne32Reg, exp32Reg, p0);
-            Reg::Select<uint32_t>(extractExp, extractExp, fp8Nan32Reg, cmpResult);
-            Reg::Select<uint32_t>(extractExp, extractExp, zero32Reg, zeroMask);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(scaleBf16, extractExp);
-            Reg::Pack<uint8_t, uint16_t, Reg::HighLowPart::LOWEST>(scale8Slot1, scaleBf16);
-
-            Reg::ShiftLefts(extractExp, extractExp, SHR_NUM_FOR_BF16, maskAll32);
-            Reg::Sub(halfScale, scaleBiasReg, extractExp, maskAll32);
-            Reg::Select<uint32_t>(halfScale, halfScale, nan32Reg, cmpResult);
-            Reg::Select<uint32_t>(halfScale, halfScale, zero32Reg, zeroMask);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(recip16, halfScale);
-            Reg::StoreAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(slot1WriteAddr, recip16, VF_LEN_FP32,
-                                                                          maskB16);
-        }
+        ComputeCuBLASSecondLastSlot<xDtype>(slot0Addr, scale8Slot0, invMax, manMaskReg, expMaskReg, zero32Reg,
+                                            scaleBiasReg, nan32Reg, fp8Nan32Reg, maskAll, maskAll32, maskB16);
+        ComputeCuBLASSecondLastSlot<xDtype>(slot1Addr, scale8Slot1, invMax, manMaskReg, expMaskReg, zero32Reg,
+                                            scaleBiasReg, nan32Reg, fp8Nan32Reg, maskAll, maskAll32, maskB16);
         Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_INTLV_B8>(colScaleAddr + DIGIT_TWO * colOffset, scale8Slot0,
                                                                 scale8Slot1, interleaveMask);
     }
@@ -1171,100 +998,8 @@ __simd_vf__ inline void ComputeColDataToFp4VF(
             Reg::Mul(zeroHalfFp32, zeroHalfFp32, reciprocalZeroFp32, pregAll32);
             Reg::Mul(oneHalfFp32, oneHalfFp32, reciprocalOneFp32, pregAll32);
 
-            {
-                Reg::MaskReg pregAll32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
-                Reg::MaskReg zeroMask;
-                Reg::MaskReg specialMask;
-                Reg::MaskReg negInfMask;
-
-                Reg::RegTensor<int32_t> negZero;
-                Reg::RegTensor<int32_t> maxExpFP32;
-                Reg::RegTensor<int32_t> exp0FP32;
-                Reg::RegTensor<int32_t> exp1FP32;
-
-                Reg::Duplicate(negZero, NEG_ZERO);
-
-                Reg::Compare<int32_t, CMPMODE::EQ>(negInfMask, (Reg::RegTensor<int32_t>&)zeroHalfFp32, negZero,
-                                                   pregAll32);
-                if constexpr (IsSameType<rowDataDtype, fp4x2_e1m2_t>::value) {
-                    // E1M2: multiply by 4, truncate, divide by 4
-                    Reg::Muls(zeroHalfFp32, zeroHalfFp32, FOUR, pregAll32);
-                    Reg::Compares<float, CMPMODE::LT>(specialMask, zeroHalfFp32, 0, pregAll32);
-                    Reg::Truncate<float, roundMode>(zeroHalfFp32, zeroHalfFp32, pregAll32);
-                    Reg::Muls(zeroHalfFp32, zeroHalfFp32, ONE_FOURTH, pregAll32);
-                } else {
-                    // E2M1: bit-level exponent manipulation for correct rounding
-                    Reg::Duplicate(maxExpFP32, MAX_EXP_FOR_FP32);
-                    Reg::And(exp0FP32, (Reg::RegTensor<int32_t>&)zeroHalfFp32, maxExpFP32, pregAll32);
-                    Reg::ShiftRights(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
-                    Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS_NEG, pregAll32);
-                    Reg::Maxs(exp0FP32, exp0FP32, 0, pregAll32);
-                    Reg::Adds(exp0FP32, exp0FP32, NEG_ONE, pregAll32);
-                    Reg::Muls(exp1FP32, exp0FP32, NEG_ONE, pregAll32);
-                    Reg::Adds(exp1FP32, exp1FP32, FP32_BIAS, pregAll32);
-                    Reg::ShiftLefts(exp1FP32, exp1FP32, SHR_NUM_FOR_FP32, pregAll32);
-
-                    Reg::Mul(zeroHalfFp32, zeroHalfFp32, (Reg::RegTensor<float>&)exp1FP32, pregAll32);
-                    Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS, pregAll32);
-                    Reg::ShiftLefts(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
-                    Reg::Compares<float, CMPMODE::LT>(specialMask, zeroHalfFp32, 0, pregAll32);
-                    Reg::Truncate<float, roundMode>(zeroHalfFp32, zeroHalfFp32, pregAll32);
-                    Reg::Mul(zeroHalfFp32, zeroHalfFp32, (Reg::RegTensor<float>&)exp0FP32, pregAll32);
-                }
-                // Handle negative zero
-                Reg::Compares<float, CMPMODE::EQ>(zeroMask, zeroHalfFp32, 0, pregAll32);
-                Reg::And(zeroMask, specialMask, zeroMask, pregAll32);
-                Reg::Or(zeroMask, negInfMask, zeroMask, pregAll32);
-                Reg::Select<int32_t>((Reg::RegTensor<int32_t>&)zeroHalfFp32, negZero,
-                                     (Reg::RegTensor<int32_t>&)zeroHalfFp32, zeroMask);
-            }
-            {
-                Reg::MaskReg pregAll32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
-                Reg::MaskReg zeroMask;
-                Reg::MaskReg specialMask;
-                Reg::MaskReg negInfMask;
-
-                Reg::RegTensor<int32_t> negZero;
-                Reg::RegTensor<int32_t> maxExpFP32;
-                Reg::RegTensor<int32_t> exp0FP32;
-                Reg::RegTensor<int32_t> exp1FP32;
-
-                Reg::Duplicate(negZero, NEG_ZERO);
-
-                Reg::Compare<int32_t, CMPMODE::EQ>(negInfMask, (Reg::RegTensor<int32_t>&)oneHalfFp32, negZero,
-                                                   pregAll32);
-                if constexpr (IsSameType<rowDataDtype, fp4x2_e1m2_t>::value) {
-                    // E1M2: multiply by 4, truncate, divide by 4
-                    Reg::Muls(oneHalfFp32, oneHalfFp32, FOUR, pregAll32);
-                    Reg::Compares<float, CMPMODE::LT>(specialMask, oneHalfFp32, 0, pregAll32);
-                    Reg::Truncate<float, roundMode>(oneHalfFp32, oneHalfFp32, pregAll32);
-                    Reg::Muls(oneHalfFp32, oneHalfFp32, ONE_FOURTH, pregAll32);
-                } else {
-                    // E2M1: bit-level exponent manipulation for correct rounding
-                    Reg::Duplicate(maxExpFP32, MAX_EXP_FOR_FP32);
-                    Reg::And(exp0FP32, (Reg::RegTensor<int32_t>&)oneHalfFp32, maxExpFP32, pregAll32);
-                    Reg::ShiftRights(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
-                    Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS_NEG, pregAll32);
-                    Reg::Maxs(exp0FP32, exp0FP32, 0, pregAll32);
-                    Reg::Adds(exp0FP32, exp0FP32, NEG_ONE, pregAll32);
-                    Reg::Muls(exp1FP32, exp0FP32, NEG_ONE, pregAll32);
-                    Reg::Adds(exp1FP32, exp1FP32, FP32_BIAS, pregAll32);
-                    Reg::ShiftLefts(exp1FP32, exp1FP32, SHR_NUM_FOR_FP32, pregAll32);
-
-                    Reg::Mul(oneHalfFp32, oneHalfFp32, (Reg::RegTensor<float>&)exp1FP32, pregAll32);
-                    Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS, pregAll32);
-                    Reg::ShiftLefts(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
-                    Reg::Compares<float, CMPMODE::LT>(specialMask, oneHalfFp32, 0, pregAll32);
-                    Reg::Truncate<float, roundMode>(oneHalfFp32, oneHalfFp32, pregAll32);
-                    Reg::Mul(oneHalfFp32, oneHalfFp32, (Reg::RegTensor<float>&)exp0FP32, pregAll32);
-                }
-                // Handle negative zero
-                Reg::Compares<float, CMPMODE::EQ>(zeroMask, oneHalfFp32, 0, pregAll32);
-                Reg::And(zeroMask, specialMask, zeroMask, pregAll32);
-                Reg::Or(zeroMask, negInfMask, zeroMask, pregAll32);
-                Reg::Select<int32_t>((Reg::RegTensor<int32_t>&)oneHalfFp32, negZero,
-                                     (Reg::RegTensor<int32_t>&)oneHalfFp32, zeroMask);
-            }
+            FixFp4NegativeZero<rowDataDtype, roundMode>(zeroHalfFp32);
+            FixFp4NegativeZero<rowDataDtype, roundMode>(oneHalfFp32);
 
             Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>((Reg::RegTensor<bfloat16_t>&)evenBf16, zeroHalfFp32,
                                                               pregAll32);
