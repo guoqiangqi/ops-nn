@@ -20,10 +20,12 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "max_pool_grad_with_argmax_base_common.h"
 #include "../pool_3d_common/arch35/pool_3d_common.h"
+#include "pool_grad_index_common.h"
+#include "pool_utils/arch35/compute/pool_fast_div.h"
 
 namespace MaxPoolGradNCHWNameSpace {
 using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
-using Pool3D::FastDivImpl;
+using PoolUtils::Compute::FastDivImpl;
 
 template <typename T, const uint32_t IS_MUL_NC = 0>
 __aicore__ inline void IndexConvNchw(Reg::RegTensor<T>& argmaxReg, Reg::RegTensor<int32_t>& hIndexReg,
