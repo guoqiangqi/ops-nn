@@ -435,6 +435,17 @@ bool Conv3DDXV2KernelSplitTiling::TryKernelSplitH(uint32_t bestBaseMN)
         return false;
     }
 
+    // 混合dtype K槽几何限制: A(2字节, c0=16)按[cout16块][kernel平面][16]打包K,
+    // B(1字节, c0=32)按[cout32块][kernel平面][32]打包K。当split-H子kernel含多个kernel
+    // 平面且组内cout<c0B时, MMAD的线性K行配对会把部分平面项与补零区相乘而丢失
+    // (A的fp1平面×B的cout补零半区, B的wk0平面×A的通道补零), 每个输出只剩单平面项,
+    // 造成按stride相位交错的整列错误。此时回退非kernel-split模板(其B走transpose
+    // 加载, 平面按16粒度打包, 与A逐行对齐, 不触发失配)。
+    if (runInfo_.a_dtype_bytes == 2 && runInfo_.b_dtype_bytes == 1 && runInfo_.dedy_cout_g < blockSize_ &&
+        Ops::Base::CeilDiv(runInfo_.kernel_h, runInfo_.stride_h) * runInfo_.kernel_w > 1) {
+        return false;
+    }
+
     SetParamForKernelSplit();
     return CheckKernelSplitHEnable(bestBaseMN);
 }
@@ -896,6 +907,15 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
 
 bool Conv3DDXV2KernelSplitTiling::GetTilingFromRepo()
 {
+    // 注意: 拦截必须在下方Translate*调用之前。Translate*会用缓存覆盖
+    // enableSplitKernelFlag/kernelSplitMode等成员状态, 之后再return false无法撤销,
+    // 缓存场景下算子仍会按缓存的split-H tiling执行, TryKernelSplitH的拦截形同虚设。
+    // 判据与TryKernelSplitH一致: 混合dtype(2字节A+1字节B) K槽失配几何。
+    if (runInfo_.a_dtype_bytes == 2 && runInfo_.b_dtype_bytes == 1 && runInfo_.dedy_cout_g < blockSize_ &&
+        Ops::Base::CeilDiv(runInfo_.kernel_h, runInfo_.stride_h) * runInfo_.kernel_w > 1) {
+        return false;
+    }
+
     std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = Conv3DDXV2KernelSplitTiling::GetKnowledgeTiling();
     if (tuningTiling == nullptr) {
         return false;
