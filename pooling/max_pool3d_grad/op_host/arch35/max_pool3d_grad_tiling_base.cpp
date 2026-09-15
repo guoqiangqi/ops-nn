@@ -407,15 +407,17 @@ ge::graphStatus MaxPool3DGradTilingBase::CheckInputValid()
         hoExpected = (inputData.hX + inputData.hStride - 1) / inputData.hStride;
         woExpected = (inputData.wX + inputData.wStride - 1) / inputData.wStride;
     } else if (padModeStr == "CALCULATED") {
-        doExpected = (inputData.dX + inputData.dPad * NUM_TWO - inputData.dDilation * (inputData.dKernel - 1) - 1) /
-                         inputData.dStride +
-                     1;
-        hoExpected = (inputData.hX + inputData.hPad * NUM_TWO - inputData.hDilation * (inputData.hKernel - 1) - 1) /
-                         inputData.hStride +
-                     1;
-        woExpected = (inputData.wX + inputData.wPad * NUM_TWO - inputData.wDilation * (inputData.wKernel - 1) - 1) /
-                         inputData.wStride +
-                     1;
+        // P0-39 修复：pads 为 6 元素非对称 [d1,d2,h1,h2,w1,w2]（GetShapeAttrsInfo
+        // 已分别解析 padFront/padBack），期望 pooled 公式与库先例 max_pool_v3
+        // infershape CalculateUpdateDim 一致：(dim + padL + padR - k)//s + 1。
+        // 原式 padFront*2 是 3 元素对称 pads 时代的遗留，非对称 pads 下校验
+        // 形状错（case calc_asym_dhw: 期望(4,6,6)被算成(4,5,5)拒绝）。
+        doExpected = (inputData.dX + inputData.dPad + inputData.dPadBack -
+                      inputData.dDilation * (inputData.dKernel - 1) - 1) / inputData.dStride + 1;
+        hoExpected = (inputData.hX + inputData.hPad + inputData.hPadBack -
+                      inputData.hDilation * (inputData.hKernel - 1) - 1) / inputData.hStride + 1;
+        woExpected = (inputData.wX + inputData.wPad + inputData.wPadBack -
+                      inputData.wDilation * (inputData.wKernel - 1) - 1) / inputData.wStride + 1;
     }
 
     if ((doExpected <= 0) || (doExpected != inputData.dGrad) || (hoExpected <= 0) || (hoExpected != inputData.hGrad) ||

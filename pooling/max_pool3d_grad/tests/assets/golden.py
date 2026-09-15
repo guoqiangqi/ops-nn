@@ -213,7 +213,8 @@ def max_pool3d_grad_golden(
 
     result = grad_output
     if input_dtype.name == "bfloat16":
-        return result.astype(np.float32).view(np.int16).astype(input_dtype, copy=False)
+        # ascontiguousarray：transpose 后的 result 非连续，view 要求末轴连续
+        return np.ascontiguousarray(result.astype(np.float32)).view(np.int16).astype(input_dtype, copy=False)
     elif input_dtype == np.float16:
         return result.astype(np.float16, copy=False)
     else:
