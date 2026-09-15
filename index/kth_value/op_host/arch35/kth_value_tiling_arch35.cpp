@@ -872,8 +872,38 @@ static bool SelectKthSmallAxisRoute(const SortKthTileInfo& info, SmallAxisRouteP
     return SelectSmallAxisRoute(info, plan);
 }
 
+static bool SetByteSelectBatch(const SortKthTileInfo& info, uint32_t medianMode, SmallAxisRoutePlan& plan)
+{
+    constexpr int64_t maxByteAxis = 384;
+    constexpr uint64_t rowsPerWave = 32UL;
+    constexpr uint64_t maxInputBytes = 65536UL;
+    if (info.isNonLastAxis || medianMode != MEDIAN_MODE_STATIC || info.lastAxis <= 0 || info.lastAxis > maxByteAxis ||
+        info.maxCoreNum == 0U || (info.dataType != ge::DT_INT8 && info.dataType != ge::DT_UINT8) ||
+        plan.kind != SmallAxisRouteKind::TWO_STAGE ||
+        info.unsortedDim < static_cast<int64_t>(info.maxCoreNum * rowsPerWave)) {
+        return false;
+    }
+    uint64_t inputBytes = std::min<uint64_t>(ComputeUbAfterSimtReserve(info.ubSize), maxInputBytes);
+    inputBytes = inputBytes / rowsPerWave * rowsPerWave;
+    uint64_t capacity = inputBytes / static_cast<uint64_t>(info.lastAxis);
+    if (capacity == 0U) {
+        return false;
+    }
+    uint64_t rows = Ops::Base::CeilDiv(static_cast<uint64_t>(info.unsortedDim), static_cast<uint64_t>(info.maxCoreNum));
+    rows = std::min<uint64_t>(Ops::Base::CeilAlign(rows, rowsPerWave), capacity);
+    uint64_t batches = Ops::Base::CeilDiv(static_cast<uint64_t>(info.unsortedDim), rows);
+    if (batches > std::numeric_limits<uint32_t>::max()) {
+        return false;
+    }
+    plan.batchSize = static_cast<uint32_t>(rows);
+    plan.batchNum = static_cast<uint32_t>(batches);
+    plan.blockDim = std::min<uint32_t>(plan.batchNum, info.maxCoreNum);
+    plan.tmpUbSize = 0;
+    return true;
+}
+
 static bool TrySmallAxis(gert::TilingContext* context, SortKthTileInfo& info, KthValueTilingData* tilingData,
-                         uint32_t& blockDim, uint64_t& schId)
+                         uint32_t& blockDim, uint64_t& schId, bool isMedianOp)
 {
     if (info.lastAxis > static_cast<int64_t>(SMALL_AXIS_THRESHOLD)) {
         return false;
@@ -892,12 +922,18 @@ static bool TrySmallAxis(gert::TilingContext* context, SortKthTileInfo& info, Kt
     if (!selected) {
         return false;
     }
+    bool byteSelect = !isMedianOp && SetByteSelectBatch(info, tilingData->medianMode, plan);
     if (info.isNonLastAxis) {
         if (!FillNonLastSmallAxisTiling(tilingData, plan, info, blockDim)) {
             return false;
         }
     } else {
         FillSmallAxisTiling(tilingData, plan, static_cast<uint32_t>(info.lastAxis), blockDim);
+        if (byteSelect) {
+            // Small-axis keyParams3 selects the byte value-domain kernel and its input-only UB layout.
+            constexpr uint32_t byteSelectMode = 1U;
+            tilingData->keyParams3 = byteSelectMode;
+        }
     }
     schId = plan.kind == SmallAxisRouteKind::TWO_STAGE ? KTH_VALUE_SCHID_SMALL_AXIS_TWO_STAGE :
                                                          KTH_VALUE_SCHID_SMALL_AXIS_INSERTION;
@@ -992,12 +1028,13 @@ static bool TryNonLastSmallAxis(gert::TilingContext* context, const SortKthTileI
 // Route selection and finalization
 // =============================================================================
 static ge::graphStatus SelectKthValueRoute(gert::TilingContext* context, SortKthTileInfo& info,
-                                           KthValueTilingData* tilingData, uint32_t& blockDim, uint64_t& schId)
+                                           KthValueTilingData* tilingData, uint32_t& blockDim, uint64_t& schId,
+                                           bool isMedianOp)
 {
     if (TrySmallAxisShortRankSelect(info, tilingData, blockDim, schId)) {
         return ge::GRAPH_SUCCESS;
     }
-    if (TrySmallAxis(context, info, tilingData, blockDim, schId)) {
+    if (TrySmallAxis(context, info, tilingData, blockDim, schId, isMedianOp)) {
         return ge::GRAPH_SUCCESS;
     }
     if (TryNonLastSmallAxis(context, info, tilingData, blockDim, schId)) {
@@ -1189,10 +1226,11 @@ static ge::graphStatus SelectAndFinalizeKthValueRoute(gert::TilingContext* conte
     KthValueTilingData candidateTilingData = *tilingData;
     uint64_t schId = KTH_VALUE_SCHID_RADIX_MORE_CORE;
     uint32_t blockDim = 1;
-    OP_CHECK_IF((SelectKthValueRoute(context, info, &candidateTilingData, blockDim, schId) != ge::GRAPH_SUCCESS),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "SelectKthValueRoute", "GRAPH_FAILED",
-                                                      "The value of SelectKthValueRoute must be GRAPH_SUCCESS."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (SelectKthValueRoute(context, info, &candidateTilingData, blockDim, schId, isMedianOp) != ge::GRAPH_SUCCESS),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "SelectKthValueRoute", "GRAPH_FAILED",
+                                              "The value of SelectKthValueRoute must be GRAPH_SUCCESS."),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF((FinalizeKthValueRoute(context, ascendcPlatform, info, &candidateTilingData, schId, blockDim) !=
                  ge::GRAPH_SUCCESS),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "FinalizeKthValueRoute", "GRAPH_FAILED",
