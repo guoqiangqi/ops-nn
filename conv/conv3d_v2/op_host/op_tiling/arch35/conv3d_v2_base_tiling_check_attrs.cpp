@@ -320,6 +320,19 @@ ge::graphStatus Conv3dBaseTilingV2::ParseGroupLegal()
         return ge::GRAPH_FAILED;
     }
 
+    // 对齐 RT1.0 Conv3D SetGroupsConv 与 Conv2DV2 tiling 的隐式 groups 逻辑：
+    // groups 为 1 且通道可整除时按 fmapC / weightC 隐式生效（RT2.0 图编译阶段无法 SetAttr，此处承接）
+    if (paramInfo_.nodeType == "Conv3DV2" && !flagInfo_.quantFlag && oriShapeAttrInfo_.oriGroups == 1 &&
+        oriShapeAttrInfo_.oriWeightC > 0 && oriShapeAttrInfo_.oriFmapC > 0 &&
+        oriShapeAttrInfo_.oriFmapC != oriShapeAttrInfo_.oriWeightC) {
+        if (oriShapeAttrInfo_.oriFmapC % oriShapeAttrInfo_.oriWeightC == 0) {
+            oriShapeAttrInfo_.oriGroups = oriShapeAttrInfo_.oriFmapC / oriShapeAttrInfo_.oriWeightC;
+            OP_LOGD(context_->GetNodeName(),
+                    "%s AscendC: Attr groups is implicitly changed, original groups %ld actual groups %ld",
+                    paramInfo_.nodeType.c_str(), *groupsPtr, oriShapeAttrInfo_.oriGroups);
+        }
+    }
+
     attrInfo_.groups = static_cast<uint32_t>(oriShapeAttrInfo_.oriGroups);
     return ge::GRAPH_SUCCESS;
 }

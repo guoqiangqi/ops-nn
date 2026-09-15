@@ -704,7 +704,8 @@ static bool CheckConvGroupValue(const InferShapeContext* context, ConvOpInfo& op
     const gert::Shape* filterShape = context->GetInputShape(opInfo.paramIdx.weightIdx);
     OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, filterShape);
     std::vector<const gert::Shape*> xFilterShape = {xShape, filterShape};
-    if (opInfo.opType == ConvOptype::CONV2DV2 && groups == 1 && opInfo.ic != 0 && opInfo.kc != 0) {
+    if ((opInfo.opType == ConvOptype::CONV2DV2 || opInfo.opType == ConvOptype::CONV3DV2) && groups == 1 &&
+        opInfo.ic != 0 && opInfo.kc != 0) {
         if (opInfo.ic % opInfo.kc == 0) {
             groups = opInfo.ic / opInfo.kc;
             OP_LOGD(context->GetNodeName(), "Attr groups is implicitly changed.");
