@@ -386,10 +386,10 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
 
 #if (ORIG_DTYPE_SCALE == DT_FLOAT || ORIG_DTYPE_SCALE == DT_BF16)
 #if SUPPORT_MIX_TILING_KEY
-#if FORMAT_X2 == FORMAT_ND
-#ifndef BLAZE_QBMM_MIX_ND_MIGRATION_VERSION
-#error "ND Mix requires the matching ops-tensor ND migration dependency"
+#if !defined(BLAZE_QBMM_MIX_ND_MIGRATION_VERSION) || BLAZE_QBMM_MIX_ND_MIGRATION_VERSION < 2
+#error "Mix requires the ops-tensor dependency with Cube-side INT32 bias"
 #endif
+#if FORMAT_X2 == FORMAT_ND
     using BLayout = TeBLayoutNd;
 #else
     using BLayout = TeBLayoutNz;
