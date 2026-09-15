@@ -1,5 +1,10 @@
 # RepeatInterleave SIMT 非连续输入支持 — 方案一：无状态逐元素映射
 
+> 状态：**v1.1（两步构建 rowMap）已实施**（分支 simt-rowmap-prefix）。构建拆为
+> "阶段3 填 prefix[M+1] → 阶段4 按行粒度展开 rowMap"两步，主拷贝保持无状态逐元素映射；
+> v1 融合式构建见提交 7e815813a；方案二（里程计）见分支 simt-odometer
+> （`repeat_interleave_simt_里程计方案.md`）。
+
 ## 1. 背景与目标
 
 RepeatInterleave 现有实现基于 VF（向量）指令，要求输入连续：
@@ -21,7 +26,7 @@ RepeatInterleave 现有实现基于 VF（向量）指令，要求输入连续：
 对每个输出元素独立完成三步推导（**无任何跨元素状态**）：
 
 ```
-① 全局下标 → 输出多维坐标：  用魔数除法（乘法+移位）除以输出各行主序 stride
+① 全局下标 → 输出多维坐标：  用整数除法除以输出各行主序 stride（魔数快除为可选升级，见 §3）
 ② repeat 轴坐标 r → 源行 i：  查预构建的 rowMap[r]（O(1)，一次 GM 读）
 ③ 输入地址：                  addr = Σ_{k≠axis} coord[k]·s[k] + i·s[axis]
 ```
@@ -61,14 +66,16 @@ coord[rank-1] = rem;
 repeat 语义：`y[..., r, ...] = x[..., i, ...]`，其中 `i` 满足 `prefix[i] ≤ r < prefix[i+1]`
 （`prefix` 为 repeats 的不含自身前缀和，`prefix[M] = R`）。
 
-本方案预构建 `rowMap[R]`（int32）：
+本方案预构建 `rowMap[R]`（int32），**构建分两步**（v1.1）：
 
 ```
-rowMap[r] = i    对每个源行 i，其重复区间 [prefix[i], prefix[i]+repeats[i]) 内全部填 i
+第1步  算前缀和 prefix[M+1]:  prefix[i] = 行 i 的区间起点, prefix[M] = R
+第2步  逐行展开:              对每个源行 i, 其重复区间 [prefix[i], prefix[i+1]) 内全部填 i
 ```
 
-- repeats 含 0 的行：区间长度为 0，自然跳过；
-- 单元素 repeats（标量语义）：构建时统一读 `repeats[0]`；
+- 区间由相邻两个 prefix 唯一确定，**展开阶段无需再读 repeats**；
+- repeats 含 0 的行：prefix 前后相等，区间为空自然跳过；
+- 单元素 repeats（标量语义）：第 1 步构建时统一读 `repeats[0]`；
 - 主拷贝每元素一次 O(1) 读（DCache 友好），替代二分查找（每元素 log₂M 次读）。
 
 **前提约定**：`outputSize == Σ repeats` 由框架调用方保证（aclnn 的 outputSize 即按此计算），
@@ -78,18 +85,23 @@ rowMap[r] = i    对每个源行 i，其重复区间 [prefix[i], prefix[i]+repea
 
 ```
 ┌─ 阶段1  分块求和    所有核的线程组并行，把 repeats 按 G 块求段和 → partials[g]    聚合成64个数，每核的repeat核
-│         （g = coreIdx·threadNum + threadIdx，按 stride 轮转认领块）
+│         （gid = threadIdx·coreNum + coreIdx，核间交错认领(发牌式)：
+│           G < 总线程数时块均匀散到所有核，避免负载集中在低编号核）
    SyncAll
 ├─ 阶段2  扫描段偏移   仅核 0 单线程，对 partials[0..G) 做不含自身扫描（原位）        还是64个数，变成了每核在输出的起始偏移
    SyncAll
-├─ 阶段3  填 rowMap    各线程重扫自己的块，以 partials[g]（已变为基础偏移）为起点填 rowMap    核内再遍历输入的repeat，每个repeat  填repeat个格子
+├─ 阶段3  填 prefix    各线程以与阶段1相同的块映射重扫自己的块，
+│         以 partials[g]（已变为基础偏移）为起点填 prefix[i]，末块补 prefix[M] = R
    SyncAll
-└─ 阶段4  主拷贝       按核分块并行，线程组遍历本核输出区间，逐元素"分解→查表→拷贝"
+├─ 阶段4  展开 rowMap  行粒度核间交错认领：每源行 i 填 [prefix[i], prefix[i+1]) = i，  核内再遍历输入的repeat，每个repeat  填repeat个格子
+│         M 行摊给全部核×线程（发牌式），rep=0 空行区间为空自然跳过
+   SyncAll
+└─ 阶段5  主拷贝       按核分块并行，线程组轮转遍历本核输出区间，逐元素"分解→查表→拷贝"
 ```
 
 - 块数 `G = min(4096, M)`，`chunkRows = ceil(M / G)`，串行扫描规模 ≤ 4096 次（微秒级）；
-- 阶段 1/3 对 repeats 两遍读、rowMap 一遍写，均为 O(M)/O(R)，远小于主拷贝 O(totalOut)；
-- rowMap 填充按输入行分块，repeats 极端倾斜时存在线程级不均衡（已知取舍，见 §9）。
+- 阶段 1/3 对 repeats 两遍读、prefix 一遍写(M)、rowMap 一遍写(R)，均为 O(M)/O(R)，远小于主拷贝 O(totalOut)；
+- rowMap 展开按行粒度认领（v1 按块粒度，长尾更明显），单行巨量 rep 仍受限于单线程（已知取舍，见 §9）。
 
 ## 6. 分核方式（全部在 tiling 阶段决定）
 
@@ -113,7 +125,7 @@ tailCoreOutNum   = totalOut - formerCoreOutNum × (usedCoreNum - 1)
 | 形状/stride | `rank, axis, outStrides[8], xStrides[8], repeatAxisSize(M), totalRepeatSum(R), totalOutSize` |
 | 分核 | `usedCoreNum, formerCoreOutNum, tailCoreOutNum, threadNum` |
 | 扫描 | `scanChunkTotal(G), scanChunkRows, isRepeatScalar` |
-| workspace | `rowMapOffset, partialsOffset`（userWs 内字节偏移，32B 对齐） |
+| workspace | `prefixOffset, rowMapOffset, partialsOffset`（userWs 内字节偏移，32B 对齐） |
 
 kernel 侧把这些数组一次性装入 128B 的 UB 参数区（`TBuf<VECCALC>` + `DataSyncBarrier`，
 参考 gather_elements_no_contiguos.h 的 B64 变体），VF 内经 `__ubuf__ uint64_t*` 访问。
@@ -121,7 +133,7 @@ kernel 侧把这些数组一次性装入 128B 的 UB 参数区（`TBuf<VECCALC>`
 workspace 布局（用户区）：
 
 ```
-[partials: G × 8B，32B 对齐] [rowMap: R × 4B，32B 对齐]
+[partials: G × 8B] [prefix: (M+1) × 8B] [rowMap: R × 4B]，均 32B 对齐
 ```
 
 ## 8. 主拷贝伪码（kernel 侧真实形态）
@@ -163,8 +175,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(2048) inline void MainCopy(
 
 | 项 | 说明 |
 |---|---|
-| rowMap 构建 | 按输入行分块，repeats 倾斜时单线程可能成为长尾（受限于 rep 最大值） |
-| rowMap 空间 | R×4B workspace（R ≤ INT32_MAX 由 aclnn 门控） |
+| rowMap 构建 | v1.1 按行粒度展开，行间负载均衡；单行巨量 rep 仍是长尾（区间不可分） |
+| rowMap 空间 | prefix (M+1)×8B + rowMap R×4B workspace（R ≤ INT32_MAX 由 aclnn 门控） |
 | 散乱读 | 视图本身固有，任何正确实现等价；相比 Contiguous 老路径反而少一次全量物化 |
 
 ## 10. 路由与回退规则
@@ -186,9 +198,9 @@ tiling 层:
 
 | 文件 | 说明 |
 |---|---|
-| `op_host/arch35/repeat_interleave_tiling_simt.h/.cpp` | 新增：tiling 结构 + 实现 + host 魔数 |
+| `op_host/arch35/repeat_interleave_tiling_simt.h/.cpp` | 新增：tiling 结构 + 实现 |
 | `op_host/arch35/repeat_interleave_tiling_arch35.cpp` | 修改：SIMT 优先路由，`GRAPH_PARAM_INVALID` 回退 Norm |
-| `op_kernel/arch35/repeat_interleave_simt.h` | 新增：4 阶段 VF kernel |
+| `op_kernel/arch35/repeat_interleave_simt.h` | 新增：5 阶段 VF kernel |
 | `op_kernel/repeat_interleave_apt.cpp` | 修改：TILING_KEY 301 分支 |
 | `op_api/aclnn_repeat_interleave.cpp` | 修改：WithDim/IntWithDim 视图分支 |
 | `tests/st/aclnnRepeatInterleaveWithDimNonContiguous/` | 新增：非连续 st 用例 |

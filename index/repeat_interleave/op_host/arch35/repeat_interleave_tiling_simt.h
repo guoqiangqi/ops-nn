@@ -36,9 +36,9 @@ TILING_DATA_FIELD_DEF(int64_t, isRepeatScalar);
 TILING_DATA_FIELD_DEF(int64_t, scanChunkTotal);
 TILING_DATA_FIELD_DEF(int64_t, scanChunkRows);
 TILING_DATA_FIELD_DEF(int64_t, prefixOffset);
+TILING_DATA_FIELD_DEF(int64_t, rowMapOffset);
 TILING_DATA_FIELD_DEF(int64_t, partialsOffset);
 TILING_DATA_FIELD_DEF_ARR(int64_t, REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM, outStrides);
-TILING_DATA_FIELD_DEF_ARR(int64_t, REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM, outDims);
 TILING_DATA_FIELD_DEF_ARR(int64_t, REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM, xStrides);
 END_TILING_DATA_DEF;
 
@@ -69,7 +69,6 @@ private:
 private:
     int64_t xStrides_[REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM] = {0};
     int64_t outStrides_[REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM] = {0};
-    int64_t outDims_[REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM] = {0};
     int64_t rank_{0};
     int64_t totalOutSize_{0};
     int64_t formerCoreOutNum_{0};
@@ -80,6 +79,7 @@ private:
     int64_t scanChunkTotal_{0};
     int64_t scanChunkRows_{0};
     int64_t prefixOffset_{0};
+    int64_t rowMapOffset_{0};
     int64_t partialsOffset_{0};
     bool isView_{false};
     RepeatInterleaveTilingKernelDataSimt kernelTilingData_;

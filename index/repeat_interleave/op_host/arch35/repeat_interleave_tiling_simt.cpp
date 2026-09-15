@@ -150,10 +150,6 @@ bool RepeatInterleaveTilingKernelSimt::IsCapable()
 void RepeatInterleaveTilingKernelSimt::CalcOutStrides()
 {
     // 输出行主序 strides: 除 axis 维替换为 R 外, 其余与输入形状一致
-    // outDims 即输出形状(axis 维为 R), 供 kernel 里程计进位比较使用
-    for (int64_t k = 0; k < rank_; k++) {
-        outDims_[k] = yShape_.GetDim(k);
-    }
     outStrides_[rank_ - 1] = 1;
     for (int64_t k = rank_ - 2; k >= 0; k--) {
         int64_t dim = (k == axis_) ? yShape_.GetDim(axis_) : inputShape_.GetDim(k + 1);
@@ -227,15 +223,17 @@ uint64_t RepeatInterleaveTilingKernelSimt::GetTilingKey() const
 
 ge::graphStatus RepeatInterleaveTilingKernelSimt::GetWorkspaceSize()
 {
-    // 用户区: [partials: G*8B] [prefix: (M+1)*8B], 均 32B 对齐
+    // 用户区: [partials: G*8B] [prefix: (M+1)*8B] [rowMap: R*4B], 均 32B 对齐
     int64_t partialsSize = AlignUpInt64(scanChunkTotal_ * static_cast<int64_t>(sizeof(int64_t)), ALIGN_32);
     int64_t prefixSize = AlignUpInt64((inputShape_.GetDim(axis_) + 1) * static_cast<int64_t>(sizeof(int64_t)),
                                       ALIGN_32);
+    int64_t rowMapSize = AlignUpInt64(yShape_.GetDim(axis_) * static_cast<int64_t>(sizeof(int32_t)), ALIGN_32);
     partialsOffset_ = 0;
     prefixOffset_ = partialsSize;
+    rowMapOffset_ = partialsSize + prefixSize;
 
     uint64_t totalWorkspace = SYS_WORKSPACE_SIZE + static_cast<uint64_t>(totalCoreNum_) * CACHELINE_SIZE +
-                              static_cast<uint64_t>(partialsSize + prefixSize);
+                              static_cast<uint64_t>(partialsSize + prefixSize + rowMapSize);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = totalWorkspace;
@@ -262,9 +260,9 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::PostTiling()
     kernelTilingData_.set_scanChunkTotal(scanChunkTotal_);
     kernelTilingData_.set_scanChunkRows(scanChunkRows_);
     kernelTilingData_.set_prefixOffset(prefixOffset_);
+    kernelTilingData_.set_rowMapOffset(rowMapOffset_);
     kernelTilingData_.set_partialsOffset(partialsOffset_);
     kernelTilingData_.set_outStrides(outStrides_);
-    kernelTilingData_.set_outDims(outDims_);
     kernelTilingData_.set_xStrides(xStrides_);
     kernelTilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(),
                                    context_->GetRawTilingData()->GetCapacity());
@@ -288,6 +286,7 @@ void RepeatInterleaveTilingKernelSimt::DumpTilingInfo()
     info << ", scanChunkTotal: " << scanChunkTotal_;
     info << ", scanChunkRows: " << scanChunkRows_;
     info << ", prefixOffset: " << prefixOffset_;
+    info << ", rowMapOffset: " << rowMapOffset_;
     info << ", partialsOffset: " << partialsOffset_;
     info << ", tilingKey: " << GetTilingKey();
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
