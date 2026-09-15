@@ -178,22 +178,23 @@ void Conv3DDXV2FullLoadTiling::CalStepK(L1TilingParams& l1Params, const L0Tiling
 }
 
 void Conv3DDXV2FullLoadTiling::AdjustSingleCoreInfo(CoreTilingParams& coreParams, uint64_t& batchDepthGroupCnt,
-                                                    uint64_t& nCnt, uint64_t baseM)
+                                                    uint64_t& nCnt)
 {
     coreParams.singleCoreDin = ONE_U32;
 
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
     uint64_t maxMCnt = Ops::Base::CeilDiv(hwI, coreParams.singleCoreM);
-    uint64_t bestMaxCoreLoad = Ops::Base::CeilAlign(batchDepthGroupCnt * maxMCnt * nCnt,
-                                                    static_cast<uint64_t>(coreNum_)) /
-                               static_cast<uint64_t>(coreNum_) * Ops::Base::CeilDiv(coreParams.singleCoreM, baseM);
+    // m维分核时块会被固定在特定核上，按最重核的"任务数×任务M宽度"估负载，避免块数均衡但宽度失衡
+    auto calcMaxCoreLoad = [this, &batchDepthGroupCnt, &nCnt, hwI](uint64_t taskM) -> uint64_t {
+        uint64_t tasks = batchDepthGroupCnt * Ops::Base::CeilDiv(hwI, taskM) * nCnt;
+        uint64_t tasksPerCore = Ops::Base::CeilAlign(tasks, static_cast<uint64_t>(coreNum_)) /
+                                static_cast<uint64_t>(coreNum_);
+        return tasksPerCore * taskM;
+    };
+    uint64_t bestMaxCoreLoad = calcMaxCoreLoad(coreParams.singleCoreM);
     for (uint64_t i = 1; i <= maxMCnt; ++i) {
         uint64_t tmpSingleCoreHWI = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_h), i) * runInfo_.dedx_w;
-        uint64_t tmpMCnt = Ops::Base::CeilDiv(hwI, tmpSingleCoreHWI);
-        uint64_t tmpTotalCnt = batchDepthGroupCnt * tmpMCnt * nCnt;
-        uint64_t realTotalCnt = Ops::Base::CeilAlign(tmpTotalCnt, static_cast<uint64_t>(coreNum_));
-        uint64_t tmpMaxCoreLoad = realTotalCnt / static_cast<uint64_t>(coreNum_) *
-                                  Ops::Base::CeilDiv(tmpSingleCoreHWI, baseM);
+        uint64_t tmpMaxCoreLoad = calcMaxCoreLoad(tmpSingleCoreHWI);
         if (tmpMaxCoreLoad < bestMaxCoreLoad) {
             bestMaxCoreLoad = tmpMaxCoreLoad;
             coreParams.singleCoreM = tmpSingleCoreHWI;
@@ -223,7 +224,7 @@ void Conv3DDXV2FullLoadTiling::SetSingleCoreInfo(CoreTilingParams& coreParams, L
         coreParams.singleCoreDin = runInfo_.dedx_d / depthFactor;
         coreParams.singleCoreM = static_cast<uint64_t>(runInfo_.dedx_h) * depthFactor / remainFactor * runInfo_.dedx_w;
     } else {
-        AdjustSingleCoreInfo(coreParams, batchDepthGroupCnt, nCnt, static_cast<uint64_t>(l0Params.baseM));
+        AdjustSingleCoreInfo(coreParams, batchDepthGroupCnt, nCnt);
     }
     if (coreParams.singleCoreM < l0Params.baseM) {
         l0Params.baseM = Ops::Base::CeilAlign(coreParams.singleCoreM, static_cast<uint64_t>(tilingRunInfo_.m0));
