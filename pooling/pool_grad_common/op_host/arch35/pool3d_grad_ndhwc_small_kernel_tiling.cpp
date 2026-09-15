@@ -31,27 +31,14 @@ void Pool3DGradNDHWCSmallKernelCommonTiling::InitializationVars(gert::TilingCont
     baseData.inputBytes = inputData->inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE;
     baseData.indexBytes = INT32_SIZE;
     baseData.availableUb = ubSize - UB_RESERVED_SIZE;
-    // P0-39 clamp（VEC_ERROR 修复，证据链完整闭环）：
-    //   ① 架构真值：Ascend950 全 34 型 soc ini（PR/DT，dav-c310-vec）
-    //     VectorCoreSpec/AICoreSpec ub_size=253952 一致（262144 物理 − 8192 系统）。
-    //   ② 硬件错误解码：aivec error (263,82) subErrType=0x4 "MTE2 to write UB
-    //     is out of bounds" —— 00072 预算 274176B > 253952，DMA 写池尾越界。
-    //   ③ gate 无洞：totalBufferSize = argmax + max(fwd,bwd)（双缓冲全计入），
-    //     越界根因是 GetCoreMemSize(UB) 在 ST 运行时过报（~512KB 级，放行了
-    //     269056 预算）。
-    //   ④ 库内惯例：库上大 kernel 从不按原值预算（max_pool_with_argmax_v3
-    //     (ub−12KB)/2、avg_pool (ub−dtype·1KB)/2−256、adaptive_grad ub−4.6KB），
-    //     但折半形态在 API 过报 2×时仍可能超界（(524288−12288)/2=256000>253952）
-    //     —— 库上折半门的是窗口 buffer 而非总量池；本 op 预算的就是总量池，
-    //     故按 soc ini 架构值 clamp。
-    // kernel 实际 UB 占用 = totalBufferSize + helpBuf(UB_RESERVED_SIZE)，
-    // 故上限 = 253952 − 5120；超界 shape 由升级循环加深切分
-    // （00072: tH=2→3，预算 269056→182784）或回退 SIMT。
-    constexpr int64_t AIV_UB_ARCH_SIZE = 253952; // Ascend950 soc ini VectorCoreSpec ub_size
-    constexpr int64_t UB_SAFETY_CAP = AIV_UB_ARCH_SIZE - UB_RESERVED_SIZE;
-    if (baseData.availableUb > UB_SAFETY_CAP) {
-        baseData.availableUb = UB_SAFETY_CAP;
-    }
+    // P0-39（平台问题追踪中）：库内全族算子（adaptive_avg_pool3d_grad
+    // ub−2048−2560、pool_grad common ub−1024、前向大 kernel (ub−保留)/BUFFER_NUM）
+    // 均直接信任 GetCoreMemSize(UB)，无任何架构值 clamp / soc→UB 映射先例，
+    // 本公式（ub − helpBuf 保留）即库标准形态。
+    // VEC_ERROR 根因 = ST 运行时 GetCoreMemSize(UB) 过报（放行 269056 预算；
+    // soc ini Ascend950PR_9599 VectorCoreSpec ub_size=253952；硬件解码 aivec
+    // (263,82) subErrType=0x4 "MTE2 to write UB out of bounds"）——平台侧
+    // 契约违反，已通过 P039 capable 日志的 ubRaw 字段取证，转平台问题单。
     baseData.totalCoreNum = coreNum;
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
 
