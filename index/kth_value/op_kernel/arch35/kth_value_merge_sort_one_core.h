@@ -12,6 +12,7 @@
 #define KTH_VALUE_MERGE_SORT_ONE_CORE_H
 
 #include <cmath>
+#include <limits>
 #include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
 #include "kth_value_median_utils.h"
@@ -28,6 +29,57 @@ using MergeSortConstants::XOR_OP_VALUE_FP;
 using MergeSortConstants::XOR_OP_VALUE_HALF;
 
 constexpr uint32_t UB_BLOCK_SIZE = Ops::Base::GetUbBlockSize();
+
+// Gather one fixed-rank element per row and widen its nonnegative index.
+// Rebase each value block so its relative gather offsets fit in uint16_t.
+__aicore__ inline void GatherKthInt16(LocalTensor<int16_t>& values, LocalTensor<uint32_t>& indices,
+                                      LocalTensor<int16_t>& outValues, LocalTensor<int64_t>& outIndices, uint32_t rows,
+                                      uint32_t stride, uint32_t kth)
+{
+    constexpr uint32_t lanes = Ops::Base::GetVRegSize() / sizeof(uint32_t);
+    constexpr uint32_t wideLanes = Ops::Base::GetVRegSize() / sizeof(int64_t);
+    __ubuf__ int16_t* valuePtr = reinterpret_cast<__ubuf__ int16_t*>(values.GetPhyAddr());
+    __ubuf__ uint32_t* indexPtr = reinterpret_cast<__ubuf__ uint32_t*>(indices.GetPhyAddr());
+    __ubuf__ int16_t* valueOut = reinterpret_cast<__ubuf__ int16_t*>(outValues.GetPhyAddr());
+    __ubuf__ int64_t* indexOut = reinterpret_cast<__ubuf__ int64_t*>(outIndices.GetPhyAddr());
+    uint16_t repeats = static_cast<uint16_t>(CeilDivision(rows, lanes));
+    uint32_t remain = rows;
+    __VEC_SCOPE__
+    {
+        Reg::RegTensor<int32_t> arange;
+        Reg::RegTensor<uint32_t> offsets, selected, zero;
+        Reg::RegTensor<int64_t> low, high;
+        Reg::RegTensor<int16_t> result;
+        Reg::RegTensor<uint16_t> narrowOffsets, highWords;
+        Reg::MaskReg full = Reg::CreateMask<uint32_t>();
+        Reg::Arange(arange, 0);
+        Reg::Muls(arange, arange, static_cast<int32_t>(stride), full);
+        Reg::Adds(arange, arange, static_cast<int32_t>(kth), full);
+        offsets = (Reg::RegTensor<uint32_t>&)arange;
+        Reg::Duplicate(zero, 0U);
+        Reg::DeInterleave(narrowOffsets, highWords, (Reg::RegTensor<uint16_t>&)offsets,
+                          (Reg::RegTensor<uint16_t>&)offsets);
+        for (uint16_t rep = 0; rep < repeats; ++rep) {
+            uint32_t count = remain < lanes ? remain : lanes;
+            uint32_t valueCount = count;
+            uint32_t lowCount = count < wideLanes ? count : wideLanes;
+            uint32_t highCount = count > wideLanes ? count - wideLanes : 0;
+            Reg::MaskReg valid = Reg::UpdateMask<uint32_t>(remain);
+            Reg::MaskReg valueMask = Reg::UpdateMask<int16_t>(valueCount);
+            Reg::MaskReg lowMask = Reg::UpdateMask<int64_t>(lowCount);
+            Reg::MaskReg highMask = Reg::UpdateMask<int64_t>(highCount);
+            Reg::Gather(result, valuePtr + rep * lanes * stride, narrowOffsets, valueMask);
+            Reg::Gather(selected, indexPtr, offsets, valid);
+            Reg::Interleave((Reg::RegTensor<uint32_t>&)low, (Reg::RegTensor<uint32_t>&)high, selected, zero);
+            Reg::StoreAlign(valueOut + rep * lanes, result, valueMask);
+            Reg::StoreAlign(indexOut + rep * lanes, low, lowMask);
+            if (count > wideLanes) {
+                Reg::StoreAlign(indexOut + rep * lanes + wideLanes, high, highMask);
+            }
+            Reg::Adds(offsets, offsets, stride * lanes, full);
+        }
+    }
+}
 
 template <typename T, typename CONVERT_TYPE, uint64_t isSort32SmallAxis = 0, bool EnableMedian = false>
 class KthValueMergeSortOneCore {
@@ -250,31 +302,51 @@ __aicore__ inline void KthValueMergeSortOneCore<T, CONVERT_TYPE, isSort32SmallAx
     LocalTensor<T> sortedValueLocal = outValueQueue_.DeQue<T>();
     LocalTensor<uint32_t> sortedIndexLocal = outIndexQueue_.DeQue<uint32_t>();
 
-    event_t eventIdVToS = static_cast<event_t>(pipe_->FetchEventID(HardEvent::V_S));
-    SetFlag<HardEvent::V_S>(eventIdVToS);
-    WaitFlag<HardEvent::V_S>(eventIdVToS);
-
+    constexpr uint32_t gatherLanes = Ops::Base::GetVRegSize() / sizeof(uint32_t);
+    constexpr uint32_t minGatherRows = 8U;
+    constexpr uint32_t maxGatherStride = std::numeric_limits<uint16_t>::max() / gatherLanes;
+    const bool useGather = !EnableMedian && IsSameType<T, int16_t>::value && rowNum >= minGatherRows &&
+                           alignSize_ <= maxGatherStride;
+    if (useGather) {
+        PipeBarrier<PIPE_V>();
+    } else {
+        event_t eventIdVToS = static_cast<event_t>(pipe_->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(eventIdVToS);
+        WaitFlag<HardEvent::V_S>(eventIdVToS);
+    }
     LocalTensor<T> compactValue = compactValueQueue_.AllocTensor<T>();
     LocalTensor<int64_t> compactIndex = compactIndexQueue_.AllocTensor<int64_t>();
-    for (uint32_t row = 0; row < rowNum; ++row) {
-        uint32_t rowOffset = row * alignSize_;
-        uint32_t selectedK = kthIndex_;
-        if constexpr (EnableMedian && IS_MEDIAN_FLOAT_TYPE<T>) {
-            uint32_t nonNanCount = CountNonNan(sortedValueLocal[rowOffset], numTileData_, sortTmpBuf_.Get<float>(),
-                                               pipe_);
-            selectedK = ResolveMedianK(kthIndex_, numTileData_, nonNanCount, medianMode_);
+    if (useGather) {
+        LocalTensor<int16_t> sourceValues = sortedValueLocal.template ReinterpretCast<int16_t>();
+        LocalTensor<int16_t> targetValues = compactValue.template ReinterpretCast<int16_t>();
+        GatherKthInt16(sourceValues, sortedIndexLocal, targetValues, compactIndex, rowNum, alignSize_, kthIndex_);
+    } else {
+        for (uint32_t row = 0; row < rowNum; ++row) {
+            uint32_t rowOffset = row * alignSize_;
+            uint32_t selectedK = kthIndex_;
+            if constexpr (EnableMedian && IS_MEDIAN_FLOAT_TYPE<T>) {
+                uint32_t nonNanCount = CountNonNan(sortedValueLocal[rowOffset], numTileData_, sortTmpBuf_.Get<float>(),
+                                                   pipe_);
+                selectedK = ResolveMedianK(kthIndex_, numTileData_, nonNanCount, medianMode_);
+            }
+            uint32_t srcOffset = rowOffset + selectedK;
+            compactValue.SetValue(row, sortedValueLocal.GetValue(srcOffset));
+            compactIndex.SetValue(row, static_cast<int64_t>(sortedIndexLocal.GetValue(srcOffset)));
         }
-        uint32_t srcOffset = rowOffset + selectedK;
-        compactValue.SetValue(row, sortedValueLocal.GetValue(srcOffset));
-        compactIndex.SetValue(row, static_cast<int64_t>(sortedIndexLocal.GetValue(srcOffset)));
     }
     compactValueQueue_.EnQue<T>(compactValue);
     compactIndexQueue_.EnQue<int64_t>(compactIndex);
     compactValue = compactValueQueue_.DeQue<T>();
     compactIndex = compactIndexQueue_.DeQue<int64_t>();
-    event_t eventIdSToMte3 = static_cast<event_t>(pipe_->FetchEventID(HardEvent::S_MTE3));
-    SetFlag<HardEvent::S_MTE3>(eventIdSToMte3);
-    WaitFlag<HardEvent::S_MTE3>(eventIdSToMte3);
+    if (useGather) {
+        event_t ready = static_cast<event_t>(pipe_->FetchEventID(HardEvent::V_MTE3));
+        SetFlag<HardEvent::V_MTE3>(ready);
+        WaitFlag<HardEvent::V_MTE3>(ready);
+    } else {
+        event_t eventIdSToMte3 = static_cast<event_t>(pipe_->FetchEventID(HardEvent::S_MTE3));
+        SetFlag<HardEvent::S_MTE3>(eventIdSToMte3);
+        WaitFlag<HardEvent::S_MTE3>(eventIdSToMte3);
+    }
     DataCopyExtParams valueCopyParam{1, static_cast<uint32_t>(rowNum * sizeof(T)), 0, 0, 0};
     DataCopyPad(valuesGm_[outputOffset], compactValue, valueCopyParam);
     DataCopyExtParams indexCopyParam{1, static_cast<uint32_t>(rowNum * sizeof(int64_t)), 0, 0, 0};

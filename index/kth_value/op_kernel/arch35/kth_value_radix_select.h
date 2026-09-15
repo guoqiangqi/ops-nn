@@ -11,6 +11,8 @@
 #ifndef KTH_VALUE_RADIX_SELECT_H
 #define KTH_VALUE_RADIX_SELECT_H
 
+#include <limits>
+
 #include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
 #include "kth_value_median_utils.h"
@@ -278,6 +280,49 @@ __aicore__ inline uint32_t SelectCumulativeBucket(LocalTensor<uint64_t>& histogr
     return low;
 }
 
+// Find the first cumulative count above k in both halves of the local histogram.
+// The completed range reduction leaves its scratch available for the bucket index.
+__aicore__ inline uint32_t SelectCumulativeBucket16(LocalTensor<uint16_t>& histogram, uint64_t& leftK,
+                                                    uint64_t& selectedCount, LocalTensor<uint64_t>& scratch,
+                                                    TPipe* pipe)
+{
+    __ubuf__ uint16_t* histogramPtr = reinterpret_cast<__ubuf__ uint16_t*>(histogram.GetPhyAddr());
+    __ubuf__ uint16_t* resultPtr = reinterpret_cast<__ubuf__ uint16_t*>(scratch.GetPhyAddr());
+    uint16_t kth = static_cast<uint16_t>(leftK);
+    __VEC_SCOPE__
+    {
+        Reg::RegTensor<uint16_t> h0, h1, idx0, idx1, sentinel, v0, v1, minimum;
+        Reg::MaskReg full = Reg::CreateMask<uint16_t>();
+        Reg::MaskReg one = Reg::CreateMask<uint16_t, Reg::MaskPattern::VL1>();
+        Reg::MaskReg mask0, mask1;
+        Reg::RegTensor<int16_t> positions;
+        Reg::Arange(positions, static_cast<int16_t>(0));
+        idx0 = (Reg::RegTensor<uint16_t>&)positions;
+        Reg::Adds(idx1, idx0, static_cast<uint16_t>(VF_LEN_B16), full);
+        Reg::Duplicate(sentinel, static_cast<uint16_t>(RADIX_SORT_NUM));
+        Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(h0, histogramPtr, VF_LEN_B16);
+        Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(h1, histogramPtr, VF_LEN_B16);
+        Reg::Compares<uint16_t, CMPMODE::GT>(mask0, h0, kth, full);
+        Reg::Compares<uint16_t, CMPMODE::GT>(mask1, h1, kth, full);
+        Reg::Select(v0, idx0, sentinel, mask0);
+        Reg::Select(v1, idx1, sentinel, mask1);
+        Reg::Min(v0, v0, v1, full);
+        Reg::Reduce<Reg::ReduceType::MIN>(minimum, v0, full);
+        Reg::StoreAlign(resultPtr, minimum, one);
+    }
+    event_t ready = static_cast<event_t>(pipe->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(ready);
+    WaitFlag<HardEvent::V_S>(ready);
+    uint32_t selected = scratch.ReinterpretCast<uint16_t>().GetValue(0);
+    selectedCount = 0;
+    if (selected < RADIX_SORT_NUM) {
+        uint64_t before = selected == 0 ? 0 : histogram.GetValue(selected - 1);
+        selectedCount = histogram.GetValue(selected) - before;
+        leftK -= before;
+    }
+    return selected;
+}
+
 // Active-mode compaction: filter activeIndices in-place by the expanded prefix.
 template <typename UT>
 __simt_vf__ LAUNCH_BOUND(RADIX_SELECT_FIND_THREADS) __aicore__
@@ -481,6 +526,7 @@ class KthValueRadixSelect {
 public:
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR values, GM_ADDR indices, GM_ADDR workspace,
                                 const KthValueTilingData* tiling, TPipe* pipe);
+    template <bool UseResidentHistogram = false>
     __aicore__ inline void Process();
 
 private:
@@ -514,6 +560,7 @@ private:
         return value;
     }
     __aicore__ inline void WriteOutput(int64_t row, T value, int64_t index);
+    template <bool UseResidentHistogram>
     __aicore__ inline void SelectOneRow(int64_t row, uint32_t group, uint32_t coreInGroup, bool writeOutput);
     __aicore__ inline void UpdateActiveIndices(LocalTensor<UT>& retainedKeys, LocalTensor<uint32_t>& activeIndices,
                                                uint32_t retainedCount, UT prefixMask, UT prefixKey, bool& activeMode,
@@ -1316,6 +1363,7 @@ __aicore__ inline void KthValueRadixSelect<T, UT, EnableMedian>::UpdateActiveInd
 // contains the kth element, extend prefix. Multi-core: each core handles a slice,
 // leader reduces histograms and broadcasts the selected bucket via workspace GM.
 template <typename T, typename UT, bool EnableMedian>
+template <bool UseResidentHistogram>
 __aicore__ inline void KthValueRadixSelect<T, UT, EnableMedian>::SelectOneRow(int64_t row, uint32_t group,
                                                                               uint32_t coreInGroup, bool writeOutput)
 {
@@ -1361,6 +1409,11 @@ __aicore__ inline void KthValueRadixSelect<T, UT, EnableMedian>::SelectOneRow(in
     uint32_t finalTargetCore = coreInGroup;
     uint64_t finalTargetLeftK = leftK;
     bool keepFinalTile = sliceCount > 0 && sliceCount <= static_cast<int64_t>(tileElems_);
+    // A single resident tile already holds the complete cumulative histogram.
+    // Keep the wide accumulation path for tiled rows, core groups and median.
+    const bool useTileHistogram = UseResidentHistogram && !EnableMedian && IS_MEDIAN_FLOAT_TYPE<T> &&
+                                  coresPerRow_ == 1U && keepFinalTile &&
+                                  sliceCount <= static_cast<int64_t>(std::numeric_limits<uint16_t>::max());
     bool hasRetainedTile = false;
     bool activeMode = false;
     uint32_t activeCount = 0;
@@ -1435,26 +1488,40 @@ __aicore__ inline void KthValueRadixSelect<T, UT, EnableMedian>::SelectOneRow(in
                 SetFlag<HardEvent::V_S>(eventId);
                 WaitFlag<HardEvent::V_S>(eventId);
             } else {
-                ClearHistogram(histogram);
-                event_t clearEvent = static_cast<event_t>(pipe_->FetchEventID(HardEvent::V_S));
-                SetFlag<HardEvent::V_S>(clearEvent);
-                WaitFlag<HardEvent::V_S>(clearEvent);
+                if (!useTileHistogram) {
+                    ClearHistogram(histogram);
+                    event_t clearEvent = static_cast<event_t>(pipe_->FetchEventID(HardEvent::V_S));
+                    SetFlag<HardEvent::V_S>(clearEvent);
+                    WaitFlag<HardEvent::V_S>(clearEvent);
+                }
                 LocalTensor<uint16_t> tileHistogram = tileHistogramBuf_.Get<uint16_t>();
                 BuildTileHistogram(retainedKeys, retainedCount, shift, prefixMask, prefixKey, tileHistogram);
-                event_t eventId = static_cast<event_t>(pipe_->FetchEventID(HardEvent::V_S));
-                SetFlag<HardEvent::V_S>(eventId);
-                WaitFlag<HardEvent::V_S>(eventId);
-                AccumulateTileHistogram(histogram, tileHistogram);
+                if (!useTileHistogram) {
+                    event_t eventId = static_cast<event_t>(pipe_->FetchEventID(HardEvent::V_S));
+                    SetFlag<HardEvent::V_S>(eventId);
+                    WaitFlag<HardEvent::V_S>(eventId);
+                    AccumulateTileHistogram(histogram, tileHistogram);
+                }
             }
         } else {
             CountByte(rowOffset, sliceStart, sliceCount, shift, prefixMask, prefixKey, histogram);
         }
-        event_t histSyncEvent = static_cast<event_t>(pipe_->FetchEventID(HardEvent::V_S));
-        SetFlag<HardEvent::V_S>(histSyncEvent);
-        WaitFlag<HardEvent::V_S>(histSyncEvent);
+        if (useTileHistogram && hasRetainedTile && !activeMode) {
+            PipeBarrier<PIPE_V>();
+        } else {
+            event_t histSyncEvent = static_cast<event_t>(pipe_->FetchEventID(HardEvent::V_S));
+            SetFlag<HardEvent::V_S>(histSyncEvent);
+            WaitFlag<HardEvent::V_S>(histSyncEvent);
+        }
         if (coresPerRow_ == 1U) {
             uint64_t selectedCount = 0U;
-            uint32_t selected = SelectCumulativeBucket(histogram, leftK, selectedCount);
+            uint32_t selected;
+            if (useTileHistogram && hasRetainedTile && !activeMode) {
+                LocalTensor<uint16_t> tileHistogram = tileHistogramBuf_.Get<uint16_t>();
+                selected = SelectCumulativeBucket16(tileHistogram, leftK, selectedCount, reduceScratch, pipe_);
+            } else {
+                selected = SelectCumulativeBucket(histogram, leftK, selectedCount);
+            }
             if (selected >= RADIX) {
                 if (hasRetainedTile) {
                     inputQueue_.FreeTensor(retainedInput);
@@ -1640,6 +1707,7 @@ __aicore__ inline void KthValueRadixSelect<T, UT, EnableMedian>::SelectOneRow(in
 }
 
 template <typename T, typename UT, bool EnableMedian>
+template <bool UseResidentHistogram>
 __aicore__ inline void KthValueRadixSelect<T, UT, EnableMedian>::Process()
 {
     if (tileElems_ == 0U || blockNum_ == 0U || rowsParallel_ == 0U || coresPerRow_ == 0U || sortLoopTimes_ == 0U) {
@@ -1651,7 +1719,7 @@ __aicore__ inline void KthValueRadixSelect<T, UT, EnableMedian>::Process()
         int64_t logicalRow = static_cast<int64_t>(loop) * rowsParallel_ + group;
         bool writeOutput = logicalRow < rowCount_;
         int64_t row = writeOutput ? logicalRow : 0;
-        SelectOneRow(row, group, coreInGroup, writeOutput);
+        SelectOneRow<UseResidentHistogram>(row, group, coreInGroup, writeOutput);
     }
 }
 } // namespace KthValue

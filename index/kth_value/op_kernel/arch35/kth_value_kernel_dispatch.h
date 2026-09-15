@@ -168,7 +168,7 @@ __aicore__ inline void RunRadixOneCoreRoute(GM_ADDR x, GM_ADDR y1, GM_ADDR y2,
     op.Process();
 }
 
-template <bool EnableMedian>
+template <bool EnableMedian, bool UseResidentHistogram = false>
 __aicore__ inline void RunRadixSelectRoute(GM_ADDR x, GM_ADDR y1, GM_ADDR y2, GM_ADDR workspace,
                                            KthValueTilingData* tilingData, TPipe* pipe)
 {
@@ -176,19 +176,19 @@ __aicore__ inline void RunRadixSelectRoute(GM_ADDR x, GM_ADDR y1, GM_ADDR y2, GM
     if constexpr (sizeof(DTYPE_X) == 1) {
         KthValueRadixSelect<DTYPE_X, uint8_t, enableNanMode> op;
         op.Init(x, y1, y2, workspace, tilingData, pipe);
-        op.Process();
+        op.template Process<UseResidentHistogram>();
     } else if constexpr (sizeof(DTYPE_X) == 2) {
         KthValueRadixSelect<DTYPE_X, uint16_t, enableNanMode> op;
         op.Init(x, y1, y2, workspace, tilingData, pipe);
-        op.Process();
+        op.template Process<UseResidentHistogram>();
     } else if constexpr (sizeof(DTYPE_X) == 4) {
         KthValueRadixSelect<DTYPE_X, uint32_t, enableNanMode> op;
         op.Init(x, y1, y2, workspace, tilingData, pipe);
-        op.Process();
+        op.template Process<UseResidentHistogram>();
     } else if constexpr (sizeof(DTYPE_X) == 8) {
         KthValueRadixSelect<DTYPE_X, uint64_t, enableNanMode> op;
         op.Init(x, y1, y2, workspace, tilingData, pipe);
-        op.Process();
+        op.template Process<UseResidentHistogram>();
     }
 }
 
@@ -246,6 +246,8 @@ __aicore__ inline void Dispatch(GM_ADDR x, GM_ADDR y1, GM_ADDR y2, GM_ADDR works
         RunRadixOneCoreRoute<EnableMedian>(x, y1, y2, tilingData, pipe);
     } else if constexpr (schId == KTH_VALUE_SCHID_RADIX_MORE_CORE) {
         RunRadixMoreCoreRoute<EnableMedian, isInt32>(x, y1, y2, userWorkspace, tilingData, pipe);
+    } else if constexpr (schId == KTH_VALUE_SCHID_RESIDENT_HISTOGRAM) {
+        RunRadixSelectRoute<EnableMedian, true>(x, y1, y2, userWorkspace, tilingData, pipe);
     } else if constexpr (schId == KTH_VALUE_SCHID_RADIX_SELECT) {
         RunRadixSelectRoute<EnableMedian>(x, y1, y2, userWorkspace, tilingData, pipe);
     } else if constexpr (schId == KTH_VALUE_SCHID_SMALL_AXIS_INSERTION ||
