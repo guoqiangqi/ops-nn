@@ -275,13 +275,13 @@ public:
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::Muls(buf_[B4].Get<float>(), buf_[B5].Get<float>(), negNumRec, count);
 
-            // S6: gamma -> B5 (reuse), save to B2 (overwrite scale_inv)
+            // S6: gamma -> B5 (reuse), gamma / data_sqrt -> B2 (overwrite scale_inv)
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             CopyInBrc(coord, IN_GAMMA, B5, aISeg);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::Copy(buf_[B2].Get<float>(), buf_[B5].Get<float>(), count);
+            AscendC::Div(buf_[B2].Get<float>(), buf_[B5].Get<float>(), buf_[B0].Get<float>(), count);
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
 
@@ -328,22 +328,8 @@ public:
 
             // ===== Phase C: pd_x = coef * gamma / data_sqrt + CopyOut =====
 
-            // S13a: pd_x = coef * gamma -> B0 (V: B0 = B5 * B2)
+            // S13: pd_x = coef * (gamma / data_sqrt) -> B0 (V: B0 = B5 * B2)
             AscendC::Mul(buf_[B0].Get<float>(), buf_[B5].Get<float>(), buf_[B2].Get<float>(), count);
-
-            // S13b: Reload variance -> B3 (MTE2)
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            CopyInBrc(coord, IN_VAR, B3, aISeg);
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-
-            // S13c: data_sqrt = sqrt(variance + eps) -> B3
-            AscendC::Adds(buf_[B3].Get<float>(), buf_[B3].Get<float>(), eps, count);
-            AscendC::Sqrt(buf_[B3].Get<float>(), buf_[B3].Get<float>(), count);
-
-            // S13d: pd_x = pd_x / data_sqrt -> B0
-            AscendC::Div(buf_[B0].Get<float>(), buf_[B0].Get<float>(), buf_[B3].Get<float>(), count);
 
             if constexpr (NEED_CAST) {
                 AscendC::Cast(buf_[B0].Get<T>(), buf_[B0].Get<float>(), AscendC::RoundMode::CAST_RINT, count);
