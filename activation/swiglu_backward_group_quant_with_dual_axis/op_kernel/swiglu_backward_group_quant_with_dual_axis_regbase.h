@@ -9,12 +9,12 @@
  */
 
 /* !
- * \file swiglu_group_quant_grad_with_dual_axis_regbase.h
+ * \file swiglu_backward_group_quant_with_dual_axis_regbase.h
  * \brief Fused SwiGLU + grouped dual-axis MX quantization kernel for Ascend950 (regbase)
  */
 
-#ifndef OPS_NN_SWIGLU_GROUP_QUANT_GRAD_WITH_DUAL_AXIS_REGBASE_H
-#define OPS_NN_SWIGLU_GROUP_QUANT_GRAD_WITH_DUAL_AXIS_REGBASE_H
+#ifndef OPS_NN_SWIGLU_BACKWARD_GROUP_QUANT_WITH_DUAL_AXIS_REGBASE_H
+#define OPS_NN_SWIGLU_BACKWARD_GROUP_QUANT_WITH_DUAL_AXIS_REGBASE_H
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
@@ -22,9 +22,10 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
-#include "swiglu_group_quant_grad_with_dual_axis_tilingdata.h"
+#include "swiglu_backward_group_quant_with_dual_axis_tilingdata.h"
+#include "swiglu_backward_group_quant_with_dual_axis_tiling_key.h"
 
-namespace SwigluGroupQuantGradWithDualAxisMx {
+namespace SwigluBackwardGroupQuantWithDualAxisMx {
 using namespace AscendC;
 
 constexpr int64_t DB_BUFFER = 2;
@@ -53,11 +54,8 @@ constexpr int64_t DOUBLE_BLOCK_SIZE = 64;
 constexpr int64_t TILE_N = 128;
 constexpr int64_t TILE_M = 64;
 constexpr int64_t UB_BLOCK_SIZE = platform::GetUbBlockSize();
-constexpr int64_t FP32_BLOCK_ELEMENTS = 8;
-constexpr int64_t NUMPY_PAIRWISE_LEAF_SIZE = 128;
-constexpr int64_t SIMD_PAIRWISE_VECTOR_MIN_COUNT = 512;
-constexpr int64_t MAX_PAIRWISE_DEPTH = 16;
 constexpr int64_t GRAD_WEIGHT_CHUNK = 2048;
+constexpr int64_t FP32_BLOCK_ELEMENTS = 8;
 
 static constexpr Reg::CastTrait CAST_X_TO_FP32_ZERO = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
                                                        Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
@@ -79,13 +77,13 @@ static constexpr AscendC::Reg::CastTrait CAST_32_TO_83 = {AscendC::Reg::RegLayou
                                                           AscendC::Reg::MaskMergeMode::ZEROING,
                                                           AscendC::RoundMode::CAST_RINT};
 
-template <typename xDtype, typename y1Dtype, uint64_t hasGroupIndex, uint64_t hasWeight,
-          uint64_t hasYOrigin, uint64_t hasClampLimit>
-class SwigluGroupQuantGradWithDualAxisMxBase {
+template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
+          uint64_t hasGroupIndex, uint64_t hasWeight, uint64_t hasClampLimit>
+class SwigluBackwardGroupQuantWithDualAxisMxBase {
 
 public:
-    __aicore__ inline SwigluGroupQuantGradWithDualAxisMxBase(
-        const SwigluGroupQuantGradWithDualAxisMxTilingData* tilingData, TPipe* pipe)
+    __aicore__ inline SwigluBackwardGroupQuantWithDualAxisMxBase(
+        const SwigluBackwardGroupQuantWithDualAxisMxTilingData* tilingData, TPipe* pipe)
         : tilingData_(tilingData), pipe_(pipe){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR yGrad, GM_ADDR weight, GM_ADDR yOrigin, GM_ADDR groupIndex,
                                 GM_ADDR gradX, GM_ADDR gradWeight, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2, GM_ADDR mxScale2);
@@ -100,16 +98,13 @@ private:
     __aicore__ inline void CopyInWeight(int64_t absRowStart, int64_t calcRow);
     __aicore__ inline void ComputeSwigluBackward(uint16_t dataLenAB, uint16_t blockCount, __ubuf__ xDtype* actAddr,
                                                  __ubuf__ xDtype* gateAddr, __ubuf__ xDtype* yGradAddr,
-                                                 __ubuf__ float* weightAddr, __ubuf__ xDtype* gradXAddr,
-                                                 uint32_t rowWidth);
+                                                 __ubuf__ xDtype* gradXAddr, uint32_t rowWidth,
+                                                 __ubuf__ float* weightAddr);
     __aicore__ inline void ProcessGradWeight();
     static __aicore__ inline void ComputeGradWeightProduct(__ubuf__ xDtype* gradYAddr,
                                                              __ubuf__ xDtype* yOriginAddr,
                                                              __ubuf__ float* productAddr, uint32_t count);
-    static __aicore__ inline void ComputePairwiseLeafVf(__ubuf__ float* dataAddr, int64_t start, int64_t count);
-    static __aicore__ inline float NumpyPairwiseSumLeaf(__ubuf__ float* dataAddr, int64_t start, int64_t count);
-    static __aicore__ inline float NumpyPairwiseSumVectorized(__ubuf__ float* dataAddr, int64_t count);
-    static __aicore__ inline float NumpyPairwiseSum(__ubuf__ float* dataAddr, int64_t count);
+    static __aicore__ inline float SumFp32(__ubuf__ float* dataAddr, int64_t count);
     template <HardEvent event>
     static __aicore__ inline void Synchronize()
     {
@@ -152,25 +147,25 @@ protected:
                                                                   Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
 
 private:
-    const SwigluGroupQuantGradWithDualAxisMxTilingData* tilingData_;
+    const SwigluBackwardGroupQuantWithDualAxisMxTilingData* tilingData_;
 
     TPipe* pipe_;
-    TQue<QuePosition::VECIN, 1> inQueue_;
-    TQue<QuePosition::VECIN, 1> yGradQueue_;
+    TQue<QuePosition::VECIN, DB_BUFFER> inQueue_;
+    TQue<QuePosition::VECIN, DB_BUFFER> yGradQueue_;
     TQue<QuePosition::VECIN, 1> weightQueue_;
     TBuf<TPosition::VECCALC> gradXBuf_;
-    TQue<QuePosition::VECOUT, 1> outQueue1_;
-    TQue<QuePosition::VECOUT, 1> outQueue2_;
-    TQue<QuePosition::VECOUT, 1> mxScaleQueue1_;
-    TQue<QuePosition::VECOUT, 1> mxScaleQueue2_;
+    TQue<QuePosition::VECOUT, DB_BUFFER> outQueue1_;
+    TQue<QuePosition::VECOUT, DB_BUFFER> outQueue2_;
+    TQue<QuePosition::VECOUT, DB_BUFFER> mxScaleQueue1_;
+    TQue<QuePosition::VECOUT, DB_BUFFER> mxScaleQueue2_;
     TBuf<TPosition::VECCALC> mxScale1ReciprocalBuf_;
     TBuf<TPosition::VECCALC> mxScale2ReciprocalBuf_;
 
     GlobalTensor<xDtype> xGm_;
     GlobalTensor<xDtype> yGradGm_;
     GlobalTensor<xDtype> yOriginGm_;
-    GlobalTensor<float> weightGm_;
-    GlobalTensor<float> gradWeightGm_;
+    GlobalTensor<weightDtype> weightGm_;
+    GlobalTensor<weightDtype> gradWeightGm_;
     GlobalTensor<int64_t> groupIndexGm_;
     GlobalTensor<uint8_t> yGm1_;
     GlobalTensor<uint8_t> mxScaleGm1_;
@@ -189,13 +184,14 @@ private:
     int64_t dimN_ = 0;
     int64_t dimGradX_ = 0;
 
+    int64_t weightBlockCount_ = UB_BLOCK_SIZE / sizeof(weightDtype);
     int64_t oneBlockCountB16_ = UB_BLOCK_SIZE / sizeof(xDtype);
 };
 
-template <typename xDtype, typename y1Dtype, uint64_t hasGroupIndex, uint64_t hasWeight,
-          uint64_t hasYOrigin, uint64_t hasClampLimit>
+template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
+          uint64_t hasGroupIndex, uint64_t hasWeight, uint64_t hasClampLimit>
 __aicore__ inline void
-SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight, hasYOrigin, hasClampLimit>::InitParams()
+SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit>::InitParams()
 {
     blockIdx_ = GetBlockIdx();
     ubRowLen_ = tilingData_->tileN;
@@ -211,10 +207,10 @@ SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight
 
 }
 
-template <typename xDtype, typename y1Dtype, uint64_t hasGroupIndex, uint64_t hasWeight,
-          uint64_t hasYOrigin, uint64_t hasClampLimit>
+template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
+          uint64_t hasGroupIndex, uint64_t hasWeight, uint64_t hasClampLimit>
 __aicore__ inline void
-SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight, hasYOrigin, hasClampLimit>::Init(
+SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit>::Init(
     GM_ADDR x, GM_ADDR yGrad, GM_ADDR weight, GM_ADDR yOrigin, GM_ADDR groupIndex, GM_ADDR gradX,
     GM_ADDR gradWeight, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2, GM_ADDR mxScale2)
 {
@@ -228,15 +224,15 @@ SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight
     xGm_.SetGlobalBuffer((__gm__ xDtype*)(x));
     yGradGm_.SetGlobalBuffer((__gm__ xDtype*)(yGrad));
     if constexpr (hasWeight == static_cast<uint64_t>(1)) {
-        weightGm_.SetGlobalBuffer((__gm__ float*)(weight));
+        weightGm_.SetGlobalBuffer((__gm__ weightDtype*)(weight));
         weightGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
     }
-    if constexpr (hasYOrigin == static_cast<uint64_t>(1)) {
+    if constexpr (hasWeight == static_cast<uint64_t>(1)) {
         yOriginGm_.SetGlobalBuffer((__gm__ xDtype*)(yOrigin));
         yOriginGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
     }
-    if constexpr (hasWeight == static_cast<uint64_t>(1) && hasYOrigin == static_cast<uint64_t>(1)) {
-        gradWeightGm_.SetGlobalBuffer((__gm__ float*)(gradWeight));
+    if constexpr (hasWeight == static_cast<uint64_t>(1)) {
+        gradWeightGm_.SetGlobalBuffer((__gm__ weightDtype*)(gradWeight));
     }
     if constexpr (hasGroupIndex == static_cast<uint64_t>(1)) {
         groupIndexGm_.SetGlobalBuffer((__gm__ int64_t*)(groupIndex));
@@ -261,7 +257,11 @@ SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight
     pipe_->InitBuffer(inQueue_, DB_BUFFER, inBufferSize * DIGIT_TWO);
     pipe_->InitBuffer(yGradQueue_, DB_BUFFER, inBufferSize);
     if constexpr (hasWeight == static_cast<uint64_t>(1)) {
-        pipe_->InitBuffer(weightQueue_, DB_BUFFER, ubRowCount_ * static_cast<int64_t>(sizeof(float)));
+        const int64_t weightRowCount = ops::CeilDiv(ubRowCount_, weightBlockCount_) * weightBlockCount_;
+        pipe_->InitBuffer(weightQueue_, DB_BUFFER, weightRowCount * static_cast<int64_t>(sizeof(float)));
+        if constexpr (!IsSameType<weightDtype, float>::value) {
+            pipe_->InitBuffer(weightCastBuf_, weightRowCount * static_cast<int64_t>(sizeof(weightDtype)));
+        }
     }
     pipe_->InitBuffer(gradXBuf_, gradXBufferSize);
     pipe_->InitBuffer(outQueue1_, DB_BUFFER, inHalfSize_ * DIGIT_TWO);
@@ -272,10 +272,10 @@ SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight
     pipe_->InitBuffer(mxScale2ReciprocalBuf_, tmpScale2BufferSize);
 }
 
-template <typename xDtype, typename y1Dtype, uint64_t hasGroupIndex, uint64_t hasWeight,
-          uint64_t hasYOrigin, uint64_t hasClampLimit>
+template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
+          uint64_t hasGroupIndex, uint64_t hasWeight, uint64_t hasClampLimit>
 __aicore__ inline void
-SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight, hasYOrigin, hasClampLimit>::SplitBlocks(
+SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit>::SplitBlocks(
     int64_t blockCount, int64_t coreIdx, int64_t coreCount, int64_t &loopCount, int64_t &blockOffset)
 {
     int64_t activeCores = blockCount < coreCount ? blockCount : coreCount;
@@ -288,13 +288,13 @@ SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight
     blockOffset = coreIdx * blocksPerCore + (coreIdx < headCores ? coreIdx : headCores);
 }
 
-template <typename xDtype, typename y1Dtype, uint64_t hasGroupIndex, uint64_t hasWeight,
-          uint64_t hasYOrigin, uint64_t hasClampLimit>
+template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
+          uint64_t hasGroupIndex, uint64_t hasWeight, uint64_t hasClampLimit>
 __aicore__ inline void
-SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight, hasYOrigin, hasClampLimit>::Process()
+SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit>::Process()
 {
     const int64_t numGroups = hasGroupIndex == 1 ? tilingData_->numGroups : 1;
-    const int64_t keepRows = tilingData_->keepRows;
+    const int64_t totalRows = tilingData_->totalRows;
     dimNeg1ScaleNum_ = ops::CeilDiv(dimGradX_, DOUBLE_BLOCK_SIZE) * DIGIT_TWO;
     const int64_t dimNBlockNum = tilingData_->nTiles;
     const int64_t totalCoreNum = tilingData_->usedCoreNum;
@@ -305,7 +305,7 @@ SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight
     int64_t coreRotateOffset = 0;
     for (int64_t g = 0; g < numGroups; ++g) {
         int64_t groupStart = 0;
-        int64_t groupEnd = keepRows;
+        int64_t groupEnd = totalRows;
         if constexpr (hasGroupIndex == 1) {
             groupStart = g > 0 ? groupIndexGm_.GetValue(g - 1) : 0;
             groupEnd = groupIndexGm_.GetValue(g);
@@ -321,16 +321,16 @@ SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight
 
         int64_t loopPerCoreG = 0;
         int64_t blockOffsetG = 0;
-        int64_t coreIdxInGroup = blockIdx_;
-        const int64_t activeCores = blockCountG < totalCoreNum ? blockCountG : totalCoreNum;
-        if constexpr (hasGroupIndex == 1) {
-            coreIdxInGroup = blockIdx_ - coreRotateOffset;
+        if constexpr (mode == TPL_MODE_ROTATE) {
+            int64_t coreIdxInGroup = blockIdx_ - coreRotateOffset;
             if (coreIdxInGroup < 0) {
                 coreIdxInGroup += totalCoreNum;
             }
-            coreRotateOffset = (coreRotateOffset + activeCores) % totalCoreNum;
+            SplitBlocks(blockCountG, coreIdxInGroup, totalCoreNum, loopPerCoreG, blockOffsetG);
+            coreRotateOffset = (coreRotateOffset + blockCountG) % totalCoreNum;
+        } else {
+            SplitBlocks(blockCountG, blockIdx_, totalCoreNum, loopPerCoreG, blockOffsetG);
         }
-        SplitBlocks(blockCountG, coreIdxInGroup, totalCoreNum, loopPerCoreG, blockOffsetG);
         const int64_t dimMTailG = groupRows % ubRowCount_ == 0 ? ubRowCount_ : groupRows % ubRowCount_;
 
         for (int64_t i = 0; i < loopPerCoreG; ++i) {
@@ -356,9 +356,11 @@ SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight
             auto gateAddr = (__ubuf__ xDtype*)xLocal[inHalfSize_].GetPhyAddr();
             auto yGradAddr = (__ubuf__ xDtype*)yGradLocal.GetPhyAddr();
             LocalTensor<float> weightLocal;
-            __ubuf__ float* weightAddr = nullptr;
             if constexpr (hasWeight == 1) {
                 weightLocal = weightQueue_.template DeQue<float>();
+            }
+            __ubuf__ float* weightAddr = nullptr;
+            if constexpr (hasWeight == 1) {
                 weightAddr = (__ubuf__ float*)weightLocal.GetPhyAddr();
             }
             auto gradXAddr = (__ubuf__ xDtype*)gradXLocal.GetPhyAddr();
@@ -366,7 +368,7 @@ SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight
             const uint32_t rowWidth = ops::CeilDiv(calcColAB * DIGIT_TWO,
                                                    static_cast<int64_t>(VF_LEN_B16)) * VF_LEN_B16;
             ComputeSwigluBackward(static_cast<uint16_t>(calcColAB), static_cast<uint16_t>(calcRow), actAddr,
-                                  gateAddr, yGradAddr, weightAddr, gradXAddr, rowWidth);
+                                  gateAddr, yGradAddr, gradXAddr, rowWidth, weightAddr);
             inQueue_.template FreeTensor(xLocal);
             yGradQueue_.template FreeTensor(yGradLocal);
             if constexpr (hasWeight == 1) {
@@ -414,14 +416,14 @@ SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight
                     calcPadRowAlign, calcColAB, rowWidth);
         }
     }
-    if constexpr (hasWeight == 1 && hasYOrigin == 1) {
+    if constexpr (hasWeight == 1) {
         ProcessGradWeight();
     }
 }
 
-template <typename xDtype, typename y1Dtype, uint64_t hasGroupIndex, uint64_t hasWeight,
-          uint64_t hasYOrigin, uint64_t hasClampLimit>
-__aicore__ inline void SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight, hasYOrigin, hasClampLimit>::CopyIn(int64_t absRowStart,
+template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
+          uint64_t hasGroupIndex, uint64_t hasWeight, uint64_t hasClampLimit>
+__aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit>::CopyIn(int64_t absRowStart,
                                                                                  int64_t colOffsetAB, int64_t calcRow,
                                                                                  int64_t calcColAB)
 {
@@ -444,10 +446,10 @@ __aicore__ inline void SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, h
     inQueue_.template EnQue(xLocal);
 }
 
-template <typename xDtype, typename y1Dtype, uint64_t hasGroupIndex, uint64_t hasWeight,
-          uint64_t hasYOrigin, uint64_t hasClampLimit>
+template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
+          uint64_t hasGroupIndex, uint64_t hasWeight, uint64_t hasClampLimit>
 __aicore__ inline void
-SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight, hasYOrigin, hasClampLimit>::CopyInYGrad(
+SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit>::CopyInYGrad(
     int64_t absRowStart, int64_t colOffsetAB, int64_t calcRow, int64_t calcColAB)
 {
     int64_t yGradRowStride = dimN_;
@@ -466,44 +468,46 @@ SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight
     yGradQueue_.template EnQue(yGradLocal);
 }
 
-template <typename xDtype, typename y1Dtype, uint64_t hasGroupIndex, uint64_t hasWeight,
-          uint64_t hasYOrigin, uint64_t hasClampLimit>
+template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
+          uint64_t hasGroupIndex, uint64_t hasWeight, uint64_t hasClampLimit>
 __aicore__ inline void
-SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight, hasYOrigin, hasClampLimit>::CopyInWeight(int64_t absRowStart, int64_t calcRow)
+SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit>::CopyInWeight(int64_t absRowStart, int64_t calcRow)
 {
     LocalTensor<float> weightLocal = weightQueue_.template AllocTensor<float>();
-    DataCopyExtParams copyParams = {1, static_cast<uint32_t>(calcRow * static_cast<int64_t>(sizeof(float))), 0, 0, 0};
-    DataCopyPadExtParams<float> padParams = {false, 0, 0, 0.0f};
-    DataCopyPad(weightLocal, weightGm_[absRowStart], copyParams, padParams);
+    DataCopyExtParams copyParams = {1, static_cast<uint32_t>(calcRow * static_cast<int64_t>(sizeof(weightDtype))), 0, 0, 0};
+    const uint32_t weightBytes = calcRow * static_cast<uint32_t>(sizeof(weightDtype));
+    const uint8_t rightPadding = static_cast<uint8_t>((UB_BLOCK_SIZE - weightBytes % UB_BLOCK_SIZE) % UB_BLOCK_SIZE /
+                                                       sizeof(weightDtype));
+    DataCopyPadExtParams<weightDtype> padParams = {true, 0, rightPadding, static_cast<weightDtype>(0)};
+    if constexpr (IsSameType<weightDtype, float>::value) {
+        DataCopyExtParams copyParamsFloat = {1, static_cast<uint32_t>(calcRow * sizeof(float)), 0, 0, 0};
+        DataCopyPadExtParams<float> padParamsFloat = {false, 0, 0, 0.0f};
+        DataCopyPad(weightLocal, weightGm_[absRowStart], copyParamsFloat, padParamsFloat);
+    } else {
+        LocalTensor<weightDtype> weightInput = weightCastBuf_.template Get<weightDtype>();
+        DataCopyPad(weightInput, weightGm_[absRowStart], copyParams, padParams);
+        Synchronize<HardEvent::MTE2_V>();
+        const int64_t castRow = ops::CeilDiv(calcRow, weightBlockCount_) * weightBlockCount_;
+        Cast(weightLocal, weightInput, RoundMode::CAST_NONE, castRow);
+        PipeBarrier<PIPE_V>();
+    }
     weightQueue_.template EnQue(weightLocal);
 }
 
-template <typename xDtype, typename y1Dtype, uint64_t hasGroupIndex, uint64_t hasWeight,
-          uint64_t hasYOrigin, uint64_t hasClampLimit>
+template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
+          uint64_t hasGroupIndex, uint64_t hasWeight, uint64_t hasClampLimit>
 __aicore__ inline void
-SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight, hasYOrigin, hasClampLimit>::ComputeSwigluBackward(
+SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit>::ComputeSwigluBackward(
     uint16_t dataLenAB, uint16_t blockCount, __ubuf__ xDtype* actAddr, __ubuf__ xDtype* gateAddr,
-    __ubuf__ xDtype* yGradAddr, __ubuf__ float* weightAddr, __ubuf__ xDtype* gradXAddr, uint32_t rowWidth)
+    __ubuf__ xDtype* yGradAddr, __ubuf__ xDtype* gradXAddr, uint32_t rowWidth,
+    __ubuf__ float* weightAddr)
 {
-    uint32_t localOneBlockNum = oneBlockCountB16_;
-    uint32_t outAllNum = rowWidth;
-    uint32_t validRowWidth = dataLenAB * DIGIT_TWO;
-    uint32_t paddingLen = outAllNum - validRowWidth;
-
-    uint16_t dim0VfTimes = blockCount;
-    uint32_t localVfLenFp32 = VF_LEN_FP32;
-    uint16_t dim1VfTimes = static_cast<uint16_t>(dataLenAB / VF_LEN_FP32);
-    uint32_t dim1Tail = dataLenAB % localVfLenFp32;
-    uint16_t dim1TailTimes = (dim1Tail > 0) ? 1 : 0;
-    uint32_t alignDim1In = ((dataLenAB + localOneBlockNum - 1) / localOneBlockNum) * localOneBlockNum;
-
-    float scalarOne = 1.0f;
-    float scalarZero = 0.0f;
-    float clampLimit = limit_;
-    float negClampLimit = -limit_;
-    float gluAlpha = alpha_;
-    float negAlpha = -alpha_;
-    float gluBias = bias_;
+    const uint32_t alignDim1In = ops::CeilDiv(static_cast<uint32_t>(dataLenAB), static_cast<uint32_t>(oneBlockCountB16_)) * oneBlockCountB16_;
+    const uint16_t dim1VfTimes = static_cast<uint16_t>(dataLenAB / VF_LEN_FP32);
+    const uint32_t dim1Tail = dataLenAB % VF_LEN_FP32;
+    const uint16_t dim1TailTimes = dim1Tail > 0 ? 1 : 0;
+    const uint32_t validRowWidth = dataLenAB * DIGIT_TWO;
+    uint32_t paddingLen = rowWidth - validRowWidth;
 
     __VEC_SCOPE__
     {
@@ -520,32 +524,31 @@ SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight
         Reg::RegTensor<float> regLimit;
         Reg::RegTensor<float> regNegLimit;
         Reg::RegTensor<float> regZero;
-
         Reg::MaskReg mask;
         Reg::MaskReg maskA;
         Reg::MaskReg maskB;
         Reg::MaskReg maskBn;
+
         if constexpr (hasClampLimit == static_cast<uint64_t>(1)) {
-            Reg::Duplicate(regLimit, clampLimit);
-            Reg::Duplicate(regNegLimit, negClampLimit);
-            Reg::Duplicate(regZero, scalarZero);
+            Reg::Duplicate(regLimit, limit_);
+            Reg::Duplicate(regNegLimit, -limit_);
+            Reg::Duplicate(regZero, 0.0f);
         }
 
         const uint16_t dim1LoopCount = static_cast<uint16_t>(dim1VfTimes + dim1TailTimes);
-        for (uint16_t dim0vfLoopIdx = 0; dim0vfLoopIdx < dim0VfTimes; dim0vfLoopIdx++) {
+        for (uint16_t row = 0; row < blockCount; ++row) {
             if constexpr (hasWeight == static_cast<uint64_t>(1)) {
-                Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(regWeight, weightAddr + dim0vfLoopIdx);
+                Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(regWeight, weightAddr + row);
             }
             uint32_t length = dataLenAB;
-            for (uint16_t dim1vfLoopIdx = 0; dim1vfLoopIdx < dim1LoopCount; dim1vfLoopIdx++) {
+            for (uint16_t col = 0; col < dim1LoopCount; ++col) {
                 mask = Reg::UpdateMask<float>(length);
-                Reg::AddrReg srcIdxOffset = Reg::CreateAddrReg<xDtype>(dim0vfLoopIdx, alignDim1In, dim1vfLoopIdx,
-                                                                       VF_LEN_FP32);
-                Reg::DataCopy<xDtype, Reg::LoadDist::DIST_UNPACK_B16>(regHalf, actAddr, srcIdxOffset);
+                Reg::AddrReg inOffset = Reg::CreateAddrReg<xDtype>(row, alignDim1In, col, VF_LEN_FP32);
+                Reg::DataCopy<xDtype, Reg::LoadDist::DIST_UNPACK_B16>(regHalf, actAddr, inOffset);
                 Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(regA, regHalf, mask);
-                Reg::DataCopy<xDtype, Reg::LoadDist::DIST_UNPACK_B16>(regHalf, gateAddr, srcIdxOffset);
+                Reg::DataCopy<xDtype, Reg::LoadDist::DIST_UNPACK_B16>(regHalf, gateAddr, inOffset);
                 Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(regB, regHalf, mask);
-                Reg::DataCopy<xDtype, Reg::LoadDist::DIST_UNPACK_B16>(regHalf, yGradAddr, srcIdxOffset);
+                Reg::DataCopy<xDtype, Reg::LoadDist::DIST_UNPACK_B16>(regHalf, yGradAddr, inOffset);
                 Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(regGrad, regHalf, mask);
                 if constexpr (hasWeight == static_cast<uint64_t>(1)) {
                     Reg::Mul(regGrad, regGrad, regWeight, mask);
@@ -555,19 +558,19 @@ SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight
                     Reg::Compare<float, CMPMODE::LE>(maskA, regA, regLimit, mask);
                     Reg::Compare<float, CMPMODE::LE>(maskB, regB, regLimit, mask);
                     Reg::Compare<float, CMPMODE::GE>(maskBn, regB, regNegLimit, mask);
-                    Reg::Mins(regA, regA, clampLimit, mask);
+                    Reg::Mins(regA, regA, limit_, mask);
                 }
-                Reg::Muls(regSig, regA, negAlpha, mask);
+                Reg::Muls(regSig, regA, -alpha_, mask);
                 Reg::Exp(regSig, regSig, mask);
-                Reg::Adds(regSig, regSig, scalarOne, mask);
-                Reg::Duplicate(regOne, scalarOne, mask);
+                Reg::Adds(regSig, regSig, 1.0f, mask);
+                Reg::Duplicate(regOne, 1.0f, mask);
                 Reg::Div(regSig, regOne, regSig, mask);
 
                 if constexpr (hasClampLimit == static_cast<uint64_t>(1)) {
-                    Reg::Mins(regB, regB, clampLimit, mask);
-                    Reg::Maxs(regB, regB, negClampLimit, mask);
+                    Reg::Mins(regB, regB, limit_, mask);
+                    Reg::Maxs(regB, regB, -limit_, mask);
                 }
-                Reg::Adds(regB, regB, gluBias, mask);
+                Reg::Adds(regB, regB, bias_, mask);
 
                 Reg::Mul(regDb, regGrad, regA, mask);
                 Reg::Mul(regDb, regDb, regSig, mask);
@@ -577,10 +580,10 @@ SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight
                 }
 
                 Reg::Muls(regTmp, regSig, -1.0f, mask);
-                Reg::Adds(regTmp, regTmp, scalarOne, mask);
+                Reg::Adds(regTmp, regTmp, 1.0f, mask);
                 Reg::Mul(regTmp, regTmp, regA, mask);
-                Reg::Muls(regTmp, regTmp, gluAlpha, mask);
-                Reg::Adds(regTmp, regTmp, scalarOne, mask);
+                Reg::Muls(regTmp, regTmp, alpha_, mask);
+                Reg::Adds(regTmp, regTmp, 1.0f, mask);
                 Reg::Mul(regDa, regGrad, regB, mask);
                 Reg::Mul(regDa, regDa, regSig, mask);
                 Reg::Mul(regDa, regDa, regTmp, mask);
@@ -588,30 +591,29 @@ SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight
                     Reg::Select<float>(regDa, regDa, regZero, maskA);
                 }
 
-                Reg::AddrReg outOffsetA = Reg::CreateAddrReg<xDtype>(dim0vfLoopIdx, outAllNum, dim1vfLoopIdx,
-                                                                     VF_LEN_FP32);
+                Reg::AddrReg outOffset = Reg::CreateAddrReg<xDtype>(row, rowWidth, col, VF_LEN_FP32);
                 Reg::Cast<xDtype, float, CAST_FP32_TO_FP16_BF16>(regHalf, regDa, mask);
-                DataCopy<xDtype, Reg::StoreDist::DIST_PACK_B32>(gradXAddr, regHalf, outOffsetA, mask);
+                Reg::DataCopy<xDtype, Reg::StoreDist::DIST_PACK_B32>(gradXAddr, regHalf, outOffset, mask);
                 Reg::Cast<xDtype, float, CAST_FP32_TO_FP16_BF16>(regHalf, regDb, mask);
-                DataCopy<xDtype, Reg::StoreDist::DIST_PACK_B32>(gradXAddr + dataLenAB, regHalf, outOffsetA, mask);
+                Reg::DataCopy<xDtype, Reg::StoreDist::DIST_PACK_B32>(gradXAddr + dataLenAB, regHalf, outOffset, mask);
             }
         }
 
         if (paddingLen > 0) {
             Reg::Duplicate(regHalf, static_cast<xDtype>(0));
             mask = Reg::UpdateMask<xDtype>(paddingLen);
-            for (uint16_t rowIdx = 0; rowIdx < dim0VfTimes; rowIdx++) {
-                Reg::AddrReg paddingOffset = Reg::CreateAddrReg<xDtype>(rowIdx, outAllNum);
+            for (uint16_t row = 0; row < blockCount; ++row) {
+                Reg::AddrReg paddingOffset = Reg::CreateAddrReg<xDtype>(row, rowWidth);
                 Reg::DataCopy<xDtype>(gradXAddr + validRowWidth, regHalf, paddingOffset, mask);
             }
         }
     }
 }
 
-template <typename xDtype, typename y1Dtype, uint64_t hasGroupIndex, uint64_t hasWeight,
-          uint64_t hasYOrigin, uint64_t hasClampLimit>
+template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
+          uint64_t hasGroupIndex, uint64_t hasWeight, uint64_t hasClampLimit>
 __aicore__ inline void
-SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight, hasYOrigin, hasClampLimit>::ComputeGradWeightProduct(
+SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit>::ComputeGradWeightProduct(
     __ubuf__ xDtype* gradYAddr, __ubuf__ xDtype* yOriginAddr, __ubuf__ float* productAddr, uint32_t count)
 {
     __VEC_SCOPE__
@@ -636,257 +638,69 @@ SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight
     }
 }
 
-template <typename xDtype, typename y1Dtype, uint64_t hasGroupIndex, uint64_t hasWeight,
-          uint64_t hasYOrigin, uint64_t hasClampLimit>
-__aicore__ inline void
-SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight, hasYOrigin, hasClampLimit>::ComputePairwiseLeafVf(
-    __ubuf__ float* dataAddr, int64_t start, int64_t count)
-{
-    __VEC_SCOPE__
-    {
-        uint32_t count8 = 8;
-        uint32_t count4 = 4;
-        uint32_t count2 = 2;
-        uint32_t count1 = 1;
-        Reg::MaskReg mask8 = Reg::UpdateMask<float>(count8);
-        Reg::MaskReg mask4 = Reg::UpdateMask<float>(count4);
-        Reg::MaskReg mask2 = Reg::UpdateMask<float>(count2);
-        Reg::MaskReg mask1 = Reg::UpdateMask<float>(count1);
-        Reg::RegTensor<float> accumulator;
-        Reg::RegTensor<float> current;
-        Reg::RegTensor<float> reduced4;
-        Reg::RegTensor<float> reduced2;
-        Reg::RegTensor<float> reduced1;
-        Reg::LoadAlign<float, Reg::DataCopyMode::DATA_BLOCK_COPY>(accumulator, dataAddr + start, 1, mask8);
-        const uint16_t blockCount = static_cast<uint16_t>(count / FP32_BLOCK_ELEMENTS);
-        for (uint16_t blockIdx = 1; blockIdx < blockCount; ++blockIdx) {
-            const int64_t offset = static_cast<int64_t>(blockIdx) * FP32_BLOCK_ELEMENTS;
-            Reg::LoadAlign<float, Reg::DataCopyMode::DATA_BLOCK_COPY>(current, dataAddr + start + offset, 1, mask8);
-            Reg::Add(accumulator, accumulator, current, mask8);
-        }
-        Reg::PairReduceElem<Reg::PairReduce::SUM>(reduced4, accumulator, mask8);
-        Reg::PairReduceElem<Reg::PairReduce::SUM>(reduced2, reduced4, mask4);
-        Reg::PairReduceElem<Reg::PairReduce::SUM>(reduced1, reduced2, mask2);
-        Reg::StoreAlign(dataAddr + start, reduced1, mask1);
-    }
-}
-
-template <typename xDtype, typename y1Dtype, uint64_t hasGroupIndex, uint64_t hasWeight,
-          uint64_t hasYOrigin, uint64_t hasClampLimit>
+template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
+          uint64_t hasGroupIndex, uint64_t hasWeight, uint64_t hasClampLimit>
 __aicore__ inline float
-SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight, hasYOrigin, hasClampLimit>::NumpyPairwiseSumLeaf(
-    __ubuf__ float* dataAddr, int64_t start, int64_t count)
-{
-    __ubuf__ float* values = dataAddr + start;
-    if (count < FP32_BLOCK_ELEMENTS) {
-        float result = -0.0f;
-        for (int64_t i = 0; i < count; ++i) {
-            result += values[i];
-        }
-        return result;
-    }
-    float acc0 = values[0];
-    float acc1 = values[1];
-    float acc2 = values[2];
-    float acc3 = values[3];
-    float acc4 = values[4];
-    float acc5 = values[5];
-    float acc6 = values[6];
-    float acc7 = values[7];
-    int64_t i = FP32_BLOCK_ELEMENTS;
-    int64_t alignedCount = count - count % FP32_BLOCK_ELEMENTS;
-    for (; i < alignedCount; i += FP32_BLOCK_ELEMENTS) {
-        acc0 += values[i];
-        acc1 += values[i + 1];
-        acc2 += values[i + 2];
-        acc3 += values[i + 3];
-        acc4 += values[i + 4];
-        acc5 += values[i + 5];
-        acc6 += values[i + 6];
-        acc7 += values[i + 7];
-    }
-    float result = ((acc0 + acc1) + (acc2 + acc3)) + ((acc4 + acc5) + (acc6 + acc7));
-    for (; i < count; ++i) {
-        result += values[i];
-    }
-    return result;
-}
-
-template <typename xDtype, typename y1Dtype, uint64_t hasGroupIndex, uint64_t hasWeight,
-          uint64_t hasYOrigin, uint64_t hasClampLimit>
-__aicore__ inline float
-SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight, hasYOrigin, hasClampLimit>::NumpyPairwiseSumVectorized(
-    __ubuf__ float* dataAddr, int64_t count)
-{
-    int64_t starts[MAX_PAIRWISE_DEPTH];
-    int64_t counts[MAX_PAIRWISE_DEPTH];
-    uint8_t states[MAX_PAIRWISE_DEPTH];
-    Synchronize<HardEvent::S_V>();
-    int32_t top = 0;
-    starts[0] = 0;
-    counts[0] = count;
-    states[0] = 0;
-    while (top >= 0) {
-        int64_t currentCount = counts[top];
-        if (currentCount <= NUMPY_PAIRWISE_LEAF_SIZE) {
-            if (currentCount >= FP32_BLOCK_ELEMENTS) {
-                ComputePairwiseLeafVf(dataAddr, starts[top], currentCount);
-            }
-            --top;
-            continue;
-        }
-        int64_t split = currentCount / 2;
-        split -= split % FP32_BLOCK_ELEMENTS;
-        if (states[top] == 0) {
-            states[top] = 1;
-            int64_t left = starts[top];
-            ++top;
-            starts[top] = left;
-            counts[top] = split;
-            states[top] = 0;
-        } else if (states[top] == 1) {
-            states[top] = 2;
-            int64_t right = starts[top] + split;
-            int64_t rightCount = currentCount - split;
-            ++top;
-            starts[top] = right;
-            counts[top] = rightCount;
-            states[top] = 0;
-        } else {
-            --top;
-        }
-    }
-    Synchronize<HardEvent::V_S>();
-
-    float leftValues[MAX_PAIRWISE_DEPTH];
-    top = 0;
-    starts[0] = 0;
-    counts[0] = count;
-    states[0] = 0;
-    float currentValue = -0.0f;
-    while (top >= 0) {
-        int64_t currentStart = starts[top];
-        int64_t currentCount = counts[top];
-        if (currentCount <= NUMPY_PAIRWISE_LEAF_SIZE) {
-            if (currentCount < FP32_BLOCK_ELEMENTS) {
-                currentValue = NumpyPairwiseSumLeaf(dataAddr, currentStart, currentCount);
-            } else {
-                currentValue = dataAddr[currentStart];
-                int64_t tailStart = currentCount - currentCount % FP32_BLOCK_ELEMENTS;
-                for (int64_t i = tailStart; i < currentCount; ++i) {
-                    currentValue += dataAddr[currentStart + i];
-                }
-            }
-            --top;
-            while (true) {
-                if (top < 0) {
-                    return currentValue;
-                }
-                if (states[top] == 1) {
-                    leftValues[top] = currentValue;
-                    states[top] = 2;
-                    int64_t split = counts[top] / 2;
-                    split -= split % FP32_BLOCK_ELEMENTS;
-                    int64_t right = starts[top] + split;
-                    int64_t rightCount = counts[top] - split;
-                    ++top;
-                    starts[top] = right;
-                    counts[top] = rightCount;
-                    states[top] = 0;
-                    break;
-                }
-                currentValue = leftValues[top] + currentValue;
-                --top;
-            }
-        } else {
-            int64_t split = currentCount / 2;
-            split -= split % FP32_BLOCK_ELEMENTS;
-            states[top] = 1;
-            ++top;
-            starts[top] = currentStart;
-            counts[top] = split;
-            states[top] = 0;
-        }
-    }
-    return currentValue;
-}
-
-template <typename xDtype, typename y1Dtype, uint64_t hasGroupIndex, uint64_t hasWeight,
-          uint64_t hasYOrigin, uint64_t hasClampLimit>
-__aicore__ inline float
-SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight, hasYOrigin, hasClampLimit>::NumpyPairwiseSum(
+SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit>::SumFp32(
     __ubuf__ float* dataAddr, int64_t count)
 {
     if (count <= 0) {
         return -0.0f;
     }
-    if (count >= SIMD_PAIRWISE_VECTOR_MIN_COUNT) {
-        return NumpyPairwiseSumVectorized(dataAddr, count);
-    }
-    int64_t starts[MAX_PAIRWISE_DEPTH];
-    int64_t counts[MAX_PAIRWISE_DEPTH];
-    uint8_t states[MAX_PAIRWISE_DEPTH];
-    float leftValues[MAX_PAIRWISE_DEPTH];
-    int32_t top = 0;
-    starts[0] = 0;
-    counts[0] = count;
-    states[0] = 0;
-    float currentValue = -0.0f;
-    while (top >= 0) {
-        if (counts[top] <= NUMPY_PAIRWISE_LEAF_SIZE) {
-            currentValue = NumpyPairwiseSumLeaf(dataAddr, starts[top], counts[top]);
-            --top;
-            while (true) {
-                if (top < 0) {
-                    return currentValue;
-                }
-                if (states[top] == 1) {
-                    leftValues[top] = currentValue;
-                    states[top] = 2;
-                    int64_t split = counts[top] / 2;
-                    split -= split % FP32_BLOCK_ELEMENTS;
-                    int64_t right = starts[top] + split;
-                    int64_t rightCount = counts[top] - split;
-                    ++top;
-                    starts[top] = right;
-                    counts[top] = rightCount;
-                    states[top] = 0;
-                    break;
-                }
-                currentValue = leftValues[top] + currentValue;
-                --top;
-            }
-        } else {
-            int64_t split = counts[top] / 2;
-            split -= split % FP32_BLOCK_ELEMENTS;
-            int64_t left = starts[top];
-            states[top] = 1;
-            ++top;
-            starts[top] = left;
-            counts[top] = split;
-            states[top] = 0;
+    if (count < FP32_BLOCK_ELEMENTS) {
+        float result = -0.0f;
+        for (int64_t i = 0; i < count; ++i) {
+            result += dataAddr[i];
         }
+        return result;
     }
-    return currentValue;
+    float acc0 = dataAddr[0];
+    float acc1 = dataAddr[1];
+    float acc2 = dataAddr[2];
+    float acc3 = dataAddr[3];
+    float acc4 = dataAddr[4];
+    float acc5 = dataAddr[5];
+    float acc6 = dataAddr[6];
+    float acc7 = dataAddr[7];
+    int64_t i = FP32_BLOCK_ELEMENTS;
+    const int64_t alignedCount = count - count % FP32_BLOCK_ELEMENTS;
+    for (; i < alignedCount; i += FP32_BLOCK_ELEMENTS) {
+        acc0 += dataAddr[i];
+        acc1 += dataAddr[i + 1];
+        acc2 += dataAddr[i + 2];
+        acc3 += dataAddr[i + 3];
+        acc4 += dataAddr[i + 4];
+        acc5 += dataAddr[i + 5];
+        acc6 += dataAddr[i + 6];
+        acc7 += dataAddr[i + 7];
+    }
+    float result = ((acc0 + acc1) + (acc2 + acc3)) + ((acc4 + acc5) + (acc6 + acc7));
+    for (; i < count; ++i) {
+        result += dataAddr[i];
+    }
+    return result;
 }
 
-template <typename xDtype, typename y1Dtype, uint64_t hasGroupIndex, uint64_t hasWeight,
-          uint64_t hasYOrigin, uint64_t hasClampLimit>
+template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
+          uint64_t hasGroupIndex, uint64_t hasWeight, uint64_t hasClampLimit>
 __aicore__ inline void
-SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight, hasYOrigin, hasClampLimit>::ProcessGradWeight()
+SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit>::ProcessGradWeight()
 {
     PipeBarrier<PIPE_ALL>();
     LocalTensor<xDtype> inputLocal = gradXBuf_.template Get<xDtype>();
     LocalTensor<float> floatLocal = gradXBuf_.template Get<float>();
     constexpr int64_t productFloatOffset = GRAD_WEIGHT_CHUNK * sizeof(xDtype) * DIGIT_TWO / sizeof(float);
+    LocalTensor<float> productLocal = floatLocal[productFloatOffset];
+    LocalTensor<weightDtype> weightOutLocal = gradXBuf_.template Get<weightDtype>();
+    constexpr int64_t outputWeightOffset = productFloatOffset * sizeof(float) / sizeof(weightDtype);
     __ubuf__ xDtype* gradYAddr = (__ubuf__ xDtype*)inputLocal.GetPhyAddr();
     __ubuf__ xDtype* yOriginAddr = gradYAddr + GRAD_WEIGHT_CHUNK;
-    __ubuf__ float* productAddr = (__ubuf__ float*)floatLocal[productFloatOffset].GetPhyAddr();
-    __ubuf__ float* partialAddr = productAddr + GRAD_WEIGHT_CHUNK;
-    int64_t totalRows = tilingData_->keepRows;
+    __ubuf__ float* productAddr = (__ubuf__ float*)productLocal.GetPhyAddr();
+    int64_t totalRows = tilingData_->totalRows;
     int64_t chunks = ops::CeilDiv(dimN_, GRAD_WEIGHT_CHUNK);
     DataCopyPadExtParams<xDtype> noPad = {false, 0, 0, 0};
     for (int64_t row = blockIdx_; row < totalRows; row += tilingData_->usedCoreNum) {
+        float gradWeight = -0.0f;
         for (int64_t chunk = 0; chunk < chunks; ++chunk) {
             int64_t offset = chunk * GRAD_WEIGHT_CHUNK;
             int64_t count = (dimN_ - offset > GRAD_WEIGHT_CHUNK) ? GRAD_WEIGHT_CHUNK : dimN_ - offset;
@@ -898,20 +712,33 @@ SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight
             Synchronize<HardEvent::MTE2_V>();
             ComputeGradWeightProduct(gradYAddr, yOriginAddr, productAddr, static_cast<uint32_t>(count));
             Synchronize<HardEvent::V_S>();
-            partialAddr[chunk] = NumpyPairwiseSum(productAddr, count);
+            gradWeight += SumFp32(productAddr, count);
         }
-        float gradWeight = NumpyPairwiseSum(partialAddr, chunks);
-        productAddr[0] = gradWeight;
-        Synchronize<HardEvent::S_MTE3>();
-        DataCopyExtParams copyOut = {1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
-        DataCopyPad(gradWeightGm_[row], floatLocal[productFloatOffset], copyOut);
+        if constexpr (IsSameType<weightDtype, float>::value) {
+            weightOutLocal.SetValue(outputWeightOffset, gradWeight);
+            Synchronize<HardEvent::S_MTE3>();
+        } else {
+            auto weightOutAddr = (__ubuf__ weightDtype*)weightOutLocal[outputWeightOffset].GetPhyAddr();
+            __VEC_SCOPE__ {
+                Reg::RegTensor<float> weightFp32;
+                Reg::RegTensor<weightDtype> weightOut;
+                uint32_t oneElement = 1;
+                Reg::MaskReg oneMask = Reg::UpdateMask<float>(oneElement);
+                Reg::Duplicate(weightFp32, gradWeight);
+                Reg::Cast<weightDtype, float, CAST_FP32_TO_FP16_BF16>(weightOut, weightFp32, oneMask);
+                Reg::DataCopy<weightDtype, Reg::StoreDist::DIST_PACK_B32>(weightOutAddr, weightOut, oneMask);
+            }
+            Synchronize<HardEvent::V_MTE3>();
+        }
+        DataCopyExtParams copyOut = {1, static_cast<uint32_t>(sizeof(weightDtype)), 0, 0, 0};
+        DataCopyPad(gradWeightGm_[row], weightOutLocal[outputWeightOffset], copyOut);
         Synchronize<HardEvent::MTE3_V>();
     }
 }
 
-template <typename xDtype, typename y1Dtype, uint64_t hasGroupIndex, uint64_t hasWeight,
-          uint64_t hasYOrigin, uint64_t hasClampLimit>
-__aicore__ inline void SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight, hasYOrigin, hasClampLimit>::PadZeroM(__ubuf__ xDtype* swigluOutAddr,
+template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
+          uint64_t hasGroupIndex, uint64_t hasWeight, uint64_t hasClampLimit>
+__aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit>::PadZeroM(__ubuf__ xDtype* swigluOutAddr,
                                                                                    uint32_t num)
 {
     uint16_t times = CeilDivision(num, 128);
@@ -929,9 +756,9 @@ __aicore__ inline void SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, h
     }
 }
 
-template <typename xDtype, typename y1Dtype, uint64_t hasGroupIndex, uint64_t hasWeight,
-          uint64_t hasYOrigin, uint64_t hasClampLimit>
-__aicore__ inline void SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight, hasYOrigin, hasClampLimit>::
+template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
+          uint64_t hasGroupIndex, uint64_t hasWeight, uint64_t hasClampLimit>
+__aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit>::
     ComputeScaleCuBLASForSlot(__ubuf__ uint16_t* maxReadAddr, __ubuf__ uint16_t* reciprocalWriteAddr,
                               Reg::RegTensor<uint8_t>& scale8, Reg::RegTensor<uint32_t>& invMax,
                               Reg::RegTensor<uint32_t>& manMaskReg, Reg::RegTensor<uint32_t>& expMaskReg,
@@ -984,9 +811,9 @@ __aicore__ inline void SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, h
     Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(reciprocalWriteAddr, recip16, VF_LEN_FP32, maskB16);
 }
 
-template <typename xDtype, typename y1Dtype, uint64_t hasGroupIndex, uint64_t hasWeight,
-          uint64_t hasYOrigin, uint64_t hasClampLimit>
-__aicore__ inline void SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight, hasYOrigin, hasClampLimit>::
+template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
+          uint64_t hasGroupIndex, uint64_t hasWeight, uint64_t hasClampLimit>
+__aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit>::
     ComputeScaleCuBLASSecondLast(uint16_t dataLen, uint32_t localInvDtypeMax, __ubuf__ uint16_t* mxScale2ReciprocalAddr,
                                  __ubuf__ uint8_t* mxScale2Addr)
 {
@@ -1029,10 +856,10 @@ __aicore__ inline void SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, h
     }
 }
 
-template <typename xDtype, typename y1Dtype, uint64_t hasGroupIndex, uint64_t hasWeight,
-          uint64_t hasYOrigin, uint64_t hasClampLimit>
+template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
+          uint64_t hasGroupIndex, uint64_t hasWeight, uint64_t hasClampLimit>
 __aicore__ inline void
-SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight, hasYOrigin, hasClampLimit>::ComputeScaleCuBLAS(
+SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit>::ComputeScaleCuBLAS(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* mxScaleA1Addr,
     __ubuf__ uint8_t* mxScaleA2Addr, __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr,
     __ubuf__ uint16_t* mxScale2ReciprocalAddr, int64_t dataLenAB, __ubuf__ uint8_t* y1Addr)
@@ -1247,10 +1074,10 @@ SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight
     ComputeScaleCuBLASSecondLast(dataLen, localInvDtypeMax, mxScale2ReciprocalAddr, mxScale2Addr);
 }
 
-template <typename xDtype, typename y1Dtype, uint64_t hasGroupIndex, uint64_t hasWeight,
-          uint64_t hasYOrigin, uint64_t hasClampLimit>
+template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
+          uint64_t hasGroupIndex, uint64_t hasWeight, uint64_t hasClampLimit>
 __aicore__ inline void
-SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight, hasYOrigin, hasClampLimit>::ComputeY2ToFP8(
+SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit>::ComputeY2ToFP8(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* mxScale2ReciprocalAddr,
     __ubuf__ uint8_t* y2Addr)
 {
@@ -1390,10 +1217,10 @@ SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight
     }
 }
 
-template <typename xDtype, typename y1Dtype, uint64_t hasGroupIndex, uint64_t hasWeight,
-          uint64_t hasYOrigin, uint64_t hasClampLimit>
+template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
+          uint64_t hasGroupIndex, uint64_t hasWeight, uint64_t hasClampLimit>
 __aicore__ inline void
-SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight, hasYOrigin, hasClampLimit>::CopyQuantOutput(
+SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit>::CopyQuantOutput(
     GlobalTensor<uint8_t>& output, LocalTensor<uint8_t>& local, int64_t offsetA, int64_t offsetB,
     int64_t blockCount, int64_t dataLenAB, int64_t rowWidth)
 {
@@ -1416,10 +1243,10 @@ SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight
     DataCopyPad(output[offsetB], local[gradBOffset], copyParams);
 }
 
-template <typename xDtype, typename y1Dtype, uint64_t hasGroupIndex, uint64_t hasWeight,
-          uint64_t hasYOrigin, uint64_t hasClampLimit>
+template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
+          uint64_t hasGroupIndex, uint64_t hasWeight, uint64_t hasClampLimit>
 __aicore__ inline void
-SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight, hasYOrigin, hasClampLimit>::CopyOut(
+SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit>::CopyOut(
     int64_t yOffsetA, int64_t yOffsetB, int64_t scale1OutOffset, int64_t scale2OutOffsetA, int64_t scale2OutOffsetB,
     int64_t blockCount, int64_t blockCountAlign, int64_t dataLenAB, int64_t rowWidth)
 {
@@ -1461,6 +1288,6 @@ SwigluGroupQuantGradWithDualAxisMxBase<xDtype, y1Dtype, hasGroupIndex, hasWeight
 
     mxScaleQueue2_.FreeTensor(mxScale2Local);
 }
-} // namespace SwigluGroupQuantGradWithDualAxisMx
+} // namespace SwigluBackwardGroupQuantWithDualAxisMx
 
-#endif // OPS_NN_SWIGLU_GROUP_QUANT_GRAD_WITH_DUAL_AXIS_REGBASE_H
+#endif // OPS_NN_SWIGLU_BACKWARD_GROUP_QUANT_WITH_DUAL_AXIS_REGBASE_H

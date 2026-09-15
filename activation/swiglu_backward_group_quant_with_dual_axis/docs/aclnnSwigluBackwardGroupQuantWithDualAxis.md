@@ -1,11 +1,11 @@
-# aclnnSwigluGroupQuantGradWithDualAxis
+# aclnnSwigluBackwardGroupQuantWithDualAxis
 
-This API is an generated ACLNN entry point of the standalone `swiglu_group_quant_grad_with_dual_axis` operator. It uses the `SwigluGroupQuantGradWithDualAxis` OpDef and dual-axis MX kernel implementation.
+This API is an generated ACLNN entry point of the standalone `swiglu_backward_group_quant_with_dual_axis` operator. It uses the `SwigluBackwardGroupQuantWithDualAxis` OpDef and dual-axis MX kernel implementation.
 
 ## Interface
 
 ```cpp
-aclnnStatus aclnnSwigluGroupQuantGradWithDualAxisGetWorkspaceSize(
+aclnnStatus aclnnSwigluBackwardGroupQuantWithDualAxisGetWorkspaceSize(
     const aclTensor *gradY, const aclTensor *x, const aclTensor *weightOptional,
     const aclTensor *yOriginOptional, const aclTensor *groupIndexOptional,
     double clampLimit, int64_t dim, double alpha, double bias, bool interleaved,
@@ -15,7 +15,7 @@ aclnnStatus aclnnSwigluGroupQuantGradWithDualAxisGetWorkspaceSize(
     const aclTensor *gradWeightOutOptional,
     uint64_t *workspaceSize, aclOpExecutor **executor);
 
-aclnnStatus aclnnSwigluGroupQuantGradWithDualAxis(
+aclnnStatus aclnnSwigluBackwardGroupQuantWithDualAxis(
     void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream);
 ```
 
