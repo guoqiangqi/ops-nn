@@ -127,46 +127,44 @@ public:
 
     __aicore__ inline void RunGelu(AscendC::LocalTensor<float>& inputTensor, uint64_t dataSize)
     {
-        if constexpr (DispatchPolicy::enableGelu) {
-            // Pure Stream-K always has at least two K partial buffers. All partials have already been reduced into the
-            // first buffer, so the second one can be reused as GELU scratch space.
-            AscendC::LocalTensor<float> tmpTensor = inputTensor[dataSize];
+        // Pure Stream-K always has at least two K partial buffers. All partials have already been reduced into the
+        // first buffer, so the second one can be reused as GELU scratch space.
+        AscendC::LocalTensor<float> tmpTensor = inputTensor[dataSize];
+        AscendC::PipeBarrier<PIPE_V>();
+        if constexpr (DispatchPolicy::fusedOpType == OP_TYPE_GELU_ERF) {
+            constexpr float REQ_SQRT_TWO = 0.70710678F;
+            constexpr float ONE = 1.0F;
+            constexpr float HALF = 0.5F;
+            AscendC::Muls(tmpTensor, inputTensor, REQ_SQRT_TWO, dataSize);
             AscendC::PipeBarrier<PIPE_V>();
-            if constexpr (DispatchPolicy::fusedOpType == OP_TYPE_GELU_ERF) {
-                constexpr float REQ_SQRT_TWO = 0.70710678F;
-                constexpr float ONE = 1.0F;
-                constexpr float HALF = 0.5F;
-                AscendC::Muls(tmpTensor, inputTensor, REQ_SQRT_TWO, dataSize);
-                AscendC::PipeBarrier<PIPE_V>();
-                AscendC::Erf(tmpTensor, tmpTensor, dataSize);
-                AscendC::PipeBarrier<PIPE_V>();
-                AscendC::Adds(tmpTensor, tmpTensor, ONE, dataSize);
-                AscendC::PipeBarrier<PIPE_V>();
-                AscendC::Muls(tmpTensor, tmpTensor, HALF, dataSize);
-                AscendC::PipeBarrier<PIPE_V>();
-                AscendC::Mul(inputTensor, tmpTensor, inputTensor, dataSize);
-                AscendC::PipeBarrier<PIPE_V>();
-            } else if constexpr (DispatchPolicy::fusedOpType == OP_TYPE_GELU_TANH) {
-                constexpr float BETA = 0.044715F;
-                constexpr float ALPHA = -1.5957691F;
-                constexpr float ONE = 1.0F;
-                AscendC::Mul(tmpTensor, inputTensor, inputTensor, dataSize);
-                AscendC::PipeBarrier<PIPE_V>();
-                AscendC::Mul(tmpTensor, inputTensor, tmpTensor, dataSize);
-                AscendC::PipeBarrier<PIPE_V>();
-                AscendC::Muls(tmpTensor, tmpTensor, BETA, dataSize);
-                AscendC::PipeBarrier<PIPE_V>();
-                AscendC::Add(tmpTensor, inputTensor, tmpTensor, dataSize);
-                AscendC::PipeBarrier<PIPE_V>();
-                AscendC::Muls(tmpTensor, tmpTensor, ALPHA, dataSize);
-                AscendC::PipeBarrier<PIPE_V>();
-                AscendC::Exp(tmpTensor, tmpTensor, dataSize);
-                AscendC::PipeBarrier<PIPE_V>();
-                AscendC::Adds(tmpTensor, tmpTensor, ONE, dataSize);
-                AscendC::PipeBarrier<PIPE_V>();
-                AscendC::Div(inputTensor, inputTensor, tmpTensor, dataSize);
-                AscendC::PipeBarrier<PIPE_V>();
-            }
+            AscendC::Erf(tmpTensor, tmpTensor, dataSize);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Adds(tmpTensor, tmpTensor, ONE, dataSize);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Muls(tmpTensor, tmpTensor, HALF, dataSize);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Mul(inputTensor, tmpTensor, inputTensor, dataSize);
+            AscendC::PipeBarrier<PIPE_V>();
+        } else if constexpr (DispatchPolicy::fusedOpType == OP_TYPE_GELU_TANH) {
+            constexpr float BETA = 0.044715F;
+            constexpr float ALPHA = -1.5957691F;
+            constexpr float ONE = 1.0F;
+            AscendC::Mul(tmpTensor, inputTensor, inputTensor, dataSize);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Mul(tmpTensor, inputTensor, tmpTensor, dataSize);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Muls(tmpTensor, tmpTensor, BETA, dataSize);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Add(tmpTensor, inputTensor, tmpTensor, dataSize);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Muls(tmpTensor, tmpTensor, ALPHA, dataSize);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Exp(tmpTensor, tmpTensor, dataSize);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Adds(tmpTensor, tmpTensor, ONE, dataSize);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Div(inputTensor, inputTensor, tmpTensor, dataSize);
+            AscendC::PipeBarrier<PIPE_V>();
         }
     }
 
@@ -192,7 +190,9 @@ public:
                 Add(ubAddTensor, ubAddTensor, ubAddTensor[i * copyGm2UbParams_.burstLen], copyGm2UbParams_.burstLen);
             }
 
-            RunGelu(ubAddTensor, copyGm2UbParams_.burstLen);
+            if constexpr (DispatchPolicy::enableGelu) {
+                RunGelu(ubAddTensor, copyGm2UbParams_.burstLen);
+            }
 
             DataCopyExtParams ub2gmExtParams{
                 static_cast<uint16_t>(copyUb2GmParams_.mLength),
