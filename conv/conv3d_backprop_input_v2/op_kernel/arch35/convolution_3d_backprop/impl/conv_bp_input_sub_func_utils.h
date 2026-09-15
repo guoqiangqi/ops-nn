@@ -89,7 +89,7 @@ static __aicore__ inline uint32_t DivHkWk(Intf* self, uint32_t a)
     }
 }
 
-// localW 的 A1 局部窗口完全由 tiling data 的 reserved[0] 运行时门控：
+// localW 的 A1 局部窗口完全由 tiling data 的 enableLocalW 运行时门控：
 // 只有通用 GM-to-L1 模板实例会携带该标志，其余 loadB1 布局一律保持
 // 整行 A1 模型。
 template <class Intf>

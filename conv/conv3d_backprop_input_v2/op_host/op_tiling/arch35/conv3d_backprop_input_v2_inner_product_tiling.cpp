@@ -1616,7 +1616,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetWorkspaceSize()
 
 uint64_t Conv3DDXV2InnerProductTiling::GetTilingKey() const
 {
-    // localW 窗口由 tiling data 的 reserved 字节运行时门控，localW 载荷
+    // localW 窗口由 tiling data 的 enableLocalW 字节运行时门控，localW 载荷
     // 直接命中通用 GM-to-L1 二进制，不再使用独立 key 变体。
     const uint8_t keyLoadB1 = loadB1Condition_ == ENABLE_LOCAL_W ? TPL_GM_TO_L1 : loadB1Condition_;
     const uint64_t tilingKey = GET_TPL_TILING_KEY(loadB2Condition_, 0, groupConvMode_, true, keyLoadB1);

@@ -876,9 +876,9 @@ struct Init {
 #endif
         // kernel侧通过ctx持有tiling指针，供后续全流程访问，避免向kernel内部逐层传递引用
         self->ctx.tiling_ = &(tiling);
-        // 通用 GM-to-L1 key 载荷的 localW 运行时门控位：reserved[0]
+        // 通用 GM-to-L1 key 载荷的 localW 运行时门控位：enableLocalW
         // 由 host tiling 写入。
-        self->ctx.isLocalW_ = self->ctx.tiling_->reserved[0] == 1;
+        self->ctx.isLocalW_ = self->ctx.tiling_->enableLocalW == 1;
         self->ctx.curEnableFullLoad_ = self->ctx.tiling_->enableFullLoad;
         if (self->ctx.tiling_->hf32Flag) {
             SetHF32Mode(true);
