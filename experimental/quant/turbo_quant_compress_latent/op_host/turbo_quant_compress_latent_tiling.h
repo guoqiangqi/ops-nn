@@ -79,6 +79,22 @@ inline int64_t TqCompressFixedBytes(int64_t headDim)
                              static_cast<int64_t>(sizeof(float)));
 }
 
+// ascend950 (arch35/regbase): compute is register-resident, so only the input queue, the nibble
+// staging area and the slot scale with the batch.
+inline int64_t TqCompressRegbaseBytesPerToken(int64_t headDim, int64_t slotSize)
+{
+    return TqCompressAlign64(headDim * static_cast<int64_t>(sizeof(float))) * 2 + TqCompressAlign64(slotSize);
+}
+
+// ascend950 (arch35/regbase) fixed UB: the norm slots, the codebook and the int4-pack gather offsets.
+inline int64_t TqCompressRegbaseFixedBytes(int64_t headDim)
+{
+    return TqCompressAlign64(TQ_COMPRESS_MAX_TOKENS_PER_BATCH * TQ_COMPRESS_NORM_SLOT_FLOATS *
+                             static_cast<int64_t>(sizeof(float))) +
+           TqCompressAlign64(TQ_COMPRESS_N_CENT * static_cast<int64_t>(sizeof(float))) +
+           TqCompressAlign64(headDim * static_cast<int64_t>(sizeof(uint32_t)));
+}
+
 BEGIN_TILING_DATA_DEF(TurboQuantCompressLatentTilingData)
 TILING_DATA_FIELD_DEF(uint32_t, numTokens);
 TILING_DATA_FIELD_DEF(uint32_t, tokensPerCore);
