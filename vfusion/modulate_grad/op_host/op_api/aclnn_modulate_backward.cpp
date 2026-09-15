@@ -15,7 +15,6 @@
 #include "aclnn_modulate_backward.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
-#include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "modulate_grad.h"
 #include "opdev/common_types.h"
@@ -135,7 +134,8 @@ static bool CheckMaxDimension(const aclTensor* grad_output, const aclTensor* inp
     op::Shape inputShape = input->GetViewShape();
     size_t inputDimNum = inputShape.GetDimNum();
     if (gradoutputDimNum != MAX_SUPPORT_DIM || inputDimNum != MAX_SUPPORT_DIM) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of self must be 3");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of grad_output and input must be 3, got grad_output dim %zu, input dim %zu",
+                gradoutputDimNum, inputDimNum);
         return false;
     }
     if ((grad_output->IsEmpty() || input->IsEmpty()) && ((CheckNotNullForScaleAndShift(scale) && !scale->IsEmpty()) ||
@@ -148,38 +148,59 @@ static bool CheckMaxDimension(const aclTensor* grad_output, const aclTensor* inp
 }
 
 static bool CheckDimension(const aclTensor* grad_output, const aclTensor* input, const aclTensor* scale,
-                           const aclTensor* shift)
+                           const aclTensor* shift, const aclTensor* grad_input, const aclTensor* grad_scale,
+                           const aclTensor* grad_shift)
 {
     auto gradoutput_Shape = grad_output->GetViewShape();
     // 检查Format
     if (input->GetStorageFormat() != Format::FORMAT_ND || grad_output->GetStorageFormat() != Format::FORMAT_ND ||
         (CheckNotNullForScaleAndShift(scale) && scale->GetStorageFormat() != Format::FORMAT_ND) ||
         (CheckNotNullForScaleAndShift(shift) && shift->GetStorageFormat() != Format::FORMAT_ND)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND, got input format %d, grad_output format %d",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only supports ND, got input format %d, grad_output format %d",
                 static_cast<int32_t>(input->GetStorageFormat()), static_cast<int32_t>(grad_output->GetStorageFormat()));
+        return false;
+    }
+    if (gradoutput_Shape != input->GetViewShape()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "grad_output shape does not match input shape, they must be the same");
+        return false;
+    }
+    if (grad_input->GetViewShape() != gradoutput_Shape) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "grad_input shape does not match grad_output shape, they must be the same");
+        return false;
+    }
+    if ((grad_scale != nullptr && scale == nullptr) || (grad_shift != nullptr && shift == nullptr)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "grad_scale or grad_shift can only be provided when scale or shift is provided");
+        return false;
+    }
+    if (grad_scale != nullptr && grad_scale->GetViewShape() != scale->GetViewShape()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "grad_scale shape does not match scale shape, they must be the same");
+        return false;
+    }
+    if (grad_shift != nullptr && grad_shift->GetViewShape() != shift->GetViewShape()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "grad_shift shape does not match shift shape, they must be the same");
         return false;
     }
     if (CheckNotNullForScaleAndShift(scale)) {
         auto scale_Shape = scale->GetViewShape();
         if (scale_Shape.GetDimNum() != SCALE_DIM) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scale dim is not equal 2");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scale dim is not equal to 2, got %zu", scale_Shape.GetDimNum());
             return false;
         }
         if (gradoutput_Shape.GetDim(0) != scale_Shape.GetDim(FIRST_DIM) ||
             gradoutput_Shape.GetDim(LAST_DIM) != scale_Shape.GetDim(MIDDLE_DIM)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradoutput_Shape dim0 or dim 2 not match scale dim 0 or dim 1");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradoutput_Shape dim0 or dim 2 does not match scale dim 0 or dim 1");
             return false;
         }
     }
     if (CheckNotNullForScaleAndShift(shift)) {
         auto shift_Shape = shift->GetViewShape();
         if (shift_Shape.GetDimNum() != SCALE_DIM) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "shift dim is not equal 2");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "shift dim is not equal to 2, got %zu", shift_Shape.GetDimNum());
             return false;
         }
         if (gradoutput_Shape.GetDim(FIRST_DIM) != shift_Shape.GetDim(FIRST_DIM) ||
             gradoutput_Shape.GetDim(LAST_DIM) != shift_Shape.GetDim(MIDDLE_DIM)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradoutput_Shape dim0 or dim 2 not match shift dim 0 or dim 1");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradoutput_Shape dim0 or dim 2 does not match shift dim 0 or dim 1");
             return false;
         }
     }
@@ -201,7 +222,8 @@ static aclnnStatus CheckParams(const aclTensor* grad_output, const aclTensor* in
     // 4.检查维度是否超过8维 在这里不会超过8维
     CHECK_RET(CheckMaxDimension(grad_output, input, scale, shift), ACLNN_ERR_PARAM_INVALID);
     // 5.检查维度是否匹配
-    CHECK_RET(CheckDimension(grad_output, input, scale, shift), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckDimension(grad_output, input, scale, shift, grad_input, grad_scale, grad_shift),
+              ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
@@ -250,21 +272,24 @@ aclnnStatus aclnnModulateBackwardGetWorkspaceSize(const aclTensor* grad_output, 
     }
 
     modulateBackWardresult = l0op::ModulateGrad(grad_outputCasted, inputCasted, scaleCasted, shiftCasted,
-                                                uniqueExecutor.get());
+                                                 uniqueExecutor.get());
     const aclTensor* grad_inputresult = std::get<0>(modulateBackWardresult);
     const aclTensor* grad_scaleresult = std::get<1>(modulateBackWardresult);
     const aclTensor* grad_shiftresult = std::get<2>(modulateBackWardresult);
+    CHECK_RET(grad_inputresult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto castgrad_input = l0op::Cast(grad_inputresult, grad_input->GetDataType(), uniqueExecutor.get());
     CHECK_RET(castgrad_input != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto viewCopygrad_input = l0op::ViewCopy(castgrad_input, grad_input, uniqueExecutor.get());
     CHECK_RET(viewCopygrad_input != nullptr, ACLNN_ERR_INNER_NULLPTR);
     if (grad_scale != nullptr) {
+        CHECK_RET(grad_scaleresult != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto castgrad_scale = l0op::Cast(grad_scaleresult, grad_input->GetDataType(), uniqueExecutor.get());
         CHECK_RET(castgrad_scale != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto viewCopygrad_scale = l0op::ViewCopy(castgrad_scale, grad_scale, uniqueExecutor.get());
         CHECK_RET(viewCopygrad_scale != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     if (grad_shift != nullptr) {
+        CHECK_RET(grad_shiftresult != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto castgrad_shift = l0op::Cast(grad_shiftresult, grad_input->GetDataType(), uniqueExecutor.get());
         CHECK_RET(castgrad_shift != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto viewCopygrad_shift = l0op::ViewCopy(castgrad_shift, grad_shift, uniqueExecutor.get());

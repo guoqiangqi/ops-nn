@@ -27,18 +27,26 @@ std::tuple<const aclTensor*, const aclTensor*, const aclTensor*> ModulateGrad(co
     if (scale != nullptr) {
         auto grad_scaleShape = scale->GetViewShape();
         grad_scale = executor->AllocTensor(grad_scaleShape, scale->GetDataType());
+        if (grad_scale == nullptr) {
+            return {};
+        }
     }
     if (shift != nullptr) {
         auto grad_shiftShape = shift->GetViewShape();
         grad_shift = executor->AllocTensor(grad_shiftShape, shift->GetDataType());
+        if (grad_shift == nullptr) {
+            return {};
+        }
     }
     const aclTensor* grad_input = executor->AllocTensor(grad_inputShape, grad_output->GetDataType());
-    const aclTensor* launcher_scale = scale != nullptr ? scale : grad_input;
-    const aclTensor* launcher_shift = shift != nullptr ? shift : grad_input;
-    const aclTensor* launcher_grad_scale = grad_scale != nullptr ? grad_scale : grad_input;
-    const aclTensor* launcher_grad_shift = grad_shift != nullptr ? grad_shift : grad_input;
-    ADD_TO_LAUNCHER_LIST_AICORE(ModulateGrad, OP_INPUT(grad_output, input, launcher_scale, launcher_shift),
-                                OP_OUTPUT(grad_input, launcher_grad_scale, launcher_grad_shift));
+    if (grad_input == nullptr) {
+        return {};
+    }
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(ModulateGrad, OP_INPUT(grad_output, input, scale, shift),
+                                            OP_OUTPUT(grad_input, grad_scale, grad_shift));
+    if (ret != ACLNN_SUCCESS) {
+        return {};
+    }
     return std::make_tuple(grad_input, grad_scale, grad_shift);
 }
 } // namespace l0op

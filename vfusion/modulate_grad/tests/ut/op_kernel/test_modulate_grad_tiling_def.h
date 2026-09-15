@@ -11,6 +11,7 @@
 #define _TEST_MODULATE_GRAD_TILING_DEF_H_
 
 #include "kernel_tiling/kernel_tiling.h"
+#include "securec.h"
 
 #pragma pack(1)
 struct ModulateTilingData {
@@ -35,7 +36,9 @@ struct ModulateTilingData {
 
 inline void InitModulateGradTilingData(uint8_t* tiling, ModulateGradTilingData* const_data)
 {
-    memcpy(const_data, tiling, sizeof(ModulateGradTilingData));
+    if (memcpy_s(const_data, sizeof(ModulateGradTilingData), tiling, sizeof(ModulateGradTilingData)) != EOK) {
+        return;
+    }
 }
 
 #define GET_TILING_DATA(tiling_data, tiling_arg) \
