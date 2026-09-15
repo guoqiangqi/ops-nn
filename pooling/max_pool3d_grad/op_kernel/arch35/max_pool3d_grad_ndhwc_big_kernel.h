@@ -612,11 +612,14 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         // [prevRfEnd, nextRfStart)（局部坐标）；首 tile 前界=0，末 tile 后界=rfD。
         // 独占行直写（免原子），前后 halo 行原子加（与相邻核合并）。
         // H/W 切分时交叠判断需二维，保守仅 D 轴免原子（H/W halo 占比小）。
+        // SE 对齐实验（可回退）：M3-3 独占行直写禁用 —— 全部行原子加（库形态）。
+        // exclStart/exclEnd 置 0 → 下方两个直写循环体为空 → 全行走原子循环。
+        // 独占区推导逻辑保留（对照/回退只需删此行短路）。
         int64_t exclStart = 0;
         int64_t exclEnd = 0;
         const bool dSplit = pDOuter_ > 1;
         const bool hwSplit = tilingData_.pHOuter > 1 || tilingData_.pWOuter > 1;
-        if (dSplit && !hwSplit) {
+        if (dSplit && !hwSplit && false) {
             const int64_t sD = tilingData_.base.dStride;
             const int64_t padD = tilingData_.base.padD;
             if (dAxisIndex_ > 0) {
@@ -787,7 +790,11 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                        static_cast<uint32_t>(argmaxBufferSize_ / sizeof(INDEX_T)));
     PipeBarrier<PIPE_ALL>();
 
-    if (isWholeTileResident_) {
+    // SE 对齐实验（可回退）：M2 驻留前向路径禁用 —— 恒走逐窗流式（库形态）。
+    // tiling 侧两档编码不动（inputBufferSize 可能发驻留档的 rfTileBytes，
+    // 逐窗路径用超大 buffer 依然正确：maxCount_ 更宽松只是更多窗口走 NoSplit；
+    // 池 sizing 由 backward y-tile 主导，不变）。性能对照后决定去留。
+    if (false && isWholeTileResident_) {
         ForwardWholeTile();
         return;
     }
