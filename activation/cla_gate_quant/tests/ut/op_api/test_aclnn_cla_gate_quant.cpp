@@ -36,15 +36,15 @@ namespace {
 constexpr int64_t T = 4;
 constexpr int64_t N = 16;
 constexpr int64_t D = 128;
-constexpr int64_t K = N * D;              // 2048
-constexpr int64_t ROW_SCALE_NUM = 32;     // ceil(K / 64)
-constexpr int64_t COL_SCALE_NUM = 1;      // ceil(T / 64)
+constexpr int64_t K = N * D;          // 2048
+constexpr int64_t ROW_SCALE_NUM = 32; // ceil(K / 64)
+constexpr int64_t COL_SCALE_NUM = 1;  // ceil(T / 64)
 constexpr int64_t SCALE_LAST_DIM = 2;
 
-const char *ROUND_RINT = "rint";
-const char *ROUND_FLOOR = "floor";
-const char *ROUND_ROUND = "round";
-const char *LAYOUT_TND = "TND";
+const char* ROUND_RINT = "rint";
+const char* ROUND_FLOOR = "floor";
+const char* ROUND_ROUND = "round";
+const char* LAYOUT_TND = "TND";
 } // namespace
 
 class l2_cla_gate_quant_test : public testing::Test {
@@ -68,8 +68,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_dual_fp16_to_e4m3fn_alg1_rint)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
@@ -87,8 +87,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_dual_bf16_to_e5m2_alg0_rint)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(0), static_cast<int64_t>(35), LAYOUT_TND, true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(0),
+                              static_cast<int64_t>(35), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
@@ -106,8 +106,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_dual_fp16_to_e2m1_alg0_rint)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(0), static_cast<int64_t>(40), LAYOUT_TND, true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(0),
+                              static_cast<int64_t>(40), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
@@ -142,9 +142,9 @@ TEST_F(l2_cla_gate_quant_test, ascend950_single_fp16_to_e4m3fn_alg1_rint_nullptr
     auto rowScaleDesc = TensorDesc({T, ROW_SCALE_NUM, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, false),
-                        OUTPUT(rowDataDesc, rowScaleDesc, (aclTensor *)nullptr, (aclTensor *)nullptr));
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, false),
+                        OUTPUT(rowDataDesc, rowScaleDesc, (aclTensor*)nullptr, (aclTensor*)nullptr));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
 }
@@ -161,7 +161,7 @@ TEST_F(l2_cla_gate_quant_test, ascend950_single_fp16_to_e2m1_alg0_round_nullptr_
     auto ut = OP_API_UT(aclnnClaGateQuant,
                         INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_ROUND,
                               static_cast<int64_t>(0), static_cast<int64_t>(40), LAYOUT_TND, false),
-                        OUTPUT(rowDataDesc, rowScaleDesc, (aclTensor *)nullptr, (aclTensor *)nullptr));
+                        OUTPUT(rowDataDesc, rowScaleDesc, (aclTensor*)nullptr, (aclTensor*)nullptr));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
 }
@@ -180,8 +180,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_dual_nullptr_optional_strings)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, (const char *)nullptr,
-                              static_cast<int64_t>(0), static_cast<int64_t>(36), (const char *)nullptr, true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, (const char*)nullptr,
+                              static_cast<int64_t>(0), static_cast<int64_t>(36), (const char*)nullptr, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
@@ -198,9 +198,9 @@ TEST_F(l2_cla_gate_quant_test, ascend950_single_t1_n1_boundary)
     auto rowScaleDesc = TensorDesc({1, 4, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, false),
-                        OUTPUT(rowDataDesc, rowScaleDesc, (aclTensor *)nullptr, (aclTensor *)nullptr));
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, false),
+                        OUTPUT(rowDataDesc, rowScaleDesc, (aclTensor*)nullptr, (aclTensor*)nullptr));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
 }
@@ -219,7 +219,7 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_null_global_attn)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT((aclTensor *)nullptr, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
+                        INPUT((aclTensor*)nullptr, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
                               static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
@@ -237,7 +237,7 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_null_local_attn)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, (aclTensor *)nullptr, globalGateDesc, localGateDesc, ROUND_RINT,
+                        INPUT(globalDesc, (aclTensor*)nullptr, globalGateDesc, localGateDesc, ROUND_RINT,
                               static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
@@ -255,7 +255,7 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_null_global_gate)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, (aclTensor *)nullptr, localGateDesc, ROUND_RINT,
+                        INPUT(globalDesc, localDesc, (aclTensor*)nullptr, localGateDesc, ROUND_RINT,
                               static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
@@ -273,7 +273,7 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_null_local_gate)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, (aclTensor *)nullptr, ROUND_RINT,
+                        INPUT(globalDesc, localDesc, globalGateDesc, (aclTensor*)nullptr, ROUND_RINT,
                               static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
@@ -291,9 +291,9 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_null_row_data)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, true),
-                        OUTPUT((aclTensor *)nullptr, rowScaleDesc, colDataDesc, colScaleDesc));
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
+                        OUTPUT((aclTensor*)nullptr, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_NULLPTR);
 }
@@ -309,9 +309,9 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_null_row_scale)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, true),
-                        OUTPUT(rowDataDesc, (aclTensor *)nullptr, colDataDesc, colScaleDesc));
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
+                        OUTPUT(rowDataDesc, (aclTensor*)nullptr, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_NULLPTR);
 }
@@ -328,9 +328,9 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_dual_missing_col_data)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, true),
-                        OUTPUT(rowDataDesc, rowScaleDesc, (aclTensor *)nullptr, colScaleDesc));
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
+                        OUTPUT(rowDataDesc, rowScaleDesc, (aclTensor*)nullptr, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_NULLPTR);
 }
@@ -346,9 +346,9 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_dual_missing_col_scale)
     auto colDataDesc = TensorDesc({T, K}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, true),
-                        OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, (aclTensor *)nullptr));
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
+                        OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, (aclTensor*)nullptr));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_NULLPTR);
 }
@@ -366,8 +366,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_single_with_col_data)
     auto colScaleDesc = TensorDesc({1, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, false),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, false),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_NULLPTR);
@@ -388,8 +388,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_input_fp32)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
@@ -407,8 +407,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_local_attn_dtype_mismatch)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
@@ -426,8 +426,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_global_gate_dtype_mismatch)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
@@ -445,8 +445,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_local_gate_dtype_mismatch)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
@@ -464,8 +464,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_invalid_dst_type)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(1), static_cast<int64_t>(99), LAYOUT_TND, true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(99), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
@@ -486,8 +486,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_input_rank_not_3)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
@@ -505,8 +505,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_n_out_of_range)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
@@ -524,8 +524,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_invalid_head_dim)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
@@ -543,8 +543,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_local_attn_shape_mismatch)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
@@ -562,8 +562,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_gate_rank_not_2)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
@@ -581,8 +581,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_gate_shape_mismatch)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
@@ -600,8 +600,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_local_gate_shape_mismatch)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
@@ -622,8 +622,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_invalid_round_mode)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, "xxx",
-                              static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, "xxx", static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
@@ -661,8 +661,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_invalid_input_attn_layout)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(1), static_cast<int64_t>(36), "BSND", true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), "BSND", true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
@@ -680,8 +680,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_invalid_scale_alg)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(2), static_cast<int64_t>(36), LAYOUT_TND, true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(2),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
@@ -700,8 +700,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_fp4_with_scale_alg_1)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(1), static_cast<int64_t>(40), LAYOUT_TND, true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(40), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
@@ -722,8 +722,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_row_data_shape)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
@@ -741,8 +741,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_row_scale_shape)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
@@ -760,8 +760,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_col_data_shape)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
@@ -779,8 +779,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_col_scale_shape)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K + 1, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT,
-                              static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);

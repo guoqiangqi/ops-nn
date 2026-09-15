@@ -23,7 +23,6 @@
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "util/math_util.h"
-#include "log/log.h"
 #include "op_host/tiling_base.h"
 #include "op_host/tiling_util.h"
 #include "register/op_impl_registry.h"
@@ -35,6 +34,7 @@ namespace optiling {
 struct ClaGateQuantCompileInfo {
     int64_t coreNum = 0;
     int64_t ubSize = 0;
+    int64_t workspaceSize = 0;
 };
 
 struct ClaGateQuantTilingParam {
@@ -44,22 +44,19 @@ struct ClaGateQuantTilingParam {
     int64_t roundMode{0};
     int64_t dstType{0};
     int64_t scaleAlg{0};
-    int64_t blockW{256};
-    int64_t splitBlockH{64};
-    int64_t dimM{1};
-    int64_t dimN{1};
-    int64_t dimHeadNum{1};
-    int64_t dimHeadSize{1};
-    int64_t dimNBlockNum{0};
-    int64_t dimNTail{0};
-    int64_t workspaceSize{0};
-    int64_t dtypeSize{2};
-    int64_t dualAxisFlag{1}; // 1: dual-axis, 0: tail-axis single
-    int64_t rowTileNum{0};
+    int64_t rowCount{1};
+    int64_t rowLength{1};
+    int64_t headCount{1};
+    int64_t headDim{1};
+    int64_t colTileNum{0};
     int64_t colTailSize{0};
-    int64_t batchSize{0};
-    int64_t taskNumPerCore{0};
-    int64_t extraTaskCoreNum{0};
+    int64_t workspaceSize{0};
+    int64_t dualAxisFlag{1}; // 1: dual-axis, 0: single-axis.
+    int64_t streamTileNum{0};
+    int64_t streamTailSize{0};
+    int64_t batchSegmentCapacity{0};
+    int64_t baseTaskCount{0};
+    int64_t extraTaskCoreCount{0};
     ge::DataType yDtype{ge::DT_UNDEFINED};
 };
 

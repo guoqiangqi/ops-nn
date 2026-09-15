@@ -1,4 +1,4 @@
-/* *
+/**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/* !
+/*!
  * \file cla_gate_quant_common.h
  * \brief Common building blocks for the ClaGate MX quantization kernel family
  *
@@ -103,8 +103,8 @@ constexpr uint32_t E2B_B16_SOURCE_ELEMS = BRCB_BROADCAST_NUMBER;
 constexpr uint32_t COL_SCALE_STORE_COUNT = ONCE_ROW_LEN / VF_LEN_FP32;
 constexpr uint32_t COL_SCALE_STORE_STRIDE_BYTES = DIGIT_TWO * VF_LEN_FP32;
 constexpr uint32_t COL_SCALE_ONE_STORE_BYTES = DIGIT_TWO * platform::GetVRegSize();
-constexpr uint32_t COL_SCALE_BUFFER_BYTES =
-    COL_SCALE_ONE_STORE_BYTES + (COL_SCALE_STORE_COUNT - 1U) * COL_SCALE_STORE_STRIDE_BYTES;
+constexpr uint32_t COL_SCALE_BUFFER_BYTES = COL_SCALE_ONE_STORE_BYTES +
+                                            (COL_SCALE_STORE_COUNT - 1U) * COL_SCALE_STORE_STRIDE_BYTES;
 
 static_assert(ONCE_ROW_LEN % VF_LEN_FP32 == 0, "A full row must contain an integral number of vector registers");
 static_assert(ROW_SCALE_RECIPROCAL_ROW_ELEMS * sizeof(uint16_t) == UB_BLOCK_SIZE,
@@ -113,20 +113,15 @@ static_assert(E2B_B16_SOURCE_ELEMS * sizeof(uint16_t) <= UB_BLOCK_SIZE,
               "DIST_E2B_B16 must not read beyond one row-scale reciprocal row");
 static_assert(COL_SCALE_BUFFER_BYTES == 896U, "Four overlapping DIST_INTLV_B8 stores must fit in the col-scale buffer");
 
-
-// One tile of the (row block x column block) grid: its grid coordinate plus how
-// much of the tile is valid.  Keeping these values in one struct stops the
-// prologue, the steady-state loop and the prefetch of the dual-axis kernel from
-// drifting apart, and it removes the risk of a wrong positional argument in
-// CopyInClaGate.
+// Coordinates and valid extents of one tile in the row-block/column-block grid.
 struct TileDesc {
-    int64_t rowBlockIdx;         // 行块下标（tileRowCount_ 行为一块）
-    int64_t colBlockIdx;         // 列块下标（tileRowLength_ 列为一块）
-    int64_t absRowStart;         // 行方向起点，rowBlockIdx * tileRowCount_
-    int64_t colOffset;           // 行内列方向起点，colBlockIdx * tileRowLength_
-    int64_t calcRow;             // 本 tile 有效行数（尾行块可小于 tileRowCount_）
-    int64_t calcCol;             // 本 tile 有效列数（尾列块可小于 tileRowLength_）
-    int64_t headsPerRowInBlock;  // 本 tile 内每个逻辑行覆盖的 head 数（1 或 2）
+    int64_t rowBlockIdx;
+    int64_t colBlockIdx;
+    int64_t absRowStart;
+    int64_t colOffset;
+    int64_t calcRow;
+    int64_t calcCol;
+    int64_t headsPerRowInBlock;
 };
 
 static constexpr Reg::CastTrait CAST_X_TO_FP32_ZERO = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
@@ -151,11 +146,9 @@ static constexpr AscendC::Reg::CastTrait CAST_32_TO_83 = {AscendC::Reg::RegLayou
                                                           AscendC::Reg::MaskMergeMode::ZEROING,
                                                           AscendC::RoundMode::CAST_RINT};
 
-
 } // namespace ClaGateQuant
 
-// 向量函数（__simd_vf__）从调度代码中提取，定义见 vf/compute.h；
-// 该文件依赖上面的命名空间级 VF_LEN_*/CAST_* 常量，故在此处（常量之后、类定义之前）引入。
+// VF definitions depend on the constants and traits declared above.
 #include "vf/compute.h"
 
 namespace ClaGateQuant {
@@ -163,9 +156,8 @@ namespace ClaGateQuant {
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 class ClaGateQuantCommonBase {
 public:
-    __aicore__ inline ClaGateQuantCommonBase(const ClaGateQuantTilingData *tilingData, TPipe *pipe)
-        : tilingData_(tilingData),
-          pipe_(pipe){};
+    __aicore__ inline ClaGateQuantCommonBase(const ClaGateQuantTilingData* tilingData, TPipe* pipe)
+        : tilingData_(tilingData), pipe_(pipe){};
     template <uint64_t dualAxisFlag>
     __aicore__ inline void Init(GM_ADDR globalOut, GM_ADDR localOut, GM_ADDR globalGate, GM_ADDR localGate,
                                 GM_ADDR rowData, GM_ADDR rowScale, GM_ADDR colData, GM_ADDR colScale);
@@ -180,27 +172,26 @@ protected:
 
     template <uint64_t dualAxisFlag>
     __aicore__ inline void InitParams();
-    __aicore__ inline void CopyInClaGate(const TileDesc &tile);
-    __aicore__ inline void ComputeClaGateFullTile(__ubuf__ xDtype *globalAddr, __ubuf__ xDtype *localAddr,
-                                                  __ubuf__ xDtype *globalGateAddr, __ubuf__ xDtype *localGateAddr,
-                                                  __ubuf__ xDtype *outputAddr, uint16_t calcRows);
-    __aicore__ inline void ComputeClaGateD128TwoHeads(__ubuf__ xDtype *globalAddr, __ubuf__ xDtype *localAddr,
-                                                       __ubuf__ xDtype *globalGateAddr, __ubuf__ xDtype *localGateAddr,
-                                                       __ubuf__ xDtype *outputAddr, uint16_t calcRows);
-    __aicore__ inline void FillZero(__ubuf__ xDtype *outputAddr, uint32_t elementCount);
-    __aicore__ inline void ComputeRowDataToFp8(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *xAddr,
-                                               __ubuf__ uint16_t *rowScaleReciprocalAddr,
-                                               __ubuf__ uint8_t *rowDataAddr);
-    __aicore__ inline void ComputeRowDataToFp4(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *xAddr,
-                                               __ubuf__ uint16_t *rowScaleReciprocalAddr,
-                                               __ubuf__ uint8_t *rowDataAddr,
+    __aicore__ inline void CopyInClaGate(const TileDesc& tile);
+    __aicore__ inline void ComputeClaGateFullTile(__ubuf__ xDtype* globalAddr, __ubuf__ xDtype* localAddr,
+                                                  __ubuf__ xDtype* globalGateAddr, __ubuf__ xDtype* localGateAddr,
+                                                  __ubuf__ xDtype* outputAddr, uint16_t calcRows);
+    __aicore__ inline void ComputeClaGateD128TwoHeads(__ubuf__ xDtype* globalAddr, __ubuf__ xDtype* localAddr,
+                                                      __ubuf__ xDtype* globalGateAddr, __ubuf__ xDtype* localGateAddr,
+                                                      __ubuf__ xDtype* outputAddr, uint16_t calcRows);
+    __aicore__ inline void FillZero(__ubuf__ xDtype* outputAddr, uint32_t elementCount);
+    __aicore__ inline void ComputeRowDataToFp8(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
+                                               __ubuf__ uint16_t* rowScaleReciprocalAddr,
+                                               __ubuf__ uint8_t* rowDataAddr);
+    __aicore__ inline void ComputeRowDataToFp4(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
+                                               __ubuf__ uint16_t* rowScaleReciprocalAddr, __ubuf__ uint8_t* rowDataAddr,
                                                uint16_t reciprocalStride = ROW_SCALE_RECIPROCAL_ROW_ELEMS);
 
-    // tiling data
-    const ClaGateQuantTilingData *tilingData_;
+    // Tiling
+    const ClaGateQuantTilingData* tilingData_;
 
-    // pipe & queue & buf
-    TPipe *pipe_;
+    // UB queues and buffers
+    TPipe* pipe_;
     // Double-buffered input queues: activation halves and gate scalars are split
     // so their lifetimes/synchronization can be managed independently.
     TQue<QuePosition::VECIN, DB_BUFFER> activationInQueue_;
@@ -209,20 +200,18 @@ protected:
     // One full FP32 register slot per row. Sigmoid is calculated only in lane 0;
     // StoreAlign + LoadAlign(DIST_BRC_B32) expands that scalar for the D lanes.
     TBuf<TPosition::VECCALC> sigmoidBroadcastBuf_;
-    // Output queues are shared by both axes.  The dual axis folds its column
-    // result into the row queue instead of adding two more VECOUT queues:
+    // Output queues are shared by both axes. Dual-axis column results follow
+    // the row results in the same queue frames:
     //   rowDataQueue_  : row_data bytes, then col_data bytes (dual axis)
     //   rowScaleQueue_ : row_scale bytes, then col_scale bytes (dual axis)
-    // Four independently double-buffered VECOUT queues would take 8 event IDs
-    // on top of the 4 already held by the two VECIN queues, but a pipe only owns
-    // 8.  Merging keeps the output side at 2 x DB_BUFFER = 4 event IDs, exactly
-    // the budget the single-axis path already proves usable.
+    // This keeps the two double-buffered input and output queues within the
+    // eight available event IDs.
     TQue<QuePosition::VECOUT, DB_BUFFER> rowDataQueue_;
     TQue<QuePosition::VECOUT, DB_BUFFER> rowScaleQueue_;
     TBuf<TPosition::VECCALC> rowScaleReciprocalBuf_;
     TBuf<TPosition::VECCALC> colScaleReciprocalBuf_;
 
-    // gm
+    // Global memory
     GlobalTensor<xDtype> globalOutGm_;
     GlobalTensor<xDtype> localOutGm_;
     GlobalTensor<xDtype> globalGateGm_;
@@ -232,21 +221,20 @@ protected:
     GlobalTensor<uint8_t> colDataGm_;
     GlobalTensor<uint8_t> colScaleGm_;
 
-    // base variables
+    // Derived geometry
     int64_t blockIdx_ = 0;
-    int64_t tileRowLength_ = 0;          // blockW = 256
-    int64_t tileTailLength_ = 0;         // dimNTail
-    int64_t tileRowCount_ = 0;           // splitBlockH = 64
-                                         // MX block size, fixed
-    int64_t rowScaleElementsPerRow_ = 0; // ceil(dimN / blockSize)
+    int64_t tileRowLength_ = 0;          // Fixed 256-element tile width.
+    int64_t colTailSize_ = 0;            // Valid width of the final dual-axis column tile.
+    int64_t tileRowCount_ = 0;           // 64 rows for dual-axis; batch capacity for single-axis.
+    int64_t rowScaleElementsPerRow_ = 0; // Row-scale elements per input row.
     uint32_t outputDtypeInvMax_ = 0;
     uint16_t outputDtypeMaxExp_ = 0;
-    int64_t halfBufferElemCount_ = 0; // per-half buffer size in elements (splitBlockH * blockW)
+    int64_t halfBufferElemCount_ = 0; // Elements in each global/local input half.
     int64_t rowLength_ = 0;
     int64_t headCount_ = 0;
     int64_t headSize_ = 0;
-    int64_t headsPerTileRow_ = 0; // 每个 256 列块、每个逻辑行覆盖的 head 数 = tileRowLength_ / headSize_（1 或 2）
-    int64_t gateSideOffset_ = 0;  // headsPerRow * tileRowCount_
+    int64_t headsPerTileRow_ = 0; // Heads per row in a 256-element tile.
+    int64_t gateSideOffset_ = 0;  // Offset between global and local gate regions.
 
     // Byte offsets of the column outputs inside the merged VECOUT queues.
     // Only used by the dual axis; zero for the single axis.
@@ -262,18 +250,18 @@ template <uint64_t dualAxisFlag>
 __aicore__ inline void ClaGateQuantCommonBase<xDtype, rowDataDtype, roundMode, scaleAlg>::InitParams()
 {
     blockIdx_ = GetBlockIdx();
-    tileRowLength_ = ONCE_ROW_LEN; // 固定256
-    tileTailLength_ = tilingData_->dimNTail;
+    tileRowLength_ = ONCE_ROW_LEN;
+    colTailSize_ = tilingData_->colTailSize;
     // Dual-axis keeps its 64-row algorithmic tile.  Single-axis receives the
     // UB-derived batch capacity from host tiling instead of assuming 64.
     if constexpr (dualAxisFlag == TPL_SINGLE_AXIS) {
-        tileRowCount_ = tilingData_->batchSize > 0 ? tilingData_->batchSize : DOUBLE_BLOCK_SIZE;
+        tileRowCount_ = tilingData_->batchSegmentCapacity > 0 ? tilingData_->batchSegmentCapacity : DOUBLE_BLOCK_SIZE;
     } else {
         tileRowCount_ = DOUBLE_BLOCK_SIZE;
     }
 
-    rowLength_ = tilingData_->dimN;
-    headCount_ = tilingData_->headNum;
+    rowLength_ = tilingData_->rowLength;
+    headCount_ = tilingData_->headCount;
     headSize_ = tilingData_->headDim;
     headsPerTileRow_ = tileRowLength_ / headSize_;
     int64_t logicalGateCount = headsPerTileRow_ * tileRowCount_;
@@ -282,11 +270,9 @@ __aicore__ inline void ClaGateQuantCommonBase<xDtype, rowDataDtype, roundMode, s
         // at a time.  Keep each global/local side on a complete-VF boundary:
         // this satisfies the MTE alignment requirement and prevents the final
         // unmasked VF store from overwriting the opposite side.
-        gateSideOffset_ =
-            ops::CeilDiv(logicalGateCount, static_cast<int64_t>(VF_LEN_FP32)) * VF_LEN_FP32;
+        gateSideOffset_ = ops::CeilDiv(logicalGateCount, static_cast<int64_t>(VF_LEN_FP32)) * VF_LEN_FP32;
     } else {
-        // Preserve the established dual-axis UB layout exactly.  Dynamic batch
-        // sizing and its extra padding are single-axis-only optimizations.
+        // Dual-axis uses its fixed 64-row layout without single-axis VF padding.
         gateSideOffset_ = logicalGateCount;
     }
 
@@ -315,17 +301,17 @@ __aicore__ inline void ClaGateQuantCommonBase<xDtype, rowDataDtype, roundMode, s
     InitParams<dualAxisFlag>();
 
     // Set up Global Memory tensors
-    globalOutGm_.SetGlobalBuffer((__gm__ xDtype *)(globalOut));
-    localOutGm_.SetGlobalBuffer((__gm__ xDtype *)(localOut));
-    globalGateGm_.SetGlobalBuffer((__gm__ xDtype *)(globalGate));
-    localGateGm_.SetGlobalBuffer((__gm__ xDtype *)(localGate));
+    globalOutGm_.SetGlobalBuffer((__gm__ xDtype*)(globalOut));
+    localOutGm_.SetGlobalBuffer((__gm__ xDtype*)(localOut));
+    globalGateGm_.SetGlobalBuffer((__gm__ xDtype*)(globalGate));
+    localGateGm_.SetGlobalBuffer((__gm__ xDtype*)(localGate));
     globalOutGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
     localOutGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
-    rowDataGm_.SetGlobalBuffer((__gm__ uint8_t *)(rowData));
-    rowScaleGm_.SetGlobalBuffer((__gm__ uint8_t *)(rowScale));
+    rowDataGm_.SetGlobalBuffer((__gm__ uint8_t*)(rowData));
+    rowScaleGm_.SetGlobalBuffer((__gm__ uint8_t*)(rowScale));
     if constexpr (dualAxisFlag == TPL_DUAL_AXIS) {
-        colDataGm_.SetGlobalBuffer((__gm__ uint8_t *)(colData));
-        colScaleGm_.SetGlobalBuffer((__gm__ uint8_t *)(colScale));
+        colDataGm_.SetGlobalBuffer((__gm__ uint8_t*)(colData));
+        colScaleGm_.SetGlobalBuffer((__gm__ uint8_t*)(colScale));
     }
 
     halfBufferElemCount_ = tileRowLength_ * tileRowCount_;
@@ -343,14 +329,12 @@ __aicore__ inline void ClaGateQuantCommonBase<xDtype, rowDataDtype, roundMode, s
         // Phase 2 loads up to one complete B16 VF (128 maxima), so reserve the
         // aligned tail as well even when the logical batch is not a multiple
         // of 16 rows.
-        int64_t compactMaxExpSize =
-            ops::CeilDiv(compactScaleCount, static_cast<int64_t>(VF_LEN_B16)) * VF_LEN_B16 * sizeof(uint16_t);
+        int64_t compactMaxExpSize = ops::CeilDiv(compactScaleCount, static_cast<int64_t>(VF_LEN_B16)) * VF_LEN_B16 *
+                                    sizeof(uint16_t);
         tmpScale2BufferSize = tmpScale2BufferSize > compactMaxExpSize ? tmpScale2BufferSize : compactMaxExpSize;
     }
 
-    // Allocate queues with double buffering (DB_BUFFER=2).
-    // activationInQueue_ holds the two 64x256 activation halves (global/local).
-    // gateInQueue_ holds per-head gate scalars for global/local sides.
+    // Double-buffered global/local activation and gate input frames.
     int64_t actFrameBytes = inBufferSize * DIGIT_TWO;
     int64_t gateFrameBytes = DIGIT_TWO * gateSideOffset_ * static_cast<int64_t>(sizeof(xDtype));
     pipe_->InitBuffer(activationInQueue_, DB_BUFFER, actFrameBytes);
@@ -369,34 +353,28 @@ __aicore__ inline void ClaGateQuantCommonBase<xDtype, rowDataDtype, roundMode, s
         }
         colDataOffsetInOutQueue_ = rowDataFrameBytes;
         colScaleOffsetInOutQueue_ = rowScaleFrameBytes;
-        rowDataFrameBytes += halfBufferElemCount_;  // row_data + col_data
-        rowScaleFrameBytes += mxScale2BufferSize;   // row_scale + col_scale
+        rowDataFrameBytes += halfBufferElemCount_; // row_data + col_data
+        rowScaleFrameBytes += mxScale2BufferSize;  // row_scale + col_scale
     }
     pipe_->InitBuffer(rowDataQueue_, DB_BUFFER, rowDataFrameBytes);
     pipe_->InitBuffer(rowScaleQueue_, DB_BUFFER, rowScaleFrameBytes);
     pipe_->InitBuffer(rowScaleReciprocalBuf_, mxScale1BufferSize);
-    pipe_->InitBuffer(colScaleReciprocalBuf_, tmpScale2BufferSize); // 后续检查下这些ub大小是否正确
+    pipe_->InitBuffer(colScaleReciprocalBuf_, tmpScale2BufferSize);
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 __aicore__ inline void ClaGateQuantCommonBase<xDtype, rowDataDtype, roundMode, scaleAlg>::CopyInClaGate(
-    const TileDesc &tile)
+    const TileDesc& tile)
 {
     DataCopyPadExtParams<xDtype> pad = {false, 0, 0, 0};
     int64_t outOffset = tile.absRowStart * rowLength_ + tile.colOffset;
     int64_t rowStride = rowLength_;
     int64_t headIdx = tile.colOffset / headSize_;
 
-    // Gate first, and enqueue it on its own: the scalar gate copy is tiny and the
-    // merge consumes the gate before the activation (sigmoid runs first), so
-    // issuing and releasing it independently lets the vector start on the gate as
-    // soon as it lands instead of waiting behind the two large activation bursts.
+    // Enqueue gates independently so sigmoid can overlap the activation transfer.
     LocalTensor<xDtype> gateInput = gateInQueue_.template AllocTensor<xDtype>();
-    // The tile covers one D=256 head or one/two D=128 heads.  Copy all heads
-    // covered by a row together, preserving GM's row-major gate order in UB:
-    // [row0_head0, row0_head1, row1_head0, row1_head1, ...].  This turns a full
-    // D=128 tile from two MTE2 commands per side into one; its dedicated VF
-    // consumes the interleaved layout directly, so no UB transpose is needed.
+    // Copy all heads covered by each row in row-major order. The D=128 VF
+    // consumes this interleaved two-head layout directly.
     int64_t gateOffset = tile.absRowStart * headCount_ + headIdx;
     uint32_t headsBytes = static_cast<uint32_t>(tile.headsPerRowInBlock * sizeof(xDtype));
     DataCopyExtParams gateCopy;
@@ -431,56 +409,49 @@ __aicore__ inline void ClaGateQuantCommonBase<xDtype, rowDataDtype, roundMode, s
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__aicore__ inline void
-ClaGateQuantCommonBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeClaGateFullTile(
-    __ubuf__ xDtype *globalAddr, __ubuf__ xDtype *localAddr, __ubuf__ xDtype *globalGateAddr,
-    __ubuf__ xDtype *localGateAddr, __ubuf__ xDtype *outputAddr, uint16_t calcRows)
+__aicore__ inline void ClaGateQuantCommonBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeClaGateFullTile(
+    __ubuf__ xDtype* globalAddr, __ubuf__ xDtype* localAddr, __ubuf__ xDtype* globalGateAddr,
+    __ubuf__ xDtype* localGateAddr, __ubuf__ xDtype* outputAddr, uint16_t calcRows)
 {
     asc_vf_call<ComputeClaGateFullTileVF<xDtype, rowDataDtype, roundMode, scaleAlg>>(
         globalAddr, localAddr, globalGateAddr, localGateAddr, outputAddr, calcRows, headSize_,
-        (__ubuf__ uint8_t *)sigmoidBroadcastBuf_.Get<float>().GetPhyAddr(), gateSideOffset_);
+        (__ubuf__ uint8_t*)sigmoidBroadcastBuf_.Get<float>().GetPhyAddr(), gateSideOffset_);
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__aicore__ inline void
-ClaGateQuantCommonBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeClaGateD128TwoHeads(
-    __ubuf__ xDtype *globalAddr, __ubuf__ xDtype *localAddr, __ubuf__ xDtype *globalGateAddr,
-    __ubuf__ xDtype *localGateAddr, __ubuf__ xDtype *outputAddr, uint16_t calcRows)
+__aicore__ inline void ClaGateQuantCommonBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeClaGateD128TwoHeads(
+    __ubuf__ xDtype* globalAddr, __ubuf__ xDtype* localAddr, __ubuf__ xDtype* globalGateAddr,
+    __ubuf__ xDtype* localGateAddr, __ubuf__ xDtype* outputAddr, uint16_t calcRows)
 {
     asc_vf_call<ComputeClaGateD128TwoHeadsVF<xDtype, rowDataDtype, roundMode, scaleAlg>>(
         globalAddr, localAddr, globalGateAddr, localGateAddr, outputAddr, calcRows,
-        (__ubuf__ uint8_t *)sigmoidBroadcastBuf_.Get<float>().GetPhyAddr(), gateSideOffset_);
+        (__ubuf__ uint8_t*)sigmoidBroadcastBuf_.Get<float>().GetPhyAddr(), gateSideOffset_);
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__aicore__ inline void
-ClaGateQuantCommonBase<xDtype, rowDataDtype, roundMode, scaleAlg>::FillZero(
-    __ubuf__ xDtype *outputAddr, uint32_t elementCount)
+__aicore__ inline void ClaGateQuantCommonBase<xDtype, rowDataDtype, roundMode, scaleAlg>::FillZero(
+    __ubuf__ xDtype* outputAddr, uint32_t elementCount)
 {
-    asc_vf_call<FillZeroVF<xDtype, rowDataDtype, roundMode, scaleAlg>>(
-        outputAddr, elementCount);
+    asc_vf_call<FillZeroVF<xDtype, rowDataDtype, roundMode, scaleAlg>>(outputAddr, elementCount);
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__aicore__ inline void
-ClaGateQuantCommonBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeRowDataToFp8(
-    uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *xAddr, __ubuf__ uint16_t *rowScaleReciprocalAddr,
-    __ubuf__ uint8_t *rowDataAddr)
+__aicore__ inline void ClaGateQuantCommonBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeRowDataToFp8(
+    uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* rowScaleReciprocalAddr,
+    __ubuf__ uint8_t* rowDataAddr)
 {
-    asc_vf_call<ComputeRowDataToFp8VF<xDtype, rowDataDtype, roundMode, scaleAlg>>(
-        dataLen, blockCount, xAddr, rowScaleReciprocalAddr, rowDataAddr);
+    asc_vf_call<ComputeRowDataToFp8VF<xDtype, rowDataDtype, roundMode, scaleAlg>>(dataLen, blockCount, xAddr,
+                                                                                  rowScaleReciprocalAddr, rowDataAddr);
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__aicore__ inline void
-ClaGateQuantCommonBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeRowDataToFp4(
-    uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *xAddr, __ubuf__ uint16_t *rowScaleReciprocalAddr,
-    __ubuf__ uint8_t *rowDataAddr, uint16_t reciprocalStride)
+__aicore__ inline void ClaGateQuantCommonBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeRowDataToFp4(
+    uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* rowScaleReciprocalAddr,
+    __ubuf__ uint8_t* rowDataAddr, uint16_t reciprocalStride)
 {
     asc_vf_call<ComputeRowDataToFp4VF<xDtype, rowDataDtype, roundMode, scaleAlg>>(
         dataLen, blockCount, xAddr, rowScaleReciprocalAddr, rowDataAddr, reciprocalStride);
 }
-
 
 } // namespace ClaGateQuant
 

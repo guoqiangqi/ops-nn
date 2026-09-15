@@ -58,7 +58,7 @@ static bool IsFp4DstType(int64_t acl_dst_type)
     return acl_dst_type == ACL_DST_TYPE_FP4_E2M1 || acl_dst_type == ACL_DST_TYPE_FP4_E1M2;
 }
 
-void CheckNpuTensor(const at::Tensor &tensor, const char *name)
+void CheckNpuTensor(const at::Tensor& tensor, const char* name)
 {
     TORCH_CHECK(tensor.defined(), name, " must be defined");
     TORCH_CHECK(tensor.device().type() == at::kPrivateUse1, name, " must be on NPU device");
@@ -66,9 +66,9 @@ void CheckNpuTensor(const at::Tensor &tensor, const char *name)
 } // namespace
 
 std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> cla_gate_quant(
-    const at::Tensor &global_attn, const at::Tensor &local_attn, const at::Tensor &global_gate_logits,
-    const at::Tensor &local_gate_logits, const std::string &round_mode, int64_t scale_alg, int64_t dst_type,
-    const std::string &input_attn_layout, bool dual_axis_flag)
+    const at::Tensor& global_attn, const at::Tensor& local_attn, const at::Tensor& global_gate_logits,
+    const at::Tensor& local_gate_logits, const std::string& round_mode, int64_t scale_alg, int64_t dst_type,
+    const std::string& input_attn_layout, bool dual_axis_flag)
 {
     CheckNpuTensor(global_attn, "global_attn");
     CheckNpuTensor(local_attn, "local_attn");
@@ -125,8 +125,8 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> cla_gate_quant(
     const int64_t k = n * d;
     const int64_t data_cols = IsFp4DstType(acl_dst_type) ? k / 2 : k;
     at::Tensor row_data = at::empty({t, data_cols}, global_attn.options().dtype(data_scalar_type));
-    at::Tensor row_scale =
-        at::empty({t, (k + SPLIT_BLOCK_SIZE - 1) / SPLIT_BLOCK_SIZE, 2}, global_attn.options().dtype(at::kByte));
+    at::Tensor row_scale = at::empty({t, (k + SPLIT_BLOCK_SIZE - 1) / SPLIT_BLOCK_SIZE, 2},
+                                     global_attn.options().dtype(at::kByte));
     at::Tensor col_data;
     at::Tensor col_scale;
     at::Tensor col_data_api;
@@ -138,8 +138,8 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> cla_gate_quant(
         // Keep the returned tensors empty but do not pass them as aclTensor.
     } else {
         col_data = at::empty({t, data_cols}, global_attn.options().dtype(data_scalar_type));
-        col_scale =
-            at::empty({(t + SPLIT_BLOCK_SIZE - 1) / SPLIT_BLOCK_SIZE, k, 2}, global_attn.options().dtype(at::kByte));
+        col_scale = at::empty({(t + SPLIT_BLOCK_SIZE - 1) / SPLIT_BLOCK_SIZE, k, 2},
+                              global_attn.options().dtype(at::kByte));
         col_data_api = col_data;
         col_scale_api = col_scale;
     }
@@ -150,18 +150,14 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> cla_gate_quant(
     TensorWrapper col_scale_wrapper = {col_scale_api, ACL_FLOAT8_E8M0};
 
     // ACLNN_CMD 的 ConvertTypes 要求字符串指针作为非 const 左值传入。
-    char *round_mode_ptr = const_cast<char *>(round_mode.c_str());
-    char *input_attn_layout_ptr = const_cast<char *>(input_attn_layout.c_str());
-    ACLNN_CMD(aclnnClaGateQuant, global_attn, local_attn, global_gate_logits, local_gate_logits,
-              round_mode_ptr, scale_alg, acl_dst_type, input_attn_layout_ptr, dual_axis_flag, row_data_wrapper,
-              row_scale_wrapper, col_data_wrapper, col_scale_wrapper);
+    char* round_mode_ptr = const_cast<char*>(round_mode.c_str());
+    char* input_attn_layout_ptr = const_cast<char*>(input_attn_layout.c_str());
+    ACLNN_CMD(aclnnClaGateQuant, global_attn, local_attn, global_gate_logits, local_gate_logits, round_mode_ptr,
+              scale_alg, acl_dst_type, input_attn_layout_ptr, dual_axis_flag, row_data_wrapper, row_scale_wrapper,
+              col_data_wrapper, col_scale_wrapper);
 
     return std::make_tuple(std::move(row_data), std::move(row_scale), std::move(col_data), std::move(col_scale));
 }
 
-PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
-{
-    m.def("cla_gate_quant", &cla_gate_quant,
-          "ClaGateQuant operator on NPU");
-}
+PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) { m.def("cla_gate_quant", &cla_gate_quant, "ClaGateQuant operator on NPU"); }
 } // namespace op_api

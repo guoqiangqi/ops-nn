@@ -10,13 +10,10 @@
 
 /*!
  * \file compute.h
- * \brief ClaGateQuant A5 (ascend950) 向量函数（Vector Function / __simd_vf__ + Reg RegTensor）。
+ * \brief Register-level vector functions for ClaGateQuant on Ascend 950.
  *
- * 本文件只承载寄存器级向量计算：所有函数均为 __simd_vf__ 自由函数，只使用 UB 地址
- * （__ubuf__ T*）与标量入参，不访问类成员、不做 GM/UB 搬运与同步；由调度层通过
- * asc_vf_call<XxxVF<T...>>(...) 调用。
- *
- * 依赖常量与 cast trait 由调用方（cla_gate_quant_common.h）先行提供。
+ * These __simd_vf__ functions operate on UB addresses and scalar arguments.
+ * GM transfers, synchronization, and dispatch are handled by the caller.
  */
 #ifndef OPS_NN_CLA_GATE_QUANT_ARCH35_VF_COMPUTE_H
 #define OPS_NN_CLA_GATE_QUANT_ARCH35_VF_COMPUTE_H
@@ -28,10 +25,10 @@ namespace ClaGateQuant {
 using namespace AscendC;
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__simd_vf__ inline void ComputeClaGateFullTileVF(
-    __ubuf__ xDtype *globalAddr, __ubuf__ xDtype *localAddr, __ubuf__ xDtype *globalGateAddr,
-    __ubuf__ xDtype *localGateAddr, __ubuf__ xDtype *outputAddr, uint16_t calcRows, int64_t headSize,
-    __ubuf__ uint8_t *sigmoidBroadcastAddr, int64_t gateSideOffset)
+__simd_vf__ inline void ComputeClaGateFullTileVF(__ubuf__ xDtype* globalAddr, __ubuf__ xDtype* localAddr,
+                                                 __ubuf__ xDtype* globalGateAddr, __ubuf__ xDtype* localGateAddr,
+                                                 __ubuf__ xDtype* outputAddr, uint16_t calcRows, int64_t headSize,
+                                                 __ubuf__ uint8_t* sigmoidBroadcastAddr, int64_t gateSideOffset)
 {
     uint16_t vfsPerHead = static_cast<uint16_t>(headSize / VF_LEN_FP32);
 
@@ -41,9 +38,9 @@ __simd_vf__ inline void ComputeClaGateFullTileVF(
     Reg::RegTensor<float> globalRegF, localRegF, outputRegF;
     Reg::MaskReg allMask = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
     // Sigmoid scratch stores FP32 values. Keep global/local regions separated.
-    __ubuf__ uint8_t *sigmoidBytes = (__ubuf__ uint8_t *)sigmoidBroadcastAddr;
-    __ubuf__ float *globalSigmoidUb = (__ubuf__ float *)sigmoidBytes;
-    __ubuf__ float *localSigmoidUb = (__ubuf__ float *)(sigmoidBytes + gateSideOffset * sizeof(float));
+    __ubuf__ uint8_t* sigmoidBytes = (__ubuf__ uint8_t*)sigmoidBroadcastAddr;
+    __ubuf__ float* globalSigmoidUb = (__ubuf__ float*)sigmoidBytes;
+    __ubuf__ float* localSigmoidUb = (__ubuf__ float*)(sigmoidBytes + gateSideOffset * sizeof(float));
 
     // This fallback handles one head only; full D=128 two-head tiles are
     // dispatched to ComputeClaGateD128TwoHeads by the dual-axis caller.
@@ -87,10 +84,10 @@ __simd_vf__ inline void ComputeClaGateFullTileVF(
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__simd_vf__ inline void ComputeClaGateD128TwoHeadsVF(
-    __ubuf__ xDtype *globalAddr, __ubuf__ xDtype *localAddr, __ubuf__ xDtype *globalGateAddr,
-    __ubuf__ xDtype *localGateAddr, __ubuf__ xDtype *outputAddr, uint16_t calcRows,
-    __ubuf__ uint8_t *sigmoidBroadcastAddr, int64_t gateSideOffset)
+__simd_vf__ inline void ComputeClaGateD128TwoHeadsVF(__ubuf__ xDtype* globalAddr, __ubuf__ xDtype* localAddr,
+                                                     __ubuf__ xDtype* globalGateAddr, __ubuf__ xDtype* localGateAddr,
+                                                     __ubuf__ xDtype* outputAddr, uint16_t calcRows,
+                                                     __ubuf__ uint8_t* sigmoidBroadcastAddr, int64_t gateSideOffset)
 {
     Reg::RegTensor<xDtype> globalReg0, localReg0, globalReg1, localReg1;
     Reg::RegTensor<xDtype> globalGateReg, localGateReg, outputReg0, outputReg1;
@@ -100,9 +97,9 @@ __simd_vf__ inline void ComputeClaGateD128TwoHeadsVF(
     Reg::RegTensor<float> globalRegF0, localRegF0, outputRegF0;
     Reg::RegTensor<float> globalRegF1, localRegF1, outputRegF1;
     Reg::MaskReg allMask = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
-    __ubuf__ uint8_t *sigmoidBytes = (__ubuf__ uint8_t *)sigmoidBroadcastAddr;
-    __ubuf__ float *globalSigmoidUb = (__ubuf__ float *)sigmoidBytes;
-    __ubuf__ float *localSigmoidUb = (__ubuf__ float *)(sigmoidBytes + gateSideOffset * sizeof(float));
+    __ubuf__ uint8_t* sigmoidBytes = (__ubuf__ uint8_t*)sigmoidBroadcastAddr;
+    __ubuf__ float* globalSigmoidUb = (__ubuf__ float*)sigmoidBytes;
+    __ubuf__ float* localSigmoidUb = (__ubuf__ float*)(sigmoidBytes + gateSideOffset * sizeof(float));
 
     // Gate input is interleaved by row.  Two 64-value VFs cover the 128 gate
     // scalars of a full 64-row tile; keeping the sigmoid output interleaved lets
@@ -136,20 +133,20 @@ __simd_vf__ inline void ComputeClaGateD128TwoHeadsVF(
 
         constexpr uint16_t d128VfsPerHead = static_cast<uint16_t>(D128_HEAD_ELEMS / VF_LEN_FP32);
         uint32_t rowOffset = static_cast<uint32_t>(row) * ONCE_ROW_LEN;
-        __ubuf__ xDtype *globalHead0 = globalAddr + rowOffset;
-        __ubuf__ xDtype *globalHead1 = globalHead0 + D128_HEAD_ELEMS;
-        __ubuf__ xDtype *localHead0 = localAddr + rowOffset;
-        __ubuf__ xDtype *localHead1 = localHead0 + D128_HEAD_ELEMS;
-        __ubuf__ xDtype *outputHead0 = outputAddr + rowOffset;
-        __ubuf__ xDtype *outputHead1 = outputHead0 + D128_HEAD_ELEMS;
+        __ubuf__ xDtype* globalHead0 = globalAddr + rowOffset;
+        __ubuf__ xDtype* globalHead1 = globalHead0 + D128_HEAD_ELEMS;
+        __ubuf__ xDtype* localHead0 = localAddr + rowOffset;
+        __ubuf__ xDtype* localHead1 = localHead0 + D128_HEAD_ELEMS;
+        __ubuf__ xDtype* outputHead0 = outputAddr + rowOffset;
+        __ubuf__ xDtype* outputHead1 = outputHead0 + D128_HEAD_ELEMS;
         for (uint16_t vf = 0; vf < d128VfsPerHead; ++vf) {
             uint32_t vfOffset = static_cast<uint32_t>(vf) * VF_LEN_FP32;
-            __ubuf__ xDtype *globalVf0 = globalHead0 + vfOffset;
-            __ubuf__ xDtype *globalVf1 = globalHead1 + vfOffset;
-            __ubuf__ xDtype *localVf0 = localHead0 + vfOffset;
-            __ubuf__ xDtype *localVf1 = localHead1 + vfOffset;
-            __ubuf__ xDtype *outputVf0 = outputHead0 + vfOffset;
-            __ubuf__ xDtype *outputVf1 = outputHead1 + vfOffset;
+            __ubuf__ xDtype* globalVf0 = globalHead0 + vfOffset;
+            __ubuf__ xDtype* globalVf1 = globalHead1 + vfOffset;
+            __ubuf__ xDtype* localVf0 = localHead0 + vfOffset;
+            __ubuf__ xDtype* localVf1 = localHead1 + vfOffset;
+            __ubuf__ xDtype* outputVf0 = outputHead0 + vfOffset;
+            __ubuf__ xDtype* outputVf1 = outputHead1 + vfOffset;
 
             Reg::LoadAlign<xDtype, Reg::LoadDist::DIST_UNPACK_B16>(globalReg0, globalVf0);
             Reg::LoadAlign<xDtype, Reg::LoadDist::DIST_UNPACK_B16>(globalReg1, globalVf1);
@@ -176,8 +173,7 @@ __simd_vf__ inline void ComputeClaGateD128TwoHeadsVF(
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__simd_vf__ inline void FillZeroVF(
-    __ubuf__ xDtype *outputAddr, uint32_t elementCount)
+__simd_vf__ inline void FillZeroVF(__ubuf__ xDtype* outputAddr, uint32_t elementCount)
 {
     uint16_t iterations = static_cast<uint16_t>((elementCount + VF_LEN_B16 - 1) / VF_LEN_B16);
     uint32_t remainingElements = elementCount;
@@ -193,9 +189,8 @@ __simd_vf__ inline void FillZeroVF(
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__simd_vf__ inline void ComputeRowDataToFp8VF(
-    uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *xAddr, __ubuf__ uint16_t *rowScaleReciprocalAddr,
-    __ubuf__ uint8_t *rowDataAddr)
+__simd_vf__ inline void ComputeRowDataToFp8VF(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
+                                              __ubuf__ uint16_t* rowScaleReciprocalAddr, __ubuf__ uint8_t* rowDataAddr)
 {
     Reg::MaskReg maskAll = Reg::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
     Reg::MaskReg maskAllB8 = Reg::CreateMask<uint8_t, Reg::MaskPattern::ALL>();
@@ -215,16 +210,16 @@ __simd_vf__ inline void ComputeRowDataToFp8VF(
     Reg::RegTensor<rowDataDtype> oddOneFp8;
 
     for (uint16_t i = 0; i < blockCount; i++) {
-        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
-            evenData, oddData, xAddr, ONCE_ROW_LEN);
+        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(evenData, oddData,
+                                                                                                   xAddr, ONCE_ROW_LEN);
         Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_E2B_B16>(
             scaleForMulFP16, rowScaleReciprocalAddr, ROW_SCALE_RECIPROCAL_ROW_ELEMS);
 
         if constexpr (IsSameType<xDtype, half>::value) {
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(evenZeroFp32, evenData, maskAll);
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(evenOneFp32, evenData, maskAll);
-            Reg::Cast<float, bfloat16_t, CAST_X_TO_FP32_ZERO>(
-                scaleForMulFP32, (Reg::RegTensor<bfloat16_t> &)scaleForMulFP16, maskAll);
+            Reg::Cast<float, bfloat16_t, CAST_X_TO_FP32_ZERO>(scaleForMulFP32,
+                                                              (Reg::RegTensor<bfloat16_t>&)scaleForMulFP16, maskAll);
 
             Reg::Mul(evenZeroFp32, evenZeroFp32, scaleForMulFP32, maskAll);
             Reg::Mul(evenOneFp32, evenOneFp32, scaleForMulFP32, maskAll);
@@ -234,8 +229,8 @@ __simd_vf__ inline void ComputeRowDataToFp8VF(
             Reg::Mul(oddZeroFp32, oddZeroFp32, scaleForMulFP32, maskAll);
             Reg::Mul(oddOneFp32, oddOneFp32, scaleForMulFP32, maskAll);
         } else {
-            Reg::Mul(evenData, evenData, (Reg::RegTensor<xDtype> &)scaleForMulFP16, maskAll);
-            Reg::Mul(oddData, oddData, (Reg::RegTensor<xDtype> &)scaleForMulFP16, maskAll);
+            Reg::Mul(evenData, evenData, (Reg::RegTensor<xDtype>&)scaleForMulFP16, maskAll);
+            Reg::Mul(oddData, oddData, (Reg::RegTensor<xDtype>&)scaleForMulFP16, maskAll);
 
             AscendC::Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(evenZeroFp32, evenData, maskAll);
             AscendC::Reg::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(evenOneFp32, evenData, maskAll);
@@ -247,25 +242,25 @@ __simd_vf__ inline void ComputeRowDataToFp8VF(
         AscendC::Reg::Cast<rowDataDtype, float, CAST_32_TO_81>(oddZeroFp8, oddZeroFp32, maskAll);
         AscendC::Reg::Cast<rowDataDtype, float, CAST_32_TO_83>(oddOneFp8, oddOneFp32, maskAll);
 
-        AscendC::Reg::Add((AscendC::Reg::RegTensor<uint8_t> &)evenZeroFp8,
-                          (AscendC::Reg::RegTensor<uint8_t> &)evenZeroFp8,
-                          (AscendC::Reg::RegTensor<uint8_t> &)evenOneFp8, maskAllB8);
-        AscendC::Reg::Add((AscendC::Reg::RegTensor<uint8_t> &)evenZeroFp8,
-                          (AscendC::Reg::RegTensor<uint8_t> &)evenZeroFp8,
-                          (AscendC::Reg::RegTensor<uint8_t> &)oddZeroFp8, maskAllB8);
-        AscendC::Reg::Add((AscendC::Reg::RegTensor<uint8_t> &)evenZeroFp8,
-                          (AscendC::Reg::RegTensor<uint8_t> &)evenZeroFp8,
-                          (AscendC::Reg::RegTensor<uint8_t> &)oddOneFp8, maskAllB8);
+        AscendC::Reg::Add((AscendC::Reg::RegTensor<uint8_t>&)evenZeroFp8,
+                          (AscendC::Reg::RegTensor<uint8_t>&)evenZeroFp8, (AscendC::Reg::RegTensor<uint8_t>&)evenOneFp8,
+                          maskAllB8);
+        AscendC::Reg::Add((AscendC::Reg::RegTensor<uint8_t>&)evenZeroFp8,
+                          (AscendC::Reg::RegTensor<uint8_t>&)evenZeroFp8, (AscendC::Reg::RegTensor<uint8_t>&)oddZeroFp8,
+                          maskAllB8);
+        AscendC::Reg::Add((AscendC::Reg::RegTensor<uint8_t>&)evenZeroFp8,
+                          (AscendC::Reg::RegTensor<uint8_t>&)evenZeroFp8, (AscendC::Reg::RegTensor<uint8_t>&)oddOneFp8,
+                          maskAllB8);
         AscendC::Reg::StoreAlign<uint8_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
                                  AscendC::Reg::StoreDist::DIST_NORM_B8>(
-            rowDataAddr, (AscendC::Reg::RegTensor<uint8_t> &)evenZeroFp8, ONCE_ROW_LEN, maskAllB8);
+            rowDataAddr, (AscendC::Reg::RegTensor<uint8_t>&)evenZeroFp8, ONCE_ROW_LEN, maskAllB8);
     }
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__simd_vf__ inline void ComputeRowDataToFp4VF(
-    uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *xAddr, __ubuf__ uint16_t *rowScaleReciprocalAddr,
-    __ubuf__ uint8_t *rowDataAddr, uint16_t reciprocalStride)
+__simd_vf__ inline void ComputeRowDataToFp4VF(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
+                                              __ubuf__ uint16_t* rowScaleReciprocalAddr, __ubuf__ uint8_t* rowDataAddr,
+                                              uint16_t reciprocalStride)
 {
     static constexpr Reg::CastTrait castTraitBF16toFp4 = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
                                                           Reg::MaskMergeMode::ZEROING, roundMode};
@@ -295,14 +290,14 @@ __simd_vf__ inline void ComputeRowDataToFp4VF(
     Reg::RegTensor<rowDataDtype> oddFp4;
 
     for (uint16_t i = 0; i < blockCount; i++) {
-        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
-            evenData, oddData, xAddr, ONCE_ROW_LEN);
+        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(evenData, oddData,
+                                                                                                   xAddr, ONCE_ROW_LEN);
         Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_E2B_B16>(
             scaleForMulFP16, rowScaleReciprocalAddr, reciprocalStride);
 
         if constexpr (IsSameType<xDtype, half>::value) {
             Reg::Cast<float, bfloat16_t, CAST_X_TO_FP32_ZERO>(
-                scaleForMulZeroFP32, (Reg::RegTensor<bfloat16_t> &)scaleForMulFP16, dataMaskB16);
+                scaleForMulZeroFP32, (Reg::RegTensor<bfloat16_t>&)scaleForMulFP16, dataMaskB16);
 
             // evenData cast to fp32 and multiply by 1/scale
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(evenZeroFp32, evenData, dataMaskB16);
@@ -323,7 +318,8 @@ __simd_vf__ inline void ComputeRowDataToFp4VF(
 
                 Reg::Duplicate(negZero, NEG_ZERO);
 
-                Reg::Compare<int32_t, CMPMODE::EQ>(negInfMask, (Reg::RegTensor<int32_t> &)evenZeroFp32, negZero, pregAll32);
+                Reg::Compare<int32_t, CMPMODE::EQ>(negInfMask, (Reg::RegTensor<int32_t>&)evenZeroFp32, negZero,
+                                                   pregAll32);
                 if constexpr (IsSameType<rowDataDtype, fp4x2_e1m2_t>::value) {
                     // E1M2: multiply by 4, truncate, divide by 4
                     Reg::Muls(evenZeroFp32, evenZeroFp32, FOUR, pregAll32);
@@ -333,7 +329,7 @@ __simd_vf__ inline void ComputeRowDataToFp4VF(
                 } else {
                     // E2M1: bit-level exponent manipulation for correct rounding
                     Reg::Duplicate(maxExpFP32, MAX_EXP_FOR_FP32);
-                    Reg::And(exp0FP32, (Reg::RegTensor<int32_t> &)evenZeroFp32, maxExpFP32, pregAll32);
+                    Reg::And(exp0FP32, (Reg::RegTensor<int32_t>&)evenZeroFp32, maxExpFP32, pregAll32);
                     Reg::ShiftRights(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
                     Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS_NEG, pregAll32);
                     Reg::Maxs(exp0FP32, exp0FP32, 0, pregAll32);
@@ -342,19 +338,19 @@ __simd_vf__ inline void ComputeRowDataToFp4VF(
                     Reg::Adds(exp1FP32, exp1FP32, FP32_BIAS, pregAll32);
                     Reg::ShiftLefts(exp1FP32, exp1FP32, SHR_NUM_FOR_FP32, pregAll32);
 
-                    Reg::Mul(evenZeroFp32, evenZeroFp32, (Reg::RegTensor<float> &)exp1FP32, pregAll32);
+                    Reg::Mul(evenZeroFp32, evenZeroFp32, (Reg::RegTensor<float>&)exp1FP32, pregAll32);
                     Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS, pregAll32);
                     Reg::ShiftLefts(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
                     Reg::Compares<float, CMPMODE::LT>(specialMask, evenZeroFp32, 0, pregAll32);
                     Reg::Truncate<float, roundMode>(evenZeroFp32, evenZeroFp32, pregAll32);
-                    Reg::Mul(evenZeroFp32, evenZeroFp32, (Reg::RegTensor<float> &)exp0FP32, pregAll32);
+                    Reg::Mul(evenZeroFp32, evenZeroFp32, (Reg::RegTensor<float>&)exp0FP32, pregAll32);
                 }
                 // Handle negative zero
                 Reg::Compares<float, CMPMODE::EQ>(zeroMask, evenZeroFp32, 0, pregAll32);
                 Reg::And(zeroMask, specialMask, zeroMask, pregAll32);
                 Reg::Or(zeroMask, negInfMask, zeroMask, pregAll32);
-                Reg::Select<int32_t>((Reg::RegTensor<int32_t> &)evenZeroFp32, negZero, (Reg::RegTensor<int32_t> &)evenZeroFp32, zeroMask);
-
+                Reg::Select<int32_t>((Reg::RegTensor<int32_t>&)evenZeroFp32, negZero,
+                                     (Reg::RegTensor<int32_t>&)evenZeroFp32, zeroMask);
             }
             {
                 Reg::MaskReg pregAll32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
@@ -369,7 +365,8 @@ __simd_vf__ inline void ComputeRowDataToFp4VF(
 
                 Reg::Duplicate(negZero, NEG_ZERO);
 
-                Reg::Compare<int32_t, CMPMODE::EQ>(negInfMask, (Reg::RegTensor<int32_t> &)evenOneFp32, negZero, pregAll32);
+                Reg::Compare<int32_t, CMPMODE::EQ>(negInfMask, (Reg::RegTensor<int32_t>&)evenOneFp32, negZero,
+                                                   pregAll32);
                 if constexpr (IsSameType<rowDataDtype, fp4x2_e1m2_t>::value) {
                     // E1M2: multiply by 4, truncate, divide by 4
                     Reg::Muls(evenOneFp32, evenOneFp32, FOUR, pregAll32);
@@ -379,7 +376,7 @@ __simd_vf__ inline void ComputeRowDataToFp4VF(
                 } else {
                     // E2M1: bit-level exponent manipulation for correct rounding
                     Reg::Duplicate(maxExpFP32, MAX_EXP_FOR_FP32);
-                    Reg::And(exp0FP32, (Reg::RegTensor<int32_t> &)evenOneFp32, maxExpFP32, pregAll32);
+                    Reg::And(exp0FP32, (Reg::RegTensor<int32_t>&)evenOneFp32, maxExpFP32, pregAll32);
                     Reg::ShiftRights(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
                     Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS_NEG, pregAll32);
                     Reg::Maxs(exp0FP32, exp0FP32, 0, pregAll32);
@@ -388,26 +385,26 @@ __simd_vf__ inline void ComputeRowDataToFp4VF(
                     Reg::Adds(exp1FP32, exp1FP32, FP32_BIAS, pregAll32);
                     Reg::ShiftLefts(exp1FP32, exp1FP32, SHR_NUM_FOR_FP32, pregAll32);
 
-                    Reg::Mul(evenOneFp32, evenOneFp32, (Reg::RegTensor<float> &)exp1FP32, pregAll32);
+                    Reg::Mul(evenOneFp32, evenOneFp32, (Reg::RegTensor<float>&)exp1FP32, pregAll32);
                     Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS, pregAll32);
                     Reg::ShiftLefts(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
                     Reg::Compares<float, CMPMODE::LT>(specialMask, evenOneFp32, 0, pregAll32);
                     Reg::Truncate<float, roundMode>(evenOneFp32, evenOneFp32, pregAll32);
-                    Reg::Mul(evenOneFp32, evenOneFp32, (Reg::RegTensor<float> &)exp0FP32, pregAll32);
+                    Reg::Mul(evenOneFp32, evenOneFp32, (Reg::RegTensor<float>&)exp0FP32, pregAll32);
                 }
                 // Handle negative zero
                 Reg::Compares<float, CMPMODE::EQ>(zeroMask, evenOneFp32, 0, pregAll32);
                 Reg::And(zeroMask, specialMask, zeroMask, pregAll32);
                 Reg::Or(zeroMask, negInfMask, zeroMask, pregAll32);
-                Reg::Select<int32_t>((Reg::RegTensor<int32_t> &)evenOneFp32, negZero, (Reg::RegTensor<int32_t> &)evenOneFp32, zeroMask);
-
+                Reg::Select<int32_t>((Reg::RegTensor<int32_t>&)evenOneFp32, negZero,
+                                     (Reg::RegTensor<int32_t>&)evenOneFp32, zeroMask);
             }
             Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(evenZeroBf16, evenZeroFp32, dataMaskB32);
             Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(evenOneBf16, evenOneFp32, dataMaskB32);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t> &)evenZeroBf16,
-                                                                    (Reg::RegTensor<uint32_t> &)evenZeroBf16);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t> &)evenOneBf16,
-                                                                    (Reg::RegTensor<uint32_t> &)evenOneBf16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)evenZeroBf16,
+                                                                    (Reg::RegTensor<uint32_t>&)evenZeroBf16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)evenOneBf16,
+                                                                    (Reg::RegTensor<uint32_t>&)evenOneBf16);
             Reg::Interleave(evenZeroBf16, evenOneBf16, evenZeroBf16, evenOneBf16);
 
             // oddData cast to fp32 and multiply by 1/scale
@@ -429,7 +426,8 @@ __simd_vf__ inline void ComputeRowDataToFp4VF(
 
                 Reg::Duplicate(negZero, NEG_ZERO);
 
-                Reg::Compare<int32_t, CMPMODE::EQ>(negInfMask, (Reg::RegTensor<int32_t> &)oddZeroFp32, negZero, pregAll32);
+                Reg::Compare<int32_t, CMPMODE::EQ>(negInfMask, (Reg::RegTensor<int32_t>&)oddZeroFp32, negZero,
+                                                   pregAll32);
                 if constexpr (IsSameType<rowDataDtype, fp4x2_e1m2_t>::value) {
                     // E1M2: multiply by 4, truncate, divide by 4
                     Reg::Muls(oddZeroFp32, oddZeroFp32, FOUR, pregAll32);
@@ -439,7 +437,7 @@ __simd_vf__ inline void ComputeRowDataToFp4VF(
                 } else {
                     // E2M1: bit-level exponent manipulation for correct rounding
                     Reg::Duplicate(maxExpFP32, MAX_EXP_FOR_FP32);
-                    Reg::And(exp0FP32, (Reg::RegTensor<int32_t> &)oddZeroFp32, maxExpFP32, pregAll32);
+                    Reg::And(exp0FP32, (Reg::RegTensor<int32_t>&)oddZeroFp32, maxExpFP32, pregAll32);
                     Reg::ShiftRights(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
                     Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS_NEG, pregAll32);
                     Reg::Maxs(exp0FP32, exp0FP32, 0, pregAll32);
@@ -448,19 +446,19 @@ __simd_vf__ inline void ComputeRowDataToFp4VF(
                     Reg::Adds(exp1FP32, exp1FP32, FP32_BIAS, pregAll32);
                     Reg::ShiftLefts(exp1FP32, exp1FP32, SHR_NUM_FOR_FP32, pregAll32);
 
-                    Reg::Mul(oddZeroFp32, oddZeroFp32, (Reg::RegTensor<float> &)exp1FP32, pregAll32);
+                    Reg::Mul(oddZeroFp32, oddZeroFp32, (Reg::RegTensor<float>&)exp1FP32, pregAll32);
                     Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS, pregAll32);
                     Reg::ShiftLefts(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
                     Reg::Compares<float, CMPMODE::LT>(specialMask, oddZeroFp32, 0, pregAll32);
                     Reg::Truncate<float, roundMode>(oddZeroFp32, oddZeroFp32, pregAll32);
-                    Reg::Mul(oddZeroFp32, oddZeroFp32, (Reg::RegTensor<float> &)exp0FP32, pregAll32);
+                    Reg::Mul(oddZeroFp32, oddZeroFp32, (Reg::RegTensor<float>&)exp0FP32, pregAll32);
                 }
                 // Handle negative zero
                 Reg::Compares<float, CMPMODE::EQ>(zeroMask, oddZeroFp32, 0, pregAll32);
                 Reg::And(zeroMask, specialMask, zeroMask, pregAll32);
                 Reg::Or(zeroMask, negInfMask, zeroMask, pregAll32);
-                Reg::Select<int32_t>((Reg::RegTensor<int32_t> &)oddZeroFp32, negZero, (Reg::RegTensor<int32_t> &)oddZeroFp32, zeroMask);
-
+                Reg::Select<int32_t>((Reg::RegTensor<int32_t>&)oddZeroFp32, negZero,
+                                     (Reg::RegTensor<int32_t>&)oddZeroFp32, zeroMask);
             }
             {
                 Reg::MaskReg pregAll32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
@@ -475,7 +473,8 @@ __simd_vf__ inline void ComputeRowDataToFp4VF(
 
                 Reg::Duplicate(negZero, NEG_ZERO);
 
-                Reg::Compare<int32_t, CMPMODE::EQ>(negInfMask, (Reg::RegTensor<int32_t> &)oddOneFp32, negZero, pregAll32);
+                Reg::Compare<int32_t, CMPMODE::EQ>(negInfMask, (Reg::RegTensor<int32_t>&)oddOneFp32, negZero,
+                                                   pregAll32);
                 if constexpr (IsSameType<rowDataDtype, fp4x2_e1m2_t>::value) {
                     // E1M2: multiply by 4, truncate, divide by 4
                     Reg::Muls(oddOneFp32, oddOneFp32, FOUR, pregAll32);
@@ -485,7 +484,7 @@ __simd_vf__ inline void ComputeRowDataToFp4VF(
                 } else {
                     // E2M1: bit-level exponent manipulation for correct rounding
                     Reg::Duplicate(maxExpFP32, MAX_EXP_FOR_FP32);
-                    Reg::And(exp0FP32, (Reg::RegTensor<int32_t> &)oddOneFp32, maxExpFP32, pregAll32);
+                    Reg::And(exp0FP32, (Reg::RegTensor<int32_t>&)oddOneFp32, maxExpFP32, pregAll32);
                     Reg::ShiftRights(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
                     Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS_NEG, pregAll32);
                     Reg::Maxs(exp0FP32, exp0FP32, 0, pregAll32);
@@ -494,26 +493,26 @@ __simd_vf__ inline void ComputeRowDataToFp4VF(
                     Reg::Adds(exp1FP32, exp1FP32, FP32_BIAS, pregAll32);
                     Reg::ShiftLefts(exp1FP32, exp1FP32, SHR_NUM_FOR_FP32, pregAll32);
 
-                    Reg::Mul(oddOneFp32, oddOneFp32, (Reg::RegTensor<float> &)exp1FP32, pregAll32);
+                    Reg::Mul(oddOneFp32, oddOneFp32, (Reg::RegTensor<float>&)exp1FP32, pregAll32);
                     Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS, pregAll32);
                     Reg::ShiftLefts(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
                     Reg::Compares<float, CMPMODE::LT>(specialMask, oddOneFp32, 0, pregAll32);
                     Reg::Truncate<float, roundMode>(oddOneFp32, oddOneFp32, pregAll32);
-                    Reg::Mul(oddOneFp32, oddOneFp32, (Reg::RegTensor<float> &)exp0FP32, pregAll32);
+                    Reg::Mul(oddOneFp32, oddOneFp32, (Reg::RegTensor<float>&)exp0FP32, pregAll32);
                 }
                 // Handle negative zero
                 Reg::Compares<float, CMPMODE::EQ>(zeroMask, oddOneFp32, 0, pregAll32);
                 Reg::And(zeroMask, specialMask, zeroMask, pregAll32);
                 Reg::Or(zeroMask, negInfMask, zeroMask, pregAll32);
-                Reg::Select<int32_t>((Reg::RegTensor<int32_t> &)oddOneFp32, negZero, (Reg::RegTensor<int32_t> &)oddOneFp32, zeroMask);
-
+                Reg::Select<int32_t>((Reg::RegTensor<int32_t>&)oddOneFp32, negZero,
+                                     (Reg::RegTensor<int32_t>&)oddOneFp32, zeroMask);
             }
             Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(oddZeroBf16, oddZeroFp32, dataMaskB32);
             Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(oddOneBf16, oddOneFp32, dataMaskB32);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t> &)oddZeroBf16,
-                                                                    (Reg::RegTensor<uint32_t> &)oddZeroBf16);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t> &)oddOneBf16,
-                                                                    (Reg::RegTensor<uint32_t> &)oddOneBf16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)oddZeroBf16,
+                                                                    (Reg::RegTensor<uint32_t>&)oddZeroBf16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)oddOneBf16,
+                                                                    (Reg::RegTensor<uint32_t>&)oddOneBf16);
             Reg::Interleave(oddZeroBf16, oddOneBf16, oddZeroBf16, oddOneBf16);
 
             // Interleave evenData and oddData, then cast to FP4
@@ -522,24 +521,24 @@ __simd_vf__ inline void ComputeRowDataToFp4VF(
             Reg::Cast<rowDataDtype, bfloat16_t, castTraitBF16toFp4>(oddFp4, oddZeroBf16, dataMaskB16);
         } else {
             // BF16 input path
-            Reg::Mul(evenData, evenData, (Reg::RegTensor<xDtype> &)scaleForMulFP16, dataMaskB16);
-            Reg::Mul(oddData, oddData, (Reg::RegTensor<xDtype> &)scaleForMulFP16, dataMaskB16);
+            Reg::Mul(evenData, evenData, (Reg::RegTensor<xDtype>&)scaleForMulFP16, dataMaskB16);
+            Reg::Mul(oddData, oddData, (Reg::RegTensor<xDtype>&)scaleForMulFP16, dataMaskB16);
             Reg::Interleave(evenData, oddData, evenData, oddData);
             Reg::Cast<rowDataDtype, xDtype, castTraitBF16toFp4>(evenFp4, evenData, dataMaskB16);
             Reg::Cast<rowDataDtype, xDtype, castTraitBF16toFp4>(oddFp4, oddData, dataMaskB16);
         }
 
         Reg::StoreAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::StoreDist::DIST_PACK4_B32>(
-            rowDataAddr, (Reg::RegTensor<uint8_t> &)evenFp4, OUT_ELE_NUM_ONE_BLK, dataMaskB8);
+            rowDataAddr, (Reg::RegTensor<uint8_t>&)evenFp4, OUT_ELE_NUM_ONE_BLK, dataMaskB8);
         Reg::StoreAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::StoreDist::DIST_PACK4_B32>(
-            rowDataAddr, (Reg::RegTensor<uint8_t> &)oddFp4, OUT_ELE_NUM_ONE_BLK, dataMaskB8);
+            rowDataAddr, (Reg::RegTensor<uint8_t>&)oddFp4, OUT_ELE_NUM_ONE_BLK, dataMaskB8);
     }
     return;
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__simd_vf__ inline void ComputeInterleaveVF(
-    __ubuf__ uint8_t *dstAddr, __ubuf__ uint8_t *src0Addr, __ubuf__ uint8_t *src1Addr)
+__simd_vf__ inline void ComputeInterleaveVF(__ubuf__ uint8_t* dstAddr, __ubuf__ uint8_t* src0Addr,
+                                            __ubuf__ uint8_t* src1Addr)
 {
     Reg::RegTensor<uint8_t> src0Reg;
     Reg::RegTensor<uint8_t> src1Reg;
@@ -550,10 +549,10 @@ __simd_vf__ inline void ComputeInterleaveVF(
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__simd_vf__ inline void ComputeScaleOcpVF(
-    uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *xAddr, __ubuf__ uint8_t *rowScaleAddr,
-    __ubuf__ uint16_t *rowScaleReciprocalAddr, __ubuf__ uint8_t *colScaleAddr,
-    __ubuf__ uint16_t *colScaleReciprocalAddr, int64_t outputDtypeMaxExpIn)
+__simd_vf__ inline void ComputeScaleOcpVF(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
+                                          __ubuf__ uint8_t* rowScaleAddr, __ubuf__ uint16_t* rowScaleReciprocalAddr,
+                                          __ubuf__ uint8_t* colScaleAddr, __ubuf__ uint16_t* colScaleReciprocalAddr,
+                                          int64_t outputDtypeMaxExpIn)
 {
     uint16_t outputDtypeMaxExp = outputDtypeMaxExpIn;
 
@@ -605,19 +604,19 @@ __simd_vf__ inline void ComputeScaleOcpVF(
 
     for (uint16_t i = 0; i < blockCount; i++) {
         // Interleaved load: splits blockW bf16/fp16 elements into even/odd halves
-        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
-            evenData, oddData, xAddr, ONCE_ROW_LEN);
+        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(evenData, oddData,
+                                                                                                   xAddr, ONCE_ROW_LEN);
         if constexpr (IsSameType<xDtype, half>::value) {
             // CAST_TRUNC preserves FP16 Inf/NaN as a BF16 all-ones exponent,
             // so the exponent can be extracted directly after conversion.
             Reg::Cast<bfloat16_t, xDtype, CAST_HALF_TO_BF16>(evenBf16, evenData, maskAll);
             Reg::Cast<bfloat16_t, xDtype, CAST_HALF_TO_BF16>(oddBf16, oddData, maskAll);
-            Reg::And(evenExpBf16, (Reg::RegTensor<uint16_t> &)evenBf16, expMaskBF16, maskAll);
-            Reg::And(oddExpBf16, (Reg::RegTensor<uint16_t> &)oddBf16, expMaskBF16, maskAll);
+            Reg::And(evenExpBf16, (Reg::RegTensor<uint16_t>&)evenBf16, expMaskBF16, maskAll);
+            Reg::And(oddExpBf16, (Reg::RegTensor<uint16_t>&)oddBf16, expMaskBF16, maskAll);
         } else {
             // BF16 path: extract exponent bits directly
-            Reg::And(evenExpBf16, (Reg::RegTensor<uint16_t> &)evenData, expMaskBF16, maskAll);
-            Reg::And(oddExpBf16, (Reg::RegTensor<uint16_t> &)oddData, expMaskBF16, maskAll);
+            Reg::And(evenExpBf16, (Reg::RegTensor<uint16_t>&)evenData, expMaskBF16, maskAll);
+            Reg::And(oddExpBf16, (Reg::RegTensor<uint16_t>&)oddData, expMaskBF16, maskAll);
         }
 
         // axis=-1: max of adjacent pair exponents
@@ -652,8 +651,8 @@ __simd_vf__ inline void ComputeScaleOcpVF(
         Reg::Select<uint16_t>(reversedShareExp1, reversedShareExp1, nanBF16, infMask);
         Reg::Select<uint16_t>(reversedShareExp1, reversedShareExp1, zero, zeroMask);
         Reg::Select<uint16_t>(reversedShareExp1, specialExp, reversedShareExp1, invalidDataMask);
-        Reg::StoreAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
-            rowScaleReciprocalAddr, reversedShareExp1, ROW_SCALE_RECIPROCAL_ROW_ELEMS, maskReduceB16);
+        Reg::StoreAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(rowScaleReciprocalAddr, reversedShareExp1,
+                                                                      ROW_SCALE_RECIPROCAL_ROW_ELEMS, maskReduceB16);
     }
 
     // ---- axis=-2 scale computation (interleaved part 1: even rows) ----
@@ -668,13 +667,12 @@ __simd_vf__ inline void ComputeScaleOcpVF(
 
     Reg::Pack<uint8_t, uint16_t, Reg::HighLowPart::LOWEST>(mxScale2ZeroB8, mxScale2ZeroB16);
 
-    Reg::Compare<uint16_t, CMPMODE::EQ>(invalidDataMask, colEvenMaxExp, biasE8M0, maskAll); // scale计算结束
+    Reg::Compare<uint16_t, CMPMODE::EQ>(invalidDataMask, colEvenMaxExp, biasE8M0, maskAll);
 
     Reg::Sub(reversedShareExp2Zero, biasE8M0, colEvenMaxExp, maskAll);
     Reg::Select<uint16_t>(reversedShareExp2Zero, reversedShareExp2Zero, nanBF16, infMask);
     Reg::Select<uint16_t>(reversedShareExp2Zero, reversedShareExp2Zero, zero, zeroMask);
-    Reg::Select<uint16_t>(reversedShareExp2Zero, specialExp, reversedShareExp2Zero,
-                          invalidDataMask); // int16 scale 结束
+    Reg::Select<uint16_t>(reversedShareExp2Zero, specialExp, reversedShareExp2Zero, invalidDataMask);
 
     // ---- axis=-2 scale computation (interleaved part 2: odd rows) ----
     Reg::Compare<uint16_t, CMPMODE::NE>(infMask, colOddMaxExp, expMaskBF16, maskAll);
@@ -701,9 +699,9 @@ __simd_vf__ inline void ComputeScaleOcpVF(
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__simd_vf__ inline void ComputeScaleCuBLASSecondLastVF(
-    uint16_t dataLen, uint32_t outputDtypeInvMax, __ubuf__ uint16_t *colScaleReciprocalAddr,
-    __ubuf__ uint8_t *colScaleAddr)
+__simd_vf__ inline void ComputeScaleCuBLASSecondLastVF(uint16_t dataLen, uint32_t outputDtypeInvMax,
+                                                       __ubuf__ uint16_t* colScaleReciprocalAddr,
+                                                       __ubuf__ uint8_t* colScaleAddr)
 {
     uint16_t times = dataLen / VF_LEN_FP32;
 
@@ -729,8 +727,8 @@ __simd_vf__ inline void ComputeScaleCuBLASSecondLastVF(
     Reg::Duplicate(nan32Reg, static_cast<uint32_t>(NAN_CUSTOMIZATION));
     for (uint16_t i = 0; i < times; i++) {
         uint16_t colOffset = i * VF_LEN_FP32;
-        __ubuf__ uint16_t *slot0Addr = colScaleReciprocalAddr + colOffset;
-        __ubuf__ uint16_t *slot1Addr = colScaleReciprocalAddr + dataLen + colOffset;
+        __ubuf__ uint16_t* slot0Addr = colScaleReciprocalAddr + colOffset;
+        __ubuf__ uint16_t* slot1Addr = colScaleReciprocalAddr + dataLen + colOffset;
         {
             Reg::RegTensor<uint16_t> max16Reg;
             Reg::RegTensor<uint32_t> max32Reg;
@@ -748,14 +746,14 @@ __simd_vf__ inline void ComputeScaleCuBLASSecondLastVF(
 
             // The reciprocal is stored back over the very 32B slot the maximum was read from,
             // so keep a separate write base: slot0Addr is post-incremented by the load.
-            __ubuf__ uint16_t *slot0WriteAddr = slot0Addr;
+            __ubuf__ uint16_t* slot0WriteAddr = slot0Addr;
             Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_UNPACK_B16>(
                 max16Reg, slot0Addr, VF_LEN_FP32);
-            Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>((Reg::RegTensor<float> &)max32Reg, (Reg::RegTensor<xDtype> &)max16Reg,
-                                                          maskAll);
+            Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>((Reg::RegTensor<float>&)max32Reg,
+                                                          (Reg::RegTensor<xDtype>&)max16Reg, maskAll);
             Reg::Compare<uint32_t, CMPMODE::LT>(cmpResult, max32Reg, expMaskReg, maskAll32);
             Reg::Compare<uint32_t, CMPMODE::NE>(zeroMask, max32Reg, zero32Reg, maskAll32);
-            Reg::Mul((Reg::RegTensor<float> &)max32Reg, (Reg::RegTensor<float> &)max32Reg, (Reg::RegTensor<float> &)invMax,
+            Reg::Mul((Reg::RegTensor<float>&)max32Reg, (Reg::RegTensor<float>&)max32Reg, (Reg::RegTensor<float>&)invMax,
                      maskAll32);
             Reg::ShiftRights(exp32Reg, max32Reg, SHR_NUM_FOR_FP32, maskAll32);
             Reg::And(man32Reg, max32Reg, manMaskReg, maskAll32);
@@ -778,8 +776,7 @@ __simd_vf__ inline void ComputeScaleCuBLASSecondLastVF(
             Reg::Select<uint32_t>(halfScale, halfScale, zero32Reg, zeroMask);
             Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(recip16, halfScale);
             Reg::StoreAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(slot0WriteAddr, recip16, VF_LEN_FP32,
-                                                                         maskB16);
-
+                                                                          maskB16);
         }
         {
             Reg::RegTensor<uint16_t> max16Reg;
@@ -796,14 +793,14 @@ __simd_vf__ inline void ComputeScaleCuBLASSecondLastVF(
             Reg::MaskReg p0;
             Reg::MaskReg p1;
 
-            __ubuf__ uint16_t *slot1WriteAddr = slot1Addr;
+            __ubuf__ uint16_t* slot1WriteAddr = slot1Addr;
             Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_UNPACK_B16>(
                 max16Reg, slot1Addr, VF_LEN_FP32);
-            Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>((Reg::RegTensor<float> &)max32Reg, (Reg::RegTensor<xDtype> &)max16Reg,
-                                                          maskAll);
+            Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>((Reg::RegTensor<float>&)max32Reg,
+                                                          (Reg::RegTensor<xDtype>&)max16Reg, maskAll);
             Reg::Compare<uint32_t, CMPMODE::LT>(cmpResult, max32Reg, expMaskReg, maskAll32);
             Reg::Compare<uint32_t, CMPMODE::NE>(zeroMask, max32Reg, zero32Reg, maskAll32);
-            Reg::Mul((Reg::RegTensor<float> &)max32Reg, (Reg::RegTensor<float> &)max32Reg, (Reg::RegTensor<float> &)invMax,
+            Reg::Mul((Reg::RegTensor<float>&)max32Reg, (Reg::RegTensor<float>&)max32Reg, (Reg::RegTensor<float>&)invMax,
                      maskAll32);
             Reg::ShiftRights(exp32Reg, max32Reg, SHR_NUM_FOR_FP32, maskAll32);
             Reg::And(man32Reg, max32Reg, manMaskReg, maskAll32);
@@ -826,8 +823,7 @@ __simd_vf__ inline void ComputeScaleCuBLASSecondLastVF(
             Reg::Select<uint32_t>(halfScale, halfScale, zero32Reg, zeroMask);
             Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(recip16, halfScale);
             Reg::StoreAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(slot1WriteAddr, recip16, VF_LEN_FP32,
-                                                                         maskB16);
-
+                                                                          maskB16);
         }
         Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_INTLV_B8>(colScaleAddr + DIGIT_TWO * colOffset, scale8Slot0,
                                                                 scale8Slot1, interleaveMask);
@@ -835,17 +831,17 @@ __simd_vf__ inline void ComputeScaleCuBLASSecondLastVF(
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__simd_vf__ inline void ComputeScaleCuBLASVF(
-    uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *xAddr, __ubuf__ uint8_t *rowDataAddr,
-    __ubuf__ uint8_t *rowScaleAddr, __ubuf__ uint16_t *rowScaleReciprocalAddr, __ubuf__ uint8_t *colScaleAddr,
-    __ubuf__ uint16_t *colScaleReciprocalAddr, uint32_t outputDtypeInvMaxIn)
+__simd_vf__ inline void ComputeScaleCuBLASVF(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
+                                             __ubuf__ uint8_t* rowDataAddr, __ubuf__ uint8_t* rowScaleAddr,
+                                             __ubuf__ uint16_t* rowScaleReciprocalAddr, __ubuf__ uint8_t* colScaleAddr,
+                                             __ubuf__ uint16_t* colScaleReciprocalAddr, uint32_t outputDtypeInvMaxIn)
 {
     uint32_t outputDtypeInvMax = outputDtypeInvMaxIn;
     // Phase 1 appends one compacted block maximum per row through this cursor.
     // The col-scale reciprocal buffer is only temporarily reused as absmax scratch.
-    __ubuf__ uint16_t *absMaxWriteAddr = colScaleReciprocalAddr;
-    __ubuf__ xDtype *dataStartAddr = xAddr;
-    __ubuf__ uint16_t *rowScaleReciprocalStartAddr = rowScaleReciprocalAddr;
+    __ubuf__ uint16_t* absMaxWriteAddr = colScaleReciprocalAddr;
+    __ubuf__ xDtype* dataStartAddr = xAddr;
+    __ubuf__ uint16_t* rowScaleReciprocalStartAddr = rowScaleReciprocalAddr;
 
     Reg::RegTensor<xDtype> evenData;
     Reg::RegTensor<xDtype> oddData;
@@ -896,10 +892,10 @@ __simd_vf__ inline void ComputeScaleCuBLASVF(
     // independent 32-row col-scale slots.
     uint16_t slot0Rows = blockCount < BLOCK_SIZE ? blockCount : BLOCK_SIZE;
     for (uint16_t i = 0; i < slot0Rows; i++) {
-        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
-            evenData, oddData, xAddr, dataLen);
-        Reg::And(evenAbs, (Reg::RegTensor<uint16_t> &)evenData, absMask, maskAll);
-        Reg::And(oddAbs, (Reg::RegTensor<uint16_t> &)oddData, absMask, maskAll);
+        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(evenData, oddData,
+                                                                                                   xAddr, dataLen);
+        Reg::And(evenAbs, (Reg::RegTensor<uint16_t>&)evenData, absMask, maskAll);
+        Reg::And(oddAbs, (Reg::RegTensor<uint16_t>&)oddData, absMask, maskAll);
         Reg::Max(absMaxDim1, evenAbs, oddAbs, maskAll);
         Reg::ReduceDataBlock<AscendC::Reg::ReduceType::MAX>(absMaxDim1, absMaxDim1, maskAll);
         Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(absMaxWriteAddr, absMaxDim1, ureg,
@@ -908,10 +904,10 @@ __simd_vf__ inline void ComputeScaleCuBLASVF(
         Reg::Max(colScaleSlot0Part1, colScaleSlot0Part1, oddAbs, maskAll);
     }
     for (uint16_t i = slot0Rows; i < blockCount; i++) {
-        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
-            evenData, oddData, xAddr, dataLen);
-        Reg::And(evenAbs, (Reg::RegTensor<uint16_t> &)evenData, absMask, maskAll);
-        Reg::And(oddAbs, (Reg::RegTensor<uint16_t> &)oddData, absMask, maskAll);
+        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(evenData, oddData,
+                                                                                                   xAddr, dataLen);
+        Reg::And(evenAbs, (Reg::RegTensor<uint16_t>&)evenData, absMask, maskAll);
+        Reg::And(oddAbs, (Reg::RegTensor<uint16_t>&)oddData, absMask, maskAll);
         Reg::Max(absMaxDim1, evenAbs, oddAbs, maskAll);
         Reg::ReduceDataBlock<AscendC::Reg::ReduceType::MAX>(absMaxDim1, absMaxDim1, maskAll);
         Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(absMaxWriteAddr, absMaxDim1, ureg,
@@ -931,7 +927,7 @@ __simd_vf__ inline void ComputeScaleCuBLASVF(
 
     // Phase 2: convert 64 cached maxima per VF, then scatter eight rows
     // back to the original 32-byte-aligned scale/reciprocal layout.
-    __ubuf__ uint16_t *absMaxReadAddr = colScaleReciprocalAddr;
+    __ubuf__ uint16_t* absMaxReadAddr = colScaleReciprocalAddr;
     uint16_t scaleCount = dataLen / BLOCK_SIZE;
     uint16_t totalScaleVf = static_cast<uint16_t>(blockCount * scaleCount);
     uint16_t batchCount = static_cast<uint16_t>((totalScaleVf + static_cast<uint16_t>(VF_LEN_FP32) - 1) /
@@ -939,11 +935,11 @@ __simd_vf__ inline void ComputeScaleCuBLASVF(
     for (uint16_t j = 0; j < batchCount; j++) {
         Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_UNPACK_B16>(
             absMaxDim1, absMaxReadAddr, VF_LEN_FP32);
-        Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>((Reg::RegTensor<float> &)max32,
-                                                      (Reg::RegTensor<xDtype> &)absMaxDim1, maskAll);
+        Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>((Reg::RegTensor<float>&)max32,
+                                                      (Reg::RegTensor<xDtype>&)absMaxDim1, maskAll);
         Reg::Compare<uint32_t, CMPMODE::LT>(cmpResult, max32, expMaskReg, maskAll32);
         Reg::Compare<uint32_t, CMPMODE::NE>(zeroMask, max32, zeroReg32, maskAll32);
-        Reg::Mul((Reg::RegTensor<float> &)max32, (Reg::RegTensor<float> &)max32, (Reg::RegTensor<float> &)invMax,
+        Reg::Mul((Reg::RegTensor<float>&)max32, (Reg::RegTensor<float>&)max32, (Reg::RegTensor<float>&)invMax,
                  maskAll32);
         Reg::ShiftRights(exp32, max32, SHR_NUM_FOR_FP32, maskAll32);
         Reg::And(man32, max32, manMaskReg, maskAll32);
@@ -967,12 +963,12 @@ __simd_vf__ inline void ComputeScaleCuBLASVF(
 
         for (uint16_t k = 0; k < 8; k++) {
             Reg::Arange(extractIdx, static_cast<int8_t>(k * 8));
-            Reg::Gather(scaleU8Row, scaleU8Reg, (Reg::RegTensor<uint8_t> &)extractIdx);
+            Reg::Gather(scaleU8Row, scaleU8Reg, (Reg::RegTensor<uint8_t>&)extractIdx);
             Reg::StoreAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE>(rowScaleAddr, scaleU8Row, UB_BLOCK_SIZE,
                                                                          maskReduceB8);
             Reg::Arange(extractIdx, static_cast<int8_t>(k * 16));
-            Reg::Gather((Reg::RegTensor<uint8_t> &)reciprocalBf16Row, (Reg::RegTensor<uint8_t> &)reciprocalBf16Reg,
-                        (Reg::RegTensor<uint8_t> &)extractIdx);
+            Reg::Gather((Reg::RegTensor<uint8_t>&)reciprocalBf16Row, (Reg::RegTensor<uint8_t>&)reciprocalBf16Reg,
+                        (Reg::RegTensor<uint8_t>&)extractIdx);
             Reg::StoreAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
                 rowScaleReciprocalAddr, reciprocalBf16Row, ROW_SCALE_RECIPROCAL_ROW_ELEMS, maskReduceB16);
         }
@@ -990,8 +986,8 @@ __simd_vf__ inline void ComputeScaleCuBLASVF(
     Reg::RegTensor<rowDataDtype> evenOneFp8;
     Reg::RegTensor<rowDataDtype> oddZeroFp8;
     Reg::RegTensor<rowDataDtype> oddOneFp8;
-    __ubuf__ xDtype *dataReadAddr = dataStartAddr;
-    __ubuf__ uint16_t *rowScaleReciprocalReadAddr = rowScaleReciprocalStartAddr;
+    __ubuf__ xDtype* dataReadAddr = dataStartAddr;
+    __ubuf__ uint16_t* rowScaleReciprocalReadAddr = rowScaleReciprocalStartAddr;
 
     for (uint16_t i = 0; i < blockCount; i++) {
         Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
@@ -1002,8 +998,8 @@ __simd_vf__ inline void ComputeScaleCuBLASVF(
         if constexpr (IsSameType<xDtype, half>::value) {
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(evenZeroFp32, evenData, maskAll);
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(evenOneFp32, evenData, maskAll);
-            Reg::Cast<float, bfloat16_t, CAST_X_TO_FP32_ZERO>(
-                scaleForMulFP32, (Reg::RegTensor<bfloat16_t> &)scaleForMulFP16, maskAll);
+            Reg::Cast<float, bfloat16_t, CAST_X_TO_FP32_ZERO>(scaleForMulFP32,
+                                                              (Reg::RegTensor<bfloat16_t>&)scaleForMulFP16, maskAll);
             Reg::Mul(evenZeroFp32, evenZeroFp32, scaleForMulFP32, maskAll);
             Reg::Mul(evenOneFp32, evenOneFp32, scaleForMulFP32, maskAll);
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(oddZeroFp32, oddData, maskAll);
@@ -1011,8 +1007,8 @@ __simd_vf__ inline void ComputeScaleCuBLASVF(
             Reg::Mul(oddZeroFp32, oddZeroFp32, scaleForMulFP32, maskAll);
             Reg::Mul(oddOneFp32, oddOneFp32, scaleForMulFP32, maskAll);
         } else {
-            Reg::Mul(evenData, evenData, (Reg::RegTensor<xDtype> &)scaleForMulFP16, maskAll);
-            Reg::Mul(oddData, oddData, (Reg::RegTensor<xDtype> &)scaleForMulFP16, maskAll);
+            Reg::Mul(evenData, evenData, (Reg::RegTensor<xDtype>&)scaleForMulFP16, maskAll);
+            Reg::Mul(oddData, oddData, (Reg::RegTensor<xDtype>&)scaleForMulFP16, maskAll);
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(evenZeroFp32, evenData, maskAll);
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(evenOneFp32, evenData, maskAll);
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(oddZeroFp32, oddData, maskAll);
@@ -1022,29 +1018,29 @@ __simd_vf__ inline void ComputeScaleCuBLASVF(
         Reg::Cast<rowDataDtype, float, CAST_32_TO_82>(evenOneFp8, evenOneFp32, maskAll);
         Reg::Cast<rowDataDtype, float, CAST_32_TO_81>(oddZeroFp8, oddZeroFp32, maskAll);
         Reg::Cast<rowDataDtype, float, CAST_32_TO_83>(oddOneFp8, oddOneFp32, maskAll);
-        Reg::Add((Reg::RegTensor<uint8_t> &)evenZeroFp8, (Reg::RegTensor<uint8_t> &)evenZeroFp8,
-                 (Reg::RegTensor<uint8_t> &)evenOneFp8, maskAllB8);
-        Reg::Add((Reg::RegTensor<uint8_t> &)evenZeroFp8, (Reg::RegTensor<uint8_t> &)evenZeroFp8,
-                 (Reg::RegTensor<uint8_t> &)oddZeroFp8, maskAllB8);
-        Reg::Add((Reg::RegTensor<uint8_t> &)evenZeroFp8, (Reg::RegTensor<uint8_t> &)evenZeroFp8,
-                 (Reg::RegTensor<uint8_t> &)oddOneFp8, maskAllB8);
+        Reg::Add((Reg::RegTensor<uint8_t>&)evenZeroFp8, (Reg::RegTensor<uint8_t>&)evenZeroFp8,
+                 (Reg::RegTensor<uint8_t>&)evenOneFp8, maskAllB8);
+        Reg::Add((Reg::RegTensor<uint8_t>&)evenZeroFp8, (Reg::RegTensor<uint8_t>&)evenZeroFp8,
+                 (Reg::RegTensor<uint8_t>&)oddZeroFp8, maskAllB8);
+        Reg::Add((Reg::RegTensor<uint8_t>&)evenZeroFp8, (Reg::RegTensor<uint8_t>&)evenZeroFp8,
+                 (Reg::RegTensor<uint8_t>&)oddOneFp8, maskAllB8);
         Reg::StoreAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::StoreDist::DIST_NORM_B8>(
-            rowDataAddr, (Reg::RegTensor<uint8_t> &)evenZeroFp8, dataLen, maskAllB8);
+            rowDataAddr, (Reg::RegTensor<uint8_t>&)evenZeroFp8, dataLen, maskAllB8);
     }
 
     // Reuse the temporary area for the normal axis=-2 maxima output.
     Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_INTLV_B16>(colScaleReciprocalAddr, colScaleSlot0Part0,
                                                               colScaleSlot0Part1, maskAll);
     if (blockCount > BLOCK_SIZE) {
-        Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_INTLV_B16>(colScaleReciprocalAddr + dataLen,
-                                                                  colScaleSlot1Part0, colScaleSlot1Part1, maskAll);
+        Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_INTLV_B16>(colScaleReciprocalAddr + dataLen, colScaleSlot1Part0,
+                                                                  colScaleSlot1Part1, maskAll);
     }
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__simd_vf__ inline void ComputeColDataToFp8VF(
-    uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *xAddr, __ubuf__ uint16_t *colScaleReciprocalAddr,
-    __ubuf__ uint8_t *colDataAddr, int64_t tileRowLength)
+__simd_vf__ inline void ComputeColDataToFp8VF(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
+                                              __ubuf__ uint16_t* colScaleReciprocalAddr, __ubuf__ uint8_t* colDataAddr,
+                                              int64_t tileRowLength)
 {
     int64_t rowLength = tileRowLength;
     constexpr uint32_t dualLoadLen = VF_LEN_B16 * DIGIT_TWO;
@@ -1075,19 +1071,19 @@ __simd_vf__ inline void ComputeColDataToFp8VF(
         reciprocalEven, reciprocalOdd, colScaleReciprocalAddr, dualLoadLen);
     if constexpr (IsSameType<xDtype, half>::value) {
         Reg::Cast<float, bfloat16_t, CAST_X_TO_FP32_ZERO>(reciprocalEvenFP32Layout0,
-                                                          (Reg::RegTensor<bfloat16_t> &)reciprocalEven, maskB16);
+                                                          (Reg::RegTensor<bfloat16_t>&)reciprocalEven, maskB16);
         Reg::Cast<float, bfloat16_t, CAST_X_TO_FP32_ONE>(reciprocalEvenFP32Layout1,
-                                                         (Reg::RegTensor<bfloat16_t> &)reciprocalEven, maskB16);
+                                                         (Reg::RegTensor<bfloat16_t>&)reciprocalEven, maskB16);
         Reg::Cast<float, bfloat16_t, CAST_X_TO_FP32_ZERO>(reciprocalOddFP32Layout0,
-                                                          (Reg::RegTensor<bfloat16_t> &)reciprocalOdd, maskB16);
+                                                          (Reg::RegTensor<bfloat16_t>&)reciprocalOdd, maskB16);
         Reg::Cast<float, bfloat16_t, CAST_X_TO_FP32_ONE>(reciprocalOddFP32Layout1,
-                                                         (Reg::RegTensor<bfloat16_t> &)reciprocalOdd, maskB16);
+                                                         (Reg::RegTensor<bfloat16_t>&)reciprocalOdd, maskB16);
     }
 
     for (uint16_t row = 0; row < blockCount; row++) {
-        __ubuf__ xDtype *xCursor = xAddr + row * rowLength;
-        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
-            xEven, xOdd, xCursor, dualLoadLen);
+        __ubuf__ xDtype* xCursor = xAddr + row * rowLength;
+        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(xEven, xOdd, xCursor,
+                                                                                                   dualLoadLen);
         if constexpr (IsSameType<xDtype, half>::value) {
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(xEvenFP32Layout0, xEven, maskB16);
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(xEvenFP32Layout1, xEven, maskB16);
@@ -1099,8 +1095,8 @@ __simd_vf__ inline void ComputeColDataToFp8VF(
             Reg::Mul(xOddFP32Layout0, xOddFP32Layout0, reciprocalOddFP32Layout0, maskB32);
             Reg::Mul(xOddFP32Layout1, xOddFP32Layout1, reciprocalOddFP32Layout1, maskB32);
         } else {
-            Reg::Mul(xEven, xEven, (Reg::RegTensor<xDtype> &)reciprocalEven, maskB16);
-            Reg::Mul(xOdd, xOdd, (Reg::RegTensor<xDtype> &)reciprocalOdd, maskB16);
+            Reg::Mul(xEven, xEven, (Reg::RegTensor<xDtype>&)reciprocalEven, maskB16);
+            Reg::Mul(xOdd, xOdd, (Reg::RegTensor<xDtype>&)reciprocalOdd, maskB16);
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(xEvenFP32Layout0, xEven, maskB16);
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(xEvenFP32Layout1, xEven, maskB16);
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(xOddFP32Layout0, xOdd, maskB16);
@@ -1112,24 +1108,24 @@ __simd_vf__ inline void ComputeColDataToFp8VF(
         Reg::Cast<rowDataDtype, float, CAST_32_TO_81>(yOddFP8Layout1, xOddFP32Layout0, maskB32);
         Reg::Cast<rowDataDtype, float, CAST_32_TO_83>(yOddFP8Layout3, xOddFP32Layout1, maskB32);
 
-        Reg::Add((Reg::RegTensor<uint8_t> &)yEvenFP8Layout0, (Reg::RegTensor<uint8_t> &)yEvenFP8Layout0,
-                 (Reg::RegTensor<uint8_t> &)yEvenFP8Layout2, maskB8);
-        Reg::Add((Reg::RegTensor<uint8_t> &)yOddFP8Layout1, (Reg::RegTensor<uint8_t> &)yOddFP8Layout1,
-                 (Reg::RegTensor<uint8_t> &)yOddFP8Layout3, maskB8);
-        Reg::Add((Reg::RegTensor<uint8_t> &)yEvenFP8Layout0, (Reg::RegTensor<uint8_t> &)yEvenFP8Layout0,
-                 (Reg::RegTensor<uint8_t> &)yOddFP8Layout1, maskB8);
+        Reg::Add((Reg::RegTensor<uint8_t>&)yEvenFP8Layout0, (Reg::RegTensor<uint8_t>&)yEvenFP8Layout0,
+                 (Reg::RegTensor<uint8_t>&)yEvenFP8Layout2, maskB8);
+        Reg::Add((Reg::RegTensor<uint8_t>&)yOddFP8Layout1, (Reg::RegTensor<uint8_t>&)yOddFP8Layout1,
+                 (Reg::RegTensor<uint8_t>&)yOddFP8Layout3, maskB8);
+        Reg::Add((Reg::RegTensor<uint8_t>&)yEvenFP8Layout0, (Reg::RegTensor<uint8_t>&)yEvenFP8Layout0,
+                 (Reg::RegTensor<uint8_t>&)yOddFP8Layout1, maskB8);
 
-        __ubuf__ uint8_t *yCursor = colDataAddr + row * rowLength;
+        __ubuf__ uint8_t* yCursor = colDataAddr + row * rowLength;
         Reg::StoreAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::StoreDist::DIST_NORM_B8>(
-            yCursor, (Reg::RegTensor<uint8_t> &)yEvenFP8Layout0, dualLoadLen, maskB8);
+            yCursor, (Reg::RegTensor<uint8_t>&)yEvenFP8Layout0, dualLoadLen, maskB8);
     }
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 __simd_vf__ inline void ComputeColDataToFp4VF(
 
-    uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *xAddr, __ubuf__ uint16_t *colScaleReciprocalAddr,
-    __ubuf__ uint8_t *colDataAddr, int64_t tileRowLength)
+    uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* colScaleReciprocalAddr,
+    __ubuf__ uint8_t* colDataAddr, int64_t tileRowLength)
 {
     static constexpr Reg::CastTrait castTraitBF16toFp4 = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
                                                           Reg::MaskMergeMode::ZEROING, roundMode};
@@ -1166,11 +1162,11 @@ __simd_vf__ inline void ComputeColDataToFp4VF(
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(zeroHalfFp32, x, pregAll16);
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(oneHalfFp32, x, pregAll16);
 
-            Reg::Cast<float, bfloat16_t, CAST_X_TO_FP32_ZERO>(
-                reciprocalZeroFp32, (Reg::RegTensor<bfloat16_t> &)reversedShareExp, pregAll16);
+            Reg::Cast<float, bfloat16_t, CAST_X_TO_FP32_ZERO>(reciprocalZeroFp32,
+                                                              (Reg::RegTensor<bfloat16_t>&)reversedShareExp, pregAll16);
 
-            Reg::Cast<float, bfloat16_t, CAST_X_TO_FP32_ONE>(
-                reciprocalOneFp32, (Reg::RegTensor<bfloat16_t> &)reversedShareExp, pregAll16);
+            Reg::Cast<float, bfloat16_t, CAST_X_TO_FP32_ONE>(reciprocalOneFp32,
+                                                             (Reg::RegTensor<bfloat16_t>&)reversedShareExp, pregAll16);
 
             Reg::Mul(zeroHalfFp32, zeroHalfFp32, reciprocalZeroFp32, pregAll32);
             Reg::Mul(oneHalfFp32, oneHalfFp32, reciprocalOneFp32, pregAll32);
@@ -1188,7 +1184,8 @@ __simd_vf__ inline void ComputeColDataToFp4VF(
 
                 Reg::Duplicate(negZero, NEG_ZERO);
 
-                Reg::Compare<int32_t, CMPMODE::EQ>(negInfMask, (Reg::RegTensor<int32_t> &)zeroHalfFp32, negZero, pregAll32);
+                Reg::Compare<int32_t, CMPMODE::EQ>(negInfMask, (Reg::RegTensor<int32_t>&)zeroHalfFp32, negZero,
+                                                   pregAll32);
                 if constexpr (IsSameType<rowDataDtype, fp4x2_e1m2_t>::value) {
                     // E1M2: multiply by 4, truncate, divide by 4
                     Reg::Muls(zeroHalfFp32, zeroHalfFp32, FOUR, pregAll32);
@@ -1198,7 +1195,7 @@ __simd_vf__ inline void ComputeColDataToFp4VF(
                 } else {
                     // E2M1: bit-level exponent manipulation for correct rounding
                     Reg::Duplicate(maxExpFP32, MAX_EXP_FOR_FP32);
-                    Reg::And(exp0FP32, (Reg::RegTensor<int32_t> &)zeroHalfFp32, maxExpFP32, pregAll32);
+                    Reg::And(exp0FP32, (Reg::RegTensor<int32_t>&)zeroHalfFp32, maxExpFP32, pregAll32);
                     Reg::ShiftRights(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
                     Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS_NEG, pregAll32);
                     Reg::Maxs(exp0FP32, exp0FP32, 0, pregAll32);
@@ -1207,19 +1204,19 @@ __simd_vf__ inline void ComputeColDataToFp4VF(
                     Reg::Adds(exp1FP32, exp1FP32, FP32_BIAS, pregAll32);
                     Reg::ShiftLefts(exp1FP32, exp1FP32, SHR_NUM_FOR_FP32, pregAll32);
 
-                    Reg::Mul(zeroHalfFp32, zeroHalfFp32, (Reg::RegTensor<float> &)exp1FP32, pregAll32);
+                    Reg::Mul(zeroHalfFp32, zeroHalfFp32, (Reg::RegTensor<float>&)exp1FP32, pregAll32);
                     Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS, pregAll32);
                     Reg::ShiftLefts(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
                     Reg::Compares<float, CMPMODE::LT>(specialMask, zeroHalfFp32, 0, pregAll32);
                     Reg::Truncate<float, roundMode>(zeroHalfFp32, zeroHalfFp32, pregAll32);
-                    Reg::Mul(zeroHalfFp32, zeroHalfFp32, (Reg::RegTensor<float> &)exp0FP32, pregAll32);
+                    Reg::Mul(zeroHalfFp32, zeroHalfFp32, (Reg::RegTensor<float>&)exp0FP32, pregAll32);
                 }
                 // Handle negative zero
                 Reg::Compares<float, CMPMODE::EQ>(zeroMask, zeroHalfFp32, 0, pregAll32);
                 Reg::And(zeroMask, specialMask, zeroMask, pregAll32);
                 Reg::Or(zeroMask, negInfMask, zeroMask, pregAll32);
-                Reg::Select<int32_t>((Reg::RegTensor<int32_t> &)zeroHalfFp32, negZero, (Reg::RegTensor<int32_t> &)zeroHalfFp32, zeroMask);
-
+                Reg::Select<int32_t>((Reg::RegTensor<int32_t>&)zeroHalfFp32, negZero,
+                                     (Reg::RegTensor<int32_t>&)zeroHalfFp32, zeroMask);
             }
             {
                 Reg::MaskReg pregAll32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
@@ -1234,7 +1231,8 @@ __simd_vf__ inline void ComputeColDataToFp4VF(
 
                 Reg::Duplicate(negZero, NEG_ZERO);
 
-                Reg::Compare<int32_t, CMPMODE::EQ>(negInfMask, (Reg::RegTensor<int32_t> &)oneHalfFp32, negZero, pregAll32);
+                Reg::Compare<int32_t, CMPMODE::EQ>(negInfMask, (Reg::RegTensor<int32_t>&)oneHalfFp32, negZero,
+                                                   pregAll32);
                 if constexpr (IsSameType<rowDataDtype, fp4x2_e1m2_t>::value) {
                     // E1M2: multiply by 4, truncate, divide by 4
                     Reg::Muls(oneHalfFp32, oneHalfFp32, FOUR, pregAll32);
@@ -1244,7 +1242,7 @@ __simd_vf__ inline void ComputeColDataToFp4VF(
                 } else {
                     // E2M1: bit-level exponent manipulation for correct rounding
                     Reg::Duplicate(maxExpFP32, MAX_EXP_FOR_FP32);
-                    Reg::And(exp0FP32, (Reg::RegTensor<int32_t> &)oneHalfFp32, maxExpFP32, pregAll32);
+                    Reg::And(exp0FP32, (Reg::RegTensor<int32_t>&)oneHalfFp32, maxExpFP32, pregAll32);
                     Reg::ShiftRights(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
                     Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS_NEG, pregAll32);
                     Reg::Maxs(exp0FP32, exp0FP32, 0, pregAll32);
@@ -1253,59 +1251,58 @@ __simd_vf__ inline void ComputeColDataToFp4VF(
                     Reg::Adds(exp1FP32, exp1FP32, FP32_BIAS, pregAll32);
                     Reg::ShiftLefts(exp1FP32, exp1FP32, SHR_NUM_FOR_FP32, pregAll32);
 
-                    Reg::Mul(oneHalfFp32, oneHalfFp32, (Reg::RegTensor<float> &)exp1FP32, pregAll32);
+                    Reg::Mul(oneHalfFp32, oneHalfFp32, (Reg::RegTensor<float>&)exp1FP32, pregAll32);
                     Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS, pregAll32);
                     Reg::ShiftLefts(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
                     Reg::Compares<float, CMPMODE::LT>(specialMask, oneHalfFp32, 0, pregAll32);
                     Reg::Truncate<float, roundMode>(oneHalfFp32, oneHalfFp32, pregAll32);
-                    Reg::Mul(oneHalfFp32, oneHalfFp32, (Reg::RegTensor<float> &)exp0FP32, pregAll32);
+                    Reg::Mul(oneHalfFp32, oneHalfFp32, (Reg::RegTensor<float>&)exp0FP32, pregAll32);
                 }
                 // Handle negative zero
                 Reg::Compares<float, CMPMODE::EQ>(zeroMask, oneHalfFp32, 0, pregAll32);
                 Reg::And(zeroMask, specialMask, zeroMask, pregAll32);
                 Reg::Or(zeroMask, negInfMask, zeroMask, pregAll32);
-                Reg::Select<int32_t>((Reg::RegTensor<int32_t> &)oneHalfFp32, negZero, (Reg::RegTensor<int32_t> &)oneHalfFp32, zeroMask);
-
+                Reg::Select<int32_t>((Reg::RegTensor<int32_t>&)oneHalfFp32, negZero,
+                                     (Reg::RegTensor<int32_t>&)oneHalfFp32, zeroMask);
             }
 
-            Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>((Reg::RegTensor<bfloat16_t> &)evenBf16, zeroHalfFp32,
+            Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>((Reg::RegTensor<bfloat16_t>&)evenBf16, zeroHalfFp32,
                                                               pregAll32);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t> &)evenBf16,
-                                                                    (Reg::RegTensor<uint32_t> &)evenBf16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)evenBf16,
+                                                                    (Reg::RegTensor<uint32_t>&)evenBf16);
 
-            Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>((Reg::RegTensor<bfloat16_t> &)oddBf16, oneHalfFp32,
+            Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>((Reg::RegTensor<bfloat16_t>&)oddBf16, oneHalfFp32,
                                                               pregAll32);
 
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t> &)oddBf16,
-                                                                    (Reg::RegTensor<uint32_t> &)oddBf16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)oddBf16,
+                                                                    (Reg::RegTensor<uint32_t>&)oddBf16);
 
             Reg::Interleave(evenBf16, oddBf16, evenBf16, oddBf16);
-            Reg::Cast<rowDataDtype, bfloat16_t, castTraitBF16toFp4>(
-                packedFp4, (Reg::RegTensor<bfloat16_t> &)evenBf16, pregAll16);
+            Reg::Cast<rowDataDtype, bfloat16_t, castTraitBF16toFp4>(packedFp4, (Reg::RegTensor<bfloat16_t>&)evenBf16,
+                                                                    pregAll16);
         } else {
-            Reg::Mul(xBF16, x, (Reg::RegTensor<bfloat16_t> &)reversedShareExp, pregAll16);
+            Reg::Mul(xBF16, x, (Reg::RegTensor<bfloat16_t>&)reversedShareExp, pregAll16);
             Reg::Cast<rowDataDtype, bfloat16_t, castTraitBF16toFp4>(packedFp4, xBF16, pregAll16);
         }
 
         Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_PACK4_B32>(colDataAddr + (j * fp4RowBytes),
-                                                                 (Reg::RegTensor<uint8_t> &)packedFp4, pregAll8);
+                                                                 (Reg::RegTensor<uint8_t>&)packedFp4, pregAll8);
     }
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__simd_vf__ inline void ComputeSigmoidSingleAxisVF(
-    __ubuf__ xDtype *globalGateRow, __ubuf__ xDtype *localGateRow, uint16_t gateCount,
-    __ubuf__ uint8_t *sigmoidBroadcastAddr, int64_t gateSideOffset)
+__simd_vf__ inline void ComputeSigmoidSingleAxisVF(__ubuf__ xDtype* globalGateRow, __ubuf__ xDtype* localGateRow,
+                                                   uint16_t gateCount, __ubuf__ uint8_t* sigmoidBroadcastAddr,
+                                                   int64_t gateSideOffset)
 {
     Reg::RegTensor<xDtype> globalGateReg, localGateReg;
     Reg::RegTensor<float> globalGateF, localGateF, globalTmpF, localTmpF, oneF;
     Reg::RegTensor<float> globalSigF, localSigF;
     Reg::MaskReg allMask = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
 
-    __ubuf__ uint8_t *sigmoidBytes =
-        (__ubuf__ uint8_t *)sigmoidBroadcastAddr;
-    __ubuf__ float *globalSigmoidUb = (__ubuf__ float *)sigmoidBytes;
-    __ubuf__ float *localSigmoidUb = (__ubuf__ float *)(sigmoidBytes + gateSideOffset * sizeof(float));
+    __ubuf__ uint8_t* sigmoidBytes = (__ubuf__ uint8_t*)sigmoidBroadcastAddr;
+    __ubuf__ float* globalSigmoidUb = (__ubuf__ float*)sigmoidBytes;
+    __ubuf__ float* localSigmoidUb = (__ubuf__ float*)(sigmoidBytes + gateSideOffset * sizeof(float));
     uint16_t gateVecLoops = static_cast<uint16_t>((static_cast<uint32_t>(gateCount) + VF_LEN_FP32 - 1) / VF_LEN_FP32);
 
     Reg::Duplicate(oneF, 1.0f, allMask);
@@ -1329,25 +1326,25 @@ __simd_vf__ inline void ComputeSigmoidSingleAxisVF(
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__simd_vf__ inline void ComputeClaGateSingleAxisD256VF(
-    __ubuf__ xDtype *globalAddr, __ubuf__ xDtype *localAddr, __ubuf__ xDtype *outputAddr, uint16_t calcRows,
-    int64_t tileRowLength, __ubuf__ uint8_t *sigmoidBroadcastAddr, int64_t gateSideOffset)
+__simd_vf__ inline void ComputeClaGateSingleAxisD256VF(__ubuf__ xDtype* globalAddr, __ubuf__ xDtype* localAddr,
+                                                       __ubuf__ xDtype* outputAddr, uint16_t calcRows,
+                                                       int64_t tileRowLength, __ubuf__ uint8_t* sigmoidBroadcastAddr,
+                                                       int64_t gateSideOffset)
 {
     Reg::RegTensor<xDtype> globalReg, localReg, outputReg;
     Reg::RegTensor<float> globalSigF, localSigF;
     Reg::RegTensor<float> globalRegF, localRegF, outputRegF;
     Reg::MaskReg allMask = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
-    __ubuf__ uint8_t *sigmoidBytes =
-        (__ubuf__ uint8_t *)sigmoidBroadcastAddr;
-    __ubuf__ float *globalSigmoidUb = (__ubuf__ float *)sigmoidBytes;
-    __ubuf__ float *localSigmoidUb = (__ubuf__ float *)(sigmoidBytes + gateSideOffset * sizeof(float));
+    __ubuf__ uint8_t* sigmoidBytes = (__ubuf__ uint8_t*)sigmoidBroadcastAddr;
+    __ubuf__ float* globalSigmoidUb = (__ubuf__ float*)sigmoidBytes;
+    __ubuf__ float* localSigmoidUb = (__ubuf__ float*)(sigmoidBytes + gateSideOffset * sizeof(float));
 
     AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
     for (uint16_t slot = 0; slot < calcRows; ++slot) {
         uint32_t tileOffset = slot * static_cast<uint32_t>(tileRowLength);
-        __ubuf__ xDtype *tileGlobal = globalAddr + tileOffset;
-        __ubuf__ xDtype *tileLocal = localAddr + tileOffset;
-        __ubuf__ xDtype *tileOut = outputAddr + tileOffset;
+        __ubuf__ xDtype* tileGlobal = globalAddr + tileOffset;
+        __ubuf__ xDtype* tileLocal = localAddr + tileOffset;
+        __ubuf__ xDtype* tileOut = outputAddr + tileOffset;
         Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(globalSigF, globalSigmoidUb + slot);
         Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(localSigF, localSigmoidUb + slot);
 
@@ -1368,18 +1365,17 @@ __simd_vf__ inline void ComputeClaGateSingleAxisD256VF(
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__simd_vf__ inline void ComputeClaGateSingleAxisD128VF(
-    __ubuf__ xDtype *globalAddr, __ubuf__ xDtype *localAddr, __ubuf__ xDtype *outputAddr, uint16_t calcRows,
-    __ubuf__ uint8_t *sigmoidBroadcastAddr, int64_t gateSideOffset)
+__simd_vf__ inline void ComputeClaGateSingleAxisD128VF(__ubuf__ xDtype* globalAddr, __ubuf__ xDtype* localAddr,
+                                                       __ubuf__ xDtype* outputAddr, uint16_t calcRows,
+                                                       __ubuf__ uint8_t* sigmoidBroadcastAddr, int64_t gateSideOffset)
 {
     Reg::RegTensor<xDtype> globalReg0, localReg0, globalReg1, localReg1, outputReg0, outputReg1;
     Reg::RegTensor<float> globalSigF0, localSigF0, globalSigF1, localSigF1;
     Reg::RegTensor<float> globalRegF0, localRegF0, globalRegF1, localRegF1, outputRegF0, outputRegF1;
     Reg::MaskReg allMask = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
-    __ubuf__ uint8_t *sigmoidBytes =
-        (__ubuf__ uint8_t *)sigmoidBroadcastAddr;
-    __ubuf__ float *globalSigmoidUb = (__ubuf__ float *)sigmoidBytes;
-    __ubuf__ float *localSigmoidUb = (__ubuf__ float *)(sigmoidBytes + gateSideOffset * sizeof(float));
+    __ubuf__ uint8_t* sigmoidBytes = (__ubuf__ uint8_t*)sigmoidBroadcastAddr;
+    __ubuf__ float* globalSigmoidUb = (__ubuf__ float*)sigmoidBytes;
+    __ubuf__ float* localSigmoidUb = (__ubuf__ float*)(sigmoidBytes + gateSideOffset * sizeof(float));
 
     AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
     for (uint16_t slot = 0; slot < calcRows; ++slot) {
@@ -1390,12 +1386,12 @@ __simd_vf__ inline void ComputeClaGateSingleAxisD128VF(
         Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(localSigF1, localSigmoidUb + gateBase + 1);
 
         uint32_t tileOffset = static_cast<uint32_t>(slot) * ONCE_ROW_LEN;
-        __ubuf__ xDtype *globalHead0 = globalAddr + tileOffset;
-        __ubuf__ xDtype *globalHead1 = globalHead0 + D128_HEAD_ELEMS;
-        __ubuf__ xDtype *localHead0 = localAddr + tileOffset;
-        __ubuf__ xDtype *localHead1 = localHead0 + D128_HEAD_ELEMS;
-        __ubuf__ xDtype *outputHead0 = outputAddr + tileOffset;
-        __ubuf__ xDtype *outputHead1 = outputHead0 + D128_HEAD_ELEMS;
+        __ubuf__ xDtype* globalHead0 = globalAddr + tileOffset;
+        __ubuf__ xDtype* globalHead1 = globalHead0 + D128_HEAD_ELEMS;
+        __ubuf__ xDtype* localHead0 = localAddr + tileOffset;
+        __ubuf__ xDtype* localHead1 = localHead0 + D128_HEAD_ELEMS;
+        __ubuf__ xDtype* outputHead0 = outputAddr + tileOffset;
+        __ubuf__ xDtype* outputHead1 = outputHead0 + D128_HEAD_ELEMS;
 
         constexpr uint16_t d128VfsPerHead = static_cast<uint16_t>(D128_HEAD_ELEMS / VF_LEN_FP32);
         for (uint16_t vf = 0; vf < d128VfsPerHead; ++vf) {
@@ -1424,19 +1420,14 @@ __simd_vf__ inline void ComputeClaGateSingleAxisD128VF(
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__simd_vf__ inline void ComputeRowScaleOcpBatchCompactVF(
-    uint16_t blockCount, __ubuf__ xDtype *xAddr, __ubuf__ uint8_t *rowScaleAddr,
-    __ubuf__ uint16_t *rowScaleReciprocalAddr, __ubuf__ uint16_t *maxExpAddr, int64_t outputDtypeMaxExpIn)
+__simd_vf__ inline void ComputeRowScaleOcpBatchCompactVF(uint16_t blockCount, __ubuf__ xDtype* xAddr,
+                                                         __ubuf__ uint8_t* rowScaleAddr,
+                                                         __ubuf__ uint16_t* rowScaleReciprocalAddr,
+                                                         __ubuf__ uint16_t* maxExpAddr, int64_t outputDtypeMaxExpIn)
 {
-    // Phase 1: every 256 input values produce eight block maxima.  Store them
-    // densely; UnalignRegForStore is required for a multi-iteration stream.
-    //
-    // The two phases now live in one vector scope (they used to be separate
-    // __VEC_SCOPE__ blocks with a PipeBarrier in between).  Inside a single scope
-    // a POST_MODE_UPDATE cursor is really advanced, so phase 1 must append through
-    // its own cursor: maxExpAddr has to stay on the base, because phase 2 reads the
-    // maxima back from that base.
-    __ubuf__ uint16_t *maxExpWriteAddr = maxExpAddr;
+    // Phase 1 stores eight block maxima per 256 input values. Keep maxExpAddr at
+    // the base for phase 2 and advance a separate POST_MODE_UPDATE write cursor.
+    __ubuf__ uint16_t* maxExpWriteAddr = maxExpAddr;
 
     Reg::RegTensor<xDtype> evenData;
     Reg::RegTensor<xDtype> oddData;
@@ -1451,28 +1442,27 @@ __simd_vf__ inline void ComputeRowScaleOcpBatchCompactVF(
 
     Reg::Duplicate(expMaskBF16, EXP_MASK_BF16);
     for (uint16_t i = 0; i < blockCount; ++i) {
-        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
-            evenData, oddData, xAddr, ONCE_ROW_LEN);
+        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(evenData, oddData,
+                                                                                                   xAddr, ONCE_ROW_LEN);
         if constexpr (IsSameType<xDtype, half>::value) {
             // Same OCP CAST_TRUNC path as ComputeScaleOcpVF: special values
             // retain the BF16 all-ones exponent without a pre-cast repair mask.
             Reg::Cast<bfloat16_t, xDtype, CAST_HALF_TO_BF16>(evenBf16, evenData, maskAll);
             Reg::Cast<bfloat16_t, xDtype, CAST_HALF_TO_BF16>(oddBf16, oddData, maskAll);
-            Reg::And(evenExpBf16, (Reg::RegTensor<uint16_t> &)evenBf16, expMaskBF16, maskAll);
-            Reg::And(oddExpBf16, (Reg::RegTensor<uint16_t> &)oddBf16, expMaskBF16, maskAll);
+            Reg::And(evenExpBf16, (Reg::RegTensor<uint16_t>&)evenBf16, expMaskBF16, maskAll);
+            Reg::And(oddExpBf16, (Reg::RegTensor<uint16_t>&)oddBf16, expMaskBF16, maskAll);
         } else {
-            Reg::And(evenExpBf16, (Reg::RegTensor<uint16_t> &)evenData, expMaskBF16, maskAll);
-            Reg::And(oddExpBf16, (Reg::RegTensor<uint16_t> &)oddData, expMaskBF16, maskAll);
+            Reg::And(evenExpBf16, (Reg::RegTensor<uint16_t>&)evenData, expMaskBF16, maskAll);
+            Reg::And(oddExpBf16, (Reg::RegTensor<uint16_t>&)oddData, expMaskBF16, maskAll);
         }
         Reg::Max(expMax, evenExpBf16, oddExpBf16, maskAll);
         Reg::ReduceDataBlock<AscendC::Reg::ReduceType::MAX>(expMax, expMax, maskAll);
-        Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
-            maxExpWriteAddr, expMax, ureg, ONCE_ROW_LEN / BLOCK_SIZE);
+        Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(maxExpWriteAddr, expMax, ureg,
+                                                                        ONCE_ROW_LEN / BLOCK_SIZE);
     }
     Reg::StoreUnAlignPost(maxExpWriteAddr, ureg, 0);
 
-    // Phase 2 loads what phase 1 stored, so order the UB store before the UB load
-    // (the PipeBarrier<PIPE_V>() that separated the old __VEC_SCOPE__ blocks).
+    // Phase 2 reads phase 1 output from UB; enforce the store-to-load dependency.
     AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
 
     // Phase 2: transform up to 128 compact maxima per VF.  Scale is packed to
@@ -1480,7 +1470,7 @@ __simd_vf__ inline void ComputeRowScaleOcpBatchCompactVF(
     uint32_t totalScale = static_cast<uint32_t>(blockCount) * (ONCE_ROW_LEN / BLOCK_SIZE);
     uint16_t scaleLoops = static_cast<uint16_t>((totalScale + VF_LEN_B16 - 1) / VF_LEN_B16);
     uint16_t outputDtypeMaxExp = outputDtypeMaxExpIn;
-    auto packedScaleAddr = (__ubuf__ uint16_t *)rowScaleAddr;
+    auto packedScaleAddr = (__ubuf__ uint16_t*)rowScaleAddr;
 
     Reg::RegTensor<uint16_t> maxExp;
     Reg::RegTensor<uint16_t> sharedExp;
@@ -1519,25 +1509,23 @@ __simd_vf__ inline void ComputeRowScaleOcpBatchCompactVF(
         Reg::StoreAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::StoreDist::DIST_PACK_B16>(
             packedScaleAddr, scale, VF_LEN_FP32, validMask);
 
-        // Match npu_dynamic_mx_quant's single-axis alg0 semantics: after the
-        // lower-bound clamp, sharedExp == 0 also flushes a scale-underflow
-        // nonzero MX block to zero.  The dual-axis VF intentionally tests its
-        // original maximum instead and therefore keeps its separate behavior.
+        // A zero shared exponent selects a zero reciprocal for all-zero and
+        // scale-underflow blocks.
         Reg::Compare<uint16_t, CMPMODE::NE>(nonZeroMask, sharedExp, zero, validMask);
         Reg::Compare<uint16_t, CMPMODE::EQ>(specialMask, sharedExp, bias, validMask);
         Reg::Sub(reciprocal, bias, sharedExp, validMask);
         Reg::Select<uint16_t>(reciprocal, reciprocal, nanReciprocal, infMask);
         Reg::Select<uint16_t>(reciprocal, reciprocal, zero, nonZeroMask);
         Reg::Select<uint16_t>(reciprocal, specialExp, reciprocal, specialMask);
-        Reg::StoreAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
-            rowScaleReciprocalAddr, reciprocal, VF_LEN_B16, validMask);
+        Reg::StoreAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(rowScaleReciprocalAddr, reciprocal, VF_LEN_B16,
+                                                                      validMask);
     }
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__simd_vf__ inline void ComputeRowDataToFp8CompactVF(
-    uint16_t blockCount, __ubuf__ xDtype *xAddr, __ubuf__ uint16_t *rowScaleReciprocalAddr,
-    __ubuf__ uint8_t *rowDataAddr)
+__simd_vf__ inline void ComputeRowDataToFp8CompactVF(uint16_t blockCount, __ubuf__ xDtype* xAddr,
+                                                     __ubuf__ uint16_t* rowScaleReciprocalAddr,
+                                                     __ubuf__ uint8_t* rowDataAddr)
 {
     Reg::MaskReg maskAll = Reg::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
     Reg::MaskReg maskAllB8 = Reg::CreateMask<uint8_t, Reg::MaskPattern::ALL>();
@@ -1555,15 +1543,15 @@ __simd_vf__ inline void ComputeRowDataToFp8CompactVF(
     Reg::RegTensor<rowDataDtype> oddOneFp8;
 
     for (uint16_t i = 0; i < blockCount; ++i) {
-        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
-            evenData, oddData, xAddr, ONCE_ROW_LEN);
+        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(evenData, oddData,
+                                                                                                   xAddr, ONCE_ROW_LEN);
         Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_E2B_B16>(
             scaleForMulFP16, rowScaleReciprocalAddr, ONCE_ROW_LEN / BLOCK_SIZE);
         if constexpr (IsSameType<xDtype, half>::value) {
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(evenZeroFp32, evenData, maskAll);
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(evenOneFp32, evenData, maskAll);
-            Reg::Cast<float, bfloat16_t, CAST_X_TO_FP32_ZERO>(
-                scaleForMulFP32, (Reg::RegTensor<bfloat16_t> &)scaleForMulFP16, maskAll);
+            Reg::Cast<float, bfloat16_t, CAST_X_TO_FP32_ZERO>(scaleForMulFP32,
+                                                              (Reg::RegTensor<bfloat16_t>&)scaleForMulFP16, maskAll);
             Reg::Mul(evenZeroFp32, evenZeroFp32, scaleForMulFP32, maskAll);
             Reg::Mul(evenOneFp32, evenOneFp32, scaleForMulFP32, maskAll);
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(oddZeroFp32, oddData, maskAll);
@@ -1571,8 +1559,8 @@ __simd_vf__ inline void ComputeRowDataToFp8CompactVF(
             Reg::Mul(oddZeroFp32, oddZeroFp32, scaleForMulFP32, maskAll);
             Reg::Mul(oddOneFp32, oddOneFp32, scaleForMulFP32, maskAll);
         } else {
-            Reg::Mul(evenData, evenData, (Reg::RegTensor<xDtype> &)scaleForMulFP16, maskAll);
-            Reg::Mul(oddData, oddData, (Reg::RegTensor<xDtype> &)scaleForMulFP16, maskAll);
+            Reg::Mul(evenData, evenData, (Reg::RegTensor<xDtype>&)scaleForMulFP16, maskAll);
+            Reg::Mul(oddData, oddData, (Reg::RegTensor<xDtype>&)scaleForMulFP16, maskAll);
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(evenZeroFp32, evenData, maskAll);
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(evenOneFp32, evenData, maskAll);
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(oddZeroFp32, oddData, maskAll);
@@ -1582,29 +1570,29 @@ __simd_vf__ inline void ComputeRowDataToFp8CompactVF(
         Reg::Cast<rowDataDtype, float, CAST_32_TO_82>(evenOneFp8, evenOneFp32, maskAll);
         Reg::Cast<rowDataDtype, float, CAST_32_TO_81>(oddZeroFp8, oddZeroFp32, maskAll);
         Reg::Cast<rowDataDtype, float, CAST_32_TO_83>(oddOneFp8, oddOneFp32, maskAll);
-        Reg::Add((Reg::RegTensor<uint8_t> &)evenZeroFp8, (Reg::RegTensor<uint8_t> &)evenZeroFp8,
-                 (Reg::RegTensor<uint8_t> &)evenOneFp8, maskAllB8);
-        Reg::Add((Reg::RegTensor<uint8_t> &)evenZeroFp8, (Reg::RegTensor<uint8_t> &)evenZeroFp8,
-                 (Reg::RegTensor<uint8_t> &)oddZeroFp8, maskAllB8);
-        Reg::Add((Reg::RegTensor<uint8_t> &)evenZeroFp8, (Reg::RegTensor<uint8_t> &)evenZeroFp8,
-                 (Reg::RegTensor<uint8_t> &)oddOneFp8, maskAllB8);
+        Reg::Add((Reg::RegTensor<uint8_t>&)evenZeroFp8, (Reg::RegTensor<uint8_t>&)evenZeroFp8,
+                 (Reg::RegTensor<uint8_t>&)evenOneFp8, maskAllB8);
+        Reg::Add((Reg::RegTensor<uint8_t>&)evenZeroFp8, (Reg::RegTensor<uint8_t>&)evenZeroFp8,
+                 (Reg::RegTensor<uint8_t>&)oddZeroFp8, maskAllB8);
+        Reg::Add((Reg::RegTensor<uint8_t>&)evenZeroFp8, (Reg::RegTensor<uint8_t>&)evenZeroFp8,
+                 (Reg::RegTensor<uint8_t>&)oddOneFp8, maskAllB8);
         Reg::StoreAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::StoreDist::DIST_NORM_B8>(
-            rowDataAddr, (Reg::RegTensor<uint8_t> &)evenZeroFp8, ONCE_ROW_LEN, maskAllB8);
+            rowDataAddr, (Reg::RegTensor<uint8_t>&)evenZeroFp8, ONCE_ROW_LEN, maskAllB8);
     }
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__simd_vf__ inline void ComputeRowScaleCuBLASSingleAxisVF(
-    uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *xAddr, __ubuf__ uint8_t *rowDataAddr,
-    __ubuf__ uint8_t *rowScaleAddr, __ubuf__ uint16_t *rowScaleReciprocalAddr, __ubuf__ uint16_t *absMaxAddr,
-    uint32_t outputDtypeInvMaxIn)
+__simd_vf__ inline void ComputeRowScaleCuBLASSingleAxisVF(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
+                                                          __ubuf__ uint8_t* rowDataAddr, __ubuf__ uint8_t* rowScaleAddr,
+                                                          __ubuf__ uint16_t* rowScaleReciprocalAddr,
+                                                          __ubuf__ uint16_t* absMaxAddr, uint32_t outputDtypeInvMaxIn)
 {
     uint32_t outputDtypeInvMax = outputDtypeInvMaxIn;
-    __ubuf__ xDtype *dataStartAddr = xAddr;
-    __ubuf__ uint16_t *rowScaleReciprocalStartAddr = rowScaleReciprocalAddr;
+    __ubuf__ xDtype* dataStartAddr = xAddr;
+    __ubuf__ uint16_t* rowScaleReciprocalStartAddr = rowScaleReciprocalAddr;
     // Phase 1 appends one compacted block maximum per row through this cursor;
     // absMaxAddr itself keeps pointing at the base for the phase-2 read cursor.
-    __ubuf__ uint16_t *absMaxWriteAddr = absMaxAddr;
+    __ubuf__ uint16_t* absMaxWriteAddr = absMaxAddr;
 
     // Keep the amax, scale/reciprocal and quantization phases in one vector scope,
     // consistent with the dual-axis cuBLAS path.
@@ -1621,10 +1609,10 @@ __simd_vf__ inline void ComputeRowScaleCuBLASSingleAxisVF(
 
     Reg::Duplicate(absMask, ABS_MASK_FOR_16BIT);
     for (uint16_t i = 0; i < blockCount; i++) {
-        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
-            evenData, oddData, xAddr, dataLen);
-        Reg::And(evenAbs, (Reg::RegTensor<uint16_t> &)evenData, absMask, maskAll);
-        Reg::And(oddAbs, (Reg::RegTensor<uint16_t> &)oddData, absMask, maskAll);
+        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(evenData, oddData,
+                                                                                                   xAddr, dataLen);
+        Reg::And(evenAbs, (Reg::RegTensor<uint16_t>&)evenData, absMask, maskAll);
+        Reg::And(oddAbs, (Reg::RegTensor<uint16_t>&)oddData, absMask, maskAll);
         Reg::Max(absMaxDim1, evenAbs, oddAbs, maskAll);
         Reg::ReduceDataBlock<AscendC::Reg::ReduceType::MAX>(absMaxDim1, absMaxDim1, maskAll);
         Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(absMaxWriteAddr, absMaxDim1, ureg,
@@ -1664,7 +1652,7 @@ __simd_vf__ inline void ComputeRowScaleCuBLASSingleAxisVF(
     Reg::Duplicate(nanReg32, static_cast<uint32_t>(NAN_CUSTOMIZATION));
     Reg::Duplicate(fp8NanReg32, MAX_EXP_FOR_FP8_IN_FP32);
 
-    __ubuf__ uint16_t *absMaxReadAddr = absMaxAddr;
+    __ubuf__ uint16_t* absMaxReadAddr = absMaxAddr;
     uint16_t scaleCount = dataLen / BLOCK_SIZE;
     uint16_t totalScaleVf = static_cast<uint16_t>(blockCount * scaleCount);
     uint16_t batchCount = static_cast<uint16_t>((totalScaleVf + static_cast<uint16_t>(VF_LEN_FP32) - 1) /
@@ -1672,11 +1660,11 @@ __simd_vf__ inline void ComputeRowScaleCuBLASSingleAxisVF(
     for (uint16_t j = 0; j < batchCount; j++) {
         Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_UNPACK_B16>(
             absMaxDim1, absMaxReadAddr, VF_LEN_FP32);
-        Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>((Reg::RegTensor<float> &)max32,
-                                                      (Reg::RegTensor<xDtype> &)absMaxDim1, maskAll);
+        Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>((Reg::RegTensor<float>&)max32,
+                                                      (Reg::RegTensor<xDtype>&)absMaxDim1, maskAll);
         Reg::Compare<uint32_t, CMPMODE::LT>(cmpResult, max32, expMaskReg, maskAll32);
         Reg::Compare<uint32_t, CMPMODE::NE>(zeroMask, max32, zeroReg32, maskAll32);
-        Reg::Mul((Reg::RegTensor<float> &)max32, (Reg::RegTensor<float> &)max32, (Reg::RegTensor<float> &)invMax,
+        Reg::Mul((Reg::RegTensor<float>&)max32, (Reg::RegTensor<float>&)max32, (Reg::RegTensor<float>&)invMax,
                  maskAll32);
         Reg::ShiftRights(exp32, max32, SHR_NUM_FOR_FP32, maskAll32);
         Reg::And(man32, max32, manMaskReg, maskAll32);
@@ -1697,11 +1685,10 @@ __simd_vf__ inline void ComputeRowScaleCuBLASSingleAxisVF(
         Reg::Select<uint32_t>(halfScale, halfScale, zeroReg32, zeroMask);
         Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(reciprocalBf16Reg, halfScale);
 
-        auto packedScaleAddr = (__ubuf__ uint16_t *)rowScaleAddr;
-        Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_PACK_B16>(
-            packedScaleAddr + j * (VF_LEN_FP32 / DIGIT_TWO), scaleBf16, compactStoreMask);
-        Reg::StoreAlign<uint16_t>(rowScaleReciprocalAddr + j * VF_LEN_FP32, reciprocalBf16Reg,
-                                  compactStoreMask);
+        auto packedScaleAddr = (__ubuf__ uint16_t*)rowScaleAddr;
+        Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_PACK_B16>(packedScaleAddr + j * (VF_LEN_FP32 / DIGIT_TWO),
+                                                                 scaleBf16, compactStoreMask);
+        Reg::StoreAlign<uint16_t>(rowScaleReciprocalAddr + j * VF_LEN_FP32, reciprocalBf16Reg, compactStoreMask);
     }
     AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
 
@@ -1717,8 +1704,8 @@ __simd_vf__ inline void ComputeRowScaleCuBLASSingleAxisVF(
     Reg::RegTensor<rowDataDtype> evenOneFp8;
     Reg::RegTensor<rowDataDtype> oddZeroFp8;
     Reg::RegTensor<rowDataDtype> oddOneFp8;
-    __ubuf__ xDtype *dataReadAddr = dataStartAddr;
-    __ubuf__ uint16_t *rowScaleReciprocalReadAddr = rowScaleReciprocalStartAddr;
+    __ubuf__ xDtype* dataReadAddr = dataStartAddr;
+    __ubuf__ uint16_t* rowScaleReciprocalReadAddr = rowScaleReciprocalStartAddr;
     constexpr uint16_t reciprocalStride = ONCE_ROW_LEN / BLOCK_SIZE;
 
     for (uint16_t i = 0; i < blockCount; i++) {
@@ -1729,8 +1716,8 @@ __simd_vf__ inline void ComputeRowScaleCuBLASSingleAxisVF(
         if constexpr (IsSameType<xDtype, half>::value) {
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(evenZeroFp32, evenData, maskAll);
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(evenOneFp32, evenData, maskAll);
-            Reg::Cast<float, bfloat16_t, CAST_X_TO_FP32_ZERO>(
-                scaleForMulFP32, (Reg::RegTensor<bfloat16_t> &)scaleForMulFP16, maskAll);
+            Reg::Cast<float, bfloat16_t, CAST_X_TO_FP32_ZERO>(scaleForMulFP32,
+                                                              (Reg::RegTensor<bfloat16_t>&)scaleForMulFP16, maskAll);
             Reg::Mul(evenZeroFp32, evenZeroFp32, scaleForMulFP32, maskAll);
             Reg::Mul(evenOneFp32, evenOneFp32, scaleForMulFP32, maskAll);
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(oddZeroFp32, oddData, maskAll);
@@ -1738,8 +1725,8 @@ __simd_vf__ inline void ComputeRowScaleCuBLASSingleAxisVF(
             Reg::Mul(oddZeroFp32, oddZeroFp32, scaleForMulFP32, maskAll);
             Reg::Mul(oddOneFp32, oddOneFp32, scaleForMulFP32, maskAll);
         } else {
-            Reg::Mul(evenData, evenData, (Reg::RegTensor<xDtype> &)scaleForMulFP16, maskAll);
-            Reg::Mul(oddData, oddData, (Reg::RegTensor<xDtype> &)scaleForMulFP16, maskAll);
+            Reg::Mul(evenData, evenData, (Reg::RegTensor<xDtype>&)scaleForMulFP16, maskAll);
+            Reg::Mul(oddData, oddData, (Reg::RegTensor<xDtype>&)scaleForMulFP16, maskAll);
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(evenZeroFp32, evenData, maskAll);
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(evenOneFp32, evenData, maskAll);
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(oddZeroFp32, oddData, maskAll);
@@ -1749,14 +1736,14 @@ __simd_vf__ inline void ComputeRowScaleCuBLASSingleAxisVF(
         Reg::Cast<rowDataDtype, float, CAST_32_TO_82>(evenOneFp8, evenOneFp32, maskAll);
         Reg::Cast<rowDataDtype, float, CAST_32_TO_81>(oddZeroFp8, oddZeroFp32, maskAll);
         Reg::Cast<rowDataDtype, float, CAST_32_TO_83>(oddOneFp8, oddOneFp32, maskAll);
-        Reg::Add((Reg::RegTensor<uint8_t> &)evenZeroFp8, (Reg::RegTensor<uint8_t> &)evenZeroFp8,
-                 (Reg::RegTensor<uint8_t> &)evenOneFp8, maskAllB8);
-        Reg::Add((Reg::RegTensor<uint8_t> &)evenZeroFp8, (Reg::RegTensor<uint8_t> &)evenZeroFp8,
-                 (Reg::RegTensor<uint8_t> &)oddZeroFp8, maskAllB8);
-        Reg::Add((Reg::RegTensor<uint8_t> &)evenZeroFp8, (Reg::RegTensor<uint8_t> &)evenZeroFp8,
-                 (Reg::RegTensor<uint8_t> &)oddOneFp8, maskAllB8);
+        Reg::Add((Reg::RegTensor<uint8_t>&)evenZeroFp8, (Reg::RegTensor<uint8_t>&)evenZeroFp8,
+                 (Reg::RegTensor<uint8_t>&)evenOneFp8, maskAllB8);
+        Reg::Add((Reg::RegTensor<uint8_t>&)evenZeroFp8, (Reg::RegTensor<uint8_t>&)evenZeroFp8,
+                 (Reg::RegTensor<uint8_t>&)oddZeroFp8, maskAllB8);
+        Reg::Add((Reg::RegTensor<uint8_t>&)evenZeroFp8, (Reg::RegTensor<uint8_t>&)evenZeroFp8,
+                 (Reg::RegTensor<uint8_t>&)oddOneFp8, maskAllB8);
         Reg::StoreAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::StoreDist::DIST_NORM_B8>(
-            rowDataAddr, (Reg::RegTensor<uint8_t> &)evenZeroFp8, dataLen, maskAllB8);
+            rowDataAddr, (Reg::RegTensor<uint8_t>&)evenZeroFp8, dataLen, maskAllB8);
     }
 }
 

@@ -37,12 +37,12 @@ using namespace ge;
 namespace {
 constexpr int64_t ROW_BLOCK = 64;
 constexpr int64_t SCALE_LAST_DIM = 2;
-const char *OP_TYPE = "ClaGateQuant";
+const char* OP_TYPE = "ClaGateQuant";
 
 // Attr order must match op_host/cla_gate_quant_def.cpp:
 // dst_type(0), round_mode(1), scale_alg(2), inputAttnLayout(3), dual_axis_flag(4)
-std::vector<std::pair<std::string, Ops::NN::AnyValue>> MakeAttrs(int64_t dstType, const std::string &roundMode,
-                                                                 int64_t scaleAlg, const std::string &layout,
+std::vector<std::pair<std::string, Ops::NN::AnyValue>> MakeAttrs(int64_t dstType, const std::string& roundMode,
+                                                                 int64_t scaleAlg, const std::string& layout,
                                                                  bool dualAxisFlag)
 {
     return {{"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(dstType)},
@@ -52,7 +52,7 @@ std::vector<std::pair<std::string, Ops::NN::AnyValue>> MakeAttrs(int64_t dstType
             {"dual_axis_flag", Ops::NN::AnyValue::CreateFrom<bool>(dualAxisFlag)}};
 }
 
-std::vector<int64_t> DimsOf(const gert::Shape *shape)
+std::vector<int64_t> DimsOf(const gert::Shape* shape)
 {
     std::vector<int64_t> dims;
     if (shape == nullptr) {
@@ -64,23 +64,14 @@ std::vector<int64_t> DimsOf(const gert::Shape *shape)
     return dims;
 }
 
-int64_t CeilDiv(int64_t a, int64_t b)
-{
-    return (a + b - 1) / b;
-}
+int64_t CeilDiv(int64_t a, int64_t b) { return (a + b - 1) / b; }
 } // namespace
 
 class ClaGateQuantInferShapeTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "ClaGateQuantInferShapeTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ClaGateQuantInferShapeTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "ClaGateQuantInferShapeTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "ClaGateQuantInferShapeTest TearDown" << std::endl; }
 };
 
 // --------------------------------------------------------------------------- //
@@ -112,8 +103,7 @@ TEST_F(ClaGateQuantInferShapeTest, infershape_dual_axis_d128)
     EXPECT_EQ(DimsOf(context->GetOutputShape(0)), (std::vector<int64_t>{4, k}));
     EXPECT_EQ(DimsOf(context->GetOutputShape(1)), (std::vector<int64_t>{4, CeilDiv(k, ROW_BLOCK), SCALE_LAST_DIM}));
     EXPECT_EQ(DimsOf(context->GetOutputShape(2)), (std::vector<int64_t>{4, k}));
-    EXPECT_EQ(DimsOf(context->GetOutputShape(3)),
-              (std::vector<int64_t>{CeilDiv(4, ROW_BLOCK), k, SCALE_LAST_DIM}));
+    EXPECT_EQ(DimsOf(context->GetOutputShape(3)), (std::vector<int64_t>{CeilDiv(4, ROW_BLOCK), k, SCALE_LAST_DIM}));
 }
 
 TEST_F(ClaGateQuantInferShapeTest, infershape_single_axis_d128_col_empty)
@@ -171,8 +161,7 @@ TEST_F(ClaGateQuantInferShapeTest, infershape_dual_axis_d256)
     EXPECT_EQ(DimsOf(context->GetOutputShape(0)), (std::vector<int64_t>{2, k}));
     EXPECT_EQ(DimsOf(context->GetOutputShape(1)), (std::vector<int64_t>{2, CeilDiv(k, ROW_BLOCK), SCALE_LAST_DIM}));
     EXPECT_EQ(DimsOf(context->GetOutputShape(2)), (std::vector<int64_t>{2, k}));
-    EXPECT_EQ(DimsOf(context->GetOutputShape(3)),
-              (std::vector<int64_t>{CeilDiv(2, ROW_BLOCK), k, SCALE_LAST_DIM}));
+    EXPECT_EQ(DimsOf(context->GetOutputShape(3)), (std::vector<int64_t>{CeilDiv(2, ROW_BLOCK), k, SCALE_LAST_DIM}));
 }
 
 // T=1 forces colScale dim0 == 1 (ceil-div rounding path), N=1 forces k == D.
@@ -229,8 +218,7 @@ TEST_F(ClaGateQuantInferShapeTest, infershape_large_shape_rounding)
     EXPECT_EQ(DimsOf(context->GetOutputShape(0)), (std::vector<int64_t>{129, k}));
     EXPECT_EQ(DimsOf(context->GetOutputShape(1)), (std::vector<int64_t>{129, CeilDiv(k, ROW_BLOCK), SCALE_LAST_DIM}));
     EXPECT_EQ(DimsOf(context->GetOutputShape(2)), (std::vector<int64_t>{129, k}));
-    EXPECT_EQ(DimsOf(context->GetOutputShape(3)),
-              (std::vector<int64_t>{CeilDiv(129, ROW_BLOCK), k, SCALE_LAST_DIM}));
+    EXPECT_EQ(DimsOf(context->GetOutputShape(3)), (std::vector<int64_t>{CeilDiv(129, ROW_BLOCK), k, SCALE_LAST_DIM}));
 }
 
 TEST_F(ClaGateQuantInferShapeTest, infershape_invalid_rank)
@@ -303,15 +291,14 @@ TEST_F(ClaGateQuantInferShapeTest, infershape_missing_attrs_defaults_dual_axis)
     EXPECT_EQ(DimsOf(context->GetOutputShape(0)), (std::vector<int64_t>{4, k}));
     EXPECT_EQ(DimsOf(context->GetOutputShape(1)), (std::vector<int64_t>{4, CeilDiv(k, ROW_BLOCK), SCALE_LAST_DIM}));
     EXPECT_EQ(DimsOf(context->GetOutputShape(2)), (std::vector<int64_t>{4, k}));
-    EXPECT_EQ(DimsOf(context->GetOutputShape(3)),
-              (std::vector<int64_t>{CeilDiv(4, ROW_BLOCK), k, SCALE_LAST_DIM}));
+    EXPECT_EQ(DimsOf(context->GetOutputShape(3)), (std::vector<int64_t>{CeilDiv(4, ROW_BLOCK), k, SCALE_LAST_DIM}));
 }
 
 // --------------------------------------------------------------------------- //
 // InferDataType
 // --------------------------------------------------------------------------- //
 namespace {
-ge::graphStatus RunInferDataType(int64_t dstType, std::vector<ge::DataType> &outDtypes)
+ge::graphStatus RunInferDataType(int64_t dstType, std::vector<ge::DataType>& outDtypes)
 {
     auto func = gert::OpImplRegistry::GetInstance().GetOpImpl(OP_TYPE)->infer_datatype;
     if (func == nullptr) {

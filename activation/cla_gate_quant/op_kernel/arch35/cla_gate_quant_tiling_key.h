@@ -25,7 +25,7 @@
 #define TPL_ROUND 0
 #define TPL_FLOOR 1
 
-// TilingKey dispatch axis: single-axis (tail-axis only) vs dual-axis.
+// Selects single-axis or dual-axis quantization at compile time.
 #define TPL_SINGLE_AXIS 0
 #define TPL_DUAL_AXIS 1
 

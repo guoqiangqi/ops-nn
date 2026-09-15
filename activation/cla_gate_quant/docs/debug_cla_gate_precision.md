@@ -204,7 +204,7 @@ LoadAlign<xDtype, DIST_UNPACK_B16>(globalReg, globalRow + vf * VF_LEN_FP32);
 
 ```bash
 python3 tests/assets/analyze_ttk_dump.py \
-    /home/g00940185/ops-test-kit/ClaGateMxQuantWithDualAxis_bf16_ocp_random
+    /path/to/ops-test-kit/ClaGateMxQuantWithDualAxis_bf16_ocp_random
 ```
 
 ## 7. 注意事项
@@ -231,7 +231,7 @@ op_kernel/arch35/cla_gate_mx_quant_with_dual_axis.h
 
 2. CANN vendor 编译路径：
 ```text
-/home/g00940185/work/CANN9.2.0/cann-9.2.0/opp/vendors/custom_nn/op_impl/ai_core/tbe/custom_nn_impl/ascendc/cla_gate_mx_quant_with_dual_axis/arch35/cla_gate_mx_quant_with_dual_axis.h
+${ASCEND_OPP_PATH}/vendors/custom_nn/op_impl/ai_core/tbe/custom_nn_impl/ascendc/cla_gate_mx_quant_with_dual_axis/arch35/cla_gate_mx_quant_with_dual_axis.h
 ```
 
 ### 8.2 在文件顶部增加调试宏

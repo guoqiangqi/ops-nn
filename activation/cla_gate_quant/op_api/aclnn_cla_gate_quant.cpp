@@ -20,7 +20,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/make_op_executor.h"
-#include "opdev/op_log.h"
+#include "op_common/log/log.h"
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 
@@ -41,11 +41,12 @@ constexpr int64_t FP8_E4M3FN = 36;
 constexpr int64_t FP8_E5M2 = 35;
 constexpr int64_t FP4_E2M1 = 40;
 constexpr int64_t FP4_E1M2 = 41;
-constexpr const char *INPUT_ATTN_LAYOUT_TND = "TND";
+constexpr const char* INPUT_ATTN_LAYOUT_TND = "TND";
+constexpr const char* OP_NAME = "aclnnClaGateQuant";
 
-static bool CheckNotNull(const aclTensor *globalAttn, const aclTensor *localAttn, const aclTensor *globalGateLogits,
-                         const aclTensor *localGateLogits, const aclTensor *rowData, const aclTensor *rowScale,
-                         const aclTensor *colData, const aclTensor *colScale, bool dualAxisFlag)
+static bool CheckNotNull(const aclTensor* globalAttn, const aclTensor* localAttn, const aclTensor* globalGateLogits,
+                         const aclTensor* localGateLogits, const aclTensor* rowData, const aclTensor* rowScale,
+                         const aclTensor* colData, const aclTensor* colScale, bool dualAxisFlag)
 {
     OP_CHECK_NULL(globalAttn, return false);
     OP_CHECK_NULL(localAttn, return false);
@@ -58,13 +59,14 @@ static bool CheckNotNull(const aclTensor *globalAttn, const aclTensor *localAttn
         OP_CHECK_NULL(colData, return false);
         OP_CHECK_NULL(colScale, return false);
     } else if (colData != nullptr || colScale != nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "colData/colScale must be nullptr when dualAxisFlag is false.");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(OP_NAME, "colData/colScale",
+                                                 "both outputs must be null when dualAxisFlag is false");
         return false;
     }
     return true;
 }
 
-static bool IsRoundModeValid(const char *mode)
+static bool IsRoundModeValid(const char* mode)
 {
     return mode == nullptr || std::strcmp(mode, "rint") == 0 || std::strcmp(mode, "round") == 0 ||
            std::strcmp(mode, "floor") == 0;
@@ -75,13 +77,13 @@ static bool IsDstTypeValid(int64_t dstType)
     return dstType == FP8_E5M2 || dstType == FP8_E4M3FN || dstType == FP4_E2M1 || dstType == FP4_E1M2;
 }
 
-static bool IsInputAttnLayoutValid(const char *inputAttnLayout)
+static bool IsInputAttnLayoutValid(const char* inputAttnLayout)
 {
     return inputAttnLayout == nullptr || std::strcmp(inputAttnLayout, INPUT_ATTN_LAYOUT_TND) == 0;
 }
 
-static bool CheckDtypeValid(const aclTensor *globalAttn, const aclTensor *localAttn,
-                            const aclTensor *globalGateLogits, const aclTensor *localGateLogits, int64_t dstType)
+static bool CheckDtypeValid(const aclTensor* globalAttn, const aclTensor* localAttn, const aclTensor* globalGateLogits,
+                            const aclTensor* localGateLogits, int64_t dstType)
 {
     const std::initializer_list<op::DataType> inDtypeList = {op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
     OP_CHECK_DTYPE_NOT_SUPPORT(globalAttn, inDtypeList, return false);
@@ -89,112 +91,94 @@ static bool CheckDtypeValid(const aclTensor *globalAttn, const aclTensor *localA
     OP_CHECK_DTYPE_NOT_SAME(globalGateLogits, globalAttn, return false);
     OP_CHECK_DTYPE_NOT_SAME(localGateLogits, globalAttn, return false);
     if (!IsDstTypeValid(dstType)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "dst_type must be 35(float8_e5m2), 36(float8_e4m3fn), 40(float4_e2m1) or 41(float4_e1m2).");
+        OP_LOGE_FOR_INVALID_VALUE(OP_NAME, "dstType", std::to_string(dstType).c_str(),
+                                  "35(FLOAT8_E5M2), 36(FLOAT8_E4M3FN), 40(FLOAT4_E2M1) or 41(FLOAT4_E1M2)");
         return false;
     }
     return true;
 }
 
-static bool CheckShape(const aclTensor *globalAttn, const aclTensor *localAttn,
-                       const aclTensor *globalGateLogits, const aclTensor *localGateLogits)
+static bool CheckShape(const aclTensor* globalAttn, const aclTensor* localAttn, const aclTensor* globalGateLogits,
+                       const aclTensor* localGateLogits)
 {
     auto globalAttnShape = globalAttn->GetViewShape();
-    auto localAttnShape = localAttn->GetViewShape();
     auto globalGateShape = globalGateLogits->GetViewShape();
-    auto localGateShape = localGateLogits->GetViewShape();
-    if (globalAttnShape.GetDimNum() != 3 || localAttnShape.GetDimNum() != 3 || globalAttnShape.GetDim(1) < MIN_N ||
-        globalAttnShape.GetDim(1) > MAX_N || (globalAttnShape.GetDim(2) != 128 && globalAttnShape.GetDim(2) != 256)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "global_attn/local_attn must be [T,N,D], N in [1,128], D in {128,256}.");
+    if (globalAttnShape.GetDimNum() != 3 || globalAttnShape.GetDim(1) < MIN_N || globalAttnShape.GetDim(1) > MAX_N ||
+        (globalAttnShape.GetDim(2) != 128 && globalAttnShape.GetDim(2) != 256)) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            OP_NAME, "globalAttn", op::ToString(globalAttnShape).GetString(),
+            "the shape must be [T,N,D], N must be in [1,128], and D must be 128 or 256");
         return false;
     }
-    if (localAttnShape.GetDimNum() != globalAttnShape.GetDimNum()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "local_attn rank must match global_attn.");
-        return false;
-    }
-    for (size_t i = 0; i < globalAttnShape.GetDimNum(); ++i) {
-        if (localAttnShape.GetDim(i) != globalAttnShape.GetDim(i)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "local_attn shape must match global_attn.");
-            return false;
-        }
-    }
-    auto gateValid = [&](const op::Shape &gate) {
+    OP_CHECK_SHAPE_NOT_EQUAL(localAttn, globalAttn, return false);
+    auto gateValid = [&](const op::Shape& gate) {
         return gate.GetDimNum() == 2 && gate.GetDim(0) == globalAttnShape.GetDim(0) &&
                gate.GetDim(1) == globalAttnShape.GetDim(1);
     };
-    if (!gateValid(globalGateShape) || !gateValid(localGateShape)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gate logits must be [T,N].");
+    if (!gateValid(globalGateShape)) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(OP_NAME, "globalGateLogits", op::ToString(globalGateShape).GetString(),
+                                              "the shape must be [T,N] and match globalAttn");
         return false;
     }
-    for (size_t i = 0; i < globalGateShape.GetDimNum(); ++i) {
-        if (localGateShape.GetDim(i) != globalGateShape.GetDim(i)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "local_gate_logits shape must match global_gate_logits.");
-            return false;
-        }
-    }
+    OP_CHECK_SHAPE_NOT_EQUAL(localGateLogits, globalGateLogits, return false);
     return true;
 }
 
-static bool CheckOutputShape(const aclTensor *rowData, const aclTensor *rowScale, const aclTensor *colData,
-                             const aclTensor *colScale, int64_t rowCount, int64_t columnCount, bool dualAxisFlag)
+static bool CheckOutputShape(const aclTensor* rowData, const aclTensor* rowScale, const aclTensor* colData,
+                             const aclTensor* colScale, int64_t rowCount, int64_t columnCount, bool dualAxisFlag)
 {
-    auto rowDataShape = rowData->GetViewShape();
-    auto rowScaleShape = rowScale->GetViewShape();
-    if (rowDataShape.GetDimNum() != 2 || rowDataShape.GetDim(0) != rowCount || rowDataShape.GetDim(1) != columnCount) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "row_data must be [T,N*D].");
-        return false;
-    }
-    if (rowScaleShape.GetDimNum() != 3 || rowScaleShape.GetDim(0) != rowCount ||
-        rowScaleShape.GetDim(1) != (columnCount + ROW_BLOCK - 1) / ROW_BLOCK ||
-        rowScaleShape.GetDim(2) != SCALE_LAST_DIM) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "row_scale physical shape mismatch.");
-        return false;
-    }
+    op::Shape expectedRowDataShape = {rowCount, columnCount};
+    op::Shape expectedRowScaleShape = {rowCount, (columnCount + ROW_BLOCK - 1) / ROW_BLOCK, SCALE_LAST_DIM};
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(rowData, expectedRowDataShape, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(rowScale, expectedRowScaleShape, return false);
     if (!dualAxisFlag) {
         return true;
     }
-    auto colDataShape = colData->GetViewShape();
-    auto colScaleShape = colScale->GetViewShape();
-    if (colDataShape.GetDimNum() != 2 || colDataShape.GetDim(0) != rowCount || colDataShape.GetDim(1) != columnCount) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "col_data must be [T,N*D].");
-        return false;
-    }
-    if (colScaleShape.GetDimNum() != 3 || colScaleShape.GetDim(0) != (rowCount + ROW_BLOCK - 1) / ROW_BLOCK ||
-        colScaleShape.GetDim(1) != columnCount || colScaleShape.GetDim(2) != SCALE_LAST_DIM) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "col_scale physical shape mismatch.");
-        return false;
-    }
+    op::Shape expectedColDataShape = {rowCount, columnCount};
+    op::Shape expectedColScaleShape = {(rowCount + ROW_BLOCK - 1) / ROW_BLOCK, columnCount, SCALE_LAST_DIM};
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(colData, expectedColDataShape, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(colScale, expectedColScaleShape, return false);
     return true;
 }
 
-static aclnnStatus CheckParams(const aclTensor *globalAttn, const aclTensor *localAttn,
-                               const aclTensor *globalGateLogits, const aclTensor *localGateLogits, const char *roundMode,
-                               int64_t scaleAlg, int64_t dstType, const char *inputAttnLayout, bool dualAxisFlag,
-                               const aclTensor *rowData, const aclTensor *rowScale, const aclTensor *colData,
-                               const aclTensor *colScale)
+static aclnnStatus CheckParams(const aclTensor* globalAttn, const aclTensor* localAttn,
+                               const aclTensor* globalGateLogits, const aclTensor* localGateLogits,
+                               const char* roundMode, int64_t scaleAlg, int64_t dstType, const char* inputAttnLayout,
+                               bool dualAxisFlag, const aclTensor* rowData, const aclTensor* rowScale,
+                               const aclTensor* colData, const aclTensor* colScale)
 {
-    CHECK_RET(CheckNotNull(globalAttn, localAttn, globalGateLogits, localGateLogits, rowData, rowScale, colData, colScale,
-                           dualAxisFlag),
+    CHECK_RET(CheckNotNull(globalAttn, localAttn, globalGateLogits, localGateLogits, rowData, rowScale, colData,
+                           colScale, dualAxisFlag),
               ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckDtypeValid(globalAttn, localAttn, globalGateLogits, localGateLogits, dstType),
               ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(globalAttn, localAttn, globalGateLogits, localGateLogits), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(IsRoundModeValid(roundMode), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(IsInputAttnLayoutValid(inputAttnLayout), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(scaleAlg == SCALE_ALG_OCP || scaleAlg == SCALE_ALG_CUBLAS, ACLNN_ERR_PARAM_INVALID);
+    if (!IsRoundModeValid(roundMode)) {
+        OP_LOGE_FOR_INVALID_VALUE(OP_NAME, "roundMode", roundMode, "rint, round or floor");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (!IsInputAttnLayoutValid(inputAttnLayout)) {
+        OP_LOGE_FOR_INVALID_VALUE(OP_NAME, "inputAttnLayout", inputAttnLayout, INPUT_ATTN_LAYOUT_TND);
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (scaleAlg != SCALE_ALG_OCP && scaleAlg != SCALE_ALG_CUBLAS) {
+        OP_LOGE_FOR_INVALID_VALUE(OP_NAME, "scaleAlg", std::to_string(scaleAlg).c_str(), "0 or 1");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     if ((dstType == FP4_E2M1 || dstType == FP4_E1M2) && scaleAlg != SCALE_ALG_OCP) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "FP4 only supports scale_alg=0.");
+        OP_LOGE_FOR_INVALID_VALUE(OP_NAME, "scaleAlg", std::to_string(scaleAlg).c_str(), "0 for FP4 output");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if ((dstType == FP8_E4M3FN || dstType == FP8_E5M2) && roundMode != nullptr && std::strcmp(roundMode, "rint") != 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "FP8 only supports round_mode=rint.");
+        OP_LOGE_FOR_INVALID_VALUE(OP_NAME, "roundMode", roundMode, "rint for FP8 output");
         return ACLNN_ERR_PARAM_INVALID;
     }
     auto globalAttnShape = globalAttn->GetViewShape();
     int64_t rowCount = globalAttnShape.GetDim(0);
     int64_t columnCount = globalAttnShape.GetDim(1) * globalAttnShape.GetDim(2);
     if ((dstType == FP4_E2M1 || dstType == FP4_E1M2) && (columnCount % 4) != 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When dst_type is FP4, K=N*D must be divisible by 4.");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(OP_NAME, "K", std::to_string(columnCount).c_str(),
+                                              "K = N * D must be divisible by four for FP4 output");
         return ACLNN_ERR_PARAM_INVALID;
     }
     CHECK_RET(CheckOutputShape(rowData, rowScale, colData, colScale, rowCount, columnCount, dualAxisFlag),
@@ -203,22 +187,22 @@ static aclnnStatus CheckParams(const aclTensor *globalAttn, const aclTensor *loc
 }
 } // namespace
 
-aclnnStatus aclnnClaGateQuantGetWorkspaceSize(
-    const aclTensor *globalAttn, const aclTensor *localAttn, const aclTensor *globalGateLogits,
-    const aclTensor *localGateLogits, const char *roundModeOptional, int64_t scaleAlg, int64_t dstType,
-    const char *inputAttnLayout, bool dualAxisFlag, aclTensor *rowData, aclTensor *rowScale, aclTensor *colData,
-    aclTensor *colScale, uint64_t *workspaceSize, aclOpExecutor **executor)
+aclnnStatus aclnnClaGateQuantGetWorkspaceSize(const aclTensor* globalAttn, const aclTensor* localAttn,
+                                              const aclTensor* globalGateLogits, const aclTensor* localGateLogits,
+                                              const char* roundModeOptional, int64_t scaleAlg, int64_t dstType,
+                                              const char* inputAttnLayout, bool dualAxisFlag, aclTensor* rowData,
+                                              aclTensor* rowScale, aclTensor* colData, aclTensor* colScale,
+                                              uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    L2_DFX_PHASE_1(
-        aclnnClaGateQuant,
-        DFX_IN(globalAttn, localAttn, globalGateLogits, localGateLogits, roundModeOptional, scaleAlg, dstType,
-               inputAttnLayout, dualAxisFlag),
-        DFX_OUT(rowData, rowScale, colData, colScale));
+    L2_DFX_PHASE_1(aclnnClaGateQuant,
+                   DFX_IN(globalAttn, localAttn, globalGateLogits, localGateLogits, roundModeOptional, scaleAlg,
+                          dstType, inputAttnLayout, dualAxisFlag),
+                   DFX_OUT(rowData, rowScale, colData, colScale));
 
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-    auto ret = CheckParams(globalAttn, localAttn, globalGateLogits, localGateLogits, roundModeOptional, scaleAlg, dstType,
-                           inputAttnLayout, dualAxisFlag, rowData, rowScale, colData, colScale);
+    auto ret = CheckParams(globalAttn, localAttn, globalGateLogits, localGateLogits, roundModeOptional, scaleAlg,
+                           dstType, inputAttnLayout, dualAxisFlag, rowData, rowScale, colData, colScale);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     auto globalAttnContiguous = l0op::Contiguous(globalAttn, uniqueExecutor.get());
@@ -233,13 +217,14 @@ aclnnStatus aclnnClaGateQuantGetWorkspaceSize(
     auto result = l0op::ClaGateQuant(globalAttnContiguous, localAttnContiguous, globalGateContiguous,
                                      localGateContiguous, roundModeOptional, scaleAlg, dstType, inputAttnLayout,
                                      dualAxisFlag, uniqueExecutor.get());
-    const aclTensor *rowDataOut = std::get<0>(result);
-    const aclTensor *rowScaleOut = std::get<1>(result);
-    const aclTensor *colDataOut = std::get<2>(result);
-    const aclTensor *colScaleOut = std::get<3>(result);
-    if (rowDataOut == nullptr || rowScaleOut == nullptr || colDataOut == nullptr || colScaleOut == nullptr) {
-        return ACLNN_ERR_INNER_NULLPTR;
-    }
+    const aclTensor* rowDataOut = std::get<0>(result);
+    const aclTensor* rowScaleOut = std::get<1>(result);
+    const aclTensor* colDataOut = std::get<2>(result);
+    const aclTensor* colScaleOut = std::get<3>(result);
+    OP_CHECK_NULL(rowDataOut, return ACLNN_ERR_INNER_NULLPTR);
+    OP_CHECK_NULL(rowScaleOut, return ACLNN_ERR_INNER_NULLPTR);
+    OP_CHECK_NULL(colDataOut, return ACLNN_ERR_INNER_NULLPTR);
+    OP_CHECK_NULL(colScaleOut, return ACLNN_ERR_INNER_NULLPTR);
 
     auto viewRowData = l0op::ViewCopy(rowDataOut, rowData, uniqueExecutor.get());
     CHECK_RET(viewRowData != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -257,7 +242,7 @@ aclnnStatus aclnnClaGateQuantGetWorkspaceSize(
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnClaGateQuant(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)
+aclnnStatus aclnnClaGateQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnClaGateQuant);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);

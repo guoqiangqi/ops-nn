@@ -1,8 +1,18 @@
 #!/usr/bin/env bash
+# -----------------------------------------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# -----------------------------------------------------------------------------------------------------------
+
 # TTK NPUSim simulation for the CLA gate forward TND case.
 #
 # Usage:
-#   source /home/g00940185/work/CANN9.2.0/cann-9.2.0/set_env.sh
+#   source /path/to/cann/set_env.sh
 #   bash attention/cla_gate_quant/tests/st/arch35/run_ttk_kernel_sim.sh
 #
 # By default only the fp16 + scale_alg=1 case is executed.
@@ -18,7 +28,8 @@ OP_DIR="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 # TTK source root; can be overridden with TTK_ROOT=/path/to/ops-test-kit.
 TTK_ROOT="${TTK_ROOT:-/tmp/ttk_root}"
 if [ ! -d "$TTK_ROOT" ]; then
-    TTK_ROOT=/home/g00940185/ops-test-kit
+    echo "TTK_ROOT does not exist: $TTK_ROOT" >&2
+    exit 1
 fi
 
 CASE_DIR="$OP_DIR/tests/st/arch35"
@@ -26,13 +37,9 @@ CASE_FILE="$CASE_DIR/ttk_kernel_cla_gate_quant.csv"
 RESULT_FILE="$CASE_DIR/cla_gate_sim_result.csv"
 SIM_OUTPUT_DIR="$CASE_DIR/sim_output"
 
-# TTK's npusim backend calls $ASCEND_TOOLKIT_HOME/bin/cannsim. If the CANN
-# environment is not sourced yet, source the fixed toolkit path used here.
 if ! command -v cannsim >/dev/null 2>&1; then
-    if [ -f /home/g00940185/work/CANN9.2.0/cann-9.2.0/set_env.sh ]; then
-        # shellcheck disable=SC1091
-        source /home/g00940185/work/CANN9.2.0/cann-9.2.0/set_env.sh
-    fi
+    echo "cannsim is unavailable; source the CANN environment before running this script." >&2
+    exit 1
 fi
 
 export PYTHONPATH="$TTK_ROOT${PYTHONPATH:+:$PYTHONPATH}"

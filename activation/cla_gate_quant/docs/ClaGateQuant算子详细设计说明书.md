@@ -252,28 +252,20 @@ key = (dual_axis_flag, round_mode, scale_alg)
 ```cpp
 struct ClaGateQuantTilingData {
     int64_t usedCoreNum;
-    int64_t dstType;
-    int64_t dimM;          // T
-    int64_t dimN;          // K=N*D
-    int64_t blockW;
-    int64_t splitBlockH;
-    int64_t dimNBlockNum;
-    int64_t dimNTail;
-    int64_t headNum;       // N
-    int64_t headDim;       // D
-    int64_t dualAxisFlag;
-    int64_t rowTileNum;
-    int64_t colTileNum;
-    int64_t rowBlockSize;
-    int64_t rowTailSize;
-    int64_t colBlockSize;
-    int64_t colTailSize;
-    int64_t batchCount;
-    int64_t batchSize;
+    int64_t rowCount;             // T
+    int64_t rowLength;            // K=N*D
+    int64_t colTileNum;           // 双轴 ceil(K/256)
+    int64_t colTailSize;          // 双轴最后一个列 tile 的有效宽度
+    int64_t headCount;            // N
+    int64_t headDim;              // D
+    int64_t streamTailSize;       // 单轴扁平流最后一个 segment 的有效宽度
+    int64_t batchSegmentCapacity; // 单轴 UB batch 容量
+    int64_t baseTaskCount;        // 每核基础任务数
+    int64_t extraTaskCoreCount;   // 额外承担一个任务的核数
 };
 ```
 
-公共参数：`BLOCK_W=256`、`BLOCK_H=64`，`dimNBlockNum=ceil(K/256)`，`dimNTail=K%256`，整除时尾宽记为 256。`rowTileNum` 至 `batchSize` 是单轴专用字段；双轴 Kernel 使用 `splitBlockH`、`blockW`、`dimNBlockNum` 和 `dimNTail`，这些单轴专用字段在双轴模式下保持零初始化。
+Host 使用 `MX_BLOCK_SIZE=32` 表示真正的量化单元；每两个 scale 打包存放，因此 `SCALE_PACK_SPAN=64`。双轴行 tile 高度由 `DUAL_AXIS_ROW_TILE_SIZE=64` 单独表达，列宽为 `COL_TILE_SIZE=256`。双轴使用 `colTileNum/colTailSize` 描述 K 方向切分；单轴使用 `streamTailSize/batchSegmentCapacity` 描述扁平 `[T,K]` 流。`baseTaskCount/extraTaskCoreCount` 在 Host 侧预计算，Kernel 不再重复执行总任务数除法和取模。模式专用字段在另一模式下保持零初始化。
 
 # 4 Tiling 详细设计
 
@@ -392,7 +384,7 @@ hasColTail = colTailSize != 256
 存在列尾：fullRun = min(本核剩余 Tile, colTileNum-1-colTileIdx)
 ```
 
-连续满宽段按 `batchSize` 切批；仅真正的 128 列尾块走逐 Tile 安全路径，处理后立即恢复下一行满宽段的批量路径。一个尾块不会再导致本核其他 Tile 全部退化。
+连续满宽段按 `batchSegmentCapacity` 切批；仅真正的 128 列尾块走逐 Tile 安全路径，处理后立即恢复下一行满宽段的批量路径。一个尾块不会再导致本核其他 Tile 全部退化。
 
 对每个满宽批次：
 
@@ -412,7 +404,8 @@ hasColTail = colTailSize != 256
 
 ```text
 inputBytes = T × K × sizeof(input) = T × K × 2
-coreHint   = floor(inputBytes / 4096 / 2)，最小为 1
+INPUT_BYTES_PER_CORE_HINT = (4 × 1024) × DB_BUFFER_COUNT = 8192
+coreHint   = floor(inputBytes / INPUT_BYTES_PER_CORE_HINT)，最小为 1
 usedCore   = min(platformCoreNum, coreHint)
 ```
 
@@ -605,15 +598,15 @@ ONCE_ROW_LEN     = 256
 
 | Buffer | 逻辑容量 | 用途 |
 |---|---:|---|
-| activation input queue | 双缓冲；双轴为两个固定 `64×256` 区，单轴为两个 `batchSize×256` 区 | 搬入两路 activation |
+| activation input queue | 双缓冲；双轴为两个固定 `64×256` 区，单轴为两个 `batchSegmentCapacity×256` 区 | 搬入两路 activation |
 | gate input queue | 双缓冲；单轴 global/local 每侧按完整 64-scalar VF 扩展物理跨度 | 搬入 gate，并保证 MTE/向量尾写对齐 |
-| merged buffer | 双轴 `64×256`；单轴 `batchSize×256` | 保存融合结果 |
+| merged buffer | 双轴 `64×256`；单轴 `batchSegmentCapacity×256` | 保存融合结果 |
 | sigmoid scratch | 双轴保持原布局；单轴 global/local 每侧按 64 个 FP32 标量向上对齐 | FP32 Sigmoid 与广播中转 |
 | row/col data queue | 双缓冲；单轴仅装 row data，双轴在 row data 区之后追加 col data 区 | FP8/FP4 输出数据 |
 | row scale buffer | 单轴按 `tileRowCount_` 个 32B 槽位分配；双轴在其后追加覆盖 256 列、两个 32 行槽位的 col scale 区 | row E8M0 scale（双轴同队列承载 col scale） |
 | reciprocal buffers | 与 row/col scale 对应 | 量化乘法使用的倒数 scale |
 
-流水按 `CopyIn -> Merge -> Scale/Quant -> CopyOut` 组织；输入/输出队列双缓冲用于隐藏 GM/UB 搬运与向量计算延迟。一个 pipe 只有 8 个 event ID，`activationInQueue_` 与 `gateInQueue_` 已占用 4 个，因此输出侧只保留 `rowDataQueue_`/`rowScaleQueue_` 两个双缓冲队列（4 个 event ID），双轴的 col data / col scale 以字节偏移追加在同一对队列的同一块双缓冲内，不再单独申请 `colDataQueue_`/`colScaleQueue_`。单轴的 `tileRowCount_` 取 Host 下发的动态 `batchSize`；双轴仍固定为 64。gate/sigmoid 的额外 VF padding 也只在 `dualAxisFlag=0` 生效。单轴路径虽然复用公共类，但只产生 row 方向有效结果。
+流水按 `CopyIn -> Merge -> Scale/Quant -> CopyOut` 组织；输入/输出队列双缓冲用于隐藏 GM/UB 搬运与向量计算延迟。一个 pipe 只有 8 个 event ID，`activationInQueue_` 与 `gateInQueue_` 已占用 4 个，因此输出侧只保留 `rowDataQueue_`/`rowScaleQueue_` 两个双缓冲队列（4 个 event ID），双轴的 col data / col scale 以字节偏移追加在同一对队列的同一块双缓冲内，不再单独申请 `colDataQueue_`/`colScaleQueue_`。单轴的 `tileRowCount_` 取 Host 下发的动态 `batchSegmentCapacity`；双轴仍固定为 64。gate/sigmoid 的额外 VF padding 也只在 `dualAxisFlag=0` 生效。单轴路径虽然复用公共类，但只产生 row 方向有效结果。
 
 ## 5.4 双轴 Kernel 流程
 
@@ -923,8 +916,8 @@ Host 应在生成 Tiling 前拒绝以下输入：
 
 Host UT 除属性合法性外，应断言以下字段：
 
-- 单轴：`rowBlockSize=1`、`colBlockSize=256`、Tile 数、尾宽、动态 `batchSize/batchCount`、D=256 的 64-Tile 粒度、D=128 的 32-Tile 粒度及小输入用核数；
-- 双轴：`splitBlockH=64`、`blockW=256`、`dimNBlockNum`、二维任务数、`dimNTail` 和 `usedCoreNum`；
+- 单轴：`streamTailSize`、动态 `batchSegmentCapacity`、D=256 的 64-Tile 粒度、D=128 的 32-Tile 粒度及小输入用核数；
+- 双轴：固定 `64×256` tile、`colTileNum`、二维任务数、`colTailSize` 和 `usedCoreNum`；
 - `dual_axis_flag=false/true` 的分支；
 - 非法 `inputAttnLayout`、非法 gate shape、空 Tensor；
 - FP4/scale_alg 和 FP8/round_mode 的非法组合。
@@ -968,4 +961,3 @@ CPU 标杆应严格复现以下顺序：
 ---
 
 本文档描述的是 2026-09-10 当前源码实现。若后续改变 Tile 大小、TilingKey 编码、scale 算法或输出空 Tensor 约定，应同步修改接口推导、Host Tiling、Kernel、标杆与本文档。
-

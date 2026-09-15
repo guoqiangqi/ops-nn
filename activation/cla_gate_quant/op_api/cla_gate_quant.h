@@ -15,10 +15,10 @@
 
 namespace l0op {
 
-std::tuple<aclTensor *, aclTensor *, aclTensor *, aclTensor *> ClaGateQuant(
-    const aclTensor *globalAttn, const aclTensor *localAttn, const aclTensor *globalGateLogits,
-    const aclTensor *localGateLogits, const char *roundModeOptional, int64_t scaleAlg, int64_t dstType,
-    const char *inputAttnLayout, bool dualAxisFlag, aclOpExecutor *executor);
+std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*> ClaGateQuant(
+    const aclTensor* globalAttn, const aclTensor* localAttn, const aclTensor* globalGateLogits,
+    const aclTensor* localGateLogits, const char* roundModeOptional, int64_t scaleAlg, int64_t dstType,
+    const char* inputAttnLayout, bool dualAxisFlag, aclOpExecutor* executor);
 
 } // namespace l0op
 

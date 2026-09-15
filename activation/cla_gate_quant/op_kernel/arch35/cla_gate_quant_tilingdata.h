@@ -17,17 +17,17 @@
 #define OPS_NN_CLA_GATE_QUANT_TILINGDATA_H
 
 struct ClaGateQuantTilingData {
-    int64_t usedCoreNum;  // 实际使用核数（kernel 侧视为 totalCoreNum）
-    int64_t dimM;         // 总行数 T
-    int64_t dimN;         // 量化列数 K = N * D
-    int64_t dimNBlockNum; // K 方向切分基本块数 = ceil(K/blockW)
-    int64_t dimNTail;     // K 方向尾块列数
-    int64_t headNum;      // head 数量 N
-    int64_t headDim;      // 每个 head 的 D（128 或 256）
-    int64_t colTailSize;  // tail-axis single: 扁平流最后一个 segment 的有效元素数
-    int64_t batchSize;    // tail-axis single: 每个 UB batch 包含的 segment 数
-    int64_t taskNumPerCore;  // 每核基础任务数，由 host 预计算
-    int64_t extraTaskCoreNum; // 前若干核各多处理一个任务
+    int64_t usedCoreNum;          // Number of active vector cores.
+    int64_t rowCount;             // Input row count T.
+    int64_t rowLength;            // Flattened row length K = N * D.
+    int64_t colTileNum;           // Number of 256-element column tiles in dual-axis mode.
+    int64_t colTailSize;          // Valid elements in the final dual-axis column tile.
+    int64_t headCount;            // Head count N.
+    int64_t headDim;              // Elements per head, either 128 or 256.
+    int64_t streamTailSize;       // Valid elements in the final single-axis stream segment.
+    int64_t batchSegmentCapacity; // Maximum single-axis segments resident in one UB batch.
+    int64_t baseTaskCount;        // Base number of tasks assigned to each core.
+    int64_t extraTaskCoreCount;   // Number of cores assigned one additional task.
 };
 
 #endif // OPS_NN_CLA_GATE_QUANT_TILINGDATA_H

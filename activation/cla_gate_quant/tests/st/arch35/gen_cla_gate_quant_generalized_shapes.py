@@ -1,9 +1,19 @@
 #!/usr/bin/env python3
 # -*- coding: UTF-8 -*-
+# -----------------------------------------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# -----------------------------------------------------------------------------------------------------------
+
 """
 生成 cla_gate_quant 的泛化 shape 列表（人类可读 CSV）。
 
-shape 采样约束参考 /data/g00940185/gen_genernal_shape.py：
+shape 采样采用以下约束：
   * TND 布局，无 B 维
   * size = T * N * D * 16 bytes
   * 小/大 shape 稀疏，中间 size 密集
@@ -69,7 +79,7 @@ RANGE_POOLS = (
 
 
 # ---------------------------------------------------------------------------
-# shape 候选生成，约束与 /data/g00940185/gen_genernal_shape.py 保持一致
+# Generate shape candidates using the constraints documented above.
 # ---------------------------------------------------------------------------
 def gen_t_candidates(t_max):
     vals = set()

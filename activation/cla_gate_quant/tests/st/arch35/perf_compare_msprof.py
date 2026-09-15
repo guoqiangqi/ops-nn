@@ -1,5 +1,15 @@
 #!/usr/bin/env python3
 # -*- coding: UTF-8 -*-
+# -----------------------------------------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# -----------------------------------------------------------------------------------------------------------
+
 """Compare fused operator vs small-op chain using msprof Task Duration.
 
 Workflow:
@@ -14,7 +24,7 @@ Usage:
     python3 perf_compare_msprof.py --mode 7 --repeat 20
     python3 perf_compare_msprof.py --mode 7 --shape-index 0 --repeat 20
     # drive the shape list from a B,T,N,D CSV (overrides the built-in SHAPES)
-    python3 perf_compare_msprof.py --mode 7 --shape-file /data/g00940185/ops-nn/generalized_shapes_with_odd.csv
+    python3 perf_compare_msprof.py --mode 7 --shape-file ./generalized_shapes_with_odd.csv
     # smoke-test only the first 2 shapes of the selected list
     python3 perf_compare_msprof.py --mode 7 --limit 2
 
@@ -56,9 +66,8 @@ def _ensure_runtime():
 # ============================================================================
 # User editable configuration
 # ============================================================================
-# Shape list, generated from /data/g00940185/ops-nn/generalized_shapes_with_odd.csv
-# (rows of B,T,N,D with B == 1, kept in file order).  Pass --shape-file to load such a
-# CSV at runtime instead of editing this list.
+# Built-in B,T,N,D shapes use B == 1 and preserve source order. Pass
+# --shape-file to load a CSV at runtime instead of editing this list.
 #
 # Watch memory: the largest entries (T=32768, N=128, D=256) need 2 GiB per activation
 # tensor, i.e. ~10 GiB peak for the fused run plus the small-op chain temporaries.

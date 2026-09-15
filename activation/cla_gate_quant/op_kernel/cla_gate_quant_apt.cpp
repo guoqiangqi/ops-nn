@@ -44,9 +44,8 @@ struct RoundModeMapper {
     }();
 };
 
-// TilingKey 的 dualAxisFlag 决定编译期实例化哪一套实现：单轴（仅 row-wise）
-// 使用 ClaGateQuantTailAxisBase，双轴使用 ClaGateQuantDualAxisBase。该选择必须
-// 是编译期的，TilingKey 只负责挑中选择哪个 Kernel 实例化。
+// The axis bit in the tiling key selects the single- or dual-axis implementation
+// at compile time.
 template <uint64_t dualAxisFlag, typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode,
           uint64_t scaleAlg>
 struct AxisOpSelector;
@@ -63,18 +62,17 @@ struct AxisOpSelector<TPL_SINGLE_AXIS, xDtype, rowDataDtype, roundMode, scaleAlg
 } // namespace
 
 template <uint64_t dualAxisFlag, uint64_t roundMode, uint64_t scaleAlg>
-__global__ __aicore__ void cla_gate_quant(GM_ADDR global_attn, GM_ADDR local_attn,
-                                                            GM_ADDR global_gate_logits, GM_ADDR local_gate_logits,
-                                                            GM_ADDR row_data, GM_ADDR row_scale, GM_ADDR col_data,
-                                                            GM_ADDR col_scale, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void cla_gate_quant(GM_ADDR global_attn, GM_ADDR local_attn, GM_ADDR global_gate_logits,
+                                          GM_ADDR local_gate_logits, GM_ADDR row_data, GM_ADDR row_scale,
+                                          GM_ADDR col_data, GM_ADDR col_scale, GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(ClaGateQuantTilingData);
     GET_TILING_DATA_WITH_STRUCT(ClaGateQuantTilingData, tilingData, tiling);
     TPipe pipe;
     constexpr AscendC::RoundMode ascendcRoundMode = RoundModeMapper<roundMode>::value;
-    using OpType =
-        typename AxisOpSelector<dualAxisFlag, DTYPE_GLOBAL_ATTN, DTYPE_ROW_DATA, ascendcRoundMode, scaleAlg>::Type;
+    using OpType = typename AxisOpSelector<dualAxisFlag, DTYPE_GLOBAL_ATTN, DTYPE_ROW_DATA, ascendcRoundMode,
+                                           scaleAlg>::Type;
     OpType op(&tilingData, &pipe);
     op.Init(global_attn, local_attn, global_gate_logits, local_gate_logits, row_data, row_scale, col_data, col_scale);
     op.Process();

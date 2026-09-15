@@ -29,15 +29,9 @@ using namespace std;
 
 class ClaGateQuantTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "ClaGateQuantTilingTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ClaGateQuantTilingTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "ClaGateQuantTilingTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "ClaGateQuantTilingTest TearDown" << std::endl; }
 };
 
 namespace {
@@ -54,8 +48,8 @@ constexpr int64_t SCALE_LAST_DIM = 2;
 //   col_data   : [T, N*D]        when dual_axis_flag == true, otherwise [0]
 //   col_scale  : [ceil(T/64), N*D, 2] when dual_axis_flag == true, otherwise [0]
 static void ExecuteTestCase(ge::DataType xDtype, ge::DataType outDtype, int64_t t, int64_t n, int64_t d,
-                            const string &round_mode, int64_t dst_type, int64_t scale_alg, bool dual_axis_flag,
-                            const string &input_attn_layout, ge::graphStatus status = ge::GRAPH_SUCCESS,
+                            const string& round_mode, int64_t dst_type, int64_t scale_alg, bool dual_axis_flag,
+                            const string& input_attn_layout, ge::graphStatus status = ge::GRAPH_SUCCESS,
                             int64_t colScaleDim0Delta = 0)
 {
     string compile_info_string = R"({
@@ -84,12 +78,12 @@ static void ExecuteTestCase(ge::DataType xDtype, ge::DataType outDtype, int64_t 
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char *>(compile_info_string.c_str()), reinterpret_cast<void *>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
@@ -112,16 +106,16 @@ static void ExecuteTestCase(ge::DataType xDtype, ge::DataType outDtype, int64_t 
     gert::StorageShape rowDataShape({t, k}, {t, k});
     gert::StorageShape rowScaleShape({t, rowScaleNum, SCALE_LAST_DIM}, {t, rowScaleNum, SCALE_LAST_DIM});
     // Single-axis mode (dual_axis_flag == false) emits empty col_data/col_scale ([0]).
-    gert::StorageShape colDataShape = dual_axis_flag ? gert::StorageShape({t, k}, {t, k})
-                                                     : gert::StorageShape({0}, {0});
-    gert::StorageShape colScaleShape = dual_axis_flag
-                                           ? gert::StorageShape({colScaleNum + colScaleDim0Delta, k, SCALE_LAST_DIM},
-                                                                {colScaleNum + colScaleDim0Delta, k, SCALE_LAST_DIM})
-                                           : gert::StorageShape({0}, {0});
+    gert::StorageShape colDataShape = dual_axis_flag ? gert::StorageShape({t, k}, {t, k}) :
+                                                       gert::StorageShape({0}, {0});
+    gert::StorageShape colScaleShape = dual_axis_flag ?
+                                           gert::StorageShape({colScaleNum + colScaleDim0Delta, k, SCALE_LAST_DIM},
+                                                              {colScaleNum + colScaleDim0Delta, k, SCALE_LAST_DIM}) :
+                                           gert::StorageShape({0}, {0});
 
     auto param = gert::TilingData::CreateCap(4096);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
-    auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     ASSERT_NE(param, nullptr);
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
@@ -130,7 +124,7 @@ static void ExecuteTestCase(ge::DataType xDtype, ge::DataType outDtype, int64_t 
                       .InputShapes({&globalAttnShape, &localAttnShape, &globalGateShape, &localGateShape})
                       .OutputShapes({&rowDataShape, &rowScaleShape, &colDataShape, &colScaleShape})
                       .CompileInfo(&compile_info)
-                      .PlatformInfo(reinterpret_cast<char *>(&platform_info))
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -148,7 +142,7 @@ static void ExecuteTestCase(ge::DataType xDtype, ge::DataType outDtype, int64_t 
                       .Workspace(ws_size)
                       .Build();
 
-    gert::TilingContext *tiling_context = holder.GetContext<gert::TilingContext>();
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context, nullptr);
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
     tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
@@ -163,8 +157,7 @@ static void ExecuteTestCase(ge::DataType xDtype, ge::DataType outDtype, int64_t 
 
 TEST_F(ClaGateQuantTilingTest, test_tiling_fp16_to_fp8_e4m3fn)
 {
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, 8, 32, 256, "rint", 36, 0, true, "TND",
-                    ge::GRAPH_SUCCESS);
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, 8, 32, 256, "rint", 36, 0, true, "TND", ge::GRAPH_SUCCESS);
 }
 
 TEST_F(ClaGateQuantTilingTest, test_tiling_bf16_to_fp8_e5m2)
@@ -237,28 +230,24 @@ TEST_F(ClaGateQuantTilingTest, test_tiling_single_axis_round_mode)
 // is clamped to 1 and only a single core is used.
 TEST_F(ClaGateQuantTilingTest, test_tiling_single_axis_tiny_shape)
 {
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, 1, 1, 128, "rint", 36, 1, false, "TND",
-                    ge::GRAPH_SUCCESS);
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, 1, 1, 128, "rint", 36, 1, false, "TND", ge::GRAPH_SUCCESS);
 }
 
 // Wide single-axis workload: many 1x256 tiles per core while the UB-derived
 // batch capacity is smaller, exercising the sigmoid-tile-quantum rounding.
 TEST_F(ClaGateQuantTilingTest, test_tiling_single_axis_batch_quantum)
 {
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, 8192, 1, 256, "rint", 35, 0, false, "TND",
-                    ge::GRAPH_SUCCESS);
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, 8192, 1, 256, "rint", 35, 0, false, "TND", ge::GRAPH_SUCCESS);
 }
 
 TEST_F(ClaGateQuantTilingTest, test_tiling_single_axis_batch_quantum_d128)
 {
-    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, 4096, 1, 128, "rint", 36, 1, false, "TND",
-                    ge::GRAPH_SUCCESS);
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, 4096, 1, 128, "rint", 36, 1, false, "TND", ge::GRAPH_SUCCESS);
 }
 
 // Dual-axis with a col_scale whose first dim does not match ceil(T/64):
 // CheckOutputShapes must reject it.
 TEST_F(ClaGateQuantTilingTest, test_tiling_invalid_col_scale_shape)
 {
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, 4, 16, 128, "rint", 36, 0, true, "TND",
-                    ge::GRAPH_FAILED, 1);
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, 4, 16, 128, "rint", 36, 0, true, "TND", ge::GRAPH_FAILED, 1);
 }

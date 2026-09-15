@@ -1,8 +1,18 @@
 #!/usr/bin/env bash
+# -----------------------------------------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# -----------------------------------------------------------------------------------------------------------
+
 # Run the single-axis (quantMode=0) TTK cases on the real-device backend.
 #
 # Usage:
-#   source /home/g00940185/work/CANN9.2.0/cann-9.2.0/set_env.sh
+#   source /path/to/cann/set_env.sh
 #   bash tests/st/arch35/run_ttk_kernel_single_axis.sh
 #
 # Override a single case:
@@ -13,7 +23,11 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OP_DIR="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 
-TTK_ROOT="${TTK_ROOT:-//home/g00940185/ops-test-kit}"
+TTK_ROOT="${TTK_ROOT:-/tmp/ttk_root}"
+if [ ! -d "$TTK_ROOT" ]; then
+    echo "TTK_ROOT does not exist: $TTK_ROOT" >&2
+    exit 1
+fi
 
 CASE_FILE="$OP_DIR/tests/st/arch35/ttk_kernel_cla_gate_quant_single_axis.csv"
 RESULT_FILE="$OP_DIR/tests/st/arch35/cla_gate_single_axis_result.csv"

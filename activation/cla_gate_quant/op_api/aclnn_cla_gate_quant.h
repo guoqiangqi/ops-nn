@@ -18,19 +18,21 @@ extern "C" {
 #endif
 
 /**
- * @brief aclnnClaGateQuant 的第一段接口。
+ * @brief Builds an execution plan and returns the required workspace size.
  */
-ACLNN_API aclnnStatus aclnnClaGateQuantGetWorkspaceSize(
-    const aclTensor *globalAttn, const aclTensor *localAttn, const aclTensor *globalGateLogits,
-    const aclTensor *localGateLogits, const char *roundModeOptional, int64_t scaleAlg, int64_t dstType,
-    const char *inputAttnLayout, bool dualAxisFlag, aclTensor *rowData, aclTensor *rowScale, aclTensor *colData,
-    aclTensor *colScale, uint64_t *workspaceSize, aclOpExecutor **executor);
+ACLNN_API aclnnStatus aclnnClaGateQuantGetWorkspaceSize(const aclTensor* globalAttn, const aclTensor* localAttn,
+                                                        const aclTensor* globalGateLogits,
+                                                        const aclTensor* localGateLogits, const char* roundModeOptional,
+                                                        int64_t scaleAlg, int64_t dstType, const char* inputAttnLayout,
+                                                        bool dualAxisFlag, aclTensor* rowData, aclTensor* rowScale,
+                                                        aclTensor* colData, aclTensor* colScale,
+                                                        uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
- * @brief aclnnClaGateQuant 的第二段接口。
+ * @brief Executes ClaGateQuant with the plan created by aclnnClaGateQuantGetWorkspaceSize.
  */
-ACLNN_API aclnnStatus aclnnClaGateQuant(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor,
-                                                      aclrtStream stream);
+ACLNN_API aclnnStatus aclnnClaGateQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                        aclrtStream stream);
 
 #ifdef __cplusplus
 }

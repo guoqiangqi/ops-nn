@@ -9,10 +9,10 @@
  */
 
 #include "cla_gate_quant.h"
+#include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
-#include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
 
 using namespace op;
@@ -23,7 +23,7 @@ OP_TYPE_REGISTER(ClaGateQuant);
 namespace {
 constexpr int64_t ROW_BLOCK = 64;
 
-op::Shape MakeRowDataShape(const op::Shape &xShape)
+op::Shape MakeRowDataShape(const op::Shape& xShape)
 {
     op::Shape shape;
     shape.AppendDim(xShape.GetDim(0));
@@ -31,7 +31,7 @@ op::Shape MakeRowDataShape(const op::Shape &xShape)
     return shape;
 }
 
-op::Shape MakeRowScaleShape(const op::Shape &xShape)
+op::Shape MakeRowScaleShape(const op::Shape& xShape)
 {
     op::Shape shape;
     shape.AppendDim(xShape.GetDim(0));
@@ -40,7 +40,7 @@ op::Shape MakeRowScaleShape(const op::Shape &xShape)
     return shape;
 }
 
-op::Shape MakeColScaleShape(const op::Shape &xShape)
+op::Shape MakeColScaleShape(const op::Shape& xShape)
 {
     op::Shape shape;
     shape.AppendDim((xShape.GetDim(0) + ROW_BLOCK - 1) / ROW_BLOCK);
@@ -50,13 +50,13 @@ op::Shape MakeColScaleShape(const op::Shape &xShape)
 }
 } // namespace
 
-std::tuple<aclTensor *, aclTensor *, aclTensor *, aclTensor *> ClaGateQuant(
-    const aclTensor *globalAttn, const aclTensor *localAttn, const aclTensor *globalGateLogits,
-    const aclTensor *localGateLogits, const char *roundModeOptional, int64_t scaleAlg, int64_t dstType,
-    const char *inputAttnLayout, bool dualAxisFlag, aclOpExecutor *executor)
+std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*> ClaGateQuant(
+    const aclTensor* globalAttn, const aclTensor* localAttn, const aclTensor* globalGateLogits,
+    const aclTensor* localGateLogits, const char* roundModeOptional, int64_t scaleAlg, int64_t dstType,
+    const char* inputAttnLayout, bool dualAxisFlag, aclOpExecutor* executor)
 {
-    L0_DFX(ClaGateQuant, globalAttn, localAttn, globalGateLogits, localGateLogits, roundModeOptional,
-           scaleAlg, dstType, inputAttnLayout, dualAxisFlag);
+    L0_DFX(ClaGateQuant, globalAttn, localAttn, globalGateLogits, localGateLogits, roundModeOptional, scaleAlg, dstType,
+           inputAttnLayout, dualAxisFlag);
 
     auto xShape = globalAttn->GetViewShape();
     auto rowDataShape = MakeRowDataShape(xShape);
@@ -75,22 +75,21 @@ std::tuple<aclTensor *, aclTensor *, aclTensor *, aclTensor *> ClaGateQuant(
     auto rowScale = executor->AllocTensor(rowScaleShape, op::DataType::DT_FLOAT8_E8M0);
     auto colData = executor->AllocTensor(colDataShape, op::DataType(dstType));
     auto colScale = executor->AllocTensor(colScaleShape, op::DataType::DT_FLOAT8_E8M0);
-    if (rowData == nullptr || rowScale == nullptr || colData == nullptr || colScale == nullptr) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ClaGateQuant alloc output tensor failed.");
-        return std::make_tuple(nullptr, nullptr, nullptr, nullptr);
-    }
+    OP_CHECK_NULL(rowData, return {});
+    OP_CHECK_NULL(rowScale, return {});
+    OP_CHECK_NULL(colData, return {});
+    OP_CHECK_NULL(colScale, return {});
 
     // OP_ATTR order must match op_def attr declaration:
     // dst_type(0), round_mode(1), scale_alg(2), inputAttnLayout(3), dual_axis_flag(4)
-    const char *roundMode = (roundModeOptional != nullptr) ? roundModeOptional : "rint";
-    const char *attnLayout = (inputAttnLayout != nullptr) ? inputAttnLayout : "TND";
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
-        ClaGateQuant, OP_INPUT(globalAttn, localAttn, globalGateLogits, localGateLogits),
-        OP_OUTPUT(rowData, rowScale, colData, colScale), OP_ATTR(dstType, roundMode, scaleAlg, attnLayout, dualAxisFlag));
-    if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER, "ClaGateQuant launch kernel failed.");
-        return std::make_tuple(nullptr, nullptr, nullptr, nullptr);
-    }
+    const char* roundMode = (roundModeOptional != nullptr) ? roundModeOptional : "rint";
+    const char* attnLayout = (inputAttnLayout != nullptr) ? inputAttnLayout : "TND";
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(ClaGateQuant,
+                                           OP_INPUT(globalAttn, localAttn, globalGateLogits, localGateLogits),
+                                           OP_OUTPUT(rowData, rowScale, colData, colScale),
+                                           OP_ATTR(dstType, roundMode, scaleAlg, attnLayout, dualAxisFlag));
+    OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return {},
+                                         "ClaGateQuant ADD_TO_LAUNCHER_LIST_AICORE failed.");
     return std::make_tuple(rowData, rowScale, colData, colScale);
 }
 

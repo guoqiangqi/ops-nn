@@ -1,6 +1,14 @@
-/** Copyright (c) 2026 Huawei Technologies Co., Ltd. */
-#include "error_util.h"
-#include "log/log.h"
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#include "op_common/log/log.h"
 #include "register/op_impl_registry.h"
 #include "util/math_util.h"
 
@@ -12,32 +20,35 @@ constexpr int64_t SCALE_LAST_DIM = 2;
 constexpr int64_t INDEX_ATTR_DST_TYPE = 0;
 constexpr int64_t INDEX_ATTR_DUAL_AXIS_FLAG = 4;
 
-ge::graphStatus InferShapeForClaGateQuant(gert::InferShapeContext *context)
+ge::graphStatus InferShapeForClaGateQuant(gert::InferShapeContext* context)
 {
-    const gert::Shape *globalAttnShape = context->GetInputShape(0);
-    gert::Shape *rowData = context->GetOutputShape(0);
-    gert::Shape *rowScale = context->GetOutputShape(1);
-    gert::Shape *colData = context->GetOutputShape(2);
-    gert::Shape *colScale = context->GetOutputShape(3);
+    const gert::Shape* globalAttnShape = context->GetInputShape(0);
+    gert::Shape* rowData = context->GetOutputShape(0);
+    gert::Shape* rowScale = context->GetOutputShape(1);
+    gert::Shape* colData = context->GetOutputShape(2);
+    gert::Shape* colScale = context->GetOutputShape(3);
     OP_CHECK_NULL_WITH_CONTEXT(context, globalAttnShape);
     OP_CHECK_NULL_WITH_CONTEXT(context, rowData);
     OP_CHECK_NULL_WITH_CONTEXT(context, rowScale);
     OP_CHECK_NULL_WITH_CONTEXT(context, colData);
     OP_CHECK_NULL_WITH_CONTEXT(context, colScale);
     if (globalAttnShape->GetDimNum() != 3) {
-        OP_LOGE(context->GetNodeName(), "global_attn must be 3D [T,N,D].");
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "global_attn",
+                                     std::to_string(globalAttnShape->GetDimNum()).c_str(), "3");
         return ge::GRAPH_FAILED;
     }
     int64_t t = globalAttnShape->GetDim(0);
     int64_t n = globalAttnShape->GetDim(1);
     int64_t d = globalAttnShape->GetDim(2);
     if (t <= 0 || n <= 0 || d <= 0) {
-        OP_LOGE(context->GetNodeName(), "global_attn shape must be positive.");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "global_attn",
+                                              Ops::Base::ToString(*globalAttnShape).c_str(),
+                                              "all dimensions must be positive");
         return ge::GRAPH_FAILED;
     }
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const bool *dualAxisFlagPtr = attrs->GetAttrPointer<bool>(INDEX_ATTR_DUAL_AXIS_FLAG);
+    const bool* dualAxisFlagPtr = attrs->GetAttrPointer<bool>(INDEX_ATTR_DUAL_AXIS_FLAG);
     bool dualAxisFlag = dualAxisFlagPtr != nullptr ? *dualAxisFlagPtr : true;
     int64_t k = n * d;
     *rowData = gert::Shape({t, k});
@@ -52,16 +63,17 @@ ge::graphStatus InferShapeForClaGateQuant(gert::InferShapeContext *context)
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus InferDataTypeForClaGateQuant(gert::InferDataTypeContext *context)
+ge::graphStatus InferDataTypeForClaGateQuant(gert::InferDataTypeContext* context)
 {
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const int32_t *dstType = attrs->GetAttrPointer<int32_t>(INDEX_ATTR_DST_TYPE);
+    const int32_t* dstType = attrs->GetAttrPointer<int32_t>(INDEX_ATTR_DST_TYPE);
     OP_CHECK_NULL_WITH_CONTEXT(context, dstType);
     ge::DataType outDtype = static_cast<ge::DataType>(*dstType);
     if (outDtype != ge::DT_FLOAT4_E2M1 && outDtype != ge::DT_FLOAT4_E1M2 && outDtype != ge::DT_FLOAT8_E4M3FN &&
         outDtype != ge::DT_FLOAT8_E5M2) {
-        OP_LOGE(context->GetNodeName(), "dst_type must be one of float4_e2m1/e1m2/float8_e4m3fn/e5m2.");
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "dst_type", Ops::Base::ToString(outDtype).c_str(),
+                                  "FLOAT4_E2M1, FLOAT4_E1M2, FLOAT8_E4M3FN or FLOAT8_E5M2");
         return ge::GRAPH_FAILED;
     }
     context->SetOutputDataType(0, outDtype);
@@ -71,7 +83,5 @@ ge::graphStatus InferDataTypeForClaGateQuant(gert::InferDataTypeContext *context
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(ClaGateQuant)
-    .InferShape(InferShapeForClaGateQuant)
-    .InferDataType(InferDataTypeForClaGateQuant);
+IMPL_OP_INFERSHAPE(ClaGateQuant).InferShape(InferShapeForClaGateQuant).InferDataType(InferDataTypeForClaGateQuant);
 } // namespace ops
