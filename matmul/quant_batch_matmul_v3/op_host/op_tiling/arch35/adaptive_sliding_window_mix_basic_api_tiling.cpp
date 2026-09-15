@@ -104,13 +104,10 @@ bool AdaptiveSlidingWindowMixBasicAPITiling::IsCapable()
     bool isScaleVecPostProcess = inputParams_.isPerChannel &&
                                  !(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64);
     bool isFp8OrHif8TTBiasMix = IsFp8OrHif8TTFloatBiasMix(inputParams_);
-    if (!(isScaleVecPostProcess || inputParams_.isPertoken || isBf16Mix_ || isFp8OrHif8TTBiasMix) ||
-        inputParams_.cDtype == ge::DT_INT32 || inputParams_.isPerBlock || inputParams_.isMxPerGroup ||
-        !IsTensorapiCapable()) {
-        return false;
-    }
     // INT4 retains its existing preprocessing route.
-    return inputParams_.aDtype != ge::DT_INT4 && inputParams_.bDtype != ge::DT_INT4;
+    return (isScaleVecPostProcess || inputParams_.isPertoken || isBf16Mix_ || isFp8OrHif8TTBiasMix) &&
+           inputParams_.cDtype != ge::DT_INT32 && !inputParams_.isPerBlock && !inputParams_.isMxPerGroup &&
+           inputParams_.aDtype != ge::DT_INT4 && inputParams_.bDtype != ge::DT_INT4 && IsTensorapiCapable();
 }
 
 bool AdaptiveSlidingWindowMixBasicAPITiling::CheckCoreNum() const
