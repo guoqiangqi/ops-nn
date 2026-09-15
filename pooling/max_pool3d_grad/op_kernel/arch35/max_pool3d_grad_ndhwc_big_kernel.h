@@ -722,7 +722,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     // A3'（P039 重做）：VALID + 相邻窗口同形时，concW 个 w 窗打包到
     // [concW windows][C] ≤ 64 lane 的寄存器批 —— union span 单次 DMA
     //（重叠数据只拷一遍），一次扫描算 concW 窗的 argmax。
-    constexpr int64_t A3_LANE_CAP = 64; // b32 lane 密度（argmax int32 Select 域）
+    constexpr int64_t A3_LANE_CAP = 0;  // 实测回退: gather 寻址开销 > lane 打包收益
     const int64_t sW = tilingData_.base.wStride;
     const int64_t a3Base = A3_LANE_CAP / cOutputActual_;
     const bool a3Shape = (!isPad_) && (a3Base >= 2) && (curCoreProcessNum_ > 0);
