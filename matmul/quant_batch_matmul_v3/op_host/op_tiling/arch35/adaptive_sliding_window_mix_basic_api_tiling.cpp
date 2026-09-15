@@ -36,7 +36,6 @@ constexpr uint64_t CUBE_BLOCK = 16UL;
 constexpr uint64_t CUBE_REDUCE_BLOCK = 32UL;
 constexpr uint64_t BASEM_BASEN_RATIO = 2UL;
 constexpr uint32_t NUM_HALF = 2;
-constexpr uint64_t L1_ALIGN_SIZE = 32UL;
 constexpr uint64_t L2_ALIGN_SIZE = 128UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_32 = 32UL;
 constexpr uint64_t BASEK_LIMIT = 4095UL;
@@ -386,15 +385,10 @@ void AdaptiveSlidingWindowMixBasicAPITiling::CalculateNBufferNum4Mix()
 void AdaptiveSlidingWindowMixBasicAPITiling::UpdateAFullLoadStatus()
 {
     uint64_t realBaseMSize = adaptiveWin_.mBaseTailSplitCnt == 1UL ? adaptiveWin_.baseM : adaptiveWin_.mTailMain;
-    const uint64_t alignedM = ops::CeilAlign(
-        realBaseMSize, inputParams_.transA ? GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.aDtype) : CUBE_BLOCK);
-    if (inputParams_.transA) {
-        realBaseMSize = alignedM;
-    }
-    const uint64_t alignedK = ops::CeilAlign(
-        inputParams_.kSize,
-        inputParams_.transA ? CUBE_BLOCK : GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.aDtype));
-    const uint64_t singleCoreASize = GetSizeWithDataType(alignedM * alignedK, inputParams_.aDtype);
+    const uint64_t singleCoreASize = realBaseMSize *
+        (inputParams_.transA ?
+             GetSizeWithDataType(ops::CeilAlign(inputParams_.kSize, CUBE_BLOCK), inputParams_.aDtype) :
+             ops::CeilAlign(GetSizeWithDataType(inputParams_.kSize, inputParams_.aDtype), CUBE_REDUCE_BLOCK));
     isAFullLoad_ = singleCoreASize <= aicoreParams_.l1Size / AFULLLOAD_SINGLE_CORE_A_SCALER &&
                    adaptiveWin_.mBlockCnt < WINDOW_LEN && aicoreParams_.aicNum % adaptiveWin_.mBlockCnt == 0 &&
                    adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum && inputParams_.batchC == 1;
