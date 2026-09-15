@@ -18,6 +18,8 @@
 #include "es_math_ops.h"
 #include "platform/platform_info.h"
 #include "platform/soc_spec.h"
+#include "runtime/runtime/base.h"
+#include "common/inc/op_host/npu_arch_util.h"
 #include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
 
@@ -72,16 +74,7 @@ std::vector<PatternUniqPtr> BucketizeFusionPass::Patterns()
 
 bool IsTargetPlatform()
 {
-    PlatformInfo platform_info;
-    OptionalInfo optional_info;
-    OP_LOGE_IF(
-        PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) != SUCCESS,
-        false, kPassName.c_str(), "Get platform_info failed.");
-    const std::string soc = platform_info.str_info.short_soc_version;
-    const int32_t npuArch = platform_info.soc_info.arch_type;
-    bool is_platform950 = (npuArch == static_cast<int32_t>(NpuArch::DAV_3510));
-    OPS_LOG_D(kPassName.c_str(), "Platform short soc: %s, arch: %d", soc.c_str(), npuArch);
-    if (!is_platform950) {
+    if (!ops::IsDav3510Arch()) {
         OPS_LOG_D(kPassName.c_str(), "Platform is not support, only work on Ascend950.");
         return false;
     }

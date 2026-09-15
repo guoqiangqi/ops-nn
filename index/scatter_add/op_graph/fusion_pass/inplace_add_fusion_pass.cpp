@@ -26,6 +26,8 @@
 #include "ge/ge_utils.h"
 #include "platform/platform_info.h"
 #include "platform/soc_spec.h"
+#include "runtime/runtime/base.h"
+#include "common/inc/op_host/npu_arch_util.h"
 #include "version/ge-compiler_version.h"
 #include "acl/acl_rt.h"
 
@@ -100,17 +102,6 @@ std::string GetCurrentSocVersion()
     return platformInfo.str_info.short_soc_version;
 }
 
-// Returns true if the current platform is DAV_3510 arch, covering both Ascend950 and Ascend350.
-bool IsDav3510Arch()
-{
-    PlatformInfo platformInfo;
-    OptionalInfo optionalInfo;
-    if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS) {
-        return false;
-    }
-    return platformInfo.soc_info.arch_type == static_cast<int32_t>(NpuArch::DAV_3510);
-}
-
 // Ascend310 does not support the legacy lowering. Ascend950 provides a native InplaceAdd implementation,
 // so its graph must keep the original node and dispatch to the native binary.
 bool IsSupportSoc()
@@ -121,7 +112,7 @@ bool IsSupportSoc()
         return false;
     }
     OPS_LOG_D(kPassName.c_str(), "cur_soc is %s", curSoc.c_str());
-    if (curSoc == kNotSupportSoc || IsDav3510Arch()) {
+    if (curSoc == kNotSupportSoc || ops::IsDav3510Arch()) {
         OPS_LOG_D(kPassName.c_str(), "cur_soc %s does not use the legacy fusion.", curSoc.c_str());
         return false;
     }
