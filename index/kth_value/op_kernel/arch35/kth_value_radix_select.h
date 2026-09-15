@@ -1465,8 +1465,8 @@ __aicore__ inline void KthValueRadixSelect<T, UT, EnableMedian>::SelectOneRow(in
             prefixMask = static_cast<UT>(prefixMask | byteMask);
             prefixKey = static_cast<UT>(prefixKey | (static_cast<UT>(selected) << shift));
             // Native vector range/histogram/compaction avoids serial SIMT active
-            // scans for retained int16/int32/int64/fp32 rows, including full-range input.
-            constexpr bool useVectorCandidates = sizeof(T) >= sizeof(uint32_t) || IsSameType<T, int16_t>::value;
+            // scans for retained 16-bit and wider rows, including full-range input.
+            constexpr bool useVectorCandidates = sizeof(T) >= sizeof(uint16_t);
             if (!useVectorCandidates && keepFinalTile && selectedCount <= RADIX_SELECT_ACTIVE_MODE_THRESHOLD) {
                 UpdateActiveIndices(retainedKeys, activeIndices, retainedCount, prefixMask, prefixKey, activeMode,
                                     activeCount);
@@ -1527,8 +1527,8 @@ __aicore__ inline void KthValueRadixSelect<T, UT, EnableMedian>::SelectOneRow(in
         prefixMask = static_cast<UT>(prefixMask | byteMask);
         prefixKey = static_cast<UT>(prefixKey | (static_cast<UT>(selected) << shift));
         // Native vector range/histogram/compaction avoids serial SIMT active
-        // scans for retained int16/int32/int64/fp32 rows, including full-range input.
-        constexpr bool useVectorCandidates = sizeof(T) >= sizeof(uint32_t) || IsSameType<T, int16_t>::value;
+        // scans for retained 16-bit and wider rows, including full-range input.
+        constexpr bool useVectorCandidates = sizeof(T) >= sizeof(uint16_t);
         if (!useVectorCandidates && keepFinalTile && selectedCount <= RADIX_SELECT_ACTIVE_MODE_THRESHOLD) {
             UpdateActiveIndices(retainedKeys, activeIndices, retainedCount, prefixMask, prefixKey, activeMode,
                                 activeCount);
@@ -1559,7 +1559,7 @@ __aicore__ inline void KthValueRadixSelect<T, UT, EnableMedian>::SelectOneRow(in
         return;
     }
 
-    if constexpr (sizeof(UT) >= sizeof(uint32_t) || IsSameType<T, int16_t>::value) {
+    if constexpr (sizeof(UT) >= sizeof(uint16_t)) {
         if (hasRetainedTile) {
             for (uint32_t start = 0; start < retainedCount; start += RADIX_SELECT_ACTIVE_INDEX_CAP) {
                 uint32_t count = retainedCount - start;

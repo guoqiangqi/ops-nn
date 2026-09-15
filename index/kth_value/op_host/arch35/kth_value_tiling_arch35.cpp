@@ -595,6 +595,8 @@ constexpr int64_t RESIDENT_MIN_AXIS = 4096;
 constexpr int64_t RESIDENT_MAX_AXIS = 16384;
 constexpr uint64_t RADIX_SELECT_MAX_TILE_ELEMS = 32768UL;
 constexpr int64_t INT32_RESIDENT_MIN_AXIS = 1024;
+constexpr int64_t FLOAT_SELECT_MIN_AXIS = 1024;
+constexpr uint64_t HALF_SELECT_MAX_TILE_ELEMS = 49152UL;
 constexpr int64_t INT16_MERGE_MIN_AXIS = 192;
 constexpr int64_t INT16_MERGE_MAX_AXIS = 512;
 // KthValue batches wider byte rows than Sort. Keep its policy explicit rather
@@ -630,6 +632,20 @@ static bool IsResidentFloatSelect(const SortKthTileInfo& info, uint32_t medianMo
            info.lastAxis > RESIDENT_MIN_AXIS && info.lastAxis <= RESIDENT_MAX_AXIS;
 }
 
+static bool IsKthFloatSelect(const SortKthTileInfo& info, uint32_t medianMode)
+{
+    using namespace KthRoutePolicy;
+    if (medianMode != MEDIAN_MODE_STATIC || info.lastAxis < FLOAT_SELECT_MIN_AXIS) {
+        return false;
+    }
+    // Extend small FP32 rows and resident 16-bit float rows; retain median policies.
+    if (info.dataType == ge::DT_FLOAT) {
+        return info.lastAxis <= RESIDENT_MIN_AXIS;
+    }
+    return (info.dataType == ge::DT_FLOAT16 || info.dataType == ge::DT_BF16) &&
+           info.lastAxis <= static_cast<int64_t>(HALF_SELECT_MAX_TILE_ELEMS);
+}
+
 static bool IsRadixSelectProfitable(const SortKthTileInfo& info, int64_t kthIndex, uint32_t medianMode)
 {
     if (kthIndex < 0 || info.lastAxis <= 0 || info.unsortedDim <= 0) {
@@ -642,7 +658,8 @@ static bool IsRadixSelectProfitable(const SortKthTileInfo& info, int64_t kthInde
     }
 
     // Retained rows can select in UB without scattering a complete sorted row.
-    if (IsResidentIntegerSelect(info) || IsResidentFloatSelect(info, medianMode)) {
+    if (IsResidentIntegerSelect(info) || IsResidentFloatSelect(info, medianMode) ||
+        IsKthFloatSelect(info, medianMode)) {
         return true;
     }
 
@@ -711,7 +728,7 @@ static uint64_t GetRadixSelectFixedBytes()
            ((reservedRawBytes + radixSelectReserveAlign - 1UL) / radixSelectReserveAlign) * radixSelectReserveAlign;
 }
 
-static bool ComputeRadixSelectTileElems(const SortKthTileInfo& info, uint64_t& tileElems)
+static bool ComputeRadixSelectTileElems(const SortKthTileInfo& info, uint32_t medianMode, uint64_t& tileElems)
 {
     constexpr uint64_t radixSelectMinAlignElems = 256UL;
     uint64_t usableUb = ComputeUbAfterSimtReserve(info.ubSize);
@@ -722,16 +739,20 @@ static bool ComputeRadixSelectTileElems(const SortKthTileInfo& info, uint64_t& t
     if (bytesPerElem == 0U || usableUb <= fixedBytes) {
         return false;
     }
-    tileElems = std::min<uint64_t>((usableUb - fixedBytes) / bytesPerElem, KthRoutePolicy::RADIX_SELECT_MAX_TILE_ELEMS);
+    // Only the newly enabled resident half/bfloat range needs the larger tile.
+    uint64_t maxTileElems = IsKthFloatSelect(info, medianMode) && info.dataType != ge::DT_FLOAT ?
+                                KthRoutePolicy::HALF_SELECT_MAX_TILE_ELEMS :
+                                KthRoutePolicy::RADIX_SELECT_MAX_TILE_ELEMS;
+    tileElems = std::min<uint64_t>((usableUb - fixedBytes) / bytesPerElem, maxTileElems);
     uint64_t alignElems = std::max<uint64_t>(radixSelectMinAlignElems, info.blockUbSize / info.dtypeSize);
     tileElems = tileElems / alignElems * alignElems;
     tileElems = std::min<uint64_t>(tileElems, static_cast<uint64_t>(std::numeric_limits<uint32_t>::max()));
     return tileElems != 0U;
 }
 
-static bool ComputeRadixSelectPlan(const SortKthTileInfo& info, RadixSelectPlan& plan)
+static bool ComputeRadixSelectPlan(const SortKthTileInfo& info, uint32_t medianMode, RadixSelectPlan& plan)
 {
-    if (!ComputeRadixSelectTileElems(info, plan.tileElems)) {
+    if (!ComputeRadixSelectTileElems(info, medianMode, plan.tileElems)) {
         return false;
     }
     plan.rowsParallel = static_cast<uint32_t>(
@@ -774,7 +795,7 @@ static bool TryRadixSelect(gert::TilingContext* context, SortKthTileInfo& info, 
         return false;
     }
     RadixSelectPlan plan;
-    if (!ComputeRadixSelectPlan(info, plan) || !ComputeRadixSelectWorkspace(info, plan)) {
+    if (!ComputeRadixSelectPlan(info, tilingData->medianMode, plan) || !ComputeRadixSelectWorkspace(info, plan)) {
         return false;
     }
     // A single B64 row can skip common prefix bytes across its cooperating cores when
@@ -990,7 +1011,8 @@ static ge::graphStatus SelectKthValueRoute(gert::TilingContext* context, SortKth
     }
     // Priority: small/non-last axes, resident select, merge, radix-one,
     // general select, intra-core merge, then radix-more as the fallback.
-    if ((IsResidentIntegerSelect(info) || IsResidentFloatSelect(info, tilingData->medianMode)) &&
+    if ((IsResidentIntegerSelect(info) || IsResidentFloatSelect(info, tilingData->medianMode) ||
+         IsKthFloatSelect(info, tilingData->medianMode)) &&
         TryRadixSelect(context, info, tilingData, blockDim, schId)) {
         return ge::GRAPH_SUCCESS;
     }
