@@ -110,8 +110,13 @@ TILING_DATA_FIELD_DEF(uint8_t, fixedShiftVal);
 TILING_DATA_FIELD_DEF(uint8_t, dualOutput);
 TILING_DATA_FIELD_DEF(uint8_t, enRelu1);
 TILING_DATA_FIELD_DEF(uint8_t, quantMode1);
+<<<<<<< HEAD
 // Load B1 fractal_z flag
 TILING_DATA_FIELD_DEF(uint8_t, loadB1FractalZ);
+=======
+// Use a scalar for the localW gate so static tiling does not require std::array access on device.
+TILING_DATA_FIELD_DEF(uint8_t, enableLocalW);
+>>>>>>> fix(conv3ddx): 使用标量 localW 标志修复静态图编译
 TILING_DATA_FIELD_DEF_ARR(uint8_t, 4, reserved);
 END_TILING_DATA_DEF;
 
