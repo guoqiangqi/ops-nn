@@ -1294,7 +1294,7 @@ __simd_callee__ inline void EncodeMxScale(
 }
 
 template <typename T0, typename T1, typename TW, bool hasClamp, bool hasWeight, bool prepareScale1 = true,
-          bool outputOrigin = false, bool batchScale = false>
+          bool outputOrigin = false, bool batchScale = false, bool roundWeightedToInput = false>
 __simd_vf__ inline void PrepareUAndScale1Vf(__ubuf__ float* uAddr, __ubuf__ uint8_t* scaleAddr,
                                             __ubuf__ float* invScaleAddr, __ubuf__ T0* aAddr, __ubuf__ T0* bAddr,
                                             __ubuf__ TW* weightAddr, float clampLimit, float alpha, float bias,
@@ -1389,10 +1389,10 @@ __simd_vf__ inline void PrepareUAndScale1Vf(__ubuf__ float* uAddr, __ubuf__ uint
             if constexpr (hasWeight) {
                 Mul(y0Layout, y0Layout, weight, allF32);
                 Mul(y1Layout, y1Layout, weight, allF32);
-                // Match x1 * weight in the decomposed graph. Equal low-precision
-                // dtypes keep that dtype; mixed FP16/BF16 and FP32 weights promote
-                // the product to FP32. Keep the choice compile-time inside the VF.
-                if constexpr (IsSameType<T0, TW>::value) {
+                // Some fused contracts require the weighted activation to be
+                // materialized in the input dtype before quantization. Keep that
+                // choice compile-time so existing instantiations retain their behavior.
+                if constexpr (IsSameType<T0, TW>::value || roundWeightedToInput) {
                     RoundToInput<T0>(y0Layout, allF32);
                     RoundToInput<T0>(y1Layout, allF32);
                 }
@@ -1500,7 +1500,7 @@ __simd_vf__ inline void BatchScaleVf(__ubuf__ float* maxAddr, __ubuf__ uint8_t* 
 }
 
 template <typename T0, typename T1, typename TW, bool hasClamp, bool hasWeight, bool prepareScale1 = true,
-          bool outputOrigin = false>
+          bool outputOrigin = false, bool roundWeightedToInput = false>
 __aicore__ inline void PrepareUAndScale1(const LocalTensor<float>& u, const LocalTensor<uint8_t>& scale,
                                          const LocalTensor<float>& invScale, const LocalTensor<T0>& a,
                                          const LocalTensor<T0>& b, const LocalTensor<TW>& weight, float clampLimit,
@@ -1518,7 +1518,8 @@ __aicore__ inline void PrepareUAndScale1(const LocalTensor<float>& u, const Loca
     const uint32_t scaleStoreCount = 2 * SwigluGroupQuant::CeilDiv(tailCols, 64);
     if constexpr (prepareScale1) {
         if (validCols == storageCols) {
-            AscendC::VF_CALL<PrepareUAndScale1Vf<T0, T1, TW, hasClamp, hasWeight, true, outputOrigin, true>>(
+            AscendC::VF_CALL<PrepareUAndScale1Vf<T0, T1, TW, hasClamp, hasWeight, true, outputOrigin, true,
+                                                    roundWeightedToInput>>(
                 (__ubuf__ float*)u.GetPhyAddr(), (__ubuf__ uint8_t*)scale.GetPhyAddr(),
                 (__ubuf__ float*)invScale.GetPhyAddr(), (__ubuf__ T0*)a.GetPhyAddr(), (__ubuf__ T0*)b.GetPhyAddr(),
                 hasWeight ? (__ubuf__ TW*)weight.GetPhyAddr() : nullptr, clampLimit, alpha, bias, rows, loops,
@@ -1531,7 +1532,8 @@ __aicore__ inline void PrepareUAndScale1(const LocalTensor<float>& u, const Loca
             return;
         }
     }
-    AscendC::VF_CALL<PrepareUAndScale1Vf<T0, T1, TW, hasClamp, hasWeight, prepareScale1, outputOrigin>>(
+    AscendC::VF_CALL<PrepareUAndScale1Vf<T0, T1, TW, hasClamp, hasWeight, prepareScale1, outputOrigin, false,
+                                            roundWeightedToInput>>(
         (__ubuf__ float*)u.GetPhyAddr(), (__ubuf__ uint8_t*)scale.GetPhyAddr(), (__ubuf__ float*)invScale.GetPhyAddr(),
         (__ubuf__ T0*)a.GetPhyAddr(), (__ubuf__ T0*)b.GetPhyAddr(),
         hasWeight ? (__ubuf__ TW*)weight.GetPhyAddr() : nullptr, clampLimit, alpha, bias, rows, loops, colAlignT,

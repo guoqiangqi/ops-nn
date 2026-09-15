@@ -241,8 +241,8 @@ private:
         }
         LocalTensor<T1> y1 = y1Que_.template AllocTensor<T1>();
         QuantizeRoute1Dispatch(y1, activation, invScale1, axis2Max, weight, rows);
-        // The second route reconstructs the same weighted activation instead of consuming y1/scale1. Start their
-        // MTE3 transfers before computing the second route on the vector pipe.
+        // Both routes reconstruct the same x-dtype weighted activation from F. Start route1's MTE3 transfers before
+        // computing route2.
         y1Que_.EnQue(y1);
         scale1Que_.EnQue(scale1);
         y1 = y1Que_.template DeQue<T1>();
@@ -258,8 +258,10 @@ private:
             tiling_->scale1RowBytes - scaleCols);
         scale1Que_.FreeTensor(scale1);
 
+        MaterializeRoute2InputDispatch(activation, weight, rows);
         LocalTensor<T1> y2 = y2Que_.template AllocTensor<T1>();
-        QuantizeRoute2Dispatch(activation, y2, scale2, axis2Max, weight, rows);
+        PrepareScale2FromMaxAndQuantize<T0, T1, float, false>(
+            activation, y2, scale2, axis2Max, weight.template ReinterpretCast<float>(), rows, tiling_->tileCols);
         activationQue_.FreeTensor(activation);
         if (hasWeight_) {
             weightQue_.FreeTensor(weight);
@@ -300,7 +302,7 @@ private:
             weight = weightQue_.template DeQue<uint8_t>();
         }
 
-        LocalTensor<float> u = uBuf_.template Get<float>();
+        LocalTensor<T0> quantInput = uBuf_.template Get<T0>();
         LocalTensor<float> invScale1 = invScale1Buf_.template Get<float>();
         LocalTensor<float> axis2Max = axis2MaxBuf_.template Get<float>();
         LocalTensor<T1> y1 = y1Que_.template AllocTensor<T1>();
@@ -308,11 +310,11 @@ private:
         LocalTensor<uint8_t> scale1 = scale1Que_.template AllocTensor<uint8_t>();
         LocalTensor<uint8_t> scale2 = scale2Que_.template AllocTensor<uint8_t>();
 
-        PrepareUDispatch(u, scale1, invScale1, a, b, weight, rows, cols);
+        PrepareQuantInputDispatch(quantInput, scale1, invScale1, a, b, weight, rows, cols);
         aQue_.FreeTensor(a);
         bQue_.FreeTensor(b);
-        QuantizeRoute1AndCollectAxis2Max<float, T1, float, false>(
-            y1, u, invScale1, axis2Max, weight.template ReinterpretCast<float>(), rows, tiling_->tileCols);
+        QuantizeRoute1AndCollectAxis2Max<T0, T1, float, false>(
+            y1, quantInput, invScale1, axis2Max, weight.template ReinterpretCast<float>(), rows, tiling_->tileCols);
         y1Que_.EnQue(y1);
         scale1Que_.EnQue(scale1);
         y1 = y1Que_.template DeQue<T1>();
@@ -328,8 +330,8 @@ private:
             tiling_->scale1RowBytes - scaleCols);
         scale1Que_.FreeTensor(scale1);
 
-        PrepareScale2FromMaxAndQuantize<float, T1, float, false>(
-            u, y2, scale2, axis2Max, weight.template ReinterpretCast<float>(), rows, tiling_->tileCols);
+        PrepareScale2FromMaxAndQuantize<T0, T1, float, false>(
+            quantInput, y2, scale2, axis2Max, weight.template ReinterpretCast<float>(), rows, tiling_->tileCols);
         if (hasWeight_) {
             weightQue_.FreeTensor(weight);
         }
@@ -390,19 +392,19 @@ private:
         uint32_t cols)
     {
         if constexpr (!hasWeight) {
-            PrepareUAndScale1<T0, T1, float, hasClamp, false, true, false>(
+            PrepareUAndScale1<T0, T1, float, hasClamp, false, true, false, true>(
                 u, scale, invScale, a, b, weight.template ReinterpretCast<float>(), tiling_->clampLimit,
                 tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
         } else if (tiling_->weightType == 0) {
-            PrepareUAndScale1<T0, T1, half, hasClamp, true, true, false>(
+            PrepareUAndScale1<T0, T1, half, hasClamp, true, true, false, true>(
                 u, scale, invScale, a, b, weight.template ReinterpretCast<half>(), tiling_->clampLimit,
                 tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
         } else if (tiling_->weightType == 1) {
-            PrepareUAndScale1<T0, T1, bfloat16_t, hasClamp, true, true, false>(
+            PrepareUAndScale1<T0, T1, bfloat16_t, hasClamp, true, true, false, true>(
                 u, scale, invScale, a, b, weight.template ReinterpretCast<bfloat16_t>(), tiling_->clampLimit,
                 tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
         } else {
-            PrepareUAndScale1<T0, T1, float, hasClamp, true, true, false>(
+            PrepareUAndScale1<T0, T1, float, hasClamp, true, true, false, true>(
                 u, scale, invScale, a, b, weight.template ReinterpretCast<float>(), tiling_->clampLimit,
                 tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
         }
@@ -423,6 +425,49 @@ private:
             PrepareActivation<false, true>(activation, scale, invScale, a, b, weight, rows, cols);
         } else {
             PrepareActivation<false, false>(activation, scale, invScale, a, b, weight, rows, cols);
+        }
+    }
+
+    __aicore__ inline void PrepareQuantInputDispatch(
+        const LocalTensor<T0>& quantInput, const LocalTensor<uint8_t>& scale, const LocalTensor<float>& invScale,
+        const LocalTensor<T0>& a, const LocalTensor<T0>& b, const LocalTensor<uint8_t>& weight, uint16_t rows,
+        uint32_t cols)
+    {
+        if (hasClamp_) {
+            if (hasWeight_) {
+                PrepareQuantInput<true, true>(quantInput, scale, invScale, a, b, weight, rows, cols);
+            } else {
+                PrepareQuantInput<true, false>(quantInput, scale, invScale, a, b, weight, rows, cols);
+            }
+        } else if (hasWeight_) {
+            PrepareQuantInput<false, true>(quantInput, scale, invScale, a, b, weight, rows, cols);
+        } else {
+            PrepareQuantInput<false, false>(quantInput, scale, invScale, a, b, weight, rows, cols);
+        }
+    }
+
+    template <bool hasClamp, bool hasWeight>
+    __aicore__ inline void PrepareQuantInput(
+        const LocalTensor<T0>& quantInput, const LocalTensor<uint8_t>& scale, const LocalTensor<float>& invScale,
+        const LocalTensor<T0>& a, const LocalTensor<T0>& b, const LocalTensor<uint8_t>& weight, uint16_t rows,
+        uint32_t cols)
+    {
+        if constexpr (!hasWeight) {
+            PrepareActivationAndScale1<T0, T1, float, hasClamp, false, true>(
+                quantInput, scale, invScale, a, b, weight.template ReinterpretCast<float>(), tiling_->clampLimit,
+                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
+        } else if (tiling_->weightType == 0) {
+            PrepareActivationAndScale1<T0, T1, half, hasClamp, true, true>(
+                quantInput, scale, invScale, a, b, weight.template ReinterpretCast<half>(), tiling_->clampLimit,
+                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
+        } else if (tiling_->weightType == 1) {
+            PrepareActivationAndScale1<T0, T1, bfloat16_t, hasClamp, true, true>(
+                quantInput, scale, invScale, a, b, weight.template ReinterpretCast<bfloat16_t>(),
+                tiling_->clampLimit, tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
+        } else {
+            PrepareActivationAndScale1<T0, T1, float, hasClamp, true, true>(
+                quantInput, scale, invScale, a, b, weight.template ReinterpretCast<float>(), tiling_->clampLimit,
+                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
         }
     }
 
@@ -470,6 +515,24 @@ private:
             QuantizeRoute1AndCollectAxis2Max<T0, T1, float, true>(
                 y, activation, invScale, axis2Max, weight.template ReinterpretCast<float>(), rows,
                 tiling_->tileCols);
+        }
+    }
+
+    __aicore__ inline void MaterializeRoute2InputDispatch(
+        const LocalTensor<T0>& activation, const LocalTensor<uint8_t>& weight, uint16_t rows)
+    {
+        if (!hasWeight_) {
+            return;
+        }
+        if (tiling_->weightType == 0) {
+            MaterializeRoute2Input<T0, T0, half, true>(
+                activation, activation, weight.template ReinterpretCast<half>(), rows, tiling_->tileCols);
+        } else if (tiling_->weightType == 1) {
+            MaterializeRoute2Input<T0, T0, bfloat16_t, true>(
+                activation, activation, weight.template ReinterpretCast<bfloat16_t>(), rows, tiling_->tileCols);
+        } else {
+            MaterializeRoute2Input<T0, T0, float, true>(
+                activation, activation, weight.template ReinterpretCast<float>(), rows, tiling_->tileCols);
         }
     }
 

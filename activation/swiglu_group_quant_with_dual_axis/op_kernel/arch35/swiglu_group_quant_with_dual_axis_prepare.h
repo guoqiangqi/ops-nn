@@ -12,7 +12,8 @@ using namespace AscendC;
 using namespace AscendC::Reg;
 using namespace SwigluGroupQuantWithAttrs;
 
-template <typename T0, typename T1, typename TW, bool hasClamp, bool hasWeight, bool batchScale>
+template <typename T0, typename T1, typename TW, bool hasClamp, bool hasWeight, bool batchScale,
+          bool storeQuantInput>
 __simd_vf__ inline void PrepareActivationAndScale1Vf(
     __ubuf__ T0* activationAddr, __ubuf__ uint8_t* scaleAddr, __ubuf__ float* invScaleAddr,
     __ubuf__ T0* aAddr, __ubuf__ T0* bAddr, __ubuf__ TW* weightAddr, float clampLimit, float alpha, float bias,
@@ -78,18 +79,25 @@ __simd_vf__ inline void PrepareActivationAndScale1Vf(
             Cast<float, T0, SwigluGroupQuant::traitB16ToB32Layout1>(b1, bPacked, allB16);
             ActivationWithAttrs<T0, hasClamp>(y0Layout, a0, b0, tmp, one, allF32, clampLimit, alpha, bias);
             ActivationWithAttrs<T0, hasClamp>(y1Layout, a1, b1, tmp, one, allF32, clampLimit, alpha, bias);
-            Interleave(y0, y1, y0Layout, y1Layout);
-            SwigluGroupQuant::StoreOutputData<T0>(activationAddr, y0, allF32,
-                row * colAlignT + 2 * loop * SwigluGroupQuant::VL_FP32);
-            SwigluGroupQuant::StoreOutputData<T0>(activationAddr, y1, allF32,
-                row * colAlignT + (2 * loop + 1) * SwigluGroupQuant::VL_FP32);
+            if constexpr (!storeQuantInput) {
+                Interleave(y0, y1, y0Layout, y1Layout);
+                SwigluGroupQuant::StoreOutputData<T0>(activationAddr, y0, allF32,
+                    row * colAlignT + 2 * loop * SwigluGroupQuant::VL_FP32);
+                SwigluGroupQuant::StoreOutputData<T0>(activationAddr, y1, allF32,
+                    row * colAlignT + (2 * loop + 1) * SwigluGroupQuant::VL_FP32);
+            }
             if constexpr (hasWeight) {
                 Mul(y0Layout, y0Layout, weight, allF32);
                 Mul(y1Layout, y1Layout, weight, allF32);
-                if constexpr (IsSameType<T0, TW>::value) {
-                    RoundToInput<T0>(y0Layout, allF32);
-                    RoundToInput<T0>(y1Layout, allF32);
-                }
+                RoundToInput<T0>(y0Layout, allF32);
+                RoundToInput<T0>(y1Layout, allF32);
+            }
+            if constexpr (storeQuantInput) {
+                Interleave(y0, y1, y0Layout, y1Layout);
+                SwigluGroupQuant::StoreOutputData<T0>(activationAddr, y0, allF32,
+                    row * colAlignT + 2 * loop * SwigluGroupQuant::VL_FP32);
+                SwigluGroupQuant::StoreOutputData<T0>(activationAddr, y1, allF32,
+                    row * colAlignT + (2 * loop + 1) * SwigluGroupQuant::VL_FP32);
             }
             Abs(y0Layout, y0Layout, allF32);
             Abs(y1Layout, y1Layout, allF32);
@@ -119,7 +127,7 @@ __simd_vf__ inline void PrepareActivationAndScale1Vf(
     }
 }
 
-template <typename T0, typename T1, typename TW, bool hasClamp, bool hasWeight>
+template <typename T0, typename T1, typename TW, bool hasClamp, bool hasWeight, bool storeQuantInput = false>
 __aicore__ inline void PrepareActivationAndScale1(
     const LocalTensor<T0>& activation, const LocalTensor<uint8_t>& scale, const LocalTensor<float>& invScale,
     const LocalTensor<T0>& a, const LocalTensor<T0>& b, const LocalTensor<TW>& weight, float clampLimit, float alpha,
@@ -132,7 +140,7 @@ __aicore__ inline void PrepareActivationAndScale1(
     const uint32_t tailCols = validCols - static_cast<uint32_t>(loops - 1) * vlLen;
     const uint32_t scaleStoreCount = 2 * SwigluGroupQuant::CeilDiv(tailCols, 64);
     if (validCols == storageCols) {
-        AscendC::VF_CALL<PrepareActivationAndScale1Vf<T0, T1, TW, hasClamp, hasWeight, true>>(
+        AscendC::VF_CALL<PrepareActivationAndScale1Vf<T0, T1, TW, hasClamp, hasWeight, true, storeQuantInput>>(
             (__ubuf__ T0*)activation.GetPhyAddr(), (__ubuf__ uint8_t*)scale.GetPhyAddr(),
             (__ubuf__ float*)invScale.GetPhyAddr(), (__ubuf__ T0*)a.GetPhyAddr(), (__ubuf__ T0*)b.GetPhyAddr(),
             hasWeight ? (__ubuf__ TW*)weight.GetPhyAddr() : nullptr, clampLimit, alpha, bias, rows, loops, colAlignT,
@@ -143,7 +151,7 @@ __aicore__ inline void PrepareActivationAndScale1(
                                       (__ubuf__ float*)invScale.GetPhyAddr(), rows * storageCols / 32, coefficient);
         return;
     }
-    AscendC::VF_CALL<PrepareActivationAndScale1Vf<T0, T1, TW, hasClamp, hasWeight, false>>(
+    AscendC::VF_CALL<PrepareActivationAndScale1Vf<T0, T1, TW, hasClamp, hasWeight, false, storeQuantInput>>(
         (__ubuf__ T0*)activation.GetPhyAddr(), (__ubuf__ uint8_t*)scale.GetPhyAddr(),
         (__ubuf__ float*)invScale.GetPhyAddr(), (__ubuf__ T0*)a.GetPhyAddr(), (__ubuf__ T0*)b.GetPhyAddr(),
         hasWeight ? (__ubuf__ TW*)weight.GetPhyAddr() : nullptr, clampLimit, alpha, bias, rows, loops, colAlignT,
