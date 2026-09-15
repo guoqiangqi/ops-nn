@@ -188,6 +188,7 @@ GraphUniqPtr Conv3DBackpropFilterToV2FusionPass::Replacement(const GNode& convBp
 
     // V2 kernel仅注册fp32-y组合：声明dtype非fp32时，V2输出desc固定fp32，由输出侧Cast恢复声明dtype
     const auto origDtype = outputDesc.GetDataType();
+    TensorDesc declaredOutDesc(outputDesc);
     if (origDtype != ge::DT_FLOAT) {
         TensorDesc fp32OutDesc(outputDesc);
         fp32OutDesc.SetDataType(ge::DT_FLOAT);
@@ -209,6 +210,9 @@ GraphUniqPtr Conv3DBackpropFilterToV2FusionPass::Replacement(const GNode& convBp
         auto castOutput = es::Cast(finalY, static_cast<int64_t>(origDtype));
         OP_CHECK_IF(castOutput.GetProducer() == nullptr, OP_LOGE(GetNodeType().GetString(), "Create Cast node failed"),
                     return nullptr);
+        // EsCast只建节点接输入边、不设输出desc，子图最终输出必须显式补上声明desc，否则编译期推导读到空shape(rank 0)
+        OP_CHECK_IF(castOutput.GetProducer()->UpdateOutputDesc(OUTPUT_INDEX, declaredOutDesc) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(GetNodeType().GetString(), "Update cast output desc failed"), return nullptr);
         finalY = castOutput;
     }
 

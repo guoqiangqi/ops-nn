@@ -100,6 +100,23 @@ bool CheckNodeExists(GraphPtr& graph, const std::string& type)
     return false;
 }
 
+bool CheckNodeOutputDesc(GraphPtr& graph, const std::string& type, const std::vector<int64_t>& shape, DataType dtype)
+{
+    for (auto node : graph->GetAllNodes()) {
+        AscendString nodeType;
+        node.GetType(nodeType);
+        if (nodeType.GetString() != type) {
+            continue;
+        }
+        TensorDesc desc;
+        if (node.GetOutputDesc(0, desc) != GRAPH_SUCCESS) {
+            return false;
+        }
+        return desc.GetDataType() == dtype && desc.GetShape().GetDims() == shape;
+    }
+    return false;
+}
+
 bool GetNodeBoolAttr(GraphPtr& graph, const std::string& type, const std::string& attrName, bool& attrValue)
 {
     for (auto node : graph->GetAllNodes()) {
@@ -137,6 +154,8 @@ TEST_F(Conv2dBpFilterToV3FusionPassTest, patternTest)
     EXPECT_TRUE(CheckNodeExists(graph, "Conv3DBackpropFilter"));
     EXPECT_TRUE(CheckNodeExists(graph, "Unsqueeze"));
     EXPECT_TRUE(CheckNodeExists(graph, "Squeeze"));
+    EXPECT_TRUE(CheckNodeExists(graph, "Cast"));
+    EXPECT_TRUE(CheckNodeOutputDesc(graph, "Cast", {64, 32, 1, 3, 3}, DT_FLOAT16));
 }
 
 // Test 2: unsupportedPlatformFail - Ascend910_93 not supported
