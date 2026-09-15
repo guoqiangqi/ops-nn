@@ -20,6 +20,7 @@
  *              (FP32 queues are allocated but unused for fp32 path; simplifies kernel code)
  */
 #include <string>
+#include <cmath>
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
@@ -77,12 +78,20 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     OP_CHECK_NULL_WITH_CONTEXT(context, inputVar);
     auto varShape = EnsureNotScalar(inputVar->GetStorageShape());
 
-    // Verify all ND inputs have same shape
+    // Verify all ND inputs have identical shape and dtype.
+    auto varDesc = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
+    *dataType = varDesc->GetDataType();
     for (int idx : {1, 2, 3, 8}) { // mg=1, ms=2, mom=3, grad=8
         auto inputShape = context->GetInputShape(idx);
         OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
         auto shape = EnsureNotScalar(inputShape->GetStorageShape());
-        if (varShape.GetShapeSize() != shape.GetShapeSize()) {
+        auto desc = context->GetInputDesc(idx);
+        OP_CHECK_NULL_WITH_CONTEXT(context, desc);
+        OP_CHECK_IF(desc->GetDataType() != *dataType || shape != varShape,
+                    OP_LOGE(context, "var and input[%d] must have identical dtype and shape", idx),
+                    return ge::GRAPH_FAILED);
+        if (shape != varShape) {
             const std::string paramName = std::string("var and ") + inputNames[idx];
             const std::string shapeMsg = Ops::Base::ToString(varShape) + ", " + Ops::Base::ToString(shape);
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), paramName.c_str(), shapeMsg.c_str(),
@@ -105,13 +114,30 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         auto desc = context->GetInputDesc(idx);
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
         ge::DataType dt = desc->GetDataType();
-        OP_CHECK_IF(supportedDtype.count(dt) == 0,
+        OP_CHECK_IF(supportedDtype.count(dt) == 0 || dt != *dataType,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), inputNames[idx],
                                                           Ops::Base::ToString(dt).c_str(),
-                                                          "The dtype must be one of DT_FLOAT16, DT_FLOAT or DT_BF16"),
+                                                          "All inputs must use the same supported dtype"),
                     return ge::GRAPH_FAILED);
     }
 
+    for (int idx : {4, 5, 6, 7}) {
+        auto scalarShape = context->GetInputShape(idx);
+        OP_CHECK_NULL_WITH_CONTEXT(context, scalarShape);
+        OP_CHECK_IF(scalarShape->GetStorageShape().GetDimNum() != 0,
+                    OP_LOGE(context, "scalar input[%d] must be a 0-D tensor", idx), return ge::GRAPH_FAILED);
+    }
+    auto outputDesc = context->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
+    OP_CHECK_IF(outputDesc->GetDataType() != *dataType,
+                OP_LOGE(context, "output var must have the same dtype as all inputs"), return ge::GRAPH_FAILED);
+    const auto* attrs = context->GetAttrs();
+    if (attrs != nullptr) {
+        const bool* locking = attrs->GetBool(0);
+        OP_CHECK_IF(locking != nullptr && *locking,
+                    OP_LOGE(context, "use_locking=true is unsupported by this implementation"),
+                    return ge::GRAPH_FAILED);
+    }
     return ge::GRAPH_SUCCESS;
 }
 

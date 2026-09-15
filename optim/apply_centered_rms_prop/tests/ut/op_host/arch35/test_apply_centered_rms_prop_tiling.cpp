@@ -200,13 +200,13 @@ static ApplyCenteredRMSPropTilingResult DoTilingCase(const ApplyCenteredRMSPropT
     return result;
 }
 
-// Build a "valid" context: var/mg/ms/mom/grad share shape, scalars are {1}.
+// Build a "valid" context: var/mg/ms/mom/grad share shape, scalars are 0-D.
 static ApplyCenteredRMSPropTilingResult DoValidCase(
     const std::initializer_list<int64_t>& tensorShape, ge::DataType tensorDtype)
 {
     ApplyCenteredRMSPropTilingArgs args{
         tensorShape, tensorShape, tensorShape, tensorShape,
-        {1}, {1}, {1}, {1},
+        {}, {}, {}, {},
         tensorShape,
         tensorDtype, ge::FORMAT_ND};
     return DoTilingCase(args);
@@ -287,7 +287,7 @@ TEST_F(TestApplyCenteredRMSPropTiling, apply_centered_rms_prop_mg_mismatch)
 {
     ApplyCenteredRMSPropTilingArgs args{
         /*var=*/{2048}, /*mg=*/{1024}, /*ms=*/{2048}, /*mom=*/{2048},
-        {1}, {1}, {1}, {1}, /*grad=*/{2048}, ge::DT_FLOAT, ge::FORMAT_ND};
+        {}, {}, {}, {}, /*grad=*/{2048}, ge::DT_FLOAT, ge::FORMAT_ND};
     EXPECT_EQ(DoTilingCase(args).status, ge::GRAPH_FAILED);
 }
 
@@ -295,7 +295,7 @@ TEST_F(TestApplyCenteredRMSPropTiling, apply_centered_rms_prop_ms_mismatch)
 {
     ApplyCenteredRMSPropTilingArgs args{
         /*var=*/{2048}, /*mg=*/{2048}, /*ms=*/{1024}, /*mom=*/{2048},
-        {1}, {1}, {1}, {1}, /*grad=*/{2048}, ge::DT_FLOAT, ge::FORMAT_ND};
+        {}, {}, {}, {}, /*grad=*/{2048}, ge::DT_FLOAT, ge::FORMAT_ND};
     EXPECT_EQ(DoTilingCase(args).status, ge::GRAPH_FAILED);
 }
 
@@ -303,7 +303,7 @@ TEST_F(TestApplyCenteredRMSPropTiling, apply_centered_rms_prop_mom_mismatch)
 {
     ApplyCenteredRMSPropTilingArgs args{
         /*var=*/{2048}, /*mg=*/{2048}, /*ms=*/{2048}, /*mom=*/{1024},
-        {1}, {1}, {1}, {1}, /*grad=*/{2048}, ge::DT_FLOAT, ge::FORMAT_ND};
+        {}, {}, {}, {}, /*grad=*/{2048}, ge::DT_FLOAT, ge::FORMAT_ND};
     EXPECT_EQ(DoTilingCase(args).status, ge::GRAPH_FAILED);
 }
 
@@ -311,7 +311,7 @@ TEST_F(TestApplyCenteredRMSPropTiling, apply_centered_rms_prop_grad_mismatch)
 {
     ApplyCenteredRMSPropTilingArgs args{
         /*var=*/{2048}, /*mg=*/{2048}, /*ms=*/{2048}, /*mom=*/{2048},
-        {1}, {1}, {1}, {1}, /*grad=*/{1024}, ge::DT_FLOAT, ge::FORMAT_ND};
+        {}, {}, {}, {}, /*grad=*/{1024}, ge::DT_FLOAT, ge::FORMAT_ND};
     EXPECT_EQ(DoTilingCase(args).status, ge::GRAPH_FAILED);
 }
 
