@@ -210,7 +210,7 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::BuildPlan()
 {
     // V2 numerical helpers intentionally run a full vector tile. Tail lanes are
     // zero padded and only valid columns are copied out.
-    dFactor_ = (flags_ & V2_OUTPUT_ORIGIN) == 0 && h_ >= kWideTileCols ? kWideTileCols : kTileCols;
+    dFactor_ = h_ >= kWideTileCols ? kWideTileCols : kTileCols;
     usedCoreCount_ = static_cast<int64_t>(coreCount_);
     rowOfFormerBlock_ = keep_;
     rowOfTailBlock_ = keep_;
@@ -225,7 +225,9 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::BuildPlan()
     const int64_t axis2MaxBytes = Align32(2 * dFactor_ * 4);
     const int64_t scale2Bytes = Align32(2 * dFactor_);
     const int64_t inv2Bytes = 0;
-    const int64_t originBytes = (flags_ & V2_OUTPUT_ORIGIN) == 0 ? 0 : Align32(rowFactor_ * dFactor_ * 2);
+    // y_origin reuses the dequeued A ping-pong slot after activation, so it
+    // does not require another full-tile allocation.
+    const int64_t originBytes = 0;
     // Weight stays in its declared dtype in UB and is widened in vector registers.
     const int64_t weightBytes = (flags_ & V2_HAS_WEIGHT) == 0 ? 0 : Align32(rowFactor_ * 4);
     plannedBytes_ = inputBytes + uBytes + yBytes + scale1Bytes + inv1Bytes + axis2MaxBytes + scale2Bytes + inv2Bytes +
