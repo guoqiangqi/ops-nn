@@ -175,6 +175,7 @@ protected:
     matmul_v4::QuantBatchMatmulInfo inputParams_;
     uint32_t aivNum_;
     uint32_t aicNum_;
+    uint64_t l2Size_ = 0UL;
     std::unique_ptr<QuantBatchMatmulV4CompileInfo> compileInfoPtr_;
 
 private:

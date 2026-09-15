@@ -144,6 +144,7 @@ void QuantBatchMatmulV4TilingBase::Reset()
     inputParams_.opName = nullptr;
     aivNum_ = 0;
     aicNum_ = 0;
+    l2Size_ = 0UL;
 }
 
 ge::graphStatus QuantBatchMatmulV4TilingBase::GetShapeAttrsInfo()
@@ -875,12 +876,18 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::GetPlatformInfo()
     aicoreParams_.l0aSize = compileInfoPtr->l0aSize;
     aicoreParams_.l0bSize = compileInfoPtr->l0bSize;
     aicoreParams_.l0cSize = compileInfoPtr->l0cSize;
+    l2Size_ = 0UL;
+    auto* platformInfo = context_->GetPlatformInfo();
+    if (platformInfo != nullptr) {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, l2Size_);
+    }
     inputParams_.libApiWorkSpaceSize = compileInfoPtr->workspaceNum;
 
     OP_LOGI(inputParams_.opName,
-            "get platform: aivNum(%u) aicNum(%u) ubSize(%lu) l1Size(%lu) l0aSize(%lu) l0bSize(%lu) l0cSize(%lu)",
+            "get platform: aivNum(%u) aicNum(%u) ubSize(%lu) l1Size(%lu) l0aSize(%lu) l0bSize(%lu) l0cSize(%lu) l2Size(%lu)",
             aivNum_, aicNum_, aicoreParams_.ubSize, aicoreParams_.l1Size, aicoreParams_.l0aSize, aicoreParams_.l0bSize,
-            aicoreParams_.l0cSize);
+            aicoreParams_.l0cSize, l2Size_);
 
     if (inputParams_.bDtype == ge::DT_INT4) {
         OP_TILING_CHECK(!CalcUBSize(1UL, inputParams_.groupSize),

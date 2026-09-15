@@ -20,15 +20,12 @@
 
 #include "error_util.h"
 #include "log/log.h"
-#include "tiling/platform/platform_ascendc.h"
 #include "quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.h"
 
 namespace optiling {
 using namespace matmul_v4;
 
 namespace {
-constexpr uint64_t DB_SIZE = 2UL;
-constexpr uint64_t L1_FOUR_BUFFER = 4UL;
 constexpr const char* OP_TYPE = "QuantBatchMatmulV4";
 
 struct WeightQuantMxSwatScenario {
@@ -112,28 +109,17 @@ ge::graphStatus QuantBatchMatmulV4WeightQuantMxSwatTiling::DoOpTiling()
                                                aicoreParams_.l1Size,
                                                aicoreParams_.l0aSize,
                                                aicoreParams_.l0bSize,
-                                               aicoreParams_.l0cSize};
-    auto* platformInfo = context_->GetPlatformInfo();
-    if (platformInfo != nullptr) {
-        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, platform.l2Size);
-    }
+                                               aicoreParams_.l0cSize,
+                                               l2Size_};
     WeightQuantMxSwatShapeParam shape = {inputParams_.mSize, inputParams_.nSize, inputParams_.kSize};
     std::string reason;
-    WeightQuantMxSwatTilingSolver doubleBufferSolver(DB_SIZE);
-    if (!doubleBufferSolver.Solve(platform, shape, inputParams_.groupSize, inputParams_.hasBias,
-                                  inputParams_.hasX1Scale, inputParams_.hasX2Scale, inputParams_.weightNz,
-                                  inputParams_.cDtype, tilingData_, reason)) {
-        OP_LOGD(inputParams_.opName, "2-buffer SWAT tiling skipped: %s", reason.c_str());
-        reason.clear();
-        WeightQuantMxSwatTilingSolver fourBufferSolver(L1_FOUR_BUFFER, true);
-        OP_CHECK_IF(!fourBufferSolver.Solve(platform, shape, inputParams_.groupSize, inputParams_.hasBias,
-                                            inputParams_.hasX1Scale, inputParams_.hasX2Scale, inputParams_.weightNz,
-                                            inputParams_.cDtype, tilingData_, reason),
-                    OP_LOGE(inputParams_.opName, "Unable to get SWAT tiling for mnk[%lu, %lu, %lu]: %s",
-                            inputParams_.mSize, inputParams_.nSize, inputParams_.kSize, reason.c_str()),
-                    return ge::GRAPH_FAILED);
-    }
+    WeightQuantMxSwatTilingSolver solver;
+    OP_CHECK_IF(!solver.Solve(platform, shape, inputParams_.groupSize, inputParams_.hasBias,
+                              inputParams_.hasX1Scale, inputParams_.hasX2Scale, inputParams_.weightNz,
+                              inputParams_.cDtype, tilingData_, reason),
+                OP_LOGE(inputParams_.opName, "Unable to get SWAT tiling for mnk[%lu, %lu, %lu]: %s",
+                        inputParams_.mSize, inputParams_.nSize, inputParams_.kSize, reason.c_str()),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -171,7 +157,7 @@ void QuantBatchMatmulV4WeightQuantMxSwatTiling::DumpSwatTilingDataToLog(bool deb
        << tilingData_.nTailMain << " nBubSize/kBubSize: " << tilingData_.nBubSize << "/" << tilingData_.kBubSize
        << " groupSize: " << tilingData_.groupSize << " weightNz: " << tilingData_.weightNz
        << " hasBias: " << tilingData_.hasBias << " l1BufferNum: " << tilingData_.l1BufferNum
-       << " disableWeightL2: " << tilingData_.disableWeightL2;
+       << " weightCachePolicy: " << tilingData_.weightCachePolicy;
     if (debugLevel) {
         OPS_LOG_D(inputParams_.opName, "SWAT tiling data: %s", ss.str().c_str());
     } else {

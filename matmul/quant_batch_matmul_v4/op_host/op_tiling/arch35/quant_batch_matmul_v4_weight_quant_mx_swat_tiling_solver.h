@@ -16,6 +16,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <string>
 
 #include "graph/types.h"
@@ -40,7 +41,9 @@ struct WeightQuantMxSwatShapeParam {
 
 class WeightQuantMxSwatTilingSolver {
 public:
-    explicit WeightQuantMxSwatTilingSolver(uint64_t targetL1BufferNum, bool allowConservativeFallback = false);
+    // Zero selects resources and fallback internally. Explicit 2/4 values are
+    // useful for comparing a fixed buffer count with the automatic policy.
+    explicit WeightQuantMxSwatTilingSolver(uint64_t targetL1BufferNum = 0UL, bool allowConservativeFallback = true);
 
     bool Solve(const WeightQuantMxSwatPlatformParam& platform, const WeightQuantMxSwatShapeParam& shape,
                uint64_t groupSize, bool hasBias, bool hasX1Scale, bool hasX2Scale, bool weightNz, ge::DataType yDtype,
@@ -73,13 +76,53 @@ private:
         uint64_t maxTileCount = 0UL;
         uint64_t maxWeightN = 0UL;
         uint64_t maxMNArea = 0UL;
+        uint64_t maxActivationM = 0UL;
+        uint64_t totalWeightN = 0UL;
+        uint64_t totalActivationM = 0UL;
+        uint64_t totalMNArea = 0UL;
+        uint64_t usedCores = 0UL;
+        uint64_t lastRoundCores = 0UL;
+        uint64_t maxL0OperandMN = 0UL;
+    };
+
+    struct CachedGeometry {
+        RunInfo info;
+        GeometryWork work;
+    };
+    mutable std::map<std::pair<uint64_t, uint64_t>, CachedGeometry> geometryCache_;
+
+    struct CandidateScore {
+        double prCycles = 0.0;
+        double dtCycles = 0.0;
+        double geometryScenarioCycles[9][2]{};
+        uint64_t commands = 0UL;
+    };
+
+    struct Candidate {
+        RunInfo info{};
+        GeometryWork work{};
+        CandidateScore score{};
+        uint64_t buffers = 2UL;
+        bool valid = false;
     };
 
     bool InputsFitL2() const;
+    bool UsesWeightL2Bypass(const RunInfo& info) const;
     void RebuildBasicBlock(uint64_t baseM, uint64_t baseN, uint64_t baseK);
     GeometryWork GetGeometryWork() const;
-    void OptimizeCubeGeometry();
-    void SelectDecodeBuffer();
+    CandidateScore GetCandidateScore(const GeometryWork& work, bool minimumAivWork = false,
+                                     bool compareGeometry = true) const;
+    bool SelectResources(const GeometryWork& work, Candidate& selected);
+    bool IsBetterCandidate(const Candidate& candidate, const Candidate& baseline) const;
+    bool RebuildFeasibleBasicBlock(uint64_t baseM, uint64_t baseN, uint64_t preferredK);
+    bool EvaluateBasicBlock(uint64_t baseM, uint64_t baseN, uint64_t preferredK, Candidate& candidate,
+                            const Candidate* incumbent = nullptr);
+    Candidate BuildConservativeReference(const Candidate& initial);
+    uint64_t GetMaximumAivElements(const Candidate& candidate) const;
+    uint64_t GetPipelineCommandCount(const Candidate& candidate) const;
+    bool IsCriticalWorkDominated(const Candidate& candidate, const Candidate& reference) const;
+    void SearchBasicBlocks(Candidate& selected);
+    bool SolveFallback(Candidate& selected, std::string& reason);
     bool Init(const WeightQuantMxSwatPlatformParam& platform, const WeightQuantMxSwatShapeParam& shape,
               std::string& reason);
     bool CalcBasicBlock(std::string& reason);
