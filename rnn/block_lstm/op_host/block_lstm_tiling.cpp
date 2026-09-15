@@ -121,10 +121,13 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
                 }
             }
         }
-        /* ⚠ ZERO EXTENTS: a zero-sized dim (measured: H=0 via cs_prev [B, 0]) sails
-         * through every SHAPE-vs-shape consistency check below (all shapes agree on
-         * the 0) and the op then "runs" empty outputs that trivially match golden's.
-         * Refuse on the parsed extents AND on any zero dim of any input. */
+        /* ⚠ ZERO EXTENTS -- scope note (measured 2026-09-15, TF-parity decision):
+         * T/B/H = 0 yields all-empty outputs, so GE skips the kernel launch
+         * entirely and this check is UNREACHABLE for them (the op returns empty
+         * tensors, same as the TF competitor -- accepted interface behaviour,
+         * verified via TTK probe x=[0,B,I]). This check is an INTERNAL kernel
+         * guard: it fires only when the kernel actually launches with a zero
+         * extent (e.g. I=0, where outputs [T,B,H] stay non-empty). */
         if (iT <= 0 || iB <= 0 || iI <= 0 || iH <= 0) {
             BLSTM_REFUSE("zero extents are not supported");
         }

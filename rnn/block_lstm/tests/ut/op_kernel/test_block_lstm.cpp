@@ -169,8 +169,17 @@ void BlockLstmGolden(int T, int B, int I, int H, const float* x, const float* cs
     const size_t plane = (size_t)B * H;
     vector<float> h(hPrev, hPrev + plane), c(csPrev, csPrev + plane);
     g.assign(7, vector<float>((size_t)T * plane, 0.0f));
+    /* h feedback uses a per-(t,b) SNAPSHOT of the previous h row: all four
+     * gates must consume h_{t-1} only. Writing h in place mid-row lets gate
+     * hh see already-updated h at columns < hh (read-after-write hazard; the
+     * kernel and the TTK golden use the clean snapshot semantics -- verified
+     * against the on-device run 2026-09-15). */
+    vector<float> hRow(H), hNewRow(H);
     for (int t = 0; t < T; ++t) {
         for (int bb = 0; bb < B; ++bb) {
+            for (int j = 0; j < H; ++j) {
+                hRow[j] = h[(size_t)bb * H + j];
+            }
             for (int hh = 0; hh < H; ++hh) {
                 float ig = 0.f, fg = 0.f, cg = 0.f, og = 0.f;
                 for (int j = 0; j < I; ++j) {
@@ -181,7 +190,7 @@ void BlockLstmGolden(int T, int B, int I, int H, const float* x, const float* cs
                     og += xv * w[(size_t)j * 4 * H + 3 * H + hh];
                 }
                 for (int j = 0; j < H; ++j) {
-                    const float hv = h[(size_t)bb * H + j];
+                    const float hv = hRow[j];
                     ig += hv * w[((size_t)I + j) * 4 * H + hh];
                     fg += hv * w[((size_t)I + j) * 4 * H + H + hh];
                     cg += hv * w[((size_t)I + j) * 4 * H + 2 * H + hh];
@@ -216,7 +225,10 @@ void BlockLstmGolden(int T, int B, int I, int H, const float* x, const float* cs
                 g[0][off] = iv; g[1][off] = cn; g[2][off] = fv; g[3][off] = ov;
                 g[4][off] = cv; g[5][off] = cov; g[6][off] = hv2;
                 c[(size_t)bb * H + hh] = cn;
-                h[(size_t)bb * H + hh] = hv2;
+                hNewRow[hh] = hv2;
+            }
+            for (int j = 0; j < H; ++j) {
+                h[(size_t)bb * H + j] = hNewRow[j];
             }
         }
     }

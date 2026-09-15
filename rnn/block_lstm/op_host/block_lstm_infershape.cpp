@@ -1,11 +1,13 @@
 /*!
  * \file block_lstm_infershape.cpp
- * \brief InferShape for BlockLstm.
+ * \brief InferShape for BlockLstm (host-side registration).
+ *
+ * InferDataType moved to op_graph/block_lstm_graph_infer.cpp (IMPL_OP
+ * registration) per the transfer-test infer layout rule.
  */
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
-#include "exe_graph/runtime/infer_datatype_context.h"
 
 namespace ge {
 
@@ -54,15 +56,6 @@ static ge::graphStatus InferShape4BlockLstm(gert::InferShapeContext* context)
     return GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4BlockLstm(gert::InferDataTypeContext* context)
-{
-    const auto dt = context->GetInputDataType(1);
-    for (size_t k = 0; k < 7; ++k) {
-        context->SetOutputDataType(k, dt);
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(BlockLstm).InferShape(InferShape4BlockLstm).InferDataType(InferDataType4BlockLstm);
+IMPL_OP_INFERSHAPE(BlockLstm).InferShape(InferShape4BlockLstm);
 
 }   // namespace ge

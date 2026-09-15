@@ -40,7 +40,16 @@ static ge::graphStatus InferShape4BlockLstmDef(gert::InferShapeContext* context)
 
 static ge::graphStatus InferDataType4BlockLstmDef(gert::InferDataTypeContext* context)
 {
+    /* Strict dtype uniformity (interface contract, 2026-09-15 decision):
+     * mirror of op_graph/block_lstm_graph_infer.cpp -- all float operands
+     * (x..b, indices 1..8) must share x's dtype; GE would otherwise insert an
+     * implicit Cast and silently accept mixed inputs. */
     const auto dt = context->GetInputDataType(1);
+    for (size_t k = 2; k <= 8; ++k) {
+        if (context->GetInputDataType(k) != dt) {
+            return GRAPH_FAILED;
+        }
+    }
     for (size_t k = 0; k < 7; ++k) {
         context->SetOutputDataType(k, dt);
     }

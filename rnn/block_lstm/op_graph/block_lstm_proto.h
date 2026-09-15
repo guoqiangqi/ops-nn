@@ -6,6 +6,8 @@
 
 namespace ge {
 
+#ifndef OPS_PROTO_DEF_BLOCKLSTM
+#define OPS_PROTO_DEF_BLOCKLSTM
 REG_OP(BlockLstm)
     .INPUT(seq_len_max, TensorType({DT_INT64}))
     .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))
@@ -28,6 +30,7 @@ REG_OP(BlockLstm)
     .ATTR(use_peephole, Bool, false)
     .ATTR(gate_order, String, "ifco")
     .OP_END_FACTORY_REG(BlockLstm)
+#endif
 
 } // namespace ge
 

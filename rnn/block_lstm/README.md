@@ -238,4 +238,5 @@
 
 | 调用方式 | 调用样例 | 说明 |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
-| GEIR调用 | [test_geir_block_lstm](examples/test_geir_block_lstm.cpp) | 通过GEIR图模式调用BlockLstm算子。 |
+| GEIR调用 | [test_geir_block_lstm](examples/arch35/test_geir_block_lstm.cpp) | 通过GEIR图模式调用BlockLstm算子（静态shape，含CPU golden数值校验）。 |
+| GEIR动态 | [test_geir_block_lstm_dynamic](examples/arch35/test_geir_block_lstm_dynamic.cpp) | 同图同Session连续运行未知维(-1)与未知Rank(-2)场景，校验全部输出shape/dtype/数值。 |
