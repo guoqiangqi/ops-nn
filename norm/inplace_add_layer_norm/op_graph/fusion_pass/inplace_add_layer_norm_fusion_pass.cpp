@@ -28,6 +28,7 @@
 #include "common/inc/error_util.h"
 #include "graph/operator_factory.h"
 #include "platform/platform_info.h"
+#include "securec.h"
 #include "version/ge-compiler_version.h"
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 
@@ -40,7 +41,17 @@ using GetOptionValueFn = graphStatus (*)(const void*, const AscendString&, Ascen
 // GE 库以 RTLD_GLOBAL 加载，故查全局符号表；
 GetOptionValueFn ResolveGetOptionValue()
 {
-    static GetOptionValueFn fn = reinterpret_cast<GetOptionValueFn>(dlsym(RTLD_DEFAULT, kGetOptionValueSymbol));
+    static GetOptionValueFn fn = []() -> GetOptionValueFn {
+        void* symbol = dlsym(RTLD_DEFAULT, kGetOptionValueSymbol);
+        GetOptionValueFn resolved = nullptr;
+        if (symbol != nullptr) {
+            auto memRet = memcpy_s(&resolved, sizeof(GetOptionValueFn), &symbol, sizeof(GetOptionValueFn));
+            if (memRet != EOK) {
+                return nullptr;
+            }
+        }
+        return resolved;
+    }();
     return fn;
 }
 
@@ -188,7 +199,6 @@ bool IsShapeSupport(const GNode& node, int64_t l2Size)
         return false;
     }
     const Shape x1Shape = x1Desc.GetShape();
-
     if (IsDynamicShape(x1Shape)) {
         const size_t dimNum = x1Shape.GetDimNum();
         if (dimNum == 0U) {
