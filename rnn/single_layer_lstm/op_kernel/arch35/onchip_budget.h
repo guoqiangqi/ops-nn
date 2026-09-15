@@ -71,6 +71,13 @@ constexpr uint32_t CAP_BT = 4 * 1024;
  * formula here uses 248 -- budgeting at 248 on 256KB hardware is safe, the reverse is not. */
 constexpr uint32_t CAP_UB = 248 * 1024;
 
+/* Elements of fp32 in one vector repeat. `Compare` / `Compares` / `CompareScalar` are the only
+ * level-2 vector APIs whose contract requires `count * sizeof(T)` to be a whole number of repeats
+ * (kernel_operator_vec_cmpsel_intf_impl.h); every other op used here takes an arbitrary count. It
+ * lives here, next to the other capacities, because the HOST needs it too: a UB plan that holds a
+ * compare's operand must reserve the rounded-up length, not the logical one. */
+constexpr uint32_t CMP_REPEAT_ELEMS = 256U / sizeof(float);
+
 CH_BOTH uint32_t CeilDiv(uint32_t a, uint32_t b) { return (a + b - 1) / b; }
 
 CH_BOTH uint32_t CeilAlign(uint32_t a, uint32_t b) { return CeilDiv(a, b) * b; }

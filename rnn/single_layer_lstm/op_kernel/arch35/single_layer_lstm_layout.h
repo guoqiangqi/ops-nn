@@ -33,6 +33,21 @@
  * ThnnFusedLstmCellNS), 这里照办。 */
 namespace SingleLayerLstmFwd {
 
+/* TWO CONSTANTS THAT SET THE ACCUMULATION SHAPE. Terms are summed by a plain fused multiply-add
+ * into PROJ_VEC_NACC interleaved partial sums; every PROJ_VEC_GROUP terms those partials are
+ * folded into the compensated accumulator. Compensating EVERY term -- what this path did first --
+ * costs six vector instructions where the arithmetic needs one, and that alone is why it used to
+ * be affordable only at m <= 8. Per term the count is now 1 + (PROJ_VEC_NACC + 3 + 5)/GROUP.
+ *
+ * NACC also breaks the read-after-write chain: a single accumulator makes every multiply-add wait
+ * for the one before it. Four is the smallest count that covers the vector pipe's latency here.
+ *
+ * They live here rather than beside the loop because the HOST sizes that loop's UB plan:
+ * SingleLayerLstmBudget::PickVecProj must ask for exactly what SingleLayerLstmProj::VecLayout
+ * allocates, and one definition is the only way that stays true. */
+constexpr uint32_t PROJ_VEC_NACC = 4;
+constexpr uint32_t PROJ_VEC_GROUP = 64;
+
 /* The Fixpipe M split is always on: the kernel entry declares KERNEL_TYPE_MIX_AIC_1_2 and the
  * kernel CMake asserts AIC:AIV == 2, so both AIVs of a cluster must receive a half. Turning this
  * off would leave the second AIV idle for the whole sweep -- the silent half of the 1_1 / 1_2
