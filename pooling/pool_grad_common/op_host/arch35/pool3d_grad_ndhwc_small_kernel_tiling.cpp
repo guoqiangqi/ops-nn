@@ -31,14 +31,21 @@ void Pool3DGradNDHWCSmallKernelCommonTiling::InitializationVars(gert::TilingCont
     baseData.inputBytes = inputData->inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE;
     baseData.indexBytes = INT32_SIZE;
     baseData.availableUb = ubSize - UB_RESERVED_SIZE;
-    // P0-39（平台问题追踪中）：库内全族算子（adaptive_avg_pool3d_grad
-    // ub−2048−2560、pool_grad common ub−1024、前向大 kernel (ub−保留)/BUFFER_NUM）
-    // 均直接信任 GetCoreMemSize(UB)，无任何架构值 clamp / soc→UB 映射先例，
-    // 本公式（ub − helpBuf 保留）即库标准形态。
-    // VEC_ERROR 根因 = ST 运行时 GetCoreMemSize(UB) 过报（放行 269056 预算；
-    // soc ini Ascend950PR_9599 VectorCoreSpec ub_size=253952；硬件解码 aivec
-    // (263,82) subErrType=0x4 "MTE2 to write UB out of bounds"）——平台侧
-    // 契约违反，已通过 P039 capable 日志的 ubRaw 字段取证，转平台问题单。
+    // P0-39 正确性不变式（模板公理：进模板的用例精度必过，预算只影响性能）：
+    // 预算门的参考容量必须不可被骗 —— 不能依赖运行时 GetCoreMemSize(UB) 读数
+    //（00072 崩溃算术：门放行 269,056 预算，硬件总占用 274,176 越界 MTE2 写 UB
+    // OOB，aivec(263,82) subErrType=0x4；即当时读数 ≥274,176）。取 Ascend950
+    // 家族保守参考（全 34 型 soc ini VectorCoreSpec ub_size=253952 一致），
+    // 超参考的 shape 由升级循环加深切分（halo 冗余↑，仅性能损失）或到顶回
+    // SIMT —— 永不带病放行。硬编码安全界库内先例（正确性所需，非配置项）：
+    //   adaptive_max_pool3d BIG_KERNEL_B2_MAX_COUNT=32640（int16 索引安全界）
+    //   pool_3d ncdhw small MAX_DIVISOR_UB=64KB / MIN_DIVISOR_UB=1024
+    //   本 op BIG_KERNEL_THRESHOLD=128 / KSIZE_THRESHOLD=4096
+    // ubRaw/ubAvail 已入 P039 capable 日志留证（读数与参考不一致时可直接定位）。
+    constexpr int64_t AIV_UB_SAFETY_REF = 253952; // Ascend950 家族 soc ini ub_size
+    if (baseData.availableUb > AIV_UB_SAFETY_REF - UB_RESERVED_SIZE) {
+        baseData.availableUb = AIV_UB_SAFETY_REF - UB_RESERVED_SIZE;
+    }
     baseData.totalCoreNum = coreNum;
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
 
