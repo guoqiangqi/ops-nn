@@ -216,19 +216,22 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::BuildPlan()
     rowOfTailBlock_ = keep_;
     rowFactor_ = kDualRows;
 
-    // The origin path keeps two A slots, uses one B slot, and prefetches the
-    // next B after activation while the quantization vector stages run.
-    const int64_t inputBufferCount = (flags_ & V2_OUTPUT_ORIGIN) == 0 ? 4 : 3;
+    // A/B retain two slots. The pre-weight activation is kept in the input
+    // dtype and feeds both quantization routes; no full FP32 U tile is stored.
+    const int64_t inputBufferCount = 4;
     const int64_t inputBytes = inputBufferCount * rowFactor_ * dFactor_ * 2;
-    const int64_t uBytes = Align32(rowFactor_ * dFactor_ * 4);
-    const int64_t yBytes = 2 * Align32(rowFactor_ * dFactor_);
+    const bool outputOrigin = (flags_ & V2_OUTPUT_ORIGIN) != 0;
+    const int64_t uBytes = outputOrigin ? 0 : Align32(rowFactor_ * dFactor_ * 4);
+    // y1 is consumed while route2 runs. y2 uses two slots so the previous
+    // tile's MTE3 can overlap the next tile's vector work.
+    const int64_t yBytes = (outputOrigin ? 3 : 2) * Align32(rowFactor_ * dFactor_);
     const int64_t scale1Unit = ((rowFactor_ * ((dFactor_ + 31) / 32 + 1) + 63) / 64) * 256;
     const int64_t scale1Bytes = scale1Unit;
     const int64_t inv1Bytes = Align32(rowFactor_ * Align32(((dFactor_ + 7) / 8) * 4));
     const int64_t axis2MaxBytes = Align32(2 * dFactor_ * 4);
-    const int64_t scale2Bytes = Align32(2 * dFactor_);
+    const int64_t scale2Bytes = (outputOrigin ? 2 : 1) * Align32(2 * dFactor_);
     const int64_t inv2Bytes = 0;
-    const int64_t originBytes = (flags_ & V2_OUTPUT_ORIGIN) == 0 ? 0 : Align32(rowFactor_ * dFactor_ * 2);
+    const int64_t originBytes = outputOrigin ? Align32(rowFactor_ * dFactor_ * 2) : 0;
     // Weight stays in its declared dtype in UB and is widened in vector registers.
     const int64_t weightBytes = (flags_ & V2_HAS_WEIGHT) == 0 ? 0 : Align32(rowFactor_ * 4);
     plannedBytes_ = inputBytes + uBytes + yBytes + scale1Bytes + inv1Bytes + axis2MaxBytes + scale2Bytes + inv2Bytes +
@@ -277,7 +280,10 @@ void SwigluGroupQuantWithDualAxisTiling::FillTilingData()
 ge::graphStatus SwigluGroupQuantWithDualAxisTiling::Commit()
 {
     FillTilingData();
-    context_->SetTilingKey(mode_);
+    // Isolate the single-buffer and double-buffer pipe plans into separate
+    // kernel binaries. Keeping both plans under one key makes the compiler
+    // reserve the larger VECOUT resource plan for the no-origin path as well.
+    context_->SetTilingKey((flags_ & V2_OUTPUT_ORIGIN) != 0 ? 2 : 1);
     context_->SetBlockDim(usedCoreCount_);
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
