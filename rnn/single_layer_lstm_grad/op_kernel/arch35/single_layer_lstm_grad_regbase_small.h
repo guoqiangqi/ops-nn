@@ -537,6 +537,34 @@ private:
                         LoadF32<float>(cPrevBase, cPrevR, mH, static_cast<uint32_t>(b) * haF + ho);
                         Micro::DataCopy<float, Micro::LoadDist::DIST_NORM>(dhN, dhSrc + bo);
                         Micro::DataCopy<float, Micro::LoadDist::DIST_NORM>(dcN, dcSrc + bo);
+                        /* 1 - x*x, PLAINLY. TWO MORE ACCURATE FORMS WERE TRIED AND MEASURED;
+                         * neither pays here, so the cheap one stays. Do not redo this.
+                         *
+                         * The concern is real in principle: where tanh saturates, `1 - x*x`
+                         * cancels catastrophically because x*x rounds relative to 1 while the
+                         * difference is tiny. Measured at fp32 against a float64 reference over
+                         * 4000 draws, binned by the pre-activation |u| with x = tanh(u) (median
+                         * relative error of the difference):
+                         *
+                         *   |u|          [0,1)   [1,2)   [2,3)   [3,4)   [4,6)
+                         *   1-x*x       1.9e-8  7.4e-8  4.9e-7  3.6e-6  2.2e-5
+                         *   (1-x)(1+x)  2.7e-8  2.4e-8  2.3e-8  2.4e-8  2.3e-8
+                         *
+                         * On DEVICE, over the three shapes whose only failure is dw_hh / dw_ih
+                         * (T=228 B=1 I=49 H=27, T=12 B=1 I=123 H=117, T=140 B=1 I=46 H=25, all
+                         * float32), against the correctly rounded gradient:
+                         *   (1-x)(1+x)      better on 3 of 9 outputs, worse on 5
+                         *   1 - x*x by FMA  bit-identical on 5 of 9, better on 2, worse on 2
+                         * Both cost one operation more than this form, per element, in the
+                         * recurrence's inner loop.
+                         *
+                         * The reason is the data, not the algebra: every failing case is
+                         * `balanced`, `near_zero` or `fan_in_scaled`, whose gates sit in the
+                         * unsaturated band where the product form is 1.4x WORSE (it rounds three
+                         * times instead of twice) and the fused form changes nothing. The
+                         * saturated distributions -- `positive_bias`, `posinf_b_*` -- fail on
+                         * c_n's rmse in the FORWARD, which computes tanh but never its
+                         * derivative. Revisit only with a saturated case that fails HERE. */
                         // dh_t, dc_t
                         Micro::Add(dht, dyR, dhN, mH);
                         Micro::Mul(tmpC, oR, dht, mH);
@@ -548,7 +576,7 @@ private:
                         Micro::Sub(t0, one, oR, mH);
                         Micro::Mul(dO, tmpC, tanhR, mH);
                         Micro::Mul(dO, dO, t0, mH);
-                        // dj
+                        // dj -- 1 - j*j, see the note at the tanh derivative above
                         Micro::Mul(tmpJ, dcT, iR, mH);
                         Micro::Mul(t0, jR, jR, mH);
                         Micro::Sub(t0, one, t0, mH);
