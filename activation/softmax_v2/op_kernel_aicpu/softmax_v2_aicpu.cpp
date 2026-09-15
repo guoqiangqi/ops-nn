@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <complex>
 #include <cstring>
+#include "aicpu/nn_aicpu_register.h"
 #include "cpu_types.h"
 #include "log.h"
 #include "securec.h"
@@ -386,5 +387,5 @@ uint32_t SoftmaxV2CpuKernel::Compute(CpuKernelContext& ctx)
     return detail::SoftmaxV2Check(ctx) ? KERNEL_STATUS_PARAM_INVALID : detail::SoftmaxV2Compute(ctx);
 }
 
-REGISTER_CPU_KERNEL(kSoftmaxV2, SoftmaxV2CpuKernel);
+OPS_NN_REGISTER_CPU_KERNELV2(kSoftmaxV2, SoftmaxV2CpuKernel);
 } // namespace aicpu

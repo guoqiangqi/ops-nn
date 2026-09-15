@@ -7,9 +7,10 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include "aicpu/nn_aicpu_register.h"
+#include "sparse_segment_sum_aicpu.h"
 #include "utils/eigen_tensor.h"
 #include "utils/kernel_util.h"
-#include "sparse_segment_sum_aicpu.h"
 
 namespace {
 const uint32_t kInputNum = 3;
@@ -256,5 +257,5 @@ KernelStatus SparseSegmentSumCpuKernel::ComputeKernel(const CpuKernelContext& ct
     }
 }
 
-REGISTER_CPU_KERNEL(SparseSegmentSum, SparseSegmentSumCpuKernel);
+OPS_NN_REGISTER_CPU_KERNELV2(SparseSegmentSum, SparseSegmentSumCpuKernel);
 } // namespace aicpu
