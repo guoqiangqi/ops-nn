@@ -51,7 +51,7 @@
 
   其中 $G=\partial L/\partial O \in \mathbb{R}^{T\times N\times D}$ 为上游梯度 `gradMerged`，
   $z_g, z_l \in \mathbb{R}^{T\times N}$ 为 gate logits，$O_g, O_l$ 为两路 Attention 输出；
-  $\sum_d$ 只沿 head_dim $D$ 归约，不能跨 token 或 head 归约。
+  $\sum_d$ 只沿 head_dim `D` 归约，不能跨 token 或 head 归约。
 
 ## 函数原型
 

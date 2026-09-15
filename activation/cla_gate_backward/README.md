@@ -40,8 +40,8 @@
   $$
 
   其中上游梯度 $G=\partial L/\partial O$ 为 `grad_merged`，$z_g$、$z_l$ 为 gate logits，
-  $O_g$、$O_l$ 为两路 Attention 输出；`sum_d` **只沿 head_dim `D` 归约**，不能跨 token 或
-  head 归约。归约在 FP32 累加。
+  $O_g$、$O_l$ 为两路 Attention 输出；`sum_d` 只沿 head_dim `D` 归约，不能跨 token 或
+  head 归约。
 
 ## 参数说明
 
