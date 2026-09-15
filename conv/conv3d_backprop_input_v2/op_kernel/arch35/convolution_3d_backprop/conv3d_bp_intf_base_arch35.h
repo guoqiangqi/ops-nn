@@ -158,14 +158,6 @@ public:
         }
     }
 
-    __aicore__ inline void FreeBiasTensor()
-    {
-        using Local = typename Ext::FreeBiasTensor;
-        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this)) {
-            Local::call(this);
-        }
-    }
-
     template <bool sync = true>
     __aicore__ inline bool Iterate(bool enPartialSum = false, bool hasBias = false)
     {
@@ -212,7 +204,7 @@ public:
         bool hasBias = ctx.hasBias_;
         if (unlikely(hasBias && ctx.tiling_->isBiasFullLoad)) {
             if (freeBiasFlag_) {
-                FreeBiasTensor();
+                SetFlag<HardEvent::M_MTE1>(Convolution3DBackpropFunc::EVENT_ID_BT);
             }
             if (fullLoadBiasFlag_) {
                 Convolution3DBackpropFunc::FullLoadBias<ConvBpIntf<Config_, Impl>>(this);
@@ -234,17 +226,19 @@ public:
             }
         }
         if ASCEND_IS_AIC_SCALAR {
+            bool hasVectorScale = false;
             if constexpr (Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-                if (ctx.tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-                    ctx.scale0L1Que_.FreeTensor(ctx.scale0L1Buf_);
-                }
+                hasVectorScale =
+                    ctx.tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT);
             }
             using Intf1 = Convolution3DBackprop::Output1Intf<ConvBpIntf<Config_, Impl>>;
             if constexpr (Intf1::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-                if (ctx.hasSecondOutput_ &&
-                    ctx.tiling_->quantMode1 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-                    ctx.scale1L1Que_.FreeTensor(ctx.scale1L1Buf_);
-                }
+                hasVectorScale = hasVectorScale ||
+                                 (ctx.hasSecondOutput_ && ctx.tiling_->quantMode1 ==
+                                                              static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT));
+            }
+            if (hasVectorScale) {
+                SetFlag<HardEvent::FIX_MTE2>(Convolution3DBackpropFunc::EVENT_ID_SCALE);
             }
         }
         ctx.isFirstIter_ = true;

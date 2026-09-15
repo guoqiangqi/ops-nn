@@ -19,6 +19,7 @@
 #include "../../../../inc/platform.h"
 #include "../../../conv3d_backprop_input_v2_arch35_tiling_key.h"
 #include "../../../../inc/macro.h"
+#include "basic_api/kernel_basic_intf.h"
 
 using AscendC::DivCeil;
 using AscendC::GlobalTensor;
@@ -32,6 +33,20 @@ constexpr uint8_t FLAG_MTE1_ID_1 = 6;
 constexpr uint8_t FLAG_MTE1_ID_2 = 7;
 constexpr uint8_t FLAG_FIXP_ID = 8;
 constexpr uint8_t FLAG_MTE2_VEC_ID = 9;
+// 各方向事件池内 ID 互不重复；M_MTE1 的 0/1/2 由框架预留
+// ping/pong 编号满足 id==flag（B1 为 B1_PONG+flag），事件选择无需分支
+constexpr event_t EVENT_ID_A1_PING = static_cast<event_t>(1);
+constexpr event_t EVENT_ID_A1_PONG = static_cast<event_t>(0);
+constexpr event_t EVENT_ID_B1_PING = static_cast<event_t>(3);
+constexpr event_t EVENT_ID_B1_PONG = static_cast<event_t>(2);
+constexpr event_t EVENT_ID_BIAS_L1 = static_cast<event_t>(4); // MTE1_MTE2
+constexpr event_t EVENT_ID_BIAS_BT = static_cast<event_t>(4); // MTE2_MTE1
+constexpr event_t EVENT_ID_L0C_PING = static_cast<event_t>(1); // FIX_M / M_FIX
+constexpr event_t EVENT_ID_L0C_PONG = static_cast<event_t>(0);
+constexpr event_t EVENT_ID_L0A_PING = static_cast<event_t>(0); // MTE1_M / M_MTE1
+constexpr event_t EVENT_ID_L0A_PONG = static_cast<event_t>(1);
+constexpr event_t EVENT_ID_BT = static_cast<event_t>(3);     // M_MTE1
+constexpr event_t EVENT_ID_SCALE = static_cast<event_t>(0);  // FIX_MTE2 / MTE2_FIX
 constexpr uint8_t SYNC_MODE = 4;
 constexpr uint8_t CROSS_CORE_FLAG_ID_MAX = 16;
 constexpr uint8_t GROUP_NDDMA_DIM_NUM = 4;
@@ -106,19 +121,23 @@ template <class DType>
 static __aicore__ inline uint32_t DivDtypeByte(uint32_t a)
 {
     if constexpr (std::is_same<DType, bfloat16_t>::value || std::is_same<DType, half>::value ||
-                  std::is_same<DType, uint16_t>::value) {
+                  std::is_same<DType, uint16_t>::value || std::is_same<DType, int16_t>::value) {
         return a >> 1; // 除以2字节
-    } else if constexpr (std::is_same<DType, float>::value || std::is_same<DType, uint32_t>::value) {
+    } else if constexpr (std::is_same<DType, float>::value || std::is_same<DType, uint32_t>::value ||
+                         std::is_same<DType, int32_t>::value) {
         return a >> 2; // 2: 除以4字节
-    } else {           // hifloat8_t || fp8_e4m3fn_t
+    } else if constexpr (std::is_same<DType, uint64_t>::value || std::is_same<DType, int64_t>::value) {
+        return a >> 3; // 3: 除以8字节
+    } else {           // hifloat8_t || fp8_e4m3fn_t || int8_t
         return a;
     }
 }
 
 template <class Intf, typename SrcType>
-__aicore__ inline void InitZeroValue(Intf* self, const LocalTensor<SrcType>& buf, bool useOffsetX = false)
+__aicore__ inline void InitZeroValue(Intf* self, const LocalTensor<SrcType>& buf, uint32_t lenBytes,
+                                     bool useOffsetX = false)
 {
-    uint32_t len = buf.GetSize() * sizeof(SrcType);
+    uint32_t len = lenBytes;
     uint16_t padValue = 0;
     if constexpr (std::is_same<SrcType, int8_t>::value) {
         if (useOffsetX) {
@@ -138,22 +157,6 @@ __aicore__ inline void InitZeroValue(Intf* self, const LocalTensor<SrcType>& buf
         Fill(buf, initConstValueParams);
     }
     PipeBarrier<PIPE_MTE2>();
-}
-
-template <class Intf>
-__aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1Tbuf(Intf* self, const uint64_t kIdx)
-{
-    bool b1PingPongFlag = true;
-    if (self->ctx.tiling_->bl1Pbuffer > 1) {
-        b1PingPongFlag = (1 + kIdx / self->ctx.tiling_->stepKb) & 1;
-    }
-    LocalTensor<typename Intf::SrcBT> useB1Tbuf;
-    if (b1PingPongFlag) {
-        useB1Tbuf = self->ctx.b1UbPing_.template Get<typename Intf::SrcBT>();
-    } else {
-        useB1Tbuf = self->ctx.b1UbPong_.template Get<typename Intf::SrcBT>();
-    }
-    return useB1Tbuf;
 }
 
 } // namespace Convolution3DBackpropFunc
