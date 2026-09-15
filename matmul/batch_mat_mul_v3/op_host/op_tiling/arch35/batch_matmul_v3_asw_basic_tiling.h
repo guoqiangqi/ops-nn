@@ -15,6 +15,8 @@
 
 #pragma once
 
+#include <string>
+
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_base_tiling_advanced.h"
 #include "matmul/mat_mul_v3/op_kernel/arch35/mat_mul_v3_tiling_key_public.h"
 
@@ -41,6 +43,7 @@ protected:
     ge::graphStatus GetTilingData(TilingResult& tiling) const override;
 
     void CalL1Tiling(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, MatMulV3RunInfo& runInfo) const;
+    std::string TilingDataToJson(const BatchMatMulV3BasicTilingData& tilingData) const;
     MatMulV3ApiLevel apiLevel_{MatMulV3ApiLevel::BASIC_LEVEL};
     MatMulV3FullLoad fullLoad_{MatMulV3FullLoad::NONE_FULL_LOAD};
 };
