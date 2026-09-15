@@ -424,6 +424,18 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     uint32_t dConcurrentCount = curDProBatchSize_ > 0 ?
                                 static_cast<uint32_t>(dArgmaxActual_ / curDProBatchSize_) : 0;
 
+    // lane 容量护栏（精度/除零保护，置于启发式条件之前）：
+    // 多 lane 分支的 lane 结构为 (空间批, C)，一个向量寄存器仅 64 个 fp32 lane：
+    //  - WC   要求 concurrencyCount = 64/C >= 1（即 C <= 64），否则 concurrencyCount=0 除零；
+    //  - HWC  另要求 wFullBatchCount*C <= 64（保证 hConcurrentCount >= 1，否则 blockConcurrentCount 除零）；
+    //  - DHWC 另要求 hFullBatchCount*wFullBatchCount*C <= 64（保证 dConcurrentCount >= 1，否则 dBlockConcurrentCount 除零）。
+    // 不满足时回退到更简单的分支（C 并行对任意 C 安全，WC 对任意 wFullBatchCount 安全）。
+    const uint32_t computeSizeFP32 = static_cast<uint32_t>(V_REG_SIZE) / sizeof(float);
+    const uint32_t cActualU32 = static_cast<uint32_t>(cOutputActual_);
+    const bool fitWC = cActualU32 > 0 && cActualU32 <= computeSizeFP32;
+    const bool fitHWC = fitWC && wConcurrentCount * cActualU32 <= computeSizeFP32;
+    const bool fitDHWC = fitHWC && hConcurrentCount * wConcurrentCount * cActualU32 <= computeSizeFP32;
+
     bool isDbgTile = (nAxisIndex_ == 0 && cAxisIndex_ == 0 && dAxisIndex_ == 2 &&
                       hAxisIndex_ == 2 && wAxisIndex_ == 0);
     if (isDbgTile) {
@@ -431,14 +443,14 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                         wConcurrentCount, hConcurrentCount, dConcurrentCount, V_REG_SIZE);
     }
 
-    if (wConcurrentCount * DOUBLE_HEAD * sizeof(INDEX_T) > V_REG_SIZE) {
+    if (wConcurrentCount * DOUBLE_HEAD * sizeof(INDEX_T) > V_REG_SIZE || !fitWC) {
         if (isDbgTile) { AscendC::PRINTF("[BackwardCompute] -> SingleLineProcessVF\n"); }
         SingleLineProcessVF(yAddr, gradAddr, argmaxAddr);
-    } else if (wConcurrentCount * hConcurrentCount * DOUBLE_HEAD * sizeof(INDEX_T) > V_REG_SIZE) {
+    } else if (wConcurrentCount * hConcurrentCount * DOUBLE_HEAD * sizeof(INDEX_T) > V_REG_SIZE || !fitHWC) {
         if (isDbgTile) { AscendC::PRINTF("[BackwardCompute] -> MultipleLineHwProcessVF\n"); }
         MultipleLineHwProcessVF(yAddr, gradAddr, argmaxAddr);
     } else if (wConcurrentCount * hConcurrentCount * dConcurrentCount * DOUBLE_HEAD * sizeof(INDEX_T) >
-               V_REG_SIZE) {
+               V_REG_SIZE || !fitDHWC) {
         if (isDbgTile) { AscendC::PRINTF("[BackwardCompute] -> MultipleLineDhwProcessVF\n"); }
         MultipleLineDhwProcessVF(yAddr, gradAddr, argmaxAddr);
     } else {
@@ -707,7 +719,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                 (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask0,
                                 magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                                 static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
-                                baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
+                                baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg,
                                 wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                         }
                     }
@@ -723,7 +735,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask1,
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
-                            baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
+                            baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg,
                             wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
@@ -899,7 +911,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                 (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex,
                                 maskBlock, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                                 static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
-                                baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
+                                baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg,
                                 wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                         }
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
@@ -918,7 +930,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                 (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex,
                                 blockOne, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                                 static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
-                                baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
+                                baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg,
                                 wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                         }
                     }
@@ -938,7 +950,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex,
                             maskRemainBatch, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
-                            baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
+                            baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg,
                             wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
@@ -957,7 +969,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex,
                             remainBatchOne, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
-                            baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
+                            baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg,
                             wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                     }
                 }
@@ -978,7 +990,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex,
                             maskRemainTail, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
-                            baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
+                            baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg,
                             wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
@@ -1316,7 +1328,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                 (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask0,
                                 magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                                 static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
-                                baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
+                                baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg,
                                 wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                         }
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
@@ -1337,7 +1349,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                 (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask1,
                                 magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                                 static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
-                                baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
+                                baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg,
                                 wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                         }
                     }
@@ -1361,7 +1373,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                 (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask2,
                                 magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                                 static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
-                                baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
+                                baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg,
                                 wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                         }
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
@@ -1382,7 +1394,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                 (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask3,
                                 magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                                 static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
-                                baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
+                                baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg,
                                 wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                         }
                     }
@@ -1408,7 +1420,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                 (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask4,
                                 magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                                 static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
-                                baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
+                                baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg,
                                 wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                         }
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
@@ -1431,7 +1443,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                 (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask5,
                                 magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                                 static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
-                                baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
+                                baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg,
                                 wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                         }
                     }
@@ -1458,7 +1470,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask6,
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
-                            baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
+                            baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg,
                             wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
@@ -1479,7 +1491,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask7,
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
-                            baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
+                            baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg,
                             wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                     }
                 }
@@ -1503,7 +1515,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask8,
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
-                            baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
+                            baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg,
                             wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
@@ -1524,7 +1536,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask9,
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
-                            baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
+                            baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg,
                             wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                     }
                 }
@@ -1550,7 +1562,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask10,
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
-                            baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
+                            baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg,
                             wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
@@ -1573,7 +1585,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask11,
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
-                            baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
+                            baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg,
                             wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                     }
                 }
@@ -1601,7 +1613,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask12,
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
-                            baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
+                            baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg,
                             wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
@@ -1624,7 +1636,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask13,
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
-                            baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
+                            baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg,
                             wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                     }
                 }
@@ -1650,7 +1662,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask14,
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
-                            baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
+                            baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg,
                             wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
@@ -1673,7 +1685,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask15,
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
-                            baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
+                            baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg,
                             wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                     }
                 }
@@ -1701,7 +1713,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask16,
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
-                            baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
+                            baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg,
                             wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
@@ -1726,7 +1738,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask17,
                             magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
                             static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
-                            baseOffset, cOutputAligned, cOutputActual, cIncReg, dLowerReg, hLowerReg,
+                            baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg,
                             wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                     }
                 }
