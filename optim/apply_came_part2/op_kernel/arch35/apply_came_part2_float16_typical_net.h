@@ -71,10 +71,11 @@ public:
         pipe_.InitBuffer(ub5Buf_, BUFFER_SIZE);                  // 16k
 
         int64_t sumSquareUWsNum = CeilAlign(
-            tilingData_.rRcCoreNumToUse * (tilingData_.rRcLoopCount + 1) * (tilingData_.cRcLoopCount + 1), 128);
+            tilingData_.rRcCoreNumToUse * (tilingData_.rRcLoopCount + 1) * (tilingData_.cRcLoopCount + 1),
+            WORKSPACE_ALIGNED_SIZE / FLOAT_SIZE);
         // set sum_square_u as 0
         if (GetBlockIdx() == 0) {
-            InitOutput<float>(sumSquareUWorkspace_, sumSquareUWsNum, (float)0);
+            FillGmValue<float>(sumSquareUWorkspace_, sumSquareUWsNum, (float)0);
         }
         // wait core
         SyncAll();
@@ -307,7 +308,9 @@ private:
         Duplicate(sumSquareU, (float)0, mSize);
         Muls(cTmp, cCastBuf, rcWeight_, mSize);
         Muls(rTmp, rCastBuf, (float)1.0, rLoopNumAlign);
-        PipeBarrier<PIPE_V>();
+        event_t eventVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(eventVToS);
+        WaitFlag<HardEvent::V_S>(eventVToS);
 
         for (int64_t i = 0; i < rLoopNum && (rOffset + i) < tilingData_.n; ++i) {
             int64_t offset = (rOffset + i) * mSize;
@@ -364,18 +367,6 @@ private:
         DataCopyPad(sumSquareUWorkspace_[blockOffset + sumUOffset_], outLocal, copyParams);
         sumUOffset_ = sumUOffset_ + 1;
         outFp32Que_.FreeTensor(outLocal);
-    }
-    __aicore__ inline void ComputeSumR(LocalTensor<float>& sumr, int64_t dataCount)
-    {
-        auto outLocal = outQue_.AllocTensor<float>();
-        ReduceSum(outLocal, sumr, ub1Buf_.Get<float>(), dataCount);
-        outQue_.EnQue(outLocal);
-        outLocal = outQue_.DeQue<float>();
-
-        SetAtomicAdd<float>();
-        DataCopy(sumRWorkspace_, outLocal, FLOAT_NUM_BLOCK);
-        SetAtomicNone();
-        outQue_.FreeTensor(outLocal);
     }
 
 private:

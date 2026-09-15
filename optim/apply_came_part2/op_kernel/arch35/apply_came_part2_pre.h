@@ -19,6 +19,7 @@
 #define ASCENDC_APPLY_CAME_PART2_PRE_H
 
 #include "kernel_operator.h"
+#include "apply_came_part2_common.h"
 
 using namespace AscendC;
 
@@ -49,6 +50,7 @@ private:
 
     static constexpr bool FLOAT16_SCENE = (sizeof(T) == sizeof(half));
     static constexpr int32_t TMPBUF_MAX_NUM = 2048;
+    static constexpr int32_t PRE_UB_BUDGET_BYTES = 128 * 1024;
 };
 
 template <typename T>
@@ -60,7 +62,7 @@ __aicore__ inline void ApplyCamePart2Pre<T>::Init(GM_ADDR rIn, GM_ADDR userWs,
     rInGm_.SetGlobalBuffer((__gm__ T*)rIn);
 
     // init buffer
-    MAX_ONCE_NUM = 128 * 1024 / sizeof(T);
+    MAX_ONCE_NUM = PRE_UB_BUDGET_BYTES / sizeof(T);
     if constexpr (FLOAT16_SCENE) {
         MAX_ONCE_NUM = 56 * 1024 / sizeof(T);
         CAST_MAX_NUM = 112 * 1024 / sizeof(float);
@@ -86,8 +88,8 @@ __aicore__ inline void ApplyCamePart2Pre<T>::Process()
     if (g_coreType == AIC) {
         return;
     }
-    if (GetBlockIdx() == 0) {
-        InitOutput<float>(sumRWorkspace_, 1, (float)0);
+    if (GetBlockIdx() == 0 && nShape_ > 0) {
+        FillGmValue<float>(sumRWorkspace_, 1, (float)0);
         uint64_t loop_time = (nShape_ + MAX_ONCE_NUM - 1) / MAX_ONCE_NUM;
         uint64_t pre_ele_num = (nShape_ + loop_time - 1) / loop_time;
         uint64_t last_ele_num = nShape_ - pre_ele_num * (loop_time - 1);
@@ -137,7 +139,10 @@ __aicore__ inline void ApplyCamePart2Pre<T>::ComputSumR(uint64_t gmOffsets, uint
     }
     DataCopyPad(sumRWorkspace_, rInUbFp32, {1, (uint16_t)(1 * sizeof(float)), 0, 0});
     if (needAtomic) {
-        SetAtomicNone();
+        DisableDmaAtomic();
+        event_t eventMte3ToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
+        SetFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2);
+        WaitFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2);
     }
     rInQue_.FreeTensor(rcInUb);
 }

@@ -78,7 +78,6 @@ static const size_t INDEX_OUT_U = 2;
 static const size_t INDEX_OUT_SUM_SQUARE_U = 3;
 
 static const int NUM_SCALAR_IN_UB = 7;
-static const int REDUCE_SUM_SIZE_PER_CORE = 1024;
 
 static const int32_t FLOAT_SIZE = 4;
 
@@ -100,11 +99,10 @@ inline static ge::graphStatus ApplyCamePart2SetTilingData(gert::TilingContext* c
 {
     gert::TilingData* came2RawTilingData = context->GetRawTilingData();
     OP_LOGE_IF(came2RawTilingData == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "GetRawTilingData failed.");
-    OP_TILING_CHECK(
-        tilingData.GetDataSize() > came2RawTilingData->GetCapacity(),
-        VECTOR_INNER_ERR_REPORT_TILIING(context, "actual tiling data size %zu > context tiling data size %zu",
-                                        tilingData.GetDataSize(), came2RawTilingData->GetCapacity()),
-        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(tilingData.GetDataSize() > came2RawTilingData->GetCapacity(),
+                    VECTOR_INNER_ERR_REPORT_TILIING(context, "actual tiling data size ", tilingData.GetDataSize(),
+                                                    " > context tiling data size ", came2RawTilingData->GetCapacity()),
+                    return ge::GRAPH_FAILED);
     tilingData.SaveToBuffer(came2RawTilingData->GetData(), came2RawTilingData->GetCapacity());
     came2RawTilingData->SetDataSize(tilingData.GetDataSize());
     context->SetScheduleMode(BATCH_MODE);
@@ -276,10 +274,6 @@ static inline ge::graphStatus Tiling4CalcRc(const int32_t typeSize, ApplyCamePar
     int64_t cRcLoopCount = CeilDiv(tilingData.get_m(), cRcNumPerLoop);
     int64_t cRcNumTailLoop = tilingData.get_m() - (cRcLoopCount - 1) * cRcNumPerLoop;
 
-    auto srcShape = Shape({cRcNumPerLoop, rRcNumPerLoop});
-    GetConfusionTransposeOnlyTilingInfo(srcShape, cRcNumPerLoop * rRcNumPerLoop, typeSize,
-                                        tilingData.rcPerLoopTransposeTiling);
-
     tilingData.set_rRcLoopCount(rRcLoopCount);
     tilingData.set_rRcNumPerLoop(rRcNumPerLoop);
     tilingData.set_rRcNumTailLoop(rRcNumTailLoop);
@@ -340,6 +334,9 @@ static ge::graphStatus SetWorkspace(ApplyCamePart2TilingData& tilingData, gert::
         return ge::GRAPH_FAILED;
     }
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    OP_TILING_CHECK(currentWorkspace == nullptr,
+                    VECTOR_INNER_ERR_REPORT_TILIING(context, "GetWorkspaceSizes fail, please check."),
+                    return ge::GRAPH_FAILED);
     currentWorkspace[0] = sysWorkspaceSize + sumRWorkspace + sumSquareUWsSize;
     tilingData.set_workspaceSize(currentWorkspace[0]);
     return ge::GRAPH_SUCCESS;
@@ -537,7 +534,11 @@ static ge::graphStatus Tiling4ApplyCamePart2(gert::TilingContext* context)
     tilingData.set_totalCoreNum(totalCoreNum);
     tilingData.set_ubSize(ubSize);
 
-    DataType dataType = context->GetInputDesc(INDEX_IN_R)->GetDataType();
+    auto rDesc = context->GetInputDesc(INDEX_IN_R);
+    OP_TILING_CHECK(rDesc == nullptr,
+                    VECTOR_INNER_ERR_REPORT_TILIING(context, "get r input desc failed, please check."),
+                    return ge::GRAPH_FAILED);
+    DataType dataType = rDesc->GetDataType();
     // typeSize不会是0
     const int32_t typeSize = ge::GetSizeByDataType(dataType);
     OP_TILING_CHECK(typeSize <= 0, VECTOR_INNER_ERR_REPORT_TILIING(context, "ApplyCamePart2 get dataType size fail."),
@@ -559,9 +560,15 @@ static ge::graphStatus Tiling4ApplyCamePart2(gert::TilingContext* context)
         Tiling4CalcTypicalNet(tilingData, typeSize);
         ASCENDC_TPL_SEL_PARAM(context, static_cast<uint64_t>(SCH_MODE_TYPICAL));
     } else {
-        Tiling4CalcR(typeSize, tilingData, context);
-        Tiling4CalcC(typeSize, tilingData, context);
-        Tiling4CalcRc(typeSize, tilingData);
+        OP_TILING_CHECK(Tiling4CalcR(typeSize, tilingData, context) != ge::GRAPH_SUCCESS,
+                        VECTOR_INNER_ERR_REPORT_TILIING(context, "Tiling4ApplyCamePart2 Tiling4CalcR fail."),
+                        return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(Tiling4CalcC(typeSize, tilingData, context) != ge::GRAPH_SUCCESS,
+                        VECTOR_INNER_ERR_REPORT_TILIING(context, "Tiling4ApplyCamePart2 Tiling4CalcC fail."),
+                        return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(Tiling4CalcRc(typeSize, tilingData) != ge::GRAPH_SUCCESS,
+                        VECTOR_INNER_ERR_REPORT_TILIING(context, "Tiling4ApplyCamePart2 Tiling4CalcRc fail."),
+                        return ge::GRAPH_FAILED);
         ASCENDC_TPL_SEL_PARAM(context, static_cast<uint64_t>(SCH_MODE_NORMAL));
     }
 
@@ -596,7 +603,7 @@ static ge::graphStatus TilingPrepare4ApplyCamePart2(gert::TilingParseContext* co
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compileInfo->ubSize = static_cast<int64_t>(ubSize);
     OP_TILING_CHECK((compileInfo->ubSize <= 0),
-                    VECTOR_INNER_ERR_REPORT_TILIING(context, "TilingPrepare4DiagFlat fail to get ub size."),
+                    VECTOR_INNER_ERR_REPORT_TILIING(context, "TilingPrepare4ApplyCamePart2 fail to get ub size."),
                     return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;

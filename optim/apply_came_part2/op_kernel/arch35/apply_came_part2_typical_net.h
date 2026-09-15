@@ -67,10 +67,11 @@ public:
         pipe_.InitBuffer(ub3Buf_, BUFFER_SIZE);
 
         int64_t sumSquareUWsNum = CeilAlign(
-            tilingData_.rRcCoreNumToUse * (tilingData_.rRcLoopCount + 1) * (tilingData_.cRcLoopCount + 1), 128);
+            tilingData_.rRcCoreNumToUse * (tilingData_.rRcLoopCount + 1) * (tilingData_.cRcLoopCount + 1),
+            WORKSPACE_ALIGNED_SIZE / FLOAT_SIZE);
         // set sum_square_u as 0
         if (GetBlockIdx() == 0) {
-            InitOutput<float>(sumSquareUWorkspace_, sumSquareUWsNum, (float)0);
+            FillGmValue<float>(sumSquareUWorkspace_, sumSquareUWsNum, (float)0);
         }
         // wait core
         SyncAll();
@@ -268,6 +269,9 @@ private:
         Duplicate(sumSquareU, (float)0, mSize);
         Muls(cTmp, cLocal, rcWeight_, mSize);
         Muls(rTmp, rLocal, (float)1.0, rLoopNumAlign);
+        event_t eventVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(eventVToS);
+        WaitFlag<HardEvent::V_S>(eventVToS);
         inQue_.FreeTensor(rLocal);
 
         for (int64_t i = 0; i < rLoopNum && (rOffset + i) < tilingData_.n; ++i) {

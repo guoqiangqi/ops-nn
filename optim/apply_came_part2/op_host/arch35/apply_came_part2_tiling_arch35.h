@@ -64,8 +64,6 @@ TILING_DATA_FIELD_DEF(int64_t, cRcNumPerLoop);
 TILING_DATA_FIELD_DEF(int64_t, cRcNumTailLoop);
 
 TILING_DATA_FIELD_DEF(int64_t, workspaceSize)
-
-TILING_DATA_FIELD_DEF_STRUCT(ConfusionTransposeTiling, rcPerLoopTransposeTiling);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(ApplyCamePart2, ApplyCamePart2TilingData)

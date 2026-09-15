@@ -42,35 +42,23 @@ private:
 
     GlobalTensor<float> workspaceInnerSumSquareU_;
 
-    // multi-core sync
-    GlobalTensor<int32_t> syncGlobal_;
-    GM_ADDR workspaceAddr_;
-
     // tiling params
     int64_t cLoop_{0};
     int64_t rLoop_{0};
-    int64_t totalCoreNum_{0};
     int64_t usedCoreNum_{0};
-
-    int64_t workspace_{0};
 
     const int64_t ONCE_HANDLE_NUM64{64};
     const int64_t ONCE_HANDLE_NUM512{512};
-    const int64_t ONCE_ONE_SIZE8{8};
-    const int64_t ONCE_ALGN_NUM{32 / sizeof(float)};
-    const int64_t MAX_BOUND_VAL{65535};
+    static constexpr int64_t REDUCE_ELE_PER_BATCH = 8192;
 };
 
 template <typename T>
 __aicore__ inline void ApplyCamePart2Post<T>::ParseTilingData(const ApplyCamePart2TilingData* tilingData)
 {
-    // 使用核数 && 总核数 [totalCoreNum_, usedCoreNum_]
-    totalCoreNum_ = tilingData->totalCoreNum;
+    // 使用核数 [usedCoreNum_]
     cLoop_ = tilingData->cRcLoopCount;
     rLoop_ = tilingData->rRcLoopCount;
     usedCoreNum_ = tilingData->rRcCoreNumToUse;
-
-    workspace_ = tilingData->workspaceSize;
 }
 
 template <typename T>
@@ -91,7 +79,7 @@ __aicore__ inline void ApplyCamePart2Post<T>::Init(GM_ADDR sum_square_u, GM_ADDR
     pipe.InitBuffer(tmpBuf_, ONCE_HANDLE_NUM64 * ONCE_HANDLE_NUM64 * sizeof(float));
 
     if (GetBlockIdx() == 0) {
-        InitOutput<float>(gmSumSquareU_, 1, (float)0);
+        FillGmValue<float>(gmSumSquareU_, 1, (float)0);
     }
     SyncAll();
 }
@@ -105,7 +93,10 @@ __aicore__ inline void ApplyCamePart2Post<T>::Process()
     LocalTensor<float> mComTmpUb = tmpBuf_.Get<float>(ONCE_HANDLE_NUM64 * ONCE_HANDLE_NUM64);
     LocalTensor<float> inputLocal = inputBuf_.Get<float>(ONCE_HANDLE_NUM512 * ONCE_HANDLE_NUM64);
     uint64_t ele_num = (cLoop_ + 1) * (rLoop_ + 1) * usedCoreNum_;
-    uint64_t loop_time = (ele_num + 128 * ONCE_HANDLE_NUM64 - 1) / (128 * ONCE_HANDLE_NUM64);
+    if (ele_num == 0) {
+        return;
+    }
+    uint64_t loop_time = (ele_num + REDUCE_ELE_PER_BATCH - 1) / REDUCE_ELE_PER_BATCH;
     uint64_t pre_ele_num = (ele_num + loop_time - 1) / loop_time;
     uint64_t last_ele_num = ele_num - pre_ele_num * (loop_time - 1);
 
@@ -137,7 +128,7 @@ __aicore__ inline void ApplyCamePart2Post<T>::Process()
             WaitFlag<HardEvent::V_MTE3>(eventV2Mte3);
             SetAtomicAdd<float>();
             DataCopyPad(gmSumSquareU_, inputLocal, {1, (uint16_t)(FLOAT_SIZE), 0, 0});
-            SetAtomicNone();
+            DisableDmaAtomic();
 
             event_t eventMte3toMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
             SetFlag<HardEvent::MTE3_MTE2>(eventMte3toMte2);
@@ -157,7 +148,7 @@ __aicore__ inline void ApplyCamePart2Post<T>::Process()
         WaitFlag<HardEvent::V_MTE3>(eventV2Mte3);
         SetAtomicAdd<float>();
         DataCopyPad(gmSumSquareU_, inputLocal, {1, (uint16_t)(FLOAT_SIZE), 0, 0});
-        SetAtomicNone();
+        DisableDmaAtomic();
     }
 }
 

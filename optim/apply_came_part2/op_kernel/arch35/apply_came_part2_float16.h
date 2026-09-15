@@ -70,8 +70,6 @@ private:
                                  int64_t numC);
     __aicore__ inline void CalcRcCycleMode(LocalTensor<float>& dst, LocalTensor<float>& src,
                                            LocalTensor<float>& srcScalar, int64_t curRNumInLoop, int64_t curCNumInLoop);
-    __aicore__ inline int64_t GetMaxCoreNumToUse();
-    __aicore__ inline void CopyInNotAlignedR(int loopIdx, int64_t dataCount);
 
     __aicore__ inline void CalcWorkLocal();
 
@@ -90,7 +88,6 @@ private:
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueSumSquareU_; // scalar
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueR_;          // shape: (n)
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueC_;          // shape: (m)
-    TQue<QuePosition::VECOUT, BUFFER_NUM> outQueSumR_;       // scalar
 
     // each tbuf may be used for multiple purposes
     TBuf<QuePosition::VECCALC> ub1Buf_; // 1. rMatrix after broadcast from r
@@ -120,10 +117,6 @@ private:
     GlobalTensor<float> beta2Gm_;
     GlobalTensor<float> sumRGm_;
     GlobalTensor<int64_t> globalShapeGm_;
-
-    // for SyncAll
-    GlobalTensor<int32_t> syncGlobal_;
-    TQue<QuePosition::VECIN, 1> workQueForSyncAll_;
 
     // for ReduceSum
     TQue<QuePosition::VECOUT, BUFFER_NUM> reduceSumWorkQueue_;
@@ -160,14 +153,6 @@ private:
 
     LocalTensor<T> rRcLocalTensor_;
 };
-
-template <typename T>
-__aicore__ inline int64_t ApplyCamePart2Float16<T>::GetMaxCoreNumToUse()
-{
-    int64_t tmpMax = (tilingData_.rCoreNumToUse > tilingData_.cCoreNumToUse) ? tilingData_.rCoreNumToUse :
-                                                                               tilingData_.cCoreNumToUse;
-    return (tmpMax > tilingData_.rRcCoreNumToUse) ? tmpMax : tilingData_.rRcCoreNumToUse;
-}
 
 template <typename T>
 __aicore__ inline void ApplyCamePart2Float16<T>::Init(GM_ADDR grad, GM_ADDR sumGradR, GM_ADDR sumGradC,
@@ -217,7 +202,6 @@ __aicore__ inline void ApplyCamePart2Float16<T>::Init(GM_ADDR grad, GM_ADDR sumG
     pipe_.InitBuffer(inQueSumGradC_, BUFFER_NUM, cBufferLength * sizeof(float));
     pipe_.InitBuffer(outQueR_, BUFFER_NUM, rBufferLength * sizeof(T));
     pipe_.InitBuffer(outQueC_, BUFFER_NUM, cBufferLength * sizeof(float));
-    pipe_.InitBuffer(outQueSumR_, BUFFER_NUM, ONE_BLK_SIZE);
     InitForCalcU();
     // for cast
     pipe_.InitBuffer(castInRBuf_, rBufferLength * sizeof(float));
@@ -226,10 +210,11 @@ __aicore__ inline void ApplyCamePart2Float16<T>::Init(GM_ADDR grad, GM_ADDR sumG
     pipe_.InitBuffer(castOutCBuf_, cBufferLength * sizeof(float));
 
     int64_t sumSquareUWsNum = CeilAlign(
-        tilingData_.rRcCoreNumToUse * (tilingData_.rRcLoopCount + 1) * (tilingData_.cRcLoopCount + 1), 128);
+        tilingData_.rRcCoreNumToUse * (tilingData_.rRcLoopCount + 1) * (tilingData_.cRcLoopCount + 1),
+        WORKSPACE_ALIGNED_SIZE / FLOAT_SIZE);
     // set sum_square_u as 0
     if (GetBlockIdx() == 0) {
-        InitOutput<float>(sumSquareUWorkspace_, sumSquareUWsNum, (float)0);
+        FillGmValue<float>(sumSquareUWorkspace_, sumSquareUWsNum, (float)0);
     }
     // wait core
     SyncAll();
@@ -415,32 +400,6 @@ __aicore__ inline void ApplyCamePart2Float16<T>::ProcessTailCoreR()
     CopyInR(i, dataCount, true);
     ComputeR(dataCount);
     CopyOutR(i, dataCount);
-}
-
-template <typename T>
-__aicore__ inline void ApplyCamePart2Float16<T>::CopyInNotAlignedR(int loopIdx, int64_t dataCount)
-{
-    LocalTensor<T> rLocal = inQueR_.AllocTensor<T>();
-    LocalTensor<float> sumGradRLocal = inQueSumGradR_.AllocTensor<float>();
-    int64_t offset = rBlockOffset_ + loopIdx * tilingData_.rNumPerLoop;
-
-    uint16_t blockCount = 1;
-    uint16_t blockLen = dataCount * sizeof(T);
-    uint16_t srcStride = 0;
-    uint16_t dstStride = 0;
-    DataCopyParams dataCopyParams{blockCount, blockLen, srcStride, dstStride};
-    uint8_t leftPadding = 0;
-    uint8_t rightPadding = NUM_T_PER_BLOCK - dataCount % NUM_T_PER_BLOCK;
-    uint64_t paddingValue = 0;
-    DataCopyPadParams padParams{true, leftPadding, rightPadding, paddingValue};
-    DataCopyPad(rLocal, rInGm_[offset], dataCopyParams, padParams);
-
-    uint16_t blockLenFloat = dataCount * sizeof(float);
-    DataCopyParams dataCopyParamsFloat{blockCount, blockLenFloat, srcStride, dstStride};
-    DataCopyPad(sumGradRLocal, sumGradRInGm_[offset], dataCopyParamsFloat, padParams);
-
-    inQueR_.EnQue(rLocal);
-    inQueSumGradR_.EnQue(sumGradRLocal);
 }
 
 template <typename T>
@@ -948,9 +907,9 @@ __aicore__ inline void ApplyCamePart2Float16<T>::CalcRcCycleMode(LocalTensor<flo
                                                                  LocalTensor<float>& srcScalar, int64_t curRNumInLoop,
                                                                  int64_t curCNumInLoop)
 {
-    event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
-    SetFlag<HardEvent::MTE2_S>(eventId);
-    WaitFlag<HardEvent::MTE2_S>(eventId);
+    event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(eventId);
+    WaitFlag<HardEvent::V_S>(eventId);
 
     uint32_t dstOffset = 0;
     for (int rLoopIdx = 0; rLoopIdx < curRNumInLoop; ++rLoopIdx) {

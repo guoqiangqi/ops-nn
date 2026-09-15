@@ -21,7 +21,6 @@
 
 const int32_t BUFFER_NUM = 1;
 const int32_t BLOCK_SIZE = 32;
-const int32_t CONFUSION_TRANSPOSE_ALIGHNED_NUM = 16;
 const int32_t CALC_SIZE = 256;
 const int32_t HALF_CALC_SIZE = CALC_SIZE / 2;
 const int32_t INT64_PER_BLOCK = 4;
@@ -52,5 +51,41 @@ __aicore__ inline T1 Max(T1 a, T2 b)
 {
     return a > b ? a : b;
 };
+
+template <typename T>
+__aicore__ inline void FillGmValue(AscendC::GlobalTensor<T>& gm, uint32_t size, T value)
+{
+    AscendC::LocalTensor<T> popBuffer;
+    bool ret = AscendC::PopStackBuffer<T, AscendC::TPosition::LCM>(popBuffer);
+    if (!ret) {
+        return;
+    }
+    uint32_t maxBurstSize = (AscendC::MAX_REPEAT_TIMES * AscendC::ONE_BLK_SIZE) / sizeof(T);
+    uint32_t popSize = popBuffer.GetSize() >= maxBurstSize ? maxBurstSize : popBuffer.GetSize();
+    if (popSize == 0) {
+        return;
+    }
+    uint32_t round = size / popSize;
+    uint32_t tail = size % popSize;
+    uint32_t roundSize = round != 0 ? popSize : 0;
+    AscendC::Duplicate(popBuffer, value, popSize);
+    event_t eventIdVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3));
+    AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(eventIdVToMte3);
+    AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(eventIdVToMte3);
+    AscendC::DataCopyParams copyParams;
+    copyParams.blockCount = 1;
+    copyParams.blockLen = static_cast<uint16_t>(roundSize * sizeof(T));
+    copyParams.srcGap = 0;
+    copyParams.dstGap = 0;
+    uint32_t comOffset = 0;
+    for (uint32_t index = 0; index < round; ++index) {
+        AscendC::DataCopyPad(gm[comOffset], popBuffer, copyParams);
+        comOffset += roundSize;
+    }
+    copyParams.blockLen = static_cast<uint16_t>(tail * sizeof(T));
+    if (tail != 0) {
+        AscendC::DataCopyPad(gm[round * roundSize], popBuffer, copyParams);
+    }
+}
 
 #endif // _APPLY_CAME_PART2_COMMON_H_

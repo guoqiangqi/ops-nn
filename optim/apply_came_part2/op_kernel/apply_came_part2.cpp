@@ -92,14 +92,6 @@ __global__ __aicore__ void apply_came_part2(GM_ADDR grad, GM_ADDR sumGradR, GM_A
 }
 
 template <typename T>
-__aicore__ inline int64_t ApplyCamePart2<T>::GetMaxCoreNumToUse()
-{
-    int64_t tmpMax = (tilingData_.rCoreNumToUse > tilingData_.cCoreNumToUse) ? tilingData_.rCoreNumToUse :
-                                                                               tilingData_.cCoreNumToUse;
-    return (tmpMax > tilingData_.rRcCoreNumToUse) ? tmpMax : tilingData_.rRcCoreNumToUse;
-}
-
-template <typename T>
 __aicore__ inline void ApplyCamePart2<T>::Init(GM_ADDR grad, GM_ADDR sumGradR, GM_ADDR sumGradC, GM_ADDR sumGradRc,
                                                GM_ADDR rIn, GM_ADDR cIn, GM_ADDR beta2, GM_ADDR sumR,
                                                GM_ADDR globalShape, GM_ADDR rOut, GM_ADDR cOut, GM_ADDR u,
@@ -148,10 +140,11 @@ __aicore__ inline void ApplyCamePart2<T>::Init(GM_ADDR grad, GM_ADDR sumGradR, G
     pipe_.InitBuffer(ub3Buf_, uPerLoopSize);
 
     int64_t sumSquareUWsNum = CeilAlign(
-        tilingData_.rRcCoreNumToUse * (tilingData_.rRcLoopCount + 1) * (tilingData_.cRcLoopCount + 1), 128);
+        tilingData_.rRcCoreNumToUse * (tilingData_.rRcLoopCount + 1) * (tilingData_.cRcLoopCount + 1),
+        WORKSPACE_ALIGNED_SIZE / FLOAT_SIZE);
     // set sum_square_u as 0
     if (GetBlockIdx() == 0) {
-        InitOutput<float>(sumSquareUWorkspace_, sumSquareUWsNum, (float)0);
+        FillGmValue<float>(sumSquareUWorkspace_, sumSquareUWsNum, (float)0);
     }
     // wait core
     SyncAll();
@@ -174,7 +167,6 @@ __aicore__ inline void ApplyCamePart2<T>::InitTque()
     pipe_.InitBuffer(inQueSumGradC_, BUFFER_NUM, cBufferLength * sizeof(T));
     pipe_.InitBuffer(outQueR_, BUFFER_NUM, rBufferLength * sizeof(T));
     pipe_.InitBuffer(outQueC_, BUFFER_NUM, cBufferLength * sizeof(T));
-    pipe_.InitBuffer(outQueSumR_, BUFFER_NUM, ONE_BLK_SIZE);
 
     CalcWorkLocal();
     pipe_.InitBuffer(reduceSumWorkQueue_, 1, workLocalNeedSize_ * sizeof(T));
