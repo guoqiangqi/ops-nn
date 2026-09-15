@@ -443,7 +443,7 @@ __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkI
     // srcAddrOffset = coutIdx * coutStride + cinIdx * cinStride + dkIdx *  dkStride
     // A16W8 fractal_z: only INT8 filter instantiations compile the DataCopyPad branch.
     if constexpr (std::is_same<typename Intf::SrcBT, int8_t>::value) {
-        if (self->ctx.tiling_->LoadB1FractalZ == 1) {
+        if (self->ctx.tiling_->loadB1FractalZ == 1) {
             // A16W8: the preceding TransData has already transposed C/N in-group,
             // GM format [N1][DHW][C1][C0][N0]
             const uint64_t physicalCinG = AlignUp16(self->ctx.tiling_->cinG);

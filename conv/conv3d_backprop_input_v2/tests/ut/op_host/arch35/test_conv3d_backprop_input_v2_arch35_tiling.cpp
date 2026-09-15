@@ -2589,7 +2589,7 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, group_load_route_keys_normal)
 TEST_F(Conv3DBackpropInputV2TilingRunTime3, group_load_route_keys_a16w8)
 {
     TestOneParamCase(cases_params_950[0], [](gert::TilingContext* context) {
-        // A16W8 fractal_z 复用 GM_TO_L1 既有 tilingKey 路由（不新增选择子），kernel 侧由 LoadB1FractalZ 区分。
+        // A16W8 fractal_z 复用 GM_TO_L1 既有 tilingKey 路由（不新增选择子），kernel 侧由 loadB1FractalZ 区分。
         constexpr uint32_t gmToL1 = 0;
         Ops::NN::Conv::Conv3DDXV2InnerProductTiling tiling(context);
         tiling.opType_ = optiling::OpTypeV2::kExtendConvTranspose;

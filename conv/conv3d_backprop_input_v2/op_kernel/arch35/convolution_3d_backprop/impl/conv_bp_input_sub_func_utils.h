@@ -28,14 +28,6 @@ using AscendC::NdDmaConfig;
 namespace Convolution3DBackpropFunc {
 const static uint64_t DQ_SCALAR_ONE = 0x3F800000;    // float 1.0
 const static uint64_t DQ_SCALAR_QF_ONE = 0x37800000; // 1 / 2 ^ 16
-
-// ENLARGE 且非 fractal_z 直搬时需 AIV 组内转置。
-template <class Intf>
-__aicore__ inline bool EnableVecGroupEnlarge(Intf* self)
-{
-    return Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE && self->ctx.tiling_->LoadB1FractalZ == 0;
-}
-
 constexpr uint8_t FLAG_MTE1_ID_1 = 6;
 constexpr uint8_t FLAG_MTE1_ID_2 = 7;
 constexpr uint8_t FLAG_FIXP_ID = 8;
@@ -162,6 +154,13 @@ __aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1Tbuf(Intf* self, const 
         useB1Tbuf = self->ctx.b1UbPong_.template Get<typename Intf::SrcBT>();
     }
     return useB1Tbuf;
+}
+
+template <class Intf>
+__aicore__ inline bool EnableVecGroupEnlarge(Intf* self)
+{
+    // ENLARGE 且非 fractal_z 直搬时需 AIV 组内转置。
+    return Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE && self->ctx.tiling_->loadB1FractalZ == 0;
 }
 
 } // namespace Convolution3DBackpropFunc

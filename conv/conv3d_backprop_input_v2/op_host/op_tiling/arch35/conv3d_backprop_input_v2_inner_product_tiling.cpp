@@ -877,7 +877,7 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(const CoreTilingParams& c
     dxt.set_iterateOrder(l1Params.iterateOrder);
     dxt.set_enableVecTrans(tilingRunInfo_.enableVecTransFlag);
     dxt.set_enableFullLoad(tilingRunInfo_.enableFullLoadTiling);
-    dxt.set_LoadB1FractalZ(IsLoadB1FractalZ());
+    dxt.set_loadB1FractalZ(IsLoadB1FractalZ());
     if (tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK || runInfo_.stride_d > runInfo_.kernel_d) {
         dxt.set_initOutputFlag(runInfo_.initOutputFlag);
     }
@@ -915,7 +915,7 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(const CoreTilingParams& corePar
 bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
 {
     if (IsLoadB1FractalZ()) {
-        OP_LOGD(context_->GetNodeName(), "skip knowledge tiling for direct FRACTAL_Z.");
+        OP_LOGD(context_->GetNodeName(), "Load B1 FRACTAL_Z skip knowledge tiling.");
         return false;
     }
     std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = GetKnowledgeTiling();
@@ -932,7 +932,7 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
     TranslateTilingData(tunerTiling);
     TranslateTilingRunInfo(tunerTiling);
     // repo 不含 fractal_z 直搬场景，标志清零防残留。
-    tilingData_.set_LoadB1FractalZ(0);
+    tilingData_.set_loadB1FractalZ(0);
     if (tilingData_.get_enlarge() == 1) {
         groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     } else {
@@ -1298,15 +1298,15 @@ bool Conv3DDXV2InnerProductTiling::ValidateLoadB1Copy(const L1TilingParams& l1Pa
         return false;
     }
 
-    const uint64_t physicalCinG = Ops::Base::CeilAlign(cinG, static_cast<uint64_t>(BLOCK_CUBE));
-    const uint64_t physicalCoutG = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedy_cout_g), c0);
-    const uint64_t maxCout = std::min(plannedKbL1Size / kernelHW, physicalCoutG);
+    const uint64_t cinFractalZG = Ops::Base::CeilAlign(cinG, static_cast<uint64_t>(BLOCK_CUBE));
+    const uint64_t coutFractalZG = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedy_cout_g), c0);
+    const uint64_t maxCout = std::min(plannedKbL1Size / kernelHW, coutFractalZG);
     const uint64_t alignedMaxCout = Ops::Base::CeilAlign(maxCout, c0);
     const uint64_t blockCount = Ops::Base::CeilDiv(alignedMaxCout * kernelHW, c0);
     const uint64_t blockLen = Ops::Base::CeilAlign(std::min(static_cast<uint64_t>(l0Params.baseN), cinG),
                                                    static_cast<uint64_t>(BLOCK_CUBE)) *
                               c0 * dtypeByteL0b_;
-    const uint64_t srcStride = (physicalCinG - static_cast<uint64_t>(BLOCK_CUBE)) * c0 * dtypeByteL0b_;
+    const uint64_t srcStride = (cinFractalZG - static_cast<uint64_t>(BLOCK_CUBE)) * c0 * dtypeByteL0b_;
     const uint64_t copyDstBytes = blockCount * Ops::Base::CeilAlign(blockLen, dataCopyAlignBytes);
     if (blockCount > MAX_DATA_COPY_BLOCK_COUNT || blockLen > MAX_DATA_COPY_BLOCK_LEN ||
         srcStride > MAX_DATA_COPY_SRC_STRIDE || copyDstBytes > bMatrixByteSize) {

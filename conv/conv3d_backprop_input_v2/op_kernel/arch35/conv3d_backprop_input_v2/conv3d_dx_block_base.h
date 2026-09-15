@@ -71,11 +71,6 @@ protected:
     static constexpr Convolution3DBackprop::CubeFormat dedyCubeFormat = GetFormat(dedyFormat);
     static constexpr Convolution3DBackprop::CubeFormat yCubeFormat = GetFormat(yFormat);
     static constexpr Convolution3DBackprop::CubeFormat biasCubeFormat = GetFormat(biasFormat);
-    // ENLARGE 且非 fractal_z 直搬时需 AIV 组内转置。
-    __aicore__ inline bool EnableVecGroupEnlarge() const
-    {
-        return groupMode == TPL_GROUP_MODE_ENLARGE && tiling_ != nullptr && tiling_->LoadB1FractalZ == 0;
-    }
     using filterDxType = Convolution3DBackprop::ConvType<TPosition::GM, filterCubeFormat, filterType>;
     using inputSizeDxType = Convolution3DBackprop::ConvType<TPosition::GM, Convolution3DBackprop::CubeFormat::ND,
                                                             int32_t>;
@@ -141,6 +136,12 @@ protected:
 
     const Conv3DBackpropInputArch35TilingData* tiling_;
 
+    // ENLARGE 且非 fractal_z 直搬时需 AIV 组内转置。
+    __aicore__ inline bool EnableVecGroupEnlarge() const
+    {
+        return groupMode == TPL_GROUP_MODE_ENLARGE && tiling_->loadB1FractalZ == 0;
+    }
+
     __aicore__ inline void InitBlockStride()
     {
         const auto* tiling = tiling_;
@@ -174,7 +175,7 @@ protected:
 
         if (unlikely(tiling->group > 1)) {
             groupStrideA_ = coutStrideA_ * tiling->coutG;
-            if (tiling->LoadB1FractalZ == 1) {
+            if (tiling->loadB1FractalZ == 1) {
                 const uint64_t cinFractalZG = Convolution3DBackpropFunc::AlignUp16(tiling->cinG);
                 const uint64_t coutFractalZG = AlignUp(tiling->coutG, tiling->c0);
                 groupStrideB_ = coutFractalZG * tiling->hk * tiling->wk * cinFractalZG;
