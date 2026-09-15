@@ -58,7 +58,7 @@ __aicore__ inline void QbmmMixWithoutBatchTensorApiKernel(GM_ADDR aGM, GM_ADDR b
                                   static_cast<int64_t>(quantBmmTilingData->baseN),
                                   quantBmmTilingData->x1QuantMode,
                                   quantBmmTilingData->x2QuantMode,
-                                  static_cast<bool>(quantBmmTilingData->isBias),
+                                  quantBmmTilingData->isBias != 0 && quantBmmTilingData->biasDtype != DT_INT32,
                                   quantBmmTilingData->biasDtype};
 
     const ProblemShape problemShape{static_cast<int64_t>(quantBmmTilingData->m),
@@ -70,7 +70,8 @@ __aicore__ inline void QbmmMixWithoutBatchTensorApiKernel(GM_ADDR aGM, GM_ADDR b
     Params params{.problemShape = problemShape,
                   .mmParams = {aGM, bGM, problemShape, l0TileShape, static_cast<uint64_t>(quantBmmTilingData->kAL1),
                                static_cast<uint64_t>(quantBmmTilingData->kBL1),
-                               static_cast<uint64_t>(quantBmmTilingData->nBufferNum), quantBmmTilingData->dbL0C > 1},
+                               static_cast<uint64_t>(quantBmmTilingData->nBufferNum), quantBmmTilingData->dbL0C > 1,
+                               bias, quantBmmTilingData->isBias != 0 && quantBmmTilingData->biasDtype == DT_INT32},
                   .schParams = {quantBmmTilingData->baseM, quantBmmTilingData->baseN, quantBmmTilingData->mTailTile,
                                 quantBmmTilingData->nTailTile, quantBmmTilingData->mBaseTailSplitCnt,
                                 quantBmmTilingData->nBaseTailSplitCnt, quantBmmTilingData->mTailMain,
