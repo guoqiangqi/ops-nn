@@ -271,7 +271,7 @@ static __aicore__ inline void GroupTransdataWeightCore(Intf* self, uint32_t curC
 }
 
 template <class Intf>
-__aicore__ inline void GroupTransdataWeight(Intf* self, uint32_t kIdx, uint32_t curDkIdx, uint8_t pingPongFlag)
+__aicore__ inline void GroupTransdataWeight(Intf* self, uint32_t kIdx, uint32_t curDkIdx, uint32_t pingPongFlag)
 {
     if (GetSubBlockIdx() != 0) {
         return;

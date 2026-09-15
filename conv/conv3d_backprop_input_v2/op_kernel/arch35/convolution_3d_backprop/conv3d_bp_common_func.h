@@ -25,30 +25,30 @@
 namespace Convolution3DBackpropFunc {
 
 template <class Intf>
-__aicore__ inline LocalTensor<typename Intf::SrcAT> GetA1TbufByFlag(Intf* self, uint8_t pingPongFlag)
+__aicore__ inline LocalTensor<typename Intf::SrcAT> GetA1TbufByFlag(Intf* self, uint32_t pingPongFlag)
 {
-    return self->ctx.a1Tbuf_[pingPongFlag & 0x1];
+    return self->ctx.a1Tbuf_[pingPongFlag];
 }
 
-__aicore__ inline event_t GetA1EventIdByFlag(uint8_t pingPongFlag)
+__aicore__ inline event_t GetA1EventIdByFlag(uint32_t pingPongFlag)
 {
     return static_cast<event_t>(pingPongFlag); // A1_PING=1/A1_PONG=0, id==pingPongFlag
 }
 
-__aicore__ inline event_t GetB1EventIdByFlag(uint8_t pingPongFlag)
+__aicore__ inline event_t GetB1EventIdByFlag(uint32_t pingPongFlag)
 {
     return static_cast<event_t>(EVENT_ID_B1_PONG + pingPongFlag); // B1_PONG=2/B1_PING=3
 }
 
-__aicore__ inline event_t GetL0cEventIdByFlag(uint8_t pingPongFlag)
+__aicore__ inline event_t GetL0cEventIdByFlag(uint32_t pingPongFlag)
 {
     return static_cast<event_t>(pingPongFlag); // L0C_PING=1/L0C_PONG=0, id==pingPongFlag
 }
 
 template <class Intf>
-__aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1TbufByFlag(Intf* self, uint8_t pingPongFlag)
+__aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1TbufByFlag(Intf* self, uint32_t pingPongFlag)
 {
-    return self->ctx.b1Tbuf_[pingPongFlag & 0x1];
+    return self->ctx.b1Tbuf_[pingPongFlag];
 }
 } // namespace Convolution3DBackpropFunc
 
@@ -63,7 +63,7 @@ using TypeFalse = struct {
 
 template <class Intf>
 static __aicore__ inline void CalcL0KIdx(Intf* self, uint32_t& l0aKIdx, uint32_t& l0bKIdx, uint32_t curStepKa,
-                                         uint32_t curStepKb, uint8_t& a1PingPongFlag, uint8_t& b1PingPongFlag)
+                                         uint32_t curStepKb, uint32_t& a1PingPongFlag, uint32_t& b1PingPongFlag)
 {
     // 用局部变量更新取代频繁的除法和取余操作
     if (unlikely(l0aKIdx + 1 == curStepKa)) {
@@ -146,7 +146,7 @@ static __aicore__ inline void ComputeL1APreLoad(Intf* self, uint64_t kIdx, int64
     if (self->ctx.tiling_->al1Pbuffer <= 1) {
         return;
     }
-    uint8_t preloadFlag = self->ctx.a1PingPongFlag_ ^ 1;
+    uint32_t preloadFlag = self->ctx.a1PingPongFlag_ ^ 1;
     Convolution3DBackpropFunc::LoadToA1<Intf, typename Intf::SrcAT, ksCoutFullLoad>(self, self->ctx.curStepKa_ + kIdx,
                                                                                      curDoutIdx, l0aKIdx == 0, preloadFlag);
 }
@@ -157,7 +157,7 @@ static __aicore__ inline void ComputeL1BPreLoad(Intf* self, uint64_t kIdx, int64
     if (self->ctx.tiling_->bl1Pbuffer <= 1) {
         return;
     }
-    uint8_t preloadFlag = self->ctx.b1PingPongFlag_ ^ 1;
+    uint32_t preloadFlag = self->ctx.b1PingPongFlag_ ^ 1;
     Convolution3DBackpropFunc::LoadToB1<Intf, typename Intf::SrcBT, ksCoutFullLoad>(self, self->ctx.curStepKb_ + kIdx,
                                                                                      curKdIdx, l0bKIdx == 0, preloadFlag);
 }

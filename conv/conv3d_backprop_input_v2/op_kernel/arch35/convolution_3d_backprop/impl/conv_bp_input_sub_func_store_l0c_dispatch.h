@@ -45,7 +45,7 @@ static __aicore__ inline event_t L0CDeQue(Intf* self, LocalTensor<typename Intf:
     }
 
     WaitFlag<HardEvent::M_FIX>(l0cEventId);
-    useC1Buf = self->ctx.l0cTbuf_[self->ctx.l0cPingPongFlag_ & 0x1].template Get<typename Intf::L0cT>();
+    useC1Buf = self->ctx.l0cTbuf_[self->ctx.l0cPingPongFlag_].template Get<typename Intf::L0cT>();
     return l0cEventId;
 }
 

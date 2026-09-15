@@ -651,7 +651,7 @@ static __aicore__ inline event_t ComputeStart(Intf* self, LocalTensor<typename I
         UpdateLoadToA2ParamsM<Intf>(self);
         UpdateLoadToB2ParamsN<Intf>(self);
         WaitFlag<HardEvent::FIX_M>(l0cEventId);
-        l0c = self->ctx.l0cTbuf_[self->ctx.l0cPingPongFlag_ & 0x1].template Get<typename Intf::L0cT>();
+        l0c = self->ctx.l0cTbuf_[self->ctx.l0cPingPongFlag_].template Get<typename Intf::L0cT>();
     }
 
     CrossCoreSetHead<Intf>(self);
