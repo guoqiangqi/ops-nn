@@ -732,11 +732,13 @@ __aicore__ inline void DoMulNCNdhwcFastDiv(
     Reg::RegTensor<int32_t>& parallelRegIndex, Reg::RegTensor<int32_t>& parallelRegGrad, uint32_t argmaxMaskCount,
     Reg::RegTensor<uint32_t>& magicHWReg, int16_t shiftHW, Reg::RegTensor<uint32_t>& magicWReg, int16_t shiftW,
     int32_t dhOutputActual, int32_t wOutputActual, int32_t wOutput, int32_t hwOutput, int32_t wInput, int32_t hwInput,
-    int32_t baseOffset, int32_t cOutputAligned, int32_t cOutputActual, Reg::RegTensor<int32_t>& cIncReg,
+    int32_t baseOffset, int32_t cOutputAligned, int32_t cOutputActual, const DivMagic& divC,
+    Reg::RegTensor<int32_t>& cIncReg,
     Reg::RegTensor<int32_t>& dLowerReg, Reg::RegTensor<int32_t>& hLowerReg, Reg::RegTensor<int32_t>& wLowerReg,
     Reg::RegTensor<int32_t>& dUpperReg, Reg::RegTensor<int32_t>& hUpperReg, Reg::RegTensor<int32_t>& wUpperReg)
 {
     // 参考 DoMulNCNcdhwFastDiv, 差异: NDHWC 的 C 是最内层, 需对 cIncReg 取模 cOutputActual
+    // 注意: VEC 域内禁止除法/64 位运算, divC 必须在 __VEC_SCOPE__ 外用 PrecomputeDiv 算好传入
     AscendC::Reg::RegTensor<computeType> gradReg;
     AscendC::Reg::RegTensor<int32_t> argmaxReg;
     AscendC::Reg::RegTensor<uint32_t> dTmpReg;
@@ -750,7 +752,6 @@ __aicore__ inline void DoMulNCNdhwcFastDiv(
                                pregT2);
 
     // NDHWC: cIncReg = Arange(0), 需取模 cOutputActual 得到实际 C 索引
-    DivMagic divC = PrecomputeDiv(static_cast<uint32_t>(cOutputActual));
     Reg::RegTensor<int32_t> cIdxReg;
     Reg::RegTensor<int32_t> cIncModReg;
     FastDivInt32(cIdxReg, cIncReg, divC);
