@@ -162,6 +162,7 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
     if (!this->coreActive_ || this->actualCo_ == 0 || this->singleCoreBatch_ == 0) {
         return;
     }
+    this->fmapX_ = x;
 
     // kL0 from tiling directly (N axis fullload L0: nl0 = nbl1, no per-chunk recomputation).
     uint32_t kL0 = this->tiling_->kL0;
@@ -214,21 +215,25 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
             this->CalcChunkFmap(0, firstCurM, firstCurHi, firstPadTop, firstPadBottom, firstHiLoadOff);
         }
 
-        this->PrefetchFirstCinBlock(kernelHxW, firstCurHi, firstHiLoadOff, firstCurWi, firstWiLoadOff, 0, false);
+        this->PrefetchCinBlock(0, kernelHxW, firstCurHi, firstHiLoadOff, firstCurWi, firstWiLoadOff, 0, false);
         for (this->innerBatchIter_ = 0; this->innerBatchIter_ < this->singleCoreBatch_; this->innerBatchIter_++) {
             this->curBatchIdx_ = this->batchStart_ + this->innerBatchIter_;
             this->SetFmapGmBatch(x, this->curBatchIdx_, 0);
 
             ProcessOneBatch(kL0, kL0Iters, kernelHxW, mmadN, hwOut, y, extendParams, bl1Full, true, bias, needLoadBias);
-            if (this->innerBatchIter_ + 1 < this->singleCoreBatch_) {
-                uint32_t savedBatchIdx = this->curBatchIdx_;
-                this->curBatchIdx_ = this->batchStart_ + this->innerBatchIter_ + 1;
-                this->SetFmapGmBatch(x, this->curBatchIdx_, 0);
-                uint32_t nextBatchBuf = this->l1Pingpong_ % 2;
-                this->PrefetchFirstCinBlock(kernelHxW, firstCurHi, firstHiLoadOff, firstCurWi, firstWiLoadOff,
-                                            nextBatchBuf, false);
-                this->curBatchIdx_ = savedBatchIdx;
-                this->SetFmapGmBatch(x, this->curBatchIdx_, 0);
+            // HW-mode keeps the caller-side cross-batch prefetch (the in-loop cross-batch
+            // preload in ProcessCinBlocks is M-mode only).
+            if constexpr (IsHwMode) {
+                if (this->innerBatchIter_ + 1 < this->singleCoreBatch_) {
+                    uint32_t savedBatchIdx = this->curBatchIdx_;
+                    this->curBatchIdx_ = this->batchStart_ + this->innerBatchIter_ + 1;
+                    this->SetFmapGmBatch(x, this->curBatchIdx_, 0);
+                    uint32_t nextBatchBuf = this->l1Pingpong_ % 2;
+                    this->PrefetchCinBlock(0, kernelHxW, firstCurHi, firstHiLoadOff, firstCurWi, firstWiLoadOff,
+                                           nextBatchBuf, false);
+                    this->curBatchIdx_ = savedBatchIdx;
+                    this->SetFmapGmBatch(x, this->curBatchIdx_, 0);
+                }
             }
         }
     }
@@ -306,10 +311,12 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
             mp.cmatrixInitVal = !(this->tiling_->hasBias);
             mp.cmatrixSource = (this->tiling_->hasBias != 0);
 
-            bool chunkPrefetched = firstCinPrefetched && firstChunk;
+            // Chunk 0 of the batch is prefetched when firstCinPrefetched (batch prologue /
+            // cross-batch); later chunks by the cross-chunk preload inside ProcessCinBlocks.
+            bool chunkPrefetched = firstCinPrefetched || !firstChunk;
             this->ProcessCinBlocks(cl0, mp, bl1Full, kL0, kL0Iters, kernelHxW, curHi, padTop, padBottom, hiLoadOff,
                                    curWi, wiLoadOff, curM, hoOff, woOff, padLeft, padRight, false, chunkPrefetched,
-                                   extendParams, bias, 0, needLoadBias, false);
+                                   extendParams, bias, 0, needLoadBias, false, curHo, curWo);
             firstChunk = false;
 
             uint32_t outOff = (this->hoIdxStart_ + hoOff) * static_cast<uint32_t>(this->tiling_->wout) +
@@ -364,10 +371,12 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
 
         // ProcessCinBlocks handles the CinL1 chunk loop + KL0 inner loop internally.
         // loadWeight = false: weight already fully loaded, skip per-chunk LoadWeightL1Block.
-        bool chunkPrefetched = firstCinPrefetched && (mOff == 0);
+        // Chunk 0 of the batch is prefetched when firstCinPrefetched (batch prologue /
+        // cross-batch); later chunks by the cross-M preload inside ProcessCinBlocks.
+        bool chunkPrefetched = firstCinPrefetched || (mOff > 0);
         this->ProcessCinBlocks(cl0, mp, bl1Full, kL0, kL0Iters, kernelHxW, curHi, padTop, padBottom, hiLoadOff,
                                this->orgWin_, 0, curM, mOff, 0, 0, 0, false, chunkPrefetched, extendParams, bias, 0,
-                               needLoadBias, false);
+                               needLoadBias, false, 0, 0);
 
         // Fixpipe out (supports NHWC and NCHW output formats).
         this->CopyOutResult(cl0, y, extendParams, this->mIdxStart_ + mOff, curM, curMAlign, 1,
