@@ -174,7 +174,6 @@ protected:
         int32_t isBiasFullLoad;
         uint32_t singleIterateDk;
         bool enableLocalWSplit;
-        uint64_t localWSplitQ;
         uint64_t localWSplitTileW;
     };
     LocalWAttemptState SnapshotLocalWAttempt() const;
@@ -221,7 +220,6 @@ protected:
     uint8_t kernelSplitMode_ = 0;
     uint8_t groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     bool enableLocalWSplit_ = false;
-    uint64_t localWSplitQ_ = 1;
     uint64_t localWSplitTileW_ = 0;
     int32_t coreNum_ = 1;
     int32_t isBiasFullLoad_ = 0;
