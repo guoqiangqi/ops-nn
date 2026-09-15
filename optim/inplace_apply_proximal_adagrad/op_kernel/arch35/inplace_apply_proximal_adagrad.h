@@ -54,7 +54,7 @@ using AscendC::Add;
 using AscendC::Adds;
 using AscendC::Cast;
 using AscendC::CMPMODE;
-using AscendC::CompareScalar;
+using AscendC::Compares;
 using AscendC::DataCopyExtParams;
 using AscendC::DataCopyPad;
 using AscendC::DataCopyPadExtParams;
@@ -390,7 +390,7 @@ __aicore__ inline void InplaceApplyProximalAdagradKernel<T>::ComputeFp32Core(
         // S4b: signed_thresh = prox >= 0 ? thresh : -thresh
         Muls(scaleTmp, threshTmp, -1.0f, n);
         LocalTensor<uint8_t> maskTensor = varOutF32.template ReinterpretCast<uint8_t>();
-        CompareScalar(maskTensor, proxTmp, 0.0f, CMPMODE::GE, n);
+        Compares(maskTensor, proxTmp, 0.0f, CMPMODE::GE, n);
         Select(proxTmp, maskTensor, threshTmp, scaleTmp, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
 
         // S5: var = signed_thresh / (1 + eta*l2)
@@ -431,8 +431,8 @@ __aicore__ inline void InplaceApplyProximalAdagradKernel<T>::Compute(int64_t cur
         ComputeFp32Core(varF32, accumF32, gradF32, varF32, accumF32, n);
 
         if constexpr (std::is_same_v<T, bfloat16_t>) {
-            Cast(varOutLocal, varF32, RoundMode::CAST_ROUND, n);
-            Cast(accumOutLocal, accumF32, RoundMode::CAST_ROUND, n);
+            Cast(varOutLocal, varF32, RoundMode::CAST_RINT, n);
+            Cast(accumOutLocal, accumF32, RoundMode::CAST_RINT, n);
         } else {
             Cast(varOutLocal, varF32, RoundMode::CAST_RINT, n);
             Cast(accumOutLocal, accumF32, RoundMode::CAST_RINT, n);
@@ -477,7 +477,8 @@ __aicore__ inline void InplaceApplyProximalAdagradKernel<T>::Process()
 
         // Prefetch next tile: MTE2 overlaps with MTE3 of CopyOut below
         if (i < loopCount - 1) {
-            CopyInTile((i + 1) * ubFactor_, ubFactor_);
+            int64_t nextNum = (i + 1 == loopCount - 1) ? (blockLen_ - (i + 1) * ubFactor_) : ubFactor_;
+            CopyInTile((i + 1) * ubFactor_, nextNum);
         }
 
         // CopyOut current tile (MTE3)

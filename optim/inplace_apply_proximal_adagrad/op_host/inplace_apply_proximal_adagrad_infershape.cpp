@@ -12,12 +12,12 @@
 
 /*!
  * \file inplace_apply_proximal_adagrad_infershape.cpp
- * \brief InplaceApplyProximalAdagrad shape / dtype inference.
+ * \brief InplaceApplyProximalAdagrad shape inference.
  *
  * V2 dual-output:
  * - var_out.shape   = var.shape     (output 0 = input 0)
  * - accum_out.shape = accum.shape   (output 1 = input 1)
- * - Both output dtypes inherit from input var (all inputs same dtype).
+ * - dtype inference is registered in op_graph (per ascendc-host-rules).
  */
 
 #include "register/op_impl_registry.h"
@@ -56,18 +56,6 @@ static ge::graphStatus InferShape4InplaceApplyProximalAdagrad(gert::InferShapeCo
     return ge::GRAPH_SUCCESS;
 }
 
-// 2 个输出 dtype = 对应输入 dtype（var_out↔var, accum_out↔accum）。
-// def 驱动 dtype 流程下框架可默认推断（fp32/fp16 精度实测通过），此处显式注册
-// 与同家族 V2 双输出算子 InplaceApplyCenteredRMSProp 保持一致。
-static ge::graphStatus InferDataType4InplaceApplyProximalAdagrad(gert::InferDataTypeContext* context)
-{
-    context->SetOutputDataType(IDX_VAR_OUT, context->GetInputDataType(IDX_VAR_IN));
-    context->SetOutputDataType(IDX_ACCUM_OUT, context->GetInputDataType(IDX_ACCUM_IN));
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(InplaceApplyProximalAdagrad)
-    .InferShape(InferShape4InplaceApplyProximalAdagrad)
-    .InferDataType(InferDataType4InplaceApplyProximalAdagrad);
+IMPL_OP_INFERSHAPE(InplaceApplyProximalAdagrad).InferShape(InferShape4InplaceApplyProximalAdagrad);
 
 } // namespace ops
