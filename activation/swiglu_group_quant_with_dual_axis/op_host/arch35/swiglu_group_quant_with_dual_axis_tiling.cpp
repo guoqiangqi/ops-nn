@@ -216,7 +216,10 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::BuildPlan()
     rowOfTailBlock_ = keep_;
     rowFactor_ = kDualRows;
 
-    const int64_t inputBytes = 4 * rowFactor_ * dFactor_ * 2;
+    // The origin path keeps two A slots, uses one B slot, and prefetches the
+    // next B after activation while the quantization vector stages run.
+    const int64_t inputBufferCount = (flags_ & V2_OUTPUT_ORIGIN) == 0 ? 4 : 3;
+    const int64_t inputBytes = inputBufferCount * rowFactor_ * dFactor_ * 2;
     const int64_t uBytes = Align32(rowFactor_ * dFactor_ * 4);
     const int64_t yBytes = 2 * Align32(rowFactor_ * dFactor_);
     const int64_t scale1Unit = ((rowFactor_ * ((dFactor_ + 31) / 32 + 1) + 63) / 64) * 256;
@@ -225,9 +228,7 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::BuildPlan()
     const int64_t axis2MaxBytes = Align32(2 * dFactor_ * 4);
     const int64_t scale2Bytes = Align32(2 * dFactor_);
     const int64_t inv2Bytes = 0;
-    // y_origin reuses the dequeued A ping-pong slot after activation, so it
-    // does not require another full-tile allocation.
-    const int64_t originBytes = 0;
+    const int64_t originBytes = (flags_ & V2_OUTPUT_ORIGIN) == 0 ? 0 : Align32(rowFactor_ * dFactor_ * 2);
     // Weight stays in its declared dtype in UB and is widened in vector registers.
     const int64_t weightBytes = (flags_ & V2_HAS_WEIGHT) == 0 ? 0 : Align32(rowFactor_ * 4);
     plannedBytes_ = inputBytes + uBytes + yBytes + scale1Bytes + inv1Bytes + axis2MaxBytes + scale2Bytes + inv2Bytes +
