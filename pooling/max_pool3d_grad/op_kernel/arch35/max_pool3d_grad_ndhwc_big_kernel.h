@@ -68,7 +68,7 @@ constexpr int64_t GATHER_MULTI_BATCH = 3;
 // Buffer 常量
 constexpr int32_t BUFFER_NUM = 2;
 constexpr int32_t MERGE_BUF_ALIGN = 32;
-constexpr int32_t HELP_BUFFER = 5120;
+constexpr int32_t HELP_BUFFER = 1024; // 4×VReg pattern 区(small kernel scatter 四 pattern 为最大用量);与 tiling UB_RESERVED_SIZE 同值,库形态参照 adaptive_avg_pool3d_grad(扣除=池外固定buffer精确总和)
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 class MaxPool3DGradNDHWCBigKernel {

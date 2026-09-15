@@ -19,7 +19,7 @@ static constexpr int64_t FLOAT16_SIZE = 2;
 static constexpr int64_t FLOAT32_SIZE = 4;
 static constexpr int64_t INT32_SIZE = 4;
 static constexpr int64_t INT64_SIZE = 8;
-static constexpr int64_t UB_RESERVED_SIZE = 5120;
+static constexpr int64_t UB_RESERVED_SIZE = 1024; // =kernel 池外 helpBuf 精确大小(small kernel scatter 4 pattern×256B=1024,big kernel A3 仅 512)。库先例:adaptive_avg_pool3d_grad 的 UB_TEMP_BUFF_SIZE=256×10 精确等于其 Init 的 10 个 VReg TBuf 总和
 static constexpr int64_t CACHE_LINE_SIZE = 128;
 static constexpr int64_t MAX_INPUT_ELEMENTS = std::numeric_limits<uint16_t>::max();
 
