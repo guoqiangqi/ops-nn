@@ -37,6 +37,7 @@ constexpr uint32_t DEFAULT_SYS_WORKSPACE = 16 * 1024 * 1024;
 constexpr uint32_t UB_RESERVE_FOR_RSTDALIGN = 1024;
 constexpr uint32_t DOUBLE_BUFFER_NUM = 2;
 constexpr uint32_t ULONG_BIT_LEN = 64;
+constexpr uint32_t SINGLE_CORE_MIN_BYTES = 32 * 1024;
 
 constexpr uint32_t QUE_MODE_NORMAL_NUM = 4;
 constexpr uint32_t LEVEL_BUFFER_CNT = 3;
@@ -81,7 +82,7 @@ bool AddRmsNormCastRegbaseTiling::CheckInputShapeDim()
     const gert::StorageShape* x1Shape = context_->GetInputShape(X1_INDEX);
     const gert::StorageShape* x2Shape = context_->GetInputShape(X2_INDEX);
 
-    // Not support zero shape.
+    // Zero dimensions are handled by the DAV_3510 empty-tensor tiling paths.
     size_t x1DimNum = x1Shape->GetStorageShape().GetDimNum();
     size_t x2DimNum = x2Shape->GetStorageShape().GetDimNum();
     OP_CHECK_IF(
@@ -182,10 +183,9 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::SetInputParams()
     const float* epsilon = attrs->GetFloat(EPS_ATTR_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, epsilon);
     tilingParams.epsilon = *epsilon;
-    tilingParams.needRun = true;
-    if ((0 == numN) || (0 == numM)) {
-        tilingParams.needRun = false;
-    }
+    // When M is zero every output is empty and the kernel can be skipped. When only N is zero, rstd still contains
+    // M elements and must be populated with NaN by the reduce-empty kernel.
+    tilingParams.needRun = (numM != 0);
     tilingParams.avgFactor = (0 == numN) ? 0.0f : 1.0f / static_cast<float>(numN);
     tilingParams.isNddma = numN >= NDDMA_BETTER_STAGE ? 0 : 1;
     return ge::GRAPH_SUCCESS;
@@ -360,6 +360,41 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::SetTilingParams()
     return ge::GRAPH_FAILED;
 }
 
+ge::graphStatus AddRmsNormCastRegbaseTiling::SetEmptyTensorTilingParams()
+{
+    if (tilingParams.numM == 0) {
+        // The framework requires blockDim >= 1 even when all outputs are empty.
+        tilingParams.usedCoreNum = 1;
+        tilingParams.mPerCore = 0;
+        tilingParams.mLastCore = 0;
+        tilingParams.baseM = 0;
+        return ge::GRAPH_SUCCESS;
+    }
+
+    OP_CHECK_IF(tilingParams.totalCoreNum == 0,
+                OP_LOGE(nodeName.c_str(), "The number of available AIV cores must be greater than zero."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((tilingParams.maxUbSize < tilingParams.ubBlockSize) || (tilingParams.b32BlockNum == 0),
+                OP_LOGE(nodeName.c_str(), "The UB size or block size is invalid for reduce-empty tiling."),
+                return ge::GRAPH_FAILED);
+
+    // Only rstd is non-empty. Open another core only when the FP32 output handled by one core reaches 32 KiB.
+    const uint64_t elementsPerCoreThreshold = SINGLE_CORE_MIN_BYTES / sizeof(float);
+    uint64_t usedCoreNum = Ops::Base::CeilDiv(tilingParams.numM, elementsPerCoreThreshold);
+    tilingParams.usedCoreNum = std::min(usedCoreNum, tilingParams.totalCoreNum);
+    tilingParams.mPerCore = Ops::Base::CeilDiv(tilingParams.numM, tilingParams.usedCoreNum);
+    tilingParams.mLastCore = tilingParams.numM - (tilingParams.usedCoreNum - 1) * tilingParams.mPerCore;
+
+    uint64_t maxRowsPerLoop = tilingParams.maxUbSize / sizeof(float);
+    tilingParams.baseM = std::min(maxRowsPerLoop, tilingParams.mPerCore);
+    tilingParams.baseM = Ops::Base::FloorAlign(tilingParams.baseM, tilingParams.b32BlockNum);
+    if (tilingParams.baseM == 0) {
+        tilingParams.baseM = tilingParams.mPerCore;
+    }
+    tilingParams.tilingType = TILING_TYPE_REDUCE_EMPTY;
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus AddRmsNormCastRegbaseTiling::DoOpTiling()
 {
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormCastRegbaseTiling DoOpTiling.");
@@ -369,6 +404,17 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::DoOpTiling()
         tilingParams.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     }
 
+    if ((tilingParams.numM == 0) || (tilingParams.numN == 0)) {
+        ge::graphStatus res = SetEmptyTensorTilingParams();
+        OP_CHECK_IF(ge::GRAPH_SUCCESS != res, , return res);
+        SetTilingData();
+        PrintTilingData();
+        return ge::GRAPH_SUCCESS;
+    }
+
+    OP_CHECK_IF(tilingParams.totalCoreNum == 0,
+                OP_LOGE(nodeName.c_str(), "The number of available AIV cores must be greater than zero."),
+                return ge::GRAPH_FAILED);
     tilingParams.mPerCore = Ops::Base::CeilDiv(tilingParams.numM, tilingParams.totalCoreNum);
     tilingParams.usedCoreNum = Ops::Base::CeilDiv(tilingParams.numM, tilingParams.mPerCore);
     tilingParams.mLastCore = tilingParams.numM - (tilingParams.usedCoreNum - 1) * tilingParams.mPerCore;
