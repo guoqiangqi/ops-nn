@@ -178,28 +178,43 @@ void Conv3DDXV2FullLoadTiling::CalStepK(L1TilingParams& l1Params, const L0Tiling
 }
 
 void Conv3DDXV2FullLoadTiling::AdjustSingleCoreInfo(CoreTilingParams& coreParams, uint64_t& batchDepthGroupCnt,
-                                                    uint64_t& nCnt, uint64_t baseM)
+                                                    uint64_t& nCnt)
 {
     coreParams.singleCoreDin = ONE_U32;
 
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
     uint64_t maxMCnt = Ops::Base::CeilDiv(hwI, coreParams.singleCoreM);
-    // 最重核开销 = 轮次数 + 每轮基本块数×块开销权重。任务按M宽度切基本块，一轮内多块共享轮开销；
-    // 块开销权重4由实测反推(70/80/96/161us四组数据约束出 块开销/轮开销 ∈ (3,9))，
-    // 避免"任务数最少但核空转/基本块数膨胀"以及"块数均衡但任务宽度失衡"两类误选
-    auto calcCoreCost = [this, &batchDepthGroupCnt, &nCnt, baseM, hwI](uint64_t taskM) -> uint64_t {
-        uint64_t tasks = batchDepthGroupCnt * Ops::Base::CeilDiv(hwI, taskM) * nCnt;
-        uint64_t worstTasks = Ops::Base::CeilDiv(tasks, static_cast<uint64_t>(coreNum_));
-        uint64_t blocksPerTask = Ops::Base::CeilDiv(taskM, baseM);
-        return worstTasks * (1 + 4 * blocksPerTask);
-    };
-    uint64_t bestCoreCost = calcCoreCost(coreParams.singleCoreM);
+    uint64_t bestTotalCnt = Ops::Base::CeilAlign(batchDepthGroupCnt * maxMCnt * nCnt, static_cast<uint64_t>(coreNum_));
+    // 完美均衡时最重核应分到的M列数，作为负载均衡基准
+    uint64_t idealWorstCols = Ops::Base::CeilDiv(batchDepthGroupCnt * nCnt * hwI, static_cast<uint64_t>(coreNum_));
+    // 从最大切块往小找，直到找到符合负载均衡的分核
     for (uint64_t i = 1; i <= maxMCnt; ++i) {
         uint64_t tmpSingleCoreHWI = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_h), i) * runInfo_.dedx_w;
-        uint64_t tmpCoreCost = calcCoreCost(tmpSingleCoreHWI);
-        if (tmpCoreCost < bestCoreCost) {
-            bestCoreCost = tmpCoreCost;
+        uint64_t tmpMCnt = Ops::Base::CeilDiv(hwI, tmpSingleCoreHWI);
+        uint64_t tmpTotalCnt = batchDepthGroupCnt * tmpMCnt * nCnt;
+        uint64_t realTotalCnt = Ops::Base::CeilAlign(tmpTotalCnt, static_cast<uint64_t>(coreNum_));
+        // 核间任务伦次拖尾影响不超过1.25倍，防止出现极端不均衡的分核，比如17*2=34轮任务分给32核
+        if (tmpTotalCnt * static_cast<uint32_t>(5) < realTotalCnt * static_cast<uint32_t>(4)) {
+            continue;
+        }
+
+        // 块到核按m维锚定(gcd(coreNum, mCnt)>1时每个核固定拿同一类m块)，任务数均衡不代表工作量均衡:
+        // 按最重m类的列数判别，最重核列数超过理想均分值1.25倍(如256/258切出2宽尾块、任务数少于核数导致
+        // 核空转)则拒绝
+        uint64_t anchorGcd = MathUtil::GetGcd(tmpMCnt, static_cast<uint64_t>(coreNum_));
+        bool isFairMix = (anchorGcd == 1) || (hwI % tmpSingleCoreHWI == 0);
+        uint64_t worstClassWidth = isFairMix ? Ops::Base::CeilDiv(hwI, tmpMCnt) : tmpSingleCoreHWI;
+        uint64_t worstCoreCols = Ops::Base::CeilDiv(tmpTotalCnt, static_cast<uint64_t>(coreNum_)) * worstClassWidth;
+        if (worstCoreCols * static_cast<uint64_t>(4) >= idealWorstCols * static_cast<uint64_t>(5)) {
+            continue;
+        }
+
+        // 找到底线解后，在总等效任务伦次不增加的情况下，找更均衡的解法，比如17*9比17*8更均衡，总任务量都为32*5
+        if (realTotalCnt <= bestTotalCnt) {
+            bestTotalCnt = realTotalCnt;
             coreParams.singleCoreM = tmpSingleCoreHWI;
+        } else {
+            break;
         }
     }
 }
@@ -226,7 +241,7 @@ void Conv3DDXV2FullLoadTiling::SetSingleCoreInfo(CoreTilingParams& coreParams, L
         coreParams.singleCoreDin = runInfo_.dedx_d / depthFactor;
         coreParams.singleCoreM = static_cast<uint64_t>(runInfo_.dedx_h) * depthFactor / remainFactor * runInfo_.dedx_w;
     } else {
-        AdjustSingleCoreInfo(coreParams, batchDepthGroupCnt, nCnt, static_cast<uint64_t>(l0Params.baseM));
+        AdjustSingleCoreInfo(coreParams, batchDepthGroupCnt, nCnt);
     }
     if (coreParams.singleCoreM < l0Params.baseM) {
         l0Params.baseM = Ops::Base::CeilAlign(coreParams.singleCoreM, static_cast<uint64_t>(tilingRunInfo_.m0));
