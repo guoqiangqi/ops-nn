@@ -112,18 +112,11 @@ def max_pool3d_grad_golden(
         Output tensor
     """
     input_dtype = orig_x.dtype
-    if input_dtype.name == "bfloat16":
-        x = orig_x.view(np.int16).astype(np.float32)
-        y = orig_y.view(np.int16).astype(np.float32)
-        g = grads.view(np.int16).astype(np.float32)
-    elif input_dtype == np.float16:
-        x = orig_x.astype(np.float32)
-        y = orig_y.astype(np.float32)
-        g = grads.astype(np.float32)
-    else:
-        x = orig_x.astype(np.float32)
-        y = orig_y.astype(np.float32)
-        g = grads.astype(np.float32)
+    # 库先例 adaptive_avg_pool3d_grad: fp16/bf16(ml_dtypes) 统一 astype(fp32) 计算
+    # （原 view(int16).astype(fp32) 把 bf16 位模式当整数数值转，输出垃圾数 → bf16 全挂）
+    x = orig_x.astype(np.float32)
+    y = orig_y.astype(np.float32)
+    g = grads.astype(np.float32)
 
     x_shape = x.shape
     y_shape = y.shape
@@ -212,10 +205,14 @@ def max_pool3d_grad_golden(
         grad_output = np.transpose(grad_output, (0, 2, 3, 4, 1))
 
     result = grad_output
-    if input_dtype.name == "bfloat16":
-        # ascontiguousarray：transpose 后的 result 非连续，view 要求末轴连续
-        return np.ascontiguousarray(result.astype(np.float32)).view(np.int16).astype(input_dtype, copy=False)
-    elif input_dtype == np.float16:
-        return result.astype(np.float16, copy=False)
-    else:
-        return result.astype(input_dtype, copy=False)
+    # 库先例 adaptive_avg_pool2d_grad _cast_back_to_origin_dtype：
+    # ml_dtypes.bfloat16 编码回写（astype 自带 round-to-nearest-even）
+    dtype_str = str(input_dtype).lower()
+    if "bfloat16" in dtype_str:
+        try:
+            import ml_dtypes
+
+            return result.astype(ml_dtypes.bfloat16)
+        except Exception:
+            return result.astype(np.float32)
+    return result.astype(input_dtype, copy=False)
