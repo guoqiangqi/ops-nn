@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -21,7 +21,6 @@
 template <typename T, int TILING_KEY, int BUFFER_NUM = 1>
 class KernelQuantizeAddLayerNormSingleRow {
 #define IS_MUL_MODE ((TILING_KEY % 10) == 2)
-    using QuantT = typename AscendC::Std::conditional<is_same<T, half>::value, float, T>::type;
 public:
     __aicore__ inline KernelQuantizeAddLayerNormSingleRow(TPipe* pipe) { Ppipe = pipe; }
 
@@ -56,9 +55,9 @@ public:
         gammaGm.SetGlobalBuffer((__gm__ T*)gamma);
         betaGm.SetGlobalBuffer((__gm__ T*)beta);
         biasGm.SetGlobalBuffer((__gm__ T*)bias);
-        scalesGm.SetGlobalBuffer((__gm__ QuantT*)scales);
+        scalesGm.SetGlobalBuffer((__gm__ T*)scales);
         if (offsets != nullptr) {
-            offsetsGm.SetGlobalBuffer((__gm__ QuantT*)offsets);
+            offsetsGm.SetGlobalBuffer((__gm__ T*)offsets);
             hasOffset = true;
         }
         uint64_t workspaceOffset = static_cast<uint64_t>(block_idx) * 2 * numLastDim;
@@ -69,8 +68,7 @@ public:
 
         // single row
         Ppipe->InitBuffer(rowInQue, BUFFER_NUM, numLastDimAligned * sizeof(T));
-        // QuantT is float for FP16 inputs; the queue also stages quantization parameters.
-        Ppipe->InitBuffer(rowOutQue, BUFFER_NUM, numLastDimAligned * sizeof(QuantT));
+        Ppipe->InitBuffer(rowOutQue, BUFFER_NUM, numLastDimAligned * sizeof(T));
         Ppipe->InitBuffer(quantizeOutQue, BUFFER_NUM, numLastDimAligned * sizeof(int8_t));
         Ppipe->InitBuffer(tmpBuf, 2 * numLastDimAligned * sizeof(float));
         Ppipe->InitBuffer(gammaBetaBuf, 2 * numLastDimAligned * sizeof(T));
@@ -145,17 +143,6 @@ private:
         rowInQue.FreeTensor(biasTensor);
     }
 
-    template <typename U>
-    __aicore__ inline void CopyToFp32(const LocalTensor<float>& dst, const LocalTensor<U>& src)
-    {
-        if constexpr (is_same<U, float>::value) {
-            // CAST_NONE does not support float-to-float on dav_c310.
-            DataCopy(dst, src, numLastDimAligned);
-        } else {
-            Cast(dst, src, RoundMode::CAST_NONE, numLastDim);
-        }
-    }
-
     __aicore__ inline void precision_compute_single_row(int32_t row_idx)
     {
         LocalTensor<float> tmpTensors = tmpBuf.Get<float>();
@@ -184,19 +171,19 @@ private:
         SetFlag<HardEvent::S_V>(eventSV);
         WaitFlag<HardEvent::S_V>(eventSV);
 
-        LocalTensor<QuantT> inTensor = rowOutQue.template AllocTensor<QuantT>();
+        LocalTensor<T> inTensor = rowOutQue.template AllocTensor<T>();
         event_t eventMTE3MTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
         SetFlag<HardEvent::MTE3_MTE2>(eventMTE3MTE2);
         WaitFlag<HardEvent::MTE3_MTE2>(eventMTE3MTE2);
         DataCopyEx(inTensor, scalesGm, numLastDim);
 
-        CopyToFp32(tmpTensor, gammaTensor);
+        Cast(tmpTensor, gammaTensor, RoundMode::CAST_NONE, numLastDim);
         Muls(xTensor, xTensor, rstdLocalTemp, numLastDim);
         PipeBarrier<PIPE_V>();
 
         Mul(xTensor, tmpTensor, xTensor, numLastDim);
         PipeBarrier<PIPE_V>();
-        CopyToFp32(tmpTensor, betaTensor);
+        Cast(tmpTensor, betaTensor, RoundMode::CAST_NONE, numLastDim);
         PipeBarrier<PIPE_V>();
         Add(xTensor, tmpTensor, xTensor, numLastDim);
 
@@ -212,7 +199,7 @@ private:
         event_t eventMTE2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(eventMTE2V);
         WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
-        CopyToFp32(tmpTensor, inTensor);
+        Cast(tmpTensor, inTensor, RoundMode::CAST_NONE, numLastDim);
         PipeBarrier<PIPE_V>();
 
         event_t eventVMTE2;
@@ -234,7 +221,7 @@ private:
             eventMTE2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
             SetFlag<HardEvent::MTE2_V>(eventMTE2V);
             WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
-            CopyToFp32(tmpTensor, inTensor);
+            Cast(tmpTensor, inTensor, RoundMode::CAST_NONE, numLastDim);
             PipeBarrier<PIPE_V>();
             Add(xTensor, xTensor, tmpTensor, numLastDim);
             PipeBarrier<PIPE_V>();
@@ -287,8 +274,8 @@ private:
     GlobalTensor<T> betaGm;
     GlobalTensor<T> xGm;
     GlobalTensor<T> biasGm;
-    GlobalTensor<QuantT> scalesGm;
-    GlobalTensor<QuantT> offsetsGm;
+    GlobalTensor<T> scalesGm;
+    GlobalTensor<T> offsetsGm;
     TQue<QuePosition::VECIN, BUFFER_NUM> rowInQue;
     TQue<QuePosition::VECOUT, BUFFER_NUM> rowOutQue;
     TQue<QuePosition::VECOUT, BUFFER_NUM> quantizeOutQue;

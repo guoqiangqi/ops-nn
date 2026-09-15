@@ -14,6 +14,7 @@
  */
 #include "quantize_add_layer_norm_tiling.h"
 #include "op_host/tiling_util.h"
+#include "arch35/quantize_add_layer_norm_tiling.h"
 
 namespace optiling {
 using namespace Ops::NN::OpTiling;
@@ -51,7 +52,7 @@ inline uint32_t CEIL_DIV(uint32_t x, uint32_t y)
     return 0;
 }
 
-bool CheckUbLimit(uint64_t ubSize, int32_t numCol, int64_t axis, int32_t dtSize, int32_t quantDtSize)
+bool CheckUbLimit(uint64_t ubSize, int32_t numCol, int64_t axis, int32_t dtSize)
 {
     uint32_t ubRequired = 0;
     OP_CHECK_IF(dtSize == 0, OP_LOGE("QuantizeAddLayerNorm", "dtSize is zero."), return false);
@@ -62,8 +63,8 @@ bool CheckUbLimit(uint64_t ubSize, int32_t numCol, int64_t axis, int32_t dtSize,
         ubRequired = (TILING_MUL_MODE + 1) * numColAligned * dtSize + numColAligned * sizeof(int8_t) +
                      CONST_6 * numColAligned * sizeof(float);
     } else {
-        // rowOutQue stages quantization parameters; FP16 uses FP32 scales/offsets.
-        ubRequired = numColAligned * (dtSize + quantDtSize) + numColAligned * sizeof(int8_t) +
+        // 1 inQue, 1 outQue, 2 Tbuf + 2 gammabeta
+        ubRequired = (1 + 1) * numColAligned * dtSize + numColAligned * sizeof(int8_t) +
                      TILING_MUL_MODE * numColAligned * sizeof(float) + TILING_MUL_MODE * numColAligned * dtSize;
     }
     OP_LOGI("CheckUbLimit", "maxUB: %lu, ubRequired: %u", ubSize, ubRequired);
@@ -145,6 +146,14 @@ static ge::graphStatus Tiling4QuantizeAddLayerNorm(gert::TilingContext* context)
 {
     OP_CHECK_IF(nullptr == context, OP_LOGE("QuantizeAddLayerNorm", "TilingContext is NULL, failed"),
                 return ge::GRAPH_FAILED);
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo != nullptr) {
+        auto platform = platform_ascendc::PlatformAscendC(platformInfo);
+        if (platform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950 &&
+            arch35::CanUseLegacyTiling(context)) {
+            return arch35::Tiling4QuantizeAddLayerNorm(context);
+        }
+    }
     bool useRegbase = false;
     OP_CHECK_IF(CanUseRegbase(context, useRegbase) != ge::GRAPH_SUCCESS, OP_LOGE(context, "Check SocInfo Failed"),
                 return ge::GRAPH_FAILED);
@@ -185,8 +194,7 @@ static ge::graphStatus Tiling4QuantizeAddLayerNormMembase(gert::TilingContext* c
 
     uint64_t ubSize = -1;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(!(CheckUbLimit(ubSize, numCol, axis, dataTypeSize,
-                                GetSizeByDataType(context->GetInputDesc(5)->GetDataType()))),
+    OP_CHECK_IF(!(CheckUbLimit(ubSize, numCol, axis, dataTypeSize)),
                 OP_LOGE("QuantizeAddLayerNorm", "CheckUbLimit Failed"), return ge::GRAPH_FAILED);
 
     auto firstdimPerCore = CEIL_DIV(numRow, maxCoreNum);
