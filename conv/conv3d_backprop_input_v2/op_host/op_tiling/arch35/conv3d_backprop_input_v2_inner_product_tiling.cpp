@@ -56,139 +56,62 @@ constexpr uint8_t SINGLE_CORE_DIN_SIZE = 1;
 constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL = 42;
 constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL_A16W8 = 13;
 constexpr uint32_t NO_SPLIT_KERNEL = 0;
-struct LocalWSplitChoice {
+struct MSplitChoice {
     bool enabled = false;
-    uint64_t q = 1;
     uint64_t tileW = 0;
     uint64_t mCnt = 0;
     uint64_t criticalWork = 0;
 };
 
-struct BalancedMSplitChoice {
-    bool enabled = false;
-    uint64_t q = 1;
-    uint64_t tileW = 0;
-    uint64_t mCnt = 0;
-    uint64_t criticalWork = 0;
-};
-
-LocalWSplitChoice SelectLocalWSplit(uint64_t width, uint64_t baseM, uint64_t m0, uint64_t parallelWork,
-                                    uint64_t coreNum)
+MSplitChoice EvaluateMSplit(uint64_t width, uint64_t baseM, uint64_t parallelWork, uint64_t coreNum, uint64_t tileW)
 {
-    LocalWSplitChoice best;
-    if (width == 0 || baseM == 0 || m0 == 0 || parallelWork == 0 || coreNum == 0) {
-        return best;
+    MSplitChoice choice;
+    choice.tileW = tileW;
+    choice.mCnt = Ops::Base::CeilDiv(width, tileW);
+    const uint64_t rounds = Ops::Base::CeilDiv(parallelWork * choice.mCnt, coreNum);
+    // tileW < baseM 时仍只算一个基本块；localW 会将实际 baseM 收缩到 tileW。
+    choice.criticalWork = rounds * Ops::Base::CeilDiv(tileW, baseM);
+    return choice;
+}
+
+MSplitChoice SelectMSplit(uint64_t width, uint64_t baseM, uint64_t m0, uint64_t parallelWork, uint64_t coreNum,
+                          uint64_t currentTileM, uint64_t minTileM)
+{
+    if (width == 0 || baseM == 0 || m0 == 0 || parallelWork == 0 || coreNum == 0 || currentTileM == 0 ||
+        minTileM == 0) {
+        return {};
     }
-
-    // 候选的有效基本块：当 W-tile 窄于初始 baseM 时，SetSingleCoreInfoCore 会
-    // 把 baseM 收缩到 m0 对齐的 tile 宽度，因此低于 baseM 的候选依然合法。
-    // 搜索下界取计算密度下限而非 baseM：小于该下限的块进入 MTE1/scalar
-    // bound 区间，块级开销反而抵消多核占用的收益。
-    constexpr uint64_t LOCAL_W_SPLIT_TILE_MIN = 256;
-    uint64_t searchFloor = std::min(baseM, LOCAL_W_SPLIT_TILE_MIN);
-    uint64_t qLimit = Ops::Base::CeilDiv(width, searchFloor);
-    // q 是平台级决策而非 case 常量：搜索上限取实际 AIC 核数即可覆盖全部
-    // 有效并行度，更大的 q 无法减少首个调度轮次。
-    qLimit = std::min(qLimit, coreNum);
-
-    uint64_t baseTileW = Ops::Base::CeilAlign(width, m0);
-    uint64_t baseMCnt = Ops::Base::CeilDiv(width, baseTileW);
-    uint64_t baseRounds = Ops::Base::CeilDiv(parallelWork, coreNum);
-    uint64_t baseTileWork = Ops::Base::CeilDiv(baseTileW, baseM);
-    uint64_t baseWork = baseRounds * baseTileWork;
-    // 整 W tile（q=1）本身即合法候选：本选择器只在 localW 提供者内运行，其
-    // 载荷总是退出运行时 HKWK（完整 Kw 并入 K、baseM 上限 1024、逐块 A1
-    // 窗口），即使不切 W 也已获得提供者收益。切 W 是二级调度优化，仍需
-    // 严格更小的关键路径估计才能覆盖整 W 基线。
-    best.enabled = true;
-    best.q = 1;
-    best.tileW = baseTileW;
-    best.mCnt = baseMCnt;
-    best.criticalWork = baseWork;
-
-    // 搜索一个小的、与 shape 无关的 q 域。
-    for (uint64_t q = 1; q <= qLimit; ++q) {
-        uint64_t rawTileW = Ops::Base::CeilDiv(width, q);
-        uint64_t tileW = Ops::Base::CeilAlign(rawTileW, m0);
-        if (tileW < searchFloor || tileW >= width) {
+    MSplitChoice best = EvaluateMSplit(width, baseM, parallelWork, coreNum, currentTileM);
+    // 两种策略共用有限 q 枚举，允许多波次候选；搜索量限制在实际 AIC 核数内。
+    // q=1 对应整 W，不属于切分候选；localW 已用整 W 初始化基线。
+    const uint64_t qLimit = std::min(Ops::Base::CeilDiv(width, minTileM), coreNum);
+    for (uint64_t q = 2; q <= qLimit; ++q) {
+        const uint64_t tileW = Ops::Base::CeilAlign(Ops::Base::CeilDiv(width, q), m0);
+        if (tileW < minTileM || tileW >= width) {
             continue;
         }
-        uint64_t mCnt = Ops::Base::CeilDiv(width, tileW);
-        uint64_t taskCount = parallelWork * mCnt;
-        uint64_t rounds = Ops::Base::CeilDiv(taskCount, coreNum);
-        // 不宽于 baseM 的 tile 收缩为单个缩小的基本块（见
-        // SetSingleCoreInfoCore）；更宽的 tile 保留 baseM 循环。
-        uint64_t candBaseM = std::min(baseM, tileW);
-        uint64_t tileWork = Ops::Base::CeilDiv(tileW, candBaseM);
-        uint64_t criticalWork = rounds * tileWork;
-        if (criticalWork < best.criticalWork) {
-            best.enabled = true;
-            best.q = q;
-            best.tileW = tileW;
-            best.mCnt = mCnt;
-            best.criticalWork = criticalWork;
+        MSplitChoice candidate = EvaluateMSplit(width, baseM, parallelWork, coreNum, tileW);
+        // 仅接受严格改善；相同代价保留较早的候选，避免无收益地增加任务数。
+        if (candidate.criticalWork < best.criticalWork) {
+            candidate.enabled = true;
+            best = candidate;
         }
     }
     return best;
 }
 
-BalancedMSplitChoice SelectBalancedMSplit(uint64_t width, uint64_t baseM, uint64_t m0, uint64_t parallelWork,
-                                          uint64_t coreNum, uint64_t currentTileM)
+MSplitChoice SelectLocalWSplit(uint64_t width, uint64_t baseM, uint64_t m0, uint64_t parallelWork, uint64_t coreNum)
 {
-    BalancedMSplitChoice best;
-    if (width == 0 || baseM == 0 || m0 == 0 || parallelWork == 0 || coreNum == 0 || currentTileM == 0) {
-        return best;
+    if (m0 == 0) {
+        return {};
     }
-
-    uint64_t currentMCnt = Ops::Base::CeilDiv(width, currentTileM);
-    uint64_t currentTaskCount = parallelWork * currentMCnt;
-    uint64_t currentRounds = Ops::Base::CeilDiv(currentTaskCount, coreNum);
-    uint64_t currentTileWork = Ops::Base::CeilDiv(currentTileM, baseM);
-    uint64_t currentCriticalWork = currentRounds * currentTileWork;
-    best.tileW = currentTileM;
-    best.mCnt = currentMCnt;
-    best.criticalWork = currentCriticalWork;
-
-    uint64_t qLimit = Ops::Base::CeilDiv(width, baseM);
-    qLimit = std::min(qLimit, coreNum);
-    if (qLimit < 2) {
-        return best;
-    }
-
-    // 以闭式公式直接选出输入相关的唯一候选：目标单波次打满核，并压缩
-    // tileWork 相同的 q 值。仅在达到理论下界且严格改善时提交。
-    const uint64_t qWave = std::min(qLimit, std::max<uint64_t>(1, coreNum / parallelWork));
-    uint64_t rawWaveTile = Ops::Base::CeilDiv(width, qWave);
-    uint64_t waveTile = Ops::Base::CeilAlign(rawWaveTile, m0);
-    uint64_t waveWork = Ops::Base::CeilDiv(waveTile, baseM);
-    uint64_t tileCapacity = waveWork * baseM;
-    uint64_t qTarget = Ops::Base::CeilDiv(width, tileCapacity);
-    qTarget = std::min(std::max(qTarget, uint64_t{1}), qLimit);
-
-    uint64_t rawTileM = Ops::Base::CeilDiv(width, qTarget);
-    uint64_t tileM = Ops::Base::CeilAlign(rawTileM, m0);
-    if (tileM < baseM || tileM >= width) {
-        return best;
-    }
-    uint64_t mCnt = Ops::Base::CeilDiv(width, tileM);
-    uint64_t taskCount = parallelWork * mCnt;
-    uint64_t rounds = Ops::Base::CeilDiv(taskCount, coreNum);
-    uint64_t tileWork = Ops::Base::CeilDiv(tileM, baseM);
-    uint64_t candidateCriticalWork = rounds * tileWork;
-    uint64_t baseBlockCount = Ops::Base::CeilDiv(width, baseM);
-    uint64_t totalBaseWork = parallelWork * baseBlockCount;
-    uint64_t lowerBound = Ops::Base::CeilDiv(totalBaseWork, coreNum);
-    // 达到理论下界即提交，或关键路径有决定性缩减（>=1.25x）时提交。
-    // 仅用严格相等会因取整把最优可达候选拒之门外——例如 g96 整 W 调度
-    // critical 18，最优候选 5 对下界 4 被拒，只能保持不均衡。
-    if (candidateCriticalWork < currentCriticalWork &&
-        (candidateCriticalWork == lowerBound || candidateCriticalWork * 4 <= currentCriticalWork * 5)) {
-        best.enabled = true;
-        best.q = qTarget;
-        best.tileW = tileM;
-        best.mCnt = mCnt;
-        best.criticalWork = candidateCriticalWork;
-    }
+    // localW 可以收缩 baseM，但保留计算密度下限；balancedM 保持 baseM 不变。
+    constexpr uint64_t LOCAL_W_SPLIT_TILE_MIN = 256;
+    const uint64_t minTileM = std::min(baseM, LOCAL_W_SPLIT_TILE_MIN);
+    const uint64_t fullTileW = Ops::Base::CeilAlign(width, m0);
+    MSplitChoice best = SelectMSplit(width, baseM, m0, parallelWork, coreNum, fullTileW, minTileM);
+    // 即使不切 W，局部 A1 窗口和完整 Kw 合入 K 仍生效，整 W 基线可以提交。
+    best.enabled = best.tileW != 0;
     return best;
 }
 } // namespace
@@ -239,7 +162,6 @@ void Conv3DDXV2InnerProductTiling::Reset()
     // 下一次的正常 API tiling 路径。
     isGetTilingFromRepo = false;
     enableLocalWSplit_ = false;
-    localWSplitQ_ = 1;
     localWSplitTileW_ = 0;
 
     OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), 1,
@@ -928,12 +850,11 @@ bool Conv3DDXV2InnerProductTiling::IsJointLocalWSplitCapable() const
 
 bool Conv3DDXV2InnerProductTiling::ChooseLocalWTile(uint32_t baseM, uint64_t parallelWork)
 {
-    LocalWSplitChoice choice = SelectLocalWSplit(static_cast<uint64_t>(runInfo_.dedx_w), baseM, tilingRunInfo_.m0,
-                                                 parallelWork, static_cast<uint64_t>(coreNum_));
+    MSplitChoice choice = SelectLocalWSplit(static_cast<uint64_t>(runInfo_.dedx_w), baseM, tilingRunInfo_.m0,
+                                            parallelWork, static_cast<uint64_t>(coreNum_));
     if (!choice.enabled || GetLocalWSplitL1Width(baseM) == 0) {
         return false;
     }
-    localWSplitQ_ = choice.q;
     localWSplitTileW_ = choice.tileW;
     return true;
 }
@@ -998,7 +919,6 @@ Conv3DDXV2InnerProductTiling::LocalWAttemptState Conv3DDXV2InnerProductTiling::S
     state.isBiasFullLoad = isBiasFullLoad_;
     state.singleIterateDk = singleIterateDk_;
     state.enableLocalWSplit = enableLocalWSplit_;
-    state.localWSplitQ = localWSplitQ_;
     state.localWSplitTileW = localWSplitTileW_;
     return state;
 }
@@ -1016,7 +936,6 @@ void Conv3DDXV2InnerProductTiling::RestoreLocalWAttempt(const LocalWAttemptState
     isBiasFullLoad_ = state.isBiasFullLoad;
     singleIterateDk_ = state.singleIterateDk;
     enableLocalWSplit_ = state.enableLocalWSplit;
-    localWSplitQ_ = state.localWSplitQ;
     localWSplitTileW_ = state.localWSplitTileW;
 }
 
@@ -1047,13 +966,14 @@ bool Conv3DDXV2InnerProductTiling::TryJointLocalWSplit()
         return false;
     }
     SetTilingData(coreParams, l1Params, l0Params);
-    OP_LOGW(context_->GetNodeName(),
-            "Enable joint local-W tiling: W=%ld, q=%ld, tileW=%ld, baseM=%u, baseN=%u, baseK=%u, stepKa=%u, stepKb=%u, "
-            "localL1W=%ld, coreNum=%ld",
-            static_cast<int64_t>(runInfo_.dedx_w), static_cast<int64_t>(localWSplitQ_),
-            static_cast<int64_t>(localWSplitTileW_), l0Params.baseM, l0Params.baseN, l0Params.baseK, l1Params.stepKa,
-            l1Params.stepKb, static_cast<int64_t>(GetLocalWSplitL1Width(l0Params.baseM)),
-            static_cast<int64_t>(tilingData_.get_coreNum()));
+    const uint64_t mCnt = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_w), localWSplitTileW_);
+    OP_LOGW(
+        context_->GetNodeName(),
+        "Enable joint local-W tiling: W=%ld, mCnt=%ld, tileW=%ld, baseM=%u, baseN=%u, baseK=%u, stepKa=%u, stepKb=%u, "
+        "localL1W=%ld, coreNum=%ld",
+        static_cast<int64_t>(runInfo_.dedx_w), static_cast<int64_t>(mCnt), static_cast<int64_t>(localWSplitTileW_),
+        l0Params.baseM, l0Params.baseN, l0Params.baseK, l1Params.stepKa, l1Params.stepKb,
+        static_cast<int64_t>(GetLocalWSplitL1Width(l0Params.baseM)), static_cast<int64_t>(tilingData_.get_coreNum()));
     return true;
 }
 
@@ -1105,9 +1025,9 @@ bool Conv3DDXV2InnerProductTiling::ApplyBalancedMSplit(CoreTilingParams& corePar
     uint64_t parallelWork = static_cast<uint64_t>(runInfo_.batch_n) * static_cast<uint64_t>(runInfo_.real_g);
     parallelWork *= nCnt;
 
-    BalancedMSplitChoice choice = SelectBalancedMSplit(static_cast<uint64_t>(runInfo_.dedx_w), l0Params.baseM,
-                                                       tilingRunInfo_.m0, parallelWork, static_cast<uint64_t>(coreNum_),
-                                                       coreParams.singleCoreM);
+    MSplitChoice choice = SelectMSplit(static_cast<uint64_t>(runInfo_.dedx_w), l0Params.baseM, tilingRunInfo_.m0,
+                                       parallelWork, static_cast<uint64_t>(coreNum_), coreParams.singleCoreM,
+                                       l0Params.baseM);
     if (!choice.enabled) {
         return false;
     }
