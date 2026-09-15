@@ -4,6 +4,7 @@
 > "阶段3 填 prefix[M+1] → 阶段4 按行粒度展开 rowMap"两步，主拷贝保持无状态逐元素映射；
 > v1 融合式构建见提交 7e815813a；方案二（里程计）见分支 simt-odometer
 > （`repeat_interleave_simt_里程计方案.md`）。
+> 全链路流程图（aclnn→tiling→kernel 逐层判定与双路径）：`repeat_interleave_simt_flow.html`。
 > 另：M ≤ 2048 的 UB 快速路径（层级 warp-scans + `asc_shfl_up`）**已实施**，见 §12。
 
 ## 1. 背景与目标
