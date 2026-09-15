@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -46,6 +46,7 @@ static const size_t MX_SCALE_LAST_DIM_SIZE = 2;  // MicroScaling场景下scale t
 static const int64_t SUPPORTED_GROUP_SIZE = 32;
 static const int64_t MAX_SHAPE_SIZE_A8W4_INT = 29576;
 static const int64_t SUPPORTED_GROUP_SIZE_A8W4_INT = 256;
+static const int64_t SUPPORTED_N_ALIGN_NUM_A8W8_PERGROUP = 16;
 static const int64_t SUPPORTED_K_ALIGN_NUM = 64;
 static const int64_t SUPPORTED_TCG_A8W4_K_ALIGN_NUM = 32;
 static const int64_t SUPPORTED_MX_A8W4_K_ALIGN_NUM = 8;
@@ -159,6 +160,46 @@ static inline bool IsA8W8Perblock(const aclTensor *x1, const aclTensor *x2, cons
             x2Scale->GetDataType() == op::DataType::DT_FLOAT &&
             x1Scale->GetViewShape().GetDimNum() == x1->GetViewShape().GetDimNum() &&
             x2Scale->GetViewShape().GetDimNum() == x2->GetViewShape().GetDimNum());
+}
+
+/* 310P W8A8 KG(pergroup): x1 INT8(m,k) + x2 INT8(n,k,transposeX2=true) + x1Scale F32(m,)
+ * + x2Scale F32(k/gs,n)。与 A2/A3 各模式无冲突（G-B 的 x1Scale 为 2 维，K-C/T-C 的 x2Scale 为 1 维）。
+ * 另接受 torch_npu npu_quant_matmul(group_sizes=...) 的 marshaling 形态（transX2=false +
+ * x2 为逻辑 (k,n) 的转置视图，底层存储 (n,k) 行主序——即 kernel 期望布局），由
+ * NormalizeTorchStyleW8A8Inputs 换形归一。 */
+
+/* W8A8 bring-up 调试日志开关: 直写 stderr 的 fprintf 实测 +12~23us/次调用(96 次/token ≈ 2ms),
+ * 生产构建必须为 0(默认)。需要诊断时 -DQBMM_W8A8_ACLNN_DEBUG=1 或改此处。 */
+#ifndef QBMM_W8A8_ACLNN_DEBUG
+#define QBMM_W8A8_ACLNN_DEBUG 0
+#endif
+#if QBMM_W8A8_ACLNN_DEBUG
+#define QBMM_DBG(...) fprintf(stderr, __VA_ARGS__)
+#else
+#define QBMM_DBG(...) do {} while (0)
+#endif
+
+static inline bool IsTorchStyleTransposedX2(const aclTensor *x2)
+{
+    if (x2->GetViewShape().GetDimNum() != 2) {
+        return false;
+    }
+    auto strides = x2->GetViewStrides();
+    return strides[0] == 1 && strides[1] == x2->GetViewShape().GetDim(0);
+}
+
+static inline bool IsA8W8Pergroup(const aclTensor *x1, const aclTensor *x2, const aclTensor *x1Scale,
+                                  const aclTensor *x2Scale, bool transposeX2)
+{
+    if (x1Scale == nullptr || x2Scale == nullptr) {
+        return false;
+    }
+    bool x1ScaleOk = (x1Scale->GetViewShape().GetDimNum() == 1) ||
+        (x1Scale->GetViewShape().GetDimNum() == 2 && x1Scale->GetViewShape().GetDim(1) == 1);
+    return x1->GetDataType() == op::DataType::DT_INT8 && x2->GetDataType() == op::DataType::DT_INT8 &&
+           x1Scale->GetDataType() == op::DataType::DT_FLOAT && x2Scale->GetDataType() == op::DataType::DT_FLOAT &&
+           x1ScaleOk && x2Scale->GetViewShape().GetDimNum() == 2 &&
+           (transposeX2 || IsTorchStyleTransposedX2(x2));
 }
 
 static inline bool CheckA8W4IntGroupSize(const aclTensor *x2Scale, int64_t groupSize) {
@@ -841,7 +882,117 @@ static inline aclnnStatus CheckParamsA8W4Int(const TupleInput &inputTensors, con
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus CheckParams(const QuantMatmulChecker& qmmV3Checker, bool isA8W4I, bool isA8W4F)
+/* 310P W8A8 KG(pergroup) 参数校验（与 QuantBatchMatmulV4W8A8Tiling 契约一致） */
+static inline aclnnStatus CheckParamsA8W8Pergroup(const TupleInput &inputTensors, const TupleQuant &quantTensors,
+                                                  const TupleAttr &boolsTrans, const aclTensor *out,
+                                                  int64_t groupSizeReal) {
+    QBMM_DBG("[W8A8DBG] CheckParamsA8W8Pergroup: ENTER\n");
+    auto socVer = GetCurrentPlatformInfo().GetSocVersion();
+    if (socVer != SocVersion::ASCEND310P) {
+        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "A8W8Pergroup(W8A8 KG) only supports socversion ASCEND310P");
+        return ACLNN_ERR_RUNTIME_ERROR;
+    }
+    auto x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
+    auto x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
+    auto x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
+    auto x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
+    auto bias = std::get<INDEX_BIAS_IN_QUANT_TUPLE>(quantTensors);
+    auto yScale = std::get<INDEX_Y_SCALE_IN_QUANT_TUPLE>(quantTensors);
+    auto x1Offset = std::get<INDEX_X1_OFFSET_IN_QUANT_TUPLE>(quantTensors);
+    auto x2Offset = std::get<INDEX_X2_OFFSET_IN_QUANT_TUPLE>(quantTensors);
+    auto yOffset = std::get<INDEX_Y_OFFSET_IN_QUANT_TUPLE>(quantTensors);
+    bool transposeX1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(boolsTrans);
+    bool transposeX2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans);
+    // 1. 存在性
+    if (x1Scale == nullptr || x1Scale->IsEmpty() || x2Scale == nullptr || x2Scale->IsEmpty()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In W8A8 pergroup mode, x1Scale/x2Scale must not be nullptr or empty.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    /* torch_npu npu_quant_matmul 插件把未使用的 x1Offset/yOffset 以 at::empty({0}) 空 tensor
+     * （而非 nullptr）传入（op-plugin QuantMatmulKernelNpuOpApi.cpp:252-259），此处接受
+     * null-or-empty；W8A8 kernel 不消费这些输入。 */
+    {
+        auto nullOrEmpty = [](const aclTensor *t) { return t == nullptr || t->IsEmpty(); };
+        if (!nullOrEmpty(yScale) || !nullOrEmpty(x1Offset) || !nullOrEmpty(x2Offset) ||
+            !nullOrEmpty(yOffset)) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "In W8A8 pergroup mode, yScale/x1Offset/x2Offset/yOffset must be nullptr or empty.");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
+    // 2. dtype
+    OP_CHECK_DTYPE_NOT_SUPPORT(x1, EIGHT_BIT_INT_INPUT_LIST, return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK_DTYPE_NOT_SUPPORT(x2, EIGHT_BIT_INT_INPUT_LIST, return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK_DTYPE_NOT_SUPPORT(x1Scale, X1_SCALE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK_DTYPE_NOT_SUPPORT(x2Scale, X1_SCALE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
+    if (out->GetDataType() != op::DataType::DT_FLOAT16) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In W8A8 pergroup mode, out dtype must be FLOAT16.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (bias != nullptr && bias->GetDataType() != op::DataType::DT_FLOAT) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In W8A8 pergroup mode, bias dtype must be FLOAT32.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    // 3. format
+    CHECK_RET(CheckFormat(inputTensors, quantTensors, out), ACLNN_ERR_PARAM_INVALID);
+    // 4. transpose 契约: x2 为 (n,k) 行主序
+    if (transposeX1 || !transposeX2) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "In W8A8 pergroup mode, transposeX1 must be false and transposeX2 must be true (x2 is (n,k)).");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    // 5. shape
+    if (x1->GetViewShape().GetDimNum() != MAX_SCALE_DIM || x2->GetViewShape().GetDimNum() != MAX_SCALE_DIM ||
+        out->GetViewShape().GetDimNum() != MAX_SCALE_DIM) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In W8A8 pergroup mode, x1/x2/out must be 2D.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    int64_t m = x1->GetViewShape().GetDim(0);
+    int64_t k = x1->GetViewShape().GetDim(1);
+    int64_t n = x2->GetViewShape().GetDim(0);
+    int64_t k2 = x2->GetViewShape().GetDim(1);
+    if (k != k2 || m <= 0 || k <= 0 || n <= 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In W8A8 pergroup mode, k of x1/x2 must be same and m/k/n positive.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (n % static_cast<int64_t>(SUPPORTED_N_ALIGN_NUM_A8W8_PERGROUP) != 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In W8A8 pergroup mode, n must be aligned to 16.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (x1Scale->GetViewShape().GetDim(0) != m) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In W8A8 pergroup mode, x1Scale shape must be (%ld,), but is (%ld).", m,
+                x1Scale->GetViewShape().GetDim(0));
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (groupSizeReal != 32 && groupSizeReal != 64 && groupSizeReal != 128 && groupSizeReal != 256) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "In W8A8 pergroup mode, groupSize must be one of {32, 64, 128, 256}, but is %ld.", groupSizeReal);
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (k % groupSizeReal != 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In W8A8 pergroup mode, k %ld must be divisible by groupSize %ld.", k,
+                groupSizeReal);
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (x2Scale->GetViewShape().GetDim(0) != k / groupSizeReal || x2Scale->GetViewShape().GetDim(1) != n) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In W8A8 pergroup mode, x2Scale shape must be (%ld, %ld), but is (%ld, %ld).",
+                k / groupSizeReal, n, x2Scale->GetViewShape().GetDim(0), x2Scale->GetViewShape().GetDim(1));
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (bias != nullptr && bias->GetViewShape().GetDim(0) != n) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In W8A8 pergroup mode, bias shape must be (%ld,).", n);
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (out->GetViewShape().GetDim(0) != m || out->GetViewShape().GetDim(1) != n) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In W8A8 pergroup mode, out shape must be (%ld, %ld).", m, n);
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    QBMM_DBG("[W8A8DBG] CheckParamsA8W8Pergroup: ALL PASS\n");
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus CheckParams(const QuantMatmulChecker& qmmV3Checker, bool isA8W4I, bool isA8W4F,
+                               bool isA8W8PergroupFlag = false, int64_t groupSizeReal = 0)
 {
     if (isA8W4I) {
         return CheckParamsA8W4Int(
@@ -850,6 +1001,10 @@ static aclnnStatus CheckParams(const QuantMatmulChecker& qmmV3Checker, bool isA8
     if (isA8W4F) {
         return CheckParamsA8W4Float(
             qmmV3Checker.inputTensors_, qmmV3Checker.quantTensors_, qmmV3Checker.boolsTrans_, qmmV3Checker.out_);
+    }
+    if (isA8W8PergroupFlag) {
+        return CheckParamsA8W8Pergroup(qmmV3Checker.inputTensors_, qmmV3Checker.quantTensors_,
+                                       qmmV3Checker.boolsTrans_, qmmV3Checker.out_, groupSizeReal);
     }
     aclnnStatus ret = qmmV3Checker.CheckParams();
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
@@ -987,11 +1142,15 @@ static aclnnStatus PreMatmulCalcProcess(TupleInput &inputTensors, TupleQuant &qu
     }
     auto ret = WeightNZCaseProcess(x2, transposeX2, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    bool isA8W8PergroupMode = IsA8W8Pergroup(x1, x2, x1Scale, x2Scale, transposeX2);
     if (isA8W4) {
         bool isA8W4INT = isA8W4Int(x1, x2);
         CHECK_RET(CheckA8W4FloatQuantType(x1, x2, x1Scale, x2Scale), ACLNN_ERR_PARAM_INVALID);
         CHECK_RET(CheckInputAttrExistence(boolsTrans, groupSize, x2, quantTensors, isA8W4INT), ACLNN_ERR_PARAM_INVALID);
         CHECK_RET(CheckDimRangeA8W4(inputTensors, quantTensors, out), ACLNN_ERR_PARAM_INVALID);
+    } else if (isA8W8PergroupMode) {
+        // W8A8 KG: 2 维 x2Scale 由 CheckParamsA8W8Pergroup 自行校验，跳过通用 CheckDimRange 的 1 维拦截
+        OP_LOGD("W8A8 pergroup mode: skip generic CheckDimRange (2D x2Scale validated by dedicated checker).");
     } else {
         CHECK_RET(CheckDimRange(inputTensors, quantTensors, out), ACLNN_ERR_PARAM_INVALID);
     }
@@ -1049,6 +1208,27 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
     auto &x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
     auto &x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
     auto &x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
+    {   /* W8A8DBG: torch 插件参数 dump (bring-up 诊断, 默认编译关闭, 见 QBMM_W8A8_ACLNN_DEBUG) */
+#if QBMM_W8A8_ACLNN_DEBUG
+        auto dump = [](const char *tag, const aclTensor *t) {
+            if (t == nullptr) { QBMM_DBG("[W8A8DBG] %s=nullptr\n", tag); return; }
+            auto s = t->GetViewShape();
+            auto st = t->GetViewStrides();
+            QBMM_DBG("[W8A8DBG] %s dtype=%d fmt=%d dim=%zu shape=[", tag, (int)t->GetDataType(),
+                    (int)t->GetStorageFormat(), s.GetDimNum());
+            for (size_t i = 0; i < s.GetDimNum(); i++) { QBMM_DBG("%s%lld", i ? "," : "", (long long)s.GetDim(i)); }
+            QBMM_DBG("] stride=[");
+            for (size_t i = 0; i < st.size() && i < s.GetDimNum(); i++) { QBMM_DBG("%s%lld", i ? "," : "", (long long)st[i]); }
+            QBMM_DBG("]\n");
+        };
+        QBMM_DBG("[W8A8DBG] enter V5: transX1=%d transX2=%d groupSize=%ld\n",
+                (int)std::get<0>(boolsTrans), (int)std::get<1>(boolsTrans),
+                (long)std::get<INDEX_GROUP_SIZE_IN_QUANT_TUPLE>(quantTensors));
+        dump("x1", x1); dump("x2", x2); dump("x1Scale", x1Scale); dump("x2Scale", x2Scale); dump("out", out);
+#else
+        (void) 0;
+#endif
+    }
     auto &yScale = std::get<INDEX_Y_SCALE_IN_QUANT_TUPLE>(quantTensors);
     auto &x1Offset = std::get<INDEX_X1_OFFSET_IN_QUANT_TUPLE>(quantTensors);
     auto &x2Offset = std::get<INDEX_X2_OFFSET_IN_QUANT_TUPLE>(quantTensors);
@@ -1084,18 +1264,66 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
             }
         }
     }
+    /* W8A8 KG torch 插件形态归一（必须在 PreMatmulCalcProcess 之前——否则框架的
+     * TensorContiguousProcess 会把 x2Scale 转置视图自动换形为 (n, k/gs)，与 kernel
+     * 契约 (k/gs, n) 相反）。torch_npu.npu_quant_matmul(group_sizes=...) 传 transX2=false
+     * + x2 为逻辑 (k,n) 的转置视图（底层存储 (n,k) 行主序，即 kernel 期望布局）。此处：
+     *   x2      → (n,k) 连续视图 + transposeX2=true
+     *   x1Scale → (m,1) 归一为 (m,)
+     *   x2Scale → 转置视图物化为 (k/gs, n) 连续（此后 TensorContiguousProcess 全 no-op）
+     * llama.cpp 直调路径 (transX2=true + (n,k) + 已连续 scale) 不受影响。 */
+    {
+        bool torchStyle = x1->GetDataType() == op::DataType::DT_INT8 &&
+                          x2->GetDataType() == op::DataType::DT_INT8 &&
+                          x1Scale != nullptr && x2Scale != nullptr &&
+                          x1Scale->GetDataType() == op::DataType::DT_FLOAT &&
+                          x2Scale->GetDataType() == op::DataType::DT_FLOAT &&
+                          x2Scale->GetViewShape().GetDimNum() == 2 &&
+                          !transposeX2 && IsTorchStyleTransposedX2(x2);
+        if (torchStyle) {
+            QBMM_DBG("[W8A8DBG] normalize(pre): ENTER\n");
+            auto x2Shape = x2->GetViewShape();
+            int64_t kDim = x2Shape.GetDim(0);
+            int64_t nDim = x2Shape.GetDim(1);
+            op::Shape swappedShape{ nDim, kDim };
+            x2 = executor->CreateView(x2, swappedShape, x2->GetViewOffset());
+            CHECK_RET(x2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            transposeX2 = true;
+            if (x1Scale->GetViewShape().GetDimNum() == 2) {
+                op::Shape flatShape{ x1Scale->GetViewShape().GetDim(0) };
+                x1Scale = executor->CreateView(x1Scale, flatShape, x1Scale->GetViewOffset());
+                CHECK_RET(x1Scale != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            }
+            /* x2Scale 转置视图 (k/gs, n) → 物化为同 shape 连续（存储原为 (n, k/gs) 行主序，
+             * Contiguous 输出 (k/gs, n) 行主序） */
+            auto x2sStrides = x2Scale->GetViewStrides();
+            if (x2sStrides[x2sStrides.size() - 1] != 1) {
+                x2Scale = l0op::Contiguous(x2Scale, executor);
+                CHECK_RET(x2Scale != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            }
+        }
+    }
+
     auto ret = PreMatmulCalcProcess(inputTensors, quantTensors, boolsTrans, out, isA8W4, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    bool isA8W8PergroupMode = IsA8W8Pergroup(x1, x2, x1Scale, x2Scale, transposeX2);
 
     auto reformatedX1 = SetTensorToNDFormat(x1);
     const aclTensor *reformatedX2 = x2;
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P) {
-        ret = TransposeAndTransDataForInputs(reformatedX1, reformatedX2, transposeX1, transposeX2, executor);
-        CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        if (x1Scale != nullptr && !x1Scale->IsEmpty()){
-            OP_LOGD("Npu_Arch = 2002 pertoken mode need transData x1");
-            reformatedX1 = l0op::TransData(reformatedX1, Format::FORMAT_FRACTAL_NZ, 0, executor);
-            CHECK_RET(x1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        if (isA8W4 || isA8W8PergroupMode) {
+            // W8A8 KG on 310P: skip TransData to FRACTAL_NZ entirely（V200 kernel 直接读 ND，
+            // kernel 内完成 (n,k) 分形装载）。MSD tiling 契约 transposeX2=true，无需 transpose。
+            reformatedX2 = SetTensorToNDFormat(reformatedX2);
+        } else {
+            ret = TransposeAndTransDataForInputs(reformatedX1, reformatedX2, transposeX1, transposeX2, executor);
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+            if (x1Scale != nullptr && !x1Scale->IsEmpty()){
+                OP_LOGD("Npu_Arch = 2002 pertoken mode need transData x1");
+                reformatedX1 = l0op::TransData(reformatedX1, Format::FORMAT_FRACTAL_NZ, 0, executor);
+                CHECK_RET(reformatedX1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            }
         }
     } else {
         if (!isA8W4F) {
@@ -1103,7 +1331,20 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
         }
     }
     int64_t groupSizeReal = groupSize;
-    if (!isA8W4) {
+    if (isA8W8PergroupMode) {
+        // W8A8 KG: 解码 groupSizeK（低 16 位）；为 0 时由 x2Scale shape 推断
+        uint64_t gsK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
+        if (gsK == 0) {
+            const op::Shape x2ScaleShape = x2Scale->GetViewShape();
+            const op::Shape x1Shape = x1->GetViewShape();
+            int64_t kDim = x1Shape[x1Shape.GetDimNum() - 1];
+            OP_CHECK_WRONG_DIMENSION(x2Scale, 2, return ACLNN_ERR_PARAM_INVALID);
+            CHECK_RET(kDim > 0 && x2ScaleShape.GetDim(0) > 0 && kDim % x2ScaleShape.GetDim(0) == 0,
+                      ACLNN_ERR_PARAM_INVALID);
+            gsK = static_cast<uint64_t>(kDim / x2ScaleShape.GetDim(0));
+        }
+        groupSizeReal = static_cast<int64_t>(gsK);
+    } else if (!isA8W4) {
         QuantMatmulChecker qmmV3Checker(inputTensors, quantTensors, boolsTrans, out, false,
                                         "aclnnQuantMatmulV5GetWorkspaceSize");
         qmmV3Checker.Init();
@@ -1134,21 +1375,41 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
     qmmV3Checker.Init();
     bool isA4W4PergroupNonSymmetric =
         qmmV3Checker.IsA4W4PergroupNonSymmetric(groupSizeK) && CheckFormat(inputTensors, quantTensors, out);
-    ret = CheckParams(qmmV3Checker, isA8W4I, isA8W4F);
+    ret = CheckParams(qmmV3Checker, isA8W4I, isA8W4F, isA8W8PergroupMode, groupSizeReal);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+    int64_t l0GroupSize = isA8W8PergroupMode ? groupSizeReal : groupSize;
+    /* W8A8 KG: torch 插件以 at::empty({0}) F16 空 tensor 传入 x1Offset/yScale/yOffset——GE 算子
+     * 二进制匹配按注册 dtype（float32/uint64）校验，F16 空 tensor 会导致匹配失败（执行阶段 161002）。
+     * 归一为 nullptr（可选输入），W8A8 kernel 不消费它们。 */
+    if (isA8W8PergroupMode) {
+        if (x1Offset != nullptr && x1Offset->IsEmpty()) {
+            x1Offset = nullptr;
+        }
+        if (yScale != nullptr && yScale->IsEmpty()) {
+            yScale = nullptr;
+        }
+        if (yOffset != nullptr && yOffset->IsEmpty()) {
+            yOffset = nullptr;
+        }
+        if (x2Offset != nullptr && x2Offset->IsEmpty()) {
+            x2Offset = nullptr;
+        }
+    }
     const aclTensor *matmulRet = nullptr;
-    if (isA8W4 || isA8W8Perblock || isA4W4PergroupNonSymmetric) {
+    if (isA8W4 || isA8W8Perblock || isA4W4PergroupNonSymmetric || isA8W8PergroupMode) {
         // 调用l0算子QuantBatchMatmulV4进行计算
         matmulRet = l0op::QuantBatchMatmulV4(reformatedX1, reformatedX2, reformatedBias, reformatedX1Scale,
                                              castedScale, reformatedYScale, x1Offset, x2Offset, yOffset,
-                                             nullptr, dtype, -1, transposeX1, transposeX2, groupSize, executor);
+                                             nullptr, dtype, -1, transposeX1, transposeX2, l0GroupSize, executor);
+        QBMM_DBG("[W8A8DBG] l0op::QuantBatchMatmulV4 returned %p\n", (void *)matmulRet);
     } else {
         // 调用l0算子QuantBatchMatmulV3进行计算
         matmulRet = l0op::QuantBatchMatmulV3(reformatedX1, reformatedX2, castedScale, x2Offset, reformatedBias,
                                              reformatedX1Scale, dtype, transposeX1, transposeX2, groupSizeReal, executor);
     }
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P && x1Scale != nullptr && !x1Scale->IsEmpty()) {
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P && x1Scale != nullptr && !x1Scale->IsEmpty() &&
+        !isA8W8PergroupMode) {
         OP_LOGD("Npu_Arch = 2002 pertoken mode need transData out");
         matmulRet = l0op::TransData(matmulRet, Format::FORMAT_ND, 0, executor);
     }

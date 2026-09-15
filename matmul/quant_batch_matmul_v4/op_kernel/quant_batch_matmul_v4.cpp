@@ -22,6 +22,9 @@
     #include "quant_batch_matmul_v4_msd.h"
     #include "quant_batch_matmul_v4_perblock.h"
     #include "quant_batch_matmul_v4_pergroup.h"
+#elif defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
+    /* 310P (V200): 本包仅提供 W8A8 KG(pergroup) kernel（W4A8 由独立部署包提供） */
+    #include "quant_batch_matmul_v4_w8a8_v200.h"
 #endif
 
 #define QBMM_MSD_IMPL_CLASS(quantType, ...)                                                                                         \
@@ -60,7 +63,20 @@ __global__ __aicore__ void quant_batch_matmul_v4(GM_ADDR x1, GM_ADDR x2, GM_ADDR
     AscendC::TPipe tPipe;
     constexpr bool weightNz = (WEIGHTNZ == QUANT_BATCH_MATMUL_V4_IS_WEIGHT_NZ) ? true : false;
     constexpr bool bTrans = (TRANS == QUANT_BATCH_MATMUL_V4_B_TRANS || TRANS == QUANT_BATCH_MATMUL_V4_ALL_TRANS) ? true : false;
-#if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
+#if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003) || (defined(__CCE_AICORE__) && __CCE_AICORE__ == 200)
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
+        /* ── 310P (V200): W8A8 KG — x1 INT8 + x2 INT8 + F32 pergroup x2Scale (k/gs, n)，transposeX2=true ── */
+        if constexpr (
+            TRANS == QUANT_BATCH_MATMUL_V4_B_TRANS && QUANT_TYPE == QUANT_BATCH_MATMUL_V4_K_G &&
+            OPTION_ATTRS == QUANT_BATCH_MATMUL_V4_OPTION_ATTR_NONE &&
+            WEIGHTNZ == QUANT_BATCH_MATMUL_V4_NOT_WEIGHT_NZ &&
+            KERNEL_TEMPLATE_TYPE == QUANT_BATCH_MATMUL_V4_W8A8_BASIS) {
+            GET_TILING_DATA_WITH_STRUCT(QuantBatchMatmulV4MsdTilingData, tilingDataIn, tiling);
+            QuantBatchMatmulW8A8Ns::QuantBatchMatmulV4W8A8V200<DTYPE_Y> op;
+            op.Init(x1, x2, bias, x1_scale, x2_scale, y, &tilingDataIn);
+            op.Process();
+        }
+#else
 #if (defined(ORIG_DTYPE_X1) && ORIG_DTYPE_X1 == DT_INT8) && (defined(ORIG_DTYPE_X2) && ORIG_DTYPE_X2 == DT_INT4)
 #if defined(FORMAT_X2) && FORMAT_X2 != FORMAT_FRACTAL_NZ
         if constexpr (
@@ -110,5 +126,6 @@ __global__ __aicore__ void quant_batch_matmul_v4(GM_ADDR x1, GM_ADDR x2, GM_ADDR
             tPipe.Destroy();
         }
 #endif
+#endif  // __CCE_AICORE__ == 200 (V200 W8A8) / A2A3 dtype dispatch
 #endif
 }

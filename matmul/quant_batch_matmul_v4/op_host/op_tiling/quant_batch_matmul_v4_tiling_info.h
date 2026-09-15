@@ -54,7 +54,8 @@ enum class QuantBatchMatmulV4QuantType : std::uint8_t {
 enum class KernelTemplateType : std::uint8_t {
     MSD_BASIS = 0,
     PERBLOCK_BASIS = 1,
-    PERGROUP_BASIS = 2
+    PERGROUP_BASIS = 2,
+    W8A8_BASIS = 3
 };
 } // namespace optiling
 #endif  // QUANT_BATCH_MATMUL_V4_TILING_INFO_H
