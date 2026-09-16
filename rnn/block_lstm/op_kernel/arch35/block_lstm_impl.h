@@ -845,8 +845,8 @@ CH_BOTH bool RowsAligned(uint32_t n, uint32_t esz) { return (n * esz) % BLK == 0
  * byte games. `stage` must hold rowElems + 32 bytes (the chunk overshoot); `zero` is a UB
  * scratch of >= rowElems + 8 elements, zeroed by the caller once. */
 template <typename T>
-__aicore__ inline void ReadRowUnaligned(const AscendC::GlobalTensor<T>& gm, uint32_t byteStart,
-                                        uint32_t rowElems, uint32_t tensorByteEnd,
+__aicore__ inline void ReadRowUnaligned(const AscendC::GlobalTensor<T>& gm, uint64_t byteStart,
+                                        uint32_t rowElems, uint64_t tensorByteEnd,
                                         const AscendC::LocalTensor<T>& dst,
                                         const AscendC::LocalTensor<T>& stage,
                                         const AscendC::LocalTensor<T>& zero)
@@ -856,9 +856,12 @@ __aicore__ inline void ReadRowUnaligned(const AscendC::GlobalTensor<T>& gm, uint
     /* Clamp BOTH edges to the tensor's own byte extent: the runtime guarantees 32B
      * alignment only at the tensor BASE, so a chunk reaching before 0 or past the end
      * would touch foreign memory. Head-clamping means the payload no longer starts at
-     * `shift` inside the chunk -- recompute it from the actual chunk start. */
-    uint32_t lo = byteStart & ~(BLK - 1u);
-    uint32_t end = byteStart + want;
+     * `shift` inside the chunk -- recompute it from the actual chunk start.
+     * byteStart/tensorByteEnd are u64 (review RL-4/CS-1.1, 2026-09-16): a single
+     * operand past 4GB used to wrap in the u32 form and either read the wrong offset
+     * or clamp to "already past end" and leave the row un-copied -- silent either way. */
+    const uint64_t lo = byteStart & ~static_cast<uint64_t>(BLK - 1u);
+    uint64_t end = byteStart + want;
     if (end > tensorByteEnd) {
         end = tensorByteEnd;
     }
@@ -866,8 +869,8 @@ __aicore__ inline void ReadRowUnaligned(const AscendC::GlobalTensor<T>& gm, uint
     if (end <= lo || byteStart >= tensorByteEnd) {
         return;
     }
-    const uint32_t headSkip = (byteStart > lo) ? (byteStart - lo) : 0;   // bytes into chunk
-    const uint32_t burst = end - lo;
+    const uint32_t headSkip = static_cast<uint32_t>(byteStart - lo);   // bytes into chunk
+    const uint32_t burst = static_cast<uint32_t>(end - lo);
     AscendC::DataCopyExtParams p;
     p.blockCount = 1;
     p.blockLen = burst;       // byte-granular, from an ALIGNED base => legal
@@ -877,7 +880,8 @@ __aicore__ inline void ReadRowUnaligned(const AscendC::GlobalTensor<T>& gm, uint
     AscendC::PipeBarrier<PIPE_ALL>();
 
     const uint32_t shiftE = headSkip / esz;           // element-aligned (esz | headSkip)
-    const uint32_t n = (want / esz < (end - byteStart) / esz) ? want / esz : (end - byteStart) / esz;
+    const uint32_t n = (want < static_cast<uint32_t>(end - byteStart))
+                           ? want / esz : static_cast<uint32_t>(end - byteStart) / esz;
     /* ⚠ BOTH branches are scalar. A vector Add with an unaligned src base raises an
      * AIV exception (measured), and UB->UB DataCopy with a non-32B-multiple element
      * count silently corrupts data (measured: only the shiftE==0 rows came out wrong
@@ -1765,7 +1769,7 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
          * slide (odda::ReadRowUnaligned); fp16 stages through tBufT then Casts, fp32 lands
          * directly. The plane is pre-zeroed so clamped/unread pad columns stay 0. */
         const bool oddH = !odda::RowsAligned(hidReal, sizeof(T));
-        const uint32_t hTensEnd = (uint32_t)((size_t)L.mAll * hidReal * sizeof(T));
+        const uint64_t hTensEnd = static_cast<uint64_t>(L.mAll) * hidReal * sizeof(T);
         if (oddH) {
             AscendC::Duplicate<T>(t2.template ReinterpretCast<T>(), static_cast<T>(0),
                                   L.plane * 2);
@@ -1938,8 +1942,12 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
         sh::VecWaitCube();
         AscendC::PipeBarrier<PIPE_ALL>();
 
-        const uint32_t sOff = (t * L.mAll + gRow) * GATES * L.hid;   // igates / store, step t
-        const uint32_t oOff = ((t + 1) * L.mAll + gRow) * L.hid;     // history slot t+1
+        /* u64 (review RL-9, 2026-09-16): plane offsets are element products
+         * T*B*GATES*padH that exceed 2^32 elements on large-B/H shapes. */
+        const uint64_t sOff = static_cast<uint64_t>(t) * L.mAll * GATES * L.hid
+                            + static_cast<uint64_t>(gRow) * GATES * L.hid;   // igates / store, step t
+        const uint64_t oOff = static_cast<uint64_t>(t + 1) * L.mAll * L.hid
+                            + static_cast<uint64_t>(gRow) * L.hid;           // history slot t+1
 
         AscendC::LocalTensor<float> u0(AscendC::TPosition::VECOUT, L.cub[0], L.plane);
         AscendC::LocalTensor<float> u1(AscendC::TPosition::VECOUT, L.cub[1], L.plane);
@@ -2299,7 +2307,7 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
          * ReadRowUnaligned (earlier slabs' windows are 32B-aligned DataCopyPad, which
          * carries no clamp), which is why the damage was invisible on aligned shapes
          * and on small B (single chunk). */
-        const uint32_t hTensEnd = (uint32_t)((size_t)L.mAll * hidReal * sizeof(T));
+        const uint64_t hTensEnd = static_cast<uint64_t>(L.mAll) * hidReal * sizeof(T);
         const uint32_t rowOff = (chunkBase + stripe.base) * L.hid;
         AscendC::Duplicate<float>(ccS, 0.0f, L.slab);
         AscendC::Duplicate<float>(hh, 0.0f, L.slab);
@@ -2457,9 +2465,9 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
          * so the timestep stride is mAll (the FULL batch), never L.m (the chunk width).
          * Using L.m here read/wrote 64x-wrong rows at B=8192 (chunk=128) -- the
          * out-of-bounds GM traffic is what hung the kernel for 20+ minutes. */
-        const uint32_t sOff = (t * L.mAll + chunkBase + stripe.base) * GATES * L.hid;
-        const uint32_t iOff = (t * L.mAll + chunkBase + stripe.base) * L.hid;
-        const uint32_t oOff = ((t + 1) * L.mAll + chunkBase + stripe.base) * L.hid;
+        const uint64_t sOff = (static_cast<uint64_t>(t) * L.mAll + chunkBase + stripe.base) * GATES * L.hid;
+        const uint64_t iOff = (static_cast<uint64_t>(t) * L.mAll + chunkBase + stripe.base) * L.hid;
+        const uint64_t oOff = (static_cast<uint64_t>(t + 1) * L.mAll + chunkBase + stripe.base) * L.hid;
         for (uint32_t ns = 0; ns < nSlabs; ++ns) {
             sh::VecWaitCube();
             AscendC::PipeBarrier<PIPE_ALL>();
@@ -2982,7 +2990,7 @@ __aicore__ inline void VectorProject(AscendC::GlobalTensor<float> igGM, uint32_t
                 if (t >= tc || r >= L.mBlk) {
                     continue;                                 // L0C padding at odd m
                 }
-                AscendC::DataCopy(igGM[((t0 + t) * L.batch + blockBase + r) * gw + g * L.hid],
+                AscendC::DataCopy(igGM[(static_cast<uint64_t>(t0 + t) * L.batch + blockBase + r) * gw + g * L.hid],
                                   cub[i * L.hid], L.hid);
             }
             AscendC::PipeBarrier<PIPE_ALL>();

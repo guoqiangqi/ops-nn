@@ -90,13 +90,13 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM,
     const uint32_t r0 = blockBase;
     const uint32_t r1 = (blockBase + mBlk < B) ? (blockBase + mBlk) : B;
     const bool oddI = !odda::RowsAligned(I, sizeof(T));
-    const uint32_t xTensEnd = (uint32_t)((size_t)Tsteps * B * I * sizeof(T));
+    const uint64_t xTensEnd = static_cast<uint64_t>(Tsteps) * B * I * sizeof(T);
     const uint32_t stageZero = rgnZero;
     const uint32_t stageDst = rgnDst;
     for (uint32_t t = sub; t < Tsteps; t += 2) {
         for (uint32_t r = r0; r < r1; ++r) {
             if (oddI) {
-                odda::ReadRowUnaligned<T>(xGM, (uint32_t)((size_t)(t * B + r) * I * sizeof(T)),
+                odda::ReadRowUnaligned<T>(xGM, static_cast<uint64_t>(t) * B * r * 0 + static_cast<uint64_t>(t * B + r) * I * sizeof(T),
                                           I, xTensEnd, stage[stageDst],
                                           stage[rgnChunk],
                                           stage[stageZero]);
@@ -142,15 +142,15 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM,
             AscendC::GlobalTensor<T> padWGM;
             padWGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offPadW));
             const bool oddW = !odda::RowsAligned(fwd::GATES * H, sizeof(T));
-            const uint32_t wTensEnd =
-                (uint32_t)((size_t)rowsReal * fwd::GATES * H * sizeof(T));
+            const uint64_t wTensEnd =
+                static_cast<uint64_t>(rowsReal) * fwd::GATES * H * sizeof(T);
             const uint32_t stageZeroW = rgnZero;
             const uint32_t stageDstW = rgnDst;
             for (uint32_t row = 0; row < rowsReal; ++row) {
                 const uint32_t dstRow = (row < I) ? row : (padI + (row - I));
                 if (oddW) {
                     odda::ReadRowUnaligned<T>(
-                        wGM, (uint32_t)((size_t)row * fwd::GATES * H * sizeof(T)),
+                        wGM, static_cast<uint64_t>(row) * fwd::GATES * H * sizeof(T),
                         fwd::GATES * H, wTensEnd, stage[stageDstW],
                         stage[rgnChunk],
                         stage[stageZeroW]);
@@ -343,7 +343,7 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
                     po.blockLen = (uint16_t)(hidReal * esz / AscendC::ONE_BLK_SIZE);
                     po.srcStride = 0;
                     po.dstStride = 0;
-                    AscendC::DataCopy(gate[g][base * hidReal], stage, po);
+                    AscendC::DataCopy(gate[g][static_cast<uint64_t>(base) * hidReal], stage, po);
                     AscendC::PipeBarrier<PIPE_ALL>();
                 }
             }
@@ -370,21 +370,21 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
                             AscendC::LocalTensor<float> stageF(
                                 AscendC::TPosition::VECCALC,
                                 chunkRows * hid * sizeof(T), chunkRows * hid);
-                            AscendC::DataCopy(stageF, cAllGM[(base + L.mAll) * hid], psF);
+                            AscendC::DataCopy(stageF, cAllGM[static_cast<uint64_t>(base + L.mAll) * hid], psF);
                             AscendC::PipeBarrier<PIPE_ALL>();
                             AscendC::Cast(stage, stageF, AscendC::RoundMode::CAST_RINT,
                                           cnt * hid);
                             AscendC::PipeBarrier<PIPE_ALL>();
                         } else {
-                            AscendC::DataCopy(stage, cAllGM[(base + L.mAll) * hid], psF);
+                            AscendC::DataCopy(stage, cAllGM[static_cast<uint64_t>(base + L.mAll) * hid], psF);
                             AscendC::PipeBarrier<PIPE_ALL>();
                         }
                     } else {
                         AscendC::GlobalTensor<T> srcP = (p == 1) ? hAllGM : coAllGM;
-                        AscendC::DataCopy(stage, srcP[(base + L.mAll) * hid], po);
+                        AscendC::DataCopy(stage, srcP[static_cast<uint64_t>(base + L.mAll) * hid], po);
                         AscendC::PipeBarrier<PIPE_ALL>();
                     }
-                    AscendC::DataCopy(dstP[base * hidReal], stage, po);
+                    AscendC::DataCopy(dstP[static_cast<uint64_t>(base) * hidReal], stage, po);
                     AscendC::PipeBarrier<PIPE_ALL>();
                 }
             }
@@ -427,50 +427,52 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
                 if constexpr (sizeof(T) == 2) {
                     AscendC::LocalTensor<float> bufF(
                         AscendC::TPosition::VECCALC, hid * sizeof(T), hid);
-                    AscendC::DataCopy(bufF, cAllGM[slot * hid], hid);
+                    AscendC::DataCopy(bufF, cAllGM[static_cast<uint64_t>(slot) * hid], hid);
                     AscendC::PipeBarrier<PIPE_ALL>();
                     AscendC::Cast(buf, bufF, AscendC::RoundMode::CAST_RINT, hid);
                     AscendC::PipeBarrier<PIPE_ALL>();
                 } else {
-                    AscendC::DataCopy(buf, cAllGM[slot * hid], hid);
+                    AscendC::DataCopy(buf, cAllGM[static_cast<uint64_t>(slot) * hid], hid);
                     AscendC::PipeBarrier<PIPE_ALL>();
                 }
             } else {
                 AscendC::Duplicate<T>(buf, static_cast<T>(0), hid);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
-            AscendC::DataCopyPad(outCs[row * hidReal], buf, pg);
+            AscendC::DataCopyPad(outCs[static_cast<uint64_t>(row) * hidReal], buf, pg);
             AscendC::PipeBarrier<PIPE_ALL>();
             if (live) {
-                AscendC::DataCopy(buf, hAllGM[slot * hid], hid);
+                AscendC::DataCopy(buf, hAllGM[static_cast<uint64_t>(slot) * hid], hid);
                 AscendC::PipeBarrier<PIPE_ALL>();
             } else {
                 AscendC::Duplicate<T>(buf, static_cast<T>(0), hid);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
-            AscendC::DataCopyPad(outH[row * hidReal], buf, pg);
+            AscendC::DataCopyPad(outH[static_cast<uint64_t>(row) * hidReal], buf, pg);
             AscendC::PipeBarrier<PIPE_ALL>();
             if (live) {
-                AscendC::DataCopy(buf, coAllGM[slot * hid], hid);
+                AscendC::DataCopy(buf, coAllGM[static_cast<uint64_t>(slot) * hid], hid);
                 AscendC::PipeBarrier<PIPE_ALL>();
             } else {
                 AscendC::Duplicate<T>(buf, static_cast<T>(0), hid);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
-            AscendC::DataCopyPad(outCo[row * hidReal], buf, pg);
+            AscendC::DataCopyPad(outCo[static_cast<uint64_t>(row) * hidReal], buf, pg);
             AscendC::PipeBarrier<PIPE_ALL>();
         }
         return;
     }
 
-    /* ODD-H: global segment scatter. */
-    const uint32_t rowB = hidReal * esz;
-    const uint32_t totalB = rowsAll * rowB;
-    const uint32_t segs = (totalB + odda::BLK - 1) / odda::BLK;
+    /* ODD-H: global segment scatter. u64 byte math (review RL-9/CS-1.1,
+     * 2026-09-16): an output plane past 4GB wrapped in u32 and silently
+     * dropped its tail segments. */
+    const uint64_t rowB = static_cast<uint64_t>(hidReal) * esz;
+    const uint64_t totalB = static_cast<uint64_t>(rowsAll) * rowB;
+    const uint64_t segs = (totalB + odda::BLK - 1) / odda::BLK;
 
-    for (uint32_t k = workerId; k < segs; k += workers) {
-        const uint32_t s = k * odda::BLK;
-        uint32_t len = odda::BLK;
+    for (uint64_t k = workerId; k < segs; k += workers) {
+        const uint64_t s = k * odda::BLK;
+        uint64_t len = odda::BLK;
         if (s + len > totalB) {
             len = totalB - s;
         }
@@ -490,22 +492,22 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
                 src = coAllGM;
                 dst = outCo;
             }
-            uint32_t done = 0;
+            uint64_t done = 0;
             while (done < len) {
-                const uint32_t absByte = s + done;
-                const uint32_t row = absByte / rowB;
-                const uint32_t coff = absByte - row * rowB;
-                const uint32_t t = row / L.mAll;
-                const uint32_t rowInB = row - t * L.mAll;
-                const uint32_t take = ((coff + (len - done) <= rowB) ? (len - done)
+                const uint64_t absByte = s + done;
+                const uint64_t row = absByte / rowB;
+                const uint32_t coff = static_cast<uint32_t>(absByte - row * rowB);
+                const uint32_t t = static_cast<uint32_t>(row / L.mAll);
+                const uint32_t rowInB = static_cast<uint32_t>(row - t * L.mAll);
+                const uint64_t take = ((coff + (len - done) <= rowB) ? (len - done)
                                                                      : (rowB - coff));
-                const uint32_t takeE = take / esz;
+                const uint32_t takeE = static_cast<uint32_t>(take / esz);
                 const uint32_t coffE = coff / esz;
                 const uint32_t slot = (plane < 4) ? t : (t + 1);
                 const uint32_t live = (t < seqLenMax) ? 1u : 0u;
-                const uint32_t wsRow = slot * L.mAll + rowInB;
+                const uint64_t wsRow = static_cast<uint64_t>(slot) * L.mAll + rowInB;
                 for (uint32_t i = 0; i < takeE; ++i) {
-                    const uint32_t wsOff = (plane < 4)
+                    const uint64_t wsOff = (plane < 4)
                                                ? (wsRow * fwd::GATES * hid + plane * hid +
                                                   coffE + i)
                                                : (wsRow * hid + coffE + i);
@@ -513,7 +515,7 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
                                    ? (srcIsF32 ? static_cast<T>(cAllGM.GetValue(wsOff))
                                                : src.GetValue(wsOff))
                                    : static_cast<T>(0);
-                    buf.SetValue(done / esz + i, v);
+                    buf.SetValue(static_cast<uint32_t>(done / esz) + i, v);
                 }
                 done += take;
             }
