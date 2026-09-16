@@ -224,7 +224,7 @@ int main()
                                      0.0);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    // 3. 调用CANN算子库API，需要修改为具体的Api名称
+    // 3. 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
 
@@ -254,7 +254,7 @@ int main()
 
     PrintOutResult(outputShape, &outputDeviceAddr);
 
-    // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+    // 6. 释放aclTensor和aclTensorList，需要根据具体API的接口定义修改
     aclDestroyTensor(input);
     aclDestroyTensorList(params);
     aclDestroyTensor(output);
