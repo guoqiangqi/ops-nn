@@ -50,6 +50,7 @@ TILING_DATA_FIELD_DEF(uint64_t, mPerCore);
 TILING_DATA_FIELD_DEF(float, avgFactor);
 TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(uint32_t, isNddma);
+TILING_DATA_FIELD_DEF(uint64_t, rowsPerLoop);
 END_TILING_DATA_DEF;
 
 constexpr uint32_t TILING_TYPE_NORMAL = 0;
@@ -58,6 +59,7 @@ constexpr uint32_t TILING_TYPE_MAGIC_AND_WONDERFUL = 2;
 constexpr uint32_t TILING_TYPE_HIGN_PERFORMANCE = 3;
 constexpr uint32_t TILING_OFFSET_REGBASE = 100;
 constexpr uint64_t TILING_KEY_UNRUN = 199;
+constexpr uint64_t TILING_KEY_REDUCE_EMPTY = 8200;
 
 constexpr uint64_t MIGIC_AND_WONDERFUL_BYTES = 128;
 
@@ -73,6 +75,7 @@ REGISTER_TILING_DATA_CLASS(AddRmsNormCast_101, AddRmsNormCastRegbaseTilingData)
 REGISTER_TILING_DATA_CLASS(AddRmsNormCast_102, AddRmsNormCastRegbaseTilingData)
 REGISTER_TILING_DATA_CLASS(AddRmsNormCast_103, AddRmsNormCastRegbaseTilingData)
 REGISTER_TILING_DATA_CLASS(AddRmsNormCast_199, AddRmsNormCastRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormCast_8200, AddRmsNormCastRegbaseTilingData)
 
 struct AddRmsNormCastRegbaseTilingParams {
     // Platform
@@ -106,6 +109,8 @@ struct AddRmsNormCastRegbaseTilingParams {
     float avgFactor{0};
     bool needGetCompileInfo{false};
     bool needRun{true};
+    bool isReduceEmpty{false};
+    uint64_t rowsPerLoop{0};
     uint32_t isNddma{1};
 };
 

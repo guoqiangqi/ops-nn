@@ -124,6 +124,31 @@ bool AddRmsNormCastRegbaseTiling::CheckInputShapeValue()
         return false;
     };
 
+    // When the norm dims (covered by gamma) of x1 contain 0, rstd is the only valid output:
+    // one NaN is written per row, so its shape size must equal the row num of x1.
+    const gert::StorageShape* rstdShape = context_->GetOutputShape(RSTD_INDEX);
+    size_t x1DimNum = x1Shape->GetStorageShape().GetDimNum();
+    size_t gammaDimNum = gammaShape->GetStorageShape().GetDimNum();
+    bool normDimZero = false;
+    for (size_t i = x1DimNum - gammaDimNum; i < x1DimNum; i++) {
+        if (x1Shape->GetStorageShape().GetDim(i) == 0) {
+            normDimZero = true;
+            break;
+        }
+    }
+    if (normDimZero) {
+        uint64_t numM = 1;
+        for (size_t i = 0; i < x1DimNum - gammaDimNum; i++) {
+            numM *= x1Shape->GetStorageShape().GetDim(i);
+        }
+        OP_CHECK_IF(static_cast<uint64_t>(rstdShape->GetStorageShape().GetShapeSize()) != numM,
+                    OP_LOGE(nodeName.c_str(),
+                            "Shape size check invalid, rstd shape size is %lu, should be equal to the row num of x1 "
+                            "%lu when the norm dims of x1 are 0.",
+                            static_cast<uint64_t>(rstdShape->GetStorageShape().GetShapeSize()), numM),
+                    return false);
+    }
+
     return true;
 }
 
@@ -183,7 +208,12 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::SetInputParams()
     OP_CHECK_NULL_WITH_CONTEXT(context_, epsilon);
     tilingParams.epsilon = *epsilon;
     tilingParams.needRun = true;
-    if ((0 == numN) || (0 == numM)) {
+    // 空张量(reduce empty):归一化维为 0 且行数 > 0,仅需按行向 rstd 填 NaN,y1/y2/x 为空不写
+    if ((0 == numN) && (0 < numM)) {
+        tilingParams.isReduceEmpty = true;
+    }
+    // numM == 0: all outputs are empty, no need to run.
+    if (0 == numM) {
         tilingParams.needRun = false;
     }
     tilingParams.avgFactor = (0 == numN) ? 0.0f : 1.0f / static_cast<float>(numN);
@@ -369,6 +399,37 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::DoOpTiling()
         tilingParams.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     }
 
+    if (tilingParams.isReduceEmpty) {
+        // 空张量(reduce empty)兜底:把 rstd 当一维 numM 个 fp32,host 多核切分 + 定每循环元素数,
+        // kernel 侧按行填 NaN(Duplicate 一次、循环复用 buffer 搬出)
+        constexpr int64_t SINGLE_CORE_MIN_BYTES = 32 * 1024; // 每核活量不满 32KB 不单独开,封顶物理核数
+        int64_t rows = static_cast<int64_t>(tilingParams.numM);
+        int64_t blockNum =
+            (rows * static_cast<int64_t>(sizeof(float)) + SINGLE_CORE_MIN_BYTES - 1) / SINGLE_CORE_MIN_BYTES;
+        if (blockNum > static_cast<int64_t>(tilingParams.totalCoreNum)) {
+            blockNum = static_cast<int64_t>(tilingParams.totalCoreNum);
+        }
+        if (blockNum < 1) {
+            blockNum = 1;
+        }
+        tilingParams.usedCoreNum = static_cast<uint64_t>(blockNum);
+        tilingParams.mPerCore = static_cast<uint64_t>((rows + blockNum - 1) / blockNum);
+        tilingParams.mLastCore =
+            static_cast<uint64_t>(rows - (blockNum - 1) * static_cast<int64_t>(tilingParams.mPerCore));
+        int64_t perLoopMax = static_cast<int64_t>(tilingParams.maxUbSize) / static_cast<int64_t>(sizeof(float));
+        int64_t chunk = (perLoopMax < static_cast<int64_t>(tilingParams.mPerCore))
+                            ? perLoopMax
+                            : static_cast<int64_t>(tilingParams.mPerCore);
+        int64_t elemsPerBlock = static_cast<int64_t>(tilingParams.b32BlockNum);
+        int64_t rowsPerLoop = chunk / elemsPerBlock * elemsPerBlock;
+        if (rowsPerLoop < 1) {
+            rowsPerLoop = static_cast<int64_t>(tilingParams.mPerCore);
+        }
+        tilingParams.rowsPerLoop = static_cast<uint64_t>(rowsPerLoop);
+        SetTilingData();
+        return ge::GRAPH_SUCCESS;
+    }
+
     tilingParams.mPerCore = Ops::Base::CeilDiv(tilingParams.numM, tilingParams.totalCoreNum);
     tilingParams.usedCoreNum = Ops::Base::CeilDiv(tilingParams.numM, tilingParams.mPerCore);
     tilingParams.mLastCore = tilingParams.numM - (tilingParams.usedCoreNum - 1) * tilingParams.mPerCore;
@@ -405,6 +466,7 @@ void AddRmsNormCastRegbaseTiling::SetTilingData()
     tilingData.set_epsilon(tilingParams.epsilon);
     tilingData.set_avgFactor(tilingParams.avgFactor);
     tilingData.set_isNddma(tilingParams.isNddma);
+    tilingData.set_rowsPerLoop(tilingParams.rowsPerLoop);
 }
 
 void AddRmsNormCastRegbaseTiling::PrintTilingData()
@@ -467,6 +529,10 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::PostTiling()
 
 uint64_t AddRmsNormCastRegbaseTiling::GetTilingKey() const
 {
+    if (tilingParams.isReduceEmpty) {
+        OP_LOGI(nodeName.c_str(), "TilingKey is %lu.", TILING_KEY_REDUCE_EMPTY);
+        return TILING_KEY_REDUCE_EMPTY;
+    }
     uint64_t tilingKey = TILING_OFFSET_REGBASE;
     tilingKey += tilingParams.tilingType;
 
