@@ -26,7 +26,7 @@
 #include "log/log.h"
 #include "matmul/common/op_host/log_format_util.h"
 #include "quant_matmul_activation_quant.h"
-#include "quant_matmul_activation_quant_check.h"
+#include "quant_matmul_activation_quant_checker.h"
 #include "util/math_util.h"
 
 using namespace op;
@@ -366,7 +366,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // Step 1: 设置original_shape（必须在Contiguous之前）
+    // 在 Contiguous 之前保留输入的 original_shape。
     ret = PreProcessOriginalShape(params.x1, params.x1Scale, params.x2Scale);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
