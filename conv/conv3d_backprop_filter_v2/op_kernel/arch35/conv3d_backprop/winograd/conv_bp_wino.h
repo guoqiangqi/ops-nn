@@ -73,8 +73,11 @@ public:
         constexpr uint32_t singleShapeTileH = BlockConfig::SingleShapeTileH<TilingT>();
         uint32_t cuttableK = batch_ * Ops::Base::CeilDiv(tilesH_, singleShapeTileH);
 
-        // 可切k的话进行尾轮循环
-        auto blockIter = BlockIterator<BasicBlockIterDir, TilingT>::Create(cuttableK > 1, cout_, cin_);
+        // 可切k的话进行尾轮循环（★第十七轮 util 化：BlockIterator 单模板参 + SingleShape
+        // 改 Create 入参，取值与原 TilingT 模板静态量相同——运行时逻辑零变化）
+        auto blockIter = BlockIterator<BasicBlockIterDir>::Create(
+            cuttableK > 1, cout_, cin_, BlockConfig::SingleShapeCout<TilingT>(),
+            BlockConfig::SingleShapeCin<TilingT>());
 
         uint32_t watermarkResidentC = 0;
 
