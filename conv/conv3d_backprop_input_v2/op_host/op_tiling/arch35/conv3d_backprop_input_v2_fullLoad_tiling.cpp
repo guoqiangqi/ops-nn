@@ -184,9 +184,11 @@ void Conv3DDXV2FullLoadTiling::AdjustSingleCoreInfo(CoreTilingParams& coreParams
 
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
     uint64_t maxMCnt = Ops::Base::CeilDiv(hwI, coreParams.singleCoreM);
-    // 最重核开销 = 轮数 + 基本块数(等权)：一轮内多个基本块共享轮开销，仅按轮数会偏向mCnt=1把大M挤成
-    // 少轮多块(如32500列2轮×64块)，仅按块数会偏向小切块增加轮数、降低单块计算利用率，等权相加两者权衡
-    auto calcCoreCost = [this, &batchDepthGroupCnt, &nCnt, baseM, hwI](uint64_t taskM) -> uint64_t {
+    // 轮数边界：不大于初始方案(baseM切块)轮数的1.25倍，防止过碎的分核
+    uint64_t initRounds = Ops::Base::CeilDiv(batchDepthGroupCnt * maxMCnt * nCnt, static_cast<uint64_t>(coreNum_));
+    uint64_t roundsCap = initRounds + initRounds / 4;
+    // 最重核开销 = 轮数 + 基本块数(等权)
+    auto calcCoreCost = [this, &batchDepthGroupCnt, &nCnt, hwI, baseM](uint64_t taskM) -> uint64_t {
         uint64_t worstTasks = Ops::Base::CeilDiv(batchDepthGroupCnt * Ops::Base::CeilDiv(hwI, taskM) * nCnt,
                                                  static_cast<uint64_t>(coreNum_));
         return worstTasks * (1 + Ops::Base::CeilDiv(taskM, baseM));
@@ -200,6 +202,11 @@ void Conv3DDXV2FullLoadTiling::AdjustSingleCoreInfo(CoreTilingParams& coreParams
         uint64_t realTotalCnt = Ops::Base::CeilAlign(tmpTotalCnt, static_cast<uint64_t>(coreNum_));
         // 核间任务伦次拖尾影响不超过1.25倍，防止出现极端不均衡的分核，比如17*2=34轮任务分给32核
         if (tmpTotalCnt * static_cast<uint32_t>(5) < realTotalCnt * static_cast<uint32_t>(4)) {
+            continue;
+        }
+        // 轮数边界：不大于初始方案轮数的1.25倍
+        uint64_t tmpRounds = Ops::Base::CeilDiv(tmpTotalCnt, static_cast<uint64_t>(coreNum_));
+        if (tmpRounds > roundsCap) {
             continue;
         }
         uint64_t tmpCoreCost = calcCoreCost(tmpSingleCoreHWI);
