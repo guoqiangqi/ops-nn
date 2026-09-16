@@ -34,9 +34,17 @@
   norm_out = (x-\bar{x}) * rstd * gamma + beta
   $$
 
-  $$
-  out = round((norm_out/scales)+zero_points)
-  $$
+  - 当axis=-65535时，输出的计算公式如下：
+
+    $$
+    out = round((norm_out * scales)+zero_points)
+    $$
+
+  - 当axis≠65535时，输出的计算公式如下：
+
+    $$
+    out = round((norm_out/scales)+zero_points)
+    $$
 
 ## 参数说明
 
@@ -95,7 +103,7 @@
       <td>scales</td>
       <td>输入</td>
       <td>表示量化的缩放因子，对应公式中的`scales`。shape与`gamma`的shape保持一致。</td>
-      <td>FLOAT16、FLOAT32、BFLOAT16</td>
+      <td>FLOAT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -116,7 +124,7 @@
     <tr>
       <td>axis</td>
       <td>可选属性</td>
-      <td><ul><li>表示需要进行量化的element-wise轴，其他的轴做broadcast，指定的轴不能超过输入x的维度数。当前仅支持-1，传其他值均不生效。</li><li>默认值为-1。</li></ul></td>
+      <td><ul><li>表示静态量化处理scale的方法是乘法或除法。当axis为-65535时使用乘法，axis取其他值时使用除法。</li><li>默认值为-1。</li></ul></td>
       <td>INT</td>
       <td>-</td>
     </tr>
