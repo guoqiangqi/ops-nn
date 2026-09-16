@@ -55,7 +55,7 @@ template <typename T0, typename T1, typename TW, bool hasWeight, uint16_t segmen
 __simd_vf__ inline void QuantizeRoute1AndCollectAxis2MaxVf(
     __ubuf__ T1* yAddr, __ubuf__ T0* activationAddr, __ubuf__ float* invScaleAddr,
     __ubuf__ float* axis2MaxAddr, __ubuf__ TW* weightAddr, uint16_t rows, uint32_t activationStride,
-    uint32_t yStride, uint32_t invScaleStride)
+    uint32_t yStride, uint32_t invScaleStride, uint16_t firstRoute2Rows)
 {
     RegTensor<float> value;
     RegTensor<float> invScale;
@@ -68,19 +68,18 @@ __simd_vf__ inline void QuantizeRoute1AndCollectAxis2MaxVf(
 
     // segmentCount is selected outside the VF. Keep every segment's Max chain in
     // row order so the result is bit-identical for both 128- and 256-column tiles.
-    const uint16_t firstHalfRows = rows < 32 ? rows : 32;
     for (uint16_t segment = 0; segment < segmentCount; ++segment) {
         Duplicate(firstHalfMax, 0.0f, all);
         Duplicate(secondHalfMax, 0.0f, all);
         const uint32_t valueOffset = segment * SwigluGroupQuant::VL_FP32;
         const uint32_t scaleOffset = segment * 8;
-        for (uint16_t row = 0; row < firstHalfRows; ++row) {
+        for (uint16_t row = 0; row < firstRoute2Rows; ++row) {
             QuantizeRoute1SegmentAndUpdateMax<T0, T1, TW, hasWeight>(
                 value, invScale, absValue, firstHalfMax, weight, weightPacked, activationAddr, invScaleAddr,
                 weightAddr, yAddr, all, row * activationStride + valueOffset,
                 row * invScaleStride + scaleOffset, row * yStride + valueOffset, row);
         }
-        for (uint16_t row = 32; row < rows; ++row) {
+        for (uint16_t row = firstRoute2Rows; row < rows; ++row) {
             QuantizeRoute1SegmentAndUpdateMax<T0, T1, TW, hasWeight>(
                 value, invScale, absValue, secondHalfMax, weight, weightPacked, activationAddr, invScaleAddr,
                 weightAddr, yAddr, all, row * activationStride + valueOffset,
@@ -95,7 +94,8 @@ __simd_vf__ inline void QuantizeRoute1AndCollectAxis2MaxVf(
 template <typename T0, typename T1, typename TW, bool hasWeight>
 __aicore__ inline void QuantizeRoute1AndCollectAxis2Max(
     const LocalTensor<T1>& y, const LocalTensor<T0>& activation, const LocalTensor<float>& invScale,
-    const LocalTensor<float>& axis2Max, const LocalTensor<TW>& weight, uint16_t rows, uint32_t cols)
+    const LocalTensor<float>& axis2Max, const LocalTensor<TW>& weight, uint16_t rows, uint32_t cols,
+    uint16_t firstRoute2Rows)
 {
     const uint32_t activationStride = SwigluGroupQuant::RoundUp<T0>(cols);
     const uint32_t yStride = SwigluGroupQuant::RoundUp<T1>(cols);
@@ -105,13 +105,13 @@ __aicore__ inline void QuantizeRoute1AndCollectAxis2Max(
             (__ubuf__ T1*)y.GetPhyAddr(), (__ubuf__ T0*)activation.GetPhyAddr(),
             (__ubuf__ float*)invScale.GetPhyAddr(), (__ubuf__ float*)axis2Max.GetPhyAddr(),
             hasWeight ? (__ubuf__ TW*)weight.GetPhyAddr() : nullptr, rows, activationStride, yStride,
-            invScaleStride);
+            invScaleStride, firstRoute2Rows);
     } else {
         AscendC::VF_CALL<QuantizeRoute1AndCollectAxis2MaxVf<T0, T1, TW, hasWeight, 2>>(
             (__ubuf__ T1*)y.GetPhyAddr(), (__ubuf__ T0*)activation.GetPhyAddr(),
             (__ubuf__ float*)invScale.GetPhyAddr(), (__ubuf__ float*)axis2Max.GetPhyAddr(),
             hasWeight ? (__ubuf__ TW*)weight.GetPhyAddr() : nullptr, rows, activationStride, yStride,
-            invScaleStride);
+            invScaleStride, firstRoute2Rows);
     }
 }
 
