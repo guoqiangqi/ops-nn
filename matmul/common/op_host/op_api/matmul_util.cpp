@@ -47,6 +47,7 @@ static const int64_t MN_MULTI = 50;
 static const int64_t N_KEQAL1_LIMIT = 4000;
 static const int64_t MM_KEQAL1_LIMIT = 10000;
 static const size_t MM_DIM = 2;
+static const size_t MULTI_MUL_DIM_NUM = 2; // multi_mul仅支持2D * 2D矩阵
 static const int32_t INNER_AXIS = 1;
 static const int32_t OUTER_AXIS = 2;
 static const int64_t DIM_EQUAL_ONE = 1;
@@ -1600,7 +1601,8 @@ bool IsCapableForMultiMul(const aclTensor* self, const aclTensor* mat2, const ac
     if (self->IsEmpty() || mat2->IsEmpty()) {
         return false;
     }
-    if (self->GetViewShape().GetDimNum() != 2 || mat2->GetViewShape().GetDimNum() != 2) {
+    if (self->GetViewShape().GetDimNum() != MULTI_MUL_DIM_NUM ||
+        mat2->GetViewShape().GetDimNum() != MULTI_MUL_DIM_NUM) {
         return false;
     }
     if (self->GetStorageFormat() != op::Format::FORMAT_ND || mat2->GetStorageFormat() != op::Format::FORMAT_ND) {
