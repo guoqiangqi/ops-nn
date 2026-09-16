@@ -4069,6 +4069,16 @@
     <td>SyncBNTrainingUpdate算子用于更新在BatchNormTraining过程中的全局的均值。</td>
   </tr>
   <tr>
+    <td>norm</td>
+    <td><a href="../../norm/post_layer_norm/README.md">post_layer_norm</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>PostLayerNorm算子先按zoomScaleValue对残差输入res_in缩放并与主输入x相加，再沿最后一维做LayerNorm归一化和gamma/beta仿射变换输出result。</td>
+  </tr>
+  <tr>
     <td>optim</td>
     <td><a href="../../optim/advance_step/README.md">advance_step</a></td>
     <td>✓</td>
