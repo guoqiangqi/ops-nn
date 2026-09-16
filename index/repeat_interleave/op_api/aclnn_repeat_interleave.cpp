@@ -308,10 +308,14 @@ static const aclTensor* IntToTensor(int64_t repeats, aclOpExecutor* executor)
 }
 
 // 非连续视图输入走 SIMT 路径的判定:
-// 1. x 视图 stride 非连续; 2. 无零 stride(broadcast/expand 视图回退老路径);
-// 3. 维度不超过 4; 4. repeat 轴大小与 outputSize 在 int32 范围内(rowMap 为 int32 索引)
+// 1. SIMT kernel/tiling 仅存在于 ascend950(arch35), 其他 soc 回退物化路径;
+// 2. x 视图 stride 非连续; 3. 无零 stride(broadcast/expand 视图回退老路径);
+// 4. 维度不超过 4; 5. repeat 轴大小与 outputSize 在 int32 范围内(rowMap 为 int32 索引)
 static bool IsSimtNonContiguousPath(const aclTensor* self, int64_t axis, int64_t outputSize)
 {
+    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
+        return false;
+    }
     if (op::IsContiguous(self)) {
         return false;
     }
@@ -329,37 +333,6 @@ static bool IsSimtNonContiguousPath(const aclTensor* self, int64_t axis, int64_t
         }
     }
     return true;
-}
-
-// 非连续视图路径: 跳过 Contiguous 物化与 BOOL cast, 视图经 CreateView 直传
-// (tiling 检测到非连续视图后走 SIMT kernel, tiling key 301)
-static aclnnStatus RepeatInterleaveSimtPath(const aclTensor* self, const aclTensor* repeats, int64_t axis,
-                                            int64_t outputSize, aclTensor* out, uint64_t* workspaceSize,
-                                            aclOpExecutor** executor, UniqueExecutor& uniqueExecutor)
-{
-    // repeats 体积小, 保持连续; 0维统一转1维单元素
-    auto repeatsContiguous = l0op::Contiguous(repeats, uniqueExecutor.get());
-    CHECK_RET(repeatsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    if (GetTensorDimNum(repeatsContiguous) == 0) {
-        auto baseShape = getBaseShape(uniqueExecutor.get());
-        repeatsContiguous = l0op::BroadcastTo(repeatsContiguous, baseShape, uniqueExecutor.get());
-        CHECK_RET(repeatsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    }
-    // 视图直传: 保留 stride 信息直达 tiling; BOOL 走原始字节拷贝无需 cast
-    aclTensor* selfView = uniqueExecutor->CreateView(self, self->GetViewShape(), self->GetStorageShape(),
-                                                     self->GetViewStrides(), self->GetViewOffset());
-    CHECK_RET(selfView != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto repeatInterleaveOut = l0op::RepeatInterleave(selfView, repeatsContiguous, axis, outputSize,
-                                                      uniqueExecutor.get());
-    CHECK_RET(repeatInterleaveOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(CheckRepeatresOutShape(repeatInterleaveOut, out), ACLNN_ERR_PARAM_INVALID);
-
-    auto viewcopyResult = l0op::ViewCopy(repeatInterleaveOut, out, uniqueExecutor.get());
-    CHECK_RET(viewcopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
-    uniqueExecutor.ReleaseTo(executor);
-    return ACLNN_SUCCESS;
 }
 
 // 无dim, tensor repeats
@@ -594,31 +567,35 @@ aclnnStatus aclnnRepeatInterleaveWithDimGetWorkspaceSize(const aclTensor* self, 
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // 非连续视图输入: 跳过 Contiguous 物化, 直传 SIMT kernel
-    int64_t simtAxis = WrapDim(dim, GetTensorDimNum(self));
-    if (IsSimtNonContiguousPath(self, simtAxis, outputSize)) {
-        return RepeatInterleaveSimtPath(self, repeats, simtAxis, outputSize, out, workspaceSize, executor,
-                                        uniqueExecutor);
-    }
+    dim = WrapDim(dim, GetTensorDimNum(self)); // 将负数dim转为正数dim
 
-    auto selfContiguous = InitializeTensor(self, uniqueExecutor.get());
-    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // 非连续视图输入: 跳过 Contiguous 物化, 视图直传 SIMT kernel(tiling key 301/302)
+    bool isSimt = IsSimtNonContiguousPath(self, dim, outputSize);
+
+    const aclTensor* selfInput = nullptr;
+    bool needCast = false;
+    if (isSimt) {
+        // 视图直传: 保留 stride 信息直达 tiling; BOOL 走原始字节拷贝无需 cast
+        selfInput = uniqueExecutor->CreateView(self, self->GetViewShape(), self->GetStorageShape(),
+                                               self->GetViewStrides(), self->GetViewOffset());
+        CHECK_RET(selfInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    } else {
+        selfInput = InitializeTensor(self, uniqueExecutor.get());
+        CHECK_RET(selfInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        needCast = selfInput->GetDataType() == op::DataType::DT_BOOL;
+        selfInput = CastIfNeeded(selfInput, needCast, op::DataType::DT_INT8, uniqueExecutor.get());
+        CHECK_RET(selfInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
     auto repeatsContiguous = InitializeTensor(repeats, uniqueExecutor.get());
     CHECK_RET(repeatsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    bool needCast = selfContiguous->GetDataType() == op::DataType::DT_BOOL;
-    selfContiguous = CastIfNeeded(selfContiguous, needCast, op::DataType::DT_INT8, uniqueExecutor.get());
-    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    int64_t selfDimNum = GetTensorDimNum(self);
-    dim = WrapDim(dim, selfDimNum); // 将负数dim转为正数dim
-
+    // SIMT 为 ascend950 专属, V2 为 910B 专属, 平台互斥; 视图不进 V2
     const aclTensor* repeatInterleaveOut = nullptr;
-    if (IsRepeatInterleaveV2Support(selfContiguous, repeatsContiguous, dim, outputSize)) {
-        repeatInterleaveOut = l0op::RepeatInterleaveV2(selfContiguous, repeatsContiguous, dim, outputSize,
+    if (!isSimt && IsRepeatInterleaveV2Support(selfInput, repeatsContiguous, dim, outputSize)) {
+        repeatInterleaveOut = l0op::RepeatInterleaveV2(selfInput, repeatsContiguous, dim, outputSize,
                                                        uniqueExecutor.get());
     } else {
-        repeatInterleaveOut = l0op::RepeatInterleave(selfContiguous, repeatsContiguous, dim, outputSize,
+        repeatInterleaveOut = l0op::RepeatInterleave(selfInput, repeatsContiguous, dim, outputSize,
                                                      uniqueExecutor.get());
     }
     CHECK_RET(repeatInterleaveOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -731,34 +708,34 @@ aclnnStatus aclnnRepeatInterleaveIntWithDimGetWorkspaceSize(const aclTensor* sel
         return ACLNN_SUCCESS;
     }
 
-    // 非连续视图输入: 跳过 Contiguous 物化, 直传 SIMT kernel(int repeats 转 1 元素 tensor)
-    int64_t simtAxisInt = WrapDim(dim, GetTensorDimNum(self));
-    if (IsSimtNonContiguousPath(self, simtAxisInt, outputSize)) {
-        auto repeatsTensor = IntToTensor(repeats, uniqueExecutor.get());
-        CHECK_RET(repeatsTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        return RepeatInterleaveSimtPath(self, repeatsTensor, simtAxisInt, outputSize, out, workspaceSize, executor,
-                                        uniqueExecutor);
-    }
+    dim = WrapDim(dim, GetTensorDimNum(self));
 
-    auto selfContiguous = InitializeTensor(self, uniqueExecutor.get());
-    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // 非连续视图输入: 跳过 Contiguous 物化, 视图直传 SIMT kernel(tiling key 301/302)
+    bool isSimt = IsSimtNonContiguousPath(self, dim, outputSize);
+
+    const aclTensor* selfInput = nullptr;
+    bool needCast = false;
+    if (isSimt) {
+        // 视图直传: 保留 stride 信息直达 tiling; BOOL 走原始字节拷贝无需 cast
+        selfInput = uniqueExecutor->CreateView(self, self->GetViewShape(), self->GetStorageShape(),
+                                               self->GetViewStrides(), self->GetViewOffset());
+        CHECK_RET(selfInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    } else {
+        selfInput = InitializeTensor(self, uniqueExecutor.get());
+        CHECK_RET(selfInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        needCast = selfInput->GetDataType() == op::DataType::DT_BOOL;
+        selfInput = CastIfNeeded(selfInput, needCast, op::DataType::DT_INT8, uniqueExecutor.get());
+        CHECK_RET(selfInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
     auto repeatsTensor = IntToTensor(repeats, uniqueExecutor.get());
     CHECK_RET(repeatsTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    bool needCast = selfContiguous->GetDataType() == op::DataType::DT_BOOL;
-    selfContiguous = CastIfNeeded(selfContiguous, needCast, op::DataType::DT_INT8, uniqueExecutor.get());
-    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    int64_t selfDimNum = GetTensorDimNum(self);
-    dim = WrapDim(dim, selfDimNum);
-
+    // SIMT 为 ascend950 专属, V2 为 910B 专属, 平台互斥; 视图不进 V2
     const aclTensor* repeatInterleaveOut = nullptr;
-    if (IsRepeatInterleaveV2Support(selfContiguous, repeatsTensor, dim, outputSize)) {
-        repeatInterleaveOut = l0op::RepeatInterleaveV2(selfContiguous, repeatsTensor, dim, outputSize,
-                                                       uniqueExecutor.get());
+    if (!isSimt && IsRepeatInterleaveV2Support(selfInput, repeatsTensor, dim, outputSize)) {
+        repeatInterleaveOut = l0op::RepeatInterleaveV2(selfInput, repeatsTensor, dim, outputSize, uniqueExecutor.get());
     } else {
-        repeatInterleaveOut = l0op::RepeatInterleave(selfContiguous, repeatsTensor, dim, outputSize,
-                                                     uniqueExecutor.get());
+        repeatInterleaveOut = l0op::RepeatInterleave(selfInput, repeatsTensor, dim, outputSize, uniqueExecutor.get());
     }
     CHECK_RET(repeatInterleaveOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(CheckRepeatresOutShape(repeatInterleaveOut, out), ACLNN_ERR_PARAM_INVALID);

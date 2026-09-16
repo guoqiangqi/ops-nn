@@ -85,18 +85,19 @@
 
   <div class="node">
     <b>双入口</b>
-    <div class="code">ac569: aclnnRepeatInterleaveWithDimGetWorkspaceSize（tensor repeats）</div>
-    <div class="code">ac734 附近: aclnnRepeatInterleaveIntWithDimGetWorkspaceSize（int repeats → 转 tensor）</div>
-    <small>两者做同一件事：WrapDim 归一化 axis → 进入同一判定</small>
+    <div class="code">ac544: aclnnRepeatInterleaveWithDimGetWorkspaceSize（tensor repeats）</div>
+    <div class="code">ac681: aclnnRepeatInterleaveIntWithDimGetWorkspaceSize（int repeats → 转 tensor）</div>
+    <small>两者做同一件事：WrapDim 归一化 axis → isSimt 判断嵌入公共流程（无独立分支函数）</small>
   </div>
   <div class="arrow">↓</div>
 
   <div class="node decision">
-    <b>IsSimtNonContiguousPath</b> <span class="ln">ac311</span>
-    <div class="code">依次排除以下情况，任一命中 → 走老路径：</div>
+    <b>IsSimtNonContiguousPath</b> <span class="ln">ac314</span>
+    <div class="code">依次排除以下情况，任一命中 → isSimt=false 走老路径：</div>
     <ul class="steps">
+      <li>非 <code>NpuArch::DAV_3510</code> —— SIMT kernel/tiling 仅存在于 ascend950(arch35)，其他 soc 回退物化</li>
       <li><code>op::IsContiguous(self)</code> —— 连续输入（老路径本就高效）</li>
-      <li><code>dimNum &lt; 1</code></li>
+      <li><code>dimNum &lt; 1</code> 或 &gt; 4</li>
       <li><code>outputSize &gt; INT32_MAX</code> 或 视图 axis 维 &gt; INT32_MAX（rowMap 为 int32 索引）</li>
       <li>任一 viewStride == 0 —— broadcast/expand 视图（零 stride 读无法逐元素展开）</li>
     </ul>
@@ -105,15 +106,15 @@
   <div class="arrow">↓<span class="lbl yes">是：非连续视图</span></div>
 
   <div class="node">
-    <b>RepeatInterleaveSimtPath</b> <span class="ln">ac334</span> —— SIMT 专用前处理
+    <b>公共流程内的 isSimt 分支</b> —— 仅输入前处理与 V1/V2 选择分叉，其余两路共用
     <ul class="steps">
-      <li>repeats 本身体积小：仍走 <code>l0op::Contiguous</code> 保持连续 <span class="ln">ac339</span></li>
-      <li>0 维 repeats 统一 <code>BroadcastTo</code> 成 1 维单元素 <span class="ln">ac341</span></li>
-      <li><b>CreateView 视图直传</b>：视图形状 + storage 形状 + strides + offset 原样下发，<b>不做 Contiguous 物化</b> <span class="ln">ac347</span></li>
-      <li>BOOL 走原始字节拷贝，<b>不做 cast</b></li>
-      <li><code>l0op::RepeatInterleave</code> → <code>l0op::ViewCopy</code> 写出 → 计算并下发 workspace <span class="ln">ac350-359</span></li>
+      <li>isSimt=true：<b>CreateView 视图直传</b>——视图形状 + storage 形状 + strides + offset 原样下发，<b>不做 Contiguous 物化</b>；BOOL 走原始字节拷贝不 cast <span class="ln">ac579</span></li>
+      <li>isSimt=false：InitializeTensor 物化 + BOOL→INT8 cast（原流程不变）</li>
+      <li>repeats 两路共用 InitializeTensor（Contiguous + 0 维转 1 维单元素）</li>
+      <li>V1/V2 选择：<code>!isSimt &amp;&amp; IsRepeatInterleaveV2Support</code> —— SIMT(950) 与 V2(910B) 平台互斥，视图不进 V2（!isSimt 为显式不变量）</li>
+      <li>CheckRepeatresOutShape → ViewCopy 写出 → workspace 计算两路共用</li>
     </ul>
-    <div class="fine">老路径（对应分支）：<code>l0op::Contiguous(self)</code> 先物化一份连续拷贝（全量额外搬运 + 额外内存）→ 老 VF kernel</div>
+    <div class="fine">老路径（isSimt=false 分支）：<code>l0op::Contiguous(self)</code> 先物化一份连续拷贝（全量额外搬运 + 额外内存）→ 老 VF kernel</div>
   </div>
 </div>
 

@@ -190,10 +190,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(2048) inline void MainCopy(
 ## 10. 路由与回退规则
 
 ```
-aclnn 层（WithDim / IntWithDim 入口）:
-    x 非连续(IsContiguous==false) 且无零 stride 且 R ≤ INT32_MAX 且 M ≤ INT32_MAX
-        → CreateView 透传视图（不做 Contiguous、不做 BOOL cast），直接下发 RepeatInterleave
-    否则 → 老路径（Contiguous + VF kernel，tiling key 101/102/201/202）
+aclnn 层（WithDim / IntWithDim 入口, isSimt 嵌入公共流程, 无独立分支函数）:
+    门控 = DAV_3510(arch35) 且 x 非连续(IsContiguous==false) 且无零 stride 且 rank ≤ 4
+           且 R ≤ INT32_MAX 且 M ≤ INT32_MAX（IsSimtNonContiguousPath）
+    isSimt=true  → CreateView 透传视图（不做 Contiguous、不做 BOOL cast），下发 RepeatInterleave(V1)
+    isSimt=false → 原 Contiguous 物化 + BOOL cast 流程
+    V1/V2 选择   → !isSimt && IsRepeatInterleaveV2Support（SIMT 为 950 专属、V2 为 910B 专属，
+                   平台互斥；视图不进 V2，!isSimt 为显式不变量）
+    repeats 预处理(InitializeTensor)/形状校验/ViewCopy/收尾两路共用
 
 tiling 层（公共流程 TilingBaseClass::DoTiling 唯一, 非连续判断嵌入各阶段）:
     GetShapeAttrsInfo  → 共用解析(视图感知), 填 rank_/isView_/xStrides_
@@ -214,7 +218,7 @@ tiling 层（公共流程 TilingBaseClass::DoTiling 唯一, 非连续判断嵌�
 | `op_host/arch35/repeat_interleave_tiling_arch35.cpp` | 修改：入口仅构造 Norm 类走公共流程（无 SIMT 分流） |
 | `op_kernel/arch35/repeat_interleave_simt.h` | 新增：5 阶段 VF kernel |
 | `op_kernel/repeat_interleave_apt.cpp` | 修改：TILING_KEY 301 分支 |
-| `op_api/aclnn_repeat_interleave.cpp` | 修改：WithDim/IntWithDim 视图分支 |
+| `op_api/aclnn_repeat_interleave.cpp` | 修改：WithDim/IntWithDim 公共流程嵌入 isSimt 分支（视图直传 + V1/V2 短路 + DAV_3510 arch 门控） |
 | `tests/st/aclnnRepeatInterleaveWithDimNonContiguous/` | 新增：非连续 st 用例 |
 
 ## 12. 小 M UB 快速路径（层级 warp-scans + asc_shfl_up）— 已实施
