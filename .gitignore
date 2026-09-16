@@ -76,3 +76,6 @@ oat_reports/
 log/
 .claude/
 .opencode/
+
+# local python venv
+.venv_st/

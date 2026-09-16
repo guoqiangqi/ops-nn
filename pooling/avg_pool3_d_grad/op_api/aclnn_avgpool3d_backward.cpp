@@ -310,6 +310,8 @@ const aclTensor* TransGrad2CDHW(const aclTensor* gradOutput, aclOpExecutor* exec
     int64_t depth = gradShape.GetDim(gradDimNum - 3);
     int64_t height = gradShape.GetDim(gradDimNum - 2);
     int64_t weight = gradShape.GetDim(gradDimNum - 1);
+    OP_LOGD("TransGrad2CDHW: gradDimNum=%lu, mergeNC=%ld, depth=%ld, height=%ld, weight=%ld",
+            gradDimNum, mergeNC, depth, height, weight);
 
     uint32_t coreNum = GetCurrentPlatformInfo().GetVectorCoreNum();
     int64_t usedCoreNum = 1;
@@ -329,6 +331,8 @@ const aclTensor* TransGrad2CDHW(const aclTensor* gradOutput, aclOpExecutor* exec
         }
     }
     FVector<int64_t> reshapeVec = {usedCoreNum, mergeNC / usedCoreNum, depth, height, weight};
+    OP_LOGD("TransGrad2CDHW: usedCoreNum=%ld, reshapeVec=[%ld,%ld,%ld,%ld,%ld]",
+            usedCoreNum, reshapeVec[0], reshapeVec[1], reshapeVec[2], reshapeVec[3], reshapeVec[4]);
     aclIntArray* reshapeArray = executor->AllocIntArray(reshapeVec.data(), reshapeVec.size());
     CHECK_RET(reshapeArray != nullptr, nullptr);
     auto grad5hd = l0op::Reshape(gradOutput, reshapeArray, executor);
@@ -347,6 +351,8 @@ const aclTensor* TransOut2OrigShape(const aclTensor* result, const aclTensor* gr
     int64_t depth = resShape.GetDim(resDimNum - 3);
     int64_t height = resShape.GetDim(resDimNum - 2);
     int64_t weight = resShape.GetDim(resDimNum - 1);
+    OP_LOGD("TransOut2OrigShape: gradDimNum=%lu, resDimNum=%lu, num=%ld, channel=%ld, depth=%ld, height=%ld, weight=%ld",
+            gradDimNum, resDimNum, num, channel, depth, height, weight);
     FVector<int64_t> cdhwVec = {channel, depth, height, weight};
     FVector<int64_t> ncdhwVec = {num, channel, depth, height, weight};
     FVector<int64_t> reshapeVec = gradDimNum == static_cast<uint64_t>(CDHW_SHAPE) ? cdhwVec : ncdhwVec;
@@ -362,6 +368,9 @@ const aclTensor* CopyShape2OneDim(const aclTensor* self, aclOpExecutor* executor
     for (uint64_t i = 0; i < self->GetViewShape().GetDimNum(); i++) {
         shapeVec.push_back(self->GetViewShape().GetDim(i));
     }
+    OP_LOGD("CopyShape2OneDim: self shapeVec=[");
+    for (size_t i = 0; i < shapeVec.size(); i++) { OP_LOGD("%d%s", shapeVec[i], i + 1 < shapeVec.size() ? "," : ""); }
+    OP_LOGD("]");
     auto shapeCopy = executor->ConvertToTensor(shapeVec.data(), shapeVec.size(), DataType::DT_INT32);
     return shapeCopy;
 }
@@ -384,6 +393,19 @@ aclnnStatus aclnnAvgPool3dBackwardGetWorkspaceSize(const aclTensor* gradOutput, 
     // 固定写法，参数检查
     auto ret = CheckParams(gradOutput, self, kernelSize, stride, padding, output);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    {
+        auto gShape = gradOutput->GetViewShape();
+        auto sShape = self->GetViewShape();
+        auto oShape = output->GetViewShape();
+        OP_LOGD("aclnnAvgPool3dBackward input: gradOutput shape=[");
+        for (uint64_t i = 0; i < gShape.GetDimNum(); i++) { OP_LOGD("%ld%s", gShape.GetDim(i), i + 1 < gShape.GetDimNum() ? "," : ""); }
+        OP_LOGD("], self shape=[");
+        for (uint64_t i = 0; i < sShape.GetDimNum(); i++) { OP_LOGD("%ld%s", sShape.GetDim(i), i + 1 < sShape.GetDimNum() ? "," : ""); }
+        OP_LOGD("], output shape=[");
+        for (uint64_t i = 0; i < oShape.GetDimNum(); i++) { OP_LOGD("%ld%s", oShape.GetDim(i), i + 1 < oShape.GetDimNum() ? "," : ""); }
+        OP_LOGD("], ksize size=%lu, stride size=%lu, padding size=%lu, ceilMode=%d, countIncludePad=%d, divisorOverride=%ld",
+                kernelSize->Size(), stride->Size(), padding->Size(), ceilMode, countIncludePad, divisorOverride);
+    }
 
     if (gradOutput->IsEmpty()) {
         *workspaceSize = 0LU;
@@ -404,6 +426,10 @@ aclnnStatus aclnnAvgPool3dBackwardGetWorkspaceSize(const aclTensor* gradOutput, 
     const aclIntArray* stridesFill = std::get<1>(intArrayFill);
     const aclIntArray* padsFill = std::get<2>(intArrayFill);
     CHECK_RET(ksizeFill != nullptr && stridesFill != nullptr && padsFill != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    OP_LOGD("aclnnAvgPool3dBackward FillIntArray: ksizeFill=[%ld,%ld,%ld], stridesFill=[%ld,%ld,%ld], padsFill=[%ld,%ld,%ld]",
+            (*ksizeFill)[0], (*ksizeFill)[1], (*ksizeFill)[2],
+            (*stridesFill)[0], (*stridesFill)[1], (*stridesFill)[2],
+            (*padsFill)[0], (*padsFill)[1], (*padsFill)[2]);
     // 校验数值
     auto arrayRet = CheckArrayDataAvgPoolBackWard(ksizeFill, stridesFill, padsFill);
     CHECK_RET(arrayRet == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
@@ -414,13 +440,21 @@ aclnnStatus aclnnAvgPool3dBackwardGetWorkspaceSize(const aclTensor* gradOutput, 
     // gradoutput转成5维
     auto gradCDHW = TransGrad2CDHW(gradOutputContiguous, uniqueExecutor.get());
     CHECK_RET(gradCDHW != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    {
+        auto cdhwShape = gradCDHW->GetViewShape();
+        OP_LOGD("aclnnAvgPool3dBackward TransGrad2CDHW: shape=[");
+        for (uint64_t i = 0; i < cdhwShape.GetDimNum(); i++) { OP_LOGD("%ld%s", cdhwShape.GetDim(i), i + 1 < cdhwShape.GetDimNum() ? "," : ""); }
+        OP_LOGD("]");
+    }
 
     bool isOnlyT = ((*ksizeFill)[1] == (*stridesFill)[1] && (*ksizeFill)[1] == 1) &&
                    ((*ksizeFill)[2] == (*stridesFill)[2] && (*ksizeFill)[2] == 1);
     bool enableBlock = CheckEnableBlock(gradOutput);
+    bool isRegbase = Ops::NN::AclnnUtil::IsRegbase();
+    OP_LOGD("aclnnAvgPool3dBackward: isOnlyT=%d, enableBlock=%d, isRegbase=%d", isOnlyT, enableBlock, isRegbase);
 
     const aclTensor* gradTrans = gradCDHW;
-    if (!isOnlyT && !enableBlock) {
+    if (!isOnlyT && !enableBlock && !isRegbase) {
         // transdata to dhwnc
         std::vector<int64_t> transPreDim = {0, 2, 3, 4, 1};
         auto permPre = uniqueExecutor.get()->AllocIntArray(transPreDim.data(), transPreDim.size());
@@ -432,12 +466,13 @@ aclnnStatus aclnnAvgPool3dBackwardGetWorkspaceSize(const aclTensor* gradOutput, 
     const aclTensor* shapeOrigInput = CopyShape2OneDim(selfContiguous, uniqueExecutor.get());
     CHECK_RET(shapeOrigInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // 调用l0op
-    std::string dataFormat = (isOnlyT || enableBlock) ? NCDHW_FORMAT : NDHWC_FORMAT;
+    std::string dataFormat = (isOnlyT || enableBlock || isRegbase) ? NCDHW_FORMAT : NDHWC_FORMAT;
+    OP_LOGD("aclnnAvgPool3dBackward: dataFormat=%s, needTranspose=%d", dataFormat.c_str(), (!isOnlyT && !enableBlock && !isRegbase));
     auto avgPool3dBackwardResult = l0op::AvgPool3DGrad(selfContiguous, shapeOrigInput, gradTrans, ksizeFill,
                                                        stridesFill, padsFill, ceilMode, countIncludePad,
                                                        divisorOverride, dataFormat, uniqueExecutor.get());
     CHECK_RET(avgPool3dBackwardResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    if (!isOnlyT && !enableBlock) {
+    if (!isOnlyT && !enableBlock && !isRegbase) {
         // transdata to ncdhw
         std::vector<int64_t> transAfterDim = {0, 4, 1, 2, 3};
         auto permAfter = uniqueExecutor.get()->AllocIntArray(transAfterDim.data(), transAfterDim.size());
@@ -448,6 +483,12 @@ aclnnStatus aclnnAvgPool3dBackwardGetWorkspaceSize(const aclTensor* gradOutput, 
 
     avgPool3dBackwardResult = TransOut2OrigShape(avgPool3dBackwardResult, gradOutput, uniqueExecutor.get());
     CHECK_RET(avgPool3dBackwardResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    {
+        auto resShape = avgPool3dBackwardResult->GetViewShape();
+        OP_LOGD("aclnnAvgPool3dBackward TransOut2OrigShape: result shape=[");
+        for (uint64_t i = 0; i < resShape.GetDimNum(); i++) { OP_LOGD("%ld%s", resShape.GetDim(i), i + 1 < resShape.GetDimNum() ? "," : ""); }
+        OP_LOGD("]");
+    }
 
     // viewcopy
     auto viewCopyResult = l0op::ViewCopy(avgPool3dBackwardResult, output, uniqueExecutor.get());
