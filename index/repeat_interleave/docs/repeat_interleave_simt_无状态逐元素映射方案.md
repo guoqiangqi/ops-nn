@@ -119,7 +119,8 @@ tailCoreOutNum   = totalOut - formerCoreOutNum × (usedCoreNum - 1)
 - **核间偏移在 Init 时直接烘焙进 y 的 GM 地址**：`yGm_.SetGlobalBuffer(y + coreIdx × formerCoreOutNum)`，
   VF 内只用本核局部下标 `yGm[local]` 写出；全局编号 `out = outBase + local` 仅用于坐标分解；
 - 线程组按 `local = threadIdx.x; local += blockDim.x` 遍历本核区间（相邻线程写相邻地址）；
-- 每核线程数按 rank 选取（寄存器压力）：rank ≤ 3 → 2048，rank ≤ 5 → 1024，否则 512。
+- 每核线程数固定 2048（= LAUNCH_BOUND 上限）：kernel 侧寄存器预算由编译期 bound 决定，
+  运行时降线程数换不来寄存器、只会损失并行度（旧方案按 rank 三档 2048/1024/512 已废弃）。
 
 ## 7. tiling 阶段预计算的变量（全部随 tiling data 下发）
 
@@ -229,9 +230,9 @@ prefix 部分跨核零同步：
 
 ```
 ┌─ VF_A: SmallMPrefixExpand（每核独立，核内 3 次 asc_syncthreads）:
-│   ① 分块载入+寄存器归约（连续段，线程号序 = 元素序）
+│   ① 每线程 1 元素载入（threadNum=2048 恒 ≥ M，空线程 local=0）
 │   ② warp 内 5 轮 asc_shfl_up 扫描（纯寄存器，零 barrier）
-│   ③ 末 lane 写组总和 → 线程0 小扫描组基 → 各线程加基串行写 prefix
+│   ③ 末 lane 写组总和 → 线程0 小扫描组基 → 各线程 buf[t+1] = 组基 + inc 落 prefix
 │   ④ 行粒度发牌展开 rowMap（读 UB prefix，写 GM rowMap，同 §5 阶段4）
 └─ SyncAll                                    ← 全 kernel 仅此一次跨核同步（rowMap 需全员完成）
 VF_B: 主拷贝（不变，两路径共用）
@@ -243,28 +244,28 @@ VF_B: 主拷贝（不变，两路径共用）
 ### 12.3 核内层级 warp-scans 算法（CUB BLOCK_SCAN_WARP_SCANS 结构）
 
 ```cpp
-// ① 分块载入 + 寄存器归约: chunk = ⌈M/threadNum⌉（rank≤3 恒 1, rank>3 ≤ 4）
-//    线程 t 认领连续段 [t*chunk, min((t+1)*chunk, M)); 空段 local=0, 全员参与无分支
-uint64_t local = 0;
-for (j = lo; j < hi; j++) local += rep[j];            // GM→寄存器, isRepeatScalar 统一读 [0]
+// ① 每线程 1 个元素: 门控保证 M ≤ threadNum=2048（threadNum 固定 2048 后恒 chunk=1,
+//    旧版 chunk=⌈M/threadNum⌉ 连续段归约已随之删除）; 空线程 local=0, 全员参与扫描
+uint64_t local = (t < M) ? rep[t] : 0;                // GM→寄存器, isRepeatScalar 统一读 [0]
 // ② warp 内 Hillis-Steele: 5 轮 asc_shfl_up + lane>=d guard, 纯寄存器零 barrier
 uint64_t inc = local;
 for (d = 1; d < 32; d <<= 1)
     if (lane >= d) inc += asc_shfl_up(inc, d);        // int64 原生重载
 // ③ 末 lane 写组总和(inclusive 即组内总和) → 线程0 原位独占扫描 W ≤ 64 项 → 组基
-// ④ 各线程: 段基 = 组基 + (inc - local) —— 本 warp 内先于我的线程局部和, 全寄存器;
-//    串行写 prefix: running += rep[j]; buf[j+1] = running
-//    (buf[0]=0 由线程0补写; buf[M]=R 由末线程自然落笔; 值复读 GM, DCache 热)
+// ④ 各线程直接落 prefix: buf[t+1] = 组基 + inc —— inclusive 前缀和即到本元素为止的 prefix
+//    (段基视角: 段基 = 组基 + (inc − local), 落笔值 = 段基 + local, 两项相消);
+//    buf[0]=0 由线程0补写; buf[M]=R 由末线程自然落笔
 // ⑤ 行粒度发牌展开 rowMap: gid = threadIdx*coreNum + coreIdx, 区间 [buf[i], buf[i+1]) 填 i
 ```
 
 四个关键细节（实施时最易错处，均经 host 仿真验证）：
 
-1. **warp 扫的是"每线程段和"而非"每元素"**——partial warp/非 32 整除全部消解
-   （空段贡献 0），chunked 连续段映射使 threadNum=512 < M ≤ 2048 同样成立；
-2. **段必须按线程号连续切**（lane 序 = 元素序），warp 间才能直接用"前缀 warp 总和"作基；
-3. **段基 = 组基 + (inc − local)**，漏掉后半项是本方案特有 bug（仿真首轮即捕获：
-   M=2 时 prefix[2] 少加 rep[0]）——"加到自己的扫描结果上"的准确含义；
+1. **warp 扫的是"每线程 1 个元素"**——partial warp/非 32 整除全部消解（空线程贡献 0）；
+   旧版"每线程连续段"（chunk = ⌈M/threadNum⌉）在 threadNum 三档时代存在，
+   threadNum 固定 2048 后 chunk 恒为 1，已特化删除（门控 `min(UB_MAX, threadNum)` 保不变式）；
+2. **线程号序 = 元素序**（lane t 对应元素 t），warp 间才能直接用"前缀 warp 总和"作基；
+3. **落笔值 = 组基 + inc**（即"段基 + local"，段基漏加 inc−local 项是仿真首轮捕获的 bug：
+   M=2 时 prefix[2] 少加 rep[0]——特化后该 bug 类随串行段一起消失）；
 4. **barrier 精确计数：核内 3 次 asc_syncthreads**（③组总和后 / ④组基后 / ⑤prefix写完后）。
 
 ### 12.4 同构回退项（未实施，留作真机异常时的逃生舱）
@@ -278,11 +279,12 @@ for (d = 1; d < 32; d <<= 1)
 
 ### 12.5 门控与边界
 
-- 门控（tiling `CalcSmallMPartition`）：`repeatAxisSize ≤ 2048`（SMALL_M_PREFIX_UB_MAX）且
+- 门控（tiling `CalcSmallMPartition`）：`repeatAxisSize ≤ min(2048, threadNum)`
+  （SMALL_M_PREFIX_UB_MAX 与"每线程 1 元素"不变式）且
   `(M+1+W)×8B + 256B ≤ ubSize_`；经 `prefixInUb`/`ubPrefixN`(=M+1) 下发，
   PostTiling 两条路径均显式 set（大 M 置 0，防未初始化值进 kernel）；
 - 该路径 workspace 只申请 rowMap；isRepeatScalar 统一读 repeats[0]；
-- M=1：chunk=1 仅线程 0 有活，其余 local=0 参与扫描，成立；
+- M=1：仅线程 0 有活，其余 local=0 参与扫描，成立；
 - **st 用例**：现有用例 M 全 ≤ 2048 走新路径，id 14（M=5000）保五阶段路径覆盖。
 
 ### 12.6 与各扫描方案对照（M = 2048，threadNum = 2048）
@@ -306,4 +308,17 @@ warp 原语经编译级验证可用后，层级 warp-scans 即最优（曾担心
   （rank/axis/形状/strides 穷举），共 **1836 用例全过**（首轮捕获段基漏加 bug，见 12.3 细节3）；
 - 构建：`build.sh --pkg --soc=ascend950` 全过（ophost/binary/package），asc_shfl_up
   在真实 kernel 构建链中编译通过；
-- 真机 st：15 用例待跑（14 例走新路径 + id 14 大 M 走五阶段）。
+- 真机 st：15 用例待跑（14 例走新路径 + id 14 大 M 走五阶段）；
+- 2026-09 追记：threadNum 三档改固定 2048（寄存器预算由编译期 LAUNCH_BOUND 决定，
+  运行时降线程换不来寄存器）→ 小 M 恒 chunk=1，①⑤ 特化为每线程 1 元素（串行段删除，
+  落笔简化为 buf[t+1]=组基+inc）；门控加 min(SMALL_M_PREFIX_UB_MAX, threadNum)；
+  仿真移植后重跑 **1720 用例全过**。曾评估 UB rowMap（各核冗余、可去掉唯一 SyncAll），
+  因 rowMap 大小由 R（输出轴长，上限 INT32_MAX）而非 M 决定、UB 装不下一般情形而放弃。
+
+### 12.8 备忘：扩展步骤同构收敛（未实施，以后再说）
+
+`ExpandRowMap`（阶段4，k:127）与 `SmallMPrefixExpand` ⑥（k:197）是同一条行粒度发牌算法
+（gid = t×coreNum+coreIdx 交错认领 + 区间填值 + r<totalRepeatSum 越界防御），唯一差别是
+prefix 读地址空间：大M 读 GM（M>2048 装不进 UB），小M 读本核 UB（冗余驻留）。可抽
+`__simt_callee__` inline helper（双 prefix 指针 + flag，两处调用），gid 认领逻辑单一事实源，
+约 12 行去重；代价是重构已验证代码，故暂缓。

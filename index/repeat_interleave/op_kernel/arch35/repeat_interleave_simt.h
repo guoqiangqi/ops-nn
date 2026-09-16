@@ -144,8 +144,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInter
 
 /*!
  * \brief 小M快速路径(M ≤ 2048): 层级 warp-scans 核内前缀和 + rowMap 展开单 VF 融合。
- *        每线程寄存器归约自己连续段(local) → warp 内 5 轮 asc_shfl_up 扫描(纯寄存器零 barrier) →
- *        末 lane 写组总和 → 线程0 小扫描组基 → 各线程"段基 = warp基 + inc - local"串行写 prefix →
+ *        每线程 1 个元素(threadNum=2048 恒 ≥ M) → warp 内 5 轮 asc_shfl_up 扫描(纯寄存器零 barrier) →
+ *        末 lane 写组总和 → 线程0 小扫描组基 → 各线程 buf[t+1] = warp基 + inc 直接落 prefix →
  *        行粒度发牌展开 rowMap。prefix 每核冗余驻留 UB, 全程核内 3 次 asc_syncthreads 无跨核依赖,
  *        详见 docs/repeat_interleave_simt_无状态逐元素映射方案.md §12
  */
@@ -156,13 +156,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInter
 {
     uint64_t t = static_cast<uint64_t>(threadIdx.x);
     uint64_t warpNum = (threadNum + SIMT_WARP_SIZE - 1) / SIMT_WARP_SIZE;
-    // ① 分块载入 + 寄存器归约(连续段, 线程号序 = 元素序; 空段 local=0, 全员参与无分支)
-    uint64_t chunk = (repeatAxisSize + threadNum - 1) / threadNum;
-    uint64_t lo = t * chunk;
-    uint64_t hi = (lo + chunk < repeatAxisSize) ? lo + chunk : repeatAxisSize;
+    // ① 每线程 1 个元素(门控保证 M ≤ threadNum, 恒 chunk=1); 空线程 local=0 全员参与扫描
     uint64_t local = 0;
-    for (uint64_t j = lo; j < hi; j++) {
-        local += isRepeatScalar != 0 ? static_cast<uint64_t>(repeatsGm[0]) : static_cast<uint64_t>(repeatsGm[j]);
+    if (t < repeatAxisSize) {
+        local = isRepeatScalar != 0 ? static_cast<uint64_t>(repeatsGm[0]) : static_cast<uint64_t>(repeatsGm[t]);
     }
     // ② warp 内 Hillis-Steele: 5 轮 asc_shfl_up + lane>=d guard, 纯寄存器零 barrier
     uint64_t lane = t & static_cast<uint64_t>(SIMT_WARP_SIZE - 1);
@@ -188,15 +185,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInter
         }
     }
     asc_syncthreads();
-    // ⑤ 各线程: 段基 = warp基 + 本warp内先于我的线程局部和(inc - local, 全寄存器);
-    //           值复读 GM(DCache 热); buf[0] 由线程0补, buf[M]=R 由末线程自然落笔
-    uint64_t running = static_cast<uint64_t>(groupSums[t / SIMT_WARP_SIZE]) + inc - local;
+    // ⑤ buf[t+1] = warp基 + inc: 本线程 inclusive 前缀和即到本元素为止的 prefix;
+    //     buf[0] 由线程0补, buf[M]=R 由末线程自然落笔
     if (t == 0) {
         buf[0] = 0;
     }
-    for (uint64_t j = lo; j < hi; j++) {
-        running += isRepeatScalar != 0 ? static_cast<uint64_t>(repeatsGm[0]) : static_cast<uint64_t>(repeatsGm[j]);
-        buf[j + 1] = static_cast<int64_t>(running);
+    if (t < repeatAxisSize) {
+        buf[t + 1] = static_cast<int64_t>(static_cast<uint64_t>(groupSums[t / SIMT_WARP_SIZE]) + inc);
     }
     asc_syncthreads();
     // ⑥ 行粒度发牌展开 rowMap(读 UB prefix, 与大M路径 ExpandRowMap 同构)

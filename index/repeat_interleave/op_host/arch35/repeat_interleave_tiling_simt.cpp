@@ -30,10 +30,6 @@ constexpr int64_t SCAN_CHUNK_MAX = 4096;
 constexpr int64_t INT32_MAX_BOUND = 2147483647;
 constexpr int64_t ALIGN_32 = 32;
 constexpr int64_t THREAD_NUM_MAX = 2048;
-constexpr int64_t THREAD_NUM_MID = 1024;
-constexpr int64_t THREAD_NUM_MIN = 512;
-constexpr int64_t RANK_MID = 5;
-constexpr int64_t RANK_SMALL = 3;
 // 小M快速路径: prefix 冗余驻留 UB 的 M 上限(见方案一文档 §12)
 constexpr int64_t SMALL_M_PREFIX_UB_MAX = 2048;
 // warp 宽度(与 kernel 侧 SIMT_WARP_SIZE / 编译器内置 warpSize 一致)
@@ -169,14 +165,9 @@ void RepeatInterleaveTilingKernelSimt::CalcMainCopyPartition()
     for (int64_t k = 0; k < rank_; k++) {
         totalOutSize_ *= yShape_.GetDim(k);
     }
-    // 每核线程数按 rank 选取(寄存器压力), 上限受 LAUNCH_BOUND(2048) 约束
-    if (rank_ <= RANK_SMALL) {
-        threadNum_ = THREAD_NUM_MAX;
-    } else if (rank_ <= RANK_MID) {
-        threadNum_ = THREAD_NUM_MID;
-    } else {
-        threadNum_ = THREAD_NUM_MIN;
-    }
+    // 每核线程数固定 2048(即 LAUNCH_BOUND 上限): kernel 侧寄存器预算按编译期 bound 分配,
+    // 运行时降线程数换不来寄存器, 只会损失并行度
+    threadNum_ = THREAD_NUM_MAX;
     if (totalOutSize_ <= 0) {
         // 空: Single-core idle run, ensuring kernel SyncAll semantics
         usedCoreNum_ = 1;
@@ -201,9 +192,11 @@ void RepeatInterleaveTilingKernelSimt::CalcScanPartition()
 void RepeatInterleaveTilingKernelSimt::CalcSmallMPartition()
 {
     // 小M快速路径门控: prefix 每核冗余驻留 UB(buf M+1 项 + groupSums W 项), 见方案一文档 §12
+    // kernel 按每线程 1 元素实现, 需保证 M ≤ threadNum, 与 UB 容量上限取 min
     int64_t warpNum = (threadNum_ + SIMT_WARP_SIZE - 1) / SIMT_WARP_SIZE;
     int64_t ubNeed = (inputShape_.GetDim(axis_) + 1 + warpNum) * static_cast<int64_t>(sizeof(int64_t));
-    bool fitUb = (inputShape_.GetDim(axis_) <= SMALL_M_PREFIX_UB_MAX) && (ubNeed + SIMT_UB_RESERVED <= ubSize_);
+    bool fitUb = (inputShape_.GetDim(axis_) <= std::min(SMALL_M_PREFIX_UB_MAX, threadNum_)) &&
+                 (ubNeed + SIMT_UB_RESERVED <= ubSize_);
     prefixInUb_ = fitUb ? 1 : 0;
     ubPrefixN_ = fitUb ? (inputShape_.GetDim(axis_) + 1) : 0;
 }

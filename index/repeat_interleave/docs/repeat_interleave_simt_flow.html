@@ -142,7 +142,7 @@
     <ul class="steps">
       <li>校验：rank ∈ [1,8]，R 与 M ≤ INT32_MAX <span class="ln">ts:213-226</span></li>
       <li><code>CalcOutStrides</code>：输出行主序 strides（axis 维替换为 R）</li>
-      <li><code>CalcMainCopyPartition</code>：分核 former/used/tail + 按 rank 选 threadNum（≤3→2048, ≤5→1024, 否则 512）；空输出 guard</li>
+      <li><code>CalcMainCopyPartition</code>：分核 former/used/tail + threadNum 固定 2048（= LAUNCH_BOUND 上限，运行时降线程换不来寄存器）；空输出 guard</li>
       <li><code>CalcScanPartition</code>：G = min(4096, M)，chunkRows = ⌈M/G⌉，isRepeatScalar</li>
     </ul>
   </div>
@@ -197,12 +197,12 @@
       <div class="node">
         <b>SmallMPrefixExpand</b> <span class="ln">k:153</span> —— 核内层级 warp-scans 单 VF（<b>3 次 asc_syncthreads，无跨核依赖</b>）
         <ul class="steps">
-          <li>① 分块载入+寄存器归约：chunk=⌈M/tn⌉，连续段，线程号序=元素序；空段 local=0 <span class="ln">k:159</span></li>
-          <li>② warp 内 5 轮 <code>asc_shfl_up</code> Hillis-Steele（lane≥d guard），<b>纯寄存器零 barrier</b> <span class="ln">k:170</span></li>
-          <li>③ 末 lane 写组总和 groupSums[w] → <b>sync #1</b> <span class="ln">k:177</span></li>
-          <li>④ 线程0 原位独占扫描 W≤64 项 → 组基 → <b>sync #2</b> <span class="ln">k:181</span></li>
-          <li>⑤ 段基 = 组基 + inc − local；串行写 buf[j+1]；buf[0]=0 线程0补，buf[M]=R 自然落笔 → <b>sync #3</b> <span class="ln">k:191</span></li>
-          <li>⑥ 行粒度发牌展开 rowMap（读 UB prefix，写 GM） <span class="ln">k:202</span></li>
+          <li>① 每线程 1 元素载入（threadNum=2048 恒 ≥ M）；空线程 local=0 <span class="ln">k:159</span></li>
+          <li>② warp 内 5 轮 <code>asc_shfl_up</code> Hillis-Steele（lane≥d guard），<b>纯寄存器零 barrier</b> <span class="ln">k:167</span></li>
+          <li>③ 末 lane 写组总和 groupSums[w] → <b>sync #1</b> <span class="ln">k:174</span></li>
+          <li>④ 线程0 原位独占扫描 W≤64 项 → 组基 → <b>sync #2</b> <span class="ln">k:178</span></li>
+          <li>⑤ buf[t+1] = 组基 + inc 直接落 prefix；buf[0]=0 线程0补，buf[M]=R 自然落笔 → <b>sync #3</b> <span class="ln">k:188</span></li>
+          <li>⑥ 行粒度发牌展开 rowMap（读 UB prefix，写 GM） <span class="ln">k:197</span></li>
         </ul>
         <div class="fine">prefix 每核冗余驻留 UB（(M+1+W)×8B ≤ ~17KB），扫描部分跨核零同步；同构回退（shfl→UB ping-pong）见文档 §12.4</div>
       </div>
