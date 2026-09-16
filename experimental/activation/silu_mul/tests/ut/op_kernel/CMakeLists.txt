@@ -9,4 +9,8 @@
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     AddOpTestCase(silu_mul "ascend910B1" "" )
+    # ascend950 (arch35 / RegBase) kernel UT. Single soc+op case, default
+    # DTYPE_X=float (same scope as the 910b case above; multiple dtypes would
+    # collide on CMake target names, so keep one line).
+    AddOpTestCase(silu_mul "ascend950pr_9599" "-DDTYPE_X=float" )
 endif()
