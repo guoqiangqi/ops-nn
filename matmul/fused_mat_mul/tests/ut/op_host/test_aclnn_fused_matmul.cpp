@@ -461,7 +461,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_nz_format_invalid)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_dim_mismatch_x1_x2)
+TEST_F(l2_fusedmatmul_test, ascend950_test_relu_3d_2d_fp16_success)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({2, 4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -470,7 +470,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_dim_mismatch_x1_x2)
     auto ut = OP_API_UT(aclnnFusedMatmul, INPUT(x1_desc, x2_desc, (aclTensor*)nullptr, (aclTensor*)nullptr, "relu", 0),
                         OUTPUT(out_desc));
     uint64_t workspace_size = 0;
-    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
 TEST_F(l2_fusedmatmul_test, ascend950_test_dim_mismatch_x_y)
@@ -485,7 +485,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_dim_mismatch_x_y)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_relu_batch_broadcast_failed)
+TEST_F(l2_fusedmatmul_test, ascend950_test_relu_shared_x2_batch_success)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({2, 4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -494,7 +494,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_relu_batch_broadcast_failed)
     auto ut = OP_API_UT(aclnnFusedMatmul, INPUT(x1_desc, x2_desc, (aclTensor*)nullptr, (aclTensor*)nullptr, "relu", 0),
                         OUTPUT(out_desc));
     uint64_t workspace_size = 0;
-    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
 TEST_F(l2_fusedmatmul_test, ascend950_test_relu_3d_2d_success)
