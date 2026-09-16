@@ -44,7 +44,9 @@ constexpr int64_t SCALE_LAST_DIM = 2;
 char ROUND_RINT[] = "rint";
 char ROUND_FLOOR[] = "floor";
 char ROUND_ROUND[] = "round";
+char ROUND_INVALID[] = "xxx";
 char LAYOUT_TND[] = "TND";
+char LAYOUT_INVALID[] = "BSND";
 } // namespace
 
 class l2_cla_gate_quant_test : public testing::Test {
@@ -180,8 +182,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_dual_nullptr_optional_strings)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, (const char*)nullptr,
-                              static_cast<int64_t>(0), static_cast<int64_t>(36), (const char*)nullptr, true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, static_cast<char *>(nullptr),
+                              static_cast<int64_t>(0), static_cast<int64_t>(36), static_cast<char *>(nullptr), true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
@@ -622,8 +624,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_invalid_round_mode)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, "xxx", static_cast<int64_t>(1),
-                              static_cast<int64_t>(36), LAYOUT_TND, true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_INVALID,
+                              static_cast<int64_t>(1), static_cast<int64_t>(36), LAYOUT_TND, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
@@ -662,7 +664,7 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_invalid_input_attn_layout)
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
                         INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
-                              static_cast<int64_t>(36), "BSND", true),
+                              static_cast<int64_t>(36), LAYOUT_INVALID, true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);

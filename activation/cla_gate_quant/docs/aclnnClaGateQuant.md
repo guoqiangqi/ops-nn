@@ -35,11 +35,13 @@
     $$
 
     其中 $\sigma(x) = \dfrac{1}{1 + e^{-x}}$ 为Sigmoid函数。
+
   - CLA gate融合（逐token、逐head）：
 
     $$
     O_{t,n,d} = s_{g,t,n} \cdot O_{g,t,n,d} + s_{l,t,n} \cdot O_{l,t,n,d}
     $$
+
   - 量化前逻辑矩阵：
 
     $$
@@ -61,6 +63,7 @@
     $$
     P_i = cast\_to\_dst\_type(V_i/mxscale\_row, round\_mode), \space i\space from\space 1\space to\space 32
     $$
+
   - **Col-wise量化（T方向，仅dualAxisFlag=1）**：将X在T维度上按照32个数进行分组，一组32个数 $\{\{V_j\}_{j=1}^{32}\}$ 量化为 $\{mxscale\_col, \{P_j\}_{j=1}^{32}\}$
 
     $$
@@ -74,6 +77,7 @@
     $$
     P_j = cast\_to\_dst\_type(V_j/mxscale\_col, round\_mode), \space j\space from\space 1\space to\space 32
     $$
+
   - Row-wise量化后的$P_{i}$按对应的$V_{i}$的位置组成输出rowDataOut，mxscale\_row按对应的K维度上的分组组成输出rowScaleOut（每两个相邻分组的scale组成一对，存于最后一维，shape为[T, ceil(N*D/64), 2]，尾组不足两个时偶数pad填充0）。Col-wise量化后的$P_{j}$按对应的$V_{j}$的位置组成输出colDataOut，mxscale\_col按对应的T维度上的分组组成输出colScaleOut（shape为[ceil(T/64), N*D, 2]，同样偶数pad填充0）。
   - emax: 对应数据类型的最大正则数的指数位。
 
