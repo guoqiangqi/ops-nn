@@ -7,7 +7,7 @@
 #include "graph/operator_reg.h"
 
 namespace ge {
-REG_OP(SwigluBackwardGroupQuantWithDualAxis)
+REG_OP(SwigluGroupQuantBackward)
     .INPUT(grad_y, TensorType({DT_FLOAT16, DT_BF16}))
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(weight, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
@@ -23,6 +23,6 @@ REG_OP(SwigluBackwardGroupQuantWithDualAxis)
     .ATTR(bias, Float, 0.0f)
     .ATTR(quant_mode, Int, 1)
     .ATTR(dst_type, Int, 36)
-    .OP_END_FACTORY_REG(SwigluBackwardGroupQuantWithDualAxis)
+    .OP_END_FACTORY_REG(SwigluGroupQuantBackward)
 } // namespace ge
 #endif

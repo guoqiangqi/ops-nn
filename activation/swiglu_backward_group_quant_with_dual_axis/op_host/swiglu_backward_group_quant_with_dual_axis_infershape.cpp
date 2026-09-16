@@ -157,7 +157,7 @@ static ge::graphStatus InferDataType(gert::InferDataTypeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(SwigluBackwardGroupQuantWithDualAxis)
+IMPL_OP_INFERSHAPE(SwigluGroupQuantBackward)
     .InferShape(InferShape)
     .InferDataType(InferDataType);
 } // namespace ops

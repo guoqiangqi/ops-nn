@@ -5,7 +5,7 @@
 #include "swiglu_backward_group_quant_with_dual_axis_tilingdata.h"
 #include "swiglu_backward_group_quant_with_dual_axis_tiling_key.h"
 
-using namespace SwigluBackwardGroupQuantWithDualAxisOp;
+using namespace SwigluGroupQuantBackwardOp;
 
 #if (__NPU_ARCH__ == 3510)
 #define SAVE_MX_OVERFLOW_MODE() \
@@ -17,13 +17,19 @@ using namespace SwigluBackwardGroupQuantWithDualAxisOp;
 #define RESTORE_MX_OVERFLOW_MODE()
 #endif
 
+#ifdef DTYPE_WEIGHT
+#define SWIGLU_BACKWARD_WEIGHT_DTYPE DTYPE_WEIGHT
+#else
+#define SWIGLU_BACKWARD_WEIGHT_DTYPE DTYPE_X
+#endif
+
 #define INVOKE_SWIGLU_BACKWARD_GROUP_QUANT_WITH_DUAL_AXIS(mode, hasGroupIndex, hasWeight, hasClampLimit) \
     do {                                                                                                   \
         SAVE_MX_OVERFLOW_MODE();                                                                           \
-        GET_TILING_DATA_WITH_STRUCT(SwigluBackwardGroupQuantWithDualAxisMxTilingData, tilingData, tiling); \
+        GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantBackwardMxTilingData, tilingData, tiling); \
         AscendC::TPipe pipe;                                                                                \
-        SwigluBackwardGroupQuantWithDualAxisMx::SwigluBackwardGroupQuantWithDualAxisMxBase<                \
-            DTYPE_X, DTYPE_Y1, DTYPE_WEIGHT, mode, hasGroupIndex, hasWeight, hasClampLimit> op(             \
+        SwigluGroupQuantBackwardMx::SwigluGroupQuantBackwardMxBase<                \
+            DTYPE_X, DTYPE_Y1, SWIGLU_BACKWARD_WEIGHT_DTYPE, mode, hasGroupIndex, hasWeight, hasClampLimit> op(             \
                 &tilingData, &pipe);                                                                        \
         op.Init(x, gradY, weight, yOrigin, groupIndex, nullptr, gradWeight, y1, mxScale1, y2, mxScale2);   \
         op.Process();                                                                                       \
@@ -33,12 +39,12 @@ using namespace SwigluBackwardGroupQuantWithDualAxisOp;
 template <uint64_t mode = TPL_MODE_BLOCK, uint64_t quantMode = TPL_MX_MODE,
           uint64_t hasGroupIndex = TPL_NO_GROUP_INDEX, uint64_t hasWeight = TPL_NO_WEIGHT,
           uint64_t hasClampLimit = TPL_NO_CLAMP>
-__global__ __aicore__ void swiglu_backward_group_quant_with_dual_axis(
+__global__ __aicore__ void swiglu_group_quant_backward(
     GM_ADDR gradY, GM_ADDR x, GM_ADDR weight, GM_ADDR yOrigin, GM_ADDR groupIndex,
     GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2, GM_ADDR mxScale2, GM_ADDR gradWeight,
     GM_ADDR workspace, GM_ADDR tiling)
 {
     static_assert(quantMode == TPL_MX_MODE, "only MX mode is supported");
-    REGISTER_TILING_DEFAULT(SwigluBackwardGroupQuantWithDualAxisMxTilingData);
+    REGISTER_TILING_DEFAULT(SwigluGroupQuantBackwardMxTilingData);
     INVOKE_SWIGLU_BACKWARD_GROUP_QUANT_WITH_DUAL_AXIS(mode, hasGroupIndex, hasWeight, hasClampLimit);
 }

@@ -12,16 +12,16 @@ FP8_E5M2 = 35
 FP8_E4M3FN = 36
 
 
-class SwigluBackwardGroupQuantWithDualAxisOpBuilder(OpBuilder):
+class SwigluGroupDualQuantBackwardOpBuilder(OpBuilder):
     def __init__(self):
-        super().__init__("swiglu_backward_group_quant_with_dual_axis")
+        super().__init__("swiglu_group_dual_quant_backward")
 
     def sources(self):
         return [self.resolve_source("swiglu_backward_group_quant_with_dual_axis.cpp")]
 
     def schema(self):
         return (
-            "swiglu_backward_group_quant_with_dual_axis("
+            "swiglu_group_dual_quant_backward("
             "Tensor grad_y, Tensor x, *, Tensor? weight=None, Tensor? y_origin=None, "
             "Tensor? group_index=None, float clamp_limit=-1.0, float alpha=1.0, "
             "float bias=0.0, int quant_mode=1, int dst_type=36) -> Tensor[]"
@@ -65,12 +65,12 @@ class SwigluBackwardGroupQuantWithDualAxisOpBuilder(OpBuilder):
             return outputs
 
 
-builder = SwigluBackwardGroupQuantWithDualAxisOpBuilder()
+builder = SwigluGroupDualQuantBackwardOpBuilder()
 builder._ensure_initialized()
 
 
 @impl(get_as_library(), builder.name, "PrivateUse1")
-def _swiglu_backward_group_quant_with_dual_axis(
+def _swiglu_group_dual_quant_backward(
     grad_y: torch.Tensor,
     x: torch.Tensor,
     *,
@@ -84,13 +84,13 @@ def _swiglu_backward_group_quant_with_dual_axis(
     dst_type: int = 36,
 ) -> List[torch.Tensor]:
     module = builder.load()
-    return module.swiglu_backward_group_quant_with_dual_axis(
+    return module.swiglu_group_dual_quant_backward(
         grad_y, x, weight, y_origin, group_index,
         clamp_limit, alpha, bias, quant_mode, dst_type,
     )
 
 
-def swiglu_backward_group_quant_with_dual_axis(
+def swiglu_group_dual_quant_backward(
     grad_y: torch.Tensor,
     x: torch.Tensor,
     *,
@@ -103,7 +103,7 @@ def swiglu_backward_group_quant_with_dual_axis(
     quant_mode: int = 1,
     dst_type: int = 36,
 ) -> List[torch.Tensor]:
-    return torch.ops.cann_ops_nn.swiglu_backward_group_quant_with_dual_axis(
+    return torch.ops.cann_ops_nn.swiglu_group_dual_quant_backward(
         grad_y,
         x,
         weight=weight,

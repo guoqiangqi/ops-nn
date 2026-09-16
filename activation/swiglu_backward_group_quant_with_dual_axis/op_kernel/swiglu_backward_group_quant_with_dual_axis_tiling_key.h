@@ -16,9 +16,9 @@
 #define TPL_NO_CLAMP 0
 #define TPL_CLAMP 1
 
-namespace SwigluBackwardGroupQuantWithDualAxisOp {
+namespace SwigluGroupQuantBackwardOp {
 ASCENDC_TPL_ARGS_DECL(
-    SwigluBackwardGroupQuantWithDualAxis,
+    SwigluGroupQuantBackward,
     ASCENDC_TPL_UINT_DECL(mode, 1, ASCENDC_TPL_UI_LIST, TPL_MODE_ROTATE, TPL_MODE_BLOCK),
     ASCENDC_TPL_UINT_DECL(quantMode, 1, ASCENDC_TPL_UI_LIST, TPL_MX_MODE),
     ASCENDC_TPL_UINT_DECL(hasGroupIndex, 1, ASCENDC_TPL_UI_LIST, TPL_NO_GROUP_INDEX, TPL_GROUP_INDEX),
@@ -38,5 +38,5 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_UINT_SEL(hasGroupIndex, ASCENDC_TPL_UI_LIST, TPL_GROUP_INDEX),
         ASCENDC_TPL_UINT_SEL(hasWeight, ASCENDC_TPL_UI_LIST, TPL_NO_WEIGHT, TPL_WEIGHT),
         ASCENDC_TPL_UINT_SEL(hasClampLimit, ASCENDC_TPL_UI_LIST, TPL_NO_CLAMP, TPL_CLAMP)));
-} // namespace SwigluBackwardGroupQuantWithDualAxisOp
+} // namespace SwigluGroupQuantBackwardOp
 #endif

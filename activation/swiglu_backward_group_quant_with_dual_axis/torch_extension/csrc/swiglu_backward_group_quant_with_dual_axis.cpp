@@ -43,7 +43,7 @@ int64_t CheckGroups(const c10::optional<at::Tensor>& groupIndex, int64_t rows)
 }
 } // namespace
 
-std::vector<at::Tensor> swiglu_backward_group_quant_with_dual_axis(
+std::vector<at::Tensor> swiglu_group_dual_quant_backward(
     const at::Tensor& gradY,
     const at::Tensor& x,
     const c10::optional<at::Tensor>& weight,
@@ -130,7 +130,7 @@ std::vector<at::Tensor> swiglu_backward_group_quant_with_dual_axis(
     TensorWrapper scale1W = {scale1, ACL_FLOAT8_E8M0};
     TensorWrapper y2W = {y2, fp8AclType};
     TensorWrapper scale2W = {scale2, ACL_FLOAT8_E8M0};
-    ACLNN_CMD(aclnnSwigluBackwardGroupQuantWithDualAxis,
+    ACLNN_CMD(aclnnSwigluGroupQuantBackward,
               gradYC, xC, weightC, yOriginC, groupC, clampLimit, alpha, bias, quantMode, dstType,
               y1W, scale1W, y2W, scale2W, gradWeightOut);
 
@@ -144,7 +144,7 @@ std::vector<at::Tensor> swiglu_backward_group_quant_with_dual_axis(
 
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
 {
-    m.def("swiglu_backward_group_quant_with_dual_axis",
-          &cann_ops_nn::activation::swiglu_backward_group_quant_with_dual_axis,
-          "swiglu_backward_group_quant_with_dual_axis on NPU");
+    m.def("swiglu_group_dual_quant_backward",
+          &cann_ops_nn::activation::swiglu_group_dual_quant_backward,
+          "swiglu_group_dual_quant_backward on NPU");
 }
