@@ -231,6 +231,35 @@ L1=1,019,904 / 1,048,576 bytes
 CPU 仿真环境按 512 KiB L1 建模，会保守退化为 `hb=1, nwseg=1, chunkTotal=88`；
 测试分别钉住仿真几何与板侧 1 MiB 策略，避免把仿真资源上限误当成硬件策略。
 
+### L0C 双缓冲：conv1 的 fixpipe 和下一个子块的 mmad 同时在飞
+
+原来 conv1 一个 M 子块的账是「mmad… -> 排空 -> fixpipe -> 排空 -> 下一个子块的
+mmad」：`fixFree` 只有一个信用，L0C 只有一块。`a16w8_target` 上板量出来 fixpipe
+那条管 **9.14us 一点都没被盖住**（total 61.85us）。
+
+现在 conv1 的子块在**两个 L0C 槽**之间乒乓，`fixFree` / `fixReady` 各两个事件 ID：
+子块 i 的 fixpipe 在读槽 `i&1` 的同时，子块 i+1 已经可以往另一个槽发 mmad。
+CANN 自己的 conv2d_v2 就是这么做的（`conv_iterate_impl.h:907-910` 的
+`cl0PingPongFlag` + `L0C_HALF_SIZE`，由 `pBufferFlag & 0x04` 开关）。
+
+**只有装得下才开，装不下一个字节都不改**（`shape.h` 里的 `l0cStride`）：
+
+| | mMax1 被谁限住 | l0c1 = align16(mMax1)·align16(cout1) | |
+| :-- | :-- | --: | :-- |
+| `a16w8_target` | **L0A 一槽**（A 是 fp16，32 KiB 只装 512 个位置） | 512·64 = 32,768 | 两个槽刚好 = L0C，**开** |
+| `base` / `base_bias` / `wide1790` | L0C 自己 | 1024·64 = 65,536 | 装不下两个，**退回单缓冲** |
+
+所以这条路对目标 shape 是**免费**的 —— mMax 不动、M 分块数不动、一条指令都不多；
+而真机上原有的三条 int8/fp16 形状走的是单缓冲那一支，指令流逐字不变（kernel
+在循环之前永久扣住一个 `fixFree` 信用，把可用信用从 2 收回 1）。
+
+conv2 不乒乓：它的 `l0c2` 可以比一个槽更宽（`a16w8_target` 是 40,960 > 32,768），
+所以它仍然坐在槽 0、一次占掉**全部**槽的信用。它每个 chunk 只有一两条 fixpipe。
+
+`tests/ut/op_kernel` 里两条「1x1 超宽」形状分别钉住这两支 —— 加它们之前**整张表
+的 t1.n 全是 1**，「一个子块的 fixpipe 和下一个子块的 mmad 重叠」这件事一次都没
+被走到（`PickHb` 的代价函数总挑最小的 midRows，所以只有把图拉宽才切得出多个子块）。
+
 ## 实现要点
 
 ### 几何只有一份，而且算在 host 上

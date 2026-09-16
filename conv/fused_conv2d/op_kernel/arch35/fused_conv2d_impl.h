@@ -203,6 +203,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     const int l0bChunks2 = g.l0bChunks2;
     const int l0bChunkK2 = g.l0bChunkK2;
     const int tilesPerChunk2 = g.tilesPerChunk2;
+    const int l0cStride = g.l0cStride;
     const int xPlane = g.xPlane;
     const int yPlane = g.yPlane;
     const int yPlaneM = g.yPlaneM;
@@ -237,8 +238,13 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     DEvent<PIPE_MTE1, PIPE_M, false, EVID_L0READY1_A, EVID_L0READY1_B> l0Ready1;
     SEvent<PIPE_M, PIPE_MTE1, true, EVID_L0BFREE> l0bFree;
     SEvent<PIPE_MTE1, PIPE_M, false, EVID_L0BREADY> l0bReady;
-    SEvent<PIPE_FIX, PIPE_M, true, EVID_FIXFREE> fixFree;
-    SEvent<PIPE_M, PIPE_FIX, false, EVID_FIXREADY> fixReady;
+    // L0C 的两个信用 = 两个槽。一个槽从「本子块的第一条 mmad」占到「它的 fixpipe
+    // 读完」为止，所以 conv1 的子块 i 在占一个槽的同时，子块 i+1 已经可以在另一个
+    // 槽上发 mmad —— 这正是 fixpipe 那 9.14us 能被盖住的原因。
+    // g.l0cStride == 0（单缓冲、装不下两个槽）时下面会永久扣住一个信用，指令流
+    // 因此和这一笔之前逐字相同。
+    DEvent<PIPE_FIX, PIPE_M, true, EVID_FIXFREE, EVID_FIXFREE_B> fixFree;
+    DEvent<PIPE_M, PIPE_FIX, false, EVID_FIXREADY, EVID_FIXREADY_B> fixReady;
     SEvent<PIPE_MTE1, PIPE_FIX, true, EVID_MIDFREE> midFree;
     SEvent<PIPE_FIX, PIPE_MTE1, false, EVID_MIDREADY> midReady;
 
@@ -398,6 +404,18 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     // 里的 wait 次数随形状变，很容易是奇数，正是老写法会错的那种情形。
     int l0Slot = 0;
 
+    // L0C 的槽号。**每消费一个 fixFree 信用就 +1** —— DEvent 内部的 wait 计数正是
+    // 这样走的，两者的奇偶因此永远一致，槽号和事件 ID 一一对应。conv2 一次消费
+    // l0cSlots 个信用（双缓冲时是 2，偶数），所以它不会把这个对应关系错开。
+    const int l0cSlots = (l0cStride == 0) ? 1 : 2;
+    int l0cSlot = 0;
+    if (l0cSlots == 1) {
+        // 单缓冲：永久扣住一个信用，同一时刻只允许一个子块占着 L0C。
+        // 这一笔和循环之后那条 set 配对，DEvent 的析构仍然只需要排掉 2 个 preset。
+        fixFree.wait();
+        ++l0cSlot;
+    }
+
     for (int chunk = cLo; chunk < cHi; ++chunk) {
         if (chunk > cLo) {
             PipeBarrier<PIPE_ALL>();
@@ -492,6 +510,10 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             // fixpipe 的 mSize 都不要求 16 对齐（见 UT 的两条对齐探针）。
             const int m0_1 = S::TileRow0(bd.t1, ct);
             const int mCt = S::TileRows(bd.t1, ct);
+            // 本子块落在哪个 L0C 槽。信用要到下面第一条 mmad 之前才 wait —— 这里
+            // 只是把地址算出来，真正的先后由 fixFree 保证。单缓冲时 l0cStride = 0，
+            // 两个槽号指向同一块，和这一笔之前完全一样。
+            LocalTensor<AccT> l0c1t = l0c[(l0cSlot & 1) * l0cStride];
 
             for (int hc = 0; hc < l0bChunks1; ++hc) {
                 if (!w1Resident) {
@@ -566,15 +588,16 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                         // 对照 conv/common/op_kernel/arch35/conv_iterate_impl.h:356 / :359。
                         // 整个 K 只能初始化一次，所以条件是 hc == 0 && t == 0，不是 t == 0。
                         fixFree.wait();
+                        ++l0cSlot;
                         if (args.hasBias1) {
-                            MMAD_BIAS(l0c, l0a1.get(sl), l0b[kLocal * cout1A], bt.get(0), mCt, tileK1, cout1A,
+                            MMAD_BIAS(l0c1t, l0a1.get(sl), l0b[kLocal * cout1A], bt.get(0), mCt, tileK1, cout1A,
                                       fixShiftIn1);
                         } else {
-                            MMAD(l0c, l0a1.get(sl), l0b[kLocal * cout1A], mCt, tileK1, cout1A,
+                            MMAD(l0c1t, l0a1.get(sl), l0b[kLocal * cout1A], mCt, tileK1, cout1A,
                                  /*cmatrixInitVal*/ true, fixShiftIn1);
                         }
                     } else {
-                        MMAD(l0c, l0a1.get(sl), l0b[kLocal * cout1A], mCt, tileK1, cout1A, false, fixShiftIn1);
+                        MMAD(l0c1t, l0a1.get(sl), l0b[kLocal * cout1A], mCt, tileK1, cout1A, false, fixShiftIn1);
                     }
                     MmadBarrier();
                 }
@@ -588,13 +611,13 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             fixReady.set();
             fixReady.wait();
             if constexpr (C::NEEDS_Q1_TABLE) {
-                L0C2L1_VREQ8(mid[m0_1 * midC0], l0c, q1l1, mCt, cout1, midM, mCt,
+                L0C2L1_VREQ8(mid[m0_1 * midC0], l0c1t, q1l1, mCt, cout1, midM, mCt,
                               args.relu1, /*unitFlag*/ 0, /*nzStride*/ midM);
             } else if constexpr (MID_IS_FP16) {
                 // nzStride 传 midM（**不是** align16(midM)）：conv2 的 img2col 算出来的
                 // C1 跨距是 l1H*l1W = midReal*wSub = midM，两边必须是同一个数。
                 // midM 不是 16 的整数倍时这两者会差几个位置，那就是融合点错位。
-                L0C2L1_DEQF16(mid[m0_1 * midC0], l0c, mCt, cout1, midM, mCt, fixShiftOut1, args.relu1,
+                L0C2L1_DEQF16(mid[m0_1 * midC0], l0c1t, mCt, cout1, midM, mCt, fixShiftOut1, args.relu1,
                               /*unitFlag*/ 0, /*nzStride*/ midM);
             }
             fixFree.set();
@@ -702,7 +725,14 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                     l0Ready1.set();
                     l0Ready1.wait();
                     if (hc == 0 && t == 0) {
-                        fixFree.wait();
+                        // conv2 的一个子块可能比一个 L0C 槽还宽（l0c2 > l0cStride，
+                        // a16w8_target 就是 40,960 > 32,768），所以它坐在槽 0 上、
+                        // 一次占掉**全部**槽。顺带把 conv1 那两条 fixpipe 都等齐了 ——
+                        // 比 midReady 更强的一条边。
+                        for (int cr = 0; cr < l0cSlots; ++cr) {
+                            fixFree.wait();
+                            ++l0cSlot;
+                        }
                         if (args.hasBias2) {
                             MMAD_BIAS(l0c, l0a2.get(sl), l0b[kLocal * cout2A], bt.get(1), mQ, tileK2, cout2A,
                                       fixShiftIn2);
@@ -736,7 +766,9 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             } else {
                 L0C2GM_NZ2DN_VREQ8(y[yOff], l0c, q2l1, mQ, cout2, yPlaneM, mQ, args.relu2);
             }
-            fixFree.set();
+            for (int cr = 0; cr < l0cSlots; ++cr) {
+                fixFree.set();
+            }
         }
         }
         } // rep2
@@ -750,6 +782,9 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         AdvanceChunk(nchunk, nwseg, img, band, wg);
     }
 
+    if (l0cSlots == 1) {
+        fixFree.set(); // 归还循环之前扣住的那个信用
+    }
     l1Free0.set();
     l0Free0.set();
 }
