@@ -10,7 +10,7 @@
 
 /*!
  * \file quant_matmul_activation_quant_host_utils.h
- * \brief
+ * \brief Host utilities for quantized matmul activation quantization.
  */
 
 #ifndef QUANT_MATMUL_ACTIVATION_QUANT_HOST_UTILS_H
