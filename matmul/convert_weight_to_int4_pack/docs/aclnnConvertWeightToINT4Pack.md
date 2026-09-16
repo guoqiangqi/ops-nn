@@ -704,6 +704,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 
   ```Cpp
   #include <iostream>
+  #include <memory>
   #include <vector>
   #include "acl/acl.h"
   #include "aclnnop/aclnn_cast.h"
@@ -767,6 +768,10 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
   }
 
   // 创建4bit紧密排布（INT4/FLOAT4_E2M1）且存储格式为FRACTAL_NZ的aclTensor
+  // 逻辑shape按原始ND矩阵(k, n)传入；Ascend 950上NZ的storageShape为(ceil(n/16), ceil(k/16), 16, 16)，
+  // 每个分块为16*16个4bit数据（占128字节），device侧内存按storageShape的大小申请
+  // hostData为打包后的字节数据（2个4bit存放在1个int8中），仅拷贝hostData.size()个字节，
+  // 尾部对齐部分无需初始化，调用aclnnConvertWeightToINT4Pack后整块内存会被重写
   template <typename T>
   int CreateAclTensorNz(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
                         aclDataType dataType, aclTensor** tensor) {
@@ -819,49 +824,66 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     // INT4紧密排布后2个int4存放在1个int8中，host数据个数为weight元素个数的一半
     std::vector<int8_t> weightInt4PackHostData(k * n / 2, 0);
 
-    // 3. 创建x aclTensor（FP32）
+    // 3. 创建各输入输出aclTensor，aclTensor和device内存均由unique_ptr管理，任意路径退出时自动释放
+    // 创建x aclTensor（FP32）
     void* xDeviceAddr = nullptr;
     aclTensor* x = nullptr;
     ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> xTensorPtr(x, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> xDeviceAddrPtr(xDeviceAddr, aclrtFree);
     // 创建weight aclTensor（INT32）
     void* weightDeviceAddr = nullptr;
     aclTensor* weight = nullptr;
     ret = CreateAclTensor(weightHostData, weightShape, &weightDeviceAddr, aclDataType::ACL_INT32, &weight);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> weightTensorPtr(weight, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> weightDeviceAddrPtr(weightDeviceAddr, aclrtFree);
     // 创建weightInt4Pack aclTensor（INT4，FRACTAL_NZ），存放打包后的weight
     void* weightInt4PackDeviceAddr = nullptr;
     aclTensor* weightInt4Pack = nullptr;
     ret = CreateAclTensorNz(weightInt4PackHostData, weightInt4PackShape, &weightInt4PackDeviceAddr,
                             aclDataType::ACL_INT4, &weightInt4Pack);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> weightInt4PackTensorPtr(weightInt4Pack, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> weightInt4PackDeviceAddrPtr(weightInt4PackDeviceAddr, aclrtFree);
     // 创建antiquantScale aclTensor（FP32）
     void* antiquantScaleDeviceAddr = nullptr;
     aclTensor* antiquantScale = nullptr;
     ret = CreateAclTensor(antiquantScaleHostData, antiquantScaleShape, &antiquantScaleDeviceAddr,
                           aclDataType::ACL_FLOAT, &antiquantScale);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> antiquantScaleTensorPtr(antiquantScale, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> antiquantScaleDeviceAddrPtr(antiquantScaleDeviceAddr, aclrtFree);
     // 创建y aclTensor（FP32）
     void* yDeviceAddr = nullptr;
     aclTensor* y = nullptr;
     ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, aclDataType::ACL_FLOAT, &y);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> yTensorPtr(y, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> yDeviceAddrPtr(yDeviceAddr, aclrtFree);
     // 创建xFp16 aclTensor（FP16），matmul要求x与antiquantScale的数据类型一致
     void* xFp16DeviceAddr = nullptr;
     aclTensor* xFp16 = nullptr;
     ret = CreateAclTensor(xHostData, xShape, &xFp16DeviceAddr, aclDataType::ACL_FLOAT16, &xFp16);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> xFp16TensorPtr(xFp16, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> xFp16DeviceAddrPtr(xFp16DeviceAddr, aclrtFree);
     // 创建antiquantScaleFp16 aclTensor（FP16）
     void* antiquantScaleFp16DeviceAddr = nullptr;
     aclTensor* antiquantScaleFp16 = nullptr;
     ret = CreateAclTensor(antiquantScaleHostData, antiquantScaleShape, &antiquantScaleFp16DeviceAddr,
                           aclDataType::ACL_FLOAT16, &antiquantScaleFp16);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> antiquantScaleFp16TensorPtr(antiquantScaleFp16, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> antiquantScaleFp16DeviceAddrPtr(antiquantScaleFp16DeviceAddr, aclrtFree);
     // 创建yFp16 aclTensor（FP16），matmul的输出
     void* yFp16DeviceAddr = nullptr;
     aclTensor* yFp16 = nullptr;
     ret = CreateAclTensor(yHostData, yShape, &yFp16DeviceAddr, aclDataType::ACL_FLOAT16, &yFp16);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> yFp16TensorPtr(yFp16, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> yFp16DeviceAddrPtr(yFp16DeviceAddr, aclrtFree);
 
     // 4. 调用aclnnConvertWeightToINT4Pack，将INT32稀疏存储的weight转换为INT4紧密存储，
     // weightInt4Pack为FRACTAL_NZ格式时，算子内部同时完成ND到NZ的排布转换；该算子无需workspace
@@ -873,7 +895,8 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     ret = aclnnConvertWeightToINT4Pack(nullptr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvertWeightToINT4Pack failed. ERROR: %d\n", ret); return ret);
 
-    // 后续各算子按需申请workspace：第一段接口返回workspaceSize，第二段接口执行前申请、执行后释放
+    // 后续各算子按需申请workspace：第一段接口返回workspaceSize，第二段接口执行前申请，由unique_ptr自动释放
+    std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtr(nullptr, aclrtFree);
     void* workspaceAddr = nullptr;
 
     // 5. 调用aclnnCast，将x由FP32转为FP16
@@ -882,13 +905,12 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     if (workspaceSize > 0) {
       ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+      workspaceAddrPtr.reset(workspaceAddr);
     }
     ret = aclnnCast(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCast failed. ERROR: %d\n", ret); return ret);
-    if (workspaceAddr != nullptr) {
-      aclrtFree(workspaceAddr);
-      workspaceAddr = nullptr;
-    }
+    workspaceAddr = nullptr;
+    workspaceAddrPtr.reset();
 
     // 调用aclnnCast，将antiquantScale由FP32转为FP16
     ret = aclnnCastGetWorkspaceSize(antiquantScale, aclDataType::ACL_FLOAT16, antiquantScaleFp16, &workspaceSize,
@@ -897,13 +919,12 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     if (workspaceSize > 0) {
       ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+      workspaceAddrPtr.reset(workspaceAddr);
     }
     ret = aclnnCast(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCast failed. ERROR: %d\n", ret); return ret);
-    if (workspaceAddr != nullptr) {
-      aclrtFree(workspaceAddr);
-      workspaceAddr = nullptr;
-    }
+    workspaceAddr = nullptr;
+    workspaceAddrPtr.reset();
 
     // 6. 调用aclnnWeightQuantBatchMatmulNz执行伪量化matmul，antiquantGroupSize传0表示perchannel场景
     ret = aclnnWeightQuantBatchMatmulNzGetWorkspaceSize(xFp16, weightInt4Pack, antiquantScaleFp16, nullptr, nullptr,
@@ -913,13 +934,12 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     if (workspaceSize > 0) {
       ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+      workspaceAddrPtr.reset(workspaceAddr);
     }
     ret = aclnnWeightQuantBatchMatmulNz(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnWeightQuantBatchMatmulNz failed. ERROR: %d\n", ret); return ret);
-    if (workspaceAddr != nullptr) {
-      aclrtFree(workspaceAddr);
-      workspaceAddr = nullptr;
-    }
+    workspaceAddr = nullptr;
+    workspaceAddrPtr.reset();
 
     // 7. 调用aclnnCast，将输出由FP16转为FP32
     ret = aclnnCastGetWorkspaceSize(yFp16, aclDataType::ACL_FLOAT, y, &workspaceSize, &executor);
@@ -927,13 +947,12 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     if (workspaceSize > 0) {
       ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+      workspaceAddrPtr.reset(workspaceAddr);
     }
     ret = aclnnCast(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCast failed. ERROR: %d\n", ret); return ret);
-    if (workspaceAddr != nullptr) {
-      aclrtFree(workspaceAddr);
-      workspaceAddr = nullptr;
-    }
+    workspaceAddr = nullptr;
+    workspaceAddrPtr.reset();
 
     // 8.（固定写法）同步等待任务执行结束，将device侧结果拷贝至host侧并打印
     ret = aclrtSynchronizeStream(stream);
@@ -947,23 +966,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
       LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
     }
 
-    // 9.（固定写法）释放aclTensor和device侧资源
-    aclDestroyTensor(x);
-    aclDestroyTensor(weight);
-    aclDestroyTensor(weightInt4Pack);
-    aclDestroyTensor(antiquantScale);
-    aclDestroyTensor(y);
-    aclDestroyTensor(xFp16);
-    aclDestroyTensor(antiquantScaleFp16);
-    aclDestroyTensor(yFp16);
-    aclrtFree(xDeviceAddr);
-    aclrtFree(weightDeviceAddr);
-    aclrtFree(weightInt4PackDeviceAddr);
-    aclrtFree(antiquantScaleDeviceAddr);
-    aclrtFree(yDeviceAddr);
-    aclrtFree(xFp16DeviceAddr);
-    aclrtFree(antiquantScaleFp16DeviceAddr);
-    aclrtFree(yFp16DeviceAddr);
+    // 9.（固定写法）释放stream等资源，aclTensor和device内存已由unique_ptr自动释放
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
@@ -979,6 +982,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 
   ```Cpp
   #include <iostream>
+  #include <memory>
   #include <vector>
   #include "acl/acl.h"
   #include "aclnnop/aclnn_cast.h"
@@ -1100,43 +1104,58 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     // FLOAT4_E2M1紧密排布后2个fp4存放在1个int8中，host数据个数为weight元素个数的一半
     std::vector<int8_t> weightInt4PackHostData(k * n / 2, 0);
 
-    // 3. 创建x aclTensor（FP32）
+    // 3. 创建各输入输出aclTensor，aclTensor和device内存均由unique_ptr管理，任意路径退出时自动释放
+    // 创建x aclTensor（FP32）
     void* xDeviceAddr = nullptr;
     aclTensor* x = nullptr;
     ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> xTensorPtr(x, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> xDeviceAddrPtr(xDeviceAddr, aclrtFree);
     // 创建weight aclTensor（INT32）
     void* weightDeviceAddr = nullptr;
     aclTensor* weight = nullptr;
     ret = CreateAclTensor(weightHostData, weightShape, &weightDeviceAddr, aclDataType::ACL_FLOAT, &weight);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> weightTensorPtr(weight, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> weightDeviceAddrPtr(weightDeviceAddr, aclrtFree);
     // 创建weightInt4Pack aclTensor（FLOAT4_E2M1，FRACTAL_NZ），存放打包后的weight
     void* weightInt4PackDeviceAddr = nullptr;
     aclTensor* weightInt4Pack = nullptr;
     ret = CreateAclTensorNz(weightInt4PackHostData, weightInt4PackShape, &weightInt4PackDeviceAddr,
                             aclDataType::ACL_FLOAT4_E2M1, &weightInt4Pack);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> weightInt4PackTensorPtr(weightInt4Pack, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> weightInt4PackDeviceAddrPtr(weightInt4PackDeviceAddr, aclrtFree);
     // 创建antiquantScaleFp8 aclTensor（FLOAT8_E8M0），matmul直接使用，无需转换
     void* antiquantScaleFp8DeviceAddr = nullptr;
     aclTensor* antiquantScaleFp8 = nullptr;
     ret = CreateAclTensor(antiquantScaleHostData, antiquantScaleShape, &antiquantScaleFp8DeviceAddr,
                           aclDataType::ACL_FLOAT8_E8M0, &antiquantScaleFp8);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> antiquantScaleFp8TensorPtr(antiquantScaleFp8, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> antiquantScaleFp8DeviceAddrPtr(antiquantScaleFp8DeviceAddr, aclrtFree);
     // 创建y aclTensor（FP32）
     void* yDeviceAddr = nullptr;
     aclTensor* y = nullptr;
     ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, aclDataType::ACL_FLOAT, &y);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> yTensorPtr(y, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> yDeviceAddrPtr(yDeviceAddr, aclrtFree);
     // 创建xFp16 aclTensor（FP16），antiquantScale为FLOAT8_E8M0时x的数据类型支持FLOAT16
     void* xFp16DeviceAddr = nullptr;
     aclTensor* xFp16 = nullptr;
     ret = CreateAclTensor(xHostData, xShape, &xFp16DeviceAddr, aclDataType::ACL_FLOAT16, &xFp16);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> xFp16TensorPtr(xFp16, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> xFp16DeviceAddrPtr(xFp16DeviceAddr, aclrtFree);
     // 创建yFp16 aclTensor（FP16），matmul的输出
     void* yFp16DeviceAddr = nullptr;
     aclTensor* yFp16 = nullptr;
     ret = CreateAclTensor(yHostData, yShape, &yFp16DeviceAddr, aclDataType::ACL_FLOAT16, &yFp16);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> yFp16TensorPtr(yFp16, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> yFp16DeviceAddrPtr(yFp16DeviceAddr, aclrtFree);
 
     // 4. 调用aclnnConvertWeightToINT4Pack，将FLOAT稀疏存储的weight转换为FLOAT4_E2M1紧密存储，
     // weightInt4Pack为FRACTAL_NZ格式时，算子内部同时完成ND到NZ的排布转换；该算子无需workspace
@@ -1148,7 +1167,8 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     ret = aclnnConvertWeightToINT4Pack(nullptr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvertWeightToINT4Pack failed. ERROR: %d\n", ret); return ret);
 
-    // 后续各算子按需申请workspace：第一段接口返回workspaceSize，第二段接口执行前申请、执行后释放
+    // 后续各算子按需申请workspace：第一段接口返回workspaceSize，第二段接口执行前申请，由unique_ptr自动释放
+    std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtr(nullptr, aclrtFree);
     void* workspaceAddr = nullptr;
 
     // 5. 调用aclnnCast，将x由FP32转为FP16
@@ -1157,13 +1177,12 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     if (workspaceSize > 0) {
       ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+      workspaceAddrPtr.reset(workspaceAddr);
     }
     ret = aclnnCast(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCast failed. ERROR: %d\n", ret); return ret);
-    if (workspaceAddr != nullptr) {
-      aclrtFree(workspaceAddr);
-      workspaceAddr = nullptr;
-    }
+    workspaceAddr = nullptr;
+    workspaceAddrPtr.reset();
 
     // 5. 调用aclnnWeightQuantBatchMatmulNz执行伪量化matmul，antiquantGroupSize为pergroup场景的groupSize
     ret = aclnnWeightQuantBatchMatmulNzGetWorkspaceSize(xFp16, weightInt4Pack, antiquantScaleFp8, nullptr, nullptr,
@@ -1174,13 +1193,12 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     if (workspaceSize > 0) {
       ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+      workspaceAddrPtr.reset(workspaceAddr);
     }
     ret = aclnnWeightQuantBatchMatmulNz(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnWeightQuantBatchMatmulNz failed. ERROR: %d\n", ret); return ret);
-    if (workspaceAddr != nullptr) {
-      aclrtFree(workspaceAddr);
-      workspaceAddr = nullptr;
-    }
+    workspaceAddr = nullptr;
+    workspaceAddrPtr.reset();
 
     // 6. 调用aclnnCast，将输出由FP16转为FP32
     ret = aclnnCastGetWorkspaceSize(yFp16, aclDataType::ACL_FLOAT, y, &workspaceSize, &executor);
@@ -1188,13 +1206,12 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     if (workspaceSize > 0) {
       ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+      workspaceAddrPtr.reset(workspaceAddr);
     }
     ret = aclnnCast(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCast failed. ERROR: %d\n", ret); return ret);
-    if (workspaceAddr != nullptr) {
-      aclrtFree(workspaceAddr);
-      workspaceAddr = nullptr;
-    }
+    workspaceAddr = nullptr;
+    workspaceAddrPtr.reset();
 
     // 7.（固定写法）同步等待任务执行结束，将device侧结果拷贝至host侧并打印
     ret = aclrtSynchronizeStream(stream);
@@ -1208,21 +1225,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
       LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
     }
 
-    // 8.（固定写法）释放aclTensor和device侧资源
-    aclDestroyTensor(x);
-    aclDestroyTensor(weight);
-    aclDestroyTensor(weightInt4Pack);
-    aclDestroyTensor(antiquantScaleFp8);
-    aclDestroyTensor(y);
-    aclDestroyTensor(xFp16);
-    aclDestroyTensor(yFp16);
-    aclrtFree(xDeviceAddr);
-    aclrtFree(weightDeviceAddr);
-    aclrtFree(weightInt4PackDeviceAddr);
-    aclrtFree(antiquantScaleFp8DeviceAddr);
-    aclrtFree(yDeviceAddr);
-    aclrtFree(xFp16DeviceAddr);
-    aclrtFree(yFp16DeviceAddr);
+    // 8.（固定写法）释放stream等资源，aclTensor和device内存已由unique_ptr自动释放
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
