@@ -68,6 +68,11 @@ using MaxPool3DSmallKernelNameSpace::DoMulNCNdhwcFastDiv;
 constexpr int32_t BUFFER_NUM = 2;
 // Scatter 分发护栏用的 lane 头数（移植常量）
 constexpr int32_t DOUBLE_HEAD = 2;
+// 掩码安全上限: scatter链上的gather/scatter在(32,64)开区间部分掩码下行为异常
+// (硅上实证: 48挂/16与64过; chokepoint修复只救了输入侧gather,GradientAcc的
+// y-tile读改写仍部分掩码——穷举不可行,按≤32构造从根消灭危险区间)
+// 性能代价: scatter相位并发减半 ≈ e2e 10-20%; 同事后续可用受控实验找回
+constexpr int32_t SCATTER_MASK_SAFE_LANES = 32;
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 class MaxPool3DGradNDHWCBigKernel {
@@ -908,10 +913,11 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     // lane 容量护栏（一个 VReg = 64 个 b32 lane）：
     //  WC/HWC/DHWC 的 (空间批, C) lane 结构要求各乘积 <= 64，不满足回退简单分支。
     const uint32_t computeSizeFP32 = static_cast<uint32_t>(platform::GetVRegSize()) / sizeof(float);
+    const uint32_t computeSizeSafe = static_cast<uint32_t>(SCATTER_MASK_SAFE_LANES);
     const uint32_t cActualU32 = static_cast<uint32_t>(cOutputActual_);
-    const bool fitWC = cActualU32 > 0 && cActualU32 <= computeSizeFP32;
-    const bool fitHWC = fitWC && wConcurrentCount * cActualU32 <= computeSizeFP32;
-    const bool fitDHWC = fitHWC && hConcurrentCount * wConcurrentCount * cActualU32 <= computeSizeFP32;
+    const bool fitWC = cActualU32 > 0 && cActualU32 <= computeSizeSafe;
+    const bool fitHWC = fitWC && wConcurrentCount * cActualU32 <= computeSizeSafe;
+    const bool fitDHWC = fitHWC && hConcurrentCount * wConcurrentCount * cActualU32 <= computeSizeSafe;
 
     // 调试二分帽: ST 定位用. 0=全四级(默认); 1=禁Dhw2; 2=禁Dhw/Dhw2(压到Hw);
     // 3=全压到SingleLine. 确认某级有bug后, 与同事逐段对照该级实现.
@@ -971,7 +977,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     int32_t cOutputActual = static_cast<int32_t>(cOutputActual_);
     int32_t cActual = cOutputActual;
 
-    uint16_t computeSizeFP32 = V_REG_SIZE / sizeof(float);
+    uint16_t computeSizeFP32 = static_cast<uint16_t>(SCATTER_MASK_SAFE_LANES); // 掩码安全上限
     uint16_t cRepeatimes = static_cast<uint16_t>(cOutputActual / computeSizeFP32);
     uint16_t cRemain = static_cast<uint16_t>(cOutputActual - cRepeatimes * computeSizeFP32);
 
@@ -1101,7 +1107,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     wProBatchSize = (wProBatchSize > wArgmaxActual) ? static_cast<uint16_t>(wArgmaxActual) : wProBatchSize;
 
     uint32_t wFullBatchCount = static_cast<uint32_t>(wArgmaxActual) / wProBatchSize;
-    uint16_t computeSizeFP32 = V_REG_SIZE / sizeof(float);
+    uint16_t computeSizeFP32 = static_cast<uint16_t>(SCATTER_MASK_SAFE_LANES); // 掩码安全上限
     uint16_t concurrencyCount = computeSizeFP32 / static_cast<uint16_t>(cOutputActual);
     uint16_t repeatimes = static_cast<uint16_t>(wFullBatchCount / concurrencyCount);
     uint32_t wRemain = static_cast<uint32_t>(wArgmaxActual) - repeatimes * wProBatchSize * concurrencyCount;
@@ -1264,7 +1270,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     uint32_t wFullBatchCount = static_cast<uint32_t>(wArgmaxActual) / wProBatchSize;
     uint16_t hFullBatchCount = hArgmaxActual / hProBatchSize;
     uint16_t wRemainTail = static_cast<uint16_t>(wArgmaxActual) - wProBatchSize * wFullBatchCount;
-    uint16_t computeSizeFP32 = V_REG_SIZE / sizeof(float);
+    uint16_t computeSizeFP32 = static_cast<uint16_t>(SCATTER_MASK_SAFE_LANES); // 掩码安全上限
     uint16_t concurrencyCount = computeSizeFP32 / static_cast<uint16_t>(cOutputActual);
     uint16_t hConcurrentCount = concurrencyCount / static_cast<uint16_t>(wFullBatchCount);
     uint16_t blockConcurrentCount = hFullBatchCount / hConcurrentCount;
@@ -1524,7 +1530,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     uint16_t hRemainBatchCount = hRemain / hProBatchSize;
     uint16_t hRemainTail = hRemain - hRemainBatchCount * hProBatchSize;
 
-    uint16_t computeSizeFP32 = V_REG_SIZE / sizeof(float);
+    uint16_t computeSizeFP32 = static_cast<uint16_t>(SCATTER_MASK_SAFE_LANES); // 掩码安全上限
     uint16_t concurrencyCount = computeSizeFP32 / static_cast<uint16_t>(cOutputActual);
     uint16_t hConcurrentCount = concurrencyCount / static_cast<uint16_t>(wFullBatchCount);
     uint16_t dConcurrentCount = hConcurrentCount / hFullBatchCount;
