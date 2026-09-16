@@ -16,7 +16,6 @@
 #include "max_pool_grad_struct.h"
 #include "../inc/platform.h"
 #include "max_pool_grad_with_argmax_base_common.h"
-#include "max_pool_grad_nchw_fields_common.h"
 #include "max_pool_grad_nchw_scatter_common.h"
 
 namespace MaxPoolGradNCHWBackwardBaseNameSpace {
@@ -29,8 +28,11 @@ using MaxPoolGradNCHWNameSpace::DoMulNCNchw;
 using MaxPoolGradNCHWNameSpace::DoMulNCNchwFastDiv;
 using MaxPoolGradNCHWNameSpace::DoSingleNCNchw;
 using MaxPoolGradNCHWNameSpace::DoSingleNCNchwFastDiv;
-using MaxPoolGradNCHWNameSpace::Gen3DIndexOneNchw;
-using MaxPoolGradNCHWNameSpace::GenInitial3DIndicesNchw;
+using MaxPoolGradNCHWNameSpace::Gen2DIndexOne;
+using MaxPoolGradNCHWNameSpace::Gen3DIndexOne;
+using MaxPoolGradNCHWNameSpace::GenInitial1DIndices;
+using MaxPoolGradNCHWNameSpace::GenInitial2DIndices;
+using MaxPoolGradNCHWNameSpace::GenInitial3DIndices;
 
 constexpr int32_t BK_BUFFER_NUM = 2;
 constexpr int64_t RATIO = 2;
@@ -38,7 +40,7 @@ constexpr int32_t HELP_BUFFER = 4096;
 constexpr uint32_t DOUBLE = 2;
 
 template <typename T1, const uint32_t IS_CHECK_RANGE>
-class MaxPoolGradNCHWBackwardBase : protected MaxPoolGradNCHWCommonNameSpace::MaxPoolGradNchwCommonFields {
+class MaxPoolGradNCHWBackwardBase {
 public:
     __aicore__ inline MaxPoolGradNCHWBackwardBase() {}
 
@@ -68,9 +70,57 @@ protected:
     GlobalTensor<T1> gradGm_;
     GlobalTensor<T1> yGm_;
 
+    uint32_t blockIdx_ = 0;
+
+    int64_t hArgmax_ = 1;
+    int64_t wArgmax_ = 1;
+    int64_t hOutput_ = 1;
+    int64_t wOutput_ = 1;
+    int64_t kernelH_ = 1;
+    int64_t kernelW_ = 1;
+    int64_t strideH_ = 1;
+    int64_t strideW_ = 1;
+    int64_t padH_ = 0;
+    int64_t padW_ = 0;
+    int64_t dilationH_ = 1;
+    int64_t dilationW_ = 1;
+    int64_t highAxisInner_ = 1;
+    int64_t highAxisTail_ = 1;
+    int64_t highAxisOuter_ = 1;
+    int64_t highAxisActual_ = 1;
+    int64_t hOutputInner_ = 1;
+    int64_t hOutputTail_ = 1;
+    int64_t hOutputOuter_ = 1;
+    int64_t hOutputActual_ = 1;
+    int64_t wOutputInner_ = 1;
+    int64_t wOutputTail_ = 1;
+    int64_t wOutputOuter_ = 1;
+    int64_t wOutputActual_ = 1;
+    int64_t wOutputAligned_ = 1;
+    int64_t normalCoreProcessNum_ = 1;
+    int64_t tailCoreProcessNum_ = 1;
+    int64_t curCoreProcessNum_ = 1;
+    int64_t usedCoreNum_ = 1;
     int64_t inputBufferSize_ = 1;
+    int64_t outputBufferSize_ = 1;
+    int64_t gradBufferSize_ = 1;
+    int64_t argmaxBufferSize_ = 1;
+    int64_t highAxisIndex_ = 0;
+    int64_t hAxisIndex_ = 0;
+    int64_t wAxisIndex_ = 0;
+    int64_t hArgmaxActual_ = 0;
+    int64_t wArgmaxActual_ = 0;
+    int64_t wArgmaxAligned_ = 0;
     int64_t hArgmaxActualStart_ = 0;
     int64_t wArgmaxActualStart_ = 0;
+    int64_t highAxisArgmaxOffset_ = 0;
+    int64_t hAxisArgmaxOffset_ = 0;
+    int64_t wAxisArgmaxOffset_ = 0;
+    int64_t argmaxPlaneSize_ = 1;
+    int64_t hProBatchSize_ = 1;
+    int64_t wProBatchSize_ = 1;
+    int64_t curHProBatchSize_ = 1;
+    int64_t curWProBatchSize_ = 1;
     bool isOverlap_ = false;
 
     constexpr static int32_t BLOCK_SIZE = platform::GetUbBlockSize();
@@ -83,8 +133,36 @@ template <typename T1, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, IS_CHECK_RANGE>::ParseTilingData(
     const MaxPoolGradWithArgmaxNCHWTilingCommonData& tilingData)
 {
-    ParseCommonTilingData(tilingData);
+    hArgmax_ = tilingData.hArgmax;
+    wArgmax_ = tilingData.wArgmax;
+    hOutput_ = tilingData.hOutput;
+    wOutput_ = tilingData.wOutput;
+    kernelH_ = tilingData.hKernel;
+    kernelW_ = tilingData.wKernel;
+    strideH_ = tilingData.hStride;
+    strideW_ = tilingData.wStride;
+    padH_ = tilingData.padH;
+    padW_ = tilingData.padW;
+    dilationH_ = tilingData.dilationH;
+    dilationW_ = tilingData.dilationW;
+    highAxisInner_ = tilingData.highAxisInner;
+    highAxisTail_ = tilingData.highAxisTail;
+    highAxisOuter_ = tilingData.highAxisOuter;
+    hOutputInner_ = tilingData.hOutputInner;
+    hOutputTail_ = tilingData.hOutputTail;
+    hOutputOuter_ = tilingData.hOutputOuter;
+    wOutputInner_ = tilingData.wOutputInner;
+    wOutputTail_ = tilingData.wOutputTail;
+    wOutputOuter_ = tilingData.wOutputOuter;
+    normalCoreProcessNum_ = tilingData.normalCoreProcessNum;
+    tailCoreProcessNum_ = tilingData.tailCoreProcessNum;
+    usedCoreNum_ = tilingData.usedCoreNum;
     inputBufferSize_ = tilingData.inputBufferSize;
+    outputBufferSize_ = tilingData.outputBufferSize;
+    gradBufferSize_ = tilingData.gradBufferSize;
+    argmaxBufferSize_ = tilingData.argmaxBufferSize;
+    hProBatchSize_ = tilingData.hProBatchSize;
+    wProBatchSize_ = tilingData.wProBatchSize;
     argmaxPlaneSize_ = hArgmax_ * wArgmax_;
     isOverlap_ = (kernelH_ > strideH_) || (kernelW_ > strideW_);
 }
@@ -92,11 +170,32 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, IS_CHECK_RANGE>::ParseTil
 template <typename T1, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, IS_CHECK_RANGE>::ScalarCompute(int64_t loopNum)
 {
-    int64_t hArgmaxActualStart = 0;
-    int64_t wArgmaxActualStart = 0;
-    ScalarComputeCommon(loopNum, MAX_DATA_NUM_IN_ONE_BLOCK, hArgmaxActualStart, wArgmaxActualStart);
+    int64_t baseBlockIdx = blockIdx_ * normalCoreProcessNum_ + loopNum;
+    highAxisIndex_ = baseBlockIdx / (hOutputOuter_ * wOutputOuter_);
+    highAxisActual_ = highAxisIndex_ == (highAxisOuter_ - 1) ? highAxisTail_ : highAxisInner_;
+    int64_t tempTail = baseBlockIdx % (hOutputOuter_ * wOutputOuter_);
+    hAxisIndex_ = tempTail / wOutputOuter_;
+    hOutputActual_ = hAxisIndex_ == (hOutputOuter_ - 1) ? hOutputTail_ : hOutputInner_;
+    wAxisIndex_ = tempTail % wOutputOuter_;
+    wOutputActual_ = wAxisIndex_ == (wOutputOuter_ - 1) ? wOutputTail_ : wOutputInner_;
+    wOutputAligned_ = (wOutputActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK *
+                      MAX_DATA_NUM_IN_ONE_BLOCK;
+
+    int64_t hArgmaxActualStart = PStart(hAxisIndex_ * hOutputInner_, padH_, kernelH_, dilationH_, strideH_);
+    int64_t hArgmaxActualEnd = PEnd(hAxisIndex_ * hOutputInner_ + hOutputActual_ - 1, padH_, strideH_, hArgmax_);
+    int64_t wArgmaxActualStart = PStart(wAxisIndex_ * wOutputInner_, padW_, kernelW_, dilationW_, strideW_);
+    int64_t wArgmaxActualEnd = PEnd(wAxisIndex_ * wOutputInner_ + wOutputActual_ - 1, padW_, strideW_, wArgmax_);
+    wArgmaxActual_ = wArgmaxActualEnd - wArgmaxActualStart;
+    wArgmaxAligned_ = (wArgmaxActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK *
+                      MAX_DATA_NUM_IN_ONE_BLOCK;
+    hArgmaxActual_ = hArgmaxActualEnd - hArgmaxActualStart;
     hArgmaxActualStart_ = hArgmaxActualStart;
     wArgmaxActualStart_ = wArgmaxActualStart;
+    curHProBatchSize_ = hProBatchSize_ > hArgmaxActual_ ? hArgmaxActual_ : hProBatchSize_;
+    curWProBatchSize_ = wProBatchSize_ > wArgmaxActual_ ? wArgmaxActual_ : wProBatchSize_;
+    highAxisArgmaxOffset_ = highAxisIndex_ * highAxisInner_ * argmaxPlaneSize_;
+    hAxisArgmaxOffset_ = hArgmaxActualStart * wArgmax_;
+    wAxisArgmaxOffset_ = wArgmaxActualStart;
 }
 
 template <typename T1, const uint32_t IS_CHECK_RANGE>
@@ -238,8 +337,8 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, IS_CHECK_RANGE>::singleLi
 
         AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
 
-        PoolGradCommon::GenInitial1DIndices<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initialRegGrad, wProBatchSize);
-        PoolGradCommon::GenInitial1DIndices<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex, wProBatchSize);
+        GenInitial1DIndices<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initialRegGrad, wProBatchSize);
+        GenInitial1DIndices<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex, wProBatchSize);
 
         for (uint16_t highIdx = 0; highIdx < highAxisActual; ++highIdx) {
             uint32_t highArgmaxOffset = highIdx * hArgmaxActual * wArgmaxAligned;
@@ -359,14 +458,12 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, IS_CHECK_RANGE>::multiple
         AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
 
         AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-        PoolGradCommon::GenInitial2DIndices<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initialRegGrad, wProBatchSize,
-                                                     hProBatchSize, wArgmaxAligned, wFullBatchCount);
-        PoolGradCommon::Gen2DIndexOne<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initialRegGradOne, hProBatchSize,
-                                               wArgmaxAligned);
-        PoolGradCommon::GenInitial2DIndices<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex, wProBatchSize,
-                                                     hProBatchSize, wArgmaxActual, wFullBatchCount);
-        PoolGradCommon::Gen2DIndexOne<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize,
-                                               wArgmaxActual);
+        GenInitial2DIndices<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initialRegGrad, wProBatchSize, hProBatchSize,
+                                     wArgmaxAligned, wFullBatchCount);
+        Gen2DIndexOne<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initialRegGradOne, hProBatchSize, wArgmaxAligned);
+        GenInitial2DIndices<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize,
+                                     wArgmaxActual, wFullBatchCount);
+        Gen2DIndexOne<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize, wArgmaxActual);
 
         for (uint16_t highIdx = 0; highIdx < highAxisActual; ++highIdx) {
             uint32_t highArgmaxOffset = highIdx * hArgmaxActual * wArgmaxAligned;
@@ -528,23 +625,20 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, IS_CHECK_RANGE>::multiple
         AscendC::Reg::RegTensor<uint32_t> initial3DRegIndexOne;
         AscendC::Reg::RegTensor<uint32_t> initial2DRegIndex;
         AscendC::Reg::RegTensor<uint32_t> initial2DRegIndexOne;
-        GenInitial3DIndicesNchw<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initial3DRegGrad, wProBatchSize,
-                                         hProBatchSize, wArgmaxAligned, wFullBatchCount, hFullBatchCount,
-                                         hArgmaxActual);
-        Gen3DIndexOneNchw<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initial3DRegGradOne, hProBatchSize,
-                                   wArgmaxAligned, hFullBatchCount, hArgmaxActual);
-        PoolGradCommon::GenInitial2DIndices<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initial2DRegGrad, wProBatchSize,
-                                                     hArgmaxActual, wArgmaxAligned, wFullBatchCount);
-        PoolGradCommon::Gen2DIndexOne<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initial2DRegGradOne, hArgmaxActual,
-                                               wArgmaxAligned);
-        GenInitial3DIndicesNchw<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndex, wProBatchSize,
-                                         hProBatchSize, wArgmaxActual, wFullBatchCount, hFullBatchCount, hArgmaxActual);
-        Gen3DIndexOneNchw<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndexOne, hProBatchSize,
-                                   wArgmaxActual, hFullBatchCount, hArgmaxActual);
-        PoolGradCommon::GenInitial2DIndices<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndex,
-                                                     wProBatchSize, hArgmaxActual, wArgmaxActual, wFullBatchCount);
-        PoolGradCommon::Gen2DIndexOne<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndexOne, hArgmaxActual,
-                                               wArgmaxActual);
+        GenInitial3DIndices<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initial3DRegGrad, wProBatchSize, hProBatchSize,
+                                     wArgmaxAligned, wFullBatchCount, hFullBatchCount, hArgmaxActual);
+        Gen3DIndexOne<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initial3DRegGradOne, hProBatchSize, wArgmaxAligned,
+                               hFullBatchCount, hArgmaxActual);
+        GenInitial2DIndices<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initial2DRegGrad, wProBatchSize, hArgmaxActual,
+                                     wArgmaxAligned, wFullBatchCount);
+        Gen2DIndexOne<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initial2DRegGradOne, hArgmaxActual, wArgmaxAligned);
+        GenInitial3DIndices<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndex, wProBatchSize, hProBatchSize,
+                                     wArgmaxActual, wFullBatchCount, hFullBatchCount, hArgmaxActual);
+        Gen3DIndexOne<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndexOne, hProBatchSize, wArgmaxActual,
+                               hFullBatchCount, hArgmaxActual);
+        GenInitial2DIndices<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndex, wProBatchSize, hArgmaxActual,
+                                     wArgmaxActual, wFullBatchCount);
+        Gen2DIndexOne<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndexOne, hArgmaxActual, wArgmaxActual);
         AscendC::Reg::MaskReg allMaskStore = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::DataCopy(helpAddr, initial3DRegGrad, allMaskStore);
         AscendC::Reg::DataCopy(helpAddr + V_REG_SIZE / sizeof(uint32_t), initial3DRegGradOne, allMaskStore);
