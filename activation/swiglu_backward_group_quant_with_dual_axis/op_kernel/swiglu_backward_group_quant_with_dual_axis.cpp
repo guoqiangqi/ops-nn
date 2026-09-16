@@ -23,9 +23,9 @@ using namespace SwigluGroupQuantBackwardOp;
         SAVE_MX_OVERFLOW_MODE();                                                                           \
         GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantBackwardMxTilingData, tilingData, tiling); \
         AscendC::TPipe pipe;                                                                                \
-        SwigluGroupQuantBackwardMx::SwigluGroupQuantBackwardMxBase<                \
-            DTYPE_X, DTYPE_Y1, weightType, mode, hasGroupIndex, hasWeight, hasClampLimit> op(             \
-                &tilingData, &pipe);                                                                        \
+        SwigluGroupQuantBackwardMx::SwigluGroupQuantBackwardMxBase<                                      \
+            DTYPE_X, DTYPE_Y1, weightType, mode, hasGroupIndex == TPL_GROUP_INDEX,                        \
+            hasWeight == TPL_WEIGHT, hasClampLimit == TPL_CLAMP> op(&tilingData, &pipe); \
         op.Init(x, gradY, weight, yOrigin, groupIndex, nullptr, gradWeight, y1, mxScale1, y2, mxScale2);   \
         op.Process();                                                                                       \
         RESTORE_MX_OVERFLOW_MODE();                                                                         \
