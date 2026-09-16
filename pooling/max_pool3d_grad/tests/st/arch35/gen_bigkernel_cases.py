@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-# P0-39 大kernel模板全覆盖用例生成器 v2
-# 约束: kv∈[128,4096)+overlap+INT32; 预算(深度1记账,与00072真机校准同源)≤248,832;
-# 兼容旧tiling(无CALC非对称); fp16 arange≤65504; bf16 grads≤8192; dtype显式确定。
+# P0-39 大kernel模板全覆盖用例生成器 v3
+# 约束: kv∈[128,4096)+overlap+INT32; 预算(记账=实绑, 与 tiling TryPlaneSplit 同源)
+# ≤poolCap 252416 (= FloorAlign(min(ubRaw,253952)-1024-256, 256), 真机口径);
+# 反向队列深度1/前向 inputQue 深度2; 兼容旧tiling(无CALC非对称);
+# fp16 arange≤65504; bf16 grads≤8192; dtype显式确定。
 import math
-THRESH = 248832
+TRUSTED_UB = 253952          # soc ini 架构值 (ST GetCoreMemSize 过报的防御封顶)
+POOL_CAP = (TRUSTED_UB - 1024 - 256) // 256 * 256   # 252416
 
 def simulate(dtype, N, D, H, W, C, k, s, mode, pads):
     b = {"float32": 4, "float16": 2, "bfloat16": 2}[dtype]
@@ -28,14 +31,13 @@ def simulate(dtype, N, D, H, W, C, k, s, mode, pads):
     can = [dA >= 8, hA >= 8, wA >= 8]
     pooledL = [dA, hA, wA]
     if not any(can) or blocksBefore >= 64:
-        plane = D*H*W
         # 本op big kernel tiling恒置nOutputInner=1(IsCapable:238/DoOpTiling:308)
         # → 大N=更多block=核内循环, 预算与N无关
         inB = kv * cA * b
         gradB = dA*hA*wA * cA * b
-        outB = plane * cA * 4
+        outB = plane = D*H*W * cA * 4
         argB = dA*hA*wA * cInner * 4
-        budget = argB + max(inB*2 + merge, gradB*2 + outB*2)
+        budget = argB + max(inB*2 + merge, gradB + outB)   # 前向×2/反向×1(记账=实绑)
         tag = "unsplit"; detail = (1, 1, 1)
     else:
         target = -(-64 // blocksBefore)
@@ -51,12 +53,14 @@ def simulate(dtype, N, D, H, W, C, k, s, mode, pads):
         gradB = pI[0]*pI[1]*pI[2] * cA * b
         argB = pI[0]*pI[1]*pI[2] * cInner * 4
         rfT = rfD*rfH*rfW * cA * b
-        bwd = gradB + outB
-        fwdWorst = max(rfT, kv*cA*b) + merge
-        budget = argB + max(fwdWorst, bwd)
+        kvW = kv * cA * b
+        bwd = gradB + outB                                    # 反向队列深度1
+        fwdRes = rfT*2 + merge                                # 前向 inputQue 深度2
+        inBuf = rfT if (fwdRes <= bwd or fwdRes <= POOL_CAP - argB) else kvW
+        budget = argB + max(inBuf*2 + merge, bwd)
         tag = "split" + "".join(a for a, c in zip("DHW", can) if c)
         detail = tuple(pI)
-    if budget > THRESH: return None, f"预算{budget}"
+    if budget > POOL_CAP: return None, f"预算{budget}"
     if dtype == "float16" and (N*D*H*W*C > 65504 or N*dA*hA*wA*C > 65504):
         return None, "fp16溢出"
     if dtype == "bfloat16" and N*dA*hA*wA*C > 8192:

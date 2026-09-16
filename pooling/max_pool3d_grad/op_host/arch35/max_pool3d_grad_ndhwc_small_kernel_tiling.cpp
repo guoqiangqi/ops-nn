@@ -48,8 +48,12 @@ void MaxPool3DGradNDHWCTilingImpl::DoBufferCalculate()
                                      splitData.cOutputInner * baseData.indexBytes;
 
         int64_t mergeFloats = cAligned > 64 ? cAligned : 64;
+        // 记账 = 实绑（00072 后不变式）：前向 inputQue 深度 2（逐窗流式
+        // MTE∥VEC 真重叠，pool_3d_big_kernel_ndhwc BN=2 库形态）；反向 grad/
+        // output 队列深度 1（backward 循环严格串行，深度 2 为死保留——
+        // adaptive_avg_pool3d_grad_ncdhw_small_kernel TQue<...,1> 同款）。
         int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER + mergeFloats * FLOAT32_SIZE;
-        int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER + splitData.outputBufferSize * DOUBLE_BUFFER;
+        int64_t backwardSize = splitData.gradBufferSize + splitData.outputBufferSize;
         int64_t sharedSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
         splitData.totalBufferSize = splitData.argmaxBufferSize + sharedSize;
     } else {

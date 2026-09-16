@@ -229,14 +229,18 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, reject_non_overlap_falls_to_simt)
     RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 1, 1, 0, 0), false);
 }
 
-TEST_F(MaxPool3DGradNdhwcBigTiling, reject_channel_gt_half_vreg_falls_to_simt)
+TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_c_tile_c256_unsplit_big_fp16)
 {
-    // 6³ 输入 + C=256：C 已可 tile（P0-38），但 y-tile 双缓冲 221KB 超 availableUb → SIMT
+    // 6³ 输入 + C=256：C tile（P0-38）双 tile；反向队列深度 1 记账后
+    // total = 512 + max(kv×128×2×2+512, 256+216×128×4) = 111,616 ≤ poolCap → BIG
+    //（原 BN=2 均一记账 bwd=221,696 → SIMT；记账=实绑修正后恢复大 kernel）
     gert::StorageShape xShape = {{1, 6, 6, 6, 256}, {1, 6, 6, 6, 256}};
     gert::StorageShape yShape = {{1, 1, 1, 1, 256}, {1, 1, 1, 1, 256}};
     gert::StorageShape dxShape = {{1, 6, 6, 6, 256}, {1, 6, 6, 6, 256}};
     auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
-    RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 1, 1, 0, 0), false);
+    RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
+                     1 * 128 * 4 /* argmax=512 */, 2, 128, 128, 6 * 6 * 6 * 128 * 2 /* input=55296 */,
+                     1 * 128 * 2 /* grad=256 */, 6 * 6 * 6 * 128 * 4 /* output=110592 */);
 }
 
 // ==================== P0-38: C 轴 tile（cX > vReg/bytes） ====================
@@ -407,15 +411,20 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_escalate_unlock_deep_d_fp16)
                      128 /* grad */, 32256 /* output */, 14 /* pDOuter */);
 }
 
-// (1,32,6,6,128) fp16: SE对齐BUFFER_NUM=2后此shape到顶仍超(pDI=1时total=222,208>191,488)→SIMT
-// (原深度1口径此shape total=130,560 可过门 — BUFFER_NUM=2的正确行为差异)
-TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_depth1_backward_unlock_fp16)
+// (1,32,6,6,128) fp16: 反向队列深度 1 记账（记账=实绑）后默认切分即过门:
+//   capD=14 → pDI=2, rfD=7 → out=129,024, grad=512, argmax=1,024
+//   bwd=129,536; fwdResident=64,512×2+512=129,536 ≤ bwd → RF 驻留
+//   total=130,560 ≤ poolCap → BIG（与深度1硅验口径 total=130,560 逐字节一致；
+//   BN=2 均一记账曾误判 222,208 → SIMT，属记账虚高非真实占用）
+TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_backward_depth1_accounting_big_fp16)
 {
     gert::StorageShape xShape = {{1, 32, 6, 6, 128}, {1, 32, 6, 6, 128}};
     gert::StorageShape yShape = {{1, 27, 1, 1, 128}, {1, 27, 1, 1, 128}};
     gert::StorageShape dxShape = {{1, 32, 6, 6, 128}, {1, 32, 6, 6, 128}};
     auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
-    RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 1, 1, 0, 0), false);
+    RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
+                     2 * 128 * 4 /* argmax=1024 */, 14, 128, 128, 7 * 6 * 6 * 128 * 2 /* input=64512(RF驻留) */,
+                     2 * 1 * 1 * 128 * 2 /* grad=512 */, 7 * 6 * 6 * 128 * 4 /* output=129024 */, 14 /* pDOuter */);
 }
 
 // (1,32,16,16,128) fp16 k=(15,16,16) s=1: kv=3840<4096 过 ksize 门; dArgmax=18

@@ -35,13 +35,18 @@ constexpr int64_t MAX_INT32 = 2147483647;
 // P0-39 M1 平面切分常量
 constexpr int64_t P039_MIN_PDARGMAX = 8; // pooled-D 深度门：浅于 8 不切（halo 占比失控）
 constexpr int64_t FLOAT32_SIZE = 4;
-constexpr int64_t DOUBLE_BUFFER = 2;
-// SE 对齐: 库形态双队列（avg_pool:28/max_pool_v3/pool_3d 全族同款 BUFFER_NUM=2）。
-// 前置修复: 逐窗 PipeBarrier 已删(ForwardBigKernel循环/CopyInMultiRows_3D/
-// CopyInSingleRow_3D/ComputeSingleArgmax MERGE=false), MTE(N+1)∥VEC(N) 真重叠。
-// SplitKernelProcess(MERGE=true)/Backward 侧 barrier 保留(同地址读写需同步)。
-// 00072 根因已由 barrier 删除解决(不再有死保留), BUFFER_NUM 恢复库值 2。
-constexpr int64_t BUFFER_NUM = 2;
+// 预算封顶（平台契约防御）：Ascend950 soc ini VectorCoreSpec ub_size=253952
+// （34 个 Ascend950 变体同值）。ST 运行时 GetCoreMemSize(UB) 过报 ≥274176，
+// 若直接信任会把 (252928, 273152] 区间的预算放行到真机（aivec(263,82) 0x4
+// "MTE2 to write UB out of bounds"，P039 capable 日志 ubRaw 字段已取证，转
+// 平台问题单）。库内全族算子确实直接信任 GetCoreMemSize（pool_3d_ndhwc:86
+// 等），本 clamp 是平台 bug 下的防御性偏差：取 min 保证不超架构真值，运行时
+// 值更小（诚实平台/UT 196608）时原样生效。
+constexpr int64_t TRUSTED_UB_SIZE = 253952;
+// 前向 inputQue 深度 2：逐窗流式循环（barrier 已删）MTE(窗N+1)∥VEC(窗N)
+// 真重叠 —— 库形态同 pool_3d_big_kernel_ndhwc in/out 队列 BUFFER_NUM=2、
+// avg_pool:28 / max_pool_v3:22 全族同款。
+constexpr int64_t FORWARD_BUFFER_NUM = 2;
 } // namespace
 
 uint64_t MaxPool3DGradNDHWCBigKernelTiling::GetTilingKey() const
@@ -85,6 +90,13 @@ bool MaxPool3DGradNDHWCBigKernelTiling::TryPlaneSplit(int64_t totalTarget)
         targetTotal = (coreNum_ + blocksBefore - 1) / blocksBefore;
     }
 
+    // ---- 共享池字节上限（vReg 保留 + FloorAlign，pool_3d_ndhwc:86
+    // `ub/dtype/BN - vRegSize` + :104/:117 FloorAlign 同款 slack 形态）----
+    // 预算 = kernel 实绑（argmax TBuf 池外独立 + helpBuf 1024 池外独立）：
+    // 真机峰值 = argmax + 1024 + pool ≤ poolCap + 1024 ≤ TRUSTED_UB，恒不越界。
+    const int64_t poolCap =
+        Ops::Base::FloorAlign(baseData.availableUb - baseData.vRegSize, baseData.vRegSize);
+
     if (targetTotal <= 1 || (!canD && !canH && !canW)) {
         split.isPlaneSplit = 0;
         split.pDOuter = 1;
@@ -94,7 +106,7 @@ bool MaxPool3DGradNDHWCBigKernelTiling::TryPlaneSplit(int64_t totalTarget)
         split.pWOuter = 1; split.pWInner = wArgmax; split.pWTail = wArgmax;
         // 不切分 = 整平面口径：buffer 由调用方先经 DoBufferCalculate 计算，
         // 此处自查预算（M2：IsCapable 不再有独立预算检查）
-        return split.totalBufferSize <= baseData.availableUb;
+        return split.totalBufferSize <= poolCap;
     }
 
     // ---- 贪心分配（pooled 维降序；宽 D case 全给 D，M2 行为保真）----
@@ -161,16 +173,10 @@ bool MaxPool3DGradNDHWCBigKernelTiling::TryPlaneSplit(int64_t totalTarget)
     split.pWTail = wArgmax - (split.pWOuter - 1) * split.pWInner;
     split.isPlaneSplit = 1;
 
-    // ---- 三轴 RF 口径 buffer（库形态单份容量 × BUFFER_NUM，avg_pool/max_pool_v3 同款）----
+    // ---- 三轴 RF 口径 buffer ----
     const int64_t rfD = std::min(inputData.dX, (split.pDInner - 1) * inputData.dStride + inputData.dKernel);
     const int64_t rfH = std::min(inputData.hX, (split.pHInner - 1) * inputData.hStride + inputData.hKernel);
     const int64_t rfW = std::min(inputData.wX, (split.pWInner - 1) * inputData.wStride + inputData.wKernel);
-    // P0-39 库形态口径（用户要求对齐，avg_pool:75-77 / max_pool_v3:47-51 /
-    // pool_3d_ndhwc:86 同款）: maxCount = (ub - vReg保留) / dtypeSize / BUFFER_NUM，
-    // FloorAlign 到 vReg，再除 dtype —— "单份容量"为变量，总量 = ×BUFFER_NUM。
-    // 深度1修复不变式：BUFFER_NUM=1（kernel InitBuffer 同步单份，00072 根因）。
-    const int64_t ubAvailable = baseData.availableUb - baseData.vRegSize;
-    const int64_t maxCount = Ops::Base::FloorAlign(ubAvailable, baseData.vRegSize) / baseData.inputBytes;
     split.outputBufferSize = split.nOutputInner * rfD * rfH * rfW * cAligned * FLOAT32_SIZE;
     split.gradBufferSize = split.nOutputInner * split.pDInner * split.pHInner * split.pWInner * cAligned *
                            baseData.inputBytes;
@@ -181,24 +187,27 @@ bool MaxPool3DGradNDHWCBigKernelTiling::TryPlaneSplit(int64_t totalTarget)
     const int64_t kvWindowBytes = kv * cAligned * baseData.inputBytes;
     const int64_t rfTileBytes = rfD * rfH * rfW * cAligned * baseData.inputBytes;
     const int64_t mergeFloats = cAligned > 64 ? cAligned : 64;
-    // SE 对齐: 库形态双队列 ×BUFFER_NUM（逐窗barrier已删,死保留根因消除）
-    const int64_t backwardSize = split.gradBufferSize * BUFFER_NUM + split.outputBufferSize * BUFFER_NUM;
-    // SE 对齐: 库形态双队列 ×BUFFER_NUM
-    const int64_t fwdResident = rfTileBytes * BUFFER_NUM + mergeFloats * FLOAT32_SIZE;
-    if (fwdResident <= backwardSize || fwdResident <= baseData.availableUb - split.argmaxBufferSize) {
+    // 记账 = 实绑（00072 后不变式）：
+    // - 反向 grad/output 队列深度 1 —— backward 循环严格串行（Alloc→散射→EnQue→
+    //   DeQue→CopyOut→Free 同迭代完成，CopyOut 尾 PIPE_ALL 排空跨块复用），
+    //   深度 2 第二缓冲为死保留（00072: y-tile 第二缓冲 134KB 致越界 VEC_ERROR）。
+    //   arch35 同款：adaptive_avg_pool3d_grad_ncdhw_small_kernel TQue<...,1>×3。
+    const int64_t backwardSize = split.gradBufferSize + split.outputBufferSize;
+    // - 前向 inputQue 深度 2 —— 逐窗流式循环（barrier 已删）MTE(窗N+1)∥VEC(窗N)
+    //   真重叠，pool_3d_big_kernel_ndhwc in/out 队列 BN=2 库形态。
+    const int64_t fwdResident = rfTileBytes * FORWARD_BUFFER_NUM + mergeFloats * FLOAT32_SIZE;
+    if (fwdResident <= backwardSize || fwdResident <= poolCap - split.argmaxBufferSize) {
         split.inputBufferSize = rfTileBytes;
     } else {
         split.inputBufferSize = kvWindowBytes;
     }
-    const int64_t forwardSize = split.inputBufferSize + mergeFloats * FLOAT32_SIZE;
+    const int64_t forwardSize = split.inputBufferSize * FORWARD_BUFFER_NUM + mergeFloats * FLOAT32_SIZE;
     const int64_t sharedSize = forwardSize > backwardSize ? forwardSize : backwardSize;
-    // 库形态口径（avg_pool:77 maxCount×BUFFER_NUM 同款）: 单份池容量 maxCount×BUFFER_NUM
-    // = 可共享池总预算；argmax 池外独立（TBuf 不入池）。BUFFER_NUM=1 = 深度1修复
-    //（00072: 循环串行第二缓冲为死保留, 实测删除后主力族±1%）。
-    const int64_t sharedPoolBytes = maxCount * baseData.inputBytes * BUFFER_NUM;
-    const int64_t sharedCap = sharedPoolBytes < baseData.availableUb ? sharedPoolBytes : baseData.availableUb;
+    // 共享池两阶段取 max（forward/backward 分时复用同一池，kernel
+    // InitBufPool alias），argmax/helpBuf 池外独立 —— totalBuffer 即 kernel 真实
+    // UB 占用（不含 availableUb 已扣的 1024 helpBuf）。
     split.totalBufferSize = split.argmaxBufferSize + sharedSize;
-    return split.totalBufferSize <= sharedCap;
+    return split.totalBufferSize <= poolCap;
 }
 
 bool MaxPool3DGradNDHWCBigKernelTiling::IsCapable()
@@ -220,7 +229,11 @@ bool MaxPool3DGradNDHWCBigKernelTiling::IsCapable()
         return false;
     }
 
-    ndhwcBase->InitializationVars(context_, ubSize_, coreNum_);
+    // 平台契约防御：预算按 min(运行时值, soc ini 架构值) 记账（TRUSTED_UB_SIZE
+    // 注释）。ST 运行时 GetCoreMemSize 过报，直接信任会放行 (252928,273152] 区间
+    // 预算 → 真机 VEC_ERROR（00072 家族复现路径）。
+    const int64_t ubTrusted = ubSize_ < TRUSTED_UB_SIZE ? ubSize_ : TRUSTED_UB_SIZE;
+    ndhwcBase->InitializationVars(context_, ubTrusted, coreNum_);
 
     int64_t kv = inputData.dKernel * inputData.hKernel * inputData.wKernel;
     // P0-37: C 门放开到 vReg 元素数（fp16/bf16 = 256B/2B = 128，fp32 = 256B/4B = 64），
@@ -287,11 +300,15 @@ bool MaxPool3DGradNDHWCBigKernelTiling::IsCapable()
                 split.totalBufferSize, baseData.availableUb);
         return false;
     }
+    // 命题5：记下升级循环批准的 totalTarget，DoOpTiling 按同值重放（重放默认
+    // 启发式会把升级场景的超预算配置写进 tilingData → kernel 越界分配）。
+    approvedTarget_ = totalTry;
     OP_LOGI("MaxPool3DGrad",
-            "P039 capable: split=%ld pD=%ld/%ld pDOuter=%ld pHOuter=%ld pWOuter=%ld blocks=%ld total=%ld ubRaw=%ld ubAvail=%ld",
+            "P039 capable: split=%ld pD=%ld/%ld pDOuter=%ld pHOuter=%ld pWOuter=%ld blocks=%ld total=%ld ubRaw=%ld "
+            "ubTrusted=%ld ubAvail=%ld",
             split.isPlaneSplit, split.pDInner, split.pDOuter, split.pHOuter, split.pWOuter,
             inputData.nX * split.cOutputOuter * split.pDOuter * split.pHOuter * split.pWOuter,
-            split.totalBufferSize, ubSize_, baseData.availableUb);
+            split.totalBufferSize, ubSize_, ubTrusted, baseData.availableUb);
 
     int64_t hwPlaneBytes = splitData2HwPlaneBytes(split);
     if (hwPlaneBytes * 2 > baseData.availableUb) {
@@ -342,16 +359,18 @@ ge::graphStatus MaxPool3DGradNDHWCBigKernelTiling::DoOpTiling()
     ndhwcBase->DoBufferCalculate();
     // ==================== P0-39 M2: 切分决策同源化 ====================
     // 命题5：IsCapable 已通过 TryPlaneSplit 完成预算判定（含升级循环），此处
-    // 重放同一纯函数得到一致结果（pTargetForce=0 走默认启发式；IsCapable
-    // 升级过的场景 budget 已保证可过，重放结果确定性一致）。
-    if (!TryPlaneSplit(0)) {
+    // 按批准的 totalTarget 重放同一纯函数得到一致结果。必须同值重放：
+    // 重放默认启发式时，升级过的场景（默认切分超预算）会把超预算配置留在
+    // split 字段并写进 tilingData → kernel 按超预算分配 → 真机越界。
+    if (!TryPlaneSplit(approvedTarget_)) {
         OP_LOGW("MaxPool3DGrad", "DoOpTiling replay mismatch: budget unexpectedly exceeded");
     }
     // ==================== 未切分时的整图驻留覆写（A1，历史语义） ====================
-    // 整图双缓冲 + merge 装得下 availableUb 时覆写逐窗语义的 buffer 尺寸
-    //（前向一次整图 DMA）；kernel 侧以 inputBufferSize == wholeTileBytes 等值
-    // 判定驻留。切分 tile 的档位已由 TryPlaneSplit 编码进 inputBufferSize
-    //（== rfTileBytes → halo 驻留；== kvWindowBytes → 逐窗），无需覆写。
+    // 整图 inputQue 深度 2 + merge 装得下 poolCap 时覆写逐窗语义的 buffer 尺寸
+    //（kernel 侧以 inputBufferSize == wholeTileBytes 等值判定驻留）。切分 tile
+    // 的档位已由 TryPlaneSplit 编码进 inputBufferSize（== rfTileBytes → halo
+    // 驻留容量；== kvWindowBytes → 逐窗），无需覆写。记账 = 实绑：前向 ×2
+    //（inputQue 深度 2）、反向 ×1（串行队列）。
     if (split.isPlaneSplit == 0) {
         constexpr int64_t BIG_DOUBLE_BUFFER = 2;
         constexpr int64_t BIG_FLOAT32_SIZE = 4;
@@ -361,11 +380,13 @@ ge::graphStatus MaxPool3DGradNDHWCBigKernelTiling::DoOpTiling()
         int64_t wholeTileBytes = split.dOutputInner * split.hOutputInner * split.wOutputInner * cAligned *
                                  baseData.inputBytes;
         int64_t mergeFloats = cAligned > BIG_MERGE_MIN_FLOATS ? cAligned : BIG_MERGE_MIN_FLOATS;
-        int64_t backwardSize = split.gradBufferSize * BIG_DOUBLE_BUFFER + split.outputBufferSize * BIG_DOUBLE_BUFFER;
+        int64_t backwardSize = split.gradBufferSize + split.outputBufferSize;
         int64_t wholeForwardSize = wholeTileBytes * BIG_DOUBLE_BUFFER + mergeFloats * BIG_FLOAT32_SIZE;
         int64_t wholeTotalSize = split.argmaxBufferSize +
                                  (wholeForwardSize > backwardSize ? wholeForwardSize : backwardSize);
-        if (wholeTotalSize <= baseData.availableUb) {
+        int64_t poolCap =
+            Ops::Base::FloorAlign(baseData.availableUb - baseData.vRegSize, baseData.vRegSize);
+        if (wholeTotalSize <= poolCap) {
             split.inputBufferSize = wholeTileBytes;
             split.totalBufferSize = wholeTotalSize;
         }

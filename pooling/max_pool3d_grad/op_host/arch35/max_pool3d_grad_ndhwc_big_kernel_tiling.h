@@ -47,6 +47,11 @@ private:
     // 消除双算漂移）。pTargetForce>0 时跳过默认启发式用给定值（升级循环用）。
     // 返回 false = 给定切分下 RF 预算仍超 UB（升级循环到顶，SIMT 回退）。
     bool TryPlaneSplit(int64_t totalTarget);
+    // 命题5 补丁：IsCapable 升级循环批准的 totalTarget。DoOpTiling 必须按同值
+    // 重放 —— 若重放默认启发式，升级过的场景（默认切分超预算）会把超预算配置
+    // 写进 tilingData → kernel 按超预算分配 → VEC_ERROR（00072 同族根因）。
+    // 0 = 尚未经过 IsCapable（回退默认启发式）。
+    int64_t approvedTarget_ = 0;
 };
 } // namespace optiling
 

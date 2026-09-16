@@ -138,8 +138,8 @@ private:
     TBuf<QuePosition::VECCALC> argmaxBuff_;
     TBuf<QuePosition::VECCALC> helpBuf_;
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
-    TQue<QuePosition::VECIN, BUFFER_NUM> gradQue_;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> outputQue_;
+    TQue<QuePosition::VECIN, 1> gradQue_;
+    TQue<QuePosition::VECOUT, 1> outputQue_;
     TBuf<QuePosition::VECCALC> maxValBufBigKernel_;
     constexpr static int64_t MERGE_BUF_MIN_FLOATS = 64;
 
@@ -295,21 +295,21 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     if (isBigKernel_) {
         maxCount_ = tilingData_.base.inputBufferSize / sizeof(T);
     }
-    // SE 对齐: 恢复库形态双队列 —— 逐窗 PipeBarrier 已删(ForwardBigKernel 循环/
-    // CopyInMultiRows_3D/CopyInSingleRow_3D/ComputeSingleArgmax MERGE=false),
-    // MTE(窗N+1)∥VEC(窗N) 真重叠; SplitKernelProcess/Backward 侧 barrier 保留
-    // (merge buffer/y-tile 同地址读写需同步)。
+    // SE 对齐: 前向 inputQue 深度 2 —— 逐窗流式循环（PipeBarrier 已删:
+    // ForwardBigKernel 循环/CopyInMultiRows_3D/CopyInSingleRow_3D/
+    // ComputeSingleArgmax MERGE=false），MTE(窗N+1)∥VEC(窗N) 真重叠，
+    // pool_3d_big_kernel_ndhwc in/out 队列 BN=2、avg_pool/max_pool_v3 全族同款。
+    // SplitKernelProcess(MERGE=true) 侧 barrier 保留(merge buffer 同地址读写)。
     int64_t forwardBufNum = BUFFER_NUM;
     int64_t mergeFloats = tilingData_.cOutputInner > MERGE_BUF_MIN_FLOATS ? tilingData_.cOutputInner
                                                                           : MERGE_BUF_MIN_FLOATS;
-    // forward 阶段实际占用 = 输入缓冲 + merge 缓冲（两者都从池里分，须计入池容量）
+    // forward 阶段实际占用 = inputQue 双缓冲 + merge 缓冲（都从池里分）
     int64_t forwardSize = tilingData_.base.inputBufferSize * forwardBufNum + mergeFloats * sizeof(float);
-    // P0-39: backward 两队列为深度 1 —— 本 kernel 的 backward 循环严格串行
-    //（Alloc→散射→EnQue→DeQue→CopyOut→Free 同迭代完成，无跨迭代缓冲复用需求），
-    // 深度 2 的第二缓冲为纯死保留（00072: y-tile 第二缓冲 134KB 致总池 274KB 越
-    // 界 VEC_ERROR）。深度 1 先例：arch22 max_pool3d_grad_scatter_base 的
-    // TQue<...,1>；本文件 CastWorkspaceToOutput 尾遍（b16 101 案硅验）。
-    // inputQue_（前向窗口循环）保留深度 2 —— 其跨迭代 MTE2∥VEC 重叠真实存在。
+    // 反向 grad/output 队列深度 1 —— backward 循环严格串行（Alloc→散射→EnQue→
+    // DeQue→CopyOut→Free 同迭代完成；CopyOut 尾 PIPE_ALL 排空跨块复用），深度 2
+    // 的第二缓冲为纯死保留（00072: y-tile 第二缓冲 134KB 致总池 274KB 越
+    // 界 VEC_ERROR，硅上实测）。arch35 同款：adaptive_avg_pool3d_grad_ncdhw_
+    // small_kernel TQue<...,1>×3（inputQue/transQue/transOutQue 全深度1）。
     int64_t backwardSize = tilingData_.base.gradBufferSize + tilingData_.base.outputBufferSize;
     totalStageBufferSize_ = (forwardSize > backwardSize) ? forwardSize : backwardSize;
 
@@ -508,9 +508,10 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::InitBackwardStageBuffers()
 {
-    // P0-39: 深度 1（预算记账同步改单份；死保留第二缓冲移除，见 Init 处注释）
-    backwardBufPool_.InitBuffer(outputQue_, BUFFER_NUM, static_cast<uint32_t>(tilingData_.base.outputBufferSize));
-    backwardBufPool_.InitBuffer(gradQue_, BUFFER_NUM, static_cast<uint32_t>(tilingData_.base.gradBufferSize));
+    // 反向队列深度 1（backward 串行循环，深度 2 为死保留——见 Init 处注释；
+    // adaptive_avg_pool3d_grad_ncdhw_small_kernel TQue<...,1> 同款）
+    backwardBufPool_.InitBuffer(outputQue_, 1, static_cast<uint32_t>(tilingData_.base.outputBufferSize));
+    backwardBufPool_.InitBuffer(gradQue_, 1, static_cast<uint32_t>(tilingData_.base.gradBufferSize));
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
