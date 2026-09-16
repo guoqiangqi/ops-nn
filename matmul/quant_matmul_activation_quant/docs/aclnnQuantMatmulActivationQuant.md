@@ -25,7 +25,7 @@
 
 ## 功能说明
 
-- 接口功能：融合量化的矩阵乘、激活以及动态量化计算。当前支持激活为gelu（包括gelu_tanh和gelu_erf），量化模式为MX [量化模式](../../../docs/zh/context/quant_mode_introduction.md)。最小支持输入维度为2维，最大支持输入维度为6维。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatMul（仅支持三维的矩阵乘，其中第一维是Batch维度），本接口在其他接口的基础上融合了gelu激活及动态MX量化，提高硬件计算效率。
+- 接口功能：融合量化的矩阵乘、激活以及动态量化计算。当前支持激活为gelu（包括gelu_tanh和gelu_erf）及swiglu，量化模式为MX [量化模式](../../../docs/zh/context/quant_mode_introduction.md)。最小支持输入维度为2维，最大支持输入维度为6维。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatMul（仅支持三维的矩阵乘，其中第一维是Batch维度），本接口在其他接口的基础上融合了激活及动态MX量化，提高硬件计算效率。
 
 - 计算公式：
 
@@ -322,7 +322,7 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
         <td>activationType</td>
         <td>输入</td>
         <td>激活的类型。</td>
-        <td>支持{"gelu_tanh", "gelu_erf"}。</td>
+        <td>支持{"gelu_tanh", "gelu_erf", "swiglu"}。</td>
         <td>STRING</td>
         <td>-</td>
         <td>-</td>
@@ -390,7 +390,7 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
         <td>
           <ul>
             <li>不支持空Tensor。</li>
-            <li>shape和矩阵乘计算结果一致，(batch, m, n)，batch可不存在。</li>
+            <li>shape为(batch, m, h)，GELU时h=n，SwiGLU时h=n/2，batch可不存在。</li>
           </ul>
         </td>
         <td>FLOAT8_E4M3FN、FLOAT8_E5M2、FLOAT4_E2M1</td>
@@ -407,7 +407,7 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
             <li>不支持空Tensor。</li>
             <li>shape在尾轴上为y对应轴的值除以32向上取整，并对其进行偶数pad，pad填充值为0。</li>
             <li>yScale输出需要对每两行数据进行交织处理。</li>
-            <li>shape和矩阵乘计算结果一致，(batch, m, ceil(n/64), 2)，batch可不存在。</li>
+            <li>shape为(batch, m, ceil(h/64), 2)，GELU时h=n，SwiGLU时h=n/2，batch可不存在。</li>
           </ul>
         </td>
         <td>FLOAT8_E8M0</td>
@@ -437,7 +437,7 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
       </tr>
   </tbody></table>
 
-  - 注：可选输入是指可选的量化参数，支持传入空指针。
+  - 注：当前MX模式的x1ScaleOptional和x2Scale必须提供；仅biasOptional允许为空指针。
 
   - 公式一：<a name='f1'></a>
 
@@ -554,7 +554,7 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
     groupSize = groupSizeK | groupSizeN << 16 | groupSizeM << 32
     $$
 
-  - y的shape支持2~6维，(batch, m, n)，batch可不存在，m与x1的m一致，n与x2的n一致。
+  - y的shape支持2~6维，(batch, m, h)，batch可不存在，m与x1的m一致；GELU时h=n，SwiGLU时h=n/2。
 
   <details>
     <summary><strong>MX量化场景约束：</strong></summary>
@@ -583,7 +583,7 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
 
     - 注：上表中gsM、gsK和gsN分别表示groupSizeM、groupSizeK和groupSizeN。
     - MX量化场景下，x1和x1Scale的转置属性需要保持一致，x2和x2Scale的转置属性需要保持一致。
-    - yOut的数据类型由x1的数据类型决定，两者必须保持一致。
+    - SwiGLU场景的yOut可独立选择FLOAT8_E4M3FN或FLOAT8_E5M2；GELU场景yOut与x1类型一致，MXFP4场景仍为FLOAT4_E2M1。
     - MXFP4场景约束（x1、x2、y数据类型均为FLOAT4_E2M1）：
       - scaleAlg仅支持取值0和2。
       - 当scaleAlg为2时，dstTypeMax支持取值0.0和6.0-12.0。
@@ -593,6 +593,8 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
   </details>
 
 ## 调用示例
+
+完整示例见 [GELU + MXQuant（ND 权重）](../examples/arch35/test_aclnn_quant_matmul_gelu_mx_quant.cpp) 和 [SwiGLU + MXQuant（ND 权重）](../examples/arch35/test_aclnn_quant_matmul_swiglu_mx_quant.cpp)。SwiGLU 示例使用 `activationType="swiglu"`，bias 长度为 N，输出为 `[M,N/2]`，输出 scale 为 `[M,ceil((N/2)/64),2]`。
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
@@ -796,3 +798,16 @@ x1为FLOAT8_E4M3FN，x2为FLOAT8_E4M3FN（ND格式），x1Scale为FLOAT8_E8M0，
       return 0;
   }
   ```
+
+## SwiGLU支持范围
+
+`activation_type="swiglu"`在完整FP32矩阵乘结果加bias后，沿最后一维连续等分：前半为激活支，后半为线性支，计算`SiLU(C[..., :N/2]) * C[..., N/2:]`，将激活结果以RNE舍入为BF16后执行MX量化。
+
+- 原始`N`必须为正偶数，任意合法偶数尾块由同一模板处理。
+- `x1`、`x2`、`y`为E4M3FN或E5M2；输出FP8格式可独立选择；输入和输出scale为E8M0。
+- `x2`仅支持ND，`transpose_x1=false`，`transpose_x2`支持false或true；不支持MXFP4和WeightNZ。
+- `bias`可为空；非空时为FP32`[N]`，三维输出场景还支持`[B,1,N]`。bias在split之前作用于完整原始N宽度，不接受`[N/2]`。
+- 输入rank为2～6，batch轴右对齐广播；scale的batch维必须与对应输入一致。
+- `quant_mode="mx"`、`round_mode="rint"`、`scale_alg=0/1`；group size为默认值或`[1,1,32]`。
+
+SwiGLU输出形状为`y=[...,M,N/2]`、`y_scale=[...,M,ceil((N/2)/64),2]`。GELU输出宽度仍为N。两个32元素量化组构成一个64元素scale存储组，末尾不足的元素不写入y。
