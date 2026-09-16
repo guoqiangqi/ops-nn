@@ -82,6 +82,13 @@ inline const std::vector<Case>& AllCases()
         // publish the first K tile's channel prefix, then append the remaining
         // C1 strips while the unchanged full-M MMAD is running.
         {"W-split channel fmap pipeline", 1, 128,  5, 1000, 32,    2,  3, 3,  1, 7,   0,  0,  0,  0,  true,  true},
+        // 唯一一条同时满足「一个核连着跑多个 chunk」和「batch > 1」的形状，专门钉
+        // 住 fm 预取跨图像边界那一格：chunkTotal=14、blockDim=7、chunksPerCore=2、
+        // 每图 7 个 chunk，于是 7 % 2 != 0 —— 3 号核覆盖 chunk 6/7，它在 chunk 6 的
+        // conv2 相位里预取的是**下一张图**第 0 个 band 的 fm。预取的 GM 基址算错
+        // （少乘一个 xPlane，或者向前看的自增和循环尾的自增走岔）就是静默错数。
+        // 其余 33 条里 chunksPerCore > 1 的只有两条，且都是 batch = 1。
+        {"3x3 batch2 跨图预取",  2,  32, 14, 16,   32,   32,  3, 3,  1, 2,   1,  1,  1,  1,  true,  true},
     };
     return kCases;
 }
