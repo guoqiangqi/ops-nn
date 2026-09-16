@@ -142,11 +142,19 @@ __aicore__ inline void KthValueRadixOneCore<T, EnableMedian>::ProcessOneRow(int6
     LocalTensor<uint8_t> tmpUb = tmpUb_.Get<uint8_t>();
     uint32_t selectedK = kthIndex_;
     if constexpr (EnableMedian && IS_MEDIAN_FLOAT_TYPE<T>) {
+#if KTH_VALUE_STATIC_MEDIAN_FAST_PATH
+        if (medianMode_ != MEDIAN_MODE_STATIC) {
+            CanonicalizeNanValues(xLocal, numTileData_);
+            uint32_t nonNanCount = CountNonNan(xLocal, numTileData_, tmpUb_.Get<float>(), pipe_);
+            selectedK = ResolveMedianK(kthIndex_, numTileData_, nonNanCount, medianMode_);
+        }
+#else
         if (medianMode_ != MEDIAN_MODE_STATIC) {
             CanonicalizeNanValues(xLocal, numTileData_);
         }
         uint32_t nonNanCount = CountNonNan(xLocal, numTileData_, tmpUb_.Get<float>(), pipe_);
         selectedK = ResolveMedianK(kthIndex_, numTileData_, nonNanCount, medianMode_);
+#endif
     }
 
     bool hasNegativeZero = false;

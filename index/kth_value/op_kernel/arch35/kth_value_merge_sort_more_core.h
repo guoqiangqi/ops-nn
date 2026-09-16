@@ -152,6 +152,11 @@ __aicore__ inline void KthValueMergeSortMoreCore<T, CONVERT_TYPE, IS_DESCEND, IN
     LocalTensor<T> inputLocal, uint32_t tileNum)
 {
     if constexpr (EnableMedian && IS_MEDIAN_FLOAT_TYPE<T>) {
+#if KTH_VALUE_STATIC_MEDIAN_FAST_PATH
+        if (medianMode_ == MEDIAN_MODE_STATIC) {
+            return;
+        }
+#endif
         LocalTensor<float> scratch = medianScratchBuf_.template Get<float>();
         nonNanCount_ += CountNonNan(inputLocal, tileNum, scratch, this->pipe_);
         LocalTensor<uint32_t> countLocal = scratch.template ReinterpretCast<uint32_t>();
@@ -220,9 +225,15 @@ __aicore__ inline void
 KthValueMergeSortMoreCore<T, CONVERT_TYPE, IS_DESCEND, INDEX_TYPE, EnableMedian>::ExtractAndCopyOut()
 {
     if constexpr (EnableMedian && IS_MEDIAN_FLOAT_TYPE<T>) {
+#if KTH_VALUE_STATIC_MEDIAN_FAST_PATH
+        if (medianMode_ != MEDIAN_MODE_STATIC && this->outOffset_ == 0) {
+            kthIndex_ = ResolveRowK();
+        }
+#else
         if (this->outOffset_ == 0) {
             kthIndex_ = ResolveRowK();
         }
+#endif
     }
     LocalTensor<CONVERT_TYPE> sortTempBuffer = this->sortedQueue_.template DeQue<CONVERT_TYPE>();
     LocalTensor<CONVERT_TYPE> castValue = this->castValueQueue_.template AllocTensor<CONVERT_TYPE>();

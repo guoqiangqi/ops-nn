@@ -401,9 +401,17 @@ __aicore__ inline void KthValueMergeSortOneCore<T, CONVERT_TYPE, isSort32SmallAx
             uint32_t rowOffset = row * outputStride;
             uint32_t selectedK = outputK;
             if constexpr (EnableMedian && IS_MEDIAN_FLOAT_TYPE<T>) {
+#if KTH_VALUE_STATIC_MEDIAN_FAST_PATH
+                if (medianMode_ != MEDIAN_MODE_STATIC) {
+                    uint32_t nonNanCount = CountNonNan(sortedValueLocal[rowOffset], numTileData_,
+                                                       sortTmpBuf_.Get<float>(), pipe_);
+                    selectedK = ResolveMedianK(kthIndex_, numTileData_, nonNanCount, medianMode_);
+                }
+#else
                 uint32_t nonNanCount = CountNonNan(sortedValueLocal[rowOffset], numTileData_, sortTmpBuf_.Get<float>(),
                                                    pipe_);
                 selectedK = ResolveMedianK(kthIndex_, numTileData_, nonNanCount, medianMode_);
+#endif
             }
             uint32_t srcOffset = rowOffset + selectedK;
             compactValue.SetValue(row, sortedValueLocal.GetValue(srcOffset));

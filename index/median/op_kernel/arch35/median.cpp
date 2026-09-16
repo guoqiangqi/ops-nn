@@ -11,6 +11,7 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 
+#define KTH_VALUE_STATIC_MEDIAN_FAST_PATH 1
 #include "../../kth_value/arch35/kth_value_kernel_dispatch.h"
 
 using namespace AscendC;

@@ -175,7 +175,13 @@ __aicore__ inline void KthValueMergeIntraCore<ValueType, IndexType, IsDescend, E
 {
     int64_t outputOffset = batchIdx;
     if constexpr (EnableMedian && IS_MEDIAN_FLOAT_TYPE<ValueType>) {
+#if KTH_VALUE_STATIC_MEDIAN_FAST_PATH
+        if (medianMode_ != MEDIAN_MODE_STATIC) {
+            kthIndex_ = ResolveBatchK(batchIdx);
+        }
+#else
         kthIndex_ = ResolveBatchK(batchIdx);
+#endif
     }
 
     // resultRegion: 0 = Ping (offset 0), 1 = Pong (offset batchSortLen_)
