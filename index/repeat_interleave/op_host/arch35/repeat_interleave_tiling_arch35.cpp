@@ -34,14 +34,13 @@ ge::graphStatus RepeatInterleaveTilingForAscendC(gert::TilingContext* context)
 {
     OP_CHECK_IF((context == nullptr), OP_LOGE("RepeatInterleave", "context should not be nullptr."),
                 return ge::GRAPH_FAILED);
-    // 非连续视图输入优先走 SIMT 路径; 连续输入回退原有 VF 路径
-    RepeatInterleaveTilingKernelSimt simtTiling(context);
-    auto simtRet = simtTiling.DoTiling();
-    if (simtRet == ge::GRAPH_PARAM_INVALID) {
-        RepeatInterleaveTilingKernelNorm tiling(context);
-        return tiling.DoTiling();
+    // 非连续视图输入(轻量前置判断, 不进入 tiling 类流程)走 SIMT 函数化 tiling;
+    // 其余(连续输入)走原有 Norm tiling 流程, 框架流程保持不变
+    if (IsSimtNonContiguousView(context)) {
+        return DoSimtTiling(context);
     }
-    return simtRet;
+    RepeatInterleaveTilingKernelNorm tiling(context);
+    return tiling.DoTiling();
 }
 
 ge::graphStatus TilingPrepareRepeatInterleaveForAscendC(gert::TilingParseContext* context)

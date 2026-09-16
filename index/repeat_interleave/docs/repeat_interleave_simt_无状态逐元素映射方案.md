@@ -196,18 +196,19 @@ aclnn 层（WithDim / IntWithDim 入口）:
     否则 → 老路径（Contiguous + VF kernel，tiling key 101/102/201/202）
 
 tiling 层:
-    InputIsView(0) 且 GetInputStride(0) 有效 且 strides 确实非连续
-        → SIMT tiling（key 301）
-    否则 → Norm tiling（老路径）
-    （两处判定同源于视图 stride 元数据，保持一致；tiling 侧对视图做防御性硬校验）
+    IsSimtNonContiguousView(context)（轻量前置判断: 视图 + stride 有效 + 非连续 + rank ∈ [1,4],
+        不解析不校验, 连续输入零额外开销）
+        → DoSimtTiling(context)（函数化实现, key 301/302）
+    否则 → Norm tiling（原框架流程不变）
+    （两处判定同源于视图 stride 元数据, 保持一致; DoSimtTiling 内对 rank/R/M 做防御性硬校验）
 ```
 
 ## 11. 涉及文件
 
 | 文件 | 说明 |
 |---|---|
-| `op_host/arch35/repeat_interleave_tiling_simt.h/.cpp` | 新增：tiling 结构 + 实现 |
-| `op_host/arch35/repeat_interleave_tiling_arch35.cpp` | 修改：SIMT 优先路由，`GRAPH_PARAM_INVALID` 回退 Norm |
+| `op_host/arch35/repeat_interleave_tiling_simt.h/.cpp` | 新增：tiling 结构 + 函数化实现（`IsSimtNonContiguousView` 前置判断 + `DoSimtTiling`，无 tiling 类） |
+| `op_host/arch35/repeat_interleave_tiling_arch35.cpp` | 修改：入口前置轻量判断，SIMT 行走 `DoSimtTiling`，否则 Norm 类原框架流程 |
 | `op_kernel/arch35/repeat_interleave_simt.h` | 新增：5 阶段 VF kernel |
 | `op_kernel/repeat_interleave_apt.cpp` | 修改：TILING_KEY 301 分支 |
 | `op_api/aclnn_repeat_interleave.cpp` | 修改：WithDim/IntWithDim 视图分支 |

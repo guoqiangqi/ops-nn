@@ -1,16 +1,17 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software: you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
  * \file repeat_interleave_tiling_simt.h
- * \brief RepeatInterleave SIMT(非连续输入) tiling: 结构定义与tiling类声明
+ * \brief RepeatInterleave SIMT(非连续输入) tiling: 结构定义与函数化入口声明(无 tiling 类),
+ *        由 RepeatInterleaveTilingForAscendC 入口经 IsSimtNonContiguousView 前置判断后调用 DoSimtTiling
  */
 
 #ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_REPEAT_INTERLEAVE_TILING_SIMT_H_
@@ -48,46 +49,9 @@ END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(RepeatInterleave_301, RepeatInterleaveTilingKernelDataSimt)
 REGISTER_TILING_DATA_CLASS(RepeatInterleave_302, RepeatInterleaveTilingKernelDataSimt)
 
-class RepeatInterleaveTilingKernelSimt : public RepeatInterleaveBaseTiling {
-public:
-    explicit RepeatInterleaveTilingKernelSimt(gert::TilingContext* context) : RepeatInterleaveBaseTiling(context) {}
-    ~RepeatInterleaveTilingKernelSimt() override {}
-
-protected:
-    bool IsCapable() override;
-    ge::graphStatus GetPlatformInfo() override;
-    ge::graphStatus DoOpTiling() override;
-    ge::graphStatus DoLibApiTiling() override;
-    uint64_t GetTilingKey() const override;
-    ge::graphStatus GetWorkspaceSize() override;
-    ge::graphStatus PostTiling() override;
-    void DumpTilingInfo() override;
-
-private:
-    bool IsStrideContiguous();
-    void CalcMainCopyPartition();
-    void CalcScanPartition();
-    void CalcSmallMPartition();
-    void CalcOutStrides();
-
-private:
-    int64_t outStrides_[REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM] = {0};
-    int64_t totalOutSize_{0};
-    int64_t formerCoreOutNum_{0};
-    int64_t tailCoreOutNum_{0};
-    int64_t usedCoreNum_{0};
-    int64_t threadNum_{0};
-    int64_t isRepeatScalar_{0};
-    int64_t prefixInUb_{0};
-    int64_t ubPrefixN_{0};
-    int64_t scanChunkTotal_{0};
-    int64_t scanChunkRows_{0};
-    int64_t prefixOffset_{0};
-    int64_t rowMapOffset_{0};
-    int64_t partialsOffset_{0};
-    // 主拷贝索引宽度选择: true 时 tiling key 302(kernel CopyMain IdxT=int64)
-    bool useInt64Idx_{false};
-    RepeatInterleaveTilingKernelDataSimt kernelTilingData_;
-};
+// 轻量前置判断: 输入为视图且 stride 非连续且 rank ∈ [1,4] 时走 SIMT tiling(不解析不校验)
+bool IsSimtNonContiguousView(gert::TilingContext* context);
+// SIMT tiling 全流程(解析/校验/分块计算/workspace/下发), 在前置判断通过后由 tiling 入口调用
+ge::graphStatus DoSimtTiling(gert::TilingContext* context);
 } // namespace optiling
 #endif

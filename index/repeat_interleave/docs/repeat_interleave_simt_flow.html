@@ -125,22 +125,22 @@
 
   <div class="node">
     <b>RepeatInterleaveTilingForAscendC</b> <span class="ln">ta:33</span> —— 总路由
-    <div class="code">SimtTiling.DoTiling() 返回 GRAPH_PARAM_INVALID → 回退 Norm tiling</div>
+    <div class="code">IsSimtNonContiguousView(context) 前置轻量判断 → DoSimtTiling(context)；否则 Norm tiling 原框架流程</div>
   </div>
   <div class="arrow">↓</div>
 
   <div class="node decision">
-    <b>IsCapable</b> <span class="ln">ts:139</span>
-    <div class="code">InputIsView(0) 且 GetInputStride 有效 且 strides 确实非连续（跳过 size=1 维后校验行主序）</div>
-    <div class="fine">aclnn 与 tiling 两处判定同源于视图 stride 元数据；仅带偏移的连续视图回退老路径</div>
+    <b>IsSimtNonContiguousView</b> <span class="ln">ts:91</span>
+    <div class="code">InputIsView(0) 且 GetInputStride 有效 且 strides 确实非连续（跳过 size=1 维后校验行主序）且 rank ∈ [1,4]</div>
+    <div class="fine">不解析不校验，连续输入零额外开销；aclnn 与 tiling 两处判定同源于视图 stride 元数据</div>
   </div>
 
   <div class="arrow">↓<span class="lbl yes">是</span></div>
 
   <div class="node">
-    <b>DoOpTiling 预计算</b> <span class="ln">ts:211</span>
+    <b>DoSimtTiling 分块计算</b> <span class="ln">ts:95</span>
     <ul class="steps">
-      <li>校验：rank ∈ [1,4]，R 与 M ≤ INT32_MAX <span class="ln">ts:213-226</span></li>
+      <li>校验：rank ∈ [1,4]，R 与 M ≤ INT32_MAX <span class="ln">ts:170-186</span></li>
       <li><code>CalcOutStrides</code>：输出行主序 strides（axis 维替换为 R）</li>
       <li><code>CalcMainCopyPartition</code>：分核 former/used/tail + threadNum 固定 2048（= LAUNCH_BOUND 上限，运行时降线程换不来寄存器）；空输出 guard</li>
       <li><code>CalcScanPartition</code>：G = min(4096, M)，chunkRows = ⌈M/G⌉，isRepeatScalar</li>
@@ -149,7 +149,7 @@
   <div class="arrow">↓</div>
 
   <div class="node decision">
-    <b>CalcSmallMPartition</b> <span class="ln">ts:201</span> —— 小 M 门控
+    <b>CalcSmallMPartition</b> <span class="ln">ts:103</span> —— 小 M 门控
     <div class="code">prefixInUb = (M ≤ 2048) 且 ((M+1+W)×4B + 256B ≤ ubSize−128K)，W = threadNum/32 ≤ 64</div>
     <small>命中：prefix 每核冗余驻留 UB（核内扫描），workspace 只留 rowMap；未命中：五阶段 GM 分区。
     <b>PostTiling 两条路径都显式 set prefixInUb/ubPrefixN（大 M 置 0），防未初始化值进 kernel</b></small>
@@ -157,7 +157,7 @@
   <div class="arrow">↓</div>
 
   <div class="node">
-    <b>GetWorkspaceSize / PostTiling</b> <span class="ln">ts:241 / ts:268</span>
+    <b>workspace / 下发</b> <span class="ln">ts:197 / ts:217</span>
     <div class="code">SetBlockDim(usedCoreNum) · SetLocalMemorySize(ubSize−128K) · tiling data 下发（含 prefixInUb/ubPrefixN/outStrides/xStrides/分核/扫描参数）</div>
     <small>下发 tiling key <b>301</b>（输出元素总数与 x 跨度均 ≤ INT32_MAX；否则 <b>302</b>，仅主拷贝索引升宽）</small>
   </div>
@@ -243,7 +243,7 @@
 <div class="layer" style="background:var(--c-old-bg);border:2px solid var(--c-old)">
   <div class="layer-title" style="color:var(--c-old)">老路径（回退） <span class="file">原有实现，零改动</span></div>
   <div class="node">
-    <b>触发条件</b>：连续输入 ／ broadcast-expand 视图（零 stride）／ R 或 M 超 INT32_MAX ／ SIMT tiling 判 IsCapable 失败
+    <b>触发条件</b>：连续输入 ／ broadcast-expand 视图（零 stride）／ R 或 M 超 INT32_MAX ／ IsSimtNonContiguousView 不满足
     <div class="code">aclnn: l0op::Contiguous(self) 物化连续拷贝（BOOL 还要 cast）→ 老 VF kernel（key 101/102/201/202，VF DataCopy 搬运，要求 cp 段内存连续）</div>
   </div>
 </div>
