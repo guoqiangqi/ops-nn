@@ -9,10 +9,10 @@
  */
 
 /*!
- * \file quant_matmul_activation_quant_check.cpp
- * \brief
+ * \file quant_matmul_activation_quant_checker.cpp
+ * \brief Input layout and contiguous-tensor handling for the ACLNN interfaces.
  */
-#include "quant_matmul_activation_quant_check.h"
+#include "quant_matmul_activation_quant_checker.h"
 
 namespace QuantMatmulActivationQuantAclnnCheck {
 

@@ -406,9 +406,12 @@ function(prepare_compile_from_config)
     install(DIRECTORY ${CONFCMP_OUT_DIR}/bin/${CONFCMP_COMPUTE_UNIT}/${CONFCMP_OP_NAME}
       DESTINATION ${BIN_KERNEL_INSTALL_DIR}/${CONFCMP_COMPUTE_UNIT}/${subDir} OPTIONAL FILE_PERMISSIONS OWNER_READ OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE
     )
-    file(GLOB CONFCMP_OP_NAME_JSON ${CONFCMP_OUT_DIR}/bin/config/${CONFCMP_COMPUTE_UNIT}/${CONFCMP_OP_NAME}*.json)
-    install(FILES ${CONFCMP_OP_NAME_JSON}
-      DESTINATION ${BIN_KERNEL_CONFIG_INSTALL_DIR}/${CONFCMP_COMPUTE_UNIT}/${subDir} OPTIONAL PERMISSIONS OWNER_READ OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE
+    # The per-op JSON is generated after CMake configuration.  Installing a
+    # configure-time GLOB drops it from the package, so install the directory
+    # at package time and filter to the current operator instead.
+    install(DIRECTORY ${CONFCMP_OUT_DIR}/bin/config/${CONFCMP_COMPUTE_UNIT}/
+      DESTINATION ${BIN_KERNEL_CONFIG_INSTALL_DIR}/${CONFCMP_COMPUTE_UNIT}/${subDir}
+      OPTIONAL FILES_MATCHING PATTERN "${CONFCMP_OP_NAME}*.json"
     )
   endif()
 endfunction()

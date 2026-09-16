@@ -9,10 +9,10 @@
  */
 
 /*!
- * \file quant_base_block_calculator.cpp
- * \brief BaseBlockCalculator subclass that forces baseN 32-alignment for MX quant.
+ * \file quant_matmul_activation_quant_base_block_calculator.cpp
+ * \brief Base-block alignment for GELU and paired-column SwiGLU MX quantization.
  */
-#include "quant_base_block_calculator.h"
+#include "quant_matmul_activation_quant_base_block_calculator.h"
 
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
@@ -25,19 +25,21 @@ using Ops::NN::MathUtil;
 
 namespace {
 constexpr uint64_t MX_BASEN_ALIGN = 32UL;
-constexpr uint64_t DOUBLE_BUFFER_NUM = 2UL;
+constexpr uint64_t SWIGLU_BASEN_ALIGN = 128UL;
 } // namespace
 
 QuantBaseBlockCalculator::QuantBaseBlockCalculator(const QuantBatchMatmulInfo& inputParams,
                                                    const QuantBatchMatmulV3CompileInfo& compileInfo,
-                                                   uint64_t batchCoreCnt)
+                                                   uint64_t batchCoreCnt, bool isSwiglu)
     : BaseBlockCalculator(inputParams, compileInfo, batchCoreCnt),
-      quantInputParams_(inputParams),
-      quantCompileInfo_(compileInfo)
+      isSwiglu_(isSwiglu)
 {}
 
 uint64_t QuantBaseBlockCalculator::GetBaseNAlignSize(uint64_t innerAlignSize) const
 {
+    if (isSwiglu_) {
+        return SWIGLU_BASEN_ALIGN;
+    }
     return this->inputParams_.transB ? MX_BASEN_ALIGN : GetShapeWithDataType(innerAlignSize, this->inputParams_.bDtype);
 }
 
