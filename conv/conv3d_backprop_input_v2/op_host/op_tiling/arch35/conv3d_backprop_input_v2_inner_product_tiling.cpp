@@ -1218,6 +1218,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetWorkspaceSize()
         workspaces[0] += usrSpaceSizeForSplitK;
         OP_LOGD(opName_, "SplitK non-fp32 workspace size = %ld", usrSpaceSizeForSplitK);
     }
+    OP_LOGD(opName_, "workspaces[0] = %ld", workspaces[0]);
 
     return ge::GRAPH_SUCCESS;
 }
