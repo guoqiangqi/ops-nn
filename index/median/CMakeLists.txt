@@ -11,10 +11,17 @@
 set(SUPPORT_COMPUTE_UNIT "ascend950" "ascend350")
 set(SUPPORT_TILING_DIR "arch35" "arch35")
 add_all_modules_sources(OPTYPE median ACLNNTYPE aclnn_exclude
-    DEPENDENCIES kth_value gather_v2 median_dim gather_elements
+    DEPENDENCIES nan_median kth_value gather_v2 median_dim gather_elements
     COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT}
     TILING_DIR ${SUPPORT_TILING_DIR}
     DISABLE_IN_OPP TRUE)
+
+# The source-tree UT includes aclnn_median.h directly. Make its compatibility
+# include of aclnn_nan_median.h resolvable before the headers are installed.
+if((UT_TEST_ALL OR OP_API_UT) AND TARGET ${OP_API_MODULE_NAME}_cases_obj)
+    target_include_directories(${OP_API_MODULE_NAME}_cases_obj PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../nan_median/op_api)
+endif()
 
 # Keep graph_base loaded for the Host UT shared library under --as-needed linkers.
 if(OP_HOST_UT AND TARGET ${OP_TILING_MODULE_NAME}_cases_obj)
