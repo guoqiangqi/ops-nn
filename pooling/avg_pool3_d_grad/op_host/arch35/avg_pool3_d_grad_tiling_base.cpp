@@ -399,7 +399,13 @@ void AvgPool3DGradTilingBase::SetMiscAttrs(const gert::RuntimeAttrs* runtimeAttr
     inputData.divisorOverride = 0;
     const int64_t* divisorOverride = runtimeAttrs->GetAttrPointer<int64_t>(DIVISOR_OVERRIDE_POS);
     if (divisorOverride != nullptr) {
-        inputData.divisorOverride = *divisorOverride;
+        if (*divisorOverride > static_cast<int64_t>(INT32_MAX)) {
+            inputData.divisorOverride = static_cast<int64_t>(INT32_MAX);
+        } else if (*divisorOverride < static_cast<int64_t>(INT32_MIN)) {
+            inputData.divisorOverride = static_cast<int64_t>(INT32_MIN);
+        } else {
+            inputData.divisorOverride = *divisorOverride;
+        }
     }
 }
 
