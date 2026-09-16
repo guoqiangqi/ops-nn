@@ -87,16 +87,20 @@ public:
             Trap();
             return;
         }
-        if (hasGroup_ && groupsAligned32_) {
-            ProcessAlignedGroups(core, cores);
+        if (hasGroup_) {
+            if (groupsAligned32_) {
+                ProcessAlignedGroups(core, cores);
+            } else {
+                ProcessPackedGroups(core, cores);
+            }
             return;
         }
         const int64_t colTiles = SwigluGroupQuant::CeilDiv(tiling_->h, tiling_->tileCols);
         int64_t groupStart = 0;
         int64_t rotate = 0;
-        const int64_t groups = hasGroup_ ? tiling_->groupCount : 1;
+        const int64_t groups = 1;
         for (int64_t group = 0; group < groups; ++group) {
-            const int64_t groupEnd = hasGroup_ ? groupGm_.GetValue(group) : tiling_->t;
+            const int64_t groupEnd = tiling_->t;
             const int64_t count = groupEnd - groupStart;
             const int64_t rowPairs = SwigluGroupQuant::CeilDiv(count, kDualAxisRows);
             const int64_t work = rowPairs * colTiles;
@@ -184,20 +188,12 @@ private:
                 return false;
             }
             groupsAligned32_ = groupsAligned32_ && (groupEnd % 32 == 0);
-            const int64_t firstRow = groupStart / kDualAxisRows + group;
-            const int64_t usedRows = SwigluGroupQuant::CeilDiv(groupEnd - groupStart, kDualAxisRows);
-            const int64_t nextRow = groupEnd / kDualAxisRows + group + 1;
-            ClearScale2Rows(firstRow + usedRows, nextRow, taskBase, core, cores, zero);
             groupStart = groupEnd;
         }
-        if (groupsAligned32_) {
-            ClearScale2Rows(0, tiling_->t / kDualAxisRows + tiling_->groupCount,
-                            taskBase, core, cores, zero);
-        }
+        ClearScale2Rows(0, tiling_->t / kDualAxisRows + tiling_->groupCount,
+                        taskBase, core, cores, zero);
         scale2Que_.FreeTensor(zero);
-        if (groupsAligned32_) {
-            SyncAll();
-        }
+        SyncAll();
         return groupStart == tiling_->t;
     }
 
@@ -214,6 +210,19 @@ private:
                                   scale2PairGm_[pair * tiling_->h + colStart], 1, cols,
                                   tiling_->h - cols);
         DisableDmaAtomic();
+    }
+
+    __aicore__ inline void PrefetchTile(int64_t rowStart, int64_t colStart, int64_t rows, int64_t cols)
+    {
+        auto a = aQue_.template AllocTensor<T0>();
+        auto b = bQue_.template AllocTensor<T0>();
+        const int64_t inputRowStride = 2 * tiling_->h;
+        CopyInPaddedRows(xGm_[rowStart * inputRowStride + colStart], a, inputRowStride, rows, cols,
+                         tiling_->tileCols);
+        CopyInPaddedRows(xGm_[rowStart * inputRowStride + tiling_->h + colStart], b, inputRowStride, rows, cols,
+                         tiling_->tileCols);
+        aQue_.EnQue(a);
+        bQue_.EnQue(b);
     }
 
     __aicore__ inline void ProcessAlignedGroups(int64_t core, int64_t cores)
@@ -266,6 +275,86 @@ private:
         }
     }
 
+    __aicore__ inline void ProcessPackedBlockPair(
+        int64_t core, int64_t cores, int64_t colTiles, int64_t& taskBase,
+        int64_t rowStart, int64_t firstRows, int64_t firstPair, bool firstSecondSlot,
+        int64_t secondRows, int64_t secondPair)
+    {
+        const int64_t rows = firstRows + secondRows;
+        const int64_t rotation = taskBase % cores;
+        int64_t colTask = core >= rotation ? core - rotation : core + cores - rotation;
+        if (colTask < colTiles) {
+            const int64_t colStart = colTask * tiling_->tileCols;
+            const int64_t cols = tiling_->h - colStart < tiling_->tileCols ?
+                                     tiling_->h - colStart : tiling_->tileCols;
+            PrefetchTile(rowStart, colStart, rows, cols);
+        }
+        for (; colTask < colTiles; colTask += cores) {
+            const int64_t nextColTask = colTask + cores;
+            if (nextColTask < colTiles) {
+                const int64_t nextColStart = nextColTask * tiling_->tileCols;
+                const int64_t nextCols = tiling_->h - nextColStart < tiling_->tileCols ?
+                                             tiling_->h - nextColStart : tiling_->tileCols;
+                PrefetchTile(rowStart, nextColStart, rows, nextCols);
+            }
+            const int64_t colStart = colTask * tiling_->tileCols;
+            const int64_t cols = tiling_->h - colStart < tiling_->tileCols ?
+                                     tiling_->h - colStart : tiling_->tileCols;
+            if (secondRows == 0) {
+                ProcessTile(rowStart, colStart, rows, cols, firstPair, firstRows, firstSecondSlot, -1);
+            } else if (firstPair == secondPair && !firstSecondSlot) {
+                ProcessTile(rowStart, colStart, rows, cols, firstPair);
+            } else {
+                ProcessTile(rowStart, colStart, rows, cols, firstPair, firstRows,
+                            firstSecondSlot, secondPair);
+            }
+        }
+        taskBase += colTiles;
+    }
+
+    __aicore__ inline void ProcessPackedGroups(int64_t core, int64_t cores)
+    {
+        const int64_t colTiles = SwigluGroupQuant::CeilDiv(tiling_->h, tiling_->tileCols);
+        int64_t taskBase = 0;
+        int64_t groupStart = 0;
+        bool hasPending = false;
+        int64_t pendingRowStart = 0;
+        int64_t pendingRows = 0;
+        int64_t pendingPair = 0;
+        bool pendingSecondSlot = false;
+        for (int64_t group = 0; group < tiling_->groupCount; ++group) {
+            const int64_t groupEnd = groupGm_.GetValue(group);
+            const int64_t blockCount = SwigluGroupQuant::CeilDiv(groupEnd - groupStart, 32L);
+            for (int64_t block = 0; block < blockCount; ++block) {
+                const int64_t rowStart = groupStart + block * 32;
+                const int64_t rows = groupEnd - rowStart < 32 ? groupEnd - rowStart : 32;
+                const int64_t pair = groupStart / kDualAxisRows + group + block / 2;
+                const bool secondSlot = (block & 1) != 0;
+                if (!hasPending) {
+                    pendingRowStart = rowStart;
+                    pendingRows = rows;
+                    pendingPair = pair;
+                    pendingSecondSlot = secondSlot;
+                    hasPending = true;
+                    continue;
+                }
+                ProcessPackedBlockPair(core, cores, colTiles, taskBase,
+                                       pendingRowStart, pendingRows, pendingPair, pendingSecondSlot,
+                                       rows, pair);
+                hasPending = false;
+            }
+            groupStart = groupEnd;
+        }
+        if (hasPending) {
+            ProcessPackedBlockPair(core, cores, colTiles, taskBase,
+                                   pendingRowStart, pendingRows, pendingPair, pendingSecondSlot,
+                                   0, -1);
+        }
+        if constexpr (outputOrigin) {
+            DrainPendingRoute2();
+        }
+    }
+
     __aicore__ inline void PrefetchTask(int64_t task, int64_t colTiles, int64_t groupStart, int64_t count)
     {
         const int64_t rowOffset = (task / colTiles) * kDualAxisRows;
@@ -273,14 +362,7 @@ private:
         const int64_t colStart = (task % colTiles) * tiling_->tileCols;
         const int64_t rows = count - rowOffset < kDualAxisRows ? count - rowOffset : kDualAxisRows;
         const int64_t cols = tiling_->h - colStart < tiling_->tileCols ? tiling_->h - colStart : tiling_->tileCols;
-        auto a = aQue_.template AllocTensor<T0>();
-        auto b = bQue_.template AllocTensor<T0>();
-        const int64_t inputRowStride = 2 * tiling_->h;
-        CopyInPaddedRows(xGm_[rowStart * inputRowStride + colStart], a, inputRowStride, rows, cols, tiling_->tileCols);
-        CopyInPaddedRows(xGm_[rowStart * inputRowStride + tiling_->h + colStart], b, inputRowStride, rows, cols,
-                         tiling_->tileCols);
-        aQue_.EnQue(a);
-        bQue_.EnQue(b);
+        PrefetchTile(rowStart, colStart, rows, cols);
     }
 
     __aicore__ inline void ProcessTile(int64_t rowStart, int64_t colStart, int64_t rows, int64_t cols,
@@ -322,7 +404,8 @@ private:
                                tiling_->tileCols, tiling_->h);
         }
         LocalTensor<T1> y1 = y1Que_.template AllocTensor<T1>();
-        QuantizeRoute1Dispatch(y1, activation, invScale1, axis2Max, weight, rows);
+        const uint16_t route2SplitRows = secondScale2Pair >= 0 ? firstRoute2Rows : (rows < 32 ? rows : 32);
+        QuantizeRoute1Dispatch(y1, activation, invScale1, axis2Max, weight, rows, route2SplitRows);
         // Both routes reconstruct the same x-dtype weighted activation from F. Start route1's MTE3 transfers before
         // computing route2.
         y1Que_.EnQue(y1);
@@ -411,7 +494,8 @@ private:
         aQue_.FreeTensor(a);
         bQue_.FreeTensor(b);
         QuantizeRoute1AndCollectAxis2Max<float, T1, float, false>(
-            y1, quantInput, invScale1, axis2Max, weight.template ReinterpretCast<float>(), rows, tiling_->tileCols);
+            y1, quantInput, invScale1, axis2Max, weight.template ReinterpretCast<float>(), rows, tiling_->tileCols,
+            secondScale2Pair >= 0 ? firstRoute2Rows : (rows < 32 ? rows : 32));
         y1Que_.EnQue(y1);
         scale1Que_.EnQue(scale1);
         y1 = y1Que_.template DeQue<T1>();
@@ -611,23 +695,25 @@ private:
 
     __aicore__ inline void QuantizeRoute1Dispatch(
         const LocalTensor<T1>& y, const LocalTensor<T0>& activation, const LocalTensor<float>& invScale,
-        const LocalTensor<float>& axis2Max, const LocalTensor<uint8_t>& weight, uint16_t rows)
+        const LocalTensor<float>& axis2Max, const LocalTensor<uint8_t>& weight, uint16_t rows,
+        uint16_t firstRoute2Rows)
     {
         if (!hasWeight_) {
             QuantizeRoute1AndCollectAxis2Max<T0, T1, float, false>(
                 y, activation, invScale, axis2Max, weight.template ReinterpretCast<float>(), rows,
-                tiling_->tileCols);
+                tiling_->tileCols, firstRoute2Rows);
         } else if (tiling_->weightType == 0) {
             QuantizeRoute1AndCollectAxis2Max<T0, T1, half, true>(
-                y, activation, invScale, axis2Max, weight.template ReinterpretCast<half>(), rows, tiling_->tileCols);
+                y, activation, invScale, axis2Max, weight.template ReinterpretCast<half>(), rows,
+                tiling_->tileCols, firstRoute2Rows);
         } else if (tiling_->weightType == 1) {
             QuantizeRoute1AndCollectAxis2Max<T0, T1, bfloat16_t, true>(
                 y, activation, invScale, axis2Max, weight.template ReinterpretCast<bfloat16_t>(), rows,
-                tiling_->tileCols);
+                tiling_->tileCols, firstRoute2Rows);
         } else {
             QuantizeRoute1AndCollectAxis2Max<T0, T1, float, true>(
                 y, activation, invScale, axis2Max, weight.template ReinterpretCast<float>(), rows,
-                tiling_->tileCols);
+                tiling_->tileCols, firstRoute2Rows);
         }
     }
 
