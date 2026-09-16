@@ -11,7 +11,7 @@
 #include "activation/swiglu_backward_group_quant_with_dual_axis/op_kernel/swiglu_backward_group_quant_with_dual_axis_tiling_key.h"
 
 using namespace ge;
-using namespace SwigluBackwardGroupQuantWithDualAxisOp;
+using namespace SwigluGroupQuantBackwardOp;
 
 namespace optiling {
 namespace {
@@ -50,7 +50,7 @@ bool IsWeightType(ge::DataType dtype)
 }
 } // namespace
 
-ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::GetPlatformInfo()
+ge::graphStatus SwigluGroupQuantBackwardMxTiling::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
@@ -67,7 +67,7 @@ ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::ParseAttrs()
+ge::graphStatus SwigluGroupQuantBackwardMxTiling::ParseAttrs()
 {
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
@@ -118,7 +118,7 @@ ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::ParseAttrs()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::CheckDtypes()
+ge::graphStatus SwigluGroupQuantBackwardMxTiling::CheckDtypes()
 {
     auto gradY = context_->GetInputDesc(INPUT_GRAD_Y);
     auto x = context_->GetInputDesc(INPUT_X);
@@ -170,7 +170,7 @@ ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::CheckDtypes()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::CheckShapes()
+ge::graphStatus SwigluGroupQuantBackwardMxTiling::CheckShapes()
 {
     auto x = context_->GetInputShape(INPUT_X);
     auto gradY = context_->GetInputShape(INPUT_GRAD_Y);
@@ -247,7 +247,7 @@ ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::CheckShapes()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::ComputeTiling()
+ge::graphStatus SwigluGroupQuantBackwardMxTiling::ComputeTiling()
 {
     const int64_t nTiles = Ops::Base::CeilDiv(param_.dimN, TILE_N);
     const int64_t workBlocks = Ops::Base::CeilDiv(param_.totalRows, TILE_M) * nTiles;
@@ -278,7 +278,7 @@ ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::ComputeTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-void SwigluBackwardGroupQuantWithDualAxisMxTiling::SetTilingKey()
+void SwigluGroupQuantBackwardMxTiling::SetTilingKey()
 {
     const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint32_t>(param_.mode), TPL_MX_MODE,
                                                   static_cast<uint32_t>(param_.hasGroupIndex),
@@ -288,9 +288,9 @@ void SwigluBackwardGroupQuantWithDualAxisMxTiling::SetTilingKey()
     context_->SetBlockDim(param_.usedCoreNum);
 }
 
-ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::SaveTiling()
+ge::graphStatus SwigluGroupQuantBackwardMxTiling::SaveTiling()
 {
-    SwigluBackwardGroupQuantWithDualAxisMxTilingData tilingData{};
+    SwigluGroupQuantBackwardMxTilingData tilingData{};
     tilingData.usedCoreNum = param_.usedCoreNum;
     tilingData.totalRows = param_.totalRows;
     tilingData.dimN = param_.dimN;
@@ -314,7 +314,7 @@ ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::SaveTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::DoTiling()
+ge::graphStatus SwigluGroupQuantBackwardMxTiling::DoTiling()
 {
     if (GetPlatformInfo() != ge::GRAPH_SUCCESS || ParseAttrs() != ge::GRAPH_SUCCESS ||
         CheckDtypes() != ge::GRAPH_SUCCESS || CheckShapes() != ge::GRAPH_SUCCESS ||
@@ -325,27 +325,27 @@ ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::DoTiling()
     return SaveTiling();
 }
 
-ge::graphStatus TilingForSwigluBackwardGroupQuantWithDualAxisMx(gert::TilingContext* context)
+ge::graphStatus TilingForSwigluGroupQuantBackwardMx(gert::TilingContext* context)
 {
-    OP_CHECK_IF(context == nullptr, OP_LOGE("SwigluBackwardGroupQuantWithDualAxisMx", "tiling context is null"),
+    OP_CHECK_IF(context == nullptr, OP_LOGE("SwigluGroupQuantBackwardMx", "tiling context is null"),
                 return ge::GRAPH_FAILED);
-    SwigluBackwardGroupQuantWithDualAxisMxTiling tiling(context);
+    SwigluGroupQuantBackwardMxTiling tiling(context);
     return tiling.DoTiling();
 }
 
-static ge::graphStatus Tiling4SwigluBackwardGroupQuantWithDualAxis(gert::TilingContext* context)
+static ge::graphStatus Tiling4SwigluGroupQuantBackward(gert::TilingContext* context)
 {
-    return TilingForSwigluBackwardGroupQuantWithDualAxisMx(context);
+    return TilingForSwigluGroupQuantBackwardMx(context);
 }
 
-static ge::graphStatus TilingPrepare4SwigluBackwardGroupQuantWithDualAxis(gert::TilingParseContext* context)
+static ge::graphStatus TilingPrepare4SwigluGroupQuantBackward(gert::TilingParseContext* context)
 {
     (void)context;
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(SwigluBackwardGroupQuantWithDualAxis)
-    .Tiling(Tiling4SwigluBackwardGroupQuantWithDualAxis)
-    .TilingParse<CoreCompileInfo>(TilingPrepare4SwigluBackwardGroupQuantWithDualAxis);
+IMPL_OP_OPTILING(SwigluGroupQuantBackward)
+    .Tiling(Tiling4SwigluGroupQuantBackward)
+    .TilingParse<CoreCompileInfo>(TilingPrepare4SwigluGroupQuantBackward);
 
 } // namespace optiling
