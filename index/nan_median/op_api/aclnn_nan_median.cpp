@@ -198,7 +198,7 @@ static aclnnStatus ExecZeroDimNum(const aclTensor* self, int64_t dim, aclTensor*
 
     // 标量的索引直接返回0
     auto indicesOutZero = l0op::ZerosLike(indicesOut, executor);
-    CHECK_RET(indicesOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(indicesOutZero != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto indicesCopyResult = l0op::ViewCopy(indicesOutZero, indicesOut, executor);
     CHECK_RET(indicesCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
