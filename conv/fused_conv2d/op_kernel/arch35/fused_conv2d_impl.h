@@ -172,6 +172,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
 
     const int c0 = g.c0;
     const int midC0 = g.midC0;
+    const int weightC0 = g.weightC0;
     const int ci = g.ci;
     const int hi = g.hi;
     const int wi = g.wi;
@@ -467,8 +468,10 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // 位置是刻意的：上面刚做过 PipeBarrier<PIPE_ALL>（chunk 边界或前缀），
         // 也就是说这三个寄存器被改写时，上一个相位的 img2col 一条都没有在飞。
         Img2ColCtx<FmT> ix1;
+        // 最后一个实参 weightC0/c0：A16W8 是 2（x 的 C0=16、权重 K0=32），其余三条
+        // 通路是 1。它让 IMG2COL_RUN 按 B 侧的 K 次序点 kStartPt。
         IMG2COL_BEGIN<FmT>(ix1, bd.xRows, bd.wIn, ci, kh, kw, bd.padL1, bd.padR1, bd.padT1,
-                           bd.padB1, stride1, stride1, 1, 1);
+                           bd.padB1, stride1, stride1, 1, 1, weightC0 / c0);
 
         // 整套 w1 装得进 L0B 时提到 M 循环外面灌一次；装不下（按 K 折成多段）时
         // 只能放在里面，每个 M 子块把每一段各灌一遍。
@@ -642,8 +645,10 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // 也都是第二层的。midReady.wait() 保证 conv1 的 img2col 全部落地了 ——
         // 它们的结果已经过了 mmad 和 fixpipe，所以改 fmatrix 不会打到在飞的指令。
         Img2ColCtx<MidT> ix2;
+        // conv2 的两侧 C0 恒相同（mid 和权重都是 int8 -> 都是 32），所以这里恒为 1 ——
+        // 显式传是为了「两侧 C0 之比」这件事在两处都摆在明面上。
         IMG2COL_BEGIN<MidT>(ix2, bd.midReal, bd.wSub, cout1, kh, kw, bd.padL2, bd.padR2, bd.padT2,
-                            bd.padB2, stride2, stride2, 1, 1);
+                            bd.padB2, stride2, stride2, 1, 1, weightC0 / midC0);
 
         // 整套 w2 装得进 L0B 时提到 run/M 循环外面灌一次。切了列之后一个 run 只有
         // 一行 conv2 输出，run 数等于 hb —— 再按老写法「每个 M 子块重灌一次」的话，
