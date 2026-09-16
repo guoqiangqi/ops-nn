@@ -300,6 +300,18 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     loopParam.loop2SrcStride = static_cast<uint32_t>(strideD * sizeof(T));
     loopParam.loop2DstStride = static_cast<uint32_t>(curKH * curKW * cAligned_ * sizeof(T));
 
+    if (nAxisIndex_ == 0 && this->cAxisIndex_ == 0 && this->dAxisIndex_ == 0 && this->hAxisIndex_ == 0 &&
+        this->wAxisIndex_ == 0) {
+        AscendC::PRINTF("[CWIN] kd=%d kh=%d kw=%d C=%d cDim=%d cAligned=%d inOff=%d\n",
+                        (int32_t)curKD, (int32_t)curKH, (int32_t)curKW, (int32_t)C, (int32_t)cDim_,
+                        (int32_t)cAligned_, (int32_t)curInOffset);
+        AscendC::PRINTF("[CWIN] blockCount=%d blockLen=%d srcStride=%d dstStride=%d loop1Size=%d l1Src=%d l1Dst=%d loop2Size=%d l2Src=%d l2Dst=%d\n",
+                        (int32_t)copyParam.blockCount, (int32_t)copyParam.blockLen,
+                        (int32_t)copyParam.srcStride, (int32_t)copyParam.dstStride,
+                        (int32_t)loopParam.loop1Size, (int32_t)loopParam.loop1SrcStride, (int32_t)loopParam.loop1DstStride,
+                        (int32_t)loopParam.loop2Size, (int32_t)loopParam.loop2SrcStride, (int32_t)loopParam.loop2DstStride);
+    }
+
     SetLoopModePara(loopParam, DataCopyMVType::OUT_TO_UB);
     DataCopyPadExtParams<T> padExtParams = {false, 0, 0, 0};
     DataCopyPad(xLocal, xGm_[curInOffset], copyParam, padExtParams);

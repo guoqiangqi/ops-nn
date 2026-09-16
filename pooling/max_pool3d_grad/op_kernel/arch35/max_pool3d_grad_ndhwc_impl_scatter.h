@@ -47,6 +47,21 @@ __aicore__ inline int32_t DbgToInt(T v)
     }
 }
 
+// 调试用：任意 dtype 标量值 → float 真实值（bf16 走位图拼接，其余无损提升）
+template <typename T>
+__aicore__ inline float DbgToFloat(T v)
+{
+    if constexpr (std::is_same<T, bfloat16_t>::value) {
+        union { T t; uint16_t b; } raw;
+        raw.t = v;
+        union { uint32_t u; float f; } cvt;
+        cvt.u = static_cast<uint32_t>(raw.b) << 16;
+        return cvt.f;
+    } else {
+        return static_cast<float>(v);
+    }
+}
+
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 class MaxPool3DGradNDHWCBackwardBase {
 public:
@@ -278,6 +293,19 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
         loopParam.loop1DstStride = static_cast<uint32_t>(rowElt * sizeof(T));
         loopParam.loop2DstStride = static_cast<uint32_t>(planeElt * sizeof(T));
 
+        if (true || nAxisIndex_ == 0 && cAxisIndex_ == 0 && dAxisIndex_ == 0 && hAxisIndex_ == 0 && wAxisIndex_ == 0) {
+            AscendC::PRINTF("[GCI] C=%d cDim=%d cAligned=%d wA=%d hA=%d dA=%d rowElt=%d planeElt=%d gmOff=%d ubOff=%d gStrideW=%d gStrideH=%d gStrideD=%d\n",
+                            (int32_t)C, (int32_t)cDim_, (int32_t)cAligned_, (int32_t)wArgmaxActual_,
+                            (int32_t)hArgmaxActual_, (int32_t)dArgmaxActual_, (int32_t)rowElt, (int32_t)planeElt,
+                            (int32_t)gmOffset, (int32_t)ubOffset,
+                            (int32_t)gradStrideW, (int32_t)gradStrideH, (int32_t)gradStrideD);
+            AscendC::PRINTF("[GCI] blockCount=%d blockLen=%d srcStride=%d dstStride=%d loop1Size=%d l1Src=%d l1Dst=%d loop2Size=%d l2Src=%d l2Dst=%d\n",
+                            (int32_t)copyParam.blockCount, (int32_t)copyParam.blockLen,
+                            (int32_t)copyParam.srcStride, (int32_t)copyParam.dstStride,
+                            (int32_t)loopParam.loop1Size, (int32_t)loopParam.loop1SrcStride, (int32_t)loopParam.loop1DstStride,
+                            (int32_t)loopParam.loop2Size, (int32_t)loopParam.loop2SrcStride, (int32_t)loopParam.loop2DstStride);
+        }
+
         SetLoopModePara(loopParam, DataCopyMVType::OUT_TO_UB);
         DataCopyPadExtParams<T> padExtParams = {false, 0, 0, 0};
         DataCopyPad(gradLocal[static_cast<uint32_t>(ubOffset)], gradGm_[gmOffset], copyParam, padExtParams);
@@ -365,6 +393,18 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
         loopParam.loop1DstStride = static_cast<uint32_t>(yStrideH * sizeof(T));
         loopParam.loop2DstStride = static_cast<uint32_t>(yStrideD * sizeof(T));
 
+        if (nAxisIndex_ == 0 && cAxisIndex_ == 0 && dAxisIndex_ == 0 && hAxisIndex_ == 0 && wAxisIndex_ == 0) {
+            AscendC::PRINTF("[GCO] C=%d cDim=%d cAligned=%d wOut=%d hOut=%d dOut=%d rowElt=%d planeElt=%d gmOff=%d ubOff=%d yStrideH=%d yStrideD=%d\n",
+                            (int32_t)C, (int32_t)cDim_, (int32_t)cAligned_, (int32_t)wOutputActual_,
+                            (int32_t)hOutputActual_, (int32_t)dOutputActual_, (int32_t)rowElt, (int32_t)planeElt,
+                            (int32_t)gmOffset, (int32_t)ubOffset, (int32_t)yStrideH, (int32_t)yStrideD);
+            AscendC::PRINTF("[GCO] blockCount=%d blockLen=%d srcStride=%d dstStride=%d loop1Size=%d l1Src=%d l1Dst=%d loop2Size=%d l2Src=%d l2Dst=%d\n",
+                            (int32_t)copyParam.blockCount, (int32_t)copyParam.blockLen,
+                            (int32_t)copyParam.srcStride, (int32_t)copyParam.dstStride,
+                            (int32_t)loopParam.loop1Size, (int32_t)loopParam.loop1SrcStride, (int32_t)loopParam.loop1DstStride,
+                            (int32_t)loopParam.loop2Size, (int32_t)loopParam.loop2SrcStride, (int32_t)loopParam.loop2DstStride);
+        }
+
         SetLoopModePara(loopParam, DataCopyMVType::UB_TO_OUT);
         DataCopyPad(yGm_[gmOffset], yLocal[static_cast<uint32_t>(ubOffset)], copyParam);
         ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
@@ -433,10 +473,10 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             int32_t dIn = amVal / hwIn;
                             int32_t hIn = (amVal % hwIn) / wIn;
                             int32_t wIn2 = amVal % wIn;
-                            AscendC::PRINTF("[BWD] gn=%d gd=%d gh=%d gw=%d gc=%d grad=%d argmax=%d x(d%d,h%d,w%d)%s\n",
+                            AscendC::PRINTF("[BWD] gn=%d gd=%d gh=%d gw=%d gc=%d grad=%f argmax=%d x(d%d,h%d,w%d)%s\n",
                                             gn0 + n, gd0 + d, gh0 + h, gw0 + w,
                                             static_cast<int32_t>(cAxisGradOffset_) + c,
-                                            DbgToInt(gradLocal.GetValue(gBase + c)),
+                                            DbgToFloat(gradLocal.GetValue(gBase + c)),
                                             amVal, dIn, hIn, wIn2,
                                             amVal < 0 ? " (uninit)" : "");
                         }
@@ -1217,7 +1257,8 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                     uint32_t linIdx = wIdx + static_cast<uint32_t>(h) * static_cast<uint32_t>(wArgmaxActual) +
                                       static_cast<uint32_t>(d) * static_cast<uint32_t>(hArgmaxActual) *
                                           static_cast<uint32_t>(wArgmaxActual) + dBlockTerm;
-                    AscendC::PRINTF("[DSEG] d%u h%u w%u t%u gradOff=%u argmaxOff=%u\n",
+                    AscendC::PRINTF("[DSEG] n%d d%u h%u w%u t%u gradOff=%u argmaxOff=%u\n",
+                                    static_cast<int32_t>(nAxisIndex_ * tilingData_.base.highAxisInner),
                                     d, h, w, isTail ? 1U : 0U,
                                     linIdx * static_cast<uint32_t>(cStride),
                                     linIdx * static_cast<uint32_t>(cActual));
@@ -1251,8 +1292,9 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                    wv >= curWIndex && wv < curWIndex + wOutputActual);
                     int32_t yBase = (wv + hv * wOutputActual + dv * dhOutputActual) * cOutputAligned + baseOffsetConst;
                     AscendC::PRINTF(
-                        "[COORD] d%u h%u w%u t%u amIdx=%d..%d amVal=%d(d%dh%dw%d,in%d) "
+                        "[COORD] n%d d%u h%u w%u t%u amIdx=%d..%d amVal=%d(d%dh%dw%d,in%d) "
                         "gIdx=%d..%d yOff=%d..%d\n",
+                        static_cast<int32_t>(nAxisIndex_ * tilingData_.base.highAxisInner),
                         d, h, w, isTail ? 1U : 0U,
                         amOff, amOff + static_cast<int32_t>(cOutputActual) - 1, amVal, dv, hv, wv,
                         inMask ? 1 : 0,
@@ -1270,6 +1312,8 @@ for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
         uint32_t nGradOffset = nIdx * dArgmaxActual * hArgmaxActual * wArgmaxActual * cStride;
         uint32_t nArgmaxOffset = nIdx * dArgmaxActual * hArgmaxActual * wArgmaxActual * cActual;
         int32_t baseOffset = int32_t(nIdx * dOutputActual * dhOutputActual * cStride) + baseOffsetConst;
+        int32_t gn = static_cast<int32_t>(nAxisIndex_ * tilingData_.base.highAxisInner + nIdx);
+        int32_t dhwcTile = dArgmaxActual * hArgmaxActual * wArgmaxActual;
             // ========== D 主块 ==========
             for (uint16_t dIdx = 0; dIdx < dBlockConcurrentCount; ++dIdx) {
                 for (uint16_t dProBatchIdx = 0; dProBatchIdx < dProBatchSize; ++dProBatchIdx) {
@@ -1389,7 +1433,7 @@ for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
         }
                                                         PipeBarrier<PIPE_ALL>();
                                                         int32_t linPooled = offset / cStride;
-                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t pd = (linPooled % dhwcTile) / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
                                 int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
                                 int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
 for (uint16_t x = 0; x < mask0; x++) {
@@ -1401,11 +1445,11 @@ for (uint16_t x = 0; x < mask0; x++) {
                             int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
                                            ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
                                            (int64_t)amVal * cDim_ + cC;
-                            AscendC::PRINTF("[VF2][mask0] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
-                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                            AscendC::PRINTF("[VF2][mask0] n%d pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            gn, pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
                                             (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
-                            AscendC::PRINTF("[IDX][mask0] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
-                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                            AscendC::PRINTF("[IDX][mask0] n%d c%d lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            gn, cC, x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
                         }
                         }
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
@@ -1523,7 +1567,7 @@ for (uint16_t x = 0; x < mask0; x++) {
         }
                                                         PipeBarrier<PIPE_ALL>();
                                                         int32_t linPooled = offset / cStride;
-                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t pd = (linPooled % dhwcTile) / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
                                 int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
                                 int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
 for (uint16_t x = 0; x < mask1; x++) {
@@ -1535,11 +1579,11 @@ for (uint16_t x = 0; x < mask1; x++) {
                             int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
                                            ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
                                            (int64_t)amVal * cDim_ + cC;
-                            AscendC::PRINTF("[VF2][mask1] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
-                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                            AscendC::PRINTF("[VF2][mask1] n%d pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            gn, pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
                                             (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
-                            AscendC::PRINTF("[IDX][mask1] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
-                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                            AscendC::PRINTF("[IDX][mask1] n%d c%d lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            gn, cC, x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
                         }
                         }
                     }
@@ -1660,7 +1704,7 @@ for (uint16_t x = 0; x < mask1; x++) {
         }
                                                         PipeBarrier<PIPE_ALL>();
                                                         int32_t linPooled = offset / cStride;
-                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t pd = (linPooled % dhwcTile) / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
                                 int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
                                 int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
 for (uint16_t x = 0; x < mask2; x++) {
@@ -1672,11 +1716,11 @@ for (uint16_t x = 0; x < mask2; x++) {
                             int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
                                            ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
                                            (int64_t)amVal * cDim_ + cC;
-                            AscendC::PRINTF("[VF2][mask2] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
-                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                            AscendC::PRINTF("[VF2][mask2] n%d pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            gn, pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
                                             (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
-                            AscendC::PRINTF("[IDX][mask2] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
-                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                            AscendC::PRINTF("[IDX][mask2] n%d c%d lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            gn, cC, x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
                         }
                         }
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
@@ -1794,7 +1838,7 @@ for (uint16_t x = 0; x < mask2; x++) {
         }
                                                         PipeBarrier<PIPE_ALL>();
                                                         int32_t linPooled = offset / cStride;
-                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t pd = (linPooled % dhwcTile) / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
                                 int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
                                 int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
 for (uint16_t x = 0; x < mask3; x++) {
@@ -1806,11 +1850,11 @@ for (uint16_t x = 0; x < mask3; x++) {
                             int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
                                            ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
                                            (int64_t)amVal * cDim_ + cC;
-                            AscendC::PRINTF("[VF2][mask3] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
-                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                            AscendC::PRINTF("[VF2][mask3] n%d pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            gn, pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
                                             (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
-                            AscendC::PRINTF("[IDX][mask3] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
-                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                            AscendC::PRINTF("[IDX][mask3] n%d c%d lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            gn, cC, x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
                         }
                         }
                     }
@@ -1933,7 +1977,7 @@ for (uint16_t x = 0; x < mask3; x++) {
         }
                                                         PipeBarrier<PIPE_ALL>();
                                                         int32_t linPooled = offset / cStride;
-                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t pd = (linPooled % dhwcTile) / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
                                 int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
                                 int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
 for (uint16_t x = 0; x < mask4; x++) {
@@ -1945,11 +1989,11 @@ for (uint16_t x = 0; x < mask4; x++) {
                             int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
                                            ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
                                            (int64_t)amVal * cDim_ + cC;
-                            AscendC::PRINTF("[VF2][mask4] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
-                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                            AscendC::PRINTF("[VF2][mask4] n%d pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            gn, pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
                                             (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
-                            AscendC::PRINTF("[IDX][mask4] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
-                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                            AscendC::PRINTF("[IDX][mask4] n%d c%d lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            gn, cC, x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
                         }
                         }
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
@@ -2069,7 +2113,7 @@ for (uint16_t x = 0; x < mask4; x++) {
         }
                                                         PipeBarrier<PIPE_ALL>();
                                                         int32_t linPooled = offset / cStride;
-                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t pd = (linPooled % dhwcTile) / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
                                 int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
                                 int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
 for (uint16_t x = 0; x < mask5; x++) {
@@ -2081,11 +2125,11 @@ for (uint16_t x = 0; x < mask5; x++) {
                             int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
                                            ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
                                            (int64_t)amVal * cDim_ + cC;
-                            AscendC::PRINTF("[VF2][mask5] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
-                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                            AscendC::PRINTF("[VF2][mask5] n%d pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            gn, pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
                                             (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
-                            AscendC::PRINTF("[IDX][mask5] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
-                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                            AscendC::PRINTF("[IDX][mask5] n%d c%d lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            gn, cC, x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
                         }
                         }
                     }
@@ -2209,7 +2253,7 @@ for (uint16_t x = 0; x < mask5; x++) {
         }
                                                         PipeBarrier<PIPE_ALL>();
                                                         int32_t linPooled = offset / cStride;
-                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t pd = (linPooled % dhwcTile) / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
                                 int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
                                 int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
 for (uint16_t x = 0; x < mask6; x++) {
@@ -2221,11 +2265,11 @@ for (uint16_t x = 0; x < mask6; x++) {
                             int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
                                            ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
                                            (int64_t)amVal * cDim_ + cC;
-                            AscendC::PRINTF("[VF2][mask6] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
-                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                            AscendC::PRINTF("[VF2][mask6] n%d pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            gn, pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
                                             (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
-                            AscendC::PRINTF("[IDX][mask6] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
-                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                            AscendC::PRINTF("[IDX][mask6] n%d c%d lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            gn, cC, x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
                         }
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
@@ -2343,7 +2387,7 @@ for (uint16_t x = 0; x < mask6; x++) {
         }
                                                         PipeBarrier<PIPE_ALL>();
                                                         int32_t linPooled = offset / cStride;
-                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t pd = (linPooled % dhwcTile) / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
                                 int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
                                 int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
 for (uint16_t x = 0; x < mask7; x++) {
@@ -2355,11 +2399,11 @@ for (uint16_t x = 0; x < mask7; x++) {
                             int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
                                            ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
                                            (int64_t)amVal * cDim_ + cC;
-                            AscendC::PRINTF("[VF2][mask7] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
-                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                            AscendC::PRINTF("[VF2][mask7] n%d pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            gn, pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
                                             (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
-                            AscendC::PRINTF("[IDX][mask7] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
-                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                            AscendC::PRINTF("[IDX][mask7] n%d c%d lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            gn, cC, x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
                         }
                     }
                 }
@@ -2480,7 +2524,7 @@ for (uint16_t x = 0; x < mask7; x++) {
         }
                                                         PipeBarrier<PIPE_ALL>();
                                                         int32_t linPooled = offset / cStride;
-                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t pd = (linPooled % dhwcTile) / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
                                 int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
                                 int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
 for (uint16_t x = 0; x < mask8; x++) {
@@ -2492,11 +2536,11 @@ for (uint16_t x = 0; x < mask8; x++) {
                             int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
                                            ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
                                            (int64_t)amVal * cDim_ + cC;
-                            AscendC::PRINTF("[VF2][mask8] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
-                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                            AscendC::PRINTF("[VF2][mask8] n%d pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            gn, pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
                                             (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
-                            AscendC::PRINTF("[IDX][mask8] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
-                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                            AscendC::PRINTF("[IDX][mask8] n%d c%d lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            gn, cC, x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
                         }
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
@@ -2614,7 +2658,7 @@ for (uint16_t x = 0; x < mask8; x++) {
         }
                                                         PipeBarrier<PIPE_ALL>();
                                                         int32_t linPooled = offset / cStride;
-                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t pd = (linPooled % dhwcTile) / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
                                 int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
                                 int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
 for (uint16_t x = 0; x < mask9; x++) {
@@ -2626,11 +2670,11 @@ for (uint16_t x = 0; x < mask9; x++) {
                             int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
                                            ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
                                            (int64_t)amVal * cDim_ + cC;
-                            AscendC::PRINTF("[VF2][mask9] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
-                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                            AscendC::PRINTF("[VF2][mask9] n%d pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            gn, pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
                                             (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
-                            AscendC::PRINTF("[IDX][mask9] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
-                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                            AscendC::PRINTF("[IDX][mask9] n%d c%d lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            gn, cC, x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
                         }
                     }
                 }
@@ -2753,7 +2797,7 @@ for (uint16_t x = 0; x < mask9; x++) {
         }
                                                         PipeBarrier<PIPE_ALL>();
                                                         int32_t linPooled = offset / cStride;
-                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t pd = (linPooled % dhwcTile) / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
                                 int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
                                 int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
 for (uint16_t x = 0; x < mask10; x++) {
@@ -2765,11 +2809,11 @@ for (uint16_t x = 0; x < mask10; x++) {
                             int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
                                            ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
                                            (int64_t)amVal * cDim_ + cC;
-                            AscendC::PRINTF("[VF2][mask10] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
-                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                            AscendC::PRINTF("[VF2][mask10] n%d pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            gn, pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
                                             (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
-                            AscendC::PRINTF("[IDX][mask10] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
-                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                            AscendC::PRINTF("[IDX][mask10] n%d c%d lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            gn, cC, x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
                         }
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
@@ -2889,7 +2933,7 @@ for (uint16_t x = 0; x < mask10; x++) {
         }
                                                         PipeBarrier<PIPE_ALL>();
                                                         int32_t linPooled = offset / cStride;
-                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t pd = (linPooled % dhwcTile) / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
                                 int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
                                 int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
 for (uint16_t x = 0; x < mask11; x++) {
@@ -2901,11 +2945,11 @@ for (uint16_t x = 0; x < mask11; x++) {
                             int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
                                            ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
                                            (int64_t)amVal * cDim_ + cC;
-                            AscendC::PRINTF("[VF2][mask11] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
-                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                            AscendC::PRINTF("[VF2][mask11] n%d pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            gn, pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
                                             (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
-                            AscendC::PRINTF("[IDX][mask11] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
-                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                            AscendC::PRINTF("[IDX][mask11] n%d c%d lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            gn, cC, x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
                         }
                     }
                 }
@@ -3030,7 +3074,7 @@ for (uint16_t x = 0; x < mask11; x++) {
         }
                                                         PipeBarrier<PIPE_ALL>();
                                                         int32_t linPooled = offset / cStride;
-                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t pd = (linPooled % dhwcTile) / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
                                 int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
                                 int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
 for (uint16_t x = 0; x < mask12; x++) {
@@ -3042,11 +3086,11 @@ for (uint16_t x = 0; x < mask12; x++) {
                             int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
                                            ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
                                            (int64_t)amVal * cDim_ + cC;
-                            AscendC::PRINTF("[VF2][mask12] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
-                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                            AscendC::PRINTF("[VF2][mask12] n%d pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            gn, pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
                                             (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
-                            AscendC::PRINTF("[IDX][mask12] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
-                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                            AscendC::PRINTF("[IDX][mask12] n%d c%d lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            gn, cC, x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
                         }
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
@@ -3166,7 +3210,7 @@ for (uint16_t x = 0; x < mask12; x++) {
         }
                                                         PipeBarrier<PIPE_ALL>();
                                                         int32_t linPooled = offset / cStride;
-                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t pd = (linPooled % dhwcTile) / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
                                 int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
                                 int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
 for (uint16_t x = 0; x < mask13; x++) {
@@ -3178,11 +3222,11 @@ for (uint16_t x = 0; x < mask13; x++) {
                             int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
                                            ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
                                            (int64_t)amVal * cDim_ + cC;
-                            AscendC::PRINTF("[VF2][mask13] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
-                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                            AscendC::PRINTF("[VF2][mask13] n%d pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            gn, pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
                                             (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
-                            AscendC::PRINTF("[IDX][mask13] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
-                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                            AscendC::PRINTF("[IDX][mask13] n%d c%d lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            gn, cC, x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
                         }
                     }
                 }
@@ -3305,7 +3349,7 @@ for (uint16_t x = 0; x < mask13; x++) {
         }
                                                         PipeBarrier<PIPE_ALL>();
                                                         int32_t linPooled = offset / cStride;
-                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t pd = (linPooled % dhwcTile) / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
                                 int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
                                 int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
 for (uint16_t x = 0; x < mask14; x++) {
@@ -3317,11 +3361,11 @@ for (uint16_t x = 0; x < mask14; x++) {
                             int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
                                            ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
                                            (int64_t)amVal * cDim_ + cC;
-                            AscendC::PRINTF("[VF2][mask14] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
-                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                            AscendC::PRINTF("[VF2][mask14] n%d pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            gn, pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
                                             (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
-                            AscendC::PRINTF("[IDX][mask14] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
-                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                            AscendC::PRINTF("[IDX][mask14] n%d c%d lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            gn, cC, x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
                         }
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
@@ -3441,7 +3485,7 @@ for (uint16_t x = 0; x < mask14; x++) {
         }
                                                         PipeBarrier<PIPE_ALL>();
                                                         int32_t linPooled = offset / cStride;
-                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t pd = (linPooled % dhwcTile) / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
                                 int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
                                 int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
 for (uint16_t x = 0; x < mask15; x++) {
@@ -3453,11 +3497,11 @@ for (uint16_t x = 0; x < mask15; x++) {
                             int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
                                            ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
                                            (int64_t)amVal * cDim_ + cC;
-                            AscendC::PRINTF("[VF2][mask15] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
-                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                            AscendC::PRINTF("[VF2][mask15] n%d pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            gn, pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
                                             (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
-                            AscendC::PRINTF("[IDX][mask15] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
-                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                            AscendC::PRINTF("[IDX][mask15] n%d c%d lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            gn, cC, x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
                         }
                     }
                 }
@@ -3582,7 +3626,7 @@ for (uint16_t x = 0; x < mask15; x++) {
         }
                                                         PipeBarrier<PIPE_ALL>();
                                                         int32_t linPooled = offset / cStride;
-                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t pd = (linPooled % dhwcTile) / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
                                 int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
                                 int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
 for (uint16_t x = 0; x < mask16; x++) {
@@ -3594,11 +3638,11 @@ for (uint16_t x = 0; x < mask16; x++) {
                             int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
                                            ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
                                            (int64_t)amVal * cDim_ + cC;
-                            AscendC::PRINTF("[VF2][mask16] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
-                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                            AscendC::PRINTF("[VF2][mask16] n%d pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            gn, pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
                                             (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
-                            AscendC::PRINTF("[IDX][mask16] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
-                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                            AscendC::PRINTF("[IDX][mask16] n%d c%d lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            gn, cC, x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
                         }
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
@@ -3720,7 +3764,7 @@ for (uint16_t x = 0; x < mask16; x++) {
                     }
                                                         PipeBarrier<PIPE_ALL>();
                                                         int32_t linPooled = offset / cStride;
-                                int32_t pd = linPooled / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
+                                int32_t pd = (linPooled % dhwcTile) / (hArgmaxActual * wArgmaxActual) + dArgmaxActualStart_;
                                 int32_t ph = (linPooled % (hArgmaxActual * wArgmaxActual)) / wArgmaxActual + hArgmaxActualStart_;
                                 int32_t pw = linPooled % wArgmaxActual + wArgmaxActualStart_;
 for (uint16_t x = 0; x < mask17; x++) {
@@ -3732,11 +3776,11 @@ for (uint16_t x = 0; x < mask17; x++) {
                             int64_t gout = ((int64_t)nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) *
                                            ((int64_t)hwInput * tilingData_.base.dOutput * cDim_) +
                                            (int64_t)amVal * cDim_ + cC;
-                            AscendC::PRINTF("[VF2][mask17] pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
-                                            pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
+                            AscendC::PRINTF("[VF2][mask17] n%d pooled_g(d%d,h%d,w%d) c%d lane%u amIdx=%d amax=%d(d%d,h%d,w%d) gIdx=%d grad=%d gout=%lld\n",
+                                            gn, pd, ph, pw, cC, x, (int32_t)helpUbU[192 + x], amVal, dIn, hIn, wIn,
                                             (int32_t)helpUbU[128 + x], (int32_t)helpF[64+x], (long long)gout);
-                            AscendC::PRINTF("[IDX][mask17] lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
-                                            x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
+                            AscendC::PRINTF("[IDX][mask17] n%d c%d lane%u parallelRegIndex=%d parallelRegArgmax=%d\n",
+                                            gn, cC, x, (int32_t)helpUbU[128 + x], (int32_t)helpUbU[192 + x]);
                         }
                 }
             }
