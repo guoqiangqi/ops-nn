@@ -104,8 +104,9 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (loopCount_ <= 0)
+        if (loopCount_ <= 0) {
             return;
+        }
         for (int64_t ci = 0; ci < loopCount_; ci++) {
             uint32_t currentChunk = static_cast<uint32_t>((ci == loopCount_ - 1) ? (blockLength_ - chunkSize_ * ci) :
                                                                                    chunkSize_);
@@ -138,7 +139,7 @@ private:
         }
     }
 
-    // === CopyIn: GM → UB（存原始 dtype T + EnQue）===
+    // CopyIn: GM → UB（存原始 dtype T + EnQue）
     __aicore__ inline void CopyIn(int64_t ci, uint32_t currentChunk)
     {
         LocalTensor<T> varLocal = inVarQue_.template AllocTensor<T>();
@@ -157,7 +158,7 @@ private:
         inGradQue_.EnQue(gradLocal);
     }
 
-    // === Compute: DeQue + 计算 + EnQue ===
+    // Compute: DeQue + 计算 + EnQue
     __aicore__ inline void Compute(int64_t ci, uint32_t currentChunk)
     {
         LocalTensor<T> varLocal = inVarQue_.template DeQue<T>();
@@ -204,8 +205,8 @@ private:
         inGradQue_.FreeTensor(gradLocal);
     }
 
-    // === ComputeCore: FP32 直接计算（FP32 路径，Fma 优化）===
-    __aicore__ inline void ComputeCore(uint32_t n, LocalTensor<float>& var, LocalTensor<float>& accum,
+    // ComputeCore: FP32 直接计算（FP32 路径，Fma 优化）
+    __aicore__ inline void ComputeCore(uint32_t n, const LocalTensor<float>& var, const LocalTensor<float>& accum,
                                        LocalTensor<float>& grad, LocalTensor<float>& varOut,
                                        LocalTensor<float>& accumOut)
     {
@@ -225,8 +226,8 @@ private:
         }
     }
 
-    // === ComputeCoreF16: FP32 计算（FP16/BF16 路径，对齐 TF 分步舍入）===
-    __aicore__ inline void ComputeCoreF16(uint32_t n, LocalTensor<float>& varF32, LocalTensor<float>& accumF32,
+    // ComputeCoreF16: FP32 计算（FP16/BF16 路径，对齐 TF 分步舍入）
+    __aicore__ inline void ComputeCoreF16(uint32_t n, const LocalTensor<float>& varF32, LocalTensor<float>& accumF32,
                                           LocalTensor<float>& gradF32, LocalTensor<float>& varOutF32,
                                           LocalTensor<float>& accumOutF32)
     {
@@ -250,7 +251,7 @@ private:
         }
     }
 
-    // === CopyOut: DeQue + DataCopyPad + FreeTensor（DUAL-WRITE）===
+    // CopyOut: DeQue + DataCopyPad + FreeTensor（DUAL-WRITE）
     __aicore__ inline void CopyOut(int64_t ci, uint32_t currentChunk)
     {
         LocalTensor<T> varOutLocal = outVarQue_.template DeQue<T>();
@@ -289,10 +290,13 @@ private:
     int64_t loopCount_ = 0;
 
     // 输入 Queue（VECIN，存原始 dtype T）
-    TQue<QuePosition::VECIN, BUFFER_NUM> inVarQue_, inAccumQue_, inGradQue_;
+    TQue<QuePosition::VECIN, BUFFER_NUM> inVarQue_;
+    TQue<QuePosition::VECIN, BUFFER_NUM> inAccumQue_;
+    TQue<QuePosition::VECIN, BUFFER_NUM> inGradQue_;
 
     // 输出 Queue（VECOUT，存原始 dtype T）
-    TQue<QuePosition::VECOUT, BUFFER_NUM> outVarQue_, outAccumQue_;
+    TQue<QuePosition::VECOUT, BUFFER_NUM> outVarQue_;
+    TQue<QuePosition::VECOUT, BUFFER_NUM> outAccumQue_;
 
     // FP32 nesterov scratch（复用为 negLrGrad buffer）
     TBuf<TPosition::VECCALC> nesterovBuf_;
