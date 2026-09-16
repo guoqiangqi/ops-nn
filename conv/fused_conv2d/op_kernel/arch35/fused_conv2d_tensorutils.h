@@ -475,14 +475,24 @@ __aicore__ inline void GM2L1PAD(LocalTensor<T> dst, GlobalTensor<T> src, int nBu
 template <typename T>
 struct Img2ColCtx {
     Load3DBitModeParam bp;
+    // 置换 kStartPt 要用的两个数，由 IMG2COL_BEGIN 填。见 IMG2COL_RUN 上方那段。
+    int khkw;                  // kh * kw
+    int kFracPerWeightFrac;    // weightC0 / 本侧 C0 —— 只有 A16W8 的 conv1 是 2，其余恒 1
 };
 
+// kFracPerWeightFrac = weightC0 / 本侧 C0：一个权重 K 分形对应几个本侧 K 分形。
+// 默认 1（两侧 C0 相同，K 排布天然一致）。**只有 A16W8 的 conv1 要传 2** —— 那里
+// x 是 fp16（C0=16）而权重是 int8（K0=32）。给默认值是为了探针和 UT 的调用点不用
+// 跟着动；热路径的两处都显式传。
 template <typename T>
 __aicore__ inline void IMG2COL_BEGIN(Img2ColCtx<T>& ctx,
     int h, int w, int c, int kh, int kw,
     int padL, int padR, int padT, int padB,
-    int strideH, int strideW, int dilationH, int dilationW)
+    int strideH, int strideW, int dilationH, int dilationW,
+    int kFracPerWeightFrac = 1)
 {
+    ctx.khkw = kh * kw;
+    ctx.kFracPerWeightFrac = kFracPerWeightFrac;
     uint8_t padArr[4] = {(uint8_t)padL, (uint8_t)padR, (uint8_t)padT, (uint8_t)padB};
     SetFmatrix((uint16_t)h, (uint16_t)w, padArr, FmatrixMode::FMATRIX_LEFT);
     SetLoadDataPaddingValue<T>((T)0);
@@ -517,6 +527,35 @@ __aicore__ inline void IMG2COL_BEGIN(Img2ColCtx<T>& ctx,
     ctx.bp = Load3DBitModeParam(p);
 }
 
+// ---------------------------------------------------------------------------
+// **A16W8：A 侧和 B 侧的 K 排布不一样，靠置换 kStartPt 对齐**
+//
+// x 是 fp16，在 L1 上是 NC1HWC0 且 C0 = 16；两张 filter 是 int8，FRACTAL_Z 的
+// K0 = 32。两边共用一个逻辑 K 下标，但把 (通道, 抽头) 映射到 K 的方式不同：
+//
+//     K_A = ((ch/16 * kh + i) * kw + j) * 16 + ch%16     load3d 必然这么走
+//     K_B = ((ch/32 * kh + i) * kw + j) * 32 + ch%32     FRACTAL_Z
+//
+// kh*kw == 1 时两者都退化成 ch、恰好一致；抽头一多就错开。上板实测（修掉
+// dstStride 那个 bug 之后）：1x1 的两条过，1x3 不过，和「96 个 K 位置里只有 32 个
+// 一致」逐条吻合。
+//
+// 修法是让第 i 个 L0A 分形去图上取「B 侧第 16i..16i+15 行需要的那一组
+// (通道组, 抽头)」—— 也就是把 kStartPt 按 B 的次序点名，dst 仍按自然序 i 走
+// （L0A 的第 i 个 16 行必须就是 mmad 眼里的 K 行 16i..16i+15）。B 侧、L1 布局、
+// 搬运链、mmad 参数、对外契约全部不动。
+//
+// 成立的三个前提都是查实的，不是假设：
+//   1. 每个 K tile 的起点和长度都落在整 weightC0 组的边界上 ——
+//      kBlock1 = MaxI(c0, weightC0)（shape.h），PickTileK 的候选从 kBlock1 起步、
+//      步长 kBlock1，PickL0bChunks 要求 chunkK % tileK == 0。
+//   2. ci % weightC0 == 0（shape.h 的 RJ_CHANNEL_C0），所以 (ci/C0)*khkw 恒能被 r
+//      整除，不需要补零，和 khkw 的奇偶无关。
+//   3. 「半分形 h=0 配低 16 个通道」这条由已经上板通过的 ci=64 / 1x1 那条用例钉住
+//      （它的 tileK1 用到了某个 int8 分形的高半 K）。
+//
+// r == 1 时下面的式子逐字退化成 k0 + i*C0，所以另外三条通路的指令流一个字不变。
+// ---------------------------------------------------------------------------
 // kExt 是这一条要灌的 K 长度（tileK），mExt / m0 是这一块的 M。
 // dst 每灌完一个 C0 分形前进 align16(mExt)*C0 个元素，随后的 mmad(K=kExt) 就能把
 // 整片 NZ 的 L0A 一次读掉。
@@ -570,9 +609,33 @@ __aicore__ inline void IMG2COL_RUN(Img2ColCtx<T>& ctx, LocalTensor<T> dst, Local
     const int nChunk = (kExt + C0 - 1) / C0;
     ctx.bp.SetMExtension((uint16_t)mExt);
     ctx.bp.SetMStartPt((uint16_t)m0);
+    const int r = ctx.kFracPerWeightFrac;
+    if (r == 1) {
+        // 两侧 C0 相同：逻辑 K 就是自然序，和置换前逐字相同。
+        for (int i = 0; i < nChunk; i++) {
+            ctx.bp.SetKStartPt((uint16_t)(k0 + i * C0));
+            LoadData<TPosition::A2, TPosition::A1, T>(dst[i * dstKFracStride], src, ctx.bp);
+        }
+        return;
+    }
+    // A16W8：按 **B 侧的 K 次序**给 A 侧点名。dst 仍是自然的第 i 个分形（L0A 的第
+    // i 个 16 行必须是 mmad 眼里的 K 行 16i..16i+15），被置换的只有 kStartPt。
+    //
+    // 循环里只有自增，没有除法 —— 除法只在进循环前做一次。
+    int fr = k0 / (C0 * r);        // 这一片在 B 序里的第几个权重分形
+    int c1w = fr / ctx.khkw;       // 权重侧的通道组号
+    int tap = fr - c1w * ctx.khkw; // 抽头
+    int h = 0;                     // 权重分形内的第几个半分形
     for (int i = 0; i < nChunk; i++) {
-        ctx.bp.SetKStartPt((uint16_t)(k0 + i * C0));
+        ctx.bp.SetKStartPt((uint16_t)(((c1w * r + h) * ctx.khkw + tap) * C0));
         LoadData<TPosition::A2, TPosition::A1, T>(dst[i * dstKFracStride], src, ctx.bp);
+        if (++h == r) {
+            h = 0;
+            if (++tap == ctx.khkw) {
+                tap = 0;
+                ++c1w;
+            }
+        }
     }
 }
 
