@@ -26,7 +26,7 @@
 #include "log/log.h"
 #include "matmul/common/op_host/log_format_util.h"
 #include "quant_matmul_activation_quant.h"
-#include "quant_matmul_activation_quant_check.h"
+#include "quant_matmul_activation_quant_checker.h"
 #include "util/math_util.h"
 
 using namespace op;
@@ -230,6 +230,10 @@ static aclnnStatus PreProcessOriginalShape(const aclTensor* x1, const aclTensor*
 static aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSizeCommon(
     QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params, aclOpExecutor* executor)
 {
+    CHECK_COND(CheckMxScaleTransposeMatchesInput(params.x1, params.x1Scale, "x1", API_NAME) == ACLNN_SUCCESS,
+               ACLNN_ERR_PARAM_INVALID, "x1 and x1Scale transpose strides do not match.");
+    CHECK_COND(CheckMxScaleTransposeMatchesInput(params.x2, params.x2Scale, "x2", API_NAME) == ACLNN_SUCCESS,
+               ACLNN_ERR_PARAM_INVALID, "x2 and x2Scale transpose strides do not match.");
     auto x2ScaleNd = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x2Scale);
     CHECK_RET(x2ScaleNd != nullptr, ACLNN_ERR_INNER_NULLPTR);
     params.x2Scale = x2ScaleNd;
@@ -341,7 +345,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSize(const aclTensor* x1,
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // Step 1: 设置original_shape（必须在Contiguous之前）
+    // 在 Contiguous 之前保留输入的 original_shape。
     ret = PreProcessOriginalShape(params.x1, params.x2, params.x1Scale, params.x2Scale);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
