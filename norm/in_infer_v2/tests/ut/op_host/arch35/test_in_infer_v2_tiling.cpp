@@ -24,7 +24,7 @@
 #include "register/op_impl_registry.h"
 #include "test_cube_util.h"
 #include "tiling_context_faker.h"
-#include "../../../op_host/arch35/in_infer_v2_tiling_arch35.h"
+#include "../../../../op_host/arch35/in_infer_v2_tiling_arch35.h"
 
 namespace {
 
