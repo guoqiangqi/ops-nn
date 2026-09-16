@@ -123,6 +123,14 @@ static inline bool IsMicroScaling(const aclTensor *x1Scale, const aclTensor *x2S
            x2Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
 }
 
+static inline bool IsF8F8ScaleAb(const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale,
+                                 const aclTensor* x2Scale)
+{
+    return x1Scale != nullptr && x2Scale != nullptr &&
+           x1->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN &&
+           x2->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN && IsMicroScaling(x1Scale, x2Scale);
+}
+
 static inline bool IsTCG(const aclTensor *x1Scale, const aclTensor *x2Scale) {
     return x1Scale == nullptr && x2Scale != nullptr &&
            (x2Scale->GetDataType() == op::DataType::DT_BF16 || x2Scale->GetDataType() == op::DataType::DT_FLOAT16);
@@ -226,6 +234,90 @@ static inline bool CheckInputAttrExistence(const TupleAttr &boolsTrans, int64_t 
         }
     }
     return true;
+}
+
+static inline bool CheckScaleAbWeightNzShape(const aclTensor* x2, bool transposeX2)
+{
+    // 预转FRACTAL_NZ权重采用8bit权重的标准NZ排布 (..., k1, n1, 16, 32)，
+    // 其中k1 = ceil(k/32)，n1 = ceil(n/16)。
+    op::Shape expectedShape = GetWeightNzShape(x2, transposeX2);
+    const op::Shape& storageShape = x2->GetStorageShape();
+    if (expectedShape.GetDimNum() != storageShape.GetDimNum()) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            kOpName, "x2", std::to_string(storageShape.GetDimNum()).c_str(),
+            "When the quant mode is scaleAB and the format of x2 is FRACTAL_NZ, the storage shape of x2 must match "
+            "the canonical weight NZ layout (..., k1, n1, 16, 32), where k1 = ceil(k/32) and n1 = ceil(n/16)");
+        return false;
+    }
+    for (size_t i = 0; i < expectedShape.GetDimNum(); ++i) {
+        if (expectedShape[i] != storageShape[i]) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                kOpName, "x2", op::ToString(storageShape).GetString(),
+                "When the quant mode is scaleAB and the format of x2 is FRACTAL_NZ, the storage shape of x2 must "
+                "match the canonical weight NZ layout (..., k1, n1, 16, 32), where k1 = ceil(k/32) and n1 = "
+                "ceil(n/16)");
+            return false;
+        }
+    }
+    return true;
+}
+
+static inline bool CheckMxScaleNzStorageShape(const aclTensor* scale, int64_t xDim, int64_t k, const char* scaleName)
+{
+    // scaleA/scaleB pre-staged FRACTAL_NZ storage: (ceil(X/16), ceil(k/64), 16, 2),
+    // where X = m for x1Scale and X = n for x2Scale.
+    constexpr int64_t SCALE_NZ_X_BLOCK = 16;
+    constexpr int64_t SCALE_NZ_K_PAIR = 64; // 32-element groups packed in pairs
+    constexpr int64_t SCALE_NZ_INNER_X = 16;
+    constexpr int64_t SCALE_NZ_INNER_K = 2;
+    const op::Shape& storageShape = scale->GetStorageShape();
+    op::Shape expectedShape;
+    expectedShape.AppendDim((xDim + SCALE_NZ_X_BLOCK - 1) / SCALE_NZ_X_BLOCK);
+    expectedShape.AppendDim((k + SCALE_NZ_K_PAIR - 1) / SCALE_NZ_K_PAIR);
+    expectedShape.AppendDim(SCALE_NZ_INNER_X);
+    expectedShape.AppendDim(SCALE_NZ_INNER_K);
+    if (expectedShape.GetDimNum() != storageShape.GetDimNum()) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            kOpName, scaleName, std::to_string(storageShape.GetDimNum()).c_str(),
+            "When the format of the MX scale is FRACTAL_NZ, the storage shape dim must be 4");
+        return false;
+    }
+    for (size_t i = 0; i < expectedShape.GetDimNum(); ++i) {
+        if (expectedShape[i] != storageShape[i]) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                kOpName, scaleName, op::ToString(storageShape).GetString(),
+                "When the format of the MX scale is FRACTAL_NZ, the storage shape must match the canonical scale NZ "
+                "layout (ceil(X/16), ceil(k/64), 16, 2), where X = m for x1Scale and X = n for x2Scale");
+            return false;
+        }
+    }
+    return true;
+}
+
+static inline bool CheckScaleAbScaleNzInput(const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale,
+                                            const aclTensor* x2Scale, bool transposeX2)
+{
+    if (x1Scale == nullptr || x2Scale == nullptr) {
+        return true;
+    }
+    const bool x1ScaleNz = IsFormatNZ(x1Scale);
+    const bool x2ScaleNz = IsFormatNZ(x2Scale);
+    if (!x1ScaleNz && !x2ScaleNz) {
+        return true;
+    }
+    if (x1ScaleNz != x2ScaleNz) {
+        OP_LOGE_FOR_INVALID_FORMAT(kOpName, x1ScaleNz ? "x1Scale" : "x2Scale", "FORMAT_FRACTAL_NZ", "FORMAT_ND");
+        OP_LOGE(kOpName, "When the quant mode is scaleAB, the formats of x1Scale and x2Scale must be the same "
+                         "(both ND or both FRACTAL_NZ).");
+        return false;
+    }
+    auto x1View = x1->GetViewShape();
+    int64_t m = x1View.GetDim(x1View.GetDimNum() - 2);
+    int64_t k = x1View.GetDim(x1View.GetDimNum() - 1);
+    auto x2View = x2->GetViewShape();
+    int64_t n = transposeX2 ? x2View.GetDim(x2View.GetDimNum() - 2) : x2View.GetDim(x2View.GetDimNum() - 1);
+    return CheckMxScaleNzStorageShape(x1Scale, m, k, "x1Scale") &&
+           CheckMxScaleNzStorageShape(x2Scale, n, k, "x2Scale");
 }
 
 static inline bool CheckInputExistence(TupleInput &inputTensors, TupleQuant &quantTensors,
@@ -987,6 +1079,22 @@ static aclnnStatus PreMatmulCalcProcess(TupleInput &inputTensors, TupleQuant &qu
     }
     auto ret = WeightNZCaseProcess(x2, transposeX2, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    if (IsF8F8ScaleAb(x1, x2, x1Scale, x2Scale) && IsFormatNZ(x2)) {
+        if (!transposeX2) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                kOpName, "transposeX2", "false",
+                "When the quant mode is scaleAB and the format of x2 is FRACTAL_NZ, the value of transposeX2 must be "
+                "true");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        if (!CheckScaleAbWeightNzShape(x2, transposeX2)) {
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
+    if (IsF8F8ScaleAb(x1, x2, x1Scale, x2Scale) &&
+        !CheckScaleAbScaleNzInput(x1, x2, x1Scale, x2Scale, transposeX2)) {
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     if (isA8W4) {
         bool isA8W4INT = isA8W4Int(x1, x2);
         CHECK_RET(CheckA8W4FloatQuantType(x1, x2, x1Scale, x2Scale), ACLNN_ERR_PARAM_INVALID);
@@ -1138,7 +1246,7 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     const aclTensor *matmulRet = nullptr;
-    if (isA8W4 || isA8W8Perblock || isA4W4PergroupNonSymmetric) {
+    if (isA8W4 || isA8W8Perblock || isA4W4PergroupNonSymmetric || IsF8F8ScaleAb(x1, x2, x1Scale, x2Scale)) {
         // 调用l0算子QuantBatchMatmulV4进行计算
         matmulRet = l0op::QuantBatchMatmulV4(reformatedX1, reformatedX2, reformatedBias, reformatedX1Scale,
                                              castedScale, reformatedYScale, x1Offset, x2Offset, yOffset,
@@ -1173,7 +1281,7 @@ aclnnStatus aclnnQuantMatmulV5GetWorkspaceSize(const aclTensor *x1, const aclTen
                    DFX_OUT(out));
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
         OP_CHECK(
-            x2 != nullptr && !IsFormatNZ(x2),
+            x2 != nullptr && (!IsFormatNZ(x2) || IsF8F8ScaleAb(x1, x2, x1Scale, x2Scale)),
             OP_LOGE_FOR_INVALID_FORMAT(kOpName, "x2", "FORMAT_FRACTAL_NZ", "FORMAT_ND"),
             return ACLNN_ERR_PARAM_INVALID);
     }

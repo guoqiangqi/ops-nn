@@ -20,6 +20,8 @@
 #include "kernel_operator.h"
 #include "kernel_operator_intf.h"
 #endif
+
+#include "quant_batch_matmul_v4_te_compat.h"
 #if (defined(ORIG_DTYPE_X1) && defined(DT_INT8) && (ORIG_DTYPE_X1 == DT_INT8)) &&               \
     (defined(ORIG_DTYPE_X2) && defined(DT_INT8) && (ORIG_DTYPE_X2 == DT_INT8)) &&               \
     (defined(ORIG_DTYPE_X1_SCALE) && defined(DT_FLOAT) && (ORIG_DTYPE_X1_SCALE == DT_FLOAT)) && \
@@ -69,7 +71,12 @@
 #include "../quant_batch_matmul_v4_constant.h"
 #include "quant_batch_matmul_v4_pertoken_pergroup.h"
 #else
+#if defined(ORIG_DTYPE_X2) && ORIG_DTYPE_X2 == DT_FLOAT8_E4M3FN
+// scaleAB (E4M3 x E4M3 + E8M0 scaleA/scaleB) goes through the Blaze SWAT driver.
+#include "quant_batch_matmul_v4_scale_ab_mx_blaze.h"
+#else
 #include "cmct_convertor.h"
+#endif
 #include "quant_batch_matmul_v4_constant.h"
 #include "quant_batch_matmul_v4_perchannel.h"
 #include "../../quant_batch_matmul_v3/arch35/qbmm_mix_pertile_cmct.h"
@@ -119,7 +126,7 @@ __aicore__ inline void InvokeWeightQuantBmmOpImpl(GM_ADDR x1, GM_ADDR x2, GM_ADD
             x1, x2, bias, x2_scale, x1_scale, y, userWS, &tilingData, &tPipe);                                  \
     } while (0)
 
-template <int TRANS, int QUANT_TYPE, int OPTION_ATTRS, int WEIGHTNZ, int KERNEL_TEMPLATE_TYPE>
+template <int TRANS, int QUANT_TYPE, int OPTION_ATTRS, int WEIGHTNZ, int KERNEL_TEMPLATE_TYPE, int SCALE_NZ>
 __global__ __aicore__ void quant_batch_matmul_v4(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale, GM_ADDR y_scale, GM_ADDR x1_offset,
     GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR x2_table, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
@@ -184,7 +191,13 @@ __global__ __aicore__ void quant_batch_matmul_v4(
             WEIGHTNZ>>(
             x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, workspace, tiling);
     } else if (QUANT_TYPE == QBMMV4_MX) {
+#if defined(ORIG_DTYPE_X2) && ORIG_DTYPE_X2 == DT_FLOAT8_E4M3FN
+        QuantBatchMatmulV4::Arch35::InvokeScaleAbMxBlazeSwat<WEIGHTNZ != 0, SCALE_NZ != 0>(
+            x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, y, workspace,
+            tiling);
+#else
         QuantBatchMatmulV4::InvokeKernel<WEIGHTNZ>(KERNEL_PARAMS);
+#endif
     }
 #endif
 #endif
