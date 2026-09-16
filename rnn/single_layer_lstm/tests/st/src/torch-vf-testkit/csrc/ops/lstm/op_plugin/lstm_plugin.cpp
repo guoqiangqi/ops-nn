@@ -243,12 +243,15 @@ LstmLaunchFn LaunchFor(c10::ScalarType t)
 
 /* One FullLayer: one layer, one direction, the whole time axis, one kernel launch. */
 LayerForward RunOneLayer(const at::Tensor &x, const at::Tensor &w, const at::Tensor &b, const at::Tensor &h0,
-                         const at::Tensor &c0)
+                         const at::Tensor &c0, int64_t logicalInputSize, int64_t logicalHiddenSize)
 {
     const int64_t T = x.size(0);
     const int64_t B = x.size(1);
     const int64_t I = x.size(2);
     const int64_t H = h0.size(1);
+    TORCH_CHECK(logicalInputSize >= 0 && logicalInputSize <= I &&
+                    logicalHiddenSize > 0 && logicalHiddenSize <= H,
+                "npu_vf_testkits.lstm: logical input/hidden extents must fit padded storage extents");
 
     /* THE OPERATOR'S WIDTH IS w's, NOT x's. x arrives fp32 at every width (see the note at the
      * launch below), so reading the dtype off it would pick the fp32 kernel for a half layer. */
@@ -263,7 +266,8 @@ LayerForward RunOneLayer(const at::Tensor &x, const at::Tensor &w, const at::Ten
 
     auto plan = PlanLstmTiling(static_cast<uint32_t>(T), static_cast<uint32_t>(B), static_cast<uint32_t>(I),
                                static_cast<uint32_t>(H), /*seq_len_max=*/0,
-                               static_cast<uint32_t>(WidthOf(dt)));
+                               static_cast<uint32_t>(WidthOf(dt)), static_cast<uint32_t>(logicalInputSize),
+                               static_cast<uint32_t>(logicalHiddenSize));
     TORCH_CHECK(plan.ok, "npu_vf_testkits.lstm: ", plan.why);
 
     const auto opts = w.options();
@@ -652,7 +656,8 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> lstm_npu(const at::Tensor &input,
         auto b = FuseBias(params[l * kParamsPerLayer + 2], params[l * kParamsPerLayer + 3], hp);
         auto h0 = PadTail(hx[0].select(0, l), hp);
         auto c0 = PadTail(hx[1].select(0, l), hp);
-        auto out = RunOneLayer(layer_input, w, b, h0, c0);
+        auto out = RunOneLayer(layer_input, w, b, h0, c0, params[l * kParamsPerLayer].size(1),
+                               params[l * kParamsPerLayer + 1].size(1));
         /* THE NEXT LAYER CONSUMES THE fp32 h; THE CALLER GETS THE NARROWED y. Both hold the same
          * numbers. The inter-layer tensor is internal to the stack and the reference evaluates the
          * whole stack at one width, so narrowing it would be an approximation error the reference
@@ -725,7 +730,9 @@ public:
                               hx_and_params[5 + l * kParamsPerLayer], hp);
             auto h0 = PadTail(h0_all.select(0, l), hp);
             auto c0 = PadTail(c0_all.select(0, l), hp);
-            auto out = RunOneLayer(layer_input, w, b, h0, c0);
+            auto out = RunOneLayer(layer_input, w, b, h0, c0,
+                                   hx_and_params[2 + l * kParamsPerLayer].size(1),
+                                   hx_and_params[3 + l * kParamsPerLayer].size(1));
 
             /* Everything the backward reads. `out.h` rather than `out.y`: the two hold the same
              * quantity, and the backward needs the fp32 one. */

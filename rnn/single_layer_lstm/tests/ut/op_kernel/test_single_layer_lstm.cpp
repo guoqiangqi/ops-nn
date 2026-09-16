@@ -222,9 +222,14 @@ void RunShape(const Shape& s, bool fullOutputs)
     ASSERT_NE(tiling.get(), nullptr);
 
     auto* td = reinterpret_cast<SingleLayerLstmTilingData*>(tiling.get());
+    // AllocGm supplies raw storage, not a constructed TilingData. Initialize
+    // every field explicitly before filling this FP32-only fixture.
+    *td = {};
     td->batch = s.b;
     td->inputSize = s.i;
     td->hiddenSize = s.h;
+    td->logicalInputSize = s.i;
+    td->logicalHiddenSize = s.h;
     td->timeStep = s.t;
     td->seqLenMax = s.t;
     td->rowsPerBlock = mBlk;
@@ -241,6 +246,11 @@ void RunShape(const Shape& s, bool fullOutputs)
     offset += (s.t + 1) * s.b * s.h;
     td->offStore = offset;
     offset += s.t * s.b * kGates * s.h;
+    td->offXF32 = offset;
+    td->offWF32 = offset;
+    td->offHRepair = offset;
+    td->offHRepairValid = offset;
+    td->offOverflowGuard = offset; // FP32 fixture: no guard workspace.
     GmBuffer workspace = AllocGm(static_cast<size_t>(offset) * sizeof(float));
     ASSERT_NE(workspace.get(), nullptr);
 

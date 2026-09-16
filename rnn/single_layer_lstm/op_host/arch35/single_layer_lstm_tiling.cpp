@@ -395,6 +395,9 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
     tilingData->batch = batch;
     tilingData->inputSize = inputSize;
     tilingData->hiddenSize = hidden;
+    // The public operator accepts aligned, unpadded tensors: semantic and storage widths coincide.
+    tilingData->logicalInputSize = inputSize;
+    tilingData->logicalHiddenSize = hidden;
     tilingData->timeStep = timeStep;
     tilingData->seqLenMax = ResolveSeqLenMax(context, timeStep);
     tilingData->rowsPerBlock = rowsPerBlock;
@@ -448,6 +451,12 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
     tilingData->offXF32 = static_cast<uint32_t>(offset); // retained, always zero-length
     tilingData->offWF32 = static_cast<uint32_t>(offset);
     offset += SingleLayerLstmBudget::WeightImageFloats(inputSize, hidden, inBytes);
+    tilingData->offHRepair = static_cast<uint32_t>(offset);
+    offset += SingleLayerLstmBudget::OverflowRepairPlaneFloats(batch, hidden, inBytes);
+    tilingData->offHRepairValid = static_cast<uint32_t>(offset);
+    offset += SingleLayerLstmBudget::OverflowRepairPlaneFloats(batch, hidden, inBytes);
+    tilingData->offOverflowGuard = static_cast<uint32_t>(offset);
+    offset += SingleLayerLstmBudget::OverflowGuardFloats(inBytes);
     if (offset > static_cast<uint64_t>(UINT32_MAX)) {
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
                                "the workspace this shape needs is %lu fp32 elements, past the %u an offset "

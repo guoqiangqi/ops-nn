@@ -46,7 +46,17 @@ namespace SingleLayerLstmFwd {
  * SingleLayerLstmBudget::PickVecProj must ask for exactly what SingleLayerLstmProj::VecLayout
  * allocates, and one definition is the only way that stays true. */
 constexpr uint32_t PROJ_VEC_NACC = 4;
-constexpr uint32_t PROJ_VEC_GROUP = 64;
+/* At most two FMA terms per lane before compensation. Long four-lane groups
+ * lose errors inside each partial that the outer Kahan sum cannot recover;
+ * cancellation in the recurrent cell makes those errors observable. */
+constexpr uint32_t PROJ_VEC_GROUP = 8;
+
+/* Long FP32 dot products need a numerical, not merely a scheduling, K split.
+ * Each <=128-term product is freshly seeded in L0C, then folded with compensation
+ * on the vector core. Short reductions retain their original instruction order.
+ * Both sides derive the handshake count from this same shape-only rule. */
+constexpr uint32_t CUBE_SUM_K_CHUNK = 128U;
+CH_BOTH bool CompensateCubeK(uint32_t k) { return k > CUBE_SUM_K_CHUNK; }
 
 /* The Fixpipe M split is always on: the kernel entry declares KERNEL_TYPE_MIX_AIC_1_2 and the
  * kernel CMake asserts AIC:AIV == 2, so both AIVs of a cluster must receive a half. Turning this
@@ -186,7 +196,7 @@ CH_BOTH uint32_t PickKChunk(uint32_t hid, uint32_t m)
     const uint32_t mAl = SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK);
     uint32_t k = SingleLayerLstmCube::CAP_L0A / (mAl * static_cast<uint32_t>(sizeof(float)));
     /* 128 x 128 fp32 is exactly L0B's 64 KB, so neither axis is worth taking past it. */
-    const uint32_t balanced = 128;
+    const uint32_t balanced = CUBE_SUM_K_CHUNK;
     if (k > balanced) {
         k = balanced;
     }

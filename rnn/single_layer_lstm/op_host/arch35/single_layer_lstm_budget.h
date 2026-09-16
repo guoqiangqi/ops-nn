@@ -24,6 +24,7 @@
 
 #include <cstdlib>
 #include "../../op_kernel/arch35/single_layer_lstm_layout.h"
+#include "../../op_kernel/arch35/overflow_guard_math.h"
 
 namespace SingleLayerLstmBudget {
 
@@ -274,14 +275,20 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
         /* TEST SCAFFOLDING, INERT WHEN UNSET. LSTM_FWD_KCHUNK caps the K block so that one shape
          * can be run with a different number of k blocks while everything else stays fixed.
          *
-         * WHAT IT ESTABLISHED, SO THAT NOBODY REPEATS IT: the K-block count does not change the
+         * LEGACY L0C-CONTINUATION PATH: its K-block count does not change the
          * NUMBERS AT ALL. Measured at T=1 B=1 input_size=840 hidden_size=847 float32, capping the
          * block at 512, 256, 128 and 64 moved the projection's device time from 1.613 ms to
          * 0.980 ms -- so the schedule really did change -- while `y` came back bit-identical in
          * every case, 3.1948e-07 from the float64 reference each time. The accumulation order over
          * K is the cube's and the L0C accumulation across blocks is exactly its continuation, so
-         * there is no accuracy lever here. Capping downward only. No production path sets it. */
+         * there is no accuracy lever in blocking ALONE. The compensated path below instead
+         * resets L0C and drains every partial, so changing its K cap does change the arithmetic.
+         * Capping downward only. No production path sets this environment variable. */
         uint32_t kStart = SingleLayerLstmCube::CeilAlign(inSize, c0);
+        const bool compensated = SingleLayerLstmFwd::CompensateCubeK(inSize);
+        if (compensated && kStart > SingleLayerLstmFwd::CUBE_SUM_K_CHUNK) {
+            kStart = SingleLayerLstmFwd::CUBE_SUM_K_CHUNK;
+        }
         if (const char* env = std::getenv("LSTM_FWD_KCHUNK")) {
             const long v = std::atol(env);
             if (v >= static_cast<long>(c0)) {
@@ -314,7 +321,11 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
              * in fp32 under the halved cap, and one drained plane is [rowsMax, nChunk] in UB. */
             uint32_t n = SingleLayerLstmCube::CAP_L0B / (kAl * FSZ);
             const uint32_t byL0C = capL0C / (mAl * FSZ);
-            const uint32_t byUb = (SingleLayerLstmCube::CAP_UB - PROJ_SLACK) / (rowsMax * FSZ);
+            /* Long-K projection retains sum, correction and two scratch planes
+             * beside the drain; a byte-per-lane mask is conservative. Slack
+             * covers compare-repeat padding of all five planes. */
+            const uint32_t ubBytesPerLane = compensated ? (5U * FSZ + 1U) : FSZ;
+            const uint32_t byUb = (SingleLayerLstmCube::CAP_UB - PROJ_SLACK) / (rowsMax * ubBytesPerLane);
             if (n > byL0C) {
                 n = byL0C;
             }
@@ -473,6 +484,17 @@ inline uint64_t WeightImageFloats(uint32_t inSize, uint32_t hid, uint32_t inByte
         return 0;
     }
     return static_cast<uint64_t>(inSize + hid) * GATES * hid;
+}
+
+// Prototype: reserve both planes at 16-bit widths; FP16 does not execute repair.
+inline uint64_t OverflowRepairPlaneFloats(uint32_t batch,uint32_t hid,uint32_t inBytes)
+{
+    return inBytes==2 ? static_cast<uint64_t>(batch)*GATES*hid : 0;
+}
+inline uint64_t OverflowGuardFloats(uint32_t inBytes)
+{
+    static_assert(MAX_CLUSTERS==SingleLayerLstmOverflow::GUARD_MAX_CLUSTERS,"guard cluster budget mismatch");
+    return inBytes==2 ? 3ULL*MAX_CLUSTERS*SingleLayerLstmOverflow::GUARD_RECORD_FLOATS : 0;
 }
 
 } // namespace SingleLayerLstmBudget
