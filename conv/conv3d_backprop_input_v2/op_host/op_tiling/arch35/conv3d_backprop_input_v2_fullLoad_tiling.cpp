@@ -186,23 +186,19 @@ void Conv3DDXV2FullLoadTiling::AdjustSingleCoreInfo(CoreTilingParams& coreParams
     uint64_t maxMCnt = Ops::Base::CeilDiv(hwI, coreParams.singleCoreM);
     // 完美均衡时最重核应分到的M列数，作为负载均衡基准
     uint64_t idealWorstCols = Ops::Base::CeilDiv(batchDepthGroupCnt * nCnt * hwI, static_cast<uint64_t>(coreNum_));
-    // 负载均衡判别：块到核按m维锚定(gcd(coreNum, mCnt)>1时每个核固定拿同一类m块)，任务数均衡不代表工作量
-    // 均衡，最重m类列数超过理想均分值1.25倍(如256/258切出2宽尾块、任务数少于核数导致核空转)则拒绝
+    // 负载均衡判别(保守口径)：m维分核时核会被固定拿同一类m块，最重核按最宽类任务计列数，
+    // 超过理想均分值1.25倍(如256/258切出2宽尾块、任务数少于核数导致核空转)则拒绝
     auto passSkewCheck = [this, &batchDepthGroupCnt, &nCnt, hwI, idealWorstCols](uint64_t taskM) -> bool {
-        uint64_t mCnt = Ops::Base::CeilDiv(hwI, taskM);
-        uint64_t anchorGcd = MathUtil::GetGcd(mCnt, static_cast<uint64_t>(coreNum_));
-        bool isFairMix = (anchorGcd == 1) || (hwI % taskM == 0);
-        uint64_t worstClassWidth = isFairMix ? Ops::Base::CeilDiv(hwI, mCnt) : taskM;
-        uint64_t tasks = batchDepthGroupCnt * mCnt * nCnt;
-        uint64_t worstCoreCols = Ops::Base::CeilDiv(tasks, static_cast<uint64_t>(coreNum_)) * worstClassWidth;
+        uint64_t tasks = batchDepthGroupCnt * Ops::Base::CeilDiv(hwI, taskM) * nCnt;
+        uint64_t worstCoreCols = Ops::Base::CeilDiv(tasks, static_cast<uint64_t>(coreNum_)) * taskM;
         return worstCoreCols * static_cast<uint64_t>(4) < idealWorstCols * static_cast<uint64_t>(5);
     };
-    // 最重核开销 = 轮次数 + 每轮基本块数×块开销权重4：一轮内多个基本块共享轮开销，块开销略高于轮开销；
-    // 仅按任务数选会偏向mCnt=1(如32500列挤成2轮×64块)，仅按块数选会偏向小切块，需两者权衡
+    // 最重核开销 = 最重核基本块数(轮数×每轮块数)：不均衡候选已被skew判别拒绝，幸存的均衡候选间
+    // 按最重核基本块数最少者胜(如32500列2轮×64块=128块输给512切法的108块)
     auto calcCoreCost = [this, &batchDepthGroupCnt, &nCnt, baseM, hwI](uint64_t taskM) -> uint64_t {
-        uint64_t tasks = batchDepthGroupCnt * Ops::Base::CeilDiv(hwI, taskM) * nCnt;
-        uint64_t worstTasks = Ops::Base::CeilDiv(tasks, static_cast<uint64_t>(coreNum_));
-        return worstTasks * (1 + 4 * Ops::Base::CeilDiv(taskM, baseM));
+        uint64_t worstTasks = Ops::Base::CeilDiv(batchDepthGroupCnt * Ops::Base::CeilDiv(hwI, taskM) * nCnt,
+                                                 static_cast<uint64_t>(coreNum_));
+        return worstTasks * Ops::Base::CeilDiv(taskM, baseM);
     };
     uint64_t bestCoreCost = UINT64_MAX;
     if (passSkewCheck(coreParams.singleCoreM)) {
