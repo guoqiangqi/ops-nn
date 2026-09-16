@@ -579,10 +579,10 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::GetWorkspaceSize()
     // 框架预留16M
     workspaces[0] = static_cast<size_t>(WORKSIZE);
 
-    if (isGetTilingFromRepo) {
-        workspaces[0] += usrSpaceSizeForKernelSplit_;
-        return ge::GRAPH_SUCCESS;
-    }
+    // if (isGetTilingFromRepo) {
+    //     workspaces[0] += usrSpaceSizeForKernelSplit_;
+    //     return ge::GRAPH_SUCCESS;
+    // }
 
     if (tilingRunInfo_.enableVecTransFlag) {
         size_t usrSpaceSizeForVecTrans = static_cast<size_t>(runInfo_.dedy_cout_g) * runInfo_.kernel_d *
@@ -599,6 +599,7 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::GetWorkspaceSize()
         workspaces[0] += usrSpaceSizeForKernelSplit_;
         OP_LOGD(opName_, "Enable kernel split, usrSpaceSize = %ld", usrSpaceSizeForKernelSplit_);
     }
+    OP_LOGD(opName_, "workspaces[0] = %ld", workspaces[0]);
 
     return ge::GRAPH_SUCCESS;
 }
