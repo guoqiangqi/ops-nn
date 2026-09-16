@@ -3,9 +3,9 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the License).
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See
- * LICENSE in the root of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -36,6 +36,7 @@ const ge::AscendString kAscendDequantOp = "AscendDequant";
 const ge::AscendString kAscendRequantOp = "AscendRequant";
 const ge::AscendString kAscendQuantOp = "AscendQuant";
 const ge::AscendString kReluOp = "Relu";
+const ge::AscendString SET_M1_DEQUANT_OP = "SetM1Dequant";
 
 // postcube fusion node white list, head node type included
 const std::vector<ge::AscendString> SUPPORTED_NODE_TYPES = {CONV2D_TRANSPOSE, kAscendDequantOp, kAscendRequantOp,
@@ -51,6 +52,8 @@ constexpr int32_t SCALE_INDEX = 4;
 constexpr size_t CONV2D_TRANSPOSE_INPUT_NUM = 3;
 // PostCube(FixPipe) input index: quant_scale_0 is at index 2
 constexpr int32_t POST_CUBE_INPUT_QUANT_SCALE_0_INDEX = 2;
+// SetM1Dequant input "x1" is at index 0
+constexpr int32_t SET_M1_INPUT_INDEX = 0;
 constexpr int32_t DUAL_OUTPUT_NUM = 2;
 constexpr int64_t DIM_NUM_3D = 5;
 constexpr int64_t DEFAULT_FUSION_MODE = 0;
@@ -83,6 +86,10 @@ private:
     bool CheckSupportPostCubeCase();
     bool HasScaleNode() const;
     bool HasReluNode() const;
+
+    // trace SetM1Dequant node which produces postcube quant_scale_0 (dequant param -> M1 scale),
+    // nullptr if quant_scale_0 is not produced by SetM1Dequant
+    ge::GNodePtr GetScaleSetM1Node() const;
 
     // subgraph boundary: conv2dtranspose(+postcube) inputs/outputs to replacement inputs/outputs
     std::unique_ptr<ge::fusion::SubgraphBoundary> ConstructBoundary(const ge::GNode& convTransposeNode);
