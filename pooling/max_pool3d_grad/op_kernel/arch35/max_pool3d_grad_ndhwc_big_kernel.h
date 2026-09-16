@@ -915,7 +915,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 
     // 调试二分帽: ST 定位用. 0=全四级(默认); 1=禁Dhw2; 2=禁Dhw/Dhw2(压到Hw);
     // 3=全压到SingleLine. 确认某级有bug后, 与同事逐段对照该级实现.
-    constexpr int32_t DEBUG_SCATTER_LEVEL_CAP = 2;
+    constexpr int32_t DEBUG_SCATTER_LEVEL_CAP = 0;
     if (wConcurrentCount * DOUBLE_HEAD * sizeof(INDEX_T) > platform::GetVRegSize() || !fitWC) {
         ScatterSingleLine(yAddr, gradAddr, argmaxAddr);
     } else if (wConcurrentCount * hConcurrentCount * DOUBLE_HEAD * sizeof(INDEX_T) > platform::GetVRegSize() ||
@@ -1677,12 +1677,46 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
             AscendC::Reg::MaskReg allMaskU32 =
                 AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
 
+            // 探针(00072定位): 48-lane 部分掩码 × u16打包gather 交互对照 ——
+            // true = H-full 拆成逐 h-group 的 16-lane op(掩码宽度对照实验);
+            // false = 原始 48-lane 单发。两者偏移语义等价, 仅掩码宽度不同。
+            constexpr bool DBG_SPLIT_HFULL = true;
             // ========== D 主块 ==========
             for (uint16_t dIdx = 0; dIdx < dBlockConcurrentCount; ++dIdx) {
                 for (uint16_t dProBatchIdx = 0; dProBatchIdx < dProBatchSize; ++dProBatchIdx) {
                     // --- H full ---
                     for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
+                            if (DBG_SPLIT_HFULL) {
+                                // 逐 h-group 16-lane: 单组模式 (wF, C), 偏移 = 组基 + 组内
+                                AscendC::Reg::RegTensor<int32_t> probeIdx;
+                                AscendC::Reg::RegTensor<int32_t> probeAmd;
+                                GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)probeIdx,
+                                                         wBatchStride, cOutputActual, divC);
+                                GenInitial2DIndicesNdhwc((AscendC::Reg::RegTensor<int32_t>&)probeAmd,
+                                                         wBatchStrideA, cOutputActual, divC);
+                                const uint32_t probeMask = wFullBatchCount * cOutputActual;
+                                for (uint16_t gh = 0; gh < hFullBatchCount; ++gh) {
+                                    uint32_t offset = (wBatchIdx + (hProBatchIdx + gh * hProBatchSize) * wArgmaxActual +
+                                                       dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                                       dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual *
+                                                           dConcurrentCount) * cStride + nGradOffset;
+                                    uint32_t argmaxOff = (wBatchIdx + (hProBatchIdx + gh * hProBatchSize) * wArgmaxActual +
+                                                          dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                                          dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual *
+                                                              dConcurrentCount) * cActual + nArgmaxOffset;
+                                    AscendC::Reg::Adds(parallelRegIndex, probeIdx, static_cast<int32_t>(offset), allMaskU32);
+                                    AscendC::Reg::Adds(parallelRegArgmax, probeAmd, static_cast<int32_t>(argmaxOff), allMaskU32);
+                                    DoMulNCNdhwcFastDiv<T, INDEX_T, 1>(
+                                        (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
+                                        (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, probeMask,
+                                        magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
+                                        static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
+                                        baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg,
+                                        wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                                }
+                                continue;
+                            }
                             uint32_t offset = (wBatchIdx + hProBatchIdx * wArgmaxActual +
                                                dProBatchIdx * hArgmaxActual * wArgmaxActual +
                                                dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual *
