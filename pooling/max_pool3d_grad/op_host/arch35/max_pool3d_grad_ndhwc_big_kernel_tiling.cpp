@@ -34,14 +34,6 @@ constexpr int64_t MAX_INT32 = 2147483647;
 // 平面切分常量
 constexpr int64_t P039_MIN_PDARGMAX = 8; // pooled-D 深度门：浅于 8 不切（halo 占比失控）
 constexpr int64_t FLOAT32_SIZE = 4;
-// 预算封顶（平台契约防御）：Ascend950 soc ini VectorCoreSpec ub_size=253952
-// （34 个 Ascend950 变体同值）。ST 运行时 GetCoreMemSize(UB) 过报 ≥274176，
-// 若直接信任会把 (252928, 273152] 区间的预算放行到真机（aivec(263,82) 0x4
-// "MTE2 to write UB out of bounds"，P039 capable 日志 ubRaw 字段已取证，转
-// 平台问题单）。库内全族算子确实直接信任 GetCoreMemSize（pool_3d_ndhwc:86
-// 等），本 clamp 是平台 bug 下的防御性偏差：取 min 保证不超架构真值，运行时
-// 值更小（诚实平台/UT 196608）时原样生效。
-constexpr int64_t TRUSTED_UB_SIZE = 253952;
 // 前向 inputQue 深度 2：逐窗流式循环（barrier 已删）MTE(窗N+1)∥VEC(窗N)
 // 真重叠 —— 库形态同 pool_3d_big_kernel_ndhwc in/out 队列 BUFFER_NUM=2、
 // avg_pool:28 / max_pool_v3:22 全族同款。
@@ -227,11 +219,11 @@ bool MaxPool3DGradNDHWCBigKernelTiling::IsCapable()
         return false;
     }
 
-    // 平台契约防御：预算按 min(运行时值, soc ini 架构值) 记账（TRUSTED_UB_SIZE
-    // 注释）。ST 运行时 GetCoreMemSize 过报，直接信任会放行 (252928,273152] 区间
-    // 预算 → 真机 VEC_ERROR（00072 家族复现路径）。
-    const int64_t ubTrusted = ubSize_ < TRUSTED_UB_SIZE ? ubSize_ : TRUSTED_UB_SIZE;
-    ndhwcBase->InitializationVars(context_, ubTrusted, coreNum_);
+    // 库标准形态：直接信任 GetCoreMemSize（pool_3d_ndhwc:86 / avg_pool:75 等
+    // 全族同款），availableUb = ub − 1024 池外保留（InitializationVars 内）。
+    // ST 运行时过报属平台契约违约（证据见 pool_grad_common 注释与平台问题单），
+    // 由平台侧修复，本算子不感知。
+    ndhwcBase->InitializationVars(context_, ubSize_, coreNum_);
 
     int64_t kv = inputData.dKernel * inputData.hKernel * inputData.wKernel;
     // C 门 = vReg 元素数（fp16/bf16 = 256B/2B = 128，fp32 = 256B/4B = 64）。
@@ -300,10 +292,10 @@ bool MaxPool3DGradNDHWCBigKernelTiling::IsCapable()
     approvedTarget_ = totalTry;
     OP_LOGI("MaxPool3DGrad",
             "P039 capable: split=%ld pD=%ld/%ld pDOuter=%ld pHOuter=%ld pWOuter=%ld blocks=%ld total=%ld ubRaw=%ld "
-            "ubTrusted=%ld ubAvail=%ld",
+            "ubAvail=%ld",
             split.isPlaneSplit, split.pDInner, split.pDOuter, split.pHOuter, split.pWOuter,
             inputData.nX * split.cOutputOuter * split.pDOuter * split.pHOuter * split.pWOuter,
-            split.totalBufferSize, ubSize_, ubTrusted, baseData.availableUb);
+            split.totalBufferSize, ubSize_, baseData.availableUb);
 
     int64_t hwPlaneBytes = splitData2HwPlaneBytes(split);
     if (hwPlaneBytes * 2 > baseData.availableUb) {
