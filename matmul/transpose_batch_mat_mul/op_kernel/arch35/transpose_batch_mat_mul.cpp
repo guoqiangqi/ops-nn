@@ -132,28 +132,28 @@ __global__ __aicore__ void transpose_batch_mat_mul(GM_ADDR aGM, GM_ADDR bGM, GM_
                                                        layoutC, PERM_X1>(aGM, bGM, biasGM, scalesGM, cGM, nullptr,
                                                                          tilingData);
     } else if constexpr (API_LEVEL == TRANSPOSE_BATCH_MAT_MUL_TENSOR_LEVEL &&
-                         TBMODEL == TRANSPOSE_BATCH_MAT_MUL_BASIC_SPLIT_K &&
+                         TBMODEL == TRANSPOSE_BATCH_MAT_MUL_BASIC_SPLIT_K && !IS_INT_8_OUTPUT &&
                          BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_FALSE &&
                          PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_0_1_2) {
         TransposeBatchMatMulAdvanced::TBMMSplitKTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB,
                                                              layoutC, PERM_X1>(aGM, bGM, biasGM, scalesGM, cGM, nullptr,
                                                                                tilingData);
     } else if constexpr (API_LEVEL == TRANSPOSE_BATCH_MAT_MUL_TENSOR_LEVEL &&
-                         TBMODEL == TRANSPOSE_BATCH_MAT_MUL_BASIC_SPLIT_K &&
+                         TBMODEL == TRANSPOSE_BATCH_MAT_MUL_BASIC_SPLIT_K && !IS_INT_8_OUTPUT &&
                          BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_FALSE &&
                          PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2) {
         TransposeBatchMatMulAdvanced::TBMMSplitKTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB,
                                                              layoutC, PERM_X1>(aGM, bGM, biasGM, scalesGM, cGM, nullptr,
                                                                                tilingData);
     } else if constexpr (API_LEVEL == TRANSPOSE_BATCH_MAT_MUL_TENSOR_LEVEL &&
-                         TBMODEL == TRANSPOSE_BATCH_MAT_MUL_BASIC_SPLIT_K &&
+                         TBMODEL == TRANSPOSE_BATCH_MAT_MUL_BASIC_SPLIT_K && !IS_INT_8_OUTPUT &&
                          BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_TRUE &&
                          PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_0_1_2) {
         TransposeBatchMatMulAdvanced::TBMMSplitKTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB,
                                                              layoutC, PERM_X1>(aGM, bGM, biasGM, scalesGM, cGM, nullptr,
                                                                                tilingData);
     } else if constexpr (API_LEVEL == TRANSPOSE_BATCH_MAT_MUL_TENSOR_LEVEL &&
-                         TBMODEL == TRANSPOSE_BATCH_MAT_MUL_BASIC_SPLIT_K &&
+                         TBMODEL == TRANSPOSE_BATCH_MAT_MUL_BASIC_SPLIT_K && !IS_INT_8_OUTPUT &&
                          BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_TRUE &&
                          PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2) {
         TransposeBatchMatMulAdvanced::TBMMSplitKTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB,
