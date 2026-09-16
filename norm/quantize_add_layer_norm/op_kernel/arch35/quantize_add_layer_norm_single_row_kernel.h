@@ -181,12 +181,14 @@ private:
         float varLocalTemp = ReduceSumFP32(tmpTensor, numLastDim);
         const float varianceWithEps = varLocalTemp + eps;
         float rstdLocalTemp = 1 / sqrt(varianceWithEps);
-        // Refine the reciprocal square root while preserving zero, Inf and NaN results.
-        if (rstdLocalTemp > 0.0f && rstdLocalTemp < 3.402823466e+38F) {
-            float halfVariance = 0.5f * varianceWithEps;
-            float scaledEstimate = halfVariance * rstdLocalTemp;
-            float correction = 1.5f - scaledEstimate * rstdLocalTemp;
-            rstdLocalTemp = rstdLocalTemp * correction;
+        // Preserve the existing refinement for the internal multiplication mode.
+        if constexpr (IS_MUL_MODE) {
+            if (rstdLocalTemp > 0.0f && rstdLocalTemp < 3.402823466e+38F) {
+                float halfVariance = 0.5f * varianceWithEps;
+                float scaledEstimate = halfVariance * rstdLocalTemp;
+                float correction = 1.5f - scaledEstimate * rstdLocalTemp;
+                rstdLocalTemp = rstdLocalTemp * correction;
+            }
         }
         eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(eventSV);

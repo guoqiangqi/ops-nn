@@ -98,6 +98,17 @@ __aicore__ inline void LoadScalarQuantParam(__ubuf__ T* ubAddr, RegTensor<float>
     }
 }
 
+// Quantization consumes the LayerNorm result rounded to the input dtype.
+template <typename T>
+__aicore__ inline void RoundNormForQuant(RegTensor<float>& norm, MaskReg& preg)
+{
+    if constexpr (!IsSameType<T, float>::value) {
+        RegTensor<T> rounded;
+        Cast<T, float, castTraitB322B16>(rounded, norm, preg);
+        Cast<float, T, castTraitB162B32>(norm, rounded, preg);
+    }
+}
+
 __aicore__ inline void Round2Int8(RegTensor<int8_t>& dstTensor, RegTensor<float>& srcTensor, MaskReg& preg)
 {
     RegTensor<half> tmpFp16;

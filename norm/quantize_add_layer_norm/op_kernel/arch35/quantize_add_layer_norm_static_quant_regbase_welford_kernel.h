@@ -228,6 +228,7 @@ public:
                 // quant: y = round(norm / scales + zero_points)  (per_channel, div mode)
                 //        y = round(norm * scales + zero_points)  (mul_mode / per_tensor)
                 if constexpr (IS_DIV_SCALE) {
+                    RoundNormForQuant<X1_TYPE>(y, pregLoop);
                     Div(x, y, scale, pregLoop);
                 } else {
                     Mul(x, y, scale, pregLoop);
