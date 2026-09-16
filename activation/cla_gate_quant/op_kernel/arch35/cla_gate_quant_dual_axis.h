@@ -57,7 +57,6 @@ protected:
     using Base::ComputeRowDataToFp4;
     using Base::ComputeRowDataToFp8;
     using Base::CopyInClaGate;
-    using Base::FillZero;
     using Base::gateInQueue_;
     using Base::gateSideOffset_;
     using Base::globalGateGm_;
@@ -163,13 +162,6 @@ __aicore__ inline void ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode,
                                    static_cast<uint16_t>(tile.calcRow));
         }
 
-        if constexpr (scaleAlg == TPL_SCALE_ALG_1) {
-            if (tile.calcRow < tileRowCount_) {
-                int64_t zeroRows = tileRowCount_ - tile.calcRow;
-                FillZero(mergedAddr + tile.calcRow * tileRowLength_, zeroRows * tileRowLength_);
-            }
-        }
-
         activationInQueue_.template FreeTensor(activationInput);
         gateInQueue_.template FreeTensor(gateInput);
 
@@ -207,7 +199,7 @@ __aicore__ inline void ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode,
 
         int64_t calcBlockLoop = ops::CeilDiv(tile.calcRow, BLOCK_SIZE);
         if constexpr (scaleAlg == TPL_SCALE_ALG_1) {
-            ComputeScaleCuBLAS(static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(calcRowAligned), mergedAddr,
+            ComputeScaleCuBLAS(static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(tile.calcRow), mergedAddr,
                                rowDataAddr, rowScaleAddr, rowScaleReciprocalAddr, colScaleAddr, colScaleReciprocalAddr);
         }
 

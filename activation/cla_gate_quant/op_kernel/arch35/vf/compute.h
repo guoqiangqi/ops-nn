@@ -820,6 +820,17 @@ __simd_vf__ inline void ComputeScaleCuBLASVF(uint16_t dataLen, uint16_t blockCou
     Reg::Duplicate(colScaleSlot1Part0, static_cast<uint16_t>(0));
     Reg::Duplicate(colScaleSlot1Part1, static_cast<uint16_t>(0));
 
+    uint16_t scaleCount = dataLen / BLOCK_SIZE;
+    uint16_t totalScaleVf = static_cast<uint16_t>(blockCount * scaleCount);
+    uint16_t tailScaleCount = totalScaleVf % static_cast<uint16_t>(VF_LEN_FP32);
+    if (tailScaleCount != 0) {
+        Reg::RegTensor<uint16_t> zeroTailBatch;
+        Reg::MaskReg tailBatchMask = Reg::CreateMask<uint16_t, Reg::MaskPattern::VL64>();
+        Reg::Duplicate(zeroTailBatch, static_cast<uint16_t>(0));
+        __ubuf__ uint16_t* tailBatchAddr = colScaleReciprocalAddr + totalScaleVf - tailScaleCount;
+        Reg::StoreAlign<uint16_t>(tailBatchAddr, zeroTailBatch, tailBatchMask);
+    }
+
     // Phase 1: collect row-scale maxima compactly while preserving the two
     // independent 32-row col-scale slots.
     uint16_t slot0Rows = blockCount < BLOCK_SIZE ? blockCount : BLOCK_SIZE;
@@ -848,6 +859,7 @@ __simd_vf__ inline void ComputeScaleCuBLASVF(uint16_t dataLen, uint16_t blockCou
         Reg::Max(colScaleSlot1Part1, colScaleSlot1Part1, oddAbs, maskAll);
     }
     Reg::StoreUnAlignPost(absMaxWriteAddr, ureg, 0);
+    AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
 
     Reg::Duplicate(invMax, outputDtypeInvMax);
     Reg::Duplicate(manMaskReg, MAN_MASK_FLOAT);
@@ -860,8 +872,6 @@ __simd_vf__ inline void ComputeScaleCuBLASVF(uint16_t dataLen, uint16_t blockCou
     // Phase 2: convert 64 cached maxima per VF, then scatter eight rows
     // back to the original 32-byte-aligned scale/reciprocal layout.
     __ubuf__ uint16_t* absMaxReadAddr = colScaleReciprocalAddr;
-    uint16_t scaleCount = dataLen / BLOCK_SIZE;
-    uint16_t totalScaleVf = static_cast<uint16_t>(blockCount * scaleCount);
     uint16_t batchCount = static_cast<uint16_t>((totalScaleVf + static_cast<uint16_t>(VF_LEN_FP32) - 1) /
                                                 static_cast<uint16_t>(VF_LEN_FP32));
     for (uint16_t j = 0; j < batchCount; j++) {
@@ -905,6 +915,7 @@ __simd_vf__ inline void ComputeScaleCuBLASVF(uint16_t dataLen, uint16_t blockCou
                 rowScaleReciprocalAddr, reciprocalBf16Row, ROW_SCALE_RECIPROCAL_ROW_ELEMS, maskReduceB16);
         }
     }
+    AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
 
     // Generate row_data immediately after row_scale while staying in the same vector scope.
     Reg::MaskReg maskAllB8 = Reg::CreateMask<uint8_t, Reg::MaskPattern::ALL>();
@@ -963,10 +974,8 @@ __simd_vf__ inline void ComputeScaleCuBLASVF(uint16_t dataLen, uint16_t blockCou
     // Reuse the temporary area for the normal axis=-2 maxima output.
     Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_INTLV_B16>(colScaleReciprocalAddr, colScaleSlot0Part0,
                                                               colScaleSlot0Part1, maskAll);
-    if (blockCount > BLOCK_SIZE) {
-        Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_INTLV_B16>(colScaleReciprocalAddr + dataLen, colScaleSlot1Part0,
-                                                                  colScaleSlot1Part1, maskAll);
-    }
+    Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_INTLV_B16>(colScaleReciprocalAddr + dataLen, colScaleSlot1Part0,
+                                                              colScaleSlot1Part1, maskAll);
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
