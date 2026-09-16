@@ -1,4 +1,7 @@
-# torch-vf-testkit
+# npu-vf-testkits
+
+目录为 `rnn/single_layer_lstm/tests/st/npu-vf-testkits/`；Python 包名为
+`npu_vf_testkits`。外层不再保留多余的 `src/`；内部 `csrc/` 存放 C++ 源码。
 
 `torch.ops.npu_vf_testkits.lstm` -- a handle on `SingleLayerLstm` that takes and returns exactly what
 aten's `lstm.input` does, so a precision case can be run three ways and compared slot for slot.
@@ -54,7 +57,7 @@ csrc/ops/lstm/
 ```
 
 **kernel 不拷贝。** `CMakeLists.txt` 直接编 `${SLL_ROOT}/op_kernel/arch35/single_layer_lstm.cpp`,
-`SLL_ROOT` 由顶层 `CMakeLists.txt` 从本目录往上四级算出。拷一份会漂移, 那就是拿旧代码报绿。
+`SLL_ROOT` 由顶层 `CMakeLists.txt` 从本目录往上三级算出，并检查 kernel 文件存在。拷一份会漂移, 那就是拿旧代码报绿。
 
 **host 侧不重写 tiling。** `lstm_tiling.cpp` 复用算子自己的
 `single_layer_lstm_budget.h` (`PickProjTiling` / `RecurrenceFits`) 与
