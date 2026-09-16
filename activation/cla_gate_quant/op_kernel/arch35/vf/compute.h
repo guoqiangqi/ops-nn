@@ -503,13 +503,17 @@ __simd_vf__ inline void ComputeRowDataToFp4VF(uint16_t dataLen, uint16_t blockCo
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 __simd_vf__ inline void ComputeInterleaveVF(__ubuf__ uint8_t* dstAddr, __ubuf__ uint8_t* src0Addr,
-                                            __ubuf__ uint8_t* src1Addr)
+                                            __ubuf__ uint8_t* src1Addr, bool hasSecondSlot)
 {
     Reg::RegTensor<uint8_t> src0Reg;
     Reg::RegTensor<uint8_t> src1Reg;
     Reg::MaskReg maskB8 = Reg::CreateMask<uint8_t, Reg::MaskPattern::ALL>();
     Reg::LoadAlign(src0Reg, src0Addr);
-    Reg::LoadAlign(src1Reg, src1Addr);
+    if (hasSecondSlot) {
+        Reg::LoadAlign(src1Reg, src1Addr);
+    } else {
+        Reg::Duplicate(src1Reg, static_cast<uint8_t>(0));
+    }
     Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_INTLV_B8>(dstAddr, src0Reg, src1Reg, maskB8);
 }
 

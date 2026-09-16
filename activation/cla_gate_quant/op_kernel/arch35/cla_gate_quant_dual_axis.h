@@ -92,7 +92,7 @@ protected:
     __aicore__ inline TileDesc MakeTileDesc(int64_t rowBlockIdx, int64_t colBlockIdx) const;
 
     __aicore__ inline void ComputeInterleave(__ubuf__ uint8_t* dstAddr, __ubuf__ uint8_t* src0Addr,
-                                             __ubuf__ uint8_t* src1Addr);
+                                             __ubuf__ uint8_t* src1Addr, bool hasSecondSlot);
     __aicore__ inline void ComputeScaleOcp(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
                                            __ubuf__ uint8_t* rowScaleAddr, __ubuf__ uint16_t* rowScaleReciprocalAddr,
                                            __ubuf__ uint8_t* colScaleAddr, __ubuf__ uint16_t* colScaleReciprocalAddr);
@@ -163,11 +163,11 @@ __aicore__ inline void ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode,
                                    static_cast<uint16_t>(tile.calcRow));
         }
 
-        // For T % 64 != 0, zero-fill merged tail rows after the merge stage so
-        // the following 64-row scale/quantization path reads zero-padded rows.
-        if (tile.calcRow < tileRowCount_) {
-            int64_t zeroRows = tileRowCount_ - tile.calcRow;
-            FillZero(mergedAddr + tile.calcRow * tileRowLength_, zeroRows * tileRowLength_);
+        if constexpr (scaleAlg == TPL_SCALE_ALG_1) {
+            if (tile.calcRow < tileRowCount_) {
+                int64_t zeroRows = tileRowCount_ - tile.calcRow;
+                FillZero(mergedAddr + tile.calcRow * tileRowLength_, zeroRows * tileRowLength_);
+            }
         }
 
         activationInQueue_.template FreeTensor(activationInput);
@@ -187,8 +187,7 @@ __aicore__ inline void ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode,
             CopyInClaGate(nextTile);
         }
 
-        // The dual-axis compute frame is always 64 rows. Since K is a multiple
-        // of 128, both the full and tail column widths are already 64-aligned.
+        // Column-scale output keeps two 32-row slots per 64-row frame.
         constexpr int64_t calcRowAligned = DOUBLE_BLOCK_SIZE;
         int64_t calcColAligned = tile.calcCol;
 
@@ -206,13 +205,16 @@ __aicore__ inline void ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode,
         auto rowScaleReciprocalAddr = (__ubuf__ uint16_t*)rowScaleReciprocalTensor.GetPhyAddr();
         auto colScaleReciprocalAddr = (__ubuf__ uint16_t*)colScaleReciprocalTensor.GetPhyAddr();
 
-        constexpr int64_t calcBlockLoop = DOUBLE_BLOCK_SIZE / BLOCK_SIZE;
+        int64_t calcBlockLoop = ops::CeilDiv(tile.calcRow, BLOCK_SIZE);
         if constexpr (scaleAlg == TPL_SCALE_ALG_1) {
             ComputeScaleCuBLAS(static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(calcRowAligned), mergedAddr,
                                rowDataAddr, rowScaleAddr, rowScaleReciprocalAddr, colScaleAddr, colScaleReciprocalAddr);
         }
 
         for (int64_t blk = 0; blk < calcBlockLoop; blk++) {
+            int64_t blockRowStart = blk * BLOCK_SIZE;
+            int64_t blockRowCount = tile.calcRow - blockRowStart;
+            blockRowCount = blockRowCount < BLOCK_SIZE ? blockRowCount : BLOCK_SIZE;
             int64_t dataOffset = blk * BLOCK_SIZE * tileRowLength_;
             int64_t rowScaleOutOffset = blk * BLOCK_SIZE *
                                         ops::CeilAlign(tileRowLength_ / BLOCK_SIZE, ubBlockElemCountB8_);
@@ -222,7 +224,7 @@ __aicore__ inline void ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode,
             int64_t colScaleReciprocalOffset = blk * tileRowLength_;
 
             if constexpr (scaleAlg == TPL_SCALE_ALG_0) {
-                ComputeScaleOcp(static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(BLOCK_SIZE),
+                ComputeScaleOcp(static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(blockRowCount),
                                 mergedAddr + dataOffset, rowScaleAddr + rowScaleOutOffset,
                                 rowScaleReciprocalAddr + rowScaleReciprocalOffset, colScaleAddr + colScaleOutOffset,
                                 colScaleReciprocalAddr + colScaleReciprocalOffset);
@@ -232,34 +234,35 @@ __aicore__ inline void ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode,
             if constexpr (IsSameType<rowDataDtype, fp4x2_e2m1_t>::value ||
                           IsSameType<rowDataDtype, fp4x2_e1m2_t>::value) {
                 packedDataOffset = dataOffset / DIGIT_TWO;
-                ComputeRowDataToFp4(static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(BLOCK_SIZE),
+                ComputeRowDataToFp4(static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(blockRowCount),
                                     mergedAddr + dataOffset, rowScaleReciprocalAddr + rowScaleReciprocalOffset,
                                     rowDataAddr + packedDataOffset);
-                ComputeColDataToFp4(static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(BLOCK_SIZE),
+                ComputeColDataToFp4(static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(blockRowCount),
                                     mergedAddr + dataOffset, colScaleReciprocalAddr + colScaleReciprocalOffset,
                                     colDataAddr + packedDataOffset);
-                ComputeColDataToFp4(static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(BLOCK_SIZE),
+                ComputeColDataToFp4(static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(blockRowCount),
                                     mergedAddr + dataOffset + VF_LEN_B16,
                                     colScaleReciprocalAddr + colScaleReciprocalOffset + VF_LEN_B16,
                                     colDataAddr + packedDataOffset + VF_LEN_B16 / DIGIT_TWO);
             } else {
                 if constexpr (scaleAlg == TPL_SCALE_ALG_0) {
-                    ComputeRowDataToFp8(static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(BLOCK_SIZE),
+                    ComputeRowDataToFp8(static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(blockRowCount),
                                         mergedAddr + dataOffset, rowScaleReciprocalAddr + rowScaleReciprocalOffset,
                                         rowDataAddr + packedDataOffset);
                 }
-                ComputeColDataToFp8(static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(BLOCK_SIZE),
+                ComputeColDataToFp8(static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(blockRowCount),
                                     mergedAddr + dataOffset, colScaleReciprocalAddr + colScaleReciprocalOffset,
                                     colDataAddr + packedDataOffset);
             }
         }
 
         if constexpr (scaleAlg == TPL_SCALE_ALG_0) {
-            for (int64_t blk = 1; blk < calcBlockLoop; blk += 2) {
+            constexpr int64_t scaleSlotCount = DOUBLE_BLOCK_SIZE / BLOCK_SIZE;
+            for (int64_t blk = 1; blk < scaleSlotCount; blk += 2) {
                 auto src0Addr = (__ubuf__ uint8_t*)colScaleTensor[(blk - 1) * tileRowLength_].GetPhyAddr();
                 auto src1Addr = (__ubuf__ uint8_t*)colScaleTensor[blk * tileRowLength_].GetPhyAddr();
                 auto dstAddr = (__ubuf__ uint8_t*)colScaleTensor[(blk - 1) * tileRowLength_].GetPhyAddr();
-                ComputeInterleave(dstAddr, src0Addr, src1Addr);
+                ComputeInterleave(dstAddr, src0Addr, src1Addr, blk < calcBlockLoop);
             }
         }
 
@@ -303,9 +306,10 @@ __aicore__ inline TileDesc ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundM
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 __aicore__ inline void ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode, scaleAlg>::ComputeInterleave(
-    __ubuf__ uint8_t* dstAddr, __ubuf__ uint8_t* src0Addr, __ubuf__ uint8_t* src1Addr)
+    __ubuf__ uint8_t* dstAddr, __ubuf__ uint8_t* src0Addr, __ubuf__ uint8_t* src1Addr, bool hasSecondSlot)
 {
-    asc_vf_call<ComputeInterleaveVF<xDtype, rowDataDtype, roundMode, scaleAlg>>(dstAddr, src0Addr, src1Addr);
+    asc_vf_call<ComputeInterleaveVF<xDtype, rowDataDtype, roundMode, scaleAlg>>(dstAddr, src0Addr, src1Addr,
+                                                                               hasSecondSlot);
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
