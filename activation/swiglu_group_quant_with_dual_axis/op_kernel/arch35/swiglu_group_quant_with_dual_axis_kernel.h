@@ -258,10 +258,8 @@ private:
             tiling_->scale1RowBytes - scaleCols);
         scale1Que_.FreeTensor(scale1);
 
-        MaterializeRoute2InputDispatch(activation, weight, rows);
         LocalTensor<T1> y2 = y2Que_.template AllocTensor<T1>();
-        PrepareScale2FromMaxAndQuantize<T0, T1, float, false>(
-            activation, y2, scale2, axis2Max, weight.template ReinterpretCast<float>(), rows, tiling_->tileCols);
+        QuantizeRoute2Dispatch(activation, y2, scale2, axis2Max, weight, rows);
         activationQue_.FreeTensor(activation);
         if (hasWeight_) {
             weightQue_.FreeTensor(weight);
@@ -302,7 +300,7 @@ private:
             weight = weightQue_.template DeQue<uint8_t>();
         }
 
-        LocalTensor<T0> quantInput = uBuf_.template Get<T0>();
+        LocalTensor<float> quantInput = uBuf_.template Get<float>();
         LocalTensor<float> invScale1 = invScale1Buf_.template Get<float>();
         LocalTensor<float> axis2Max = axis2MaxBuf_.template Get<float>();
         LocalTensor<T1> y1 = y1Que_.template AllocTensor<T1>();
@@ -310,10 +308,10 @@ private:
         LocalTensor<uint8_t> scale1 = scale1Que_.template AllocTensor<uint8_t>();
         LocalTensor<uint8_t> scale2 = scale2Que_.template AllocTensor<uint8_t>();
 
-        PrepareQuantInputDispatch(quantInput, scale1, invScale1, a, b, weight, rows, cols);
+        PrepareUDispatch(quantInput, scale1, invScale1, a, b, weight, rows, cols);
         aQue_.FreeTensor(a);
         bQue_.FreeTensor(b);
-        QuantizeRoute1AndCollectAxis2Max<T0, T1, float, false>(
+        QuantizeRoute1AndCollectAxis2Max<float, T1, float, false>(
             y1, quantInput, invScale1, axis2Max, weight.template ReinterpretCast<float>(), rows, tiling_->tileCols);
         y1Que_.EnQue(y1);
         scale1Que_.EnQue(scale1);
@@ -330,7 +328,7 @@ private:
             tiling_->scale1RowBytes - scaleCols);
         scale1Que_.FreeTensor(scale1);
 
-        PrepareScale2FromMaxAndQuantize<T0, T1, float, false>(
+        PrepareScale2FromMaxAndQuantize<float, T1, float, false>(
             quantInput, y2, scale2, axis2Max, weight.template ReinterpretCast<float>(), rows, tiling_->tileCols);
         if (hasWeight_) {
             weightQue_.FreeTensor(weight);
