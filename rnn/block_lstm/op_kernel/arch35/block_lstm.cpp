@@ -418,10 +418,15 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
             const uint32_t slot = (t + 1) * L.mAll + rowInB;
             if (live) {
                 /* cAll is fp32: fp16 outputs widen through a float row staging
-                 * placed just past buf (buf holds L.plane T-elements). */
+                 * placed just past buf's ACTUAL live range. Review CS-3.2
+                 * (2026-09-15): this slow path only uses buf[0, hid) as a row
+                 * buffer, and the old offset L.plane*sizeof(T) (full mBlk
+                 * plane) had no upper bound -- B=4096/H=2048/fp16 already put
+                 * bufF past the 256KB physical UB. VectorLoop is done (past
+                 * SyncAll), so everything past the row buffer is dead space. */
                 if constexpr (sizeof(T) == 2) {
                     AscendC::LocalTensor<float> bufF(
-                        AscendC::TPosition::VECCALC, L.plane * sizeof(T), hid);
+                        AscendC::TPosition::VECCALC, hid * sizeof(T), hid);
                     AscendC::DataCopy(bufF, cAllGM[slot * hid], hid);
                     AscendC::PipeBarrier<PIPE_ALL>();
                     AscendC::Cast(buf, bufF, AscendC::RoundMode::CAST_RINT, hid);

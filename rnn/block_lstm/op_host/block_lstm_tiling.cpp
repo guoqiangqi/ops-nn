@@ -229,6 +229,16 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     const uint32_t padI = (I + c0 - 1) / c0 * c0;
     const uint32_t padH = (H + c0 - 1) / c0 * c0;
 
+    /* Phase-0 restage staging budget (review CS-3.2, 2026-09-15): PadInputsToWs
+     * stages x/w/b rows in a UB region whose peak (odd-I/w-reorder path, three
+     * aligned sub-regions + a w row block) reaches ~16*padH + 48 elements.
+     * Beyond the per-AIV CAP_UB that is a silent over-write, so refuse up front.
+     * fp32 trips near padH > ~3.9K, fp16 near ~7.9K -- far past every realistic
+     * LSTM hidden size. */
+    if ((16ULL * static_cast<uint64_t>(padH) + 48ULL) * dtypeSize > ch::CAP_UB) {
+        BLSTM_REFUSE("phase-0 staging exceeds the per-AIV UB capacity");
+    }
+
     /* NO SetTilingKey, deliberately. Measured facts:
      *  1. The binary-build pipeline compiles every dtype variant through ONE wrapper
      *     py whose embedded __inputs__ are fp16, so a dtype-dependent key stamps every

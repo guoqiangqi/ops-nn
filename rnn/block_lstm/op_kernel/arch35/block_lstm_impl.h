@@ -2317,7 +2317,16 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
             if (nr <= 0) {
                 break;
             }
-            const bool oddN = !odda::RowsAligned(nr, sizeof(T));
+            /* ⚠ ROW-BASE alignment criterion (review API-3, 2026-09-15): the GM
+             * burst start is gRowReal*esz + n0*esz. n0*esz is 32B-aligned (hSlab
+             * is a c0 multiple), so alignment is decided by the ROW PITCH
+             * hidReal -- an odd hidReal drifts every row off 32B, and the old
+             * width-based oddN (slab width nr) let whole aligned-width slabs
+             * issue bare per-row DataCopyPad from unaligned GM bases (the exact
+             * AICORE_EXCEPTION class odda exists to eliminate). Same criterion
+             * as the resident VectorLoop's oddH. The [nr, n) width tail is
+             * handled by the scalar zero-fill below in both branches. */
+            const bool oddH = !odda::RowsAligned(hidReal, sizeof(T));
             AscendC::DataCopyExtParams pw;
             pw.blockCount = 1;
             pw.blockLen = nr * sizeof(T);
@@ -2329,7 +2338,7 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                  * through tBufT; fp32 lands straight in the fp32 planes, then ONE
                  * T-typed slice store per row). */
                 if constexpr (sizeof(T) == 2) {
-                    if (oddN) {
+                    if (oddH) {
                         odda::ReadRowUnaligned<T>(h0GM, (gRowReal + n0) * sizeof(T), nr,
                                                   hTensEnd, tBufT,
                                                   t1.template ReinterpretCast<T>(),
@@ -2352,7 +2361,7 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                     ps.dstStride = 0;
                     AscendC::DataCopyPad(hAllGM[rowOff + r * L.hid + n0], tBufT, ps);
                     AscendC::PipeBarrier<PIPE_ALL>();
-                    if (oddN) {
+                    if (oddH) {
                         odda::ReadRowUnaligned<T>(c0GM, (gRowReal + n0) * sizeof(T), nr,
                                                   hTensEnd, tBufT,
                                                   t1.template ReinterpretCast<T>(),
@@ -2378,7 +2387,7 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                     AscendC::DataCopyPad(cAllGM[rowOff + r * L.hid + n0], ccS, psC);
                     AscendC::PipeBarrier<PIPE_ALL>();
                 } else {
-                    if (oddN) {
+                    if (oddH) {
                         odda::ReadRowUnaligned<T>(h0GM, (gRowReal + n0) * sizeof(T), nr,
                                                   hTensEnd, hh,
                                                   t1.template ReinterpretCast<T>(),
@@ -2404,7 +2413,7 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                     ps.dstStride = 0;
                     AscendC::DataCopyPad(hAllGM[rowOff + r * L.hid + n0], hh, ps);
                     AscendC::PipeBarrier<PIPE_ALL>();
-                    if (oddN) {
+                    if (oddH) {
                         odda::ReadRowUnaligned<T>(c0GM, (gRowReal + n0) * sizeof(T), nr,
                                                   hTensEnd, ccS,
                                                   t1.template ReinterpretCast<T>(),
@@ -3129,10 +3138,25 @@ __aicore__ inline void CubeProjectWaves(AscendC::GlobalTensor<T> xGM,
             if (gmRow0 >= batch) {
                 break;
             }
-            const uint32_t m = (gmRow0 + mNow <= batch) ? mNow : (batch - gmRow0);
-            if (m == 0) {
+            const uint32_t mReal = (gmRow0 + mNow <= batch) ? mNow : (batch - gmRow0);
+            if (mReal == 0) {
                 break;
             }
+            /* ⚠ TAIL m==1 GUARD (review PERF-7, 2026-09-15): Mmad with mp.m == 1
+             * RETURNS GARBAGE (measured 251/256 elements wrong, impl.h MmadM note)
+             * and a 1-row Nd2Nz fractal copy is "not a validated configuration"
+             * (impl.h 2151-2159). mWave does not have to divide mBlk, so a
+             * 1-row tail wave is reachable (e.g. B=257 prime, mWave=128, r0=256;
+             * B=1 gives mWave=1 outright). Pad the WAVE's working m to 2: the
+             * borrowed row reads into the next WS region (x pad copy is [T,B,padI]
+             * inside workspace -- legal memory, garbage data), and its Mmad result
+             * is never scattered -- VectorProjectWaves computes its own row count
+             * (mReal semantics) and drains only the real rows. SplitA's m keeps
+             * matching CopyInNd2Nz's dstM (the pitch invariant, impl.h 3170s).
+             * Allocation safety: the L1 A tile and L0C are sized with
+             * CeilAlign(m, CUBE_BLOCK) rows, so a 2-row copy always fits even at
+             * mWave=1 (B=1). */
+            const uint32_t m = (mReal == 1) ? 2 : mReal;
             for (uint32_t ns = 0; ns < nSlabs; ++ns) {
                 const uint32_t n0 = ns * L.nTile;
                 const uint32_t n = (n0 + L.nTile <= L.hid) ? L.nTile : (L.hid - n0);
