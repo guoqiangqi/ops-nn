@@ -20,7 +20,7 @@
 #include "ut_op_common.h"
 #include "ut_op_util.h"
 #include "../../../../op_host/arch35/cla_gate_quant_tiling_arch35.h"
-#include "kernel_run_context_facker.h"
+#include "tiling_context_faker.h"
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
@@ -72,28 +72,10 @@ static void ExecuteTestCase(ge::DataType xDtype, ge::DataType outDtype, int64_t 
     platform_info.Init();
 
     optiling::ClaGateQuantCompileInfo compile_info;
+    compile_info.coreNum = 64;
+    compile_info.ubSize = 253952;
 
     std::string op_type("ClaGateQuant");
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
-    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
-    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
-
-    auto kernel_holder = gert::KernelRunContextFaker()
-                             .KernelIONum(2, 1)
-                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
-                                      reinterpret_cast<void*>(&platform_info)})
-                             .Outputs({&compile_info})
-                             .Build();
-
-    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", socversions);
-
-    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     const int64_t k = n * d;
     const int64_t rowScaleNum = (k + SCALE_BLOCK_H - 1) / SCALE_BLOCK_H;
@@ -151,7 +133,33 @@ static void ExecuteTestCase(ge::DataType xDtype, ge::DataType outDtype, int64_t 
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     tiling_context->GetPlatformInfo()->SetPlatformRes("version", socversions);
 
-    EXPECT_EQ(tiling_func(tiling_context), status);
+    ASSERT_EQ(optiling::TilingForClaGateQuant(tiling_context), status);
+    if (status != ge::GRAPH_SUCCESS) {
+        return;
+    }
+
+    auto rawTilingData = tiling_context->GetRawTilingData();
+    ASSERT_NE(rawTilingData, nullptr);
+    ASSERT_NE(rawTilingData->GetData(), nullptr);
+    const auto* tilingData = reinterpret_cast<const ClaGateQuantTilingData*>(rawTilingData->GetData());
+    EXPECT_EQ(tilingData->rowCount, t);
+    EXPECT_EQ(tilingData->rowLength, k);
+    EXPECT_EQ(tilingData->headCount, n);
+    EXPECT_EQ(tilingData->headDim, d);
+    EXPECT_GT(tilingData->usedCoreNum, 0);
+
+    int64_t expectedTaskCount;
+    if (dual_axis_flag) {
+        int64_t expectedColTileNum = (k + 255) / 256;
+        expectedTaskCount = ((t + SCALE_BLOCK_H - 1) / SCALE_BLOCK_H) * expectedColTileNum;
+        EXPECT_EQ(tilingData->colTileNum, expectedColTileNum);
+        EXPECT_EQ(tilingData->colTailSize, k % 256 == 0 ? 256 : k % 256);
+    } else {
+        expectedTaskCount = (t * k + 255) / 256;
+        EXPECT_GT(tilingData->batchSegmentCapacity, 0);
+        EXPECT_EQ(tilingData->streamTailSize, t * k % 256 == 0 ? 256 : t * k % 256);
+    }
+    EXPECT_EQ(tilingData->baseTaskCount * tilingData->usedCoreNum + tilingData->extraTaskCoreCount, expectedTaskCount);
 }
 } // namespace
 

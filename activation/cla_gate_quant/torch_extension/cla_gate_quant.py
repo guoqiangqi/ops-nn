@@ -99,8 +99,14 @@ class ClaGateQuantOpBuilder(OpBuilder):
             dual_axis_flag: bool = False,
         ):
             dst_type = _resolve_dst_type(dst_type)
-            torch._check(global_attn.dim() == 3, lambda: f"global_attn must be 3D [T,N,D], but got {global_attn.dim()}D")
-            torch._check(local_attn.dim() == 3, lambda: f"local_attn must be 3D [T,N,D], but got {local_attn.dim()}D")
+            torch._check(
+                global_attn.dim() == 3,
+                lambda: f"global_attn must be 3D [T,N,D], but got {global_attn.dim()}D",
+            )
+            torch._check(
+                local_attn.dim() == 3,
+                lambda: f"local_attn must be 3D [T,N,D], but got {local_attn.dim()}D",
+            )
             torch._check(
                 local_attn.shape == global_attn.shape,
                 lambda: f"local_attn shape {tuple(local_attn.shape)} must match global_attn {tuple(global_attn.shape)}",
@@ -164,13 +170,17 @@ class ClaGateQuantOpBuilder(OpBuilder):
                 data_cols = k
 
             row_data = torch.empty([t, data_cols], dtype=data_dtype, device="meta")
-            row_scale = torch.empty([t, (k + 63) // 64, 2], dtype=torch.uint8, device="meta")
+            row_scale = torch.empty(
+                [t, (k + 63) // 64, 2], dtype=torch.uint8, device="meta"
+            )
             if not dual_axis_flag:
                 col_data = torch.empty([0], dtype=data_dtype, device="meta")
                 col_scale = torch.empty([0], dtype=torch.uint8, device="meta")
             else:
                 col_data = torch.empty([t, data_cols], dtype=data_dtype, device="meta")
-                col_scale = torch.empty([(t + 63) // 64, k, 2], dtype=torch.uint8, device="meta")
+                col_scale = torch.empty(
+                    [(t + 63) // 64, k, 2], dtype=torch.uint8, device="meta"
+                )
 
             return row_data, row_scale, col_data, col_scale
 

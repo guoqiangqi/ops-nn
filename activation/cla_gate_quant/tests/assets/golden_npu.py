@@ -36,9 +36,13 @@ import torch_npu  # noqa: F401
 
 def _dst_torch_dtype(dst_type):
     if dst_type == 35:
-        return getattr(torch, "float8_e5m2", None) or getattr(torch_npu, "float8_e5m2", None)
+        return getattr(torch, "float8_e5m2", None) or getattr(
+            torch_npu, "float8_e5m2", None
+        )
     if dst_type == 36:
-        return getattr(torch, "float8_e4m3fn", None) or getattr(torch_npu, "float8_e4m3fn", None)
+        return getattr(torch, "float8_e4m3fn", None) or getattr(
+            torch_npu, "float8_e4m3fn", None
+        )
     if dst_type == 40:
         # torch_npu.npu_dynamic_mx_quant_with_dual_axis expects the torch_npu
         # FP4 enum (296 = float4_e2m1fn_x2), not GE dst_type 40. Passing the
@@ -157,15 +161,26 @@ def _unpack_packed_fp4(tensor, dst_type):
     return unpacked.reshape(logical_shape)
 
 
-def cla_gate_quant_dual_npu_tensors(global_out, local_out, global_gate_logits, local_gate_logits, *,
-                                    scale_alg=1, dst_type=36, round_mode="rint"):
+def cla_gate_quant_dual_npu_tensors(
+    global_out,
+    local_out,
+    global_gate_logits,
+    local_gate_logits,
+    *,
+    scale_alg=1,
+    dst_type=36,
+    round_mode="rint",
+):
     """Run the NPU small-op reference and return raw torch tensors.
 
     Supports FP8 (dst_type=35/36) and FP4 (dst_type=40/41).  FP4 data tensors
     returned by torch_npu are packed uint8 with half the last dimension.
     """
     if dst_type not in (35, 36, 40, 41):
-        raise ValueError("NPU small-op golden path only supports dst_type=35/36/40/41, got %s" % dst_type)
+        raise ValueError(
+            "NPU small-op golden path only supports dst_type=35/36/40/41, got %s"
+            % dst_type
+        )
 
     device_id = _get_device_id()
     device = f"npu:{device_id}"
@@ -191,22 +206,35 @@ def cla_gate_quant_dual_npu_tensors(global_out, local_out, global_gate_logits, l
         merged = merged.reshape(merged.shape[0], merged.shape[1] * merged.shape[2])
     elif merged.dim() == 4:
         # Legacy SBND layout: [S, B, N, D] -> [S*B, N*D]
-        merged = merged.reshape(merged.shape[0] * merged.shape[1], merged.shape[2] * merged.shape[3])
+        merged = merged.reshape(
+            merged.shape[0] * merged.shape[1], merged.shape[2] * merged.shape[3]
+        )
     else:
         raise ValueError("cla_gate_quant expects 3D [T,N,D] or 4D [S,B,N,D]")
 
-    row_data, row_scale, col_data, col_scale = torch_npu.npu_dynamic_mx_quant_with_dual_axis(
-        merged,
-        round_mode=round_mode,
-        dst_type=_dst_torch_dtype(dst_type),
-        scale_alg=scale_alg,
+    row_data, row_scale, col_data, col_scale = (
+        torch_npu.npu_dynamic_mx_quant_with_dual_axis(
+            merged,
+            round_mode=round_mode,
+            dst_type=_dst_torch_dtype(dst_type),
+            scale_alg=scale_alg,
+        )
     )
     torch.npu.synchronize()
     return row_data, row_scale, col_data, col_scale
 
 
-def cla_gate_quant_dual_npu(global_out, local_out, global_gate_logits, local_gate_logits, *,
-                            scale_alg=1, dst_type=36, round_mode="rint", dual_axis_flag=True):
+def cla_gate_quant_dual_npu(
+    global_out,
+    local_out,
+    global_gate_logits,
+    local_gate_logits,
+    *,
+    scale_alg=1,
+    dst_type=36,
+    round_mode="rint",
+    dual_axis_flag=True,
+):
     row_data, row_scale, col_data, col_scale = cla_gate_quant_dual_npu_tensors(
         global_out,
         local_out,
@@ -218,24 +246,24 @@ def cla_gate_quant_dual_npu(global_out, local_out, global_gate_logits, local_gat
     )
 
     if dst_type in (35, 36):
-        row_data_np = np.frombuffer(_torch_uint8_bytes(row_data), dtype=_data_numpy_dtype(dst_type)).reshape(
-            row_data.shape
-        )
-        col_data_np = np.frombuffer(_torch_uint8_bytes(col_data), dtype=_data_numpy_dtype(dst_type)).reshape(
-            col_data.shape
-        )
+        row_data_np = np.frombuffer(
+            _torch_uint8_bytes(row_data), dtype=_data_numpy_dtype(dst_type)
+        ).reshape(row_data.shape)
+        col_data_np = np.frombuffer(
+            _torch_uint8_bytes(col_data), dtype=_data_numpy_dtype(dst_type)
+        ).reshape(col_data.shape)
     else:
         # TTK CSV keeps the logical FP4 dtype/shape, so unpack the NPU small-op
         # packed uint8 outputs back to full float4 numpy arrays.
         row_data_np = _unpack_packed_fp4(row_data, dst_type)
         col_data_np = _unpack_packed_fp4(col_data, dst_type)
 
-    row_scale_np = np.frombuffer(_torch_uint8_bytes(row_scale), dtype=_e8m0_numpy_dtype()).reshape(
-        row_scale.shape
-    )
-    col_scale_np = np.frombuffer(_torch_uint8_bytes(col_scale), dtype=_e8m0_numpy_dtype()).reshape(
-        col_scale.shape
-    )
+    row_scale_np = np.frombuffer(
+        _torch_uint8_bytes(row_scale), dtype=_e8m0_numpy_dtype()
+    ).reshape(row_scale.shape)
+    col_scale_np = np.frombuffer(
+        _torch_uint8_bytes(col_scale), dtype=_e8m0_numpy_dtype()
+    ).reshape(col_scale.shape)
     if not dual_axis_flag:
         # Single-axis mode outputs empty col_data/col_scale.
         col_data_np = np.empty((0,), dtype=col_data_np.dtype)
@@ -276,8 +304,4 @@ def cla_gate_quant_npu_golden(
     )
 
 
-__golden__ = {
-    "kernel": {
-        "cla_gate_quant": "cla_gate_quant_npu_golden"
-    }
-}
+__golden__ = {"kernel": {"cla_gate_quant": "cla_gate_quant_npu_golden"}}

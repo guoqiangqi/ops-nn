@@ -31,8 +31,8 @@ if _TORCHAIR_AVAILABLE:
         if dst_type is None:
             dst_type = 24  # torch.float8_e4m3fn
         mapping = {
-            23: 35,   # torch.float8_e5m2
-            24: 36,   # torch.float8_e4m3fn
+            23: 35,  # torch.float8_e5m2
+            24: 36,  # torch.float8_e4m3fn
             296: 40,  # torch_npu.float4_e2m1fn_x2
             297: 41,  # torch_npu.float4_e1m2fn_x2
         }
@@ -59,9 +59,7 @@ if _TORCHAIR_AVAILABLE:
         packed = ge.Bitcast(ge.Reshape(tensor, pair_shape), type=DataType.DT_UINT8)
         return ge.Reshape(packed, packed_shape)
 
-    @register_fx_node_ge_converter(
-        torch.ops.cann_ops_nn.cla_gate_quant.default
-    )
+    @register_fx_node_ge_converter(torch.ops.cann_ops_nn.cla_gate_quant.default)
     def convert_cla_gate_quant(
         global_attn: Tensor,
         local_attn: Tensor,
@@ -107,9 +105,15 @@ if _TORCHAIR_AVAILABLE:
             .attr("dst_type", attr.Int(36))
             .attr("inputAttnLayout", attr.String("TND"))
             .attr("dual_axis_flag", attr.Bool(False))
-            .output("row_data", "DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2")
+            .output(
+                "row_data",
+                "DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2",
+            )
             .output("row_scale", "DT_FLOAT8_E8M0")
-            .output("col_data", "DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2")
+            .output(
+                "col_data",
+                "DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2",
+            )
             .output("col_scale", "DT_FLOAT8_E8M0"),
         )
 
@@ -122,6 +126,4 @@ if _TORCHAIR_AVAILABLE:
 else:
 
     def convert_cla_gate_quant(*args, **kwargs):
-        raise RuntimeError(
-            "ClaGateQuant graph converter: torchair is not available."
-        )
+        raise RuntimeError("ClaGateQuant graph converter: torchair is not available.")

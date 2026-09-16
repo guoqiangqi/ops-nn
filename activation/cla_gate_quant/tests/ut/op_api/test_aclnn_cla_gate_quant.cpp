@@ -785,3 +785,116 @@ TEST_F(l2_cla_gate_quant_test, ascend950_error_col_scale_shape)
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
 }
+
+TEST_F(l2_cla_gate_quant_test, ascend950_error_null_workspace_size)
+{
+    auto globalDesc = TensorDesc({T, N, D}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto localDesc = TensorDesc({T, N, D}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto globalGateDesc = TensorDesc({T, N}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto localGateDesc = TensorDesc({T, N}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto rowDataDesc = TensorDesc({T, K}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    auto rowScaleDesc = TensorDesc({T, ROW_SCALE_NUM, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    auto colDataDesc = TensorDesc({T, K}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnClaGateQuant,
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
+                        OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
+    EXPECT_EQ(ut.TestGetWorkspaceSize(nullptr), ACLNN_ERR_PARAM_NULLPTR);
+}
+
+TEST_F(l2_cla_gate_quant_test, ascend950_error_non_positive_t)
+{
+    auto globalDesc = TensorDesc({0, N, D}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto localDesc = TensorDesc({0, N, D}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto globalGateDesc = TensorDesc({0, N}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto localGateDesc = TensorDesc({0, N}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto rowDataDesc = TensorDesc({0, K}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    auto rowScaleDesc = TensorDesc({0, ROW_SCALE_NUM, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    auto colDataDesc = TensorDesc({0, K}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    auto colScaleDesc = TensorDesc({0, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnClaGateQuant,
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
+                        OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_cla_gate_quant_test, ascend950_error_row_data_dtype)
+{
+    auto globalDesc = TensorDesc({T, N, D}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto localDesc = TensorDesc({T, N, D}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto globalGateDesc = TensorDesc({T, N}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto localGateDesc = TensorDesc({T, N}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto rowDataDesc = TensorDesc({T, K}, ACL_FLOAT8_E5M2, ACL_FORMAT_ND);
+    auto rowScaleDesc = TensorDesc({T, ROW_SCALE_NUM, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    auto colDataDesc = TensorDesc({T, K}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnClaGateQuant,
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
+                        OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_cla_gate_quant_test, ascend950_error_row_scale_dtype)
+{
+    auto globalDesc = TensorDesc({T, N, D}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto localDesc = TensorDesc({T, N, D}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto globalGateDesc = TensorDesc({T, N}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto localGateDesc = TensorDesc({T, N}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto rowDataDesc = TensorDesc({T, K}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    auto rowScaleDesc = TensorDesc({T, ROW_SCALE_NUM, SCALE_LAST_DIM}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto colDataDesc = TensorDesc({T, K}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnClaGateQuant,
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
+                        OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_cla_gate_quant_test, ascend950_error_col_data_dtype)
+{
+    auto globalDesc = TensorDesc({T, N, D}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto localDesc = TensorDesc({T, N, D}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto globalGateDesc = TensorDesc({T, N}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto localGateDesc = TensorDesc({T, N}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto rowDataDesc = TensorDesc({T, K}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    auto rowScaleDesc = TensorDesc({T, ROW_SCALE_NUM, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    auto colDataDesc = TensorDesc({T, K}, ACL_FLOAT8_E5M2, ACL_FORMAT_ND);
+    auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnClaGateQuant,
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
+                        OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_cla_gate_quant_test, ascend950_error_col_scale_dtype)
+{
+    auto globalDesc = TensorDesc({T, N, D}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto localDesc = TensorDesc({T, N, D}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto globalGateDesc = TensorDesc({T, N}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto localGateDesc = TensorDesc({T, N}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto rowDataDesc = TensorDesc({T, K}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    auto rowScaleDesc = TensorDesc({T, ROW_SCALE_NUM, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    auto colDataDesc = TensorDesc({T, K}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnClaGateQuant,
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, ROUND_RINT, static_cast<int64_t>(1),
+                              static_cast<int64_t>(36), LAYOUT_TND, true),
+                        OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}

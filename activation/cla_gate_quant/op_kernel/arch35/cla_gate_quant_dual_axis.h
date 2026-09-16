@@ -286,7 +286,7 @@ __aicore__ inline void ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode,
     __ubuf__ uint8_t* dstAddr, __ubuf__ uint8_t* src0Addr, __ubuf__ uint8_t* src1Addr, bool hasSecondSlot)
 {
     asc_vf_call<ComputeInterleaveVF<xDtype, rowDataDtype, roundMode, scaleAlg>>(dstAddr, src0Addr, src1Addr,
-                                                                               hasSecondSlot);
+                                                                                hasSecondSlot);
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>

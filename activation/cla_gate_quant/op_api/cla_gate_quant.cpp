@@ -52,10 +52,10 @@ op::Shape MakeColScaleShape(const op::Shape& xShape)
 
 std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*> ClaGateQuant(
     const aclTensor* globalAttn, const aclTensor* localAttn, const aclTensor* globalGateLogits,
-    const aclTensor* localGateLogits, const char* roundModeOptional, int64_t scaleAlg, int64_t dstType,
+    const aclTensor* localGateLogits, const char* roundMode, int64_t scaleAlg, int64_t dstType,
     const char* inputAttnLayout, bool dualAxisFlag, aclOpExecutor* executor)
 {
-    L0_DFX(ClaGateQuant, globalAttn, localAttn, globalGateLogits, localGateLogits, roundModeOptional, scaleAlg, dstType,
+    L0_DFX(ClaGateQuant, globalAttn, localAttn, globalGateLogits, localGateLogits, roundMode, scaleAlg, dstType,
            inputAttnLayout, dualAxisFlag);
 
     auto xShape = globalAttn->GetViewShape();
@@ -82,12 +82,12 @@ std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*> ClaGateQuant(
 
     // OP_ATTR order must match op_def attr declaration:
     // dst_type(0), round_mode(1), scale_alg(2), inputAttnLayout(3), dual_axis_flag(4)
-    const char* roundMode = (roundModeOptional != nullptr) ? roundModeOptional : "rint";
+    const char* normalizedRoundMode = (roundMode != nullptr) ? roundMode : "rint";
     const char* attnLayout = (inputAttnLayout != nullptr) ? inputAttnLayout : "TND";
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(ClaGateQuant,
                                            OP_INPUT(globalAttn, localAttn, globalGateLogits, localGateLogits),
                                            OP_OUTPUT(rowData, rowScale, colData, colScale),
-                                           OP_ATTR(dstType, roundMode, scaleAlg, attnLayout, dualAxisFlag));
+                                           OP_ATTR(dstType, normalizedRoundMode, scaleAlg, attnLayout, dualAxisFlag));
     OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return {},
                                          "ClaGateQuant ADD_TO_LAUNCHER_LIST_AICORE failed.");
     return std::make_tuple(rowData, rowScale, colData, colScale);

@@ -11,7 +11,6 @@
 # l2 (aclnn level) UT for ClaGateQuant: covers every validation branch of
 # aclnnClaGateQuantGetWorkspaceSize plus all supported dual/single axis and
 # FP8/FP4 happy paths.
-message(STATUS "=== Debug: target_sources add test_aclnn_cla_gate_quant")
 if(UT_TEST_ALL OR OP_API_UT)
     add_modules_ut_sources(HOSTNAME ${OP_API_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
 endif()

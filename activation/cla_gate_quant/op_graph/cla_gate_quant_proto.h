@@ -59,7 +59,7 @@ namespace ge {
  * @li inputAttnLayout: 可选 string，输入 global_attn/local_attn 的排布格式，
  *     当前仅支持 "TND"。默认 "TND"。
  * @li dual_axis_flag: 可选 bool。true=双轴量化（同时输出 row/col 两套结果）；
- *     false=单轴量化（仅输出 row-wise，col_data/col_scale 为空输出）。默认 true。
+ *     false=单轴量化（仅输出 row-wise，col_data/col_scale 为空输出）。默认 false。
  *
  * @par Restrictions:
  * @li global_attn / local_attn 必须为 3 维张量且 shape 一致；N 属于 [1,128]，D 取 128 或 256。
@@ -85,7 +85,7 @@ REG_OP(ClaGateQuant)
     .ATTR(round_mode, String, "rint")
     .ATTR(scale_alg, Int, 1)
     .ATTR(inputAttnLayout, String, "TND")
-    .ATTR(dual_axis_flag, Bool, true)
+    .ATTR(dual_axis_flag, Bool, false)
     .OP_END_FACTORY_REG(ClaGateQuant)
 #endif
 } // namespace ge

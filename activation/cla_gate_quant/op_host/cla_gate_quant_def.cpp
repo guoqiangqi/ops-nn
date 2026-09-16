@@ -14,7 +14,7 @@
 namespace ops {
 constexpr int32_t DEFAULT_DST_TYPE = 36; // FLOAT8_E4M3FN
 constexpr int32_t DEFAULT_SCALE_ALG = 1;
-constexpr bool DEFAULT_DUAL_AXIS_FLAG = true;
+constexpr bool DEFAULT_DUAL_AXIS_FLAG = false;
 
 // Supported input/output dtype combinations.
 class ClaGateQuant : public OpDef {

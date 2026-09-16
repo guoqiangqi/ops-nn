@@ -49,7 +49,7 @@ ge::graphStatus InferShapeForClaGateQuant(gert::InferShapeContext* context)
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const bool* dualAxisFlagPtr = attrs->GetAttrPointer<bool>(INDEX_ATTR_DUAL_AXIS_FLAG);
-    bool dualAxisFlag = dualAxisFlagPtr != nullptr ? *dualAxisFlagPtr : true;
+    bool dualAxisFlag = dualAxisFlagPtr != nullptr ? *dualAxisFlagPtr : false;
     int64_t k = n * d;
     *rowData = gert::Shape({t, k});
     *rowScale = gert::Shape({t, Ops::Base::CeilDiv(k, ROW_BLOCK), SCALE_LAST_DIM});

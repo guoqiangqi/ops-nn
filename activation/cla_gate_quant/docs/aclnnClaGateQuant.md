@@ -40,68 +40,68 @@
 
 ## 功能说明
 
-- 接口功能：融合算子，实现 CLA（Cross-Layer Attention）两路 head-wise gate 加权合并与双轴动态块量化的组合计算。先对 Global/CLA 分支与 Local/SWA 分支的 Attention 输出分别施加 Sigmoid 门控并加权合并，再将合并结果 reshape 为 [T, K]（K = N×D），同时在 K 方向（[1,32] block，row-wise）和 T 方向（[32,1] block，col-wise）进行基于块的动态量化，输出低精度的 FP8/FP4 张量和对应的 E8M0 缩放因子。量化模式由 `dualAxisFlag` 控制：双轴模式（dualAxisFlag=1，默认）同时输出 row-wise 与 col-wise 两套量化数据；单轴模式（dualAxisFlag=0）仅输出 row-wise 一套量化数据，colDataOut / colScaleOut 传空指针。
+- 接口功能：融合算子，实现 CLA（Cross-Layer Attention）两路 head-wise gate 加权合并与动态块量化的组合计算。先对 Global/CLA 分支与 Local/SWA 分支的 Attention 输出分别施加 Sigmoid 门控并加权合并，再将合并结果 reshape 为 [T, K]（K = N×D）进行基于块的动态量化，输出低精度的 FP8/FP4 张量和对应的 E8M0 缩放因子。量化模式由 `dualAxisFlag` 控制：单轴模式（dualAxisFlag=0，默认）仅在 K 方向（[1,32] block，row-wise）输出一套量化数据，colDataOut / colScaleOut 传空指针；双轴模式（dualAxisFlag=1）还会在 T 方向（[32,1] block，col-wise）输出 col-wise 量化数据。
 - 计算公式：
-  
+
   **阶段1：CLA gate 融合**
-  
+
   - 两路 head-wise Sigmoid 门控（z_g、z_l 为两路 gate logits）：
-    
+
     $$
     s_g = \sigma(z_g), \qquad s_l = \sigma(z_l)
     $$
-    
+
     其中 $\sigma(x) = \dfrac{1}{1 + e^{-x}}$ 为 Sigmoid 函数。
   - CLA gate 融合（逐 token、逐 head）：
-    
+
     $$
     O_{t,n,d} = s_{g,t,n} \cdot O_{g,t,n,d} + s_{l,t,n} \cdot O_{l,t,n,d}
     $$
   - 量化前逻辑矩阵：
-    
+
     $$
     X = \operatorname{reshape}(O, [T, K]), \qquad K = N \times D
     $$
-  
+
   **阶段2：双轴动态块量化**
-  
+
   - **Row-wise 量化（K 方向）**：将 X 在 K 维度上按照32个数进行分组，一组32个数$\{\{V_i\}_{i=1}^{32}\}$量化为$\{mxscale\_row, \{P_i\}_{i=1}^{32}\}$
-    
+
     $$
     shared\_exp = floor(log_2(max_i(|V_i|))) - emax
     $$
-    
+
     $$
     mxscale\_row = 2^{shared\_exp}
     $$
-    
+
     $$
     P_i = cast\_to\_dst\_type(V_i/mxscale\_row, round\_mode), \space i\space from\space 1\space to\space 32
     $$
   - **Col-wise 量化（T 方向，仅 dualAxisFlag=1）**：将 X 在 T 维度上按照32个数进行分组，一组32个数$\{\{V_j\}_{j=1}^{32}\}$量化为$\{mxscale\_col, \{P_j\}_{j=1}^{32}\}$
-    
+
     $$
     shared\_exp = floor(log_2(max_j(|V_j|))) - emax
     $$
-    
+
     $$
     mxscale\_col = 2^{shared\_exp}
     $$
-    
+
     $$
     P_j = cast\_to\_dst\_type(V_j/mxscale\_col, round\_mode), \space j\space from\space 1\space to\space 32
     $$
   - Row-wise 量化后的$P_{i}$按对应的$V_{i}$的位置组成输出rowDataOut，mxscale\_row按对应的 K 维度上的分组组成输出rowScaleOut（每两个相邻分组的 scale 组成一对，存于最后一维，shape 为 [T, ceil(N*D/64), 2]，尾组不足两个时偶数 pad 填充 0）。Col-wise 量化后的$P_{j}$按对应的$V_{j}$的位置组成输出colDataOut，mxscale\_col按对应的 T 维度上的分组组成输出colScaleOut（shape 为 [ceil(T/64), N*D, 2]，同样偶数 pad 填充 0）。
   - emax: 对应数据类型的最大正则数的指数位。
-    
+
     |   DataType    | emax |
 | :-----------: | :--: |
 |  FLOAT4_E2M1  |  2   |
 |  FLOAT4_E1M2  |  0   |
 | FLOAT8_E4M3FN |  8   |
 |  FLOAT8_E5M2  |  15  |
-    
-    
+
+
 
 ## 函数原型
 
@@ -137,7 +137,7 @@ aclnnStatus aclnnClaGateQuant(
 ## aclnnClaGateQuantGetWorkspaceSize
 
 - **参数说明：**
-  
+
   <table><colgroup>
   <col style="width: 180px">
   <col style="width: 120px">
@@ -244,7 +244,7 @@ aclnnStatus aclnnClaGateQuant(
       <td>dualAxisFlag (bool)</td>
       <td>输入</td>
       <td>量化模式。</td>
-      <td><ul><li>取值 true（默认）：双轴量化，同时输出 row-wise 与 col-wise 两套量化数据。</li><li>取值 false：单轴量化，仅输出 row-wise 一套量化数据，此时 colDataOut / colScaleOut 必须传空指针，接口不访问 col 输出；rowDataOut / rowScaleOut 与双轴模式输出逐比特一致。</li></ul></td>
+      <td><ul><li>取值 false（默认）：单轴量化，仅输出 row-wise 一套量化数据，此时 colDataOut / colScaleOut 必须传空指针，接口不访问 col 输出；rowDataOut / rowScaleOut 与双轴模式输出逐比特一致。</li><li>取值 true：双轴量化，同时输出 row-wise 与 col-wise 两套量化数据。</li></ul></td>
       <td>BOOL</td>
       <td>-</td>
       <td>-</td>
@@ -312,11 +312,11 @@ aclnnStatus aclnnClaGateQuant(
     </tr>
   </tbody></table>
 - **返回值：**
-  
+
   aclnnStatus：返回状态码，具体参见[aclnn 返回码](../../../docs/zh/context/aclnn_return_code.md)。
-  
+
   第一段接口完成入参校验，出现以下场景时报错：
-  
+
   <table><colgroup>
   <col style="width: 253px">
   <col style="width: 126px">
@@ -368,7 +368,7 @@ aclnnStatus aclnnClaGateQuant(
 ## aclnnClaGateQuant
 
 - **参数说明：**
-  
+
   <table><colgroup>
   <col style="width: 173px">
   <col style="width: 112px">
@@ -403,7 +403,7 @@ aclnnStatus aclnnClaGateQuant(
     </tr>
   </tbody></table>
 - **返回值：**
-  
+
   aclnnStatus：返回状态码，具体参见[aclnn 返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
@@ -679,4 +679,3 @@ int main()
     return 0;
 }
 ```
-

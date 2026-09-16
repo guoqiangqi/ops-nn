@@ -51,7 +51,7 @@ struct ClaGateQuantTilingParam {
     int64_t colTileNum{0};
     int64_t colTailSize{0};
     int64_t workspaceSize{0};
-    int64_t dualAxisFlag{1}; // 1: dual-axis, 0: single-axis.
+    int64_t dualAxisFlag{0}; // 1: dual-axis, 0: single-axis.
     int64_t streamTileNum{0};
     int64_t streamTailSize{0};
     int64_t batchSegmentCapacity{0};

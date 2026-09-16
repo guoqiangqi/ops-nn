@@ -257,7 +257,6 @@ __simd_vf__ inline void ComputeRowDataToFp8VF(uint16_t dataLen, uint16_t blockCo
     }
 }
 
-
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 __simd_vf__ inline void ComputeRowDataToFp4VF(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
                                               __ubuf__ uint16_t* rowScaleReciprocalAddr, __ubuf__ uint8_t* rowDataAddr,
@@ -295,8 +294,8 @@ __simd_vf__ inline void ComputeRowDataToFp4VF(uint16_t dataLen, uint16_t blockCo
     Reg::Duplicate(negZero, NEG_ZERO);
 
     for (uint16_t i = 0; i < blockCount; i++) {
-        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
-            evenData, oddData, xAddr, ONCE_ROW_LEN);
+        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(evenData, oddData,
+                                                                                                   xAddr, ONCE_ROW_LEN);
         Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_E2B_B16>(
             scaleForMulFP16, rowScaleReciprocalAddr, reciprocalStride);
 
@@ -1063,9 +1062,9 @@ __simd_vf__ inline void ComputeColDataToFp8VF(uint16_t dataLen, uint16_t blockCo
 }
 
 template <typename xDtype, typename rowDataDtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__simd_vf__ inline void ComputeColDataToFp4VF(
-    uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* colScaleReciprocalAddr,
-    __ubuf__ uint8_t* colDataAddr, int64_t tileRowLength)
+__simd_vf__ inline void ComputeColDataToFp4VF(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
+                                              __ubuf__ uint16_t* colScaleReciprocalAddr, __ubuf__ uint8_t* colDataAddr,
+                                              int64_t tileRowLength)
 {
     static constexpr Reg::CastTrait castTraitBF16toFp4 = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
                                                           Reg::MaskMergeMode::ZEROING, roundMode};
@@ -1106,11 +1105,9 @@ __simd_vf__ inline void ComputeColDataToFp4VF(
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(oneHalfFp32, x, pregAll16);
 
             Reg::Cast<float, bfloat16_t, CAST_X_TO_FP32_ZERO>(reciprocalZeroFp32,
-                                                              (Reg::RegTensor<bfloat16_t>&)reversedShareExp,
-                                                              pregAll16);
+                                                              (Reg::RegTensor<bfloat16_t>&)reversedShareExp, pregAll16);
             Reg::Cast<float, bfloat16_t, CAST_X_TO_FP32_ONE>(reciprocalOneFp32,
-                                                             (Reg::RegTensor<bfloat16_t>&)reversedShareExp,
-                                                             pregAll16);
+                                                             (Reg::RegTensor<bfloat16_t>&)reversedShareExp, pregAll16);
 
             Reg::Mul(zeroHalfFp32, zeroHalfFp32, reciprocalZeroFp32, pregAll32);
             Reg::Mul(oneHalfFp32, oneHalfFp32, reciprocalOneFp32, pregAll32);
@@ -1126,10 +1123,10 @@ __simd_vf__ inline void ComputeColDataToFp4VF(
                 Reg::RegTensor<int32_t> exp0One;
                 Reg::RegTensor<int32_t> exp1One;
 
-                Reg::Compare<int32_t, CMPMODE::EQ>(negInfMaskZero, (Reg::RegTensor<int32_t>&)zeroHalfFp32,
-                                                   negZero, pregAll32);
-                Reg::Compare<int32_t, CMPMODE::EQ>(negInfMaskOne, (Reg::RegTensor<int32_t>&)oneHalfFp32,
-                                                   negZero, pregAll32);
+                Reg::Compare<int32_t, CMPMODE::EQ>(negInfMaskZero, (Reg::RegTensor<int32_t>&)zeroHalfFp32, negZero,
+                                                   pregAll32);
+                Reg::Compare<int32_t, CMPMODE::EQ>(negInfMaskOne, (Reg::RegTensor<int32_t>&)oneHalfFp32, negZero,
+                                                   pregAll32);
                 if constexpr (IsSameType<rowDataDtype, fp4x2_e1m2_t>::value) {
                     // E1M2: multiply by 4, truncate, divide by 4
                     Reg::Muls(zeroHalfFp32, zeroHalfFp32, FOUR, pregAll32);
@@ -1188,10 +1185,10 @@ __simd_vf__ inline void ComputeColDataToFp4VF(
                                      (Reg::RegTensor<int32_t>&)oneHalfFp32, zeroMask);
             }
 
-            Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>((Reg::RegTensor<bfloat16_t>&)evenBf16,
-                                                              zeroHalfFp32, pregAll32);
-            Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>((Reg::RegTensor<bfloat16_t>&)oddBf16,
-                                                              oneHalfFp32, pregAll32);
+            Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>((Reg::RegTensor<bfloat16_t>&)evenBf16, zeroHalfFp32,
+                                                              pregAll32);
+            Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>((Reg::RegTensor<bfloat16_t>&)oddBf16, oneHalfFp32,
+                                                              pregAll32);
 
             Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)evenBf16,
                                                                     (Reg::RegTensor<uint32_t>&)evenBf16);
@@ -1199,8 +1196,7 @@ __simd_vf__ inline void ComputeColDataToFp4VF(
                                                                     (Reg::RegTensor<uint32_t>&)oddBf16);
 
             Reg::Interleave(evenBf16, oddBf16, evenBf16, oddBf16);
-            Reg::Cast<rowDataDtype, bfloat16_t, castTraitBF16toFp4>(packedFp4,
-                                                                    (Reg::RegTensor<bfloat16_t>&)evenBf16,
+            Reg::Cast<rowDataDtype, bfloat16_t, castTraitBF16toFp4>(packedFp4, (Reg::RegTensor<bfloat16_t>&)evenBf16,
                                                                     pregAll16);
         } else {
             Reg::Mul(xBF16, x, (Reg::RegTensor<bfloat16_t>&)reversedShareExp, pregAll16);

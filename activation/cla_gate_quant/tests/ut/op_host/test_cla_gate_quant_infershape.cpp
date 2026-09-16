@@ -266,8 +266,8 @@ TEST_F(ClaGateQuantInferShapeTest, infershape_non_positive_dim)
 }
 
 // No attrs at all: dualAxisFlagPtr is nullptr, so the infershape must fall back
-// to the default dual-axis (true) branch and still emit dual-axis output shapes.
-TEST_F(ClaGateQuantInferShapeTest, infershape_missing_attrs_defaults_dual_axis)
+// to the default single-axis branch and emit empty col outputs.
+TEST_F(ClaGateQuantInferShapeTest, infershape_missing_attrs_defaults_single_axis)
 {
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(OP_TYPE)->infer_shape;
     ASSERT_NE(inferShapeFunc, nullptr);
@@ -290,8 +290,8 @@ TEST_F(ClaGateQuantInferShapeTest, infershape_missing_attrs_defaults_dual_axis)
     const int64_t k = 16 * 128;
     EXPECT_EQ(DimsOf(context->GetOutputShape(0)), (std::vector<int64_t>{4, k}));
     EXPECT_EQ(DimsOf(context->GetOutputShape(1)), (std::vector<int64_t>{4, CeilDiv(k, ROW_BLOCK), SCALE_LAST_DIM}));
-    EXPECT_EQ(DimsOf(context->GetOutputShape(2)), (std::vector<int64_t>{4, k}));
-    EXPECT_EQ(DimsOf(context->GetOutputShape(3)), (std::vector<int64_t>{CeilDiv(4, ROW_BLOCK), k, SCALE_LAST_DIM}));
+    EXPECT_EQ(DimsOf(context->GetOutputShape(2)), (std::vector<int64_t>{0}));
+    EXPECT_EQ(DimsOf(context->GetOutputShape(3)), (std::vector<int64_t>{0}));
 }
 
 // --------------------------------------------------------------------------- //

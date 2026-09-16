@@ -22,7 +22,7 @@ extern "C" {
  */
 ACLNN_API aclnnStatus aclnnClaGateQuantGetWorkspaceSize(const aclTensor* globalAttn, const aclTensor* localAttn,
                                                         const aclTensor* globalGateLogits,
-                                                        const aclTensor* localGateLogits, const char* roundModeOptional,
+                                                        const aclTensor* localGateLogits, const char* roundMode,
                                                         int64_t scaleAlg, int64_t dstType, const char* inputAttnLayout,
                                                         bool dualAxisFlag, aclTensor* rowData, aclTensor* rowScale,
                                                         aclTensor* colData, aclTensor* colScale,

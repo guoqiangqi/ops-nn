@@ -149,9 +149,11 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> cla_gate_quant(
     TensorWrapper row_scale_wrapper = {row_scale, ACL_FLOAT8_E8M0};
     TensorWrapper col_scale_wrapper = {col_scale_api, ACL_FLOAT8_E8M0};
 
-    // ACLNN_CMD 的 ConvertTypes 要求字符串指针作为非 const 左值传入。
-    char* round_mode_ptr = const_cast<char*>(round_mode.c_str());
-    char* input_attn_layout_ptr = const_cast<char*>(input_attn_layout.c_str());
+    // ACLNN_CMD requires mutable string pointers during argument conversion.
+    std::string round_mode_value = round_mode;
+    std::string input_attn_layout_value = input_attn_layout;
+    char* round_mode_ptr = round_mode_value.data();
+    char* input_attn_layout_ptr = input_attn_layout_value.data();
     ACLNN_CMD(aclnnClaGateQuant, global_attn, local_attn, global_gate_logits, local_gate_logits, round_mode_ptr,
               scale_alg, acl_dst_type, input_attn_layout_ptr, dual_axis_flag, row_data_wrapper, row_scale_wrapper,
               col_data_wrapper, col_scale_wrapper);
