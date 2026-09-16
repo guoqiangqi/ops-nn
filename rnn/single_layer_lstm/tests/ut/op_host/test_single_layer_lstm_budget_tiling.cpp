@@ -370,3 +370,44 @@ TEST_F(SingleLayerLstmBudgetTest, unsupported_shapes_are_refused_not_clamped) { 
 TEST_F(SingleLayerLstmBudgetTest, every_batch_in_range_has_a_row_split) { CheckRowSplit(); }
 
 TEST_F(SingleLayerLstmBudgetTest, the_block_walk_covers_every_row_exactly_once) { CheckBlockWalk(); }
+
+TEST_F(SingleLayerLstmBudgetTest, compensated_projection_budget_includes_all_scratch_planes)
+{
+    namespace C = SingleLayerLstmCube;
+    namespace F = SingleLayerLstmFwd;
+    namespace B = SingleLayerLstmBudget;
+    EXPECT_FALSE(F::CompensateCubeK(F::CUBE_SUM_K_CHUNK));
+    EXPECT_TRUE(F::CompensateCubeK(F::CUBE_SUM_K_CHUNK + F::C0F));
+    for (uint32_t input : {128U, 136U, 232U, 1024U, 2056U, 8192U}) {
+        for (uint32_t hidden : {24U, 128U, 232U, 8192U}) {
+            for (uint32_t batch : {1U, 2U, 15U, 257U}) {
+                for (uint32_t width : IN_BYTES) {
+                    const uint32_t steps = 5;
+                    const uint32_t rows = B::PickRowChunk(batch, hidden, steps, input, width);
+                    ASSERT_GT(rows, 0U);
+                    uint32_t tc = 0, kc = 0, nc = 0;
+                    ASSERT_TRUE(B::PickProjTiling(rows, input, hidden, steps, width, &tc, &kc, &nc));
+                    const uint32_t work = C::CeilDiv(tc * rows, 2U) * nc;
+                    C::Bump ub;
+                    if (F::CompensateCubeK(input)) {
+                        EXPECT_LE(kc, F::CUBE_SUM_K_CHUNK);
+                        const uint32_t plane = C::CeilAlign(work, C::CMP_REPEAT_ELEMS);
+                        // drain, sum, correction, y, tmp; then the compare mask.
+                        for (uint32_t p = 0; p < 5; ++p) {
+                            ub.TakeT<float>(plane);
+                        }
+                        ub.TakeT<uint8_t>(C::CeilAlign(plane, C::C0_BYTES));
+                    } else {
+                        ub.TakeT<float>(work);
+                    }
+                    EXPECT_LE(ub.cur, C::CAP_UB);
+                    EXPECT_LE(C::BtElems(nc) * sizeof(float), C::CAP_BT);
+                    const F::Layout recurrent(batch, hidden, steps, rows, width);
+                    EXPECT_LE(recurrent.kChunk, F::CUBE_SUM_K_CHUNK);
+                    EXPECT_LE(recurrent.ubBytes, C::CAP_UB);
+                    EXPECT_LE(recurrent.l1Bytes, C::CAP_L1);
+                }
+            }
+        }
+    }
+}

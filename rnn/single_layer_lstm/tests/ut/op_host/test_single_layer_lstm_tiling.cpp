@@ -105,6 +105,8 @@ TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_accepts_a_supported_shape
     EXPECT_EQ(tiling->batch, static_cast<uint32_t>(B));
     EXPECT_EQ(tiling->inputSize, static_cast<uint32_t>(I));
     EXPECT_EQ(tiling->hiddenSize, static_cast<uint32_t>(H));
+    EXPECT_EQ(tiling->logicalInputSize, static_cast<uint32_t>(I));
+    EXPECT_EQ(tiling->logicalHiddenSize, static_cast<uint32_t>(H));
     EXPECT_EQ(tiling->timeStep, static_cast<uint32_t>(T));
     /* tChunk must divide T and kChunk must divide I: the A tile lays each batch row's timesteps at a
      * fixed NZ row offset, so a short last chunk would leave holes between rows, and a ragged K tail

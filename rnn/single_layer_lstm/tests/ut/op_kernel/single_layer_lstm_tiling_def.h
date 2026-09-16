@@ -20,7 +20,9 @@
  * The struct itself is NOT redeclared here. The kernel reads TilingData as a plain struct, so a
  * mirrored field list would be a second source of truth for the layout, free to drift in silence --
  * and a drifted tiling layout gives plausible wrong numbers, not an error. The test includes the
- * production header instead.
+ * production header instead. This includes the appended logicalInputSize/logicalHiddenSize
+ * fields: the kernel UT must allocate sizeof(the production struct) and initialize these
+ * semantic extents, never append an independent mirrored field list in this macro shim.
  */
 
 #ifndef OPS_RNN_SINGLE_LAYER_LSTM_TEST_TILING_DEF_H

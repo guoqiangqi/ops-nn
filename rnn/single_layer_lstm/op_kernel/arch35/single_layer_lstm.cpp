@@ -17,12 +17,12 @@
  *   phase B   the whole T-step recurrence        single_layer_lstm_loop_impl.h
  *   phase C   scatter into the eight outputs
  *
- * THREE DTYPES, ONE SOURCE, AND THE ARITHMETIC IS FP32 IN ALL THREE. `DTYPE_W` is injected by the
- * ops build, one binary per entry of config/ascend950/single_layer_lstm_binary.json, and it names
- * the width of w and y -- the only two tensors that still carry the caller's declared dtype. x, b,
- * init_h, init_c and the seven saved outputs are DT_FLOAT in every combination. Phase A takes that
- * width into the cube, phase C narrows y on the way out, and everything between is fp32;
- * single_layer_lstm_layout.h says why, and is the one place that says it.
+ * THREE DTYPES, ONE SOURCE. `DTYPE_W` is injected by the ops build, one binary per entry of
+ * config/ascend950/single_layer_lstm_binary.json, and names the width of w, init_h, init_c and y.
+ * x, b and the seven saved outputs are DT_FLOAT in every combination. The ordinary projections
+ * and recurrence use FP32. The experimental BF16 overflow prepass uses exact BF16 operands with
+ * FP32 accumulation, and only replaces eligible nonfinite projections; it never narrows later
+ * recurrent states. Phase C narrows y on the way out.
  *
  * NO REGIST_MATMUL_OBJ. Every matmul here is hand-driven through the `SingleLayerLstmCube::` chain. A kernel that
  * carries the KFC framework deadlocks (RC=124) if it also drives a MatmulImpl by hand -- the cube
@@ -314,6 +314,15 @@ extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM
         wF32.SetGlobalBuffer(ws + tilingData.offWF32);
     }
     wRec = wF32[static_cast<size_t>(I) * SingleLayerLstmFwd::GATES * H]; // W_hh^T, rows [I, I+H)
+    SingleLayerLstmOverflow::Args repair;
+    repair.x=xF32; repair.w=wF32; repair.bias=bGM; repair.igates=igGM;
+    repair.h0Bits.SetGlobalBuffer(reinterpret_cast<__gm__ uint16_t*>(init_h));
+    repair.hCache.SetGlobalBuffer(ws+tilingData.offHRepair);
+    repair.hValid.SetGlobalBuffer(ws+tilingData.offHRepairValid);
+    repair.guard.SetGlobalBuffer(ws+tilingData.offOverflowGuard);
+    repair.batch=B; repair.inputPitch=I; repair.hiddenPitch=H; repair.steps=T;
+    repair.logicalI=tilingData.logicalInputSize; repair.logicalH=tilingData.logicalHiddenSize;
+    repair.cluster=cluster; repair.clusters=tilingData.blockDim;
 
     /* THE WIDENING PROLOGUE, AND THE ONE HANDSHAKE IT COSTS. At fp16 and bf16 neither slab the cube
      * reads exists yet and only a vector core can convert, so the AIVs build both images, publish
@@ -346,6 +355,10 @@ extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM
                 SingleLayerLstmProj::CubeProject(xF32, wF32, bGM, base, PL);
             }
             SingleLayerLstmProj::CubeBoundary();
+            if constexpr (SingleLayerLstmOverflow::IsBf16<TIn>::value) {
+                repair.rowBase=base; repair.rows=mThis;
+                SingleLayerLstmOverflow::CubeRepair(repair);
+            }
 #ifndef SINGLE_LAYER_LSTM_ONLY_PHASE_A
             SingleLayerLstmFwd::CubeLoop<TIn>(wRec, hAllGM, base, L);
 #endif
@@ -375,6 +388,9 @@ extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM
         const SingleLayerLstmFwd::Layout WL(B, H, T, mBlk, static_cast<uint32_t>(sizeof(TIn)));
         SingleLayerLstmFwd::WidenInputs<TIn>(wF32, wGM, (I + H) * SingleLayerLstmFwd::GATES * H,
                                              cluster, tilingData.blockDim, WL);
+        if constexpr (SingleLayerLstmOverflow::IsBf16<TIn>::value) {
+            SingleLayerLstmOverflow::GuardWeights(repair);
+        }
         if constexpr (sizeof(TIn) != sizeof(float)) {
             SingleLayerLstmSync::VecSignalCube();
         }
@@ -391,13 +407,17 @@ extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM
                 SingleLayerLstmProj::VectorProject(igGM, base, PL);
             }
             SingleLayerLstmProj::VectorBoundary();
+            if constexpr (SingleLayerLstmOverflow::IsBf16<TIn>::value) {
+                repair.rowBase=base; repair.rows=mThis;
+                SingleLayerLstmOverflow::VectorRepair(repair);
+            }
 #ifndef SINGLE_LAYER_LSTM_ONLY_PHASE_A
             const SingleLayerLstmCube::RowStripe stripe =
                 SingleLayerLstmCube::DrainStripe(L.m, SingleLayerLstmFwd::SPLIT, AscendC::GetSubBlockIdx());
             /* wantCo is 1 unconditionally: `tanhc` is a declared output, and an output nobody writes
              * returns whatever was in the caller's buffer. */
             SingleLayerLstmFwd::VectorLoop<TIn>(stripe, base, igGM, h0GM, c0GM, hAllGM, cAllGM,
-                                                storeGM, oTanhc, 1, L);
+                                                storeGM, oTanhc, 1, L, repair.hCache, repair.hValid);
             AscendC::PipeBarrier<PIPE_ALL>();
             ScatterPlanes<TIn>(stripe, base, hAllGM, cAllGM, storeGM, oY, oH, oC, oI, oJ, oF, oO, L,
                                tilingData.seqLenMax);

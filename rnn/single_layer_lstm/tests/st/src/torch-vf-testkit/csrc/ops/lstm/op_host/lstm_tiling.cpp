@@ -23,13 +23,27 @@ LstmTilingResult Refuse(const std::string &why)
 } // namespace
 
 LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t input_size, uint32_t hidden,
-                                uint32_t seq_len_max, uint32_t in_bytes)
+                                uint32_t seq_len_max, uint32_t in_bytes,
+                                uint32_t logical_input_size, uint32_t logical_hidden)
 {
     if (time_step == 0 || batch == 0 || input_size == 0 || hidden == 0) {
         return Refuse("T, B, input_size and hidden_size must all be positive");
     }
     if (in_bytes != 4 && in_bytes != 2) {
         return Refuse("in_bytes must be 4 (fp32) or 2 (fp16 / bf16); got " + std::to_string(in_bytes));
+    }
+    if (logical_input_size > input_size || logical_hidden == 0 || logical_hidden > hidden) {
+        return Refuse("logical input/hidden extents must fit their storage extents, with positive logical hidden");
+    }
+    // Widen-before-compute uses the same 8-element alignment at every storage dtype.
+    // Use uint64 here so even rejected uint32 boundary inputs cannot wrap the rounding.
+    constexpr uint64_t align = SingleLayerLstmFwd::C0F;
+    const uint64_t input_padded = logical_input_size == 0 ? align :
+        ((static_cast<uint64_t>(logical_input_size) + align - 1) / align) * align;
+    const uint64_t hidden_padded = ((static_cast<uint64_t>(logical_hidden) + align - 1) / align) * align;
+    if (input_padded != input_size || hidden_padded != hidden) {
+        return Refuse("storage input/hidden extents must equal the 8-element ceiling of logical extents "
+                      "(empty logical input uses one storage block)");
     }
 
     /* The fractal width is a hardware constant, not a tunable: the kernel does no internal padding,
@@ -75,6 +89,8 @@ LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t inp
     r.data.batch = batch;
     r.data.inputSize = input_size;
     r.data.hiddenSize = hidden;
+    r.data.logicalInputSize = logical_input_size;
+    r.data.logicalHiddenSize = logical_hidden;
     r.data.timeStep = time_step;
     r.data.seqLenMax = (seq_len_max == 0 || seq_len_max > time_step) ? time_step : seq_len_max;
     r.data.rowsPerBlock = rows_per_block;
@@ -115,6 +131,12 @@ LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t inp
     r.data.offXF32 = static_cast<uint32_t>(offset); // retained, always zero-length
     r.data.offWF32 = static_cast<uint32_t>(offset);
     offset += SingleLayerLstmBudget::WeightImageFloats(input_size, hidden, in_bytes);
+    r.data.offHRepair = static_cast<uint32_t>(offset);
+    offset += SingleLayerLstmBudget::OverflowRepairPlaneFloats(batch, hidden, in_bytes);
+    r.data.offHRepairValid = static_cast<uint32_t>(offset);
+    offset += SingleLayerLstmBudget::OverflowRepairPlaneFloats(batch, hidden, in_bytes);
+    r.data.offOverflowGuard = static_cast<uint32_t>(offset);
+    offset += SingleLayerLstmBudget::OverflowGuardFloats(in_bytes);
     if (offset > static_cast<uint64_t>(UINT32_MAX)) {
         return Refuse("the workspace this shape needs is " + std::to_string(offset) +
                       " fp32 elements, past what a uint32 offset field can address");

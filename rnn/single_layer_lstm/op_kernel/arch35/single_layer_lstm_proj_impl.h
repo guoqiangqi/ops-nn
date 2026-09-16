@@ -58,6 +58,7 @@
 #include "cube_helper.h"
 #include "sync_helper.h"
 #include "single_layer_lstm_layout.h"
+#include "compensated_sum.h"
 
 /* 命名空间用算子全名。它们原先叫 ch / vh / sh (cube / vector / sync helper)、fwd、proj --
  * 按范式取的短名, 读起来顺, 但摆在顶层是抢地盘: 同名的 fwd::Layout 在另一份 RNN 实现里也
@@ -97,6 +98,8 @@ struct Layout {
     uint32_t rowsMax, plane;
     uint32_t bOff, biasL1Off, btOff; // L1 / BT offsets
     uint32_t cubOff;                 // UB
+    bool compensated;
+    uint32_t sumOff, correctionOff, yOff, tmpOff, maskOff, maskElems;
     uint32_t l1Bytes, ubBytes;
 
     __aicore__ inline Layout(uint32_t mBlkIn, uint32_t tcIn, uint32_t kcIn, uint32_t ncIn, uint32_t iIn, uint32_t hIn,
@@ -140,7 +143,11 @@ struct Layout {
          * axes and does NOT follow C0IN. */
         cElems = SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * nAl;
         rowsMax = SingleLayerLstmCube::DrainRowsMax(m, SingleLayerLstmFwd::SPLIT);
+        compensated = SingleLayerLstmFwd::CompensateCubeK(inSize);
         plane = rowsMax * nChunk;
+        if (compensated) {
+            plane = SingleLayerLstmCube::CeilAlign(plane, SingleLayerLstmCube::CMP_REPEAT_ELEMS);
+        }
 
         SingleLayerLstmCube::Bump l1;
         l1.TakeT<float>(a1Elems); // A tile at offset 0
@@ -157,6 +164,15 @@ struct Layout {
 
         SingleLayerLstmCube::Bump ub;
         cubOff = ub.TakeT<float>(plane);
+        sumOff = correctionOff = yOff = tmpOff = maskOff = maskElems = 0;
+        if (compensated) {
+            sumOff = ub.TakeT<float>(plane);
+            correctionOff = ub.TakeT<float>(plane);
+            yOff = ub.TakeT<float>(plane);
+            tmpOff = ub.TakeT<float>(plane);
+            maskElems = SingleLayerLstmCube::CeilAlign(plane, SingleLayerLstmCube::C0_BYTES);
+            maskOff = ub.TakeT<uint8_t>(maskElems);
+        }
         ubBytes = ub.cur;
     }
 };
@@ -266,6 +282,8 @@ __aicore__ inline void CubeProject(AscendC::GlobalTensor<float> xGM, AscendC::Gl
                     SingleLayerLstmSync::WaitMte1ToM();
                     if (kb == 0) {
                         SingleLayerLstmCube::MmadBias(c, a2, b2, bt, mNow, nCur, kCur); // bias seeds L0C
+                    } else if (L.compensated) {
+                        SingleLayerLstmCube::MmadPlain(c, a2, b2, mNow, nCur, kCur);
                     } else {
                         SingleLayerLstmCube::MmadAccum(c, a2, b2, mNow, nCur, kCur);
                     }
@@ -273,6 +291,18 @@ __aicore__ inline void CubeProject(AscendC::GlobalTensor<float> xGM, AscendC::Gl
                      * Mmad's reads. Without this the last block silently wins parts of the earlier
                      * ones. */
                     AscendC::PipeBarrier<PIPE_ALL>();
+                    if (L.compensated) {
+                        SingleLayerLstmSync::WaitMToFix();
+                        if (!(ci == 0 && g == 0 && nc == 0 && kb == 0)) {
+                            SingleLayerLstmSync::CubeWaitVec();
+                        }
+                        SingleLayerLstmCube::DrainToUB(cub, c, mNow, nCur, SingleLayerLstmFwd::SPLIT);
+                        SingleLayerLstmSync::CubeSignalVec();
+                        SingleLayerLstmSync::WaitFixToM();
+                    }
+                }
+                if (L.compensated) {
+                    continue;
                 }
                 SingleLayerLstmSync::WaitMToFix();
                 /* Not before the FIRST drain of all: nothing has been handed to the AIVs yet, so
@@ -293,6 +323,12 @@ __aicore__ inline void CubeProject(AscendC::GlobalTensor<float> xGM, AscendC::Gl
 __aicore__ inline void VectorProject(AscendC::GlobalTensor<float> igGM, uint32_t blockBase, const Layout& L)
 {
     AscendC::LocalTensor<float> cub(AscendC::TPosition::VECOUT, L.cubOff, L.plane);
+    AscendC::LocalTensor<float> sum(AscendC::TPosition::VECCALC, L.sumOff, L.plane);
+    AscendC::LocalTensor<float> correction(AscendC::TPosition::VECCALC, L.correctionOff, L.plane);
+    AscendC::LocalTensor<float> yv(AscendC::TPosition::VECCALC, L.yOff, L.plane);
+    AscendC::LocalTensor<float> tmp(AscendC::TPosition::VECCALC, L.tmpOff, L.plane);
+    AscendC::LocalTensor<uint8_t> mask(AscendC::TPosition::VECCALC, L.maskOff,
+        L.compensated ? L.maskElems : SingleLayerLstmCube::C0_BYTES);
 
     const uint32_t tChunks = SingleLayerLstmCube::CeilDiv(L.steps, L.tChunk);
     const uint32_t gw = SingleLayerLstmFwd::GATES * L.hid;
@@ -308,8 +344,28 @@ __aicore__ inline void VectorProject(AscendC::GlobalTensor<float> igGM, uint32_t
                 const uint32_t nOff = nc * L.nChunk;
                 const uint32_t nCur = (L.hid - nOff < L.nChunk) ? (L.hid - nOff) : L.nChunk;
 
-                SingleLayerLstmSync::VecWaitCube();
-                AscendC::PipeBarrier<PIPE_ALL>();
+                const uint32_t rounds = L.compensated ? SingleLayerLstmCube::CeilDiv(L.inSize, L.kChunk) : 1U;
+                const uint32_t work = stripe.count * nCur;
+                for (uint32_t kr = 0; kr < rounds; ++kr) {
+                    SingleLayerLstmSync::VecWaitCube();
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    if (L.compensated && work != 0) {
+                        if (kr == 0) {
+                            AscendC::Adds(sum, cub, 0.0f, work);
+                            AscendC::Duplicate(correction, 0.0f, work);
+                        } else {
+                            SingleLayerLstmVec::FoldCubePartial(sum, correction, cub, yv, tmp, mask, work);
+                        }
+                    }
+                    if (kr + 1 < rounds) {
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        SingleLayerLstmSync::VecSignalCube();
+                    }
+                }
+                if (L.compensated && work != 0) {
+                    AscendC::Sub(sum, sum, correction, work);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
                 /* A subcore owning no rows still rides EVERY round: the V2C flag is a barrier and
                  * needs both subcores, or the cube waits forever. The round count is now
                  * tChunks * GATES * nChunks and must match the cube's loop exactly. */
@@ -321,7 +377,7 @@ __aicore__ inline void VectorProject(AscendC::GlobalTensor<float> igGM, uint32_t
                         continue; // L0C padding at odd m
                     }
                     AscendC::DataCopy(igGM[((t0 + t) * L.batch + blockBase + r) * gw + g * L.hid + nOff],
-                                      cub[i * nCur], nCur);
+                                      (L.compensated ? sum : cub)[i * nCur], nCur);
                 }
                 AscendC::PipeBarrier<PIPE_ALL>();
                 if (!(ci == tChunks - 1 && g == SingleLayerLstmFwd::GATES - 1 && nc == L.nChunks - 1)) {
