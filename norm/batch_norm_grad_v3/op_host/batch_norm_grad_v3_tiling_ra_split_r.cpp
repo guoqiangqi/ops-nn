@@ -43,6 +43,7 @@ constexpr int64_t CONST_ONE = 1;
 // single 双缓冲驻留 1 个 tile,pair 需 4 buffer 驻留 2 个 tile。
 constexpr uint64_t FUSED_SINGLE_INBUF_NUM = 2;
 constexpr uint64_t FUSED_PAIR_INBUF_NUM = 4;
+constexpr int64_t MIN_OWN_CORES_FINE_GRAIN = 6; // 细粒度分支的切R最小可用核数(上板标定,见 IsCapable)
 constexpr int64_t MIN_RIVAL_CORES = 2; // 切A的备选模板至少能用 2 核时才与切R竞争(仅1核=单核全载,小/中R反更快)
 constexpr int64_t UNIFORM_BINARY_BLOCK_CNT = 2; // uniformFold 判据:二分归约恰 2 块
 constexpr int64_t A_LOOP_TIMES_PAIR = 2;        // fused-pair:A 轴两次循环(双 tile)
@@ -80,6 +81,16 @@ bool BatchNormGradV3TilingRASplitR::IsCapable()
     // 此时只靠第二分支(R 足够长)接管,不在第一分支抢。
     if ((rivalCores >= MIN_RIVAL_CORES && rivalCores < static_cast<int64_t>(coreNum) && ownCores > rivalCores) ||
         r1Dim > LONG_R_FACTOR * static_cast<int64_t>(coreNum)) {
+        return true;
+    }
+    // 第三分支(访存粒度):切A那路每核每行只摸 aFactor*dtypeSize 字节,小于一个 VL 时 GM 访问过细。
+    // 上板实测每核边际吞吐 32B 粒度仅 ~6GB/s、64B ~18GB/s;切R 每核一次拿
+    // min(VL/dtypeSize, aDim) 个通道(最多 256B 连续),即便只用 1/4 的核也更快
+    // (NHWC(1,1,979,512) fp16: 切A 32 核 18.3us -> 切R 16 核 10.6us)。
+    // ownCores 下限是标定值:60 条同包对照里 own>=6 最差 -2.9%(噪声带内)、几何均值 +30%;
+    // own<=4 时切R的 workspace 往返 + 2xSyncAll 固定开销吃光收益(实测 -18%~-33%)。
+    if (aFactor * dtypeSize < static_cast<int64_t>(Ops::Base::GetVRegSize(context_)) &&
+        ownCores >= MIN_OWN_CORES_FINE_GRAIN) {
         return true;
     }
     return false;
