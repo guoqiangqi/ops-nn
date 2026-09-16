@@ -22,7 +22,6 @@ namespace optiling {
 constexpr int64_t REPEAT_INTERLEAVE_SIMT_TILING_KEY = 301;
 // 主拷贝索引升宽实例(输出元素总数或 x 视图跨度 > INT32_MAX 时), 与 301 共用 tiling 结构
 constexpr int64_t REPEAT_INTERLEAVE_SIMT_TILING_KEY_INT64 = 302;
-constexpr int64_t REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM = 4;
 
 BEGIN_TILING_DATA_DEF(RepeatInterleaveTilingKernelDataSimt)
 TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
@@ -57,7 +56,6 @@ public:
 protected:
     bool IsCapable() override;
     ge::graphStatus GetPlatformInfo() override;
-    ge::graphStatus GetShapeAttrsInfo() override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus DoLibApiTiling() override;
     uint64_t GetTilingKey() const override;
@@ -73,9 +71,7 @@ private:
     void CalcOutStrides();
 
 private:
-    int64_t xStrides_[REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM] = {0};
     int64_t outStrides_[REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM] = {0};
-    int64_t rank_{0};
     int64_t totalOutSize_{0};
     int64_t formerCoreOutNum_{0};
     int64_t tailCoreOutNum_{0};
@@ -89,7 +85,6 @@ private:
     int64_t prefixOffset_{0};
     int64_t rowMapOffset_{0};
     int64_t partialsOffset_{0};
-    bool isView_{false};
     // 主拷贝索引宽度选择: true 时 tiling key 302(kernel CopyMain IdxT=int64)
     bool useInt64Idx_{false};
     RepeatInterleaveTilingKernelDataSimt kernelTilingData_;

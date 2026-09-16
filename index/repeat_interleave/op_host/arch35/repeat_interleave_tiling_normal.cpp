@@ -28,15 +28,6 @@ static constexpr int64_t MIN_TOTAL_REPEATS_SUM = 1024;
 static constexpr int64_t REDUCE_SUM_BUFFER = 32;
 static constexpr int64_t INT32_MAX_LIM = 2147483647;
 
-template <typename T1, typename T2>
-inline T1 CeilDiv(T1 a, T2 b)
-{
-    if (b == 0) {
-        return 0;
-    }
-    return (a + b - 1) / b;
-};
-
 bool RepeatInterleaveTilingKernelNorm::IsCapable() { return true; }
 void RepeatInterleaveTilingKernelNorm::SplitRepeatsShape()
 {

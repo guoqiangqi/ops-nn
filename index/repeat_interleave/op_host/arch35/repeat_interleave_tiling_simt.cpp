@@ -19,10 +19,6 @@
 
 namespace optiling {
 namespace {
-constexpr uint32_t INDEX_X_INPUT = 0;
-constexpr uint32_t INDEX_REPEATS_INPUT = 1;
-constexpr uint32_t OUTPUT_Y_INDEX = 0;
-constexpr uint32_t AXIS_DEFAULT_VALUE = 1000;
 constexpr uint32_t CACHELINE_SIZE = 128;
 constexpr uint64_t SYS_WORKSPACE_SIZE = 16UL * 1024UL * 1024UL;
 constexpr uint64_t SIMT_DCACHE_SIZE = 128UL * 1024UL;
@@ -34,18 +30,8 @@ constexpr int64_t THREAD_NUM_MAX = 2048;
 constexpr int64_t SMALL_M_PREFIX_UB_MAX = 2048;
 // warp 宽度(与 kernel 侧 SIMT_WARP_SIZE / 编译器内置 warpSize 一致)
 constexpr int64_t SIMT_WARP_SIZE = 32;
-// UB 中为参数区等预留的字节数(≥ kernel SIMT_PARAM_BUF_SIZE=128)
+// UB 中为参数区等预留的字节数(≥ kernel 参数区 32B/64B)
 constexpr int64_t SIMT_UB_RESERVED = 256;
-
-inline int64_t CeilDivInt64(int64_t a, int64_t b)
-{
-    if (b == 0) {
-        return 0;
-    }
-    return (a + b - 1) / b;
-}
-
-inline int64_t AlignUpInt64(int64_t a, int64_t align) { return CeilDivInt64(a, align) * align; }
 } // namespace
 
 bool RepeatInterleaveTilingKernelSimt::IsStrideContiguous()
@@ -76,65 +62,6 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::GetPlatformInfo()
                                               (std::to_string(totalCoreNum_) + "/" + std::to_string(ubSize_)).c_str(),
                                               "coreNum and ubSize must be positive"),
         return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus RepeatInterleaveTilingKernelSimt::GetShapeAttrsInfo()
-{
-    auto xShapePtr = context_->GetRequiredInputShape(INDEX_X_INPUT);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, xShapePtr);
-
-    auto repeatShapePtr = context_->GetRequiredInputShape(INDEX_REPEATS_INPUT);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, repeatShapePtr);
-    repeatShape_ = repeatShapePtr->GetStorageShape(); // repeats 在 aclnn 层已保证连续
-
-    auto yShapePtr = context_->GetOutputShape(OUTPUT_Y_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, yShapePtr);
-    yShape_ = yShapePtr->GetStorageShape(); // 输出恒连续
-
-    // 非连续检测: 仅当输入为视图且携带 stride 信息时按视图形状与 stride 处理
-    isView_ = context_->InputIsView(INDEX_X_INPUT);
-    auto xStridePtr = context_->GetInputStride(INDEX_X_INPUT);
-    bool hasStride = isView_ && xStridePtr != nullptr && xStridePtr->GetDimNum() != 0;
-    if (hasStride) {
-        inputShape_ = xShapePtr->GetShape(); // 视图形状
-        rank_ = static_cast<int64_t>(inputShape_.GetDimNum());
-        for (int64_t i = 0; i < rank_ && i < REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM; i++) {
-            xStrides_[i] = xStridePtr->GetStride(static_cast<size_t>(i));
-        }
-    } else {
-        isView_ = false;
-        inputShape_ = xShapePtr->GetStorageShape();
-        rank_ = static_cast<int64_t>(inputShape_.GetDimNum());
-        int64_t stride = 1;
-        for (int64_t i = rank_ - 1; i >= 0; i--) {
-            xStrides_[i] = stride;
-            stride *= inputShape_.GetDim(i);
-        }
-    }
-
-    auto* attrs = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    auto* attrAxis = attrs->GetAttrPointer<int64_t>(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrAxis);
-    axis_ = *attrAxis;
-    axis_ = axis_ < 0 ? axis_ + inputShape_.GetDimNum() : axis_;
-    if (axis_ == AXIS_DEFAULT_VALUE) {
-        axis_ = inputShape_.GetDimNum() - 1;
-        isDefaultAxis_ = true;
-    }
-
-    auto inputXPtr = context_->GetRequiredInputDesc(INDEX_X_INPUT);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, inputXPtr);
-    inputDtype_ = inputXPtr->GetDataType();
-    auto repeatsPtr = context_->GetRequiredInputDesc(INDEX_REPEATS_INPUT);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, repeatsPtr);
-    repeatDtype_ = repeatsPtr->GetDataType();
-
-    ge::graphStatus ret = CheckShape();
-    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Check shape failed."), return ret);
-    ret = CheckDtype();
-    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Check dtype failed."), return ret);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -175,8 +102,8 @@ void RepeatInterleaveTilingKernelSimt::CalcMainCopyPartition()
         tailCoreOutNum_ = 0;
         return;
     }
-    formerCoreOutNum_ = CeilDivInt64(totalOutSize_, totalCoreNum_);
-    usedCoreNum_ = CeilDivInt64(totalOutSize_, formerCoreOutNum_);
+    formerCoreOutNum_ = CeilDiv(totalOutSize_, totalCoreNum_);
+    usedCoreNum_ = CeilDiv(totalOutSize_, formerCoreOutNum_);
     tailCoreOutNum_ = totalOutSize_ - formerCoreOutNum_ * (usedCoreNum_ - 1);
 }
 
@@ -184,7 +111,7 @@ void RepeatInterleaveTilingKernelSimt::CalcScanPartition()
 {
     int64_t repeatAxisSize = inputShape_.GetDim(axis_);
     scanChunkTotal_ = std::min(SCAN_CHUNK_MAX, repeatAxisSize);
-    scanChunkRows_ = CeilDivInt64(repeatAxisSize, scanChunkTotal_);
+    scanChunkRows_ = CeilDiv(repeatAxisSize, scanChunkTotal_);
     // repeats 为 0 维或单元素时按标量语义处理
     isRepeatScalar_ = (repeatShape_.GetDimNum() == 0 || repeatShape_.GetShapeSize() <= 1) ? 1 : 0;
 }
@@ -241,7 +168,7 @@ uint64_t RepeatInterleaveTilingKernelSimt::GetTilingKey() const
 
 ge::graphStatus RepeatInterleaveTilingKernelSimt::GetWorkspaceSize()
 {
-    int64_t rowMapSize = AlignUpInt64(yShape_.GetDim(axis_) * static_cast<int64_t>(sizeof(int32_t)), ALIGN_32);
+    int64_t rowMapSize = AlignUp(yShape_.GetDim(axis_) * static_cast<int64_t>(sizeof(int32_t)), ALIGN_32);
     int64_t userSize = 0;
     if (prefixInUb_ != 0) {
         // 小M快速路径: prefix 每核驻留 UB, GM 用户区仅 rowMap
@@ -250,9 +177,9 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::GetWorkspaceSize()
     } else {
         // 大M路径: [partials: G*4B] [prefix: (M+1)*4B] [rowMap: R*4B], 均 32B 对齐
         // (prefix/partials 值域 ≤ R ≤ INT32_MAX, 恒 uint32)
-        int64_t partialsSize = AlignUpInt64(scanChunkTotal_ * static_cast<int64_t>(sizeof(uint32_t)), ALIGN_32);
-        int64_t prefixSize = AlignUpInt64((inputShape_.GetDim(axis_) + 1) * static_cast<int64_t>(sizeof(uint32_t)),
-                                          ALIGN_32);
+        int64_t partialsSize = AlignUp(scanChunkTotal_ * static_cast<int64_t>(sizeof(uint32_t)), ALIGN_32);
+        int64_t prefixSize = AlignUp((inputShape_.GetDim(axis_) + 1) * static_cast<int64_t>(sizeof(uint32_t)),
+                                     ALIGN_32);
         partialsOffset_ = 0;
         prefixOffset_ = partialsSize;
         rowMapOffset_ = partialsSize + prefixSize;

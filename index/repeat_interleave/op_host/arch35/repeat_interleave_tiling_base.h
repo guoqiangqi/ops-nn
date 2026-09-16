@@ -24,6 +24,20 @@
 using Ops::NN::Optiling::TilingBaseClass;
 namespace optiling {
 constexpr uint32_t REPEAT_INTERLEAVE_MERGED_DIM_LENGTH = 3;
+// SIMT 非连续路径支持的输入维度上限(视图 stride 数组容量)
+constexpr int64_t REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM = 4;
+
+// 供 Norm/Simt tiling 共用的整除与对齐工具
+template <typename T1, typename T2>
+inline T1 CeilDiv(T1 a, T2 b)
+{
+    if (b == 0) {
+        return 0;
+    }
+    return (a + b - 1) / b;
+}
+
+inline int64_t AlignUp(int64_t a, int64_t align) { return CeilDiv(a, align) * align; }
 
 class RepeatInterleaveBaseTiling : public TilingBaseClass {
 public:
@@ -54,6 +68,9 @@ protected:
     int64_t totalCoreNum_{0};
     int64_t ubSize_{0};
     int64_t usedCoreNum_{0};
+    int64_t rank_{0};
+    bool isView_{false};
+    int64_t xStrides_[REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM] = {0};
     gert::Shape repeatShape_;
     gert::Shape inputShape_;
     gert::Shape yShape_;
