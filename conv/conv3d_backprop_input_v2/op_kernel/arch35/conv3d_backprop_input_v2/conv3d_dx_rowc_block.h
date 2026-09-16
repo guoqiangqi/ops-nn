@@ -43,7 +43,8 @@ public:
     {
         InitTilingData(tilingData);
 
-        if (!enableC04Flag && !this->EnableVecGroupEnlarge() && !this->useUbAccumForSplitK_) {
+        if (!enableC04Flag && !Convolution3DBackpropFunc::EnableVecGroupEnlarge(groupMode, this->tiling_) &&
+            !this->useUbAccumForSplitK_) {
             if ASCEND_IS_AIV_SHOULD_RETURN {
                 return;
             }
@@ -101,7 +102,8 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (!enableC04Flag && !this->EnableVecGroupEnlarge() && !this->useUbAccumForSplitK_) {
+        if (!enableC04Flag && !Convolution3DBackpropFunc::EnableVecGroupEnlarge(groupMode, this->tiling_) &&
+            !this->useUbAccumForSplitK_) {
             if ASCEND_IS_AIV_SHOULD_RETURN {
                 return;
             }

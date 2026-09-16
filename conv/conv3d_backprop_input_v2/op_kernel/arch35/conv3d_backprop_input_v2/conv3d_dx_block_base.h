@@ -136,12 +136,6 @@ protected:
 
     const Conv3DBackpropInputArch35TilingData* tiling_;
 
-    // ENLARGE 且非 fractal_z 直搬时需 AIV 组内转置。
-    __aicore__ inline bool EnableVecGroupEnlarge() const
-    {
-        return Convolution3DBackpropFunc::EnableVecGroupEnlarge(groupMode, tiling_);
-    }
-
     __aicore__ inline void InitBlockStride()
     {
         const auto* tiling = tiling_;
@@ -226,7 +220,7 @@ protected:
 
     __aicore__ inline void CalcBlockOffsetB()
     {
-        if (EnableVecGroupEnlarge()) {
+        if (Convolution3DBackpropFunc::EnableVecGroupEnlarge(groupMode, tiling_)) {
             offsetB_ = 0;
         } else {
             // A16W8 fractal_z 保留 N 方向核内偏移。
