@@ -47,8 +47,8 @@
  * GET_TILING_DATA_WITH_STRUCT does not, so define it to read the struct out of GM at runtime.
  * It has to be byte-wise: a whole-struct load off a __gm__ pointer does not compile ("1st argument
  * is in address space __gm__, but parameter must be in Local Memory") because the implicit copy
- * constructor takes a Local Memory reference. Scalar __gm__ loads are fine, and sizeof is 52 bytes
- * read once per launch. */
+ * constructor takes a Local Memory reference. Scalar __gm__ loads are fine; sizeof(tiling_struct)
+ * is read once per launch. Rebuild the host and kernel together whenever the struct changes. */
 #define GET_TILING_DATA_WITH_STRUCT(tiling_struct, tiling_data, tiling_arg)                                    \
     tiling_struct tiling_data;                                                                                 \
     {                                                                                                          \

@@ -89,6 +89,8 @@
 #include "vec_helper.h"
 #include "sync_helper.h"
 #include "single_layer_lstm_layout.h"
+#include "compensated_sum.h"
+#include "bf16_overflow_repair.h"
 
 /* Its own namespace. lstm_grad_impl.h defines its own Layout / cube / vector entry points with
  * different bodies; unqualified names would let the linker silently pick one.
@@ -227,12 +229,13 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<float> wRecGM, AscendC::Gl
 
     for (uint32_t s = 0; s < L.steps; ++s) {
 
-        /* N OUTSIDE, K INSIDE, AND THAT NESTING IS THE NUMERICAL CONTRACT. The four L0C tiles are
+        /* N OUTSIDE, K INSIDE. The four L0C tiles are
          * sized for ONE n-chunk, so an n-chunk must be finished before the next one starts; the
          * whole K axis therefore runs inside it, accumulating into those same four tiles. The
-         * partial sums never leave L0C and are never narrowed -- k-chunk 0 seeds with MmadPlain
-         * and the rest add with MmadAccum -- and the drain happens once, after the k loop. Tiling
-         * K is then a scheduling change and not a numerical one.
+         * short-reduction partial sums stay in L0C: k-chunk 0 seeds with MmadPlain and the rest
+         * add with MmadAccum. Long reductions instead drain each independently seeded K block
+         * and compensate their fold in VectorLoop. The latter is a true change of summation
+         * order; merely changing kChunk with continued MmadAccum would not improve accuracy.
          *
          * The price is that SplitA is re-issued per (n-chunk, k-chunk) rather than per k-chunk.
          * Swapping the two loops would buy that back and cost the accumulator: it would need
@@ -242,7 +245,8 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<float> wRecGM, AscendC::Gl
             const uint32_t nOff = ch * L.nChunk;
             const uint32_t nCur = (L.n - nOff < L.nChunk) ? (L.n - nOff) : L.nChunk;
 
-            /* ONE CROSS-CORE ROUND PER COLUMN CHUNK, NOT PER TIMESTEP. The AIVs consume the drain
+            /* ONE CROSS-CORE ROUND PER COLUMN CHUNK for short K, and one per K block within each
+             * column chunk for compensated long K. The AIVs consume the drain
              * one chunk at a time, so their UB planes are [rowsMax, nChunk] instead of
              * [rowsMax, H] -- which is what used to bound hidden_size once the cube stopped doing
              * so. At hidden_size <= 128 there is exactly one chunk and this is the round the kernel
@@ -264,6 +268,9 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<float> wRecGM, AscendC::Gl
             }
 
             for (uint32_t kc = 0; kc < L.kChunks; ++kc) {
+                if (CompensateCubeK(L.k) && kc != 0) {
+                    SingleLayerLstmSync::CubeWaitVec();
+                }
                 const uint32_t kOff = kc * L.kChunk;
                 const uint32_t kCur = (L.k - kOff < L.kChunk) ? (L.k - kOff) : L.kChunk;
 
@@ -305,7 +312,7 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<float> wRecGM, AscendC::Gl
                     /* Resident: index into the whole tile already in L0A. Streaming: the pad holds
                      * this k-chunk and nothing else. */
                     const AscendC::LocalTensor<float> aIn = L.aResident ? a2[kOff * mAligned] : a2;
-                    if (kc == 0) {
+                    if (kc == 0 || CompensateCubeK(L.k)) {
                         SingleLayerLstmCube::MmadPlain(c, aIn, b2, L.m, nCur, kCur);
                     } else {
                         SingleLayerLstmCube::MmadAccum(c, aIn, b2, L.m, nCur, kCur);
@@ -316,8 +323,19 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<float> wRecGM, AscendC::Gl
                      * MTE2 refill of the same staging pad. */
                     AscendC::PipeBarrier<PIPE_ALL>();
                 }
+                if (CompensateCubeK(L.k)) {
+                    SingleLayerLstmSync::WaitMToFix();
+                    for (uint32_t g = 0; g < GATES; ++g) {
+                        AscendC::LocalTensor<float> c(AscendC::TPosition::CO1, L.cOff[g], L.cElems);
+                        AscendC::LocalTensor<float> cUB(AscendC::TPosition::VECOUT, L.cub[g], L.plane);
+                        SingleLayerLstmCube::DrainToUB(cUB, c, L.m, nCur, SPLIT);
+                    }
+                    SingleLayerLstmSync::CubeSignalVec();
+                }
             }
-
+            if (CompensateCubeK(L.k)) {
+                continue;
+            }
             SingleLayerLstmSync::WaitMToFix();
             for (uint32_t g = 0; g < GATES; ++g) {
                 AscendC::LocalTensor<float> c(AscendC::TPosition::CO1, L.cOff[g], L.cElems);
@@ -341,7 +359,8 @@ __aicore__ inline void VectorLoop(const SingleLayerLstmCube::RowStripe& stripe, 
                                   AscendC::GlobalTensor<TIn> h0GM,
                                   AscendC::GlobalTensor<TIn> c0GM, AscendC::GlobalTensor<float> hAllGM,
                                   AscendC::GlobalTensor<float> cAllGM, AscendC::GlobalTensor<float> storeGM,
-                                  AscendC::GlobalTensor<float> coGM, uint32_t wantCo, const Layout& L)
+                                  AscendC::GlobalTensor<float> coGM, uint32_t wantCo, const Layout& L,
+                                  AscendC::GlobalTensor<float> hRepair, AscendC::GlobalTensor<float> hRepairValid)
 {
     AscendC::LocalTensor<float> gi(AscendC::TPosition::VECCALC, L.gi, L.plane);
     AscendC::LocalTensor<float> gf(AscendC::TPosition::VECCALC, L.gf, L.plane);
@@ -370,7 +389,8 @@ __aicore__ inline void VectorLoop(const SingleLayerLstmCube::RowStripe& stripe, 
      * both subcores, or the cube waits forever. There are now nChunks rounds per timestep, not one,
      * and this count has to follow the cube's loop exactly. */
     if (stripe.count == 0) {
-        for (uint32_t r = 0; r < L.steps * L.nChunks; ++r) {
+        const uint32_t rounds = CompensateCubeK(L.k) ? L.kChunks : 1U;
+        for (uint32_t r = 0; r < L.steps * L.nChunks * rounds; ++r) {
             SingleLayerLstmSync::VecSignalCube();
             SingleLayerLstmSync::VecWaitCube();
         }
@@ -423,18 +443,54 @@ __aicore__ inline void VectorLoop(const SingleLayerLstmCube::RowStripe& stripe, 
             const uint32_t nCur = (L.hid - nOff < L.nChunk) ? (L.hid - nOff) : L.nChunk;
             const uint32_t work = stripe.count * nCur;
 
-            SingleLayerLstmSync::VecSignalCube();
-            SingleLayerLstmSync::VecWaitCube();
-            AscendC::PipeBarrier<PIPE_ALL>();
-
             AscendC::LocalTensor<float> u0(AscendC::TPosition::VECOUT, L.cub[0], L.plane);
             AscendC::LocalTensor<float> u1(AscendC::TPosition::VECOUT, L.cub[1], L.plane);
             AscendC::LocalTensor<float> u2(AscendC::TPosition::VECOUT, L.cub[2], L.plane);
             AscendC::LocalTensor<float> u3(AscendC::TPosition::VECOUT, L.cub[3], L.plane);
-            AscendC::DataCopy(gi, u0, work);
-            AscendC::DataCopy(gf, u1, work);
-            AscendC::DataCopy(gg, u2, work);
-            AscendC::DataCopy(go, u3, work);
+            const uint32_t rounds = CompensateCubeK(L.k) ? L.kChunks : 1U;
+            for (uint32_t kr = 0; kr < rounds; ++kr) {
+                /* Both subcores signal exactly once per independent partial.
+                 * The barrier before release also orders vector reads/writes of
+                 * the drain destinations against the cube's next Fixpipe. */
+                AscendC::PipeBarrier<PIPE_ALL>();
+                SingleLayerLstmSync::VecSignalCube();
+                SingleLayerLstmSync::VecWaitCube();
+                AscendC::PipeBarrier<PIPE_ALL>();
+                if (kr == 0) {
+                    AscendC::DataCopy(gi, u0, work);
+                    AscendC::DataCopy(gf, u1, work);
+                    AscendC::DataCopy(gg, u2, work);
+                    AscendC::DataCopy(go, u3, work);
+                    if (rounds > 1) {
+                        AscendC::Duplicate(t1, 0.0f, work);
+                        AscendC::Duplicate(t2, 0.0f, work);
+                        AscendC::Duplicate(t3, 0.0f, work);
+                        AscendC::Duplicate(t4, 0.0f, work);
+                    }
+                } else {
+                    /* h/c archive is already in GM; hh/co are dead here, while
+                     * cc remains untouched for the one-N-chunk recurrence. */
+                    SingleLayerLstmVec::FoldCubePartial(gi, t1, u0, hh, co, msk, work);
+                    SingleLayerLstmVec::FoldCubePartial(gf, t2, u1, hh, co, msk, work);
+                    SingleLayerLstmVec::FoldCubePartial(gg, t3, u2, hh, co, msk, work);
+                    SingleLayerLstmVec::FoldCubePartial(go, t4, u3, hh, co, msk, work);
+                }
+            }
+            if (rounds > 1) {
+                AscendC::Sub(gi, gi, t1, work);
+                AscendC::Sub(gf, gf, t2, work);
+                AscendC::Sub(gg, gg, t3, work);
+                AscendC::Sub(go, go, t4, work);
+            }
+            AscendC::PipeBarrier<PIPE_ALL>();
+            if constexpr (SingleLayerLstmOverflow::IsBf16<TIn>::value) {
+                if (t==0) {
+                    SingleLayerLstmOverflow::ReplaceInitial(gi,hRepair,hRepairValid,gRow,stripe.count,nOff,nCur,0,L.hid);
+                    SingleLayerLstmOverflow::ReplaceInitial(gf,hRepair,hRepairValid,gRow,stripe.count,nOff,nCur,1,L.hid);
+                    SingleLayerLstmOverflow::ReplaceInitial(gg,hRepair,hRepairValid,gRow,stripe.count,nOff,nCur,2,L.hid);
+                    SingleLayerLstmOverflow::ReplaceInitial(go,hRepair,hRepairValid,gRow,stripe.count,nOff,nCur,3,L.hid);
+                }
+            }
             SingleLayerLstmVec::LoadStripe(t1, igGM[sOff + 0 * L.hid + nOff], stripe.count, nCur, gw);
             SingleLayerLstmVec::LoadStripe(t2, igGM[sOff + 1 * L.hid + nOff], stripe.count, nCur, gw);
             SingleLayerLstmVec::LoadStripe(t3, igGM[sOff + 2 * L.hid + nOff], stripe.count, nCur, gw);

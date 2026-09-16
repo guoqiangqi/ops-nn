@@ -37,9 +37,14 @@ struct LstmTilingResult {
  * projection accepts and nothing else: phase A carries the caller's width, and phase B and the
  * epilogue are fp32 at every dtype. In particular input_size's alignment follows it and
  * hidden_size's does not.
+ *
+ * input_size/hidden are physical storage widths. logical_input_size/logical_hidden must be
+ * supplied from the original, unfused parameter shapes. Storage must be their ceiling to 8
+ * elements (a zero logical input uses one block); zero logical hidden is refused.
  */
 LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t input_size, uint32_t hidden,
-                                uint32_t seq_len_max, uint32_t in_bytes);
+                                uint32_t seq_len_max, uint32_t in_bytes,
+                                uint32_t logical_input_size, uint32_t logical_hidden);
 
 } // namespace npu_vf_testkits
 
