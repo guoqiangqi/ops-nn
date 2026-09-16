@@ -3,7 +3,7 @@
 #define SWIGLU_BACKWARD_GROUP_QUANT_WITH_DUAL_AXIS_TILINGDATA_H
 #include <cstdint>
 
-struct SwigluBackwardGroupQuantWithDualAxisMxTilingData {
+struct SwigluGroupQuantBackwardMxTilingData {
     uint32_t usedCoreNum;
     uint32_t totalRows;
     uint32_t dimN;
