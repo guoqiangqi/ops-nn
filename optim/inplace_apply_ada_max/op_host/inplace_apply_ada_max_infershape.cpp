@@ -37,6 +37,7 @@ static constexpr size_t OUT_V = 2;
 
 static ge::graphStatus InferShape4InplaceApplyAdaMax(gert::InferShapeContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin to do InplaceApplyAdaMax InferShape.");
     const gert::Shape* varShape = context->GetInputShape(IDX_VAR);
     OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
     *context->GetOutputShape(OUT_VAR) = *varShape;

@@ -27,6 +27,7 @@ namespace ops {
 
 static ge::graphStatus InferShape4INTrainingReduceGrad(gert::InferShapeContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin to do INTrainingReduceGrad InferShape.");
     constexpr size_t INPUT_INDEX_X = 1;
     constexpr size_t OUTPUT_INDEX_PD_X = 0;
     auto inShape = context->GetInputShape(INPUT_INDEX_X);

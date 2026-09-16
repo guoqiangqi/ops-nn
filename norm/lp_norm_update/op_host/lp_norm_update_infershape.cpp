@@ -27,6 +27,7 @@ namespace ops {
 
 static ge::graphStatus InferShape4LpNormUpdate(gert::InferShapeContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin to do LpNormUpdate InferShape.");
     const gert::Shape* input_shape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, input_shape);
 
