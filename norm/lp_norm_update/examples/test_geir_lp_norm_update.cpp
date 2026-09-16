@@ -110,6 +110,7 @@ int32_t GenSequentialFloat32Data(vector<int64_t> shapes, Tensor& input_tensor, T
         g_inputData[i] = pData[i];
     }
     input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
+    delete[] pData;
     return SUCCESS;
 }
 
@@ -195,9 +196,7 @@ int main(int argc, char* argv[])
         graph.SetInputs(inputs).SetOutputs(outputs);
     }
 
-    std::map<AscendString, AscendString> build_options = {
-
-    };
+    std::map<AscendString, AscendString> build_options = {};
     printf("%s - INFO - [XIR]: Start to create ir session using build options\n", GetTime().c_str());
     ge::Session* session = new Session(build_options);
 
@@ -208,9 +207,7 @@ int main(int argc, char* argv[])
     printf("%s - INFO - [XIR]: Create ir session using build options success\n", GetTime().c_str());
     printf("%s - INFO - [XIR]: Start to add compute graph to ir session\n", GetTime().c_str());
 
-    std::map<AscendString, AscendString> graph_options = {
-
-    };
+    std::map<AscendString, AscendString> graph_options = {};
     uint32_t graph_id = 0;
     ret = session->AddGraph(graph_id, graph, graph_options);
 
