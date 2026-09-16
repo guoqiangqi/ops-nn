@@ -100,8 +100,6 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> add_rms_norm_dynamic_
         TORCH_CHECK(x1.size(-1) % 2 == 0, "x1 last dim must be even for FP4 dst_type, but got ", x1.size(-1));
         TORCH_CHECK(scale_alg == 0, "scale_alg must be 0 (OCP) for FP4 dst_type, but got ", scale_alg);
     }
-    char* round_mode_ptr = const_cast<char*>(round_mode.data());
-
     auto y_shape = x1.sizes().vec();
     if (IsFp4DstType(dst_type)) {
         y_shape.back() /= 2; // Two FP4 values packed per uint8
@@ -132,7 +130,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> add_rms_norm_dynamic_
     // when y's trailing two dims are both 1 (e.g. x1 trailing (1,2) -> y (...,1,1)).
     TensorWrapper y_wrapper = {y, y_acltype, y.dim() - 1};
 
-    ACLNN_CMD(aclnnAddRmsNormDynamicMxQuantV2, x1, x2, gamma, beta, x3, epsilon, scale_alg, round_mode_ptr, dst_type,
+    ACLNN_CMD(aclnnAddRmsNormDynamicMxQuantV2, x1, x2, gamma, beta, x3, epsilon, scale_alg, round_mode, dst_type,
               output_rstd, y_wrapper, x_out, mxscale, rstd);
 
     return std::make_tuple(std::move(y), std::move(x_out), std::move(mxscale), std::move(rstd));
