@@ -45,6 +45,11 @@ const aclTensor* AvgPool3DGrad(const aclTensor* self, const aclTensor* shapeOrig
     auto gradSize = gradShape.GetDimNum();
     auto selfShape = self->GetViewShape();
     auto selfSize = selfShape.GetDimNum();
+    OP_LOGD("l0op::AvgPool3DGrad: gradShape=[");
+    for (uint64_t i = 0; i < gradSize; i++) { OP_LOGD("%ld%s", gradShape.GetDim(i), i + 1 < gradSize ? "," : ""); }
+    OP_LOGD("], selfShape=[");
+    for (uint64_t i = 0; i < selfSize; i++) { OP_LOGD("%ld%s", selfShape.GetDim(i), i + 1 < selfSize ? "," : ""); }
+    OP_LOGD("], dataFormat=%s", dataFormat.c_str());
 
     if (gradSize != EXPECT_GRAD_SHAPE) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "grad size [%lu] is not equal to 5", gradSize);
@@ -69,6 +74,9 @@ const aclTensor* AvgPool3DGrad(const aclTensor* self, const aclTensor* shapeOrig
     }
 
     auto out = executor->AllocTensor(outShape, gradOutput->GetDataType(), gradOutput->GetStorageFormat());
+    OP_LOGD("l0op::AvgPool3DGrad: outShape=[");
+    for (uint64_t i = 0; i < outShape.GetDimNum(); i++) { OP_LOGD("%ld%s", outShape.GetDim(i), i + 1 < outShape.GetDimNum() ? "," : ""); }
+    OP_LOGD("]");
 
     //   调用device的AvgPool3DGrad算子
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
