@@ -20,7 +20,7 @@
 
 namespace optiling {
 constexpr int64_t REPEAT_INTERLEAVE_SIMT_TILING_KEY = 301;
-constexpr int64_t REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM = 8;
+constexpr int64_t REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM = 4;
 
 BEGIN_TILING_DATA_DEF(RepeatInterleaveTilingKernelDataSimt)
 TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);

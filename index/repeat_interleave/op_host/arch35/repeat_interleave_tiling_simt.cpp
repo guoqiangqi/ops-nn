@@ -205,7 +205,7 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::DoOpTiling()
 {
     OP_CHECK_IF(rank_ < 1 || rank_ > REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x", std::to_string(rank_).c_str(),
-                                                         "simt path only supports rank in [1, 8]"),
+                                                         "simt path only supports rank in [1, 4]"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(yShape_.GetDim(axis_) > INT32_MAX_BOUND,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "totalRepeatSum",

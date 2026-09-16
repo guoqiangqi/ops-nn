@@ -140,7 +140,7 @@
   <div class="node">
     <b>DoOpTiling 预计算</b> <span class="ln">ts:211</span>
     <ul class="steps">
-      <li>校验：rank ∈ [1,8]，R 与 M ≤ INT32_MAX <span class="ln">ts:213-226</span></li>
+      <li>校验：rank ∈ [1,4]，R 与 M ≤ INT32_MAX <span class="ln">ts:213-226</span></li>
       <li><code>CalcOutStrides</code>：输出行主序 strides（axis 维替换为 R）</li>
       <li><code>CalcMainCopyPartition</code>：分核 former/used/tail + threadNum 固定 2048（= LAUNCH_BOUND 上限，运行时降线程换不来寄存器）；空输出 guard</li>
       <li><code>CalcScanPartition</code>：G = min(4096, M)，chunkRows = ⌈M/G⌉，isRepeatScalar</li>

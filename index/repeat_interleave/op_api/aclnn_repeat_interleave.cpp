@@ -65,6 +65,8 @@ static const std::string STR_OUT = "out";
 
 static const int64_t INT32_MAX_NUM = 2147483647;
 static const int64_t MTE_NUM = 256;
+// SIMT 非连续路径支持的输入维度上限(与 tiling/kernel 侧 SIMT_MAX_DIM_NUM 一致)
+static const int64_t REPEAT_INTERLEAVE_SIMT_MAX_DIM = 4;
 
 static const std::initializer_list<op::DataType> AICORE910B_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_INT16,   op::DataType::DT_INT32, op::DataType::DT_INT64,
@@ -307,14 +309,14 @@ static const aclTensor* IntToTensor(int64_t repeats, aclOpExecutor* executor)
 
 // 非连续视图输入走 SIMT 路径的判定:
 // 1. x 视图 stride 非连续; 2. 无零 stride(broadcast/expand 视图回退老路径);
-// 3. repeat 轴大小与 outputSize 在 int32 范围内(rowMap 为 int32 索引)
+// 3. 维度不超过 4; 4. repeat 轴大小与 outputSize 在 int32 范围内(rowMap 为 int32 索引)
 static bool IsSimtNonContiguousPath(const aclTensor* self, int64_t axis, int64_t outputSize)
 {
     if (op::IsContiguous(self)) {
         return false;
     }
     int64_t dimNum = GetTensorDimNum(self);
-    if (dimNum < 1) {
+    if (dimNum < 1 || dimNum > REPEAT_INTERLEAVE_SIMT_MAX_DIM) {
         return false;
     }
     if (outputSize > INT32_MAX_NUM || (self->GetViewShape())[axis] > INT32_MAX_NUM) {

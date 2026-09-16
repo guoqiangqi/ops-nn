@@ -16,7 +16,7 @@ RepeatInterleave 现有实现基于 VF（向量）指令，要求输入连续：
 
 本方案使用 **SIMT（标量多线程）** 实现，逐元素计算输入地址，天然支持任意 stride 的视图输入：
 
-- 支持任意 rank（1~8 维）、任意 axis、任意非零 strides（转置/切片/permute 视图）；
+- 支持 rank 1~4 维、任意 axis、任意非零 strides（转置/切片/permute 视图）；
 - 典型场景：2 维输入 dim0 连续、dim1 非连续（跳取），repeat 在 dim0；3 维输入 dim1/dim2 同时非连续；
 - `repeats` 支持 1D tensor（长度等于 axis 维大小）与单元素 tensor（标量语义）；
 - 12 种数据类型全支持（BOOL 走原始字节拷贝，不做 cast）；

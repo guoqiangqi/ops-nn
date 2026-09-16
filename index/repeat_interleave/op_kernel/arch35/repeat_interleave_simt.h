@@ -10,7 +10,7 @@
 
 /*!
  * \file repeat_interleave_simt.h
- * \brief RepeatInterleave SIMT kernel: 支持任意 rank/任意 axis/任意非零 strides 的非连续视图输入
+ * \brief RepeatInterleave SIMT kernel: 支持 rank≤4/任意 axis/任意非零 strides 的非连续视图输入
  *        方案: 无状态逐元素映射(输出全局下标 -> 输出坐标 -> rowMap查源行 -> stride点积)。
  *        rowMap 构建双路径: M <= 2048 走小M快速路径(prefix 每核冗余驻留 UB, 核内层级
  *        warp-scans 扫描 + 展开单 VF 融合, 仅 1 次 SyncAll); 大 M 走五阶段流水(GM 分块扫描)。
@@ -35,7 +35,7 @@ constexpr uint32_t SIMT_THREAD_NUM_MAX = 512;
 constexpr uint32_t SIMT_THREAD_NUM_MAX = 2048;
 #endif
 
-constexpr uint32_t SIMT_MAX_DIM_NUM = 8;
+constexpr uint32_t SIMT_MAX_DIM_NUM = 4;
 // warp 宽度(与编译器内置 warpSize=32 一致, ballot 为 32 位亦印证)
 constexpr uint32_t SIMT_WARP_SIZE = 32;
 // UB 参数区布局(uint64): [0,8)=outStrides [8,16)=xStrides
