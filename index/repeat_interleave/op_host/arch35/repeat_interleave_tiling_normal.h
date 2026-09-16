@@ -53,6 +53,36 @@ END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(RepeatInterleave_201, RepeatInterleaveTilingKernelDataSmall)
 REGISTER_TILING_DATA_CLASS(RepeatInterleave_202, RepeatInterleaveTilingKernelDataSmall)
 
+// SIMT 非连续视图路径 tiling(key 301/302), 流程嵌入 Norm tiling 各阶段, 由 isSimt_ 分支
+constexpr int64_t REPEAT_INTERLEAVE_SIMT_TILING_KEY = 301;
+// 主拷贝索引升宽实例(输出元素总数或 x 视图跨度 > INT32_MAX 时), 与 301 共用 tiling 结构
+constexpr int64_t REPEAT_INTERLEAVE_SIMT_TILING_KEY_INT64 = 302;
+
+BEGIN_TILING_DATA_DEF(RepeatInterleaveTilingKernelDataSimt)
+TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
+TILING_DATA_FIELD_DEF(int64_t, formerCoreOutNum);
+TILING_DATA_FIELD_DEF(int64_t, tailCoreOutNum);
+TILING_DATA_FIELD_DEF(int64_t, threadNum);
+TILING_DATA_FIELD_DEF(int64_t, rank);
+TILING_DATA_FIELD_DEF(int64_t, axis);
+TILING_DATA_FIELD_DEF(int64_t, repeatAxisSize);
+TILING_DATA_FIELD_DEF(int64_t, totalRepeatSum);
+TILING_DATA_FIELD_DEF(int64_t, totalOutSize);
+TILING_DATA_FIELD_DEF(int64_t, isRepeatScalar);
+TILING_DATA_FIELD_DEF(int64_t, prefixInUb);
+TILING_DATA_FIELD_DEF(int64_t, ubPrefixN);
+TILING_DATA_FIELD_DEF(int64_t, scanChunkTotal);
+TILING_DATA_FIELD_DEF(int64_t, scanChunkRows);
+TILING_DATA_FIELD_DEF(int64_t, prefixOffset);
+TILING_DATA_FIELD_DEF(int64_t, rowMapOffset);
+TILING_DATA_FIELD_DEF(int64_t, partialsOffset);
+TILING_DATA_FIELD_DEF_ARR(int64_t, REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM, outStrides);
+TILING_DATA_FIELD_DEF_ARR(int64_t, REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM, xStrides);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(RepeatInterleave_301, RepeatInterleaveTilingKernelDataSimt)
+REGISTER_TILING_DATA_CLASS(RepeatInterleave_302, RepeatInterleaveTilingKernelDataSimt)
+
 class RepeatInterleaveTilingKernelNorm : public RepeatInterleaveBaseTiling {
 public:
     explicit RepeatInterleaveTilingKernelNorm(gert::TilingContext* context) : RepeatInterleaveBaseTiling(context) {}
@@ -82,12 +112,39 @@ protected:
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
     uint64_t GetTilingKey() const override;
+    ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
     void DumpTilingInfo() override;
     void SplitCP();
     void GetUbFactor();
     void UseInt64();
     void SplitRepeatsShape();
+
+private:
+    // ---- SIMT 非连续路径(嵌入公共流程的分支逻辑) ----
+    bool IsStrideContiguous();
+    ge::graphStatus DoSimtOpTiling();
+    void CalcSimtOutStrides();
+    void CalcSimtMainCopyPartition();
+    void CalcSimtScanPartition();
+    void CalcSimtSmallMPartition();
+
+private:
+    bool isSimt_{false};
+    bool useInt64Idx_{false};
+    int64_t outStrides_[REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM] = {0};
+    int64_t totalOutSize_{0};
+    int64_t formerCoreOutNum_{0};
+    int64_t tailCoreOutNum_{0};
+    int64_t threadNum_{0};
+    int64_t isRepeatScalar_{0};
+    int64_t prefixInUb_{0};
+    int64_t ubPrefixN_{0};
+    int64_t scanChunkTotal_{0};
+    int64_t scanChunkRows_{0};
+    int64_t prefixOffset_{0};
+    int64_t rowMapOffset_{0};
+    int64_t partialsOffset_{0};
 };
 } // namespace optiling
 #endif

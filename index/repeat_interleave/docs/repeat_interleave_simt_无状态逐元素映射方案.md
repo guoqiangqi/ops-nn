@@ -195,20 +195,22 @@ aclnn 层（WithDim / IntWithDim 入口）:
         → CreateView 透传视图（不做 Contiguous、不做 BOOL cast），直接下发 RepeatInterleave
     否则 → 老路径（Contiguous + VF kernel，tiling key 101/102/201/202）
 
-tiling 层:
-    IsSimtNonContiguousView(context)（轻量前置判断: 视图 + stride 有效 + 非连续 + rank ∈ [1,4],
-        不解析不校验, 连续输入零额外开销）
-        → DoSimtTiling(context)（函数化实现, key 301/302）
-    否则 → Norm tiling（原框架流程不变）
-    （两处判定同源于视图 stride 元数据, 保持一致; DoSimtTiling 内对 rank/R/M 做防御性硬校验）
+tiling 层（公共流程 TilingBaseClass::DoTiling 唯一, 非连续判断嵌入各阶段）:
+    GetShapeAttrsInfo  → 共用解析(视图感知), 填 rank_/isView_/xStrides_
+    IsCapable          → isSimt_ = 视图 且 rank ∈ [1,4] 且 strides 非连续（判断槽位）
+    DoOpTiling         → isSimt_ ? DoSimtOpTiling(防御校验+分块+索引宽度) : 原 Norm 分块
+    GetTilingKey       → isSimt_ ? 301/302 : 101/102/201/202
+    GetWorkspaceSize   → isSimt_ ? 系统区+rowMap/partials/prefix : 系统区
+    PostTiling         → isSimt_ ? 下发 Simt 结构(UB 扣 DCache) : 下发 Norm/Small 结构
+    （两处判定同源于视图 stride 元数据, 保持一致; SIMT 分支内对 rank/R/M 做防御性硬校验）
 ```
 
 ## 11. 涉及文件
 
 | 文件 | 说明 |
 |---|---|
-| `op_host/arch35/repeat_interleave_tiling_simt.h/.cpp` | 新增：tiling 结构 + 函数化实现（`IsSimtNonContiguousView` 前置判断 + `DoSimtTiling`，无 tiling 类） |
-| `op_host/arch35/repeat_interleave_tiling_arch35.cpp` | 修改：入口前置轻量判断，SIMT 行走 `DoSimtTiling`，否则 Norm 类原框架流程 |
+| `op_host/arch35/repeat_interleave_tiling_normal.h/.cpp` | 修改：SIMT 结构(301/302)与分支逻辑并入 Norm tiling 类，流程嵌入公共 DoTiling 各阶段 |
+| `op_host/arch35/repeat_interleave_tiling_arch35.cpp` | 修改：入口仅构造 Norm 类走公共流程（无 SIMT 分流） |
 | `op_kernel/arch35/repeat_interleave_simt.h` | 新增：5 阶段 VF kernel |
 | `op_kernel/repeat_interleave_apt.cpp` | 修改：TILING_KEY 301 分支 |
 | `op_api/aclnn_repeat_interleave.cpp` | 修改：WithDim/IntWithDim 视图分支 |

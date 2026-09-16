@@ -81,6 +81,9 @@ protected:
     int64_t totalCoreNum_{0};
     int64_t ubSize_{0};
     int64_t usedCoreNum_{0};
+    int64_t rank_{0};
+    bool isView_{false};
+    int64_t xStrides_[REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM] = {0};
     gert::Shape repeatShape_;
     gert::Shape inputShape_;
     gert::Shape yShape_;

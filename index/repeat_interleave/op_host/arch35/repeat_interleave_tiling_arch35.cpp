@@ -14,7 +14,6 @@
  */
 #include "repeat_interleave_tiling_arch35.h"
 #include "repeat_interleave_tiling_normal.h"
-#include "repeat_interleave_tiling_simt.h"
 #include "log/log.h"
 #include "register/tilingdata_base.h"
 #include "../../../../matmul/common/op_host/op_tiling/tiling_cache.h"
@@ -34,11 +33,8 @@ ge::graphStatus RepeatInterleaveTilingForAscendC(gert::TilingContext* context)
 {
     OP_CHECK_IF((context == nullptr), OP_LOGE("RepeatInterleave", "context should not be nullptr."),
                 return ge::GRAPH_FAILED);
-    // 非连续视图输入(轻量前置判断, 不进入 tiling 类流程)走 SIMT 函数化 tiling;
-    // 其余(连续输入)走原有 Norm tiling 流程, 框架流程保持不变
-    if (IsSimtNonContiguousView(context)) {
-        return DoSimtTiling(context);
-    }
+    // 公共 tiling 流程(TilingBaseClass::DoTiling); 非连续视图判断嵌入各阶段
+    // (IsCapable/DoOpTiling/GetTilingKey/GetWorkspaceSize/PostTiling), 命中走 SIMT 分支(key 301/302)
     RepeatInterleaveTilingKernelNorm tiling(context);
     return tiling.DoTiling();
 }

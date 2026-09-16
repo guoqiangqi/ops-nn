@@ -191,6 +191,11 @@ ge::graphStatus RepeatInterleaveBaseTiling::GetShapeAttrsInfo()
     repeatDtype_ = meta.repeatDtype;
     axis_ = meta.axis;
     isDefaultAxis_ = meta.isDefaultAxis;
+    rank_ = meta.rank;
+    isView_ = meta.isView;
+    for (int64_t i = 0; i < REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM; i++) {
+        xStrides_[i] = meta.xStrides[i];
+    }
 
     ret = CheckRepeatInterleaveShape(context_, meta);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Check shape failed."), return ret);
