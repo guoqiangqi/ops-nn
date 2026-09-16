@@ -22,6 +22,7 @@
 #include "../pool_3d_common/arch35/pool_3d_common.h"
 #include "pool_grad_index_common.h"
 #include "pool_utils/arch35/compute/pool_fast_div.h"
+#include "pool_utils/arch35/index/pool_grad_nchw_scatter_index.h"
 
 namespace MaxPoolGradNCHWNameSpace {
 using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
