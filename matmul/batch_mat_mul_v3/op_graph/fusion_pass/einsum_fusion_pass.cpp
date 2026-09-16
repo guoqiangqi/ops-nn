@@ -62,17 +62,6 @@ const std::string kReduceSumD = "ReduceSumD";
 const std::string kReduceSum = "ReduceSum";
 const std::string kBroadCastLabel = "...";
 
-// The 28 specific dynamic-shape equations dispatched to dedicated handlers (normalized form,
-// same as legacy dynamicShapeProcs_). Used to decide whether the dynamic fuzz fallback path
-// (SplitDynamicFuzzScene) would be taken, where the legacy broadcast consistency check applies.
-const std::set<std::string> kDynamicPatternSet = {
-    "abc,cde->abde",   "abcd,aecd->aceb", "abcd,adbe->acbe", "abcd,cde->abe",   "abc,cd->abd",     "abc,dc->abd",
-    "abc,abd->dc",     "abc,dec->abde",   "abc,abde->dec",   "abcd,aecd->acbe", "abcd,acbe->aecd", "abcd,ecd->abe",
-    "abcd,abe->ecd",   "abcd,acbe->adbe", "abcd,abde->abce", "abcd,abce->abde", "abcd,aebd->aebc", "abcd,abce->acde",
-    "abc,abd->acd",    "ab,cb->ac",       "abc,acd->abd",    "abc,adc->abd",    "abcd,ced->abce",  "abcd,ebcd->bcae",
-    "abcd,dabe->cabe", "a,b->ab",         "abcd,aecd->eb",   "abcd,eb->aecd",
-};
-
 int64_t GetDimMulValue(int64_t dimValue1, int64_t dimValue2)
 {
     if (dimValue1 == -1 || dimValue2 == -1) {
@@ -101,21 +90,6 @@ bool IsUnknownShape(const Shape& shape)
     const auto dims = shape.GetDims();
     return std::any_of(dims.begin(), dims.end(),
                        [](int64_t dim) { return dim == ge::UNKNOWN_DIM || dim == ge::UNKNOWN_DIM_NUM || dim < 0; });
-}
-
-bool IsSupportL12BtBf16()
-{
-    PlatformInfo platformInfo;
-    OptionalInfo optionalInfo;
-    if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS) {
-        return false;
-    }
-    auto iter = platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_data_move_l12bt");
-    if (iter == platformInfo.ai_core_intrinsic_dtype_map.end()) {
-        return false;
-    }
-    auto l12btIter = std::find(iter->second.begin(), iter->second.end(), "bf16");
-    return l12btIter != iter->second.end();
 }
 
 Status InferShape(const GraphUniqPtr& replaceGraph, const std::vector<SubgraphInput>& subgraphInputs)
@@ -535,6 +509,40 @@ bool IsGNodeType(const GNode& node, const std::string& expectedType)
 
 } // namespace
 
+// Dispatch table for the 28 specific dynamic equations (same as legacy dynamicShapeProcs_).
+// Also used by MeetRequirements to decide whether the dynamic fuzz fallback path
+// (SplitDynamicFuzzScene) would be taken, where the legacy broadcast consistency check applies.
+std::unordered_map<std::string, EinsumPass::ProcFunc> EinsumPass::dynamicShapeProcs_ = {
+    {"abc,cde->abde", &EinsumPass::HandleDynamicABCxCDE2ABDE},
+    {"abcd,aecd->aceb", &EinsumPass::HandleABCDxAECD2ACEB},
+    {"abcd,adbe->acbe", &EinsumPass::HandleABCDxADBE2ACBE},
+    {"abcd,cde->abe", &EinsumPass::HandleABCDxCDE2ABE},
+    {"abc,cd->abd", &EinsumPass::HandleABCxCD2ABD},
+    {"abc,dc->abd", &EinsumPass::HandleABCxDC2ABD},
+    {"abc,abd->dc", &EinsumPass::HandleABCxABD2DC},
+    {"abc,dec->abde", &EinsumPass::HandleDynamicABCxDEC2ABDE},
+    {"abc,abde->dec", &EinsumPass::HandleDynamicABCxABDE2DEC},
+    {"abcd,aecd->acbe", &EinsumPass::HandleABCDxAECD2ACBE},
+    {"abcd,acbe->aecd", &EinsumPass::HandleABCDxACBE2AECD},
+    {"abcd,ecd->abe", &EinsumPass::HandleABCDxECD2ABE},
+    {"abcd,abe->ecd", &EinsumPass::HandleDynamicABCDxABE2ECD},
+    {"abcd,acbe->adbe", &EinsumPass::HandleABCDxACBE2ADBE},
+    {"abcd,abde->abce", &EinsumPass::HandleABCDxABDE2ABCE},
+    {"abcd,abce->abde", &EinsumPass::HandleABCDxABCE2ABDE},
+    {"abcd,aebd->aebc", &EinsumPass::HandleABCDxAEBD2AEBC},
+    {"abcd,abce->acde", &EinsumPass::HandleABCDxABCE2ACDE},
+    {"abc,abd->acd", &EinsumPass::HandleABCxABD2ACD},
+    {"ab,cb->ac", &EinsumPass::HandleABxCB2AC},
+    {"abc,acd->abd", &EinsumPass::HandleABCxACD2ABD},
+    {"abc,adc->abd", &EinsumPass::HandleABCxADC2ABD},
+    {"abcd,ced->abce", &EinsumPass::HandleABCDxCED2ABCE},
+    {"abcd,ebcd->bcae", &EinsumPass::HandleABCDxEBCD2BCAE},
+    {"abcd,dabe->cabe", &EinsumPass::HandleABCDxDABE2CABE},
+    {"a,b->ab", &EinsumPass::HandleAxB2AB},
+    {"abcd,aecd->eb", &EinsumPass::HandleABCDxAECD2EB},
+    {"abcd,eb->aecd", &EinsumPass::HandleDynamicABCDxEB2AECD},
+};
+
 void EinsumPass::ResetState()
 {
     // Note: supportL12btBf16_ is NOT reset here - it is a platform-level constant queried
@@ -649,7 +657,7 @@ bool EinsumPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResul
     FUSION_PASS_CHECK(
         PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
         OPS_LOG_D(kPassName.c_str(), "Can't get platformInfo."), return false);
-    supportL12btBf16_ = IsSupportL12BtBf16();
+    supportL12btBf16_ = IsSupportL12BtBf16(platformInfo);
 
     // Check equation attribute
     std::string equation;
@@ -805,7 +813,7 @@ bool EinsumPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResul
     if (isDynamicShape && inEquations.size() == kMaxInputNum && inputDims.size() == kMaxInputNum) {
         std::string normalizedEquation = equation;
         EquationNormalization(normalizedEquation);
-        if (kDynamicPatternSet.find(normalizedEquation) == kDynamicPatternSet.end()) {
+        if (dynamicShapeProcs_.find(normalizedEquation) == dynamicShapeProcs_.end()) {
             // Int32 inputs are forced to dynamic shape in the dynamic fuzz decomposition, so
             // treat their dims as unknown here (aligned with legacy UpdateInputDimDynamic)
             std::vector<std::vector<int64_t>> checkDims = inputDims;
@@ -939,66 +947,12 @@ GraphUniqPtr EinsumPass::Replacement(const std::unique_ptr<MatchResult>& matchRe
         std::string normalizedEquation = equation;
         EquationNormalization(normalizedEquation);
 
-        // Dispatch to specific handler based on normalized equation
-        if (normalizedEquation == "abc,cde->abde") {
-            return HandleDynamicABCxCDE2ABDE(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "abcd,aecd->aceb") {
-            return HandleABCDxAECD2ACEB(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "abcd,adbe->acbe") {
-            return HandleABCDxADBE2ACBE(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "abcd,cde->abe") {
-            return HandleABCDxCDE2ABE(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "abc,cd->abd") {
-            return HandleABCxCD2ABD(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "abc,dc->abd") {
-            return HandleABCxDC2ABD(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "abc,abd->dc") {
-            return HandleABCxABD2DC(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "abc,dec->abde") {
-            return HandleDynamicABCxDEC2ABDE(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "abc,abde->dec") {
-            return HandleDynamicABCxABDE2DEC(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "abcd,aecd->acbe") {
-            return HandleABCDxAECD2ACBE(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "abcd,acbe->aecd") {
-            return HandleABCDxACBE2AECD(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "abcd,ecd->abe") {
-            return HandleABCDxECD2ABE(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "abcd,abe->ecd") {
-            return HandleDynamicABCDxABE2ECD(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "abcd,acbe->adbe") {
-            return HandleABCDxACBE2ADBE(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "abcd,abde->abce") {
-            return HandleABCDxABDE2ABCE(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "abcd,abce->abde") {
-            return HandleABCDxABCE2ABDE(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "abcd,aebd->aebc") {
-            return HandleABCDxAEBD2AEBC(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "abcd,abce->acde") {
-            return HandleABCDxABCE2ACDE(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "abc,abd->acd") {
-            return HandleABCxABD2ACD(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "ab,cb->ac") {
-            return HandleABxCB2AC(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "abc,acd->abd") {
-            return HandleABCxACD2ABD(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "abc,adc->abd") {
-            return HandleABCxADC2ABD(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "abcd,ced->abce") {
-            return HandleABCDxCED2ABCE(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "abcd,ebcd->bcae") {
-            return HandleABCDxEBCD2BCAE(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "abcd,dabe->cabe") {
-            return HandleABCDxDABE2CABE(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "a,b->ab") {
-            return HandleAxB2AB(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "abcd,aecd->eb") {
-            return HandleABCDxAECD2EB(subgraphInputs, matchedNode);
-        } else if (normalizedEquation == "abcd,eb->aecd") {
-            return HandleDynamicABCDxEB2AECD(subgraphInputs, matchedNode);
-        } else {
-            return SplitDynamicFuzzScene(equation, subgraphInputs, matchedNode);
+        // Dispatch to specific handler via the lookup table (same as legacy dynamicShapeProcs_)
+        auto procIter = dynamicShapeProcs_.find(normalizedEquation);
+        if (procIter != dynamicShapeProcs_.end()) {
+            return (this->*(procIter->second))(subgraphInputs, matchedNode);
         }
+        return SplitDynamicFuzzScene(equation, subgraphInputs, matchedNode);
     } else {
         auto result = SplitOpInFuzzScene(equation, subgraphInputs, matchedNode);
         if (result != nullptr) {

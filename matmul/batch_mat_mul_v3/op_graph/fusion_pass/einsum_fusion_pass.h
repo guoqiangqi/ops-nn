@@ -11,6 +11,10 @@
 #ifndef NN_EINSUM_FUSION_PASS_H
 #define NN_EINSUM_FUSION_PASS_H
 
+#include <string>
+#include <unordered_map>
+#include <vector>
+
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "ge/es_graph_builder.h"
 #include "ge/es_tensor_holder.h"
@@ -204,6 +208,11 @@ private:
     // Int32 inputs are forced to dynamic shape in dynamic decomposition
     // (static batchmatmul with int32 input fails to compile, same as legacy behavior)
     std::vector<std::vector<int64_t>> forcedInputDims_;
+
+    // Dispatch table for the 28 specific dynamic equations (same as legacy dynamicShapeProcs_)
+    using ProcFunc = ge::fusion::GraphUniqPtr (EinsumPass::*)(const std::vector<ge::fusion::SubgraphInput>&,
+                                                              const ge::GNode&);
+    static std::unordered_map<std::string, ProcFunc> dynamicShapeProcs_;
 
     void ResetState();
 };
