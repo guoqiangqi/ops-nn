@@ -101,8 +101,6 @@ struct StepDims {
     {
         return CeilDiv(n, c0) * CeilAlign(kk, CUBE_BLOCK) * c0;
     }
-    CH_BOTH uint32_t ATileElems(uint32_t c0) const { return ATileElemsK(k, c0); }
-    CH_BOTH uint32_t BTileElems(uint32_t c0) const { return BTileElemsK(k, c0); }
     CH_BOTH uint32_t L0CElems() const
     {
         return CeilAlign(m, CUBE_BLOCK) * CeilAlign(n, CUBE_BLOCK);
@@ -311,7 +309,6 @@ struct NzLayout {
     }
     // start of column-block kb, in elements
     CH_BOTH uint32_t ColBlock(uint32_t kb) const { return kb * rowsAligned * c0; }
-    CH_BOTH uint32_t NumColBlocks() const { return CeilDiv(cols, c0); }
 };
 
 /* ---------------------------------------------------------------------------------------------
@@ -558,8 +555,6 @@ __aicore__ inline void MmadBias(const AscendC::LocalTensor<TC>& l0c,
     mp.cmatrixInitVal = false;
     mp.unitFlag = 0;
     mp.disableGemv = true;
-    mp.unitFlag = 0;
-    mp.disableGemv = true;
     AscendC::Mmad(l0c, l0a, l0b, bt, mp);
 }
 
@@ -584,8 +579,6 @@ __aicore__ inline void MmadPlain(const AscendC::LocalTensor<TC>& l0c,
     mp.cmatrixInitVal = true;
     mp.unitFlag = 0;
     mp.disableGemv = true;
-    mp.unitFlag = 0;
-    mp.disableGemv = true;
     AscendC::Mmad(l0c, l0a, l0b, mp);
 }
 
@@ -606,8 +599,6 @@ __aicore__ inline void MmadAccum(const AscendC::LocalTensor<TC>& l0c,
     mp.k = k;
     mp.cmatrixSource = false;
     mp.cmatrixInitVal = false;
-    mp.unitFlag = 0;
-    mp.disableGemv = true;
     mp.unitFlag = 0;
     mp.disableGemv = true;
     AscendC::Mmad(l0c, l0a, l0b, mp);
@@ -753,8 +744,6 @@ __aicore__ inline void DrainToF32(const AscendC::LocalTensor<float>& ub,
 struct RowStripe {
     uint32_t base;    // first row of the shared tile that this core owns
     uint32_t count;   // how many rows
-
-    CH_BOTH uint32_t End() const { return base + count; }
 };
 
 /* Rows the drain hands to ONE AIV -- the ALLOCATION bound for that core's UB planes. Distinct
@@ -1122,29 +1111,6 @@ __aicore__ inline void TanhVec(const AscendC::LocalTensor<T>& dst,
  * Gate extraction
  * ------------------------------------------------------------------------------------------- */
 
-/* Pull gate `k`'s [rows, width] plane out of a row-major [rows, gates*width] tile.
- *
- * The drain (CO2Layout::ROW_MAJOR) interleaves the gates within each row, so gate k of row r lives
- * at tile[r*gates*width + k*width]. One strided UB->UB copy per gate makes a whole plane
- * contiguous, after which every downstream op runs at full rows*width width -- `gates` copies
- * instead of `ops*rows` narrow ones.
- *
- * ⚠ Not removable by switching to CO2Layout::NZ, despite gate planes being contiguous there: the
- * accumulator is fp32 (C0 = 8) while the recurrent operand is fp16 (C0 = 16), so the feedback
- * re-blocking grows from 4 copies to 8 and eats the saving exactly. See
- * paradigms/rnn/references/rnn-fractal-layouts-and-cute.md. */
-template <typename T>
-__aicore__ inline void GatherPlane(const AscendC::LocalTensor<T>& dst,
-                                   const AscendC::LocalTensor<T>& tile, uint32_t k,
-                                   uint32_t rows, uint32_t width, uint32_t gates)
-{
-    AscendC::DataCopyParams cp;
-    cp.blockCount = (uint16_t)rows;
-    cp.blockLen = (uint16_t)(width * sizeof(T) / AscendC::ONE_BLK_SIZE);
-    cp.srcStride = (uint16_t)((gates * width - width) * sizeof(T) / AscendC::ONE_BLK_SIZE);
-    cp.dstStride = 0;
-    AscendC::DataCopy(dst, tile[k * width], cp);
-}
 
 /* ---------------------------------------------------------------------------------------------
  * LSTM gate epilogue -- PyTorch order i, f, g, o
@@ -1445,13 +1411,7 @@ __aicore__ inline void PipeWait(event_t id = EVENT_ID0)
 __aicore__ inline void WaitMte2ToMte1() { PipeWait<AscendC::HardEvent::MTE2_MTE1>(); }  // GM->L1 before L1->L0
 __aicore__ inline void WaitMte1ToM()    { PipeWait<AscendC::HardEvent::MTE1_M>(); }     // L1->L0/BT before Mmad
 __aicore__ inline void WaitMToFix()     { PipeWait<AscendC::HardEvent::M_FIX>(); }      // Mmad before the drain
-__aicore__ inline void WaitFixToM()     { PipeWait<AscendC::HardEvent::FIX_M>(); }      // drain read before reusing L0C
-__aicore__ inline void WaitVToMte3()    { PipeWait<AscendC::HardEvent::V_MTE3>(); }     // vector math before UB->GM/L1
 
-/* ⚠ Needed when the cube pushes L1 -> UB (MTE1) and then raises the cross-core flag, which is
- * raised FROM THE FIX PIPE and therefore orders only FIX work. Without this the AIV reads the UB
- * before the MTE1 copy lands -- measured at bad=4035/4096 on exactly that. */
-__aicore__ inline void WaitMte1ToFix()  { PipeWait<AscendC::HardEvent::MTE1_FIX>(); }
 
 /* M-pipe reads (Mmad, incl. the bias table in C2) before the NEXT MTE1 write (SplitA/
  * SplitB / LoadBiasToBT) that reuses the same L0A/L0B/BT bytes. The wave loop reloads
@@ -2295,8 +2255,6 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
 
     const uint32_t nSlabs = L.nSlabs;
     const uint32_t nChunks = ch::CeilDiv(mBlk, L.m);
-    const bool oddH = !odda::RowsAligned(hidReal, sizeof(T));
-    (void)oddH;
 
     for (uint32_t ck = 0; ck < nChunks; ++ck) {
     /* Every chunk is a full independent recurrence over its own rows: seeds, all t
@@ -2830,13 +2788,6 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
  * block_lstm_v2.cpp`, by `ops/a5rnn_blv2.asc` (which launches the BlockLstmV2 entry and only wants
  * fwd::CubeLoop / fwd::VectorLoop). Two TUs in one .so both defining a `__global__` is a hard
  * `multiple definition` link error -- the good kind, but it has to be resolved somewhere. */
-#ifndef FWD_LOOP_NO_ENTRY
-/* The standalone raw <<<>>> entry was REMOVED with the aclnn/probe path: its only consumers
- * were probes that never landed in-tree, and a __global__ in the impl header forces every
- * including TU to define it (or guard with FWD_LOOP_NO_ENTRY, as the op entry does). The op
- * path builds its own entry in block_lstm.cpp. */
-#endif   // FWD_LOOP_NO_ENTRY
-
 /* proj_impl.h -- phase A of BlockLstmV2: the input projection, written by hand.
  *
  *     igates[t, r, :] = x[t, r, :] @ w[0:I, :] + b            for the rows THIS cluster owns
@@ -3303,8 +3254,6 @@ __aicore__ inline void VectorProjectWaves(AscendC::GlobalTensor<float> igGM,
                                     ch::DrainRowsMax(L.mWave, fwd::SPLIT) * L.nTile);
     const uint32_t gw = fwd::GATES * L.hid;
     const uint32_t nSlabs = ch::CeilDiv(L.hid, L.nTile);
-    const ch::RowStripe stripeAll = ch::DrainStripe(L.mWave, fwd::SPLIT,
-                                                    AscendC::GetSubBlockIdx());
     bool last = false;
 
     /* Preamble: the cube's cold-start CubeWaitVec consumes exactly this. Without it the
@@ -3364,7 +3313,6 @@ __aicore__ inline void VectorProjectWaves(AscendC::GlobalTensor<float> igGM,
         }
     }
     AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(igGM);
-    (void)stripeAll;
 }
 
 }   // namespace proj

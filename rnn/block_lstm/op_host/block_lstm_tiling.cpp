@@ -35,15 +35,15 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     if (xs->GetStorageShape().GetDimNum() != 3 || cs->GetStorageShape().GetDimNum() != 2) {
         BLSTM_REFUSE("expected x rank 3 and cs_prev rank 2");
     }
-    const uint32_t T = (uint32_t)xs->GetStorageShape().GetDim(0);
-    const uint32_t B = (uint32_t)xs->GetStorageShape().GetDim(1);
-    const uint32_t I = (uint32_t)xs->GetStorageShape().GetDim(2);
-    const uint32_t H = (uint32_t)cs->GetStorageShape().GetDim(1);
+    const uint32_t T = static_cast<uint32_t>(xs->GetStorageShape().GetDim(0));
+    const uint32_t B = static_cast<uint32_t>(xs->GetStorageShape().GetDim(1));
+    const uint32_t I = static_cast<uint32_t>(xs->GetStorageShape().GetDim(2));
+    const uint32_t H = static_cast<uint32_t>(cs->GetStorageShape().GetDim(1));
     if (T == 0 || B == 0 || I == 0 || H == 0) {
         BLSTM_REFUSE("a zero extent in T / B / I / H");
     }
-    if (ws->GetStorageShape().GetDim(0) != (int64_t)(I + H) ||
-        ws->GetStorageShape().GetDim(1) != (int64_t)(fwd::GATES * H)) {
+    if (ws->GetStorageShape().GetDim(0) != static_cast<int64_t>(I + H) ||
+        ws->GetStorageShape().GetDim(1) != static_cast<int64_t>(fwd::GATES * H)) {
         BLSTM_REFUSE("w is not [I+H, 4H]");
     }
 
@@ -102,12 +102,19 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
                 : denseFmt(d->GetFormat().GetStorageFormat());
             if (!fmtOk) {
                 fprintf(stderr, "[BlockLstm tiling] diag: input %u format=%d (non-dense)\n",
-                        i, (int)d->GetFormat().GetStorageFormat());
+                        i, static_cast<int>(d->GetFormat().GetStorageFormat()));
                 BLSTM_REFUSE("only dense-contiguous formats (ND/NCHW/NHWC) are supported");
             }
             const auto dims = s->GetStorageShape();
             const uint32_t r = dims.GetDimNum();
-            if (i == 3) {                       /* h_prev [B, H] */
+            if (i == 2) {                       /* cs_prev [B, H]: dim0 must match B
+                                                 * (review TK-7 2026-09-15: only rank was
+                                                 * checked before; B' < B reads GM OOB in
+                                                 * the kernel, B' > B silently accepted). */
+                if (r != 2 || dims.GetDim(0) != iB) {
+                    BLSTM_REFUSE("cs_prev must be [B, H]");
+                }
+            } else if (i == 3) {                /* h_prev [B, H] */
                 if (r != 2 || dims.GetDim(0) != iB || dims.GetDim(1) != iH) {
                     BLSTM_REFUSE("h_prev must be [B, H]");
                 }
@@ -193,7 +200,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     if (slm != nullptr && slm->GetShapeSize() >= 1) {
         const int64_t* p = slm->GetData<int64_t>();
         if (p != nullptr) {
-            if (*p < 0 || *p > (int64_t)T) {
+            if (*p < 0 || *p > static_cast<int64_t>(T)) {
                 BLSTM_REFUSE("seq_len_max out of range (must be 0 <= seq_len_max <= T)");
             }
             seqLenMax = (uint32_t)*p;
@@ -371,7 +378,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
      *      The off FIELDS are u64 too, so the only remaining bound is the device
      *      HBM (reported as an allocation failure, not a silent wrap). */
     uint64_t off = 0;
-    td->offPadX = off;   off += (size_t)T * B * padI * dtypeSize;
+    td->offPadX = off;   off += static_cast<size_t>(T * B * padI * dtypeSize);
     /* ⚠ v1.2: the padW / padB regions are only RESERVED when the direct flags can't
      * serve the aligned operand. Under wDirect the kernel reads the user w straight
      * (and never touches padWGM), so reserving the padded copy would waste ~4.30GB
@@ -379,11 +386,11 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
      * competitor serves trivially. Conditional allocation keeps aligned big-H in
      * the u32 envelope; odd shapes (which need the pad) are far below the cap. */
     td->offPadW = off;
-    if (!td->wDirect) { off += (size_t)(padI + padH) * fwd::GATES * padH * dtypeSize; }
+    if (!td->wDirect) { off += static_cast<size_t>(padI + padH) * fwd::GATES * padH * dtypeSize; }
     td->offPadB = off;
-    if (!td->bDirect) { off += (size_t)fwd::GATES * padH * dtypeSize; }
-    td->offIgates = off; off += (size_t)T * B * fwd::GATES * padH * 4;
-    td->offHAll   = off; off += (size_t)(T + 1) * B * padH * dtypeSize;
+    if (!td->bDirect) { off += static_cast<size_t>(fwd::GATES * padH * dtypeSize); }
+    td->offIgates = off; off += static_cast<size_t>(T * B * fwd::GATES * padH * 4);
+    td->offHAll   = off; off += static_cast<size_t>(T + 1) * B * padH * dtypeSize;
     /* ⚠ cAll carry plane is ALWAYS fp32 (fp16 case included): the cell state is
      * stored/reloaded once per timestep on the VECTOR side only, and a fp16
      * round-trip there injects 2x 2^-11 relative error per step that compounds
@@ -391,9 +398,9 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
      * ratio 2.24 over the 2.0 line; the cube never reads cAll so an fp32 plane
      * costs only workspace, not a mixed-dtype mmad). The scatter casts once at
      * the output boundary, identical to today's final quantization. */
-    td->offCAll   = off; off += (size_t)(T + 1) * B * padH * 4;
-    td->offStore  = off; off += (size_t)T * B * fwd::GATES * padH * dtypeSize;
-    td->offCo     = off; off += (size_t)(T + 1) * B * padH * dtypeSize;
+    td->offCAll   = off; off += static_cast<size_t>(T + 1) * B * padH * 4;
+    td->offStore  = off; off += static_cast<size_t>(T * B * fwd::GATES * padH * dtypeSize);
+    td->offCo     = off; off += static_cast<size_t>(T + 1) * B * padH * dtypeSize;
 
     /* v1.2: fields are u64 now -- the only real bound left is the device HBM, which
      * the runtime reports as an allocation failure, not a silent wrap. */
@@ -403,13 +410,13 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     size_t sysWs = 16UL * 1024 * 1024;
     if (context->GetPlatformInfo() != nullptr) {
         auto plat = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-        sysWs = (size_t)plat.GetLibApiWorkSpaceSize();
+        sysWs = static_cast<size_t>(plat.GetLibApiWorkSpaceSize());
     }
     size_t* wsSizes = context->GetWorkspaceSizes(1);
     if (wsSizes == nullptr) {
         BLSTM_REFUSE("the tiling context returned no workspace slot");
     }
-    wsSizes[0] = sysWs + (size_t)off;
+    wsSizes[0] = sysWs + static_cast<size_t>(off);
 
     /* v1.2 storage guard: a genuine memory overrun must be reported HERE, not left
      * to a silent/misleading failure at allocation time. The requested workspace is
@@ -423,9 +430,9 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
             auto plat = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
             plat.GetCoreMemSize(platform_ascendc::CoreMemType::HBM, hbmBytes);
         }
-        const uint64_t want = wsSizes[0] + (uint64_t)((size_t)T * B * I) * dtypeSize +
-                              (uint64_t)((size_t)(I + H) * fwd::GATES * H) * dtypeSize +
-                              (uint64_t)fwd::GATES * H * dtypeSize + 7ull * T * B * H * dtypeSize;
+        const uint64_t want = wsSizes[0] + static_cast<uint64_t>(T) * B * I * dtypeSize +
+                              static_cast<uint64_t>(I + H) * fwd::GATES * H * dtypeSize +
+                              static_cast<uint64_t>(fwd::GATES * H * dtypeSize + 7ull * T * B * H * dtypeSize);
         if (hbmBytes > 0 && want > hbmBytes) {
             BLSTM_REFUSE("workspace + operands exceed the device HBM capacity");
         }

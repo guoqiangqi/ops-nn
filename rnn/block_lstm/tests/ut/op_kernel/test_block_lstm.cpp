@@ -150,14 +150,14 @@ bool FillTiling(int T, int B, int I, int H, bool isFp16, bool usePeephole, bool 
     td->usePeephole = usePeephole ? 1 : 0;
     td->gateOrder = isIcfo ? 1 : 0;
     uint32_t off = 0;
-    td->offPadX = off;   off += (size_t)T * B * padI * dtypeSize;
-    td->offPadW = off;   off += (size_t)(padI + padH) * K_GATES * padH * dtypeSize;
-    td->offPadB = off;   off += (size_t)K_GATES * padH * dtypeSize;
-    td->offIgates = off; off += (size_t)T * B * K_GATES * padH * 4;
-    td->offHAll = off;   off += (size_t)(T + 1) * B * padH * dtypeSize;
-    td->offCAll = off;   off += (size_t)(T + 1) * B * padH * dtypeSize;
-    td->offStore = off;  off += (size_t)T * B * K_GATES * padH * dtypeSize;
-    td->offCo = off;     off += (size_t)(T + 1) * B * padH * dtypeSize;
+    td->offPadX = off;   off += static_cast<size_t>(T * B * padI * dtypeSize);
+    td->offPadW = off;   off += static_cast<size_t>(padI + padH)) * K_GATES * padH * dtypeSize;
+    td->offPadB = off;   off += static_cast<size_t>(K_GATES * padH * dtypeSize);
+    td->offIgates = off; off += static_cast<size_t>(T * B * K_GATES * padH * 4);
+    td->offHAll = off;   off += static_cast<size_t>(T + 1)) * B * padH * dtypeSize;
+    td->offCAll = off;   off += static_cast<size_t>(T + 1)) * B * padH * dtypeSize;
+    td->offStore = off;  off += static_cast<size_t>(T * B * K_GATES * padH * dtypeSize);
+    td->offCo = off;     off += static_cast<size_t>(T + 1)) * B * padH * dtypeSize;
     return true;
 }
 
@@ -166,9 +166,9 @@ void BlockLstmGolden(int T, int B, int I, int H, const float* x, const float* cs
                      const float* wco, const float* b, float forgetBias, float cellClip,
                      bool usePeephole, bool isIcfo, vector<vector<float>>& g)
 {
-    const size_t plane = (size_t)B * H;
+    const size_t plane = static_cast<size_t>(B * H);
     vector<float> h(hPrev, hPrev + plane), c(csPrev, csPrev + plane);
-    g.assign(7, vector<float>((size_t)T * plane, 0.0f));
+    g.assign(7, vector<float>(static_cast<size_t>(T * plane), 0.0f));
     /* h feedback uses a per-(t,b) SNAPSHOT of the previous h row: all four
      * gates must consume h_{t-1} only. Writing h in place mid-row lets gate
      * hh see already-updated h at columns < hh (read-after-write hazard; the
@@ -178,23 +178,23 @@ void BlockLstmGolden(int T, int B, int I, int H, const float* x, const float* cs
     for (int t = 0; t < T; ++t) {
         for (int bb = 0; bb < B; ++bb) {
             for (int j = 0; j < H; ++j) {
-                hRow[j] = h[(size_t)bb * H + j];
+                hRow[j] = h[static_cast<size_t>(bb * H + j)];
             }
             for (int hh = 0; hh < H; ++hh) {
                 float ig = 0.f, fg = 0.f, cg = 0.f, og = 0.f;
                 for (int j = 0; j < I; ++j) {
-                    const float xv = x[((size_t)t * B + bb) * I + j];
-                    ig += xv * w[(size_t)j * 4 * H + hh];
-                    fg += xv * w[(size_t)j * 4 * H + H + hh];
-                    cg += xv * w[(size_t)j * 4 * H + 2 * H + hh];
-                    og += xv * w[(size_t)j * 4 * H + 3 * H + hh];
+                    const float xv = x[(static_cast<size_t>(t * B + bb)) * I + j];
+                    ig += xv * w[static_cast<size_t>(j * 4 * H + hh)];
+                    fg += xv * w[static_cast<size_t>(j * 4 * H + H + hh)];
+                    cg += xv * w[static_cast<size_t>(j * 4 * H + 2 * H + hh)];
+                    og += xv * w[static_cast<size_t>(j * 4 * H + 3 * H + hh)];
                 }
                 for (int j = 0; j < H; ++j) {
                     const float hv = hRow[j];
-                    ig += hv * w[((size_t)I + j) * 4 * H + hh];
-                    fg += hv * w[((size_t)I + j) * 4 * H + H + hh];
-                    cg += hv * w[((size_t)I + j) * 4 * H + 2 * H + hh];
-                    og += hv * w[((size_t)I + j) * 4 * H + 3 * H + hh];
+                    ig += hv * w[(static_cast<size_t>(I + j)) * 4 * H + hh];
+                    fg += hv * w[(static_cast<size_t>(I + j)) * 4 * H + H + hh];
+                    cg += hv * w[(static_cast<size_t>(I + j)) * 4 * H + 2 * H + hh];
+                    og += hv * w[(static_cast<size_t>(I + j)) * 4 * H + 3 * H + hh];
                 }
                 if (isIcfo) {
                     std::swap(fg, cg);
@@ -204,13 +204,13 @@ void BlockLstmGolden(int T, int B, int I, int H, const float* x, const float* cs
                 cg += b[2 * H + hh];
                 og += b[3 * H + hh];
                 if (usePeephole) {
-                    ig += wci[hh] * c[(size_t)bb * H + hh];
-                    fg += wcf[hh] * c[(size_t)bb * H + hh];
+                    ig += wci[hh] * c[static_cast<size_t>(bb * H + hh)];
+                    fg += wcf[hh] * c[static_cast<size_t>(bb * H + hh)];
                 }
                 const float iv = 1.0f / (1.0f + std::exp(-ig));
                 const float fv = 1.0f / (1.0f + std::exp(-fg));
                 const float cv = std::tanh(cg);
-                float cn = fv * c[(size_t)bb * H + hh] + iv * cv;
+                float cn = fv * c[static_cast<size_t>(bb * H + hh)] + iv * cv;
                 if (cellClip > 0.0f) {
                     cn = std::min(std::max(cn, -cellClip), cellClip);
                 }
@@ -221,14 +221,14 @@ void BlockLstmGolden(int T, int B, int I, int H, const float* x, const float* cs
                 const float ov = 1.0f / (1.0f + std::exp(-go));
                 const float cov = std::tanh(cn);
                 const float hv2 = ov * cov;
-                const size_t off = ((size_t)t * B + bb) * H + hh;
+                const size_t off = (static_cast<size_t>(t * B + bb)) * H + hh;
                 g[0][off] = iv; g[1][off] = cn; g[2][off] = fv; g[3][off] = ov;
                 g[4][off] = cv; g[5][off] = cov; g[6][off] = hv2;
-                c[(size_t)bb * H + hh] = cn;
+                c[static_cast<size_t>(bb * H + hh)] = cn;
                 hNewRow[hh] = hv2;
             }
             for (int j = 0; j < H; ++j) {
-                h[(size_t)bb * H + j] = hNewRow[j];
+                h[static_cast<size_t>(bb * H + j)] = hNewRow[j];
             }
         }
     }
@@ -263,26 +263,26 @@ static void RunBlockLstmCase(int T, int B, int I, int H, bool isFp16, float forg
         << "UT tiling replica refused the shape";
 
     const uint32_t dtypeSize = isFp16 ? 2 : 4;
-    uint64_t wsUser = (uint64_t)T * B * td.padI * dtypeSize;
-    wsUser += (uint64_t)(td.padI + td.padH) * K_GATES * td.padH * dtypeSize;
-    wsUser += (uint64_t)K_GATES * td.padH * dtypeSize;
-    wsUser += (uint64_t)T * B * K_GATES * td.padH * 4;
-    wsUser += (uint64_t)(T + 1) * B * td.padH * dtypeSize * 3;
-    wsUser += (uint64_t)T * B * K_GATES * td.padH * dtypeSize;
+    uint64_t wsUser = static_cast<uint64_t>(T * B * td.padI * dtypeSize);
+    wsUser += static_cast<uint64_t>(td.padI + td.padH)) * K_GATES * td.padH * dtypeSize;
+    wsUser += static_cast<uint64_t>(K_GATES * td.padH * dtypeSize);
+    wsUser += static_cast<uint64_t>(T * B * K_GATES * td.padH * 4);
+    wsUser += static_cast<uint64_t>(T + 1)) * B * td.padH * dtypeSize * 3;
+    wsUser += static_cast<uint64_t>(T * B * K_GATES * td.padH * dtypeSize);
     const uint64_t wsTotal = wsUser + 64ull * 1024 * 1024;
 
-    const size_t nIn = (size_t)T * B * I + 2 * B * H + (size_t)(I + H) * 4 * H + 3 * H + 4 * H;
-    const size_t planeTBH = (size_t)T * B * H;
+    const size_t nIn = (size_t)T * B * I + 2 * B * H + static_cast<size_t>(I + H)) * 4 * H + 3 * H + 4 * H;
+    const size_t planeTBH = static_cast<size_t>(T * B * H);
     vector<float> inF(nIn);
     unsigned int seed = 42u;
     auto rnd = [&seed]() { seed = seed * 1664525u + 1013904223u; return (seed >> 8) / 16777216.0f - 0.5f; };
     for (auto& v : inF) { v = rnd(); }
 
     const float* xF = inF.data();
-    const float* csF = xF + (size_t)T * B * I;
-    const float* hF = csF + (size_t)B * H;
-    const float* wF = hF + (size_t)B * H;
-    const float* wciF = wF + (size_t)(I + H) * 4 * H;
+    const float* csF = xF + static_cast<size_t>(T * B * I);
+    const float* hF = csF + static_cast<size_t>(B * H);
+    const float* wF = hF + static_cast<size_t>(B * H);
+    const float* wciF = wF + static_cast<size_t>(I + H)) * 4 * H;
     const float* wcfF = wciF + H;
     const float* wcoF = wcfF + H;
     const float* bF = wcoF + H;
@@ -292,10 +292,10 @@ static void RunBlockLstmCase(int T, int B, int I, int H, bool isFp16, float forg
 
     auto alloc = [dtypeSize](size_t n) { return (uint8_t*)AscendC::GmAlloc(n * dtypeSize); };
     uint8_t* slmGM = (uint8_t*)AscendC::GmAlloc(sizeof(int64_t));
-    uint8_t* xGM = alloc((size_t)T * B * I);
-    uint8_t* csGM = alloc((size_t)B * H);
-    uint8_t* hGM = alloc((size_t)B * H);
-    uint8_t* wGM = alloc((size_t)(I + H) * 4 * H);
+    uint8_t* xGM = alloc(static_cast<size_t>(T * B * I);
+    uint8_t* csGM = alloc(static_cast<size_t>(B * H);
+    uint8_t* hGM = alloc(static_cast<size_t>(B * H);
+    uint8_t* wGM = alloc(static_cast<size_t>(I + H)) * 4 * H);
     uint8_t* wciGM = alloc(H);
     uint8_t* wcfGM = alloc(H);
     uint8_t* wcoGM = alloc(H);
@@ -315,15 +315,15 @@ static void RunBlockLstmCase(int T, int B, int I, int H, bool isFp16, float forg
             memcpy(dst, src, n * 4);
         }
     };
-    putF(xGM, xF, (size_t)T * B * I);
-    putF(csGM, csF, (size_t)B * H);
-    putF(hGM, hF, (size_t)B * H);
-    putF(wGM, wF, (size_t)(I + H) * 4 * H);
+    putF(xGM, xF, static_cast<size_t>(T * B * I);
+    putF(csGM, csF, static_cast<size_t>(B * H);
+    putF(hGM, hF, static_cast<size_t>(B * H);
+    putF(wGM, wF, static_cast<size_t>(I + H)) * 4 * H);
     putF(wciGM, wciF, H);
     putF(wcfGM, wcfF, H);
     putF(wcoGM, wcoF, H);
     putF(bGM, bF, 4 * H);
-    const int64_t slmVal = (int64_t)T;
+    const int64_t slmVal = static_cast<int64_t>(T);
     memcpy(slmGM, &slmVal, sizeof(slmVal));
     memcpy(tilingGM, &td, sizeof(td));
 

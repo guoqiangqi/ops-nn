@@ -53,35 +53,6 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
                                      const fwd::Layout& L, uint32_t seqLenMax,
                                      uint32_t hidReal, uint32_t blockDim);
 
-/* GM <-> UB with a REAL (non-C0-aligned) element count, aligned row bases only. */
-template <typename T>
-__aicore__ inline void CopyGmReal(AscendC::GlobalTensor<T> gm,
-                                  const AscendC::LocalTensor<T>& ub, uint32_t n)
-{
-    AscendC::DataCopyExtParams p;
-    p.blockCount = 1;
-    p.blockLen = n * sizeof(T);
-    p.srcStride = 0;
-    p.dstStride = 0;
-    AscendC::DataCopyPad(gm, ub, p);
-}
-
-/* Rows of a PADDED UB plane ([rows, hid]) out to REAL-H GM rows, aligned bases only. */
-template <typename T>
-__aicore__ inline void CopyRowsReal(AscendC::GlobalTensor<T> gm,
-                                    const AscendC::LocalTensor<T>& ub, uint32_t rows,
-                                    uint32_t hid, uint32_t hidReal)
-{
-    AscendC::DataCopyExtParams p;
-    p.blockCount = 1;
-    p.blockLen = hidReal * sizeof(T);
-    p.srcStride = 0;
-    p.dstStride = 0;
-    for (uint32_t r = 0; r < rows; ++r) {
-        AscendC::DataCopyPad(gm[r * hidReal], ub[r * hid], p);
-    }
-}
-
 /* Phase 0: restage x [T,B,I] -> ws[offPadX] as [T,B,padI], w [I+H,4H] -> ws[offPadW] as
  * [padI+padH, 4*padH], b [4H] -> ws[offPadB] as [4*padH], all tails ZERO-filled.
  *
@@ -490,11 +461,11 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
     /* ODD-H: global segment scatter. */
     const uint32_t rowB = hidReal * esz;
     const uint32_t totalB = rowsAll * rowB;
-    const uint32_t segs = (totalB + 31) / 32;
+    const uint32_t segs = (totalB + odda::BLK - 1) / odda::BLK;
 
     for (uint32_t k = workerId; k < segs; k += workers) {
-        const uint32_t s = k * 32;
-        uint32_t len = 32;
+        const uint32_t s = k * odda::BLK;
+        uint32_t len = odda::BLK;
         if (s + len > totalB) {
             len = totalB - s;
         }

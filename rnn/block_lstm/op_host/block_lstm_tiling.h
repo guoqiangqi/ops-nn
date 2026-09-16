@@ -28,7 +28,6 @@
  * cube_helper.h instead.
  */
 
-#include <cstdint>
 
 #ifndef CH_NAMESPACE_DEFINED
 #define CH_NAMESPACE_DEFINED
@@ -328,7 +327,6 @@ struct SlabLayout {
  * \file block_lstm_tiling.h
  * \brief TilingData for unified BlockLSTM (V1+V2) -- forward, fp32, Ascend 950PR (dav_3510).
  */
-#include <cstdint>
 
 struct BlockLstmTilingData {
     uint32_t batch;        // B
