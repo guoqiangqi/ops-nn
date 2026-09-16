@@ -51,6 +51,11 @@ constexpr uint32_t INDEX_ELEVEN = 11;
 
 using computeType = float;
 
+// Divisor register element type: float when divisorOverride is used (int64 attr casted to float at
+// tilingData extraction, same rounding as torch), int32_t for the per-window pool size path.
+template <const uint32_t HAS_DIVISOR>
+using DivisorT = std::conditional_t<HAS_DIVISOR == 1, float, int32_t>;
+
 constexpr AscendC::MicroAPI::CastTrait castTraitT1ComputeType = {
     AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING,
     AscendC::RoundMode::UNKNOWN};
@@ -103,14 +108,16 @@ __aicore__ inline void ComputeDivisor1D(MicroAPI::RegTensor<int32_t>& divisorAxi
 }
 
 // 3D divisor: D*H*W pool size, optionally dynamic per element (COUNT_PAD / IS_CHECK_RANGE).
+// When HAS_DIVISOR == 1, DIV_T is float and divisorReg carries the divisorOverride casted from int64
+// at tilingData extraction; otherwise DIV_T is int32_t and divisorReg carries the pool size.
 template <typename T, const MicroAPI::RegTrait& Trait, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE,
-          const uint32_t COUNT_PAD>
-__aicore__ inline void GenDivisor3D(MicroAPI::RegTensor<int32_t>& divisorReg, MicroAPI::RegTensor<T, Trait>& outDStart,
+          const uint32_t COUNT_PAD, typename DIV_T>
+__aicore__ inline void GenDivisor3D(MicroAPI::RegTensor<DIV_T>& divisorReg, MicroAPI::RegTensor<T, Trait>& outDStart,
                                     MicroAPI::RegTensor<T, Trait>& outHStart, MicroAPI::RegTensor<T, Trait>& outWStart,
                                     MicroAPI::RegTensor<T, Trait>& zeroConstRegT, int32_t dOutput, int32_t hOutput,
                                     int32_t wOutput, uint16_t padD, uint16_t padH, uint16_t padW, uint16_t padBackD,
                                     uint16_t padDownH, uint16_t padRightW, uint16_t kD, uint16_t kH, uint16_t kW,
-                                    int32_t divisorOverride, uint32_t count)
+                                    float divisorOverride, uint32_t count)
 {
     if constexpr (HAS_DIVISOR == 1) {
         AscendC::MicroAPI::Duplicate(divisorReg, divisorOverride);
@@ -201,9 +208,10 @@ __aicore__ inline void FilterMask3D(MicroAPI::MaskReg& preg, MicroAPI::RegTensor
 }
 
 // 3D gradient scatter accumulate: gradReg / divisor adds into yAddr at scatterIndexReg.
-template <typename T>
+// DIV_T is float when the uniform divisorOverride is used, int32_t for the per-window pool size.
+template <typename T, typename DIV_T>
 __aicore__ inline void GradientAcc(__local_mem__ computeType* yAddr, MicroAPI::RegTensor<computeType>& gradReg,
-                                   MicroAPI::RegTensor<T>& scatterIndexReg, MicroAPI::RegTensor<int32_t>& divisorReg,
+                                   MicroAPI::RegTensor<T>& scatterIndexReg, MicroAPI::RegTensor<DIV_T>& divisorReg,
                                    MicroAPI::MaskReg& pregRes)
 {
     AscendC::MicroAPI::RegTensor<computeType> scatterAccResReg;
@@ -211,9 +219,12 @@ __aicore__ inline void GradientAcc(__local_mem__ computeType* yAddr, MicroAPI::R
     AscendC::MicroAPI::RegTensor<computeType> divisorResReg;
     AscendC::MicroAPI::DataCopyGather(scatterAccResReg, yAddr, (AscendC::MicroAPI::RegTensor<uint32_t>&)scatterIndexReg,
                                       pregRes);
-    AscendC::MicroAPI::Cast<computeType, int32_t, castTraitI32F32>(divisorCastReg, divisorReg, pregRes);
-
-    AscendC::MicroAPI::Div<computeType, &divHighPrecisionMode>(divisorResReg, gradReg, divisorCastReg, pregRes);
+    if constexpr (std::is_same<DIV_T, float>::value) {
+        AscendC::MicroAPI::Div<computeType, &divHighPrecisionMode>(divisorResReg, gradReg, divisorReg, pregRes);
+    } else {
+        AscendC::MicroAPI::Cast<computeType, int32_t, castTraitI32F32>(divisorCastReg, divisorReg, pregRes);
+        AscendC::MicroAPI::Div<computeType, &divHighPrecisionMode>(divisorResReg, gradReg, divisorCastReg, pregRes);
+    }
     AscendC::MicroAPI::Add(scatterAccResReg, scatterAccResReg, divisorResReg, pregRes);
     AscendC::MicroAPI::DataCopyScatter(yAddr, scatterAccResReg,
                                        (AscendC::MicroAPI::RegTensor<uint32_t>&)scatterIndexReg, pregRes);
