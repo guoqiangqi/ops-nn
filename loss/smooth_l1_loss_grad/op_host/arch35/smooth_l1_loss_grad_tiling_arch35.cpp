@@ -286,9 +286,16 @@ static ge::graphStatus SmoothL1LossGradTilingFunc(gert::TilingContext* context)
     }
 
     // 4. 多核 + UB 切分
+    OP_CHECK_IF(
+        ubSize <= static_cast<uint64_t>(ALIGN_256),
+        OP_LOGE(context, "SmoothL1LossGrad: UB size %lu is too small, must be greater than %ld", ubSize, ALIGN_256),
+        return ge::GRAPH_FAILED);
     int64_t coreNum, blockFormer, blockNum, blockTail, ubFormer;
     ComputeTilingParams(totalLength, dataType, ubSize, availableCoreNum, &coreNum, &blockFormer, &blockNum, &blockTail,
                         &ubFormer);
+    OP_CHECK_IF(ubFormer <= 0,
+                OP_LOGE(context, "SmoothL1LossGrad: available UB cannot hold one aligned tile, ubSize=%lu", ubSize),
+                return ge::GRAPH_FAILED);
 
     // 5. 填充 TilingData + BlockDim + TilingKey
     tiling->coreNum = static_cast<int32_t>(coreNum);
