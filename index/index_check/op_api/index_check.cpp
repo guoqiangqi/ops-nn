@@ -29,18 +29,23 @@ namespace l0op {
 
 OP_TYPE_REGISTER(IndexCheck);
 
-constexpr uint64_t MAX_DIM_LEN = 8;
-static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT64,
-                                                                              op::DataType::DT_INT32};
+constexpr uint64_t MAX_TENSOR_NUM = 8;
+static const std::initializer_list<op::DataType> aicoreDtypeSupportList = {op::DataType::DT_INT64,
+                                                                           op::DataType::DT_INT32};
 
 static bool IsAiCoreSupport(const aclTensorList* indices)
 {
     op::DataType firstDtype = op::DataType::DT_UNDEFINED;
     for (size_t i = 0; i < indices->Size(); i++) {
-        auto dtype = (*indices)[i]->GetDataType();
-        if (!CheckType(dtype, AICORE_DTYPE_SUPPORT_LIST)) {
+        const aclTensor* tensor = (*indices)[i];
+        if (tensor == nullptr) {
+            OP_LOGW("indices[%zu] is null, skip IndexCheck.", i);
+            return false;
+        }
+        auto dtype = tensor->GetDataType();
+        if (!CheckType(dtype, aicoreDtypeSupportList)) {
             OP_LOGW("Tensor indices not implemented for %s, should be in dtype support list %s.",
-                    op::ToString(dtype).GetString(), op::ToString(AICORE_DTYPE_SUPPORT_LIST).GetString());
+                    op::ToString(dtype).GetString(), op::ToString(aicoreDtypeSupportList).GetString());
             return false;
         }
         if (i == 0) {
@@ -56,10 +61,14 @@ static bool IsAiCoreSupport(const aclTensorList* indices)
 
 void IndexCheck(const aclTensor* bounds, const aclTensorList* indices, aclOpExecutor* executor)
 {
+    if (bounds == nullptr || indices == nullptr) {
+        OP_LOGW("IndexCheck received null input, skip.");
+        return;
+    }
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     if (socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93 &&
         !Ops::NN::AclnnUtil::IsRegbase()) {
-        OP_LOGD("IndexCheck only support ASCEND910B, ASCEND910_93 and ASCEND950, skip.");
+        OP_LOGD("IndexCheck only supports ASCEND910B, ASCEND910_93 and ASCEND950, skip.");
         return;
     }
 
@@ -75,7 +84,7 @@ void IndexCheck(const aclTensor* bounds, const aclTensorList* indices, aclOpExec
     }
 
     if (indices->Size() == 0) {
-        OP_LOGD("available indices is empty, skip IndexCheck.");
+        OP_LOGD("available indices are empty, skip IndexCheck.");
         return;
     }
 
@@ -84,8 +93,9 @@ void IndexCheck(const aclTensor* bounds, const aclTensorList* indices, aclOpExec
         return;
     }
 
-    if (indices->Size() > MAX_DIM_LEN) {
-        OP_LOGW("indices tensor num %zu exceeds max, skip IndexCheck.", indices->Size());
+    if (indices->Size() > MAX_TENSOR_NUM) {
+        OP_LOGW("indices tensor num %zu exceeds max %zu, skip IndexCheck.", indices->Size(),
+                static_cast<size_t>(MAX_TENSOR_NUM));
         return;
     }
 
