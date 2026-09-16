@@ -41,8 +41,7 @@ struct AbstractLength {
     int64_t value = 0;
 };
 
-template <typename ContextT>
-static ge::graphStatus GetOutputSize(ContextT* context, int64_t& outputSize)
+static ge::graphStatus GetOutputSize(gert::InferShapeContext* context, int64_t& outputSize)
 {
     if (context == nullptr) {
         OP_LOGE(OP_NAME, "infer context is nullptr");
@@ -50,7 +49,7 @@ static ge::graphStatus GetOutputSize(ContextT* context, int64_t& outputSize)
     }
     const auto* attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const int64_t* outputSizePtr = attrs->template GetAttrPointer<int64_t>(OUTPUT_SIZE_ATTR);
+    const int64_t* outputSizePtr = attrs->GetAttrPointer<int64_t>(OUTPUT_SIZE_ATTR);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputSizePtr);
     if (*outputSizePtr < 0 || *outputSizePtr > std::numeric_limits<int32_t>::max()) {
         OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "output_size", std::to_string(*outputSizePtr).c_str(),
@@ -180,29 +179,7 @@ static ge::graphStatus InferShapeExpandIntoJaggedPermute(gert::InferShapeContext
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferShapeRangeExpandIntoJaggedPermute(gert::InferShapeRangeContext* context)
-{
-    int64_t outputSize = 0;
-    const ge::graphStatus status = GetOutputSize(context, outputSize);
-    if (status != ge::GRAPH_SUCCESS) {
-        return status;
-    }
-    auto* outputRange = context->GetOutputShapeRange(OUTPUT_PERMUTE_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outputRange);
-    auto* minShape = outputRange->GetMin();
-    auto* maxShape = outputRange->GetMax();
-    OP_CHECK_NULL_WITH_CONTEXT(context, minShape);
-    OP_CHECK_NULL_WITH_CONTEXT(context, maxShape);
-    minShape->SetDimNum(1);
-    minShape->SetDim(0, outputSize);
-    maxShape->SetDimNum(1);
-    maxShape->SetDim(0, outputSize);
-    return ge::GRAPH_SUCCESS;
-}
-
 } // namespace
 
-IMPL_OP_INFERSHAPE(ExpandIntoJaggedPermute)
-    .InferShape(InferShapeExpandIntoJaggedPermute)
-    .InferShapeRange(InferShapeRangeExpandIntoJaggedPermute);
+IMPL_OP_INFERSHAPE(ExpandIntoJaggedPermute).InferShape(InferShapeExpandIntoJaggedPermute);
 } // namespace ops
