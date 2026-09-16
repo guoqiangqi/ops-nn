@@ -300,9 +300,9 @@ __aicore__ inline void KthValueMergeSortOneCore<T, CONVERT_TYPE, isSort32SmallAx
     }
     // MergeSort sorts sign-flipped ascending keys. Flip before Sort/Sort32 and flip back after Extract.
     FlipSignBit(xSortLocal, 0, alignSize_ * rowNum);
-    // Kthvalue needs only the Sort32-sized block containing k, including its original indices.
+    // Batched int16 selects k directly; the single-row fallback extracts its Sort32 block.
     constexpr bool compactExtract = !EnableMedian && IsSameType<T, int16_t>::value;
-    uint32_t outputStride = compactExtract ? DEALING_SORT_NUM_ONCE : alignSize_;
+    uint32_t outputStride = compactExtract ? (mergeBatchRows_ > 1U ? 1U : DEALING_SORT_NUM_ONCE) : alignSize_;
     // Batch Sort32 and merge-level barriers, while each MergeStage remains confined to one row.
     if (compactExtract && mergeBatchRows_ > 1U) {
         for (uint32_t first = 0; first < rowNum; first += mergeBatchRows_) {
@@ -324,11 +324,30 @@ __aicore__ inline void KthValueMergeSortOneCore<T, CONVERT_TYPE, isSort32SmallAx
                 inPing = !inPing;
             }
             LocalTensor<CONVERT_TYPE> proposal = inPing ? sortedLocal : sortTmp;
-            for (uint32_t row = 0; row < rows; ++row) {
-                uint32_t src = row * alignSize_ + kthIndex_ / DEALING_SORT_NUM_ONCE * DEALING_SORT_NUM_ONCE;
-                uint32_t dst = (first + row) * outputStride;
-                Extract(sortedValueCast[dst], sortedIndexLocal[dst], proposal[GetSortOffset<CONVERT_TYPE>(src)], 1);
+            __ubuf__ uint32_t* packed = (__ubuf__ uint32_t*)proposal.GetPhyAddr();
+            __ubuf__ uint32_t* valueOut = (__ubuf__ uint32_t*)sortedValueCast.GetPhyAddr() + first * outputStride;
+            __ubuf__ uint32_t* indexOut = (__ubuf__ uint32_t*)sortedIndexLocal.GetPhyAddr() + first * outputStride;
+            // Each FP32 proposal stores the value followed by its original B32 index.
+            // Gather only k, keeping one result per row instead of extracting a Sort32 block.
+            constexpr uint32_t proposalWords = SORT_STRUCT_BYTES / sizeof(uint32_t);
+            constexpr uint32_t proposalIndexWord = 1U;
+            static_assert(KTH_INT16_MERGE_BATCH_ROWS <= Ops::Base::GetVRegSize() / sizeof(uint32_t));
+            uint32_t proposalStride = alignSize_ * proposalWords;
+            uint32_t selected = kthIndex_ * proposalWords;
+            __VEC_SCOPE__
+            {
+                Reg::RegTensor<uint32_t> lanes, srcIdx, values, indices;
+                Reg::MaskReg mask = Reg::UpdateMask<uint32_t>(rows);
+                Reg::Arange((Reg::RegTensor<int32_t>&)lanes, 0);
+                Reg::Muls(srcIdx, lanes, proposalStride, mask);
+                Reg::Adds(srcIdx, srcIdx, selected, mask);
+                Reg::Gather(values, packed, srcIdx, mask);
+                Reg::Adds(srcIdx, srcIdx, proposalIndexWord, mask);
+                Reg::Gather(indices, packed, srcIdx, mask);
+                Reg::StoreAlign(valueOut, values, mask);
+                Reg::StoreAlign(indexOut, indices, mask);
             }
+            PipeBarrier<PIPE_V>();
         }
     } else {
         for (uint32_t row = 0, offset = 0; row < rowNum; ++row, offset += alignSize_) {
@@ -357,8 +376,8 @@ __aicore__ inline void KthValueMergeSortOneCore<T, CONVERT_TYPE, isSort32SmallAx
     LocalTensor<uint32_t> sortedIndexLocal = outIndexQueue_.DeQue<uint32_t>();
 
     constexpr bool compactExtract = !EnableMedian && IsSameType<T, int16_t>::value;
-    uint32_t outputStride = compactExtract ? DEALING_SORT_NUM_ONCE : alignSize_;
-    uint32_t outputK = compactExtract ? kthIndex_ % DEALING_SORT_NUM_ONCE : kthIndex_;
+    uint32_t outputStride = compactExtract ? (mergeBatchRows_ > 1U ? 1U : DEALING_SORT_NUM_ONCE) : alignSize_;
+    uint32_t outputK = compactExtract ? (mergeBatchRows_ > 1U ? 0U : kthIndex_ % DEALING_SORT_NUM_ONCE) : kthIndex_;
     constexpr uint32_t gatherLanes = Ops::Base::GetVRegSize() / sizeof(uint32_t);
     constexpr uint32_t minGatherRows = 8U;
     constexpr uint32_t maxGatherStride = std::numeric_limits<uint16_t>::max() / gatherLanes;
