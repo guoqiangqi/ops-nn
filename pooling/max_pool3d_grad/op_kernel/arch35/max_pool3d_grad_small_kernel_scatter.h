@@ -701,8 +701,27 @@ __aicore__ inline void DoSingleNCNdhwcFastDiv(
     AscendC::Reg::MaskReg pregT1 = AscendC::Reg::UpdateMask<T1>(maskT1);
     AscendC::Reg::MaskReg pregT2 = GenT2Mask<T2>(maskT2);
 
-    GetConCurrentInput<T1, T2>(argmaxReg, gradReg, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, pregT1,
-                               pregT2);
+    // ===== 掩码域修复: (32,64)开区间部分掩码 × gather =====
+    // 硅上实证(00072): mask=48 垃圾 / mask=16,64 正确; 库内无此组合先例
+    // (NCDHW主循环恒满64, avg_pool3d_grad NDHWC用连续读不走gather)
+    // 机理: 非活跃lane的模式索引越界(读池外) + 部分掩码在b16打包/u32直gather
+    // 域的解释差异 → 活跃lane读到垃圾grad散到正确argmax位置
+    // 修法: 非活跃lane索引钳0(读grad[0]/argmax[0]安全内存) + gather满掩码;
+    // 垃圾值被 FilterMask3D/GradientAcc 的 int32 部分掩码拦截(实证可靠)
+    // 性能: 每次 Do* 调用 +2 条 Select(约20条向量操作的内循环) ≈ e2e 3-5%
+    {
+        AscendC::Reg::RegTensor<uint32_t> zeroIdxReg;
+        AscendC::Reg::Duplicate(zeroIdxReg, uint32_t(0));
+        AscendC::Reg::MaskReg pregClamp = AscendC::Reg::UpdateMask<uint32_t>(argmaxMaskCount);
+        AscendC::Reg::Select((AscendC::Reg::RegTensor<uint32_t>&)parallelRegIndex,
+                             (AscendC::Reg::RegTensor<uint32_t>&)parallelRegIndex, zeroIdxReg, pregClamp);
+        AscendC::Reg::Select((AscendC::Reg::RegTensor<uint32_t>&)parallelRegGrad,
+                             (AscendC::Reg::RegTensor<uint32_t>&)parallelRegGrad, zeroIdxReg, pregClamp);
+    }
+    AscendC::Reg::MaskReg pregT1All = AscendC::Reg::CreateMask<T1, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::MaskReg pregT2All = AscendC::Reg::CreateMask<T2, AscendC::Reg::MaskPattern::ALL>();
+    GetConCurrentInput<T1, T2>(argmaxReg, gradReg, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, pregT1All,
+                               pregT2All);
     IndexConvNdhwcFastDiv<0>(argmaxReg, dTmpReg, hTmpReg, wTmpReg, magicHWReg, shiftHW, magicWReg, shiftW,
                              dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned, cIncReg);
     if constexpr (std::is_same<T2, int32_t>::value) {
@@ -744,8 +763,27 @@ __aicore__ inline void DoMulNCNdhwcFastDiv(
     uint32_t maskT2 = argmaxMaskCount;
     AscendC::Reg::MaskReg pregT1 = AscendC::Reg::UpdateMask<T1>(maskT1);
     AscendC::Reg::MaskReg pregT2 = GenT2Mask<T2>(maskT2);
-    GetConCurrentInput<T1, T2>(argmaxReg, gradReg, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, pregT1,
-                               pregT2);
+    // ===== 掩码域修复: (32,64)开区间部分掩码 × gather =====
+    // 硅上实证(00072): mask=48 垃圾 / mask=16,64 正确; 库内无此组合先例
+    // (NCDHW主循环恒满64, avg_pool3d_grad NDHWC用连续读不走gather)
+    // 机理: 非活跃lane的模式索引越界(读池外) + 部分掩码在b16打包/u32直gather
+    // 域的解释差异 → 活跃lane读到垃圾grad散到正确argmax位置
+    // 修法: 非活跃lane索引钳0(读grad[0]/argmax[0]安全内存) + gather满掩码;
+    // 垃圾值被 FilterMask3D/GradientAcc 的 int32 部分掩码拦截(实证可靠)
+    // 性能: 每次 Do* 调用 +2 条 Select(约20条向量操作的内循环) ≈ e2e 3-5%
+    {
+        AscendC::Reg::RegTensor<uint32_t> zeroIdxReg;
+        AscendC::Reg::Duplicate(zeroIdxReg, uint32_t(0));
+        AscendC::Reg::MaskReg pregClamp = AscendC::Reg::UpdateMask<uint32_t>(argmaxMaskCount);
+        AscendC::Reg::Select((AscendC::Reg::RegTensor<uint32_t>&)parallelRegIndex,
+                             (AscendC::Reg::RegTensor<uint32_t>&)parallelRegIndex, zeroIdxReg, pregClamp);
+        AscendC::Reg::Select((AscendC::Reg::RegTensor<uint32_t>&)parallelRegGrad,
+                             (AscendC::Reg::RegTensor<uint32_t>&)parallelRegGrad, zeroIdxReg, pregClamp);
+    }
+    AscendC::Reg::MaskReg pregT1All = AscendC::Reg::CreateMask<T1, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::MaskReg pregT2All = AscendC::Reg::CreateMask<T2, AscendC::Reg::MaskPattern::ALL>();
+    GetConCurrentInput<T1, T2>(argmaxReg, gradReg, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, pregT1All,
+                               pregT2All);
 
     // NDHWC: cIncReg = Arange(0), 需取模 cOutputActual 得到实际 C 索引
     Reg::RegTensor<int32_t> cIdxReg;

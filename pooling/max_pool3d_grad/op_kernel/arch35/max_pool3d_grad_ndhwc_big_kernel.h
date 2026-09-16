@@ -1680,7 +1680,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
             // 探针(00072定位): 48-lane 部分掩码 × u16打包gather 交互对照 ——
             // true = H-full 拆成逐 h-group 的 16-lane op(掩码宽度对照实验);
             // false = 原始 48-lane 单发。两者偏移语义等价, 仅掩码宽度不同。
-            constexpr bool DBG_SPLIT_HFULL = true;
+            constexpr bool DBG_SPLIT_HFULL = false;
             // ========== D 主块 ==========
             for (uint16_t dIdx = 0; dIdx < dBlockConcurrentCount; ++dIdx) {
                 for (uint16_t dProBatchIdx = 0; dProBatchIdx < dProBatchSize; ++dProBatchIdx) {
