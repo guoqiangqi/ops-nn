@@ -3,9 +3,9 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the License).
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See
- * LICENSE in the root of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -33,6 +33,9 @@ using ConvFusionUtilsPassAlias = Ops::NN::Conv::ConvFusionUtils::ConvFusionUtils
 
 namespace {
 constexpr int64_t kGraphOutputIndex = 0;
+// SetM1Dequant node attribute names, keep consistent with cube_utils
+constexpr char const* kAttrSingleOp = "_is_single_op";
+constexpr char const* kAttrOutDtype = "dequantouttype";
 } // namespace
 
 void Conv2DTransposeFixpipeFusionPass::InitMember()
@@ -142,6 +145,17 @@ bool Conv2DTransposeFixpipeFusionPass::HasScaleNode() const
 bool Conv2DTransposeFixpipeFusionPass::HasReluNode() const
 {
     return std::find(postCubeFusionOps.begin(), postCubeFusionOps.end(), kReluOp) != postCubeFusionOps.end();
+}
+
+ge::GNodePtr Conv2DTransposeFixpipeFusionPass::GetScaleSetM1Node() const
+{
+    FUSION_PASS_CHECK_NOLOG(postCubeNode == nullptr, return nullptr);
+    auto setM1Pair = postCubeNode->GetInDataNodesAndPortIndexs(POST_CUBE_INPUT_QUANT_SCALE_0_INDEX);
+    FUSION_PASS_CHECK_NOLOG(setM1Pair.first == nullptr, return nullptr);
+    AscendString setM1Type;
+    FUSION_PASS_CHECK_NOLOG(setM1Pair.first->GetType(setM1Type) != GRAPH_SUCCESS || setM1Type != SET_M1_DEQUANT_OP,
+                            return nullptr);
+    return setM1Pair.first;
 }
 
 bool Conv2DTransposeFixpipeFusionPass::CheckSupportPostCubeCase()
@@ -338,9 +352,20 @@ std::unique_ptr<SubgraphBoundary> Conv2DTransposeFixpipeFusionPass::ConstructBou
 
     // add scale input, which comes from PostCube quant_scale_0
     if (hasScale) {
-        FUSION_PASS_CHECK_NOLOG(!ConvFusionUtilsPassAlias::AddSubgraphInput(
-                                    boundary, *postCubeNode, POST_CUBE_INPUT_QUANT_SCALE_0_INDEX, SCALE_INDEX),
-                                return nullptr);
+        // quant_scale_0 is produced by a SetM1Dequant host node which has no registered op_proto,
+        // it gets pruned during subgraph replace and the scale would become zero, so the scale
+        // boundary must be bound to the source of SetM1Dequant input(0), i.e. the dequant param
+        // const; SetM1Dequant itself is rebuilt inside the replacement graph
+        auto setM1Node = GetScaleSetM1Node();
+        if (setM1Node != nullptr) {
+            FUSION_PASS_CHECK_NOLOG(
+                !ConvFusionUtilsPassAlias::AddSubgraphInput(boundary, *setM1Node, SET_M1_INPUT_INDEX, SCALE_INDEX),
+                return nullptr);
+        } else {
+            FUSION_PASS_CHECK_NOLOG(!ConvFusionUtilsPassAlias::AddSubgraphInput(
+                                        boundary, *postCubeNode, POST_CUBE_INPUT_QUANT_SCALE_0_INDEX, SCALE_INDEX),
+                                    return nullptr);
+        }
     }
 
     // add graph output: postcube output when postcube fusion success, otherwise conv2dtranspose output
@@ -384,14 +409,67 @@ GraphUniqPtr Conv2DTransposeFixpipeFusionPass::Replacement(const GNode& convTran
     auto iBias = hasBias ? builder.CreateInput(graphIdx++) : nullptr;
     auto iScale = hasScale ? builder.CreateInput(graphIdx++) : nullptr;
 
+    // rebuild SetM1Dequant inside replacement graph: the original one (source of postcube
+    // quant_scale_0) has no registered op_proto and is pruned during subgraph replace, so the
+    // M1 scale must be regenerated here from the dequant param const
+    EsTensorHolder scaleOutput;
+    auto setM1Node = hasScale ? GetScaleSetM1Node() : nullptr;
+    if (setM1Node != nullptr) {
+        auto* innerGraph = builder.GetCGraphBuilder()->GetGraph();
+        OP_CHECK_IF(innerGraph == nullptr,
+                    OP_LOGE(GetNodeType().GetString(), "Get inner graph of replacement builder failed."),
+                    return nullptr);
+
+        TensorDesc setM1InDesc;
+        TensorDesc setM1OutDesc;
+        OP_CHECK_IF(setM1Node->GetInputDesc(SET_M1_INPUT_INDEX, setM1InDesc) != GRAPH_SUCCESS ||
+                        setM1Node->GetOutputDesc(OUTPUT_INDEX, setM1OutDesc) != GRAPH_SUCCESS,
+                    OP_LOGE(GetNodeType().GetString(), "Get SetM1Dequant tensor desc failed."), return nullptr);
+
+        std::string setM1Name = nodeNamePrefix + "_SetM1Dequant";
+        ge::GNode setM1NewNode = ge::es::CompliantNodeBuilder(innerGraph)
+                                     .OpType(SET_M1_DEQUANT_OP.GetString())
+                                     .Name(setM1Name.c_str())
+                                     .IrDefInputs({{"x1", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                                     .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                                     .Build();
+
+        // copy host op attributes from the original SetM1Dequant node.
+        // the "offset" attr is intentionally not copied: it switches the host kernel
+        // to the with-offset path which returns 0 for dequant float output dtype
+        bool isSingleOp = true;
+        (void)setM1Node->GetAttr(kAttrSingleOp, isSingleOp);
+        setM1NewNode.SetAttr(kAttrSingleOp, isSingleOp);
+        int64_t m1OutDtype = 0;
+        (void)setM1Node->GetAttr(kAttrOutDtype, m1OutDtype);
+        setM1NewNode.SetAttr(kAttrOutDtype, m1OutDtype);
+
+        setM1NewNode.UpdateInputDesc(SET_M1_INPUT_INDEX, setM1InDesc);
+        setM1NewNode.UpdateOutputDesc(OUTPUT_INDEX, setM1OutDesc);
+
+        auto* scaleInputNode = iScale.GetProducer();
+        OP_CHECK_IF(scaleInputNode == nullptr, OP_LOGE(GetNodeType().GetString(), "Get scale input node failed."),
+                    return nullptr);
+        OP_CHECK_IF(
+            innerGraph->AddDataEdge(*scaleInputNode, OUTPUT_INDEX, setM1NewNode, SET_M1_INPUT_INDEX) != GRAPH_SUCCESS,
+            OP_LOGE(GetNodeType().GetString(), "Add edge from scale input to SetM1Dequant failed."), return nullptr);
+
+        auto* setM1OutHolder = builder.GetCGraphBuilder()->GetTensorHolderFromNode(setM1NewNode, OUTPUT_INDEX);
+        OP_CHECK_IF(setM1OutHolder == nullptr,
+                    OP_LOGE(GetNodeType().GetString(), "Get SetM1Dequant output tensor holder failed."),
+                    return nullptr);
+        scaleOutput = EsTensorHolder(setM1OutHolder);
+    }
+
     auto unsqueezeXOutput = EsTensorHolder(
         builder.GetCGraphBuilder()->GetTensorHolderFromNode(unsqueezeXInfo.node, OUTPUT_INDEX));
     auto unsqueezeFilterOutput = EsTensorHolder(
         builder.GetCGraphBuilder()->GetTensorHolderFromNode(unsqueezeFilterInfo.node, OUTPUT_INDEX));
 
     // create ExtendConvTranspose: input_size, x, filter, bias, scale + 3D attrs
+    auto scaleArg = setM1Node != nullptr ? scaleOutput : iScale;
     auto extendConvTransposeOp = es::ExtendConvTranspose(
-        iInputSize, unsqueezeXOutput, unsqueezeFilterOutput, iBias, iScale, convBpAttr.strides, convBpAttr.pads,
+        iInputSize, unsqueezeXOutput, unsqueezeFilterOutput, iBias, scaleArg, convBpAttr.strides, convBpAttr.pads,
         convBpAttr.dilations, convBpAttr.groups, convBpAttr.dataFormat.c_str(), outputPadding, offsetX, fusionMode,
         yQuantMode);
 
