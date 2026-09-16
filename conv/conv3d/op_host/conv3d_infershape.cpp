@@ -147,6 +147,7 @@ inline std::string VectorToString(const std::vector<int64_t>& vec)
 }
 
 // ---------------- 输入 shape 解析（对应 RT1.0 NormalizeConv3dShape） ----------------
+// 输入X的format解析，根据NCDHW和NDHWC
 static bool GetConv3DXShape(gert::InferShapeContext* context, ge::Format xFormat, Conv3DInputShapes& shapes)
 {
     const gert::Shape* xShape = context->GetInputShape(kConv3DXIdx);
@@ -166,7 +167,7 @@ static bool GetConv3DXShape(gert::InferShapeContext* context, ge::Format xFormat
         shapes.iw = kUnknownDim;
         return true;
     }
-
+    // x必须为5维shape或者shape为unknownrank(-2)
     if (xShape->GetDimNum() != kConv3DDimSizeLimit) {
         OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", std::to_string(xShape->GetDimNum()).c_str(),
                                      std::to_string(kConv3DDimSizeLimit).c_str());
@@ -192,7 +193,7 @@ static bool GetConv3DXShape(gert::InferShapeContext* context, ge::Format xFormat
     }
     return true;
 }
-
+// 输入filter的format解析，根据NCDHW和NDHWC和DHWCN
 static bool GetConv3DFilterShape(gert::InferShapeContext* context, Conv3DInputShapes& shapes)
 {
     const gert::Shape* wShape = context->GetInputShape(kConv3DFilterIdx);
