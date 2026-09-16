@@ -15,6 +15,9 @@
 #include "graph/types.h"
 
 namespace ge {
+// Interface reference: canndev commit 56e9e4f1a01055d188739d9e2614b168f2078190,
+// ops/fusedop/expand_into_jagged_permute/op_host/expand_into_jagged_permute_def.cpp.
+// That version defines the interface through OpDef, without a standalone REG_OP header.
 /**
  * @brief Expands table-level permutation indices into element-level indices.
  *
