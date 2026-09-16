@@ -187,6 +187,7 @@ static bool GetConv3DXShape(gert::InferShapeContext* context, ge::Format xFormat
         shapes.iw = xShape->GetDim(kWDimNDHWCIdx);
         shapes.ic = xShape->GetDim(kCDimNDHWCIdx);
     } else {
+        // x format 拦截校验
         OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "x",
                                    ge::TypeUtils::FormatToAscendString(xFormat).GetString(), "NCDHW or NDHWC");
         return false;
@@ -229,12 +230,13 @@ static bool GetConv3DFilterShape(gert::InferShapeContext* context, Conv3DInputSh
         shapes.kc = wShape->GetDim(kCDimDHWCNIdx);
         shapes.kn = wShape->GetDim(kNDimDHWCNIdx);
     } else {
+        // format 非法拦截
         OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "filter",
                                    ge::TypeUtils::FormatToAscendString(wFormat).GetString(), "NCDHW or NDHWC or DHWCN");
         return false;
     }
 
-    // 对齐 Conv3DV2：filter 的 D/H/W 维不支持 0
+    // 对齐 Conv3DV2：filter 的 D/H/W 维不支持 0。属于空tensor校验的分支
     if (shapes.kd == 0 || shapes.kh == 0 || shapes.kw == 0) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             context->GetNodeName(), "filter", Ops::Base::ToString(*wShape).c_str(),
@@ -265,6 +267,7 @@ static bool GetConv3DStridesAndDilations(gert::InferShapeContext* context, ge::F
 
     const gert::ContinuousVector* stridesList = attrsPtr->GetAttrPointer<gert::ContinuousVector>(kConv3DStridesIdx);
     OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, stridesList);
+    // stride 长度必须为5
     if (stridesList->GetSize() != kConv3DDimSizeLimit) {
         OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "strides", std::to_string(stridesList->GetSize()).c_str(),
                                      std::to_string(kConv3DDimSizeLimit).c_str());
@@ -273,13 +276,14 @@ static bool GetConv3DStridesAndDilations(gert::InferShapeContext* context, ge::F
 
     const gert::ContinuousVector* dilationsList = attrsPtr->GetAttrPointer<gert::ContinuousVector>(kConv3DDilationsIdx);
     OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, dilationsList);
+    // dilation 长度必须为5。dailtion的默认值值（RT1.0 提供setAttr为[1,1,1,1,1], 现在由conv3d_def.cpp提供默认值）
     if (dilationsList->GetSize() != kConv3DDimSizeLimit) {
         OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "dilations",
                                      std::to_string(dilationsList->GetSize()).c_str(),
                                      std::to_string(kConv3DDimSizeLimit).c_str());
         return false;
     }
-
+    // stride解析
     const int64_t* strides = reinterpret_cast<const int64_t*>(stridesList->GetData());
     const int64_t* dilations = reinterpret_cast<const int64_t*>(dilationsList->GetData());
     if (xFormat == ge::Format::FORMAT_NCDHW) {
@@ -377,6 +381,8 @@ static bool GetConv3DPads(gert::InferShapeContext* context, const Conv3DInputSha
                                               reason.c_str());
         return false;
     }
+
+    // 原RT1.0中，关于用auto pad属性推导pads：未迁移，原因是conv_onnx_plugin中会对atuo pad非NOTSET/VAILD场景直接拦截，onnx插件会把atuo pad转换为pads属性透传下来
     return true;
 }
 
@@ -415,6 +421,7 @@ static bool CheckConv3DGroups(gert::InferShapeContext* context, const Conv3DInpu
                                                Ops::Base::ToString(xwShapes).c_str(), reason.c_str());
         return false;
     }
+    // attrs.groups == 1 && attrs.groups != implicitGroups场景设计的groups推导已下沉到tiling
     return true;
 }
 
@@ -424,6 +431,7 @@ static bool CheckConv3DZeroTensor(const Conv3DInputShapes& shapes, int64_t od, i
         return true;
     }
     // 对齐 RT1.0 CheckZeroTensorLegal：零 Tensor 输入时输出不允许出现负数
+    // 安全性校验，有点冗余
     if (shapes.in < 0 || shapes.kn < 0 || od < 0 || oh < 0 || ow < 0) {
         return false;
     }
@@ -440,7 +448,7 @@ static bool CheckConv3DInputWithPad(gert::InferShapeContext* context, const Conv
     if (shapes.isInputZeroTensor) {
         return true;
     }
-    // 对齐 RT1.0 CheckConv3DInputWithPad：padding 后的输入尺寸必须不小于卷积核尺寸
+    // 对齐 RT1.0 CheckConv3DInputWithPad：padding 后的输入尺寸必须大于等于卷积核尺寸
     if (shapes.id > 0 && shapes.kd > 0 && shapes.ih > 0 && shapes.kh > 0 && shapes.iw > 0 && shapes.kw > 0) {
         const int64_t idPad = shapes.id + attrs.padh + attrs.padt - attrs.dild * (shapes.kd - 1) - 1;
         const int64_t ihPad = shapes.ih + attrs.padu + attrs.padd - attrs.dilh * (shapes.kh - 1) - 1;
@@ -458,7 +466,7 @@ static bool CheckConv3DInputWithPad(gert::InferShapeContext* context, const Conv
 }
 
 // ---------------- 输出 shape 推导（对应 RT1.0 Conv3DInfer 主流程） ----------------
-static ge::graphStatus InferShape4Conv3D(gert::InferShapeContext* context)
+static ge::graphStatus InferShapeForConv3D(gert::InferShapeContext* context)
 {
     CONV3D_OP_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("Conv3D", "context is null"), return ge::GRAPH_FAILED);
     const auto opName = context->GetNodeName();
@@ -495,6 +503,7 @@ static ge::graphStatus InferShape4Conv3D(gert::InferShapeContext* context)
     // 4. 零 Tensor 识别（对齐 RT1.0：动态 shape 与 unknown rank 场景跳过）
     const bool isDynamic = shapes.unknownShapeX && !shapes.unknownRankX;
     if (!isDynamic) {
+        // 空入校验：x任意维=0 || filter的N/C维=0  -> 识别为空进
         if (shapes.in == 0 || shapes.ic == 0 || shapes.id == 0 || shapes.ih == 0 || shapes.iw == 0 || shapes.kn == 0 ||
             shapes.kc == 0) {
             shapes.isInputZeroTensor = true;
@@ -502,8 +511,8 @@ static ge::graphStatus InferShape4Conv3D(gert::InferShapeContext* context)
         }
     }
 
-    // 5. 计算 od / oh / ow，动态维度（-1）传播（对齐 Conv3DV2 实现方式）
-    int64_t od = kUnknownDim;
+    // 5. 计算 od / oh / ow，动态维度（-1）传播（对齐 Conv3DV2 rt2.0实现方式）
+    int64_t od = kUnknownDim; // 对应 RT1.0：unknownRankX时默认为-1
     int64_t oh = kUnknownDim;
     int64_t ow = kUnknownDim;
     if (!shapes.unknownRankX) {
@@ -520,6 +529,7 @@ static ge::graphStatus InferShape4Conv3D(gert::InferShapeContext* context)
 
     // 6. 零 Tensor 输出合法性 + padding 后输入尺寸校验（静态 shape 场景）
     if (!isDynamic) {
+        // 空出校验
         if (!CheckConv3DZeroTensor(shapes, od, oh, ow)) {
             std::vector<int64_t> yInferred = {shapes.in, shapes.kn, od, oh, ow};
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
@@ -551,6 +561,7 @@ static ge::graphStatus InferShape4Conv3D(gert::InferShapeContext* context)
         yShape->AppendDim(ow);
         yShape->AppendDim(shapes.kn);
     } else {
+        // output format非法拦截
         OP_LOGE_FOR_INVALID_FORMAT(opName, "y", ge::TypeUtils::FormatToAscendString(yFormat).GetString(),
                                    "NCDHW or NDHWC");
         return ge::GRAPH_FAILED;
@@ -740,7 +751,7 @@ static ge::graphStatus InferShapeRange4Conv3D(gert::InferShapeRangeContext* cont
 } // namespace
 
 IMPL_OP_INFERSHAPE(Conv3D)
-    .InferShape(InferShape4Conv3D)
+    .InferShape(InferShapeForConv3D)
     .InferShapeRange(InferShapeRange4Conv3D)
     .PrivateAttr("padding", "")
     .PrivateAttr("_op_impl_mode_enum", static_cast<int64_t>(0));
