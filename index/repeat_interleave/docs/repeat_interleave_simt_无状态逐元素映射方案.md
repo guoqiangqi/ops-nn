@@ -209,7 +209,8 @@ tiling 层（公共流程 TilingBaseClass::DoTiling 唯一, 非连续判断嵌�
 
 | 文件 | 说明 |
 |---|---|
-| `op_host/arch35/repeat_interleave_tiling_normal.h/.cpp` | 修改：SIMT 结构(301/302)与分支逻辑并入 Norm tiling 类，流程嵌入公共 DoTiling 各阶段 |
+| `op_host/arch35/repeat_interleave_tiling_normal.h/.cpp` | 修改：SIMT 结构(301/302)、状态成员与分支点嵌入 Norm tiling 类公共流程各阶段 |
+| `op_host/arch35/repeat_interleave_tiling_simt.cpp` | 新增：Norm 类 SIMT 成员函数实现单放（无独立流程/无单独头文件） |
 | `op_host/arch35/repeat_interleave_tiling_arch35.cpp` | 修改：入口仅构造 Norm 类走公共流程（无 SIMT 分流） |
 | `op_kernel/arch35/repeat_interleave_simt.h` | 新增：5 阶段 VF kernel |
 | `op_kernel/repeat_interleave_apt.cpp` | 修改：TILING_KEY 301 分支 |

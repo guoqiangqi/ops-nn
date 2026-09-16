@@ -121,13 +121,16 @@ protected:
     void SplitRepeatsShape();
 
 private:
-    // ---- SIMT 非连续路径(嵌入公共流程的分支逻辑) ----
+    // ---- SIMT 非连续路径(嵌入公共流程的分支逻辑, 实现单放 repeat_interleave_tiling_simt.cpp) ----
     bool IsStrideContiguous();
     ge::graphStatus DoSimtOpTiling();
     void CalcSimtOutStrides();
     void CalcSimtMainCopyPartition();
     void CalcSimtScanPartition();
     void CalcSimtSmallMPartition();
+    int64_t CalcSimtWorkspaceUserSize();
+    ge::graphStatus PostSimtTiling();
+    void DumpSimtTilingInfo();
 
 private:
     bool isSimt_{false};

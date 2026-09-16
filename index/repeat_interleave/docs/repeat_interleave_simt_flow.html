@@ -65,7 +65,7 @@
 <div class="meta">
   分支 <code>simt-rowmap-prefix</code> ｜ tiling key <code>301(int32)/302(int64)</code> ｜
   图例：<code>ac105:行号</code> = aclnn_repeat_interleave.cpp，
-  <code>ts:行号</code> = repeat_interleave_tiling_simt.cpp，
+  <code>ts:行号</code> = repeat_interleave_tiling_simt.cpp（SIMT 分支实现单放，成员/声明在 normal.h），
   <code>ta:行号</code> = repeat_interleave_tiling_arch35.cpp，
   <code>k:行号</code> = repeat_interleave_simt.h，<code>apt:行号</code> = repeat_interleave_apt.cpp
 </div>
@@ -130,7 +130,7 @@
   <div class="arrow">↓</div>
 
   <div class="node decision">
-    <b>IsCapable（非连续判断槽位）</b> <span class="ln">tn:43</span>
+    <b>IsCapable（非连续判断槽位）</b> <span class="ln">tn:33</span>
     <div class="code">isSimt_ = isView_ 且 rank ∈ [1,4] 且 strides 非连续（跳过 size=1 维后校验行主序）</div>
     <div class="fine">判断嵌入公共流程 IsCapable；命中后 DoOpTiling/GetTilingKey/GetWorkspaceSize/PostTiling 各阶段走 SIMT 分支</div>
   </div>
@@ -138,9 +138,9 @@
   <div class="arrow">↓<span class="lbl yes">是</span></div>
 
   <div class="node">
-    <b>DoSimtOpTiling 分块计算</b> <span class="ln">tn:117</span>
+    <b>DoSimtOpTiling 分块计算</b> <span class="ln">ts:107</span>
     <ul class="steps">
-      <li>校验：rank ∈ [1,4]，R 与 M ≤ INT32_MAX <span class="ln">tn:121-137</span></li>
+      <li>校验：rank ∈ [1,4]，R 与 M ≤ INT32_MAX <span class="ln">ts:111-127</span></li>
       <li><code>CalcOutStrides</code>：输出行主序 strides（axis 维替换为 R）</li>
       <li><code>CalcMainCopyPartition</code>：分核 former/used/tail + threadNum 固定 2048（= LAUNCH_BOUND 上限，运行时降线程换不来寄存器）；空输出 guard</li>
       <li><code>CalcScanPartition</code>：G = min(4096, M)，chunkRows = ⌈M/G⌉，isRepeatScalar</li>
@@ -149,7 +149,7 @@
   <div class="arrow">↓</div>
 
   <div class="node decision">
-    <b>CalcSimtSmallMPartition</b> <span class="ln">tn:104</span> —— 小 M 门控
+    <b>CalcSimtSmallMPartition</b> <span class="ln">ts:94</span> —— 小 M 门控
     <div class="code">prefixInUb = (M ≤ 2048) 且 ((M+1+W)×4B + 256B ≤ ubSize−128K)，W = threadNum/32 ≤ 64</div>
     <small>命中：prefix 每核冗余驻留 UB（核内扫描），workspace 只留 rowMap；未命中：五阶段 GM 分区。
     <b>PostTiling 两条路径都显式 set prefixInUb/ubPrefixN（大 M 置 0），防未初始化值进 kernel</b></small>
