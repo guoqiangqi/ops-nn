@@ -526,13 +526,11 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                     const int sl = l0Slot++;
                     // l1H 是 bd.xRows（本 band 实际灌进来的行数），上下缺的由
                     // padT1 / padB1 补，左右是整宽灌进来的 —— 全在 ix1 里。
-                    if constexpr (C::IS_A16W8) {
-                        // A16W8 mirrors CANN conv2d_v2: A uses k0FmapTail=16,
-                        // B uses k0=32, so currentKL0 is issued as one LoadData3D.
-                        IMG2COL_RUN_WHOLE_K<FmT>(ix1, l0a1.get(sl), fm, k0, m0_1, tileK1, mCt);
-                    } else {
-                        IMG2COL_RUN<FmT>(ix1, l0a1.get(sl), fm, k0, m0_1, tileK1, mCt);
-                    }
+                    // 四条通路走**同一条** img2col：每条 load3d 只带一个 K 分形，
+                    // 分形之间的 L0A 落点由 IMG2COL_RUN 自己算。A16W8 曾经在这里
+                    // 分出一支 IMG2COL_RUN_WHOLE_K（一条指令带整个 tileK1），那是
+                    // 上板精度全错的根因 —— 见 tensorutils.h 里 IMG2COL_RUN 上方那段。
+                    IMG2COL_RUN<FmT>(ix1, l0a1.get(sl), fm, k0, m0_1, tileK1, mCt);
                     l0Ready1.set();
 
                     // Source order alone was insufficient: ccec legally moved the

@@ -451,6 +451,11 @@ __aicore__ inline void GM2L1PAD(LocalTensor<T> dst, GlobalTensor<T> src, int nBu
 //   IMG2COL_BEGIN  每个「相位」（一个 band 的 conv1 / conv2）调一次。fmatrix、
 //                  padding value、repeat 这三个寄存器在相位内是不变的，发一次就够；
 //                  同时把 img2col 的两个 64 位配置字打包好放进上下文。
+//                  **注意**：repeat 之所以在**我们**这里是相位不变量，靠的是
+//                  「每条 load3d 只带一个 K 分形」这条不变量（见下面 IMG2COL_RUN
+//                  上方那段）。CANN 自己是**逐 M 子块重发** repeat 的
+//                  （conv_instr_m_mode_impl.h:83-89），因为它那边 dstStride 随 M 变。
+//                  别照着 :110 那一行就以为 repeat 天生是相位不变量。
 //   IMG2COL_RUN    每条指令调一次，只改 mExtension / mStartPt / kStartPt 三个
 //                  16 位字段，然后走 5102 的 bitmode 入口
 //                  LoadData<A2, A1, T>(dst, src, Load3DBitModeParam)。
@@ -515,6 +520,47 @@ __aicore__ inline void IMG2COL_BEGIN(Img2ColCtx<T>& ctx,
 // kExt 是这一条要灌的 K 长度（tileK），mExt / m0 是这一块的 M。
 // dst 每灌完一个 C0 分形前进 align16(mExt)*C0 个元素，随后的 mmad(K=kExt) 就能把
 // 整片 NZ 的 L0A 一次读掉。
+//
+// ---------------------------------------------------------------------------
+// **为什么是 nChunk 条指令、而不是一条带整个 kExt 的指令**
+//
+// 一条 load3d 里相邻 K 分形之间的 L0A 目的跨距**不在指令里**，它只能来自
+// L3D_RPT 寄存器：两个配置字里没有这个量（Load3DBitModeConfig0 只有
+// kStep/mStep/kPos/mPos，Config1 只有 stride/filter/dilation/transpose/
+// fMatrixCtrl/sizeChannel），承载它的是 LoadDataRepeatParam 的第四个字段
+// dstStride（kernel_struct_mm.h:468-481，只在 __NPU_ARCH__ 3102/5102 这一支
+// 才有；别的 arch 那个位置叫 reserved），由 SetLoadDataRepeatCal 打进
+// set_l3d_rpt[47:32]。
+//
+// CANN 在每一处「一条 load3d 跨多个 K 分形」的地方都先写它，值恒为
+// align16(M)/16，而且**在 M 子块循环里重发**（conv_instr_m_mode_impl.h:83-89 在
+// SetM 内、随后 :144 只发一条 LoadData；conv2d_small_kernel.h:965-971 每次
+// curMAlign 变就重发）。硬件推不出这个值：同一个类里 mExtension 传的是**未**对齐
+// 的 currentML0_，而 dstStride 取的是**对齐后**的 currentML0Align_/16 —— M 不是
+// 16 的整数倍时两者不等，dstStride 携带的是 mStep 里没有的信息。
+//
+// 我们的 IMG2COL_BEGIN 只写 repeatStride / repeatTime / repeatMode，
+// dstStride 停在它的默认值 0。所以这里的**不变量**是：
+//
+//     这个 kernel 发出的每一条 load3d 都只带一个 K 分形
+//     （kExtension 在 IMG2COL_BEGIN 里被钉死成 32/sizeof(T) = C0），
+//     于是 L3D_RPT.dstStride 根本不被查，0 是安全的。
+//
+// **谁要打破这条不变量（发一条 kExtension > C0 的 load3d），就必须同时把
+// dstStride 设成 align16(mExt)/16，而且因为它随 mExt 变，必须在 M 子块循环里
+// 重发，不能放在 IMG2COL_BEGIN 里。**
+//
+// 这不是假设。A16W8 曾经有一支 IMG2COL_RUN_WHOLE_K，把整个 tileK1 用一条指令
+// 发出去，注释说「一条指令才能让硬件摆出 MMAD.f16s8 要的 A 布局」。那个说法没有
+// 依据（dav_m510/kernel_operator_mm_impl.h 里 f162s32 和 f16s8 两个分支内容完全
+// 相同，对 A/B 的分形宽度没有任何断言），而后果是实测的：a16w8 上板非零输出的
+// 正确率 0.0095%~0.033%，log2(got/want) 峰在 2^0 向两侧衰减（同量级但不相关 ——
+// K 列 >= 16 的 A 项读到的是 L0A 同一物理槽上别的 M 偏移留下的真实激活）。
+//
+// 为什么只有 A16W8 中招：kBlock1 = max(c0, weightC0)（shape.h:884），
+// 而 tileK1 是 kBlock1 的整数倍。只有 A16W8 的 c0(16) != weightC0(32)，于是
+// tileK1 恒 >= 2 个 fp16 分形；另外三条通路 c0 == weightC0，一条指令恰好一个分形。
+// ---------------------------------------------------------------------------
 template <typename T>
 __aicore__ inline void IMG2COL_RUN(Img2ColCtx<T>& ctx, LocalTensor<T> dst, LocalTensor<T> src,
                                    int k0, int m0, int kExt, int mExt)
@@ -528,23 +574,6 @@ __aicore__ inline void IMG2COL_RUN(Img2ColCtx<T>& ctx, LocalTensor<T> dst, Local
         ctx.bp.SetKStartPt((uint16_t)(k0 + i * C0));
         LoadData<TPosition::A2, TPosition::A1, T>(dst[i * dstKFracStride], src, ctx.bp);
     }
-}
-
-// A16W8 must follow CANN's conv2d_v2 path: k0FmapTail=16 while weight k0=32,
-// and LoadAL0 issues one img2col with currentKL0 rather than two independent
-// 16-element instructions.  The single instruction lets the hardware form the
-// f16 A fragments in the layout consumed by MMAD.f16s8.  Splitting at the fmap
-// C0 boundary is equivalent for A16W16, but is not a valid assumption when the
-// B-side K0 differs.
-template <typename T>
-__aicore__ inline void IMG2COL_RUN_WHOLE_K(Img2ColCtx<T>& ctx, LocalTensor<T> dst, LocalTensor<T> src,
-                                           int k0, int m0, int kExt, int mExt)
-{
-    ctx.bp.SetKExtension((uint16_t)kExt);
-    ctx.bp.SetMExtension((uint16_t)mExt);
-    ctx.bp.SetKStartPt((uint16_t)k0);
-    ctx.bp.SetMStartPt((uint16_t)m0);
-    LoadData<TPosition::A2, TPosition::A1, T>(dst, src, ctx.bp);
 }
 
 // 一次性的形式，BEGIN + 一条 RUN。**只给探针和 UT 用** —— 热路径上每条指令重发
