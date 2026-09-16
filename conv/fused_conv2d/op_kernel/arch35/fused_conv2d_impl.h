@@ -115,6 +115,23 @@ __aicore__ inline void LoadFmChannels(LocalTensor<T> fm, GlobalTensor<T> x, int 
     }
 }
 
+// chunk -> (图, band, 列段) 的自增。列段跑得最快、band 次之、图最慢 —— 和 host
+// 侧 MakeBand 的拆法逐字对应（shape.h:745-751）。
+//
+// 抽成函数是因为现在有**两处**要走这一步：循环尾推进真正的 (img, band, wg)，
+// 以及预取下一个 chunk 的 fm 时向前看一格。两处必须是同一个函数 —— batch 边界
+// （img 自增）那一格错开就是静默读错 GM 地址，不报任何错。
+__aicore__ inline void AdvanceChunk(int nchunk, int nwseg, int& img, int& band, int& wg)
+{
+    if (++wg == nwseg) {
+        wg = 0;
+        if (++band == nchunk) {
+            band = 0;
+            ++img;
+        }
+    }
+}
+
 // tiling 下发给 kernel 的全部东西：一份算好的几何 + 逐层的量化配置。
 // 用一个结构体而不是六十个形参，是为了让 kernel 入口和 UT 的手搭 tiling 只有
 // 一处需要对齐 —— 而那一处的字段清单又由共用头的 FC2D_FLAT_FIELDS 生成。
@@ -406,11 +423,23 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // ---- A phase: publish only the channels needed by conv1 K tile 0 ----
         // The M tile remains unchanged.  Other geometries keep the original
         // one-shot fmap load, so their instruction stream is unchanged.
-        l1Free1.wait();
-        const S::FmLoadSpec fmLoad = S::MakeFmLoadSpec(ci, c0, tileK1, l0bChunks1, nwseg, bd.t1.n);
-        const bool streamFm = fmLoad.n == 2;
-        LoadFmChannels(fm, x, xImgBase, bd, hi, wi, c0, 0, fmLoad.firstC);
-        l1Ready1.set();
+        // **只有本核的第一个 chunk 在这里灌 fm。** 后面每个 chunk 的 fm 都在上一个
+        // chunk 的 conv2 相位里预取好了（见 conv1 结束处那段）。
+        //
+        // streamFm（把 fm 按输入通道切两笔）也只留给第一个 chunk，而且**必须**只留给
+        // 它：预取那一支是整幅一次灌完、l1Ready1 只 set 一次，被预取的 chunk 如果还
+        // 去等 remainder 的那一次 set，set/wait 就不配对 —— 8 个核整齐停在同一条
+        // MTE1 指令上、报 aicore timeout，而 CPU 仿真里完全看不见（唯一一条
+        // streamFm 成立的 UT 形状 chunksPerCore 正好是 1，预取路径一次都不走）。
+        bool streamFm = false;
+        S::FmLoadSpec fmLoad = {1, ci};
+        if (chunk == cLo) {
+            l1Free1.wait();
+            fmLoad = S::MakeFmLoadSpec(ci, c0, tileK1, l0bChunks1, nwseg, bd.t1.n);
+            streamFm = fmLoad.n == 2;
+            LoadFmChannels(fm, x, xImgBase, bd, hi, wi, c0, 0, fmLoad.firstC);
+            l1Ready1.set();
+        }
         // Emit the consumer wait immediately.  Placing w2 before this wait made
         // the real 5102 front end drain w2 before conv1 became runnable.
         l1Ready1.wait();
@@ -571,6 +600,38 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         }
         } // rep1
 
+        // fm 用完了。这条 set 发在 MTE1 队列上，conv1 的最后一条 img2col 在同一
+        // 条队列上排在它前面，所以不需要额外的屏障。
+        //
+        // **conv2 相位不得读 fm** —— 它只读 mid（img2col）和 w2l1（L0B）。以后谁
+        // 在下面加了读 fm 的东西，读到的是已经被下一个 chunk 覆盖掉的数据，而且
+        // 是静默错数。
+        l1Free1.set();
+        // 预取下一个 chunk 的 fm，让这一笔 GM->L1 盖在 conv2 相位下面。
+        //
+        // 为什么盖在 conv2 而不是 conv1：conv2 是 MAC 受限的（a16w8_target 上
+        // mac 13.0us vs mte1 7.0us），MTE1/MTE2 有空闲；conv1 反过来是 MTE1 受限
+        // （31.4 vs 26.0），往那里加搬运是加在关键路径上。
+        //
+        // 不需要反向边：这里的 wait_flag(MTE1, MTE2) 挡在 **MTE2** 队列上，紧随
+        // 其后的 Dn2Nz 也在 MTE2 上，顺序流水过不去。上面 mte2Launch 那条反向边
+        // 针对的是「MTE2 指令能越过挡在 **MTE1** 上的 wait」，方向不同。
+        if (chunk + 1 < cHi) {
+            int nImg = img;
+            int nBand = band;
+            int nWg = wg;
+            AdvanceChunk(nchunk, nwseg, nImg, nBand, nWg);
+            S::BandLite nbd;
+            S::MakeBandLite(g, nBand, nWg, nbd);
+            // t1.n == 0 只可能是 host/device 几何分家，下一轮循环开头会 break 掉、
+            // 不会去 wait，所以这里跳过预取是安全的（少一个信用，不会挂）。
+            if (nbd.t1.n != 0) {
+                l1Free1.wait();
+                LoadFmChannels(fm, x, nImg * xPlane, nbd, hi, wi, c0, 0, ci);
+                l1Ready1.set();
+            }
+        }
+
         midReady.set();
         midReady.wait();
         // w2 的搬运在 conv1 期间一直在飞，到这里才需要它落地。
@@ -678,17 +739,12 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         } // rep2
 
         midFree.set();
-        l1Free1.set();
+        // l1Free1.set() 已经挪到 conv1 结束处。压在这里的时候 fm 的缓冲白占着
+        // 整个 conv2 相位，而 conv2 一个字节都不读 fm。
         l0Free1.set();
         l0bFree.set();
 
-        if (++wg == nwseg) {
-            wg = 0;
-            if (++band == nchunk) {
-                band = 0;
-                ++img;
-            }
-        }
+        AdvanceChunk(nchunk, nwseg, img, band, wg);
     }
 
     l1Free0.set();
