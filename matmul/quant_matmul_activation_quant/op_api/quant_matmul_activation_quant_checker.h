@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef OP_API_INC_QUANT_MATMUL_ACTIVATION_QUANT_CHECK_H
-#define OP_API_INC_QUANT_MATMUL_ACTIVATION_QUANT_CHECK_H
+#ifndef OP_API_INC_QUANT_MATMUL_ACTIVATION_QUANT_CHECKER_H
+#define OP_API_INC_QUANT_MATMUL_ACTIVATION_QUANT_CHECKER_H
 #include <map>
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -93,4 +93,4 @@ aclnnStatus PostMatmulCalcProcess(const aclTensor* matmulRet, const aclTensor* x
                                   const aclTensor* out, aclOpExecutor* executor);
 
 } // namespace QuantMatmulActivationQuantAclnnCheck
-#endif // OP_API_INC_QUANT_MATMUL_ACTIVATION_QUANT_CHECK_H
+#endif // OP_API_INC_QUANT_MATMUL_ACTIVATION_QUANT_CHECKER_H

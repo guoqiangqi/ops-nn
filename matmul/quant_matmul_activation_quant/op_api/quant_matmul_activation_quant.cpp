@@ -18,6 +18,7 @@
 #include "quant_matmul_activation_quant.h"
 #include "util/math_util.h"
 #include "quant_matmul_activation_quant_util.h"
+#include <string>
 
 using namespace op;
 using namespace QBMMActivationQuant;
@@ -48,6 +49,9 @@ const std::array<aclTensor*, QUANT_MATMUL_ACTIVATION_QUANT_OUT_NUM> QuantMatmulA
                                   x1Shape.GetDim(x1DimNum - LAST_SECOND_DIM_INDEX);
     auto yOutDim1 = transposeX2 ? x2Shape.GetDim(x2DimNum - LAST_SECOND_DIM_INDEX) :
                                   x2Shape.GetDim(x2DimNum - LAST_FIRST_DIM_INDEX);
+    if (activationType != nullptr && std::string(activationType) == "swiglu") {
+        yOutDim1 /= DIM_TWO;
+    }
 
     size_t x1BatchCount = (x1DimNum >= 2) ? (x1DimNum - 2) : 0;
     size_t x2BatchCount = (x2DimNum >= 2) ? (x2DimNum - 2) : 0;
@@ -71,7 +75,7 @@ const std::array<aclTensor*, QUANT_MATMUL_ACTIVATION_QUANT_OUT_NUM> QuantMatmulA
     yScaleOutShape.SetDim(outDimNum - LAST_FIRST_DIM_INDEX, yScaleOutDim1);
     yScaleOutShape.AppendDim(DIM_TWO);
 
-    auto yOut = executor->AllocTensor(yOutShape, x1->GetDataType(), format);
+    auto yOut = executor->AllocTensor(yOutShape, static_cast<op::DataType>(y_dtype), format);
     auto yScaleOut = executor->AllocTensor(yScaleOutShape, x1Scale->GetDataType(), format);
 
     if (yOut == nullptr || yScaleOut == nullptr) {
