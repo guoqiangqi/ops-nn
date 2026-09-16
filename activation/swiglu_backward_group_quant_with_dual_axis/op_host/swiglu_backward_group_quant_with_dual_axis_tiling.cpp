@@ -8,7 +8,7 @@
 #include "log/log.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "util/math_util.h"
-#include "activation/swiglu_backward_group_quant_with_dual_axis/op_kernel/swiglu_backward_group_quant_with_dual_axis_tiling_key.h"
+#include "../op_kernel/swiglu_backward_group_quant_with_dual_axis_tiling_key.h"
 
 using namespace ge;
 using namespace SwigluGroupQuantBackwardOp;
@@ -145,6 +145,13 @@ ge::graphStatus SwigluGroupQuantBackwardMxTiling::CheckDtypes()
         OP_CHECK_NULL_WITH_CONTEXT(context_, gradWeight);
         OP_CHECK_IF(gradWeight->GetDataType() != weight->GetDataType(),
                     OP_LOGE(context_->GetNodeName(), "grad_weight dtype must match weight"), return ge::GRAPH_FAILED);
+        if (weight->GetDataType() == ge::DT_FLOAT16) {
+            param_.weightDtype = TPL_WEIGHT_FP16;
+        } else if (weight->GetDataType() == ge::DT_BF16) {
+            param_.weightDtype = TPL_WEIGHT_BF16;
+        } else {
+            param_.weightDtype = TPL_WEIGHT_FP32;
+        }
     }
 
     auto groupIndex = context_->GetOptionalInputDesc(INPUT_GROUP_INDEX);
@@ -283,6 +290,7 @@ void SwigluGroupQuantBackwardMxTiling::SetTilingKey()
     const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint32_t>(param_.mode), TPL_MX_MODE,
                                                   static_cast<uint32_t>(param_.hasGroupIndex),
                                                   static_cast<uint32_t>(param_.hasWeight),
+                                                  static_cast<uint32_t>(param_.weightDtype),
                                                   static_cast<uint32_t>(param_.hasClampLimit));
     context_->SetTilingKey(tilingKey);
     context_->SetBlockDim(param_.usedCoreNum);

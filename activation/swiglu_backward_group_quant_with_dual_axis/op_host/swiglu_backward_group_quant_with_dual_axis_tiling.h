@@ -18,6 +18,7 @@ struct SwigluGroupQuantBackwardMxTilingParam {
     int64_t numGroups = 1;
     int64_t hasGroupIndex = 0;
     int64_t hasWeight = 0;
+    int64_t weightDtype = 1;
     int64_t hasClampLimit = 0;
     int64_t quantMode = 1;
     int64_t dstType = 36;
