@@ -132,10 +132,9 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void ExpandIntoJagge
             return;
         }
         const int64_t sourceBegin = static_cast<int64_t>(inputOffsets[permuteId]);
-        const int64_t sourceEnd = static_cast<int64_t>(inputOffsets[permuteId + 1]);
+        // The output length defines the generated range; the next source offset is not a bound.
         const int64_t targetLength = targetEnd - targetBegin;
-        if (sourceBegin < 0 || sourceEnd <= sourceBegin || targetLength > sourceEnd - sourceBegin ||
-            sourceEnd > INT32_LIMIT) {
+        if (sourceBegin < 0 || targetLength - 1 > INT32_LIMIT - sourceBegin) {
             return;
         }
         const uint64_t targetBeginU = static_cast<uint64_t>(targetBegin);
@@ -202,10 +201,9 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void ExpandIntoJagge
             return;
         }
         const int64_t sourceBegin = static_cast<int64_t>(inputOffsets[permuteId]);
-        const int64_t sourceEnd = static_cast<int64_t>(inputOffsets[permuteId + 1]);
         const int64_t targetLength = targetEnd - targetBegin;
-        const int64_t sourceLength = sourceEnd - sourceBegin;
-        if (sourceBegin < 0 || sourceEnd <= sourceBegin || sourceEnd > INT32_LIMIT || targetLength > sourceLength) {
+        // Check the generated indices, without imposing a source-segment length restriction.
+        if (sourceBegin < 0 || targetLength - 1 > INT32_LIMIT - sourceBegin) {
             return;
         }
         const int64_t relative = static_cast<int64_t>(pos) - targetBegin;

@@ -25,6 +25,9 @@ add_kernel_sources(
     AUTO_SYNC false)
 
 if(UT_TEST_ALL OR OP_GRAPH_UT)
+    # Graph UT queries the registry loaded from the Host test shared library.
+    target_sources(${OPHOST_NAME}_infer_obj PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/op_graph/expand_into_jagged_permute_graph_infer.cpp)
     target_sources(${OP_GRAPH_MODULE_NAME}_cases_obj PRIVATE
         ${PROJECT_SOURCE_DIR}/tests/ut/common/infer_datatype_context_faker.cpp)
 endif()
