@@ -335,6 +335,9 @@ struct Geometry {
     int l0aSlotElems;    // 一个 L0A 槽的元素数（按 elemBytes）
     int l0bElems;        // L0B 要多少元素（两个卷积取大）
     int l0cElems;        // 共享 L0C 的元素数（int32）
+    // L0C 两个槽的元素跨距。**0 表示单缓冲**（一个槽），此时指令流和双缓冲之前
+    // 逐字相同。见下面 DeriveWith 里算它的那一段。
+    int l0cStride;
 
     // L1 常驻段，字节地址（每段 512 对齐）
     int fmElems, midElems, w1Elems, w2Elems;
@@ -466,7 +469,7 @@ struct FlatGeom {
     int tileK1, tileK2;
     int l0bChunks1, l0bChunkK1, tilesPerChunk1;
     int l0bChunks2, l0bChunkK2, tilesPerChunk2;
-    int l0bElems, l0cElems;
+    int l0bElems, l0cElems, l0cStride;
     // ---- L1 地址表（字节地址）----
     int fmAddr, fmElems, midAddr, midElems, w1Addr, w1Elems, w2Addr, w2Elems, b1Addr, b2Addr;
     int dq2Addr;   // conv2 的 per-channel 反量化表（不带时这一段长度为 0）
@@ -527,6 +530,7 @@ struct FlatGeom {
     X(tilesPerChunk2, tilesPerChunk2) \
     X(l0bElems, l0bElems)     \
     X(l0cElems, l0cElems)     \
+    X(l0cStride, l0cStride)   \
     X(fmAddr, fmAddr)         \
     X(fmElems, fmElems)       \
     X(midAddr, midAddr)       \
@@ -595,6 +599,7 @@ FC2D_GEOM_FN void Flatten(const Geometry& g, int chunksPerCore, FlatGeom& f)
     f.tilesPerChunk2 = g.tilesPerChunk2;
     f.l0bElems = g.l0bElems;
     f.l0cElems = g.l0cElems;
+    f.l0cStride = g.l0cStride;
 
     f.fmAddr = g.fmAddr;
     f.fmElems = g.fmElems;
@@ -936,10 +941,27 @@ FC2D_GEOM_FN int DeriveWith(const Params& p, int hb, int nwseg, int l1Budget, Ge
 
     const int l0c1 = Align(g.mMax1, MMAD_M0) * Align(p.cout1, MMAD_M0);
     const int l0c2 = Align(g.mMax2, MMAD_M0) * Align(p.cout2, MMAD_M0);
-    g.l0cElems = MaxI(l0c1, l0c2);
-    if (g.l0cElems > L0C_ELEMS) {
+    // 拒绝的判据不变：**一个**子块装不进 L0C 才拒。下面的双缓冲只在还有余量时开，
+    // 所以这条改动一个形状都不会新拒。
+    if (MaxI(l0c1, l0c2) > L0C_ELEMS) {
         return RJ_L0C;
     }
+    // L0C 双缓冲。conv1 的 M 子块在两个槽之间乒乓，一个子块的 fixpipe 于是能和
+    // **下一个**子块的 mmad 同时在飞。今天这两者完全串行（fixFree 只有一个信用），
+    // a16w8_target 上量出来 fixpipe 那条管 9.14us 里一点都没被盖住。
+    //
+    // **只有装得下才开，装不下一个字节都不改。** conv1 的 M 上限同时受 L0A 一槽和
+    // L0C 两头限制（PickTileK 里的 mCapA / mCapC）；A16W8 的 A 侧是 fp16，一槽只
+    // 装得下 512 个位置，于是 L0C 那头根本没用满 —— 512*64 = 32,768，正好是 L0C 的
+    // 一半。这条路对它因此是**免费**的：mMax 不动、分块数不动、一条指令都不多。
+    // 同形状的 int8 通路 mMax1 = 1024、l0c1 刚好占满 L0C，那就退回单缓冲。
+    //
+    // conv2 不乒乓。它的 l0c2 可以比一个槽更宽（a16w8_target 是 40,960 > 32,768），
+    // 乒乓会让它盖掉另一个槽。所以 conv2 仍然坐在槽 0、一次占掉**全部**槽的信用
+    // （impl.h 里 l0cSlots 那段）。它每个 chunk 只有一两条 fixpipe，9.14us 里占
+    // 约 1.3us，不值得为它再多一种情形。
+    g.l0cStride = (2 * l0c1 <= L0C_ELEMS) ? l0c1 : 0;
+    g.l0cElems = MaxI(g.l0cStride + l0c1, l0c2);
 
     if (p.cout1 > BT_SLOT_ELEMS || p.cout2 > BT_SLOT_ELEMS) {
         return RJ_BT;

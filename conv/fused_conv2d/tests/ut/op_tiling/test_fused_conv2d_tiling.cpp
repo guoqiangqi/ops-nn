@@ -104,7 +104,7 @@ gert::StorageShape MakeShape(const std::vector<int64_t>& dims)
 // kernel UT 可能悄悄开始测错东西的唯一途径。sizeof 在下面和 GetDataSize() 对。
 #pragma pack(1)
 struct TilingBlob {
-    // 几何那 56 个字段和 kernel 侧的解包用的是同一张清单（共用头的
+    // 几何那 57 个字段和 kernel 侧的解包用的是同一张清单（共用头的
     // FC2D_FLAT_FIELDS），所以两边不可能长歪；这里真正在验的是 host 那张
     // TILING_DATA_FIELD_DEF 手写清单和它一致 —— 顺序或名字错了，
     // flat_geometry_round_trips 会指着具体哪个字段失败。
@@ -117,7 +117,7 @@ struct TilingBlob {
     uint32_t relu1, relu2;
 };
 #pragma pack()
-static_assert(sizeof(TilingBlob) == 69 * sizeof(uint32_t), "TilingBlob must be packed");
+static_assert(sizeof(TilingBlob) == 70 * sizeof(uint32_t), "TilingBlob must be packed");
 
 struct TilingResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
