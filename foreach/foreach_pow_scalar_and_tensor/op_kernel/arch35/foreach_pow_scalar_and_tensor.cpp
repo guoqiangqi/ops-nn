@@ -35,7 +35,7 @@ __global__ __aicore__ void foreach_pow_scalar_and_tensor(GM_ADDR scalar, GM_ADDR
     // Access tiling data via GM pointer to avoid stack overflow with large struct
     const __gm__ ForeachPowScalarAndTensorTilingData*
         tilingGm = reinterpret_cast<const __gm__ ForeachPowScalarAndTensorTilingData*>(tiling);
-
+    printf("=================================foreach_pow_scalar_and_tensor start");
     if constexpr (schMode == static_cast<uint32_t>(ForeachPowScalarAndTensorTilingKey::TILING_KEY_FP32_FP16)) {
         NsForeachPowScalarAndTensor::Process<half, float>(scalar, x, y, tilingGm);
     } else if constexpr (schMode == static_cast<uint32_t>(ForeachPowScalarAndTensorTilingKey::TILING_KEY_FP32_FP32)) {
