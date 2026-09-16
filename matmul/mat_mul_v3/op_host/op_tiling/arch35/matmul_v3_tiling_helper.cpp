@@ -272,6 +272,12 @@ static void GetBaseK(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args&
 
 namespace optiling {
 namespace matmul_v3_advanced {
+bool IsMatMulTiling(const MatMulV3Args& args)
+{
+    return args.batchInfo == nullptr ||
+           (args.batchInfo->batchA == 1UL && args.batchInfo->batchB == 1UL && args.batchInfo->batchC == 1UL);
+}
+
 void MatMulV3TilingHelper::ResetBase(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
                                      MatMulV3RunInfo& runInfo)
 {

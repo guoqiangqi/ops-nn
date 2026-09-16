@@ -13,6 +13,7 @@
  * \brief
  */
 #include "matmul_v3_basic_aswt_tiling.h"
+#include "matmul_v3_tiling_helper.h"
 #include "matmul_v3_tiling_strategy.h"
 #include "./matmul_tiling_registry.h"
 #include "matmul/common/op_host/math_util_nn.h"

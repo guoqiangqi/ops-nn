@@ -117,12 +117,6 @@ struct MatMulV3Args {
     MatMulV3BatchInfo* batchInfo = nullptr;
 };
 
-inline bool IsMatMulTiling(const MatMulV3Args& args)
-{
-    return args.batchInfo == nullptr ||
-           (args.batchInfo->batchA == 1UL && args.batchInfo->batchB == 1UL && args.batchInfo->batchC == 1UL);
-}
-
 struct MatMulV3TailInfo {
     uint64_t mCnt = 1UL;
     uint64_t nCnt = 1UL;
