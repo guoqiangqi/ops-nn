@@ -134,7 +134,7 @@ __aicore__ inline void ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode,
     // UB batch capacity is derived by host tiling.  Repeated batches use a
     // complete 64-gate sigmoid-VF quantum (64 segments for D=256, 32 for D=128),
     // while the last batch may contain fewer segments.
-    int64_t batchSegmentCapacity = tilingData_->batchSegmentCapacity;
+    int64_t batchSegmentCapacity = tileRowCount_;
 
     // Segments are contiguous 256-element slices of the flattened [T, K] stream.
     // Only the final stream segment may be short and uses the bounded path below.
@@ -192,6 +192,7 @@ __aicore__ inline void ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode,
     auto mergedAddr = (__ubuf__ xDtype*)mergedResult.GetPhyAddr();
 
     if constexpr (fullWidth) {
+        PipeBarrier<PIPE_V>();
         if (headSize_ == D128_HEAD_ELEMS) {
             ComputeClaGateSingleAxisD128(globalAddr, localAddr, mergedAddr, static_cast<uint16_t>(segmentCount));
         } else {
@@ -228,8 +229,10 @@ __aicore__ inline void ClaGateQuantTailAxisBase<xDtype, rowDataDtype, roundMode,
     } else {
         LocalTensor<uint16_t> maxExpTensor = colScaleReciprocalBuf_.template Get<uint16_t>();
         auto maxExpAddr = (__ubuf__ uint16_t*)maxExpTensor.GetPhyAddr();
+        PipeBarrier<PIPE_V>();
         ComputeRowScaleOcpBatchCompact(static_cast<uint16_t>(segmentCount), mergedAddr, rowScaleAddr,
                                        rowScaleReciprocalAddr, maxExpAddr);
+        PipeBarrier<PIPE_V>();
         if constexpr (IsSameType<rowDataDtype, fp4x2_e2m1_t>::value || IsSameType<rowDataDtype, fp4x2_e1m2_t>::value) {
             ComputeRowDataToFp4(static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(segmentCount), mergedAddr,
                                 rowScaleReciprocalAddr, rowDataAddr, ONCE_ROW_LEN / BLOCK_SIZE);

@@ -21,6 +21,10 @@ FP8/FP4 both use the NPU small-op reference.  For FP4, torch_npu returns the
 data tensors already in packed uint8 layout (two 4-bit values per byte), so the
 golden keeps that packed layout for TTK's uint8 FP4 cases.
 
+单轴（dual_axis_flag=False，也是算子默认值）：不另走路，直接复用双轴小算子的
+row_data / row_scale，并把 col_data / col_scale 置为空张量 —— 单轴小算子
+npu_dynamic_mx_quant 存在精度问题，不能作为单轴融合算子的参考。
+
 Use it only with the real-device backend (--backend npu). It cannot be used
 with --backend npusim because NPUSim golden generation runs on CPU.
 """
@@ -233,7 +237,7 @@ def cla_gate_quant_dual_npu(
     scale_alg=1,
     dst_type=36,
     round_mode="rint",
-    dual_axis_flag=True,
+    dual_axis_flag=False,
 ):
     row_data, row_scale, col_data, col_scale = cla_gate_quant_dual_npu_tensors(
         global_out,
@@ -283,7 +287,11 @@ def cla_gate_quant_npu_golden(
     round_mode="rint",
     **kwargs,
 ):
-    """Same-device NPU small-op golden reference for the CLA gate fused operator."""
+    """Same-device NPU small-op golden reference for the CLA gate fused operator.
+
+    Defaults must match the operator attributes (op_def / proto / torch schema):
+    dst_type=36, scale_alg=1, round_mode="rint", dual_axis_flag=False（单轴）.
+    """
     if dst_type not in (35, 36, 40, 41):
         raise ValueError("unsupported dst_type: %s" % dst_type)
     if dst_type in (35, 36) and round_mode != "rint":
@@ -291,7 +299,7 @@ def cla_gate_quant_npu_golden(
     if dst_type in (40, 41) and scale_alg != 0:
         raise ValueError("FP4 only supports scale_alg=0")
 
-    dual_axis_flag = bool(kwargs.get("dual_axis_flag", True))
+    dual_axis_flag = bool(kwargs.get("dual_axis_flag", False))
     return cla_gate_quant_dual_npu(
         global_out,
         local_out,

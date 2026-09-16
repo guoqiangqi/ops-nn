@@ -180,6 +180,8 @@ __aicore__ inline void ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode,
         if constexpr (scaleAlg == TPL_SCALE_ALG_1) {
             ComputeScaleCuBLAS(static_cast<uint16_t>(tileRowLength_), static_cast<uint16_t>(tile.calcRow), mergedAddr,
                                rowDataAddr, rowScaleAddr, rowScaleReciprocalAddr, colScaleAddr, colScaleReciprocalAddr);
+        } else {
+            PipeBarrier<PIPE_V>();
         }
 
         for (int64_t blk = 0; blk < calcBlockLoop; blk++) {
@@ -199,6 +201,7 @@ __aicore__ inline void ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode,
                                 mergedAddr + dataOffset, rowScaleAddr + rowScaleOutOffset,
                                 rowScaleReciprocalAddr + rowScaleReciprocalOffset, colScaleAddr + colScaleOutOffset,
                                 colScaleReciprocalAddr + colScaleReciprocalOffset);
+                PipeBarrier<PIPE_V>();
             }
 
             int64_t packedDataOffset = dataOffset;
@@ -229,6 +232,7 @@ __aicore__ inline void ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode,
 
         if constexpr (scaleAlg == TPL_SCALE_ALG_0) {
             constexpr int64_t scaleSlotCount = DOUBLE_BLOCK_SIZE / BLOCK_SIZE;
+            PipeBarrier<PIPE_V>();
             for (int64_t blk = 1; blk < scaleSlotCount; blk += 2) {
                 auto src0Addr = (__ubuf__ uint8_t*)colScaleTensor[(blk - 1) * tileRowLength_].GetPhyAddr();
                 auto src1Addr = (__ubuf__ uint8_t*)colScaleTensor[blk * tileRowLength_].GetPhyAddr();
