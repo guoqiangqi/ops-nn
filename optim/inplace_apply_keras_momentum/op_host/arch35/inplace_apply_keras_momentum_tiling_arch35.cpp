@@ -32,6 +32,7 @@
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
+#include "graph/utils/type_utils.h"
 #include "optim/inplace_apply_keras_momentum/op_kernel/arch35/inplace_apply_keras_momentum_tiling_data.h"
 
 namespace optiling {
@@ -53,11 +54,11 @@ constexpr size_t USE_NESTEROV_ATTR_INDEX = 1;
 constexpr size_t USE_LOCKING_ATTR_INDEX = 0;
 constexpr size_t MAX_DIM_NUM = 8;
 
-// UB Buffer per-elem（BUFFER_NUM=2 double buffer）：
-// FP32: 3 VECIN×2×4 + 2 VECOUT×2×4 + 1 nesterov×4 = 44
-// FP16: 3 VECIN×2×2 + 2 VECOUT×2×2 + 1 nesterov×4 + 4 FP32 TBuf×4 = 40
-constexpr uint32_t FP32_UB_BYTES_PER_ELEM = 44;
-constexpr uint32_t HALF_UB_BYTES_PER_ELEM = 40;
+// UB Buffer per-elem（BUFFER_NUM=2 double buffer，含 momTensorBuf 4B/elem）：
+// FP32: 3 VECIN×2×4 + 2 VECOUT×2×4 + 1 nesterov×4 + 1 momTensor×4 = 48
+// FP16: 3 VECIN×2×2 + 2 VECOUT×2×2 + 1 nesterov×4 + 1 momTensor×4 + 4 FP32 TBuf×4 = 44
+constexpr uint32_t FP32_UB_BYTES_PER_ELEM = 48;
+constexpr uint32_t HALF_UB_BYTES_PER_ELEM = 44;
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -130,9 +131,10 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     }
 
     auto varFormat = inputDesc->GetFormat().GetStorageFormat();
-    OP_CHECK_IF(varFormat != ge::FORMAT_ND,
-                OP_LOGE(opName, "var format must be ND, got %d", static_cast<int32_t>(varFormat)),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        varFormat != ge::FORMAT_ND,
+        OP_LOGE_WITH_INVALID_INPUT_FORMAT(opName, "var", ge::TypeUtils::FormatToSerialString(varFormat).c_str(), "ND"),
+        return ge::GRAPH_FAILED);
 
     auto accumDesc = context->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, accumDesc);
@@ -253,9 +255,7 @@ static ge::graphStatus InplaceApplyKerasMomentumTilingFunc(gert::TilingContext* 
 
     InplaceApplyKerasMomentumTilingData* tiling = context->GetTilingData<InplaceApplyKerasMomentumTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(InplaceApplyKerasMomentumTilingData), 0,
-                         sizeof(InplaceApplyKerasMomentumTilingData)) != EOK,
-                OP_LOGE(context, "memset tiling error"), return ge::GRAPH_FAILED);
+    *tiling = InplaceApplyKerasMomentumTilingData{};
 
     uint32_t dtypeSize = (dataType == ge::DT_FLOAT) ? FP32_DTYPE_SIZE : HALF_DTYPE_SIZE;
     uint32_t minDtypeBits = dtypeSize * 8;
@@ -270,6 +270,11 @@ static ge::graphStatus InplaceApplyKerasMomentumTilingFunc(gert::TilingContext* 
     CalcUbTiling(tiling, ubSize, minDtypeBits, dataType);
     CalcBlockTiling(tiling, totalElements, minDtypeBits, coreNum);
 
+    OP_CHECK_IF(
+        totalElements > static_cast<int64_t>(0xFFFFFFFFLL),
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "var", std::to_string(totalElements).c_str(),
+                                                  "element count exceeds uint32 limit 4294967295"),
+        return ge::GRAPH_FAILED);
     tiling->totalElements = static_cast<uint32_t>(totalElements);
     tiling->useNesterov = useNesterov;
 
