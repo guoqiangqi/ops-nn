@@ -265,10 +265,21 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
      * keep the original pick (wave/slab rides the proven 32-block configs). */
     {
         uint32_t tChunk16 = 0, kChunk16 = 0;
+        uint32_t mWave16 = 0, ktA16 = 0, ntA16 = 0;
+        uint32_t rc16 = 0, hs16 = 0, ktB16 = 0;
         const uint32_t mBlk16 = fwd::PickRowsPerBlock(B, 16);
+        /* 2026-09-16: the cap now covers the wave/slab paths too. Measured:
+         * B=256/H=257/fp16 picks mBlk=8/blockDim=32 on the SLAB path and hangs
+         * on device (AIC 100% spin, 300s+); B=8 (blockDim=4) passes and the only
+         * "validated 32-block slab" record is B=16384/mBlk=512 -- small-mBlk
+         * 32-block slabs were never exercised. Switch to a <=16-block split
+         * whenever EITHER the resident pickers OR the wave/slab pickers accept
+         * the 16-block row count. */
         if (mBlk16 >= 2 && B % mBlk16 == 0 &&
-            blv2::RecurrenceFits(B, padH, T, mBlk16, dtypeSize) &&
-            blv2::PickProjTiling(mBlk16, padI, padH, T, &tChunk16, &kChunk16, dtypeSize)) {
+            ((blv2::RecurrenceFits(B, padH, T, mBlk16, dtypeSize) &&
+              blv2::PickProjTiling(mBlk16, padI, padH, T, &tChunk16, &kChunk16, dtypeSize)) ||
+             (blv2::PickProjWave(mBlk16, padI, padH, dtypeSize, &mWave16, &ktA16, &ntA16) &&
+              blv2::PickRecurWave(mBlk16, padH, dtypeSize, &rc16, &hs16, &ktB16)))) {
             mBlk = mBlk16;
         }
     }
