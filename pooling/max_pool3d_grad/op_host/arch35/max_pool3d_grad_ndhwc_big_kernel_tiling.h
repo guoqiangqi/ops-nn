@@ -10,12 +10,12 @@
 
 /*!
  * \file max_pool3d_grad_ndhwc_big_kernel_tiling.h
- * \brief NDHWC big-kernel tiling template for MaxPool3DGrad (SE design phase-1: overlap-only).
+ * \brief NDHWC big-kernel tiling template for MaxPool3DGrad (overlap scenarios).
  *
- * Splits by INPUT with the whole HW plane per core in overlap scenarios (windows never cross
- * cores), so the recomputed argmax covers a full NC plane and stays resident in UB for the
- * backward scatter. Non-overlap scenarios and small-kernel shapes are rejected here and fall
- * back to the SIMT path until the phase-2 implementation.
+ * Splits the pooled (output) space along D/H/W so each core owns a tile whose
+ * recomputed argmax stays in UB for the backward scatter; tiles beyond budget
+ * escalate to finer splits, and shapes that never fit fall back to the SIMT
+ * path. Small-kernel shapes (kv < 128) are rejected here.
  */
 
 #ifndef AIR_CXX_RUNTIME_V2_OP_IMPL_MAX_POOL3D_GRAD_NDHWC_BIG_KERNEL_TILING_H_
@@ -43,13 +43,13 @@ private:
     ge::graphStatus PostTiling() override;
     ge::graphStatus GetWorkspaceSize() override;
     int64_t splitData2HwPlaneBytes(const Pool3DGradNDHWCSplitInfo& split) const;
-    // P0-39 M2: 切分决策纯函数（命题5——IsCapable/DoOpTiling 同源调用，
-    // 消除双算漂移）。pTargetForce>0 时跳过默认启发式用给定值（升级循环用）。
+    // 切分决策纯函数（IsCapable/DoOpTiling 同源调用，消除双算漂移）。
+    // pTargetForce>0 时跳过默认启发式用给定值（升级循环用）。
     // 返回 false = 给定切分下 RF 预算仍超 UB（升级循环到顶，SIMT 回退）。
     bool TryPlaneSplit(int64_t totalTarget);
-    // 命题5 补丁：IsCapable 升级循环批准的 totalTarget。DoOpTiling 必须按同值
-    // 重放 —— 若重放默认启发式，升级过的场景（默认切分超预算）会把超预算配置
-    // 写进 tilingData → kernel 按超预算分配 → VEC_ERROR（00072 同族根因）。
+    // IsCapable 升级循环批准的 totalTarget。DoOpTiling 必须按同值重放 ——
+    // 若重放默认启发式，升级过的场景（默认切分超预算）会把超预算配置写进
+    // tilingData → kernel 按超预算分配 → 真机越界。
     // 0 = 尚未经过 IsCapable（回退默认启发式）。
     int64_t approvedTarget_ = 0;
 };

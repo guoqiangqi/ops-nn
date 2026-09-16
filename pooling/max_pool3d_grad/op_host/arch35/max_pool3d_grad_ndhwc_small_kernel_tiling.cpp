@@ -33,7 +33,7 @@ void MaxPool3DGradNDHWCTilingImpl::DoBufferCalculate()
     int64_t cAligned = Ops::Base::CeilAlign(splitData.cOutputInner, baseData.maxDataNumInOneBlock);
 
     int64_t kernelVolume = inputData->dKernel * inputData->hKernel * inputData->wKernel;
-    // P0-38: C 门不再在此判定 —— cX 超出 vReg 时由 big-kernel tiling 做 C 轴 tile
+    // C 门不再在此判定 —— cX 超出 vReg 时由 big-kernel tiling 做 C 轴 tile
     // (cOutputInner = chunk)，本分支只看 kv；argmax 布局为 [windows][cChunk]，
     // 故 argmaxBufferSize 按 cOutputInner 计（原 cX 仅在 cOutputOuter==1 时等值）。
     bool useBigKernel = (kernelVolume >= BIG_KERNEL_THRESHOLD);
@@ -47,12 +47,11 @@ void MaxPool3DGradNDHWCTilingImpl::DoBufferCalculate()
         splitData.argmaxBufferSize = splitData.nOutputInner * inputData->dGrad * inputData->hGrad * inputData->wGrad *
                                      splitData.cOutputInner * baseData.indexBytes;
 
-        int64_t mergeFloats = cAligned > 64 ? cAligned : 64;
-        // 记账 = 实绑（00072 后不变式）：前向 inputQue 深度 2（逐窗流式
-        // MTE∥VEC 真重叠，pool_3d_big_kernel_ndhwc BN=2 库形态）；反向 grad/
-        // output 队列深度 1（backward 循环严格串行，深度 2 为死保留——
-        // adaptive_avg_pool3d_grad_ncdhw_small_kernel TQue<...,1> 同款）。
-        int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER + mergeFloats * FLOAT32_SIZE;
+        // 记账 = 实绑：前向 inputQue 深度 2（逐窗流式 MTE∥VEC 真重叠，
+        // pool_3d_big_kernel_ndhwc BN=2 库形态）；反向 grad/output 队列深度 1
+        //（backward 循环严格串行 —— adaptive_avg_pool3d_grad_ncdhw_small_kernel
+        // TQue<...,1> 同款）。
+        int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER;
         int64_t backwardSize = splitData.gradBufferSize + splitData.outputBufferSize;
         int64_t sharedSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
         splitData.totalBufferSize = splitData.argmaxBufferSize + sharedSize;
@@ -140,7 +139,7 @@ void MaxPool3DGradNDHWCTilingImpl::SetTilingData(gert::TilingContext* context)
     tilingData->cOutputInner = splitData.cOutputInner;
     tilingData->cOutputTail = splitData.cOutputTail;
     tilingData->cOutputOuter = splitData.cOutputOuter;
-    // P0-39 M1: pooled-D 平面切分字段透传；M3: H/W 轴
+    // pooled 平面切分字段透传（D/H/W 三轴）
     tilingData->isPlaneSplit = splitData.isPlaneSplit;
     tilingData->pDOuter = splitData.pDOuter;
     tilingData->pDInner = splitData.pDInner;
@@ -153,7 +152,7 @@ void MaxPool3DGradNDHWCTilingImpl::SetTilingData(gert::TilingContext* context)
     tilingData->pWTail = splitData.pWTail;
 
     int64_t kernelVolume = inputData->dKernel * inputData->hKernel * inputData->wKernel;
-    // P0-38: C 任意值可走 big kernel（cX > vReg/bytes 时 tiling 按 C 轴 tile），只看 kv
+    // C 任意值可走 big kernel（cX > vReg/bytes 时 tiling 按 C 轴 tile），只看 kv
     isBigKernel = (kernelVolume >= BIG_KERNEL_THRESHOLD) ? 1 : 0;
     tilingData->isBigKernel = isBigKernel;
 }
