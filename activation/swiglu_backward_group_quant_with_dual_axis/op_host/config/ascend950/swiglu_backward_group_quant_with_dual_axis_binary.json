@@ -1,8 +1,8 @@
 {
-  "op_type": "SwigluBackwardGroupQuantWithDualAxis",
+  "op_type": "SwigluGroupQuantBackward",
   "op_list": [
     {
-      "bin_filename": "SwigluBackwardGroupQuantWithDualAxis_float16_float16_to_e4m3",
+      "bin_filename": "SwigluGroupQuantBackward_float16_float16_to_e4m3",
       "inputs": [
         {
           "name": "grad_y",
@@ -136,7 +136,7 @@
       ]
     },
     {
-      "bin_filename": "SwigluBackwardGroupQuantWithDualAxis_float16_bfloat16_to_e4m3",
+      "bin_filename": "SwigluGroupQuantBackward_float16_bfloat16_to_e4m3",
       "inputs": [
         {
           "name": "grad_y",
@@ -270,7 +270,7 @@
       ]
     },
     {
-      "bin_filename": "SwigluBackwardGroupQuantWithDualAxis_float16_float32_to_e4m3",
+      "bin_filename": "SwigluGroupQuantBackward_float16_float32_to_e4m3",
       "inputs": [
         {
           "name": "grad_y",
@@ -404,7 +404,7 @@
       ]
     },
     {
-      "bin_filename": "SwigluBackwardGroupQuantWithDualAxis_bfloat16_float16_to_e4m3",
+      "bin_filename": "SwigluGroupQuantBackward_bfloat16_float16_to_e4m3",
       "inputs": [
         {
           "name": "grad_y",
@@ -538,7 +538,7 @@
       ]
     },
     {
-      "bin_filename": "SwigluBackwardGroupQuantWithDualAxis_bfloat16_bfloat16_to_e4m3",
+      "bin_filename": "SwigluGroupQuantBackward_bfloat16_bfloat16_to_e4m3",
       "inputs": [
         {
           "name": "grad_y",
@@ -672,7 +672,7 @@
       ]
     },
     {
-      "bin_filename": "SwigluBackwardGroupQuantWithDualAxis_bfloat16_float32_to_e4m3",
+      "bin_filename": "SwigluGroupQuantBackward_bfloat16_float32_to_e4m3",
       "inputs": [
         {
           "name": "grad_y",
@@ -806,7 +806,7 @@
       ]
     },
     {
-      "bin_filename": "SwigluBackwardGroupQuantWithDualAxis_float16_float16_to_e5m2",
+      "bin_filename": "SwigluGroupQuantBackward_float16_float16_to_e5m2",
       "inputs": [
         {
           "name": "grad_y",
@@ -940,7 +940,7 @@
       ]
     },
     {
-      "bin_filename": "SwigluBackwardGroupQuantWithDualAxis_float16_bfloat16_to_e5m2",
+      "bin_filename": "SwigluGroupQuantBackward_float16_bfloat16_to_e5m2",
       "inputs": [
         {
           "name": "grad_y",
@@ -1074,7 +1074,7 @@
       ]
     },
     {
-      "bin_filename": "SwigluBackwardGroupQuantWithDualAxis_float16_float32_to_e5m2",
+      "bin_filename": "SwigluGroupQuantBackward_float16_float32_to_e5m2",
       "inputs": [
         {
           "name": "grad_y",
@@ -1208,7 +1208,7 @@
       ]
     },
     {
-      "bin_filename": "SwigluBackwardGroupQuantWithDualAxis_bfloat16_float16_to_e5m2",
+      "bin_filename": "SwigluGroupQuantBackward_bfloat16_float16_to_e5m2",
       "inputs": [
         {
           "name": "grad_y",
@@ -1342,7 +1342,7 @@
       ]
     },
     {
-      "bin_filename": "SwigluBackwardGroupQuantWithDualAxis_bfloat16_bfloat16_to_e5m2",
+      "bin_filename": "SwigluGroupQuantBackward_bfloat16_bfloat16_to_e5m2",
       "inputs": [
         {
           "name": "grad_y",
@@ -1476,7 +1476,7 @@
       ]
     },
     {
-      "bin_filename": "SwigluBackwardGroupQuantWithDualAxis_bfloat16_float32_to_e5m2",
+      "bin_filename": "SwigluGroupQuantBackward_bfloat16_float32_to_e5m2",
       "inputs": [
         {
           "name": "grad_y",
