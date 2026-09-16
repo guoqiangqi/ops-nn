@@ -13,10 +13,13 @@ project(${PKG_NAME} VERSION 1.0.0)
 # 必须在所有 add_library()/add_executable() 之前设置；对 CMake < 3.31 无副作用。
 set(CMAKE_LINK_DEPENDS_USE_LINKER FALSE)
 
-# The operator this testkit exists for. It sits four levels up -- tests/st/src/torch-vf-testkit.
+# The operator this testkit exists for. It sits three levels up -- tests/st/npu-vf-testkits.
 # Its kernel and its gert-free host headers are compiled from there, never copied: a copy would let
 # the testkit go green on code that is no longer what ships.
-get_filename_component(SLL_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../../../.. ABSOLUTE)
+get_filename_component(SLL_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../../.. ABSOLUTE)
+if(NOT EXISTS "${SLL_ROOT}/op_kernel/arch35/single_layer_lstm.cpp")
+    message(FATAL_ERROR "SingleLayerLstm source not found at ${SLL_ROOT}; check the testkit layout")
+endif()
 message(STATUS "SingleLayerLstm root: ${SLL_ROOT}")
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)

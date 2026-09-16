@@ -61,7 +61,7 @@
  *
  * The two builds that do not go through the ops packaging pass it themselves:
  * tests/ut/op_kernel/CMakeLists.txt and the direct-launch translation units under
- * tests/st/src/torch-vf-testkit/csrc/ops/lstm/op_kernel/. */
+ * tests/st/npu-vf-testkits/csrc/ops/lstm/op_kernel/. */
 using SingleLayerLstmIn = DTYPE_W;
 
 namespace {
