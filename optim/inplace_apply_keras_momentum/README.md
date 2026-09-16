@@ -40,21 +40,23 @@
 | 参数名 | 输入/输出/属性 | 描述 | 数据类型 | 数据格式 |
 |:-------|:--------------|:-----|:--------|:--------|
 | var | 输入 | 待更新的权重参数，对应公式中的 var。来自 Variable。 | FLOAT16、FLOAT、BFLOAT16 | ND |
-| accum | 输入 | 动量累积量，对应公式中的 accum。shape/dtype 必须与 var 一致。 | FLOAT16、FLOAT、BFLOAT16 | ND |
+| accum | 输入 | 动量累积量，对应公式中的 accum。shape/dtype 与 var 相同。 | FLOAT16、FLOAT、BFLOAT16 | ND |
 | lr | 输入 | 学习率，对应公式中的 lr。scalar Tensor。 | FLOAT | ND |
-| grad | 输入 | 当前梯度 Tensor，对应公式中的 grad。shape/dtype 必须与 var 一致。 | FLOAT16、FLOAT、BFLOAT16 | ND |
+| grad | 输入 | 当前梯度 Tensor，对应公式中的 grad。shape/dtype 与 var 相同。 | FLOAT16、FLOAT、BFLOAT16 | ND |
 | momentum | 输入 | 动量系数，对应公式中的 momentum。scalar Tensor。 | FLOAT | ND |
-| use_locking | 属性 | 是否加锁。NPU 单流执行忽略，保留属性兼容 TF。默认 False。 | Bool | - |
-| use_nesterov | 属性 | 是否使用 Nesterov 动量。True 时切换 var 更新公式为 Nesterov 模式。默认 False。 | Bool | - |
+| use_locking | 属性 | 是否加锁。NPU 单流执行忽略，保留属性兼容 TF。默认 False。 | 布尔型 | - |
+| use_nesterov | 属性 | 是否使用 Nesterov 动量。True 时切换 var 更新公式为 Nesterov 模式。默认 False。 | 布尔型 | - |
 | var | 输出 | 更新后的 var Tensor，与输入 var 共享 Device 内存（inplace）。 | FLOAT16、FLOAT、BFLOAT16 | ND |
 | accum | 输出 | 更新后的 accum Tensor，与输入 accum 共享 Device 内存（inplace）。 | FLOAT16、FLOAT、BFLOAT16 | ND |
 
 ## 约束说明
 
-- var、accum、grad 必须具有相同的数据类型和形状。
-- lr、momentum 必须为 scalar Tensor，数据类型为 FLOAT。
+- var、accum、grad 与 var 的数据类型和形状相同（Tiling 侧校验，不一致时报错）。
+- lr、momentum 为 scalar Tensor（0 维或单元素），数据类型为 FLOAT。
 - 输出 var、accum 与输入 var 同 shape（inplace 语义）。
-- 不支持广播（broadcast）。
+- var/accum/grad 之间无广播语义，shape 不一致时直接报错。
+- 动态 shape 支持情况：支持动态 shape 与动态 rank（-1 未知维度 / -2 未知 rank）。
+- 支持非连续 Tensor 输入（Host 侧自动处理）。
 
 ## 调用说明
 
