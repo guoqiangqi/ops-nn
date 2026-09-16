@@ -232,6 +232,11 @@ public:
         uint16_t outerLoopStride = VL_FP32;
         uint16_t innerLoopStride = aLoopFactorAligned;
         uint32_t factor = aLength;
+        uint16_t reductionRows = rLoopFactor;
+        uint16_t recursionTimes = 0;
+        for (int64_t rows = rLoopFactor; rows > 2; rows /= 2) {
+            ++recursionTimes;
+        }
         __VEC_SCOPE__
         {
             __ubuf__ float* dbetaAddr = (__ubuf__ float*)dbetaTensor.GetPhyAddr();
@@ -246,8 +251,7 @@ public:
             AscendC::Reg::RegTensor<float> aReg, bReg, cReg, dReg;
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
                 pMask = AscendC::Reg::UpdateMask<float>(count);
-                uint16_t recursionTimes = 5;
-                uint16_t loopTimes = 64;
+                uint16_t loopTimes = reductionRows;
                 for (uint16_t k = 0; k < recursionTimes; ++k) {
                     loopTimes = loopTimes >> 1;
                     LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
@@ -407,18 +411,25 @@ public:
         }
 
         int64_t resultOffset = resultCacheId * aLoopFactorAligned;
+        uint16_t outputLoopTimes = CeilDiv(aLength, VL_FP32);
+        uint32_t outputElements = aLength;
         __VEC_SCOPE__
         {
             __ubuf__ float* dbetaAddr = (__ubuf__ float*)dbetaTensor.GetPhyAddr() + resultOffset;
             __ubuf__ float* dgammaAddr = (__ubuf__ float*)dgammaTensor.GetPhyAddr() + resultOffset;
             __ubuf__ WEIGHT_TYPE* dbetaTypeAddr = (__ubuf__ WEIGHT_TYPE*)dbetaTensor.GetPhyAddr();
             __ubuf__ WEIGHT_TYPE* dgammaTypeAddr = (__ubuf__ WEIGHT_TYPE*)dgammaTensor.GetPhyAddr();
-            AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg pMask;
             AscendC::Reg::RegTensor<float> dbetaReg, dgammaReg;
-            LoadOneTensor<float>(dbetaAddr, dbetaReg, pFull, 0);
-            LoadOneTensor<float>(dgammaAddr, dgammaReg, pFull, 0);
-            StoreOneTensor<WEIGHT_TYPE>(dbetaTypeAddr, dbetaReg, pFull, 0);
-            StoreOneTensor<WEIGHT_TYPE>(dgammaTypeAddr, dgammaReg, pFull, 0);
+            uint32_t count = outputElements;
+            for (uint16_t i = 0; i < outputLoopTimes; ++i) {
+                pMask = AscendC::Reg::UpdateMask<float>(count);
+                uint32_t offset = i * VL_FP32;
+                LoadOneTensor<float>(dbetaAddr, dbetaReg, pMask, offset);
+                LoadOneTensor<float>(dgammaAddr, dgammaReg, pMask, offset);
+                StoreOneTensor<WEIGHT_TYPE>(dbetaTypeAddr, dbetaReg, pMask, offset);
+                StoreOneTensor<WEIGHT_TYPE>(dgammaTypeAddr, dgammaReg, pMask, offset);
+            }
         }
 
         dbetaOutQue_.EnQue(dbetaTensor);
