@@ -23,6 +23,7 @@ constexpr uint32_t INPUT_VALUES_IDX = 2;
 constexpr uint32_t ATTR_EMBEDDINGDIM_IDX = 0;
 constexpr uint32_t ATTR_TABLE_SIZE_IDX = 1;
 constexpr uint32_t MAX_UINT32 = 4294967295;
+constexpr uint32_t DEFAULT_WORKSPACE_SIZE = 0;
 
 // values support datatype
 static const std::unordered_map<ge::DataType, uint64_t> VALUES_DATA_TYPE_TO_INT{{ge::DataType::DT_FLOAT16, 2},
