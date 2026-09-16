@@ -193,12 +193,12 @@ void Conv3DDXV2FullLoadTiling::AdjustSingleCoreInfo(CoreTilingParams& coreParams
         uint64_t worstCoreCols = Ops::Base::CeilDiv(tasks, static_cast<uint64_t>(coreNum_)) * taskM;
         return worstCoreCols * static_cast<uint64_t>(4) < idealWorstCols * static_cast<uint64_t>(5);
     };
-    // 最重核开销 = 最重核基本块数(轮数×每轮块数)：不均衡候选已被skew判别拒绝，幸存的均衡候选间
-    // 按最重核基本块数最少者胜(如32500列2轮×64块=128块输给512切法的108块)
+    // 最重核开销 = 轮数 + 基本块数(等权)：不均衡候选已被skew判别拒绝，幸存的均衡候选间轮数与块数
+    // 等权权衡(375切法544轮仅比1100切法182轮少2块，实测反而慢10us，轮数不可忽略)
     auto calcCoreCost = [this, &batchDepthGroupCnt, &nCnt, baseM, hwI](uint64_t taskM) -> uint64_t {
         uint64_t worstTasks = Ops::Base::CeilDiv(batchDepthGroupCnt * Ops::Base::CeilDiv(hwI, taskM) * nCnt,
                                                  static_cast<uint64_t>(coreNum_));
-        return worstTasks * Ops::Base::CeilDiv(taskM, baseM);
+        return worstTasks * (1 + Ops::Base::CeilDiv(taskM, baseM));
     };
     uint64_t bestCoreCost = UINT64_MAX;
     if (passSkewCheck(coreParams.singleCoreM)) {
