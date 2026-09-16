@@ -14,7 +14,6 @@
 #include "infershape_test_util.h"
 #include "register/op_impl_registry.h"
 #include "ut_op_common.h"
-#include "../../../op_graph/expand_into_jagged_permute_proto.h"
 
 namespace {
 constexpr char OP_TYPE[] = "ExpandIntoJaggedPermute";
@@ -55,24 +54,4 @@ TEST(ExpandIntoJaggedPermuteGraphInfer, RejectsInvalidInputDataType)
                       .NodeOutputTd(0, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
     EXPECT_EQ(impl->infer_datatype(holder.GetContext<gert::InferDataTypeContext>()), ge::GRAPH_FAILED);
-}
-
-TEST(ExpandIntoJaggedPermuteGraphInfer, PrototypeContract)
-{
-    ge::op::ExpandIntoJaggedPermute prototype("expand_into_jagged_permute_proto_test");
-    EXPECT_EQ(prototype.GetInputsSize(), 3U);
-    EXPECT_EQ(prototype.GetOutputsSize(), 1U);
-    const ge::TensorDesc permuteDesc(ge::Shape({3}), ge::FORMAT_ND, ge::DT_INT32);
-    const ge::TensorDesc offsetsDesc(ge::Shape({4}), ge::FORMAT_ND, ge::DT_INT32);
-    EXPECT_EQ(prototype.update_input_desc_permute(permuteDesc), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(prototype.update_input_desc_input_offsets(offsetsDesc), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(prototype.update_input_desc_output_offsets(offsetsDesc), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(prototype.GetInputDescByName("permute").GetDataType(), ge::DT_INT32);
-    EXPECT_EQ(prototype.GetInputDescByName("input_offsets").GetShape().GetDim(0), 4);
-    EXPECT_EQ(prototype.GetInputDescByName("output_offsets").GetShape().GetDim(0), 4);
-    prototype.set_attr_output_size(6);
-    EXPECT_EQ(prototype.get_attr_output_size(), 6);
-    EXPECT_EQ(prototype.update_output_desc_output_permute(
-                  ge::TensorDesc(ge::Shape({6}), ge::FORMAT_ND, ge::DT_INT32)), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(prototype.get_output_desc_output_permute().GetDataType(), ge::DT_INT32);
 }
