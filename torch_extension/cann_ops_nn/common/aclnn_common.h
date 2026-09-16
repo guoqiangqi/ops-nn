@@ -164,19 +164,20 @@ inline c10::SmallVector<int64_t, SIZE> array_to_small_vector(c10::IntArrayRef sh
 }
 } // namespace op_infer
 
+// 成员持有Tensor引用计数（而非引用/视图），保证异步下发场景下子线程转换参数时对象仍有效
 typedef struct {
-    const at::Tensor& tensor;
+    at::Tensor tensor;
     aclDataType dtype;
     int64_t packedDim = -1;
 } TensorWrapper;
 
 typedef struct {
-    const at::TensorList& tensor_list;
+    std::vector<at::Tensor> tensor_list;
     aclDataType dtype;
 } TensorListWrapper;
 
 typedef struct {
-    const at::Tensor& tensor;
+    at::Tensor tensor;
 } StorageShapeTensor;
 
 // HIFLOAT4（4-bit浮点，aclDataType=42）由目标CANN版本定义，旧版本acl头文件未提供该枚举，
@@ -447,6 +448,15 @@ struct TensorMeta {
     aclFormat format;
 };
 
+// 异步下发用Tensor参数：host线程冻结元数据，tensor持有storage引用计数，
+// 子线程仅凭meta构造aclTensor，避免与host侧resize_等元数据变更产生竞争
+struct AsyncTensorParam {
+    at::Tensor tensor;
+    TensorMeta meta;
+    aclDataType acl_type;
+    int64_t acl_storage_offset;
+};
+
 TensorMeta PrepareTensorMeta(const at::Tensor& at_tensor, aclDataType acl_data_type, int64_t packedDim = -1)
 {
     TensorMeta meta;
@@ -588,6 +598,12 @@ inline aclIntArray* ConvertType(const at::IntArrayRef& at_array)
     return array;
 }
 
+// 异步下发时入参由at::IntArrayRef拷贝为std::vector<int64_t>后在子线程转换
+inline aclIntArray* ConvertType(const std::vector<int64_t>& at_array)
+{
+    return ConvertType(at::IntArrayRef(at_array.data(), at_array.size()));
+}
+
 inline aclFloatArray* ConvertType(const std::vector<float>& value)
 {
     static const auto aclCreateFloatArray = GET_OP_API_FUNC(CreateFloatArray);
@@ -651,6 +667,15 @@ inline aclIntArray* ConvertType(const c10::optional<at::IntArrayRef>& opt_array)
     return nullptr;
 }
 
+// 异步下发时入参由optional<at::IntArrayRef>拷贝为optional<std::vector<int64_t>>后在子线程转换
+inline aclIntArray* ConvertType(const c10::optional<std::vector<int64_t>>& opt_array)
+{
+    if (opt_array.has_value()) {
+        return ConvertType(at::IntArrayRef(opt_array->data(), opt_array->size()));
+    }
+    return nullptr;
+}
+
 inline aclScalar* ConvertType(const c10::optional<at::Scalar>& opt_scalar)
 {
     if (opt_scalar.has_value()) {
@@ -681,6 +706,30 @@ inline aclTensor* ConvertType(const TensorWrapper& tensor_wrapper)
                                       meta.format, meta.storageDims.data(), meta.storageDims.size(),
                                       const_cast<void*>(at_tensor.storage().data()));
     return acl_tensor;
+}
+
+// 异步下发路径：元数据已在host线程冻结，子线程仅组装aclTensor
+inline aclTensor* ConvertType(const AsyncTensorParam& param)
+{
+    static const auto aclCreateTensor = GET_OP_API_FUNC(CreateTensor);
+    if (aclCreateTensor == nullptr) {
+        return nullptr;
+    }
+    if (!param.tensor.defined()) {
+        return nullptr;
+    }
+    return aclCreateTensor(param.meta.wrapperShape.data(), param.meta.wrapperShape.size(), param.acl_type,
+                           param.meta.wrapperStride.data(), param.acl_storage_offset, param.meta.format,
+                           param.meta.storageDims.data(), param.meta.storageDims.size(),
+                           const_cast<void*>(param.tensor.storage().data()));
+}
+
+inline aclTensor* ConvertType(const c10::optional<AsyncTensorParam>& param)
+{
+    if (param.has_value()) {
+        return ConvertType(param.value());
+    }
+    return nullptr;
 }
 
 inline aclTensor* ConvertType(const StorageShapeTensor& storage_shape_tensor)
@@ -1014,20 +1063,29 @@ namespace c10_npu {
 __attribute__((weak)) uint32_t GetDeterministicLevel();
 } // namespace c10_npu
 
-inline void ApplyDeterministicConfig()
+// host线程下发时捕获确定性配置，子线程执行时使用，避免异步场景下读到下发之后的配置变更
+inline int64_t GetDeterministicLevelForConfig()
 {
-    constexpr bool kUseOpApiPath = true; // isOpapi=true: 走 opapi 路径下发，aclnn_common.h 全场景均为 opapi
-    auto deterministicAlgorithmsStatus = at::globalContext().deterministicAlgorithms();
     auto applyLevelFn = at_npu::native::ApplyDeterministicLevel;
     auto getLevelFn = c10_npu::GetDeterministicLevel;
     if (applyLevelFn != nullptr && getLevelFn != nullptr) {
-        int64_t level = static_cast<int64_t>(getLevelFn());
-        applyLevelFn(level, deterministicAlgorithmsStatus, kUseOpApiPath);
+        return static_cast<int64_t>(getLevelFn());
+    }
+    return -1;
+}
+
+inline void ApplyDeterministicConfig(bool deterministic_algorithms_status, int64_t deterministic_level)
+{
+    constexpr bool kUseOpApiPath = true; // isOpapi=true: 走 opapi 路径下发，aclnn_common.h 全场景均为 opapi
+    if (deterministic_level >= 0) {
+        at_npu::native::ApplyDeterministicLevel(deterministic_level, deterministic_algorithms_status, kUseOpApiPath);
         return;
     }
     static bool fallbackWarned = false;
     if (!fallbackWarned) {
         fallbackWarned = true;
+        auto applyLevelFn = at_npu::native::ApplyDeterministicLevel;
+        auto getLevelFn = c10_npu::GetDeterministicLevel;
         if (applyLevelFn == nullptr && getLevelFn == nullptr) {
             ASCEND_LOGW("ApplyDeterministicLevel and GetDeterministicLevel are both missing in torch_npu, "
                         "fallback to ACL_OPT_DETERMINISTIC binary switch, deterministic_level will be ignored.");
@@ -1039,7 +1097,8 @@ inline void ApplyDeterministicConfig()
                         "fallback to ACL_OPT_DETERMINISTIC binary switch, deterministic_level will be ignored.");
         }
     }
-    aclError ret = aclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, deterministicAlgorithmsStatus ? 1 : 0);
+    aclError ret = aclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC,
+                                          deterministic_algorithms_status ? 1 : 0);
     if (ret != ACL_SUCCESS) {
         ASCEND_LOGW("aclrtCtxSetSysParamOpt(ACL_OPT_DETERMINISTIC) failed, ret=%d, "
                     "deterministic config may be incorrect.",
@@ -1047,68 +1106,146 @@ inline void ApplyDeterministicConfig()
     }
 }
 
-#define ACLNN_CMD(aclnn_api, ...)                                                                                 \
-    do {                                                                                                          \
-        auto device = DecodeDevice(__VA_ARGS__);                                                                  \
-        const c10::OptionalDeviceGuard device_guard(device);                                                      \
-        static const auto get_workspace_size_func_addr = GetOpApiFuncAddr(#aclnn_api "GetWorkspaceSize");         \
-        static const auto op_api_func_addr = GetOpApiFuncAddr(#aclnn_api);                                        \
-        static const auto init_mem_addr = GetOpApiFuncAddr("InitHugeMemThreadLocal");                             \
-        static const auto un_init_mem_addr = GetOpApiFuncAddr("UnInitHugeMemThreadLocal");                        \
-        static const auto release_mem_addr = GetOpApiFuncAddr("ReleaseHugeMem");                                  \
-        TORCH_CHECK(get_workspace_size_func_addr != nullptr && op_api_func_addr != nullptr, #aclnn_api, " or ",   \
-                    #aclnn_api "GetWorkspaceSize", " not found in ", GetCustOpApiLibName(), " or ",               \
-                    GetNnOpApiLibName(), ".");                                                                    \
-        auto acl_stream = c10_npu::getCurrentNPUStream().stream(false);                                           \
-        if (c10_npu::check_enqueue_need_use(acl_stream)) {                                                        \
-            aclrtUseStreamResInCurrentThread(acl_stream);                                                         \
-        }                                                                                                         \
-        uint64_t workspace_size = 0;                                                                              \
-        uint64_t* workspace_size_addr = &workspace_size;                                                          \
-        aclOpExecutor* executor = nullptr;                                                                        \
-        aclOpExecutor** executor_addr = &executor;                                                                \
-        InitHugeMemThreadLocal init_mem_func = reinterpret_cast<InitHugeMemThreadLocal>(init_mem_addr);           \
-        UnInitHugeMemThreadLocal un_init_mem_func = reinterpret_cast<UnInitHugeMemThreadLocal>(un_init_mem_addr); \
-        if (init_mem_func) {                                                                                      \
-            init_mem_func(nullptr, false);                                                                        \
-        }                                                                                                         \
-        ApplyDeterministicConfig();                                                                               \
-        auto converted_params = ConvertTypes(__VA_ARGS__, workspace_size_addr, executor_addr);                    \
-        static auto get_workspace_size_func = ConvertToOpApiFunc(converted_params, get_workspace_size_func_addr); \
-        auto workspace_status = call(get_workspace_size_func, converted_params);                                  \
-        if (workspace_status != 0) {                                                                              \
-            ReleaseConvertTypes(converted_params);                                                                \
-            TORCH_CHECK(false, "call " #aclnn_api " failed, detail:", aclGetRecentErrMsg());                      \
-        }                                                                                                         \
-        void* workspace_addr = nullptr;                                                                           \
-        at::Tensor workspace_tensor;                                                                              \
-        if (workspace_size != 0) {                                                                                \
-            at::TensorOptions options = at::TensorOptions(torch_npu::utils::get_npu_device_type());               \
-            workspace_tensor = at::empty({workspace_size}, options.dtype(at::kByte));                             \
-            workspace_addr = const_cast<void*>(workspace_tensor.storage().data());                                \
-        }                                                                                                         \
-        auto acl_call = [converted_params, workspace_addr, workspace_size, acl_stream, executor]() -> int {       \
-            if (c10_npu::check_enqueue_need_use(acl_stream)) {                                                    \
-                aclrtUseStreamResInCurrentThread(acl_stream);                                                     \
-            }                                                                                                     \
-            typedef int (*OpApiFunc)(void*, uint64_t, aclOpExecutor*, const aclrtStream);                         \
-            OpApiFunc op_api_func = reinterpret_cast<OpApiFunc>(op_api_func_addr);                                \
-            auto api_ret = op_api_func(workspace_addr, workspace_size, executor, acl_stream);                     \
-            ReleaseConvertTypes(converted_params);                                                                \
-            ReleaseHugeMem release_mem_func = reinterpret_cast<ReleaseHugeMem>(release_mem_addr);                 \
-            if (release_mem_func) {                                                                               \
-                release_mem_func(nullptr, false);                                                                 \
-            }                                                                                                     \
-            TORCH_CHECK(api_ret == 0, "call " #aclnn_api " failed, detail:", aclGetRecentErrMsg());               \
-            return api_ret;                                                                                       \
-        };                                                                                                        \
-        at_npu::native::OpCommand cmd;                                                                            \
-        cmd.Name(#aclnn_api);                                                                                     \
-        cmd.SetCustomHandler(acl_call);                                                                           \
-        cmd.Run();                                                                                                \
-        if (un_init_mem_func) {                                                                                   \
-            un_init_mem_func(nullptr, false);                                                                     \
-        }                                                                                                         \
+// 入队线程对下发参数的浅拷贝：TensorWrapper/TensorListWrapper/StorageShapeTensor本身持有Tensor引用计数，
+// 此处仅需对字符串与数组视图类参数做值拷贝，保证任务队列子线程执行参数转换与tiling计算时参数仍然有效
+inline std::string CopyTypeForAsync(const std::string& value) { return value; }
+inline std::string CopyTypeForAsync(const c10::string_view& value) { return std::string(value); }
+inline std::vector<int64_t> CopyTypeForAsync(const at::IntArrayRef& value) { return value.vec(); }
+inline c10::optional<std::vector<int64_t>> CopyTypeForAsync(const c10::optional<at::IntArrayRef>& value)
+{
+    return value.has_value() ? c10::optional<std::vector<int64_t>>(value->vec()) : c10::nullopt;
+}
+
+inline AsyncTensorParam CopyTypeForAsync(const at::Tensor& value)
+{
+    if (!value.defined()) {
+        TensorMeta meta;
+        meta.format = ACL_FORMAT_ND;
+        return AsyncTensorParam{value, meta, ACL_DT_UNDEFINED, 0};
+    }
+    aclDataType acl_data_type = ConvertToAclDataType(value.scalar_type());
+    if (value.unsafeGetTensorImpl()->is_wrapped_number()) {
+        // 标量张量的H2D拷贝必须在host线程完成，保证与下发流同序
+        c10::Scalar exp_scalar = ConvertTensorToScalar(value);
+        at::Tensor device_tensor = CopyScalarToDevice(exp_scalar, value.scalar_type());
+        return AsyncTensorParam{device_tensor, PrepareTensorMeta(device_tensor, acl_data_type), acl_data_type,
+                                ConvertToAclStorageOffset(device_tensor, acl_data_type)};
+    }
+    return AsyncTensorParam{value, PrepareTensorMeta(value, acl_data_type), acl_data_type,
+                            ConvertToAclStorageOffset(value, acl_data_type)};
+}
+
+inline AsyncTensorParam CopyTypeForAsync(const TensorWrapper& value)
+{
+    if (!value.tensor.defined()) {
+        TensorMeta meta;
+        meta.format = ACL_FORMAT_ND;
+        return AsyncTensorParam{value.tensor, meta, ACL_DT_UNDEFINED, 0};
+    }
+    return AsyncTensorParam{value.tensor, PrepareTensorMeta(value.tensor, value.dtype, value.packedDim), value.dtype,
+                            ConvertToAclStorageOffset(value.tensor, value.dtype)};
+}
+
+inline c10::optional<AsyncTensorParam> CopyTypeForAsync(const c10::optional<at::Tensor>& value)
+{
+    if (value.has_value() && value->defined()) {
+        return CopyTypeForAsync(value.value());
+    }
+    return c10::nullopt;
+}
+
+template <typename T>
+T CopyTypeForAsync(const T& value)
+{
+    return value;
+}
+
+template <typename... Ts>
+auto CopyTypesForAsync(Ts&... args)
+{
+    return std::make_tuple(CopyTypeForAsync(args)...);
+}
+
+template <typename Tuple, size_t... I>
+auto ConvertTypesFromTupleImpl(const Tuple& params, std::index_sequence<I...>)
+{
+    return std::make_tuple(ConvertType(std::get<I>(params))...);
+}
+
+template <typename... Ts>
+auto ConvertTypesForAsync(const std::tuple<Ts...>& copied_params, uint64_t* workspace_size_addr,
+                          aclOpExecutor** executor_addr)
+{
+    auto converted = ConvertTypesFromTupleImpl(copied_params, std::make_index_sequence<sizeof...(Ts)>{});
+    return std::tuple_cat(std::move(converted), std::make_tuple(workspace_size_addr, executor_addr));
+}
+
+#define ACLNN_CMD(aclnn_api, ...)                                                                                     \
+    do {                                                                                                              \
+        static const auto get_workspace_size_func_addr = GetOpApiFuncAddr(#aclnn_api "GetWorkspaceSize");             \
+        static const auto op_api_func_addr = GetOpApiFuncAddr(#aclnn_api);                                            \
+        static const auto init_mem_addr = GetOpApiFuncAddr("InitHugeMemThreadLocal");                                 \
+        static const auto un_init_mem_addr = GetOpApiFuncAddr("UnInitHugeMemThreadLocal");                            \
+        static const auto release_mem_addr = GetOpApiFuncAddr("ReleaseHugeMem");                                      \
+        TORCH_CHECK(get_workspace_size_func_addr != nullptr && op_api_func_addr != nullptr, #aclnn_api, " or ",       \
+                    #aclnn_api "GetWorkspaceSize", " not found in ", GetCustOpApiLibName(), " or ",                   \
+                    GetNnOpApiLibName(), ".");                                                                        \
+        auto device = DecodeDevice(__VA_ARGS__);                                                                      \
+        const c10::OptionalDeviceGuard device_guard(device);                                                          \
+        auto npu_stream = c10_npu::getCurrentNPUStream();                                                             \
+        auto acl_stream = npu_stream.stream(false);                                                                   \
+        if (c10_npu::check_enqueue_need_use(acl_stream)) {                                                            \
+            aclrtUseStreamResInCurrentThread(acl_stream);                                                             \
+        }                                                                                                             \
+        bool deterministic_algorithms_status = at::globalContext().deterministicAlgorithms();                         \
+        int64_t deterministic_level = GetDeterministicLevelForConfig();                                               \
+        auto copied_params = CopyTypesForAsync(__VA_ARGS__);                                                          \
+        auto acl_call = [copied_params, acl_stream, c10_stream = npu_stream.unwrap(), device,                         \
+                         deterministic_algorithms_status, deterministic_level]() -> int {                             \
+            if (c10_npu::check_dequeue_need_use(acl_stream)) {                                                        \
+                aclrtUseStreamResInCurrentThread(acl_stream);                                                         \
+            }                                                                                                         \
+            ApplyDeterministicConfig(deterministic_algorithms_status, deterministic_level);                           \
+            InitHugeMemThreadLocal init_mem_func = reinterpret_cast<InitHugeMemThreadLocal>(init_mem_addr);           \
+            if (init_mem_func) {                                                                                      \
+                init_mem_func(nullptr, false);                                                                        \
+            }                                                                                                         \
+            uint64_t workspace_size = 0;                                                                              \
+            uint64_t* workspace_size_addr = &workspace_size;                                                          \
+            aclOpExecutor* executor = nullptr;                                                                        \
+            aclOpExecutor** executor_addr = &executor;                                                                \
+            auto converted_params = ConvertTypesForAsync(copied_params, workspace_size_addr, executor_addr);          \
+            static auto get_workspace_size_func = ConvertToOpApiFunc(converted_params, get_workspace_size_func_addr); \
+            auto workspace_status = call(get_workspace_size_func, converted_params);                                  \
+            if (workspace_status != 0) {                                                                              \
+                ReleaseConvertTypes(converted_params);                                                                \
+                TORCH_CHECK(false, "call " #aclnn_api " failed, detail:", aclGetRecentErrMsg());                      \
+            }                                                                                                         \
+            void* workspace_addr = nullptr;                                                                           \
+            at::Tensor workspace_tensor;                                                                              \
+            if (workspace_size != 0) {                                                                                \
+                at::TensorOptions options = at::TensorOptions(torch_npu::utils::get_npu_device_type(),                \
+                                                              device.index());                                        \
+                workspace_tensor = at::empty({workspace_size}, options.dtype(at::kByte));                             \
+                workspace_tensor.record_stream(c10_stream);                                                           \
+                workspace_addr = const_cast<void*>(workspace_tensor.storage().data());                                \
+            }                                                                                                         \
+            typedef int (*OpApiFunc)(void*, uint64_t, aclOpExecutor*, const aclrtStream);                             \
+            OpApiFunc op_api_func = reinterpret_cast<OpApiFunc>(op_api_func_addr);                                    \
+            auto api_ret = op_api_func(workspace_addr, workspace_size, executor, acl_stream);                         \
+            ReleaseConvertTypes(converted_params);                                                                    \
+            ReleaseHugeMem release_mem_func = reinterpret_cast<ReleaseHugeMem>(release_mem_addr);                     \
+            if (release_mem_func) {                                                                                   \
+                release_mem_func(nullptr, false);                                                                     \
+            }                                                                                                         \
+            UnInitHugeMemThreadLocal un_init_mem_func = reinterpret_cast<UnInitHugeMemThreadLocal>(un_init_mem_addr); \
+            if (un_init_mem_func) {                                                                                   \
+                un_init_mem_func(nullptr, false);                                                                     \
+            }                                                                                                         \
+            TORCH_CHECK(api_ret == 0, "call " #aclnn_api " failed, detail:", aclGetRecentErrMsg());                   \
+            return api_ret;                                                                                           \
+        };                                                                                                            \
+        at_npu::native::OpCommand::RunOpApiV2(#aclnn_api, acl_call);                                                  \
     } while (false)
 
 #endif // CANN_OPS_NN_ACLNN_COMMON_H
