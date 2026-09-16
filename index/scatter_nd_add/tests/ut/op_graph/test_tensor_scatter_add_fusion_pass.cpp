@@ -162,7 +162,7 @@ TEST_F(TensorScatterAddFusionPassTest, pattern_test)
 {
     OPS::NN::TensorScatterAddFusionPass pass;
     std::vector<PatternUniqPtr> patterns = pass.Patterns();
-    EXPECT_EQ(patterns.size(), 1);
+    EXPECT_EQ(patterns.size(), 2);
 }
 
 TEST_F(TensorScatterAddFusionPassTest, pattern_test_mc62)
