@@ -35,7 +35,6 @@ public:
 
 private:
     MaxPool3DGradNDHWCTilingImpl* ndhwcBase;
-    Pool3DGradNDHWCTilingData* ndhwcTilingData_ = context_->GetTilingData<Pool3DGradNDHWCTilingData>();
 
     uint64_t GetTilingKey() const override;
     bool IsCapable() override;

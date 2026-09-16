@@ -32,7 +32,7 @@ constexpr int64_t BIG_KERNEL_THRESHOLD = 128;
 constexpr int64_t KSIZE_THRESHOLD = 4096;
 constexpr int64_t MAX_INT32 = 2147483647;
 // 平面切分常量
-constexpr int64_t P039_MIN_PDARGMAX = 8; // pooled-D 深度门：浅于 8 不切（halo 占比失控）
+constexpr int64_t MIN_SPLIT_POOLED_DEPTH = 8; // 参与切分的 pooled 深度下界：浅于 8 不切（halo 占比失控）
 constexpr int64_t FLOAT32_SIZE = 4;
 // 前向 inputQue 深度 2：逐窗流式循环（barrier 已删）MTE(窗N+1)∥VEC(窗N)
 // 真重叠 —— 库形态同 pool_3d_big_kernel_ndhwc in/out 队列 BUFFER_NUM=2、
@@ -69,9 +69,9 @@ bool MaxPool3DGradNDHWCBigKernelTiling::TryPlaneSplit(int64_t totalTarget)
     const int64_t capD = (dArgmax + 1) / 2 >= 1 ? (dArgmax + 1) / 2 : 1;
     const int64_t capH = (hArgmax + 1) / 2 >= 1 ? (hArgmax + 1) / 2 : 1;
     const int64_t capW = (wArgmax + 1) / 2 >= 1 ? (wArgmax + 1) / 2 : 1;
-    const bool canD = dArgmax >= P039_MIN_PDARGMAX;
-    const bool canH = hArgmax >= P039_MIN_PDARGMAX;
-    const bool canW = wArgmax >= P039_MIN_PDARGMAX;
+    const bool canD = dArgmax >= MIN_SPLIT_POOLED_DEPTH;
+    const bool canH = hArgmax >= MIN_SPLIT_POOLED_DEPTH;
+    const bool canW = wArgmax >= MIN_SPLIT_POOLED_DEPTH;
 
     // ---- 默认总目标：铺满空闲核 ----
     int64_t targetTotal = 1;
@@ -279,7 +279,7 @@ bool MaxPool3DGradNDHWCBigKernelTiling::IsCapable()
             break; // 到顶（三轴 pInner=1，RF=kD×kH×kW）仍超 → SIMT 回退
         }
         ++totalTry; // 总量步进（贪心内部自动把增量分给最划算的轴）
-        OP_LOGI("MaxPool3DGrad", "P039 escalate: totalTarget=%ld (budget %ld > ub %ld)", totalTry,
+        OP_LOGI("MaxPool3DGrad", "BigKernel escalate: totalTarget=%ld (budget %ld > ub %ld)", totalTry,
                 split.totalBufferSize, baseData.availableUb);
     }
     if (!budgetOk) {
@@ -291,7 +291,7 @@ bool MaxPool3DGradNDHWCBigKernelTiling::IsCapable()
     // 启发式会把升级场景的超预算配置写进 tilingData → kernel 越界分配）。
     approvedTarget_ = totalTry;
     OP_LOGI("MaxPool3DGrad",
-            "P039 capable: split=%ld pD=%ld/%ld pDOuter=%ld pHOuter=%ld pWOuter=%ld blocks=%ld total=%ld ubRaw=%ld "
+            "BigKernel capable: split=%ld pD=%ld/%ld pDOuter=%ld pHOuter=%ld pWOuter=%ld blocks=%ld total=%ld ubRaw=%ld "
             "ubAvail=%ld",
             split.isPlaneSplit, split.pDInner, split.pDOuter, split.pHOuter, split.pWOuter,
             inputData.nX * split.cOutputOuter * split.pDOuter * split.pHOuter * split.pWOuter,
@@ -375,7 +375,7 @@ ge::graphStatus MaxPool3DGradNDHWCBigKernelTiling::DoOpTiling()
         }
     }
     OP_LOGI("MaxPool3DGrad",
-            "P039 final: split=%ld pD=%ld/%ld/%ld pH=%ld/%ld/%ld pW=%ld/%ld/%ld inBuf=%ld outBuf=%ld totalBlocks=%ld",
+            "BigKernel final: split=%ld pD=%ld/%ld/%ld pH=%ld/%ld/%ld pW=%ld/%ld/%ld inBuf=%ld outBuf=%ld totalBlocks=%ld",
             split.isPlaneSplit, split.pDOuter, split.pDInner, split.pDTail, split.pHOuter, split.pHInner, split.pHTail,
             split.pWOuter, split.pWInner, split.pWTail, split.inputBufferSize, split.outputBufferSize,
             inputData.nX * split.cOutputOuter * split.pDOuter * split.pHOuter * split.pWOuter);
@@ -407,7 +407,7 @@ ge::graphStatus MaxPool3DGradNDHWCBigKernelTiling::GetWorkspaceSize()
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = usrWorkspaceSize + WS_SYS_SIZE;
-    OP_LOGI("MaxPool3DGrad", "P039 workspace: split=%ld usr=%zu", split.isPlaneSplit, usrWorkspaceSize);
+    OP_LOGI("MaxPool3DGrad", "BigKernel workspace: split=%ld usr=%zu", split.isPlaneSplit, usrWorkspaceSize);
     return ge::GRAPH_SUCCESS;
 }
 
