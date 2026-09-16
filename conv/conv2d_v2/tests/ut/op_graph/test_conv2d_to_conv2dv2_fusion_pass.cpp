@@ -60,7 +60,7 @@ protected:
     {
         CustomPassContext passContext;
         passContext.SetPassName(passName.c_str());
-        Conv2dToConv2dV2FusionPass pass({AscendString("Conv2D")});
+        Conv2dToConv2dV2FusionPass pass;
 
         if (CONV_DEBUG) {
             graph->DumpToFile(Graph::DumpFormat::kOnnx, AscendString((passName + "_before").c_str()));
@@ -73,7 +73,7 @@ protected:
         if (res == SUCCESS) {
             EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2DV2"));
             EXPECT_EQ(GraphChecker::CountNodes(graph, "Conv2D"), 0);
-        } else if (res == GRAPH_NOT_CHANGED) {
+        } else if (res == GRAPH_NOT_CHANGED || res == CONV_NOT_CHANGED) {
             EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
             EXPECT_FALSE(GraphChecker::HasNode(graph, "Conv2DV2"));
         }
@@ -177,7 +177,7 @@ TEST_F(Conv2dToConv2dV2FusionPassTest, conv2d_to_conv2dv2_no_fusion)
         SCOPED_TRACE(p.pointName);
         auto graph = p.build();
         EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
-        TestTotalPass(std::string("conv2d_to_conv2dv2_no_fusion_") + p.pointName, graph, GRAPH_NOT_CHANGED);
+        TestTotalPass(std::string("conv2d_to_conv2dv2_no_fusion_") + p.pointName, graph, CONV_NOT_CHANGED);
     }
 }
 
@@ -378,7 +378,7 @@ TEST_F(Conv2dToConv2dV2FusionPassTest, conv2d_to_conv2dv2_graph_topology)
                               .Build();
              CustomPassContext passContext;
              passContext.SetPassName("conv2d_to_conv2dv2_fusion_multi_conv2d_mixed_eligibility");
-             Conv2dToConv2dV2FusionPass pass({AscendString("Conv2D")});
+             Conv2dToConv2dV2FusionPass pass;
              EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
              EXPECT_EQ(GraphChecker::CountNodes(graph, "Conv2DV2"), 1);
              EXPECT_EQ(GraphChecker::CountNodes(graph, "Conv2D"), 1);
@@ -404,7 +404,7 @@ TEST_F(Conv2dToConv2dV2FusionPassTest, conv2d_to_conv2dv2_graph_topology)
                               .Build();
              CustomPassContext passContext;
              passContext.SetPassName("conv2d_to_conv2dv2_no_fusion_graph_without_conv2d");
-             Conv2dToConv2dV2FusionPass pass({AscendString("Conv2D")});
+             Conv2dToConv2dV2FusionPass pass;
              EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
              EXPECT_FALSE(GraphChecker::HasNode(graph, "Conv2DV2"));
          }},
