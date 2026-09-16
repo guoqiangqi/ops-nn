@@ -150,14 +150,14 @@ private:
     const SwigluGroupQuantBackwardMxTilingData* tilingData_;
 
     TPipe* pipe_;
-    TQue<QuePosition::VECIN, DB_BUFFER> inQueue_;
-    TQue<QuePosition::VECIN, DB_BUFFER> gradYQueue_;
+    TQue<QuePosition::VECIN, 1> inQueue_;
+    TQue<QuePosition::VECIN, 1> gradYQueue_;
     TQue<QuePosition::VECIN, 1> weightQueue_;
     TBuf<TPosition::VECCALC> gradXBuf_;
-    TQue<QuePosition::VECOUT, DB_BUFFER> outQueue1_;
-    TQue<QuePosition::VECOUT, DB_BUFFER> outQueue2_;
-    TQue<QuePosition::VECOUT, DB_BUFFER> mxScaleQueue1_;
-    TQue<QuePosition::VECOUT, DB_BUFFER> mxScaleQueue2_;
+    TQue<QuePosition::VECOUT, 1> outQueue1_;
+    TQue<QuePosition::VECOUT, 1> outQueue2_;
+    TQue<QuePosition::VECOUT, 1> mxScaleQueue1_;
+    TQue<QuePosition::VECOUT, 1> mxScaleQueue2_;
     TBuf<TPosition::VECCALC> mxScale1ReciprocalBuf_;
     TBuf<TPosition::VECCALC> mxScale2ReciprocalBuf_;
 
@@ -226,12 +226,8 @@ SwigluGroupQuantBackwardMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex
     if constexpr (hasWeight) {
         weightGm_.SetGlobalBuffer((__gm__ weightDtype*)(weight));
         weightGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
-    }
-    if constexpr (hasWeight) {
         yOriginGm_.SetGlobalBuffer((__gm__ xDtype*)(yOrigin));
         yOriginGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
-    }
-    if constexpr (hasWeight) {
         gradWeightGm_.SetGlobalBuffer((__gm__ weightDtype*)(gradWeight));
     }
     if constexpr (hasGroupIndex) {
@@ -353,11 +349,9 @@ SwigluGroupQuantBackwardMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex
             auto gateAddr = (__ubuf__ xDtype*)xLocal[inHalfSize_].GetPhyAddr();
             auto gradYAddr = (__ubuf__ xDtype*)gradYLocal.GetPhyAddr();
             LocalTensor<weightDtype> weightLocal;
-            if constexpr (hasWeight) {
-                weightLocal = weightQueue_.template DeQue<weightDtype>();
-            }
             __ubuf__ weightDtype* weightAddr = nullptr;
             if constexpr (hasWeight) {
+                weightLocal = weightQueue_.template DeQue<weightDtype>();
                 weightAddr = (__ubuf__ weightDtype*)weightLocal.GetPhyAddr();
             }
             auto gradXAddr = (__ubuf__ xDtype*)gradXLocal.GetPhyAddr();
