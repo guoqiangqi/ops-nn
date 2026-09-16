@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：融合量化的矩阵乘、激活以及动态量化，当前支持激活为gelu、MX [量化模式](../../docs/zh/context/quant_mode_introduction.md)。支持FP8（FLOAT8_E4M3FN/FLOAT8_E5M2）和FP4（FLOAT4_E2M1）数据类型输入输出。x2支持ND和NZ两种数据格式，当x2为NZ格式时通过[aclnnQuantMatmulActivationQuantWeightNz](docs/aclnnQuantMatmulActivationQuantWeightNz.md)接口调用，当x2为ND格式时通过[aclnnQuantMatmulActivationQuant](docs/aclnnQuantMatmulActivationQuant.md)接口调用。
+- 算子功能：融合量化的矩阵乘、激活以及动态量化，当前支持激活为gelu和swiglu、MX [量化模式](../../docs/zh/context/quant_mode_introduction.md)。支持FP8（FLOAT8_E4M3FN/FLOAT8_E5M2）和FP4（FLOAT4_E2M1）数据类型输入输出。x2支持ND和NZ两种数据格式，当x2为NZ格式时通过[aclnnQuantMatmulActivationQuantWeightNz](docs/aclnnQuantMatmulActivationQuantWeightNz.md)接口调用，当x2为ND格式时通过[aclnnQuantMatmulActivationQuant](docs/aclnnQuantMatmulActivationQuant.md)接口调用。
 
 - 计算公式：
 
@@ -203,7 +203,7 @@
 | transpose_x1 | 表示x1的输入shape是否转置。 | false |
 | transpose_x2 | 表示x2的输入shape是否转置。 | false |
 | group_size | 用于输入m、n、k方向上的量化分组大小，由groupSizeM、groupSizeN、groupSizeK三个值拼接组成。当前MX场景仅支持[1, 1, 32]。 | 0 |
-| activation_type | 激活函数类型，支持"gelu_tanh"、"gelu_erf"。 | "gelu_tanh" |
+| activation_type | 激活函数类型，支持"gelu_tanh"、"gelu_erf"和"swiglu"。 | "gelu_tanh" |
 | y_dtype | 输出y的数据类型。 | DT_FLOAT8_E4M3FN |
 | quant_mode | 量化模式，当前支持"mx"。 | "mx" |
 | round_mode | 舍入模式。当y为FLOAT4_E2M1时支持"rint"、"floor"、"round"；当y为FLOAT8时仅支持"rint"。 | "rint" |
@@ -221,10 +221,12 @@
     | FLOAT8_E5M2   | FLOAT8_E4M3FN | FLOAT8_E8M0 | FLOAT8_E8M0 | null/FLOAT32 | FLOAT8_E5M2               | FLOAT8_E8M0 |
     | FLOAT8_E5M2   | FLOAT8_E5M2   | FLOAT8_E8M0 | FLOAT8_E8M0 | null/FLOAT32 | FLOAT8_E5M2               | FLOAT8_E8M0 |
     | FLOAT8_E4M3FN | FLOAT8_E5M2   | FLOAT8_E8M0 | FLOAT8_E8M0 | null/FLOAT32 | FLOAT8_E4M3FN             | FLOAT8_E8M0 |
+    | FLOAT8_E4M3FN | FLOAT8_E4M3FN | FLOAT8_E8M0 | FLOAT8_E8M0 | null/FLOAT32 | FLOAT8_E5M2（仅SwiGLU）   | FLOAT8_E8M0 |
+    | FLOAT8_E5M2   | FLOAT8_E4M3FN | FLOAT8_E8M0 | FLOAT8_E8M0 | null/FLOAT32 | FLOAT8_E4M3FN（仅SwiGLU） | FLOAT8_E8M0 |
     | FLOAT4_E2M1   | FLOAT4_E2M1   | FLOAT8_E8M0 | FLOAT8_E8M0 | null/FLOAT32 | FLOAT4_E2M1               | FLOAT8_E8M0 |
 
   - x2为FLOAT8_E5M2时仅支持ND格式，不支持NZ格式。
-  - y的数据类型由x1的数据类型决定，两者必须保持一致。
+  - GELU场景y的数据类型由x1的数据类型决定，两者必须保持一致；SwiGLU场景y可独立选择FLOAT8_E4M3FN或FLOAT8_E5M2。
   - MXFP4场景约束（x1、x2、y数据类型均为FLOAT4_E2M1）：
     - scale_alg仅支持取值0和2。
     - 当scale_alg为2时，dst_type_max支持取值0.0和6.0-12.0。
@@ -237,6 +239,22 @@
 
   | 调用方式   | 样例代码           | 说明                                         |
   | ---------------- | --------------------------- | --------------------------------------------------- |
-  | aclnn接口（x2为NZ格式） | [test_aclnn_quant_matmul_activation_quant](examples/arch35/test_aclnn_quant_matmul_activation_quant.cpp) | 通过<br>[aclnnQuantMatmulActivationQuantWeightNz](docs/aclnnQuantMatmulActivationQuantWeightNz.md)<br>调用QuantMatmulActivationQuant算子。 |
-  | aclnn接口（x2为ND格式） | [test_aclnn_quant_matmul_activation_quant_nd](examples/arch35/test_aclnn_quant_matmul_activation_quant_nd.cpp) | 通过<br>[aclnnQuantMatmulActivationQuant](docs/aclnnQuantMatmulActivationQuant.md)<br>调用QuantMatmulActivationQuant算子。 |
+  | ACLNN：GELU + MXQuant，ND 权重 | [test_aclnn_quant_matmul_gelu_mx_quant](examples/arch35/test_aclnn_quant_matmul_gelu_mx_quant.cpp) | 使用 [aclnnQuantMatmulActivationQuant](docs/aclnnQuantMatmulActivationQuant.md)，激活为 `gelu_tanh`，输出宽度为 N。 |
+  | ACLNN：GELU + MXQuant，WeightNZ 权重 | [test_aclnn_quant_matmul_gelu_mx_quant_weight_nz](examples/arch35/test_aclnn_quant_matmul_gelu_mx_quant_weight_nz.cpp) | 先转换权重，再调用 [aclnnQuantMatmulActivationQuantWeightNz](docs/aclnnQuantMatmulActivationQuantWeightNz.md)，激活为 `gelu_tanh`。 |
+  | ACLNN：SwiGLU + MXQuant，ND 权重 | [test_aclnn_quant_matmul_swiglu_mx_quant](examples/arch35/test_aclnn_quant_matmul_swiglu_mx_quant.cpp) | 使用 [aclnnQuantMatmulActivationQuant](docs/aclnnQuantMatmulActivationQuant.md)，激活为 `swiglu`，包含 `[N]` FP32 bias，输出宽度为 N/2。 |
   | PyTorch API | - | 通过<br>[quant_matmul_activation_quant](docs/torchapi_quant_matmul_activation_quant.md)<br>调用QuantMatmulActivationQuant算子。 |
+
+## SwiGLU支持范围
+
+`activation_type="swiglu"`在完整FP32矩阵乘结果加bias后，沿最后一维连续等分：前半为激活支，后半为线性支，计算`SiLU(C[..., :N/2]) * C[..., N/2:]`，将激活结果以RNE舍入为BF16后执行MX量化。
+
+- 原始`N`必须为正偶数，任意合法偶数尾块由同一模板处理。
+- `x1`、`x2`、`y`为E4M3FN或E5M2；输出FP8格式可独立选择；输入和输出scale为E8M0。
+- `x2`支持ND或WeightNZ；WeightNZ场景`x2`仅支持E4M3FN。`transpose_x1=false`，`transpose_x2`支持false或true；不支持MXFP4。
+- `bias`可为空；非空时为FP32`[N]`，三维输出场景还支持`[B,1,N]`。bias在split之前作用于完整原始N宽度，不接受`[N/2]`。
+- 输入rank为2～6，batch轴右对齐广播；scale的batch维必须与对应输入一致。
+- `quant_mode="mx"`、`round_mode="rint"`、`scale_alg=0/1`；group size为默认值或`[1,1,32]`。
+
+SwiGLU输出形状为`y=[...,M,N/2]`、`y_scale=[...,M,ceil((N/2)/64),2]`。GELU输出宽度仍为N。两个32元素量化组构成一个64元素scale存储组，末尾不足的元素不写入y。
+
+ND与WeightNZ接口约束分别见[aclnnQuantMatmulActivationQuant](docs/aclnnQuantMatmulActivationQuant.md)和[aclnnQuantMatmulActivationQuantWeightNz](docs/aclnnQuantMatmulActivationQuantWeightNz.md)。
