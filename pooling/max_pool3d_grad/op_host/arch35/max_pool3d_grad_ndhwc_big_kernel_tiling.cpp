@@ -36,6 +36,13 @@ constexpr int64_t MAX_INT32 = 2147483647;
 constexpr int64_t P039_MIN_PDARGMAX = 8; // pooled-D 深度门：浅于 8 不切（halo 占比失控）
 constexpr int64_t FLOAT32_SIZE = 4;
 constexpr int64_t DOUBLE_BUFFER = 2;
+// P0-39 深度1: 队列单份（00072 实测根因: 循环串行, 第二缓冲为死保留 134KB 致
+// 总池 274KB 越界 VEC_ERROR; 删除后主力族 ±1%, bign1000 +16%）。
+// BUFFER_NUM=1 对应 kernel InitBuffer(que, 1, size) 单队列。
+// 库内 BUFFER_NUM=2（avg_pool/max_pool_v3/pool_3d 全族同款）对应双队列。
+// 公式形态与库一致: maxCount = (ub - vReg保留) / dtypeSize / BUFFER_NUM,
+// kernel 侧总量 = maxCount × BUFFER_NUM × dtypeSize。
+constexpr int64_t BUFFER_NUM = 1;
 } // namespace
 
 uint64_t MaxPool3DGradNDHWCBigKernelTiling::GetTilingKey() const
@@ -155,10 +162,16 @@ bool MaxPool3DGradNDHWCBigKernelTiling::TryPlaneSplit(int64_t totalTarget)
     split.pWTail = wArgmax - (split.pWOuter - 1) * split.pWInner;
     split.isPlaneSplit = 1;
 
-    // ---- 三轴 RF 口径 buffer ----
+    // ---- 三轴 RF 口径 buffer（库形态单份容量 × BUFFER_NUM，avg_pool/max_pool_v3 同款）----
     const int64_t rfD = std::min(inputData.dX, (split.pDInner - 1) * inputData.dStride + inputData.dKernel);
     const int64_t rfH = std::min(inputData.hX, (split.pHInner - 1) * inputData.hStride + inputData.hKernel);
     const int64_t rfW = std::min(inputData.wX, (split.pWInner - 1) * inputData.wStride + inputData.wKernel);
+    // P0-39 库形态口径（用户要求对齐，avg_pool:75-77 / max_pool_v3:47-51 /
+    // pool_3d_ndhwc:86 同款）: maxCount = (ub - vReg保留) / dtypeSize / BUFFER_NUM，
+    // FloorAlign 到 vReg，再除 dtype —— "单份容量"为变量，总量 = ×BUFFER_NUM。
+    // 深度1修复不变式：BUFFER_NUM=1（kernel InitBuffer 同步单份，00072 根因）。
+    const int64_t ubAvailable = baseData.availableUb - baseData.vRegSize;
+    const int64_t maxCount = Ops::Base::FloorAlign(ubAvailable, baseData.vRegSize) / baseData.inputBytes;
     split.outputBufferSize = split.nOutputInner * rfD * rfH * rfW * cAligned * FLOAT32_SIZE;
     split.gradBufferSize = split.nOutputInner * split.pDInner * split.pHInner * split.pWInner * cAligned *
                            baseData.inputBytes;
@@ -184,8 +197,13 @@ bool MaxPool3DGradNDHWCBigKernelTiling::TryPlaneSplit(int64_t totalTarget)
     }
     const int64_t forwardSize = split.inputBufferSize + mergeFloats * FLOAT32_SIZE;
     const int64_t sharedSize = forwardSize > backwardSize ? forwardSize : backwardSize;
+    // 库形态口径（avg_pool:77 maxCount×BUFFER_NUM 同款）: 单份池容量 maxCount×BUFFER_NUM
+    // = 可共享池总预算；argmax 池外独立（TBuf 不入池）。BUFFER_NUM=1 = 深度1修复
+    //（00072: 循环串行第二缓冲为死保留, 实测删除后主力族±1%）。
+    const int64_t sharedPoolBytes = maxCount * baseData.inputBytes * BUFFER_NUM;
+    const int64_t sharedCap = sharedPoolBytes < baseData.availableUb ? sharedPoolBytes : baseData.availableUb;
     split.totalBufferSize = split.argmaxBufferSize + sharedSize;
-    return split.totalBufferSize <= baseData.availableUb;
+    return split.totalBufferSize <= sharedCap;
 }
 
 bool MaxPool3DGradNDHWCBigKernelTiling::IsCapable()
