@@ -774,6 +774,7 @@ private:
             Reg::MaskReg pMask;
             uint32_t count = aLength;
             Reg::RegTensor<float> dyReg, xReg, meanReg, rstdReg, gammaReg, dxReg, dbetaReg, dgammaReg;
+            Reg::RegTensor<float> rstdMulGammaReg;
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
                 pMask = Reg::UpdateMask<float>(count);
                 LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerLoopStride);
@@ -781,6 +782,9 @@ private:
                 LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, i * outerLoopStride);
                 LoadOneTensor<float>(dbetaAddr, dbetaReg, pMask, i * outerLoopStride);
                 LoadOneTensor<float>(dgammaAddr, dgammaReg, pMask, i * outerLoopStride);
+                // rstd*gamma 两个操作数都是通道级不变量，原本每 64 个元素重算一次；
+                // 提到 R 轴循环外，操作数与结果逐 bit 相同。
+                Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(rstdMulGammaReg, rstdReg, gammaReg, pMask);
                 for (uint16_t j = 0; j < innerLoopTimes; ++j) {
                     uint32_t offset = i * outerLoopStride + j * innerLoopStride;
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, offset);
@@ -791,8 +795,7 @@ private:
                     Reg::Add<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, dbetaReg, pMask);
                     Reg::Muls<float, float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, reciprocal, pMask);
                     Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
-                    Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(dxReg, rstdReg, gammaReg, pMask);
-                    Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(dxReg, dxReg, dyReg, pMask);
+                    Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(dxReg, rstdMulGammaReg, dyReg, pMask);
                     StoreOneTensor<DY_TYPE>(dxAddr, dxReg, pMask, offset);
                 }
             }
