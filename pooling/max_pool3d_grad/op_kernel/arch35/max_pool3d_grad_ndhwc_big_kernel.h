@@ -295,11 +295,11 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     if (isBigKernel_) {
         maxCount_ = tilingData_.base.inputBufferSize / sizeof(T);
     }
-    // P0-39: inputQue_ 亦深度 1 —— 驻留档每 tile 仅一次拷贝、逐窗档每窗一次，
-    // Alloc→EnQue→DeQue→compute→Free 同迭代串行完成；与 backward 同理死保留
-    // 移除（先例同 CastWorkspaceToOutput 尾遍）。逐窗档跨窗 MTE2∥VEC 重叠的
-    // 损失在性能阶段以软件流水找回（TODO），当前以正确性优先。
-    int64_t forwardBufNum = 1;
+    // SE 对齐: 恢复库形态双队列 —— 逐窗 PipeBarrier 已删(ForwardBigKernel 循环/
+    // CopyInMultiRows_3D/CopyInSingleRow_3D/ComputeSingleArgmax MERGE=false),
+    // MTE(窗N+1)∥VEC(窗N) 真重叠; SplitKernelProcess/Backward 侧 barrier 保留
+    // (merge buffer/y-tile 同地址读写需同步)。
+    int64_t forwardBufNum = BUFFER_NUM;
     int64_t mergeFloats = tilingData_.cOutputInner > MERGE_BUF_MIN_FLOATS ? tilingData_.cOutputInner
                                                                           : MERGE_BUF_MIN_FLOATS;
     // forward 阶段实际占用 = 输入缓冲 + merge 缓冲（两者都从池里分，须计入池容量）
@@ -498,7 +498,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::InitForwardStageBuffers()
 {
-    forwardBufPool_.InitBuffer(inputQue_, 1, static_cast<uint32_t>(tilingData_.base.inputBufferSize));
+    forwardBufPool_.InitBuffer(inputQue_, BUFFER_NUM, static_cast<uint32_t>(tilingData_.base.inputBufferSize));
     // P0-38: merge 容量按 chunk（与 Init 的池容量计算同源）—— 本 tile 实际 C ≤ chunk
     int64_t mergeFloats = tilingData_.cOutputInner > MERGE_BUF_MIN_FLOATS ? tilingData_.cOutputInner
                                                                           : MERGE_BUF_MIN_FLOATS;
@@ -509,8 +509,8 @@ template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::InitBackwardStageBuffers()
 {
     // P0-39: 深度 1（预算记账同步改单份；死保留第二缓冲移除，见 Init 处注释）
-    backwardBufPool_.InitBuffer(outputQue_, 1, static_cast<uint32_t>(tilingData_.base.outputBufferSize));
-    backwardBufPool_.InitBuffer(gradQue_, 1, static_cast<uint32_t>(tilingData_.base.gradBufferSize));
+    backwardBufPool_.InitBuffer(outputQue_, BUFFER_NUM, static_cast<uint32_t>(tilingData_.base.outputBufferSize));
+    backwardBufPool_.InitBuffer(gradQue_, BUFFER_NUM, static_cast<uint32_t>(tilingData_.base.gradBufferSize));
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
@@ -546,7 +546,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                     wArgmaxActualStart_ * cDim_ + cAxisGradOffset_;
     DataCopyPad<T>(gLocal, gradGm_[gmOff], extParams, padExtParams);
     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
-    PipeBarrier<PIPE_ALL>();
     gradQue_.template EnQue<T>(gLocal);
 }
 
@@ -785,7 +784,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                     } else {
                         SplitKernelProcess(curKD, curKH, curKW, curInOffset, curOriginIndex, bufferOffset);
                     }
-                    PipeBarrier<PIPE_ALL>();
                     wIdx++;
                 }
             }
@@ -869,7 +867,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     SetLoopModePara(loopParams, DataCopyMVType::OUT_TO_UB);
     DataCopyPad<T>(xLocal, xGm_[offset], extParams, padExtParams);
     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
-    PipeBarrier<PIPE_ALL>();
     inputQue_.template EnQue<T>(xLocal);
 }
 
@@ -890,7 +887,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                           platform::GetUbBlockSize();
     extParams.rsv = 0;
     DataCopyPad<T>(xLocal, xGm_[offset], extParams, padExtParams);
-    PipeBarrier<PIPE_ALL>();
     inputQue_.template EnQue<T>(xLocal);
 }
 
@@ -999,7 +995,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         Reg::StoreUnAlign<uint32_t>(idxDst, idxStoreU32, u0, count);
         Reg::StoreUnAlignPost<uint32_t>(idxDst, u0, 0);
     }
-    PipeBarrier<PIPE_ALL>();
 }
 
 // ==================== PackedKernelProcess (A3' 逐窗打包入口) ====================

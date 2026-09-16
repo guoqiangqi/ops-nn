@@ -407,18 +407,15 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_escalate_unlock_deep_d_fp16)
                      128 /* grad */, 32256 /* output */, 14 /* pDOuter */);
 }
 
-// (1,32,6,6,128) fp16: P0-39 backward 深度1记账后, 默认切分(pDInner=2)即过门
-//   （旧双缓冲记账 bwd=2×(256+110592)=222k>191488 误判 SIMT；死保留第二缓冲移除后
-//    bwd=110848, total=111360 ≤ 191488）→ 深形状解锁大 kernel
+// (1,32,6,6,128) fp16: SE对齐BUFFER_NUM=2后此shape到顶仍超(pDI=1时total=222,208>191,488)→SIMT
+// (原深度1口径此shape total=130,560 可过门 — BUFFER_NUM=2的正确行为差异)
 TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_depth1_backward_unlock_fp16)
 {
     gert::StorageShape xShape = {{1, 32, 6, 6, 128}, {1, 32, 6, 6, 128}};
     gert::StorageShape yShape = {{1, 27, 1, 1, 128}, {1, 27, 1, 1, 128}};
     gert::StorageShape dxShape = {{1, 32, 6, 6, 128}, {1, 32, 6, 6, 128}};
     auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
-    RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
-                     2 * 128 * 4 /* argmax=1024 */, 14, 128, 128, 7 * 6 * 6 * 128 * 2 /* input=64512(RF驻留) */,
-                     2 * 128 * 2 /* grad=512 */, 7 * 6 * 6 * 128 * 4 /* output=129024 */, 14 /* pDOuter */);
+    RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 1, 1, 0, 0), false);
 }
 
 // (1,32,16,16,128) fp16 k=(15,16,16) s=1: kv=3840<4096 过 ksize 门; dArgmax=18

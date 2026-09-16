@@ -36,13 +36,12 @@ constexpr int64_t MAX_INT32 = 2147483647;
 constexpr int64_t P039_MIN_PDARGMAX = 8; // pooled-D 深度门：浅于 8 不切（halo 占比失控）
 constexpr int64_t FLOAT32_SIZE = 4;
 constexpr int64_t DOUBLE_BUFFER = 2;
-// P0-39 深度1: 队列单份（00072 实测根因: 循环串行, 第二缓冲为死保留 134KB 致
-// 总池 274KB 越界 VEC_ERROR; 删除后主力族 ±1%, bign1000 +16%）。
-// BUFFER_NUM=1 对应 kernel InitBuffer(que, 1, size) 单队列。
-// 库内 BUFFER_NUM=2（avg_pool/max_pool_v3/pool_3d 全族同款）对应双队列。
-// 公式形态与库一致: maxCount = (ub - vReg保留) / dtypeSize / BUFFER_NUM,
-// kernel 侧总量 = maxCount × BUFFER_NUM × dtypeSize。
-constexpr int64_t BUFFER_NUM = 1;
+// SE 对齐: 库形态双队列（avg_pool:28/max_pool_v3/pool_3d 全族同款 BUFFER_NUM=2）。
+// 前置修复: 逐窗 PipeBarrier 已删(ForwardBigKernel循环/CopyInMultiRows_3D/
+// CopyInSingleRow_3D/ComputeSingleArgmax MERGE=false), MTE(N+1)∥VEC(N) 真重叠。
+// SplitKernelProcess(MERGE=true)/Backward 侧 barrier 保留(同地址读写需同步)。
+// 00072 根因已由 barrier 删除解决(不再有死保留), BUFFER_NUM 恢复库值 2。
+constexpr int64_t BUFFER_NUM = 2;
 } // namespace
 
 uint64_t MaxPool3DGradNDHWCBigKernelTiling::GetTilingKey() const
@@ -182,14 +181,10 @@ bool MaxPool3DGradNDHWCBigKernelTiling::TryPlaneSplit(int64_t totalTarget)
     const int64_t kvWindowBytes = kv * cAligned * baseData.inputBytes;
     const int64_t rfTileBytes = rfD * rfH * rfW * cAligned * baseData.inputBytes;
     const int64_t mergeFloats = cAligned > 64 ? cAligned : 64;
-    // P0-39: backward 队列深度 1（kernel InitBackwardStageBuffers 同步单份）——
-    // backward 循环严格串行，深度 2 第二缓冲为死保留（00072 根因：134KB 死保留
-    // 致总池 274KB 越界 VEC_ERROR）。前向 inputQue_ 保留双缓冲（MTE2∥VEC 跨迭代
-    // 重叠真实存在），故 forwardSize 仍按双份计。
-    const int64_t backwardSize = split.gradBufferSize + split.outputBufferSize;
-    // P0-39: inputQue_ 深度 1（kernel InitForwardStageBuffers 同步单份）——
-    // 驻留档每 tile 一次拷贝，第二缓冲为死保留；逐窗档同理。
-    const int64_t fwdResident = rfTileBytes + mergeFloats * FLOAT32_SIZE;
+    // SE 对齐: 库形态双队列 ×BUFFER_NUM（逐窗barrier已删,死保留根因消除）
+    const int64_t backwardSize = split.gradBufferSize * BUFFER_NUM + split.outputBufferSize * BUFFER_NUM;
+    // SE 对齐: 库形态双队列 ×BUFFER_NUM
+    const int64_t fwdResident = rfTileBytes * BUFFER_NUM + mergeFloats * FLOAT32_SIZE;
     if (fwdResident <= backwardSize || fwdResident <= baseData.availableUb - split.argmaxBufferSize) {
         split.inputBufferSize = rfTileBytes;
     } else {
