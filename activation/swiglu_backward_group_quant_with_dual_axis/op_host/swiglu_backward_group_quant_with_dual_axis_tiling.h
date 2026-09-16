@@ -9,7 +9,7 @@ namespace optiling {
 
 struct CoreCompileInfo {};
 
-struct SwigluBackwardGroupQuantWithDualAxisMxTilingParam {
+struct SwigluGroupQuantBackwardMxTilingParam {
     int64_t totalCoreNum = 0;
     int64_t usedCoreNum = 0;
     int64_t ubSize = 0;
@@ -27,9 +27,9 @@ struct SwigluBackwardGroupQuantWithDualAxisMxTilingParam {
     float bias = 0.0f;
 };
 
-class SwigluBackwardGroupQuantWithDualAxisMxTiling {
+class SwigluGroupQuantBackwardMxTiling {
 public:
-    explicit SwigluBackwardGroupQuantWithDualAxisMxTiling(gert::TilingContext* context) : context_(context) {}
+    explicit SwigluGroupQuantBackwardMxTiling(gert::TilingContext* context) : context_(context) {}
     ge::graphStatus DoTiling();
 
 private:
@@ -42,10 +42,10 @@ private:
     void SetTilingKey();
 
     gert::TilingContext* context_ = nullptr;
-    SwigluBackwardGroupQuantWithDualAxisMxTilingParam param_;
+    SwigluGroupQuantBackwardMxTilingParam param_;
 };
 
-ge::graphStatus TilingForSwigluBackwardGroupQuantWithDualAxisMx(gert::TilingContext* context);
+ge::graphStatus TilingForSwigluGroupQuantBackwardMx(gert::TilingContext* context);
 
 } // namespace optiling
 #endif
