@@ -285,6 +285,21 @@ GraphUniqPtr TensorScatterUpdateFusionPass::Replacement(const std::unique_ptr<Ma
         OPS_LOG_W(PASS_NAME.c_str(), "InferShape failed, continue with manual desc.");
     }
 
+    // 11. Probe: check whether ScatterNdUpdate is supported on AICore with the current
+    //     input/output dtype/shape/format. If not, abandon the fusion (return nullptr)
+    //     so the original TensorScatterUpdate node is kept unchanged.
+    bool isOpSupported = false;
+    AscendString unsupportedReason;
+    if (GeUtils::CheckNodeSupportOnAicore(scatterNdUpdateNode, isOpSupported, unsupportedReason) != SUCCESS) {
+        OPS_LOG_W(PASS_NAME.c_str(), "CheckNodeSupportOnAicore failed, skip fusion.");
+        return nullptr;
+    }
+    if (!isOpSupported) {
+        OPS_LOG_D(PASS_NAME.c_str(), "ScatterNdUpdate not supported on AICore: %s, skip fusion.",
+                  unsupportedReason.GetString());
+        return nullptr;
+    }
+
     OPS_LOG_D(PASS_NAME.c_str(), "Replacement graph built successfully.");
     return replaceGraph;
 }
