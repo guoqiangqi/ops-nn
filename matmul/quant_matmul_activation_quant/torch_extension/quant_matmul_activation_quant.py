@@ -14,11 +14,12 @@ from torch.library import impl
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
 
 DTYPE_FLOAT4_E2M1 = 296
-DTYPE_FLOAT8_E5M2 = 291
-DTYPE_FLOAT8_E4M3FN = 292
 FP4_IN_INT8 = 2
 
 
+# FP4 is physically packed in uint8, so Meta must account for which logical
+# axis is packed when it computes the output shape.  FP8 transpose handling is
+# intentionally left to ACLNN, which reads the input strides.
 def _is_transpose_last_two_dims(tensor: torch.Tensor) -> bool:
     if tensor.dim() < 2 or tensor.dim() > 6:
         return False
@@ -106,6 +107,10 @@ class QuantMatmulActivationQuantOpBuilder(OpBuilder):
             x1_batch = list(x1.shape[:-2])
             x2_batch = list(x2.shape[:-2])
             batch_size = list(torch.broadcast_shapes(x1_batch, x2_batch))
+            if activation_type == "swiglu":
+                # ACLNN/tiling owns the positive-N and 64-alignment checks;
+                # Meta only reflects the epilogue's two-way split.
+                n //= 2
             output_size = batch_size + [m, n]
 
             # 3. 计算 scale_size (包含分块与对齐逻辑)
@@ -123,7 +128,7 @@ class QuantMatmulActivationQuantOpBuilder(OpBuilder):
             scale_size.append(ALIGN_NUM)
 
             # 4. 判断特殊输出类型 (FLOAT4)
-            output_dtype_val = output_dtype if output_dtype is not None else 0
+            output_dtype_val = output_dtype if output_dtype is not None else x1_dtype
             special_output_type = output_dtype_val == DTYPE_FLOAT4_E2M1
 
             # 5. 分配 output tensor
@@ -136,21 +141,10 @@ class QuantMatmulActivationQuantOpBuilder(OpBuilder):
                 )
                 output_size[-1] = last_dim_val // 2
                 y = torch.empty(output_size, dtype=torch.uint8, device="meta")
-            elif output_dtype is not None:
-                if output_dtype_val == DTYPE_FLOAT8_E5M2:
-                    y = torch.empty(output_size, dtype=torch.float8_e5m2, device="meta")
-                elif output_dtype_val == DTYPE_FLOAT8_E4M3FN:
-                    y = torch.empty(
-                        output_size, dtype=torch.float8_e4m3fn, device="meta"
-                    )
-                else:
-                    torch._check(
-                        False,
-                        lambda: "unsupport output_dtype, only support output_dtype "
-                        "FLOAT8_E5M2, FLOAT8_E4M3FN or FLOAT4_E2M1",
-                    )
-                    y = torch.empty(output_size, dtype=x1.dtype, device="meta")
             else:
+                # Valid FP8 combinations require y to have x1's dtype.  Keep
+                # dtype-code validation in ACLNN and avoid translating the
+                # runtime enum a second time in Python.
                 y = torch.empty(output_size, dtype=x1.dtype, device="meta")
 
             # 6. 分配 scale tensor
