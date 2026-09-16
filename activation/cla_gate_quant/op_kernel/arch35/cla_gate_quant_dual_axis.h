@@ -134,15 +134,8 @@ __aicore__ inline void ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode,
     int64_t colBlockIdx = firstBlock % colBlockNum;
     TileDesc tile = MakeTileDesc(rowBlockIdx, colBlockIdx);
 
-    // Prologue: enqueue the first tile.  Subsequent tiles are prefetched as
-    // soon as the current input tensors are released, allowing their MTE2
-    // copies to progress while the current tile is quantized and written out.
-    CopyInClaGate(tile);
-
     for (int64_t i = 0; i < loops; ++i) {
-        // Mirror the copy-in order: the small gate burst is issued (and therefore
-        // released by EnQue) first, so dequeue it first and let the vector start
-        // on the gate/sigmoid instead of waiting for the activation bursts.
+        CopyInClaGate(tile);
         LocalTensor<xDtype> gateInput = gateInQueue_.template DeQue<xDtype>();
         LocalTensor<xDtype> activationInput = activationInQueue_.template DeQue<xDtype>();
         LocalTensor<xDtype> mergedResult = mergedClaGateBuf_.template Get<xDtype>();
@@ -164,20 +157,6 @@ __aicore__ inline void ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode,
 
         activationInQueue_.template FreeTensor(activationInput);
         gateInQueue_.template FreeTensor(gateInput);
-
-        // Steady state: with one DB input slot released, start the next tile's
-        // GM->UB transfer before running this tile's scale/quantization stage.
-        TileDesc nextTile;
-        bool hasNextTile = i + 1 < loops;
-        if (hasNextTile) {
-            ++colBlockIdx;
-            if (colBlockIdx == colBlockNum) {
-                colBlockIdx = 0;
-                ++rowBlockIdx;
-            }
-            nextTile = MakeTileDesc(rowBlockIdx, colBlockIdx);
-            CopyInClaGate(nextTile);
-        }
 
         // Column-scale output keeps two 32-row slots per 64-row frame.
         constexpr int64_t calcRowAligned = DOUBLE_BLOCK_SIZE;
@@ -267,8 +246,14 @@ __aicore__ inline void ClaGateQuantDualAxisBase<xDtype, rowDataDtype, roundMode,
 
         CopyOut(rowDataOutOffset, rowScaleOutOffset, colScaleOutOffset, tile.calcRow, calcRowAligned, tile.calcCol,
                 calcColAligned);
-        if (hasNextTile) {
-            tile = nextTile;
+
+        if (i + 1 < loops) {
+            ++colBlockIdx;
+            if (colBlockIdx == colBlockNum) {
+                colBlockIdx = 0;
+                ++rowBlockIdx;
+            }
+            tile = MakeTileDesc(rowBlockIdx, colBlockIdx);
         }
     }
 }
