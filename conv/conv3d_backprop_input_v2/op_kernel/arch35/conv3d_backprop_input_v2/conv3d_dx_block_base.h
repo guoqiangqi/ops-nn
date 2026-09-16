@@ -139,7 +139,7 @@ protected:
     // ENLARGE 且非 fractal_z 直搬时需 AIV 组内转置。
     __aicore__ inline bool EnableVecGroupEnlarge() const
     {
-        return groupMode == TPL_GROUP_MODE_ENLARGE && tiling_->loadB1FractalZ == 0;
+        return Convolution3DBackpropFunc::EnableVecGroupEnlarge(groupMode, tiling_);
     }
 
     __aicore__ inline void InitBlockStride()
