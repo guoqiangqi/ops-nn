@@ -362,14 +362,15 @@ public:
         AscendC::TEventID eventIdMte1ToMte3Ping;
         AscendC::TEventID eventIdMte1ToMte3Pong;
 
-        uint64_t kIter = 0;     // k方向迭代器，从DDR到L0
-        uint64_t batchIter = 0; // batch方向迭代器
-        uint64_t kAL1Iter = 0;  // AL1上k方向迭代器
-        uint64_t kBL1Iter = 0;  // BL1上k方向迭代器
-        uint64_t nBL1Iter = 0;  // BL1上n方向迭代器
-        uint64_t kAL0Iter = 0;  // L1A 到L0方向的迭代器
-        uint64_t kBL0Iter = 0;  // L1B 到L0方向的迭代器
-        uint64_t nL0Iter = 0;   // BL0上n方向迭代器
+        uint64_t kIter = 0;             // k方向迭代器，从DDR到L0
+        uint64_t batchIter = 0;         // batch方向迭代器
+        uint64_t kAL1Iter = 0;          // AL1上k方向迭代器
+        uint64_t kBL1Iter = 0;          // BL1上k方向迭代器
+        uint64_t nBL1Iter = 0;          // BL1上n方向迭代器
+        uint32_t biasL1BlockStride = 0; // biasL1 全量预载的块步长
+        uint64_t kAL0Iter = 0;          // L1A 到L0方向的迭代器
+        uint64_t kBL0Iter = 0;          // L1B 到L0方向的迭代器
+        uint64_t nL0Iter = 0;           // BL0上n方向迭代器
 
         uint64_t multiKAL1 = 1;
         uint64_t multiKBL1 = 1;
