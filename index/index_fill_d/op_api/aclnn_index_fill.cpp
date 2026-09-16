@@ -204,9 +204,16 @@ aclnnStatus ExecIndexFillGetWorkspaceSize(const aclTensor* self, int64_t dim, co
     indexContiguous = needUnsqueeze ? l0op::UnsqueezeNd(indexContiguous, squeezeDim, uniqueExecutor.get()) :
                                       indexContiguous;
     CHECK_COND(indexContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "squeeze failed!");
+
     // 将value 转为和self同类型的Tensor
-    auto valueTensor = uniqueExecutor.get()->ConvertToTensor(value, selfContiguous->GetDataType());
+    const aclScalar* valueForTensor = value;
+    if (self->GetDataType() == op::DataType::DT_BOOL && value->GetDataType() != self->GetDataType()) {
+        valueForTensor = uniqueExecutor.get()->AllocScalar(value->ToDouble() != 0.0);
+        CHECK_RET(valueForTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+    auto valueTensor = uniqueExecutor.get()->ConvertToTensor(valueForTensor, selfContiguous->GetDataType());
     CHECK_RET(valueTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
     // self为bool和int64时，暂时只支持非尾轴计算，遇到尾轴需转置首轴
     bool needTranspose = NeedTranspose(selfContiguous, dim);
     if (needTranspose) {
