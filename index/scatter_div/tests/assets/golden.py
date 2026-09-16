@@ -66,6 +66,11 @@ def __golden_scatter_div(*input_arrays, **kwargs):
     var_first = var.shape[0]
     slice_shape = var.shape[1:]
     slice_size = int(np.prod(slice_shape)) if slice_shape else 1
+    if slice_size == 0:
+        # var 尾维为 0(空切片): 无元素可作用, 原值输出。与 scatter_min 的同名守护一致。
+        # 少了这条, updates.reshape(-1, 0) 会因 numpy 无法推断 -1 而抛
+        # "cannot reshape array of size 0 into shape (0)" —— golden 先于算子挂掉。
+        return [var]  # 出口不 cast, TTK 负责
 
     # 计算 dtype 一律**跟随 NPU 的 AccT**, 唯一例外是"浮点 + 三方": 那时 TTK 已按
     # golden_mode=Promote 把入参抬档下发(fp16/bf16->fp32、fp32->fp64), golden 零 cast 直接算
@@ -79,28 +84,40 @@ def __golden_scatter_div(*input_arrays, **kwargs):
     need_narrow = sub_int or narrow_fp
     acc = torch.int32 if sub_int else (torch.float32 if narrow_fp else None)
 
-    work = torch.from_numpy(var.reshape(var_first, slice_size).copy())
-    upd = torch.from_numpy(updates.reshape(-1, slice_size))
-    if acc is not None:
-        work, upd = work.to(acc), upd.to(acc)
-
+    # 只把"被索引命中的行"搬进 work: scatter 语义下未命中的行原值输出, 故无需为整个 var
+    # 开 acc 缓冲。var 首维支持到 2^30 以上(两趟基数排序), 全尺寸 work 在 dim0=2^30、
+    # int8 入参时(acc=int32)就要 4.3GB + 原拷贝 1GB, dim0=2^32 时 17GB —— golden 会先于
+    # 算子 OOM, 宽档用例一例也验不了。
+    # numpy 在此只做索引转换与行号重标号(规范: numpy 仅作输入输出辅助), 除法仍在 torch。
+    out = var.copy()
     idx_flat = indices.reshape(-1).astype(np.int64)
     n = idx_flat.shape[0]
+    upd_2d = updates.reshape(-1, slice_size)
 
     # 分层向量化: 串行依赖只在同一行内部, 按"本行第几次作用"分层后层内可批量相除。
     # stable 排序保证同行内次序不变, 与逐条相除逐位等价。
-    if n:
+    if n and var_first:
         in_range = (idx_flat >= 0) & (idx_flat < var_first)
         ix = idx_flat[in_range]
         src = np.nonzero(in_range)[0]
         k = ix.shape[0]
         if k:
-            order = np.argsort(ix, kind="stable")
-            grouped = ix[order]
+            # touched 为去重后的真实行号(有序), cix 是压缩后的行号。np.unique 的 inverse 是
+            # ix 的单调重标号, 故 stable 排序与分层结果与用真实行号时逐位相同。
+            touched, cix = np.unique(ix, return_inverse=True)
+            work = torch.from_numpy(
+                np.ascontiguousarray(var.reshape(var_first, slice_size)[touched])
+            )
+            upd = torch.from_numpy(np.ascontiguousarray(upd_2d[src]))
+            if acc is not None:
+                work, upd = work.to(acc), upd.to(acc)
+            order = np.argsort(cix, kind="stable")
+            grouped = cix[order]
             rank = np.arange(k) - np.searchsorted(grouped, grouped, side="left")
             lay = np.argsort(rank, kind="stable")
-            sel_all = torch.from_numpy(src[order[lay]])
-            row_all = torch.from_numpy(ix[order[lay]])
+            # upd 已按 src 压缩过, 故这里索引的是压缩后的下标(0..k-1)而非原始条目号
+            sel_all = torch.from_numpy(np.arange(k)[order[lay]])
+            row_all = torch.from_numpy(cix[order[lay]])
             rk = rank[lay]
             bounds = np.searchsorted(rk, np.arange(int(rk.max()) + 2))
             for r in range(len(bounds) - 1):
@@ -113,12 +130,14 @@ def __golden_scatter_div(*input_arrays, **kwargs):
                 res = _int_trunc_div(cur, den) if is_int else torch.div(cur, den)
                 work.index_copy_(0, rows, res)
 
-    # 浮点出口不 cast —— TTK 负责窄回; 自行 astype 会把 Promote 出来的高精度真值砍回去。
-    # 整型没有 Promote, TTK 也不会窄回, 故由本函数复刻内核的 NarrowStore(仅 int8/uint8 需要)。
-    out = work.numpy()
-    if need_narrow:
-        out = out.astype(var.dtype)  # 复刻 NarrowStore
-    return [out.reshape(var.shape)]
+            # 浮点出口不 cast —— TTK 负责窄回; 自行 astype 会把 Promote 出来的高精度真值砍回去。
+            # 整型没有 Promote, TTK 也不会窄回, 故由本函数复刻内核的 NarrowStore(仅 int8/uint8)。
+            res_np = work.numpy()
+            if need_narrow:
+                res_np = res_np.astype(var.dtype)  # 复刻 NarrowStore
+            out.reshape(var_first, slice_size)[touched] = res_np
+
+    return [out]
 
 
 def __golden_scatter_div_e2e(var, indices, updates, use_locking=None, **kwargs):
@@ -195,15 +214,77 @@ def _tp_t(x):
     return t.to(torch.float32) if t.dtype == torch.bfloat16 else t.clone()
 
 
+_L = (
+    1 << 30
+)  # 排序 key 的低位宽度: var 首维超过它就走两趟基数排序(低位排序 + 高位稳定分区)
+_I64MAX = (1 << 63) - 1
+_I32MAX = (1 << 31) - 1
+
+
+def _idx_values(tag, dim0, is_i32):
+    """按用例标签给出索引的**精确取值表**(int64 语义); is_i32 时给出 int32 可表示的等价取值。
+
+    随机 data_range 造不出"5 与 2^30+5 同时出现"(跨桶同低位)或 2^63-1 这类取值, 而它们正是
+    两趟基数排序与行号位宽的关键分支 —— 截断 key 会把 2^30+5 与 5 误判成同一行, 截断行号会
+    把 2^31+7 洗白成合法小索引。返回 None 表示该标签走随机 in-bound。
+    """
+    hi = max(dim0 - 1, 0)
+    if is_i32:
+        table = {
+            "INBRND": None,
+            "ALLZERO": [0] * 6,
+            "DUPROW": [hi] * 6,
+            "XBUCKET": [5, _L + 5, 5, _L + 5, _I32MAX, 5],
+            "BEDGE": [_L - 1, _L, _L + 1, min(2 * _L - 1, _I32MAX), _I32MAX, 0],
+            "INBHIGH": [hi, max(hi - 1, 0), max(hi - 4096, 0), hi, max(hi - 2, 0), hi],
+            "NEG": [-1, -(1 << 31), 0, -2, 1, -(1 << 30)],
+        }
+    else:
+        table = {
+            "INBRND": None,
+            "ALLZERO": [0] * 6,
+            "DUPROW": [hi] * 6,
+            "XBUCKET": [5, _L + 5, 5, _L + 5, 2 * _L + 5, 5],
+            "BEDGE": [_L - 1, _L, _L + 1, 2 * _L - 1, 2 * _L, 2 * _L + 1],
+            "INBHIGH": [hi, max(hi - 1, 0), max(hi - 4096, 0), _L, _L + 1, hi],
+            "OVERI32": [7, (1 << 31) + 7, 7, (1 << 32) + 7, 7, (1 << 33) + 7],
+            "NEG": [-1, -(1 << 40), 0, -(1 << 62), 1, -2],
+            "I64MAX": [0, 1 << 62, 1, _I64MAX, 2, 1 << 40],
+            "ALLOOB": [1 << 40, 1 << 41, -(1 << 40), 1 << 42, -(1 << 41), _I64MAX],
+            "MIXED": [3, 1 << 40, _L + 7, -5, hi, _I64MAX],
+        }
+    if tag not in table:
+        # 硬报错而不是退回随机: 用例名写着 I64MAX 却跑随机索引, 会得到"看着全绿实则空心"的结论
+        raise RuntimeError("unknown index pattern tag %r for scatter_div" % tag)
+    return table[tag]
+
+
+def _tag_of(testcase_name):
+    """用例名形如 caseNNNNN_d<dim0>_s<ss>_r<rank>_m<M>_ix<模式>_vl<分布>_ep<空档>。
+
+    用 "_ix" 前缀定位, 且模式 token 不含下划线 —— 按 split("_") 取固定下标会被
+    "inbound_random" 这类带下划线的标签拆散。
+    """
+    i = testcase_name.find("_ix")
+    if i < 0:
+        return None
+    return testcase_name[i + 3 :].split("_")[0]
+
+
 def scatter_div_input(var, indices, updates, **kwargs):
     """
     Input function for scatter_div.
     All the parameters (names and order) follow scatter_div_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
 
-    Default random indices may fall out of [0, var.shape[0]); resample them into
-    the legal first-dim range so var[indices[i]] is always addressable (kernel
-    silently skips out-of-range indices, but golden/kernel agree only on legal ones).
+    索引取值由用例名里的 _ix<模式> 段决定（见 _idx_values）。未带该段的用例（历史用例集）
+    沿用"重采样进 [0, var.shape[0]) 合法区间"的旧行为，但改用 O(M) 抽样：
+    np.random.choice(n, k, replace=False) 会先生成 n 的全排列，n=2^30 时约 8.6GB、45 秒，
+    n=2^32 时约 34GB 直接 OOM —— var 首维已支持到 2^30 以上，旧写法在宽档用例上跑不完。
+
+    注：旧注释称"golden/kernel 只在合法索引上一致"，与实现不符 —— golden 与内核都实现了
+    越界跳过（scatter_reduce_common_simt.h:112），两者在越界索引上同样一致。按旧说法把越界
+    索引一律抹平，等于把越界这条语义分支从所有泛化用例里删掉。
 
     Args:
         **kwargs: input_dtypes, full_soc_version, short_soc_version, testcase_name
@@ -216,17 +297,27 @@ def scatter_div_input(var, indices, updates, **kwargs):
         indices.dtype,
         indices.size,
     )
-    max_indices = var.shape[0]
+    max_indices = var.shape[0] if var.ndim >= 1 else 0
 
     if var.size * indices.size * updates.size == 0:
         return [var, indices, updates]
 
-    replace = size_indices > max_indices
-    indices = np.random.choice(max_indices, size_indices, replace=replace).astype(
-        dtype_indices
-    )
-    indices = np.reshape(indices, shape_indices)
-    return [var, indices, updates]
+    tag = _tag_of(str(kwargs.get("testcase_name", "")))
+    if tag is not None:
+        values = _idx_values(tag, max_indices, np.dtype(dtype_indices) == np.int32)
+        if values is not None:
+            picked = np.array(
+                [values[i % len(values)] for i in range(size_indices)], dtype=np.int64
+            )
+            return [
+                var,
+                np.reshape(picked.astype(dtype_indices), shape_indices),
+                updates,
+            ]
+
+    # 随机 in-bound: O(M) 抽样, 与 max_indices 大小无关
+    picked = np.random.randint(0, max_indices, size=size_indices, dtype=np.int64)
+    return [var, np.reshape(picked.astype(dtype_indices), shape_indices), updates]
 
 
 def _tp_widen(t):
@@ -507,6 +598,36 @@ def _keep_dtype(res, ref):
     ]
 
 
+def scatter_div_aclnn_input(varRef, indices, updates, useLocking=None, **kwargs):
+    """aclnn 通路的定点索引注入(与 kernel 通路共用取值表 _idx_values)。
+
+    与 kernel 钩子的两处差异, 来自 TTK 源码 op_api/input_generation.py:_call_custom_input:
+      * 形参按 aclnn 头文件的**位置**下发, 首参名是 varRef(不是 def 注册名 var);
+      * **返回值被忽略**, 必须**就地**改写张量, return 出去不生效。
+    不注册此钩子时, aclnn 通路的索引全部由 TTK 按 data_range 随机生成, 跨桶同低位、
+    超 int32、INT64_MAX 这类取值一个也注入不进去 —— 宽档值域在该通路上等于零覆盖。
+    """
+    tag = _tag_of(str(kwargs.get("testcase_name", "")))
+    if tag is None:
+        return
+    shape = tuple(varRef.shape)
+    dim0 = int(shape[0]) if shape else 0
+    values = _idx_values(tag, dim0, "int32" in str(indices.dtype))
+    if values is None:
+        return
+    count = int(indices.numel()) if hasattr(indices, "numel") else int(indices.size)
+    if count == 0:
+        return
+    picked = np.array([values[i % len(values)] for i in range(count)], dtype=np.int64)
+    picked = picked.reshape(tuple(indices.shape))
+    if hasattr(indices, "copy_"):  # torch tensor
+        import torch
+
+        indices.copy_(torch.from_numpy(picked).to(indices.dtype))
+    else:  # numpy view
+        indices[...] = picked.astype(indices.dtype)
+
+
 class ScatterDivAclnnSpec:
     """aclnn 通路 spec。golden 由 TTK 按 aclnn 头文件形参**位置**下发
     (AclnnParamPlan.build_args), 故签名逐项对齐 aclnnScatterDivGetWorkspaceSize 的
@@ -557,18 +678,28 @@ class ScatterDivAclnnSpec:
         def __call__(self, varRef, indices, updates, **kwargs):
             return _ScatterDivCompose()(varRef, indices, updates, **kwargs)
 
-    third_party = {"torch": _Compose}
+    class _TfCompose:
+        """tf 腿适配: 与 _Compose 同构, 只是转接到 tf 竞品类。
+        aclnn 通路的 third_party 按**形参名**绑定(pool 的 key 取自头文件形参名),
+        故要把头文件的 varRef 接到 kernel 通路竞品类的 def 注册名 var 上。
+        kernel/e2e 两个 spec 都有 tf 腿, 此前只有 aclnn 缺 —— 同一算子同一套三方
+        标杆, 通路之间不该不一致(文件末尾的通路交付情况注释也写了该补)。
+        """
+
+        def __call__(self, varRef, indices, updates, **kwargs):
+            return _ScatterDivTfCompose()(varRef, indices, updates, **kwargs)
+
+    third_party = {"torch": _Compose, "tf": _TfCompose}
+    customize_inputs = scatter_div_aclnn_input
     tolerance = _TOL_KERNEL
 
 
 # 通路交付情况
-# 已注册: kernel + GEIR(复用 kernel spec) + aclnn
-# 未在 __spec__ 中注册:
-# TensorFlow: 算子目录下有 framework 的 tf_plugin(OriginOpType "ScatterDiv")。
-#   三方标杆(精度/性能)已补: third_party["tf"] = _ScatterDivTfCompose, 跑 --provider tf。
-#   通路连通(ⓐ)未注册: TTK 的 tf 通路是 e2e 前端(api_name 写 TF API), NPU 侧需要
-#   Ascend TF adapter(npu_device/tfplugin)才能把 TF 图下沉到本算子; 当前环境
-#   (cann-9.2.0)未装该组件, 装不上就跑不出 invoke_path 证据, 故不注册空壳键
-#   (规范: __spec__ 注册集合必须等于 01 §3.3 的 ✅ 集合与 invoke_path 的通路取值)。
-#   该组件到位前, tf 通路连通性仍按预生成 .pb + aclgrphParseTensorFlow 验证。
-# e2e / ONNX / 融合 pass: 均未交付。
+# __spec__ 已注册: kernel + GEIR(复用 kernel spec) + aclnn + e2e(TF 前端)
+# 三方标杆: kernel / aclnn / e2e 三个 spec 均为 third_party = {"torch", "tf"},
+#   tf 腿跑 --provider tf。(此前只有 aclnn 缺 tf 腿, 与另两个 spec 不一致, 已补齐。)
+# TensorFlow 通路: 算子目录下有 framework 的 tf_plugin(OriginOpType "ScatterDiv")。
+#   e2e 键已于 ab5cb933a 注册; 但 NPU 侧要把 TF 图下沉到本算子需要 Ascend TF adapter
+#   (npu_device/tfplugin), 当前环境(cann-9.2.0)未装该组件, 跑不出 invoke_path 证据。
+#   该组件到位前, tf 通路连通性按预生成 .pb + aclgrphParseTensorFlow 验证。
+# ONNX / 融合 pass: 均未交付。
