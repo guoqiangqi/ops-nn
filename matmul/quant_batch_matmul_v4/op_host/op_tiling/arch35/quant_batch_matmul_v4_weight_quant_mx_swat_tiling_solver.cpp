@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <array>
+#include <functional>
 #include <limits>
 #include <vector>
 
@@ -28,6 +29,7 @@ constexpr uint64_t NUM_TWO = 2UL;
 constexpr uint64_t DB_SIZE = 2UL;
 constexpr uint64_t L1_FOUR_BUFFER = 4UL;
 constexpr uint64_t STEPK_THRESHOLD = 4UL;
+constexpr uint64_t MAX_L1_STEPS = 8UL;
 constexpr uint64_t BASEM_BASEN_RATIO = 2UL;
 constexpr uint64_t BASEK_LIMIT = 4095UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_128 = 128UL;
@@ -157,13 +159,6 @@ bool WeightQuantMxSwatTilingSolver::UsesWeightL2Bypass(const RunInfo& info) cons
 
 void WeightQuantMxSwatTilingSolver::RebuildBasicBlock(uint64_t baseM, uint64_t baseN, uint64_t baseK)
 {
-    const auto cached = geometryCache_.find({baseM, baseN});
-    if (cached != geometryCache_.end()) {
-        runInfo_ = cached->second.info;
-        runInfo_.baseK = baseK;
-        return;
-    }
-
     // Edge-merge and tail-split fields belong to this geometry, not the previous candidate.
     runInfo_ = {};
     runInfo_.baseM = baseM;
@@ -181,11 +176,6 @@ void WeightQuantMxSwatTilingSolver::RebuildBasicBlock(uint64_t baseM, uint64_t b
 
 WeightQuantMxSwatTilingSolver::GeometryWork WeightQuantMxSwatTilingSolver::GetGeometryWork() const
 {
-    const auto cached = geometryCache_.find({runInfo_.baseM, runInfo_.baseN});
-    if (cached != geometryCache_.end()) {
-        return cached->second.work;
-    }
-
     struct CoreWork {
         uint64_t tileCount = 0UL;
         uint64_t weightN = 0UL;
@@ -362,17 +352,11 @@ WeightQuantMxSwatTilingSolver::GeometryWork WeightQuantMxSwatTilingSolver::GetGe
         result.maxMNArea = std::max(result.maxMNArea, core.mnArea);
         result.maxL0OperandMN = std::max(result.maxL0OperandMN, core.l0OperandMN);
     }
-    // Resource staging does not affect the normalized M/N schedule. Keep
-    // only the geometry that RebuildBasicBlock would have produced.
-    RunInfo geometry = runInfo_;
-    geometry.tileShapeKL1 = geometry.tileShapeScaleKL1 = 0UL;
-    geometry.nBubSize = geometry.kBubSize = 0UL;
-    geometryCache_.emplace(std::make_pair(geometry.baseM, geometry.baseN), CachedGeometry{geometry, result});
     return result;
 }
 
 WeightQuantMxSwatTilingSolver::CandidateScore WeightQuantMxSwatTilingSolver::GetCandidateScore(
-    const GeometryWork& work, bool minimumAivWork, bool compareGeometry) const
+    const GeometryWork& work, bool minimumAivWork) const
 {
     uint64_t vfK0 = Align(CeilDiv(shape_.k, DB_SIZE), K_ALIGN_SIZE_MX_BLOCK);
     uint64_t vfK1 = vfK0;
@@ -489,37 +473,6 @@ WeightQuantMxSwatTilingSolver::CandidateScore WeightQuantMxSwatTilingSolver::Get
     const uint64_t commandsPerTile = cube >= aiv ? 5UL * mmads + stages + 2UL * scaleWindows + 1UL :
                                                                   3UL * stages + 1UL;
     score.commands = work.maxTileCount * commandsPerTile;
-    // Resource choices at the same M/N never compare geometry scenarios.
-    // Materialize that shared uncertainty matrix only for the selected resource.
-    if (!compareGeometry) {
-        return score;
-    }
-    // Compare geometry changes under common uncertainty, not separately tuned
-    // coefficients for each shape. The same scenario is used on both sides.
-    struct Scenario { double stage, tile, launch, l2Latency, hbmLatency; };
-    static constexpr Scenario scenarios[] = {
-        {K_STAGE_TRANSITION_CYCLES, N_TILE_TRANSITION_CYCLES, MMAD_LAUNCH_CYCLES,
-         L2_COMPLETION_LATENCY, HBM_COMPLETION_LATENCY},
-        {0.0, N_TILE_TRANSITION_CYCLES, MMAD_LAUNCH_CYCLES, L2_COMPLETION_LATENCY, HBM_COMPLETION_LATENCY},
-        {32.0, N_TILE_TRANSITION_CYCLES, MMAD_LAUNCH_CYCLES, L2_COMPLETION_LATENCY, HBM_COMPLETION_LATENCY},
-        {K_STAGE_TRANSITION_CYCLES, 512.0, MMAD_LAUNCH_CYCLES, L2_COMPLETION_LATENCY, HBM_COMPLETION_LATENCY},
-        {K_STAGE_TRANSITION_CYCLES, 1024.0, MMAD_LAUNCH_CYCLES, L2_COMPLETION_LATENCY, HBM_COMPLETION_LATENCY},
-        {K_STAGE_TRANSITION_CYCLES, N_TILE_TRANSITION_CYCLES, 16.0, L2_COMPLETION_LATENCY, HBM_COMPLETION_LATENCY},
-        {K_STAGE_TRANSITION_CYCLES, N_TILE_TRANSITION_CYCLES, 64.0, L2_COMPLETION_LATENCY, HBM_COMPLETION_LATENCY},
-        {K_STAGE_TRANSITION_CYCLES, N_TILE_TRANSITION_CYCLES, MMAD_LAUNCH_CYCLES, 200.0, 400.0},
-        {K_STAGE_TRANSITION_CYCLES, N_TILE_TRANSITION_CYCLES, MMAD_LAUNCH_CYCLES, 800.0, 1600.0},
-    };
-    const double cubePayload = cube - work.maxTileCount * mmads * MMAD_LAUNCH_CYCLES;
-    const double fillPayload = fillDrain - work.maxTileCount * N_TILE_TRANSITION_CYCLES;
-    for (uint64_t i = 0UL; i < 9UL; ++i) {
-        const auto& model = scenarios[i];
-        const double scenarioCube = cubePayload + work.maxTileCount * mmads * model.launch;
-        const double scenarioFill = fillPayload + work.maxTileCount * model.tile + stageCount * model.stage;
-        score.geometryScenarioCycles[i][0] = std::max({scenarioCube, aicFeed, aiv, memoryPr,
-            depthBound(HBM_PR_BYTES_PER_CYCLE, model.l2Latency, model.hbmLatency)}) + scenarioFill;
-        score.geometryScenarioCycles[i][1] = std::max({scenarioCube, aicFeed, aiv, memoryDt,
-            depthBound(HBM_DT_BYTES_PER_CYCLE, model.l2Latency, model.hbmLatency)}) + scenarioFill;
-    }
     return score;
 }
 
@@ -533,15 +486,11 @@ bool WeightQuantMxSwatTilingSolver::IsBetterCandidate(const Candidate& candidate
     }
     const auto& cur = candidate.score;
     const auto& old = baseline.score;
-    const bool changedGeometry = candidate.info.baseM != baseline.info.baseM ||
-                                 candidate.info.baseN != baseline.info.baseN;
-    if (changedGeometry) {
-        for (uint64_t i = 0UL; i < 9UL; ++i) {
-            if (cur.geometryScenarioCycles[i][0] > old.geometryScenarioCycles[i][0] + SCORE_EPS ||
-                cur.geometryScenarioCycles[i][1] > old.geometryScenarioCycles[i][1] + SCORE_EPS) {
-                return false;
-            }
-        }
+    // Shrinking K increases Cube issue and operand transfers; fewer N tiles
+    // must repay those commands before comparing throughput estimates.
+    if (candidate.info.baseK < baseline.info.baseK &&
+        GetPipelineCommandCount(candidate) > GetPipelineCommandCount(baseline)) {
+        return false;
     }
     if (cur.prCycles > old.prCycles + SCORE_EPS || cur.dtCycles > old.dtCycles + SCORE_EPS) {
         return false;
@@ -584,7 +533,7 @@ bool WeightQuantMxSwatTilingSolver::SelectResources(const GeometryWork& work, Ca
             std::min(L1_HALF_SIZE, platform_.l1Size - L1_HALF_SIZE) : 0UL;
         const uint64_t mn = geometry.baseM + geometry.baseN;
         const uint64_t resourceSteps = halfLimit / (buffers / DB_SIZE) / mn / geometry.baseK;
-        const uint64_t maxStep = std::min(CeilDiv(shape_.k, geometry.baseK), resourceSteps);
+        const uint64_t maxStep = std::min({CeilDiv(shape_.k, geometry.baseK), resourceSteps, MAX_L1_STEPS});
         Candidate bufferBest;
         for (uint64_t step = maxStep; step > 0UL; --step) {
             runInfo_ = geometry;
@@ -602,7 +551,7 @@ bool WeightQuantMxSwatTilingSolver::SelectResources(const GeometryWork& work, Ca
             runInfo_.tileShapeScaleKL1 = kl * factor;
             runInfo_.nBubSize = nUb;
             runInfo_.kBubSize = kUb;
-            Candidate cur{runInfo_, work, GetCandidateScore(work, false, false), buffers, true};
+            Candidate cur{runInfo_, work, GetCandidateScore(work), buffers, true};
             if (IsBetterCandidate(cur, bufferBest)) {
                 bufferBest = cur;
             }
@@ -616,41 +565,29 @@ bool WeightQuantMxSwatTilingSolver::SelectResources(const GeometryWork& work, Ca
     if (selected.valid) {
         runInfo_ = selected.info;
         l1BufferNum_ = selected.buffers;
-        selected.score = GetCandidateScore(work);
     }
     return selected.valid;
 }
 
-bool WeightQuantMxSwatTilingSolver::RebuildFeasibleBasicBlock(uint64_t baseM, uint64_t baseN, uint64_t preferredK)
+uint64_t WeightQuantMxSwatTilingSolver::GetFeasibleBaseK(
+    uint64_t baseM, uint64_t baseN, uint64_t preferredK) const
 {
     const uint64_t maxK = std::min(platform_.l0aSize / DB_SIZE / baseM,
                                    platform_.l0bSize / DB_SIZE / baseN);
     uint64_t baseK = std::min(preferredK, maxK);
     baseK = FloorAlign(baseK, std::min(shape_.k, K_ALIGN_SIZE_MX_L1));
-    if (baseK == 0UL || !IsL0Feasible(baseM, baseN, baseK)) {
-        return false;
-    }
-    RebuildBasicBlock(baseM, baseN, baseK);
-    return true;
+    return baseK != 0UL && IsL0Feasible(baseM, baseN, baseK) ? baseK : 0UL;
 }
 
-bool WeightQuantMxSwatTilingSolver::EvaluateBasicBlock(uint64_t baseM, uint64_t baseN, uint64_t preferredK,
-                                                     Candidate& candidate, const Candidate* incumbent)
+void WeightQuantMxSwatTilingSolver::CompleteGeometry(Geometry& geometry)
 {
-    if (!RebuildFeasibleBasicBlock(baseM, baseN, preferredK)) {
-        return false;
+    if (geometry.work.usedCores != 0UL) {
+        return;
     }
-    const GeometryWork work = GetGeometryWork();
-    if (incumbent != nullptr) {
-        // Optimistically balance the complete K conversion between the AIVs.
-        // If this lower bound loses, no KL1 or buffer choice can recover it.
-        const CandidateScore bound = GetCandidateScore(work, true);
-        if (bound.prCycles > incumbent->score.prCycles + SCORE_EPS ||
-            bound.dtCycles > incumbent->score.dtCycles + SCORE_EPS) {
-            return false;
-        }
-    }
-    return SelectResources(work, candidate);
+    const auto& info = geometry.info;
+    RebuildBasicBlock(info.baseM, info.baseN, info.baseK);
+    geometry.info = runInfo_;
+    geometry.work = GetGeometryWork();
 }
 
 uint64_t WeightQuantMxSwatTilingSolver::GetMaximumAivElements(const Candidate& candidate) const
@@ -673,9 +610,10 @@ uint64_t WeightQuantMxSwatTilingSolver::GetPipelineCommandCount(const Candidate&
     const uint64_t tail = shape_.k % info.tileShapeKL1;
     const uint64_t fragments = full * (info.tileShapeKL1 > info.kBubSize ? NUM_TWO : 1UL) +
         (tail == 0UL ? 0UL : (tail > info.kBubSize ? NUM_TWO : 1UL));
-    // Per tile: four L1-to-L0 operands plus MMAD; one A load per KL;
-    // two scale loads per window; fetch/VF/store for each nonempty AIV
-    // fragment; one output copy. This counts commands, not elapsed cycles.
+    // Logical L0/DMA approximation: four operands plus MMAD per baseK;
+    // one A load per KL, two scale loads per window, fetch/VF/store per
+    // nonempty AIV fragment, and one output copy. Internal K merges and
+    // N splits can change actual descriptor counts; this is not elapsed time.
     return candidate.work.maxTileCount * (5UL * CeilDiv(shape_.k, info.baseK) +
         CeilDiv(shape_.k, info.tileShapeKL1) + NUM_TWO * CeilDiv(shape_.k, info.tileShapeScaleKL1) +
         3UL * fragments + 1UL);
@@ -693,14 +631,99 @@ bool WeightQuantMxSwatTilingSolver::IsCriticalWorkDominated(const Candidate& can
         (candidate.work.maxMNArea > reference.work.maxMNArea || currentAiv > referenceAiv);
 }
 
-WeightQuantMxSwatTilingSolver::Candidate WeightQuantMxSwatTilingSolver::BuildConservativeReference(
+std::vector<uint64_t> WeightQuantMxSwatTilingSolver::GetBaseNCandidates(
+    uint64_t baseM, uint64_t maxN, const Candidate& initial) const
+{
+    const uint64_t mBlocks = CeilDiv(shape_.m, baseM);
+    const uint64_t minRounds = CeilDiv(mBlocks * CeilDiv(shape_.n, maxN), platform_.aicNum);
+    const uint64_t seedRounds = CeilDiv(initial.info.totalBlockCnt, platform_.aicNum);
+    std::vector<uint64_t> columns;
+    columns.reserve(42UL); // (two anchors + four rounds * three windows) * three neighbours
+    auto addNeighbours = [&](uint64_t n) {
+        for (const uint64_t value : {n > BLOCK_CUBE_SIZE ? n - BLOCK_CUBE_SIZE : n,
+                                    n, n + BLOCK_CUBE_SIZE}) {
+            if (value >= BLOCK_CUBE_SIZE && value <= maxN) {
+                columns.push_back(value);
+            }
+        }
+    };
+    addNeighbours(std::min(initial.info.baseN, maxN));
+    addNeighbours(maxN);
+    // Derive N from full waves and one SWAT window on either side. The
+    // adjacent 16-element blocks account for rounding and compact tail splits.
+    for (const uint64_t rounds : {minRounds, minRounds + 1UL, seedRounds, seedRounds + 1UL}) {
+        const uint64_t tiles = rounds * platform_.aicNum;
+        for (const uint64_t target : {tiles > TAIL_WINDOW_LEN ? tiles - TAIL_WINDOW_LEN : 1UL,
+                                     tiles, tiles + TAIL_WINDOW_LEN}) {
+            const uint64_t nBlocks = std::max(1UL, target / mBlocks);
+            addNeighbours(Align(CeilDiv(shape_.n, nBlocks), BLOCK_CUBE_SIZE));
+        }
+    }
+    std::sort(columns.begin(), columns.end(), std::greater<uint64_t>());
+    columns.erase(std::unique(columns.begin(), columns.end()), columns.end());
+    return columns;
+}
+
+std::vector<WeightQuantMxSwatTilingSolver::Geometry> WeightQuantMxSwatTilingSolver::CollectBasicBlocks(
     const Candidate& initial)
 {
+    const uint64_t minK = std::min(shape_.k, K_ALIGN_SIZE_MX_L1);
+    const uint64_t maxM = Align(std::min(shape_.m, platform_.l0aSize / DB_SIZE / minK), BLOCK_CUBE_SIZE);
+    const uint64_t maxNByL0B = FloorAlign(std::min(Align(shape_.n, BLOCK_CUBE_SIZE),
+        platform_.l0bSize / DB_SIZE / minK), BLOCK_CUBE_SIZE);
+    // Keep the rule tile, its immediate aligned neighbours and the largest
+    // M tile that can reuse B. Search N within the existing wave budget.
+    // Four M choices replace a Cartesian scan of every possible M and N.
+    std::array<uint64_t, 4> rows{maxM, initial.info.baseM + BLOCK_CUBE_SIZE,
+        initial.info.baseM, initial.info.baseM > BLOCK_CUBE_SIZE ?
+        initial.info.baseM - BLOCK_CUBE_SIZE : initial.info.baseM};
+    std::sort(rows.begin(), rows.end(), std::greater<uint64_t>());
+    const auto end = std::unique(rows.begin(), rows.end());
+    const uint64_t rounds = initial.work.maxTileCount == 1UL ? 1UL :
+        std::max(initial.work.maxTileCount + 1UL, LOW_WAVE_SEARCH_LIMIT);
+    std::vector<Geometry> geometries;
+    geometries.reserve(rows.size() * 42UL);
+    const bool cachedInputs = InputsFitL2();
+    for (auto it = rows.begin(); it != end; ++it) {
+        const uint64_t m = *it;
+        // Streaming B cannot gain from another M pass. Reject it before
+        // building SWAT statistics, just as the final selection does.
+        if (m > maxM || (!cachedInputs && CeilDiv(shape_.m, m) > initial.info.mBlockCnt)) {
+            continue;
+        }
+        const uint64_t maxN = std::min(maxNByL0B,
+            FloorAlign(platform_.l0cSize / DATA_SIZE_FP32 / m, BLOCK_CUBE_SIZE));
+        if (maxN == 0UL) {
+            continue;
+        }
+        const uint64_t mBlocks = CeilDiv(shape_.m, m);
+        for (const uint64_t n : GetBaseNCandidates(m, maxN, initial)) {
+            const uint64_t nBlocks = CeilDiv(shape_.n, n);
+            const uint64_t totalBlocks = mBlocks * nBlocks;
+            if (CeilDiv(totalBlocks, platform_.aicNum) > rounds) {
+                break;
+            }
+            const uint64_t baseK = GetFeasibleBaseK(m, n, initial.info.baseK);
+            if (baseK == 0UL) {
+                continue;
+            }
+            Geometry geometry{};
+            geometry.info.baseM = m;
+            geometry.info.baseN = n;
+            geometry.info.baseK = baseK;
+            geometry.info.mBlockCnt = mBlocks;
+            geometry.info.nBlockCnt = nBlocks;
+            geometry.info.totalBlockCnt = totalBlocks;
+            geometries.push_back(geometry);
+        }
+    }
+    return geometries;
+}
+
+WeightQuantMxSwatTilingSolver::Candidate WeightQuantMxSwatTilingSolver::BuildConservativeReference(
+    const Candidate& initial, std::vector<Geometry>& geometries)
+{
     Candidate reference = initial;
-    // Preserve the established conservative scope: resident A/B/scales and
-    // an initial M tile at least as large as N. This is a bounded reuse and
-    // arithmetic-intensity proxy, not a measured Cube-bound classification.
-    // Streaming/small-M inputs retain their complete initial candidate.
     if (!InputsFitL2() || initial.info.baseM < initial.info.baseN) {
         return reference;
     }
@@ -712,120 +735,84 @@ WeightQuantMxSwatTilingSolver::Candidate WeightQuantMxSwatTilingSolver::BuildCon
         reference = {runInfo_, initial.work, {}, buffers, true};
     }
     const uint64_t initialAiv = GetMaximumAivElements(initial);
-    // A fallback must not introduce more MMAD steps by shrinking baseK.
-    // Keep the initial K and derive both M/N ranges from the existing L0
-    // double-buffer slots. The main model search still derives other K's.
-    const uint64_t referenceK = initial.info.baseK;
-    const uint64_t maxM = Align(std::min(shape_.m, platform_.l0aSize / DB_SIZE / referenceK), BLOCK_CUBE_SIZE);
-    const uint64_t maxNByL0B = FloorAlign(std::min(Align(shape_.n, BLOCK_CUBE_SIZE),
-        platform_.l0bSize / DB_SIZE / referenceK), BLOCK_CUBE_SIZE);
-    const uint64_t rounds = initial.work.maxTileCount == 1UL ? 1UL :
-        std::max(initial.work.maxTileCount + 1UL, LOW_WAVE_SEARCH_LIMIT);
-    // The reference also searches M and N jointly. Both dimensions follow
-    // physical L0 limits at the preserved K and 16-element alignment.
-    for (uint64_t m = maxM; m >= BLOCK_CUBE_SIZE; m -= BLOCK_CUBE_SIZE) {
-        const uint64_t maxN = std::min(maxNByL0B,
-            FloorAlign(platform_.l0cSize / DATA_SIZE_FP32 / m, BLOCK_CUBE_SIZE));
-        for (uint64_t n = maxN; n >= BLOCK_CUBE_SIZE; n -= BLOCK_CUBE_SIZE) {
-            if (CeilDiv(CeilDiv(shape_.m, m) * CeilDiv(shape_.n, n), platform_.aicNum) > rounds) {
-                break;
-            }
-            if (!IsL0Feasible(m, n, referenceK)) {
-                continue;
-            }
-            RebuildBasicBlock(m, n, referenceK);
-            const GeometryWork work = GetGeometryWork();
-            if (work.maxMNArea > reference.work.maxMNArea || work.maxWeightN > initial.work.maxWeightN ||
-                !CalcPathSpecificL1(reason) || !ValidateTilingResult()) {
-                continue;
-            }
-            const Candidate current{runInfo_, work, {}, buffers, true};
-            const uint64_t currentAiv = GetMaximumAivElements(current);
-            if (currentAiv > initialAiv) {
-                continue;
-            }
-            const uint64_t referenceAiv = GetMaximumAivElements(reference);
-            if (work.maxMNArea < reference.work.maxMNArea || currentAiv < referenceAiv ||
-                (currentAiv == referenceAiv && GetPipelineCommandCount(current) < GetPipelineCommandCount(reference))) {
-                reference = current;
-            }
+    // A compute/reuse reference keeps the original L0 K step. It completes
+    // shared grids once on demand, then ranks their SWAT schedules by critical
+    // Cube work, conversion work and commands without another M/N search.
+    for (auto& geometry : geometries) {
+        const auto& info = geometry.info;
+        if (!IsL0Feasible(info.baseM, info.baseN, initial.info.baseK)) {
+            continue;
+        }
+        CompleteGeometry(geometry);
+        const auto& work = geometry.work;
+        if (work.maxMNArea > reference.work.maxMNArea || work.maxWeightN > initial.work.maxWeightN) {
+            continue;
+        }
+        runInfo_ = info;
+        runInfo_.baseK = initial.info.baseK;
+        if (!CalcPathSpecificL1(reason) || !ValidateTilingResult()) {
+            continue;
+        }
+        const Candidate current{runInfo_, work, {}, buffers, true};
+        const uint64_t currentAiv = GetMaximumAivElements(current);
+        if (currentAiv > initialAiv) {
+            continue;
+        }
+        const uint64_t referenceAiv = GetMaximumAivElements(reference);
+        if (work.maxMNArea < reference.work.maxMNArea || currentAiv < referenceAiv ||
+            (currentAiv == referenceAiv && GetPipelineCommandCount(current) < GetPipelineCommandCount(reference))) {
+            reference = current;
         }
     }
     runInfo_ = reference.info;
     l1BufferNum_ = reference.buffers;
     reference.score = GetCandidateScore(reference.work);
-    runInfo_ = initial.info;
-    l1BufferNum_ = initial.buffers;
     return reference;
 }
 
 void WeightQuantMxSwatTilingSolver::SearchBasicBlocks(Candidate& selected)
 {
     const Candidate initial = selected;
-    if (!weightNz_ || hasBias_ || initial.info.totalBlockCnt > MAX_GEOMETRY_TILE_COUNT) {
-        return;
-    }
-    const Candidate reference = BuildConservativeReference(initial);
-    const uint64_t minK = std::min(shape_.k, K_ALIGN_SIZE_MX_L1);
+    auto geometries = CollectBasicBlocks(initial);
+    const Candidate reference = BuildConservativeReference(initial, geometries);
     const bool cachedInputs = InputsFitL2();
     const bool preserveBypass = UsesWeightL2Bypass(initial.info);
-    const uint64_t maxM = Align(std::min(shape_.m, platform_.l0aSize / DB_SIZE / minK), BLOCK_CUBE_SIZE);
-    const uint64_t maxNByL0B = FloorAlign(std::min(Align(shape_.n, BLOCK_CUBE_SIZE),
-                                                 platform_.l0bSize / DB_SIZE / minK), BLOCK_CUBE_SIZE);
-    // The N-only anchor may trade a partial second/third wave for up to four
-    // waves when actual Cube/AIV work falls. This preserves A8W4 gains that a
-    // strict count of logical tiles would reject. One additional tail wave
-    // is also considered for larger grids; compare actual per-core work
-    // before accepting the extra logical round.
-    const uint64_t anchorRounds = initial.work.maxTileCount == 1UL ? 1UL :
-        std::max(initial.work.maxTileCount + 1UL, LOW_WAVE_SEARCH_LIMIT);
-    const uint64_t anchorM = initial.info.baseM;
-    const uint64_t anchorMaxN = std::min(maxNByL0B,
-        FloorAlign(platform_.l0cSize / DATA_SIZE_FP32 / anchorM, BLOCK_CUBE_SIZE));
-    for (uint64_t n = anchorMaxN; n >= BLOCK_CUBE_SIZE; n -= BLOCK_CUBE_SIZE) {
-        const uint64_t tiles = CeilDiv(shape_.m, anchorM) * CeilDiv(shape_.n, n);
-        if (CeilDiv(tiles, platform_.aicNum) > anchorRounds) {
-            break;
-        }
-        Candidate cur;
-        if (EvaluateBasicBlock(anchorM, n, initial.info.baseK, cur, &selected) &&
-            (cachedInputs || cur.work.totalWeightN <= initial.work.totalWeightN) &&
-            (!preserveBypass || UsesWeightL2Bypass(cur.info)) && IsBetterCandidate(cur, selected)) {
-            selected = cur;
-        }
-    }
-    const Candidate anchor = selected;
-    // A split in M repeats FP4 conversion even when packed B hits L2. Every
-    // joint candidate therefore retains the explicit AIV throughput bound.
-    for (uint64_t m = maxM; m >= BLOCK_CUBE_SIZE; m -= BLOCK_CUBE_SIZE) {
-        if (m == anchorM) {
-            continue;
-        }
-        const uint64_t maxN = std::min(maxNByL0B,
-            FloorAlign(platform_.l0cSize / DATA_SIZE_FP32 / m, BLOCK_CUBE_SIZE));
-        for (uint64_t n = maxN; n >= BLOCK_CUBE_SIZE; n -= BLOCK_CUBE_SIZE) {
-            const uint64_t tiles = CeilDiv(shape_.m, m) * CeilDiv(shape_.n, n);
-            if (CeilDiv(tiles, platform_.aicNum) > anchor.work.maxTileCount) {
-                break;
-            }
-            if (!cachedInputs && CeilDiv(shape_.m, m) > initial.info.mBlockCnt) {
+    Candidate anchor = initial;
+    // First adjust N without repeating B across more M tiles. Then consider
+    // the neighbouring M tiles only within that anchor's number of waves.
+    for (const bool adjustM : {false, true}) {
+        for (auto& geometry : geometries) {
+            const auto& info = geometry.info;
+            if ((info.baseM != initial.info.baseM) != adjustM) {
                 continue;
             }
-            Candidate cur;
-            if (!EvaluateBasicBlock(m, n, initial.info.baseK, cur, &selected)) {
+            // Logical grid bounds do not depend on edge merging or tail splits.
+            if ((adjustM && CeilDiv(info.totalBlockCnt, platform_.aicNum) > anchor.work.maxTileCount) ||
+                (!cachedInputs && info.mBlockCnt > initial.info.mBlockCnt)) {
                 continue;
             }
-            if ((!cachedInputs && cur.work.totalWeightN > initial.work.totalWeightN) ||
-                (preserveBypass && !UsesWeightL2Bypass(cur.info))) {
+            CompleteGeometry(geometry);
+            const auto& work = geometry.work;
+            if (adjustM && work.maxTileCount == anchor.work.maxTileCount &&
+                work.lastRoundCores < anchor.work.lastRoundCores) {
                 continue;
             }
-            const bool noTailGain = cur.work.maxTileCount == anchor.work.maxTileCount &&
-                cur.work.lastRoundCores < anchor.work.lastRoundCores;
-            if (noTailGain || !IsBetterCandidate(cur, selected)) {
+            if ((!cachedInputs && work.totalWeightN > initial.work.totalWeightN) ||
+                (preserveBypass && !UsesWeightL2Bypass(info))) {
                 continue;
             }
-            selected = cur;
+            runInfo_ = info;
+            const auto bound = GetCandidateScore(work, true);
+            if (bound.prCycles > selected.score.prCycles + SCORE_EPS ||
+                bound.dtCycles > selected.score.dtCycles + SCORE_EPS) {
+                continue;
+            }
+            Candidate current;
+            if (SelectResources(work, current) && IsBetterCandidate(current, selected)) {
+                selected = current;
+            }
         }
+        anchor = selected;
     }
     if (IsCriticalWorkDominated(selected, reference)) {
         selected = reference;
@@ -882,7 +869,6 @@ bool WeightQuantMxSwatTilingSolver::CalcConservativeTiling(std::string& reason)
 bool WeightQuantMxSwatTilingSolver::Init(const WeightQuantMxSwatPlatformParam& platform,
                                          const WeightQuantMxSwatShapeParam& shape, std::string& reason)
 {
-    geometryCache_.clear();
     l1BufferNum_ = configuredL1BufferNum_ == 0UL ? DB_SIZE : configuredL1BufferNum_;
     if (configuredL1BufferNum_ != 0UL && configuredL1BufferNum_ != DB_SIZE && configuredL1BufferNum_ != L1_FOUR_BUFFER) {
         reason = "target L1 buffer count must be automatic (0), 2 or 4";

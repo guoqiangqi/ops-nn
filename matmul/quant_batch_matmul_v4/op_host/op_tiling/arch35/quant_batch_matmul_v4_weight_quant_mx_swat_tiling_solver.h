@@ -16,7 +16,7 @@
 #pragma once
 
 #include <cstdint>
-#include <map>
+#include <vector>
 #include <string>
 
 #include "graph/types.h"
@@ -85,16 +85,16 @@ private:
         uint64_t maxL0OperandMN = 0UL;
     };
 
-    struct CachedGeometry {
+    struct Geometry {
         RunInfo info;
+        // Zero usedCores marks an uncompleted logical grid. Tail fields and
+        // work are consumed only after CompleteGeometry fills this entry.
         GeometryWork work;
     };
-    mutable std::map<std::pair<uint64_t, uint64_t>, CachedGeometry> geometryCache_;
 
     struct CandidateScore {
         double prCycles = 0.0;
         double dtCycles = 0.0;
-        double geometryScenarioCycles[9][2]{};
         uint64_t commands = 0UL;
     };
 
@@ -110,14 +110,14 @@ private:
     bool UsesWeightL2Bypass(const RunInfo& info) const;
     void RebuildBasicBlock(uint64_t baseM, uint64_t baseN, uint64_t baseK);
     GeometryWork GetGeometryWork() const;
-    CandidateScore GetCandidateScore(const GeometryWork& work, bool minimumAivWork = false,
-                                     bool compareGeometry = true) const;
+    CandidateScore GetCandidateScore(const GeometryWork& work, bool minimumAivWork = false) const;
     bool SelectResources(const GeometryWork& work, Candidate& selected);
     bool IsBetterCandidate(const Candidate& candidate, const Candidate& baseline) const;
-    bool RebuildFeasibleBasicBlock(uint64_t baseM, uint64_t baseN, uint64_t preferredK);
-    bool EvaluateBasicBlock(uint64_t baseM, uint64_t baseN, uint64_t preferredK, Candidate& candidate,
-                            const Candidate* incumbent = nullptr);
-    Candidate BuildConservativeReference(const Candidate& initial);
+    uint64_t GetFeasibleBaseK(uint64_t baseM, uint64_t baseN, uint64_t preferredK) const;
+    void CompleteGeometry(Geometry& geometry);
+    std::vector<uint64_t> GetBaseNCandidates(uint64_t baseM, uint64_t maxN, const Candidate& initial) const;
+    std::vector<Geometry> CollectBasicBlocks(const Candidate& initial);
+    Candidate BuildConservativeReference(const Candidate& initial, std::vector<Geometry>& geometries);
     uint64_t GetMaximumAivElements(const Candidate& candidate) const;
     uint64_t GetPipelineCommandCount(const Candidate& candidate) const;
     bool IsCriticalWorkDominated(const Candidate& candidate, const Candidate& reference) const;

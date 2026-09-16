@@ -286,16 +286,18 @@ TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, PreservesCompleteResidentReferen
     EXPECT_EQ(data.l1BufferNum, 2U);
 }
 
-TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, ReferenceSearchCanChangeM)
+TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, BalancesResidentMTail)
 {
     auto platform = MakePlatform();
     platform.l2Size = 128UL * 1024UL * KIB;
     Solver solver;
     TilingData data{};
-    // Joint M/N balancing can reduce M below 256 while preserving K128;
-    // reference search is not restricted to the initial M dimension.
+    // SWAT can distribute the short final M tile over the whole window.
+    // Check the actual merged tile, rather than its L0 reservation (baseM).
     ASSERT_TRUE(Solve(solver, platform, Shape{1025UL, 3072UL, 7296UL}, data));
-    EXPECT_LT(data.baseM, 256U);
+    ASSERT_EQ(data.mBaseTailSplitCnt, data.cubeNumBlocksM);
+    EXPECT_GT(data.mTailMain, 0U);
+    EXPECT_LT(data.mTailMain, 256U);
     EXPECT_EQ(data.baseK, 128U);
     EXPECT_LE(2UL * data.baseM * data.baseK, platform.l0aSize);
     EXPECT_LE(2UL * data.baseN * data.baseK, platform.l0bSize);
@@ -309,13 +311,30 @@ TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, ReferenceDoesNotShrinkInitialK)
     Solver solver;
     TilingData data{};
     ASSERT_TRUE(Solve(solver, platform, Shape{1024UL, 3136UL, 7224UL}, data));
-    // A reference with M512/K64 reduces MAC/VF work but triples the maximum
-    // MMAD count. Preserve the established K128 fallback instead.
+    // Keep K128 to avoid extra MMAD/operand commands. KL256 leaves room for
+    // all scales, removing repeated scale MTE2 loads at the same SWAT work.
     EXPECT_EQ(data.baseK, 128U);
     EXPECT_EQ(data.baseM, 256U);
     EXPECT_EQ(data.baseN, 192U);
-    EXPECT_EQ(data.tileShapeKL1, 512U);
-    EXPECT_EQ(data.tileShapeScaleKL1, 2048U);
+    EXPECT_EQ(data.tileShapeKL1, 256U);
+    EXPECT_GE(data.tileShapeScaleKL1, 7224U);
+    EXPECT_EQ(data.tileShapeScaleKL1 % data.tileShapeKL1, 0U);
+}
+
+TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, PreservesSingleWaveL0Step)
+{
+    auto platform = MakePlatform();
+    platform.l2Size = 128UL * 1024UL * KIB;
+    // Doubling N and halving K keeps MAC work unchanged but adds operand
+    // commands. These short tasks cannot amortize that extra issue cost.
+    const Shape shapes[] = {{1UL, 3064UL, 512UL}, {1UL, 4096UL, 4096UL}};
+    for (const auto& shape : shapes) {
+        Solver solver;
+        TilingData data{};
+        ASSERT_TRUE(Solve(solver, platform, shape, data));
+        EXPECT_GE(data.baseK, 256U);
+        EXPECT_LE(static_cast<uint64_t>(data.cubeNumBlocksM) * data.cubeNumBlocksN, platform.aicNum);
+    }
 }
 
 TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, CachesKl1AlignedPrefixBetweenOneAndTwoL2)
