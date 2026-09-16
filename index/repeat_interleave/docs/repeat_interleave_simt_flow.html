@@ -63,7 +63,7 @@
 
 <h1>RepeatInterleave SIMT 非连续输入全链路流程图</h1>
 <div class="meta">
-  分支 <code>simt-rowmap-prefix</code> ｜ tiling key <code>301</code> ｜
+  分支 <code>simt-rowmap-prefix</code> ｜ tiling key <code>301(int32)/302(int64)</code> ｜
   图例：<code>ac105:行号</code> = aclnn_repeat_interleave.cpp，
   <code>ts:行号</code> = repeat_interleave_tiling_simt.cpp，
   <code>ta:行号</code> = repeat_interleave_tiling_arch35.cpp，
@@ -150,7 +150,7 @@
 
   <div class="node decision">
     <b>CalcSmallMPartition</b> <span class="ln">ts:201</span> —— 小 M 门控
-    <div class="code">prefixInUb = (M ≤ 2048) 且 ((M+1+W)×8B + 256B ≤ ubSize−128K)，W = threadNum/32 ≤ 64</div>
+    <div class="code">prefixInUb = (M ≤ 2048) 且 ((M+1+W)×4B + 256B ≤ ubSize−128K)，W = threadNum/32 ≤ 64</div>
     <small>命中：prefix 每核冗余驻留 UB（核内扫描），workspace 只留 rowMap；未命中：五阶段 GM 分区。
     <b>PostTiling 两条路径都显式 set prefixInUb/ubPrefixN（大 M 置 0），防未初始化值进 kernel</b></small>
   </div>
@@ -159,7 +159,7 @@
   <div class="node">
     <b>GetWorkspaceSize / PostTiling</b> <span class="ln">ts:241 / ts:268</span>
     <div class="code">SetBlockDim(usedCoreNum) · SetLocalMemorySize(ubSize−128K) · tiling data 下发（含 prefixInUb/ubPrefixN/outStrides/xStrides/分核/扫描参数）</div>
-    <small>下发 tiling key <b>301</b></small>
+    <small>下发 tiling key <b>301</b>（输出元素总数与 x 跨度均 ≤ INT32_MAX；否则 <b>302</b>，仅主拷贝索引升宽）</small>
   </div>
 </div>
 
@@ -171,23 +171,23 @@
 
   <div class="node">
     <b>apt.cpp 分发</b> <span class="ln">apt:66</span>
-    <div class="code">TILING_KEY_IS(301) → RepeatInterleaveSimtImpl&lt;DTYPE_X, DTYPE_REPEATS&gt;(pipe, tilingData) → Init / Process</div>
+    <div class="code">TILING_KEY_IS(301/302) → RepeatInterleaveSimtImpl&lt;DTYPE_X, DTYPE_REPEATS, int32_t/int64_t&gt;(pipe, tilingData) → Init / Process</div>
   </div>
   <div class="arrow">↓</div>
 
   <div class="node">
-    <b>Init</b> <span class="ln">k:273</span>
+    <b>Init</b> <span class="ln">k:270</span>
     <ul class="steps">
-      <li>yGm <b>烘焙核偏移</b>：<code>outBase = coreIdx × former</code> <span class="ln">k:279</span></li>
-      <li>workspace 三指针：partials / prefix / rowMap <span class="ln">k:283</span></li>
-      <li>参数区 128B 装 outStrides/xStrides → <code>DataSyncBarrier&lt;UB&gt;</code> → 交 VF <span class="ln">k:291</span></li>
-      <li><span class="tag smallM">小M</span>prefixInUb 时分配 UB：[buf: M+1 项][groupSums: W 项] <span class="ln">k:300-308</span></li>
+      <li>yGm <b>烘焙核偏移</b>：<code>outBase = coreIdx × former</code> <span class="ln">k:277</span></li>
+      <li>workspace 三指针：partials / prefix / rowMap <span class="ln">k:281</span></li>
+      <li>参数区(32B/64B)装 outStrides/xStrides(IdxT) → <code>DataSyncBarrier&lt;UB&gt;</code> → 交 VF <span class="ln">k:289</span></li>
+      <li><span class="tag smallM">小M</span>prefixInUb 时分配 UB：[buf: M+1 项][groupSums: W 项] <span class="ln">k:299-307</span></li>
     </ul>
   </div>
   <div class="arrow">↓</div>
 
   <div class="node decision">
-    <b>Process 分流</b> <span class="ln">k:328</span>
+    <b>Process 分流</b> <span class="ln">k:313</span>
     <div class="code">tilingData_.prefixInUb != 0 ? 小M单 VF : 大M五阶段</div>
   </div>
 
@@ -195,16 +195,16 @@
     <div>
       <div class="arrow">↓<span class="lbl"><span class="tag smallM">小M</span>prefixInUb=1</span></div>
       <div class="node">
-        <b>SmallMPrefixExpand</b> <span class="ln">k:153</span> —— 核内层级 warp-scans 单 VF（<b>3 次 asc_syncthreads，无跨核依赖</b>）
+        <b>SmallMPrefixExpand</b> <span class="ln">k:155</span> —— 核内层级 warp-scans 单 VF（<b>3 次 asc_syncthreads，无跨核依赖</b>）
         <ul class="steps">
-          <li>① 每线程 1 元素载入（threadNum=2048 恒 ≥ M）；空线程 local=0 <span class="ln">k:159</span></li>
-          <li>② warp 内 5 轮 <code>asc_shfl_up</code> Hillis-Steele（lane≥d guard），<b>纯寄存器零 barrier</b> <span class="ln">k:167</span></li>
-          <li>③ 末 lane 写组总和 groupSums[w] → <b>sync #1</b> <span class="ln">k:174</span></li>
-          <li>④ 线程0 原位独占扫描 W≤64 项 → 组基 → <b>sync #2</b> <span class="ln">k:178</span></li>
-          <li>⑤ buf[t+1] = 组基 + inc 直接落 prefix；buf[0]=0 线程0补，buf[M]=R 自然落笔 → <b>sync #3</b> <span class="ln">k:188</span></li>
-          <li>⑥ 行粒度发牌展开 rowMap（读 UB prefix，写 GM） <span class="ln">k:197</span></li>
+          <li>① 每线程 1 元素载入（threadNum=2048 恒 ≥ M）；空线程 local=0 <span class="ln">k:161</span></li>
+          <li>② warp 内 5 轮 <code>asc_shfl_up</code> Hillis-Steele（lane≥d guard），<b>纯寄存器零 barrier</b> <span class="ln">k:166</span></li>
+          <li>③ 末 lane 写组总和 groupSums[w] → <b>sync #1</b> <span class="ln">k:175</span></li>
+          <li>④ 线程0 原位独占扫描 W≤64 项 → 组基 → <b>sync #2</b> <span class="ln">k:180</span></li>
+          <li>⑤ buf[t+1] = 组基 + inc 直接落 prefix；buf[0]=0 线程0补，buf[M]=R 自然落笔 → <b>sync #3</b> <span class="ln">k:190</span></li>
+          <li>⑥ 行粒度发牌展开 rowMap（读 UB prefix，写 GM） <span class="ln">k:199</span></li>
         </ul>
-        <div class="fine">prefix 每核冗余驻留 UB（(M+1+W)×8B ≤ ~17KB），扫描部分跨核零同步；同构回退（shfl→UB ping-pong）见文档 §12.4</div>
+        <div class="fine">prefix 每核冗余驻留 UB（(M+1+W)×4B ≤ ~8.5KB），扫描部分跨核零同步；同构回退（shfl→UB ping-pong）见文档 §12.4</div>
       </div>
     </div>
     <div>
@@ -212,13 +212,13 @@
       <div class="node">
         <b>五阶段流水</b>（GM 分块扫描）
         <ul class="steps">
-          <li>阶段1 <code>ScanSum</code> <span class="ln">k:50</span>：G=min(4096,M) 块，发牌式交错认领（gid=thread×core+core），块内求和 → partials[g]</li>
+          <li>阶段1 <code>ScanSum</code> <span class="ln">k:52</span>：G=min(4096,M) 块，发牌式交错认领（gid=thread×core+core），块内求和 → partials[g]</li>
           <li><span class="sync">SyncAll</span></li>
-          <li>阶段2 <code>ScanPartials</code> <span class="ln">k:78</span>：<b>仅核0线程0</b>，原位独占扫描 → 各块输出起点（全 kernel 唯一串行点）</li>
+          <li>阶段2 <code>ScanPartials</code> <span class="ln">k:80</span>：<b>仅核0线程0</b>，原位独占扫描 → 各块输出起点（全 kernel 唯一串行点）</li>
           <li><span class="sync">SyncAll</span></li>
-          <li>阶段3 <code>ScanFillPrefix</code> <span class="ln">k:96</span>：同阶段1的牌重扫自己块，填 prefix[i]，末块补 prefix[M]=R</li>
+          <li>阶段3 <code>ScanFillPrefix</code> <span class="ln">k:98</span>：同阶段1的牌重扫自己块，填 prefix[i]，末块补 prefix[M]=R</li>
           <li><span class="sync">SyncAll</span></li>
-          <li>阶段4 <code>ExpandRowMap</code> <span class="ln">k:127</span>：行粒度发牌，区间 [prefix[i], prefix[i+1]) 刷成 i（不读 repeats，rep=0 自然跳过）</li>
+          <li>阶段4 <code>ExpandRowMap</code> <span class="ln">k:129</span>：行粒度发牌，区间 [prefix[i], prefix[i+1]) 刷成 i（不读 repeats，rep=0 自然跳过）</li>
         </ul>
         <div class="fine">4 次 SyncAll + GM 三分区 workspace [partials][prefix][rowMap]；块映射阶段1/3 必须逐块一致（隐性契约）</div>
       </div>
@@ -228,7 +228,7 @@
   <div class="arrow">↓<span class="sync" style="font-size:12px">SyncAll（两路径汇合：rowMap 需全员完成，全 kernel 仅此一次跨核同步）</span></div>
 
   <div class="node">
-    <b>CopyMain</b> <span class="ln">k:222</span> —— 主拷贝（两路径共用，无状态逐元素映射）
+    <b>CopyMain</b> <span class="ln">k:220</span> —— 主拷贝（两路径共用，无状态逐元素映射）
     <ul class="steps">
       <li>grid-stride 轮转（local += blockDim，相邻线程写相邻地址）——无状态所以可轮转</li>
       <li>每元素三步：div/mod 拆输出坐标 → repeat 轴查 <code>rowMap[coord]</code> 换源行（最后一维用余数免一次除法）→ stride 点积</li>

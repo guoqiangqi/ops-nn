@@ -191,10 +191,10 @@ void RepeatInterleaveTilingKernelSimt::CalcScanPartition()
 
 void RepeatInterleaveTilingKernelSimt::CalcSmallMPartition()
 {
-    // 小M快速路径门控: prefix 每核冗余驻留 UB(buf M+1 项 + groupSums W 项), 见方案一文档 §12
+    // 小M快速路径门控: prefix 每核冗余驻留 UB(buf M+1 项 + groupSums W 项, 恒 uint32), 见方案一文档 §12
     // kernel 按每线程 1 元素实现, 需保证 M ≤ threadNum, 与 UB 容量上限取 min
     int64_t warpNum = (threadNum_ + SIMT_WARP_SIZE - 1) / SIMT_WARP_SIZE;
-    int64_t ubNeed = (inputShape_.GetDim(axis_) + 1 + warpNum) * static_cast<int64_t>(sizeof(int64_t));
+    int64_t ubNeed = (inputShape_.GetDim(axis_) + 1 + warpNum) * static_cast<int64_t>(sizeof(uint32_t));
     bool fitUb = (inputShape_.GetDim(axis_) <= std::min(SMALL_M_PREFIX_UB_MAX, threadNum_)) &&
                  (ubNeed + SIMT_UB_RESERVED <= ubSize_);
     prefixInUb_ = fitUb ? 1 : 0;
@@ -217,6 +217,13 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::DoOpTiling()
                                                       std::to_string(inputShape_.GetDim(axis_)).c_str(),
                                                       "simt path requires repeat axis size not greater than INT32_MAX"),
                 return ge::GRAPH_FAILED);
+    // 主拷贝索引宽度: 输出元素总数与 x 视图跨度均 ≤ INT32_MAX 时用 32 位索引(key 301),
+    // 否则 64 位(key 302, 仅 CopyMain 升宽); 扫描/展开路径的值域 ≤ R/M ≤ INT32_MAX 恒 32 位
+    int64_t xSpan = 1;
+    for (int64_t k = 0; k < rank_; k++) {
+        xSpan += (inputShape_.GetDim(k) - 1) * xStrides_[k];
+    }
+    useInt64Idx_ = (totalOutSize_ > INT32_MAX_BOUND) || (xSpan > INT32_MAX_BOUND);
     CalcOutStrides();
     CalcMainCopyPartition();
     CalcScanPartition();
@@ -228,7 +235,8 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::DoLibApiTiling() { return ge::
 
 uint64_t RepeatInterleaveTilingKernelSimt::GetTilingKey() const
 {
-    return static_cast<uint64_t>(REPEAT_INTERLEAVE_SIMT_TILING_KEY);
+    return static_cast<uint64_t>(useInt64Idx_ ? REPEAT_INTERLEAVE_SIMT_TILING_KEY_INT64 :
+                                                REPEAT_INTERLEAVE_SIMT_TILING_KEY);
 }
 
 ge::graphStatus RepeatInterleaveTilingKernelSimt::GetWorkspaceSize()
@@ -240,9 +248,10 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::GetWorkspaceSize()
         rowMapOffset_ = 0;
         userSize = rowMapSize;
     } else {
-        // 大M路径: [partials: G*8B] [prefix: (M+1)*8B] [rowMap: R*4B], 均 32B 对齐
-        int64_t partialsSize = AlignUpInt64(scanChunkTotal_ * static_cast<int64_t>(sizeof(int64_t)), ALIGN_32);
-        int64_t prefixSize = AlignUpInt64((inputShape_.GetDim(axis_) + 1) * static_cast<int64_t>(sizeof(int64_t)),
+        // 大M路径: [partials: G*4B] [prefix: (M+1)*4B] [rowMap: R*4B], 均 32B 对齐
+        // (prefix/partials 值域 ≤ R ≤ INT32_MAX, 恒 uint32)
+        int64_t partialsSize = AlignUpInt64(scanChunkTotal_ * static_cast<int64_t>(sizeof(uint32_t)), ALIGN_32);
+        int64_t prefixSize = AlignUpInt64((inputShape_.GetDim(axis_) + 1) * static_cast<int64_t>(sizeof(uint32_t)),
                                           ALIGN_32);
         partialsOffset_ = 0;
         prefixOffset_ = partialsSize;
@@ -310,6 +319,7 @@ void RepeatInterleaveTilingKernelSimt::DumpTilingInfo()
     info << ", prefixOffset: " << prefixOffset_;
     info << ", rowMapOffset: " << rowMapOffset_;
     info << ", partialsOffset: " << partialsOffset_;
+    info << ", indexWidth: " << (useInt64Idx_ ? 64 : 32);
     info << ", tilingKey: " << GetTilingKey();
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
     return;

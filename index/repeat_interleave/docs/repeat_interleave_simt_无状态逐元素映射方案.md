@@ -49,7 +49,7 @@ outStride[k] = ∏_{j>k} outDims[j]     （outDims[axis] = R，其余 = inDims[k
 则分解为（rank-1 次整数除法，最后一维直接取余数，coord存的就是每一维的坐标）：
 
 ```cpp
-uint64_t rem = out;
+IdxT rem = out;   // IdxT: int32(key 301)/int64(key 302), 32 位时除法明显更快
 for (k = 0; k + 1 < rank; k++) {
     coord[k] = rem / outStride[k];
     rem -= coord[k] * outStride[k];
@@ -57,7 +57,8 @@ for (k = 0; k + 1 < rank; k++) {
 coord[rank-1] = rem;
 ```
 
-普通整数除法即可满足正确性（bisheng 对 64 位除法生成软件模拟，约几十条指令）。
+普通整数除法即可满足正确性（bisheng 对 64 位除法生成软件模拟，约几十条指令；
+32 位实例下除法为原生指令）。
 若后续 profiling 显示主拷贝 ALU 受限，可升级为魔数快除
 （`Simt::UintDiv(n, magic, shift) = (n + umulhi(n, magic)) >> shift`，仅 3 条指令，
 魔数由 tiling 按 `magic = floor((2^s−d)·2^64/d)+1` 预计算，与设备端
@@ -131,34 +132,37 @@ tailCoreOutNum   = totalOut - formerCoreOutNum × (usedCoreNum - 1)
 | 扫描 | `scanChunkTotal(G), scanChunkRows, isRepeatScalar` |
 | workspace | `prefixOffset, rowMapOffset, partialsOffset`（userWs 内字节偏移，32B 对齐） |
 
-kernel 侧把这些数组一次性装入 128B 的 UB 参数区（`TBuf<VECCALC>` + `DataSyncBarrier`，
-参考 gather_elements_no_contiguos.h 的 B64 变体），VF 内经 `__ubuf__ uint64_t*` 访问。
+kernel 侧把这些数组一次性装入 UB 参数区（`TBuf<VECCALC>` + `DataSyncBarrier`，
+参考 gather_elements_no_contiguos.h 的 B64 变体），VF 内经 `__ubuf__ IdxT*` 访问；
+IdxT 由 tiling 按输出元素总数与 x 视图跨度是否 ≤ INT32_MAX 选 int32(key 301)/int64(key 302)。
 
 workspace 布局（用户区）：
 
 ```
-[partials: G × 8B] [prefix: (M+1) × 8B] [rowMap: R × 4B]，均 32B 对齐
+[partials: G × 4B] [prefix: (M+1) × 4B] [rowMap: R × 4B]，均 32B 对齐
+（prefix/partials 值域 ≤ R ≤ INT32_MAX，恒 uint32）
 ```
 
 ## 8. 主拷贝伪码（kernel 侧真实形态）
 
 ```cpp
+// IdxT: tiling 按输出元素总数/x 视图跨度是否 ≤ INT32_MAX 选 int32(key 301)/int64(key 302)
 __simt_vf__ __aicore__ LAUNCH_BOUND(2048) inline void MainCopy(
     __gm__ T* xGm, __gm__ int32_t* rowMap, __gm__ T* yGm /*已带核偏移*/,
-    __ubuf__ uint64_t* params /*outStrides/xStrides*/,
-    uint64_t outBase, uint64_t coreOutNum, uint64_t rank, uint64_t axis)
+    __ubuf__ IdxT* params /*outStrides/xStrides*/,
+    IdxT outBase, IdxT coreOutNum, uint32_t rank, uint32_t axis)
 {
-    for (uint64_t local = threadIdx.x; local < coreOutNum; local += blockDim.x) {
-        uint64_t out = outBase + local;          // 全局编号（用于分解）
-        uint64_t rem = out, addr = 0;
-        for (uint64_t k = 0; k + 1 < rank; k++) {
-            uint64_t stride = params[OUTSTRIDE + k];
-            uint64_t c = rem / stride;            // 坐标分解
+    for (IdxT local = threadIdx.x; local < coreOutNum; local += blockDim.x) {
+        IdxT out = outBase + local;          // 全局编号（用于分解）
+        IdxT rem = out, addr = 0;
+        for (uint32_t k = 0; k + 1 < rank; k++) {
+            IdxT stride = params[OUTSTRIDE + k];
+            IdxT c = rem / stride;            // 坐标分解
             rem -= c * stride;
-            uint64_t src = (k == axis) ? (uint64_t)rowMap[c] : c;   // repeat 轴换源行
+            IdxT src = (k == axis) ? (IdxT)rowMap[c] : c;   // repeat 轴换源行
             addr += src * params[XSTRIDE + k];
         }
-        uint64_t src = (rank - 1 == axis) ? (uint64_t)rowMap[rem] : rem;
+        IdxT src = (rank - 1 == axis) ? (IdxT)rowMap[rem] : rem;
         addr += src * params[XSTRIDE + rank - 1];
         yGm[local] = xGm[addr];                  // 1 读 1 写
     }
@@ -180,7 +184,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(2048) inline void MainCopy(
 | 项 | 说明 |
 |---|---|
 | rowMap 构建 | v1.1 按行粒度展开，行间负载均衡；单行巨量 rep 仍是长尾（区间不可分） |
-| rowMap 空间 | prefix (M+1)×8B + rowMap R×4B workspace（R ≤ INT32_MAX 由 aclnn 门控） |
+| rowMap 空间 | prefix (M+1)×4B + rowMap R×4B workspace（R ≤ INT32_MAX 由 aclnn 门控） |
 | 散乱读 | 视图本身固有，任何正确实现等价；相比 Contiguous 老路径反而少一次全量物化 |
 
 ## 10. 路由与回退规则
@@ -213,7 +217,7 @@ tiling 层:
 
 > 门控 `repeatAxisSize(M) ≤ 2048` 时启用，与 §5 五阶段**双路径共存**（tiling 以
 > `prefixInUb` 标志路由；M > 2048 仍走五阶段）。前置研究结论：Ascend950 系映射
-> `dav-3510`（`__NPU_ARCH__ == 3510`），`asc_shfl_up`（int64 原生重载）经 ccec
+> `dav-3510`（`__NPU_ARCH__ == 3510`），`asc_shfl_up`（uint32 原生重载）经 ccec
 > 编译级验证可在 `__simt_vf__` 内使用（需显式 `#include "simt_api/device_warp_functions.h"`，
 > 该头不被 asc_simt.h 默认引入）；`warpSize = 32` 为编译器内置常量。
 
@@ -225,7 +229,7 @@ GM 往返——小形状场景下这些固定开销是主要成本。
 
 ### 12.2 结构（2 次 VF + 1 次 SyncAll）
 
-每核**冗余**计算完整 prefix 到自己的 UB（(M+1+W)×8B ≤ ~17KB，W = threadNum/32 ≤ 64），
+每核**冗余**计算完整 prefix 到自己的 UB（(M+1+W)×4B ≤ ~8.5KB，W = threadNum/32 ≤ 64），
 prefix 部分跨核零同步：
 
 ```
@@ -239,18 +243,18 @@ VF_B: 主拷贝（不变，两路径共用）
 ```
 
 对比五阶段（5 VF + 4 SyncAll）：GM workspace 仅剩 rowMap（R×4B），partials/prefix
-区间消失；每核冗余读 M×8B（≤16KB×核数，可忽略）。
+区间消失；每核冗余读 M×4B（≤8KB×核数，可忽略）。
 
 ### 12.3 核内层级 warp-scans 算法（CUB BLOCK_SCAN_WARP_SCANS 结构）
 
 ```cpp
 // ① 每线程 1 个元素: 门控保证 M ≤ threadNum=2048（threadNum 固定 2048 后恒 chunk=1,
 //    旧版 chunk=⌈M/threadNum⌉ 连续段归约已随之删除）; 空线程 local=0, 全员参与扫描
-uint64_t local = (t < M) ? rep[t] : 0;                // GM→寄存器, isRepeatScalar 统一读 [0]
+uint32_t local = (t < M) ? rep[t] : 0;               // GM→寄存器, isRepeatScalar 统一读 [0]
 // ② warp 内 Hillis-Steele: 5 轮 asc_shfl_up + lane>=d guard, 纯寄存器零 barrier
-uint64_t inc = local;
+uint32_t inc = local;
 for (d = 1; d < 32; d <<= 1)
-    if (lane >= d) inc += asc_shfl_up(inc, d);        // int64 原生重载
+    if (lane >= d) inc += asc_shfl_up(inc, d);        // uint32 原生重载
 // ③ 末 lane 写组总和(inclusive 即组内总和) → 线程0 原位独占扫描 W ≤ 64 项 → 组基
 // ④ 各线程直接落 prefix: buf[t+1] = 组基 + inc —— inclusive 前缀和即到本元素为止的 prefix
 //    (段基视角: 段基 = 组基 + (inc − local), 落笔值 = 段基 + local, 两项相消);
@@ -281,7 +285,7 @@ for (d = 1; d < 32; d <<= 1)
 
 - 门控（tiling `CalcSmallMPartition`）：`repeatAxisSize ≤ min(2048, threadNum)`
   （SMALL_M_PREFIX_UB_MAX 与"每线程 1 元素"不变式）且
-  `(M+1+W)×8B + 256B ≤ ubSize_`；经 `prefixInUb`/`ubPrefixN`(=M+1) 下发，
+  `(M+1+W)×4B + 256B ≤ ubSize_`；经 `prefixInUb`/`ubPrefixN`(=M+1) 下发，
   PostTiling 两条路径均显式 set（大 M 置 0，防未初始化值进 kernel）；
 - 该路径 workspace 只申请 rowMap；isRepeatScalar 统一读 repeats[0]；
 - M=1：仅线程 0 有活，其余 local=0 参与扫描，成立；

@@ -24,7 +24,8 @@ using namespace RepeatInterleave;
 #define BATCH_TILING_REPEAT_TENSOR 102
 #define BATCH_TILING_SPLIT_REPEATS_SHAPE_INT32 201
 #define BATCH_TILING_SPLIT_REPEATS_SHAPE_INT64 202
-#define BATCH_TILING_SIMT_NON_CONTIGUOUS 301
+#define BATCH_TILING_SIMT_NON_CONTIGUOUS_INT32 301
+#define BATCH_TILING_SIMT_NON_CONTIGUOUS_INT64 302
 
 extern "C" __global__ __aicore__ void repeat_interleave(GM_ADDR x, GM_ADDR repeats, GM_ADDR y, GM_ADDR workspace,
                                                         GM_ADDR tiling)
@@ -63,12 +64,21 @@ extern "C" __global__ __aicore__ void repeat_interleave(GM_ADDR x, GM_ADDR repea
         RepeatInterleave::RepeatInterleaveImpl<DTYPE_X, DTYPE_REPEATS> op(tilingInfo, pipe);
         op.Init(x, repeats, y, userWs);
         op.Process();
-    } else if (TILING_KEY_IS(BATCH_TILING_SIMT_NON_CONTIGUOUS)) {
-        // 非连续视图输入: SIMT 逐元素映射(SIMT 参考实现统一使用 AIV_ONLY 任务类型)
+    } else if (TILING_KEY_IS(BATCH_TILING_SIMT_NON_CONTIGUOUS_INT32)) {
+        // 非连续视图输入: SIMT 逐元素映射(SIMT 参考实现统一使用 AIV_ONLY 任务类型);
+        // 输出元素总数/x 视图跨度 ≤ INT32_MAX, 主拷贝 32 位索引
         KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
         GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveTilingKernelDataSimt, tilingData, tiling);
         const RepeatInterleaveTilingKernelDataSimt& tilingInfo = tilingData;
-        RepeatInterleave::RepeatInterleaveSimtImpl<DTYPE_X, DTYPE_REPEATS> op(pipe, tilingInfo);
+        RepeatInterleave::RepeatInterleaveSimtImpl<DTYPE_X, DTYPE_REPEATS, int32_t> op(pipe, tilingInfo);
+        op.Init(x, repeats, y, userWs);
+        op.Process();
+    } else if (TILING_KEY_IS(BATCH_TILING_SIMT_NON_CONTIGUOUS_INT64)) {
+        // 同上, 主拷贝 64 位索引(大形状)
+        KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+        GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveTilingKernelDataSimt, tilingData, tiling);
+        const RepeatInterleaveTilingKernelDataSimt& tilingInfo = tilingData;
+        RepeatInterleave::RepeatInterleaveSimtImpl<DTYPE_X, DTYPE_REPEATS, int64_t> op(pipe, tilingInfo);
         op.Init(x, repeats, y, userWs);
         op.Process();
     }
