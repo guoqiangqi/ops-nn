@@ -132,7 +132,7 @@ tailCoreOutNum   = totalOut - formerCoreOutNum × (usedCoreNum - 1)
 | 扫描 | `scanChunkTotal(G), scanChunkRows, isRepeatScalar` |
 | workspace | `prefixOffset, rowMapOffset, partialsOffset`（userWs 内字节偏移，32B 对齐） |
 
-kernel 侧把这些数组一次性装入 UB 参数区（`TBuf<VECCALC>` + `DataSyncBarrier`，
+kernel 侧把两组 stride 装入两个具名 UB 缓冲（`TBuf<VECCALC>` + `DataSyncBarrier`，
 参考 gather_elements_no_contiguos.h 的 B64 变体），VF 内经 `__ubuf__ IdxT*` 访问；
 IdxT 由 tiling 按输出元素总数与 x 视图跨度是否 ≤ INT32_MAX 选 int32(key 301)/int64(key 302)。
 
@@ -149,22 +149,22 @@ workspace 布局（用户区）：
 // IdxT: tiling 按输出元素总数/x 视图跨度是否 ≤ INT32_MAX 选 int32(key 301)/int64(key 302)
 __simt_vf__ __aicore__ LAUNCH_BOUND(2048) inline void MainCopy(
     __gm__ T* xGm, __gm__ int32_t* rowMap, __gm__ T* yGm /*已带核偏移*/,
-    __ubuf__ IdxT* params /*outStrides/xStrides*/,
+    __ubuf__ IdxT* outStrides, __ubuf__ IdxT* xStrides,
     IdxT outBase, IdxT coreOutNum, uint32_t rank, uint32_t axis)
 {
-    for (IdxT local = threadIdx.x; local < coreOutNum; local += blockDim.x) {
-        IdxT out = outBase + local;          // 全局编号（用于分解）
-        IdxT rem = out, addr = 0;
+    for (IdxT outIdx = threadIdx.x; outIdx < coreOutNum; outIdx += blockDim.x) {
+        IdxT out = outBase + outIdx;         // 全局编号（用于分解）
+        IdxT rem = out, srcOffset = 0;
         for (uint32_t k = 0; k + 1 < rank; k++) {
-            IdxT stride = params[OUTSTRIDE + k];
+            IdxT stride = outStrides[k];
             IdxT c = rem / stride;            // 坐标分解
             rem -= c * stride;
             IdxT src = (k == axis) ? (IdxT)rowMap[c] : c;   // repeat 轴换源行
-            addr += src * params[XSTRIDE + k];
+            srcOffset += src * xStrides[k];
         }
         IdxT src = (rank - 1 == axis) ? (IdxT)rowMap[rem] : rem;
-        addr += src * params[XSTRIDE + rank - 1];
-        yGm[local] = xGm[addr];                  // 1 读 1 写
+        srcOffset += src * xStrides[rank - 1];
+        yGm[outIdx] = xGm[srcOffset];            // 1 读 1 写
     }
 }
 ```
