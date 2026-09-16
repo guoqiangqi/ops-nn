@@ -29,13 +29,13 @@ namespace ge {
 
 /**
  *@brief GRU single-step forward cell (reset_before variant).
- *  ru_bar = [x, h_prev]·w_ru + b_ru;  r = sigmoid(ru_bar[:, :H]);  u = sigmoid(ru_bar[:, H:])
- *  c = tanh([x, h_prev⊙r]·w_c + b_c);  h = u⊙(h_prev − c) + c
+ * ru_bar = [x, h_prev]·w_ru + b_ru; r = sigmoid(ru_bar[:, :H]); u = sigmoid(ru_bar[:, H:])
+ * c = tanh([x, h_prev⊙r]·w_c + b_c); h = u⊙(h_prev − c) + c
  *
  *@attention Constraints:
- *  *All six inputs and four outputs must be DT_FLOAT and FORMAT_ND.*
- *  *x/hPrev/wRu/wC are rank-2; bRu/bC are rank-1 (or rank-2 with dim0==1 broadcast view).*
- *  *wRu is the merged gate weight [I+H, 2H] with column order r|u; wC is [I+H, H].*
+ * *All six inputs and four outputs must be DT_FLOAT and FORMAT_ND.*
+ * *x/hPrev/wRu/wC are rank-2; bRu/bC are rank-1 (or rank-2 with dim0==1 broadcast view).*
+ * *wRu is the merged gate weight [I+H, 2H] with column order r|u; wC is [I+H, H].*
  *
  *@par Inputs:
  *@li x: A Tensor of type DT_FLOAT. Current step input, shape [B, I].
