@@ -913,14 +913,19 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     const bool fitHWC = fitWC && wConcurrentCount * cActualU32 <= computeSizeFP32;
     const bool fitDHWC = fitHWC && hConcurrentCount * wConcurrentCount * cActualU32 <= computeSizeFP32;
 
+    // 调试二分帽: ST 定位用. 0=全四级(默认); 1=禁Dhw2; 2=禁Dhw/Dhw2(压到Hw);
+    // 3=全压到SingleLine. 确认某级有bug后, 与同事逐段对照该级实现.
+    constexpr int32_t DEBUG_SCATTER_LEVEL_CAP = 2;
     if (wConcurrentCount * DOUBLE_HEAD * sizeof(INDEX_T) > platform::GetVRegSize() || !fitWC) {
         ScatterSingleLine(yAddr, gradAddr, argmaxAddr);
     } else if (wConcurrentCount * hConcurrentCount * DOUBLE_HEAD * sizeof(INDEX_T) > platform::GetVRegSize() ||
-               !fitHWC) {
-        ScatterHw(yAddr, gradAddr, argmaxAddr);
+               !fitHWC || DEBUG_SCATTER_LEVEL_CAP >= 3) {
+        ScatterSingleLine(yAddr, gradAddr, argmaxAddr);
     } else if (wConcurrentCount * hConcurrentCount * dConcurrentCount * DOUBLE_HEAD * sizeof(INDEX_T) >
                    platform::GetVRegSize() ||
-               !fitDHWC) {
+               !fitDHWC || DEBUG_SCATTER_LEVEL_CAP >= 2) {
+        ScatterHw(yAddr, gradAddr, argmaxAddr);
+    } else if (DEBUG_SCATTER_LEVEL_CAP >= 1) {
         ScatterDhw(yAddr, gradAddr, argmaxAddr);
     } else {
         ScatterDhw2(yAddr, gradAddr, argmaxAddr);
