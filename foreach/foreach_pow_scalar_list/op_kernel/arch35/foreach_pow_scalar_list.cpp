@@ -28,6 +28,7 @@ __global__ __aicore__ void foreach_pow_scalar_list(GM_ADDR x, GM_ADDR scalars, G
 
     const ForeachPowScalarListTilingData* tilingGm = &tilingData;
 
+    printf("=================================foreach_pow_scalar_list start");
     if constexpr (schMode == static_cast<uint32_t>(ForeachPowScalarListTilingKey::TILING_KEY_FLOAT)) {
         NsForeachPowScalarList::Process<float, float>(x, scalars, y, tilingGm);
     } else if constexpr (schMode == static_cast<uint32_t>(ForeachPowScalarListTilingKey::TILING_KEY_FLOAT16)) {

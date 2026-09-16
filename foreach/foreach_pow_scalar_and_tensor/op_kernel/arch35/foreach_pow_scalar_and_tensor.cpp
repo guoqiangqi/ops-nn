@@ -33,7 +33,7 @@ __global__ __aicore__ void foreach_pow_scalar_and_tensor(GM_ADDR scalar, GM_ADDR
     GET_TILING_DATA_WITH_STRUCT(ForeachPowScalarAndTensorTilingData, tilingData, tiling);
 
     const ForeachPowScalarAndTensorTilingData* tilingGm = &tilingData;
-
+    printf("=================================foreach_pow_scalar_and_tensor start");
     if constexpr (schMode == static_cast<uint32_t>(ForeachPowScalarAndTensorTilingKey::TILING_KEY_FP32_FP16)) {
         NsForeachPowScalarAndTensor::Process<half, float>(scalar, x, y, tilingGm);
     } else if constexpr (schMode == static_cast<uint32_t>(ForeachPowScalarAndTensorTilingKey::TILING_KEY_FP32_FP32)) {

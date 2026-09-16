@@ -27,6 +27,7 @@ __global__ __aicore__ void foreach_pow_list(GM_ADDR x1, GM_ADDR x2, GM_ADDR y, G
 {
     REGISTER_TILING_DEFAULT(ForeachPowListTilingData);
     GET_TILING_DATA_WITH_STRUCT(ForeachPowListTilingData, tilingData, tiling);
+    printf("=================================foreach_pow_list start");
 
     if constexpr (schMode == static_cast<uint32_t>(ForeachPowListTilingKey::TILING_KEY_FLOAT16)) {
         NsForeachPowList::Process<half>(x1, x2, y, workspace, &tilingData);
