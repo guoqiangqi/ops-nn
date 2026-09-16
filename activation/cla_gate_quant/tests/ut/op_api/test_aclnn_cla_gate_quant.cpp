@@ -41,10 +41,10 @@ constexpr int64_t ROW_SCALE_NUM = 32; // ceil(K / 64)
 constexpr int64_t COL_SCALE_NUM = 1;  // ceil(T / 64)
 constexpr int64_t SCALE_LAST_DIM = 2;
 
-const char* ROUND_RINT = "rint";
-const char* ROUND_FLOOR = "floor";
-const char* ROUND_ROUND = "round";
-const char* LAYOUT_TND = "TND";
+char ROUND_RINT[] = "rint";
+char ROUND_FLOOR[] = "floor";
+char ROUND_ROUND[] = "round";
+char LAYOUT_TND[] = "TND";
 } // namespace
 
 class l2_cla_gate_quant_test : public testing::Test {

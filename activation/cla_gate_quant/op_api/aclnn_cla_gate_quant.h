@@ -20,13 +20,11 @@ extern "C" {
 /**
  * @brief Builds an execution plan and returns the required workspace size.
  */
-ACLNN_API aclnnStatus aclnnClaGateQuantGetWorkspaceSize(const aclTensor* globalAttn, const aclTensor* localAttn,
-                                                        const aclTensor* globalGateLogits,
-                                                        const aclTensor* localGateLogits, const char* roundMode,
-                                                        int64_t scaleAlg, int64_t dstType, const char* inputAttnLayout,
-                                                        bool dualAxisFlag, aclTensor* rowData, aclTensor* rowScale,
-                                                        aclTensor* colData, aclTensor* colScale,
-                                                        uint64_t* workspaceSize, aclOpExecutor** executor);
+ACLNN_API aclnnStatus aclnnClaGateQuantGetWorkspaceSize(
+    const aclTensor* globalAttn, const aclTensor* localAttn, const aclTensor* globalGateLogits,
+    const aclTensor* localGateLogits, char* roundMode, int64_t scaleAlg, int64_t dstType, char* inputAttnLayout,
+    bool dualAxisFlag, const aclTensor* rowDataOut, const aclTensor* rowScaleOut, const aclTensor* colDataOut,
+    const aclTensor* colScaleOut, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief Executes ClaGateQuant with the plan created by aclnnClaGateQuantGetWorkspaceSize.
