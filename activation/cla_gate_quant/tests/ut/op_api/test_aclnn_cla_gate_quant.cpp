@@ -182,8 +182,8 @@ TEST_F(l2_cla_gate_quant_test, ascend950_dual_nullptr_optional_strings)
     auto colScaleDesc = TensorDesc({COL_SCALE_NUM, K, SCALE_LAST_DIM}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnClaGateQuant,
-                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, static_cast<char *>(nullptr),
-                              static_cast<int64_t>(0), static_cast<int64_t>(36), static_cast<char *>(nullptr), true),
+                        INPUT(globalDesc, localDesc, globalGateDesc, localGateDesc, static_cast<char*>(nullptr),
+                              static_cast<int64_t>(0), static_cast<int64_t>(36), static_cast<char*>(nullptr), true),
                         OUTPUT(rowDataDesc, rowScaleDesc, colDataDesc, colScaleDesc));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
