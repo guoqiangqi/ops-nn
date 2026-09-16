@@ -30,12 +30,10 @@
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "adv_api/math/power_tiling.h"
-#include "graph/utils/type_utils.h"
 #include "../../op_kernel/arch35/lp_norm_update_tiling_data.h"
 #include "../../op_kernel/arch35/lp_norm_update_tiling_key.h"
 
 #include <cmath>
-#include <limits>
 
 namespace optiling {
 
@@ -71,6 +69,7 @@ static constexpr float INV_P_TWO = 0.5f; // 1/p when p=2
 
 // 判断 p（int→float 后）是否为 ±inf（经 INT_MAX/INT_MIN 映射）
 static bool IsPosInf(float p) { return p == static_cast<float>(P_POS_INF); }
+
 static bool IsNegInf(float p) { return p == static_cast<float>(P_NEG_INF); }
 
 static const gert::Shape g_vec_1_shape = {1};
@@ -136,7 +135,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     // 获取属性 p 和 epsilon
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    auto pPtr = attrs->GetAttrPointer<int>(0);
+    auto pPtr = attrs->GetAttrPointer<int64_t>(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, pPtr);
     *p = static_cast<float>(*pPtr);
     auto epsilonPtr = attrs->GetAttrPointer<float>(1);
@@ -146,7 +145,9 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     OP_CHECK_IF(*p == 0.0f && !IsPosInf(*p) && !IsNegInf(*p),
                 OP_LOGE(context, "LpNormUpdate: p must be != 0 or ±inf(INT_MAX/INT_MIN), got p=%f", *p),
                 return ge::GRAPH_FAILED);
-    // 校验 epsilon >= 0
+    // 校验 epsilon 非 NaN 且非负（NaN 与任何数值比较均为 false，须显式拦截）
+    OP_CHECK_IF(std::isnan(*epsilon), OP_LOGE(context, "LpNormUpdate: epsilon must not be NaN"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(*epsilon < 0.0f, OP_LOGE(context, "LpNormUpdate: epsilon must be >= 0, got epsilon=%f", *epsilon),
                 return ge::GRAPH_FAILED);
 
@@ -253,9 +254,7 @@ static ge::graphStatus CalcTilingSplit(int64_t totalNum, int64_t coreNum, uint64
         result.powerTmpBufferSize = 0;
     }
 
-    // 保存 usedCoreNum 到 blockFactor 对应的核数（通过外部 SetBlockDim）
-    // 注意：usedCoreNum 通过返回值传递不够，这里用 blockFactor 的负数编码——不行
-    // 改为：caller 从 blockFactor 反推 usedCoreNum = CeilDiv(totalNum, blockFactor)
+    // usedCoreNum 由 caller 反推：usedCoreNum = CeilDiv(totalNum, blockFactor)
     return ge::GRAPH_SUCCESS;
 }
 
@@ -282,32 +281,31 @@ static ge::graphStatus PrepareTilingInput(gert::TilingContext* context, TilingIn
                 return ge::GRAPH_FAILED);
     info.tiling = context->GetTilingData<LpNormUpdateTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, info.tiling);
-    OP_CHECK_IF(memset_s(info.tiling, sizeof(LpNormUpdateTilingData), 0, sizeof(LpNormUpdateTilingData)) != EOK,
-                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    *info.tiling = LpNormUpdateTilingData{};
     return ge::GRAPH_SUCCESS;
 }
 
 // tiling 分发入口
 static ge::graphStatus LpNormUpdateTilingFunc(gert::TilingContext* context)
 {
-    // 1、获取平台/属性信息并初始化 TilingData
+    // 获取平台/属性信息并初始化 TilingData
     TilingInputInfo info{};
     OP_CHECK_IF(PrepareTilingInput(context, info) != ge::GRAPH_SUCCESS, OP_LOGE(context, "PrepareTilingInput failed"),
                 return ge::GRAPH_FAILED);
 
-    // 2、计算 eps_eff + TilingKey
+    // 计算 eps_eff 与 TilingKey
     float epsEff = CalcEpsEff(info.dataType, info.epsilonVal);
     float invP = 0.0f;
     int32_t tilingKey = CalcTilingKey(info.pVal, &invP);
 
-    // 3、空 Tensor 快速返回
+    // 空 Tensor 快速返回
     if (info.totalNum == 0) {
         context->SetBlockDim(1);
         ASCENDC_TPL_SEL_PARAM(context, static_cast<uint64_t>(tilingKey));
         return ge::GRAPH_SUCCESS;
     }
 
-    // 4、多核切分 + UB 切分 + Power buffer
+    // 多核切分、UB 切分与 Power buffer 计算
     TilingSplitResult splitResult{};
     OP_CHECK_IF(CalcTilingSplit(info.totalNum, info.coreNum, info.ubSize, info.dataType, tilingKey, splitResult) !=
                     ge::GRAPH_SUCCESS,
@@ -316,7 +314,7 @@ static ge::graphStatus LpNormUpdateTilingFunc(gert::TilingContext* context)
 
     int64_t usedCoreNum = CeilDiv(info.totalNum, splitResult.blockFactor);
 
-    // 5、填充 TilingData 并设置 BlockDim/TilingKey
+    // 填充 TilingData 并设置 BlockDim/TilingKey
     info.tiling->totalNum = info.totalNum;
     info.tiling->blockFactor = splitResult.blockFactor;
     info.tiling->ubFactor = splitResult.ubFactor;

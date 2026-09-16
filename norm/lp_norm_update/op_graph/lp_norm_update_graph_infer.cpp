@@ -18,7 +18,6 @@
  */
 
 #include "register/op_impl_registry.h"
-#include "exe_graph/runtime/infer_shape_context.h"
 
 using namespace ge;
 
