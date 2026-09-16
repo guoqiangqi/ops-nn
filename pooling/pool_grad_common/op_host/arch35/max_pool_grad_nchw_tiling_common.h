@@ -18,7 +18,6 @@
 
 #include "../../op_kernel/arch35/max_pool_grad_with_argmax_struct_common.h"
 #include "max_pool_grad_with_argmax_tiling_common.h"
-#include "pool_grad_tiling_common_base.h"
 
 namespace optiling {
 static constexpr int64_t T3_INT64_NCHW = 10;
@@ -70,33 +69,35 @@ struct MaxPoolGradNCHWSplitInfo {
     int64_t totalBufferSize{0};
 };
 
-class MaxPoolGradNCHWTilingCommon : public PoolGradTilingCommonBase<MaxPoolGradNCHWBaseInfo, MaxPoolGradNCHWSplitInfo,
-                                                                    MaxPoolGradWithArgmaxInputInfoCommon> {
+class MaxPoolGradNCHWTilingCommon {
 public:
-    bool IsMeetTargetCoreNum() const;
-    MaxPoolGradNCHWTilingCommon(MaxPoolGradWithArgmaxInputInfoCommon* input)
-        : PoolGradTilingCommonBase<MaxPoolGradNCHWBaseInfo, MaxPoolGradNCHWSplitInfo,
-                                   MaxPoolGradWithArgmaxInputInfoCommon>(input)
-    {}
+    MaxPoolGradNCHWTilingCommon(MaxPoolGradWithArgmaxInputInfoCommon* input) : inputData(input) {}
     void InitializationVars(gert::TilingContext* context_, MaxPoolGradWithArgmaxHardwareInfo* hardwareData);
+    ge::graphStatus DoOpTiling(gert::TilingContext* context, uint64_t key);
     ge::graphStatus PostTiling(gert::TilingContext* context_);
     MaxPoolGradNCHWSplitInfo GetSplitData() const;
     MaxPoolGradNCHWBaseInfo GetBaseData();
     bool CheckUBSize();
 
 protected:
-    void DoBufferCalculate() override;
-    void SetTilingData(gert::TilingContext* context, uint64_t key) override;
-    void DoUBTiling() override;
-    void DoBlockTiling() override;
-    void PrintBaseData() const override;
-    void PrintSplitData() const override;
+    virtual void DoBufferCalculate();
+    virtual void SetTilingData(gert::TilingContext* context, uint64_t key);
+    void DoUBTiling();
     bool TrySplitNC();
     bool TrySplitAlignH();
     bool TrySplitAlignW();
     void SplitUnalignHW();
+    bool IsMeetTargetCoreNum() const;
+    bool IsMeetUBSize();
     void SearchBestTiling();
-    PoolGradTiling::PoolGradNchwDims GetNchwDims() const;
+    void DynamicAdjustmentWH();
+    void PrintBaseData() const;
+    void PrintSplitData() const;
+    void DoBlockTiling();
+
+    MaxPoolGradNCHWBaseInfo baseData;
+    MaxPoolGradNCHWSplitInfo splitData;
+    MaxPoolGradWithArgmaxInputInfoCommon* inputData;
 };
 
 } // namespace optiling
