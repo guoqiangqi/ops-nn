@@ -15,7 +15,7 @@
 
 ## 功能说明
 
-- 算子功能：完成两个二维矩阵的通用矩阵乘（GEMM）计算，支持通过属性分别控制左矩阵、右矩阵在参与计算前是否转置，并支持在乘法结果上按列累加偏置向量（bias），即"乘、加"一步完成。适用于全连接层计算、Attention中QKV投影等以二维矩阵乘为核心的计算场景。
+- 算子功能：完成两个二维矩阵的通用矩阵乘（GEMM）计算，支持通过属性分别控制左矩阵、右矩阵在参与计算前是否转置，并支持在乘法结果上按列累加偏置向量（bias），即"乘、加"一步完成。
 - 计算公式：
 
   $$
@@ -67,9 +67,7 @@ REG_OP(MatMulV3)
 
 ## 约束说明
 
-- 确定性计算：
-  - <term>Ascend 950PR/Ascend 950DT</term>、<term>Atlas 推理系列产品</term>：默认确定性实现。
-  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：默认非确定性实现。
+- 确定性计算：默认确定性实现。
 - 支持空tensor，空tensor场景下不支持bias。
 - 支持连续tensor，[非连续tensor](../../../docs/zh/context/non_contiguous_tensor.md)仅支持转置场景。
 - x1与x2需满足数据类型[互推导关系](../../../docs/zh/context/deduction_relationship.md)；<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>不支持两个输入分别为BFLOAT16和FLOAT16、BFLOAT16和FLOAT32的类型推导。

@@ -15,7 +15,7 @@
 
 ## 功能说明
 
-- 算子功能：完成带batch维度的矩阵乘计算，输入支持2~6维，前若干维为batch维度（支持batch维广播），最后两维做矩阵乘计算，并支持在乘法结果上累加偏置向量（bias）。适用于多头Attention中batch并行的QKV投影、带batch的全连接层计算等场景。
+- 算子功能：完成带batch维度的矩阵乘计算，输入支持2~6维，前若干维为batch维度（支持batch维广播），最后两维做矩阵乘计算，并支持在乘法结果上累加偏置向量（bias）。
 - 计算公式：
 
   $$
@@ -67,8 +67,7 @@ REG_OP(BatchMatMulV3)
 
 ## 约束说明
 
-- 确定性计算：
-  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：默认确定性实现。
+- 确定性计算：默认确定性实现。
 - 支持空tensor，空tensor场景下不支持bias。
 - 支持连续tensor，[非连续tensor](../../../docs/zh/context/non_contiguous_tensor.md)仅支持转置场景。
 - x1与x2的batch维度需满足[broadcast关系](../../../docs/zh/context/broadcast_relationship.md)，Reduce维度K需大小相等。
