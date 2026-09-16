@@ -184,29 +184,22 @@ void Conv3DDXV2FullLoadTiling::AdjustSingleCoreInfo(CoreTilingParams& coreParams
 
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
     uint64_t maxMCnt = Ops::Base::CeilDiv(hwI, coreParams.singleCoreM);
-    // 完美均衡时最重核应分到的M列数，作为负载均衡基准
-    uint64_t idealWorstCols = Ops::Base::CeilDiv(batchDepthGroupCnt * nCnt * hwI, static_cast<uint64_t>(coreNum_));
-    // 负载均衡判别(保守口径)：m维分核时核会被固定拿同一类m块，最重核按最宽类任务计列数，
-    // 超过理想均分值1.25倍(如256/258切出2宽尾块、任务数少于核数导致核空转)则拒绝
-    auto passSkewCheck = [this, &batchDepthGroupCnt, &nCnt, hwI, idealWorstCols](uint64_t taskM) -> bool {
-        uint64_t tasks = batchDepthGroupCnt * Ops::Base::CeilDiv(hwI, taskM) * nCnt;
-        uint64_t worstCoreCols = Ops::Base::CeilDiv(tasks, static_cast<uint64_t>(coreNum_)) * taskM;
-        return worstCoreCols * static_cast<uint64_t>(4) < idealWorstCols * static_cast<uint64_t>(5);
-    };
-    // 最重核开销 = 轮数 + 基本块数(等权)：不均衡候选已被skew判别拒绝，幸存的均衡候选间轮数与块数
-    // 等权权衡(375切法544轮仅比1100切法182轮少2块，实测反而慢10us，轮数不可忽略)
+    // 最重核开销 = 轮数 + 基本块数(等权)：一轮内多个基本块共享轮开销，仅按轮数会偏向mCnt=1把大M挤成
+    // 少轮多块(如32500列2轮×64块)，仅按块数会偏向小切块增加轮数、降低单块计算利用率，等权相加两者权衡
     auto calcCoreCost = [this, &batchDepthGroupCnt, &nCnt, baseM, hwI](uint64_t taskM) -> uint64_t {
         uint64_t worstTasks = Ops::Base::CeilDiv(batchDepthGroupCnt * Ops::Base::CeilDiv(hwI, taskM) * nCnt,
                                                  static_cast<uint64_t>(coreNum_));
         return worstTasks * (1 + Ops::Base::CeilDiv(taskM, baseM));
     };
-    uint64_t bestCoreCost = UINT64_MAX;
-    if (passSkewCheck(coreParams.singleCoreM)) {
-        bestCoreCost = calcCoreCost(coreParams.singleCoreM);
-    }
+    uint64_t bestCoreCost = calcCoreCost(coreParams.singleCoreM);
+    // 从最大切块往小找，直到找到符合负载均衡的分核
     for (uint64_t i = 1; i <= maxMCnt; ++i) {
         uint64_t tmpSingleCoreHWI = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_h), i) * runInfo_.dedx_w;
-        if (!passSkewCheck(tmpSingleCoreHWI)) {
+        uint64_t tmpMCnt = Ops::Base::CeilDiv(hwI, tmpSingleCoreHWI);
+        uint64_t tmpTotalCnt = batchDepthGroupCnt * tmpMCnt * nCnt;
+        uint64_t realTotalCnt = Ops::Base::CeilAlign(tmpTotalCnt, static_cast<uint64_t>(coreNum_));
+        // 核间任务伦次拖尾影响不超过1.25倍，防止出现极端不均衡的分核，比如17*2=34轮任务分给32核
+        if (tmpTotalCnt * static_cast<uint32_t>(5) < realTotalCnt * static_cast<uint32_t>(4)) {
             continue;
         }
         uint64_t tmpCoreCost = calcCoreCost(tmpSingleCoreHWI);
