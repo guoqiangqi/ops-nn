@@ -564,7 +564,7 @@ __aicore__ inline void MaterializeRoute2Input(
         hasWeight ? (__ubuf__ TW*)weight.GetPhyAddr() : nullptr, rows, cols, srcStride, dstStride);
 }
 
-template <typename T0, typename T1, typename TW, bool hasWeight, bool shortRows>
+template <typename T0, typename T1, typename TW, bool hasWeight, bool shortRows, bool secondSlot = false>
 __simd_vf__ inline void QuantizeRoute2FusedVf(
     __ubuf__ T0* activationAddr, __ubuf__ T1* yAddr, __ubuf__ uint8_t* scaleAddr,
     __ubuf__ float* axis2MaxAddr, __ubuf__ TW* weightAddr, uint16_t rows, uint32_t cols,
@@ -615,7 +615,11 @@ __simd_vf__ inline void QuantizeRoute2FusedVf(
             EncodeScale2AndReciprocal<T1>(scale1, reciprocal1, maxValue, invMax, zero, mantissaMask, exponentMask,
                                           e8m0Nan, fp32Bias, fp32Nan, fp32Subnormal, all);
         }
-        Interleave(interleavedScale, unusedScale, scale0, scale1);
+        if constexpr (shortRows && secondSlot) {
+            Interleave(interleavedScale, unusedScale, scale1, scale0);
+        } else {
+            Interleave(interleavedScale, unusedScale, scale0, scale1);
+        }
         DataCopy<uint8_t, StoreDist::DIST_NORM>(scaleAddr + 2 * valueOffset, interleavedScale, scaleMask);
         const uint16_t firstHalfRows = shortRows ? rows : 32;
         for (uint16_t row = 0; row < firstHalfRows; ++row) {
@@ -638,15 +642,23 @@ __simd_vf__ inline void QuantizeRoute2FusedVf(
 template <typename T0, typename T1, typename TW, bool hasWeight>
 __aicore__ inline void PrepareScale2FromMaxAndQuantize(
     const LocalTensor<T0>& activation, const LocalTensor<T1>& y, const LocalTensor<uint8_t>& scale,
-    const LocalTensor<float>& axis2Max, const LocalTensor<TW>& weight, uint16_t rows, uint32_t cols)
+    const LocalTensor<float>& axis2Max, const LocalTensor<TW>& weight, uint16_t rows, uint32_t cols,
+    bool secondSlot = false)
 {
     const uint32_t activationStride = SwigluGroupQuant::RoundUp<T0>(cols);
     const uint32_t yStride = SwigluGroupQuant::RoundUp<T1>(cols);
     if (rows <= 32) {
-        AscendC::VF_CALL<QuantizeRoute2FusedVf<T0, T1, TW, hasWeight, true>>(
-            (__ubuf__ T0*)activation.GetPhyAddr(), (__ubuf__ T1*)y.GetPhyAddr(),
-            (__ubuf__ uint8_t*)scale.GetPhyAddr(), (__ubuf__ float*)axis2Max.GetPhyAddr(),
-            hasWeight ? (__ubuf__ TW*)weight.GetPhyAddr() : nullptr, rows, cols, activationStride, yStride);
+        if (secondSlot) {
+            AscendC::VF_CALL<QuantizeRoute2FusedVf<T0, T1, TW, hasWeight, true, true>>(
+                (__ubuf__ T0*)activation.GetPhyAddr(), (__ubuf__ T1*)y.GetPhyAddr(),
+                (__ubuf__ uint8_t*)scale.GetPhyAddr(), (__ubuf__ float*)axis2Max.GetPhyAddr(),
+                hasWeight ? (__ubuf__ TW*)weight.GetPhyAddr() : nullptr, rows, cols, activationStride, yStride);
+        } else {
+            AscendC::VF_CALL<QuantizeRoute2FusedVf<T0, T1, TW, hasWeight, true, false>>(
+                (__ubuf__ T0*)activation.GetPhyAddr(), (__ubuf__ T1*)y.GetPhyAddr(),
+                (__ubuf__ uint8_t*)scale.GetPhyAddr(), (__ubuf__ float*)axis2Max.GetPhyAddr(),
+                hasWeight ? (__ubuf__ TW*)weight.GetPhyAddr() : nullptr, rows, cols, activationStride, yStride);
+        }
     } else {
         AscendC::VF_CALL<QuantizeRoute2FusedVf<T0, T1, TW, hasWeight, false>>(
             (__ubuf__ T0*)activation.GetPhyAddr(), (__ubuf__ T1*)y.GetPhyAddr(),
