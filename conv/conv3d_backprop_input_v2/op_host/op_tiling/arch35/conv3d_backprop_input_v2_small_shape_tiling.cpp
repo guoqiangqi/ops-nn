@@ -85,14 +85,6 @@ ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
         return ge::GRAPH_SUCCESS;
     }
 
-    // 入口状态与内积模板完全一致（此处未覆写 GetShapeAttrsInfo/
-    // DoOpTiling），因此可以先以相同语义尝试 localW 提供者。失败时其
-    // 恢复逻辑回滚全部 tiling 字段，下方 small-shape 流程原样执行。
-    if (Conv3DDXV2InnerProductTiling::TryJointLocalWSplit()) {
-        PrintTilingSummary();
-        return ge::GRAPH_SUCCESS;
-    }
-
     // 更新并设置L0基本块
     L0TilingParams l0Params;
     InitBaseMNK(l0Params);
@@ -123,7 +115,6 @@ ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
         CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "check vector coreNum failed.");
         return ge::GRAPH_FAILED;
     }
-    Conv3DDXV2InnerProductTiling::ApplyBalancedMSplit(coreParams, l0Params);
     Conv3DDXV2InnerProductTiling::SetTilingData(coreParams, l1Params, l0Params);
     Conv3DDXV2InnerProductTiling::PrintTilingSummary();
     return ge::GRAPH_SUCCESS;
