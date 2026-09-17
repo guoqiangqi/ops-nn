@@ -35,7 +35,7 @@ public:
     GlobalTensor<A_T> aGm;
     GlobalTensor<B_T> bGm;
     GlobalTensor<C_T> cGm;
-    uint64_t coreNumber;
+    uint64_t coreNumber; // 核数
     uint64_t coreData;
     uint64_t rowsPerCore;
     uint64_t aTotalSize;
