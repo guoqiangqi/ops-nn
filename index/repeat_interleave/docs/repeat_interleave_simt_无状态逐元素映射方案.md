@@ -334,3 +334,20 @@ warp 原语经编译级验证可用后，层级 warp-scans 即最优（曾担心
 prefix 读地址空间：大M 读 GM（M>2048 装不进 UB），小M 读本核 UB（冗余驻留）。可抽
 `__simt_callee__` inline helper（双 prefix 指针 + flag，两处调用），gid 认领逻辑单一事实源，
 约 12 行去重；代价是重构已验证代码，故暂缓。
+
+### 12.9 追记：CalcSimtOutStrides off-by-one 修复（2026-09-17）
+
+- **缺陷**：tiling 侧 outStrides 公式 `dim = (k == axis_) ? R : xDim[k+1]` 的 axis 条件
+  错判 `k`（stride[k] 的乘数是**第 k+1 维**，应判 `k+1 == axis_`）——R 落进 stride[axis]、
+  M 落进 stride[axis-1]，**rank ≥ 2 全部算错**（如 input (8,480,34)/axis=1 输出 (8,R,34)：
+  得 (480R, R, 1)，正确 (34R, 34, 1)）；rank=1 幸免（循环不执行）。
+- **来源**：首个 SIMT 提交 7e815813a 即存在，历次重构原样搬运。
+- **未检出原因**：rowmap_sim/smallm_sim 对该公式**独立实现且实现正确**（outDims 构造式），
+  sim 从不调用 tiling 代码；st 需真机未跑。真机上所有 rank≥2 非连续用例将输出错位结果。
+- **修复**：改为 outDims 先构造输出形状（axis 维替换为 R）再求行主序 strides，与两个 sim
+  同构；穷举暴力对照（rank 1-4 × axis 全位 × 尺寸组合 × R，kernel 分解约定 vs 里程计，
+  /tmp/opencode/outstrides_check）**7680 case 全过**；构建过，两 sim 回归全过（8040+1720）。
+- **配套**：DumpSimtTilingInfo 补 outStrides/xStrides 字段（若有此 dump，真机日志可直接
+  看出本次错位）。
+- **教训**：host sim 不覆盖 tiling 实现是覆盖盲区（spec 正确 + 实现漂移 = sim 全绿但真机
+  必挂）；后续可补 tiling UT（mock TilingContext 直调各 Calc* 函数）堵住该类缺口。

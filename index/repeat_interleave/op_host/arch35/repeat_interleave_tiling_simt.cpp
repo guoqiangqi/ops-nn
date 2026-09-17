@@ -53,11 +53,15 @@ bool RepeatInterleaveTilingKernelNorm::IsStrideContiguous()
 
 void RepeatInterleaveTilingKernelNorm::CalcSimtOutStrides()
 {
-    // 输出行主序 strides: 除 axis 维替换为 R 外, 其余与输入形状一致
+    // 输出行主序 strides: 输出形状 = 输入形状 axis 维替换为 R; stride[k] = stride[k+1] × 输出dim[k+1]
+    // (与 rowmap_sim/smallm_sim 同构)
+    int64_t outDims[REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM] = {0};
+    for (int64_t k = 0; k < rank_; k++) {
+        outDims[k] = (k == axis_) ? yShape_.GetDim(axis_) : inputShape_.GetDim(k);
+    }
     outStrides_[rank_ - 1] = 1;
     for (int64_t k = rank_ - 2; k >= 0; k--) {
-        int64_t dim = (k == axis_) ? yShape_.GetDim(axis_) : inputShape_.GetDim(k + 1);
-        outStrides_[k] = outStrides_[k + 1] * dim;
+        outStrides_[k] = outStrides_[k + 1] * outDims[k + 1];
     }
 }
 
@@ -221,6 +225,9 @@ void RepeatInterleaveTilingKernelNorm::DumpSimtTilingInfo()
     info << ", prefixOffset: " << prefixOffset_;
     info << ", rowMapOffset: " << rowMapOffset_;
     info << ", partialsOffset: " << partialsOffset_;
+    info << ", outStrides: [" << outStrides_[0] << " " << outStrides_[1] << " " << outStrides_[2] << " "
+         << outStrides_[3] << "]";
+    info << ", xStrides: [" << xStrides_[0] << " " << xStrides_[1] << " " << xStrides_[2] << " " << xStrides_[3] << "]";
     info << ", indexWidth: " << (useInt64Idx_ ? 64 : 32);
     info << ", tilingKey: " << GetTilingKey();
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
