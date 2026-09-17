@@ -712,18 +712,27 @@ private:
         int64_t offset = start * tiling.hiddenSize * LSTM_GATE_SIZE + reduceBlock_.offset;
         int64_t copyInLoop = CeilDiv(mLines, MAX_COPY_LINES);
         for (int64_t copyLoopIdx = 0; copyLoopIdx < copyInLoop; copyLoopIdx++) {
-            int64_t curLines = copyLoopIdx == copyInLoop - 1 ? mLines % MAX_COPY_LINES : MAX_COPY_LINES;
+            // 末块行数：min(块上限, 剩余行数)——mLines 为 MAX_COPY_LINES 整倍数时
+            // 取模会得 0 导致漏搬整块
+            int64_t remainLines = mLines - copyLoopIdx * MAX_COPY_LINES;
+            int64_t curLines = remainLines < MAX_COPY_LINES ? remainLines : MAX_COPY_LINES;
             DataCopyExtParams dataCopyParams{
                 static_cast<uint16_t>(curLines), static_cast<uint32_t>(reduceBlock_.nReduceShape * FLOAT_BYTES),
                 static_cast<uint32_t>((tiling.hiddenSize * LSTM_GATE_SIZE - reduceBlock_.nReduceShape) * FLOAT_BYTES),
                 0u, 0u};
             int64_t currentOffset = offset + copyLoopIdx * LSTM_GATE_SIZE * tiling.hiddenSize * MAX_COPY_LINES;
+            // 目的地址按块递增：多块搬运时后块须接续前块（nReduceShapeAlign 与
+            // nReduceShape 相等——baseReduceN 已按 8/16 对齐，32B 地址对齐满足）
+            int64_t dstOffset = copyLoopIdx * MAX_COPY_LINES * reduceBlock_.nReduceShapeAlign;
             if (loopTime >= 1) {
-                DataCopyPad(subDataTensor, outputGm.reduceTempGm[currentOffset], dataCopyParams, padInFloatParams);
+                DataCopyPad(subDataTensor[dstOffset], outputGm.reduceTempGm[currentOffset], dataCopyParams,
+                            padInFloatParams);
             } else if constexpr (!std::is_same<T, float>::value) {
-                DataCopyPad(subDataTensor, outputGm.dgatesTempGm[currentOffset], dataCopyParams, padInFloatParams);
+                DataCopyPad(subDataTensor[dstOffset], outputGm.dgatesTempGm[currentOffset], dataCopyParams,
+                            padInFloatParams);
             } else {
-                DataCopyPad(subDataTensor, outputGm.dgatesGm[currentOffset], dataCopyParams, padInFloatParams);
+                DataCopyPad(subDataTensor[dstOffset], outputGm.dgatesGm[currentOffset], dataCopyParams,
+                            padInFloatParams);
             }
         }
     }
