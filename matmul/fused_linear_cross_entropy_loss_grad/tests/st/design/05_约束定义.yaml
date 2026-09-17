@@ -1,0 +1,317 @@
+# fused_linear_cross_entropy_loss_grad 约束定义
+# 真值源: docs/spec.yaml (shape_constraints, dtype_policy, boundary_conditions)
+# spec 输入名 x 对应算子参数名 input
+# 设计策略: grad.shape 和 weight.shape 为形状锚点，其余 shape 由 calculate 约束单向推导
+
+metadata:
+  operator: "fused_linear_cross_entropy_loss_grad"
+  version: "1.0"
+  description: "fused_linear_cross_entropy_loss_grad 算子约束关系定义（A5 平台扩展，能力对齐 A2/A3）"
+
+# ── 因子节点定义 ──
+factors:
+  # ── grad (FLOAT32, 1D [BT]) ──
+  grad.dtype: {type: dtype, param: grad, io_type: input}
+  grad.shape: {type: shape, param: grad, io_type: input}
+  grad.format: {type: format, param: grad, io_type: input}
+  grad.exist: {type: exist, param: grad, io_type: input}
+  grad.dimensions: {type: dimensions, param: grad, io_type: input}
+  grad.value_range: {type: value_range, param: grad, io_type: input}
+
+  # ── input (FLOAT16/BFLOAT16, 2D [BT, H]) ──
+  input.dtype: {type: dtype, param: input, io_type: input}
+  input.shape: {type: shape, param: input, io_type: input}
+  input.format: {type: format, param: input, io_type: input}
+  input.exist: {type: exist, param: input, io_type: input}
+  input.dimensions: {type: dimensions, param: input, io_type: input}
+  input.value_range: {type: value_range, param: input, io_type: input}
+
+  # ── weight (FLOAT16/BFLOAT16, 2D [V, H]) ──
+  weight.dtype: {type: dtype, param: weight, io_type: input}
+  weight.shape: {type: shape, param: weight, io_type: input}
+  weight.format: {type: format, param: weight, io_type: input}
+  weight.exist: {type: exist, param: weight, io_type: input}
+  weight.dimensions: {type: dimensions, param: weight, io_type: input}
+  weight.value_range: {type: value_range, param: weight, io_type: input}
+
+  # ── targetMask (BOOL/UINT8, 1D) ──
+  targetMask.dtype: {type: dtype, param: targetMask, io_type: input}
+  targetMask.shape: {type: shape, param: targetMask, io_type: input}
+  targetMask.format: {type: format, param: targetMask, io_type: input}
+  targetMask.exist: {type: exist, param: targetMask, io_type: input}
+  targetMask.dimensions: {type: dimensions, param: targetMask, io_type: input}
+  targetMask.value_range: {type: value_range, param: targetMask, io_type: input}
+
+  # ── maskedTarget (INT32/INT64, 1D [BT]) ──
+  maskedTarget.dtype: {type: dtype, param: maskedTarget, io_type: input}
+  maskedTarget.shape: {type: shape, param: maskedTarget, io_type: input}
+  maskedTarget.format: {type: format, param: maskedTarget, io_type: input}
+  maskedTarget.exist: {type: exist, param: maskedTarget, io_type: input}
+  maskedTarget.dimensions: {type: dimensions, param: maskedTarget, io_type: input}
+  maskedTarget.value_range: {type: value_range, param: maskedTarget, io_type: input}
+
+  # ── labelSmoothing (FLOAT32 scalar, 0.0 only) ──
+  labelSmoothing.dtype: {type: dtype, param: labelSmoothing, io_type: input}
+  labelSmoothing.exist: {type: exist, param: labelSmoothing, io_type: input}
+  labelSmoothing.value_range: {type: value_range, param: labelSmoothing, io_type: input}
+  labelSmoothing.value: {type: value, param: labelSmoothing, io_type: input}
+
+  # ── logitsMaxOptional (FLOAT32, 1D [BT], optional) ──
+  logitsMaxOptional.dtype: {type: dtype, param: logitsMaxOptional, io_type: input}
+  logitsMaxOptional.shape: {type: shape, param: logitsMaxOptional, io_type: input}
+  logitsMaxOptional.format: {type: format, param: logitsMaxOptional, io_type: input}
+  logitsMaxOptional.exist: {type: exist, param: logitsMaxOptional, io_type: input}
+  logitsMaxOptional.dimensions: {type: dimensions, param: logitsMaxOptional, io_type: input}
+  logitsMaxOptional.value_range: {type: value_range, param: logitsMaxOptional, io_type: input}
+
+  # ── sumExpLogitsOptional (FLOAT32, 1D [BT], optional) ──
+  sumExpLogitsOptional.dtype: {type: dtype, param: sumExpLogitsOptional, io_type: input}
+  sumExpLogitsOptional.shape: {type: shape, param: sumExpLogitsOptional, io_type: input}
+  sumExpLogitsOptional.format: {type: format, param: sumExpLogitsOptional, io_type: input}
+  sumExpLogitsOptional.exist: {type: exist, param: sumExpLogitsOptional, io_type: input}
+  sumExpLogitsOptional.dimensions: {type: dimensions, param: sumExpLogitsOptional, io_type: input}
+  sumExpLogitsOptional.value_range: {type: value_range, param: sumExpLogitsOptional, io_type: input}
+
+  # ── softmaxOptional (FLOAT32, 2D [BT, V], optional) ──
+  softmaxOptional.dtype: {type: dtype, param: softmaxOptional, io_type: input}
+  softmaxOptional.shape: {type: shape, param: softmaxOptional, io_type: input}
+  softmaxOptional.format: {type: format, param: softmaxOptional, io_type: input}
+  softmaxOptional.exist: {type: exist, param: softmaxOptional, io_type: input}
+  softmaxOptional.dimensions: {type: dimensions, param: softmaxOptional, io_type: input}
+  softmaxOptional.value_range: {type: value_range, param: softmaxOptional, io_type: input}
+
+  # ── inputGradOut (output, FLOAT16/BFLOAT16, 2D [BT, H]) ──
+  inputGradOut.dtype: {type: dtype, param: inputGradOut, io_type: output}
+  inputGradOut.shape: {type: shape, param: inputGradOut, io_type: output}
+  inputGradOut.format: {type: format, param: inputGradOut, io_type: output}
+  inputGradOut.exist: {type: exist, param: inputGradOut, io_type: output}
+  inputGradOut.dimensions: {type: dimensions, param: inputGradOut, io_type: output}
+
+  # ── weightGradOut (output, FLOAT16/BFLOAT16, 2D [V, H]) ──
+  weightGradOut.dtype: {type: dtype, param: weightGradOut, io_type: output}
+  weightGradOut.shape: {type: shape, param: weightGradOut, io_type: output}
+  weightGradOut.format: {type: format, param: weightGradOut, io_type: output}
+  weightGradOut.exist: {type: exist, param: weightGradOut, io_type: output}
+  weightGradOut.dimensions: {type: dimensions, param: weightGradOut, io_type: output}
+
+# ── 约束定义 ──
+constraints:
+  # ========================================
+  # 隐式约束（手动定义，覆盖所有 shape/value_range 推导）
+  # 设计策略: grad.shape/[BT] 和 weight.shape/[V,H] 为形状锚点
+  # ========================================
+
+  # ── 锚点 shape 推导（从 dimensions）──
+  - id: "IMPLICIT-SHAPE-grad"
+    type: calculate
+    sources: [grad.dimensions]
+    target: "grad.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成grad.shape（锚点: [BT]）"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-weight"
+    type: calculate
+    sources: [weight.dimensions]
+    target: "weight.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成weight.shape（锚点: [V, H]）"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-targetMask"
+    type: calculate
+    sources: [targetMask.dimensions]
+    target: "targetMask.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成targetMask.shape"
+    implicit: True
+
+  # ── 派生 shape 推导（从 grad.shape / weight.shape，单向 calculate）──
+
+  # input.shape = [BT, H] = [grad.shape[0], weight.shape[1]]
+  - id: "C-SHAPE-001"
+    type: calculate
+    sources: ["grad.shape", "weight.shape"]
+    target: "input.shape"
+    expression: "[sources[0][0], sources[1][1]]"
+    description: "input.shape = [BT, H] = [grad.shape[0], weight.shape[1]]（spec global_constraints: x.shape[0]==grad.shape[0], weight.shape[1]==x.shape[1]）"
+
+  # maskedTarget.shape = [BT] = grad.shape
+  - id: "C-SHAPE-003"
+    type: calculate
+    sources: ["grad.shape"]
+    target: "maskedTarget.shape"
+    expression: "sources[0]"
+    description: "maskedTarget.shape = [BT] = grad.shape（spec global_constraints: masked_target.shape[0]==grad.shape[0]）"
+
+  # inputGradOut.shape = [BT, H] = [grad.shape[0], weight.shape[1]]
+  - id: "C-SHAPE-004"
+    type: calculate
+    sources: ["grad.shape", "weight.shape"]
+    target: "inputGradOut.shape"
+    expression: "[sources[0][0], sources[1][1]]"
+    description: "inputGradOut.shape = [BT, H] = [grad.shape[0], weight.shape[1]]（spec outputs[0].shape_rule）"
+
+  # weightGradOut.shape = [V, H] = weight.shape
+  - id: "C-SHAPE-005"
+    type: calculate
+    sources: ["weight.shape"]
+    target: "weightGradOut.shape"
+    expression: "sources[0]"
+    description: "weightGradOut.shape = [V, H] = weight.shape（spec outputs[1].shape_rule）"
+
+  # softmaxOptional.shape = [BT, V] = [grad.shape[0], weight.shape[0]]
+  - id: "C-SHAPE-006"
+    type: calculate
+    sources: ["grad.shape", "weight.shape"]
+    target: "softmaxOptional.shape"
+    expression: "[sources[0][0], sources[1][0]]"
+    description: "softmaxOptional.shape = [BT, V] = [grad.shape[0], weight.shape[0]]（spec notes: softmax.shape == (grad.shape[0], weight.shape[0])）"
+
+  # logitsMaxOptional.shape = [BT] = grad.shape
+  - id: "C-SHAPE-007"
+    type: calculate
+    sources: ["grad.shape"]
+    target: "logitsMaxOptional.shape"
+    expression: "sources[0]"
+    description: "logitsMaxOptional.shape = [BT] = grad.shape（spec notes: logits_max.shape[0] == grad.shape[0]）"
+
+  # sumExpLogitsOptional.shape = [BT] = grad.shape
+  - id: "C-SHAPE-008"
+    type: calculate
+    sources: ["grad.shape"]
+    target: "sumExpLogitsOptional.shape"
+    expression: "sources[0]"
+    description: "sumExpLogitsOptional.shape = [BT] = grad.shape（spec notes: sum_exp_logits.shape[0] == grad.shape[0]）"
+
+  # ── value_range 推导（从 dtype）──
+  - id: "IMPLICIT-RANGE-grad"
+    type: calculate
+    sources: [grad.dtype]
+    target: "grad.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择grad.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-input"
+    type: calculate
+    sources: [input.dtype]
+    target: "input.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择input.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-weight"
+    type: calculate
+    sources: [weight.dtype]
+    target: "weight.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择weight.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-targetMask"
+    type: calculate
+    sources: [targetMask.dtype]
+    target: "targetMask.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择targetMask.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-maskedTarget"
+    type: calculate
+    sources: [maskedTarget.dtype]
+    target: "maskedTarget.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择maskedTarget.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-labelSmoothing"
+    type: calculate
+    sources: [labelSmoothing.dtype]
+    target: "labelSmoothing.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择labelSmoothing.value_range"
+    implicit: True
+  - id: "IMPLICIT-VALUE-labelSmoothing"
+    type: calculate
+    sources: [labelSmoothing.value_range]
+    target: "labelSmoothing.value"
+    expression: "derive_value_from_range(sources[0])"
+    description: "根据value_range生成labelSmoothing.value"
+    implicit: True
+  - id: "IMPLICIT-RANGE-logitsMaxOptional"
+    type: calculate
+    sources: [logitsMaxOptional.dtype]
+    target: "logitsMaxOptional.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择logitsMaxOptional.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-sumExpLogitsOptional"
+    type: calculate
+    sources: [sumExpLogitsOptional.dtype]
+    target: "sumExpLogitsOptional.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择sumExpLogitsOptional.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-softmaxOptional"
+    type: calculate
+    sources: [softmaxOptional.dtype]
+    target: "softmaxOptional.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择softmaxOptional.value_range"
+    implicit: True
+
+  # ========================================
+  # 显式约束
+  # ========================================
+
+  # ========== 数据类型约束（对应 spec dtype_policy.supported_combinations 8 组） ==========
+
+  # C-DTYPE-001: weight.dtype = input.dtype（spec dtype_policy: x/weight 同 dtype 组合）
+  - id: "C-DTYPE-001"
+    type: calculate
+    sources: ["input.dtype"]
+    target: "weight.dtype"
+    expression: "sources[0]"
+    description: "weight.dtype = input.dtype（spec dtype_policy: x/weight 同 dtype 组合）"
+
+  # C-DTYPE-002: inputGradOut.dtype = input.dtype
+  - id: "C-DTYPE-002"
+    type: calculate
+    sources: ["input.dtype"]
+    target: "inputGradOut.dtype"
+    expression: "sources[0]"
+    description: "inputGradOut.dtype = input.dtype（spec outputs[0].dtype_rule）"
+
+  # C-DTYPE-003: weightGradOut.dtype = weight.dtype
+  - id: "C-DTYPE-003"
+    type: calculate
+    sources: ["weight.dtype"]
+    target: "weightGradOut.dtype"
+    expression: "sources[0]"
+    description: "weightGradOut.dtype = weight.dtype（spec outputs[1].dtype_rule）"
+
+  # ========== 存在性约束（对应分支选择规则） ==========
+
+  # C-EXIST-001: softmaxOptional 不存在时，logitsMaxOptional 必须存在（省显存分支）
+  - id: "C-EXIST-001"
+    type: existential
+    trigger: "softmaxOptional.exist"
+    trigger_value: false
+    effect:
+      target: "logitsMaxOptional.exist"
+      action: require
+    description: "softmaxOptional 为空时走省显存分支，logitsMaxOptional 必须存在"
+
+  # C-EXIST-002: softmaxOptional 不存在时，sumExpLogitsOptional 必须存在（省显存分支）
+  - id: "C-EXIST-002"
+    type: existential
+    trigger: "softmaxOptional.exist"
+    trigger_value: false
+    effect:
+      target: "sumExpLogitsOptional.exist"
+      action: require
+    description: "softmaxOptional 为空时走省显存分支，sumExpLogitsOptional 必须存在"
+
+  # C-EXIST-003: softmaxOptional 存在时，logitsMaxOptional 可选（高性能分支）
+  - id: "C-EXIST-003"
+    type: existential
+    trigger: "softmaxOptional.exist"
+    trigger_value: true
+    effect:
+      target: "logitsMaxOptional.exist"
+      action: optional
+    description: "softmaxOptional 非空时走高性能分支，logitsMaxOptional 可选"
