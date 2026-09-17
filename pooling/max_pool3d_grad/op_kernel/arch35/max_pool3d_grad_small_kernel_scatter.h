@@ -27,7 +27,7 @@
 using namespace AscendC;
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr int64_t DOUBLE = 2;
-constexpr uint32_t HELP_BUFFER = 5120;
+constexpr uint32_t HELP_BUFFER = 1024; // 4×dataCount(VReg/4)×4B=1024B,impl_scatter 四个 StoreAlign pattern 为实际最大用量;与 tiling UB_RESERVED_SIZE 同值
 
 constexpr uint32_t INDEX_TWO = 2;
 constexpr uint32_t INDEX_THREE = 3;

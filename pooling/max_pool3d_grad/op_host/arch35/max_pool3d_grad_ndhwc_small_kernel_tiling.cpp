@@ -150,12 +150,12 @@ void MaxPool3DGradNDHWCTilingImpl::SetTilingData(gert::TilingContext* context)
     tilingData->cOutputInner = splitData.cOutputInner;
     tilingData->cOutputTail = splitData.cOutputTail;
     tilingData->cOutputOuter = splitData.cOutputOuter;
+    tilingData->isBigKernel = splitData.isBigKernel;
     
     int64_t kernelVolume = inputData->dKernel * inputData->hKernel * inputData->wKernel;
     // 与 DoBufferCalculate 的 useBigKernel 条件保持一致（非大C 且 kv>=128）
-    isBigKernel = (inputData->cX * baseData.inputBytes <= baseData.vRegSize / 2 &&
-                   kernelVolume >= BIG_KERNEL_THRESHOLD) ? 1 : 0;
-    tilingData->isBigKernel = isBigKernel;
+    // 联调合一版: isBigKernel 由各 tiling 模板写入 splitData（大kernel=1/兜底=0）,
+    // 此处仅拷贝 —— 不再按 kv/C 重算（C-tile 形状会被误判成 small）
 }
 
 bool MaxPool3DGradNDHWCSmallKernelTiling::IsCapable()
@@ -225,6 +225,9 @@ ge::graphStatus MaxPool3DGradNDHWCSmallKernelTiling::PostTiling()
     return ndhwcBase->PostTiling(context_, GetTilingKey());
 }
 
-REGISTER_TILING_TEMPLATE("MaxPool3DGrad", MaxPool3DGradNDHWCSmallKernelTiling, 1);
+// 联调合一版: NDHWC 大 kernel 由独立的 BigKernelTiling(优先级1, input切分)处理,
+// 本模板降为优先级2, 仅兜底小 kernel 路径(isBigKernel 强制 0, 防 big 分支以
+// 本 tiling 的预算公式喂 BigKernel 类造成缓冲区语义错配)
+REGISTER_TILING_TEMPLATE("MaxPool3DGrad", MaxPool3DGradNDHWCSmallKernelTiling, 2);
 
 }
