@@ -260,8 +260,10 @@ protected:
             baseIndex = this->sortedIndex_[(curInnerChunk - 1U) * this->indexAxisElems_];
             ArithProgression<int32_t>(baseIndex.template ReinterpretCast<int32_t>(), 0, 1, this->sortCount_);
         }
+        // Keep one batched flip, but exclude trailing UB storage that Sort32 never reads.
+        // sortCount_ includes the padding needed by the final Sort32 group.
         if constexpr (UseMergeSort && !IsDescend) {
-            FlipMergeSignBit(this->sortInput_, curInnerChunk * this->valueAxisElems_);
+            FlipMergeSignBit(this->sortInput_, (curInnerChunk - 1U) * this->valueAxisElems_ + this->sortCount_);
         }
         for (uint32_t inner = 0; inner < curInnerChunk; ++inner) {
             LocalTensor<SortT> src = this->sortInput_[inner * this->valueAxisElems_];
@@ -283,7 +285,7 @@ protected:
         }
         if constexpr (UseMergeSort) {
             if constexpr (!IsDescend) {
-                FlipMergeSignBit(this->sortInput_, curInnerChunk * this->valueAxisElems_);
+                FlipMergeSignBit(this->sortInput_, (curInnerChunk - 1U) * this->valueAxisElems_ + this->sortCount_);
             }
             // Extract writes the sorted values back to sortInput_ after its original input is dead,
             // so the input buffer is intentionally reused as the value output without extra UB.
