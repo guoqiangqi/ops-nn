@@ -106,7 +106,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_gr
     at::Tensor y1 = at::empty({rows, cols}, yOptions);
     at::Tensor mxScale1 = at::empty({rows, (cols + 63) / 64, 2}, scaleOptions);
     at::Tensor y2 = at::empty({rows, cols}, yOptions);
-    const int64_t scale2Rows = hasGroup ? rows / 64 + groups : rows / 64 + 1;
+    const int64_t scale2Rows = hasGroup ? rows / 64 + groups : (rows + 63) / 64;
     at::Tensor mxScale2 = at::empty({scale2Rows, cols, 2}, scaleOptions);
     at::Tensor yOrigin = outputOrigin ? at::empty({rows, cols}, x.options()) : at::empty({0}, x.options());
 

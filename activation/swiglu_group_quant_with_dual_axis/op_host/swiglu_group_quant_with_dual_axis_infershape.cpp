@@ -130,7 +130,8 @@ ge::graphStatus InferShape4SwigluGroupQuantWithDualAxis(gert::InferShapeContext*
     SetScale1Shape(*scale1, rows, h);
     SetYShape(*y2, rows, h);
     scale2->SetDimNum(0);
-    scale2->AppendDim(rows < 0 || groups < 0 ? v2::kUnknownDim : (hasGroup ? rows / 64 + groups : rows / 64 + 1));
+    scale2->AppendDim(rows < 0 || groups < 0 ? v2::kUnknownDim :
+                      (hasGroup ? rows / 64 + groups : (rows + 63) / 64));
     scale2->AppendDim(h);
     scale2->AppendDim(v2::kScalePair);
     if (outputOrigin) {
