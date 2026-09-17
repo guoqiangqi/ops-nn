@@ -429,7 +429,13 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
 
     if (!EnableVecGroupEnlarge(self) && !Intf::conv3dConfig.enableC04Flag) {
         if ASCEND_IS_AIC_SCALAR {
-            self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, self->ctx.tiling_->bl1Pbuffer, bMatrixByteSize);
+            if (self->ctx.tiling_->bl1Pbuffer > 1) {
+                self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_,
+                    Std::make_tuple(0, bMatrixByteSize),
+                    Std::make_tuple(TOTAL_L1_SIZE / 2, bMatrixByteSize));
+            } else {
+                self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, 1, bMatrixByteSize);
+            }
         }
     } else {
         self->ctx.pipe_.InitBuffer(self->ctx.b1UbPing_, bMatrixByteSize);
@@ -439,7 +445,13 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
     }
 
     if ASCEND_IS_AIC_SCALAR {
-        self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, self->ctx.tiling_->al1Pbuffer, aMatrixByteSize);
+            if (self->ctx.tiling_->al1Pbuffer > 1) {
+                self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_,
+                    Std::make_tuple(bMatrixByteSize, aMatrixByteSize),
+                    Std::make_tuple(TOTAL_L1_SIZE / 2 + bMatrixByteSize, aMatrixByteSize));
+            } else {
+                self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, 1, aMatrixByteSize);
+            }
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
             uint32_t l0cSize = TOTAL_L0C_SIZE >> 1;
             self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, l0cSize);
