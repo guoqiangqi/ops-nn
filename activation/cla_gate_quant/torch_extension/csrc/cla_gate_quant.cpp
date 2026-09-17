@@ -149,9 +149,12 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> cla_gate_quant(
     TensorWrapper row_scale_wrapper = {row_scale, ACL_FLOAT8_E8M0};
     TensorWrapper col_scale_wrapper = {col_scale_api, ACL_FLOAT8_E8M0};
 
-    ACLNN_CMD(aclnnClaGateQuant, global_attn, local_attn, global_gate_logits, local_gate_logits, round_mode.c_str(),
-              scale_alg, acl_dst_type, input_attn_layout.c_str(), dual_axis_flag, row_data_wrapper, row_scale_wrapper,
-              col_data_wrapper, col_scale_wrapper);
+    // ACLNN_CMD binds its arguments to non-const lvalue references, so a temporary such as
+    // std::string::c_str() cannot be passed. ConvertType() has an overload for const std::string&
+    // that yields the const char* the aclnn API expects, so pass the strings as lvalues.
+    ACLNN_CMD(aclnnClaGateQuant, global_attn, local_attn, global_gate_logits, local_gate_logits, round_mode, scale_alg,
+              acl_dst_type, input_attn_layout, dual_axis_flag, row_data_wrapper, row_scale_wrapper, col_data_wrapper,
+              col_scale_wrapper);
 
     return std::make_tuple(std::move(row_data), std::move(row_scale), std::move(col_data), std::move(col_scale));
 }
