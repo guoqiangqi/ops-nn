@@ -258,7 +258,13 @@ private:
             const int64_t firstPair = groupStart / kDualAxisRows + group + firstBlock / 2;
             const bool firstSecondSlot = (firstBlock & 1) != 0;
             if (firstRows == rows) {
-                ProcessTile(rowStart, colStart, rows, cols, firstPair, rows, firstSecondSlot, -1);
+                if (firstSecondSlot && rows > 32) {
+                    // A tile starting in slot 1 spans two scale pairs, even within one group.
+                    // Reuse the split route2 path: current pair/slot 1, then next pair/slot 0.
+                    ProcessTile(rowStart, colStart, rows, cols, firstPair, 32, true, firstPair + 1);
+                } else {
+                    ProcessTile(rowStart, colStart, rows, cols, firstPair, rows, firstSecondSlot, -1);
+                }
                 continue;
             }
             int64_t secondGroup = group + 1;
