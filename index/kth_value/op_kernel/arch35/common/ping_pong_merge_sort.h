@@ -21,14 +21,22 @@ using MergeSortConstants::DEALING_SORT_NUM_ONCE;
 using MergeSortConstants::MERGE_LIST_MAX_NUM;
 
 // One round of 4-way merge: src has sorted runs of length queueLength, merge every 4 adjacent runs into dst.
-// Full groups (4 complete runs) are batched in one MrgSort call; the tail (1-3 runs) is handled separately.
+// Full groups (4 complete runs) are batched in one MrgSort call; an incomplete final group is handled separately.
 template <typename T>
-__aicore__ inline void MergeStage(LocalTensor<T> dst, LocalTensor<T> src, uint32_t totalElements, uint32_t queueLength)
+__aicore__ inline void MergeStage(LocalTensor<T> dst, LocalTensor<T> src, uint32_t totalElements, uint32_t queueLength,
+                                  uint32_t queueCount)
 {
     constexpr uint16_t allListsValid = (1U << MERGE_LIST_MAX_NUM) - 1U;
     // Full groups: each group merges 4 runs of queueLength elements.
     uint32_t groupSpan = queueLength * MERGE_LIST_MAX_NUM;
-    uint32_t fullGroupCount = totalElements / groupSpan;
+    uint32_t fullGroupCount = queueCount / MERGE_LIST_MAX_NUM;
+    uint32_t tailQueueCount = queueCount % MERGE_LIST_MAX_NUM;
+    // A divisible queue count can still end in a partial run. Leave that final
+    // group to the tail path so its last element count is described exactly.
+    if (tailQueueCount == 0U && totalElements != queueCount * queueLength) {
+        --fullGroupCount;
+        tailQueueCount = MERGE_LIST_MAX_NUM;
+    }
     if (fullGroupCount > 0U) {
         uint16_t elementCounts[MERGE_LIST_MAX_NUM] = {
             static_cast<uint16_t>(queueLength), static_cast<uint16_t>(queueLength), static_cast<uint16_t>(queueLength),
@@ -46,16 +54,15 @@ __aicore__ inline void MergeStage(LocalTensor<T> dst, LocalTensor<T> src, uint32
     if (tailElements == 0U) {
         return;
     }
-    uint32_t validQueues = (tailElements + queueLength - 1U) / queueLength;
     uint32_t proposalTailOffset = GetSortOffset<T>(tailOffset);
-    if (validQueues == 1U) {
+    if (tailQueueCount == 1U) {
         DataCopy(dst[proposalTailOffset], src[proposalTailOffset], GetSortOffset<T>(tailElements));
         return;
     }
 
     uint16_t elementCounts[MERGE_LIST_MAX_NUM] = {0, 0, 0, 0};
     uint32_t sourceOffsets[MERGE_LIST_MAX_NUM] = {tailOffset, tailOffset, tailOffset, tailOffset};
-    for (uint32_t list = 0; list < validQueues; ++list) {
+    for (uint32_t list = 0; list < tailQueueCount; ++list) {
         uint32_t sourceOffset = tailOffset + list * queueLength;
         uint32_t sourceRemaining = totalElements - sourceOffset;
         sourceOffsets[list] = sourceOffset;
@@ -64,7 +71,7 @@ __aicore__ inline void MergeStage(LocalTensor<T> dst, LocalTensor<T> src, uint32
     MrgSortSrcList<T> sourceList(src[GetSortOffset<T>(sourceOffsets[0])], src[GetSortOffset<T>(sourceOffsets[1])],
                                  src[GetSortOffset<T>(sourceOffsets[2])], src[GetSortOffset<T>(sourceOffsets[3])]);
     uint32_t sortedCounts[MERGE_LIST_MAX_NUM];
-    uint16_t validBit = static_cast<uint16_t>((1U << validQueues) - 1U);
+    uint16_t validBit = static_cast<uint16_t>((1U << tailQueueCount) - 1U);
     MrgSort<T, false>(dst[proposalTailOffset], sourceList, elementCounts, sortedCounts, validBit, 1);
 }
 
@@ -88,14 +95,14 @@ __aicore__ inline bool SortToProposal(LocalTensor<T> ping, LocalTensor<T> pong, 
     bool sourceIsPing = true;
     while (queueCount > 1U) {
         if (sourceIsPing) {
-            MergeStage(pong, ping, totalElements, queueLength);
+            MergeStage(pong, ping, totalElements, queueLength, queueCount);
         } else {
-            MergeStage(ping, pong, totalElements, queueLength);
+            MergeStage(ping, pong, totalElements, queueLength, queueCount);
         }
         PipeBarrier<PIPE_V>();
         sourceIsPing = !sourceIsPing;
         queueLength *= MERGE_LIST_MAX_NUM;
-        queueCount = (totalElements + queueLength - 1U) / queueLength;
+        queueCount = (queueCount + MERGE_LIST_MAX_NUM - 1U) / MERGE_LIST_MAX_NUM;
     }
     return sourceIsPing;
 }

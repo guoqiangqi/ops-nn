@@ -310,18 +310,22 @@ __aicore__ inline void KthValueMergeSortOneCore<T, CONVERT_TYPE, isSort32SmallAx
             Sort32(sortedLocal, xSortLocal[first * alignSize_], indexLocal_, sortRepeatTimes * rows);
             PipeBarrier<PIPE_V>();
             bool inPing = true;
-            for (uint32_t run = DEALING_SORT_NUM_ONCE; run < alignSize_;
-                 run *= MergeSortConstants::MERGE_LIST_MAX_NUM) {
+            uint32_t runCount = sortRepeatTimes;
+            for (uint32_t run = DEALING_SORT_NUM_ONCE; runCount > 1U; run *= MergeSortConstants::MERGE_LIST_MAX_NUM) {
                 for (uint32_t row = 0; row < rows; ++row) {
                     uint32_t offset = GetSortOffset<CONVERT_TYPE>(row * alignSize_);
                     if (inPing) {
-                        PingPongMergeSortCommon::MergeStage(sortTmp[offset], sortedLocal[offset], alignSize_, run);
+                        PingPongMergeSortCommon::MergeStage(sortTmp[offset], sortedLocal[offset], alignSize_, run,
+                                                            runCount);
                     } else {
-                        PingPongMergeSortCommon::MergeStage(sortedLocal[offset], sortTmp[offset], alignSize_, run);
+                        PingPongMergeSortCommon::MergeStage(sortedLocal[offset], sortTmp[offset], alignSize_, run,
+                                                            runCount);
                     }
                 }
                 PipeBarrier<PIPE_V>();
                 inPing = !inPing;
+                runCount = (runCount + MergeSortConstants::MERGE_LIST_MAX_NUM - 1U) /
+                           MergeSortConstants::MERGE_LIST_MAX_NUM;
             }
             LocalTensor<CONVERT_TYPE> proposal = inPing ? sortedLocal : sortTmp;
             __ubuf__ uint32_t* packed = (__ubuf__ uint32_t*)proposal.GetPhyAddr();
