@@ -139,7 +139,6 @@
 - 输出g_new与w同型同形同dtype（InferShape由CANN runtime广播推导，Tiling阶段兜底校验g_new与w同形）。
 - w_square_sum、g_square_sum、weight_decay、learning_rate恒为FLOAT类型标量（元素数为1，Tiling阶段校验dtype与元素数）。
 - 支持维度0~8维（0维标量按1维处理，Tiling阶段校验维数不超过8）。
-- 支持动态shape和动态rank（`op_host/lars_v2_update_def.cpp`已开启DynamicShapeSupportFlag与DynamicRankSupportFlag，动态调用样例见[examples/arch35/test_geir_lars_v2_update_dynamic.cpp](./examples/arch35/test_geir_lars_v2_update_dynamic.cpp)）。
 - 输入数据中的NaN按IEEE 754语义传播（硬件向量指令对NaN的裁剪语义与框架参考实现可能存在差异，NaN输入场景需上层框架保证，算子侧不做NaN拦截）。
 
 ## 调用说明
@@ -147,4 +146,3 @@
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
 | 图模式调用 | [test_geir_lars_v2_update](./examples/test_geir_lars_v2_update.cpp)   | 通过[算子IR](./op_graph/lars_v2_update_proto.h)构图方式调用LarsV2Update算子。 |
-| 图模式调用（动态Shape/动态Rank） | [test_geir_lars_v2_update_dynamic](./examples/arch35/test_geir_lars_v2_update_dynamic.cpp) | 同一张图/同一Session连续运行-1（动态Shape）与-2（动态Rank）场景。 |
