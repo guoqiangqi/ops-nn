@@ -59,6 +59,12 @@ constexpr int64_t OUT_ELE_NUM_ONE_BLK = 64;
 constexpr uint16_t NAN_CUSTOMIZATION = 0x7f81;
 
 constexpr uint32_t MAX_EXP_FOR_FP32 = 0x7f800000;
+// FP4 E2M1 grid alignment keeps the exponent field in place, where a power of
+// two 2^k is the bit pattern (k + 127) << 23.  In that form the two scale
+// factors of the 2^{e-1} grid are single integer subtracts off the masked
+// exponent field.
+constexpr uint32_t FP32_EXP_UNIT_BITS = 1u << 23;   // 0x00800000: one exponent step
+constexpr uint32_t FP32_EXP_ZERO_BITS = 127u << 23; // 0x3f800000: e == 0, the subnormal clamp
 constexpr uint16_t NAN_FOR_FP8_E8M0 = 0x00ff;
 constexpr uint16_t SPECIAL_VALUE_E2M1 = 0x00ff;
 constexpr uint16_t SPECIAL_VALUE_E1M2 = 0x007f;

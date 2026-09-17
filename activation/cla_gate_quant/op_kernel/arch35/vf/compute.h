@@ -293,6 +293,17 @@ __simd_vf__ inline void ComputeRowDataToFp4VF(uint16_t dataLen, uint16_t blockCo
 
     Reg::Duplicate(negZero, NEG_ZERO);
 
+    // E2M1 grid alignment masks the raw exponent field in place, so these three
+    // constants are loop invariant: build them once per call, not once per row.
+    Reg::RegTensor<int32_t> expMaskFP32;
+    Reg::RegTensor<int32_t> expUnitFP32;
+    Reg::RegTensor<int32_t> expZeroFP32;
+    if constexpr (IsSameType<xDtype, half>::value) {
+        Reg::Duplicate(expMaskFP32, MAX_EXP_FOR_FP32);
+        Reg::Duplicate(expUnitFP32, FP32_EXP_UNIT_BITS);
+        Reg::Duplicate(expZeroFP32, FP32_EXP_ZERO_BITS);
+    }
+
     for (uint16_t i = 0; i < blockCount; i++) {
         Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(evenData, oddData,
                                                                                                    xAddr, ONCE_ROW_LEN);
@@ -340,32 +351,23 @@ __simd_vf__ inline void ComputeRowDataToFp4VF(uint16_t dataLen, uint16_t blockCo
                     Reg::Muls(evenZeroFp32, evenZeroFp32, ONE_FOURTH, dataMaskB32);
                     Reg::Muls(evenOneFp32, evenOneFp32, ONE_FOURTH, dataMaskB32);
                 } else {
-                    // E2M1: bit-level exponent manipulation for correct rounding
-                    Reg::RegTensor<int32_t> maxExpFP32;
-                    Reg::Duplicate(maxExpFP32, MAX_EXP_FOR_FP32);
-                    Reg::And(exp0A, (Reg::RegTensor<int32_t>&)evenZeroFp32, maxExpFP32, dataMaskB32);
-                    Reg::And(exp0B, (Reg::RegTensor<int32_t>&)evenOneFp32, maxExpFP32, dataMaskB32);
-                    Reg::ShiftRights(exp0A, exp0A, SHR_NUM_FOR_FP32, dataMaskB32);
-                    Reg::ShiftRights(exp0B, exp0B, SHR_NUM_FOR_FP32, dataMaskB32);
-                    Reg::Adds(exp0A, exp0A, FP32_BIAS_NEG, dataMaskB32);
-                    Reg::Adds(exp0B, exp0B, FP32_BIAS_NEG, dataMaskB32);
-                    Reg::Maxs(exp0A, exp0A, 0, dataMaskB32);
-                    Reg::Maxs(exp0B, exp0B, 0, dataMaskB32);
-                    Reg::Adds(exp0A, exp0A, NEG_ONE, dataMaskB32);
-                    Reg::Adds(exp0B, exp0B, NEG_ONE, dataMaskB32);
-                    Reg::Muls(exp1A, exp0A, NEG_ONE, dataMaskB32);
-                    Reg::Muls(exp1B, exp0B, NEG_ONE, dataMaskB32);
-                    Reg::Adds(exp1A, exp1A, FP32_BIAS, dataMaskB32);
-                    Reg::Adds(exp1B, exp1B, FP32_BIAS, dataMaskB32);
-                    Reg::ShiftLefts(exp1A, exp1A, SHR_NUM_FOR_FP32, dataMaskB32);
-                    Reg::ShiftLefts(exp1B, exp1B, SHR_NUM_FOR_FP32, dataMaskB32);
-
+                    // E2M1: align v to the 2^{e-1} grid.  The masked exponent field
+                    // is kept in place (its float value is 2^e), so both powers of
+                    // two are a single integer subtract:
+                    //   raw = (e + 127) << 23
+                    //   s   = 2^{e-1} = raw - (1 << 23)
+                    //   1/s = 2^{1-e} = 0x7F800000 - raw
+                    // The subnormal clamp e' = max(e, 0) becomes max(raw, 127 << 23).
+                    Reg::And(exp0A, (Reg::RegTensor<int32_t>&)evenZeroFp32, expMaskFP32, dataMaskB32);
+                    Reg::And(exp0B, (Reg::RegTensor<int32_t>&)evenOneFp32, expMaskFP32, dataMaskB32);
+                    Reg::Max(exp0A, exp0A, expZeroFP32, dataMaskB32);
+                    Reg::Max(exp0B, exp0B, expZeroFP32, dataMaskB32);
+                    Reg::Sub(exp1A, expMaskFP32, exp0A, dataMaskB32); // 1/s
+                    Reg::Sub(exp1B, expMaskFP32, exp0B, dataMaskB32);
+                    Reg::Sub(exp0A, exp0A, expUnitFP32, dataMaskB32); // s
+                    Reg::Sub(exp0B, exp0B, expUnitFP32, dataMaskB32);
                     Reg::Mul(evenZeroFp32, evenZeroFp32, (Reg::RegTensor<float>&)exp1A, dataMaskB32);
                     Reg::Mul(evenOneFp32, evenOneFp32, (Reg::RegTensor<float>&)exp1B, dataMaskB32);
-                    Reg::Adds(exp0A, exp0A, FP32_BIAS, dataMaskB32);
-                    Reg::Adds(exp0B, exp0B, FP32_BIAS, dataMaskB32);
-                    Reg::ShiftLefts(exp0A, exp0A, SHR_NUM_FOR_FP32, dataMaskB32);
-                    Reg::ShiftLefts(exp0B, exp0B, SHR_NUM_FOR_FP32, dataMaskB32);
                     Reg::Compares<float, CMPMODE::LT>(specialMaskA, evenZeroFp32, 0, dataMaskB32);
                     Reg::Compares<float, CMPMODE::LT>(specialMaskB, evenOneFp32, 0, dataMaskB32);
                     Reg::Truncate<float, roundMode>(evenZeroFp32, evenZeroFp32, dataMaskB32);
@@ -415,32 +417,17 @@ __simd_vf__ inline void ComputeRowDataToFp4VF(uint16_t dataLen, uint16_t blockCo
                     Reg::Muls(oddZeroFp32, oddZeroFp32, ONE_FOURTH, dataMaskB32);
                     Reg::Muls(oddOneFp32, oddOneFp32, ONE_FOURTH, dataMaskB32);
                 } else {
-                    // E2M1: bit-level exponent manipulation for correct rounding
-                    Reg::RegTensor<int32_t> maxExpFP32;
-                    Reg::Duplicate(maxExpFP32, MAX_EXP_FOR_FP32);
-                    Reg::And(exp0A, (Reg::RegTensor<int32_t>&)oddZeroFp32, maxExpFP32, dataMaskB32);
-                    Reg::And(exp0B, (Reg::RegTensor<int32_t>&)oddOneFp32, maxExpFP32, dataMaskB32);
-                    Reg::ShiftRights(exp0A, exp0A, SHR_NUM_FOR_FP32, dataMaskB32);
-                    Reg::ShiftRights(exp0B, exp0B, SHR_NUM_FOR_FP32, dataMaskB32);
-                    Reg::Adds(exp0A, exp0A, FP32_BIAS_NEG, dataMaskB32);
-                    Reg::Adds(exp0B, exp0B, FP32_BIAS_NEG, dataMaskB32);
-                    Reg::Maxs(exp0A, exp0A, 0, dataMaskB32);
-                    Reg::Maxs(exp0B, exp0B, 0, dataMaskB32);
-                    Reg::Adds(exp0A, exp0A, NEG_ONE, dataMaskB32);
-                    Reg::Adds(exp0B, exp0B, NEG_ONE, dataMaskB32);
-                    Reg::Muls(exp1A, exp0A, NEG_ONE, dataMaskB32);
-                    Reg::Muls(exp1B, exp0B, NEG_ONE, dataMaskB32);
-                    Reg::Adds(exp1A, exp1A, FP32_BIAS, dataMaskB32);
-                    Reg::Adds(exp1B, exp1B, FP32_BIAS, dataMaskB32);
-                    Reg::ShiftLefts(exp1A, exp1A, SHR_NUM_FOR_FP32, dataMaskB32);
-                    Reg::ShiftLefts(exp1B, exp1B, SHR_NUM_FOR_FP32, dataMaskB32);
-
+                    // E2M1: same in-place exponent-field alignment as Pair 0.
+                    Reg::And(exp0A, (Reg::RegTensor<int32_t>&)oddZeroFp32, expMaskFP32, dataMaskB32);
+                    Reg::And(exp0B, (Reg::RegTensor<int32_t>&)oddOneFp32, expMaskFP32, dataMaskB32);
+                    Reg::Max(exp0A, exp0A, expZeroFP32, dataMaskB32);
+                    Reg::Max(exp0B, exp0B, expZeroFP32, dataMaskB32);
+                    Reg::Sub(exp1A, expMaskFP32, exp0A, dataMaskB32); // 1/s
+                    Reg::Sub(exp1B, expMaskFP32, exp0B, dataMaskB32);
+                    Reg::Sub(exp0A, exp0A, expUnitFP32, dataMaskB32); // s
+                    Reg::Sub(exp0B, exp0B, expUnitFP32, dataMaskB32);
                     Reg::Mul(oddZeroFp32, oddZeroFp32, (Reg::RegTensor<float>&)exp1A, dataMaskB32);
                     Reg::Mul(oddOneFp32, oddOneFp32, (Reg::RegTensor<float>&)exp1B, dataMaskB32);
-                    Reg::Adds(exp0A, exp0A, FP32_BIAS, dataMaskB32);
-                    Reg::Adds(exp0B, exp0B, FP32_BIAS, dataMaskB32);
-                    Reg::ShiftLefts(exp0A, exp0A, SHR_NUM_FOR_FP32, dataMaskB32);
-                    Reg::ShiftLefts(exp0B, exp0B, SHR_NUM_FOR_FP32, dataMaskB32);
                     Reg::Compares<float, CMPMODE::LT>(specialMaskA, oddZeroFp32, 0, dataMaskB32);
                     Reg::Compares<float, CMPMODE::LT>(specialMaskB, oddOneFp32, 0, dataMaskB32);
                     Reg::Truncate<float, roundMode>(oddZeroFp32, oddZeroFp32, dataMaskB32);
@@ -1097,6 +1084,17 @@ __simd_vf__ inline void ComputeColDataToFp4VF(uint16_t dataLen, uint16_t blockCo
     // FP4 packs two values per byte, so the packed column output of one
     // rowLength row occupies rowLength / 2 bytes.
     const uint32_t fp4RowBytes = static_cast<uint32_t>(rowLength / DIGIT_TWO);
+
+    // E2M1 grid alignment constants, loop invariant; see ComputeRowDataToFp4VF.
+    Reg::RegTensor<int32_t> expMaskFP32;
+    Reg::RegTensor<int32_t> expUnitFP32;
+    Reg::RegTensor<int32_t> expZeroFP32;
+    if constexpr (IsSameType<xDtype, half>::value) {
+        Reg::Duplicate(expMaskFP32, MAX_EXP_FOR_FP32);
+        Reg::Duplicate(expUnitFP32, FP32_EXP_UNIT_BITS);
+        Reg::Duplicate(expZeroFP32, FP32_EXP_ZERO_BITS);
+    }
+
     for (uint16_t j = 0; j < blockCount; j++) {
         Reg::LoadAlign<xDtype, Reg::LoadDist::DIST_NORM>(x, xAddr + j * rowLength);
 
@@ -1138,32 +1136,24 @@ __simd_vf__ inline void ComputeColDataToFp4VF(uint16_t dataLen, uint16_t blockCo
                     Reg::Muls(zeroHalfFp32, zeroHalfFp32, ONE_FOURTH, pregAll32);
                     Reg::Muls(oneHalfFp32, oneHalfFp32, ONE_FOURTH, pregAll32);
                 } else {
-                    // E2M1: bit-level exponent manipulation for correct rounding
-                    Reg::RegTensor<int32_t> maxExpFP32;
-                    Reg::Duplicate(maxExpFP32, MAX_EXP_FOR_FP32);
-                    Reg::And(exp0Zero, (Reg::RegTensor<int32_t>&)zeroHalfFp32, maxExpFP32, pregAll32);
-                    Reg::And(exp0One, (Reg::RegTensor<int32_t>&)oneHalfFp32, maxExpFP32, pregAll32);
-                    Reg::ShiftRights(exp0Zero, exp0Zero, SHR_NUM_FOR_FP32, pregAll32);
-                    Reg::ShiftRights(exp0One, exp0One, SHR_NUM_FOR_FP32, pregAll32);
-                    Reg::Adds(exp0Zero, exp0Zero, FP32_BIAS_NEG, pregAll32);
-                    Reg::Adds(exp0One, exp0One, FP32_BIAS_NEG, pregAll32);
-                    Reg::Maxs(exp0Zero, exp0Zero, 0, pregAll32);
-                    Reg::Maxs(exp0One, exp0One, 0, pregAll32);
-                    Reg::Adds(exp0Zero, exp0Zero, NEG_ONE, pregAll32);
-                    Reg::Adds(exp0One, exp0One, NEG_ONE, pregAll32);
-                    Reg::Muls(exp1Zero, exp0Zero, NEG_ONE, pregAll32);
-                    Reg::Muls(exp1One, exp0One, NEG_ONE, pregAll32);
-                    Reg::Adds(exp1Zero, exp1Zero, FP32_BIAS, pregAll32);
-                    Reg::Adds(exp1One, exp1One, FP32_BIAS, pregAll32);
-                    Reg::ShiftLefts(exp1Zero, exp1Zero, SHR_NUM_FOR_FP32, pregAll32);
-                    Reg::ShiftLefts(exp1One, exp1One, SHR_NUM_FOR_FP32, pregAll32);
+                    // E2M1: align v to the 2^{e-1} grid.  The masked exponent field
+                    // is kept in place (its float value is 2^e), so both powers of
+                    // two are a single integer subtract:
+                    //   raw = (e + 127) << 23
+                    //   s   = 2^{e-1} = raw - (1 << 23)
+                    //   1/s = 2^{1-e} = 0x7F800000 - raw
+                    // The subnormal clamp e' = max(e, 0) becomes max(raw, 127 << 23).
+                    Reg::And(exp0Zero, (Reg::RegTensor<int32_t>&)zeroHalfFp32, expMaskFP32, pregAll32);
+                    Reg::And(exp0One, (Reg::RegTensor<int32_t>&)oneHalfFp32, expMaskFP32, pregAll32);
+                    Reg::Max(exp0Zero, exp0Zero, expZeroFP32, pregAll32);
+                    Reg::Max(exp0One, exp0One, expZeroFP32, pregAll32);
+                    Reg::Sub(exp1Zero, expMaskFP32, exp0Zero, pregAll32); // 1/s
+                    Reg::Sub(exp1One, expMaskFP32, exp0One, pregAll32);
+                    Reg::Sub(exp0Zero, exp0Zero, expUnitFP32, pregAll32); // s
+                    Reg::Sub(exp0One, exp0One, expUnitFP32, pregAll32);
 
                     Reg::Mul(zeroHalfFp32, zeroHalfFp32, (Reg::RegTensor<float>&)exp1Zero, pregAll32);
                     Reg::Mul(oneHalfFp32, oneHalfFp32, (Reg::RegTensor<float>&)exp1One, pregAll32);
-                    Reg::Adds(exp0Zero, exp0Zero, FP32_BIAS, pregAll32);
-                    Reg::Adds(exp0One, exp0One, FP32_BIAS, pregAll32);
-                    Reg::ShiftLefts(exp0Zero, exp0Zero, SHR_NUM_FOR_FP32, pregAll32);
-                    Reg::ShiftLefts(exp0One, exp0One, SHR_NUM_FOR_FP32, pregAll32);
                     Reg::Compares<float, CMPMODE::LT>(specialMaskZero, zeroHalfFp32, 0, pregAll32);
                     Reg::Compares<float, CMPMODE::LT>(specialMaskOne, oneHalfFp32, 0, pregAll32);
                     Reg::Truncate<float, roundMode>(zeroHalfFp32, zeroHalfFp32, pregAll32);
