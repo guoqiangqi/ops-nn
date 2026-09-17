@@ -35,8 +35,7 @@ static ge::graphStatus CheckShapeForDepthwiseConv2DBackpropInput(gert::InferShap
 {
     // filter不支持-1/-2，与input_size是否const、out_backprop是否动态均无关
     const auto filterShape = context->GetInputShape(kFilterIndex);
-    OP_CHECK_IF(filterShape == nullptr,
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get filter shape."),
+    OP_CHECK_IF(filterShape == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get filter shape."),
                 return ge::GRAPH_FAILED);
     if (Ops::Base::IsUnknownRank(*filterShape)) {
         OP_LOGE(context->GetNodeName(), "filter shape = [-2] is not supported.");
@@ -45,8 +44,8 @@ static ge::graphStatus CheckShapeForDepthwiseConv2DBackpropInput(gert::InferShap
     for (size_t idx = 0; idx < filterShape->GetDimNum(); ++idx) {
         const int64_t filterDim = filterShape->GetDim(idx);
         if (filterDim < 0) {
-            OP_LOGE(context->GetNodeName(), "filter shape dim[%zu] = %ld should be positive, -1 is not supported.",
-                    idx, filterDim);
+            OP_LOGE(context->GetNodeName(), "filter shape dim[%zu] = %ld should be positive, -1 is not supported.", idx,
+                    filterDim);
             return ge::GRAPH_FAILED;
         }
     }
@@ -57,8 +56,7 @@ static ge::graphStatus CheckShapeForDepthwiseConv2DBackpropInput(gert::InferShap
                 CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get input_size tensor."),
                 return ge::GRAPH_FAILED);
     const auto& inputSizeShape = inputSizeTensor->GetOriginShape();
-    const bool isInputSizeConst = IsConstSizeTensor(inputSizeTensor) &&
-                                  !Ops::Base::IsUnknownRank(inputSizeShape) &&
+    const bool isInputSizeConst = IsConstSizeTensor(inputSizeTensor) && !Ops::Base::IsUnknownRank(inputSizeShape) &&
                                   !Ops::Base::IsUnknownShape(inputSizeShape);
     if (!isInputSizeConst) {
         return ge::GRAPH_SUCCESS;

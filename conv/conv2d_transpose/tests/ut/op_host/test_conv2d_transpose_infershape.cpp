@@ -62,12 +62,11 @@ static gert::KernelRunContextHolder BuildConv2DTransposeContext(
 
 static ge::graphStatus RunConv2DTransposeInferShape(std::unique_ptr<uint8_t[]>& tensor_holder,
                                                     bool with_const_input_size, const std::vector<int64_t>& input_size,
-                                                    gert::StorageShape& x_shape,
-                                                    gert::StorageShape& filter_shape, ge::Format filter_format)
+                                                    gert::StorageShape& x_shape, gert::StorageShape& filter_shape,
+                                                    ge::Format filter_format)
 {
-    auto holder =
-        BuildConv2DTransposeContext(tensor_holder, with_const_input_size, input_size, x_shape, filter_shape,
-                                    filter_format);
+    auto holder = BuildConv2DTransposeContext(tensor_holder, with_const_input_size, input_size, x_shape, filter_shape,
+                                              filter_format);
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DTranspose")->infer_shape;
     return infer_shape_func(holder.GetContext<gert::InferShapeContext>());
 }
@@ -78,9 +77,9 @@ TEST_F(Conv2DTransposeRuntimeInferShape, constInputSizeStaticXFilterNegativeHFai
     std::unique_ptr<uint8_t[]> tensor_holder;
     gert::StorageShape x_shape = {{2, 64, 16, 16}, {2, 64, 16, 16}};
     gert::StorageShape filter_shape = {{32, 64, 3, -1}, {32, 64, 3, -1}};
-    EXPECT_EQ(RunConv2DTransposeInferShape(tensor_holder, true, {2, 32, 32, 32}, x_shape, filter_shape,
-                                           ge::FORMAT_NCHW),
-              ge::GRAPH_FAILED);
+    EXPECT_EQ(
+        RunConv2DTransposeInferShape(tensor_holder, true, {2, 32, 32, 32}, x_shape, filter_shape, ge::FORMAT_NCHW),
+        ge::GRAPH_FAILED);
 }
 
 TEST_F(Conv2DTransposeRuntimeInferShape, constInputSizeStaticXFilterNegativeHFhwcFail)
@@ -88,9 +87,9 @@ TEST_F(Conv2DTransposeRuntimeInferShape, constInputSizeStaticXFilterNegativeHFhw
     std::unique_ptr<uint8_t[]> tensor_holder;
     gert::StorageShape x_shape = {{2, 64, 16, 16}, {2, 64, 16, 16}};
     gert::StorageShape filter_shape = {{-1, 3, 64, 32}, {-1, 3, 64, 32}};
-    EXPECT_EQ(RunConv2DTransposeInferShape(tensor_holder, true, {2, 32, 32, 32}, x_shape, filter_shape,
-                                           ge::FORMAT_HWCN),
-              ge::GRAPH_FAILED);
+    EXPECT_EQ(
+        RunConv2DTransposeInferShape(tensor_holder, true, {2, 32, 32, 32}, x_shape, filter_shape, ge::FORMAT_HWCN),
+        ge::GRAPH_FAILED);
 }
 
 TEST_F(Conv2DTransposeRuntimeInferShape, constInputSizeStaticXFilterUnknownRankFail)
@@ -98,9 +97,9 @@ TEST_F(Conv2DTransposeRuntimeInferShape, constInputSizeStaticXFilterUnknownRankF
     std::unique_ptr<uint8_t[]> tensor_holder;
     gert::StorageShape x_shape = {{2, 64, 16, 16}, {2, 64, 16, 16}};
     gert::StorageShape filter_shape = {{-2}, {-2}};
-    EXPECT_EQ(RunConv2DTransposeInferShape(tensor_holder, true, {2, 32, 32, 32}, x_shape, filter_shape,
-                                           ge::FORMAT_NCHW),
-              ge::GRAPH_FAILED);
+    EXPECT_EQ(
+        RunConv2DTransposeInferShape(tensor_holder, true, {2, 32, 32, 32}, x_shape, filter_shape, ge::FORMAT_NCHW),
+        ge::GRAPH_FAILED);
 }
 
 TEST_F(Conv2DTransposeRuntimeInferShape, constInputSizeStaticXFilterPositiveSuccess)
@@ -108,8 +107,8 @@ TEST_F(Conv2DTransposeRuntimeInferShape, constInputSizeStaticXFilterPositiveSucc
     std::unique_ptr<uint8_t[]> tensor_holder;
     gert::StorageShape x_shape = {{2, 64, 16, 16}, {2, 64, 16, 16}};
     gert::StorageShape filter_shape = {{32, 64, 3, 3}, {32, 64, 3, 3}};
-    auto holder =
-        BuildConv2DTransposeContext(tensor_holder, true, {2, 32, 32, 32}, x_shape, filter_shape, ge::FORMAT_NCHW);
+    auto holder = BuildConv2DTransposeContext(tensor_holder, true, {2, 32, 32, 32}, x_shape, filter_shape,
+                                              ge::FORMAT_NCHW);
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DTranspose")->infer_shape;
     EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), "[2, 32, 32, 32]");
@@ -120,9 +119,9 @@ TEST_F(Conv2DTransposeRuntimeInferShape, constInputSizeDynamicXFilterNegativeSuc
     std::unique_ptr<uint8_t[]> tensor_holder;
     gert::StorageShape x_shape = {{2, 64, -1, -1}, {2, 64, -1, -1}};
     gert::StorageShape filter_shape = {{32, 64, 3, -1}, {32, 64, 3, -1}};
-    EXPECT_EQ(RunConv2DTransposeInferShape(tensor_holder, true, {2, 32, 32, 32}, x_shape, filter_shape,
-                                           ge::FORMAT_NCHW),
-              ge::GRAPH_SUCCESS);
+    EXPECT_EQ(
+        RunConv2DTransposeInferShape(tensor_holder, true, {2, 32, 32, 32}, x_shape, filter_shape, ge::FORMAT_NCHW),
+        ge::GRAPH_SUCCESS);
 }
 
 TEST_F(Conv2DTransposeRuntimeInferShape, dynamicInputSizeStaticXFilterNegativeSuccess)
@@ -130,9 +129,9 @@ TEST_F(Conv2DTransposeRuntimeInferShape, dynamicInputSizeStaticXFilterNegativeSu
     std::unique_ptr<uint8_t[]> tensor_holder;
     gert::StorageShape x_shape = {{2, 64, 16, 16}, {2, 64, 16, 16}};
     gert::StorageShape filter_shape = {{32, 64, 3, -1}, {32, 64, 3, -1}};
-    EXPECT_EQ(RunConv2DTransposeInferShape(tensor_holder, false, {2, 32, 32, 32}, x_shape, filter_shape,
-                                            ge::FORMAT_NCHW),
-              ge::GRAPH_SUCCESS);
+    EXPECT_EQ(
+        RunConv2DTransposeInferShape(tensor_holder, false, {2, 32, 32, 32}, x_shape, filter_shape, ge::FORMAT_NCHW),
+        ge::GRAPH_SUCCESS);
 }
 
 // onnx插件合成全0占位符input_size，faker属性按下标追加，需按IR顺序(strides/pads/dilations/groups/
@@ -200,8 +199,7 @@ TEST_F(Conv2DTransposeRuntimeInferShape, zeroPlaceholderInputSizeFormulaSuccess)
                                                          {0, 0, 0, 0});
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DTranspose")->infer_shape;
     EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)),
-              "[2, 64, 31, 31]");
+    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), "[2, 64, 31, 31]");
 }
 
 // 占位符修正：模型带output_shape属性(统一为HW布局)时优先采信
@@ -215,8 +213,7 @@ TEST_F(Conv2DTransposeRuntimeInferShape, zeroPlaceholderWithOutputShapeAttrSucce
                                                          {28, 28});
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DTranspose")->infer_shape;
     EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)),
-              "[2, 64, 28, 28]");
+    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), "[2, 64, 28, 28]");
 }
 
 // 占位符修正：dilation参与公式 outH = 2*15 + ((3-1)*2+1) - 2 = 33
@@ -230,8 +227,7 @@ TEST_F(Conv2DTransposeRuntimeInferShape, zeroPlaceholderDilationFormulaSuccess)
                                                          {0, 0, 0, 0});
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DTranspose")->infer_shape;
     EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)),
-              "[2, 64, 33, 33]");
+    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), "[2, 64, 33, 33]");
 }
 
 // 占位符修正：HWCN filter按格式位置取C/H/W(dim2/dim0/dim1)，结果与NCHW一致
@@ -245,8 +241,7 @@ TEST_F(Conv2DTransposeRuntimeInferShape, zeroPlaceholderHwcnFilterFormulaSuccess
                                                          {0, 0, 0, 0});
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DTranspose")->infer_shape;
     EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)),
-              "[2, 64, 31, 31]");
+    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), "[2, 64, 31, 31]");
 }
 
 // 占位符修正：pads过大导致推导H/W非正时拦截 outH = 0 + 5 - 8 = -3
@@ -255,8 +250,8 @@ TEST_F(Conv2DTransposeRuntimeInferShape, zeroPlaceholderNegativeOutputFail)
     std::unique_ptr<uint8_t[]> tensor_holder;
     gert::StorageShape x_shape = {{2, 64, 1, 1}, {2, 64, 1, 1}};
     gert::StorageShape filter_shape = {{32, 64, 5, 5}, {32, 64, 5, 5}};
-    EXPECT_EQ(RunConv2DTransposePlaceholderInferShape(tensor_holder, x_shape, filter_shape, ge::FORMAT_NCHW,
-                                                      {1, 1, 1, 1}, {4, 4, 4, 4}, {1, 1, 1, 1}, {0, 0, 0, 0},
-                                                      {0, 0, 0, 0}),
-              ge::GRAPH_FAILED);
+    EXPECT_EQ(
+        RunConv2DTransposePlaceholderInferShape(tensor_holder, x_shape, filter_shape, ge::FORMAT_NCHW, {1, 1, 1, 1},
+                                                {4, 4, 4, 4}, {1, 1, 1, 1}, {0, 0, 0, 0}, {0, 0, 0, 0}),
+        ge::GRAPH_FAILED);
 }

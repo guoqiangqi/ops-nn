@@ -15,20 +15,20 @@
 namespace ge {
 
 /**
-* @brief Computes the gradients of convolution3d with respect to the filter.
-* @par Inputs:
-* @li x: A required 5D tensor of type float16, float32 or bfloat16.
-* @li filter_size: A required 1D tensor of type int32 or int64. Filter's shape.
-* @li out_backprop: A required 5D tensor of type float16, float32 or bfloat16.
-* @par Attributes:
-* @li strides: Required. A list of 5 integers.
-* @li pads: Required. A list of 6 integers.
-* @li dilations: Optional. A list of 5 integers. Defaults to [1, 1, 1, 1, 1].
-* @li groups: Optional. An integer. Defaults to 1.
-* @li data_format: Optional. A string. Defaults to "NDHWC".
-* @par Outputs:
-* @li y: A required 5D tensor of type float32.
-*/
+ * @brief Computes the gradients of convolution3d with respect to the filter.
+ * @par Inputs:
+ * @li x: A required 5D tensor of type float16, float32 or bfloat16.
+ * @li filter_size: A required 1D tensor of type int32 or int64. Filter's shape.
+ * @li out_backprop: A required 5D tensor of type float16, float32 or bfloat16.
+ * @par Attributes:
+ * @li strides: Required. A list of 5 integers.
+ * @li pads: Required. A list of 6 integers.
+ * @li dilations: Optional. A list of 5 integers. Defaults to [1, 1, 1, 1, 1].
+ * @li groups: Optional. An integer. Defaults to 1.
+ * @li data_format: Optional. A string. Defaults to "NDHWC".
+ * @par Outputs:
+ * @li y: A required 5D tensor of type float32.
+ */
 #ifndef OPS_PROTO_DEF_CONV3DBACKPROPFILTER
 #define OPS_PROTO_DEF_CONV3DBACKPROPFILTER
 REG_OP(Conv3DBackpropFilter)

@@ -77,8 +77,7 @@ static ge::graphStatus CheckFilterShapeForConv2DTranspose(gert::InferShapeContex
     }
 
     const auto filterShape = context->GetInputShape(kFilterIndex);
-    OP_CHECK_IF(filterShape == nullptr,
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get filter shape."),
+    OP_CHECK_IF(filterShape == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get filter shape."),
                 return ge::GRAPH_FAILED);
     const auto filterDesc = context->GetInputDesc(kFilterIndex);
     OP_CHECK_IF(filterDesc == nullptr,
@@ -113,8 +112,7 @@ static ge::graphStatus CheckFilterShapeForConv2DTranspose(gert::InferShapeContex
 static ge::graphStatus FixZeroPlaceholderShape(gert::InferShapeContext* context)
 {
     const auto yShape = context->GetOutputShape(0);
-    OP_CHECK_IF(yShape == nullptr,
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get y shape."),
+    OP_CHECK_IF(yShape == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get y shape."),
                 return ge::GRAPH_FAILED);
     if (!CheckOutputAllZero(yShape)) {
         return ge::GRAPH_SUCCESS;
@@ -150,8 +148,7 @@ static ge::graphStatus FixZeroPlaceholderShape(gert::InferShapeContext* context)
                 return ge::GRAPH_FAILED);
 
     const auto runtimeAttrs = context->GetAttrs();
-    OP_CHECK_IF(runtimeAttrs == nullptr,
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get runtime attrs."),
+    OP_CHECK_IF(runtimeAttrs == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get runtime attrs."),
                 return ge::GRAPH_FAILED);
     const auto stridesList = runtimeAttrs->GetAttrPointer<gert::ContinuousVector>(kStridesIdx);
     const auto padsList = runtimeAttrs->GetAttrPointer<gert::ContinuousVector>(kPadsIdx);

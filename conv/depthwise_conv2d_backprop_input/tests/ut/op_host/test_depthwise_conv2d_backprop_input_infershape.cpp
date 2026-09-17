@@ -56,9 +56,7 @@ static gert::KernelRunContextHolder BuildDepthwiseConv2DBackpropInputContext(
         return faker.InputShapes({tensor, &filter_shape, &dedy_shape}).OutputShapes({&output_shape}).Build();
     }
     gert::StorageShape input_size_shape = {{kInputSizeEleNum}, {kInputSizeEleNum}};
-    return faker.InputShapes({&input_size_shape, &filter_shape, &dedy_shape})
-        .OutputShapes({&output_shape})
-        .Build();
+    return faker.InputShapes({&input_size_shape, &filter_shape, &dedy_shape}).OutputShapes({&output_shape}).Build();
 }
 
 static ge::graphStatus RunDepthwiseConv2DBackpropInputInferShape(

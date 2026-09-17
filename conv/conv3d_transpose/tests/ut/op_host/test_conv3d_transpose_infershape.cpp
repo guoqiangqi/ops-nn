@@ -34,8 +34,8 @@ class Conv3DTransposeRuntimeInferShape : public testing::Test {};
 static gert::KernelRunContextHolder BuildConv3DTransposePlaceholderContext(
     std::unique_ptr<uint8_t[]>& tensor_holder, gert::StorageShape& x_shape, gert::StorageShape& filter_shape,
     ge::Format x_format, ge::Format filter_format, const std::vector<int64_t>& strides,
-    const std::vector<int64_t>& pads, const std::vector<int64_t>& dilations,
-    const std::vector<int64_t>& output_padding, const char* padding = "", const int64_t groups = 1)
+    const std::vector<int64_t>& pads, const std::vector<int64_t>& dilations, const std::vector<int64_t>& output_padding,
+    const char* padding = "", const int64_t groups = 1)
 {
     gert::StorageShape output_shape = {{}, {}};
     size_t total_size = 0;
@@ -71,8 +71,8 @@ static gert::KernelRunContextHolder BuildConv3DTransposePlaceholderContext(
 static ge::graphStatus RunConv3DTransposePlaceholderInferShape(
     std::unique_ptr<uint8_t[]>& tensor_holder, gert::StorageShape& x_shape, gert::StorageShape& filter_shape,
     ge::Format x_format, ge::Format filter_format, const std::vector<int64_t>& strides,
-    const std::vector<int64_t>& pads, const std::vector<int64_t>& dilations,
-    const std::vector<int64_t>& output_padding, const char* padding = "")
+    const std::vector<int64_t>& pads, const std::vector<int64_t>& dilations, const std::vector<int64_t>& output_padding,
+    const char* padding = "")
 {
     auto holder = BuildConv3DTransposePlaceholderContext(tensor_holder, x_shape, filter_shape, x_format, filter_format,
                                                          strides, pads, dilations, output_padding, padding);
@@ -88,9 +88,9 @@ TEST_F(Conv3DTransposeRuntimeInferShape, zeroPlaceholderInputSizeNcdhwFormulaSuc
     std::unique_ptr<uint8_t[]> tensor_holder;
     gert::StorageShape x_shape = {{2, 16, 4, 8, 8}, {2, 16, 4, 8, 8}};
     gert::StorageShape filter_shape = {{8, 16, 3, 3, 3}, {8, 16, 3, 3, 3}};
-    auto holder = BuildConv3DTransposePlaceholderContext(tensor_holder, x_shape, filter_shape, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW,
-                                                         {1, 1, 2, 2, 2}, {1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1},
-                                                         {0, 0, 0, 0, 0});
+    auto holder = BuildConv3DTransposePlaceholderContext(tensor_holder, x_shape, filter_shape, ge::FORMAT_NCDHW,
+                                                         ge::FORMAT_NCDHW, {1, 1, 2, 2, 2}, {1, 1, 1, 1, 1, 1},
+                                                         {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0});
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DTranspose")->infer_shape;
     EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)),
@@ -104,13 +104,12 @@ TEST_F(Conv3DTransposeRuntimeInferShape, zeroPlaceholderInputSizeNdhwcFormulaSuc
     std::unique_ptr<uint8_t[]> tensor_holder;
     gert::StorageShape x_shape = {{2, 4, 8, 8, 16}, {2, 4, 8, 8, 16}};
     gert::StorageShape filter_shape = {{16, 3, 3, 3, 8}, {16, 3, 3, 3, 8}};
-    auto holder = BuildConv3DTransposePlaceholderContext(tensor_holder, x_shape, filter_shape, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC,
-                                                         {1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1},
-                                                         {0, 0, 0, 0, 0});
+    auto holder = BuildConv3DTransposePlaceholderContext(tensor_holder, x_shape, filter_shape, ge::FORMAT_NDHWC,
+                                                         ge::FORMAT_NDHWC, {1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1},
+                                                         {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0});
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DTranspose")->infer_shape;
     EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)),
-              "[2, 4, 8, 8, 8]");
+    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), "[2, 4, 8, 8, 8]");
 }
 
 // 占位符修正：dilation参与公式 outD = 2*3 + ((3-1)*2+1) - 2 = 9，outH/outW = 14+5-2 = 17
@@ -119,9 +118,9 @@ TEST_F(Conv3DTransposeRuntimeInferShape, zeroPlaceholderDilationFormulaSuccess)
     std::unique_ptr<uint8_t[]> tensor_holder;
     gert::StorageShape x_shape = {{2, 16, 4, 8, 8}, {2, 16, 4, 8, 8}};
     gert::StorageShape filter_shape = {{8, 16, 3, 3, 3}, {8, 16, 3, 3, 3}};
-    auto holder = BuildConv3DTransposePlaceholderContext(tensor_holder, x_shape, filter_shape, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW,
-                                                         {1, 1, 2, 2, 2}, {1, 1, 1, 1, 1, 1}, {1, 1, 2, 2, 2},
-                                                         {0, 0, 0, 0, 0});
+    auto holder = BuildConv3DTransposePlaceholderContext(tensor_holder, x_shape, filter_shape, ge::FORMAT_NCDHW,
+                                                         ge::FORMAT_NCDHW, {1, 1, 2, 2, 2}, {1, 1, 1, 1, 1, 1},
+                                                         {1, 1, 2, 2, 2}, {0, 0, 0, 0, 0});
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DTranspose")->infer_shape;
     EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)),
@@ -167,9 +166,9 @@ TEST_F(Conv3DTransposeRuntimeInferShape, zeroPlaceholderNonPositiveOutputFail)
     std::unique_ptr<uint8_t[]> tensor_holder;
     gert::StorageShape x_shape = {{2, 16, 2, 8, 8}, {2, 16, 2, 8, 8}};
     gert::StorageShape filter_shape = {{8, 16, 5, 3, 3}, {8, 16, 5, 3, 3}};
-    EXPECT_EQ(RunConv3DTransposePlaceholderInferShape(tensor_holder, x_shape, filter_shape, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW,
-                                                      {1, 1, 1, 1, 1}, {3, 3, 1, 1, 1, 1}, {1, 1, 1, 1, 1},
-                                                      {0, 0, 0, 0, 0}),
+    EXPECT_EQ(RunConv3DTransposePlaceholderInferShape(tensor_holder, x_shape, filter_shape, ge::FORMAT_NCDHW,
+                                                      ge::FORMAT_NCDHW, {1, 1, 1, 1, 1}, {3, 3, 1, 1, 1, 1},
+                                                      {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0}),
               ge::GRAPH_FAILED);
 }
 

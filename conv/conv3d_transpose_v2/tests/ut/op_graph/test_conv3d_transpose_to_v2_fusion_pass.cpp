@@ -441,6 +441,3 @@ TEST_F(Conv3DTransposeToV2FusionPassTest, unknownRankXNoBiasNormalizeSuccess)
     EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
     EXPECT_TRUE(CheckNodeExists(graph, "Conv3DTransposeV2"));
 }
-
-
-

@@ -217,8 +217,7 @@ static bool GetConv3DTransposeAttrs(const InferShapeContext* context, Format x_f
 static ge::graphStatus FixZeroPlaceholderShape(gert::InferShapeContext* context, bool from_2d, int32_t d_index)
 {
     const auto y_shape = context->GetOutputShape(0);
-    OP_CHECK_IF(y_shape == nullptr,
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get y shape."),
+    OP_CHECK_IF(y_shape == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get y shape."),
                 return ge::GRAPH_FAILED);
     if (!CheckOutputAllZero(y_shape) && !(from_2d && CheckOutputAllZeroFrom2D(context, y_shape, d_index))) {
         return ge::GRAPH_SUCCESS;

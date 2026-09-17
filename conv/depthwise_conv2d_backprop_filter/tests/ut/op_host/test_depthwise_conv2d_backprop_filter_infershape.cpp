@@ -30,9 +30,8 @@ constexpr size_t kFilterSizeEleNum = 4;
 class DepthwiseConv2DBackpropFilterRuntimeInferShape : public testing::Test {};
 
 static gert::KernelRunContextHolder BuildDepthwiseConv2DBackpropFilterContext(
-    std::unique_ptr<uint8_t[]>& tensor_holder, bool with_const_filter_size,
-    const std::vector<int64_t>& filter_size, gert::StorageShape& x_shape,
-    gert::StorageShape& dedy_shape, ge::Format dedy_format)
+    std::unique_ptr<uint8_t[]>& tensor_holder, bool with_const_filter_size, const std::vector<int64_t>& filter_size,
+    gert::StorageShape& x_shape, gert::StorageShape& dedy_shape, ge::Format dedy_format)
 {
     gert::StorageShape output_shape = {{}, {}};
     gert::InferShapeContextFaker faker;
@@ -60,14 +59,12 @@ static gert::KernelRunContextHolder BuildDepthwiseConv2DBackpropFilterContext(
 }
 
 static ge::graphStatus RunDepthwiseConv2DBackpropFilterInferShape(
-    std::unique_ptr<uint8_t[]>& tensor_holder, bool with_const_filter_size,
-    const std::vector<int64_t>& filter_size, gert::StorageShape& x_shape,
-    gert::StorageShape& dedy_shape, ge::Format dedy_format)
+    std::unique_ptr<uint8_t[]>& tensor_holder, bool with_const_filter_size, const std::vector<int64_t>& filter_size,
+    gert::StorageShape& x_shape, gert::StorageShape& dedy_shape, ge::Format dedy_format)
 {
-    auto holder = BuildDepthwiseConv2DBackpropFilterContext(tensor_holder, with_const_filter_size, filter_size,
-                                                            x_shape, dedy_shape, dedy_format);
-    auto infer_shape_func =
-        gert::OpImplRegistry::GetInstance().GetOpImpl("DepthwiseConv2DBackpropFilter")->infer_shape;
+    auto holder = BuildDepthwiseConv2DBackpropFilterContext(tensor_holder, with_const_filter_size, filter_size, x_shape,
+                                                            dedy_shape, dedy_format);
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("DepthwiseConv2DBackpropFilter")->infer_shape;
     return infer_shape_func(holder.GetContext<gert::InferShapeContext>());
 }
 
@@ -119,8 +116,7 @@ TEST_F(DepthwiseConv2DBackpropFilterRuntimeInferShape, constFilterSizeStaticXOut
     gert::StorageShape dedy_shape = {{2, 64, 16, 16}, {2, 64, 16, 16}};
     auto holder = BuildDepthwiseConv2DBackpropFilterContext(tensor_holder, true, {64, 32, 3, 3}, x_shape, dedy_shape,
                                                             ge::FORMAT_NCHW);
-    auto infer_shape_func =
-        gert::OpImplRegistry::GetInstance().GetOpImpl("DepthwiseConv2DBackpropFilter")->infer_shape;
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("DepthwiseConv2DBackpropFilter")->infer_shape;
     EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), "[64, 32, 3, 3]");
 }

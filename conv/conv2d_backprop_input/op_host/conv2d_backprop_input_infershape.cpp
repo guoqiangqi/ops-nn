@@ -44,8 +44,7 @@ static ge::graphStatus CheckFilterShapeForConv2DBackpropInput(gert::InferShapeCo
     }
 
     const auto filterShape = context->GetInputShape(kFilterIndex);
-    OP_CHECK_IF(filterShape == nullptr,
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get filter shape."),
+    OP_CHECK_IF(filterShape == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get filter shape."),
                 return ge::GRAPH_FAILED);
     const auto filterDesc = context->GetInputDesc(kFilterIndex);
     OP_CHECK_IF(filterDesc == nullptr,

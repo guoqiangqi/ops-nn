@@ -15,19 +15,19 @@
 namespace ge {
 
 /**
-* @brief Computes the gradients of depthwise convolution with respect to the input.
-* @par Inputs:
-* @li input_size: A required 1D tensor of type int32 or int64. Output's shape.
-* @li filter: A required 4D tensor of type float16, float32 or bfloat16.
-* @li out_backprop: A required 4D tensor of type float16, float32 or bfloat16.
-* @par Attributes:
-* @li strides: Required. A list of 4 integers.
-* @li dilations: Optional. A list of 4 integers. Defaults to [1, 1, 1, 1].
-* @li pads: Required. A list of 4 integers.
-* @li data_format: Optional. A string. Defaults to "NHWC".
-* @par Outputs:
-* @li input_grad: A required 4D tensor, with the same type as out_backprop.
-*/
+ * @brief Computes the gradients of depthwise convolution with respect to the input.
+ * @par Inputs:
+ * @li input_size: A required 1D tensor of type int32 or int64. Output's shape.
+ * @li filter: A required 4D tensor of type float16, float32 or bfloat16.
+ * @li out_backprop: A required 4D tensor of type float16, float32 or bfloat16.
+ * @par Attributes:
+ * @li strides: Required. A list of 4 integers.
+ * @li dilations: Optional. A list of 4 integers. Defaults to [1, 1, 1, 1].
+ * @li pads: Required. A list of 4 integers.
+ * @li data_format: Optional. A string. Defaults to "NHWC".
+ * @par Outputs:
+ * @li input_grad: A required 4D tensor, with the same type as out_backprop.
+ */
 #ifndef OPS_PROTO_DEF_DEPTHWISECONV2DBACKPROPINPUT
 #define OPS_PROTO_DEF_DEPTHWISECONV2DBACKPROPINPUT
 REG_OP(DepthwiseConv2DBackpropInput)
