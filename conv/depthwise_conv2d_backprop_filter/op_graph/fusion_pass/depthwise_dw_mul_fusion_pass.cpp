@@ -92,7 +92,8 @@ bool DepthwiseDwMulFusionPass::ValidateFilterDesc(const GNode& matchedNode)
     }
 
     int64_t groups = 0;
-    if (matchedNode.GetAttr("groups", groups) != GRAPH_SUCCESS || groups <= 0) {
+    // 仅groups属性缺失时从filter shape推导；显式设置的非法值(<=0)直接走下方拦截，不静默纠正
+    if (matchedNode.GetAttr("groups", groups) != GRAPH_SUCCESS) {
         ge::Format format = outputDesc.GetOriginFormat();
         if (filterSize.size() == FILTER_DIM_EXPECT) {
             if (format == ge::FORMAT_NCHW) {

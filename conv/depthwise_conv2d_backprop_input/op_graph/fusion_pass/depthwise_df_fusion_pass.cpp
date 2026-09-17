@@ -117,7 +117,8 @@ bool DepthwiseDfFusionPass::ValidateFilterDesc(const GNode& matchedNode)
                     return false);
     }
     int64_t groups = 0;
-    if (matchedNode.GetAttr("groups", groups) != GRAPH_SUCCESS || groups <= 0) {
+    // 仅groups属性缺失时从filter shape推导；显式设置的非法值(<=0)直接走下方拦截，不静默纠正
+    if (matchedNode.GetAttr("groups", groups) != GRAPH_SUCCESS) {
         const TensorDesc& filterDesc = isDynamic ? input1Desc : input0Desc;
         const auto& filterShape = filterDesc.GetShape().GetDims();
         ge::Format filterFormat = filterDesc.GetOriginFormat();
@@ -168,6 +169,13 @@ bool DepthwiseDfFusionPass::GetNodeAttrs(const GNode& node)
     if (node.GetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum) != GRAPH_SUCCESS) {
         OP_LOGD(GetNodeType().GetString(), "Get _op_impl_mode_enum attrs from %s failed, set default value",
                 name.GetString());
+    }
+
+    // 读失败必须重置：pass对象跨用例复用，残留会误传播from_depthwise
+    if (node.GetAttr("from_depthwise", convBpAttr.from_depthwise) != GRAPH_SUCCESS) {
+        OP_LOGD(GetNodeType().GetString(), "Get from_depthwise attrs from %s failed, set default value",
+                name.GetString());
+        convBpAttr.from_depthwise = false;
     }
 
     convBpAttr.dataFormat = std::string(format.GetString());
