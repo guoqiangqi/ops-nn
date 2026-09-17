@@ -14,6 +14,7 @@
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
+#include "opdev/platform.h"
 
 using namespace std;
 
@@ -51,6 +52,13 @@ TEST_F(l2_add_rms_norm_test, ascend910B2_success)
 TEST_F(l2_add_rms_norm_test, timer_s1_bf16_success)
 {
     CommonTest({360, 1024}, {1024}, {360, 1}, ACL_BF16, ACLNN_SUCCESS);
+}
+
+TEST_F(l2_add_rms_norm_test, ascend950_reduce_empty_success)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    // A>0、R=0 时 ACLNN 必须继续构造 AddRmsNorm 节点，由 A5 的 key=5000 写出非空 rstd。
+    CommonTest({16, 0}, {0}, {16, 1}, ACL_FLOAT16, ACLNN_SUCCESS);
 }
 
 TEST_F(l2_add_rms_norm_test, timer_s1_dtype_invalid)
