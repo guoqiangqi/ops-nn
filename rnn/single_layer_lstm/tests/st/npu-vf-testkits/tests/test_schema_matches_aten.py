@@ -67,7 +67,8 @@ def test_lstm_schema_matches_aten_lstm_input():
         "npu_vf_testkits::lstm no longer takes aten::lstm.input's arguments.\n"
         f"  ours  : {_arguments(ours)}\n"
         f"  aten  : {_arguments(theirs)}\n"
-        "Fix the schema string in csrc/ops/lstm/op_plugin/lstm_plugin.cpp, and check whether the "
+        "Fix the schema in csrc/bindings/lstm_aclnn_register.cpp (or the explicitly selected "
+        "csrc/diagnostics/lstm_diagnostic.cpp), and check whether the "
         "new parameter changes what the operator must compute before merely widening the signature."
     )
     assert _returns(ours) == _returns(theirs), (

@@ -14,8 +14,8 @@ project(${PKG_NAME} VERSION 1.0.0)
 set(CMAKE_LINK_DEPENDS_USE_LINKER FALSE)
 
 # The operator this testkit exists for. It sits three levels up -- tests/st/npu-vf-testkits.
-# Its kernel and its gert-free host headers are compiled from there, never copied: a copy would let
-# the testkit go green on code that is no longer what ships.
+# The default bridge loads candidate ACLNN/OPP artifacts. Only explicit diagnostic
+# builds compile production kernel sources/headers from this root, without copies.
 get_filename_component(SLL_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../../.. ABSOLUTE)
 if(NOT EXISTS "${SLL_ROOT}/op_kernel/arch35/single_layer_lstm.cpp")
     message(FATAL_ERROR "SingleLayerLstm source not found at ${SLL_ROOT}; check the testkit layout")
@@ -31,7 +31,7 @@ include(cmake/ascend.cmake)
 include(cmake/python.cmake)
 include(cmake/torch.cmake)
 include(cmake/torch_npu.cmake)
-include(cmake/func.cmake)
+include(cmake/sources.cmake)
 
 set(NPU_VF_FORWARD_BACKEND "aclnn" CACHE STRING "Forward route: aclnn, l0op, raw_diagnostic")
 set_property(CACHE NPU_VF_FORWARD_BACKEND PROPERTY STRINGS aclnn l0op raw_diagnostic)
@@ -83,6 +83,7 @@ set(INCLUDE_DIRECTORIES
     ${SLL_ROOT}/../../common/inc
     ${SLL_ROOT}/../../common/inc/op_api
     ${SLL_ROOT}/../dynamic_rnn/op_api
+    ${SLL_ROOT}/../single_layer_lstm_grad/op_api
 )
 
 # link directories
@@ -114,21 +115,12 @@ set(COMPILE_OPTIONS
     -DEXTENSION_MODULE_NAME=${EXTENSION_MODULE_NAME}
 )
 
-# 初始化全局变量
-set(ALL_KERNEL_SRCS "" CACHE INTERNAL "All kernel source files")
-set(ALL_KERNEL_INCLUDE_DIRS "" CACHE INTERNAL "All kernel include directories")
-set(ALL_PLUGIN_SRCS "" CACHE INTERNAL "All plugin source files")
-set(ALL_PLUGIN_INCLUDE_DIRS "" CACHE INTERNAL "All plugin include directories")
+# Keep the production bridge and diagnostic sources mutually exclusive.
+npu_vf_select_sources("${NPU_VF_FORWARD_BACKEND}" "${CMAKE_CURRENT_SOURCE_DIR}" "${SLL_ROOT}")
+message(STATUS "Testkit host sources: ${TESTKIT_HOST_SRCS}")
+message(STATUS "Diagnostic direct-launch sources: ${TESTKIT_DIRECT_LAUNCH_SRCS}")
 
-# 添加算子目录(自注册)
-add_subdirectory(csrc)
-
-message(STATUS "Registered kernel sources: ${ALL_KERNEL_SRCS}")
-message(STATUS "Registered kernel include dirs: ${ALL_KERNEL_INCLUDE_DIRS}")
-message(STATUS "Registered plugin sources: ${ALL_PLUGIN_SRCS}")
-message(STATUS "Registered plugin include dirs: ${ALL_PLUGIN_INCLUDE_DIRS}")
-
-# ========== Kernel编译(bisheng) ==========
+# ========== Optional diagnostic mixed host/device TUs (bisheng -xasc) ==========
 set(_SAVED_CMAKE_C_COMPILER ${CMAKE_C_COMPILER})
 set(_SAVED_CMAKE_CXX_COMPILER ${CMAKE_CXX_COMPILER})
 set(_SAVED_CMAKE_LINKER ${CMAKE_LINKER})
@@ -140,14 +132,14 @@ set(CMAKE_LINKER ${BISHENG})
 unset(CMAKE_CXX_FLAGS)
 
 set(KERNEL_COMPILE_FLAGS "--npu-arch=${BISHENG_NPU_ARCH} -xasc")
-set_source_files_properties(${ALL_KERNEL_SRCS} PROPERTIES LANGUAGE CXX COMPILE_FLAGS "${KERNEL_COMPILE_FLAGS}")
-
-set(KERNEL_TARGET all_kernels_obj)
-set(KERNEL_OBJECTS "")
-if(ALL_KERNEL_SRCS)
-add_library(${KERNEL_TARGET} OBJECT ${ALL_KERNEL_SRCS})
-target_include_directories(${KERNEL_TARGET} PRIVATE ${ALL_KERNEL_INCLUDE_DIRS} ${INCLUDE_DIRECTORIES})
-set(KERNEL_OBJECTS $<TARGET_OBJECTS:${KERNEL_TARGET}>)
+set(DIRECT_LAUNCH_OBJECTS "")
+if(TESTKIT_DIRECT_LAUNCH_SRCS)
+    set_source_files_properties(${TESTKIT_DIRECT_LAUNCH_SRCS}
+        PROPERTIES LANGUAGE CXX COMPILE_FLAGS "${KERNEL_COMPILE_FLAGS}")
+    add_library(testkit_direct_launch_obj OBJECT ${TESTKIT_DIRECT_LAUNCH_SRCS})
+    target_include_directories(testkit_direct_launch_obj PRIVATE
+        ${TESTKIT_DIRECT_LAUNCH_INCLUDE_DIRS} ${INCLUDE_DIRECTORIES})
+    set(DIRECT_LAUNCH_OBJECTS $<TARGET_OBJECTS:testkit_direct_launch_obj>)
 endif()
 
 set(CMAKE_C_COMPILER ${_SAVED_CMAKE_C_COMPILER})
@@ -155,18 +147,17 @@ set(CMAKE_CXX_COMPILER ${_SAVED_CMAKE_CXX_COMPILER})
 set(CMAKE_LINKER ${_SAVED_CMAKE_LINKER})
 set(CMAKE_CXX_FLAGS ${_SAVED_CMAKE_CXX_FLAGS})
 
-# ========== Plugin编译(g++) ==========
-set(PLUGIN_TARGET all_plugins_obj)
-add_library(${PLUGIN_TARGET} OBJECT ${ALL_PLUGIN_SRCS})
-target_compile_options(${PLUGIN_TARGET} PRIVATE ${COMPILE_OPTIONS})
-target_include_directories(${PLUGIN_TARGET} PRIVATE ${ALL_PLUGIN_INCLUDE_DIRS} ${INCLUDE_DIRECTORIES})
+# ========== Host-only bindings/adapters (no -xasc) ==========
+add_library(testkit_host_obj OBJECT ${TESTKIT_HOST_SRCS})
+target_compile_options(testkit_host_obj PRIVATE ${COMPILE_OPTIONS})
+target_include_directories(testkit_host_obj PRIVATE ${TESTKIT_HOST_INCLUDE_DIRS} ${INCLUDE_DIRECTORIES})
 
 # ========== 创建共享库 ==========
 set(EXTENSION_CPP ${CMAKE_CURRENT_SOURCE_DIR}/csrc/extension.cpp)
 add_library(_C SHARED
     ${EXTENSION_CPP}
-    ${KERNEL_OBJECTS}
-    $<TARGET_OBJECTS:${PLUGIN_TARGET}>
+    ${DIRECT_LAUNCH_OBJECTS}
+    $<TARGET_OBJECTS:testkit_host_obj>
 )
 set_target_properties(_C PROPERTIES
     POSITION_INDEPENDENT_CODE ON

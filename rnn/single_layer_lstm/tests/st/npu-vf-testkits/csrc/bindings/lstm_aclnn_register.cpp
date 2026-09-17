@@ -1,5 +1,5 @@
 #include <torch/library.h>
-#include "lstm_aclnn.h"
+#include "../adapters/lstm_aclnn.h"
 
 // The default build contains only the public-API adapter. No direct forward or
 // backward launcher can be selected accidentally or substituted after failure.
@@ -14,5 +14,5 @@ TORCH_LIBRARY_IMPL(npu_vf_testkits, PrivateUse1, m)
 }
 TORCH_LIBRARY_IMPL(npu_vf_testkits, AutogradPrivateUse1, m)
 {
-    m.impl("lstm", npu_vf_testkits::LstmAclnn);
+    m.impl("lstm", npu_vf_testkits::LstmAclnnAutograd);
 }

@@ -3,10 +3,9 @@
  *
  * WHY THIS EXISTS. The comparison we want is three legs of the SAME signature: this operator on the
  * NPU, torch._VF.lstm at float64 as golden, and same-dtype CUDA as the competitor.
- * The default ACLNN adapter is registered at the end of this file; the implementations below
- * retain explicit l0op/raw diagnostic paths with their own layer stacking and autograd.
- * Those diagnostic paths do not validate public ACLNN parameter handling or dispatch.
- * The default ACLNN adapter is forward-only, and keeps all layer dispatch in production code.
+ * Explicit l0op/raw diagnostic paths ONLY, with their own layer stacking and autograd.
+ * This file is excluded from the default ACLNN build and does not validate public
+ * ACLNN parameter handling or dispatch. The default registration is in bindings/.
  */
 
 #include <ATen/Operators.h>
@@ -22,13 +21,10 @@
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/framework/OpCommand.h"
 
-#include "../op_host/lstm_grad_tiling.h"
-#include "../op_host/lstm_tiling.h"
-#include "../op_kernel/lstm_grad_launch.h"
-#include "../op_kernel/lstm_launch.h"
-#ifdef NPU_VF_FORWARD_ACLNN
-#include "lstm_aclnn.h"
-#endif
+#include "tiling/lstm_grad_tiling.h"
+#include "tiling/lstm_tiling.h"
+#include "direct_launch/lstm_grad_launch.h"
+#include "direct_launch/lstm_launch.h"
 #ifdef NPU_VF_FORWARD_L0
 #include "lstm_l0.h"
 #endif
@@ -957,20 +953,12 @@ TORCH_LIBRARY_IMPL(npu_vf_testkits, Meta, m)
 
 TORCH_LIBRARY_IMPL(npu_vf_testkits, PrivateUse1, m)
 {
-#ifdef NPU_VF_FORWARD_ACLNN
-    m.impl("lstm", LstmAclnn);
-#else
     m.impl("lstm", lstm_npu);
-#endif
 }
 
 TORCH_LIBRARY_IMPL(npu_vf_testkits, AutogradPrivateUse1, m)
 {
-#ifdef NPU_VF_FORWARD_ACLNN
-    m.impl("lstm", LstmAclnn);
-#else
     m.impl("lstm", lstm_autograd);
-#endif
 }
 
 } // namespace npu_vf_testkits

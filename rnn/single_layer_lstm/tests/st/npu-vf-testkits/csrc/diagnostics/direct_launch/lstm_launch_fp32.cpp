@@ -2,8 +2,7 @@
  * SingleLayerLstm direct launch, float. See lstm_launch.inc for why each width is its own translation
  * unit and why the entry symbol is renamed.
  *
- * `b` is NOT float: the operator takes the bias as fp32 in every one of its dtype combinations,
- * because it reaches the cube through the bias table. The plugin converts it before the call.
+ * Bias is FP32 in every dtype combination, including this FP32 instance.
  */
 
 #define DTYPE_W float

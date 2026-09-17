@@ -1,8 +1,8 @@
 /**
- * Launch declaration for g++.
+ * Host-callable declarations for the diagnostic direct launch.
  *
  * The kernel itself lives in the ops-nn checkout; only this declaration and the <<<>>> wrapper in
- * lstm_launch.cpp belong to this package.
+ * lstm_launch.inc belong to this package. The wrapper TUs mix host and device code.
  */
 
 #ifndef NPU_VF_TESTKITS_LSTM_LAUNCH_H
@@ -19,17 +19,16 @@ extern "C" {
 /* One call = one FullLayer: one layer, one direction, the whole time axis.
  *
  * `tiling` is a device buffer holding a SingleLayerLstmTilingData filled by the host (see
- * op_host/lstm_tiling.h). `workspace` must be at least LstmWorkspaceFloats() FLOATS at every dtype:
+ * ../tiling/lstm_tiling.h). `workspace` must be at least LstmWorkspaceFloats() FLOATS at every dtype:
  * the four buffers behind it are the recurrence's own, and those are fp32 whatever the caller sent.
  * The kernel does no capacity test, by design.
  *
- * THREE ENTRY POINTS, ONE PER ELEMENT WIDTH. The suffix names the width of x, w, init_h, init_c and
- * the eight outputs. `b` IS FP32 IN ALL THREE -- it reaches the cube through the bias table, which
- * takes nothing else -- so a caller with a half-precision bias converts it first.
+ * THREE ENTRY POINTS, ONE PER DTYPE_W. The suffix names the dtype of w, init_h, init_c and y.
+ * x, b and the seven saved-state/gate outputs are FP32 in all three variants.
  *
  * They exist as three symbols rather than one dtype argument because the kernel is compiled once
  * per width (DTYPE_W), the same way the ops packaging builds one binary per entry of the operator's
- * binary config. See op_kernel/lstm_launch.inc.
+ * binary config. See lstm_launch.inc; sharing source does not make this an OPP-path test.
  */
 #define SLL_DECLARE_LAUNCH(suffix)                                                                      \
     void launch_single_layer_lstm_##suffix(GM_ADDR x, GM_ADDR w, GM_ADDR b, GM_ADDR init_h,             \
