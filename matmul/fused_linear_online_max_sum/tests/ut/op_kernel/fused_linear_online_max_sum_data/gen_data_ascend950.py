@@ -15,79 +15,85 @@ import torch
 
 
 def get_mm_tiling_dtype():
-    return np.dtype([
-        ('usedCoreNum', np.int32),
-        ('M', np.int32),
-        ('N', np.int32),
-        ('Ka', np.int32),
-        ('Kb', np.int32),
-        ('singleCoreM', np.int32),
-        ('singleCoreN', np.int32),
-        ('singleCoreK', np.int32),
-        ('baseM', np.int32),
-        ('baseN', np.int32),
-        ('baseK', np.int32),
-        ('depthA1', np.int32),
-        ('depthB1', np.int32),
-        ('stepM', np.int32),
-        ('stepN', np.int32),
-        ('isBias', np.int32),
-        ('transLength', np.int32),
-        ('iterateOrder', np.int32),
-        ('shareMode', np.int32),
-        ('shareL1Size', np.int32),
-        ('shareL0CSize', np.int32),
-        ('shareUbSize', np.int32),
-        ('batchM', np.int32),
-        ('batchN', np.int32),
-        ('singleBatchM', np.int32),
-        ('singleBatchN', np.int32),
-        ('stepKa', np.int32),
-        ('stepKb', np.int32),
-        ('depthAL1CacheUB', np.int32),
-        ('depthBL1CacheUB', np.int32),
-        ('dbL0A', np.int32),
-        ('dbL0B', np.int32),
-        ('dbL0C', np.int32),
-        ('ALayoutInfoB', np.int32),
-        ('ALayoutInfoS', np.int32),
-        ('ALayoutInfoN', np.int32),
-        ('ALayoutInfoG', np.int32),
-        ('ALayoutInfoD', np.int32),
-        ('BLayoutInfoB', np.int32),
-        ('BLayoutInfoS', np.int32),
-        ('BLayoutInfoN', np.int32),
-        ('BLayoutInfoG', np.int32),
-        ('BLayoutInfoD', np.int32),
-        ('CLayoutInfoB', np.int32),
-        ('CLayoutInfoS1', np.int32),
-        ('CLayoutInfoN', np.int32),
-        ('CLayoutInfoG', np.int32),
-        ('CLayoutInfoS2', np.int32),
-        ('BatchNum', np.int32),
-        ('mxTypePara', np.int32),
-    ], align=True)
+    return np.dtype(
+        [
+            ("usedCoreNum", np.int32),
+            ("M", np.int32),
+            ("N", np.int32),
+            ("Ka", np.int32),
+            ("Kb", np.int32),
+            ("singleCoreM", np.int32),
+            ("singleCoreN", np.int32),
+            ("singleCoreK", np.int32),
+            ("baseM", np.int32),
+            ("baseN", np.int32),
+            ("baseK", np.int32),
+            ("depthA1", np.int32),
+            ("depthB1", np.int32),
+            ("stepM", np.int32),
+            ("stepN", np.int32),
+            ("isBias", np.int32),
+            ("transLength", np.int32),
+            ("iterateOrder", np.int32),
+            ("shareMode", np.int32),
+            ("shareL1Size", np.int32),
+            ("shareL0CSize", np.int32),
+            ("shareUbSize", np.int32),
+            ("batchM", np.int32),
+            ("batchN", np.int32),
+            ("singleBatchM", np.int32),
+            ("singleBatchN", np.int32),
+            ("stepKa", np.int32),
+            ("stepKb", np.int32),
+            ("depthAL1CacheUB", np.int32),
+            ("depthBL1CacheUB", np.int32),
+            ("dbL0A", np.int32),
+            ("dbL0B", np.int32),
+            ("dbL0C", np.int32),
+            ("ALayoutInfoB", np.int32),
+            ("ALayoutInfoS", np.int32),
+            ("ALayoutInfoN", np.int32),
+            ("ALayoutInfoG", np.int32),
+            ("ALayoutInfoD", np.int32),
+            ("BLayoutInfoB", np.int32),
+            ("BLayoutInfoS", np.int32),
+            ("BLayoutInfoN", np.int32),
+            ("BLayoutInfoG", np.int32),
+            ("BLayoutInfoD", np.int32),
+            ("CLayoutInfoB", np.int32),
+            ("CLayoutInfoS1", np.int32),
+            ("CLayoutInfoN", np.int32),
+            ("CLayoutInfoG", np.int32),
+            ("CLayoutInfoS2", np.int32),
+            ("BatchNum", np.int32),
+            ("mxTypePara", np.int32),
+        ],
+        align=True,
+    )
 
 
 def get_tiling_dtype():
     mm_tiling_dtype = get_mm_tiling_dtype()
-    return np.dtype([
-        ('m', np.uint64),
-        ('k', np.uint64),
-        ('n', np.uint64),
-        ('bufSize', np.uint64),
-        ('cubeCoreNum', np.uint64),
-        ('vecCoreNum', np.uint64),
-        ('batchTaksPerVecCore', np.uint64),
-        ('batchTaksTailVecCore', np.uint64),
-        ('targetTasksPerLoop', np.uint64),
-        ('vocabStartIndex', np.float32),
-        ('vocabEndIndex', np.float32),
-        ('initWorkspaceLength', np.uint64),
-        ('cubeCoreNumAligned', np.uint64),
-        ('matmulInputEmptyFlag', np.uint64),
-        ('mmTiling', mm_tiling_dtype),
-    ], align=True)
+    return np.dtype(
+        [
+            ("m", np.uint64),
+            ("k", np.uint64),
+            ("n", np.uint64),
+            ("bufSize", np.uint64),
+            ("cubeCoreNum", np.uint64),
+            ("vecCoreNum", np.uint64),
+            ("batchTaksPerVecCore", np.uint64),
+            ("batchTaksTailVecCore", np.uint64),
+            ("targetTasksPerLoop", np.uint64),
+            ("vocabStartIndex", np.float32),
+            ("vocabEndIndex", np.float32),
+            ("initWorkspaceLength", np.uint64),
+            ("cubeCoreNumAligned", np.uint64),
+            ("matmulInputEmptyFlag", np.uint64),
+            ("mmTiling", mm_tiling_dtype),
+        ],
+        align=True,
+    )
 
 
 def write_bin(tensor, filename):
@@ -98,7 +104,9 @@ def write_bin(tensor, filename):
         tensor.numpy().tofile(filename)
 
 
-def gen_ascend950_test_data(bt, h, v, fp_dtype_str, int_dtype_str, vocab_start, vocab_end, flag):
+def gen_ascend950_test_data(
+    bt, h, v, fp_dtype_str, int_dtype_str, vocab_start, vocab_end, flag
+):
     if fp_dtype_str == "fp16":
         torch_fp_dtype = torch.float16
     elif fp_dtype_str == "bf16":
@@ -119,7 +127,9 @@ def gen_ascend950_test_data(bt, h, v, fp_dtype_str, int_dtype_str, vocab_start, 
     write_bin(weight_t, "./weight.bin")
     write_bin(target_t, "./target.bin")
 
-    vocab_parallel_logits_fp64 = torch.matmul(input_t.to(torch.float64), weight_t.t().to(torch.float64))
+    vocab_parallel_logits_fp64 = torch.matmul(
+        input_t.to(torch.float64), weight_t.t().to(torch.float64)
+    )
     vocab_parallel_logits = vocab_parallel_logits_fp64.to(torch.float32)
 
     logits_max_local = torch.max(vocab_parallel_logits, dim=-1)[0]
@@ -168,56 +178,64 @@ def gen_ascend950_test_data(bt, h, v, fp_dtype_str, int_dtype_str, vocab_start, 
     batch_tasks = (bt + 7) // 8
     vec_core_num = 2
 
-    tiling_arr['m'] = bt
-    tiling_arr['k'] = h
-    tiling_arr['n'] = v
-    tiling_arr['bufSize'] = 188000
-    tiling_arr['cubeCoreNum'] = 1
-    tiling_arr['vecCoreNum'] = vec_core_num
-    tiling_arr['batchTaksPerVecCore'] = batch_tasks // vec_core_num
-    tiling_arr['batchTaksTailVecCore'] = batch_tasks % vec_core_num
-    tiling_arr['targetTasksPerLoop'] = 980
-    tiling_arr['vocabStartIndex'] = float(vocab_start)
-    tiling_arr['vocabEndIndex'] = float(vocab_end)
-    tiling_arr['initWorkspaceLength'] = 64
-    tiling_arr['cubeCoreNumAligned'] = 8
-    tiling_arr['matmulInputEmptyFlag'] = 0 if h > 0 else 1
+    tiling_arr["m"] = bt
+    tiling_arr["k"] = h
+    tiling_arr["n"] = v
+    tiling_arr["bufSize"] = 188000
+    tiling_arr["cubeCoreNum"] = 1
+    tiling_arr["vecCoreNum"] = vec_core_num
+    tiling_arr["batchTaksPerVecCore"] = batch_tasks // vec_core_num
+    tiling_arr["batchTaksTailVecCore"] = batch_tasks % vec_core_num
+    tiling_arr["targetTasksPerLoop"] = 980
+    tiling_arr["vocabStartIndex"] = float(vocab_start)
+    tiling_arr["vocabEndIndex"] = float(vocab_end)
+    tiling_arr["initWorkspaceLength"] = 64
+    tiling_arr["cubeCoreNumAligned"] = 8
+    tiling_arr["matmulInputEmptyFlag"] = 0 if h > 0 else 1
 
-    mm = tiling_arr['mmTiling'][0]
-    mm['usedCoreNum'] = 0
-    mm['M'] = bt
-    mm['N'] = v
-    mm['Ka'] = h
-    mm['Kb'] = h
-    mm['singleCoreM'] = bt
-    mm['singleCoreN'] = v
-    mm['singleCoreK'] = h
-    mm['baseM'] = 128
-    mm['baseN'] = 256
-    mm['baseK'] = 64
-    mm['depthA1'] = 1
-    mm['depthB1'] = 1
-    mm['depthAL1CacheUB'] = 0
-    mm['depthBL1CacheUB'] = 0
-    mm['stepM'] = 1
-    mm['stepN'] = 1
-    mm['isBias'] = 0
-    mm['transLength'] = 0
-    mm['iterateOrder'] = 0
-    mm['shareMode'] = 0
-    mm['shareL1Size'] = 327680
-    mm['shareL0CSize'] = 131072
-    mm['shareUbSize'] = 0
-    mm['batchM'] = 1
-    mm['batchN'] = 1
-    mm['singleBatchM'] = 1
-    mm['singleBatchN'] = 1
-    mm['stepKa'] = 1
-    mm['stepKb'] = 1
+    mm = tiling_arr["mmTiling"][0]
+    mm["usedCoreNum"] = 0
+    mm["M"] = bt
+    mm["N"] = v
+    mm["Ka"] = h
+    mm["Kb"] = h
+    mm["singleCoreM"] = bt
+    mm["singleCoreN"] = v
+    mm["singleCoreK"] = h
+    mm["baseM"] = 128
+    mm["baseN"] = 256
+    mm["baseK"] = 64
+    mm["depthA1"] = 1
+    mm["depthB1"] = 1
+    mm["depthAL1CacheUB"] = 0
+    mm["depthBL1CacheUB"] = 0
+    mm["stepM"] = 1
+    mm["stepN"] = 1
+    mm["isBias"] = 0
+    mm["transLength"] = 0
+    mm["iterateOrder"] = 0
+    mm["shareMode"] = 0
+    mm["shareL1Size"] = 327680
+    mm["shareL0CSize"] = 131072
+    mm["shareUbSize"] = 0
+    mm["batchM"] = 1
+    mm["batchN"] = 1
+    mm["singleBatchM"] = 1
+    mm["singleBatchN"] = 1
+    mm["stepKa"] = 1
+    mm["stepKb"] = 1
 
     tiling_arr.tofile("./tiling.bin")
 
 
 if __name__ == "__main__":
-    gen_ascend950_test_data(int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3]),
-                            sys.argv[4], sys.argv[5], int(sys.argv[6]), int(sys.argv[7]), int(sys.argv[8]))
+    gen_ascend950_test_data(
+        int(sys.argv[1]),
+        int(sys.argv[2]),
+        int(sys.argv[3]),
+        sys.argv[4],
+        sys.argv[5],
+        int(sys.argv[6]),
+        int(sys.argv[7]),
+        int(sys.argv[8]),
+    )
