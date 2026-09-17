@@ -179,12 +179,9 @@ void Conv3DDWV2BasicBlockTilingArch35::CalcRealGroup()
         return;
     }
 
-    // stride超过load3d指令限制时会强制进入SplitKernelHW模板,该模板与扩维(groupEnlarge)
-    // 组合时,稀疏采样场景下旁组通路对的跳过逻辑存在跨group数据混叠风险,此时跳过扩维优化
-    constexpr int32_t LOAD3D_MAX_STRIDE = 63;
-    if (runInfo_.stride_h > LOAD3D_MAX_STRIDE || runInfo_.stride_w > LOAD3D_MAX_STRIDE) {
-        OP_LOGD(opName_, "stride[%d, %d] exceeds load3d limit, disable group enlarge.", runInfo_.stride_h,
-                runInfo_.stride_w);
+    // 如果kernel拆分，则跳过扩维，否则可能存在跨group数据混叠风险
+    if (checkLargeSpecs()) {
+        OP_LOGD(opName_, "checkLargeSpecs success, need to disableGroupEnlarge.");
         disableGroupEnlarge();
         return;
     }
