@@ -699,6 +699,37 @@ struct TransDataConfig : public NodeConfig {
     TensorDesc dstDesc;
 };
 
+struct TransposeConfig : public NodeConfig {
+    TransposeConfig()
+    {
+        name = "Transpose";
+        opType = "Transpose";
+        inputDefs = {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                     {"perm", CompliantNodeBuilder::kEsIrInputOptional, ""}};
+        outputDefs = {{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}};
+    }
+
+    static TransposeConfig NchwToNhwc(const std::string& nodeName, DataType dataType = DT_FLOAT16,
+                                      const std::vector<int64_t>& shape = {1, 3, 244, 244})
+    {
+        TransposeConfig config;
+        config.SetName(nodeName)
+            .AddInput(dataType, FORMAT_NCHW, shape, nodeName + "_x")
+            .AddOutput(dataType, FORMAT_NHWC, {shape[0], shape[2], shape[3], shape[1]}, nodeName + "_y");
+        return config;
+    }
+
+    static TransposeConfig NhwcToNchw(const std::string& nodeName, DataType dataType = DT_FLOAT16,
+                                      const std::vector<int64_t>& shape = {1, 244, 244, 3})
+    {
+        TransposeConfig config;
+        config.SetName(nodeName)
+            .AddInput(dataType, FORMAT_NHWC, shape, nodeName + "_x")
+            .AddOutput(dataType, FORMAT_NCHW, {shape[0], shape[3], shape[1], shape[2]}, nodeName + "_y");
+        return config;
+    }
+};
+
 struct IFMRConfig : public NodeConfig {
     IFMRConfig()
     {
@@ -1060,6 +1091,11 @@ public:
     TestGraph& AddTransData(const TransDataConfig& transDataConfig, bool autoSrc = true)
     {
         return AddNodeImpl(transDataConfig, autoSrc ? std::vector<int>{0} : std::vector<int>{});
+    }
+
+    TestGraph& AddTranspose(const TransposeConfig& transposeConfig, bool autoInputs = true)
+    {
+        return AddNodeImpl(transposeConfig, autoInputs ? std::vector<int>{0} : std::vector<int>{});
     }
 
     TestGraph& AddIFMR(const IFMRConfig& ifmrConfig, bool autoInputs = true)

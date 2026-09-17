@@ -191,6 +191,12 @@ public:
     static bool UpdateInputDesc(ge::GNode* convNode, const ConvDescInfo& convDescInfo);
     static bool BuildConv2dNode(ge::Graph* graph, const std::string& nodeName,
                                 const std::vector<ge::es::EsTensorHolder>& inputs, ge::GNode& conv2dNode);
+    static bool CheckTransposeValid(const ge::GNode& transposeNode, bool isPreFusion = false);
+    static bool RemoveTransposeNode(const ge::GraphPtr& graph, ge::GNode& transposeNode);
+    static bool AdjustConvInputLayout(const ge::GraphPtr& graph, ge::GNode& convNode);
+    static std::vector<int64_t> ReorderNchwToNhwc(const std::vector<int64_t>& attr);
+    static std::vector<int64_t> ReorderNhwcToNchw(const std::vector<int64_t>& attr);
+    static bool CopyConvOtherAttrs(const ge::GNode& srcNode, ge::GNode& dstNode);
 };
 
 template <typename T>
