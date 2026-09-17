@@ -36,9 +36,7 @@ protected:
     ge::graphStatus GetTilingData(TilingResult& tiling) const override;
 
 private:
-    // FusedMatMulTilingData与基类各虚重载(MatMulV3TilingData&/BatchMatMulV3TilingData&等)参数类型均不同,
-    // 此处为同名新增重载而非覆写, 不满足override的签名一致要求(标记override将编译报错
-    // "marked 'override', but does not override"); using声明显式引入基类重载族以消除同名隐藏
+    // 显式引入基类GetTilingDataProcess重载族，新增FusedMatMulTilingData重载时避免同名隐藏告警
     using BatchMatMulV3AswBasicTiling::GetTilingDataProcess;
     ge::graphStatus GetTilingDataProcess(FusedMatMulTilingData& tilingData) const;
 };
