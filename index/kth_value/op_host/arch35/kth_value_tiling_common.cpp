@@ -270,7 +270,7 @@ bool GetNonLastSortTmpSize(ge::DataType dataType, uint32_t sortCount, bool useMe
                                   maxValue, minValue);
     // The unified merge path reuses tmp as the pong proposal buffer. Each proposal is
     // value/index packed into 8 bytes, independent of the value storage dtype.
-    uint64_t proposalBytes = static_cast<uint64_t>(sortCount) * 8U;
+    uint64_t proposalBytes = static_cast<uint64_t>(sortCount) * MERGE_SORT_DATA_BYTES;
     if (proposalBytes > static_cast<uint64_t>(UINT32_MAX)) {
         return false;
     }

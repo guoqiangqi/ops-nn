@@ -95,6 +95,14 @@ private:
     __aicore__ inline void FlipSignBit(LocalTensor<CONVERT_TYPE> xLocal, uint32_t offset, uint32_t count);
     __aicore__ inline void SortRows(LocalTensor<T> xLocal, LocalTensor<T> sortedValueLocal,
                                     LocalTensor<uint32_t> sortedIndexLocal, uint32_t rowNum);
+    __aicore__ inline void PadConvertedInt16(LocalTensor<CONVERT_TYPE> xSortLocal, uint32_t rowNum);
+    __aicore__ inline void SortCompactBatches(LocalTensor<CONVERT_TYPE> xSortLocal,
+                                              LocalTensor<CONVERT_TYPE> sortedValueCast,
+                                              LocalTensor<uint32_t> sortedIndexLocal, uint32_t rowNum,
+                                              uint32_t outputStride);
+    __aicore__ inline void SelectScalarRows(LocalTensor<T> sortedValueLocal, LocalTensor<uint32_t> sortedIndexLocal,
+                                            LocalTensor<T> compactValue, LocalTensor<int64_t> compactIndex,
+                                            uint32_t rowNum, uint32_t outputStride, uint32_t outputK);
     __aicore__ inline void CopyKthToGm(uint64_t outputOffset, uint32_t rowNum);
     __aicore__ inline void ProcessSingleRound(uint32_t round);
 
@@ -250,6 +258,92 @@ __aicore__ inline void KthValueMergeSortOneCore<T, CONVERT_TYPE, isSort32SmallAx
 }
 
 template <typename T, typename CONVERT_TYPE, uint64_t isSort32SmallAxis, bool EnableMedian>
+__aicore__ inline void KthValueMergeSortOneCore<T, CONVERT_TYPE, isSort32SmallAxis, EnableMedian>::PadConvertedInt16(
+    LocalTensor<CONVERT_TYPE> xSortLocal, uint32_t rowNum)
+{
+    // Integer padding cannot represent infinity. Mark it after the exact
+    // conversion so it sorts after every real value, including INT16_MAX.
+    constexpr uint32_t vectorElems = Ops::Base::GetVRegSize() / sizeof(float);
+    uint32_t tailStart = numTileData_ / vectorElems * vectorElems;
+    uint32_t firstPadLane = numTileData_ - tailStart;
+    uint32_t tailElems = alignSize_ - tailStart;
+    uint32_t rowStride = alignSize_;
+    __ubuf__ float* castPtr = reinterpret_cast<__ubuf__ float*>(xSortLocal.GetPhyAddr());
+    __VEC_SCOPE__
+    {
+        Reg::RegTensor<float> infinity;
+        Reg::RegTensor<int32_t> lanes;
+        Reg::MaskReg valid = Reg::UpdateMask<float>(tailElems);
+        Reg::MaskReg paddingMask;
+        Reg::Arange(lanes, 0);
+        Reg::Compares<int32_t, CMPMODE::GE>(paddingMask, lanes, static_cast<int32_t>(firstPadLane), valid);
+        Reg::Duplicate(infinity, static_cast<float>(INFINITY));
+        for (uint16_t row = 0; row < static_cast<uint16_t>(rowNum); ++row) {
+            Reg::StoreAlign<float, Reg::StoreDist::DIST_NORM_B32>(castPtr + row * rowStride + tailStart, infinity,
+                                                                  paddingMask);
+        }
+    }
+}
+
+template <typename T, typename CONVERT_TYPE, uint64_t isSort32SmallAxis, bool EnableMedian>
+__aicore__ inline void KthValueMergeSortOneCore<T, CONVERT_TYPE, isSort32SmallAxis, EnableMedian>::SortCompactBatches(
+    LocalTensor<CONVERT_TYPE> xSortLocal, LocalTensor<CONVERT_TYPE> sortedValueCast,
+    LocalTensor<uint32_t> sortedIndexLocal, uint32_t rowNum, uint32_t outputStride)
+{
+    uint32_t sortRepeatTimes = alignSize_ / DEALING_SORT_NUM_ONCE;
+    LocalTensor<CONVERT_TYPE> sortedLocal = sortedLocalBuf_.Get<CONVERT_TYPE>();
+    LocalTensor<CONVERT_TYPE> sortTmp = sortTmpBuf_.Get<CONVERT_TYPE>();
+    for (uint32_t first = 0; first < rowNum; first += mergeBatchRows_) {
+        uint32_t rows = rowNum - first < mergeBatchRows_ ? rowNum - first : mergeBatchRows_;
+        Sort32(sortedLocal, xSortLocal[first * alignSize_], indexLocal_, sortRepeatTimes * rows);
+        PipeBarrier<PIPE_V>();
+        bool inPing = true;
+        uint32_t runCount = sortRepeatTimes;
+        for (uint32_t run = DEALING_SORT_NUM_ONCE; runCount > 1U; run *= MergeSortConstants::MERGE_LIST_MAX_NUM) {
+            for (uint32_t row = 0; row < rows; ++row) {
+                uint32_t offset = GetSortOffset<CONVERT_TYPE>(row * alignSize_);
+                if (inPing) {
+                    PingPongMergeSortCommon::MergeStage(sortTmp[offset], sortedLocal[offset], alignSize_, run,
+                                                        runCount);
+                } else {
+                    PingPongMergeSortCommon::MergeStage(sortedLocal[offset], sortTmp[offset], alignSize_, run,
+                                                        runCount);
+                }
+            }
+            PipeBarrier<PIPE_V>();
+            inPing = !inPing;
+            runCount = (runCount + MergeSortConstants::MERGE_LIST_MAX_NUM - 1U) /
+                       MergeSortConstants::MERGE_LIST_MAX_NUM;
+        }
+        LocalTensor<CONVERT_TYPE> proposal = inPing ? sortedLocal : sortTmp;
+        __ubuf__ uint32_t* packed = (__ubuf__ uint32_t*)proposal.GetPhyAddr();
+        __ubuf__ uint32_t* valueOut = (__ubuf__ uint32_t*)sortedValueCast.GetPhyAddr() + first * outputStride;
+        __ubuf__ uint32_t* indexOut = (__ubuf__ uint32_t*)sortedIndexLocal.GetPhyAddr() + first * outputStride;
+        // Each FP32 proposal stores the value followed by its original B32 index.
+        // Gather only k, keeping one result per row instead of extracting a Sort32 block.
+        constexpr uint32_t proposalWords = SORT_STRUCT_BYTES / sizeof(uint32_t);
+        constexpr uint32_t proposalIndexWord = 1U;
+        static_assert(KTH_INT16_MERGE_BATCH_ROWS <= Ops::Base::GetVRegSize() / sizeof(uint32_t));
+        uint32_t proposalStride = alignSize_ * proposalWords;
+        uint32_t selected = kthIndex_ * proposalWords;
+        __VEC_SCOPE__
+        {
+            Reg::RegTensor<uint32_t> lanes, srcIdx, values, indices;
+            Reg::MaskReg mask = Reg::UpdateMask<uint32_t>(rows);
+            Reg::Arange((Reg::RegTensor<int32_t>&)lanes, 0);
+            Reg::Muls(srcIdx, lanes, proposalStride, mask);
+            Reg::Adds(srcIdx, srcIdx, selected, mask);
+            Reg::Gather(values, packed, srcIdx, mask);
+            Reg::Adds(srcIdx, srcIdx, proposalIndexWord, mask);
+            Reg::Gather(indices, packed, srcIdx, mask);
+            Reg::StoreAlign(valueOut, values, mask);
+            Reg::StoreAlign(indexOut, indices, mask);
+        }
+        PipeBarrier<PIPE_V>();
+    }
+}
+
+template <typename T, typename CONVERT_TYPE, uint64_t isSort32SmallAxis, bool EnableMedian>
 __aicore__ inline void KthValueMergeSortOneCore<T, CONVERT_TYPE, isSort32SmallAxis, EnableMedian>::SortRows(
     LocalTensor<T> xLocal, LocalTensor<T> sortedValueLocal, LocalTensor<uint32_t> sortedIndexLocal, uint32_t rowNum)
 {
@@ -264,28 +358,7 @@ __aicore__ inline void KthValueMergeSortOneCore<T, CONVERT_TYPE, isSort32SmallAx
         sortedValueCast = xSortLocal;
         Cast(xSortLocal, xLocal, RoundMode::CAST_NONE, alignSize_ * rowNum);
         if constexpr (IsSameType<T, int16_t>::value) {
-            // Integer padding cannot represent infinity. Mark it after the exact
-            // conversion so it sorts after every real value, including INT16_MAX.
-            constexpr uint32_t vectorElems = Ops::Base::GetVRegSize() / sizeof(float);
-            uint32_t tailStart = numTileData_ / vectorElems * vectorElems;
-            uint32_t firstPadLane = numTileData_ - tailStart;
-            uint32_t tailElems = alignSize_ - tailStart;
-            uint32_t rowStride = alignSize_;
-            __ubuf__ float* castPtr = reinterpret_cast<__ubuf__ float*>(xSortLocal.GetPhyAddr());
-            __VEC_SCOPE__
-            {
-                Reg::RegTensor<float> infinity;
-                Reg::RegTensor<int32_t> lanes;
-                Reg::MaskReg valid = Reg::UpdateMask<float>(tailElems);
-                Reg::MaskReg paddingMask;
-                Reg::Arange(lanes, 0);
-                Reg::Compares<int32_t, CMPMODE::GE>(paddingMask, lanes, static_cast<int32_t>(firstPadLane), valid);
-                Reg::Duplicate(infinity, static_cast<float>(INFINITY));
-                for (uint16_t row = 0; row < static_cast<uint16_t>(rowNum); ++row) {
-                    Reg::StoreAlign<float, Reg::StoreDist::DIST_NORM_B32>(castPtr + row * rowStride + tailStart,
-                                                                          infinity, paddingMask);
-                }
-            }
+            PadConvertedInt16(xSortLocal, rowNum);
         }
     } else {
         xSortLocal = xLocal;
@@ -305,54 +378,7 @@ __aicore__ inline void KthValueMergeSortOneCore<T, CONVERT_TYPE, isSort32SmallAx
     uint32_t outputStride = compactExtract ? (mergeBatchRows_ > 1U ? 1U : DEALING_SORT_NUM_ONCE) : alignSize_;
     // Batch Sort32 and merge-level barriers, while each MergeStage remains confined to one row.
     if (compactExtract && mergeBatchRows_ > 1U) {
-        for (uint32_t first = 0; first < rowNum; first += mergeBatchRows_) {
-            uint32_t rows = rowNum - first < mergeBatchRows_ ? rowNum - first : mergeBatchRows_;
-            Sort32(sortedLocal, xSortLocal[first * alignSize_], indexLocal_, sortRepeatTimes * rows);
-            PipeBarrier<PIPE_V>();
-            bool inPing = true;
-            uint32_t runCount = sortRepeatTimes;
-            for (uint32_t run = DEALING_SORT_NUM_ONCE; runCount > 1U; run *= MergeSortConstants::MERGE_LIST_MAX_NUM) {
-                for (uint32_t row = 0; row < rows; ++row) {
-                    uint32_t offset = GetSortOffset<CONVERT_TYPE>(row * alignSize_);
-                    if (inPing) {
-                        PingPongMergeSortCommon::MergeStage(sortTmp[offset], sortedLocal[offset], alignSize_, run,
-                                                            runCount);
-                    } else {
-                        PingPongMergeSortCommon::MergeStage(sortedLocal[offset], sortTmp[offset], alignSize_, run,
-                                                            runCount);
-                    }
-                }
-                PipeBarrier<PIPE_V>();
-                inPing = !inPing;
-                runCount = (runCount + MergeSortConstants::MERGE_LIST_MAX_NUM - 1U) /
-                           MergeSortConstants::MERGE_LIST_MAX_NUM;
-            }
-            LocalTensor<CONVERT_TYPE> proposal = inPing ? sortedLocal : sortTmp;
-            __ubuf__ uint32_t* packed = (__ubuf__ uint32_t*)proposal.GetPhyAddr();
-            __ubuf__ uint32_t* valueOut = (__ubuf__ uint32_t*)sortedValueCast.GetPhyAddr() + first * outputStride;
-            __ubuf__ uint32_t* indexOut = (__ubuf__ uint32_t*)sortedIndexLocal.GetPhyAddr() + first * outputStride;
-            // Each FP32 proposal stores the value followed by its original B32 index.
-            // Gather only k, keeping one result per row instead of extracting a Sort32 block.
-            constexpr uint32_t proposalWords = SORT_STRUCT_BYTES / sizeof(uint32_t);
-            constexpr uint32_t proposalIndexWord = 1U;
-            static_assert(KTH_INT16_MERGE_BATCH_ROWS <= Ops::Base::GetVRegSize() / sizeof(uint32_t));
-            uint32_t proposalStride = alignSize_ * proposalWords;
-            uint32_t selected = kthIndex_ * proposalWords;
-            __VEC_SCOPE__
-            {
-                Reg::RegTensor<uint32_t> lanes, srcIdx, values, indices;
-                Reg::MaskReg mask = Reg::UpdateMask<uint32_t>(rows);
-                Reg::Arange((Reg::RegTensor<int32_t>&)lanes, 0);
-                Reg::Muls(srcIdx, lanes, proposalStride, mask);
-                Reg::Adds(srcIdx, srcIdx, selected, mask);
-                Reg::Gather(values, packed, srcIdx, mask);
-                Reg::Adds(srcIdx, srcIdx, proposalIndexWord, mask);
-                Reg::Gather(indices, packed, srcIdx, mask);
-                Reg::StoreAlign(valueOut, values, mask);
-                Reg::StoreAlign(indexOut, indices, mask);
-            }
-            PipeBarrier<PIPE_V>();
-        }
+        SortCompactBatches(xSortLocal, sortedValueCast, sortedIndexLocal, rowNum, outputStride);
     } else {
         for (uint32_t row = 0, offset = 0; row < rowNum; ++row, offset += alignSize_) {
             bool resultInPing = PingPongMergeSortCommon::SortToProposal(sortedLocal, sortTmp, xSortLocal[offset],
@@ -369,6 +395,33 @@ __aicore__ inline void KthValueMergeSortOneCore<T, CONVERT_TYPE, isSort32SmallAx
     FlipSignBit(sortedValueCast, 0, outputStride * rowNum);
     if constexpr (!IsSameType<T, CONVERT_TYPE>::value) {
         Cast(sortedValueLocal, sortedValueCast, RoundMode::CAST_RINT, outputStride * rowNum);
+    }
+}
+
+template <typename T, typename CONVERT_TYPE, uint64_t isSort32SmallAxis, bool EnableMedian>
+__aicore__ inline void KthValueMergeSortOneCore<T, CONVERT_TYPE, isSort32SmallAxis, EnableMedian>::SelectScalarRows(
+    LocalTensor<T> sortedValueLocal, LocalTensor<uint32_t> sortedIndexLocal, LocalTensor<T> compactValue,
+    LocalTensor<int64_t> compactIndex, uint32_t rowNum, uint32_t outputStride, uint32_t outputK)
+{
+    for (uint32_t row = 0; row < rowNum; ++row) {
+        uint32_t rowOffset = row * outputStride;
+        uint32_t selectedK = outputK;
+        if constexpr (EnableMedian && IS_MEDIAN_FLOAT_TYPE<T>) {
+#if KTH_VALUE_STATIC_MEDIAN_FAST_PATH
+            if (medianMode_ != MEDIAN_MODE_STATIC) {
+                uint32_t nonNanCount = CountNonNan(sortedValueLocal[rowOffset], numTileData_, sortTmpBuf_.Get<float>(),
+                                                   pipe_);
+                selectedK = ResolveMedianK(kthIndex_, numTileData_, nonNanCount, medianMode_);
+            }
+#else
+            uint32_t nonNanCount = CountNonNan(sortedValueLocal[rowOffset], numTileData_, sortTmpBuf_.Get<float>(),
+                                               pipe_);
+            selectedK = ResolveMedianK(kthIndex_, numTileData_, nonNanCount, medianMode_);
+#endif
+        }
+        uint32_t srcOffset = rowOffset + selectedK;
+        compactValue.SetValue(row, sortedValueLocal.GetValue(srcOffset));
+        compactIndex.SetValue(row, static_cast<int64_t>(sortedIndexLocal.GetValue(srcOffset)));
     }
 }
 
@@ -401,26 +454,7 @@ __aicore__ inline void KthValueMergeSortOneCore<T, CONVERT_TYPE, isSort32SmallAx
         LocalTensor<int16_t> targetValues = compactValue.template ReinterpretCast<int16_t>();
         GatherKthInt16(sourceValues, sortedIndexLocal, targetValues, compactIndex, rowNum, outputStride, outputK);
     } else {
-        for (uint32_t row = 0; row < rowNum; ++row) {
-            uint32_t rowOffset = row * outputStride;
-            uint32_t selectedK = outputK;
-            if constexpr (EnableMedian && IS_MEDIAN_FLOAT_TYPE<T>) {
-#if KTH_VALUE_STATIC_MEDIAN_FAST_PATH
-                if (medianMode_ != MEDIAN_MODE_STATIC) {
-                    uint32_t nonNanCount = CountNonNan(sortedValueLocal[rowOffset], numTileData_,
-                                                       sortTmpBuf_.Get<float>(), pipe_);
-                    selectedK = ResolveMedianK(kthIndex_, numTileData_, nonNanCount, medianMode_);
-                }
-#else
-                uint32_t nonNanCount = CountNonNan(sortedValueLocal[rowOffset], numTileData_, sortTmpBuf_.Get<float>(),
-                                                   pipe_);
-                selectedK = ResolveMedianK(kthIndex_, numTileData_, nonNanCount, medianMode_);
-#endif
-            }
-            uint32_t srcOffset = rowOffset + selectedK;
-            compactValue.SetValue(row, sortedValueLocal.GetValue(srcOffset));
-            compactIndex.SetValue(row, static_cast<int64_t>(sortedIndexLocal.GetValue(srcOffset)));
-        }
+        SelectScalarRows(sortedValueLocal, sortedIndexLocal, compactValue, compactIndex, rowNum, outputStride, outputK);
     }
     compactValueQueue_.EnQue<T>(compactValue);
     compactIndexQueue_.EnQue<int64_t>(compactIndex);

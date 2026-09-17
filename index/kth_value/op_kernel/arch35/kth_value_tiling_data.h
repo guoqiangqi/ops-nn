@@ -88,11 +88,11 @@ struct KthValueMergeOneCoreTilingData {
     uint32_t numTileDataSize;
     uint32_t unsortedDimParallel;
     uint32_t sortLoopTimes;
-    uint32_t keyParams0;
-    uint32_t keyParams1;
-    uint32_t keyParams2;
-    uint32_t keyParams3;
-    uint32_t keyParams4;
+    uint32_t keyParams0; // rows per UB batch (> 0)
+    uint32_t keyParams1; // input queue capacity in bytes
+    uint32_t keyParams2; // index queue capacity in bytes
+    uint32_t keyParams3; // Sort32-aligned axis length in elements
+    uint32_t keyParams4; // queue buffer count: 0/1 = single, 2 = double
     uint32_t medianMode;
 };
 
@@ -102,10 +102,10 @@ struct KthValueRadixOneCoreTilingData {
     int64_t unsortedDimNum;
     uint32_t numTileDataSize;
     uint32_t unsortedDimParallel;
-    uint32_t keyParams0;
-    uint32_t keyParams1;
-    uint32_t keyParams3;
-    uint32_t keyParams4;
+    uint32_t keyParams0; // input UB capacity in bytes
+    uint32_t keyParams1; // index UB capacity in bytes
+    uint32_t keyParams3; // queue buffer count: 2 = double, otherwise single
+    uint32_t keyParams4; // output rows per loop: 0 defaults to 1
     uint32_t tmpUbSize;
     uint32_t medianMode;
 };

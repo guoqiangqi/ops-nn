@@ -251,7 +251,7 @@ __simt_vf__ LAUNCH_BOUND(RADIX_SELECT_FIND_THREADS) __aicore__
         histogram[bucket] += 1UL;
     }
     // Match the SIMD path's inclusive cumulative histogram.
-    for (uint32_t bucket = 1; bucket < 256U; ++bucket) {
+    for (uint32_t bucket = 1; bucket < RadixSortCommon::RADIX_SORT_NUM; ++bucket) {
         histogram[bucket] += histogram[bucket - 1U];
     }
 }
@@ -262,7 +262,7 @@ __aicore__ inline uint32_t SelectCumulativeBucket(LocalTensor<uint64_t>& histogr
                                                   uint64_t& selectedCount)
 {
     uint32_t low = 0U;
-    uint32_t high = 256U;
+    uint32_t high = RadixSortCommon::RADIX_SORT_NUM;
     while (low < high) {
         uint32_t mid = low + (high - low) / 2U;
         if (histogram.GetValue(mid) <= leftK) {
@@ -272,7 +272,7 @@ __aicore__ inline uint32_t SelectCumulativeBucket(LocalTensor<uint64_t>& histogr
         }
     }
     selectedCount = 0U;
-    if (low < 256U) {
+    if (low < RadixSortCommon::RADIX_SORT_NUM) {
         uint64_t before = low == 0U ? 0U : histogram.GetValue(low - 1U);
         selectedCount = histogram.GetValue(low) - before;
         leftK -= before;
@@ -533,7 +533,6 @@ private:
     __aicore__ inline LocalTensor<UT> MakeSortKeys(LocalTensor<T>& input, uint32_t count);
     __aicore__ inline uint32_t CountNonNan(LocalTensor<T>& input, uint32_t count);
     __aicore__ inline int64_t FindFirstNan(LocalTensor<T>& input, uint32_t count);
-    __aicore__ inline void MapNanKeysToMax(LocalTensor<T>& input, LocalTensor<UT>& keys, uint32_t count);
     __aicore__ inline void LoadTile(int64_t offset, uint32_t count, LocalTensor<T>& input);
     __aicore__ inline void CountByte(int64_t rowOffset, int64_t sliceStart, int64_t sliceCount, uint32_t shift,
                                      UT prefixMask, UT prefixKey, LocalTensor<uint64_t>& histogram);
@@ -768,63 +767,6 @@ __aicore__ inline int64_t KthValueRadixSelect<T, UT, EnableMedian>::FindFirstNan
     return result.GetValue(0);
 }
 
-// Forces every NaN's radix key to the all-ones maximum so NaNs order strictly last in key space;
-// required because twiddled negative NaNs would otherwise land at the very bottom of the key range.
-template <typename T, typename UT, bool EnableMedian>
-__aicore__ inline void KthValueRadixSelect<T, UT, EnableMedian>::MapNanKeysToMax(LocalTensor<T>& input,
-                                                                                 LocalTensor<UT>& keys, uint32_t count)
-{
-    __ubuf__ T* inputPtr = reinterpret_cast<__ubuf__ T*>(input.GetPhyAddr());
-    __ubuf__ UT* keyPtr = reinterpret_cast<__ubuf__ UT*>(keys.GetPhyAddr());
-    if constexpr (IsSameType<float, T>::value) {
-        constexpr uint32_t FLOAT_VL = VF_LEN_B32;
-        uint16_t repeatTime = static_cast<uint16_t>(CeilDivision(count, FLOAT_VL));
-        uint32_t remaining = count;
-        __VEC_SCOPE__
-        {
-            Reg::RegTensor<float> value;
-            Reg::RegTensor<UT> key, maxKey, mappedKey;
-            Reg::MaskReg validMask, nanMask;
-            Reg::Duplicate(maxKey, static_cast<UT>(-1));
-            for (uint16_t i = 0; i < repeatTime; ++i) {
-                validMask = Reg::UpdateMask<float>(remaining);
-                Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(
-                    value, reinterpret_cast<__ubuf__ float*>(inputPtr) + i * FLOAT_VL);
-                Reg::Compare<float, CMPMODE::NE>(nanMask, value, value, validMask);
-                Reg::LoadAlign<UT, Reg::LoadDist::DIST_NORM>(key, keyPtr + i * FLOAT_VL);
-                Reg::Select(mappedKey, maxKey, key, nanMask);
-                Reg::StoreAlign<UT, Reg::StoreDist::DIST_NORM_B32>(keyPtr + i * FLOAT_VL, mappedKey, validMask);
-            }
-        }
-    } else {
-        // Detect FP16/BF16 NaNs directly from their 16-bit encoding. This keeps the mask and
-        // radix keys in the same 128-lane layout and avoids per-element scalar accesses.
-        constexpr uint32_t B16_VL = VF_LEN_B16;
-        constexpr uint16_t ABS_MASK = 0x7FFFU;
-        constexpr uint16_t INF_BITS = IsSameType<half, T>::value ? 0x7C00U : 0x7F80U;
-        uint16_t repeatTime = static_cast<uint16_t>(CeilDivision(count, B16_VL));
-        uint32_t remaining = count;
-        __VEC_SCOPE__
-        {
-            Reg::RegTensor<uint16_t> rawBits, absBits, absMask;
-            Reg::RegTensor<UT> key, maxKey, mappedKey;
-            Reg::MaskReg validMask, nanMask;
-            Reg::Duplicate(absMask, ABS_MASK);
-            Reg::Duplicate(maxKey, static_cast<UT>(-1));
-            for (uint16_t i = 0; i < repeatTime; ++i) {
-                validMask = Reg::UpdateMask<uint16_t>(remaining);
-                Reg::LoadAlign<uint16_t, Reg::LoadDist::DIST_NORM>(
-                    rawBits, reinterpret_cast<__ubuf__ uint16_t*>(inputPtr) + i * B16_VL);
-                Reg::And(absBits, rawBits, absMask, validMask);
-                Reg::Compares<uint16_t, CMPMODE::GT>(nanMask, absBits, INF_BITS, validMask);
-                Reg::LoadAlign<UT, Reg::LoadDist::DIST_NORM>(key, keyPtr + i * B16_VL);
-                Reg::Select(mappedKey, maxKey, key, nanMask);
-                Reg::StoreAlign<UT, Reg::StoreDist::DIST_NORM_B16>(keyPtr + i * B16_VL, mappedKey, validMask);
-            }
-        }
-    }
-}
-
 template <typename T, typename UT, bool EnableMedian>
 __aicore__ inline LocalTensor<UT> KthValueRadixSelect<T, UT, EnableMedian>::MakeSortKeys(LocalTensor<T>& input,
                                                                                          uint32_t count)
@@ -845,16 +787,13 @@ __aicore__ inline LocalTensor<UT> KthValueRadixSelect<T, UT, EnableMedian>::Make
     } else if constexpr (IsSameType<int64_t, T>::value) {
         TwiddleInB64<T, UT, 0>(input, keys, count);
     } else if constexpr (IsSameType<half, T>::value || IsSameType<bfloat16_t, T>::value) {
-        TwiddleInFp16<T, UT, 0>(input, keys, count);
+        // Canonicalize every NaN in the existing key-transform pass; preserve the original input.
+        TwiddleInFp16Impl<T, UT, 0, true>(input, keys, count);
     } else if constexpr (IsSameType<float, T>::value) {
-        TwiddleInFp32<T, UT, 0>(input, keys, count);
+        TwiddleInFp32Impl<T, UT, 0, true>(input, keys, count);
     } else {
         // Ascending unsigned integers already have lexicographically sortable bit patterns.
         keys = input.template ReinterpretCast<UT>();
-    }
-    if constexpr (EnableMedian &&
-                  (IsSameType<float, T>::value || IsSameType<half, T>::value || IsSameType<bfloat16_t, T>::value)) {
-        MapNanKeysToMax(input, keys, count);
     }
     return keys;
 }

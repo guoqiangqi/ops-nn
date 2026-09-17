@@ -31,6 +31,7 @@ public:
 
 private:
     __aicore__ inline void ParseTilingData();
+    __aicore__ inline uint32_t PrepareMedianRank(LocalTensor<T> xLocal);
     __aicore__ inline void CopyInputToUb(LocalTensor<T>& xLocal, int64_t row);
     __aicore__ inline void ProcessOneRow(int64_t row, uint32_t localOffset, LocalTensor<T>& compactValue,
                                          LocalTensor<int64_t>& compactIndex);
@@ -129,17 +130,8 @@ __aicore__ inline void KthValueRadixOneCore<T, EnableMedian>::CopyInputToUb(Loca
 }
 
 template <typename T, bool EnableMedian>
-__aicore__ inline void KthValueRadixOneCore<T, EnableMedian>::ProcessOneRow(int64_t row, uint32_t localOffset,
-                                                                            LocalTensor<T>& compactValue,
-                                                                            LocalTensor<int64_t>& compactIndex)
+__aicore__ inline uint32_t KthValueRadixOneCore<T, EnableMedian>::PrepareMedianRank(LocalTensor<T> xLocal)
 {
-    LocalTensor<T> xLocal = inQueueX_.AllocTensor<T>();
-    CopyInputToUb(xLocal, row);
-    inQueueX_.EnQue<T>(xLocal);
-    xLocal = inQueueX_.DeQue<T>();
-    LocalTensor<T> sortedValue = outValueQueue_.AllocTensor<T>();
-    LocalTensor<uint32_t> sortedIndex = outIndexQueue_.AllocTensor<uint32_t>();
-    LocalTensor<uint8_t> tmpUb = tmpUb_.Get<uint8_t>();
     uint32_t selectedK = kthIndex_;
     if constexpr (EnableMedian && IS_MEDIAN_FLOAT_TYPE<T>) {
 #if KTH_VALUE_STATIC_MEDIAN_FAST_PATH
@@ -156,6 +148,23 @@ __aicore__ inline void KthValueRadixOneCore<T, EnableMedian>::ProcessOneRow(int6
         selectedK = ResolveMedianK(kthIndex_, numTileData_, nonNanCount, medianMode_);
 #endif
     }
+
+    return selectedK;
+}
+
+template <typename T, bool EnableMedian>
+__aicore__ inline void KthValueRadixOneCore<T, EnableMedian>::ProcessOneRow(int64_t row, uint32_t localOffset,
+                                                                            LocalTensor<T>& compactValue,
+                                                                            LocalTensor<int64_t>& compactIndex)
+{
+    LocalTensor<T> xLocal = inQueueX_.AllocTensor<T>();
+    CopyInputToUb(xLocal, row);
+    inQueueX_.EnQue<T>(xLocal);
+    xLocal = inQueueX_.DeQue<T>();
+    LocalTensor<T> sortedValue = outValueQueue_.AllocTensor<T>();
+    LocalTensor<uint32_t> sortedIndex = outIndexQueue_.AllocTensor<uint32_t>();
+    LocalTensor<uint8_t> tmpUb = tmpUb_.Get<uint8_t>();
+    uint32_t selectedK = PrepareMedianRank(xLocal);
 
     bool hasNegativeZero = false;
     if constexpr (SignedZeroSortCommon::IS_FLOATING_POINT_V<T>) {

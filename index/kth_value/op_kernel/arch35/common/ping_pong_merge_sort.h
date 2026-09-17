@@ -48,7 +48,7 @@ __aicore__ inline void MergeStage(LocalTensor<T> dst, LocalTensor<T> src, uint32
                           static_cast<int32_t>(fullGroupCount));
     }
 
-    // Tail: 1-3 remaining runs that don't fill a full group of 4.
+    // Tail: 1-4 remaining runs; a fourth run can be shorter than queueLength.
     uint32_t tailOffset = fullGroupCount * groupSpan;
     uint32_t tailElements = totalElements - tailOffset;
     if (tailElements == 0U) {
