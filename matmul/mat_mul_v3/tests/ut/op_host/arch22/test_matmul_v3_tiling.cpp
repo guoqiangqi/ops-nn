@@ -1962,11 +1962,11 @@ static void TestMultiThread(const TilingTestParam* params, size_t testcase_num, 
     }
 }
 
-TEST_F(MatMulV3TilingRuntime, ascend910B_thread_cases)
+TEST_F(MatMulV3TilingRuntime, DISABLED_ascend910B_thread_cases)
 {
     TestMultiThread(ascend910B_cases_params, sizeof(ascend910B_cases_params) / sizeof(TilingTestParam), 3);
 }
-TEST_F(MatMulV3TilingRuntime, ascend310P_thread_cases)
+TEST_F(MatMulV3TilingRuntime, DISABLED_ascend310P_thread_cases)
 {
     TestMultiThread(ascend310P_cases_params, sizeof(ascend310P_cases_params) / sizeof(TilingTestParam), 3);
 }

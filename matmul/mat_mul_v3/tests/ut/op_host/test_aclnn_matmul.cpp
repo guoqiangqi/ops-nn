@@ -853,6 +853,24 @@ TEST_F(l2_matmul_test, ascend950_test_mm_3d_slice_k_small)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
+// 覆盖 matmul_util.cpp 公共 CheckShapeValid 的 isSlice && selfDims > DIMS_TWO 分支（行 188-190）
+// 使用 3D 非连续 self + 2D mat2，确保 IsSliceNonContiguous 返回 true 后进入 3D slice 路径
+TEST_F(l2_matmul_test, ascend950_test_mm_3d_slice_common_check_shape_valid)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::SetCubeCoreNum(32U);
+    // 3D K-slice: view [2, 4, 64], storage [2, 4, 128], K=64, fp16 -> K*dtype=128 bytes >= 32
+    // stride[0]=512 (> contiguous stride=256), stride[1]=128 (> contiguous stride=64), stride[2]=1
+    auto tensor_1_desc = TensorDesc({2, 4, 64}, ACL_FLOAT16, ACL_FORMAT_ND, {512, 128, 1}, 0, {1024}).ValueRange(-2, 2);
+    auto tensor_2_desc = TensorDesc({64, 8}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto out_tensor_desc = TensorDesc({8, 8}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
+    int8_t cube_math_type = KEEP_DTYPE;
+    auto ut = OP_API_UT(aclnnMatmul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
 TEST_F(l2_matmul_test, ascend950_test_bmm_transpose_scene1)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);

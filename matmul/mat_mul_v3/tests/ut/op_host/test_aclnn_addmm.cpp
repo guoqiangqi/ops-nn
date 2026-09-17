@@ -1589,3 +1589,99 @@ TEST_F(l2_addmm_test, addmm_910b_bf16_bf16_use_fp32_add_with_self_need_broadcast
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
+
+// 覆盖 matmul_util.cpp 公共 CheckShapeValid（MatmulCommonProcess 调用链，行 175-197 正常逻辑）
+// 950(DAV_3510) 上 mat1 为 2D 非连续 K-slice，IsSliceNonContiguous 返回 true，
+// isSlice=true 且 selfDims==2，验证公共 CheckShapeValid 的 2D slice 路径
+TEST_F(l2_addmm_test, addmm_950_fp16_2d_slice_mat1_common_shape_valid)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::SetCubeCoreNum(32U);
+    auto self = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    // mat1: view [16, 32], storage [16, 64], K-slice fp16 -> K*dtype=64 bytes >= 32
+    auto mat1 = TensorDesc({16, 32}, ACL_FLOAT16, ACL_FORMAT_ND, {64, 1}, 0, {1024}).ValueRange(0, 2);
+    auto mat2 = TensorDesc({32, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto out = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = KEEP_DTYPE;
+
+    auto ut = OP_API_UT(aclnnAddmm, INPUT(self, mat1, mat2, beta, alpha), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// 覆盖 CheckBroadcast 行 133-136：self 的 storage dim num < 1（shape={}），返回 ERR_PARAM_INVALID
+TEST_F(l2_addmm_test, addmm_empty_self_storage_0dim)
+{
+    auto self = TensorDesc({}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto mat1 = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto mat2 = TensorDesc({4, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto out = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
+
+    auto ut = OP_API_UT(aclnnAddmm, INPUT(self, mat1, mat2, beta, alpha), OUTPUT(out), cubeMathType);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// 覆盖 CheckMatmulWeightNz 行 413-416：mat1 dim != 2，返回 ERR_PARAM_INVALID
+TEST_F(l2_addmm_test, addmm_weight_nz_mat1_not_2d)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto self = TensorDesc({4, 4}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto mat1 = TensorDesc({4, 4, 4}, ACL_FLOAT16, ACL_FORMAT_ND); // 3D -> triggers line 413
+    auto mat2 = TensorDesc({4, 4}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
+    auto out = TensorDesc({4, 4}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
+
+    auto ut = OP_API_UT(aclnnAddmmWeightNz, INPUT(self, mat1, mat2, beta, alpha), OUTPUT(out), cubeMathType);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// 覆盖 ProcessEmptyTensor 行 503-509 与 AddmmMulEmptyProcess 行 203-227：
+// mat1 为空但 mat1×mat2 非空，经 WeightNz 路径执行 AddmmMulEmptyProcess
+TEST_F(l2_addmm_test, addmm_weight_nz_mat1_empty_matmul_nonempty)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto self = TensorDesc({4, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto mat1 = TensorDesc({4, 0}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto mat2 = TensorDesc({0, 4}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 0, 16, 16});
+    auto out = TensorDesc({4, 4}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
+
+    auto ut = OP_API_UT(aclnnAddmmWeightNz, INPUT(self, mat1, mat2, beta, alpha), OUTPUT(out), cubeMathType);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// 覆盖 MatmulMulProcess 行 295-300：beta=0 + alpha!=1.0，
+// 经 WeightNz 路径执行 MulsInplace/Muls 分支
+TEST_F(l2_addmm_test, addmm_weight_nz_beta0_alpha_neq1)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto self = TensorDesc({4, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto mat1 = TensorDesc({4, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto mat2 = TensorDesc({4, 4}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
+    auto out = TensorDesc({4, 4}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    auto beta = ScalarDesc(0.0f);
+    auto alpha = ScalarDesc(2.0f); // != 1.0 -> triggers MulsInplace/Muls
+    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
+
+    auto ut = OP_API_UT(aclnnAddmmWeightNz, INPUT(self, mat1, mat2, beta, alpha), OUTPUT(out), cubeMathType);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
