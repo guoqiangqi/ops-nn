@@ -4130,16 +4130,6 @@
   </tr>
    <tr>
     <td>optim</td>
-    <td><a href="../../optim/apply_adagrad_v2d/README.md">apply_adagrad_v2d</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>实现Adagrad V2优化器单步参数更新功能。</td>
-   </tr>
-   <tr>
-    <td>optim</td>
     <td><a href="../../optim/inplace_apply_adam_with_amsgrad/README.md">inplace_apply_adam_with_amsgrad</a></td>
     <td>✓</td>
     <td>✓</td>
