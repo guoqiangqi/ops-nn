@@ -1,17 +1,11 @@
-/*
- * Copyright (c) 2025 联通（广东）产业互联网有限公司.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the 'License').
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -36,12 +30,13 @@
 #include "kernel_ut_data_helper.h"
 #include "kernel_ut_data_executor.h"
 
-// The apt kernel entry is conditionally compiled: in UT mode (__CCE_UT_TEST__
-// / KERNELUT) it reads the tiling struct via memcpy instead of the device-only
-// GET_TILING_DATA_WITH_STRUCT macro. We do NOT include silu_mul_apt.cpp here:
-// AddOpTestCase compiles it as a separate OBJECT library, and we link against
-// the `silu_mul` symbol via the extern declaration below.
-#include "../../../op_kernel/arch35/silu_mul_tiling_struct.h"
+// The arch35 kernel entry (op_kernel/arch35/silu_mul.cpp) is conditionally
+// compiled: in UT mode (__CCE_UT_TEST__ / KERNELUT) it reads the tiling struct
+// via memcpy instead of the device-only GET_TILING_DATA_WITH_STRUCT macro. We
+// do NOT include arch35/silu_mul.cpp here: AddOpTestCase compiles it as a
+// separate OBJECT library, and we link against the `silu_mul` symbol via the
+// extern declaration below.
+#include "../../../../op_kernel/arch35/silu_mul_tiling_struct.h"
 
 using namespace std;
 
