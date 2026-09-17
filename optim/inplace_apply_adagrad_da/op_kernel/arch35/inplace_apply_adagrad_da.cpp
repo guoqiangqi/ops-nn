@@ -105,8 +105,7 @@ private:
         ReadGlobalStep(cpSc);
 
         // Compute derived scalar values
-        l1IsZero_ = (l1Val_ == 0.0f) ? 1 : 0;
-        l1T_ = (l1IsZero_) ? 0.0f : (l1Val_ * globalStepVal_);
+        l1T_ = (l1Val_ <= 0.0f) ? 0.0f : (l1Val_ * globalStepVal_);
         l2Tlr_ = l2Val_ * globalStepVal_ * lrVal_;
     }
 
@@ -437,7 +436,6 @@ private:
     float l1Val_ = 0.0f;
     float l2Val_ = 0.0f;
     float globalStepVal_ = 0.0f;
-    uint8_t l1IsZero_ = 0;
     float l1T_ = 0.0f;
     float l2Tlr_ = 0.0f;
 
