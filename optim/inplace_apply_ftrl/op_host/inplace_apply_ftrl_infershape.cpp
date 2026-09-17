@@ -31,7 +31,6 @@ static constexpr size_t LINEAR_INDEX = 2;
 
 static ge::graphStatus InferShape4InplaceApplyFtrl(gert::InferShapeContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do InplaceApplyFtrl InferShape.");
     const gert::Shape* varShape = context->GetInputShape(VAR_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
 

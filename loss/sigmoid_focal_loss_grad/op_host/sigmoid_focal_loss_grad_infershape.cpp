@@ -17,19 +17,9 @@
 
 #include "register/op_impl_registry.h"
 #include "op_common/op_host/infershape_elewise_util.h"
-#include "op_common/log/log.h"
 
 namespace ops {
 
-static ge::graphStatus InferShapeForSigmoidFocalLossGrad(gert::InferShapeContext* context)
-{
-    if (context == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-    OP_LOGD(context->GetNodeName(), "Begin to do SigmoidFocalLossGrad InferShape.");
-    return Ops::Base::InferShape4Elewise(context);
-}
-
-IMPL_OP_INFERSHAPE(SigmoidFocalLossGrad).InferShape(InferShapeForSigmoidFocalLossGrad);
+IMPL_OP_INFERSHAPE(SigmoidFocalLossGrad).InferShape(Ops::Base::InferShape4Elewise);
 
 } // namespace ops

@@ -19,7 +19,6 @@
 
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "register/op_impl_registry.h"
-#include "op_common/log/log.h"
 
 namespace ops {
 using namespace ge;
@@ -34,7 +33,6 @@ ge::graphStatus InferShapeForSigmoidFocalLoss(gert::InferShapeContext* context)
     if (context == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    OP_LOGD(context->GetNodeName(), "Begin to do SigmoidFocalLoss InferShape.");
     gert::Shape* yShape = context->GetOutputShape(kOutputYIndex);
     auto attrs = context->GetAttrs();
     if (yShape == nullptr || attrs == nullptr) {
