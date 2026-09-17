@@ -238,9 +238,8 @@ bool Conv2dBaseTiling::IsSmallKernelBlocked()
     if (flagInfo_.disContinuousFlag) {
         return true;
     }
-    // Not support weight UB, N-L0 mismatch, or C04.
-    if ((tilingData_.get_bUbNStep() > 0 && tilingData_.get_bUbKStep() > 0) ||
-        tilingData_.get_nL0() != tilingData_.get_nBL1() || flagInfo_.enableC04Flag) {
+    // Not support weight UB or C04.
+    if ((tilingData_.get_bUbNStep() > 0 && tilingData_.get_bUbKStep() > 0) || flagInfo_.enableC04Flag) {
         return true;
     }
 
