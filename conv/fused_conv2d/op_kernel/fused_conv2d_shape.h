@@ -370,20 +370,40 @@ struct KChoice {
     bool ok;
 };
 
-FC2D_GEOM_FN KChoice PickTileK(int k, int c0, int elemBytes, int cout, int totalM)
+FC2D_GEOM_FN KChoice PickTileK(int k, int c0, int elemBytes, int cout, int totalM, int weightBytes)
 {
     KChoice best;
     best.tileK = 0;
     best.mMax = 0;
     best.nTiles = 0;
     best.ok = false;
-    if (k <= 0 || c0 <= 0 || cout <= 0 || totalM <= 0) {
+    if (k <= 0 || c0 <= 0 || cout <= 0 || totalM <= 0 || weightBytes <= 0) {
         return best;
     }
     // L0C 的上限和 tileK 无关：align16(m) * align16(cout) <= 65,536 个 int32。
     const int mCapC = L0C_ELEMS / Align(cout, MMAD_M0);
+    // **L0B 的上限。** 这一条以前不在这里，后果是一整类形状被无谓拒掉：
+    // PickL0bChunks 要求折出来的每一段 chunkK 都是 tileK 的整数倍（img2col 的 K 偏移
+    // k0 = hc*chunkK + t*tileK 和 L0B 里的偏移必须对得上），而每一段又要装进 L0B。
+    // 于是 chunkK >= tileK 且 align16(cout)*chunkK*weightBytes <= L0B_BYTES，
+    //     => tileK <= ckMax = L0B_BYTES / (align16(cout) * weightBytes)
+    // 这条既必要也充分 —— 充分是因为 chunkK = tileK 永远合法（tileK 整除 k，所以
+    // c = k/tileK 是整数）。
+    //
+    // 不加这一条时的失败形态：M 很小的形状（比如 ci=192 的 36x14，m1Max=42、
+    // mRunMax=7）所有 tileK 都给出 nTiles=1，于是「并列取更大的 tileK」一路取到
+    // k 本身；那个 tileK 折不进 L0B，PickL0bChunks 必然失败，整个形状报 RJ_L0B ——
+    // 而同一个形状换个小一点的 tileK 是完全成立的。并列取大的**收益在 M 这么小的
+    // 时候是零**（img2col 的条数由 m*k/L0A一槽 定，和 tileK 无关），代价却是被拒。
+    //
+    // 对现有能过的形状这一行是空操作：能过 => PickL0bChunks 成功 => 存在
+    // chunkK >= tileK 装进 L0B => tileK <= ckMax => 这个 continue 不会触发。
+    const int ckMax = L0B_BYTES / (Align(cout, MMAD_M0) * weightBytes);
     for (int tk = c0; tk <= k; tk += c0) {
         if ((k % tk) != 0) {
+            continue;
+        }
+        if (tk > ckMax) {
             continue;
         }
         // L0A 一槽：align16(m) * tileK * elemBytes <= 32,768
@@ -888,8 +908,15 @@ FC2D_GEOM_FN int DeriveWith(const Params& p, int hb, int nwseg, int l1Budget, Ge
     const int mRunMax = (g.nwseg == 1) ? (hb * g.wo2) : g.wseg;
     const int kBlock1 = MaxI(g.c0, g.weightC0);
     const int kBlock2 = MaxI(g.midC0, g.weightC0);
-    const KChoice kc1 = PickTileK(g.k1, kBlock1, xBytes, p.cout1, g.m1Max);
-    const KChoice kc2 = PickTileK(g.k2, kBlock2, midBytes, p.cout2, mRunMax);
+    // 一段 K 最短就是 kBlock（K 的分形宽度），连它都装不进 L0B 的话没有任何 tileK
+    // 能成立。先在这里判掉，是为了把**真正的原因**报出来 —— 否则 PickTileK 的候选
+    // 集为空，报的是 RJ_TILE_K（「找不到 K 切分」），指向错误的方向。
+    if (Align(p.cout1, MMAD_M0) * kBlock1 * weightBytes > L0B_BYTES ||
+        Align(p.cout2, MMAD_M0) * kBlock2 * weightBytes > L0B_BYTES) {
+        return RJ_L0B;
+    }
+    const KChoice kc1 = PickTileK(g.k1, kBlock1, xBytes, p.cout1, g.m1Max, weightBytes);
+    const KChoice kc2 = PickTileK(g.k2, kBlock2, midBytes, p.cout2, mRunMax, weightBytes);
     if (!kc1.ok || !kc2.ok) {
         return RJ_TILE_K;
     }
