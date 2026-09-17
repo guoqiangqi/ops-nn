@@ -114,9 +114,6 @@
 - 输入张量var、accum、grad必须具有相同的形状和数据类型
 - 支持空Tensor
 - 支持的维度范围为0-8维
-- `update_slots`和`use_locking`为可选属性，默认值分别为`true`和`false`。
-- 支持动态shape；动态shape解析后仍须满足0-8维、var/accum/grad同shape，且lr为`[1]`标量Tensor。
-- ACLNN通路支持非连续输入，接口层会通过`AutoContiguous()`连续化；GE图通路仅接受ND格式。
 
 ## 调用说明
 
