@@ -104,3 +104,5 @@ __golden__ = {
 #   torchair 检出中仅有 GE IR 级自动生成绑定（auto_generated_ge_raw_ops.py），
 #   属 GE 图模式内部构造，非 torch.ops 直达通路，不构成 E2E 交付。
 # 【不存在】tf / onnx / caffe 通路：仓内无对应 framework 插件与端到端样例。
+# 上述三条通路的 golden 交付义务经用户批准的范围例外豁免，
+# 批准记录见 tests/scope-exception.md（2026-09-17）。
