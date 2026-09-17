@@ -17,7 +17,7 @@
 
 #include "error_util.h"
 #include "runtime/infer_shape_context.h"
-#include "runtime/runtime_tensor.h"
+#include "exe_graph/runtime/runtime_tensor.h"
 #include "util/shape_util.h"
 
 namespace Ops {
