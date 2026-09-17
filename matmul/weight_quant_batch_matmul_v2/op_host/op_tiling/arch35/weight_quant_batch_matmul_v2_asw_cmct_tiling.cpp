@@ -18,6 +18,7 @@
 #include <cerrno>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -599,6 +600,16 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAswCmct::SetTilingData()
     basicTiling.innerBatch = 1;
     tilingData_->batchDimAll = static_cast<uint32_t>(matmulInfoPtr_->batchY);
     tilingData_->batchX3 = static_cast<uint32_t>(matmulInfoPtr_->batchY3);
+    std::printf("[WQBMMV2-ASW tiling] m=%u n=%u k=%u batch=%u usedCoreNum=%u mL1=%u nL1=%u kL1=%u baseM=%u baseN=%u "
+                "baseK=%u mTailCnt=%u nTailCnt=%u l1BufferNum=%u l0cDB=%u l2CacheDisable=%d shiftValue=%u "
+                "hasBias=%d antiQuantType=%d transA=%d transB=%d\n",
+                basicTiling.m, basicTiling.n, basicTiling.k, tilingData_->batchDimAll, basicTiling.usedCoreNum,
+                basicTiling.mL1, basicTiling.nL1, basicTiling.kL1, basicTiling.baseM, basicTiling.baseN,
+                basicTiling.baseK, basicTiling.mTailCnt, basicTiling.nTailCnt,
+                static_cast<uint32_t>(basicTiling.l1BufferNum), static_cast<uint32_t>(basicTiling.l0cDB),
+                static_cast<int32_t>(basicTiling.l2CacheDisable), static_cast<uint32_t>(basicTiling.shiftValue),
+                matmulInfoPtr_->hasBias ? 1 : 0, static_cast<int32_t>(matmulInfoPtr_->antiQuantType),
+                matmulInfoPtr_->transA ? 1 : 0, matmulInfoPtr_->transB ? 1 : 0);
     return ge::GRAPH_SUCCESS;
 }
 

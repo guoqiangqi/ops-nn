@@ -14,6 +14,8 @@
  */
 #pragma once
 
+#include <cstdio>
+
 #include "matmul/common/op_host/math_util_nn.h"
 #include "matmul_base_tiling.h"
 #include "matmul_v3_common_advanced.h"
@@ -446,6 +448,13 @@ protected:
         tilingData.srcNdStride = sliceInfo.srcNdStride;
         tilingData.rowStride = sliceInfo.rowStride;
         tilingData.innerBatch = runInfo_.innerBatch;
+        std::printf("[MMV3 tiling] m=%u n=%u k=%u usedCoreNum=%u mL1=%u nL1=%u kL1=%u baseM=%u baseN=%u baseK=%u "
+                    "mTailCnt=%u nTailCnt=%u l1BufferNum=%u l0cDB=%u l2CacheDisable=%d stepM=%u stepN=%u\n",
+                    tilingData.m, tilingData.n, tilingData.k, tilingData.usedCoreNum, tilingData.mL1, tilingData.nL1,
+                    tilingData.kL1, tilingData.baseM, tilingData.baseN, tilingData.baseK, tilingData.mTailCnt,
+                    tilingData.nTailCnt, static_cast<uint32_t>(tilingData.l1BufferNum),
+                    static_cast<uint32_t>(tilingData.l0cDB), static_cast<int32_t>(tilingData.l2CacheDisable),
+                    static_cast<uint32_t>(runInfo_.stepM), static_cast<uint32_t>(runInfo_.stepN));
         return ge::GRAPH_SUCCESS;
     };
 
