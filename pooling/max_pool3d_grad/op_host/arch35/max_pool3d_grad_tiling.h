@@ -71,11 +71,7 @@ public:
     {}
 
     void DoBufferCalculate();
-
     int64_t isBigKernel = 0;
-
-protected:
-    bool IsMeetUBSize() override;
 
 private:
     Pool3DGradNCDHWInputInfo* inputData;

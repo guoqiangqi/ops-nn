@@ -3,9 +3,9 @@
  * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See
+ * LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -34,7 +34,6 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 {
     LocalTensor<TYPE_ARGMAX> argmaxLocal = argmaxBuff_.Get<TYPE_ARGMAX>();
     Duplicate(argmaxLocal, TYPE_ARGMAX(-1), argmaxBufferSize_ / sizeof(TYPE_ARGMAX));
-    PipeBarrier<PIPE_ALL>();
 
     const int64_t tileDHW = dArgmaxActual_ * hArgmaxActual_ * wArgmaxActual_;
     for (int64_t highIdx = 0; highIdx < highAxisActual_; ++highIdx) {
@@ -63,7 +62,6 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                     } else {
                         SplitKernelProcess(curkD, curkH, curkW, curInOffset, curOriginIndex, bufferOffset);
                     }
-                    PipeBarrier<PIPE_ALL>();
                 }
             }
         }
@@ -133,7 +131,6 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     extParams.dstStride = 0;
 
     DataCopyPad<TYPE_ORIG_X, PaddingMode::Compact>(xLocal, xGm_[offset], extParams, padExtParams);
-    PipeBarrier<PIPE_ALL>();
     inputQue_.EnQue(xLocal);
 }
 
@@ -153,7 +150,6 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     extParams.dstStride = 0;
 
     DataCopyPad(xLocal, xGm_[offset], extParams, padExtParams);
-    PipeBarrier<PIPE_ALL>();
     inputQue_.EnQue(xLocal);
 }
 
@@ -169,7 +165,6 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
         int64_t kernelOffset = curOriginIndex + d * hOutput_ * wOutput_;
         CopyInMultiRows(offset, curkW, curkH);
         ComputeSingleArgmax<true, false>(curkW * curkH, ((curkW > 0) ? curkW : 1), kernelOffset, bufferOffset);
-        PipeBarrier<PIPE_ALL>();
     }
 }
 
@@ -202,7 +197,6 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 
             CopyInMultiRows(inputOffset, curkW, curhFactor);
             ComputeSingleArgmax<true, false>(curkW * curhFactor, ((curkW > 0) ? curkW : 1), kernelOffset, bufferOffset);
-            PipeBarrier<PIPE_ALL>();
         }
     } else {
         const int64_t wFactor = maxCount_;
@@ -217,7 +211,6 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                     const int64_t curFactor = (wLoop == wLoops - 1) ? wTail : wFactor;
                     CopyInSingleRow(inputOffset, curFactor);
                     ComputeSingleArgmax<true, true>(curFactor, ((curkW > 0) ? curkW : 1), kernelOffset, bufferOffset);
-                    PipeBarrier<PIPE_ALL>();
                     inputOffset += curFactor;
                     kernelOffset += curFactor;
                 }
@@ -251,7 +244,6 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
         Reg::Duplicate(initResIndex, static_cast<int32_t>(initIndex));
         StoreOneElement<int32_t, int32_t>(argmaxAddr, initResIndex, pregOne, static_cast<uint32_t>(bufferOffset));
     }
-    PipeBarrier<PIPE_ALL>();
 }
 
 // ==================== ComputeSingleArgmax ====================
@@ -342,8 +334,6 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
             StoreOneElement<float, float>(maxValAddr, res, pregOne, 0);
         }
     }
-
-    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
     inputQue_.FreeTensor(xLocal);
 }
 

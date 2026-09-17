@@ -135,9 +135,7 @@ public:
     ge::graphStatus PostTiling(gert::TilingContext* context_, uint64_t key);
     Pool3DGradNCDHWSplitInfo& GetSplitData();
     Pool3DGradNCDHWBaseInfo& GetBaseData();
-
-protected:
-    virtual bool IsMeetUBSize() = 0;
+    void DoBufferCalculate();
 
 private:
     void DoUBTiling();
@@ -146,7 +144,6 @@ private:
     bool TrySplitAlignH();
     bool TrySplitAlignW();
     void SplitUnalignDHW();
-    bool IsMeetTargetCoreNum() const;
     void SearchBestTiling();
     void DynamicAdjustmentDWH();
     // D/H/W 三轴对齐二分切分公共实现: 对 axisInner 轴在 [1, CeilDiv(axisX/2, axisStride)] 内
