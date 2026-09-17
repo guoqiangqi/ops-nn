@@ -114,13 +114,15 @@ static void PadAndSqueezeGateSpace(const std::vector<std::vector<int64_t>> &rawI
 // 派发锚点 input_gates 的元素字节数（用于 rowBytes = H × sizeof(dtype) 的 32B 对齐判定）
 static int64_t DtypeElemBytes(ge::DataType dtype) { return (dtype == ge::DT_FLOAT) ? FP32_BYTES : FP16_BYTES; }
 
-// UB 单切分（P = perBufElems、alignOk = (H·sizeof(dtype)) % 32 == 0）：
-//   形态 A（H > P，或 !alignOk 且 B > 1）：单行 tile，axis=3、aI = min(H,P)、aO = ceil(H/aI)
-//   形态 B（H ≤ P 且 alignOk 且 B·H > P）：多行 tile，axis=2、aI = floor(P/H)、aO = ceil(B/aI)
-//   形态 C（B·H ≤ P 且 alignOk 或 B == 1）：全量单 tile，axis=0、aI = aO = 1
+// UB 单切分（P = perBufElems、paddedHidden = 32B 对齐填充后的 H 元素数）：
+//   形态 A（paddedHidden > P）：padded H 超出 UB → 单行 tile，axis=3、aI = min(H,P)、aO = ceil(H/aI)
+//   形态 B（paddedHidden ≤ P 且 B·paddedHidden > P）：多行 tile，axis=2、aI = min(floor(P/paddedHidden), ceil(B/coreNum))
+//   形态 C（B·paddedHidden ≤ P）：全量单 tile，axis=0、aI = aO = 1
+// 非 32B 对齐 H 由 kernel 侧行对齐填充（paddedHidden）处理，不再强制退化到形态 A
+// 形态 B 的 aI 上限 ceil(B/coreNum) 保证 totalTiles ≥ coreNum，充分利用多核并行
 // 产出的 axis 已是 RANK=4 maxBroShape 坐标系内的最终值
 static bool FindSplitAxis(const std::vector<int64_t> &maxBroShape, int64_t elemBytes, int64_t ubPerCore,
-                          SplitResult &out)
+                          int64_t paddedHidden, int64_t coreNum, SplitResult &out)
 {
     const int64_t perBufBytes = (ubPerCore / PHYS_NODES) & UB_ALIGN_MASK; // PHYS_NODES=5
     const int64_t perBufElems = perBufBytes / FP32_BYTES;
@@ -128,20 +130,26 @@ static bool FindSplitAxis(const std::vector<int64_t> &maxBroShape, int64_t elemB
         OP_LOGE("FindSplitAxis", "perBufElems(%ld) must be >= 1 (ubSize=%ld)", perBufElems, ubPerCore);
         return false;
     }
-    const int64_t batch = maxBroShape[2];                 // batch 维
-    const int64_t hidden = maxBroShape[3];                // hidden 维
-    const bool alignOk = ((hidden * elemBytes) % UB_ALIGN_BYTES) == 0; // rowBytes 32B 对齐判定
-    if (hidden > perBufElems || (!alignOk && batch > 1)) {
-        // 形态 A：沿 H 切 / 未对齐 H 退化，单行 tile（axis=3）
+    const int64_t batch = maxBroShape[2];   // batch 维
+    const int64_t hidden = maxBroShape[3];  // hidden 维（原始 H）
+    if (paddedHidden > perBufElems) {
+        // 形态 A：padded H 超出 UB → 沿 H 切，单行 tile（axis=3）
         out.axis = 3;
         out.aI = (hidden < perBufElems) ? hidden : perBufElems; // aI = min(H, P)
         out.aO = (hidden + out.aI - 1) / out.aI;                // 外轴 tile 数
         const int64_t rem = hidden % out.aI;
         out.aITail = (rem == 0) ? out.aI : rem; // 尾块
-    } else if (batch * hidden > perBufElems) {
+    } else if (batch * paddedHidden > perBufElems) {
         // 形态 B：沿 B 切、多行 tile（axis=2）
+        // aI 上限 1：UB 容量约束 floor(P/paddedHidden)
+        // aI 上限 2：多核利用率约束 ceil(B/coreNum)，保证 totalTiles ≥ coreNum
+        const int64_t aIUb = perBufElems / paddedHidden;             // floor(P/paddedHidden)
+        const int64_t aIMultiCore = (batch + coreNum - 1) / coreNum; // ceil(B/coreNum)
         out.axis = 2;
-        out.aI = perBufElems / hidden; // floor(P/H)，H ≤ P → ≥1
+        out.aI = (aIUb < aIMultiCore) ? aIUb : aIMultiCore; // min(UB约束, 多核约束)
+        if (out.aI < 1) {
+            out.aI = 1; // 防御：极小 batch 时 aI 至少 1
+        }
         out.aO = (batch + out.aI - 1) / out.aI;
         const int64_t rem = batch % out.aI;
         out.aITail = (rem == 0) ? out.aI : rem;
@@ -364,7 +372,7 @@ private:
 
         // 1) dtype 白名单 + 同 dtype 组合（派发锚点 input_gates）
         const ge::DataType dtype = gatesDesc->GetDataType();
-        dtype_ = dtype; // 缓存派发锚点 dtype（alignOk 判定 rowBytes 输入）
+        dtype_ = dtype; // 缓存派发锚点 dtype（paddedHidden 行对齐填充口径）
         if (thnn_fused_gru_cell::SUPPORTED_DTYPES.find(dtype) == thnn_fused_gru_cell::SUPPORTED_DTYPES.end()) {
             OP_LOGE(node, "dtype_not_supported: input_gates dtype(%d) not in {bfloat16, float16, float}",
                     static_cast<int>(dtype));
@@ -499,6 +507,7 @@ private:
         tiling->multicore.tilesMain = 0;
         tiling->multicore.coresTail = 0;
         tiling->perBufBytes = (static_cast<int64_t>(ubSize_) / PHYS_NODES) & thnn_fused_gru_cell::UB_ALIGN_MASK;
+        tiling->paddedHidden = 0;
         return ge::GRAPH_SUCCESS;
     }
 
@@ -511,9 +520,16 @@ private:
 
         const int64_t ubPerCore = static_cast<int64_t>(ubSize_);
 
-        // 1) 切分链：UB 切分（含 32B 对齐耦合约束）→ 多核切分
+        // 1) 切分链：UB 切分（行对齐填充）→ 多核切分
         const int64_t elemBytes = thnn_fused_gru_cell::DtypeElemBytes(dtype_);
-        if (!thnn_fused_gru_cell::FindSplitAxis(maxBroShape_, elemBytes, ubPerCore, tiling->split)) {
+        // paddedHidden：将 H 按 32B 对齐填充（T 字节口径），保证 UB 中每行 32B 对齐
+        // 同一 paddedHidden 元素数同时用于 T buffer 和 fp32 buffer（两者行均 32B 对齐）
+        const int64_t hidden = maxBroShape_[3];
+        const int64_t paddedHidden = ((hidden * elemBytes + thnn_fused_gru_cell::UB_ALIGN_BYTES - 1) /
+                                      thnn_fused_gru_cell::UB_ALIGN_BYTES) *
+                                     thnn_fused_gru_cell::UB_ALIGN_BYTES / elemBytes;
+        if (!thnn_fused_gru_cell::FindSplitAxis(maxBroShape_, elemBytes, ubPerCore, paddedHidden,
+                                                 static_cast<int64_t>(coreNum_), tiling->split)) {
             return ge::GRAPH_FAILED;
         }
         if (!thnn_fused_gru_cell::MultiCoreSplit(maxBroShape_, tiling->split, static_cast<int64_t>(coreNum_),
@@ -521,6 +537,7 @@ private:
             return ge::GRAPH_FAILED;
         }
         tiling->perBufBytes = (ubPerCore / PHYS_NODES) & thnn_fused_gru_cell::UB_ALIGN_MASK; // PHYS_NODES=5
+        tiling->paddedHidden = paddedHidden;
 
         // 2) rank / maxBroShape（左补 1 至 R=4：(1,1,B,H)）
         tiling->rank = rank_;
@@ -564,10 +581,10 @@ private:
     void LogTilingData(const ThnnFusedGruCellTilingDataRank4 *tiling)
     {
         OP_LOGI(ctx_->GetNodeName(),
-                "TilingData: perBufBytes=%ld rank=%ld biasFlags=%ld maxBroShape=%s "
+                "TilingData: perBufBytes=%ld paddedHidden=%ld rank=%ld biasFlags=%ld maxBroShape=%s "
                 "split(axis=%ld aI=%ld aO=%ld aITail=%ld) "
                 "multi(cores=%ld tiles=%ld main=%ld coreTail=%ld) numIn=%ld numOut=%ld",
-                tiling->perBufBytes, tiling->rank, tiling->biasFlags,
+                tiling->perBufBytes, tiling->paddedHidden, tiling->rank, tiling->biasFlags,
                 Arr2String(tiling->maxBroShape, THNN_FUSED_GRU_CELL_RANK_4).c_str(), tiling->split.axis,
                 tiling->split.aI, tiling->split.aO, tiling->split.aITail, tiling->multicore.numCores,
                 tiling->multicore.totalTiles, tiling->multicore.tilesMain, tiling->multicore.coresTail,

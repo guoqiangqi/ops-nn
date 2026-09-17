@@ -42,6 +42,7 @@ struct ThnnFusedGruCellTilingData {
     MultiCoreResult multicore; // 多核切分结果
     int64_t rank;              // 实际有效 rank（本算子恒 ≤ 2，左补 1 至 RANK）
     int64_t perBufBytes;       // 单 buffer 字节数 = (UB 可用 / PHYS_NODES) & ~31
+    int64_t paddedHidden;      // 32B 对齐填充后的 H（元素数）：UB 行 stride，保证 T 与 fp32 行均 32B 对齐
     int64_t maxBroShape[RANK]; // 门控计算元素空间 (1,1,B,H)，UB / 多核切分坐标系
     int64_t numInputs;         // 在位输入数 = 3 + popcount(biasFlags)
     int64_t numOutputs;        // 输出数 = 2（hy / storage）

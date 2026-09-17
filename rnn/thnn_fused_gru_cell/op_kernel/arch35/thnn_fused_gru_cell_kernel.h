@@ -194,19 +194,25 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::Init(GM_ADDR inputs[MAX_
     // 5) NDDMA 参数预计算（[RegBase-native] 五字段全初始化——loopLpSize / loopRpSize 不置 0 则随机值进硬件）
     const int64_t *dstShape = td->maxBroShape; // 目标 shape = 门控元素空间 (1,1,B,H)
     int64_t k = td->split.axis;                // 切分轴（Host 已随前补 1 右移至 RANK=4 坐标系）
+    int64_t kNd = RANK - 1 - k;                // 切分轴的 NDDMA 维号（nd=0 为最内维）
     nddmaDims_ = (RANK - k <= ND) ? (RANK - k) : ND;
     for (int inp = 0; inp < MAX_INPUT_SLOTS; inp++) {
         int64_t inner = 1;
         int64_t nd = 0;
-        for (int64_t d = RANK - 1; d >= k && nd < ND; d--) { // nd=0 ↔ 最内维
+        for (int64_t d = RANK - 1; d >= k && nd < ND; d--) {
             nddmaParams_[inp].loopInfo.loopSize[nd] = (d == k) ? 0 : dstShape[d];
             // 切分轴 loopSize 留 0，CopyInBrc 按本 tile aISeg 覆写
             nddmaParams_[inp].loopInfo.loopSrcStride[nd] = td->inputStrides[inp][d];
             // gates=3H 行距 / hx=H / bias batch 维=0 → 随路广播
-            nddmaParams_[inp].loopInfo.loopDstStride[nd] = inner; // UB 侧连续排布
+            nddmaParams_[inp].loopInfo.loopDstStride[nd] = inner;
             nddmaParams_[inp].loopInfo.loopLpSize[nd] = 0;        // 五字段全初始化
             nddmaParams_[inp].loopInfo.loopRpSize[nd] = 0;
-            inner *= (d == k) ? td->split.aI : dstShape[d];
+            // H 维度（nd=0）完成后，若存在 batch 维（kNd > 0），UB 行 stride 用 paddedHidden
+            if (nd == 0 && kNd > 0) {
+                inner = td->paddedHidden; // 32B 对齐行 stride
+            } else {
+                inner *= (d == k) ? td->split.aI : dstShape[d];
+            }
             nd++;
         }
         for (; nd < ND; nd++) { // 补齐剩余维度（loopSize=1 空转维）
@@ -242,9 +248,13 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::Process()
     GetCoreRange(AscendC::GetBlockIdx(), td_->multicore.tilesMain, td_->multicore.coresTail, start, end);
     // 空 Tensor 防御：totalTiles=0 → [0,0) 空区间，循环体不执行
 
-    int64_t innerCount = 1; // axis=3→1；axis=2→H；axis=0→B·H（单 tile 全量）
+    int64_t innerCount = 1; // axis=3→1；axis=2→paddedHidden；axis=0→B·paddedHidden（单 tile 全量）
     for (int64_t d = td_->split.axis + 1; d < RANK; d++) {
-        innerCount *= td_->maxBroShape[d];
+        if (d == RANK - 1) {
+            innerCount *= td_->paddedHidden; // H → paddedHidden（含 32B 对齐行填充）
+        } else {
+            innerCount *= td_->maxBroShape[d];
+        }
     }
 
     // 槽位别名
@@ -652,8 +662,13 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::CopyInBrc(const int64_t 
         if (nd == kNd) {
             params.loopInfo.loopSize[nd] = aISeg; // 切分轴按本 tile 长度覆写（末块 = aITail）
         }
-        params.loopInfo.loopDstStride[nd] = inner; // UB 侧紧凑排布
-        inner *= params.loopInfo.loopSize[nd];
+        params.loopInfo.loopDstStride[nd] = inner;
+        // H 维度（nd=0）完成后，若存在 batch 维（kNd > 0），UB 行 stride 用 paddedHidden
+        if (nd == 0 && kNd > 0) {
+            inner = td_->paddedHidden; // 32B 对齐行 stride
+        } else {
+            inner *= params.loopInfo.loopSize[nd];
+        }
     }
 
     static constexpr AscendC::NdDmaConfig cfg = {false, AscendC::NdDmaConfig::unsetPad, AscendC::NdDmaConfig::unsetPad,
@@ -678,47 +693,43 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::CopyInBrc(const int64_t 
 }
 
 // CopyOutOne — DataCopyPad 搬出（UB→GM），分段视图列偏移 colOff（hy=0；st 段 = stOff_[c]）
+// axis=3：单行 tile，UB 紧凑无填充 → Path 1（单块连续，blockLen 非对齐 OK）
+// axis<3：多行 tile，UB 行已 32B 对齐填充（paddedHidden stride）→ 2D DataCopyPad
+//   blockLen = H·sizeof(T)（实际数据，非 32B 对齐时框架自动补 dummy 并写 GM 时丢弃）
+//   srcStride = 0（UB 行 padding 与框架自动 padding 一致 → 无额外 gap）
 template <typename T, int64_t RANK>
 __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::CopyOutOne(const int64_t *coord, int outputIdx, int slot,
-                                                                   int64_t count, int64_t colOff)
+                                                                    int64_t count, int64_t colOff)
 {
     int64_t off = CalcOutputOffset(coord, td_->outputStrides[outputIdx], RANK) + colOff; // 元素个数
-    const int64_t rowStride = td_->outputStrides[outputIdx][RANK - 2];                  // 行 stride（元素）
-    const int64_t hidden = td_->maxBroShape[RANK - 1];
-    const int64_t rowElems = (td_->split.axis == RANK - 1) ? count : hidden; // k=3 单行段 / 其余全宽行
-    const int64_t tileRows = count / rowElems;
-    const int64_t rowBytes = rowElems * sizeof(T);
-    const bool rowContig = (rowStride == rowElems); // hy 恒真（stride H == 段宽 H）
+    const int64_t rowStride = td_->outputStrides[outputIdx][RANK - 2];                  // GM 行 stride（元素）
+    const int64_t hidden = td_->maxBroShape[RANK - 1];                                 // 实际 H
 
     AscendC::DataCopyExtParams extParams;
     extParams.rsv = 0; // 永远显式末尾补 0
-    if (rowContig || tileRows == 1) {
-        // 路径 1（单块连续）：UB 源 = buffer 基址（32B 对齐）；
-        // blockLen 有效字节不要求 32B 对齐（硬件只写有效字节）
+    if (td_->split.axis == RANK - 1) {
+        // axis=3：单行 tile（H 切分），UB 数据紧凑无填充
+        // blockLen = count·sizeof(T)（非 32B 对齐 OK，硬件只写有效字节）
         extParams.blockCount = 1;
         extParams.blockLen = (uint32_t)(count * sizeof(T));
         extParams.srcStride = 0;
         extParams.dstStride = 0;
         AscendC::DataCopyPad(gmOut_[outputIdx][off], buf_[slot].template Get<T>(), extParams);
-    } else if (rowBytes % AscendC::ONE_BLK_SIZE == 0) {
-        // 路径 2（多块 2D）：st 段多行 tile，行 32B 对齐 ⇒ UB 行连续即 32B 节距（srcStride=0）；
-        // GM 侧 gap = 行 stride 字节 − blockLen = (5H−H)·sizeof(T)（块尾→下一块块头）
-        // uint16 窄化防御：tileRows 超规格（异常大 UB + 极小 H）时 fail-fast 而非静默漏搬
+    } else {
+        // axis < 3：多行 tile，UB 行已 32B 对齐填充（paddedHidden 元素 stride）
+        // tileRows = count / paddedHidden（padded count 整除 paddedHidden）
+        // blockLen = H·sizeof(T)（实际数据/行，非 32B 对齐时框架自动 pad/discard）
+        // srcStride = 0（paddedHidden·sizeof(T) = ceil(H·sizeof(T)/32)·32 = 框架自动 pad 宽度 → 无额外 gap）
+        // dstStride = (rowStride − H)·sizeof(T)（GM 行间 gap；hy=0 连续 / st=4H·sizeof(T)）
+        const int64_t tileRows = count / td_->paddedHidden;
         ASCENDC_ASSERT(tileRows <= UINT16_MAX, {
             KERNEL_LOG(KERNEL_ERROR, "tileRows(%ld) exceeds uint16 blockCount limit", (long)tileRows);
         });
         extParams.blockCount = (uint16_t)tileRows;
-        extParams.blockLen = (uint32_t)rowBytes;
-        extParams.srcStride = 0;
-        extParams.dstStride = (rowStride - rowElems) * (int64_t)sizeof(T);
+        extParams.blockLen = (uint32_t)(hidden * sizeof(T));                        // 实际数据字节（非对齐 OK）
+        extParams.srcStride = 0;                                                    // UB 行 32B 填充，框架自动 pad
+        extParams.dstStride = (uint32_t)((rowStride - hidden) * (int64_t)sizeof(T)); // GM 行间 gap
         AscendC::DataCopyPad(gmOut_[outputIdx][off], buf_[slot].template Get<T>(), extParams);
-    } else {
-        // 路径 3（rowBytes 非 32B 对齐的多行 tile）：由 Host 切分耦合约束消除——kernel 侧不可达。
-        // 防御性 fail-fast（Host 违约时不静默写错 GM；[general] DataCopyPad UB 源起始地址必须
-        // 32B 对齐，逐行回退不可行）
-        ASCENDC_ASSERT(false, {
-            KERNEL_LOG(KERNEL_ERROR, "unaligned multi-row st tile (rowBytes=%ld) forbidden by tiling", (long)rowBytes);
-        });
     }
 }
 
