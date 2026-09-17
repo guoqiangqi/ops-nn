@@ -32,8 +32,8 @@
     $$
     gradInput=
     \begin{cases}
-    gradOutput,	\ if \ x > \lambda \\
-    gradOutput, \ if \ x <-\lambda \\
+    gradOutput, \ if \ x > λ \\
+    gradOutput, \ if \ x < -λ \\
     0, \ otherwise
     \end{cases}
     $$

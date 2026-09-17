@@ -29,7 +29,7 @@
     outRef[N][C][indices[N][C][i]] = self[N][C][i]
     $$
     
-    outRef, indices, and self are obtained by reshaping the last two axes into one axis, and then i∈[0,D*H *W).
+    outRef, indices, and self are obtained by reshaping the last two axes into one axis, and then `i∈[0,D*H *W)`.
 
 ## Prototype
 
