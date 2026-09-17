@@ -714,6 +714,10 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     BackwardCompute((__ubuf__ float*)yLocal.GetPhyAddr(),
                     (__ubuf__ T*)gradLocal.GetPhyAddr(),
                     (__ubuf__ INDEX_T*)argmaxLocal.GetPhyAddr());
+    // DataCopyScatter 的 UB 写对后续 in-place Cast 的可见性无隐式保证:
+    // 散射 store 未排空时 Cast 读到清零态 → 梯度丢失（a3deep 硅上复现）
+    // ——显式全管线栅栏
+    PipeBarrier<PIPE_ALL>();
 
     if constexpr (std::negation<std::is_same<T, float>>::value) {
         Cast(yLocal.ReinterpretCast<T>(), yLocal, RoundMode::CAST_RINT, calcCount);
