@@ -49,6 +49,21 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
           ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/util/insert_kernel_src.py 
           ${kernel_srcs} ${out_src_path} ${ASCEND_COMPUTE_UNIT}
       )
+      # aclnnExc 类型的算子(如 convolution_backward)在 op_api/ 中已有手写的 aclnn_*.cpp，
+      # OPS_ACLNN_GEN=0 不生成包装代码，但 OP_BUILD_TOOL 仍生成 .ini 和动态 shape JSON 配置。
+      # 这些配置生成在 ${ASCEND_AUTOGEN_PATH}/exc/ 目录下，而 ops_info 生成和运行时
+      # 查找路径为 ${ASCEND_AUTOGEN_PATH}/。将 exc/ 下的 .ini 和 .json 拷贝到主目录，
+      # 使运行时能找到动态 shape 配置(修复 EZ1013)，同时不产生符号冲突。
+      if("${prefix}" STREQUAL "aclnnExc" AND sub_dir)
+        file(GLOB exc_ini_files ${out_src_path}/*.ini)
+        foreach(ini_file ${exc_ini_files})
+          file(COPY ${ini_file} DESTINATION ${ASCEND_AUTOGEN_PATH})
+        endforeach()
+        file(GLOB exc_json_files ${out_src_path}/*.json)
+        foreach(json_file ${exc_json_files})
+          file(COPY ${json_file} DESTINATION ${ASCEND_AUTOGEN_PATH})
+        endforeach()
+      endif()
     endif()
   else()
     message(STATUS "No ${prefix} srcs, skip ${prefix}")
