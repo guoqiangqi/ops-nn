@@ -84,59 +84,12 @@ def _e8m0_numpy_dtype():
     return float8_e8m0
 
 
-def _classify_input_dtype(dtype):
-    name = str(dtype).lower()
-    if "bfloat16" in name or name == "bf16":
-        return "bf16"
-    if "float16" in name or name == "fp16":
-        return "fp16"
-    return None
-
-
-def _flatten(values):
-    if isinstance(values, (list, tuple)):
-        for value in values:
-            yield from _flatten(value)
-    else:
-        yield values
-
-
-def _resolve_input_dtype(arrays, input_dtypes=None, testcase_name=""):
-    array_dtypes = {
-        dtype
-        for dtype in (_classify_input_dtype(array.dtype) for array in arrays)
-        if dtype is not None
-    }
-    if len(array_dtypes) == 1:
-        return array_dtypes.pop()
-    if len(array_dtypes) > 1:
-        raise ValueError("cla_gate_quant inputs must have the same dtype")
-
-    declared_dtypes = {
-        dtype
-        for dtype in (
-            _classify_input_dtype(value) for value in _flatten(input_dtypes or ())
-        )
-        if dtype is not None
-    }
-    if len(declared_dtypes) == 1:
-        return declared_dtypes.pop()
-    if len(declared_dtypes) > 1:
-        raise ValueError("cla_gate_quant input_dtypes must be identical")
-
-    name_tokens = str(testcase_name).lower().replace("-", "_").split("_")
-    if "bfloat16" in name_tokens or "bf16" in name_tokens:
-        return "bf16"
-    if "float16" in name_tokens or "fp16" in name_tokens:
-        return "fp16"
-    raise ValueError(
-        "cannot recover the original FP16/BF16 dtype from promoted FP32 inputs"
-    )
-
-
-def _to_npu(array, device, input_dtype):
-    torch_dtype = torch.float16 if input_dtype == "fp16" else torch.bfloat16
-    return torch.from_numpy(array.astype(np.float32)).to(torch_dtype).to(device)
+def _to_npu(array, device):
+    if array.dtype == np.float16:
+        return torch.from_numpy(array).to(device)
+    # torch.from_numpy does not accept ml_dtypes.bfloat16. BF16 -> FP32 -> BF16
+    # is exact for every BF16 value, so this is lossless.
+    return torch.from_numpy(array.astype(np.float32)).to(torch.bfloat16).to(device)
 
 
 def _torch_uint8_bytes(tensor):
@@ -221,7 +174,6 @@ def cla_gate_quant_dual_npu_tensors(
     scale_alg=1,
     dst_type=36,
     round_mode="rint",
-    input_dtype=None,
 ):
     """Run the NPU small-op reference and return raw torch tensors.
 
@@ -237,13 +189,10 @@ def cla_gate_quant_dual_npu_tensors(
     device_id = _get_device_id()
     device = f"npu:{device_id}"
 
-    arrays = (global_out, local_out, global_gate_logits, local_gate_logits)
-    if input_dtype is None:
-        input_dtype = _resolve_input_dtype(arrays)
-    go = _to_npu(global_out, device, input_dtype)
-    lo = _to_npu(local_out, device, input_dtype)
-    gg = _to_npu(global_gate_logits, device, input_dtype)
-    lg = _to_npu(local_gate_logits, device, input_dtype)
+    go = _to_npu(global_out, device)
+    lo = _to_npu(local_out, device)
+    gg = _to_npu(global_gate_logits, device)
+    lg = _to_npu(local_gate_logits, device)
     if gg.dim() == go.dim():
         gg = gg.squeeze(-1)
         lg = lg.squeeze(-1)
@@ -289,7 +238,6 @@ def cla_gate_quant_dual_npu(
     dst_type=36,
     round_mode="rint",
     dual_axis_flag=False,
-    input_dtype=None,
 ):
     row_data, row_scale, col_data, col_scale = cla_gate_quant_dual_npu_tensors(
         global_out,
@@ -299,7 +247,6 @@ def cla_gate_quant_dual_npu(
         scale_alg=scale_alg,
         dst_type=dst_type,
         round_mode=round_mode,
-        input_dtype=input_dtype,
     )
 
     if dst_type in (35, 36):
@@ -352,12 +299,6 @@ def cla_gate_quant_npu_golden(
     if dst_type in (40, 41) and scale_alg != 0:
         raise ValueError("FP4 only supports scale_alg=0")
 
-    arrays = (global_out, local_out, global_gate_logits, local_gate_logits)
-    input_dtype = _resolve_input_dtype(
-        arrays,
-        input_dtypes=kwargs.get("input_dtypes"),
-        testcase_name=kwargs.get("testcase_name", ""),
-    )
     dual_axis_flag = bool(kwargs.get("dual_axis_flag", False))
     return cla_gate_quant_dual_npu(
         global_out,
@@ -368,7 +309,6 @@ def cla_gate_quant_npu_golden(
         dst_type=dst_type,
         round_mode=round_mode,
         dual_axis_flag=dual_axis_flag,
-        input_dtype=input_dtype,
     )
 
 

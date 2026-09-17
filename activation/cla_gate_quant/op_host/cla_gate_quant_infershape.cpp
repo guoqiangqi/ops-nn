@@ -11,10 +11,12 @@
 #include "op_common/log/log.h"
 #include "register/op_impl_registry.h"
 #include "util/math_util.h"
+#include "util/shape_util.h"
 
 namespace ops {
 constexpr int64_t ROW_BLOCK = 64;
 constexpr int64_t SCALE_LAST_DIM = 2;
+constexpr int64_t UNKNOWN_DIM = -1;
 // Attr order must match op_def:
 // dst_type(0), round_mode(1), scale_alg(2), inputAttnLayout(3), dual_axis_flag(4)
 constexpr int64_t INDEX_ATTR_DST_TYPE = 0;
@@ -32,6 +34,22 @@ ge::graphStatus InferShapeForClaGateQuant(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, rowScale);
     OP_CHECK_NULL_WITH_CONTEXT(context, colData);
     OP_CHECK_NULL_WITH_CONTEXT(context, colScale);
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const bool* dualAxisFlagPtr = attrs->GetAttrPointer<bool>(INDEX_ATTR_DUAL_AXIS_FLAG);
+    bool dualAxisFlag = dualAxisFlagPtr != nullptr ? *dualAxisFlagPtr : false;
+    if (Ops::Base::IsUnknownRank(*globalAttnShape)) {
+        Ops::Base::SetUnknownRank(*rowData);
+        Ops::Base::SetUnknownRank(*rowScale);
+        if (dualAxisFlag) {
+            Ops::Base::SetUnknownRank(*colData);
+            Ops::Base::SetUnknownRank(*colScale);
+        } else {
+            *colData = gert::Shape({0});
+            *colScale = gert::Shape({0});
+        }
+        return ge::GRAPH_SUCCESS;
+    }
     if (globalAttnShape->GetDimNum() != 3) {
         OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "global_attn",
                                      std::to_string(globalAttnShape->GetDimNum()).c_str(), "3");
@@ -40,25 +58,23 @@ ge::graphStatus InferShapeForClaGateQuant(gert::InferShapeContext* context)
     int64_t t = globalAttnShape->GetDim(0);
     int64_t n = globalAttnShape->GetDim(1);
     int64_t d = globalAttnShape->GetDim(2);
-    if (t <= 0 || n <= 0 || d <= 0) {
+    if (t == 0 || n == 0 || d == 0 || t < UNKNOWN_DIM || n < UNKNOWN_DIM || d < UNKNOWN_DIM) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "global_attn",
                                               Ops::Base::ToString(*globalAttnShape).c_str(),
-                                              "all dimensions must be positive");
+                                              "each dimension must be positive or -1");
         return ge::GRAPH_FAILED;
     }
-    auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const bool* dualAxisFlagPtr = attrs->GetAttrPointer<bool>(INDEX_ATTR_DUAL_AXIS_FLAG);
-    bool dualAxisFlag = dualAxisFlagPtr != nullptr ? *dualAxisFlagPtr : false;
-    int64_t k = n * d;
+    int64_t k = (n == UNKNOWN_DIM || d == UNKNOWN_DIM) ? UNKNOWN_DIM : n * d;
+    int64_t rowBlockNum = k == UNKNOWN_DIM ? UNKNOWN_DIM : Ops::Base::CeilDiv(k, ROW_BLOCK);
+    int64_t colBlockNum = t == UNKNOWN_DIM ? UNKNOWN_DIM : Ops::Base::CeilDiv(t, ROW_BLOCK);
     *rowData = gert::Shape({t, k});
-    *rowScale = gert::Shape({t, Ops::Base::CeilDiv(k, ROW_BLOCK), SCALE_LAST_DIM});
+    *rowScale = gert::Shape({t, rowBlockNum, SCALE_LAST_DIM});
     if (!dualAxisFlag) {
         *colData = gert::Shape({0});
         *colScale = gert::Shape({0});
     } else {
         *colData = gert::Shape({t, k});
-        *colScale = gert::Shape({Ops::Base::CeilDiv(t, ROW_BLOCK), k, SCALE_LAST_DIM});
+        *colScale = gert::Shape({colBlockNum, k, SCALE_LAST_DIM});
     }
     return ge::GRAPH_SUCCESS;
 }

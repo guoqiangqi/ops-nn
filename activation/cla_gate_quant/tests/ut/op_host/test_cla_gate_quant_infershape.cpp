@@ -14,8 +14,8 @@
  *
  * Covers:
  *   - InferShapeForClaGateQuant: dual-axis / single-axis, D=128 / D=256,
- *     row/col scale ceil-div rounding, T=1 boundary, error paths
- *     (rank != 3, non-positive dim, missing attrs).
+ *     row/col scale ceil-div rounding, dynamic dimensions/rank, T=1 boundary,
+ *     error paths (rank != 3, non-positive dim, missing attrs).
  *   - InferDataTypeForClaGateQuant: all four dst_type branches
  *     (35/36/40/41) plus the invalid dst_type error path.
  */
@@ -219,6 +219,88 @@ TEST_F(ClaGateQuantInferShapeTest, infershape_large_shape_rounding)
     EXPECT_EQ(DimsOf(context->GetOutputShape(1)), (std::vector<int64_t>{129, CeilDiv(k, ROW_BLOCK), SCALE_LAST_DIM}));
     EXPECT_EQ(DimsOf(context->GetOutputShape(2)), (std::vector<int64_t>{129, k}));
     EXPECT_EQ(DimsOf(context->GetOutputShape(3)), (std::vector<int64_t>{CeilDiv(129, ROW_BLOCK), k, SCALE_LAST_DIM}));
+}
+
+TEST_F(ClaGateQuantInferShapeTest, infershape_dual_axis_unknown_dims)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(OP_TYPE)->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::Shape globalAttn = {-1, -1, -1};
+    gert::Shape localAttn = {-1, -1, -1};
+    gert::Shape globalGate = {-1, -1};
+    gert::Shape localGate = {-1, -1};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .SetOpType(OP_TYPE)
+                      .NodeIoNum(4, 4)
+                      .IrInstanceNum({1, 1, 1, 1})
+                      .InputShapes({&globalAttn, &localAttn, &globalGate, &localGate})
+                      .NodeAttrs(MakeAttrs(35, "rint", 1, "TND", true))
+                      .Build();
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
+
+    EXPECT_EQ(DimsOf(context->GetOutputShape(0)), (std::vector<int64_t>{-1, -1}));
+    EXPECT_EQ(DimsOf(context->GetOutputShape(1)), (std::vector<int64_t>{-1, -1, SCALE_LAST_DIM}));
+    EXPECT_EQ(DimsOf(context->GetOutputShape(2)), (std::vector<int64_t>{-1, -1}));
+    EXPECT_EQ(DimsOf(context->GetOutputShape(3)), (std::vector<int64_t>{-1, -1, SCALE_LAST_DIM}));
+}
+
+TEST_F(ClaGateQuantInferShapeTest, infershape_single_axis_partially_unknown_dims)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(OP_TYPE)->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::Shape globalAttn = {-1, 16, 128};
+    gert::Shape localAttn = {-1, 16, 128};
+    gert::Shape globalGate = {-1, 16};
+    gert::Shape localGate = {-1, 16};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .SetOpType(OP_TYPE)
+                      .NodeIoNum(4, 4)
+                      .IrInstanceNum({1, 1, 1, 1})
+                      .InputShapes({&globalAttn, &localAttn, &globalGate, &localGate})
+                      .NodeAttrs(MakeAttrs(36, "rint", 0, "TND", false))
+                      .Build();
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
+
+    const int64_t k = 16 * 128;
+    EXPECT_EQ(DimsOf(context->GetOutputShape(0)), (std::vector<int64_t>{-1, k}));
+    EXPECT_EQ(DimsOf(context->GetOutputShape(1)), (std::vector<int64_t>{-1, CeilDiv(k, ROW_BLOCK), SCALE_LAST_DIM}));
+    EXPECT_EQ(DimsOf(context->GetOutputShape(2)), (std::vector<int64_t>{0}));
+    EXPECT_EQ(DimsOf(context->GetOutputShape(3)), (std::vector<int64_t>{0}));
+}
+
+TEST_F(ClaGateQuantInferShapeTest, infershape_unknown_rank)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(OP_TYPE)->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::Shape globalAttn = {-2};
+    gert::Shape localAttn = {-2};
+    gert::Shape globalGate = {-2};
+    gert::Shape localGate = {-2};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .SetOpType(OP_TYPE)
+                      .NodeIoNum(4, 4)
+                      .IrInstanceNum({1, 1, 1, 1})
+                      .InputShapes({&globalAttn, &localAttn, &globalGate, &localGate})
+                      .NodeAttrs(MakeAttrs(36, "rint", 0, "TND", true))
+                      .Build();
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
+
+    EXPECT_EQ(DimsOf(context->GetOutputShape(0)), (std::vector<int64_t>{-2}));
+    EXPECT_EQ(DimsOf(context->GetOutputShape(1)), (std::vector<int64_t>{-2}));
+    EXPECT_EQ(DimsOf(context->GetOutputShape(2)), (std::vector<int64_t>{-2}));
+    EXPECT_EQ(DimsOf(context->GetOutputShape(3)), (std::vector<int64_t>{-2}));
 }
 
 TEST_F(ClaGateQuantInferShapeTest, infershape_invalid_rank)
