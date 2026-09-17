@@ -75,11 +75,16 @@ void RepeatInterleaveTilingKernelNorm::CalcSimtMainCopyPartition()
         usedCoreNum_ = 1;
         formerCoreOutNum_ = 0;
         tailCoreOutNum_ = 0;
+        OP_LOGD(context_->GetNodeName(), "CalcSimtMainCopyPartition: empty output, single core idle run.");
         return;
     }
     formerCoreOutNum_ = CeilDiv(totalOutSize_, totalCoreNum_);
     usedCoreNum_ = CeilDiv(totalOutSize_, formerCoreOutNum_);
     tailCoreOutNum_ = totalOutSize_ - formerCoreOutNum_ * (usedCoreNum_ - 1);
+    OP_LOGD(context_->GetNodeName(),
+            "CalcSimtMainCopyPartition: totalOutSize %ld, totalCoreNum %ld, threadNum %ld, usedCoreNum %ld, "
+            "formerCoreOutNum %ld, tailCoreOutNum %ld.",
+            totalOutSize_, totalCoreNum_, threadNum_, usedCoreNum_, formerCoreOutNum_, tailCoreOutNum_);
 }
 
 void RepeatInterleaveTilingKernelNorm::CalcSimtScanPartition()
@@ -102,6 +107,9 @@ void RepeatInterleaveTilingKernelNorm::CalcSimtSmallMPartition()
                  (ubNeed + SIMT_UB_RESERVED <= simtUbSize);
     prefixInUb_ = fitUb ? 1 : 0;
     ubPrefixN_ = fitUb ? (inputShape_.GetDim(axis_) + 1) : 0;
+    OP_LOGD(context_->GetNodeName(),
+            "CalcSimtSmallMPartition: M %ld, warpNum %ld, ubNeed %ld, simtUbSize %ld, prefixInUb %ld.",
+            inputShape_.GetDim(axis_), warpNum, ubNeed, simtUbSize, prefixInUb_);
 }
 
 ge::graphStatus RepeatInterleaveTilingKernelNorm::DoSimtOpTiling()
@@ -130,6 +138,10 @@ ge::graphStatus RepeatInterleaveTilingKernelNorm::DoSimtOpTiling()
         xSpan += (inputShape_.GetDim(k) - 1) * xStrides_[k];
     }
     useInt64Idx_ = (totalOutSize_ > INT32_MAX_BOUND) || (xSpan > INT32_MAX_BOUND);
+    OP_LOGD(context_->GetNodeName(),
+            "DoSimtOpTiling: repeatAxisSize(M) %ld, totalRepeatSum(R) %ld, totalOutSize %ld, xSpan %ld, "
+            "useInt64Idx %d.",
+            inputShape_.GetDim(axis_), yShape_.GetDim(axis_), totalOutSize_, xSpan, static_cast<int>(useInt64Idx_));
     CalcSimtScanPartition();
     CalcSimtSmallMPartition();
     return ge::GRAPH_SUCCESS;
@@ -141,6 +153,8 @@ int64_t RepeatInterleaveTilingKernelNorm::CalcSimtWorkspaceUserSize()
     if (prefixInUb_ != 0) {
         // 小M快速路径: prefix 每核驻留 UB, GM 用户区仅 rowMap
         rowMapOffset_ = 0;
+        OP_LOGD(context_->GetNodeName(), "CalcSimtWorkspaceUserSize: smallM, rowMapSize %ld, userSize %ld.", rowMapSize,
+                rowMapSize);
         return rowMapSize;
     }
     // 大M路径: [partials: G*4B] [prefix: (M+1)*4B] [rowMap: R*4B], 均 32B 对齐
@@ -150,6 +164,9 @@ int64_t RepeatInterleaveTilingKernelNorm::CalcSimtWorkspaceUserSize()
     partialsOffset_ = 0;
     prefixOffset_ = partialsSize;
     rowMapOffset_ = partialsSize + prefixSize;
+    OP_LOGD(context_->GetNodeName(),
+            "CalcSimtWorkspaceUserSize: largeM, partialsSize %ld, prefixSize %ld, rowMapSize %ld, userSize %ld.",
+            partialsSize, prefixSize, rowMapSize, partialsSize + prefixSize + rowMapSize);
     return partialsSize + prefixSize + rowMapSize;
 }
 

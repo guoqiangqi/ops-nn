@@ -33,6 +33,8 @@ static constexpr int64_t INT32_MAX_LIM = 2147483647;
 bool RepeatInterleaveTilingKernelNorm::IsCapable()
 {
     isSimt_ = isView_ && rank_ >= 1 && rank_ <= REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM && !IsStrideContiguous();
+    OP_LOGD(context_->GetNodeName(), "IsCapable: isView %d, rank %ld, strideContiguous %d, isSimt %d.",
+            static_cast<int>(isView_), rank_, static_cast<int>(IsStrideContiguous()), static_cast<int>(isSimt_));
     return true;
 }
 
