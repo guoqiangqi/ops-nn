@@ -22,7 +22,7 @@ int64_t Product(at::IntArrayRef sizes, int64_t end)
     return result;
 }
 
-int64_t CheckGroups(const c10::optional<at::Tensor>& groupIndex, int64_t rows)
+int64_t CheckGroups(const c10::optional<at::Tensor>& groupIndex)
 {
     if (!groupIndex.has_value() || !groupIndex->defined()) {
         return 1;
@@ -30,16 +30,7 @@ int64_t CheckGroups(const c10::optional<at::Tensor>& groupIndex, int64_t rows)
     CheckNpu(*groupIndex, "group_index");
     TORCH_CHECK(groupIndex->scalar_type() == at::kLong && groupIndex->dim() == 1 && groupIndex->numel() > 0,
                 "group_index must be a non-empty 1D int64 tensor");
-    at::Tensor values = groupIndex->to(at::kCPU).contiguous();
-    const int64_t* data = values.data_ptr<int64_t>();
-    int64_t previous = 0;
-    for (int64_t i = 0; i < values.numel(); ++i) {
-        TORCH_CHECK(data[i] >= previous && data[i] <= rows,
-                    "group_index must contain non-decreasing cumulative endpoints in [0, T]");
-        previous = data[i];
-    }
-    TORCH_CHECK(previous == rows, "the last cumulative group_index value must equal T");
-    return values.numel();
+    return groupIndex->numel();
 }
 } // namespace
 
@@ -76,7 +67,7 @@ std::vector<at::Tensor> swiglu_group_dual_quant_backward(
                 "dst_type must be FLOAT8_E5M2(35) or FLOAT8_E4M3FN(36)");
 
     const int64_t totalRows = Product(x.sizes(), x.dim() - 1);
-    const int64_t groups = CheckGroups(groupIndex, totalRows);
+    const int64_t groups = CheckGroups(groupIndex);
     const bool hasGroup = groupIndex.has_value() && groupIndex->defined();
     const bool hasWeight = weight.has_value() && weight->defined();
     const bool hasYOrigin = yOrigin.has_value() && yOrigin->defined();
