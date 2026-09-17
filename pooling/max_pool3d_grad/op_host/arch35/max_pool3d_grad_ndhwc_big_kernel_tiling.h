@@ -12,7 +12,7 @@
  * \file max_pool3d_grad_ndhwc_big_kernel_tiling.h
  * \brief NDHWC big-kernel tiling template for MaxPool3DGrad (overlap scenarios).
  *
- * Splits the pooled (output) space along D/H/W so each core owns a tile whose
+ * Splits the input space (avg_pool3_d_grad 同款) along D/H/W so each core owns a tile whose
  * recomputed argmax stays in UB for the backward scatter; tiles beyond budget
  * escalate to finer splits, and shapes that never fit fall back to the SIMT
  * path. Small-kernel shapes (kv < 128) are rejected here.
@@ -41,7 +41,6 @@ private:
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus PostTiling() override;
     ge::graphStatus GetWorkspaceSize() override;
-    int64_t splitData2HwPlaneBytes(const Pool3DGradNDHWCSplitInfo& split) const;
     // 切分决策纯函数（IsCapable/DoOpTiling 同源调用，消除双算漂移）。
     // pTargetForce>0 时跳过默认启发式用给定值（升级循环用）。
     // 返回 false = 给定切分下 RF 预算仍超 UB（升级循环到顶，SIMT 回退）。

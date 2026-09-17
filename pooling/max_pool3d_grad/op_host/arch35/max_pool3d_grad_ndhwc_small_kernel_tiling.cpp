@@ -54,7 +54,8 @@ void MaxPool3DGradNDHWCTilingImpl::DoBufferCalculate()
         int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER;
         int64_t backwardSize = splitData.gradBufferSize + splitData.outputBufferSize;
         int64_t sharedSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
-        splitData.totalBufferSize = splitData.argmaxBufferSize + sharedSize;
+        // helpBuf: 大 kernel BackwardBase 常驻（与 big tiling TryPlaneSplit 预算同口径）
+        splitData.totalBufferSize = splitData.argmaxBufferSize + sharedSize + NDHWC_BIG_HELP_BUF_SIZE;
     } else {
         splitData.inputBufferSize = splitData.nOutputInner * dInputInner * hInputInner * wInputInner * cAligned *
                                     baseData.inputBytes;
@@ -139,17 +140,6 @@ void MaxPool3DGradNDHWCTilingImpl::SetTilingData(gert::TilingContext* context)
     tilingData->cOutputInner = splitData.cOutputInner;
     tilingData->cOutputTail = splitData.cOutputTail;
     tilingData->cOutputOuter = splitData.cOutputOuter;
-    // pooled 平面切分字段透传（D/H/W 三轴）
-    tilingData->isPlaneSplit = splitData.isPlaneSplit;
-    tilingData->pDOuter = splitData.pDOuter;
-    tilingData->pDInner = splitData.pDInner;
-    tilingData->pDTail = splitData.pDTail;
-    tilingData->pHOuter = splitData.pHOuter;
-    tilingData->pHInner = splitData.pHInner;
-    tilingData->pHTail = splitData.pHTail;
-    tilingData->pWOuter = splitData.pWOuter;
-    tilingData->pWInner = splitData.pWInner;
-    tilingData->pWTail = splitData.pWTail;
 
     int64_t kernelVolume = inputData->dKernel * inputData->hKernel * inputData->wKernel;
     // C 任意值可走 big kernel（cX > vReg/bytes 时 tiling 按 C 轴 tile），只看 kv

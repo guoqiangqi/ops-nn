@@ -78,21 +78,11 @@ struct Pool3DGradNDHWCSplitInfo {
     int64_t gradBufferSize{0};
     int64_t argmaxBufferSize{0};
     int64_t totalBufferSize{0};
-
-    // P0-39 M1: pooled-D 平面切分（窗口归属唯一：pooled o ∈ [tileStart, tileEnd)）
-    // isPlaneSplit=0 时其余 pD* 字段无效，走整平面现状路径
-    // M3: H/W 轴同构
-    int64_t isPlaneSplit{0};
-    int64_t pDOuter{1};
-    int64_t pDInner{0};
-    int64_t pDTail{0};
-    int64_t pHOuter{1};
-    int64_t pHInner{0};
-    int64_t pHTail{0};
-    int64_t pWOuter{1};
-    int64_t pWInner{0};
-    int64_t pWTail{0};
 };
+
+// NDHWC 大 kernel BackwardBase 的 helpBuf_ 常驻尺寸（pr_10550 同款,
+// 索引/掩码初始化缓冲; tiling 预算须含, 与 kernel 侧 HELP_BUFFER 一致）
+constexpr int64_t NDHWC_BIG_HELP_BUF_SIZE = 5120;
 
 class Pool3DGradNDHWCSmallKernelCommonTiling {
 public:

@@ -41,7 +41,7 @@ __global__ __aicore__ void max_pool3d_grad(GM_ADDR orig_x, GM_ADDR orig_y, GM_AD
     } else if (IS_SIMT == 0 && IS_CHANNEL_LAST == 1 && INDEX_DTYPE == TPL_INT32) {
         GET_TILING_DATA_WITH_STRUCT(Pool3DGradNDHWCTilingData, tilingData, tiling);
         MaxPool3DGradNDHWCNameSpace::MaxPool3DGradNDHWCBigKernel<DTYPE_ORIG_X, int32_t, IS_CHECK_RANGE> op;
-        op.Init(orig_x, orig_y, grads, y, workspace, tilingData);
+        op.Init(orig_x, orig_y, grads, y, tilingData);
         op.Process();
     } else if constexpr (IS_SIMT == 1 && INDEX_DTYPE == TPL_INT32 && IS_CHANNEL_LAST == 0 && USE_INT64_INDEX == 0) {
         REGISTER_TILING_FOR_TILINGKEY(
