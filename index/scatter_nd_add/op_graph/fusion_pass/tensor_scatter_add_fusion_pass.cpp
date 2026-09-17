@@ -32,7 +32,6 @@
 #include <set>
 
 using namespace ge;
-using namespace fe;
 using namespace fusion;
 
 namespace OPS {
