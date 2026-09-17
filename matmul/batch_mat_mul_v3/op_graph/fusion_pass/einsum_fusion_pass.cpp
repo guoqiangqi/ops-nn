@@ -123,7 +123,8 @@ GNode CreateTransposeNode(Graph* graphPtr, EsGraphBuilder& builder, const std::s
                               .Build();
         auto permConst = builder.CreateConst(perm, {static_cast<int64_t>(perm.size())});
         GNode permNode = *permConst.GetProducer();
-        AddEdgeAndUpdatePeerDesc(*graphPtr, permNode, 0, transNode, 1);
+        FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, permNode, 0, transNode, 1) != GRAPH_SUCCESS,
+                          OPS_LOG_W(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), );
         return transNode;
     }
     // TransposeD: perm is an attribute
@@ -278,7 +279,8 @@ GNode CreateReshapeNode(Graph* graphPtr, EsGraphBuilder& builder, const std::str
     std::vector<int32_t> dimsInt32(dims.begin(), dims.end());
     auto shapeConst = builder.CreateConst(dimsInt32, {static_cast<int64_t>(dimsInt32.size())});
     GNode shapeNode = *shapeConst.GetProducer();
-    AddEdgeAndUpdatePeerDesc(*graphPtr, shapeNode, 0, reshapeNode, 1);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, shapeNode, 0, reshapeNode, 1) != GRAPH_SUCCESS,
+                      OPS_LOG_W(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), );
     return reshapeNode;
 }
 
@@ -344,7 +346,8 @@ GNode CreateReduceSumNode(Graph* graphPtr, EsGraphBuilder& builder, const std::s
                                .Build();
         auto axesConst = builder.CreateConst(axes, {static_cast<int64_t>(axes.size())});
         GNode axesNode = *axesConst.GetProducer();
-        AddEdgeAndUpdatePeerDesc(*graphPtr, axesNode, 0, reduceNode, 1);
+        FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, axesNode, 0, reduceNode, 1) != GRAPH_SUCCESS,
+                          OPS_LOG_W(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), );
         return reduceNode;
     }
     // ReduceSumD: axes as attribute
@@ -443,8 +446,9 @@ GNode CreateGatherShapesNode(Graph* graphPtr, EsGraphBuilder& builder, const std
                     .InstanceDynamicInputNum("x", static_cast<int32_t>(inputs.size()))
                     .Build();
     for (size_t i = 0; i < inputs.size(); ++i) {
-        AddEdgeAndUpdatePeerDesc(*graphPtr, *inputs[i].GetProducer(), inputs[i].GetProducerOutIndex(), node,
-                                 static_cast<int32_t>(i));
+        FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *inputs[i].GetProducer(), inputs[i].GetProducerOutIndex(),
+                                                   node, static_cast<int32_t>(i)) != GRAPH_SUCCESS,
+                          OPS_LOG_W(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), );
     }
     return node;
 }
@@ -585,8 +589,10 @@ std::vector<PatternUniqPtr> EinsumPass::Patterns()
                                     es::CreateFrom(static_cast<int64_t>(0))},
                                })
                                .Build();
-        es::AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, einsumNode, 0);
-        es::AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, einsumNode, 1);
+        FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, einsumNode, 0) != GRAPH_SUCCESS,
+                          OPS_LOG_W(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), );
+        FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, einsumNode, 1) != GRAPH_SUCCESS,
+                          OPS_LOG_W(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), );
         auto output = es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(einsumNode, 0));
         auto graph = graphBuilder.BuildAndReset({output});
         auto pattern = std::make_unique<Pattern>(std::move(*graph));
@@ -610,7 +616,8 @@ std::vector<PatternUniqPtr> EinsumPass::Patterns()
                                     es::CreateFrom(static_cast<int64_t>(0))},
                                })
                                .Build();
-        es::AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, einsumNode, 0);
+        FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, einsumNode, 0) != GRAPH_SUCCESS,
+                          OPS_LOG_W(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), );
         auto output = es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(einsumNode, 0));
         auto graph = graphBuilder.BuildAndReset({output});
         auto pattern = std::make_unique<Pattern>(std::move(*graph));
@@ -993,13 +1000,15 @@ GraphUniqPtr EinsumPass::HandleABCDxAECD2ACEB(const std::vector<SubgraphInput>& 
     std::vector<int32_t> perm{0, 2, 1, 3};
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[1], supportL12btBf16_,
                                            perm);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans2Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans2Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetTransposeOutputDesc(trans2Node, perm);
 
     // Transpose input0: perm {0, 2, 1, 3}
     GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetTransposeOutputDesc(trans1Node, perm);
 
     // BatchMatMul(trans2, trans1) with adj_x1=false, adj_x2=true (swap input)
@@ -1044,7 +1053,8 @@ GraphUniqPtr EinsumPass::HandleABCDxADBE2ACBE(const std::vector<SubgraphInput>& 
     std::vector<int32_t> perm{0, 2, 1, 3};
     GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[1], supportL12btBf16_,
                                            perm);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans1Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans1Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetTransposeOutputDesc(trans1Node, perm);
 
     // BatchMatMul(input0, trans1, adj_x1=false, adj_x2=false)
@@ -1055,7 +1065,8 @@ GraphUniqPtr EinsumPass::HandleABCDxADBE2ACBE(const std::vector<SubgraphInput>& 
     // Transpose output: perm {0, 2, 1, 3} -> acbe
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, bmmNode, 0, trans2Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, bmmNode, 0, trans2Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetTransposeOutputDesc(trans2Node, perm);
 
     TensorDesc outputDesc;
@@ -1093,13 +1104,15 @@ GraphUniqPtr EinsumPass::HandleABCDxCDE2ABE(const std::vector<SubgraphInput>& su
     // Reshape input0: {a, b, c*d}
     std::vector<int64_t> reshape1Dims{x0Dims[0], x0Dims[1], GetDimMulValue(x0Dims[2], x0Dims[3])};
     GNode reshape1Node = CreateReshapeNode(graphPtr, builder, "reshape_1", inputInfo.isDynamic[0], reshape1Dims, 2, 3);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, reshape1Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, reshape1Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetReshapeOutputDesc(reshape1Node, reshape1Dims);
 
     // Reshape input1: {c*d, e}
     std::vector<int64_t> reshape2Dims{GetDimMulValue(x1Dims[0], x1Dims[1]), x1Dims[2]};
     GNode reshape2Node = CreateReshapeNode(graphPtr, builder, "reshape_2", inputInfo.isDynamic[1], reshape2Dims, 0, 1);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, reshape2Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, reshape2Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetReshapeOutputDesc(reshape2Node, reshape2Dims);
 
     // BatchMatMul(reshape1, reshape2, adj_x1=false, adj_x2=false)
@@ -1156,13 +1169,15 @@ GraphUniqPtr EinsumPass::HandleABCxABD2DC(const std::vector<SubgraphInput>& subg
     // Reshape input0: {a*b, c}
     std::vector<int64_t> reshape1Dims{GetDimMulValue(x0Dims[0], x0Dims[1]), x0Dims[2]};
     GNode reshape1Node = CreateReshapeNode(graphPtr, builder, "reshape_1", inputInfo.isDynamic[0], reshape1Dims, 0, 1);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, reshape1Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, reshape1Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetReshapeOutputDesc(reshape1Node, reshape1Dims);
 
     // Reshape input1: {a*b, d}
     std::vector<int64_t> reshape2Dims{GetDimMulValue(x1Dims[0], x1Dims[1]), x1Dims[2]};
     GNode reshape2Node = CreateReshapeNode(graphPtr, builder, "reshape_2", inputInfo.isDynamic[1], reshape2Dims, 0, 1);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, reshape2Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, reshape2Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetReshapeOutputDesc(reshape2Node, reshape2Dims);
 
     // MatMul(reshape2, reshape1, transpose_x1=true, transpose_x2=false) (swap input)
@@ -1206,13 +1221,15 @@ GraphUniqPtr EinsumPass::HandleDynamicABCxCDE2ABDE(const std::vector<SubgraphInp
     // Reshape input0: {a*b, c}
     std::vector<int64_t> reshape1Dims{GetDimMulValue(x0Dims[0], x0Dims[1]), x0Dims[2]};
     GNode reshape1Node = CreateReshapeNode(graphPtr, builder, "reshape_1", inputInfo.isDynamic[0], reshape1Dims, 0, 1);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, reshape1Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, reshape1Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetReshapeOutputDesc(reshape1Node, reshape1Dims);
 
     // Reshape input1: {c, d*e}
     std::vector<int64_t> reshape2Dims{x1Dims[0], GetDimMulValue(x1Dims[1], x1Dims[2])};
     GNode reshape2Node = CreateReshapeNode(graphPtr, builder, "reshape_2", inputInfo.isDynamic[1], reshape2Dims, 1, 2);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, reshape2Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, reshape2Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetReshapeOutputDesc(reshape2Node, reshape2Dims);
 
     // MatMul(reshape1, reshape2)
@@ -1243,8 +1260,10 @@ GraphUniqPtr EinsumPass::HandleDynamicABCxCDE2ABDE(const std::vector<SubgraphInp
                                   CreateFrom(static_cast<int64_t>(-1))},
                              })
                              .Build();
-    AddEdgeAndUpdatePeerDesc(*graphPtr, matmulNode, 0, reshape3Node, 0);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, gatherNode, 0, reshape3Node, 1);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, matmulNode, 0, reshape3Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, gatherNode, 0, reshape3Node, 1) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
 
     if (!CopyOtherAttrs(matchedNode, matmulNode, kPassName)) {
         return nullptr;
@@ -1282,13 +1301,15 @@ GraphUniqPtr EinsumPass::HandleDynamicABCxDEC2ABDE(const std::vector<SubgraphInp
     // Reshape input0: {a*b, c}
     std::vector<int64_t> reshape1Dims{GetDimMulValue(x0Dims[0], x0Dims[1]), x0Dims[2]};
     GNode reshape1Node = CreateReshapeNode(graphPtr, builder, "reshape_1", inputInfo.isDynamic[0], reshape1Dims, 0, 1);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, reshape1Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, reshape1Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetReshapeOutputDesc(reshape1Node, reshape1Dims);
 
     // Reshape input1: {d*e, c} (note: dec, so c is last)
     std::vector<int64_t> reshape2Dims{GetDimMulValue(x1Dims[0], x1Dims[1]), x1Dims[2]};
     GNode reshape2Node = CreateReshapeNode(graphPtr, builder, "reshape_2", inputInfo.isDynamic[1], reshape2Dims, 0, 1);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, reshape2Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, reshape2Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetReshapeOutputDesc(reshape2Node, reshape2Dims);
 
     // MatMul(reshape1, reshape2, transpose_x1=false, transpose_x2=true)
@@ -1319,8 +1340,10 @@ GraphUniqPtr EinsumPass::HandleDynamicABCxDEC2ABDE(const std::vector<SubgraphInp
                                   CreateFrom(static_cast<int64_t>(-1))},
                              })
                              .Build();
-    AddEdgeAndUpdatePeerDesc(*graphPtr, matmulNode, 0, reshape3Node, 0);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, gatherNode, 0, reshape3Node, 1);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, matmulNode, 0, reshape3Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, gatherNode, 0, reshape3Node, 1) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
 
     if (!CopyOtherAttrs(matchedNode, matmulNode, kPassName)) {
         return nullptr;
@@ -1358,13 +1381,15 @@ GraphUniqPtr EinsumPass::HandleDynamicABCxABDE2DEC(const std::vector<SubgraphInp
     // Reshape input0: {a*b, c}
     std::vector<int64_t> reshape1Dims{GetDimMulValue(x0Dims[0], x0Dims[1]), x0Dims[2]};
     GNode reshape1Node = CreateReshapeNode(graphPtr, builder, "reshape_1", inputInfo.isDynamic[0], reshape1Dims, 0, 1);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, reshape1Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, reshape1Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetReshapeOutputDesc(reshape1Node, reshape1Dims);
 
     // Reshape input1: flatten dim 0-1 -> [a*b, c, d] 3D
     std::vector<int64_t> reshape2Dims{GetDimMulValue(x1Dims[0], x1Dims[1]), x1Dims[2], x1Dims[3]};
     GNode reshape2Node = CreateReshapeNode(graphPtr, builder, "reshape_2", inputInfo.isDynamic[1], reshape2Dims, 0, 1);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, reshape2Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, reshape2Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetReshapeOutputDesc(reshape2Node, reshape2Dims);
 
     // Reshape input1 again: flatten dim 1-2 -> [a*b, c*d] 2D (only for dynamic shape)
@@ -1372,7 +1397,8 @@ GraphUniqPtr EinsumPass::HandleDynamicABCxABDE2DEC(const std::vector<SubgraphInp
     if (inputInfo.isDynamic[1]) {
         std::vector<int64_t> reshape3Dims{GetDimMulValue(x1Dims[0], x1Dims[1]), GetDimMulValue(x1Dims[2], x1Dims[3])};
         reshape3Node = CreateReshapeNode(graphPtr, builder, "reshape_3", true, reshape3Dims, 1, 2);
-        AddEdgeAndUpdatePeerDesc(*graphPtr, reshape2Node, 0, reshape3Node, 0);
+        FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, reshape2Node, 0, reshape3Node, 0) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
         SetReshapeOutputDesc(reshape3Node, reshape3Dims);
     }
 
@@ -1404,8 +1430,10 @@ GraphUniqPtr EinsumPass::HandleDynamicABCxABDE2DEC(const std::vector<SubgraphInp
                                   CreateFrom(static_cast<int64_t>(-1))},
                              })
                              .Build();
-    AddEdgeAndUpdatePeerDesc(*graphPtr, matmulNode, 0, reshape4Node, 0);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, gatherNode, 0, reshape4Node, 1);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, matmulNode, 0, reshape4Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, gatherNode, 0, reshape4Node, 1) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
 
     if (!CopyOtherAttrs(matchedNode, matmulNode, kPassName)) {
         return nullptr;
@@ -1444,13 +1472,15 @@ GraphUniqPtr EinsumPass::HandleABCDxAECD2ACBE(const std::vector<SubgraphInput>& 
     std::vector<int32_t> perm{0, 2, 1, 3};
     GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetTransposeOutputDesc(trans1Node, perm);
 
     // Transpose input1: perm {0, 2, 1, 3} -> aced
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[1], supportL12btBf16_,
                                            perm);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans2Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans2Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetTransposeOutputDesc(trans2Node, perm);
 
     // BatchMatMul(trans1, trans2, adj_x1=false, adj_x2=true)
@@ -1495,7 +1525,8 @@ GraphUniqPtr EinsumPass::HandleABCDxACBE2AECD(const std::vector<SubgraphInput>& 
     std::vector<int32_t> perm{0, 2, 1, 3};
     GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetTransposeOutputDesc(trans1Node, perm);
 
     // BatchMatMul(input1, trans1, adj_x1=true, adj_x2=false) (swap input)
@@ -1506,7 +1537,8 @@ GraphUniqPtr EinsumPass::HandleABCDxACBE2AECD(const std::vector<SubgraphInput>& 
     // Transpose output: perm {0, 2, 1, 3}
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, bmmNode, 0, trans2Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, bmmNode, 0, trans2Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetTransposeOutputDesc(trans2Node, perm);
 
     TensorDesc outputDesc;
@@ -1544,13 +1576,15 @@ GraphUniqPtr EinsumPass::HandleABCDxECD2ABE(const std::vector<SubgraphInput>& su
     // Reshape input0: {a, b, c*d}
     std::vector<int64_t> reshape1Dims{x0Dims[0], x0Dims[1], GetDimMulValue(x0Dims[2], x0Dims[3])};
     GNode reshape1Node = CreateReshapeNode(graphPtr, builder, "reshape_1", inputInfo.isDynamic[0], reshape1Dims, 2, 3);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, reshape1Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, reshape1Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetReshapeOutputDesc(reshape1Node, reshape1Dims);
 
     // Reshape input1: {e, c*d}
     std::vector<int64_t> reshape2Dims{x1Dims[0], GetDimMulValue(x1Dims[1], x1Dims[2])};
     GNode reshape2Node = CreateReshapeNode(graphPtr, builder, "reshape_2", inputInfo.isDynamic[1], reshape2Dims, 1, 2);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, reshape2Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, reshape2Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetReshapeOutputDesc(reshape2Node, reshape2Dims);
 
     // BatchMatMul(reshape1, reshape2, adj_x1=false, adj_x2=true)
@@ -1594,7 +1628,8 @@ GraphUniqPtr EinsumPass::HandleDynamicABCDxABE2ECD(const std::vector<SubgraphInp
     // Reshape input0: flatten dim 0-1 -> [a*b, c, d] 3D
     std::vector<int64_t> reshape1Dims{GetDimMulValue(x0Dims[0], x0Dims[1]), x0Dims[2], x0Dims[3]};
     GNode reshape1Node = CreateReshapeNode(graphPtr, builder, "reshape_1", inputInfo.isDynamic[0], reshape1Dims, 0, 1);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, reshape1Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, reshape1Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetReshapeOutputDesc(reshape1Node, reshape1Dims);
 
     // Reshape input0 again: flatten dim 1-2 -> [a*b, c*d] 2D (only for dynamic shape)
@@ -1602,14 +1637,16 @@ GraphUniqPtr EinsumPass::HandleDynamicABCDxABE2ECD(const std::vector<SubgraphInp
     if (inputInfo.isDynamic[0]) {
         std::vector<int64_t> reshape3Dims{GetDimMulValue(x0Dims[0], x0Dims[1]), GetDimMulValue(x0Dims[2], x0Dims[3])};
         reshape3Node = CreateReshapeNode(graphPtr, builder, "reshape_3", true, reshape3Dims, 1, 2);
-        AddEdgeAndUpdatePeerDesc(*graphPtr, reshape1Node, 0, reshape3Node, 0);
+        FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, reshape1Node, 0, reshape3Node, 0) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
         SetReshapeOutputDesc(reshape3Node, reshape3Dims);
     }
 
     // Reshape input1: flatten dim 0-1 -> [a*b, e] 2D
     std::vector<int64_t> reshape2Dims{GetDimMulValue(x1Dims[0], x1Dims[1]), x1Dims[2]};
     GNode reshape2Node = CreateReshapeNode(graphPtr, builder, "reshape_2", inputInfo.isDynamic[1], reshape2Dims, 0, 1);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, reshape2Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, reshape2Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetReshapeOutputDesc(reshape2Node, reshape2Dims);
 
     // MatMul(reshape2, reshape3, transpose_x1=true, transpose_x2=false) (swap input)
@@ -1640,8 +1677,10 @@ GraphUniqPtr EinsumPass::HandleDynamicABCDxABE2ECD(const std::vector<SubgraphInp
                                   CreateFrom(static_cast<int64_t>(-1))},
                              })
                              .Build();
-    AddEdgeAndUpdatePeerDesc(*graphPtr, matmulNode, 0, reshape4Node, 0);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, gatherNode, 0, reshape4Node, 1);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, matmulNode, 0, reshape4Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, gatherNode, 0, reshape4Node, 1) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
 
     if (!CopyOtherAttrs(matchedNode, matmulNode, kPassName)) {
         return nullptr;
@@ -1680,7 +1719,8 @@ GraphUniqPtr EinsumPass::HandleABCDxACBE2ADBE(const std::vector<SubgraphInput>& 
     std::vector<int32_t> perm{0, 2, 1, 3};
     GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[1], supportL12btBf16_,
                                            perm);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans1Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans1Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetTransposeOutputDesc(trans1Node, perm);
 
     // BatchMatMul(input0, trans1, adj_x1=true, adj_x2=false)
@@ -1691,7 +1731,8 @@ GraphUniqPtr EinsumPass::HandleABCDxACBE2ADBE(const std::vector<SubgraphInput>& 
     // Transpose output: perm {0, 2, 1, 3}
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, bmmNode, 0, trans2Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, bmmNode, 0, trans2Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetTransposeOutputDesc(trans2Node, perm);
 
     TensorDesc outputDesc;
@@ -1747,7 +1788,8 @@ GraphUniqPtr EinsumPass::HandleABCDxAEBD2AEBC(const std::vector<SubgraphInput>& 
     std::vector<int32_t> perm1{0, 2, 3, 1};
     GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[1], supportL12btBf16_,
                                            perm1);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans1Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans1Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetTransposeOutputDesc(trans1Node, perm1);
 
     // BatchMatMul(input0, trans1)
@@ -1759,7 +1801,8 @@ GraphUniqPtr EinsumPass::HandleABCDxAEBD2AEBC(const std::vector<SubgraphInput>& 
     std::vector<int32_t> perm2{0, 3, 1, 2};
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm2);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, bmmNode, 0, trans2Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, bmmNode, 0, trans2Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetTransposeOutputDesc(trans2Node, perm2);
 
     TensorDesc outputDesc;
@@ -1799,14 +1842,16 @@ GraphUniqPtr EinsumPass::HandleABCDxABCE2ACDE(const std::vector<SubgraphInput>& 
     std::vector<int32_t> perm1{0, 2, 3, 1};
     GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm1);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetTransposeOutputDesc(trans1Node, perm1);
 
     // Transpose input1: ABCE -> ACBE, perm {0, 2, 1, 3}
     std::vector<int32_t> perm2{0, 2, 1, 3};
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[1], supportL12btBf16_,
                                            perm2);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans2Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans2Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetTransposeOutputDesc(trans2Node, perm2);
 
     // BatchMatMul(trans1, trans2)
@@ -1878,7 +1923,8 @@ GraphUniqPtr EinsumPass::HandleABCDxCED2ABCE(const std::vector<SubgraphInput>& s
     std::vector<int32_t> perm1{0, 2, 1, 3};
     GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm1);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetTransposeOutputDesc(trans1Node, perm1);
 
     // BatchMatMul(trans1, input1, adj_x1=false, adj_x2=true)
@@ -1890,7 +1936,8 @@ GraphUniqPtr EinsumPass::HandleABCDxCED2ABCE(const std::vector<SubgraphInput>& s
     std::vector<int32_t> perm2{0, 2, 1, 3};
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm2);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, bmmNode, 0, trans2Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, bmmNode, 0, trans2Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetTransposeOutputDesc(trans2Node, perm2);
 
     TensorDesc outputDesc;
@@ -1930,14 +1977,16 @@ GraphUniqPtr EinsumPass::HandleABCDxEBCD2BCAE(const std::vector<SubgraphInput>& 
     std::vector<int32_t> perm1{1, 2, 0, 3};
     GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm1);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetTransposeOutputDesc(trans1Node, perm1);
 
     // Transpose input1: EBCD -> BCED, perm {1, 2, 0, 3}
     std::vector<int32_t> perm2{1, 2, 0, 3};
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[1], supportL12btBf16_,
                                            perm2);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans2Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans2Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetTransposeOutputDesc(trans2Node, perm2);
 
     // BatchMatMul(trans1, trans2, adj_x1=false, adj_x2=true)
@@ -1982,7 +2031,8 @@ GraphUniqPtr EinsumPass::HandleABCDxDABE2CABE(const std::vector<SubgraphInput>& 
     std::vector<int32_t> perm1{1, 2, 0, 3};
     GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[1], supportL12btBf16_,
                                            perm1);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans1Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans1Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetTransposeOutputDesc(trans1Node, perm1);
 
     // BatchMatMul(input0, trans1)
@@ -1994,7 +2044,8 @@ GraphUniqPtr EinsumPass::HandleABCDxDABE2CABE(const std::vector<SubgraphInput>& 
     std::vector<int32_t> perm2{2, 0, 1, 3};
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm2);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, bmmNode, 0, trans2Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, bmmNode, 0, trans2Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetTransposeOutputDesc(trans2Node, perm2);
 
     TensorDesc outputDesc;
@@ -2031,18 +2082,22 @@ GraphUniqPtr EinsumPass::HandleAxB2AB(const std::vector<SubgraphInput>& subgraph
 
     // Unsqueeze input0: axes {1} -> {a, 1}
     GNode unsqueeze1Node = CreateUnsqueezeNode(graphPtr, "unsqueeze_1", {1});
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, unsqueeze1Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, unsqueeze1Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetUnsqueezeOutputDesc(unsqueeze1Node, {1});
 
     // Unsqueeze input1: axes {0} -> {1, b}
     GNode unsqueeze2Node = CreateUnsqueezeNode(graphPtr, "unsqueeze_2", {0});
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, unsqueeze2Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, unsqueeze2Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetUnsqueezeOutputDesc(unsqueeze2Node, {0});
 
     // Mul(unsqueeze1, unsqueeze2)
     GNode mulNode = CreateMulNode(graphPtr, "mul");
-    AddEdgeAndUpdatePeerDesc(*graphPtr, unsqueeze1Node, 0, mulNode, 0);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, unsqueeze2Node, 0, mulNode, 1);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, unsqueeze1Node, 0, mulNode, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, unsqueeze2Node, 0, mulNode, 1) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
 
     TensorDesc outputDesc;
     FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
@@ -2077,25 +2132,29 @@ GraphUniqPtr EinsumPass::HandleABCDxAECD2EB(const std::vector<SubgraphInput>& su
     std::vector<int32_t> perm{1, 0, 2, 3};
     GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetTransposeOutputDesc(trans1Node, perm);
 
     // Transpose input1: AECD -> EACD, perm {1, 0, 2, 3}
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[1], supportL12btBf16_,
                                            perm);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans2Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans2Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetTransposeOutputDesc(trans2Node, perm);
 
     // Reshape trans1: {b, a*c*d}
     std::vector<int64_t> reshape1Dims{x0Dims[1], GetDimMulValue(GetDimMulValue(x0Dims[0], x0Dims[2]), x0Dims[3])};
     GNode reshape1Node = CreateReshapeNode(graphPtr, builder, "reshape_1", inputInfo.isDynamic[0], reshape1Dims, 1, 3);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, trans1Node, 0, reshape1Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, trans1Node, 0, reshape1Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetReshapeOutputDesc(reshape1Node, reshape1Dims);
 
     // Reshape trans2: {e, a*c*d}
     std::vector<int64_t> reshape2Dims{x1Dims[1], GetDimMulValue(GetDimMulValue(x1Dims[0], x1Dims[2]), x1Dims[3])};
     GNode reshape2Node = CreateReshapeNode(graphPtr, builder, "reshape_2", inputInfo.isDynamic[1], reshape2Dims, 1, 3);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, trans2Node, 0, reshape2Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, trans2Node, 0, reshape2Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetReshapeOutputDesc(reshape2Node, reshape2Dims);
 
     // MatMul(reshape2, reshape1, transpose_x1=false, transpose_x2=true) (swap input)
@@ -2136,13 +2195,15 @@ GraphUniqPtr EinsumPass::HandleDynamicABCDxEB2AECD(const std::vector<SubgraphInp
     std::vector<int32_t> perm{1, 0, 2, 3};
     GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetTransposeOutputDesc(trans1Node, perm);
 
     // Reshape trans1: {b, a*c*d}
     std::vector<int64_t> reshape1Dims{x0Dims[1], GetDimMulValue(GetDimMulValue(x0Dims[0], x0Dims[2]), x0Dims[3])};
     GNode reshape1Node = CreateReshapeNode(graphPtr, builder, "reshape_1", inputInfo.isDynamic[0], reshape1Dims, 1, 3);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, trans1Node, 0, reshape1Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, trans1Node, 0, reshape1Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetReshapeOutputDesc(reshape1Node, reshape1Dims);
 
     // MatMul(input1={e,b}, reshape1={b,a*c*d}) -> {e, a*c*d}
@@ -2172,13 +2233,16 @@ GraphUniqPtr EinsumPass::HandleDynamicABCDxEB2AECD(const std::vector<SubgraphInp
                                   CreateFrom(static_cast<int64_t>(-1))},
                              })
                              .Build();
-    AddEdgeAndUpdatePeerDesc(*graphPtr, matmulNode, 0, reshape2Node, 0);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, gatherNode, 0, reshape2Node, 1);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, matmulNode, 0, reshape2Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, gatherNode, 0, reshape2Node, 1) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
 
     // Transpose output: EACD -> AECD, perm {1, 0, 2, 3}
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, reshape2Node, 0, trans2Node, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, reshape2Node, 0, trans2Node, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetTransposeOutputDesc(trans2Node, perm);
 
     if (!CopyOtherAttrs(matchedNode, matmulNode, kPassName)) {
@@ -2596,7 +2660,8 @@ Status EinsumPass::TransposeInput(const std::vector<std::string>& inEquations, c
                                                   isDynamic, supportL12btBf16_, permList);
             GNode prevNode = (bmmInputNodes_[idx].empty()) ? *subgraphInputHolders_[idx].GetProducer() :
                                                              bmmInputNodes_[idx].back();
-            AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, transNode, 0);
+            FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, transNode, 0) != GRAPH_SUCCESS,
+                              OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return FAILED);
             std::vector<int64_t> transOutDims;
             transOutDims.reserve(permList.size());
             for (int32_t p : permList) {
@@ -2660,7 +2725,8 @@ Status EinsumPass::ReduceInput(const std::vector<std::string>& inEquations, cons
                                                supportL12btBf16_, axes, false);
         GNode prevNode = (bmmInputNodes_[idx].empty()) ? *subgraphInputHolders_[idx].GetProducer() :
                                                          bmmInputNodes_[idx].back();
-        AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, reduceNode, 0);
+        FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, reduceNode, 0) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return FAILED);
         std::vector<int64_t> reduceOutDims;
         for (size_t i = 0; i < dimNum; ++i) {
             if (std::find(axes.begin(), axes.end(), static_cast<int64_t>(i)) == axes.end()) {
@@ -2731,7 +2797,8 @@ Status EinsumPass::ReshapeInput(const std::vector<std::string>& inEquations, con
                                               isDynamic, newDims);
         GNode prevNode = (bmmInputNodes_[idx].empty()) ? *subgraphInputHolders_[idx].GetProducer() :
                                                          bmmInputNodes_[idx].back();
-        AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, reshapeNode, 0);
+        FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, reshapeNode, 0) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return FAILED);
         TensorDesc reshapeOutDesc(Shape(newDims), xDesc->GetFormat(), xDesc->GetDataType());
         reshapeOutDesc.SetOriginFormat(xDesc->GetFormat());
         reshapeOutDesc.SetOriginShape(Shape(newDims));
@@ -2874,7 +2941,8 @@ Status EinsumPass::ReshapeOutput(const GNode& matchedNode, std::string& curOutEq
     GNode reshapeNode = CreateReshapeNode(graphPtr_, *builder_, "reshape_out_" + std::to_string(reshapeSeq_++),
                                           isDynamic, bmmDims);
     GNode prevNode = bmmOutputNodes_.empty() ? batchmatmulNode_ : bmmOutputNodes_.back();
-    AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, reshapeNode, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, reshapeNode, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return FAILED);
 
     TensorDesc reshapeOutDesc(Shape(bmmDims), bmmDesc->GetFormat(), bmmDesc->GetDataType());
     reshapeOutDesc.SetOriginFormat(bmmDesc->GetFormat());
@@ -2938,7 +3006,8 @@ Status EinsumPass::TransposeOutput(const std::string& outEquation, const GNode& 
     GNode transNode = CreateTransposeNode(graphPtr_, *builder_, "transpose_out_" + std::to_string(transposeSeq_++),
                                           isDynamic, supportL12btBf16_, permList);
     GNode prevNode = bmmOutputNodes_.empty() ? batchmatmulNode_ : bmmOutputNodes_.back();
-    AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, transNode, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, transNode, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return FAILED);
 
     auto xDims = xDesc->GetShape().GetDims();
     std::vector<int64_t> transOutDims;
@@ -3195,7 +3264,8 @@ Status EinsumPass::CastNode(const GNode& matchedNode, const DataType& dtypeOut, 
     } else {
         prevNode = batchmatmulNode_;
     }
-    AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, castNode, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, castNode, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return FAILED);
 
     auto prevDesc = GetPrevOutputDesc(matchedNode, static_cast<size_t>(idx));
     auto prevDims = prevDesc->GetShape().GetDims();
@@ -3228,13 +3298,15 @@ Status EinsumPass::UnsqueezeInput(const GNode& matchedNode, std::vector<int64_t>
         GNode unsqueezeNode = CreateUnsqueezeNode(graphPtr_, "unsqueeze_" + std::to_string(unsqueezeSeq_++), dims);
         GNode prevNode = (bmmInputNodes_[idx].empty()) ? *subgraphInputHolders_[idx].GetProducer() :
                                                          bmmInputNodes_[idx].back();
-        AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, unsqueezeNode, 0);
+        FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, unsqueezeNode, 0) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return FAILED);
         unsqueezeNode.UpdateOutputDesc(0, unsqueezeOutDesc);
         bmmInputNodes_[idx].emplace_back(unsqueezeNode);
     } else {
         GNode unsqueezeNode = CreateUnsqueezeNode(graphPtr_, "unsqueeze_out_" + std::to_string(unsqueezeSeq_++), dims);
         GNode prevNode = bmmOutputNodes_.empty() ? batchmatmulNode_ : bmmOutputNodes_.back();
-        AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, unsqueezeNode, 0);
+        FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, unsqueezeNode, 0) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return FAILED);
         unsqueezeNode.UpdateOutputDesc(0, unsqueezeOutDesc);
         bmmOutputNodes_.emplace_back(unsqueezeNode);
     }
@@ -3255,7 +3327,8 @@ Status EinsumPass::PermuteInput(const GNode& matchedNode, const std::vector<int>
                                           supportL12btBf16_, permInt32);
     GNode prevNode = (bmmInputNodes_[idx].empty()) ? *subgraphInputHolders_[idx].GetProducer() :
                                                      bmmInputNodes_[idx].back();
-    AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, transNode, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, transNode, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return FAILED);
 
     auto xDims = xDesc->GetShape().GetDims();
     std::vector<int64_t> permOutDims;
@@ -3289,7 +3362,8 @@ Status EinsumPass::ReduceSumInput(const GNode& matchedNode, const std::vector<in
                                            dimsToSum, keepDims);
     GNode prevNode = (bmmInputNodes_[idx].empty()) ? *subgraphInputHolders_[idx].GetProducer() :
                                                      bmmInputNodes_[idx].back();
-    AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, reduceNode, 0);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, reduceNode, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return FAILED);
 
     auto reduceDesc = GetPrevOutputDesc(matchedNode, idx);
     auto reduceDims = reduceDesc->GetShape().GetDims();
@@ -3375,8 +3449,10 @@ Status EinsumPass::SumDimEmptyMul(const GNode& matchedNode, std::shared_ptr<Tens
     GNode rightNode = bmmInputNodes_[1].empty() ? *subgraphInputHolders_[1].GetProducer() : bmmInputNodes_[1].back();
 
     GNode mulNode = CreateMulNode(graphPtr_, "mul");
-    AddEdgeAndUpdatePeerDesc(*graphPtr_, leftNode, 0, mulNode, 0);
-    AddEdgeAndUpdatePeerDesc(*graphPtr_, rightNode, 0, mulNode, 1);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr_, leftNode, 0, mulNode, 0) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return FAILED);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr_, rightNode, 0, mulNode, 1) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return FAILED);
     SetMulOutputDesc(mulNode);
     batchmatmulNode_ = mulNode;
 
@@ -3415,8 +3491,10 @@ Status EinsumPass::InsertGatherShape(std::shared_ptr<OpDesc>& gatherShapesDesc,
                                                        bmmInputNodes_[0].back();
         GNode rightNode = (bmmInputNodes_[1].empty()) ? *subgraphInputHolders_[1].GetProducer() :
                                                         bmmInputNodes_[1].back();
-        AddEdgeAndUpdatePeerDesc(*graphPtr_, leftNode, 0, gatherNode, 0);
-        AddEdgeAndUpdatePeerDesc(*graphPtr_, rightNode, 0, gatherNode, 1);
+        FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr_, leftNode, 0, gatherNode, 0) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return FAILED);
+        FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr_, rightNode, 0, gatherNode, 1) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return FAILED);
         SetGatherShapesOutputDesc(gatherNode, axes.size());
         gathershapeNode_ = gatherNode;
     }
@@ -3447,7 +3525,8 @@ Status EinsumPass::PermuteReshapeInput(const GNode& matchedNode, const std::vect
                                                   static_cast<int32_t>(dim + size[dim] - 1));
             GNode prevNode = (bmmInputNodes_[idx].empty()) ? *subgraphInputHolders_[idx].GetProducer() :
                                                              bmmInputNodes_[idx].back();
-            AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, reshapeNode, 0);
+            FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, reshapeNode, 0) != GRAPH_SUCCESS,
+                              OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return FAILED);
             std::vector<int64_t> flatDims = xDims;
             if (flatDims.size() > static_cast<size_t>(dim) + size[dim] - 1) {
                 int64_t mulVal = 1;
@@ -3472,7 +3551,8 @@ Status EinsumPass::PermuteReshapeInput(const GNode& matchedNode, const std::vect
                                               static_cast<int32_t>(endDim));
         GNode prevNode = (bmmInputNodes_[idx].empty()) ? *subgraphInputHolders_[idx].GetProducer() :
                                                          bmmInputNodes_[idx].back();
-        AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, reshapeNode, 0);
+        FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, reshapeNode, 0) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return FAILED);
         SetReshapeOutputDesc(reshapeNode, reshapeDim);
         bmmInputNodes_[idx].emplace_back(reshapeNode);
     } else if (static_cast<int>(endDim) == 1) {
@@ -3614,7 +3694,8 @@ Status EinsumPass::ReshapePermuteInput(const GNode& matchedNode, std::shared_ptr
         GNode reshapeNode = CreateReshapeNode(graphPtr_, *builder_, "reshape_rp_" + std::to_string(reshapeSeq_++), true,
                                               outDim, 0, 2);
         GNode prevNode = bmmOutputNodes_.empty() ? batchmatmulNode_ : bmmOutputNodes_.back();
-        AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, reshapeNode, 0);
+        FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, reshapeNode, 0) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return FAILED);
         SetReshapeOutputDesc(reshapeNode, outDim);
         bmmOutputNodes_.emplace_back(reshapeNode);
     } else {
@@ -3634,8 +3715,10 @@ Status EinsumPass::ReshapePermuteInput(const GNode& matchedNode, std::shared_ptr
                                 })
                                 .Build();
         GNode prevNode = bmmOutputNodes_.empty() ? batchmatmulNode_ : bmmOutputNodes_.back();
-        AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, reshapeNode, 0);
-        AddEdgeAndUpdatePeerDesc(*graphPtr_, gathershapeNode_, 0, reshapeNode, 1);
+        FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, reshapeNode, 0) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return FAILED);
+        FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr_, gathershapeNode_, 0, reshapeNode, 1) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return FAILED);
         SetReshapeOutputDesc(reshapeNode, outDim);
         bmmOutputNodes_.emplace_back(reshapeNode);
 
@@ -3648,7 +3731,8 @@ Status EinsumPass::ReshapePermuteInput(const GNode& matchedNode, std::shared_ptr
         GNode transNode = CreateTransposeNode(graphPtr_, *builder_, "transpose_rp_" + std::to_string(transposeSeq_++),
                                               true, supportL12btBf16_, opermuteInt32);
         GNode prevNode2 = bmmOutputNodes_.back();
-        AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode2, 0, transNode, 0);
+        FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode2, 0, transNode, 0) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return FAILED);
         SetTransposeOutputDesc(transNode, opermuteInt32);
         bmmOutputNodes_.emplace_back(transNode);
     }
@@ -3722,7 +3806,8 @@ GraphUniqPtr EinsumPass::SplitOpInFuzzScene(const std::string& equation,
         FUSION_PASS_CHECK(inputProducer.GetOutputDesc(0, inputDesc) != GRAPH_SUCCESS,
                           OPS_LOG_E(kPassName.c_str(), "Failed to get passthrough input desc."), return nullptr);
         lastNode = CreateCastNode(graphPtr_, "identity_bridge_cast", inputDesc.GetDataType());
-        AddEdgeAndUpdatePeerDesc(*graphPtr_, inputProducer, 0, lastNode, 0);
+        FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr_, inputProducer, 0, lastNode, 0) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     }
     lastNode.UpdateOutputDesc(0, outputDesc);
 
@@ -3855,7 +3940,8 @@ GraphUniqPtr EinsumPass::SplitDynamicFuzzScene(const std::string& equation,
                 graphPtr_, localBuilder, "reshape_dyn_" + std::to_string(reshapeSeq_++), true, outDims,
                 static_cast<int32_t>(reshapeDim), static_cast<int32_t>(permIndex - 1));
             GNode prevNode = bmmOutputNodes_.empty() ? batchmatmulNode_ : bmmOutputNodes_.back();
-            AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, reshapeNode, 0);
+            FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, reshapeNode, 0) != GRAPH_SUCCESS,
+                              OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
             SetReshapeOutputDesc(reshapeNode, outDims);
             bmmOutputNodes_.emplace_back(reshapeNode);
         }
@@ -3877,7 +3963,8 @@ GraphUniqPtr EinsumPass::SplitDynamicFuzzScene(const std::string& equation,
         FUSION_PASS_CHECK(inputProducer.GetOutputDesc(0, inputDesc) != GRAPH_SUCCESS,
                           OPS_LOG_E(kPassName.c_str(), "Failed to get passthrough input desc."), return nullptr);
         lastNode = CreateCastNode(graphPtr_, "identity_bridge_cast", inputDesc.GetDataType());
-        AddEdgeAndUpdatePeerDesc(*graphPtr_, inputProducer, 0, lastNode, 0);
+        FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr_, inputProducer, 0, lastNode, 0) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     }
     TensorDesc outputDesc;
     FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
