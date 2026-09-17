@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <functional>
 #include <limits>
 #include <vector>
@@ -49,22 +50,22 @@ constexpr uint64_t MAX_GEOMETRY_TILE_COUNT = 4096UL;
 constexpr uint64_t LOW_WAVE_SEARCH_LIMIT = 4UL;
 // Throughput estimates are used only to compare candidate pipeline work.
 constexpr uint64_t CUBE_MACS_PER_CYCLE = 8192UL;
-constexpr double VF_ELEMENTS_PER_CYCLE = 96.0;
-constexpr double SCALAR_CYCLES_PER_INSTRUCTION = 1.0;
+constexpr float VF_ELEMENTS_PER_CYCLE = 96.0F;
+constexpr float SCALAR_CYCLES_PER_INSTRUCTION = 1.0F;
 // Completion latency and descriptor initiation are separate: extra buffers
 // can cover round-trip latency, but do not remove per-DMA submission work.
 // These estimates are sensitivity parameters, not documented ISA latencies.
-constexpr double DMA_START_CYCLES = 32.0;
-constexpr double K_STAGE_TRANSITION_CYCLES = 16.0;
-constexpr double N_TILE_TRANSITION_CYCLES = 1536.0;
-constexpr double L2_COMPLETION_LATENCY = 400.0;
-constexpr double HBM_COMPLETION_LATENCY = 800.0;
-constexpr double MMAD_LAUNCH_CYCLES = 32.0;
-constexpr double AIC_MTE2_BYTES_PER_CYCLE = 128.0;
-constexpr double FIXPIPE_BYTES_PER_CYCLE = 128.0;
-constexpr double MTE1_BYTES_PER_CYCLE = 256.0;
-constexpr double AIV_MTE2_BYTES_PER_CYCLE = 32.0;
-constexpr double AIV_MTE3_BYTES_PER_CYCLE = 128.0;
+constexpr float DMA_START_CYCLES = 32.0F;
+constexpr float K_STAGE_TRANSITION_CYCLES = 16.0F;
+constexpr float N_TILE_TRANSITION_CYCLES = 1536.0F;
+constexpr float L2_COMPLETION_LATENCY = 400.0F;
+constexpr float HBM_COMPLETION_LATENCY = 800.0F;
+constexpr float MMAD_LAUNCH_CYCLES = 32.0F;
+constexpr float AIC_MTE2_BYTES_PER_CYCLE = 128.0F;
+constexpr float FIXPIPE_BYTES_PER_CYCLE = 128.0F;
+constexpr float MTE1_BYTES_PER_CYCLE = 256.0F;
+constexpr float AIV_MTE2_BYTES_PER_CYCLE = 32.0F;
+constexpr float AIV_MTE3_BYTES_PER_CYCLE = 128.0F;
 constexpr uint64_t AIC_STEP_SCALAR_INSTRUCTIONS = 97UL;
 constexpr uint64_t AIC_STEP_OTHER_ISSUES = 17UL;
 constexpr uint64_t AIV_STAGE_SCALAR_INSTRUCTIONS = 152UL;
@@ -72,13 +73,8 @@ constexpr uint64_t AIV_SHORT_STAGE_SCALAR_INSTRUCTIONS = 150UL;
 constexpr uint64_t AIV_EMPTY_STAGE_SCALAR_INSTRUCTIONS = 19UL;
 constexpr uint64_t AIV_STAGE_OTHER_ISSUES = 17UL;
 constexpr uint64_t AIV_EMPTY_STAGE_OTHER_ISSUES = 2UL;
-constexpr double SCORE_EPS = 1e-9;
-constexpr double MODEL_CLOCK_MHZ = 1650.0;
-// PR and DT bandwidth assumptions provide conservative candidate comparisons.
-// These scores are neither DT measurements nor a scaling of measured PR time.
-constexpr double HBM_PR_BYTES_PER_CYCLE = 1.6e6 / MODEL_CLOCK_MHZ;
-constexpr double HBM_DT_BYTES_PER_CYCLE = 4.0e6 / MODEL_CLOCK_MHZ;
-constexpr double L2_BYTES_PER_CYCLE = 5.2e6 / MODEL_CLOCK_MHZ;
+// One FP32 ULP at the scale of the score is the comparison tolerance.
+// Capacity and work counters stay integral; only latency estimates use float.
 
 static uint64_t CeilDiv(uint64_t lhs, uint64_t rhs) { return rhs == 0UL ? 0UL : (lhs + rhs - 1UL) / rhs; }
 
@@ -90,9 +86,10 @@ static uint64_t FloorAlign(uint64_t value, uint64_t align) { return align == 0UL
 namespace optiling {
 using SwatTilingData = qbmmv4_tiling::QuantBatchMatmulV4WeightQuantMxSwatTilingData;
 
-WeightQuantMxSwatTilingSolver::WeightQuantMxSwatTilingSolver(uint64_t targetL1BufferNum, bool allowConservativeFallback)
+WeightQuantMxSwatTilingSolver::WeightQuantMxSwatTilingSolver(uint64_t targetL1BufferNum, bool allowConservativeFallback,
+                                                               uint64_t targetUbBufferNum)
     : configuredL1BufferNum_(targetL1BufferNum), l1BufferNum_(targetL1BufferNum),
-      allowConservativeFallback_(allowConservativeFallback)
+      configuredUbBufferNum_(targetUbBufferNum), allowConservativeFallback_(allowConservativeFallback)
 {}
 
 bool WeightQuantMxSwatTilingSolver::Solve(const WeightQuantMxSwatPlatformParam& platform,
@@ -106,6 +103,7 @@ bool WeightQuantMxSwatTilingSolver::Solve(const WeightQuantMxSwatPlatformParam& 
     hasBias_ = hasBias;
     weightNz_ = weightNz;
     biasDataSize_ = GetBiasDataSize(yDtype);
+    InitDataflowModel();
     Candidate selected;
     const bool foundBasicBlock = CalcBasicBlock(reason);
     if (foundBasicBlock) {
@@ -121,6 +119,7 @@ bool WeightQuantMxSwatTilingSolver::Solve(const WeightQuantMxSwatPlatformParam& 
             // collecting work proportional to the number of logical tiles.
             selected.info = runInfo_;
             selected.buffers = l1BufferNum_;
+            selected.ubBuffers = ubBufferNum_;
             selected.valid = true;
         }
     }
@@ -130,8 +129,30 @@ bool WeightQuantMxSwatTilingSolver::Solve(const WeightQuantMxSwatPlatformParam& 
     }
     runInfo_ = selected.info;
     l1BufferNum_ = selected.buffers;
+    ubBufferNum_ = selected.ubBuffers;
     BuildTilingData(groupSize, hasBias, hasX1Scale, hasX2Scale, weightNz, yDtype, tilingData);
     return true;
+}
+
+void WeightQuantMxSwatTilingSolver::InitDataflowModel()
+{
+    // Platform rates are bytes/core/cycle in the SDK, accumulated over AICs.
+    // The generic fallback matches the platform reader, without inferring a SKU.
+    model_.hbmBytesPerCycle = platform_.hbmBytesPerCycle > 0.0F ? static_cast<float>(platform_.hbmBytesPerCycle) : platform_.aicNum * 31.0F;
+    model_.l2BytesPerCycle = platform_.l2BytesPerCycle > 0.0F ? static_cast<float>(platform_.l2BytesPerCycle) : platform_.aicNum * 100.0F;
+    const float coreGHz = platform_.coreFreqGHz > 0.0F ? static_cast<float>(platform_.coreFreqGHz) : 1.65F;
+    const float vectorGHz = platform_.vectorFreqGHz > 0.0F ? static_cast<float>(platform_.vectorFreqGHz) : coreGHz;
+    model_.vectorElementsPerCycle = VF_ELEMENTS_PER_CYCLE * vectorGHz / coreGHz;
+    const float k = Align(shape_.k, K_ALIGN_SIZE_MX_L1);
+    const float cores = platform_.aicNum;
+    // W4 is packed in GM (1/2 byte), expanded to FP8 in UB/L1 (1 byte).
+    // MX adds one scale byte per 32 elements; two AIVs share each AIC's B.
+    const float reads = k * (shape_.m * 1.03125F + shape_.n * 0.53125F);
+    const float memory = reads / (InputsFitL2() ? model_.l2BytesPerCycle : model_.hbmBytesPerCycle);
+    const float conversion = k * shape_.n / (cores * NUM_TWO * model_.vectorElementsPerCycle);
+    const float cube = k * shape_.m * shape_.n / (cores * CUBE_MACS_PER_CYCLE);
+    model_.bound = cube >= std::max(memory, conversion) ? Bound::CUBE :
+        (memory >= conversion ? Bound::MEMORY : Bound::CONVERSION);
 }
 
 bool WeightQuantMxSwatTilingSolver::InputsFitL2() const
@@ -356,16 +377,18 @@ WeightQuantMxSwatTilingSolver::GeometryWork WeightQuantMxSwatTilingSolver::GetGe
 }
 
 WeightQuantMxSwatTilingSolver::CandidateScore WeightQuantMxSwatTilingSolver::GetCandidateScore(
-    const GeometryWork& work, bool minimumAivWork) const
+    const GeometryWork& work, bool minimumAivWork, CandidateScore* fourUbScore) const
 {
+    // 1. Recover the two AIV slices from the actual KL1/UB tile, including
+    //    K32 padding and an empty second slice on a short final stage.
     uint64_t vfK0 = Align(CeilDiv(shape_.k, DB_SIZE), K_ALIGN_SIZE_MX_BLOCK);
     uint64_t vfK1 = vfK0;
     const uint64_t kL1 = runInfo_.tileShapeKL1;
     const uint64_t mmads = CeilDiv(shape_.k, runInfo_.baseK);
     uint64_t stages = 1UL;
     uint64_t scaleWindows = 1UL;
-    double aivIssue = 0.0;
-    double fillDrain = 0.0;
+    float aivIssue = 0.0F;
+    float fillDrain = 0.0F;
     if (!minimumAivWork) {
         const uint64_t full = shape_.k / kL1;
         const uint64_t tail = shape_.k % kL1;
@@ -383,8 +406,8 @@ WeightQuantMxSwatTilingSolver::CandidateScore WeightQuantMxSwatTilingSolver::Get
             const uint64_t other = emptyStage ? AIV_EMPTY_STAGE_OTHER_ISSUES : AIV_STAGE_OTHER_ISSUES;
             return scalar * SCALAR_CYCLES_PER_INSTRUCTION + other;
         };
-        double issue0 = full * stageIssue(second == 0UL, false);
-        double issue1 = full * stageIssue(false, second == 0UL);
+        float issue0 = full * stageIssue(second == 0UL, false);
+        float issue1 = full * stageIssue(false, second == 0UL);
         if (tail != 0UL) {
             issue0 += stageIssue(secondTail == 0UL, false);
             issue1 += stageIssue(false, secondTail == 0UL);
@@ -393,16 +416,17 @@ WeightQuantMxSwatTilingSolver::CandidateScore WeightQuantMxSwatTilingSolver::Get
         // A tile's first conversion and final UB-to-L1 copy are outside the
         // ideal steady-state throughput bound. This is a latency estimate,
         // not a claim that every Scalar instruction consumes one cycle.
-        const double firstElements = static_cast<double>(work.maxWeightN) *
+        const float firstElements = static_cast<float>(work.maxWeightN) *
                                      std::min(shape_.k, runInfo_.kBubSize);
-        const double firstVector = firstElements / INT4_PACK_NUM / AIV_MTE2_BYTES_PER_CYCLE +
-            firstElements / VF_ELEMENTS_PER_CYCLE + firstElements / AIV_MTE3_BYTES_PER_CYCLE;
-        const double firstAScaleBytes = static_cast<double>(work.maxActivationM) * std::min(shape_.k, kL1) +
-            static_cast<double>(work.maxActivationM + work.maxWeightN) *
-                Align(shape_.k, K_ALIGN_SIZE_MX_L1) / matmul_v4::MX_GROUP_SIZE;
-        const double firstL0Bytes = static_cast<double>(work.maxL0OperandMN) *
-            (std::min(Align(shape_.k, K_ALIGN_SIZE_MX_L1), runInfo_.baseK) * 1.03125);
-        const double outputBytes = static_cast<double>(work.maxMNArea) * 2.0;
+        const float firstVector = firstElements / INT4_PACK_NUM / AIV_MTE2_BYTES_PER_CYCLE +
+            firstElements / model_.vectorElementsPerCycle + firstElements / AIV_MTE3_BYTES_PER_CYCLE;
+        const float firstAScaleBytes = static_cast<float>(work.maxActivationM) * std::min(shape_.k, kL1) +
+            static_cast<float>(work.maxActivationM + work.maxWeightN) *
+                Align(std::min(shape_.k, runInfo_.tileShapeScaleKL1), K_ALIGN_SIZE_MX_L1) /
+                    matmul_v4::MX_GROUP_SIZE;
+        const float firstL0Bytes = static_cast<float>(work.maxL0OperandMN) *
+            (std::min(Align(shape_.k, K_ALIGN_SIZE_MX_L1), runInfo_.baseK) * 1.03125F);
+        const float outputBytes = static_cast<float>(work.maxMNArea) * 2.0F;
         // One L0C accumulator is reused at N boundaries. Include the first
         // operand transfers, output payload and fixed transition work there.
         // Actual SWAT tail dimensions are accumulated above; baseM*tileCount
@@ -412,59 +436,85 @@ WeightQuantMxSwatTilingSolver::CandidateScore WeightQuantMxSwatTilingSolver::Get
             work.maxTileCount * (N_TILE_TRANSITION_CYCLES + scaleWindows * NUM_TWO * DMA_START_CYCLES);
 
     }
-    const double cube = static_cast<double>(work.maxMNArea) * Align(shape_.k, K_ALIGN_SIZE_MX_L1) /
+    // 2. Steady-state pipelines overlap: Cube, operand feed, vector unpack,
+    //    and GM reads compete through their maximum, not their sum.
+    const float cube = static_cast<float>(work.maxMNArea) * Align(shape_.k, K_ALIGN_SIZE_MX_L1) /
                         CUBE_MACS_PER_CYCLE + work.maxTileCount * mmads * MMAD_LAUNCH_CYCLES;
-    const double aivElements = static_cast<double>(work.maxWeightN) * std::max(vfK0, vfK1);
-    const double aiv = std::max({aivElements / VF_ELEMENTS_PER_CYCLE,
+    const float aivElements = static_cast<float>(work.maxWeightN) * std::max(vfK0, vfK1);
+    const float aiv = std::max({aivElements / model_.vectorElementsPerCycle,
         aivElements / INT4_PACK_NUM / AIV_MTE2_BYTES_PER_CYCLE,
         aivElements / AIV_MTE3_BYTES_PER_CYCLE, aivIssue});
-    const double aicIssue = work.maxTileCount * (mmads *
+    const float aicIssue = work.maxTileCount * (mmads *
         (AIC_STEP_SCALAR_INSTRUCTIONS * SCALAR_CYCLES_PER_INSTRUCTION + AIC_STEP_OTHER_ISSUES) +
         stages + NUM_TWO * scaleWindows + 1UL);
-    const double mte1Bytes = static_cast<double>(work.maxL0OperandMN) *
+    const float mte1Bytes = static_cast<float>(work.maxL0OperandMN) *
         (Align(shape_.k, K_ALIGN_SIZE_MX_L1) + Align(shape_.k, K_ALIGN_SIZE_MX_L1) / matmul_v4::MX_GROUP_SIZE);
     // Operand descriptors issue before their transfers. Treat their combined
     // pressure as an AIC feed bound, overlapped with the previous MMAD.
-    const double aicFeed = aicIssue + mte1Bytes / MTE1_BYTES_PER_CYCLE;
-    const double reads = static_cast<double>(work.totalActivationM) * shape_.k +
-        static_cast<double>(work.totalWeightN) * Align(shape_.k, K_ALIGN_SIZE_MX_BLOCK) / INT4_PACK_NUM +
-        static_cast<double>(work.totalActivationM + work.totalWeightN) *
+    const float aicFeed = aicIssue + mte1Bytes / MTE1_BYTES_PER_CYCLE;
+    // 3. GM traffic uses packed W4; UB-to-L1 traffic above uses expanded FP8.
+    //    SWAT's per-core schedule supplies repeated A/B work and tail sizes.
+    const float reads = static_cast<float>(work.totalActivationM) * shape_.k +
+        static_cast<float>(work.totalWeightN) * Align(shape_.k, K_ALIGN_SIZE_MX_BLOCK) / INT4_PACK_NUM +
+        static_cast<float>(work.totalActivationM + work.totalWeightN) *
             Align(shape_.k, K_ALIGN_SIZE_MX_L1) / matmul_v4::MX_GROUP_SIZE;
-    const double uniqueReads = static_cast<double>(shape_.m) * shape_.k +
-        static_cast<double>(Align(shape_.n, BLOCK_CUBE_SIZE)) * Align(shape_.k, K_ALIGN_SIZE_MX_BLOCK) / INT4_PACK_NUM +
-        static_cast<double>(shape_.m + Align(shape_.n, BLOCK_CUBE_SIZE)) *
+    const float uniqueReads = static_cast<float>(shape_.m) * shape_.k +
+        static_cast<float>(Align(shape_.n, BLOCK_CUBE_SIZE)) * Align(shape_.k, K_ALIGN_SIZE_MX_BLOCK) / INT4_PACK_NUM +
+        static_cast<float>(shape_.m + Align(shape_.n, BLOCK_CUBE_SIZE)) *
             Align(shape_.k, K_ALIGN_SIZE_MX_L1) / matmul_v4::MX_GROUP_SIZE;
     const bool cached = InputsFitL2();
-    const double repeatedWeightReads = std::max(0.0, static_cast<double>(work.totalWeightN) - Align(shape_.n, BLOCK_CUBE_SIZE)) *
-        (Align(shape_.k, K_ALIGN_SIZE_MX_BLOCK) / static_cast<double>(INT4_PACK_NUM) +
-         Align(shape_.k, K_ALIGN_SIZE_MX_L1) / static_cast<double>(matmul_v4::MX_GROUP_SIZE));
+    const float repeatedWeightReads = std::max(0.0F, static_cast<float>(work.totalWeightN) - Align(shape_.n, BLOCK_CUBE_SIZE)) *
+        (Align(shape_.k, K_ALIGN_SIZE_MX_BLOCK) / static_cast<float>(INT4_PACK_NUM) +
+         Align(shape_.k, K_ALIGN_SIZE_MX_L1) / static_cast<float>(matmul_v4::MX_GROUP_SIZE));
     // A streaming B that does not fit L2 is charged to HBM on every M reuse.
-    const double coldReads = cached ? 0.0 : uniqueReads + repeatedWeightReads;
-    const double cachedReads = cached ? reads : std::max(0.0, reads - coldReads);
-    const double stageCount = static_cast<double>(work.maxTileCount) * stages;
-    const double dmaSubmissions = minimumAivWork ? 0.0 : stageCount * DMA_START_CYCLES;
-    const double memoryPr = coldReads / HBM_PR_BYTES_PER_CYCLE + cachedReads / L2_BYTES_PER_CYCLE + dmaSubmissions;
-    const double memoryDt = coldReads / HBM_DT_BYTES_PER_CYCLE + cachedReads / L2_BYTES_PER_CYCLE + dmaSubmissions;
-    auto depthBound = [&](double bandwidth, double l2Latency = L2_COMPLETION_LATENCY,
-                          double hbmLatency = HBM_COMPLETION_LATENCY) {
+    // Match the kernel's warm-cache policy, including a bounded K prefix.
+    // Charging that prefix to HBM would hide extra AIC issue work behind a
+    // fictitious memory bottleneck. This models repeated calls, not cold-start IO.
+    RunInfo cacheInfo = runInfo_;
+    if (minimumAivWork) {
+        cacheInfo.tileShapeKL1 = K_ALIGN_SIZE_MX_BLOCK; // optimistic alignment for pruning
+    }
+    const uint32_t cachePolicy = GetWeightCachePolicy(cacheInfo);
+    const float prefixBytes = cachePolicy > 1U ?
+        static_cast<float>(Align(shape_.n, BLOCK_CUBE_SIZE)) * cachePolicy / INT4_PACK_NUM : 0.0F;
+    const float coldReads = cached ? 0.0F : std::max(0.0F, uniqueReads + repeatedWeightReads - prefixBytes);
+    const float cachedReads = cached ? reads : std::max(0.0F, reads - coldReads);
+    const float stageCount = static_cast<float>(work.maxTileCount) * stages;
+    const float dmaSubmissions = minimumAivWork ? 0.0F : stageCount * DMA_START_CYCLES;
+    // Fixpipe shares the memory fabric with reads. The output is written once,
+    // regardless of SWAT tile count; it must also satisfy the local Fixpipe rate.
+    const float outputWrites = static_cast<float>(shape_.m) * shape_.n * 2.0F;
+    const float memory = (coldReads + outputWrites) / model_.hbmBytesPerCycle +
+        cachedReads / model_.l2BytesPerCycle + dmaSubmissions;
+    // 4. Completion latency may exhaust credits before throughput saturates.
+    //    UB and L1 own separate resources and therefore separate depth bounds.
+    auto depthBound = [&](uint64_t ubBuffers, float bandwidth, float l2Latency = L2_COMPLETION_LATENCY,
+                          float hbmLatency = HBM_COMPLETION_LATENCY) {
         if (minimumAivWork) {
-            return 0.0;
+            return 0.0F;
         }
-        const double perAivBandwidth = std::min(AIV_MTE2_BYTES_PER_CYCLE,
-            (cached ? L2_BYTES_PER_CYCLE : bandwidth) / (DB_SIZE * work.usedCores));
-        const double latency = cached ? l2Latency : hbmLatency;
+        const float perAivBandwidth = std::min(AIV_MTE2_BYTES_PER_CYCLE,
+            (cached ? model_.l2BytesPerCycle : bandwidth) / (DB_SIZE * work.usedCores));
+        const float latency = cached ? l2Latency : hbmLatency;
         // The packed input slot cannot be reused until its VF read completes.
         // Bytes determine initiation throughput; completion latency consumes
         // buffer credits even while other DMA requests remain in flight.
-        const double inputCycle = stageCount * latency +
-            aivElements / INT4_PACK_NUM / perAivBandwidth + aivElements / VF_ELEMENTS_PER_CYCLE;
-        const double outputCycle = aivElements / VF_ELEMENTS_PER_CYCLE + aivElements / AIV_MTE3_BYTES_PER_CYCLE;
-        return std::max(inputCycle, outputCycle) / l1BufferNum_;
+        const float inputCycle = stageCount * latency +
+            aivElements / INT4_PACK_NUM / perAivBandwidth + aivElements / model_.vectorElementsPerCycle;
+        const float outputCycle = aivElements / model_.vectorElementsPerCycle + aivElements / AIV_MTE3_BYTES_PER_CYCLE;
+        // UB input/output credits cover DMA->VF and VF->MTE3 respectively.
+        // L1 is released after MTE1 reads it, not after the final MMAD.
+        // Operand feed includes issue and L1->L0 service; Cube backpressure
+        // is already bounded separately by cube in the steady-state maximum.
+        const float ubDepth = std::max(inputCycle, outputCycle) / ubBuffers;
+        const float l1Depth = (aivElements / AIV_MTE3_BYTES_PER_CYCLE + aicFeed) / l1BufferNum_;
+        return std::max(ubDepth, l1Depth);
     };
-    const double stageTransition = minimumAivWork ? 0.0 : stageCount * K_STAGE_TRANSITION_CYCLES;
+    const float stageTransition = minimumAivWork ? 0.0F : stageCount * K_STAGE_TRANSITION_CYCLES;
+    // 5. Add pipeline fill/drain once per scheduled tile. These empirical
+    //    issue/latency estimates rank candidates; they are not measured cycles.
     CandidateScore score;
-    score.prCycles = std::max({cube, aicFeed, aiv, memoryPr, depthBound(HBM_PR_BYTES_PER_CYCLE)}) + fillDrain + stageTransition;
-    score.dtCycles = std::max({cube, aicFeed, aiv, memoryDt, depthBound(HBM_DT_BYTES_PER_CYCLE)}) + fillDrain + stageTransition;
+    score.cycles = std::max({cube, aicFeed, aiv, memory, depthBound(ubBufferNum_, model_.hbmBytesPerCycle)}) + fillDrain + stageTransition;
     if (minimumAivWork) {
         return score;
     }
@@ -473,6 +523,13 @@ WeightQuantMxSwatTilingSolver::CandidateScore WeightQuantMxSwatTilingSolver::Get
     const uint64_t commandsPerTile = cube >= aiv ? 5UL * mmads + stages + 2UL * scaleWindows + 1UL :
                                                                   3UL * stages + 1UL;
     score.commands = work.maxTileCount * commandsPerTile;
+    if (fourUbScore != nullptr) {
+        // UB count changes credits and capacity only, not this slice's work.
+        // Reuse the whole dataflow calculation for the second UB alternative.
+        *fourUbScore = score;
+        fourUbScore->cycles = std::max({cube, aicFeed, aiv, memory,
+            depthBound(L1_FOUR_BUFFER, model_.hbmBytesPerCycle)}) + fillDrain + stageTransition;
+    }
     return score;
 }
 
@@ -484,18 +541,30 @@ bool WeightQuantMxSwatTilingSolver::IsBetterCandidate(const Candidate& candidate
     if (!baseline.valid) {
         return true;
     }
-    const auto& cur = candidate.score;
-    const auto& old = baseline.score;
-    // Shrinking K increases Cube issue and operand transfers; fewer N tiles
-    // must repay those commands before comparing throughput estimates.
+    // A capacity neighbour may trade a smaller L0 K step for a wider N tile.
+    // Require that trade to repay its additional pipeline commands first:
+    // warm-cache bandwidth bounds alone cannot justify more control work.
+    // This is a conservative search boundary, not a second platform score.
     if (candidate.info.baseK < baseline.info.baseK &&
         GetPipelineCommandCount(candidate) > GetPipelineCommandCount(baseline)) {
         return false;
     }
-    if (cur.prCycles > old.prCycles + SCORE_EPS || cur.dtCycles > old.dtCycles + SCORE_EPS) {
+    const auto& cur = candidate.score;
+    const auto& old = baseline.score;
+    // Geometry changes perturb rounded tails and launch overlap. Keep the
+    // forward tile for sub-percent predicted gains; resource choices within
+    // the same geometry still use the full model precision.
+    const bool changesGeometry = candidate.info.baseM != baseline.info.baseM ||
+        candidate.info.baseN != baseline.info.baseN || candidate.info.baseK != baseline.info.baseK;
+    constexpr float MIN_GEOMETRY_GAIN = 0.01F;
+    if (changesGeometry && cur.cycles >= old.cycles * (1.0F - MIN_GEOMETRY_GAIN)) {
         return false;
     }
-    if (cur.prCycles + SCORE_EPS < old.prCycles || cur.dtCycles + SCORE_EPS < old.dtCycles) {
+    const float scoreEps = std::numeric_limits<float>::epsilon() * std::max(cur.cycles, old.cycles);
+    if (cur.cycles > old.cycles + scoreEps) {
+        return false;
+    }
+    if (cur.cycles + scoreEps < old.cycles) {
         return true;
     }
     if (cur.commands != old.commands) {
@@ -504,11 +573,20 @@ bool WeightQuantMxSwatTilingSolver::IsBetterCandidate(const Candidate& candidate
     if (candidate.work.maxTileCount != baseline.work.maxTileCount) {
         return candidate.work.maxTileCount < baseline.work.maxTileCount;
     }
-    const double curTraffic = static_cast<double>(candidate.work.totalActivationM) +
-                             static_cast<double>(candidate.work.totalWeightN) * 1.5;
-    const double oldTraffic = static_cast<double>(baseline.work.totalActivationM) +
-                             static_cast<double>(baseline.work.totalWeightN) * 1.5;
-    return curTraffic + SCORE_EPS < oldTraffic;
+    const float curTraffic = static_cast<float>(candidate.work.totalActivationM) +
+                             static_cast<float>(candidate.work.totalWeightN) * 1.5F;
+    const float oldTraffic = static_cast<float>(baseline.work.totalActivationM) +
+                             static_cast<float>(baseline.work.totalWeightN) * 1.5F;
+    if (curTraffic != oldTraffic) {
+        return curTraffic < oldTraffic;
+    }
+    // Equal throughput/commands: do not discard available L1 credits when
+    // four UB slots can run ahead. Scale capacity and KL1 have already been
+    // scored, so this only chooses extra handoff headroom at no modeled cost.
+    if (candidate.ubBuffers == baseline.ubBuffers && candidate.ubBuffers == L1_FOUR_BUFFER) {
+        return candidate.buffers > baseline.buffers;
+    }
+    return false;
 }
 
 bool WeightQuantMxSwatTilingSolver::SelectResources(const GeometryWork& work, Candidate& selected)
@@ -520,7 +598,7 @@ bool WeightQuantMxSwatTilingSolver::SelectResources(const GeometryWork& work, Ca
     // positive and L1-validated before scoring. Avoid recomputing those same
     // checks through ValidateTilingResult for every resource candidate.
     if (geometry.baseM == 0UL || geometry.baseN == 0UL || geometry.baseK == 0UL ||
-        geometry.baseK % matmul_v4::K_ALIGN_SIZE_MX != 0UL ||
+        geometry.baseK % K_ALIGN_SIZE_MX_L1 != 0UL ||
         !IsL0Feasible(geometry.baseM, geometry.baseN, geometry.baseK)) {
         return false;
     }
@@ -534,37 +612,45 @@ bool WeightQuantMxSwatTilingSolver::SelectResources(const GeometryWork& work, Ca
         const uint64_t mn = geometry.baseM + geometry.baseN;
         const uint64_t resourceSteps = halfLimit / (buffers / DB_SIZE) / mn / geometry.baseK;
         const uint64_t maxStep = std::min({CeilDiv(shape_.k, geometry.baseK), resourceSteps, MAX_L1_STEPS});
-        Candidate bufferBest;
         for (uint64_t step = maxStep; step > 0UL; --step) {
             runInfo_ = geometry;
             const uint64_t kl = step * geometry.baseK;
+            const uint64_t factor = CalcMaxScaleFactor(step);
+            if (factor == 0UL || !IsL1Feasible(kl, kl * factor)) {
+                continue;
+            }
+            // The two AIV slices depend on KL1 and layout, not UB ring depth.
+            // Solve that geometry once, then check each ring's byte capacity.
+            ubBufferNum_ = DB_SIZE;
             uint64_t nUb = 0UL;
             uint64_t kUb = 0UL;
             if (!FindBubSize(std::min(shape_.n, geometry.baseN), std::min(shape_.k, kl), nUb, kUb)) {
-                continue;
-            }
-            const uint64_t factor = CalcMaxScaleFactor(step);
-            if (factor == 0UL || !IsL1Feasible(kl, kl * factor)) {
                 continue;
             }
             runInfo_.tileShapeKL1 = kl;
             runInfo_.tileShapeScaleKL1 = kl * factor;
             runInfo_.nBubSize = nUb;
             runInfo_.kBubSize = kUb;
-            Candidate cur{runInfo_, work, GetCandidateScore(work), buffers, true};
-            if (IsBetterCandidate(cur, bufferBest)) {
-                bufferBest = cur;
+            CandidateScore fourUbScore;
+            const CandidateScore twoUbScore = GetCandidateScore(work, false, &fourUbScore);
+            for (const uint64_t ubBuffers : {DB_SIZE, L1_FOUR_BUFFER}) {
+                if ((configuredUbBufferNum_ != 0UL && configuredUbBufferNum_ != ubBuffers) ||
+                    ((!weightNz_ || hasBias_) && ubBuffers != buffers) ||
+                    GetBubSize(ubBuffers, nUb, kUb) > platform_.ubSize) {
+                    continue;
+                }
+                const auto& score = ubBuffers == DB_SIZE ? twoUbScore : fourUbScore;
+                Candidate cur{runInfo_, work, score, buffers, true, ubBuffers};
+                if (IsBetterCandidate(cur, selected)) {
+                    selected = cur;
+                }
             }
-        }
-        // Buffer completion latency is part of the score. If two and four
-        // buffers tie, keep the smaller allocation instead of a shape ratio.
-        if (IsBetterCandidate(bufferBest, selected)) {
-            selected = bufferBest;
         }
     }
     if (selected.valid) {
         runInfo_ = selected.info;
         l1BufferNum_ = selected.buffers;
+        ubBufferNum_ = selected.ubBuffers;
     }
     return selected.valid;
 }
@@ -575,7 +661,7 @@ uint64_t WeightQuantMxSwatTilingSolver::GetFeasibleBaseK(
     const uint64_t maxK = std::min(platform_.l0aSize / DB_SIZE / baseM,
                                    platform_.l0bSize / DB_SIZE / baseN);
     uint64_t baseK = std::min(preferredK, maxK);
-    baseK = FloorAlign(baseK, std::min(shape_.k, K_ALIGN_SIZE_MX_L1));
+    baseK = FloorAlign(baseK, K_ALIGN_SIZE_MX_L1);
     return baseK != 0UL && IsL0Feasible(baseM, baseN, baseK) ? baseK : 0UL;
 }
 
@@ -590,19 +676,6 @@ void WeightQuantMxSwatTilingSolver::CompleteGeometry(Geometry& geometry)
     geometry.work = GetGeometryWork();
 }
 
-uint64_t WeightQuantMxSwatTilingSolver::GetMaximumAivElements(const Candidate& candidate) const
-{
-    const auto& info = candidate.info;
-    const uint64_t full = shape_.k / info.tileShapeKL1;
-    const uint64_t tail = shape_.k % info.tileShapeKL1;
-    const uint64_t first = std::min(info.tileShapeKL1, info.kBubSize);
-    const uint64_t firstTail = std::min(tail, info.kBubSize);
-    const uint64_t firstK = full * Align(first, K_ALIGN_SIZE_MX_BLOCK) + Align(firstTail, K_ALIGN_SIZE_MX_BLOCK);
-    const uint64_t secondK = full * Align(info.tileShapeKL1 - first, K_ALIGN_SIZE_MX_BLOCK) +
-        Align(tail - firstTail, K_ALIGN_SIZE_MX_BLOCK);
-    return candidate.work.maxWeightN * std::max(firstK, secondK);
-}
-
 uint64_t WeightQuantMxSwatTilingSolver::GetPipelineCommandCount(const Candidate& candidate) const
 {
     const auto& info = candidate.info;
@@ -610,25 +683,51 @@ uint64_t WeightQuantMxSwatTilingSolver::GetPipelineCommandCount(const Candidate&
     const uint64_t tail = shape_.k % info.tileShapeKL1;
     const uint64_t fragments = full * (info.tileShapeKL1 > info.kBubSize ? NUM_TWO : 1UL) +
         (tail == 0UL ? 0UL : (tail > info.kBubSize ? NUM_TWO : 1UL));
-    // Logical L0/DMA approximation: four operands plus MMAD per baseK;
-    // one A load per KL, two scale loads per window, fetch/VF/store per
-    // nonempty AIV fragment, and one output copy. Internal K merges and
-    // N splits can change actual descriptor counts; this is not elapsed time.
-    return candidate.work.maxTileCount * (5UL * CeilDiv(shape_.k, info.baseK) +
+    uint64_t aicCommands = candidate.work.maxTileCount * 5UL * CeilDiv(shape_.k, info.baseK);
+    // On exact K256 decode stages v34 shares A across two N128 fragments.
+    // The final SWAT split contributes at most one smaller N tile per core.
+    // Count two A/scaleA loads per tile, and two B loads + one MAD per
+    // N128 fragment. Charging four loads for every logical K128 step hides
+    // the control-work saving of the already validated kernel specialization.
+    const bool splitPath = weightNz_ && !hasBias_ && info.mBlockCnt == 1UL &&
+        shape_.m <= BASIC_BLOCK_SIZE_128 &&
+        shape_.n % info.baseN == 0UL && shape_.k % BASIC_BLOCK_SIZE_256 == 0UL &&
+        info.baseK == BASIC_BLOCK_SIZE_128 && info.baseN % BASIC_BLOCK_SIZE_128 == 0UL &&
+        info.baseN <= BASIC_BLOCK_SIZE_256 &&
+        info.tileShapeKL1 == BASIC_BLOCK_SIZE_256 && info.tileShapeScaleKL1 % BASIC_BLOCK_SIZE_256 == 0UL;
+    if (splitPath) {
+        const uint64_t nFragments = CeilDiv(candidate.work.maxWeightN, BASIC_BLOCK_SIZE_128);
+        aicCommands = (shape_.k / BASIC_BLOCK_SIZE_256) *
+            (NUM_TWO * candidate.work.maxTileCount + 3UL * nFragments);
+    }
+    return aicCommands + candidate.work.maxTileCount * (
         CeilDiv(shape_.k, info.tileShapeKL1) + NUM_TWO * CeilDiv(shape_.k, info.tileShapeScaleKL1) +
         3UL * fragments + 1UL);
 }
 
-bool WeightQuantMxSwatTilingSolver::IsCriticalWorkDominated(const Candidate& candidate,
-                                                          const Candidate& reference) const
+uint64_t WeightQuantMxSwatTilingSolver::GetMinimumPipelineCommandCount(const Geometry& geometry) const
 {
-    const uint64_t currentAiv = GetMaximumAivElements(candidate);
-    const uint64_t referenceAiv = GetMaximumAivElements(reference);
-    // K padding is common to both Cube work amounts. Reject only a choice
-    // that improves neither critical compute pipeline and worsens one.
-    // Traffic/startup estimates alone cannot displace this complete fallback.
-    return candidate.work.maxMNArea >= reference.work.maxMNArea && currentAiv >= referenceAiv &&
-        (candidate.work.maxMNArea > reference.work.maxMNArea || currentAiv > referenceAiv);
+    const auto& info = geometry.info;
+    if (platform_.l1Size <= L1_HALF_SIZE) {
+        return std::numeric_limits<uint64_t>::max();
+    }
+    // Called for baseK < 128: neither v34 K256 specialization applies.
+    // An optimistic resource bound uses two buffers, no scale footprint and
+    // a single scale window. If even it adds commands, all legal KL/UB choices
+    // fail the forward-tile control-work boundary; avoid scoring them.
+    const uint64_t n = Align(std::min(shape_.n, info.baseN), BLOCK_CUBE_SIZE);
+    const uint64_t maxUbK = FloorAlign(platform_.ubSize / (3UL * n), K_ALIGN_SIZE_MX_L1);
+    const uint64_t maxL1K = std::min(L1_HALF_SIZE, platform_.l1Size - L1_HALF_SIZE) /
+        (info.baseM + info.baseN);
+    const uint64_t kl = FloorAlign(std::min({maxL1K, NUM_TWO * maxUbK,
+        MAX_L1_STEPS * info.baseK}), info.baseK);
+    if (kl == 0UL) {
+        return std::numeric_limits<uint64_t>::max();
+    }
+    const uint64_t stages = CeilDiv(shape_.k, kl);
+    const uint64_t fragments = kl > K_ALIGN_SIZE_MX_L1 ? NUM_TWO * stages - 1UL : stages;
+    return geometry.work.maxTileCount * (5UL * CeilDiv(shape_.k, info.baseK) +
+        stages + NUM_TWO + 3UL * fragments + 1UL);
 }
 
 std::vector<uint64_t> WeightQuantMxSwatTilingSolver::GetBaseNCandidates(
@@ -638,7 +737,7 @@ std::vector<uint64_t> WeightQuantMxSwatTilingSolver::GetBaseNCandidates(
     const uint64_t minRounds = CeilDiv(mBlocks * CeilDiv(shape_.n, maxN), platform_.aicNum);
     const uint64_t seedRounds = CeilDiv(initial.info.totalBlockCnt, platform_.aicNum);
     std::vector<uint64_t> columns;
-    columns.reserve(42UL); // (two anchors + four rounds * three windows) * three neighbours
+    columns.reserve(19UL); // fifteen anchor/wave points plus four SWAT occupancy boundaries
     auto addNeighbours = [&](uint64_t n) {
         for (const uint64_t value : {n > BLOCK_CUBE_SIZE ? n - BLOCK_CUBE_SIZE : n,
                                     n, n + BLOCK_CUBE_SIZE}) {
@@ -649,14 +748,24 @@ std::vector<uint64_t> WeightQuantMxSwatTilingSolver::GetBaseNCandidates(
     };
     addNeighbours(std::min(initial.info.baseN, maxN));
     addNeighbours(maxN);
-    // Derive N from full waves and one SWAT window on either side. The
-    // adjacent 16-element blocks account for rounding and compact tail splits.
-    for (const uint64_t rounds : {minRounds, minRounds + 1UL, seedRounds, seedRounds + 1UL}) {
-        const uint64_t tiles = rounds * platform_.aicNum;
-        for (const uint64_t target : {tiles > TAIL_WINDOW_LEN ? tiles - TAIL_WINDOW_LEN : 1UL,
-                                     tiles, tiles + TAIL_WINDOW_LEN}) {
-            const uint64_t nBlocks = std::max(1UL, target / mBlocks);
-            addNeighbours(Align(CeilDiv(shape_.n, nBlocks), BLOCK_CUBE_SIZE));
+    // The SWAT tail solver already balances incomplete windows. Probe only
+    // the nearest full waves, then one aligned N block on either side; do not
+    // multiply this search by every possible partial-window core count.
+    for (const uint64_t rounds : {minRounds, seedRounds, seedRounds + 1UL}) {
+        const uint64_t nBlocks = std::max(1UL, rounds * platform_.aicNum / mBlocks);
+        addNeighbours(Align(CeilDiv(shape_.n, nBlocks), BLOCK_CUBE_SIZE));
+    }
+    // Four/eight-task offsets around the forward wave also expose useful
+    // SWAT tail occupancy. Add only these exact centres, without multiplying
+    // each partial-wave boundary by another set of aligned neighbours.
+    const uint64_t seedTiles = seedRounds * platform_.aicNum;
+    for (const uint64_t delta : {TAIL_WINDOW_LEN, NUM_TWO * TAIL_WINDOW_LEN}) {
+        for (const uint64_t totalTiles : {seedTiles > delta ? seedTiles - delta : 1UL, seedTiles + delta}) {
+            const uint64_t nBlocks = std::max(1UL, totalTiles / mBlocks);
+            const uint64_t value = Align(CeilDiv(shape_.n, nBlocks), BLOCK_CUBE_SIZE);
+            if (value >= BLOCK_CUBE_SIZE && value <= maxN) {
+                columns.push_back(value);
+            }
         }
     }
     std::sort(columns.begin(), columns.end(), std::greater<uint64_t>());
@@ -667,7 +776,8 @@ std::vector<uint64_t> WeightQuantMxSwatTilingSolver::GetBaseNCandidates(
 std::vector<WeightQuantMxSwatTilingSolver::Geometry> WeightQuantMxSwatTilingSolver::CollectBasicBlocks(
     const Candidate& initial)
 {
-    const uint64_t minK = std::min(shape_.k, K_ALIGN_SIZE_MX_L1);
+    // L0 copies and MMAD pad even a short logical K to a physical K64 tile.
+    const uint64_t minK = K_ALIGN_SIZE_MX_L1;
     const uint64_t maxM = Align(std::min(shape_.m, platform_.l0aSize / DB_SIZE / minK), BLOCK_CUBE_SIZE);
     const uint64_t maxNByL0B = FloorAlign(std::min(Align(shape_.n, BLOCK_CUBE_SIZE),
         platform_.l0bSize / DB_SIZE / minK), BLOCK_CUBE_SIZE);
@@ -682,7 +792,7 @@ std::vector<WeightQuantMxSwatTilingSolver::Geometry> WeightQuantMxSwatTilingSolv
     const uint64_t rounds = initial.work.maxTileCount == 1UL ? 1UL :
         std::max(initial.work.maxTileCount + 1UL, LOW_WAVE_SEARCH_LIMIT);
     std::vector<Geometry> geometries;
-    geometries.reserve(rows.size() * 42UL);
+    geometries.reserve(rows.size() * 19UL);
     const bool cachedInputs = InputsFitL2();
     for (auto it = rows.begin(); it != end; ++it) {
         const uint64_t m = *it;
@@ -720,64 +830,14 @@ std::vector<WeightQuantMxSwatTilingSolver::Geometry> WeightQuantMxSwatTilingSolv
     return geometries;
 }
 
-WeightQuantMxSwatTilingSolver::Candidate WeightQuantMxSwatTilingSolver::BuildConservativeReference(
-    const Candidate& initial, std::vector<Geometry>& geometries)
-{
-    Candidate reference = initial;
-    if (!InputsFitL2() || initial.info.baseM < initial.info.baseN) {
-        return reference;
-    }
-    const uint64_t buffers = configuredL1BufferNum_ == 0UL ? DB_SIZE : configuredL1BufferNum_;
-    l1BufferNum_ = buffers;
-    runInfo_ = initial.info;
-    std::string reason;
-    if (CalcPathSpecificL1(reason) && ValidateTilingResult()) {
-        reference = {runInfo_, initial.work, {}, buffers, true};
-    }
-    const uint64_t initialAiv = GetMaximumAivElements(initial);
-    // A compute/reuse reference keeps the original L0 K step. It completes
-    // shared grids once on demand, then ranks their SWAT schedules by critical
-    // Cube work, conversion work and commands without another M/N search.
-    for (auto& geometry : geometries) {
-        const auto& info = geometry.info;
-        if (!IsL0Feasible(info.baseM, info.baseN, initial.info.baseK)) {
-            continue;
-        }
-        CompleteGeometry(geometry);
-        const auto& work = geometry.work;
-        if (work.maxMNArea > reference.work.maxMNArea || work.maxWeightN > initial.work.maxWeightN) {
-            continue;
-        }
-        runInfo_ = info;
-        runInfo_.baseK = initial.info.baseK;
-        if (!CalcPathSpecificL1(reason) || !ValidateTilingResult()) {
-            continue;
-        }
-        const Candidate current{runInfo_, work, {}, buffers, true};
-        const uint64_t currentAiv = GetMaximumAivElements(current);
-        if (currentAiv > initialAiv) {
-            continue;
-        }
-        const uint64_t referenceAiv = GetMaximumAivElements(reference);
-        if (work.maxMNArea < reference.work.maxMNArea || currentAiv < referenceAiv ||
-            (currentAiv == referenceAiv && GetPipelineCommandCount(current) < GetPipelineCommandCount(reference))) {
-            reference = current;
-        }
-    }
-    runInfo_ = reference.info;
-    l1BufferNum_ = reference.buffers;
-    reference.score = GetCandidateScore(reference.work);
-    return reference;
-}
-
 void WeightQuantMxSwatTilingSolver::SearchBasicBlocks(Candidate& selected)
 {
     const Candidate initial = selected;
     auto geometries = CollectBasicBlocks(initial);
-    const Candidate reference = BuildConservativeReference(initial, geometries);
     const bool cachedInputs = InputsFitL2();
     const bool preserveBypass = UsesWeightL2Bypass(initial.info);
     Candidate anchor = initial;
+    const uint64_t forwardCommands = GetPipelineCommandCount(initial);
     // First adjust N without repeating B across more M tiles. Then consider
     // the neighbouring M tiles only within that anchor's number of waves.
     for (const bool adjustM : {false, true}) {
@@ -801,10 +861,13 @@ void WeightQuantMxSwatTilingSolver::SearchBasicBlocks(Candidate& selected)
                 (preserveBypass && !UsesWeightL2Bypass(info))) {
                 continue;
             }
+            if (info.baseK < initial.info.baseK && info.baseK < BASIC_BLOCK_SIZE_128 &&
+                GetMinimumPipelineCommandCount(geometry) > forwardCommands) {
+                continue;
+            }
             runInfo_ = info;
             const auto bound = GetCandidateScore(work, true);
-            if (bound.prCycles > selected.score.prCycles + SCORE_EPS ||
-                bound.dtCycles > selected.score.dtCycles + SCORE_EPS) {
+            if (bound.cycles > selected.score.cycles * (1.0F + std::numeric_limits<float>::epsilon())) {
                 continue;
             }
             Candidate current;
@@ -814,11 +877,9 @@ void WeightQuantMxSwatTilingSolver::SearchBasicBlocks(Candidate& selected)
         }
         anchor = selected;
     }
-    if (IsCriticalWorkDominated(selected, reference)) {
-        selected = reference;
-    }
     runInfo_ = selected.info;
     l1BufferNum_ = selected.buffers;
+    ubBufferNum_ = selected.ubBuffers;
 }
 
 bool WeightQuantMxSwatTilingSolver::SolveFallback(Candidate& selected, std::string& reason)
@@ -831,9 +892,11 @@ bool WeightQuantMxSwatTilingSolver::SolveFallback(Candidate& selected, std::stri
             continue;
         }
         l1BufferNum_ = buffers;
+        ubBufferNum_ = configuredUbBufferNum_ == 0UL ? buffers : configuredUbBufferNum_;
         if (CalcConservativeTiling(reason)) {
             selected.info = runInfo_;
             selected.buffers = buffers;
+            selected.ubBuffers = ubBufferNum_;
             selected.valid = true;
             return true;
         }
@@ -846,7 +909,7 @@ bool WeightQuantMxSwatTilingSolver::CalcConservativeTiling(std::string& reason)
     runInfo_ = {};
     runInfo_.baseM = BLOCK_CUBE_SIZE;
     runInfo_.baseN = BLOCK_CUBE_SIZE;
-    runInfo_.baseK = std::min(shape_.k, K_ALIGN_SIZE_MX_L1);
+    runInfo_.baseK = K_ALIGN_SIZE_MX_L1;
     if (!IsL0Feasible(runInfo_.baseM, runInfo_.baseN, runInfo_.baseK)) {
         reason = "minimum SWAT base shape exceeds L0A/L0B/L0C capacity";
         return false;
@@ -870,6 +933,11 @@ bool WeightQuantMxSwatTilingSolver::Init(const WeightQuantMxSwatPlatformParam& p
                                          const WeightQuantMxSwatShapeParam& shape, std::string& reason)
 {
     l1BufferNum_ = configuredL1BufferNum_ == 0UL ? DB_SIZE : configuredL1BufferNum_;
+    ubBufferNum_ = configuredUbBufferNum_ == 0UL ? l1BufferNum_ : configuredUbBufferNum_;
+    if (configuredUbBufferNum_ != 0UL && configuredUbBufferNum_ != DB_SIZE && configuredUbBufferNum_ != L1_FOUR_BUFFER) {
+        reason = "target UB buffer count must be automatic (0), 2 or 4";
+        return false;
+    }
     if (configuredL1BufferNum_ != 0UL && configuredL1BufferNum_ != DB_SIZE && configuredL1BufferNum_ != L1_FOUR_BUFFER) {
         reason = "target L1 buffer count must be automatic (0), 2 or 4";
         return false;
@@ -906,9 +974,26 @@ bool WeightQuantMxSwatTilingSolver::Init(const WeightQuantMxSwatPlatformParam& p
 
 bool WeightQuantMxSwatTilingSolver::CalcBasicBlock(std::string& reason)
 {
-    runInfo_.baseM = Align(std::min(shape_.m, BASIC_BLOCK_SIZE_256), BLOCK_CUBE_SIZE);
-    runInfo_.baseN = Align(std::min(shape_.n, BASIC_BLOCK_SIZE_256), BLOCK_CUBE_SIZE);
-    runInfo_.baseK = Align(std::min(shape_.k, BASIC_BLOCK_SIZE_128), matmul_v4::K_ALIGN_SIZE_MX);
+    // Forward solution: Cube wants a balanced L0C tile. For memory/conversion,
+    // retain as many M rows as L0A allows to reuse the expanded W4 payload,
+    // and use L0B capacity for contiguous N transfers. Neighbouring wave and
+    // capacity boundaries are considered only after this tile is placed by SWAT.
+    // baseK describes the allocated L0 tile. The kernel pads copies to K64;
+    // using the logical short K here would overestimate available M/N space.
+    runInfo_.baseK = Align(std::min(shape_.k, BASIC_BLOCK_SIZE_128), K_ALIGN_SIZE_MX_L1);
+    const uint64_t balancedEdge = FloorAlign(static_cast<uint64_t>(std::sqrt(
+        static_cast<float>(platform_.l0cSize / DATA_SIZE_FP32))), BLOCK_CUBE_SIZE);
+    const uint64_t maxM = FloorAlign(platform_.l0aSize / DB_SIZE / runInfo_.baseK, BLOCK_CUBE_SIZE);
+    const uint64_t preferredM = model_.bound == Bound::CUBE ? std::min(balancedEdge, maxM) : maxM;
+    runInfo_.baseM = Align(std::min(shape_.m, preferredM), BLOCK_CUBE_SIZE);
+    if (runInfo_.baseM == 0UL) {
+        reason = "no forward tile fits L0A";
+        return false;
+    }
+    const uint64_t maxN = FloorAlign(std::min(platform_.l0bSize / DB_SIZE / runInfo_.baseK,
+        platform_.l0cSize / DATA_SIZE_FP32 / runInfo_.baseM), BLOCK_CUBE_SIZE);
+    const uint64_t preferredN = model_.bound == Bound::CUBE ? std::min(balancedEdge, maxN) : maxN;
+    runInfo_.baseN = Align(std::min(shape_.n, preferredN), BLOCK_CUBE_SIZE);
 
     uint64_t blockNum = CeilDiv(shape_.m, runInfo_.baseM) * CeilDiv(shape_.n, runInfo_.baseN);
     if (blockNum < platform_.aicNum) {
@@ -1175,7 +1260,7 @@ uint64_t WeightQuantMxSwatTilingSolver::CalcMaxScaleFactor(uint64_t stepK) const
 bool WeightQuantMxSwatTilingSolver::ValidateTilingResult() const
 {
     bool hasValidTileShape = runInfo_.baseM > 0UL && runInfo_.baseN > 0UL && runInfo_.baseK > 0UL &&
-                             runInfo_.baseK % matmul_v4::K_ALIGN_SIZE_MX == 0UL && runInfo_.tileShapeKL1 > 0UL &&
+                             runInfo_.baseK % K_ALIGN_SIZE_MX_L1 == 0UL && runInfo_.tileShapeKL1 > 0UL &&
                              runInfo_.tileShapeKL1 % runInfo_.baseK == 0UL && runInfo_.tileShapeScaleKL1 > 0UL &&
                              runInfo_.tileShapeScaleKL1 % runInfo_.tileShapeKL1 == 0UL;
     if (!hasValidTileShape) {
@@ -1193,8 +1278,11 @@ bool WeightQuantMxSwatTilingSolver::ValidateTilingResult() const
 
 bool WeightQuantMxSwatTilingSolver::IsL0Feasible(uint64_t baseM, uint64_t baseN, uint64_t baseK) const
 {
-    uint64_t a2Size = baseM * baseK * DB_SIZE;
-    uint64_t b2Size = baseN * baseK * DB_SIZE;
+    // Capacity includes the K64 padding performed by the device, including
+    // the final short K fragment, and both ping-pong operand slots.
+    const uint64_t physicalK = Align(baseK, K_ALIGN_SIZE_MX_L1);
+    uint64_t a2Size = baseM * physicalK * DB_SIZE;
+    uint64_t b2Size = baseN * physicalK * DB_SIZE;
     uint64_t cSize = baseM * baseN * DATA_SIZE_FP32;
     return a2Size <= platform_.l0aSize && b2Size <= platform_.l0bSize && cSize <= platform_.l0cSize;
 }
@@ -1221,7 +1309,7 @@ bool WeightQuantMxSwatTilingSolver::IsL1Feasible(uint64_t tileShapeKL1, uint64_t
 bool WeightQuantMxSwatTilingSolver::IsBubTilingValid(uint64_t nBubSize, uint64_t kBubSize) const
 {
     return nBubSize > 0UL && kBubSize > 0UL && kBubSize % matmul_v4::K_ALIGN_SIZE_MX == 0UL &&
-           GetBubSize(l1BufferNum_, nBubSize, kBubSize) <= platform_.ubSize;
+           GetBubSize(ubBufferNum_, nBubSize, kBubSize) <= platform_.ubSize;
 }
 
 void WeightQuantMxSwatTilingSolver::BuildTilingData(uint64_t groupSize, bool hasBias, bool hasX1Scale, bool hasX2Scale,
@@ -1258,9 +1346,15 @@ void WeightQuantMxSwatTilingSolver::BuildTilingData(uint64_t groupSize, bool has
     tilingData.weightNz = static_cast<uint32_t>(weightNz);
     tilingData.yDtype = static_cast<uint32_t>(yDtype);
     tilingData.l1BufferNum = static_cast<uint32_t>(l1BufferNum_);
+    tilingData.ubBufferNum = static_cast<uint32_t>(ubBufferNum_);
 
-    const bool singleMTile = runInfo_.mBlockCnt == 1UL && runInfo_.mTailTile == 1UL;
-    if (weightNz && !hasBias && singleMTile && platform_.l2Size != 0UL) {
+    tilingData.weightCachePolicy = GetWeightCachePolicy(runInfo_);
+}
+
+uint32_t WeightQuantMxSwatTilingSolver::GetWeightCachePolicy(const RunInfo& info) const
+{
+    const bool singleMTile = info.mBlockCnt == 1UL && info.mTailTile == 1UL;
+    if (weightNz_ && !hasBias_ && singleMTile && platform_.l2Size != 0UL) {
         const uint64_t packedWeightBytes =
             (Align(shape_.k, K_ALIGN_SIZE_MX_BLOCK) / INT4_PACK_NUM) * Align(shape_.n, BLOCK_CUBE_SIZE);
         const uint64_t scaleBBytes =
@@ -1269,21 +1363,22 @@ void WeightQuantMxSwatTilingSolver::BuildTilingData(uint64_t groupSize, bool has
         if (weightWorkingSetBytes > platform_.l2Size) {
             // Subtraction avoids overflowing 2 * l2Size.
             if (weightWorkingSetBytes - platform_.l2Size > platform_.l2Size) {
-                tilingData.weightCachePolicy = 1U;
+                return 1U;
             } else {
                 // Use at most half L2 for the packed-weight K prefix. Align the
                 // boundary to KL1 so neither AIV DMA crosses the cache policy.
                 const uint64_t packedBytesPerK = Align(shape_.n, BLOCK_CUBE_SIZE) / INT4_PACK_NUM;
                 const uint64_t cachedK = FloorAlign((platform_.l2Size / NUM_TWO) / packedBytesPerK,
-                                                    runInfo_.tileShapeKL1);
-                if (runInfo_.tileShapeKL1 % K_ALIGN_SIZE_MX_BLOCK == 0UL &&
+                                                    info.tileShapeKL1);
+                if (info.tileShapeKL1 % K_ALIGN_SIZE_MX_BLOCK == 0UL &&
                     cachedK != 0UL && cachedK < shape_.k) {
-                    tilingData.weightCachePolicy = static_cast<uint32_t>(cachedK);
+                    return static_cast<uint32_t>(cachedK);
                 }
                 // Retain normal caching if a complete K32-aligned KL1 cannot fit.
             }
         }
     }
+    return 0U;
 }
 
 bool WeightQuantMxSwatTilingSolver::FindBubSize(uint64_t nBl1Size, uint64_t kBl1Size, uint64_t& nBubSize,

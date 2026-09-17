@@ -8,16 +8,19 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <map>
 #include <string>
 #include <type_traits>
 
 #include <gtest/gtest.h>
 
 #include "../../../op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.h"
+#include "../../../op_host/op_tiling/quant_batch_matmul_v4_compile_info.h"
 
 namespace {
 using Platform = optiling::WeightQuantMxSwatPlatformParam;
@@ -46,12 +49,18 @@ testing::AssertionResult Solve(Solver& solver, const Platform& platform, const S
     return testing::AssertionSuccess();
 }
 
+void ExpectNzResourcesWithinCapacity(const Platform& platform, const TilingData& data);
+void ExpectScaleWindowUsesRemainingL1(const Platform& platform, const TilingData& data);
+
 TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, PreservesTilingWireLayout)
 {
-    EXPECT_EQ(sizeof(TilingData), 112UL);
+    EXPECT_EQ(sizeof(TilingData), 120UL);
     EXPECT_EQ(alignof(TilingData), 8UL);
     EXPECT_EQ(offsetof(TilingData, weightCachePolicy), 108UL);
+    EXPECT_EQ(offsetof(TilingData, ubBufferNum), 112UL);
+    EXPECT_EQ(offsetof(TilingData, reserved), 116UL);
     EXPECT_TRUE((std::is_same_v<decltype(TilingData::weightCachePolicy), uint32_t>));
+    EXPECT_TRUE((std::is_same_v<decltype(TilingData::ubBufferNum), uint32_t>));
 }
 
 TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, MissingL2ClearsBypassFlag)
@@ -190,20 +199,27 @@ TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, ExplicitBufferConfigurationIsRes
     }
 }
 
-TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, DefaultSolverOwnsConservativeFallback)
+TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, ForwardTileHandlesSmallL0CWithoutFallback)
 {
     auto platform = MakePlatform();
     platform.l0cSize = 4UL * KIB;
     const Shape shape{1024UL, 1024UL, 8192UL};
     Solver automatic;
-    TilingData data{};
+    TilingData data{}, direct{};
     ASSERT_TRUE(Solve(automatic, platform, shape, data));
-    EXPECT_LE(static_cast<uint64_t>(data.baseM) * data.baseN * sizeof(float), platform.l0cSize);
-    EXPECT_EQ(data.l1BufferNum, 2U);
+    ExpectNzResourcesWithinCapacity(platform, data);
 
+    // The resource-derived forward tile now fits this small L0C directly.
+    // Disabling the fallback must not reject an otherwise feasible solution.
     Solver withoutFallback(0UL, false);
     std::string reason;
-    EXPECT_FALSE(withoutFallback.Solve(platform, shape, 32UL, false, true, true, true, ge::DT_BF16, data, reason));
+    ASSERT_TRUE(withoutFallback.Solve(platform, shape, 32UL, false, true, true, true, ge::DT_BF16, direct, reason));
+    EXPECT_TRUE(reason.empty());
+    EXPECT_EQ(std::memcmp(&data, &direct, sizeof(TilingData)), 0);
+
+    // Even the minimum aligned 16x16 accumulator cannot fit below 1 KiB.
+    platform.l0cSize = sizeof(float) * 16UL * 16UL - 1UL;
+    EXPECT_FALSE(withoutFallback.Solve(platform, shape, 32UL, false, true, true, true, ge::DT_BF16, direct, reason));
     EXPECT_FALSE(reason.empty());
 }
 
@@ -248,7 +264,36 @@ TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, JointCandidatesRespectPlatformRe
             EXPECT_LE(data.l1BufferNum / 2UL * mn * k + mn * scaleK / 32UL, 256UL * KIB);
             const uint64_t nUb = (static_cast<uint64_t>(data.nBubSize) + 15UL) / 16UL * 16UL;
             const uint64_t kUb = (static_cast<uint64_t>(data.kBubSize) + 63UL) / 64UL * 64UL;
-            EXPECT_LE((data.l1BufferNum / 2UL + data.l1BufferNum) * nUb * kUb, platform.ubSize);
+            const uint64_t ubBuffers = data.ubBufferNum == 0U ? data.l1BufferNum : data.ubBufferNum;
+            EXPECT_LE((ubBuffers / 2UL + ubBuffers) * nUb * kUb, platform.ubSize);
+        }
+    }
+}
+
+TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, ShortKRespectsPhysicalK64L0Capacity)
+{
+    auto platform = MakePlatform();
+    platform.l2Size = 128UL * 1024UL * KIB;
+    Solver solver;
+    for (uint64_t m : {1UL, 17UL}) {
+        for (uint64_t k : {8UL, 16UL, 24UL, 32UL, 40UL, 48UL, 56UL, 64UL, 72UL, 88UL, 120UL}) {
+            for (uint64_t n : {512UL, 520UL, 32768UL}) {
+                SCOPED_TRACE(testing::Message() << "M=" << m << " K=" << k << " N=" << n);
+                TilingData data{};
+                ASSERT_TRUE(Solve(solver, platform, Shape{m, n, k}, data));
+                // K24/N32768 previously passed a logical-K L0 check even
+                // though the kernel loads K64 into each physical L0 slot.
+                EXPECT_EQ(data.k, k);
+                EXPECT_EQ(data.m, m);
+                EXPECT_EQ(data.n, n);
+                EXPECT_EQ(data.baseK % 64U, 0U);
+                const uint64_t physicalK = (static_cast<uint64_t>(data.baseK) + 63UL) / 64UL * 64UL;
+                const uint64_t physicalM = (static_cast<uint64_t>(data.baseM) + 15UL) / 16UL * 16UL;
+                const uint64_t physicalN = (static_cast<uint64_t>(data.baseN) + 15UL) / 16UL * 16UL;
+                EXPECT_LE(2UL * physicalM * physicalK, platform.l0aSize);
+                EXPECT_LE(2UL * physicalN * physicalK, platform.l0bSize);
+                ExpectNzResourcesWithinCapacity(platform, data);
+            }
         }
     }
 }
@@ -270,20 +315,25 @@ TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, PreservesCompleteStreamingRefere
     EXPECT_EQ(data.l1BufferNum, 4U);
 }
 
-TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, PreservesCompleteResidentReference)
+TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, ResidentCandidateRespectsResourceAndScaleWindowContracts)
 {
     auto platform = MakePlatform();
     platform.l2Size = 128UL * 1024UL * KIB;
     Solver solver;
     TilingData data{};
-    ASSERT_TRUE(Solve(solver, platform, Shape{256UL, 12544UL, 8192UL}, data));
-    // The low-MAC reference has four actual scheduler tasks per core.
-    // Its KL512/scale5120 tuple must survive the model resource reduction.
-    EXPECT_EQ(data.baseM, 256U);
-    EXPECT_EQ(data.baseN, 128U);
-    EXPECT_EQ(data.tileShapeKL1, 512U);
-    EXPECT_EQ(data.tileShapeScaleKL1, 5120U);
-    EXPECT_EQ(data.l1BufferNum, 2U);
+    const Shape shape{256UL, 12544UL, 8192UL};
+    ASSERT_TRUE(Solve(solver, platform, shape, data));
+    // The single-platform model no longer installs a separate reference
+    // tuple. Preserve feasibility and the scale-window contract without
+    // declaring an unmeasured EX08 geometry to be a performance golden.
+    EXPECT_EQ(data.m, shape.m);
+    EXPECT_EQ(data.n, shape.n);
+    EXPECT_EQ(data.k, shape.k);
+    EXPECT_EQ(data.weightCachePolicy, 0U);
+    EXPECT_TRUE(data.l1BufferNum == 2U || data.l1BufferNum == 4U);
+    EXPECT_TRUE(data.ubBufferNum == 2U || data.ubBufferNum == 4U);
+    ExpectNzResourcesWithinCapacity(platform, data);
+    ExpectScaleWindowUsesRemainingL1(platform, data);
 }
 
 TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, BalancesResidentMTail)
@@ -304,21 +354,22 @@ TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, BalancesResidentMTail)
     EXPECT_LE(sizeof(float) * data.baseM * data.baseN, platform.l0cSize);
 }
 
-TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, ReferenceDoesNotShrinkInitialK)
+TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, KeepsL0StepWithCapacityLimitedScaleWindow)
 {
     auto platform = MakePlatform();
     platform.l2Size = 128UL * 1024UL * KIB;
     Solver solver;
     TilingData data{};
     ASSERT_TRUE(Solve(solver, platform, Shape{1024UL, 3136UL, 7224UL}, data));
-    // Keep K128 to avoid extra MMAD/operand commands. KL256 leaves room for
-    // all scales, removing repeated scale MTE2 loads at the same SWAT work.
+    // Keep K128 to avoid extra MMAD/operand commands. Independent ring depths
+    // may spend more L1 on data, so the selected scale window need not cover
+    // the full K. It must remain KL-aligned and use the available capacity.
     EXPECT_EQ(data.baseK, 128U);
     EXPECT_EQ(data.baseM, 256U);
     EXPECT_EQ(data.baseN, 192U);
     EXPECT_EQ(data.tileShapeKL1, 256U);
-    EXPECT_GE(data.tileShapeScaleKL1, 7224U);
-    EXPECT_EQ(data.tileShapeScaleKL1 % data.tileShapeKL1, 0U);
+    ExpectNzResourcesWithinCapacity(platform, data);
+    ExpectScaleWindowUsesRemainingL1(platform, data);
 }
 
 TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, PreservesSingleWaveL0Step)
@@ -393,5 +444,197 @@ TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, PrefixPolicyClearsForNdBiasAndMi
     platform.l2Size = 0UL;
     ASSERT_TRUE(Solve(solver, platform, shape, data));
     EXPECT_EQ(data.weightCachePolicy, 0U);
+}
+
+void ExpectNzResourcesWithinCapacity(const Platform& platform, const TilingData& data)
+{
+    ASSERT_GT(data.baseM, 0U);
+    ASSERT_GT(data.baseN, 0U);
+    ASSERT_GT(data.baseK, 0U);
+    ASSERT_GT(data.tileShapeKL1, 0U);
+    EXPECT_EQ(data.baseM % 16U, 0U);
+    EXPECT_EQ(data.baseN % 16U, 0U);
+    EXPECT_EQ(data.tileShapeKL1 % data.baseK, 0U);
+    EXPECT_EQ(data.tileShapeScaleKL1 % data.tileShapeKL1, 0U);
+    EXPECT_LE(2UL * data.baseM * data.baseK, platform.l0aSize);
+    EXPECT_LE(2UL * data.baseN * data.baseK, platform.l0bSize);
+    EXPECT_LE(sizeof(float) * data.baseM * data.baseN, platform.l0cSize);
+    ASSERT_GE(platform.l1Size, 256UL * KIB);
+    const uint64_t halfL1 = std::min(256UL * KIB, platform.l1Size - 256UL * KIB);
+    const uint64_t mn = static_cast<uint64_t>(data.baseM) + data.baseN;
+    const uint64_t kl = (static_cast<uint64_t>(data.tileShapeKL1) + 63UL) / 64UL * 64UL;
+    const uint64_t sk = (static_cast<uint64_t>(data.tileShapeScaleKL1) + 63UL) / 64UL * 64UL;
+    EXPECT_LE(data.l1BufferNum / 2UL * mn * kl + mn * sk / 32UL, halfL1);
+    const uint64_t n = (static_cast<uint64_t>(data.nBubSize) + 15UL) / 16UL * 16UL;
+    const uint64_t k32 = (static_cast<uint64_t>(data.kBubSize) + 31UL) / 32UL * 32UL;
+    const uint64_t k64 = (static_cast<uint64_t>(data.kBubSize) + 63UL) / 64UL * 64UL;
+    const uint64_t ubBuffers = data.ubBufferNum == 0U ? data.l1BufferNum : data.ubBufferNum;
+    EXPECT_LE(ubBuffers * n * (k32 / 2UL + k64), platform.ubSize);
+    EXPECT_GT(data.usedCoreNum, 0U);
+    EXPECT_LE(data.usedCoreNum, platform.aicNum);
+}
+
+void ExpectScaleWindowUsesRemainingL1(const Platform& platform, const TilingData& data)
+{
+    ASSERT_GT(data.tileShapeKL1, 0U);
+    ASSERT_GE(data.tileShapeScaleKL1, data.tileShapeKL1);
+    EXPECT_EQ(data.tileShapeScaleKL1 % data.tileShapeKL1, 0U);
+    if (data.tileShapeScaleKL1 >= data.k) {
+        return;
+    }
+    // If K needs multiple windows, one more whole KL window must exceed
+    // capacity. This checks the capacity contract, not one historical tuple.
+    const uint64_t mn = static_cast<uint64_t>(data.baseM) + data.baseN;
+    const uint64_t nextScale = static_cast<uint64_t>(data.tileShapeScaleKL1) + data.tileShapeKL1;
+    const uint64_t nextHalf = data.l1BufferNum / 2UL * mn * data.tileShapeKL1 + mn * nextScale / 32UL;
+    const uint64_t halfL1 = std::min(256UL * KIB, platform.l1Size - 256UL * KIB);
+    EXPECT_GT(nextHalf, halfL1);
+}
+
+TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, ExplicitL1UbCombinationsRespectSeparateCapacities)
+{
+    auto platform = MakePlatform();
+    platform.l2Size = 128UL * 1024UL * KIB;
+    for (uint64_t l1Buffers : {2UL, 4UL}) {
+        for (uint64_t ubBuffers : {2UL, 4UL}) {
+            SCOPED_TRACE(testing::Message() << "L1=" << l1Buffers << " UB=" << ubBuffers);
+            Solver reused(l1Buffers, true, ubBuffers);
+            for (const Shape shape : {Shape{1UL, 36864UL, 7168UL}, Shape{64UL, 13248UL, 49856UL},
+                                      Shape{129UL, 7976UL, 7056UL}}) {
+                TilingData data{}, fresh{};
+                ASSERT_TRUE(Solve(reused, platform, shape, data));
+                EXPECT_EQ(data.l1BufferNum, l1Buffers);
+                EXPECT_EQ(data.ubBufferNum, ubBuffers);
+                ExpectNzResourcesWithinCapacity(platform, data);
+                Solver single(l1Buffers, true, ubBuffers);
+                ASSERT_TRUE(Solve(single, platform, shape, fresh));
+                EXPECT_EQ(std::memcmp(&data, &fresh, sizeof(TilingData)), 0);
+            }
+        }
+    }
+}
+
+TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, ActualPlatformRatesKeepCycleNormalizationConsistent)
+{
+    struct Sku {
+        uint64_t cores;
+        uint64_t l2MiB;
+        double frequencyGHz;
+        double hbmRate;
+    };
+    // SDK9.2 PR_9589, DT_9591 and DT_9583; rates are whole-chip B/Cube-cycle.
+    for (const Sku sku : {Sku{32UL, 128UL, 1.65, 992.0}, Sku{36UL, 128UL, 1.8, 2880.0},
+                          Sku{32UL, 112UL, 1.65, 2240.0}}) {
+        auto platform = MakePlatform();
+        platform.aicNum = sku.cores;
+        platform.l2Size = sku.l2MiB * 1024UL * KIB;
+        platform.coreFreqGHz = sku.frequencyGHz;
+        platform.vectorFreqGHz = sku.frequencyGHz;
+        platform.hbmBytesPerCycle = sku.hbmRate;
+        platform.l2BytesPerCycle = sku.cores * 100.0;
+        platform.platformModelFallbackMask = 0U;
+        for (const Shape shape : {Shape{16UL, 36864UL, 7168UL}, Shape{257UL, 12545UL, 8192UL}}) {
+            Solver solver;
+            TilingData original{}, scaled{};
+            ASSERT_TRUE(Solve(solver, platform, shape, original));
+            ExpectNzResourcesWithinCapacity(platform, original);
+            auto sameCycleRates = platform;
+            sameCycleRates.coreFreqGHz *= 2.0;
+            sameCycleRates.vectorFreqGHz *= 2.0;
+            // Scaling both clocks leaves their ratio and B/Cube-cycle fixed:
+            // absolute time changes, but normalized candidate ordering must not.
+            ASSERT_TRUE(Solve(solver, sameCycleRates, shape, scaled));
+            EXPECT_EQ(std::memcmp(&original, &scaled, sizeof(TilingData)), 0);
+        }
+    }
+}
+
+TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, MissingRatesMatchExplicitPrFallback)
+{
+    auto missing = MakePlatform();
+    missing.l2Size = 128UL * 1024UL * KIB;
+    missing.platformModelFallbackMask = 31U;
+    auto explicitRates = missing;
+    explicitRates.coreFreqGHz = 1.65;
+    explicitRates.vectorFreqGHz = 1.65;
+    explicitRates.hbmBytesPerCycle = missing.aicNum * 31.0;
+    explicitRates.l2BytesPerCycle = missing.aicNum * 100.0;
+    explicitRates.platformModelFallbackMask = 0U;
+    for (const Shape shape : {Shape{1UL, 576UL, 6144UL}, Shape{64UL, 36864UL, 7168UL}}) {
+        Solver solver;
+        TilingData implicit{}, supplied{};
+        ASSERT_TRUE(Solve(solver, missing, shape, implicit));
+        ASSERT_TRUE(Solve(solver, explicitRates, shape, supplied));
+        EXPECT_EQ(std::memcmp(&implicit, &supplied, sizeof(TilingData)), 0);
+    }
+}
+
+TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, RejectsInvalidExplicitUbBufferCount)
+{
+    auto platform = MakePlatform();
+    for (uint64_t buffers : {1UL, 3UL, 5UL}) {
+        Solver solver(2UL, true, buffers);
+        TilingData data{};
+        std::string reason;
+        EXPECT_FALSE(solver.Solve(platform, SINGLE_M_SHAPE, 32UL, false, true, true, true,
+                                  ge::DT_BF16, data, reason));
+        EXPECT_FALSE(reason.empty());
+    }
+}
+
+TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, InitializesEveryWireByte)
+{
+    auto platform = MakePlatform();
+    Solver solver;
+    TilingData clean{}, poisoned{};
+    std::memset(&poisoned, 0xa5, sizeof(poisoned));
+    ASSERT_TRUE(Solve(solver, platform, SINGLE_M_SHAPE, clean));
+    ASSERT_TRUE(Solve(solver, platform, SINGLE_M_SHAPE, poisoned));
+    EXPECT_EQ(poisoned.reserved, 0U);
+    EXPECT_EQ(std::memcmp(&clean, &poisoned, sizeof(TilingData)), 0);
+}
+
+TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, ReadsWholeChipBytesPerCubeCycleFromPlatform)
+{
+    fe::PlatFormInfos platform;
+    ASSERT_TRUE(platform.Init());
+    std::map<std::string, std::string> cores{{"ai_core_cnt", "36"}};
+    std::map<std::string, std::string> cube{{"cube_freq", "1800"}};
+    std::map<std::string, std::string> vector{{"vec_freq", "1800"}};
+    std::map<std::string, std::string> rates{{"ddr_rate", "80"}, {"l2_rate", "100"}};
+    platform.SetPlatformRes("SoCInfo", cores);
+    platform.SetPlatformRes("AICoreSpec", cube);
+    platform.SetPlatformRes("VectorCoreSpec", vector);
+    platform.SetPlatformRes("AICoreMemoryRates", rates);
+    optiling::QuantBatchMatmulV4CompileInfo info{};
+    info.aicNum = 36U;
+    optiling::qbmmv4_platform::InitPlatformModel(&platform, info);
+    EXPECT_DOUBLE_EQ(info.coreFreqGHz, 1.8);
+    EXPECT_DOUBLE_EQ(info.vectorFreqGHz, 1.8);
+    EXPECT_DOUBLE_EQ(info.hbmBytesPerCycle, 2880.0);
+    EXPECT_DOUBLE_EQ(info.l2BytesPerCycle, 3600.0);
+    EXPECT_EQ(info.platformModelFallbackMask, 0U);
+}
+
+TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, MarksInvalidPlatformFieldsAndRetainsValidRates)
+{
+    fe::PlatFormInfos platform;
+    ASSERT_TRUE(platform.Init());
+    std::map<std::string, std::string> cores{{"ai_core_cnt", "36.5"}};
+    std::map<std::string, std::string> cube{{"cube_freq", "1800"}};
+    std::map<std::string, std::string> vector{{"vec_freq", "nan"}};
+    std::map<std::string, std::string> rates{{"ddr_rate", "-1"}, {"l2_rate", "99.5"}};
+    platform.SetPlatformRes("SoCInfo", cores);
+    platform.SetPlatformRes("AICoreSpec", cube);
+    platform.SetPlatformRes("VectorCoreSpec", vector);
+    platform.SetPlatformRes("AICoreMemoryRates", rates);
+    optiling::QuantBatchMatmulV4CompileInfo info{};
+    info.aicNum = 32U;
+    optiling::qbmmv4_platform::InitPlatformModel(&platform, info);
+    EXPECT_DOUBLE_EQ(info.coreFreqGHz, 1.8);
+    EXPECT_DOUBLE_EQ(info.vectorFreqGHz, 1.8);
+    EXPECT_DOUBLE_EQ(info.hbmBytesPerCycle, 992.0);
+    EXPECT_DOUBLE_EQ(info.l2BytesPerCycle, 3184.0);
+    EXPECT_EQ(info.platformModelFallbackMask, 1U | 4U | 8U);
 }
 } // namespace

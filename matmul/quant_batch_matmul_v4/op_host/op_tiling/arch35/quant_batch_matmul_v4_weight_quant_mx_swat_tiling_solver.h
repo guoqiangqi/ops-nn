@@ -31,6 +31,12 @@ struct WeightQuantMxSwatPlatformParam {
     uint64_t l0bSize = 0UL;
     uint64_t l0cSize = 0UL;
     uint64_t l2Size = 0UL; // Zero means the platform capacity is unavailable.
+    // Whole-device bytes per Cube cycle; zero uses the documented generic fallback.
+    double hbmBytesPerCycle = 0.0;
+    double l2BytesPerCycle = 0.0;
+    double coreFreqGHz = 1.65;
+    double vectorFreqGHz = 1.65;
+    uint32_t platformModelFallbackMask = 0U;
 };
 
 struct WeightQuantMxSwatShapeParam {
@@ -43,7 +49,8 @@ class WeightQuantMxSwatTilingSolver {
 public:
     // Zero selects resources and fallback internally. Explicit 2/4 values are
     // useful for comparing a fixed buffer count with the automatic policy.
-    explicit WeightQuantMxSwatTilingSolver(uint64_t targetL1BufferNum = 0UL, bool allowConservativeFallback = true);
+    explicit WeightQuantMxSwatTilingSolver(uint64_t targetL1BufferNum = 0UL, bool allowConservativeFallback = true,
+                                         uint64_t targetUbBufferNum = 0UL);
 
     bool Solve(const WeightQuantMxSwatPlatformParam& platform, const WeightQuantMxSwatShapeParam& shape,
                uint64_t groupSize, bool hasBias, bool hasX1Scale, bool hasX2Scale, bool weightNz, ge::DataType yDtype,
@@ -93,8 +100,7 @@ private:
     };
 
     struct CandidateScore {
-        double prCycles = 0.0;
-        double dtCycles = 0.0;
+        float cycles = 0.0F;
         uint64_t commands = 0UL;
     };
 
@@ -104,23 +110,32 @@ private:
         CandidateScore score{};
         uint64_t buffers = 2UL;
         bool valid = false;
+        uint64_t ubBuffers = 2UL;
     };
 
+    enum class Bound { MEMORY, CONVERSION, CUBE };
+    struct DataflowModel {
+        Bound bound = Bound::MEMORY;
+        float hbmBytesPerCycle = 0.0F;
+        float l2BytesPerCycle = 0.0F;
+        float vectorElementsPerCycle = 0.0F;
+    };
+    void InitDataflowModel();
     bool InputsFitL2() const;
     bool UsesWeightL2Bypass(const RunInfo& info) const;
+    uint32_t GetWeightCachePolicy(const RunInfo& info) const;
     void RebuildBasicBlock(uint64_t baseM, uint64_t baseN, uint64_t baseK);
     GeometryWork GetGeometryWork() const;
-    CandidateScore GetCandidateScore(const GeometryWork& work, bool minimumAivWork = false) const;
+    CandidateScore GetCandidateScore(const GeometryWork& work, bool minimumAivWork = false,
+                                     CandidateScore* fourUbScore = nullptr) const;
     bool SelectResources(const GeometryWork& work, Candidate& selected);
     bool IsBetterCandidate(const Candidate& candidate, const Candidate& baseline) const;
     uint64_t GetFeasibleBaseK(uint64_t baseM, uint64_t baseN, uint64_t preferredK) const;
     void CompleteGeometry(Geometry& geometry);
     std::vector<uint64_t> GetBaseNCandidates(uint64_t baseM, uint64_t maxN, const Candidate& initial) const;
     std::vector<Geometry> CollectBasicBlocks(const Candidate& initial);
-    Candidate BuildConservativeReference(const Candidate& initial, std::vector<Geometry>& geometries);
-    uint64_t GetMaximumAivElements(const Candidate& candidate) const;
     uint64_t GetPipelineCommandCount(const Candidate& candidate) const;
-    bool IsCriticalWorkDominated(const Candidate& candidate, const Candidate& reference) const;
+    uint64_t GetMinimumPipelineCommandCount(const Geometry& geometry) const;
     void SearchBasicBlocks(Candidate& selected);
     bool SolveFallback(Candidate& selected, std::string& reason);
     bool Init(const WeightQuantMxSwatPlatformParam& platform, const WeightQuantMxSwatShapeParam& shape,
@@ -152,8 +167,11 @@ private:
     WeightQuantMxSwatShapeParam shape_;
     WeightQuantMxSwatPlatformParam platform_;
     RunInfo runInfo_;
+    DataflowModel model_;
     const uint64_t configuredL1BufferNum_;
     uint64_t l1BufferNum_ = 2UL;
+    const uint64_t configuredUbBufferNum_;
+    uint64_t ubBufferNum_ = 2UL;
     bool allowConservativeFallback_ = false;
     bool hasBias_ = false;
     bool weightNz_ = false;

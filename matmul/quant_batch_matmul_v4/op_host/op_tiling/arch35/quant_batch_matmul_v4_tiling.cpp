@@ -92,6 +92,11 @@ void QuantBatchMatmulV4TilingBase::InitCompileInfo()
 
     compileInfoPtr_->aivNum = ascendcPlatform.GetCoreNumAiv();
     compileInfoPtr_->aicNum = ascendcPlatform.GetCoreNumAic();
+    qbmmv4_platform::InitPlatformModel(platformInfoPtr, *compileInfoPtr_);
+    OP_LOGI(context_->GetNodeName(),
+            "platform model: CubeGHz(%lf) VectorGHz(%lf) HBMBytesPerCycle(%lf) L2BytesPerCycle(%lf) fallbackMask(%u)",
+            compileInfoPtr_->coreFreqGHz, compileInfoPtr_->vectorFreqGHz, compileInfoPtr_->hbmBytesPerCycle,
+            compileInfoPtr_->l2BytesPerCycle, compileInfoPtr_->platformModelFallbackMask);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr_->ubSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, compileInfoPtr_->l1Size);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, compileInfoPtr_->l0aSize);

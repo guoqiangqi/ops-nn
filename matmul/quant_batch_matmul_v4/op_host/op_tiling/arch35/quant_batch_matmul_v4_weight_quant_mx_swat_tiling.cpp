@@ -111,6 +111,15 @@ ge::graphStatus QuantBatchMatmulV4WeightQuantMxSwatTiling::DoOpTiling()
                                                aicoreParams_.l0bSize,
                                                aicoreParams_.l0cSize,
                                                l2Size_};
+    const auto* compileInfo = compileInfoPtr_ ? compileInfoPtr_.get() :
+        static_cast<const QuantBatchMatmulV4CompileInfo*>(context_->GetCompileInfo());
+    if (compileInfo != nullptr) {
+        platform.hbmBytesPerCycle = compileInfo->hbmBytesPerCycle;
+        platform.l2BytesPerCycle = compileInfo->l2BytesPerCycle;
+        platform.coreFreqGHz = compileInfo->coreFreqGHz;
+        platform.vectorFreqGHz = compileInfo->vectorFreqGHz;
+        platform.platformModelFallbackMask = compileInfo->platformModelFallbackMask;
+    }
     WeightQuantMxSwatShapeParam shape = {inputParams_.mSize, inputParams_.nSize, inputParams_.kSize};
     std::string reason;
     WeightQuantMxSwatTilingSolver solver;
@@ -157,7 +166,7 @@ void QuantBatchMatmulV4WeightQuantMxSwatTiling::DumpSwatTilingDataToLog(bool deb
        << tilingData_.nTailMain << " nBubSize/kBubSize: " << tilingData_.nBubSize << "/" << tilingData_.kBubSize
        << " groupSize: " << tilingData_.groupSize << " weightNz: " << tilingData_.weightNz
        << " hasBias: " << tilingData_.hasBias << " l1BufferNum: " << tilingData_.l1BufferNum
-       << " weightCachePolicy: " << tilingData_.weightCachePolicy;
+       << " ubBufferNum: " << tilingData_.ubBufferNum << " weightCachePolicy: " << tilingData_.weightCachePolicy;
     if (debugLevel) {
         OPS_LOG_D(inputParams_.opName, "SWAT tiling data: %s", ss.str().c_str());
     } else {

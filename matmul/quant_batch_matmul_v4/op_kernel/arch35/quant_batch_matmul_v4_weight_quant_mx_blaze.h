@@ -66,7 +66,7 @@ __aicore__ inline void RunWeightQuantMxBlazeSwat(
                              static_cast<int64_t>(tilingData.baseK)),
          tilingData.l1BufferNum, tilingData.hasBias != 0U},
         {x2, bias, tilingData.kBubSize, tilingData.nBubSize, tilingData.weightCachePolicy != 0U,
-         tilingData.weightCachePolicy > 1U ? tilingData.weightCachePolicy : 0U},
+         tilingData.weightCachePolicy > 1U ? tilingData.weightCachePolicy : 0U, tilingData.ubBufferNum},
         {tilingData.baseM, tilingData.baseN, tilingData.mTailTile, tilingData.nTailTile, tilingData.mBaseTailSplitCnt,
          tilingData.nBaseTailSplitCnt, tilingData.mTailMain, tilingData.nTailMain}};
     KernelImpl kernel;
