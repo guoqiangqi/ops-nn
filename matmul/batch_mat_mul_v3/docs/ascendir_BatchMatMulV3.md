@@ -62,7 +62,7 @@ REG_OP(BatchMatMulV3)
 | ------ | -------------- | ---- | -------- | -------- | -------- | ------------- |
 | x1 | 必选输入 | 矩阵乘运算的左矩阵，公式中的$x1$。 | adj_x1=false时，最后两维为(M, K)；adj_x1=true时，最后两维为(K, M)，计算时逻辑转置为(M, K)参与计算。 | FLOAT16、BFLOAT16、FLOAT32 | ND、FRACTAL_NZ | 2~6 |
 | x2 | 必选输入 | 矩阵乘运算的右矩阵，公式中的$x2$。 | adj_x2=false时，最后两维为(K, N)；adj_x2=true时，最后两维为(N, K)，计算时逻辑转置为(K, N)参与计算。Reduce维度K需与x1一致。 | FLOAT16、BFLOAT16、FLOAT32 | ND、FRACTAL_NZ | 2~6 |
-| bias | 可选输入 | 矩阵乘运算结果上累加的偏置向量，公式中的$bias$。 | N需与x2的N维一致。 | FLOAT16、BFLOAT16、FLOAT32 | ND | 1或3 |
+| bias | 可选输入 | 矩阵乘运算结果上累加的偏置向量，公式中的$bias$。 | N需与x2的N维一致。 | FLOAT16、BFLOAT16、FLOAT32 | ND | 1~3 |
 | offset_w | 可选输入 | 权重量化偏移矩阵。 | 预留参数，当前暂不支持。 | INT8、INT4 | ND | 2 |
 | y | 必选输出 | 矩阵乘运算的计算结果，公式中的$y$。 | batch维度为x1与x2广播后的结果。 | FLOAT16、BFLOAT16、FLOAT32 | ND、FRACTAL_NZ | 2~6 |
 | adj_x1 | 必选属性 | 指示左矩阵x1参与矩阵乘前是否转置。 | 默认值false；取值true时x1最后两维逻辑转置后参与计算。 | Bool | - | - |

@@ -62,7 +62,7 @@ REG_OP(MatMulV3)
 | ------ | -------------- | ---- | -------- | -------- | -------- | ------------- |
 | x1 | 必选输入 | 矩阵乘运算的左矩阵，公式中的$op(x1)$。 | transpose_x1=false时，shape为(M, K)；transpose_x1=true时，shape为(K, M)，计算时逻辑转置为(M, K)参与计算。 | FLOAT16、BFLOAT16、FLOAT32 | ND、FRACTAL_NZ | 2 |
 | x2 | 必选输入 | 矩阵乘运算的右矩阵，公式中的$op(x2)$。 | transpose_x2=false时，shape为(K, N)；transpose_x2=true时，shape为(N, K)，计算时逻辑转置为(K, N)参与计算。FRACTAL_NZ格式下为4维：不转置时排布为(n1, k1, k0, n0)，转置时排布为(k1, n1, n0, k0)，其中k0=16、n0=16。 | FLOAT16、BFLOAT16、FLOAT32 | ND、FRACTAL_NZ | 2或4 |
-| bias | 可选输入 | 矩阵乘运算结果上累加的偏置向量，公式中的$bias$。 | 长度需与x2的N维一致。 | FLOAT16、BFLOAT16、FLOAT32 | ND | 1 |
+| bias | 可选输入 | 矩阵乘运算结果上累加的偏置向量，公式中的$bias$。 | 长度需与x2的N维一致。 | FLOAT16、BFLOAT16、FLOAT32 | ND | 1~2 |
 | offset_w | 可选输入 | 权重量化偏移矩阵。 | 预留参数，当前暂不支持。 | INT8、INT4 | ND | 2 |
 | y | 必选输出 | 矩阵乘运算的计算结果，公式中的$y$。 | - | FLOAT16、BFLOAT16、FLOAT32 | ND、FRACTAL_NZ | 2 |
 | transpose_x1 | 必选属性 | 指示左矩阵x1参与矩阵乘前是否转置。 | 默认值false；取值true时x1逻辑转置后参与计算。 | Bool | - | - |
