@@ -14,6 +14,8 @@
  */
 #pragma once
 
+#include <sstream>
+
 #include "matmul/common/op_host/math_util_nn.h"
 #include "matmul_base_tiling.h"
 #include "matmul_v3_common_advanced.h"
@@ -446,6 +448,22 @@ protected:
         tilingData.srcNdStride = sliceInfo.srcNdStride;
         tilingData.rowStride = sliceInfo.rowStride;
         tilingData.innerBatch = runInfo_.innerBatch;
+        std::ostringstream oss;
+        oss << "{\"usedCoreNum\":" << tilingData.usedCoreNum << ",\"m\":" << tilingData.m << ",\"n\":" << tilingData.n
+            << ",\"k\":" << tilingData.k << ",\"mL1\":" << tilingData.mL1 << ",\"nL1\":" << tilingData.nL1
+            << ",\"kL1\":" << tilingData.kL1 << ",\"baseM\":" << tilingData.baseM << ",\"baseN\":" << tilingData.baseN
+            << ",\"baseK\":" << tilingData.baseK << ",\"skSingleCoreK\":" << tilingData.skSingleCoreK
+            << ",\"mTailCnt\":" << tilingData.mTailCnt << ",\"nTailCnt\":" << tilingData.nTailCnt
+            << ",\"mBaseTailSplitCnt\":" << tilingData.mBaseTailSplitCnt
+            << ",\"nBaseTailSplitCnt\":" << tilingData.nBaseTailSplitCnt
+            << ",\"mTailMain\":" << tilingData.mTailMain << ",\"nTailMain\":" << tilingData.nTailMain
+            << ",\"l1BufferNum\":" << static_cast<uint32_t>(tilingData.l1BufferNum)
+            << ",\"l0cDB\":" << static_cast<uint32_t>(tilingData.l0cDB)
+            << ",\"ubDB\":" << static_cast<uint32_t>(tilingData.ubDB)
+            << ",\"l2CacheDisable\":" << static_cast<uint32_t>(tilingData.l2CacheDisable)
+            << ",\"stepM\":" << static_cast<uint32_t>(runInfo_.stepM)
+            << ",\"stepN\":" << static_cast<uint32_t>(runInfo_.stepN) << "}";
+        OP_LOGD("MatMulV3", "MatMulV3Basic tilingData: %s", oss.str().c_str());
         return ge::GRAPH_SUCCESS;
     };
 
