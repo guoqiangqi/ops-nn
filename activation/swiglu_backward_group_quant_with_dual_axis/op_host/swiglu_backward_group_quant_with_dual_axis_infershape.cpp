@@ -102,23 +102,33 @@ static ge::graphStatus InferShape(gert::InferShapeContext* context)
     scale1->SetDim(rank - 1, width == UNKNOWN_DIM ? UNKNOWN_DIM : Ops::Base::CeilDiv(width, SCALE_PACK));
     scale1->SetDim(rank, SCALE_PAIR);
 
-    int64_t rows = 1;
-    for (int64_t i = 0; i < rank - 1; ++i) {
-        if (x->GetDim(i) == UNKNOWN_DIM) {
-            rows = UNKNOWN_DIM;
-            break;
-        }
-        rows *= x->GetDim(i);
-    }
     auto groupIndex = context->GetOptionalInputShape(INPUT_GROUP_INDEX);
     if (groupIndex != nullptr && (groupIndex->GetDimNum() != 1 || groupIndex->GetDim(0) <= 0)) {
         return ge::GRAPH_FAILED;
     }
-    const int64_t groups = groupIndex == nullptr ? 1 : groupIndex->GetDim(0);
-    scale2->SetDimNum(3);
-    scale2->SetDim(0, rows == UNKNOWN_DIM ? UNKNOWN_DIM : rows / SCALE_PACK + groups);
-    scale2->SetDim(1, width);
-    scale2->SetDim(2, SCALE_PAIR);
+    if (groupIndex != nullptr) {
+        int64_t rows = 1;
+        for (int64_t i = 0; i < rank - 1; ++i) {
+            if (x->GetDim(i) == UNKNOWN_DIM) {
+                rows = UNKNOWN_DIM;
+                break;
+            }
+            rows *= x->GetDim(i);
+        }
+        scale2->SetDimNum(3);
+        scale2->SetDim(0, rows == UNKNOWN_DIM ? UNKNOWN_DIM : rows / SCALE_PACK + groupIndex->GetDim(0));
+        scale2->SetDim(1, width);
+        scale2->SetDim(2, SCALE_PAIR);
+    } else {
+        scale2->SetDimNum(rank + 1);
+        for (int64_t i = 0; i < rank - 2; ++i) {
+            scale2->SetDim(i, x->GetDim(i));
+        }
+        const int64_t dimM = x->GetDim(rank - 2);
+        scale2->SetDim(rank - 2, dimM == UNKNOWN_DIM ? UNKNOWN_DIM : Ops::Base::CeilDiv(dimM, SCALE_PACK));
+        scale2->SetDim(rank - 1, width);
+        scale2->SetDim(rank, SCALE_PAIR);
+    }
     return ge::GRAPH_SUCCESS;
 }
 

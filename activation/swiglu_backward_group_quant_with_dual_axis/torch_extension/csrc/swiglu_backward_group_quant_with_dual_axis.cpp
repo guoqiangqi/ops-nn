@@ -109,7 +109,15 @@ std::vector<at::Tensor> swiglu_group_dual_quant_backward(
     at::Tensor scale1 = at::empty_symint(scale1Shape, scaleOptions);
     at::Tensor y2 = at::empty_symint(x.sym_sizes(), fp8Options);
     // NPU zero_ does not support E8M0; zero the byte storage, then reinterpret its bits.
-    std::vector<c10::SymInt> scale2Shape = {totalRows / 64 + groups, width, 2};
+    std::vector<c10::SymInt> scale2Shape;
+    if (hasGroup) {
+        scale2Shape = {totalRows / 64 + groups, width, 2};
+    } else {
+        scale2Shape.assign(x.sym_sizes().begin(), x.sym_sizes().end() - 2);
+        scale2Shape.push_back((x.sym_size(-2) + 63) / 64);
+        scale2Shape.push_back(width);
+        scale2Shape.push_back(2);
+    }
     at::Tensor scale2 = at::zeros_symint(scale2Shape, x.options().dtype(at::kByte))
                             .view(at::ScalarType::Float8_e8m0fnu);
 

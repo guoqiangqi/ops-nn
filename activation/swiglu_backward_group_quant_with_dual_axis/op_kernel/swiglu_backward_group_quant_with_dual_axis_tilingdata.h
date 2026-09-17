@@ -6,6 +6,8 @@
 struct SwigluGroupQuantBackwardMxTilingData {
     uint32_t usedCoreNum;
     uint32_t totalRows;
+    uint32_t dimBatch;
+    uint32_t dimM;
     uint32_t dimN;
     uint32_t numGroups;
     uint32_t quantMode;

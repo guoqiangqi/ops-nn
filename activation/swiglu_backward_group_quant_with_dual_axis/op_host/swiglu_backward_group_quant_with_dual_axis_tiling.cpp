@@ -108,11 +108,16 @@ ge::graphStatus SwigluGroupQuantBackwardMxTiling::ParseAttrs()
     OP_CHECK_IF(rank < 2 || rank > 8, OP_LOGE(context_->GetNodeName(), "x rank must be in [2, 8]"),
                 return ge::GRAPH_FAILED);
     param_.totalRows = 1;
+    param_.dimBatch = 1;
     for (int64_t i = 0; i < rank - 1; ++i) {
         OP_CHECK_IF(shape.GetDim(i) <= 0, OP_LOGE(context_->GetNodeName(), "x dimensions must be positive"),
                     return ge::GRAPH_FAILED);
         param_.totalRows *= shape.GetDim(i);
+        if (i < rank - 2) {
+            param_.dimBatch *= shape.GetDim(i);
+        }
     }
+    param_.dimM = shape.GetDim(rank - 2);
     const int64_t width = shape.GetDim(rank - 1);
     OP_CHECK_IF(width <= 0 || width % 64 != 0,
                 OP_LOGE(context_->GetNodeName(), "x last dimension must be a positive multiple of 64"),
@@ -249,18 +254,35 @@ ge::graphStatus SwigluGroupQuantBackwardMxTiling::CheckShapes()
                 OP_LOGE(context_->GetNodeName(), "scale1 tail dimensions are invalid"), return ge::GRAPH_FAILED);
 
     const auto& s2 = scale2->GetStorageShape();
-    const int64_t scale2Rows = param_.totalRows / (MX_BLOCK_SIZE * SCALE_PAIR) + param_.numGroups;
-    OP_CHECK_IF(s2.GetDimNum() != 3 || s2.GetDim(0) != scale2Rows || s2.GetDim(1) != width ||
-                    s2.GetDim(2) != SCALE_PAIR,
-                OP_LOGE(context_->GetNodeName(), "scale2 shape must be [T/64 + G, 2H, 2]"),
-                return ge::GRAPH_FAILED);
+    if (param_.hasGroupIndex != 0) {
+        const int64_t scale2Rows = param_.totalRows / (MX_BLOCK_SIZE * SCALE_PAIR) + param_.numGroups;
+        OP_CHECK_IF(s2.GetDimNum() != 3 || s2.GetDim(0) != scale2Rows || s2.GetDim(1) != width ||
+                        s2.GetDim(2) != SCALE_PAIR,
+                    OP_LOGE(context_->GetNodeName(), "group scale2 shape must be [T/64 + G, 2H, 2]"),
+                    return ge::GRAPH_FAILED);
+    } else {
+        OP_CHECK_IF(s2.GetDimNum() != rank + 1,
+                    OP_LOGE(context_->GetNodeName(), "batch scale2 rank must be x rank + 1"),
+                    return ge::GRAPH_FAILED);
+        for (int64_t i = 0; i < rank - 2; ++i) {
+            OP_CHECK_IF(s2.GetDim(i) != xs.GetDim(i),
+                        OP_LOGE(context_->GetNodeName(), "scale2 batch dimensions must match x"),
+                        return ge::GRAPH_FAILED);
+        }
+        OP_CHECK_IF(s2.GetDim(rank - 2) != Ops::Base::CeilDiv(param_.dimM, MX_BLOCK_SIZE * SCALE_PAIR) ||
+                        s2.GetDim(rank - 1) != width || s2.GetDim(rank) != SCALE_PAIR,
+                    OP_LOGE(context_->GetNodeName(), "batch scale2 tail dimensions are invalid"),
+                    return ge::GRAPH_FAILED);
+    }
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus SwigluGroupQuantBackwardMxTiling::ComputeTiling()
 {
     const int64_t nTiles = Ops::Base::CeilDiv(param_.dimN, TILE_N);
-    const int64_t workBlocks = Ops::Base::CeilDiv(param_.totalRows, TILE_M) * nTiles;
+    const int64_t rowBlocks = param_.hasGroupIndex != 0 ? Ops::Base::CeilDiv(param_.totalRows, TILE_M) :
+                                                         param_.dimBatch * Ops::Base::CeilDiv(param_.dimM, TILE_M);
+    const int64_t workBlocks = rowBlocks * nTiles;
     param_.usedCoreNum = std::min(param_.totalCoreNum, std::max<int64_t>(1, workBlocks));
     if (param_.hasGroupIndex != 0) {
         param_.usedCoreNum = param_.totalCoreNum;
@@ -321,6 +343,8 @@ ge::graphStatus SwigluGroupQuantBackwardMxTiling::SaveTiling()
     SwigluGroupQuantBackwardMxTilingData tilingData{};
     tilingData.usedCoreNum = param_.usedCoreNum;
     tilingData.totalRows = param_.totalRows;
+    tilingData.dimBatch = param_.dimBatch;
+    tilingData.dimM = param_.dimM;
     tilingData.dimN = param_.dimN;
     tilingData.numGroups = param_.numGroups;
     tilingData.quantMode = param_.quantMode;

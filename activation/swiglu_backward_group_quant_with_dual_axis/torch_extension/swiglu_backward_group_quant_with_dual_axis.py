@@ -53,12 +53,15 @@ class SwigluGroupDualQuantBackwardOpBuilder(OpBuilder):
 
             width = x.shape[-1]
             rows = x.numel() // width
-            groups = 1 if group_index is None else group_index.numel()
             fp8_dtype = torch.float8_e5m2 if dst_type == FP8_E5M2 else torch.float8_e4m3fn
             y1 = x.new_empty(x.shape, dtype=fp8_dtype)
             scale1 = x.new_empty((*x.shape[:-1], (width + 63) // 64, 2), dtype=torch.float8_e8m0fnu)
             y2 = x.new_empty(x.shape, dtype=fp8_dtype)
-            scale2 = x.new_empty((rows // 64 + groups, width, 2), dtype=torch.float8_e8m0fnu)
+            if group_index is None:
+                scale2_shape = (*x.shape[:-2], (x.shape[-2] + 63) // 64, width, 2)
+            else:
+                scale2_shape = (rows // 64 + group_index.numel(), width, 2)
+            scale2 = x.new_empty(scale2_shape, dtype=torch.float8_e8m0fnu)
             outputs = [y1, scale1, y2, scale2]
             if weight is not None:
                 outputs.append(x.new_empty(weight.shape, dtype=weight.dtype))
