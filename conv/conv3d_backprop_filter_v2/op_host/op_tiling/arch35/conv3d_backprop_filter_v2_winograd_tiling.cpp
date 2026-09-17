@@ -76,6 +76,19 @@ bool CheckWinoAttrs(const Conv3dBpFilterV2RunInfo& runInfo, const char* opName)
 
 bool CheckWinoShape(const Conv3dBpFilterV2RunInfo& runInfo, const char* opName)
 {
+    // kd=3的3D场景当前仅放通D=H=W=6的立方体shape: 该shape真机实测收益明确;
+    // 其余3D shape(如3x3x3小空间)有效tile占比低存在劣化风险且workspace布局未逐一验证, 先拦截退回stream_k
+    if (runInfo.kd != 1) {
+        constexpr uint32_t WINO_3D_CUBE_SIZE = 6;
+        bool isCube6 = runInfo.dout == WINO_3D_CUBE_SIZE && runInfo.ho == WINO_3D_CUBE_SIZE &&
+                       runInfo.wo == WINO_3D_CUBE_SIZE && runInfo.di == WINO_3D_CUBE_SIZE &&
+                       runInfo.hi == WINO_3D_CUBE_SIZE && runInfo.wi == WINO_3D_CUBE_SIZE;
+        if (!isCube6) {
+            OP_LOGD(opName, "Winograd tiling only support D=H=W=6 cube shape for kd=3");
+            return false;
+        }
+    }
+
     uint64_t tileH = Ops::Base::CeilDiv(runInfo.ho, 2);
     uint64_t tileW = Ops::Base::CeilDiv(runInfo.wo, 2);
     uint64_t kAxis = tileH * tileW * runInfo.batch * runInfo.dout;
