@@ -200,7 +200,7 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::ValidateOutputs() const
     OP_CHECK_IF(
         !ShapeIs(origin, outputOrigin ? std::initializer_list<int64_t>{keep_, h_} : std::initializer_list<int64_t>{0}),
         OP_LOGE(context_->GetNodeName(), "y_origin shape does not match output_origin"), return ge::GRAPH_FAILED);
-    const int64_t scale2Rows = (flags_ & V2_HAS_GROUP) != 0 ? keep_ / 64 + groupCount_ : keep_ / 64 + 1;
+    const int64_t scale2Rows = (flags_ & V2_HAS_GROUP) != 0 ? keep_ / 64 + groupCount_ : (keep_ + 63) / 64;
     OP_CHECK_IF(!ShapeIs(y2, {keep_, h_}) || !ShapeIs(s2, {scale2Rows, h_, 2}),
                 OP_LOGE(context_->GetNodeName(), "mode 1 y2 or mx_scale2 shape is invalid"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
@@ -257,7 +257,7 @@ void SwigluGroupQuantWithDualAxisTiling::FillTilingData()
     data_.set_bias(bias_);
     data_.set_clampLimit(clampLimit_);
     data_.set_scale1RowBytes(2 * ((h_ + 63) / 64));
-    data_.set_scale2PairRows((flags_ & V2_HAS_GROUP) != 0 ? keep_ / 64 + groupCount_ : keep_ / 64 + 1);
+    data_.set_scale2PairRows((flags_ & V2_HAS_GROUP) != 0 ? keep_ / 64 + groupCount_ : (keep_ + 63) / 64);
     data_.set_rowOfFormerBlock(rowOfFormerBlock_);
     data_.set_rowOfTailBlock(rowOfTailBlock_);
     data_.set_rowLoopOfFormerBlock((rowOfFormerBlock_ + rowFactor_ - 1) / rowFactor_);

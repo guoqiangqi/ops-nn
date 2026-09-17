@@ -65,7 +65,10 @@ def _validate_static(x, weight, group_index, dst_type, quant_mode, clamp_limit, 
 def _output_shapes(rows, cols, groups, has_group, output_origin):
     y = [rows, cols]
     scale1 = [rows, (cols + 63) // 64, 2]
-    scale2_rows = rows // 64 + groups if has_group else rows // 64 + 1
+    # The non-group route follows SwigluMxQuantWithDualAxis: pair the
+    # 32-row scales and expose ceil(rows / 64) rows.  The group count is only
+    # part of the grouped route's public shape.
+    scale2_rows = rows // 64 + groups if has_group else (rows + 63) // 64
     return y, scale1, y, [scale2_rows, cols, 2], y if output_origin else [0]
 
 

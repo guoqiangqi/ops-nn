@@ -56,7 +56,7 @@ def _assert_output_contract(outputs, rows, cols, quant_mode, input_dtype, output
         (rows, cols),
         (rows, (cols + 63) // 64, 2),
         (rows, cols),
-        (rows // 64 + 1, cols, 2),
+        ((rows + 63) // 64, cols, 2),
         (rows, cols) if output_origin else (0,),
     ]
     expected_dtypes = [
@@ -127,11 +127,11 @@ def test_grouped_meta_shape_does_not_depend_on_group_values():
     ]
 
 
-def test_non_group_exact_64_block_has_padding_scale_row():
+def test_non_group_exact_64_block_has_no_extra_scale_row():
     _load_package()
     x = torch.empty((128, 128), dtype=torch.float16, device="meta")
     outputs = _forward(x)
-    assert tuple(outputs[3].shape) == (3, 64, 2)
+    assert tuple(outputs[3].shape) == (2, 64, 2)
 
 
 def test_meta_output_origin_uses_input_dtype_and_canonical_shape():
