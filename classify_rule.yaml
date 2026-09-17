@@ -1442,6 +1442,7 @@ norm-c@ops-nn:
         - ops/ops-nn/norm/gemma_rms_norm/op_graph/gemma_rms_norm_proto.h
         - ops/ops-nn/norm/gemma_rms_norm/op_host/gemma_rms_norm_def.cpp
         - ops/ops-nn/norm/gemma_rms_norm/op_kernel/gemma_rms_norm.cpp
+        - ops/ops-nn/norm/gn_training_update/
         - ops/ops-nn/norm/group_norm/
         - ops/ops-nn/norm/group_norm_grad/op_graph/group_norm_grad_proto.h
         - ops/ops-nn/norm/group_norm_grad/op_host/group_norm_grad_def.cpp
