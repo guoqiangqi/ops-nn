@@ -45,12 +45,12 @@ using namespace AscendC;
 template <typename T>
 __simd_vf__ inline void LarsMulAddVF(__ubuf__ T* gAddr, __ubuf__ T* wAddr, __ubuf__ T* wdAddr, uint32_t count)
 {
-    constexpr uint32_t oneRepElm = static_cast<uint32_t>(AscendC::GetVecLen() / sizeof(T));
-    uint16_t repTimes = static_cast<uint16_t>((count + oneRepElm - 1) / oneRepElm);
+    constexpr uint32_t ONE_REP_ELM = static_cast<uint32_t>(AscendC::GetVecLen() / sizeof(T));
+    uint16_t repTimes = static_cast<uint16_t>((count + ONE_REP_ELM - 1) / ONE_REP_ELM);
     AscendC::Reg::RegTensor<T> wReg, wdReg, gReg;
     AscendC::Reg::MaskReg mask;
     for (uint16_t i = 0; i < repTimes; ++i) {
-        uint32_t off = i * oneRepElm;
+        uint32_t off = i * ONE_REP_ELM;
         uint32_t rem = count - off;
         mask = AscendC::Reg::UpdateMask<T>(rem);
         AscendC::Reg::LoadAlign(wReg, wAddr + off);
@@ -65,12 +65,12 @@ __simd_vf__ inline void LarsMulAddVF(__ubuf__ T* gAddr, __ubuf__ T* wAddr, __ubu
 template <typename T>
 __simd_vf__ inline void LarsMulsVF(__ubuf__ T* dstAddr, __ubuf__ T* srcAddr, T scalarValue, uint32_t count)
 {
-    constexpr uint32_t oneRepElm = static_cast<uint32_t>(AscendC::GetVecLen() / sizeof(T));
-    uint16_t repTimes = static_cast<uint16_t>((count + oneRepElm - 1) / oneRepElm);
+    constexpr uint32_t ONE_REP_ELM = static_cast<uint32_t>(AscendC::GetVecLen() / sizeof(T));
+    uint16_t repTimes = static_cast<uint16_t>((count + ONE_REP_ELM - 1) / ONE_REP_ELM);
     AscendC::Reg::RegTensor<T> srcReg, dstReg;
     AscendC::Reg::MaskReg mask;
     for (uint16_t i = 0; i < repTimes; ++i) {
-        uint32_t off = i * oneRepElm;
+        uint32_t off = i * ONE_REP_ELM;
         uint32_t rem = count - off;
         mask = AscendC::Reg::UpdateMask<T>(rem);
         AscendC::Reg::LoadAlign(srcReg, srcAddr + off);
@@ -94,11 +94,11 @@ constexpr uint32_t SLOT_NUM = 256;
 constexpr uint32_t SLOT_WDWN = 288;
 constexpr uint32_t SLOT_DENOM = 320;
 constexpr uint32_t SLOT_COEFF = 352;
-constexpr uint32_t SCALAR_BUF_SIZE = static_cast<uint32_t>(kScalarBufSize); // 12 × 32B slots = 384B, rounded to 512B
-constexpr uint32_t SCALAR_ELEM_COUNT = 1;                                   // each scalar slot holds 1 element
-constexpr uint32_t SCALAR_BYTE_SIZE = 4;                                    // sizeof(float)
-constexpr uint32_t NDDMA_MAX_DIMS = 5;                                      // NDDMA hardware dimension limit
-constexpr uint32_t kSegAlignMask = 31U;                                     // DataCopyPad sub-buffer 32B alignment mask
+constexpr uint32_t SCALAR_BUF_SIZE = static_cast<uint32_t>(SCALAR_BUF_BYTES); // 12 × 32B slots = 384B, rounded to 512B
+constexpr uint32_t SCALAR_ELEM_COUNT = 1;                                     // each scalar slot holds 1 element
+constexpr uint32_t SCALAR_BYTE_SIZE = 4;                                      // sizeof(float)
+constexpr uint32_t NDDMA_MAX_DIMS = 5;                                        // NDDMA hardware dimension limit
+constexpr uint32_t SEG_ALIGN_MASK = 31U; // DataCopyPad sub-buffer 32B alignment mask
 constexpr float CLIP_UPPER = 1.0f;
 constexpr float CLIP_LOWER = 0.0f;
 
@@ -248,7 +248,7 @@ private:
             // 退化为单次扁平拷贝 (ST 用例 w/g 连续, 单次拷贝结果等价).
             uint32_t segElems = static_cast<uint32_t>(innerSegCount);
             uint32_t segBytes = static_cast<uint32_t>(innerSegCount * sizeof(T));
-            if (outerIters > 1 && (segBytes & kSegAlignMask) == 0) {
+            if (outerIters > 1 && (segBytes & SEG_ALIGN_MASK) == 0) {
                 AscendC::DataCopyExtParams cpSeg{1, segBytes, 0, 0, 0};
                 for (int64_t oi = 0; oi < outerIters; oi++) {
                     uint32_t byteOff = static_cast<uint32_t>(oi * innerSegCount * sizeof(T));

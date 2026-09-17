@@ -50,10 +50,10 @@
 
 namespace {
 
-constexpr int kSuccess = 0;
-constexpr int kFailed = -1;
-constexpr float kAtol = 1.0e-4F;
-constexpr float kRtol = 1.0e-4F;
+constexpr int SUCCESS = 0;
+constexpr int FAILED = -1;
+constexpr float ATOL = 1.0e-4F;
+constexpr float RTOL = 1.0e-4F;
 
 using ShapeVector = std::vector<int64_t>;
 using ShapeCases = std::vector<ShapeVector>;
@@ -181,7 +181,7 @@ bool VerifyOutput(const std::vector<ge::Tensor>& output, const ShapeVector& tens
     const float* actual = reinterpret_cast<const float*>(output[0].GetData());
     for (size_t i = 0; i < golden.size(); ++i) {
         const float error = std::fabs(actual[i] - golden[i]);
-        const float tolerance = kAtol + kRtol * std::fabs(golden[i]);
+        const float tolerance = ATOL + RTOL * std::fabs(golden[i]);
         if (!std::isfinite(actual[i]) || error > tolerance) {
             std::cerr << "g_new value mismatch at index " << i << ": actual=" << actual[i] << ", expected=" << golden[i]
                       << std::endl;
@@ -251,7 +251,7 @@ int BuildGraph(const std::string& scenarioName, const ShapeVector& tensorDeclare
     std::vector<ge::Operator> inputs = {w, g, wSquareSum, gSquareSum, weightDecay, learningRate};
     std::vector<ge::Operator> outputs = {op};
     graph.SetInputs(inputs).SetOutputs(outputs);
-    return kSuccess;
+    return SUCCESS;
 }
 
 int RunScenario(ge::Session& session, uint32_t graphId, const std::string& scenarioName,
@@ -260,16 +260,16 @@ int RunScenario(ge::Session& session, uint32_t graphId, const std::string& scena
     std::cout << "Scenario " << scenarioName << ", declared shape " << ShapeToString(tensorDeclared) << std::endl;
     const std::string graphName = "lars_v2_update_" + scenarioName + "_graph";
     ge::Graph graph(graphName.c_str());
-    if (BuildGraph(scenarioName, tensorDeclared, attrs, graph) != kSuccess) {
+    if (BuildGraph(scenarioName, tensorDeclared, attrs, graph) != SUCCESS) {
         std::cerr << "ERROR: BuildGraph failed for " << scenarioName << std::endl;
-        return kFailed;
+        return FAILED;
     }
     std::map<ge::AscendString, ge::AscendString> graphOptions;
     ge::Status status = session.AddGraph(graphId, graph, graphOptions);
-    if (status != kSuccess) {
+    if (status != SUCCESS) {
         std::cerr << "ERROR: AddGraph failed for " << scenarioName << ": " << ge::GEGetErrorMsgV2().GetString()
                   << std::endl;
-        return kFailed;
+        return FAILED;
     }
 
     size_t passed = 0U;
@@ -278,7 +278,7 @@ int RunScenario(ge::Session& session, uint32_t graphId, const std::string& scena
         InputFeeds feeds = MakeFeeds(shape);
         std::vector<ge::Tensor> outputs;
         status = session.RunGraph(graphId, feeds.tensors, outputs);
-        if (status != kSuccess) {
+        if (status != SUCCESS) {
             std::cerr << "ERROR: RunGraph failed for " << scenarioName << ": " << ge::GEGetErrorMsgV2().GetString()
                       << std::endl;
             continue;
@@ -293,7 +293,7 @@ int RunScenario(ge::Session& session, uint32_t graphId, const std::string& scena
 
     std::cout << "Scenario " << scenarioName << " summary: " << passed << "/" << concreteShapes.size() << " passed"
               << std::endl;
-    return passed == concreteShapes.size() ? kSuccess : kFailed;
+    return passed == concreteShapes.size() ? SUCCESS : FAILED;
 }
 
 } // namespace
@@ -302,9 +302,9 @@ int main()
 {
     std::map<ge::AscendString, ge::AscendString> globalOptions = {{"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
     ge::Status status = ge::GEInitialize(globalOptions);
-    if (status != kSuccess) {
+    if (status != SUCCESS) {
         std::cerr << "ERROR: GEInitialize failed: " << ge::GEGetErrorMsgV2().GetString() << std::endl;
-        return kFailed;
+        return FAILED;
     }
 
     std::map<ge::AscendString, ge::AscendString> buildOptions;
@@ -312,7 +312,7 @@ int main()
     if (session == nullptr) {
         std::cerr << "ERROR: unable to create GE Session" << std::endl;
         (void)ge::GEFinalize();
-        return kFailed;
+        return FAILED;
     }
 
     const ShapeCases dimCases = {{4, 8}, {2, 16}, {8, 4}};
@@ -329,11 +329,11 @@ int main()
     delete session;
     (void)ge::GEFinalize();
 
-    if (dimResult != kSuccess || rankResult != kSuccess) {
+    if (dimResult != SUCCESS || rankResult != SUCCESS) {
         std::cerr << "ERROR: LarsV2Update dynamic GEIR verification did not pass all scenarios" << std::endl;
-        return kFailed;
+        return FAILED;
     }
 
     std::cout << "LarsV2Update dynamic GEIR verification PASSED (-1 and -2)" << std::endl;
-    return kSuccess;
+    return SUCCESS;
 }

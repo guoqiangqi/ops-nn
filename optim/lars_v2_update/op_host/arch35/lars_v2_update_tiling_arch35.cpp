@@ -79,8 +79,8 @@ void FillTilingData(LarsV2UpdateTilingData<kRank>* td, const SplitResult& split,
     td->multicore = mc;
     td->rank = eff_rank;
     td->per_buf_bytes = per_buf_bytes;
-    td->num_inputs = kMaxInputSlots;
-    td->num_outputs = kMaxOutputSlots;
+    td->num_inputs = MAX_INPUT_SLOTS;
+    td->num_outputs = MAX_OUTPUT_SLOTS;
     td->hyperpara = attrs.hyperpara;
     td->epsilon = attrs.epsilon;
     td->use_clip = attrs.use_clip;
@@ -88,7 +88,7 @@ void FillTilingData(LarsV2UpdateTilingData<kRank>* td, const SplitResult& split,
     for (int64_t d = 0; d < kRank; d++) {
         td->max_bro_shape[d] = (d < eff_rank) ? max_bro[d] : 1;
     }
-    for (int64_t i = 0; i < kMaxInputSlots; i++) {
+    for (int64_t i = 0; i < MAX_INPUT_SLOTS; i++) {
         for (int64_t d = 0; d < kRank; d++) {
             td->input_shapes[i][d] = (d < eff_rank) ? normal_in[i][d] : 1;
             td->input_strides[i][d] = 0;
@@ -100,7 +100,7 @@ void FillTilingData(LarsV2UpdateTilingData<kRank>* td, const SplitResult& split,
             }
         }
     }
-    for (int64_t o = 0; o < kMaxOutputSlots; o++) {
+    for (int64_t o = 0; o < MAX_OUTPUT_SLOTS; o++) {
         for (int64_t d = 0; d < kRank; d++) {
             td->output_shapes[o][d] = (d < eff_rank) ? normal_out[o][d] : 1;
             td->output_strides[o][d] = 0;
@@ -137,7 +137,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
 
     // --- step 1: collect 6 in / 1 out shapes + dtype_size + attrs ---
     // dtype check: all 6 inputs must be DT_FLOAT (def.cpp:26-31)
-    for (int64_t i = 0; i < kMaxInputSlots; i++) {
+    for (int64_t i = 0; i < MAX_INPUT_SLOTS; i++) {
         auto inputDesc = context->GetInputDesc(static_cast<size_t>(i));
         OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
         auto dt = inputDesc->GetDataType();
@@ -147,8 +147,8 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
                     return ge::GRAPH_FAILED);
     }
 
-    std::vector<std::vector<int64_t>> in_shapes(kMaxInputSlots);
-    for (int64_t i = 0; i < kMaxInputSlots; i++) {
+    std::vector<std::vector<int64_t>> in_shapes(MAX_INPUT_SLOTS);
+    for (int64_t i = 0; i < MAX_INPUT_SLOTS; i++) {
         in_shapes[i] = ShapeToVector(context->GetInputShape(static_cast<size_t>(i)));
         OP_CHECK_IF(in_shapes[i].size() > MAX_DIM_NUM,
                     OP_LOGE(context, "LarsV2Update: input%d dim num %zu must be less than or equal to 8.",
@@ -161,7 +161,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
                         return ge::GRAPH_FAILED);
         }
     }
-    std::vector<std::vector<int64_t>> out_shapes(kMaxOutputSlots);
+    std::vector<std::vector<int64_t>> out_shapes(MAX_OUTPUT_SLOTS);
     out_shapes[0] = ShapeToVector(context->GetOutputShape(0));
 
     // --- step 1a: shape constraints (README 约束的代码实现) ---
@@ -175,7 +175,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
                     return ge::GRAPH_FAILED);
     }
     // 约束3: w_square_sum / g_square_sum / weight_decay / learning_rate 必须为标量 (元素数 1).
-    for (int64_t i = 2; i < kMaxInputSlots; i++) {
+    for (int64_t i = 2; i < MAX_INPUT_SLOTS; i++) {
         int64_t numel = 1;
         for (size_t d = 0; d < in_shapes[i].size(); d++) {
             numel *= in_shapes[i][d];
@@ -186,7 +186,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
                     return ge::GRAPH_FAILED);
     }
 
-    int64_t dtypeSize = kFp32Bytes; // 固定 FP32
+    int64_t dtypeSize = FP32_BYTES; // 固定 FP32
 
     const gert::RuntimeAttrs* attrs = context->GetAttrs();
     const float* hpAttr = (attrs != nullptr) ? attrs->GetFloat(0) : nullptr;
@@ -215,14 +215,14 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
 
     // --- step 3: UB split + multi-core split + per_buf ---
     SplitResult split{};
-    if (!FindSplitAxis(max_bro, dtypeSize, static_cast<int64_t>(ubSize), kPhysNodes, split)) {
+    if (!FindSplitAxis(max_bro, dtypeSize, static_cast<int64_t>(ubSize), PHYS_NODES, split)) {
         return ge::GRAPH_FAILED;
     }
     MultiCoreResult mc{};
     if (!MultiCoreSplit(max_bro, split, static_cast<int64_t>(coreNum), mc)) {
         return ge::GRAPH_FAILED;
     }
-    int64_t perBufBytes = ComputePerBufBytes(static_cast<int64_t>(ubSize), kPhysNodes);
+    int64_t perBufBytes = ComputePerBufBytes(static_cast<int64_t>(ubSize), PHYS_NODES);
 
     // --- step 4: fill TilingData + set key/block-dim/workspace ---
     // key=4 -> TilingData4 (RANK=4 template), key=8 -> TilingData8 (RANK=8 template).
