@@ -1,11 +1,11 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the License).
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See
- * LICENSE in the root of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #include <gtest/gtest.h>
@@ -26,6 +26,7 @@ using namespace test_conv_fusion_framework;
 namespace {
 
 constexpr int64_t INPUT_SIZE_DIM = 4;
+constexpr int32_t EXTEND_CONV_TRANSPOSE_INPUT_SIZE_INDEX = 0;
 constexpr int32_t EXTEND_CONV_TRANSPOSE_SCALE_INDEX = 4;
 constexpr int32_t RELU_FUSION_MODE_VALUE = 1;
 constexpr int32_t DEFAULT_FUSION_MODE_VALUE = 0;
@@ -151,6 +152,16 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, dequantPostCubeFusionSuccess)
         fusionModeValue = DEFAULT_FUSION_MODE_VALUE;
     }
     EXPECT_EQ(fusionModeValue, DEFAULT_FUSION_MODE_VALUE);
+
+    // input_size keeps 4 elements so that ExtendConvTranspose takes the 2d extend 3d infershape branch
+    TensorDesc inputSizeDesc;
+    EXPECT_EQ(extendNode.GetInputDesc(EXTEND_CONV_TRANSPOSE_INPUT_SIZE_INDEX, inputSizeDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(inputSizeDesc.GetShape().GetDims(), std::vector<int64_t>({INPUT_SIZE_DIM}));
+    // output is NCDHW with the D dim inserted, the shape follows the postcube output shape
+    TensorDesc outDesc;
+    EXPECT_EQ(extendNode.GetOutputDesc(0, outDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(outDesc.GetFormat(), FORMAT_NCDHW);
+    EXPECT_EQ(outDesc.GetShape().GetDims(), std::vector<int64_t>({1, 3, 1, 244, 244}));
 }
 
 // Test 4: reluPostCubeFusionSuccess - relu post node fused, fusion mode is 1
@@ -233,17 +244,17 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, quantPostCubeFusionSuccess)
     EXPECT_FALSE(GraphChecker::HasNode(graph, "FixPipe"));
 }
 
-// Test 8: nhwcFusionSuccess - NHWC format fusion
-TEST_F(Conv2DTransposeFixpipeFusionPassTest, nhwcFusionSuccess)
+// Test 8: nhwcNotSupportedSkip - ExtendConvTranspose only supports NCDHW, NHWC input is skipped
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, nhwcNotSupportedSkip)
 {
-    TestGraph builder("nhwcFusionSuccess");
+    TestGraph builder("nhwcNotSupportedSkip");
     auto graph = builder.SetSocAscend950()
                      .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_INT8, DT_INT8, DT_FLOAT16, FORMAT_NHWC,
                                                            {1, 16, 16, 16}, {3, 3, 32, 16}, {1, 32, 32, 32}),
                               {0, 1, 2})
                      .SetOutput("Conv2DTranspose")
                      .Build();
-    RunPassAndCheck(graph, SUCCESS, true);
+    RunPassAndCheck(graph, GRAPH_NOT_CHANGED, false);
 }
 
 // Test 9: groupsNotOneSuccess - groups > 1 fusion
@@ -312,4 +323,58 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, noMatchedNodeNotChanged)
     CustomPassContext passContext;
     Conv2DTransposeFixpipeFusionPass pass({AscendString("Conv2DTranspose")});
     EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+}
+
+// Test 14: fp16NotSupportedSkip - non int8 x/filter is converted by the Conv3DTranspose pass
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, fp16NotSupportedSkip)
+{
+    TestGraph builder("fp16NotSupportedSkip");
+    auto graph = builder.SetSocAscend950()
+                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_FLOAT16, DT_FLOAT16, DT_FLOAT16),
+                              {0, 1, 2})
+                     .SetOutput("Conv2DTranspose")
+                     .Build();
+    RunPassAndCheck(graph, GRAPH_NOT_CHANGED, false);
+}
+
+// Test 15: int32OutputWithoutPostCubeSkip - int32 output is not supported by ExtendConvTranspose
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, int32OutputWithoutPostCubeSkip)
+{
+    TestGraph builder("int32OutputWithoutPostCubeSkip");
+    auto graph = builder.SetSocAscend950()
+                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_INT8, DT_INT8, DT_INT32), {0, 1, 2})
+                     .SetOutput("Conv2DTranspose")
+                     .Build();
+    RunPassAndCheck(graph, GRAPH_NOT_CHANGED, false);
+}
+
+// Test 16: dualPostCubeSkip - dual postcube outputs are not supported, the node is skipped
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, dualPostCubeSkip)
+{
+    TestGraph builder("dualPostCubeSkip");
+    auto graph = builder.SetSocAscend950()
+                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_INT8, DT_INT8, DT_INT32), {0, 1, 2})
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant"))
+                     .Connect("Conv2DTranspose", 0, "AscendDequant", 0)
+                     .Connect("Conv2DTranspose", 0, "AscendRequant", 0)
+                     .SetOutput("AscendDequant")
+                     .SetOutput("AscendRequant")
+                     .Build();
+    RunPassAndCheck(graph, GRAPH_NOT_CHANGED, false);
+}
+
+// Test 17: postCubeWithOtherConsumerSkip - conv2dtranspose output has both postcube and other consumer,
+// the subgraph would not be self-contained, so the node is skipped
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, postCubeWithOtherConsumerSkip)
+{
+    TestGraph builder("postCubeWithOtherConsumerSkip");
+    auto graph = builder.SetSocAscend950()
+                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_INT8, DT_INT8, DT_INT32), {0, 1, 2})
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .Connect("Conv2DTranspose", 0, "AscendDequant", 0)
+                     .SetOutput("Conv2DTranspose")
+                     .SetOutput("AscendDequant")
+                     .Build();
+    RunPassAndCheck(graph, GRAPH_NOT_CHANGED, false);
 }
