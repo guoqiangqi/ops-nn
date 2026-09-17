@@ -1262,8 +1262,12 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(const CoreTilingParams& c
     dxt.set_enableVecTrans(tilingRunInfo_.enableVecTransFlag);
     dxt.set_enableFullLoad(tilingRunInfo_.enableFullLoadTiling);
     dxt.set_loadB1FractalZ(IsLoadB1FractalZ());
-    if (enableLocalWSplit_ || tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK ||
-        runInfo_.stride_d > runInfo_.kernel_d) {
+    // enableLocalW 是 kernel 侧 localW A1 窗口的运行时门控位（通用
+    // GM-to-L1 key 载荷使用）。
+    dxt.set_enableLocalW(static_cast<uint8_t>(enableLocalWSplit_));
+    uint8_t reserved[4] = {0};
+    dxt.set_reserved(reserved);
+    if (enableLocalWSplit_ || tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK || runInfo_.stride_d > runInfo_.kernel_d) {
         dxt.set_initOutputFlag(runInfo_.initOutputFlag);
     }
     dxt.set_isBiasFullLoad(l1Params.isBiasFullLoad);
@@ -1317,8 +1321,12 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
     TranslateTilingData(tunerTiling);
     TranslateTilingRunInfo(tunerTiling);
     tilingData_.set_loadB1FractalZ(0);
-    uint8_t localWFlag[5] = {static_cast<uint8_t>(loadB1Condition_ == ENABLE_LOCAL_W ? 1 : 0), 0, 0, 0, 0};
-    tilingData_.set_reserved(localWFlag);
+    // bank 载荷绕过 SetCommonTilingData，kernel 侧 localW 运行时门控位
+    // 必须在此按 bank 的 loadB1 条件补设（Reset 的 memset-1 默认值会使
+    // 未显式清零的载荷误开窗口）。
+    tilingData_.set_enableLocalW(static_cast<uint8_t>(loadB1Condition_ == ENABLE_LOCAL_W));
+    uint8_t reserved[4] = {0};
+    tilingData_.set_reserved(reserved);
     if (tilingData_.get_enlarge() == 1) {
         groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     } else {
