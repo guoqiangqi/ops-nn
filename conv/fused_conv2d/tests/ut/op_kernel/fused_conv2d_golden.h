@@ -157,12 +157,40 @@ inline float EffectiveScale(float s)
 
 // 硬件的顺序是「先量化后 relu」。scale > 0、offset = 0 时它和「先 relu 后量化」
 // 逐位相同，但顺序还是照硬件写，免得以后加了负 scale 就悄悄错了。
+//
+// **乘法在 fp32 上做，不是 double。** VREQ8 的 deqScalar 是 fp32、累加器是 int32，
+// 而这个乘法实测就是在 fp32 上做的，于是这条链上有**两次**舍入：精确积先舍到 fp32，
+// 再舍到整数。两次都是 round-half-to-even —— 而第一次可能正好把精确积压到 .5 边界上，
+// 第二次就只看「哪边是偶数」，和精确积原来偏哪边无关。这就是双重舍入。
+//
+//   acc = 47826、scale = 729 * 2^-19（0x3AB64000）：
+//     精确积 = 66.5 + 2^-18，正好是 fp32 的 66.5 和 66.5+2^-17 的中点
+//       -> fp32 取 66.5（尾数末位为 0）-> 整数取 66     <- 实测
+//     用 double 算：66.500003814697266                 -> 整数取 67     <- 旧 golden
+//   acc = -166492 同一个 scale：精确积 -231.49999237060547，fp32 积正好 -231.5
+//       -> 实测 -232，旧 golden -231。**两个方向都有**，所以这不是「偏一边」的
+//       偏差，也不是「远离零」那种舍入模式。
+//
+// 这种巧合有多稀：这个 scale 下每约 10 万个相邻 acc 撞上一个。撞上的概率因此和
+// mid 的元素数成正比 —— **但只是概率，不是阈值**。表里 mid 最大的形状其实不是
+// 出问题那条：
+//     1x1 超宽 c1=128 单缓冲   mid 540,672 个   分歧点 0
+//     1x1 超宽 c1=64  双重舍入 mid 532,480 个   分歧点 2
+// 每条形状的 scale 不同、acc 分布也不同，撞不撞得上没有别的判据。所以这条 bug
+// 挡不住，只能靠把表铺够大：加这一条之前那 36 个形状**一个分歧点都没有**（穷举
+// 过，两个出口都是 0），于是 golden 用 double 这个错误在整表绿灯下藏了一直。
+//
+// 逐元素的硬证据在 movement UT 的 vreq8_rounds_in_fp32 探针里：同一组 acc/scale
+// 直接喂给 VREQ8，模型给的就是 fp32 那一列。实测对象是 CANN 的 **CPU 功能模型**，
+// 不是真机 —— 这条结论的适用范围见 README「重量化的舍入模型」末尾那段。
 inline int8_t Req8(int32_t acc, float scale, bool relu)
 {
-    const double v = (double)acc * (double)scale;
-    double r = std::nearbyint(v); // 默认舍入模式就是 round-half-to-even
-    if (r > 127.0) r = 127.0;
-    if (r < -128.0) r = -128.0;
+    // 赋给 float 变量而不是留在表达式里 —— FLT_EVAL_METHOD != 0 的平台（x87）
+    // 否则会用 80 位中间值算，又变回一个比硬件精确的模型。
+    const float v = (float)acc * scale;
+    float r = std::nearbyintf(v); // 默认舍入模式就是 round-half-to-even
+    if (r > 127.0f) r = 127.0f;
+    if (r < -128.0f) r = -128.0f;
     int8_t q = (int8_t)r;
     if (relu && q < 0) {
         q = 0;
