@@ -1,0 +1,3 @@
+testcase_name,api_name,tensor_view_shapes,tensor_dtypes,attributes
+fused_linear_online_max_sum_aclnn_fp16_01,aclnnFusedLinearOnlineMaxSum,"((32,64),(128,64),(32,),(32,),(32,),(32,),(4,),(32,),(32,128))","('float16','float16','int32','float32','float32','float32','uint8','int32','float16')","{'vocabStartIndex': 0, 'vocabEndIndex': 128}"
+fused_linear_online_max_sum_aclnn_bf16_01,aclnnFusedLinearOnlineMaxSum,"((32,64),(128,64),(32,),(32,),(32,),(32,),(4,),(32,),(32,128))","('bfloat16','bfloat16','int32','float32','float32','float32','uint8','int32','bfloat16')","{'vocabStartIndex': 0, 'vocabEndIndex': 128}"
