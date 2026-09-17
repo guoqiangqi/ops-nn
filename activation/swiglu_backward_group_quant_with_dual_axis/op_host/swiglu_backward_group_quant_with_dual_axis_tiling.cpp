@@ -38,6 +38,9 @@ constexpr int64_t SCALE_PAIR = 2;
 constexpr int64_t TILE_M = 64;
 constexpr int64_t TILE_N = 128;
 constexpr int64_t DB = 2;
+constexpr int64_t GRAD_WEIGHT_MAX_TILE_H = 2048;
+constexpr int64_t VF_LEN_FP32 = 64;
+constexpr int64_t UB_BLOCK_SIZE = 32;
 
 bool IsXType(ge::DataType dtype)
 {
@@ -270,15 +273,31 @@ ge::graphStatus SwigluGroupQuantBackwardMxTiling::ComputeTiling()
     const int64_t halfTile = TILE_M * TILE_N;
     const int64_t inputQueueBytes = halfTile * elementBytes * (DB * 2 + DB);
     const int64_t weightQueueBytes = param_.hasWeight == 0 ? 0 : TILE_M * sizeof(float) * DB;
-    const int64_t gradXScratchBytes = halfTile * SCALE_PAIR * elementBytes;
+    const int64_t quantScratchBytes = halfTile * SCALE_PAIR * elementBytes;
     const int64_t quantOutputQueueBytes = halfTile * SCALE_PAIR * DB * 2;
     const int64_t scale1Bytes = TILE_M * MX_BLOCK_SIZE;
     const int64_t scale1QueueBytes = scale1Bytes * SCALE_PAIR * DB;
     const int64_t scale2Bytes = TILE_N * SCALE_PAIR * (TILE_M / 64 * 3) + 128;
     const int64_t scale2QueueBytes = scale2Bytes * DB;
     const int64_t scale2ReciprocalBytes = TILE_N * SCALE_PAIR * (TILE_M / 64 * SCALE_PAIR) * elementBytes;
-    const int64_t needUb = inputQueueBytes + weightQueueBytes + gradXScratchBytes + quantOutputQueueBytes +
-        scale1QueueBytes + scale2QueueBytes + scale1Bytes + scale2ReciprocalBytes;
+    const int64_t fixedUbBytes = inputQueueBytes + weightQueueBytes + quantOutputQueueBytes + scale1QueueBytes +
+        scale2QueueBytes + scale1Bytes + scale2ReciprocalBytes;
+    int64_t gradXScratchBytes = quantScratchBytes;
+    if (param_.hasWeight != 0) {
+        const int64_t gradWeightFixedBytes = VF_LEN_FP32 * sizeof(float) + SCALE_PAIR * UB_BLOCK_SIZE;
+        const int64_t gradWeightBytesPerH = SCALE_PAIR * elementBytes + sizeof(float);
+        const int64_t availableH =
+            (param_.ubSize - fixedUbBytes - gradWeightFixedBytes) / gradWeightBytesPerH;
+        const int64_t alignedAvailableH = availableH / VF_LEN_FP32 * VF_LEN_FP32;
+        param_.gradWeightTileH = std::min({param_.dimN, alignedAvailableH, GRAD_WEIGHT_MAX_TILE_H});
+        OP_CHECK_IF(param_.gradWeightTileH < VF_LEN_FP32,
+                    OP_LOGE(context_->GetNodeName(), "insufficient UB for gradWeight: availableH=%ld", availableH),
+                    return ge::GRAPH_FAILED);
+        const int64_t gradWeightScratchBytes = param_.gradWeightTileH * gradWeightBytesPerH +
+            gradWeightFixedBytes;
+        gradXScratchBytes = std::max(quantScratchBytes, gradWeightScratchBytes);
+    }
+    const int64_t needUb = fixedUbBytes + gradXScratchBytes;
     OP_CHECK_IF(needUb > param_.ubSize,
                 OP_LOGE(context_->GetNodeName(), "MX base tile exceeds UB: need=%ld, ub=%ld", needUb, param_.ubSize),
                 return ge::GRAPH_FAILED);
@@ -308,6 +327,7 @@ ge::graphStatus SwigluGroupQuantBackwardMxTiling::SaveTiling()
     tilingData.tileN = TILE_N;
     tilingData.nTiles = Ops::Base::CeilDiv(param_.dimN, TILE_N);
     tilingData.scale1PairStride = Ops::Base::CeilDiv(param_.dimN * SCALE_PAIR, MX_BLOCK_SIZE * SCALE_PAIR) * SCALE_PAIR;
+    tilingData.gradWeightTileH = param_.gradWeightTileH;
     tilingData.alpha = param_.alpha;
     tilingData.clampLimit = param_.clampLimit;
     tilingData.bias = param_.bias;
