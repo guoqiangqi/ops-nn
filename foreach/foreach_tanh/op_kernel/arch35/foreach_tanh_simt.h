@@ -20,6 +20,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "simt_api/asc_simt.h"
 #include "kernel_operator_list_tensor_intf.h"
 #include "simt_api/math_functions.h"
 #include "simt_api/asc_fp16.h"
@@ -37,9 +38,8 @@ template <typename T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachTanhSimt(__gm__ T* xPtr, __gm__ T* yPtr,
                                                                               int64_t elemCount)
 {
-    for (uint64_t idx = static_cast<uint64_t>(Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx());
-         idx < static_cast<uint64_t>(elemCount);
-         idx += static_cast<uint64_t>(Simt::GetThreadNum() * Simt::GetBlockNum())) {
+    for (uint64_t idx = static_cast<uint64_t>(blockIdx.x * blockDim.x + threadIdx.x);
+         idx < static_cast<uint64_t>(elemCount); idx += static_cast<uint64_t>(blockDim.x * gridDim.x)) {
         T val = xPtr[idx];
         yPtr[idx] = tanhf(val);
     }
@@ -48,9 +48,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachTanhSimt(__
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachTanhHalfSimt(__gm__ half* xPtr, __gm__ half* yPtr,
                                                                                   int64_t elemCount)
 {
-    for (uint64_t idx = static_cast<uint64_t>(Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx());
-         idx < static_cast<uint64_t>(elemCount);
-         idx += static_cast<uint64_t>(Simt::GetThreadNum() * Simt::GetBlockNum())) {
+    for (uint64_t idx = static_cast<uint64_t>(blockIdx.x * blockDim.x + threadIdx.x);
+         idx < static_cast<uint64_t>(elemCount); idx += static_cast<uint64_t>(blockDim.x * gridDim.x)) {
         half val = xPtr[idx];
         float valF32 = __half2float(val);
         float resultF32 = tanhf(valF32);
@@ -62,9 +61,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachTanhBf16Sim
                                                                                   __gm__ bfloat16_t* yPtr,
                                                                                   int64_t elemCount)
 {
-    for (uint64_t idx = static_cast<uint64_t>(Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx());
-         idx < static_cast<uint64_t>(elemCount);
-         idx += static_cast<uint64_t>(Simt::GetThreadNum() * Simt::GetBlockNum())) {
+    for (uint64_t idx = static_cast<uint64_t>(blockIdx.x * blockDim.x + threadIdx.x);
+         idx < static_cast<uint64_t>(elemCount); idx += static_cast<uint64_t>(blockDim.x * gridDim.x)) {
         bfloat16_t val = xPtr[idx];
         float valF32 = __bfloat162float(val);
         float resultF32 = tanhf(valF32);
@@ -88,11 +86,11 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR y, const ForeachTanhTilingData
         __gm__ T* yPtr = yList.GetDataPtr<T>(i);
 
         if constexpr (std::is_same_v<T, float>) {
-            Simt::VF_CALL<OpForeachTanhSimt<float>>(Simt::Dim3(THREAD_NUM), xPtr, yPtr, count);
+            asc_vf_call<OpForeachTanhSimt<float>>(dim3(THREAD_NUM), xPtr, yPtr, count);
         } else if constexpr (std::is_same_v<T, half>) {
-            Simt::VF_CALL<OpForeachTanhHalfSimt>(Simt::Dim3(THREAD_NUM), xPtr, yPtr, count);
+            asc_vf_call<OpForeachTanhHalfSimt>(dim3(THREAD_NUM), xPtr, yPtr, count);
         } else if constexpr (std::is_same_v<T, bfloat16_t>) {
-            Simt::VF_CALL<OpForeachTanhBf16Simt>(Simt::Dim3(THREAD_NUM), xPtr, yPtr, count);
+            asc_vf_call<OpForeachTanhBf16Simt>(dim3(THREAD_NUM), xPtr, yPtr, count);
         }
     }
 }

@@ -58,7 +58,9 @@ static ge::graphStatus GetTilingKeyByDtype(gert::TilingContext* context, ge::Dat
     } else if (dataType == ge::DT_BF16) {
         tilingKey = GET_TPL_TILING_KEY(FPST_TPL_SCH_MODE_FP32_BF16);
     } else {
-        OP_LOGE(context, "unsupported dtype for foreach_pow_scalar_and_tensor");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
+                                              std::to_string(static_cast<int32_t>(dataType)).c_str(),
+                                              "The dtype of x is not supported");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -117,21 +119,25 @@ static ge::graphStatus ForeachPowScalarAndTensorTilingFunc(gert::TilingContext* 
 
     uint64_t tensorNum = 0;
     ge::DataType dataType = ge::DT_FLOAT;
-    OP_CHECK_IF(GetTensorNumAndDtype(context, tensorNum, dataType) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetTensorNumAndDtype error"), return ge::GRAPH_FAILED);
+    if (GetTensorNumAndDtype(context, tensorNum, dataType) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
     ForeachPowScalarAndTensorTilingData* tiling = context->GetTilingData<ForeachPowScalarAndTensorTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(ForeachPowScalarAndTensorTilingData), 0,
                          sizeof(ForeachPowScalarAndTensorTilingData)) != EOK,
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tensorNum > static_cast<uint64_t>(MAX_TENSOR_NUM),
-                OP_LOGE(context, "tensorNum[%lu] exceeds MAX_TENSOR_NUM[%u]", tensorNum, MAX_TENSOR_NUM),
-                return ge::GRAPH_FAILED);
+    if (tensorNum > MAX_TENSOR_NUM) {
+        OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "x", static_cast<int64_t>(tensorNum),
+                                      ("less than or equal to " + std::to_string(MAX_TENSOR_NUM)).c_str());
+        return ge::GRAPH_FAILED;
+    }
 
     int64_t totalElements = 0;
-    OP_CHECK_IF(FillTensorShapes(context, tensorNum, tiling, totalElements) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "FillTensorShapes error"), return ge::GRAPH_FAILED);
+    if (FillTensorShapes(context, tensorNum, tiling, totalElements) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
     ComputeBlockDim(context, coreNum, totalElements, tiling);
 
@@ -141,8 +147,9 @@ static ge::graphStatus ForeachPowScalarAndTensorTilingFunc(gert::TilingContext* 
     context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE));
 
     uint64_t tilingKey = 0;
-    OP_CHECK_IF(GetTilingKeyByDtype(context, dataType, tilingKey) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetTilingKeyByDtype error"), return ge::GRAPH_FAILED);
+    if (GetTilingKeyByDtype(context, dataType, tilingKey) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     context->SetTilingKey(tilingKey);
 
     return ge::GRAPH_SUCCESS;
