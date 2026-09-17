@@ -458,6 +458,22 @@ void SwigluGroupTiling::SetTilingData()
     tilingData_.set_tailGFactor(tailGFactor_);
     tilingData_.set_coreNum(coreNum_);
     tilingData_.set_hasClampLimit(hasClampLimit_);
+
+    OP_LOGD(context_->GetNodeName(),
+            "SwigluGroupTiling shape: bs:%ld, d:%ld, splitD:%ld, g:%ld, hasGroupIndex:%d, hasWeight:%d.", bs_, d_,
+            splitD_, g_, static_cast<int32_t>(hasGroupIndex_), static_cast<int32_t>(hasWeight_));
+    OP_LOGD(context_->GetNodeName(),
+            "SwigluGroupTiling rowTiling: rowOfFormerBlock:%ld, rowOfTailBlock:%ld, rowLoopOfFormerBlock:%ld, "
+            "rowLoopOfTailBlock:%ld, rowFactor:%ld, tailRowFactorOfFormerBlock:%ld, tailRowFactorOfTailBlock:%ld.",
+            rowOfFormerBlock_, rowOfTailBlock_, rowLoopOfFormerBlock_, rowLoopOfTailBlock_, rowFactor_,
+            tailRowFactorOfFormerBlock_, tailRowFactorOfTailBlock_);
+    OP_LOGD(context_->GetNodeName(),
+            "SwigluGroupTiling dTiling: dLoop:%ld, dFactor:%ld, tailDFactor:%ld, clampLimit:%f, hasClampLimit:%ld.",
+            dLoop_, dFactor_, tailDFactor_, clampLimit_, hasClampLimit_);
+    OP_LOGD(context_->GetNodeName(),
+            "SwigluGroupTiling groupIndexTiling: gLoop:%ld, gFactor:%ld, tailGFactor:%ld, coreNum:%ld, "
+            "ubSize:%luB.",
+            gLoop_, gFactor_, tailGFactor_, coreNum_, ubSize_);
 }
 
 void SwigluGroupTiling::SetTilingKey()
@@ -489,6 +505,8 @@ ge::graphStatus SwigluGroupTiling::DoOpTiling()
     }
     SetTilingKey();
 
+    OP_LOGD(context_->GetNodeName(), "SwigluGroupTiling done: tilingKey:%lu, blockDim:%lu, workspaceSize:%luB.",
+            tilingKey_, hasGroupIndex_ ? coreNum_ : usedCoreNums_, workspaceSize_);
     return ge::GRAPH_SUCCESS;
 }
 

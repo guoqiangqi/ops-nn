@@ -704,6 +704,25 @@ void SwigluGroupQuantTiling::SetTilingData()
     tilingData_.set_tailGFactor(tailGFactor_);
     tilingData_.set_coreNum(coreNum_);
     tilingData_.set_hasClampLimit(hasClampLimit_);
+
+    OP_LOGD(context_->GetNodeName(),
+            "SwigluGroupQuantTiling shape: bs:%ld, d:%ld, splitD:%ld, scaleCol:%ld, g:%ld, hasGroupIndex:%d, "
+            "hasWeight:%d.",
+            bs_, d_, splitD_, scaleCol_, g_, static_cast<int32_t>(hasGroupIndex_), static_cast<int32_t>(hasWeight_));
+    OP_LOGD(context_->GetNodeName(),
+            "SwigluGroupQuantTiling rowTiling: rowOfFormerBlock:%ld, rowOfTailBlock:%ld, rowLoopOfFormerBlock:%ld, "
+            "rowLoopOfTailBlock:%ld, rowFactor:%ld, tailRowFactorOfFormerBlock:%ld, tailRowFactorOfTailBlock:%ld.",
+            rowOfFormerBlock_, rowOfTailBlock_, rowLoopOfFormerBlock_, rowLoopOfTailBlock_, rowFactor_,
+            tailRowFactorOfFormerBlock_, tailRowFactorOfTailBlock_);
+    OP_LOGD(context_->GetNodeName(),
+            "SwigluGroupQuantTiling dTiling: dLoop:%ld, dFactor:%ld, tailDFactor:%ld, clampLimit:%f, "
+            "hasClampLimit:%ld, roundScale:%ld, outputOrigin:%d.",
+            dLoop_, dFactor_, tailDFactor_, clampLimit_, hasClampLimit_, roundScale_,
+            static_cast<int32_t>(outputOrigin_));
+    OP_LOGD(context_->GetNodeName(),
+            "SwigluGroupQuantTiling groupIndexTiling: gLoop:%ld, gFactor:%ld, tailGFactor:%ld, coreNum:%ld, "
+            "ubSize:%luB.",
+            gLoop_, gFactor_, tailGFactor_, coreNum_, ubSize_);
 }
 
 ge::graphStatus SwigluGroupQuantTiling::CalcOpTiling()
@@ -773,6 +792,11 @@ ge::graphStatus SwigluGroupQuantTiling::DoOpTiling()
     }
     SetTilingKey();
 
+    OP_LOGD(context_->GetNodeName(),
+            "SwigluGroupQuantTiling done: quantMode:%ld, dstType:%s, tilingKey:%lu, blockDim:%lu, "
+            "workspaceSize:%luB.",
+            quantMode_, ge::TypeUtils::DataTypeToSerialString(dstType_).c_str(), tilingKey_,
+            hasGroupIndex_ ? coreNum_ : usedCoreNums_, workspaceSize_);
     return ge::GRAPH_SUCCESS;
 }
 
