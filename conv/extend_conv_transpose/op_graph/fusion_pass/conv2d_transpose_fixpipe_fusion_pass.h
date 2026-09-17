@@ -16,6 +16,7 @@
 #ifndef CONV2D_TRANSPOSE_FIXPIPE_FUSION_PASS_H
 #define CONV2D_TRANSPOSE_FIXPIPE_FUSION_PASS_H
 
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <string>
@@ -42,6 +43,15 @@ const ge::AscendString SET_M1_DEQUANT_OP = "SetM1Dequant";
 const std::vector<ge::AscendString> SUPPORTED_NODE_TYPES = {CONV2D_TRANSPOSE, kAscendDequantOp, kAscendRequantOp,
                                                             kAscendQuantOp, kReluOp};
 
+// ExtendConvTranspose only supports int8 x/filter and float16/int8 y, non-quantized Conv2DTranspose is
+// converted to Conv3DTranspose by Conv2DTransposeToV2FusionPass
+constexpr ge::DataType SUPPORT_X_FILTER_DTYPE = ge::DT_INT8;
+const std::vector<ge::DataType> SUPPORT_OUTPUT_DTYPES = {ge::DT_FLOAT16, ge::DT_INT8};
+
+// only NCHW input expands to NCDHW consistently, NHWC and the other formats are not supported
+constexpr ge::Format SUPPORT_FORMAT_2D = ge::FORMAT_NCHW;
+const std::string SUPPORT_DATA_FORMAT = "NCHW";
+
 // Conv2DTranspose input index: input_size(0), x(1), filter(2), bias(3), offset_w(4)
 constexpr int32_t INPUT_SIZE_INDEX = 0;
 constexpr int32_t X_INDEX = 1;
@@ -55,10 +65,15 @@ constexpr int32_t POST_CUBE_INPUT_QUANT_SCALE_0_INDEX = 2;
 // SetM1Dequant input "x1" is at index 0
 constexpr int32_t SET_M1_INPUT_INDEX = 0;
 constexpr int32_t DUAL_OUTPUT_NUM = 2;
-constexpr int64_t DIM_NUM_3D = 5;
+// 3D attr length after expanding the 2D attrs: strides/dilations/output_padding are 5, pads are 6
+constexpr size_t PADS_3D_SIZE = 6;
 constexpr int64_t DEFAULT_FUSION_MODE = 0;
 constexpr int64_t RELU_FUSION_MODE = 1;
 constexpr int64_t DEFAULT_Y_QUANT_MODE = 0;
+
+// postcube fusion result: kSkipNode means the graph has already been changed by PostCubeUtils,
+// the conv2dtranspose to extendconvtranspose conversion must be skipped to keep the graph consistent
+enum class PostCubeFusionResult : std::uint8_t { kNoPostCube, kFused, kSkipNode };
 } // namespace Conv2DTransposeFixpipeFusion
 
 class __attribute__((visibility("default"))) Conv2DTransposeFixpipeFusionPass : public ConvBackpropFusionBasePass {
@@ -78,12 +93,21 @@ protected:
     ge::fusion::GraphUniqPtr Replacement(const ge::GNode& convTransposeNode) override;
 
 private:
+    // refresh the current node name used by the invalid input reports
+    void UpdateNodeName(const ge::GNode& node);
+
+    // check x/filter dtype and x/filter/y format before any graph change, unsupported case is skipped
+    bool CheckNodeSupport(const ge::GNode& convTransposeNode) const;
+    // check the final output desc, which comes from postcube output when postcube fusion success
+    bool CheckOutputDesc() const;
+
     // postcube fusion: create PostCube node for the post nodes of conv2dtranspose
-    bool PostCubeFusionImpl(ge::GraphPtr& graph, const ge::GNode& convTransposeNode,
-                            ge::CustomPassContext& passContext);
+    Conv2DTransposeFixpipeFusion::PostCubeFusionResult PostCubeFusionImpl(ge::GraphPtr& graph,
+                                                                          const ge::GNode& convTransposeNode,
+                                                                          ge::CustomPassContext& passContext);
     void SelectPostCubePassByWhiteList(std::vector<ops::PostCubePassInfo>& matchLists) const;
-    bool GetPostCubeNodes(const ge::GNode& convTransposeNode);
-    bool CheckSupportPostCubeCase();
+    Conv2DTransposeFixpipeFusion::PostCubeFusionResult GetPostCubeNodes(const ge::GNode& convTransposeNode);
+    bool ReadAndCheckPostCubeFusionOps();
     bool HasScaleNode() const;
     bool HasReluNode() const;
 
@@ -91,12 +115,17 @@ private:
     // nullptr if quant_scale_0 is not produced by SetM1Dequant
     ge::GNodePtr GetScaleSetM1Node() const;
 
+    // replacement graph input index of scale, must be consistent with the boundary index and
+    // keep continuous from 0 when the optional bias input is absent
+    int64_t GetScaleGraphInputIndex() const;
+
     // subgraph boundary: conv2dtranspose(+postcube) inputs/outputs to replacement inputs/outputs
     std::unique_ptr<ge::fusion::SubgraphBoundary> ConstructBoundary(const ge::GNode& convTransposeNode);
 
     // update input/output tensor desc of ExtendConvTranspose node
     bool UpdateExtendConvTransposeDesc(ge::GNode& extendConvTransposeNode, const ge::TensorDesc& unsqueezeXOutDesc,
-                                       const ge::TensorDesc& unsqueezeFilterOutDesc);
+                                       const ge::TensorDesc& unsqueezeFilterOutDesc,
+                                       const ge::TensorDesc& output3DDesc);
 
     ge::GNodePtr postCubeNode = nullptr;
     std::vector<ge::AscendString> postCubeFusionOps = {};
@@ -109,7 +138,8 @@ private:
     std::vector<int64_t> outputPadding = {};
     int64_t offsetX = 0;
     int64_t fusionMode = Conv2DTransposeFixpipeFusion::DEFAULT_FUSION_MODE;
-    int64_t yQuantMode = Conv2DTransposeFixpipeFusion::DEFAULT_Y_QUANT_MODE;
+    // current matched node name, used as the entity name of the invalid input reports
+    std::string nodeNameStr = Conv2DTransposeFixpipeFusion::FUSION_NAME;
 };
 
 } // namespace ops
