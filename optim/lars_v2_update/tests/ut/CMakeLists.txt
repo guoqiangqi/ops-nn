@@ -24,6 +24,10 @@ target_include_directories(${UT_NAME} PRIVATE
 # System gtest (no external fetch). gtest_main provides main().
 target_link_libraries(${UT_NAME} PRIVATE gtest gtest_main pthread)
 
+# 安全编译选项 (compile-secure 规范, UT 可执行件不随包发布, 仍统一加固)
+target_compile_options(${UT_NAME} PRIVATE -fPIE -fstack-protector-all)
+target_link_options(${UT_NAME} PRIVATE -pie -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack)
+
 # Wire the UT into `make binary` (build.sh runs `make -j binary package`); the
 # `binary` target is created by npu_op_kernel_library in the parent CMakeLists.
 if(TARGET binary)
