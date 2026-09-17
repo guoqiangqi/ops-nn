@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [sigmoid](./aclnnSigmoid&aclnnInplaceSigmoid.md). The sigmoid gradient input is computed based on the sigmoid backpropagation gradient and forward output.
+- Description: Performs backpropagation of [sigmoid](../../sigmoid/docs/aclnnSigmoid&aclnnInplaceSigmoid_en.md). The sigmoid gradient input is computed based on the sigmoid backpropagation gradient and forward output.
 - Formula:
 
   $$

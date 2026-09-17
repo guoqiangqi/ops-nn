@@ -13,7 +13,7 @@
 
 ## Function
 
-- This API is used to complete the matrix multiplication computation of level-2 quantization mxfp4. The parameter x2 must be in the NZ format. You can use [aclnnTransMatmulWeight](../ops-math/aclnnTransMatmulWeight.md) or [aclnnNpuFormatCast](../ops-math/aclnnNpuFormatCast.md) to convert the format of x2 from ND to NZ.
+- This API is used to complete the matrix multiplication computation of level-2 quantization mxfp4. The parameter x2 must be in the NZ format. You can use [aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md) or [aclnnNpuFormatCast](https://gitcode.com/cann/ops-math/blob/master/conversion/npu_format_cast/docs/aclnnNpuFormatCast.md) to convert the format of x2 from ND to NZ.
 - Formula
 
   $$

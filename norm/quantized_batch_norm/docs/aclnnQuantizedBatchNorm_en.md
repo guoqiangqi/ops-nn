@@ -22,21 +22,21 @@
   
   1. Dequantization:
   
-  $$
-  x' = (x - inputZeroPoint) * inputScale
-  $$
+      $$
+      x' = (x - inputZeroPoint) * inputScale
+      $$
   
   2. Normalization:
   
-  $$
-  y =\frac{x' - mean}{\sqrt{var + epsilon}} * weight + bias
-  $$
+      $$
+      y =\frac{x' - mean}{\sqrt{var + epsilon}} * weight + bias
+      $$
   
   3. Quantization:
   
-  $$
-  output = round(\frac{y}{outputScale} + outputZeroPoint)
-  $$
+      $$
+      output = round(\frac{y}{outputScale} + outputZeroPoint)
+      $$
 
 ## Prototype
 

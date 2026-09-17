@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [aclnnBatchNorm](./aclnnBatchNorm.md). It is used to compute the gradient of the input tensor, so that the model parameters can be updated during backpropagation.
+- Description: Performs backpropagation of [aclnnBatchNorm](../../batch_norm_v3/docs/aclnnBatchNorm_en.md). It is used to compute the gradient of the input tensor, so that the model parameters can be updated during backpropagation.
 
 - Formula:
 

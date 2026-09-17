@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs the subtraction operation on each tensor in the input tensor list and the scalar **scalar**. Compared with [aclnnForeachSubScalar](./aclnnForeachSubScalar.md), this API changes the input parameter **scalar** from aclTensor to aclScalar. You should select a proper API based on the actual situation.
+- Description: Performs the subtraction operation on each tensor in the input tensor list and the scalar **scalar**. Compared with [aclnnForeachSubScalar](aclnnForeachSubScalar_en.md), this API changes the input parameter **scalar** from aclTensor to aclScalar. You should select a proper API based on the actual situation.
 - Formula:
 
   $$

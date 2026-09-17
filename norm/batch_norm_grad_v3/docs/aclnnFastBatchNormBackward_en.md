@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Computes the backward pass of [aclnnBatchNorm](./aclnnBatchNorm.md) (high-performance version) to obtain the gradient of the input tensor for model parameter updates.
+- Description: Computes the backward pass of [aclnnBatchNorm](../../batch_norm_v3/docs/aclnnBatchNorm_en.md) (high-performance version) to obtain the gradient of the input tensor for model parameter updates.
 - Formula:
   
   - When **training** is **true**:

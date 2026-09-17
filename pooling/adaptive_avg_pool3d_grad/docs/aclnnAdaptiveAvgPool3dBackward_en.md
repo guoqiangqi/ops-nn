@@ -15,7 +15,7 @@
 
 ## Function
 
-Performs backward computation of [aclnnAdaptiveAvgPool3d](./aclnnAdaptiveAvgPool3d.md).
+Performs backward computation of [aclnnAdaptiveAvgPool3d](../../adaptive_avg_pool3d/docs/aclnnAdaptiveAvgPool3d_en.md).
 
 ## Prototype
 

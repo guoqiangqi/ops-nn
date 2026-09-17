@@ -15,7 +15,7 @@
 
 ## Function
 
-Description: Performs backpropagation of [aclnnLeakyRelu](./aclnnLeakyRelu&aclnnInplaceLeakyRelu.md).
+Description: Performs backpropagation of [aclnnLeakyRelu](../../leaky_relu/docs/aclnnLeakyRelu&aclnnInplaceLeakyRelu_en.md).
 Formula:
 
 $$

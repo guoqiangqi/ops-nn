@@ -19,52 +19,52 @@
 
 1. Calculate the Gelu value to obtain geluOut.
 
-  - approximate = tanh
+    - approximate = tanh
 
-  $$
-  geluOut=Gelu(self)=self × Φ(self)=0.5 * self * (1 + Tanh( \sqrt{2 / \pi} * (self + 0.044715 * self^{3})))
-  $$
+    $$
+    geluOut=Gelu(self)=self × Φ(self)=0.5 * self * (1 + Tanh( \sqrt{2 / \pi} * (self + 0.044715 * self^{3})))
+    $$
 
-  - approximate = none
+    - approximate = none
 
-  $$
-   geluOut=Gelu(self)=self × Φ(self)=0.5 * self *[1 + erf(self/\sqrt{2})]
-  $$
+    $$
+    geluOut=Gelu(self)=self × Φ(self)=0.5 * self *[1 + erf(self/\sqrt{2})]
+    $$
 
 2. Quantize geluOut.
 
-  - quant_mode = static
-
-  $$
-  y = round\_to\_dst\_type(geluOut * inputScaleOptional + inputOffsetOptional, round\_mode)
-  $$
-
-  - quant_mode = dynamic
+    - quant_mode = static
 
     $$
-    geluOut = geluOut * inputScaleOptional
+    y = round\_to\_dst\_type(geluOut * inputScaleOptional + inputOffsetOptional, round\_mode)
     $$
 
-    $$
-    Max = max(abs(geluOut))
-    $$
+    - quant_mode = dynamic
 
-    $$
-    outScaleOptional = Max/maxValue
-    $$
+      $$
+      geluOut = geluOut * inputScaleOptional
+      $$
+
+      $$
+      Max = max(abs(geluOut))
+      $$
+
+      $$
+      outScaleOptional = Max/maxValue
+      $$
+      
+      $$
+      y = round\_to\_dst\_type(geluOut / outScaleOptional, round\_mode)
+      $$
     
-    $$
-    y = round\_to\_dst\_type(geluOut / outScaleOptional, round\_mode)
-    $$
-  
-  - maxValue: maximum value of the corresponding data type.
-  
-    |   DataType    | maxValue |
-    | :-----------: | :------: |
-    |     INT8      |  127    |
-    | FLOAT8_E4M3FN |  448   |
-    |  FLOAT8_E5M2  |  57344  |
-    |   HIFLOAT8    |  32768   |
+    - maxValue: maximum value of the corresponding data type.
+    
+      |   DataType    | maxValue |
+      | :-----------: | :------: |
+      |     INT8      |  127    |
+      | FLOAT8_E4M3FN |  448   |
+      |  FLOAT8_E5M2  |  57344  |
+      |   HIFLOAT8    |  32768   |
 
 ## Prototype
 

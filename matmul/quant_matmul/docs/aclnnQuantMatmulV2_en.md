@@ -15,7 +15,7 @@
 
 ## Function
 
-- API function: performs quantized matrix multiplication. The maximum number of input dimensions is 3. Similar APIs include [aclnnMm](./aclnnMm.md) (only two-dimensional tensors can be used as the input of matrix multiplication) and [aclnnBatchMatMul](./aclnnBatchMatMul.md) (only three-dimensional matrix multiplication is supported, whose first dimension is the batch dimension).
+- API function: performs quantized matrix multiplication. The maximum number of input dimensions is 3. Similar APIs include [aclnnMm](../../mat_mul_v3/docs/aclnnMm_en.md) (only two-dimensional tensors can be used as the input of matrix multiplication) and [aclnnBatchMatMul](../../batch_mat_mul_v3/docs/aclnnBatchMatMul_en.md) (only three-dimensional matrix multiplication is supported, whose first dimension is the batch dimension).
 - Formula:
 
 $$
@@ -259,7 +259,7 @@ aclnnStatus aclnnQuantMatmulV2(
 To migrate this API to the **aclnnQuantMatmulV4** API, perform the following steps:
 
 - The inputs **x1**, **x2**, **bias**, **adjX1**, and **adjX2** can be directly converted to **x1**, **x2**, **bias**, **transposeX1**, and **transposeX2** in the **aclnnQuantMatmulV4** API.
-- The input **deqScale** is a UINT64 aclTensor, and has the same data type as **scale** in **aclnnQuantMatmulV4**. The **deqScale** shape of **aclnnQuantMatmulV2** is one-dimensional (t,), where t = align(n, 16). The **scale** shape of **aclnnQuantMatmulV4** is one-dimensional (t,), where t = 1 or n. **aclnnTransQuantParamV2** can be called for the original FLOAT quantization parameters to get an output aclTensor, whose output data type is UINT64 and shape is (n,). (For details, see [aclnnQuantMatmulV4 Example](../../quant_batch_matmul_v3/docs/aclnnQuantMatmulV4.md#Example)). The value is recorded as **scale**, which is the same as **scale** in the **aclnnQuantMatmulV4** API.
+- The input **deqScale** is a UINT64 aclTensor, and has the same data type as **scale** in **aclnnQuantMatmulV4**. The **deqScale** shape of **aclnnQuantMatmulV2** is one-dimensional (t,), where t = align(n, 16). The **scale** shape of **aclnnQuantMatmulV4** is one-dimensional (t,), where t = 1 or n. **aclnnTransQuantParamV2** can be called for the original FLOAT quantization parameters to get an output aclTensor, whose output data type is UINT64 and shape is (n,). (For details, see [aclnnQuantMatmulV4 Example](../../quant_batch_matmul_v3/docs/aclnnQuantMatmulV4_en.md)). The value is recorded as **scale**, which is the same as **scale** in the **aclnnQuantMatmulV4** API.
 - Set the optional inputs **offset** and **pertokenScaleOptional** in the **aclnnQuantMatmulV4** API to nullptr.
 - Set the API parameters to `aclnnQuantMatmulV4GetWorkspaceSize(x1, x2, scale, nullptr, nullptr, bias, adjX1, adjX2, out, workspaceSize, executor)`.
 

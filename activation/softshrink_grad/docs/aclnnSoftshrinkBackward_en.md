@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [Softshrink](./aclnnSoftshrink.md).
+- Description: Performs backpropagation of [Softshrink](../../softshrink/docs/aclnnSoftshrink_en.md).
 - Formula:
   - Forward propagation of Softshrink:
 

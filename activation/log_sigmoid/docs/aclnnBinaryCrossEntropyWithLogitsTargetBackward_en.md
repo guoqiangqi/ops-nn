@@ -15,7 +15,7 @@
 
 ## Function
 
-Computes logits of the input self, and performs backpropagation of the [BECLoss](./aclnnBinaryCrossEntropyWithLogits.md) with respect to the target label value **target**.
+Computes logits of the input self, and performs backpropagation of the [BECLoss](../../../loss/sigmoid_cross_entropy_with_logits_v2/docs/aclnnBinaryCrossEntropyWithLogits_en.md) with respect to the target label value **target**.
 
 ## Prototype
 

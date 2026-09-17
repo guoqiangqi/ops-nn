@@ -15,7 +15,7 @@
 
 ## Function
 
-Performs backpropagation of [aclnnMaxPool3dWithArgmax](./aclnnMaxPool3dWithArgmax.md). It backfills the gradient to the coordinates of the maximum value of each window and accumulates the gradients at the same coordinates.
+Performs backpropagation of [aclnnMaxPool3dWithArgmax](../../max_pool3d_with_argmax_v2/docs/aclnnMaxPool3dWithArgmax_en.md). It backfills the gradient to the coordinates of the maximum value of each window and accumulates the gradients at the same coordinates.
 
 ## Prototype
 

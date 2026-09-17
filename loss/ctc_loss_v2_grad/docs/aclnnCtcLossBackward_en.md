@@ -15,7 +15,7 @@
 
 ## Function
 
-Description: Computes the connectionist temporal classification (CTC) loss gradient for the backward pass of [aclnnCtcLoss](./aclnnCtcLoss.md).
+Description: Computes the connectionist temporal classification (CTC) loss gradient for the backward pass of [aclnnCtcLoss](../../ctc_loss_v2/docs/aclnnCtcLoss_en.md).
 
 ## Prototype
 

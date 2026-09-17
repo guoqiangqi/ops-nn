@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Adds the specified scalar value to each tensor in the tensor list. Compared with [aclnnForeachAddScalar](./aclnnForeachAddScalar.md), this API modifies the structure type of the input parameter **scalar** from aclTensor to aclScalar. Select the appropriate API based on actual requirements.
+- Description: Adds the specified scalar value to each tensor in the tensor list. Compared with [aclnnForeachAddScalar](aclnnForeachAddScalar_en.md), this API modifies the structure type of the input parameter **scalar** from aclTensor to aclScalar. Select the appropriate API based on actual requirements.
 - Formula:
   
   $$

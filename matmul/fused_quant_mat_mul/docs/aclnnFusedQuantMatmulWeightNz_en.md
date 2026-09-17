@@ -374,7 +374,7 @@ aclnnStatus aclnnFusedQuantMatmulWeightNz(
   - The data type of **x2** can be INT8, INT32, or INT4.
     - This API supports only the x2 data in NZ format. In this case, k and n cannot be 1.
     - When the data type is INT32, eight INT4 data elements are stored in each INT32 data element.
-    - The **aclnnConvertWeightToINT4Pack** API can be used to convert **x2** from INT32 (one int32 space stores one int4 data entry in bits 0–3) to INT32 (one int32 space stores eight int4 data entries) or INT4 (one int4 space stores one int4 data entry). For details, see [aclnnConvertWeightToINT4Pack](./aclnnConvertWeightToINT4Pack.md).
+    - The **aclnnConvertWeightToINT4Pack** API can be used to convert **x2** from INT32 (one int32 space stores one int4 data entry in bits 0–3) to INT32 (one int32 space stores eight int4 data entries) or INT4 (one int4 space stores one int4 data entry). For details, see [aclnnConvertWeightToINT4Pack](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack_en.md).
     - In AI processor affinity data layout format, the shape can be four- to eight-dimensional.
       - The dimension for transposition is (batch, k1, n1, n0, k0), where batch may not exist, k0 = 32, and n0 = 16. The k in the x1 shape and k1 in the x2 shape must meet the following relationship: ceil(k/32) = k1.
       - The dimension for non-transposition is (batch, n1, k1, k0, n0), where batch may not exist, k0 = 16, and n0 = 32. The k in the x1 shape and k1 in the x2 shape must meet the following relationship: ceil(k/16) = k1.

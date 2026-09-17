@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Raises each tensor in the input tensor list **x** to the power of the input scalar **scalar**. Compared with [aclnnForeachPowScalar](./aclnnForeachPowScalar.md), this API changes the structure type of the input parameter scalar from aclTensor to aclScalar. Select a proper API based on the actual situation.
+- Description: Raises each tensor in the input tensor list **x** to the power of the input scalar **scalar**. Compared with [aclnnForeachPowScalar](aclnnForeachPowScalar_en.md), this API changes the structure type of the input parameter scalar from aclTensor to aclScalar. Select a proper API based on the actual situation.
 - Formula:
 
   $$

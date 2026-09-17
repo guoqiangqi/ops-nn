@@ -15,7 +15,7 @@
 
 ## Function
 
-Performs backpropagation of the [aclnnMaxPool2dWithIndices](./aclnnMaxPool2dWithIndices.md) operator.
+Performs backpropagation of the [aclnnMaxPool2dWithIndices](../../max_pool3d_with_argmax_v2/docs/aclnnMaxPool2dWithIndices_en.md) operator.
 
 - Deduction formula of the input tensor:
 

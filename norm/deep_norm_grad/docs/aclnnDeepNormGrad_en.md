@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Computes the backward pass of [aclnnDeepNorm](./aclnnDeepNorm.md), calculating the gradients of tensors **x**, **gx**, and **gamma**, as well as the sum of tensor **dy**.
+- Description: Computes the backward pass of [aclnnDeepNorm](../../deep_norm/docs/aclnnDeepNorm_en.md), calculating the gradients of tensors **x**, **gx**, and **gamma**, as well as the sum of tensor **dy**.
 
 - Formula:
   

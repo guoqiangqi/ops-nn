@@ -376,7 +376,7 @@ aclnnStatus aclnnFusedQuantMatmul(
       - This API supports only the 2D ND format.
       - The inner axis of x2 must be an even number.
     - When the data type is INT32, eight INT4 data elements are stored in each INT32 data element.
-    - The **aclnnConvertWeightToINT4Pack** API can be used to convert **x2** from INT32 (one int32 space stores one int4 data entry in bits 0–3) to INT32 (one int32 space stores eight int4 data entries) or INT4 (one int4 space stores one int4 data entry). For details, see [aclnnConvertWeightToINT4Pack](./aclnnConvertWeightToINT4Pack.md).
+    - The **aclnnConvertWeightToINT4Pack** API can be used to convert **x2** from INT32 (one int32 space stores one int4 data entry in bits 0–3) to INT32 (one int32 space stores eight int4 data entries) or INT4 (one int4 space stores one int4 data entry). For details, see [aclnnConvertWeightToINT4Pack](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack_en.md).
   - The constraints for **x1Scale** are as follows:
     - The shape supports one dimension, which is (m,). The data type can be FLOAT32.
   - The constraints for **x2Scale** are as follows:

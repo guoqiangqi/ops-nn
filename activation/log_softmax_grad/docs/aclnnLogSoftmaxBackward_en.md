@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [aclnnLogSoftmax](./aclnnLogSoftmax.md).
+- Description: Performs backpropagation of [aclnnLogSoftmax](../../log_softmax_v2/docs/aclnnLogSoftmax_en.md).
 - Formula:
 
 $$

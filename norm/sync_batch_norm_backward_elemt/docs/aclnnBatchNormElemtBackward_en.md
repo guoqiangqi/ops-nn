@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [aclnnBatchNormElemt](./aclnnBatchNormElemt.md). It is used to compute the element-level gradient of the input tensor, so that the model parameters can be updated during backpropagation.
+- Description: Performs backpropagation of [aclnnBatchNormElemt](../../batch_norm_elemt/docs/aclnnBatchNormElemt_en.md). It is used to compute the element-level gradient of the input tensor, so that the model parameters can be updated during backpropagation.
 - Formula:
 
   $$

@@ -13,7 +13,7 @@
 
 ## Function
 
-- Description: Implements the long short-term memory (LSTM) network, which is a special recurrent neural network (RNN) model. Computes the LSTM network, receives the input sequence and initial state, and returns the output sequence and final state. Compared with [aclnnBidirectionLSTM](./aclnnBidirectionLSTM.md), this operator adds the scenario where the sequence lengths are not equal.
+- Description: Implements the long short-term memory (LSTM) network, which is a special recurrent neural network (RNN) model. Computes the LSTM network, receives the input sequence and initial state, and returns the output sequence and final state. Compared with [aclnnBidirectionLSTM](../../bidirection_lstm/docs/aclnnBidirectionLSTM_en.md), this operator adds the scenario where the sequence lengths are not equal.
 - Formula:
   
   $$

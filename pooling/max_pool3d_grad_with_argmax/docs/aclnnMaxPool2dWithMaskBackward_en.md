@@ -15,7 +15,7 @@
 
 ## Function
 
-Performs backpropagation of the [aclnnMaxPool2dWithMask](./aclnnMaxPool2dWithMask.md) operator.
+Performs backpropagation of the [aclnnMaxPool2dWithMask](../../max_pool3d_with_argmax_v2/docs/aclnnMaxPool2dWithMask_en.md) operator.
 
 ## Prototype
 

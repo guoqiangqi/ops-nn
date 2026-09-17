@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [aclnnSwiGlu](./aclnnSwiGlu.md) and computes the SwiGlu reverse gradient of **x**.
+- Description: Performs backpropagation of [aclnnSwiGlu](../../swi_glu/docs/aclnnSwiGlu_en.md) and computes the SwiGlu reverse gradient of **x**.
 
 - Formula:
 

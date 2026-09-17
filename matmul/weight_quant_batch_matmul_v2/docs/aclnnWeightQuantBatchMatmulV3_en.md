@@ -122,7 +122,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
         <td>antiquantScale</td>
         <td>Input</td>
         <td>Dequantization scale parameter and the input `antiquantScale` in the dequantization formula.</td>
-        <td>When the data type is FLOAT16 or BFLOAT16, the data type must be the same as that of the input `x`. When the data type is UINT64 or INT64, x supports only FLOAT16 and is not transposed, weight supports only int8 and is transposed in ND mode, the mode supports only per_channel, quantScaleOptional and quantOffsetOptional must be empty, m supports only [1, 96], k and n must be 64-aligned. The aclnnCast API must be used to convert FLOAT16 to FLOAT32, and then the aclnnTransQuantParamV2 API must be used to convert FLOAT32 to UINT64. <a href="./aclnnTransQuantParamV2.md" target="_blank">See details</a></td>.
+        <td>When the data type is FLOAT16 or BFLOAT16, the data type must be the same as that of the input `x`. When the data type is UINT64 or INT64, x supports only FLOAT16 and is not transposed, weight supports only int8 and is transposed in ND mode, the mode supports only per_channel, quantScaleOptional and quantOffsetOptional must be empty, m supports only [1, 96], k and n must be 64-aligned. The aclnnCast API must be used to convert FLOAT16 to FLOAT32, and then the aclnnTransQuantParamV2 API must be used to convert FLOAT32 to UINT64. <a href="../../../quant/trans_quant_param_v2/docs/aclnnTransQuantParamV2_en.md" target="_blank">See details</a></td>.
         <td>FLOAT16, BFLOAT16, UINT64<sup>1</sup>, INT64<sup>1</sup>, FLOAT8_E8M0<sup>2</sup></td>
         <td>ND</td>
         <td>
@@ -361,7 +361,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
   - **Deterministic description**: The non-deterministic implementation is used by default. You can enable deterministic implementation by calling aclrtCtxSetSysParamOpt.
 
   - **Common constraints**
-    - When the weight data format is FRACTAL_NZ and the data type is INT4 or INT32, or when the weight data format is ND and the data type is INT32, this parameter is supported only in the INT4Pack scenario. The aclnnConvertWeightToINT4Pack API needs to be used for INT32-to-INT4Pack conversion and ND-to-FRACTAL_NZ conversion. <a href="./aclnnConvertWeightToINT4Pack.md" target="_blank">See details</a>. If the data type is INT4, the inner axis of weight must be an even number.
+    - When the weight data format is FRACTAL_NZ and the data type is INT4 or INT32, or when the weight data format is ND and the data type is INT32, this parameter is supported only in the INT4Pack scenario. The aclnnConvertWeightToINT4Pack API needs to be used for INT32-to-INT4Pack conversion and ND-to-FRACTAL_NZ conversion. <a href="../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack_en.md" target="_blank">See details</a>. If the data type is INT4, the inner axis of weight must be an even number.
     - For different fake-quantization algorithm modes, the weight data format FRACTAL_NZ is supported only in the following scenarios:
       - per_channel mode:
           The weight data type is INT8, and the y data type is not INT8.
@@ -385,13 +385,13 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
 
   - **Common constraints**
     - The sizes of m, k, and n in the `x` and `weight` matrices are in the range of [1, 2^31 – 1]. The Reduce dimension k of `weight` must be the same as that of `x`.
-    - The following quantization modes are supported: pertensor [quantization mode](../../../docs/en/context/quant_mode_introduction.md), perchannel [quantization mode](../../../docs/en/context/quant_mode_introduction.md), pergroup [quantization mode](../../../docs/en/context/quant_mode_introduction.md), and mx [quantization mode](../../../docs/en/context/quant_mode_introduction.md).
+    - The following quantization modes are supported: pertensor [quantization mode](../../../docs/en/context/quant_more_introduction.md), perchannel [quantization mode](../../../docs/en/context/quant_more_introduction.md), pergroup [quantization mode](../../../docs/en/context/quant_more_introduction.md), and mx [quantization mode](../../../docs/en/context/quant_more_introduction.md).
     - `x` does not support transposition. Therefore, non-continuous tensors (../../../docs/en/context/non_contiguous_tensor.md) are not supported. weight supports discontinuous tensors only in the transposition scenario. The discontinuous tensors of antiquantScale and antiquantOffsetOptional support only the transposition scenario, and the continuity requirements must be the same as those of weight.
     - The shapes supported by different quantization modes of `antiquantScale` are as follows:
-      - pertensor [quantization mode](../../../docs/en/context/quant_mode_introduction.md): (1,) or (1, 1).
-      - perchannel [quantization mode](../../../docs/en/context/quant_mode_introduction.md): The input shape is (1, n) or (n,).
-      - pergroup [quantization mode](../../../docs/en/context/quant_mode_introduction.md): The input shape is (⌈k/group_size⌉, n), where **group_size** indicates the size of each group to which **k** is to be grouped.
-      - mx [quantization mode](../../../docs/en/context/quant_mode_introduction.md): The input shape is (⌈k/group_size⌉, n), where group_size indicates the size of each group to which k is to be grouped. Only 32 is supported.
+      - pertensor [quantization mode](../../../docs/en/context/quant_more_introduction.md): (1,) or (1, 1).
+      - perchannel [quantization mode](../../../docs/en/context/quant_more_introduction.md): The input shape is (1, n) or (n,).
+      - pergroup [quantization mode](../../../docs/en/context/quant_more_introduction.md): The input shape is (⌈k/group_size⌉, n), where **group_size** indicates the size of each group to which **k** is to be grouped.
+      - mx [quantization mode](../../../docs/en/context/quant_more_introduction.md): The input shape is (⌈k/group_size⌉, n), where group_size indicates the size of each group to which k is to be grouped. Only 32 is supported.
     - `quantScaleOptional` and `quantOffsetOptional` are reserved parameters and are not used currently. Null pointers are always passed.
 
     <a id="constraints-for-a16w8-scenario"></a>
@@ -426,15 +426,15 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
 
       In addition to the common restrictions, the restrictions in the A16W4 scenario are as follows:
       - If the `weight` data type is INT4 or FLOAT4_E2M1, the last dimension of the weight must be 2-aligned. If the `weight` data type is INT32 or FLOAT, the last dimension of the weight must be 8-aligned.
-      - If the `weight` data type is INT32 or FLOAT, the `aclnnConvertWeightToINT4Pack` API must be used to convert the data from INT32 or FLOAT to tightly packed INT4 or FLOAT4_E2M1. [For details, see the sample](./aclnnConvertWeightToINT4Pack.md).
+      - If the `weight` data type is INT32 or FLOAT, the `aclnnConvertWeightToINT4Pack` API must be used to convert the data from INT32 or FLOAT to tightly packed INT4 or FLOAT4_E2M1. [For details, see the sample](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack_en.md).
   
   <a id="ascend_950pr_ascend950dt_Optimization Suggestions"></a>
 
   - **Performance Optimization Suggestions**
 
-    - pertensor [quantization mode](../../../docs/en/context/quant_mode_introduction.md): When  [Data Format](../../../docs/en/context/data_format.md) is ND, the transposed `weight` input is recommended.
-    - perchannel [quantization mode](../../../docs/en/context/quant_mode_introduction.md): When the  [Data Format](../../../docs/en/context/data_format.md) is ND, the transposed `weight` input is recommended.
-    - pergroup [quantization mode](../../../docs/en/context/quant_mode_introduction.md) and mx [quantization mode](../../../docs/en/context/quant_mode_introduction.md): The non-transposed `weight` input is recommended.
+    - pertensor [quantization mode](../../../docs/en/context/quant_more_introduction.md): When  [Data Format](../../../docs/en/context/data_format.md) is ND, the transposed `weight` input is recommended.
+    - perchannel [quantization mode](../../../docs/en/context/quant_more_introduction.md): When the  [Data Format](../../../docs/en/context/data_format.md) is ND, the transposed `weight` input is recommended.
+    - pergroup [quantization mode](../../../docs/en/context/quant_more_introduction.md) and mx [quantization mode](../../../docs/en/context/quant_more_introduction.md): The non-transposed `weight` input is recommended.
 
     </details>
 

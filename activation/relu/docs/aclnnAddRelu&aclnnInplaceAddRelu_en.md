@@ -417,7 +417,7 @@
   - **aclnnAddRelu&aclnnInplaceAddRelu** defaults to a deterministic implementation.
 
 - For the scenario where the data type of **selfRef** is INT8 and that of **other** is INT32:
-    The cast operator has a precision issue when converting the INT32 type to the INT8 type (see [aclnnCast](./aclnnCast.md)). In this scenario, the output result precision cannot be ensured.
+    The cast operator has a precision issue when converting the INT32 type to the INT8 type (see [aclnnCast](https://gitcode.com/cann/ops-math/blob/master/math/cast/docs/aclnnCast.md)). In this scenario, the output result precision cannot be ensured.
 
 ## Example
 

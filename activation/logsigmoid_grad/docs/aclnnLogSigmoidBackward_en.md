@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [aclnnLogSigmoid](./aclnnLogSigmoid.md). It is used to compute the gradient input based on the gradient generated during upper-layer propagation and the forward input of LogSigmoid.
+- Description: Performs backpropagation of [aclnnLogSigmoid](../../log_sigmoid/docs/aclnnLogSigmoid_en.md). It is used to compute the gradient input based on the gradient generated during upper-layer propagation and the forward input of LogSigmoid.
 
 - Formula:
 

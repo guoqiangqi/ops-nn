@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [aclnnHardshrink](./aclnnHardshrink.md) to compute the gradient **gradInput** of backpropagation.
+- Description: Performs backpropagation of [aclnnHardshrink](../../hard_shrink/docs/aclnnHardshrink_en.md) to compute the gradient **gradInput** of backpropagation.
 - Formula:
 
   $$

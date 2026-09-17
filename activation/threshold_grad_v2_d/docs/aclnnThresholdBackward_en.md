@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [aclnnThreshold](./aclnnThreshold&aclnnInplaceThreshold.md).
+- Description: Performs backpropagation of [aclnnThreshold](../../threshold/docs/aclnnThreshold&aclnnInplaceThreshold_en.md).
 - Formula:
 
   $$

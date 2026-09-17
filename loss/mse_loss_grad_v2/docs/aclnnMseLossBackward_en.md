@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [aclnnMseLoss](aclnnMseLoss.md).
+- Description: Performs backpropagation of [aclnnMseLoss](../../mse_loss/docs/aclnnMseLoss_en.md).
 
 - Formula:
 

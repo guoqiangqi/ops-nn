@@ -15,7 +15,7 @@
 
 ## Function
 
-Description: Performs backpropagation of [aclnnHardsigmoid](./aclnnHardsigmoid&aclnnInplaceHardsigmoid.md).
+Description: Performs backpropagation of [aclnnHardsigmoid](../../hard_sigmoid/docs/aclnnHardsigmoid&aclnnInplaceHardsigmoid_en.md).
 
 ## Prototype
 

@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs quantized matrix multiplication, supporting at least two-dimensional input and at most six-dimensional input. Similar APIs include **aclnnMm** (only two-dimensional tensors can be used as the input of matrix multiplication) and **aclnnBatchMatMul** (only three-dimensional matrix multiplication is supported, whose first dimension is the **batch** dimension). It supports the T-C && T-T [quantization mode](../../../docs/en/context/quant_mode_introduction.md).
+- Description: Performs quantized matrix multiplication, supporting at least two-dimensional input and at most six-dimensional input. Similar APIs include **aclnnMm** (only two-dimensional tensors can be used as the input of matrix multiplication) and **aclnnBatchMatMul** (only three-dimensional matrix multiplication is supported, whose first dimension is the **batch** dimension). It supports the T-C && T-T [quantization mode](../../../docs/en/context/quant_more_introduction.md).
 - Formula:
   - No bias:
 
@@ -321,21 +321,21 @@ aclnnStatus aclnnQuantMatmulV3(
   - The size of the last dimension of x1 cannot exceed 65535. The last dimension of x1 refers to m when transposeX1 is true or k when transposeX1 is false.
   - The size of the last dimension of x2 cannot exceed 65535. The last dimension of x2 refers to k when transposeX2 is true or n when transposeX2 is false.
     - When x2 is in NZ format, transposeX2 cannot be false.
-  - Before calling this API, you can use [aclnnTransMatmulWeight](../ops-math/aclnnTransMatmulWeight.md) to process x2 whose format is ND to obtain the NZ format.
+  - Before calling this API, you can use [aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md) to process x2 whose format is ND to obtain the NZ format.
 - <term>Atlas A2 training products/Atlas A2 inference products</term> and <term>Atlas A3 training products/Atlas A3 inference products</term>:
   - The size of the last dimension of x1 cannot exceed 65535. The last dimension of x1 refers to m when transposeX1 is true or k when transposeX1 is false. When the data type of x1 is INT32 or INT4, the INT4 quantization scenario is used. Currently, only the scenario where transposeX1 is false is supported. When the data type of **x1** is INT4, the shape is represented by (batch, m, k), where **k** must be an even number. When the data type of **x1** is INT32, each INT32 data entry stores eight INT4 data entries, with shape represented by (batch, m, k // 8), where **k** must be a multiple of 8.
   - The size of the last dimension of x2 cannot exceed 65535. The last dimension of x2 refers to k when transposeX2 is true or n when transposeX2 is false. When x2 is in NZ format, transposeX2 cannot be false.
     - If the data type is INT4 and transposeX2 is true, the shape is (n, k), and k must be an even number. If transposeX2 is false, the shape is (k, n), and n must be an even number.
     - If the data type is INT32, eight INT4 data elements are stored in each INT32 data element. When transposeX2 is true, the shape is (n, k // 8), and k must be a multiple of 8. When transposeX2 is false, the shape is (k, n // 8), and n must be a multiple of 8.
     - The **aclnnConvertWeightToINT4Pack** API can be used to convert **x2** from INT32 (one int32 space stores one int4 data entry in bits 0–3) to INT32 (one int32 space stores eight int4 data entries) or INT4 (one int4 space stores one int4 data entry). For details, see aclnnConvertWeightToINT4Pack.
-  - Before this API is called, you can call the [aclnnTransMatmulWeight](../ops-math/aclnnTransMatmulWeight.md) API to convert the format of x2 from ND to NZ.
+  - Before this API is called, you can call the [aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md) API to convert the format of x2 from ND to NZ.
   
 - Ascend 950PR/Ascend 950DT:
   - When the last two axes are 1 (that is, n = 1 or k = 1), x2 does not support the proprietary format and supports only the ND format.
-  - Before this API is called, you can call the [aclnnTransMatmulWeight](../ops-math/aclnnTransMatmulWeight.md) or [aclnnNpuFormatCast](../ops-math/aclnnNpuFormatCast.md) API to convert the format of x2 from ND to NZ.
+  - Before this API is called, you can call the [aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md) or [aclnnNpuFormatCast](https://gitcode.com/cann/ops-math/blob/master/conversion/npu_format_cast/docs/aclnnNpuFormatCast.md) API to convert the format of x2 from ND to NZ.
   - If the last two dimensions of the original ND shape are 1, you are not advised to convert the format to NZ. By default, x2 is discontinuous, and only discontinuous x2 tensors are supported.
 
-The following data type combinations are supported for the input and output. The combinations support T-C && T-T [quantization mode](../../../docs/en/context/quant_mode_introduction.md).
+The following data type combinations are supported for the input and output. The combinations support T-C && T-T [quantization mode](../../../docs/en/context/quant_more_introduction.md).
 
   > Note: If the original input type does not meet the following combinations, call the aclnn API of the TransQuantParamV2 operator to convert the scale to the INT64 or UINT64 data type.
 

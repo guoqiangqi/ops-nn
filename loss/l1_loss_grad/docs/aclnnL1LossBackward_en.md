@@ -15,7 +15,7 @@
 
 ## Function
 
-  Computes the backpropagation of [aclnnL1Loss](./aclnnL1Loss.md). **reduction** specifies the compute method of the loss function. It can be set to **none**, **mean**, or **sum**. **none** indicates that no reduction is applied; **mean** indicates that the sum of the output will be divided by the number of elements in the output; **sum** indicates that the output will be summed.
+  Computes the backpropagation of [aclnnL1Loss](../../lp_loss/docs/aclnnL1Loss_en.md). **reduction** specifies the compute method of the loss function. It can be set to **none**, **mean**, or **sum**. **none** indicates that no reduction is applied; **mean** indicates that the sum of the output will be divided by the number of elements in the output; **sum** indicates that the output will be summed.
 
 ## Prototype
 

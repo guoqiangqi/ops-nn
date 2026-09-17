@@ -13,7 +13,7 @@
 
 ## Function
 
-- Description: Performs matrix multiplication for quantization. Similar APIs include **aclnnMm** (only two-dimensional tensors can be used as the input of matrix multiplication) and **aclnnBatchMatMul** (only three-dimensional matrix multiplication is supported, whose first dimension is the **batch** dimension). T-C, T-T, K-C, K-T, and mx quantization modes are supported (../../../docs/en/context/quant_mode_introduction.md).
+- Description: Performs matrix multiplication for quantization. Similar APIs include **aclnnMm** (only two-dimensional tensors can be used as the input of matrix multiplication) and **aclnnBatchMatMul** (only three-dimensional matrix multiplication is supported, whose first dimension is the **batch** dimension). T-C, T-T, K-C, K-T, and mx quantization modes are supported (../../../docs/en/context/quant_more_introduction.md).
 
 - Formula:
 
@@ -473,7 +473,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 <details>
 <summary><term>Atlas A2 training products/Atlas A2 inference products</term> and <term>Atlas A3 training products/Atlas A3 inference products</term></summary>
 
-  - Before calling this API, you can use [aclnnTransMatmulWeight](../ops-math/aclnnTransMatmulWeight.md) to process x2 whose format is ND to obtain the AI processor affinity data layout format.
+  - Before calling this API, you can use [aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md) to process x2 whose format is ND to obtain the AI processor affinity data layout format.
 
   - The input and output support the following data type combinations:
 
@@ -498,7 +498,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 <details>
 <summary><term>Atlas inference products</term></summary>
 
-  - Before calling this API, you can use [aclnnTransMatmulWeight](../ops-math/aclnnTransMatmulWeight.md) to process x2 whose format is ND to obtain the AI processor affinity data layout format.
+  - Before calling this API, you can use [aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md) to process x2 whose format is ND to obtain the AI processor affinity data layout format.
 
   - The input and output support the following data type combinations:
 
@@ -515,7 +515,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 <details>
 <summary>Ascend 950PR/Ascend 950DT</summary>
 
-  - Before calling this API, you can use [aclnnTransMatmulWeight](../ops-math/aclnnTransMatmulWeight.md) or [aclnnNpuFormatCast](../ops-math/aclnnNpuFormatCast.md) to process x2 whose format is ND to obtain the NZ format. When using this API, you must fill 0 to prevent dirty data from being introduced.
+  - Before calling this API, you can use [aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md) or [aclnnNpuFormatCast](https://gitcode.com/cann/ops-math/blob/master/conversion/npu_format_cast/docs/aclnnNpuFormatCast.md) to process x2 whose format is ND to obtain the NZ format. When using this API, you must fill 0 to prevent dirty data from being introduced.
 
   - If the last two dimensions of the original ND are 1, the weightNz feature cannot be used. This API does not support this scenario.
 

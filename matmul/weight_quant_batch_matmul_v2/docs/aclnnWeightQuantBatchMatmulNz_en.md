@@ -164,11 +164,11 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       <tr>
         <td>antiquantGroupSize</td>
         <td>Input</td>
-        <td>Input group size for dequantizing weights in pergroup and mx <a href="../../../docs/en/context/quant_mode_introduction.md" target="_blank">quantization mode</a>. Describes the size of each group on the reduce axis.</td>
+        <td>Input group size for dequantizing weights in pergroup and mx <a href="../../../docs/en/context/quant_more_introduction.md" target="_blank">quantization mode</a>. Describes the size of each group on the reduce axis.</td>
         <td>
-        In pergroup <a href="../../../docs/en/context/quant_mode_introduction.md" target="_blank">quantization mode</a>, the value range is [32, k – 1] and must be a multiple of 32.<br>
-        In mx <a href="../../../docs/en/context/quant_mode_introduction.md" target="_blank">quantization mode</a>, the value is fixed at 32.<br>
-        In perchannel <a href="../../../docs/en/context/quant_mode_introduction.md" target="_blank">quantization mode</a>, the value is fixed at 0.<br>
+        In pergroup <a href="../../../docs/en/context/quant_more_introduction.md" target="_blank">quantization mode</a>, the value range is [32, k – 1] and must be a multiple of 32.<br>
+        In mx <a href="../../../docs/en/context/quant_more_introduction.md" target="_blank">quantization mode</a>, the value is fixed at 32.<br>
+        In perchannel <a href="../../../docs/en/context/quant_more_introduction.md" target="_blank">quantization mode</a>, the value is fixed at 0.<br>
         </td>
         <td>UINT64</td>
         <td>-</td>
@@ -293,11 +293,11 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
 ## Constraints
 
   - Deterministic description: The default deterministic implementation of aclnnWeightQuantBatchMatmulNz is used.
-  - The following quantization modes are supported: perchannel [quantization mode](../../../docs/en/context/quant_mode_introduction.md), pergroup [quantization mode](../../../docs/en/context/quant_mode_introduction.md), and mx [quantization mode](../../../docs/en/context/quant_mode_introduction.md).
+  - The following quantization modes are supported: perchannel [quantization mode](../../../docs/en/context/quant_more_introduction.md), pergroup [quantization mode](../../../docs/en/context/quant_more_introduction.md), and mx [quantization mode](../../../docs/en/context/quant_more_introduction.md).
   - The input and output support the following data type and shape combinations:
     - Ascend 950PR/Ascend 950DT:
 
-      |[quantization mode](../../../docs/en/context/quant_mode_introduction.md):| x | weight | antiquantScale | antiquantOffsetOptional | biasOptional | y | antiquantScale shape | antiquantOffsetOptional shape     |
+      |[quantization mode](../../../docs/en/context/quant_more_introduction.md):| x | weight | antiquantScale | antiquantOffsetOptional | biasOptional | y | antiquantScale shape | antiquantOffsetOptional shape     |
       |------------| ----     | ----------------- | ----------- | ------------- | --------------------- | -------- | ------------------------------- | ------------------------------------ |
       | perchannel | BFLOAT16 | INT32/INT4        | BFLOAT16    | null/BFLOAT16 | null/BFLOAT16/FLOAT32 | BFLOAT16 | (1, n)/(n,)                     | null/(1, n)/(n,)                     |
       | perchannel | FLOAT16  | INT32/INT4        | FLOAT16     | null/FLOAT16  | null/FLOAT16          | FLOAT16  | (1, n)/(n,)                     | null/(1, n)/(n,)                     |
@@ -318,7 +318,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
         - Weight supports only non-transposition. The shape of the original ND matrix is (k, n).
       - If the data type of weight is INT4 or FLOAT4_E2M1, it must meet the following constraints:
         - The last dimension of the original ND matrix is 2-byte aligned.
-        - Before calling this API, you must use the `aclnnConvertWeightToINT4Pack` API to convert the ND format to the FRACTAL_NZ format. For details, see the [example](./aclnnConvertWeightToINT4Pack.md).
+        - Before calling this API, you must use the `aclnnConvertWeightToINT4Pack` API to convert the ND format to the FRACTAL_NZ format. For details, see the [example](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack_en.md).
         - The shape of the FRACTAL_NZ matrix input to this API is (ceil(n/16), ceil(k/16), 16, 16).
         - Weight supports only non-transposition. The shape of the original ND matrix is (k, n).
       - If the data type of weight is INT8, it must meet the following constraints:

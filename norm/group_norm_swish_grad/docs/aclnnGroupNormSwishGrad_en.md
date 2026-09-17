@@ -15,7 +15,7 @@
 
 ## Function
 
-Description: Performs backpropagation of [aclnnGroupNormSwish](./aclnnGroupNormSwish.md).
+Description: Performs backpropagation of [aclnnGroupNormSwish](../../group_norm_swish/docs/aclnnGroupNormSwish_en.md).
 
 ## Prototype
 

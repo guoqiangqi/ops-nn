@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs element-wise addition, multiplication, and division on multiple tensors. It computes the element-wise division of $x2_{i}$ by $x3_{i}$, multiplies the result by **scalar**, and then adds the product to $x1_{i}$. Compared with [aclnnForeachAddcdivScalar](./aclnnForeachAddcdivScalar.md), this API modifies the structure type of the input parameter **scalar** from aclTensor to aclScalar. Select the appropriate API based on actual requirements.
+- Description: Performs element-wise addition, multiplication, and division on multiple tensors. It computes the element-wise division of $x2_{i}$ by $x3_{i}$, multiplies the result by **scalar**, and then adds the product to $x1_{i}$. Compared with [aclnnForeachAddcdivScalar](aclnnForeachAddcdivScalar_en.md), this API modifies the structure type of the input parameter **scalar** from aclTensor to aclScalar. Select the appropriate API based on actual requirements.
 - Formula:
   
   $$

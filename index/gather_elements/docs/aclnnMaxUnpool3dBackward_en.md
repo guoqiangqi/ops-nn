@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of the MaxPool3d inverse operation ([aclnnMaxUnpool3d](./aclnnMaxUnpool3d.md)), writing element values of **gradOutput** in **out** based on **indices**.
+- Description: Performs backpropagation of the MaxPool3d inverse operation ([aclnnMaxUnpool3d](../../scatter_elements/docs/aclnnMaxUnpool3d_en.md)), writing element values of **gradOutput** in **out** based on **indices**.
 - Formula:
   - When the input is four-dimensional, the dimensions are (N, D, H, W):
   $$

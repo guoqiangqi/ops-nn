@@ -15,7 +15,7 @@
 
 ## Function
 
-Description: Performs backpropagation of [aclnnGeGluV3](./aclnnGeGluV3.md).
+Description: Performs backpropagation of [aclnnGeGluV3](../../ge_glu_v2/docs/aclnnGeGluV3_en.md).
 
 ## Prototype
 

@@ -21,7 +21,7 @@
     It is compatible with the **aclnnQuantMatmulV3** and **aclnnQuantMatmulV4** APIs. Performs quantized matrix multiplication. The minimum input dimension is 1 and the maximum input dimension is 2. Similar APIs include **aclnnMm** (only two-dimensional tensors can be used as the input of matrix multiplication).
   - Ascend 950PR/Ascend 950DT:
 
-    Compatible with the aclnnQuantMatmulV3 and aclnnQuantMatmulV4 APIs. In addition to the functions of the two APIs, this API supports the G-B, B-B, T-CG, and mx quantization modes (../../../docs/en/context/quant_mode_introduction.md), and the x1 and x2 inputs support the FLOAT8_E4M3FN, FLOAT8_E5M2, HIFLOAT8 and FLOAT4_E2M1 data types. Performs quantized matrix multiplication, supporting at least two-dimensional input and at most six-dimensional-dimensional input. Similar APIs include **aclnnMm** (only two-dimensional tensors can be used as the input of matrix multiplication) and **aclnnBatchMatMul** (only three-dimensional matrix multiplication is supported, whose first dimension is the **batch** dimension).
+    Compatible with the aclnnQuantMatmulV3 and aclnnQuantMatmulV4 APIs. In addition to the functions of the two APIs, this API supports the G-B, B-B, T-CG, and mx quantization modes (../../../docs/en/context/quant_more_introduction.md), and the x1 and x2 inputs support the FLOAT8_E4M3FN, FLOAT8_E5M2, HIFLOAT8 and FLOAT4_E2M1 data types. Performs quantized matrix multiplication, supporting at least two-dimensional input and at most six-dimensional-dimensional input. Similar APIs include **aclnnMm** (only two-dimensional tensors can be used as the input of matrix multiplication) and **aclnnBatchMatMul** (only three-dimensional matrix multiplication is supported, whose first dimension is the **batch** dimension).
 
 - Formula:
   - <term>Atlas A2 training products/Atlas A2 inference products</term> and <term>Atlas A3 training products/Atlas A3 inference products</term>:
@@ -108,7 +108,7 @@
   
   - <term>Atlas inference products</term>:
 
-    K-C [quantization mode](../../../docs/en/context/quant_mode_introduction.md) is supported. For details about the input and output data type combinations corresponding to different quantization modes, see [Constraints](#constraints).
+    K-C [quantization mode](../../../docs/en/context/quant_more_introduction.md) is supported. For details about the input and output data type combinations corresponding to different quantization modes, see [Constraints](#constraints).
 
     <details>
 
@@ -586,7 +586,7 @@ aclnnStatus aclnnQuantMatmulV5(
   - Restrictions on x2:
     - The size of the last dimension of x2 cannot exceed 65535. transposeX2 can only be true.
     - The shape of the input is (batch, k1, n1, n0, k0), where batch is optional, k0 = 32, n0 = 16, and k in x1 and k1 in x2 must meet the following relationship: ceil(k/32) = k1.
-    - x2 needs to be processed by [aclnnTransMatmulWeight](../ops-math/aclnnTransMatmulWeight.md) to obtain the AI processor affinity data layout format from x2 in ND format.
+    - x2 needs to be processed by [aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md) to obtain the AI processor affinity data layout format from x2 in ND format.
   - Restrictions on x1Scale: The data format is ND, the shape is 1D (t,), and t = m, where m is the same as that of x1.
   - Restrictions on x2Scale: The data format is ND, the shape is 1D (t,), and t = n, where n is the same as that of x2.
   - Restrictions on bias: The data format is ND, and the shape can be 1D (n,) or 3D (batch, 1, n), where n is the same as that of x2.
@@ -682,7 +682,7 @@ aclnnStatus aclnnQuantMatmulV5(
        - Currently, only the 2D ND format is supported.
        - When transposeX2 is true, the dimension is (n, ceil(k / 8)). k must be a multiple of 8.
        - When transposeX2 is false, the dimension is (k, ceil(n / 8)). n must be a multiple of 8.
-       - The **aclnnConvertWeightToINT4Pack** API can be used to convert **x2** from INT32 (one int32 space stores one int4 data entry in bits 0–3) to INT32 (one int32 space stores eight int4 data entries) or INT4 (one int4 space stores one int4 data entry). For details, see [aclnnConvertWeightToINT4Pack](./aclnnConvertWeightToINT4Pack.md).
+       - The **aclnnConvertWeightToINT4Pack** API can be used to convert **x2** from INT32 (one int32 space stores one int4 data entry in bits 0–3) to INT32 (one int32 space stores eight int4 data entries) or INT4 (one int4 space stores one int4 data entry). For details, see [aclnnConvertWeightToINT4Pack](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack_en.md).
 
   - Restrictions on x1Scale: The data format is ND, the shape is 1D (t,), and t = m, where m is the same as that of x1.
   - Restrictions on x2Scale: The data format is ND, the shape is 1D (t,), and t = 1 or n, where n is the same as that of x2.
@@ -747,7 +747,7 @@ aclnnStatus aclnnQuantMatmulV5(
     - When the shape of out is 2, 4, 5, or 6, the shape of bias can be 1-dimensional (n,) or 2-dimensional (1, n).
     - When the shape of out is 3-dimensional, the shape of bias can be 1-dimensional (n,) or 3-dimensional (batch, 1, n).
   - Restrictions on groupSize:
-    - It is valid only in the mx, G-B, B-B, and T-CG quantization modes (../../../docs/en/context/quant_mode_introduction.md).
+    - It is valid only in the mx, G-B, B-B, and T-CG quantization modes (../../../docs/en/context/quant_more_introduction.md).
     - The value of groupSize is valid only when the input of x1Scale and x2Scale is 2-dimensional or higher. In other scenarios, 0 needs to be passed.
     - The input groupSize is internally decomposed into groupSizeM, groupSizeN, and groupSizeK according to the following formulas. If one or more of them are 0, groupSizeM, groupSizeN, and groupSizeK will be reset based on the input shape of x1, x2, x1Scale, and x2Scale for computation. Principle: Assume that groupSizeM is 0, indicating that the quantization group size in the m direction is inferred by the API. The inference formula is groupSizeM = m/scaleM. (Ensure that m can be exactly divided by scaleM.) m is the same as that in the shape of x1, and scaleM is the same as that in the shape of x1Scale.
 

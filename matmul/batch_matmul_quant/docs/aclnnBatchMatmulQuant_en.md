@@ -109,7 +109,7 @@ aclnnStatus aclnnBatchMatmulQuant(
       <td>quantParam</td>
       <td>Input</td>
       <td>Quantization parameters used by hardware to complete quantization computation.</td>
-      <td>It can be obtained through the <a href="./aclnntransquantparam.md">aclnnTransQuantParam</a> API. The size of the shape (that is, the number of elements) must meet any of the following conditions: <ul><li>The size of the shape is 1.</li>
+      <td>It can be obtained through the <a href="../../../quant/trans_quant_param/docs/aclnnTransQuantParam_en.md">aclnnTransQuantParam</a> API. The size of the shape (that is, the number of elements) must meet any of the following conditions: <ul><li>The size of the shape is 1.</li>
       <li>The size of the shape is equal to the size of the last dimension of the output tensor (out) and is rounded up to a multiple of 16.</li></ul></td>
       <td>UINT64</td>
       <td>NC1HWC0</td>

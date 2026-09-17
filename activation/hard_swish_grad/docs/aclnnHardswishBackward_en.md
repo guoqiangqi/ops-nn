@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [aclnnHardswish](./aclnnHardswish&aclnnInplaceHardswish.md) to compute the gradient of the tensor **self**.
+- Description: Performs backpropagation of [aclnnHardswish](../../hard_swish/docs/aclnnHardswish&aclnnInplaceHardswish_en.md) to compute the gradient of the tensor **self**.
 - Formula:
 
   $$

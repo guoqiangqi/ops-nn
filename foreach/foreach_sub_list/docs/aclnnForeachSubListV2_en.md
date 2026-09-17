@@ -16,7 +16,7 @@
 ## Function
 
 - Description: Subtracts elements in two tensor lists one by one and adjusts the subtraction coefficient using the **alpha** parameter.
-  Compared with [aclnnForeachSubList](./aclnnForeachSubList.md), the input parameter **alpha** of this API is changed from aclTensor to aclScalar. You should select a proper API based on the actual situation.
+  Compared with [aclnnForeachSubList](aclnnForeachSubList_en.md), the input parameter **alpha** of this API is changed from aclTensor to aclScalar. You should select a proper API based on the actual situation.
 - Formula:
 
   $$

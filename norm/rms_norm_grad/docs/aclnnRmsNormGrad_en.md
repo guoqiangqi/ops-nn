@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [aclnnRmsNorm](./aclnnRmsNorm.md). It is used to compute the gradient of **RmsNorm**, that is, compute the gradient of the input tensor during backpropagation.
+- Description: Performs backpropagation of [aclnnRmsNorm](../../rms_norm/docs/aclnnRmsNorm_en.md). It is used to compute the gradient of **RmsNorm**, that is, compute the gradient of the input tensor during backpropagation.
 - Formula:
 
   - Forward propagation:

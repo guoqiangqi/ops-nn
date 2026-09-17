@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Divides each tensor in tensor list **x** by the scalar **scalar**. Compared with [aclnnForeachDivScalar](./aclnnForeachDivScalar.md), this API modifies the structure type of the input parameter **scalar** from aclTensor to aclScalar. Select the appropriate API based on actual requirements.
+- Description: Divides each tensor in tensor list **x** by the scalar **scalar**. Compared with [aclnnForeachDivScalar](aclnnForeachDivScalar_en.md), this API modifies the structure type of the input parameter **scalar** from aclTensor to aclScalar. Select the appropriate API based on actual requirements.
 - Formula:
   
   $$

@@ -15,7 +15,7 @@
 
 ## Function
 
-Performs reverse computation on the result of the [aclnnKlDiv](../ops-math/aclnnKlDiv.md) API.
+Performs reverse computation on the result of the [aclnnKlDiv](https://gitcode.com/cann/ops-math/blob/master/math/kl_div_v2/docs/aclnnKlDiv.md) API.
 
 ## Prototype
 

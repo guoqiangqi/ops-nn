@@ -13,7 +13,7 @@
 
 ## Function
 
-- Description: Performs the two-dimensional inverse operation of [aclnnMaxPool](./aclnnMaxPool.md). **outputSize** determines the size of **out** along the H and W axes, fills elements of **self** in **out** based on **indices**, and sets other positions to **0**.
+- Description: Performs the two-dimensional inverse operation of [aclnnMaxPool](../../../pooling/max_pool_v3/docs/aclnnMaxPool_en.md). **outputSize** determines the size of **out** along the H and W axes, fills elements of **self** in **out** based on **indices**, and sets other positions to **0**.
 
 - Formula:
 

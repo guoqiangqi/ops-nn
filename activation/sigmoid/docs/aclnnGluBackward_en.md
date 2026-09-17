@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [aclnnGlu](./aclnnGlu.md).
+- Description: Performs backpropagation of [aclnnGlu](../../glu/docs/aclnnGlu_en.md).
 - Formula:
 
   $$

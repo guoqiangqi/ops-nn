@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs element-wise addition on the two tensor lists. The addition coefficient can be adjusted by the **alpha** parameter. Compared with [aclnnForeachAddList](./aclnnForeachAddList.md), this API modifies the structure type of the input parameter **alpha** from aclTensor to aclScalar. Select the appropriate API based on actual requirements.
+- Description: Performs element-wise addition on the two tensor lists. The addition coefficient can be adjusted by the **alpha** parameter. Compared with [aclnnForeachAddList](aclnnForeachAddList_en.md), this API modifies the structure type of the input parameter **alpha** from aclTensor to aclScalar. Select the appropriate API based on actual requirements.
 - Formula:
 
   $$

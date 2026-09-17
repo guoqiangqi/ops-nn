@@ -15,7 +15,7 @@
 
 ## Function
 
-This API performs the backward computation of [aclnnPreluBackward](./aclnnPreluBackward.md).
+This API performs the backward computation of [aclnnPreluBackward](../../p_relu_grad_update/docs/aclnnPreluBackward_en.md).
 
 The formula of gradInput is as follows:
 

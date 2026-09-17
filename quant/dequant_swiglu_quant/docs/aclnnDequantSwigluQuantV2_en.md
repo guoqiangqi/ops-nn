@@ -13,7 +13,7 @@
 
 ## Function
 
-- API function: Adds dequant and quant operations before and after the Swish gating linear unit activation function to implement the DequantSwigluQuant computation of x. Compared with [aclnnDequantSwigluQuant](./aclnnDequantSwigluQuant.md), this API has two types of new parameters: (1) Three input parameters used by the Ascend 950 chip are added: dstType, roundModeOptional, and activateDim. (2) On the Atlas A2 and Atlas A3 chips, four parameters are added for the variant SwiGLU used by GPT-OSS: swigluMode, clampLimit, gluAlpha, and gluBias. When this API is used on the Ascend 950 chip, default values need to be set for these four parameters. Select the appropriate API as required.
+- API function: Adds dequant and quant operations before and after the Swish gating linear unit activation function to implement the DequantSwigluQuant computation of x. Compared with [aclnnDequantSwigluQuant](aclnnDequantSwigluQuant_en.md), this API has two types of new parameters: (1) Three input parameters used by the Ascend 950 chip are added: dstType, roundModeOptional, and activateDim. (2) On the Atlas A2 and Atlas A3 chips, four parameters are added for the variant SwiGLU used by GPT-OSS: swigluMode, clampLimit, gluAlpha, and gluBias. When this API is used on the Ascend 950 chip, default values need to be set for these four parameters. Select the appropriate API as required.
 - The formula for swigluMode = 0 is as follows: 
 
   $$

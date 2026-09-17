@@ -15,8 +15,8 @@
 
 ## Function
 
-- Description: Performs backpropagation of [aclnnHardswish](./aclnnHardswish&aclnnInplaceHardswish.md) to compute the gradient of the tensor **self**.
-- API function differences: Compared with [aclnnHardswishBackward](./aclnnHardswishBackward.md), the computation formula of **aclnnHardswishBackwardV2** is slightly adjusted. For details, see the formula below.
+- Description: Performs backpropagation of [aclnnHardswish](../../hard_swish/docs/aclnnHardswish&aclnnInplaceHardswish_en.md) to compute the gradient of the tensor **self**.
+- API function differences: Compared with [aclnnHardswishBackward](../../hard_swish_grad/docs/aclnnHardswishBackward_en.md), the computation formula of **aclnnHardswishBackwardV2** is slightly adjusted. For details, see the formula below.
 - Formula:
 
   $$

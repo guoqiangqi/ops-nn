@@ -21,9 +21,9 @@
 
   1. Right-multiply **x** by **kroneckerP2**:
   
-    $$
-    x' = x @ kroneckerP2
-    $$
+      $$
+      x' = x @ kroneckerP2
+      $$
 
   2. Left-multiply **x'** by **kroneckerP1**:
 
@@ -37,9 +37,9 @@
 
   1. Calculate the maximum absolute value along dimension 0 of x'' and divide the value by (7/clipRatio) to calculate the quantization factor to be quantized to the int4 format.
 
-    $$
-    quantScale = [max(abs(x''[0,:,:])),max(abs(x''[1,:,:])),...,max(abs(x''[K,:,:]))]/(7 / clipRatio)
-    $$
+      $$
+      quantScale = [max(abs(x''[0,:,:])),max(abs(x''[1,:,:])),...,max(abs(x''[K,:,:]))]/(7 / clipRatio)
+      $$
   
   2. Calculate the output:
   

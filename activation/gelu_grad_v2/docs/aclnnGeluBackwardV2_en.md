@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [aclnnGeluV2](./aclnnGeluV2.md).
+- Description: Performs backpropagation of [aclnnGeluV2](../../gelu_v2/docs/aclnnGeluV2_en.md).
 
 - Formula:
 

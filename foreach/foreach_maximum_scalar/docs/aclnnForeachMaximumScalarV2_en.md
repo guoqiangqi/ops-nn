@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Computes the element-wise maximum of each tensor in the input tensor list with the given scalar **scalar**. Compared with [aclnnForeachMaximumScalar](./aclnnForeachMaximumScalar.md), this API modifies the structure type of the input parameter **scalar** from aclTensor to aclScalar. Select the appropriate API based on actual requirements.
+- Description: Computes the element-wise maximum of each tensor in the input tensor list with the given scalar **scalar**. Compared with [aclnnForeachMaximumScalar](aclnnForeachMaximumScalar_en.md), this API modifies the structure type of the input parameter **scalar** from aclTensor to aclScalar. Select the appropriate API based on actual requirements.
 - Formula:
   
   $$

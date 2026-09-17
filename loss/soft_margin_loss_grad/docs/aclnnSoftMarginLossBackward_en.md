@@ -15,7 +15,7 @@
 
 ## Function
 
-Performs backpropagation of the [aclnnSoftMarginLoss](./aclnnSoftMarginLoss.md) binary logic loss function. **reduction** specifies the compute method of the loss function. It can be set to **none**, **mean**, or **sum**. **none** indicates that no reduction will be applied; **mean** indicates that the sum of the output will be divided by the number of elements in the output; **sum** indicates that the output will be summed.
+Performs backpropagation of the [aclnnSoftMarginLoss](../../soft_margin_loss/docs/aclnnSoftMarginLoss_en.md) binary logic loss function. **reduction** specifies the compute method of the loss function. It can be set to **none**, **mean**, or **sum**. **none** indicates that no reduction will be applied; **mean** indicates that the sum of the output will be divided by the number of elements in the output; **sum** indicates that the output will be summed.
 
 ## Prototype
 

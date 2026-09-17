@@ -15,7 +15,7 @@
 
 ## Function
 
-Description: Computes the backward pass of [FastGelu](./aclnnFastGelu.md).
+Description: Computes the backward pass of [FastGelu](../../fast_gelu/docs/aclnnFastGelu_en.md).
 **FastGeluBackward** is defined as follows:
 
 $$

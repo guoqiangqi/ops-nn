@@ -15,7 +15,7 @@
 
 ## Function
 
-- This API is used to perform the quantized matrix multiplication of tensor x1 and tensor x2. The K-C quantization mode is supported (../../../docs/en/context/quant_mode_introduction.md). Only three-dimensional tensors are supported. Tensors can be transposed. The transposition sequence is changed based on the input sequence. **permX1** indicates the transposition sequence of tensor **x1**, and **permX2** indicates the transposition sequence of tensor **x2**. The sequence value **0** indicates the batch dimension, and the other two dimensions are used for matrix multiplication.
+- This API is used to perform the quantized matrix multiplication of tensor x1 and tensor x2. The K-C quantization mode is supported (../../../docs/en/context/quant_more_introduction.md). Only three-dimensional tensors are supported. Tensors can be transposed. The transposition sequence is changed based on the input sequence. **permX1** indicates the transposition sequence of tensor **x1**, and **permX2** indicates the transposition sequence of tensor **x2**. The sequence value **0** indicates the batch dimension, and the other two dimensions are used for matrix multiplication.
 
 - Example:
   Assume that the shape of x1 is (M, B, K), the shape of x2 is (B, K, N), x1Scale and x2Scale are not None, and batchSplitFactor is 1. The shape of the output out is (M, B, N).

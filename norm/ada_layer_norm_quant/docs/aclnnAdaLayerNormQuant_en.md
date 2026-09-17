@@ -21,33 +21,33 @@
   
   1. Perform LayerNorm normalization on the input x.
   
-    $$
-    LayerNorm(x) = {{x-E(x)}\over\sqrt {Var(x)+epsilon}} * weightOptional + biasOptional
-    $$
+      $$
+      LayerNorm(x) = {{x-E(x)}\over\sqrt {Var(x)+epsilon}} * weightOptional + biasOptional
+      $$
 
   2. Adjust the normalization result using the adaptive parameters **scale** and **shift**.
   
-    $$
-    y = LayerNorm(x) * (1 + scale) + shift
-    $$
+      $$
+      y = LayerNorm(x) * (1 + scale) + shift
+      $$
 
   3. If smoothScalesOptional is not empty, then:
   
-    $$
-    y = y \cdot smoothScalesOptional
-    $$
+      $$
+      y = y \cdot smoothScalesOptional
+      $$
 
   4. Calculate the maximum absolute value of y and divide it by $FP8_MAX / HIF8_MAX / INT8_MAX$ to calculate the quantization factor that needs to be quantized into the FLOAT8/HIF8/INT8 format.
   
-    $$
-    quantScale = row\_max(abs(y)) / (FP8\_MAX / HIF8\_MAX / INT8\_MAX)
-    $$
+      $$
+      quantScale = row\_max(abs(y)) / (FP8\_MAX / HIF8\_MAX / INT8\_MAX)
+      $$
 
   5. Finally, divide y by the quantization factor and round the quotient off to obtain the quantized output.
   
-    $$
-    out = round(y / quantScale)
-    $$
+      $$
+      out = round(y / quantScale)
+      $$
 
   E(x) indicates the input's mean value, Var(x) indicates the input's variance, and row_max indicates the maximum value of each row.
 

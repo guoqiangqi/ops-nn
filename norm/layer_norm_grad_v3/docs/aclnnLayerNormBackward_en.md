@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [aclnnLayerNorm](./aclnnLayerNorm&aclnnLayerNormWithImplMode.md). It is used to compute the gradient of the input tensor, so that the model parameters can be updated during backpropagation.
+- Description: Performs backpropagation of [aclnnLayerNorm](../../layer_norm_v4/docs/aclnnLayerNorm&aclnnLayerNormWithImplMode_en.md). It is used to compute the gradient of the input tensor, so that the model parameters can be updated during backpropagation.
 - Formula:
   
   $$

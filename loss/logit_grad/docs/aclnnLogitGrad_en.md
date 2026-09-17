@@ -17,7 +17,7 @@
 
 - Description:
 
-  Performs backpropagation of [aclnnLogit](./aclnnLogit.md).
+  Performs backpropagation of [aclnnLogit](../../logit/docs/aclnnLogit_en.md).
 
 - Formula:
 

@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [aclnnSoftplus](./aclnnSoftplus.md).
+- Description: Performs backpropagation of [aclnnSoftplus](../../softplus_v2/docs/aclnnSoftplus_en.md).
 
 - Formula:
 

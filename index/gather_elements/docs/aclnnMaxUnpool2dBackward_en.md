@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of the MaxPool2d inverse operation ([aclnnMaxUnpool2d](./aclnnMaxUnpool2d.md)), writing element values of **gradOutput** in **out** based on **indices**.
+- Description: Performs backpropagation of the MaxPool2d inverse operation ([aclnnMaxUnpool2d](../../scatter_elements/docs/aclnnMaxUnpool2d_en.md)), writing element values of **gradOutput** in **out** based on **indices**.
 
 - Formula:
 

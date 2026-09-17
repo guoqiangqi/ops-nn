@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [aclnnSwish](./aclnnSwish.md). It is used to compute the gradient of the Swish activation function.
+- Description: Performs backpropagation of [aclnnSwish](../../../../activation/swish/docs/aclnnSwish_en.md). It is used to compute the gradient of the Swish activation function.
 - Formula:
   
   - Swish function formula
@@ -44,7 +44,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnSwishBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnSwishBackward** is called to perform computation.
+Each operator has [two-phase API](../../../../docs/en/context/two_phase_api.md) calls. First, **aclnnSwishBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnSwishBackward** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnSwishBackwardGetWorkspaceSize(
@@ -114,7 +114,7 @@ aclnnStatus aclnnSwishBackward(
       <td>betaOptional (aclScalar*) </td>
       <td>Input</td>
       <td>Adjustable parameter, which is used to control the shape and slope of the Swish function and corresponds to β in the formula.</td>
-      <td><ul><li>The data type must be convertible to FLOAT (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a>). </li><li>When betaOptional is a null pointer, the API uses 1.0 for computation.</li></ul></td>
+      <td><ul><li>The data type must be convertible to FLOAT (see <a href="../../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a>). </li><li>When betaOptional is a null pointer, the API uses 1.0 for computation.</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -157,7 +157,7 @@ aclnnStatus aclnnSwishBackward(
 
 - **Returns:**
 
-  `aclnnStatus`: status code. For details, see [aclnn Return Code](../../../docs/en/context/aclnn_return_code.md).
+  `aclnnStatus`: status code. For details, see [aclnn Return Code](../../../../docs/en/context/aclnn_return_code.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
 
@@ -232,7 +232,7 @@ aclnnStatus aclnnSwishBackward(
 
 - **Returns:**
 
-  `aclnnStatus`: status code. For details, see [aclnn Return Code](../../../docs/en/context/aclnn_return_code.md).
+  `aclnnStatus`: status code. For details, see [aclnn Return Code](../../../../docs/en/context/aclnn_return_code.md).
 
 ## Constraints
 
@@ -241,7 +241,7 @@ aclnnStatus aclnnSwishBackward(
 
 ## Example
 
-The following example is for reference only. For details, see [Compile and Run Sample](../../../docs/en/context/compile_and_run_sample.md).
+The following example is for reference only. For details, see [Compile and Run Sample](../../../../docs/en/context/compile_and_run_sample.md).
 
 ```Cpp
 #include <iostream>

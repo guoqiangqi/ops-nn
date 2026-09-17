@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs element-wise multiplication on tensor lists **x2** and **x3**, multiplies the result by the scalar **scalar**, and then adds the result element-wise to tensor list **x1**. Compared with [aclnnForeachAddcmulScalar](./aclnnForeachAddcmulScalar.md), this API modifies the structure type of the input parameter **scalar** from aclTensor to aclScalar. Select the appropriate API based on actual requirements.
+- Description: Performs element-wise multiplication on tensor lists **x2** and **x3**, multiplies the result by the scalar **scalar**, and then adds the result element-wise to tensor list **x1**. Compared with [aclnnForeachAddcmulScalar](aclnnForeachAddcmulScalar_en.md), this API modifies the structure type of the input parameter **scalar** from aclTensor to aclScalar. Select the appropriate API based on actual requirements.
 - Formula:
 
   $$

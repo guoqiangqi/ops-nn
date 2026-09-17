@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Uses the global mean value and standard deviation reciprocal as the operator input to perform BatchNorm on x. This operator is an element-level BatchNorm operation function used to normalize input data in specific scenarios. Compared with [aclnnBatchNorm](./aclnnBatchNorm.md), aclnnBatchNormElemt may be adjusted for specific hardware or optimization requirements.
+- Description: Uses the global mean value and standard deviation reciprocal as the operator input to perform BatchNorm on x. This operator is an element-level BatchNorm operation function used to normalize input data in specific scenarios. Compared with [aclnnBatchNorm](../../batch_norm_v3/docs/aclnnBatchNorm_en.md), aclnnBatchNormElemt may be adjusted for specific hardware or optimization requirements.
 
 - Formula:
   

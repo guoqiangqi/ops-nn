@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [aclnnSilu](./aclnnSilu.md), and computes the silu gradient input based on the silu backpropagation gradient and forward output.
+- Description: Performs backpropagation of [aclnnSilu](../../swish/docs/aclnnSilu_en.md), and computes the silu gradient input based on the silu backpropagation gradient and forward output.
 - Formula:
 
   $$

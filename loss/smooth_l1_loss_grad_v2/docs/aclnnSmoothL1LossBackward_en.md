@@ -15,7 +15,7 @@
 
 ## Function
 
-- API function: Performs backpropagation of the [aclnnSmoothL1Loss](./aclnnSmoothL1Loss.md) API.
+- API function: Performs backpropagation of the [aclnnSmoothL1Loss](../../smooth_l1_loss_v2/docs/aclnnSmoothL1Loss_en.md) API.
 - Formula:
 
   The backpropagation of SmoothL1Loss can be computed through derivation. For the first case of SmoothL1Loss, that is, |x – y| < 1, the derivative is:

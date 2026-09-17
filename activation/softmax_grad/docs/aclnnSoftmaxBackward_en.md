@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [softmax](./aclnnSoftmax.md).
+- Description: Performs backpropagation of [softmax](../../softmax_v2/docs/aclnnSoftmax_en.md).
 - The Softmax function can be derived using the following formula:
   The relationship between **out** (input gradient value), **gradOutput** (output gradient of the previous layer), and **output** (Softmax forward output) can be expressed as follows:
 

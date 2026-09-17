@@ -13,7 +13,7 @@
 
 ## Function
 
-Operator function: implements the backward computation of [aclnnEmbedding](./aclnnEmbedding.md) and accumulates the gradient row corresponding to the same index `indices` to out.
+Operator function: implements the backward computation of [aclnnEmbedding](../../gather_v2/docs/aclnnEmbedding_en.md) and accumulates the gradient row corresponding to the same index `indices` to out.
 
 ## Prototype
 

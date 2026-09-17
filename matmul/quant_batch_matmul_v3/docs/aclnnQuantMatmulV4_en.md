@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Supports K-C && K-T [quantization mode](../../../docs/en/context/quant_mode_introduction.md) based on the compatibility with **aclnnQuantMatmulV3**. Performs quantized matrix multiplication, supporting at least two-dimensional input and at most six-dimensional-dimensional input. Similar APIs include **aclnnMm** (only two-dimensional tensors can be used as the input of matrix multiplication) and **aclnnBatchMatMul** (only three-dimensional matrix multiplication is supported, whose first dimension is the **batch** dimension).
+- Description: Supports K-C && K-T [quantization mode](../../../docs/en/context/quant_more_introduction.md) based on the compatibility with **aclnnQuantMatmulV3**. Performs quantized matrix multiplication, supporting at least two-dimensional input and at most six-dimensional-dimensional input. Similar APIs include **aclnnMm** (only two-dimensional tensors can be used as the input of matrix multiplication) and **aclnnBatchMatMul** (only three-dimensional matrix multiplication is supported, whose first dimension is the **batch** dimension).
 - Formula:
   - <term>Atlas A2 training products/Atlas A2 inference products</term>, <term>Atlas A3 training products/Atlas A3 inference products</term>, and Ascend 950PR/Ascend 950DT:
     - No pertoken, no bias:
@@ -306,7 +306,7 @@ aclnnStatus aclnnQuantMatmulV4(
         - The data type of **x2** can be INT8, INT32, or INT4. When the data type is INT32 or INT4, the INT4 quantization scenario is used. Currently, only the two-dimensional ND format is supported.
         - When the data type is INT4, if **transposeX2** is **true**, the shape is represented by (n, k), where **k** must be an even number; if **transposeX2** is **false**, the shape is represented by (k, n), where **n** must be an even number.
         - When the data type is INT32, each INT32 data entry stores eight INT4 data entries. If **transposeX2** is **true**, the shape is represented by (n, k // 8), where **k** must be a multiple of 8. If **transposeX2** is **false**, the shape is represented by (k, n // 8), where **n** must be a multiple of 8.
-        - The **aclnnConvertWeightToINT4Pack** API can be used to convert **x2** from INT32 (one int32 space stores one int4 data entry in bits 0–3) to INT32 (one int32 space stores eight int4 data entries) or INT4 (one int4 space stores one int4 data entry). For details, see [aclnnConvertWeightToINT4Pack](./aclnnConvertWeightToINT4Pack.md).
+        - The **aclnnConvertWeightToINT4Pack** API can be used to convert **x2** from INT32 (one int32 space stores one int4 data entry in bits 0–3) to INT32 (one int32 space stores eight int4 data entries) or INT4 (one int4 space stores one int4 data entry). For details, see [aclnnConvertWeightToINT4Pack](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack_en.md).
         - The data type of **bias** can be INT32, BFLOAT16, FLOAT16, or FLOAT32. When **x1** and **x2** are INT32 or INT4, the shape of **bias** can only be one-dimensional (n,).
         - When **x1** and **x2** are INT32 or INT4, **transposeX1** can only be **false**.
         - The data type of **out** can be FLOAT16, INT8, BFLOAT16, or INT32.
@@ -402,9 +402,9 @@ aclnnStatus aclnnQuantMatmulV4(
   - <term>Atlas training products</term> and <term>Atlas inference products</term>: **aclnnQuantMatmulV4** defaults to a deterministic implementation.
   - Ascend 950PR/Ascend 950DT: The aclnnQuantMatmulV4 API is implemented in deterministic mode by default.
 
-- <term>Atlas A2 training products/Atlas A2 inference products</term> and <term>Atlas A3 training products/Atlas A3 inference products</term>: Before calling this API, you can use the [aclnnTransMatmulWeight](../ops-math/aclnnTransMatmulWeight.md) API to process x2 with the format of ND to obtain the data layout format that is affinity to the AI processor.
+- <term>Atlas A2 training products/Atlas A2 inference products</term> and <term>Atlas A3 training products/Atlas A3 inference products</term>: Before calling this API, you can use the [aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md) API to process x2 with the format of ND to obtain the data layout format that is affinity to the AI processor.
 - Ascend 950PR/Ascend 950DT:
-  1. Before this API is called, the x2 tensor with format ND can be processed to obtain the NZ format through [aclnnTransMatmulWeight](../ops-math/aclnnTransMatmulWeight.md) or [aclnnNpuFormatCast](../ops-math/aclnnNpuFormatCast.md).
+  1. Before this API is called, the x2 tensor with format ND can be processed to obtain the NZ format through [aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md) or [aclnnNpuFormatCast](https://gitcode.com/cann/ops-math/blob/master/conversion/npu_format_cast/docs/aclnnNpuFormatCast.md).
   2. If the last two dimensions of the original ND tensor are 1, you are not advised to convert the format to NZ. By default, x2 is discontinuous, and only discontinuous x2 tensors are supported.
 
 The input and output support the following data type combinations:
@@ -431,7 +431,7 @@ The input and output support the following data type combinations:
 
 - Ascend 950PR/Ascend 950DT:
 
-  When pertokenScaleOptional is null, T-C && T-T [quantization mode](../../../docs/en/context/quant_mode_introduction.md) is supported. When pertokenScaleOptional is not null, K-C quantization and K-T [quantization mode](../../../docs/en/context/quant_mode_introduction.md) are supported.
+  When pertokenScaleOptional is null, T-C && T-T [quantization mode](../../../docs/en/context/quant_more_introduction.md) is supported. When pertokenScaleOptional is not null, K-C quantization and K-T [quantization mode](../../../docs/en/context/quant_more_introduction.md) are supported.
 
   | x1 | x2 | scale | offset | bias | pertokenScaleOptional | out |
   | ------- | ------- | ------ | ------ | ------- | ------- | ------- |

@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [aclnnGroupNorm](./aclnnGroupNorm.md). It is used to compute the gradient of the input tensor, so that the model parameters can be updated during backpropagation.
+- Description: Performs backpropagation of [aclnnGroupNorm](../../group_norm/docs/aclnnGroupNorm_en.md). It is used to compute the gradient of the input tensor, so that the model parameters can be updated during backpropagation.
 - Formula:
   
   $$

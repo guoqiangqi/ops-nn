@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Performs element-wise multiplication between each tensor in the input tensor list and the given scalar **scalar**. Compared with [aclnnForeachMulScalar](./aclnnForeachMulScalar.md), this API modifies the structure type of the input parameter **scalar** from aclTensor to aclScalar. Select the appropriate API based on actual requirements.
+- Description: Performs element-wise multiplication between each tensor in the input tensor list and the given scalar **scalar**. Compared with [aclnnForeachMulScalar](aclnnForeachMulScalar_en.md), this API modifies the structure type of the input parameter **scalar** from aclTensor to aclScalar. Select the appropriate API based on actual requirements.
 
 - Formula:
 

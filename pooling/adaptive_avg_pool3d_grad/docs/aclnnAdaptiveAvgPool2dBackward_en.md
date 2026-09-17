@@ -15,7 +15,7 @@
 
 ## Function
 
-Performs backpropagation of [aclnnAdaptiveAvgPool2d](./aclnnAdaptiveAvgPool2d.md).
+Performs backpropagation of [aclnnAdaptiveAvgPool2d](../../adaptive_avg_pool3d/docs/aclnnAdaptiveAvgPool2d_en.md).
 
 ## Prototype
 

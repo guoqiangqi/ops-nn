@@ -15,7 +15,7 @@
 
 ## Function
 
-- Description: Computes the element-wise minimum of each tensor in tensor list **x** with the given scalar **scalar**. Compared with [aclnnForeachMinimumScalar](./aclnnForeachMinimumScalar.md), this API modifies the structure type of the input parameter **scalar** from aclTensor to aclScalar. Select the appropriate API based on actual requirements.
+- Description: Computes the element-wise minimum of each tensor in tensor list **x** with the given scalar **scalar**. Compared with [aclnnForeachMinimumScalar](aclnnForeachMinimumScalar_en.md), this API modifies the structure type of the input parameter **scalar** from aclTensor to aclScalar. Select the appropriate API based on actual requirements.
 - Formula:
 
   $$
