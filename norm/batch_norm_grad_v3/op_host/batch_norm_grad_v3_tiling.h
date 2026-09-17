@@ -114,6 +114,7 @@ TILING_DATA_FIELD_DEF(int64_t, reduceLoopTimes);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(BatchNormGradV3_20000000, BatchNormGradV3RAFullLoadTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormGradV3_21000000, BatchNormGradV3RAFullLoadTilingData);
 
 BEGIN_TILING_DATA_DEF(BatchNormGradV3RARecomputeTilingData)
 TILING_DATA_FIELD_DEF_STRUCT(BatchNormGradV3BaseTilingData, baseTilingData);
@@ -440,8 +441,8 @@ private:
 
 class BatchNormGradV3RAFullLoadTilingBase : public BatchNormGradV3TilingBase {
 public:
-    explicit BatchNormGradV3RAFullLoadTilingBase(gert::TilingContext* context)
-        : BatchNormGradV3TilingBase(context, tilingData.baseTilingData)
+    explicit BatchNormGradV3RAFullLoadTilingBase(gert::TilingContext* context, bool packed = false)
+        : BatchNormGradV3TilingBase(context, tilingData.baseTilingData), packed_(packed)
     {}
 
 protected:
@@ -463,7 +464,17 @@ private:
     int64_t reservUbSizeForAlign{0};
     int64_t binaryAddUbNeed{0};
     int64_t binaryAddQuotient{0};
+    bool packed_{false};
+    int64_t packedGroups_{0};
     BatchNormGradV3RAFullLoadTilingData tilingData;
+};
+
+// Small-C full load shares the RA kernel and tiling schema, with a packed UB layout.
+class BatchNormGradV3RAPackedFullLoadTiling : public BatchNormGradV3RAFullLoadTilingBase {
+public:
+    explicit BatchNormGradV3RAPackedFullLoadTiling(gert::TilingContext* context)
+        : BatchNormGradV3RAFullLoadTilingBase(context, true)
+    {}
 };
 
 class BatchNormGradV3RARecomputeTilingBase : public BatchNormGradV3TilingBase {

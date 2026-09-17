@@ -37,6 +37,11 @@ static constexpr int64_t BNG_NEED_RESERVE_UB_PARAM_NUM = 5; // mean rstd gamma d
 static constexpr uint64_t BNG_V3_TK_DEFAULT = 0;
 static constexpr uint64_t BNG_V3_RAR_ALL_LOAD_TK_BASE = 10000000;
 static constexpr uint64_t BNG_V3_RA_ALL_LOAD_TK_BASE = 20000000;
+static constexpr uint64_t BNG_V3_RA_PACKED_ALL_LOAD_TK_BASE = 21000000;
+static constexpr int64_t RA_PACKED_MAX_CHANNELS = 32;
+static constexpr int64_t RA_PACKED_MIN_REDUCE = 256;
+static constexpr int64_t RA_PACKED_MAX_GROUPS = 192;
+static constexpr int64_t RA_FULL_LOAD_UNROLLED_ROWS = 4;
 static constexpr uint64_t BNG_V3_RAR_RECOMPUTE_TK_BASE = 30000000;
 static constexpr uint64_t BNG_V3_RA_RECOMPUTE_TK_BASE = 40000000;
 static constexpr uint64_t BNG_V3_RAR_RECOMPUTE_SPLIT_R1 = 1000000;
@@ -736,7 +741,7 @@ ge::graphStatus BatchNormGradV3RARRecomputeTilingBase::PostTiling()
 // 全载在 UB 里能同时驻留的最大通道数。UB 账四项与 kernel 的 InitBuffer 清单逐项对齐，
 // 供 IsCapable 与 CalculateLoopFactors 共用 —— 两处不同式会让 IsCapable 放行但 loopFactor
 // 解出 0 的空切分。totalBytes 随 factor 单调递增，取最后一个不超 UB 的；一个都装不下返回 0。
-static int64_t CalcRAFullLoadALoopFactor(int64_t blockFactor, int64_t rDim, int64_t power2k, int64_t dtypeSize,
+static int64_t CalcRAFullLoadALoopFactor(int64_t blockFactor, int64_t rDim, int64_t binaryRows, int64_t dtypeSize,
                                          int64_t weightDtypeSize, uint64_t blockSize, uint64_t ubSize,
                                          int64_t& loopFactorAligned)
 {
@@ -748,7 +753,7 @@ static int64_t CalcRAFullLoadALoopFactor(int64_t blockFactor, int64_t rDim, int6
         int64_t totalBytes = rDim * factorAligned * dtypeSize * DOUBLE_BUFFER * THREE +
                              factorAligned * FLOAT_BYTE_NUMBER * DOUBLE_BUFFER * TWO +
                              factorAligned * weightDtypeSize * DOUBLE_BUFFER * THREE +
-                             power2k * factorAligned * FLOAT_BYTE_NUMBER * TWO;
+                             binaryRows * factorAligned * FLOAT_BYTE_NUMBER * TWO;
         if (static_cast<uint64_t>(totalBytes) > ubSize) {
             break;
         }
@@ -765,6 +770,28 @@ bool BatchNormGradV3RAFullLoadTilingBase::IsCapable()
     }
     int64_t dtypeSize = dyDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
     int64_t weightDtypeSize = weightDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
+    if (packed_) {
+        // Small-R measurements favor the existing paths; packing amortizes its setup from R256.
+        if (aDim < 1 || aDim > RA_PACKED_MAX_CHANNELS || r1Dim < RA_PACKED_MIN_REDUCE) {
+            return false;
+        }
+        int64_t k = 1;
+        while (k * 2 * aDim <= vlFp32) {
+            k *= 2;
+        }
+        packedGroups_ = Ops::Base::CeilDiv(r1Dim, k);
+        // Limit single-core reduction work: G256 regresses for half-precision C32.
+        if (packedGroups_ > RA_PACKED_MAX_GROUPS) {
+            return false;
+        }
+        int64_t power2k = packedGroups_ <= 1 ? 1 :
+            (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(packedGroups_ - 1)));
+        int64_t aligned = 0;
+        // InitBuffer uses two P/2-row fp32 scratch tensors; G<=4 uses register-only reductions.
+        int64_t binaryRows = packedGroups_ > RA_FULL_LOAD_UNROLLED_ROWS ? power2k / TWO : 0;
+        return CalcRAFullLoadALoopFactor(vlFp32, packedGroups_, binaryRows, dtypeSize,
+                                        ge::GetSizeByDataType(weightDtype), blockSize, ubSize, aligned) == vlFp32;
+    }
     int64_t aBlockFactor = std::max(Ops::Base::CeilDiv(aDim, static_cast<int64_t>(coreNum)),
                                     static_cast<int64_t>(blockSize) / dtypeSize);
     int64_t numBlocks = Ops::Base::CeilDiv(aDim, aBlockFactor);
@@ -801,6 +828,25 @@ ge::graphStatus BatchNormGradV3RAFullLoadTilingBase::DoOpTiling()
 
     int64_t dtypeSize = dyDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
     int64_t weightDtypeSize = weightDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
+    if (packed_) {
+        tilingData.baseTilingData.set_blockNum(1);
+        tilingData.baseTilingData.set_formerBlockDim(aDim);
+        tilingData.baseTilingData.set_tailBlockNum(0);
+        tilingData.baseTilingData.set_tailBlockDim(0);
+        tilingData.set_numBlocks(1);
+        tilingData.set_mainBlockFactor(aDim);
+        tilingData.set_tailBlockFactor(0);
+        tilingData.set_mainBlockCount(1);
+        tilingData.set_tailBlockCount(0);
+        tilingData.set_mainALoopFactor(aDim);
+        tilingData.set_mainALoopFactorAligned(vlFp32);
+        tilingData.set_tailALoopFactor(aDim);
+        tilingData.set_tailALoopFactorAligned(vlFp32);
+        int64_t power2k = packedGroups_ <= 1 ? 1 :
+            (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(packedGroups_ - 1)));
+        SetReduceLoopTimes(power2k, packedGroups_);
+        return ge::GRAPH_SUCCESS;
+    }
     int64_t rDim_ = tilingData.baseTilingData.get_r1Dim();
     int64_t aDim_ = tilingData.baseTilingData.get_aDim();
     // 与 IsCapable 同式；rDim_<=1 时 __builtin_clzl(0) 未定义，单独取 1
@@ -835,7 +881,8 @@ void BatchNormGradV3RAFullLoadTilingBase::CalculateLoopFactors(int64_t dtypeSize
 void BatchNormGradV3RAFullLoadTilingBase::SetReduceLoopTimes(int64_t power2k, int64_t rDim_)
 {
     int64_t reduceLoopTimes = power2k / TWO;
-    int64_t reduceRecursionLoop = std::max(static_cast<int64_t>(std::log2(reduceLoopTimes)) - 1, 0L);
+    int64_t reduceRecursionLoop = reduceLoopTimes > 1 ?
+        std::max(static_cast<int64_t>(std::log2(reduceLoopTimes)) - 1, 0L) : 0;
     tilingData.set_reduceLoopTimes(reduceLoopTimes);
     tilingData.set_reduceRecursionLoop(reduceRecursionLoop);
 
@@ -859,7 +906,7 @@ uint64_t BatchNormGradV3RAFullLoadTilingBase::GetTilingKey() const
         VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "DoLibApiTiling Not supported datatype.");
         return BNG_V3_TK_DEFAULT;
     }
-    uint64_t tilingKeyValue = BNG_V3_RA_ALL_LOAD_TK_BASE;
+    uint64_t tilingKeyValue = packed_ ? BNG_V3_RA_PACKED_ALL_LOAD_TK_BASE : BNG_V3_RA_ALL_LOAD_TK_BASE;
     OP_LOGD(context_->GetNodeName(), "BatchNormGradV3 get tiling key: %lx", tilingKeyValue);
     return tilingKeyValue;
 }
@@ -1045,6 +1092,7 @@ ge::graphStatus TilingPrepareForBatchNormGradV3(gert::TilingParseContext* contex
 
 REGISTER_TILING_TEMPLATE("BatchNormGradV3", BatchNormGradV3RARFullLoadTilingBase, BNG_V3_RAR_ALL_LOAD_TK_BASE);
 REGISTER_TILING_TEMPLATE("BatchNormGradV3", BatchNormGradV3RAFullLoadTilingBase, BNG_V3_RA_ALL_LOAD_TK_BASE);
+REGISTER_TILING_TEMPLATE("BatchNormGradV3", BatchNormGradV3RAPackedFullLoadTiling, 1400);
 REGISTER_TILING_TEMPLATE("BatchNormGradV3", BatchNormGradV3RARRecomputeTilingBase, BNG_V3_RAR_RECOMPUTE_TK_BASE);
 REGISTER_TILING_TEMPLATE("BatchNormGradV3", BatchNormGradV3RARecomputeTilingBase, BNG_V3_RA_RECOMPUTE_TK_BASE);
 
