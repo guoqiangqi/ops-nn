@@ -79,17 +79,13 @@ class E2EFusedLinearOnlineMaxSumSpec:
         target_mask_out = (tm * weights).sum(dim=1).to(torch.uint8)
 
         # gather predicted logits
-        partition_vocab_size = vpl.size()[-1]
-        logits_2d = logits_sub.view(-1, partition_vocab_size)
-        masked_target_1d = masked_target.view(-1)
-        arange_1d = torch.arange(start=0, end=logits_2d.size()[0], device=input.device)
-        predicted_logits_1d = logits_2d[arange_1d, masked_target_1d]
-        predicted_logits = predicted_logits_1d.view_as(target)
+        vocab_width = vpl.shape[-1]
+        logits_2d = logits_sub.view(-1, vocab_width)
+        gather_index = masked_target.reshape(-1).to(torch.int64).unsqueeze(1)
+        predicted_logits_1d = torch.gather(logits_2d, 1, gather_index).squeeze(1)
+        predicted_logits = predicted_logits_1d.reshape(target.shape)
         predicted_logits[target_mask] = 0.0
-
-        # sum of exp
-        logits_exp = torch.exp(logits_sub)
-        sum_exp_logits = torch.sum(logits_exp, dim=-1)
+        sum_exp_logits = logits_sub.exp().sum(dim=-1)
 
         results = [
             logits_max_local.to(torch.float32),
