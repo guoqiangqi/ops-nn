@@ -642,6 +642,26 @@ private:
     // ---- Layout：两侧（AIC/AIV）从同一组标量构造全部片上偏移——「两核同名偏移」
     // 是 AIC 的 FIX 与 AIV 的 VEC 会合的机制（无 TPipe）。
     struct Layout {
+        // RowDispatch — 满行切/商余分核双模型的行分派（CubeHalf/VectorHalf 共用）。
+        //   host 侧 MultiCoreSplitRows 的两种编码由算术判别式区分（互斥可证：
+        //   满行切 B=(coresUsed-1)×rowsPerCore+rowsTail，rowsPerCore=sM≥16、
+        //   rowsTail∈[1,sM]；商余分核 B=coresUsed×rowsPerCore+rowsTail，
+        //   rowsPerCore=q≥16、rowsTail=rem<coresUsed——两式同时成立须
+        //   rowsPerCore=0，不可达；uint64 承载防 (coresUsed-1)×rowsPerCore 溢出）：
+        //     满行切：主核 rowsPerCore 行、尾核 rowsTail 行，行基=cluster×rowsPerCore
+        //     商余分核：前 rowsTail(=rem) 核 rowsPerCore(=q)+1 行、其余 q 行，
+        //               行基=cluster×q+min(cluster,rem)（全核启用、核间差 ≤1 行）
+        __aicore__ inline void RowDispatch(uint32_t cluster, uint32_t& rowBase, uint32_t& rows) const
+        {
+            if (static_cast<uint64_t>(coresUsed - 1) * rowsPerCore + rowsTail == batchSize) {
+                rows = (cluster + 1 == coresUsed) ? rowsTail : rowsPerCore;
+                rowBase = cluster * rowsPerCore;
+            } else {
+                rows = rowsPerCore + ((cluster < rowsTail) ? 1u : 0u);
+                rowBase = cluster * rowsPerCore + gru::MinU(cluster, rowsTail);
+            }
+        }
+
         uint32_t batchSize;    // 输入维度 batch（单步 cell，无时间轴字段；B）
         uint32_t inputSize;    // 输入维度 inputSize
         uint32_t hiddenSize;   // 输入维度 hiddenSize
@@ -654,9 +674,9 @@ private:
         bool segScratch;       // t1/t2/t3/msk 按行段宽分配（Hp>6088 的 UB 扩容）
         uint32_t segRow;       // segScratch 时每行列段宽（元素；min(Hp, 2048)）
         uint32_t scratchElems; // t1/t2/t3 元素数（宽路=planeElems；段路=rowsMax×segRow）
-        uint32_t rowsPerCore;  // 每核主行数（= tiling sM）
-        uint32_t rowsTail;     // 尾核行数
-        uint32_t coresUsed;    // 实际启用核数（blockDim）
+        uint32_t rowsPerCore;  // 满行切=tiling sM / 商余分核=商 q（B/coresUsed）
+        uint32_t rowsTail;     // 满行切=尾核行数 / 商余分核=余 rem（前 rem 核 q+1 行）
+        uint32_t coresUsed;    // 实际启用核数（blockDim；商余分核=全部 AIC）
         uint32_t mChunk;       // 单块行数（UB 预算反推，≤ rowsPerCore）
         uint32_t kc;           // K 分块行数（L0B 预算反推，16 倍数）
         uint32_t cGroups;      // c-gate split-K 总组数
@@ -1271,11 +1291,12 @@ __aicore__ inline void GruBlockCellKernel<T>::CubeHalf()
     const Layout& lyt = layout_;
     // ⚠ 950 核号约定：AIC 的 GetBlockIdx() 即 cluster 号
     const uint32_t cluster = static_cast<uint32_t>(AscendC::GetBlockIdx());
-    const uint32_t blockBase = cluster * lyt.rowsPerCore;
+    uint32_t blockBase;
+    uint32_t rowsThisCore;
+    lyt.RowDispatch(cluster, blockBase, rowsThisCore); // 满行切/商余分核双模型行分派
     if (blockBase >= lyt.batchSize) {
         return; // 无行的 cluster：与伴 AIV 一同早退，不参与任何 flag 轮
     }
-    const uint32_t rowsThisCore = (cluster + 1 == lyt.coresUsed) ? lyt.rowsTail : lyt.rowsPerCore;
     const uint32_t nChunk = gru::CeilDiv(rowsThisCore, lyt.mChunk);
     for (uint32_t ci = 0; ci < nChunk; ++ci) {
         const uint32_t mNow = gru::MinU(lyt.mChunk, rowsThisCore - ci * lyt.mChunk);
@@ -1662,11 +1683,12 @@ __aicore__ inline void GruBlockCellKernel<T>::VectorHalf()
     // ⚠ 950 核号约定：AIV 的 GetBlockIdx() 是扁平 subcore 号，÷ 核比得 cluster
     const uint32_t cluster = static_cast<uint32_t>(AscendC::GetBlockIdx()) /
                              static_cast<uint32_t>(AscendC::GetTaskRatio());
-    const uint32_t blockBase = cluster * lyt.rowsPerCore;
+    uint32_t blockBase;
+    uint32_t rowsThisCore;
+    lyt.RowDispatch(cluster, blockBase, rowsThisCore); // 满行切/商余分核双模型行分派
     if (blockBase >= lyt.batchSize) {
         return;
     }
-    const uint32_t rowsThisCore = (cluster + 1 == lyt.coresUsed) ? lyt.rowsTail : lyt.rowsPerCore;
     const uint32_t nChunk = gru::CeilDiv(rowsThisCore, lyt.mChunk);
     for (uint32_t ci = 0; ci < nChunk; ++ci) {
         const uint32_t mNow = gru::MinU(lyt.mChunk, rowsThisCore - ci * lyt.mChunk);

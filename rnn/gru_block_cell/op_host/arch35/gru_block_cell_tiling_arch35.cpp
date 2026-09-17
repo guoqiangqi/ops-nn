@@ -24,7 +24,7 @@
 // 五道校验 gate（dtype → format → rank/dims → shape 七条，非法
 // → GRAPH_FAILED 拒绝）；
 // UB 预算反推每核行数 sM（perRowBytes = 32H、16 对齐、UB 变体）；
-// batch 行多核切分（rowsPerCore = sM、尾核、B=1 单核兜底）；
+// batch 行多核切分（满行切 rowsPerCore=sM/尾核；超核域商余分核 q/q+1 全核均摊）；
 // GEMM 两 pass 切分（K = I+H，pass0 N=2H / pass1 N=H 的 pad 与
 // 无 pad 三态，validN 记录有效宽供 CopyOut 截断）；
 // FillAndLogTilingData 全字段赋值 + SetBlockDim/SetTilingKey；
@@ -387,11 +387,13 @@ static int64_t ComputeRowsPerCoreByUbBudget(int64_t batchSize, int64_t hiddenSiz
 // 跨核握手正确性所必需）下，超配块使 AIC/AIV batch 无法全量常驻
 // 28 cluster → 跨核握手停摆（实测 NPU util 99% / Aicore 0%，>300s 零前进；
 // 同 tiling 经 kernel 直启通路 24.6s PASS 佐证 kernel 本身健康）。修复：
-// raw 超核时钳位到 coreNum 并把行重均衡到 rowsPerCore = CeilAlign(CeilDiv(B,
-// coreNum), 16)（≥ sM；kernel 侧按 mChunk 核内再切，UB/L1 预算只看 mChunk，
-// 不受 rowsPerCore 影响）；CeilAlign 膨胀可能使实际核数回缩，故以
-// CeilDiv(B, rowsPerCore) 收敛。raw ≤ coreNum 时与 原式逐位一致（TilingUT
-// 37 例全在此域，取值不变）。
+// raw 超核时改为商余分核——B 均摊到全部 aicNum 核（q=B/aicNum 或 q+1 行，
+// 前 rem=B%aicNum 核各 +1），全核启用、核间负载差 ≤ 1 行；编码 rowsPerCore=q
+// （商，≥ sM ≥ 16——本分支 B > aicNum×sM 保证）、rowsTail=rem（余数）、
+// coresUsed=aicNum。kernel 侧以算术判别式区分满行切/商余两种编码
+// （见 kernel Layout RowDispatch，两式互斥可证），按 mChunk 核内再切，
+// UB/L1 预算只看 mChunk，不受 rowsPerCore 影响。raw ≤ coreNum 时与满行切
+// 原式逐位一致（TilingUT 37 例全在此域，取值不变）。
 //
 // 公式对齐说明：伪码 "CeilAlign(B / coreNum, alignM)" 的 ceil-division
 // 负载均衡读法 min(AlignUp(CeilDiv(B, coreNum), 16), sM) 与 满行切读法在
@@ -415,14 +417,17 @@ static RowSplit MultiCoreSplitRows(int64_t batchSize, int64_t sM, int64_t coreNu
     const int64_t aicNum = (coreNum < 1) ? 1 : coreNum; // 平台查询防御（除零/空核）
     const int64_t rawCores = CeilDiv(batchSize, sM);
     if (rawCores <= aicNum) {
-        r.rowsPerCore = sM;     // : rowsPerCore = sM
-        r.coresUsed = rawCores; // : coresUsed = ceil(B / sM)
+        // 满行切：rowsPerCore = sM、coresUsed = CeilDiv(B, sM)、尾核收敛余数
+        r.rowsPerCore = sM;
+        r.coresUsed = rawCores;
+        r.rowsTail = batchSize - (r.coresUsed - 1) * r.rowsPerCore;
     } else {
-        // 钳位分支：重均衡行数后按 同式收敛尾核
-        r.rowsPerCore = AlignUp(CeilDiv(batchSize, aicNum), ALIGN_M);
-        r.coresUsed = CeilDiv(batchSize, r.rowsPerCore);
+        // 商余分核（超核钳位）：rowsPerCore=商 q（≥ sM ≥ 16）、rowsTail=余 rem
+        //   （前 rem 核各 q+1 行，其余 q 行）、coresUsed=aicNum 全核启用
+        r.rowsPerCore = batchSize / aicNum;
+        r.rowsTail = batchSize % aicNum;
+        r.coresUsed = aicNum;
     }
-    r.rowsTail = batchSize - (r.coresUsed - 1) * r.rowsPerCore; // : 尾核行数
     return r;
 }
 
