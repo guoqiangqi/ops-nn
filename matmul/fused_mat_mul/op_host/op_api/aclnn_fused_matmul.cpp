@@ -294,8 +294,7 @@ static inline bool CheckShape(const aclTensor* x, const aclTensor* x2, const acl
 {
     bool isReluOrEmpty = (strcmp(fusedOpType, "relu") == 0 || strcmp(fusedOpType, "") == 0);
     bool isGelu = (strcmp(fusedOpType, "gelu_erf") == 0 || strcmp(fusedOpType, "gelu_tanh") == 0);
-    bool is16Cast32 = strcmp(fusedOpType, "16cast32") == 0;
-    size_t dimLenMax = isReluOrEmpty ? DIM_LEN_MAX_RELU : (is16Cast32 ? DIM_LEN_MIN : DIM_LEN_MAX);
+    size_t dimLenMax = isReluOrEmpty ? DIM_LEN_MAX_RELU : DIM_LEN_MAX;
     // check x dims number
     OP_CHECK_MAX_DIM(x, dimLenMax, return false);
     OP_CHECK_MIN_DIM(x, DIM_LEN_MIN, return false);
