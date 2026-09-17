@@ -28,12 +28,16 @@
 #ifndef MAX_POOL3D_GRAD_NDHWC_BIG_KERNEL_H_
 #define MAX_POOL3D_GRAD_NDHWC_BIG_KERNEL_H_
 
-
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
+#include "../pool_grad_common/arch35/pool3d_grad_struct_common.h"
+#include "pool_utils/arch35/index/max_pool_with_argmax_index.h"
+#include "pool_utils/arch35/compute/max_pool_negative_value.h"
+#include "max_pool3d_grad_small_kernel_scatter.h"
 
 // ==================== 类定义 ====================
 
 namespace MaxPool3DGradNDHWCNameSpace {
-
 
 using namespace AscendC;
 using namespace Pool3DGradNameSpace;
@@ -49,7 +53,6 @@ using computeType = float;
 constexpr int32_t BUFFER_NUM = 2;
 constexpr int64_t DOUBLE_HEAD = 2;
 constexpr int32_t HELP_BUFFER = 5120;
-
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 class MaxPool3DGradNDHWCBackwardBase {
@@ -204,8 +207,6 @@ private:
 // ==================== 正向（BigKernel 调度 + 前向） ====================
 
 namespace MaxPool3DGradNDHWCNameSpace {
-
-
 
 // ==================== Init / Process ====================
 
@@ -484,13 +485,11 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     PipeBarrier<PIPE_ALL>();
 }
 
-
 } // namespace MaxPool3DGradNDHWCNameSpace
 
 // ==================== 反向（BackwardBase 实现） ====================
 
 namespace MaxPool3DGradNDHWCNameSpace {
-
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::ParseTilingData(
@@ -706,6 +705,9 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                                wOutputActual_ * cAligned_);
     LocalTensor<float> yLocal = outputQue_.AllocTensor<float>();
     Duplicate(yLocal, 0.f, calcCount);
+    // y-tile 清零须对 BackwardCompute 内的 Reg 域 gather 可见: Duplicate 走
+    // tensor API, gather 走裸 __ubuf__ 指针, 编译器无别名信息, 显式栅栏隔开
+    PipeBarrier<PIPE_ALL>();
     LocalTensor<T> gradLocal = gradQue_.DeQue<T>();
     LocalTensor<INDEX_T> argmaxLocal = argmaxBuff_.Get<INDEX_T>();
 
@@ -743,8 +745,12 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     const bool fitHWC = fitWC && wConcurrentCount * cActualU32 <= computeSizeFP32;
     const bool fitDHWC = fitHWC && hConcurrentCount * wConcurrentCount * cActualU32 <= computeSizeFP32;
 
-
-    if (wConcurrentCount * DOUBLE_HEAD * sizeof(INDEX_T) > V_REG_SIZE || !fitWC) {
+    // 四级分发暂时降级: 多窗打包路径（Hw/Dhw/VF2）在硅上存在散射偏移塌缩
+    //（三窗 grad 塌缩到 y-tile row0, 值含池残留 —— 101_53 dump 定位）,
+    // 精度优先统一走 SingleLine（逐窗口 × C 分段, 无 batch 代数）;
+    // Hw/Dhw/VF2 待硅上逐级验证后再恢复
+    if (wConcurrentCount * DOUBLE_HEAD * sizeof(INDEX_T) > V_REG_SIZE || !fitWC ||
+        wConcurrentCount > 0) {
         SingleLineProcessVF(yAddr, gradAddr, argmaxAddr);
     } else if (wConcurrentCount * hConcurrentCount * DOUBLE_HEAD * sizeof(INDEX_T) > V_REG_SIZE || !fitHWC) {
         MultipleLineHwProcessVF(yAddr, gradAddr, argmaxAddr);
@@ -905,7 +911,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     // y UB tile 布局 [n][dAct][hAct][wAct][cAligned]: 按 tile 步长扣除 tile 原点
     int32_t baseOffsetConst = -(curDIndex * dhOutputActual + curHIndex * wOutputActual + curWIndex) * cStride;
 
-
     uint16_t nOutputActual = static_cast<uint16_t>(nOutputActual_);
     uint16_t dArgmaxActual = static_cast<uint16_t>(dArgmaxActual_);
     uint16_t hArgmaxActual = static_cast<uint16_t>(hArgmaxActual_);
@@ -935,7 +940,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     DivMagic divC = PrecomputeDiv(static_cast<uint32_t>(cOutputActual));
     int32_t wBatchStride = wProBatchSize * cStride;
     int32_t wBatchStrideA = wProBatchSize * cActual;
-
 
     for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
         uint32_t nGradOffset = nIdx * dArgmaxActual * hArgmaxActual * wArgmaxActual * cStride;
@@ -1064,7 +1068,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     // y UB tile 布局 [n][dAct][hAct][wAct][cAligned]: 按 tile 步长扣除 tile 原点
     int32_t baseOffsetConst = -(curDIndex * dhOutputActual + curHIndex * wOutputActual + curWIndex) * cStride;
 
-
     uint16_t nOutputActual = static_cast<uint16_t>(nOutputActual_);
     uint16_t dArgmaxActual = static_cast<uint16_t>(dArgmaxActual_);
     uint16_t hArgmaxActual = static_cast<uint16_t>(hArgmaxActual_);
@@ -1106,7 +1109,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     int32_t wBatchStride = wProBatchSize * cStride;
     int32_t hBatchStrideA = hProBatchSize * wArgmaxActual * cActual;
     int32_t wBatchStrideA = wProBatchSize * cActual;
-
 
     for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
         uint32_t nGradOffset = nIdx * dArgmaxActual * hArgmaxActual * wArgmaxActual * cStride;
@@ -1315,7 +1317,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     int32_t cActual = cOutputActual;
     // y UB tile 布局 [n][dAct][hAct][wAct][cAligned]: 按 tile 步长扣除 tile 原点
     int32_t baseOffsetConst = -(curDIndex * dhOutputActual + curHIndex * wOutputActual + curWIndex) * cStride;
-
 
     uint16_t nOutputActual = static_cast<uint16_t>(nOutputActual_);
     uint16_t dArgmaxActual = static_cast<uint16_t>(dArgmaxActual_);
@@ -1924,7 +1925,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
         }
     }
 }
-
 
 } // namespace MaxPool3DGradNDHWCNameSpace
 
