@@ -289,7 +289,8 @@ ge::graphStatus SwigluGroupQuantBackwardMxTiling::ComputeTiling()
         const int64_t availableH =
             (param_.ubSize - fixedUbBytes - gradWeightFixedBytes) / gradWeightBytesPerH;
         const int64_t alignedAvailableH = availableH / VF_LEN_FP32 * VF_LEN_FP32;
-        param_.gradWeightTileH = std::min({param_.dimN, alignedAvailableH, GRAD_WEIGHT_MAX_TILE_H});
+        param_.gradWeightTileH = std::min(
+            {std::max(param_.dimN, VF_LEN_FP32), alignedAvailableH, GRAD_WEIGHT_MAX_TILE_H});
         OP_CHECK_IF(param_.gradWeightTileH < VF_LEN_FP32,
                     OP_LOGE(context_->GetNodeName(), "insufficient UB for gradWeight: availableH=%ld", availableH),
                     return ge::GRAPH_FAILED);
