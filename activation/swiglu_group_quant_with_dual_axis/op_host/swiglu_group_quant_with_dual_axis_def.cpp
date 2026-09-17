@@ -7,6 +7,12 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+
+/*!
+ * \file swiglu_group_quant_with_dual_axis_def.cpp
+ * \brief Operator definition and IO/attribute registration for SwigluGroupQuantWithDualAxis.
+ */
+
 #include "register/op_def_registry.h"
 
 namespace ops {

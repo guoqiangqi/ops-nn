@@ -2,6 +2,12 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * Licensed under the CANN Open Software License Agreement Version 2.0.
  */
+
+/*!
+ * \file swiglu_group_quant_with_dual_axis.cpp
+ * \brief Torch binding of the forward-only SwigluGroupQuantWithDualAxis operator.
+ */
+
 #include <cmath>
 #include <limits>
 #include <torch/extension.h>
