@@ -250,3 +250,183 @@ Stride=1 的补充验证使用以下代表配置（其余公共条件相同，�
 | LocalW 运行时标志的数据定义 | [tiling 数据结构](conv/conv3d_backprop_input_v2/op_host/op_tiling/conv3d_backprop_input_v2_tiling_data_arch35.h)：`enableLocalW` |
 
 检视时重点确认：公共门槛覆盖两个入口；业务分支与模板状态一致；评分使用最终分核参数；资源兜底后参数重新自洽；失败恢复完整；局部窗口及尾块处理正确。
+
+## 10. Tiling 阶段伪代码
+
+以下保留实际函数名，用注释概括其作用；省略日志、重复参数传递和部分通用参数检查。`l0`、`l1`、`core` 表示可被函数更新的参数对象，`W` 表示输出宽。代码中的 `BalancedM` 对应本文所说的 balanceM。
+
+### 10.1 总入口：先尝试 localW，常规路径末尾再尝试 balanceM
+
+模板选择在此之前完成；smallshape 执行自己的 `DoLibApiTiling()`，不会进入下面的两个优化入口。知识库命中状态由前置的 `GetTilingFromRepo()` 设置。
+
+```text
+Conv3DDXV2InnerProductTiling::DoLibApiTiling():
+    if isGetTilingFromRepo:
+        return SUCCESS                         # 直接使用知识库 tiling
+
+    if TryJointLocalWSplit():
+        return SUCCESS                         # localW 已提交，不再执行 balanceM
+
+    # localW 不准入，或尝试失败且已经恢复现场：执行常规 tiling
+    CalcKSegment()                             # 常规 K 分段决策
+    InitBaseMNK(l0)                             # 初始化基本计算块
+    if not InitL1Params(l1, l0):
+        return FAILED
+    SetSingleCoreInfo(core, l0)                 # 常规 M/N 分核
+    CalStepK(l1, l0)                            # 计算 K 方向加载步长
+
+    if not IsL1ParamsValid(l1, l0):
+        LegalProtection(l1, l0)                # 资源兜底
+        if not IsL1ParamsValid(l1, l0):
+            return FAILED
+        SetSingleCoreInfo(core, l0)
+
+    SetTilingCondition(core, l1, l0)            # 确定最终加载与模板条件
+    if not CheckVectorCoreNum():
+        return FAILED
+
+    ApplyBalancedMSplit(core, l0)               # 有严格收益才更新 singleCoreM
+    SetTilingData(core, l1, l0)                 # 派生最终任务数、核数并提交
+    return SUCCESS
+```
+
+### 10.2 localW：准入、重算、成功提交或失败恢复
+
+```text
+IsJointLocalWSplitCapable():
+    require IsOneDimSplitInputAdmitted()        # batch=1；x/w/y=BF16；可选 bias=FP32
+    require IsStrictOneDimShape(runInfo)        # 严格 1D
+    require IsNcdhwOnly(runInfo)                # x/w/y 均为 NCDHW
+    require not IsExclusiveProviderActive(...) # 没有互斥优化
+    require W > 1024 and Win > 0
+    require Kw > 1 and 1 <= strideW <= 255 and dilationW > 0
+    require blockSize == 16 and offsetX == 0
+    require groupConvMode == ORIGIN
+    require 初始模式属于 NO_TILING_HWK / TILING_HK / TILING_HK_WK
+    require IsLocalWWAxisBoundsValid()          # strideW <= Keff <= 255；左右 pad 合法
+
+    return IsLocalWDepthwiseAdmitted()          # 原始 depthwise，无 bias
+        or IsLocalWGroupOneAdmitted()           # group=1，可选 bias；通道/W/dilation 门槛
+    # 任一 require 不成立，返回 false；精确业务条件见第 4 节
+
+TryJointLocalWSplit():
+    if not IsJointLocalWSplitCapable():
+        return false
+
+    saved = SnapshotLocalWAttempt()            # 保存尝试前的状态
+    enableLocalWSplit = true
+    tilingHkWkMode = NO_TILING_HWK
+    将完整 Kw 合入 K，并重算 lenHkWkC0 / kValue
+    清除 SplitK、UB 分段累加及输出预初始化状态
+
+    if not RunLocalWRecompute(l0, l1, core):
+        RestoreLocalWAttempt(saved)            # 失败恢复，交回常规 tiling
+        return false
+
+    SetTilingData(core, l1, l0)                 # 唯一提交点，写入 enableLocalW
+    return true
+
+RunLocalWRecompute(l0, l1, core):
+    CalcKSegment()
+    InitBaseMNK(l0)                             # localW 状态下转入 InitLocalWBaseMNK()
+                                               # 按局部窗口初始化并约束基本块
+    if not ChooseLocalWTile(l0):
+        return false
+    if not InitL1Params(l1, l0):
+        return false
+    SetSingleCoreInfo(core, l0)                 # 根据所选 tileW 生成分核
+    CalStepK(l1, l0)
+
+    oldMN = (l0.baseM, l0.baseN)
+    if not IsL1ParamsValid(l1, l0):
+        LegalProtection(l1, l0)
+    if not IsL1ParamsValid(l1, l0):
+        return false
+
+    if (l0.baseM, l0.baseN) != oldMN:
+        if not ChooseLocalWTile(l0):            # 用最终 baseN 重算并行任务数 P
+            return false                       # 再以最终 baseM/baseN 重选 tileW
+        SetSingleCoreInfo(core, l0)
+        CalStepK(l1, l0)
+        if not IsL1ParamsValid(l1, l0):
+            return false
+
+    SetTilingCondition(core, l1, l0)
+    return loadB1Condition == ENABLE_LOCAL_W
+       and loadB2Condition 属于 B2_TRANSPOSE_AND_REVERSE / B2_REVERSE_ONLY
+
+ChooseLocalWTile(l0):
+    nCnt = ceil(有效每组输出通道 / l0.baseN)
+    P = batch × real_g × nCnt
+    choice = SelectLocalWSplit(W, l0.baseM, m0, P, coreNum)
+    if not choice.enabled or GetLocalWSplitL1Width(l0.baseM) == 0:
+        return false
+    localWSplitTileW = choice.tileW
+    return true
+```
+
+### 10.3 balanceM：业务准入后，仅接受严格改善的 M 切分
+
+```text
+IsBalancedMSplitCapable():
+    require IsOneDimSplitInputAdmitted()        # 与 localW 共用 batch/dtype/bias 检查
+    require IsStrictOneDimShape(runInfo)
+    require IsNcdhwOnly(runInfo)
+    require not IsExclusiveProviderActive(...)
+    require W > 0 and offsetX == 0
+    require 常规 HWK 模式与 B1 加载方式配对       # 见第 5.1 节，不接受 localW 模式
+    return IsBalancedMBusinessAdmitted()        # group=1 可选 bias，或扩维 depthwise 无 bias
+    # 任一 require 不成立，返回 false
+
+ApplyBalancedMSplit(core, l0):
+    if not IsBalancedMSplitCapable():
+        return false
+    if core.singleCoreM == 0 or core.singleCoreCin == 0 or l0.baseM == 0:
+        return false
+
+    nCnt = ceil(nValue / core.singleCoreCin)
+    P = batch × real_g × nCnt
+    choice = SelectMSplit(W, l0.baseM, m0, P, coreNum,
+                         currentTileM=core.singleCoreM,
+                         minTileM=l0.baseM)
+    if not choice.enabled:
+        return false                           # 无严格改善，保留常规分核
+
+    core.singleCoreM = choice.tileW             # 不修改 L0/L1 基本参数
+    return true                                # 由总入口 SetTilingData() 统一提交
+```
+
+### 10.4 共享候选搜索：两种策略的基线与启用条件不同
+
+```text
+EvaluateMSplit(W, baseM, P, coreNum, tileW):
+    mCnt = ceil(W / tileW)
+    criticalWork = ceil(P × mCnt / coreNum) × ceil(tileW / baseM)
+    return {tileW, mCnt, criticalWork, enabled=false}
+
+SelectMSplit(W, baseM, m0, P, coreNum, currentTileM, minTileM):
+    if 任一必要参数为 0:
+        return disabled_choice
+    best = EvaluateMSplit(W, baseM, P, coreNum, currentTileM)
+    qLimit = min(ceil(W / minTileM), coreNum)
+    for q in 2 ... qLimit:
+        tileW = align_up(ceil(W / q), m0)
+        if tileW < minTileM or tileW >= W:
+            continue
+        candidate = EvaluateMSplit(W, baseM, P, coreNum, tileW)
+        if candidate.criticalWork < best.criticalWork:
+            candidate.enabled = true
+            best = candidate                   # 同分保留已有结果
+    return best
+
+SelectLocalWSplit(W, baseM, m0, P, coreNum):
+    if m0 == 0:
+        return disabled_choice
+    best = SelectMSplit(W, baseM, m0, P, coreNum,
+                        currentTileM=align_up(W, m0),
+                        minTileM=min(baseM, 256))
+    best.enabled = (best.tileW != 0)            # 整 W 也是有效的 localW 候选
+    return best
+```
+
+因此，**localW 的最终触发条件是“准入通过且局部窗口 tiling 重算成功”**，可以保留整 W 任务；**balanceM 的最终触发条件是“常规 tiling 成功、准入通过且候选评分严格下降”**。LocalW 成功后直接返回，两项优化不会串联执行。
