@@ -360,15 +360,62 @@ fp16 与 A16W8 测试覆盖各自独立的 strip、scale 表和输出路径。
 
 | 测试 | 覆盖 |
 | :-- | :-- |
-| `int8_all_shapes_bitexact` | 33 个形状，整条链逐位相等 |
-| `s8f16_all_shapes_bitexact` | 同样 33 个形状，int8 进 / fp16 出**也是逐位相等**（乘累加还是 s8s8→s32，CPU 模型有；出口 VDEQF16 也验得了）|
-| `fp16_all_shapes_plumbing` | 同样 33 个形状，输出无漏写 |
+| `int8_all_shapes_bitexact` | 37 个形状，整条链逐位相等 |
+| `s8f16_all_shapes_bitexact` | 同样 37 个形状，int8 进 / fp16 出**也是逐位相等**（乘累加还是 s8s8→s32，CPU 模型有；出口 VDEQF16 也验得了）|
+| `fp16_all_shapes_plumbing` | 同样 37 个形状，输出无漏写 |
 | `a16w8_target_shape_plumbing` | 目标 shape：`[1,32,352,640] -> [1,64,176,320] -> [1,64,88,160]`，完整通路无漏写 |
 | `FusedConv2dMovement.per_channel_vreq8_to_l1_nz` | 逐通道 VREQ8 数值和 L1 NZ 排布逐元素精确比对 |
 | `real_entry_abi` | 走出包用的那个入口，钉住 tiling 结构体的解包代码 |
 | `geometry_is_single_sourced` | 摊平那条路（`Flatten` + `MakeBandLite` + `TileRows`）和展开那条路（`Geometry` + `MakeBand` + `MakeTiles`）逐字段相等，逐 band 校验覆盖/对齐 |
-| `FusedConv2dMovement.*` | 9 个搬运/指令探针，含 q1 的 L1 NZ 与 q2 的 NCHW per-channel VREQ8 精确检查 |
-| `FusedConv2dTiling.*` | 16 个：33 个泛化 shape、A16W8 目标 shape、scale 条件必传、几何一致性和拒绝用例 |
+| `FusedConv2dMovement.*` | 12 个搬运/指令探针，含 q1 的 L1 NZ 与 q2 的 NCHW per-channel VREQ8 精确检查 |
+| `FusedConv2dMovement.vreq8_rounds_in_fp32` | VREQ8 的乘法做在 fp32 上、两次舍入都是 round-half-to-even —— 见下面「重量化的舍入模型」|
+| `FusedConv2dTiling.*` | 22 个：37 个泛化 shape、A16W8 目标 shape、scale 条件必传、几何一致性和拒绝用例 |
 | `FusedConv2dTiling.flat_geometry_round_trips` | 下发的 63 个几何字段逐个回读，钉住 host `TILING_DATA_FIELD_DEF` 清单和 `FC2D_FLAT_FIELDS` 一致 |
 
 形状清单在 `tests/ut/op_kernel/fused_conv2d_cases.h`，kernel UT 和 tiling UT 共用同一份。
+
+### 重量化的舍入模型：fp32，而且是**两次**舍入
+
+VREQ8 的 `deqScalar` 是 fp32、累加器是 int32，而这个乘法**实测**就是在 fp32 上做的
+（实测对象是 CPU 功能模型，范围见本节末尾）。于是
+`acc * scale` 这一步上有两次 round-half-to-even：精确积先被舍到 fp32，再被舍到整数。
+第一次可能正好把精确积压到 `.5` 边界上，第二次就只看「哪边是偶数」，方向和精确积
+原来偏哪边无关。
+
+```
+acc = 47826, scale = 729 * 2^-19 (0x3AB64000)
+  精确积 = 66.5 + 2^-18   <- 正好是 fp32 的 66.5 与 66.5+2^-17 的中点
+  -> fp32 舍到 66.5（尾数末位为 0）-> 整数舍到 66    <- 实测
+  用 double 一步算：66.500003814697266 -> 67          <- 差 1
+```
+
+golden 因此**必须**在 fp32 上算这个乘法（`int8path::Req8`）。用 double 更精确，但更精确
+不等于对 —— golden 要复现的是那条数据通路，不是数学上的理想值。
+
+这个 scale 下每约 10 万个相邻 `acc` 撞上一个分歧点，所以撞上的概率和 mid 的元素数
+成正比 —— **但只是概率，不是尺寸阈值**：
+
+| 形状 | mid 元素数 | 分歧点 |
+| :-- | --: | --: |
+| `1x1 超宽 c1=128 单缓冲` | 540,672 | 0 |
+| `1x1 超宽 c1=64 双重舍入` | 532,480 | **2** |
+
+每条形状的 scale 和 acc 分布都不同，撞不撞得上没有别的判据。撞上的那 2 个 mid 元素
+（ch24 row4 col349、ch42 row2 col172）在 1x1 的 conv2 下把这两个位置的**全部** cout2
+通道都带偏：int8 出口 3 个点不一致、s8f16 出口 26 个点。
+
+加这一条之前那 36 个形状**一个分歧点都没有**（穷举过，两个出口都是 0）—— 也就是说
+那 36 个形状对「double 还是 fp32」这个问题逐字节无差别，所以这个错误在整表绿灯下
+一直藏着，而换成 fp32 对它们也是逐字节的空操作。
+
+`vreq8_rounds_in_fp32` 把这个模型钉死：同一组 `acc`/`scale` 直接喂给 VREQ8，1024 个
+格子里 64 个是 fp32/double 的分歧点，模型给的逐个等于 fp32 那一列，和 double 那一列
+全部不等。
+
+**这条结论的证据到哪为止，说清楚。** 上面测的是 CANN 9.2.0 的 **CPU 功能模型**
+（MC62 的 `libcpudebug.so`），不是真机。真机的重量化乘法器也可能把 11 位有效位的
+scale 和 24 位的 acc 乘成精确积再只舍一次 —— 那样真机会和 double 一致，反倒是 CPU
+模型是特例。两者分歧的密度在 1e-5 量级，任何带容差的上板比对都看不见它，所以要判定
+只有一条路：把 `vreq8_rounds_in_fp32` 里那组 `acc`/`scale` 原样放到板上跑一遍。
+在那之前，UT 的判据是 CPU 模型，golden 就按 CPU 模型写；真机哪天给出不同的答案，
+第一个变红的就是这条探针 —— 它就是为此存在的。

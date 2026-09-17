@@ -53,6 +53,7 @@
 
 #define K_MAX_SHAPE_DIM 0
 
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -1354,6 +1355,169 @@ TEST_F(FusedConv2dMovement, per_channel_vreq8_to_l1_nz)
     AscendC::GmFree(sBuf);
     AscendC::GmFree(oBuf);
     EXPECT_EQ(mismatches, 0U) << "per-channel VREQ8 scale or NZ stride is incorrect";
+}
+
+// ===========================================================================
+// 探针 9：VREQ8 的乘法做在 **fp32** 上，两次舍入都是 round-half-to-even。
+//
+// 这一条不验搬运，验的是**数值语义**，但它必须和搬运探针放在一起 —— 它钉住的是
+// golden 的 Req8 该怎么写，而写错的表现是「某个形状的五十多万个 mid 元素里有
+// 2 个差 1」。那种失败从主 UT 的输出里根本认不出来是舍入问题。
+//
+// 分家的条件很窄：精确积落在 .5 边界旁边约 2^-18 的地方，fp32 的乘法先把它舍到
+// 正好 .5，整数舍入于是只看「哪边是偶数」—— 方向和精确积原来偏哪边无关。这就是
+// **双重舍入**。两个方向都取到，所以这条探针同时排除另外两个假设：
+//   * 「精确积 + round-half-to-even」（旧 golden 用 double 就是这个）
+//   * 「fp32 积 + 远离零」（它在 66.5 上给 67、在 -231.5 上也给 -232）
+//
+// 判据是硬的：模型给的必须**逐个**等于 fp32 那一列，而且 fp32 与 double 两列
+// 必须真的有分歧 —— 否则这条探针什么都没验，只是看着绿。
+// ===========================================================================
+namespace {
+constexpr int RQ_M = 32;                              // 32 个位置
+constexpr int RQ_N = 32;                              // 正好一个 int8 的 C0 strip
+constexpr int RQ_L0C_ELEMS = ((RQ_N + 15) / 16) * RQ_M * 16;
+// 0x3AB64000 = 729 * 2^-19。这不是随手挑的：它就是 "1x1 超宽 c1=64" 那条形状的
+// golden 给 conv1 算出来的 scale1（127 / max|acc1|，再按硬件丢掉低 13 位尾数）。
+constexpr uint32_t RQ_SCALE_BITS = 0x3AB64000u;
+
+// 探针值。前四个是这个 scale 下 |acc| <= 320000 里**全部**的分歧点（穷举出来的），
+// 正负各两个；其余是普通的非边界值，用来确认一般情形两列本来就一致。
+constexpr int32_t RQ_ACC[] = {
+    47826, -47826, 166492, -166492,
+    0, 1, -1, 719, -719, 47825, 47827, -166491, 166493,
+    12345, -54321, 91000, -91000, 250000, -250000, 319999, -319999,
+    7, 100, -100, 3333, -3333, 65536, -65536, 262143, -262143, 131072, -131072,
+};
+constexpr int RQ_ACC_N = (int)(sizeof(RQ_ACC) / sizeof(RQ_ACC[0]));
+
+float RqScale()
+{
+    float f = 0.0f;
+    std::memcpy(&f, &RQ_SCALE_BITS, sizeof(f));
+    return f;
+}
+
+// 硬件模型：int32 -> fp32 -> fp32 乘 -> round-half-to-even -> 饱和。
+int RqWantFp32(int32_t acc)
+{
+    const float v = (float)acc * RqScale();
+    float r = std::nearbyintf(v);
+    if (r > 127.0f) r = 127.0f;
+    if (r < -128.0f) r = -128.0f;
+    return (int)r;
+}
+
+// 旧 golden 的模型：乘法在 double 上做，精确积不被先舍一次。
+int RqWantDouble(int32_t acc)
+{
+    const double v = (double)acc * (double)RqScale();
+    double r = std::nearbyint(v);
+    if (r > 127.0) r = 127.0;
+    if (r < -128.0) r = -128.0;
+    return (int)r;
+}
+} // namespace
+
+extern "C" __global__ __aicore__ void fc2d_probe_req8_rounding(GM_ADDR accIn, GM_ADDR scaleIn,
+                                                               GM_ADDR out)
+{
+    TPipe pipe;
+    GlobalTensor<int32_t> ag;
+    ag.SetGlobalBuffer((__gm__ int32_t*)accIn);
+    GlobalTensor<uint64_t> sg;
+    sg.SetGlobalBuffer((__gm__ uint64_t*)scaleIn);
+    GlobalTensor<int8_t> og;
+    og.SetGlobalBuffer((__gm__ int8_t*)out);
+
+    LocalTensor<uint64_t> scale = TensorAt<TPosition::A1, uint64_t>(0, RQ_N);
+    LocalTensor<int8_t> mid = TensorAt<TPosition::A1, int8_t>(512, RQ_M * RQ_N);
+    LocalTensor<int32_t> l0c = TensorAt<TPosition::CO1, int32_t>(K::L0C_ADDR, RQ_L0C_ELEMS);
+    GM2L1PAD(scale, sg, 1, RQ_N * (int)sizeof(uint64_t), 0, 0);
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+    std::memcpy((void*)l0c.GetPhyAddr(), (const void*)ag.GetPhyAddr(0),
+                (size_t)RQ_L0C_ELEMS * sizeof(int32_t));
+#endif
+    PipeBarrier<PIPE_ALL>();
+    // 和融合点用的是**同一条**出口：L0C -> L1 的 NZ VREQ8，reluEn 关掉，这样正负
+    // 两个方向都能看见（relu 开着的话负数一律被压成 0，分歧就看不出来了）。
+    L0C2L1_VREQ8(mid, l0c, scale, RQ_M, RQ_N, RQ_M, RQ_M,
+                 /*reluEn*/false, /*unitFlag*/0, /*nzStride*/RQ_M);
+    PipeBarrier<PIPE_ALL>();
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+    std::memcpy((void*)og.GetPhyAddr(0), (const void*)mid.GetPhyAddr(), (size_t)RQ_M * RQ_N);
+#endif
+}
+
+TEST_F(FusedConv2dMovement, vreq8_rounds_in_fp32)
+{
+    const float scale = RqScale();
+    std::vector<uint64_t> scales((size_t)RQ_N, (uint64_t)RQ_SCALE_BITS | (1ULL << 46));
+    std::vector<int32_t> acc((size_t)RQ_L0C_ELEMS, 0);
+    // 每个 (位置, 通道) 一个探针值，两维错开取模 —— 同一个 acc 于是落在不同的
+    // 通道和不同的 m 上，「通道索引取错」这类错误不会和舍入混在一起。
+    auto pick = [](int m, int n) { return RQ_ACC[(m * 7 + n) % RQ_ACC_N]; };
+    for (int m = 0; m < RQ_M; ++m) {
+        for (int n = 0; n < RQ_N; ++n) {
+            acc[(size_t)(n / 16) * RQ_M * 16 + (size_t)m * 16 + (n % 16)] = pick(m, n);
+        }
+    }
+
+    uint8_t* aBuf = (uint8_t*)AscendC::GmAlloc(acc.size() * sizeof(int32_t));
+    uint8_t* sBuf = (uint8_t*)AscendC::GmAlloc(scales.size() * sizeof(uint64_t));
+    uint8_t* oBuf = (uint8_t*)AscendC::GmAlloc((size_t)RQ_M * RQ_N);
+    ASSERT_NE(aBuf, nullptr);
+    ASSERT_NE(sBuf, nullptr);
+    ASSERT_NE(oBuf, nullptr);
+    std::memcpy(aBuf, acc.data(), acc.size() * sizeof(int32_t));
+    std::memcpy(sBuf, scales.data(), scales.size() * sizeof(uint64_t));
+    std::memset(oBuf, 0x7F, (size_t)RQ_M * RQ_N);
+
+    ICPU_RUN_KF(fc2d_probe_req8_rounding, 1, aBuf, sBuf, oBuf);
+
+    const int8_t* got = (const int8_t*)oBuf;
+    long badFp32 = 0, badDouble = 0, split = 0;
+    int32_t firstBadAcc = 0;
+    int firstGot = 0, firstWant = 0;
+    for (int m = 0; m < RQ_M; ++m) {
+        for (int n = 0; n < RQ_N; ++n) {
+            const int32_t a = pick(m, n);
+            const int wf = RqWantFp32(a);
+            const int wd = RqWantDouble(a);
+            const size_t nz = (size_t)(n / 32) * RQ_M * 32 + (size_t)m * 32 + (n % 32);
+            const int g = (int)got[nz];
+            if (wf != wd) {
+                ++split;
+            }
+            if (g != wf) {
+                if (badFp32 == 0) {
+                    firstBadAcc = a;
+                    firstGot = g;
+                    firstWant = wf;
+                }
+                ++badFp32;
+            }
+            if (g != wd) {
+                ++badDouble;
+            }
+        }
+    }
+    std::printf("[req8] scale=0x%08X (=729*2^-19)  %d 个格子里 fp32/double 两列有 %ld 个分歧\n",
+                RQ_SCALE_BITS, RQ_M * RQ_N, split);
+    std::printf("[req8] 与 fp32 模型不符 %ld 个，与 double 模型不符 %ld 个\n", badFp32, badDouble);
+    if (badFp32 != 0) {
+        std::printf("[req8] 首个不符：acc=%d got %d want(fp32) %d\n", firstBadAcc, firstGot,
+                    firstWant);
+    }
+
+    AscendC::GmFree(aBuf);
+    AscendC::GmFree(sBuf);
+    AscendC::GmFree(oBuf);
+
+    ASSERT_GT(split, 0) << "探针值没有覆盖任何 fp32/double 分歧点 —— 这条用例什么都没验";
+    EXPECT_EQ(badFp32, 0) << "VREQ8 的舍入不是「fp32 积 + round-half-to-even」";
+    EXPECT_EQ(badDouble, split) << "VREQ8 在分歧点上和 double 模型一致 —— 那 golden 不该改，"
+                                   "重新判定这个舍入模型";
 }
 
 // ===========================================================================
