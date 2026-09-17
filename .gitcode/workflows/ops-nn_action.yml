@@ -39,9 +39,10 @@ stages:
             identifier: revise_image
             uses: cann/.gitcode/actions/revise-img@master
             with:
-              repo_name: "ops-nn"
+              repo_name: ${{ env.repo_name }}
               target_branch: ${{ env.TARGET_BRANCH }}
-              repo_url: ${{ vars.CI_PATH }}
+              comment: ${{ atomgit.event.comment.body }}
+              token: ${{ secrets.TESTTOKEN }}
               comment: ${{ atomgit.event.comment.body }}
               token: ${{ secrets.TESTTOKEN }}
           -
@@ -307,6 +308,7 @@ stages:
             uses: checkout
             with:
               ref: ${{ atomgit.event.pull_request.merge_commit_sha }}
+              allow-unsafe-pr-checkout: true
           -
             name: download
             uses: obs-download
@@ -362,6 +364,7 @@ stages:
             uses: checkout
             with:
               ref: ${{ atomgit.event.pull_request.merge_commit_sha }}
+              allow-unsafe-pr-checkout: true
           - name: 执行 Kirin PreSmoke_harmony-infer-chs-nn 测试
             run: bash .gitcode/scripts/kirin_smoke_chs.sh
       PreSmoke_harmony-infer-cpro-nn:
@@ -374,6 +377,7 @@ stages:
             uses: checkout
             with:
               ref: ${{ atomgit.event.pull_request.merge_commit_sha }}
+              allow-unsafe-pr-checkout: true
           - name: 执行 Kirin PreSmoke_harmony-infer-cpro-nn 测试
             run: bash .gitcode/scripts/kirin_smoke_cpro.sh
     pre:
