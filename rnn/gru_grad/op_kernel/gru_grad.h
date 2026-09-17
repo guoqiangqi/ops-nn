@@ -24,10 +24,16 @@ using namespace AscendC;
 
 constexpr int64_t GRU_GATE_SIZE = 3;
 constexpr int64_t FLOAT_BYTES = 4;
+constexpr float FLOAT_ZERO = 0.0f;
+constexpr float FLOAT_ONE = 1.0f;
 constexpr int64_t DEFAULT_UB_BUF_ELEMENTS = 4096;
 constexpr int64_t ALIGN_32B_FP32_MASK = 7;
 constexpr int64_t ALIGN_32B_FP32 = 8;
+constexpr int64_t ALIGN_256B_FP16_MASK = 127;
+constexpr int64_t ALIGN_256B_FP16 = 128;
+constexpr int64_t GATE_IDX_UPDATE = 1;
 constexpr int64_t GATE_IDX_NEW = 2;
+constexpr int64_t BINARY_REDUCE_PAIR = 2;
 constexpr int64_t AIV_PER_AIC = 2;
 // 跨核事件同步: mode 2 = sub-block (AIC↔AIV 配对), flag 为硬件事件 ID
 constexpr uint8_t SYNC_MODE2 = 2;
@@ -77,6 +83,43 @@ public:
         this->InitVectorBuf();
     }
 
+    // 主流程(逐时间步反向 + 矩阵乘)结束后, 释放全部 UB 重新为大容量 bias 归约分配缓存,
+    // 使单次可缓存的归约行数远超默认 allocLength/cAligned, 减少循环轮数
+    __aicore__ inline void InitBiasReduceBuf()
+    {
+        this->pipe.Reset();
+
+        int64_t reduceN = this->tiling->singleCoreReduceN;
+        if (this->tiling->singleCoreReduceNTail > reduceN) {
+            reduceN = this->tiling->singleCoreReduceNTail;
+        }
+        int64_t alignUnit = (sizeof(DTYPE) == 2) ? ALIGN_256B_FP16 : ALIGN_32B_FP32;
+        int64_t cAlignedMax = ((reduceN + alignUnit - 1) / alignUnit) * alignUnit;
+        if (cAlignedMax < 8) {
+            cAlignedMax = 8;
+        }
+
+        const int64_t accBytes = cAlignedMax * FLOAT_BYTES;
+        const int64_t cacheMaxBytes = (sizeof(DTYPE) == 2) ? 64 * 1024 : 96 * 1024;
+        int64_t cacheBytes = cacheMaxBytes - accBytes;
+        if (cacheBytes < 4 * 1024) {
+            cacheBytes = 4 * 1024;
+        }
+
+        this->pipe.InitBuffer(this->vbBiasCache, cacheBytes);
+        this->pipe.InitBuffer(this->vbBiasAcc, accBytes);
+        if constexpr (sizeof(DTYPE) == 2) {
+            this->pipe.InitBuffer(this->vbBiasCast, cacheBytes / 2);
+        }
+
+        this->ubBiasCache = this->vbBiasCache.template Get<float>();
+        this->ubBiasAcc = this->vbBiasAcc.template Get<float>();
+        if constexpr (sizeof(DTYPE) == 2) {
+            this->ubBiasCast = this->vbBiasCast.template Get<float>();
+        }
+        this->biasCacheElems = cacheBytes / FLOAT_BYTES;
+    }
+
     __aicore__ inline void Process()
     {
         if (GetBlockIdx() < this->dgateMMTiling.usedCoreNum) {
@@ -100,6 +143,8 @@ public:
         this->ProcessDwHhMM();
         this->ProcessDxMM();
         if (this->tiling->isBias == 1) {
+            SyncAll();
+            this->InitBiasReduceBuf();
             int64_t rows = this->totalSteps_;
             int64_t cols = this->H * GRU_GATE_SIZE;
             this->ProcessBiasReduce(this->workGm.dGiGm, this->outputGm.dbInputGm, rows, cols);
@@ -179,9 +224,12 @@ private:
     TBuf<TPosition::VECCALC> vbGradH, vbHPrev, vbReset, vbUpdate, vbNew, vbHN, vbDHPrevFromH;
     TBuf<TPosition::VECCALC> vbTmp, vbTmp2, vbTmp3;
     TBuf<TPosition::VECCALC> vbGate;
+    TBuf<TPosition::VECCALC> vbBiasCache, vbBiasAcc, vbBiasCast;
     LocalTensor<float> ubGradH, ubHPrev, ubReset, ubUpdate, ubNew, ubHN, ubDHPrevFromH;
     LocalTensor<float> ubTmp, ubTmp2, ubTmp3;
     LocalTensor<float> ubGate;
+    LocalTensor<float> ubBiasCache, ubBiasAcc, ubBiasCast;
+    int64_t biasCacheElems{0};
 
     GRnnOffsets dgateOffsets;
     GRnnOffsets dwIhOffsets;
