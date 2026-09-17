@@ -1,0 +1,214 @@
+{
+  "completed_processes": 39,
+  "unique_cases": 583,
+  "all_sampled_cpu_references_pass": true,
+  "full_output_exact_candidate": 583,
+  "full_output_exact_second_cmct": 583,
+  "raw_tasks": 577170,
+  "measured_tasks": 524700,
+  "by_version": {
+    "cmct_first": {
+      "cases": 583,
+      "exact_reference": 0,
+      "raw_tasks": 192390,
+      "measured_tasks": 174900
+    },
+    "candidate": {
+      "cases": 583,
+      "exact_reference": 583,
+      "raw_tasks": 192390,
+      "measured_tasks": 174900
+    },
+    "cmct_second": {
+      "cases": 583,
+      "exact_reference": 583,
+      "raw_tasks": 192390,
+      "measured_tasks": 174900
+    }
+  },
+  "decode576": {
+    "count": 576,
+    "mean_latency_change_pct": -3.141756042677024,
+    "geomean_latency_change_pct": -6.339742012006566,
+    "worst_delta_us": 3.980789999999999,
+    "mean_no_regression": true,
+    "worst_below_5us": true
+  },
+  "decode_mean_cmct_us": 28.207727407407408,
+  "decode_mean_candidate_us": 27.321509427083335,
+  "decode_worst10": [
+    {
+      "tag": "D532",
+      "cmct_us": 77.66295333333333,
+      "candidate_us": 81.64374333333333,
+      "delta_us": 3.980789999999999,
+      "latency_change_pct": 5.125725753583232,
+      "trial_delta_us": [
+        3.980789999999999
+      ]
+    },
+    {
+      "tag": "D574",
+      "cmct_us": 161.15582666666668,
+      "candidate_us": 164.99521666666666,
+      "delta_us": 3.8393899999999803,
+      "latency_change_pct": 2.382408430035454,
+      "trial_delta_us": [
+        3.8393899999999803
+      ]
+    },
+    {
+      "tag": "D573",
+      "cmct_us": 151.14236666666667,
+      "candidate_us": 154.50853333333336,
+      "delta_us": 3.366166666666686,
+      "latency_change_pct": 2.2271496344175468,
+      "trial_delta_us": [
+        3.366166666666686
+      ]
+    },
+    {
+      "tag": "D539",
+      "cmct_us": 136.29522666666668,
+      "candidate_us": 139.00742,
+      "delta_us": 2.7121933333333175,
+      "latency_change_pct": 1.9899400732253492,
+      "trial_delta_us": [
+        2.7121933333333175
+      ]
+    },
+    {
+      "tag": "D553",
+      "cmct_us": 53.74373833333334,
+      "candidate_us": 56.43544666666667,
+      "delta_us": 2.691708333333331,
+      "latency_change_pct": 5.008412918056826,
+      "trial_delta_us": [
+        2.691708333333331
+      ]
+    },
+    {
+      "tag": "D575",
+      "cmct_us": 172.86193166666666,
+      "candidate_us": 175.38223333333332,
+      "delta_us": 2.5203016666666542,
+      "latency_change_pct": 1.45798536575803,
+      "trial_delta_us": [
+        2.5203016666666542
+      ]
+    },
+    {
+      "tag": "D529",
+      "cmct_us": 49.564296666666664,
+      "candidate_us": 52.024726666666666,
+      "delta_us": 2.4604300000000023,
+      "latency_change_pct": 4.964117652162114,
+      "trial_delta_us": [
+        2.4604300000000023
+      ]
+    },
+    {
+      "tag": "D544",
+      "cmct_us": 85.015375,
+      "candidate_us": 87.46721666666667,
+      "delta_us": 2.4518416666666667,
+      "latency_change_pct": 2.883997943509242,
+      "trial_delta_us": [
+        2.4518416666666667
+      ]
+    },
+    {
+      "tag": "D548",
+      "cmct_us": 124.18804166666668,
+      "candidate_us": 126.55445999999999,
+      "delta_us": 2.366418333333314,
+      "latency_change_pct": 1.905512239000462,
+      "trial_delta_us": [
+        2.366418333333314
+      ]
+    },
+    {
+      "tag": "D442",
+      "cmct_us": 48.79763666666667,
+      "candidate_us": 51.103849999999994,
+      "delta_us": 2.306213333333325,
+      "latency_change_pct": 4.726075873483193,
+      "trial_delta_us": [
+        2.306213333333325
+      ]
+    }
+  ],
+  "main3_no_regression": false,
+  "main_special": [
+    {
+      "tag": "MAIN01",
+      "cmct_us": 56.58715666666667,
+      "candidate_us": 50.49499333333333,
+      "delta_us": -6.092163333333339,
+      "latency_change_pct": -10.765982410496333,
+      "trial_delta_us": [
+        -6.092163333333339
+      ]
+    },
+    {
+      "tag": "MAIN16",
+      "cmct_us": 54.96810666666667,
+      "candidate_us": 55.13299666666667,
+      "delta_us": 0.16488999999999976,
+      "latency_change_pct": 0.29997394852967485,
+      "trial_delta_us": [
+        0.16488999999999976
+      ]
+    },
+    {
+      "tag": "MAIN64",
+      "cmct_us": 68.29764,
+      "candidate_us": 65.79665666666666,
+      "delta_us": -2.5009833333333376,
+      "latency_change_pct": -3.661888365884003,
+      "trial_delta_us": [
+        -2.5009833333333376
+      ]
+    },
+    {
+      "tag": "DT01",
+      "cmct_us": 61.01058833333334,
+      "candidate_us": 60.442463333333336,
+      "delta_us": -0.568125000000002,
+      "latency_change_pct": -0.9311908236256161,
+      "trial_delta_us": [
+        -0.568125000000002
+      ]
+    },
+    {
+      "tag": "DT02",
+      "cmct_us": 23.346713333333334,
+      "candidate_us": 22.84607666666667,
+      "delta_us": -0.5006366666666651,
+      "latency_change_pct": -2.1443560792425487,
+      "trial_delta_us": [
+        -0.5006366666666651
+      ]
+    },
+    {
+      "tag": "DT03",
+      "cmct_us": 11.71698,
+      "candidate_us": 10.669453333333333,
+      "delta_us": -1.0475266666666663,
+      "latency_change_pct": -8.940244556760069,
+      "trial_delta_us": [
+        -1.0475266666666663
+      ]
+    },
+    {
+      "tag": "DT04",
+      "cmct_us": 29.20200666666667,
+      "candidate_us": 27.57836666666666,
+      "delta_us": -1.6236400000000089,
+      "latency_change_pct": -5.560028865596256,
+      "trial_delta_us": [
+        -1.6236400000000089
+      ]
+    }
+  ]
+}

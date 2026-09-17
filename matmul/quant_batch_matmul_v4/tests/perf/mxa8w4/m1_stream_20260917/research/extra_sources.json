@@ -1,0 +1,137 @@
+[
+  {
+    "source": "/home/s00940320/mxa8w4_m1_model_review_20260917/PROTOTYPE.md",
+    "destination": "model_review/PROTOTYPE.md",
+    "gzip": false
+  },
+  {
+    "source": "/home/s00940320/mxa8w4_m1_model_review_20260917/README.md",
+    "destination": "model_review/README.md",
+    "gzip": false
+  },
+  {
+    "source": "/home/s00940320/mxa8w4_m1_model_review_20260917/m1_nonresident_stream_model.patch",
+    "destination": "model_review/m1_nonresident_stream_model.patch",
+    "gzip": false
+  },
+  {
+    "source": "/home/s00940320/mxa8w4_m1_model_review_20260917/m1_stream_model.patch",
+    "destination": "model_review/m1_stream_model.patch",
+    "gzip": false
+  },
+  {
+    "source": "/home/s00940320/mxa8w4_m1_model_review_20260917/halfstage_only.patch",
+    "destination": "model_review/halfstage_only.patch",
+    "gzip": false
+  },
+  {
+    "source": "/home/s00940320/mxa8w4_m1_model_review_20260917/build.py",
+    "destination": "model_review/build.py",
+    "gzip": false
+  },
+  {
+    "source": "/home/s00940320/mxa8w4_m1_model_review_20260917/variants.py",
+    "destination": "model_review/variants.py",
+    "gzip": false
+  },
+  {
+    "source": "/home/s00940320/mxa8w4_m1_model_review_20260917/halfstage.py",
+    "destination": "model_review/halfstage.py",
+    "gzip": false
+  },
+  {
+    "source": "/home/s00940320/mxa8w4_m1_model_review_20260917/run.py",
+    "destination": "model_review/run.py",
+    "gzip": false
+  },
+  {
+    "source": "/home/s00940320/mxa8w4_m1_model_review_20260917/run_streaming.py",
+    "destination": "model_review/run_streaming.py",
+    "gzip": false
+  },
+  {
+    "source": "/home/s00940320/mxa8w4_m1_model_review_20260917/run_halfstage.py",
+    "destination": "model_review/run_halfstage.py",
+    "gzip": false
+  },
+  {
+    "source": "/home/s00940320/mxa8w4_m1_model_review_20260917/trace_search.py",
+    "destination": "model_review/trace_search.py",
+    "gzip": false
+  },
+  {
+    "source": "/home/s00940320/mxa8w4_m1_model_review_20260917/summary.json",
+    "destination": "model_review/summary.json",
+    "gzip": false
+  },
+  {
+    "source": "/home/s00940320/mxa8w4_m1_model_review_20260917/streaming_summary.json",
+    "destination": "model_review/streaming_summary.json",
+    "gzip": false
+  },
+  {
+    "source": "/home/s00940320/mxa8w4_m1_model_review_20260917/halfstage_summary.json",
+    "destination": "model_review/halfstage_summary.json",
+    "gzip": false
+  },
+  {
+    "source": "/home/s00940320/mxa8w4_m1_model_review_20260917/candidate_ranking.json",
+    "destination": "model_review/candidate_ranking.json",
+    "gzip": false
+  },
+  {
+    "source": "/home/s00940320/mxa8w4_m1_model_review_20260917/manifest.json",
+    "destination": "model_review/manifest.json",
+    "gzip": false
+  },
+  {
+    "source": "/home/s00940320/mxa8w4_m1_model_review_20260917/manual.tsv",
+    "destination": "model_review/manual.tsv",
+    "gzip": false
+  },
+  {
+    "source": "/home/s00940320/mxa8w4_m1_model_review_20260917/events/model.py",
+    "destination": "model_review/events/model.py",
+    "gzip": false
+  },
+  {
+    "source": "/home/s00940320/mxa8w4_m1_model_review_20260917/events/REPORT.md",
+    "destination": "model_review/events/REPORT.md",
+    "gzip": false
+  },
+  {
+    "source": "/home/s00940320/mxa8w4_m1_model_review_20260917/events/results.json",
+    "destination": "model_review/events/results.json",
+    "gzip": false
+  },
+  {
+    "source": "/home/s00940320/mxa8w4_m1_model_review_20260917/events/ranking.csv",
+    "destination": "model_review/events/ranking.csv.gz",
+    "gzip": true
+  },
+  {
+    "source": "/home/s00940320/mxa8w4_m1_model_review_20260917/events/manifest.json",
+    "destination": "model_review/events/manifest.json",
+    "gzip": false
+  },
+  {
+    "source": "/home/s00940320/mxa8w4_m1_model_review_20260917/events/events_C02.csv",
+    "destination": "model_review/events/events_C02.csv.gz",
+    "gzip": true
+  },
+  {
+    "source": "/home/s00940320/mxa8w4_m1_model_review_20260917/events/events_C10.csv",
+    "destination": "model_review/events/events_C10.csv.gz",
+    "gzip": true
+  },
+  {
+    "source": "/home/s00940320/mxa8w4_m1_model_review_20260917/events/events_C14.csv",
+    "destination": "model_review/events/events_C14.csv.gz",
+    "gzip": true
+  },
+  {
+    "source": "/home/s00940320/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/m1_study_20260917/results/m1_search_candidates.json",
+    "destination": "model_review/events/m1_search_candidates.json",
+    "gzip": false
+  }
+]

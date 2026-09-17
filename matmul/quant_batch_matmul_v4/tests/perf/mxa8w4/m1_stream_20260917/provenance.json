@@ -1,0 +1,21 @@
+{
+  "nn_base": "1f85125f5a44a8e389d709327baf1a3bc16a14fa",
+  "tensor_commit": "849e9301578a01d0d32b06aea4970092472a2198",
+  "nn_patch_sha256": "e649aacce0b8e23e92f7cd11dfce1ba6cc4ba45834c427476f3acf29cf1402e5",
+  "source_files": {
+    "matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.cpp": "b00cd69c2ecb1797a561cf1508e02e3defd84a8713bcb1d10daad6fc9722def5",
+    "matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.h": "c57df79d30efbd13bd4d41291a10b160afba58e769a29c8e7e982e58c5369f4a"
+  },
+  "candidate_package": "/home/s00940320/mxa8w4_m1_opt_20260917/package",
+  "compared_package": "/home/s00940320/mxa8w4_search_fix_20260917/packages/r7",
+  "changed_package_files": [
+    "op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so"
+  ],
+  "kernels_unchanged": true,
+  "host_sha256": "73a8e7056528f68dabada03815418cb99adfa431978e21198e59366b94905819",
+  "dt_device_measured": false,
+  "cmct_package": "/home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt",
+  "cmct_nn_base": "e4ea5642b774f756b75cc4e66f36dc2792f5b78d",
+  "cmct_tensor_ref": null,
+  "cmct_note": "Use the complete recorded and device-validated package. The historical reference record does not supply a separate tensor commit."
+}

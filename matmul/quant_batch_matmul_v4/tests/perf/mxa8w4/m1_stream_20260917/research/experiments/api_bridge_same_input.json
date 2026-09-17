@@ -1,0 +1,224 @@
+{
+  "completed": true,
+  "all_pass": true,
+  "tag": "MAIN01",
+  "input_sha256": "1f131149353ff242c805639b3aca4a1aec184e8ecb1f232564763d4b0ddb2180",
+  "manifest": {
+    "path": "/home/s00940320/mxa8w4_model_buffers_20260916/device_bridge/revisions/m1_retest_20260917/profile_manifest.json",
+    "sha256": "023a957f21d9a655cf5d3728524949ae9d47b8c431ede35fdfb99fca8c627610",
+    "bytes": 655635
+  },
+  "runner": {
+    "path": "/home/s00940320/mxa8w4_m1_opt_20260917/api_bridge_same_input.py",
+    "sha256": "bd303bf895d29afcfc3f994f74099bc7611b676d8d6cbfc1d88d1780382b0e0e",
+    "bytes": 5066
+  },
+  "warmup": 30,
+  "samples": 300,
+  "checks": [
+    {
+      "variant": "N64_K512_KL1024_44",
+      "side": 0,
+      "exact_equal": true
+    },
+    {
+      "variant": "N64_K512_KL1024_44",
+      "side": 1,
+      "exact_equal": true
+    }
+  ],
+  "results": [
+    {
+      "variant": "N64_K512_KL1024_44",
+      "phases": [
+        {
+          "side": 2,
+          "mean_us": 44.12544666666666
+        },
+        {
+          "side": 0,
+          "mean_us": 47.74939333333333
+        },
+        {
+          "side": 1,
+          "mean_us": 44.02091
+        },
+        {
+          "side": 2,
+          "mean_us": 44.06738333333333
+        },
+        {
+          "side": 1,
+          "mean_us": 44.03073333333334
+        },
+        {
+          "side": 0,
+          "mean_us": 47.4553
+        },
+        {
+          "side": 2,
+          "mean_us": 44.09043666666667
+        }
+      ]
+    }
+  ],
+  "blocks": [
+    {
+      "variant": "N64_K512_KL1024_44",
+      "side": 0,
+      "kind": "correctness",
+      "count": 1
+    },
+    {
+      "variant": "N64_K512_KL1024_44",
+      "side": 1,
+      "kind": "correctness",
+      "count": 1
+    },
+    {
+      "variant": "N64_K512_KL1024_44",
+      "side": 2,
+      "kind": "timing",
+      "phase": 0,
+      "count": 330,
+      "summary": {
+        "samples": 300,
+        "mean_us": 44.12544666666666,
+        "median_us": 44.082,
+        "std_us": 0.5071735243169895,
+        "standard_error_us": 0.029281677079026507,
+        "min_us": 42.981,
+        "max_us": 45.528,
+        "p10_us": 43.4815,
+        "p90_us": 44.867,
+        "p95_us": 45.0062,
+        "p99_us": 45.30851
+      }
+    },
+    {
+      "variant": "N64_K512_KL1024_44",
+      "side": 0,
+      "kind": "timing",
+      "phase": 1,
+      "count": 330,
+      "summary": {
+        "samples": 300,
+        "mean_us": 47.74939333333333,
+        "median_us": 47.8395,
+        "std_us": 0.9196595843712908,
+        "standard_error_us": 0.053096570859958406,
+        "min_us": 45.514,
+        "max_us": 50.67,
+        "p10_us": 46.4329,
+        "p90_us": 48.782799999999995,
+        "p95_us": 49.16505,
+        "p99_us": 49.696999999999996
+      }
+    },
+    {
+      "variant": "N64_K512_KL1024_44",
+      "side": 1,
+      "kind": "timing",
+      "phase": 2,
+      "count": 330,
+      "summary": {
+        "samples": 300,
+        "mean_us": 44.02091,
+        "median_us": 44.004000000000005,
+        "std_us": 0.6292701101050104,
+        "standard_error_us": 0.03633092674621132,
+        "min_us": 42.631,
+        "max_us": 46.012,
+        "p10_us": 43.1757,
+        "p90_us": 44.864200000000004,
+        "p95_us": 45.0523,
+        "p99_us": 45.48088
+      }
+    },
+    {
+      "variant": "N64_K512_KL1024_44",
+      "side": 2,
+      "kind": "timing",
+      "phase": 3,
+      "count": 330,
+      "summary": {
+        "samples": 300,
+        "mean_us": 44.06738333333333,
+        "median_us": 44.009,
+        "std_us": 0.5373209678244171,
+        "standard_error_us": 0.03102224054146574,
+        "min_us": 42.676,
+        "max_us": 45.573,
+        "p10_us": 43.445100000000004,
+        "p90_us": 44.8634,
+        "p95_us": 45.0859,
+        "p99_us": 45.344300000000004
+      }
+    },
+    {
+      "variant": "N64_K512_KL1024_44",
+      "side": 1,
+      "kind": "timing",
+      "phase": 4,
+      "count": 330,
+      "summary": {
+        "samples": 300,
+        "mean_us": 44.03073333333334,
+        "median_us": 44.0125,
+        "std_us": 0.5683854110318116,
+        "standard_error_us": 0.03281574700626725,
+        "min_us": 42.371,
+        "max_us": 46.431,
+        "p10_us": 43.3208,
+        "p90_us": 44.78,
+        "p95_us": 44.934200000000004,
+        "p99_us": 45.31606
+      }
+    },
+    {
+      "variant": "N64_K512_KL1024_44",
+      "side": 0,
+      "kind": "timing",
+      "phase": 5,
+      "count": 330,
+      "summary": {
+        "samples": 300,
+        "mean_us": 47.4553,
+        "median_us": 47.465,
+        "std_us": 0.8092175852849767,
+        "standard_error_us": 0.04672019906972602,
+        "min_us": 45.411,
+        "max_us": 50.155,
+        "p10_us": 46.4422,
+        "p90_us": 48.4792,
+        "p95_us": 48.81205,
+        "p99_us": 49.38301
+      }
+    },
+    {
+      "variant": "N64_K512_KL1024_44",
+      "side": 2,
+      "kind": "timing",
+      "phase": 6,
+      "count": 330,
+      "summary": {
+        "samples": 300,
+        "mean_us": 44.09043666666667,
+        "median_us": 44.034499999999994,
+        "std_us": 0.5089512326141742,
+        "standard_error_us": 0.029384313115418528,
+        "min_us": 42.983,
+        "max_us": 45.534,
+        "p10_us": 43.4278,
+        "p90_us": 44.8322,
+        "p95_us": 44.985549999999996,
+        "p99_us": 45.1929
+      }
+    }
+  ],
+  "raw_tasks": 2312,
+  "task_csv": "/home/s00940320/mxa8w4_m1_opt_20260917/api_bridge_same_input_profiles/all_tasks.csv",
+  "source_csvs": [
+    "/home/s00940320/mxa8w4_m1_opt_20260917/api_bridge_same_input_profiles/84d20579c8ef_1922387_20260917185958974_ascend_pt/ASCEND_PROFILER_OUTPUT/kernel_details.csv"
+  ]
+}

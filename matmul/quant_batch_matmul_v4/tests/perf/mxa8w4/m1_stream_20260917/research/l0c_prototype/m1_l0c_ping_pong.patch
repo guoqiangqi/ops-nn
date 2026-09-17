@@ -1,0 +1,50 @@
+--- a/ops-tensor/include/blaze/gemm/block/block_mmad_weight_prologue_mx.h
++++ b/ops-tensor/include/blaze/gemm/block/block_mmad_weight_prologue_mx.h
+@@ -245,6 +245,10 @@
+         l1BufferNum_ = params.l1BufferNum;
+         l1BufferMask_ = l1BufferNum_ - 1U;
+         hasBias_ = params.hasBias;
++        // Keep both L0C halves disjoint for every tile this block can visit,
++        // including an M=1 tail followed by a larger M tile using slot zero.
++        l0cHalfSlotsFit_ = Align16(l1BaseM) * Align16(l1BaseN) * sizeof(float) <=
++                          AscendC::TOTAL_L0C_SIZE / DOUBLE_BUFFER_COUNT;
+         l1Storage_.Init(l1BaseM, l1BaseN, kL1Size_, scaleKL1Size_, l1BufferNum_, hasBias_);
+         InitBufferSlots(l1BaseN);
+         for (uint16_t index = 0; index < l1BufferNum_; ++index) {
+@@ -270,7 +274,13 @@
+     {
+         auto layoutL0C = asc::te::make_frame_layout<asc::te::nz_layout_ptn, AscendC::Std::Int<BLOCK_CUBE>>(mL1Len_,
+                                                                                                            nL1Len_);
+-        const auto& l0cSlot = bufferManager_.GetL0CSlot(0U);
++        // The two halves have independent unit flags. The next M=1 output
++        // tile may accumulate while Fixpipe consumes the previous half; the
++        // existing MMAD/Fixpipe flags still protect reuse of the same half.
++        const bool useL0cPingPong = l0cHalfSlotsFit_ && mL1Len_ == 1U &&
++            Align16(mL1Len_) * Align16(nL1Len_) * sizeof(float) <=
++                AscendC::TOTAL_L0C_SIZE / DOUBLE_BUFFER_COUNT;
++        const auto& l0cSlot = bufferManager_.GetL0CSlot(useL0cPingPong ? l0cBufIdx_ : 0U);
+         auto tensorL0C = asc::te::make_tensor(asc::te::make_mem_ptr<asc::te::location::l0c, float>(l0cSlot.Addr()),
+                                               layoutL0C);
+ 
+@@ -341,6 +351,9 @@
+             scaleWindowIter = releaseScaleBuffer ? 0U : scaleWindowIter + 1U;
+         }
+         CopyCL0c2Gm(tensorC, tensorL0C, l0cSlot);
++        if (useL0cPingPong) {
++            l0cBufIdx_ ^= 1U;
++        }
+     }
+ 
+     // Exchange two K128 steps for two N fragments with K256, reusing A.
+@@ -755,9 +768,11 @@
+     uint64_t l1BufIdx_{0};
+     uint64_t scaleBufIdx_{0};
+     uint64_t l0BufIdx_{0};
++    uint64_t l0cBufIdx_{0};
+     uint64_t l1BufferNum_{DOUBLE_BUFFER_COUNT};
+     uint64_t l1BufferMask_{DOUBLE_BUFFER_COUNT - 1U};
+     bool hasBias_{false};
++    bool l0cHalfSlotsFit_{false};
+     bool splitNL0Mode_{false};
+     L1Storage l1Storage_;
+     BufferManager<QUADRUPLE_BUFFER_COUNT, QUADRUPLE_BUFFER_COUNT, DOUBLE_BUFFER_COUNT> bufferManager_;

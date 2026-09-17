@@ -48,6 +48,9 @@ constexpr uint64_t K_ALIGN_SIZE_MX_BLOCK = 32UL;
 constexpr uint32_t ORDER_N = 1U;
 constexpr uint64_t MAX_GEOMETRY_TILE_COUNT = 4096UL;
 constexpr uint64_t LOW_WAVE_SEARCH_LIMIT = 4UL;
+// Leave one quarter of the remaining L2 capacity outside the M1 weight
+// prefix. This is cache headroom, not a hardware associativity assumption.
+constexpr uint64_t M1_L2_HEADROOM_DIVISOR = 4UL;
 // Throughput estimates are used only to compare candidate pipeline work.
 constexpr uint64_t CUBE_MACS_PER_CYCLE = 8192UL;
 constexpr float VF_ELEMENTS_PER_CYCLE = 96.0F;
@@ -245,8 +248,12 @@ WeightQuantMxSwatTilingSolver::GeometryWork WeightQuantMxSwatTilingSolver::GetGe
     CoreWork* work = cores > coreStorage.size() ? largeWork.data() : coreStorage.data();
     uint64_t scheduled = 0UL;
     uint64_t coreIdx = 0UL;
+    uint64_t maxSingleWeightN = 0UL;
     auto add = [&](uint64_t core, uint64_t m, uint64_t n, uint64_t count) {
         auto& c = work[core];
+        if (count != 0UL) {
+            maxSingleWeightN = std::max(maxSingleWeightN, Align(n, BLOCK_CUBE_SIZE));
+        }
         c.tileCount += count;
         c.weightN += count * Align(n, BLOCK_CUBE_SIZE);
         c.activationM += count * m;
@@ -384,6 +391,7 @@ WeightQuantMxSwatTilingSolver::GeometryWork WeightQuantMxSwatTilingSolver::GetGe
         }
     }
     GeometryWork result;
+    result.maxSingleWeightN = maxSingleWeightN;
     result.usedCores = cores;
     result.lastRoundCores = scheduled % cores == 0UL ? cores : scheduled % cores;
     for (uint64_t i = 0UL; i < cores; ++i) {
@@ -457,6 +465,8 @@ WeightQuantMxSwatTilingSolver::CandidateScore WeightQuantMxSwatTilingSolver::Get
     uint64_t scaleWindows = 1UL;
     float aivIssue = 0.0F;
     float fillDrain = 0.0F;
+    float aicBoundary = 0.0F;
+    const bool singleRowStream = shape_.m == 1UL && weightNz_ && !hasBias_ && !InputsFitL2();
     if (!minimumAivWork) {
         const uint64_t full = shape_.k / kL1;
         const uint64_t tail = shape_.k % kL1;
@@ -500,6 +510,31 @@ WeightQuantMxSwatTilingSolver::CandidateScore WeightQuantMxSwatTilingSolver::Get
             invariant->firstL0Cycles + invariant->fixpipeCycles +
             work.maxTileCount * (N_TILE_TRANSITION_CYCLES + scaleWindows * NUM_TWO * DMA_START_CYCLES);
 
+        if (singleRowStream) {
+            // AIV UB/L1 credits persist across N tasks; the first converted
+            // slice fills this producer stream once, not once per N task.
+            // Use an actual SWAT fragment upper bound, including merged tails.
+            const float firstN = static_cast<float>(work.maxSingleWeightN);
+            const float firstSlice = firstN * std::min(shape_.k, runInfo_.kBubSize);
+            const float vectorStartup = firstSlice / INT4_PACK_NUM / AIV_MTE2_BYTES_PER_CYCLE +
+                firstSlice / model_.vectorElementsPerCycle + firstSlice / AIV_MTE3_BYTES_PER_CYCLE;
+            const float aScaleStartup = std::min(shape_.k, kL1) + (1.0F + firstN) *
+                Align(std::min(shape_.k, runInfo_.tileShapeScaleKL1), K_ALIGN_SIZE_MX_L1) /
+                    matmul_v4::MX_GROUP_SIZE;
+            const float firstL0 = (BLOCK_CUBE_SIZE + firstN) *
+                (std::min(Align(shape_.k, K_ALIGN_SIZE_MX_L1), runInfo_.baseK) * 1.03125F) /
+                    MTE1_BYTES_PER_CYCLE;
+            fillDrain = std::max(vectorStartup, aScaleStartup / AIC_MTE2_BYTES_PER_CYCLE) + firstL0;
+            // Scale windows and L0C/Fixpipe boundaries still serialize the AIC
+            // consumer. They may overlap independent AIV conversion/GM reads.
+            // Retain the existing empirical N-transition proxy unchanged; it
+            // is not measured hardware latency. Scale bytes below constrain a
+            // local AIC pipe; GM traffic already contains them and is unchanged.
+            const float scaleBytes = static_cast<float>(work.maxActivationM + work.maxWeightN) *
+                Align(shape_.k, K_ALIGN_SIZE_MX_L1) / matmul_v4::MX_GROUP_SIZE;
+            aicBoundary = invariant->fixpipeCycles + scaleBytes / AIC_MTE2_BYTES_PER_CYCLE +
+                work.maxTileCount * (N_TILE_TRANSITION_CYCLES + scaleWindows * NUM_TWO * DMA_START_CYCLES);
+        }
     }
     // Count the selected kernel path before estimating issue service. During
     // geometry pruning, assume the optimized path is available: this is an
@@ -592,7 +627,10 @@ WeightQuantMxSwatTilingSolver::CandidateScore WeightQuantMxSwatTilingSolver::Get
             const float exposure = std::min(1.0F, producer / std::max(cube, 1.0F));
             exposedStage = std::max(protocol, stageTransition * exposure);
         }
-        return std::max(cube, producer) + fillDrain + exposedStage;
+        // AIC boundaries cannot overlap the same consumer's compute/feed,
+        // but the independent persistent B producer can run during them.
+        const float consumer = singleRowStream ? std::max(cube, aicFeed) + aicBoundary : cube;
+        return std::max(consumer, producer) + fillDrain + exposedStage;
     };
     CandidateScore score;
     score.cycles = pipelineCycles(ubBufferNum_);
@@ -915,7 +953,11 @@ std::vector<WeightQuantMxSwatTilingSolver::Geometry> WeightQuantMxSwatTilingSolv
         for (const uint64_t n : GetBaseNCandidates(m, maxN, initial)) {
             const uint64_t nBlocks = CeilDiv(shape_.n, n);
             const uint64_t totalBlocks = mBlocks * nBlocks;
-            if (CeilDiv(totalBlocks, platform_.aicNum) > rounds) {
+            // M1 has one continuous B stream across N. More N waves need not
+            // mean more KL handoffs, so retain the existing finite N boundary
+            // candidates and let their resource/work lower bounds rank them.
+            const bool singleRowStream = shape_.m == 1UL && weightNz_ && !hasBias_ && !InputsFitL2();
+            if (!singleRowStream && CeilDiv(totalBlocks, platform_.aicNum) > rounds) {
                 break;
             }
             // The forward K is an anchor, not an upper bound. Capacity K64
@@ -1497,10 +1539,27 @@ uint32_t WeightQuantMxSwatTilingSolver::GetWeightCachePolicy(const RunInfo& info
             if (weightWorkingSetBytes - platform_.l2Size > platform_.l2Size) {
                 return 1U;
             } else {
-                // Use at most half L2 for the packed-weight K prefix. Align the
-                // boundary to KL1 so neither AIV DMA crosses the cache policy.
+                uint64_t cacheBudget = platform_.l2Size / NUM_TWO;
+                if (shape_.m == 1UL) {
+                    // A single row has no M-direction weight reuse. Account
+                    // for its complete A/scale/output working set before
+                    // assigning the remaining L2 space to a reusable W4 prefix.
+                    // The former half-L2 limit needlessly streamed more B in
+                    // this path. Keep headroom for competing cache lines;
+                    // fully resident and multi-row paths retain their policy.
+                    // biasDataSize_ is initialized from yDtype even without bias.
+                    const uint64_t otherBytes = scaleBBytes + shape_.k +
+                        Align(shape_.k, K_ALIGN_SIZE_MX_L1) / matmul_v4::MX_GROUP_SIZE +
+                        shape_.n * biasDataSize_;
+                    if (otherBytes < platform_.l2Size) {
+                        const uint64_t available = platform_.l2Size - otherBytes;
+                        cacheBudget = available - CeilDiv(available, M1_L2_HEADROOM_DIVISOR);
+                    }
+                }
+                // Keep complete KL1 stages cacheable. A half-stage boundary
+                // can favor just one AIV, while AIC readiness waits for both.
                 const uint64_t packedBytesPerK = Align(shape_.n, BLOCK_CUBE_SIZE) / INT4_PACK_NUM;
-                const uint64_t cachedK = FloorAlign((platform_.l2Size / NUM_TWO) / packedBytesPerK,
+                const uint64_t cachedK = FloorAlign(cacheBudget / packedBytesPerK,
                                                     info.tileShapeKL1);
                 if (info.tileShapeKL1 % K_ALIGN_SIZE_MX_BLOCK == 0UL &&
                     cachedK != 0UL && cachedK < shape_.k) {

@@ -1,0 +1,17 @@
+{
+  "status": "source-only prototype; not compiled or device verified",
+  "production_file": "/home/s00940320/ops-tensor/include/blaze/gemm/block/block_mmad_weight_prologue_mx.h",
+  "baseline_sha256": "f429cd1ebcacde8b1b3d414c4f65dc6da2fc99cfb8b55cce916b9536364e9829",
+  "candidate_file": "/home/s00940320/mxa8w4_m1_l0c_20260917/candidate/ops-tensor/include/blaze/gemm/block/block_mmad_weight_prologue_mx.h",
+  "candidate_sha256": "4b2b5a2373eaa8f312c8157ff5e5d0fec7bf00248092d0a323d8564d58338fc3",
+  "patch": "/home/s00940320/mxa8w4_m1_l0c_20260917/m1_l0c_ping_pong.patch",
+  "production_unchanged": true,
+  "modified_files": [
+    "ops-tensor/include/blaze/gemm/block/block_mmad_weight_prologue_mx.h"
+  ],
+  "experimental_scope": "global M=1 only; parent controls experiment dispatch",
+  "generalization_blocker": "SWAT actual merged tiles may exceed configured BM/BN; configuration guard alone does not prove all mixed-M fallback tiles remain in half zero",
+  "review": "/home/s00940320/mxa8w4_m1_l0c_20260917/REVIEW.md",
+  "arithmetic_validation_scope": "360 cases with actual dimensions bounded by configured dimensions only; no scheduler or device synchronization proof",
+  "production_unchanged_at_review": true
+}

@@ -1,0 +1,5825 @@
+[
+  {
+    "tag": "D000",
+    "m": 4,
+    "k": 1904,
+    "n": 1816,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 2,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D001",
+    "m": 4,
+    "k": 1904,
+    "n": 2600,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 3,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D002",
+    "m": 4,
+    "k": 1904,
+    "n": 3056,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 4,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D003",
+    "m": 4,
+    "k": 1904,
+    "n": 3552,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 5,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D004",
+    "m": 4,
+    "k": 1904,
+    "n": 4056,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 6,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D005",
+    "m": 4,
+    "k": 1904,
+    "n": 4680,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 7,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D006",
+    "m": 4,
+    "k": 1904,
+    "n": 5384,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 8,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D007",
+    "m": 4,
+    "k": 1904,
+    "n": 5904,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 9,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D008",
+    "m": 4,
+    "k": 1904,
+    "n": 6488,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 10,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D009",
+    "m": 4,
+    "k": 1904,
+    "n": 7104,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 11,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D010",
+    "m": 4,
+    "k": 1904,
+    "n": 7536,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 12,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D011",
+    "m": 4,
+    "k": 1904,
+    "n": 8288,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 13,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D012",
+    "m": 4,
+    "k": 2512,
+    "n": 2016,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 14,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D013",
+    "m": 4,
+    "k": 2512,
+    "n": 2456,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 15,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D014",
+    "m": 4,
+    "k": 2512,
+    "n": 3304,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 16,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D015",
+    "m": 4,
+    "k": 2512,
+    "n": 3832,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 17,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D016",
+    "m": 4,
+    "k": 2512,
+    "n": 4296,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 18,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D017",
+    "m": 4,
+    "k": 2512,
+    "n": 5056,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 19,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D018",
+    "m": 4,
+    "k": 2512,
+    "n": 5528,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 20,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D019",
+    "m": 4,
+    "k": 2512,
+    "n": 6008,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 21,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D020",
+    "m": 4,
+    "k": 2512,
+    "n": 6456,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 22,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D021",
+    "m": 4,
+    "k": 2512,
+    "n": 6864,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 23,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D022",
+    "m": 4,
+    "k": 2512,
+    "n": 7672,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 24,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D023",
+    "m": 4,
+    "k": 2512,
+    "n": 8176,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 25,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D024",
+    "m": 4,
+    "k": 3304,
+    "n": 2080,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 26,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D025",
+    "m": 4,
+    "k": 3304,
+    "n": 2728,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 27,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D026",
+    "m": 4,
+    "k": 3304,
+    "n": 3288,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 28,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D027",
+    "m": 4,
+    "k": 3304,
+    "n": 3680,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 29,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D028",
+    "m": 4,
+    "k": 3304,
+    "n": 4096,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 30,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D029",
+    "m": 4,
+    "k": 3304,
+    "n": 4832,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 31,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D030",
+    "m": 4,
+    "k": 3304,
+    "n": 5616,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 32,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D031",
+    "m": 4,
+    "k": 3304,
+    "n": 5976,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 33,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D032",
+    "m": 4,
+    "k": 3304,
+    "n": 6600,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 34,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D033",
+    "m": 4,
+    "k": 3304,
+    "n": 7048,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 35,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D034",
+    "m": 4,
+    "k": 3304,
+    "n": 7696,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 36,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D035",
+    "m": 4,
+    "k": 3304,
+    "n": 8208,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 37,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D036",
+    "m": 4,
+    "k": 3680,
+    "n": 2112,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 38,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D037",
+    "m": 4,
+    "k": 3680,
+    "n": 2864,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 39,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D038",
+    "m": 4,
+    "k": 3680,
+    "n": 3384,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 40,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D039",
+    "m": 4,
+    "k": 3680,
+    "n": 3736,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 41,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D040",
+    "m": 4,
+    "k": 3680,
+    "n": 4280,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 42,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D041",
+    "m": 4,
+    "k": 3680,
+    "n": 5024,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 43,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D042",
+    "m": 4,
+    "k": 3680,
+    "n": 5512,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 44,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D043",
+    "m": 4,
+    "k": 3680,
+    "n": 5848,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 45,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D044",
+    "m": 4,
+    "k": 3680,
+    "n": 6360,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 46,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D045",
+    "m": 4,
+    "k": 3680,
+    "n": 6928,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 47,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D046",
+    "m": 4,
+    "k": 3680,
+    "n": 7536,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 48,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D047",
+    "m": 4,
+    "k": 3680,
+    "n": 8000,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 49,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D048",
+    "m": 4,
+    "k": 4416,
+    "n": 2272,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 50,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D049",
+    "m": 4,
+    "k": 4416,
+    "n": 2360,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 51,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D050",
+    "m": 4,
+    "k": 4416,
+    "n": 3184,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 52,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D051",
+    "m": 4,
+    "k": 4416,
+    "n": 3576,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 53,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D052",
+    "m": 4,
+    "k": 4416,
+    "n": 4472,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 54,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D053",
+    "m": 4,
+    "k": 4416,
+    "n": 5048,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 55,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D054",
+    "m": 4,
+    "k": 4416,
+    "n": 5416,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 56,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D055",
+    "m": 4,
+    "k": 4416,
+    "n": 5816,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 57,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D056",
+    "m": 4,
+    "k": 4416,
+    "n": 6464,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 58,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D057",
+    "m": 4,
+    "k": 4416,
+    "n": 7200,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 59,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D058",
+    "m": 4,
+    "k": 4416,
+    "n": 7376,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 60,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D059",
+    "m": 4,
+    "k": 4416,
+    "n": 8432,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 61,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D060",
+    "m": 4,
+    "k": 4696,
+    "n": 2160,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 62,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D061",
+    "m": 4,
+    "k": 4696,
+    "n": 2600,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 63,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D062",
+    "m": 4,
+    "k": 4696,
+    "n": 3160,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 64,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D063",
+    "m": 4,
+    "k": 4696,
+    "n": 3552,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 65,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D064",
+    "m": 4,
+    "k": 4696,
+    "n": 4096,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 66,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D065",
+    "m": 4,
+    "k": 4696,
+    "n": 4712,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 67,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D066",
+    "m": 4,
+    "k": 4696,
+    "n": 5312,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 68,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D067",
+    "m": 4,
+    "k": 4696,
+    "n": 6136,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 69,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D068",
+    "m": 4,
+    "k": 4696,
+    "n": 6472,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 70,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D069",
+    "m": 4,
+    "k": 4696,
+    "n": 7224,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 71,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D070",
+    "m": 4,
+    "k": 4696,
+    "n": 7824,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 72,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D071",
+    "m": 4,
+    "k": 4696,
+    "n": 8056,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 73,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D072",
+    "m": 4,
+    "k": 5376,
+    "n": 1856,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 74,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D073",
+    "m": 4,
+    "k": 5376,
+    "n": 2376,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 75,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D074",
+    "m": 4,
+    "k": 5376,
+    "n": 3136,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 76,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D075",
+    "m": 4,
+    "k": 5376,
+    "n": 3536,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 77,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D076",
+    "m": 4,
+    "k": 5376,
+    "n": 4256,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 78,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D077",
+    "m": 4,
+    "k": 5376,
+    "n": 4616,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 79,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D078",
+    "m": 4,
+    "k": 5376,
+    "n": 5216,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 80,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D079",
+    "m": 4,
+    "k": 5376,
+    "n": 5992,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 81,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D080",
+    "m": 4,
+    "k": 5376,
+    "n": 6480,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 82,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D081",
+    "m": 4,
+    "k": 5376,
+    "n": 7296,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 83,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D082",
+    "m": 4,
+    "k": 5376,
+    "n": 7856,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 84,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D083",
+    "m": 4,
+    "k": 5376,
+    "n": 8128,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 85,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D084",
+    "m": 4,
+    "k": 5800,
+    "n": 2232,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 86,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D085",
+    "m": 4,
+    "k": 5800,
+    "n": 2784,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 87,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D086",
+    "m": 4,
+    "k": 5800,
+    "n": 3392,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 88,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D087",
+    "m": 4,
+    "k": 5800,
+    "n": 3560,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 89,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D088",
+    "m": 4,
+    "k": 5800,
+    "n": 4440,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 90,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D089",
+    "m": 4,
+    "k": 5800,
+    "n": 4696,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 91,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D090",
+    "m": 4,
+    "k": 5800,
+    "n": 5336,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 92,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D091",
+    "m": 4,
+    "k": 5800,
+    "n": 6160,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 93,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D092",
+    "m": 4,
+    "k": 5800,
+    "n": 6696,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 94,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D093",
+    "m": 4,
+    "k": 5800,
+    "n": 7104,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 95,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D094",
+    "m": 4,
+    "k": 5800,
+    "n": 7632,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 96,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D095",
+    "m": 4,
+    "k": 5800,
+    "n": 8392,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 97,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D096",
+    "m": 4,
+    "k": 6312,
+    "n": 1808,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 98,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D097",
+    "m": 4,
+    "k": 6312,
+    "n": 2592,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 99,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D098",
+    "m": 4,
+    "k": 6312,
+    "n": 3328,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 100,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D099",
+    "m": 4,
+    "k": 6312,
+    "n": 3960,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 101,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D100",
+    "m": 4,
+    "k": 6312,
+    "n": 4432,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 102,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D101",
+    "m": 4,
+    "k": 6312,
+    "n": 4752,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 103,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D102",
+    "m": 4,
+    "k": 6312,
+    "n": 5144,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 104,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D103",
+    "m": 4,
+    "k": 6312,
+    "n": 5976,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 105,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D104",
+    "m": 4,
+    "k": 6312,
+    "n": 6552,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 106,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D105",
+    "m": 4,
+    "k": 6312,
+    "n": 7312,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 107,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D106",
+    "m": 4,
+    "k": 6312,
+    "n": 7568,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 108,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D107",
+    "m": 4,
+    "k": 6312,
+    "n": 8160,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 109,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D108",
+    "m": 4,
+    "k": 6880,
+    "n": 2112,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 110,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D109",
+    "m": 4,
+    "k": 6880,
+    "n": 2400,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 111,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D110",
+    "m": 4,
+    "k": 6880,
+    "n": 3072,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 112,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D111",
+    "m": 4,
+    "k": 6880,
+    "n": 3544,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 113,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D112",
+    "m": 4,
+    "k": 6880,
+    "n": 4096,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 114,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D113",
+    "m": 4,
+    "k": 6880,
+    "n": 4824,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 115,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D114",
+    "m": 4,
+    "k": 6880,
+    "n": 5264,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 116,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D115",
+    "m": 4,
+    "k": 6880,
+    "n": 5744,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 117,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D116",
+    "m": 4,
+    "k": 6880,
+    "n": 6696,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 118,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D117",
+    "m": 4,
+    "k": 6880,
+    "n": 7080,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 119,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D118",
+    "m": 4,
+    "k": 6880,
+    "n": 7696,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 120,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D119",
+    "m": 4,
+    "k": 6880,
+    "n": 8208,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 121,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D120",
+    "m": 4,
+    "k": 7512,
+    "n": 2096,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 122,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D121",
+    "m": 4,
+    "k": 7512,
+    "n": 2672,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 123,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D122",
+    "m": 4,
+    "k": 7512,
+    "n": 2920,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 124,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D123",
+    "m": 4,
+    "k": 7512,
+    "n": 3568,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 125,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D124",
+    "m": 4,
+    "k": 7512,
+    "n": 4240,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 126,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D125",
+    "m": 4,
+    "k": 7512,
+    "n": 4720,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 127,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D126",
+    "m": 4,
+    "k": 7512,
+    "n": 5216,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 128,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D127",
+    "m": 4,
+    "k": 7512,
+    "n": 6080,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 129,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D128",
+    "m": 4,
+    "k": 7512,
+    "n": 6424,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 130,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D129",
+    "m": 4,
+    "k": 7512,
+    "n": 7128,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 131,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D130",
+    "m": 4,
+    "k": 7512,
+    "n": 7680,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 132,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D131",
+    "m": 4,
+    "k": 7512,
+    "n": 8072,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 133,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D132",
+    "m": 4,
+    "k": 8056,
+    "n": 1904,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 134,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D133",
+    "m": 4,
+    "k": 8056,
+    "n": 2632,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 135,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D134",
+    "m": 4,
+    "k": 8056,
+    "n": 3128,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 136,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D135",
+    "m": 4,
+    "k": 8056,
+    "n": 3672,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 137,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D136",
+    "m": 4,
+    "k": 8056,
+    "n": 4520,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 138,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D137",
+    "m": 4,
+    "k": 8056,
+    "n": 4632,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 139,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D138",
+    "m": 4,
+    "k": 8056,
+    "n": 5576,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 140,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D139",
+    "m": 4,
+    "k": 8056,
+    "n": 5752,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 141,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D140",
+    "m": 4,
+    "k": 8056,
+    "n": 6608,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 142,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D141",
+    "m": 4,
+    "k": 8056,
+    "n": 7088,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 143,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D142",
+    "m": 4,
+    "k": 8056,
+    "n": 7824,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 144,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D143",
+    "m": 4,
+    "k": 8056,
+    "n": 7944,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 145,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D144",
+    "m": 64,
+    "k": 1872,
+    "n": 1944,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 146,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D145",
+    "m": 64,
+    "k": 1872,
+    "n": 2728,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 147,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D146",
+    "m": 64,
+    "k": 1872,
+    "n": 3352,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 148,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D147",
+    "m": 64,
+    "k": 1872,
+    "n": 3504,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 149,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D148",
+    "m": 64,
+    "k": 1872,
+    "n": 4400,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 150,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D149",
+    "m": 64,
+    "k": 1872,
+    "n": 4952,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 151,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D150",
+    "m": 64,
+    "k": 1872,
+    "n": 5400,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 152,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D151",
+    "m": 64,
+    "k": 1872,
+    "n": 6064,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 153,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D152",
+    "m": 64,
+    "k": 1872,
+    "n": 6424,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 154,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D153",
+    "m": 64,
+    "k": 1872,
+    "n": 6984,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 155,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D154",
+    "m": 64,
+    "k": 1872,
+    "n": 7800,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 156,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D155",
+    "m": 64,
+    "k": 1872,
+    "n": 8120,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 157,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D156",
+    "m": 64,
+    "k": 2776,
+    "n": 2048,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 158,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D157",
+    "m": 64,
+    "k": 2776,
+    "n": 2512,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 159,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D158",
+    "m": 64,
+    "k": 2776,
+    "n": 3304,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 160,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D159",
+    "m": 64,
+    "k": 2776,
+    "n": 3944,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 161,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D160",
+    "m": 64,
+    "k": 2776,
+    "n": 4232,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 162,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D161",
+    "m": 64,
+    "k": 2776,
+    "n": 4944,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 163,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D162",
+    "m": 64,
+    "k": 2776,
+    "n": 5376,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 164,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D163",
+    "m": 64,
+    "k": 2776,
+    "n": 5728,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 165,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D164",
+    "m": 64,
+    "k": 2776,
+    "n": 6672,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 166,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D165",
+    "m": 64,
+    "k": 2776,
+    "n": 7104,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 167,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D166",
+    "m": 64,
+    "k": 2776,
+    "n": 7664,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 168,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D167",
+    "m": 64,
+    "k": 2776,
+    "n": 8344,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 169,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D168",
+    "m": 64,
+    "k": 2944,
+    "n": 1912,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 170,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D169",
+    "m": 64,
+    "k": 2944,
+    "n": 2536,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 171,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D170",
+    "m": 64,
+    "k": 2944,
+    "n": 2952,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 172,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D171",
+    "m": 64,
+    "k": 2944,
+    "n": 3912,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 173,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D172",
+    "m": 64,
+    "k": 2944,
+    "n": 4344,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 174,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D173",
+    "m": 64,
+    "k": 2944,
+    "n": 4704,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 175,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D174",
+    "m": 64,
+    "k": 2944,
+    "n": 5336,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 176,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D175",
+    "m": 64,
+    "k": 2944,
+    "n": 5752,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 177,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D176",
+    "m": 64,
+    "k": 2944,
+    "n": 6264,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 178,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D177",
+    "m": 64,
+    "k": 2944,
+    "n": 7184,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 179,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D178",
+    "m": 64,
+    "k": 2944,
+    "n": 7448,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 180,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D179",
+    "m": 64,
+    "k": 2944,
+    "n": 8256,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 181,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D180",
+    "m": 64,
+    "k": 3768,
+    "n": 2112,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 182,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D181",
+    "m": 64,
+    "k": 3768,
+    "n": 2688,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 183,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D182",
+    "m": 64,
+    "k": 3768,
+    "n": 3216,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 184,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D183",
+    "m": 64,
+    "k": 3768,
+    "n": 3656,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 185,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D184",
+    "m": 64,
+    "k": 3768,
+    "n": 4408,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 186,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D185",
+    "m": 64,
+    "k": 3768,
+    "n": 4888,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 187,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D186",
+    "m": 64,
+    "k": 3768,
+    "n": 5144,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 188,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D187",
+    "m": 64,
+    "k": 3768,
+    "n": 6000,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 189,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D188",
+    "m": 64,
+    "k": 3768,
+    "n": 6704,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 190,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D189",
+    "m": 64,
+    "k": 3768,
+    "n": 7296,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 191,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D190",
+    "m": 64,
+    "k": 3768,
+    "n": 7824,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 192,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D191",
+    "m": 64,
+    "k": 3768,
+    "n": 8416,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 193,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D192",
+    "m": 64,
+    "k": 4112,
+    "n": 2080,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 194,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D193",
+    "m": 64,
+    "k": 4112,
+    "n": 2448,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 195,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D194",
+    "m": 64,
+    "k": 4112,
+    "n": 3232,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 196,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D195",
+    "m": 64,
+    "k": 4112,
+    "n": 3664,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 197,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D196",
+    "m": 64,
+    "k": 4112,
+    "n": 4048,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 198,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D197",
+    "m": 64,
+    "k": 4112,
+    "n": 4832,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 199,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D198",
+    "m": 64,
+    "k": 4112,
+    "n": 5216,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 200,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D199",
+    "m": 64,
+    "k": 4112,
+    "n": 6128,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 201,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D200",
+    "m": 64,
+    "k": 4112,
+    "n": 6656,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 202,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D201",
+    "m": 64,
+    "k": 4112,
+    "n": 7224,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 203,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D202",
+    "m": 64,
+    "k": 4112,
+    "n": 7528,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 204,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D203",
+    "m": 64,
+    "k": 4112,
+    "n": 8048,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 205,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D204",
+    "m": 64,
+    "k": 4808,
+    "n": 1968,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 206,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D205",
+    "m": 64,
+    "k": 4808,
+    "n": 2400,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 207,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D206",
+    "m": 64,
+    "k": 4808,
+    "n": 3040,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 208,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D207",
+    "m": 64,
+    "k": 4808,
+    "n": 3600,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 209,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D208",
+    "m": 64,
+    "k": 4808,
+    "n": 4344,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 210,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D209",
+    "m": 64,
+    "k": 4808,
+    "n": 5016,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 211,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D210",
+    "m": 64,
+    "k": 4808,
+    "n": 5304,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 212,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D211",
+    "m": 64,
+    "k": 4808,
+    "n": 6168,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 213,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D212",
+    "m": 64,
+    "k": 4808,
+    "n": 6520,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 214,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D213",
+    "m": 64,
+    "k": 4808,
+    "n": 7312,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 215,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D214",
+    "m": 64,
+    "k": 4808,
+    "n": 7656,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 216,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D215",
+    "m": 64,
+    "k": 4808,
+    "n": 8016,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 217,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D216",
+    "m": 64,
+    "k": 5384,
+    "n": 2072,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 218,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D217",
+    "m": 64,
+    "k": 5384,
+    "n": 2680,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 219,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D218",
+    "m": 64,
+    "k": 5384,
+    "n": 3056,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 220,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D219",
+    "m": 64,
+    "k": 5384,
+    "n": 3704,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 221,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D220",
+    "m": 64,
+    "k": 5384,
+    "n": 4184,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 222,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D221",
+    "m": 64,
+    "k": 5384,
+    "n": 4648,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 223,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D222",
+    "m": 64,
+    "k": 5384,
+    "n": 5560,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 224,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D223",
+    "m": 64,
+    "k": 5384,
+    "n": 6184,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 225,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D224",
+    "m": 64,
+    "k": 5384,
+    "n": 6328,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 226,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D225",
+    "m": 64,
+    "k": 5384,
+    "n": 7248,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 227,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D226",
+    "m": 64,
+    "k": 5384,
+    "n": 7392,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 228,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D227",
+    "m": 64,
+    "k": 5384,
+    "n": 8424,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 229,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D228",
+    "m": 64,
+    "k": 6064,
+    "n": 2096,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 230,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D229",
+    "m": 64,
+    "k": 6064,
+    "n": 2784,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 231,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D230",
+    "m": 64,
+    "k": 6064,
+    "n": 3408,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 232,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D231",
+    "m": 64,
+    "k": 6064,
+    "n": 3744,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 233,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D232",
+    "m": 64,
+    "k": 6064,
+    "n": 4520,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 234,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D233",
+    "m": 64,
+    "k": 6064,
+    "n": 4984,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 235,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D234",
+    "m": 64,
+    "k": 6064,
+    "n": 5560,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 236,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D235",
+    "m": 64,
+    "k": 6064,
+    "n": 6184,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 237,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D236",
+    "m": 64,
+    "k": 6064,
+    "n": 6288,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 238,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D237",
+    "m": 64,
+    "k": 6064,
+    "n": 6840,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 239,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D238",
+    "m": 64,
+    "k": 6064,
+    "n": 7816,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 240,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D239",
+    "m": 64,
+    "k": 6064,
+    "n": 8408,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 241,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D240",
+    "m": 64,
+    "k": 6312,
+    "n": 2056,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 242,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D241",
+    "m": 64,
+    "k": 6312,
+    "n": 2688,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 243,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D242",
+    "m": 64,
+    "k": 6312,
+    "n": 3376,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 244,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D243",
+    "m": 64,
+    "k": 6312,
+    "n": 3808,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 245,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D244",
+    "m": 64,
+    "k": 6312,
+    "n": 4312,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 246,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D245",
+    "m": 64,
+    "k": 6312,
+    "n": 4840,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 247,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D246",
+    "m": 64,
+    "k": 6312,
+    "n": 5624,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 248,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D247",
+    "m": 64,
+    "k": 6312,
+    "n": 5760,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 249,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D248",
+    "m": 64,
+    "k": 6312,
+    "n": 6496,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 250,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D249",
+    "m": 64,
+    "k": 6312,
+    "n": 6856,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 251,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D250",
+    "m": 64,
+    "k": 6312,
+    "n": 7632,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 252,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D251",
+    "m": 64,
+    "k": 6312,
+    "n": 7952,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 253,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D252",
+    "m": 64,
+    "k": 7056,
+    "n": 1920,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 254,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D253",
+    "m": 64,
+    "k": 7056,
+    "n": 2472,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 255,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D254",
+    "m": 64,
+    "k": 7056,
+    "n": 3392,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 256,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D255",
+    "m": 64,
+    "k": 7056,
+    "n": 3840,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 257,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D256",
+    "m": 64,
+    "k": 7056,
+    "n": 4144,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 258,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D257",
+    "m": 64,
+    "k": 7056,
+    "n": 4904,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 259,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D258",
+    "m": 64,
+    "k": 7056,
+    "n": 5168,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 260,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D259",
+    "m": 64,
+    "k": 7056,
+    "n": 6088,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 261,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D260",
+    "m": 64,
+    "k": 7056,
+    "n": 6464,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 262,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D261",
+    "m": 64,
+    "k": 7056,
+    "n": 7064,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 263,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D262",
+    "m": 64,
+    "k": 7056,
+    "n": 7680,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 264,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D263",
+    "m": 64,
+    "k": 7056,
+    "n": 7976,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 265,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D264",
+    "m": 64,
+    "k": 7816,
+    "n": 2168,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 266,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D265",
+    "m": 64,
+    "k": 7816,
+    "n": 2704,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 267,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D266",
+    "m": 64,
+    "k": 7816,
+    "n": 3344,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 268,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D267",
+    "m": 64,
+    "k": 7816,
+    "n": 3576,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 269,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D268",
+    "m": 64,
+    "k": 7816,
+    "n": 4392,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 270,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D269",
+    "m": 64,
+    "k": 7816,
+    "n": 4744,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 271,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D270",
+    "m": 64,
+    "k": 7816,
+    "n": 5320,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 272,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D271",
+    "m": 64,
+    "k": 7816,
+    "n": 6200,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 273,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D272",
+    "m": 64,
+    "k": 7816,
+    "n": 6712,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 274,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D273",
+    "m": 64,
+    "k": 7816,
+    "n": 7144,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 275,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D274",
+    "m": 64,
+    "k": 7816,
+    "n": 7464,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 276,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D275",
+    "m": 64,
+    "k": 7816,
+    "n": 8400,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 277,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D276",
+    "m": 64,
+    "k": 8408,
+    "n": 2176,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 278,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D277",
+    "m": 64,
+    "k": 8408,
+    "n": 2384,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 279,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D278",
+    "m": 64,
+    "k": 8408,
+    "n": 3248,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 280,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D279",
+    "m": 64,
+    "k": 8408,
+    "n": 3960,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 281,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D280",
+    "m": 64,
+    "k": 8408,
+    "n": 4384,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 282,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D281",
+    "m": 64,
+    "k": 8408,
+    "n": 4936,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 283,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D282",
+    "m": 64,
+    "k": 8408,
+    "n": 5424,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 284,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D283",
+    "m": 64,
+    "k": 8408,
+    "n": 5896,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 285,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D284",
+    "m": 64,
+    "k": 8408,
+    "n": 6512,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 286,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D285",
+    "m": 64,
+    "k": 8408,
+    "n": 7312,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 287,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D286",
+    "m": 64,
+    "k": 8408,
+    "n": 7864,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 288,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D287",
+    "m": 64,
+    "k": 8408,
+    "n": 8392,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 289,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D288",
+    "m": 128,
+    "k": 1888,
+    "n": 2096,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 290,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D289",
+    "m": 128,
+    "k": 1888,
+    "n": 2768,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 291,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D290",
+    "m": 128,
+    "k": 1888,
+    "n": 3224,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 292,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D291",
+    "m": 128,
+    "k": 1888,
+    "n": 3944,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 293,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D292",
+    "m": 128,
+    "k": 1888,
+    "n": 4456,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 294,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D293",
+    "m": 128,
+    "k": 1888,
+    "n": 4944,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 295,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D294",
+    "m": 128,
+    "k": 1888,
+    "n": 5424,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 296,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D295",
+    "m": 128,
+    "k": 1888,
+    "n": 5960,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 297,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D296",
+    "m": 128,
+    "k": 1888,
+    "n": 6384,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 298,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D297",
+    "m": 128,
+    "k": 1888,
+    "n": 7136,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 299,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D298",
+    "m": 128,
+    "k": 1888,
+    "n": 7568,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 300,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D299",
+    "m": 128,
+    "k": 1888,
+    "n": 8160,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 301,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D300",
+    "m": 128,
+    "k": 2632,
+    "n": 2080,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 302,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D301",
+    "m": 128,
+    "k": 2632,
+    "n": 2552,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 303,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D302",
+    "m": 128,
+    "k": 2632,
+    "n": 3144,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 304,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D303",
+    "m": 128,
+    "k": 2632,
+    "n": 3648,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 305,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D304",
+    "m": 128,
+    "k": 2632,
+    "n": 4040,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 306,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D305",
+    "m": 128,
+    "k": 2632,
+    "n": 4864,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 307,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D306",
+    "m": 128,
+    "k": 2632,
+    "n": 5200,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 308,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D307",
+    "m": 128,
+    "k": 2632,
+    "n": 5832,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 309,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D308",
+    "m": 128,
+    "k": 2632,
+    "n": 6368,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 310,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D309",
+    "m": 128,
+    "k": 2632,
+    "n": 7104,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 311,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D310",
+    "m": 128,
+    "k": 2632,
+    "n": 7864,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 312,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D311",
+    "m": 128,
+    "k": 2632,
+    "n": 8288,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 313,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D312",
+    "m": 128,
+    "k": 2960,
+    "n": 2048,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 314,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D313",
+    "m": 128,
+    "k": 2960,
+    "n": 2464,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 315,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D314",
+    "m": 128,
+    "k": 2960,
+    "n": 3320,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 316,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D315",
+    "m": 128,
+    "k": 2960,
+    "n": 3536,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 317,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D316",
+    "m": 128,
+    "k": 2960,
+    "n": 4176,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 318,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D317",
+    "m": 128,
+    "k": 2960,
+    "n": 4896,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 319,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D318",
+    "m": 128,
+    "k": 2960,
+    "n": 5400,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 320,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D319",
+    "m": 128,
+    "k": 2960,
+    "n": 6128,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 321,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D320",
+    "m": 128,
+    "k": 2960,
+    "n": 6656,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 322,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D321",
+    "m": 128,
+    "k": 2960,
+    "n": 7272,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 323,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D322",
+    "m": 128,
+    "k": 2960,
+    "n": 7816,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 324,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D323",
+    "m": 128,
+    "k": 2960,
+    "n": 8000,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 325,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D324",
+    "m": 128,
+    "k": 3672,
+    "n": 2008,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 326,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D325",
+    "m": 128,
+    "k": 3672,
+    "n": 2432,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 327,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D326",
+    "m": 128,
+    "k": 3672,
+    "n": 3160,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 328,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D327",
+    "m": 128,
+    "k": 3672,
+    "n": 3544,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 329,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D328",
+    "m": 128,
+    "k": 3672,
+    "n": 4024,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 330,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D329",
+    "m": 128,
+    "k": 3672,
+    "n": 5048,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 331,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D330",
+    "m": 128,
+    "k": 3672,
+    "n": 5440,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 332,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D331",
+    "m": 128,
+    "k": 3672,
+    "n": 5944,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 333,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D332",
+    "m": 128,
+    "k": 3672,
+    "n": 6552,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 334,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D333",
+    "m": 128,
+    "k": 3672,
+    "n": 6888,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 335,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D334",
+    "m": 128,
+    "k": 3672,
+    "n": 7648,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 336,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D335",
+    "m": 128,
+    "k": 3672,
+    "n": 8368,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 337,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D336",
+    "m": 128,
+    "k": 4256,
+    "n": 1944,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 338,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D337",
+    "m": 128,
+    "k": 4256,
+    "n": 2496,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 339,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D338",
+    "m": 128,
+    "k": 4256,
+    "n": 2976,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 340,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D339",
+    "m": 128,
+    "k": 4256,
+    "n": 3776,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 341,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D340",
+    "m": 128,
+    "k": 4256,
+    "n": 4472,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 342,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D341",
+    "m": 128,
+    "k": 4256,
+    "n": 5064,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 343,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D342",
+    "m": 128,
+    "k": 4256,
+    "n": 5560,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 344,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D343",
+    "m": 128,
+    "k": 4256,
+    "n": 6216,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 345,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D344",
+    "m": 128,
+    "k": 4256,
+    "n": 6712,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 346,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D345",
+    "m": 128,
+    "k": 4256,
+    "n": 6856,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 347,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D346",
+    "m": 128,
+    "k": 4256,
+    "n": 7704,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 348,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D347",
+    "m": 128,
+    "k": 4256,
+    "n": 7960,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 349,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D348",
+    "m": 128,
+    "k": 4816,
+    "n": 1816,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 350,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D349",
+    "m": 128,
+    "k": 4816,
+    "n": 2392,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 351,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D350",
+    "m": 128,
+    "k": 4816,
+    "n": 3392,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 352,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D351",
+    "m": 128,
+    "k": 4816,
+    "n": 3752,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 353,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D352",
+    "m": 128,
+    "k": 4816,
+    "n": 4472,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 354,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D353",
+    "m": 128,
+    "k": 4816,
+    "n": 4680,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 355,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D354",
+    "m": 128,
+    "k": 4816,
+    "n": 5496,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 356,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D355",
+    "m": 128,
+    "k": 4816,
+    "n": 6048,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 357,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D356",
+    "m": 128,
+    "k": 4816,
+    "n": 6368,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 358,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D357",
+    "m": 128,
+    "k": 4816,
+    "n": 7152,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 359,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D358",
+    "m": 128,
+    "k": 4816,
+    "n": 7880,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 360,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D359",
+    "m": 128,
+    "k": 4816,
+    "n": 8344,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 361,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D360",
+    "m": 128,
+    "k": 5608,
+    "n": 1880,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 362,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D361",
+    "m": 128,
+    "k": 5608,
+    "n": 2608,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 363,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D362",
+    "m": 128,
+    "k": 5608,
+    "n": 3032,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 364,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D363",
+    "m": 128,
+    "k": 5608,
+    "n": 3464,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 365,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D364",
+    "m": 128,
+    "k": 5608,
+    "n": 4448,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 366,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D365",
+    "m": 128,
+    "k": 5608,
+    "n": 4776,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 367,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D366",
+    "m": 128,
+    "k": 5608,
+    "n": 5656,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 368,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D367",
+    "m": 128,
+    "k": 5608,
+    "n": 5752,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 369,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D368",
+    "m": 128,
+    "k": 5608,
+    "n": 6536,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 370,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D369",
+    "m": 128,
+    "k": 5608,
+    "n": 7112,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 371,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D370",
+    "m": 128,
+    "k": 5608,
+    "n": 7872,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 372,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D371",
+    "m": 128,
+    "k": 5608,
+    "n": 7968,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 373,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D372",
+    "m": 128,
+    "k": 5864,
+    "n": 2112,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 374,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D373",
+    "m": 128,
+    "k": 5864,
+    "n": 2768,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 375,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D374",
+    "m": 128,
+    "k": 5864,
+    "n": 3144,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 376,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D375",
+    "m": 128,
+    "k": 5864,
+    "n": 3936,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 377,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D376",
+    "m": 128,
+    "k": 5864,
+    "n": 4184,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 378,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D377",
+    "m": 128,
+    "k": 5864,
+    "n": 4880,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 379,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D378",
+    "m": 128,
+    "k": 5864,
+    "n": 5568,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 380,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D379",
+    "m": 128,
+    "k": 5864,
+    "n": 6184,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 381,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D380",
+    "m": 128,
+    "k": 5864,
+    "n": 6728,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 382,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D381",
+    "m": 128,
+    "k": 5864,
+    "n": 7208,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 383,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D382",
+    "m": 128,
+    "k": 5864,
+    "n": 7512,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 384,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D383",
+    "m": 128,
+    "k": 5864,
+    "n": 8216,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 385,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D384",
+    "m": 128,
+    "k": 6616,
+    "n": 2064,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 386,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D385",
+    "m": 128,
+    "k": 6616,
+    "n": 2640,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 387,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D386",
+    "m": 128,
+    "k": 6616,
+    "n": 3416,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 388,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D387",
+    "m": 128,
+    "k": 6616,
+    "n": 3920,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 389,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D388",
+    "m": 128,
+    "k": 6616,
+    "n": 4376,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 390,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D389",
+    "m": 128,
+    "k": 6616,
+    "n": 4968,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 391,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D390",
+    "m": 128,
+    "k": 6616,
+    "n": 5472,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 392,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D391",
+    "m": 128,
+    "k": 6616,
+    "n": 5944,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 393,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D392",
+    "m": 128,
+    "k": 6616,
+    "n": 6504,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 394,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D393",
+    "m": 128,
+    "k": 6616,
+    "n": 6864,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 395,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D394",
+    "m": 128,
+    "k": 6616,
+    "n": 7856,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 396,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D395",
+    "m": 128,
+    "k": 6616,
+    "n": 8328,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 397,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D396",
+    "m": 128,
+    "k": 7320,
+    "n": 1832,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 398,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D397",
+    "m": 128,
+    "k": 7320,
+    "n": 2688,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 399,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D398",
+    "m": 128,
+    "k": 7320,
+    "n": 3360,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 400,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D399",
+    "m": 128,
+    "k": 7320,
+    "n": 3928,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 401,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D400",
+    "m": 128,
+    "k": 7320,
+    "n": 4168,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 402,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D401",
+    "m": 128,
+    "k": 7320,
+    "n": 4744,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 403,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D402",
+    "m": 128,
+    "k": 7320,
+    "n": 5624,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 404,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D403",
+    "m": 128,
+    "k": 7320,
+    "n": 6048,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 405,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D404",
+    "m": 128,
+    "k": 7320,
+    "n": 6344,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 406,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D405",
+    "m": 128,
+    "k": 7320,
+    "n": 7208,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 407,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D406",
+    "m": 128,
+    "k": 7320,
+    "n": 7872,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 408,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D407",
+    "m": 128,
+    "k": 7320,
+    "n": 8008,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 409,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D408",
+    "m": 128,
+    "k": 7672,
+    "n": 2024,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 410,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D409",
+    "m": 128,
+    "k": 7672,
+    "n": 2800,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 411,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D410",
+    "m": 128,
+    "k": 7672,
+    "n": 3016,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 412,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D411",
+    "m": 128,
+    "k": 7672,
+    "n": 3632,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 413,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D412",
+    "m": 128,
+    "k": 7672,
+    "n": 4056,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 414,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D413",
+    "m": 128,
+    "k": 7672,
+    "n": 4920,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 415,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D414",
+    "m": 128,
+    "k": 7672,
+    "n": 5448,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 416,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D415",
+    "m": 128,
+    "k": 7672,
+    "n": 6088,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 417,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D416",
+    "m": 128,
+    "k": 7672,
+    "n": 6416,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 418,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D417",
+    "m": 128,
+    "k": 7672,
+    "n": 7240,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 419,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D418",
+    "m": 128,
+    "k": 7672,
+    "n": 7552,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 420,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D419",
+    "m": 128,
+    "k": 7672,
+    "n": 8016,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 421,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D420",
+    "m": 128,
+    "k": 8184,
+    "n": 2304,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 422,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D421",
+    "m": 128,
+    "k": 8184,
+    "n": 2592,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 423,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D422",
+    "m": 128,
+    "k": 8184,
+    "n": 3168,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 424,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D423",
+    "m": 128,
+    "k": 8184,
+    "n": 3728,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 425,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D424",
+    "m": 128,
+    "k": 8184,
+    "n": 4504,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 426,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D425",
+    "m": 128,
+    "k": 8184,
+    "n": 4744,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 427,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D426",
+    "m": 128,
+    "k": 8184,
+    "n": 5592,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 428,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D427",
+    "m": 128,
+    "k": 8184,
+    "n": 6008,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 429,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D428",
+    "m": 128,
+    "k": 8184,
+    "n": 6520,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 430,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D429",
+    "m": 128,
+    "k": 8184,
+    "n": 7128,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 431,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D430",
+    "m": 128,
+    "k": 8184,
+    "n": 7768,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 432,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D431",
+    "m": 128,
+    "k": 8184,
+    "n": 8048,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 433,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D432",
+    "m": 1024,
+    "k": 2184,
+    "n": 2160,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 434,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D433",
+    "m": 1024,
+    "k": 2184,
+    "n": 2656,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 435,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D434",
+    "m": 1024,
+    "k": 2184,
+    "n": 3320,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 436,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D435",
+    "m": 1024,
+    "k": 2184,
+    "n": 3472,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 437,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D436",
+    "m": 1024,
+    "k": 2184,
+    "n": 4536,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 438,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D437",
+    "m": 1024,
+    "k": 2184,
+    "n": 4816,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 439,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D438",
+    "m": 1024,
+    "k": 2184,
+    "n": 5368,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 440,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D439",
+    "m": 1024,
+    "k": 2184,
+    "n": 5960,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 441,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D440",
+    "m": 1024,
+    "k": 2184,
+    "n": 6360,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 442,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D441",
+    "m": 1024,
+    "k": 2184,
+    "n": 7136,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 443,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D442",
+    "m": 1024,
+    "k": 2184,
+    "n": 7408,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 444,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D443",
+    "m": 1024,
+    "k": 2184,
+    "n": 8072,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 445,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D444",
+    "m": 1024,
+    "k": 2656,
+    "n": 2128,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 446,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D445",
+    "m": 1024,
+    "k": 2656,
+    "n": 2528,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 447,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D446",
+    "m": 1024,
+    "k": 2656,
+    "n": 3048,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 448,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D447",
+    "m": 1024,
+    "k": 2656,
+    "n": 3744,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 449,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D448",
+    "m": 1024,
+    "k": 2656,
+    "n": 4288,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 450,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D449",
+    "m": 1024,
+    "k": 2656,
+    "n": 4888,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 451,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D450",
+    "m": 1024,
+    "k": 2656,
+    "n": 5264,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 452,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D451",
+    "m": 1024,
+    "k": 2656,
+    "n": 5784,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 453,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D452",
+    "m": 1024,
+    "k": 2656,
+    "n": 6496,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 454,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D453",
+    "m": 1024,
+    "k": 2656,
+    "n": 7192,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 455,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D454",
+    "m": 1024,
+    "k": 2656,
+    "n": 7776,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 456,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D455",
+    "m": 1024,
+    "k": 2656,
+    "n": 8208,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 457,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D456",
+    "m": 1024,
+    "k": 3376,
+    "n": 2168,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 458,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D457",
+    "m": 1024,
+    "k": 3376,
+    "n": 2744,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 459,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D458",
+    "m": 1024,
+    "k": 3376,
+    "n": 3024,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 460,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D459",
+    "m": 1024,
+    "k": 3376,
+    "n": 3944,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 461,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D460",
+    "m": 1024,
+    "k": 3376,
+    "n": 4360,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 462,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D461",
+    "m": 1024,
+    "k": 3376,
+    "n": 4648,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 463,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D462",
+    "m": 1024,
+    "k": 3376,
+    "n": 5456,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 464,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D463",
+    "m": 1024,
+    "k": 3376,
+    "n": 5824,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 465,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D464",
+    "m": 1024,
+    "k": 3376,
+    "n": 6312,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 466,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D465",
+    "m": 1024,
+    "k": 3376,
+    "n": 7128,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 467,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D466",
+    "m": 1024,
+    "k": 3376,
+    "n": 7496,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 468,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D467",
+    "m": 1024,
+    "k": 3376,
+    "n": 8176,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 469,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D468",
+    "m": 1024,
+    "k": 3864,
+    "n": 2256,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 470,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D469",
+    "m": 1024,
+    "k": 3864,
+    "n": 2784,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 471,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D470",
+    "m": 1024,
+    "k": 3864,
+    "n": 3336,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 472,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D471",
+    "m": 1024,
+    "k": 3864,
+    "n": 3968,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 473,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D472",
+    "m": 1024,
+    "k": 3864,
+    "n": 4312,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 474,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D473",
+    "m": 1024,
+    "k": 3864,
+    "n": 4960,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 475,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D474",
+    "m": 1024,
+    "k": 3864,
+    "n": 5600,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 476,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D475",
+    "m": 1024,
+    "k": 3864,
+    "n": 5944,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 477,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D476",
+    "m": 1024,
+    "k": 3864,
+    "n": 6368,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 478,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D477",
+    "m": 1024,
+    "k": 3864,
+    "n": 7184,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 479,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D478",
+    "m": 1024,
+    "k": 3864,
+    "n": 7784,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 480,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D479",
+    "m": 1024,
+    "k": 3864,
+    "n": 8128,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 481,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D480",
+    "m": 1024,
+    "k": 4488,
+    "n": 1888,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 482,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D481",
+    "m": 1024,
+    "k": 4488,
+    "n": 2376,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 483,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D482",
+    "m": 1024,
+    "k": 4488,
+    "n": 3256,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 484,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D483",
+    "m": 1024,
+    "k": 4488,
+    "n": 3592,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 485,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D484",
+    "m": 1024,
+    "k": 4488,
+    "n": 4096,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 486,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D485",
+    "m": 1024,
+    "k": 4488,
+    "n": 4808,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 487,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D486",
+    "m": 1024,
+    "k": 4488,
+    "n": 5480,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 488,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D487",
+    "m": 1024,
+    "k": 4488,
+    "n": 5704,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 489,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D488",
+    "m": 1024,
+    "k": 4488,
+    "n": 6408,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 490,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D489",
+    "m": 1024,
+    "k": 4488,
+    "n": 7072,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 491,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D490",
+    "m": 1024,
+    "k": 4488,
+    "n": 7488,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 492,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D491",
+    "m": 1024,
+    "k": 4488,
+    "n": 8072,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 493,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D492",
+    "m": 1024,
+    "k": 4952,
+    "n": 2032,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 494,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D493",
+    "m": 1024,
+    "k": 4952,
+    "n": 2368,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 495,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D494",
+    "m": 1024,
+    "k": 4952,
+    "n": 3184,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 496,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D495",
+    "m": 1024,
+    "k": 4952,
+    "n": 3592,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 497,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D496",
+    "m": 1024,
+    "k": 4952,
+    "n": 4136,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 498,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D497",
+    "m": 1024,
+    "k": 4952,
+    "n": 5072,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 499,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D498",
+    "m": 1024,
+    "k": 4952,
+    "n": 5512,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 500,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D499",
+    "m": 1024,
+    "k": 4952,
+    "n": 6168,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 501,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D500",
+    "m": 1024,
+    "k": 4952,
+    "n": 6312,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 502,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D501",
+    "m": 1024,
+    "k": 4952,
+    "n": 7288,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 503,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D502",
+    "m": 1024,
+    "k": 4952,
+    "n": 7440,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 504,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D503",
+    "m": 1024,
+    "k": 4952,
+    "n": 8344,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 505,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D504",
+    "m": 1024,
+    "k": 5256,
+    "n": 2296,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 506,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D505",
+    "m": 1024,
+    "k": 5256,
+    "n": 2424,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 507,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D506",
+    "m": 1024,
+    "k": 5256,
+    "n": 3240,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 508,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D507",
+    "m": 1024,
+    "k": 5256,
+    "n": 3528,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 509,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D508",
+    "m": 1024,
+    "k": 5256,
+    "n": 4304,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 510,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D509",
+    "m": 1024,
+    "k": 5256,
+    "n": 4976,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 511,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D510",
+    "m": 1024,
+    "k": 5256,
+    "n": 5608,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 512,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D511",
+    "m": 1024,
+    "k": 5256,
+    "n": 5808,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 513,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D512",
+    "m": 1024,
+    "k": 5256,
+    "n": 6488,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 514,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D513",
+    "m": 1024,
+    "k": 5256,
+    "n": 7280,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 515,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D514",
+    "m": 1024,
+    "k": 5256,
+    "n": 7800,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 516,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D515",
+    "m": 1024,
+    "k": 5256,
+    "n": 8400,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 517,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D516",
+    "m": 1024,
+    "k": 6128,
+    "n": 1888,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 518,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D517",
+    "m": 1024,
+    "k": 6128,
+    "n": 2792,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 519,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D518",
+    "m": 1024,
+    "k": 6128,
+    "n": 3176,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 520,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D519",
+    "m": 1024,
+    "k": 6128,
+    "n": 3624,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 521,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D520",
+    "m": 1024,
+    "k": 6128,
+    "n": 4088,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 522,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D521",
+    "m": 1024,
+    "k": 6128,
+    "n": 4672,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 523,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D522",
+    "m": 1024,
+    "k": 6128,
+    "n": 5584,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 524,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D523",
+    "m": 1024,
+    "k": 6128,
+    "n": 6088,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 525,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D524",
+    "m": 1024,
+    "k": 6128,
+    "n": 6328,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 526,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D525",
+    "m": 1024,
+    "k": 6128,
+    "n": 6944,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 527,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D526",
+    "m": 1024,
+    "k": 6128,
+    "n": 7736,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 528,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D527",
+    "m": 1024,
+    "k": 6128,
+    "n": 7984,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 529,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D528",
+    "m": 1024,
+    "k": 6584,
+    "n": 2152,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 530,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D529",
+    "m": 1024,
+    "k": 6584,
+    "n": 2568,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 531,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D530",
+    "m": 1024,
+    "k": 6584,
+    "n": 3408,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 532,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D531",
+    "m": 1024,
+    "k": 6584,
+    "n": 3576,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 533,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D532",
+    "m": 1024,
+    "k": 6584,
+    "n": 4400,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 534,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D533",
+    "m": 1024,
+    "k": 6584,
+    "n": 4872,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 535,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D534",
+    "m": 1024,
+    "k": 6584,
+    "n": 5584,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 536,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D535",
+    "m": 1024,
+    "k": 6584,
+    "n": 5976,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 537,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D536",
+    "m": 1024,
+    "k": 6584,
+    "n": 6448,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 538,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D537",
+    "m": 1024,
+    "k": 6584,
+    "n": 7136,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 539,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D538",
+    "m": 1024,
+    "k": 6584,
+    "n": 7736,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 540,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D539",
+    "m": 1024,
+    "k": 6584,
+    "n": 8120,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 541,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D540",
+    "m": 1024,
+    "k": 7224,
+    "n": 1864,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 542,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D541",
+    "m": 1024,
+    "k": 7224,
+    "n": 2384,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 543,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D542",
+    "m": 1024,
+    "k": 7224,
+    "n": 3136,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 544,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D543",
+    "m": 1024,
+    "k": 7224,
+    "n": 3896,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 545,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D544",
+    "m": 1024,
+    "k": 7224,
+    "n": 4376,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 546,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D545",
+    "m": 1024,
+    "k": 7224,
+    "n": 4960,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 547,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D546",
+    "m": 1024,
+    "k": 7224,
+    "n": 5480,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 548,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D547",
+    "m": 1024,
+    "k": 7224,
+    "n": 5760,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 549,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D548",
+    "m": 1024,
+    "k": 7224,
+    "n": 6424,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 550,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D549",
+    "m": 1024,
+    "k": 7224,
+    "n": 6896,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 551,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D550",
+    "m": 1024,
+    "k": 7224,
+    "n": 7832,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 552,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D551",
+    "m": 1024,
+    "k": 7224,
+    "n": 8432,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 553,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D552",
+    "m": 1024,
+    "k": 7800,
+    "n": 2072,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 554,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D553",
+    "m": 1024,
+    "k": 7800,
+    "n": 2464,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 555,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D554",
+    "m": 1024,
+    "k": 7800,
+    "n": 3352,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 556,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D555",
+    "m": 1024,
+    "k": 7800,
+    "n": 3752,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 557,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D556",
+    "m": 1024,
+    "k": 7800,
+    "n": 4336,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 558,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D557",
+    "m": 1024,
+    "k": 7800,
+    "n": 4808,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 559,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D558",
+    "m": 1024,
+    "k": 7800,
+    "n": 5200,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 560,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D559",
+    "m": 1024,
+    "k": 7800,
+    "n": 5912,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 561,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D560",
+    "m": 1024,
+    "k": 7800,
+    "n": 6480,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 562,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D561",
+    "m": 1024,
+    "k": 7800,
+    "n": 7080,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 563,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D562",
+    "m": 1024,
+    "k": 7800,
+    "n": 7712,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 564,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D563",
+    "m": 1024,
+    "k": 7800,
+    "n": 7944,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 565,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D564",
+    "m": 1024,
+    "k": 8376,
+    "n": 1968,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 566,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D565",
+    "m": 1024,
+    "k": 8376,
+    "n": 2744,
+    "dtype": "bf16",
+    "bias": 0,
+    "excel_row": 567,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D566",
+    "m": 1024,
+    "k": 8376,
+    "n": 3424,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 568,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D567",
+    "m": 1024,
+    "k": 8376,
+    "n": 3536,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 569,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D568",
+    "m": 1024,
+    "k": 8376,
+    "n": 4064,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 570,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D569",
+    "m": 1024,
+    "k": 8376,
+    "n": 4600,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 571,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D570",
+    "m": 1024,
+    "k": 8376,
+    "n": 5224,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 572,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D571",
+    "m": 1024,
+    "k": 8376,
+    "n": 6144,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 573,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D572",
+    "m": 1024,
+    "k": 8376,
+    "n": 6688,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 574,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D573",
+    "m": 1024,
+    "k": 8376,
+    "n": 6936,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 575,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D574",
+    "m": 1024,
+    "k": 8376,
+    "n": 7400,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 576,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "D575",
+    "m": 1024,
+    "k": 8376,
+    "n": 8112,
+    "dtype": "fp16",
+    "bias": 0,
+    "excel_row": 577,
+    "suite": "decode_perf"
+  },
+  {
+    "tag": "MAIN01",
+    "m": 1,
+    "k": 7168,
+    "n": 36864,
+    "dtype": "bf16",
+    "bias": 0,
+    "suite": "main"
+  },
+  {
+    "tag": "MAIN16",
+    "m": 16,
+    "k": 7168,
+    "n": 36864,
+    "dtype": "bf16",
+    "bias": 0,
+    "suite": "main"
+  },
+  {
+    "tag": "MAIN64",
+    "m": 64,
+    "k": 7168,
+    "n": 36864,
+    "dtype": "bf16",
+    "bias": 0,
+    "suite": "main"
+  },
+  {
+    "tag": "DT01",
+    "m": 256,
+    "k": 11008,
+    "n": 8192,
+    "dtype": "bf16",
+    "bias": 0,
+    "suite": "special"
+  },
+  {
+    "tag": "DT02",
+    "m": 16,
+    "k": 14784,
+    "n": 8192,
+    "dtype": "bf16",
+    "bias": 0,
+    "suite": "special"
+  },
+  {
+    "tag": "DT03",
+    "m": 16,
+    "k": 5568,
+    "n": 6656,
+    "dtype": "bf16",
+    "bias": 0,
+    "suite": "special"
+  },
+  {
+    "tag": "DT04",
+    "m": 128,
+    "k": 13824,
+    "n": 5120,
+    "dtype": "bf16",
+    "bias": 0,
+    "suite": "special"
+  }
+]

@@ -82,6 +82,8 @@ private:
     struct GeometryWork {
         uint64_t maxTileCount = 0UL;
         uint64_t maxWeightN = 0UL;
+        // Largest actual SWAT fragment, for the one-time M1 stream startup.
+        uint64_t maxSingleWeightN = 0UL;
         uint64_t maxMNArea = 0UL;
         uint64_t maxActivationM = 0UL;
         uint64_t totalWeightN = 0UL;
