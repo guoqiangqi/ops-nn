@@ -97,11 +97,6 @@ struct __attribute__((aligned(8))) SingleLayerLstmTilingData {
      * these equal to inputSize/hiddenSize; the standalone stack preserves pre-padding widths. */
     uint32_t logicalInputSize = 0;
     uint32_t logicalHiddenSize = 0;
-    // Separate prototype repair planes; offsets in FP32 elements, each [B,4H].
-    uint32_t offHRepair = 0;
-    uint32_t offHRepairValid = 0;
-    // Fixed per-AIV weight summaries plus per-cluster decisions, FP32 elements.
-    uint32_t offOverflowGuard = 0;
 };
 
 #endif // OPS_RNN_SINGLE_LAYER_LSTM_TILING_DATA_H
