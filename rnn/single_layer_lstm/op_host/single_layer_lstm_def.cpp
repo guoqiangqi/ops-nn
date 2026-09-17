@@ -190,7 +190,7 @@ public:
         saved("o");        // [T, B, H]   sigmoid(output gate)
         saved("tanhc");    // [T, B, H]   tanh(c_t)
 
-        /* Two attributes, both OPTIONAL, both REFUSED rather than ignored when they differ from the
+        /* Direction and gate_order are OPTIONAL and REFUSED rather than ignored when they differ from the
          * default. A silently ignored non-default trains a plausible wrong model; a refusal costs the
          * caller one error message.
          *
@@ -215,6 +215,10 @@ public:
          * that validates and reports. */
         this->Attr("direction").AttrType(OPTIONAL).String("UNIDIRECTIONAL");
         this->Attr("gate_order").AttrType(OPTIONAL).String("ifjo");
+        // -1 preserves callers whose logical and physical extents coincide. Explicit values
+        // describe zero-padded storage without changing tensor shapes or allocation sizes.
+        this->Attr("logical_input_size").AttrType(OPTIONAL).Int(-1);
+        this->Attr("logical_hidden_size").AttrType(OPTIONAL).Int(-1);
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)

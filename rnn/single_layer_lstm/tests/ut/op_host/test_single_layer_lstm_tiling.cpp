@@ -52,19 +52,18 @@ constexpr uint64_t TILING_DATA_CAP = 4096;
 /* One SingleLayerLstm tiling context. `hidden` is separate from `H` so a case can make init_h disagree with w
  * without rebuilding the whole list.
  *
- * `dt` IS X'S DTYPE, AND IT DOES NOT REACH `b`. The operator takes the bias as DT_FLOAT in all
- * three combinations -- it is the one input whose dtype does not follow x -- so `biasDt` is a
- * separate parameter, defaulted to the only value that is ever right and overridden only by the
- * case that checks the refusal. The eight outputs DO follow x: the epilogue narrows to x's width
- * and writes that many bytes through them. */
+ * `dt` is w/init_h/init_c/y's dtype. x, b and the seven saved outputs remain FP32.
+ * biasDt is overridden only by the case checking its refusal. */
 gert::TilingContextPara MakePara(int64_t t, int64_t b, int64_t i, int64_t hidden, const char* direction,
                                  const char* gateOrder, int64_t wRows = -1, bool withSeqLength = false,
-                                 ge::DataType dt = ge::DT_FLOAT, ge::DataType biasDt = ge::DT_FLOAT)
+                                 ge::DataType dt = ge::DT_FLOAT, ge::DataType biasDt = ge::DT_FLOAT,
+                                 int64_t logicalInput = -1, int64_t logicalHidden = -1,
+                                 bool includeLogicalAttrs = false)
 {
     const int64_t gates4H = 4 * hidden;
     const int64_t rows = (wRows < 0) ? (i + hidden) : wRows;
     std::vector<TensorDesc> inputs = {
-        {{{t, b, i}, {t, b, i}}, dt, ge::FORMAT_ND},             // x
+        {{{t, b, i}, {t, b, i}}, ge::DT_FLOAT, ge::FORMAT_ND},   // x
         {{{rows, gates4H}, {rows, gates4H}}, dt, ge::FORMAT_ND}, // w
         {{{gates4H}, {gates4H}}, biasDt, ge::FORMAT_ND},         // b -- fp32 at every x dtype
         {{{b, hidden}, {b, hidden}}, dt, ge::FORMAT_ND},         // init_h
@@ -76,11 +75,16 @@ gert::TilingContextPara MakePara(int64_t t, int64_t b, int64_t i, int64_t hidden
     if (withSeqLength) {
         inputs.push_back({{{1}, {1}}, ge::DT_INT64, ge::FORMAT_ND});
     }
-    std::vector<TensorDesc> outputs(8, {{{t, b, hidden}, {t, b, hidden}}, dt, ge::FORMAT_ND});
+    std::vector<TensorDesc> outputs(8, {{{t, b, hidden}, {t, b, hidden}}, ge::DT_FLOAT, ge::FORMAT_ND});
+    outputs[0] = {{{t, b, hidden}, {t, b, hidden}}, dt, ge::FORMAT_ND};
     std::vector<OpAttr> attrs = {
         {"direction", Ops::NN::AnyValue::CreateFrom<std::string>(direction)},
         {"gate_order", Ops::NN::AnyValue::CreateFrom<std::string>(gateOrder)},
     };
+    if (includeLogicalAttrs || logicalInput != -1 || logicalHidden != -1) {
+        attrs.push_back({"logical_input_size", Ops::NN::AnyValue::CreateFrom<int64_t>(logicalInput)});
+        attrs.push_back({"logical_hidden_size", Ops::NN::AnyValue::CreateFrom<int64_t>(logicalHidden)});
+    }
     return gert::TilingContextPara("SingleLayerLstm", inputs, outputs, attrs, &g_compileInfo, AIV_CORE_NUM, UB_SIZE,
                                    TILING_DATA_CAP);
 }
@@ -191,6 +195,55 @@ TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_refuses_unsupported_gate_
 {
     auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ijfo");
     ExecuteTestCase(para, ge::GRAPH_FAILED);
+}
+
+TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_logical_defaults_use_physical_extents)
+{
+    auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo", -1, false,
+                         ge::DT_FLOAT, ge::DT_FLOAT, -1, -1, true);
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(para, info));
+    ASSERT_GE(info.tilingDataSize, sizeof(SingleLayerLstmTilingData));
+    const auto* tiling = reinterpret_cast<const SingleLayerLstmTilingData*>(info.tilingData.get());
+    EXPECT_EQ(tiling->logicalInputSize, static_cast<uint32_t>(I));
+    EXPECT_EQ(tiling->logicalHiddenSize, static_cast<uint32_t>(H));
+}
+
+TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_preserves_odd_logical_extents)
+{
+    auto para = MakePara(3, 5, 40, 24, "UNIDIRECTIONAL", "ifjo", -1, false,
+                         ge::DT_BF16, ge::DT_FLOAT, 33, 17);
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(para, info));
+    ASSERT_GE(info.tilingDataSize, sizeof(SingleLayerLstmTilingData));
+    const auto* tiling = reinterpret_cast<const SingleLayerLstmTilingData*>(info.tilingData.get());
+    EXPECT_EQ(tiling->inputSize, 40U);
+    EXPECT_EQ(tiling->hiddenSize, 24U);
+    EXPECT_EQ(tiling->logicalInputSize, 33U);
+    EXPECT_EQ(tiling->logicalHiddenSize, 17U);
+}
+
+TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_accepts_zero_logical_input)
+{
+    auto para = MakePara(T, B, 8, H, "UNIDIRECTIONAL", "ifjo", -1, false,
+                         ge::DT_FLOAT16, ge::DT_FLOAT, 0, H);
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(para, info));
+    ASSERT_GE(info.tilingDataSize, sizeof(SingleLayerLstmTilingData));
+    const auto* tiling = reinterpret_cast<const SingleLayerLstmTilingData*>(info.tilingData.get());
+    EXPECT_EQ(tiling->inputSize, 8U);
+    EXPECT_EQ(tiling->logicalInputSize, 0U);
+    EXPECT_EQ(tiling->logicalHiddenSize, static_cast<uint32_t>(H));
+}
+
+TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_refuses_invalid_logical_extents)
+{
+    const int64_t invalid[][2] = {{-2, H}, {I + 1, H}, {I, -2}, {I, 0}, {I, H + 1}};
+    for (const auto& dimensions : invalid) {
+        auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo", -1, false,
+                             ge::DT_FLOAT, ge::DT_FLOAT, dimensions[0], dimensions[1]);
+        ExecuteTestCase(para, ge::GRAPH_FAILED);
+    }
 }
 
 TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_refuses_unsupported_direction)

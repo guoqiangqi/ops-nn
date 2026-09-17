@@ -47,6 +47,8 @@ constexpr size_t IDX_IN_SEQ_LENGTH = 5;
 
 constexpr size_t ATTR_DIRECTION = 0;
 constexpr size_t ATTR_GATE_ORDER = 1;
+constexpr size_t ATTR_LOGICAL_INPUT_SIZE = 2;
+constexpr size_t ATTR_LOGICAL_HIDDEN_SIZE = 3;
 
 constexpr size_t X_RANK = 3;
 constexpr size_t STATE_RANK = 2;
@@ -75,7 +77,7 @@ ge::graphStatus CheckAttrs(gert::TilingContext* context)
 {
     const auto* attrs = context->GetAttrs();
     if (attrs == nullptr) {
-        return ge::GRAPH_SUCCESS; // both attributes are optional and default to the supported value
+        return ge::GRAPH_SUCCESS; // optional attributes default to the supported values
     }
     const char* direction = attrs->GetAttrPointer<char>(ATTR_DIRECTION);
     if (direction != nullptr && std::strcmp(direction, SUPPORTED_DIRECTION) != 0) {
@@ -293,6 +295,31 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
     const uint32_t hidden = static_cast<uint32_t>(hDim);
     const int64_t gates4H = static_cast<int64_t>(SingleLayerLstmBudget::GATES) * hDim;
 
+    int64_t logicalInput = -1;
+    int64_t logicalHidden = -1;
+    const auto* attrs = context->GetAttrs();
+    if (attrs != nullptr && attrs->GetAttrNum() > ATTR_LOGICAL_INPUT_SIZE) {
+        const auto* value = attrs->GetAttrPointer<int64_t>(ATTR_LOGICAL_INPUT_SIZE);
+        if (value != nullptr) {
+            logicalInput = *value;
+        }
+    }
+    if (attrs != nullptr && attrs->GetAttrNum() > ATTR_LOGICAL_HIDDEN_SIZE) {
+        const auto* value = attrs->GetAttrPointer<int64_t>(ATTR_LOGICAL_HIDDEN_SIZE);
+        if (value != nullptr) {
+            logicalHidden = *value;
+        }
+    }
+    logicalInput = (logicalInput == -1) ? iDim : logicalInput;
+    logicalHidden = (logicalHidden == -1) ? hDim : logicalHidden;
+    if (logicalInput < 0 || logicalInput > iDim || logicalHidden <= 0 || logicalHidden > hDim) {
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                               "logical_input_size must be in [0, I] and logical_hidden_size in (0, H]; "
+                               "-1 selects the physical extent. Got logical I/H %ld/%ld, physical I/H %ld/%ld",
+                               logicalInput, logicalHidden, iDim, hDim);
+        return ge::GRAPH_FAILED;
+    }
+
     /* w is the FUSED weight [I+H, 4H], with rows [0, I) the input weight and rows [I, I+H) the
      * hidden weight already TRANSPOSED -- which is exactly the operand the recurrence's cube wants,
      * so nothing is copied or transposed on device. Its transpose is a different matrix and would
@@ -395,9 +422,8 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
     tilingData->batch = batch;
     tilingData->inputSize = inputSize;
     tilingData->hiddenSize = hidden;
-    // The public operator accepts aligned, unpadded tensors: semantic and storage widths coincide.
-    tilingData->logicalInputSize = inputSize;
-    tilingData->logicalHiddenSize = hidden;
+    tilingData->logicalInputSize = static_cast<uint32_t>(logicalInput);
+    tilingData->logicalHiddenSize = static_cast<uint32_t>(logicalHidden);
     tilingData->timeStep = timeStep;
     tilingData->seqLenMax = ResolveSeqLenMax(context, timeStep);
     tilingData->rowsPerBlock = rowsPerBlock;

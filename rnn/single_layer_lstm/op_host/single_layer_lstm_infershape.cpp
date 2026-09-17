@@ -26,6 +26,7 @@ using namespace ge;
 namespace ops {
 namespace {
 constexpr size_t IDX_IN_X = 0;
+constexpr size_t IDX_IN_W = 1;
 constexpr size_t IDX_IN_INIT_H = 3;
 constexpr size_t OUT_COUNT = 8;
 constexpr size_t X_RANK = 3;
@@ -69,9 +70,11 @@ static ge::graphStatus InferShapeSingleLayerLstm(gert::InferShapeContext* contex
 
 static ge::graphStatus InferDataTypeSingleLayerLstm(gert::InferDataTypeContext* context)
 {
-    const ge::DataType dtype = context->GetInputDataType(IDX_IN_X);
-    for (size_t k = 0; k < OUT_COUNT; ++k) {
-        context->SetOutputDataType(k, dtype);
+    // x is FP32 in every OpDef combination. Only y follows the weight/kernel width;
+    // the seven saved state/gate outputs remain FP32, including for FP16 and BF16 w.
+    context->SetOutputDataType(0, context->GetInputDataType(IDX_IN_W));
+    for (size_t k = 1; k < OUT_COUNT; ++k) {
+        context->SetOutputDataType(k, ge::DT_FLOAT);
     }
     return GRAPH_SUCCESS;
 }
