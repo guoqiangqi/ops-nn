@@ -214,21 +214,19 @@ ge::graphStatus ValidateInputs(gert::TilingContext* context, INTrainingUpdateGra
     }
 
     // ── 2) format：四公有格式 + ND 稠密别名 + 两输入一致（不一致 → shape_mismatch）──
-    // 公开契约格式（NCHW/NHWC/NCDHW/NDHWC，四公有格式 NCHW/NHWC/NCDHW/NDHWC）在 GE/GEIR
-    // 图通路直达本层，照旧严格校验。FORMAT_ND 为 aclnn individual-executor 通路的补列
-    // （非新增公开契约语义）：AscendC kernel 构建对全部 IO 硬编码 format_match_mode=
-    // FormatAgnostic（CANN ascendc_bin_param_build.py）→ 部署 binary_info_config.json
-    // formatMode=static_nd_agnostic → aclnn 执行器把调用方声明的 format（如 NCHW）在
-    // 参数校验/二进制匹配/tiling desc 全链归一化为 ND（实测 FORMAT-PROBE：调用方传
-    // NCHW，tiling 侧 origin=ND storage=ND，无任何可区分信号）。若本层拒绝 ND，则
-    // aclnn 接口（客户红线）全量不可执行。950 AscendC 生态同构证据：ops-nn arch35
+    // 公开契约格式（NCHW/NHWC/NCDHW/NDHWC）在 GE/GEIR 图通路直达本层，照旧严格校验。
+    // FORMAT_ND 为稠密线性视图别名补列：AscendC kernel 构建对全部 IO 硬编码
+    // format_match_mode=FormatAgnostic（CANN ascendc_bin_param_build.py）→ 部署
+    // binary_info_config.json formatMode=static_nd_agnostic，执行器侧 format 在
+    // 参数校验/二进制匹配/tiling desc 全链以 ND 口径处理，本层拒绝 ND 会使该
+    // formatMode 下的调用全量不可执行。950 AscendC 生态同构证据：ops-nn arch35
     // relu6_d / smooth_l1_loss_grad tiling 显式 "legal format=ND"；batch_norm_v3 将
     // ND 作为一等分支处理；built-in static_nd_agnostic 算子（FusedMulApplyMomentum 等）
     // ops-info 均含 ND。ND 列语义 = 稠密线性视图别名（本算子沿 dim0 归约、kernel 不
-    // 区分 format，四公有格式稠密张量与 ND 布局逐元素一致）；API 级公开契约仍由
-    // aclnn wrapper 支持列表把关（L2 负向套件 format 拒绝用例为 FRACTAL_NZ，不受影响）。
+    // 区分 format，四公有格式稠密张量与 ND 布局逐元素一致）；L2 负向套件 format
+    // 拒绝用例为 FRACTAL_NZ，不受影响。
     // 注：仓内 TilingUT 的 RejectUnsupportedFormat 用例锚定 FRACTAL_NZ/私有格式拒绝
-    // （ND 为 aclnn 通路补列，属合法输入，不作为拒绝用例）。
+    // （ND 为稠密别名合法输入，不作为拒绝用例）。
     const std::set<ge::Format> supportedFmts = {ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_NCDHW, ge::FORMAT_NDHWC,
                                                 ge::FORMAT_ND};
     ge::Format gammaFmt = context->GetInputDesc(0)->GetStorageFormat();
@@ -276,11 +274,11 @@ ge::graphStatus ValidateInputs(gert::TilingContext* context, INTrainingUpdateGra
     // ── 7) 输出 shape 契约（shape_mismatch；输出 shape 推导总则）：pd_gamma.shape ==
     //     res_gamma.shape 且 dim0 置 1
     //     （axis=0 + keepdims 固定语义），pd_beta.shape == pd_gamma.shape。
-    //     aclnn individual-executor 通路输出 tensor 由调用方提供，executor 不校验输出
-    //     desc 与推导 shape 的一致性（实测：错形输出 buffer 一路放行到 kernel），本层是
-    //     唯一拦截点——不校验则 kernel 按推导 shape 写出，调用方 buffer 小于推导 shape
-    //     时越界写（L2 负向 EX-S5/S6 场景）。输出 shape 指针为
-    //     null 的通路（未实例化输出）无法校验，跳过不视为违约。
+    //     防御性拦截：凡输出 shape 存储存活到 tiling 阶段且由调用方/上层提供的执行形态，
+    //     不校验则 kernel 按推导 shape 写出，输出 buffer 小于推导 shape 时越界写
+    //     （L2 负向 EX-S5/S6 场景）。输出 shape 指针为
+    //     null 的通路（未实例化输出）无法校验，跳过不视为违约；TTK-GEIR 通路在回调前
+    //     清空声明 shape，该契约在该通路不触发（已知限制）。
     for (size_t outIdx = 0; outIdx < 2; ++outIdx) {
         auto outShapePtr = context->GetOutputShape(outIdx); // 0=pd_gamma, 1=pd_beta
         if (outShapePtr == nullptr) {
@@ -305,7 +303,8 @@ ge::graphStatus ValidateInputs(gert::TilingContext* context, INTrainingUpdateGra
     }
 
     // INFO 日志：打印每个输入的 shape / dtype / format（范式 3.1 约束；origin+storage 双
-    // 格式均记录——aclnn 通路 origin/storage 均被归一化为 ND，GE/GEIR 通路保持公有格式）
+    // 格式均记录——static_nd_agnostic formatMode 下 origin/storage 以 ND 口径处理，
+    //     GE/GEIR 图通路保持公有格式）
     OP_LOGI(context, "inputs: res_gamma shape=%s dtype=float32 format=%s (origin=%s); res_beta same-shape-same-format",
             ShapeToString(ctx.xShape).c_str(), ge::TypeUtils::FormatToSerialString(gammaFmt).c_str(),
             ge::TypeUtils::FormatToSerialString(context->GetInputDesc(0)->GetOriginFormat()).c_str());

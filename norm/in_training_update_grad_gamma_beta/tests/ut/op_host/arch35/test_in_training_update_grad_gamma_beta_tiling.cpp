@@ -156,7 +156,7 @@ TEST_F(INTrainingUpdateGradGammaBetaTiling, tilingkey_base_0_5d)
     EXPECT_EQ(key, 0U);
 }
 
-// ND 稠密别名（aclnn 通路补列）：与公有格式同走 base
+// ND 稠密别名：与公有格式同走 base
 TEST_F(INTrainingUpdateGradGammaBetaTiling, tilingkey_base_0_nd)
 {
     uint64_t key = 0;
@@ -267,4 +267,12 @@ TEST_F(INTrainingUpdateGradGammaBetaTiling, reject_output_shape_mismatch)
 {
     uint64_t key = 0;
     EXPECT_EQ(RunTiling({4, 64, 1, 1}, key, {1, 32, 1, 1}), ge::GRAPH_FAILED);
+}
+
+// 全 1 A 维退化形态：合轴后 [A=1, R=N]（tail-R），树链 + K=ceil(log2(N)) 预缩放路径
+TEST_F(INTrainingUpdateGradGammaBetaTiling, tilingkey_tail_r_all_ones_a)
+{
+    uint64_t key = 0;
+    EXPECT_EQ(RunTiling({3, 1, 1, 1}, key), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 0U);
 }

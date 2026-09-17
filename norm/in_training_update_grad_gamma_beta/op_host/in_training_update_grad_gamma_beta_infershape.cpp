@@ -52,8 +52,9 @@
  *   shape with dim0 -> 1).  The CANN 9.2.0 V2 TTK-GEIR path initialises the
  *   storage empty (declared shapes erased before any callback), so EX-S5/S6
  *   style violations are un-rejectable on that path (documented here as a
- *   known GEIR-path limitation); the aclnn path rejects them at the
- *   tiling output-shape contract step (ValidateInputs step 7).
+ *   known GEIR-path limitation); the tiling entry keeps an equivalent
+ *   output-shape contract check (ValidateInputs step 7) as defense for any
+ *   execution path whose output shapes survive to tiling time.
  *
  * Operator name variants:
  *   - PascalCase:   INTrainingUpdateGradGammaBeta
@@ -164,7 +165,7 @@ bool IsFullyConcretelyDeclared(const gert::Shape* shape)
 // format column as a mirror of the input columns, so an output descriptor the
 // graph builder has explicitly typed with a valid non-ND origin format must
 // match the (shared) input origin format.  ND is skipped: it is the
-// "untyped/any dense view" alias the aclnn executor normalises to, not a
+// "untyped/any dense view" alias that static_nd_agnostic execution normalises to, not a
 // declaration.  A descriptor whose origin format is outside the ge::Format
 // value domain (e.g. the unset sentinel a context builder leaves when the
 // port was never typed) is not an explicit declaration either — skip.

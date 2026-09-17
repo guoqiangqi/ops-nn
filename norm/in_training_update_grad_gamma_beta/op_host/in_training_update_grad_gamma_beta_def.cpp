@@ -65,15 +65,14 @@ public:
     {
         // —— Input 声明：ParamType + DataType（fp32 × 5 format 组合列展开）+ Format + UnknownShapeFormat，所有 IO 等长
         // —— 组合列 i 语义：(dtype=DT_FLOAT, format=Format[i])；同一次调用的两输入/两输出取同一列（同 format）。 列 0-3
-        // = 四公有格式（公开契约，四公有格式 NCHW/NHWC/NCDHW/NDHWC）。 列 4 = FORMAT_ND：aclnn individual-executor
-        // 通路补列（非新增公开契约语义）。根因：AscendC kernel 构建（ascendc_bin_param_build.py）对全部 IO 硬编码
-        // format_match_mode=FormatAgnostic → 部署 binary_info_config.json formatMode=static_nd_agnostic → aclnn
-        // 执行器把请求 format 归一化为 ND 做 参数校验/二进制匹配（实测 DFX: AddInput format=NCHW 而 dynamic
-        // key/CheckSocVersionAndParam 为 ND）， OpDef 支持列表缺 ND 即 161002(EZ1009) 拒绝。生态同构证据：built-in
-        // static_nd_agnostic 算子 （FusedMulApplyMomentum / SparseApplyAdagradV2 / ReduceSum）ops-info
+        // = 四公有格式（公开契约，NCHW/NHWC/NCDHW/NDHWC）。 列 4 = FORMAT_ND：稠密线性视图别名补列。
+        // 背景：AscendC kernel 构建（ascendc_bin_param_build.py）对全部 IO 硬编码 format_match_mode=FormatAgnostic
+        // → 部署 binary_info_config.json formatMode=static_nd_agnostic，执行器侧 format 在参数校验/二进制匹配
+        // 层统一以 ND 口径处理，支持列表缺 ND 会被拒绝（161002/EZ1009）。生态同构证据：built-in
+        // static_nd_agnostic 算子（FusedMulApplyMomentum / SparseApplyAdagradV2 / ReduceSum）ops-info
         // 均在公有格式之外补声明 ND。 ND 列语义 = 稠密线性视图别名（本算子沿 dim0 归约、kernel 不区分
-        // format，四公有格式稠密张量与 ND 布局逐元素一致）；框架侧公开契约仍为四公有格式，L2 负向套件的 format
-        // 拒绝用例为 FRACTAL_NZ，不受影响。
+        // format，四公有格式稠密张量与 ND 布局逐元素一致）；L2 负向套件的 format 拒绝用例为 FRACTAL_NZ，
+        // 不受影响。
         this->Input("res_gamma")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
@@ -107,7 +106,7 @@ public:
             .DynamicFormatFlag(false) // 不支持动态格式转换（固定四种公有格式，两输入须同 format）
             .DynamicRankSupportFlag(true)  // 支持 4D/5D 可变 rank（ini dynamicRankSupport.flag=true）
             .DynamicShapeSupportFlag(true) // 支持可变 shape（ini dynamicShapeSupport.flag=true）
-            .NeedCheckSupportFlag(false)   // 跳过框架 support check（L2 aclnn 自检）
+            .NeedCheckSupportFlag(false)   // 跳过框架 support check（L2 层自检）
             .PrecisionReduceFlag(false) // 精度红线：累加器恒 fp32，禁止编译器降精度（fp32→fp16 累加）
             .ExtendCfgInfo("opFile.value", "in_training_update_grad_gamma_beta_apt"); // 指向 kernel 入口文件 *_apt.cpp
         this->AICore().AddConfig("ascend950", aicoreConfig);
