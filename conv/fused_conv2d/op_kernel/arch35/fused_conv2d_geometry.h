@@ -291,8 +291,10 @@ static_assert(BT_S1_ADDR + BT_SLOT_ELEMS * 4 <= BT_BYTES, "BT 两个槽越界");
 #define FC2D_FIXED_EVID 0
 #endif
 
-constexpr int EVID_L1FREE0 = 0, EVID_L1FREE1 = 1, EVID_MTE2LAUNCH = 2;
-constexpr int EVID_L1READY0 = 0, EVID_L1READY1_A = 1, EVID_L1READY1_B = 2, EVID_L1READYW2 = 3;
+constexpr int EVID_L1FREE0 = 0, EVID_L1FREE1 = 1, EVID_MTE2LAUNCH = 2, EVID_WFREE_A = 3,
+              EVID_WFREE_B = 4;
+constexpr int EVID_L1READY0 = 0, EVID_L1READY1_A = 1, EVID_L1READY1_B = 2, EVID_L1READYW2 = 3,
+              EVID_WREADY_A = 4, EVID_WREADY_B = 5;
 constexpr int EVID_L0FREE0 = 0, EVID_L0BFREE = 1, EVID_L0FREE1_A = 2, EVID_L0FREE1_B = 3;
 constexpr int EVID_L0READY0 = 0, EVID_L0BREADY = 1, EVID_L0READY1_A = 2, EVID_L0READY1_B = 3;
 // fixFree / fixReady 各两个 ID —— L0C 双缓冲的两个槽各一个信用。
@@ -300,14 +302,31 @@ constexpr int EVID_L0READY0 = 0, EVID_L0BREADY = 1, EVID_L0READY1_A = 2, EVID_L0
 // 收回 1 个，指令流和双缓冲之前逐字相同。
 constexpr int EVID_FIXFREE = 0, EVID_FIXFREE_B = 1, EVID_FIXREADY = 0, EVID_FIXREADY_B = 1;
 constexpr int EVID_MIDFREE = 0, EVID_MIDREADY = 0;
-constexpr int EVID_MAX_PER_KIND = 4;
+// **每个 pipe 对有 8 个事件 ID，不是 4 个。**
+//   AscendC/kernel_macros.h:99-104 —— __NPU_ARCH__ == 5102 明确列在
+//   QUE_MAX_EVENT = 8 那一支里（2002/2201/3002/3102/3510/5102/3003/3113），
+//   只有不在这张表里的架构才是 4。
+//   AllocEventID（kernel_tpipe_impl.h:497-510）从每个 HardEvent 自己的占用位图里
+//   取第一个空位，断言的上界就是 QUE_MAX_EVENT。
+//
+// 这里原来写 4，是我建这张表时按「保守起见」定的，**不是硬件限制**。它的直接后果
+// 是 MTE2->MTE1 这一类看起来已经占满（L1READY0/L1READY1_A/B/L1READYW2 = 0..3），
+// 于是「把搬运切成多段流水」这类改动看起来无路可走 —— 而实际上还有 4 个空号。
+//
+// 注意默认配置（FC2D_FIXED_EVID = 0）下这张表根本不生效：SEvent/DEvent 走的是
+// AllocEventID，号由框架发。这张表是 FC2D_FIXED_EVID = 1 那条探针路径的号源，
+// 以及「这个 kernel 一共要几个号」的账本 —— 下面的 static_assert 就是在对这个账。
+constexpr int EVID_MAX_PER_KIND = 8;
 
 static_assert(EVID_L1FREE0 != EVID_L1FREE1 && EVID_L1FREE0 != EVID_MTE2LAUNCH &&
-                  EVID_L1FREE1 != EVID_MTE2LAUNCH,
+                  EVID_L1FREE1 != EVID_MTE2LAUNCH && EVID_WFREE_A != EVID_WFREE_B &&
+                  EVID_WFREE_A > EVID_MTE2LAUNCH && EVID_WFREE_B > EVID_MTE2LAUNCH,
               "MTE1_MTE2 事件重号");
 static_assert(EVID_L1READY0 != EVID_L1READY1_A && EVID_L1READY0 != EVID_L1READY1_B &&
                   EVID_L1READY0 != EVID_L1READYW2 && EVID_L1READY1_A != EVID_L1READY1_B &&
-                  EVID_L1READY1_A != EVID_L1READYW2 && EVID_L1READY1_B != EVID_L1READYW2,
+                  EVID_L1READY1_A != EVID_L1READYW2 && EVID_L1READY1_B != EVID_L1READYW2 &&
+                  EVID_WREADY_A != EVID_WREADY_B && EVID_WREADY_A > EVID_L1READYW2 &&
+                  EVID_WREADY_B > EVID_L1READYW2,
               "MTE2_MTE1 事件重号");
 static_assert(EVID_L0BFREE != EVID_L0FREE1_A && EVID_L0BFREE != EVID_L0FREE1_B && EVID_L0FREE1_A != EVID_L0FREE1_B,
               "M_MTE1 事件重号");
@@ -320,7 +339,8 @@ static_assert(EVID_FIXFREE_B < EVID_MAX_PER_KIND && EVID_FIXREADY_B < EVID_MAX_P
               "fixpipe 事件 ID 超出单类可用数");
 
 static_assert(EVID_L1FREE1 < EVID_MAX_PER_KIND && EVID_L1READYW2 < EVID_MAX_PER_KIND &&
-                  EVID_L0FREE1_B < EVID_MAX_PER_KIND && EVID_L0READY1_B < EVID_MAX_PER_KIND,
+                  EVID_L0FREE1_B < EVID_MAX_PER_KIND && EVID_L0READY1_B < EVID_MAX_PER_KIND &&
+                  EVID_WFREE_B < EVID_MAX_PER_KIND && EVID_WREADY_B < EVID_MAX_PER_KIND,
               "事件 ID 超出单类可用数");
 
 // ---------------------------------------------------------------------------

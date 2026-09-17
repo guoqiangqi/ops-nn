@@ -204,6 +204,11 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     const int l0bChunkK2 = g.l0bChunkK2;
     const int tilesPerChunk2 = g.tilesPerChunk2;
     const int l0cStride = g.l0cStride;
+    // 权重在 L1 里的摆法：0 = 整套常驻，1 = 按 L0B 段滚动（两个槽）。见 shape.h
+    // 里 DeriveWith 那段。滚动只在 l0bChunks > 1 时可能为 1，所以它必然落在
+    // 「!wXResident」那一支里 —— 下面不需要为 wXResident 再分情形。
+    const int w1Stage = g.w1Stage;
+    const int w2Stage = g.w2Stage;
     const int xPlane = g.xPlane;
     const int yPlane = g.yPlane;
     const int yPlaneM = g.yPlaneM;
@@ -231,7 +236,16 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     SEvent<PIPE_MTE1, PIPE_MTE2, false, EVID_MTE2LAUNCH> mte2Launch;
     DEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY1_A, EVID_L1READY1_B> l1Ready1;
     // w2 单独一个 MTE2->MTE1 事件：conv1 不等它，conv2 才等。见下面灌 w2 那段。
+    // 只在「整套常驻」那一支用得上 —— 按段滚动时没有整套搬运这回事。
     SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READYW2> l1ReadyW2;
+    // 权重按 L0B 段滚动时的两个事件。L1 里只有两个槽：
+    //   wReady  MTE2 -> MTE1   这一段搬到了，L0NZ2NZ 可以读
+    //   wFree   MTE1 -> MTE2   L0NZ2NZ 读完了，这个槽可以被下一段覆盖（预置 2 个信用）
+    // 不需要反向边：wFree 的 wait 挡在 **MTE2** 队列上，紧随其后的 GM2L1 也在 MTE2，
+    // 顺序流水过不去。上面 mte2Launch 那条反向边针对的是「MTE2 能越过挡在 **MTE1**
+    // 上的 wait」，方向不同 —— 和 fm 预取那一段同一个论证。
+    DEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_WREADY_A, EVID_WREADY_B> wReady;
+    DEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_WFREE_A, EVID_WFREE_B> wFree;
     SEvent<PIPE_M, PIPE_MTE1, true, EVID_L0FREE0> l0Free0;
     SEvent<PIPE_MTE1, PIPE_M, false, EVID_L0READY0> l0Ready0;
     DEvent<PIPE_M, PIPE_MTE1, true, EVID_L0FREE1_A, EVID_L0FREE1_B> l0Free1;
@@ -338,7 +352,11 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     // **w2 不在这里灌**，它挪到了第一个 chunk 的 MTE2 相位、排在 fm 后面。理由见
     // 那一段：MTE2 是一条**顺序**流水，把 w2 放在这里等于让 conv1 先干等它搬完。
     l1Free0.wait();
-    GM2L1(w1l1, w1, 1, g.w1Elems * WEIGHT_BYTES / 32, 0, 0);
+    // 滚动时 w1l1 只有两个段那么大，整套搬进去会越界 —— 那一支的搬运在 conv1 的
+    // hc 循环里逐段发。
+    if (w1Stage == 0) {
+        GM2L1(w1l1, w1, 1, g.w1Elems * WEIGHT_BYTES / 32, 0, 0);
+    }
     // bias 是可选的。不带 bias 时这两条搬运和下面的 L1->BT 都不发 —— 累加初值
     // 改由 mmad 的 cmatrixInitVal 清零提供。
     // bias1 一定够 32 字节（cout1 是 C0 的整数倍，C0 >= 16，最窄也有 32 字节），
@@ -467,8 +485,9 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // If conv1 has no work beyond its first img2col, there is nothing with
         // which w2 could overlap.  Keep that degenerate case as an eager load;
         // otherwise a reverse MTE1->MTE2 edge below launches it after img2col 0.
-        const bool delayW2 = chunk == cLo && bd.t1.n * l0bChunks1 * tilesPerChunk1 > 1;
-        if (chunk == cLo && !delayW2) {
+        const bool delayW2 = w2Stage == 0 && chunk == cLo &&
+                             bd.t1.n * l0bChunks1 * tilesPerChunk1 > 1;
+        if (w2Stage == 0 && chunk == cLo && !delayW2) {
             GM2L1(w2l1, w2, 1, g.w2Elems * WEIGHT_BYTES / 32, 0, 0);
             l1ReadyW2.set();
         }
@@ -493,6 +512,25 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
 
         // 整套 w1 装得进 L0B 时提到 M 循环外面灌一次；装不下（按 K 折成多段）时
         // 只能放在里面，每个 M 子块把每一段各灌一遍。
+        // 权重段滚动环。segElems 是一个 L0B 段的元素数；L1 里两个槽，槽号就是
+        // 计数器的奇偶。
+        //   w1Sent  已经**发出**的搬运数     w1Used  已经**消费**的段数
+        // 账：wReady 是 total 个 set 对 total 个 wait；wFree 预置 2 个信用，
+        // total 个 wait 对 total 个 set。outstanding 恒 <= 2。
+        // 循环结束时两个计数器都等于 total，wFree 回到 2 个信用、wReady 回到 0 ——
+        // 所以 conv2 可以接着用同一对事件。
+        const int w1SegElems = l0bChunkK1 * cout1A;
+        const int w1SegTotal = (w1Stage != 0) ? bd.t1.n * l0bChunks1 * REP1 : 0;
+        int w1Sent = 0;
+        int w1Used = 0;
+        while (w1Sent < 2 && w1Sent < w1SegTotal) {
+            wFree.wait();
+            GM2L1(w1l1[(w1Sent & 1) * w1SegElems], w1[(w1Sent % l0bChunks1) * w1SegElems], 1,
+                  w1SegElems * WEIGHT_BYTES / 32, 0, 0);
+            wReady.set();
+            ++w1Sent;
+        }
+
         const bool w1Resident = (l0bChunks1 == 1);
         if (w1Resident) {
             l0bFree.wait();
@@ -524,9 +562,25 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                         l0bFree.set();
                         l0bFree.wait();
                     }
-                    L0NZ2NZ(l0b, w1l1[hc * l0bChunkK1 * cout1A], cout1A, l0bChunkK1, cout1A, l0bChunkK1);
+                    if (w1Stage != 0) {
+                        wReady.wait();
+                        L0NZ2NZ(l0b, w1l1[(w1Used & 1) * w1SegElems], cout1A, l0bChunkK1, cout1A,
+                                l0bChunkK1);
+                        wFree.set();
+                        ++w1Used;
+                    } else {
+                        L0NZ2NZ(l0b, w1l1[hc * w1SegElems], cout1A, l0bChunkK1, cout1A, l0bChunkK1);
+                    }
                     l0bReady.set();
                     l0bReady.wait();
+                    // 预取下一段：这笔 GM->L1 压在紧接着的 img2col / mmad 下面。
+                    if (w1Stage != 0 && w1Sent < w1SegTotal) {
+                        wFree.wait();
+                        GM2L1(w1l1[(w1Sent & 1) * w1SegElems], w1[(w1Sent % l0bChunks1) * w1SegElems],
+                              1, w1SegElems * WEIGHT_BYTES / 32, 0, 0);
+                        wReady.set();
+                        ++w1Sent;
+                    }
                 }
                 for (int t = 0; t < tilesPerChunk1; ++t) {
                     const int kLocal = t * tileK1;                  // L0B 里的偏移（本段之内）
@@ -659,7 +713,8 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         midReady.set();
         midReady.wait();
         // w2 的搬运在 conv1 期间一直在飞，到这里才需要它落地。
-        if (chunk == cLo) {
+        // 滚动那一支没有整套搬运，也就没有这个事件（set 和 wait 都不发，账是平的）。
+        if (w2Stage == 0 && chunk == cLo) {
             l1ReadyW2.wait();
         }
 
@@ -676,6 +731,19 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // 整套 w2 装得进 L0B 时提到 run/M 循环外面灌一次。切了列之后一个 run 只有
         // 一行 conv2 输出，run 数等于 hb —— 再按老写法「每个 M 子块重灌一次」的话，
         // 光重灌权重就能和 img2col 一样贵。conv1 那边一直是这么做的（w1Resident）。
+        // conv2 的段环，和 conv1 那段逐字同构。段的消费顺序是 (run, q, hc) 展平。
+        const int w2SegElems = l0bChunkK2 * cout2A;
+        const int w2SegTotal = (w2Stage != 0) ? bd.nRun * bd.t2.n * l0bChunks2 * REP2 : 0;
+        int w2Sent = 0;
+        int w2Used = 0;
+        while (w2Sent < 2 && w2Sent < w2SegTotal) {
+            wFree.wait();
+            GM2L1(w2l1[(w2Sent & 1) * w2SegElems], w2[(w2Sent % l0bChunks2) * w2SegElems], 1,
+                  w2SegElems * WEIGHT_BYTES / 32, 0, 0);
+            wReady.set();
+            ++w2Sent;
+        }
+
         const bool w2Resident = (l0bChunks2 == 1);
         if (w2Resident) {
             if (l0bFirst) {
@@ -704,10 +772,24 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                 if (!w2Resident) {
                     l0bFree.set();
                     l0bFree.wait();
-                    L0NZ2NZ(l0b, w2l1[hc * l0bChunkK2 * cout2A], cout2A, l0bChunkK2, cout2A,
-                            l0bChunkK2);
+                    if (w2Stage != 0) {
+                        wReady.wait();
+                        L0NZ2NZ(l0b, w2l1[(w2Used & 1) * w2SegElems], cout2A, l0bChunkK2, cout2A,
+                                l0bChunkK2);
+                        wFree.set();
+                        ++w2Used;
+                    } else {
+                        L0NZ2NZ(l0b, w2l1[hc * w2SegElems], cout2A, l0bChunkK2, cout2A, l0bChunkK2);
+                    }
                     l0bReady.set();
                     l0bReady.wait();
+                    if (w2Stage != 0 && w2Sent < w2SegTotal) {
+                        wFree.wait();
+                        GM2L1(w2l1[(w2Sent & 1) * w2SegElems], w2[(w2Sent % l0bChunks2) * w2SegElems],
+                              1, w2SegElems * WEIGHT_BYTES / 32, 0, 0);
+                        wReady.set();
+                        ++w2Sent;
+                    }
                 }
                 for (int t = 0; t < tilesPerChunk2; ++t) {
                     const int kLocal = t * tileK2;
