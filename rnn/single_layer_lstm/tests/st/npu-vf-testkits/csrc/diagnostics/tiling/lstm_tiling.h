@@ -1,11 +1,9 @@
 /**
  * Host-side tiling for the testkit -- no gert, no CANN ops headers.
  *
- * SingleLayerLstmTilingFunc (op_host/arch35/single_layer_lstm_tiling.cpp) does the same arithmetic,
- * but it reads its shapes out of a gert::TilingContext and reports through OP_LOGE. This testkit
- * has neither. What it does have is the same two headers the operator itself decides with --
- * single_layer_lstm_budget.h and single_layer_lstm_layout.h, both plain C++ -- so the decision is
- * shared, not reimplemented. Only the plumbing differs.
+ * This diagnostic planner reuses single_layer_lstm_budget.h and single_layer_lstm_layout.h.
+ * It does NOT call production SingleLayerLstmTilingFunc or exercise gert::TilingContext.
+ * Shared helpers are not evidence that the two host paths are equivalent.
  */
 
 #ifndef NPU_VF_TESTKITS_LSTM_TILING_H

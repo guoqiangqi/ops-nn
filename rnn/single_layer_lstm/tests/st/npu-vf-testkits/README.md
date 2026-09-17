@@ -8,12 +8,15 @@
 | CMake `NPU_VF_FORWARD_BACKEND` | 用途 | 覆盖范围 |
 | --- | --- | --- |
 | `aclnn`（默认） | 主验收 | 公共 ACLNN 参数/多层分派及以下框架、kernel |
-| `l0op` | 定位测试 | testkit 做 VF 整理；生产 L0、infer、tiling、kernel |
-| `raw_diagnostic` | 数值 probe | testkit 整理、手工 tiling、`<<<>>>` 下发 |
+| `l0op` | 定位测试 | 正向：testkit 做 VF 整理，进入生产 L0；反向仍为 raw 诊断入口 |
+| `raw_diagnostic` | 数值 probe | testkit 整理、独立 tiling、`<<<>>>` 下发；不覆盖公共 API |
 
 扩展 `_C.forward_backend` 暴露编译时路径；runner 必须核对它，评分不得混用不同路径。
 500 条用例、严格输入指纹/评分与 CPU 自测位于 `tests/forward500/`。
-默认路径当前仅支持 forward，拒绝 reachable autograd；`train=True` 不等于 backward。
+默认路径的 autograd 保存真实 forward 返回的七项状态，并调用显式选择的
+`aclnnLstmBackward`，不转到 raw。`train=True` 本身仍不等于执行 backward。
+接通调用不代表所有 dtype/shape 已支持：公共 backward 的 FP16/BF16 契约问题
+必须原样报告；不得在测试胶水内升精度或 padding 来掩盖它们。
 raw 历史结果不能改名为 ACLNN 验收结果。
 
 `torch.ops.npu_vf_testkits.lstm` 是三种显式构建路径共用的测试入口，
@@ -61,47 +64,37 @@ lstm(Tensor input, Tensor[] hx, Tensor[] params, bool has_biases, int num_layers
 门权重补齐、分别拓宽后相加的 bias、多层组合和输出裁剪，支持 FP32/FP16/BF16。
 `SingleLayerLstmSupports` 检查的是整理后的物理张量：FP32 `x`、正尺寸、I/H 对齐到 8、
 单方向及预算可行。逻辑 I/H 单独传给 L0/tiling；层间使用 FP32 保存态。
-B=0/H=0 由公共 API 返回空结果，I=0 仍执行递归计算。双向和非零 dropout 明确拒绝。
+B=0 由公共 API 返回空结果，I=0 仍执行递归计算。H=0 在生产 ACLNN 层明确返回
+参数错误，与本轮选定 CUDA VF 的拒绝行为一致；双向和非零 dropout 也明确拒绝。
 这些行为不在默认 testkit 胶水中实现，也不等于 stock CANN 已包含本候选修改。
 **raw/l0op 诊断路径的通过率不能写成公共 API 的通过率。**
-
-## 诊断路径的源码能力与限制（不是默认 ACLNN 的支持声明）
-
-前向实现 FP32 / FP16 / BF16、单层/多层和两种 `batch_first` 布局。
-逐层组合沿用前一层 FP32 保存态作为下一层输入；对外结果回到用例 dtype。
-内部 bias 为 FP32，输入/保存态与权重的 dtype 不必相同；launcher 根据 `DTYPE_W`
-选择实例，不能把所有内部张量都解释成调用者的 dtype。
-
-默认补齐启用时，I 和 H 在所有 dtype 下都补到 8 的倍数；逻辑 I=0 使用一块零填充输入。
-物理存储尺寸与原始逻辑 I/H 分别保留，避免补齐改变 overflow 修复路径的逻辑归约次序。
-单层是一次逻辑层调用，多层则逐层组合；实际设备 launch 数以对应实现和 trace 为准。
-
-源码已包含真实 autograd 节点、`SingleLayerLstmGrad` launcher，以及 FP32 / FP16 / BF16
-三种梯度实例。反向 tiling 按实际 UB 预算搜索时间、batch、gate 和列分块，
-不再是旧版 `H<=32`、`T*B<=63` 的固定窗口。存在源码能力不等于本轮验证了反向；
-**当前验证范围仅为 500 条正向及相关单测，不包含 backward。**
-
-本 testkit 明确拒绝未实现的组合，不静默 fallback：
-
-- 不提供 packed `lstm.data` 或 `seq_length` 掩码入口。
-- 不组合双向 LSTM；要求 `has_biases=True`、`dropout=0`。
-- 超出当前 planner 预算或违反参数契约时直接报错。
 
 ## 源码与构建
 
 ```text
-csrc/ops/lstm/
-├── op_kernel/lstm_launch_{fp32,fp16,bf16}.cpp + lstm_launch.inc
-├── op_kernel/lstm_grad_launch.cpp
-├── op_host/lstm_tiling.{h,cpp}、lstm_grad_tiling.{h,cpp}
-└── op_plugin/lstm_plugin.cpp、lstm_l0.{h,cpp}、lstm_aclnn.{h,cpp}
+npu-vf-testkits/
+├── npu_vf_testkits/                 Python VF-shaped 入口
+├── csrc/
+│   ├── extension.cpp               _C 初始化、编译 backend 标识
+│   ├── bindings/                   默认 torch.ops 注册
+│   ├── adapters/                   ATen ↔ ACLNN 描述/生命周期桥接
+│   └── diagnostics/                显式选择才编译；不是主验收实现
+│       ├── lstm_diagnostic.cpp     旧 VF 整理、逐层组合、autograd
+│       ├── lstm_l0.{h,cpp}         诊断用 L0 host 桥
+│       ├── tiling/                 独立 gert-free planner
+│       └── direct_launch/          混合 host/device 的 bisheng TU
+├── cmake/sources.cmake              三条路径的互斥源码清单
+└── tests/                          接口契约、构建边界、forward500 评分
 ```
 
-诊断 kernel 不拷贝：顶层 CMake 从本目录向上三级定位 `SLL_ROOT`，raw launcher 直接 include
-`${SLL_ROOT}/op_kernel/arch35/single_layer_lstm.cpp`，每个 `DTYPE_W` 独立编译。
-直接下发使用 runtime tiling 数据读取宏，与算子包生成的编译/注册路径不同。
-host planner 复用算子预算/布局头，但仍是独立的 gert-free adapter；
-不能据此声称生产 `gert::TilingContext` 路径也已经执行。
+默认扩展只编译 `extension.cpp`、`bindings/lstm_aclnn_register.cpp` 和
+`adapters/lstm_aclnn.cpp` 三个 host TU。它不编译本地 tiling、device 源码或
+`<<<>>>` launcher；不注册上游 `aten::lstm`，也不是 op-plugin 的替代实现。
+计算实现来自独立构建的候选 ACLNN/OPP，源码唯一来源仍是生产算子目录。
+
+诊断代码的复用点、绕过的生产边界及 backward 限制见
+[diagnostics/README.md](csrc/diagnostics/README.md)。
+目录中不再使用 `op_kernel/op_host/op_plugin` 来命名测试胶水。
 
 ```sh
 bash build.sh --soc=ascend950 --install
@@ -113,11 +106,32 @@ CMake 默认 `-DNPU_VF_FORWARD_BACKEND=aclnn`，诊断路径需显式选择。
 来自选定库；验收还须核对 OPP host/device 文件的实际装载路径、哈希和调用 trace。
 仅导入 extension 不等于通过计算测试；不得依赖 stock 库作为隐式替代。
 
-需要匹配的 bisheng、CANN、torch 和 torch_npu 环境。构建及运行记录应保留源码提交、
+反向另外要求 `NPU_VF_ACLNN_BACKWARD_LIBRARY` 为候选公共 backward DSO 的绝对路径，
+OPP 搜索路径须显式包含同一候选的 Grad 配置及 binary。forward 和 backward 各自
+通过 `dladdr` 核对实际符号来源；库缺失、prepare/execute 失败均报错，不 fallback。
+保存平面按公共 API 顺序 i/j/f/o/h/c/tanhc 原样保留；不存在“随机填存档”的测试路径。
+backward 的 rank-3 基础格式描述遵循 op-plugin 的 NCL metadata 约定，不改变存储字节。
+未使用的 forward 输出其上游梯度置零；`train=False` 的可达反向及 double backward
+明确拒绝。所有梯度 dtype 和 shape 仍由公共接口及实际返回值验证。
+
+构建沿用 CANN/bisheng、torch 和 torch_npu 环境；默认三个 TU 按 host C++ 编译，
+只有诊断 direct-launch TU 使用 `-xasc --npu-arch=...`。这次目录重构不更换编译器链。
+构建及运行记录应保留源码提交、
 生成库哈希、工具链和设备身份；更改 tiling struct 后必须一起重编 host 和 kernel。
 编译机器与运行镜像还须满足 C++ 运行库 ABI 要求，不能仅凭编译成功判定可运行。
 
+无需 CANN/NPU 的构建边界检查（另需本机 `cmake`）：
+
+```sh
+python -m unittest discover -s tests -p test_source_layout.py -v
+```
+
+该检查验证源码选择与隔离，不代表 extension 编译或 NPU 计算通过。
+
 ## 验证边界
+
+本次目录重构的编译/导入与契约检查见 [testkit 重构验证](tests/TESTKIT_REFACTOR.md)。
+以下 500 条记录属于重构前的指定库哈希，不自动转记为重构后扩展的设备计算结果。
 
 环境、产物哈希和严格评分状态见 [本候选验证记录](tests/forward500/VALIDATION.md)。
 
@@ -125,6 +139,8 @@ CMake 默认 `-DNPU_VF_FORWARD_BACKEND=aclnn`，诊断路径需显式选择。
 设备调用前被主机内存准入拒绝的行，通过逐张量转移的低内存输入构造补测，输入指纹
 与原始 CPU FP64/同 dtype CUDA 参考完全一致。原拒绝回执保留，不作为数值 FAIL。
 精度结果以对应库哈希的严格三方评分为准；执行成功不等于精度 PASS。
-CUDA 不支持的 H=0 行必须列为 NOT_SCORED，不能以 NPU/CPU 空张量契约检查替代三方 PASS。
+历史候选的 H=0 行仍保留 NOT_SCORED，不能以旧空张量结果替代三方 PASS。
+新候选的 H=0 应由独立拒绝契约测试验收，不计入数值 PASS，不改写旧回执或固定 CSV。
 相关 host UT 为 30/30，CPU harness 契约测试为 44/44；二者不是设备精度或性能测试。
-本轮没有 backward、性能基准或上游 `torch._VF.lstm` NPU dispatch 的端到端验证。
+上述历史 forward500 不包含 backward 或性能。新增公共接线 smoke 使用
+`tests/aclnn_public_smoke.py`；它不是完整三方反向精度集，也不覆盖上游 PyTorch dispatch。

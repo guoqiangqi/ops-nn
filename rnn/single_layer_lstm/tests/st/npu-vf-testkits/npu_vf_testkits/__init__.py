@@ -30,8 +30,9 @@ that actually reaches the NPU branch.
 The default NPU build calls the explicitly selected candidate `aclnnLSTM` library, including its
 parameter checks and layer dispatch to l0op and the packaged kernel. It does not exercise the
 upstream op-plugin dispatch. Explicit `l0op` and `raw_diagnostic` builds isolate lower layers;
-their results must never be counted as public ACLNN coverage. The default ACLNN path is currently
-forward-only and refuses reachable autograd; lstm_train requires a diagnostic backend.
+their results must never be counted as public ACLNN coverage. The default ACLNN autograd path
+retains real forward saved tensors and calls the explicitly selected aclnnLstmBackward library.
+Unsupported public dtype/shape contracts raise errors; there is no diagnostic fallback.
 """
 
 __version__ = "1.1.0"
@@ -149,16 +150,9 @@ def lstm_train(
     outs = (output, hy, cy)
     leaves = [x, *hx_leaves, *p_leaves]
     if not any(o.requires_grad for o in outs):
-        # An empty result -- batch 0 or hidden 0. The forward skips the autograd node entirely for
-        # those (see the note at the IsEmptyResult check in lstm_plugin.cpp), so there is no graph
-        # to differentiate and torch.autograd.grad would raise. Every gradient is zero there and
-        # some of them are themselves empty: with no batch rows nothing contributes to dw and db,
-        # and with no hidden units nothing downstream depends on x. Returning zeros of each leaf's
-        # own shape is the same answer the float64 golden leg produces, slot for slot.
-        grads = tuple(torch.zeros_like(t) for t in leaves)
-    else:
-        seeds = tuple(_grad_seed(o, phase) for o, phase in zip(outs, (0.0, 1.3, 2.6)))
-        grads = torch.autograd.grad(outs, leaves, grad_outputs=seeds)
+        raise RuntimeError("lstm_train received no autograd graph; refusing fabricated zero gradients")
+    seeds = tuple(_grad_seed(o, phase) for o, phase in zip(outs, (0.0, 1.3, 2.6)))
+    grads = torch.autograd.grad(outs, leaves, grad_outputs=seeds)
 
     return (output.detach(), hy.detach(), cy.detach(), *grads)
 

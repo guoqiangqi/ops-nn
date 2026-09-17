@@ -9,16 +9,10 @@
  *     REGISTER_TILING_DEFAULT(SingleLayerLstmTilingData);
  *     GET_TILING_DATA_WITH_STRUCT(SingleLayerLstmTilingData, tilingData, tiling);
  *
- * and neither macro comes from a header. The ops build generates them per operator
- * (CANN's asc_op_compile_base/asc_op_compiler/get_op_tiling.py:553-586) and the version it
- * generates BAKES THE TILING BYTES IN AS A COMPILE-TIME ARRAY -- one specialised binary per tiling
- * key. That is the right thing for a shipped binary kernel and the wrong thing here: direct launch
- * has no tiling key, it hands the kernel a buffer at runtime.
- *
- * So this file supplies the two macros in the runtime-reading form, then compiles the operator's
- * own source in the same translation unit. The kernel is still exactly the file that ships -- it is
- * not copied, and it is not edited. Only the macros around it differ, which is precisely the
- * difference between "binary kernel with a tiling key" and "direct launch".
+ * This diagnostic TU supplies a GM-reading GET_TILING_DATA_WITH_STRUCT and a renamed
+ * entry, then includes the production source. It bypasses OPP registration, framework
+ * tiling and packaged-binary selection. Sharing the source body does NOT establish
+ * equivalence with the production build or validate the public API.
  *
  * WHY THERE ARE THREE TRANSLATION UNITS AND NOT ONE.
  *
@@ -36,7 +30,7 @@
  *   SLL_ENTRY     the renamed kernel entry symbol
  *   SLL_LAUNCH    the exported launcher symbol
  *
- * Consequence: single_layer_lstm.cpp must NOT be listed in LSTM_KERNEL_SRCS, or it would be
+ * Consequence: single_layer_lstm.cpp must NOT be listed as a separate direct-launch TU, or it would be
  * compiled a fourth time with no DTYPE_W at all.
  */
 

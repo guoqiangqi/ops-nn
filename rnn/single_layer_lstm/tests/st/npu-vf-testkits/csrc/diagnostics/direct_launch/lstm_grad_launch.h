@@ -1,5 +1,5 @@
 /**
- * Launch declaration for g++. See lstm_grad_launch.cpp for why only path S is offered.
+ * Host-callable diagnostic declarations. See lstm_grad_launch.cpp for the path-S boundary.
  */
 
 #ifndef NPU_VF_TESTKITS_LSTM_GRAD_LAUNCH_H
@@ -28,8 +28,7 @@ void launch_single_layer_lstm_grad_fp32(GM_ADDR x, GM_ADDR w, GM_ADDR init_h, GM
                                         GM_ADDR dx, GM_ADDR dh_prev, GM_ADDR dc_prev, GM_ADDR workspace,
                                         GM_ADDR tiling, uint32_t block_dim, void *stream);
 
-/* half. The OpDef declares {DT_FLOAT, DT_FLOAT16} on every tensor and the shipped class is
- * templated, so this is the same kernel at the other width -- not a second implementation. */
+/* half instance of the same production class, through the diagnostic entry. */
 void launch_single_layer_lstm_grad_fp16(GM_ADDR x, GM_ADDR w, GM_ADDR init_h, GM_ADDR init_c, GM_ADDR h,
                                         GM_ADDR c, GM_ADDR dy, GM_ADDR dh, GM_ADDR dc, GM_ADDR i, GM_ADDR j,
                                         GM_ADDR f, GM_ADDR o, GM_ADDR tanhct, GM_ADDR dw, GM_ADDR db,

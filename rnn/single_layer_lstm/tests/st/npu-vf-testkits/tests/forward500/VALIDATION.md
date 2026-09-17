@@ -1,5 +1,11 @@
 # ACLNN forward validation — 2026-09-17
 
+This is the historical **a5-v2 artifact's forward500** record. The later public
+backward wiring and explicit H=0 rejection use new host binaries; see
+[current wiring validation](../ACLNN_WIRING_VALIDATION.md). Do not transfer the
+old 488 precision PASS receipts to the new binary identity or replace the six
+old H=0 NOT_SCORED rows with numerical PASS.
+
 This is the MR #10108 / v1 candidate, rebased onto upstream
 `668c648ae1aa1657d0a2cff7b289cb6e0ceef59d`. The tested source was base
 `249ee030e62c38d1e7dd4764f5b341a6833d8701` plus the production ACLNN/L0/host and
