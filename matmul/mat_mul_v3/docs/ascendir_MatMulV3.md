@@ -93,10 +93,6 @@ REG_OP(MatMulV3)
 
 ## 调用示例
 
-| 样例代码 | 说明 |
-| -------- | ---- |
-| [test_aclnn_matmul](../examples/test_aclnn_matmul.cpp) | 通过[aclnnMatmul](aclnnMatmul.md)接口调用MatMulV3算子。 |
-| [test_aclnn_mm](../examples/test_aclnn_mm.cpp) | 通过[aclnnMm](aclnnMm.md)接口调用MatMulV3算子。 |
-| [test_aclnn_addmm_aclnninplace_addmm](../examples/test_aclnn_addmm_aclnninplace_addmm.cpp) | 通过[aclnnAddmm&aclnnInplaceAddmm](aclnnAddmm&aclnnInplaceAddmm.md)接口调用MatMulV3算子。 |
-| [test_aclnn_matmul_weight_nz_at](../examples/test_aclnn_matmul_weight_nz_at.cpp) | 通过[aclnnMatmulWeightNz](aclnnMatmulWeightNz.md)接口调用MatMulV3算子。 |
-| [test_aclnn_matmul_weight_nz_btrans_at](../examples/test_aclnn_matmul_weight_nz_btrans_at.cpp) | 通过[aclnnMatmulWeightNz](aclnnMatmulWeightNz.md)接口调用MatMulV3算子。 |
+| 调用方式   | 样例代码           | 说明                                         |
+| ---------------- | --------------------------- | --------------------------------------------------- |
+| aclnn接口  | [test_aclnn_addmm](../examples/test_aclnn_addmm_aclnninplace_addmm.cpp) | 通过<br> - [aclnnAddmm&aclnnInplaceAddmm](aclnnAddmm&aclnnInplaceAddmm.md)<br> - [aclnnMatmul](aclnnMatmul.md)<br> - [aclnnMatmulWeightNz](aclnnMatmulWeightNz.md)<br> - [aclnnMm](aclnnMm.md)<br>- [aclnnAddmmWeightNz](aclnnAddmmWeightNz.md)<br>等方式调用MatMulV3算子。 |
