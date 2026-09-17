@@ -704,7 +704,11 @@ static bool CheckConvGroupValue(const InferShapeContext* context, ConvOpInfo& op
     const gert::Shape* filterShape = context->GetInputShape(opInfo.paramIdx.weightIdx);
     OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, filterShape);
     std::vector<const gert::Shape*> xFilterShape = {xShape, filterShape};
-    if (opInfo.opType == ConvOptype::CONV2DV2 && groups == 1 && opInfo.ic != 0 && opInfo.kc != 0) {
+    // Conv3D 家族（Conv3DV2 与 conv3d+quant 融合的 QuantConv3D）隐式 groups：groups 为 1 且通道
+    // 可整除时按 ic / kc 生效，对齐 RT1.0 Conv3D SetGroupsConv；tiling 侧 ParseGroupLegal 同步承接
+    if ((opInfo.opType == ConvOptype::CONV2DV2 || opInfo.opType == ConvOptype::CONV3DV2 ||
+         opInfo.opType == ConvOptype::QUANT_CONV3D) &&
+        groups == 1 && opInfo.ic != 0 && opInfo.kc != 0) {
         if (opInfo.ic % opInfo.kc == 0) {
             groups = opInfo.ic / opInfo.kc;
             OP_LOGD(context->GetNodeName(), "Attr groups is implicitly changed.");
