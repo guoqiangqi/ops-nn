@@ -31,6 +31,19 @@ extern "C"
                      or -1 if the module keeps state in global variables. */
             NULL, /* methods */
         };
-        return PyModule_Create(&module_def);
+        PyObject* module = PyModule_Create(&module_def);
+        if (module == nullptr) return nullptr;
+#ifdef NPU_VF_FORWARD_ACLNN
+        const char* backend = "aclnn";
+#elif defined(NPU_VF_FORWARD_L0)
+        const char* backend = "l0op";
+#else
+        const char* backend = "raw_diagnostic";
+#endif
+        if (PyModule_AddStringConstant(module, "forward_backend", backend) < 0) {
+            Py_DECREF(module);
+            return nullptr;
+        }
+        return module;
     }
 }

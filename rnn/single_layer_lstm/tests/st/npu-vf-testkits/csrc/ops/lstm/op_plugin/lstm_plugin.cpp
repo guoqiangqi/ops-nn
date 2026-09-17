@@ -1,15 +1,12 @@
 /**
- * torch.ops.npu_vf_testkits.lstm -- signature-compatible with aten's lstm.input, and differentiable.
+ * torch.ops.npu_vf_testkits.lstm -- signature-compatible with aten's lstm.input.
  *
  * WHY THIS EXISTS. The comparison we want is three legs of the SAME signature: this operator on the
- * NPU, torch._VF.lstm at float64 as golden, torch._VF.lstm at float32 as the competitor. Driving
- * aclnnLSTM instead would mean a different signature on our leg, no gradients at all, and -- because
- * op-plugin's ShouldFallbackToAclOp demands params.size() == 4 -- no way to reach the operator with
- * more than one layer.
- *
- * We dispatch ourselves, so none of that applies: multi-layer is just this file calling the kernel
- * once per layer, which is what aten's apply_layer_stack does with FullLayer, and the backward is
- * a real autograd node, so `loss.backward()` compares against `_VF.lstm`'s own gradients.
+ * NPU, torch._VF.lstm at float64 as golden, and same-dtype CUDA as the competitor.
+ * The default ACLNN adapter is registered at the end of this file; the implementations below
+ * retain explicit l0op/raw diagnostic paths with their own layer stacking and autograd.
+ * Those diagnostic paths do not validate public ACLNN parameter handling or dispatch.
+ * The default ACLNN adapter is forward-only, and keeps all layer dispatch in production code.
  */
 
 #include <ATen/Operators.h>
@@ -29,6 +26,12 @@
 #include "../op_host/lstm_tiling.h"
 #include "../op_kernel/lstm_grad_launch.h"
 #include "../op_kernel/lstm_launch.h"
+#ifdef NPU_VF_FORWARD_ACLNN
+#include "lstm_aclnn.h"
+#endif
+#ifdef NPU_VF_FORWARD_L0
+#include "lstm_l0.h"
+#endif
 
 namespace npu_vf_testkits {
 
@@ -224,6 +227,7 @@ struct LayerForward {
 /* The operator is built once per element width, so the launcher is chosen by dtype rather than
  * passed one. Returning nullptr rather than falling back to fp32: a testkit that quietly ran the
  * wrong binary would report green for a dtype it never exercised. */
+#ifndef NPU_VF_FORWARD_L0
 using LstmLaunchFn = void (*)(GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR,
                               GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, uint32_t, void *);
 
@@ -240,6 +244,7 @@ LstmLaunchFn LaunchFor(c10::ScalarType t)
             return nullptr;
     }
 }
+#endif
 
 /* One FullLayer: one layer, one direction, the whole time axis, one kernel launch. */
 LayerForward RunOneLayer(const at::Tensor &x, const at::Tensor &w, const at::Tensor &b, const at::Tensor &h0,
@@ -256,19 +261,23 @@ LayerForward RunOneLayer(const at::Tensor &x, const at::Tensor &w, const at::Ten
     /* THE OPERATOR'S WIDTH IS w's, NOT x's. x arrives fp32 at every width (see the note at the
      * launch below), so reading the dtype off it would pick the fp32 kernel for a half layer. */
     const auto dt = w.scalar_type();
+#ifndef NPU_VF_FORWARD_L0
     auto *launch = LaunchFor(dt);
     TORCH_CHECK(launch != nullptr, "npu_vf_testkits.lstm: no kernel for ", dt);
+#endif
     TORCH_CHECK(h0.scalar_type() == dt && c0.scalar_type() == dt,
                 "npu_vf_testkits.lstm: init_h / init_c must match w's dtype");
     /* The bias is the exception, and it is checked rather than converted here: converting at the
      * launch site would hide a caller that forgot, and FuseBias is where the conversion belongs. */
     TORCH_CHECK(b.scalar_type() == at::kFloat, "npu_vf_testkits.lstm: b must be fp32, got ", b.scalar_type());
 
+#ifndef NPU_VF_FORWARD_L0
     auto plan = PlanLstmTiling(static_cast<uint32_t>(T), static_cast<uint32_t>(B), static_cast<uint32_t>(I),
                                static_cast<uint32_t>(H), /*seq_len_max=*/0,
                                static_cast<uint32_t>(WidthOf(dt)), static_cast<uint32_t>(logicalInputSize),
                                static_cast<uint32_t>(logicalHiddenSize));
     TORCH_CHECK(plan.ok, "npu_vf_testkits.lstm: ", plan.why);
+#endif
 
     const auto opts = w.options();
     /* THE SAVED PLANES ARE fp32 AT EVERY OPERATOR WIDTH, AND THE OPERATOR DECLARES THEM SO.
@@ -292,6 +301,10 @@ LayerForward RunOneLayer(const at::Tensor &x, const at::Tensor &w, const at::Ten
     r.o = at::empty({T, B, H}, save_opts);
     r.tanhc = at::empty({T, B, H}, save_opts);
 
+#ifdef NPU_VF_FORWARD_L0
+    RunLstmL0(x.to(at::kFloat).contiguous(), w, b, h0, c0,
+               {r.y, r.h, r.c, r.i, r.j, r.f, r.o, r.tanhc}, logicalInputSize, logicalHiddenSize);
+#else
     /* Direct launch hands the kernel our buffer as the base of its own area -- there is no runtime
      * reserve in front of it, unlike the aclnn path.
      *
@@ -321,6 +334,7 @@ LayerForward RunOneLayer(const at::Tensor &x, const at::Tensor &w, const at::Ten
         return 0;
     };
     at_npu::native::OpCommand::RunOpApi("SingleLayerLstm", call);
+#endif
     return r;
 }
 
@@ -943,12 +957,20 @@ TORCH_LIBRARY_IMPL(npu_vf_testkits, Meta, m)
 
 TORCH_LIBRARY_IMPL(npu_vf_testkits, PrivateUse1, m)
 {
+#ifdef NPU_VF_FORWARD_ACLNN
+    m.impl("lstm", LstmAclnn);
+#else
     m.impl("lstm", lstm_npu);
+#endif
 }
 
 TORCH_LIBRARY_IMPL(npu_vf_testkits, AutogradPrivateUse1, m)
 {
+#ifdef NPU_VF_FORWARD_ACLNN
+    m.impl("lstm", LstmAclnn);
+#else
     m.impl("lstm", lstm_autograd);
+#endif
 }
 
 } // namespace npu_vf_testkits

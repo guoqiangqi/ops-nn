@@ -157,6 +157,16 @@
           "name": "gate_order",
           "dtype": "str",
           "value": "ifjo"
+        },
+        {
+          "name": "logical_input_size",
+          "dtype": "int",
+          "value": null
+        },
+        {
+          "name": "logical_hidden_size",
+          "dtype": "int",
+          "value": null
         }
       ]
     },
@@ -316,6 +326,16 @@
           "name": "gate_order",
           "dtype": "str",
           "value": "ifjo"
+        },
+        {
+          "name": "logical_input_size",
+          "dtype": "int",
+          "value": null
+        },
+        {
+          "name": "logical_hidden_size",
+          "dtype": "int",
+          "value": null
         }
       ]
     },
@@ -475,6 +495,16 @@
           "name": "gate_order",
           "dtype": "str",
           "value": "ifjo"
+        },
+        {
+          "name": "logical_input_size",
+          "dtype": "int",
+          "value": null
+        },
+        {
+          "name": "logical_hidden_size",
+          "dtype": "int",
+          "value": null
         }
       ]
     }

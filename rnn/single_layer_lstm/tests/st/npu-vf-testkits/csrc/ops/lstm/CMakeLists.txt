@@ -10,17 +10,31 @@ if(NOT EXISTS ${SLL_ROOT}/op_kernel/arch35/single_layer_lstm.cpp)
     message(FATAL_ERROR "No SingleLayerLstm kernel under ${SLL_ROOT} -- has the testkit been moved?")
 endif()
 
+if(NPU_VF_FORWARD_BACKEND STREQUAL "aclnn")
+    # Only the C public ABI crosses from Torch's C++ ABI into CANN. Compiling
+    # opdev/l0op into the Torch extension is not valid when their libstdc++ ABIs
+    # differ. The candidate ACLNN DSO is built independently against CANN.
+    set(ALL_PLUGIN_SRCS
+        ${CMAKE_CURRENT_SOURCE_DIR}/op_plugin/lstm_aclnn.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/op_plugin/lstm_aclnn_register.cpp
+        CACHE INTERNAL "All plugin source files" FORCE)
+    return()
+endif()
+
 # bisheng: only our launchers. Each #includes the operator's kernel after defining DTYPE_W, the
 # renamed entry symbol and the two tiling macros the ops build would otherwise generate -- see the
 # comment at the top of op_kernel/lstm_launch.inc. ONE TRANSLATION UNIT PER ELEMENT WIDTH, because
 # the kernel is compiled once per DTYPE_W exactly as the ops packaging does it.
 # Listing single_layer_lstm.cpp here as well would compile it a fourth time, with no DTYPE_W at all.
 set(LSTM_KERNEL_SRCS
-    ${CMAKE_CURRENT_SOURCE_DIR}/op_kernel/lstm_launch_fp32.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/op_kernel/lstm_launch_fp16.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/op_kernel/lstm_launch_bf16.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/op_kernel/lstm_grad_launch.cpp
 )
+if(NOT NPU_VF_FORWARD_L0)
+    list(APPEND LSTM_KERNEL_SRCS
+        ${CMAKE_CURRENT_SOURCE_DIR}/op_kernel/lstm_launch_fp32.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/op_kernel/lstm_launch_fp16.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/op_kernel/lstm_launch_bf16.cpp)
+endif()
 
 # g++: host-side tiling (gert-free, see op_host/lstm_tiling.cpp) and the torch binding.
 set(LSTM_PLUGIN_SRCS
@@ -28,6 +42,14 @@ set(LSTM_PLUGIN_SRCS
     ${CMAKE_CURRENT_SOURCE_DIR}/op_host/lstm_grad_tiling.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/op_plugin/lstm_plugin.cpp
 )
+if(NPU_VF_FORWARD_L0)
+    list(APPEND LSTM_PLUGIN_SRCS
+        ${CMAKE_CURRENT_SOURCE_DIR}/op_plugin/lstm_l0.cpp
+        ${SLL_ROOT}/op_api/single_layer_lstm.cpp)
+endif()
+if(NPU_VF_FORWARD_BACKEND STREQUAL "aclnn")
+    list(APPEND LSTM_PLUGIN_SRCS ${CMAKE_CURRENT_SOURCE_DIR}/op_plugin/lstm_aclnn.cpp)
+endif()
 
 register_direct_launch_op(
     "${LSTM_KERNEL_SRCS}"

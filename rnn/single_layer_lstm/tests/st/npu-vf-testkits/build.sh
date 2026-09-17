@@ -49,6 +49,7 @@ print(torch.npu.get_device_name(0))
 }
 
 SOC_VERSION=""
+FORWARD_BACKEND="aclnn"
 INSTALL=false
 while [[ $# -gt 0 ]]; do
     case $1 in
@@ -60,8 +61,13 @@ while [[ $# -gt 0 ]]; do
             INSTALL=true
             shift
             ;;
-        *)
+        --backend=*)
+            FORWARD_BACKEND="${1#*=}"
             shift
+            ;;
+        *)
+            echo "[ERROR] Unknown argument: $1"
+            exit 2
             ;;
     esac
 done
@@ -76,9 +82,15 @@ if [ -z "${SOC_VERSION}" ]; then
     echo "[INFO] Auto-detected SoC: ${SOC_VERSION}"
 fi
 export NPU_ARCH="${SOC_VERSION}"
+case "${FORWARD_BACKEND}" in
+    aclnn|l0op|raw_diagnostic) ;;
+    *) echo "[ERROR] Unknown backend: ${FORWARD_BACKEND}"; exit 2 ;;
+esac
+export NPU_VF_FORWARD_BACKEND="${FORWARD_BACKEND}"
 
 echo "=== Building npu_vf_testkits wheel package ==="
 echo "NPU_ARCH: ${NPU_ARCH}"
+echo "NPU_VF_FORWARD_BACKEND: ${NPU_VF_FORWARD_BACKEND}"
 
 # Clean dist directory
 DIST_DIR="${SCRIPT_DIR}/dist"

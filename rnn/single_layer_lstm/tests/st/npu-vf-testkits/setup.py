@@ -21,7 +21,7 @@ from wheel.bdist_wheel import bdist_wheel
 logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
 PACKAGE_NAME = "npu_vf_testkits"
 VERSION = "1.0.0"
-DESCRIPTION = "Direct launch Ascend operators with Python bindings"
+DESCRIPTION = "VF-compatible Ascend ST with a default public ACLNN execution path"
 
 
 class CleanCommand(Command):
@@ -88,19 +88,24 @@ class CMakeBuildCommand(Command):
         Torch_DIR = os.path.join(torch.utils.cmake_prefix_path, "Torch")
         TORCH_NPU_PATH = os.path.dirname(torch_npu.__file__)
         NPU_ARCH = os.environ.get('NPU_ARCH', 'ascend910b')
+        forward_backend = os.environ.get('NPU_VF_FORWARD_BACKEND', 'aclnn')
+        if forward_backend not in ('aclnn', 'l0op', 'raw_diagnostic'):
+            raise ValueError(f'Unknown NPU_VF_FORWARD_BACKEND={forward_backend!r}')
 
         logging.info(f"Torch: {Torch_DIR}")
         logging.info(f"Torch NPU: {TORCH_NPU_PATH}")
         logging.info(f"NPU_ARCH: {NPU_ARCH}")
+        logging.info(f"Forward backend: {forward_backend}")
 
-        build_dir = os.path.join(os.getcwd(), 'build')
+        build_dir = os.path.join(os.getcwd(), 'build', forward_backend)
         subprocess.check_call([
             'cmake', '-S', os.getcwd(), '-B', build_dir,
             '-DCMAKE_BUILD_TYPE=Release',
             f'-DTorch_DIR={Torch_DIR}',
             f'-DTORCH_NPU_PATH={TORCH_NPU_PATH}',
             f'-DPython3_EXECUTABLE={sys.executable}',
-            f'-DNPU_ARCH={NPU_ARCH}'
+            f'-DNPU_ARCH={NPU_ARCH}',
+            f'-DNPU_VF_FORWARD_BACKEND={forward_backend}'
         ])
         subprocess.check_call([
             'cmake', '--build', build_dir,

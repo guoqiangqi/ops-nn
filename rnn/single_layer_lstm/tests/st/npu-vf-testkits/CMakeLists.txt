@@ -33,6 +33,22 @@ include(cmake/torch.cmake)
 include(cmake/torch_npu.cmake)
 include(cmake/func.cmake)
 
+set(NPU_VF_FORWARD_BACKEND "aclnn" CACHE STRING "Forward route: aclnn, l0op, raw_diagnostic")
+set_property(CACHE NPU_VF_FORWARD_BACKEND PROPERTY STRINGS aclnn l0op raw_diagnostic)
+if(NOT NPU_VF_FORWARD_BACKEND MATCHES "^(aclnn|l0op|raw_diagnostic)$")
+    message(FATAL_ERROR "Unknown NPU_VF_FORWARD_BACKEND=${NPU_VF_FORWARD_BACKEND}")
+endif()
+set(NPU_VF_FORWARD_L0 OFF)
+if(NPU_VF_FORWARD_BACKEND STREQUAL "l0op")
+    set(NPU_VF_FORWARD_L0 ON)
+endif()
+if(NPU_VF_FORWARD_BACKEND STREQUAL "aclnn")
+    add_compile_definitions(NPU_VF_FORWARD_ACLNN=1)
+endif()
+if(NPU_VF_FORWARD_L0)
+    add_compile_definitions(NPU_VF_FORWARD_L0=1)
+endif()
+
 # NPU architecture
 set(NPU_ARCH "ascend910b" CACHE STRING "NPU architecture")
 set_property(CACHE NPU_ARCH PROPERTY STRINGS "ascend910b" "ascend910_93" "ascend950")
@@ -62,6 +78,11 @@ set(INCLUDE_DIRECTORIES
     ${TORCH_INCLUDE_DIRS}
     ${TORCH_NPU_INCLUDE_PATH}
     ${ASCEND_INCLUDE_DIRS}
+    ${ASCEND_DIR}/include/aclnn
+    ${SLL_ROOT}/op_api
+    ${SLL_ROOT}/../../common/inc
+    ${SLL_ROOT}/../../common/inc/op_api
+    ${SLL_ROOT}/../dynamic_rnn/op_api
 )
 
 # link directories
@@ -80,6 +101,9 @@ set(LINK_LIBRARIES
     tiling_api
     runtime
 )
+if(NOT NPU_VF_FORWARD_BACKEND STREQUAL "raw_diagnostic")
+    list(APPEND LINK_LIBRARIES nnopbase dl)
+endif()
 
 # compile options
 set(COMPILE_OPTIONS
@@ -119,8 +143,12 @@ set(KERNEL_COMPILE_FLAGS "--npu-arch=${BISHENG_NPU_ARCH} -xasc")
 set_source_files_properties(${ALL_KERNEL_SRCS} PROPERTIES LANGUAGE CXX COMPILE_FLAGS "${KERNEL_COMPILE_FLAGS}")
 
 set(KERNEL_TARGET all_kernels_obj)
+set(KERNEL_OBJECTS "")
+if(ALL_KERNEL_SRCS)
 add_library(${KERNEL_TARGET} OBJECT ${ALL_KERNEL_SRCS})
 target_include_directories(${KERNEL_TARGET} PRIVATE ${ALL_KERNEL_INCLUDE_DIRS} ${INCLUDE_DIRECTORIES})
+set(KERNEL_OBJECTS $<TARGET_OBJECTS:${KERNEL_TARGET}>)
+endif()
 
 set(CMAKE_C_COMPILER ${_SAVED_CMAKE_C_COMPILER})
 set(CMAKE_CXX_COMPILER ${_SAVED_CMAKE_CXX_COMPILER})
@@ -137,7 +165,7 @@ target_include_directories(${PLUGIN_TARGET} PRIVATE ${ALL_PLUGIN_INCLUDE_DIRS} $
 set(EXTENSION_CPP ${CMAKE_CURRENT_SOURCE_DIR}/csrc/extension.cpp)
 add_library(_C SHARED
     ${EXTENSION_CPP}
-    $<TARGET_OBJECTS:${KERNEL_TARGET}>
+    ${KERNEL_OBJECTS}
     $<TARGET_OBJECTS:${PLUGIN_TARGET}>
 )
 set_target_properties(_C PROPERTIES

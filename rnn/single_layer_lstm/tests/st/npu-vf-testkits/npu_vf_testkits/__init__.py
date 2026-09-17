@@ -19,7 +19,7 @@ Two entry points, same argument list as aten's `lstm.input`:
 
 Both **dispatch on the device of `input`**: on the NPU they run this operator, anywhere else they
 run `torch._VF.lstm`. That is what makes one CSV row runnable on three legs -- here on Ascend 950,
-at float64 on a CPU as golden, at float32 on the competitor's hardware -- with no per-leg
+at float64 on a CPU as golden, at the case dtype on CUDA -- with no per-leg
 bookkeeping anywhere in the harness. The golden and competitor legs therefore execute PyTorch's own
 LSTM, not a transcription of it that is only supposed to be equivalent.
 
@@ -27,9 +27,11 @@ Because of that dispatch, this module must import on a box that has no NPU at al
 `TORCH_LIBRARY` registrations and links against torch_npu, so it is loaded lazily, on the first call
 that actually reaches the NPU branch.
 
-This is a test handle, not a shipping path. Users reach the operator through `torch.nn.LSTM`, which
-goes `_VF.lstm` -> op-plugin -> `aclnnLSTM`; none of that is exercised here. What is exercised is the
-kernel itself and the layer stacking around it.
+The default NPU build calls the explicitly selected candidate `aclnnLSTM` library, including its
+parameter checks and layer dispatch to l0op and the packaged kernel. It does not exercise the
+upstream op-plugin dispatch. Explicit `l0op` and `raw_diagnostic` builds isolate lower layers;
+their results must never be counted as public ACLNN coverage. The default ACLNN path is currently
+forward-only and refuses reachable autograd; lstm_train requires a diagnostic backend.
 """
 
 __version__ = "1.1.0"

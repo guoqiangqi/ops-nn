@@ -35,6 +35,7 @@
 #include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
 #include "opdev/framework_op.h"
+#include "lstm_ascend950.h"
 
 using namespace op;
 namespace {
@@ -326,6 +327,11 @@ static aclnnStatus ProcessViewCopy(std::tuple<const aclTensor*, const aclTensor*
                                    const char* direction, aclOpExecutor* executor)
 {
     auto paramsNumSingleLayer = bidirectional == true ? 2 : 1;
+    CHECK_RET(std::get<0>(layerResult) != nullptr && std::get<1>(layerResult) != nullptr &&
+                  std::get<2>(layerResult) != nullptr && std::get<3>(layerResult) != nullptr &&
+                  std::get<4>(layerResult) != nullptr && std::get<5>(layerResult) != nullptr &&
+                  std::get<6>(layerResult) != nullptr && std::get<7>(layerResult) != nullptr,
+              ACLNN_ERR_INNER_NULLPTR);
     auto directionStart = strcmp(direction, "UNIDIRECTIONAL") == 0 ? 0 : 1;
     auto viewCopyResultI = l0op::ViewCopy(std::get<1>(layerResult),
                                           (*iOut)[paramsNumSingleLayer * numLayers + directionStart], executor);
@@ -358,6 +364,8 @@ static aclnnStatus ProcessOutputHC(std::tuple<const aclTensor*, const aclTensor*
                                    std::vector<const aclTensor*>& hyVector, std::vector<const aclTensor*>& cyVector,
                                    const char* direction, aclOpExecutor* executor)
 {
+    CHECK_RET(std::get<0>(layerResult) != nullptr && std::get<5>(layerResult) != nullptr &&
+                  std::get<6>(layerResult) != nullptr, ACLNN_ERR_INNER_NULLPTR);
     int64_t numStep = std::get<0>(layerResult)->GetViewShape().GetDim(0);
     int64_t batch = std::get<0>(layerResult)->GetViewShape().GetDim(1);
     int64_t hidden = std::get<0>(layerResult)->GetViewShape().GetDim(2);
@@ -367,11 +375,14 @@ static aclnnStatus ProcessOutputHC(std::tuple<const aclTensor*, const aclTensor*
     aclIntArray* offsets = executor->AllocIntArray(offsetData, 3);
     const int64_t sizeData[] = {1, batch, hidden};
     aclIntArray* size = executor->AllocIntArray(sizeData, 3);
+    CHECK_RET(offsets != nullptr && size != nullptr && numStep > 0, ACLNN_ERR_INNER_NULLPTR);
 
     auto thOutput = l0op::Slice(std::get<5>(layerResult), offsets, size, executor);
+    CHECK_RET(thOutput != nullptr, ACLNN_ERR_INNER_NULLPTR);
     hyVector.emplace_back(thOutput);
 
     auto tcOutput = l0op::Slice(std::get<6>(layerResult), offsets, size, executor);
+    CHECK_RET(tcOutput != nullptr, ACLNN_ERR_INNER_NULLPTR);
     cyVector.emplace_back(tcOutput);
 
     return ACLNN_SUCCESS;
@@ -406,7 +417,11 @@ static inline bool CheckDtypeValid(const aclTensor* input, const aclTensorList* 
                                    const aclTensorList* oOut, const aclTensorList* hOut, const aclTensorList* cOut,
                                    const aclTensorList* tanhCOut)
 {
-    OP_CHECK_DTYPE_NOT_SUPPORT(input, DTYPE_SUPPORT_LIST, return false);
+    // Dense A5 alone adds BF16; packed mode and other SoCs keep the shared list.
+    if (!(GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 &&
+          input->GetDataType() == DataType::DT_BF16)) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(input, DTYPE_SUPPORT_LIST, return false);
+    }
     auto data_type = input->GetDataType();
 
     for (uint64_t i = 0; i < params->Size(); i++) {
@@ -708,10 +723,28 @@ static aclnnStatus CheckParams(const aclTensor* input, const aclTensorList* para
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(input, params, train, output, hy, cy, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut),
               ACLNN_ERR_PARAM_NULLPTR);
+    // A list object can be non-null while a member is null. Check members
+    // before dtype/shape validation dereferences them.
+    for (uint64_t i = 0; i < params->Size(); ++i) {
+        OP_CHECK_NULL((*params)[i], return ACLNN_ERR_PARAM_NULLPTR);
+    }
+    if (hx != nullptr) {
+        for (uint64_t i = 0; i < hx->Size(); ++i) {
+            OP_CHECK_NULL((*hx)[i], return ACLNN_ERR_PARAM_NULLPTR);
+        }
+    }
+    if (train) {
+        for (const auto* list : {iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut}) {
+            for (uint64_t i = 0; i < list->Size(); ++i) {
+                OP_CHECK_NULL((*list)[i], return ACLNN_ERR_PARAM_NULLPTR);
+            }
+        }
+    }
 
     OP_CHECK(
-        numLayers > 0,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "numLayers should be a positive integer, but %lld was obtained.", numLayers),
+        numLayers > 0 && numLayers <= std::numeric_limits<int64_t>::max() / 8,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "numLayers must be positive with representable parameter count, got %lld.",
+                numLayers),
         return ACLNN_ERR_PARAM_INVALID);
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
     CHECK_RET(CheckDtypeValid(input, params, hx, train, output, hy, cy, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut),
@@ -1134,9 +1167,11 @@ static aclnnStatus ProcessViewCopyOutputHC(std::vector<const aclTensor*>& hOut, 
                                            aclTensor* hy, aclTensor* cy, aclOpExecutor* executor)
 {
     auto outputHConcat = SplitToConcat(hOut, 0, executor);
+    CHECK_RET(outputHConcat != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto viewCopyResultOutputH = l0op::ViewCopy(outputHConcat, hy, executor);
     CHECK_RET(viewCopyResultOutputH != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto outputCConcat = SplitToConcat(cOut, 0, executor);
+    CHECK_RET(outputCConcat != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto viewCopyResultOutputC = l0op::ViewCopy(outputCConcat, cy, executor);
     CHECK_RET(viewCopyResultOutputC != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
@@ -1446,9 +1481,11 @@ const aclTensor* ProcessTrainLayerForward(aclOpExecutor* executor, const op::Sha
                                                    fOutForward, oOutForward, hOutForward, cOutForward, tanhCOutForward,
                                                    "UNIDIRECTIONAL", bidirectional, train, layerIdx, hasBias, executor);
 
-    ProcessViewCopy(layerResultForward, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut, layerIdx, bidirectional,
-                    "UNIDIRECTIONAL", executor);
-    ProcessOutputHC(layerResultForward, hyVector, cyVector, "UNIDIRECTIONAL", executor);
+    CHECK_RET(std::get<0>(layerResultForward) != nullptr, nullptr);
+    CHECK_RET(ProcessViewCopy(layerResultForward, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut, layerIdx,
+                             bidirectional, "UNIDIRECTIONAL", executor) == ACLNN_SUCCESS, nullptr);
+    CHECK_RET(ProcessOutputHC(layerResultForward, hyVector, cyVector, "UNIDIRECTIONAL", executor) == ACLNN_SUCCESS,
+              nullptr);
     return std::get<0>(layerResultForward);
 }
 
@@ -1480,14 +1517,18 @@ const aclTensor* ProcessTrainLayerBackward(
         curInput, params, hx, yOutBackward, iOutBackward, jOutBackward, fOutBackward, oOutBackward, hOutBackward,
         cOutBackward, tanhCOutBackward, "REDIRECTIONAL", bidirectional, train, layerIdx, hasBias, executor);
     // ConcatInput
+    CHECK_RET(std::get<0>(layerResultBackward) != nullptr && forwardY != nullptr, nullptr);
     op::FVector<const aclTensor*> inputConcat;
     inputConcat.emplace_back(forwardY);
     inputConcat.emplace_back(std::get<0>(layerResultBackward));
     auto tensorListInput = executor->AllocTensorList(inputConcat.data(), inputConcat.size());
+    CHECK_RET(tensorListInput != nullptr, nullptr);
     auto newInput = l0op::ConcatD(tensorListInput, FEATURE_DIM, executor);
-    ProcessViewCopy(layerResultBackward, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut, layerIdx, bidirectional,
-                    "REDIRECTIONAL", executor);
-    ProcessOutputHC(layerResultBackward, hyVector, cyVector, "REDIRECTIONAL", executor);
+    CHECK_RET(newInput != nullptr, nullptr);
+    CHECK_RET(ProcessViewCopy(layerResultBackward, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut, layerIdx,
+                             bidirectional, "REDIRECTIONAL", executor) == ACLNN_SUCCESS, nullptr);
+    CHECK_RET(ProcessOutputHC(layerResultBackward, hyVector, cyVector, "REDIRECTIONAL", executor) == ACLNN_SUCCESS,
+              nullptr);
     return newInput;
 }
 
@@ -1509,7 +1550,9 @@ const aclTensor* ProcessInferLayerForward(aclOpExecutor* executor, const op::Sha
     auto layerResultForward = LstmSingleLayerDirec(curInput, params, hx, yOutForward, iOutForward, jOutForward,
                                                    fOutForward, oOutForward, hOutForward, cOutForward, tanhCOutForward,
                                                    "UNIDIRECTIONAL", bidirectional, train, layerIdx, hasBias, executor);
-    ProcessOutputHC(layerResultForward, hyVector, cyVector, "UNIDIRECTIONAL", executor);
+    CHECK_RET(std::get<0>(layerResultForward) != nullptr, nullptr);
+    CHECK_RET(ProcessOutputHC(layerResultForward, hyVector, cyVector, "UNIDIRECTIONAL", executor) == ACLNN_SUCCESS,
+              nullptr);
     return std::get<0>(layerResultForward);
 }
 
@@ -1532,12 +1575,16 @@ const aclTensor* ProcessInferLayerBackward(aclOpExecutor* executor, const op::Sh
         curInput, params, hx, yOutBackward, iOutBackward, jOutBackward, fOutBackward, oOutBackward, hOutBackward,
         cOutBackward, tanhCOutBackward, "REDIRECTIONAL", bidirectional, train, layerIdx, hasBias, executor);
     // ConcatInput
+    CHECK_RET(std::get<0>(layerResultBackward) != nullptr && forwardY != nullptr, nullptr);
     op::FVector<const aclTensor*> inputConcat;
     inputConcat.emplace_back(forwardY);
     inputConcat.emplace_back(std::get<0>(layerResultBackward));
     auto tensorListInput = executor->AllocTensorList(inputConcat.data(), inputConcat.size());
+    CHECK_RET(tensorListInput != nullptr, nullptr);
     auto newInput = l0op::ConcatD(tensorListInput, FEATURE_DIM, executor);
-    ProcessOutputHC(layerResultBackward, hyVector, cyVector, "REDIRECTIONAL", executor);
+    CHECK_RET(newInput != nullptr, nullptr);
+    CHECK_RET(ProcessOutputHC(layerResultBackward, hyVector, cyVector, "REDIRECTIONAL", executor) == ACLNN_SUCCESS,
+              nullptr);
     return newInput;
 }
 
@@ -1546,6 +1593,7 @@ bool PrepareLstmWorkspaceInputs(const aclTensor* input, const aclTensorList* par
                                 LstmWorkspacePrepared& prepared)
 {
     auto inputContiguous = l0op::Contiguous(input, executor);
+    CHECK_RET(inputContiguous != nullptr, false);
     prepared.paramsContiguous = ProcessInputContiguous(params, executor);
     if (prepared.paramsContiguous == nullptr) {
         return false;
@@ -1561,7 +1609,9 @@ bool PrepareLstmWorkspaceInputs(const aclTensor* input, const aclTensorList* par
     if (batchFirst == true) {
         std::vector<int64_t> perm = {1, 0, 2};
         auto valuePerm = executor->AllocIntArray(perm.data(), 3);
+        CHECK_RET(valuePerm != nullptr, false);
         curInput = l0op::Transpose(inputContiguous, valuePerm, executor);
+        CHECK_RET(curInput != nullptr, false);
     }
     int64_t hiddenSize = output->GetViewShape().GetDim(2);
     hiddenSize = bidirectional == true ? hiddenSize / BIDIRECTIONAL_NUM : hiddenSize;
@@ -1582,22 +1632,25 @@ aclnnStatus ProcessTrainLayers(aclOpExecutor* executor, const op::Shape& outShap
         const aclTensor* layerInput = curInput;
         curInput = ProcessTrainLayerForward(executor, outShape, dtype, layerInput, params, hx, iOut, jOut, fOut, oOut,
                                             hOut, cOut, tanhCOut, i, bidirectional, train, hasBias, hyVector, cyVector);
+        CHECK_RET(curInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
         if (bidirectional == true) {
             curInput = ProcessTrainLayerBackward(executor, outShape, dtype, layerInput, params, hx, curInput, iOut,
                                                  jOut, fOut, oOut, hOut, cOut, tanhCOut, i, bidirectional, train,
                                                  hasBias, hyVector, cyVector);
+            CHECK_RET(curInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
     }
     auto outputY = curInput;
     if (batchFirst) {
         std::vector<int64_t> perm = {1, 0, 2};
         auto valuePerm = executor->AllocIntArray(perm.data(), 3);
+        CHECK_RET(valuePerm != nullptr, ACLNN_ERR_INNER_NULLPTR);
         outputY = l0op::Transpose(curInput, valuePerm, executor);
+        CHECK_RET(outputY != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     auto viewCopyResultInput = l0op::ViewCopy(outputY, output, executor);
     CHECK_RET(viewCopyResultInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    ProcessViewCopyOutputHC(hyVector, cyVector, hy, cy, executor);
-    return ACLNN_SUCCESS;
+    return ProcessViewCopyOutputHC(hyVector, cyVector, hy, cy, executor);
 }
 
 aclnnStatus AllocInferBackwardTensors(aclOpExecutor* executor, const op::Shape& outShape, ge::DataType dtype,
@@ -1651,22 +1704,25 @@ aclnnStatus ProcessInferLayers(aclOpExecutor* executor, const op::Shape& outShap
         curInput = ProcessInferLayerForward(executor, outShape, dtype, layerInput, params, hx, iOutForward, jOutForward,
                                             fOutForward, oOutForward, tanhCOutForward, i, bidirectional, train, hasBias,
                                             hyVector, cyVector);
+        CHECK_RET(curInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
         if (bidirectional == true) {
             curInput = ProcessInferLayerBackward(
                 executor, outShape, dtype, layerInput, params, hx, curInput, iOutBackward, jOutBackward, fOutBackward,
                 oOutBackward, tanhCOutBackward, i, bidirectional, train, hasBias, hyVector, cyVector);
+            CHECK_RET(curInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
     }
     auto outputY = curInput;
     if (batchFirst) {
         std::vector<int64_t> perm = {1, 0, 2};
         auto valuePerm = executor->AllocIntArray(perm.data(), 3);
+        CHECK_RET(valuePerm != nullptr, ACLNN_ERR_INNER_NULLPTR);
         outputY = l0op::Transpose(curInput, valuePerm, executor);
+        CHECK_RET(outputY != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     auto viewCopyResultInput = l0op::ViewCopy(outputY, output, executor);
     CHECK_RET(viewCopyResultInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    ProcessViewCopyOutputHC(hyVector, cyVector, hy, cy, executor);
-    return ACLNN_SUCCESS;
+    return ProcessViewCopyOutputHC(hyVector, cyVector, hy, cy, executor);
 }
 
 aclnnStatus aclnnLSTMGetWorkspaceSize(const aclTensor* input, const aclTensorList* params, const aclTensorList* hx,
@@ -1696,6 +1752,20 @@ aclnnStatus aclnnLSTMGetWorkspaceSize(const aclTensor* input, const aclTensorLis
     auto ret = CheckParams(input, params, hx, hasBias, numLayers, train, bidirectional, batchFirst, output, hy, cy,
                            iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    // Before IsEmpty(): I=0 still has a nonempty recurrent result. All padding
+    // and conversion belongs to this production API, never to the test caller.
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
+        const lstm_ascend950::DenseInputs inputs = {
+            input, params, hx, numLayers, hasBias, train, bidirectional, batchFirst, dropout};
+        const lstm_ascend950::DenseOutputs outputs = {
+            output, hy, cy, {iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut}};
+        ret = lstm_ascend950::BuildAscend950Lstm(inputs, outputs, uniqueExecutor.get());
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
 
     // 空tensor处理
     if (input->IsEmpty()) {

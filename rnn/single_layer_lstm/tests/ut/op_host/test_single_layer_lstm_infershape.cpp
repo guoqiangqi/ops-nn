@@ -16,6 +16,8 @@
 #include <iostream>
 #include <gtest/gtest.h>
 #include "infershape_case_executor.h"
+#include "infer_datatype_context_faker.h"
+#include "op_impl_registry.h"
 
 namespace {
 constexpr int64_t T = 8;
@@ -31,6 +33,52 @@ protected:
 
     static void TearDownTestCase() { std::cout << "SingleLayerLstmInfershape TearDown" << std::endl; }
 };
+
+namespace {
+void CheckOutputDataTypes(ge::DataType weightType)
+{
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("SingleLayerLstm");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->infer_datatype, nullptr);
+    ge::DataType fp32 = ge::DT_FLOAT;
+    ge::DataType outputs[8] = {ge::DT_UNDEFINED, ge::DT_UNDEFINED, ge::DT_UNDEFINED, ge::DT_UNDEFINED,
+                               ge::DT_UNDEFINED, ge::DT_UNDEFINED, ge::DT_UNDEFINED, ge::DT_UNDEFINED};
+    auto holder = gert::InferDataTypeContextFaker()
+                      .IrInputNum(5)
+                      .NodeIoNum(5, 8)
+                      .NodeInputTd(0, fp32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, weightType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, fp32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, weightType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, weightType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputDataTypes({&fp32, &weightType, &fp32, &weightType, &weightType})
+                      .OutputDataTypes({&outputs[0], &outputs[1], &outputs[2], &outputs[3],
+                                        &outputs[4], &outputs[5], &outputs[6], &outputs[7]})
+                      .Build();
+    auto* context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(impl->infer_datatype(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), weightType);
+    for (size_t k = 1; k < 8; ++k) {
+        EXPECT_EQ(context->GetOutputDataType(k), ge::DT_FLOAT) << "saved output index " << k;
+    }
+}
+} // namespace
+
+TEST_F(SingleLayerLstmInfershape, single_layer_lstm_inferdtype_fp32)
+{
+    CheckOutputDataTypes(ge::DT_FLOAT);
+}
+
+TEST_F(SingleLayerLstmInfershape, single_layer_lstm_inferdtype_fp16_y_fp32_saved)
+{
+    CheckOutputDataTypes(ge::DT_FLOAT16);
+}
+
+TEST_F(SingleLayerLstmInfershape, single_layer_lstm_inferdtype_bf16_y_fp32_saved)
+{
+    CheckOutputDataTypes(ge::DT_BF16);
+}
 
 /* All eight outputs are [T, B, H]. H is read off init_h, not divided out of w's second dimension:
  * inferring it from w would make the same number arrive from two directions, and one of them could be

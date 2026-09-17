@@ -15,6 +15,7 @@
 #ifndef OP_API_INC_LEVEL0_OP_SINGLE_LAYER_LSTM_H_
 #define OP_API_INC_LEVEL0_OP_SINGLE_LAYER_LSTM_H_
 
+#include <cstdint>
 #include "opdev/op_executor.h"
 
 namespace l0op {
@@ -45,13 +46,15 @@ bool SingleLayerLstmSupports(const aclTensor* x, const aclTensor* initH, const c
  * y, outputH, outputC, i, j, f, o, tanhc -- each [T, B, H].
  *
  * `direction` is passed through so a future reverse-direction kernel can be selected here without
- * changing the caller; the current kernel refuses anything but "UNIDIRECTIONAL" in tiling. */
+ * changing the caller; the current kernel refuses anything but "UNIDIRECTIONAL" in tiling.
+ * The optional logical extents describe zero-padded storage; -1 uses its physical extent.
+ * Explicit values must satisfy 0 <= logicalInputSize <= I and 0 < logicalHiddenSize <= H. */
 const std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*,
                  const aclTensor*, const aclTensor*, const aclTensor*>
 SingleLayerLstm(const aclTensor* x, const aclTensor* w, const aclTensor* b, const aclTensor* initH, const aclTensor* initC,
      const aclTensor* seqLengthOptional, const char* direction, const char* gateOrder, aclTensor* yOut,
      aclTensor* outputHOut, aclTensor* outputCOut, aclTensor* iOut, aclTensor* jOut, aclTensor* fOut, aclTensor* oOut,
-     aclTensor* tanhcOut, aclOpExecutor* executor);
+     aclTensor* tanhcOut, aclOpExecutor* executor, int64_t logicalInputSize = -1, int64_t logicalHiddenSize = -1);
 
 } // namespace l0op
 
