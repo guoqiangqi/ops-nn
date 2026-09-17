@@ -1215,6 +1215,27 @@ __aicore__ inline void CopyInPaddedRows(const GlobalTensor<T>& input, const Loca
         SwigluGroupQuant::CopyIn(input, local, rows, validCols, static_cast<uint32_t>(sourceGap));
         return;
     }
+    // Tail tile: zero the whole buffer first, then overwrite [0, validCols) of each
+    // row with a single strided DMA. The row padding past validCols stays zero.
+    const int64_t localGapBytes = static_cast<int64_t>(localStride - validCols) * static_cast<int64_t>(sizeof(T));
+    const int64_t blockLenBytes = static_cast<int64_t>(validCols) * static_cast<int64_t>(sizeof(T));
+    const bool stridedDma = sourceGap >= 0 && sourceGap <= 0xFFFFFFFFU / sizeof(T) && localGapBytes % 32 == 0 &&
+                            blockLenBytes % 32 == 0 && localGapBytes / 32 <= 0xFFFFFFFFLL;
+    if (stridedDma) {
+        Duplicate<T>(local, static_cast<T>(0), rows * localStride);
+        const event_t vToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+        SetFlag<HardEvent::V_MTE2>(vToMte2);
+        WaitFlag<HardEvent::V_MTE2>(vToMte2);
+        DataCopyExtParams copyParams;
+        copyParams.blockCount = rows;
+        copyParams.blockLen = static_cast<uint32_t>(blockLenBytes);
+        copyParams.srcStride = static_cast<uint32_t>(static_cast<int64_t>(sourceGap) * sizeof(T));
+        copyParams.dstStride = static_cast<uint32_t>(localGapBytes / 32);
+        copyParams.rsv = 0;
+        DataCopyPadExtParams<T> padParams = {false, 0, 0, static_cast<T>(0)};
+        DataCopyPad(local, input, copyParams, padParams);
+        return;
+    }
     if (validCols < storageCols) {
         Duplicate<T>(local, static_cast<T>(0), rows * localStride);
         const event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
