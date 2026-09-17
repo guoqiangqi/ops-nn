@@ -16,9 +16,10 @@
  *       on arch35 (Ascend 950) — Reduction 范式 Tuple Reduce 变体
  *       (N_REDUCES = 2: 0 = res_gamma→pd_gamma, 1 = res_beta→pd_beta).
  *
- * 实现口径: kernel 实现约定 1 入口代码（template<bool isGroup,
- * bool isEmptyTensor> 三路 if constexpr 编译期分发）+ kernel 入口骨架约定
- * 「kernel 入口骨架」+ reduction 范式入口约束 1 约束：
+ * 实现口径: kernel 共享流程 1 入口代码（template<bool isGroup,
+ * bool isEmptyTensor> 三路 if constexpr 编译期分发）+ kernel 入口骨架
+ * + reduction 范式入口规则 1 约束：
+ * 注：注释中的 N.N 编号为各文件内部分段/流程编号（对应代码分段注释与函数名），不指向任何仓外文档。
  *   - REGISTER_NONE_TILING + 各分支 GET_TILING_DATA_WITH_STRUCT（双 struct：
  *     Base/Group 用 INTrainingUpdateGradGammaBetaTilingData，Empty 用
  *     INTrainingUpdateGradGammaBetaEmptyTilingData）；
@@ -65,7 +66,7 @@ __global__ __aicore__ void in_training_update_grad_gamma_beta(GM_ADDR res_gamma,
         NsINTrainingUpdateGradGammaBeta::INTrainingUpdateGradGammaBetaBaseKernel<DTYPE_RES_GAMMA> op;
         op.Init(res_gamma, res_beta, pd_gamma, pd_beta, &tilingData, &pipe);
         for (int processIdx = 0; processIdx < N_REDUCES; processIdx++) {
-            op.Process(processIdx); // 跨过程 WAR：全局首轮/末轮跳 flag 规则见 kernel 实现约定 9.2
+            op.Process(processIdx); // 跨过程 WAR：全局首轮/末轮跳 flag 规则见 kernel 共享流程 9.2
         }
     }
 }

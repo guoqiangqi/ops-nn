@@ -184,7 +184,10 @@ int main(int argc, char* argv[])
     }
 
     std::string file_path = "./dump";
-    aclgrphDumpGraph(graph, file_path.c_str(), file_path.length());
+    ret = aclgrphDumpGraph(graph, file_path.c_str(), file_path.length());
+    if (ret != SUCCESS) {
+        printf("%s - ERROR - [XIR]: Dump graph failed\n", GetTime().c_str());
+    }
 
     std::vector<ge::Tensor> output;
     ret = session->RunGraph(graph_id, input, output);

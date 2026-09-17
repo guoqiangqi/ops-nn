@@ -65,7 +65,7 @@ public:
     {
         // —— Input 声明：ParamType + DataType（fp32 × 5 format 组合列展开）+ Format + UnknownShapeFormat，所有 IO 等长
         // —— 组合列 i 语义：(dtype=DT_FLOAT, format=Format[i])；同一次调用的两输入/两输出取同一列（同 format）。 列 0-3
-        // = 四公有格式（公开契约，公开接口契约「数据 Format 支持」）。 列 4 = FORMAT_ND：aclnn individual-executor
+        // = 四公有格式（公开契约，四公有格式 NCHW/NHWC/NCDHW/NDHWC）。 列 4 = FORMAT_ND：aclnn individual-executor
         // 通路补列（非新增公开契约语义）。根因：AscendC kernel 构建（ascendc_bin_param_build.py）对全部 IO 硬编码
         // format_match_mode=FormatAgnostic → 部署 binary_info_config.json formatMode=static_nd_agnostic → aclnn
         // 执行器把请求 format 归一化为 ND 做 参数校验/二进制匹配（实测 DFX: AddInput format=NCHW 而 dynamic

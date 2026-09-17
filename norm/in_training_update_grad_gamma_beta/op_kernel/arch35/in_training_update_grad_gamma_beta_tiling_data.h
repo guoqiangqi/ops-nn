@@ -17,12 +17,13 @@
  *       (op/op_host/arch35/in_training_update_grad_gamma_beta_tiling_arch35.cpp)
  *       and the device kernel entry (op/op_kernel/in_training_update_grad_gamma_beta_apt.cpp).
  *
- * 实现口径: tiling data 结构定义 1 — reduction 范式双 struct 布局：
+ * 实现口径: tiling data 结构 1 — reduction 范式双 struct 布局：
+ * 注：注释中的 N.N 编号为各文件内部分段/流程编号（对应代码分段注释与函数名），不指向任何仓外文档。
  *   - 1.1 Generic struct `INTrainingUpdateGradGammaBetaTilingData`
- *     (Base / Group 模板共用；字段逐条对应 tiling data 结构定义 1.1，不增不删)
+ *     (Base / Group 模板共用；字段逐条对应 tiling data 结构 1.1，不增不删)
  *   - 1.2 Empty struct `INTrainingUpdateGradGammaBetaEmptyTilingData`
  *     (Empty 模板独立 7 字段布局，不复用 Generic struct)
- *   - `MAX_PATTERN_RANK = 3` 无前缀直接定义于本文件（tiling data 结构定义 1：
+ *   - `MAX_PATTERN_RANK = 3` 无前缀直接定义于本文件（tiling data 结构 1：
  *     归约轴固定 dim0 → rseg=1 → 合轴后最坏 A 结尾 2×rseg+1 = 3）
  *
  * Tuple Reduce 范式: 两路归约（res_gamma→pd_gamma /
@@ -32,7 +33,7 @@
  * Memory layout note: both structs are trivially copyable (no pointers, no
  * virtual methods) so they can be serialised into the raw tiling-data buffer
  * passed from host to device.  Field order/types MUST stay identical to
- * tiling data 结构定义 1 (the TilingUT pins this exact binary layout).
+ * tiling data 结构 1 (the TilingUT pins this exact binary layout).
  *
  * Operator name variants:
  *   - Operator type: INTrainingUpdateGradGammaBeta   (package-wide op type and struct prefix)
@@ -46,13 +47,13 @@
 
 #include <cstdint>
 
-// 合轴后 pattern 最大轴数（tiling data 结构定义 1 推导：归约轴固定 dim0 → rseg=1，
+// 合轴后 pattern 最大轴数（tiling data 结构 1 推导：归约轴固定 dim0 → rseg=1，
 // 合轴四步后 A 起头严格交替，最坏以 A 结尾达 2×rseg+1 = 3；本算子实际 pattern
 // 域 AR(axisNum=2, tail-R) / ARA(axisNum=3, tail-A)）
 constexpr int32_t MAX_PATTERN_RANK = 3;
 
 // INTrainingUpdateGradGammaBeta TilingData —— 套用 reduction 范式
-// ReduceGenericTilingData 通用布局（tiling data 结构定义 1.1，Base / Group 共用）。
+// ReduceGenericTilingData 通用布局（tiling data 结构 1.1，Base / Group 共用）。
 // 无算子自定义字段：纯 sum 无后处理系数；Tuple Reduce 双路共用本 struct
 // （同一实例，Process(processIdx) 循环复用，不乘 2）。
 // 字段单位：切分量为「元素数」；coreNum 类字段为「核数」；
@@ -75,7 +76,7 @@ struct INTrainingUpdateGradGammaBetaTilingData {
     int32_t aSplitIdx; // UB 内被切分的 A 轴下标
     int32_t rSplitIdx; // UB 内被切分的 R 轴下标
     int64_t aUbFactor; // valid：A 维实际元素数（可能非 block 对齐，UB 行 stride 由 postBufSize 兜底）；无 padded
-                       // 版（tiling data 结构定义 3）
+                       // 版（tiling data 结构 3）
     int64_t rUbFactor; // valid：R 维实际元素数
     int64_t rUbFactorAlign; // padded：UB 行 stride（tail-R 且 UB 切尾轴且尾轴全载且非对齐时 > rUbFactor，其余相等）
     int64_t innerAProdAlign; // padded：含最内 burst-tail A 的 CeilAlign
@@ -94,7 +95,7 @@ struct INTrainingUpdateGradGammaBetaTilingData {
 };
 
 // INTrainingUpdateGradGammaBeta 空 tensor TilingData —— 范式
-// ReduceEmptyTilingData 独立 7 字段布局（tiling data 结构定义 1.2），不复用
+// ReduceEmptyTilingData 独立 7 字段布局（tiling data 结构 1.2），不复用
 // Base/Group struct（范式产出校验 #3）；EMPTY_A / EMPTY_R 共用，
 // kernel 内按 usedCoreNum 区分（0 → EMPTY_A 全核早退）。
 struct INTrainingUpdateGradGammaBetaEmptyTilingData {

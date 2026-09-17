@@ -17,27 +17,28 @@
  *        0 = res_gamma→pd_gamma, 1 = res_beta→pd_beta) on arch35 (Ascend 950).
  *
  * 实现口径（本文件自洽声明，公式逐条内联；常量不凭记忆）：
- *   - host tiling 实现约定 3.1 platform gate / 3.2 异常值校验 (order:
+ * 注：注释中的 N.N 编号为各文件内部分段/流程编号（对应代码分段注释与函数名），不指向任何仓外文档。
+ *   - host tiling 流程 3.1 platform gate / 3.2 异常值校验 (order:
  *     null → dtype → format → rank → shape 一致性 → 负维) / 3.4 空 tensor
  *     短路 (EMPTY_A > EMPTY_R, 合轴之前) / 3.5 合轴四步 / 4.1–4.3 UB 三步
  *     切分 / 4.5 EMPTY_R 切分 / 5.1–5.3 多核切分 / 6.1–6.4 group 判定与
  *     workspace / 7 填 TilingData + SetTilingKey/SetBlockDim / 8 注册 / 9
  *     整体结构
- *   - tiling data 结构定义 1 (struct 布局) / tiling key 编码定义 1 (TPL 双
+ *   - tiling data 结构 1 (struct 布局) / tiling key 编码 1 (TPL 双
  *     bool 轴位编码: GET_TPL_TILING_KEY(v_isGroup, v_isEmpty) =
  *     v_isGroup | (v_isEmpty << 1), key 集 {0,1,2})
- *   - 分支路由判定 2 (判定顺序: 契约校验 → 空 tensor →
- *     ShouldUseGroup 单值布尔二分) / 各分支实现约定
+ *   - 分支路由 2 (判定顺序: 契约校验 → 空 tensor →
+ *     ShouldUseGroup 单值布尔二分) / 各分支流程
  *     2「具体切分计算」(branch constants 与公式)
  *
- * Tuple Reduce 落实 (host tiling 实现约定 4.6): 两路归约共用同一份 TilingData /
+ * Tuple Reduce 落实 (host tiling 流程 4.6): 两路归约共用同一份 TilingData /
  * UB 切分 / workspace —— 切分只用 res_gamma 的 shape (res_beta 同形由 3.2
  * 前置校验保证), 禁止在任何预算或切分公式中乘 N_REDUCES。
  * =============================================================================
  */
 
 #include "../../op_kernel/arch35/in_training_update_grad_gamma_beta_tiling_data.h"
-// TPL 双 bool 轴声明 + GET_TPL_TILING_KEY 位编码 (tiling key 编码定义 1)
+// TPL 双 bool 轴声明 + GET_TPL_TILING_KEY 位编码 (tiling key 编码 1)
 #include "ascendc/host_api/tiling/template_argument.h"
 
 #include "exe_graph/runtime/tiling_context.h"     // gert::TilingContext
@@ -60,7 +61,7 @@
 namespace optiling {
 
 // ---------------------------------------------------------------------------
-// TPL 双 bool 轴（tiling key 编码定义 1 原文）: isGroup(bit0) / isEmptyTensor(bit1)。
+// TPL 双 bool 轴（tiling key 编码 1 原文）: isGroup(bit0) / isEmptyTensor(bit1)。
 // GET_TPL_TILING_KEY(v_isGroup, v_isEmpty) = v_isGroup | (v_isEmpty << 1)，
 // key 集 {0,1,2}（base×1 + group×1 + empty×1；key=3 设计性空位不实例化）。
 // host 侧仅用于 tilingKey 位编码（kernel 侧 TPL 实例化由 kernel 实现阶段落地）。
@@ -83,7 +84,7 @@ namespace {
 constexpr const char* kOpTypeStr = "INTrainingUpdateGradGammaBeta";
 
 // ---------------------------------------------------------------------------
-// 本地对齐助手（host tiling 实现约定 量纲口径：字节 / 元素统一，无 bits 混算）
+// 本地对齐助手（host tiling 流程 量纲口径：字节 / 元素统一，无 bits 混算）
 // ---------------------------------------------------------------------------
 inline int64_t CeilDiv(int64_t a, int64_t b) { return (a + b - 1) / b; }
 
@@ -113,7 +114,7 @@ inline std::string ShapeToString(const std::vector<int64_t>& shape)
 }
 
 // ---------------------------------------------------------------------------
-// Tiling 中间上下文（host tiling 实现约定 各步骤的载体）
+// Tiling 中间上下文（host tiling 流程 各步骤的载体）
 // ---------------------------------------------------------------------------
 struct INTrainingUpdateGradGammaBetaCtx {
     // 3.1 平台参数（全部经接口获取，严禁写死）
@@ -213,7 +214,7 @@ ge::graphStatus ValidateInputs(gert::TilingContext* context, INTrainingUpdateGra
     }
 
     // ── 2) format：四公有格式 + ND 稠密别名 + 两输入一致（不一致 → shape_mismatch）──
-    // 公开契约格式（NCHW/NHWC/NCDHW/NDHWC，公开接口契约「数据 Format 支持」）在 GE/GEIR
+    // 公开契约格式（NCHW/NHWC/NCDHW/NDHWC，四公有格式 NCHW/NHWC/NCDHW/NDHWC）在 GE/GEIR
     // 图通路直达本层，照旧严格校验。FORMAT_ND 为 aclnn individual-executor 通路的补列
     // （非新增公开契约语义）：AscendC kernel 构建对全部 IO 硬编码 format_match_mode=
     // FormatAgnostic（CANN ascendc_bin_param_build.py）→ 部署 binary_info_config.json
@@ -770,7 +771,7 @@ ge::graphStatus FillAndLogTilingData(gert::TilingContext* context, const INTrain
     td->postBufSize = ctx.postBufSize;
     td->cacheBufUbSize = 16 * 1024;
     // ─── group 模板 ───
-    td->rGroupCnt = ctx.rGroupCnt; // base 不读（tiling data 结构定义 2.1）
+    td->rGroupCnt = ctx.rGroupCnt; // base 不读（tiling data 结构 2.1）
 
     // OP_LOGI 全量打印（TilingData 每字段必须打印；数组拼接为字符串）
     OP_LOGI(context, "INTrainingUpdateGradGammaBeta tiling: axisNum=%d usedCoreNum=%d isGroup=%d", td->axisNum,

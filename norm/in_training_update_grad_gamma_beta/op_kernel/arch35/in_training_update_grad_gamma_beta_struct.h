@@ -15,7 +15,8 @@
  * Role: TilingKey template-parameter (TPL) declarations for
  *       INTrainingUpdateGradGammaBeta on arch35 (Ascend 950).
  *
- * 实现口径: tiling key 编码定义 1 — reduction 范式 TPL 双 bool 轴：
+ * 实现口径: tiling key 编码 1 — reduction 范式 TPL 双 bool 轴：
+ * 注：注释中的 N.N 编号为各文件内部分段/流程编号（对应代码分段注释与函数名），不指向任何仓外文档。
  *   ASCENDC_TPL_ARGS_DECL(isGroup, isEmptyTensor) +
  *   ASCENDC_TPL_SEL 3 块（base `_0` / empty `_2` / group `_1`；key=3 设计性
  *   空位不实例化）。位编码 GET_TPL_TILING_KEY(v_isGroup, v_isEmpty) =

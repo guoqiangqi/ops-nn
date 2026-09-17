@@ -16,17 +16,18 @@
  *       A 方向分核，核间无依赖) on arch35 (Ascend 950).
  *
  * 实现口径（本文件自洽声明）:
- *   - base 分支实现约定 5.1 Init / 5.2 CopyIn /
+ * 注：注释中的 N.N 编号为各文件内部分段/流程编号（对应代码分段注释与函数名），不指向任何仓外文档。
+ *   - base 分支流程 5.1 Init / 5.2 CopyIn /
  *     5.3 Compute（VF 链编排）/ 5.4 CopyOut 三路径 / 5.5 Sync（事件 trace）
- *   - kernel 实现约定 9 跨分支共享 VF 链：9.4 二分缓存树（FindNearestPower2/
+ *   - kernel 共享流程 9 跨分支共享 VF 链：9.4 二分缓存树（FindNearestPower2/
  *     CalLog2/GetCacheID/DoCachingVf）、9.5 R 方向 pad 清零（ClearChunkExtensionVf/
  *     ClearInnerBurstTailPadVf）+ Phase A 合并（MergeTmpBufVf）、9.6 ReduceSum
  *     高阶 API（AR/RA + sharedTmpBuffer + srcInnerPad=true）、9.7 PostElewise
  *     直通、9.2 Tuple Reduce 双路分发（SelectProcessGm）
- *   - 代码 API 形态以范式参考实现 euclidean_norm_base.h 为准（TBuf + 手工
+ *   - 代码 API 形态以仓内范式参考实现 norm/euclidean_norm/op_kernel/arch35/euclidean_norm.h 为准（TBuf + 手工
  *     SetFlag/WaitFlag，不用 TQue；asc_vf_call 启动 SIMD VF）
  *
- * 本算子与范式的差异（base 分支实现约定 5.3 编排说明）：
+ * 本算子与范式的差异（base 分支流程 5.3 编排说明）：
  *   - PreElewise 为空（fp32 全链无扩位 Cast、纯 sum 无前置算）→ CopyIn 直写
  *     preReduceResult / preReduceResultTail（preInBuf 合一，kPhysNodes = 4）；
  *   - BOUNDARY-OVERFLOW FIX v2（supervisor-sanctioned，2026-09-09）：统一 2 幂缩放
@@ -55,7 +56,7 @@
  *     测试域 N ≤ 8192（差三个数量级）；② spec 声明域 [0, 2^63-1) 是 int64 语法域
  *     非数值语义承诺——2^24 个同列 fp32 边界值需 ≥64GB 单列输入，物理不可达；
  *     ③ 数据分布 normal 契约下精确边界值密度趋于 0。Code review S1 (LOW) 据此
- *     处置为文档化假设而非运行期防护（详见 代码检视处置记录）。
+ *     处置为文档化假设而非运行期防护（详见 代码检视处置）。
  *     作用域仅 base 分支 tail-A（RA）；tail-R（AR）与 group 分支数值链不变（套件内
  *     无 AR/group 对抗用例；AR 布局 per-A 计数需横向归约原语，留作后续扩展）。
  *     outBuf 在 r 循环内被 V 写（计数累加），crossing #4 的 MTE3_V Wait 前移到
@@ -82,7 +83,7 @@ namespace NsINTrainingUpdateGradGammaBeta {
 
 using namespace AscendC;
 
-// ─── 跨分支共享常量（kernel 实现约定 9.1 VF 速查表；量纲：字节 / lane）───
+// ─── 跨分支共享常量（kernel 共享流程 9.1 VF 速查表；量纲：字节 / lane）───
 constexpr uint32_t VL_BYTES = Ops::Base::GetVRegSize(); // 256B 寄存器 VL
 constexpr uint32_t REP_F32 = VL_BYTES / sizeof(float);  // = 64（fp32 lane/寄存器）
 constexpr uint16_t REP_F32_U16 = static_cast<uint16_t>(REP_F32);
@@ -101,13 +102,13 @@ constexpr int32_t BLOCK_COUNT_AXIS_IDX = 1;
 constexpr int32_t LOOP1_AXIS_IDX = 2;
 constexpr int32_t LOOP2_AXIS_IDX = 3;
 constexpr int32_t OUTER_LOOP_AXIS_BASE = 4;
-// pad_value（kernel 实现约定 9.5 取值表：reducer = sum → 0）。
+// pad_value（kernel 共享流程 9.5 取值表：reducer = sum → 0）。
 constexpr float K_PAD_CLEAR_VALUE = 0.0f;
-// Tuple Reduce 双路数（kernel 实现约定 9.2：算子级编译期常量，不进 TilingKey/TilingData）。
+// Tuple Reduce 双路数（kernel 共享流程 9.2：算子级编译期常量，不进 TilingKey/TilingData）。
 constexpr int64_t N_REDUCES = 2;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 跨分支共享 VF 链（kernel 实现约定 9；__simd_vf__ C 函数格式，非类成员）
+// 跨分支共享 VF 链（kernel 共享流程 9；__simd_vf__ C 函数格式，非类成员）
 // ─────────────────────────────────────────────────────────────────────────────
 
 // tail-R ExtensionPad 清零：按 A entry 逐行清 [extStart, aStride)，跳过 BurstPad 区间
@@ -206,7 +207,7 @@ __simd_vf__ inline void DoCachingVfImpl(__ubuf__ float* cacheBuf, uint32_t laneN
 }
 
 // PostElewise 直通：cacheBuf 树根 → outBuf（本算子 PostElewiseOp 空 + fp32 无缩位 Cast，
-// kernel 实现约定 9.7 判定 → LoadAlign→StoreAlign 直通；padded 整行处理，CopyOut 按 valid 拷出）
+// kernel 共享流程 9.7 判定 → LoadAlign→StoreAlign 直通；padded 整行处理，CopyOut 按 valid 拷出）
 template <typename DType>
 __simd_vf__ inline void PostElewiseVfImpl(__ubuf__ float* rootPtr, __ubuf__ DType* outPtr, uint32_t laneN,
                                           uint16_t repeatTime)
@@ -226,7 +227,7 @@ __simd_vf__ inline void PostElewiseVfImpl(__ubuf__ float* rootPtr, __ubuf__ DTyp
     }
 }
 
-// UB 轴描述（范式 kernel 本地结构，非框架 API；kernel 实现约定 5.2 / base 分支实现约定 5.2）
+// UB 轴描述（范式 kernel 本地结构，非框架 API；kernel 共享流程 5.2 / base 分支流程 5.2）
 struct UBAxisDesc {
     int32_t gmIdx;     // 原 pattern 轴序号（0..axisNum-1），GM 偏移还原用
     int64_t actualNum; // actual 元素数 → blockLen / blockCount / loopSize
@@ -389,7 +390,7 @@ public:
     __aicore__ inline INTrainingUpdateGradGammaBetaBaseKernel() {}
 
     // Base 初始化：Tuple Reduce 4 GM 指针一次绑定 + 4 TBuf 分配 + pattern/二分树
-    // 派生量预计算 + 4 类 eventID 获取（base 分支实现约定 5.1）。
+    // 派生量预计算 + 4 类 eventID 获取（base 分支流程 5.1）。
     __aicore__ inline void Init(GM_ADDR res_gamma, GM_ADDR res_beta, GM_ADDR pd_gamma, GM_ADDR pd_beta,
                                 const INTrainingUpdateGradGammaBetaTilingData* td, TPipe* pipe);
     // Base 主流程（Tuple Reduce processIdx ∈ {0,1}）：blockIdx→[aLoopStart,aLoopEnd)
@@ -399,7 +400,7 @@ public:
     __aicore__ inline void Process(int64_t processIdx);
 
 protected:
-    // Tuple Reduce GM 源/目标分发（kernel 实现约定 9.2）：0 → res_gamma/pd_gamma，1 → res_beta/pd_beta
+    // Tuple Reduce GM 源/目标分发（kernel 共享流程 9.2）：0 → res_gamma/pd_gamma，1 → res_beta/pd_beta
     __aicore__ inline void SelectProcessGm(int64_t processIdx, GlobalTensor<D_T>& srcGm, GlobalTensor<D_T>& dstGm);
 
     __aicore__ inline void UnravelBlockLoop(int64_t& aLoopStart, int64_t& aLoopEnd);
@@ -443,7 +444,7 @@ protected:
     GlobalTensor<DT> resBetaGm_;
     GlobalTensor<DT> pdGammaGm_;
     GlobalTensor<DT> pdBetaGm_;
-    // ─── UB：kPhysNodes=4，统一 TBuf（kernel 实现约定 9.1 规则 1，不用 TQue；Tuple Reduce 双路复用同一份）───
+    // ─── UB：kPhysNodes=4，统一 TBuf（kernel 共享流程 9.1 规则 1，不用 TQue；Tuple Reduce 双路复用同一份）───
     TBuf<QuePosition::VECCALC>
         preReduceResult_; // preBufSize：CopyIn 直写（PreElewise 空，preInBuf 合一）+ ReduceSum src
     TBuf<QuePosition::VECCALC> preReduceResultTail_; // preBufSize：Phase A 尾块 + ReduceSum sharedTmpBuffer
@@ -452,7 +453,7 @@ protected:
     TPipe* pipe_ = nullptr;
     const INTrainingUpdateGradGammaBetaTilingData* td_ = nullptr;
 
-    // ─── 预计算（范式 base 模板成员；概念映射见 kernel 实现约定 9.4 表）───
+    // ─── 预计算（范式 base 模板成员；概念映射见 kernel 共享流程 9.4 表）───
     bool isTailR_ = false;       // tail 类型：axisNum 奇偶现算（偶→tail-R/AR，奇→tail-A/RA）
     int64_t rSplitChunkCnt_ = 0; // CeilDiv(axisShape[rSplitIdx], rUbFactor)
     int64_t bisectionPos_ = 0;   // P = FindNearestPower2(M)，M = rLoopCntTotal（二分主段长，2 幂）
@@ -469,13 +470,13 @@ protected:
     uint32_t levelStride_ = 0; // CeilAlign(laneA, 8)，laneA = aUbFactor × innerAProdAlign（padded A 维）
     int64_t outStride_[MAX_PATTERN_RANK] = {0}; // 输出 A 轴 dense stride（∏ 更内 A 轴 size）
 
-    // ─── 事件 ID（5.5 trace 结论 4 类；Set/Wait 必须成对；int32_t 形态，base 分支实现约定 5.1）───
+    // ─── 事件 ID（5.5 trace 结论 4 类；Set/Wait 必须成对；int32_t 形态，base 分支流程 5.1）───
     int32_t evMTE2toV_ = 0;
     int32_t evVtoMTE2_ = 0;
     int32_t evVtoMTE3_ = 0;
     int32_t evMte3toV_ = 0;
 
-    // ─── Tuple Reduce 跨过程状态（全局首末轮规则，kernel 实现约定 9.2 约束 2）───
+    // ─── Tuple Reduce 跨过程状态（全局首末轮规则，kernel 共享流程 9.2 约束 2）───
     int64_t processIdx_ = 0;       // 当前归约过程（Process 入口刷新）
     bool firstCopyInEver_ = true;  // 全局首个 CopyIn（processIdx=0 首个 aLoop 首个 rIdx）跳 V_MTE2 Wait
     bool firstPostEleEver_ = true; // 全局首个 PostElewise（processIdx=0 首个 aLoop）跳 MTE3_V Wait
@@ -505,7 +506,7 @@ __aicore__ inline int32_t INTrainingUpdateGradGammaBetaBaseKernel<D_T>::LastRAxi
 }
 
 // ─── 标量辅助：FindNearestPower2 —— 严格小于 v 的最大 2 幂；v ≤ 2 时特例为 1 ───
-// 例: v=0→0, 2→1, 3→2, 4→2, 8→4, 16→8, 20→16（kernel 实现约定 9.4）
+// 例: v=0→0, 2→1, 3→2, 4→2, 8→4, 16→8, 20→16（kernel 共享流程 9.4）
 template <typename D_T>
 __aicore__ inline uint64_t INTrainingUpdateGradGammaBetaBaseKernel<D_T>::FindNearestPower2(uint64_t v) const
 {
@@ -533,7 +534,7 @@ __aicore__ inline uint64_t INTrainingUpdateGradGammaBetaBaseKernel<D_T>::CalLog2
 }
 
 // ─── 标量辅助：GetCacheID —— 二进制末尾连续 1 的个数 = 写入层级 ───
-// 例: 0→0, 1→1, 2→0, 3→2, 4→0, 5→1, 6→0, 7→3, 8→0（kernel 实现约定 9.4）
+// 例: 0→0, 1→1, 2→0, 3→2, 4→0, 5→1, 6→0, 7→3, 8→0（kernel 共享流程 9.4）
 template <typename D_T>
 __aicore__ inline uint16_t INTrainingUpdateGradGammaBetaBaseKernel<D_T>::GetCacheID(int64_t idx) const
 {
@@ -549,7 +550,7 @@ __aicore__ inline int64_t INTrainingUpdateGradGammaBetaBaseKernel<D_T>::RLenOfCh
     return (start + td_->rUbFactor > rAxisSize) ? (rAxisSize - start) : td_->rUbFactor;
 }
 
-// ─── Init（base 分支实现约定 5.1）───
+// ─── Init（base 分支流程 5.1）───
 template <typename D_T>
 __aicore__ inline void INTrainingUpdateGradGammaBetaBaseKernel<D_T>::Init(
     GM_ADDR res_gamma, GM_ADDR res_beta, GM_ADDR pd_gamma, GM_ADDR pd_beta,
@@ -630,7 +631,7 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaBaseKernel<D_T>::Init(
     evMte3toV_ = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
 }
 
-// ─── Tuple Reduce 双路分发（kernel 实现约定 9.2；processIdx 运行时变量，用运行时 if/else）───
+// ─── Tuple Reduce 双路分发（kernel 共享流程 9.2；processIdx 运行时变量，用运行时 if/else）───
 template <typename D_T>
 __aicore__ inline void INTrainingUpdateGradGammaBetaBaseKernel<D_T>::SelectProcessGm(int64_t processIdx,
                                                                                      GlobalTensor<D_T>& srcGm,
@@ -737,7 +738,7 @@ __aicore__ inline int32_t INTrainingUpdateGradGammaBetaBaseKernel<D_T>::BuildUBA
             int64_t padded;
             if (i == td_->aSplitIdx) {
                 actual = aLen;
-                padded = td_->aUbFactor; // A 切分轴（无 aUbFactorAlign，tiling data 结构定义 3）
+                padded = td_->aUbFactor; // A 切分轴（无 aUbFactorAlign，tiling data 结构 3）
             } else {
                 actual = td_->axisShape[i];
                 padded = actual;
@@ -818,7 +819,7 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaBaseKernel<D_T>::DoCopyInTil
     extParams.blockLen = static_cast<uint32_t>(ubAxes[0].actualNum * dtBytes); // 有效字节（HW 自动补齐 UB 行）
 
     DataCopyPadExtParams<DT> padParams{/*isPad=*/false, /*leftPadding=*/0, /*rightPadding=*/0, /*paddingValue=*/0};
-    //   isPad=false：BurstPad/ExtensionPad 为脏数据，Reduce 前由 ClearRDirPads 清零（kernel 实现约定 9.5）
+    //   isPad=false：BurstPad/ExtensionPad 为脏数据，Reduce 前由 ClearRDirPads 清零（kernel 共享流程 9.5）
 
     const int64_t copyPadBytes = (static_cast<int64_t>(extParams.blockLen) + UB_BLOCK_BYTES - 1) / UB_BLOCK_BYTES *
                                  UB_BLOCK_BYTES;
@@ -890,7 +891,7 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaBaseKernel<D_T>::DoCopyInTil
     }
 }
 
-// ─── R 方向 pad 清零（kernel 实现约定 9.5；R 方向 pad 会沿 R 累加进 Σ，不清零即数值错误）───
+// ─── R 方向 pad 清零（kernel 共享流程 9.5；R 方向 pad 会沿 R 累加进 Σ，不清零即数值错误）───
 template <typename D_T>
 __aicore__ inline void INTrainingUpdateGradGammaBetaBaseKernel<D_T>::ClearRDirPads(__ubuf__ float* base, int64_t rLen)
 {
@@ -979,7 +980,7 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaBaseKernel<D_T>::MergeTmpBuf
     asc_vf_call<MergeTmpBufVfImpl>(mainBuf, tailBuf, totalElems, repeatTime);
 }
 
-// ─── 二分缓存树：cacheBuf 层内就地正序吸收低层（kernel 实现约定 9.4；固定树形累加顺序）───
+// ─── 二分缓存树：cacheBuf 层内就地正序吸收低层（kernel 共享流程 9.4；固定树形累加顺序）───
 template <typename D_T>
 __aicore__ inline void INTrainingUpdateGradGammaBetaBaseKernel<D_T>::DoCachingVf(uint16_t cacheID)
 {
@@ -991,7 +992,7 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaBaseKernel<D_T>::DoCachingVf
     asc_vf_call<DoCachingVfImpl>(cachePtr, laneN, levelStride_, levelOff, repeatTime, cacheID);
 }
 
-// ─── PostElewise 直通：cacheBuf 树根 → outBuf（kernel 实现约定 9.7；padded 整行处理）───
+// ─── PostElewise 直通：cacheBuf 树根 → outBuf（kernel 共享流程 9.7；padded 整行处理）───
 template <typename D_T>
 __aicore__ inline void INTrainingUpdateGradGammaBetaBaseKernel<D_T>::PostElewise(uint16_t cacheCount)
 {
@@ -1057,7 +1058,7 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaBaseKernel<D_T>::CombineRoot
     asc_vf_call<CombineRootTailAVfImpl>(outPtr, rootPtr, bscaleU_, laneN, repeatTime);
 }
 
-// ─── CopyOut 三路径（base 分支实现约定 5.4；三条独立路径不能合并为单一通用公式）───
+// ─── CopyOut 三路径（base 分支流程 5.4；三条独立路径不能合并为单一通用公式）───
 template <typename D_T>
 __aicore__ inline void INTrainingUpdateGradGammaBetaBaseKernel<D_T>::CopyOut(const GlobalTensor<D_T>& dstGm,
                                                                              int64_t outerOutOff, int64_t aLen)
@@ -1096,7 +1097,7 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaBaseKernel<D_T>::CopyOut(con
     DataCopyPad(dstGm[outerOutOff], outLocal, outParams); // UB→GM 不需要也不支持 padParams
 }
 
-// ─── Process — base 模板主流程（Tuple Reduce 双路；base 分支实现约定 5.3）───
+// ─── Process — base 模板主流程（Tuple Reduce 双路；base 分支流程 5.3）───
 template <typename D_T>
 __aicore__ inline void INTrainingUpdateGradGammaBetaBaseKernel<D_T>::Process(int64_t processIdx)
 {
@@ -1135,7 +1136,7 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaBaseKernel<D_T>::Process(int
             chunkOutOff += aIdx[k] * outStride_[k];
         }
 
-        // A 尾块 valid（A 方向 pad 不参与 Reduce、CopyOut 按 valid 拷出，天然隔离不清零，kernel 实现约定 9.8）
+        // A 尾块 valid（A 方向 pad 不参与 Reduce、CopyOut 按 valid 拷出，天然隔离不清零，kernel 共享流程 9.8）
         const int64_t aChunkStart = aSplitChunkIdx * td_->aUbFactor;
         const int64_t aEnd = aChunkStart + td_->aUbFactor;
         const int64_t aLen = (aEnd > aSplitAxisSize) ? (aSplitAxisSize - aChunkStart) : td_->aUbFactor;
@@ -1269,7 +1270,7 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaBaseKernel<D_T>::Process(int
                 if (!isTailR_) {
                     ExtractBordersTailAVf(preResT);
                 }
-                // 主+尾逐元素 Add（kernel 实现约定 9.5；totalElems = padded 轴积，两块同一 UB layout）
+                // 主+尾逐元素 Add（kernel 共享流程 9.5；totalElems = padded 轴积，两块同一 UB layout）
                 MergeTmpBufVf(preResM, preResT);
                 // preReduceResultTail 释放（转 sharedTmpBuffer 角色）
             }
@@ -1278,7 +1279,7 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaBaseKernel<D_T>::Process(int
             //    NaN/±Inf 沿 R IEEE 754 自然传播（Inf+(-Inf)=NaN，同 golden）
             const uint32_t aBundle = static_cast<uint32_t>(td_->aUbFactor * td_->innerAProdAlign);
             const uint32_t rBundle = static_cast<uint32_t>(td_->rUbFactorAlign * td_->innerRProdAlign);
-            const uint16_t cacheID = GetCacheID(rIdx); // kernel 实现约定 9.4：末尾连续 1 个数 = 写入层级
+            const uint16_t cacheID = GetCacheID(rIdx); // kernel 共享流程 9.4：末尾连续 1 个数 = 写入层级
             const int32_t levelOff = static_cast<int32_t>(cacheID) * static_cast<int32_t>(levelStride_);
             if (isTailR_) { // AR：沿内层 R reduce，保留外层 A
                 uint32_t srcShape[REDUCE_SHAPE_DIM] = {aBundle, rBundle};
@@ -1298,7 +1299,7 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaBaseKernel<D_T>::Process(int
             DoCachingVf(cacheID);
 
             // crossing #2：释放 pre 两槽给下一 rIdx / 下一 aLoop / 下一 processIdx 的 CopyIn
-            // （全局末轮跳 Set——此后无 CopyIn；5.5 #2 / kernel 实现约定 9.2 约束 2）
+            // （全局末轮跳 Set——此后无 CopyIn；5.5 #2 / kernel 共享流程 9.2 约束 2）
             const bool isGlobalLastR = (processIdx_ == N_REDUCES - 1) && (aLoopIdx == lastALoopIdx) &&
                                        (rIdx == bisectionPos_ - 1);
             if (!isGlobalLastR) {

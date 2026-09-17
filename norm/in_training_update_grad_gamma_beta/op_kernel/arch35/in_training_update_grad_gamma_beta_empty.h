@@ -17,18 +17,19 @@
  *       on arch35 (Ascend 950).
  *
  * 实现口径（本文件自洽声明）:
- *   - empty 分支实现约定 3 整体计算流程（无输入侧流水：
+ * 注：注释中的 N.N 编号为各文件内部分段/流程编号（对应代码分段注释与函数名），不指向任何仓外文档。
+ *   - empty 分支流程 3 整体计算流程（无输入侧流水：
  *     EMPTY_A 零计算零 IO 全核早退；EMPTY_R 单段「Duplicate(0) → CopyOut」
  *     串行流）/ 4 UB 内存规划（kPhysNodes=1：仅 postBuf 一份，封顶 64KB，
  *     EMPTY_A 为 0 不分配、不开 double buffer）/ 5.1 Init / 5.2 无 CopyIn /
  *     5.3 Compute（VF 链 = Duplicate(0.0f) 常量固化一次）/ 5.4 CopyOut
  *     单路径 dense / 5.5 Sync（持有法则 trace：轮内 RAW V_MTE3 + 跨
  *     processIdx 轮 WAR MTE3_V，全局首末轮跳旗规则）
- *   - kernel 实现约定 9.9 空 tensor kernel（DuplicateEmptyROutputVf 范式
+ *   - kernel 共享流程 9.9 空 tensor kernel（DuplicateEmptyROutputVf 范式
  *     源码 + CopyOut 单路径 dense 口径）+ 9.2 Tuple Reduce（N_REDUCES=2：
  *     0 = pd_gamma、1 = pd_beta；全局首轮跳 WaitFlag、全局末轮跳 SetFlag）
  *
- * 本分支与 base/group 的结构差异（empty 分支实现约定）：
+ * 本分支与 base/group 的结构差异（empty 分支流程）：
  *   - 无 CopyIn（empty 不搬入输入——res_gamma/res_beta 完全不读、不绑定）；
  *   - 无 PreElewise / 二分缓存树 / ReduceSum / PostElewise（纯常量固化：
  *     kEmptyROutputValue = 0.0f，空集求和 = 0 是数学恒等式而非浮点计算）；
@@ -56,13 +57,13 @@ namespace NsINTrainingUpdateGradGammaBeta {
 
 using namespace AscendC;
 
-// 空集求和值（empty 分支实现约定 1 编译期常量取值表：reducer = sum → 0；
+// 空集求和值（empty 分支流程 1 编译期常量取值表：reducer = sum → 0；
 // 对照 mean 类算子为 NaN——本算子纯 sum 无此分叉）。它以参数形式传入 VF
-// （kernel 实现约定 9.9：常量经参数传入、VF 保持纯函数），不是 TilingData 字段。
+// （kernel 共享流程 9.9：常量经参数传入、VF 保持纯函数），不是 TilingData 字段。
 constexpr float kEmptyROutputValue = 0.0f;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 空 tensor 共享 VF 链（kernel 实现约定 9.9 范式源码；__simd_vf__ C 函数格式，非类成员）
+// 空 tensor 共享 VF 链（kernel 共享流程 9.9 范式源码；__simd_vf__ C 函数格式，非类成员）
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Duplicate 常量固化：dst[0..count) = value（EMPTY_R 唯一计算步——空集求和值
@@ -103,7 +104,7 @@ public:
 
     __aicore__ inline INTrainingUpdateGradGammaBetaEmptyKernel() {}
 
-    // Empty 初始化（empty 分支实现约定 5.1）：仅绑定两路输出 GM（输入
+    // Empty 初始化（empty 分支流程 5.1）：仅绑定两路输出 GM（输入
     // res_gamma/res_beta 不读不绑定）+ 切分参数预读 + TBuf 分配（仅 EMPTY_R：
     // postBufSize > 0；EMPTY_A 为 0 跳过）+ eventID 预取（EMPTY_A 早退不触达）。
     __aicore__ inline void Init(GM_ADDR pd_gamma, GM_ADDR pd_beta,
@@ -118,20 +119,20 @@ private:
     // CopyOut 单路径 dense（5.4）：postBuf[aLen] → GM{pd_gamma|pd_beta}[aOff]
     __aicore__ inline void CopyOut(int64_t processIdx, int64_t aOff, int64_t aLen);
 
-    // Tuple Reduce 双路数（kernel 实现约定 9.2：算子级编译期常量，不进 TilingKey/
+    // Tuple Reduce 双路数（kernel 共享流程 9.2：算子级编译期常量，不进 TilingKey/
     // TilingData；0 = pd_gamma、1 = pd_beta，与入口 for 循环轮次一致）。
     static constexpr int64_t N_REDUCES = 2;
 
     // ─── GM：Tuple Reduce 两路输出（Init 一次绑定；输入不读不绑定，5.1/5.2）───
     GlobalTensor<DT> pdGammaGm_; // processIdx=0 写入目标
     GlobalTensor<DT> pdBetaGm_;  // processIdx=1 写入目标
-    // ─── UB：kPhysNodes=1，统一 TBuf（kernel 实现约定 9.1 规则 1，不用 TQue）；
+    // ─── UB：kPhysNodes=1，统一 TBuf（kernel 共享流程 9.1 规则 1，不用 TQue）；
     //     Duplicate(0.0f) 落点 = CopyOut 源，同一物理槽先写后读，无独立 tmpBuf ───
     TBuf<QuePosition::VECCALC> postBuf_;
     TPipe* pipe_ = nullptr;
     const INTrainingUpdateGradGammaBetaEmptyTilingData* td_ = nullptr;
 
-    // ─── 切分参数预读（empty 分支实现约定 1 TilingData 消费点表）───
+    // ─── 切分参数预读（empty 分支流程 1 TilingData 消费点表）───
     int32_t usedCoreNum_ = 0;       // EMPTY_A: 0（全核早退）；EMPTY_R: 切分核数
     int64_t aTotal_ = 0;            // ∏(非归约维)（EMPTY_A 不读，填 0）
     int64_t aUbFactor_ = 0;         // 单 chunk a 元素数（核内 [aStart,aEnd) 步进粒度）
@@ -144,7 +145,7 @@ private:
     int32_t eMte3ToVId_ = 0; // 跨 processIdx 轮 WAR：round 0 末 CopyOut(MTE3 读) → round 1 Duplicate(V 覆写)
 };
 
-// ─── Init（empty 分支实现约定 5.1）───
+// ─── Init（empty 分支流程 5.1）───
 template <typename D_T>
 __aicore__ inline void INTrainingUpdateGradGammaBetaEmptyKernel<D_T>::Init(
     GM_ADDR pd_gamma, GM_ADDR pd_beta, const INTrainingUpdateGradGammaBetaEmptyTilingData* td, TPipe* pipe)
@@ -152,12 +153,12 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaEmptyKernel<D_T>::Init(
     td_ = td;
     pipe_ = pipe;
 
-    // GM 绑定：Tuple Reduce 两路输出（processIdx 分发目标，kernel 实现约定 9.2）；
+    // GM 绑定：Tuple Reduce 两路输出（processIdx 分发目标，kernel 共享流程 9.2）；
     // 输入 res_gamma/res_beta 不绑定——empty 不搬入任何输入（5.2 无 CopyIn）
     pdGammaGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DT*>(pd_gamma)); // processIdx=0 目标
     pdBetaGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DT*>(pd_beta));   // processIdx=1 目标
 
-    // 切分参数预读（kernel 消费点 = tiling data 结构定义 2.2）
+    // 切分参数预读（kernel 消费点 = tiling data 结构 2.2）
     usedCoreNum_ = td->usedCoreNum; // EMPTY_A: 0 → Process 全核早退；EMPTY_R: 切分核数
     aTotal_ = td->aTotal;           // EMPTY_A: 0（不读）
     aUbFactor_ = td->aUbFactor;
@@ -188,7 +189,7 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaEmptyKernel<D_T>::Process(in
     }
 
     // ── 跨过程 WAR：仅非首轮——等上一轮最后一条 CopyOut(MTE3) 读完 postBuf 再覆写 ──
-    // （全局首轮 processIdx==0 跳 WaitFlag，kernel 实现约定 9.2 约束 2）
+    // （全局首轮 processIdx==0 跳 WaitFlag，kernel 共享流程 9.2 约束 2）
     if (processIdx > 0) {
         WaitFlag<HardEvent::MTE3_V>(eMte3ToVId_);
     }
@@ -229,7 +230,7 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaEmptyKernel<D_T>::Process(in
     }
 
     // ── 跨过程 WAR：仅非末轮——本轮 CopyOut 已入队，置旗供下一轮 Duplicate
-    //    覆写前等待（全局末轮 processIdx==N_REDUCES-1 跳 SetFlag，kernel 实现约定 9.2 约束 2）──
+    //    覆写前等待（全局末轮 processIdx==N_REDUCES-1 跳 SetFlag，kernel 共享流程 9.2 约束 2）──
     if (processIdx < N_REDUCES - 1) {
         SetFlag<HardEvent::MTE3_V>(eMte3ToVId_);
     }
@@ -240,7 +241,7 @@ template <typename D_T>
 __aicore__ inline void INTrainingUpdateGradGammaBetaEmptyKernel<D_T>::CopyOut(int64_t processIdx, int64_t aOff,
                                                                               int64_t aLen)
 {
-    // 目标按 processIdx 分发（Tuple Reduce，kernel 实现约定 9.2；两路输出内容相同
+    // 目标按 processIdx 分发（Tuple Reduce，kernel 共享流程 9.2；两路输出内容相同
     // = 0.0f，各写各的 GM、地址不重叠，无 alias——本算子非 inplace）
     const GlobalTensor<DT>& dstGm = (processIdx == 0) ? pdGammaGm_ : pdBetaGm_;
     DataCopyExtParams params;
@@ -250,7 +251,7 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaEmptyKernel<D_T>::CopyOut(in
     params.srcStride = 0;                         // UB 侧 gap=0（postBuf dense）
     params.dstStride = 0;                         // GM 侧 dense（输出 dim0=1，A 轴 dense）
     params.rsv = 0; // 必须显式填 0（DataCopyPadExtParams API 约束，同 base CopyOut）
-    // UB→GM 方向不需要也不支持 DataCopyPadExtParams padParams（kernel 实现约定 8）
+    // UB→GM 方向不需要也不支持 DataCopyPadExtParams padParams（kernel 共享流程 8）
     DataCopyPad(dstGm[aOff], postBuf_.Get<DT>(), params);
 }
 

@@ -30,7 +30,7 @@
  *   - pd_gamma.shape = res_gamma.shape 且 dim0 置 1（axis=0 + keepdims 固定语义；
  *     known-rank 且 rank >= 1 时仅 SetDim(0, 1)，其余维原样拷贝，含 -1 动态维与 0 维）。
  *   - pd_beta.shape = pd_gamma.shape（单源推导：只读 res_gamma；res_beta 的同形性
- *     是 tiling 前置校验（host tiling 实现约定 3.2 step 5，违约报 shape_mismatch），
+ *     是 tiling 前置校验（host tiling 流程 3.2 step 5，违约报 shape_mismatch），
  *     不在本推导内拒绝）。
  *   - unknown-rank 输入原样透传（IsUnknownRank 为真时不执行 SetDim(0, 1)）。
  *
@@ -230,7 +230,7 @@ static ge::graphStatus InferShapeForINTrainingUpdateGradGammaBeta(gert::InferSha
     }
 
     // [Graph-mode check] Both inputs must share one origin format (TUPLE_REDUCE
-    // same-format contract; host tiling 实现约定 3.2 checks the same on the storage
+    // same-format contract; host tiling 流程 3.2 checks the same on the storage
     // formats, which GE has already normalised to ND by tiling time — the
     // origin formats here are still the caller-declared values).
     const gert::CompileTimeTensorDesc* gammaDesc = context->GetInputDesc(0);
