@@ -421,17 +421,19 @@ ge::graphStatus SwigluGroupQuantTiling::GetShapeAttrsInfoInner()
     for (size_t i = 0; i < xDimNum - 1; i++) {
         bs_ = bs_ * xStorageShape.GetDim(i);
     }
-    // Empty tensor is not supported, so every outer dim must be positive.
-    OP_CHECK_IF((bs_ <= 0),
+    // Empty tensor is supported: when bs is 0 the input and outputs are all empty and no data
+    // needs to be processed, so only negative dims (unknown dim leaked in) are rejected here.
+    OP_CHECK_IF((bs_ < 0),
                 OP_LOGE(context_->GetNodeName(),
-                        "input x is empty tensor, which is not supported, the product of dims except the last one "
-                        "is %ld.",
-                        bs_),
+                        "the product of input x dims except the last one should be non-negative, but is %ld.", bs_),
                 return ge::GRAPH_FAILED);
     d_ = xStorageShape.GetDim(xDimNum - 1);
-    OP_CHECK_IF((d_ < D_LIMIT || d_ % D_LIMIT != 0),
+    // An empty x (last dim 0) is supported; otherwise the last dim must be >= D_LIMIT and
+    // divisible by D_LIMIT.
+    OP_CHECK_IF((d_ != 0 && (d_ < D_LIMIT || d_ % D_LIMIT != 0)),
                 OP_LOGE(context_->GetNodeName(),
-                        "input x last dim should be greater than or equal to %ld and divisible by %ld, got %ld.",
+                        "input x last dim should be 0(empty) or greater than or equal to %ld and divisible by %ld, "
+                        "got %ld.",
                         D_LIMIT, D_LIMIT, d_),
                 return ge::GRAPH_FAILED);
 
@@ -655,6 +657,27 @@ ge::graphStatus SwigluGroupQuantTiling::CalcMxFp4QuantOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+void SwigluGroupQuantTiling::SetEmptyTiling()
+{
+    // Zero workload: one core is launched whose row loop count is 0, so the kernel returns without
+    // touching global memory. rowFactor/dFactor stay positive to keep kernel queue buffers valid.
+    // Group-index tiling (gFactor/gLoop) is still computed by CalcGroupIndexTiling so the kernel
+    // derives realBs = min(sum(groupIndex), bs) = 0 and exits from the group path as well. The
+    // kernel also returns directly when splitD is 0, which covers d == 0 with a non-empty
+    // group_index (realBs > 0 recomputes non-zero row loops in that path).
+    rowOfFormerBlock_ = 0;
+    rowOfTailBlock_ = 0;
+    rowLoopOfFormerBlock_ = 0;
+    rowLoopOfTailBlock_ = 0;
+    tailRowFactorOfFormerBlock_ = 0;
+    tailRowFactorOfTailBlock_ = 0;
+    rowFactor_ = 1;
+    dLoop_ = 1;
+    dFactor_ = std::max(splitD_, splitFactor_);
+    tailDFactor_ = dFactor_;
+    usedCoreNums_ = 1;
+}
+
 void SwigluGroupQuantTiling::SetTilingData()
 {
     tilingData_.set_bs(bs_);
@@ -688,6 +711,11 @@ ge::graphStatus SwigluGroupQuantTiling::CalcOpTiling()
     ge::graphStatus status = CalcGroupIndexTiling();
     if (status == ge::GRAPH_FAILED) {
         return status;
+    }
+    if (bs_ == 0 || d_ == 0) {
+        SetEmptyTiling();
+        SetTilingData();
+        return ge::GRAPH_SUCCESS;
     }
     if (quantMode_ == BLOCK_QUANT) {
         status = CalcBlockQuantOpTiling();

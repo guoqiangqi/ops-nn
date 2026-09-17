@@ -408,7 +408,7 @@ $$
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>SwiGLU输入。shape为[...,D]，维度为2-8维（quantMode为1时为2-7维），D必须大于等于256，且能被256整除。quantMode为0或1时支持空Tensor；quantMode为2或3不支持空Tensor。quantMode为0或1时，仅支持FLOAT16、BFLOAT16；quantMode为2或3时，支持FLOAT、FLOAT16、BFLOAT16。</td>
+      <td>SwiGLU输入。shape为[...,D]，维度为2-8维（quantMode为1时为2-7维），尾轴D须能被256整除。quantMode为0或1时支持空Tensor；quantMode为2或3不支持空Tensor。quantMode为0或1时，仅支持FLOAT16、BFLOAT16；quantMode为2或3时，支持FLOAT、FLOAT16、BFLOAT16。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
