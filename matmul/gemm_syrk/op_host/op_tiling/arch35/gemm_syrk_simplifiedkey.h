@@ -10,8 +10,11 @@
 
 /* !
  * \file gemm_syrk_simplifiedkey.h
- * \brief GemmSyrk simplified key: formats and dtypes of a and the in-place c,
- * plus the transpose_x bit (it selects a different kernel template).
+ * \brief GemmSyrk simplified key: formats and dtypes of a and the in-place c.
+ * The transpose_x bit is deliberately NOT part of the key: one binary per
+ * dtype carries both TRANS template instantiations (kernelList tiling keys
+ * 0/16) and the tiling key selects the instantiation at launch, so bin
+ * matching only needs the dtype/format matrix.
  */
 #pragma once
 
@@ -27,7 +30,6 @@ inline ge::graphStatus GenSimplifiedKey(gert::TilingContext* context, ge::char_t
     static constexpr size_t MAX_LEN_SIMPLIFIED_KEY = 256;
     static constexpr int32_t INPUT_A = 0;
     static constexpr int32_t INPUT_C = 1;
-    static constexpr size_t ATTR_TRANSPOSE_X = 2;
     OP_LOGI(context->GetNodeName(), "Enter genSimplifiedKey.");
     OP_TILING_CHECK(simplifiedKey == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "simplifiedKey is null"),
                     return ge::GRAPH_FAILED);
@@ -42,9 +44,6 @@ inline ge::graphStatus GenSimplifiedKey(gert::TilingContext* context, ge::char_t
     auto aDataType = context->GetInputDesc(INPUT_A)->GetDataType();
     auto cDataType = context->GetInputDesc(INPUT_C)->GetDataType();
     auto outDataType = context->GetOutputDesc(0)->GetDataType();
-    const auto* attrs = context->GetAttrs();
-    const auto* transposeX = attrs == nullptr ? nullptr : attrs->GetAttrPointer<bool>(ATTR_TRANSPOSE_X);
-    const bool isTransposeX = transposeX != nullptr && *transposeX;
 
     std::string simpleKeyTemp = "";
     strcat_s(simplifiedKey, DEST_MAX, "diy,");
@@ -58,9 +57,7 @@ inline ge::graphStatus GenSimplifiedKey(gert::TilingContext* context, ge::char_t
         .append("/")
         .append(std::to_string(cDataType))
         .append("/")
-        .append(std::to_string(outDataType))
-        .append("/")
-        .append(isTransposeX ? "1" : "0");
+        .append(std::to_string(outDataType));
     errno_t err = strcat_s(simplifiedKey, DEST_MAX, simpleKeyTemp.c_str());
     if (err != 0) {
         CUBE_INNER_ERR_REPORT(context->GetNodeName(), "strcat_s failed with error code %d.", err);

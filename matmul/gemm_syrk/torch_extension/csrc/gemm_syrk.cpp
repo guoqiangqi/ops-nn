@@ -33,7 +33,7 @@ namespace matmul {
 namespace {
 
 constexpr int64_t MIN_DIM_NUM = 2;
-constexpr int64_t MAX_DIM_NUM = 3;
+constexpr int64_t MAX_DIM_NUM = 6;
 
 aclScalar* CreateOptionalFloatScalar(const c10::optional<double>& value)
 {
@@ -69,15 +69,15 @@ void CheckGemmSyrkInputs(const at::Tensor& a, const at::Tensor& c, bool transpos
                 "gemm_syrk: a dtype must be float16 or bfloat16, got ", a.scalar_type());
     TORCH_CHECK(a.scalar_type() == c.scalar_type(), "gemm_syrk: a and c must have the same dtype");
     TORCH_CHECK(a.dim() >= MIN_DIM_NUM && a.dim() <= MAX_DIM_NUM,
-                "gemm_syrk: a must be 2D (m, k) or 3D (batch, m, k), got ", a.dim(), " dims");
+                "gemm_syrk: a must be 2D..6D (..., m, k) or the transposed (..., k, m), got ", a.dim(), " dims");
     TORCH_CHECK(a.dim() == c.dim(), "gemm_syrk: a and c must have the same number of dims");
     TORCH_CHECK(c.size(-1) == c.size(-2), "gemm_syrk: c must be a square matrix (m, m) or (batch, m, m)");
     // transpose_x = false: a 是 [..., m, k]，m 为倒数第二维；
     // transpose_x = true: a 是转置的 [..., k, m] 存储，m 为最后一维。
     const int64_t m = transposeX ? a.size(-1) : a.size(-2);
     TORCH_CHECK(c.size(-2) == m, "gemm_syrk: m axis of a and c must match (m = a.size(-1) when transpose_x)");
-    if (a.dim() == MAX_DIM_NUM) {
-        TORCH_CHECK(a.size(0) == c.size(0), "gemm_syrk: batch axis of a and c must match (no broadcast)");
+    for (int64_t i = 0; i + MIN_DIM_NUM < a.dim(); ++i) {
+        TORCH_CHECK(a.size(i) == c.size(i), "gemm_syrk: batch axis ", i, " of a and c must match (no broadcast)");
     }
     TORCH_CHECK(a.is_contiguous() && c.is_contiguous(), "gemm_syrk: a and c must be contiguous");
 }

@@ -27,7 +27,7 @@ static constexpr uint32_t INDEX_ATTR_FILL_MODE = 3;
 static constexpr uint64_t NUM_TWO = 2UL;
 static constexpr uint64_t INT32_MAX_LIMIT = static_cast<uint64_t>(INT32_MAX);
 static constexpr size_t MIN_SHAPE_DIM = 2;
-static constexpr size_t MAX_SHAPE_DIM = 3;
+static constexpr size_t MAX_SHAPE_DIM = 6;
 static const char* FILL_MODE_FULL = "full";
 static const char* SYRK_OP_NAME = "GemmSyrk";
 
@@ -113,7 +113,7 @@ ge::graphStatus GemmSyrkTiling::ExtractShape()
     const size_t cDimNum = cShape.GetDimNum();
     OP_TILING_CHECK(aDimNum < MIN_SHAPE_DIM || aDimNum > MAX_SHAPE_DIM || aDimNum != cDimNum,
                     CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
-                                          "the shape dims of a and c must be the same and within the range [2, 3], "
+                                          "the shape dims of a and c must be the same and within the range [2, 6], "
                                           "got a %zuD, c %zuD",
                                           aDimNum, cDimNum),
                     return ge::GRAPH_FAILED);

@@ -32,7 +32,7 @@ using Ops::NN::FormatString;
 
 namespace {
 constexpr size_t MIN_DIM_NUM = 2;
-constexpr size_t MAX_DIM_NUM = 3;
+constexpr size_t MAX_DIM_NUM = 6;
 constexpr float GEMM_SYRK_DEFAULT_SCALE_VALUE = 1.0F;
 
 struct GemmSyrkParams {
@@ -104,7 +104,7 @@ static aclnnStatus CheckShape(const GemmSyrkParams& params)
     if (aDimNum < static_cast<int64_t>(MIN_DIM_NUM) || aDimNum > static_cast<int64_t>(MAX_DIM_NUM) ||
         aDimNum != cDimNum) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "the dims of a and c must be the same and within the range [2, 3], got a %ldD, c %ldD.", aDimNum,
+                "the dims of a and c must be the same and within the range [2, 6], got a %ldD, c %ldD.", aDimNum,
                 cDimNum);
         return ACLNN_ERR_PARAM_INVALID;
     }

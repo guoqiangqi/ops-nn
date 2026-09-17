@@ -27,7 +27,6 @@
 namespace {
 constexpr size_t ATTR_TRANSPOSE_X_IDX = 2;
 constexpr uint64_t NUM_TWO = 2UL;
-constexpr uint64_t BASIC_BLOCK_SIZE_16 = 16UL;
 } // namespace
 
 namespace optiling {
@@ -84,13 +83,12 @@ ge::graphStatus GemmSyrkBaseTiling::DoOpTiling()
     //      must fit an L1 half). No L0C double buffering is needed: each
     //      slot's single L0C accumulator is fixpiped out twice (nz2nd +
     //      nz2dn) to the two AIV sub-blocks.
-    constexpr uint64_t syrkBlockAlign = 16UL;
     const uint64_t mAlign = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16);
     const uint64_t nAlign = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
-    const uint64_t l0cHalfSlotElems = compileInfo_.l0CSize / 2UL / sizeof(float);
-    uint64_t l0cBlockCap = syrkBlockAlign;
-    while ((l0cBlockCap + syrkBlockAlign) * (l0cBlockCap + syrkBlockAlign) <= l0cHalfSlotElems) {
-        l0cBlockCap += syrkBlockAlign;
+    const uint64_t l0cHalfSlotElems = compileInfo_.l0CSize / NUM_TWO / sizeof(float);
+    uint64_t l0cBlockCap = BASIC_BLOCK_SIZE_16;
+    while ((l0cBlockCap + BASIC_BLOCK_SIZE_16) * (l0cBlockCap + BASIC_BLOCK_SIZE_16) <= l0cHalfSlotElems) {
+        l0cBlockCap += BASIC_BLOCK_SIZE_16;
     }
     // The ASW baseM/baseN reflect the generic matmul's asymmetric trans
     // heuristics (e.g. baseM=256 / baseN=128 for the both-trans case, chosen
@@ -106,31 +104,30 @@ ge::graphStatus GemmSyrkBaseTiling::DoOpTiling()
     //     baseBlock overflows the L0 slot and faults the aicore.
     //   - L1 stage budget: SYRK_L1_STAGES == 2, one stage hosts the A+B pair
     //     images (2 * baseBlock * kL1 * dtype) within an L1 half.
-    constexpr uint64_t syrkDtypeBytes = 2UL; // A is fp16/bf16
-    const uint64_t kL1ForBudget = std::max<uint64_t>(runInfo_.baseK * runInfo_.stepKa, syrkBlockAlign);
-    uint64_t l1BlockCap = compileInfo_.l1Size / 2UL / (2UL * syrkDtypeBytes * kL1ForBudget);
-    l1BlockCap = (l1BlockCap / syrkBlockAlign) * syrkBlockAlign;
-    uint64_t l0BlockCap = compileInfo_.l0ASize / 2UL / syrkDtypeBytes / runInfo_.baseK;
-    l0BlockCap = (l0BlockCap / syrkBlockAlign) * syrkBlockAlign;
+    const uint64_t kL1ForBudget = std::max<uint64_t>(runInfo_.baseK * runInfo_.stepKa, BASIC_BLOCK_SIZE_16);
+    uint64_t l1BlockCap = compileInfo_.l1Size / NUM_TWO / (NUM_TWO * args_.aDtypeSize * kL1ForBudget);
+    l1BlockCap = (l1BlockCap / BASIC_BLOCK_SIZE_16) * BASIC_BLOCK_SIZE_16;
+    uint64_t l0BlockCap = compileInfo_.l0ASize / NUM_TWO / args_.aDtypeSize / runInfo_.baseK;
+    l0BlockCap = (l0BlockCap / BASIC_BLOCK_SIZE_16) * BASIC_BLOCK_SIZE_16;
     //   - Wave-aware bound: the upper-triangle slot count is nB*(nB+1)/2 with
     //     nB = ceil(m/block). Enlarging the block past the one-wave point only
     //     idles AICs (bigger per-slot cube, fewer busy cores), while shrinking
     //     below it tips into a second wave. Take the largest nB whose slot
     //     count still fits usedCoreNum and the smallest 16-aligned block for
     //     that nB: most busy cores at the minimum one-wave slot cube.
-    uint64_t waveN = 1;
-    while ((waveN + 1) * (waveN + 2) / 2 <= runInfo_.usedCoreNum) {
-        ++waveN;
+    uint64_t blockCnt = 1UL;
+    while ((blockCnt + 1UL) * (blockCnt + NUM_TWO) / NUM_TWO <= runInfo_.usedCoreNum) {
+        ++blockCnt;
     }
-    uint64_t waveBlockCap = ops::CeilAlign(ops::CeilDiv(mAlign, waveN), syrkBlockAlign);
+    uint64_t waveBlockCap = ops::CeilAlign(ops::CeilDiv(mAlign, blockCnt), BASIC_BLOCK_SIZE_16);
     OP_LOGI("GemmSyrk",
             "syrk clamp inputs: baseM=%lu baseN=%lu stepM=%lu stepN=%lu baseK=%lu kL1=%lu l0cBlockCap=%lu "
             "l1BlockCap=%lu l0BlockCap=%lu waveBlockCap=%lu",
             runInfo_.baseM, runInfo_.baseN, runInfo_.stepM, runInfo_.stepN, runInfo_.baseK, kL1ForBudget, l0cBlockCap,
             l1BlockCap, l0BlockCap, waveBlockCap);
     uint64_t syrkBase = std::min({mAlign, nAlign, l0cBlockCap, l1BlockCap, l0BlockCap, waveBlockCap});
-    syrkBase -= syrkBase % syrkBlockAlign;
-    syrkBase = std::max(syrkBase, syrkBlockAlign);
+    syrkBase -= syrkBase % BASIC_BLOCK_SIZE_16;
+    syrkBase = std::max(syrkBase, BASIC_BLOCK_SIZE_16);
     runInfo_.baseM = syrkBase;
     runInfo_.baseN = syrkBase;
     // Single L1 step so the derived mL1/nL1 (baseM * stepM, baseN * stepN)

@@ -86,10 +86,14 @@ __aicore__ inline void GemmSyrkBlazeKernel(GM_ADDR aGm, GM_ADDR cInGm, GM_ADDR c
     // x3/output reuse the UB space after the FP32 accumulator, so accumulator
     // UB ping-pong and L0C double buffering stay disabled: each slot's single
     // L0C accumulator is fixpiped out twice (nz2nd + nz2dn) to the two AIVs.
-    static constexpr uint8_t singleUbBuffer = 1U;
-    static constexpr uint8_t singleL0cSlot = 1U;
-    static constexpr uint8_t noSplitM = 0U;
-    static constexpr uint32_t l2CacheDefault = 0U;
+    static constexpr uint8_t singleUbBuffer = 1U; // no UB accumulator ping-pong (x3/output reuse the space)
+    static constexpr uint8_t singleL0cSlot = 1U;  // single L0C accumulator slot (no ping-pong)
+    static constexpr uint8_t noSplitM = 0U;       // splitM disabled: the AIV subs split by accumulator layout
+    static constexpr uint32_t l2CacheDefault = Blaze::Gemm::L2_CACHE_DEFAULT;
+    // The syrk tiling contract collapses the block geometry into ONE size
+    // (baseM == baseN == mL1 == nL1 == baseBlock), consumed as a single
+    // `block` param by the block / scheduler layers.
+    const uint32_t block = tilingData.baseBlock;
 
     KernelParams params = {
         {tilingData.m, tilingData.n, tilingData.k, tilingData.batch},
@@ -99,14 +103,13 @@ __aicore__ inline void GemmSyrkBlazeKernel(GM_ADDR aGm, GM_ADDR cInGm, GM_ADDR c
         // ND fixpipe image, sub 1 the (j, i) epilogue on the DN-transposed
         // (nz2dn) image, reading the genuine beta * C[j, i] rows. Neither sub
         // touches the other's GM range, so no cross-sub race exists.
-        {aGm, aGm, nullptr, nullptr, workspaceGm, tilingData.k, tilingData.baseBlock, tilingData.baseBlock,
-         tilingData.kL1, tilingData.baseBlock, tilingData.baseBlock, tilingData.baseK, SYRK_L1_STAGES, singleL0cSlot,
-         noSplitM, singleUbBuffer},
+        {aGm, aGm, nullptr, nullptr, workspaceGm, tilingData.k, block, tilingData.kL1, tilingData.baseK,
+         SYRK_L1_STAGES, singleL0cSlot, noSplitM, singleUbBuffer},
         // x3 == output == C: in-place read of beta * C and overwrite with the result.
         {cInGm, cGm, tilingData.alpha, tilingData.beta},
-        // Scheduler params: the symmetric block covers mL1/nL1/baseM/baseN; no
-        // tail splitting (a single tail block per axis carries the remainder).
-        {tilingData.baseBlock, tilingData.baseBlock, tilingData.baseBlock, tilingData.baseBlock, 0U, l2CacheDefault}};
+        // Scheduler params: the single symmetric block; no tail splitting (a
+        // single tail block per axis carries the remainder).
+        {block, 0U, l2CacheDefault}};
 
     MatmulKernel kernel;
     kernel(params);

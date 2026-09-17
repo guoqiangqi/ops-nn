@@ -23,9 +23,10 @@
 namespace {
 constexpr uint32_t A_INDEX = 0;
 constexpr uint32_t C_INDEX = 1;
+constexpr uint32_t TRANSPOSE_X_ATTR_INDEX = 2;
 constexpr uint32_t FILL_MODE_ATTR_INDEX = 3;
 constexpr size_t GEMM_SYRK_MIN_SHAPE_SIZE = 2;
-constexpr size_t GEMM_SYRK_MAX_SHAPE_SIZE = 3;
+constexpr size_t GEMM_SYRK_MAX_SHAPE_SIZE = 6;
 constexpr const char* OP_NAME = "GemmSyrk";
 
 const char* GetValidOpName(const gert::InferShapeContext* context)
@@ -78,25 +79,29 @@ static ge::graphStatus InferShape4GemmSyrk(gert::InferShapeContext* context)
         if (dimA != dimC || dimA < GEMM_SYRK_MIN_SHAPE_SIZE || dimA > GEMM_SYRK_MAX_SHAPE_SIZE) {
             OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
                 opName, "a, c", Ops::NN::FormatString("%zuD, %zuD", dimA, dimC).c_str(),
-                "the shape dims of a and c must be the same and within the range [2, 3]");
+                "the shape dims of a and c must be the same and within the range [2, 6]");
             return ge::GRAPH_FAILED;
         }
-        // c must be square on the last two dims: c is [..., m, m]. The m axis
-        // is unambiguous from c. a is attr-dependent at tiling time (transpose_x
-        // selects [..., m, k] or the transposed [..., k, m] storage), and the
-        // infer-shape stage has no attr access, so accept m on either of a's
-        // last two axes; the tiling facade re-validates against the attr.
+        // transpose_x selects a's storage: false keeps [..., m, k] (m is the
+        // second-to-last axis); true binds the transposed [..., k, m] (m is
+        // the last axis). Validate the attr-selected axis precisely -- the
+        // tiling facade re-validates, but the infer-shape stage must not
+        // accept the wrong interpretation.
+        const auto* transposeX = attrs->GetAttrPointer<bool>(TRANSPOSE_X_ATTR_INDEX);
+        const bool isTrans = (transposeX != nullptr) && *transposeX;
         const int64_t mFromC = shapeC->GetDim(dimC - GEMM_SYRK_MIN_SHAPE_SIZE);
         const int64_t nFromC = shapeC->GetDim(dimC - 1);
-        const int64_t aDimM = shapeA->GetDim(dimA - GEMM_SYRK_MIN_SHAPE_SIZE);
-        const int64_t aDimK = shapeA->GetDim(dimA - 1);
-        if (mFromC != nFromC || (aDimM != mFromC && aDimK != mFromC)) {
+        const int64_t aDimM = isTrans ? shapeA->GetDim(dimA - 1) : shapeA->GetDim(dimA - GEMM_SYRK_MIN_SHAPE_SIZE);
+        if (mFromC != nFromC || aDimM != mFromC) {
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 opName, "a, c",
                 Ops::NN::FormatString("%s, %s", Ops::Base::ToString(*shapeA).c_str(),
                                       Ops::Base::ToString(*shapeC).c_str())
                     .c_str(),
-                "c must be the square matrix [..., m, m] and a must be [..., m, k] or [..., k, m] with a matching m");
+                isTrans ? "c must be the square matrix [..., m, m] and a must be the transposed [..., k, m] "
+                          "storage (transpose_x=true, m is a's last axis) with a matching m"
+                        : "c must be the square matrix [..., m, m] and a must be [..., m, k] (transpose_x=false, "
+                          "m is a's second-to-last axis) with a matching m");
             return ge::GRAPH_FAILED;
         }
         for (size_t i = 0; i + GEMM_SYRK_MIN_SHAPE_SIZE < dimA; ++i) {
