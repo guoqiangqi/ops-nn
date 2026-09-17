@@ -576,7 +576,13 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::GetWorkspaceSize()
 {
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = 0;
+    if (IsSocVersionFuse(context_)) {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+        uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+        workspaces[0] = sysWorkspaceSize;
+    } else {
+        workspaces[0] = 0;
+    }
 
     if (isGetTilingFromRepo) {
         workspaces[0] += usrSpaceSizeForKernelSplit_;
