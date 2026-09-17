@@ -164,24 +164,31 @@ def _unpack_target_mask_vec_torch(targetMask, BT):
     if targetMask.dtype == torch.bool:
         return targetMask[:BT].float()
     elif targetMask.dtype == torch.uint8:
-        result = torch.zeros(BT, dtype=torch.float32)
-        for i in range(BT):
-            byte_idx = i // 8
-            bit_idx = i % 8
-            if byte_idx < targetMask.shape[0]:
-                result[i] = 1.0 if (targetMask[byte_idx].item() >> bit_idx) & 1 else 0.0
-        return result
+        # GPU 安全位解包: 不能用 .item() 逐字节循环(远端 GPU 三方执行时
+        # .item() 隐式拉回 CPU, 与 GPU 张量混用报跨设备错误)
+        dev = targetMask.device
+        bt = int(targetMask.shape[0])
+        if bt > 0:
+            bytesT = targetMask.flatten().to(torch.int64)
+            bits = torch.arange(8, device=dev, dtype=torch.int64).view(1, 8).expand(bt, 8)
+            unpacked = ((bytesT.view(bt, 1) >> bits) & 1).to(torch.float32).flatten()[:BT]
+            return unpacked.contiguous()
+        return torch.zeros(BT, dtype=torch.float32, device=dev)
     return targetMask[:BT].float()
 
 
 class FusedLinearCrossEntropyLossGradTestSpec:
     """TestSpec for cross_check + xpu-perf"""
 
-    def golden(grad, input, weight, target_mask, masked_target,
-               logits_max=None, sum_exp_logits=None, softmax=None, **kwargs):
-        return fused_linear_cross_entropy_loss_grad_golden(
-            grad, input, weight, target_mask, masked_target,
-            logits_max, sum_exp_logits, softmax)
+    def __call__(self, *args, **kwargs):
+        # aclnn 模式 golden 生成路由到本类时，代理到 aclnn golden
+        return aclnn_fused_linear_cross_entropy_loss_grad_golden(*args, **kwargs)
+
+    def golden(*args, **kwargs):
+        # kernel模式传5-8个位置参数(snake_case约定)，aclnn模式传11个(camelCase约定含输出)
+        if len(args) >= 9 or 'labelSmoothing' in kwargs or 'targetMask' in kwargs:
+            return aclnn_fused_linear_cross_entropy_loss_grad_golden(*args, **kwargs)
+        return fused_linear_cross_entropy_loss_grad_golden(*args, **kwargs)
 
     def _fused_grad_torch(grad, input, weight, target_mask, masked_target,
                           logits_max=None, sum_expLogits=None, softmax=None,
@@ -223,4 +230,7 @@ class FusedLinearCrossEntropyLossGradTestSpec:
     }
 
 
-__spec__ = {"fused_linear_cross_entropy_loss_grad": "FusedLinearCrossEntropyLossGradTestSpec"}
+__spec__ = {
+    "fused_linear_cross_entropy_loss_grad": "FusedLinearCrossEntropyLossGradTestSpec",
+    "aclnnFusedLinearCrossEntropyLossGrad": "FusedLinearCrossEntropyLossGradTestSpec",
+}
