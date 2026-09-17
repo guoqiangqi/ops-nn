@@ -25,6 +25,8 @@ namespace ge {
     *@par Third-party framework compatibility
     *only for use by corresponding operators in HDRnet networks
     */
+#ifndef OPS_PROTO_DEF_ADACAST
+#define OPS_PROTO_DEF_ADACAST
     REG_OP(AdaCast)
     .INPUT(x, "T1")
     .OUTPUT(y, "T2")
@@ -32,6 +34,7 @@ namespace ge {
     .DATATYPE(T1, TensorType({DT_UINT16}))
     .DATATYPE(T2, TensorType({DT_FLOAT16}))
     .OP_END_FACTORY_REG(AdaCast)
+#endif // OPS_PROTO_DEF_ADACAST
 
 /**
  *@brief Updates '*var' according to the Adam algorithm..
@@ -3195,12 +3198,15 @@ currently supported.
     * @par Third-party framework compatibility
     * Compatible with the scenario where "reduction" is set to "none"of PyTorch operator SmoothL1Loss.
     */
+#ifndef OPS_PROTO_DEF_SMOOTHL1LOSS
+#define OPS_PROTO_DEF_SMOOTHL1LOSS
     REG_OP(SmoothL1Loss)
     .INPUT(predict, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(label, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .OUTPUT(loss, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .ATTR(sigma, Float, 1.0)
     .OP_END_FACTORY_REG(SmoothL1Loss)
+#endif // OPS_PROTO_DEF_SMOOTHL1LOSS
 
 /**
 * @brief Performs the backpropagation of SmoothL1Loss for training scenarios .
