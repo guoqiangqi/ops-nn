@@ -107,6 +107,15 @@ TEST_F(InplaceApplyFtrlV2TilingTest, tiling_fp32_1d_std)
     DoTilingTest(ge::DT_FLOAT, varShape, scalarShape);
 }
 
+TEST_F(InplaceApplyFtrlV2TilingTest, tiling_fp32_1d_stress_1gib)
+{
+    // 2^28 float32 elements (1 GiB per tensor): blockNum must stay within the
+    // 16-bit block-dim scheduling limit, otherwise tail blocks never execute.
+    gert::StorageShape varShape = {{268435456}, {268435456}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    DoTilingTest(ge::DT_FLOAT, varShape, scalarShape);
+}
+
 TEST_F(InplaceApplyFtrlV2TilingTest, tiling_fp32_1d_large)
 {
     gert::StorageShape varShape = {{1024}, {1024}};

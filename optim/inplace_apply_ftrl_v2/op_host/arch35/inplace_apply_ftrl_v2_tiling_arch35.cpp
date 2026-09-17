@@ -236,9 +236,14 @@ static void CalcUbTiling(InplaceApplyFtrlV2TilingData* tiling, uint64_t ubSize, 
 static uint32_t CalcBlockTiling(InplaceApplyFtrlV2TilingData* tiling, int64_t totalElements, uint32_t minDtypeBits,
                                 int64_t coreNum)
 {
+    // SetBlockDim 的块数在运行时按 16 位调度：超过 65535 的块不会被任何核执行，
+    // 对应输出区间将保持输入原值。将并行度钳制到 MAX_BLOCK_NUM，超出部分通过
+    // 增大 blockFactor（每块多次 UB 迭代）吸收。
+    constexpr uint32_t MAX_BLOCK_NUM = 65535;
     uint32_t calcCoreNum = static_cast<uint32_t>((totalElements * minDtypeBits + MIN_TILING_BITS - 1) /
                                                  MIN_TILING_BITS);
     calcCoreNum = std::min(calcCoreNum, static_cast<uint32_t>(coreNum));
+    calcCoreNum = std::min(calcCoreNum, MAX_BLOCK_NUM);
     if (calcCoreNum == 0) {
         calcCoreNum = 1;
     }
@@ -254,6 +259,15 @@ static uint32_t CalcBlockTiling(InplaceApplyFtrlV2TilingData* tiling, int64_t to
     }
     uint32_t blockNum = static_cast<uint32_t>(
         CeilDiv(static_cast<int64_t>(totalElements), static_cast<int64_t>(tiling->blockFactor)));
+    // blockFactor 被 ubFactor 钳制后 blockNum 仍可能超过 MAX_BLOCK_NUM（如超大 shape 小 dtype 场景），
+    // 此时按 MAX_BLOCK_NUM 反推 blockFactor，保证最终 blockNum 不越过 16 位调度上限。
+    if (blockNum > MAX_BLOCK_NUM) {
+        tiling->blockFactor = CeilAlign(
+            static_cast<int64_t>(CeilDiv(static_cast<int64_t>(totalElements), static_cast<int64_t>(MAX_BLOCK_NUM))),
+            static_cast<int64_t>(ELEM_ALIGN_FACTOR));
+        blockNum = static_cast<uint32_t>(
+            CeilDiv(static_cast<int64_t>(totalElements), static_cast<int64_t>(tiling->blockFactor)));
+    }
     return blockNum;
 }
 
