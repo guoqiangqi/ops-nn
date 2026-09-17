@@ -74,6 +74,13 @@ class AddRmsNormDynamicQuantOpBuilder(OpBuilder):
                 lambda: f"gamma must be 1D with size matching x1 last dim ({x1.shape[-1]})",
             )
             torch._check(
+                gamma.dtype == x1.dtype or gamma.dtype == torch.float32,
+                lambda: (
+                    f"gamma dtype must match x1 dtype ({x1.dtype}) or be float32, "
+                    f"but got {gamma.dtype}"
+                ),
+            )
+            torch._check(
                 x1.dtype in (torch.float16, torch.bfloat16),
                 lambda: f"x1 dtype must be float16 or bfloat16, but got {x1.dtype}",
             )
@@ -96,6 +103,14 @@ class AddRmsNormDynamicQuantOpBuilder(OpBuilder):
                     lambda: f"x3 dtype must match x1 dtype, got {x3.dtype} vs {x1.dtype}",
                 )
 
+            torch._check(
+                dst_type in (35, 36, 40, 41),
+                lambda: f"invalid dst_type {dst_type}, expected 35/36/40/41",
+            )
+            torch._check(
+                scale_alg in (0, 1),
+                lambda: f"scale_alg must be 0 (OCP) or 1 (cuBLAS, FP8 only), but got {scale_alg}",
+            )
             is_fp4 = dst_type in (40, 41)
             if is_fp4:
                 torch._check(
@@ -105,6 +120,18 @@ class AddRmsNormDynamicQuantOpBuilder(OpBuilder):
                 torch._check(
                     scale_alg == 0,
                     lambda: f"scale_alg must be 0 (OCP) for FP4 dst_type, got {scale_alg}",
+                )
+                torch._check(
+                    round_mode in ("rint", "floor", "round"),
+                    lambda: (
+                        f"round_mode must be one of rint/floor/round for FP4 dst_type, "
+                        f"got {round_mode!r}"
+                    ),
+                )
+            else:
+                torch._check(
+                    round_mode == "rint",
+                    lambda: f"round_mode must be 'rint' for FP8 dst_type, got {round_mode!r}",
                 )
 
             y_shape = list(x1.shape)
@@ -142,6 +169,45 @@ add_rms_norm_dynamic_quant_builder = AddRmsNormDynamicQuantOpBuilder()
 add_rms_norm_dynamic_quant_builder._ensure_initialized()
 
 
+def _validate_scalar_args(epsilon, scale_alg, round_mode, dst_type, output_rstd):
+    """入口处对标量参数做严格类型拦截。
+
+    仅接受 Python 原生类型：bool 虽是 int 子类但语义上均非法，显式拒绝；
+    numpy 整数、torch.dtype 等第三方数值类型一律拒绝（不做隐式转换/归一化），
+    避免静默转换错误（如 torch.dtype 经 dispatcher 会被转为内部序号）或
+    第三方类型支持范围的持续扩散。
+
+    注意：仅在 Python 入口（eager 直调本函数）生效；经 torch.ops dispatcher
+    调用时参数已按 schema 完成类型转换，不会经过此处。
+    """
+    if isinstance(epsilon, bool) or not isinstance(epsilon, (int, float)):
+        raise TypeError(
+            f"epsilon must be a Python int or float, "
+            f"but got {type(epsilon).__name__}: {epsilon!r}"
+        )
+    if isinstance(scale_alg, bool) or not isinstance(scale_alg, int):
+        raise TypeError(
+            f"scale_alg must be a Python int (0=OCP, 1=cuBLAS), "
+            f"but got {type(scale_alg).__name__}: {scale_alg!r}"
+        )
+    if not isinstance(round_mode, str):
+        raise TypeError(
+            f"round_mode must be a Python str, "
+            f"but got {type(round_mode).__name__}: {round_mode!r}"
+        )
+    if isinstance(dst_type, bool) or not isinstance(dst_type, int):
+        raise TypeError(
+            f"dst_type must be a Python int "
+            f"(35=FP8_E5M2, 36=FP8_E4M3FN, 40=FP4_E2M1, 41=FP4_E1M2), "
+            f"but got {type(dst_type).__name__}: {dst_type!r}"
+        )
+    if not isinstance(output_rstd, bool):
+        raise TypeError(
+            f"output_rstd must be a Python bool, "
+            f"but got {type(output_rstd).__name__}: {output_rstd!r}"
+        )
+
+
 @impl(get_as_library(), add_rms_norm_dynamic_quant_builder.name, "PrivateUse1")
 def add_rms_norm_dynamic_quant(
     x1: torch.Tensor,
@@ -160,7 +226,12 @@ def add_rms_norm_dynamic_quant(
 
     当 x3 提供时: x = (x3 + x1) + x2
     当 x3 为 None: x = x1 + x2
+
+    标量参数仅接受 Python 原生类型（dst_type/scale_alg: int；round_mode: str；
+    output_rstd: bool；epsilon: int/float），bool 与 numpy/torch 等第三方类型
+    在入口直接抛 TypeError。
     """
+    _validate_scalar_args(epsilon, scale_alg, round_mode, dst_type, output_rstd)
     op_module = add_rms_norm_dynamic_quant_builder.load()
     return op_module.add_rms_norm_dynamic_quant(
         x1,
