@@ -24,7 +24,6 @@
 
 #include <cstdlib>
 #include "../../op_kernel/arch35/single_layer_lstm_layout.h"
-#include "../../op_kernel/arch35/overflow_guard_math.h"
 
 namespace SingleLayerLstmBudget {
 
@@ -484,17 +483,6 @@ inline uint64_t WeightImageFloats(uint32_t inSize, uint32_t hid, uint32_t inByte
         return 0;
     }
     return static_cast<uint64_t>(inSize + hid) * GATES * hid;
-}
-
-// Prototype: reserve both planes at 16-bit widths; FP16 does not execute repair.
-inline uint64_t OverflowRepairPlaneFloats(uint32_t batch,uint32_t hid,uint32_t inBytes)
-{
-    return inBytes==2 ? static_cast<uint64_t>(batch)*GATES*hid : 0;
-}
-inline uint64_t OverflowGuardFloats(uint32_t inBytes)
-{
-    static_assert(MAX_CLUSTERS==SingleLayerLstmOverflow::GUARD_MAX_CLUSTERS,"guard cluster budget mismatch");
-    return inBytes==2 ? 3ULL*MAX_CLUSTERS*SingleLayerLstmOverflow::GUARD_RECORD_FLOATS : 0;
 }
 
 } // namespace SingleLayerLstmBudget

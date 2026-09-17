@@ -90,7 +90,6 @@
 #include "sync_helper.h"
 #include "single_layer_lstm_layout.h"
 #include "compensated_sum.h"
-#include "bf16_overflow_repair.h"
 
 /* Its own namespace. lstm_grad_impl.h defines its own Layout / cube / vector entry points with
  * different bodies; unqualified names would let the linker silently pick one.
@@ -359,8 +358,7 @@ __aicore__ inline void VectorLoop(const SingleLayerLstmCube::RowStripe& stripe, 
                                   AscendC::GlobalTensor<TIn> h0GM,
                                   AscendC::GlobalTensor<TIn> c0GM, AscendC::GlobalTensor<float> hAllGM,
                                   AscendC::GlobalTensor<float> cAllGM, AscendC::GlobalTensor<float> storeGM,
-                                  AscendC::GlobalTensor<float> coGM, uint32_t wantCo, const Layout& L,
-                                  AscendC::GlobalTensor<float> hRepair, AscendC::GlobalTensor<float> hRepairValid)
+                                  AscendC::GlobalTensor<float> coGM, uint32_t wantCo, const Layout& L)
 {
     AscendC::LocalTensor<float> gi(AscendC::TPosition::VECCALC, L.gi, L.plane);
     AscendC::LocalTensor<float> gf(AscendC::TPosition::VECCALC, L.gf, L.plane);
@@ -483,14 +481,6 @@ __aicore__ inline void VectorLoop(const SingleLayerLstmCube::RowStripe& stripe, 
                 AscendC::Sub(go, go, t4, work);
             }
             AscendC::PipeBarrier<PIPE_ALL>();
-            if constexpr (SingleLayerLstmOverflow::IsBf16<TIn>::value) {
-                if (t==0) {
-                    SingleLayerLstmOverflow::ReplaceInitial(gi,hRepair,hRepairValid,gRow,stripe.count,nOff,nCur,0,L.hid);
-                    SingleLayerLstmOverflow::ReplaceInitial(gf,hRepair,hRepairValid,gRow,stripe.count,nOff,nCur,1,L.hid);
-                    SingleLayerLstmOverflow::ReplaceInitial(gg,hRepair,hRepairValid,gRow,stripe.count,nOff,nCur,2,L.hid);
-                    SingleLayerLstmOverflow::ReplaceInitial(go,hRepair,hRepairValid,gRow,stripe.count,nOff,nCur,3,L.hid);
-                }
-            }
             SingleLayerLstmVec::LoadStripe(t1, igGM[sOff + 0 * L.hid + nOff], stripe.count, nCur, gw);
             SingleLayerLstmVec::LoadStripe(t2, igGM[sOff + 1 * L.hid + nOff], stripe.count, nCur, gw);
             SingleLayerLstmVec::LoadStripe(t3, igGM[sOff + 2 * L.hid + nOff], stripe.count, nCur, gw);

@@ -131,12 +131,6 @@ LstmTilingResult PlanLstmTiling(uint32_t time_step, uint32_t batch, uint32_t inp
     r.data.offXF32 = static_cast<uint32_t>(offset); // retained, always zero-length
     r.data.offWF32 = static_cast<uint32_t>(offset);
     offset += SingleLayerLstmBudget::WeightImageFloats(input_size, hidden, in_bytes);
-    r.data.offHRepair = static_cast<uint32_t>(offset);
-    offset += SingleLayerLstmBudget::OverflowRepairPlaneFloats(batch, hidden, in_bytes);
-    r.data.offHRepairValid = static_cast<uint32_t>(offset);
-    offset += SingleLayerLstmBudget::OverflowRepairPlaneFloats(batch, hidden, in_bytes);
-    r.data.offOverflowGuard = static_cast<uint32_t>(offset);
-    offset += SingleLayerLstmBudget::OverflowGuardFloats(in_bytes);
     if (offset > static_cast<uint64_t>(UINT32_MAX)) {
         return Refuse("the workspace this shape needs is " + std::to_string(offset) +
                       " fp32 elements, past what a uint32 offset field can address");

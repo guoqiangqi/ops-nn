@@ -248,9 +248,6 @@ void RunShape(const Shape& s, bool fullOutputs)
     offset += s.t * s.b * kGates * s.h;
     td->offXF32 = offset;
     td->offWF32 = offset;
-    td->offHRepair = offset;
-    td->offHRepairValid = offset;
-    td->offOverflowGuard = offset; // FP32 fixture: no guard workspace.
     GmBuffer workspace = AllocGm(static_cast<size_t>(offset) * sizeof(float));
     ASSERT_NE(workspace.get(), nullptr);
 
