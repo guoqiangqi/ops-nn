@@ -27,7 +27,7 @@
 using namespace AscendC;
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr int64_t DOUBLE = 2;
-constexpr uint32_t HELP_BUFFER = 5120;
+constexpr uint32_t HELP_BUFFER = 1024; // 4×dataCount(VReg/4)×4B=1024B,impl_scatter 四个 StoreAlign pattern 为实际最大用量;与 tiling UB_RESERVED_SIZE 同值
 
 constexpr uint32_t INDEX_TWO = 2;
 constexpr uint32_t INDEX_THREE = 3;
@@ -691,8 +691,7 @@ __aicore__ inline void DoSingleNCNdhwcFastDiv(
     int32_t dhOutputActual, int32_t wOutputActual, int32_t wOutput, int32_t hwOutput, int32_t wInput, int32_t hwInput,
     int32_t baseOffset, int32_t cOutputAligned, Reg::RegTensor<int32_t>& cIncReg,
     Reg::RegTensor<int32_t>& dLowerReg, Reg::RegTensor<int32_t>& hLowerReg, Reg::RegTensor<int32_t>& wLowerReg,
-    Reg::RegTensor<int32_t>& dUpperReg, Reg::RegTensor<int32_t>& hUpperReg, Reg::RegTensor<int32_t>& wUpperReg,
-    __local_mem__ uint32_t* helpUb)
+    Reg::RegTensor<int32_t>& dUpperReg, Reg::RegTensor<int32_t>& hUpperReg, Reg::RegTensor<int32_t>& wUpperReg)
 {
     // 参考 DoSingleNCNchwFastDiv, 差异: 调用 IndexConvNdhwcFastDiv 处理 NDHWC 布局
     AscendC::Reg::RegTensor<computeType> gradReg;
@@ -708,16 +707,6 @@ __aicore__ inline void DoSingleNCNdhwcFastDiv(
 
     GetConCurrentInput<T1, T2>(argmaxReg, gradReg, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, pregT1,
                                pregT2);
-    {   // 调试: dump gathered argmax 值 [0..63] + grad 值(raw float bits) [64..127]
-        //        + grad地址向量 [128..191] + argmax地址向量 [192..255]
-        //        注意: Do* 形参名与调用方实参交叉——形参 parallelRegIndex 实为调用方 parallelRegArgmax,
-        //        形参 parallelRegGrad 实为调用方 parallelRegIndex, 故 [128] 存 parallelRegGrad(grad), [192] 存 parallelRegIndex(argmax)
-        AscendC::Reg::MaskReg dbgMask = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-        AscendC::Reg::DataCopy(helpUb, (AscendC::Reg::RegTensor<uint32_t>&)argmaxReg, dbgMask);
-        AscendC::Reg::DataCopy(helpUb + 64, (AscendC::Reg::RegTensor<uint32_t>&)gradReg, dbgMask);
-        AscendC::Reg::DataCopy(helpUb + 128, (AscendC::Reg::RegTensor<uint32_t>&)parallelRegGrad, dbgMask);
-        AscendC::Reg::DataCopy(helpUb + 192, (AscendC::Reg::RegTensor<uint32_t>&)parallelRegIndex, dbgMask);
-    }
     IndexConvNdhwcFastDiv<0>(argmaxReg, dTmpReg, hTmpReg, wTmpReg, magicHWReg, shiftHW, magicWReg, shiftW,
                              dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned, cIncReg);
     if constexpr (std::is_same<T2, int32_t>::value) {
@@ -746,8 +735,7 @@ __aicore__ inline void DoMulNCNdhwcFastDiv(
     int32_t baseOffset, int32_t cOutputAligned, int32_t cOutputActual, const DivMagic& divC,
     Reg::RegTensor<int32_t>& cIncReg,
     Reg::RegTensor<int32_t>& dLowerReg, Reg::RegTensor<int32_t>& hLowerReg, Reg::RegTensor<int32_t>& wLowerReg,
-    Reg::RegTensor<int32_t>& dUpperReg, Reg::RegTensor<int32_t>& hUpperReg, Reg::RegTensor<int32_t>& wUpperReg,
-    __local_mem__ uint32_t* helpUb)
+    Reg::RegTensor<int32_t>& dUpperReg, Reg::RegTensor<int32_t>& hUpperReg, Reg::RegTensor<int32_t>& wUpperReg)
 {
     // 参考 DoMulNCNcdhwFastDiv, 差异: NDHWC 的 C 是最内层, 需对 cIncReg 取模 cOutputActual
     // 注意: VEC 域内禁止除法/64 位运算, divC 必须在 __VEC_SCOPE__ 外用 PrecomputeDiv 算好传入
@@ -762,16 +750,6 @@ __aicore__ inline void DoMulNCNdhwcFastDiv(
     AscendC::Reg::MaskReg pregT2 = GenT2Mask<T2>(maskT2);
     GetConCurrentInput<T1, T2>(argmaxReg, gradReg, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, pregT1,
                                pregT2);
-    {   // 调试: dump gathered argmax 值 [0..63] + grad 值(raw float bits) [64..127]
-        //        + grad地址向量 [128..191] + argmax地址向量 [192..255]
-        //        注意: Do* 形参名与调用方实参交叉——形参 parallelRegIndex 实为调用方 parallelRegArgmax,
-        //        形参 parallelRegGrad 实为调用方 parallelRegIndex, 故 [128] 存 parallelRegGrad(grad), [192] 存 parallelRegIndex(argmax)
-        AscendC::Reg::MaskReg dbgMask = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-        AscendC::Reg::DataCopy(helpUb, (AscendC::Reg::RegTensor<uint32_t>&)argmaxReg, dbgMask);
-        AscendC::Reg::DataCopy(helpUb + 64, (AscendC::Reg::RegTensor<uint32_t>&)gradReg, dbgMask);
-        AscendC::Reg::DataCopy(helpUb + 128, (AscendC::Reg::RegTensor<uint32_t>&)parallelRegGrad, dbgMask);
-        AscendC::Reg::DataCopy(helpUb + 192, (AscendC::Reg::RegTensor<uint32_t>&)parallelRegIndex, dbgMask);
-    }
 
     // NDHWC: cIncReg = Arange(0), 需取模 cOutputActual 得到实际 C 索引
     Reg::RegTensor<int32_t> cIdxReg;

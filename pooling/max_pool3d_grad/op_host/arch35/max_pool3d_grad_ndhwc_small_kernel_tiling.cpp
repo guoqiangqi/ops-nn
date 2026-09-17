@@ -29,28 +29,27 @@ void MaxPool3DGradNDHWCTilingImpl::DoBufferCalculate()
     int64_t dInputInner = Ops::Base::CeilDiv(splitData.dOutputInner + inputData->dKernel - 1, inputData->dStride);
     int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner + inputData->hKernel - 1, inputData->hStride);
     int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner + inputData->wKernel - 1, inputData->wStride);
-    
+
     int64_t cAligned = Ops::Base::CeilAlign(splitData.cOutputInner, baseData.maxDataNumInOneBlock);
-    
+
     int64_t kernelVolume = inputData->dKernel * inputData->hKernel * inputData->wKernel;
     // 大 kernel 条件：kv>=128 且非大C（cX*dataSize <= vRegSize/2，与 kernel 侧 isBigC_ 精确互斥）
     bool useBigKernel = (inputData->cX * baseData.inputBytes <= baseData.vRegSize / 2 &&
                          kernelVolume >= BIG_KERNEL_THRESHOLD);
-    
+
     if (useBigKernel) {
         splitData.inputBufferSize = kernelVolume * cAligned * baseData.inputBytes;
-        splitData.gradBufferSize = splitData.nOutputInner * dInputInner * hInputInner *
-                                   wInputInner * cAligned * baseData.inputBytes;
-        splitData.outputBufferSize = splitData.nOutputInner * splitData.dOutputInner *
-                                     splitData.hOutputInner * splitData.wOutputInner * cAligned * FLOAT32_SIZE;
+        splitData.gradBufferSize = splitData.nOutputInner * dInputInner * hInputInner * wInputInner * cAligned *
+                                   baseData.inputBytes;
+        splitData.outputBufferSize = splitData.nOutputInner * splitData.dOutputInner * splitData.hOutputInner *
+                                     splitData.wOutputInner * cAligned * FLOAT32_SIZE;
         // argmax dense [n][d'][h'][w'][C]，d'/h'/w' 为重算数（NCDHW PStart/PEnd 区间），上界 dInputInner 等
-        splitData.argmaxBufferSize = splitData.nOutputInner * splitData.cOutputInner * dInputInner *
-                                     hInputInner * wInputInner * baseData.indexBytes;
+        splitData.argmaxBufferSize = splitData.nOutputInner * splitData.cOutputInner * dInputInner * hInputInner *
+                                     wInputInner * baseData.indexBytes;
 
         int64_t mergeBufSize = std::max(MERGE_BUF_ALIGN, cAligned * baseData.inputBytes);
         int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER + mergeBufSize;
-        int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER +
-                               splitData.outputBufferSize * DOUBLE_BUFFER;
+        int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER + splitData.outputBufferSize * DOUBLE_BUFFER;
         int64_t sharedSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
         splitData.totalBufferSize = splitData.argmaxBufferSize + sharedSize;
     } else {
@@ -62,20 +61,19 @@ void MaxPool3DGradNDHWCTilingImpl::DoBufferCalculate()
                             (inputData->hKernel - KERNEL_OFFSET) * inputData->hDilation * DOUBLE_BUFFER;
         int64_t wInExpect = splitData.wOutputInner +
                             (inputData->wKernel - KERNEL_OFFSET) * inputData->wDilation * DOUBLE_BUFFER;
-        splitData.inputBufferSize = splitData.nOutputInner * dInExpect * hInExpect *
-                                    wInExpect * cAligned * baseData.inputBytes;
+        splitData.inputBufferSize = splitData.nOutputInner * dInExpect * hInExpect * wInExpect * cAligned *
+                                    baseData.inputBytes;
         // grad 按重算区间加载：[n][d'][h'][w'][cAligned]
-        splitData.gradBufferSize = splitData.nOutputInner * dInputInner * hInputInner *
-                                   wInputInner * cAligned * baseData.inputBytes;
-        splitData.outputBufferSize = splitData.nOutputInner * splitData.dOutputInner *
-                                     splitData.hOutputInner * splitData.wOutputInner * cAligned * FLOAT32_SIZE;
+        splitData.gradBufferSize = splitData.nOutputInner * dInputInner * hInputInner * wInputInner * cAligned *
+                                   baseData.inputBytes;
+        splitData.outputBufferSize = splitData.nOutputInner * splitData.dOutputInner * splitData.hOutputInner *
+                                     splitData.wOutputInner * cAligned * FLOAT32_SIZE;
         // argmax dense [n][d'][h'][w'][C]，重算数口径
-        splitData.argmaxBufferSize = splitData.nOutputInner * splitData.cOutputInner * dInputInner *
-                                     hInputInner * wInputInner * baseData.indexBytes;
+        splitData.argmaxBufferSize = splitData.nOutputInner * splitData.cOutputInner * dInputInner * hInputInner *
+                                     wInputInner * baseData.indexBytes;
 
         int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER;
-        int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER +
-                               splitData.outputBufferSize * DOUBLE_BUFFER;
+        int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER + splitData.outputBufferSize * DOUBLE_BUFFER;
         int64_t sharedSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
         splitData.totalBufferSize = splitData.argmaxBufferSize + sharedSize;
 
@@ -100,7 +98,7 @@ bool MaxPool3DGradNDHWCTilingImpl::IsMeetUBSize()
 void MaxPool3DGradNDHWCTilingImpl::SetTilingData(gert::TilingContext* context)
 {
     Pool3DGradNDHWCTilingData* tilingData = context->GetTilingData<Pool3DGradNDHWCTilingData>();
-    
+
     tilingData->base.dArgmax = inputData->dGrad;
     tilingData->base.hArgmax = inputData->hGrad;
     tilingData->base.wArgmax = inputData->wGrad;
@@ -122,7 +120,7 @@ void MaxPool3DGradNDHWCTilingImpl::SetTilingData(gert::TilingContext* context)
     tilingData->base.dilationD = inputData->dDilation;
     tilingData->base.dilationH = inputData->hDilation;
     tilingData->base.dilationW = inputData->wDilation;
-    
+
     tilingData->base.highAxisInner = splitData.nOutputInner;
     tilingData->base.highAxisTail = splitData.nOutputTail;
     tilingData->base.highAxisOuter = splitData.nOutputOuter;
@@ -145,17 +143,14 @@ void MaxPool3DGradNDHWCTilingImpl::SetTilingData(gert::TilingContext* context)
     tilingData->base.dProBatchSize = baseData.dProBatchSize;
     tilingData->base.hProBatchSize = baseData.hProBatchSize;
     tilingData->base.wProBatchSize = baseData.wProBatchSize;
-    
+
     tilingData->cDim = inputData->cX;
     tilingData->cOutputInner = splitData.cOutputInner;
     tilingData->cOutputTail = splitData.cOutputTail;
     tilingData->cOutputOuter = splitData.cOutputOuter;
-    
-    int64_t kernelVolume = inputData->dKernel * inputData->hKernel * inputData->wKernel;
-    // 与 DoBufferCalculate 的 useBigKernel 条件保持一致（非大C 且 kv>=128）
-    isBigKernel = (inputData->cX * baseData.inputBytes <= baseData.vRegSize / 2 &&
-                   kernelVolume >= BIG_KERNEL_THRESHOLD) ? 1 : 0;
-    tilingData->isBigKernel = isBigKernel;
+    tilingData->isBigKernel = splitData.isBigKernel;
+    // isBigKernel 由各 tiling 模板写入 splitData（大kernel=1/兜底=0）,
+    // 此处仅拷贝 —— 不再按 kv/C 重算（C-tile 形状会被误判成 small）
 }
 
 bool MaxPool3DGradNDHWCSmallKernelTiling::IsCapable()
@@ -164,42 +159,41 @@ bool MaxPool3DGradNDHWCSmallKernelTiling::IsCapable()
         OP_LOGW("IsCapable", "inputFormat invalid, expected NDHWC");
         return false;
     }
-    
+
     if (inputData.dDilation != 1 || inputData.hDilation != 1 || inputData.wDilation != 1) {
-        OP_LOGI("IsCapable", "dilation not supported: d=%ld, h=%ld, w=%ld", 
-                inputData.dDilation, inputData.hDilation, inputData.wDilation);
+        OP_LOGI("IsCapable", "dilation not supported: d=%ld, h=%ld, w=%ld", inputData.dDilation, inputData.hDilation,
+                inputData.wDilation);
         return false;
     }
-    
+
     int64_t inputDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
     if (inputDataCount > MAX_INT32) {
         OP_LOGI("IsCapable", "inputDataCount:%ld exceeds int32, fast div not supported", inputDataCount);
         return false;
     }
-    
+
     int64_t kv = inputData.dKernel * inputData.hKernel * inputData.wKernel;
     if (kv >= KSIZE_THRESHOLD) {
         OP_LOGI("IsCapable", "ksize too large: %ld", kv);
         return false;
     }
-    
+
     ndhwcBase->InitializationVars(context_, ubSize_, coreNum_);
-    
-    int64_t batchSize = ndhwcBase->GetBaseData().dProBatchSize * 
-                        ndhwcBase->GetBaseData().hProBatchSize * 
+
+    int64_t batchSize = ndhwcBase->GetBaseData().dProBatchSize * ndhwcBase->GetBaseData().hProBatchSize *
                         ndhwcBase->GetBaseData().wProBatchSize;
     if (batchSize >= BATCH_LIMIT) {
         OP_LOGI("IsCapable", "batch size too large: %ld", batchSize);
         return false;
     }
-    
+
     auto& split = ndhwcBase->GetSplitData();
     split.nOutputInner = 1;
     split.dOutputInner = 1;
     split.hOutputInner = 1;
     split.wOutputInner = std::min(inputData.wX, ndhwcBase->GetBaseData().proDataNumInOneBeat);
     split.cOutputInner = std::min(inputData.cX, ndhwcBase->GetBaseData().proDataNumInOneBeat);
-    
+
     ndhwcBase->DoBufferCalculate();
     return split.totalBufferSize <= ndhwcBase->GetBaseData().availableUb;
 }
@@ -225,6 +219,9 @@ ge::graphStatus MaxPool3DGradNDHWCSmallKernelTiling::PostTiling()
     return ndhwcBase->PostTiling(context_, GetTilingKey());
 }
 
-REGISTER_TILING_TEMPLATE("MaxPool3DGrad", MaxPool3DGradNDHWCSmallKernelTiling, 1);
+// 联调合一版: NDHWC 大 kernel 由独立的 BigKernelTiling(优先级1, input切分)处理,
+// 本模板降为优先级2, 仅兜底小 kernel 路径(isBigKernel 强制 0, 防 big 分支以
+// 本 tiling 的预算公式喂 BigKernel 类造成缓冲区语义错配)
+REGISTER_TILING_TEMPLATE("MaxPool3DGrad", MaxPool3DGradNDHWCSmallKernelTiling, 2);
 
-}
+} // namespace optiling
