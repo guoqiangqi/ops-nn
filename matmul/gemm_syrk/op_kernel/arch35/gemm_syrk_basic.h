@@ -86,7 +86,6 @@ __aicore__ inline void GemmSyrkBlazeKernel(GM_ADDR aGm, GM_ADDR cInGm, GM_ADDR c
     // x3/output reuse the UB space after the FP32 accumulator, so accumulator
     // UB ping-pong and L0C double buffering stay disabled: each slot's single
     // L0C accumulator is fixpiped out twice (nz2nd + nz2dn) to the two AIVs.
-    static constexpr uint32_t l2CacheDefault = Blaze::Gemm::L2_CACHE_DEFAULT;
     // The syrk tiling contract collapses the block geometry into ONE size
     // (baseM == baseN == mL1 == nL1 == baseBlock), consumed as a single
     // `block` param by the block / scheduler layers.
@@ -104,7 +103,7 @@ __aicore__ inline void GemmSyrkBlazeKernel(GM_ADDR aGm, GM_ADDR cInGm, GM_ADDR c
         {cInGm, cGm, tilingData.alpha, tilingData.beta},
         // Scheduler params: the single symmetric block; no tail splitting (a
         // single tail block per axis carries the remainder).
-        {block, 0U, l2CacheDefault}};
+        {block}};
 
     MatmulKernel kernel;
     kernel(params);
