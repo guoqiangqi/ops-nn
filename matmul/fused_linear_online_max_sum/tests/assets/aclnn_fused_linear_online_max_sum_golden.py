@@ -25,12 +25,21 @@ __spec__ = {"aclnnFusedLinearOnlineMaxSum": "FusedLinearOnlineMaxSumSpec"}
 
 
 class FusedLinearOnlineMaxSumSpec:
-
     @staticmethod
-    def golden(input, weight, target, vocabStartIndex=0, vocabEndIndex=0,
-               logitsMaxLocalOut=None, sumExpLogitsLocalOut=None,
-               predictedLogitsLocalOut=None, targetMaskOut=None,
-               maskedTargetOut=None, vocabParallelLogitsOutOptional=None, **kwargs):
+    def golden(
+        input,
+        weight,
+        target,
+        vocabStartIndex=0,
+        vocabEndIndex=0,
+        logitsMaxLocalOut=None,
+        sumExpLogitsLocalOut=None,
+        predictedLogitsLocalOut=None,
+        targetMaskOut=None,
+        maskedTargetOut=None,
+        vocabParallelLogitsOutOptional=None,
+        **kwargs,
+    ):
         vpl = torch.matmul(input.to(torch.float32), weight.t().to(torch.float32))
         logits_max_local = torch.max(vpl, dim=-1)[0]
         logits_sub = vpl - logits_max_local.unsqueeze(dim=-1)
@@ -41,7 +50,9 @@ class FusedLinearOnlineMaxSumSpec:
         pad_num = (bt + 7) // 8 * 8 - bt
         if pad_num > 0:
             target_pad = torch.nn.functional.pad(target, (0, pad_num), "constant", 0)
-            target_mask_pad = (target_pad < vocabStartIndex) | (target_pad >= vocabEndIndex)
+            target_mask_pad = (target_pad < vocabStartIndex) | (
+                target_pad >= vocabEndIndex
+            )
         else:
             target_mask_pad = target_mask.clone()
         tm_uint8 = target_mask_pad.to(torch.uint8).cpu().numpy().reshape([-1, 8])
@@ -69,24 +80,47 @@ class FusedLinearOnlineMaxSumSpec:
         return results
 
     @staticmethod
-    def customize_inputs(input, weight, target, vocabStartIndex=0, vocabEndIndex=0,
-                         logitsMaxLocalOut=None, sumExpLogitsLocalOut=None,
-                         predictedLogitsLocalOut=None, targetMaskOut=None,
-                         maskedTargetOut=None, vocabParallelLogitsOutOptional=None, **kwargs):
+    def customize_inputs(
+        input,
+        weight,
+        target,
+        vocabStartIndex=0,
+        vocabEndIndex=0,
+        logitsMaxLocalOut=None,
+        sumExpLogitsLocalOut=None,
+        predictedLogitsLocalOut=None,
+        targetMaskOut=None,
+        maskedTargetOut=None,
+        vocabParallelLogitsOutOptional=None,
+        **kwargs,
+    ):
         tensor_dtypes = kwargs.get("tensor_dtypes", ())
         if len(tensor_dtypes) >= 2:
             import torch
+
             dt_map = {"float16": torch.float16, "bfloat16": torch.bfloat16}
             dt0 = str(tensor_dtypes[0])
-            dt1 = str(tensor_dtypes[1])
+            str(tensor_dtypes[1])
             if dt0 in dt_map:
                 input = input.to(dt_map[dt0])
                 weight = weight.to(dt_map[dt0])
             if dt0 == "bfloat16" and vocabParallelLogitsOutOptional is not None:
-                vocabParallelLogitsOutOptional = vocabParallelLogitsOutOptional.to(torch.bfloat16)
-        return (input, weight, target, vocabStartIndex, vocabEndIndex,
-                logitsMaxLocalOut, sumExpLogitsLocalOut, predictedLogitsLocalOut,
-                targetMaskOut, maskedTargetOut, vocabParallelLogitsOutOptional)
+                vocabParallelLogitsOutOptional = vocabParallelLogitsOutOptional.to(
+                    torch.bfloat16
+                )
+        return (
+            input,
+            weight,
+            target,
+            vocabStartIndex,
+            vocabEndIndex,
+            logitsMaxLocalOut,
+            sumExpLogitsLocalOut,
+            predictedLogitsLocalOut,
+            targetMaskOut,
+            maskedTargetOut,
+            vocabParallelLogitsOutOptional,
+        )
 
     tolerance = {
         "float32": {"standard": "stat_rel_err"},

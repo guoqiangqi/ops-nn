@@ -42,8 +42,15 @@ __spec__ = {"fused_linear_online_max_sum": "FusedLinearOnlineMaxSumKernelSpec"}
 
 class FusedLinearOnlineMaxSumKernelSpec:
     @staticmethod
-    def golden(input, weight, target, vocab_start_index=0, vocab_end_index=0,
-               vocab_parallel_logits_out_flag=False, **kwargs):
+    def golden(
+        input,
+        weight,
+        target,
+        vocab_start_index=0,
+        vocab_end_index=0,
+        vocab_parallel_logits_out_flag=False,
+        **kwargs,
+    ):
         input_t = _from_numpy(input)
         weight_t = _from_numpy(weight)
         target_t = _from_numpy(target)
@@ -57,7 +64,9 @@ class FusedLinearOnlineMaxSumKernelSpec:
         pad_num = (bt + 7) // 8 * 8 - bt
         if pad_num > 0:
             target_pad = torch.nn.functional.pad(target_t, (0, pad_num), "constant", 0)
-            target_mask_pad = (target_pad < vocab_start_index) | (target_pad >= vocab_end_index)
+            target_mask_pad = (target_pad < vocab_start_index) | (
+                target_pad >= vocab_end_index
+            )
         else:
             target_mask_pad = target_mask.clone()
         tm_uint8 = target_mask_pad.to(torch.uint8).cpu().numpy().reshape([-1, 8])
