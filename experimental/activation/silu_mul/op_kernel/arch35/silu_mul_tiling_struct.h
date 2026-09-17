@@ -23,11 +23,11 @@
 #include "kernel_tiling/kernel_tiling.h"
 
 struct SiluMulArch35TilingData {
-    int32_t lastDimSize;    // last dim (tail axis) element count d
-    int32_t batchSize;     // total elements / d
-    int32_t PPMaxCalNum;   // max elements processable per UB iteration (platform-derived)
-    uint32_t needCoreNum;  // number of cores actually launched
-    uint32_t maxUbSize;    // platform UB size in bytes, used for kernel UB layout
+    int32_t lastDimSize;  // last dim (tail axis) element count d
+    int32_t batchSize;    // total elements / d
+    int32_t PPMaxCalNum;  // max elements processable per UB iteration (platform-derived)
+    uint32_t needCoreNum; // number of cores actually launched
+    uint32_t maxUbSize;   // platform UB size in bytes, used for kernel UB layout
 };
 
 #endif // SILU_MUL_TILING_STRUCT_H

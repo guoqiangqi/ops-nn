@@ -42,7 +42,7 @@ static constexpr int32_t ARCH35_UB_RESERVE = 8 * 1024; // headroom for framework
 
 class SiluMulArch35Tiling {
 public:
-    explicit SiluMulArch35Tiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit SiluMulArch35Tiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunTiling();
 
 private:
@@ -97,8 +97,7 @@ ge::graphStatus SiluMulArch35Tiling::ShapeCheck()
                 OP_LOGE(tilingContext->GetNodeName(), "Last dim size should be no more than 1024."),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF((lastDimSize % 2 == 1),
-                OP_LOGE(tilingContext->GetNodeName(), "Last dim size should be even."),
+    OP_CHECK_IF((lastDimSize % 2 == 1), OP_LOGE(tilingContext->GetNodeName(), "Last dim size should be even."),
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF((batchSize > ARCH35_LENGTH_LIMIT),
@@ -134,14 +133,13 @@ ge::graphStatus SiluMulArch35Tiling::RunTiling()
     auto platformInfo = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
     // Query UB size from platform instead of hardcoding 184KB.
     platformInfo.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize_);
-    OP_CHECK_IF((ubSize_ == 0),
-                OP_LOGE(tilingContext->GetNodeName(), "Get UB size failed, ub size is 0."),
+    OP_CHECK_IF((ubSize_ == 0), OP_LOGE(tilingContext->GetNodeName(), "Get UB size failed, ub size is 0."),
                 return ge::GRAPH_FAILED);
     // Reserve a small headroom for the framework UB stack; both PPMaxCalNum and the
     // kernel's maxUbSize are derived from this same usable value to stay consistent.
-    uint64_t usableUb = (ubSize_ > static_cast<uint64_t>(ARCH35_UB_RESERVE))
-                            ? (ubSize_ - static_cast<uint64_t>(ARCH35_UB_RESERVE))
-                            : ubSize_;
+    uint64_t usableUb = (ubSize_ > static_cast<uint64_t>(ARCH35_UB_RESERVE)) ?
+                            (ubSize_ - static_cast<uint64_t>(ARCH35_UB_RESERVE)) :
+                            ubSize_;
     PPMaxCalNum = static_cast<int32_t>(usableUb) / ARCH35_CALC_BUF_NUM / static_cast<int32_t>(sizeof(float));
 
     FillTilingKey();

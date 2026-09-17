@@ -196,9 +196,8 @@ __aicore__ inline void SiluMulND<T>::Compute(int64_t dataCount)
         Cast(x2TensorFp32, x2Tmp, RoundMode::CAST_NONE, dataCount);
         PipeBarrier<PIPE_V>();
     }
-    tempResTensor = pingPongFlag ?
-                        tmpTensor[PPMaxCalNum * 2 * sizeof(float) + maxUbSize / 2].ReinterpretCast<float>() :
-                        tmpTensor[PPMaxCalNum * 2 * sizeof(float)].ReinterpretCast<float>();
+    tempResTensor = pingPongFlag ? tmpTensor[PPMaxCalNum * 2 * sizeof(float) + maxUbSize / 2].ReinterpretCast<float>() :
+                                   tmpTensor[PPMaxCalNum * 2 * sizeof(float)].ReinterpretCast<float>();
 
     // Silu Calculation: x1 * Sigmoid(x1)
     Sigmoid(tempResTensor, x1TensorFp32, dataCount);

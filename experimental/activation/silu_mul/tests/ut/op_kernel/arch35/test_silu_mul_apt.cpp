@@ -79,8 +79,7 @@ TEST_F(silu_mul_apt_test, test_silu_mul_dynamic)
     const char* dtypeStr = DataTypeName<DTYPE_X>::val;
     std::cout << ">>> Current Test Type: " << dtypeStr << std::endl;
 
-    kernel_ut::SetupTestEnvironment(
-        "activation/silu_mul/tests/ut/op_kernel/silu_mul_data", "silu_mul_data");
+    kernel_ut::SetupTestEnvironment("activation/silu_mul/tests/ut/op_kernel/silu_mul_data", "silu_mul_data");
     kernel_ut::RunGenData("./silu_mul_data", {"'(2, 4)'", "'(2, 2)'", dtypeStr});
     std::string path = kernel_ut::GetTestWorkDir();
 
