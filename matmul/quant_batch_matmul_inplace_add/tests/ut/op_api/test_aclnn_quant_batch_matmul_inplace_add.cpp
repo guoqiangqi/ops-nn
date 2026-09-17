@@ -244,3 +244,29 @@ TEST_F(QuantBatchMatmulInplaceAddApiTest, ascend950_hif8_success)
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
 }
+
+TEST_F(QuantBatchMatmulInplaceAddApiTest, ascend950_noncontiguous_y_ref)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    TensorDesc x1Desc({512, 128}, ACL_HIFLOAT8, ACL_FORMAT_ND);
+    TensorDesc x2Desc({512, 256}, ACL_HIFLOAT8, ACL_FORMAT_ND);
+    TensorDesc scaleDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc yDesc({128, 256}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto contiguousUt = OP_API_UT(aclnnQuantBatchMatmulInplaceAdd,
+                                  INPUT(x1Desc, x2Desc, scaleDesc, scaleDesc, yDesc, true, false, 0), OUTPUT());
+    uint64_t contiguousWorkspaceSize = 0;
+    ASSERT_EQ(contiguousUt.TestGetWorkspaceSize(&contiguousWorkspaceSize), ACLNN_SUCCESS);
+
+    for (bool transposeView : {false, true}) {
+        SCOPED_TRACE(transposeView ? "transposed yRef" : "sliced yRef with offset");
+        TensorDesc stridedYDesc = transposeView ?
+                                      TensorDesc({128, 256}, ACL_FLOAT, ACL_FORMAT_ND, {1, 128}, 0, {256, 128}) :
+                                      TensorDesc({128, 256}, ACL_FLOAT, ACL_FORMAT_ND, {512, 2}, 1, {128, 512});
+        auto ut = OP_API_UT(aclnnQuantBatchMatmulInplaceAdd,
+                            INPUT(x1Desc, x2Desc, scaleDesc, scaleDesc, stridedYDesc, true, false, 0), OUTPUT());
+        uint64_t workspaceSize = 0;
+        ASSERT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+        // A strided input/output needs a temporary buffer holding the original y values.
+        EXPECT_GT(workspaceSize, contiguousWorkspaceSize);
+    }
+}
