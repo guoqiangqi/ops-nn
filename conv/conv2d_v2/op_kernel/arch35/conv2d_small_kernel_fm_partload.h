@@ -206,6 +206,7 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
     }
     WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
     WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+
     WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
     WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
     // RunKL0Loop signals bias-consumed once when hasBias; no group loop reloads it
