@@ -85,6 +85,15 @@ uint16_t FloatToBf16(float f)
     return static_cast<uint16_t>(bits >> 16);
 }
 
+// 将 bfloat16 的 uint16_t 位模式还原为 float。
+float Bf16ToFloat(uint16_t bf16)
+{
+    uint32_t bits = static_cast<uint32_t>(bf16) << 16;
+    float f;
+    std::memcpy(&f, &bits, sizeof(float));
+    return f;
+}
+
 template <typename T>
 int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
                     aclDataType dataType, aclTensor** tensor)
@@ -118,12 +127,12 @@ int main()
         return ACL_SUCCESS;
     }
 
-    // T=8, N=64, D=256：三路 TND 输入 [T, N, D]，两路 gate logits [T, N]。
-    int64_t T = 8;
-    int64_t N = 64;
-    int64_t D = 256;
-    std::vector<int64_t> tndShape = {T, N, D};
-    std::vector<int64_t> logitsShape = {T, N};
+    // token=8, head=64, dim=256：三路 TND 输入 [T, N, D]，两路 gate logits [T, N]。
+    int64_t tokenCount = 8;
+    int64_t headNum = 64;
+    int64_t headDim = 256;
+    std::vector<int64_t> tndShape = {tokenCount, headNum, headDim};
+    std::vector<int64_t> logitsShape = {tokenCount, headNum};
 
     void* gradMergedDeviceAddr = nullptr;
     void* globalAttnDeviceAddr = nullptr;
@@ -180,9 +189,8 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // input_attn_layout：当前仅支持 "TND"。
-    char inputAttnLayout[] = "TND";
+    const char* inputAttnLayout = "TND";
 
-    // 1. 获取 workspace 大小
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     ret = aclnnClaGateBackwardGetWorkspaceSize(
@@ -191,22 +199,18 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnClaGateBackwardGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
 
-    // 2. 申请 workspace
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     }
 
-    // 3. 执行计算
     ret = aclnnClaGateBackward(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnClaGateBackward failed. ERROR: %d\n", ret); return ret);
 
-    // 4. 同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-    // 5. 回读四路输出
     auto tndSize = GetShapeSize(tndShape);
     auto logitsSize = GetShapeSize(logitsShape);
     std::vector<uint16_t> gradGlobalAttnOutData(tndSize, 0);
@@ -228,13 +232,13 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy gradLocalGateLogitsOut failed. ERROR: %d\n", ret); return ret);
 
     for (int64_t i = 0; i < 8 && i < tndSize; i++) {
-        LOG_PRINT("gradGlobalAttnOut[%ld] is: %f\n", i, static_cast<double>(gradGlobalAttnOutData[i]));
+        LOG_PRINT("gradGlobalAttnOut[%ld] is: %f\n", i, static_cast<double>(Bf16ToFloat(gradGlobalAttnOutData[i])));
     }
     for (int64_t i = 0; i < 8 && i < logitsSize; i++) {
-        LOG_PRINT("gradGlobalGateLogitsOut[%ld] is: %f\n", i, static_cast<double>(gradGlobalGateLogitsOutData[i]));
+        LOG_PRINT("gradGlobalGateLogitsOut[%ld] is: %f\n", i,
+                  static_cast<double>(Bf16ToFloat(gradGlobalGateLogitsOutData[i])));
     }
 
-    // 6. 释放资源
     aclDestroyTensor(gradMerged);
     aclDestroyTensor(globalAttn);
     aclDestroyTensor(localAttn);

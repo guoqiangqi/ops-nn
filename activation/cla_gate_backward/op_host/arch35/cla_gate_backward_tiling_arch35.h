@@ -17,8 +17,6 @@
 #define CLA_GATE_BACKWARD_TILING_ARCH35_H
 
 #include <cstdint>
-#include <vector>
-#include <string>
 #include <set>
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
@@ -36,9 +34,6 @@ struct ClaGateBackwardCompileInfo {
     int64_t ubSize = 0;
 };
 
-// 兼容历史 UT 命名。
-using ClaGateBackwardCompileInfoArch35 = ClaGateBackwardCompileInfo;
-
 struct ClaGateBackwardTilingParam {
     int64_t totalCoreNum{0};
     int64_t usedCoreNum{0};
@@ -55,7 +50,6 @@ struct ClaGateBackwardTilingParam {
     int64_t tailCoreLoopCount{0};
     int64_t tailCoreHeadsPerLoop{0};
     int64_t reduceTmpSize{0};
-    int64_t workspaceSize{0};
 };
 
 class ClaGateBackwardTiling {
@@ -82,7 +76,7 @@ private:
     void FillTilingData();
     ge::graphStatus FillAndSetBlockDim();
 
-    // ---- UB 预算模型静态辅助（与 kernel Init 一一对应）----
+    // UB 预算模型静态辅助（与 kernel Init 一一对应）
     static int64_t AlignUp(int64_t value, int64_t align);
     static int64_t MaxI(int64_t a, int64_t b);
     static int64_t CeilDiv(int64_t a, int64_t b);

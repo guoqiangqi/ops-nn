@@ -45,8 +45,7 @@ static inline ClaGateBackwardOut ClaGateBackwardAiCore(const aclTensor* gradMerg
     OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACL_SUCCESS,
                                          return (ClaGateBackwardOut{nullptr, nullptr, nullptr, nullptr}),
                                          "ClaGateBackwardAiCore ADD_TO_LAUNCHER_LIST_AICORE failed.");
-    return {const_cast<aclTensor*>(gradGlobalAttnOut), const_cast<aclTensor*>(gradLocalAttnOut),
-            const_cast<aclTensor*>(gradGlobalGateLogitsOut), const_cast<aclTensor*>(gradLocalGateLogitsOut)};
+    return {gradGlobalAttnOut, gradLocalAttnOut, gradGlobalGateLogitsOut, gradLocalGateLogitsOut};
 }
 
 ClaGateBackwardOut ClaGateBackward(const aclTensor* gradMerged, const aclTensor* globalAttn, const aclTensor* localAttn,

@@ -134,7 +134,3 @@ def cla_gate_backward_golden(
     return _kernel_golden(
         grad_merged, global_attn, local_attn, global_logits, local_logits, **kwargs
     )
-
-
-# 【不存在】ACLNN 通路：CMakeLists.txt 显式配置 ACLNNTYPE aclnn_exclude。
-# 【不存在】e2e 通路：本算子首期不交付 ACLNN 符号。

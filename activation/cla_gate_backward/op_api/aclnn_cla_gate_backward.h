@@ -48,7 +48,7 @@ extern "C" {
  */
 ACLNN_API aclnnStatus aclnnClaGateBackwardGetWorkspaceSize(
     const aclTensor* gradMerged, const aclTensor* globalAttn, const aclTensor* localAttn,
-    const aclTensor* globalGateLogits, const aclTensor* localGateLogits, char* inputAttnLayout,
+    const aclTensor* globalGateLogits, const aclTensor* localGateLogits, const char* inputAttnLayout,
     const aclTensor* gradGlobalAttnOut, const aclTensor* gradLocalAttnOut, const aclTensor* gradGlobalGateLogitsOut,
     const aclTensor* gradLocalGateLogitsOut, uint64_t* workspaceSize, aclOpExecutor** executor);
 

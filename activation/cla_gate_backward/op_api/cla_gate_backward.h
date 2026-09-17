@@ -15,10 +15,10 @@
 
 namespace l0op {
 struct ClaGateBackwardOut {
-    aclTensor* gradGlobalAttnOut;
-    aclTensor* gradLocalAttnOut;
-    aclTensor* gradGlobalGateLogitsOut;
-    aclTensor* gradLocalGateLogitsOut;
+    const aclTensor* gradGlobalAttnOut;
+    const aclTensor* gradLocalAttnOut;
+    const aclTensor* gradGlobalGateLogitsOut;
+    const aclTensor* gradLocalGateLogitsOut;
 };
 
 ClaGateBackwardOut ClaGateBackward(const aclTensor* gradMerged, const aclTensor* globalAttn, const aclTensor* localAttn,

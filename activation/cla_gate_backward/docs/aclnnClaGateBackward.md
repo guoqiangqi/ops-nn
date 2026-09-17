@@ -25,33 +25,33 @@
 
 ## 功能说明
 
-- 接口功能：CLA（Cross-Layer Attention）+ gated SWA 结构的 gate 融合反向算子。给定输出投影反传到 gate merge 的高精度梯度 `gradMerged`，以及前向保存的两路 Attention 输出（`globalAttn`、`localAttn`）和两路 gate logits（`globalGateLogits`、`localGateLogits`），一次算子下发同时计算两路 Attention 分支的梯度（逐元素广播乘）与两路 gate logits 的梯度（head_dim 内归约 + sigmoid 导数）。本接口不做梯度量化，采用高进高出（5 路输入同 dtype，4 路输出 dtype 与对应输入一致）。
+- 接口功能：CLA（Cross-Layer Attention）+ gated SWA结构的gate融合反向算子。给定输出投影反传到gate merge的高精度梯度 `gradMerged`，以及前向保存的两路Attention输出（`globalAttn`、`localAttn`）和两路gate logits（`globalGateLogits`、`localGateLogits`），一次算子下发同时计算两路Attention分支的梯度（逐元素广播乘）与两路gate logits的梯度（head_dim内归约 + sigmoid导数）。本接口不做梯度量化，采用高进高出（5路输入同dtype，4路输出dtype与对应输入一致）。
 
 - 计算流程：
-  - 步骤一：对两路 gate logits 做 sigmoid 激活，得到门控系数 $s_g$、$s_l$。
-  - 步骤二：两路 Attention 分支梯度按门控系数逐元素广播乘。
-  - 步骤三：沿 head_dim 对 `gradMerged * attn` 归约，再乘 sigmoid 导数得到两路 gate logits 梯度。
+  - 步骤一：对两路gate logits做sigmoid激活，得到门控系数s_g、s_l。
+  - 步骤二：两路Attention分支梯度按门控系数逐元素广播乘。
+  - 步骤三：沿head_dim对gradMerged * attn归约，再乘sigmoid导数得到两路gate logits梯度。
 
 - 计算公式：
 
-  设 `T` 为 token 数，`N` 为 attention head 数，`D` 为 value head dim，$\sigma$ 为 sigmoid 函数。
+  设T为token数，N为attention head数，D为value head dim，G为上游梯度，z_g、z_l为gate logits，O_g、O_l为两路Attention输出，s_g、s_l为门控系数，dO_g、dO_l、dz_g、dz_l为4路输出梯度，sigmoid为Sigmoid激活函数，ReduceSum为沿D轴的求和。ReduceSum只沿head_dim D归约，不能跨token或head归约。
 
   $$
-  s_g=\sigma(z_g),\qquad s_l=\sigma(z_l)
-  $$
-
-  $$
-  \frac{\partial L}{\partial O_g}=G\odot s_g,\qquad \frac{\partial L}{\partial O_l}=G\odot s_l
+  s_g = sigmoid(z_g),\qquad s_l = sigmoid(z_l)
   $$
 
   $$
-  \frac{\partial L}{\partial z_g}=\Bigl(\sum_d G\odot O_g\Bigr)\odot s_g\odot(1-s_g),\qquad
-  \frac{\partial L}{\partial z_l}=\Bigl(\sum_d G\odot O_l\Bigr)\odot s_l\odot(1-s_l)
+  dO_g = G \odot s_g,\qquad dO_l = G \odot s_l
   $$
 
-  其中 $G=\partial L/\partial O \in \mathbb{R}^{T\times N\times D}$ 为上游梯度 `gradMerged`，
-  $z_g, z_l \in \mathbb{R}^{T\times N}$ 为 gate logits，$O_g, O_l$ 为两路 Attention 输出；
-  $\sum_d$ 只沿 head_dim `D` 归约，不能跨 token 或 head 归约。
+  $$
+  dz_g = ReduceSum(G \odot O_g)\odot s_g\odot(1-s_g),\qquad
+  dz_l = ReduceSum(G \odot O_l)\odot s_l\odot(1-s_l)
+  $$
+
+  其中G为上游梯度，z_g、z_l为gate logits，O_g、O_l为两路Attention输出，
+  s_g、s_l为门控系数，dO_g、dO_l、dz_g、dz_l为4路输出梯度；
+  ReduceSum只沿head_dim D归约，不能跨token或head归约。
 
 ## 函数原型
 
@@ -64,7 +64,7 @@ aclnnStatus aclnnClaGateBackwardGetWorkspaceSize(
     const aclTensor *localAttn,
     const aclTensor *globalGateLogits,
     const aclTensor *localGateLogits,
-    char            *inputAttnLayout,
+    const char      *inputAttnLayout,
     const aclTensor *gradGlobalAttnOut,
     const aclTensor *gradLocalAttnOut,
     const aclTensor *gradGlobalGateLogitsOut,
@@ -110,7 +110,7 @@ aclnnStatus aclnnClaGateBackward(
     <tr>
       <td>gradMerged（aclTensor*）</td>
       <td>输入</td>
-      <td>输出投影反传到 gate merge 的梯度，公式中的 $G$。</td>
+      <td>输出投影反传到gate merge的梯度，公式中的G。</td>
       <td><ul><li>shape=[T, N, D]。</li><li>D仅支持128或256。</li><li>与globalAttn、localAttn的shape一致。</li><li>不支持空Tensor。</li></ul></td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
@@ -120,7 +120,7 @@ aclnnStatus aclnnClaGateBackward(
     <tr>
       <td>globalAttn（aclTensor*）</td>
       <td>输入</td>
-      <td>前向 Global/CLA 分支 Attention 输出，公式中的 $O_g$。</td>
+      <td>前向Global/CLA分支Attention输出，公式中的O_g。</td>
       <td><ul><li>shape=[T, N, D]。</li><li>D仅支持128或256。</li><li>与gradMerged的shape一致。</li><li>不支持空Tensor。</li></ul></td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
@@ -130,7 +130,7 @@ aclnnStatus aclnnClaGateBackward(
     <tr>
       <td>localAttn（aclTensor*）</td>
       <td>输入</td>
-      <td>前向 Local/SWA 分支 Attention 输出，公式中的 $O_l$。</td>
+      <td>前向Local/SWA分支Attention输出，公式中的O_l。</td>
       <td><ul><li>shape=[T, N, D]。</li><li>D仅支持128或256。</li><li>与gradMerged的shape一致。</li><li>不支持空Tensor。</li></ul></td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
@@ -140,7 +140,7 @@ aclnnStatus aclnnClaGateBackward(
     <tr>
       <td>globalGateLogits（aclTensor*）</td>
       <td>输入</td>
-      <td>前向 Global gate logits（Sigmoid 前值），公式中的 $z_g$。</td>
+      <td>前向Global gate logits（Sigmoid前值），公式中的z_g。</td>
       <td><ul><li>shape=[T, N]。</li><li>与localGateLogits的shape一致，且T、N与三路TND输入前两维一致。</li><li>不支持空Tensor。</li></ul></td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
@@ -150,7 +150,7 @@ aclnnStatus aclnnClaGateBackward(
     <tr>
       <td>localGateLogits（aclTensor*）</td>
       <td>输入</td>
-      <td>前向 Local gate logits（Sigmoid 前值），公式中的 $z_l$。</td>
+      <td>前向Local gate logits（Sigmoid前值），公式中的z_l。</td>
       <td><ul><li>shape=[T, N]。</li><li>与globalGateLogits的shape一致。</li><li>不支持空Tensor。</li></ul></td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
@@ -158,9 +158,9 @@ aclnnStatus aclnnClaGateBackward(
       <td>√</td>
     </tr>
     <tr>
-      <td>inputAttnLayout（char*）</td>
+      <td>inputAttnLayout（const char*）</td>
       <td>输入</td>
-      <td>输入 tensor 的排布格式字符串。</td>
+      <td>输入tensor的排布格式字符串。</td>
       <td><ul><li>当前仅支持"TND"。</li><li>默认值为"TND"，传空指针时按默认值处理。</li></ul></td>
       <td>-</td>
       <td>-</td>
@@ -170,7 +170,7 @@ aclnnStatus aclnnClaGateBackward(
     <tr>
       <td>gradGlobalAttnOut（aclTensor*）</td>
       <td>输出</td>
-      <td>Global Attention 分支梯度，公式中的 $\partial L/\partial O_g$。</td>
+      <td>Global Attention分支梯度，公式中的dO_g。</td>
       <td><ul><li>shape=[T, N, D]，与globalAttn一致。</li><li>数据类型与globalAttn一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
@@ -180,7 +180,7 @@ aclnnStatus aclnnClaGateBackward(
     <tr>
       <td>gradLocalAttnOut（aclTensor*）</td>
       <td>输出</td>
-      <td>Local Attention 分支梯度，公式中的 $\partial L/\partial O_l$。</td>
+      <td>Local Attention分支梯度，公式中的dO_l。</td>
       <td><ul><li>shape=[T, N, D]，与localAttn一致。</li><li>数据类型与localAttn一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
@@ -190,7 +190,7 @@ aclnnStatus aclnnClaGateBackward(
     <tr>
       <td>gradGlobalGateLogitsOut（aclTensor*）</td>
       <td>输出</td>
-      <td>Global gate logits梯度，对应公式中的 $\partial L/\partial z_g$。</td>
+      <td>Global gate logits梯度，公式中的dz_g。</td>
       <td><ul><li>shape=[T, N]，与globalGateLogits一致。</li><li>数据类型与globalGateLogits一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
@@ -200,7 +200,7 @@ aclnnStatus aclnnClaGateBackward(
     <tr>
       <td>gradLocalGateLogitsOut（aclTensor*）</td>
       <td>输出</td>
-      <td>Local gate logits梯度，对应公式中的 $\partial L/\partial z_l$。</td>
+      <td>Local gate logits梯度，公式中的dz_l。</td>
       <td><ul><li>shape=[T, N]，与localGateLogits一致。</li><li>数据类型与localGateLogits一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
@@ -233,7 +233,7 @@ aclnnStatus aclnnClaGateBackward(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
-  第一段接口会完成入参校验，出现以下场景时报错：
+  第一段接口会完成下列入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
   <col style="width: 253px">
@@ -253,21 +253,15 @@ aclnnStatus aclnnClaGateBackward(
       <td>gradMerged、globalAttn、localAttn、globalGateLogits、localGateLogits、gradGlobalAttnOut、gradLocalAttnOut、gradGlobalGateLogitsOut、gradLocalGateLogitsOut存在空指针。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
-      <td>5路输入的数据类型不在支持的范围之内（仅支持FLOAT16、BFLOAT16）。</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
+      <td>5路输入的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>5路输入数据类型不一致，或4路输出数据类型与gradMerged不一致。</td>
+      <td>5路输入数据类型不一致，或4路输出数据类型与对应输入不一致。</td>
     </tr>
     <tr>
-      <td>gradMerged、globalAttn、localAttn、globalGateLogits、localGateLogits、gradGlobalAttnOut、gradLocalAttnOut的shape维度或shape大小不满足要求（详见约束说明）。</td>
-    </tr>
-    <tr>
-      <td>inputAttnLayout不在取值范围（当前仅支持"TND"）。</td>
-    </tr>
-    <tr>
-      <td>5路输入中存在空Tensor。</td>
+      <td>gradMerged、globalAttn、localAttn、globalGateLogits、localGateLogits的shape维度数不满足要求，或同类输入shape不一致，或4路输出shape与对应输入不一致。</td>
     </tr>
   </tbody></table>
 
@@ -396,6 +390,15 @@ aclnnStatus aclnnClaGateBackward(
       return static_cast<uint16_t>(bits >> 16);
   }
 
+  // 将 bfloat16 的 uint16_t 位模式还原为 float。
+  float Bf16ToFloat(uint16_t bf16)
+  {
+      uint32_t bits = static_cast<uint32_t>(bf16) << 16;
+      float f;
+      std::memcpy(&f, &bits, sizeof(float));
+      return f;
+  }
+
   template <typename T>
   int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
                       aclDataType dataType, aclTensor** tensor)
@@ -429,12 +432,12 @@ aclnnStatus aclnnClaGateBackward(
           return ACL_SUCCESS;
       }
 
-      // T=8, N=64, D=256：三路 TND 输入 [T, N, D]，两路 gate logits [T, N]。
-      int64_t T = 8;
-      int64_t N = 64;
-      int64_t D = 256;
-      std::vector<int64_t> tndShape = {T, N, D};
-      std::vector<int64_t> logitsShape = {T, N};
+      // token=8, head=64, dim=256：三路 TND 输入 [T, N, D]，两路 gate logits [T, N]。
+      int64_t tokenCount = 8;
+      int64_t headNum = 64;
+      int64_t headDim = 256;
+      std::vector<int64_t> tndShape = {tokenCount, headNum, headDim};
+      std::vector<int64_t> logitsShape = {tokenCount, headNum};
 
       void* gradMergedDeviceAddr = nullptr;
       void* globalAttnDeviceAddr = nullptr;
@@ -491,33 +494,28 @@ aclnnStatus aclnnClaGateBackward(
       CHECK_RET(ret == ACL_SUCCESS, return ret);
 
       // input_attn_layout：当前仅支持 "TND"。
-      char inputAttnLayout[] = "TND";
+      const char* inputAttnLayout = "TND";
 
-      // 1. 获取 workspace 大小
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor = nullptr;
       ret = aclnnClaGateBackwardGetWorkspaceSize(
           gradMerged, globalAttn, localAttn, globalGateLogits, localGateLogits, inputAttnLayout, gradGlobalAttnOut,
           gradLocalAttnOut, gradGlobalGateLogitsOut, gradLocalGateLogitsOut, &workspaceSize, &executor);
-      CHECK_RET(ret == ACL_SUCCESS,
-                LOG_PRINT("aclnnClaGateBackwardGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnClaGateBackwardGetWorkspaceSize failed. ERROR: %d\n", ret);
+                return ret);
 
-      // 2. 申请 workspace
       void* workspaceAddr = nullptr;
       if (workspaceSize > 0) {
           ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
           CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
       }
 
-      // 3. 执行计算
       ret = aclnnClaGateBackward(workspaceAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnClaGateBackward failed. ERROR: %d\n", ret); return ret);
 
-      // 4. 同步等待任务执行结束
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-      // 5. 回读四路输出
       auto tndSize = GetShapeSize(tndShape);
       auto logitsSize = GetShapeSize(logitsShape);
       std::vector<uint16_t> gradGlobalAttnOutData(tndSize, 0);
@@ -539,14 +537,13 @@ aclnnStatus aclnnClaGateBackward(
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy gradLocalGateLogitsOut failed. ERROR: %d\n", ret); return ret);
 
       for (int64_t i = 0; i < 8 && i < tndSize; i++) {
-          LOG_PRINT("gradGlobalAttnOut[%ld] is: %f\n", i, static_cast<double>(gradGlobalAttnOutData[i]));
+          LOG_PRINT("gradGlobalAttnOut[%ld] is: %f\n", i, static_cast<double>(Bf16ToFloat(gradGlobalAttnOutData[i])));
       }
       for (int64_t i = 0; i < 8 && i < logitsSize; i++) {
           LOG_PRINT("gradGlobalGateLogitsOut[%ld] is: %f\n", i,
-                    static_cast<double>(gradGlobalGateLogitsOutData[i]));
+                    static_cast<double>(Bf16ToFloat(gradGlobalGateLogitsOutData[i])));
       }
 
-      // 6. 释放资源
       aclDestroyTensor(gradMerged);
       aclDestroyTensor(globalAttn);
       aclDestroyTensor(localAttn);

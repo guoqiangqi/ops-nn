@@ -14,7 +14,6 @@
  */
 #include "aclnn_cla_gate_backward.h"
 #include "cla_gate_backward.h"
-#include <cstring>
 #include "aclnn_kernels/contiguous.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -122,7 +121,7 @@ static aclnnStatus CheckParams(const aclTensor* gradMerged, const aclTensor* glo
 
 aclnnStatus aclnnClaGateBackwardGetWorkspaceSize(const aclTensor* gradMerged, const aclTensor* globalAttn,
                                                  const aclTensor* localAttn, const aclTensor* globalGateLogits,
-                                                 const aclTensor* localGateLogits, char* inputAttnLayout,
+                                                 const aclTensor* localGateLogits, const char* inputAttnLayout,
                                                  const aclTensor* gradGlobalAttnOut, const aclTensor* gradLocalAttnOut,
                                                  const aclTensor* gradGlobalGateLogitsOut,
                                                  const aclTensor* gradLocalGateLogitsOut, uint64_t* workspaceSize,
