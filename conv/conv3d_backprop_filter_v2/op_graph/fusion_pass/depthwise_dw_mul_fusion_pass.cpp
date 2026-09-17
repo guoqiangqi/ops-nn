@@ -83,7 +83,7 @@ bool DepthwiseDwMulFusionPass::ValidateFilterDesc(const GNode& matchedNode)
     OP_CHECK_IF(filterSize.size() != FILTER_DIM_EXPECT,
                 OP_LOGE(GetNodeType().GetString(), "filter dim only supports 4 dims, got %zu.", filterSize.size()),
                 return false);
-    if (isArch35) {
+    if (isArch35 && !isDynamic) {
         for (auto filterDim : filterSize) {
             OP_CHECK_IF(filterDim <= 0,
                         OP_LOGE(GetNodeType().GetString(), "%ld in filter shape should be positive.", filterDim),
