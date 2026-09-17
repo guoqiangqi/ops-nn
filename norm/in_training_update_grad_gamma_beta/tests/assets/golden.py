@@ -35,7 +35,7 @@ Canonical IO order (op_host/in_training_update_grad_gamma_beta_def.cpp):
 import numpy as np
 import torch
 
-# Spec.tolerance 只认官方四标准：stat_rel_err / binary_equal / cross_check / quant
+# Spec.tolerance 只认官方标准：stat_rel_err / binary_equal / cross_check / quant / mix_tolerance
 # （close、requant 是 CLI 专用别名，写进 Spec 会 InvalidSpecError）。
 _TOL = {
     "float32": {"standard": "cross_check", "level": "L1"},

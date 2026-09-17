@@ -70,12 +70,14 @@
  */
 
 // op_impl_registry.h: provides IMPL_OP_INFERSHAPE macro, gert::InferShapeContext.
+#include "op_common/log/log.h"
 #include "register/op_impl_registry.h"
 
 #include <cstdint>
 #include <vector>
 
 #include "graph/types.h"
+#include "graph/utils/type_utils.h"
 
 using namespace ge;
 
@@ -213,20 +215,24 @@ static ge::graphStatus InferShapeForINTrainingUpdateGradGammaBeta(gert::InferSha
 {
     const gert::Shape* inShape = context->GetInputShape(0); // res_gamma（单源）
     if (inShape == nullptr) {
+        OP_LOGE(context, "res_gamma input shape is null");
         return GRAPH_FAILED;
     }
     gert::Shape* pdGammaShape = context->GetOutputShape(0);
     if (pdGammaShape == nullptr) {
+        OP_LOGE(context, "pd_gamma output shape storage is null");
         return GRAPH_FAILED;
     }
     gert::Shape* pdBetaShape = context->GetOutputShape(1);
     if (pdBetaShape == nullptr) {
+        OP_LOGE(context, "pd_beta output shape storage is null");
         return GRAPH_FAILED;
     }
 
     // [Graph-mode check] Format domain on both inputs (caller-declared origin
     // format must be one of NCHW/NHWC/NCDHW/NDHWC/ND).
     if (!InputFormatAllowed(context, 0U) || !InputFormatAllowed(context, 1U)) {
+        OP_LOGE(context, "input origin format outside the supported domain (NCHW/NHWC/NCDHW/NDHWC/ND)");
         return GRAPH_FAILED;
     }
 
@@ -239,6 +245,9 @@ static ge::graphStatus InferShapeForINTrainingUpdateGradGammaBeta(gert::InferSha
     const ge::Format gammaOriginFormat = (gammaDesc != nullptr) ? gammaDesc->GetOriginFormat() : ge::FORMAT_ND;
     const ge::Format betaOriginFormat = (betaDesc != nullptr) ? betaDesc->GetOriginFormat() : ge::FORMAT_ND;
     if (gammaDesc != nullptr && betaDesc != nullptr && gammaOriginFormat != betaOriginFormat) {
+        OP_LOGE(context, "res_beta origin format %s != res_gamma origin format %s (same-format required)",
+                ge::TypeUtils::FormatToSerialString(betaOriginFormat).c_str(),
+                ge::TypeUtils::FormatToSerialString(gammaOriginFormat).c_str());
         return GRAPH_FAILED;
     }
 
@@ -246,10 +255,14 @@ static ge::graphStatus InferShapeForINTrainingUpdateGradGammaBeta(gert::InferSha
     // (NCHW/NHWC are 4-D formats, NCDHW/NDHWC are 5-D formats; ND is
     // rank-agnostic).  Unknown-rank inputs defer this judgement.
     if (!FormatMatchesRank(gammaOriginFormat, inShape)) {
+        OP_LOGE(context, "res_gamma origin format %s does not match its shape rank (format-rank pairing)",
+                ge::TypeUtils::FormatToSerialString(gammaOriginFormat).c_str());
         return GRAPH_FAILED;
     }
     const gert::Shape* betaShape = context->GetInputShape(1);
     if (betaShape != nullptr && !FormatMatchesRank(betaOriginFormat, betaShape)) {
+        OP_LOGE(context, "res_beta origin format %s does not match its shape rank (format-rank pairing)",
+                ge::TypeUtils::FormatToSerialString(betaOriginFormat).c_str());
         return GRAPH_FAILED;
     }
 
@@ -258,6 +271,7 @@ static ge::graphStatus InferShapeForINTrainingUpdateGradGammaBeta(gert::InferSha
     // input columns).
     if (!OutputFormatMirrorsInput(context, 0U, gammaOriginFormat) ||
         !OutputFormatMirrorsInput(context, 1U, gammaOriginFormat)) {
+        OP_LOGE(context, "declared output origin format does not mirror the input origin format");
         return GRAPH_FAILED;
     }
 
@@ -271,10 +285,12 @@ static ge::graphStatus InferShapeForINTrainingUpdateGradGammaBeta(gert::InferSha
         expected.SetDim(0, 1);
         const gert::Shape* declaredGamma = context->GetOutputShape(0);
         if (IsFullyConcretelyDeclared(declaredGamma) && !(*declaredGamma == expected)) {
+            OP_LOGE(context, "declared pd_gamma shape mismatches the derived shape (input with dim0 -> 1)");
             return GRAPH_FAILED;
         }
         const gert::Shape* declaredBeta = context->GetOutputShape(1);
         if (IsFullyConcretelyDeclared(declaredBeta) && !(*declaredBeta == expected)) {
+            OP_LOGE(context, "declared pd_beta shape mismatches the derived shape (input with dim0 -> 1)");
             return GRAPH_FAILED;
         }
     }
@@ -311,6 +327,9 @@ static ge::graphStatus InferDataTypeForINTrainingUpdateGradGammaBeta(gert::Infer
     const ge::DataType resBetaDataType = context->GetInputDataType(1);
 
     if (resGammaDataType != resBetaDataType) {
+        OP_LOGE(context, "res_beta dtype %s != res_gamma dtype %s",
+                ge::TypeUtils::DataTypeToSerialString(resBetaDataType).c_str(),
+                ge::TypeUtils::DataTypeToSerialString(resGammaDataType).c_str());
         return ge::GRAPH_FAILED;
     }
 
@@ -323,6 +342,9 @@ static ge::graphStatus InferDataTypeForINTrainingUpdateGradGammaBeta(gert::Infer
         // builders initialise storage with) is treated as a declaration.
         if (declaredDataType != ge::DT_UNDEFINED && declaredDataType < ge::DT_MAX &&
             declaredDataType != derivedOutputDataTypes[i]) {
+            OP_LOGE(context, "declared output[%zu] dtype %s != derived dtype %s", i,
+                    ge::TypeUtils::DataTypeToSerialString(declaredDataType).c_str(),
+                    ge::TypeUtils::DataTypeToSerialString(derivedOutputDataTypes[i]).c_str());
             return ge::GRAPH_FAILED;
         }
     }

@@ -251,6 +251,33 @@ ge::graphStatus ValidateInputs(gert::TilingContext* context, INTrainingUpdateGra
                     EntityNameOf(context), "input[0]", ("rank " + std::to_string(rank)).c_str(), "rank must be 4 or 5"),
                 return ge::GRAPH_FAILED);
 
+    // ── 3b) origin format 与具体 rank 配对（unknown-rank 输入在推导阶段暂缓判定，具体化后
+    //     在此端到端复核：NCHW/NHWC 对应 rank 4，NCDHW/NDHWC 对应 rank 5；ND 稠密别名不限）──
+    for (size_t i = 0; i < 2; ++i) {
+        auto desc = context->GetInputDesc(i);
+        if (desc == nullptr) {
+            continue;
+        }
+        const ge::Format originFmt = desc->GetOriginFormat();
+        bool pairingOk = true;
+        switch (originFmt) {
+            case ge::FORMAT_NCHW:
+            case ge::FORMAT_NHWC:
+                pairingOk = (rank == 4);
+                break;
+            case ge::FORMAT_NCDHW:
+            case ge::FORMAT_NDHWC:
+                pairingOk = (rank == 5);
+                break;
+            default:
+                break; // ND 不限 rank；其余 origin 格式已在推导阶段格式域校验拒绝
+        }
+        OP_CHECK_IF(!pairingOk,
+                    OP_LOGE(context, "input[%zu] origin format %s does not match concrete rank %ld", i,
+                            ge::TypeUtils::FormatToSerialString(originFmt).c_str(), rank),
+                    return ge::GRAPH_FAILED);
+    }
+
     // ── 4) attr 值域：N/A（无属性算子，无值域可校验）──
 
     // ── 5) shape 一致性（shape_mismatch）：res_beta.shape == res_gamma.shape 逐维相等（含 0/1/非对齐维）──

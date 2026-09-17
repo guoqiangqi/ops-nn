@@ -54,10 +54,13 @@ gert::StorageShape MakeShape(const std::vector<int64_t>& dims)
 ge::graphStatus RunTiling(const std::vector<int64_t>& inDims, uint64_t& tilingKey,
                           const std::vector<int64_t>& outDims = {}, ge::DataType dt = ge::DT_FLOAT,
                           ge::Format fmt = ge::FORMAT_NCHW, const std::vector<int64_t>& betaDims = {},
-                          ge::Format betaFmt = ge::FORMAT_RESERVED)
+                          ge::Format betaFmt = ge::FORMAT_RESERVED, ge::Format originFmt = ge::FORMAT_RESERVED)
 {
     if (betaFmt == ge::FORMAT_RESERVED) {
         betaFmt = fmt; // 未显式指定 res_beta format 时与 res_gamma 同 format
+    }
+    if (originFmt == ge::FORMAT_RESERVED) {
+        originFmt = fmt; // 未显式指定 origin format 时与 storage format 相同
     }
     string compile_info_string = R"({
             "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -105,8 +108,8 @@ ge::graphStatus RunTiling(const std::vector<int64_t>& inDims, uint64_t& tilingKe
                       .OutputShapes({&pdGamma, &pdBeta})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, dt, fmt, fmt)
-                      .NodeInputTd(1, dt, betaFmt, betaFmt)
+                      .NodeInputTd(0, dt, originFmt, fmt)
+                      .NodeInputTd(1, dt, originFmt, betaFmt)
                       .NodeOutputTd(0, ge::DT_FLOAT, fmt, fmt)
                       .NodeOutputTd(1, ge::DT_FLOAT, fmt, fmt)
                       .TilingData(param.get())
@@ -275,4 +278,13 @@ TEST_F(INTrainingUpdateGradGammaBetaTiling, tilingkey_tail_r_all_ones_a)
     uint64_t key = 0;
     EXPECT_EQ(RunTiling({3, 1, 1, 1}, key), ge::GRAPH_SUCCESS);
     EXPECT_EQ(key, 0U);
+}
+
+// origin format 与具体 rank 配对：unknown-rank 输入具体化为 5 维但声明 NCHW → 端到端拒绝
+TEST_F(INTrainingUpdateGradGammaBetaTiling, reject_origin_format_rank_pairing)
+{
+    uint64_t key = 0;
+    EXPECT_EQ(
+        RunTiling({2, 3, 4, 5, 6}, key, {}, ge::DT_FLOAT, ge::FORMAT_ND, {}, ge::FORMAT_RESERVED, ge::FORMAT_NCHW),
+        ge::GRAPH_FAILED);
 }
