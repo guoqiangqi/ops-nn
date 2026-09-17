@@ -26,13 +26,13 @@
   $$
 
   $$
-  O_{t,n,d} = s_{g,t,n} \cdot O_{g,t,n,d} + s_{l,t,n} \cdot O_{l,t,n,d}
+  merged[t, n, d] = s_g[t, n] \cdot O_g[t, n, d] + s_l[t, n] \cdot O_l[t, n, d]
   $$
 
   量化前逻辑矩阵：
 
   $$
-  X = \operatorname{reshape}(O, [T, K]), \qquad K = N \times D
+  X = \operatorname{reshape}(merged, [T, K]), \qquad K = N \times D
   $$
 
   **阶段2：双轴动态块量化**
@@ -40,7 +40,7 @@
   - **Row-wise量化（K方向）**：将X在K维度上按32个数一组量化，得到`rowScaleOut`与`rowDataOut`。
   - **Col-wise量化（T方向，仅`dualAxisFlag=true`）**：将X在T维度上按32个数一组量化，得到`colScaleOut`与`colDataOut`。
 
-  block内共享指数：
+  block内共享指数（`scaleAlg=0`，OCP）：
 
   $$
   shared\_exp = floor(\log_2(\max_i |V_i|)) - emax, \qquad scale = 2^{shared\_exp}, \qquad P_i = cast(V_i / scale)
@@ -54,6 +54,16 @@
     |  FLOAT4_E1M2  |  0   |
     | FLOAT8_E4M3FN |  8   |
     |  FLOAT8_E5M2  |  15  |
+
+  - `scaleAlg=1`（仅FP8，向上取整算法）：先取块内最大绝对值算出 $S = Amax(D)/Amax(DType)$，其中 $Amax(DType)$ 是目标精度能表示的最大值（FLOAT8_E4M3FN 为 448、FLOAT8_E5M2 为 57344）；提取 $S$ 的无偏指数 $E$ 与尾数 $M$，为保证量化时不溢出，对指数向上取整：
+
+    $$
+    E = \begin{cases} E+1, & \text{如果} S \text{为正规数，且} E < 254 \text{且} M > 0 \\ E+1, & \text{如果} S \text{为非正规数，且} M > 0.5 \\ E, & \text{否则} \end{cases}
+    $$
+
+    $$
+    scale = 2^{E}, \qquad P_i = cast(V_i / scale)
+    $$
 
 ## 参数说明
 

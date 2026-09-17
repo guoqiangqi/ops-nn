@@ -66,7 +66,7 @@ cann_ops_nn.cla_gate_quant(
 | `local_attn` | Tensor | 必选 | Local/SWA 分支 Attention 输出 `O_l`，shape 与 `global_attn` 一致。 | `torch.float16`、`torch.bfloat16` | 3 维 `[T, N, D]` |
 | `global_gate_logits` | Tensor | 必选 | Global gate 的 Sigmoid 前值 `z_g`，dtype 与 `global_attn` 一致。 | `torch.float16`、`torch.bfloat16` | 2 维 `[T, N]` |
 | `local_gate_logits` | Tensor | 必选 | Local gate 的 Sigmoid 前值 `z_l`，shape 与 `global_gate_logits` 一致。 | `torch.float16`、`torch.bfloat16` | 2 维 `[T, N]` |
-| `dst_type` | int \| None | 可选 | 目标量化类型的 torch dtype 编码，见下方 `dst_type 编码说明`；传 `None` 等价于 `24`(`torch.float8_e4m3fn`)。 | - | - |
+| `dst_type` | int | 可选 | 目标量化类型的 torch dtype 编码，见下方 `dst_type 编码说明`；传 `None` 等价于 `24`(`torch.float8_e4m3fn`)。支持传入torch.dtype类型。 | - | - |
 | `round_mode` | str | 可选 | 舍入模式。FP8 仅支持 `"rint"`；FP4 支持 `"rint"`、`"round"`、`"floor"`。默认 `"rint"`。 | - | - |
 | `scale_alg` | int | 可选 | scale 计算方法，`1` 为 cuBLAS、`0` 为 OCP；FP4 仅支持 `0`。默认 `1`。 | - | - |
 | `input_attn_layout` | str | 可选 | 输入 `global_attn`/`local_attn` 的排布格式，当前仅支持 `"TND"`。默认 `"TND"`。 | - | - |
@@ -99,8 +99,7 @@ cann_ops_nn.cla_gate_quant(
 ## 约束说明
 
 - 该接口支持单算子模式和 TorchAir 图模式调用。
-- `global_attn`、`local_attn`、`global_gate_logits`、`local_gate_logits` 均需为 NPU Tensor，
-  且必须位于同一 device。
+- `global_attn`、`local_attn`、`global_gate_logits`、`local_gate_logits` 均需为 NPU Tensor。
 - `global_attn`/`local_attn` 必须为 3 维张量且 shape 一致，为 `[T, N, D]`；`N ∈ [1,128]`，
   `D ∈ {128, 256}`。
 - `global_gate_logits`/`local_gate_logits` 必须为 2 维张量 `[T, N]`，dtype 与 `global_attn`/`local_attn` 一致。
@@ -123,7 +122,7 @@ cann_ops_nn.cla_gate_quant(
   ```python
   import torch
   import torch_npu
-  import cann_ops_nn.ops
+  import cann_ops_nn
 
   t, n, d = 8, 24, 256
   global_attn = torch.randn(t, n, d, dtype=torch.bfloat16).npu()
@@ -131,7 +130,7 @@ cann_ops_nn.cla_gate_quant(
   global_gate_logits = torch.randn(t, n, dtype=torch.bfloat16).npu()
   local_gate_logits = torch.randn(t, n, dtype=torch.bfloat16).npu()
 
-  row_data, row_scale, col_data, col_scale = torch.ops.cann_ops_nn.cla_gate_quant(
+  row_data, row_scale, col_data, col_scale = cann_ops_nn.cla_gate_quant(
       global_attn,
       local_attn,
       global_gate_logits,
@@ -147,7 +146,7 @@ cann_ops_nn.cla_gate_quant(
 - 单轴 FP4 量化（`col_data`/`col_scale` 为空 Tensor）：
 
   ```python
-  row_data, row_scale, col_data, col_scale = torch.ops.cann_ops_nn.cla_gate_quant(
+  row_data, row_scale, col_data, col_scale = cann_ops_nn.cla_gate_quant(
       global_attn,
       local_attn,
       global_gate_logits,
@@ -166,11 +165,11 @@ cann_ops_nn.cla_gate_quant(
   import torch
   import torch_npu
   import torchair
-  import cann_ops_nn.ops
+  import cann_ops_nn
 
   class Model(torch.nn.Module):
       def forward(self, global_attn, local_attn, global_gate_logits, local_gate_logits):
-          row_data, row_scale, _, _ = torch.ops.cann_ops_nn.cla_gate_quant(
+          row_data, row_scale, _, _ = cann_ops_nn.cla_gate_quant(
               global_attn,
               local_attn,
               global_gate_logits,
@@ -183,6 +182,3 @@ cann_ops_nn.cla_gate_quant(
   model = torch.compile(Model().npu(), backend=torchair.get_npu_backend(), dynamic=False)
   model(global_attn, local_attn, global_gate_logits, local_gate_logits)
   ```
-
-> 说明：`import cann_ops_nn.ops` 会注册 `torch.ops.cann_ops_nn.cla_gate_quant`；
-> 也可以直接使用 Python 侧封装 `cann_ops_nn.ops.activation.cla_gate_quant`。

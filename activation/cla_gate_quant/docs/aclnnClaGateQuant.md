@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：融合算子，实现CLA（Cross-Layer Attention）两路head-wise gate加权合并与动态块量化的组合计算。先对Global/CLA分支与Local/SWA分支的Attention输出分别施加Sigmoid门控并加权合并，再将合并结果reshape为[T, K]（K = N×D）进行基于块的动态量化，输出低精度的FP8/FP4张量和对应的E8M0缩放因子。量化模式由`dualAxisFlag`控制：单轴模式（dualAxisFlag=0，默认）仅在K方向（[1,32] block，row-wise）输出一套量化数据，colDataOut / colScaleOut传空指针；双轴模式（dualAxisFlag=1）还会在T方向（[32,1] block，col-wise）输出col-wise量化数据。
+- 接口功能：融合算子，实现CLA（Cross-Layer Attention）两路head-wise gate加权合并与动态块量化的组合计算。先对Global/CLA分支与Local/SWA分支的Attention输出分别施加Sigmoid门控并加权合并，再将合并结果reshape为[T, K]（K = N×D）进行基于块的动态量化，输出低精度的FP8/FP4张量和对应的E8M0缩放因子。在dstType为FLOAT8_E4M3FN、FLOAT8_E5M2时，根据scaleAlg的取值来指定计算mxscale的不同算法。量化模式由`dualAxisFlag`控制：单轴模式（dualAxisFlag=0，默认）仅在K方向（[1,32] block，row-wise）输出一套量化数据，colDataOut / colScaleOut传空指针；双轴模式（dualAxisFlag=1）还会在T方向（[32,1] block，col-wise）输出col-wise量化数据。
 - 计算公式：
 
   **阶段1：CLA gate融合**
@@ -39,54 +39,78 @@
   - CLA gate融合（逐token、逐head）：
 
     $$
-    O_{t,n,d} = s_{g,t,n} \cdot O_{g,t,n,d} + s_{l,t,n} \cdot O_{l,t,n,d}
+    merged[t, n, d] = s_g[t, n] \cdot O_g[t, n, d] + s_l[t, n] \cdot O_l[t, n, d]
     $$
 
   - 量化前逻辑矩阵：
 
     $$
-    X = \operatorname{reshape}(O, [T, K]), \qquad K = N \times D
+    X = \operatorname{reshape}(merged, [T, K]), \qquad K = N \times D
     $$
 
   **阶段2：双轴动态块量化**
 
-  - **Row-wise量化（K方向）**：将X在K维度上按照32个数进行分组，一组32个数 $\{\{V_i\}_{i=1}^{32}\}$ 量化为 $\{mxscale\_row, \{P_i\}_{i=1}^{32}\}$
+  - 场景1，当scaleAlg为0时，即OCP Microscaling Formats (Mx) Specification实现：
+    - **Row-wise量化（K方向）**：将X在K维度上按照32个数进行分组，一组32个数 $\{\{V_i\}_{i=1}^{32}\}$ 量化为 $\{mxscale\_row, \{P_i\}_{i=1}^{32}\}$
 
-    $$
-    shared\_exp = floor(log_2(max_i(|V_i|))) - emax
-    $$
+      $$
+      shared\_exp = floor(log_2(max_i(|V_i|))) - emax
+      $$
 
-    $$
-    mxscale\_row = 2^{shared\_exp}
-    $$
+      $$
+      mxscale\_row = 2^{shared\_exp}
+      $$
 
-    $$
-    P_i = cast\_to\_dst\_type(V_i/mxscale\_row, round\_mode), \space i\space from\space 1\space to\space 32
-    $$
+      $$
+      P_i = cast\_to\_dst\_type(V_i/mxscale\_row, round\_mode), \space i\space from\space 1\space to\space 32
+      $$
 
-  - **Col-wise量化（T方向，仅dualAxisFlag=1）**：将X在T维度上按照32个数进行分组，一组32个数 $\{\{V_j\}_{j=1}^{32}\}$ 量化为 $\{mxscale\_col, \{P_j\}_{j=1}^{32}\}$
+    - **Col-wise量化（T方向，仅dualAxisFlag=1）**：将X在T维度上按照32个数进行分组，一组32个数 $\{\{V_j\}_{j=1}^{32}\}$ 量化为 $\{mxscale\_col, \{P_j\}_{j=1}^{32}\}$
 
-    $$
-    shared\_exp = floor(log_2(max_j(|V_j|))) - emax
-    $$
+      $$
+      shared\_exp = floor(log_2(max_j(|V_j|))) - emax
+      $$
 
-    $$
-    mxscale\_col = 2^{shared\_exp}
-    $$
+      $$
+      mxscale\_col = 2^{shared\_exp}
+      $$
 
-    $$
-    P_j = cast\_to\_dst\_type(V_j/mxscale\_col, round\_mode), \space j\space from\space 1\space to\space 32
-    $$
+      $$
+      P_j = cast\_to\_dst\_type(V_j/mxscale\_col, round\_mode), \space j\space from\space 1\space to\space 32
+      $$
 
-  - Row-wise量化后的$P_{i}$按对应的$V_{i}$的位置组成输出rowDataOut，mxscale\_row按对应的K维度上的分组组成输出rowScaleOut（每两个相邻分组的scale组成一对，存于最后一维，shape为[T, ceil(N*D/64), 2]，尾组不足两个时偶数pad填充0）。Col-wise量化后的$P_{j}$按对应的$V_{j}$的位置组成输出colDataOut，mxscale\_col按对应的T维度上的分组组成输出colScaleOut（shape为[ceil(T/64), N*D, 2]，同样偶数pad填充0）。
-  - emax: 对应数据类型的最大正则数的指数位。
+    - Row-wise量化后的$P_{i}$按对应的$V_{i}$的位置组成输出rowDataOut，mxscale\_row按对应的K维度上的分组组成输出rowScaleOut（每两个相邻分组的scale组成一对，存于最后一维，shape为[T, ceil(N*D/64), 2]，尾组不足两个时偶数pad填充0）。Col-wise量化后的$P_{j}$按对应的$V_{j}$的位置组成输出colDataOut，mxscale\_col按对应的T维度上的分组组成输出colScaleOut（shape为[ceil(T/64), N*D, 2]，同样偶数pad填充0）。
+    - emax: 对应数据类型的最大正则数的指数位。
 
-    |   DataType    | emax |
-    | :-----------: | :--: |
-    |  FLOAT4_E2M1  |  2   |
-    |  FLOAT4_E1M2  |  0   |
-    | FLOAT8_E4M3FN |  8   |
-    |  FLOAT8_E5M2  |  15  |
+      |   DataType    | emax |
+      | :-----------: | :--: |
+      |  FLOAT4_E2M1  |  2   |
+      |  FLOAT4_E1M2  |  0   |
+      | FLOAT8_E4M3FN |  8   |
+      |  FLOAT8_E5M2  |  15  |
+
+  - 场景2，当scaleAlg为1时，只涉及FP8类型（向上取整算法）：
+    - **Row-wise量化（K方向）**：将X在K维度上按照32个数进行分组，每组长度为32，对每组单独计算一个块缩放因子$S_{fp32}^b$，再把组内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一组不足32个元素，把缺失值视为0，按照完整组处理。
+      - 找到该组中数值的最大绝对值：
+        $$
+        Amax(D_{fp32}^b)=max(\{|V_{i}|\}_{i=1}^{32})
+        $$
+      - 将FP32映射到目标数据类型FP8可表示的范围内，其中$Amax(DType)$是目标精度能表示的最大值（FLOAT8_E4M3FN为448，FLOAT8_E5M2为57344）
+        $$
+        S_{fp32}^b = \frac{Amax(D_{fp32}^b)}{Amax(DType)}
+        $$
+      - 将块缩放因子$S_{fp32}^b$转换为FP8格式下可表示的缩放值$S_{ue8m0}^b$
+      - 从块的浮点缩放因子$S_{fp32}^b$中提取无偏指数$E_{int}^b$和尾数$M_{fixp}^b$
+      - 为保证量化时不溢出，对指数进行向上取整，且在FP8可表示的范围内：
+        $$
+        E_{int}^b = \begin{cases} E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为正规数，且} E_{int}^b < 254 \text{且} M_{fixp}^b > 0 \\ E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为非正规数，且} M_{fixp}^b > 0.5 \\ E_{int}^b, & \text{否则} \end{cases}
+        $$
+      - 计算块缩放因子：$mxscale\_row=S_{ue8m0}^b=2^{E_{int}^b}$
+      - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
+      - 应用到量化的最终步骤，对于每个组内元素，$P_i = cast\_to\_dst\_type(V_i \cdot R_{fp32}^b)$，最终Row-wise输出的量化结果是$\left(mxscale\_row, [P_i]_{i=1}^{32}\right)$，其中$mxscale\_row$代表块的缩放因子，即$S_{ue8m0}^b$，$[P_i]_{i=1}^{32}$代表组内量化后的数据。
+    - **Col-wise量化（T方向，仅dualAxisFlag=1）**：同时，将X在T维度上按照32个数进行分组，采用与Row-wise相同的向上取整算法，对每组独立计算块缩放因子并量化，得到$mxscale\_col$与$\{P_j\}_{j=1}^{32}$，Col-wise输出的量化结果是$\left(mxscale\_col, [P_j]_{j=1}^{32}\right)$。
+
+    - Row-wise量化后的$P_{i}$按对应的$V_{i}$的位置组成输出rowDataOut，mxscale\_row按对应的K维度上的分组组成输出rowScaleOut（每两个相邻分组的scale组成一对，存于最后一维，shape为[T, ceil(N*D/64), 2]，尾组不足两个时偶数pad填充0）。Col-wise量化后的$P_{j}$按对应的$V_{j}$的位置组成输出colDataOut，mxscale\_col按对应的T维度上的分组组成输出colScaleOut（shape为[ceil(T/64), N*D, 2]，同样偶数pad填充0）。
 
 ## 函数原型
 
@@ -199,7 +223,7 @@ aclnnStatus aclnnClaGateQuant(
       <td>scaleAlg（int64_t）</td>
       <td>输入</td>
       <td>表示rowScaleOut和colScaleOut的计算方法。</td>
-      <td><ul><li>取值范围：{1, 0}，1代表cuBLAS实现，0代表OCP实现。</li><li>当dstType为40/41（FP4）时仅支持scaleAlg为0。</li></ul></td>
+      <td><ul><li>取值范围：{0, 1}，取值为0代表场景1（OCP Microscaling Formats (Mx) Specification实现），为1代表场景2（cuBLAS向上取整算法，仅FP8）。</li><li>当dstType为40/41（FP4）时仅支持scaleAlg为0。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
