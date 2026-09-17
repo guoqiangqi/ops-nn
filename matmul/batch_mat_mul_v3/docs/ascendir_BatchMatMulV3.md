@@ -90,4 +90,10 @@ REG_OP(BatchMatMulV3)
 
 ## 调用示例
 
-[test_aclnn_batchmatmul](../examples/test_aclnn_batchmatmul.cpp)
+| 样例代码 | 说明 |
+| -------- | ---- |
+| [test_aclnn_batchmatmul](../examples/test_aclnn_batchmatmul.cpp) | 通过[aclnnBatchMatMul](aclnnBatchMatMul.md)接口调用BatchMatMulV3算子。 |
+| [test_aclnn_batchmatmul_vector](../examples/test_aclnn_batchmatmul_vector.cpp) | 通过[aclnnBatchMatMul](aclnnBatchMatMul.md)接口调用BatchMatMulV3算子。 |
+| [test_aclnn_addbmm](../examples/test_aclnn_addbmm.cpp) | 通过[aclnnAddbmm&aclnnInplaceAddbmm](aclnnAddbmm&aclnnInplaceAddbmm.md)接口调用BatchMatMulV3算子。 |
+| [test_aclnn_baddbmm](../examples/test_aclnn_baddbmm.cpp) | 通过[aclnnBaddbmm&aclnnInplaceBaddbmm](aclnnBaddbmm&aclnnInplaceBaddbmm.md)接口调用BatchMatMulV3算子。 |
+| [test_aclnn_einsum](../examples/test_aclnn_einsum.cpp) | 通过[aclnnEinsum](aclnnEinsum.md)接口调用BatchMatMulV3算子。 |
