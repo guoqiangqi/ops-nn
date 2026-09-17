@@ -617,21 +617,28 @@ private:
             RegTensor<float> beta;
             RegTensor<float> gamma;
 
+            RegTensor<float> alpha;
+            RegTensor<float> meanAlpha;
+            RegTensor<float> betaFold;
+
             MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregLoop;
 
             for (uint16_t k = 0; k < currentANum; k++) {
                 LoadTwoTensorForDtypeTBrc(betaInUb, gammaInUb, beta, gamma, pregMain, pregMain, k, k);
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, ((__ubuf__ float*)batchMeanInUb + k));
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrtVar, ((__ubuf__ float*)batchRstdInUb + k));
+                // 折叠式仿射(与CPU/CUDA对齐): alpha = rstd * weight, betaFold = bias - mean * alpha
+                // 避免 ((x - mean) * rstd * weight + bias) 逐序计算在±0混合输入下产生符号差异
+                Mul(alpha, rsqrtVar, beta, pregMain);
+                Mul(meanAlpha, mean, alpha, pregMain);
+                Sub(betaFold, gamma, meanAlpha, pregMain);
                 uint32_t sreg3 = calcNum;
                 for (uint16_t i = 0; i < loopCount; i++) {
                     pregLoop = UpdateMask<float>(sreg3);
                     LoadOneTensorForDtypeT(xInUb, x2, pregLoop, (i * VL_F32 + k * xyUbOffset));
-                    LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, ((__ubuf__ float*)batchMeanInUb + k));
-                    Sub(x2, x2, mean, pregLoop);
-                    LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrtVar, ((__ubuf__ float*)batchRstdInUb + k));
-                    Mul(y2, x2, rsqrtVar, pregLoop);
-                    Mul(y2, y2, beta, pregLoop);
-                    Add(y2, y2, gamma, pregLoop);
+                    Mul(y2, x2, alpha, pregLoop);
+                    Add(y2, y2, betaFold, pregLoop);
                     if constexpr (IsSameType<T, half>::value) {
                         RegTensor<half> yFp16;
                         Cast<half, float, NormCommon::castTraitB322B16>(yFp16, y2, pregLoop);
