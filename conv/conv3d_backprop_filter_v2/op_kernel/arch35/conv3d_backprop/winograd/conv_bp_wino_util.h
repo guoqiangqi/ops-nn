@@ -300,6 +300,19 @@ static __aicore__ inline void CalRtSingleShapeBlock(RtTiling& tiling, uint32_t c
 
 } // namespace BlockConfig
 
+// D轴折叠信息: dout作为归约轴全折叠进k轴, 单次IterateAll覆盖kdIdx合法区间内全部d
+// fmap与dy的D切片索引不同: fmap切片索引 = dout索引d + kdIdx - padF, dy切片索引 = d
+template <typename T>
+struct WinoDChunkInfo {
+    __gm__ T* fmapBase = nullptr;
+    __gm__ T* dyBase = nullptr;
+    uint64_t fmapSliceElems = 0;
+    uint64_t dySliceElems = 0;
+    uint32_t fmapDBegin = 0;
+    uint32_t dyDBegin = 0;
+    uint32_t dCount = 1;
+};
+
 struct CoutCinRange {
     uint32_t coutIdx = 0;
     uint32_t cinIdx = 0;
