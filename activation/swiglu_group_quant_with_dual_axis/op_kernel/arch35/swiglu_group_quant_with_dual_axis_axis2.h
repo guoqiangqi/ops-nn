@@ -510,60 +510,6 @@ __simd_vf__ inline void QuantizeRoute2FromReciprocalVf(
     }
 }
 
-template <typename TSrc, typename TDst, typename TW, bool hasWeight>
-__simd_vf__ inline void MaterializeRoute2InputVf(
-    __ubuf__ TDst* dstAddr, __ubuf__ TSrc* srcAddr, __ubuf__ TW* weightAddr, uint16_t rows, uint32_t cols,
-    uint32_t srcStride, uint32_t dstStride)
-{
-    RegTensor<float> value;
-    RegTensor<float> value1;
-    RegTensor<float> weight;
-    RegTensor<TW> weightPacked;
-    RegTensor<TSrc> inputPacked;
-    RegTensor<float> interleaved0;
-    RegTensor<float> interleaved1;
-    MaskReg all = CreateMask<float, MaskPattern::ALL>();
-    uint32_t inputMaskLength = SwigluGroupQuant::VL_FP32;
-    MaskReg inputMask = UpdateMask<TSrc>(inputMaskLength);
-    const uint32_t loops = SwigluGroupQuant::CeilDiv(cols, SwigluGroupQuant::VL_FP32);
-    for (uint16_t row = 0; row < rows; ++row) {
-        if constexpr (hasWeight) {
-            if constexpr (IsSameType<TW, float>::value) {
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(weight, weightAddr + row);
-            } else {
-                LoadAlign<TW, LoadDist::DIST_BRC_B16>(weightPacked, weightAddr + row);
-                Cast<float, TW, SwigluGroupQuant::traitB16ToB32Layout0>(weight, weightPacked, all);
-            }
-        }
-        for (uint32_t loop = 0; loop < loops; ++loop) {
-            const uint32_t valueOffset = loop * SwigluGroupQuant::VL_FP32;
-            LoadAlign<TSrc, LoadDist::DIST_NORM>(inputPacked, srcAddr + row * srcStride + valueOffset);
-            Cast<float, TSrc, SwigluGroupQuant::traitB16ToB32Layout0>(value, inputPacked, inputMask);
-            Cast<float, TSrc, SwigluGroupQuant::traitB16ToB32Layout1>(value1, inputPacked, inputMask);
-            if constexpr (hasWeight) {
-                Mul(value, value, weight, all);
-                Mul(value1, value1, weight, all);
-                SwigluGroupQuantWithAttrs::RoundToInput<TDst>(value, all);
-                SwigluGroupQuantWithAttrs::RoundToInput<TDst>(value1, all);
-            }
-            Interleave(interleaved0, interleaved1, value, value1);
-            SwigluGroupQuant::StoreOutputData<TDst>(dstAddr, interleaved0, all, row * dstStride + valueOffset);
-        }
-    }
-}
-
-template <typename TSrc, typename TDst, typename TW, bool hasWeight>
-__aicore__ inline void MaterializeRoute2Input(
-    const LocalTensor<TDst>& dst, const LocalTensor<TSrc>& src, const LocalTensor<TW>& weight, uint16_t rows,
-    uint32_t cols)
-{
-    const uint32_t srcStride = SwigluGroupQuant::RoundUp<TSrc>(cols);
-    const uint32_t dstStride = SwigluGroupQuant::RoundUp<TDst>(cols);
-    AscendC::VF_CALL<MaterializeRoute2InputVf<TSrc, TDst, TW, hasWeight>>(
-        (__ubuf__ TDst*)dst.GetPhyAddr(), (__ubuf__ TSrc*)src.GetPhyAddr(),
-        hasWeight ? (__ubuf__ TW*)weight.GetPhyAddr() : nullptr, rows, cols, srcStride, dstStride);
-}
-
 template <typename T0, typename T1, typename TW, bool hasWeight, bool shortRows, bool secondSlot = false>
 __simd_vf__ inline void QuantizeRoute2FusedVf(
     __ubuf__ T0* activationAddr, __ubuf__ T1* yAddr, __ubuf__ uint8_t* scaleAddr,
