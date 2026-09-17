@@ -67,13 +67,13 @@ TEST(SwigluGroupQuantWithDualAxisInferShape, GroupedOutputsStillCoverAllRows)
     EXPECT_EQ(op.GetOutputDesc(3).GetShape().GetDims(), std::vector<int64_t>({5, 64, 2}));
 }
 
-TEST(SwigluGroupQuantWithDualAxisInferShape, NonGroupExactBlockAddsPaddingRow)
+TEST(SwigluGroupQuantWithDualAxisInferShape, NonGroupExactBlockHasNoExtraScaleRow)
 {
     ge::op::SwigluGroupQuantWithDualAxis op;
     SetInput(op, "x", {128, 128}, ge::DT_FLOAT16);
 
     ASSERT_EQ(InferShapeTest(op, kV2RuntimeParam), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(op.GetOutputDesc(3).GetShape().GetDims(), std::vector<int64_t>({3, 64, 2}));
+    EXPECT_EQ(op.GetOutputDesc(3).GetShape().GetDims(), std::vector<int64_t>({2, 64, 2}));
 }
 
 TEST(SwigluGroupQuantWithDualAxisInferShape, RejectsRetiredModeFive)

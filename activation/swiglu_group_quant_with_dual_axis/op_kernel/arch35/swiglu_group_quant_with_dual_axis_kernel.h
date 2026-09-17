@@ -164,9 +164,11 @@ private:
             if (tiling_->keep != tiling_->t) {
                 return false;
             }
-            if (tiling_->t % kDualAxisRows != 0) {
-                return true;
-            }
+            // The non-group output has ceil(T / 64) rows, matching
+            // SwigluMxQuantWithDualAxis.  A short final pair writes its
+            // missing slot as zero in the route-2 VF; no extra public row is
+            // reserved or cleared for an exact 64-row multiple.
+            return true;
         }
         LocalTensor<uint8_t> zero = scale2Que_.template AllocTensor<uint8_t>();
         Duplicate<uint8_t>(zero, static_cast<uint8_t>(0), 2 * tiling_->tileCols);
