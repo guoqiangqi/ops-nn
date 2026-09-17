@@ -1,22 +1,18 @@
-/*
- * Copyright (c) 2025 联通（广东）产业互联网有限公司.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the 'License').
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
+ 
 #include <array>
 #include <vector>
 #include <iostream>
 #include <string>
+#include <string_view>
 #include <cstdint>
 #include <type_traits>
 #include "gtest/gtest.h"
@@ -59,6 +55,15 @@ struct DataTypeName<bfloat16_t> {
 
 TEST_F(silu_mul_test, test_silu_mul_dynamic)
 {
+#if defined(UT_SOC_VERSION)
+    // opFile=silu_mul makes the framework glob "test_silu_mul*.cpp" into every
+    // soc's UT target. This 910b test only understands SiluMulTilingData, so
+    // skip it when compiled into a non-910b build (e.g. the ascend950 UT target
+    // would otherwise feed the arch35 kernel an old-layout tiling buffer).
+    if (std::string_view(UT_SOC_VERSION) != "Ascend910B1") {
+        GTEST_SKIP() << "910b tiling-layout UT compiled into a non-910b build";
+    }
+#endif
     const char* dtypeStr = DataTypeName<DTYPE_X>::val;
     std::cout << ">>> Current Test Type: " << dtypeStr << std::endl;
 
