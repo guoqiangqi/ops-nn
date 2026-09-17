@@ -10,7 +10,7 @@
 #ifndef OPS_NN_SWIGLU_GROUP_QUANT_WITH_DUAL_AXIS_KERNEL_H
 #define OPS_NN_SWIGLU_GROUP_QUANT_WITH_DUAL_AXIS_KERNEL_H
 
-#include "../../swiglu_group_quant/arch35/swiglu_group_quant_base.h"
+#include "swiglu_group_quant_with_dual_axis_common.h"
 #include "swiglu_group_quant_with_dual_axis_axis2.h"
 #include "swiglu_group_quant_with_dual_axis_prepare.h"
 

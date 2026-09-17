@@ -10,9 +10,27 @@
 #ifndef OPS_NN_SWIGLU_GROUP_QUANT_WITH_DUAL_AXIS_TILING_H
 #define OPS_NN_SWIGLU_GROUP_QUANT_WITH_DUAL_AXIS_TILING_H
 
-#include "../../../swiglu_group_quant/op_host/arch35/swiglu_group_quant_tiling_base.h"
+#include <cstdint>
+#include <vector>
+#include "register/op_impl_registry.h"
+#include "register/tilingdata_base.h"
+#include "register/op_def_registry.h"
+#include "exe_graph/runtime/tiling_context.h"
+#include "tiling/tiling_api.h"
+#include "tiling/platform/platform_ascendc.h"
+#include "platform/platform_infos_def.h"
+#include "platform/platform_info.h"
+#include "log/log.h"
 
 namespace optiling {
+
+// Compile-time platform data.  The op owns its declaration so the dual-axis
+// tiling no longer reaches into the single-axis operator's headers.
+struct SwigluGroupQuantWithDualAxisCompileInfo {
+    uint64_t coreNum = 0;
+    uint64_t ubSize = 0;
+};
+
 BEGIN_TILING_DATA_DEF(SwigluGroupQuantWithDualAxisTilingData)
 TILING_DATA_FIELD_DEF(uint32_t, version);
 TILING_DATA_FIELD_DEF(uint32_t, quantMode);
@@ -61,6 +79,10 @@ public:
     ge::graphStatus DoOpTiling();
 
 private:
+    // Resolves AIV core count and UB size from the runtime platform, falling
+    // back to the compile-time info when platform data is unavailable.
+    static ge::graphStatus GetPlatformInfoCommon(gert::TilingContext* context, uint64_t& coreNum, uint64_t& ubSize);
+
     ge::graphStatus ReadPlatform();
     ge::graphStatus ReadContract();
     ge::graphStatus ValidateOutputs() const;
