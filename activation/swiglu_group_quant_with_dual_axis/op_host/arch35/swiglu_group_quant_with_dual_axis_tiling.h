@@ -7,6 +7,12 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+
+/*!
+ * \file swiglu_group_quant_with_dual_axis_tiling.h
+ * \brief Tiling data definition and tiling entry declarations for SwigluGroupQuantWithDualAxis.
+ */
+
 #ifndef OPS_NN_SWIGLU_GROUP_QUANT_WITH_DUAL_AXIS_TILING_H
 #define OPS_NN_SWIGLU_GROUP_QUANT_WITH_DUAL_AXIS_TILING_H
 
@@ -24,8 +30,7 @@
 
 namespace optiling {
 
-// Compile-time platform data.  The op owns its declaration so the dual-axis
-// tiling no longer reaches into the single-axis operator's headers.
+// Compile-time platform data, used when the runtime platform info is absent.
 struct SwigluGroupQuantWithDualAxisCompileInfo {
     uint64_t coreNum = 0;
     uint64_t ubSize = 0;
@@ -76,44 +81,62 @@ enum SwigluGroupQuantWithDualAxisFlag : uint32_t {
 class SwigluGroupQuantWithDualAxisTiling {
 public:
     explicit SwigluGroupQuantWithDualAxisTiling(gert::TilingContext* context) : context_(context) {}
+    ~SwigluGroupQuantWithDualAxisTiling() = default;
+
     ge::graphStatus DoOpTiling();
 
 private:
-    // Resolves AIV core count and UB size from the runtime platform, falling
-    // back to the compile-time info when platform data is unavailable.
     static ge::graphStatus GetPlatformInfoCommon(gert::TilingContext* context, uint64_t& coreNum, uint64_t& ubSize);
+    ge::graphStatus GetPlatformInfo();
+    ge::graphStatus GetWorkspaceSize();
+    ge::graphStatus PostTiling();
+    ge::graphStatus GetAttr();
+    ge::graphStatus GetShapeAttrsInfoInner();
+    ge::graphStatus CalcOpTiling();
+    void SetTilingData();
+    void SetTilingKey();
 
-    ge::graphStatus ReadPlatform();
-    ge::graphStatus ReadContract();
-    ge::graphStatus ValidateOutputs() const;
-    ge::graphStatus BuildPlan();
-    ge::graphStatus Commit();
-    void FillTilingData();
+    ge::graphStatus GetClampLimitAttr(const gert::RuntimeAttrs* attrs);
+    ge::graphStatus CheckWeightInfo();
+    ge::graphStatus CheckGroupIndexInfo();
+    ge::graphStatus CheckOutputInfo(ge::DataType xDtype, const gert::Shape& xStorageShape);
+    void CalcCoreTiling();
+    void CalcBlockTiling();
 
     gert::TilingContext* context_ = nullptr;
-    SwigluGroupQuantWithDualAxisTilingData data_;
-    uint64_t coreCount_ = 0;
-    uint64_t ubSize_ = 0;
+    uint64_t tilingKey_ = 0;
+    SwigluGroupQuantWithDualAxisTilingData tilingData_;
+    uint64_t coreNum_ = 0;
     uint64_t workspaceSize_ = 0;
-    ge::DataType inputType_ = ge::DT_UNDEFINED;
-    ge::DataType weightType_ = ge::DT_FLOAT;
-    int64_t mode_ = 1;
-    int64_t t_ = 0;
-    int64_t h_ = 0;
-    int64_t keep_ = 0;
-    int64_t groupCount_ = 1;
-    float alpha_ = 1.0f;
-    float bias_ = 0.0f;
-    ge::DataType outputType_ = ge::DT_FLOAT8_E4M3FN;
-    float clampLimit_ = -1.0f;
-    uint32_t flags_ = 0;
+    uint64_t usedCoreNums_ = 0;
+    uint64_t ubSize_ = 0;
+    ge::DataType xDtype_ = ge::DT_UNDEFINED;
+    ge::DataType dstType_ = ge::DT_FLOAT8_E4M3FN;
+    ge::DataType weightDtype_ = ge::DT_FLOAT;
+    int64_t quantMode_ = 0;
+    int64_t bs_ = 0;
+    int64_t d_ = 0;
+    int64_t splitD_ = 0;
+    int64_t g_ = 0;
+    int64_t dFactor_ = 0;
+    int64_t dLoop_ = 0;
+    int64_t tailDFactor_ = 0;
     int64_t rowOfFormerBlock_ = 0;
     int64_t rowOfTailBlock_ = 0;
-    int64_t rowFactor_ = 1;
-    int64_t dFactor_ = 0;
-    int64_t plannedBytes_ = 0;
-    int64_t usedCoreCount_ = 0;
+    int64_t rowLoopOfFormerBlock_ = 0;
+    int64_t rowLoopOfTailBlock_ = 0;
+    int64_t rowFactor_ = 0;
+    int64_t tailRowFactorOfFormerBlock_ = 0;
+    int64_t tailRowFactorOfTailBlock_ = 0;
+    int64_t plannedUbBytes_ = 0;
+    float alpha_ = 1.0f;
+    float bias_ = 0.0f;
+    double clampLimit_ = 0.0;
+    int64_t hasClampLimit_ = 0;
+    int64_t outputOrigin_ = 0;
+    bool hasWeight_ = false;
+    bool hasGroupIndex_ = false;
 };
 } // namespace optiling
 
-#endif
+#endif // OPS_NN_SWIGLU_GROUP_QUANT_WITH_DUAL_AXIS_TILING_H
