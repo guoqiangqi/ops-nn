@@ -50,6 +50,7 @@ const size_t kDim1D = 1;
 const size_t kDim2D = 2;
 const size_t kDim3D = 3;
 const size_t kDim4D = 4;
+const int32_t kNumTwo = 2;
 
 const std::string kFlatten = "FlattenV2";
 const std::string kUnsqueeze = "Unsqueeze";
@@ -1417,7 +1418,7 @@ GraphUniqPtr EinsumPass::HandleDynamicABCxABDE2DEC(const std::vector<SubgraphInp
     GNode reshape3Node = reshape2Node;
     if (inputInfo.isDynamic[1]) {
         std::vector<int64_t> reshape3Dims{GetDimMulValue(x1Dims[0], x1Dims[1]), GetDimMulValue(x1Dims[2], x1Dims[3])};
-        reshape3Node = CreateReshapeNode(graphPtr, builder, "reshape_3", true, reshape3Dims, 1, 2);
+        reshape3Node = CreateReshapeNode(graphPtr, builder, "reshape_3", true, reshape3Dims, 1, kNumTwo);
         FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, reshape2Node, 0, reshape3Node, 0) != GRAPH_SUCCESS,
                           OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
         SetReshapeOutputDesc(reshape3Node, reshape3Dims);
@@ -1657,7 +1658,7 @@ GraphUniqPtr EinsumPass::HandleDynamicABCDxABE2ECD(const std::vector<SubgraphInp
     GNode reshape3Node = reshape1Node;
     if (inputInfo.isDynamic[0]) {
         std::vector<int64_t> reshape3Dims{GetDimMulValue(x0Dims[0], x0Dims[1]), GetDimMulValue(x0Dims[2], x0Dims[3])};
-        reshape3Node = CreateReshapeNode(graphPtr, builder, "reshape_3", true, reshape3Dims, 1, 2);
+        reshape3Node = CreateReshapeNode(graphPtr, builder, "reshape_3", true, reshape3Dims, 1, kNumTwo);
         FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr, reshape1Node, 0, reshape3Node, 0) != GRAPH_SUCCESS,
                           OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
         SetReshapeOutputDesc(reshape3Node, reshape3Dims);
@@ -2183,7 +2184,6 @@ GraphUniqPtr EinsumPass::HandleABCDxAECD2EB(const std::vector<SubgraphInput>& su
     auto reshape2Output = GetTensorHolder(builder, reshape2Node, 0);
     auto matmulOutput = CreateMatMulNode(builder, kMatMul, reshape2Output, reshape1Output, false, true);
     GNode matmulNode = *matmulOutput.GetProducer();
-
     if (!CopyOtherAttrs(matchedNode, matmulNode, kPassName)) {
         return nullptr;
     }
@@ -2227,7 +2227,7 @@ GraphUniqPtr EinsumPass::HandleDynamicABCDxEB2AECD(const std::vector<SubgraphInp
                       OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
     SetReshapeOutputDesc(reshape1Node, reshape1Dims);
 
-    // MatMul(input1={e,b}, reshape1={b,a*c*d}) -> {e, a*c*d}
+    // Note: MatMul multiplies input1 with the reshaped trans1 result, producing a 2D output
     auto reshape1Output = GetTensorHolder(builder, reshape1Node, 0);
     auto matmulOutput = CreateMatMulNode(builder, kMatMul, input1, reshape1Output, false, false);
     GNode matmulNode = *matmulOutput.GetProducer();
