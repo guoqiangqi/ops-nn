@@ -39,7 +39,7 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnConvertWeightToINT4PackGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnConvertWeightToINT4Pack”接口执行计算。
 
-```Cpp
+```cpp
 aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(
   const aclTensor *weight,
   aclTensor       *weightInt4Pack,
@@ -47,7 +47,7 @@ aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(
   aclOpExecutor   **executor)
 ```
 
-```Cpp
+```cpp
 aclnnStatus aclnnConvertWeightToINT4Pack(
   void            *workspace,
   uint64_t         workspaceSize,
@@ -365,7 +365,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
   示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
   伪量化有aclnnWeightQuantBatchMatmulV2和aclnnWeightQuantBatchMatmulV3接口，这里以aclnnWeightQuantBatchMatmulV2为例。
 
-  ```Cpp
+  ```cpp
   #include <iostream>
   #include <vector>
   #include "acl/acl.h"
@@ -700,9 +700,10 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 <!-- npu="950" id13 -->
 - <term>Ascend 950PR/Ascend 950DT</term>：
 
-  示例代码如下（INT32输入），仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
+  示例代码如下（INT32 输入），仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
+  Ascend 950 上 FRACTAL_NZ 场景需调用 aclnnWeightQuantBatchMatmulNz 接口，这里以 aclnnWeightQuantBatchMatmulNz 为例。
 
-  ```Cpp
+  ```cpp
   #include <iostream>
   #include <memory>
   #include <vector>
@@ -889,15 +890,22 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     // weightInt4Pack为FRACTAL_NZ格式时，算子内部同时完成ND到NZ的排布转换；该算子无需workspace
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
+    void* workspaceAddr = nullptr;
+    std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtr(nullptr, aclrtFree);
     ret = aclnnConvertWeightToINT4PackGetWorkspaceSize(weight, weightInt4Pack, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,
               LOG_PRINT("aclnnConvertWeightToINT4PackGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-    ret = aclnnConvertWeightToINT4Pack(nullptr, workspaceSize, executor, stream);
+    if (workspaceSize > 0) {
+      ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+      workspaceAddrPtr.reset(workspaceAddr);
+    }
+    ret = aclnnConvertWeightToINT4Pack(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvertWeightToINT4Pack failed. ERROR: %d\n", ret); return ret);
+    workspaceAddr = nullptr;
+    workspaceAddrPtr.reset();
 
     // 后续各算子按需申请workspace：第一段接口返回workspaceSize，第二段接口执行前申请，由unique_ptr自动释放
-    std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtr(nullptr, aclrtFree);
-    void* workspaceAddr = nullptr;
 
     // 5. 调用aclnnCast，将x由FP32转为FP16
     ret = aclnnCastGetWorkspaceSize(x, aclDataType::ACL_FLOAT16, xFp16, &workspaceSize, &executor);
@@ -978,9 +986,10 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 <!-- end id13 -->
 <!-- npu="950" id14 -->
 - <term>Ascend 950PR/Ascend 950DT</term>：
-  示例代码如下（FLOAT输入），仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
+  示例代码如下（FLOAT 输入），仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
+  Ascend 950 上 FRACTAL_NZ 场景需调用 aclnnWeightQuantBatchMatmulNz 接口，这里以 aclnnWeightQuantBatchMatmulNz 为例。
 
-  ```Cpp
+  ```cpp
   #include <iostream>
   #include <memory>
   #include <vector>
@@ -1161,15 +1170,22 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     // weightInt4Pack为FRACTAL_NZ格式时，算子内部同时完成ND到NZ的排布转换；该算子无需workspace
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
+    void* workspaceAddr = nullptr;
+    std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtr(nullptr, aclrtFree);
     ret = aclnnConvertWeightToINT4PackGetWorkspaceSize(weight, weightInt4Pack, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,
               LOG_PRINT("aclnnConvertWeightToINT4PackGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-    ret = aclnnConvertWeightToINT4Pack(nullptr, workspaceSize, executor, stream);
+    if (workspaceSize > 0) {
+      ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+      workspaceAddrPtr.reset(workspaceAddr);
+    }
+    ret = aclnnConvertWeightToINT4Pack(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvertWeightToINT4Pack failed. ERROR: %d\n", ret); return ret);
+    workspaceAddr = nullptr;
+    workspaceAddrPtr.reset();
 
     // 后续各算子按需申请workspace：第一段接口返回workspaceSize，第二段接口执行前申请，由unique_ptr自动释放
-    std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtr(nullptr, aclrtFree);
-    void* workspaceAddr = nullptr;
 
     // 5. 调用aclnnCast，将x由FP32转为FP16
     ret = aclnnCastGetWorkspaceSize(x, aclDataType::ACL_FLOAT16, xFp16, &workspaceSize, &executor);
