@@ -163,13 +163,6 @@ bool QuantBatchMatmulV4WeightQuantMxSwatTiling::CheckScaleAbParams() const
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "nSize", std::to_string(inputParams_.nSize).c_str(),
                                               "nSize must be aligned to 8 when the format of x2 is FRACTAL_NZ"),
         return false);
-    OP_CHECK_IF(inputParams_.x1ScaleNz != inputParams_.x2ScaleNz,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    inputParams_.opName, "x1Scale, x2Scale",
-                    inputParams_.x1ScaleNz ? "FRACTAL_NZ, ND" : "ND, FRACTAL_NZ",
-                    "When the quant mode is scaleAB, the formats of x1Scale and x2Scale must be the same "
-                    "(both ND or both FRACTAL_NZ)"),
-                return false);
     return true;
 }
 
@@ -213,7 +206,8 @@ uint64_t QuantBatchMatmulV4WeightQuantMxSwatTiling::GetTilingKey() const
     return GET_TPL_TILING_KEY(
         trans, static_cast<uint64_t>(inputParams_.antiQuantType),
         static_cast<uint64_t>(inputParams_.hasAntiQuantOffset), static_cast<uint64_t>(inputParams_.weightNz),
-        static_cast<uint64_t>(KernelTemplateType::BASIS), static_cast<uint64_t>(inputParams_.scaleNz));
+        static_cast<uint64_t>(KernelTemplateType::BASIS), static_cast<uint64_t>(inputParams_.x1ScaleNz),
+        static_cast<uint64_t>(inputParams_.x2ScaleNz));
 }
 
 ge::graphStatus QuantBatchMatmulV4WeightQuantMxSwatTiling::GetWorkspaceSize()

@@ -300,24 +300,22 @@ static inline bool CheckScaleAbScaleNzInput(const aclTensor* x1, const aclTensor
     if (x1Scale == nullptr || x2Scale == nullptr) {
         return true;
     }
-    const bool x1ScaleNz = IsFormatNZ(x1Scale);
-    const bool x2ScaleNz = IsFormatNZ(x2Scale);
-    if (!x1ScaleNz && !x2ScaleNz) {
-        return true;
-    }
-    if (x1ScaleNz != x2ScaleNz) {
-        OP_LOGE_FOR_INVALID_FORMAT(kOpName, x1ScaleNz ? "x1Scale" : "x2Scale", "FORMAT_FRACTAL_NZ", "FORMAT_ND");
-        OP_LOGE(kOpName, "When the quant mode is scaleAB, the formats of x1Scale and x2Scale must be the same "
-                         "(both ND or both FRACTAL_NZ).");
-        return false;
-    }
     auto x1View = x1->GetViewShape();
     int64_t m = x1View.GetDim(x1View.GetDimNum() - 2);
     int64_t k = x1View.GetDim(x1View.GetDimNum() - 1);
     auto x2View = x2->GetViewShape();
     int64_t n = transposeX2 ? x2View.GetDim(x2View.GetDimNum() - 2) : x2View.GetDim(x2View.GetDimNum() - 1);
-    return CheckMxScaleNzStorageShape(x1Scale, m, k, "x1Scale") &&
-           CheckMxScaleNzStorageShape(x2Scale, n, k, "x2Scale");
+    // scaleA/scaleB layouts are controlled independently (mixed ND/NZ layouts are
+    // supported); each NZ scale must match the canonical 4D scale-NZ storage shape.
+    const bool x1ScaleNz = IsFormatNZ(x1Scale);
+    const bool x2ScaleNz = IsFormatNZ(x2Scale);
+    if (x1ScaleNz && !CheckMxScaleNzStorageShape(x1Scale, m, k, "x1Scale")) {
+        return false;
+    }
+    if (x2ScaleNz && !CheckMxScaleNzStorageShape(x2Scale, n, k, "x2Scale")) {
+        return false;
+    }
+    return true;
 }
 
 static inline bool CheckInputExistence(TupleInput &inputTensors, TupleQuant &quantTensors,
