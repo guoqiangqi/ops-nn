@@ -83,10 +83,7 @@ public:
         }
         const int64_t core = GetBlockIdx();
         const int64_t cores = tiling_->usedCoreCount;
-        if (!ValidateGroupsAndClearScale2Padding(core, cores)) {
-            Trap();
-            return;
-        }
+        SanitizeGroupsAndClearScale2Padding(core, cores);
         if (hasGroup_) {
             if (groupsAligned32_) {
                 ProcessAlignedGroups(core, cores);
@@ -137,6 +134,29 @@ public:
     }
 
 private:
+    // The documented contract requires group_index to be non-decreasing with
+    // group_index[G-1] == T. The standalone grouped quant kernel does not check
+    // the values, it only skips non-positive groups, so malformed input degrades
+    // there instead of aborting. Mirror that tolerance: clamp every endpoint into
+    // [0, T] and force the final endpoint to T, which keeps every row mapped to
+    // some group and makes the accumulation below terminate safely.
+    __aicore__ inline int64_t GroupEndpoint(int64_t group)
+    {
+        if (!hasGroup_) {
+            return tiling_->t;
+        }
+        int64_t endpoint = groupGm_.GetValue(group);
+        if (endpoint < 0) {
+            endpoint = 0;
+        } else if (endpoint > tiling_->t) {
+            endpoint = tiling_->t;
+        }
+        if (group + 1 >= tiling_->groupCount) {
+            endpoint = tiling_->t;
+        }
+        return endpoint;
+    }
+
     __aicore__ inline void ClearScale2Rows(int64_t rowBegin, int64_t rowEnd, int64_t& taskBase,
                                            int64_t core, int64_t cores, const LocalTensor<uint8_t>& zero)
     {
@@ -158,45 +178,29 @@ private:
         taskBase += work;
     }
 
-    __aicore__ inline bool ValidateGroupsAndClearScale2Padding(int64_t core, int64_t cores)
+    __aicore__ inline void SanitizeGroupsAndClearScale2Padding(int64_t core, int64_t cores)
     {
         if (!hasGroup_) {
-            if (tiling_->keep != tiling_->t) {
-                return false;
-            }
             // The non-group output has ceil(T / 64) rows, matching
             // SwigluMxQuantWithDualAxis.  A short final pair writes its
             // missing slot as zero in the route-2 VF; no extra public row is
             // reserved or cleared for an exact 64-row multiple.
-            return true;
+            return;
         }
         LocalTensor<uint8_t> zero = scale2Que_.template AllocTensor<uint8_t>();
         Duplicate<uint8_t>(zero, static_cast<uint8_t>(0), 2 * tiling_->tileCols);
         scale2Que_.EnQue(zero);
         zero = scale2Que_.template DeQue<uint8_t>();
         int64_t taskBase = 0;
-        if (!hasGroup_) {
-            ClearScale2Rows(tiling_->t / kDualAxisRows, tiling_->t / kDualAxisRows + 1,
-                            taskBase, core, cores, zero);
-            scale2Que_.FreeTensor(zero);
-            return true;
-        }
-        int64_t groupStart = 0;
         groupsAligned32_ = true;
         for (int64_t group = 0; group < tiling_->groupCount; ++group) {
-            const int64_t groupEnd = groupGm_.GetValue(group);
-            if (groupEnd < groupStart || groupEnd > tiling_->t) {
-                scale2Que_.FreeTensor(zero);
-                return false;
-            }
+            const int64_t groupEnd = GroupEndpoint(group);
             groupsAligned32_ = groupsAligned32_ && (groupEnd % 32 == 0);
-            groupStart = groupEnd;
         }
         ClearScale2Rows(0, tiling_->t / kDualAxisRows + tiling_->groupCount,
                         taskBase, core, cores, zero);
         scale2Que_.FreeTensor(zero);
         SyncAll();
-        return groupStart == tiling_->t;
     }
 
     __aicore__ inline void CopyOutScale2(const LocalTensor<uint8_t>& scale, int64_t pair, int64_t colStart,
@@ -237,7 +241,7 @@ private:
         }
         int64_t group = 0;
         int64_t groupStart = 0;
-        int64_t groupEnd = groupGm_.GetValue(0);
+        int64_t groupEnd = GroupEndpoint(0);
         for (int64_t task = core; task < work; task += cores) {
             const int64_t nextTask = task + cores;
             if (nextTask < work) {
@@ -253,7 +257,7 @@ private:
             const int64_t cols = remainingCols < tiling_->tileCols ? remainingCols : tiling_->tileCols;
             while (groupEnd <= rowStart && group + 1 < tiling_->groupCount) {
                 groupStart = groupEnd;
-                groupEnd = groupGm_.GetValue(++group);
+                groupEnd = GroupEndpoint(++group);
             }
             const int64_t firstRows = groupEnd - rowStart < rows ? groupEnd - rowStart : rows;
             const int64_t firstBlock = (rowStart - groupStart) / 32;
@@ -271,9 +275,9 @@ private:
             }
             int64_t secondGroup = group + 1;
             int64_t secondGroupStart = groupEnd;
-            int64_t secondGroupEnd = groupGm_.GetValue(secondGroup);
+            int64_t secondGroupEnd = GroupEndpoint(secondGroup);
             while (secondGroupEnd == secondGroupStart && secondGroup + 1 < tiling_->groupCount) {
-                secondGroupEnd = groupGm_.GetValue(++secondGroup);
+                secondGroupEnd = GroupEndpoint(++secondGroup);
             }
             const int64_t secondPair = secondGroupStart / kDualAxisRows + secondGroup;
             ProcessTile(rowStart, colStart, rows, cols, firstPair, firstRows, firstSecondSlot, secondPair);
@@ -331,7 +335,7 @@ private:
         int64_t pendingPair = 0;
         bool pendingSecondSlot = false;
         for (int64_t group = 0; group < tiling_->groupCount; ++group) {
-            const int64_t groupEnd = groupGm_.GetValue(group);
+            const int64_t groupEnd = GroupEndpoint(group);
             const int64_t blockCount = SwigluGroupQuant::CeilDiv(groupEnd - groupStart, 32L);
             for (int64_t block = 0; block < blockCount; ++block) {
                 const int64_t rowStart = groupStart + block * 32;
