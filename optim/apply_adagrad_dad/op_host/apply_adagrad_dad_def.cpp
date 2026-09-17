@@ -15,16 +15,16 @@
  */
 
 /*!
- * \file inplace_apply_adagrad_da_def.cpp
- * \brief InplaceApplyAdagradDA operator definition (inputs, outputs, config)
+ * \file apply_adagrad_dad_def.cpp
+ * \brief ApplyAdagradDAD operator definition (inputs, outputs, config)
  */
 
 #include "register/op_def_registry.h"
 
 namespace ops {
-class InplaceApplyAdagradDA : public OpDef {
+class ApplyAdagradDAD : public OpDef {
 public:
-    explicit InplaceApplyAdagradDA(const char* name) : OpDef(name)
+    explicit ApplyAdagradDAD(const char* name) : OpDef(name)
     {
         // Tensor inputs (4)
         this->Input("var")
@@ -108,9 +108,9 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "inplace_apply_adagrad_da");
+            .ExtendCfgInfo("opFile.value", "apply_adagrad_dad");
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };
-OP_ADD(InplaceApplyAdagradDA);
+OP_ADD(ApplyAdagradDAD);
 } // namespace ops
