@@ -33,6 +33,88 @@ constexpr int32_t NARROW_SELECT_BYTE_SENTINEL = 256;
 constexpr int32_t NARROW_SELECT_LOWER_SENTINEL = -129;
 constexpr int32_t NARROW_SELECT_BINARY_RADIX = 2;
 
+template <typename T>
+__simt_callee__ __aicore__ inline int32_t MakeNarrowFloatKey(uint16_t raw)
+{
+    uint16_t absBits = raw & NARROW_SELECT_ABS_MASK;
+    constexpr uint16_t infBits = IsSameType<T, half>::value ? NARROW_SELECT_HALF_INF : NARROW_SELECT_BFLOAT_INF;
+    if (absBits == 0U) {
+        raw = 0U;
+    }
+    if (absBits > infBits) {
+        return NARROW_SELECT_KEY_MASK;
+    }
+    if ((raw & NARROW_SELECT_SIGN_MASK) != 0U) {
+        return (~raw) & NARROW_SELECT_KEY_MASK;
+    }
+    return raw ^ NARROW_SELECT_SIGN_MASK;
+}
+
+template <typename T>
+__simt_callee__ __aicore__ inline int32_t LoadNarrowKey(__ubuf__ T* input)
+{
+    if constexpr (IsSameType<T, half>::value || IsSameType<T, bfloat16_t>::value) {
+        return MakeNarrowFloatKey<T>(*reinterpret_cast<__ubuf__ uint16_t*>(input));
+    } else {
+        return static_cast<int32_t>(*input);
+    }
+}
+
+template <uint32_t Chunks>
+__simt_callee__ __aicore__ inline int32_t SelectNarrowKey(const int32_t (&keys)[Chunks], int32_t low, int32_t high,
+                                                          uint32_t kth)
+{
+    while (low < high) {
+        int32_t mid = low + (high - low) / NARROW_SELECT_BINARY_RADIX;
+        uint32_t count = 0;
+#pragma unroll
+        for (uint32_t c = 0; c < Chunks; ++c) {
+            count += keys[c] <= mid ? 1U : 0U;
+        }
+        count = asc_reduce_add(count);
+        if (count > kth) {
+            high = mid;
+        } else {
+            low = mid + 1;
+        }
+    }
+    return low;
+}
+
+template <uint32_t Chunks>
+__simt_callee__ __aicore__ inline uint32_t FindNarrowIndex(const int32_t (&keys)[Chunks], int32_t key, uint32_t kth,
+                                                           uint32_t lane, uint32_t cols)
+{
+    uint32_t less = 0;
+#pragma unroll
+    for (uint32_t c = 0; c < Chunks; ++c) {
+        less += keys[c] < key ? 1U : 0U;
+    }
+    less = asc_reduce_add(less);
+    uint32_t rank = kth - less;
+    uint32_t selected = cols;
+#pragma unroll
+    for (uint32_t c = 0; c < Chunks; ++c) {
+        uint32_t match = keys[c] == key ? 1U : 0U;
+        uint32_t count = asc_reduce_add(match);
+        if (rank < count) {
+            uint32_t prefix = match;
+#pragma unroll
+            for (uint32_t shift = 1; shift < NARROW_SELECT_WARP_SIZE; shift *= NARROW_SELECT_BINARY_RADIX) {
+                uint32_t before = asc_shfl_up(prefix, shift);
+                if (lane >= shift) {
+                    prefix += before;
+                }
+            }
+            selected = match != 0 && prefix == rank + 1 ? c * NARROW_SELECT_WARP_SIZE + lane : cols;
+            selected = asc_reduce_min(selected);
+            break;
+        }
+        rank -= count;
+    }
+    return selected;
+}
+
 // One warp selects a narrow-key row without sorting; cached keys avoid repeated UB loads.
 template <typename T, uint32_t MaxAxis>
 __simt_vf__ LAUNCH_BOUND(SmallAxisCommon::TWO_STAGE_THREAD_NUM) __aicore__
@@ -54,21 +136,7 @@ __simt_vf__ LAUNCH_BOUND(SmallAxisCommon::TWO_STAGE_THREAD_NUM) __aicore__
             uint32_t col = c * lanes + lane;
             int32_t value = upperSentinel;
             if (col < cols) {
-                if constexpr (IsSameType<T, half>::value || IsSameType<T, bfloat16_t>::value) {
-                    uint16_t raw = reinterpret_cast<__ubuf__ uint16_t*>(input)[row * cols + col];
-                    uint16_t absBits = raw & NARROW_SELECT_ABS_MASK;
-                    constexpr uint16_t infBits = IsSameType<T, half>::value ? NARROW_SELECT_HALF_INF :
-                                                                              NARROW_SELECT_BFLOAT_INF;
-                    if (absBits == 0U) {
-                        raw = 0U;
-                    }
-                    value = absBits > infBits ?
-                                NARROW_SELECT_KEY_MASK :
-                                ((raw & NARROW_SELECT_SIGN_MASK) != 0U ? ((~raw) & NARROW_SELECT_KEY_MASK) :
-                                                                         (raw ^ NARROW_SELECT_SIGN_MASK));
-                } else {
-                    value = static_cast<int32_t>(input[row * cols + col]);
-                }
+                value = LoadNarrowKey(input + row * cols + col);
             }
             keys[c] = value;
             if (col < cols) {
@@ -78,64 +146,18 @@ __simt_vf__ LAUNCH_BOUND(SmallAxisCommon::TWO_STAGE_THREAD_NUM) __aicore__
         }
         low = asc_reduce_min(low);
         high = asc_reduce_max(high);
-        if (low == high) {
-            if (lane == 0) {
-                if constexpr (isFloat) {
-                    values[outputStart + row] = input[row * cols + kth];
-                } else {
-                    values[outputStart + row] = static_cast<T>(low);
-                }
-                indices[outputStart + row] = kth;
-            }
-            continue;
+        uint32_t selected = kth;
+        if (low != high) {
+            low = SelectNarrowKey(keys, low, high, kth);
+            selected = FindNarrowIndex(keys, low, kth, lane, cols);
         }
-        while (low < high) {
-            int32_t mid = low + (high - low) / NARROW_SELECT_BINARY_RADIX;
-            uint32_t count = 0;
-#pragma unroll
-            for (uint32_t c = 0; c < chunks; ++c) {
-                count += keys[c] <= mid ? 1U : 0U;
-            }
-            count = asc_reduce_add(count);
-            if (count > kth) {
-                high = mid;
+        if (lane == 0) {
+            if constexpr (isFloat) {
+                values[outputStart + row] = input[row * cols + selected];
             } else {
-                low = mid + 1;
+                values[outputStart + row] = static_cast<T>(low);
             }
-        }
-        uint32_t less = 0;
-#pragma unroll
-        for (uint32_t c = 0; c < chunks; ++c) {
-            less += keys[c] < low ? 1U : 0U;
-        }
-        less = asc_reduce_add(less);
-        uint32_t rank = kth - less;
-#pragma unroll
-        for (uint32_t c = 0; c < chunks; ++c) {
-            uint32_t match = keys[c] == low ? 1U : 0U;
-            uint32_t count = asc_reduce_add(match);
-            if (rank < count) {
-                uint32_t prefix = match;
-#pragma unroll
-                for (uint32_t shift = 1; shift < lanes; shift *= NARROW_SELECT_BINARY_RADIX) {
-                    uint32_t before = asc_shfl_up(prefix, shift);
-                    if (lane >= shift) {
-                        prefix += before;
-                    }
-                }
-                uint32_t selected = match != 0 && prefix == rank + 1 ? c * lanes + lane : cols;
-                selected = asc_reduce_min(selected);
-                if (lane == 0) {
-                    if constexpr (isFloat) {
-                        values[outputStart + row] = input[row * cols + selected];
-                    } else {
-                        values[outputStart + row] = static_cast<T>(low);
-                    }
-                    indices[outputStart + row] = selected;
-                }
-                break;
-            }
-            rank -= count;
+            indices[outputStart + row] = selected;
         }
     }
 }
