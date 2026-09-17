@@ -2944,29 +2944,29 @@ currently supported.
     .ATTR(adjoint, Bool, false)
     .OP_END_FACTORY_REG(MatrixInverse)
 
-    /**
-    * @brief Performs reduced batch normalization .
+/**
+* @brief Performs reduced batch normalization .
 
-    * @par Inputs:
-    * x: A 4D tensor of type float16 or float32 or bfloat16, with format NHWC or NCHW.
-    * Indicates the input tensor, that is, the original data to be normalized.
+* @par Inputs:
+* x: A 4D tensor of type float16 or float32 or bfloat16, with format NHWC or NCHW.
+* Indicates the input tensor, that is, the original data to be normalized.
 
-    * @par Outputs:
-    * @li sum: A 1D tensor of type float32 for SUM reduced "x". It represents the sum of the input tensor "x" on the C
-    axis.
-    * The shape of sum is consistent with the C axis of "x". Has the same format as "x".
-    * @li square_sum: A 1D tensor of type float32 for SUMSQ reduced "x". It represents the sum of squares of the input
-    tensor "x" on the C axis.
-    * The shape of sum is consistent with the C axis of "x". Has the same format as "x". \n
+* @par Outputs:
+* @li sum: A 1D tensor of type float32 for SUM reduced "x". It represents the sum of the input tensor "x" on the C
+axis.
+* The shape of sum is consistent with the C axis of "x". Has the same format as "x".
+* @li square_sum: A 1D tensor of type float32 for SUMSQ reduced "x". It represents the sum of squares of the input
+tensor "x" on the C axis.
+* The shape of sum is consistent with the C axis of "x". Has the same format as "x". \n
 
-    * @attention Constraints:
-    * This operator is a BatchNorm fusion operator for updating the moving
-    * averages for training.
-    * This operator is used in conjunction with BNTrainingReduce.
-    */
+* @attention Constraints:
+* This operator is a BatchNorm fusion operator for updating the moving
+* averages for training.
+* This operator is used in conjunction with BNTrainingReduce.
+*/
 #ifndef OPS_PROTO_DEF_BNTRAININGREDUCE
 #define OPS_PROTO_DEF_BNTRAININGREDUCE
-    REG_OP(BNTrainingReduce)
+        REG_OP(BNTrainingReduce)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .OUTPUT(sum, TensorType({DT_FLOAT}))
     .OUTPUT(square_sum, TensorType({DT_FLOAT}))
@@ -3597,7 +3597,7 @@ currently supported.
  */
 #ifndef OPS_PROTO_DEF_SELUGRAD
 #define OPS_PROTO_DEF_SELUGRAD
-REG_OP(SeluGrad)
+        REG_OP(SeluGrad)
     .INPUT(gradients, TensorType::RealNumberType())
     .INPUT(outputs, TensorType::RealNumberType())
     .OUTPUT(y, TensorType::RealNumberType())
@@ -3632,7 +3632,7 @@ REG_OP(SeluGrad)
 */
 #ifndef OPS_PROTO_DEF_SIGMOIDFOCALLOSSGRAD
 #define OPS_PROTO_DEF_SIGMOIDFOCALLOSSGRAD
-REG_OP(SigmoidFocalLossGrad)
+        REG_OP(SigmoidFocalLossGrad)
     .INPUT(pred, TensorType({DT_FLOAT16, DT_FLOAT}))
     .INPUT(target, TensorType({DT_INT32}))
     .INPUT(dout, TensorType({DT_FLOAT16, DT_FLOAT}))
@@ -3676,7 +3676,7 @@ REG_OP(SigmoidFocalLossGrad)
  */
 #ifndef OPS_PROTO_DEF_BNINFERGRAD
 #define OPS_PROTO_DEF_BNINFERGRAD
-REG_OP(BNInferGrad)
+        REG_OP(BNInferGrad)
     .INPUT(grads, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(scale, TensorType({DT_FLOAT}))
     .INPUT(batch_variance, TensorType({DT_FLOAT}))
@@ -3686,54 +3686,54 @@ REG_OP(BNInferGrad)
 #endif // OPS_PROTO_DEF_BNINFERGRAD
 
 /**
-*@brief Updates "var" according to the centered RMSProp algorithm.
-*  The centered RMSProp algorithm uses an estimate of the centered second moment
-*  (i.e., the variance) for normalization, as opposed to regular RMSProp, which
-*  uses the (uncentered) second moment. This often helps with training, but is
-*  slightly more expensive in terms of computation and memory.
-*
-*  t-1 mean previous period.
-*  mg <- rho * mg{t-1} + (1-rho) * grad
-*  ms <- rho * ms{t-1} + (1-rho) * grad * grad
-*  mom <- momentum * mom{t-1} + lr * grad / sqrt(ms - mg * mg + epsilon)
-*  var <- var - mom
-*
-*@attention Constraints:
-*@li in dense implementation of this algorithm, mg, ms, and mom will
-*    update even if the grad is zero, but in this sparse implementation, mg, ms,
-*    and mom will not update in iterations during which the grad is zero.
-*@li the input tensors must have the same shape.
-*
-*@par Inputs:
-*@li var: A mutable tensor. Should be from a Variable().
-*@li mg: A mutable tensor. Has the same type as "var".
-*     Should be from a Variable().
-*@li ms: A mutable tensor. Has the same type as "var".
-*     Should be from a Variable().
-*@li mom: A mutable tensor. Has the same type as "var".
-*     Should be from a Variable().
-*@li lr: A scalar. Has the same type as "var".
-*@li rho: A scalar. Has the same type as "var".
-*@li momentum: A tensor. Has the same type as "var".
-*@li epsilon: A scalar. Has the same type as "var".
-*@li grad: A tensor for the gradient. Has the same type as "var".
-*
-*@par Attributes:
-* use_locking: An optional bool. Defaults to "False".
-*     If "True", updating of the "var", "ms", and "mom" tensors is protected
-*     by a lock; otherwise the behavior is undefined, but may exhibit less
-*     contention.
-*
-*@par Outputs:
-* var: A mutable tensor. Has the same type as input "var".
-*
-*@par Third-party framework compatibility
-*Compatible with the TensorFlow operator ApplyCenteredRMSProp.
-*
-*/
+ *@brief Updates "var" according to the centered RMSProp algorithm.
+ *  The centered RMSProp algorithm uses an estimate of the centered second moment
+ *  (i.e., the variance) for normalization, as opposed to regular RMSProp, which
+ *  uses the (uncentered) second moment. This often helps with training, but is
+ *  slightly more expensive in terms of computation and memory.
+ *
+ *  t-1 mean previous period.
+ *  mg <- rho * mg{t-1} + (1-rho) * grad
+ *  ms <- rho * ms{t-1} + (1-rho) * grad * grad
+ *  mom <- momentum * mom{t-1} + lr * grad / sqrt(ms - mg * mg + epsilon)
+ *  var <- var - mom
+ *
+ *@attention Constraints:
+ *@li in dense implementation of this algorithm, mg, ms, and mom will
+ *    update even if the grad is zero, but in this sparse implementation, mg, ms,
+ *    and mom will not update in iterations during which the grad is zero.
+ *@li the input tensors must have the same shape.
+ *
+ *@par Inputs:
+ *@li var: A mutable tensor. Should be from a Variable().
+ *@li mg: A mutable tensor. Has the same type as "var".
+ *     Should be from a Variable().
+ *@li ms: A mutable tensor. Has the same type as "var".
+ *     Should be from a Variable().
+ *@li mom: A mutable tensor. Has the same type as "var".
+ *     Should be from a Variable().
+ *@li lr: A scalar. Has the same type as "var".
+ *@li rho: A scalar. Has the same type as "var".
+ *@li momentum: A tensor. Has the same type as "var".
+ *@li epsilon: A scalar. Has the same type as "var".
+ *@li grad: A tensor for the gradient. Has the same type as "var".
+ *
+ *@par Attributes:
+ * use_locking: An optional bool. Defaults to "False".
+ *     If "True", updating of the "var", "ms", and "mom" tensors is protected
+ *     by a lock; otherwise the behavior is undefined, but may exhibit less
+ *     contention.
+ *
+ *@par Outputs:
+ * var: A mutable tensor. Has the same type as input "var".
+ *
+ *@par Third-party framework compatibility
+ *Compatible with the TensorFlow operator ApplyCenteredRMSProp.
+ *
+ */
 #ifndef OPS_PROTO_DEF_APPLYCENTEREDRMSPROP
 #define OPS_PROTO_DEF_APPLYCENTEREDRMSPROP
-REG_OP(ApplyCenteredRMSProp)
+        REG_OP(ApplyCenteredRMSProp)
     .INPUT(var, TensorType::NumberType())
     .INPUT(mg, TensorType::NumberType())
     .INPUT(ms, TensorType::NumberType())
