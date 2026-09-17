@@ -1,0 +1,66 @@
+{
+ "mseg_k_1048_f32_dfx_brc_conflict": {
+  "kind": "reject",
+  "expect": "broadcast 冲突，tiling GRAPH_FAILED"
+ },
+ "mseg_k_1049_f32_dfx_rank9": {
+  "kind": "reject",
+  "expect": "rank=9 超限，tiling GRAPH_FAILED"
+ },
+ "mseg_k_1050_f32_dfx_bad_reduction": {
+  "kind": "reject",
+  "expect": "reduction 非法，tiling GRAPH_FAILED"
+ },
+ "mseg_k_1051_f32_dfx_nanp": {
+  "kind": "pass_special",
+  "expect": "特值传播，golden 与 kernel 同口径"
+ },
+ "mseg_k_1052_f32_dfx_infpair": {
+  "kind": "pass_special",
+  "expect": "特值传播，golden 与 kernel 同口径"
+ },
+ "mseg_k_1053_f32_dfx_allzero": {
+  "kind": "pass_special",
+  "expect": "特值传播，golden 与 kernel 同口径"
+ },
+ "mseg_k_1054_f16_dfx_fp16ovf": {
+  "kind": "pass_special",
+  "expect": "特值传播，golden 与 kernel 同口径"
+ },
+ "mseg_g_0221_f32_dfx_brc_conflict": {
+  "kind": "reject",
+  "expect": "GEIR InferShape broadcast 冲突 GRAPH_FAILED"
+ },
+ "mseg_g_0222_f32_dfx_rank9": {
+  "kind": "reject",
+  "expect": "rank=9 拒收"
+ },
+ "mseg_g_0223_f32_dfx_bad_reduction": {
+  "kind": "reject",
+  "expect": "reduction 非法（reduction/reductionOptional 双槽校验）"
+ },
+ "msea_a_0207_dfx_dtype_mix": {
+  "kind": "reject",
+  "expect": "dtype 不一致 → ACLNN_ERR_PARAM_INVALID(161002)"
+ },
+ "msea_a_0208_dfx_out_shape": {
+  "kind": "reject",
+  "expect": "out shape 与 broadcast 不符 → 161002"
+ },
+ "msea_a_0209_dfx_rank9": {
+  "kind": "reject",
+  "expect": "rank=9 超过 MAX_DIM_LEN=8 → 161002"
+ },
+ "msea_a_0210_dfx_bad_reduction": {
+  "kind": "reject",
+  "expect": "reduction='avg' 非法 → 161002"
+ },
+ "msea_a_0211_dfx_brc_conflict": {
+  "kind": "reject",
+  "expect": "broadcast 冲突 → 161002"
+ },
+ "msea_a_0212_dfx_red_int_oob": {
+  "kind": "reject",
+  "expect": "reduction int64 越界 [0,2] → 161002"
+ }
+}
