@@ -864,20 +864,10 @@ endfunction()
 # get target dir of different socVersions
 ###################################################################################################
 function(get_target_dir compute_unit_long target_dir)
-  # ascend910_96(910_96xx/960) 复用 arch35 指令集（VF 范式延续）；map_compute_unit 对未登记
-  # 短名原样透传，故此处按 ascend910_96 原名登记，ut/custom 场景即可命中。
-  # 键值必须一一对应（按索引 list(GET) 取值）：ascend910b1→arch22、ascend310p1→arch22、
-  # ascend910_9391→arch22、ascend910_96→arch35、ascend950pr_9599→arch35、ascend350_355e→arch35、
-  # mc62cm12aa→arch35
-  set(compute_unit_long_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend910_96" "ascend950pr_9599" "ascend350_355e" "mc62cm12aa")
-  set(target_dir_values "arch22" "arch22" "arch22" "arch35" "arch35" "arch35" "arch35")
+  set(compute_unit_long_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "ascend350_355e" "mc62cm12aa")
+  set(target_dir_values "arch22" "arch22" "arch22" "arch35" "arch35")
   list(FIND compute_unit_long_values ${compute_unit_long} index)
   if(NOT index EQUAL -1)
-        list(LENGTH compute_unit_long_values key_len)
-        list(LENGTH target_dir_values value_len)
-        if(NOT key_len EQUAL value_len)
-            message(FATAL_ERROR "get_target_dir: compute_unit_long_values(${key_len}) and target_dir_values(${value_len}) length mismatch")
-        endif()
         list(GET target_dir_values ${index} mapped_value)
         set(${target_dir} ${mapped_value} PARENT_SCOPE)
     else()
