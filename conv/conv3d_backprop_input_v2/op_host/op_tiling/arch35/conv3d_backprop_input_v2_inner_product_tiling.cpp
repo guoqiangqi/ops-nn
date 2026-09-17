@@ -800,32 +800,39 @@ bool Conv3DDXV2InnerProductTiling::IsLocalWDepthwiseAdmitted() const
            !hasBiasFlag_;
 }
 
-bool Conv3DDXV2InnerProductTiling::IsLocalWGroupOneAdmitted() const
+bool Conv3DDXV2InnerProductTiling::IsOneDimSplitInputAdmitted() const
 {
-    size_t outputBackpropIndex = OUTPUT_BP_INDEX;
-    size_t filterIndex = FILTER_INDEX;
-    if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 || opType_ == optiling::OpTypeV2::kExtendConvTranspose) {
-        outputBackpropIndex = FILTER_INDEX;
-        filterIndex = OUTPUT_BP_INDEX;
+    if (runInfo_.batch_n != 1) {
+        return false;
     }
-    const auto* outputBackpropDesc = context_->GetInputDesc(outputBackpropIndex);
-    const auto* filterDesc = context_->GetInputDesc(filterIndex);
+    // 两个输入槽位在 DX/Transpose 中顺序不同，但均要求 BF16。
+    const auto* outputBackpropDesc = context_->GetInputDesc(OUTPUT_BP_INDEX);
+    const auto* filterDesc = context_->GetInputDesc(FILTER_INDEX);
     const auto* yDesc = context_->GetOutputDesc(Y_INDEX);
     const bool isBf16 = outputBackpropDesc != nullptr && filterDesc != nullptr && yDesc != nullptr &&
                         outputBackpropDesc->GetDataType() == ge::DT_BF16 && filterDesc->GetDataType() == ge::DT_BF16 &&
                         yDesc->GetDataType() == ge::DT_BF16;
+    if (!isBf16 || !hasBiasFlag_) {
+        return isBf16;
+    }
+    const auto* biasDesc = context_->GetOptionalInputDesc(BAIS_INDEX);
+    return biasDesc != nullptr && biasDesc->GetDataType() == ge::DT_FLOAT;
+}
+
+bool Conv3DDXV2InnerProductTiling::IsLocalWGroupOneAdmitted() const
+{
     const uint32_t g1NBlock = static_cast<uint32_t>(
         Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_cin_g), static_cast<uint64_t>(tilingRunInfo_.n0)));
     const bool nBlockAdmitted = g1NBlock <= LOCAL_W_G1_MAX_N_BLOCK ||
                                 (g1NBlock <= LOCAL_W_G1_MAX_N_BLOCK_WIDE && runInfo_.dedx_w > LOCAL_W_G1_WIDE_MIN_W);
     return runInfo_.groups == 1 && runInfo_.real_g == 1 && runInfo_.enlarge == 1 &&
-           runInfo_.dedx_cin_g == runInfo_.dedx_cin && runInfo_.dedy_cout_g == runInfo_.dedy_cout && isBf16 &&
+           runInfo_.dedx_cin_g == runInfo_.dedx_cin && runInfo_.dedy_cout_g == runInfo_.dedy_cout &&
            runInfo_.dilation_w == 1 && nBlockAdmitted;
 }
 
 bool Conv3DDXV2InnerProductTiling::IsJointLocalWSplitCapable() const
 {
-    if (runInfo_.kernel_w <= 1 || runInfo_.stride_w <= 1 || runInfo_.dilation_w <= 0 ||
+    if (!IsOneDimSplitInputAdmitted() || runInfo_.kernel_w <= 1 || runInfo_.stride_w <= 0 || runInfo_.dilation_w <= 0 ||
         runInfo_.stride_w > PAD_DIM_UP || runInfo_.dedx_w <= static_cast<int32_t>(MAX_BASE_MN) ||
         runInfo_.dedy_w <= 0 || blockSize_ != BLOCK_CUBE || !IsLocalWWAxisBoundsValid()) {
         return false;
@@ -980,10 +987,10 @@ bool Conv3DDXV2InnerProductTiling::TryJointLocalWSplit()
 
 bool Conv3DDXV2InnerProductTiling::IsBalancedMBusinessAdmitted() const
 {
-    // 本提供者仅保留两个既有业务身份：origin g=1+bias 与 depthwise 组扩维。
-    const bool isOriginBias = groupConvMode_ == TILING_GROUP_MODE_ORIGIN &&
-                              loadB2Condition_ == B2_TRANSPOSE_AND_REVERSE && runInfo_.groups == 1 &&
-                              runInfo_.real_g == 1 && runInfo_.enlarge == 1 && hasBiasFlag_;
+    // 支持可选 bias 的 origin g=1，以及无 bias 的 depthwise 组扩维。
+    const bool isOriginGroupOne = groupConvMode_ == TILING_GROUP_MODE_ORIGIN &&
+                                  loadB2Condition_ == B2_TRANSPOSE_AND_REVERSE && runInfo_.groups == 1 &&
+                                  runInfo_.real_g == 1 && runInfo_.enlarge == 1;
     // real_g 由 ceil(groups / enlarge) 导出，最后一个超级组可能不满（如
     // groups=24、enlarge=16 打包为 16+8）。原严格乘积相等判定把所有尾部
     // 不满打包拒之门外，这些 depthwise shape 只能停留在不均衡的整 W 调度
@@ -997,7 +1004,7 @@ bool Conv3DDXV2InnerProductTiling::IsBalancedMBusinessAdmitted() const
                                      runInfo_.dedx_cin == runInfo_.groups && runInfo_.dedy_cout == runInfo_.groups &&
                                      runInfo_.dedx_cin_g == runInfo_.enlarge &&
                                      runInfo_.dedy_cout_g == runInfo_.enlarge && !hasBiasFlag_;
-    return isOriginBias || isEnlargedDepthwise;
+    return isOriginGroupOne || isEnlargedDepthwise;
 }
 
 bool Conv3DDXV2InnerProductTiling::IsBalancedMSplitCapable()
@@ -1008,8 +1015,9 @@ bool Conv3DDXV2InnerProductTiling::IsBalancedMSplitCapable()
                                    loadB1Condition_ == ENABLE_TILING_HK) ||
                                   (tilingRunInfo_.tilingHkWkMode == TILING_HK_WK &&
                                    loadB1Condition_ == ENABLE_TILING_HK_WK);
-    if (runInfo_.dedx_w <= 0 || !IsStrictOneDimShape(runInfo_) || !IsNcdhwOnly(runInfo_) || !isNormalRowCMode ||
-        IsExclusiveProviderActive(tilingRunInfo_, kernelSplitMode_) || runInfo_.offsetX != 0) {
+    if (!IsOneDimSplitInputAdmitted() || runInfo_.dedx_w <= 0 || !IsStrictOneDimShape(runInfo_) ||
+        !IsNcdhwOnly(runInfo_) || !isNormalRowCMode || IsExclusiveProviderActive(tilingRunInfo_, kernelSplitMode_) ||
+        runInfo_.offsetX != 0) {
         return false;
     }
     return IsBalancedMBusinessAdmitted();
@@ -1038,7 +1046,7 @@ bool Conv3DDXV2InnerProductTiling::ApplyBalancedMSplit(CoreTilingParams& corePar
     OP_LOGW(context_->GetNodeName(),
             "Enable balanced M split for %s: W=%ld, oldTileM=%ld, tileM=%ld, mCnt=%ld, P=%ld, baseM=%u, "
             "criticalWork=%ld",
-            groupConvMode_ == TILING_GROUP_MODE_ENLARGE ? "group-enlarge" : "origin-bias",
+            groupConvMode_ == TILING_GROUP_MODE_ENLARGE ? "group-enlarge" : "origin-group-one",
             static_cast<int64_t>(runInfo_.dedx_w), static_cast<int64_t>(oldTileM), static_cast<int64_t>(choice.tileW),
             static_cast<int64_t>(choice.mCnt), static_cast<int64_t>(parallelWork), l0Params.baseM,
             static_cast<int64_t>(choice.criticalWork));

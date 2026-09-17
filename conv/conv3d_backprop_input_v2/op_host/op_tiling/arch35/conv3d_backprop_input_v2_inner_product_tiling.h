@@ -178,6 +178,7 @@ protected:
     };
     LocalWAttemptState SnapshotLocalWAttempt() const;
     void RestoreLocalWAttempt(const LocalWAttemptState& state);
+    bool IsOneDimSplitInputAdmitted() const;
     bool IsJointLocalWSplitCapable() const;
     bool IsLocalWWAxisBoundsValid() const;
     bool IsLocalWDepthwiseAdmitted() const;
