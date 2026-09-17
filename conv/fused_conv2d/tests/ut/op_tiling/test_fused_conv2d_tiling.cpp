@@ -104,7 +104,7 @@ gert::StorageShape MakeShape(const std::vector<int64_t>& dims)
 // kernel UT 可能悄悄开始测错东西的唯一途径。sizeof 在下面和 GetDataSize() 对。
 #pragma pack(1)
 struct TilingBlob {
-    // 几何那 57 个字段和 kernel 侧的解包用的是同一张清单（共用头的
+    // 几何那 59 个字段和 kernel 侧的解包用的是同一张清单（共用头的
     // FC2D_FLAT_FIELDS），所以两边不可能长歪；这里真正在验的是 host 那张
     // TILING_DATA_FIELD_DEF 手写清单和它一致 —— 顺序或名字错了，
     // flat_geometry_round_trips 会指着具体哪个字段失败。
@@ -117,7 +117,7 @@ struct TilingBlob {
     uint32_t relu1, relu2;
 };
 #pragma pack()
-static_assert(sizeof(TilingBlob) == 70 * sizeof(uint32_t), "TilingBlob must be packed");
+static_assert(sizeof(TilingBlob) == 72 * sizeof(uint32_t), "TilingBlob must be packed");
 
 struct TilingResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
@@ -687,15 +687,48 @@ TEST_F(FusedConv2dTiling, rejects_non_5102_platform)
 // tiling 阶段被拒，而不是上板报一条什么都不说明的 MTE 异常。
 TEST_F(FusedConv2dTiling, rejects_shape_that_does_not_fit_l1)
 {
-    // 通道数拉满：w1 + w2 就吃掉了 1 MB 还多。
-    G::Case c{"too big", 1, 512, 128, 128, 512, 512, 7, 7, 1, 1, 3, 3, 3, 3, true, true};
+    // **L1 的下界变了。** 权重按 L0B 段滚动进来之后（shape.h 的 w1Stage / w2Stage），
+    // 「w1 + w2 加起来超过 1 MB」不再是拒绝的理由 —— L1 里只放两个段，而一个段
+    // 本来就装得进 L0B（64 KiB），所以两个环加起来最多 256 KiB。于是溢出只可能
+    // 来自 fm + mid。
+    //
+    // 这个用例因此换成了 fm 主导的：ci=512 的 8x2048，3x3 全分辨率。hb 压到 1、
+    // 列切到 nwseg 上限（min(aicNum, wo2)）之后 fm 仍然超过 1 MB，谁也救不了。
+    G::Case c{"fm too big", 1, 512, 8, 2048, 512, 512, 3, 3, 1, 1, 1, 1, 1, 1, true, true};
     Invocation iv = FromCase(c, 2);
     EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
     // 共用头必须给出同样的判断 —— 两边分家的话 tiling 会放行 kernel 排不下的几何。
     S::Params p{c.n,       c.ci,      c.hi,    c.wi,    c.cout1, c.cout2, c.kh, c.kw,
                 c.stride1, c.stride2, c.padH1, c.padW1, c.padH2, c.padW2, 2};
     S::Geometry g;
-    EXPECT_NE(S::PickHb(p, AIC_NUM_5102, L1_BUDGET_BOARD, g), S::RJ_OK);
+    EXPECT_EQ(S::PickHb(p, AIC_NUM_5102, L1_BUDGET_BOARD, g), S::RJ_L1);
+}
+
+// 「通道数拉满 -> 一定拒」这条**翻转了**，而翻转本身值得钉住。
+//
+// ci=512 的 128x128、cout1 = cout2 = 512、7x7：w1 = w2 = 512*512*49 = 12.8 MB，
+// 整套常驻连想都不用想。但 L0B 只需要一段，而 tiling 现在会把权重折成 196 段
+// （int8）或 392 段（fp16）、L1 里只留两个段的环，于是这个形状**成立**：
+//   eb=1  hb=16 nwseg=7 chunkTotal=56  tileK=128  l0bChunks=196  l1Used=992,256
+//   eb=2  hb=4  nwseg=7 chunkTotal=224 tileK=64   l0bChunks=392  l1Used=1,028,096
+// 代价是权重要从 GM 重读很多遍 —— 这个形状的算术强度低到融合基本没有意义，
+// 真机上大概率不该走这条通路。但「装不下」和「不划算」是两件事，tiling 只管前者。
+//
+// 留着它是因为哪天有人把段滚动去掉，这里会立刻红。
+TEST_F(FusedConv2dTiling, accepts_huge_weights_by_streaming_them)
+{
+    G::Case c{"huge weights", 1, 512, 128, 128, 512, 512, 7, 7, 1, 1, 3, 3, 3, 3, true, true};
+    for (int eb = 1; eb <= 2; ++eb) {
+        S::Params p{c.n,       c.ci,      c.hi,    c.wi,    c.cout1, c.cout2, c.kh, c.kw,
+                    c.stride1, c.stride2, c.padH1, c.padW1, c.padH2, c.padW2, eb};
+        S::Geometry g;
+        ASSERT_EQ(S::PickHb(p, AIC_NUM_5102, L1_BUDGET_BOARD, g), S::RJ_OK) << "eb=" << eb;
+        // 必须是靠滚动成立的，不是靠别的什么 —— 两套权重都得是滚动的。
+        EXPECT_EQ(g.w1Stage, 1) << "eb=" << eb;
+        EXPECT_EQ(g.w2Stage, 1) << "eb=" << eb;
+        EXPECT_GT(g.l0bChunks1, 1) << "eb=" << eb;
+        EXPECT_LE(g.l1Used, L1_BUDGET_BOARD) << "eb=" << eb;
+    }
 }
 
 // 曾经的「M 的 16 对齐」硬约束**现在不存在了**。

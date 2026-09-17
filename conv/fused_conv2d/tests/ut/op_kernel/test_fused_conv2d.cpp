@@ -573,10 +573,26 @@ TEST_F(FusedConv2dKernelTest, geometry_is_single_sourced)
                         c.stride1, c.stride2, c.padH1, c.padW1, c.padH2, c.padW2, eb};
             S::Geometry host;
             ASSERT_EQ(S::PickHb(p, 8, L1_BUDGET_SIM, host), S::RJ_OK) << c.Text() << " eb=" << eb;
-            // 同一组 Params + 同一个 (hb, nwseg) 必须推出同一份几何。
+            // 同一组 Params + 同一个 (hb, nwseg) + **同一个 L1 预算** 必须推出同一份几何。
+            //
+            // 「同一个 L1 预算」这一条是后来加上的，而且它是一个**真实的收紧**：
+            // 权重按段滚动进来之后（shape.h 的 w1Stage / w2Stage），l1Budget 不再
+            // 只是一道「收不收」的门禁，它会改变 L1 的**布局** —— 装得下就整套常驻，
+            // 装不下就退到两个段的滚动环，于是 w2Addr / b2Addr / l1Used 都跟着变。
+            // 这里原来传 0（= 不限）来模拟「device 自己重推一遍」，那在布局和预算
+            // 无关的时候是对的；现在传 0 会得到「整套常驻」那一支，和 host 按仿真
+            // 预算选出来的「滚动」对不上。
+            //
+            // 这条收紧安全的**唯一**理由是：kernel 侧已经不推几何了（3442b514），
+            // 它读的是 host 用 Flatten() 下发的 FlatGeom，连重算的机会都没有；
+            // 而生产路径上 l1Budget 只有一个来源（tiling 从平台读 L1 大小）。
+            // **谁将来把几何重算搬回 device，就必须把同一个 l1Budget 也带过去** ——
+            // 否则就是 016d42bc 那次事故（host 和 device 的几何分家）的新入口。
             S::Geometry dev;
-            ASSERT_EQ(S::DeriveWith(p, host.hb, host.nwseg, 0, dev), S::RJ_OK)
+            ASSERT_EQ(S::DeriveWith(p, host.hb, host.nwseg, L1_BUDGET_SIM, dev), S::RJ_OK)
                 << c.Text() << " eb=" << eb;
+            EXPECT_EQ(host.w1Stage, dev.w1Stage) << c.Text();
+            EXPECT_EQ(host.w2Stage, dev.w2Stage) << c.Text();
             EXPECT_EQ(host.chunkTotal, dev.chunkTotal) << c.Text();
             EXPECT_EQ(host.l1Used, dev.l1Used) << c.Text();
             EXPECT_EQ(host.midAddr, dev.midAddr) << c.Text();
