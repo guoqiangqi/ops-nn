@@ -19,7 +19,7 @@
 #ifndef MAX_POOL3D_GRAD_NDHWC_IMPL_DEBUG_H
 #define MAX_POOL3D_GRAD_NDHWC_IMPL_DEBUG_H
 
-#define MAX_POOL3D_GRAD_NDHWC_DEBUG
+// #define MAX_POOL3D_GRAD_NDHWC_DEBUG
 
 #include "max_pool3d_grad_ndhwc_small_kernel.h"
 

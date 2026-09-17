@@ -29,12 +29,6 @@ namespace MaxPool3DGradNDHWCNameSpace {
 using namespace AscendC;
 using namespace Pool3DGradNameSpace;
 
-// Gather 模式常量
-constexpr int64_t GATHER_SINGLE_ROW = 0;
-constexpr int64_t GATHER_MULTI_ROW = 1;
-constexpr int64_t GATHER_MULTI_PLANE = 2;
-constexpr int64_t GATHER_MULTI_BATCH = 3;
-
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 class MaxPool3DGradNDHWCSmallKernel : public MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE> {
     using Base = MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>;
@@ -76,7 +70,6 @@ public:
     using Base::vlT2_;
     using Base::argmaxBufferSize_;
     using Base::argmaxBuff_;
-    using Base::helpBuf_;
     using Base::gradGm_;
     using Base::yGm_;
     using Base::gradQue_;
@@ -92,12 +85,13 @@ private:
     __aicore__ inline void ForwardComputeTile();
 
     // 大C LoadAlign 路径（参照 MaxPoolSingleChannel + 2D BigC argmax）
+    // curInD/curInH/curInW 为窗口在输入空间的起点（o*s - pad），argmax 为输入空间 DHW 线性索引
     __simd_callee__ inline void MaxPoolSingleChannelWithArgmax(
         __ubuf__ INDEX_T* argmaxAddr, __ubuf__ T* srcAddr,
         uint16_t kD, uint16_t kH, uint16_t kW,
         uint32_t depStride, uint32_t rowStride, uint32_t colStride,
         uint16_t repeatElms,
-        int32_t curOutD, int32_t curOutH, int32_t curOutW,
+        int32_t curInD, int32_t curInH, int32_t curInW,
         int32_t hInput, int32_t wInput,
         uint32_t dDilation, uint32_t hDilation, uint32_t wDilation);
     // 大C 单输出位置：C 按 vl 分块（cLoop + tail 无条件执行）
@@ -106,23 +100,10 @@ private:
         uint16_t cLoop, uint16_t tailNum, uint16_t vl,
         uint16_t dKernel, uint16_t hKernel, uint16_t wKernel,
         uint32_t depStride, uint32_t rowStride, uint32_t colStride,
-        int32_t curOutD, int32_t curOutH, int32_t curOutW,
+        int32_t curInD, int32_t curInH, int32_t curInW,
         int32_t hInput, int32_t wInput,
         uint32_t dDilation, uint32_t hDilation, uint32_t wDilation);
     __aicore__ inline void BigCCompute(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr);
-    __aicore__ inline void MergeWCCompute(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr);
-    __aicore__ inline void MergeDHWCCompute(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr);
-    
-    // 反向阶段方法
-    __aicore__ inline void Backward();
-    __aicore__ inline void CopyInGrad();
-    __aicore__ inline void BackwardCompute();
-    __aicore__ inline void CopyOut();
-    
-    // 3 套反向 scatter 路径
-    __aicore__ inline void BigCBackwardCompute(__ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr);
-    __aicore__ inline void MergeWCBackwardCompute(__ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr);
-    __aicore__ inline void MergeDHWCBackwardCompute(__ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr);
     // 四级 Gather 策略（正向）
     __aicore__ inline void SingleRowGather(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr,
                                             int64_t nIdx, int64_t dIdx, int64_t hIdx, int64_t wIdx);
