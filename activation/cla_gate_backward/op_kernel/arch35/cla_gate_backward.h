@@ -10,7 +10,7 @@
 
 /*!
  * \file cla_gate_backward.h
- * \brief ClaGateBackward RegBase kernel for Ascend 950 (DAV3510 / arch35).
+ * \brief
  */
 
 #ifndef CLA_GATE_BACKWARD_ARCH35_H_
@@ -27,12 +27,10 @@ constexpr int64_t SINGLE_BUFFER = 1;
 constexpr int64_t VEC_LANES_FP32 = 64;
 constexpr int64_t MIN_REDUCE_TMP_BYTES = 32;
 
-#ifdef __CCE_AICORE__
 constexpr static Reg::CastTrait castTraitIn = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
                                                RoundMode::UNKNOWN};
 constexpr static Reg::CastTrait castTraitOut = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING,
                                                 RoundMode::CAST_RINT};
-#endif
 
 __aicore__ inline int64_t MaxI(int64_t a, int64_t b) { return a > b ? a : b; }
 
@@ -82,7 +80,6 @@ public:
         pipe->InitBuffer(outQueGradO_, DB_BUFFER, tndHalfBytes * 2);
         pipe->InitBuffer(outQueGradZ_, SINGLE_BUFFER, zHalfBytes * 2);
 
-        // 计算用 buffer。
         pipe->InitBuffer(gradMergeFp32_, tndFp32BatchBytes); // 整 batch cast 结果
         pipe->InitBuffer(outFp32_, tndFp32BatchBytes);       // Og/Ol cast 与 G*O 串行复用
         pipe->InitBuffer(sigmoidGBuf_, fp32BatchBytes);      // s_g
@@ -185,18 +182,15 @@ private:
         LocalTensor<float> sigmoidL = sigmoidLBuf_.Get<float>();
 
         Cast(gradFp32, gradLocal, RoundMode::CAST_NONE, static_cast<uint32_t>(curBatch * headDim_));
-
+        inQueGradMerge_.FreeTensor(gradLocal);
         SigmoidImpl(sigmoidG, sigmoidL, globalLogitsLocal, localLogitsLocal, static_cast<uint32_t>(curBatch));
+        inQueZ_.FreeTensor(zInput);
         PipeBarrier<PIPE_V>();
 
         BroadcastMulCast(gradGlobalAttnOutLocal, gradFp32, sigmoidG, curBatch);
         BroadcastMulCast(gradLocalAttnOutLocal, gradFp32, sigmoidL, curBatch);
         PipeBarrier<PIPE_V>();
-
         outQueGradO_.EnQue(dOut);
-
-        inQueGradMerge_.FreeTensor(gradLocal);
-        inQueZ_.FreeTensor(zInput);
     }
 
     __aicore__ inline void ComputeGradZ(int64_t curBatch)
@@ -216,7 +210,6 @@ private:
         LocalTensor<float> reduceG = reduceGBuf_.Get<float>();
         LocalTensor<float> reduceL = reduceLBuf_.Get<float>();
 
-        // gate 支路：整 batch 一次 cast O → 乘 G → 沿 D 归约。g/l 串行复用 OutFp32 与同一份 reduceTmp。
         LocalTensor<uint8_t> workBuf = reduceTmpBuf_.Get<uint8_t>();
         const uint32_t cntElems = static_cast<uint32_t>(curBatch * headDim_);
         uint32_t srcShape[2] = {static_cast<uint32_t>(curBatch), static_cast<uint32_t>(headDim_)};
@@ -231,6 +224,7 @@ private:
 
         // l 路
         Cast(outFp32, localAttnLocal, RoundMode::CAST_NONE, cntElems);
+        inQueO_.FreeTensor(outInput);
         PipeBarrier<PIPE_V>();
         Mul(outFp32, outFp32, gradFp32, cntElems);
         PipeBarrier<PIPE_V>();
@@ -241,8 +235,6 @@ private:
                       static_cast<uint32_t>(curBatch));
         PipeBarrier<PIPE_V>();
         outQueGradZ_.EnQue(dZOut);
-
-        inQueO_.FreeTensor(outInput);
     }
 
     __aicore__ inline void CopyOutGradO(int64_t headOffset, int64_t curHeads)
@@ -270,7 +262,6 @@ private:
                                        const LocalTensor<T>& globalLogitsLocal, const LocalTensor<T>& localLogitsLocal,
                                        uint32_t logitsCount)
     {
-#ifdef __CCE_AICORE__
         constexpr uint32_t vecLanes = VECTOR_REG_WIDTH / sizeof(float);
         const uint16_t vfLoopNum = CeilDivision(logitsCount, vecLanes);
         __ubuf__ T* gAddr = (__ubuf__ T*)globalLogitsLocal.GetPhyAddr();
@@ -315,14 +306,11 @@ private:
                 Reg::StoreAlign<float, Reg::StoreDist::DIST_NORM_B32>(slAddr + i * vecLanes, vregOut, preg);
             }
         }
-#endif
     }
 
-    // BroadcastMulCast：dst[h, :] = cast(grad[h, :] * s[h])，s[h] 沿 D 广播。
     __aicore__ inline void BroadcastMulCast(LocalTensor<T>& dst, const LocalTensor<float>& grad,
                                             const LocalTensor<float>& sig, int64_t headCount)
     {
-#ifdef __CCE_AICORE__
         constexpr uint32_t vecLanes = VECTOR_REG_WIDTH / sizeof(float);
         const uint16_t headCountLocal = static_cast<uint16_t>(headCount);
         const uint32_t headDimLocal = static_cast<uint32_t>(headDim_);
@@ -352,16 +340,13 @@ private:
                 }
             }
         }
-#endif
     }
 
-    // WriteGateGrad：d_z = r ⊙ s ⊙ (1 - s)，寄存器内 FP32 算完直接 cast 回 T。
     __aicore__ inline void WriteGateGrad(LocalTensor<T>& gradGlobalGateLogitsOut,
                                          LocalTensor<T>& gradLocalGateLogitsOut, const LocalTensor<float>& sigmoidG,
                                          const LocalTensor<float>& sigmoidL, const LocalTensor<float>& reduceG,
                                          const LocalTensor<float>& reduceL, uint32_t logitsCount)
     {
-#ifdef __CCE_AICORE__
         constexpr uint32_t vecLanes = VECTOR_REG_WIDTH / sizeof(float);
         const uint16_t loopNum = CeilDivision(logitsCount, vecLanes);
         __ubuf__ float* sgAddr = (__ubuf__ float*)sigmoidG.GetPhyAddr();
@@ -379,21 +364,19 @@ private:
             Reg::RegTensor<T> outReg;
             Reg::MaskReg preg;
 
-            // g 路：d_z_g = r_g ⊙ s_g ⊙ (1 - s_g)
             uint32_t rem = logitsCount;
             for (uint16_t i = 0; i < loopNum; ++i) {
                 preg = Reg::UpdateMask<float>(rem);
                 Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(sReg, sgAddr + i * vecLanes);
                 Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(rReg, rgAddr + i * vecLanes);
-                Reg::Adds(tReg, sReg, static_cast<float>(-1), preg); // s - 1
-                Reg::Muls(tReg, tReg, static_cast<float>(-1), preg); // 1 - s
-                Reg::Mul(tReg, tReg, sReg, preg);                    // (1 - s) * s
-                Reg::Mul(tReg, tReg, rReg, preg);                    // d_z_g (FP32)
+                Reg::Adds(tReg, sReg, static_cast<float>(-1), preg);
+                Reg::Muls(tReg, tReg, static_cast<float>(-1), preg);
+                Reg::Mul(tReg, tReg, sReg, preg);
+                Reg::Mul(tReg, tReg, rReg, preg);
                 Reg::Cast<T, float, castTraitOut>(outReg, tReg, preg);
                 Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(dgAddr + i * vecLanes, outReg, preg);
             }
 
-            // l 路：d_z_l = r_l ⊙ s_l ⊙ (1 - s_l)
             rem = logitsCount;
             for (uint16_t i = 0; i < loopNum; ++i) {
                 preg = Reg::UpdateMask<float>(rem);
@@ -407,7 +390,6 @@ private:
                 Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(dlAddr + i * vecLanes, outReg, preg);
             }
         }
-#endif
     }
 
 private:

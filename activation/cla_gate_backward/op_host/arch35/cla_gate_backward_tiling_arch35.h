@@ -55,28 +55,21 @@ struct ClaGateBackwardTilingParam {
 class ClaGateBackwardTiling {
 public:
     explicit ClaGateBackwardTiling(gert::TilingContext* context) : context_(context) {}
-
-    // tiling 总入口：平台信息 → 校验 → 核间切分 → 核内切分 → 落盘。
     ge::graphStatus Run();
 
 private:
-    // 平台信息
     ge::graphStatus GetPlatformInfo();
 
-    // 入参校验
     ge::graphStatus CheckDtype();
     ge::graphStatus CheckLayout();
     ge::graphStatus ValidateShapeAndGetHeads();
 
-    // 切分
     ge::graphStatus SplitInterCore();
     ge::graphStatus SolveBatch();
 
-    // 结果落盘
     void FillTilingData();
     ge::graphStatus FillAndSetBlockDim();
 
-    // UB 预算模型静态辅助（与 kernel Init 一一对应）
     static int64_t AlignUp(int64_t value, int64_t align);
     static int64_t MaxI(int64_t a, int64_t b);
     static int64_t CeilDiv(int64_t a, int64_t b);
@@ -89,7 +82,6 @@ private:
     static int64_t UbBytes(int64_t batch, int64_t headDim);
 
 private:
-    // 输入 / 属性索引
     static constexpr int64_t INPUT_GRAD_MERGED = 0;
     static constexpr int64_t INPUT_GLOBAL_ATTN = 1;
     static constexpr int64_t INPUT_LOCAL_ATTN = 2;
@@ -98,31 +90,22 @@ private:
     static constexpr int64_t ATTR_INPUT_ATTN_LAYOUT = 0;
     static constexpr const char* LAYOUT_TND = "TND";
 
-    // 4KB 单次搬入下限。
     static constexpr int64_t MIN_COPY_BYTES = 4 * 1024;
-    // UB 预留。
-    static constexpr int64_t UB_RESERVED_BYTES = 8 * 1024;
-    // ReduceSum(AR) tmp 最小分配字节数。
     static constexpr int64_t MIN_REDUCE_TMP_BYTES = 32;
-    // FP32 lane 数 = 256B / 4B。
     static constexpr int64_t VEC_LANES_FP32 = 64;
     static constexpr int64_t SYSTEM_WORKSPACE = 16 * 1024 * 1024;
 
-    // BF16/FP16 元素字节数（与 kernel sizeof(T) 一致）。
     static constexpr int64_t DTYPE_BYTES = 2;
-    // 支持的 head_dim（归约轴 D）。
     static constexpr int64_t HEAD_DIM_128 = 128;
     static constexpr int64_t HEAD_DIM_256 = 256;
     static constexpr int64_t HEAD_NUM_MAX = 128;
-    // 输入张量维度：三路 attention 为 [T, N, D]，gate logits 为 [T, N]。
     static constexpr size_t TND_DIM_NUM = 3;
     static constexpr size_t GATE_LOGITS_DIM_NUM = 2;
-    // [T, N, D] / [T, N] 各维下标。
     static constexpr size_t DIM_T = 0;
     static constexpr size_t DIM_N = 1;
     static constexpr size_t DIM_D = 2;
 
-    // UB 预算系数（与 kernel Init 的 InitBuffer 一一对应）：
+    // UB 预算系数：
     //   TND 区：10 个 b16 buffer（inQueGradMerge 2 + inQueO 4 + outQueGradO 4）
     //           + 2 个 fp32 buffer（gradMergeFp32 + outFp32）；
     //   标量区：4 个 b16 buffer（inQueZ/outQueGradZ 各 2 半段）
@@ -131,7 +114,6 @@ private:
     static constexpr int64_t TND_FP32_BUF_NUM = 2;
     static constexpr int64_t SCALAR_B16_BUF_NUM = 4;
     static constexpr int64_t SCALAR_FP32_BUF_NUM = 4;
-    // batch 初值系数（忽略对齐与 reduceTmp 的下界，由 buffer 系数折算）。
     static constexpr int64_t BATCH_INIT_TND_COEF = TND_B16_BUF_NUM * DTYPE_BYTES +
                                                    TND_FP32_BUF_NUM * static_cast<int64_t>(sizeof(float));
     static constexpr int64_t BATCH_INIT_SCALAR_COEF = SCALAR_B16_BUF_NUM * DTYPE_BYTES +

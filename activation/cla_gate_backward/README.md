@@ -21,7 +21,6 @@
   1. 两路 Attention 分支的梯度（逐元素，广播乘）；
   2. 两路 gate logits 的梯度（head_dim 内归约 + sigmoid 导数）。
 
-
 - 计算公式：
 
   设 `T` 为本 rank token 数，`N` 为 attention head 数，`D` 为 value head dim，$\sigma$ 为 sigmoid 函数。

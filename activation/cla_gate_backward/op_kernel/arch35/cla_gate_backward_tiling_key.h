@@ -10,7 +10,7 @@
 
 /*!
  * \file cla_gate_backward_tiling_key.h
- * \brief Compile-time kernel mode selection for ClaGateBackward on arch35.
+ * \brief
  */
 
 #ifndef CLA_GATE_BACKWARD_TILING_KEY_ARCH35_H_
@@ -18,8 +18,6 @@
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-// KERNEL_MODE 0：常规 TND 通路。
-// 概设明确不支持空 Tensor，故不再保留空 Tensor 分支（原 KERNEL_MODE 1）。
 ASCENDC_TPL_ARGS_DECL(ClaGateBackward, ASCENDC_TPL_UINT_DECL(KERNEL_MODE, 8, ASCENDC_TPL_UI_LIST, 0));
 
 ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(KERNEL_MODE, ASCENDC_TPL_UI_LIST, 0)), );

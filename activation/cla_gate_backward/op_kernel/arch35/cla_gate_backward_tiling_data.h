@@ -10,14 +10,7 @@
 
 /*!
  * \file cla_gate_backward_tiling_data.h
- * \brief Tiling ABI shared by the ClaGateBackward host and arch35 kernel.
- *
- * 字段严格对齐《详设》第一节 / 第二节：
- *   - 核间按 TN（= T*N 个 (t,n) 行）切分；
- *   - 核内：batch 同时是搬运粒度和计算粒度（无搬运比 x，每次搬多少就处理多少）；
- *   - batch 由 UB 预算模型动态求解（含 A(·) 对齐与 GetReduceSumMaxMinTmpSize）；
- *   - 每核循环次数与每轮 TN 数由 tiling 侧算好下发：头核（多 1 个 TN）与尾核各一套；
- *   - reduceTmpSize 为沿 head_dim D 做 ReduceSum(AR) 所需的临时空间字节数。
+ * \brief
  */
 
 #ifndef CLA_GATE_BACKWARD_TILING_DATA_H_
@@ -26,7 +19,7 @@
 #include <cstdint>
 
 struct ClaGateBackwardTilingData {
-    int64_t headNum;              // N：attention head 数（保留，用于校验/调试）
+    int64_t headNum;              // N：attention head 数
     int64_t headDim;              // D：value head dim，归约轴（仅 128 / 256）
     int64_t totalHeads;           // TN = T * N：待分核的行数（每行是一个 (t,n)）
     int64_t usedCoreNum;          // 实际启用核数

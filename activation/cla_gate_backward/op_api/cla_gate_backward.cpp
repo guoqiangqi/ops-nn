@@ -10,7 +10,7 @@
 
 /*!
  * \file cla_gate_backward.cpp
- * \brief ClaGateBackward level0 op launcher (AICore only, A5/ascend950).
+ * \brief
  */
 #include "cla_gate_backward.h"
 #include "opdev/make_op_executor.h"

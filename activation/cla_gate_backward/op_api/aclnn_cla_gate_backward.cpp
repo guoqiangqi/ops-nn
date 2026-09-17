@@ -152,14 +152,12 @@ aclnnStatus aclnnClaGateBackwardGetWorkspaceSize(const aclTensor* gradMerged, co
     auto localGateLogitsCont = l0op::Contiguous(localGateLogits, uniqueExecutor.get());
     CHECK_RET(localGateLogitsCont != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 下发 AICore kernel（本算子仅交付 A5/ascend950，无 AICPU fallback）
     auto out = l0op::ClaGateBackward(gradMergedCont, globalAttnCont, localAttnCont, globalGateLogitsCont,
                                      localGateLogitsCont, inputAttnLayout, uniqueExecutor.get());
     CHECK_RET(out.gradGlobalAttnOut != nullptr && out.gradLocalAttnOut != nullptr &&
                   out.gradGlobalGateLogitsOut != nullptr && out.gradLocalGateLogitsOut != nullptr,
               ACLNN_ERR_INNER_NULLPTR);
 
-    // 输出 ViewCopy 到用户输出（用户输出可能非连续）
     auto vc1 = l0op::ViewCopy(out.gradGlobalAttnOut, gradGlobalAttnOut, uniqueExecutor.get());
     CHECK_RET(vc1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto vc2 = l0op::ViewCopy(out.gradLocalAttnOut, gradLocalAttnOut, uniqueExecutor.get());

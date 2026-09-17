@@ -10,7 +10,7 @@
 
 /*!
  * \file test_aclnn_cla_gate_backward.cpp
- * \brief ClaGateBackward aclnn 调用示例（Ascend 950PR/Ascend 950DT）
+ * \brief
  */
 
 #include <cstdint>
