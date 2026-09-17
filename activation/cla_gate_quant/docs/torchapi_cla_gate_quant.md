@@ -50,9 +50,9 @@ cann_ops_nn.cla_gate_quant(
     global_gate_logits,
     local_gate_logits,
     *,
+    dst_type=None,
     round_mode="rint",
     scale_alg=1,
-    dst_type=None,
     input_attn_layout="TND",
     dual_axis_flag=False,
 ) -> (Tensor, Tensor, Tensor, Tensor)
@@ -66,9 +66,9 @@ cann_ops_nn.cla_gate_quant(
 | `local_attn` | Tensor | 必选 | Local/SWA 分支 Attention 输出 `O_l`，shape 与 `global_attn` 一致。 | `torch.float16`、`torch.bfloat16` | 3 维 `[T, N, D]` |
 | `global_gate_logits` | Tensor | 必选 | Global gate 的 Sigmoid 前值 `z_g`，dtype 与 `global_attn` 一致。 | `torch.float16`、`torch.bfloat16` | 2 维 `[T, N]` |
 | `local_gate_logits` | Tensor | 必选 | Local gate 的 Sigmoid 前值 `z_l`，shape 与 `global_gate_logits` 一致。 | `torch.float16`、`torch.bfloat16` | 2 维 `[T, N]` |
+| `dst_type` | int \| None | 可选 | 目标量化类型的 torch dtype 编码，见下方 `dst_type 编码说明`；传 `None` 等价于 `24`(`torch.float8_e4m3fn`)。 | - | - |
 | `round_mode` | str | 可选 | 舍入模式。FP8 仅支持 `"rint"`；FP4 支持 `"rint"`、`"round"`、`"floor"`。默认 `"rint"`。 | - | - |
 | `scale_alg` | int | 可选 | scale 计算方法，`1` 为 cuBLAS、`0` 为 OCP；FP4 仅支持 `0`。默认 `1`。 | - | - |
-| `dst_type` | int \| None | 可选 | 目标量化类型的 torch dtype 编码，见下方 `dst_type 编码说明`；传 `None` 等价于 `24`(`torch.float8_e4m3fn`)。 | - | - |
 | `input_attn_layout` | str | 可选 | 输入 `global_attn`/`local_attn` 的排布格式，当前仅支持 `"TND"`。默认 `"TND"`。 | - | - |
 | `dual_axis_flag` | bool | 可选 | `True` 为双轴量化（同时输出 row/col 两套结果）；`False` 为单轴量化（仅输出 row-wise，col 输出为空 Tensor）。默认 `False`。 | - | - |
 
@@ -136,9 +136,9 @@ cann_ops_nn.cla_gate_quant(
       local_attn,
       global_gate_logits,
       local_gate_logits,
+      dst_type=24,          # torch.float8_e4m3fn
       round_mode="rint",
       scale_alg=1,
-      dst_type=24,          # torch.float8_e4m3fn
       input_attn_layout="TND",
       dual_axis_flag=True,
   )
@@ -152,9 +152,9 @@ cann_ops_nn.cla_gate_quant(
       local_attn,
       global_gate_logits,
       local_gate_logits,
+      dst_type=296,         # torch_npu.float4_e2m1fn_x2
       round_mode="rint",
       scale_alg=0,
-      dst_type=296,         # torch_npu.float4_e2m1fn_x2
       input_attn_layout="TND",
       dual_axis_flag=False,
   )

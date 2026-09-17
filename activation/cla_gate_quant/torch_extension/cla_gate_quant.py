@@ -76,9 +76,9 @@ class ClaGateQuantOpBuilder(OpBuilder):
             "Tensor global_gate_logits, "
             "Tensor local_gate_logits, "
             "*, "
+            "int? dst_type=None, "
             "str round_mode='rint', "
             "int scale_alg=1, "
-            "int? dst_type=None, "
             "str input_attn_layout='TND', "
             "bool dual_axis_flag=False"
             ") -> (Tensor, Tensor, Tensor, Tensor)"
@@ -92,9 +92,9 @@ class ClaGateQuantOpBuilder(OpBuilder):
             global_gate_logits: torch.Tensor,
             local_gate_logits: torch.Tensor,
             *,
+            dst_type=None,
             round_mode: str = "rint",
             scale_alg: int = 1,
-            dst_type=None,
             input_attn_layout: str = "TND",
             dual_axis_flag: bool = False,
         ):
@@ -200,9 +200,9 @@ def cla_gate_quant(
     global_gate_logits: torch.Tensor,
     local_gate_logits: torch.Tensor,
     *,
+    dst_type=None,
     round_mode: str = "rint",
     scale_alg: int = 1,
-    dst_type=None,
     input_attn_layout: str = "TND",
     dual_axis_flag: bool = False,
 ):
