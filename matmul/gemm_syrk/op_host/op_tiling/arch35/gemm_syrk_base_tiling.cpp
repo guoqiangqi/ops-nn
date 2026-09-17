@@ -45,7 +45,7 @@ bool GemmSyrkBaseTiling::IsCapable()
     }
     // The base class re-checks the batch/type constraints with bType/batch
     // mirrored from a, which hold.
-    return BatchMatMulV3AswBasicTiling::IsCapable();
+    return true;
 }
 
 ge::graphStatus GemmSyrkBaseTiling::DoOpTiling()
@@ -59,7 +59,7 @@ ge::graphStatus GemmSyrkBaseTiling::DoOpTiling()
     }
 
     // Step 2: BlockMmadSyrk symmetric square contract (see
-    // block_mmad_syrk.h), clamped onto the ASW runInfo so the base
+    // block_mmad_matmul_syrk.h), clamped onto the ASW runInfo so the base
     // GetTilingDataProcess emits it directly:
     //   1. baseM == baseN == mL1 == nL1 (mL1 >= baseM with equality): the
     //      (j, i) mirror tile swaps the M/N extents of the pair, so one
@@ -130,13 +130,6 @@ ge::graphStatus GemmSyrkBaseTiling::DoOpTiling()
     syrkBase = std::max(syrkBase, BASIC_BLOCK_SIZE_16);
     runInfo_.baseM = syrkBase;
     runInfo_.baseN = syrkBase;
-    // Single L1 step so the derived mL1/nL1 (baseM * stepM, baseN * stepN)
-    // equal the symmetric block.
-    runInfo_.stepM = 1UL;
-    runInfo_.stepN = 1UL;
-    // No per-core tail splitting of a pair tile.
-    runInfo_.tailInfo.mCnt = 1UL;
-    runInfo_.tailInfo.nCnt = 1UL;
     return ge::GRAPH_SUCCESS;
 }
 
