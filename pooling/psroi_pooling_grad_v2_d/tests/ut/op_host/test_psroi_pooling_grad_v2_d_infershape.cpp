@@ -62,48 +62,6 @@ void ExecuteInferShapeCase(std::initializer_list<int64_t> xShape, std::initializ
     }
 }
 
-void ExecuteShapeRangeCase(const gert::Shape& xMinShape, const gert::Shape& xMaxShape, const gert::Shape& roisMinShape,
-                           const gert::Shape& roisMaxShape, ge::graphStatus expectedStatus,
-                           const std::vector<int64_t>& expectedMin = {}, const std::vector<int64_t>& expectedMax = {})
-{
-    auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(OP_NAME);
-    ASSERT_NE(opImpl, nullptr);
-    auto inferShapeRange = opImpl->infer_shape_range;
-    ASSERT_NE(inferShapeRange, nullptr);
-    gert::Shape xMin = xMinShape;
-    gert::Shape xMax = xMaxShape;
-    gert::Shape roisMin = roisMinShape;
-    gert::Shape roisMax = roisMaxShape;
-    gert::Range<gert::Shape> xRange(&xMin, &xMax);
-    gert::Range<gert::Shape> roisRange(&roisMin, &roisMax);
-    gert::Shape yMinShape;
-    gert::Shape yMaxShape;
-    gert::Range<gert::Shape> yRange(&yMinShape, &yMaxShape);
-    auto contextHolder = gert::InferShapeRangeContextFaker()
-                             .SetOpType(OP_NAME)
-                             .IrInputNum(2)
-                             .NodeIoNum(2, 1)
-                             .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                             .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                             .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                             .InputShapeRanges({&xRange, &roisRange})
-                             .OutputShapeRanges({&yRange})
-                             .NodeAttrs({{"spatial_scale", Ops::NN::AnyValue::CreateFrom<float>(1.0F)},
-                                         {"output_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(2)},
-                                         {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(3)},
-                                         {"input_size", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({8, 9})}})
-                             .Build();
-    auto* context = contextHolder.GetContext<gert::InferShapeRangeContext>();
-    ASSERT_NE(context, nullptr);
-    ASSERT_EQ(inferShapeRange(context), expectedStatus);
-
-    if (expectedStatus == ge::GRAPH_SUCCESS) {
-        auto* outputRange = context->GetOutputShapeRange(0);
-        ASSERT_NE(outputRange, nullptr);
-        ExpectShape(outputRange->GetMin(), expectedMin);
-        ExpectShape(outputRange->GetMax(), expectedMax);
-    }
-}
 } // namespace
 
 class PSROIPoolingGradV2DInfershape : public testing::Test {};
@@ -131,31 +89,4 @@ TEST_F(PSROIPoolingGradV2DInfershape, RoIsUnknownRankUsesUnknownBatch)
 TEST_F(PSROIPoolingGradV2DInfershape, KnownWrongRankFails)
 {
     ExecuteInferShapeCase({6, 2, 3, 3}, {2, 5}, ge::GRAPH_FAILED);
-}
-
-TEST_F(PSROIPoolingGradV2DInfershape, FiniteShapeRange)
-{
-    ExecuteShapeRangeCase({0, 2, 3, 3}, {96, 2, 3, 3}, {1, 5, 0}, {8, 5, 12}, ge::GRAPH_SUCCESS, {1, 18, 8, 9},
-                          {8, 18, 8, 9});
-}
-
-TEST_F(PSROIPoolingGradV2DInfershape, UnboundedBatchShapeRange)
-{
-    ExecuteShapeRangeCase({0, 2, 3, 3}, {96, 2, 3, 3}, {1, 5, 0}, {-1, 5, 12}, ge::GRAPH_SUCCESS, {1, 18, 8, 9},
-                          {-1, 18, 8, 9});
-}
-
-TEST_F(PSROIPoolingGradV2DInfershape, UnknownRankShapeRangeUsesUnboundedBatch)
-{
-    ExecuteShapeRangeCase({-2}, {-2}, {-2}, {-2}, ge::GRAPH_SUCCESS, {0, 18, 8, 9}, {-1, 18, 8, 9});
-}
-
-TEST_F(PSROIPoolingGradV2DInfershape, UnavailableShapeRangeUsesUnboundedBatch)
-{
-    ExecuteShapeRangeCase({0}, {-1}, {0}, {-1}, ge::GRAPH_SUCCESS, {0, 18, 8, 9}, {-1, 18, 8, 9});
-}
-
-TEST_F(PSROIPoolingGradV2DInfershape, FixedDimensionRangeMismatchFails)
-{
-    ExecuteShapeRangeCase({0, 2, 3, 3}, {96, 2, 3, 3}, {1, 4, 0}, {8, 4, 12}, ge::GRAPH_FAILED);
 }

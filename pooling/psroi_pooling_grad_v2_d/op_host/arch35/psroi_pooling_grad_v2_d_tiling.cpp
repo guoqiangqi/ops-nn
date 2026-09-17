@@ -14,9 +14,11 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <string>
 
 #include "graph/types.h"
 #include "log/log.h"
+#include "op_common/op_host/util/shape_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "op_host/tiling_util.h"
 #include "platform/platform_ascendc.h"
@@ -133,11 +135,9 @@ static ge::graphStatus ValidateDtype(gert::TilingContext* context)
     const auto roisDtype = roisDesc->GetDataType();
     const auto yDtype = yDesc->GetDataType();
     OP_CHECK_IF(xDtype != ge::DT_FLOAT || roisDtype != ge::DT_FLOAT || yDtype != ge::DT_FLOAT,
-                OP_LOGE(context,
-                        "PSROIPoolingGradV2D: tensors 'x', 'rois' and 'y' must have dtype float32 (DataType=%d), got "
-                        "x=%d, rois=%d, y=%d",
-                        static_cast<int>(ge::DT_FLOAT), static_cast<int>(xDtype), static_cast<int>(roisDtype),
-                        static_cast<int>(yDtype)),
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "x, rois, y",
+                    Ops::Base::ToString(xDtype) + ", " + Ops::Base::ToString(roisDtype) + ", " +
+                    Ops::Base::ToString(yDtype), "All tensor dtypes must be float32"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -152,20 +152,17 @@ static ge::graphStatus ValidateShape(gert::TilingContext* context, ShapeInfo& in
     const auto rois = roisShapePtr->GetStorageShape();
     // SE §2.5/§5.4: fixed ranks, rois=[B,5,R], and concrete dimensions.
     OP_CHECK_IF(x.GetDimNum() != 4 || rois.GetDimNum() != 3,
-                OP_LOGE(context, "PSROIPoolingGradV2D: inputs 'x' and 'rois' must have ranks 4 and 3, got %zu and %zu",
-                        x.GetDimNum(), rois.GetDimNum()),
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "x, rois",
+                    std::to_string(x.GetDimNum()) + ", " + std::to_string(rois.GetDimNum()),
+                    "x must have rank 4 and rois must have rank 3"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(rois.GetDim(0) < 0 || rois.GetDim(1) != 5 || rois.GetDim(2) < 0,
-                OP_LOGE(context,
-                        "PSROIPoolingGradV2D: input 'rois' must have shape [B, 5, R] with B and R non-negative, got "
-                        "[%ld, %ld, %ld]",
-                        rois.GetDim(0), rois.GetDim(1), rois.GetDim(2)),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "rois",
+                    Ops::Base::ToString(rois), "Expected [B, 5, R] with non-negative B and R"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(x.GetDim(0) < 0 || x.GetDim(1) <= 0 || x.GetDim(2) <= 0 || x.GetDim(3) <= 0,
-                OP_LOGE(context,
-                        "PSROIPoolingGradV2D: input 'x' dimensions must satisfy x[0]>=0 and x[1:4]>0, got "
-                        "[%ld, %ld, %ld, %ld]",
-                        x.GetDim(0), x.GetDim(1), x.GetDim(2), x.GetDim(3)),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x",
+                    Ops::Base::ToString(x), "Dimension 0 must be non-negative and dimensions 1, 2 and 3 must be positive"),
                 return ge::GRAPH_FAILED);
     info = {static_cast<uint64_t>(rois.GetDim(0)), static_cast<uint64_t>(rois.GetDim(2))};
     return ge::GRAPH_SUCCESS;
@@ -186,24 +183,27 @@ static ge::graphStatus ValidateAttr(gert::TilingContext* context, AttrInfo& info
     // SE §2.4: validate all required attribute ranges.
     OP_CHECK_IF(
         !std::isfinite(*scale) || *scale <= 0.0f,
-        OP_LOGE(context, "PSROIPoolingGradV2D: attribute 'spatial_scale' must be finite and greater than 0, got %.6f",
-                static_cast<double>(*scale)),
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "spatial_scale",
+                    std::to_string(*scale), "a finite value greater than 0"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         *outputDim <= 0,
-        OP_LOGE(context, "PSROIPoolingGradV2D: attribute 'output_dim' must be greater than 0, got %ld", *outputDim),
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "output_dim",
+                    std::to_string(*outputDim), "a value greater than 0"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(*groupSize < 1 || *groupSize >= 128,
-                OP_LOGE(context, "PSROIPoolingGradV2D: attribute 'group_size' must be in [1, 128), got %ld", *groupSize),
+                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "group_size",
+                    std::to_string(*groupSize), "a value in [1, 128)"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(inputSize->GetSize() != 2,
-                OP_LOGE(context, "PSROIPoolingGradV2D: attribute 'input_size' must contain 2 elements, got %lu",
-                        static_cast<uint64_t>(inputSize->GetSize())),
+                OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "input_size",
+                    std::to_string(inputSize->GetSize()), "2"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         inputSize->GetData()[0] <= 0 || inputSize->GetData()[1] <= 0,
-        OP_LOGE(context, "PSROIPoolingGradV2D: attribute 'input_size' elements must be greater than 0, got H=%ld, W=%ld",
-                inputSize->GetData()[0], inputSize->GetData()[1]),
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "input_size",
+                    "[" + std::to_string(inputSize->GetData()[0]) + ", " +
+                    std::to_string(inputSize->GetData()[1]) + "]", "Both height and width must be greater than 0"),
         return ge::GRAPH_FAILED);
     info = {*scale,
             static_cast<uint64_t>(*outputDim),
@@ -242,22 +242,21 @@ static ge::graphStatus ValidateDerivedShapes(gert::TilingContext* context, const
                     static_cast<uint64_t>(x.GetDim(1)) != attrs.outputDim ||
                     static_cast<uint64_t>(x.GetDim(2)) != attrs.groupSize ||
                     static_cast<uint64_t>(x.GetDim(3)) != attrs.groupSize,
-                OP_LOGE(context,
-                        "PSROIPoolingGradV2D: input 'x' must have shape [B*R, output_dim, group_size, group_size]=[%lu, "
-                        "%lu, %u, %u], got [%ld, %ld, %ld, %ld]",
-                        totalRois, attrs.outputDim, attrs.groupSize, attrs.groupSize, x.GetDim(0), x.GetDim(1),
-                        x.GetDim(2), x.GetDim(3)),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x",
+                    Ops::Base::ToString(x),
+                    "Expected [B*R, output_dim, group_size, group_size]=[" + std::to_string(totalRois) + ", " +
+                    std::to_string(attrs.outputDim) + ", " + std::to_string(attrs.groupSize) + ", " +
+                    std::to_string(attrs.groupSize) + "]"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(y.GetDimNum() != 4 || y.GetDim(0) != static_cast<int64_t>(shape.batchSize) ||
                     y.GetDim(1) != static_cast<int64_t>(out.channels) ||
                     y.GetDim(2) != static_cast<int64_t>(attrs.height) ||
                     y.GetDim(3) != static_cast<int64_t>(attrs.width),
-                OP_LOGE(context,
-                        "PSROIPoolingGradV2D: output 'y' must have shape [B, output_dim*group_size^2, H, W]=[%lu, %lu, "
-                        "%lu, %lu], got rank=%zu, dims=[%ld, %ld, %ld, %ld]",
-                        shape.batchSize, out.channels, attrs.height, attrs.width, y.GetDimNum(),
-                        y.GetDimNum() > 0 ? y.GetDim(0) : -1, y.GetDimNum() > 1 ? y.GetDim(1) : -1,
-                        y.GetDimNum() > 2 ? y.GetDim(2) : -1, y.GetDimNum() > 3 ? y.GetDim(3) : -1),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "y",
+                    Ops::Base::ToString(y),
+                    "Expected [B, output_dim*group_size*group_size, H, W]=[" + std::to_string(shape.batchSize) + ", " +
+                    std::to_string(out.channels) + ", " + std::to_string(attrs.height) + ", " +
+                    std::to_string(attrs.width) + "]"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -267,14 +266,13 @@ static ge::graphStatus ComputeDerived(gert::TilingContext* context, const ShapeI
 {
     uint64_t br = 0;
     OP_CHECK_IF(!CheckedMul(shape.batchSize, shape.roiCount, br),
-                OP_LOGE(context, "PSROIPoolingGradV2D: B*R must fit in uint64, got B=%lu, R=%lu", shape.batchSize,
-                        shape.roiCount),
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "rois dimensions 0 and 2",
+                    std::to_string(shape.batchSize) + ", " + std::to_string(shape.roiCount), "B * R must fit in uint64"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckedMul(attrs.outputDim, attrs.groupArea, out.channels),
-                OP_LOGE(context,
-                        "PSROIPoolingGradV2D: output channel count output_dim*group_size^2 must fit in uint64, got "
-                        "output_dim=%lu, group_size=%u",
-                        attrs.outputDim, attrs.groupSize),
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "output_dim, group_size",
+                    std::to_string(attrs.outputDim) + ", " + std::to_string(attrs.groupSize),
+                    "output_dim * group_size * group_size must fit in uint64"),
                 return ge::GRAPH_FAILED);
     if (ValidateDerivedShapes(context, shape, attrs, br, out) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
@@ -284,10 +282,11 @@ static ge::graphStatus ComputeDerived(gert::TilingContext* context, const ShapeI
                     !CheckedMul(shape.batchSize, 5, tmp) || !CheckedMul(tmp, shape.roiCount, out.roiElements) ||
                     !CheckedMul(shape.batchSize, out.channels, tmp) || !CheckedMul(tmp, attrs.height, tmp) ||
                     !CheckedMul(tmp, attrs.width, out.totalOutputElements),
-                OP_LOGE(context,
-                        "PSROIPoolingGradV2D: tensor element counts must fit in uint64, got B=%lu, R=%lu, "
-                        "output_dim=%lu, group_area=%u, H=%lu, W=%lu",
-                        shape.batchSize, shape.roiCount, attrs.outputDim, attrs.groupArea, attrs.height, attrs.width),
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "B, R, output_dim, group_size, input_size",
+                    std::to_string(shape.batchSize) + ", " + std::to_string(shape.roiCount) + ", " +
+                    std::to_string(attrs.outputDim) + ", " + std::to_string(attrs.groupSize) + ", [" +
+                    std::to_string(attrs.height) + ", " + std::to_string(attrs.width) + "]",
+                    "Tensor element counts derived from shapes and attributes must fit in uint64"),
                 return ge::GRAPH_FAILED);
     out.totalRois = br;
     return ge::GRAPH_SUCCESS;

@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <string>
 
 #include "log/log.h"
 #include "op_common/op_host/util/shape_util.h"
@@ -30,8 +31,6 @@ constexpr size_t OUTPUT_DIM_ATTR = 1;
 constexpr size_t GROUP_SIZE_ATTR = 2;
 constexpr size_t INPUT_SIZE_ATTR = 3;
 constexpr int64_t UNKNOWN_DIM = -1;
-constexpr int64_t UNBOUNDED_DIM = -1;
-constexpr int64_t RANGE_MIN_DIM = 0;
 constexpr size_t X_RANK = 4;
 constexpr size_t ROIS_RANK = 3;
 constexpr size_t Y_RANK = 4;
@@ -44,68 +43,57 @@ struct InferAttrs {
     int64_t outputChannels;
 };
 
-template <typename Context>
-static ge::graphStatus ValidateAttrValues(Context* context, float spatialScale, int64_t outputDim, int64_t groupSize,
-                                          const int64_t* inputSize, InferAttrs& values)
+static ge::graphStatus ValidateAttrValues(gert::InferShapeContext* context, float spatialScale, int64_t outputDim,
+                                          int64_t groupSize, const int64_t* inputSize, InferAttrs& values)
 {
     OP_CHECK_IF(
         !std::isfinite(spatialScale) || spatialScale <= 0.0f,
-        OP_LOGE(context, "PSROIPoolingGradV2D: attribute 'spatial_scale' must be finite and greater than 0, got %.6f",
-                static_cast<double>(spatialScale)),
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "spatial_scale",
+                    std::to_string(spatialScale), "a finite value greater than 0"),
         return GRAPH_FAILED);
     OP_CHECK_IF(
         outputDim <= 0,
-        OP_LOGE(context, "PSROIPoolingGradV2D: attribute 'output_dim' must be greater than 0, got %ld", outputDim),
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "output_dim",
+                    std::to_string(outputDim), "a value greater than 0"),
         return GRAPH_FAILED);
     OP_CHECK_IF(groupSize < 1 || groupSize >= 128,
-                OP_LOGE(context, "PSROIPoolingGradV2D: attribute 'group_size' must be in [1, 128), got %ld", groupSize),
+                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "group_size",
+                    std::to_string(groupSize), "a value in [1, 128)"),
                 return GRAPH_FAILED);
     OP_CHECK_IF(
         inputSize[0] <= 0 || inputSize[1] <= 0,
-        OP_LOGE(context, "PSROIPoolingGradV2D: attribute 'input_size' elements must be greater than 0, got H=%ld, W=%ld",
-                inputSize[0], inputSize[1]),
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "input_size",
+                    "[" + std::to_string(inputSize[0]) + ", " + std::to_string(inputSize[1]) + "]",
+                    "Both height and width must be greater than 0"),
         return GRAPH_FAILED);
     OP_CHECK_IF(groupSize > std::numeric_limits<int64_t>::max() / groupSize ||
                     outputDim > std::numeric_limits<int64_t>::max() / (groupSize * groupSize),
-                OP_LOGE(context,
-                        "PSROIPoolingGradV2D: attribute expression output_dim*group_size^2 must fit in int64, got "
-                        "output_dim=%ld, group_size=%ld",
-                        outputDim, groupSize),
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "output_dim, group_size",
+                    std::to_string(outputDim) + ", " + std::to_string(groupSize),
+                    "output_dim * group_size * group_size must fit in int64"),
                 return GRAPH_FAILED);
     values = {outputDim, groupSize, inputSize[0], inputSize[1], outputDim * groupSize * groupSize};
     return GRAPH_SUCCESS;
 }
 
-template <typename Context>
-static ge::graphStatus ParseAttrs(Context* context, InferAttrs& values)
+static ge::graphStatus ParseAttrs(gert::InferShapeContext* context, InferAttrs& values)
 {
     const auto* attrs = context->GetAttrs();
-    OP_CHECK_IF(attrs == nullptr, OP_LOGE(context, "PSROIPoolingGradV2D: attributes must be available, got nullptr"),
-                return GRAPH_FAILED);
-    const float* scale = attrs->template GetAttrPointer<float>(SPATIAL_SCALE_ATTR);
-    const int64_t* outputDim = attrs->template GetAttrPointer<int64_t>(OUTPUT_DIM_ATTR);
-    const int64_t* groupSize = attrs->template GetAttrPointer<int64_t>(GROUP_SIZE_ATTR);
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const float* scale = attrs->GetAttrPointer<float>(SPATIAL_SCALE_ATTR);
+    const int64_t* outputDim = attrs->GetAttrPointer<int64_t>(OUTPUT_DIM_ATTR);
+    const int64_t* groupSize = attrs->GetAttrPointer<int64_t>(GROUP_SIZE_ATTR);
     const auto* inputSize = attrs->GetListInt(INPUT_SIZE_ATTR);
-    OP_CHECK_IF(scale == nullptr,
-                OP_LOGE(context, "PSROIPoolingGradV2D: attribute 'spatial_scale' must be present, got nullptr"),
-                return GRAPH_FAILED);
-    OP_CHECK_IF(outputDim == nullptr,
-                OP_LOGE(context, "PSROIPoolingGradV2D: attribute 'output_dim' must be present, got nullptr"),
-                return GRAPH_FAILED);
-    OP_CHECK_IF(groupSize == nullptr,
-                OP_LOGE(context, "PSROIPoolingGradV2D: attribute 'group_size' must be present, got nullptr"),
-                return GRAPH_FAILED);
-    OP_CHECK_IF(inputSize == nullptr,
-                OP_LOGE(context, "PSROIPoolingGradV2D: attribute 'input_size' must be present, got nullptr"),
-                return GRAPH_FAILED);
+    OP_CHECK_NULL_WITH_CONTEXT(context, scale);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputDim);
+    OP_CHECK_NULL_WITH_CONTEXT(context, groupSize);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputSize);
     OP_CHECK_IF(inputSize->GetSize() != 2,
-                OP_LOGE(context, "PSROIPoolingGradV2D: attribute 'input_size' must contain 2 elements, got %lu",
-                        static_cast<uint64_t>(inputSize->GetSize())),
+                OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "input_size",
+                    std::to_string(inputSize->GetSize()), "2"),
                 return GRAPH_FAILED);
     const int64_t* inputSizeData = inputSize->GetData();
-    OP_CHECK_IF(inputSizeData == nullptr,
-                OP_LOGE(context, "PSROIPoolingGradV2D: attribute 'input_size' data must be available, got nullptr"),
-                return GRAPH_FAILED);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputSizeData);
     return ValidateAttrValues(context, *scale, *outputDim, *groupSize, inputSizeData, values);
 }
 
@@ -116,8 +104,8 @@ static ge::graphStatus ValidateShapeRank(gert::InferShapeContext* context, const
         return GRAPH_SUCCESS;
     }
     OP_CHECK_IF(shape.GetDimNum() != expectedRank,
-                OP_LOGE(context, "PSROIPoolingGradV2D: input '%s' rank must be %zu, got %zu", inputName, expectedRank,
-                        shape.GetDimNum()),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), inputName,
+                    std::to_string(shape.GetDimNum()), std::to_string(expectedRank)),
                 return GRAPH_FAILED);
     return GRAPH_SUCCESS;
 }
@@ -127,14 +115,12 @@ static ge::graphStatus ValidateRoIsShape(gert::InferShapeContext* context, const
     const int64_t batch = rois.GetDim(0);
     const int64_t roiCount = rois.GetDim(2);
     OP_CHECK_IF((batch < 0 && batch != UNKNOWN_DIM) || (roiCount < 0 && roiCount != UNKNOWN_DIM),
-                OP_LOGE(context,
-                        "PSROIPoolingGradV2D: input 'rois' dimensions 0 and 2 must be non-negative or -1 for unknown, "
-                        "got rois[0]=%ld, rois[2]=%ld",
-                        batch, roiCount),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "rois",
+                    Ops::Base::ToString(rois), "Dimensions 0 and 2 must be non-negative or -1 for unknown"),
                 return GRAPH_FAILED);
     OP_CHECK_IF(rois.GetDim(1) != UNKNOWN_DIM && rois.GetDim(1) != 5,
-                OP_LOGE(context, "PSROIPoolingGradV2D: input 'rois' dimension 1 must be 5 or -1 for unknown, got %ld",
-                        rois.GetDim(1)),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "rois",
+                    Ops::Base::ToString(rois), "Dimension 1 must be 5 or -1 for unknown"),
                 return GRAPH_FAILED);
     return GRAPH_SUCCESS;
 }
@@ -142,23 +128,19 @@ static ge::graphStatus ValidateRoIsShape(gert::InferShapeContext* context, const
 static ge::graphStatus ValidateXShape(gert::InferShapeContext* context, const gert::Shape& x, const InferAttrs& attrs)
 {
     OP_CHECK_IF(x.GetDim(0) < 0 && x.GetDim(0) != UNKNOWN_DIM,
-                OP_LOGE(context,
-                        "PSROIPoolingGradV2D: input 'x' dimension 0 must be non-negative or -1 for unknown, "
-                        "got %ld",
-                        x.GetDim(0)),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x",
+                    Ops::Base::ToString(x), "Dimension 0 must be non-negative or -1 for unknown"),
                 return GRAPH_FAILED);
     OP_CHECK_IF(x.GetDim(1) != UNKNOWN_DIM && x.GetDim(1) != attrs.outputDim,
-                OP_LOGE(context,
-                        "PSROIPoolingGradV2D: input 'x' dimension 1 must equal output_dim=%ld or be -1 for "
-                        "unknown, got %ld",
-                        attrs.outputDim, x.GetDim(1)),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x",
+                    Ops::Base::ToString(x),
+                    "Dimension 1 must equal output_dim=" + std::to_string(attrs.outputDim) + " or be -1 for unknown"),
                 return GRAPH_FAILED);
     OP_CHECK_IF((x.GetDim(2) != UNKNOWN_DIM && x.GetDim(2) != attrs.groupSize) ||
                     (x.GetDim(3) != UNKNOWN_DIM && x.GetDim(3) != attrs.groupSize),
-                OP_LOGE(context,
-                        "PSROIPoolingGradV2D: input 'x' dimensions 2 and 3 must equal group_size=%ld or be "
-                        "-1 for unknown, got x[2]=%ld, x[3]=%ld",
-                        attrs.groupSize, x.GetDim(2), x.GetDim(3)),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x",
+                    Ops::Base::ToString(x),
+                    "Dimensions 2 and 3 must equal group_size=" + std::to_string(attrs.groupSize) + " or be -1 for unknown"),
                 return GRAPH_FAILED);
     return GRAPH_SUCCESS;
 }
@@ -172,12 +154,13 @@ static ge::graphStatus ValidateBatchProduct(gert::InferShapeContext* context, co
         return GRAPH_SUCCESS;
     }
     OP_CHECK_IF(batch != 0 && roiCount > std::numeric_limits<int64_t>::max() / batch,
-                OP_LOGE(context, "PSROIPoolingGradV2D: input dimensions B*R must fit in int64, got B=%ld, R=%ld", batch,
-                        roiCount),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "rois",
+                    Ops::Base::ToString(rois), "The product of dimensions 0 and 2 must fit in int64"),
                 return GRAPH_FAILED);
     OP_CHECK_IF(x.GetDim(0) != UNKNOWN_DIM && x.GetDim(0) != batch * roiCount,
-                OP_LOGE(context, "PSROIPoolingGradV2D: input 'x' dimension 0 must equal B*R=%ld, got %ld",
-                        batch * roiCount, x.GetDim(0)),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, rois",
+                    Ops::Base::ToString(x) + ", " + Ops::Base::ToString(rois),
+                    "x dimension 0 must equal rois dimension 0 * rois dimension 2, or be -1 for unknown"),
                 return GRAPH_FAILED);
     return GRAPH_SUCCESS;
 }
@@ -217,135 +200,7 @@ static ge::graphStatus InferShapePSROIPoolingGradV2D(gert::InferShapeContext* co
     return GRAPH_SUCCESS;
 }
 
-static ge::graphStatus ValidateDimensionRange(gert::InferShapeRangeContext* context, const char* inputName,
-                                              size_t dimIndex, int64_t minDim, int64_t maxDim)
-{
-    OP_CHECK_IF(minDim < 0,
-                OP_LOGE(context, "PSROIPoolingGradV2D: input '%s' dimension %zu minimum must be non-negative, got %ld",
-                        inputName, dimIndex, minDim),
-                return GRAPH_FAILED);
-    OP_CHECK_IF(maxDim < 0 && maxDim != UNBOUNDED_DIM,
-                OP_LOGE(context,
-                        "PSROIPoolingGradV2D: input '%s' dimension %zu maximum must be non-negative or -1 "
-                        "for unbounded, got %ld",
-                        inputName, dimIndex, maxDim),
-                return GRAPH_FAILED);
-    OP_CHECK_IF(maxDim != UNBOUNDED_DIM && minDim > maxDim,
-                OP_LOGE(context,
-                        "PSROIPoolingGradV2D: input '%s' dimension %zu range must satisfy min<=max, got "
-                        "[%ld,%ld]",
-                        inputName, dimIndex, minDim, maxDim),
-                return GRAPH_FAILED);
-    return GRAPH_SUCCESS;
-}
-
-static ge::graphStatus ValidateFixedDimensionRange(gert::InferShapeRangeContext* context, const char* inputName,
-                                                   size_t dimIndex, int64_t minDim, int64_t maxDim, int64_t expected)
-{
-    if (ValidateDimensionRange(context, inputName, dimIndex, minDim, maxDim) != GRAPH_SUCCESS) {
-        return GRAPH_FAILED;
-    }
-    OP_CHECK_IF(minDim > expected || (maxDim != UNBOUNDED_DIM && maxDim < expected),
-                OP_LOGE(context,
-                        "PSROIPoolingGradV2D: input '%s' dimension %zu range must contain required value "
-                        "%ld, got [%ld,%ld]",
-                        inputName, dimIndex, expected, minDim, maxDim),
-                return GRAPH_FAILED);
-    return GRAPH_SUCCESS;
-}
-
-static ge::graphStatus ValidateRangeRank(gert::InferShapeRangeContext* context, const char* inputName,
-                                         const gert::Shape& minShape, const gert::Shape& maxShape, size_t expectedRank,
-                                         bool& hasPerDimRange)
-{
-    hasPerDimRange = false;
-    if (Ops::Base::IsUnknownRank(minShape) || Ops::Base::IsUnknownRank(maxShape) || minShape.GetDimNum() <= 1 ||
-        maxShape.GetDimNum() <= 1) {
-        return GRAPH_SUCCESS;
-    }
-    OP_CHECK_IF(minShape.GetDimNum() != expectedRank || maxShape.GetDimNum() != expectedRank,
-                OP_LOGE(context,
-                        "PSROIPoolingGradV2D: input '%s' shape range rank must be %zu, got min rank=%zu, "
-                        "max rank=%zu",
-                        inputName, expectedRank, minShape.GetDimNum(), maxShape.GetDimNum()),
-                return GRAPH_FAILED);
-    hasPerDimRange = true;
-    return GRAPH_SUCCESS;
-}
-
-static ge::graphStatus ValidateXRange(gert::InferShapeRangeContext* context, const gert::Shape& minShape,
-                                      const gert::Shape& maxShape, const InferAttrs& attrs)
-{
-    if (ValidateDimensionRange(context, "x", 0, minShape.GetDim(0), maxShape.GetDim(0)) != GRAPH_SUCCESS ||
-        ValidateFixedDimensionRange(context, "x", 1, minShape.GetDim(1), maxShape.GetDim(1), attrs.outputDim) !=
-            GRAPH_SUCCESS ||
-        ValidateFixedDimensionRange(context, "x", 2, minShape.GetDim(2), maxShape.GetDim(2), attrs.groupSize) !=
-            GRAPH_SUCCESS ||
-        ValidateFixedDimensionRange(context, "x", 3, minShape.GetDim(3), maxShape.GetDim(3), attrs.groupSize) !=
-            GRAPH_SUCCESS) {
-        return GRAPH_FAILED;
-    }
-    return GRAPH_SUCCESS;
-}
-
-static ge::graphStatus ValidateRoIsRange(gert::InferShapeRangeContext* context, const gert::Shape& minShape,
-                                         const gert::Shape& maxShape)
-{
-    if (ValidateDimensionRange(context, "rois", 0, minShape.GetDim(0), maxShape.GetDim(0)) != GRAPH_SUCCESS ||
-        ValidateFixedDimensionRange(context, "rois", 1, minShape.GetDim(1), maxShape.GetDim(1), 5) != GRAPH_SUCCESS ||
-        ValidateDimensionRange(context, "rois", 2, minShape.GetDim(2), maxShape.GetDim(2)) != GRAPH_SUCCESS) {
-        return GRAPH_FAILED;
-    }
-    return GRAPH_SUCCESS;
-}
-
-static void SetOutputRange(gert::Range<gert::Shape>* yRange, int64_t batchMin, int64_t batchMax,
-                           const InferAttrs& attrs)
-{
-    SetOutputShape(yRange->GetMin(), batchMin, attrs);
-    SetOutputShape(yRange->GetMax(), batchMax, attrs);
-}
-
-static ge::graphStatus InferShapeRangePSROIPoolingGradV2D(gert::InferShapeRangeContext* context)
-{
-    OP_CHECK_IF(context == nullptr,
-                OP_LOGE("PSROIPoolingGradV2D", "InferShapeRangeContext must be non-null, got nullptr"),
-                return GRAPH_FAILED);
-    const auto* xRange = context->GetInputShapeRange(X_INDEX);
-    const auto* roisRange = context->GetInputShapeRange(ROIS_INDEX);
-    auto* yRange = context->GetOutputShapeRange(Y_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xRange);
-    OP_CHECK_NULL_WITH_CONTEXT(context, roisRange);
-    OP_CHECK_NULL_WITH_CONTEXT(context, yRange);
-    const gert::Shape* xMin = xRange->GetMin();
-    const gert::Shape* xMax = xRange->GetMax();
-    const gert::Shape* roisMin = roisRange->GetMin();
-    const gert::Shape* roisMax = roisRange->GetMax();
-    OP_CHECK_NULL_WITH_CONTEXT(context, xMin);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xMax);
-    OP_CHECK_NULL_WITH_CONTEXT(context, roisMin);
-    OP_CHECK_NULL_WITH_CONTEXT(context, roisMax);
-    OP_CHECK_NULL_WITH_CONTEXT(context, yRange->GetMin());
-    OP_CHECK_NULL_WITH_CONTEXT(context, yRange->GetMax());
-    InferAttrs attrs{};
-    bool hasXRange = false;
-    bool hasRoIsRange = false;
-    if (ParseAttrs(context, attrs) != GRAPH_SUCCESS ||
-        ValidateRangeRank(context, "x", *xMin, *xMax, X_RANK, hasXRange) != GRAPH_SUCCESS ||
-        ValidateRangeRank(context, "rois", *roisMin, *roisMax, ROIS_RANK, hasRoIsRange) != GRAPH_SUCCESS ||
-        (hasXRange && ValidateXRange(context, *xMin, *xMax, attrs) != GRAPH_SUCCESS) ||
-        (hasRoIsRange && ValidateRoIsRange(context, *roisMin, *roisMax) != GRAPH_SUCCESS)) {
-        return GRAPH_FAILED;
-    }
-    const int64_t batchMin = hasRoIsRange ? roisMin->GetDim(0) : RANGE_MIN_DIM;
-    const int64_t batchMax = hasRoIsRange ? roisMax->GetDim(0) : UNBOUNDED_DIM;
-    SetOutputRange(yRange, batchMin, batchMax, attrs);
-    return GRAPH_SUCCESS;
-}
-
 } // namespace
 
-IMPL_OP_INFERSHAPE(PSROIPoolingGradV2D)
-    .InferShape(InferShapePSROIPoolingGradV2D)
-    .InferShapeRange(InferShapeRangePSROIPoolingGradV2D);
+IMPL_OP_INFERSHAPE(PSROIPoolingGradV2D).InferShape(InferShapePSROIPoolingGradV2D);
 } // namespace ops

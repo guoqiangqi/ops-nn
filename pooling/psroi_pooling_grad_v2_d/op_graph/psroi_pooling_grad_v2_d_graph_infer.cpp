@@ -17,6 +17,7 @@
 
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include "op_common/op_host/util/shape_util.h"
 
 namespace ops {
 using namespace ge;
@@ -30,10 +31,8 @@ static ge::graphStatus InferDataTypePSROIPoolingGradV2D(gert::InferDataTypeConte
     const ge::DataType xType = context->GetInputDataType(X_INDEX);
     const ge::DataType roisType = context->GetInputDataType(ROIS_INDEX);
     OP_CHECK_IF(xType != ge::DT_FLOAT || roisType != ge::DT_FLOAT,
-                OP_LOGE(context,
-                        "PSROIPoolingGradV2D: inputs 'x' and 'rois' must have dtype float32 (DataType=%d), got x=%d, "
-                        "rois=%d",
-                        static_cast<int>(ge::DT_FLOAT), static_cast<int>(xType), static_cast<int>(roisType)),
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "x, rois",
+                    Ops::Base::ToString(xType) + ", " + Ops::Base::ToString(roisType), "Both input dtypes must be float32"),
                 return GRAPH_FAILED);
     context->SetOutputDataType(Y_INDEX, ge::DT_FLOAT);
     return GRAPH_SUCCESS;
