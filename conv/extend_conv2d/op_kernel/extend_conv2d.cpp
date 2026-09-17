@@ -159,6 +159,7 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
                                      GroupType, EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch,
                                      DisContinuous, BatchOne, NoPad, SmallWeight, IsExtendConv2D::TRUE, output1Type>>
                 baseConv2d;
+
             baseConv2d.RunConv2dKernel(x, filter, bias, y0, tilingData, &extendParams);
         } else {
             GroupConv2d<fmapType, weightType, outputType, biasType, scaleType,
