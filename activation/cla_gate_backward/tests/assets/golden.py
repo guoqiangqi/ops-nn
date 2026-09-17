@@ -11,7 +11,7 @@
 # ----------------------------------------------------------------------------
 """Golden reference for ClaGateBackward using the TTK TestSpec format.
 
-Golden 语义严格对齐需求文档 1.2.2.1 的 npu 小算子拼接实现：
+Golden：
   前向 merge:  merged = sigmoid(z_g)⊙O_g + sigmoid(z_l)⊙O_l
   反向:        torch.autograd.grad(merged, (O_g, O_l, z_g, z_l), grad_merged)
 等价于手写公式：
@@ -55,13 +55,7 @@ def _numpy_dtype(dtype):
 
 
 def _to_torch(array):
-    """Convert a contiguous NumPy tensor to torch, promoting fp16/bf16 to fp32.
-
-    Kernel 全程在 FP32 域计算（含 Σ_D 的 FP32 累加），因此 golden 的 fp16/bf16 输入也
-    统一升到 FP32 后再做 autograd，避免半精度下 sigmoid/归约的累积误差；结果在
-    _kernel_golden 里按原始 dtype cast 回。对 bf16 同时绕开 CPU torch 无法直接消费
-    ml_dtypes 数组的问题。
-    """
+    """Convert a contiguous NumPy tensor to torch, promoting fp16/bf16 to fp32."""
     array = np.asarray(array)
     if not array.flags.c_contiguous:
         array = np.ascontiguousarray(array)
@@ -84,11 +78,6 @@ def _cla_gate(global_attn, local_attn, global_logits, local_logits):
 
 
 def golden_backward(grad_merged, global_attn, local_attn, global_logits, local_logits):
-    """autograd 语义 golden：与需求文档 npu 小算子拼接 golden 完全一致。
-
-    前向 merge 后对 (O_g, O_l, z_g, z_l) 求 grad，等价于需求文档 1.2.2.1 的闭式
-    公式（见模块 docstring），归约在 FP32 下进行以匹配 kernel 的 FP32 累加。
-    """
     global_attn = global_attn.detach().requires_grad_(True)
     local_attn = local_attn.detach().requires_grad_(True)
     global_logits = global_logits.detach().requires_grad_(True)
@@ -104,7 +93,6 @@ def golden_backward(grad_merged, global_attn, local_attn, global_logits, local_l
 def _kernel_golden(
     grad_merged, global_attn, local_attn, global_logits, local_logits, **kwargs
 ):
-    # autograd golden：输入 numpy → 升 FP32 torch → golden_backward → numpy
     torch_outputs = golden_backward(
         _to_torch(grad_merged),
         _to_torch(global_attn),
