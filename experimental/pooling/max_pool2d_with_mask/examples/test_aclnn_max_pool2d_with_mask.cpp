@@ -11,7 +11,7 @@
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_max_pool2d_with_mask.h"
+#include "aclnn_max_pool2d_with_mask.h"
 
 #define CHECK_RET(cond, msg)     \
     do {                         \
