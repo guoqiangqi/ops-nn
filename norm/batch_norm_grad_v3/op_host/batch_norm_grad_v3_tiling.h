@@ -358,6 +358,8 @@ protected:
     ge::graphStatus CheckBigShapesValid();
     ge::graphStatus GetShapesAndCheckValid();
     ge::graphStatus GetDtypesAndCheckValid();
+    // Shared admission: Split-R yields to a small-C tile that fits packed RA full load.
+    bool CanUsePackedRAFullLoad(int64_t& groups) const;
     const gert::Shape& EnsureNotScalar(const gert::Shape& in_shape);
 
     uint32_t coreNum{0};
@@ -441,8 +443,8 @@ private:
 
 class BatchNormGradV3RAFullLoadTilingBase : public BatchNormGradV3TilingBase {
 public:
-    explicit BatchNormGradV3RAFullLoadTilingBase(gert::TilingContext* context, bool packed = false)
-        : BatchNormGradV3TilingBase(context, tilingData.baseTilingData), packed_(packed)
+    explicit BatchNormGradV3RAFullLoadTilingBase(gert::TilingContext* context)
+        : BatchNormGradV3TilingBase(context, tilingData.baseTilingData)
     {}
 
 protected:
@@ -467,14 +469,6 @@ private:
     bool packed_{false};
     int64_t packedGroups_{0};
     BatchNormGradV3RAFullLoadTilingData tilingData;
-};
-
-// Small-C full load shares the RA kernel and tiling schema, with a packed UB layout.
-class BatchNormGradV3RAPackedFullLoadTiling : public BatchNormGradV3RAFullLoadTilingBase {
-public:
-    explicit BatchNormGradV3RAPackedFullLoadTiling(gert::TilingContext* context)
-        : BatchNormGradV3RAFullLoadTilingBase(context, true)
-    {}
 };
 
 class BatchNormGradV3RARecomputeTilingBase : public BatchNormGradV3TilingBase {

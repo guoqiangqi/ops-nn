@@ -22,8 +22,8 @@ namespace optiling {
 
 class BatchNormGradV3TilingRASplitR : public BatchNormGradV3TilingBase {
 public:
-    explicit BatchNormGradV3TilingRASplitR(gert::TilingContext* context, bool packed = false)
-        : BatchNormGradV3TilingBase(context, baseTilingData_), packed_(packed)
+    explicit BatchNormGradV3TilingRASplitR(gert::TilingContext* context)
+        : BatchNormGradV3TilingBase(context, baseTilingData_)
     {}
 
 protected:
@@ -73,12 +73,6 @@ private:
     int64_t dyTypeSize_{0};
     BatchNormGradV3BaseTilingData baseTilingData_;
     BatchNormGradV3RASplitRTilingData tilingData_;
-};
-
-class BatchNormGradV3TilingRCPacked : public BatchNormGradV3TilingRASplitR {
-public:
-    explicit BatchNormGradV3TilingRCPacked(gert::TilingContext* context)
-        : BatchNormGradV3TilingRASplitR(context, true) {}
 };
 
 } // namespace optiling

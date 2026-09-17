@@ -763,35 +763,40 @@ static int64_t CalcRAFullLoadALoopFactor(int64_t blockFactor, int64_t rDim, int6
     return loopFactor;
 }
 
+bool BatchNormGradV3TilingBase::CanUsePackedRAFullLoad(int64_t& groups) const
+{
+    // Small-R measurements favor the existing paths; packing amortizes its setup from R256.
+    if (r0Dim != 1 || aDim < 1 || aDim > RA_PACKED_MAX_CHANNELS || r1Dim < RA_PACKED_MIN_REDUCE) {
+        return false;
+    }
+    int64_t k = 1;
+    while (k * 2 * aDim <= vlFp32) {
+        k *= 2;
+    }
+    groups = Ops::Base::CeilDiv(r1Dim, k);
+    // Limit single-core reduction work: G256 regresses for half-precision C32.
+    if (groups > RA_PACKED_MAX_GROUPS) {
+        return false;
+    }
+    int64_t power2k = groups <= 1 ? 1 : (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(groups - 1)));
+    int64_t aligned = 0;
+    // InitBuffer uses two P/2-row fp32 scratch tensors; G<=4 uses register-only reductions.
+    int64_t binaryRows = groups > RA_FULL_LOAD_UNROLLED_ROWS ? power2k / TWO : 0;
+    return CalcRAFullLoadALoopFactor(vlFp32, groups, binaryRows, ge::GetSizeByDataType(dyDtype),
+                                    ge::GetSizeByDataType(weightDtype), blockSize, ubSize, aligned) == vlFp32;
+}
+
 bool BatchNormGradV3RAFullLoadTilingBase::IsCapable()
 {
     if (r0Dim != 1) {
         return false;
     }
+    packed_ = CanUsePackedRAFullLoad(packedGroups_);
+    if (packed_) {
+        return true;
+    }
     int64_t dtypeSize = dyDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
     int64_t weightDtypeSize = weightDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
-    if (packed_) {
-        // Small-R measurements favor the existing paths; packing amortizes its setup from R256.
-        if (aDim < 1 || aDim > RA_PACKED_MAX_CHANNELS || r1Dim < RA_PACKED_MIN_REDUCE) {
-            return false;
-        }
-        int64_t k = 1;
-        while (k * 2 * aDim <= vlFp32) {
-            k *= 2;
-        }
-        packedGroups_ = Ops::Base::CeilDiv(r1Dim, k);
-        // Limit single-core reduction work: G256 regresses for half-precision C32.
-        if (packedGroups_ > RA_PACKED_MAX_GROUPS) {
-            return false;
-        }
-        int64_t power2k = packedGroups_ <= 1 ? 1 :
-            (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(packedGroups_ - 1)));
-        int64_t aligned = 0;
-        // InitBuffer uses two P/2-row fp32 scratch tensors; G<=4 uses register-only reductions.
-        int64_t binaryRows = packedGroups_ > RA_FULL_LOAD_UNROLLED_ROWS ? power2k / TWO : 0;
-        return CalcRAFullLoadALoopFactor(vlFp32, packedGroups_, binaryRows, dtypeSize,
-                                        ge::GetSizeByDataType(weightDtype), blockSize, ubSize, aligned) == vlFp32;
-    }
     int64_t aBlockFactor = std::max(Ops::Base::CeilDiv(aDim, static_cast<int64_t>(coreNum)),
                                     static_cast<int64_t>(blockSize) / dtypeSize);
     int64_t numBlocks = Ops::Base::CeilDiv(aDim, aBlockFactor);
@@ -1092,7 +1097,6 @@ ge::graphStatus TilingPrepareForBatchNormGradV3(gert::TilingParseContext* contex
 
 REGISTER_TILING_TEMPLATE("BatchNormGradV3", BatchNormGradV3RARFullLoadTilingBase, BNG_V3_RAR_ALL_LOAD_TK_BASE);
 REGISTER_TILING_TEMPLATE("BatchNormGradV3", BatchNormGradV3RAFullLoadTilingBase, BNG_V3_RA_ALL_LOAD_TK_BASE);
-REGISTER_TILING_TEMPLATE("BatchNormGradV3", BatchNormGradV3RAPackedFullLoadTiling, 1400);
 REGISTER_TILING_TEMPLATE("BatchNormGradV3", BatchNormGradV3RARRecomputeTilingBase, BNG_V3_RAR_RECOMPUTE_TK_BASE);
 REGISTER_TILING_TEMPLATE("BatchNormGradV3", BatchNormGradV3RARecomputeTilingBase, BNG_V3_RA_RECOMPUTE_TK_BASE);
 
