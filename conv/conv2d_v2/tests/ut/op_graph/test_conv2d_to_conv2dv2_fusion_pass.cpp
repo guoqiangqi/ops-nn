@@ -416,4 +416,129 @@ TEST_F(Conv2dToConv2dV2FusionPassTest, conv2d_to_conv2dv2_graph_topology)
     }
 }
 
+// ==========================================================================================
+// AdjustLayout: Transpose removal and attr reorder
+// ==========================================================================================
+TEST_F(Conv2dToConv2dV2FusionPassTest, conv2d_to_conv2dv2_adjust_layout)
+{
+    struct Point {
+        const char* pointName;
+        std::function<GraphPtr()> build;
+        std::function<void(GraphPtr&)> verify;
+    } const points[] = {
+        {"pre_transpose_nchw_to_nhwc",
+         [this]() {
+             Conv2DConfig convCfg = MakeConvCfg(DT_FLOAT16, DT_FLOAT16);
+             convCfg.SetAttr("strides", std::vector<int64_t>{1, 2, 3, 4});
+             convCfg.SetAttr("dilations", std::vector<int64_t>{1, 2, 3, 4});
+             return TestGraph("g")
+                 .SetSocAscend950()
+                 .AddTranspose(TransposeConfig::NchwToNhwc("PreTranspose"))
+                 .AddConv2D(convCfg, false, true)
+                 .Connect("PreTranspose", 0, "Conv2D", 0)
+                 .SetOutput("Conv2D")
+                 .Build();
+         },
+         [](GraphPtr& graph) {
+             EXPECT_FALSE(GraphChecker::HasNode(graph, "Transpose"));
+             GNode fused;
+             EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "Conv2DV2", fused));
+             std::vector<int64_t> strides;
+             ASSERT_EQ(fused.GetAttr(AscendString("strides"), strides), GRAPH_SUCCESS);
+             EXPECT_EQ(strides, (std::vector<int64_t>{1, 4, 2, 3}));
+         }},
+        {"pre_transpose_nhwc_to_nchw",
+         [this]() {
+             return TestGraph("g")
+                 .SetSocAscend950()
+                 .AddTranspose(TransposeConfig::NhwcToNchw("PreTranspose"))
+                 .AddConv2D(MakeConvCfg(DT_FLOAT16, DT_FLOAT16), false, true)
+                 .Connect("PreTranspose", 0, "Conv2D", 0)
+                 .SetOutput("Conv2D")
+                 .Build();
+         },
+         [](GraphPtr& graph) {
+             EXPECT_FALSE(GraphChecker::HasNode(graph, "Transpose"));
+             EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2DV2"));
+         }},
+        {"post_transpose_single_consumer",
+         [this]() {
+             return TestGraph("g")
+                 .SetSocAscend950()
+                 .AddConv2D(MakeConvCfg(DT_FLOAT16, DT_FLOAT16))
+                 .AddTranspose(TransposeConfig::NchwToNhwc("PostTranspose"), false)
+                 .Connect("Conv2D", 0, "PostTranspose", 0)
+                 .SetOutput("PostTranspose")
+                 .Build();
+         },
+         [](GraphPtr& graph) {
+             EXPECT_FALSE(GraphChecker::HasNode(graph, "Transpose"));
+             EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2DV2"));
+         }},
+        {"post_transpose_multi_consumer",
+         [this]() {
+             return TestGraph("g")
+                 .SetSocAscend950()
+                 .AddConv2D(MakeConvCfg(DT_FLOAT16, DT_FLOAT16))
+                 .AddTranspose(TransposeConfig::NchwToNhwc("PostTranspose"), false)
+                 .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16, FORMAT_NHWC, {1, 244, 244, 3}))
+                 .Connect("Conv2D", 0, "PostTranspose", 0)
+                 .Connect("Conv2D", 0, "Relu", 0)
+                 .SetOutput("PostTranspose")
+                 .SetOutput("Relu")
+                 .Build();
+         },
+         [](GraphPtr& graph) { EXPECT_TRUE(GraphChecker::HasNode(graph, "Transpose")); }},
+        {"no_transpose",
+         [this]() { return BuildSingleConvGraph("no_transpose", false, MakeConvCfg(DT_FLOAT16, DT_FLOAT16)); },
+         [](GraphPtr& graph) {
+             EXPECT_FALSE(GraphChecker::HasNode(graph, "Transpose"));
+             EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2DV2"));
+         }},
+    };
+
+    for (const auto& p : points) {
+        SCOPED_TRACE(p.pointName);
+        auto graph = p.build();
+        TestTotalPass(std::string("adjust_layout_") + p.pointName, graph, SUCCESS);
+        if (p.verify) {
+            p.verify(graph);
+        }
+    }
+}
+
+// ==========================================================================================
+// fixed_shift_value: A16W16 default / explicit value preserved
+// ==========================================================================================
+TEST_F(Conv2dToConv2dV2FusionPassTest, conv2d_to_conv2dv2_fixed_shift_value)
+{
+    struct Point {
+        const char* pointName;
+        std::function<GraphPtr()> build;
+        int64_t expectedValue;
+    } const points[] = {
+        {"a16w16_fp16_weight",
+         [this]() { return BuildSingleConvGraph("fsv_a16w16", false, MakeConvCfg(DT_FLOAT16, DT_FLOAT16)); }, 42},
+        {"a16w16_fp16_fuse",
+         [this]() { return BuildSingleConvGraph("fsv_a16w16_fuse", true, MakeConvCfg(DT_FLOAT16, DT_FLOAT16)); }, 42},
+        {"explicit_value",
+         [this]() {
+             Conv2DConfig convCfg = MakeConvCfg(DT_FLOAT16, DT_FLOAT16);
+             convCfg.SetAttr("fixed_shift_value", int64_t(99));
+             return BuildSingleConvGraph("fsv_explicit", false, convCfg);
+         },
+         99},
+    };
+
+    for (const auto& p : points) {
+        SCOPED_TRACE(p.pointName);
+        auto graph = p.build();
+        TestTotalPass(std::string("fixed_shift_value_") + p.pointName, graph, SUCCESS);
+        GNode fused = GetFirstConv2dV2Node(graph);
+        int64_t value = 0;
+        ASSERT_EQ(fused.GetAttr(AscendString("fixed_shift_value"), value), GRAPH_SUCCESS);
+        EXPECT_EQ(value, p.expectedValue);
+    }
+}
+
 #endif
