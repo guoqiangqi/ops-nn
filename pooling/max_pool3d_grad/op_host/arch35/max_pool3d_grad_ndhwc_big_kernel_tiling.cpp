@@ -31,8 +31,6 @@ namespace {
 constexpr int64_t BIG_KERNEL_THRESHOLD = 128;
 constexpr int64_t KSIZE_THRESHOLD = 4096;
 constexpr int64_t MAX_INT32 = 2147483647;
-// 平面切分常量
-constexpr int64_t MIN_SPLIT_POOLED_DEPTH = 8; // 参与切分的 pooled 深度下界：浅于 8 不切（halo 占比失控）
 constexpr int64_t FLOAT32_SIZE = 4;
 // 前向 inputQue 深度 2：逐窗流式循环（barrier 已删）MTE(窗N+1)∥VEC(窗N)
 // 真重叠 —— 库形态同 pool_3d_big_kernel_ndhwc in/out 队列 BUFFER_NUM=2、
