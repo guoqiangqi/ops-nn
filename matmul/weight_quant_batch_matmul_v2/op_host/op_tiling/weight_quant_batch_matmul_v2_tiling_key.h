@@ -53,6 +53,7 @@ enum class OptimizationAlgorithmSubCategory : uint8_t {
     ITERATE_BATCH = 6,
     ITERATE_BATCH_NO_BATCH_OUT = 8,
     ASW_CMCT = 9, // cmct 风格 ASW 模板，与 kernel 侧 WQBMMV2_SUB_ALGO_ASW_CMCT 数值一致
+    ROW_SPLIT = 10, // 小 shape 按行分核模板，与 kernel 侧 WQBMMV2_SUB_ALGO_ROW_SPLIT 数值一致
 };
 
 // 对应6-9位 fixp模板自定义组合

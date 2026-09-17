@@ -105,6 +105,21 @@ struct WeightQuantBatchMatmulV2ASWTilingDataParams {
 #pragma pack(pop)
 
 #pragma pack(push, 8)
+// 按行分核（RowSplit）kernel 的 tiling 结构，仅沿 M 轴分核，N 轴整载
+struct WeightQuantBatchMatmulV2RowSplitTilingDataParams {
+    uint32_t hasBias = 0;
+    uint32_t shiftValue = 0;
+    uint32_t mBlockCnt = 0; // M 轴基本块数量
+    uint32_t round = 0;     // 单核执行的轮数
+    uint64_t mTail = 0;     // M 轴尾块有效行数
+    L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT;
+    uint32_t reserved1 = 0;
+    AscendC::tiling::TCubeTiling matmulTiling;
+    WeightQuantBatchMatmulV2BatchParams params; // kernel 一期仅使用 batchC
+};
+#pragma pack(pop)
+
+#pragma pack(push, 8)
 // ASW cmct kernel 的基础 tiling 结构
 struct alignas(8) WqbmmV2AswBasicTilingData {
     uint32_t usedCoreNum = 0;

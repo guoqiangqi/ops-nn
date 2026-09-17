@@ -42,6 +42,7 @@ constexpr int32_t ANTI_REG_PRIORITY = 8;
 constexpr int32_t ITERBATCH_PRIORITY = 9;
 constexpr int32_t ASW_CMCT_PRIORITY = 10;
 constexpr int32_t ASW_PRIORITY = 11;
+constexpr int32_t ROW_SPLIT_PRIORITY = 12; // 数值仅要求唯一，匹配顺序由 registerList 中的位置决定
 constexpr int32_t CUSTOM_DEPRECATED_PRIORITY = 11; // 注册在 TilingRegistryArch，与 ASW_PRIORITY 不冲突
 
 REGISTER_TILING_TEMPLATE("WeightQuantBatchMatmulV2", WeightQuantBatchMatmulV2TilingSplitK, SPLIT_K_PRIORITY);
@@ -102,7 +103,8 @@ static ge::graphStatus WeightQuantBatchMatmulV2TilingFunc(gert::TilingContext* c
                 wqbmmv2Checker.Check() != ge::GRAPH_SUCCESS,
                 VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "WeightQuantBatchMatMul para is illegal"),
                 return ge::GRAPH_FAILED);
-            std::vector<int32_t> registerList = {ITERBATCH_PRIORITY, ASW_CMCT_PRIORITY, ASW_PRIORITY};
+            std::vector<int32_t> registerList = {ITERBATCH_PRIORITY, ASW_CMCT_PRIORITY, ROW_SPLIT_PRIORITY,
+                                                 ASW_PRIORITY};
             return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
         } else {
             return ArchNotSupportMmadS8S4(context, socVersion);
