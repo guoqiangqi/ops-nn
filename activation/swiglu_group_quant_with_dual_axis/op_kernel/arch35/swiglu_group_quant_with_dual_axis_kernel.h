@@ -18,7 +18,6 @@ namespace SwigluGroupQuantWithDualAxisKernel {
 using namespace AscendC;
 using namespace SwigluGroupQuantWithAttrs;
 constexpr int64_t kDualAxisRows = 64;
-constexpr uint32_t kOutputOriginFlag = 1U << 3;
 
 template <typename T0, typename T1, bool outputOrigin>
 class SwigluGroupQuantWithDualAxis {
@@ -406,7 +405,7 @@ private:
         LocalTensor<uint8_t> scale1 = scale1Que_.template AllocTensor<uint8_t>();
         LocalTensor<uint8_t> scale2 = scale2Que_.template AllocTensor<uint8_t>();
 
-        PrepareActivationDispatch(activation, scale1, invScale1, a, b, weight, rows, cols);
+        PrepareDispatch<PrepareTarget::kActivation>(activation, scale1, invScale1, a, b, weight, rows, cols);
         aQue_.FreeTensor(a);
         bQue_.FreeTensor(b);
         activationQue_.EnQue(activation);
@@ -502,7 +501,7 @@ private:
         LocalTensor<uint8_t> scale1 = scale1Que_.template AllocTensor<uint8_t>();
         LocalTensor<uint8_t> scale2 = scale2Que_.template AllocTensor<uint8_t>();
 
-        PrepareUDispatch(quantInput, scale1, invScale1, a, b, weight, rows, cols);
+        PrepareDispatch<PrepareTarget::kFp32U>(quantInput, scale1, invScale1, a, b, weight, rows, cols);
         aQue_.FreeTensor(a);
         bQue_.FreeTensor(b);
         QuantizeRoute1AndCollectAxis2Max<float, T1, float, false>(
@@ -576,131 +575,62 @@ private:
     const SwigluGroupQuantWithDualAxisTilingData* tiling_ = nullptr;
     TPipe* pipe_ = nullptr;
     GlobalTensor<T0> xGm_;
-    __aicore__ inline void PrepareUDispatch(
-        const LocalTensor<float>& u, const LocalTensor<uint8_t>& scale, const LocalTensor<float>& invScale,
+    // Preparing the FP32 U tile and preparing the x-dtype activation differ only
+    // in their destination and in whether the FP32 U tile is kept.  Both runtime
+    // switches are therefore resolved here once: hasClamp_/hasWeight_ select the
+    // template arguments, and weightType selects the weight dtype.  Call sites
+    // only name a target.
+    enum class PrepareTarget { kFp32U, kActivation };
+
+    template <PrepareTarget target, typename TDst>
+    __aicore__ inline void PrepareDispatch(
+        const LocalTensor<TDst>& dst, const LocalTensor<uint8_t>& scale, const LocalTensor<float>& invScale,
         const LocalTensor<T0>& a, const LocalTensor<T0>& b, const LocalTensor<uint8_t>& weight, uint16_t rows,
         uint32_t cols)
     {
         if (hasClamp_) {
             if (hasWeight_) {
-                PrepareU<true, true>(u, scale, invScale, a, b, weight, rows, cols);
+                Prepare<target, true, true>(dst, scale, invScale, a, b, weight, rows, cols);
             } else {
-                PrepareU<true, false>(u, scale, invScale, a, b, weight, rows, cols);
+                Prepare<target, true, false>(dst, scale, invScale, a, b, weight, rows, cols);
             }
         } else if (hasWeight_) {
-            PrepareU<false, true>(u, scale, invScale, a, b, weight, rows, cols);
+            Prepare<target, false, true>(dst, scale, invScale, a, b, weight, rows, cols);
         } else {
-            PrepareU<false, false>(u, scale, invScale, a, b, weight, rows, cols);
+            Prepare<target, false, false>(dst, scale, invScale, a, b, weight, rows, cols);
         }
     }
 
-    template <bool hasClamp, bool hasWeight>
-    __aicore__ inline void PrepareU(
-        const LocalTensor<float>& u, const LocalTensor<uint8_t>& scale, const LocalTensor<float>& invScale,
+    template <PrepareTarget target, bool hasClamp, bool hasWeight, typename TDst>
+    __aicore__ inline void Prepare(
+        const LocalTensor<TDst>& dst, const LocalTensor<uint8_t>& scale, const LocalTensor<float>& invScale,
         const LocalTensor<T0>& a, const LocalTensor<T0>& b, const LocalTensor<uint8_t>& weight, uint16_t rows,
         uint32_t cols)
     {
         if constexpr (!hasWeight) {
-            PrepareUAndScale1<T0, T1, float, hasClamp, false, true, false, true>(
-                u, scale, invScale, a, b, weight.template ReinterpretCast<float>(), tiling_->clampLimit,
-                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
+            PrepareAndScale1<target, hasClamp, false, float>(dst, scale, invScale, a, b, weight, rows, cols);
         } else if (tiling_->weightType == 0) {
-            PrepareUAndScale1<T0, T1, half, hasClamp, true, true, false, true>(
-                u, scale, invScale, a, b, weight.template ReinterpretCast<half>(), tiling_->clampLimit,
-                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
+            PrepareAndScale1<target, hasClamp, true, half>(dst, scale, invScale, a, b, weight, rows, cols);
         } else if (tiling_->weightType == 1) {
-            PrepareUAndScale1<T0, T1, bfloat16_t, hasClamp, true, true, false, true>(
-                u, scale, invScale, a, b, weight.template ReinterpretCast<bfloat16_t>(), tiling_->clampLimit,
-                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
+            PrepareAndScale1<target, hasClamp, true, bfloat16_t>(dst, scale, invScale, a, b, weight, rows, cols);
         } else {
-            PrepareUAndScale1<T0, T1, float, hasClamp, true, true, false, true>(
-                u, scale, invScale, a, b, weight.template ReinterpretCast<float>(), tiling_->clampLimit,
-                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
+            PrepareAndScale1<target, hasClamp, true, float>(dst, scale, invScale, a, b, weight, rows, cols);
         }
     }
 
-    __aicore__ inline void PrepareActivationDispatch(
-        const LocalTensor<T0>& activation, const LocalTensor<uint8_t>& scale, const LocalTensor<float>& invScale,
+    template <PrepareTarget target, bool hasClamp, bool hasWeight, typename TW, typename TDst>
+    __aicore__ inline void PrepareAndScale1(
+        const LocalTensor<TDst>& dst, const LocalTensor<uint8_t>& scale, const LocalTensor<float>& invScale,
         const LocalTensor<T0>& a, const LocalTensor<T0>& b, const LocalTensor<uint8_t>& weight, uint16_t rows,
         uint32_t cols)
     {
-        if (hasClamp_) {
-            if (hasWeight_) {
-                PrepareActivation<true, true>(activation, scale, invScale, a, b, weight, rows, cols);
-            } else {
-                PrepareActivation<true, false>(activation, scale, invScale, a, b, weight, rows, cols);
-            }
-        } else if (hasWeight_) {
-            PrepareActivation<false, true>(activation, scale, invScale, a, b, weight, rows, cols);
+        if constexpr (target == PrepareTarget::kFp32U) {
+            PrepareUAndScale1<T0, T1, TW, hasClamp, hasWeight, true, false, true>(
+                dst, scale, invScale, a, b, weight.template ReinterpretCast<TW>(), tiling_->clampLimit,
+                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
         } else {
-            PrepareActivation<false, false>(activation, scale, invScale, a, b, weight, rows, cols);
-        }
-    }
-
-    __aicore__ inline void PrepareQuantInputDispatch(
-        const LocalTensor<T0>& quantInput, const LocalTensor<uint8_t>& scale, const LocalTensor<float>& invScale,
-        const LocalTensor<T0>& a, const LocalTensor<T0>& b, const LocalTensor<uint8_t>& weight, uint16_t rows,
-        uint32_t cols)
-    {
-        if (hasClamp_) {
-            if (hasWeight_) {
-                PrepareQuantInput<true, true>(quantInput, scale, invScale, a, b, weight, rows, cols);
-            } else {
-                PrepareQuantInput<true, false>(quantInput, scale, invScale, a, b, weight, rows, cols);
-            }
-        } else if (hasWeight_) {
-            PrepareQuantInput<false, true>(quantInput, scale, invScale, a, b, weight, rows, cols);
-        } else {
-            PrepareQuantInput<false, false>(quantInput, scale, invScale, a, b, weight, rows, cols);
-        }
-    }
-
-    template <bool hasClamp, bool hasWeight>
-    __aicore__ inline void PrepareQuantInput(
-        const LocalTensor<T0>& quantInput, const LocalTensor<uint8_t>& scale, const LocalTensor<float>& invScale,
-        const LocalTensor<T0>& a, const LocalTensor<T0>& b, const LocalTensor<uint8_t>& weight, uint16_t rows,
-        uint32_t cols)
-    {
-        if constexpr (!hasWeight) {
-            PrepareActivationAndScale1<T0, T1, float, hasClamp, false, true>(
-                quantInput, scale, invScale, a, b, weight.template ReinterpretCast<float>(), tiling_->clampLimit,
-                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
-        } else if (tiling_->weightType == 0) {
-            PrepareActivationAndScale1<T0, T1, half, hasClamp, true, true>(
-                quantInput, scale, invScale, a, b, weight.template ReinterpretCast<half>(), tiling_->clampLimit,
-                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
-        } else if (tiling_->weightType == 1) {
-            PrepareActivationAndScale1<T0, T1, bfloat16_t, hasClamp, true, true>(
-                quantInput, scale, invScale, a, b, weight.template ReinterpretCast<bfloat16_t>(),
-                tiling_->clampLimit, tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
-        } else {
-            PrepareActivationAndScale1<T0, T1, float, hasClamp, true, true>(
-                quantInput, scale, invScale, a, b, weight.template ReinterpretCast<float>(), tiling_->clampLimit,
-                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
-        }
-    }
-
-    template <bool hasClamp, bool hasWeight>
-    __aicore__ inline void PrepareActivation(
-        const LocalTensor<T0>& activation, const LocalTensor<uint8_t>& scale, const LocalTensor<float>& invScale,
-        const LocalTensor<T0>& a, const LocalTensor<T0>& b, const LocalTensor<uint8_t>& weight, uint16_t rows,
-        uint32_t cols)
-    {
-        if constexpr (!hasWeight) {
-            PrepareActivationAndScale1<T0, T1, float, hasClamp, false>(
-                activation, scale, invScale, a, b, weight.template ReinterpretCast<float>(), tiling_->clampLimit,
-                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
-        } else if (tiling_->weightType == 0) {
-            PrepareActivationAndScale1<T0, T1, half, hasClamp, true>(
-                activation, scale, invScale, a, b, weight.template ReinterpretCast<half>(), tiling_->clampLimit,
-                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
-        } else if (tiling_->weightType == 1) {
-            PrepareActivationAndScale1<T0, T1, bfloat16_t, hasClamp, true>(
-                activation, scale, invScale, a, b, weight.template ReinterpretCast<bfloat16_t>(),
-                tiling_->clampLimit, tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
-        } else {
-            PrepareActivationAndScale1<T0, T1, float, hasClamp, true>(
-                activation, scale, invScale, a, b, weight.template ReinterpretCast<float>(), tiling_->clampLimit,
+            PrepareActivationAndScale1<T0, T1, TW, hasClamp, hasWeight>(
+                dst, scale, invScale, a, b, weight.template ReinterpretCast<TW>(), tiling_->clampLimit,
                 tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
         }
     }
@@ -726,24 +656,6 @@ private:
             QuantizeRoute1AndCollectAxis2Max<T0, T1, float, true>(
                 y, activation, invScale, axis2Max, weight.template ReinterpretCast<float>(), rows,
                 tiling_->tileCols, firstRoute2Rows);
-        }
-    }
-
-    __aicore__ inline void MaterializeRoute2InputDispatch(
-        const LocalTensor<T0>& activation, const LocalTensor<uint8_t>& weight, uint16_t rows)
-    {
-        if (!hasWeight_) {
-            return;
-        }
-        if (tiling_->weightType == 0) {
-            MaterializeRoute2Input<T0, T0, half, true>(
-                activation, activation, weight.template ReinterpretCast<half>(), rows, tiling_->tileCols);
-        } else if (tiling_->weightType == 1) {
-            MaterializeRoute2Input<T0, T0, bfloat16_t, true>(
-                activation, activation, weight.template ReinterpretCast<bfloat16_t>(), rows, tiling_->tileCols);
-        } else {
-            MaterializeRoute2Input<T0, T0, float, true>(
-                activation, activation, weight.template ReinterpretCast<float>(), rows, tiling_->tileCols);
         }
     }
 
