@@ -18,6 +18,7 @@ struct SwigluGroupQuantBackwardMxTilingParam {
     int64_t dimM = 0;
     int64_t dimN = 0;
     int64_t gradWeightTileH = 0;
+    int64_t gradWeightTileTokens = 1;
     int64_t numGroups = 1;
     int64_t hasGroupIndex = 0;
     int64_t hasWeight = 0;
