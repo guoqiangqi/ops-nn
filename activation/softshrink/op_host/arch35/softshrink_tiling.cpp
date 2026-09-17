@@ -230,8 +230,8 @@ static ge::graphStatus SoftShrinkTilingFunc(gert::TilingContext* context)
     context->SetBlockDim(usedCoreNum);
     context->SetTilingKey(GET_TPL_TILING_KEY(GetSchModeFromDtype(inputInfo.dataType)));
     OP_LOGI(context->GetNodeName(),
-            "[TilingData] totalNum=%ld, blockFactor=%ld, ubFactor=%ld, lambd=%f, usedCoreNum=%ld",
-            tiling->totalNum, tiling->blockFactor, tiling->ubFactor, tiling->lambd, usedCoreNum);
+            "[TilingData] totalNum=%ld, blockFactor=%ld, ubFactor=%ld, lambd=%f, usedCoreNum=%ld", tiling->totalNum,
+            tiling->blockFactor, tiling->ubFactor, tiling->lambd, usedCoreNum);
 
     return ge::GRAPH_SUCCESS;
 }

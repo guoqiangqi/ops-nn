@@ -35,14 +35,10 @@ static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_DOUBLE, op::DataType::DT_COMPLEX64,
     op::DataType::DT_COMPLEX128};
 
-static bool IsAiCoreSupport(const aclTensor* self)
-{
-    return CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST);
-}
+static bool IsAiCoreSupport(const aclTensor* self) { return CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST); }
 
-static const aclTensor* LpNormUpdateAiCore(const aclTensor* self, int64_t p, float eps,
-                                           const op::DataType relType, const aclTensor* updateOut,
-                                           aclOpExecutor* executor)
+static const aclTensor* LpNormUpdateAiCore(const aclTensor* self, int64_t p, float eps, const op::DataType relType,
+                                           const aclTensor* updateOut, aclOpExecutor* executor)
 {
     L0_DFX(LpNormUpdateAiCore, self, p, eps, relType, updateOut);
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(LpNormUpdate, OP_INPUT(self), OP_OUTPUT(updateOut), OP_ATTR(p, eps));
@@ -60,8 +56,7 @@ static const aclTensor* LpNormUpdateAiCpu(const aclTensor* self, int64_t p, floa
     auto ret = ADD_TO_LAUNCHER_LIST_AICPU(LpNormUpdate, OP_ATTR_NAMES({"p", "eps"}), OP_INPUT(self),
                                           OP_OUTPUT(updateOut), OP_ATTR(p, eps));
     OP_CHECK(ret == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "LpNormUpdateAiCpu ADD_TO_LAUNCHER_LIST_AICPU failed."),
-             return nullptr);
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "LpNormUpdateAiCpu ADD_TO_LAUNCHER_LIST_AICPU failed."), return nullptr);
     return updateOut;
 }
 
