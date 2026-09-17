@@ -13,6 +13,7 @@ struct SwigluGroupQuantBackwardMxTilingData {
     uint32_t tileN;
     uint32_t nTiles;
     uint32_t scale1PairStride;
+    uint32_t gradWeightTileH;
     float alpha;
     float clampLimit;
     float bias;
