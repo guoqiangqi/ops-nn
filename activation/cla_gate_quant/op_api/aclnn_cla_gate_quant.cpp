@@ -209,8 +209,8 @@ aclnnStatus aclnnClaGateQuantGetWorkspaceSize(const aclTensor* globalAttn, const
                           inputAttnLayout, dualAxisFlag),
                    DFX_OUT(rowDataOut, rowScaleOut, colDataOut, colScaleOut));
 
-    OP_CHECK_NULL(workspaceSize, return ACLNN_ERR_PARAM_NULLPTR);
-    OP_CHECK_NULL(executor, return ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(workspaceSize != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(executor != nullptr, ACLNN_ERR_PARAM_NULLPTR);
 
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
