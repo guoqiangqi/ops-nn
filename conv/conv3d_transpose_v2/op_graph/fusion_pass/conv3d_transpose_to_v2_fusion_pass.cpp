@@ -47,10 +47,7 @@ const std::vector<int32_t> FILTER_TRANSPOSE_PERM_NCDHW_TO_NDHWC = {0, 2, 3, 4, 1
 AscendString Conv3DTransposeToV2FusionPass::GetNodeType() const { return PASS_NAME; }
 
 namespace {
-bool IsUnknownRankShape(const std::vector<int64_t>& dims)
-{
-    return dims.size() == 1 && dims[0] == -2;
-}
+bool IsUnknownRankShape(const std::vector<int64_t>& dims) { return dims.size() == 1 && dims[0] == -2; }
 } // namespace
 
 bool Conv3DTransposeToV2FusionPass::MeetRequirements(const GNode& matchedNode)

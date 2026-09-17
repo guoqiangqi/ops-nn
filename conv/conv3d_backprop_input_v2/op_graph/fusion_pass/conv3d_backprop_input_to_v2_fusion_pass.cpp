@@ -27,10 +27,7 @@ constexpr int32_t INPUT_SIZE_IDX = 0;
 constexpr int32_t FILTER_IDX = 1;
 constexpr int32_t OUT_BACKPROP_IDX = 2;
 
-bool IsUnknownRankShape(const std::vector<int64_t>& dims)
-{
-    return dims.size() == 1 && dims[0] == -2;
-}
+bool IsUnknownRankShape(const std::vector<int64_t>& dims) { return dims.size() == 1 && dims[0] == -2; }
 } // namespace
 
 bool Conv3DBackpropInputToV2FusionPass::MeetRequirements(const GNode& matchedNode)
@@ -45,8 +42,7 @@ bool Conv3DBackpropInputToV2FusionPass::MeetRequirements(const GNode& matchedNod
     OP_CHECK_IF(matchedNode.GetInputDesc(FILTER_IDX, filterDescForCheck) != GRAPH_SUCCESS,
                 OP_LOGD(GetNodeType().GetString(), "Get filter desc failed."), return false);
     OP_CHECK_IF(IsUnknownRankShape(filterDescForCheck.GetShape().GetDims()),
-                OP_LOGD(GetNodeType().GetString(), "filter shape [-2] is not supported, skip fusion."),
-                return false);
+                OP_LOGD(GetNodeType().GetString(), "filter shape [-2] is not supported, skip fusion."), return false);
 
     return true;
 }

@@ -96,8 +96,10 @@ bool DepthwiseDfFusionPass::ValidateArch35Descs(const GNode& matchedNode)
     // input_size为非const时out_backprop支持-1/-2
     OP_CHECK_IF((dedyDims != static_cast<size_t>(GRAD_OUTPUT_DIM) && !isUnknownRankDedy) ||
                     (isUnknownRankDedy && IsInputSizeConst(matchedNode)),
-                OP_LOGE(GetNodeType().GetString(), "out_backprop dims should be 4, and [-2] is not supported when "
-                        "input_size is const, but got dims=%zu", dedyDims),
+                OP_LOGE(GetNodeType().GetString(),
+                        "out_backprop dims should be 4, and [-2] is not supported when "
+                        "input_size is const, but got dims=%zu",
+                        dedyDims),
                 return false);
     ge::Format gradOutputFormat = dedyDesc.GetOriginFormat();
     ge::Format outputFormat = outputDesc.GetOriginFormat();

@@ -219,8 +219,6 @@ TEST_F(DepthwiseDwMulFusionPassTest, dynamicNchwFp16NonConstSkip)
     ops::DepthwiseDwMulFusionPass pass({AscendString("DepthwiseConv2DBackpropFilter")});
     EXPECT_EQ(pass.Run(graph, ctx), GRAPH_NOT_CHANGED);
     EXPECT_FALSE(CheckNodeExists(graph, "Conv2DBackpropFilter"));
-    
-    
 }
 
 TEST_F(DepthwiseDwMulFusionPassTest, staticDHwcnFp16Success)
@@ -259,7 +257,7 @@ TEST_F(DepthwiseDwMulFusionPassTest, dynamicHwcnFp16NonConstSkip)
     ops::DepthwiseDwMulFusionPass pass({AscendString("DepthwiseConv2DBackpropFilter")});
     EXPECT_EQ(pass.Run(graph, ctx), GRAPH_NOT_CHANGED);
     EXPECT_FALSE(CheckNodeExists(graph, "Conv2DBackpropFilter"));
-    
+
     EXPECT_FALSE(CheckNodeExists(graph, "Transpose"));
 }
 
@@ -524,6 +522,4 @@ TEST_F(DepthwiseDwMulFusionPassTest, dynamicNchwFp32NonConstSkip)
     ops::DepthwiseDwMulFusionPass pass({AscendString("DepthwiseConv2DBackpropFilter")});
     EXPECT_EQ(pass.Run(graph, ctx), GRAPH_NOT_CHANGED);
     EXPECT_FALSE(CheckNodeExists(graph, "Conv2DBackpropFilter"));
-    
-    
 }
