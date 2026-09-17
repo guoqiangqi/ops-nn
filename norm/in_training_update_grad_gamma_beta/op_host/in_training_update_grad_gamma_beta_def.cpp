@@ -52,20 +52,20 @@
 
 namespace ops {
 
-// design/Interface.md and canndev use the exact IR name
-// `INTrainingUpdateGradGammaBeta`. Keep it identical in CMake OP_TYPE /
-// package_name, graph prototype and every implementation registration because the
-// framework resolves these bindings by exact op-type match. Everything below
-// the class head is transcribed verbatim from
-// the Interface.md snippet (Input/Output names, dtype × format combination
-// columns, AICore flags, opFile.value).
+// The registered IR name is the exact spelling `INTrainingUpdateGradGammaBeta`.
+// Keep it identical in CMake OP_TYPE / package_name, graph prototype and every
+// implementation registration because the framework resolves these bindings by
+// exact op-type match. The Input/Output names, dtype × format combination
+// columns, AICore flags and opFile.value below constitute the public interface
+// contract of this operator (self-contained; no external document is
+// authoritative over them).
 class INTrainingUpdateGradGammaBeta : public OpDef {
 public:
     explicit INTrainingUpdateGradGammaBeta(const char* name) : OpDef(name)
     {
         // —— Input 声明：ParamType + DataType（fp32 × 5 format 组合列展开）+ Format + UnknownShapeFormat，所有 IO 等长
         // —— 组合列 i 语义：(dtype=DT_FLOAT, format=Format[i])；同一次调用的两输入/两输出取同一列（同 format）。 列 0-3
-        // = 四公有格式（公开契约，Interface.md「数据 Format 支持」）。 列 4 = FORMAT_ND：aclnn individual-executor
+        // = 四公有格式（公开契约，公开接口契约「数据 Format 支持」）。 列 4 = FORMAT_ND：aclnn individual-executor
         // 通路补列（非新增公开契约语义）。根因：AscendC kernel 构建（ascendc_bin_param_build.py）对全部 IO 硬编码
         // format_match_mode=FormatAgnostic → 部署 binary_info_config.json formatMode=static_nd_agnostic → aclnn
         // 执行器把请求 format 归一化为 ND 做 参数校验/二进制匹配（实测 DFX: AddInput format=NCHW 而 dynamic
@@ -99,7 +99,7 @@ public:
 
         // —— Attr 声明：无属性（无 epsilon；axis=0 + keepdims 为算子内部固定语义，非可配置参数） ——
 
-        // —— AICore 配置（ascend950-only；三动态标志对齐 canndev 权威 ini） ——
+        // —— AICore 配置（ascend950-only；三动态标志对齐 上游权威 ini） ——
         OpAICoreConfig aicoreConfig;
         aicoreConfig
             .DynamicCompileStaticFlag(

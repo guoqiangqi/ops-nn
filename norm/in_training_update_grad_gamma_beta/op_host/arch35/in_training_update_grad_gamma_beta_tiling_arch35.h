@@ -17,21 +17,21 @@
  *         - optiling::INTrainingUpdateGradGammaBetaCompileInfo
  *           (TilingParse 载体；本算子无 host 侧编译期信息需要回填——无值依赖输入、
  *            无属性——故为空结构体，仅保留 TilingParse 注册位以对齐范式注册三件套
- *            形态，HostTiling.md §8)
+ *            形态，host tiling 实现约定 8)
  *         - optiling::INTrainingUpdateGradGammaBetaTilingFunc(gert::TilingContext*)
- *           (the real Tiling function, transcribed from design/HostTiling.md)
+ *           (the real Tiling function, per the host tiling 实现约定 of this package)
  *
- * Registration (in the .cpp, HostTiling.md §8):
+ * Registration (in the .cpp, host tiling 实现约定 8):
  *   IMPL_OP_OPTILING(INTrainingUpdateGradGammaBeta)
  *       .Tiling(INTrainingUpdateGradGammaBetaTilingFunc)
  *       .TilingParse<INTrainingUpdateGradGammaBetaCompileInfo>(
  *           TilingParseForINTrainingUpdateGradGammaBeta);
  *   (no .TilingInputsDataDependency — axis=0 + keepdims 为算子内部固定语义，
- *    无 axes/属性值依赖输入，HostTiling.md §2.1)
+ *    无 axes/属性值依赖输入，host tiling 实现约定 2.1)
  *
  * Operator name variants:
  *   - PascalCase:   INTrainingUpdateGradGammaBeta   (registered op type)
- *   - design IR:    INTrainingUpdateGradGammaBeta   (function/struct prefix per HostTiling.md)
+ *   - design IR:    INTrainingUpdateGradGammaBeta   (function/struct prefix per host tiling 实现约定)
  *   - snake_case:   in_training_update_grad_gamma_beta
  *   - UPPER_SNAKE:  IN_TRAINING_UPDATE_GRAD_GAMMA_BETA
  * =============================================================================
@@ -49,15 +49,15 @@ namespace optiling {
  * INTrainingUpdateGradGammaBetaCompileInfo — TilingParse 载体（空结构体）。
  * 本算子无值依赖输入、无属性：TilingParse 无编译期信息需要回填，
  * TilingParseForINTrainingUpdateGradGammaBeta 直接返回 GRAPH_SUCCESS
- * （HostTiling.md §8；平台信息 coreNum/ubSize 由 TilingFunc 运行期经
- *  context->GetPlatformInfo() + PlatformAscendC 查询，HostTiling.md §3.1）。
+ * （host tiling 实现约定 8；平台信息 coreNum/ubSize 由 TilingFunc 运行期经
+ *  context->GetPlatformInfo() + PlatformAscendC 查询，host tiling 实现约定 3.1）。
  */
 struct INTrainingUpdateGradGammaBetaCompileInfo {};
 
 /**
  * INTrainingUpdateGradGammaBetaTilingFunc — the real host tiling callback.
  *
- * Pipeline (HostTiling.md §9, 顺序不可换):
+ * Pipeline (host tiling 实现约定 9, 顺序不可换):
  *   GetPlatformInfo (5 参数非 0 校验) → ValidateInputs (null → dtype → format →
  *   rank → shape 一致性 → 负维；违约 GRAPH_FAILED 不进任何 tilingKey) →
  *   空 tensor 短路 (EMPTY_A > EMPTY_R, key=2) → 合轴四步 (去1 → 合轴 → 补

@@ -31,21 +31,20 @@
  *   GE computation graph.  GE uses this when parsing IR descriptions or when
  *   users construct graphs programmatically (as in the geir test).
  *
- * Signature authority (canndev ops-nn op_nn_proto_extend.h, REQUIREMENTS §5.7):
- *   the canndev IR registers this operator with inputs res_gamma / res_beta
+ * Signature declaration (self-contained):
+ *   This IR registers the operator with inputs res_gamma / res_beta
  *   and outputs pd_gamma / pd_beta, every port TensorType({DT_FLOAT}).
- *   Port names and the dtype set below are transcribed verbatim from that
- *   authority. The registered optype spelling is the exact canndev IR name
+ *   The registered optype spelling is the exact IR name
  *   `INTrainingUpdateGradGammaBeta` (CMakeLists package_name, OpDef OP_ADD,
  *   IMPL_OP_* registrations and the kernel build resolve by exact op-type
  *   match against it).  The fp32-only TensorType is the GE graph-mode mirror
- *   of the OpDef dtype contract (spec.yaml dtype_policy.supported_combinations
- *   has exactly one fp32 row) and is what rejects non-fp32 input/output port
+ *   of the OpDef dtype contract (the operator's supported dtype set is exactly
+ *   one fp32 row) and is what rejects non-fp32 input/output port
  *   dtypes during graph construction.
  *   NOTE: keep the header comment free of literal registration macro pairs —
  *   TTK's GEIR proto scanner extracts
  *   the operator class name from the first such pair it finds in the header,
- *   so a quoted canndev spelling (INTrainingUpdateGradGammaBeta) here would
+ *   so a quoted spelling (INTrainingUpdateGradGammaBeta) here would
  *   override the real declaration below.
  *
  * Operator name variants:

@@ -1,0 +1,187 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+/*!
+ * \file test_in_training_update_grad_gamma_beta_infershape.cpp
+ * \brief InferShape/InferDataType UT for INTrainingUpdateGradGammaBeta。
+ *        两个输出的 shape 取自 res_gamma（dim0 置 1），dtype 恒为 FLOAT。
+ */
+
+#include <iostream>
+#include <vector>
+#include <gtest/gtest.h>
+#include "register/op_impl_registry.h"
+#include "kernel_run_context_facker.h"
+#include "infershape_test_util.h"
+#include "../../../op_graph/in_training_update_grad_gamma_beta_proto.h"
+#include "exe_graph/runtime/storage_format.h"
+#include "exe_graph/runtime/storage_shape.h"
+#include "log/log.h"
+#include "ut_op_common.h"
+#include "platform/platform_info.h"
+#include "../../../../../tests/ut/common/any_value.h"
+
+class INTrainingUpdateGradGammaBetaTest : public testing::Test {
+protected:
+    static void SetUpTestCase() { std::cout << "INTrainingUpdateGradGammaBeta Proto Test SetUp" << std::endl; }
+    static void TearDownTestCase() { std::cout << "INTrainingUpdateGradGammaBeta Proto Test TearDown" << std::endl; }
+};
+
+// 输出 shape 跟随 res_gamma（dim0 置 1，其余维原样）。
+TEST_F(INTrainingUpdateGradGammaBetaTest, in_training_update_grad_gamma_beta_infer_shape_4d)
+{
+    ge::op::INTrainingUpdateGradGammaBeta op;
+
+    ge::Format format = ge::FORMAT_NCHW;
+    auto in_tensor = create_desc_with_ori({4, 64, 3, 5}, ge::DT_FLOAT, format, {4, 64, 3, 5}, format);
+    op.UpdateInputDesc("res_gamma", in_tensor);
+    op.UpdateInputDesc("res_beta", in_tensor);
+
+    Runtime2TestParam param;
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+
+    auto pd_gamma_desc = op.GetOutputDescByName("pd_gamma");
+    auto pd_beta_desc = op.GetOutputDescByName("pd_beta");
+    EXPECT_EQ(pd_gamma_desc.GetShape().GetDimNum(), 4);
+    EXPECT_EQ(pd_gamma_desc.GetShape().GetDim(0), 1);
+    EXPECT_EQ(pd_gamma_desc.GetShape().GetDim(1), 64);
+    EXPECT_EQ(pd_gamma_desc.GetShape().GetDim(2), 3);
+    EXPECT_EQ(pd_gamma_desc.GetShape().GetDim(3), 5);
+    EXPECT_EQ(pd_beta_desc.GetShape().GetDims(), pd_gamma_desc.GetShape().GetDims());
+}
+
+// 5 维 NCDHW 输入：dim0 置 1，其余维原样拷贝。
+TEST_F(INTrainingUpdateGradGammaBetaTest, in_training_update_grad_gamma_beta_infer_shape_5d)
+{
+    ge::op::INTrainingUpdateGradGammaBeta op;
+
+    ge::Format format = ge::FORMAT_NCDHW;
+    auto in_tensor = create_desc_with_ori({2, 3, 4, 5, 6}, ge::DT_FLOAT, format, {2, 3, 4, 5, 6}, format);
+    op.UpdateInputDesc("res_gamma", in_tensor);
+    op.UpdateInputDesc("res_beta", in_tensor);
+
+    Runtime2TestParam param;
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+
+    auto pd_gamma_desc = op.GetOutputDescByName("pd_gamma");
+    EXPECT_EQ(pd_gamma_desc.GetShape().GetDimNum(), 5);
+    EXPECT_EQ(pd_gamma_desc.GetShape().GetDim(0), 1);
+    EXPECT_EQ(pd_gamma_desc.GetShape().GetDim(1), 3);
+    EXPECT_EQ(pd_gamma_desc.GetShape().GetDim(4), 6);
+}
+
+// -2 UNKNOWN_RANK：输入 unknown-rank 时输出原样透传，不得推成非法形状。
+TEST_F(INTrainingUpdateGradGammaBetaTest, in_training_update_grad_gamma_beta_infer_shape_unknown_rank)
+{
+    ge::op::INTrainingUpdateGradGammaBeta op;
+    op.UpdateInputDesc("res_gamma", create_desc({-2}, ge::DT_FLOAT));
+    op.UpdateInputDesc("res_beta", create_desc({-2}, ge::DT_FLOAT));
+    Runtime2TestParam param;
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+    std::vector<int64_t> expected{-2};
+    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), expected);
+    EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), expected);
+}
+
+// InferDataType：两输入同 dtype 时输出透传该 dtype。
+TEST_F(INTrainingUpdateGradGammaBetaTest, in_training_update_grad_gamma_beta_infer_data_type)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("INTrainingUpdateGradGammaBeta"), nullptr);
+    auto
+        data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("INTrainingUpdateGradGammaBeta")->infer_datatype;
+    ASSERT_NE(data_type_func, nullptr);
+
+    ge::DataType in_dt = ge::DT_FLOAT;
+    ge::DataType out_dt = ge::DT_FLOAT;
+    auto context_holder = gert::InferDataTypeContextFaker()
+                              .IrInputNum(2)
+                              .NodeIoNum(2, 2)
+                              .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                              .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                              .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                              .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                              .InputDataTypes({&in_dt, &in_dt})
+                              .OutputDataTypes({&out_dt, &out_dt})
+                              .Build();
+    auto context = context_holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT);
+    EXPECT_EQ(context->GetOutputDataType(1), ge::DT_FLOAT);
+}
+
+// InferDataType 反向：两输入 dtype 不一致必须被拒绝。
+TEST_F(INTrainingUpdateGradGammaBetaTest, in_training_update_grad_gamma_beta_reject_mismatched_dtypes)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("INTrainingUpdateGradGammaBeta"), nullptr);
+    auto
+        data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("INTrainingUpdateGradGammaBeta")->infer_datatype;
+    ASSERT_NE(data_type_func, nullptr);
+
+    ge::DataType gamma_dt = ge::DT_FLOAT;
+    ge::DataType beta_dt = ge::DT_FLOAT16;
+    ge::DataType out_dt = ge::DT_FLOAT;
+    auto context_holder = gert::InferDataTypeContextFaker()
+                              .IrInputNum(2)
+                              .NodeIoNum(2, 2)
+                              .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                              .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                              .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                              .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                              .InputDataTypes({&gamma_dt, &beta_dt})
+                              .OutputDataTypes({&out_dt, &out_dt})
+                              .Build();
+    auto context = context_holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(data_type_func(context), ge::GRAPH_FAILED);
+}
+
+// InferShape 反向：origin format 不在公开契约域（FRACTAL_NZ）必须被拒绝。
+TEST_F(INTrainingUpdateGradGammaBetaTest, in_training_update_grad_gamma_beta_reject_fractal_nz_format)
+{
+    ge::op::INTrainingUpdateGradGammaBeta op;
+
+    ge::Format format = ge::FORMAT_FRACTAL_NZ;
+    auto in_tensor = create_desc_with_ori({4, 64, 3, 5}, ge::DT_FLOAT, format, {4, 64, 3, 5}, format);
+    op.UpdateInputDesc("res_gamma", in_tensor);
+    op.UpdateInputDesc("res_beta", in_tensor);
+
+    Runtime2TestParam param;
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
+}
+
+// InferShape 反向：origin format 与 shape rank 不匹配（NCHW 声明 5 维 shape）必须被拒绝。
+TEST_F(INTrainingUpdateGradGammaBetaTest, in_training_update_grad_gamma_beta_reject_format_rank_mismatch)
+{
+    ge::op::INTrainingUpdateGradGammaBeta op;
+
+    ge::Format format = ge::FORMAT_NCHW;
+    auto in_tensor = create_desc_with_ori({2, 3, 4, 5, 6}, ge::DT_FLOAT, format, {2, 3, 4, 5, 6}, format);
+    op.UpdateInputDesc("res_gamma", in_tensor);
+    op.UpdateInputDesc("res_beta", in_tensor);
+
+    Runtime2TestParam param;
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
+}
+
+// InferShape 反向：两输入 origin format 不一致必须被拒绝。
+TEST_F(INTrainingUpdateGradGammaBetaTest, in_training_update_grad_gamma_beta_reject_mixed_input_formats)
+{
+    ge::op::INTrainingUpdateGradGammaBeta op;
+
+    auto gamma_tensor = create_desc_with_ori({4, 64, 3, 5}, ge::DT_FLOAT, ge::FORMAT_NCHW, {4, 64, 3, 5},
+                                             ge::FORMAT_NCHW);
+    auto beta_tensor = create_desc_with_ori({4, 64, 3, 5}, ge::DT_FLOAT, ge::FORMAT_NHWC, {4, 64, 3, 5},
+                                            ge::FORMAT_NHWC);
+    op.UpdateInputDesc("res_gamma", gamma_tensor);
+    op.UpdateInputDesc("res_beta", beta_tensor);
+
+    Runtime2TestParam param;
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
+}

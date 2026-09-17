@@ -3,7 +3,7 @@
 ## 产品支持情况
 
 | 产品 | 是否支持 |
-|:--|:--:|
+|:---|:---:|
 | <term>Ascend 950PR/Ascend 950DT</term> | √ |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | √ |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | √ |
@@ -27,23 +27,29 @@ $$
 
 ## 参数说明
 
-| 参数名 | 输入/输出 | 描述 | 数据类型 | 数据格式 |
-|:--|:--|:--|:--|:--|
-| res_gamma | 输入 | `gamma` 梯度的部分和。 | FLOAT32 | NCHW、NHWC、NCDHW、NDHWC、ND |
-| res_beta | 输入 | `beta` 梯度的部分和，shape 和 format 与 `res_gamma` 相同。 | FLOAT32 | 与 `res_gamma` 相同 |
-| pd_gamma | 输出 | `res_gamma` 沿第 0 维求和的结果。 | FLOAT32 | 与输入相同 |
-| pd_beta | 输出 | `res_beta` 沿第 0 维求和的结果。 | FLOAT32 | 与输入相同 |
+<table>
+<col style="width: 170px"><col style="width: 170px"><col style="width: 200px"><col style="width: 200px"><col style="width: 170px">
+<tr><td>参数名</td><td>输入/输出/属性</td><td>描述</td><td>数据类型</td><td>数据格式</td></tr>
+<tr><td>res_gamma</td><td>输入</td><td>`gamma` 梯度的部分和，规约轴为第 0 维。</td><td>float32</td><td>NCHW、NHWC、NCDHW、NDHWC、ND</td></tr>
+<tr><td>res_beta</td><td>输入</td><td>`beta` 梯度的部分和，shape、数据类型和数据格式须与 `res_gamma` 完全相同。</td><td>float32</td><td>与 `res_gamma` 相同</td></tr>
+<tr><td>pd_gamma</td><td>输出</td><td>`res_gamma` 沿第 0 维求和并保留规约维的结果。</td><td>float32</td><td>与输入相同</td></tr>
+<tr><td>pd_beta</td><td>输出</td><td>`res_beta` 沿第 0 维求和并保留规约维的结果，shape 与 `pd_gamma` 相同。</td><td>float32</td><td>与输入相同</td></tr>
+</table>
 
 ## 约束说明
 
 - 本算子无属性，规约轴固定为第 0 维并保留规约维。
 - 两个输入必须具有相同的 shape、数据类型和数据格式，不支持广播。
-- NCHW、NHWC 对应 4 维输入，NCDHW、NDHWC 对应 5 维输入；ND 用作稠密张量内部执行视图。
+- 输入 rank 恒为 4 或 5，对全部数据格式生效（ND 亦不豁免）：NCHW、NHWC 对应 4 维输入，NCDHW、NDHWC 对应 5 维输入；ND 用作稠密张量内部执行视图（与四种公有格式的稠密布局逐元素一致），rank 同样须为 4 或 5。rank 为 0、1、2、3 或大于等于 6 的输入一律拒绝。
+- 支持动态 shape 与动态 rank：shape/dtype 推导阶段对 unknown-rank 输入原样透传、对含 -1 未知维的 shape 原样拷贝；执行阶段具体化后的 shape 仍须满足上述 rank 约束且各维非负（任何负维拒绝）。
 - 第 0 维为 0 时执行空集求和，输出元素为 0；非规约维为 0 时输出为空张量。
-- 本目录不提供 aclnn 单算子接口。
+- 输入与输出均须为连续稠密张量：不支持转置、切片、步长变化等非连续视图，调用方持有此类视图时须先转换为连续内存再构图传入；带存储偏移的连续视图等价于以数据起始地址为基址的稠密张量。输出必须为连续稠密张量，不支持非连续输出。
+- 输入仅读、输出独立写：不支持输入与输出内存重叠（alias）与原地修改，调用后输入内容保持不变。
+- 违反上述约束时，算子在 GE 图编译阶段（shape/dtype 推导或 tiling 校验）拒绝并返回失败，图执行不启动；失败原因可通过 GE 运行日志（plog）或 `GEGetErrorMsgV2` 获取。本算子不承诺公开数值错误码，错误语义以日志信息为准。
+- 本目录不提供 aclnn 单算子接口，也不提供 PyTorch/TensorFlow 扩展通路，唯一调用方式为 GE图模式。
 
 ## 调用说明
 
 | 调用方式 | 样例代码 | 说明 |
-|:--|:--|:--|
-| GEIR 图模式 | [构图样例](examples/test_geir_in_training_update_grad_gamma_beta.cpp) | 通过[算子 IR](op_graph/in_training_update_grad_gamma_beta_proto.h)创建 `INTrainingUpdateGradGammaBeta` 节点。 |
+|:---|:---|:---|
+| GE图模式 | [构图样例](examples/test_geir_in_training_update_grad_gamma_beta.cpp) | 通过[算子IR](op_graph/in_training_update_grad_gamma_beta_proto.h)创建 `INTrainingUpdateGradGammaBeta` 节点。 |

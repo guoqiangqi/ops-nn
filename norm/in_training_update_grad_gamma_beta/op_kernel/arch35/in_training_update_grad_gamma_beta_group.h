@@ -15,32 +15,32 @@
  * Role: INTrainingUpdateGradGammaBeta Group kernel class (tilingKey = 1,
  *       A×R 2D 分核 + workspace 二次归约) on arch35 (Ascend 950).
  *
- * SOURCE OF TRUTH:
- *   - design/branches/DESIGN-BRANCH-1.md §3 两阶段结构（ProcessGroup =
+ * 实现口径（本文件自洽声明）:
+ *   - group 分支实现约定 3 两阶段结构（ProcessGroup =
  *     Phase1Process → SyncAll → Phase2Process，每轮 processIdx 一次）、
- *     §4 UB 4 物理槽（Phase 1/Phase 2/两轮 processIdx 共用，禁止 ×2）、
- *     §5.1 InitGroup / §5.2 CopyIn（含 CopyInWorkspace 硬约束）/ §5.3 两阶段
- *     VF 链编排 / §5.4 CopyOut（workspace 三路径 + Final 单路径）/ §5.5 同步
+ *     4 UB 4 物理槽（Phase 1/Phase 2/两轮 processIdx 共用，禁止 ×2）、
+ *     5.1 InitGroup / 5.2 CopyIn（含 CopyInWorkspace 硬约束）/ 5.3 两阶段
+ *     VF 链编排 / 5.4 CopyOut（workspace 三路径 + Final 单路径）/ 5.5 同步
  *     （持有法则 trace：2×MTE2_V + V_MTE2 + V_MTE3 + MTE3_V，两级 SyncAll）
- *   - design/Kernel.md §9.10 Group Phase 1/Phase 2 结构骨架（2D 坐标 / R 方向
+ *   - kernel 实现约定 9.10 Group Phase 1/Phase 2 结构骨架（2D 坐标 / R 方向
  *     大小核式均匀分配 ⛔禁止 CeilDiv 截断 / 局部树根 / Phase 2 现算切分 /
  *     CopyIn workspace 参数逐条硬约束 / RA ReduceSum srcShape 用 a_len_ub）
- *   - 跨分支共享 VF 链（design/Kernel.md §9）按 DESIGN-BRANCH-1.md §5.3
+ *   - 跨分支共享 VF 链（kernel 实现约定 9）按 group 分支实现约定 5.3
  *     「直接引用，不重复产出」：以 private 继承复用 base 的 CopyIn/pad 清零/
  *     Phase A Merge/二分缓存树 DoCaching/UniformScale/PostElewise 直通 VF 链
  *     与 BuildUBAxes/Unravel 等成员（base.h 即其已验证落地产物）。
  *
- * 本分支与 base 的结构差异（DESIGN-BRANCH-1.md §5.3 编排说明）：
+ * 本分支与 base 的结构差异（group 分支实现约定 5.3 编排说明）：
  *   - 两阶段串联：Phase 1 每核局部 rCount 个 R chunk × 1 个 A chunk
  *     （aPerCore=1）二分缓存树 → 段部分和写 workspace[rChunkIdx, aTotal]；
  *     SyncAll（含 fence，host 已 SetScheduleMode(1)）→ Phase 2 RA mini-kernel
  *     消解 rGroupCnt 维 → GM 输出。两次 Reduce 串联合并等价于 base 的一次
  *     全 R reduce。
  *   - Phase 1 二分树参数按本核 rCount 局部重算（⛔ 禁用全局 rLoopCntTotal，
- *     DESIGN-BRANCH-1.md §5.3 关键差异）；树根 rootOff 用局部
+ *     group 分支实现约定 5.3 关键差异）；树根 rootOff 用局部
  *     CalLog2(FindNearestPower2(rCount))×levelStride。
  *   - Phase 2 切分（aUbFactorP2/aBigCore* 系）全部 kernel 侧现算、不进
- *     TilingData（TilingData.md §3 范式约束）；CopyIn 复用 Phase 1 preBuf
+ *     TilingData（tiling data 结构定义 3 范式约束）；CopyIn 复用 Phase 1 preBuf
  *     物理槽（布局 [rGroupCnt, a_len_ub]），ReduceSum dst 直写 cacheBuf[0]。
  *   - Tuple Reduce（N_REDUCES=2）：ProcessGroup(processIdx) 每轮末尾由入口
  *     SyncAll 兜 workspace/UB 跨过程 WAR（workspace 复用，禁止 ×2）。
@@ -64,8 +64,8 @@
 #include "adv_api/reduce/reduce.h"
 #include "in_training_update_grad_gamma_beta_tiling_data.h"
 #include "in_training_update_grad_gamma_beta_struct.h"
-// 共享 VF 链 + UBAxisDesc + 范式常量（design/Kernel.md §9）——DESIGN-BRANCH-1.md
-// §5.3「直接引用，不重复产出」：group 以 private 继承复用 base 已验证的
+// 共享 VF 链 + UBAxisDesc + 范式常量（kernel 实现约定 9）——group 分支实现约定
+// 5.3「直接引用，不重复产出」：group 以 private 继承复用 base 已验证的
 // CopyIn/pad 清零/Merge/DoCaching/UniformScale 成员与全部 __simd_vf__ 自由函数。
 #include "in_training_update_grad_gamma_beta_base.h"
 
@@ -83,14 +83,14 @@ class INTrainingUpdateGradGammaBetaGroupKernel : private INTrainingUpdateGradGam
 public:
     __aicore__ inline INTrainingUpdateGradGammaBetaGroupKernel() {}
 
-    // Group 初始化（DESIGN-BRANCH-1.md §5.1）：base Init（4 GM 绑定 + 4 TBuf
+    // Group 初始化（group 分支实现约定 5.1）：base Init（4 GM 绑定 + 4 TBuf
     // 分配 + pattern/缩放派生量 + 4 eventID）+ workspace 绑定 + group 参数
-    // 预计算 + 第 2 个 MTE2_V eventID（Phase 1 尾块独立 flag，§5.5 分配表）。
+    // 预计算 + 第 2 个 MTE2_V eventID（Phase 1 尾块独立 flag，5.5 分配表）。
     __aicore__ inline void InitGroup(GM_ADDR res_gamma, GM_ADDR res_beta, GM_ADDR pd_gamma, GM_ADDR pd_beta,
                                      GM_ADDR workspace, const INTrainingUpdateGradGammaBetaTilingData* td, TPipe* pipe);
 
     // Group 主流程（每轮 processIdx 一次）：Phase1Process → SyncAll →
-    // Phase2Process（入口 for 循环两轮后各跟一次 SyncAll，Kernel.md §1）。
+    // Phase2Process（入口 for 循环两轮后各跟一次 SyncAll，kernel 实现约定 1）。
     __aicore__ inline void ProcessGroup(int64_t processIdx);
 
 private:
@@ -107,25 +107,25 @@ private:
     // Phase 2 CopyOut：outBuf → GM pd_gamma|pd_beta[aOff]（tail-A+LastA 单路径）
     __aicore__ inline void CopyOutFinal(const GlobalTensor<D_T>& dstGm, int64_t aOff, int64_t aLen);
 
-    // ─── group 专有状态（§1 TilingData 消费表；Phase 2 私有量不进 TilingData）───
+    // ─── group 专有状态（1 TilingData 消费表；Phase 2 私有量不进 TilingData）───
     GlobalTensor<float> wsGm_; // workspace [rGroupCnt, aTotal] fp32（Phase 1 写 / Phase 2 读）
     int64_t aTotal_ = 0;       // ∏ 合轴后 A 轴 size（workspace 行宽）
     int64_t rGroupCnt_ = 0;    // Phase 1 分组数 = Phase 2 workspace R 维大小
     int64_t usedCoreNum_ = 0;  // Phase 1 参与核数（= blockDim）
-    int32_t evMTE2V1_ = 0;     // Phase 1 尾块 CopyIn(P1) 独立 MTE2_V flag（§5.5 分配表）
+    int32_t evMTE2V1_ = 0;     // Phase 1 尾块 CopyIn(P1) 独立 MTE2_V flag（5.5 分配表）
 };
 
-// ─── InitGroup（DESIGN-BRANCH-1.md §5.1）───
+// ─── InitGroup（group 分支实现约定 5.1）───
 template <typename D_T>
 __aicore__ inline void INTrainingUpdateGradGammaBetaGroupKernel<D_T>::InitGroup(
     GM_ADDR res_gamma, GM_ADDR res_beta, GM_ADDR pd_gamma, GM_ADDR pd_beta, GM_ADDR workspace,
     const INTrainingUpdateGradGammaBetaTilingData* td, TPipe* pipe)
 {
-    // base Init：Tuple Reduce 4 GM 绑定 + 4 TBuf 分配（§4 表：pre×2/cache/out，
+    // base Init：Tuple Reduce 4 GM 绑定 + 4 TBuf 分配（4 表：pre×2/cache/out，
     // Phase 1/Phase 2/两轮 processIdx 共用同一组物理槽）+ isTailR_/levelStride_/
     // outStride_/统一 2 幂缩放参数（K=ceil(log2(N))）+ 4 类 eventID。
     // base 的 bisectionPos_/cacheCount_ 为全局 rLoopCntTotal 派生量，group 不
-    // 消费——Phase 1 按本核 rCount 局部重算（§5.3 ⛔ 关键差异）。
+    // 消费——Phase 1 按本核 rCount 局部重算（5.3 ⛔ 关键差异）。
     Base::Init(res_gamma, res_beta, pd_gamma, pd_beta, td, pipe);
 
     // workspace 绑定（group 专有；fp32，布局 [rGroupCnt, aTotal] dense 行优先）
@@ -139,12 +139,12 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaGroupKernel<D_T>::InitGroup(
     rGroupCnt_ = td->rGroupCnt;
     usedCoreNum_ = static_cast<int64_t>(td->usedCoreNum);
 
-    // 第 2 个 MTE2_V eventID：Phase 1 尾块 CopyIn（P1）独立 flag（§5.5 Event ID
+    // 第 2 个 MTE2_V eventID：Phase 1 尾块 CopyIn（P1）独立 flag（5.5 Event ID
     // 分配表：MTE2_V ×2——主/尾两个 CopyIn 的搬→算 RAW 分开计数）
     evMTE2V1_ = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
 }
 
-// ─── ProcessGroup：两阶段编排（DESIGN-BRANCH-1.md §5.3；Kernel.md §9.10）───
+// ─── ProcessGroup：两阶段编排（group 分支实现约定 5.3；kernel 实现约定 9.10）───
 template <typename D_T>
 __aicore__ inline void INTrainingUpdateGradGammaBetaGroupKernel<D_T>::ProcessGroup(int64_t processIdx)
 {
@@ -155,7 +155,7 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaGroupKernel<D_T>::ProcessGro
     Phase2Process(dstGm);                            // RA 二次归约 → GM 输出
 }
 
-// ─── Phase 1：局部二分缓存树（DESIGN-BRANCH-1.md §5.3 / §2.5 公式）───
+// ─── Phase 1：局部二分缓存树（group 分支实现约定 5.3 / 2.5 公式）───
 template <typename D_T>
 __aicore__ inline void INTrainingUpdateGradGammaBetaGroupKernel<D_T>::Phase1Process(const GlobalTensor<D_T>& srcGm)
 {
@@ -164,7 +164,7 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaGroupKernel<D_T>::Phase1Proc
         return; // idle 核早退（usedCoreNum=numBlocks≤coreNum；
     } //  SyncAll 在 ProcessGroup，仍会被到达）
 
-    // ── 2D 坐标 + R 方向大小核式均匀分配（§2.5；⛔ 禁止 CeilDiv 截断式分配——
+    // ── 2D 坐标 + R 方向大小核式均匀分配（2.5；⛔ 禁止 CeilDiv 截断式分配——
     //    空组行无人写，Phase 2 读脏数据）──
     const int64_t aChunkIdx = blockIdx / rGroupCnt_; // ∈ [0, aLoopCntTotal)，aPerCore=1 恒成立
     const int64_t rChunkIdx = blockIdx % rGroupCnt_; // ∈ [0, rGroupCnt)，= workspace 行号
@@ -191,7 +191,7 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaGroupKernel<D_T>::Phase1Proc
         int64_t aSplitChunkIdx = 0;
         Base::UnravelALoop(aLoopIdx, aIdx, aSplitChunkIdx);
 
-        // 输入 GM 偏移 A 侧贡献（§5.2 offset_in：外层 A 轴 + A 切分轴）
+        // 输入 GM 偏移 A 侧贡献（5.2 offset_in：外层 A 轴 + A 切分轴）
         int64_t chunkGmOff = aSplitChunkIdx * this->td_->aUbFactor * this->td_->axisStride[this->td_->aSplitIdx];
         for (int32_t k = this->td_->aSplitIdx - AXIS_INTERVAL; k >= 0; k -= AXIS_INTERVAL) {
             chunkGmOff += aIdx[k] * this->td_->axisStride[k];
@@ -201,7 +201,7 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaGroupKernel<D_T>::Phase1Proc
         for (int32_t k = this->td_->aSplitIdx - AXIS_INTERVAL; k >= 0; k -= AXIS_INTERVAL) {
             chunkOutOff += aIdx[k] * this->outStride_[k];
         }
-        // A 尾块 valid（A 方向 garbage 天然隔离：各 lane 独立、CopyOut 按 valid 拷出，§9.8）
+        // A 尾块 valid（A 方向 garbage 天然隔离：各 lane 独立、CopyOut 按 valid 拷出，9.8）
         const int64_t aSplitAxisSize = this->td_->axisShape[this->td_->aSplitIdx];
         const int64_t aChunkStart = aSplitChunkIdx * this->td_->aUbFactor;
         const int64_t aChunkEnd = aChunkStart + this->td_->aUbFactor;
@@ -217,7 +217,7 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaGroupKernel<D_T>::Phase1Proc
         // ── R 二分循环：Phase A/B 配对（局部 P = bisectionPos，T = bisectionTail）──
         for (int64_t rIdx = 0; rIdx < bisectionPos; ++rIdx) {
             // 跨 rIdx WAR：下轮 CopyIn 等上轮 V 链读完 P0/P1（首轮跳——更早轮次
-            // 由 SyncAll fence 兜，§5.5 #3）
+            // 由 SyncAll fence 兜，5.5 #3）
             if (rIdx > 0) {
                 WaitFlag<HardEvent::V_MTE2>(this->evVtoMTE2_);
             }
@@ -240,7 +240,7 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaGroupKernel<D_T>::Phase1Proc
             }
 
             // (3) Phase A（rIdx < bisectionTail）：二分尾块 CopyIn → P1 + 清零/缩放
-            //     + 主尾配对逐元素 Merge（求和结合律，Kernel.md §9.5）
+            //     + 主尾配对逐元素 Merge（求和结合律，kernel 实现约定 9.5）
             if (rIdx < bisectionTail) {
                 int64_t rOuterIdxT[MAX_PATTERN_RANK] = {0};
                 int64_t rChunkIdxT = 0;
@@ -273,12 +273,12 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaGroupKernel<D_T>::Phase1Proc
                     this->preReduceResultTail_.template Get<uint8_t>(), srcShape, /*srcInnerPad=*/true);
             }
 
-            // (5) DoCaching：cacheBuf 层内就地正序吸收低层（§9.4 固定树形累加顺序；
+            // (5) DoCaching：cacheBuf 层内就地正序吸收低层（9.4 固定树形累加顺序；
             //     v2 全树统一缩放域——跨 level/跨 chunk 吸收无混尺度）
             Base::DoCachingVf(cacheID);
 
             // 跨 rIdx WAR：释放 P0/P1 给下轮 CopyIn（末轮跳——此后无 Phase 1
-            // CopyIn，Phase 2 前有 SyncAll fence 兜，§5.5 #3）
+            // CopyIn，Phase 2 前有 SyncAll fence 兜，5.5 #3）
             if (rIdx < bisectionPos - 1) {
                 SetFlag<HardEvent::V_MTE2>(this->evVtoMTE2_);
             }
@@ -294,13 +294,13 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaGroupKernel<D_T>::Phase1Proc
     }
 }
 
-// ─── Phase 2：RA mini-kernel（DESIGN-BRANCH-1.md §5.3 / §2.7 现算公式）───
+// ─── Phase 2：RA mini-kernel（group 分支实现约定 5.3 / 2.7 现算公式）───
 template <typename D_T>
 __aicore__ inline void INTrainingUpdateGradGammaBetaGroupKernel<D_T>::Phase2Process(const GlobalTensor<D_T>& dstGm)
 {
     const int64_t blockIdx = static_cast<int64_t>(GetBlockIdx());
 
-    // ── Phase 2 切分 kernel 侧现算（§2.7；全部现算不进 TilingData，aUbFactorP2
+    // ── Phase 2 切分 kernel 侧现算（2.7；全部现算不进 TilingData，aUbFactorP2
     //    ≠ Phase 1 aUbFactor：Phase 1 UB 布局 R 在内、Phase 2 布局 [rGroupCnt,
     //    a_len_ub] A 在内，切分方向不同）──
     const int64_t preInElems = this->td_->preBufSize / static_cast<int64_t>(sizeof(float));
@@ -337,13 +337,13 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaGroupKernel<D_T>::Phase2Proc
         const int64_t aLenUb = (aLen + BS_FP32 - 1) / BS_FP32 * BS_FP32;    // padded UB 行步长（srcShape 用）
 
         // 跨 aLoopIdx WAR：P0（下轮 CopyIn 覆写）+ outBuf（下轮 PostElewise 覆写）；
-        // 首轮跳——Phase 1 结束时 flag 已全部消费清零，跨 Phase 由 SyncAll fence 兜（§5.5）
+        // 首轮跳——Phase 1 结束时 flag 已全部消费清零，跨 Phase 由 SyncAll fence 兜（5.5）
         if (aLoopIdx > aLoopStart) {
             WaitFlag<HardEvent::V_MTE2>(this->evVtoMTE2_);
             WaitFlag<HardEvent::MTE3_V>(this->evMte3toV_);
         }
 
-        // (1) CopyIn workspace（MTE2 → P0，复用 Phase 1 物理槽；§5.2 硬约束逐条）
+        // (1) CopyIn workspace（MTE2 → P0，复用 Phase 1 物理槽；5.2 硬约束逐条）
         CopyInWorkspace(aOff, aLen);
         SetFlag<HardEvent::MTE2_V>(this->evMTE2toV_); // P0: MTE2→V RAW（复用 evMTE2V0）
         WaitFlag<HardEvent::MTE2_V>(this->evMTE2toV_);
@@ -376,7 +376,7 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaGroupKernel<D_T>::Phase2Proc
         CopyOutFinal(dstGm, aOff, aLen);
 
         // 跨 aLoopIdx WAR（末轮跳——此后无 Phase 2 迭代，跨 processIdx 由入口
-        // SyncAll 兜，§5.5）
+        // SyncAll 兜，5.5）
         if (aLoopIdx < aLoopEnd - 1) {
             SetFlag<HardEvent::V_MTE2>(this->evVtoMTE2_); // 下轮 CopyIn 前等本轮 V 读 P0
             SetFlag<HardEvent::MTE3_V>(this->evMte3toV_); // 下轮 PostElewise 前等本轮 MTE3 读
@@ -384,7 +384,7 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaGroupKernel<D_T>::Phase2Proc
     }
 }
 
-// ─── Phase 2 CopyIn：workspace → preReduceResult（DESIGN-BRANCH-1.md §5.2 硬约束）───
+// ─── Phase 2 CopyIn：workspace → preReduceResult（group 分支实现约定 5.2 硬约束）───
 template <typename D_T>
 __aicore__ inline void INTrainingUpdateGradGammaBetaGroupKernel<D_T>::CopyInWorkspace(int64_t aOff, int64_t aLen)
 {
@@ -399,22 +399,22 @@ __aicore__ inline void INTrainingUpdateGradGammaBetaGroupKernel<D_T>::CopyInWork
                                           /*rightPadding=*/0, /*paddingValue=*/0.0f};
     // ⚠ srcStride 必须用 aTotal_：workspace 布局 [rGroupCnt, aTotal]，每行 aTotal 个 float
     DataCopyPad(this->preReduceResult_.template Get<float>(), wsGm_[aOff], ext, padParams);
-    // Phase 2 无 pad 清零：tail-A，行 pad 在 A 方向不进 reduce 结果（A 各 lane 独立，§9.10）
+    // Phase 2 无 pad 清零：tail-A，行 pad 在 A 方向不进 reduce 结果（A 各 lane 独立，9.10）
 }
 
-// ─── Phase 2 PostElewise 直通：cacheBuf[0] → outBuf（Kernel.md §9.7/§9.10）───
+// ─── Phase 2 PostElewise 直通：cacheBuf[0] → outBuf（kernel 实现约定 9.7/9.10）───
 template <typename D_T>
 __aicore__ inline void INTrainingUpdateGradGammaBetaGroupKernel<D_T>::PostElewiseDirect(int64_t aLen)
 {
     __ubuf__ float* rootPtr = reinterpret_cast<__ubuf__ float*>(
         this->cacheBuf_.template Get<float>().GetPhyAddr()); // cacheBuf[0]
     __ubuf__ D_T* outPtr = reinterpret_cast<__ubuf__ D_T*>(this->outBuf_.template Get<D_T>().GetPhyAddr());
-    const uint32_t laneN = static_cast<uint32_t>(aLen); // valid（Phase 2 UB 内 dense，§9.10）
+    const uint32_t laneN = static_cast<uint32_t>(aLen); // valid（Phase 2 UB 内 dense，9.10）
     const uint16_t repeatTime = static_cast<uint16_t>((laneN + REP_F32_U16 - 1) / REP_F32_U16);
     asc_vf_call<PostElewiseVfImpl<D_T>>(rootPtr, outPtr, laneN, repeatTime);
 }
 
-// ─── Phase 1 CopyOut：cacheBuf[localRoot] → workspace（DESIGN-BRANCH-1.md §5.4 三路径）───
+// ─── Phase 1 CopyOut：cacheBuf[localRoot] → workspace（group 分支实现约定 5.4 三路径）───
 template <typename D_T>
 __aicore__ inline void INTrainingUpdateGradGammaBetaGroupKernel<D_T>::CopyOutWorkspace(int64_t rChunkIdx,
                                                                                        int64_t chunkOutOff,

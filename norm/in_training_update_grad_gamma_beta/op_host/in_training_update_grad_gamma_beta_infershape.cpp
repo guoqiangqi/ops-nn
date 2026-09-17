@@ -12,27 +12,29 @@
  * =============================================================================
  * op/op_host/in_training_update_grad_gamma_beta_infershape.cpp
  * =============================================================================
- * Role: Shape inference function for the INTrainingUpdateGradGammaBeta operator.
- *        Registers a shape inference callback via IMPL_OP_INFERSHAPE(INTrainingUpdateGradGammaBeta).
- *        This tells the CANN framework how to deduce the output shape from the
- *        input shapes BEFORE kernel execution (needed for memory allocation).
+ * Role: Shape / dtype inference functions for the INTrainingUpdateGradGammaBeta
+ *        operator.  Registers both callbacks via
+ *        IMPL_OP_INFERSHAPE(INTrainingUpdateGradGammaBeta).InferShape(...).InferDataType(...).
+ *        This tells the CANN framework how to deduce the output shape and dtype
+ *        from the inputs BEFORE kernel execution (needed for memory allocation).
  *
  * Contents:
  *   - InferShapeForINTrainingUpdateGradGammaBeta(): single-source derivation
  *     pd_gamma = res_gamma.shape with dim0 set to 1; pd_beta = pd_gamma.
+ *   - InferDataTypeForINTrainingUpdateGradGammaBeta(): outputs pass through the
+ *     (shared) input dtype; mismatched input dtypes and declared-but-wrong
+ *     output dtypes are rejected.
  *   - IMPL_OP_INFERSHAPE(INTrainingUpdateGradGammaBeta).InferShape(...): registers the callback.
  *
- * Source of truth (design/InferShapeDtype.md, canndev authoritative semantics,
- * REQUIREMENTS §5.7 op_proto/runtime/intraining_ops.cc:36-56):
- *   - pd_gamma.shape = res_gamma.shape 且 dim0 置 1（axis=0 + keepdims 固定语义，
- *     spec reduction.axis_source: fixed / fixed_value: 0；known-rank 且 rank >= 1
- *     时仅 SetDim(0, 1)，其余维原样拷贝，含 -1 动态维与 0 维）。
+ * Derivation contract (self-contained declaration of this operator):
+ *   - pd_gamma.shape = res_gamma.shape 且 dim0 置 1（axis=0 + keepdims 固定语义；
+ *     known-rank 且 rank >= 1 时仅 SetDim(0, 1)，其余维原样拷贝，含 -1 动态维与 0 维）。
  *   - pd_beta.shape = pd_gamma.shape（单源推导：只读 res_gamma；res_beta 的同形性
- *     是 tiling 前置校验（HostTiling.md §3.2 step 5，违约报 shape_mismatch），
- *     不在本推导内拒绝——与 canndev 权威实现一致）。
+ *     是 tiling 前置校验（host tiling 实现约定 3.2 step 5，违约报 shape_mismatch），
+ *     不在本推导内拒绝）。
  *   - unknown-rank 输入原样透传（IsUnknownRank 为真时不执行 SetDim(0, 1)）。
  *
- * Graph-mode parameter checks (STATE Flow-B Task 34, GEIR L2 gate):
+ * Graph-mode parameter checks (GEIR L2 gate):
  *   GE graph compilation does not validate the caller-declared port
  *   descriptors against the operator contract by itself (NeedCheckSupportFlag
  *   is false and the deployed binary formatMode is static_nd_agnostic, so the
@@ -49,8 +51,8 @@
  *   pre-populated output-shape storage must equal the derived shape (input
  *   shape with dim0 -> 1).  The CANN 9.2.0 V2 TTK-GEIR path initialises the
  *   storage empty (declared shapes erased before any callback), so EX-S5/S6
- *   style violations are un-rejectable there — they sit on the GEIR NA ledger
- *   (see tests/geir/not_applicable.csv); the aclnn path rejects them at the
+ *   style violations are un-rejectable on that path (documented here as a
+ *   known GEIR-path limitation); the aclnn path rejects them at the
  *   tiling output-shape contract step (ValidateInputs step 7).
  *
  * Operator name variants:
@@ -140,10 +142,10 @@ bool InputFormatAllowed(const gert::InferShapeContext* context, const size_t ind
 
 // [Graph-mode check helper] A caller-declared output port is "fully
 // concretely declared" when it carries a non-empty shape with no unknown
-// (-1) dims.  NOTE (Task 34, 2026-09-10): in the CANN 9.2.0 V2 callback the
+// (-1) dims.  NOTE (2026-09-10): in the CANN 9.2.0 V2 callback the
 // TTK-GEIR path initialises the output-shape storage EMPTY at callback time,
 // so this check is a no-op there (EX-S5/S6 declared-shape violations are
-// GEIR-inapplicable and sit on the NA ledger); it is contract defense for
+// GEIR-inapplicable); it is contract defense for
 // any graph builder that DOES pre-populate declared output shapes.
 bool IsFullyConcretelyDeclared(const gert::Shape* shape)
 {
@@ -160,9 +162,12 @@ bool IsFullyConcretelyDeclared(const gert::Shape* shape)
 
 // Graph-mode output-format mirror check: the OpDef declares every output
 // format column as a mirror of the input columns, so an output descriptor the
-// graph builder has explicitly typed with a non-ND origin format must match
-// the (shared) input origin format.  ND is skipped: it is the "untyped/any
-// dense view" alias the aclnn executor normalises to, not a declaration.
+// graph builder has explicitly typed with a valid non-ND origin format must
+// match the (shared) input origin format.  ND is skipped: it is the
+// "untyped/any dense view" alias the aclnn executor normalises to, not a
+// declaration.  A descriptor whose origin format is outside the ge::Format
+// value domain (e.g. the unset sentinel a context builder leaves when the
+// port was never typed) is not an explicit declaration either — skip.
 bool OutputFormatMirrorsInput(const gert::InferShapeContext* context, const size_t index,
                               const ge::Format inputOriginFormat)
 {
@@ -171,6 +176,9 @@ bool OutputFormatMirrorsInput(const gert::InferShapeContext* context, const size
         return true;
     }
     const ge::Format outputOriginFormat = desc->GetOriginFormat();
+    if (outputOriginFormat < ge::FORMAT_NCHW || outputOriginFormat >= ge::FORMAT_END) {
+        return true;
+    }
     if (outputOriginFormat == ge::FORMAT_ND) {
         return true;
     }
@@ -190,7 +198,7 @@ bool OutputFormatMirrorsInput(const gert::InferShapeContext* context, const size
  *   pointers, an input origin format outside the public contract, or a
  *   concretely declared output shape that differs from the derived shape
  *   (shape-contract violations between inputs are still rejected by the
- *   tiling entry validation, not by this derivation — canndev authoritative
+ *   tiling entry validation, not by this derivation — 上游 authoritative
  *   behavior).
  *
  * Design:
@@ -198,7 +206,7 @@ bool OutputFormatMirrorsInput(const gert::InferShapeContext* context, const size
  *   pd_beta.  pd_gamma copies res_gamma's shape with dim0 set to 1 (axis=0 +
  *   keepdims fixed semantics); pd_beta copies pd_gamma exactly.  UNKNOWN_RANK
  *   on res_gamma propagates to both outputs untouched.  res_beta's same-shape
- *   constraint is enforced upstream (tiling §3.2), not here.
+ *   constraint is enforced upstream (tiling 3.2), not here.
  */
 static ge::graphStatus InferShapeForINTrainingUpdateGradGammaBeta(gert::InferShapeContext* context)
 {
@@ -222,7 +230,7 @@ static ge::graphStatus InferShapeForINTrainingUpdateGradGammaBeta(gert::InferSha
     }
 
     // [Graph-mode check] Both inputs must share one origin format (TUPLE_REDUCE
-    // same-format contract; HostTiling.md §3.2 checks the same on the storage
+    // same-format contract; host tiling 实现约定 3.2 checks the same on the storage
     // formats, which GE has already normalised to ND by tiling time — the
     // origin formats here are still the caller-declared values).
     const gert::CompileTimeTensorDesc* gammaDesc = context->GetInputDesc(0);
@@ -255,7 +263,7 @@ static ge::graphStatus InferShapeForINTrainingUpdateGradGammaBeta(gert::InferSha
     // [Graph-mode check] Caller-declared output-shape contract (opportunistic
     // defense).  A concretely pre-populated output storage must equal the
     // derived shape (input with dim0 -> 1).  CANN 9.2.0 V2 TTK-GEIR leaves the
-    // storage empty (check skips; EX-S5/S6 un-rejectable there → NA ledger);
+    // storage empty (check skips; EX-S5/S6 un-rejectable on that path);
     // graph builders that do pre-populate are validated here.
     if (!IsUnknownRank(inShape) && inShape->GetDimNum() >= 1) {
         gert::Shape expected = *inShape;
@@ -282,11 +290,56 @@ static ge::graphStatus InferShapeForINTrainingUpdateGradGammaBeta(gert::InferSha
 }
 
 /**
- * IMPL_OP_INFERSHAPE(INTrainingUpdateGradGammaBeta).InferShape(InferShapeForINTrainingUpdateGradGammaBeta):
- *   Registers the shape inference function at static init time.  When the
- *   framework needs to determine the output shape of an INTrainingUpdateGradGammaBeta node, it
- *   calls InferShapeForINTrainingUpdateGradGammaBeta.
+ * InferDataTypeForINTrainingUpdateGradGammaBeta: GE data-type inference callback.
+ *
+ * Derivation: pd_gamma.dtype = res_gamma.dtype; pd_beta.dtype = res_beta.dtype
+ * (dtype promotion: same_as_first_input — no cast).  The contract restricts
+ * all four ports to fp32, so in practice this is a pure fp32 pass-through.
+ *
+ * Pre-check (not a derivation branch): both inputs must share one dtype; a
+ * mismatched pair is rejected without touching the output descriptors.  An
+ * output descriptor the graph builder has explicitly typed (value other than
+ * DT_UNDEFINED) must agree with the derived dtype; a declared-but-wrong
+ * output dtype (e.g. DT_BF16 where DT_FLOAT is derived) fails the derivation,
+ * so graphs that declare illegal output dtypes are rejected at compile time
+ * instead of silently allocating wrongly-typed outputs.
  */
-IMPL_OP_INFERSHAPE(INTrainingUpdateGradGammaBeta).InferShape(InferShapeForINTrainingUpdateGradGammaBeta);
+static ge::graphStatus InferDataTypeForINTrainingUpdateGradGammaBeta(gert::InferDataTypeContext* context)
+{
+    const ge::DataType resGammaDataType = context->GetInputDataType(0);
+    const ge::DataType resBetaDataType = context->GetInputDataType(1);
+
+    if (resGammaDataType != resBetaDataType) {
+        return ge::GRAPH_FAILED;
+    }
+
+    const ge::DataType derivedOutputDataTypes[2] = {resGammaDataType, resBetaDataType};
+
+    for (size_t i = 0; i < 2; ++i) {
+        const ge::DataType declaredDataType = context->GetOutputDataType(i);
+        // Only a VALID explicitly-declared dtype (inside the ge::DataType domain,
+        // not DT_UNDEFINED and not the DT_MAX "unset" sentinel some context
+        // builders initialise storage with) is treated as a declaration.
+        if (declaredDataType != ge::DT_UNDEFINED && declaredDataType < ge::DT_MAX &&
+            declaredDataType != derivedOutputDataTypes[i]) {
+            return ge::GRAPH_FAILED;
+        }
+    }
+
+    for (size_t i = 0; i < 2; ++i) {
+        context->SetOutputDataType(i, derivedOutputDataTypes[i]);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+/**
+ * IMPL_OP_INFERSHAPE(INTrainingUpdateGradGammaBeta).InferShape(...).InferDataType(...):
+ *   Registers the shape and dtype inference callbacks at static init time.
+ *   When the framework needs the output shape/dtype of an
+ *   INTrainingUpdateGradGammaBeta node, it calls the registered callbacks.
+ */
+IMPL_OP_INFERSHAPE(INTrainingUpdateGradGammaBeta)
+    .InferShape(InferShapeForINTrainingUpdateGradGammaBeta)
+    .InferDataType(InferDataTypeForINTrainingUpdateGradGammaBeta);
 
 } // namespace ops

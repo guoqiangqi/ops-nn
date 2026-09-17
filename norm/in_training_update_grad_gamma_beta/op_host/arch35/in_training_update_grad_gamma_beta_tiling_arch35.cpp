@@ -16,29 +16,28 @@
  *       (Reduction 范式 · Tuple Reduce 变体, N_REDUCES = 2:
  *        0 = res_gamma→pd_gamma, 1 = res_beta→pd_beta) on arch35 (Ascend 950).
  *
- * SOURCE OF TRUTH (transcribed formula-for-formula; constants never from
- * memory):
- *   - design/HostTiling.md §3.1 platform gate / §3.2 异常值校验 (order:
- *     null → dtype → format → rank → shape 一致性 → 负维) / §3.4 空 tensor
- *     短路 (EMPTY_A > EMPTY_R, 合轴之前) / §3.5 合轴四步 / §4.1–§4.3 UB 三步
- *     切分 / §4.5 EMPTY_R 切分 / §5.1–§5.3 多核切分 / §6.1–§6.4 group 判定与
- *     workspace / §7 填 TilingData + SetTilingKey/SetBlockDim / §8 注册 / §9
+ * 实现口径（本文件自洽声明，公式逐条内联；常量不凭记忆）：
+ *   - host tiling 实现约定 3.1 platform gate / 3.2 异常值校验 (order:
+ *     null → dtype → format → rank → shape 一致性 → 负维) / 3.4 空 tensor
+ *     短路 (EMPTY_A > EMPTY_R, 合轴之前) / 3.5 合轴四步 / 4.1–4.3 UB 三步
+ *     切分 / 4.5 EMPTY_R 切分 / 5.1–5.3 多核切分 / 6.1–6.4 group 判定与
+ *     workspace / 7 填 TilingData + SetTilingKey/SetBlockDim / 8 注册 / 9
  *     整体结构
- *   - design/TilingData.md §1 (struct 布局) / design/TilingKey.md §1 (TPL 双
+ *   - tiling data 结构定义 1 (struct 布局) / tiling key 编码定义 1 (TPL 双
  *     bool 轴位编码: GET_TPL_TILING_KEY(v_isGroup, v_isEmpty) =
  *     v_isGroup | (v_isEmpty << 1), key 集 {0,1,2})
- *   - design/BranchRoute.md §2 (判定顺序: 契约校验 → 空 tensor →
- *     ShouldUseGroup 单值布尔二分) / design/branches/DESIGN-BRANCH-{0,1,2}.md
- *     §2「具体切分计算」(branch constants 与公式)
+ *   - 分支路由判定 2 (判定顺序: 契约校验 → 空 tensor →
+ *     ShouldUseGroup 单值布尔二分) / 各分支实现约定
+ *     2「具体切分计算」(branch constants 与公式)
  *
- * Tuple Reduce 落实 (HostTiling.md §4.6): 两路归约共用同一份 TilingData /
- * UB 切分 / workspace —— 切分只用 res_gamma 的 shape (res_beta 同形由 §3.2
+ * Tuple Reduce 落实 (host tiling 实现约定 4.6): 两路归约共用同一份 TilingData /
+ * UB 切分 / workspace —— 切分只用 res_gamma 的 shape (res_beta 同形由 3.2
  * 前置校验保证), 禁止在任何预算或切分公式中乘 N_REDUCES。
  * =============================================================================
  */
 
 #include "../../op_kernel/arch35/in_training_update_grad_gamma_beta_tiling_data.h"
-// TPL 双 bool 轴声明 + GET_TPL_TILING_KEY 位编码 (design/TilingKey.md §1)
+// TPL 双 bool 轴声明 + GET_TPL_TILING_KEY 位编码 (tiling key 编码定义 1)
 #include "ascendc/host_api/tiling/template_argument.h"
 
 #include "exe_graph/runtime/tiling_context.h"     // gert::TilingContext
@@ -61,7 +60,7 @@
 namespace optiling {
 
 // ---------------------------------------------------------------------------
-// TPL 双 bool 轴（design/TilingKey.md §1 原文）: isGroup(bit0) / isEmptyTensor(bit1)。
+// TPL 双 bool 轴（tiling key 编码定义 1 原文）: isGroup(bit0) / isEmptyTensor(bit1)。
 // GET_TPL_TILING_KEY(v_isGroup, v_isEmpty) = v_isGroup | (v_isEmpty << 1)，
 // key 集 {0,1,2}（base×1 + group×1 + empty×1；key=3 设计性空位不实例化）。
 // host 侧仅用于 tilingKey 位编码（kernel 侧 TPL 实例化由 kernel 实现阶段落地）。
@@ -84,7 +83,7 @@ namespace {
 constexpr const char* kOpTypeStr = "INTrainingUpdateGradGammaBeta";
 
 // ---------------------------------------------------------------------------
-// 本地对齐助手（HostTiling.md 量纲口径：字节 / 元素统一，无 bits 混算）
+// 本地对齐助手（host tiling 实现约定 量纲口径：字节 / 元素统一，无 bits 混算）
 // ---------------------------------------------------------------------------
 inline int64_t CeilDiv(int64_t a, int64_t b) { return (a + b - 1) / b; }
 
@@ -114,24 +113,24 @@ inline std::string ShapeToString(const std::vector<int64_t>& shape)
 }
 
 // ---------------------------------------------------------------------------
-// Tiling 中间上下文（HostTiling.md 各步骤的载体）
+// Tiling 中间上下文（host tiling 实现约定 各步骤的载体）
 // ---------------------------------------------------------------------------
 struct INTrainingUpdateGradGammaBetaCtx {
-    // §3.1 平台参数（全部经接口获取，严禁写死）
+    // 3.1 平台参数（全部经接口获取，严禁写死）
     int64_t coreNum = 0;       // GetCoreNumAiv()，核数
     int64_t ubSize = 0;        // GetCoreMemSize(UB)，字节
     int64_t blockSize = 0;     // Ops::Base::GetUbBlockSize()，字节（典型 32）
     int64_t cacheLineSize = 0; // Ops::Base::GetCacheLineSize()，字节（典型 256）
     int64_t vectorSize = 0;    // Ops::Base::GetVRegSize()，字节（典型 256）
 
-    // §3.2 输入（res_gamma 原始 storage shape；Tuple Reduce 只看这一路）
+    // 3.2 输入（res_gamma 原始 storage shape；Tuple Reduce 只看这一路）
     std::vector<int64_t> xShape;
 
-    // §3.5 合轴四步产出（A 起头严格交替：i 偶→A、i 奇→R）
+    // 3.5 合轴四步产出（A 起头严格交替：i 偶→A、i 奇→R）
     int32_t axisNum = 0;
     int64_t axisShape[MAX_PATTERN_RANK] = {1, 1, 1};
 
-    // §4 UB 切分
+    // 4 UB 切分
     int32_t aSplitIdx = 0;
     int32_t rSplitIdx = 0;
     int64_t aUbFactor = 0;       // 元素数
@@ -140,7 +139,7 @@ struct INTrainingUpdateGradGammaBetaCtx {
     int64_t innerAProdAlign = 1; // 元素数（padded）
     int64_t innerRProdAlign = 1; // 元素数（padded）
 
-    // §5 多核切分
+    // 5 多核切分
     int64_t aLoopCntTotal = 0;
     int64_t aSplitChunkCnt = 0;
     int64_t aBigCoreLoopCnt = 0;
@@ -149,21 +148,21 @@ struct INTrainingUpdateGradGammaBetaCtx {
     int32_t usedCoreNum = 0; // 核数
     int64_t rLoopCntTotal = 0;
 
-    // §6 group
+    // 6 group
     bool isGroup = false;
     int64_t rGroupCnt = 0;
 
-    // §7 buffer 字节数
+    // 7 buffer 字节数
     int64_t preBufSize = 0;
     int64_t postBufSize = 0;
     int64_t cacheBufUbSize = 16 * 1024; // 恒定 16KB（二分缓存树专用）
 
-    // §3.4/§4.5 empty 通路
+    // 3.4/4.5 empty 通路
     int64_t aTotalEmpty = 0; // ∏(非归约维)，EMPTY_R 用
 };
 
 // ---------------------------------------------------------------------------
-// §3.1 硬件参数获取（5 参数全走 platform 接口、逐个非 0 校验，严禁写死）
+// 3.1 硬件参数获取（5 参数全走 platform 接口、逐个非 0 校验，严禁写死）
 // ---------------------------------------------------------------------------
 ge::graphStatus GetPlatformInfo(gert::TilingContext* context, INTrainingUpdateGradGammaBetaCtx& ctx)
 {
@@ -190,7 +189,7 @@ ge::graphStatus GetPlatformInfo(gert::TilingContext* context, INTrainingUpdateGr
 }
 
 // ---------------------------------------------------------------------------
-// §3.2 异常值校验（TilingFunc 入口硬门禁；顺序不可换：
+// 3.2 异常值校验（TilingFunc 入口硬门禁；顺序不可换：
 // null → dtype → format → 维度 → attr(N/A) → shape 一致性 → 负维防御）
 // ---------------------------------------------------------------------------
 ge::graphStatus ValidateInputs(gert::TilingContext* context, INTrainingUpdateGradGammaBetaCtx& ctx)
@@ -214,7 +213,7 @@ ge::graphStatus ValidateInputs(gert::TilingContext* context, INTrainingUpdateGra
     }
 
     // ── 2) format：四公有格式 + ND 稠密别名 + 两输入一致（不一致 → shape_mismatch）──
-    // 公开契约格式（NCHW/NHWC/NCDHW/NDHWC，Interface.md「数据 Format 支持」）在 GE/GEIR
+    // 公开契约格式（NCHW/NHWC/NCDHW/NDHWC，公开接口契约「数据 Format 支持」）在 GE/GEIR
     // 图通路直达本层，照旧严格校验。FORMAT_ND 为 aclnn individual-executor 通路的补列
     // （非新增公开契约语义）：AscendC kernel 构建对全部 IO 硬编码 format_match_mode=
     // FormatAgnostic（CANN ascendc_bin_param_build.py）→ 部署 binary_info_config.json
@@ -227,8 +226,8 @@ ge::graphStatus ValidateInputs(gert::TilingContext* context, INTrainingUpdateGra
     // ops-info 均含 ND。ND 列语义 = 稠密线性视图别名（本算子沿 dim0 归约、kernel 不
     // 区分 format，四公有格式稠密张量与 ND 布局逐元素一致）；API 级公开契约仍由
     // aclnn wrapper 支持列表把关（L2 负向套件 format 拒绝用例为 FRACTAL_NZ，不受影响）。
-    // 注：TilingUT TEC-05（RejectUnsupportedFormat，喂 ND 期望拒绝）锚定的旧假设与本
-    // 运行时现实冲突，需随设计修订更新（改锚 FRACTAL_NZ/私有格式拒绝）。
+    // 注：仓内 TilingUT 的 RejectUnsupportedFormat 用例锚定 FRACTAL_NZ/私有格式拒绝
+    // （ND 为 aclnn 通路补列，属合法输入，不作为拒绝用例）。
     const std::set<ge::Format> supportedFmts = {ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_NCDHW, ge::FORMAT_NDHWC,
                                                 ge::FORMAT_ND};
     ge::Format gammaFmt = context->GetInputDesc(0)->GetStorageFormat();
@@ -273,13 +272,13 @@ ge::graphStatus ValidateInputs(gert::TilingContext* context, INTrainingUpdateGra
         ctx.xShape.push_back(gammaS.GetDim(i));
     }
 
-    // ── 7) 输出 shape 契约（shape_mismatch；Interface.md 约束 R5 /
-    //     InferShapeDtype.md 推导总则）：pd_gamma.shape == res_gamma.shape 且 dim0 置 1
+    // ── 7) 输出 shape 契约（shape_mismatch；输出 shape 推导总则）：pd_gamma.shape ==
+    //     res_gamma.shape 且 dim0 置 1
     //     （axis=0 + keepdims 固定语义），pd_beta.shape == pd_gamma.shape。
     //     aclnn individual-executor 通路输出 tensor 由调用方提供，executor 不校验输出
     //     desc 与推导 shape 的一致性（实测：错形输出 buffer 一路放行到 kernel），本层是
     //     唯一拦截点——不校验则 kernel 按推导 shape 写出，调用方 buffer 小于推导 shape
-    //     时越界写（L2 负向 EX-S5/S6 场景，Validation.md #26–#27）。输出 shape 指针为
+    //     时越界写（L2 负向 EX-S5/S6 场景）。输出 shape 指针为
     //     null 的通路（未实例化输出）无法校验，跳过不视为违约。
     for (size_t outIdx = 0; outIdx < 2; ++outIdx) {
         auto outShapePtr = context->GetOutputShape(outIdx); // 0=pd_gamma, 1=pd_beta
@@ -304,7 +303,7 @@ ge::graphStatus ValidateInputs(gert::TilingContext* context, INTrainingUpdateGra
         }
     }
 
-    // INFO 日志：打印每个输入的 shape / dtype / format（范式 §3.1 约束；origin+storage 双
+    // INFO 日志：打印每个输入的 shape / dtype / format（范式 3.1 约束；origin+storage 双
     // 格式均记录——aclnn 通路 origin/storage 均被归一化为 ND，GE/GEIR 通路保持公有格式）
     OP_LOGI(context, "inputs: res_gamma shape=%s dtype=float32 format=%s (origin=%s); res_beta same-shape-same-format",
             ShapeToString(ctx.xShape).c_str(), ge::TypeUtils::FormatToSerialString(gammaFmt).c_str(),
@@ -313,7 +312,7 @@ ge::graphStatus ValidateInputs(gert::TilingContext* context, INTrainingUpdateGra
 }
 
 // ---------------------------------------------------------------------------
-// §3.4 空 tensor 分类（合轴四步之前；优先级 EMPTY_A > EMPTY_R）
+// 3.4 空 tensor 分类（合轴四步之前；优先级 EMPTY_A > EMPTY_R）
 // ---------------------------------------------------------------------------
 enum class EmptyKind { NONE, EMPTY_A, EMPTY_R };
 
@@ -332,7 +331,7 @@ EmptyKind ClassifyEmptyTensor(const std::vector<int64_t>& shape)
 }
 
 // ---------------------------------------------------------------------------
-// §3.5 合轴四步（顺序不可换：去 1 轴 → 合轴 → 补 leading A → 补 R 增广）
+// 3.5 合轴四步（顺序不可换：去 1 轴 → 合轴 → 补 leading A → 补 R 增广）
 // 载体：带类型轴列表（size + isR）；dim0 → R，dim1..rank-1 → A（axis=0 固定语义）
 // ---------------------------------------------------------------------------
 struct FuseAxisDesc {
@@ -399,7 +398,7 @@ void PadRIfPureA(std::vector<FuseAxisDesc>& axes)
 }
 
 // ---------------------------------------------------------------------------
-// §4.1 Step 1 ComputeAUbFactor：联合爬坡定 aSplitIdx / aUbFactor / innerAProdAlign
+// 4.1 Step 1 ComputeAUbFactor：联合爬坡定 aSplitIdx / aUbFactor / innerAProdAlign
 // A、R 轴一起从最内轴向外爬坡，目标上界 cachelineTmp（一个 cache line 的
 // 元素数）；R 轴参与 product 累乘但不进 innerAProdAlign。终止条件用 `>`
 // 而非 `>=`（tail-A 下当 CeilAlign(LastA) == cachelineTmp 时仍吸入 LastA，
@@ -448,7 +447,7 @@ void ComputeAUbFactor(INTrainingUpdateGradGammaBetaCtx& ctx)
 }
 
 // ---------------------------------------------------------------------------
-// §4.2 Step 2 ComputeRUbFactor：UB 预算反解 r_i_max + R 端 Climb
+// 4.2 Step 2 ComputeRUbFactor：UB 预算反解 r_i_max + R 端 Climb
 // 先算 postBufSize，再用 UB 预算反解每核单 chunk 的 R 元素上限 r_i_max，
 // R 端从最内 R 轴向外爬坡（本算子 rseg=1 恒单根 R 轴）。
 // ---------------------------------------------------------------------------
@@ -463,7 +462,7 @@ ge::graphStatus ComputeRUbFactor(gert::TilingContext* context, INTrainingUpdateG
     // 1) postBufSize：post 阶段单份字节（1D，必须 blockSize 对齐）
     ctx.postBufSize = CeilAlign(aUnit * maxDtypeSize, ctx.blockSize);
 
-    // 2) UB 预算反解 r_i_max（P_pre=1、P_pre_ext=1、P_post=1，§1 表代入）
+    // 2) UB 预算反解 r_i_max（P_pre=1、P_pre_ext=1、P_post=1，1 表代入）
     const int64_t aOnlyBytes = 1 * ctx.postBufSize;                   // P_post × postBufSize
     const int64_t bytesPerRElem = (1 + 1) * aUnit * maxDtypeSize;     // (P_pre+P_pre_ext) × aUnit × maxDtypeSize
     const int64_t rImax = (ubAvailable - aOnlyBytes) / bytesPerRElem; // 向下取整
@@ -512,7 +511,7 @@ ge::graphStatus ComputeRUbFactor(gert::TilingContext* context, INTrainingUpdateG
 }
 
 // ---------------------------------------------------------------------------
-// §4.3 Step 3 ExpandAIfRFullyLoaded：所有 R 全驻后扩 A
+// 4.3 Step 3 ExpandAIfRFullyLoaded：所有 R 全驻后扩 A
 // 若 rUbFactor == axisShape[rSplitIdx] 且 rSplitIdx 已在最外 R（本算子 rseg=1，
 // 即 R 单轴全载），用剩余 UB 反解更大的 aUnitMax 回头扩 A（重做 A 端爬坡，
 // 只爬 A 轴）。
@@ -564,7 +563,7 @@ void ExpandAIfRFullyLoaded(INTrainingUpdateGradGammaBetaCtx& ctx)
             ctx.aSplitIdx = idx;
             ctx.aUbFactor = std::min(aUnitMax / product, ctx.axisShape[idx]);
         }
-        // 重算 innerAProdAlign（同 §4.1 (4)）
+        // 重算 innerAProdAlign（同 4.1 (4)）
         ctx.innerAProdAlign = 1;
         for (int32_t k = ctx.aSplitIdx + 2; k < ctx.axisNum; k += 2) {
             ctx.innerAProdAlign *= (k == ctx.axisNum - 1 && ctx.axisNum % 2 == 1) ?
@@ -577,7 +576,7 @@ void ExpandAIfRFullyLoaded(INTrainingUpdateGradGammaBetaCtx& ctx)
 }
 
 // ---------------------------------------------------------------------------
-// §4.5 EMPTY_R UB 切分（empty 模板专用，按 a 元素数切）
+// 4.5 EMPTY_R UB 切分（empty 模板专用，按 a 元素数切）
 // aUbFactor 4 约束取 min（P_post(empty) = 1）；EMPTY_A 无 UB 切分（零计算零 IO）。
 // ---------------------------------------------------------------------------
 void ComputeEmptyRTiling(INTrainingUpdateGradGammaBetaCtx& ctx)
@@ -603,7 +602,7 @@ void ComputeEmptyRTiling(INTrainingUpdateGradGammaBetaCtx& ctx)
 }
 
 // ---------------------------------------------------------------------------
-// §5.1 ComputeFusedALoopSplit：外层 A loop 扁平 + 大小核均衡
+// 5.1 ComputeFusedALoopSplit：外层 A loop 扁平 + 大小核均衡
 // 切分点左侧轴 + 切分轴 .o → 循环；切分轴 .i + 右侧轴 → 驻 UB。
 // ---------------------------------------------------------------------------
 void ComputeFusedALoopSplit(INTrainingUpdateGradGammaBetaCtx& ctx)
@@ -628,7 +627,7 @@ void ComputeFusedALoopSplit(INTrainingUpdateGradGammaBetaCtx& ctx)
 }
 
 // ---------------------------------------------------------------------------
-// §5.2 ComputeRLoopCnt：R 外层循环总数
+// 5.2 ComputeRLoopCnt：R 外层循环总数
 // ---------------------------------------------------------------------------
 void ComputeRLoopCnt(INTrainingUpdateGradGammaBetaCtx& ctx)
 {
@@ -640,7 +639,7 @@ void ComputeRLoopCnt(INTrainingUpdateGradGammaBetaCtx& ctx)
 }
 
 // ---------------------------------------------------------------------------
-// §5.3 EMPTY_R 多核切分（大小核均衡，按 a 元素数切）
+// 5.3 EMPTY_R 多核切分（大小核均衡，按 a 元素数切）
 // ---------------------------------------------------------------------------
 void ComputeEmptyRMultiCore(INTrainingUpdateGradGammaBetaCtx& ctx)
 {
@@ -654,7 +653,7 @@ void ComputeEmptyRMultiCore(INTrainingUpdateGradGammaBetaCtx& ctx)
 }
 
 // ---------------------------------------------------------------------------
-// §6.1 Group 触发判定 ShouldUseGroup
+// 6.1 Group 触发判定 ShouldUseGroup
 // 阈值取 coreNum/2：A×R 2D 分核时 A 切片不可再分（UB 切分后最小调度单元），
 // aOuter > coreNum/2 时即使 rGroupCnt=2 也会 usedCoreNum > coreNum → SyncAll 挂死
 // ---------------------------------------------------------------------------
@@ -671,7 +670,7 @@ bool ShouldUseGroup(const INTrainingUpdateGradGammaBetaCtx& ctx)
 }
 
 // ---------------------------------------------------------------------------
-// §6.2 ComputeGroupSplit：A×R 2D 分核
+// 6.2 ComputeGroupSplit：A×R 2D 分核
 // ---------------------------------------------------------------------------
 void ComputeGroupSplit(INTrainingUpdateGradGammaBetaCtx& ctx)
 {
@@ -696,7 +695,7 @@ void ComputeGroupSplit(INTrainingUpdateGradGammaBetaCtx& ctx)
 }
 
 // ---------------------------------------------------------------------------
-// §6.4 Workspace 分配（SetWorkspaceSize）
+// 6.4 Workspace 分配（SetWorkspaceSize）
 // base/empty：ws[0] = sysWorkspaceSize（无用户 workspace，必须显式设置）；
 // group：ws[0] = sysWorkspaceSize + rGroupCnt × aTotal × sizeof(fp32)，
 //        布局 [rGroupCnt, aTotal] fp32 dense 行优先（Tuple Reduce 复用，禁止 ×2）
@@ -724,8 +723,8 @@ ge::graphStatus SetWorkspaceSize(gert::TilingContext* context, const INTrainingU
 }
 
 // ---------------------------------------------------------------------------
-// §7.2 FillAndLogTilingData（base / group，Generic struct 全字段 + OP_LOGI 全量打印）
-// axisStride：row-major dense（§3.5）：axisStride[i] = ∏_{j>i} axisShape[j]
+// 7.2 FillAndLogTilingData（base / group，Generic struct 全字段 + OP_LOGI 全量打印）
+// axisStride：row-major dense（3.5）：axisStride[i] = ∏_{j>i} axisShape[j]
 // ---------------------------------------------------------------------------
 ge::graphStatus FillAndLogTilingData(gert::TilingContext* context, const INTrainingUpdateGradGammaBetaCtx& ctx)
 {
@@ -736,7 +735,7 @@ ge::graphStatus FillAndLogTilingData(gert::TilingContext* context, const INTrain
                 OP_LOGE(context, "Memset tilingdata error"), return ge::GRAPH_FAILED);
 
     int64_t axisStride[MAX_PATTERN_RANK] = {0};
-    for (int32_t i = 0; i < ctx.axisNum; ++i) { // row-major dense（§3.5）
+    for (int32_t i = 0; i < ctx.axisNum; ++i) { // row-major dense（3.5）
         int64_t prod = 1;
         for (int32_t j = i + 1; j < ctx.axisNum; ++j) {
             prod *= ctx.axisShape[j];
@@ -771,7 +770,7 @@ ge::graphStatus FillAndLogTilingData(gert::TilingContext* context, const INTrain
     td->postBufSize = ctx.postBufSize;
     td->cacheBufUbSize = 16 * 1024;
     // ─── group 模板 ───
-    td->rGroupCnt = ctx.rGroupCnt; // base 不读（TilingData.md §2.1）
+    td->rGroupCnt = ctx.rGroupCnt; // base 不读（tiling data 结构定义 2.1）
 
     // OP_LOGI 全量打印（TilingData 每字段必须打印；数组拼接为字符串）
     OP_LOGI(context, "INTrainingUpdateGradGammaBeta tiling: axisNum=%d usedCoreNum=%d isGroup=%d", td->axisNum,
@@ -808,7 +807,7 @@ ge::graphStatus FillAndLogTilingData(gert::TilingContext* context, const INTrain
 }
 
 // ---------------------------------------------------------------------------
-// §7.3 FillEmptyTilingData（独立 struct，EMPTY_A / EMPTY_R 共用）
+// 7.3 FillEmptyTilingData（独立 struct，EMPTY_A / EMPTY_R 共用）
 // EMPTY_A：usedCoreNum=0 + 其余字段全 0（memset 兜底）+ SetBlockDim(1)
 // ---------------------------------------------------------------------------
 ge::graphStatus FillEmptyTilingData(gert::TilingContext* context, const INTrainingUpdateGradGammaBetaCtx& ctx)
@@ -839,7 +838,7 @@ ge::graphStatus FillEmptyTilingData(gert::TilingContext* context, const INTraini
 } // anonymous namespace
 
 // ---------------------------------------------------------------------------
-// §9 Tiling 整体结构：契约校验 → 空 tensor 短路 → 合轴四步 → UB 三步切分 →
+// 9 Tiling 整体结构：契约校验 → 空 tensor 短路 → 合轴四步 → UB 三步切分 →
 // 多核切分 → ShouldUseGroup 二分 → 填 TilingData → SetTilingKey/SetBlockDim/
 // SetWorkspaceSize（顺序不可换，前步通过才进后步）
 // ---------------------------------------------------------------------------
@@ -852,16 +851,16 @@ ge::graphStatus INTrainingUpdateGradGammaBetaTilingFunc(gert::TilingContext* con
 
     INTrainingUpdateGradGammaBetaCtx ctx;
 
-    // ── §3.1 平台参数（5 参数 + 逐个非 0 校验）──
+    // ── 3.1 平台参数（5 参数 + 逐个非 0 校验）──
     OP_CHECK_IF(GetPlatformInfo(context, ctx) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo failed"),
                 return ge::GRAPH_FAILED);
 
-    // ── §3.2 契约校验（null → dtype → format → rank → shape 一致性 → 负维；
+    // ── 3.2 契约校验（null → dtype → format → rank → shape 一致性 → 负维；
     //    任一失败 OP_LOGE_FOR_INVALID_*_WITH_REASON + GRAPH_FAILED，不进任何 tilingKey 分支）──
     OP_CHECK_IF(ValidateInputs(context, ctx) != ge::GRAPH_SUCCESS, OP_LOGE(context, "ValidateInputs failed"),
                 return ge::GRAPH_FAILED);
 
-    // ===== §3.4 空 tensor 短路（合轴之前）=====
+    // ===== 3.4 空 tensor 短路（合轴之前）=====
     const EmptyKind emptyKind = ClassifyEmptyTensor(ctx.xShape);
     if (emptyKind != EmptyKind::NONE) {
         if (emptyKind == EmptyKind::EMPTY_R) {
@@ -870,13 +869,13 @@ ge::graphStatus INTrainingUpdateGradGammaBetaTilingFunc(gert::TilingContext* con
             for (size_t i = 1; i < ctx.xShape.size(); ++i) {
                 ctx.aTotalEmpty *= ctx.xShape[i];
             }
-            ComputeEmptyRTiling(ctx);    // §4.5：aUbFactor 4 约束 + postBufSize（封顶 64KB）
-            ComputeEmptyRMultiCore(ctx); // §5.3：按 a 元素数切 + 大小核均衡
+            ComputeEmptyRTiling(ctx);    // 4.5：aUbFactor 4 约束 + postBufSize（封顶 64KB）
+            ComputeEmptyRMultiCore(ctx); // 5.3：按 a 元素数切 + 大小核均衡
         }
         // else EMPTY_A：usedCoreNum=0，其余字段全 0（FillEmptyTilingData memset 兜底）
         OP_CHECK_IF(FillEmptyTilingData(context, ctx) != ge::GRAPH_SUCCESS,
                     OP_LOGE(context, "FillEmptyTilingData failed"), return ge::GRAPH_FAILED);
-        // §7.4：key = GET_TPL_TILING_KEY(0, 1) = 0b10 = 2；blockDim = max(usedCoreNum, 1)（EMPTY_A → 1，严禁 0）
+        // 7.4：key = GET_TPL_TILING_KEY(0, 1) = 0b10 = 2；blockDim = max(usedCoreNum, 1)（EMPTY_A → 1，严禁 0）
         const uint64_t tilingKeyEmpty = GET_TPL_TILING_KEY(static_cast<uint64_t>(0U), static_cast<uint64_t>(1U));
         context->SetTilingKey(tilingKeyEmpty);
         context->SetBlockDim(static_cast<uint32_t>(std::max<int64_t>(ctx.usedCoreNum, 1)));
@@ -887,7 +886,7 @@ ge::graphStatus INTrainingUpdateGradGammaBetaTilingFunc(gert::TilingContext* con
         return ge::GRAPH_SUCCESS;
     }
 
-    // ===== §3.5 非空主路径：合轴四步（去 1 轴 → 合轴 → 补 leading A → 补 R 增广；顺序不可换）=====
+    // ===== 3.5 非空主路径：合轴四步（去 1 轴 → 合轴 → 补 leading A → 补 R 增广；顺序不可换）=====
     std::vector<FuseAxisDesc> fuseAxes;
     for (size_t i = 0; i < ctx.xShape.size(); ++i) {
         fuseAxes.push_back({ctx.xShape[i], i == 0}); // dim0 → R（axis=0 固定语义），dim1.. → A
@@ -906,31 +905,31 @@ ge::graphStatus INTrainingUpdateGradGammaBetaTilingFunc(gert::TilingContext* con
                 OP_LOGE(context, "fused axisNum=%d out of [2, %d]", ctx.axisNum, MAX_PATTERN_RANK),
                 return ge::GRAPH_FAILED);
 
-    // ===== §4 UB 三步切分 =====
-    ComputeAUbFactor(ctx); // §4.1 Step1：aSplitIdx/aUbFactor/innerAProdAlign
+    // ===== 4 UB 三步切分 =====
+    ComputeAUbFactor(ctx); // 4.1 Step1：aSplitIdx/aUbFactor/innerAProdAlign
     OP_CHECK_IF(ComputeRUbFactor(context, ctx) != ge::GRAPH_SUCCESS, OP_LOGE(context, "ComputeRUbFactor failed"),
                 return ge::GRAPH_FAILED);
-    ExpandAIfRFullyLoaded(ctx); // §4.3 Step3：R 全驻 → aUnitMax 反解扩 A（cacheBuf 4096 钳制）
+    ExpandAIfRFullyLoaded(ctx); // 4.3 Step3：R 全驻 → aUnitMax 反解扩 A（cacheBuf 4096 钳制）
 
-    // ===== §5 多核切分 =====
-    ComputeFusedALoopSplit(ctx); // §5.1：aLoopCntTotal + 大小核均衡 → usedCoreNum
-    ComputeRLoopCnt(ctx);        // §5.2：rLoopCntTotal
-    if (ShouldUseGroup(ctx)) {   // §6.1
-        ComputeGroupSplit(ctx);  // §6.2：A×R 2D 分核 → rGroupCnt（aPerCore=1 恒成立）
-        // §6.3 Group 必设（SyncAll 要求，防多核同步挂死）；base/empty 不设置
+    // ===== 5 多核切分 =====
+    ComputeFusedALoopSplit(ctx); // 5.1：aLoopCntTotal + 大小核均衡 → usedCoreNum
+    ComputeRLoopCnt(ctx);        // 5.2：rLoopCntTotal
+    if (ShouldUseGroup(ctx)) {   // 6.1
+        ComputeGroupSplit(ctx);  // 6.2：A×R 2D 分核 → rGroupCnt（aPerCore=1 恒成立）
+        // 6.3 Group 必设（SyncAll 要求，防多核同步挂死）；base/empty 不设置
         OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS, OP_LOGE(context, "Failed to set ScheduleMode!"),
                     return ge::GRAPH_FAILED);
     }
 
-    // ===== §7.1/§7.3 buffer 大小（postBufSize 已在 Step2/Step3 就绪）=====
+    // ===== 7.1/7.3 buffer 大小（postBufSize 已在 Step2/Step3 就绪）=====
     const int64_t maxDtypeSize = 4; // fp32 全链：max(sizeof(D_T), sizeof(float))
     ctx.preBufSize = ctx.aUbFactor * ctx.innerAProdAlign * ctx.rUbFactorAlign * ctx.innerRProdAlign * maxDtypeSize;
 
-    // ===== §7.2 填 TilingData（Generic struct 全字段 + OP_LOGI）=====
+    // ===== 7.2 填 TilingData（Generic struct 全字段 + OP_LOGI）=====
     OP_CHECK_IF(FillAndLogTilingData(context, ctx) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "FillAndLogTilingData failed"), return ge::GRAPH_FAILED);
 
-    // ===== §7.4 key = GET_TPL_TILING_KEY(isGroup, 0) → base=0 / group=1 =====
+    // ===== 7.4 key = GET_TPL_TILING_KEY(isGroup, 0) → base=0 / group=1 =====
     const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint64_t>(ctx.isGroup ? 1U : 0U),
                                                   static_cast<uint64_t>(0U));
     context->SetTilingKey(tilingKey);
@@ -943,7 +942,7 @@ ge::graphStatus INTrainingUpdateGradGammaBetaTilingFunc(gert::TilingContext* con
 }
 
 // ---------------------------------------------------------------------------
-// §8 Host 侧注册（无 TilingInputsDataDependency——无值依赖输入，§2.1）。
+// 8 Host 侧注册（无 TilingInputsDataDependency——无值依赖输入，2.1）。
 // TilingParse：本算子无 host 侧编译期信息需要从 tiling 结果回填（无值依赖、
 // 无 attr），直接返回 GRAPH_SUCCESS；INTrainingUpdateGradGammaBetaCompileInfo
 // 为空结构体（声明于本文件配套 .h），保留注册位以对齐范式注册三件套形态。
