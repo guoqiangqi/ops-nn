@@ -172,12 +172,13 @@ ge::graphStatus ClaGateQuantTiling::CheckInputOutput()
     const auto& localAttnShape = localAttnShapePtr->GetStorageShape();
     const auto& globalGateShape = globalGateShapePtr->GetStorageShape();
     const auto& localGateShape = localGateShapePtr->GetStorageShape();
-    OP_CHECK_IF(!ValidateInputShape(globalAttnShape, localAttnShape, globalGateShape, localGateShape),
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
-                    context_->GetNodeName(), "inputs",
-                    "global_attn/local_attn must be [T,N,D], gate inputs must be [T,N], N must be in [1,128], "
-                    "and D must be 128 or 256"),
-                return ge::GRAPH_FAILED);
+    if (!ValidateInputShape(globalAttnShape, localAttnShape, globalGateShape, localGateShape)) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+            context_->GetNodeName(), "inputs",
+            "global_attn/local_attn must be [T,N,D], gate inputs must be [T,N], N must be in [1,128], "
+            "and D must be 128 or 256");
+        return ge::GRAPH_FAILED;
+    }
 
     auto globalAttnDesc = context_->GetInputDesc(INPUT_GLOBAL_ATTN);
     auto localAttnDesc = context_->GetInputDesc(INPUT_LOCAL_ATTN);
@@ -188,12 +189,12 @@ ge::graphStatus ClaGateQuantTiling::CheckInputOutput()
     OP_CHECK_NULL_WITH_CONTEXT(context_, globalGateDesc);
     OP_CHECK_NULL_WITH_CONTEXT(context_, localGateDesc);
     auto inputDtype = globalAttnDesc->GetDataType();
-    OP_CHECK_IF(
-        INPUT_SUPPORT_DTYPE_SET.count(inputDtype) == 0 || localAttnDesc->GetDataType() != inputDtype ||
-            globalGateDesc->GetDataType() != inputDtype || localGateDesc->GetDataType() != inputDtype,
+    if (INPUT_SUPPORT_DTYPE_SET.count(inputDtype) == 0 || localAttnDesc->GetDataType() != inputDtype ||
+        globalGateDesc->GetDataType() != inputDtype || localGateDesc->GetDataType() != inputDtype) {
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "input dtypes",
-                                                 "all four inputs must have the same FLOAT16 or BFLOAT16 dtype"),
-        return ge::GRAPH_FAILED);
+                                                 "all four inputs must have the same FLOAT16 or BFLOAT16 dtype");
+        return ge::GRAPH_FAILED;
+    }
 
     auto rowDataDesc = context_->GetOutputDesc(OUTPUT_ROW_DATA);
     auto rowScaleDesc = context_->GetOutputDesc(OUTPUT_ROW_SCALE);
@@ -203,15 +204,15 @@ ge::graphStatus ClaGateQuantTiling::CheckInputOutput()
     OP_CHECK_NULL_WITH_CONTEXT(context_, rowScaleDesc);
     OP_CHECK_NULL_WITH_CONTEXT(context_, colDataDesc);
     OP_CHECK_NULL_WITH_CONTEXT(context_, colScaleDesc);
-    OP_CHECK_IF(Y_SUPPORT_DTYPE_SET.count(rowDataDesc->GetDataType()) == 0 ||
-                    colDataDesc->GetDataType() != rowDataDesc->GetDataType() ||
-                    rowScaleDesc->GetDataType() != ge::DT_FLOAT8_E8M0 ||
-                    colScaleDesc->GetDataType() != ge::DT_FLOAT8_E8M0,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
-                    context_->GetNodeName(), "output dtypes",
-                    "row_data and col_data must use the requested FP4/FP8 dtype, and scale outputs must use "
-                    "FLOAT8_E8M0"),
-                return ge::GRAPH_FAILED);
+    if (Y_SUPPORT_DTYPE_SET.count(rowDataDesc->GetDataType()) == 0 ||
+        colDataDesc->GetDataType() != rowDataDesc->GetDataType() || rowScaleDesc->GetDataType() != ge::DT_FLOAT8_E8M0 ||
+        colScaleDesc->GetDataType() != ge::DT_FLOAT8_E8M0) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+            context_->GetNodeName(), "output dtypes",
+            "row_data and col_data must use the requested FP4/FP8 dtype, and scale outputs must use "
+            "FLOAT8_E8M0");
+        return ge::GRAPH_FAILED;
+    }
 
     auto rowDataShapePtr = context_->GetOutputShape(OUTPUT_ROW_DATA);
     auto rowScaleShapePtr = context_->GetOutputShape(OUTPUT_ROW_SCALE);
@@ -225,11 +226,12 @@ ge::graphStatus ClaGateQuantTiling::CheckInputOutput()
     auto rowScaleShape = rowScaleShapePtr->GetStorageShape();
     auto colDataShape = colDataShapePtr->GetStorageShape();
     auto colScaleShape = colScaleShapePtr->GetStorageShape();
-    OP_CHECK_IF(CheckOutputShapes(globalAttnShape, rowDataShape, rowScaleShape, colDataShape, colScaleShape) !=
-                    ge::GRAPH_SUCCESS,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "output shapes",
-                                                         "output shapes do not match the input shape and axis mode"),
-                return ge::GRAPH_FAILED);
+    if (CheckOutputShapes(globalAttnShape, rowDataShape, rowScaleShape, colDataShape, colScaleShape) !=
+        ge::GRAPH_SUCCESS) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "output shapes",
+                                                 "output shapes do not match the input shape and axis mode");
+        return ge::GRAPH_FAILED;
+    }
 
     tilingParams_.yDtype = rowDataDesc->GetDataType();
     tilingParams_.rowCount = globalAttnShape.GetDim(0);
@@ -246,16 +248,18 @@ ge::graphStatus ClaGateQuantTiling::GetPlatformInfo()
     tilingParams_.totalCoreNum = compileInfo->coreNum;
     tilingParams_.ubSize = compileInfo->ubSize;
     tilingParams_.workspaceSize = compileInfo->workspaceSize;
-    OP_CHECK_IF(tilingParams_.totalCoreNum <= 0,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "coreNum",
-                                                      std::to_string(tilingParams_.totalCoreNum).c_str(),
-                                                      "the platform vector-core count must be positive"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tilingParams_.ubSize <= 0,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "ubSize",
-                                                      std::to_string(tilingParams_.ubSize).c_str(),
-                                                      "the platform UB size must be positive"),
-                return ge::GRAPH_FAILED);
+    if (tilingParams_.totalCoreNum <= 0) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "coreNum",
+                                              std::to_string(tilingParams_.totalCoreNum).c_str(),
+                                              "The value of coreNum must be greater than 0");
+        return ge::GRAPH_FAILED;
+    }
+    if (tilingParams_.ubSize <= 0) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "ubSize",
+                                              std::to_string(tilingParams_.ubSize).c_str(),
+                                              "The value of ubSize must be greater than 0");
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -268,10 +272,10 @@ ge::graphStatus ClaGateQuantTiling::GetAndCheckAttrs()
     OP_CHECK_NULL_WITH_CONTEXT(context_, roundModePtr);
     string roundModeStr = roundModePtr;
     RoundModeList roundMode = GetRoundMode(roundModeStr);
-    OP_CHECK_IF(
-        roundMode == RoundModeList::MODE_UNDEFINED,
-        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "round_mode", roundModeStr.c_str(), "rint, floor or round"),
-        return ge::GRAPH_FAILED);
+    if (roundMode == RoundModeList::MODE_UNDEFINED) {
+        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "round_mode", roundModeStr.c_str(), "rint, floor or round");
+        return ge::GRAPH_FAILED;
+    }
 
     auto scaleAlgPtr = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_SCALE_ALG);
     OP_CHECK_NULL_WITH_CONTEXT(context_, scaleAlgPtr);
@@ -284,35 +288,41 @@ ge::graphStatus ClaGateQuantTiling::GetAndCheckAttrs()
     tilingParams_.dstType = *dstTypePtr;
     tilingParams_.dualAxisFlag = (dualAxisFlagPtr != nullptr && *dualAxisFlagPtr) ? 1 : 0;
     string inputAttnLayout = (inputAttnLayoutPtr != nullptr) ? string(inputAttnLayoutPtr) : string("TND");
-    OP_CHECK_IF(inputAttnLayout != "TND",
-                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "inputAttnLayout", inputAttnLayout.c_str(), "TND"),
-                return ge::GRAPH_FAILED);
+    if (inputAttnLayout != "TND") {
+        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "inputAttnLayout", inputAttnLayout.c_str(), "TND");
+        return ge::GRAPH_FAILED;
+    }
 
-    OP_CHECK_IF(tilingParams_.scaleAlg != 0 && tilingParams_.scaleAlg != 1,
-                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "scale_alg",
-                                          std::to_string(tilingParams_.scaleAlg).c_str(), "0 or 1"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(Y_SUPPORT_DTYPE_SET.count(tilingParams_.yDtype) == 0 ||
-                    static_cast<int64_t>(tilingParams_.yDtype) != tilingParams_.dstType,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "dst_type",
-                                                      std::to_string(tilingParams_.dstType).c_str(),
-                                                      "dst_type must match the output data dtype"),
-                return ge::GRAPH_FAILED);
+    if (tilingParams_.scaleAlg != 0 && tilingParams_.scaleAlg != 1) {
+        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "scale_alg", std::to_string(tilingParams_.scaleAlg).c_str(),
+                                  "0 or 1");
+        return ge::GRAPH_FAILED;
+    }
+    if (Y_SUPPORT_DTYPE_SET.count(tilingParams_.yDtype) == 0 ||
+        static_cast<int64_t>(tilingParams_.yDtype) != tilingParams_.dstType) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "dst_type",
+                                              std::to_string(tilingParams_.dstType).c_str(),
+                                              "dst_type must match the output data dtype");
+        return ge::GRAPH_FAILED;
+    }
     // FP8 supports round-to-nearest-even only.
-    OP_CHECK_IF(Y_SUPPORT_DTYPE_FP8_SET.count(tilingParams_.yDtype) != 0 && roundMode != RoundModeList::MODE_RINT,
-                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "round_mode", roundModeStr.c_str(), "rint"),
-                return ge::GRAPH_FAILED);
+    if (Y_SUPPORT_DTYPE_FP8_SET.count(tilingParams_.yDtype) != 0 && roundMode != RoundModeList::MODE_RINT) {
+        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "round_mode", roundModeStr.c_str(), "rint");
+        return ge::GRAPH_FAILED;
+    }
     // FP4 supports scale algorithm 0 only.
-    OP_CHECK_IF(Y_SUPPORT_DTYPE_FP4_SET.count(tilingParams_.yDtype) != 0 && tilingParams_.scaleAlg != 0,
-                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "scale_alg",
-                                          std::to_string(tilingParams_.scaleAlg).c_str(), "0 for FP4 output"),
-                return ge::GRAPH_FAILED);
+    if (Y_SUPPORT_DTYPE_FP4_SET.count(tilingParams_.yDtype) != 0 && tilingParams_.scaleAlg != 0) {
+        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "scale_alg", std::to_string(tilingParams_.scaleAlg).c_str(),
+                                  "0 for FP4 output");
+        return ge::GRAPH_FAILED;
+    }
     // FP4 packing requires K = N * D to be divisible by four.
-    OP_CHECK_IF(Y_SUPPORT_DTYPE_FP4_SET.count(tilingParams_.yDtype) != 0 && (tilingParams_.rowLength % 4) != 0,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "K",
-                                                      std::to_string(tilingParams_.rowLength).c_str(),
-                                                      "K = N * D must be divisible by four for FP4 output"),
-                return ge::GRAPH_FAILED);
+    if (Y_SUPPORT_DTYPE_FP4_SET.count(tilingParams_.yDtype) != 0 && (tilingParams_.rowLength % 4) != 0) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "K",
+                                              std::to_string(tilingParams_.rowLength).c_str(),
+                                              "K = N * D must be divisible by four for FP4 output");
+        return ge::GRAPH_FAILED;
+    }
 
     if (roundMode == RoundModeList::MODE_RINT) {
         tilingKeyRound_ = TPL_RINT;
@@ -483,16 +493,18 @@ ge::graphStatus TilingPrepareForClaGateQuant(gert::TilingParseContext* context)
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compileInfo->ubSize = static_cast<int64_t>(ubSize);
     compileInfo->workspaceSize = platform.GetLibApiWorkSpaceSize();
-    OP_CHECK_IF(compileInfo->coreNum <= 0,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "coreNum",
-                                                      std::to_string(compileInfo->coreNum).c_str(),
-                                                      "the platform vector-core count must be positive"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(compileInfo->ubSize <= 0,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "ubSize",
-                                                      std::to_string(compileInfo->ubSize).c_str(),
-                                                      "the platform UB size must be positive"),
-                return ge::GRAPH_FAILED);
+    if (compileInfo->coreNum <= 0) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "coreNum",
+                                              std::to_string(compileInfo->coreNum).c_str(),
+                                              "The value of coreNum must be greater than 0");
+        return ge::GRAPH_FAILED;
+    }
+    if (compileInfo->ubSize <= 0) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "ubSize",
+                                              std::to_string(compileInfo->ubSize).c_str(),
+                                              "The value of ubSize must be greater than 0");
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
