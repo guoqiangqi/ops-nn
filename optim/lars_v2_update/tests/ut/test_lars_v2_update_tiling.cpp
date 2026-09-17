@@ -131,7 +131,7 @@ OraBcast OraCheckBroadcast(const std::vector<std::vector<int64_t>>& pin, const s
 }
 
 // ===== Independent oracle: per_buf (DESIGN §5.3, P=3) =====
-int64_t OraPerBufBytes(int64_t ub, int64_t P) { return (ub / P) & ~31LL; }
+int64_t OraPerBufBytes(int64_t ub, int64_t P) { return ((ub - kScalarBufSize) / P) & ~31LL; }
 int64_t OraPerBufElems(int64_t bytes) { return bytes / 4; }
 
 // ===== Independent oracle: FindSplitAxis (DESIGN §5.3) =====
@@ -425,9 +425,9 @@ TEST_P(PerBufTest, Formula)
 }
 
 INSTANTIATE_TEST_SUITE_P(LarsV2Update, PerBufTest,
-                         testing::Values(PbCase{"ub192_p3", 196608, 3},      // bytes=65536, elems=16384
-                                         PbCase{"ub256_p3", 262144, 3},      // bytes=87360, elems=21840
-                                         PbCase{"ub192off_p3", 196611, 3},   // (65537)&~31=65536 -> mask exercised
+                         testing::Values(PbCase{"ub192_p3", 196608, 3},      // bytes=65344, elems=16336
+                                         PbCase{"ub256_p3", 262144, 3},      // bytes=87200, elems=21800
+                                         PbCase{"ub192off_p3", 196611, 3},   // (65366)&~31=65344 -> mask exercised
                                          PbCase{"ub200k_p3", 200000, 3},     // bytes=66656, elems=16664
                                          PbCase{"ub192_p3_align", 196704, 3} // bytes=65568, elems=16392
                                          ));

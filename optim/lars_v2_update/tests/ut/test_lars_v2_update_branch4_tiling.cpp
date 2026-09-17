@@ -18,7 +18,7 @@
 //   - 标量 []  -> max_bro [1]   (rank=0 normalisation, single-tile boundary)
 //   - 1D [256] / [4096]         (全量装入 fallback: axis=0, a_o=1)
 //   - 2D [1024,1024]            (主块: axis=0, a_i=16, a_o=64, aligned tail)
-//   - 4D [64,3,7,7]             (全量装入: 9408 ≤ 16384 -> a_i=64, a_o=1)
+//   - 4D [64,3,7,7]             (全量装入: 9408 ≤ 16336 -> a_i=64, a_o=1)
 //   - 4D [128,128,3,3]          (尾块: a_i=14, a_o=10, a_i_tail=2 non-aligned)
 //   - 非对齐 [4,7]              (28 elems, whole-fits, non-aligned count)
 //   - cores variants            (尾核 cores_tail>0 via non-divisible total_tiles)
@@ -138,7 +138,7 @@ bool OraCheckBroadcast(const std::vector<std::vector<int64_t>>& pin, const std::
 }
 
 // ===== Independent oracle: per_buf (DESIGN §5.3 / DESIGN-BRANCH-4.md §2, P=3) =====
-int64_t OraPerBufBytes(int64_t ub, int64_t P) { return (ub / P) & ~31LL; }
+int64_t OraPerBufBytes(int64_t ub, int64_t P) { return ((ub - kScalarBufSize) / P) & ~31LL; }
 int64_t OraPerBufElems(int64_t bytes) { return bytes / 4; } // cast.md §Tile: always /4
 
 // ===== Independent oracle: FindSplitAxis (DESIGN-BRANCH-4.md §2) =====
@@ -414,16 +414,16 @@ INSTANTIATE_TEST_SUITE_P(LarsV2UpdateBranch4, Branch4TilingTest,
                              Branch4Case{"2d_1024_mainblock", {1024, 1024}, {}, 4, kUb192K, 32, {0.001f, 1e-5f, 0}},
                              // --- 2D 主块 + 尾核 (cores_tail>0): total_tiles=64, 30 cores -> main=2, tail=4 ---
                              Branch4Case{"2d_1024_cores30", {1024, 1024}, {}, 4, kUb192K, 30, {0.001f, 1e-5f, 0}},
-                             // --- 4D [64,3,7,7] 全量装入: 9408 ≤ 16384 -> axis=0, a_i=64, a_o=1 ---
+                             // --- 4D [64,3,7,7] 全量装入: 9408 ≤ 16336 -> axis=0, a_i=64, a_o=1 ---
                              Branch4Case{"4d_conv_fullfit", {64, 3, 7, 7}, {}, 4, kUb192K, 32, {0.001f, 1e-5f, 0}},
                              // --- 4D [128,128,3,3] 尾块: axis=0, a_i=14, a_o=10, a_i_tail=2 (non-aligned) ---
                              Branch4Case{
                                  "4d_conv2_tailblock", {128, 128, 3, 3}, {}, 4, kUb192K, 32, {0.001f, 1e-5f, 0}},
                              // --- 4D 尾块 + 尾核: total_tiles=10, 8 cores -> main=1, tail=2 ---
                              Branch4Case{"4d_conv2_cores8", {128, 128, 3, 3}, {}, 4, kUb192K, 8, {0.001f, 1e-5f, 0}},
-                             // --- 非对齐 [4,7]: 28 elems, whole-fits (28 ≤ 16384), non-aligned count ---
+                             // --- 非对齐 [4,7]: 28 elems, whole-fits (28 ≤ 16336), non-aligned count ---
                              Branch4Case{"nonalign_4_7", {4, 7}, {}, 4, kUb192K, 32, {0.001f, 1e-5f, 0}},
-                             // --- UB=256K 变体: per_buf_elems=21840, [1024,1024] -> a_i=21, a_o=49, tail=16 ---
+                             // --- UB=256K 变体: per_buf_elems=21800, [1024,1024] -> a_i=21, a_o=49, tail=16 ---
                              Branch4Case{"2d_1024_ub256k", {1024, 1024}, {}, 4, kUb256K, 32, {0.001f, 1e-5f, 0}},
                              // --- fp16 dtype 变体: tiling dtype-independent (/4 basis), same as fp32 ---
                              Branch4Case{"2d_1024_fp16", {1024, 1024}, {}, 2, kUb192K, 32, {0.001f, 1e-5f, 0}},

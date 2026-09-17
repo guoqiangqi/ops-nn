@@ -30,8 +30,7 @@ constexpr float kDefaultHyperpara = 0.001f;
 constexpr float kDefaultEpsilon = 0.00001f;
 constexpr int64_t kRankThreshold4 = 4;
 constexpr int64_t kRankThreshold8 = 8;
-constexpr int64_t kUbAlignMask = 31LL;
-constexpr int64_t kFp32Bytes = 4;
+// kUbAlignMask / kFp32Bytes / kScalarBufSize 定义于 op_kernel/arch35/lars_v2_update_tiling_data.h
 
 // PadAndSqueeze: 1-prepending pad to max_rank, then squeeze dims
 // where every input/output is 1. 6 inputs / 1 output.
@@ -40,17 +39,17 @@ bool PadAndSqueeze(const std::vector<std::vector<int64_t>>& input_shapes,
                    std::vector<std::vector<int64_t>>& normal_input_shapes,
                    std::vector<std::vector<int64_t>>& normal_output_shapes)
 {
-    int64_t num_inputs = (int64_t)input_shapes.size();
-    int64_t num_outputs = (int64_t)output_shapes.size();
+    int64_t num_inputs = static_cast<int64_t>(input_shapes.size());
+    int64_t num_outputs = static_cast<int64_t>(output_shapes.size());
     int64_t max_rank = 0;
     for (const auto& s : input_shapes)
-        max_rank = std::max(max_rank, (int64_t)s.size());
+        max_rank = std::max(max_rank, static_cast<int64_t>(s.size()));
     for (const auto& s : output_shapes)
-        max_rank = std::max(max_rank, (int64_t)s.size());
+        max_rank = std::max(max_rank, static_cast<int64_t>(s.size()));
 
     auto pad = [&](const std::vector<int64_t>& s) {
         std::vector<int64_t> p;
-        p.assign(max_rank - (int64_t)s.size(), 1);
+        p.assign(max_rank - static_cast<int64_t>(s.size()), 1);
         p.insert(p.end(), s.begin(), s.end());
         return p;
     };
@@ -97,17 +96,19 @@ bool PadAndSqueeze(const std::vector<std::vector<int64_t>>& input_shapes,
 
 // CheckBroadcastShape: per-dim, the first non-1 size is the ref;
 // every other non-1 size (in/out) must equal ref. bad_dim = first incompatible
-// dim, -1 if compatible.
+// dim, -1 if compatible. 使用独立 bool 哨兵, 避免与 -1 维值歧义.
 bool CheckBroadcastShape(const std::vector<std::vector<int64_t>>& padded_in,
                          const std::vector<std::vector<int64_t>>& padded_out, int64_t max_rank, int64_t* bad_dim)
 {
     for (int64_t d = 0; d < max_rank; d++) {
+        bool hasRef = false;
         int64_t ref = -1;
         for (size_t i = 0; i < padded_in.size(); i++) {
             if (padded_in[i][d] != 1) {
-                if (ref == -1)
+                if (!hasRef) {
+                    hasRef = true;
                     ref = padded_in[i][d];
-                else if (padded_in[i][d] != ref) {
+                } else if (padded_in[i][d] != ref) {
                     if (bad_dim)
                         *bad_dim = d;
                     return false;
@@ -116,9 +117,10 @@ bool CheckBroadcastShape(const std::vector<std::vector<int64_t>>& padded_in,
         }
         for (size_t i = 0; i < padded_out.size(); i++) {
             if (padded_out[i][d] != 1) {
-                if (ref == -1)
+                if (!hasRef) {
+                    hasRef = true;
                     ref = padded_out[i][d];
-                else if (padded_out[i][d] != ref) {
+                } else if (padded_out[i][d] != ref) {
                     if (bad_dim)
                         *bad_dim = d;
                     return false;
@@ -131,11 +133,13 @@ bool CheckBroadcastShape(const std::vector<std::vector<int64_t>>& padded_in,
     return true;
 }
 
-// P=3: per_buf_bytes = (ub_per_core / phys_nodes) & ~31
-// (32B align, TBuf hardware requirement).
+// P=3: per_buf_bytes = ((ub_per_core - kScalarBufSize) / phys_nodes) & ~31
+// (32B align, TBuf hardware requirement). kScalarBufSize 预留给 Kernel 侧
+// 标量暂存 TBuf, 保证 3×per_buf + kScalarBufSize ≤ ub_per_core 恒成立.
 int64_t ComputePerBufBytes(int64_t ub_per_core, int64_t phys_nodes)
 {
-    return (ub_per_core / phys_nodes) & ~kUbAlignMask;
+    int64_t ubForVec = ub_per_core - kScalarBufSize;
+    return (ubForVec / phys_nodes) & ~kUbAlignMask;
 }
 
 // per_buf_elems = per_buf_bytes / 4 (FP32 basis, independent of dtype).
@@ -153,7 +157,7 @@ bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape, int64_t /*dtype_si
     if (per_buf_elems <= 0) {
         return false;
     }
-    int64_t rank = (int64_t)max_bro_shape.size();
+    int64_t rank = static_cast<int64_t>(max_bro_shape.size());
     int64_t inner = 1;
     for (int64_t k = rank - 1; k >= 0; k--) {
         if (max_bro_shape[k] * inner > per_buf_elems) {
@@ -229,7 +233,7 @@ namespace {
 // product of higher dims of the input's own normal shape.
 std::vector<int64_t> ComputeStridesLocal(const std::vector<int64_t>& normal, const std::vector<int64_t>& bro)
 {
-    int64_t rank = (int64_t)normal.size();
+    int64_t rank = static_cast<int64_t>(normal.size());
     std::vector<int64_t> strides(rank, 0);
     int64_t acc = 1;
     for (int64_t d = rank - 1; d >= 0; d--) {
@@ -269,7 +273,7 @@ void FillTilingData4(TilingData4& td, const SplitResult& split, const MultiCoreR
             td.input_shapes[i][d] = (d < eff_rank) ? normal_in[i][d] : 1;
             td.input_strides[i][d] = 0;
         }
-        if (i < (int64_t)normal_in.size() && (int64_t)normal_in[i].size() == eff_rank) {
+        if (i < static_cast<int64_t>(normal_in.size()) && static_cast<int64_t>(normal_in[i].size()) == eff_rank) {
             std::vector<int64_t> st = ComputeStridesLocal(normal_in[i], max_bro);
             for (int64_t d = 0; d < eff_rank && d < kRankThreshold4; d++)
                 td.input_strides[i][d] = st[d];
@@ -280,7 +284,7 @@ void FillTilingData4(TilingData4& td, const SplitResult& split, const MultiCoreR
             td.output_shapes[o][d] = (d < eff_rank) ? normal_out[o][d] : 1;
             td.output_strides[o][d] = 0;
         }
-        if (o < (int64_t)normal_out.size() && (int64_t)normal_out[o].size() == eff_rank) {
+        if (o < static_cast<int64_t>(normal_out.size()) && static_cast<int64_t>(normal_out[o].size()) == eff_rank) {
             std::vector<int64_t> st = ComputeStridesLocal(normal_out[o], max_bro);
             for (int64_t d = 0; d < eff_rank && d < kRankThreshold4; d++)
                 td.output_strides[o][d] = st[d];
@@ -318,7 +322,7 @@ void FillTilingData8(TilingData8& td, const SplitResult& split, const MultiCoreR
             td.input_shapes[i][d] = (d < eff_rank) ? normal_in[i][d] : 1;
             td.input_strides[i][d] = 0;
         }
-        if (i < (int64_t)normal_in.size() && (int64_t)normal_in[i].size() == eff_rank) {
+        if (i < static_cast<int64_t>(normal_in.size()) && static_cast<int64_t>(normal_in[i].size()) == eff_rank) {
             std::vector<int64_t> st = ComputeStridesLocal(normal_in[i], max_bro);
             for (int64_t d = 0; d < eff_rank && d < kRankThreshold8; d++)
                 td.input_strides[i][d] = st[d];
@@ -329,7 +333,7 @@ void FillTilingData8(TilingData8& td, const SplitResult& split, const MultiCoreR
             td.output_shapes[o][d] = (d < eff_rank) ? normal_out[o][d] : 1;
             td.output_strides[o][d] = 0;
         }
-        if (o < (int64_t)normal_out.size() && (int64_t)normal_out[o].size() == eff_rank) {
+        if (o < static_cast<int64_t>(normal_out.size()) && static_cast<int64_t>(normal_out[o].size()) == eff_rank) {
             std::vector<int64_t> st = ComputeStridesLocal(normal_out[o], max_bro);
             for (int64_t d = 0; d < eff_rank && d < kRankThreshold8; d++)
                 td.output_strides[o][d] = st[d];
@@ -348,7 +352,7 @@ bool ComputeBranch4Tiling(const Branch4Inputs& in, TilingData4& out)
     if (!PadAndSqueeze(in.input_shapes, in.output_shapes, max_bro, normal_in, normal_out)) {
         return false;
     }
-    int64_t eff_rank = (int64_t)max_bro.size();
+    int64_t eff_rank = static_cast<int64_t>(max_bro.size());
     if (eff_rank > kRankThreshold4) {
         return false; // Branch-4 dispatch invariant: eff rank ≤ 4
     }
@@ -390,7 +394,7 @@ bool ComputeBranch8Tiling(const Branch8Inputs& in, TilingData8& out)
     if (!PadAndSqueeze(in.input_shapes, in.output_shapes, max_bro, normal_in, normal_out)) {
         return false;
     }
-    int64_t eff_rank = (int64_t)max_bro.size();
+    int64_t eff_rank = static_cast<int64_t>(max_bro.size());
     // Branch-8 dispatch invariant:
     // 4 < effective rank ≤ 8 (PadAndSqueeze result >4 enters Branch-8).
     if (eff_rank <= kRankThreshold4 || eff_rank > kRankThreshold8) {

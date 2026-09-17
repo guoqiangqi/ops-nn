@@ -21,6 +21,13 @@ constexpr int64_t kMaxInputSlots = 6;
 constexpr int64_t kMaxOutputSlots = 1;
 // 物理存活节点 P (= TBuf 槽位数)
 constexpr int64_t kPhysNodes = 3;
+// Kernel 侧标量计算暂存 buffer 大小 (12 × 32B slot = 384B, 向上取 512B).
+// Host 侧 ComputePerBufBytes 需从 UB 容量中扣除本值, 保证 3×per_buf + 512 ≤ ubSize.
+constexpr int64_t kScalarBufSize = 512;
+// TBuf 32B 对齐掩码 (硬件要求)
+constexpr int64_t kUbAlignMask = 31LL;
+// FP32 元素字节数 (dtype 固定 FP32)
+constexpr int64_t kFp32Bytes = 4;
 
 // UB 切分结果 (来源: FindSplitAxis)
 struct SplitResult {

@@ -17,7 +17,7 @@
 // Coverage (DESIGN-BRANCH-8.md §2 切分公式 主块/尾块/非对齐/边界/各 rank 档):
 //   - 5D [8,8,8,8,8]            (主块: axis=0, a_i=4, a_o=2, aligned tail)
 //   - 5D [2,4,8,16,32]          (Transformer 注意力: axis=0, a_i=1, a_o=2)
-//   - 6D [4,4,4,4,4,4]          (全量装入 fallback: 4096 ≤ 16384 -> a_i=d_0=4)
+//   - 6D [4,4,4,4,4,4]          (全量装入 fallback: 4096 ≤ 16336 -> a_i=d_0=4)
 //   - 6D [16,8,8,8,8,8]         (主块: axis=1, a_i=4, a_o=2, total_tiles=32)
 //   - 8D [2,2,2,2,2,2,2,2]      (rank 上界边界: 全量装入 fallback -> a_i=d_0=2)
 //   - 8D [4,4,4,4,4,4,4,4]      (主块: axis=0, a_i=1, a_o=4, total_tiles=4)
@@ -143,7 +143,7 @@ bool OraCheckBroadcast(const std::vector<std::vector<int64_t>>& pin, const std::
 }
 
 // ===== Independent oracle: per_buf (DESIGN §5.3 / DESIGN-BRANCH-8.md §2, P=3) =====
-int64_t OraPerBufBytes(int64_t ub, int64_t P) { return (ub / P) & ~31LL; }
+int64_t OraPerBufBytes(int64_t ub, int64_t P) { return ((ub - kScalarBufSize) / P) & ~31LL; }
 int64_t OraPerBufElems(int64_t bytes) { return bytes / 4; } // cast.md §Tile: always /4
 
 // ===== Independent oracle: FindSplitAxis (DESIGN-BRANCH-8.md §2) =====
@@ -417,31 +417,31 @@ TEST_P(Branch8TilingTest, Formula)
 INSTANTIATE_TEST_SUITE_P(
     LarsV2UpdateBranch8, Branch8TilingTest,
     testing::Values(
-        // --- 5D 主块 [8,8,8,8,8]: axis=0, a_i=16384/4096=4, a_o=2, a_i_tail=4 (aligned) ---
+        // --- 5D 主块 [8,8,8,8,8]: axis=0, a_i=16336/4096=3, a_o=3, a_i_tail=8%3=2 ---
         Branch8Case{"5d_8_mainblock", {8, 8, 8, 8, 8}, {}, 4, kUb192K, 32, {0.001f, 1e-5f, 0}},
-        // --- 5D Transformer 注意力 [2,4,8,16,32]: axis=0, a_i=16384/16384=1, a_o=2, a_i_tail=1 ---
+        // --- 5D Transformer 注意力 [2,4,8,16,32]: axis=1, a_i=16336/4096=3, a_o=2, a_i_tail=4%3=1 ---
         Branch8Case{"5d_transformer", {2, 4, 8, 16, 32}, {}, 4, kUb192K, 32, {0.001f, 1e-5f, 0}},
-        // --- 6D 全量装入 [4,4,4,4,4,4]: 4096 ≤ 16384 -> fallback axis=0, a_i=d_0=4, a_o=1 ---
+        // --- 6D 全量装入 [4,4,4,4,4,4]: 4096 ≤ 16336 -> fallback axis=0, a_i=d_0=4, a_o=1 ---
         Branch8Case{"6d_4_fullfit", {4, 4, 4, 4, 4, 4}, {}, 4, kUb192K, 32, {0.001f, 1e-5f, 0}},
-        // --- 6D 主块 [16,8,8,8,8,8]: axis=1, a_i=16384/4096=4, a_o=2, total_tiles=16*2=32 ---
+        // --- 6D 主块 [16,8,8,8,8,8]: axis=1, a_i=16336/4096=3, a_o=3, total_tiles=16*3=48 ---
         Branch8Case{"6d_16_mainblock", {16, 8, 8, 8, 8, 8}, {}, 4, kUb192K, 32, {0.001f, 1e-5f, 0}},
-        // --- 8D rank 上界边界 [2,2,2,2,2,2,2,2]: 256 ≤ 16384 -> fallback axis=0, a_i=d_0=2, a_o=1 ---
+        // --- 8D rank 上界边界 [2,2,2,2,2,2,2,2]: 256 ≤ 16336 -> fallback axis=0, a_i=d_0=2, a_o=1 ---
         Branch8Case{"8d_2_boundary", {2, 2, 2, 2, 2, 2, 2, 2}, {}, 4, kUb192K, 32, {0.001f, 1e-5f, 0}},
-        // --- 8D 主块 [4,4,4,4,4,4,4,4]: axis=0, a_i=16384/16384=1, a_o=4, total_tiles=4 ---
+        // --- 8D 主块 [4,4,4,4,4,4,4,4]: axis=1, a_i=16336/4096=3, a_o=2, total_tiles=4*2=8 ---
         Branch8Case{"8d_4_mainblock", {4, 4, 4, 4, 4, 4, 4, 4}, {}, 4, kUb192K, 32, {0.001f, 1e-5f, 0}},
-        // --- 5D 非对齐元素数 [2,3,5,7,11]: 2310 ≤ 16384 -> fallback, non-aligned count ---
+        // --- 5D 非对齐元素数 [2,3,5,7,11]: 2310 ≤ 16336 -> fallback, non-aligned count ---
         Branch8Case{"5d_nonalign_235711", {2, 3, 5, 7, 11}, {}, 4, kUb192K, 32, {0.001f, 1e-5f, 0}},
-        // --- 5D 尾块 non-aligned [6,8,8,8,8]: axis=0, a_i=4, a_o=2, a_i_tail=6%4=2 (≠a_i) ---
+        // --- 5D 尾块 non-aligned [6,8,8,8,8]: axis=0, a_i=3, a_o=2, a_i_tail=6%3=0 (=a_i) ---
         Branch8Case{"5d_6_tailblock", {6, 8, 8, 8, 8}, {}, 4, kUb192K, 32, {0.001f, 1e-5f, 0}},
-        // --- 7D rank 档 [2,2,2,2,2,2,2]: 128 ≤ 16384 -> fallback axis=0, a_i=d_0=2, a_o=1 ---
+        // --- 7D rank 档 [2,2,2,2,2,2,2]: 128 ≤ 16336 -> fallback axis=0, a_i=d_0=2, a_o=1 ---
         Branch8Case{"7d_2_rank7", {2, 2, 2, 2, 2, 2, 2}, {}, 4, kUb192K, 32, {0.001f, 1e-5f, 0}},
-        // --- 单核变体 [8,8,8,8,8] cores=1: total_tiles=2, num_cores=1, tiles_main=2, cores_tail=0 ---
+        // --- 单核变体 [8,8,8,8,8] cores=1: total_tiles=3, num_cores=1, tiles_main=3, cores_tail=0 ---
         Branch8Case{"5d_8_cores1", {8, 8, 8, 8, 8}, {}, 4, kUb192K, 1, {0.001f, 1e-5f, 0}},
-        // --- 尾核 cores_tail=1 [4,4,4,4,4,4,4,4] cores=3: total_tiles=4, num_cores=3, tiles_main=1, cores_tail=1 ---
+        // --- 尾核 cores_tail=1 [4,4,4,4,4,4,4,4] cores=3: total_tiles=8, num_cores=3, tiles_main=2, cores_tail=2 ---
         Branch8Case{"8d_4_cores3_tailcore", {4, 4, 4, 4, 4, 4, 4, 4}, {}, 4, kUb192K, 3, {0.001f, 1e-5f, 0}},
-        // --- 尾核 cores_tail=2 [16,8,8,8,8,8] cores=30: total_tiles=32, num_cores=30, tiles_main=1, cores_tail=2 ---
+        // --- 尾核 cores_tail=2 [16,8,8,8,8,8] cores=30: total_tiles=48, num_cores=30, tiles_main=1, cores_tail=18 ---
         Branch8Case{"6d_16_cores30_tailcore", {16, 8, 8, 8, 8, 8}, {}, 4, kUb192K, 30, {0.001f, 1e-5f, 0}},
-        // --- UB=256K + 尾块 [8,8,8,8,8]: per_buf_elems=21840, a_i=21840/4096=5, a_o=2, a_i_tail=8%5=3 ---
+        // --- UB=256K + 尾块 [8,8,8,8,8]: per_buf_elems=21800, a_i=21800/4096=5, a_o=2, a_i_tail=8%5=3 ---
         Branch8Case{"5d_8_ub256k_tailblock", {8, 8, 8, 8, 8}, {}, 4, kUb256K, 32, {0.001f, 1e-5f, 0}},
         // --- fp16 dtype 变体: tiling dtype-independent (/4 basis), same split as 5d_8_mainblock ---
         Branch8Case{"5d_8_fp16", {8, 8, 8, 8, 8}, {}, 2, kUb192K, 32, {0.001f, 1e-5f, 0}},

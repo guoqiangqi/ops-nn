@@ -36,18 +36,21 @@ namespace ge {
  * @li epsilon: Anti-div-zero epsilon. Optional, default 1e-5.
  * @li use_clip: Whether to clip coeff to [0,1]. Optional, default false.
  */
+#ifndef OPS_PROTO_DEF_LARSV2UPDATE
+#define OPS_PROTO_DEF_LARSV2UPDATE
 REG_OP(LarsV2Update)
-    .INPUT(w, TensorType({DT_FLOAT}))
-    .INPUT(g, TensorType({DT_FLOAT}))
-    .INPUT(w_square_sum, TensorType({DT_FLOAT}))
-    .INPUT(g_square_sum, TensorType({DT_FLOAT}))
-    .INPUT(weight_decay, TensorType({DT_FLOAT}))
-    .INPUT(learning_rate, TensorType({DT_FLOAT}))
-    .OUTPUT(g_new, TensorType({DT_FLOAT}))
+    .INPUT(w, TensorType(DT_FLOAT))
+    .INPUT(g, TensorType(DT_FLOAT))
+    .INPUT(w_square_sum, TensorType(DT_FLOAT))
+    .INPUT(g_square_sum, TensorType(DT_FLOAT))
+    .INPUT(weight_decay, TensorType(DT_FLOAT))
+    .INPUT(learning_rate, TensorType(DT_FLOAT))
+    .OUTPUT(g_new, TensorType(DT_FLOAT))
     .ATTR(hyperpara, Float, 0.001)
     .ATTR(epsilon, Float, 0.00001)
     .ATTR(use_clip, Bool, false)
     .OP_END_FACTORY_REG(LarsV2Update)
+#endif // OPS_PROTO_DEF_LARSV2UPDATE
 
 } // namespace ge
 
