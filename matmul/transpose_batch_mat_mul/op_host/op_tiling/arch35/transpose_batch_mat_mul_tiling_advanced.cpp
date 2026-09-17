@@ -54,7 +54,7 @@ static inline ge::graphStatus TBMMCheckNotNull(const gert::TilingContext* contex
         OPS_CHECK_NULL_WITH_CONTEXT(context, attrs->GetAttrPointer<bool>(HF32_ATTR_INDEX));
     }
     if (attrs->GetAttrNum() >= ATTR_NUM) {
-        OPS_CHECK_NULL_WITH_CONTEXT(context, attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1));
+        OPS_CHECK_NULL_WITH_CONTEXT(context, attrs->GetAttrPointer<int64_t>(ATTR_NUM - 1));
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -203,11 +203,8 @@ ge::graphStatus TBMMGetShapeMKN(const gert::Shape& aShape, const gert::Shape& bS
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus TBMMGetShape(const gert::TilingContext& context, MatMulV3Args& args)
+ge::graphStatus TBMMCheckPerm(const gert::TilingContext& context, MatMulV3Args& args)
 {
-    const gert::Shape& aShape = context.GetInputShape(0)->GetOriginShape();
-    const gert::Shape& bShape = context.GetInputShape(1)->GetOriginShape();
-
     auto attrs = context.GetAttrs();
     size_t idx = 0;
     const gert::ContinuousVector* aPermList = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
@@ -243,12 +240,25 @@ ge::graphStatus TBMMGetShape(const gert::TilingContext& context, MatMulV3Args& a
             Ops::NN::FormatString("The value of %s must be %s", "permY", "[1,0,2]").c_str());
         return ge::GRAPH_FAILED;
     }
+    return ge::GRAPH_SUCCESS;
+}
 
+ge::graphStatus TBMMGetShape(const gert::TilingContext& context, MatMulV3Args& args)
+{
+    const gert::Shape& aShape = context.GetInputShape(0)->GetOriginShape();
+    const gert::Shape& bShape = context.GetInputShape(1)->GetOriginShape();
+
+    auto attrs = context.GetAttrs();
+    size_t idx = 0;
+    const gert::ContinuousVector* aPermList = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
+    const gert::ContinuousVector* bPermList = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
+    // perm值域已在CheckArgs的TBMMCheckPerm中校验（先于CheckScale/GetShapeMKN的perm索引使用）
     OP_TILING_CHECK((TBMMGetShapeMKN(aShape, bShape, aPermList, bPermList, args) != ge::GRAPH_SUCCESS),
                     CUBE_INNER_ERR_REPORT(args.opName, "get m/k/n failed"), return ge::GRAPH_FAILED);
 
     if (attrs->GetAttrNum() >= ATTR_NUM) {
-        uint32_t batchSplitFactor = std::max(*(attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1)), 1);
+        uint32_t batchSplitFactor = static_cast<uint32_t>(
+            std::max(*(attrs->GetAttrPointer<int64_t>(ATTR_NUM - 1)), static_cast<int64_t>(1)));
         bool batchSplitFactorPermCheck = aShape[static_cast<const int64_t*>(aPermList->GetData())[0]] %
                                              batchSplitFactor ==
                                          0;
@@ -280,11 +290,18 @@ ge::graphStatus TransposeBatchMatMulTiling::GetArgs()
 
 ge::graphStatus TransposeBatchMatMulTiling::CheckScale(const gert::Shape& shape_scale) const
 {
+    if (shape_scale.GetDimNum() != 1) {
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            args_.opName, "scale", Ops::NN::FormatString("%zu", shape_scale.GetDimNum()).c_str(),
+            Ops::NN::FormatString("The shape dims of %s must be %d", "scale", 1).c_str());
+        return ge::GRAPH_FAILED;
+    }
     const gert::Shape& bShape = context_->GetInputShape(1)->GetOriginShape();
     auto attrs = context_->GetAttrs();
     const gert::ContinuousVector* bPermList = attrs->GetAttrPointer<gert::ContinuousVector>(1);
     if (attrs->GetAttrNum() >= ATTR_NUM) {
-        uint32_t batchSplitFactor = std::max(*(attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1)), 1);
+        uint32_t batchSplitFactor = static_cast<uint32_t>(
+            std::max(*(attrs->GetAttrPointer<int64_t>(ATTR_NUM - 1)), static_cast<int64_t>(1)));
         if (batchSplitFactor != 1) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 args_.opName, "batchSplitFactor", Ops::NN::FormatString("%u", batchSplitFactor).c_str(),
@@ -329,6 +346,10 @@ ge::graphStatus TransposeBatchMatMulTiling::CheckArgs()
         return ge::GRAPH_FAILED;
     }
     if (TBMMCheckPermAndShapeDim(*context_, args_.opName) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    // perm值域校验前移：后续CheckScale/GetShapeMKN以perm元素值索引gert::Shape，必须先确保值域合法
+    if (TBMMCheckPerm(*context_, args_) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     if (context_->GetOptionalInputShape(BIAS_IDX) != nullptr) {
