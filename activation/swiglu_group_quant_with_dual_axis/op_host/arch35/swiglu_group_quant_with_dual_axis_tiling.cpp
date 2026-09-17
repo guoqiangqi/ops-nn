@@ -14,7 +14,6 @@
 #include <initializer_list>
 #include <limits>
 #include "../swiglu_group_quant_with_dual_axis_contract.h"
-#include "../../../swiglu_group_quant/op_host/arch35/swiglu_group_quant_tiling.h"
 
 namespace optiling {
 namespace contract = ops::swiglu_group_quant_with_dual_axis;
@@ -52,9 +51,32 @@ bool ShapeIs(const gert::Shape& shape, std::initializer_list<int64_t> dims)
 }
 } // namespace
 
+ge::graphStatus SwigluGroupQuantWithDualAxisTiling::GetPlatformInfoCommon(gert::TilingContext* context,
+                                                                         uint64_t& coreNum, uint64_t& ubSize)
+{
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        auto compileInfoPtr = context->GetCompileInfo<SwigluGroupQuantWithDualAxisCompileInfo>();
+        OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context->GetNodeName(), "compile info is null"),
+                    return ge::GRAPH_FAILED);
+        coreNum = compileInfoPtr->coreNum;
+        ubSize = compileInfoPtr->ubSize;
+    } else {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+        coreNum = ascendcPlatform.GetCoreNumAiv();
+        uint64_t ubSizePlatForm;
+        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
+        ubSize = ubSizePlatForm;
+    }
+    OP_CHECK_IF((coreNum == 0 || ubSize == 0),
+                OP_LOGE(context->GetNodeName(), "GetPlatformInfo failed, coreNum=%lu, ubSize=%lu.", coreNum, ubSize),
+                return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus SwigluGroupQuantWithDualAxisTiling::ReadPlatform()
 {
-    OP_CHECK_IF(SwigluGroupQuantTiling::GetPlatformInfoCommon(context_, coreCount_, ubSize_) != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(GetPlatformInfoCommon(context_, coreCount_, ubSize_) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context_->GetNodeName(), "failed to query AIV/UB platform data"), return ge::GRAPH_FAILED);
     if (context_->GetPlatformInfo() != nullptr) {
         auto platform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
@@ -318,5 +340,5 @@ ge::graphStatus TilingPrepareForSwigluGroupQuantWithDualAxis(gert::TilingParseCo
 
 IMPL_OP_OPTILING(SwigluGroupQuantWithDualAxis)
     .Tiling(TilingForSwigluGroupQuantWithDualAxis)
-    .TilingParse<SwigluGroupQuantCompileInfo>(TilingPrepareForSwigluGroupQuantWithDualAxis);
+    .TilingParse<SwigluGroupQuantWithDualAxisCompileInfo>(TilingPrepareForSwigluGroupQuantWithDualAxis);
 } // namespace optiling
