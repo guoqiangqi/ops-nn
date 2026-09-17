@@ -2,6 +2,12 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * Licensed under the CANN Open Software License Agreement Version 2.0.
  */
+
+/*!
+ * \file swiglu_group_quant_with_dual_axis_prepare.h
+ * \brief ClippedSwiGLU activation and route 1 scale preparation for the dual-axis kernel.
+ */
+
 #ifndef OPS_NN_SWIGLU_GROUP_QUANT_WITH_DUAL_AXIS_PREPARE_H
 #define OPS_NN_SWIGLU_GROUP_QUANT_WITH_DUAL_AXIS_PREPARE_H
 

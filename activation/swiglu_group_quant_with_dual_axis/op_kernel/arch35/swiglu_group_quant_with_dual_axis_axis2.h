@@ -2,6 +2,12 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * Licensed under the CANN Open Software License Agreement Version 2.0.
  */
+
+/*!
+ * \file swiglu_group_quant_with_dual_axis_axis2.h
+ * \brief Route 2 (axis -2) scale computation and quantization for the dual-axis kernel.
+ */
+
 #ifndef OPS_NN_SWIGLU_GROUP_QUANT_WITH_DUAL_AXIS_AXIS2_H
 #define OPS_NN_SWIGLU_GROUP_QUANT_WITH_DUAL_AXIS_AXIS2_H
 
