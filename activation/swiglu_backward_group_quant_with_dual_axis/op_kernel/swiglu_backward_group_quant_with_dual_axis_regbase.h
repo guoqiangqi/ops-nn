@@ -297,8 +297,10 @@ template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode
 __aicore__ inline void
 SwigluGroupQuantBackwardMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit>::Process()
 {
-    const int64_t numGroups = hasGroupIndex ? tilingData_->numGroups : 1;
+    const int64_t batchCount = tilingData_->dimBatch;
+    const int64_t segmentCount = hasGroupIndex ? tilingData_->numGroups : batchCount;
     const int64_t totalRows = tilingData_->totalRows;
+    const int64_t dimM = tilingData_->dimM;
     dimNeg1ScaleNum_ = ops::CeilDiv(dimGradX_, DOUBLE_BLOCK_SIZE) * DIGIT_TWO;
     const int64_t dimNBlockNum = tilingData_->nTiles;
     const int64_t totalCoreNum = tilingData_->usedCoreNum;
@@ -307,19 +309,26 @@ SwigluGroupQuantBackwardMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex
     }
 
     int64_t coreRotateOffset = 0;
-    for (int64_t g = 0; g < numGroups; ++g) {
+    for (int64_t g = 0; g < segmentCount; ++g) {
         int64_t groupStart = 0;
         int64_t groupEnd = totalRows;
         if constexpr (hasGroupIndex) {
             groupStart = g > 0 ? groupIndexGm_.GetValue(g - 1) : 0;
             groupEnd = groupIndexGm_.GetValue(g);
+        } else {
+            groupStart = g * dimM;
+            groupEnd = groupStart + dimM;
         }
         const int64_t groupRows = groupEnd - groupStart;
         if (groupRows <= 0) {
             continue;
         }
-        const int64_t scale2GmRowOffset =
-            (hasGroupIndex ? groupStart / DOUBLE_BLOCK_SIZE + g : 0) * DIGIT_TWO;
+        int64_t scale2GmRowOffset = 0;
+        if constexpr (hasGroupIndex) {
+            scale2GmRowOffset = (groupStart / DOUBLE_BLOCK_SIZE + g) * DIGIT_TWO;
+        } else {
+            scale2GmRowOffset = g * ops::CeilDiv(dimM, DOUBLE_BLOCK_SIZE) * DIGIT_TWO;
+        }
         const int64_t dimMSplitG = ops::CeilDiv(groupRows, ubRowCount_);
         const int64_t blockCountG = dimMSplitG * dimNBlockNum;
 
