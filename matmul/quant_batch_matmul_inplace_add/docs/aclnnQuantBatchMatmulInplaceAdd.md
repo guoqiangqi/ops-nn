@@ -146,12 +146,12 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       <td>输入输出</td>
       <td>对应公式中的输入输出y。</td>
       <td>
-      当输入x1为m=0的空tensor或x2为n=0的空tensor时，输出为空tensor。
+      yRef必须为连续的Tensor。当输入x1为m=0的空tensor或x2为n=0的空tensor时，输出为空tensor。
       </td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>2</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>transposeX1（bool）</td>

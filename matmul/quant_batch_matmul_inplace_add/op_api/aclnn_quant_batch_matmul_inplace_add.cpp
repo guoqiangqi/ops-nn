@@ -721,11 +721,8 @@ static aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSizeCommon(
     }
     bool transposeX1 = QBMMIAGetTransposeAttrValue(params.x1, params.transposeX1, true);
     bool transposeX2 = QBMMIAGetTransposeAttrValue(params.x2, params.transposeX2, true);
-    // The kernel reads the original y values before accumulating into the same buffer.
-    auto yRefContiguous = const_cast<aclTensor*>(l0op::Contiguous(params.yRef, executor));
-    CHECK_RET(yRefContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // Invoke l0 operator QuantBatchMatmulInplaceAdd for calculation.
-    auto result = l0op::QuantBatchMatmulInplaceAdd(params.x1, params.x2, params.x2Scale, yRefContiguous,
+    auto result = l0op::QuantBatchMatmulInplaceAdd(params.x1, params.x2, params.x2Scale, params.yRef,
                                                    params.x1ScaleOptional, transposeX1, transposeX2, params.groupSize,
                                                    executor);
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
