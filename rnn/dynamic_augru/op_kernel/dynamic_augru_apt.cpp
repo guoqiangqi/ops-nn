@@ -14,7 +14,6 @@
  */
 
 #include "arch35/dynamic_augru_base.h"
-#include "arch35/dynamic_augru_compensated.h"
 
 using namespace AscendC;
 using namespace DynamicAUGRU;
@@ -51,13 +50,10 @@ extern "C" __global__ __aicore__ void dynamic_augru(
   }
 
   // DTYPE_Y comes from the def output profile, including absent optional states.
-  // TilingKey selects only sequence handling and the compensated algorithm.
+  // All shapes use Cube projections and regbase pointwise computation.
+  // TilingKey selects only sequence handling; state arithmetic remains FP32.
   if (TILING_KEY_IS(1000) || TILING_KEY_IS(1001) || TILING_KEY_IS(1002)) {
     RunDynamicAUGRU<DynamicAUGRUBase<DTYPE_Y>>(
-        x, weightInput, weightHidden, weightAtt, biasInput, biasHidden, sequenceLength, initH,
-        y, outputH, update, updateAtt, reset, newState, hiddenNew, userWorkspace, &tilingData);
-  } else if (TILING_KEY_IS(11000) || TILING_KEY_IS(11001) || TILING_KEY_IS(11002)) {
-    RunCompensated<DTYPE_Y>(
         x, weightInput, weightHidden, weightAtt, biasInput, biasHidden, sequenceLength, initH,
         y, outputH, update, updateAtt, reset, newState, hiddenNew, userWorkspace, &tilingData);
   }

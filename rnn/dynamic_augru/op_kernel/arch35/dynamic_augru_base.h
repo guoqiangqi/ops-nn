@@ -27,49 +27,6 @@ constexpr uint32_t kFpBufferCount = 10;
 
 constexpr MatmulConfig kMatmulConfig = GetMDLConfig(true, false, 0, false, false, false, true);
 
-// Fuse the pointwise phase across the complete per-core batch interval.
-// Projection and state buffers are written by other VF/Cube invocations.
-template<typename StateT>
-__simt_vf__ __aicore__ LAUNCH_BOUND(512) inline void SimtCubeStep(
-    __gm__ volatile float* gx, __gm__ volatile float* gh, __gm__ volatile float* state,
-    __gm__ half* att, __gm__ int32_t* length, __gm__ half* mask,
-    __gm__ StateT* y, __gm__ StateT* oh, __gm__ StateT* oz, __gm__ StateT* oza,
-    __gm__ StateT* orr, __gm__ StateT* on, __gm__ StateT* ohn,
-    int64_t t, int64_t batch, int64_t hidden, int order, int mode, int64_t first, int64_t end) {
-  for (int64_t j = first * hidden + Simt::GetThreadIdx(); j < end * hidden; j += 512) {
-    int64_t b = j / hidden, h = j % hidden, row = b * 3 * hidden;
-    int64_t xr = t * batch * 3 * hidden + row;
-    int64_t zc = (order == 0 ? 0 : hidden) + h, rc = (order == 0 ? hidden : 0) + h;
-    float z = 1.0F / (1.0F + Simt::Exp(-(gx[xr + zc] + gh[row + zc])));
-    float r = 1.0F / (1.0F + Simt::Exp(-(gx[xr + rc] + gh[row + rc])));
-    float hn = gh[row + 2 * hidden + h];
-    float rn = r * hn;
-    float n = Simt::Tanh(gx[xr + 2 * hidden + h] + rn);
-    float za = (1.0F - static_cast<float>(att[t * batch + b])) * z;
-    float prev = state[j];
-    float delta = prev - n;
-    float mix = za * delta;
-    float next = n + mix;
-    int64_t out = t * batch * hidden + j;
-    if (mode == 1 && t >= length[b]) next = prev;
-    if (mode == 2) {
-      float difference = next - prev;
-      float masked = static_cast<float>(mask[out]) * difference;
-      next = prev + masked;
-    }
-    state[j] = next;
-    StateT result = static_cast<StateT>(next);
-    y[out] = result;
-    oh[out] = result;
-    oz[out] = static_cast<StateT>(z);
-    oza[out] = static_cast<StateT>(za);
-    orr[out] = static_cast<StateT>(r);
-    on[out] = static_cast<StateT>(n);
-    ohn[out] = static_cast<StateT>(hn);
-  }
-  Simt::ThreadFence();
-}
-
 template <typename StateT>
 class DynamicAUGRUBase {
  public:
@@ -242,29 +199,7 @@ class DynamicAUGRUBase {
     }
   }
 
-  __aicore__ inline void ComputeOneTimeStepSimt(int64_t timeIndex) {
-    if ASCEND_IS_AIV {
-      Simt::VF_CALL<SimtCubeStep<StateT>>(Simt::Dim3(512),
-          const_cast<__gm__ float*>(inputProjectionGm_.GetPhyAddr()), const_cast<__gm__ float*>(hiddenProjectionGm_.GetPhyAddr()), const_cast<__gm__ float*>(stateFp32Gm_.GetPhyAddr()),
-          const_cast<__gm__ half*>(attentionGm_.GetPhyAddr()),
-          tilingData_->sequenceMode == kSequenceLength ?
-              const_cast<__gm__ int32_t*>(sequenceLengthGm_.GetPhyAddr()) : nullptr,
-          tilingData_->sequenceMode == kSequenceMask ?
-              const_cast<__gm__ half*>(sequenceMaskGm_.GetPhyAddr()) : nullptr,
-          const_cast<__gm__ StateT*>(yGm_.GetPhyAddr()), const_cast<__gm__ StateT*>(outputHGm_.GetPhyAddr()), const_cast<__gm__ StateT*>(updateGm_.GetPhyAddr()), const_cast<__gm__ StateT*>(updateAttGm_.GetPhyAddr()),
-          const_cast<__gm__ StateT*>(resetGm_.GetPhyAddr()), const_cast<__gm__ StateT*>(newGm_.GetPhyAddr()), const_cast<__gm__ StateT*>(hiddenNewGm_.GetPhyAddr()),
-          timeIndex, tilingData_->batchSize, tilingData_->hiddenSize, static_cast<int>(tilingData_->gateOrder),
-          static_cast<int>(tilingData_->sequenceMode), batchStart_, batchEnd_);
-    }
-    PipeBarrier<PIPE_ALL>();
-  }
-
   __aicore__ inline void ComputeOneTimeStep(int64_t timeIndex) {
-    // Amortize the SIMT launch across enough independent batch rows.
-    if (tilingData_->batchSize >= 128) {
-      ComputeOneTimeStepSimt(timeIndex);
-      return;
-    }
     LocalTensor<float> fp = fpBuffer_.Get<float>();
     const int64_t stride = tilingData_->tileHidden;
     LocalTensor<float> gateX = fp;
@@ -307,9 +242,7 @@ class DynamicAUGRUBase {
 
         // Candidate hidden projection is retained as the hidden_new output.
         LoadProjectionGate(gateX, hiddenNew, projectionRow, hiddenRow, 2, h, count);
-        Mul(tmp, reset, hiddenNew, count);
-        PipeBarrier<PIPE_V>();
-        Add(tmp, gateX, tmp, count);
+        Fma(tmp, reset, hiddenNew, gateX, count);
         PipeBarrier<PIPE_V>();
         Tanh(candidate, tmp, count);
 
@@ -318,9 +251,7 @@ class DynamicAUGRUBase {
         Muls(updateAttention, update, 1.0F - attention, count);
         Sub(tmp, hPrev, candidate, count);
         PipeBarrier<PIPE_V>();
-        Mul(tmp, updateAttention, tmp, count);
-        PipeBarrier<PIPE_V>();
-        Add(result, candidate, tmp, count);
+        Fma(result, updateAttention, tmp, candidate, count);
 
         if (tilingData_->sequenceMode == kSequenceLength && !batchValid) {
           Adds(result, hPrev, 0.0F, count);

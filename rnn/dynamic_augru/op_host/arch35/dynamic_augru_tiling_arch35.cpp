@@ -61,15 +61,6 @@ constexpr uint64_t kWorkspaceAlignment = 512;
 constexpr uint64_t kSystemWorkspaceSize = 32UL * 1024UL * 1024UL;
 constexpr uint64_t kTilingKeyBase = 1000;
 
-// Shape-only algorithm selection, never a tolerance or input-range change.
-// Wider recurrent matrices need compensation at shorter sequence lengths.
-// These conservative fast-path domains require boundary regression coverage;
-// they are not a data-independent numerical error bound for arbitrary weights.
-constexpr bool DynamicAUGRUUseCompensation(int64_t time, int64_t hidden) {
-  return !(time <= 4 || hidden <= 128 || (hidden <= 256 && time <= 128) ||
-           (hidden <= 512 && time <= 32) || (hidden <= 768 && time <= 16));
-}
-
 uint64_t AlignUp(uint64_t value, uint64_t alignment) {
   return alignment == 0 ? value : (value + alignment - 1) / alignment * alignment;
 }
@@ -305,8 +296,8 @@ ge::graphStatus Tiling4DynamicAUGRUArch35(gert::TilingContext *context,
   }
 
   uint64_t inputRows = 0;
-  const bool useCompensation = DynamicAUGRUUseCompensation(time, hiddenSize);
-  const uint64_t computeBytes = (useCompensation ? 2U : 1U) * sizeof(float);
+  // Compensation is disabled: all shapes use the ordinary FP32 Cube path.
+  const uint64_t computeBytes = sizeof(float);
   uint64_t gateElements = 0;
   uint64_t inputProjectionBytes = 0;
   uint64_t hiddenProjectionBytes = 0;
@@ -333,13 +324,11 @@ ge::graphStatus Tiling4DynamicAUGRUArch35(gert::TilingContext *context,
   const uint64_t userWorkspaceSize = AlignUp(weightHiddenFp32Offset + hiddenWeightBytes + biasHiddenBytes,
                                               kWorkspaceAlignment);
 
-  // Avoid cross-core startup costs for small states; batches are independent.
-  // Long sequences also benefit from distributing medium batches across Cube
-  // groups: the recurrent projection and pointwise work repeat every step.
-  // Keep the smaller launch for short sequences and small batch intervals.
-  const uint32_t cubeCoreLimit = batch >= 1024 || (batch >= 128 && time >= 128) ? 28U : 4U;
-  const uint32_t availableCores = useCompensation ? compileInfo->aivCoreNum :
-      std::min(cubeCoreLimit, std::min(compileInfo->aicCoreNum, compileInfo->aivCoreNum));
+  // Regbase recurrent projections parallelize independent batch rows.
+  // Large batches need the wider launch even for short sequences; retain
+  // the smaller launch for small states and batch intervals.
+  const uint32_t coreLimit = batch >= 128 ? 28U : 4U;
+  const uint32_t availableCores = std::min(coreLimit, std::min(compileInfo->aicCoreNum, compileInfo->aivCoreNum));
   const uint32_t usedCores = stateElements >= 4096 && batch >= 4 ? availableCores : 1U;
 
   const uint64_t fp32VectorElements = std::max<uint64_t>(1, compileInfo->vectorLength / sizeof(float));
@@ -391,15 +380,10 @@ ge::graphStatus Tiling4DynamicAUGRUArch35(gert::TilingContext *context,
   OPS_CHECK_NULL_WITH_CONTEXT(context, workspaceSizes);
   workspaceSizes[0] = kSystemWorkspaceSize + userWorkspaceSize;
   context->SetBlockDim(usedCores);
-  // M16/N128/K64 compensated dot: source 8KiB + weights 16KiB + accumulator 16KiB.
-  // Reserve 48KiB, including alignment headroom, separately from SIMT shared memory.
   // Cube's vector buffers use tileHidden * bytesPerElement bytes. Reserving
   // the entire UB would leave no shared space for the fused SIMT pointwise VF.
-  context->SetLocalMemorySize(useCompensation ? 49152U :
-      static_cast<uint32_t>(tileHidden * bytesPerElement + 16384U));
-  const uint64_t keyBase = kTilingKeyBase +
-      (useCompensation ? 10000U : 0U);
-  context->SetTilingKey(keyBase + static_cast<uint32_t>(sequenceMode));
+  context->SetLocalMemorySize(static_cast<uint32_t>(tileHidden * bytesPerElement + 16384U));
+  context->SetTilingKey(kTilingKeyBase + static_cast<uint32_t>(sequenceMode));
 
   OP_LOGI(context->GetNodeName(),
           "DynamicAUGRU arch35 tiling: T=%ld B=%ld I=%ld H=%ld seqMode=%u tileH=%lu workspace=%lu.",

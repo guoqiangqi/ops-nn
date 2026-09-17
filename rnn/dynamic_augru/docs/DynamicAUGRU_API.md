@@ -86,7 +86,7 @@ h_calc = n + z_att × (h_(t-1) - n)
 - 运行时 `T/B/I/H` 必须大于 0；首版不支持空 Tensor。
 - 动态 shape 可进入编译图，但在运行时 tiling 阶段必须解析出合法正维度。
 - `seq_length[b]` 推荐处于 `[0,T]`。小于等于 0 会使该 batch 全程保持初态；大于等于 `T` 等价于没有 padding。
-- 输出舍入值不反馈到内部递推。2026-09-09混合候选按shape使用FP32/Cube或双FP32高低部补偿计算，Torch Golden 按相同 Shape 策略采用 FP32 或双 FP32 补偿计算；不新增接口dtype，不改变验收阈值。FP16/FP32分段调用均不保证与整段调用逐位一致。通路规则和验收状态见详细设计第18.5节，历史包结果不能外推为当前候选全量通过。
+- 输出舍入值不反馈到内部递推。当前 kernel 已禁用补偿路由，所有 Shape 使用 FP32/Cube；CPU Torch Golden 使用 FP64，GPU/XPU 三方入口使用普通 FP32 计算；不新增接口dtype，不改变验收阈值。FP16/FP32分段调用均不保证与整段调用逐位一致。通路规则和验收状态见详细设计第18.5节，历史包结果不能外推为当前候选全量通过。
 - Ascend 950 验收使用绝对误差与相对误差联合判定，不要求逐 bit 相同。
 
 ## 7. 具体例子：用行为序列更新“跑鞋兴趣”
@@ -126,14 +126,14 @@ mask 节点可删除，共享 mask 节点必须保留。但该图融合 pass 尚
 
 ## 9. 测试与验收入口
 
-- Torch 参考计算与精度比较：`tests/assets/golden.py`
 - 输入定制：`tests/assets/inputs.py`
-- TTK CPU 插件：`tests/golden/cpu_golden.py`
+- Torch 参考计算、精度比较、TTK CPU 插件及自测：`tests/golden/cpu_golden.py`
 - Host 推导 UT：`tests/ut/op_host/test_dynamic_augru_infershape.cpp`
 - 目录结构、运行方法和设备覆盖要求：[测试设计](DynamicAUGRU_Test_Design.md)
 
-Torch Golden 与 CPU 桥接入口共享 FP32/双 FP32 补偿参考、按公开 dtype 写回七输出；FP16 比较阈值为
-`rtol=1e-2, atol=1e-3`，FP32 为 `rtol=5e-3, atol=5e-4`，要求全部元素通过。
+CPU Torch Golden 使用 FP64，Torch GPU/XPU 三方入口使用普通 FP32 计算，按公开 dtype 写回七输出。
+TTK Promote 模式保留 CPU FP64 输出供三方比较；普通调用仍按公开 dtype 写回。
+FP16/FP32 精度比较均使用 TTK 内置 `cross_check / L0`，需要配置 XPU 服务；不再使用自定义 isclose。
 NaN 位置及 Inf 位置、符号必须一致。输入定制支持非对齐和命名 NaN/Inf 专项。
 
 Host UT 验证生产推导函数，不能替代真机精度、内存和性能验收。

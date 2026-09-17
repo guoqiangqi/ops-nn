@@ -8,11 +8,9 @@
 tests/
 ├── CMakeLists.txt
 ├── assets/
-│   ├── golden.py
 │   └── inputs.py
 ├── golden/
-│   ├── cpu_golden.py
-│   └── test_torch_golden.py
+│   └── cpu_golden.py
 └── ut/
     ├── CMakeLists.txt
     ├── op_host/
@@ -24,9 +22,9 @@ tests/
         └── test_dynamic_augru_graph_infer.cpp
 ```
 
-`assets/golden.py` 使用 Torch 小算子实现共享参考计算和精度比较；
-`assets/inputs.py` 提供 `dynamic_augru_inputs` 输入定制函数；
-`golden/cpu_golden.py` 仅桥接 TTK 的 NumPy 输入输出与共享 Torch 参考，作为 `DynamicAUGRUTestSpec` 插件入口。
+`golden/cpu_golden.py` 集中实现 Torch FP64 CPU Golden、FP32 GPU 参考、TTK 精度配置、NumPy 输入输出接口及 CPU 自测，
+作为 `DynamicAUGRUTestSpec` 插件入口。自测仅在直接运行该文件时执行。
+`assets/inputs.py` 提供 `dynamic_augru_inputs` 输入定制函数。
 Host UT 使用仓库的 GoogleTest 和 InferShapeContextFaker 调用生产推导函数，
 通过 `OP_HOST_UT` / `UT_TEST_ALL` 接入构建；Operator 图推导测试已迁至 op_graph，
 通过 `OP_GRAPH_UT` / `UT_TEST_ALL` 链接图插件，包含真实 proto 并校验七输出。
@@ -50,11 +48,11 @@ bash build.sh --ops=dynamic_augru --soc=ascend950 --ophost -u
 
 ## Golden 与输入定制
 
-参考使用 Torch 的 matmul、exp、tanh、where 和 Tensor shape/dtype 操作。
-FP16 输入显式升 FP32，与 kernel 的投影和状态计算一致；普通路径保持 FP32，补偿路径
-使用两个 FP32 分量，按 `op_host/arch35/dynamic_augru_tiling_arch35.cpp` 的 Shape 阈值选择。补偿的
-加乘除、投影累加及激活多项式对应 kernel；Torch 的 mantissa 拆分用于计算 FP32
-乘积残差，不使用 FP64 递推。只在七个输出写回处转换成公开 dtype，写回舍入不反馈。
+参考使用 Torch 的 matmul、sigmoid、tanh、where 和 Tensor shape/dtype 操作。
+CPU golden 输入显式转换为 FP64，投影、激活和状态递推均使用 FP64；GPU/XPU 三方入口保持普通 FP32。
+普通调用在七个输出写回处转换成公开 dtype，写回舍入不反馈。TTK Promote 模式接受框架提升后的输入，
+CPU 中间计算及输出均保留 FP64；GPU/XPU 输出仍遵循公开 dtype。
+当前 kernel 已删除 SIMT 及旧补偿路由，所有 Shape 使用 官方 Matmul 输入/循环投影及官方 Sigmoid、Tanh、Fma 等向量 API；详见详细设计第 10 节。
 Torch 张量输入保留设备；CPU TTK 插件传入主机数组，计算后仅在出口调用 `.numpy()`。
 
 本次检查 PyTorch 2.14.0+cpu 的 `torch._C._jit_get_all_schemas()` 没有 AUGRU schema。
@@ -70,12 +68,13 @@ attention 调制和七输出，因此采用 Torch 小算子组合。此结论限
 的用例可注入非有限值；位置支持 first、middle、tail，以及 x/weight_att 的 padding。
 修改同步写入原始输入，兼容读取返回值和读取原数组的测试入口。
 
-| 输出 dtype | rtol | atol |
-| --- | --- | --- |
-| FP16 | 1e-2 | 1e-3 |
-| FP32 | 5e-3 | 5e-4 |
+FP16、FP32 均使用 TTK 内置 `cross_check` 的最宽松预设 **L0**：
+NPU/GPU 最大相对误差比 ≤ 10，平均相对误差比 ≤ 2，RMSE 比 ≤ 2；
+小值域使用 TTK 内置规则。已移除自定义 `compare`，避免覆盖内置判据。
+L0 是三方预设中最宽松的一档，不保证比原来的固定 isclose 容差更宽松。
+必须配置 XPU 服务，`third_party["torch"]` 在 XPU 上使用普通 FP32 计算，关闭 autocast 和 CUDA TF32。
+缺少三方输出时由 TTK 报错，不回退到二方比较。此前 326 条 isclose 通过记录不代表 L0 已通过。
 
-所有元素均需满足 `abs(actual-golden) <= atol + rtol*abs(golden)`。
 NaN 位置、Inf 位置与符号必须完全一致。INT32 length 的 padding 不应将未选中的
 NaN/Inf 混入保留状态；FP16 mask 保持算术行为，不能假设 `0 * NaN` 为零。
 
@@ -87,9 +86,10 @@ NaN/Inf 混入保留状态；FP16 mask 保持算术行为，不能假设 `0 * Na
 python -m ttk kernel \
   -i /path/to/dynamic_augru_cases.csv \
   --plugin /path/to/ops-nn-public/rnn/dynamic_augru/tests/golden/cpu_golden.py \
-  -d false -b release --compare close \
+  -d false -b release --compare cross_check --provider torch \
+  --config /path/to/ttk-xpu.conf.yaml \
   -o /tmp/dynamic_augru_results.csv \
-  --dev 0 --pc 1 --run 1 --warmup false --task-prof false
+  --dev 1 --device-whitelist 0 --pc 1 --run 1 --warmup false --task-prof false
 ```
 
 设备回归应覆盖两种输出 dtype、两门序、三种序列模式、非对齐维度、非有限值，
@@ -103,11 +103,42 @@ python -m ttk kernel \
 安装 Torch、NumPy，并在算子目录执行：
 
 ```bash
-python tests/golden/test_torch_golden.py -v
+python tests/golden/cpu_golden.py -v
 ```
 
 覆盖手算七输出、两种状态 dtype、门序、attention、optional 输入、length/mask 的
-NaN 差异、比较器 shape/dtype/NaN/Inf 校验、补偿路由边界和真实补偿 Shape。
-有 g++ 时，测试直接编译生产 `dynamic_augru_compensated_math.h`，用 CPU std::fma
-适配 SIMT 内建函数，与 Torch 的双 FP32 分量逐项比较；这验证参考算术迁移，不替代
-Ascend950 的编译、FMA/denormal 行为或完整 kernel 实跑。
+NaN 差异、三方入口 Tensor 输出、大 Shape 和 NumPy 接口。
+CPU 使用 FP64，GPU/XPU 使用普通 FP32；自测检查两条入口的中间计算 dtype，不能替代设备实跑。
+
+## 当前官方 API 实现验证结果（2026-09-17）
+
+Ascend 950、CANN 9.2.0 下完成 390 条三方比对，CPU Torch FP64、GPU Torch FP32，
+使用 TTK `cross_check / L0`，未调整阈值。四个 release 内核配置编译成功。
+
+| 范围 | 用例数 | 精度通过 | 精度失败 |
+| --- | ---: | ---: | ---: |
+| 小 shape | 326 | 317 | 9 |
+| 大 shape | 64 | 62 | 2 |
+| 合计 | 390 | 379 | 11 |
+
+首轮另有 5 条因共享 GPU 显存不足而缺失第三方输出，使用原始输入单独回放后全部通过；
+上表为回放后的有效结果。390 条执行和越界检查全部通过，2730 项输出指标均使用 L0。
+执行通过不代表性能达标，当前实现尚未达到全量精度通过。
+
+精度失败用例：
+
+- `dynamic_augru_precision_boundary_12_float16_t33_h512`
+- `dynamic_augru_precision_boundary_15_float32_t32_h513`
+- `dynamic_augru_precision_boundary_16_float16_t16_h768`
+- `dynamic_augru_precision_boundary_18_float16_t17_h768`
+- `dynamic_augru_precision_boundary_19_float32_t17_h768`
+- `dynamic_augru_cache_boundary_06_float16_h1537`
+- `dynamic_augru_cache_boundary_07_float32_h1537`
+- `dynamic_augru_special_901_nonfinite_posinf_init_h_tail_multicore`
+- `dynamic_augru_special_1001_nonfinite_nan_init_h_middle_cached_float32`
+- `dynamic_augru_xlarge_20_float16_mask_t63_b1100_i257_h511`
+- `dynamic_augru_xlarge_22_float16_length_t64_b870_i512_h1024`
+
+其中 `special_1001` 为 hidden_new 的最大相对误差比 13.9554 超过 L0 上限 10；
+其余 10 条为小值域误差计数比超过上限 2。单项失败不表示所有指标均劣于 GPU。
+不同轮次的小 shape 随机输入未必一致，不能仅凭失败数变化判断实现改善或退化。

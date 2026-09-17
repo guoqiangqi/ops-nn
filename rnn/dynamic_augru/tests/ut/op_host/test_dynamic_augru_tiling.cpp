@@ -178,43 +178,46 @@ TEST(DynamicAUGRUTiling, rejects_unresolved_compile_shape_at_runtime)
     EXPECT_EQ(RunRuntimeTiling(-1, 2, 5, 7).status, ge::GRAPH_FAILED);
 }
 
-TEST(DynamicAUGRUTiling, scales_cube_parallelism_at_runtime_sequence_and_batch_boundaries)
+TEST(DynamicAUGRUTiling, scales_regbase_parallelism_at_runtime_batch_boundaries)
 {
     const auto shortSequence = RunRuntimeTiling(127, 128, 64, 128);
     const auto longSequence = RunRuntimeTiling(128, 128, 64, 128);
     const auto smallBatch = RunRuntimeTiling(128, 127, 64, 128);
     const auto largeBatch = RunRuntimeTiling(1, 1024, 64, 128);
+    const auto wideRecurrent = RunRuntimeTiling(64, 870, 512, 1024);
     ASSERT_EQ(shortSequence.status, ge::GRAPH_SUCCESS);
     ASSERT_EQ(longSequence.status, ge::GRAPH_SUCCESS);
     ASSERT_EQ(smallBatch.status, ge::GRAPH_SUCCESS);
     ASSERT_EQ(largeBatch.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(shortSequence.blocks, 4U);
+    EXPECT_EQ(shortSequence.blocks, 28U);
     EXPECT_EQ(longSequence.blocks, 28U);
     EXPECT_EQ(smallBatch.blocks, 4U);
     EXPECT_EQ(largeBatch.blocks, 28U);
+    ASSERT_EQ(wideRecurrent.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(wideRecurrent.blocks, 28U);
 }
 
-TEST(DynamicAUGRUTiling, bounds_cube_launch_and_preserves_compensated_parallelism)
+TEST(DynamicAUGRUTiling, bounds_regbase_launch_for_all_shapes)
 {
     const auto limitedHardware = RunRuntimeTiling(128, 128, 64, 128, 6);
     const auto tinyState = RunRuntimeTiling(128, 128, 4, 4);
-    const auto compensated = RunRuntimeTiling(128, 128, 64, 1024);
+    const auto wideShape = RunRuntimeTiling(128, 128, 64, 1024);
     ASSERT_EQ(limitedHardware.status, ge::GRAPH_SUCCESS);
     ASSERT_EQ(tinyState.status, ge::GRAPH_SUCCESS);
-    ASSERT_EQ(compensated.status, ge::GRAPH_SUCCESS);
+    ASSERT_EQ(wideShape.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(limitedHardware.blocks, 6U);
     EXPECT_EQ(tinyState.blocks, 1U);
-    EXPECT_EQ(compensated.blocks, 64U);
+    EXPECT_EQ(wideShape.blocks, 28U);
 }
 
 TEST(DynamicAUGRUTiling, dtype_profiles_share_algorithm_keys)
 {
     for (ge::DataType dtype : {ge::DT_FLOAT16, ge::DT_FLOAT}) {
         const auto fast = RunRuntimeTiling(3, 2, 5, 7, 32, dtype);
-        const auto compensated = RunRuntimeTiling(5, 1, 5, 769, 32, dtype);
+        const auto wideShape = RunRuntimeTiling(5, 1, 5, 769, 32, dtype);
         ASSERT_EQ(fast.status, ge::GRAPH_SUCCESS);
-        ASSERT_EQ(compensated.status, ge::GRAPH_SUCCESS);
+        ASSERT_EQ(wideShape.status, ge::GRAPH_SUCCESS);
         EXPECT_EQ(fast.key, 1001U);
-        EXPECT_EQ(compensated.key, 11001U);
+        EXPECT_EQ(wideShape.key, 1001U);
     }
 }

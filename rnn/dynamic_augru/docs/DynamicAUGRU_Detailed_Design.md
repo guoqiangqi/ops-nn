@@ -1,8 +1,11 @@
 # DynamicAUGRU 算子详细设计（Ascend 950）
 
-当前转测整改：已交付 op_graph proto（双层去重宏）及独立 InferDataType 注册；dtype 由 def 的 `DTYPE_Y` 展开，TilingKey 不含状态 dtype。正式 Golden 已改为 Torch FP32/双 FP32，CPU 插件只做 NumPy I/O 桥接。第 18 节中的 FP64 诊断和历史验收数据描述旧参考，不能作为新参考及当前修改的验收结果。当前执行方式见测试设计。
+当前转测整改：已交付 op_graph proto（双层去重宏）及独立 InferDataType 注册；dtype 由 def 的 `DTYPE_Y` 展开，TilingKey 不含状态 dtype。正式 CPU Golden 使用 Torch FP64 计算，GPU/XPU 三方入口保持普通 FP32，参考实现、NumPy I/O 桥接和 CPU 自测统一放在 `tests/golden/cpu_golden.py`。第 18 节中的 FP64 诊断和历史验收数据描述旧参考，不能作为新参考及当前修改的验收结果。当前 kernel 已禁用补偿路由，全部 Shape 使用官方 Matmul 计算输入/循环投影，使用官方向量 API 计算门和状态，递推保留单份 FP32 workspace；SIMT 分支及未使用的补偿头文件已移除。第 18 节保留历史尝试记录，其中已删除的文件名和历史性能、精度数据不代表当前实现。当前执行方式见测试设计。
 
-> 2026-09-09 当前dot2_gm.WmxjCK：382正向精度/内存全部通过，21非法属性预期Host拒绝；
+当前官方 API 实现已完成 390 条三方比对：379 条通过、11 条精度失败，执行与越界检查全部通过。
+详细结果见[测试设计](DynamicAUGRU_Test_Design.md)。下述旧实现记录不代表当前实现精度通过。
+
+> 历史记录（2026-09-09，dot2_gm.WmxjCK）：382正向精度/内存全部通过，21非法属性预期Host拒绝；
 > 原阈值不变，2674输出全100%。当前12例性能测量进行中，现场同卡共享，尚无独占性能结论。
 > 计算通路为Cube快速路径+双FP32补偿点积累计，见18.5、18.7；不包含18.6的UB缓存候选。
 > 历史纯补偿/缓存/混合包证据分别保留，不能混用。
@@ -563,9 +566,10 @@ UB 的 3/4 预算估算 `tileHidden`，按 FP32 vector 元素数向下对齐，�
 
 ### 10.1 入口与模板分发
 
-`dynamic_augru_apt.cpp` 注册一个 `KERNEL_TYPE_MIX_AIC_1_1` 入口，用 `TILING_KEY_IS` 对六个
-字面量 key 分发到 `DynamicAUGRUBase<half>` 或 `DynamicAUGRUBase<float>`。Matmul 对象通过
-`REGIST_MATMUL_OBJ` 使用 Host 下发的两份 tiling。
+`dynamic_augru_apt.cpp` 注册 `KERNEL_TYPE_MIX_AIC_1_1` 入口，1000/1001/1002 三个 key
+只区分序列控制方式，输出类型由 def 的 `DTYPE_Y` 决定。所有 shape 均进入
+`DynamicAUGRUBase<DTYPE_Y>`，没有 SIMT 分流。Host 结构和注册仍保留两份 Matmul tiling，
+输入投影与循环投影均执行官方 Cube Matmul。
 
 ### 10.2 执行顺序
 
@@ -577,17 +581,20 @@ sequenceDiagram
     MM->>WS: 一次性计算 x×W_input [T×B,3H]
     V->>WS: 初始化 stateFp32，隐藏权重/bias 一次转换为 FP32
     loop t = 0..T-1
-        MM->>WS: h_prev(FP32)×W_hidden(FP32) [B,3H]
+        MM->>WS: 官方 FP32 Matmul h_prev×W_hidden [B,3H]
         V->>V: z/r/new/update_att
         V->>V: length 或 mask 条件更新
         V->>WS: 写七输出及下一步 FP32 状态
     end
 ```
 
-`B*H >= 4096 && B >= 4` 时使用最多 4 个 AIC/AIV 组（不超过平台实际可用数），否则单组。
+`B*H >= 4096 && B >= 4` 时按 batch 分配 AIC/AIV 组：`B >= 128` 最多 28 组，
+其他情况最多 4 组，均不超过平台实际可用数；小状态使用单组。大 batch 不再要求长序列
+才扩大分核。
 对 core `c`、组数 `C`，batch 所有权为 `[floor(B*c/C), floor(B*(c+1)/C))`，输入投影
 按展平 `T*B` 行使用同样的划分；不存在跨核的同一样本状态更新。core 0 负责一次性权重/bias
-转换，全部组参加 `SyncAll()` 后消费共享权重和输入投影。每核以实际行数设置 Matmul 尾部，
+转换，全部组参加 `SyncAll()` 后消费输入投影和状态。循环投影读取预先转换的 FP32 权重。
+每核以实际行数设置两个 Matmul 的尾部，
 支持 B 不能整除 C。`T` 维仍严格串行，每步阶段同步后才进入下一步。
 
 ### 10.3 UB 临时区
@@ -605,8 +612,14 @@ candidate、tmp、result、mask`。状态 buffer 和 half buffer 用于 FP16/FP3
 - 两种输出 dtype 均把未舍入 `result` 保存到 `stateFp32`，下一步向量计算及 hidden Matmul
   直接消费 FP32 状态；FP16 仅是外部输入/输出的存储格式，不再决定内部每步量化。
 - FP16 输出：只在写七输出时舍入。FP32 输出：直接写回。
-- 隐藏权重、bias 一次转换并复用，使用 Cube FP32 Matmul，不启用 HF32，也不采用逐元素软件矩阵乘法。
+- 输入投影与循环投影均使用官方 Matmul API。循环投影使用 FP32 状态和预转换的
+  FP32 权重，显式调用 `SetHF32(false, 0)`，避免 HF32 截断尾数。
 - Matmul C、sigmoid、tanh 和其余向量中间量均为 FP32。
+- 门计算调用官方 `Sigmoid`、`Tanh`；候选状态的 `gx + reset * gh` 与
+  状态更新的 `candidate + update_att * (previous - candidate)` 调用官方 `Fma`。
+  Fma 的目标与三个输入分别位于不同的 FP32 tile，符合接口不允许地址重叠的约束。
+- 不维护自定义 tanh 近似式或多路点积归并，不保存高低两部状态，不恢复旧补偿或 SIMT 分支。
+
 
 这是 2026-09-08 经用户确认的数值语义修正：旧版每步 FP16 状态往返会放大初始舍入差异。
 新旧版本不保证逐位一致；尤其 FP16 `output_h` 作为下一次调用的 `init_h` 会在调用边界量化，
@@ -780,8 +793,7 @@ Golden 的 NaN 位置、Inf 位置及 Inf 符号完全一致，有限位置继�
 | 状态模板别名 | `op_kernel/arch35/dynamic_augru_fp16.h`、`dynamic_augru_fp32_output.h` |
 | 图融合 | **未包含**；canndev 内部 API 原型保留在 canndev 工作树，需按公开 API 重写 |
 | API | `docs/DynamicAUGRU_API.md` |
-| Golden/TTK 插件 | `tests/golden/cpu_golden.py` |
-| Torch 共享参考计算与比较 | `tests/assets/golden.py` |
+| Torch FP64 CPU Golden、FP32 GPU 参考、TTK 插件及 CPU 自测 | `tests/golden/cpu_golden.py` |
 | 输入定制 | `tests/assets/inputs.py` |
 | Host 推导 UT | `tests/ut/op_host/test_dynamic_augru_infershape.cpp` |
 
