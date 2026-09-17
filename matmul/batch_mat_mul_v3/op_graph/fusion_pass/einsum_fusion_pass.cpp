@@ -382,9 +382,9 @@ static void SetMatMulOutputDesc(const EsTensorHolder& out, const TensorDesc& x1D
     auto x2Dims = x2Desc.GetShape().GetDims();
     auto x1DimNum = x1Dims.size();
     auto x2DimNum = x2Dims.size();
-    int64_t m = (x1DimNum >= 2) ? (adjX1 ? x1Dims[x1DimNum - 1] : x1Dims[x1DimNum - 2]) : 1;
-    int64_t n = (x2DimNum >= 2) ? (adjX2 ? x2Dims[x2DimNum - 2] : x2Dims[x2DimNum - 1]) : 1;
-    size_t batchNum = (x1DimNum >= 2) ? (x1DimNum - 2) : 0;
+    int64_t m = (x1DimNum >= kDim2D) ? (adjX1 ? x1Dims[x1DimNum - 1] : x1Dims[x1DimNum - 2]) : 1;
+    int64_t n = (x2DimNum >= kDim2D) ? (adjX2 ? x2Dims[x2DimNum - 2] : x2Dims[x2DimNum - 1]) : 1;
+    size_t batchNum = (x1DimNum >= kDim2D) ? (x1DimNum - kDim2D) : 0;
     std::vector<int64_t> outDims;
     for (size_t i = 0; i < batchNum; ++i) {
         outDims.push_back(x1Dims[i]);
@@ -636,45 +636,19 @@ std::vector<PatternUniqPtr> EinsumPass::Patterns()
 // MeetRequirements
 // ============================================================================
 
-bool EinsumPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
+// ============================================================================
+// MeetRequirements helpers (split from the original oversized function)
+// ============================================================================
+
+bool EinsumPass::CheckEquationFormat(const GNode& matchedNode, std::string& equation,
+                                     std::vector<std::string>& inEquations)
 {
-    OPS_LOG_D(kPassName.c_str(), "Begin to check EinsumPass requirements.");
-
-    NodeIo nodeIo;
-    FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kCaptureTensorIdx, nodeIo) != SUCCESS,
-                      OPS_LOG_E(kPassName.c_str(), "Failed to get captured tensor."), return false);
-    GNode matchedNode = nodeIo.node;
-
-    // Check input count (max 2)
-    FUSION_PASS_CHECK(
-        matchedNode.GetInputsSize() > kMaxInputNum,
-        OPS_LOG_D(kPassName.c_str(), "Einsum input count %zu exceeds max 2.", matchedNode.GetInputsSize()),
-        return false;);
-
-    // Check platform info
-    PlatformInfo platformInfo;
-    OptionalInfo optionalInfo;
-    FUSION_PASS_CHECK(
-        PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
-        OPS_LOG_D(kPassName.c_str(), "Can't get platformInfo."), return false);
-    supportL12btBf16_ = IsSupportL12BtBf16(platformInfo);
-
-    // Check equation attribute
-    std::string equation;
-    AscendString equationStr;
-    FUSION_PASS_CHECK(matchedNode.GetAttr("equation", equationStr) != GRAPH_SUCCESS,
-                      OPS_LOG_W(kPassName.c_str(), "Get attr equation failed."), return false;);
-    equation = equationStr.GetString();
-    FUSION_PASS_CHECK(equation.empty(), OPS_LOG_W(kPassName.c_str(), "Equation is empty."), return false;);
-
     // Check equation format: must contain "->"
     FUSION_PASS_CHECK(equation.find("->") == std::string::npos,
                       OPS_LOG_D(kPassName.c_str(), "Equation[%s] has no arrow.", equation.c_str()), return false;);
-
     // Check stride input (same label appears more than once in a single input)
     auto arrowPos = equation.find("->");
     std::string lhs = equation.substr(0, arrowPos);
-    std::vector<std::string> inEquations;
     std::string current;
     for (char c : lhs) {
         if (c == ',') {
@@ -703,7 +677,6 @@ bool EinsumPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResul
                               return false;);
         }
     }
-
     // Check inflated output (repeated labels in output equation are not supported)
     std::string rhs = equation.substr(arrowPos + kArrowLen);
     std::set<char> outLabels;
@@ -717,7 +690,6 @@ bool EinsumPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResul
             return false;);
         outLabels.insert(label);
     }
-
     // Check output label count consistency with output dim num
     TensorDesc outputDesc;
     if (matchedNode.GetOutputDesc(0, outputDesc) == GRAPH_SUCCESS) {
@@ -733,10 +705,13 @@ bool EinsumPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResul
             return false;
         }
     }
+    return true;
+}
 
-    // Check input shapes for overflow and dimension count consistency
-    std::vector<DataType> inputDtypes;
-    std::vector<std::vector<int64_t>> inputDims;
+bool EinsumPass::CheckLabelConsistency(const GNode& matchedNode, const std::string& equation,
+                                       const std::vector<std::string>& inEquations, std::vector<DataType>& inputDtypes,
+                                       std::vector<std::vector<int64_t>>& inputDims)
+{
     for (size_t idx = 0; idx < matchedNode.GetInputsSize(); ++idx) {
         TensorDesc inputDesc;
         FUSION_PASS_CHECK(matchedNode.GetInputDesc(idx, inputDesc) != GRAPH_SUCCESS,
@@ -775,7 +750,6 @@ bool EinsumPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResul
             }
         }
     }
-
     // Check input dtype consistency (matmul based decomposition requires same dtype for all inputs)
     for (size_t idx = 1; idx < inputDtypes.size(); ++idx) {
         FUSION_PASS_CHECK(
@@ -783,12 +757,14 @@ bool EinsumPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResul
             OPS_LOG_D(kPassName.c_str(), "Input %zu dtype mismatch with input 0, equation: %s.", idx, equation.c_str()),
             return false;);
     }
+    return true;
+}
 
-    // Broadcast consistency check, aligned with legacy SplitDynamicFuzzScene: the legacy dynamic
-    // fuzz decomposition rejected shared labels / ellipsis dims whose sizes are not broadcastable
-    // (equal, 1 or unknown). Legacy specific handlers and the static fuzz path performed no such
-    // check, so only apply it when the dynamic fuzz path would be taken (dynamic shape + equation
-    // not in the 28 specific patterns).
+bool EinsumPass::CheckBroadcastConsistency(const std::string& equation, const std::vector<std::string>& inEquations,
+                                           const std::vector<DataType>& inputDtypes,
+                                           const std::vector<std::vector<int64_t>>& inputDims)
+{
+    // Only apply when the dynamic fuzz path would be taken (dynamic shape + equation not in 28 patterns)
     bool isDynamicShape = false;
     for (const auto& dims : inputDims) {
         if (IsUnknownShape(Shape(dims))) {
@@ -796,94 +772,135 @@ bool EinsumPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResul
             break;
         }
     }
-    if (isDynamicShape && inEquations.size() == kMaxInputNum && inputDims.size() == kMaxInputNum) {
-        std::string normalizedEquation = equation;
-        EquationNormalization(normalizedEquation);
-        if (dynamicShapeProcs_.find(normalizedEquation) == dynamicShapeProcs_.end()) {
-            // Int32 inputs are forced to dynamic shape in the dynamic fuzz decomposition, so
-            // treat their dims as unknown here (aligned with legacy UpdateInputDimDynamic)
-            std::vector<std::vector<int64_t>> checkDims = inputDims;
-            for (size_t idx = 0; idx < checkDims.size(); ++idx) {
-                if (inputDtypes[idx] == ge::DT_INT32) {
-                    std::fill(checkDims[idx].begin(), checkDims[idx].end(), -1);
-                }
-            }
-            // Expand each input equation to a per-dim label sequence ("..." expands to actual dim num)
-            auto expandEquation = [](const std::string& inEq, size_t dimNum) {
-                size_t labelCnt = 0;
-                bool hasEllipsis = false;
-                for (size_t p = 0; p < inEq.size(); ++p) {
-                    if (inEq[p] == '.') {
-                        hasEllipsis = true;
-                        p += (kBroadCastLabelLen - 1);
-                    } else if (isalpha(inEq[p])) {
-                        labelCnt++;
-                    }
-                }
-                size_t ellNum = hasEllipsis ? (dimNum - labelCnt) : 0;
-                std::string expanded;
-                for (size_t p = 0; p < inEq.size(); ++p) {
-                    if (inEq[p] == '.') {
-                        expanded.append(ellNum, '.');
-                        p += (kBroadCastLabelLen - 1);
-                    } else if (isalpha(inEq[p])) {
-                        expanded += inEq[p];
-                    }
-                }
-                return expanded;
-            };
-            auto broadcastable = [](int64_t d0, int64_t d1) {
-                return d0 == d1 || d0 == 1 || d1 == 1 || d0 < 0 || d1 < 0;
-            };
-            auto seq0 = expandEquation(inEquations[0], checkDims[0].size());
-            auto seq1 = expandEquation(inEquations[1], checkDims[1].size());
-            // Explicit labels appearing in both inputs
-            for (size_t p0 = 0; p0 < seq0.size(); ++p0) {
-                char label = seq0[p0];
-                if (label == '.') {
-                    continue;
-                }
-                size_t p1 = seq1.find(label);
-                if (p1 == std::string::npos || p1 >= checkDims[1].size() || p0 >= checkDims[0].size()) {
-                    continue;
-                }
-                FUSION_PASS_CHECK(!broadcastable(checkDims[0][p0], checkDims[1][p1]),
-                                  OPS_LOG_D(kPassName.c_str(), "Label %c not broadcastable: %ld vs %ld, equation: %s.",
-                                            label, static_cast<long>(checkDims[0][p0]),
-                                            static_cast<long>(checkDims[1][p1]), equation.c_str()),
-                                  return false;);
-            }
-            // Ellipsis dims: right aligned across the two inputs
-            std::vector<size_t> ellPos0;
-            std::vector<size_t> ellPos1;
-            for (size_t p = 0; p < seq0.size(); ++p) {
-                if (seq0[p] == '.') {
-                    ellPos0.emplace_back(p);
-                }
-            }
-            for (size_t p = 0; p < seq1.size(); ++p) {
-                if (seq1[p] == '.') {
-                    ellPos1.emplace_back(p);
-                }
-            }
-            size_t ellNum0 = ellPos0.size();
-            size_t ellNum1 = ellPos1.size();
-            for (size_t k = 0; k < std::max(ellNum0, ellNum1); ++k) {
-                int64_t d0 = (k < ellNum0 && ellPos0[ellNum0 - 1 - k] < checkDims[0].size()) ?
-                                 checkDims[0][ellPos0[ellNum0 - 1 - k]] :
-                                 1;
-                int64_t d1 = (k < ellNum1 && ellPos1[ellNum1 - 1 - k] < checkDims[1].size()) ?
-                                 checkDims[1][ellPos1[ellNum1 - 1 - k]] :
-                                 1;
-                FUSION_PASS_CHECK(
-                    !broadcastable(d0, d1),
-                    OPS_LOG_D(kPassName.c_str(), "Ellipsis dim %zu not broadcastable: %ld vs %ld, equation: %s.", k,
-                              static_cast<long>(d0), static_cast<long>(d1), equation.c_str()),
-                    return false;);
-            }
+    if (!isDynamicShape || inEquations.size() != kMaxInputNum || inputDims.size() != kMaxInputNum) {
+        return true;
+    }
+    std::string normalizedEquation = equation;
+    EquationNormalization(normalizedEquation);
+    if (dynamicShapeProcs_.find(normalizedEquation) != dynamicShapeProcs_.end()) {
+        return true;
+    }
+    // Int32 inputs are forced to dynamic shape in the dynamic fuzz decomposition
+    std::vector<std::vector<int64_t>> checkDims = inputDims;
+    for (size_t idx = 0; idx < checkDims.size(); ++idx) {
+        if (inputDtypes[idx] == ge::DT_INT32) {
+            std::fill(checkDims[idx].begin(), checkDims[idx].end(), -1);
         }
     }
+    // Expand each input equation to a per-dim label sequence ("..." expands to actual dim num)
+    auto expandEquation = [](const std::string& inEq, size_t dimNum) {
+        size_t labelCnt = 0;
+        bool hasEllipsis = false;
+        for (size_t p = 0; p < inEq.size(); ++p) {
+            if (inEq[p] == '.') {
+                hasEllipsis = true;
+                p += (kBroadCastLabelLen - 1);
+            } else if (isalpha(inEq[p])) {
+                labelCnt++;
+            }
+        }
+        size_t ellNum = hasEllipsis ? (dimNum - labelCnt) : 0;
+        std::string expanded;
+        for (size_t p = 0; p < inEq.size(); ++p) {
+            if (inEq[p] == '.') {
+                expanded.append(ellNum, '.');
+                p += (kBroadCastLabelLen - 1);
+            } else if (isalpha(inEq[p])) {
+                expanded += inEq[p];
+            }
+        }
+        return expanded;
+    };
+    auto broadcastable = [](int64_t d0, int64_t d1) { return d0 == d1 || d0 == 1 || d1 == 1 || d0 < 0 || d1 < 0; };
+    auto seq0 = expandEquation(inEquations[0], checkDims[0].size());
+    auto seq1 = expandEquation(inEquations[1], checkDims[1].size());
+    // Explicit labels appearing in both inputs
+    for (size_t p0 = 0; p0 < seq0.size(); ++p0) {
+        char label = seq0[p0];
+        if (label == '.') {
+            continue;
+        }
+        size_t p1 = seq1.find(label);
+        if (p1 == std::string::npos || p1 >= checkDims[1].size() || p0 >= checkDims[0].size()) {
+            continue;
+        }
+        FUSION_PASS_CHECK(
+            !broadcastable(checkDims[0][p0], checkDims[1][p1]),
+            OPS_LOG_D(kPassName.c_str(), "Label %c not broadcastable: %ld vs %ld, equation: %s.", label,
+                      static_cast<long>(checkDims[0][p0]), static_cast<long>(checkDims[1][p1]), equation.c_str()),
+            return false;);
+    }
+    // Ellipsis dims: right aligned across the two inputs
+    std::vector<size_t> ellPos0;
+    std::vector<size_t> ellPos1;
+    for (size_t p = 0; p < seq0.size(); ++p) {
+        if (seq0[p] == '.') {
+            ellPos0.emplace_back(p);
+        }
+    }
+    for (size_t p = 0; p < seq1.size(); ++p) {
+        if (seq1[p] == '.') {
+            ellPos1.emplace_back(p);
+        }
+    }
+    size_t ellNum0 = ellPos0.size();
+    size_t ellNum1 = ellPos1.size();
+    for (size_t k = 0; k < std::max(ellNum0, ellNum1); ++k) {
+        int64_t d0 = (k < ellNum0 && ellPos0[ellNum0 - 1 - k] < checkDims[0].size()) ?
+                         checkDims[0][ellPos0[ellNum0 - 1 - k]] :
+                         1;
+        int64_t d1 = (k < ellNum1 && ellPos1[ellNum1 - 1 - k] < checkDims[1].size()) ?
+                         checkDims[1][ellPos1[ellNum1 - 1 - k]] :
+                         1;
+        FUSION_PASS_CHECK(!broadcastable(d0, d1),
+                          OPS_LOG_D(kPassName.c_str(), "Ellipsis dim %zu not broadcastable: %ld vs %ld, equation: %s.",
+                                    k, static_cast<long>(d0), static_cast<long>(d1), equation.c_str()),
+                          return false;);
+    }
+    return true;
+}
 
+bool EinsumPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
+{
+    OPS_LOG_D(kPassName.c_str(), "Begin to check EinsumPass requirements.");
+    NodeIo nodeIo;
+    FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kCaptureTensorIdx, nodeIo) != SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "Failed to get captured tensor."), return false);
+    GNode matchedNode = nodeIo.node;
+    // Check input count (max 2)
+    FUSION_PASS_CHECK(
+        matchedNode.GetInputsSize() > kMaxInputNum,
+        OPS_LOG_D(kPassName.c_str(), "Einsum input count %zu exceeds max 2.", matchedNode.GetInputsSize()),
+        return false;);
+    // Check platform info
+    PlatformInfo platformInfo;
+    OptionalInfo optionalInfo;
+    FUSION_PASS_CHECK(
+        PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
+        OPS_LOG_D(kPassName.c_str(), "Can't get platformInfo."), return false);
+    supportL12btBf16_ = IsSupportL12BtBf16(platformInfo);
+    // Check equation attribute
+    std::string equation;
+    AscendString equationStr;
+    FUSION_PASS_CHECK(matchedNode.GetAttr("equation", equationStr) != GRAPH_SUCCESS,
+                      OPS_LOG_W(kPassName.c_str(), "Get attr equation failed."), return false;);
+    equation = equationStr.GetString();
+    FUSION_PASS_CHECK(equation.empty(), OPS_LOG_W(kPassName.c_str(), "Equation is empty."), return false;);
+    // Check equation format, stride, inflated output, output label count
+    std::vector<std::string> inEquations;
+    if (!CheckEquationFormat(matchedNode, equation, inEquations)) {
+        return false;
+    }
+    // Check input label count, overflow, dtype consistency
+    std::vector<DataType> inputDtypes;
+    std::vector<std::vector<int64_t>> inputDims;
+    if (!CheckLabelConsistency(matchedNode, equation, inEquations, inputDtypes, inputDims)) {
+        return false;
+    }
+    // Check broadcast consistency (dynamic fuzz path only)
+    if (!CheckBroadcastConsistency(equation, inEquations, inputDtypes, inputDims)) {
+        return false;
+    }
     return true;
 }
 
@@ -2348,12 +2365,113 @@ GraphUniqPtr EinsumPass::SplitOpInFuzzScene(const std::string& equation,
 // Generic decomposition - SplitDynamicFuzzScene (dynamic shape)
 // ============================================================================
 
+// ============================================================================
+// SplitDynamicFuzzScene helpers (split from the original oversized function)
+// ============================================================================
+
+ge::Status EinsumPass::PrepareDynamicLabels(const std::string& equation, const GNode& matchedNode, size_t numOps,
+                                            std::vector<std::vector<uint8_t>>& opLabels, int64_t& ellNumDim,
+                                            int64_t& permIndex, int64_t& outNumDim, std::vector<int64_t>& dimCounts)
+{
+    const auto arrowPos = equation.find("->");
+    const auto lhs = equation.substr(0, arrowPos);
+    bool ellInInput = false;
+    FUSION_PASS_CHECK(InputLabelProcess(lhs, numOps, ellInInput, opLabels) != SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "failed to process input labels"), return FAILED);
+    std::vector<int64_t> labelCount(kTotalLabels, 0);
+    std::vector<int64_t> labelPermIndex(kTotalLabels, -1);
+    int64_t ellIndex = 0;
+    bool ellInOutput = false;
+    FUSION_PASS_CHECK(LabelCountMap(matchedNode, numOps, ellNumDim, labelCount, opLabels, arrowPos) != SUCCESS,
+                      OPS_LOG_E(kPassName.c_str(), "failed to process label count map"), return FAILED);
+    if (ParseOutputLabel(equation, arrowPos, ellNumDim, permIndex, ellInOutput, labelPermIndex, labelCount, outNumDim,
+                         ellIndex) != SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "failed to parse output labels");
+        return FAILED;
+    }
+    std::vector<int64_t> labelSize(kTotalLabels, 1);
+    std::vector<int64_t> ellSizes(ellNumDim, 1);
+    dimCounts.assign(permIndex, 0);
+    if (AlignInputDimForOutLabel(matchedNode, numOps, permIndex, opLabels, dimCounts, ellSizes, labelSize,
+                                 labelPermIndex, ellNumDim, ellIndex) != SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "failed to align input dimensions");
+        return FAILED;
+    }
+    return SUCCESS;
+}
+
+ge::Status EinsumPass::ExecuteDynamicFuzz(const GNode& matchedNode, size_t numOps, int64_t permIndex, int64_t outNumDim,
+                                          std::vector<int64_t>& dimCounts)
+{
+    std::vector<int64_t> sumDims;
+    if (numOps == kMaxInputNum) {
+        std::vector<int64_t> aDimsToSum;
+        std::vector<int64_t> bDimsToSum;
+        auto aDesc = GetPrevOutputDesc(matchedNode, 0);
+        auto bDesc = GetPrevOutputDesc(matchedNode, 1);
+        auto a = aDesc->GetShape().GetDims();
+        auto b = bDesc->GetShape().GetDims();
+        FUSION_PASS_CHECK(aDesc->GetDataType() != bDesc->GetDataType(),
+                          OPS_LOG_E(kPassName.c_str(), "input tensor dtype should be same"), return FAILED);
+        for (auto dim = outNumDim; dim < permIndex; ++dim) {
+            if (a[dim] != 1 && b[dim] != 1) {
+                if (--dimCounts[dim] == 1) {
+                    sumDims.push_back(dim);
+                    dimCounts[dim] = 0;
+                }
+            } else if (dimCounts[dim] == 1) {
+                if (a[dim] != 1) {
+                    aDimsToSum.push_back(dim);
+                    dimCounts[dim] = 0;
+                } else if (b[dim] != 1) {
+                    bDimsToSum.push_back(dim);
+                    dimCounts[dim] = 0;
+                }
+            }
+        }
+        FUSION_PASS_CHECK(ReduceSumInput(matchedNode, aDimsToSum, 0, true) != SUCCESS,
+                          OPS_LOG_W(kPassName.c_str(), "failed to process input A ReduceSum"), return FAILED);
+        FUSION_PASS_CHECK(ReduceSumInput(matchedNode, bDimsToSum, 1, true) != SUCCESS,
+                          OPS_LOG_W(kPassName.c_str(), "failed to process input B ReduceSum"), return FAILED);
+        SumproductPair(matchedNode, sumDims, true);
+    }
+    if (permIndex - outNumDim > 0) {
+        if (numOps == 1) {
+            std::vector<int64_t> reduceDims(permIndex - outNumDim);
+            std::iota(reduceDims.begin(), reduceDims.end(), outNumDim);
+            FUSION_PASS_CHECK(ReduceSumInput(matchedNode, reduceDims, 0, false) != SUCCESS,
+                              OPS_LOG_W(kPassName.c_str(), "failed to process input A ReduceSum"), return FAILED);
+            auto xDesc = GetPrevOutputDesc(matchedNode, 0);
+            TensorDesc outDesc;
+            FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outDesc) != GRAPH_SUCCESS,
+                              OPS_LOG_E(kPassName.c_str(), "Failed to get output desc."), return FAILED);
+            if (xDesc->GetDataType() != outDesc.GetDataType()) {
+                FUSION_PASS_CHECK(CastNode(matchedNode, outDesc.GetDataType(), 0) != SUCCESS,
+                                  OPS_LOG_E(kPassName.c_str(), "failed to cast to origin dtype"), return FAILED);
+            }
+        } else if (numOps == kMaxInputNum && (sumDims.empty() || IsGNodeType(gathershapeNode_, kGatherShapes))) {
+            auto mmDesc = GetPrevOutputDescAfterBmm(matchedNode);
+            auto outDims = mmDesc->GetShape().GetDims();
+            size_t reshapeDim = (outNumDim > 0) ? static_cast<size_t>(outNumDim - 1) : 0;
+            outDims.erase(outDims.begin() + outNumDim, outDims.begin() + permIndex);
+            GNode reshapeNode = CreateReshapeNode(graphPtr_, *builder_, "reshape_dyn_" + std::to_string(reshapeSeq_++),
+                                                  true, outDims, static_cast<int32_t>(reshapeDim),
+                                                  static_cast<int32_t>(permIndex - 1));
+            GNode prevNode = bmmOutputNodes_.empty() ? batchmatmulNode_ : bmmOutputNodes_.back();
+            FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, reshapeNode, 0) != GRAPH_SUCCESS,
+                              OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return FAILED);
+            SetReshapeOutputDesc(reshapeNode, outDims);
+            bmmOutputNodes_.emplace_back(reshapeNode);
+        }
+    }
+    return SUCCESS;
+}
+
 GraphUniqPtr EinsumPass::SplitDynamicFuzzScene(const std::string& equation,
                                                const std::vector<SubgraphInput>& subgraphInputs,
                                                const GNode& matchedNode)
 {
     OPS_LOG_D(kPassName.c_str(), "SplitDynamicFuzzScene equation=%s", equation.c_str());
-
     auto inputInfo = CollectInputInfo(subgraphInputs);
     FUSION_PASS_CHECK(!inputInfo.valid, OPS_LOG_E(kPassName.c_str(), "CollectInputInfo failed."), return nullptr);
     es::EsGraphBuilder localBuilder("einsum_dynamic_generic");
@@ -2376,103 +2494,21 @@ GraphUniqPtr EinsumPass::SplitDynamicFuzzScene(const std::string& equation,
                                                inputInfo.dtypes[idx], inputInfo.formats[idx], holderDims);
         subgraphInputHolders_.push_back(holder);
     }
-
     const auto numOps = subgraphInputs.size();
-    const auto arrowPos = equation.find("->");
-    const auto lhs = equation.substr(0, arrowPos);
     bmmInputNodes_.resize(numOps);
     std::vector<std::vector<uint8_t>> opLabels(numOps);
-    bool ellInInput = false;
-    FUSION_PASS_CHECK(InputLabelProcess(lhs, numOps, ellInInput, opLabels) != SUCCESS,
-                      OPS_LOG_E(kPassName.c_str(), "failed to process input labels"), return nullptr;);
-
-    std::vector<int64_t> labelCount(kTotalLabels, 0);
-    std::vector<int64_t> labelPermIndex(kTotalLabels, -1);
     int64_t ellNumDim = 0;
     int64_t permIndex = 0;
-    int64_t ellIndex = 0;
-    bool ellInOutput = false;
-    FUSION_PASS_CHECK(LabelCountMap(matchedNode, numOps, ellNumDim, labelCount, opLabels, arrowPos) != SUCCESS,
-                      OPS_LOG_E(kPassName.c_str(), "failed to process label count map"), return nullptr;);
     int64_t outNumDim = 0;
-    if (ParseOutputLabel(equation, arrowPos, ellNumDim, permIndex, ellInOutput, labelPermIndex, labelCount, outNumDim,
-                         ellIndex) != SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "failed to parse output labels");
+    std::vector<int64_t> dimCounts;
+    if (PrepareDynamicLabels(equation, matchedNode, numOps, opLabels, ellNumDim, permIndex, outNumDim, dimCounts) !=
+        SUCCESS) {
         return nullptr;
     }
-
-    std::vector<int64_t> labelSize(kTotalLabels, 1);
-    std::vector<int64_t> ellSizes(ellNumDim, 1);
-    std::vector<int64_t> dimCounts(permIndex, 0);
-    if (AlignInputDimForOutLabel(matchedNode, numOps, permIndex, opLabels, dimCounts, ellSizes, labelSize,
-                                 labelPermIndex, ellNumDim, ellIndex) != SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "failed to align input dimensions");
+    if (ExecuteDynamicFuzz(matchedNode, numOps, permIndex, outNumDim, dimCounts) != SUCCESS) {
         return nullptr;
     }
-
-    std::vector<int64_t> sumDims;
-    if (numOps == kMaxInputNum) {
-        std::vector<int64_t> aDimsToSum;
-        std::vector<int64_t> bDimsToSum;
-        auto aDesc = GetPrevOutputDesc(matchedNode, 0);
-        auto bDesc = GetPrevOutputDesc(matchedNode, 1);
-        auto a = aDesc->GetShape().GetDims();
-        auto b = bDesc->GetShape().GetDims();
-        FUSION_PASS_CHECK(aDesc->GetDataType() != bDesc->GetDataType(),
-                          OPS_LOG_E(kPassName.c_str(), "input tensor dtype should be same"), return nullptr;);
-        for (auto dim = outNumDim; dim < permIndex; ++dim) {
-            if (a[dim] != 1 && b[dim] != 1) {
-                if (--dimCounts[dim] == 1) {
-                    sumDims.push_back(dim);
-                    dimCounts[dim] = 0;
-                }
-            } else if (dimCounts[dim] == 1) {
-                if (a[dim] != 1) {
-                    aDimsToSum.push_back(dim);
-                    dimCounts[dim] = 0;
-                } else if (b[dim] != 1) {
-                    bDimsToSum.push_back(dim);
-                    dimCounts[dim] = 0;
-                }
-            }
-        }
-        FUSION_PASS_CHECK(ReduceSumInput(matchedNode, aDimsToSum, 0, true) != SUCCESS,
-                          OPS_LOG_W(kPassName.c_str(), "failed to process input A ReduceSum"), return nullptr;);
-        FUSION_PASS_CHECK(ReduceSumInput(matchedNode, bDimsToSum, 1, true) != SUCCESS,
-                          OPS_LOG_W(kPassName.c_str(), "failed to process input B ReduceSum"), return nullptr;);
-        SumproductPair(matchedNode, sumDims, true);
-    }
-
-    if (permIndex - outNumDim > 0) {
-        if (numOps == 1) {
-            std::vector<int64_t> reduceDims(permIndex - outNumDim);
-            std::iota(reduceDims.begin(), reduceDims.end(), outNumDim);
-            FUSION_PASS_CHECK(ReduceSumInput(matchedNode, reduceDims, 0, false) != SUCCESS,
-                              OPS_LOG_W(kPassName.c_str(), "failed to process input A ReduceSum"), return nullptr;);
-            auto xDesc = GetPrevOutputDesc(matchedNode, 0);
-            TensorDesc outDesc;
-            FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outDesc) != GRAPH_SUCCESS,
-                              OPS_LOG_E(kPassName.c_str(), "Failed to get output desc."), return nullptr;);
-            if (xDesc->GetDataType() != outDesc.GetDataType()) {
-                FUSION_PASS_CHECK(CastNode(matchedNode, outDesc.GetDataType(), 0) != SUCCESS,
-                                  OPS_LOG_E(kPassName.c_str(), "failed to cast to origin dtype"), return nullptr;);
-            }
-        } else if (numOps == kMaxInputNum && (sumDims.empty() || IsGNodeType(gathershapeNode_, kGatherShapes))) {
-            auto mmDesc = GetPrevOutputDescAfterBmm(matchedNode);
-            auto outDims = mmDesc->GetShape().GetDims();
-            size_t reshapeDim = (outNumDim > 0) ? static_cast<size_t>(outNumDim - 1) : 0;
-            outDims.erase(outDims.begin() + outNumDim, outDims.begin() + permIndex);
-            GNode reshapeNode = CreateReshapeNode(
-                graphPtr_, localBuilder, "reshape_dyn_" + std::to_string(reshapeSeq_++), true, outDims,
-                static_cast<int32_t>(reshapeDim), static_cast<int32_t>(permIndex - 1));
-            GNode prevNode = bmmOutputNodes_.empty() ? batchmatmulNode_ : bmmOutputNodes_.back();
-            FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode, 0, reshapeNode, 0) != GRAPH_SUCCESS,
-                              OPS_LOG_E(kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed."), return nullptr);
-            SetReshapeOutputDesc(reshapeNode, outDims);
-            bmmOutputNodes_.emplace_back(reshapeNode);
-        }
-    }
-
+    // Select final output node and build replacement graph
     GNode lastNode;
     if (!bmmOutputNodes_.empty()) {
         lastNode = bmmOutputNodes_.back();
@@ -2481,9 +2517,7 @@ GraphUniqPtr EinsumPass::SplitDynamicFuzzScene(const std::string& equation,
     } else if (!bmmInputNodes_[0].empty()) {
         lastNode = bmmInputNodes_[0].back();
     } else {
-        // Passthrough (identity equation like abc->abc): the input Data node cannot serve
-        // as the replacement graph output; bridge with an identity Cast node (same dtype,
-        // guaranteed by the Einsum op infershape which forces output dtype = input dtype).
+        // Passthrough (identity equation like abc->abc): bridge with an identity Cast node
         GNode inputProducer = *subgraphInputHolders_[0].GetProducer();
         TensorDesc inputDesc;
         FUSION_PASS_CHECK(inputProducer.GetOutputDesc(0, inputDesc) != GRAPH_SUCCESS,
@@ -2496,7 +2530,6 @@ GraphUniqPtr EinsumPass::SplitDynamicFuzzScene(const std::string& equation,
     FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName.c_str(), "Failed to get output desc."), return nullptr);
     lastNode.UpdateOutputDesc(0, outputDesc);
-
     auto lastHolder = GetTensorHolder(localBuilder, lastNode, 0);
     auto replaceGraph = localBuilder.BuildAndReset({lastHolder});
     FUSION_PASS_CHECK(InferShape(replaceGraph, subgraphInputs) != SUCCESS,
@@ -3060,7 +3093,7 @@ Status EinsumPass::DoBatchMatmul(const std::vector<std::string>& inEquations, co
     bool adjX2 = inputFreeContractOrders_[1];
     auto x1Desc = GetPrevOutputDesc(matchedNode, 0);
     auto x2Desc = GetPrevOutputDesc(matchedNode, 1);
-    bool useMatmul = (x1Desc->GetShape().GetDimNum() == 2) && (x2Desc->GetShape().GetDimNum() == 2);
+    bool useMatmul = (x1Desc->GetShape().GetDimNum() == kDim2D) && (x2Desc->GetShape().GetDimNum() == kDim2D);
 
     CheckBatchMatmulSwapInputs();
 
@@ -3631,7 +3664,7 @@ Status EinsumPass::BatchMatmul(const GNode& matchedNode)
     EsTensorHolder x2Holder = bmmInputNodes_[1].empty() ? subgraphInputHolders_[1] :
                                                           GetTensorHolder(*builder_, bmmInputNodes_[1].back(), 0);
 
-    bool useMatmul = (x1Desc->GetShape().GetDimNum() == 2) && (x2Desc->GetShape().GetDimNum() == 2);
+    bool useMatmul = (x1Desc->GetShape().GetDimNum() == kDim2D) && (x2Desc->GetShape().GetDimNum() == kDim2D);
     const std::string& bmmOpType = useMatmul ? kMatMul : kBatchMatMul;
     auto bmmOutput = CreateMatMulNode(*builder_, bmmOpType, x1Holder, x2Holder, false, false);
     batchmatmulNode_ = *bmmOutput.GetProducer();
@@ -3704,7 +3737,7 @@ Status EinsumPass::InsertGatherShape(std::shared_ptr<OpDesc>& gatherShapesDesc,
                                    {"dtype", CompliantNodeBuilder::kEsAttrOptional, "Int",
                                     CreateFrom(static_cast<int64_t>(ge::DT_INT64))},
                                })
-                               .InstanceDynamicInputNum("x", static_cast<int32_t>(2))
+                               .InstanceDynamicInputNum("x", static_cast<int32_t>(kMaxInputNum))
                                .Build();
         GNode leftNode = (bmmInputNodes_[0].empty()) ? *subgraphInputHolders_[0].GetProducer() :
                                                        bmmInputNodes_[0].back();
@@ -3761,7 +3794,7 @@ Status EinsumPass::PermuteReshapeInput(const GNode& matchedNode, const std::vect
     }
     auto prevDesc = GetPrevOutputDesc(matchedNode, idx);
     auto xDims = prevDesc->GetShape().GetDimNum();
-    auto startDim = 2;
+    auto startDim = kDim2D;
     auto endDim = xDims - 1;
     if (startDim < static_cast<int>(endDim)) {
         // FlattenV2 (dynamic reshape) always: fold startDim..endDim into reshapeDim
@@ -3785,25 +3818,17 @@ Status EinsumPass::PermuteReshapeInput(const GNode& matchedNode, const std::vect
     return SUCCESS;
 }
 
-Status EinsumPass::SumproductPair(const GNode& matchedNode, const std::vector<int64_t>& sumDims, bool keepdim)
-{
-    auto leftDesc = GetPrevOutputDesc(matchedNode, 0);
-    auto rightDesc = GetPrevOutputDesc(matchedNode, 1);
-    FUSION_PASS_CHECK(leftDesc->GetShape().GetDims().size() != rightDesc->GetShape().GetDims().size(),
-                      OPS_LOG_W(kPassName.c_str(), "number of dimensions must match"), return GRAPH_NOT_CHANGED;);
-    if (sumDims.empty()) {
-        FUSION_PASS_CHECK(SumDimEmptyMul(matchedNode, leftDesc, rightDesc, sumDims) != SUCCESS,
-                          OPS_LOG_E(kPassName.c_str(), "when sum_dim is empty, direct mul failed"),
-                          return GRAPH_NOT_CHANGED);
-        return SUCCESS;
-    }
+// ============================================================================
+// SumproductPair helpers (split from the original oversized function)
+// ============================================================================
 
+EinsumPass::DimClassification EinsumPass::ClassifySumproductDims(const std::shared_ptr<TensorDesc>& leftDesc,
+                                                                 const std::shared_ptr<TensorDesc>& rightDesc,
+                                                                 const std::vector<int64_t>& sumDims)
+{
+    DimClassification cls;
     int64_t dim = leftDesc->GetShape().GetDims().size();
     auto sumDimsWrapped = MaybeWrapDim(sumDims, dim);
-    std::vector<int> lro, lo, ro;
-    int64_t lroSize = 1, loSize = 1, roSize = 1, sumSize = 1;
-    std::vector<int64_t> leftSumDims;
-    std::vector<int64_t> rightSumDims;
     auto leftSymSize = leftDesc->GetShape().GetDims();
     auto rightSymSize = rightDesc->GetShape().GetDims();
     for (int i = 0; i < dim; ++i) {
@@ -3811,85 +3836,83 @@ Status EinsumPass::SumproductPair(const GNode& matchedNode, const std::vector<in
         auto sr = rightSymSize[i] != 1;
         if (sumDimsWrapped[i] != -1) {
             if (sl && sr) {
-                sumSize *= leftSymSize[i];
+                cls.sumSize *= leftSymSize[i];
             } else if (sl) {
-                leftSumDims.push_back(i);
+                cls.leftSumDims.push_back(i);
             } else if (sr) {
-                rightSumDims.push_back(i);
+                cls.rightSumDims.push_back(i);
             }
         } else if (sl && sr) {
-            lro.push_back(i);
-            lroSize *= leftSymSize[i];
+            cls.lro.push_back(i);
+            cls.lroSize *= leftSymSize[i];
         } else if (sl) {
-            lo.push_back(i);
-            loSize *= leftSymSize[i];
+            cls.lo.push_back(i);
+            cls.loSize *= leftSymSize[i];
         } else {
-            ro.push_back(i);
-            roSize *= rightSymSize[i];
+            cls.ro.push_back(i);
+            cls.roSize *= rightSymSize[i];
         }
     }
-    FUSION_PASS_CHECK(ReduceSumInput(matchedNode, leftSumDims, 0, true) != SUCCESS,
-                      OPS_LOG_W(kPassName.c_str(), "failed to process sum out a"), return GRAPH_NOT_CHANGED);
-    FUSION_PASS_CHECK(ReduceSumInput(matchedNode, rightSumDims, 1, true) != SUCCESS,
-                      OPS_LOG_W(kPassName.c_str(), "failed to process sum out b"), return GRAPH_NOT_CHANGED);
+    return cls;
+}
 
-    auto outNumDim = lro.size() + lo.size() + sumDims.size() + ro.size();
+Status EinsumPass::BuildSumproductBmm(const GNode& matchedNode, const DimClassification& cls,
+                                      const std::vector<int64_t>& sumDims, int64_t outNumDim,
+                                      std::shared_ptr<TensorDesc>& rightDesc)
+{
     std::vector<int64_t> unsqueezeDims;
     std::vector<int64_t> tmpDims;
     tmpDims.reserve(outNumDim);
     std::vector<std::vector<int64_t>> axes;
-    axes.reserve(lro.size() + lo.size() + ro.size());
-    for (auto& d : lro) {
+    axes.reserve(cls.lro.size() + cls.lo.size() + cls.ro.size());
+    for (auto& d : cls.lro) {
         axes.push_back({0, d});
-        tmpDims.push_back(leftSymSize[d]);
+        tmpDims.push_back(rightDesc->GetShape().GetDims()[d]);
     }
-    for (auto& d : lo) {
+    for (auto& d : cls.lo) {
         axes.push_back({0, d});
-        tmpDims.push_back(leftSymSize[d]);
+        tmpDims.push_back(rightDesc->GetShape().GetDims()[d]);
     }
-    int64_t unsqueezeDim = lro.size() + lo.size();
-    for (auto& d : sumDims) {
+    int64_t unsqueezeDim = cls.lro.size() + cls.lo.size();
+    for (size_t idx = 0; idx < sumDims.size(); ++idx) {
         tmpDims.emplace_back(1);
         unsqueezeDims.emplace_back(unsqueezeDim++);
-        (void)d;
     }
-    for (auto& d : ro) {
+    for (auto& d : cls.ro) {
         axes.push_back({1, d});
-        tmpDims.emplace_back(rightSymSize[d]);
+        tmpDims.emplace_back(rightDesc->GetShape().GetDims()[d]);
     }
-
     std::shared_ptr<OpDesc> dummyGatherDesc = nullptr;
     FUSION_PASS_CHECK(InsertGatherShape(dummyGatherDesc, axes, tmpDims, rightDesc) != SUCCESS,
                       OPS_LOG_E(kPassName.c_str(), "Insert gather shape node failed"), return GRAPH_NOT_CHANGED);
-
-    std::vector<int> lpermutation(lro);
-    lpermutation.insert(lpermutation.end(), lo.begin(), lo.end());
+    std::vector<int> lpermutation(cls.lro);
+    lpermutation.insert(lpermutation.end(), cls.lo.begin(), cls.lo.end());
     lpermutation.insert(lpermutation.end(), sumDims.begin(), sumDims.end());
-    lpermutation.insert(lpermutation.end(), ro.begin(), ro.end());
-    std::vector<int> rpermutation(lro);
+    lpermutation.insert(lpermutation.end(), cls.ro.begin(), cls.ro.end());
+    std::vector<int> rpermutation(cls.lro);
     rpermutation.insert(rpermutation.end(), sumDims.begin(), sumDims.end());
-    rpermutation.insert(rpermutation.end(), ro.begin(), ro.end());
-    rpermutation.insert(rpermutation.end(), lo.begin(), lo.end());
+    rpermutation.insert(rpermutation.end(), cls.ro.begin(), cls.ro.end());
+    rpermutation.insert(rpermutation.end(), cls.lo.begin(), cls.lo.end());
     std::vector<int> opermutation(outNumDim, -1);
     {
         int64_t i = 0;
-        for (auto it = lro.cbegin(); it != lro.cend(); i++, it++) {
+        for (auto it = cls.lro.cbegin(); it != cls.lro.cend(); i++, it++) {
             opermutation[*it] = i;
         }
-        for (auto it = lo.cbegin(); it != lo.cend(); i++, it++) {
+        for (auto it = cls.lo.cbegin(); it != cls.lo.cend(); i++, it++) {
             opermutation[*it] = i;
         }
         for (auto it = sumDims.cbegin(); it != sumDims.cend(); i++, it++) {
             opermutation[*it] = i;
         }
-        for (auto it = ro.cbegin(); it != ro.cend(); i++, it++) {
+        for (auto it = cls.ro.cbegin(); it != cls.ro.cend(); i++, it++) {
             opermutation[*it] = i;
         }
     }
-    std::vector<size_t> lsize = {lro.size(), lo.size(), sumDims.size()};
-    std::vector<size_t> rsize = {lro.size(), sumDims.size(), ro.size()};
-    std::vector<int64_t> lreshape = {lroSize, loSize, sumSize};
-    std::vector<int64_t> rreshape = {lroSize, sumSize, roSize};
+    std::vector<size_t> lsize = {cls.lro.size(), cls.lo.size(), sumDims.size()};
+    std::vector<size_t> rsize = {cls.lro.size(), sumDims.size(), cls.ro.size()};
+    std::vector<int64_t> lreshape = {cls.lroSize, cls.loSize, cls.sumSize};
+    std::vector<int64_t> rreshape = {cls.lroSize, cls.sumSize, cls.roSize};
     FUSION_PASS_CHECK(PermuteReshapeInput(matchedNode, lpermutation, lreshape, lsize, 0) != SUCCESS,
                       OPS_LOG_W(kPassName.c_str(), "failed to process transpose and reshape a"),
                       return GRAPH_NOT_CHANGED);
@@ -3902,6 +3925,27 @@ Status EinsumPass::SumproductPair(const GNode& matchedNode, const std::vector<in
         ReshapePermuteInput(matchedNode, dummyGatherDesc, opermutation, tmpDims, unsqueezeDims) != SUCCESS,
         OPS_LOG_W(kPassName.c_str(), "failed to process reshape and permute"), return GRAPH_NOT_CHANGED);
     return SUCCESS;
+}
+
+Status EinsumPass::SumproductPair(const GNode& matchedNode, const std::vector<int64_t>& sumDims, bool keepdim)
+{
+    auto leftDesc = GetPrevOutputDesc(matchedNode, 0);
+    auto rightDesc = GetPrevOutputDesc(matchedNode, 1);
+    FUSION_PASS_CHECK(leftDesc->GetShape().GetDims().size() != rightDesc->GetShape().GetDims().size(),
+                      OPS_LOG_W(kPassName.c_str(), "number of dimensions must match"), return GRAPH_NOT_CHANGED;);
+    if (sumDims.empty()) {
+        FUSION_PASS_CHECK(SumDimEmptyMul(matchedNode, leftDesc, rightDesc, sumDims) != SUCCESS,
+                          OPS_LOG_E(kPassName.c_str(), "when sum_dim is empty, direct mul failed"),
+                          return GRAPH_NOT_CHANGED);
+        return SUCCESS;
+    }
+    auto cls = ClassifySumproductDims(leftDesc, rightDesc, sumDims);
+    FUSION_PASS_CHECK(ReduceSumInput(matchedNode, cls.leftSumDims, 0, true) != SUCCESS,
+                      OPS_LOG_W(kPassName.c_str(), "failed to process sum out a"), return GRAPH_NOT_CHANGED);
+    FUSION_PASS_CHECK(ReduceSumInput(matchedNode, cls.rightSumDims, 1, true) != SUCCESS,
+                      OPS_LOG_W(kPassName.c_str(), "failed to process sum out b"), return GRAPH_NOT_CHANGED);
+    int64_t outNumDim = cls.lro.size() + cls.lo.size() + sumDims.size() + cls.ro.size();
+    return BuildSumproductBmm(matchedNode, cls, sumDims, outNumDim, rightDesc);
 }
 
 Status EinsumPass::ReshapePermuteInput(const GNode& matchedNode, std::shared_ptr<OpDesc>& gatherShapesDesc,

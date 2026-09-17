@@ -107,6 +107,23 @@ private:
                                                    const std::vector<ge::fusion::SubgraphInput>& subgraphInputs,
                                                    const ge::GNode& matchedNode);
 
+    // MeetRequirements helpers (split from the original oversized function)
+    bool CheckEquationFormat(const ge::GNode& matchedNode, std::string& equation,
+                             std::vector<std::string>& inEquations);
+    bool CheckLabelConsistency(const ge::GNode& matchedNode, const std::string& equation,
+                               const std::vector<std::string>& inEquations, std::vector<ge::DataType>& inputDtypes,
+                               std::vector<std::vector<int64_t>>& inputDims);
+    bool CheckBroadcastConsistency(const std::string& equation, const std::vector<std::string>& inEquations,
+                                   const std::vector<ge::DataType>& inputDtypes,
+                                   const std::vector<std::vector<int64_t>>& inputDims);
+
+    // SplitDynamicFuzzScene helpers (split from the original oversized function)
+    ge::Status PrepareDynamicLabels(const std::string& equation, const ge::GNode& matchedNode, size_t numOps,
+                                    std::vector<std::vector<uint8_t>>& opLabels, int64_t& ellNumDim, int64_t& permIndex,
+                                    int64_t& outNumDim, std::vector<int64_t>& dimCounts);
+    ge::Status ExecuteDynamicFuzz(const ge::GNode& matchedNode, size_t numOps, int64_t permIndex, int64_t outNumDim,
+                                  std::vector<int64_t>& dimCounts);
+
     // Helper: build batchmatmul replacement graph
     ge::fusion::GraphUniqPtr BuildBatchMatmulReplacement(bool adjX1, bool adjX2,
                                                          const std::vector<ge::fusion::SubgraphInput>& subgraphInputs,
@@ -160,6 +177,26 @@ private:
                                         std::vector<int64_t>& labelPermIndex, int64_t& ellNumDim, int64_t& ellIndex);
     ge::Status ReduceSumInput(const ge::GNode& matchedNode, const std::vector<int64_t>& dimsToSum, size_t idx,
                               bool keepDims);
+
+    // SumproductPair helpers (split from the original oversized function)
+    struct DimClassification {
+        std::vector<int> lro;
+        std::vector<int> lo;
+        std::vector<int> ro;
+        int64_t lroSize = 1;
+        int64_t loSize = 1;
+        int64_t roSize = 1;
+        int64_t sumSize = 1;
+        std::vector<int64_t> leftSumDims;
+        std::vector<int64_t> rightSumDims;
+    };
+    DimClassification ClassifySumproductDims(const std::shared_ptr<ge::TensorDesc>& leftDesc,
+                                             const std::shared_ptr<ge::TensorDesc>& rightDesc,
+                                             const std::vector<int64_t>& sumDims);
+    ge::Status BuildSumproductBmm(const ge::GNode& matchedNode, const DimClassification& cls,
+                                  const std::vector<int64_t>& sumDims, int64_t outNumDim,
+                                  std::shared_ptr<ge::TensorDesc>& rightDesc);
+
     ge::Status SumproductPair(const ge::GNode& matchedNode, const std::vector<int64_t>& sumDims, bool keepdim);
     ge::Status SumDimEmptyMul(const ge::GNode& matchedNode, std::shared_ptr<ge::TensorDesc>& leftDesc,
                               std::shared_ptr<ge::TensorDesc>& rightDesc, const std::vector<int64_t>& sumDims);
