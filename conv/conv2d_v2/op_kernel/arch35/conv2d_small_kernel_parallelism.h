@@ -327,6 +327,7 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
     cinOff = kl1 * cinL1_;
     curCinOri = cinL1_;
     curCin = cinL1_;
+
     if (cinOff + curCin > this->tiling_->singleCoreCi) {
         curCin = this->cinAligned_ - cinOff;
         curCinOri = this->tiling_->singleCoreCi - cinOff;
