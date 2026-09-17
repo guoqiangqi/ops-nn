@@ -55,7 +55,13 @@ bool DepthwiseDfFusionPass::GetResizeDepthwiseFilterShape(std::vector<int64_t>& 
         OP_LOGE(GetNodeType().GetString(), "filter dim only supports 4 dims, got %zu.", oriShape.size());
         return false;
     }
-    const auto& dimVec = FORMAT_TO_NCHW_DIM_MAP.at(format);
+    // 格式未知时不抛异常，走下方NCHW默认分支外的失败路径
+    auto dimIt = FORMAT_TO_NCHW_DIM_MAP.find(format);
+    OP_CHECK_IF(dimIt == FORMAT_TO_NCHW_DIM_MAP.end(),
+                OP_LOGE(GetNodeType().GetString(), "filter format %d not support, only NCHW/HWCN.",
+                        static_cast<int32_t>(format)),
+                return false);
+    const auto& dimVec = dimIt->second;
     if (format == ge::FORMAT_NCHW) {
         resizeShape = {oriShape[dimVec[0]] * oriShape[dimVec[1]], 1, oriShape[dimVec[2]], oriShape[dimVec[3]]};
     } else {
@@ -64,7 +70,6 @@ bool DepthwiseDfFusionPass::GetResizeDepthwiseFilterShape(std::vector<int64_t>& 
     return true;
 }
 
-// input_size是否为const：D算子的input_size为属性，视为const；
 // 动态算子的input_size由Const节点输入时视为const（其余场景由infershape层拦截）
 bool DepthwiseDfFusionPass::IsInputSizeConst(const GNode& matchedNode) const
 {
@@ -79,7 +84,7 @@ bool DepthwiseDfFusionPass::IsInputSizeConst(const GNode& matchedNode) const
     return inputSizeNode->GetType(inputSizeNodeType) == GRAPH_SUCCESS && inputSizeNodeType == "Const";
 }
 
-bool DepthwiseDfFusionPass::ValidateArch35Descs(const GNode& matchedNode)
+bool DepthwiseDfFusionPass::ValidateArch35Descs(const bool isInputSizeConst)
 {
     const TensorDesc& filterDesc = isDynamic ? input1Desc : input0Desc;
     const TensorDesc& dedyDesc = isDynamic ? input2Desc : input1Desc;
@@ -95,7 +100,7 @@ bool DepthwiseDfFusionPass::ValidateArch35Descs(const GNode& matchedNode)
     // depthwisedx拦截规格：input_size为const时out_backprop不支持[-2]（支持-1），
     // input_size为非const时out_backprop支持-1/-2
     OP_CHECK_IF((dedyDims != static_cast<size_t>(GRAD_OUTPUT_DIM) && !isUnknownRankDedy) ||
-                    (isUnknownRankDedy && IsInputSizeConst(matchedNode)),
+                    (isUnknownRankDedy && isInputSizeConst),
                 OP_LOGE(GetNodeType().GetString(),
                         "out_backprop dims should be 4, and [-2] is not supported when "
                         "input_size is const, but got dims=%zu",
@@ -113,18 +118,24 @@ bool DepthwiseDfFusionPass::ValidateArch35Descs(const GNode& matchedNode)
 bool DepthwiseDfFusionPass::ValidateFilterDesc(const GNode& matchedNode)
 {
     if (isArch35) {
-        OP_CHECK_IF(!ValidateArch35Descs(matchedNode), OP_LOGE(GetNodeType().GetString(), "ValidateArch35Descs failed"),
+        // input_size是否const仅在动态场景有意义(D算子input_size为属性恒为const)；
+        // TensorDesc不含const信息，需经节点查producer是否Const，故在调用侧求值后传入
+        const bool isInputSizeConst = !isDynamic || IsInputSizeConst(matchedNode);
+        OP_CHECK_IF(!ValidateArch35Descs(isInputSizeConst), OP_LOGE(GetNodeType().GetString(), "ValidateArch35Descs failed"),
                     return false);
     }
     int64_t groups = 0;
-    // 仅groups属性缺失时从filter shape推导；显式设置的非法值(<=0)直接走下方拦截，不静默纠正
+    // 仅groups属性缺失时从filter shape推导；显式设置的非法值(<=0)直接走下方拦截，不静默纠正；
+    // 格式不在映射表内时不抛异常，groups保持0由下方范围校验拦截
     if (matchedNode.GetAttr("groups", groups) != GRAPH_SUCCESS) {
         const TensorDesc& filterDesc = isDynamic ? input1Desc : input0Desc;
         const auto& filterShape = filterDesc.GetShape().GetDims();
         ge::Format filterFormat = filterDesc.GetOriginFormat();
         if (filterShape.size() == FILTER_DIM_EXPECT) {
-            const auto& dimVec = FORMAT_TO_NCHW_DIM_MAP.at(filterFormat);
-            groups = filterShape[dimVec[1]];
+            auto dimIt = FORMAT_TO_NCHW_DIM_MAP.find(filterFormat);
+            if (dimIt != FORMAT_TO_NCHW_DIM_MAP.end()) {
+                groups = filterShape[dimIt->second[1]];
+            }
         }
         OP_LOGD(GetNodeType().GetString(), "groups attr not set, computed from filter shape: groups=%ld", groups);
     }
@@ -156,40 +167,10 @@ bool DepthwiseDfFusionPass::MeetRequirements(const GNode& matchedNode)
 
 bool DepthwiseDfFusionPass::GetNodeAttrs(const GNode& node)
 {
-    AscendString name;
-    node.GetName(name);
+    OP_CHECK_IF(!ConvBackpropFusionBasePass::GetNodeAttrs(node),
+                OP_LOGE(GetNodeType().GetString(), "Base GetNodeAttrs failed"), return false);
 
-    AscendString format;
-    OP_CHECK_IF(node.GetAttr("strides", convBpAttr.strides) != GRAPH_SUCCESS ||
-                    node.GetAttr("pads", convBpAttr.pads) != GRAPH_SUCCESS ||
-                    node.GetAttr("dilations", convBpAttr.dilations) != GRAPH_SUCCESS ||
-                    node.GetAttr("data_format", format) != GRAPH_SUCCESS,
-                OP_LOGE(GetNodeType().GetString(), "Get attrs from %s failed", name.GetString()), return false);
-
-    if (node.GetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum) != GRAPH_SUCCESS) {
-        OP_LOGD(GetNodeType().GetString(), "Get _op_impl_mode_enum attrs from %s failed, set default value",
-                name.GetString());
-    }
-
-    // 读失败必须重置：pass对象跨用例复用，残留会误传播from_depthwise
-    if (node.GetAttr("from_depthwise", convBpAttr.from_depthwise) != GRAPH_SUCCESS) {
-        OP_LOGD(GetNodeType().GetString(), "Get from_depthwise attrs from %s failed, set default value",
-                name.GetString());
-        convBpAttr.from_depthwise = false;
-    }
-
-    convBpAttr.dataFormat = std::string(format.GetString());
-
-    if (isDynamic) {
-        convBpAttr.hf32 = input2Desc.GetDataType() == DataType::DT_FLOAT &&
-                          convBpAttr.opImplModeEnum == HF32_PRECISION_MODE_INT;
-    } else {
-        convBpAttr.hf32 = input1Desc.GetDataType() == DataType::DT_FLOAT &&
-                          convBpAttr.opImplModeEnum == HF32_PRECISION_MODE_INT;
-    }
-
-    convBpAttr.opImplModeEnum = convBpAttr.hf32 ? convBpAttr.opImplModeEnum : 0x1;
-
+    // D算子(静态场景)的input_size为属性输入，需在父类基础上额外读取
     if (!isDynamic) {
         OP_CHECK_IF(node.GetAttr("input_size", convBpAttr.input_size) != GRAPH_SUCCESS,
                     OP_LOGE(GetNodeType().GetString(), "Failed to get input_size attr"), return false);

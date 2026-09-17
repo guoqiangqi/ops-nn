@@ -110,38 +110,6 @@ bool DepthwiseDwMulFusionPass::ValidateFilterDesc(const GNode& matchedNode)
     return true;
 }
 
-bool DepthwiseDwMulFusionPass::GetNodeAttrs(const GNode& node)
-{
-    AscendString name;
-    node.GetName(name);
-
-    AscendString format;
-    OP_CHECK_IF(node.GetAttr("strides", convBpAttr.strides) != GRAPH_SUCCESS ||
-                    node.GetAttr("pads", convBpAttr.pads) != GRAPH_SUCCESS ||
-                    node.GetAttr("dilations", convBpAttr.dilations) != GRAPH_SUCCESS ||
-                    node.GetAttr("data_format", format) != GRAPH_SUCCESS,
-                OP_LOGE(GetNodeType().GetString(), "Get attrs from %s failed", name.GetString()), return false);
-
-    if (node.GetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum) != GRAPH_SUCCESS) {
-        OP_LOGD(GetNodeType().GetString(), "Get _op_impl_mode_enum attrs from %s failed, set default value",
-                name.GetString());
-    }
-
-    convBpAttr.dataFormat = std::string(format.GetString());
-
-    if (isDynamic) {
-        convBpAttr.hf32 = input2Desc.GetDataType() == DataType::DT_FLOAT &&
-                          convBpAttr.opImplModeEnum == HF32_PRECISION_MODE_INT;
-    } else {
-        convBpAttr.hf32 = input1Desc.GetDataType() == DataType::DT_FLOAT &&
-                          convBpAttr.opImplModeEnum == HF32_PRECISION_MODE_INT;
-    }
-
-    convBpAttr.opImplModeEnum = convBpAttr.hf32 ? convBpAttr.opImplModeEnum : 0x1;
-
-    return true;
-}
-
 bool DepthwiseDwMulFusionPass::MeetRequirements(const GNode& matchedNode)
 {
     AscendString matchedTypeAsc;
@@ -151,7 +119,6 @@ bool DepthwiseDwMulFusionPass::MeetRequirements(const GNode& matchedNode)
     isArch35 = ConvBackpropFusionUtilsPass::IsArch35();
     OP_CHECK_IF(!GetNodeDesc(matchedNode), OP_LOGE(GetNodeType().GetString(), "GetNodeDesc failed"), return false);
     if (isDynamic) {
-        // 与1.0信息库保持一致(aic-ascend950-ops-info.ini [DepthwiseConv2DBackpropFilter]
         // input1.valueDepend=required)：动态算子filter_size输入必须为Const节点
         auto filterSizeProducer = matchedNode.GetInDataNodesAndPortIndexs(FILTER_SIZE_INDEX_DYN);
         AscendString producerType;
