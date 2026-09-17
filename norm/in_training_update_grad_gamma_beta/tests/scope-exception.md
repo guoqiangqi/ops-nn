@@ -15,7 +15,8 @@
    op_api 资产；README 公开声明不提供 aclnn 单算子接口；`docs/zh/op_list.md` 登记 aclnn 调用 ✗。
    上游 canndev 同族算子亦无 aclnn API（同族 norm/in_training_update_grad 同约定）。
 2. **E2E Torch 通路**：仓内无 framework/ 插件、无 torch_npu / op-plugin 映射（检出全树零命中）；
-   torchair 仅有 GE IR 级自动生成绑定，属 GE 图模式内部构造，非 torch.ops 直达通路。
+   torchair 检出中的命中（auto_generated_ge_raw_ops.py 的 GE raw op 构造、其 vendored CANN 头
+   reduce_ops.h 的 REG_OP 声明）均属 GE IR 级材料，不构成 torch.ops 直达通路或 E2E 框架映射。
 3. **E2E TF 通路**：仓内无 TensorFlow framework 插件与端到端样例。
 
 ## 未豁免的 golden 覆盖（正常交付）

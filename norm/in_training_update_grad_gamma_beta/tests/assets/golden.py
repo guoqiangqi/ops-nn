@@ -101,8 +101,9 @@ __golden__ = {
 # 【不存在】aclnn 通路：本算子 ACLNNTYPE=aclnn_exclude（op_host/CMakeLists.txt）、
 #   README「本目录不提供 aclnn 单算子接口」、仓内无 op_api 资产，三处一致。
 # 【不存在】torch E2E 通路：仓内无 framework/ 插件、无 torch_npu/op-plugin 映射；
-#   torchair 检出中仅有 GE IR 级自动生成绑定（auto_generated_ge_raw_ops.py），
-#   属 GE 图模式内部构造，非 torch.ops 直达通路，不构成 E2E 交付。
+#   torchair 检出中的命中（auto_generated_ge_raw_ops.py 的 GE raw op 构造、vendored
+#   CANN 头 reduce_ops.h 的 REG_OP 声明）均属 GE IR 级材料，非 torch.ops 直达通路，
+#   不构成 E2E 交付。
 # 【不存在】tf / onnx / caffe 通路：仓内无对应 framework 插件与端到端样例。
 # 上述三条通路的 golden 交付义务经用户批准的范围例外豁免，
 # 批准记录见 tests/scope-exception.md（2026-09-17）。
