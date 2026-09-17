@@ -7,6 +7,12 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+
+/*!
+ * \file swiglu_group_quant_with_dual_axis.cpp
+ * \brief Kernel entry of SwigluGroupQuantWithDualAxis.
+ */
+
 #include "arch35/swiglu_group_quant_with_dual_axis_kernel.h"
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
