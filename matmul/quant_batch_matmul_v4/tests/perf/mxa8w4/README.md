@@ -1,5 +1,7 @@
 # MX A8W4 baseline
 
+**update v4：** [583例PR/DT复现说明](v4/README.md)、[950PR报告](v4/REPORT_950PR.md)、[全量结果](v4/results_950pr/comparison_final.csv)。
+
 Run `bench.py` in a fresh process with the selected custom package.
 The suite contains the 3 main regression shapes and the 15 named reference
 cases. Weight is NZ and transposed, A is FP8 E4M3FN, B is packed FP4 E2M1,

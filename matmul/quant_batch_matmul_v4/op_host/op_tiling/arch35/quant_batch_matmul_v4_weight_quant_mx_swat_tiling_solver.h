@@ -90,6 +90,11 @@ private:
         uint64_t usedCores = 0UL;
         uint64_t lastRoundCores = 0UL;
         uint64_t maxL0OperandMN = 0UL;
+        // Actual per-core issue counts when KL256 enables merge/N-split.
+        // These are descriptor counts, not reductions in operand payload.
+        uint64_t maxK256Mmads = 0UL;
+        uint64_t maxK256Issues = 0UL;
+        float maxK256StageCycles = 0.0F;
     };
 
     struct Geometry {
@@ -97,6 +102,21 @@ private:
         // Zero usedCores marks an uncompleted logical grid. Tail fields and
         // work are consumed only after CompleteGeometry fills this entry.
         GeometryWork work;
+    };
+
+    // Quantities invariant while KL1/scaleKL1 and buffer rings are searched
+    // for one completed geometry. Keep their float evaluation order identical
+    // to the score; only move repeated work outside the resource loops.
+    struct ScoreInvariant {
+        float cubeMacCycles;
+        float mte1Cycles;
+        float firstL0Cycles;
+        float fixpipeCycles;
+        float reads;
+        float uniqueReads;
+        float repeatedWeightReads;
+        float outputWrites;
+        bool cached;
     };
 
     struct CandidateScore {
@@ -126,8 +146,10 @@ private:
     uint32_t GetWeightCachePolicy(const RunInfo& info) const;
     void RebuildBasicBlock(uint64_t baseM, uint64_t baseN, uint64_t baseK);
     GeometryWork GetGeometryWork() const;
+    ScoreInvariant GetScoreInvariant(const GeometryWork& work) const;
     CandidateScore GetCandidateScore(const GeometryWork& work, bool minimumAivWork = false,
-                                     CandidateScore* fourUbScore = nullptr) const;
+                                     CandidateScore* fourUbScore = nullptr,
+                                     const ScoreInvariant* invariant = nullptr) const;
     bool SelectResources(const GeometryWork& work, Candidate& selected);
     bool IsBetterCandidate(const Candidate& candidate, const Candidate& baseline) const;
     uint64_t GetFeasibleBaseK(uint64_t baseM, uint64_t baseN, uint64_t preferredK) const;
