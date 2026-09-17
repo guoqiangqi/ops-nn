@@ -719,16 +719,6 @@
   </tr>
   <tr>
     <td>activation</td>
-    <td><a href="../../activation/soft_shrink_grad/README.md">soft_shrink_grad</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>完成SoftShrink激活函数的反向梯度计算。给定上游梯度和前向输入，按元素判断绝对值是否超过阈值lambd，超过则传递梯度，否则置零。</td>
-  </tr>
-  <tr>
-    <td>activation</td>
     <td><a href="../../activation/softsign/README.md">softsign</a></td>
     <td>✓</td>
     <td>✓</td>
