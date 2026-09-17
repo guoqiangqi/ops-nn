@@ -17,7 +17,7 @@
 
 InplaceApplyFtrlV2是FTRL-Proximal（Follow The Regularized Leader - Proximal）在线学习优化算法的单步参数更新算子，用于推荐系统与CTR预估等大规模稀疏特征训练阶段。算子根据当前batch梯度`grad`与一组超参，原地更新模型参数`var`、梯度平方累积`accumulation`、线性项`linear`三个跨调用持久的状态张量，并显式输出更新后的三者；通过L1正则化将`|linear| ≤ threshold`的权重直接置零，产生稀疏解。
 
-记`gs = grad + 2.0 * l2_shrinkage * var`，`accumulation_new = accumulation + grad * grad`，`Δpow = accumulation_new^(-lr_power) - accumulation^(-lr_power)`。更新公式为：
+记 `gs = grad + 2.0 * l2_shrinkage * var`，`accumulation_new = accumulation + grad * grad`，`Δpow = accumulation_new^(-lr_power) - accumulation^(-lr_power)`。更新公式为：
 
 $$
 linear_{new} = linear + gs - \frac{\Delta pow \cdot var}{lr}
@@ -28,6 +28,19 @@ var_{new} = \begin{cases} \frac{l1 \cdot sign(linear_{new}) - linear_{new}}{accu
 $$
 
 `l2_shrinkage=0`时`gs=grad`，退化为FTRL V1行为。`out_accumulation = accumulation_new`（使用原始`grad`，非`gs`）。
+
+### 数值实现说明
+
+- FLOAT 输入的 `accumulation_new` 使用融合乘加计算 `accumulation + grad * grad`，减少一次 FLOAT 中间舍入；FLOAT16、BFLOAT16 路径仍按原有顺序升为 FLOAT 后计算。
+- 幂值接近时，直接计算 `accumulation_new^(-lr_power) - accumulation^(-lr_power)` 会损失有效位。Kernel 根据 `lr_power` 和相对变化区间，在直接幂差、相对幂差、三阶二项式以及立方差分解之间选择数值更稳定的路径；`lr_power=-3` 的分母幂值使用 DOUBLE_FLOAT 精度模式的 `Power`。
+- FLOAT 输入默认按 TensorFlow 的 `(delta_pow * var) / lr` 顺序更新 `linear`；`lr_power=-0.75` 保留 `(delta_pow / lr) * var`，FLOAT16、BFLOAT16 保留原有计算顺序。
+- 上述调整只改变中间数值计算顺序，不改变算子接口、支持的数据类型、输出定义或 Tiling 方案。
+
+两方精度使用 TensorFlow CPU 作为 Golden：FLOAT16/BFLOAT16 输入升至 FLOAT32 完成中间计算后回降，FLOAT 输入保持 FLOAT32。2026-09-14 在固定 211 条归档用例、`seed=123`、`stat_rel_err` L1（bin 模式）下实测 189/211 PASS（BFLOAT16 59/62、FLOAT16 61/64、FLOAT 69/85）；`accumulation_new` 全量 PASS，失败仅涉及 `var_new` 或 `linear_new` 的阈值边缘元素。rank 0、≥1 GiB 真实随机数据压力档（FLOAT/FLOAT16/BFLOAT16）、FLOAT `-0.0`、BFLOAT16 `-0.0`、FLOAT16 `-0.0`、三 dtype `-inf` 注入用例均为 PASS。该结果不与三方 `cross_check` 混写。
+
+### 大 Shape 写回修复说明
+
+修复前，tiling 在超大 shape（如 FLOAT 2^28 元素）下计算的 blockNum 可达 104858，超过 `SetBlockDim` 的 16 位块调度上限（65535），超出部分的块不会被任何核执行，对应输出区间保持输入原值（FLOAT 2^28 实测尾部 62.5% 元素未更新；全 0 常数的旧压力用例因更新前后同值无法暴露该问题）。修复方式：`CalcBlockTiling` 将并行度钳制到 65535，并以 `blockFactor` 吸收超额元素，见 `op_host/arch35/inplace_apply_ftrl_v2_tiling_arch35.cpp`。
 
 ## 参数说明
 
@@ -147,18 +160,23 @@ $$
 
 - 仅支持ND数据格式。
 - 输入和输出均在算子定义中启用自动连续化；非连续张量由框架转换为连续张量后再执行，转换过程可能产生额外的数据拷贝和性能开销。
-- 数据类型一致性：全部9路输入（var/accumulation/linear/grad + lr/l1/l2/l2_shrinkage/lr_power）与3路输出的数据类型必须完全相同（以var为准，不支持混合精度）；不支持FLOAT64及整型。
-- Shape约束：var/accumulation/linear/grad四路张量的shape必须完全一致，不支持张量间广播；四路张量的rank范围为[0, 8]。
-- 标量约束：lr/l1/l2/l2_shrinkage/lr_power五路标量输入为rank-0或shape [1]，按numpy规则广播到var.shape。
-- 标量值域：要求lr > 0、l1 >= 0、l2 >= 0、l2_shrinkage >= 0；lr=0等域外取值不做拦截，数值行为与TensorFlow一致。
-- 幂运算等中间计算在FLOAT32下进行后回降为输入类型。
-- 属性约束：use_locking仅支持false（NPU无Ref语义）。
-- 支持空Tensor（shape含0维，如[0, N]），短路返回空输出。
-- 支持动态Shape（-1未知维度）与动态Rank（-2未知秩）。
+- 数据类型约束：
+  - 支持BFLOAT16、FLOAT16、FLOAT三种数据类型。
+  - 全部9路输入（var/accumulation/linear/grad + lr/l1/l2/l2_shrinkage/lr_power）与3路输出的数据类型必须完全相同（以var为准，不支持混合精度）。
+  - 幂运算等中间计算在FLOAT32下进行后回降为输入类型。
+  - 不支持FLOAT64及整型（INT8/INT16/INT32/INT64等）。
+- Shape约束：
+  - var/accumulation/linear/grad四路张量的shape必须完全一致，不支持张量间广播。
+  - 四路张量的rank范围为[0, 8]，仅拒绝rank大于8的输入。
+  - lr/l1/l2/l2_shrinkage/lr_power五路标量输入为rank-0，按numpy规则广播到var.shape。
+  - 支持空Tensor（shape含0维，如[0, N]），短路返回空输出。
+  - 支持动态Shape（-1未知维度）与动态Rank（-2未知秩）。
+- 属性约束：
+  - use_locking：仅支持false（NPU无Ref语义）。
 - 仅在Ascend 950PR/Ascend 950DT上注册，其他产品不支持。
 
 ## 调用说明
 
 | 调用方式 | 调用样例 | 说明 |
 |:---------|:---------|:-----|
-| 图模式 | [test_geir_inplace_apply_ftrl_v2_dynamic](./examples/test_geir_inplace_apply_ftrl_v2_dynamic.cpp) | 通过[算子IR](./op_graph/inplace_apply_ftrl_v2_proto.h)构图方式调用InplaceApplyFtrlV2算子，覆盖动态shape（-1/-2）场景。 |
+| 图模式 | [test_geir_inplace_apply_ftrl_v2_dynamic](./examples/test_geir_inplace_apply_ftrl_v2_dynamic.cpp) | 通过 [算子IR](./op_graph/inplace_apply_ftrl_v2_proto.h) 构图方式调用 InplaceApplyFtrlV2 算子，覆盖动态 shape（-1/-2）场景。 |
