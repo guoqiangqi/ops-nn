@@ -39,6 +39,7 @@ constexpr int64_t TILE_M = 64;
 constexpr int64_t TILE_N = 128;
 constexpr int64_t DB = 2;
 constexpr int64_t GRAD_WEIGHT_MAX_TILE_H = 2048;
+constexpr int64_t GRAD_WEIGHT_MAX_TILE_TOKENS = 2;
 constexpr int64_t VF_LEN_FP32 = 64;
 constexpr int64_t UB_BLOCK_SIZE = 32;
 
@@ -305,6 +306,7 @@ ge::graphStatus SwigluGroupQuantBackwardMxTiling::ComputeTiling()
     const int64_t fixedUbBytes = inputQueueBytes + weightQueueBytes + quantOutputQueueBytes + scale1QueueBytes +
         scale2QueueBytes + scale1Bytes + scale2ReciprocalBytes;
     int64_t gradXScratchBytes = quantScratchBytes;
+    param_.gradWeightTileTokens = 1;
     if (param_.hasWeight != 0) {
         const int64_t gradWeightFixedBytes = VF_LEN_FP32 * sizeof(float) + SCALE_PAIR * UB_BLOCK_SIZE;
         const int64_t gradWeightBytesPerH = SCALE_PAIR * elementBytes + sizeof(float);
@@ -316,9 +318,38 @@ ge::graphStatus SwigluGroupQuantBackwardMxTiling::ComputeTiling()
         OP_CHECK_IF(param_.gradWeightTileH < VF_LEN_FP32,
                     OP_LOGE(context_->GetNodeName(), "insufficient UB for gradWeight: availableH=%ld", availableH),
                     return ge::GRAPH_FAILED);
-        const int64_t gradWeightScratchBytes = param_.gradWeightTileH * gradWeightBytesPerH +
-            gradWeightFixedBytes;
-        gradXScratchBytes = std::max(quantScratchBytes, gradWeightScratchBytes);
+
+        // For small H, process several tokens in one gradWeight input
+        // transfer. The arithmetic for each token remains unchanged, but
+        // the per-token MTE2/V synchronization overhead is amortized.
+        if (param_.dimN >= VF_LEN_FP32 && param_.dimN < TILE_N * 8 &&
+            param_.gradWeightTileH == param_.dimN) {
+            const int64_t gradWeightInputBytesPerToken =
+                param_.dimN * SCALE_PAIR * elementBytes;
+            const int64_t gradWeightAccumBytes = param_.dimN * sizeof(float);
+            for (int64_t tokens = 1; tokens <= GRAD_WEIGHT_MAX_TILE_TOKENS; ++tokens) {
+                // The kernel finalizes each token with an aligned vector store.
+                const int64_t outputBytes = tokens * UB_BLOCK_SIZE;
+                const int64_t gradWeightFixedBytesForBatch =
+                    gradWeightAccumBytes + VF_LEN_FP32 * sizeof(float) +
+                    UB_BLOCK_SIZE + outputBytes;
+                const int64_t candidateBytes =
+                    tokens * gradWeightInputBytesPerToken +
+                    gradWeightFixedBytesForBatch;
+                if (fixedUbBytes + candidateBytes <= param_.ubSize) {
+                    param_.gradWeightTileTokens = tokens;
+                    gradXScratchBytes = std::max(quantScratchBytes, candidateBytes);
+                } else {
+                    break;
+                }
+            }
+        }
+
+        if (param_.gradWeightTileTokens == 1) {
+            const int64_t gradWeightScratchBytes = param_.gradWeightTileH * gradWeightBytesPerH +
+                gradWeightFixedBytes;
+            gradXScratchBytes = std::max(quantScratchBytes, gradWeightScratchBytes);
+        }
     }
     const int64_t needUb = fixedUbBytes + gradXScratchBytes;
     OP_CHECK_IF(needUb > param_.ubSize,
@@ -353,6 +384,7 @@ ge::graphStatus SwigluGroupQuantBackwardMxTiling::SaveTiling()
     tilingData.nTiles = Ops::Base::CeilDiv(param_.dimN, TILE_N);
     tilingData.scale1PairStride = Ops::Base::CeilDiv(param_.dimN * SCALE_PAIR, MX_BLOCK_SIZE * SCALE_PAIR) * SCALE_PAIR;
     tilingData.gradWeightTileH = param_.gradWeightTileH;
+    tilingData.gradWeightTileTokens = param_.gradWeightTileTokens;
     tilingData.alpha = param_.alpha;
     tilingData.clampLimit = param_.clampLimit;
     tilingData.bias = param_.bias;
