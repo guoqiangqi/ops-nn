@@ -13,24 +13,25 @@ void CheckNpu(const at::Tensor& tensor, const char* name)
     TORCH_CHECK(tensor.defined() && torch_npu::utils::is_npu(tensor), name, " must be an NPU tensor");
 }
 
-int64_t Product(at::IntArrayRef sizes, int64_t end)
+c10::SymInt Product(c10::SymIntArrayRef sizes, int64_t end)
 {
-    int64_t result = 1;
+    c10::SymInt result = 1;
     for (int64_t i = 0; i < end; ++i) {
         result *= sizes[i];
     }
     return result;
 }
 
-int64_t CheckGroups(const c10::optional<at::Tensor>& groupIndex)
+c10::SymInt CheckGroups(const c10::optional<at::Tensor>& groupIndex)
 {
     if (!groupIndex.has_value() || !groupIndex->defined()) {
         return 1;
     }
     CheckNpu(*groupIndex, "group_index");
-    TORCH_CHECK(groupIndex->scalar_type() == at::kLong && groupIndex->dim() == 1 && groupIndex->numel() > 0,
-                "group_index must be a non-empty 1D int64 tensor");
-    return groupIndex->numel();
+    TORCH_CHECK(
+        groupIndex->scalar_type() == at::kLong && groupIndex->dim() == 1 && groupIndex->sym_numel() > 0,
+        "group_index must be a non-empty 1D int64 tensor");
+    return groupIndex->sym_numel();
 }
 } // namespace
 
@@ -54,20 +55,20 @@ std::vector<at::Tensor> swiglu_group_dual_quant_backward(
     TORCH_CHECK(x.scalar_type() == at::kHalf || x.scalar_type() == at::kBFloat16,
                 "x must be float16 or bfloat16");
     TORCH_CHECK(gradY.scalar_type() == x.scalar_type(), "grad_y and x must have the same dtype");
-    TORCH_CHECK(x.size(-1) > 0 && x.size(-1) % 64 == 0,
+    TORCH_CHECK(x.sym_size(-1) > 0 && x.sym_size(-1) % 64 == 0,
                 "x last dimension must be a positive multiple of 64");
     for (int64_t i = 0; i < x.dim() - 1; ++i) {
-        TORCH_CHECK(gradY.size(i) == x.size(i), "grad_y prefix dimensions must match x");
+        TORCH_CHECK(gradY.sym_size(i) == x.sym_size(i), "grad_y prefix dimensions must match x");
     }
-    TORCH_CHECK(x.size(-1) == gradY.size(-1) * 2,
+    TORCH_CHECK(x.sym_size(-1) == gradY.sym_size(-1) * 2,
                 "x last dimension must be twice grad_y last dimension");
     TORCH_CHECK(clampLimit == -1.0 || clampLimit > 0.0, "clamp_limit must be -1 or positive");
     TORCH_CHECK(alpha > 0.0, "alpha must be positive");
     TORCH_CHECK(dstType == FP8_E5M2 || dstType == FP8_E4M3FN,
                 "dst_type must be FLOAT8_E5M2(35) or FLOAT8_E4M3FN(36)");
 
-    const int64_t totalRows = Product(x.sizes(), x.dim() - 1);
-    const int64_t groups = CheckGroups(groupIndex);
+    const c10::SymInt totalRows = Product(x.sym_sizes(), x.dim() - 1);
+    const c10::SymInt groups = CheckGroups(groupIndex);
     const bool hasGroup = groupIndex.has_value() && groupIndex->defined();
     const bool hasWeight = weight.has_value() && weight->defined();
     const bool hasYOrigin = yOrigin.has_value() && yOrigin->defined();
@@ -80,10 +81,11 @@ std::vector<at::Tensor> swiglu_group_dual_quant_backward(
         CheckNpu(*weight, "weight");
         CheckNpu(*yOrigin, "y_origin");
         TORCH_CHECK((weight->scalar_type() == at::kHalf || weight->scalar_type() == at::kBFloat16 ||
-                     weight->scalar_type() == at::kFloat) && weight->numel() == totalRows,
+                     weight->scalar_type() == at::kFloat) && weight->sym_numel() == totalRows,
                     "weight must be float16, bfloat16 or float32 and contain T elements");
-        TORCH_CHECK(yOrigin->scalar_type() == x.scalar_type() && yOrigin->sizes().equals(gradY.sizes()),
-                    "y_origin dtype and shape must match grad_y");
+        TORCH_CHECK(
+            yOrigin->scalar_type() == x.scalar_type() && yOrigin->sym_sizes().equals(gradY.sym_sizes()),
+            "y_origin dtype and shape must match grad_y");
         weightC = weight->contiguous();
         yOriginC = yOrigin->contiguous();
     }
@@ -98,22 +100,23 @@ std::vector<at::Tensor> swiglu_group_dual_quant_backward(
     const auto fp8AclType = useE5M2 ? ACL_FLOAT8_E5M2 : ACL_FLOAT8_E4M3FN;
     auto fp8Options = x.options().dtype(fp8Type);
     auto scaleOptions = x.options().dtype(at::ScalarType::Float8_e8m0fnu);
-    const int64_t width = x.size(-1);
+    const c10::SymInt width = x.sym_size(-1);
 
-    at::Tensor y1 = at::empty(x.sizes(), fp8Options);
-    std::vector<int64_t> scale1Shape(x.sizes().begin(), x.sizes().end() - 1);
+    at::Tensor y1 = at::empty_symint(x.sym_sizes(), fp8Options);
+    std::vector<c10::SymInt> scale1Shape(x.sym_sizes().begin(), x.sym_sizes().end() - 1);
     scale1Shape.push_back((width + 63) / 64);
     scale1Shape.push_back(2);
-    at::Tensor scale1 = at::empty(scale1Shape, scaleOptions);
-    at::Tensor y2 = at::empty(x.sizes(), fp8Options);
+    at::Tensor scale1 = at::empty_symint(scale1Shape, scaleOptions);
+    at::Tensor y2 = at::empty_symint(x.sym_sizes(), fp8Options);
     // NPU zero_ does not support E8M0; zero the byte storage, then reinterpret its bits.
-    at::Tensor scale2 = at::zeros({totalRows / 64 + groups, width, 2}, x.options().dtype(at::kByte))
+    std::vector<c10::SymInt> scale2Shape = {totalRows / 64 + groups, width, 2};
+    at::Tensor scale2 = at::zeros_symint(scale2Shape, x.options().dtype(at::kByte))
                             .view(at::ScalarType::Float8_e8m0fnu);
 
     c10::optional<at::Tensor> gradWeightOut = c10::nullopt;
     at::Tensor gradWeight;
     if (hasWeight) {
-        gradWeight = at::empty(weight->sizes(), weight->options());
+        gradWeight = at::empty_symint(weight->sym_sizes(), weight->options());
         gradWeightOut = gradWeight;
     }
 
