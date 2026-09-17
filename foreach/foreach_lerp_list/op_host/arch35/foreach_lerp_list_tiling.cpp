@@ -43,7 +43,9 @@ static ge::graphStatus GetTilingKeyByDtype(gert::TilingContext* context, ge::Dat
             tilingKey = 2;
             return ge::GRAPH_SUCCESS;
         default:
-            OP_LOGE(context, "unsupported dtype: %d", static_cast<int32_t>(dtype));
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
+                                                  std::to_string(static_cast<int32_t>(dtype)).c_str(),
+                                                  "The dtype of x is not supported");
             return ge::GRAPH_FAILED;
     }
 }
@@ -88,16 +90,24 @@ static ge::graphStatus ForeachLerpListTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, selfInstanceInfoPtr);
     uint64_t tensorNum = selfInstanceInfoPtr->GetInstanceNum();
 
-    OP_CHECK_IF((static_cast<int32_t>(tensorNum) > MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING),
-                OP_LOGE(context, "tensorNum %lu exceeds max %d", tensorNum, MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING),
-                return ge::GRAPH_FAILED);
+    if (tensorNum > MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING) {
+        OP_LOGE_FOR_INVALID_TENSORNUM(
+            context->GetNodeName(), "x", static_cast<int64_t>(tensorNum),
+
+            ("less than or equal to " + std::to_string(MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING)).c_str());
+        return ge::GRAPH_FAILED;
+    }
 
     auto weightInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_WEIGHT);
     OP_CHECK_NULL_WITH_CONTEXT(context, weightInstanceInfoPtr);
     uint64_t weightTensorNum = weightInstanceInfoPtr->GetInstanceNum();
-    OP_CHECK_IF((weightTensorNum != tensorNum),
-                OP_LOGE(context, "weight tensor count %lu != self tensor count %lu", weightTensorNum, tensorNum),
-                return ge::GRAPH_FAILED);
+    if (weightTensorNum != tensorNum) {
+        OP_LOGE_FOR_INVALID_TENSORNUMS_WITH_REASON(
+            context->GetNodeName(), "self and weight",
+            (std::to_string(tensorNum) + " and " + std::to_string(weightTensorNum)).c_str(),
+            "The tensor nums in self and weight must be the same");
+        return ge::GRAPH_FAILED;
+    }
 
     ForeachLerpListTilingDataHost* tilingData = context->GetTilingData<ForeachLerpListTilingDataHost>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);

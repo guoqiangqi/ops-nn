@@ -15,6 +15,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "simt_api/asc_simt.h"
 #include "foreach_abs_tiling_data.h"
 #include "foreach_abs_tiling_key.h"
 
@@ -57,10 +58,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachAbsSimtKern
 {
     __gm__ T* inputPtr = SimtGetTensorAddr<T>(xList, tensorId);
     __gm__ T* outputPtr = SimtGetTensorAddr<T>(yList, tensorId);
-    for (IDX_T localIdx = static_cast<IDX_T>(AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
-                                             AscendC::Simt::GetThreadIdx());
-         localIdx < elementCount;
-         localIdx += static_cast<IDX_T>(AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum())) {
+    for (IDX_T localIdx = static_cast<IDX_T>(blockIdx.x * blockDim.x + threadIdx.x); localIdx < elementCount;
+         localIdx += static_cast<IDX_T>(blockDim.x * gridDim.x)) {
         T val = inputPtr[localIdx];
         outputPtr[localIdx] = AbsCompute<T>::Compute(val);
     }
@@ -78,11 +77,10 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const Fo
             continue;
         }
         if (elementCount <= static_cast<int64_t>(INT32_MAX)) {
-            AscendC::Simt::VF_CALL<OpForeachAbsSimtKernel<T, int32_t>>(
-                AscendC::Simt::Dim3(THREAD_NUM), static_cast<int32_t>(elementCount), tensorId, x, y);
+            asc_vf_call<OpForeachAbsSimtKernel<T, int32_t>>(dim3(THREAD_NUM), static_cast<int32_t>(elementCount),
+                                                            tensorId, x, y);
         } else {
-            AscendC::Simt::VF_CALL<OpForeachAbsSimtKernel<T, int64_t>>(AscendC::Simt::Dim3(THREAD_NUM), elementCount,
-                                                                       tensorId, x, y);
+            asc_vf_call<OpForeachAbsSimtKernel<T, int64_t>>(dim3(THREAD_NUM), elementCount, tensorId, x, y);
         }
     }
 }

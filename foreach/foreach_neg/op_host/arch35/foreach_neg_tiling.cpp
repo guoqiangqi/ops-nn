@@ -57,9 +57,11 @@ static ge::graphStatus ForeachNegTilingFunc(gert::TilingContext* context)
     auto idxInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
     uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
-    OP_CHECK_IF(tensorNum > static_cast<uint64_t>(MAX_TENSOR_NUM_FOREACH_NEG),
-                OP_LOGE(context, "tensorNum %lu exceeds MAX_TENSOR_NUM %d", tensorNum, MAX_TENSOR_NUM_FOREACH_NEG),
-                return ge::GRAPH_FAILED);
+    if (tensorNum > MAX_TENSOR_NUM_FOREACH_NEG) {
+        OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "x", static_cast<int64_t>(tensorNum),
+                                      ("less than or equal to " + std::to_string(MAX_TENSOR_NUM_FOREACH_NEG)).c_str());
+        return ge::GRAPH_FAILED;
+    }
 
     auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
@@ -108,7 +110,9 @@ static ge::graphStatus ForeachNegTilingFunc(gert::TilingContext* context)
     } else if (dataType == ge::DT_BF16) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_NEG_TPL_SCH_MODE_BF16);
     } else {
-        OP_LOGE(context, "unsupported dtype for foreach_neg");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
+                                              std::to_string(static_cast<int32_t>(dataType)).c_str(),
+                                              "The dtype of x is not supported");
         return ge::GRAPH_FAILED;
     }
     context->SetTilingKey(tilingKey);

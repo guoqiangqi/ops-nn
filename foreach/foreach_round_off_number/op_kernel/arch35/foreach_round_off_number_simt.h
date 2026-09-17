@@ -53,9 +53,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachRoundOffNum
 {
     __gm__ T* xData = SimtGetTensorAddr<T>(xList, tensorId);
     __gm__ T* yData = SimtGetTensorAddr<T>(yList, tensorId);
-    uint64_t tid = static_cast<uint64_t>(AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
-                                         AscendC::Simt::GetThreadIdx());
-    uint64_t stride = static_cast<uint64_t>(AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum());
+    uint64_t tid = static_cast<uint64_t>(blockIdx.x * blockDim.x + threadIdx.x);
+    uint64_t stride = static_cast<uint64_t>(blockDim.x * gridDim.x);
     for (uint64_t idx = tid; idx < static_cast<uint64_t>(count); idx += stride) {
         T xVal = xData[idx];
         if constexpr (std::is_same_v<T, float>) {
@@ -82,8 +81,8 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR roundMode, GM_ADDR y,
         if (count <= 0) {
             continue;
         }
-        AscendC::Simt::VF_CALL<OpForeachRoundOffNumberSimt<T>>(AscendC::Simt::Dim3(THREAD_NUM), tensorId, count, x, y,
-                                                               reinterpret_cast<__gm__ int8_t*>(roundMode));
+        asc_vf_call<OpForeachRoundOffNumberSimt<T>>(dim3(THREAD_NUM), tensorId, count, x, y,
+                                                    reinterpret_cast<__gm__ int8_t*>(roundMode));
     }
 }
 

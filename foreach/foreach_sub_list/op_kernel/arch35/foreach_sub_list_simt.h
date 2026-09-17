@@ -20,6 +20,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "simt_api/asc_simt.h"
 #include "foreach_sub_list_tiling_data.h"
 #include "foreach_sub_list_tiling_key.h"
 
@@ -50,9 +51,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachSubListSimt
     __gm__ T* x1Data = SimtGetTensorAddr<T>(x1List, tensorId);
     __gm__ T* x2Data = SimtGetTensorAddr<T>(x2List, tensorId);
     __gm__ T* yData = SimtGetTensorAddr<T>(yList, tensorId);
-    uint64_t tid = static_cast<uint64_t>(AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
-                                         AscendC::Simt::GetThreadIdx());
-    uint64_t stride = static_cast<uint64_t>(AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum());
+    uint64_t tid = static_cast<uint64_t>(blockIdx.x * blockDim.x + threadIdx.x);
+    uint64_t stride = static_cast<uint64_t>(blockDim.x * gridDim.x);
     for (uint64_t idx = tid; idx < static_cast<uint64_t>(count); idx += stride) {
         if constexpr (std::is_same_v<T, half> || std::is_same_v<T, bfloat16_t>) {
             float x1Val = static_cast<float>(x1Data[idx]);
@@ -78,8 +78,7 @@ __aicore__ inline void Process(GM_ADDR x1, GM_ADDR x2, GM_ADDR alpha, GM_ADDR y,
         if (count <= 0) {
             continue;
         }
-        AscendC::Simt::VF_CALL<OpForeachSubListSimt<T, AlphaT>>(AscendC::Simt::Dim3(THREAD_NUM), tensorId, count, x1,
-                                                                x2, alpha, y);
+        asc_vf_call<OpForeachSubListSimt<T, AlphaT>>(dim3(THREAD_NUM), tensorId, count, x1, x2, alpha, y);
     }
 }
 
