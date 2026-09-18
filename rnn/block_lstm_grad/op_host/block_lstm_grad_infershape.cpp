@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -12,7 +12,8 @@
  * \file block_lstm_grad_infershape.cpp
  * \brief InferShape for BlockLstmGrad (host-side registration).
  *
- * InferDataType moved to op_graph/block_lstm_grad_graph_infer.cpp.
+ * InferDataType moved to op_graph/block_lstm_grad_graph_infer.cpp (IMPL_OP
+ * registration) to match the forward's infer layout rule.
  */
 #include "log/log.h"
 #include "register/op_impl_registry.h"
@@ -22,13 +23,48 @@ namespace ge {
 
 static ge::graphStatus InferShape4BlockLstmGrad(gert::InferShapeContext* context)
 {
+    /* Each output mirrors its mapped input's shape exactly:
+     * x_grad~x, cs_prev_grad~cs_prev, h_prev_grad~h_prev, w_grad~w,
+     * wci_grad~wci, wcf_grad~wcf, wco_grad~wco, b_grad~b. */
     const int mapIn[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+
+    const gert::Shape* x = context->GetInputShape(1);
+    const gert::Shape* csPrev = context->GetInputShape(2);
+    if (x == nullptr || csPrev == nullptr) {
+        OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] x/cs_prev shape is missing from the context.");
+        return GRAPH_FAILED;
+    }
+    const size_t xr = x->GetDimNum();
+    const size_t cr = csPrev->GetDimNum();
+
+    /* Scalar inputs are not part of the contract (x is [T,B,I] rank 3) -- reject
+     * them rather than treat rank 0 as an unknown rank. */
+    if (xr == 0U || cr == 0U) {
+        OP_LOGE(context->GetNodeName(),
+                "[BlockLstmGrad] scalar input is not supported: x rank(%zu), cs_prev rank(%zu).",
+                xr, cr);
+        return GRAPH_FAILED;
+    }
+
+    if (xr != 3U || cr != 2U) {
+        OP_LOGE(context->GetNodeName(),
+                "[BlockLstmGrad] x must be 3-D [T,B,I] and cs_prev 2-D [B,H], got x rank(%zu), "
+                "cs_prev rank(%zu).", xr, cr);
+        return GRAPH_FAILED;
+    }
+    /* Zero extents propagate naturally: the mirrored outputs become zero-element
+     * tensors and GE skips the corresponding stores (TF parity -- a zero extent is
+     * legal input, not an error). */
     for (int k = 0; k < 8; ++k) {
         const gert::Shape* in = context->GetInputShape(mapIn[k]);
         gert::Shape* out = context->GetOutputShape(k);
         if (in == nullptr || out == nullptr) {
+            OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] input %d / output %d shape is missing.",
+                    mapIn[k], k);
             return GRAPH_FAILED;
         }
+        /* Unknown DIMs (-1) copy through unchanged; the runtime shape binding
+         * re-invokes InferShape with concrete values. */
         *out = *in;
     }
     return GRAPH_SUCCESS;

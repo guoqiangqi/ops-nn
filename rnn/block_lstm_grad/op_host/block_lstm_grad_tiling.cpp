@@ -16,6 +16,7 @@
 #include <cstring>
 #include <algorithm>
 #include <cstdlib>
+#include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "block_lstm_grad_tiling.h"
@@ -29,54 +30,43 @@ struct BlockLstmGradCompileInfo {
 
 namespace optiling {
 
-#define BLSTM_REFUSE(why)                                                                          \
-    do {                                                                                           \
-        fprintf(stderr, "[BlockLstmGrad tiling] refused: %s (%s:%d)\n", (why), __FILE__,           \
-                __LINE__);                                                                         \
-        return ge::GRAPH_FAILED;                                                                   \
-    } while (0)
-
 static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
 {
     auto* td = context->GetTilingData<BlockLstmGradTilingData>();
     const gert::StorageShape* xs = context->GetInputShape(1);
     const gert::StorageShape* cs = context->GetInputShape(2);
     const gert::StorageShape* ws = context->GetInputShape(4);
-    if (td == nullptr) {
-        BLSTM_REFUSE("tiling data buffer is null");
-    }
-    if (xs == nullptr || cs == nullptr || ws == nullptr) {
-        BLSTM_REFUSE("x / cs_prev / w shape missing");
-    }
-    if (xs->GetStorageShape().GetDimNum() != 3 || cs->GetStorageShape().GetDimNum() != 2) {
-        BLSTM_REFUSE("expected x rank 3 and cs_prev rank 2");
-    }
+    OP_CHECK_IF(td == nullptr,
+                    OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] tiling data buffer is null"),
+                    return ge::GRAPH_FAILED);
+    OP_CHECK_IF(xs == nullptr || cs == nullptr || ws == nullptr,
+                    OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] x / cs_prev / w shape missing"),
+                    return ge::GRAPH_FAILED);
+    OP_CHECK_IF(xs->GetStorageShape().GetDimNum() != 3 || cs->GetStorageShape().GetDimNum() != 2,
+                    OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] expected x rank 3 and cs_prev rank 2"),
+                    return ge::GRAPH_FAILED);
     const uint32_t T = (uint32_t)xs->GetStorageShape().GetDim(0);
     const uint32_t B = (uint32_t)xs->GetStorageShape().GetDim(1);
     const uint32_t I = (uint32_t)xs->GetStorageShape().GetDim(2);
     const uint32_t H = (uint32_t)cs->GetStorageShape().GetDim(1);
-    if (T == 0 || B == 0 || I == 0 || H == 0) {
-        BLSTM_REFUSE("a zero extent in T / B / I / H");
-    }
-    if (ws->GetStorageShape().GetDim(0) != (int64_t)(I + H) ||
-        ws->GetStorageShape().GetDim(1) != (int64_t)(blg::GATES * H)) {
-        BLSTM_REFUSE("w is not [I+H, 4H]");
-    }
+    OP_CHECK_IF(ws->GetStorageShape().GetDim(0) != (int64_t)(I + H) || ws->GetStorageShape().GetDim(1) != (int64_t)(blg::GATES * H),
+                    OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] w is not [I+H, 4H]"),
+                    return ge::GRAPH_FAILED);
 
     /* v1.2 input schema validation (mirror of fwd, plus the 9 gate/grad. */
     {
         const auto* d0 = context->GetInputDesc(0);
         const auto* d1 = context->GetInputDesc(1);
-        if (d0 == nullptr || d1 == nullptr) {
-            BLSTM_REFUSE("input descriptors missing");
-        }
+        OP_CHECK_IF(d0 == nullptr || d1 == nullptr,
+                        OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] input descriptors missing"),
+                        return ge::GRAPH_FAILED);
         const ge::DataType DT = d1->GetDataType();
-        if (DT != ge::DT_FLOAT && DT != ge::DT_FLOAT16) {
-            BLSTM_REFUSE("x dtype must be float32 or float16");
-        }
-        if (d0->GetDataType() != ge::DT_INT64) {
-            BLSTM_REFUSE("seq_len_max dtype must be int64");
-        }
+        OP_CHECK_IF(DT != ge::DT_FLOAT && DT != ge::DT_FLOAT16,
+                        OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] x dtype must be float32 or float16"),
+                        return ge::GRAPH_FAILED);
+        OP_CHECK_IF(d0->GetDataType() != ge::DT_INT64,
+                        OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] seq_len_max dtype must be int64"),
+                        return ge::GRAPH_FAILED);
         const int64_t iT = xs->GetStorageShape().GetDim(0);
         const int64_t iB = xs->GetStorageShape().GetDim(1);
         const int64_t iI = xs->GetStorageShape().GetDim(2);
@@ -84,9 +74,9 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
         for (uint32_t i = 1; i < 18; ++i) {
             const auto* d = context->GetInputDesc(i);
             const auto* s = context->GetInputShape(i);
-            if (d == nullptr || s == nullptr) {
-                BLSTM_REFUSE("an input descriptor / shape is missing");
-            }
+            OP_CHECK_IF(d == nullptr || s == nullptr,
+                            OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] an input descriptor / shape is missing"),
+                            return ge::GRAPH_FAILED);
             {
                 const char* e = getenv("BLG_DUMP_DESC");
                 if (e != nullptr && i <= 5) {
@@ -94,76 +84,73 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
                             (int)d->GetDataType(), (int)d->GetFormat().GetStorageFormat());
                 }
             }
-            if (d->GetDataType() != DT) {
-                BLSTM_REFUSE("all fp operands must share x's dtype");
-            }
-            if (d->GetFormat().GetStorageFormat() != ge::FORMAT_ND) {
-                BLSTM_REFUSE("only ND format is supported");
-            }
+            OP_CHECK_IF(d->GetDataType() != DT,
+                            OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] all fp operands must share x's dtype"),
+                            return ge::GRAPH_FAILED);
+            OP_CHECK_IF(d->GetFormat().GetStorageFormat() != ge::FORMAT_ND,
+                            OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] only ND format is supported"),
+                            return ge::GRAPH_FAILED);
             const auto dims = s->GetStorageShape();
             const uint32_t r = dims.GetDimNum();
             const bool gateLike = (i >= 9 && i <= 17);   // [T, B, H]
             if (i == 3) {                                // h_prev [B, H]
-                if (r != 2 || dims.GetDim(0) != iB || dims.GetDim(1) != iH) {
-                    BLSTM_REFUSE("h_prev must be [B, H]");
-                }
+                OP_CHECK_IF(r != 2 || dims.GetDim(0) != iB || dims.GetDim(1) != iH,
+                                OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] h_prev must be [B, H]"),
+                                return ge::GRAPH_FAILED);
             } else if (i == 5 || i == 6 || i == 7) {     // wci/wcf/wco [H]
-                if (r != 1 || dims.GetDim(0) != iH) {
-                    BLSTM_REFUSE("peephole weight must be [H]");
-                }
+                OP_CHECK_IF(r != 1 || dims.GetDim(0) != iH,
+                                OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] peephole weight must be [H]"),
+                                return ge::GRAPH_FAILED);
             } else if (i == 8) {                         // b [4H]
-                if (r != 1 || dims.GetDim(0) != blg::GATES * iH) {
-                    BLSTM_REFUSE("b must be [4H]");
-                }
+                OP_CHECK_IF(r != 1 || dims.GetDim(0) != blg::GATES * iH,
+                                OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] b must be [4H]"),
+                                return ge::GRAPH_FAILED);
             } else if (gateLike) {
-                if (r != 3 || dims.GetDim(0) != iT || dims.GetDim(1) != iB ||
-                    dims.GetDim(2) != iH) {
-                    BLSTM_REFUSE("gate / grad tensors must be [T, B, H]");
-                }
+                OP_CHECK_IF(r != 3 || dims.GetDim(0) != iT || dims.GetDim(1) != iB || dims.GetDim(2) != iH,
+                                OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] gate / grad tensors must be [T, B, H]"),
+                                return ge::GRAPH_FAILED);
             }
         }
         /* output roles: index 0..7 per the kernel signature. */
         const auto* od0 = context->GetOutputDesc(0);
         const auto* os0 = context->GetOutputShape(0);
-        if (od0 == nullptr || os0 == nullptr) {
-            BLSTM_REFUSE("an output descriptor / shape is missing");
-        }
-        if (od0->GetDataType() != DT || od0->GetFormat().GetStorageFormat() != ge::FORMAT_ND) {
-            BLSTM_REFUSE("outputs must share x's dtype and be ND");
-        }
+        OP_CHECK_IF(od0 == nullptr || os0 == nullptr,
+                        OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] an output descriptor / shape is missing"),
+                        return ge::GRAPH_FAILED);
+        OP_CHECK_IF(od0->GetDataType() != DT || od0->GetFormat().GetStorageFormat() != ge::FORMAT_ND,
+                        OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] outputs must share x's dtype and be ND"),
+                        return ge::GRAPH_FAILED);
         for (uint32_t o = 0; o < 8; ++o) {
             const auto* od = context->GetOutputDesc(o);
             const auto* os = context->GetOutputShape(o);
-            if (od == nullptr || os == nullptr) {
-                BLSTM_REFUSE("an output descriptor / shape is missing");
-            }
-            if (od->GetDataType() != DT) {
-                BLSTM_REFUSE("outputs must share x's dtype");
-            }
+            OP_CHECK_IF(od == nullptr || os == nullptr,
+                            OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] an output descriptor / shape is missing"),
+                            return ge::GRAPH_FAILED);
+            OP_CHECK_IF(od->GetDataType() != DT,
+                            OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] outputs must share x's dtype"),
+                            return ge::GRAPH_FAILED);
             const auto dims = os->GetStorageShape();
             const uint32_t r = dims.GetDimNum();
             if (o == 0) {                                // x_grad [T,B,I]
-                if (r != 3 || dims.GetDim(0) != iT || dims.GetDim(1) != iB ||
-                    dims.GetDim(2) != iI) {
-                    BLSTM_REFUSE("x_grad must be [T, B, I]");
-                }
+                OP_CHECK_IF(r != 3 || dims.GetDim(0) != iT || dims.GetDim(1) != iB || dims.GetDim(2) != iI,
+                                OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] x_grad must be [T, B, I]"),
+                                return ge::GRAPH_FAILED);
             } else if (o == 1 || o == 2) {               // cs/h_prev_grad [B,H]
-                if (r != 2 || dims.GetDim(0) != iB || dims.GetDim(1) != iH) {
-                    BLSTM_REFUSE("cs_prev_grad / h_prev_grad must be [B, H]");
-                }
+                OP_CHECK_IF(r != 2 || dims.GetDim(0) != iB || dims.GetDim(1) != iH,
+                                OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] cs_prev_grad / h_prev_grad must be [B, H]"),
+                                return ge::GRAPH_FAILED);
             } else if (o == 3) {                          // w_grad [I+H,4H]
-                if (r != 2 || dims.GetDim(0) != iI + iH ||
-                    dims.GetDim(1) != blg::GATES * iH) {
-                    BLSTM_REFUSE("w_grad must be [I+H, 4H]");
-                }
+                OP_CHECK_IF(r != 2 || dims.GetDim(0) != iI + iH || dims.GetDim(1) != blg::GATES * iH,
+                                OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] w_grad must be [I+H, 4H]"),
+                                return ge::GRAPH_FAILED);
             } else if (o == 4 || o == 5 || o == 6) {      // peephole grads [H]
-                if (r != 1 || dims.GetDim(0) != iH) {
-                    BLSTM_REFUSE("peephole grads must be [H]");
-                }
+                OP_CHECK_IF(r != 1 || dims.GetDim(0) != iH,
+                                OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] peephole grads must be [H]"),
+                                return ge::GRAPH_FAILED);
             } else {                                      // b_grad [4H]
-                if (r != 1 || dims.GetDim(0) != blg::GATES * iH) {
-                    BLSTM_REFUSE("b_grad must be [4H]");
-                }
+                OP_CHECK_IF(r != 1 || dims.GetDim(0) != blg::GATES * iH,
+                                OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] b_grad must be [4H]"),
+                                return ge::GRAPH_FAILED);
             }
         }
     }
@@ -181,7 +168,9 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
             } else if (strcmp(go, "ifco") == 0 || strcmp(go, "IFCO") == 0) {
                 gateOrder = 0;
             } else {
-                BLSTM_REFUSE("gate_order must be 'icfo' or 'ifco'");
+                OP_LOGE(context->GetNodeName(),
+                        "[BlockLstmGrad] gate_order must be 'icfo' or 'ifco'");
+                return ge::GRAPH_FAILED;
             }
         }
     }
@@ -191,9 +180,9 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     if (slm != nullptr && slm->GetShapeSize() >= 1) {
         const int64_t* p = slm->GetData<int64_t>();
         if (p != nullptr) {
-            if (*p < 0 || *p > (int64_t)T) {
-                BLSTM_REFUSE("seq_len_max out of range (must be 0 <= seq_len_max <= T)");
-            }
+            OP_CHECK_IF(*p < 0 || *p > (int64_t)T,
+                            OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] seq_len_max out of range (must be 0 <= seq_len_max <= T)"),
+                            return ge::GRAPH_FAILED);
             seqLenMax = (uint32_t)*p;
         }
     }
@@ -206,8 +195,62 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
      * float one -- the operand dtype only marks the I/O boundary. */
     const uint32_t dtypeSize = 4;               /* the compute/layout dtype: always fp32 */
     const uint32_t c0 = ch::C0_BYTES / dtypeSize;
-    const uint32_t padI = (I + c0 - 1) / c0 * c0;
+    const uint32_t padI = (I == 0) ? c0 : ((I + c0 - 1) / c0 * c0);
     const uint32_t padH = (H + c0 - 1) / c0 * c0;
+
+    /* Zero extents are LEGAL (TF parity). Only B == 0 empties every output;
+     * H == 0 leaves x_grad as the sole non-empty output (all zeros); T == 0 the
+     * reverse (x_grad empty, the seven param grads zeros); I == 0 rides the padded
+     * normal path (padI = c0, the x-side blocks are zero-filled by phase 0). */
+    uint32_t zeroMode = 0;
+    if (B == 0) {
+        zeroMode = 1;
+    } else if (H == 0) {
+        zeroMode = 2;
+    } else if (T == 0) {
+        zeroMode = 3;
+    } else if (I == 0) {
+        zeroMode = 4;
+    }
+    if (zeroMode == 1 || zeroMode == 2 || zeroMode == 3) {
+        /* Degenerate launch: no compute, at most a zero-fill of the non-empty
+         * outputs by ONE cluster. The kernel's zero path reads only the four
+         * extents below -- the rest of TilingData is inert filler. */
+        td->batch = B;
+        td->inputSize = I;
+        td->hiddenSize = H;
+        td->timeStep = T;
+        td->padI = (I == 0) ? c0 : ((I + c0 - 1) / c0 * c0);
+        td->padH = (H == 0) ? c0 : ((H + c0 - 1) / c0 * c0);
+        td->seqLenMax = 0;
+        td->rowsPerBlock = 1;
+        td->blockDim = 1;
+        td->tChunkX = 1;
+        td->iChunk = td->padI;
+        td->tChunkW = 1;
+        td->jChunk = td->padH;
+        td->reduceMode = 1;
+        td->usePeephole = 0;
+        td->gateOrder = 0;
+        td->tiledA = 0; td->mWaveA = 0; td->kTileA = 0; td->nTileA = 0;
+        td->xDirect = 0; td->wDirect = 0; td->bDirect = 0;
+        td->tiledB = 0; td->rowChunkB = 0; td->hSlabB = 0; td->kTileB = 0;
+        td->zeroMode = zeroMode;
+        td->layout = blg::MakeLayout(1, c0, c0, 1, 0, 1, 1, c0, 1, c0, 1, 1, 0);
+        size_t sysWs = 16UL * 1024 * 1024;
+        if (context->GetPlatformInfo() != nullptr) {
+            auto plat = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+            sysWs = (size_t)plat.GetLibApiWorkSpaceSize();
+        }
+        size_t* wsSizes = context->GetWorkspaceSizes(1);
+        if (wsSizes == nullptr) {
+            OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] the tiling context returned no workspace slot");
+            return ge::GRAPH_FAILED;
+        }
+        wsSizes[0] = sysWs;
+        context->SetBlockDim(1);
+        return ge::GRAPH_SUCCESS;
+    }
 
     /* NO SetTilingKey, and none is needed: the I/O dtype is COMPILE-TIME in the
      * kernel (the binary pipeline injects DTYPE_X per variant; the compute chain is
@@ -227,33 +270,31 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     const uint32_t hangSafeCores = (maxCores < 16) ? maxCores : 16;
     const uint32_t mBlkFull = blg::PickRowsPerBlock(B, hangSafeCores);
     uint32_t mBlk = 0, tcX = 0, iChunk = 0, tcW = 0, jChunk = 0;
-    if (mBlkFull == 0) {
-        BLSTM_REFUSE("no rows-per-cluster for this batch");
-    }
+    OP_CHECK_IF(mBlkFull == 0,
+                    OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] no rows-per-cluster for this batch"),
+                    return ge::GRAPH_FAILED);
     /* v1.1 row chunking: the grid is capped at 32 clusters (blockDim = B/mBlkFull,.
      * ⚠ blockDim > 32 hangs the grid barrier (measured); the OLD scheme
      */
-    if (mBlkFull == 0) {
-        BLSTM_REFUSE("no rows-per-cluster for this batch");
-    }
-    if (B % mBlkFull != 0) {
-        BLSTM_REFUSE("batch does not divide into 32 clusters evenly");
-    }
+    OP_CHECK_IF(mBlkFull == 0,
+                    OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] no rows-per-cluster for this batch"),
+                    return ge::GRAPH_FAILED);
+    OP_CHECK_IF(B % mBlkFull != 0,
+                    OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] batch does not divide into 32 clusters evenly"),
+                    return ge::GRAPH_FAILED);
     /* Find the largest UB-feasible CHUNK mBlk (a divisor of mBlkFull, so the phases
      * tile the cluster exactly). PickGradRowChunk's ladder already returns it. */
-    if (!blg::PickGradRowChunk(B, padI, padH, T, seqLenMax, mBlkFull, &mBlk, &tcX, &iChunk,
-                               &tcW, &jChunk, c0)) {
-        BLSTM_REFUSE("no row-chunked tiling fits on chip (even with the K-streamed recurrence)");
-    }
-    if (mBlkFull % mBlk != 0) {
-        BLSTM_REFUSE("the UB-feasible chunk does not divide the cluster rows");
-    }
+    OP_CHECK_IF(!blg::PickGradRowChunk(B, padI, padH, T, seqLenMax, mBlkFull, &mBlk, &tcX, &iChunk, &tcW, &jChunk, c0),
+                    OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] no row-chunked tiling fits on chip (even with the K-streamed recurrence)"),
+                    return ge::GRAPH_FAILED);
+    OP_CHECK_IF(mBlkFull % mBlk != 0,
+                    OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] the UB-feasible chunk does not divide the cluster rows"),
+                    return ge::GRAPH_FAILED);
     const uint32_t rowChunks = mBlkFull / mBlk;   /* v1.5.1.1: sizes the bPar/peep row set */
     /* : the v1.5 H-slabbed recurrence + 17..32 rows-per-cluster refusal is. */
-    if (false && padH > 1792 && mBlk > 16) {
-        BLSTM_REFUSE("H-slabbed recurrence not validated for 17..32 rows per cluster (phase-A "
-                     "corruption); shrink the batch or split the op");
-    }
+    OP_CHECK_IF(false && padH > 1792 && mBlk > 16,
+                    OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] H-slabbed recurrence not validated for 17..32 rows per cluster (phase-A corruption); shrink the batch or split the op"),
+                    return ge::GRAPH_FAILED);
     /* DEBUG knob: force a smaller row chunk (chunked/tiledB=1 path) on ANY shape, so the
      * chunked dX/dW corruption (B=513/H=513 fp32) can be reproduced on small
      * shapes and bisected with BLG_DBG_PHASE. 0/unset = auto (UB-feasible pick). */
@@ -280,6 +321,7 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     td->seqLenMax = seqLenMax;
     td->rowsPerBlock = mBlkFull;                 // per-CLUSTER rows (grid = 32 max)
     td->blockDim = B / mBlkFull;                 // EXACT division (picker invariant): every cluster owns rows, no idle blocks
+    td->zeroMode = zeroMode;
     td->tChunkX = tcX;
     td->iChunk = iChunk;
     td->tChunkW = tcW;
@@ -290,9 +332,9 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
      * runtime seqLenMax <= T stays in budget). */
     td->layout = blg::MakeLayout(B, padI, padH, T, seqLenMax, mBlk, tcX, iChunk, tcW, jChunk,
                                  mBlkFull, rowChunks, 0);
-    if (!td->layout.ok) {
-        BLSTM_REFUSE("the on-chip layout does not fit (recheck)");
-    }
+    OP_CHECK_IF(!td->layout.ok,
+                    OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] the on-chip layout does not fit (recheck)"),
+                    return ge::GRAPH_FAILED);
     td->reduceMode = 1;
     td->usePeephole = usePeephole ? 1 : 0;
     td->gateOrder = gateOrder;
@@ -371,9 +413,9 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
         sysWs = (size_t)plat.GetLibApiWorkSpaceSize();
     }
     size_t* wsSizes = context->GetWorkspaceSizes(1);
-    if (wsSizes == nullptr) {
-        BLSTM_REFUSE("the tiling context returned no workspace slot");
-    }
+    OP_CHECK_IF(wsSizes == nullptr,
+                    OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] the tiling context returned no workspace slot"),
+                    return ge::GRAPH_FAILED);
     wsSizes[0] = sysWs + wsFloats * dtypeSize;
 
     /* v1.2 storage guard: refuse a genuine memory overrun here instead of leaving it
@@ -394,9 +436,9 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
                               (uint64_t)8 * std::max((size_t)T * B * I,
                                                      std::max((size_t)(I + H) * blg::GATES * H,
                                                               (size_t)T * B * H)) * dtypeSize;
-        if (hbmBytes > 0 && want > hbmBytes) {
-            BLSTM_REFUSE("workspace + operands exceed the device HBM capacity");
-        }
+        OP_CHECK_IF(hbmBytes > 0 && want > hbmBytes,
+                        OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] workspace + operands exceed the device HBM capacity"),
+                        return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }

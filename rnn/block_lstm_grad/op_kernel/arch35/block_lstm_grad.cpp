@@ -94,6 +94,18 @@ __aicore__ inline void PadTBW(__gm__ CT* ws, uint32_t off, AscendC::GlobalTensor
     const uint32_t tensEnd = (uint32_t)((size_t)Tsteps * B * wReal * sizeof(IT));
     const uint32_t rowDst = itStageElems + 16;
     const uint32_t castN = (wPad + 15) & ~15u;
+    if (wReal == 0) {
+        /* Empty source tensor (I == 0): the padded region is all zeros -- this
+         * branch only ever fires for the x restage. */
+        AscendC::Duplicate<CT>(ctStage, static_cast<CT>(0), castN);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        for (uint32_t t = sub; t < Tsteps; t += 2) {
+            for (uint32_t r = r0; r < r1; ++r) {
+                PadOut(dst[(size_t)(t * B + r) * wPad], ctStage, wPad);
+            }
+        }
+        return;
+    }
     if (oddRow) {
         for (uint32_t t = sub; t < Tsteps; t += 2) {
             for (uint32_t r = r0; r < r1; ++r) {
@@ -450,8 +462,34 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
     }
 }
 
+/* Degenerate zero-extent paths: fill one output tensor with zeros. Chunked
+ * through a UB plane (Duplicate once, DataCopy per chunk); every chunk start is
+ * a multiple of the chunk width, so the GM addresses stay 32B-aligned and the
+ * byte-granular tail length rides the MTE rule the odd-shape scatter uses. */
+template <typename IT>
+__aicore__ inline void ZeroFillOutput(GM_ADDR out, uint64_t elems)
+{
+    if (out == 0 || elems == 0) {
+        return;
+    }
+    AscendC::GlobalTensor<IT> gm;
+    gm.SetGlobalBuffer((__gm__ IT*)out);
+    constexpr uint32_t kBlk = 8192;                     // elements per chunk
+    AscendC::LocalTensor<IT> z(AscendC::TPosition::VECCALC, 0, kBlk);
+    AscendC::Duplicate<IT>(z, static_cast<IT>(0), kBlk);
+    AscendC::PipeBarrier<PIPE_ALL>();
+    uint64_t done = 0;
+    while (done < elems) {
+        const uint32_t n = (elems - done < kBlk) ? static_cast<uint32_t>(elems - done) : kBlk;
+        AscendC::DataCopy(gm[done], z, n);
+        done += n;
+    }
+    AscendC::PipeBarrier<PIPE_ALL>();
+}
+
 /* The whole operator body: CT is the COMPUTE dtype (always fp32 now -- see the tiling. */
 template <typename CT, typename IT>
+
 __aicore__ inline void block_lstm_grad_impl(
     const BlockLstmGradTilingData& tdp,
     GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h_prev, GM_ADDR w, GM_ADDR wci,
@@ -461,6 +499,43 @@ __aicore__ inline void block_lstm_grad_impl(
     GM_ADDR wco_grad, GM_ADDR b_grad, GM_ADDR workspace)
 {
     (void)b;
+    /* Zero-extent fast paths (TF parity): no compute at all. Mode 4 (I == 0)
+     * falls through to the normal padded path. */
+    if (tdp.zeroMode != 0u && tdp.zeroMode != 4u) {
+        if (tdp.zeroMode == 1u) {
+            return;   /* B == 0: every output is empty -- nothing to write. */
+        }
+        if ASCEND_IS_AIV {
+            const uint32_t sub = AscendC::GetSubBlockIdx();
+            if (tdp.zeroMode == 2u) {
+                /* H == 0: x_grad (T,B,I) is the only non-empty output; every
+                 * gradient vanishes because the gate width is zero. */
+                if (sub == 0) {
+                    ZeroFillOutput<IT>(x_grad,
+                                       (uint64_t)tdp.timeStep * tdp.batch * tdp.inputSize);
+                }
+            } else {
+                /* T == 0: x_grad is empty; the seven param grads are empty sums. */
+                const uint64_t bh = (uint64_t)tdp.batch * tdp.hiddenSize;
+                const uint64_t wg = (uint64_t)(tdp.inputSize + tdp.hiddenSize) *
+                                    blg::GATES * tdp.hiddenSize;
+                const uint64_t hg = (uint64_t)tdp.hiddenSize;
+                const uint64_t bg = (uint64_t)blg::GATES * tdp.hiddenSize;
+                if (sub == 0) {
+                    ZeroFillOutput<IT>(cs_prev_grad, bh);
+                    ZeroFillOutput<IT>(w_grad, wg);
+                    ZeroFillOutput<IT>(wci_grad, hg);
+                    ZeroFillOutput<IT>(b_grad, bg);
+                } else {
+                    ZeroFillOutput<IT>(h_prev_grad, bh);
+                    ZeroFillOutput<IT>(wcf_grad, hg);
+                    ZeroFillOutput<IT>(wco_grad, hg);
+                }
+            }
+            AscendC::PipeBarrier<PIPE_ALL>();
+        }
+        return;
+    }
     /* seq_len_max is authoritative ON DEVICE (see below); tdp is const, so the
      * override lives in a local that the Layout build reads. */
     uint32_t seqLenMaxOv = tdp.seqLenMax;

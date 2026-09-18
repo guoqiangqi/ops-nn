@@ -24,10 +24,24 @@ using namespace ge;
 static ge::graphStatus InferDataTypeBlockLstmGrad(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeBlockLstmGrad");
-    const ge::DataType dt = context->GetInputDataType(1);
-    for (size_t k = 0; k < 8; ++k) {
-        context->SetOutputDataType(k, dt);
+
+    /* Strict dtype uniformity (interface contract): every float operand
+     * (inputs 1..17; index 0 is the int64 seq_len_max) must share x's dtype.
+     * GE would otherwise silently insert an implicit Cast. */
+    const ge::DataType xdt = context->GetInputDataType(1);
+    for (size_t k = 2; k <= 17; ++k) {
+        if (context->GetInputDataType(k) != xdt) {
+            OP_LOGE(context->GetNodeName(),
+                    "[BlockLstmGrad] input %zu dtype(%d) differs from x's dtype(%d); "
+                    "all float operands must share one dtype.",
+                    k, static_cast<int>(context->GetInputDataType(k)), static_cast<int>(xdt));
+            return ge::GRAPH_FAILED;
+        }
     }
+    for (size_t k = 0; k < 8; ++k) {
+        context->SetOutputDataType(k, xdt);
+    }
+
     OP_LOGD(context->GetNodeName(), "End to do InferDataTypeBlockLstmGrad");
     return ge::GRAPH_SUCCESS;
 }

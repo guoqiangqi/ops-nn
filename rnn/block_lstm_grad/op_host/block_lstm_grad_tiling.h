@@ -524,10 +524,16 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
                 dwBOff = l1.TakeT<float>(dwB1);
                 dwL1 = l1.cur;
             } else {
-                /* Largest C0F-multiple N slab whose [kW, ns] tiles fit BOTH L0B (transposing
-                 * load, whole fractals) and L0C (with the jChunk the picker handed us), and
-                 * whose L1 tile fits. Wedge-safe by the shared ladder. */
-                const uint32_t kWa = ch::CeilAlign(kW, ch::CUBE_BLOCK);
+                /* Largest C0F-multiple N slab whose [kRow, ns] tiles fit BOTH L0B
+                 * (transposing load, whole fractals) and L0C (with the jChunk the picker
+                 * handed us), and whose L1 tile fits. Wedge-safe by the shared ladder.
+                 * ⚠ Budget at the kRow SEGMENT width, not the full kW: the kernel's
+                 * dwSlab path loads B per segment ([kNow <= kRow, ns], parent pitch
+                 * kRow -- see the CopyInNd2Nz in phase C), so the on-chip B tile is
+                 * [kRow, ns]. Budgeting at kW refused every kW > 16 slab shape: a
+                 * prime-B cluster owns the whole batch (e.g. B=4097 -> kW=4097 -> no
+                 * [kW, ns] tile fits L0B) although [16, ns] tiles fit easily. */
+                const uint32_t kWa = ch::CeilAlign(kRow, ch::CUBE_BLOCK);
                 const uint32_t jCa = ch::CeilAlign(jChunk, ch::CUBE_BLOCK);
                 uint32_t nsCap = (ch::CAP_L0B / sizeof(float) / kWa / ch::CUBE_BLOCK) *
                                  ch::CUBE_BLOCK;
@@ -741,6 +747,13 @@ struct BlockLstmGradTilingData {
     uint32_t rowChunkB;    // recurrence: batch rows per chunk
     uint32_t hSlabB;       // reserved (grad recurrence keeps full-width planes)
     uint32_t kTileB;       // reserved
+
+    /* Zero-extent mode (TF parity -- a zero T/B/I/H is legal input, not an error):
+     * 0 = normal compute; 1 = B==0 (every output empty, nothing to write);
+     * 2 = H==0 (x_grad is the only non-empty output, all zeros);
+     * 3 = T==0 (x_grad empty, the seven param grads are zeros);
+     * 4 = I==0 (rides the padded normal path: padI=c0, the x blocks zero-filled). */
+    uint32_t zeroMode;
     /* RUNTIME phase ablation (chunked-corruption bisection): 0 = all phases (default),
      * 1 = Rec only, 2 = Dx only, 3 = Dw only, 7 = Rec+Dx, 8 = Rec+Dw. Set via env
      * BLG_DBG_PHASE on the host; the kernel loops dispatch on this instead of the
