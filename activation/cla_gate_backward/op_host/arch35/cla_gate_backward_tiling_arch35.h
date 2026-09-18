@@ -25,7 +25,7 @@
 #include "op_host/tiling_util.h"
 #include "register/op_impl_registry.h"
 #include "op_host/tiling_templates_registry.h"
-#include "../../op_kernel/arch35/cla_gate_backward_tiling_data.h"
+#include "activation/cla_gate_backward/op_kernel/arch35/cla_gate_backward_tiling_data.h"
 
 namespace optiling {
 

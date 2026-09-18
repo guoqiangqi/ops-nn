@@ -20,8 +20,8 @@
 #include "graph/utils/type_utils.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "util/math_util.h"
-#include "../../op_kernel/arch35/cla_gate_backward_tiling_data.h"
-#include "../../op_kernel/arch35/cla_gate_backward_tiling_key.h"
+#include "activation/cla_gate_backward/op_kernel/arch35/cla_gate_backward_tiling_data.h"
+#include "activation/cla_gate_backward/op_kernel/arch35/cla_gate_backward_tiling_key.h"
 
 using namespace std;
 using namespace ge;
@@ -218,7 +218,13 @@ ge::graphStatus ClaGateBackwardTiling::SplitInterCore()
 
 ge::graphStatus ClaGateBackwardTiling::SolveBatch()
 {
-    const int64_t ubBudget = params_.ubSize;
+    const int64_t ubBudget = params_.ubSize - UB_RESERVED_BYTES;
+    if (ubBudget <= 0) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "ubSize", std::to_string(params_.ubSize).c_str(),
+                                              "UB budget is too small");
+        return ge::GRAPH_FAILED;
+    }
+
     // batch 系数（忽略Reduce临时空间和对齐多余空间）
     const int64_t perBatch = BATCH_INIT_TND_COEF * params_.headDim + BATCH_INIT_SCALAR_COEF;
 

@@ -10,7 +10,7 @@
 
 /*!
  * \file test_aclnn_cla_gate_backward.cpp
- * \brief aclnn (level2 / level0) UT for ClaGateBackward.
+ * \brief
  */
 
 #include <array>

@@ -10,7 +10,7 @@
 
 /*!
  * \file test_cla_gate_backward_tiling.cpp
- * \brief cla_gate_backward tiling UT for ascend950 (arch35)
+ * \brief
  */
 
 #include <iostream>
@@ -345,7 +345,7 @@ TEST_F(ClaGateBackwardTiling, head_tail_core_loop_diff)
 {
     ClaGateBackwardTilingData tiling{};
     TilingOptions opt;
-    opt.ubSize = 20192; // ubBudget = 12000，可容纳 batch=1 但容不下 batch=2
+    opt.ubSize = 12000; // D=256 时 perBatch=7192，budget=12000 只够 batch=1
     ASSERT_EQ(RunTilingStandard(257, 4, 256, tiling, opt), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.totalHeads, 257 * 4);
     EXPECT_EQ(tiling.usedCoreNum, 64);
@@ -532,6 +532,6 @@ TEST_F(ClaGateBackwardTiling, reject_batch_zero_after_solve)
 {
     ClaGateBackwardTilingData tiling{};
     TilingOptions opt;
-    opt.ubSize = 12000; // ubBudget = 3808，UbBytes(1, 256) 远大于该预算
+    opt.ubSize = 8000; // ubBudget > 0，初算 batch=1，但扣除对齐与 Reduce 临时空间后放不下 batch=1
     EXPECT_EQ(RunTilingStandard(8, 64, 256, tiling, opt), ge::GRAPH_FAILED);
 }
