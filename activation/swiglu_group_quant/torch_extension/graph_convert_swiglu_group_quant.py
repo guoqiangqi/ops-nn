@@ -110,17 +110,21 @@ if _TORCHAIR_AVAILABLE:
         clamp_limit: float = -1.0,
         dst_type_max: float = 15.0,
         output_origin: bool = False,
-        alpha: Optional[float] = None,
-        bias: Optional[float] = None,
+        alpha: float = 1.0,
+        bias: float = 0.0,
         meta_outputs: TensorSpec = None,
     ):
+        # Torch materializes scalar defaults, so graph conversion mirrors the
+        # eager value-based V1/V2 split.
         has_low_precision_weight = weight is not None and weight.dtype in (DataType.DT_FLOAT16, DataType.DT_BF16)
-        use_v2 = any(value is not None for value in (alpha, bias)) or has_low_precision_weight
-        quant_mode = (MX_QUANT_MODE if use_v2 else BLOCK_FP8_QUANT_MODE) if quant_mode is None else quant_mode
-        block_size = (32 if use_v2 else 0) if block_size is None else block_size
-        round_scale = use_v2 if round_scale is None else round_scale
-        alpha = 1.0 if alpha is None else alpha
-        bias = 0.0 if bias is None else bias
+        use_v2 = alpha != 1.0 or bias != 0.0 or has_low_precision_weight
+        quant_mode = BLOCK_FP8_QUANT_MODE if quant_mode is None else quant_mode
+        block_size = 0 if block_size is None else block_size
+        round_scale = False if round_scale is None else round_scale
+        if use_v2 and quant_mode != MX_QUANT_MODE:
+            raise RuntimeError(
+                "alpha/bias/low-precision weight require quant_mode=1, got " + str(quant_mode)
+            )
         y_dtype = _resolve_dst_type(dst_type, quant_mode)
 
         inputs = {"x": x}
