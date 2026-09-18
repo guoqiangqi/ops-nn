@@ -802,6 +802,8 @@ bool Conv3DDXV2InnerProductTiling::IsLocalWDepthwiseAdmitted() const
 bool Conv3DDXV2InnerProductTiling::IsOneDimSplitInputAdmitted() const
 {
     if (runInfo_.batch_n != 1) {
+        OP_LOGW(context_->GetNodeName(), "[1D_SPLIT][input] reject batch: actual=%ld, expected=1",
+                static_cast<int64_t>(runInfo_.batch_n));
         return false;
     }
     // 两个输入槽位在 DX/Transpose 中顺序不同，但均要求 BF16。
@@ -812,10 +814,25 @@ bool Conv3DDXV2InnerProductTiling::IsOneDimSplitInputAdmitted() const
                         outputBackpropDesc->GetDataType() == ge::DT_BF16 && filterDesc->GetDataType() == ge::DT_BF16 &&
                         yDesc->GetDataType() == ge::DT_BF16;
     if (!isBf16 || !hasBiasFlag_) {
+        if (!isBf16) {
+            OP_LOGW(context_->GetNodeName(),
+                    "[1D_SPLIT][input] reject dtype: grad=%d filter=%d output=%d, expected BF16=%d (-1=missing)",
+                    outputBackpropDesc == nullptr ? -1 : static_cast<int32_t>(outputBackpropDesc->GetDataType()),
+                    filterDesc == nullptr ? -1 : static_cast<int32_t>(filterDesc->GetDataType()),
+                    yDesc == nullptr ? -1 : static_cast<int32_t>(yDesc->GetDataType()),
+                    static_cast<int32_t>(ge::DT_BF16));
+        }
         return isBf16;
     }
     const auto* biasDesc = context_->GetOptionalInputDesc(BAIS_INDEX);
-    return biasDesc != nullptr && biasDesc->GetDataType() == ge::DT_FLOAT;
+    const bool biasAdmitted = biasDesc != nullptr && biasDesc->GetDataType() == ge::DT_FLOAT;
+    if (!biasAdmitted) {
+        OP_LOGW(context_->GetNodeName(),
+                "[1D_SPLIT][input] reject bias dtype: actual=%d, expected FP32=%d (-1=missing)",
+                biasDesc == nullptr ? -1 : static_cast<int32_t>(biasDesc->GetDataType()),
+                static_cast<int32_t>(ge::DT_FLOAT));
+    }
+    return biasAdmitted;
 }
 
 bool Conv3DDXV2InnerProductTiling::IsLocalWGroupOneAdmitted() const
@@ -831,9 +848,21 @@ bool Conv3DDXV2InnerProductTiling::IsLocalWGroupOneAdmitted() const
 
 bool Conv3DDXV2InnerProductTiling::IsJointLocalWSplitCapable() const
 {
-    if (!IsOneDimSplitInputAdmitted() || runInfo_.kernel_w <= 1 || runInfo_.stride_w <= 0 || runInfo_.dilation_w <= 0 ||
+    if (!IsOneDimSplitInputAdmitted()) {
+        OP_LOGW(context_->GetNodeName(), "[1D_SPLIT][localW] reject input; see preceding [input] reason");
+        return false;
+    }
+    if (runInfo_.kernel_w <= 1 || runInfo_.stride_w <= 0 || runInfo_.dilation_w <= 0 ||
         runInfo_.stride_w > PAD_DIM_UP || runInfo_.dedx_w <= static_cast<int32_t>(MAX_BASE_MN) ||
         runInfo_.dedy_w <= 0 || blockSize_ != BLOCK_CUBE || !IsLocalWWAxisBoundsValid()) {
+        OP_LOGW(context_->GetNodeName(),
+                "[1D_SPLIT][localW] reject W bounds: outputW=%ld inputW=%ld Kw=%ld strideW=%ld dilationW=%ld "
+                "bpPadLeft=%ld blockSize=%u; require outputW>1024, inputW>0, Kw>1, blockSize=16, "
+                "1<=strideW<=effectiveKw<=255 and 0<=bpPads<effectiveKw",
+                static_cast<int64_t>(runInfo_.dedx_w), static_cast<int64_t>(runInfo_.dedy_w),
+                static_cast<int64_t>(runInfo_.kernel_w), static_cast<int64_t>(runInfo_.stride_w),
+                static_cast<int64_t>(runInfo_.dilation_w), static_cast<int64_t>(runInfo_.backprop_pad_l),
+                static_cast<uint32_t>(blockSize_));
         return false;
     }
 
@@ -849,14 +878,38 @@ bool Conv3DDXV2InnerProductTiling::IsJointLocalWSplitCapable() const
     if (!IsStrictOneDimShape(runInfo_) || !IsNcdhwOnly(runInfo_) || !isLegalInitialHkWkMode ||
         IsExclusiveProviderActive(tilingRunInfo_, kernelSplitMode_) || groupConvMode_ != TILING_GROUP_MODE_ORIGIN ||
         runInfo_.offsetX != 0) {
+        OP_LOGW(context_->GetNodeName(),
+                "[1D_SPLIT][localW] reject template: strict1D=%d ncdhw=%d hkwkMode=%u groupMode=%u offsetX=%d "
+                "C04=%d fullLoad=%d vecTrans=%d splitKernel=%d splitK=%d kernelSplitMode=%u",
+                static_cast<int>(IsStrictOneDimShape(runInfo_)), static_cast<int>(IsNcdhwOnly(runInfo_)),
+                static_cast<uint32_t>(tilingRunInfo_.tilingHkWkMode), static_cast<uint32_t>(groupConvMode_),
+                static_cast<int>(runInfo_.offsetX), static_cast<int>(tilingRunInfo_.enableC04Flag),
+                static_cast<int>(tilingRunInfo_.enableFullLoadTiling),
+                static_cast<int>(tilingRunInfo_.enableVecTransFlag),
+                static_cast<int>(tilingRunInfo_.enableSplitKernelFlag), static_cast<int>(tilingRunInfo_.enableSplitK),
+                static_cast<uint32_t>(kernelSplitMode_));
         return false;
     }
-    return IsLocalWDepthwiseAdmitted() || IsLocalWGroupOneAdmitted();
+    const bool admitted = IsLocalWDepthwiseAdmitted() || IsLocalWGroupOneAdmitted();
+    if (!admitted) {
+        OP_LOGW(context_->GetNodeName(),
+                "[1D_SPLIT][localW] reject business: groups=%ld realG=%ld enlarge=%ld "
+                "dedxCin=%ld dedxCinG=%ld dedyCout=%ld dedyCoutG=%ld bias=%d dilationW=%ld n0=%u outputW=%ld",
+                static_cast<int64_t>(runInfo_.groups), static_cast<int64_t>(runInfo_.real_g),
+                static_cast<int64_t>(runInfo_.enlarge), static_cast<int64_t>(runInfo_.dedx_cin),
+                static_cast<int64_t>(runInfo_.dedx_cin_g), static_cast<int64_t>(runInfo_.dedy_cout),
+                static_cast<int64_t>(runInfo_.dedy_cout_g), static_cast<int>(hasBiasFlag_),
+                static_cast<int64_t>(runInfo_.dilation_w), static_cast<uint32_t>(tilingRunInfo_.n0),
+                static_cast<int64_t>(runInfo_.dedx_w));
+    }
+    return admitted;
 }
 
 bool Conv3DDXV2InnerProductTiling::ChooseLocalWTile(const L0TilingParams& l0Params)
 {
     if (l0Params.baseM == 0 || l0Params.baseN == 0) {
+        OP_LOGW(context_->GetNodeName(), "[1D_SPLIT][localW] reject zero base: baseM=%u baseN=%u", l0Params.baseM,
+                l0Params.baseN);
         return false;
     }
     const uint64_t nCnt = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_cin_g),
@@ -865,6 +918,13 @@ bool Conv3DDXV2InnerProductTiling::ChooseLocalWTile(const L0TilingParams& l0Para
                                   nCnt;
     MSplitChoice choice = SelectLocalWSplit(static_cast<uint64_t>(runInfo_.dedx_w), l0Params.baseM, tilingRunInfo_.m0,
                                             parallelWork, static_cast<uint64_t>(coreNum_));
+    OP_LOGW(context_->GetNodeName(),
+            "[1D_SPLIT][localW] selection: W=%ld cores=%ld P=%ld baseM=%u baseN=%u m0=%u "
+            "enabled=%d tileW=%ld mCnt=%ld score=%ld localL1W=%ld",
+            static_cast<int64_t>(runInfo_.dedx_w), static_cast<int64_t>(coreNum_), static_cast<int64_t>(parallelWork),
+            l0Params.baseM, l0Params.baseN, static_cast<uint32_t>(tilingRunInfo_.m0), static_cast<int>(choice.enabled),
+            static_cast<int64_t>(choice.tileW), static_cast<int64_t>(choice.mCnt),
+            static_cast<int64_t>(choice.criticalWork), static_cast<int64_t>(GetLocalWSplitL1Width(l0Params.baseM)));
     if (!choice.enabled || GetLocalWSplitL1Width(l0Params.baseM) == 0) {
         return false;
     }
@@ -883,6 +943,7 @@ bool Conv3DDXV2InnerProductTiling::RunLocalWRecompute(L0TilingParams& l0Params, 
         return false;
     }
     if (!InitL1Params(l1Params, l0Params)) {
+        OP_LOGW(context_->GetNodeName(), "[1D_SPLIT][localW] reject recompute: InitL1Params failed");
         return false;
     }
     SetSingleCoreInfo(coreParams, l0Params);
@@ -890,9 +951,14 @@ bool Conv3DDXV2InnerProductTiling::RunLocalWRecompute(L0TilingParams& l0Params, 
     const uint32_t baseMBeforeProtection = l0Params.baseM;
     const uint32_t baseNBeforeProtection = l0Params.baseN;
     if (!IsL1ParamsValid(l1Params, l0Params)) {
+        OP_LOGW(context_->GetNodeName(), "[1D_SPLIT][localW] L1 invalid; attempting LegalProtection");
         LegalProtection(l1Params, l0Params);
     }
     if (!IsL1ParamsValid(l1Params, l0Params)) {
+        OP_LOGW(context_->GetNodeName(),
+                "[1D_SPLIT][localW] reject recompute: L1 invalid after LegalProtection, "
+                "baseM=%u baseN=%u baseK=%u stepKa=%u stepKb=%u",
+                l0Params.baseM, l0Params.baseN, l0Params.baseK, l1Params.stepKa, l1Params.stepKb);
         return false;
     }
     // LegalProtection 可能收缩 M/N 基本块：需按最终 baseN 更新并行任务数，
@@ -904,10 +970,19 @@ bool Conv3DDXV2InnerProductTiling::RunLocalWRecompute(L0TilingParams& l0Params, 
         SetSingleCoreInfo(coreParams, l0Params);
         CalStepK(l1Params, l0Params);
         if (!IsL1ParamsValid(l1Params, l0Params)) {
+            OP_LOGW(context_->GetNodeName(), "[1D_SPLIT][localW] reject recompute: L1 invalid after tile reselection");
             return false;
         }
     }
     SetTilingCondition(coreParams, l1Params, l0Params);
+    OP_LOGW(context_->GetNodeName(),
+            "[1D_SPLIT][localW] recompute final: loadB1=%u (expected=%u), loadB2=%u (expected=%u/%u), "
+            "hkwkMode=%u baseM=%u baseN=%u baseK=%u stepKa=%u stepKb=%u singleCoreM=%ld",
+            static_cast<uint32_t>(loadB1Condition_), static_cast<uint32_t>(ENABLE_LOCAL_W),
+            static_cast<uint32_t>(loadB2Condition_), static_cast<uint32_t>(B2_TRANSPOSE_AND_REVERSE),
+            static_cast<uint32_t>(B2_REVERSE_ONLY), static_cast<uint32_t>(tilingRunInfo_.tilingHkWkMode),
+            l0Params.baseM, l0Params.baseN, l0Params.baseK, l1Params.stepKa, l1Params.stepKb,
+            static_cast<int64_t>(coreParams.singleCoreM));
     return loadB1Condition_ == ENABLE_LOCAL_W &&
            (loadB2Condition_ == B2_TRANSPOSE_AND_REVERSE || loadB2Condition_ == B2_REVERSE_ONLY);
 }
@@ -969,6 +1044,7 @@ bool Conv3DDXV2InnerProductTiling::TryJointLocalWSplit()
     L1TilingParams l1Params;
     CoreTilingParams coreParams;
     if (!RunLocalWRecompute(l0Params, l1Params, coreParams)) {
+        OP_LOGW(context_->GetNodeName(), "[1D_SPLIT][localW] recompute failed; restore original tiling");
         restore();
         return false;
     }
@@ -1008,24 +1084,56 @@ bool Conv3DDXV2InnerProductTiling::IsBalancedMBusinessAdmitted() const
 
 bool Conv3DDXV2InnerProductTiling::IsBalancedMSplitCapable()
 {
+    if (!IsOneDimSplitInputAdmitted()) {
+        OP_LOGW(context_->GetNodeName(), "[1D_SPLIT][balanceM] reject input; see preceding [input] reason");
+        return false;
+    }
     const bool isNormalRowCMode = (tilingRunInfo_.tilingHkWkMode == NO_TILING_HWK &&
                                    loadB1Condition_ == TPL_GM_TO_L1) ||
                                   (tilingRunInfo_.tilingHkWkMode == TILING_HK &&
                                    loadB1Condition_ == ENABLE_TILING_HK) ||
                                   (tilingRunInfo_.tilingHkWkMode == TILING_HK_WK &&
                                    loadB1Condition_ == ENABLE_TILING_HK_WK);
-    if (!IsOneDimSplitInputAdmitted() || runInfo_.dedx_w <= 0 || !IsStrictOneDimShape(runInfo_) ||
-        !IsNcdhwOnly(runInfo_) || !isNormalRowCMode || IsExclusiveProviderActive(tilingRunInfo_, kernelSplitMode_) ||
-        runInfo_.offsetX != 0) {
+    if (runInfo_.dedx_w <= 0 || !IsStrictOneDimShape(runInfo_) || !IsNcdhwOnly(runInfo_) || !isNormalRowCMode ||
+        IsExclusiveProviderActive(tilingRunInfo_, kernelSplitMode_) || runInfo_.offsetX != 0) {
+        OP_LOGW(context_->GetNodeName(),
+                "[1D_SPLIT][balanceM] reject template: W=%ld strict1D=%d ncdhw=%d normalRowC=%d "
+                "hkwkMode=%u loadB1=%u offsetX=%d C04=%d fullLoad=%d vecTrans=%d splitKernel=%d splitK=%d "
+                "kernelSplitMode=%u",
+                static_cast<int64_t>(runInfo_.dedx_w), static_cast<int>(IsStrictOneDimShape(runInfo_)),
+                static_cast<int>(IsNcdhwOnly(runInfo_)), static_cast<int>(isNormalRowCMode),
+                static_cast<uint32_t>(tilingRunInfo_.tilingHkWkMode), static_cast<uint32_t>(loadB1Condition_),
+                static_cast<int>(runInfo_.offsetX), static_cast<int>(tilingRunInfo_.enableC04Flag),
+                static_cast<int>(tilingRunInfo_.enableFullLoadTiling),
+                static_cast<int>(tilingRunInfo_.enableVecTransFlag),
+                static_cast<int>(tilingRunInfo_.enableSplitKernelFlag), static_cast<int>(tilingRunInfo_.enableSplitK),
+                static_cast<uint32_t>(kernelSplitMode_));
         return false;
     }
-    return IsBalancedMBusinessAdmitted();
+    const bool admitted = IsBalancedMBusinessAdmitted();
+    if (!admitted) {
+        OP_LOGW(context_->GetNodeName(),
+                "[1D_SPLIT][balanceM] reject business: groupMode=%u loadB2=%u groups=%ld realG=%ld enlarge=%ld "
+                "dedxCin=%ld dedxCinG=%ld dedyCout=%ld dedyCoutG=%ld bias=%d",
+                static_cast<uint32_t>(groupConvMode_), static_cast<uint32_t>(loadB2Condition_),
+                static_cast<int64_t>(runInfo_.groups), static_cast<int64_t>(runInfo_.real_g),
+                static_cast<int64_t>(runInfo_.enlarge), static_cast<int64_t>(runInfo_.dedx_cin),
+                static_cast<int64_t>(runInfo_.dedx_cin_g), static_cast<int64_t>(runInfo_.dedy_cout),
+                static_cast<int64_t>(runInfo_.dedy_cout_g), static_cast<int>(hasBiasFlag_));
+    }
+    return admitted;
 }
 
 bool Conv3DDXV2InnerProductTiling::ApplyBalancedMSplit(CoreTilingParams& coreParams, const L0TilingParams& l0Params)
 {
-    if (!IsBalancedMSplitCapable() || coreParams.singleCoreM == 0 || coreParams.singleCoreCin == 0 ||
-        l0Params.baseM == 0) {
+    if (!IsBalancedMSplitCapable()) {
+        return false;
+    }
+    if (coreParams.singleCoreM == 0 || coreParams.singleCoreCin == 0 || l0Params.baseM == 0) {
+        OP_LOGW(context_->GetNodeName(),
+                "[1D_SPLIT][balanceM] reject zero tile: singleCoreM=%ld singleCoreCin=%ld baseM=%u",
+                static_cast<int64_t>(coreParams.singleCoreM), static_cast<int64_t>(coreParams.singleCoreCin),
+                l0Params.baseM);
         return false;
     }
 
@@ -1037,6 +1145,13 @@ bool Conv3DDXV2InnerProductTiling::ApplyBalancedMSplit(CoreTilingParams& corePar
                                        parallelWork, static_cast<uint64_t>(coreNum_), coreParams.singleCoreM,
                                        l0Params.baseM);
     if (!choice.enabled) {
+        OP_LOGW(context_->GetNodeName(),
+                "[1D_SPLIT][balanceM] no strictly better candidate: W=%ld cores=%ld P=%ld baseM=%u m0=%u "
+                "currentTileM=%ld selectedTileM=%ld mCnt=%ld score=%ld; ties keep current tile",
+                static_cast<int64_t>(runInfo_.dedx_w), static_cast<int64_t>(coreNum_),
+                static_cast<int64_t>(parallelWork), l0Params.baseM, static_cast<uint32_t>(tilingRunInfo_.m0),
+                static_cast<int64_t>(coreParams.singleCoreM), static_cast<int64_t>(choice.tileW),
+                static_cast<int64_t>(choice.mCnt), static_cast<int64_t>(choice.criticalWork));
         return false;
     }
 
@@ -1530,7 +1645,18 @@ void Conv3DDXV2InnerProductTiling::TranslateTilingRunInfo(
 ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
 {
     OP_LOGD(opName_, "Enable inneProduct tiling");
+    // 临时定位日志：统一前缀便于从验证机日志中筛选准入、回退和最终路径。
+    OP_LOGW(context_->GetNodeName(),
+            "[1D_SPLIT][inner] enter: cores=%ld batch=%ld groups=%ld realG=%ld "
+            "inputW=%ld outputW=%ld Kw=%ld strideW=%ld bias=%d formats(grad/filter/output)=%d/%d/%d",
+            static_cast<int64_t>(coreNum_), static_cast<int64_t>(runInfo_.batch_n),
+            static_cast<int64_t>(runInfo_.groups), static_cast<int64_t>(runInfo_.real_g),
+            static_cast<int64_t>(runInfo_.dedy_w), static_cast<int64_t>(runInfo_.dedx_w),
+            static_cast<int64_t>(runInfo_.kernel_w), static_cast<int64_t>(runInfo_.stride_w),
+            static_cast<int>(hasBiasFlag_), static_cast<int>(runInfo_.outBackpropFormat),
+            static_cast<int>(runInfo_.filterFormat), static_cast<int>(runInfo_.yFormat));
     if (isGetTilingFromRepo) {
+        OP_LOGW(context_->GetNodeName(), "[1D_SPLIT][inner] knowledge tiling hit; skip localW and balanceM");
         OP_LOGD(context_->GetNodeName(),
                 "Conv3DBackpropInputV2 AscendC: InnerProduct get tiling from knowledge_tiling success.");
         PrintTilingSummary();
@@ -1538,6 +1664,10 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
     }
 
     if (TryJointLocalWSplit()) {
+        OP_LOGW(context_->GetNodeName(),
+                "[1D_SPLIT][inner] localW committed; skip balanceM: enableLocalW=%u hkwkMode=%u key=%lu",
+                static_cast<uint32_t>(tilingData_.get_enableLocalW()),
+                static_cast<uint32_t>(tilingRunInfo_.tilingHkWkMode), GetTilingKey());
         PrintTilingSummary();
         return ge::GRAPH_SUCCESS;
     }
@@ -1579,8 +1709,15 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
         CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "check vector coreNum failed.");
         return ge::GRAPH_FAILED;
     }
-    ApplyBalancedMSplit(coreParams, l0Params);
+    const bool balancedM = ApplyBalancedMSplit(coreParams, l0Params);
     SetTilingData(coreParams, l1Params, l0Params);
+    OP_LOGW(context_->GetNodeName(),
+            "[1D_SPLIT][inner] regular tiling committed: balanceM=%d enableLocalW=%u hkwkMode=%u "
+            "key=%lu cores=%ld singleCoreM=%ld singleCoreCin=%ld baseM=%u baseN=%u baseK=%u",
+            static_cast<int>(balancedM), static_cast<uint32_t>(tilingData_.get_enableLocalW()),
+            static_cast<uint32_t>(tilingRunInfo_.tilingHkWkMode), GetTilingKey(),
+            static_cast<int64_t>(tilingData_.get_coreNum()), static_cast<int64_t>(coreParams.singleCoreM),
+            static_cast<int64_t>(coreParams.singleCoreCin), l0Params.baseM, l0Params.baseN, l0Params.baseK);
     PrintTilingSummary();
     return ge::GRAPH_SUCCESS;
 }
