@@ -17,12 +17,12 @@
  *   phase B   the whole T-step recurrence        single_layer_lstm_loop_impl.h
  *   phase C   scatter into the eight outputs
  *
- * THREE DTYPES, ONE SOURCE. `DTYPE_W` is injected by the ops build, one binary per entry of
- * config/ascend950/single_layer_lstm_binary.json, and names the width of w, init_h, init_c and y.
- * x, b and the seven saved outputs are DT_FLOAT in every combination. The ordinary projections
- * and recurrence use FP32. The experimental BF16 overflow prepass uses exact BF16 operands with
- * FP32 accumulation, and only replaces eligible nonfinite projections; it never narrows later
- * recurrent states. Phase C narrows y on the way out.
+ * THREE DTYPES, ONE SOURCE, AND THE ARITHMETIC IS FP32 IN ALL THREE. `DTYPE_W` is injected by the
+ * ops build, one binary per entry of config/ascend950/single_layer_lstm_binary.json, and it names
+ * the width of w, init_h, init_c and y -- the four tensors that carry the caller's declared dtype.
+ * x, b and the seven saved outputs are DT_FLOAT in every combination. Phase A takes that width
+ * into the cube, phase C narrows y on the way out, and everything between is fp32;
+ * single_layer_lstm_layout.h says why, and is the one place that says it.
  *
  * NO REGIST_MATMUL_OBJ. Every matmul here is hand-driven through the `SingleLayerLstmCube::` chain. A kernel that
  * carries the KFC framework deadlocks (RC=124) if it also drives a MatmulImpl by hand -- the cube
