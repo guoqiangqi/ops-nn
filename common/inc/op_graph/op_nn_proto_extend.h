@@ -1467,6 +1467,20 @@ Reserved.
     .OP_END_FACTORY_REG(Conv3DTranspose)
 #endif
 
+#ifndef OPS_PROTO_DEF_MAXPOOL3DGRADGRAD
+#define OPS_PROTO_DEF_MAXPOOL3DGRADGRAD
+        REG_OP(MaxPool3DGradGrad)
+    .INPUT(orig_x, TensorType::RealNumberType())
+    .INPUT(orig_y, TensorType::RealNumberType())
+    .INPUT(grads, TensorType::RealNumberType())
+    .OUTPUT(y, TensorType::RealNumberType())
+    .REQUIRED_ATTR(ksize, ListInt)
+    .REQUIRED_ATTR(strides, ListInt)
+    .REQUIRED_ATTR(pads, ListInt)
+    .ATTR(data_format, String, "NDHWC")
+    .OP_END_FACTORY_REG(MaxPool3DGradGrad)
+#endif
+
     /**
     * @brief Performs max pooling on the input .
 
