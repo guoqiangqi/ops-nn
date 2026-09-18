@@ -52,6 +52,14 @@ constexpr uint64_t AFULLLOAD_SINGLE_CORE_A_SCALER = 2UL;
 constexpr uint64_t AFULLLOAD_SINGLE_CORE_B_SCALER = 2UL;
 // Heuristic cap for reserved MX scaleKL1 size.
 constexpr uint64_t ESTIMATED_SCALE_K = 4096UL;
+// X2 Per-Group (1952) groupSizeK: 64 covers both C0 values (32 for INT8, 64 once INT4 packs two
+// per byte); the 0xFFFF cap is the field width, equivalent to the design doc's 65472 once aligned.
+// X2 Per-Group only: L1 keeps the full baseM while L0A / L0C / the CV-shared UB block hold half of
+// it along M, so that the UB accumulation block still fits (design doc 5.4 / 6.9).
+constexpr uint64_t X2_PERGROUP_L0_M_SPLIT = 2UL;
+constexpr uint64_t X2_PERGROUP_ALIGN_SIZE = 64UL;
+constexpr uint64_t X2_PERGROUP_MIN_SIZE = 64UL;
+constexpr uint64_t X2_PERGROUP_MAX_SIZE = 0xFFFFUL;
 constexpr uint32_t SCALER_FACTOR_MAX = 127U;
 constexpr uint32_t SCALER_FACTOR_MIN = 1U;
 // Fixed Ascend 950 theoretical parameters used by the DAV_3510 MX performance model.

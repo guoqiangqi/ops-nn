@@ -35,7 +35,7 @@ struct BaseBlockRes {
     bool useTailWinLogic = true;
 };
 
-enum class BaseBlockMode { DEFAULT = 0, PERBLOCK, MMAD_S8S4, STREAMK };
+enum class BaseBlockMode { DEFAULT = 0, PERBLOCK, MMAD_S8S4, STREAMK, X2_PERGROUP };
 
 uint64_t GetStreamKSingleCoreKAlignSize(ge::DataType inputDtype);
 
@@ -62,6 +62,7 @@ private:
     void ComputeBaseBlockDefault();
     void ComputeBaseBlockPerblock();
     void ComputeBaseBlockMmadS8S4();
+    void ComputeBaseBlockX2PerGroup();
     bool ComputeBaseBlockStreamK();
     bool InitStreamKBaseBlock();
     bool UpdateSmallMnStreamKBase();

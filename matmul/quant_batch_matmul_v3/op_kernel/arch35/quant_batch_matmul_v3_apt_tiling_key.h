@@ -178,6 +178,9 @@ namespace QuantBatchMatmulV3Arch35TilingKey {
 #define TPL_NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG 9
 #define TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG 10
 #define TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI 11
+// A8W8/A8W4 X2 Per-Group (1952): X2PerGroupTiling::GetKernelType() on the host returns this macro directly,
+// so both sides share exactly the same value.
+#define TPL_VEC_EPILOGUE_X2_PERGROUP 12
 
 // API Level
 #define TPL_API_LEVEL_HIGH 0
@@ -195,6 +198,7 @@ ASCENDC_TPL_ARGS_DECL(
                           TPL_NO_VEC_EPILOGUE_WITH_BMMAPI_NO_BATCH_OUT, TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI,
                           TPL_NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG,
                           TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG,
+                           TPL_VEC_EPILOGUE_X2_PERGROUP,
                           TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI),
     ASCENDC_TPL_UINT_DECL(APILEVEL, ASCENDC_TPL_2_BW, ASCENDC_TPL_UI_LIST, TPL_API_LEVEL_HIGH, TPL_API_LEVEL_BASIC,
                           TPL_API_LEVEL_BLAZE));
@@ -323,6 +327,26 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_UINT_SEL(KERNELTYPE, ASCENDC_TPL_UI_LIST, TPL_NO_VEC_EPILOGUE_WITH_MMAPI,
                              TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI),
         ASCENDC_TPL_UINT_SEL(APILEVEL, ASCENDC_TPL_UI_LIST, TPL_API_LEVEL_HIGH)),
+#endif
+// A8W8/A8W4 X2 Per-Group (1952): x1=INT8 ND, x2=INT8/INT4 FRACTAL_NZ, scale=UINT64, y=FP16.
+// Both formats are asserted here to match IsX2PerGroupCapable() on the host side (design doc 6.8).
+// Transpose on both sides and bias are supported since 2026-09-17; bias is not part of the tiling key,
+// but ATRANS/BTRANS must list {0, 1} or transposed cases would get a key with no kernel instance.
+// AIC:AIV is 1:1 on this platform, hence ASCENDC_TPL_MIX_AIC_1_1.
+#if ((!defined(__CCE_AICORE__)) ||                                                                       \
+     (defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(ORIG_DTYPE_SCALE) &&                   \
+      defined(ORIG_DTYPE_Y) && defined(DT_INT8) && defined(DT_UINT64) && defined(DT_FLOAT16) &&          \
+      defined(FORMAT_X1) && defined(FORMAT_X2) && defined(FORMAT_ND) && defined(FORMAT_FRACTAL_NZ) &&    \
+      (ORIG_DTYPE_X1 == DT_INT8) && (ORIG_DTYPE_SCALE == DT_UINT64) && (ORIG_DTYPE_Y == DT_FLOAT16) &&   \
+      (FORMAT_X1 == FORMAT_ND) && (FORMAT_X2 == FORMAT_FRACTAL_NZ) &&                                    \
+      ((ORIG_DTYPE_X2 == DT_INT8) || (defined(DT_INT4) && (ORIG_DTYPE_X2 == DT_INT4)))))
+    ASCENDC_TPL_ARGS_SEL( // X2 Per-Group: ATRANS {0,1} * BTRANS {0,1} * batch {0,1} * kerneltype {12} * api {1}
+        ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1),
+        ASCENDC_TPL_UINT_SEL(ATRANS, ASCENDC_TPL_UI_LIST, 0, 1),
+        ASCENDC_TPL_UINT_SEL(BTRANS, ASCENDC_TPL_UI_LIST, 0, 1),
+        ASCENDC_TPL_UINT_SEL(BATCHMODE, ASCENDC_TPL_UI_LIST, TPL_WITH_BATCH, TPL_WITHOUT_BATCH),
+        ASCENDC_TPL_UINT_SEL(KERNELTYPE, ASCENDC_TPL_UI_LIST, TPL_VEC_EPILOGUE_X2_PERGROUP),
+        ASCENDC_TPL_UINT_SEL(APILEVEL, ASCENDC_TPL_UI_LIST, TPL_API_LEVEL_BASIC)),
 #endif
 );
 #undef QBMMV3_IS_NON_MX_WEIGHT_NZ_TPL
