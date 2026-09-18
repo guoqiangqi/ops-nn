@@ -19,97 +19,31 @@
 #include "log/log.h"
 
 #include <algorithm>
-#include <cstdlib>
-#include <cstring>
 
 namespace optiling {
 namespace {
 constexpr int64_t INT32_MAX_BOUND = 2147483647;
 constexpr int64_t ALIGN_32 = 32;
-constexpr int64_t SCAN_CHUNK_MAX = 4096;
 constexpr int64_t THREAD_NUM_MAX = 2048;
+// SIMD 前缀和相位 repeats 双缓冲队列深度
+constexpr int64_t REPEATS_QUEUE_DEPTH = 2;
 // 小M快速路径: prefix 冗余驻留 UB 的 M 上限(见方案一文档 §12)
 constexpr int64_t SMALL_M_PREFIX_UB_MAX = 2048;
 // warp 宽度(与 kernel 侧 SIMT_WARP_SIZE / 编译器内置 warpSize 一致)
 constexpr int64_t SIMT_WARP_SIZE = 32;
-// UB 中为参数区等预留的字节数(≥ kernel 参数区 32B/64B)
-constexpr int64_t SIMT_UB_RESERVED = 256;
+// UB 中为参数区/strides 双缓冲等固定小开销预留的字节数
+constexpr int64_t SIMT_UB_RESERVED = 512;
 constexpr uint64_t SIMT_DCACHE_SIZE = 128UL * 1024UL; // SIMT占用UB作DCache
-// 临时调试开关: 置 1 时全量用例(含连续输入/rank>4 稠密输入)强制路由 SIMT 路径, 默认关闭保持原调度语义
-constexpr const char* SIMT_FORCE_ENV = "REPEAT_INTERLEAVE_FORCE_SIMT";
-
-bool IsForceSimtEnvEnabled()
-{
-    const char* forceFlag = std::getenv(SIMT_FORCE_ENV);
-    return (forceFlag != nullptr) && (strcmp(forceFlag, "1") == 0);
-}
 } // namespace
 
-// 临时调试入口(IsCapable 槽位调用): 强制全量用例路由 SIMT。
-// - rank≤4 非视图输入: xStrides_ 仅在视图分支被解析(默认全 0), 按稠密行主序补齐;
-// - rank>4 稠密输入: 绕 axis 合并降维为 (N, M, C), 超出 kernel rank≤4 门控;
-// - rank>4 视图输入: stride 仅捕获前 4 维无法安全合并, 维持原路径
-bool RepeatInterleaveTilingKernelNorm::TryForceSimt()
-{
-    if (!IsForceSimtEnvEnabled()) {
-        return false;
-    }
-    if (rank_ < 1) {
-        return false;
-    }
-    if (rank_ > REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM) {
-        if (isView_) {
-            OP_LOGI(context_->GetNodeName(), "TryForceSimt: rank %ld view input not collapsible, keep norm path.",
-                    rank_);
-            return false;
-        }
-        CollapseSimtDimsAroundAxis();
-    } else if (!isView_) {
-        FillSimtDenseStrides();
-    }
-    isSimt_ = true;
-    OP_LOGI(context_->GetNodeName(), "TryForceSimt: force simt, rank %ld, axis %ld, isView %d.", rank_, axis_,
-            static_cast<int>(isView_));
-    return true;
-}
-
 // 非视图输入为稠密行主序存储, 从 storage shape 补齐 xStrides_
+// (xStrides_ 仅在视图分支被解析, 非视图时默认全 0, 强制 SIMT 路由前必须补齐)
 void RepeatInterleaveTilingKernelNorm::FillSimtDenseStrides()
 {
     xStrides_[rank_ - 1] = 1;
     for (int64_t k = rank_ - 2; k >= 0; k--) {
         xStrides_[k] = xStrides_[k + 1] * inputShape_.GetDim(k + 1);
     }
-}
-
-// rank>4 稠密输入降维: 输入折叠为 (N, M, C)/输出折叠为 (N, R, C), strides (M*C, C, 1)。
-// 稠密行主序存储下与原 shape 的线性下标映射逐元素等价, axis 重定位到 1
-void RepeatInterleaveTilingKernelNorm::CollapseSimtDimsAroundAxis()
-{
-    int64_t outer = 1;
-    for (int64_t k = 0; k < axis_; k++) {
-        outer *= inputShape_.GetDim(k);
-    }
-    int64_t repeatDim = inputShape_.GetDim(axis_);
-    int64_t inner = 1;
-    for (int64_t k = axis_ + 1; k < rank_; k++) {
-        inner *= inputShape_.GetDim(k);
-    }
-    int64_t outRepeatDim = yShape_.GetDim(axis_);
-    inputShape_.SetDimNum(3);
-    inputShape_.SetDim(0, outer);
-    inputShape_.SetDim(1, repeatDim);
-    inputShape_.SetDim(2, inner);
-    yShape_.SetDimNum(3);
-    yShape_.SetDim(0, outer);
-    yShape_.SetDim(1, outRepeatDim);
-    yShape_.SetDim(2, inner);
-    xStrides_[0] = repeatDim * inner;
-    xStrides_[1] = inner;
-    xStrides_[2] = 1;
-    xStrides_[3] = 0;
-    rank_ = 3;
-    axis_ = 1;
 }
 
 bool RepeatInterleaveTilingKernelNorm::IsStrideContiguous()
@@ -168,13 +102,20 @@ void RepeatInterleaveTilingKernelNorm::CalcSimtMainCopyPartition()
             totalOutSize_, totalCoreNum_, threadNum_, usedCoreNum_, formerCoreOutNum_, tailCoreOutNum_);
 }
 
-void RepeatInterleaveTilingKernelNorm::CalcSimtScanPartition()
+void RepeatInterleaveTilingKernelNorm::CalcSimtPrefixTile()
 {
-    int64_t repeatAxisSize = inputShape_.GetDim(axis_);
-    scanChunkTotal_ = std::min(SCAN_CHUNK_MAX, repeatAxisSize);
-    scanChunkRows_ = CeilDiv(repeatAxisSize, scanChunkTotal_);
     // repeats 为 0 维或单元素时按标量语义处理
     isRepeatScalar_ = (repeatShape_.GetDimNum() == 0 || repeatShape_.GetShapeSize() <= 1) ? 1 : 0;
+    // 大M SIMD 前缀和相位 tile 容量: repeats 双缓冲(2×dtype) + VECOUT tile(4B);
+    // coreSum 暂存与 strides 缓冲均为小固定量, 计入 SIMT_UB_RESERVED(512B)
+    int64_t coreSumStage = AlignUp(usedCoreNum_ * static_cast<int64_t>(sizeof(uint32_t)), ALIGN_32);
+    int64_t availUb = ubSize_ - static_cast<int64_t>(SIMT_DCACHE_SIZE) - SIMT_UB_RESERVED - coreSumStage;
+    int64_t bytesPerElem = REPEATS_QUEUE_DEPTH * ge::GetSizeByDataType(repeatDtype_) +
+                           static_cast<int64_t>(sizeof(uint32_t));
+    prefixTileNum_ = std::max(availUb / bytesPerElem, static_cast<int64_t>(1));
+    OP_LOGD(context_->GetNodeName(),
+            "CalcSimtPrefixTile: M %ld, repeatDtypeSize %ld, coreSumStage %ld, prefixTileNum %ld.",
+            inputShape_.GetDim(axis_), ge::GetSizeByDataType(repeatDtype_), coreSumStage, prefixTileNum_);
 }
 
 void RepeatInterleaveTilingKernelNorm::CalcSimtSmallMPartition()
@@ -223,7 +164,7 @@ ge::graphStatus RepeatInterleaveTilingKernelNorm::DoSimtOpTiling()
             "DoSimtOpTiling: repeatAxisSize(M) %ld, totalRepeatSum(R) %ld, totalOutSize %ld, xSpan %ld, "
             "useInt64Idx %d.",
             inputShape_.GetDim(axis_), yShape_.GetDim(axis_), totalOutSize_, xSpan, static_cast<int>(useInt64Idx_));
-    CalcSimtScanPartition();
+    CalcSimtPrefixTile();
     CalcSimtSmallMPartition();
     return ge::GRAPH_SUCCESS;
 }
@@ -238,17 +179,17 @@ int64_t RepeatInterleaveTilingKernelNorm::CalcSimtWorkspaceUserSize()
                 rowMapSize);
         return rowMapSize;
     }
-    // 大M路径: [partials: G*4B] [prefix: (M+1)*4B] [rowMap: R*4B], 均 32B 对齐
-    // (prefix/partials 值域 ≤ R ≤ INT32_MAX, 恒 uint32)
-    int64_t partialsSize = AlignUp(scanChunkTotal_ * static_cast<int64_t>(sizeof(uint32_t)), ALIGN_32);
+    // 大M路径(SIMD 前缀和相位): [prefix: (M+1)*4B] [coreSum: 核数*4B] [rowMap: R*4B], 均 32B 对齐
+    // (prefix/coreSum 值域 ≤ R ≤ INT32_MAX, 恒 int32)
     int64_t prefixSize = AlignUp((inputShape_.GetDim(axis_) + 1) * static_cast<int64_t>(sizeof(uint32_t)), ALIGN_32);
-    partialsOffset_ = 0;
-    prefixOffset_ = partialsSize;
-    rowMapOffset_ = partialsSize + prefixSize;
+    int64_t coreSumSize = AlignUp(usedCoreNum_ * static_cast<int64_t>(sizeof(uint32_t)), ALIGN_32);
+    prefixOffset_ = 0;
+    coreSumOffset_ = prefixSize;
+    rowMapOffset_ = prefixSize + coreSumSize;
     OP_LOGD(context_->GetNodeName(),
-            "CalcSimtWorkspaceUserSize: largeM, partialsSize %ld, prefixSize %ld, rowMapSize %ld, userSize %ld.",
-            partialsSize, prefixSize, rowMapSize, partialsSize + prefixSize + rowMapSize);
-    return partialsSize + prefixSize + rowMapSize;
+            "CalcSimtWorkspaceUserSize: largeM, prefixSize %ld, coreSumSize %ld, rowMapSize %ld, userSize %ld.",
+            prefixSize, coreSumSize, rowMapSize, prefixSize + coreSumSize + rowMapSize);
+    return prefixSize + coreSumSize + rowMapSize;
 }
 
 ge::graphStatus RepeatInterleaveTilingKernelNorm::PostSimtTiling()
@@ -268,13 +209,12 @@ ge::graphStatus RepeatInterleaveTilingKernelNorm::PostSimtTiling()
     tilingDataSimt.set_totalRepeatSum(yShape_.GetDim(axis_));
     tilingDataSimt.set_totalOutSize(totalOutSize_);
     tilingDataSimt.set_isRepeatScalar(isRepeatScalar_);
-    tilingDataSimt.set_scanChunkTotal(scanChunkTotal_);
-    tilingDataSimt.set_scanChunkRows(scanChunkRows_);
     tilingDataSimt.set_prefixInUb(prefixInUb_);
     tilingDataSimt.set_ubPrefixN(ubPrefixN_);
+    tilingDataSimt.set_prefixTileNum(prefixTileNum_);
     tilingDataSimt.set_prefixOffset(prefixOffset_);
     tilingDataSimt.set_rowMapOffset(rowMapOffset_);
-    tilingDataSimt.set_partialsOffset(partialsOffset_);
+    tilingDataSimt.set_coreSumOffset(coreSumOffset_);
     tilingDataSimt.set_outStrides(outStrides_);
     tilingDataSimt.set_xStrides(xStrides_);
     tilingDataSimt.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
@@ -295,13 +235,12 @@ void RepeatInterleaveTilingKernelNorm::DumpSimtTilingInfo()
     info << ", totalRepeatSum: " << yShape_.GetDim(axis_);
     info << ", totalOutSize: " << totalOutSize_;
     info << ", isRepeatScalar: " << isRepeatScalar_;
-    info << ", scanChunkTotal: " << scanChunkTotal_;
-    info << ", scanChunkRows: " << scanChunkRows_;
     info << ", prefixInUb: " << prefixInUb_;
     info << ", ubPrefixN: " << ubPrefixN_;
+    info << ", prefixTileNum: " << prefixTileNum_;
     info << ", prefixOffset: " << prefixOffset_;
+    info << ", coreSumOffset: " << coreSumOffset_;
     info << ", rowMapOffset: " << rowMapOffset_;
-    info << ", partialsOffset: " << partialsOffset_;
     info << ", outStrides: [" << outStrides_[0] << " " << outStrides_[1] << " " << outStrides_[2] << " "
          << outStrides_[3] << "]";
     info << ", xStrides: [" << xStrides_[0] << " " << xStrides_[1] << " " << xStrides_[2] << " " << xStrides_[3] << "]";

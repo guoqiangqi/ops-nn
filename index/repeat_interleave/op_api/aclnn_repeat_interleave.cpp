@@ -596,6 +596,11 @@ aclnnStatus aclnnRepeatInterleaveWithDimGetWorkspaceSize(const aclTensor* self, 
     }
     auto repeatsContiguous = InitializeTensor(repeats, uniqueExecutor.get());
     CHECK_RET(repeatsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // SIMT 路径前缀和为 int32 扫描(值 ≤ R ≤ INT32_MAX 由门控保证), int64 repeats 统一窄化 cast 后下发
+    if (isSimt && repeatsContiguous->GetDataType() == op::DataType::DT_INT64) {
+        repeatsContiguous = l0op::Cast(repeatsContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
+        CHECK_RET(repeatsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
 
     // SIMT 为 ascend950 专属, V2 为 910B 专属, 平台互斥; 视图不进 V2
     const aclTensor* repeatInterleaveOut = nullptr;
@@ -741,6 +746,11 @@ aclnnStatus aclnnRepeatInterleaveIntWithDimGetWorkspaceSize(const aclTensor* sel
     }
     auto repeatsTensor = IntToTensor(repeats, uniqueExecutor.get());
     CHECK_RET(repeatsTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // SIMT 路径前缀和为 int32 扫描(值 ≤ R ≤ INT32_MAX 由门控保证), int64 repeats 统一窄化 cast 后下发
+    if (isSimt && repeatsTensor->GetDataType() == op::DataType::DT_INT64) {
+        repeatsTensor = l0op::Cast(repeatsTensor, op::DataType::DT_INT32, uniqueExecutor.get());
+        CHECK_RET(repeatsTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
 
     // SIMT 为 ascend950 专属, V2 为 910B 专属, 平台互斥; 视图不进 V2
     const aclTensor* repeatInterleaveOut = nullptr;

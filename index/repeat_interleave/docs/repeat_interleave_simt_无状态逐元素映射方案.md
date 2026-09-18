@@ -86,6 +86,9 @@ repeat 语义：`y[..., r, ...] = x[..., i, ...]`，其中 `i` 满足 `prefix[i]
 
 ## 5. 分阶段流程（多阶段 VF_CALL + SyncAll）
 
+> 2026-09-18 起大 M 路径阶段 1-3 已替换为 **SIMD 前缀和相位**（移植自 PR #10057，见 §13）；
+> 下图为替换前旧实现（五阶段），保留作历史与回退参考（git 历史 / simt-rowmap-prefix 分支）。
+
 ```
 ┌─ 阶段1  分块求和    所有核的线程组并行，把 repeats 按 G 块求段和 → partials[g]    聚合成64个数，每核的repeat核
 │         （gid = threadIdx·coreNum + coreIdx，核间交错认领(发牌式)：
@@ -100,6 +103,20 @@ repeat 语义：`y[..., r, ...] = x[..., i, ...]`，其中 `i` 满足 `prefix[i]
 │         M 行摊给全部核×线程（发牌式），rep=0 空行区间为空自然跳过
    SyncAll
 └─ 阶段5  主拷贝       按核分块并行，线程组轮转遍历本核输出区间，逐元素"分解→查表→拷贝"
+```
+
+**当前大 M 流程（SIMD 相位 + 展开 + 拷贝，3 次 SyncAll）**：
+
+```
+┌─ SIMD 前缀和相位   VF 相位(DMA 批量 + 矩阵双扫描, repeat_interleave_prefix_simd.h):
+│   Phase A 各核扫自身 repeats 切片(哨兵移位存局部排他布局, 核总和 → coreSum)
+│   SyncAll(扫描核数>1)
+│   Phase B 各核冗余归约前序核和, 读回自身切片加偏移原位写回 = 全局排他前缀
+│   尾核补写 prefix[M] = R
+   SyncAll
+├─ 阶段4  展开 rowMap  行粒度核间交错认领(同下, 原样保留)
+   SyncAll
+└─ 阶段5  主拷贝       按核分块并行(原样保留)
 ```
 
 - 块数 `G = min(4096, M)`，`chunkRows = ceil(M / G)`，串行扫描规模 ≤ 4096 次（微秒级）；
@@ -216,7 +233,8 @@ tiling 层（公共流程 TilingBaseClass::DoTiling 唯一, 非连续判断嵌�
 | `op_host/arch35/repeat_interleave_tiling_normal.h/.cpp` | 修改：SIMT 结构(301/302)、状态成员与分支点嵌入 Norm tiling 类公共流程各阶段 |
 | `op_host/arch35/repeat_interleave_tiling_simt.cpp` | 新增：Norm 类 SIMT 成员函数实现单放（无独立流程/无单独头文件） |
 | `op_host/arch35/repeat_interleave_tiling_arch35.cpp` | 修改：入口仅构造 Norm 类走公共流程（无 SIMT 分流） |
-| `op_kernel/arch35/repeat_interleave_simt.h` | 新增：5 阶段 VF kernel |
+| `op_kernel/arch35/repeat_interleave_simt.h` | 修改：rowMap 双路径 kernel（小M warp-scans / 大M SIMD 相位 + 展开 + gather） |
+| `op_kernel/arch35/repeat_interleave_prefix_simd.h` | 新增：大M SIMD 前缀和相位（移植自 PR #10057，见 §13） |
 | `op_kernel/repeat_interleave_apt.cpp` | 修改：TILING_KEY 301 分支 |
 | `op_api/aclnn_repeat_interleave.cpp` | 修改：WithDim/IntWithDim 公共流程嵌入 isSimt 分支（视图直传 + V1/V2 短路 + DAV_3510 arch 门控） |
 | `tests/st/aclnnRepeatInterleaveWithDimNonContiguous/` | 新增：非连续 st 用例 |
@@ -351,3 +369,67 @@ prefix 读地址空间：大M 读 GM（M>2048 装不进 UB），小M 读本核 U
   看出本次错位）。
 - **教训**：host sim 不覆盖 tiling 实现是覆盖盲区（spec 正确 + 实现漂移 = sim 全绿但真机
   必挂）；后续可补 tiling UT（mock TilingContext 直调各 Calc* 函数）堵住该类缺口。
+
+## 13. 大M 前缀和 SIMD 相位（移植自 PR #10057）— 已实施（分支 simt-prefix-simd，2026-09-18）
+
+### 13.1 动机与收益模型
+
+大M 路径旧阶段 1-3 的三处短板：① repeats 两遍 SIMT 标量 4B GM 读（LSU 粒度）；
+② 阶段 2 核0 单线程串行扫 G≤4096 项（最长依赖链）；③ O(M) 标量加。SIMD 相位以
+`DataCopyPad` 整 tile MTE 批量读（双缓冲流水）+ 矩阵双扫描（[vfLen×cols] 矩阵，列向
+Gather 扫 + 行携带，约 `(rows+cols)` 向量操作/tile）+ 前序核和冗余归约（并行替代串行
+段基扫描）替换。GM 字节流量持平略增（prefix 写 3 遍 vs 1 遍），收益在读/写粒度与并行度。
+
+### 13.2 结构（见 op_kernel/arch35/repeat_interleave_prefix_simd.h）
+
+```
+Phase A  各核扫自身 repeats 切片(矩阵双扫描, tile 间标量携带)
+         哨兵移位写出: 存包含式前缀但目的地址+1, 切片起点写 0 → 局部排他布局
+         核总和 → coreSum[coreIdx]
+         (末 tile 存 dataLen-1 个: 丢弃末元素=核总和, dataLen==1 时存 0 个)
+SyncAll  (仅扫描核数 > 1; 全员核到达, 含空切片核)
+Phase B  核 1..N-1: 冗余归约 coreSum[0..coreIdx) → 读回自身切片加偏移原位写回
+         (核 0 的值已是全局量, 跳过)
+尾核     补写 prefix[M] = R(ExpandRowMap 区间 [prefix[i], prefix[i+1]) 最后一端)
+```
+
+- 核划分: `scanCoreNum = min(usedCoreNum, M)`(大M 恒 = usedCoreNum), floor 制
+  (前 N-1 核各 `M/N` 行, 尾核 = `M/N + 余量`, 恒 ≥ 1);
+- tile = `prefixTileNum`(tiling: avail/(2×dtype+4B), int32 ≈ 10K/int64 ≈ 6.5K 项);
+- isRepeatScalar(标量 repeats): 仿射直填 `prefix[p] = p×r0`(全局值, 免扫描免 PhaseB),
+  U=int64 防御路径为标量扫描窄化(aclnn 已统一 cast, 仅直调 op 绕过时到达)。
+
+### 13.3 移植适配清单（相对 PR 原码, 寄存器指令序列逐字保留）
+
+1. V=int32 钉死(R ≤ INT32_MAX 双重门控); PR 的 `castTraitB322B64` 本仓不存在,
+   且 PR 只支持加宽 cast——改为 **aclnn SIMT 分支把 int64 repeats 统一 `l0op::Cast`
+   int32** 后下发(值 ≤ R 保证安全), kernel 热路径只剩 U==V 原位扫描(其最简路径);
+2. 全员核参与(scanCoreNum = blockDim), 无 PR 的早退核——结构性消灭其 SyncAll
+   语义风险与 coreSum 越界读两个 WIP 缺陷;
+3. M+1 布局: 哨兵移位产 M 项与 `prefix[i]=excl(i)` 逐位相同, 尾核补写 prefix[M]=R;
+4. 单次 InitBuffer(repeats 双缓冲×dtype + VECOUT tile×4B + coreSum 小暂存),
+   无 PR 的 `pipe_.Reset()`——strides 缓冲不被冲掉, Phase B 免重配;
+5. 参数命名对齐(PR 的形参对调写法已还原为清晰语义: scanAddr/transposeAddr);
+6. 归约 DMA 按 scanCoreNum 精确读(PR 按 GetBlockNum 读越界)。
+
+### 13.4 tiling/workspace 变更
+
+- 字段净 -1: 删 `scanChunkTotal/scanChunkRows/partialsOffset`, 增 `prefixTileNum/coreSumOffset`;
+- workspace 大M 布局: `[prefix (M+1)×4B][coreSum 核数×4B][rowMap R×4B]`(均 32B 对齐);
+- `SIMT_UB_RESERVED` 256→512(strides 双缓冲 + 杂项)。
+
+### 13.5 验证记录
+
+- 语义模型仿真(/tmp/opencode/rowmap_sim `SimdPrefixSim`): 核划分 × tile 划分 ×
+  哨兵/PhaseA/B × 仿射路径逐级模拟, M ∈ {1..1000} × 核数 {1..50} × tile
+  {1..4096 含 64/65/128/129 边界} × rep 模式(随机含 0/首行巨量/全零)——
+  **10500 case 全绿**(8040 旧 + 2460 新); smallm_sim 1720 回归全过;
+- 构建 ascend950 SUCCESS(AscendC::Reg 全套内建在真实 kernel 编译链通过;
+  途中修复 GetPhyAddr const 限定的 cast);
+- **未覆盖**: 矩阵双扫描的 Reg 机制级正确性(语义模型按黑盒处理)——真机 st 验证
+  (id14 M=5000 天然走本路径), 异常回退路径为 simt-rowmap-prefix 分支(旧 SIMT 扫描)。
+
+### 13.6 与 PR #10057 的能力边界差异
+
+本移植仅取其前缀和相位; PR 的消费端(源驱动散射/二分搜索/in-UB 变体/9 个 tiling key)
+不引入——我们的 rowMap 输出驱动 gather(负载与 repeats 分布无关) + 双 key 结构保持不变。
