@@ -85,6 +85,48 @@ REG_OP(ApplyAdamWithAmsgradV2)
     .ATTR(use_locking, Bool, false)
     .OP_END_FACTORY_REG(ApplyAdamWithAmsgradV2)
 
+#ifndef OPS_PROTO_DEF_MAXPOOLEXT2
+#define OPS_PROTO_DEF_MAXPOOLEXT2
+    /**
+            * @brief Performs max_pool_ext2 on the input .
+
+            * @par Inputs:
+            * One input:
+            * x: A Tensor of type: float16, float32, float64, int8, int16, int32, int64, uint8, uint16, qint8.
+
+
+            * @par Attributes:
+            * @li ksize: A required list of int8, int16, int32, or int64 values,
+            * specifying the size of the window for each dimension of the input tensor. No default value.
+            * @li strides: A required list of int8, int16, int32, or int64 values,
+            * specifying the stride of the sliding window for each dimension of the input tensor. No default value.
+            * @li padding: A required string. No default value.
+            * @li data_format: An optional string . \n
+
+            * @par Outputs:
+            * y: A Tensor. Has the same type and format as input "x" . \n
+
+            * @attention Constraints:
+            * @li "ksize" is a list that has length 4: ksize[0] = 1 or ksize[3] = 1, ksize[1] * ksize[2] <= 255.
+            * @li "stride" is a list that has length 4: strides[0] = 1 or strides[3] = 1,
+            * strides[1] <= 63, strides[0] >= 1, strides[2] <= 63, strides[2] >= 1.
+            * @li "padding" is either "SAME" or "VALID" . \n
+
+            * @par Third-party framework compatibility
+            * Compatible with the TensorFlow operator MaxPoolV2.
+            */
+    REG_OP(MaxPoolExt2)
+    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT32, DT_DOUBLE, DT_INT8, DT_INT16, DT_INT32, DT_INT64, DT_UINT8, DT_UINT16,
+                          DT_QINT8}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT32, DT_DOUBLE, DT_INT8, DT_INT16, DT_INT32, DT_INT64, DT_UINT8,
+                           DT_UINT16, DT_QINT8}))
+    .REQUIRED_ATTR(ksize, ListInt)
+    .REQUIRED_ATTR(strides, ListInt)
+    .REQUIRED_ATTR(padding, String)
+    .ATTR(data_format, String, "NHWC")
+    .OP_END_FACTORY_REG(MaxPoolExt2)
+#endif
+
 /**
 *@brief Updates "var" according to the AddSign update . \n
 
@@ -707,6 +749,28 @@ REG_OP(ApplyAdamWithAmsgradV2)
     .ATTR(offset_x, Int, 0)
     .OP_END_FACTORY_REG(BatchMatMulV2)
 #endif
+
+    /**
+     *@brief Normalizes the input .
+     *@par Inputs:
+     * One input:
+     *x: An NCHW tensor of type float16 or float32 . \n
+     *@par Attributes:
+     *@li eps: An optional float32 epsilon for not dividing by zero. Defaults to "1e-9" . \n
+     *@li axes: A list of Intefers, along which axis to reduce. Defaults to "[0, 2, 3]" . \n
+     *@par Outputs:
+     *y: An NCHW tensor of type float16 or float32 . \n
+     *@attention Constraints:
+     * The input tensor must have the NCHW format, whose shape length must be 4.
+     *@par Third-party framework compatibility
+     * Compatible with the ONNX operator MeanVarianceNormalization.
+     */
+    REG_OP(MVNV2)
+    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))  /* "First operand." */
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16})) /* "Result, has same element type as inputs" */
+    .ATTR(eps, Float, 1e-9f)
+    .ATTR(axes, ListInt, {0, 2, 3})
+    .OP_END_FACTORY_REG(MVNV2)
 
 /**
 * @brief Sum the alpha according to the offset and ksize,
@@ -1846,6 +1910,14 @@ currently supported.
     .OUTPUT(y, TensorType::BasicType())
     .OP_END_FACTORY_REG(MaskedSelect)
 
+#ifndef OPS_PROTO_DEF_NPUGETFLOATSTATUS
+#define OPS_PROTO_DEF_NPUGETFLOATSTATUS
+        REG_OP(NPUGetFloatStatus)
+    .INPUT(addr, TensorType({DT_FLOAT}))
+    .OUTPUT(data, TensorType({DT_FLOAT}))
+    .OP_END_FACTORY_REG(NPUGetFloatStatus)
+#endif
+
     /**
     * @brief Quantizes the input of int8.
 
@@ -1958,6 +2030,33 @@ currently supported.
     .OUTPUT(output_y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .ATTR(lambd, Float, 0.5)
     .OP_END_FACTORY_REG(SoftShrink)
+
+    /**
+    * @brief Calculate the reversed outputs of the function "soft_shrink".
+
+    * @par Inputs:
+    * Two inputs, including:
+    * @li input_grad: A tensor. The shape should be within the range of 0D to 8D. Must be one of the following types:
+    *     float16, float32, bfloat16. \n
+    * @li input_x: A tensor of the same dtype and shape as "input_grad". The shape should be within the range of 0D to
+    8D. \n
+
+    * @par Attributes:
+    * lambd: An optional float. Defaults to 0.5. lambd should be greater or equal to 0. \n
+
+    * @par Outputs:
+    * output_y: A Tensor of the same dtype and shape as "input_grad". The shape should be within the range of 0D to 8D.
+    \n
+
+    * @par Third-party framework compatibility
+    * Compatible with the Pytorch operator SoftShrinkGrad. \n
+    */
+    REG_OP(SoftShrinkGrad)
+    .INPUT(input_grad, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .INPUT(input_x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .OUTPUT(output_y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .ATTR(lambd, Float, 0.5)
+    .OP_END_FACTORY_REG(SoftShrinkGrad)
 
     /**
      *@brief Operators for managing cache memory.
@@ -3378,6 +3477,36 @@ currently supported.
     .ATTR(transpose_b, Bool, false)
     .OP_END_FACTORY_REG(GEMM)
 
+#ifndef OPS_PROTO_DEF_SCATTERMAXWITHARGMAX
+#define OPS_PROTO_DEF_SCATTERMAXWITHARGMAX
+    /**
+            * @par Inputs:
+            * Three inputs, including:
+            * @li x: An ND Tensor .
+
+            * Must be one of the following types: float
+            * @li indices: An ND Tensor . \n
+
+            * Must be one of the following types: int32
+            * @li updates: An ND Tensor .
+
+            * Must be one of the following types: float
+
+            * @par Outputs:
+            * y: A Tensor. Has the same type and format as input "x" . \n
+
+            * @par Outputs:
+            * argmax: A Tensor. Has the same type and format as input "indices" . \n
+            */
+    REG_OP(ScatterMaxWithArgmax)
+    .INPUT(x, TensorType({DT_FLOAT}))
+    .INPUT(indices, TensorType({DT_INT32}))
+    .INPUT(updates, TensorType({DT_FLOAT}))
+    .OUTPUT(y, TensorType({DT_FLOAT}))
+    .OUTPUT(argmax, TensorType({DT_INT32}))
+    .OP_END_FACTORY_REG(ScatterMaxWithArgmax)
+#endif
+
     /**
     * @brief Concatenates a list of N tensors along the first dimension.
     * @par Inputs:
@@ -3406,5 +3535,43 @@ currently supported.
     .REQUIRED_ATTR(equation, String)
     .REQUIRED_ATTR(N, Int)
     .OP_END_FACTORY_REG(Einsum)
+    /**
+    *@brief Performs Position Sensitive PS ROI Pooling . \n
+
+    *@par Inputs:
+    * Two inputs, including:
+    *@li x: A tensor of type float16 or float32, describing the feature
+    * map, dimension C1 must be equal to
+    * (int(output_dim+15)/C0))*group_size*group_size.
+    *@li rois: A tensor of type float16 or float32, with shape
+    * [batch, 5, rois_num], describing the ROIs, each ROI consists of five
+    * elements: "batch_id", "x1", "y1", "x2", and "y2", which "batch_id" indicates
+    * the index of the input feature map, "x1", "y1", "x2", or "y2" must be
+    * greater than or equal to "0.0" . \n
+
+    *@par Attributes:
+    *@li output_dim: A required int32, specifying the number of output channels,
+    * must be greater than 0.
+    *@li group_size: A required int32, specifying the number of groups to encode
+    * position-sensitive score maps, must be within the range (0, 128).
+    *@li spatial_scale: A required float32, scaling factor for mapping the input
+    * coordinates to the ROI coordinates . \n
+
+    *@par Outputs:
+    *y: A tensor of type float16 or float32, describing the result
+    * feature map . \n
+
+    *@attention Constraints:
+    * HC1HWC0: channel must be Group_size squared, rois_num is a multiple of 16
+    */
+    REG_OP(PSROIPoolingV2)
+    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(rois, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .REQUIRED_ATTR(spatial_scale, Float)
+    .REQUIRED_ATTR(output_dim, Int)
+    .REQUIRED_ATTR(group_size, Int)
+    .OP_END_FACTORY_REG(PSROIPoolingV2)
+
 } // namespace ge
 #endif

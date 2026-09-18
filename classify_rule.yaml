@@ -1856,7 +1856,7 @@ loss-c@ops-nn:
         - ops/ops-nn/loss/smooth_l1_loss_v2/op_api/
         - ops/ops-nn/loss/smooth_l1_loss_v2/op_graph/
         - ops/ops-nn/loss/soft_margin_loss/op_api/
-        - ops/ops-nn/loss/soft_margin_loss_grad/op_api/
+        - ops/ops-nn/loss/soft_margin_loss_grad/
         - ops/ops-nn/optim/apply_adam_w_quant/docs/
         - ops/ops-nn/optim/apply_adam_w_quant/README.md
         - ops/ops-nn/optim/apply_adam_w_quant/op_host/
@@ -1897,8 +1897,6 @@ loss-c@ops-nn:
         - ops/ops-nn/loss/chamfer_distance/tests/
         - ops/ops-nn/loss/chamfer_distance_grad/examples/
         - ops/ops-nn/loss/chamfer_distance_grad/tests/
-        - ops/ops-nn/loss/chamfer_distance_grad/op_kernel/arch35/
-        - ops/ops-nn/loss/chamfer_distance_grad/op_host/arch35/
         - ops/ops-nn/loss/cross_entropy_loss/examples/
         - ops/ops-nn/loss/cross_entropy_loss/tests/
         - ops/ops-nn/loss/cross_entropy_loss_grad/examples/
@@ -2201,8 +2199,6 @@ VC3@ops-nn:
         - ops/ops-nn/quant/quant_max/
         # reverse_sequence
         - ops/ops-nn/index/reverse_sequence/
-        # soft_margin_loss_grad
-        - ops/ops-nn/loss/soft_margin_loss_grad/
         # glu
         - ops/ops-nn/activation/glu/op_host/glu_tiling_arch35.cpp
         - ops/ops-nn/activation/glu/op_host/glu_tiling_arch35.h
@@ -2535,6 +2531,9 @@ sort@ops-nn:
   src:
     release:
       style:
+        - ops/ops-nn/index/kth_value/
+        - ops/ops-nn/index/median/
+        - ops/ops-nn/index/nan_median/
         - ops/ops-nn/index/unique_consecutive/op_api/aclnn_unique.cpp
         - ops/ops-nn/index/unique_consecutive/op_api/aclnn_unique.h
         - ops/ops-nn/index/unique_consecutive/op_api/aclnn_unique2.cpp

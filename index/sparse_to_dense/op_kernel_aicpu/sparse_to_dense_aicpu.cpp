@@ -28,6 +28,7 @@
 namespace aicpu {
 const char* const SPARSETODENSE = "SparseToDense";
 constexpr int64_t kParallelDataSize = 16 * 1024;
+constexpr int32_t kMaxIndexDims = 2;
 constexpr int64_t kCopyDataSize = 1024;
 constexpr uint32_t kInput0 = 0;
 constexpr uint32_t kInput1 = 1;
@@ -282,7 +283,7 @@ uint32_t SparseTensor::CreateSparseTensor(Tensor* ix, Tensor* tensorvals, std::v
         return KERNEL_STATUS_INNER_ERROR;
     }
 
-    if (ix->GetTensorShape()->GetDims() > 2) {
+    if (ix->GetTensorShape()->GetDims() > kMaxIndexDims) {
         KERNEL_LOG_ERROR("Index tensor dim size less than 2 or equal to 2, got size [%d] ",
                          ix->GetTensorShape()->GetDims());
         return KERNEL_STATUS_INNER_ERROR;
@@ -295,7 +296,7 @@ uint32_t SparseTensor::CreateSparseTensor(Tensor* ix, Tensor* tensorvals, std::v
         KERNEL_LOG_ERROR("Ix dim_size_0 [%ld] != tensorvals dim_size_0 [%ld]", dims, valsDim0);
         return KERNEL_STATUS_INNER_ERROR;
     }
-    dims = ix->GetTensorShape()->GetDims() == 2 ? ix->GetTensorShape()->GetDimSize(1) : 1;
+    dims = ix->GetTensorShape()->GetDims() == kMaxIndexDims ? ix->GetTensorShape()->GetDimSize(1) : 1;
     int64_t orderSize = static_cast<int64_t>(order.size());
     int64_t shapeSize = static_cast<int64_t>(shape.size());
     if (orderSize != dims) {
@@ -499,8 +500,8 @@ uint32_t SparseToDenseCpuKernel::ParallelSetDefaultValue(const CpuKernelContext&
                                                          const Tensor* outputTensor, int64_t outputSize)
 {
     auto typeSize = GetSizeByDataType(static_cast<DataType>(outputTensor->GetDataType()));
-    char* defaultValueAddr = reinterpret_cast<char*>(defaultValueTensor->GetData());
-    char* outputAddr = reinterpret_cast<char*>(outputTensor->GetData());
+    char* defaultValueAddr = PtrToPtr<void, char>(defaultValueTensor->GetData());
+    char* outputAddr = PtrToPtr<void, char>(outputTensor->GetData());
     uint32_t minCoreNum = 1;
     const uint32_t curCoreNum = aicpu::CpuKernelUtils::GetCPUNum(ctx);
     const uint32_t availCoreNum = (curCoreNum > kResvCpuNum) ? (curCoreNum - kResvCpuNum) : 0U;
@@ -542,8 +543,8 @@ uint32_t SparseToDenseCpuKernel::SetDefaultValue(const CpuKernelContext& ctx, co
         KERNEL_LOG_ERROR("Don't support output tensor types");
         return KERNEL_STATUS_PARAM_INVALID;
     }
-    char* defaultValueAddr = reinterpret_cast<char*>(defaultValueTensor->GetData());
-    char* outputAddr = reinterpret_cast<char*>(outputTensor->GetData());
+    char* defaultValueAddr = PtrToPtr<void, char>(defaultValueTensor->GetData());
+    char* outputAddr = PtrToPtr<void, char>(outputTensor->GetData());
     if (outputSize < kParallelDataSize) {
         int64_t remainder = outputSize % kCopyDataSize;
         int64_t piece = outputSize / kCopyDataSize;
@@ -597,10 +598,10 @@ uint32_t SparseToDenseCpuKernel::Compute(CpuKernelContext& ctx)
     size_t outputZeroDimSize = static_cast<size_t>(outputShape->GetDimSize(0));
     for (size_t index = 0; index < outputZeroDimSize; ++index) {
         if (shapeTensor->GetDataType() == DT_INT32) {
-            int32_t* tempDim = reinterpret_cast<int32_t*>(shapeTensor->GetData());
+            int32_t* tempDim = PtrToPtr<void, int32_t>(shapeTensor->GetData());
             denseShape.emplace_back(static_cast<int64_t>(tempDim[index]));
         } else {
-            int64_t* tempDim = reinterpret_cast<int64_t*>(shapeTensor->GetData());
+            int64_t* tempDim = PtrToPtr<void, int64_t>(shapeTensor->GetData());
             denseShape.emplace_back(tempDim[index]);
         }
         if (denseShape[index] < 0) {
