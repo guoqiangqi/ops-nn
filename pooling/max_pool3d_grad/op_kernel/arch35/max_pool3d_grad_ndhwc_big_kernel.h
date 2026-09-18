@@ -495,6 +495,9 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                         Reg::DataCopy(xReg, srcAddr);
                         Reg::Compare<T, CMPMODE::NE>(nanMask, xReg, xReg, maskAll);
                         Reg::Compare<T, CMPMODE::GT>(gtMask, xReg, maxReg, maskAll);
+                        // NaN: MaskXor 保持（坑账 #2: b16 谓词半密度下 EQ/And/Or
+                        // 组合的密度行为未经硅上验证, 实测引入 g1_09 回归 98.97%→
+                        // 53.74%, 已回退。首现 NaN 语义待 computeType 域方案。
                         Reg::MaskXor(updMask, gtMask, nanMask, maskAll);
                         // NaN 语义: 值走 Max, 索引侧由 nanMask 单独保障
                         Reg::Max(maxReg, xReg, maxReg, maskAll);
@@ -1065,6 +1068,13 @@ template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::BackwardCompute(
     __ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr)
 {
+    // P0-42: b16（fp16/bf16）打包路径零硅上证据, 且 fp16×C=64 满组已 VEC_ERROR
+    // （mp3g_gr_anc_g1_10 崩溃; g1_12/g2_04 经共享 Backward 波及小 kernel）—— b16
+    // 一律走硅上已验证的 SingleLine, 打包路径待专项硅上验证后恢复。
+    if constexpr (std::negation<std::is_same<T, float>>::value) {
+        SingleLineProcessVF(yAddr, gradAddr, argmaxAddr);
+        return;
+    }
     uint32_t wConcurrentCount = curWProBatchSize_ > 0 ? static_cast<uint32_t>(wArgmaxActual_ / curWProBatchSize_) : 0;
     uint32_t hConcurrentCount = curHProBatchSize_ > 0 ? static_cast<uint32_t>(hArgmaxActual_ / curHProBatchSize_) : 0;
     uint32_t dConcurrentCount = curDProBatchSize_ > 0 ? static_cast<uint32_t>(dArgmaxActual_ / curDProBatchSize_) : 0;
@@ -1087,7 +1097,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     const uint32_t concD = fillH ? concH / hConcurrentCount : 0;
     const bool fillD = fillH && dConcurrentCount >= concD;
 
-    if (wConcurrentCount * DOUBLE_HEAD * sizeof(INDEX_T) > V_REG_SIZE || !fitWC || !fillW) {
+    if (concW <= 1 || wConcurrentCount * DOUBLE_HEAD * sizeof(INDEX_T) > V_REG_SIZE || !fitWC || !fillW) {
         SingleLineProcessVF(yAddr, gradAddr, argmaxAddr);
     } else if (wConcurrentCount * hConcurrentCount * DOUBLE_HEAD * sizeof(INDEX_T) > V_REG_SIZE || !fitHWC || !fillH) {
         MultipleLineHwProcessVF(yAddr, gradAddr, argmaxAddr);
