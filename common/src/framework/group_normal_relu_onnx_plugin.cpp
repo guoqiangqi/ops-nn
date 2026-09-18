@@ -18,13 +18,23 @@ namespace domi {
 static Status ParseGroupNormReluAttr(json& attr, int& num_groups, float& eps)
 {
     if (attr["name"] == "eps") {
-        std::string eps_str = attr["f"];
-        if (!StrToFloat(eps_str, eps)) {
-            OP_LOGE("group_normal_relu", "invalid eps value: %s", eps_str.c_str());
-            return FAILED;
+        if (attr.contains("f")) {
+            std::string eps_str = attr["f"];
+            if (!StrToFloat(eps_str, eps)) {
+                OP_LOGE("group_normal_relu", "invalid eps value: %s", eps_str.c_str());
+                return FAILED;
+            }
+        } else {
+            // GE 序列化 float 属性时会省略值为 0 的 "f" 字段，此时 eps 实际值为 0
+            eps = 0.0f;
         }
     } else if (attr["name"] == "num_groups") {
-        num_groups = attr["i"];
+        if (attr.contains("i")) {
+            num_groups = attr["i"].get<int>();
+        } else {
+            // GE 序列化 int 属性时会省略值为 0 的 "i" 字段，此时 num_groups 实际值为 0
+            num_groups = 0;
+        }
     }
     return SUCCESS;
 }

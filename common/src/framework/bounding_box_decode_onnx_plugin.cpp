@@ -40,11 +40,16 @@ static Status ParseBoundingBoxDecodeAttr(json& attr, std::vector<int64_t>& max_s
         GetAttrListFromJson(attr, stds, dtype);
     } else if (attr["name"] == "wh_ratio_clip" && attr["type"] == kTypeFloat) {
         // float type in json has accuracy loss, so we use string type to store it
-        std::string wh_ratio_clip_str = attr["f"];
         float wh_ratio_clip = 0.016f;
-        if (!StrToFloat(wh_ratio_clip_str, wh_ratio_clip)) {
-            OP_LOGE("bounding_box_decode", "invalid wh_ratio_clip value: %s", wh_ratio_clip_str.c_str());
-            return FAILED;
+        if (attr.contains("f")) {
+            std::string wh_ratio_clip_str = attr["f"];
+            if (!StrToFloat(wh_ratio_clip_str, wh_ratio_clip)) {
+                OP_LOGE("bounding_box_decode", "invalid wh_ratio_clip value: %s", wh_ratio_clip_str.c_str());
+                return FAILED;
+            }
+        } else {
+            // GE 序列化 float 属性时会省略值为 0 的 "f" 字段，此时 wh_ratio_clip 实际值为 0
+            wh_ratio_clip = 0.0f;
         }
         op_dest.SetAttr("wh_ratio_clip", wh_ratio_clip);
     }

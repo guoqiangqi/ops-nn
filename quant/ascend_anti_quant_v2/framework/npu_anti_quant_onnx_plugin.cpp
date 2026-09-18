@@ -28,7 +28,12 @@ static Status ParseParamsAntiQuant(const ge::Operator& op_src, ge::Operator& op_
           json attrs = json::parse(attrs_string.GetString());
           for (json& attr : attrs["attribute"]) {
               if (attr["name"] == "dst_dtype") {
-                  dst_dtype = attr["i"];
+                  if (attr.contains("i")) {
+                      dst_dtype = attr["i"];
+                  } else {
+                      // GE 序列化 int 属性时会省略值为 0 的 "i" 字段，此时 dst_dtype 实际值为 0
+                      dst_dtype = 0;
+                  }
               }
           }
         }
