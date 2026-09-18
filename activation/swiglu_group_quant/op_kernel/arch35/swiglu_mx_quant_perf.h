@@ -147,7 +147,11 @@ public:
                     }
                 }
 
-                VFProcessSwigluMxFp8Quant<T1>(yLocal, yFp32Local, invScaleLocal, curRowFactor, curDFactor);
+                if constexpr (isMxQuantV2) {
+                    VFProcessSwigluMxFp8QuantV2<T1>(yLocal, yFp32Local, invScaleLocal, curRowFactor, curDFactor);
+                } else {
+                    VFProcessSwigluMxFp8Quant<T1>(yLocal, yFp32Local, invScaleLocal, curRowFactor, curDFactor);
+                }
 
                 x0Que.template FreeTensor(x0Local);
                 x1Que.template FreeTensor(x1Local);

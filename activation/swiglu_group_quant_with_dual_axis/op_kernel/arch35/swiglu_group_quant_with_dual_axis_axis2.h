@@ -32,14 +32,8 @@ __simd_callee__ inline void LoadWeightedActivation(RegTensor<float>& value, RegT
 {
     SwigluGroupQuant::LoadInputData<T0>(value, activationAddr, all, valueOffset);
     if constexpr (hasWeight) {
-        if constexpr (IsSameType<TW, float>::value) {
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(weight, weightAddr + row);
-        } else {
-            LoadAlign<TW, LoadDist::DIST_BRC_B16>(weightPacked, weightAddr + row);
-            Cast<float, TW, SwigluGroupQuant::traitB16ToB32Layout0>(weight, weightPacked, all);
-        }
-        Mul(value, value, weight, all);
-        SwigluGroupQuantWithAttrs::RoundToInput<T0>(value, all);
+        SwigluGroupQuantAxis1::LoadWeight<TW>(weight, weightPacked, weightAddr + row, all);
+        SwigluGroupQuantAxis1::ApplyWeight<T0, true>(value, weight, all);
     }
 }
 
@@ -58,8 +52,7 @@ __simd_callee__ inline void QuantizeRoute1SegmentAndUpdateMax(RegTensor<float>& 
     Abs(absValue, value, all);
     Max(maxValue, maxValue, absValue, all);
     LoadAlign<float, LoadDist::DIST_E2B_B32>(invScale, invScaleAddr + invScaleOffset);
-    Mul(value, value, invScale, all);
-    SwigluGroupQuant::StoreOutputData<T1>(yAddr, value, all, yOffset);
+    SwigluGroupQuantAxis1::QuantizeAndStore<T1>(value, invScale, yAddr, all, yOffset);
 }
 
 template <typename T0, typename T1, typename TW, bool hasWeight, uint16_t segmentCount>
