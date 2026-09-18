@@ -102,6 +102,7 @@ private:
     __aicore__ inline void ProcessGradWeight();
     __aicore__ inline void ProcessGradWeightBatched();
     static __aicore__ inline void InitializeGradWeightAccum(__ubuf__ float* accumAddr, uint32_t count);
+    template <bool accumulate>
     static __aicore__ inline void AccumulateGradWeightProduct(__ubuf__ xDtype* gradYAddr,
                                                               __ubuf__ xDtype* yOriginAddr,
                                                               __ubuf__ float* accumAddr, uint32_t count);
@@ -650,6 +651,7 @@ SwigluGroupQuantBackwardMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex
 
 template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
           bool hasGroupIndex, bool hasWeight, bool hasClampLimit>
+template <bool accumulate>
 __aicore__ inline void
 SwigluGroupQuantBackwardMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight,
                                hasClampLimit>::AccumulateGradWeightProduct(
@@ -672,10 +674,12 @@ SwigluGroupQuantBackwardMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(gradY, packed, mask);
             Reg::DataCopy<xDtype, Reg::LoadDist::DIST_UNPACK_B16>(packed, yOriginAddr, offset);
             Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(yOrigin, packed, mask);
-            Reg::LoadAlign(accum, accumAddr + i * VF_LEN_FP32);
             Reg::Mul(product, gradY, yOrigin, mask);
-            Reg::Add(accum, accum, product, mask);
-            Reg::StoreAlign(accumAddr + i * VF_LEN_FP32, accum, mask);
+            if constexpr (accumulate) {
+                Reg::LoadAlign(accum, accumAddr + i * VF_LEN_FP32);
+                Reg::Add(product, accum, product, mask);
+            }
+            Reg::StoreAlign(accumAddr + i * VF_LEN_FP32, product, mask);
         }
     }
 }
@@ -767,9 +771,7 @@ SwigluGroupQuantBackwardMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex
         Synchronize<HardEvent::MTE2_V>();
 
         for (int64_t token = 0; token < batchRows; ++token) {
-            InitializeGradWeightAccum(accumAddr, static_cast<uint32_t>(gradWeightTileH_));
-            PipeBarrier<PIPE_V>();
-            AccumulateGradWeightProduct(
+            AccumulateGradWeightProduct<false>(
                 gradYAddr + token * dimN_,
                 yOriginAddr + token * dimN_,
                 accumAddr,
@@ -845,7 +847,8 @@ SwigluGroupQuantBackwardMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex
             DataCopyPad(inputLocal, gradYGm_[gmOffset], copyParams, noPad);
             DataCopyPad(inputLocal[gradWeightTileH_], yOriginGm_[gmOffset], copyParams, noPad);
             Synchronize<HardEvent::MTE2_V>();
-            AccumulateGradWeightProduct(gradYAddr, yOriginAddr, accumAddr, static_cast<uint32_t>(count));
+            AccumulateGradWeightProduct<true>(gradYAddr, yOriginAddr, accumAddr,
+                                              static_cast<uint32_t>(count));
             Synchronize<HardEvent::V_MTE2>();
         }
         ReduceSum<float>(reducedLocal, accumLocal, partialLocal, gradWeightTileH_);

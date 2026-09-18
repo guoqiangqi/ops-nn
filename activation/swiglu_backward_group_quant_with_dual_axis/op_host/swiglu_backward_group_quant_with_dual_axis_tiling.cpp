@@ -39,7 +39,7 @@ constexpr int64_t TILE_M = 64;
 constexpr int64_t TILE_N = 128;
 constexpr int64_t DB = 2;
 constexpr int64_t GRAD_WEIGHT_MAX_TILE_H = 2048;
-constexpr int64_t GRAD_WEIGHT_MAX_TILE_TOKENS = 2;
+constexpr int64_t GRAD_WEIGHT_MAX_TILE_TOKENS = TILE_M;
 constexpr int64_t VF_LEN_FP32 = 64;
 constexpr int64_t UB_BLOCK_SIZE = 32;
 
