@@ -46,6 +46,13 @@ constexpr int64_t FP32_BYTES = 4;
 constexpr int64_t FP16_BYTES = 2; // bf16 / fp16 元素字节数（DtypeElemBytes 用）
 constexpr int64_t UB_ALIGN_BYTES = 32;                    // 32B 对齐粒度（TBuf 硬件要求）
 constexpr int64_t UB_ALIGN_MASK = ~(UB_ALIGN_BYTES - 1);  // 32B 对齐掩码
+// 微量数据回退阈值：UB 全量数据（batch × paddedHidden × fp32 字节）< 此字节数时，
+// 多核 launch 开销 > 计算收益，回退形态 C 单 tile 避免 launch-bound 退化。
+// 阈值 160B 仅捕获 ≤ 128B 微量场景（如 B=4,H=8,fp32 = 128B），≥ 192B 的受益场景不受影响。
+// 注：aclnn 框架对 strided 输入做 contiguify 后传入 tiling，storage == origin shape，
+// 故无法在 tiling 阶段区分 strided/contiguous；以数据量阈值代替，对 ≤ 128B 的非 strided
+// 微量场景亦回退（均为 jitter 无受益，不受影响）
+constexpr int64_t LAUNCH_BOUND_BYTES = 160;
 
 static std::vector<int64_t> ShapeDims(const gert::StorageShape *shape)
 {
@@ -153,8 +160,23 @@ static bool FindSplitAxis(const std::vector<int64_t> &maxBroShape, int64_t elemB
         out.aO = (batch + out.aI - 1) / out.aI;
         const int64_t rem = batch % out.aI;
         out.aITail = (rem == 0) ? out.aI : rem;
+    } else if (batch > 1 && batch * paddedHidden * FP32_BYTES >= LAUNCH_BOUND_BYTES) {
+        // 形态 B 偏好：batch > 1 且全量 fit UB → 多核切分（axis=2）
+        // 回退谓词：微量数据（< LAUNCH_BOUND_BYTES）时，多核 launch 开销 > 计算收益，
+        // 下落到形态 C 单 tile 避免 launch-bound 退化；
+        // ≥ 192B 的受益场景不受影响，≤ 128B 的微量场景（含 strided 回退目标）均走 Form C
+        const int64_t aIUb = perBufElems / paddedHidden;
+        const int64_t aIMultiCore = (batch + coreNum - 1) / coreNum;
+        out.axis = 2;
+        out.aI = (aIUb < aIMultiCore) ? aIUb : aIMultiCore;
+        if (out.aI < 1) {
+            out.aI = 1;
+        }
+        out.aO = (batch + out.aI - 1) / out.aI;
+        const int64_t rem = batch % out.aI;
+        out.aITail = (rem == 0) ? out.aI : rem;
     } else {
-        // 形态 C：全量单 tile（axis=0 padding 轴）
+        // 形态 C：全量单 tile（axis=0 padding 轴），batch == 1 或微量数据回退
         out.axis = 0; // d=1 → totalTiles=1
         out.aI = 1;
         out.aO = 1;
@@ -333,7 +355,7 @@ private:
     ge::graphStatus ReadShapes()
     {
         for (size_t idx : {thnn_fused_gru_cell::INPUT_GATES_IDX, thnn_fused_gru_cell::HIDDEN_GATES_IDX,
-                           thnn_fused_gru_cell::HX_IDX}) {
+                            thnn_fused_gru_cell::HX_IDX}) {
             const auto *shape = ctx_->GetInputShape(idx);
             OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape); // 必选输入空 → null_input
             rawInputShapes_[idx] = thnn_fused_gru_cell::ShapeDims(shape);
