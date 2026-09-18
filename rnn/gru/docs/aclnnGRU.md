@@ -335,11 +335,11 @@ aclnnStatus aclnnGRU(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的input、params（含列表内元素）、output或hy是空指针，或训练模式下rOut、zOut、nOut、hnOut、hOut（含列表内元素）是空指针；不定长模式下numLayers小于1时同样返回161001。</td>
+      <td>传入的input、params、output或hy是空指针，或训练模式下rOut、zOut、nOut、hnOut、hOut是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="10">161002</td>
+      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="11">161002</td>
       <td>input、params中元素、hx、output、hy或训练模式下的门控输出数据类型不在支持范围内（仅支持FLOAT32、FLOAT16）；batchSizes数据类型不是INT64。</td>
     </tr>
     <tr>
@@ -361,7 +361,7 @@ aclnnStatus aclnnGRU(
       <td>params中权重维度不是2维，或偏置维度不是1维。</td>
     </tr>
     <tr>
-      <td>hx维度不是3维，或output、hy维度不是3维。</td>
+      <td>hx维度不是3维，或output、hy维度不是3维（定长模式）。</td>
     </tr>
     <tr>
       <td>params中权重或偏置的shape不符合预期：$W_{ih}$ 首层应为 $[3H, I]$、非首层 $[3H, D*H]$，$W_{hh}$ 应为 $[3H, H]$，偏置应为 $[3H]$。</td>
