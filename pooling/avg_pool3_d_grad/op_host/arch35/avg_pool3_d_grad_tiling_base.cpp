@@ -347,6 +347,10 @@ void AvgPool3DGradTilingBase::SetPadInfo(const gert::RuntimeAttrs* runtimeAttrs)
         rightPad = padding->GetData()[RIGHT_PAD_INDEX];
     }
     inputData.pad = {frontPad, backendPad, topPad, bottomPad, leftPad, rightPad};
+    OP_LOGI(context_->GetNodeName(),
+            "AvgPool3DGrad SetPadInfo: pads attr size=%zu, parsed pads=[front=%ld, back=%ld, top=%ld, bottom=%ld, "
+            "left=%ld, right=%ld].",
+            static_cast<size_t>(padDim), frontPad, backendPad, topPad, bottomPad, leftPad, rightPad);
 }
 
 void AvgPool3DGradTilingBase::SetMiscAttrs(const gert::RuntimeAttrs* runtimeAttrs)
@@ -446,6 +450,12 @@ ge::graphStatus AvgPool3DGradTilingBase::CheckGradValid()
         return ge::GRAPH_FAILED;
     }
     if (!IsPadValid()) {
+        OP_LOGE(context_->GetNodeName(),
+                "pads check failed: pads=[%ld, %ld, %ld, %ld, %ld, %ld], kernelSize=[%ld, %ld, %ld], "
+                "constraint: each pad must satisfy 0 <= pad < corresponding kernel size.",
+                inputData.pad[FRONT_PAD_INDEX], inputData.pad[BACKEND_PAD_INDEX], inputData.pad[TOP_PAD_INDEX],
+                inputData.pad[BOTTOM_PAD_INDEX], inputData.pad[LEFT_PAD_INDEX], inputData.pad[RIGHT_PAD_INDEX],
+                inputData.kernelSize[D_DIM], inputData.kernelSize[H_DIM], inputData.kernelSize[W_DIM]);
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "pads",
                                                "pad should be >= 0 and smaller than kernel size",
                                                "pads must be >= 0 and smaller than kernel size");
@@ -508,6 +518,18 @@ ge::graphStatus AvgPool3DGradTilingBase::GetShapeAttrsInfo()
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(context_->GetNodeName(), "Set input params failed."),
                 return ge::GRAPH_FAILED);
+    OP_LOGI(context_->GetNodeName(),
+            "AvgPool3DGrad tiling check inputs: inputShape(DHW)=[%ld, %ld, %ld], gradShape(DHW)=[%ld, %ld, %ld], "
+            "kernelSize=[%ld, %ld, %ld], stride=[%ld, %ld, %ld], pads=[%ld, %ld, %ld, %ld, %ld, %ld], "
+            "ceilMode=%d, countIncludePad=%d, divisorOverride=%ld.",
+            inputData.inputShape[D_DIM], inputData.inputShape[H_DIM], inputData.inputShape[W_DIM],
+            inputData.gradShape[D_DIM], inputData.gradShape[H_DIM], inputData.gradShape[W_DIM],
+            inputData.kernelSize[D_DIM], inputData.kernelSize[H_DIM], inputData.kernelSize[W_DIM],
+            inputData.stride[D_DIM], inputData.stride[H_DIM], inputData.stride[W_DIM],
+            inputData.pad[FRONT_PAD_INDEX], inputData.pad[BACKEND_PAD_INDEX], inputData.pad[TOP_PAD_INDEX],
+            inputData.pad[BOTTOM_PAD_INDEX], inputData.pad[LEFT_PAD_INDEX], inputData.pad[RIGHT_PAD_INDEX],
+            static_cast<int>(inputData.ceilMode), static_cast<int>(inputData.countIncludePad),
+            inputData.divisorOverride);
     OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckGradValid(), OP_LOGE(context_->GetNodeName(), "The grad shape is invalid."),
                 return ge::GRAPH_FAILED);
     SetOtherInputParams();

@@ -18,6 +18,7 @@
 #include "error_util.h"
 #include "graph/utils/type_utils.h"
 #include "exe_graph/runtime/infer_shape_context.h"
+#include <string>
 
 namespace {
 constexpr size_t IDX_0 = 0;
@@ -84,6 +85,7 @@ static graphStatus InferShapeForAvg(InferShapeContext* context, size_t const_ten
     auto first_input_shape = context->GetInputShape(IDX);
     OP_CHECK_IF(first_input_shape == nullptr, CUBE_INNER_ERR_REPORT(op_name, "get null input tensor."),
                 return GRAPH_FAILED);
+    OP_LOGI(op_name, "AvgPool3DGrad infershape: grads input shape=%s.", Shape2String(*first_input_shape).c_str());
     if (IsUnknownShape(first_input_shape) || !IsConstTensor(const_tensor)) {
         for (size_t idx = 0; idx < const_tensor_dim_num; ++idx) {
             y_shape->SetDim(idx, UNKNOWN_SHAPE_DIM);
@@ -98,11 +100,23 @@ static graphStatus InferShapeForAvg(InferShapeContext* context, size_t const_ten
     auto datatype = const_tensor->GetDataType();
     if (datatype == ge::DT_INT32) {
         auto tensor_data = const_tensor->GetData<int32_t>();
+        std::string shape_values;
+        for (size_t idx = 0; idx < const_tensor_dim_num; ++idx) {
+            shape_values += std::to_string(tensor_data[idx]);
+            shape_values += (idx + 1) < const_tensor_dim_num ? ", " : "";
+        }
+        OP_LOGI(op_name, "AvgPool3DGrad infershape: %s values=[%s] (int32).", const_tensor_name, shape_values.c_str());
         for (size_t idx = 0; idx < const_tensor_dim_num; ++idx) {
             y_shape->SetDim(idx, tensor_data[idx]);
         }
     } else if (datatype == ge::DT_INT64) {
         auto tensor_data = const_tensor->GetData<int64_t>();
+        std::string shape_values;
+        for (size_t idx = 0; idx < const_tensor_dim_num; ++idx) {
+            shape_values += std::to_string(tensor_data[idx]);
+            shape_values += (idx + 1) < const_tensor_dim_num ? ", " : "";
+        }
+        OP_LOGI(op_name, "AvgPool3DGrad infershape: %s values=[%s] (int64).", const_tensor_name, shape_values.c_str());
         for (size_t idx = 0; idx < const_tensor_dim_num; ++idx) {
             y_shape->SetDim(idx, tensor_data[idx]);
         }
@@ -120,6 +134,16 @@ static graphStatus InferShapeForAvg(InferShapeContext* context, size_t const_ten
 static graphStatus InferShapeForAvgPool3DGrad(InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Enter avgpool3dgrad shape infer.");
+    auto attrs = context->GetAttrs();
+    constexpr size_t kPaddingAttrIdx = 7;
+    if (attrs != nullptr && attrs->GetAttrNum() > kPaddingAttrIdx) {
+        const auto* padding = attrs->GetAttrPointer<char>(kPaddingAttrIdx);
+        OP_LOGI(context->GetNodeName(), "AvgPool3DGrad infershape: private attr 'padding'(idx %zu) = '%s'.",
+                kPaddingAttrIdx, padding != nullptr ? padding : "<null>");
+    } else {
+        OP_LOGI(context->GetNodeName(), "AvgPool3DGrad infershape: private attr 'padding'(idx %zu) absent (attr num=%zu).",
+                kPaddingAttrIdx, attrs != nullptr ? attrs->GetAttrNum() : 0);
+    }
     return InferShapeForAvg(context, 0, "orig_input_shape", kConv3dDimSizeLimit);
 }
 

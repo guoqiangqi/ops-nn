@@ -14,6 +14,7 @@
  */
 #include "register/register.h"
 #include "framework/plugin_util.h"
+#include "log/log.h"
 
 namespace domi {
 // TF AvgPool3DGrad: auto mapping plus data_format on input/output and default pads/ceil_mode attrs.
@@ -22,6 +23,14 @@ static Status ParseParamsAvgPool3DGrad(const google::protobuf::Message* op_src, 
     if (AutoMappingFn(op_src, op) != SUCCESS) {
         OP_LOGE(GetOpName(op).c_str(), "auto mapping failed.");
         return FAILED;
+    }
+
+    std::string padding_probe;
+    if (op.GetAttr("padding", padding_probe) == ge::GRAPH_SUCCESS) {
+        OP_LOGI(GetOpName(op).c_str(), "AvgPool3DGrad plugin: node attr 'padding' = '%s' (mapped by AutoMappingFn).",
+                padding_probe.c_str());
+    } else {
+        OP_LOGI(GetOpName(op).c_str(), "AvgPool3DGrad plugin: node attr 'padding' NOT present (TF padding mode dropped).");
     }
 
     ge::Format data_format = ge::FORMAT_NDHWC;
@@ -33,6 +42,8 @@ static Status ParseParamsAvgPool3DGrad(const google::protobuf::Message* op_src, 
         }
         data_format = data_format_attr == "NCDHW" ? ge::FORMAT_NCDHW : ge::FORMAT_NDHWC;
     }
+    OP_LOGI(GetOpName(op).c_str(), "AvgPool3DGrad plugin: data_format = %s.",
+            data_format == ge::FORMAT_NCDHW ? "NCDHW" : "NDHWC");
 
     auto tensor_grads = op.GetInputDesc(1);
     tensor_grads.SetOriginFormat(data_format);
@@ -56,6 +67,8 @@ static Status ParseParamsAvgPool3DGrad(const google::protobuf::Message* op_src, 
     (void)op.SetAttr("ceil_mode", false);
     (void)op.SetAttr("count_include_pad", false);
     (void)op.SetAttr("divisor_override", 0);
+    OP_LOGI(GetOpName(op).c_str(),
+            "AvgPool3DGrad plugin: pads set to [0, 0, 0, 0, 0, 0] (placeholder; TF padding mode NOT converted to pads).");
     return SUCCESS;
 }
 
