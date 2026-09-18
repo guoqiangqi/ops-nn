@@ -124,10 +124,9 @@ static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_5 = VEC_ANTIQUANT_CONFI
     do {                                                                                                             \
         GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams, tilingDataIn,       \
                                     tiling);                                                                         \
-        AscendC::TPipe tPipe;                                                                                        \
         templateClass<DTYPE_X, DTYPE_WEIGHT, DTYPE_BIAS, DTYPE_Y, __VA_ARGS__> op;                                   \
-        op.Init(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, userWS, &tilingDataIn, \
-                &tPipe);                                                                                             \
+        op.Init(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, userWS,                \
+                &tilingDataIn);                                                                                      \
         op.Process();                                                                                                \
     } while (0)
 

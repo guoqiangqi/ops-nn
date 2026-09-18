@@ -26,6 +26,7 @@
 #endif
 #include "lib/matmul_intf.h"
 #include "weight_quant_batch_matmul_v2_kernel_util.h"
+#include "weight_quant_batch_matmul_v2_asw_custom_mmad_nodb.h"
 #include "../tool.h"
 
 #define LOCAL_TEMPLATE_CLASS_PARAMS                                                                        \
@@ -48,17 +49,9 @@ using AscendC::QuePosition;
 using AscendC::RoundMode;
 using AscendC::SyncAll;
 using AscendC::TBuf;
-using AscendC::TPipe;
 using AscendC::TPosition;
 using AscendC::TQue;
-using matmul::MatmulImpl;
-using matmul::MatmulType;
 namespace WeightQuantBatchMatmulV2::Arch35 {
-
-constexpr MatmulConfig MM_CFG_VEC_ND2NZ = GetMDLConfig(false, false, 0, true);
-constexpr MatmulConfig MM_CFG_NO_PRELOAD = GetMDLConfig(false, false, 0, false, false, false, false);
-constexpr MatmulConfig MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG = GetMDLConfig(false, false, 0, false, false, false, true);
-constexpr MatmulConfig MM_CFG_PRELOAD = GetMDLConfig(false, false, 1, false, false, false, false);
 
 LOCAL_TEMPLATE_CLASS_PARAMS
 class WeightQuantBatchMatmulV2ASWKernel {
@@ -66,7 +59,7 @@ public:
     __aicore__ inline WeightQuantBatchMatmulV2ASWKernel() {}
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset,
                                 GM_ADDR quantScale, GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
-                                const void* tilingData, TPipe* tPipe);
+                                const void* tilingData);
     __aicore__ inline void UpdateGlobalAddr(GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset,
                                             GM_ADDR quantScale, GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y,
                                             GM_ADDR workspace);
@@ -87,17 +80,13 @@ protected:
     GlobalTensor<biasType> biasGlobal_;
     WeightQuantBmmAswBlock block_;
     GlobalTensor<uint64_t> scaleGlobal_;
-    using aType = matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, xType, aTrans>;
-    using bType = matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, wType, bTrans>;
-    using cType = matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, yType>;
-    using biasMatmulType = matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, biasType>;
-    matmul::MatmulImpl<aType, bType, cType, biasMatmulType, MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG> mm_;
+    WeightQuantBatchMatmulV2CustomMmad<LOCAL_TEMPLATE_FUNC_PARAMS> mm_;
 };
 
 LOCAL_TEMPLATE_CLASS_PARAMS
 __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::Init(
     GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset, GM_ADDR quantScale, GM_ADDR quantOffset,
-    GM_ADDR bias, GM_ADDR y, GM_ADDR workspace, const void* tilingData, TPipe* tPipe)
+    GM_ADDR bias, GM_ADDR y, GM_ADDR workspace, const void* tilingData)
 {
     if ASCEND_IS_AIV {
         return;
@@ -106,7 +95,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     blockIdx_ = GetBlockIdx();
     UpdateGlobalAddr(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace);
     mm_.SetSubBlockIdx(0);
-    mm_.Init(&tiling_->matmulTiling, tPipe);
+    mm_.Init(&tiling_->matmulTiling);
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS
