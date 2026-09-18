@@ -13,13 +13,13 @@
 
 ## 功能说明
 
-- 算子功能：融合算子，实现CLA（Cross-Layer Attention）两路head-wise gate加权合并与双轴动态块量化。先对Global/CLA分支与Local/SWA分支的Attention输出分别施加Sigmoid门控并加权合并，再将合并结果reshape为`[T, K]`（`K = N*D`），并在K方向（`[1,32]` block，row-wise）和T方向（`[32,1]` block，col-wise）进行基于块的动态量化，输出低精度的FP8/FP4张量和对应的E8M0缩放因子。
+- 算子功能：融合算子，实现CLA（Cross-Layer Attention）两路head-wise gate加权合并与动态块量化。先对Global/CLA分支与Local/SWA分支的Attention输出分别施加Sigmoid门控并加权合并，再将合并结果reshape为`[T, K]`（`K = N*D`）进行基于块的动态量化，输出低精度的FP8/FP4张量和对应的E8M0缩放因子。在`dst_type`为FLOAT8_E4M3FN、FLOAT8_E5M2时，根据`scale_alg`的取值来指定计算scale的不同算法。量化模式由`dual_axis_flag`控制：单轴模式（`dual_axis_flag=false`，默认）仅在K方向（`[1,32]` block，row-wise）输出一套量化数据，`col_data`/`col_scale`为空输出；双轴模式（`dual_axis_flag=true`）还会在T方向（`[32,1]` block，col-wise）输出col-wise量化数据。
 
 - 计算公式：
 
   **阶段1：CLA gate融合**
 
-  逐token、逐head做两路Sigmoid门控加权：
+  逐token、逐head做两路Sigmoid门控加权，其中$\sigma(x) = \dfrac{1}{1 + e^{-x}}$为Sigmoid函数：
 
   $$
   s_g = \sigma(z_g), \qquad s_l = \sigma(z_l)
@@ -37,33 +37,69 @@
 
   **阶段2：双轴动态块量化**
 
-  - **Row-wise量化（K方向）**：将X在K维度上按32个数一组量化，得到`rowScaleOut`与`rowDataOut`。
-  - **Col-wise量化（T方向，仅`dualAxisFlag=true`）**：将X在T维度上按32个数一组量化，得到`colScaleOut`与`colDataOut`。
+  - 场景1，当`scale_alg`为0时，即OCP Microscaling Formats (Mx) Specification实现：
+    - **Row-wise量化（K方向）**：将X在K维度上按32个数一组量化，一组32个数$\{\{V_i\}_{i=1}^{32}\}$量化为$\{row\_scale, \{P_i\}_{i=1}^{32}\}$
 
-  block内共享指数（`scaleAlg=0`，OCP）：
+      $$
+      shared\_exp = floor(log_2(max_i(|V_i|))) - emax
+      $$
 
-  $$
-  shared\_exp = floor(\log_2(\max_i |V_i|)) - emax, \qquad scale = 2^{shared\_exp}, \qquad P_i = cast(V_i / scale)
-  $$
+      $$
+      row\_scale = 2^{shared\_exp}
+      $$
 
-  - emax: 对应数据类型的最大正则数的指数位。
+      $$
+      P_i = cast\_to\_dst\_type(V_i/row\_scale, round\_mode), \space i\space from\space 1\space to\space 32
+      $$
 
-    |   DataType    | emax |
-    | :-----------: | :--: |
-    |  FLOAT4_E2M1  |  2   |
-    |  FLOAT4_E1M2  |  0   |
-    | FLOAT8_E4M3FN |  8   |
-    |  FLOAT8_E5M2  |  15  |
+    - **Col-wise量化（T方向，仅`dual_axis_flag=true`）**：将X在T维度上按32个数一组量化，一组32个数$\{\{V_j\}_{j=1}^{32}\}$量化为$\{col\_scale, \{P_j\}_{j=1}^{32}\}$
 
-  - `scaleAlg=1`（仅FP8，向上取整算法）：先取块内最大绝对值算出 $S = Amax(D)/Amax(DType)$，其中 $Amax(DType)$ 是目标精度能表示的最大值（FLOAT8_E4M3FN 为 448、FLOAT8_E5M2 为 57344）；提取 $S$ 的无偏指数 $E$ 与尾数 $M$，为保证量化时不溢出，对指数向上取整：
+      $$
+      shared\_exp = floor(log_2(max_j(|V_j|))) - emax
+      $$
 
-    $$
-    E = \begin{cases} E+1, & \text{如果} S \text{为正规数，且} E < 254 \text{且} M > 0 \\ E+1, & \text{如果} S \text{为非正规数，且} M > 0.5 \\ E, & \text{否则} \end{cases}
-    $$
+      $$
+      col\_scale = 2^{shared\_exp}
+      $$
 
-    $$
-    scale = 2^{E}, \qquad P_i = cast(V_i / scale)
-    $$
+      $$
+      P_j = cast\_to\_dst\_type(V_j/col\_scale, round\_mode), \space j\space from\space 1\space to\space 32
+      $$
+
+    - Row-wise量化后的$P_i$按对应的$V_i$的位置组成输出`row_data`，$row\_scale$按对应的K维度上的分组组成输出`row_scale`（每两个相邻分组的scale组成一对，存于最后一维，shape为`[T, ceil(N*D/64), 2]`，尾组不足两个时偶数pad填充0）。Col-wise量化后的$P_j$按对应的$V_j$的位置组成输出`col_data`，$col\_scale$按对应的T维度上的分组组成输出`col_scale`（shape为`[ceil(T/64), N*D, 2]`，同样偶数pad填充0）。
+    - emax: 对应数据类型的最大正则数的指数位。
+
+      |   DataType    | emax |
+      | :-----------: | :--: |
+      |  FLOAT4_E2M1  |  2   |
+      |  FLOAT4_E1M2  |  0   |
+      | FLOAT8_E4M3FN |  8   |
+      |  FLOAT8_E5M2  |  15  |
+
+  - 场景2，当`scale_alg`为1时，只涉及FP8类型（向上取整算法）：
+    - **Row-wise量化（K方向）**：将X在K维度上按32个数一组量化，每组长度为32，对每组单独计算一个块缩放因子$S_{fp32}^b$，再把组内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一组不足32个元素，把缺失值视为0，按照完整组处理。
+      - 找到该组中数值的最大绝对值：
+
+        $$
+        Amax(D_{fp32}^b)=max(\{|d_{i}|\}_{i=1}^{32})
+        $$
+
+      - 将FP32映射到目标数据类型FP8可表示的范围内，其中$Amax(DType)$是目标精度能表示的最大值（FLOAT8_E4M3FN为448，FLOAT8_E5M2为57344）：
+
+        $$
+        S_{fp32}^b = \frac{Amax(D_{fp32}^b)}{Amax(DType)}
+        $$
+
+      - 将块缩放因子$S_{fp32}^b$转换为FP8格式下可表示的缩放值$S_{ue8m0}^b$：从$S_{fp32}^b$中提取无偏指数$E_{int}^b$和尾数$M_{fixp}^b$，为保证量化时不溢出，对指数向上取整，且在FP8可表示的范围内：
+
+        $$
+        E_{int}^b = \begin{cases} E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为正规数，且} E_{int}^b < 254 \text{且} M_{fixp}^b > 0 \\ E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为非正规数，且} M_{fixp}^b > 0.5 \\ E_{int}^b, & \text{否则} \end{cases}
+        $$
+
+      - 计算块缩放因子：$row\_scale=S_{ue8m0}^b=2^{E_{int}^b}$
+      - 计算块转换因子：$R_{fp32}^b=\dfrac{1}{fp32(S_{ue8m0}^b)}$
+      - 应用到量化的最终步骤，对于每个组内元素，$P_i = cast\_to\_dst\_type(d_{fp32}^i \cdot R_{fp32}^b)$，最终Row-wise输出的量化结果是$\left(row\_scale, [P_i]_{i=1}^{32}\right)$。
+    - **Col-wise量化（T方向，仅`dual_axis_flag=true`）**：将X在T维度上按32个数一组量化，采用与Row-wise相同的向上取整算法，对每组独立计算块缩放因子并量化，得到$col\_scale$与$\{P_j\}_{j=1}^{32}$，最终Col-wise输出的量化结果是$\left(col\_scale, [P_j]_{j=1}^{32}\right)$。
 
 ## 参数说明
 

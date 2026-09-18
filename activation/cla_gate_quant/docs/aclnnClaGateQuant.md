@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：融合算子，实现CLA（Cross-Layer Attention）两路head-wise gate加权合并与动态块量化的组合计算。先对Global/CLA分支与Local/SWA分支的Attention输出分别施加Sigmoid门控并加权合并，再将合并结果reshape为[T, K]（K = N×D）进行基于块的动态量化，输出低精度的FP8/FP4张量和对应的E8M0缩放因子。在dstType为FLOAT8_E4M3FN、FLOAT8_E5M2时，根据scaleAlg的取值来指定计算mxscale的不同算法。量化模式由`dualAxisFlag`控制：单轴模式（dualAxisFlag=0，默认）仅在K方向（[1,32] block，row-wise）输出一套量化数据，colDataOut / colScaleOut传空指针；双轴模式（dualAxisFlag=1）还会在T方向（[32,1] block，col-wise）输出col-wise量化数据。
+- 接口功能：融合算子，实现CLA（Cross-Layer Attention）两路head-wise gate加权合并与动态块量化的组合计算。先对Global/CLA分支与Local/SWA分支的Attention输出分别施加Sigmoid门控并加权合并，再将合并结果reshape为[T, K]（K = N*D）进行基于块的动态量化，输出低精度的FP8/FP4张量和对应的E8M0缩放因子。在dstType为FLOAT8_E4M3FN、FLOAT8_E5M2时，根据scaleAlg的取值来指定计算mxscale的不同算法。量化模式由`dualAxisFlag`控制：单轴模式（dualAxisFlag=0，默认）仅在K方向（[1,32] block，row-wise）输出一套量化数据，colDataOut / colScaleOut传空指针；双轴模式（dualAxisFlag=1）还会在T方向（[32,1] block，col-wise）输出col-wise量化数据。
 - 计算公式：
 
   **阶段1：CLA gate融合**
@@ -93,7 +93,7 @@
     - **Row-wise量化（K方向）**：将X在K维度上按照32个数进行分组，每组长度为32，对每组单独计算一个块缩放因子$S_{fp32}^b$，再把组内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一组不足32个元素，把缺失值视为0，按照完整组处理。
       - 找到该组中数值的最大绝对值：
         $$
-        Amax(D_{fp32}^b)=max(\{|V_{i}|\}_{i=1}^{32})
+        Amax(D_{fp32}^b)=max(\{|d_{i}|\}_{i=1}^{32})
         $$
       - 将FP32映射到目标数据类型FP8可表示的范围内，其中$Amax(DType)$是目标精度能表示的最大值（FLOAT8_E4M3FN为448，FLOAT8_E5M2为57344）
         $$
@@ -107,7 +107,7 @@
         $$
       - 计算块缩放因子：$mxscale\_row=S_{ue8m0}^b=2^{E_{int}^b}$
       - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
-      - 应用到量化的最终步骤，对于每个组内元素，$P_i = cast\_to\_dst\_type(V_i \cdot R_{fp32}^b)$，最终Row-wise输出的量化结果是$\left(mxscale\_row, [P_i]_{i=1}^{32}\right)$，其中$mxscale\_row$代表块的缩放因子，即$S_{ue8m0}^b$，$[P_i]_{i=1}^{32}$代表组内量化后的数据。
+      - 应用到量化的最终步骤，对于每个组内元素，$P_i = cast\_to\_dst\_type(d_{fp32}^i \cdot R_{fp32}^b)$，最终Row-wise输出的量化结果是$\left(mxscale\_row, [P_i]_{i=1}^{32}\right)$，其中$mxscale\_row$代表块的缩放因子，即$S_{ue8m0}^b$，$[P_i]_{i=1}^{32}$代表组内量化后的数据。
     - **Col-wise量化（T方向，仅dualAxisFlag=1）**：同时，将X在T维度上按照32个数进行分组，采用与Row-wise相同的向上取整算法，对每组独立计算块缩放因子并量化，得到$mxscale\_col$与$\{P_j\}_{j=1}^{32}$，Col-wise输出的量化结果是$\left(mxscale\_col, [P_j]_{j=1}^{32}\right)$。
 
     - Row-wise量化后的$P_{i}$按对应的$V_{i}$的位置组成输出rowDataOut，mxscale\_row按对应的K维度上的分组组成输出rowScaleOut（每两个相邻分组的scale组成一对，存于最后一维，shape为[T, ceil(N*D/64), 2]，尾组不足两个时偶数pad填充0）。Col-wise量化后的$P_{j}$按对应的$V_{j}$的位置组成输出colDataOut，mxscale\_col按对应的T维度上的分组组成输出colScaleOut（shape为[ceil(T/64), N*D, 2]，同样偶数pad填充0）。
