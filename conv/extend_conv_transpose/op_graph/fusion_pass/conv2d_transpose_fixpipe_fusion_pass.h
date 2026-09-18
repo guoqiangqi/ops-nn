@@ -115,6 +115,12 @@ private:
     // nullptr if quant_scale_0 is not produced by SetM1Dequant
     ge::GNodePtr GetScaleSetM1Node() const;
 
+    // resolve the requant offset for the rebuilt SetM1Dequant from the offset attr of the
+    // original SetM1Dequant node; return false to skip the node when the requant scenario needs
+    // an offset but the original node does not carry one, guessing a zero point would silently
+    // corrupt the int8 output
+    bool ResolveRequantOffset();
+
     // replacement graph input index of scale, must be consistent with the boundary index and
     // keep continuous from 0 when the optional bias input is absent
     int64_t GetScaleGraphInputIndex() const;
@@ -133,6 +139,10 @@ private:
     bool hasPostCube = false;
     bool hasScale = false;
     bool hasBias = false;
+
+    // requant offset resolved from the original SetM1Dequant node for the rebuilt one
+    // (resolved by ResolveRequantOffset before the replacement changes the graph)
+    float requantOffset = 0.0f;
 
     ge::TensorDesc biasDesc;
     std::vector<int64_t> outputPadding = {};

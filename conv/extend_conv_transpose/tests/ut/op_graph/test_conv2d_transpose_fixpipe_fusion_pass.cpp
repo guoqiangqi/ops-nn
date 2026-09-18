@@ -78,6 +78,33 @@ struct Conv2DTransposeConfig : public NodeConfig {
     TensorInfo biasTensor;
 };
 
+struct SetM1DequantConfig : public NodeConfig {
+    SetM1DequantConfig()
+    {
+        name = "SetM1Dequant";
+        opType = "SetM1Dequant";
+        inputDefs = {{"x1", CompliantNodeBuilder::kEsIrInputRequired, ""}};
+        outputDefs = {{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}};
+        SetAttr("_is_single_op", true);
+        SetAttr("dequantouttype", int64_t(DT_FLOAT16));
+    }
+
+    static SetM1DequantConfig Basic(const std::string& nodeName, const std::vector<int64_t>& paramShape = {1})
+    {
+        SetM1DequantConfig config;
+        config.SetName(nodeName)
+            .AddInput(DT_UINT64, FORMAT_ND, paramShape, nodeName + "_x1")
+            .AddOutput(DT_UINT64, FORMAT_ND, paramShape, "y");
+        return config;
+    }
+
+    SetM1DequantConfig& WithOffset(float offset)
+    {
+        SetAttr("offset", offset);
+        return *this;
+    }
+};
+
 void RunPassAndCheck(GraphPtr& graph, Status expectRes, bool expectFused)
 {
     CustomPassContext passContext;
@@ -377,4 +404,89 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, postCubeWithOtherConsumerSkip)
                      .SetOutput("AscendDequant")
                      .Build();
     RunPassAndCheck(graph, GRAPH_NOT_CHANGED, false);
+}
+
+// Test 18: setM1RequantOffsetFromSetM1Success - requant scenario (postcube with int8 output),
+// the rebuilt SetM1Dequant keeps the offset attr carried by the original SetM1Dequant node
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, setM1RequantOffsetFromSetM1Success)
+{
+    TestGraph builder("setM1RequantOffsetFromSetM1Success");
+    PostCubeConfig fixPipeConfig = PostCubeConfig::Basic("FixPipe", DT_INT8).WithScale0();
+    fixPipeConfig.SetAttr("fusion_op_list", std::vector<std::string>{"AscendDequant", "Relu"});
+    auto graph = builder.SetSocAscend950()
+                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_INT8, DT_INT8, DT_INT32), {0, 1, 2})
+                     .AddNode(SetM1DequantConfig::Basic("SetM1Dequant").WithOffset(2.5f), {0})
+                     .AddPostCube(fixPipeConfig, false)
+                     .Connect("Conv2DTranspose", 0, "FixPipe", 0)
+                     .Connect("SetM1Dequant", 0, "FixPipe",
+                              Conv2DTransposeFixpipeFusion::POST_CUBE_INPUT_QUANT_SCALE_0_INDEX)
+                     .SetOutput("FixPipe")
+                     .Build();
+    RunPassAndCheck(graph, SUCCESS, true);
+
+    // the rebuilt SetM1Dequant exists in the replacement graph with the int8 dequantouttype
+    // and the original offset, the original one is pruned by the subgraph replace
+    GNode rebuiltSetM1;
+    EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "SetM1Dequant", rebuiltSetM1));
+    int64_t outDtype = 0;
+    EXPECT_EQ(rebuiltSetM1.GetAttr(AscendString("dequantouttype"), outDtype), GRAPH_SUCCESS);
+    EXPECT_EQ(outDtype, static_cast<int64_t>(DT_INT8));
+    float offset = 0.0f;
+    EXPECT_EQ(rebuiltSetM1.GetAttr(AscendString("offset"), offset), GRAPH_SUCCESS);
+    EXPECT_FLOAT_EQ(offset, 2.5f);
+}
+
+// Test 19: setM1RequantOffsetMissingSkip - the original SetM1Dequant carries no offset in the
+// requant scenario, the conversion is skipped instead of guessing a zero point
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, setM1RequantOffsetMissingSkip)
+{
+    TestGraph builder("setM1RequantOffsetMissingSkip");
+    PostCubeConfig fixPipeConfig = PostCubeConfig::Basic("FixPipe", DT_INT8).WithScale0();
+    fixPipeConfig.SetAttr("fusion_op_list", std::vector<std::string>{"AscendDequant", "Relu"});
+    auto graph = builder.SetSocAscend950()
+                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_INT8, DT_INT8, DT_INT32), {0, 1, 2})
+                     .AddNode(SetM1DequantConfig::Basic("SetM1Dequant"), {0})
+                     .AddPostCube(fixPipeConfig, false)
+                     .Connect("Conv2DTranspose", 0, "FixPipe", 0)
+                     .Connect("SetM1Dequant", 0, "FixPipe",
+                              Conv2DTransposeFixpipeFusion::POST_CUBE_INPUT_QUANT_SCALE_0_INDEX)
+                     .SetOutput("FixPipe")
+                     .Build();
+    RunPassAndCheck(graph, GRAPH_NOT_CHANGED, false);
+    // the FixPipe node keeps consuming the original Conv2DTranspose output and the original
+    // SetM1Dequant is kept as the quant_scale_0 producer, no rebuilt node exists
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "FixPipe"));
+    GNode keptSetM1;
+    EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "SetM1Dequant", keptSetM1));
+    AscendString keptName;
+    EXPECT_EQ(keptSetM1.GetName(keptName), GRAPH_SUCCESS);
+    EXPECT_STREQ(keptName.GetString(), "SetM1Dequant");
+}
+
+// Test 20: setM1FloatOutputWithoutOffsetSuccess - float output scenario, the offset attr must
+// not be set on the rebuilt SetM1Dequant even when the original node carries none
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, setM1FloatOutputWithoutOffsetSuccess)
+{
+    TestGraph builder("setM1FloatOutputWithoutOffsetSuccess");
+    PostCubeConfig fixPipeConfig = PostCubeConfig::Basic("FixPipe", DT_FLOAT16).WithScale0();
+    fixPipeConfig.SetAttr("fusion_op_list", std::vector<std::string>{"AscendDequant"});
+    auto graph = builder.SetSocAscend950()
+                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_INT8, DT_INT8, DT_INT32), {0, 1, 2})
+                     .AddNode(SetM1DequantConfig::Basic("SetM1Dequant"), {0})
+                     .AddPostCube(fixPipeConfig, false)
+                     .Connect("Conv2DTranspose", 0, "FixPipe", 0)
+                     .Connect("SetM1Dequant", 0, "FixPipe",
+                              Conv2DTransposeFixpipeFusion::POST_CUBE_INPUT_QUANT_SCALE_0_INDEX)
+                     .SetOutput("FixPipe")
+                     .Build();
+    RunPassAndCheck(graph, SUCCESS, true);
+
+    // the rebuilt SetM1Dequant carries the original float dequantouttype and no offset attr
+    GNode rebuiltSetM1;
+    EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "SetM1Dequant", rebuiltSetM1));
+    int64_t outDtype = 0;
+    EXPECT_EQ(rebuiltSetM1.GetAttr(AscendString("dequantouttype"), outDtype), GRAPH_SUCCESS);
+    EXPECT_EQ(outDtype, static_cast<int64_t>(DT_FLOAT16));
+    float offset = 0.0f;
+    EXPECT_NE(rebuiltSetM1.GetAttr(AscendString("offset"), offset), GRAPH_SUCCESS);
 }
