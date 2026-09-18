@@ -299,6 +299,31 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CheckOutputInfo(ge::DataType
     const auto& s2 = context_->GetOutputShape(OUTPUT_INDEX_MX_SCALE2)->GetStorageShape();
     const auto& origin = context_->GetOutputShape(OUTPUT_INDEX_Y_ORIGIN)->GetStorageShape();
 
+    if (!hasGroupIndex_) {
+        const auto rank = xStorageShape.GetDimNum();
+        auto expectedY = xStorageShape;
+        expectedY.SetDim(rank - 1, splitD_);
+        auto expectedS1 = expectedY;
+        expectedS1.SetDim(rank - 1, (splitD_ + 63) / 64);
+        expectedS1.AppendDim(MX_SCALE_PAIR);
+        auto expectedS2 = expectedY;
+        expectedS2.SetDim(rank - 2, (batchRows_ + 63) / 64);
+        expectedS2.AppendDim(MX_SCALE_PAIR);
+        OP_CHECK_IF((y1 != expectedY || y2 != expectedY || s1 != expectedS1 || s2 != expectedS2 ||
+                     (outputOrigin_ != 0 ? origin != expectedY : !ShapeIs(origin, {0}))),
+                    OP_LOGE(context_->GetNodeName(),
+                            "non-group output shapes should preserve batch dimensions: expected y %s, scale1 %s, "
+                            "scale2 %s, origin %s; got y1 %s, y2 %s, scale1 %s, scale2 %s, origin %s.",
+                            Ops::Base::ToString(expectedY).c_str(), Ops::Base::ToString(expectedS1).c_str(),
+                            Ops::Base::ToString(expectedS2).c_str(),
+                            outputOrigin_ != 0 ? Ops::Base::ToString(expectedY).c_str() : "[0]",
+                            Ops::Base::ToString(y1).c_str(), Ops::Base::ToString(y2).c_str(),
+                            Ops::Base::ToString(s1).c_str(), Ops::Base::ToString(s2).c_str(),
+                            Ops::Base::ToString(origin).c_str()),
+                    return ge::GRAPH_FAILED);
+        return ge::GRAPH_SUCCESS;
+    }
+
     OP_CHECK_IF((!ShapeIs(y1, {bs_, splitD_})),
                 OP_LOGE(context_->GetNodeName(), "output y1 shape should be [%ld, %ld], got [%ld, %ld].", bs_, splitD_,
                         y1.GetDimNum() > 0 ? y1.GetDim(0) : -1, y1.GetDimNum() > 1 ? y1.GetDim(1) : -1),
@@ -362,6 +387,7 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::GetShapeAttrsInfoInner()
         bs_ = next;
     }
 
+    batchRows_ = xStorageShape.GetDim(xDimNum - 2);
     d_ = xStorageShape.GetDim(xDimNum - 1);
     OP_CHECK_IF((d_ <= 0),
                 OP_LOGE(context_->GetNodeName(), "input x last dim should be greater than 0, got %ld.", d_),
@@ -438,6 +464,12 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CalcOpTiling()
     const int64_t weightBytes = hasWeight_ ? Align32(rowFactor_ * 4) : 0;
     plannedUbBytes_ = inputBytes + uBytes + yBytes + scale1Bytes + inv1Bytes + axis2MaxBytes + scale2Bytes +
                       originBytes + weightBytes + UB_GUARD_BYTES;
+    if (!hasGroupIndex_ && !hasWeight_ && splitD_ == 512 && bs_ >= 10240 && batchRows_ == bs_) {
+        plannedUbBytes_ += 1536;
+    }
+    if (outputOrigin_ != 0 && !hasGroupIndex_ && !hasWeight_ && (splitD_ == 1024 || splitD_ == 2048) && bs_ >= 40960 && batchRows_ == bs_) {
+        plannedUbBytes_ += splitD_ * 4;
+    }
     OP_CHECK_IF(plannedUbBytes_ > static_cast<int64_t>(ubSize_),
                 OP_LOGE(context_->GetNodeName(), "planned UB bytes should not exceed available UB size, got %ld, %lu.",
                         plannedUbBytes_, ubSize_),
@@ -462,11 +494,13 @@ void SwigluGroupQuantWithDualAxisTiling::SetTilingData()
     tilingData_.set_h(splitD_);
     tilingData_.set_keep(bs_);
     tilingData_.set_groupCount(g_);
+    tilingData_.set_batchRows(batchRows_);
     tilingData_.set_alpha(alpha_);
     tilingData_.set_bias(bias_);
     tilingData_.set_clampLimit(static_cast<float>(clampLimit_));
     tilingData_.set_scale1RowBytes(2 * ((splitD_ + 63) / 64));
-    tilingData_.set_scale2PairRows(hasGroupIndex_ ? bs_ / 64 + g_ : (bs_ + 63) / 64);
+    tilingData_.set_scale2PairRows(hasGroupIndex_ ? bs_ / 64 + g_ :
+                                  (bs_ / batchRows_) * ((batchRows_ + 63) / 64));
     tilingData_.set_rowOfFormerBlock(rowOfFormerBlock_);
     tilingData_.set_rowOfTailBlock(rowOfTailBlock_);
     tilingData_.set_rowLoopOfFormerBlock(rowLoopOfFormerBlock_);

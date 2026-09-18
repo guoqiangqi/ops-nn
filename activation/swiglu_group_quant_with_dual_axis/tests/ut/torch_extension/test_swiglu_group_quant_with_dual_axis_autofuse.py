@@ -51,7 +51,7 @@ def _forward_grouped(x, group_index):
     )
 
 
-def _assert_output_contract(outputs, rows, cols, quant_mode, input_dtype, output_origin=False):
+def _assert_output_contract(outputs, rows, cols, quant_mode, input_dtype, output_origin=False, batch_shape=()):
     expected_shapes = [
         (rows, cols),
         (rows, (cols + 63) // 64, 2),
@@ -59,6 +59,8 @@ def _assert_output_contract(outputs, rows, cols, quant_mode, input_dtype, output
         ((rows + 63) // 64, cols, 2),
         (rows, cols) if output_origin else (0,),
     ]
+    if batch_shape:
+        expected_shapes = [batch_shape + v if v != (0,) else v for v in expected_shapes]
     expected_dtypes = [
         torch.float8_e4m3fn,
         torch.float8_e8m0fnu,
@@ -110,7 +112,7 @@ def test_aot_eager_fullgraph_uses_meta_contract(quant_mode):
         fullgraph=True,
     )
     outputs = compiled(torch.empty((2, 3, 256), dtype=torch.float16, device="meta"))
-    _assert_output_contract(outputs, rows=6, cols=128, quant_mode=quant_mode, input_dtype=torch.float16)
+    _assert_output_contract(outputs, rows=3, cols=128, quant_mode=quant_mode, input_dtype=torch.float16, batch_shape=(2,))
 
 
 def test_grouped_meta_shape_does_not_depend_on_group_values():
@@ -134,13 +136,14 @@ def test_non_group_exact_64_block_has_no_extra_scale_row():
     assert tuple(outputs[3].shape) == (2, 64, 2)
 
 
-def test_meta_output_origin_uses_input_dtype_and_canonical_shape():
+def test_meta_output_origin_preserves_batch_shape():
     _load_package()
     x = torch.empty((2, 3, 256), dtype=torch.bfloat16, device="meta")
     outputs = _forward(x, output_origin=True)
     _assert_output_contract(
         outputs,
-        rows=6,
+        rows=3,
+        batch_shape=(2,),
         cols=128,
         quant_mode=1,
         input_dtype=torch.bfloat16,
@@ -204,3 +207,17 @@ def test_aot_eager_dynamic_symbolic_shapes_match_eager():
         actual = compiled(x)
         torch.npu.synchronize()
         assert all(torch.equal(result.cpu(), golden.cpu()) for result, golden in zip(actual, expected))
+
+
+@pytest.mark.parametrize("shape", [(2, 33, 256), (2, 3, 64, 256)])
+@pytest.mark.parametrize("output_origin", [False, True])
+def test_non_group_meta_preserves_batches(shape, output_origin):
+    _load_package()
+    x = torch.empty(shape, dtype=torch.bfloat16, device="meta")
+    out = _forward(x, output_origin=output_origin)
+    y = (*shape[:-1], shape[-1] // 2)
+    assert tuple(out[0].shape) == y
+    assert tuple(out[2].shape) == y
+    assert tuple(out[1].shape) == (*y[:-1], (y[-1] + 63) // 64, 2)
+    assert tuple(out[3].shape) == (*y[:-2], (y[-2] + 63) // 64, y[-1], 2)
+    assert tuple(out[4].shape) == (y if output_origin else (0,))
