@@ -60,7 +60,7 @@ gert::StorageShape MakeShape(const std::vector<int64_t>& dims)
 }
 
 struct TilingCase {
-    std::vector<int64_t> xDims;
+    std::vector<int64_t> xDims = {2, 3, 4, 5};
     int64_t channels = 3;
     ge::DataType xDtype = ge::DT_FLOAT;
     ge::Format xFormat = ge::FORMAT_NCHW;
@@ -288,6 +288,7 @@ TEST_F(BNTrainingUpdateTilingUT, accept_unaligned_tail)
 {
     TilingCase c = StandardCase();
     c.xDims = {3, 7, 19, 43};
+    c.channels = 7;
     EXPECT_TRUE(ExpectAccepted(c));
 }
 
