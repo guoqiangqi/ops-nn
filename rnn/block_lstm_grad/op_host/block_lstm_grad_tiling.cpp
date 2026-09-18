@@ -1,3 +1,13 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 /*!
  * \file block_lstm_grad_tiling.cpp
  * \brief Unified BlockLSTMGrad (V1+V2) -- TilingFunc. fp32, Ascend 950PR.
@@ -48,14 +58,7 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
         BLSTM_REFUSE("w is not [I+H, 4H]");
     }
 
-    /* ---- v1.2 input schema validation (mirror of fwd, plus the 9 gate/grad
-     *      tensors and the 8 outputs). dtype / format / dimensions enforced UP
-     *      FRONT so an illegal call fails with a named reason. Inputs:
-     *       0 seq_len_max(int64) 1 x[T,B,I] 2 cs_prev[B,H] 3 h_prev[B,H]
-     *       4 w[I+H,4H] 5 wci[H] 6 wcf[H] 7 wco[H] 8 b[4H]
-     *       9..15 i/cs/f/o/ci/co/h [T,B,H] 16 cs_grad[T,B,H] 17 h_grad[T,B,H]
-     *     Outputs: x_grad[T,B,I] cs_prev_grad/h_prev_grad[B,H] w_grad[I+H,4H]
-     *              wci/wcf/wco_grad[H] b_grad[4H] -- all ND, x's dtype. */
+    /* v1.2 input schema validation (mirror of fwd, plus the 9 gate/grad. */
     {
         const auto* d0 = context->GetInputDesc(0);
         const auto* d1 = context->GetInputDesc(1);
@@ -190,48 +193,29 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
         }
     }
 
-    /* TF parity: BlockLSTMGrad accepts ANY I and H, but every on-chip NZ tile and every
-     * strided UB copy needs its extent to be a multiple of the dtype's C0 (32 bytes /
-     * sizeof(T)). The host pads the model constants once (padI/padH) and the kernels
-     * read the user tensors only through zero-padded workspace copies (phase 0 in the
-     * kernel); the eight GM outputs keep the REAL extents and are written with
-     * byte-granular copies.
-     * ⚠ FP16 RUNS THE COMPUTE IN FP32. The TF reference keeps the whole backward chain
-     * in fp32 and rounds once per output; a dtype-faithful fp16 dG intermediate
-     * measured 2.25-2.8x the reference's mere (cross_check L0, 2026-08-29), i.e. the
-     * fp16 store of the per-step gate-grad tensor IS the whole gap (numpy re-derivation
-     * reproduced the NPU error bit-for-bit with only dG quantized). So the on-chip
-     * layout is ALWAYS the float one: padI/padH/chunks/workspace sized as float, and
-     * isFp16 only marks the I/O boundary -- phase 0 upcasts the user tensors on entry
-     * and the output scatter/reduce downcasts once on the way out. */
-    bool isFp16 = false;
-    auto* inputDesc1 = context->GetInputDesc(1);
-    if (inputDesc1 != nullptr && inputDesc1->GetDataType() == ge::DT_FLOAT16) {
-        isFp16 = true;
-    }
+    /* TF parity: BlockLSTMGrad accepts ANY I and H, but every on-chip NZ tile and
+     * every strided UB copy is c0-granular, so the host pads both once (see the
+     * forward's tail contract).
+     * ⚠ FP16 RUNS THE COMPUTE IN FP32 (the TF reference keeps the whole backward
+     * chain in fp32 and rounds once per output); the on-chip layout is ALWAYS the
+     * float one -- the operand dtype only marks the I/O boundary. */
     const uint32_t dtypeSize = 4;               /* the compute/layout dtype: always fp32 */
     const uint32_t c0 = ch::C0_BYTES / dtypeSize;
     const uint32_t padI = (I + c0 - 1) / c0 * c0;
     const uint32_t padH = (H + c0 - 1) / c0 * c0;
 
-    /* NO SetTilingKey -- see the measured rationale in block_lstm_tiling.cpp.
-     * The dtype travels in TilingData::isFp16; key defaults to 0 on both the
-     * binary-build and runtime paths, so symbols stay consistent. */
+    /* NO SetTilingKey, and none is needed: the I/O dtype is COMPILE-TIME in the
+     * kernel (the binary pipeline injects DTYPE_X per variant; the compute chain is
+     * always fp32), so there is no runtime dtype left to key on. */
 
     const uint32_t mBlkFull = fwd::PickRowsPerBlock(B, blg::MAX_CLUSTERS);
     uint32_t mBlk = 0, tcX = 0, iChunk = 0, tcW = 0, jChunk = 0;
     if (mBlkFull == 0) {
         BLSTM_REFUSE("no rows-per-cluster for this batch");
     }
-    /* v1.1 row chunking: the grid is capped at 32 clusters (blockDim = B/mBlkFull,
-     * each cluster owns mBlkFull rows), and the RECURRENCE processes those rows in
-     * `rowChunks = mBlkFull/mBlk` internal chunks of the UB-feasible mBlk -- the
-     * per-chunk planes reuse the same Layout, so large B no longer inflates UB.
-     * ⚠ blockDim > 32 hangs the grid barrier (measured 2026-09-04); the OLD scheme
-     * shrank mBlk to fit UB which grew blockDim past 32 at large B. mBlkFull is
-     * b/nb for the largest divisor nb <= min(b/2, 32) -- NOT always a power of two
-     * (B=513 -> 19, B=1025 -> 41), so blockDim = B/mBlkFull stays <= 32 by
-     * construction. */
+    /* v1.1 row chunking: the grid is capped at 32 clusters (blockDim = B/mBlkFull,.
+     * ⚠ blockDim > 32 hangs the grid barrier (measured); the OLD scheme
+     */
     if (mBlkFull == 0) {
         BLSTM_REFUSE("no rows-per-cluster for this batch");
     }
@@ -248,17 +232,13 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
         BLSTM_REFUSE("the UB-feasible chunk does not divide the cluster rows");
     }
     const uint32_t rowChunks = mBlkFull / mBlk;   /* v1.5.1.1: sizes the bPar/peep row set */
-    /* 2026-09-06: the v1.5 H-slabbed recurrence + 17..32 rows-per-cluster refusal is
-     * LIFTED for the 34 recSlab-refused cases (H>1792). The original corruption
-     * measurement (B=513/H=4104, mBlk=19) turned out to be mostly near-zero relative
-     * error noise; the real-error audit is in progress. If slab+17..32 is genuinely
-     * broken this MUST go back in. */
+    /* : the v1.5 H-slabbed recurrence + 17..32 rows-per-cluster refusal is. */
     if (false && padH > 1792 && mBlk > 16) {
         BLSTM_REFUSE("H-slabbed recurrence not validated for 17..32 rows per cluster (phase-A "
-                     "corruption, 2026-09-05); shrink the batch or split the op");
+                     "corruption); shrink the batch or split the op");
     }
     /* DEBUG knob: force a smaller row chunk (chunked/tiledB=1 path) on ANY shape, so the
-     * chunked dX/dW corruption (B=513/H=513 fp32, 2026-09-05) can be reproduced on small
+     * chunked dX/dW corruption (B=513/H=513 fp32) can be reproduced on small
      * shapes and bisected with BLG_DBG_PHASE. 0/unset = auto (UB-feasible pick). */
     {
         const char* fmEnv = getenv("BLG_FORCE_MBLK");
@@ -280,10 +260,9 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
 
     td->batch = B; td->inputSize = I; td->hiddenSize = H; td->timeStep = T;
     td->padI = padI; td->padH = padH;
-    td->isFp16 = isFp16 ? 1 : 0;
     td->seqLenMax = seqLenMax;
     td->rowsPerBlock = mBlkFull;                 // per-CLUSTER rows (grid = 32 max)
-    td->blockDim = B / mBlkFull;                 // <= MAX_CLUSTERS by construction
+    td->blockDim = B / mBlkFull;                 // EXACT division (picker invariant): every cluster owns rows, no idle blocks
     td->tChunkX = tcX;
     td->iChunk = iChunk;
     td->tChunkW = tcW;
@@ -338,25 +317,10 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     const size_t xhTSize = (size_t)td->blockDim * (padI + padH) * T * td->rowsPerBlock;
     off += xhTSize;
     td->offWPar = off;
-    /* w_grad partials are FP32 in WS for BOTH dtypes (CT == fp32 since the fp32-chain
-     * rework) and the kernel strides them at (padI+padH)*n4 per cluster -- exactly one
-     * fp32 plane, no doubling. The old "* 2" sized a fp16-element region in
-     * fp32-element units for a layout that no longer exists; it was dead weight, and
-     * at B=16384/H=3520 it pushed the TOTAL past 2^32: `off` was uint32, so wsFloats
-     * wrapped to ~47M elements while the kernel kept writing at the real (17 GB)
-     * offsets -- every shape past the line corrupted GM past the allocation
-     * (measured: B=16384 H>=3520 and B=2/H=16384 all NO_OUTPUT; H=3456 fit at
-     * 4.26G and passed). off is uint64 now and the refuse below is honest. */
+    /* w_grad partials are FP32 in WS for BOTH dtypes (CT == fp32 since the fp32-chain. */
     off += (size_t)td->blockDim * (padI + padH) * fwd::GATES * padH;
     td->offBPar = off;
-    /* b_grad + peep partials: one packed fp32 row per (sweep-step, CHUNK, worker).
-     * v1.5.1: disjoint direct-write rows replaced the read-modify-write (an RMW raced
-     * same-core MTE2/MTE3 coherence and lost entire (s, slab) flushes on T>=3 slab
-     * shapes, measured 2026-09-08). v1.5.1.1: the CHUNK dimension is part of the row
-     * index -- a row-chunked shape (B=2049 -> mBlk=1, rowChunks=683) flushes once per
-     * (chunk, s, slab) and without it every chunk overwrote the same row, losing all
-     * but the last chunk's db (f_141, measured 2026-09-08). Non-slab mode still writes
-     * only its (s=0, ck=0, worker) row. */
+    /* b_grad + peep partials: one packed fp32 row per (sweep-step, CHUNK, worker). */
     off += (size_t)td->blockDim * 2 * td->timeStep * rowChunks * fwd::GATES * padH;
     td->offPeepPar = off;
     off += (size_t)td->blockDim * 2 * td->timeStep * rowChunks * 3 * padH;

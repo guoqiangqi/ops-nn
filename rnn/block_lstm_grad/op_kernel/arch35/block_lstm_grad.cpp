@@ -1,3 +1,13 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 /*!
  * \file block_lstm_grad.cpp
  * \brief Kernel entry for unified TF BlockLSTMGrad (V1+V2) -- fp32/fp16, ONE launch, Ascend 950PR.
@@ -23,9 +33,10 @@
  * write side. The pad columns are zero and the weights' pad columns are zero, so every gate
  * gradient's pad lane is exactly zero and nothing leaks across the pad boundary.
  *
- * ⚠ SINGLE TU, TWO DTYPES, RUNTIME DISPATCH -- the layer_norm_v3 / dynamic_rnn style. TilingFunc
- * encodes the input dtype into the tiling key (1 = fp16, 0 = fp32); the entry decodes it and
- * instantiates block_lstm_grad_impl<T> exactly once per dtype. No build-system dtype macros.
+ * ⚠ ONE DTYPE PER BINARY, COMPILE-TIME. The binary pipeline builds one .o per dtype
+ * variant and injects each variant's input types as DTYPE_<NAME> defines (DTYPE_X =
+ * float / half). The compute chain is ALWAYS fp32 (the on-chip layout is dtype-blind);
+ * only the I/O type IT follows the variant: block_lstm_grad_impl<float, DTYPE_X>.
  */
 #include "block_lstm_grad_impl.h"
 
@@ -66,12 +77,7 @@ __aicore__ inline void PadOut(AscendC::GlobalTensor<T> gm,
     AscendC::DataCopyPad(gm, ub, p);
 }
 
-/* One [T,B,W] plane (user dtype IT) -> padded fp32 ws copy (compute dtype CT), this
- * cluster's rows [r0,r1), this subcore's t parity. A plain function, NOT a lambda:
- * bisheng's device pass does not accept lambdas here.
- * The IT row lands in itStage, is tail-zeroed to wPad, then ONE vector Cast (count
- * rounded to a 16-multiple so both operand sides stay on 32B boundaries) promotes it
- * to ctStage, and the padded fp32 row goes out with a byte-granular burst. */
+/* One [T,B,W] plane (user dtype IT) -> padded fp32 ws copy (compute dtype CT), this. */
 template <typename IT, typename CT>
 __aicore__ inline void PadTBW(__gm__ CT* ws, uint32_t off, AscendC::GlobalTensor<IT> src,
                               uint32_t wReal, uint32_t wPad, uint32_t sub, uint32_t r0,
@@ -81,11 +87,9 @@ __aicore__ inline void PadTBW(__gm__ CT* ws, uint32_t off, AscendC::GlobalTensor
 {
     AscendC::GlobalTensor<CT> dst;
     dst.SetGlobalBuffer(ws + off);
-    /* ⚠ ODD rows: GM row bases (t*B+r)*wReal*esz are NOT 32B-aligned when wReal*esz%32
-     * != 0 -- an aligned-chunk read + scalar slide (odda::ReadRowUnaligned). IT staging
-     * layout (disjoint regions, vector-op-safe):
-     *   [0, sE+16)               chunk staging
-     *   [sE+16, 2*sE+32)         row destination */
+    /* ⚠ ODD rows: GM row bases (t*B+r)*wReal*esz are NOT 32B-aligned when wReal*esz%32.
+     * ⚠ ODD rows: GM row bases (t*B+r)*wReal*esz are NOT 32B-aligned when wReal*esz%32
+     */
     const bool oddRow = !odda::RowsAligned(wReal, sizeof(IT));
     const uint32_t tensEnd = (uint32_t)((size_t)Tsteps * B * wReal * sizeof(IT));
     const uint32_t rowDst = itStageElems + 16;
@@ -136,18 +140,7 @@ __aicore__ inline void PadTBW(__gm__ CT* ws, uint32_t off, AscendC::GlobalTensor
     }
 }
 
-/* Phase 0: restage this cluster's share of the REAL inputs into padded fp32 ws copies.
- *
- * Partition (no two AIVs write the same byte):
- *   - [T,B,*] tensors (x, the 7 gate planes, cs_grad, h_grad): cluster c pads rows
- *     [blockBase, blockBase+mBlk) of every t; the two subcores split the t range by parity.
- *   - [B,*] tensors (cs_prev, h_prev): same row range, t==0 only; subcore parity of r instead.
- *   - w [I+H,4H] and peep [3,H]: cluster 0 only, sub0 does w, sub1 does peep.
- * Each plane row is read with its REAL length (user dtype IT), the tail is zeroed in UB,
- * promoted to the fp32 compute dtype (CT) with ONE vector Cast, and the padded fp32 row
- * is written with a byte-granular burst -- no access ever touches bytes past the user
- * tensor, and the only rounding on the whole input side is the exact fp16->fp32
- * widening (fp16 is a strict subset of fp32: CAST_NONE loses nothing). */
+/* Phase 0: restage this cluster's share of the REAL inputs into padded fp32 ws copies. */
 template <typename IT, typename CT>
 __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingData& tdp,
                                      uint32_t cluster, uint32_t sub, uint32_t blockBase,
@@ -173,25 +166,13 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
     const uint32_t r0 = blockBase;
     const uint32_t r1 = (blockBase + mBlk < B) ? (blockBase + mBlk) : B;
     const uint32_t wRow = blg::GATES * padH;               // padded w row length
-    /* v1.5: from fp32 H=4096 up the WHOLE-ROW w restage alone is UB-sized (the IT row
-     * stage + the CT cast/repack stage together track ~4x wRow bytes). The w restage
-     * then moves in nsW-wide column blocks instead -- per (row, gate, block): read the
-     * block's REAL columns byte-granularly, zero the pad tail, ONE cast, one aligned
-     * padded-row write. Every other plane still restages row-wise (its width is padH,
-     * which fits). */
+    /* v1.5: from fp32 H=4096 up the WHOLE-ROW w restage alone is UB-sized (the IT row. */
     const bool wSlab = (size_t)16 * wRow + 1024 > (size_t)240 * 1024;
     const uint32_t nsW = 4096;                             // w-restage block width (16-aligned)
     uint32_t stageElems = (padI > padH) ? padI : padH;
     if (!wSlab && wRow > stageElems) { stageElems = wRow; }
     if (wSlab && nsW > stageElems) { stageElems = nsW; }
-    /* Dual staging, byte-disjoint and 32B-aligned at every region base:
-     *   IT block [0, itBytes):  [0, itElems) chunk | [itElems+16, ...) row dst
-     *   CT block [ctBase*4, ..): cast-out region + w-repack-out region.
-     * v1.5: the row-dst region only exists while some row base can be UNALIGNED (odd
-     * I/H/4H -- anyOdd); with everything aligned the single [0, itElems) chunk region
-     * is the whole IT block, which is what keeps the H=16K restage inside UB.
-     * (IT region bases stay aligned because every region offset is a multiple of 16
-     * elements and the whole IT block is rounded up to 32 bytes.) */
+    /* Dual staging, byte-disjoint and 32B-aligned at every region base. */
     const uint32_t itElems = (stageElems + 15) / 16 * 16 + 16;
     const bool oddX = !odda::RowsAligned(I, sizeof(IT));
     const bool oddH2 = !odda::RowsAligned(H, sizeof(IT));
@@ -199,12 +180,9 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
     const bool anyOdd = oddX || oddH2 || oddW;
     const uint32_t itStageElems = anyOdd ? (2 * itElems + 16) : itElems;
     AscendC::LocalTensor<IT> itStage(AscendC::TPosition::VECCALC, 0, itStageElems);
-    /* ⚠⚠ LocalTensor(pos, offset, size): offset is BYTES, size is ELEMENTS (the
-     * PassSlots note in the impl header). The CT stage starts AFTER the IT block,
-     * 32B-ALIGNED IN BYTES -- the vector-op rule the fwd twin measured (an unaligned
-     * Duplicate base raises "VEC UB not aligned", errcode 340). Passing an ELEMENT
-     * count here lands mid-itStage AND misaligned; that bug shipped silently as an
-     * AIV exception on every case. */
+    /* ⚠⚠ LocalTensor(pos, offset, size): offset is BYTES, size is ELEMENTS (the.
+     * ⚠⚠ LocalTensor(pos, offset, size): offset is BYTES, size is ELEMENTS (the
+     */
     const uint32_t itBytes = (itStageElems * sizeof(IT) + 31) / 32 * 32;
     const uint32_t ctBaseBytes = itBytes;
     const uint32_t ctStageElems = wSlab ? (stageElems + 64) : (2 * stageElems + 64);
@@ -278,13 +256,8 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
         if (sub == 0) {
             /* w: [I+H, 4H] (IT) -> [padI+padH, 4*padH] (CT).
              * ⚠ ROW MAPPING: real Wx row r (< I) -> padW row r; real Whh row q (= real
-             * row I+q) -> padW row padI+q (the K axis carries an I->padI ROW GAP).
              * ⚠ PER-GATE REPACK when padH > H: the raw row is FLAT [g0|g1|g2|g3]; the
-             * padded layout needs gate g's H columns at [g*padH, g*padH+H) with zero
-             * gaps. Scalar repack (in CT) into the repack staging region, then one
-             * aligned row write. (Both bugs measured on the fwd twin: flat copy made
-             * gate3 read as zero and gates 1-2 read neighbouring gates' columns.)
-             * ⚠ ODD rows (4H*esz(IT) % 32 != 0): chunk read + scalar slide. */
+             */
             AscendC::GlobalTensor<CT> dst;
             dst.SetGlobalBuffer(ws + tdp.offPadW);
             const uint32_t rowsReal = I + H;
@@ -293,11 +266,7 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
                 (uint32_t)((size_t)rowsReal * blg::GATES * H * sizeof(IT));
             const uint32_t rowDstW = oddW ? (itElems + 16) : 0;
             if (wSlab) {
-                /* v1.5 block-slabbed w restage (H >= ~4K): per (row, gate, block) the
-                 * block's REAL columns come in byte-granularly (chunk+slide when the
-                 * base is unaligned), the pad tail zeroes, ONE cast, one aligned
-                 * padded-row write. The gap rows zero per block too -- a [wRow] zero
-                 * row no longer fits either. */
+                /* v1.5 block-slabbed w restage (H >= ~4K): per (row, gate, block) the. */
                 for (uint32_t row = 0; row < rowsReal; ++row) {
                     const uint32_t dstRow = (row < I) ? row : (padI + (row - I));
                     for (uint32_t g = 0; g < blg::GATES; ++g) {
@@ -318,12 +287,9 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
                                     AscendC::PipeBarrier<PIPE_ALL>();
                                 }
                                 if (nsW > nb) {
-                                    /* ⚠ alignment-safe tail zero: at the straddling block
-                                     * nb = H mod nsW can be non-C0 -- a vector Duplicate
-                                     * base rowDstW+nb is then not 32B aligned and raises
-                                     * VEC-UB-not-aligned (errcode 340, measured at
-                                     * odd H=4097/padH=4104, 2026-09-05). Scalar-fill the
-                                     * tail whenever the base is off the vector grid. */
+                                    /* ⚠ alignment-safe tail zero: at the straddling block.
+                                     * ⚠ alignment-safe tail zero: at the straddling block
+                                     */
                                     const uint32_t alV = 32 / sizeof(IT);
                                     if (nb % alV == 0) {
                                         AscendC::Duplicate<IT>(itStage[rowDstW + nb],
@@ -345,13 +311,9 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
                                 AscendC::Cast(ctStage, itStage[rowDstW],
                                               AscendC::RoundMode::CAST_NONE, nsW);
                                 AscendC::PipeBarrier<PIPE_ALL>();
-                                /* ⚠ 2026-09-07: clamp the write to the segment tail --
-                                 * the last cb0 block carries nb real columns plus the
-                                 * pad tail, and a full-nsW write runs 4088 columns past
-                                 * the gate segment (and, on the LAST row, 4088 elements
-                                 * past the whole offPadW plane into whatever plane
-                                 * follows -- measured: the peep plane got zeroed and
-                                 * every peephole case's cs_prev_grad blew up). */
+                                /* ⚠: clamp the write to the segment tail --.
+                                 * ⚠: clamp the write to the segment tail --
+                                 */
                                 const uint32_t wW = (padH - cb0 < nsW) ? (padH - cb0) : nsW;
                                 PadOut(dst[(size_t)dstRow * wRow + g * padH + cb0], ctStage,
                                        wW);
@@ -388,13 +350,8 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
                 }
             }
             /* peephole weights: [3, H] (IT) -> [3, padH] (CT).
-             * ⚠ 2026-09-07: this block used to be the ELSE of `if (wSlab)` -- i.e. it
-             * only ran when the w restage was ROW-WISE. Every H >= ~4K shape takes the
-             * wSlab branch and SKIPPED the peephole pad entirely, leaving wciGM/wcfGM/
-             * wcoGM zero (measured: B=513/H=4104 peep case lost the whole cs_prev_grad
-             * peephole feed-through, wci^2 probe read back 0). It is unconditional
-             * now (both w-restage paths fall through to it): the [3, padH] region is
-             * independent of how w was restaged. */
+             * ⚠: this block used to be the ELSE of `if (wSlab)` -- i.e. it
+             */
             {
                 const AscendC::GlobalTensor<IT>* srcPeep[3] = {&wciReal, &wcfReal, &wcoReal};
                 AscendC::GlobalTensor<CT> dst;
@@ -420,17 +377,9 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
                     AscendC::PipeBarrier<PIPE_ALL>();
                 }
             }
-            /* ⚠ 2026-09-07: this ROW-WISE restage must ONLY run when !wSlab. The wSlab
-             * branch above used to end in `return;`; the 2026-09-07 peephole fix made
-             * the peep pad unconditional by replacing that return with a fall-through
-             * -- which also re-enabled THIS loop for slab shapes. Its [wRow]-wide
-             * ctStage repack staging only exists in the !wSlab UB budget (wSlab sizes
-             * ctStage to nsW+64), so on every H >= ~4K shape the SetValue cascade ran
-             * off the staging and the PadOut wrote garbage into every W gate segment
-             * except the first (measured: dX/dh_prev f/g/o segments wrong at
-             * B=513/H=4097; segment 0 fell inside the legal staging and stayed
-             * correct, which is why dW/db/dcs_prev -- none of which read W's later
-             * gate segments -- were never affected). */
+            /* ⚠: this ROW-WISE restage must ONLY run when !wSlab.
+             * ⚠: this ROW-WISE restage must ONLY run when !wSlab. The wSlab
+             */
             if (!wSlab) {
             const uint32_t wCastN = (blg::GATES * H + 15) & ~15u;
             for (uint32_t row = 0; row < rowsReal; ++row) {
@@ -501,11 +450,7 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
     }
 }
 
-/* The whole operator body: CT is the COMPUTE dtype (always fp32 now -- see the tiling
- * note), IT is the user-facing I/O dtype (half or float). Phase 0 upcasts every real
- * input into padded fp32 ws copies, the three compute phases run in CT, and each of
- * the eight outputs rounds ONCE on its way out (scatter Cast / reduce Cast) -- the
- * same computation graph as TF's fp32-internal reference. */
+/* The whole operator body: CT is the COMPUTE dtype (always fp32 now -- see the tiling. */
 template <typename CT, typename IT>
 __aicore__ inline void block_lstm_grad_impl(
     const BlockLstmGradTilingData& tdp,
@@ -521,13 +466,7 @@ __aicore__ inline void block_lstm_grad_impl(
     uint32_t seqLenMaxOv = tdp.seqLenMax;
     bool haveOv = false;
 
-    /* seq_len_max is authoritative ON DEVICE. The tiling side only sees the tensor's VALUE when
-     * the framework feeds it real data (GEIR); under a raw kernel launch tiling gets shape dicts
-     * only and silently falls back to T, which computes T reverse-recurrence steps instead of
-     * seq_len_max -- an exponential-amplitude error, not a rounding one. Read the scalar here and
-     * clamp to [0, T). Both the AIC and every AIV execute this load; it is read-only, and every
-     * later use of the sequence length goes through Layout::seqMax, so one override covers all
-     * three phases. */
+    /* seq_len_max is authoritative ON DEVICE. */
     {
         const int64_t slm = *(reinterpret_cast<__gm__ int64_t*>(seq_len_max));
         if (slm >= 0 && slm < static_cast<int64_t>(tdp.timeStep)) {
@@ -646,11 +585,7 @@ __aicore__ inline void block_lstm_grad_impl(
                                         (L.recSlab ? 1 : L.recSplit));
 
     if ASCEND_IS_AIV {
-        /* Phase 0: padded restage. padW/padPeep are written by cluster 0 but read by every
-         * cluster's cube, so the write must be globally visible before any cube starts --
-         * producer flush + grid barrier (the same pair phase C's reduction relies on), then
-         * the per-cluster round that gates the cube's first w read. blockDim is B/mBlk
-         * exactly, so every launched AIV arrives at the barrier. */
+        /* Phase 0: padded restage. */
         const uint32_t sub = AscendC::GetSubBlockIdx();
         PadGradInputs(ws, tdp, cluster, sub, blockBase, mClus, B, I, H, padI, padH, tdp.timeStep,
                       xReal, wReal, wciReal, wcfReal, wcoReal, iReal, fReal, oReal, ciReal,
@@ -683,15 +618,7 @@ __aicore__ inline void block_lstm_grad_impl(
                 blg::DxCube(wGM, dgGM, ckBase, L, tdp.gateOrder);
             }
         }
-        /* dW is ROW-INDEPENDENT (w_grad sums every row's contribution), so it runs ONCE
-         * per cluster over the cluster's FULL (t, row) K extent -- never inside the row
-         * chunk loop. The per-chunk form (v1.2) shrank every Mmad's K to tcW*mBlk, which
-         * below the fractal width left unmasked K-tail lanes in L0A/L0B and corrupted
-         * w_grad (measured 2026-09-05); the Layout now sizes kW = tcW*mClus so this call
-         * covers all rows of the cluster in fractal-safe K segments. BuildXhT (inside
-         * the chunk loop above, AIV side) stages each chunk's rows into the same xhT
-         * columns this reads -- the first CubeWaitVec below pairs with DwVector's first
-         * VecSignalCube, which the AIV issues only after the LAST chunk's BuildXhT. */
+        /* dW is ROW-INDEPENDENT (w_grad sums every row's contribution), so it runs ONCE. */
         {
             const uint32_t dbg = tdp.dbgPhase;
             if (dbg == 0 || dbg == 3 || dbg == 8) {
@@ -703,26 +630,14 @@ __aicore__ inline void block_lstm_grad_impl(
     if ASCEND_IS_AIV {
         const uint32_t sub = AscendC::GetSubBlockIdx();
         bParGM.SetGlobalBuffer(ws + tdp.offBPar + (size_t)(cluster * 2 + sub) * L.n4);
-        /* b_grad accumulates in fp32 inside phase A (see RecVector); this view is the same
-         * bytes for both dtypes -- the Layout reserves TakeT<float>(n4) there.
-         * v1.5 slab mode: the [GATES*H] UB accumulator no longer exists (the db region
-         * is [GATES*recHS]) -- RecVector flushes per (chunk, slab) straight into this
-         * worker's WS partial, so the partial is zeroed HERE and the post-sweep copy
-         * below is skipped. */
+        /* b_grad accumulates in fp32 inside phase A (see RecVector); this view is the same. */
         AscendC::LocalTensor<float> dbAccF(AscendC::TPosition::VECCALC, L.db, L.n4);
         AscendC::LocalTensor<CT> zbuf(AscendC::TPosition::VECCALC, L.zbuf, L.in);
         if (!L.recSlab) {
             AscendC::Duplicate<float>(dbAccF, 0.0f, L.n4);
         } else {
             AscendC::LocalTensor<float> zeroF(AscendC::TPosition::VECCALC, L.zbuf, L.hid);
-            /* v1.5.1: bPar rows are (s, chunk, worker)-disjoint (s-major, then chunk);
-             * zero THIS worker's row in every (s, ck) block -- the flush writes each row
-             * exactly once per (chunk, s, slab) pass and the reduce sums the whole
-             * [workers * steps * rowChunks] row set. The chunk dimension is load-bearing:
-             * a row-chunked shape (mBlkFull prime -> mBlk=1, rowChunks=683 on B=2049)
-             * flushes once PER CHUNK and the (s, worker)-only layout made every chunk
-             * OVERWRITE the same row, keeping just the last one (measured: f_141 db lost
-             * 682/683 of its contributions, 2026-09-08). */
+            /* v1.5.1: bPar rows are (s, chunk, worker)-disjoint (s-major, then chunk);. */
             const uint32_t workers = tdp.blockDim * 2;
             const uint32_t rowStr = workers * L.rowChunks;
             for (uint32_t sz = 0; sz < L.steps; ++sz) {
@@ -832,11 +747,7 @@ __aicore__ inline void block_lstm_grad_impl(
 #endif
 
         AscendC::PipeBarrier<PIPE_ALL>();
-        /* b_grad partials are FP32 in WS for every dtype now (CT == fp32): the fp32
-         * accumulator goes out UNROUNDED; the single rounding happens once, in
-         * ReduceBGrad's scalar cast into the IT staging row.
-         * v1.5 slab mode: RecVector already flushed per (chunk, slab) into bPar (the
-         * [n4] UB accumulator does not exist) -- nothing to copy. */
+        /* b_grad partials are FP32 in WS for every dtype now (CT == fp32): the fp32. */
         if (!L.recSlab) {
             AscendC::DataCopy(bParGM, dbAccF, L.n4);
             AscendC::PipeBarrier<PIPE_ALL>();
@@ -881,11 +792,9 @@ __aicore__ inline void block_lstm_grad_impl(
             }
         }
 
-        /* ⚠ GRID BARRIER then GLOBAL SEGMENT SCATTER: the scatter reads WS rows OTHER
-         * clusters wrote (x/csp/hp) and the REDUCED w_grad (cluster 0 just landed it),
-         * so everything must be visible cluster-wide first. Ownership of the real
-         * tensors' 32B segments is global and disjoint (segment k -> worker k%workers);
-         * aligned shapes take the direct striped-row copy inside ScatterTensor. */
+        /* ⚠ GRID BARRIER then GLOBAL SEGMENT SCATTER: the scatter reads WS rows OTHER.
+         * ⚠ GRID BARRIER then GLOBAL SEGMENT SCATTER: the scatter reads WS rows OTHER
+         */
         AscendC::SyncAll<true>();
         {
             const uint32_t workerId = cluster * 2 + sub;
@@ -913,13 +822,7 @@ __aicore__ inline void block_lstm_grad_impl(
                                         blg::GATES * H, I, padI - I, workerId, workers, sbuf,
                                         sbufElems);
             if (L.recSlab) {
-                /* b_grad: the per-worker WS partials are [GATES, padH] planes -- gate g's
-                 * real columns sit at [g*padH, g*padH+H), NOT at packed g*H. A single flat
-                 * scatter (wReal=4H, wPad=n4) reads the inter-gate pad columns as data and
-                 * shifts every gate segment by g*(padH-H) (measured: db f/g/o shifted -7/
-                 * -14/-21 at H=4097, 2026-09-07). Scatter PER GATE SEGMENT instead: each
-                 * leg is a proper padded-row scatter (wReal=H, wPad=padH) whose source
-                 * base is g*padH and whose destination base is gCol[g]*H (gate_order). */
+                /* b_grad: the per-worker WS partials are [GATES, padH] planes -- gate g's. */
                 __gm__ float* wsF = (__gm__ float*)ws;
                 AscendC::GlobalTensor<float> bRedFGM;
                 bRedFGM.SetGlobalBuffer(wsF + (tdp.offBPar * sizeof(CT)) / 4);
@@ -954,19 +857,10 @@ extern "C" __global__ __aicore__ void block_lstm_grad(
     GET_TILING_DATA_WITH_STRUCT(BlockLstmGradTilingData, tdp, tiling);
     AscendC::InitSocState();
 
-    /* The dtype rides in TilingData::isFp16 (NOT the tiling key -- see the measured
-     * note in block_lstm_tiling.cpp). This dispatch is the ONLY dtype decision point. */
-    if (tdp.isFp16 != 0) {
-        block_lstm_grad_impl<float, half>(tdp, seq_len_max, x, cs_prev, h_prev, w, wci, wcf,
-                                          wco, b, in_i, in_cs, in_f, in_o, in_ci, in_co, in_h,
-                                          cs_grad, h_grad, x_grad, cs_prev_grad, h_prev_grad,
-                                          w_grad, wci_grad, wcf_grad, wco_grad, b_grad,
-                                          workspace);
-    } else {
-        block_lstm_grad_impl<float, float>(tdp, seq_len_max, x, cs_prev, h_prev, w, wci, wcf,
-                                           wco, b, in_i, in_cs, in_f, in_o, in_ci, in_co, in_h,
-                                           cs_grad, h_grad, x_grad, cs_prev_grad, h_prev_grad,
-                                           w_grad, wci_grad, wcf_grad, wco_grad, b_grad,
-                                           workspace);
-    }
+    /* Compile-time I/O dtype (DTYPE_X); the compute chain is fp32 for both variants. */
+    block_lstm_grad_impl<float, DTYPE_X>(tdp, seq_len_max, x, cs_prev, h_prev, w, wci, wcf,
+                                         wco, b, in_i, in_cs, in_f, in_o, in_ci, in_co, in_h,
+                                         cs_grad, h_grad, x_grad, cs_prev_grad, h_prev_grad,
+                                         w_grad, wci_grad, wcf_grad, wco_grad, b_grad,
+                                         workspace);
 }

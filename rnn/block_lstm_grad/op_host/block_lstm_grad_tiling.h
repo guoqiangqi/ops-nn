@@ -1,3 +1,13 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 /*!
  * \file block_lstm_grad_tiling.h
  * \brief TilingData + on-chip budget + backward Layout. Ascend 950PR (dav_3510).
@@ -10,22 +20,7 @@
 #include <cstdint>
 
 /* onchip_budget.h -- the on-chip capacities and the pure-scalar layout arithmetic built on them.
- *
- * WHY THIS IS A SEPARATE HEADER FROM cube_helper.h
- * -----------------------------------------------
- * The host has to compute the SAME buffer layout the kernel does, so it can refuse a shape before
- * launching rather than let the kernel overflow a buffer on chip -- the one failure mode with no
- * error message at all. `CH_BOTH` (below) already lets one definition serve both passes of a
- * bisheng-compiled `.asc`.
- *
  * ⚠ But an operator's `op_host` is compiled by **g++**, not by bisheng, and cube_helper.h includes
- * `kernel_operator.h` unconditionally. So a host that lives outside the `.asc` cannot reach that
- * arithmetic at all, and would have to keep its own copy -- which is precisely the drift this
- * mechanism exists to prevent. Everything in this file is plain C++ with no AscendC dependency, so
- * BOTH kinds of host can include it.
- *
- * Nothing here may acquire an AscendC dependency. If something needs one, it belongs in
- * cube_helper.h instead.
  */
 
 #include <cstdint>
@@ -35,12 +30,8 @@
 namespace ch {
 
 /* ⚠ HOW ONE PIECE OF ARITHMETIC SERVES BOTH THE KERNEL AND THE HOST.
- *
- * bisheng compiles each .asc TWICE -- a device pass with __CCE_AICORE__ defined, then a host pass.
- * A plain function is implicitly __host__ and CANNOT be called from a __global__ __aicore__ body
- * ("call to __host__ function from __global__ __aicore__ function"), while an __aicore__ function
- * is harmless to merely define on the host pass. The asymmetry is one-directional, so this macro
- * gives each pass the decoration it needs from a SINGLE definition. */
+ * ⚠ HOW ONE PIECE OF ARITHMETIC SERVES BOTH THE KERNEL AND THE HOST.
+ */
 #ifdef __CCE_AICORE__
 #define CH_BOTH __aicore__ inline
 #else
@@ -70,18 +61,9 @@ CH_BOTH uint32_t CeilAlign(uint32_t a, uint32_t b) { return CeilDiv(a, b) * b; }
 template <typename T>
 CH_BOTH constexpr uint32_t C0() { return C0_BYTES / sizeof(T); }
 
-/* ---------------------------------------------------------------------------------------------
- * Bump -- runtime layout of one on-chip buffer.
- *
- * With compile-time shapes the offsets were a column of `constexpr` expressions, each of which had
- * to be right by inspection. With runtime shapes they must be computed, and an offset that is one
- * plane short ALIASES TWO BUFFERS SILENTLY. A bump allocator makes that unrepresentable, and its
- * high-water mark `cur` is exactly what the capacity check needs -- so the check reads the real
- * layout instead of a re-derivation of it.
- *
+/* Bump -- runtime layout of one on-chip buffer.
  * ⚠ Every allocation is rounded up to 32 BYTES. The DataCopy family expresses lengths and strides
- * in 32-byte blocks, so a tensor that does not start on that boundary shifts by a whole block.
- * ------------------------------------------------------------------------------------------- */
+ */
 struct Bump {
     uint32_t cur;
 
@@ -104,31 +86,8 @@ struct Bump {
 #endif  // CH_NAMESPACE_DEFINED
 
 /* blstm_grad_layout.h -- the whole on-chip budget of BlockLstmGradV2, in one object.
- *
- * Pure scalar arithmetic (onchip_budget.h only, no AscendC), so the **g++-compiled** `op_host` and
- * the **bisheng-compiled** kernel construct THE SAME object. `ok` is the refuse decision, and it
- * reads this layout rather than a re-derivation of it -- two capacity formulas drifting apart is a
- * silent on-chip overflow, the one failure mode with no diagnostic anywhere.
- *
- * THE THREE PHASES, AND WHY THEY SHARE L1
- * ---------------------------------------
- *   A  reverse recurrence   dG[t] and the dh/dcs carries        W_hh resident, T steps
- *   B  dX = dG @ w[0:I]^T                                       per-row, no reduction
- *   C  dW += xh^T @ dG,  db += sum dG                           ⚠ reduces ACROSS clusters
- *
- * They run in sequence, so each lays its L1 (and its scratch UB, and its L0C) out from offset 0
- * and the budget is the **max**, not the sum. Summing them would refuse shapes that in fact run.
- *
+ * C  dW += xh^T @ dG,  db += sum dG                           ⚠ reduces ACROSS clusters
  * ⚠ ONE UB REGION SURVIVES ALL THREE: `db`, the per-cluster bias accumulator. It is written in
- * phase A and flushed after phase C, so it sits BELOW every phase's scratch and is the only thing
- * that may not be reused.
- *
- * ⚠⚠ THE B-SIDE TRANSPOSES ARE FREE, THE A-SIDE ONE IS NOT. TF's fused `w [I+H, 4H]` is exactly
- * the `[N, K]` the B operand of both the recurrence and dX wants, and `ch::SplitBFromNK` takes that
- * transpose inside the L1 -> L0B move -- so `w` is never copied. The mirror of that loader, into
- * L0A, DOES NOT EXIST on this part (measured; see cube_helper.h), so phase C's A operand `xh^T`
- * has to be materialised. Workspace is therefore `dG [T, B, 4H]` PLUS `xh^T`, one slice per
- * cluster.
  */
 
 
@@ -151,11 +110,7 @@ CH_BOTH uint32_t TransElems(uint32_t k, uint32_t m)
 }
 CH_BOTH uint32_t Max2(uint32_t a, uint32_t b) { return (a > b) ? a : b; }
 
-/* v1.4 -- the measured wedge ladder, shared by every streamed/chunked width below. A chunk
- * of width 64 (and, on suspicion, 96) in a K-streamed or N-slabbed cube loop wedges the
- * hardware at mBlk==32: measured 2026-09-04, see the phase-A note for the full evidence.
- * Walks the width down until neither the full chunk nor the chunk-loop TAIL lands on the
- * blacklist. Returns 0 when no legal width remains. */
+/* v1.4 -- the measured wedge ladder, shared by every streamed/chunked width below. */
 CH_BOTH uint32_t WedgeSafeWidth(uint32_t cap, uint32_t total)
 {
     const auto wedged = [](uint32_t w) { return w == 64 || w == 96; };
@@ -202,11 +157,9 @@ struct Layout {
                                          // (row-chunked clusters) budget their tiles at kRow.
     uint32_t kTot;                       // T*mClus -- the flattened (t, b) extent ONE CLUSTER owns,
                                          // i.e. the row pitch of its xh^T slice (all its chunks)
-    /* ⚠ dwB1 (the L1 tile) and dwB2 (the L0B tile) are DIFFERENT NUMBERS. Phase C's B side goes
-     * through the TRANSPOSING load, which fills whole 16x16 fractals in both directions while the
-     * NZ tile it reads is c0-granular in K. They coincide whenever H is a multiple of 16, which is
-     * every shape we run -- so conflating them would be correct here and silently short at the
-     * first H that is 8 mod 16. */
+    /* ⚠ dwB1 (the L1 tile) and dwB2 (the L0B tile) are DIFFERENT NUMBERS.
+     * ⚠ dwB1 (the L1 tile) and dwB2 (the L0B tile) are DIFFERENT NUMBERS. Phase C's B side goes
+     */
     uint32_t dwA1, dwA2, dwB1, dwB2, dwC;
     uint32_t dwBOff, dwL1;
     uint32_t dwNS;                       // v1.4: N-slab width (valid when dwSlab)
@@ -215,11 +168,7 @@ struct Layout {
     /* ---- UB ---- */
     uint32_t recCub;                     // phase A's drain destination [rowsMax, H]
     uint32_t recSplit;                   // v1.5.2: K-segment count of the recurrence GEMM's
-                                         // split-K (non-slab only; 1 = single chain). The cube
-                                         // drains per segment into recCub[seg] and the AIV
-                                         // tree-adds the segments -- cuts the sequential-K
-                                         // rounding depth (measured 2026-09-08: f_062/f_183's
-                                         // dx/dh_prev rmse_ratio 2.2-4.6 vs the GPU party).
+                                         /* // split-K (non-slab only; 1 = single chain). */
     uint32_t dxSplit;                    // v1.5.2: same for the dX GEMM (dxCub[seg])
     uint32_t xtmp, xgat;                 // xh^T staging: [rowsMax, max(I,H)] and a [rowsMax] gather
     uint32_t db;                         // [GATES*H] -- survives all three phases
@@ -255,25 +204,11 @@ struct Layout {
         plane = rowsMax * hid;
         mX = tcX * mBlk;
         rowsMaxX = SPLIT ? ch::CeilDiv(mX, 2) : mX;
-        /* dW's K axis is the CLUSTER's (t, row) extent, not one chunk's: the phase-C
-         * GEMM reduces over all rows a cluster owns (its output is row-independent), so
-         * chunked execution still runs ONE K pass per cluster at kW = tcW*mClus. v1.0
-         * (mClus == mBlk) is unchanged by construction. This also keeps every chunked
-         * K above the fractal width (mClus >= 2 whenever chunking is even possible),
-         * which a per-chunk kW = tcW*mBlk could not (tcW*T < C0F corrupted w_grad,
-         * measured 2026-09-05). */
+        /* dW's K axis is the CLUSTER's (t, row) extent, not one chunk's: the phase-C. */
         kW = tcW * mClus;
         kTot = steps * mClus;
 
-        /* ---- phase A -----------------------------------------------------------------------
-         * Per gate: A = dG_t[:, gH:(g+1)H] (a column block of the shared [mBlk, 4H] L1 tile the
-         * AIVs feed back), B = w[I:][:, gH:(g+1)H] read as [N=H, K=H]. Four Mmads accumulate the
-         * four gates into ONE L0C tile, exactly as the torch-side backward already does.
-         * v1.3 K-streaming: the whole-gate [H, H] tile overflows L0B from fp32 H=144 up (NzElems
-         * scales with H^2 against a 64 KB cap; H=128 sits on it exactly). When it does not fit,
-         * W_hh stops being L1-resident entirely and streams from GM per (timestep, gate,
-         * K-chunk) -- the TF-shaped loop, which re-reads W every step by construction. The
-         * resident path is the exact v1.2 code and every shape it served stays on it UNCHANGED. */
+        /* phase A -----------------------------------------------------------------------. */
         recA1 = NzElems(mBlk, n4);
         recC = ch::CeilAlign(mBlk, ch::CUBE_BLOCK) * ch::CeilAlign(hid, ch::CUBE_BLOCK);
         {
@@ -293,24 +228,12 @@ struct Layout {
                     recBOff[g] = l1.TakeT<float>(recB);   // W_hh, gate by gate, RESIDENT
                 }
             } else {
-                /* v1.5 gate: the streamed (v1.3) mode still keeps the WHOLE [mBlk, 4H] dG
-                 * feedback tile in L1, which caps H at ~1792. The moment that tile cannot
-                 * fit L1 alongside a nominal L0B-sized B slot, go straight to the H-slabbed
-                 * mode -- dG crosses through the WS plane, the cube stages [mBlk, recKC2]
-                 * A chunks from there, the output h axis is split into recHS slabs (L0C /
-                 * cUB / vector planes / db all [., recHS]), and W_hh streams as
-                 * [recHS, recKC2] rectangles with hs*kc2 <= the L0B tile cap. */
+                /* v1.5 gate: the streamed (v1.3) mode still keeps the WHOLE [mBlk, 4H] dG. */
                 if (recA1 * sizeof(float) > ch::CAP_L1 - ch::CAP_L0B) {
                     const uint32_t rowsAlign = ch::CeilAlign(mBlk, ch::CUBE_BLOCK);
-                    /* recHS: bounded by L0C (rowsAlign x recHS <= 64K elems) and the UB
-                     * plane budget (11 planes + cUB x2 + db + xtmp + xgat + peep per slab
-                     * column, minus the full-width zbuf row).
+                    /* recHS: bounded by L0C (rowsAlign x recHS <= 64K elems) and the UB.
                      * ⚠⚠ recHS must be a CUBE_BLOCK (16) MULTIPLE and so must every slab
-                     * tail: the AIV-side 2D strided copies state blockLen = ns*esz/32 in
-                     * whole 32-byte blocks, which needs ns % 8 at fp32 and ns % 16 at fp16
-                     * -- hs % 16 covers both dtypes (the Layout is dtype-blind). A bare
-                     * C0F (8) ladder could stop on an 8-mod-16 width and silently
-                     * truncate every fp16 slab copy. */
+                     */
                     uint32_t hsCap = (ch::CAP_L0C / sizeof(float) / rowsAlign / ch::CUBE_BLOCK) *
                                      ch::CUBE_BLOCK;
                     const uint32_t ubCap =
@@ -366,12 +289,7 @@ struct Layout {
                     recBOff[3] = 0;
                     recL1 = l1.cur;
                 } else {
-                /* v1.3 streamed mode: the whole-gate [H, H] tile overflows L0B from fp32
-                 * H=144 up (NzElems scales with H^2 against a 64 KB cap; H=128 sits on it
-                 * exactly), so W_hh stops being L1-resident entirely and streams from GM
-                 * per (timestep, gate, K-chunk) -- the TF-shaped loop, which re-reads W
-                 * every step by construction. recKCIn (debug knob, 0 = auto) forces a
-                 * narrower chunk -- never a wider one -- so the budget stays valid. */
+                /* v1.3 streamed mode: the whole-gate [H, H] tile overflows L0B from fp32. */
                 const uint32_t perBlk = ch::CeilAlign(hid, ch::CUBE_BLOCK) * C0F;
                 uint32_t kcCap = (ch::CAP_L0B / sizeof(float) / perBlk) * C0F;
                 if (kcCap > hid) {
@@ -380,18 +298,9 @@ struct Layout {
                 if (kcCap == 0) {
                     return;        // H past even the narrowest streamed chunk -- refuse
                 }
-                /* ⚠⚠ MEASURED SILICON WEDGE (2026-09-04, B=16384 fp32, mBlk=32): a K-chunk of
-                 * width 64 in the streamed recurrence wedges the cube -- the Mmad/LoadData
-                 * chain at (m=32, k=64) never completes: rtStreamSynchronize times out with
-                 * `aicore timeout`, no trap, all cores flagged by the watchdog. Chunk sets
-                 * {96,64} and {64x4} HANG; {112,32}, {80,80,32}, {88,88} and {56x4,32} all
-                 * PASS (same build, same session, interleaved runs). k=64 itself is fine on
-                 * the resident path at mBlk 2 and 128 -- the wedge is the (m=32, k=64) pair.
-                 * 96 is blacklisted on suspicion (it only ever appeared in a hanging
-                 * sequence and was never isolated); 64 is proven. The ladder walks below any
-                 * blacklisted width, checking BOTH the full chunk and the tail chunk, until
-                 * neither touches the blacklist. Mirror of MmadM's m>=2 floor: an empirical
-                 * silicon floor, not a formula. */
+                /* ⚠⚠ MEASURED SILICON WEDGE (, B=16384 fp32, mBlk=32): a K-chunk of.
+                 * ⚠⚠ MEASURED SILICON WEDGE (, B=16384 fp32, mBlk=32): a K-chunk of
+                 */
                 uint32_t kc = WedgeSafeWidth(kcCap, hid);
                 if (kc == 0) {
                     return;            // blacklist leaves no legal width -- refuse
@@ -416,15 +325,7 @@ struct Layout {
             recL1 = l1.cur;
         }
 
-        /* ---- phase B -----------------------------------------------------------------------
-         * dX[m, i] = sum_n dG[m, n] * w[i, n], with m = (t, r) flattened. B is `w[0:I]` read as
-         * [N=I, K=4H] -- TF's own layout, no transpose materialised. K is blocked BY GATE so the
-         * four B tiles for one i-chunk stay resident across the whole time loop.
-         * v1.4 K-streaming: from fp32 H=1536 up the per-gate [iChunk, H] tile overflows L0B and
-         * the [mX, 4H] A tile overflows L1 (both scale with H). The streamed mode reloads BOTH
-         * sides per (i-chunk, t-chunk, gate, K-chunk) straight from GM -- dG column slices and w
-         * column slices -- so no phase-B tile scales with H at all. The resident path is the
-         * exact v1.2 code and every shape it served stays on it UNCHANGED. */
+        /* phase B -----------------------------------------------------------------------. */
         dxC = ch::CeilAlign(mX, ch::CUBE_BLOCK) * ch::CeilAlign(iChunk, ch::CUBE_BLOCK);
         {
             const uint32_t dxBRes = NzElems(iChunk, hid);      // [N=iChunk, K=H]
@@ -443,11 +344,7 @@ struct Layout {
                     dxBOff[g] = l1.TakeT<float>(dxB);
                 }
             } else {
-                /* Largest C0F-multiple K chunk whose [iChunk, kc] tile fits L0B (rows padded to
-                 * 16, so small iChunk wastes 2x -- that is the floor), AND whose A tile
-                 * [mX, kc] fits L0A and L1 (the A side scales with mX = tcX*mBlk and is the
-                 * binding wall at large mBlk). Wedge-safe by the shared ladder. One B slot,
-                 * reloaded per (i0, g, kc). */
+                /* Largest C0F-multiple K chunk whose [iChunk, kc] tile fits L0B (rows padded to. */
                 const uint32_t iRowA = ch::CeilAlign(iChunk, ch::CUBE_BLOCK);
                 const uint32_t mRowA = ch::CeilAlign(mX, ch::CUBE_BLOCK);
                 uint32_t kcCap = (ch::CAP_L0B / sizeof(float) / (iRowA * C0F)) * C0F;
@@ -483,30 +380,14 @@ struct Layout {
             dxL1 = l1.cur;
         }
 
-        /* ---- phase C -----------------------------------------------------------------------
-         * dW[j, n] = sum over (t, b) of xh[t,b,j] * dG[t,b,n]. A is `x` (or `h_{t-1}`) stored
-         * [K=(t,b), M=j] -- the transposed side -- taken through ch::SplitAFromKM. N is one gate.
+        /* phase C -----------------------------------------------------------------------.
          * ⚠ K here is the FLATTENED (t, b) axis, i.e. the reduction over time happens inside the
-         * cube's K loop; there is no per-timestep accumulator. */
-        /* ⚠⚠ A IS READ FROM A MATERIALISED `xh^T`, NOT FROM `x`. Mmad's A operand must come from an
-         * L1 tile that is the NZ image of [M, K], and both candidate matrices (xh and dG) are
-         * stored [K, ...]. The mirror-image loader that would fix this -- LoadDataWithTranspose
-         * into L0A -- DOES NOT EXIST on this part: it leaves L0A untouched and the Mmad multiplies
-         * the previous launch's tile. Measured, see cube_helper.h. So the AIVs write xh^T once and
-         * the A side is then an ordinary straight load.
-         * v1.4 N-slabbing: from fp32 H=1536 up the per-gate B tile [kW, H] overflows L0B and the
-         * L0C tile [jChunk, H] overflows L0C (both scale with H). The slabbed mode splits the
-         * gate-N axis into dwNS slabs; the handshake round becomes per (j0, g, ns) on BOTH sides
-         * (DwCube drains one slab per round, DwVector consumes one slab per round), and every
-         * phase-C tile is then independent of H. The resident path is the exact v1.2 code. */
+         */
+        /* ⚠⚠ A IS READ FROM A MATERIALISED `xh^T`, NOT FROM `x`.
+         * ⚠⚠ A IS READ FROM A MATERIALISED `xh^T`, NOT FROM `x`. Mmad's A operand must come from an
+         */
         {
-            /* kRow: tile-budget width for phase C's K segments. kW <= 16 (every v1.0
-             * shape) keeps kRow == kW -- bit-identical budgets to the historical corpus.
-             * Larger kW walks the reduction in kRow=16-wide segments: an Mmad K above
-             * CUBE_BLOCK traps on 950PR (measured: mClus=19 slab case, single kNow=19
-             * round -> AICORE trap, while 16/9-wide segments on the same shapes run
-             * exact, 2026-09-05). The greedy split in DwCube keeps every segment at or
-             * above C0F so no sub-fractal tail is ever stranded. */
+            /* kRow: tile-budget width for phase C's K segments. */
             kRow = (kW > ch::CUBE_BLOCK) ? ch::CUBE_BLOCK : kW;
             const uint32_t dwB2Res = TransElems(kRow, hid);
             const uint32_t dwCRes = ch::CeilAlign(jChunk, ch::CUBE_BLOCK) *
@@ -568,13 +449,9 @@ struct Layout {
             }
         }
 
-        /* ---- UB ----------------------------------------------------------------------------
+        /* UB ----------------------------------------------------------------------------.
          * ⚠⚠ VECOUT AND VECCALC ARE THE SAME PHYSICAL BUFFER. A `LocalTensor<float>(VECOUT, 0, n)`
-         * and a `LocalTensor<float>(VECCALC, 0, n)` are the SAME BYTES -- the two positions say what
-         * a tensor is FOR, not where it lives. So the Fixpipe drain destination has to be allocated
-         * out of this one bump like everything else. It was not, and phase A's drain (at 0) then sat
-         * on top of the bias accumulator (also at 0): every step overwrote db with dh, and `b_grad`
-         * came back wrong while every other output was exact. */
+         */
         ch::Bump ub;
         /* v1.5: in slab mode every phase-A UB region is [., recHS]-sized; nothing on the
          * AIV side scales with H any more (the full-H WS planes carry the state). */
@@ -582,11 +459,7 @@ struct Layout {
         /* v1.5: the slab drain is DOUBLE-BUFFERED ([2][rowsMax, recHS]) -- the cube may be
          * one slab ahead of the AIV consumption without a back-pressure round. */
         recCub = ub.TakeT<float>(rowsMax * paW * (recSlab ? 2 : 1));
-        /* v1.5.2 split-K sizing: grows the region by (recSplit-1) more units. The split
-         * turns the recurrence GEMM's single sequential-K L0C chain into S segment chains
-         * drained separately (the AIV tree-adds them), cutting the rounding depth that
-         * dominated dx/dh_prev noise on small shapes (measured 2026-09-08, f_062/f_183).
-         * Slab mode keeps the v1.5 banking untouched. */
+        /* v1.5.2 split-K sizing: grows the region by (recSplit-1) more units. */
         recSplit = 1;
         if (!recSlab) {
             uint32_t cap = 16;   // v1.5.2: fine flat-K segments for both resident and streamed
@@ -603,11 +476,7 @@ struct Layout {
             uint32_t slackElems =
                 (ch::CAP_UB > usedBytes) ? ((ch::CAP_UB - usedBytes) / (uint32_t)sizeof(float)) : 0;
             while (cap > 1 && (cap - 1) * unit > slackElems) { cap /= 2; }
-            /* v1.5.2 fix: the segment walk uses segW = CeilAlign(CeilDiv(kTot, cap), C0F),
-             * whose ACTUAL segment count is ceil(kTot / segW) -- smaller than cap whenever
-             * the alignment rounds up (measured: kTot=516/cap=16 -> segW=40 -> 13 segments,
-             * and the AIV folded all 16, summing 3 never-written UB regions -- o2 off by
-             * garbage). Store the ACTUAL count so cube and AIV agree by construction. */
+            /* v1.5.2 fix: the segment walk uses segW = CeilAlign(CeilDiv(kTot, cap), C0F),. */
             if (cap > 1) {
                 const uint32_t segW = ch::CeilAlign(ch::CeilDiv(kTot, cap), C0F);
                 recSplit = ch::CeilDiv(kTot, segW);
@@ -618,7 +487,7 @@ struct Layout {
                 /* Advance the bump ONLY -- recCub must keep the REGION START. Assigning
                  * the extension TakeT's return shifted the whole tensor one unit late and
                  * the last segment's drain landed past the region into dbAcc (measured
-                 * 2026-09-08: f_062 db's i/f/c slots clobbered, o slot exact). */
+                 *: f_062 db's i/f/c slots clobbered, o slot exact). */
                 (void)ub.TakeT<float>(unit * (recSplit - 1));
             }
         }
@@ -702,7 +571,6 @@ struct BlockLstmGradTilingData {
     uint32_t hiddenSize;   // H (REAL)
     uint32_t padI;         // I rounded up to the dtype's C0 -- every on-chip extent's unit
     uint32_t padH;         // H rounded up to the dtype's C0
-    uint32_t isFp16;       // 1 = fp16 operands, 0 = fp32: the kernel entry's template selector
     uint32_t timeStep;     // T
     uint32_t seqLenMax;    // <= T
 
@@ -740,12 +608,7 @@ struct BlockLstmGradTilingData {
     uint64_t offHpG;       // [B, padH]       h_prev_grad padded staging
     uint64_t offWRed;      // [padI+padH, 4*padH] reduced w_grad padded staging
 
-    // ---- v1.1 wave tiling (mirror of the forward's): decouples B/I/H from whole-
-    // operand on-chip residency. 0/identity means "v1.0 loops" and the entry
-    // dispatches to the original phases. See block_lstm_tiling.h for the full
-    // rationale; the grad phases that consume these fields are the RecCube/RecVector
-    // row-chunking (tiledB) and the dX/dW A-tile K-streaming (tiledA fields are
-    // reserved for the dX wave; the dW phase tiles K by tChunkW already). */
+    /* // ---- v1.1 wave tiling (mirror of the forward's): decouples B/I/H from whole-. */
     uint32_t tiledA;       // 1 = dX phase runs the wave path (M waves x K stream)
     uint32_t mWaveA;       // dX: batch rows per wave (one timestep per wave)
     uint32_t kTileA;       // dX: K block width (c0-mult; tail block exact-k)

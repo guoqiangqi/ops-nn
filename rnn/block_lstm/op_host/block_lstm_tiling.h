@@ -60,6 +60,37 @@ CH_BOTH uint32_t CeilAlign(uint32_t a, uint32_t b) { return CeilDiv(a, b) * b; }
 template <typename T>
 CH_BOTH constexpr uint32_t C0() { return C0_BYTES / sizeof(T); }
 
+
+/* Bump -- runtime layout of one on-chip buffer.
+ * ⚠ Every allocation is rounded up to 32 BYTES. The DataCopy family expresses lengths and strides
+ */
+struct Bump {
+    uint32_t cur;
+
+    CH_BOTH explicit Bump(uint32_t base = 0) : cur(base) {}
+    CH_BOTH uint32_t Take(uint32_t bytes)
+    {
+        uint32_t o = cur;
+        cur += CeilAlign(bytes, C0_BYTES);
+        return o;
+    }
+    // convenience: `elems` of T
+    template <typename T>
+    CH_BOTH uint32_t TakeT(uint32_t elems)
+    {
+        return Take(elems * sizeof(T));
+    }
+};
+
+}   // namespace ch
+#endif  // CH_NAMESPACE_DEFINED
+
+/* Unguarded ch reopen, on purpose: these moved out of the CH_NAMESPACE_DEFINED
+ * block above because block_lstm_grad's tiling header defines its own guarded
+ * (duplicate) `ch` and reaches this file afterwards -- a guarded definition here
+ * would be skipped in that TU and the layouts below would not compile. An
+ * unguarded reopen is additive under every include order. */
+namespace ch {
 /* Elements in a bias-table row of n columns: BT rows are float and burst-aligned to BT_ALIGN. */
 CH_BOTH uint32_t BtElems(uint32_t n)
 {
@@ -99,30 +130,7 @@ CH_BOTH NzLayout MakeNzLayout(uint32_t r, uint32_t c, uint32_t c0In, uint32_t pa
     l.rowsAligned = CeilAlign(parentRows, CUBE_BLOCK);
     return l;
 }
-
-/* Bump -- runtime layout of one on-chip buffer.
- * ⚠ Every allocation is rounded up to 32 BYTES. The DataCopy family expresses lengths and strides
- */
-struct Bump {
-    uint32_t cur;
-
-    CH_BOTH explicit Bump(uint32_t base = 0) : cur(base) {}
-    CH_BOTH uint32_t Take(uint32_t bytes)
-    {
-        uint32_t o = cur;
-        cur += CeilAlign(bytes, C0_BYTES);
-        return o;
-    }
-    // convenience: `elems` of T
-    template <typename T>
-    CH_BOTH uint32_t TakeT(uint32_t elems)
-    {
-        return Take(elems * sizeof(T));
-    }
-};
-
 }   // namespace ch
-#endif  // CH_NAMESPACE_DEFINED
 
 /* fwd_layout.h -- the persistent FORWARD kernel's on-chip layout, and the row split that feeds it.
  * ⚠ The `fits` decision must read THIS layout, never a re-derivation of it. Two copies of a
