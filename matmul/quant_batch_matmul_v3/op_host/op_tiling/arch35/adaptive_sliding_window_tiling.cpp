@@ -12,10 +12,11 @@
  * \file adaptive_sliding_window_tiling.cpp
  * \brief
  */
+#include "adaptive_sliding_window_tiling.h"
+
 #include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "log/log.h"
 #include "error_util.h"
-#include "adaptive_sliding_window_tiling.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v3_apt_tiling_key.h"
 #include "base_block_calculator.h"
@@ -281,6 +282,15 @@ ge::graphStatus AdaptiveSlidingWindowTiling::PostTiling()
         return ge::GRAPH_FAILED;
     }
     context_->SetBlockDim(basicTiling_.usedCoreNum);
+    // IsCapable may replace the internal INT4 dtypes with INT8; the input descriptors retain the original dtypes.
+    const auto x1Dtype = context_->GetInputDesc(GetX1Idx())->GetDataType();
+    const auto x2Dtype = context_->GetInputDesc(GetX2Idx())->GetDataType();
+    if (x1Dtype == ge::DT_INT4 && x2Dtype == ge::DT_INT4 && !compileInfo_.supportMmadS8S4) {
+        // A4W4I uses SyncAll<false> between AIV preprocessing and matmul; all cores must start together.
+        OP_TILING_CHECK(context_->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to set batch scheduling for A4W4I."),
+                        return ge::GRAPH_FAILED);
+    }
     context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
     size_t* workspaces = context_->GetWorkspaceSizes(1); // Set workspace size.
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);

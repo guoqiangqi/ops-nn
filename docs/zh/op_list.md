@@ -805,7 +805,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>在SwiGlu激活函数后执行分组低比特量化，实现输入x的SwigluGroupQuant计算，支持FP8和FP4量化输出。</td>
+    <td>在SwiGlu激活函数后执行分组低比特量化，实现输入x的SwigluGroupQuant计算，支持FP8量化输出。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -917,6 +917,16 @@
     <td>√</td>
     <td>AI Core</td>
     <td>清除NPU浮点溢出状态寄存器，输出固定8个float32零值。</td>
+  </tr>
+  <tr>
+    <td>control</td>
+    <td><a href="../../control/update_tensor_desc/README.md">update_tensor_desc</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>更新输出Tensor的描述信息（tensor_desc）：将目标维度个数及各维大小写入128×int64描述缓冲区的固定槽位，其余槽位保留原值，用于动态shape场景下的TensorDesc更新。</td>
   </tr>
   <tr>
     <td>conv</td>
@@ -4827,6 +4837,16 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>对输入特征图执行位置敏感RoI平均池化，适用于R-FCN等目标检测网络。</td>
+  </tr>
+  <tr>
+    <td>pooling</td>
+    <td><a href="../../pooling/psroi_pooling_grad_v2_d/README.md">psroi_pooling_grad_v2_d</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>将PS ROI Pooling的上游梯度按位置敏感通道映射和bin面积散射回输入特征图空间。</td>
   </tr>
   <tr>
     <td>pooling</td>

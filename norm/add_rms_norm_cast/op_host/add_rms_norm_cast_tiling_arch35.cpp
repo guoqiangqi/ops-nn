@@ -81,7 +81,7 @@ bool AddRmsNormCastRegbaseTiling::CheckInputShapeDim()
     const gert::StorageShape* x1Shape = context_->GetInputShape(X1_INDEX);
     const gert::StorageShape* x2Shape = context_->GetInputShape(X2_INDEX);
 
-    // Not support zero shape.
+    // Check rank and negative dimensions.
     size_t x1DimNum = x1Shape->GetStorageShape().GetDimNum();
     size_t x2DimNum = x2Shape->GetStorageShape().GetDimNum();
     OP_CHECK_IF(
