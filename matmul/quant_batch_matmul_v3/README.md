@@ -192,3 +192,16 @@
 - 输出为 BF16 `[4096, 4096]`。CPU 从实际 FP8 数据及分组 scale 计算参考结果，逐项检查全部输出，容差为 `abs(reference) / 256 + 1e-6`，并拒绝非有限值。成功打印最大绝对误差及 `PASS`，失败返回非零状态；全量 CPU 校验开销为 `O(M*N*K)`，不应计入 NPU 性能耗时。
 
 编译与运行请参考[编译与运行样例](../../docs/zh/context/compile_and_run_sample.md)，将示例源文件替换为上述文件。
+
+### Arch35 MXFP8 WeightNZ 示例
+
+下面两个独立示例均使用 M=4096、N=4096、K=128，保持上述 ND 示例的随机输入、scale、转置属性和 BF16 全量 CPU 校验规则。x1 为 ND，x2 从 ND `[4096, 128]` 经 `aclnnNpuFormatCast` 转换为 NZ 后接入 `aclnnQuantMatmulWeightNz`，NZ 内存按接口返回的物理 shape 分配。
+
+| 示例 | 执行方式 |
+| --- | --- |
+| [test_aclnn_quant_matmul_weight_nz_mxfp8.cpp](examples/arch35/test_aclnn_quant_matmul_weight_nz_mxfp8.cpp) | ACLNN 两段式接口，直接执行 WeightNZ。 |
+| [test_aclgraph_quant_matmul_weight_nz_mxfp8.cpp](examples/arch35/test_aclgraph_quant_matmul_weight_nz_mxfp8.cpp) | ACL Graph 捕获一次 WeightNZ 计算，回放 3 次，然后校验最后一次输出。 |
+
+ACL Graph 示例要求 CANN 提供 `aclmdlRICaptureBegin`、`aclmdlRICaptureEnd`、`aclmdlRIExecuteAsync` 和 `aclmdlRIDestroy` 接口。参考[捕获接口说明](https://www.hiascend.com/doc_center/source/zh/CANNCommunityEdition/920beta2/API/runtimeapi/aclcppdevg_03_1782.html)。权重格式转换、数据拷贝、workspace 查询及分配均在捕获前完成；每次回放前清空输出，回放后同步，模型在张量及 workspace 释放前销毁。
+
+两个文件分别作为独立可执行程序编译，编译流程同上。CPU 校验及权重格式转换不应计入矩阵乘性能耗时。
