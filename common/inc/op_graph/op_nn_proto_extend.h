@@ -2522,6 +2522,26 @@ currently supported.
     .ATTR(ceil_mode, Bool, false)
     .OP_END_FACTORY_REG(MaxPoolWithArgmaxV2)
 
+#ifndef OPS_PROTO_DEF_SCATTERNONALIASINGADD
+#define OPS_PROTO_DEF_SCATTERNONALIASINGADD
+    /**
+     *@brief Scatter non-aliasing add: copy x to y, then scatter-add updates into y at positions specified by indices.
+     *@par Inputs:
+     *Three inputs, including:
+     * @li x: A ND Tensor. Must be one of the following types: float32, float16, int32.
+     * @li indices: A ND Tensor. Must be one of the following types: int32, int64.
+     * @li updates: A ND Tensor. Must be one of the following types: float32, float16, int32.
+     *@par Outputs:
+     *y: A ND Tensor. Must be one of the following types: float32, float16, int32.
+     */
+    REG_OP(ScatterNonAliasingAdd)
+    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))
+    .INPUT(indices, TensorType::IndexNumberType())
+    .INPUT(updates, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))
+    .OP_END_FACTORY_REG(ScatterNonAliasingAdd)
+#endif
+
     /**
     * @brief Performs the backpropagation of MaxPoolWithArgmaxV2.
 
