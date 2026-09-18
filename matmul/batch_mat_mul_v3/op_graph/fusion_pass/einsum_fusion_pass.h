@@ -106,6 +106,9 @@ private:
     ge::fusion::GraphUniqPtr SplitDynamicFuzzScene(const std::string& equation,
                                                    const std::vector<ge::fusion::SubgraphInput>& subgraphInputs,
                                                    const ge::GNode& matchedNode);
+    ge::GNode ResolveLastOutputNode();
+    bool CreateDynamicInputHolders(ge::es::EsGraphBuilder& builder,
+                                   const std::vector<ge::fusion::SubgraphInput>& subgraphInputs);
 
     // MeetRequirements helpers (split from the original oversized function)
     bool CheckEquationFormat(const ge::GNode& matchedNode, std::string& equation,
@@ -121,6 +124,8 @@ private:
     ge::Status PrepareDynamicLabels(const std::string& equation, const ge::GNode& matchedNode, size_t numOps,
                                     std::vector<std::vector<uint8_t>>& opLabels, int64_t& ellNumDim, int64_t& permIndex,
                                     int64_t& outNumDim, std::vector<int64_t>& dimCounts);
+    ge::Status ReduceAndSumPairForDynamic(const ge::GNode& matchedNode, int64_t permIndex, int64_t outNumDim,
+                                          std::vector<int64_t>& dimCounts, std::vector<int64_t>& sumDims);
     ge::Status ExecuteDynamicFuzz(const ge::GNode& matchedNode, size_t numOps, int64_t permIndex, int64_t outNumDim,
                                   std::vector<int64_t>& dimCounts);
 
@@ -153,6 +158,9 @@ private:
     ge::Status ReduceInput(const std::vector<std::string>& inEquations, const ge::GNode& matchedNode);
     ge::Status ReshapeInput(const std::vector<std::string>& inEquations, const std::string& outEquation,
                             const ge::GNode& matchedNode);
+    void AppendMergedInputDims(std::vector<int64_t>& newDims, const DimensionType2LabelInfo& inputLabelInfo,
+                               const std::vector<EinsumDimensionType>& checkOrders,
+                               const std::vector<int64_t>& oriDims) const;
     ge::Status DoBatchMatmul(const std::vector<std::string>& inEquations, const ge::GNode& matchedNode);
     ge::Status ReshapeOutput(const ge::GNode& matchedNode, std::string& curOutEquation,
                              const std::vector<std::string>& inEquations);
@@ -161,6 +169,8 @@ private:
                                std::string& curOutEquation);
     void CalcBatchMatmulOutput(size_t inputNum, const ge::GNode& matchedNode, bool& needReshape,
                                std::string& bmmOutEquation, std::vector<int64_t>& bmmDims) const;
+    void CollectFreeLabelsAndDims(size_t inputNum, const ge::GNode& matchedNode, bool& needReshape,
+                                  std::string& outFreeLabels, std::vector<int64_t>& outFreeDim) const;
 
     // Dynamic decomposition steps
     ge::Status InputLabelProcess(const std::string& lhs, size_t numOps, bool& ellInInput,
@@ -193,6 +203,9 @@ private:
     DimClassification ClassifySumproductDims(const std::shared_ptr<ge::TensorDesc>& leftDesc,
                                              const std::shared_ptr<ge::TensorDesc>& rightDesc,
                                              const std::vector<int64_t>& sumDims);
+    void BuildSumproductPermutations(const DimClassification& cls, const std::vector<int64_t>& sumDims,
+                                     int64_t outNumDim, std::vector<int>& lpermutation, std::vector<int>& rpermutation,
+                                     std::vector<int>& opermutation) const;
     ge::Status BuildSumproductBmm(const ge::GNode& matchedNode, const DimClassification& cls,
                                   const std::vector<int64_t>& sumDims, int64_t outNumDim,
                                   std::shared_ptr<ge::TensorDesc>& rightDesc);
@@ -209,6 +222,7 @@ private:
                               const std::vector<int64_t>& unsqueezeDim, int32_t idx);
     ge::Status PermuteReshapeInput(const ge::GNode& matchedNode, const std::vector<int>& permuteDim,
                                    const std::vector<int64_t>& reshapeDim, const std::vector<size_t>& size, size_t idx);
+    ge::Status FinalizePermuteReshape(const ge::GNode& matchedNode, const std::vector<int64_t>& reshapeDim, size_t idx);
     ge::Status BatchMatmul(const ge::GNode& matchedNode);
     ge::Status ReshapePermuteInput(const ge::GNode& matchedNode, std::shared_ptr<ge::OpDesc>& gatherShapesDesc,
                                    const std::vector<int>& opermuteDim, const std::vector<int64_t>& outDim,
