@@ -30,9 +30,9 @@
 - 计算流程：
 
   1. 将`x`的最后一维均分为`A`、`B`两部分，计算`y_origin = silu(A) * B`。
-  2. 当`weight`非空时，对`y_origin`逐token乘以`weight`。
-  3. 按`quant_mode`对`y_origin`量化，输出`y`和`y_scale`。
-  4. 当`output_origin=True`时，额外返回量化前的`y_origin`；否则返回shape为`[0]`的占位Tensor。
+  2. 当`weight`非空时，对`y_origin`逐token乘以`weight`，得到待量化结果。
+  3. 按`quant_mode`对待量化结果量化，输出`y`和`y_scale`。
+  4. 当`output_origin=True`时，额外返回不含`weight`的`y_origin`（即`silu(A) * B`）；否则返回shape为`[0]`的占位Tensor。
 
 ## 函数原型
 
@@ -58,7 +58,7 @@ cann_ops_nn.swiglu_group_quant(
 | 参数名 | 参数类型 | 可选/必选 | 描述 | 数据类型 | 维度(shape) |
 | --- | --- | --- | --- | --- | --- |
 | `x` | Tensor | 必选 | SwiGLU输入，最后一维会被均分为两部分。 | `torch.float16`、`torch.bfloat16`（quant_mode为2/3时额外支持`torch.float32`） | 2-8维（quant_mode为1时为2-7维） |
-| `weight` | Tensor | 可选 | 逐token权重，非空时乘到量化前结果上。 | `torch.float32` | 1-8维，元素个数等于 `x` 除最后一维外的元素个数 |
+| `weight` | Tensor | 可选 | 逐token权重，非空时乘到待量化结果上。 | `torch.float32` | 1-8维，元素个数等于 `x` 除最后一维外的元素个数 |
 | `group_index` | Tensor | 可选 | count模式分组token数。 | `torch.int64` | 1维 |
 | `scale` | Tensor | 可选 | HiFloat8静态量化使用的scale，仅quant mode为2时使用。 | `torch.float32` | 1维 |
 | `dst_type` | int | 可选 | 目标量化类型的torch dtype编码，默认`291`。 | - | - |
@@ -96,7 +96,7 @@ cann_ops_nn.swiglu_group_quant(
 | --- | --- | --- | --- | --- |
 | `y` | Tensor | 量化输出。 | 参见`quant_mode 与 dst_type` | `x.shape[:-1] + [D/2]` |
 | `y_scale` | Tensor | 量化scale输出。 | 参见`quant_mode 与 dst_type` | `quant_mode=0`为`x.shape[:-1] + [ceil((D/2)/128)]`；`quant_mode=1`为`x.shape[:-1] + [ceil(ceil((D/2)/32)/2), 2]`；`quant_mode=2`为`[0]`；`quant_mode=3`为`group_index.shape`或`[1]` |
-| `y_origin` | Tensor | 量化前SwiGLU结果或占位Tensor。 | 与`x`相同 | `output_origin=True`时为`x.shape[:-1] + [D/2]`，否则为`[0]` |
+| `y_origin` | Tensor | 不含`weight`的SwiGLU结果（`silu(A) * B`）或占位Tensor。 | 与`x`相同 | `output_origin=True`时为`x.shape[:-1] + [D/2]`，否则为`[0]` |
 
 其中 `D = x.shape[-1]`。
 

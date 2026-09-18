@@ -475,7 +475,7 @@ $$
     <tr>
       <td>output_origin</td>
       <td>属性</td>
-      <td>是否输出量化前的SwiGLU结果。true表示支持输出原始激活值yOrigin，false表示不支持输出原始激活值yOrigin。quantMode为0或1时支持false。quantMode为2或3时true/false都支持。</td>
+      <td>是否输出量化前的SwiGLU结果（yOrigin不含weight）。true表示支持输出原始激活值yOrigin，false表示不支持输出原始激活值yOrigin。quantMode为0或1时支持false。quantMode为2或3时true/false都支持。</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
@@ -496,7 +496,7 @@ $$
     <tr>
       <td>y_origin</td>
       <td>输出</td>
-      <td>量化前的SwiGLU结果。shape为[...,D/2]。数据类型需与x一致。不支持空指针。quantMode为0或1时支持空Tensor；quantMode为2或3不支持空Tensor。</td>
+      <td>量化前的SwiGLU结果，不含weight。shape为[...,D/2]。数据类型需与x一致。不支持空指针。quantMode为0或1时支持空Tensor；quantMode为2或3不支持空Tensor。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>

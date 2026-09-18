@@ -555,7 +555,7 @@ aclnnStatus aclnnSwigluGroupQuant(
     <tr>
       <td>outputOrigin（bool）</td>
       <td>输入</td>
-      <td>是否输出量化前的SwiGLU结果。</td>
+      <td>是否输出量化前的SwiGLU结果（yOrigin不含weight）。</td>
       <td><ul><li>true表示支持输出原始激活值yOrigin，false表示不支持输出原始激活值yOrigin。</li><li>quantMode为0或1时支持false。</li><li>quantMode为2或3时true/false都支持。</li></ul></td>
       <td>-</td>
       <td>-</td>
@@ -585,7 +585,7 @@ aclnnStatus aclnnSwigluGroupQuant(
     <tr>
       <td>yOriginOut（aclTensor*）</td>
       <td>输出</td>
-      <td>量化前的SwiGLU结果。</td>
+      <td>量化前的SwiGLU结果，不含weight。</td>
       <td><ul><li>shape为[...,D/2]。</li><li>数据类型需与x一致。</li><li>不支持空指针。</li><li>quantMode为0或1时支持空Tensor；quantMode为2或3不支持空Tensor。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
