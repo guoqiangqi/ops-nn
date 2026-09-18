@@ -1597,6 +1597,13 @@ currently supported.
     .ATTR(out_idx, Type, DT_INT64)
     .OP_END_FACTORY_REG(UniqueWithCountsAndSorting)
 
+#ifndef OPS_PROTO_DEF_NPUALLOCFLOATSTATUS
+#define OPS_PROTO_DEF_NPUALLOCFLOATSTATUS
+        REG_OP(NPUAllocFloatStatus)
+    .OUTPUT(data, TensorType({DT_FLOAT}))
+    .OP_END_FACTORY_REG(NPUAllocFloatStatus)
+#endif
+
 /**
 *@brief Creates a tensor with the given "shape" and "dtype". \n
 
