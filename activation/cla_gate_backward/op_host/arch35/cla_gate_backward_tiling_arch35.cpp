@@ -55,29 +55,6 @@ int64_t ClaGateBackwardTiling::ReduceTmpAllocBytes(int64_t rows, int64_t headDim
     return AlignUp(MaxI(ReduceTmpBytes(rows, headDim), MIN_REDUCE_TMP_BYTES), MIN_REDUCE_TMP_BYTES);
 }
 
-int64_t ClaGateBackwardTiling::ZHalfBytes(int64_t batch) { return AlignUp(batch, VEC_LANES_FP32) * DTYPE_BYTES; }
-
-int64_t ClaGateBackwardTiling::Fp32BatchBytes(int64_t batch)
-{
-    return AlignUp(batch, VEC_LANES_FP32) * static_cast<int64_t>(sizeof(float));
-}
-
-int64_t ClaGateBackwardTiling::TndUbBytes(int64_t batch, int64_t headDim)
-{
-    const int64_t tndElems = batch * headDim;
-    return TND_B16_BUF_NUM * tndElems * DTYPE_BYTES + TND_FP32_BUF_NUM * tndElems * static_cast<int64_t>(sizeof(float));
-}
-
-int64_t ClaGateBackwardTiling::LogitsUbBytes(int64_t batch)
-{
-    return SCALAR_B16_BUF_NUM * ZHalfBytes(batch) + SCALAR_FP32_BUF_NUM * Fp32BatchBytes(batch);
-}
-
-int64_t ClaGateBackwardTiling::UbBytes(int64_t batch, int64_t headDim)
-{
-    return TndUbBytes(batch, headDim) + LogitsUbBytes(batch) + ReduceTmpAllocBytes(batch, headDim);
-}
-
 ge::graphStatus ClaGateBackwardTiling::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
@@ -242,22 +219,18 @@ ge::graphStatus ClaGateBackwardTiling::SplitInterCore()
 ge::graphStatus ClaGateBackwardTiling::SolveBatch()
 {
     const int64_t ubBudget = params_.ubSize;
-    int64_t batch = ubBudget / (BATCH_INIT_TND_COEF * params_.headDim + BATCH_INIT_SCALAR_COEF);
-    if (batch > params_.coreHeadsMax) {
-        batch = params_.coreHeadsMax;
-    }
-    if (batch < 1) {
-        batch = 1;
-    }
+    // batch 系数（忽略Reduce临时空间和对齐多余空间）
+    const int64_t perBatch = BATCH_INIT_TND_COEF * params_.headDim + BATCH_INIT_SCALAR_COEF;
 
-    int64_t space = UbBytes(batch, params_.headDim);
-    while (space > ubBudget && batch > 0) {
-        --batch;
-        space = UbBytes(batch, params_.headDim);
-    }
-    if (batch <= 0) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "batch", std::to_string(batch).c_str(),
-                                              "batch must be > 0");
+    // batch 最大值
+    int64_t batch = std::min<int64_t>(ubBudget / perBatch, params_.coreHeadsMax);
+    const int64_t alignOverhead = BATCH_INIT_SCALAR_COEF * (AlignUp(batch, VEC_LANES_FP32) - batch); // 对齐用的多余空间
+    const int64_t tmpOverhead = ReduceTmpAllocBytes(batch, params_.headDim); // Reduce临时空间
+    batch = std::min<int64_t>((ubBudget - alignOverhead - tmpOverhead) / perBatch, params_.coreHeadsMax);
+
+    if (batch < 1) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "ubSize", std::to_string(ubBudget).c_str(),
+                                              "UB is too small to hold one batch");
         return ge::GRAPH_FAILED;
     }
 

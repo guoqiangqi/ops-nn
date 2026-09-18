@@ -75,11 +75,6 @@ private:
     static int64_t CeilDiv(int64_t a, int64_t b);
     static int64_t ReduceTmpBytes(int64_t rows, int64_t headDim);
     static int64_t ReduceTmpAllocBytes(int64_t rows, int64_t headDim);
-    static int64_t ZHalfBytes(int64_t batch);
-    static int64_t Fp32BatchBytes(int64_t batch);
-    static int64_t TndUbBytes(int64_t batch, int64_t headDim);
-    static int64_t LogitsUbBytes(int64_t batch);
-    static int64_t UbBytes(int64_t batch, int64_t headDim);
 
 private:
     static constexpr int64_t INPUT_GRAD_MERGED = 0;
@@ -108,7 +103,7 @@ private:
     // UB 预算系数：
     //   TND 区：10 个 b16 buffer（inQueGradMerge 2 + inQueO 4 + outQueGradO 4）
     //           + 2 个 fp32 buffer（gradMergeFp32 + outFp32）；
-    //   标量区：4 个 b16 buffer（inQueZ/outQueGradZ 各 2 半段）
+    //   TN 区：4 个 b16 buffer（inQueZ/outQueGradZ 各 2 半段）
     //           + 4 个 fp32 buffer（sigmoidG/L、reduceG/L）。
     static constexpr int64_t TND_B16_BUF_NUM = 10;
     static constexpr int64_t TND_FP32_BUF_NUM = 2;
