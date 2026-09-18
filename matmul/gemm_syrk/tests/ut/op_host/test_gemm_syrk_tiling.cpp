@@ -15,7 +15,7 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "register/op_impl_registry.h"
-#include "kernel_run_context_faker.h"
+#include "kernel_run_context_facker.h"
 #include "../../../op_host/op_tiling/arch35/gemm_syrk_compile_info.h"
 #include "../../../op_kernel/arch35/gemm_syrk_tiling_data.h"
 #include "../../../op_kernel/arch35/gemm_syrk_tiling_key.h"
@@ -23,6 +23,8 @@
 #include "test_cube_util.h"
 
 using namespace std;
+using ge::DT_BF16;
+using ge::DT_FLOAT16;
 
 namespace {
 
@@ -43,6 +45,7 @@ struct GemmSyrkTilingTestParam {
     uint32_t expect_n{0};
     uint32_t expect_k{0};
     uint32_t expect_batch{1};
+    uint32_t expect_base_block{0}; // 0: do not check
     ge::graphStatus expect_status{ge::GRAPH_SUCCESS};
 };
 
@@ -94,7 +97,11 @@ void TestOneParamCase(const GemmSyrkTilingTestParam& param)
                                                                                             intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
     EXPECT_GT(compile_info.aicNum, 0UL);
-    EXPECT_EQ(compile_info.aivNum, compile_info.aicNum * 2UL);
+    if (param.expect_status == ge::GRAPH_SUCCESS) {
+        // The 1:2 MIX invariant only holds for the capable platform; the
+        // bad-ratio negative case deliberately violates it.
+        EXPECT_EQ(compile_info.aivNum, compile_info.aicNum * 2UL);
+    }
 
     auto tiling_data = gert::TilingData::CreateCap(2048);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -147,6 +154,9 @@ void TestOneParamCase(const GemmSyrkTilingTestParam& param)
     auto raw_tiling_data = tiling_context->GetRawTilingData();
     ASSERT_GE(raw_tiling_data->GetDataSize(), sizeof(GemmSyrkTilingData));
     const auto* syrkTilingData = reinterpret_cast<const GemmSyrkTilingData*>(raw_tiling_data->GetData());
+    cout << "===== " << param.case_name << " tiling detail: baseBlock " << syrkTilingData->baseBlock << ", baseK "
+         << syrkTilingData->baseK << ", kL1 " << syrkTilingData->kL1 << ", usedCoreNum "
+         << syrkTilingData->usedCoreNum << std::endl;
     EXPECT_EQ(syrkTilingData->m, param.expect_m);
     EXPECT_EQ(syrkTilingData->n, param.expect_n);
     EXPECT_EQ(syrkTilingData->k, param.expect_k);
@@ -155,10 +165,14 @@ void TestOneParamCase(const GemmSyrkTilingTestParam& param)
     EXPECT_FLOAT_EQ(syrkTilingData->beta, param.beta);
 
     // Symmetric square contract: one 16-aligned block (baseM == baseN ==
-    // mL1 == nL1), bounded by floor16(sqrt(L0C/16)) = 128 on Ascend 950.
+    // mL1 == nL1), bounded by floor16(sqrt(L0C/2/4)) = 176 on Ascend 950
+    // (single L0C half-slot accumulator).
     ASSERT_GT(syrkTilingData->baseBlock, 0U);
     EXPECT_EQ(syrkTilingData->baseBlock % 16U, 0U);
-    EXPECT_LE(syrkTilingData->baseBlock, 128U);
+    EXPECT_LE(syrkTilingData->baseBlock, 176U);
+    if (param.expect_base_block != 0U) {
+        EXPECT_EQ(syrkTilingData->baseBlock, param.expect_base_block) << param.case_name;
+    }
     EXPECT_GT(syrkTilingData->baseK, 0U);
     EXPECT_EQ(syrkTilingData->baseK % 16U, 0U);
     EXPECT_GE(syrkTilingData->kL1, syrkTilingData->baseK);
@@ -281,6 +295,99 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      64,
      2,
      ge::GRAPH_SUCCESS},
+    // Skinny tall-k: m=40 < one 48 block, k=63300. The syrk traffic-optimal
+    // layout is the single diagonal slot (nB == 1, every a row fetched once);
+    // the wave cap must not split it into a 2x2 grid (2x GM->L1 traffic plus
+    // thin 8-row tail fetches).
+    {"GemmSyrk_950_skinny_40_63300",
+     kAscend950CompileInfo,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     DT_FLOAT16,
+     DT_FLOAT16,
+     {40, 63300},
+     {40, 40},
+     1.0F,
+     1.0F,
+     false,
+     "full",
+     40,
+     40,
+     63300,
+     1,
+     ge::GRAPH_SUCCESS},
+    // Perf regression shapes from the on-board sweep (see stc HANDOFF):
+    // block sizing must stay wave-adaptive for these mid/large m.
+    {"GemmSyrk_950_perf_512_4096",
+     kAscend950CompileInfo,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     DT_FLOAT16,
+     DT_FLOAT16,
+     {512, 4096},
+     {512, 512},
+     1.0F,
+     1.0F,
+     false,
+     "full",
+     512,
+     512,
+     4096,
+     1,
+     80,
+     ge::GRAPH_SUCCESS},
+    {"GemmSyrk_950_perf_768_8192",
+     kAscend950CompileInfo,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     DT_FLOAT16,
+     DT_FLOAT16,
+     {768, 8192},
+     {768, 768},
+     1.0F,
+     1.0F,
+     false,
+     "full",
+     768,
+     768,
+     8192,
+     1,
+     ge::GRAPH_SUCCESS},
+    {"GemmSyrk_950_perf_1024_16384",
+     kAscend950CompileInfo,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     DT_FLOAT16,
+     DT_FLOAT16,
+     {1024, 16384},
+     {1024, 1024},
+     1.0F,
+     1.0F,
+     false,
+     "full",
+     1024,
+     1024,
+     16384,
+     1,
+     ge::GRAPH_SUCCESS},
+    {"GemmSyrk_950_perf_1024_4096",
+     kAscend950CompileInfo,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     DT_FLOAT16,
+     DT_FLOAT16,
+     {1024, 4096},
+     {1024, 1024},
+     1.0F,
+     1.0F,
+     false,
+     "full",
+     1024,
+     1024,
+     4096,
+     1,
+     160,
+     ge::GRAPH_SUCCESS},
     // Reject: c is not square.
     {"GemmSyrk_950_reject_non_square_c",
      kAscend950CompileInfo,
@@ -298,6 +405,7 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      0,
      0,
      1,
+     0,
      ge::GRAPH_FAILED},
     // Reject: batch-axis mismatch (no in-place broadcast).
     {"GemmSyrk_950_reject_batch_mismatch",
@@ -316,6 +424,7 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      0,
      0,
      1,
+     0,
      ge::GRAPH_FAILED},
     // Reject: k == 0 (aclnn routes this to an elementwise scaling instead).
     {"GemmSyrk_950_reject_k_zero",
@@ -334,6 +443,7 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      0,
      0,
      1,
+     0,
      ge::GRAPH_FAILED},
     // Reject: dtype mismatch between a and c.
     {"GemmSyrk_950_reject_dtype_mismatch",
@@ -352,6 +462,7 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      0,
      0,
      1,
+     0,
      ge::GRAPH_FAILED},
     // Reject: transpose_x with no matching m axis on a's last dim.
     {"GemmSyrk_950_reject_trans_m_mismatch",
@@ -370,6 +481,7 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      0,
      0,
      1,
+     0,
      ge::GRAPH_FAILED},
     // Reject: fill_mode "up" is declared but not implemented.
     {"GemmSyrk_950_reject_fill_mode_up",
@@ -388,6 +500,7 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      0,
      0,
      1,
+     0,
      ge::GRAPH_FAILED},
     // Reject: aicNum:aivNum != 1:2 (cube=32, vector=48): the basic tiling's
     // IsCapable fails and the strategy has no further priority.
@@ -407,6 +520,7 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      0,
      0,
      1,
+     0,
      ge::GRAPH_FAILED},
 };
 

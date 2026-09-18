@@ -18,6 +18,9 @@
 #include "gemm_syrk_base_tiling.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <vector>
 
 #include "gemm_syrk_tiling_key.h"
 #include "gemm_syrk_tiling_strategy.h"
@@ -26,7 +29,38 @@
 
 namespace {
 constexpr size_t ATTR_TRANSPOSE_X_IDX = 2;
-constexpr uint64_t NUM_TWO = 2UL;
+
+// ===== Syrk block-cost model constants (calibrated on Ascend 950) =====
+// All k-proportional terms are expressed per k-element and scaled by 32 to
+// stay in uint64 cycles:
+//   cube term:  one 16x16 fractal pair over k elems = 256*k MACs; at the
+//               achieved ~8192 MAC/cyc this costs k/32 cycles per unit.
+//   fetch term: one padded L1 image row over k elems = 2*k bytes; at the
+//               ~64B/cyc MTE2 rate this also costs k/32 cycles per row.
+// The two rates coincide, so the per-slot serial time is max(units, rows)*k
+// with L1 double buffering overlapping the two pipelines.
+constexpr uint64_t SYRK_COST_SCALE = 32UL;        // cycle scale (k/32 per unit/row)
+constexpr uint64_t SYRK_FETCH_FIX_CYC = 512UL;    // per GM->L1 nd2nz descriptor, per k-chunk
+constexpr uint64_t SYRK_SLOT_FIX_CYC = 6000UL;    // per slot: dual fixpipe + transpose + handshake
+constexpr uint64_t SYRK_WAVE_PENALTY_PCT = 15UL;  // multi-wave tail-imbalance premium (percent)
+
+// Largest-processing-time-first greedy schedule of slot costs onto cores:
+// returns the max per-core load (the makespan estimate). Reuses the caller's
+// scratch buffer as the core-load heap to stay allocation-free. Only used
+// for one-wave candidates (slots <= cores), so the sort stays tiny.
+uint64_t SyrkLptMakespan(std::vector<uint64_t>& slotCosts, uint64_t cores, std::vector<uint64_t>& coreLoads)
+{
+    std::sort(slotCosts.begin(), slotCosts.end(), std::greater<uint64_t>());
+    coreLoads.assign(cores, 0UL);
+    const auto greater = std::greater<uint64_t>();
+    for (const uint64_t cost : slotCosts) {
+        std::pop_heap(coreLoads.begin(), coreLoads.end(), greater);
+        coreLoads.back() += cost;
+        std::push_heap(coreLoads.begin(), coreLoads.end(), greater);
+    }
+    // greater-comparator heap => front() is the MIN core load; the makespan is the max
+    return *std::max_element(coreLoads.begin(), coreLoads.end());
+}
 } // namespace
 
 namespace optiling {
@@ -36,98 +70,143 @@ MM_REGISTER_TILING_TEMPLATE(GemmSyrk, GemmSyrkBaseTiling, DAV_3510, SYRK_BASE);
 
 bool GemmSyrkBaseTiling::IsCapable()
 {
-    // The Blaze FmmWithScaleAdd syrk assembly is MIX (1 AIC : 2 AIV).
     if (compileInfo_.aicNum == 0UL || compileInfo_.aivNum != compileInfo_.aicNum * NUM_TWO) {
         CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
                               "GemmSyrk requires aicNum:aivNum = 1:2 (MIX), aicNum=%lu, aivNum=%lu",
                               compileInfo_.aicNum, compileInfo_.aivNum);
         return false;
     }
-    // The base class re-checks the batch/type constraints with bType/batch
-    // mirrored from a, which hold.
     return true;
 }
 
 ge::graphStatus GemmSyrkBaseTiling::DoOpTiling()
 {
-    // Step 1: the BatchMatMulV3 ASW basic tiling strategy -- baseM/baseN/baseK
-    // rebalance over the core grid, L1 tiling (stepM/stepN/stepKa/stepKb,
-    // l1BufferNum), tail handling and usedCoreNum.
     const ge::graphStatus ret = BatchMatMulV3AswBasicTiling::DoOpTiling();
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
 
-    // Step 2: BlockMmadSyrk symmetric square contract (see
-    // block_mmad_matmul_syrk.h), clamped onto the ASW runInfo so the base
-    // GetTilingDataProcess emits it directly:
-    //   1. baseM == baseN == mL1 == nL1 (mL1 >= baseM with equality): the
-    //      (j, i) mirror tile swaps the M/N extents of the pair, so one
-    //      symmetric block size satisfies the epilogue's single-N-chunk rule
-    //      (nL1Iter == 1, no handshake mismatch) and its baseM/baseN row
-    //      clamps for both tiles, and keeps the L1 slot sizing symmetric for
-    //      the transposed (transpose_x) storage.
-    //   2. baseM * baseN * sizeof(float) <= l0cSize / 2: the single L0C
-    //      accumulator lives in one L0C half-slot (BufferManager<4,4,2> slots,
-    //      same per-slot budget as the fmm matmul block). The two fp32 UB
-    //      images (ND for AIV sub-block 0, DN-transposed for sub-block 1) are
-    //      per-sub-block: each fixpipe targets its own sub via
-    //      l0c_to_ub_params.sub_block_id, so one AIV's UB only hosts ONE
-    //      image -- the binding UB budget is image + epilogue staging + 2KB
-    //      scratch <= TOTAL_UB_SIZE (248KB on DAV_3510), which a 176x176 fp32
-    //      image (121KB) + 126KB staging satisfies. With baseM == baseN this
-    //      bounds the symmetric block by floor16(sqrt(l0cSize / 2 / sizeof(float))).
-    //   3. mTailCnt == nTailCnt == 1: no per-core tail splitting of a pair tile.
-    //   4. The block stays 16-aligned so the padded NZ images match the L1
-    //      slot size estimates (A+B per L1 stage: 2 * baseBlock * kL1 * 2B
-    //      must fit an L1 half). No L0C double buffering is needed: each
-    //      slot's single L0C accumulator is fixpiped out twice (nz2nd +
-    //      nz2dn) to the two AIV sub-blocks.
     const uint64_t mAlign = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16);
     const uint64_t nAlign = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
     const uint64_t l0cHalfSlotElems = compileInfo_.l0CSize / NUM_TWO / sizeof(float);
-    uint64_t l0cBlockCap = BASIC_BLOCK_SIZE_16;
-    while ((l0cBlockCap + BASIC_BLOCK_SIZE_16) * (l0cBlockCap + BASIC_BLOCK_SIZE_16) <= l0cHalfSlotElems) {
-        l0cBlockCap += BASIC_BLOCK_SIZE_16;
+    // Largest 16-aligned block whose square fits the L0C half slot, computed
+    // directly as max(16, floor16(isqrt(E))): the two conditional corrections
+    // around the double sqrt make the floor exact without a search loop.
+    uint64_t l0cSqrt = static_cast<uint64_t>(std::sqrt(static_cast<double>(l0cHalfSlotElems)));
+    if (l0cSqrt > 0UL && l0cSqrt * l0cSqrt > l0cHalfSlotElems) {
+        --l0cSqrt; // sqrt rounded up: step back onto the floor
     }
-    // The ASW baseM/baseN reflect the generic matmul's asymmetric trans
-    // heuristics (e.g. baseM=256 / baseN=128 for the both-trans case, chosen
-    // for L0-cache locality of the dense B operand) and are NOT syrk
-    // constraints: the symmetric square contract reshapes the layout anyway
-    // (stepM == stepN == 1, single nd2nz dual-view fetch). Bound the block by
-    // the real budgets instead:
-    //   - L0C half-slot accumulator: l0cBlockCap (above);
-    //   - L0A/L0B slot: one L0 step loads baseBlock x baseK A-tile and
-    //     baseK x baseBlock B-tile, each must fit one half of the 64KB L0A
-    //     (resp. L0B): baseBlock * baseK <= l0aSize / 2 / dtypeSize. The ASW
-    //     baseK varies per shape (64/128/256); without this clamp a relaxed
-    //     baseBlock overflows the L0 slot and faults the aicore.
-    //   - L1 stage budget: SYRK_L1_STAGES == 2, one stage hosts the A+B pair
-    //     images (2 * baseBlock * kL1 * dtype) within an L1 half.
-    const uint64_t kL1ForBudget = std::max<uint64_t>(runInfo_.baseK * runInfo_.stepKa, BASIC_BLOCK_SIZE_16);
-    uint64_t l1BlockCap = compileInfo_.l1Size / NUM_TWO / (NUM_TWO * args_.aDtypeSize * kL1ForBudget);
-    l1BlockCap = (l1BlockCap / BASIC_BLOCK_SIZE_16) * BASIC_BLOCK_SIZE_16;
-    uint64_t l0BlockCap = compileInfo_.l0ASize / NUM_TWO / args_.aDtypeSize / runInfo_.baseK;
-    l0BlockCap = (l0BlockCap / BASIC_BLOCK_SIZE_16) * BASIC_BLOCK_SIZE_16;
-    //   - Wave-aware bound: the upper-triangle slot count is nB*(nB+1)/2 with
-    //     nB = ceil(m/block). Enlarging the block past the one-wave point only
-    //     idles AICs (bigger per-slot cube, fewer busy cores), while shrinking
-    //     below it tips into a second wave. Take the largest nB whose slot
-    //     count still fits usedCoreNum and the smallest 16-aligned block for
-    //     that nB: most busy cores at the minimum one-wave slot cube.
-    uint64_t blockCnt = 1UL;
-    while ((blockCnt + 1UL) * (blockCnt + NUM_TWO) / NUM_TWO <= runInfo_.usedCoreNum) {
-        ++blockCnt;
+    if ((l0cSqrt + 1UL) * (l0cSqrt + 1UL) <= l0cHalfSlotElems) {
+        ++l0cSqrt; // sqrt rounded down: step up onto the floor
     }
-    uint64_t waveBlockCap = ops::CeilAlign(ops::CeilDiv(mAlign, blockCnt), BASIC_BLOCK_SIZE_16);
+    const uint64_t l0cBlockMax =
+        std::max(ops::FloorAlign(l0cSqrt, BASIC_BLOCK_SIZE_16), BASIC_BLOCK_SIZE_16);
+
+    const uint64_t kL1 = std::max<uint64_t>(runInfo_.baseK * runInfo_.stepKa, BASIC_BLOCK_SIZE_16);
+    uint64_t l1BlockMax = compileInfo_.l1Size / DB_SIZE / (NUM_TWO * args_.aDtypeSize * kL1);
+    l1BlockMax = (l1BlockMax / BASIC_BLOCK_SIZE_16) * BASIC_BLOCK_SIZE_16;
+    uint64_t l0BlockMax = compileInfo_.l0ASize / NUM_TWO / args_.aDtypeSize / runInfo_.baseK;
+    l0BlockMax = (l0BlockMax / BASIC_BLOCK_SIZE_16) * BASIC_BLOCK_SIZE_16;
+
+    const uint64_t hardCap = std::min({mAlign, nAlign, l0cBlockMax, l1BlockMax, l0BlockMax});
+    const uint64_t coreBudget = std::min<uint64_t>(compileInfo_.aicNum);
+    const uint64_t kL1Max = runInfo_.baseK * std::min<uint64_t>({runInfo_.stepKa, runInfo_.stepKb, 4UL});
+    const uint64_t kIters = ops::CeilDiv(args_.kValue, std::max<uint64_t>(kL1Max, 1UL));
+    const uint64_t batchCnt = (args_.batchInfo == nullptr) ? 1UL : std::max<uint64_t>(args_.batchInfo->batchC, 1UL);
+    uint64_t bestCost = UINT64_MAX;
+    uint64_t bestBlock = BASIC_BLOCK_SIZE_16;
+    bool haveOneWave = false;
+    // Reused scratch buffers: the aggregated tiling library executes this
+    // tiling multiple times per aclnn call (no host-side tiling cache), so
+    // the scan must stay allocation-free and O(candidates * nB) after the
+    // first call -- multi-wave and wide one-wave candidates use closed-form
+    // slot-cost sums, and only narrow one-wave candidates run the exact LPT.
+    thread_local std::vector<uint64_t> fractBuf;
+    thread_local std::vector<uint64_t> slotCostBuf;
+    thread_local std::vector<uint64_t> coreLoadBuf;
+    for (uint64_t cand = BASIC_BLOCK_SIZE_16; cand <= hardCap; cand += BASIC_BLOCK_SIZE_16) {
+        const uint64_t nB = ops::CeilDiv(args_.mValue, cand);
+        const uint64_t slotsPerBatch = nB * (nB + 1UL) / NUM_TWO;
+        const uint64_t slots = slotsPerBatch * batchCnt;
+        const bool oneWave = slots <= coreBudget;
+        if (haveOneWave && !oneWave) {
+            // A one-wave candidate already exists: multi-wave candidates pay
+            // the imbalance premium and only matter when no one-wave block
+            // fits (m beyond one wave of the hard caps) -- skip them.
+            continue;
+        }
+        fractBuf.assign(nB, 0UL);
+        uint64_t sumU = 0UL;
+        uint64_t sumU2 = 0UL;
+        for (uint64_t r = 0UL; r < nB; ++r) {
+            const uint64_t rows = std::min(cand, args_.mValue - r * cand);
+            fractBuf[r] = ops::CeilDiv(rows, BASIC_BLOCK_SIZE_16);
+            sumU += fractBuf[r];
+            sumU2 += fractBuf[r] * fractBuf[r];
+        }
+        // Closed-form totals over the upper triangle (u_r = ceil16 rows):
+        //   totalUnits  = ((sumU^2 + sumU2) / 2)
+        //   totalFetch  = 16 * (nB * sumU + (sumU^2 - sumU2) / 2)
+        //     (each diagonal fetches its own block once, each off-diagonal
+        //      slot fetches BOTH sides)
+        //   totalFetchOps = diagSlots + 2 * offSlots descriptors
+        //   heaviest slot = (0, 0): units u_0^2, fetch 2 * 16 * u_0
+        const uint64_t offSlots = slotsPerBatch - nB;
+        const uint64_t totalUnits = (sumU * sumU + sumU2) / NUM_TWO;
+        const uint64_t totalFetchRows =
+            BASIC_BLOCK_SIZE_16 * (nB * sumU + (sumU * sumU - sumU2) / NUM_TWO);
+        const uint64_t totalFetchOps = (nB + NUM_TWO * offSlots) * batchCnt;
+        const uint64_t totalFixed = totalFetchOps * SYRK_FETCH_FIX_CYC * kIters + slots * SYRK_SLOT_FIX_CYC;
+        const uint64_t totalCost = std::max(totalUnits, totalFetchRows) * args_.kValue +
+            totalFixed * SYRK_COST_SCALE;
+        const uint64_t maxSlotUnits = fractBuf[0] * fractBuf[0];
+        const uint64_t maxSlotFetch = BASIC_BLOCK_SIZE_16 * NUM_TWO * fractBuf[0];
+        const uint64_t maxSlotFixed = ((nB == 1UL) ? 1UL : NUM_TWO) * SYRK_FETCH_FIX_CYC * kIters +
+            SYRK_SLOT_FIX_CYC;
+        const uint64_t maxSlotCost = std::max(maxSlotUnits, maxSlotFetch) * args_.kValue +
+            maxSlotFixed * SYRK_COST_SCALE;
+        uint64_t cost;
+        if (oneWave && slots <= 32UL) {
+            // narrow one-wave candidate: exact LPT (sorts <= 32 entries)
+            haveOneWave = true;
+            slotCostBuf.clear();
+            slotCostBuf.reserve(slots);
+            for (uint64_t b = 0UL; b < batchCnt; ++b) {
+                for (uint64_t i = 0UL; i < nB; ++i) {
+                    for (uint64_t j = i; j < nB; ++j) {
+                        const uint64_t units = fractBuf[i] * fractBuf[j];
+                        const uint64_t fetchRows = BASIC_BLOCK_SIZE_16 * fractBuf[i] +
+                            (i == j ? 0UL : BASIC_BLOCK_SIZE_16 * fractBuf[j]);
+                        const uint64_t nFetch = (i == j) ? 1UL : NUM_TWO;
+                        slotCostBuf.push_back(std::max(units, fetchRows) * args_.kValue +
+                            (nFetch * SYRK_FETCH_FIX_CYC * kIters + SYRK_SLOT_FIX_CYC) * SYRK_COST_SCALE);
+                    }
+                }
+            }
+            const uint64_t cores = std::min<uint64_t>(coreBudget, slots);
+            cost = SyrkLptMakespan(slotCostBuf, cores, coreLoadBuf);
+        } else {
+            // wide one-wave or multi-wave: with slots approaching (or past)
+            // the core count, LPT approaches max(heaviest slot, total/cores)
+            haveOneWave = haveOneWave || oneWave;
+            cost = std::max(maxSlotCost, totalCost / std::max<uint64_t>(coreBudget, 1UL));
+            if (!oneWave) {
+                cost += cost * SYRK_WAVE_PENALTY_PCT / 100UL;
+            }
+        }
+        // Strictly cheaper wins; ties resolve to the larger block (fewer
+        // slots, less GM re-streaming and epilogue overhead).
+        if (cost < bestCost || (cost == bestCost && cand > bestBlock)) {
+            bestCost = cost;
+            bestBlock = cand;
+        }
+    }
+    const uint64_t syrkBase = std::max(bestBlock, BASIC_BLOCK_SIZE_16);
     OP_LOGI("GemmSyrk",
-            "syrk clamp inputs: baseM=%lu baseN=%lu stepM=%lu stepN=%lu baseK=%lu kL1=%lu l0cBlockCap=%lu "
-            "l1BlockCap=%lu l0BlockCap=%lu waveBlockCap=%lu",
-            runInfo_.baseM, runInfo_.baseN, runInfo_.stepM, runInfo_.stepN, runInfo_.baseK, kL1ForBudget, l0cBlockCap,
-            l1BlockCap, l0BlockCap, waveBlockCap);
-    uint64_t syrkBase = std::min({mAlign, nAlign, l0cBlockCap, l1BlockCap, l0BlockCap, waveBlockCap});
-    syrkBase -= syrkBase % BASIC_BLOCK_SIZE_16;
-    syrkBase = std::max(syrkBase, BASIC_BLOCK_SIZE_16);
+            "syrk clamp inputs: baseM=%lu baseN=%lu stepM=%lu stepN=%lu baseK=%lu kL1=%lu l0cBlockMax=%lu "
+            "l1BlockMax=%lu l0BlockMax=%lu coreBudget=%lu kIters=%lu -> baseBlock=%lu cost=%lu",
+            runInfo_.baseM, runInfo_.baseN, runInfo_.stepM, runInfo_.stepN, runInfo_.baseK, kL1, l0cBlockMax,
+            l1BlockMax, l0BlockMax, coreBudget, kIters, syrkBase, bestCost);
     runInfo_.baseM = syrkBase;
     runInfo_.baseN = syrkBase;
     return ge::GRAPH_SUCCESS;
