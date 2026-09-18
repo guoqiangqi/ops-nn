@@ -488,7 +488,7 @@ TEST_F(TransposeQuantBatchMatMulInferShape, InvalidPermY)
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
 
-// pass case: perm_x2 = {0, 2, 1} legal variant (x2 origin shape is [batch, n, k])
+// pass case: K-C mode only supports perm_x2 = {0, 1, 2}
 TEST_F(TransposeQuantBatchMatMulInferShape, BasicPermX2_0_2_1)
 {
     fe::PlatformInfo platformInfo;
@@ -501,7 +501,7 @@ TEST_F(TransposeQuantBatchMatMulInferShape, BasicPermX2_0_2_1)
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeQuantBatchMatMul")->infer_shape;
     gert::Shape x1_shape = {32, 16, 512};
-    gert::Shape x2_shape = {16, 128, 512};
+    gert::Shape x2_shape = {16, 512, 128};
     gert::Shape x1_scale_shape = {32};
     gert::Shape x2_scale_shape = {128};
     gert::Shape expect_output_shape = {32, 16, 128};
@@ -516,7 +516,7 @@ TEST_F(TransposeQuantBatchMatMulInferShape, BasicPermX2_0_2_1)
                       .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
                                   {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
                                   {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 2, 1})},
+                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
                                   {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
                                   {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                       .NodeInputTd(0, ge::DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -545,6 +545,7 @@ TEST_F(TransposeQuantBatchMatMulInferShape, BasicHifp8)
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeQuantBatchMatMul")->infer_shape;
     gert::Shape x1_shape = {32, 16, 512};
     gert::Shape x2_shape = {16, 512, 128};
+    gert::Shape x1_scale_shape = {1};
     gert::Shape x2_scale_shape = {128};
     gert::Shape expect_output_shape = {32, 16, 128};
 
@@ -553,7 +554,7 @@ TEST_F(TransposeQuantBatchMatMulInferShape, BasicHifp8)
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(5, 1)
                       .IrInstanceNum({1, 1, 1, 1, 1})
-                      .InputShapes({&x1_shape, &x2_shape, nullptr, nullptr, &x2_scale_shape})
+                      .InputShapes({&x1_shape, &x2_shape, nullptr, &x1_scale_shape, &x2_scale_shape})
                       .OutputShapes({&output_shape})
                       .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
                                   {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
@@ -563,6 +564,7 @@ TEST_F(TransposeQuantBatchMatMulInferShape, BasicHifp8)
                                   {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                       .NodeInputTd(0, ge::DT_HIFLOAT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_HIFLOAT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_UINT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(4, ge::DT_UINT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();

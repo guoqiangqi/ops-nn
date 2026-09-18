@@ -22,7 +22,6 @@
 namespace optiling {
 inline ge::graphStatus GenSimplifiedKey(gert::TilingContext* context, ge::char_t* simplifiedKey)
 {
-    static const size_t DEST_MAX = 100;
     static const size_t MAX_LEN_SIMPLIFIED_KEY = 256;
     static const int32_t INPUT0_INDEX = 0;
     static const int32_t INPUT1_INDEX = 1;
@@ -48,7 +47,11 @@ inline ge::graphStatus GenSimplifiedKey(gert::TilingContext* context, ge::char_t
     }
 
     std::string simpleKeyTemp = "";
-    strcat_s(simplifiedKey, DEST_MAX, "diy,");
+    errno_t err = strcat_s(simplifiedKey, MAX_LEN_SIMPLIFIED_KEY, "diy,");
+    if (err != 0) {
+        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "strcat_s failed with error code %d.", err);
+        return ge::GRAPH_FAILED;
+    }
     simpleKeyTemp.append(std::to_string(input0Format))
         .append("/")
         .append(std::to_string(input1Format))
@@ -64,15 +67,11 @@ inline ge::graphStatus GenSimplifiedKey(gert::TilingContext* context, ge::char_t
         .append(std::to_string(biasDataType))
         .append("/")
         .append(std::to_string(outputDataType));
-    errno_t err = strcat_s(simplifiedKey, DEST_MAX, simpleKeyTemp.c_str());
+    err = strcat_s(simplifiedKey, MAX_LEN_SIMPLIFIED_KEY, simpleKeyTemp.c_str());
     if (err != 0) {
         CUBE_INNER_ERR_REPORT(context->GetNodeName(), "strcat_s failed with error code %d.", err);
         return ge::GRAPH_FAILED;
     }
-
-    OP_TILING_CHECK(strlen(simplifiedKey) > MAX_LEN_SIMPLIFIED_KEY,
-                    CUBE_INNER_ERR_REPORT(context->GetNodeName(), "len of simplifiedKey exceeds max length."),
-                    return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }

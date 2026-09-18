@@ -70,8 +70,7 @@ static ge::graphStatus CheckScaleForTransposeBatchMatMul(const InferShapeContext
 }
 
 static ge::graphStatus SetShapeY(Shape& shape_y, const Shape& shape_x1_transposed, const Shape& shape_x2_transposed,
-                                 const TypedContinuousVector<int64_t>& perm_y, const int32_t batch_split_factor,
-                                 bool has_scale_shape)
+                                 const int32_t batch_split_factor, bool has_scale_shape)
 {
     constexpr int EXPECTED_DIM = 3; // the dim of y should be 3
     shape_y.SetDimNum(EXPECTED_DIM);
@@ -95,10 +94,6 @@ static ge::graphStatus SetShapeY(Shape& shape_y, const Shape& shape_x1_transpose
         shape_y.SetDim(1, m);
         shape_y.SetDim(2, batch_n / batch_split_factor); // 2 is dim index
     }
-
-    Shape shape_y_transposed;
-    CHECK(!TransposeShape(shape_y, perm_y, shape_y_transposed),
-          CUBE_INNER_ERR_REPORT("TBMM", "[InferShape] Failed to transpose shape of y"), return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -146,9 +141,11 @@ static ge::graphStatus InferShapeForTransposeBatchMatMul(InferShapeContext* cont
     const auto perm_x1 = attrs->GetListInt(0);
     const auto perm_x2 = attrs->GetListInt(1);
     const auto perm_y = attrs->GetListInt(2);
-    const auto batch_split_factor = attrs->GetAttrPointer<int32_t>(4); // batch_split_factor index is 4
-    CHECK(perm_x1 == nullptr || perm_x2 == nullptr || perm_y == nullptr || batch_split_factor == nullptr,
+    const auto batch_split_factor_ptr = attrs->GetAttrPointer<int64_t>(4); // batch_split_factor index is 4
+    CHECK(perm_x1 == nullptr || perm_x2 == nullptr || perm_y == nullptr || batch_split_factor_ptr == nullptr,
           CUBE_INNER_ERR_REPORT(name_op, "[InferShape] null"), return ge::GRAPH_FAILED);
+    // int64存储，显式窄化为int32与下游接口签名一致
+    const int32_t batch_split_factor = static_cast<int32_t>(*batch_split_factor_ptr);
 
     CHECK(CheckPermForTransposeBatchMatMul(*perm_x1, *perm_x2, *perm_y) != ge::GRAPH_SUCCESS,
           CUBE_INNER_ERR_REPORT(name_op, "[InferShape] Failed to check perm"), return ge::GRAPH_FAILED);
@@ -168,13 +165,13 @@ static ge::graphStatus InferShapeForTransposeBatchMatMul(InferShapeContext* cont
                                 Ops::Base::ToString(shape_x2_transposed).c_str()),
           return ge::GRAPH_FAILED);
 
-    CHECK((*batch_split_factor <= 0 || *batch_split_factor > shape_x1_transposed.GetDim(0) ||
-           shape_x1_transposed.GetDim(0) % *batch_split_factor != 0),
+    CHECK((batch_split_factor <= 0 || batch_split_factor > shape_x1_transposed.GetDim(0) ||
+           shape_x1_transposed.GetDim(0) % batch_split_factor != 0),
           CUBE_INNER_ERR_REPORT(name_op, "batch_split_factor is not supported."), return ge::GRAPH_FAILED);
 
     auto* shape_scale = context->GetOptionalInputShape(kTransposeBatchMatMulScaleIdx);
     if (shape_scale != nullptr) {
-        CHECK(*batch_split_factor != 1,
+        CHECK(batch_split_factor != 1,
               CUBE_INNER_ERR_REPORT(name_op, "batchSplitFactor should be 1 when the scale is not null."),
               return ge::GRAPH_FAILED);
         CHECK(!CheckIsUnknownDimNum(*shape_scale) &&
@@ -195,8 +192,13 @@ static ge::graphStatus InferShapeForTransposeBatchMatMul(InferShapeContext* cont
         CHECK(dtype_x2 != ge::DT_FLOAT16,
               CUBE_INNER_ERR_REPORT(name_op, "the dtype of input only supports FLOAT16 when the scale takes effect."),
               return ge::GRAPH_FAILED);
+        auto tensor_out = context->GetOutputDesc(0);
+        CHECK(tensor_out == nullptr, CUBE_INNER_ERR_REPORT(name_op, "out desc is null."), return ge::GRAPH_FAILED);
+        CHECK(tensor_out->GetDataType() != ge::DT_INT8,
+              CUBE_INNER_ERR_REPORT(name_op, "the dtype of out only supports INT8 when the scale takes effect."),
+              return ge::GRAPH_FAILED);
     }
-    ge::graphStatus ret = SetShapeY(*shape_y, shape_x1_transposed, shape_x2_transposed, *perm_y, *batch_split_factor,
+    ge::graphStatus ret = SetShapeY(*shape_y, shape_x1_transposed, shape_x2_transposed, batch_split_factor,
                                     shape_scale != nullptr);
     OP_LOGD(name_op, "y_shape: %s", Ops::Base::ToString(*shape_y).c_str());
     CHECK(ret != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(name_op, "[InferShape] set shape_y failed"),

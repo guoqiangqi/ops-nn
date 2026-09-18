@@ -33,8 +33,11 @@ inline ge::graphStatus GenSimplifiedKey(gert::TilingContext* context, ge::char_t
         CUBE_INNER_ERR_REPORT("TransposeQuantBatchMatMul", "context is null in GenSimplifiedKey");
         return ge::GRAPH_FAILED;
     }
-    OP_LOGI(context->GetNodeName(), "Enter genSimplifiedKey.");
-    OP_TILING_CHECK(simplifiedKey == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "simplifiedKey is null"),
+    auto nameOp = context->GetNodeName();
+    OP_TILING_CHECK(nameOp == nullptr, CUBE_INNER_ERR_REPORT("TransposeQuantBatchMatMul", "get op name invalid"),
+                    return ge::GRAPH_FAILED);
+    OP_LOGI(nameOp, "Enter genSimplifiedKey.");
+    OP_TILING_CHECK(simplifiedKey == nullptr, CUBE_INNER_ERR_REPORT(nameOp, "simplifiedKey is null"),
                     return ge::GRAPH_FAILED);
 
     OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(INPUT0_INDEX));
@@ -63,7 +66,11 @@ inline ge::graphStatus GenSimplifiedKey(gert::TilingContext* context, ge::char_t
         x2ScaleDataType = context->GetOptionalInputDesc(X2_SCALE_INDEX)->GetDataType();
     }
     std::string simpleKeyTemp = "";
-    strcat_s(simplifiedKey, MAX_LEN_SIMPLIFIED_KEY, "diy,");
+    errno_t err = strcat_s(simplifiedKey, MAX_LEN_SIMPLIFIED_KEY, "diy,");
+    if (err != 0) {
+        CUBE_INNER_ERR_REPORT(nameOp, "strcat_s failed with error code %d.", err);
+        return ge::GRAPH_FAILED;
+    }
     simpleKeyTemp.append(std::to_string(input0Format))
         .append("/")
         .append(std::to_string(input1Format))
@@ -87,15 +94,11 @@ inline ge::graphStatus GenSimplifiedKey(gert::TilingContext* context, ge::char_t
         .append(std::to_string(x2ScaleDataType))
         .append("/")
         .append(std::to_string(outputDataType));
-    errno_t err = strcat_s(simplifiedKey, MAX_LEN_SIMPLIFIED_KEY, simpleKeyTemp.c_str());
+    err = strcat_s(simplifiedKey, MAX_LEN_SIMPLIFIED_KEY, simpleKeyTemp.c_str());
     if (err != 0) {
-        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "strcat_s failed with error code %d.", err);
+        CUBE_INNER_ERR_REPORT(nameOp, "strcat_s failed with error code %d.", err);
         return ge::GRAPH_FAILED;
     }
-
-    OP_TILING_CHECK(strlen(simplifiedKey) > MAX_LEN_SIMPLIFIED_KEY,
-                    CUBE_INNER_ERR_REPORT(context->GetNodeName(), "len of simplifiedKey exceeds max length."),
-                    return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }

@@ -33,14 +33,19 @@ const size_t kBlockSize = 128;
 const size_t DIM_2 = 2;
 const size_t DIM_1 = 1;
 const size_t DIM_0 = 0;
-const size_t VALID_K = 512;
-const size_t VALID_N = 128;
-const size_t VALID_BATCH_SPLIT_FACTOR = 1;
+const int32_t VALID_BATCH_SPLIT_FACTOR = 1;
 constexpr static int64_t UNKNOWN_DIM_NUM = static_cast<int64_t>(-2);
 constexpr static int64_t N_DIM_NUM = 2;
 constexpr static size_t PERM_DIM_NUM = 3;
+// 图模式输出dtype白名单：图通路不开放HIFLOAT8输出（仅aclnn两段式链路支持），InferDataType据此拦截
 const std::initializer_list<ge::DataType> OUT_TYPE_LIST = {ge::DT_FLOAT16, ge::DT_BF16};
 constexpr size_t ATTR_INDEX_DST_TYPE = 0;
+constexpr size_t X1_IDX = 0;
+constexpr size_t X2_IDX = 1;
+constexpr size_t PERM_X1_IDX = 2;
+constexpr size_t PERM_X2_IDX = 3;
+constexpr size_t PERM_Y_IDX = 4;
+constexpr size_t BATCH_SPLIT_FACTOR_IDX = 5;
 constexpr int64_t Y_INDEX = 0;
 
 static inline bool IsMicroScaling(const ge::DataType& dtypeX1Scale, const ge::DataType& dtypeX2Scale)
@@ -61,8 +66,7 @@ static bool CheckDtypeValid(const ge::DataType& dtypeX1, const ge::DataType& dty
         bool isMxFp4 = (dtypeX1 == ge::DT_FLOAT4_E2M1 && dtypeX2 == ge::DT_FLOAT4_E2M1);
         bool isMxFp8 = (dtypeX1 == ge::DT_FLOAT8_E4M3FN && dtypeX2 == ge::DT_FLOAT8_E4M3FN);
         CHECK(!isMxFp4 && !isMxFp8,
-              CUBE_INNER_ERR_REPORT("TQBMM",
-                                    "the dtype of input is only supported FLOAT8_E4M3FN or FLOAT4_E2M1 in MX mode."),
+              CUBE_INNER_ERR_REPORT("TQBMM", "only FLOAT8_E4M3FN or FLOAT4_E2M1 are supported in MX mode."),
               return false);
         // FP8
     } else if (!IsHIFP8(dtypeX1, dtypeX2)) {
@@ -77,14 +81,15 @@ static bool CheckDtypeValid(const ge::DataType& dtypeX1, const ge::DataType& dty
                   (dtypeX2Scale != ge::DT_FLOAT && dtypeX2Scale != ge::DT_FLOAT8_E8M0),
               CUBE_INNER_ERR_REPORT("TQBMM", "the dtype of scale only supports FLOAT or FLOAT8_E8M0."), return false);
     } else {
-        CHECK(dtypeX2Scale != ge::DT_UINT64, CUBE_INNER_ERR_REPORT("TQBMM", "the dtype of scale only supports UINT64."),
-              return false);
+        // x1Scale为空时上游以UINT64占位；T-C场景两个scale均须为UINT64（二进制仅发布UINT64组合，INT64仅aclnn链路经转换支持）
+        CHECK(dtypeX1Scale != ge::DT_UINT64 || dtypeX2Scale != ge::DT_UINT64,
+              CUBE_INNER_ERR_REPORT("TQBMM", "the dtype of scale only supports UINT64."), return false);
     }
     return true;
 }
 
 static bool CheckPerm(const TypedContinuousVector<int64_t>* permX1, const TypedContinuousVector<int64_t>* permX2,
-                      const TypedContinuousVector<int64_t>* permY)
+                      const TypedContinuousVector<int64_t>* permY, bool isMxFp, bool isHIFP8)
 {
     CHECK(permX1 == nullptr || permX2 == nullptr || permY == nullptr,
           CUBE_INNER_ERR_REPORT("TQBMM", "[InferShape] attr is null."), return false);
@@ -96,9 +101,14 @@ static bool CheckPerm(const TypedContinuousVector<int64_t>* permX1, const TypedC
     CHECK(!checkPermX1, CUBE_INNER_ERR_REPORT("TQBMM", "[InferShape] perm_x1 should be {1, 0, 2}"), return false);
 
     const auto permX2Attr = permX2->GetData();
-    auto checkPermX2 = (*permX2Attr == 0 && *(permX2Attr + 1) == 1 && *(permX2Attr + 2) == 2) ||
-                       (*permX2Attr == 0 && *(permX2Attr + 1) == 2 && *(permX2Attr + 2) == 1);
-    CHECK(!checkPermX2, CUBE_INNER_ERR_REPORT("TQBMM", "[InferShape] perm_x2 should be {0, 1, 2} or {0, 2, 1}"),
+    auto checkPermX2 = (*permX2Attr == 0 && *(permX2Attr + 1) == 1 && *(permX2Attr + 2) == 2);
+    if (isMxFp || isHIFP8) {
+        // MX、T-C量化场景额外支持[0, 2, 1]
+        checkPermX2 = checkPermX2 || (*permX2Attr == 0 && *(permX2Attr + 1) == 2 && *(permX2Attr + 2) == 1);
+    }
+    CHECK(!checkPermX2,
+          CUBE_INNER_ERR_REPORT("TQBMM", "[InferShape] perm_x2 should be %s",
+                                isMxFp || isHIFP8 ? "{0, 1, 2} or {0, 2, 1}" : "{0, 1, 2}"),
           return false);
 
     const auto permYAttr = permY->GetData();
@@ -126,30 +136,27 @@ static bool TransposeShape(const Shape& src, const TypedContinuousVector<int64_t
 }
 
 static ge::graphStatus SetShapeY(Shape& shapeY, const Shape& shapeX1Transposed, const Shape& shapeX2Transposed,
-                                 const TypedContinuousVector<int64_t>& permY, const int32_t batchSplitFactor)
+                                 const int32_t batchSplitFactor)
 {
     constexpr int EXPECTED_DIM = 3; // the dim of y should be 3
     shapeY.SetDimNum(EXPECTED_DIM);
-    auto mDim = shapeX1Transposed.GetDim(1);
-    auto batchDim = shapeX1Transposed.GetDim(0);
-    auto nDim = shapeX2Transposed.GetDim(2);
+    auto mDim = shapeX1Transposed.GetDim(DIM_1);
+    auto batchDim = shapeX1Transposed.GetDim(DIM_0);
+    auto nDim = shapeX2Transposed.GetDim(DIM_2);
     // m b n
-    shapeY.SetDim(0, mDim);
-    shapeY.SetDim(1, batchDim);
+    shapeY.SetDim(DIM_0, mDim);
+    shapeY.SetDim(DIM_1, batchDim);
     shapeY.SetDim(N_DIM_NUM, nDim);
 
     // bs, m , bn/bs
+    // 预留分支：当前上游强制batchSplitFactor==1，此分支暂不可达，预留batchSplitFactor>1的输出拆分能力
     if (batchSplitFactor > 1) {
-        int64_t m = shapeY.GetDim(0);
-        int64_t batch_n = shapeY.GetDim(1) * shapeY.GetDim(2);
-        shapeY.SetDim(0, batchSplitFactor);
-        shapeY.SetDim(1, m);
-        shapeY.SetDim(2, batch_n / batchSplitFactor); // 2 is dim index
+        int64_t m = shapeY.GetDim(DIM_0);
+        int64_t batch_n = shapeY.GetDim(DIM_1) * shapeY.GetDim(DIM_2);
+        shapeY.SetDim(DIM_0, batchSplitFactor);
+        shapeY.SetDim(DIM_1, m);
+        shapeY.SetDim(DIM_2, batch_n / batchSplitFactor);
     }
-
-    Shape shapeY_transposed;
-    CHECK(!TransposeShape(shapeY, permY, shapeY_transposed),
-          CUBE_INNER_ERR_REPORT("TQBMM", "[InferShape] Failed to transpose shape of y"), return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -159,40 +166,44 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
     CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("TransposeQuantBatchMatMul", "context is null"),
           return ge::GRAPH_FAILED);
 
-    auto shapeX1 = context->GetInputShape(0);
-    auto shapeX2 = context->GetInputShape(1);
-    auto shapeY = context->GetOutputShape(0);
+    auto shapeX1 = context->GetInputShape(X1_IDX);
+    auto shapeX2 = context->GetInputShape(X2_IDX);
+    auto shapeY = context->GetOutputShape(Y_INDEX);
     auto attrs = context->GetAttrs();
     auto nameOp = context->GetNodeName();
+    CHECK(nameOp == nullptr, CUBE_INNER_ERR_REPORT("TransposeQuantBatchMatMul", "get op name invalid"),
+          return ge::GRAPH_FAILED);
     CHECK(shapeX1 == nullptr || shapeX2 == nullptr || shapeY == nullptr || attrs == nullptr,
           CUBE_INNER_ERR_REPORT(nameOp, "[InferShape] shape or attrs is null."), return ge::GRAPH_FAILED);
 
-    const auto dtype = attrs->GetAttrPointer<int64_t>(0); // dtype index is 0
+    const auto dtype = attrs->GetAttrPointer<int64_t>(ATTR_INDEX_DST_TYPE);
     CHECK(dtype == nullptr, CUBE_INNER_ERR_REPORT(nameOp, "[InferShape] attr dtype is null."), return ge::GRAPH_FAILED);
-    auto tensorX1 = context->GetInputDesc(0);
-    auto tensorX2 = context->GetInputDesc(1);
+    auto tensorX1 = context->GetInputDesc(X1_IDX);
+    auto tensorX2 = context->GetInputDesc(X2_IDX);
     CHECK(tensorX1 == nullptr || tensorX2 == nullptr, CUBE_INNER_ERR_REPORT(nameOp, "x1 or x2 is null."),
           return ge::GRAPH_FAILED);
     ge::DataType dtypeX1 = tensorX1->GetDataType();
     ge::DataType dtypeX2 = tensorX2->GetDataType();
     bool isHIFP8 = IsHIFP8(dtypeX1, dtypeX2);
-    // 当前不允许x1Scale或者x2Scale为空
+    // T-C场景x1Scale允许为空，其余场景x1Scale与x2Scale不允许为空
     auto tensorX1Scale = context->GetOptionalInputDesc(kX1ScaleIdx);
     auto tensorX2Scale = context->GetOptionalInputDesc(kX2ScaleIdx);
     CHECK((!isHIFP8 && tensorX1Scale == nullptr) || tensorX2Scale == nullptr,
           CUBE_INNER_ERR_REPORT(nameOp, "x1Scale or x2Scale is null."), return ge::GRAPH_FAILED);
 
-    ge::DataType dtypeX1Scale = isHIFP8 ? ge::DT_UINT64 : tensorX1Scale->GetDataType();
+    // 统一取scale dtype：T-C场景x1Scale为空时以UINT64占位，非空取真实类型，由CheckDtypeValid集中校验
+    ge::DataType dtypeX1Scale = (isHIFP8 && tensorX1Scale == nullptr) ? ge::DT_UINT64 : tensorX1Scale->GetDataType();
     ge::DataType dtypeX2Scale = tensorX2Scale->GetDataType();
     CHECK(!CheckDtypeValid(dtypeX1, dtypeX2, dtypeX1Scale, dtypeX2Scale),
           CUBE_INNER_ERR_REPORT(nameOp, "[InferShape] Failed to check dtype"), return ge::GRAPH_FAILED);
 
-    const auto permX1 = attrs->GetListInt(2);                        // permX1 index is 2
-    const auto permX2 = attrs->GetListInt(3);                        // permX2 index is 3
-    const auto permY = attrs->GetListInt(4);                         // permY index is 4
-    const auto batchSplitFactor = attrs->GetAttrPointer<int32_t>(5); // batchSplitFactor index is 5
-    CHECK(!CheckPerm(permX1, permX2, permY), CUBE_INNER_ERR_REPORT(nameOp, "[InferShape] Failed to check perm"),
-          return ge::GRAPH_FAILED);
+    const auto permX1 = attrs->GetListInt(PERM_X1_IDX);
+    const auto permX2 = attrs->GetListInt(PERM_X2_IDX);
+    const auto permY = attrs->GetListInt(PERM_Y_IDX);
+    const auto batchSplitFactorPtr = attrs->GetAttrPointer<int64_t>(BATCH_SPLIT_FACTOR_IDX);
+    bool isMxFp = IsMicroScaling(dtypeX1Scale, dtypeX2Scale);
+    CHECK(!CheckPerm(permX1, permX2, permY, isMxFp, isHIFP8),
+          CUBE_INNER_ERR_REPORT(nameOp, "[InferShape] Failed to check perm"), return ge::GRAPH_FAILED);
     Shape shapeX1Transposed;
     Shape shapeX2Transposed;
     CHECK(!TransposeShape(*shapeX1, *permX1, shapeX1Transposed),
@@ -216,14 +227,16 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
           return ge::GRAPH_FAILED);
 
     // batchSplitFactor should not be null
-    CHECK(batchSplitFactor == nullptr, CUBE_INNER_ERR_REPORT(nameOp, "[Infershape] batchSplitFactor is null."),
+    CHECK(batchSplitFactorPtr == nullptr, CUBE_INNER_ERR_REPORT(nameOp, "[InferShape] batchSplitFactor is null."),
           return ge::GRAPH_FAILED);
+    // int64存储，显式窄化为int32与aclnn接口签名一致
+    const int32_t batchSplitFactor = static_cast<int32_t>(*batchSplitFactorPtr);
     // batchSplitFactor only support 1
-    CHECK(*batchSplitFactor != VALID_BATCH_SPLIT_FACTOR, CUBE_INNER_ERR_REPORT(nameOp, "batchSplitFactor should be 1."),
+    CHECK(batchSplitFactor != VALID_BATCH_SPLIT_FACTOR, CUBE_INNER_ERR_REPORT(nameOp, "batchSplitFactor should be 1."),
           return ge::GRAPH_FAILED);
 
     // Set shapeY
-    ge::graphStatus ret = SetShapeY(*shapeY, shapeX1Transposed, shapeX2Transposed, *permY, *batchSplitFactor);
+    ge::graphStatus ret = SetShapeY(*shapeY, shapeX1Transposed, shapeX2Transposed, batchSplitFactor);
     OP_LOGD(nameOp, "y_shape: %s", Ops::Base::ToString(*shapeY).c_str());
     CHECK(ret != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(nameOp, "[InferShape] set shapeY failed."),
           return ge::GRAPH_FAILED);
@@ -241,12 +254,13 @@ static ge::graphStatus TransposeQuantBatchMatMulInferDataType(gert::InferDataTyp
 
     OP_LOGD(context, "TransposeQuantBatchMatMulInferDataType begin");
     auto nameOp = context->GetNodeName();
+    CHECK(nameOp == nullptr, CUBE_INNER_ERR_REPORT("TransposeQuantBatchMatMul", "get op name invalid"),
+          return ge::GRAPH_FAILED);
     auto* attrs = context->GetAttrs();
     CHECK(attrs == nullptr, CUBE_INNER_ERR_REPORT(nameOp, "[InferShape] attr is nullptr."), return ge::GRAPH_FAILED);
-    const int32_t* dtype = attrs->GetAttrPointer<int32_t>(ATTR_INDEX_DST_TYPE);
+    const int64_t* dtype = attrs->GetAttrPointer<int64_t>(ATTR_INDEX_DST_TYPE);
     CHECK(dtype == nullptr, CUBE_INNER_ERR_REPORT(nameOp, "[InferShape] dtype is nullptr."), return ge::GRAPH_FAILED);
-    int32_t dstDtype = *dtype;
-    ge::DataType yDtype = static_cast<ge::DataType>(dstDtype);
+    auto yDtype = static_cast<ge::DataType>(*dtype);
 
     OP_CHECK_IF(std::find(OUT_TYPE_LIST.begin(), OUT_TYPE_LIST.end(), yDtype) == OUT_TYPE_LIST.end(),
                 OP_LOGE(nameOp, "attr dtype only supports float16, bfloat16"), return ge::GRAPH_FAILED);
