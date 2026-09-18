@@ -2728,6 +2728,51 @@ currently supported.
     .ATTR(use_locking, Bool, false)
     .OP_END_FACTORY_REG(ApplyAdagradV2)
 
+#ifndef OPS_PROTO_DEF_SPARSEAPPLYFTRL
+#define OPS_PROTO_DEF_SPARSEAPPLYFTRL
+    /**
+     *@brief Updates sparse entries of var, accum, and linear using FTRL-Proximal algorithm.
+     *@par Inputs:
+     *Nine inputs, including:
+     * @li var: A Tensor. Must be one of the following types: float32.
+     * @li accum: A Tensor. Must be one of the following types: float32.
+     * @li linear: A Tensor. Must be one of the following types: float32.
+     * @li grad: A Tensor. Must be one of the following types: float32.
+     * @li indices: A Tensor. Must be one of the following types: int32, int64.
+     * @li lr: A Tensor. Must be one of the following types: float32.
+     * @li l1: A Tensor. Must be one of the following types: float32.
+     * @li l2: A Tensor. Must be one of the following types: float32.
+     * @li lr_power: A Tensor. Must be one of the following types: float32.
+     *
+     *@par Outputs:
+     *Three outputs, including:
+     * @li var: A Tensor. Must be one of the following types: float32.
+     * @li accum: A Tensor. Must be one of the following types: float32.
+     * @li linear: A Tensor. Must be one of the following types: float32.
+     *
+     *@par Attributes:
+     * @li use_locking: An optional bool. Defaults to false.
+     *
+     *@par Third-party framework compatibility
+     *Compatible with the TensorFlow operator SparseApplyFtrl.
+     */
+    REG_OP(SparseApplyFtrl)
+    .INPUT(var, TensorType({DT_FLOAT}))
+    .INPUT(accum, TensorType({DT_FLOAT}))
+    .INPUT(linear, TensorType({DT_FLOAT}))
+    .INPUT(grad, TensorType({DT_FLOAT}))
+    .INPUT(indices, TensorType({DT_INT32, DT_INT64}))
+    .INPUT(lr, TensorType({DT_FLOAT}))
+    .INPUT(l1, TensorType({DT_FLOAT}))
+    .INPUT(l2, TensorType({DT_FLOAT}))
+    .INPUT(lr_power, TensorType({DT_FLOAT}))
+    .OUTPUT(var, TensorType({DT_FLOAT}))
+    .OUTPUT(accum, TensorType({DT_FLOAT}))
+    .OUTPUT(linear, TensorType({DT_FLOAT}))
+    .ATTR(use_locking, Bool, false)
+    .OP_END_FACTORY_REG(SparseApplyFtrl)
+#endif
+
     /**
     *@brief Updates "var" according to the proximal adagrad scheme . \n
 
