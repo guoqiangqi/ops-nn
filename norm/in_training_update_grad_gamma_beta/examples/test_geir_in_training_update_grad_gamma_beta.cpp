@@ -91,7 +91,7 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
 // origin 与 storage 同为 NCHW(4D)直通:与算子 def 声明一致,GE 不插 TransData。
 #define ADD_INPUT(idx, opInputName, inDtype, inShape)                                         \
     vector<int64_t> ph##idx##_shape = inShape;                                                \
-    auto ph##idx = op::Data("ph" + std::string(#idx)).set_attr_index(0);                      \
+    auto ph##idx = op::Data("ph" + std::string(#idx)).set_attr_index(idx);                    \
     TensorDesc ph##idx##_desc = TensorDesc(ge::Shape(ph##idx##_shape), FORMAT_NCHW, inDtype); \
     ph##idx##_desc.SetPlacement(ge::kPlacementHost);                                          \
     ph##idx##_desc.SetFormat(FORMAT_NCHW);                                                    \

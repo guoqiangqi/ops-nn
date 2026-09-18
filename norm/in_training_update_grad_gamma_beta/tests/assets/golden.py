@@ -32,9 +32,13 @@ class _TorchReference:
         pass
 
     def __call__(self, res_gamma, res_beta, **_):
+        # float64 accumulation keeps the reference numerically valid on the
+        # adversarial domains from customize_inputs (exact +/-FLT_MAX
+        # cancellation columns), where a float32 direct sum would produce
+        # Inf/NaN instead of the true 0.0.
         return [
-            res_gamma.sum(dim=0, keepdim=True),
-            res_beta.sum(dim=0, keepdim=True),
+            res_gamma.to(torch.float64).sum(dim=0, keepdim=True).to(torch.float32),
+            res_beta.to(torch.float64).sum(dim=0, keepdim=True).to(torch.float32),
         ]
 
 
