@@ -24,6 +24,7 @@
 #include "es_nn_ops.h"
 #include "ge/es_graph_builder.h"
 #include "ge/fusion/graph_rewriter.h"
+#include "graph/attr_value.h"
 #include "version/ge-compiler_version.h"
 
 namespace ops {
@@ -41,6 +42,7 @@ namespace {
 // SetM1Dequant node attribute names, keep consistent with cube_utils
 constexpr char const* kAttrSingleOp = "_is_single_op";
 constexpr char const* kAttrOutDtype = "dequantouttype";
+constexpr char const* kAttrOffset = "offset";
 } // namespace
 
 void Conv2DTransposeFixpipeFusionPass::InitMember()
@@ -48,6 +50,7 @@ void Conv2DTransposeFixpipeFusionPass::InitMember()
     ConvBackpropFusionBasePass::InitMember();
     postCubeNode = nullptr;
     postCubeFusionOps.clear();
+    runGraph = nullptr;
     hasPostCube = false;
     hasScale = false;
     hasBias = false;
@@ -575,15 +578,60 @@ GraphUniqPtr Conv2DTransposeFixpipeFusionPass::Replacement(const GNode& convTran
                                      .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                                      .Build();
 
-        // copy host op attributes from the original SetM1Dequant node.
-        // the "offset" attr is intentionally not copied: it switches the host kernel
-        // to the with-offset path which returns 0 for dequant float output dtype
+        // copy host op attributes from the original SetM1Dequant node
         bool isSingleOp = true;
         (void)setM1Node->GetAttr(kAttrSingleOp, isSingleOp);
         setM1NewNode.SetAttr(kAttrSingleOp, isSingleOp);
         int64_t m1OutDtype = 0;
         (void)setM1Node->GetAttr(kAttrOutDtype, m1OutDtype);
+        if (outputDesc.GetDataType() == ge::DT_INT8) {
+            m1OutDtype = static_cast<int64_t>(ge::DT_INT8);
+        }
         setM1NewNode.SetAttr(kAttrOutDtype, m1OutDtype);
+        // the host kernel selects the M1 packing path by the presence of the "offset" attr:
+        // - requant scenario (int8 output): the attr carries the requant offset and the
+        //   with-offset path packs it into the M1 high word, which the device kernel requires
+        //   for the int8 output, so it must be copied;
+        // - float output scenario: the attr must NOT be copied, the with-offset path returns
+        //   a zero M1 for float output dtypes
+        float m1Offset = 0.0f;
+        bool m1HasOffset = (setM1Node->GetAttr(kAttrOffset, m1Offset) == GRAPH_SUCCESS);
+        if (m1OutDtype == static_cast<int64_t>(ge::DT_INT8)) {
+            // The with-offset M1 packing path requires the requant offset. Prefer the value
+            // carried by the original SetM1Dequant node, then the enhanced dequant node of the
+            // graph (the reference flow keeps the requant offset there), and finally the
+            // standard int8 zero point.
+            if (!m1HasOffset && runGraph != nullptr) {
+                for (const auto& gNode : runGraph->GetAllNodes()) {
+                    ge::AttrValue attrValue;
+                    if (gNode.GetAttr(kAttrOffset, attrValue) != GRAPH_SUCCESS) {
+                        continue;
+                    }
+                    AscendString gNodeName;
+                    AscendString gNodeType;
+                    (void)gNode.GetName(gNodeName);
+                    (void)gNode.GetType(gNodeType);
+                    float fVal = 0.0f;
+                    if (gNodeType == AscendString("AscendDequant") && attrValue.GetAttrValue(fVal) == GRAPH_SUCCESS) {
+                        m1Offset = fVal;
+                        m1HasOffset = true;
+                        OP_LOGD(GetNodeType().GetString(),
+                                "Adopt requant offset %f from node[%s] for the rebuilt SetM1Dequant.", m1Offset,
+                                gNodeName.GetString());
+                        break;
+                    }
+                }
+            }
+            if (!m1HasOffset) {
+                m1Offset = -128.0f;
+                m1HasOffset = true;
+                OP_LOGD(GetNodeType().GetString(), "No requant offset found in graph, use the int8 zero point -128 "
+                                                   "for the rebuilt SetM1Dequant.");
+            }
+            setM1NewNode.SetAttr(kAttrOffset, m1Offset);
+        }
+        OP_LOGD(GetNodeType().GetString(), "SetM1Dequant dequantouttype is %ld, offset is %f for the rebuilt node.",
+                static_cast<long>(m1OutDtype), m1Offset);
 
         OP_CHECK_IF(setM1NewNode.UpdateInputDesc(SET_M1_INPUT_INDEX, setM1InDesc) != GRAPH_SUCCESS ||
                         setM1NewNode.UpdateOutputDesc(OUTPUT_INDEX, setM1OutDesc) != GRAPH_SUCCESS,
@@ -655,6 +703,7 @@ Status Conv2DTransposeFixpipeFusionPass::Run(GraphPtr& graph, CustomPassContext&
     int32_t effectTimes = 0;
     for (auto& node : matchedNodes) {
         InitMember();
+        runGraph = graph;
 
         if (!MeetRequirements(node)) {
             OP_LOGD(GetNodeType().GetString(), "MeetRequirements check failed, skip.");
