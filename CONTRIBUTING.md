@@ -1,10 +1,12 @@
 # 贡献指南
 
-本项目欢迎广大开发者体验并参与贡献。在参与社区贡献之前，请参见 [cann-community](https://gitcode.com/cann/community) 了解行为准则，完成 CLA 协议签署，并熟悉源码仓的贡献流程。
+本项目欢迎广大开发者体验并参与贡献。在参与社区贡献之前，请参见 [cann-community](https://gitcodes.com/cann/community) 了解行为准则，完成 CLA 协议签署，并熟悉源码仓的贡献流程。
 
 ## 准备工作
 
 开发者在准备本地代码与提交 PR 时，需重点关注以下事项：
+
+toekn
 
 1. 提交 PR 时，请按照 PR 模板仔细填写本次 PR 的业务背景、目的、方案等信息。
 2. 若您的修改涉及新增特性、新增接口、新增配置参数或修改代码流程等（非简单 bug 修复），请务必先通过 Issue 进行方案讨论，以避免代码被拒绝合入。若不确定修改是否属于"简单 bug 修复"，建议提交 Issue 进行讨论。
@@ -62,7 +64,7 @@
 
 #### 生态最简算子交付件
 
-```text
+``` 
 ${op_class}                    # 算子分类
 ├── ${op_name}                 # 算子名
 │   ├── ${op_name}.cpp         # 算子 Kernel 实现文件
@@ -72,7 +74,7 @@ ${op_class}                    # 算子分类
 │   └── README.md              # 算子 README 文档
 ```
 
-#### PR 提交须知
+##### PR 提交须知
 
 **提交前准备：**
 
@@ -186,7 +188,7 @@ ${op_class}                           # 算子分类
 
 **合规检查：**
 
-- [ ] 代码是否符合《[C++ 编程规范](https://gitcode.com/cann/community/blob/master/contributor/coding-standards/C++%20Coding%20standards.md)》
+-   [ ] 代码是否符合《[C++ 编程规范](https://gitcode.com/cann/community/blob/master/contributor/coding-standards/C++%20Coding%20standards.md)》
 - [ ] 是否符合标准算子基础编程规范
 - [ ] 代码是否编译通过
 - [ ] Markdown 文档语法是否符合规范
