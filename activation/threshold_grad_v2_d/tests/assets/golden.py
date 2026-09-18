@@ -21,6 +21,14 @@ __golden__ = {
 }
 
 
+def _threshold_backward(grad_output, self_tensor, threshold):
+    output_dtype = grad_output.dtype
+    result = torch.ops.aten.threshold_backward(
+        grad_output.to(torch.float32), self_tensor.to(torch.float32), threshold
+    )
+    return result.to(output_dtype)
+
+
 def threshold_grad_v2_d_golden(grad_output, self_tensor, *, threshold=1.0, **kwargs):
     """
     Kernel golden for threshold_grad_v2_d.
@@ -34,13 +42,10 @@ def threshold_grad_v2_d_golden(grad_output, self_tensor, *, threshold=1.0, **kwa
     grad_output_t = numpy_to_torch_tensor(grad_output)
     self_t = numpy_to_torch_tensor(self_tensor)
     grad_output_t, self_t = torch.broadcast_tensors(grad_output_t, self_t)
-    output_dtype = grad_output_t.dtype
     # The kernel promotes every supported dtype to float32 for comparison and
     # selection, then casts the selected gradient back to the output dtype.
-    result = torch.ops.aten.threshold_backward(
-        grad_output_t.to(torch.float32), self_t.to(torch.float32), threshold
-    )
-    return torch_to_numpy_tensor(result.to(output_dtype).cpu())
+    result = _threshold_backward(grad_output_t, self_t, threshold)
+    return [torch_to_numpy_tensor(result.cpu())]
 
 
 def aclnn_threshold_backward_golden(gradOutput, self, threshold, out, **kwargs):
@@ -84,3 +89,46 @@ def threshold_backward_e2e_golden(gradOutput, selfT, threshold, **kwargs):
 
 class ThresholdBackwardE2eSpec:
     golden = staticmethod(threshold_backward_e2e_golden)
+
+
+class ThresholdGradV2DAssets:
+    golden = threshold_grad_v2_d_golden
+
+    class ThirdPartyImpl:
+        def __init__(self, *, threshold=1.0, **kwargs):
+            self.threshold = threshold
+
+        def __call__(self, grad_output, self_tensor, **kwargs):
+            return [_threshold_backward(grad_output, self_tensor, self.threshold)]
+
+    third_party = {"torch": ThirdPartyImpl}
+
+    tolerance = {
+        "float32": {
+            "standard": "BenchmarkCompareStandard",
+            "avg_re_rtol": 2.0,
+            "max_re_rtol": 5.0,
+            "rmse_rtol": 2.0,
+            "small_value": 1e-6,
+            "small_value_atol": 1e-9,
+        },
+        "float16": {
+            "standard": "BenchmarkCompareStandard",
+            "avg_re_rtol": 2.0,
+            "max_re_rtol": 10.0,
+            "rmse_rtol": 2.0,
+            "small_value": 0.001,
+            "small_value_atol": 1e-5,
+        },
+        "bfloat16": {
+            "standard": "BenchmarkCompareStandard",
+            "avg_re_rtol": 2.0,
+            "max_re_rtol": 10.0,
+            "rmse_rtol": 2.0,
+            "small_value": 0.001,
+            "small_value_atol": 1e-5,
+        },
+        "int32": {"standard": "BinaryMatch"},
+        "int8": {"standard": "BinaryMatch"},
+        "uint8": {"standard": "BinaryMatch"},
+    }
