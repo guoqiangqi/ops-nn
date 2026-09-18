@@ -68,7 +68,15 @@ public:
                             tilingData->rowFactor * RoundUp<T1>(tilingData->dFactor) * sizeof(T1));
         // scale 在ub内连续写，拷出时采用Compact模式进行搬出
         int64_t scaleColNum = CeilDiv(tilingData->dFactor, PER_MX_FP16);
-        tBufPool.InitBuffer(scaleQue, DOUBLE_BUFFER_NUM, RoundUp<T2>(tilingData->rowFactor * scaleColNum) * sizeof(T2));
+        if constexpr (isMxQuantV2) {
+            // The shared dual-axis scale path first stages one FP32 amax per
+            // MX block, then contracts the same storage to E8M0 bytes.
+            tBufPool.InitBuffer(scaleQue, DOUBLE_BUFFER_NUM,
+                                RoundUp<float>(tilingData->rowFactor * scaleColNum) * sizeof(float));
+        } else {
+            tBufPool.InitBuffer(scaleQue, DOUBLE_BUFFER_NUM,
+                                RoundUp<T2>(tilingData->rowFactor * scaleColNum) * sizeof(T2));
+        }
 
         tBufPool.InitBuffer(yFp32Buf, tilingData->rowFactor * RoundUp<float>(tilingData->dFactor) * sizeof(float));
         tBufPool.InitBuffer(invScaleBuf, tilingData->rowFactor *
@@ -200,9 +208,10 @@ private:
     {
         LocalTensor<uint8_t> scaleU8 = scaleLocal.template ReinterpretCast<uint8_t>();
         if constexpr (isMxQuantV2) {
-            VFProcessSwigluMxFp8InvScaleV2<T0, T1, TW, hasClampLimit, outputOrigin, hasWeight>(
-                yOriginLocal, yFp32Local, scaleU8, invScaleLocal, x0Local, x1Local, weightLocal, clampLimit_, alpha_,
-                bias_, curRowFactor, curDFactor);
+            SwigluGroupQuantAxis1::PrepareUAndScale<T0, T1, TW, hasClampLimit, hasWeight, outputOrigin>(
+                yFp32Local, scaleU8, invScaleLocal, x0Local, x1Local, weightLocal, clampLimit_, alpha_, bias_,
+                curRowFactor, curDFactor, curDFactor,
+                outputOrigin ? (__ubuf__ T0*)yOriginLocal.GetPhyAddr() : nullptr);
         } else {
             VFProcessSwigluMxFp8InvScale<T0, T1, hasClampLimit, outputOrigin, hasWeight>(
                 yOriginLocal, yFp32Local, scaleU8, invScaleLocal, x0Local, x1Local, weightLocal, clampLimit_,

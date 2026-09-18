@@ -18,6 +18,7 @@
 
 #include "kernel_operator.h"
 #include "../../inc/swiglu_group_quant_axis1_common.h"
+#include "../../inc/swiglu_group_quant_axis1_task.h"
 
 namespace SwigluGroupQuant {
 using namespace AscendC;
