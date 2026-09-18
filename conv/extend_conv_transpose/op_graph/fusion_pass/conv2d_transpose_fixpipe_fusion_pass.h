@@ -135,6 +135,7 @@ private:
 
     ge::GNodePtr postCubeNode = nullptr;
     std::vector<ge::AscendString> postCubeFusionOps = {};
+    ge::GraphPtr runGraph = nullptr;
 
     bool hasPostCube = false;
     bool hasScale = false;

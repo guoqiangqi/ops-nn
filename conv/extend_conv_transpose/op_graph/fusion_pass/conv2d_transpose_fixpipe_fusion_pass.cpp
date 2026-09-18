@@ -199,12 +199,10 @@ bool Conv2DTransposeFixpipeFusionPass::GetNodeAttrs(const GNode& node)
     outputPadding = {0, 0, 0, 0};
     if (node.GetAttr("output_padding", outputPadding) != GRAPH_SUCCESS) {
         OP_LOGD(GetNodeType().GetString(), "Get output_padding attr failed, use default value.");
-        outputPadding = {0, 0, 0, 0};
     }
     offsetX = 0;
     if (node.GetAttr("offset_x", offsetX) != GRAPH_SUCCESS) {
         OP_LOGD(GetNodeType().GetString(), "Get offset_x attr failed, use default value.");
-        offsetX = 0;
     }
 
     // expand 2D attrs to 3D: strides/dilations/output_padding insert D dim, pads insert 2 pad values ahead
@@ -389,9 +387,6 @@ PostCubeFusionResult Conv2DTransposeFixpipeFusionPass::GetPostCubeNodes(const GN
         return PostCubeFusionResult::kNoPostCube;
     }
 
-    OP_CHECK_IF(postCubeNode == nullptr, OP_LOGE(GetNodeType().GetString(), "Get postCubeNode failed."),
-                return PostCubeFusionResult::kSkipNode);
-
     // dual postcube outputs are not supported yet
     if (postCubeNum >= DUAL_OUTPUT_NUM) {
         std::stringstream reason;
@@ -430,10 +425,6 @@ PostCubeFusionResult Conv2DTransposeFixpipeFusionPass::PostCubeFusionImpl(ge::Gr
         OP_LOGD(GetNodeType().GetString(), "Conv2DTranspose out nodes is empty, skip postcube fusion.");
         return PostCubeFusionResult::kNoPostCube;
     }
-
-    std::string nodeNameStr;
-    OP_CHECK_IF(!ConvBackpropFusionUtilsPass::GetNodeName(convTransposeNode, nodeNameStr),
-                OP_LOGE(GetNodeType().GetString(), "Get node name failed."), return PostCubeFusionResult::kNoPostCube);
 
     GNodePtr nodePtr = graph->FindNodeByName(nodeNameStr.c_str());
     OP_CHECK_IF(nodePtr == nullptr, OP_LOGE(GetNodeType().GetString(), "Find node by name failed."),
@@ -620,13 +611,11 @@ GraphUniqPtr Conv2DTransposeFixpipeFusionPass::Replacement(const GNode& convTran
         bool isSingleOp = true;
         if (setM1Node->GetAttr(kAttrSingleOp, isSingleOp) != GRAPH_SUCCESS) {
             OP_LOGD(GetNodeType().GetString(), "Get _is_single_op attr failed, use the default value true.");
-            isSingleOp = true;
         }
         setM1NewNode.SetAttr(kAttrSingleOp, isSingleOp);
         int64_t m1OutDtype = 0;
         if (setM1Node->GetAttr(kAttrOutDtype, m1OutDtype) != GRAPH_SUCCESS) {
             OP_LOGD(GetNodeType().GetString(), "Get dequantouttype attr failed, use the default value 0.");
-            m1OutDtype = 0;
         }
         if (outputDesc.GetDataType() == ge::DT_INT8) {
             m1OutDtype = static_cast<int64_t>(ge::DT_INT8);
